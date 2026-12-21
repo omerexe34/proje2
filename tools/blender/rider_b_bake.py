@@ -157,8 +157,20 @@ class Atlas:
             m[:, :2] *= normal_strength; m[:, 2] = np.maximum(m[:, 2], 0.08); nrm[tx.idx] = m / np.linalg.norm(m, axis=1, keepdims=True)
         ij = ndimage.distance_transform_edt(~self.cover.reshape(res, res), return_distances=False, return_indices=True)
         fill = lambda A: A.reshape(res, res, 3)[ij[0], ij[1]][::-1]
+        mask = layered(np.clip(mask, 0, 1), self.cover, res)
         to8 = lambda A: np.clip(np.round(A * 255), 0, 255).astype(np.uint8)
         return to8(fill(mask)), to8(fill(nrm) * 0.5 + 0.5), to8(fill(orm))
+
+
+def layered(w, cover, res):
+    """Coverage weights of colours 1-3 → the engine's mask. paint.js mixes the colours one after the other, so a colour's channel is free
+    wherever a later one covers it completely: filling those texels from their surroundings keeps every edge free of colour fringes."""
+    a3 = 1 - w[:, 2]; a2 = a3 - w[:, 1]; out = w.copy()
+    for ch, a in ((1, a3), (0, a2)):
+        ok = cover & (a > .02); v = np.where(ok, w[:, ch] / np.maximum(a, 1e-6), 0)
+        if ok.any() and not ok.all(): ij = ndimage.distance_transform_edt(~ok.reshape(res, res), return_distances=False, return_indices=True); v = v.reshape(res, res)[ij[0], ij[1]].ravel()
+        out[:, ch] = np.clip(v, 0, 1)
+    return out
 
 
 def grad(H, ok, ax):
@@ -269,3 +281,9 @@ def goat_stamp(px=320):
     for s in (-1, 1): P.append(([(s * .040, .375), (s * .108, .425), (s * .100, .365), (s * .055, .335)], 0))
     P += [([(-.028, .10), (.028, .10), (.012, .065), (-.012, .065)], 0), ([(-.03, .56), (.03, .56), (0, .47)], 0)]
     return Stamp(P, -.60, .60, v0=-.1, v1=1.15, px=px)
+
+
+def save_tex(img, path, kind):
+    """WebP files that the glTF exporter copies unchanged: masks lossless (no colour bleeding at the edges, flat areas cost nothing),
+    normal and ORM maps lossy."""
+    im = Image.fromarray(img); opt = dict(mask=dict(lossless=True, quality=90), normal=dict(quality=91), orm=dict(quality=80))[kind]; im.save(path, 'WEBP', method=5, **opt); return os.path.getsize(path)

@@ -6,6 +6,7 @@ import { Sky, Backdrop, makeCookie } from './sky.js';
 import { Ground, Terrain, groundTextures, groundMaterial } from './terrain.js';
 import { Scatter, partsOf } from './scatter.js';
 import { buildDeck } from './decks.js';
+import { Smash } from './smash.js';
 import { fallbackProp } from './fallback.js';
 import { loadGLB } from '../core/assets.js';
 import { DEG, clamp, damp, lerp, rng } from '../core/math.js';
@@ -32,8 +33,12 @@ export class World {
     this.terrain = new Terrain(this.ground, groundMaterial(tex, B.ground), B.ground.paint, { cast: !!B.shape?.cast }); this.tex = tex;
     this.scene.add(this.sky.mesh, this.backdrop.group, this.terrain.group); this._light();
     this.track.decks.forEach((d, i) => { const o = buildDeck(this, d, i); if (o) this.addStatic(o, d.x0 - 2, d.x1 + 2); this.block(d.x0 - 0.5, d.x1 + 0.5, -d.halfWidth - 0.4, d.halfWidth + 0.4); });
-    B.build?.(this); for (const r of B.scatter || []) this.scatter.add(r); await this.lib.ready(); this.applyAtmosphere();
+    B.build?.(this); try { const { furnish } = await import('./furniture.js'); furnish(this); } catch (e) { if (!/import|fetch|load/i.test(e.message)) console.warn('furniture: ' + e.message); }
+    this.smash = new Smash(this); for (const r of B.scatter || []) this.scatter.add(r); await this.lib.ready(); this.applyAtmosphere();
   }
+  // Game events for scenery that reacts: 'land' {scored, grade, x, y}, 'crash', 'gear', 'smash' {kind, x, y}, 'checkpoint' {index, x}, 'crazy', 'crazyEnd', 'finish', 'restart'
+  on(type, fn) { const h = this.handlers || (this.handlers = {}); (h[type] || (h[type] = [])).push(fn); return this; }
+  emit(type, data = {}) { for (const f of this.handlers?.[type] || []) f(data, this); }
   // ---- models ------------------------------------------------------------------------------------------------------------
   _prepare(root, kit) {
     this.lib.apply(root); const seen = new Set(); root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.material(m, kit, seen); }); const map = new Map(); for (const c of root.children) map.set(c.name, c); return map;

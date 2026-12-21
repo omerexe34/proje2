@@ -109,8 +109,8 @@ class Shell:
         r += (0.0030 + 0.0085 * back * np.exp(np.minimum(S['halo'], 0) / .016)) * step(S['halo'], .0022)                                        # the upper panel ends in a spoiler lip at the back
         r += 0.0028 * step(S['cheek'], .0022)
         vent = np.zeros(len(p))
-        for n, d in (('scoop', .011), ('crown', .009), ('crown2', .008), ('brow', .009), ('rear', .010), ('mouth', .013), ('chin1', .009), ('chin2', .008)):
-            m = step(S[n] + .0012, .0026); r += .0014 * np.exp(-(S[n] / .0035) ** 2) - d * m; vent = np.maximum(vent, m)                 # raised lip around each opening
+        for n, d in (('scoop', .0065), ('crown', .0055), ('crown2', .005), ('brow', .0055), ('rear', .0055), ('mouth', .0085), ('chin1', .0055), ('chin2', .005)):
+            m = step(S[n] + .0015, .0028); r += .0012 * np.exp(-(S[n] / .0035) ** 2) - d * m; vent = np.maximum(vent, m)                 # raised lip around each opening
         return r, vent
 
 
@@ -161,6 +161,7 @@ class HelmetDesign:
 
 class Helmet:
     """Builds all parts around the head centre (Blender axes, rest pose)."""
+    SKULL = (-.010, 0, -.010), (.100, .0775, .1175)                                            # centre and half axes of the head inside
 
     def __init__(self, centre, scale=1.0, design=HelmetDesign(), tris=4400):
         self.S = Shell(centre, scale); self.design = design; self.top, self.bot, self.azp = port_curves(); self.rim = rim_curve(); self.tris = tris
@@ -219,7 +220,8 @@ class Helmet:
         bl = np.maximum(np.maximum(sw_b - .010, -(sw_b - .002)), -(x + .148) * 4); g1 = h(bl) * (1 - cr)
         slash = lambda x0, w, s=0.9: np.maximum(np.abs((x - x0) - (z - .05) * s) / math.hypot(1, s) - w, -(z - .062 - 0 * x)); g2 = np.maximum(h(slash(-.030, .0055)), h(slash(-.052, .0028))) * (1 - cr)
         g3 = h(np.maximum(np.abs(sh['crest'] - .0045) - .0016, -(z - .062)))
-        grn = np.clip(np.maximum(np.maximum(g1, g2 * h(-up)), g3), 0, 1)
+        nd = np.interp(x, [-.150, -.100, -.020, .050], [.0105, .0085, .0045, 0]); g4 = h(np.maximum(np.abs(up + .0135) - nd / 2, x - .050));
+        grn = np.clip(np.maximum(np.maximum(np.maximum(g1, g2 * h(-up)), g3), g4), 0, 1)
         # word on both cheeks, number at the back, badge on the forehead side
         u = np.where(y > 0, -1.0, 1.0) * (x - .042); w1 = h(self.word(u / .026, (z + .1065 - .10 * (x - .042) * 0) / .026) * .026); wm = w1 * (np.abs(D[:, 1]) > .45); wm = np.where(z < -.04, wm, 0)
         grn = np.maximum(grn, wm)
@@ -306,9 +308,12 @@ class Helmet:
         out = []; W = self.S.world
         P, N, I = self.edge_frames('port', 64); V, F = self.ribbon(P, N, I, [(-.0052, -.0015), (-.0046, .0022), (-.0008, .0034), (.0032, .0018), (.0036, -.0060)]); F = self.face_out(V, F, P, N, 64); out.append(Part('trim_port', 'M_Rubber', W(V), F))
         P2, N2, I2 = self.edge_frames('rim', 56); V, F = self.ribbon(P2, N2, I2, [(-.0060, -.0015), (-.0052, .0024), (0, .0034), (.0040, .0012), (.0040, -.0060)]); F = self.face_out(V, F, P2, N2, 56); out.append(Part('trim_rim', 'M_Rubber', W(V), F))
-        # padding: from the trims into the shell
-        V, F = self.ribbon(P[::2], N[::2], I[::2], [(.0034, -.003), (.0050, -.012), (.0090, -.024), (-.010, -.040)]); out.append(Part('pad_port', 'M_Black', W(V), self.face_in(V, F, P[::2], 4)))
-        V, F = self.ribbon(P2[::2], N2[::2], I2[::2], [(.0038, -.003), (.0070, -.012), (.0030, -.026), (-.022, -.034)]); out.append(Part('pad_rim', 'M_Black', W(V), self.face_in(V, F, P2[::2], 4)))
+        # padding closes the gap between shell and head / neck
+        hc, ha = np.array(self.SKULL[0]), np.array(self.SKULL[1]); Q, Nq, Iq = P[::2], N[::2], I[::2]; k = len(Q)
+        d = Q - hc; d = d + Iq * .012; d[:, 0] -= .030; on = hc + d / np.linalg.norm(d / ha, axis=1, keepdims=True) * .985
+        R = [Q + Iq * .0034 - Nq * .003, Q + Iq * .0060 - Nq * .012, (Q + Iq * .0100 - Nq * .026) * .8 + on * .2, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); out.append(Part('pad_port', 'M_Black', W(V), self.face_in(V, F, Q, 4)))
+        Q, Nq, Iq = P2[::2], N2[::2], I2[::2]; k = len(Q); ax = np.array([-.034, 0, 0]); e = (Q - ax) * [1, 1, 0]; e /= np.linalg.norm(e, axis=1, keepdims=True); on = ax + e * .056 + np.array([0, 0, 1.]) * (Q[:, 2:] + .034)
+        R = [Q + Iq * .0038 - Nq * .003, Q + Iq * .0070 - Nq * .012, (Q + Iq * .0060 - Nq * .024) * .85 + on * .15, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); fn = face_normals(V, F); out.append(Part('pad_rim', 'M_Black', W(V), F if fn[:, 2].sum() < 0 else F[:, ::-1]))
         return out
 
     @staticmethod
@@ -334,7 +339,7 @@ class Helmet:
 
 class Goggles:
     """Race goggles sitting in the port: toric mirrored lens, stepped frame with nose arch, foam, outriggers and a strap round the shell."""
-    HW, HH = .0865, .0415                                                                      # half size of the lens opening
+    LENS = (1.0, .85, .16, .06), (.42, .16, .16, .10), (.10, .30, .85, .55)                      # mirror coating, bottom → top (linear r, g, b)
 
     def __init__(self, helmet, word='DİK İNİŞ'):
         self.h, self.S = helmet, helmet.S; self.word, self.goat = text_stamp(word), goat_stamp()
@@ -353,9 +358,10 @@ class Goggles:
     def parts(self):
         W = self.S.world; out = []; n = 44; L = self.outline(n)
         # lens: concentric rings, slightly domed
-        rings = [1.0, .80, .52, .22]; V = [self.surf(L * [r, 1] * [1, r] + np.array([0, .002]) * (1 - r), .0005)[0] for r in rings]; V = np.vstack(V + [self.surf(np.array([[0, .002]]), .0005)[0]]); c = len(V) - 1
+        rings = [1.0, .80, .52, .22]; an = np.arctan2(L[:, 1] / .040, L[:, 0] / .087); el = np.stack([np.cos(an) * .087, np.sin(an) * .040], 1)
+        yz = np.vstack([r * (L * (1 - min(1, 2.2 * (1 - r))) + el * min(1, 2.2 * (1 - r))) + np.array([0, .003]) * (1 - r) for r in rings] + [np.array([[0, .003]])]); V, LN = self.surf(yz, .0005); c = len(V) - 1
         F = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(3) for i in range(n)]; T = [t for q in F for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))] + [(3 * n + i, 3 * n + (i + 1) % n, c) for i in range(n)]; T = np.array(T); T = T if face_normals(V, T)[:, 0].sum() > 0 else T[:, ::-1]
-        out.append(Part('lens', 'M_Lens', W(V), T))
+        z = np.clip((V[:, 2] + .040) / .082, 0, 1); C = np.stack([np.interp(z, [0, .30, .62, 1], c) for c in self.LENS], 1); out.append(Part('lens', 'M_Lens', W(V), T, N=LN, col=np.concatenate([C, np.zeros((len(V), 1))], 1)))
         # frame: profile swept round the outline (distance outwards, height)
         prof = [(-.0008, .0002), (.0002, .0036), (.0026, .0050), (.0066, .0040), (.0092, .0006), (.0098, -.0060), (.0080, -.0120)]; k = len(prof); G = self.outline(n, .004); fr = []
         for a, h in prof: fr.append(self.surf(self.outline(n, a), h)[0])
@@ -386,15 +392,29 @@ class Goggles:
         def shade(tx):
             u, v = tx.uv.T; v = v - H / 2 - .0014; q = np.abs(v) / hw; aa = tx.aa; x = u - L / 2                        # x = 0: middle of the back
             edge = aa(-(np.abs(v) - hw + .0045)); line = aa(np.abs(np.abs(v) - hw + .0068) - .0011); red = edge; grn = line
-            for c, sg in ((-L / 2 + .078, 1), (L / 2 - .078, 1)): w = aa(self.word((x - c) / .0165, (v + .0082) / .0165) * .0165); grn = np.maximum(grn, w)
+            for c, sg in ((-L / 2 + .078, 1), (L / 2 - .078, 1)): w = aa(self.word((c - x) / .0165, (v + .0082) / .0165) * .0165); grn = np.maximum(grn, w)
             ch = np.abs(((np.abs(x) + np.abs(v) * .9) % .017) - .0085) - .0032; band = (np.abs(x) < .110) * (np.abs(x) > .034); red = np.maximum(red, aa(ch) * band * aa(np.abs(v) - .0125)); g = aa(self.goat(-x / .030, (v + .0145) / .030) * .030); red = np.maximum(red, aa(np.abs(x) - .027) * aa(np.abs(v) - .0148) * 0); grn = np.maximum(grn, g)
             red = red * (1 - grn); weave = np.cos(u / .0011 * 2 * math.pi) * .00006 + np.cos(v / .0016 * 2 * math.pi) * .00008; return dict(h=weave, mask=np.stack([red, grn, 0 * red], 1), rough=.82)
-        out = [Part('strap', 'PAINT_Goggles', W(V), F, UV, None, shade=shade, density=.85)]
+        out = [Part('strap', 'PAINT_Goggles', W(V), F, UV, np.minimum(np.floor(PR[..., 0].mean(1) * 3).astype(int), 2), shade=shade)]
         # outriggers: moulded links from the frame's side to the strap
         for sg in (1, -1):
-            a = self.surf(np.array([[sg * .0885, .0]]), 0)[0][0]; e = pos(np.array([.035 if sg < 0 else .965]), np.array([.5]), np.array([.0035]))[0]; m = (a + e) / 2 + np.array([.010, sg * .006, 0]); C = CubicSpline([0, .5, 1], np.array([a, m, e]))(np.linspace(0, 1, 6)); hh = np.array([.0215, .0180, .0165, .0175, .0205, .0225]); w = np.array([.004, .0045, .004, .0035, .003, .0015]); V = []
+            a = self.surf(np.array([[sg * .0885, .0]]), 0)[0][0]; e = pos(np.array([.040 if sg < 0 else .960]), np.array([.5]), np.array([.0052]))[0]; m = (a + e) / 2 + np.array([.010, sg * .006, 0]); C = CubicSpline([0, .5, 1], np.array([a, m, e]))(np.linspace(0, 1, 6)); hh = np.array([.0215, .0180, .0165, .0175, .0205, .0225]); w = np.array([.004, .0045, .004, .0036, .0034, .0024]); V = []
             for i in range(6):
                 T = C[min(i + 1, 5)] - C[max(i - 1, 0)]; T /= np.linalg.norm(T); U = np.array([0, 0, 1.]); N = np.cross(T, U); N /= np.linalg.norm(N); N *= np.sign(N @ (C[i] * [1, 1, 0])); V += [C[i] + U * hh[i] * b + N * w[i] * c for b, c in ((-1, -.6), (-1, .5), (-.82, 1), (.82, 1), (1, .5), (1, -.6))]
             V = np.array(V); F = np.array([(i * 6 + j, i * 6 + j + 1, i * 6 + j + 7, i * 6 + j + 6) for i in range(5) for j in range(5)]); fn = face_normals(V, F); F = F if (fn * (V[F].mean(1) * [1, 1, 0])).sum() > 0 else F[:, ::-1]
             U = np.zeros((len(F), 4, 2)); U[:, 1, 0] = U[:, 2, 0] = U[:, 2, 1] = U[:, 3, 1] = .005; out.append(Part(f'outrigger{sg}', 'PAINT_Goggles', W(V), F, U, None, shade=lambda tx: dict(mask=np.tile([1., 0, 0], (len(tx.idx), 1)), rough=.45)))
         return out
+
+
+def balaclava(sk, helmet, collar=None):
+    """Head and neck under the helmet, black fabric. → Part skinned over chest, neck and head."""
+    from rider_b_rig import BONES
+    s = helmet.S.s; c = helmet.S.C + np.array(helmet.SKULL[0]) * s; ax = np.array(helmet.SKULL[1]) * s; k = 14; a = np.arange(k) * 2 * math.pi / k; rows = []; t = []
+    nk, hd = sk.J['neck'], sk.J['head']; lo = nk + V3(-.012, 0, -.045)
+    for q, (rx, ry) in zip((0, .30, .62, .86), ((.074, .080), (.062, .066), (.058, .060), (.060, .058))):
+        p = lo + (c + V3(-.030, 0, -.085) * s - lo) * q; rows.append(p + np.stack([np.cos(a) * rx, np.sin(a) * ry, -np.cos(a) * .012 * (1 - q)], 1)); t.append(q)
+    for el in (-.95, -.62, -.28, .05, .40, .75, 1.10, 1.40): rows.append(c + np.stack([np.cos(a) * math.cos(el), np.sin(a) * math.cos(el), np.full(k, math.sin(el))], 1) * ax); t.append(1.6)
+    V = np.vstack(rows + [c + V3(0, 0, ax[2])]); n = len(rows); F = grid(k, n - 1, closed_u=True); T = np.array([f for q in F for f in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))] + [((n - 1) * k + i, (n - 1) * k + (i + 1) % k, n * k) for i in range(k)])
+    T = T if (face_normals(V, T) * (V[T].mean(1) - c)).sum() > 0 else T[:, ::-1]
+    W = np.zeros((len(V), len(BONES))); q = np.append(np.repeat(t, k), 1.6); ch = 1 - sstep(0, .5, q); h = sstep(.55, 1.05, q); W[:, BONES.index('chest')] = ch; W[:, BONES.index('head')] = h; W[:, BONES.index('neck')] = 1 - ch - h
+    return Part('balaclava', 'M_Black', V, T, W=W)

@@ -27,8 +27,8 @@ class Rider:
     hand: float = 1.04
     foot: float = 1.0
     # --- wardrobe (used by the garment, glove, shoe and helmet modules) --------------------------------------------
-    top: dict = field(default_factory=lambda: dict(kind='race_jersey', sleeve=1.0, ease=0.055, hem=0.078, collar=0.028, cuff=0.055))
-    bottom: dict = field(default_factory=lambda: dict(kind='race_pants', leg=1.0, ease=0.045, taper=1.0, kneepad=1.0, cuff=0.05))
+    top: dict = field(default_factory=lambda: dict(kind='race_jersey', sleeve=1.0, ease=0.055, hem=0.078, collar=0.022, cuff=0.034))
+    bottom: dict = field(default_factory=lambda: dict(kind='race_pants', leg=1.0, ease=0.045, kneepad=1.0, cuff=0.036))
     helmet: str = 'fullface'
     number: str = '07'
 
@@ -54,7 +54,7 @@ def rot_axis(axis, a):
 
 
 # free choices inside the contract's rest pose: direction of the elbow bend and roll of the fist about the forearm
-ARM = dict(out=45.0, fwd=20.0, bend=35.0, plane=0.0, roll=0.0)
+ARM = dict(out=45.0, fwd=20.0, bend=35.0, plane=0.0, roll=-40.0)
 
 
 def joints(r, arm=None):

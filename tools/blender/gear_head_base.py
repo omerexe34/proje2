@@ -26,6 +26,7 @@ class Helm:
 
     def __init__(self, name, F, c=(0, -10, 0), step=0.45, rough=0.3):
         self.name, self.m, self.mi, self.B = name, Mesh(), Mesh(), Dome(F, c, step=step); self.R = Relief(self.B); self.charts = []      # m: outside, mi: trims and inside
+        self.mc, self.thru = Mesh(), []                    # mc: parts on the centre line (not mirrored); thru: holes that go right through the lining
         self.holes, self.cross, self.lines, self.patches, self.flip = [], [], [], [], {}
         self.paint = Paint(1024, 4, rough=rough)
 
@@ -88,7 +89,7 @@ class Helm:
         return poly
 
     # ---- interior
-    def lining(self, F_in, bottom, port=None, dy=6.0, port_dy=(5.0, 4.0), port_da=5.0, bulge=5.0, size=36.0, start=(0.6, -4.6), dens=1, bottom_out=0.0, step=0.6):
+    def lining(self, F_in, bottom, port=None, dy=6.0, port_dy=(5.0, 4.0), port_da=5.0, bulge=5.0, size=36.0, start=((-2.0, -5.0), (-2.2, -5.0)), dens=1, bottom_out=0.0, step=0.6):
         """Fabric lining: rolled band from the trims to the cavity, and the cavity itself."""
         S = Dome(F_in, self.B.c, step=step); self.S = S
 
@@ -101,16 +102,16 @@ class Helm:
         k = 1 / 50; loops = {}
         for nm, ol in (('b', bottom), ('p', port)):
             if ol is None: continue
-            A0, An = ol.at(*start), ol.dir(100); A0[ol.mid, 2] = 0; An[ol.mid, 2] = 0; fine = ol; ol = Outline(ol.surf, ol.q, False, hmax=size * 0.7, turn=34); j = len(ol) // 2          # coarser copy
+            st = start[nm == 'p']; A0, An = ol.at(*st), ol.dir(100); A0[ol.mid, 2] = 0; An[ol.mid, 2] = 0; fine = ol; ol = Outline(ol.surf, ol.q, False, hmax=size * 0.7, turn=34); j = len(ol) // 2          # coarser copy
             near = np.argmin(np.linalg.norm(fine.X - ol.X[j], axis=1)); ol.S = ol.S if ol.S[j] @ fine.S[near] > 0 else -ol.S
             if nm == 'b': Y, q = inner(ol, lambda X: np.full(len(X), dy), lambda X: np.zeros(len(X))); out = np.array([0, -1.0, 0])
             else: Y, q = inner(ol, lambda X: np.where(X[:, 1] > -5, port_dy[0], -port_dy[1]) * sstep(4, 34, np.abs(X[:, 1] + 5)), lambda X: port_da * sstep(20, 110, X[:, 2])); out = -ol.S
-            A = ol.at(*start); A[ol.mid, 2] = 0; lp = []
+            A = ol.at(*st); A[ol.mid, 2] = 0; lp = []
             for t, bu in ((0, 0), (0.22, .78), (0.6, 1.0), (1.0, 0.0)): lp.append(A + (Y - A) * t + (out * bulge * bu)); lp[-1][ol.mid, 2] = 0
             lp[-1] = S.P(q); uvf = lambda L, a: np.stack([L * k, a * k], 1); ring = loft(None, lp, 'PAD', uvf, np.stack([np.broadcast_to(out, A.shape)] * 4))
             strips(self.mi, ring[1:], 'PAD', False); stitch(self.mi, (A0, An, uvf(fine.L[:len(fine)], 0 * A0[:, 0])), ring[1], 'PAD'); loops[nm] = q
         poly, _ = half_poly(S, loops['b'], [loops['p']] if 'p' in loops else [], h=size * 0.8, turn=26)
-        In = Offset(S, 0, flip=True); q, X, N, F, _ = tri_mesh(In, poly, size=size, bend=30, relax=8); self.mi.add(X, N, F, 'PAD', q * 2.1 * k); self.In = In
+        In = Offset(S, 0, flip=True); q, X, N, F, _ = tri_mesh(In, poly, self.thru, size=size, bend=30, relax=8); self.mi.add(X, N, F, 'PAD', q * 2.1 * k); self.In = In
         return In
 
     # ---- finish
@@ -127,7 +128,7 @@ class Helm:
     def finish(self, ao=True, rays=64, dist=70.0, floor=0.12, gamma=1.0):
         """Mirrors the half, bakes ambient occlusion (texture for the painted outside, vertex colours for everything else)."""
         full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
-        o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o), full(i); self.ao = np.ones((1024, 1024), np.float32)
+        o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i); self.ao = np.ones((1024, 1024), np.float32)
         if ao:
             dom = Domain(self.poly, []); thetas = lambda G: dom(G) & (np.hypot(G[:, 0], G[:, 1]) <= 90.0)
             gx, gy, V = self.ao_chart(self.R, self.tq, (-91, -66), (91, 91), 1.5, [O], inv=thetas, dist=dist)
@@ -144,5 +145,5 @@ class Helm:
         return self.mesh
 
 
-RUBBER = [(4.6, 0.15, -40), (3.6, 1.6, 8), (0.2, 2.2, 38), (-2.2, 0.4, 90), (-2.2, -5.0, 92)]       # U-shaped edge trim
-RUBBER_LOW = [(4.2, 0.15, -40), (3.2, 1.3, 8), (0.0, 1.8, 40), (-2.0, 0.2, 90), (-2.0, -5.0, 92)]
+RUBBER = [(4.6, 0.1, -35), (2.6, 2.0, 12), (-2.2, 0.6, 84), (-2.2, -5.0, 92)]                          # U-shaped edge trim
+RUBBER_LOW = [(4.2, 0.1, -35), (2.2, 1.6, 14), (-2.0, 0.2, 84), (-2.0, -5.0, 92)]

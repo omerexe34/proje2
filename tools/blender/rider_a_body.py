@@ -93,9 +93,7 @@ class Body:
         P = fold(P); return smin(self.torso(P), self.arms(P), .035 * self.s)
 
     def full(self, P):
-        P = fold(P); s = self.s; d = smin(self.torso(P), self.legs(P), .035 * s)
-        c = plane(P, V(0, .004 * s, 0), V(0, -1, 0)) * 0                           # thighs stay apart through |y| folding
-        return smin(d + c, self.arms(P), .035 * s)
+        P = fold(P); s = self.s; return smin(smin(self.torso(P), self.legs(P), .035 * s), self.arms(P), .035 * s)
 
     # ---- protection worn under race kit ---------------------------------------------------------------------------------
     def kneepad(self, P, amount=1.0):

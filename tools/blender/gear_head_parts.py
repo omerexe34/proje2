@@ -52,12 +52,12 @@ def cap(mesh, P, N, mat, uv, tag=''):
 
 
 def vent(mesh, surf, outline, uvp, closed=True, into=None, bevel=1.3, lip=2.6, depth=13.0, draft=2.6, floor='mesh', hmax=9.0, turn=34.0, nmin=8,
-         paint='PAINT', size=26.0, wall='grain', ledge=0.7):
+         paint='PAINT', size=26.0, wall='grain', ledge=0.7, fine=False):
     """A hole in a painted shell: rounded painted lip, black funnel, floor (trim-sheet strip name, or None = open). Returns the outline that
     the shell mesh must be trimmed with and the innermost loop's outline object."""
     ol = Outline(surf, outline, closed, into=into, hmax=hmax, turn=turn, nmin=nmin); q0 = ol.qoff(bevel)
     A = (surf.P(q0), surf.N(q0), uvp(q0), uvp(q0[:1])[0]); q1, q2 = ol.qoff(0), ol.qoff(-(lip - bevel) * 0.9)
-    strips(mesh, [A, ring(ol, 0, -bevel, 86, uvp(q1)), ring(ol, 0, -lip, 90, uvp(q2))], paint, closed)
+    strips(mesh, [A, ring(ol, 0, -bevel, 86, uvp(q1)), ring(ol, 0, -lip, 90, uvp(q2))] if fine else [A, ring(ol, 0, -lip, 90, uvp(q2))], paint, closed)
     if ledge: strips(mesh, [ring(ol, 0.0, -lip, 0, loopuv(ol, wall, 1)), ring(ol, -ledge, -lip, 30, loopuv(ol, wall, 2))], 'BLACK', closed)
     inner = Offset(surf, -depth); qd = ol.qoff(-draft); Pd = inner.P(qd); m = ol.at(-(ledge + draft) / 2, -(lip + depth) / 2)
     wl = [ring(ol, -ledge, -lip, 82, loopuv(ol, wall, 2)), (Pd, ol.dir(82), *loopuv(ol, wall, 2 + depth - lip))]

@@ -10,8 +10,7 @@ const el = (html) => { const t = document.createElement('template'); t.innerHTML
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 const GRADE = { perfect: ['Mükemmel!', 'Pürüzsüz!', 'Tereyağı gibi!'], good: ['Temiz', 'Güzel iniş', 'Tamamdır'], sketchy: ['Kıl payı!', 'Ucuz atlattın!', 'Zor tuttun!'] };
-const OUCH = { head: ['Kask işe yaradı!', 'Yıldızları gördün mü?'], nose: ['Burun üstü!', 'Fazla öne yattın'], backwards: ['Fazla geri yattın', 'Sırtüstü yayla'], trick: ['Hareket yarım kaldı!', 'Eller gidona!'], hard: ['Çok sert indin!'], wall: ['Yamaca tosladın!', 'O yamaç oradaydı'], fall: ['Uçurum!', 'Çok uzun yol'], default: ['Toz yuttun!', 'Olur öyle', 'Geçmiş olsun'] };
-const SMASH = { pot: 'Testi', crate: 'Kasa', snowman: 'Kardan adam', barrel: 'Varil', sign: 'Tabela', pumpkin: 'Kabak', simit: 'Simit tezgâhı' };
+const OUCH = { head: ['Kask işe yaradı!', 'Yıldızları gördün mü?'], nose: ['Burun üstü!', 'Fazla öne yattın'], backwards: ['Fazla geri yattın', 'Sırtüstü yayla'], trick: ['Hareket yarım kaldı!', 'Eller gidona!'], hard: ['Çok sert indin!'], wall: ['Yamaca tosladın!', 'O yamaç oradaydı'], fall: ['Uçurum!', 'Çok uzun yol'], avalanche: ['Çığ yuttu!', 'Kar her yerde!'], default: ['Toz yuttun!', 'Olur öyle', 'Geçmiş olsun'] };
 export const HINTS = {
   jump: { key: 'action', text: 'Basılı tut, tepenin ucunda bırak', keys: 'Boşluk', touch: 'ZIPLA' }, flipB: { key: 'left', text: 'Havadayken bas: geri takla', keys: '←', touch: 'back' }, flipF: { key: 'right', text: 'Havadayken bas: ileri takla', keys: '→', touch: 'front' },
   trick: { key: 'action', text: 'Havada bas: hareket. Basılı tut: poz', keys: 'Boşluk', touch: 'ZIPLA' }, fast: { key: 'right', text: 'Yerde basılı tut: daha hızlı pedal', keys: '→', touch: 'front' }, manual: { key: 'left', text: 'Yerde basılı tut: tek teker', keys: '←', touch: 'back' }, crazy: { text: 'Çubuk dolunca Deli Mod açılır' },
@@ -54,7 +53,7 @@ export class UI {
   _points(name, pts) { const n = el(`<div>${esc(name)}${pts ? ` <b>+${num(pts)}</b>` : ''}</div>`); this.e.pts.append(n); while (this.e.pts.children.length > 4) this.e.pts.firstChild.remove(); setTimeout(() => n.remove(), 1700); }
   landed(e) { const s = e.scored; if (!s?.points && e.air < 0.75) return; if (s?.points && s.name) this.toast(`${esc(s.name)}<small>${pick(GRADE[e.grade])} +${num(s.points)}</small>`, e.grade, 1350); else if (e.grade !== 'good') this.toast(`<small>${pick(GRADE[e.grade])}</small>`, e.grade, 1000); if (s?.points) this._points(s.name || 'Hava', s.points); }
   crashed(e) { this.toast(pick(OUCH[e.reason] || OUCH.default), 'crash', 1350); }
-  bonus(e) { this._points(e.smash ? SMASH[e.name] || 'Kırdın' : e.name, e.points); }
+  bonus(e) { this._points(e.name || 'Kırdın', e.points); }
   gear() { const g = this.e.gbox; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); }
   crazy(on) { if (on) this.toast('<span>DELİ MOD</span><small>Puanlar ikiye katlandı</small>', 'crazyt', 1700); }
   checkpoint(e) { this._points(`Ara nokta ${e.index + 1}`, 0); }

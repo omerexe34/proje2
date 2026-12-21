@@ -12,6 +12,13 @@ BI = {b: i for i, b in enumerate(BONES)}
 ATTACK = {'hips': (0, 42.4, 0), 'spine1': (0, 5.6, 0), 'spine2': (0, 6.4, 0), 'chest': (0, 4, 0), 'neck': (0, -21, 0), 'head': (0, -25.8, 0), 'clav': (.9, 0, -11.3),
           'upperArm': (39.6, -5, 5.5), 'foreArm': (0, -43, -43), 'hand': (7.5, 16.8, 39), 'thigh': (2.7, -68.5, 9.7), 'shin': (-4, 40.4, 1.2), 'foot': (.8, -20.4, -9.6), 'toe': (0, 0, 0)}
 
+# A few extremes of the game's pose range, used to keep hidden layers hidden.
+RANGE = [ATTACK,
+         {**ATTACK, 'upperArm': (50, -20, 33), 'foreArm': (0, -61, -61), 'hand': (2, 13, 56), 'thigh': (5, -95, 28), 'shin': (-7, 60, 2), 'foot': (5, -28, -26)},                                  # crouch
+         {'hips': (0, 28, 0), 'spine1': (0, 4, 0), 'spine2': (0, 4, 0), 'chest': (0, 3, 0), 'neck': (0, -12, 0), 'head': (0, -15, 0), 'clav': (-5, 0, -11), 'upperArm': (27, 1, -42), 'foreArm': (0, 17, 17), 'hand': (2, -10, 8), 'thigh': (0, -20, 10), 'shin': (0, 8, 0), 'foot': (-2, -12, -10)},
+         {'hips': (0, 86, 0), 'spine1': (0, -2, 0), 'spine2': (0, -1, 0), 'chest': (0, -1, 0), 'neck': (0, -22, 0), 'head': (0, -27, 0), 'clav': (18, -1, -21), 'upperArm': (19, -47, 32), 'foreArm': (0, -40, -40), 'hand': (4, 30, 23), 'thigh': (5, 17, 11), 'shin': (0, -2, 0), 'foot': (-6, -23, -11)},      # superman
+         {'hips': (0, 64, 0), 'spine1': (0, 4, 0), 'spine2': (0, 4, 0), 'chest': (0, 3, 0), 'neck': (0, -28, 0), 'head': (0, -34, 0), 'clav': (-5, -1, 5), 'upperArm': (9, 67, 4), 'foreArm': (0, 20, 20), 'hand': (0, 0, 0), 'thigh': (5, -108, 4), 'shin': (-5, 50, 2), 'foot': (0, -25, -2)}]                    # tuck
+
 
 def fk(J, local, scale=1.0):
     """Skinning matrices (rest → posed) from local rotation vectors in degrees; symmetric for 'L'/'R'. hips stay in place."""

@@ -15,7 +15,7 @@ class Quads:
     def mirrored(self, center=lambda t: t.get('mid', False)):
         """Left half → whole: mirrors in y and welds the vertices tagged mid. Returns arrays and the mirror permutation."""
         n = len(self.v); V = np.array(self.v); mid = np.array([bool(center(t)) for t in self.tag]); m = np.arange(n); m[~mid] = n + np.arange((~mid).sum())
-        V[mid, 1] = 0; W = V[~mid] * [1, -1, 1]; Q = np.array(self.q); R = m[Q][:, ::-1]
+        V[mid, 1] = 0; W = V[~mid] * [1, -1, 1]; Q = np.array(self.q)
         # keep corner 0 in place when reversing, so that both halves have mirrored parametrisations: (a, b, c, d) -> (b, a, d, c)
         R = m[Q][:, [1, 0, 3, 2]]
         side = np.concatenate([np.where(mid, 0, 1), -np.ones((~mid).sum(), int)]); mir = np.empty(n + (~mid).sum(), int); mir[:n] = m; mir[m[~mid]] = np.where(~mid)[0]; mir[np.where(mid)[0]] = np.where(mid)[0]

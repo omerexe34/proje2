@@ -40,7 +40,7 @@ export class Game {
   }
   _drop() { this.world?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); }
   async dress() { try { const { dress } = await import('./render/gear.js'); await dress(this.hero, this.save); } catch (e) { void e; } }
-  newRun(demo = false) { const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; this.run = new Run(this.track, { stats: r.stats, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.fx?.reset(); this.slow = 0; this.teach = null; }
+  newRun(demo = false) { const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; this.run = new Run(this.track, { stats: r.stats, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.fx?.reset(); this.world?.emit('restart'); this.slow = 0; this.teach = null; }
 
   // ---- flow --------------------------------------------------------------------------------------------------------------
   menu() { this.state = 'menu'; if (!this.demo) this.newRun(true); this.run.go(); this.ui.show('menu'); this.audio?.setMusic('menu'); this.rig.snap(); }
@@ -81,7 +81,7 @@ export class Game {
     return Math.max(0.07, 1 - t.t * 6);
   }
   _hint(id) { const H = HINTS[id]; if (!H || this.demo || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; this.ui.hint(id); if (H.key && !this.input.held[H.key]) this.teach = { id, key: H.key, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
-  _heroInfo() { const S = this.run.sim, i = this._hi || (this._hi = {}); i.x = this.hero.pos.x || S.x; i.y = this.hero.pos.y || S.y; i.z = this.hero.look.z; i.speed = S.speed; return i; }
+  _heroInfo() { const S = this.run.sim, i = this._hi || (this._hi = {}); i.x = this.hero.pos.x || S.x; i.y = this.hero.pos.y || S.y; i.z = this.hero.look.z; i.speed = S.speed; i.run = this.run; return i; }
   _camera(dt) {
     const run = this.run, S = run.sim, c = this._ci || (this._ci = {}), crash = run.state === 'crash', R = crash && run.ragdoll.active ? run.ragdoll.p[0] : null; c.x = R ? R.x : S.x; c.y = R ? R.y : S.y; c.vx = crash ? 2 : S.ch.vx; c.vy = crash ? 0 : S.ch.vy; c.speed = crash ? 4 : S.speed; c.air = S.airTime; c.height = crash ? 0 : Math.max(0, S.y - 0.55 - this.track.topBelow(S.x, S.y)); c.grounded = S.grounded && !crash; c.slowmo = this.slow > 0.5; c.crash = crash; c.finish = run.state === 'finish'; c.rough = S.surface === 'rock' ? 2.4 : 1; this.rig.update(dt || 0.016, c, this.world);
   }
@@ -89,7 +89,7 @@ export class Game {
 
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (p) => { if (!demo && this.save.d.set.vibrate && this.mobile) try { navigator.vibrate?.(p); } catch { /* unsupported */ } };
-    for (const e of run.drain()) switch (e.type) {
+    for (const e of run.drain()) { this.world.emit(e.type, e); switch (e.type) {
       case 'preload': sfx('preload'); break; case 'hop': sfx('jump', { gain: 0.5 + 0.5 * e.power }); break;
       case 'air': fx.burst(e.x - 0.3, this.track.topBelow(e.x, e.y + 0.5), z, S.surface, 0.45, S.ch.vx); break;
       case 'trickStart': sfx('whoosh', { pitch: 0.9 + Math.random() * 0.3 }); break; case 'trickDone': sfx('trick', { pitch: 1 + 0.08 * Math.min(6, e.n) }); break;
@@ -97,14 +97,14 @@ export class Game {
       case 'crash': this.hero.update(run, 0); run.startRagdoll(this.hero.joints(), clamp(e.speed / 14, 0.4, 1.3)); fx.burst(e.x, this.track.topBelow(e.x, e.y), z, S.surface, 1.6, S.ch.vx); this.rig.addShake(0.9); this.freeze = 0.09; sfx('crash'); buzz([40, 30, 60]); ui.crashed(e); break;
       case 'bodyHit': for (const h of e.hits) if (h.v > 2.5) { fx.burst(h.x, h.y, h.z, S.surface, clamp(h.v / 9, 0.2, 1), 0); if (h.v > 4) sfx('bail', { gain: clamp(h.v / 12, 0.2, 0.9) }); } break;
       case 'gear': fx.pickup(e.x, e.y); sfx('gear', { pitch: Math.pow(2, Math.min(12, e.combo) / 12) }); ui.gear?.(e); break;
-      case 'smash': this.world.smash?.(e); fx.bits(e.x, e.y + 0.3, 0, this.world.smashColors?.[e.kind] || ['#b5653a', '#d88a5a'], 22, clamp(e.speed / 12, 0.6, 1.6)); sfx(e.kind === 'pot' ? 'pot' : e.kind === 'snowman' ? 'snowPoof' : 'crate'); ui.bonus({ name: e.kind, points: 100, smash: true }); break;
+      case 'smash': { const d = this.world.smash.look(e.kind); fx.bits(e.x, e.y + 0.3, 0, d.colors, d.bits || 22, clamp(e.speed / 12, 0.6, 1.6)); if (d.puff) fx.burst(e.x, e.y + 0.3, 0, d.puff, 0.9, S.ch.vx * 0.5); sfx(d.sound || 'crate'); ui.bonus({ name: d.name, points: 100, smash: true }); break; }
       case 'boost': sfx('whoosh', { gain: 1, pitch: 1.4 }); this.rig.addShake(0.25); break;
       case 'crazy': this.stage.fx.flash = 0.22; sfx('flow'); this.rig.addShake(0.4); ui.crazy?.(true); buzz([20, 20, 20, 20, 60]); break; case 'crazyEnd': ui.crazy?.(false); break;
       case 'bonus': ui.bonus(e); sfx('combo'); break; case 'hint': this._hint(e.id); break;
       case 'checkpoint': ui.checkpoint?.(e); sfx('checkpoint'); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
       case 'respawn': this.hero.mode = 'ride'; this.rig.first = false; fx.tr.last = null; ui.respawned?.(); break;
       case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results); sfx('finish'); sfx('cheer'); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
-    }
+    } }
   }
 }
 const NOUI = new Proxy({}, { get: () => () => {} });

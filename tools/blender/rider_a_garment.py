@@ -53,8 +53,13 @@ class Top:
         zh = hem_f + (hem_b - hem_f) * step(0, 1, th / np.pi); low = [ring(zh + (pit - zh) * i / i0) for i in range(i0 + 1)]
         zy = np.interp(th / np.pi, [0, .3, .5, .7, 1], np.array([.440, .460, .485, .480, .475])) * s + hz; yoke = ring(zy, lambda P: trunk(P)); sh = np.abs(np.arange(NH + 1) - C) <= A
         x = np.linspace(.050, -.075, 2 * A + 1); yoke[sh] = np.stack([x * s, np.full(2 * A + 1, .168 * s * b.r.shoulder), np.full(2 * A + 1, hz + .505 * s)], 1)
-        D = np.array([nrm(v) for v in np.stack([cs[:, 0], cs[:, 1], -.42 * cs[:, 0]], 1)])
-        nc = V(-.004 * s, 0, hz + .552 * s); neck = ray_hit(lambda P: b.torso(fold(P)) - .006 * s, np.repeat(nc[None], NH + 1, 0), D, .2); self.neck = neck
+        # neck: an explicit curve round its base, dropped onto the body; the collar band climbs from there
+        def onto(X, off):
+            g_ = lambda P: b.torso(fold(P)) - off
+            for _ in range(10): d = ev(g_, X); g = grad(g_, X, 1e-3); X = X - g * (d / np.maximum((g * g).sum(1), .1))[:, None]
+            return X
+        c_, s_ = cs.T; w_ = o.get('neck_w', 1.0); neck0 = np.stack([(-.014 + .064 * w_ * c_) * s, .071 * w_ * s_ * s, hz + (o.get('neck_z', .558) - (.0205 + o.get('scoop', 0)) * c_ - (.0245 + o.get('scoop', 0)) * c_ ** 2) * s], 1)
+        neck = onto(neck0, .0070 * s); up = nrm(V(.20, 0, 1)); self.NC = nk_ = 3 if o['collar'] else 0; band = [onto(neck0 + up * o['collar'] * s * k / 3, (.0078 + .0004 * k) * s) for k in range(1, nk_ + 1)]
         for i in range(top + 1):
             for j in range(NH + 1):
                 if i0 < i < i1 and C - A < j < C + A: continue
@@ -62,10 +67,12 @@ class Top:
                 elif i <= i1: p = low[i0][j] + (yoke[j] - low[i0][j]) * ((i - i0) / na)
                 else: p = yoke[j] + (neck[j] - yoke[j]) * ((i - i1) / nt)
                 T[i, j] = m.add(p, mid=j in (0, NH), i=i, j=j, kind=0)
-        for i in range(top):
+        for k, R in enumerate(band):
+            for j in range(NH + 1): T[top + 1 + k, j] = m.add(R[j], mid=j in (0, NH), i=top + 1 + k, j=j, kind=3)
+        for i in range(top + nk_):
             for j in range(NH):
                 if i0 <= i < i1 and C - A <= j < C + A: continue
-                m.quad(T[i, j], T[i, j + 1], T[i + 1, j + 1], T[i + 1, j], 'front_' if j < C else 'back_')
+                m.quad(T[i, j], T[i, j + 1], T[i + 1, j + 1], T[i + 1, j], 'collar_' if i >= top else 'front_' if j < C else 'back_')
         loop = [T[i1, j] for j in range(C + A, C - A, -1)] + [T[i, C - A] for i in range(i1, i0, -1)] + [T[i0, j] for j in range(C - A, C + A)] + [T[i, C + A] for i in range(i0, i1)]
         # sleeve rings: angles follow the armhole loop so that nothing twists
         el, wr, sh_ = J['foreArmL'], J['handL'], J['upperArmL']; P_ = len(loop); K = o.get('srows', 34); Lp = np.array([m.v[i] for i in loop]); ax = b.arm
@@ -81,11 +88,11 @@ class Top:
             prev = cur
         self.m = M = m.mirrored(); n = len(m.v)
         # ---- wrap onto the shell --------------------------------------------------------------------------------------
-        hem = [T[0, j] for j in range(NH + 1)]; hemL = hem + [M.mir[v] for v in hem[-2:0:-1]]; nk = [T[top, j] for j in range(NH + 1)]; nkL = nk + [M.mir[v] for v in nk[-2:0:-1]]
+        hem = [T[0, j] for j in range(NH + 1)]; hemL = hem + [M.mir[v] for v in hem[-2:0:-1]]; ring_ = lambda i: (lambda q: q + [M.mir[v] for v in q[-2:0:-1]])([T[i, j] for j in range(NH + 1)]); nkL = ring_(top + nk_); self.neckseam = np.array(ring_(top)); self.collar = np.array(sum([ring_(i) for i in range(top, top + nk_ + 1)], []))
         ah = np.array(loop); self.armhole = ah; self.cuffloop = np.array(prev); self.hemloop, self.neckloop = np.array(hemL), np.array(nkL)
         q = V(0, .172 * s * b.r.shoulder, 0); nrmA = V(-.05, .985, .16); pl = [(ah, q + V(0, 0, hz + .43 * s), nrmA), (M.mir[ah], (q + V(0, 0, hz + .43 * s)) * [1, -1, 1], nrmA * [1, -1, 1])]
         c, U, W = self._axis(a1); ta = np.cross(U, W); pl += [(self.cuffloop, c, ta), (M.mir[self.cuffloop], c * [1, -1, 1], ta * [1, -1, 1])]
-        fixed = np.concatenate([self.hemloop, self.neckloop])
+        fixed = np.concatenate([self.hemloop, self.collar])
         relax(M, f, 60, fixed, [(ah, True), (M.mir[ah], True), (self.cuffloop, True), (M.mir[self.cuffloop], True)], pl)
         relax(M, f, 80, fixed, [(ah, True), (M.mir[ah], True), (self.cuffloop, True), (M.mir[self.cuffloop], True)], pl, w=.8, project=1)
         self.T = T
@@ -121,7 +128,7 @@ class Trousers:
         F0, B0 = np.array(m.v[T[np_, 0]]), np.array(m.v[T[np_, NH]]); strip = []
         for k in range(1, CR): u = k / CR; p = B0 + (F0 - B0) * u; p[2] -= .030 * s * math.sin(math.pi * u); strip.append(m.add(p, mid=True, kind=2, c=k))
         loop = [T[np_, j] for j in range(NH + 1)] + strip; P_ = len(loop); self.crotchloop = np.array(loop); Lp = np.array([m.v[i] for i in loop]); lg = b.leg; prev = loop
-        l1 = lg.len - (.130 - .0) * 0 - (b.J['footL'][2] - o.get('ankle', .115) * s) * 0; a0 = .11 * s
+        a0 = .11 * s
         kneeS = np.linalg.norm(b.J['shinL'] - b.J['thighL']); a1 = kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (1.0 if o['leg'] >= 1 else 0) - .012 * s
         if o['leg'] < 1: a1 = kneeS * o['leg'] / .5 if o['leg'] <= .5 else kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (o['leg'] - .5) * 2
         self.cuff_s = a1; c0, U0, W0 = self._axis(a0); d0 = Lp - Lp.mean(0); ang = np.unwrap(np.arctan2(d0 @ W0, d0 @ U0)); even = ang.mean() + np.sign(ang[-1] - ang[0]) * (np.arange(P_) - (P_ - 1) / 2) * 2 * np.pi / P_
@@ -161,4 +168,4 @@ def weights_top(top, tr=None, Wt=None):
     b = top.b; m = top.m; P = m.V; kind = m.key('kind'); W = spine_w(P[:, 2], b.J, np.zeros((len(P), len(BONES)))); W = arm_w(P, b.J, W, arm_s(b, P), (kind == 1).astype(float))
     if tr is not None:                                                                         # the hem rides on the trousers, so thighs never poke through it
         z = P[:, 2] - b.h[2]; d, i = cKDTree(tr.m.V).query(P, k=6); q = 1 / (d + .004) ** 2; Wn = np.einsum('nk,nkb->nb', q / q.sum(1, keepdims=True), Wt[i]); k = step(.115, .0, z)[:, None] * (kind == 0)[:, None]; W = W * (1 - k) + Wn * k
-    return smooth_w(W, m, 5)
+    W = smooth_w(W, m, 5); i = m.key('i'); q = np.where(kind == 3, .08 * np.nan_to_num(i - top.rows[2]), 0)[:, None]; W = W * (1 - q); W[:, BI['neck']] += q[:, 0]; return W

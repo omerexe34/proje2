@@ -18,7 +18,7 @@ export class Run {
   }
   restart() {
     this.state = 'ready'; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.taken = new Set(); this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
-    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map();
+    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0;
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
@@ -34,7 +34,7 @@ export class Run {
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
       for (const e of S.drain()) { if (e.type === 'land') { const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') this._crash(e); else ev.push(e); }
       for (const e of T.drain()) ev.push(e);
-      if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
+      if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
     } else if (this.state === 'crash') {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right; if (!any) this.crashHeld = false;
@@ -71,10 +71,17 @@ export class Run {
   startRagdoll(points, kick = 1) { const S = this.sim; this.ragdoll.start(points, S.rd.vx * 0.92, S.rd.vy * 0.8 + 0.6, clamp(S.ch.w, -8, 8) - 1.5, kick); }
   // Easy: carry on just behind the obstacle. Otherwise: back to the last checkpoint.
   respawn() {
-    const T = this.track; let x, v; if (this.assist > 0) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; }
+    const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; if (this.assist > 0) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; }
     this.sim.reset(x, v); this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
   }
   _stuck(dt) { const S = this.sim; if (S.x > this.stuckX + 1.5) { this.stuckX = S.x; this.stuckT = 0; } else if (Math.abs(S.x - this.stuckX) > 30) this.stuckX = S.x; else if ((this.stuckT += dt) > 3.2 && !S.input.brake) { this.crashX = S.x + 2; this.respawn(); this.stuckX = S.x; } }
+  // The avalanche: keeps up the pressure but waits a little for slow riders (never catches a rider in easy mode who keeps moving)
+  _chase(dt) {
+    const S = this.sim, D = this.track.chases.find((c) => S.x >= c.x0 && S.x < c.x1); if (!D) { if (this.chase) { this.chase.fade = (this.chase.fade || 0) + dt; this.chase.x += this.chase.v * dt * Math.max(0, 1 - this.chase.fade / 2.5); this.threat = Math.max(0, this.threat - dt); if (this.chase.fade > 6) this.chase = null; } return; }
+    if (!this.chase || this.chase.def !== D) { this.chase = { def: D, x: S.x - D.gap, v: D.speed, fade: 0 }; this.events.push({ type: 'chase', x: S.x }); } const c = this.chase, d = S.x - c.x, easy = this.assist >= 1 ? 1 : this.assist > 0 ? 0.5 : 0;
+    const near = Math.max(0, 1 - d / 14), want = D.speed + Math.max(0, d - D.gap) * 0.55 - near * easy * 7; c.v += (want - c.v) * Math.min(1, dt * 1.6); c.x += Math.max(2, c.v) * dt; this.threat = clamp(1 - (d - 5) / (D.gap * 0.9), 0, 1);
+    if (d < 1.2) { c.x -= 24; S.crash('avalanche'); }
+  }
   _checkpoints() {
     const C = this.track.checkpoints, H = this.track.hints; while (this.cp + 1 < C.length && this.sim.x >= C[this.cp + 1].x) { this.cp++; this.splits.push(this.time); this.events.push({ type: 'checkpoint', index: this.cp, time: this.time, x: C[this.cp].x }); }
     while (this.hintI < H.length && this.sim.x >= H[this.hintI].x) this.events.push({ type: 'hint', id: H[this.hintI++].id });

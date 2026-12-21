@@ -106,7 +106,7 @@ class Fir:
                 if r.random() < 0.05: L *= 0.55
                 e0 = math.radians(np.interp(t, [0, 0.15, 0.55, 0.85, 1], [-14, 0, 18, 42, 62]) + r.normal(0, 7))
                 e1 = math.radians(np.interp(t, [0, 0.15, 0.55, 0.85, 1], [-48, -40, -20, 16, 50]) * s.droop + r.normal(0, 8))
-                B.append(dict(h=h + r.normal(0, 0.12) * (1 - t), a=a, L=L, e0=e0 - s.snow * 0.24 * (1 - t * 0.6), e1=e1 - s.snow * 0.34 * (1 - t * 0.5), t=t, k='main', sw=r.normal(0, 0.28)))
+                B.append(dict(h=h + r.normal(0, 0.12) * (1 - t), a=a, L=L, e0=e0 - s.snow * 0.20 * (1 - t * 0.6), e1=e1 - s.snow * (0.10 + 0.16 * math.sin(math.pi * min(t * 1.4, 1))) * (1 - t * 0.5), t=t, k='main', sw=r.normal(0, 0.28)))
             step = s.whorl * (0.55 + 0.55 * (1 - t) ** 0.7) * r.uniform(0.85, 1.15)
             if t < 0.93:                                                   # weaker boughs between the whorls
                 for i in range((2 if t < 0.75 else 1) if s.base > 0.8 or r.random() < 0.6 else 0):   # shaded inner boughs that hang close to the trunk
@@ -174,7 +174,7 @@ def fir_lod0(name, f, A):
         L, core = b['L'], b['k'] == 'core'; big = L > (1.35 if not small else 0.95); key = two[r.integers(2)] if big or core and not small else sprig
         k2 = two[r.integers(2)] if key != sprig else key; rect = A.out[key][0]
         n = 3 if core else 5 if L > 2.3 else 4 if L > 1.4 else 3 if L > (0.75 if not small else 0.55) else 2; n = min(n, 3 if L < 2.2 else 4) if f.snow else n; P, N, d = f.path(b, n)
-        wide = f.width * r.uniform(0.95, 1.2) * b.get('w', 1) * (1.5 if core else 1.10 if big else 1.25); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * wide
+        wide = f.width * r.uniform(0.95, 1.2) * b.get('w', 1) * (1.5 if core else 1.10 if big else 1.25) * (1 + 0.35 * f.snow * smooth(0.5, 0.9, b['t']) * (b['k'] != 'top')); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * wide
         fo = np.interp(np.linspace(0, 1, n), [0, 0.5, 1], [0.32, 0.62, 0.42]) * (0.4 if core else 1) + r.normal(0, 0.06)
         N = unit(N + np.cross(unit(np.gradient(P, axis=0)), N) * r.normal(0, 0.16))
         parts = [fold_strip(A, key, P, N, hgt, n, fo, mirror=bool(r.integers(2)), key2=k2)]
@@ -182,27 +182,39 @@ def fir_lod0(name, f, A):
             Q, _, _ = f.path(b, 4 if L > 2.3 and not f.snow else 3); rs = A.out[side][0]
             parts.append(curtain(A, side, Q - UP * 0.02, L / (rs[2] - rs[0]) * (rs[3] - rs[1]) * 1.15, 4))
         for g in parts: leaves.append((f.shade(g, b), b))
-        if f.snow and not core: snow.append(pillow(f, b, L * 0.22 * wide, r))
+        if f.snow and not core: snow.append(pillow(f, b, L * (0.165 if L > 1.2 else 0.20) * wide, r))
     for g in f.dead_wood(A, r): leaves.append((g, dict(L=9.0)))
     p.add(mat, merge([g for g, _ in leaves])); p.add('T_snow', merge(snow)); bake_tree(p, f, r, [(len(g.P), b) for g, b in leaves], mat)
     return p
 
 
+def pillow_grid(L, lod):
+    """Rows and columns of the snow cushion for a bough of length L; None where the painted snow is enough."""
+    if lod: return (4, 3) if L > 1.5 else (3, 3) if L > 0.8 else None
+    return (6, 5) if L > 2.35 else (5, 4) if L > 1.35 else (4, 3) if L > 0.72 else None
+
+
+def pillow_tris(L, lod): g = pillow_grid(L, lod); return (g[0] - 1) * (g[1] - 1) * 2 if g else 0
+
+
 def pillow(f, b, w, r, lod=0):
-    """Snow cushion that rides on a bough: thick over the axis, rounded edges tucked under, thinner towards the tip."""
-    L = b['L']; rows, cols = ((5, 5) if L > 1.7 else (4, 4) if L > 0.85 else (3, 3)) if not lod else ((4, 3) if L > 1.7 else (3, 3)); P, N, d = f.path(b, 25); q = np.linspace(0, 1, 25)
-    t = np.linspace(0.14, 1.0, rows) if L > 0.5 else np.linspace(0.05, 1, rows); At = lambda M: np.column_stack([np.interp(t, q, M[:, k]) for k in range(3)])
-    P, N = At(P), unit(At(N)); T = unit(np.gradient(P, axis=0)); S = unit(np.cross(N, T)); x = {5: np.array([-1, -0.62, 0, 0.62, 1]), 4: np.array([-1, -0.38, 0.38, 1]), 3: np.array([-1, 0, 1])}[cols]
-    prof = {5: np.array([-0.30, 0.72, 1.0, 0.72, -0.30]), 4: np.array([-0.30, 0.95, 0.95, -0.30]), 3: np.array([-0.25, 1.0, -0.25])}[cols]
-    wd = w * np.interp(t, [0, 0.25, 0.5, 0.85, 1], [0.45, 0.90, 1.0, 0.62, 0.22]) * r.uniform(0.82, 1.15, rows); th = (0.055 + 0.050 * min(L, 2.6)) * np.interp(t, [0, 0.3, 0.8, 1], [0.7, 1.0, 0.85, 0.35]) * r.uniform(0.8, 1.2, rows)
-    fo = np.interp(t, [0, 0.5, 1], [0.28, 0.50, 0.36]); V = []
+    """Snow cushion that rides on a bough: lumpy, thick over the axis, blunt at the tip, its rim tucked in between the twigs."""
+    L = b['L']; g = pillow_grid(L, lod)
+    if not g: return None
+    rows, cols = g; P, N, d = f.path(b, 25); q = np.linspace(0, 1, 25); end = r.uniform(0.84, 0.95); t = np.linspace(0.10, end, rows) + np.concatenate([[0], r.normal(0, 0.02, rows - 2), [0]])
+    At = lambda M: np.column_stack([np.interp(t, q, M[:, k]) for k in range(3)]); P, N = At(P), unit(At(N)); T = unit(np.gradient(P, axis=0)); S = unit(np.cross(N, T)); u = (t - t[0]) / (t[-1] - t[0])
+    x = {5: np.array([-1, -0.66, 0, 0.66, 1]), 4: np.array([-1, -0.42, 0.42, 1]), 3: np.array([-1, 0, 1])}[cols]; prof = {5: np.array([-0.45, 0.66, 1.0, 0.66, -0.45]), 4: np.array([-0.45, 0.92, 0.92, -0.45]), 3: np.array([-0.40, 1.0, -0.40])}[cols]
+    lump = np.where(np.arange(rows) % 2 == r.integers(2), 1.12, 0.88) if rows > 4 else np.ones(rows)
+    wd = w * np.interp(u, [0, 0.2, 0.45, 0.8, 1], [0.50, 0.86, 1.0, 0.86, 0.46]) * lump * r.uniform(0.9, 1.1, rows); th = (0.075 + 0.052 * min(L, 2.6)) * np.interp(u, [0, 0.2, 0.55, 0.85, 1], [0.45, 0.95, 1.10, 0.95, 0.30]) * lump * r.uniform(0.88, 1.12, rows)
+    fo = np.interp(t, [0, 0.5, 1], [0.28, 0.50, 0.40]); V = []; top = unit(N * 0.45 + UP * 0.55)
     for i in range(rows):
         for j in range(cols):
-            u = x[j] * wd[i] * r.uniform(0.92, 1.08); V.append(P[i] + S[i] * u * math.cos(fo[i]) - N[i] * abs(u) * math.sin(fo[i]) + (N[i] * 0.6 + UP * 0.4) * th[i] * prof[j] + T[i] * r.normal(0, 0.02) * (0 < j < cols - 1))
-    V = np.array(V); V[:cols] -= 0.6 * th[0] * N[0] * np.abs(prof)[:, None]; V[-cols:] -= 0.5 * th[-1] * N[-1] * np.abs(prof)[:, None]
-    F = grid_faces(rows, cols); g = Geo(V, F, V[:, :2])
+            e = x[j] * wd[i] * r.uniform(0.90, 1.10); V.append(P[i] + S[i] * e * math.cos(fo[i]) - N[i] * abs(e) * math.sin(fo[i]) + top[i] * th[i] * prof[j] + T[i] * (r.normal(0, 0.03) - 0.05 * abs(x[j]) * L * (i == rows - 1)))
+    V = np.array(V); V[:cols] -= N[0] * th[0] * 0.8; V[-cols:] -= N[-1] * th[-1] * 0.9 - T[-1] * 0.02
+    G = V.reshape(rows, cols, 3); du = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))]); dv = np.concatenate([np.zeros((rows, 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1); dv -= dv[:, -1:] / 2
+    F = grid_faces(rows, cols); g = Geo(V, F, np.stack([np.repeat(du[:, None], cols, 1), dv], -1) + r.uniform(0, 3, 2))
     if (g.N @ UP).mean() < 0: g.F = g.F[:, ::-1]; g.N = -g.N
-    g.N = unit(g.N * 0.85 + UP * 0.25); rad = np.linalg.norm(V[:, :2] - f.at(b['h'])[:2], axis=1); g.C[:, 3] = np.clip(0.10 * (V[:, 2] / f.H) ** 2 + 0.75 * np.clip(rad / max(L, 0.5), 0, 1.15) ** 1.6, 0, 1)
+    g.N = unit(g.N + UP * 0.12); rad = np.linalg.norm(V[:, :2] - f.at(b['h'])[:2], axis=1); g.C[:, 3] = np.clip(0.10 * (V[:, 2] / f.H) ** 2 + 0.75 * np.clip(rad / max(L, 0.5), 0, 1.15) ** 1.6, 0, 1)
     return g
 
 
@@ -210,10 +222,10 @@ def fir_lod1(name, f, A, base):
     """Same boughs on two- or three-row cards; vertex colours are taken from the near model."""
     r = np.random.default_rng(f.seed + 2000); p = Prop(name + '_lod1'); p.add('T_bark', f.trunk(6 if f.H > 7 else 4, 7 if f.H > 7 else 5)); leaves, snow = [], []; mat, two, sprig, side = sprites(f)
     rows = lambda b: 3 if b['L'] > 2.0 and b['k'] == 'main' and not f.snow else 2
-    cost = lambda B: sum((rows(b) - 1) * 4 + ((12 if b['L'] > 1.7 else 8) if f.snow and b['k'] == 'main' and b['L'] > 0.6 else 0) for b in B)
+    cost = lambda B: sum((rows(b) - 1) * 4 + (pillow_tris(b['L'], 1) if f.snow and b['k'] == 'main' else 0) for b in B)
     mains = sorted((b for b in f.boughs if b['k'] == 'main'), key=lambda b: (b['h'], b['a'])); fill = [b for b in f.boughs if b['k'] == 'fill' and b['t'] > 0.25]
     core = [b for b in f.boughs if b['k'] == 'core'][::2]; top = f.crown_top()[:6]
-    room = 1096 - p.tris - cost(core + top); pool = mains + fill; share = min(1.0, room / cost(pool)); acc = 0.5; pick = []
+    room = 1080 - p.tris - cost(core + top); pool = mains + fill; share = min(1.0, room / cost(pool)); acc = 0.5; pick = []
     for b in pool:                                                        # thin out evenly over the height
         acc += share
         if acc >= 1: acc -= 1; pick.append(b)
@@ -223,7 +235,7 @@ def fir_lod1(name, f, A, base):
         P, N, d = f.path(b, n); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * 1.25 * b.get('w', k ** 0.7)
         fo = np.interp(np.linspace(0, 1, n), [0, 0.5, 1], [0.45, 0.78, 0.6]) * (0.5 if b['k'] == 'core' else 1)
         g = fold_strip(A, key, P, N, hgt, n, fo, mirror=bool(r.integers(2))); leaves.append((f.shade(g, b), b))
-        if f.snow and b['k'] == 'main' and L > 0.6: snow.append(pillow(f, b, L * 0.25 * k ** 0.6, r, 1))
+        if f.snow and b['k'] == 'main': snow.append(pillow(f, b, L * 0.21 * k ** 0.6, r, 1))
     p.add(mat, merge([g for g, _ in leaves])); p.add('T_snow', merge(snow)); transfer(p, base); return p
 
 
@@ -321,7 +333,7 @@ def bake_tree(p, f, r, groups, mat='LEAF_fir', lo=0.34):
     v = lo + (1 - lo) * np.clip(ao * 1.25, 0, 1) ** 0.9 * (0.45 + 0.55 * smooth(0.05, 0.75, depth))
     tint = np.concatenate([np.tile(np.array([1 + r.normal(0, 0.05), 1.0, 1 + r.normal(0, 0.08)]) * r.uniform(0.86, 1.0), (n, 1)) for n, b in groups])
     L.C[:, :3] = np.clip(v[:, None] * tint * np.array([0.97, 1.0, 0.95]) * np.array(f.tint), 0, 1)
-    if W: a = np.clip(ray_ao(W.P, W.N, occ, dist=2.2, samples=28, bias=0.05, up=0.6) * 1.15, 0, 1)[:, None]; W.C[:, :3] = np.array([0.52, 0.62, 0.78]) * (1 - a) + a
+    if W: a = np.clip(ray_ao(W.P, W.N, occ, dist=2.2, samples=28, bias=0.05, up=0.6) * 1.15, 0, 1)[:, None]; W.C[:, :3] = np.array([0.56, 0.66, 0.82]) * (1 - a) + a
     at = ray_ao(T.P, T.N, [(L.P, L.F, 0.42)], dist=3.0, samples=28, bias=0.05, up=0.3, ground=0.0)
     T.C[:, :3] = np.clip(0.35 + 0.65 * at, 0, 1)[:, None]
 
@@ -331,8 +343,8 @@ FIRS = {
     'fir_b': dict(seed=8, H=19.0, R=3.2, base=3.0, r0=0.29, ragged=0.22),
     'fir_c': dict(seed=21, H=13.5, R=2.7, base=1.3, r0=0.21, whorl=0.42),
     'fir_young': dict(seed=33, H=4.3, R=1.28, base=0.22, r0=0.050, whorl=0.25, n=6.0, lean=0.05, dead=0, taper=0.95, tint=(1.0, 1.0, 0.9), width=1.1),
-    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.7, r0=0.25, whorl=0.62, n=5.2, dead=5, snow=1.0, fill=0.55, width=1.12),
-    'fir_snow_b': dict(seed=14, H=12.5, R=2.6, base=0.9, r0=0.20, whorl=0.56, n=5.2, dead=3, snow=1.0, fill=0.6, width=1.12),
+    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.9, r0=0.25, whorl=0.66, n=5.0, dead=5, snow=1.0, fill=0.5, width=1.12),
+    'fir_snow_b': dict(seed=14, H=12.5, R=2.7, base=1.1, r0=0.20, whorl=0.60, n=5.0, dead=3, snow=1.0, fill=0.6, width=1.12),
 }
 
 

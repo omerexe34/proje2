@@ -76,7 +76,7 @@ const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.
 export class TrackBuilder {
   constructor({ seed = 1, surface = 'dirt', rough = 1 } = {}) {
     this.P = [[-30, 0]]; this.S = []; this.surf = surface; this.a = 0; this.seed = seed; this.rough = rough; this.roughAmp = 0.012;
-    this.features = []; this.decks = []; this.gears = []; this.checkpoints = []; this.marks = []; this.zones = []; this.smash = []; this.boosts = []; this.hints = []; this._deck = null; this.F = [];
+    this.features = []; this.decks = []; this.gears = []; this.checkpoints = []; this.marks = []; this.zones = []; this.smash = []; this.boosts = []; this.hints = []; this.chases = []; this._deck = null; this.F = [];
     this.go(30, 0);
   }
   get x() { return this.P[this.P.length - 1][0]; }
@@ -105,9 +105,9 @@ export class TrackBuilder {
   // --- jumps. The lip is an arc; what follows is up to the caller (gap, tabletop, stepdown) -----------------------------
   lip(angle, len, hold = 0.4) { this.turn(angle, len); this.go(hold, angle); return this; }
   // Classic dirt jump: take-off, gap (or table top), landing. gap/drop are measured lip to landing knuckle (drop > 0 = lower).
-  jump({ angle = 28, up = 5, gap = 8, drop = 0.5, land = -26, down = 9, out = this.a, table = false, depth = 2.2, name = 'jump', lipSurf, landSurf, into = null } = {}) {
+  jump({ angle = 28, up = 5, gap = 8, drop = 0.5, land = -26, down = 9, out = this.a, table = false, depth = 2.2, name = 'jump', lipSurf, landSurf, into = null, title, points } = {}) {
     const base = this.a, s = this.surf; if (into !== null) this.turn(into, 3);
-    this.feature(name, 0, { kind: table ? 'table' : 'gap', angle, gap, drop }); if (lipSurf) this.surf = lipSurf;
+    this.feature(name, 0, { kind: table ? 'table' : 'gap', angle, gap, drop, title, points }); if (lipSurf) this.surf = lipSurf;
     this.lip(angle, up); const lx = this.x, ly = this.y; this.mark('lip', { angle }); this.surf = s;
     if (table) { const n = Math.ceil(gap / 0.1); for (let i = 1; i <= n; i++) { const t = i / n; this._push(lx + gap * t, ly - drop * t - 0.25 * Math.sin(Math.PI * Math.min(1, t * 1.6)) * (t < 0.62 ? 1 : 0)); } }
     else {
@@ -119,13 +119,13 @@ export class TrackBuilder {
     return this.end({ lipX: lx, lipY: ly });
   }
   // Drop: ride off an edge, land on a slope `h` below and `gap` further
-  drop({ h = 3, gap = 4, land = -30, down = 10, out = this.a, name = 'drop', edge = 'rock', lipAngle = -4 } = {}) {
-    const s = this.surf; this.feature(name, 0, { kind: 'drop', h }); this.surf = edge; this.turn(lipAngle, 3); this.go(1.2); const lx = this.x, ly = this.y; this.mark('lip', { angle: lipAngle }); this.cliff(h * 0.82 + 0.6, 0.45);
+  drop({ h = 3, gap = 4, land = -30, down = 10, out = this.a, name = 'drop', edge = 'rock', lipAngle = -4, title, points } = {}) {
+    const s = this.surf; this.feature(name, 0, { kind: 'drop', h, gap, title, points }); this.surf = edge; this.turn(lipAngle, 3); this.go(1.2); const lx = this.x, ly = this.y; this.mark('lip', { angle: lipAngle }); this.cliff(h * 0.82 + 0.6, 0.45);
     const y = this.y, tx = lx + gap, ty = ly - h, n = Math.max(3, Math.ceil((tx - this.x) / 0.1)), x0 = this.x; for (let i = 1; i <= n; i++) { const t = i / n; this._push(lerp(x0, tx, t), lerp(y, ty, smooth01(t)), 0.02); }
     this.mark('knuckle'); this.surf = s; this.a = land; this.go(down, land); this.turn(out, Math.max(3.5, Math.abs(out - land) * 0.17)); return this.end({ lipX: lx, lipY: ly });
   }
   // Canyon / road / river: deep hole of width `gap` cleared from a kicker
-  canyon({ angle = 22, up = 6, gap = 16, drop = 3, depth = 14, land = -28, down = 14, out = this.a, name = 'canyon', lipSurf } = {}) { return this.jump({ angle, up, gap, drop, depth, land, down, out, name, lipSurf }); }
+  canyon({ angle = 22, up = 6, gap = 16, drop = 3, depth = 14, land = -28, down = 14, out = this.a, name = 'canyon', lipSurf, title, points } = {}) { return this.jump({ angle, up, gap, drop, depth, land, down, out, name, lipSurf, title, points }); }
 
   // --- decks: a second turtle that starts at the current position ---------------------------------------------------------
   // fn receives a small turtle with go(len, angle), turn(angle, len), drop(h). opts: surf, style, thick, y (height above ground)
@@ -152,13 +152,15 @@ export class TrackBuilder {
   hint(id, dx = 0) { this.hints.push({ id, x: this.x + dx }); return this; }
   // The same, just after the lip of the jump built last (the rider is in the air then)
   hintAir(id, dx = 1.2) { const f = [...this.features].reverse().find((q) => q.lipX !== undefined); if (f) this.hints.push({ id, x: f.lipX + dx }); return this; }
+  // Something large follows from here on (avalanche): speed in m/s, gap = head start in metres. Call chase(null) where it ends.
+  chase(opts) { if (opts) this.chases.push({ x0: this.x, x1: Infinity, speed: 13, gap: 26, ...opts }); else if (this.chases.length) this.chases[this.chases.length - 1].x1 = this.x; return this; }
   zone(name, len) { this.zones.push({ name, x0: this.x, x1: this.x + len }); return this; }
   finish(runout = 60) { this.finishX = this.x; this.mark('finish'); this.go(12, Math.min(-1, this.a)); this.turn(0, 10); this.go(runout, 0); return this; }
 
   build(meta = {}) {
     const P = this.P, x0 = P[0][0], n = Math.floor((P[P.length - 1][0] - x0) / DX), hs = new Float32Array(n + 1), sf = new Uint8Array(n + 1); let k = 0;
     for (let i = 0; i <= n; i++) { const x = x0 + i * DX; while (k < P.length - 2 && P[k + 1][0] < x) k++; const [ax, ay] = P[k], [bx, by] = P[k + 1], t = clamp((x - ax) / (bx - ax || 1), 0, 1); hs[i] = lerp(ay, by, t) + (this.F[k] || 0) * this.rough * (0.7 * noise1(x / 0.55, this.seed) + 0.6 * noise1(x / 1.7, this.seed + 4)); sf[i] = SURF_ID[this.S[k] || this.surf]; }
-    const t = new Track({ x0, hs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
+    const t = new Track({ x0, hs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, chases: this.chases, gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
     t.smash = t.smash.map((o, id) => ({ ...o, id, y: t.top(o.x) + o.h }));
     const g = [...this.gears]; for (const q of this._gq || []) for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step; g.push({ x, y: t.top(x) + q.h }); }
     for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }

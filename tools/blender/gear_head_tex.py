@@ -209,7 +209,7 @@ def pad_sheet(n=512):
     """Comfort lining, 50 x 50 mm tile: soft knit with small eyelets."""
     k = n / 50.0; d, ids = cells(n, n, 2.08 * k, 11, 0.0); s = d / k; hole = sm(0.52, 0.80, s); y, x = np.mgrid[0:n, 0:n]; fz = noise((n, n), 1.1, 4) * 0.012 + noise((n, n), 5, 6) * 0.02
     knit = 0.5 + 0.5 * np.cos(2 * np.pi * (x + 0.5) / (n / 72)) * np.cos(2 * np.pi * (y + 0.5) / (n / 72)); H = -0.38 * hole + 0.05 * knit + fz * 0.8
-    v = 44 + 12 * knit - 20 * hole + 2.0 * noise((n, n), 1.2, 7); col = np.stack([v, v * 1.02, v * 1.07], -1) / 255
+    v = 74 + 16 * knit - 34 * hole + 2.5 * noise((n, n), 1.2, 7); col = np.stack([v, v * 1.02, v * 1.07], -1) / 255
     return col, normal_map(H, 1 / k), np.stack([1 - 0.45 * hole, 0.93 + 0.0 * H, 0 * H], -1)
 
 
