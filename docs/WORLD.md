@@ -35,7 +35,7 @@ the working example.
   `title` + `points` = named gap, pays a bonus the first time it is cleared.
 * Decks (anything rideable above the ground: ladders, roofs, bridges, stone arches): `deck({ surf, style, y, x, z: halfWidth }, (d) => d.go(len, angle).turn(angle, len)…)` starts at the
   current position plus (x, y); the ground below continues with normal calls. Decks are one-sided (you can fall onto them from above, not hit them from below).
-* Objects: `gearLine(n, { from, step, h })`, `gearArc(n, { v })` after a jump, `gearRow`, `smashable(kind, dx, h, n, step)`, `boost(len, v)`, `checkpoint()`, `zone(name, len)`, `chase({ speed, gap })` … `chase(null)`, `finish()`.
+* Objects: `gearLine(n, { from, step, h })`, `gearArc(n, { v })` after a jump, `smashable(kind, dx, h, n, step)`, `boost(len, v)`, `checkpoint()`, `zone(name, len)`, `chase({ speed, gap })` … `chase(null)`, `finish()`.
 * Physics facts: gravity 10.4 m/s². Rolling speed on −5° 35-47 km/h, −10° 52, −15° 65, −20° 77, −30° 99 km/h. The game speeds the rider up for the next gap by itself in easy mode (it computes
   the needed speed from `gap`, `drop`, `angle`), pedals automatically, and one key press = one complete flip if the flight is long enough (≥ 1.0 s; 1.3 s or more feels great).
 

@@ -98,9 +98,17 @@ export class Stage {
     this._adapt(dt);
   }
 
-  // Dynamic resolution: lowers the render scale when frames take too long, raises it again carefully.
+  // Dynamic resolution: lowers the picture size when frames take too long, raises it again carefully. When even the smallest
+  // size is too slow, onSlow() is asked for a lower quality level. A frame rate that does not react at all is a display or
+  // battery limit: then the sharp picture comes back and stays.
   _adapt(dt) {
-    if (!this.auto || dt <= 0) return; this.fps = damp(this.fps, 1 / dt, 1.5, dt); this.settle += dt; if (this.settle < 2.5 || document.hidden) return;
-    if (this.fps < 47 && this.scale > 0.55) { this.scale = Math.max(0.55, this.scale - 0.12); this.settle = 0; this.slow++; this.resize(true); } else if (this.fps > 57.5 && this.scale < 1 && this.slow < 4 && this.settle > 9) { this.scale = Math.min(1, this.scale + 0.1); this.settle = 0; this.resize(true); }
+    if (!this.auto || dt <= 0) return; const A = this.ad || (this.ad = { wait: 1.5, sum: 0, n: 0, last: 0, useless: 0, ups: 0, calm: 0 }); if (dt > 0.2 || document.hidden) { A.wait = 1; A.sum = A.n = 0; return; }
+    if (A.wait > 0) { A.wait -= dt; return; } A.sum += dt; A.n++; if (A.sum < 1.5) return; const ms = A.sum / A.n * 1000; A.sum = A.n = 0; this.ms = ms; if (A.capped) return;
+    if (ms > 20.5) {
+      A.calm = 0; A.useless = A.last && ms > A.last * 0.95 ? A.useless + 1 : 0; A.last = ms; if (A.useless >= 3 && ms < 36) { A.capped = true; this.scale = A.keep || 1; this.resize(true); return; }
+      if (!A.keep) A.keep = this.scale; if (this.scale > 0.56) { this.scale = Math.max(0.55, this.scale * (ms > 30 ? 0.78 : 0.88)); this.resize(true); } else if (this.onSlow?.()) { this.scale = 0.8; A.keep = 0; A.last = 0; this.resize(true); } A.wait = 0.5; A.fail = true;
+    } else if (ms < 17.4 && this.scale < 1 && A.ups < 3 && (A.calm += 1.5) > (A.fail ? 12 : 5)) { A.calm = 0; A.ups++; A.last = 0; A.keep = 0; this.scale = Math.min(1, this.scale + 0.1); this.resize(true); A.wait = 0.5; }
   }
+  // Milliseconds for one picture of the given scene, waiting for the graphics chip to finish
+  measure(scene, sunDir, n = 3) { const g = this.renderer.getContext(), px = new Uint8Array(4), a = this.auto; this.auto = false; const go = () => { this.render(scene, 0, sunDir); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); }; go(); go(); const t = performance.now(); for (let i = 0; i < n; i++) go(); this.auto = a; return (performance.now() - t) / n; }
 }

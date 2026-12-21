@@ -24,7 +24,7 @@ function pieces(o, sr, r, { at = 0, dur = 0.3, n = 30, f = [1500, 5000], ms = [2
 function chainHit(o, sr, r, at, g) { const d = r.range(0.94, 1.07); modal(o, sr, [1180 * d, 2130 * d, 3420 * d, 5200 * d, 7900 * d], [0.5, 0.7, 0.8, 0.5, 0.3], [0.05, 0.045, 0.035, 0.028, 0.018], at, g * 0.4); burst(o, sr, r, { at, dur: 0.02, f: 4800, q: 0.8, gain: g * 0.35, t60: 0.014 }); return o; }
 function chainRattle(o, sr, r, at, n, span, g) { for (let i = 0; i < n; i++) { const u = i / n; chainHit(o, sr, r, at + u * span + r.range(0, span / n * 0.7), g * (1 - 0.65 * u) * r.range(0.5, 1)); } return o; }
 // One tyre meeting the ground: carcass thud, air volume, a slap of rubber
-function tyre(o, sr, r, at, g, f = 1) { thump(o, sr, at, 150 * f, 64 * f, 0.17, 0.95 * g, 0.022); modal(o, sr, [212 * f, 338 * f, 505 * f], [0.34, 0.2, 0.1], [0.075, 0.05, 0.035], at, g); burst(o, sr, r, { at, dur: 0.07, type: 'lp', f: 900 * f, q: 0.8, gain: 0.9 * g, t60: 0.045 }); burst(o, sr, r, { at, dur: 0.03, f: 2400, q: 0.7, gain: 0.35 * g, t60: 0.018 }); return o; }
+function tyre(o, sr, r, at, g, f = 1) { thump(o, sr, at, 150 * f, 64 * f, 0.17, 0.95 * g, 0.022); modal(o, sr, [212 * f, 338 * f, 505 * f, 760 * f], [0.42, 0.32, 0.2, 0.1], [0.08, 0.055, 0.04, 0.028], at, g); burst(o, sr, r, { at, dur: 0.07, type: 'lp', f: 1100 * f, q: 0.8, gain: 1.15 * g, t60: 0.045 }); burst(o, sr, r, { at, dur: 0.035, f: 2300, q: 0.7, gain: 0.5 * g, t60: 0.022 }); return o; }
 // Struck tube: handlebar, frame, wheel
 function tube(o, sr, r, at, f, g, t60 = 0.4) { const k = [1, 2.756, 5.404, 8.933, 1.47, 3.9, 6.7]; modal(o, sr, k.map((x) => f * x * r.range(0.985, 1.015)), [0.8, 1, 0.7, 0.4, 0.35, 0.5, 0.35], k.map((x) => t60 * Math.pow(x, -0.62) * r.range(0.7, 1.2)), at, g * 0.4); burst(o, sr, r, { at, dur: 0.012, f: 3800, q: 0.6, gain: g * 0.4, t60: 0.009 }); return o; }
 // Bright mallet instrument, the common voice of all rewards. Two slightly detuned copies make it wide.
@@ -54,7 +54,7 @@ const jump = (sr, r) => { const o = buf(sr, 0.42);
 const preload = (sr, r) => { const o = buf(sr, 0.3);
   burst(o, sr, r, { dur: 0.26, f: curve([[0, 1500], [0.2, 520]]), q: 1.6, gain: 0.8, env: curve([[0, 0], [0.05, 1], [0.12, 0.65], [0.26, 0]]) });
   burst(o, sr, r, { dur: 0.2, f: 3600, q: 1.2, gain: 0.22, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) });
-  osc(o, sr, 'sin', curve([[0, 95], [0.2, 62]]), curve([[0, 0], [0.04, 0.55], [0.2, 0]]), 0, 0.22); modal(o, sr, [640, 1170], [0.10, 0.06], 0.03, 0.012); return tailOff(o, sr, 0.04); };
+  osc(o, sr, 'sin', curve([[0, 125], [0.2, 78]]), curve([[0, 0], [0.04, 0.26], [0.2, 0]]), 0, 0.22); modal(o, sr, [640, 1170], [0.16, 0.10], 0.03, 0.012); return tailOff(o, sr, 0.04); };
 const land = (sr, r) => { const o = buf(sr, 0.62), d = r.range(0.026, 0.042);
   tyre(o, sr, r, 0, 0.9, r.range(0.97, 1.05)); tyre(o, sr, r, d, 0.75, r.range(0.9, 0.98));
   burst(o, sr, r, { at: 0.01, dur: 0.2, f: curve([[0, 1500], [0.18, 480]]), q: 1.1, gain: 0.5, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) });
@@ -70,6 +70,11 @@ const landHard = (sr, r) => { const o = buf(sr, 1.05);
 const landSoft = (sr, r) => { const o = buf(sr, 0.5);
   tyre(o, sr, r, 0, 0.7, 0.95); tyre(o, sr, r, 0.022, 0.55, 0.9); thump(o, sr, 0, 96, 52, 0.26, 0.6, 0.04);
   burst(o, sr, r, { at: 0.005, dur: 0.42, f: curve([[0, 2600], [0.4, 900]]), q: 0.6, gain: 0.42, env: curve([[0, 0], [0.04, 1], [0.42, 0]]) }); chainRattle(o, sr, r, 0.05, 2, 0.06, 0.18); return tailOff(o, sr, 0.08); };
+// What the ground adds to a landing; dirt, grass and sand need nothing
+const onWood = (sr, r) => { const o = buf(sr, 0.5); for (const [at, f, g] of [[0, 128, 1], [0.03, 119, 0.8]]) { modal(o, sr, [f, f * 1.63, f * 2.41, f * 3.52, f * 5.1], [1, 0.9, 0.7, 0.4, 0.22], [0.2, 0.14, 0.09, 0.055, 0.03], at, g * 0.6); burst(o, sr, r, { at, dur: 0.03, f: 1500, q: 0.6, gain: 0.6 * g, t60: 0.02 }); } for (let i = 0; i < 4; i++) modal(o, sr, [r.range(260, 520), r.range(620, 980)], [0.4, 0.25], [0.06, 0.04], 0.07 + i * r.range(0.03, 0.05), 0.35 * (1 - i * 0.2)); return tailOff(o, sr, 0.06); };
+const onRock = (sr, r) => { const o = buf(sr, 0.45); for (const at of [0, 0.028]) { modal(o, sr, [710, 1240, 2080, 3350], [0.6, 0.7, 0.5, 0.3], [0.035, 0.028, 0.02, 0.012], at, 0.8); burst(o, sr, r, { at, dur: 0.03, type: 'hp', f: 1400, gain: 0.7, t60: 0.02 }); } pieces(o, sr, r, { at: 0.02, dur: 0.36, n: 24, f: [900, 3600], ms: [3, 9], g: 0.42 }); return tailOff(o, sr, 0.06); };
+const onSnow = (sr, r) => { const o = buf(sr, 0.6); burst(o, sr, r, { dur: 0.2, type: 'lp', f: curve([[0, 1700], [0.2, 400]]), gain: 1, t60: 0.17 }); burst(o, sr, r, { at: 0.01, dur: 0.5, f: 3400, q: 0.5, gain: 0.4, a: 0.02, t60: 0.5 }); pieces(o, sr, r, { at: 0.005, dur: 0.3, n: 60, f: [1200, 2600], ms: [2, 4], g: 0.4 }); return tailOff(o, sr, 0.08); };
+const onMetal = (sr, r) => { const o = buf(sr, 0.9); for (const at of [0, 0.032]) { modal(o, sr, [186, 304, 447, 760, 1190, 1840, 2650], [0.5, 0.8, 0.7, 0.8, 0.6, 0.4, 0.25], [0.5, 0.42, 0.36, 0.28, 0.2, 0.13, 0.08], at, 0.5); burst(o, sr, r, { at, dur: 0.02, f: 2600, q: 0.6, gain: 0.5, t60: 0.014 }); } for (let i = 0; i < 5; i++) modal(o, sr, [r.range(600, 900), r.range(1500, 2300)], [0.4, 0.3], [0.08, 0.05], 0.06 + i * 0.042, 0.3 * (1 - i * 0.17)); return tailOff(o, sr, 0.1); };
 const perfectChime = (sr, r) => { const L = buf(sr, 1.5), R = buf(sr, 1.5);
   bell(L, R, sr, 12, 0.02, 0.55, 1.0, 0.7, -0.25); bell(L, R, sr, 19, 0.055, 0.6, 1.0, 0.8, 0.25); bell(L, R, sr, 26, 0.09, 0.5, 0.9, 0.9, 0); bell(L, R, sr, 31, 0.125, 0.22, 0.7, 1, 0.4);
   saws(L, R, sr, [0, 7, 12], 0.0, 0.8, 0.16, { r, cut: curve([[0, 500], [0.06, 2600], [0.8, 500]]), amp: curve([[0, 0], [0.03, 1], [0.25, 0.4], [0.8, 0]]) });
@@ -97,7 +102,7 @@ const whoosh = (sr, r) => { const L = buf(sr, 0.52), R = buf(sr, 0.52), k = r.ra
 
 // ---- rewards -----------------------------------------------------------------------------------------------------------------
 const gear = (sr, r) => { const L = buf(sr, 0.75), R = buf(sr, 0.75);
-  bell(L, R, sr, 7, 0, 0.5, 0.16, 1.4, -0.12); bell(L, R, sr, 12, 0.048, 0.9, 0.62, 1.5, 0.12); bell(L, R, sr, 24, 0.05, 0.20, 0.35, 0.6, 0);
+  bell(L, R, sr, 7, 0, 0.45, 0.16, 1.8, -0.12); bell(L, R, sr, 19, 0, 0.25, 0.12, 1.2, -0.12); bell(L, R, sr, 12, 0.048, 0.75, 0.62, 1.9, 0.12); bell(L, R, sr, 24, 0.048, 0.52, 0.42, 1.5, 0); bell(L, R, sr, 36, 0.05, 0.12, 0.22, 0.6, 0.2);
   for (const o of [L, R]) { modal(o, sr, [2350, 3870, 6100], [0.5, 0.45, 0.3], [0.012, 0.009, 0.006], 0, 0.20); modal(o, sr, [2350, 3870, 6100], [0.5, 0.45, 0.3], [0.012, 0.009, 0.006], 0.024, 0.14); }
   return tailOff(wet(L, R, sr, 0.22, { t60: 0.6, damp: 7500, size: 0.7 }), sr, 0.12); };
 const trick = (sr, r) => { const L = buf(sr, 0.75), R = buf(sr, 0.75);
@@ -197,18 +202,20 @@ const splash = (sr, r) => { const L = buf(sr, 1.15), R = buf(sr, 1.15);
     for (let i = 0; i < 26; i++) { const u = Math.pow(r(), 1.4), f = r.range(420, 1700), len = r.range(0.02, 0.06); osc(o, sr, 'sin', (t) => f * (1 + 0.6 * t / len), (t) => 0.30 * (1 - 0.7 * u) * r.range(0.95, 1) * Math.min(1, t / 0.002) * Math.exp(-5 * t / len), 0.05 + u * 0.8, len); } } return tailOff([L, R], sr, 0.15); };
 
 export const SFX = {
-  jump: { fn: jump, n: 3, lv: -21, max: 2, rev: -20 }, preload: { fn: preload, n: 2, lv: -25, max: 1, rev: -26 }, land: { fn: land, n: 4, lv: -15, max: 2, rev: -18 },
+  jump: { fn: jump, n: 3, lv: -18.5, max: 2, rev: -20 }, preload: { fn: preload, n: 2, lv: -22, max: 1, rev: -26 }, land: { fn: land, n: 4, lv: -15, max: 2, rev: -18 },
   landHard: { fn: landHard, n: 3, lv: -10.5, max: 2, rev: -14, duck: [-4.5, 0.10, 0.45] }, landSoft: { fn: landSoft, n: 2, lv: -16, max: 2, rev: -16 }, landPerfect: { fn: perfectChime, n: 1, lv: -17, max: 2, key: true, rev: -14, with: ['landSoft', 1] },
   crash: { fn: crash, n: 3, lv: -10, max: 2, rev: -14, duck: [-8, 0.5, 1.2] }, bail: { fn: bail, n: 4, lv: -15, max: 4, rev: -18 }, chain: { fn: chain, n: 3, lv: -21, max: 2, rev: -22 }, spray: { fn: spray, n: 3, lv: -20, max: 3, rev: -22 }, whoosh: { fn: whoosh, n: 3, lv: -20, max: 3, rev: -18 },
+  onWood: { fn: onWood, n: 2, lv: -15, max: 2, rev: -16 }, onRock: { fn: onRock, n: 2, lv: -18, max: 2, rev: -16 }, onSnow: { fn: onSnow, n: 2, lv: -16, max: 2, rev: -22 }, onMetal: { fn: onMetal, n: 2, lv: -16, max: 2, rev: -14 },
   gear: { fn: gear, n: 1, lv: -19, max: 5, key: true, rev: -18, vary: 0 }, trick: { fn: trick, n: 1, lv: -18.5, max: 3, key: true, rev: -16, vary: 0 }, combo: { fn: combo, n: 1, lv: -18, max: 2, key: true, rev: -16, vary: 0 }, trickBig: { fn: trickBig, n: 1, lv: -13, max: 2, key: true, rev: -14, duck: [-3.5, 0.25, 0.9], vary: 0 },
   flow: { fn: flow, n: 1, lv: -13, max: 1, key: true, rev: -14, duck: [-4, 0.7, 1.2], vary: 0 }, checkpoint: { fn: checkpoint, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-2.5, 0.4, 0.8], vary: 0 }, finish: { fn: finish, n: 1, lv: -12, max: 1, key: true, rev: -12, duck: [-9, 2.4, 1.5], vary: 0 }, medal: { fn: medal, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-4, 1.0, 1.2], vary: 0 },
-  count: { fn: count, n: 1, lv: -18, max: 2, key: true, rev: -18, vary: 0 }, go: { fn: go, n: 1, lv: -14, max: 1, key: true, rev: -14, vary: 0 },
-  ui: { fn: ui, n: 1, lv: -25, max: 3, key: true, vary: 0.15 }, uiBack: { fn: uiBack, n: 1, lv: -25, max: 2, key: true, vary: 0 }, uiDeny: { fn: uiDeny, n: 1, lv: -22, max: 1, vary: 0 }, uiBuy: { fn: uiBuy, n: 1, lv: -18, max: 1, key: true, vary: 0 },
+  count: { fn: count, n: 1, lv: -18, max: 2, key: true, rev: -18, vary: 0 }, go: { fn: go, n: 1, lv: -15.5, max: 1, key: true, rev: -14, vary: 0 },
+  ui: { fn: ui, n: 1, lv: -24, max: 3, key: true, vary: 0.15 }, uiBack: { fn: uiBack, n: 1, lv: -24, max: 2, key: true, vary: 0 }, uiDeny: { fn: uiDeny, n: 1, lv: -22, max: 1, vary: 0 }, uiBuy: { fn: uiBuy, n: 1, lv: -18, max: 1, key: true, vary: 0 },
   cheer: { fn: cheer, n: 2, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
 };
-export const HIDDEN = ['landSoft'];                                 // building blocks that are not part of the public list
+export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal'];      // building blocks that the engine adds by itself
+export const GROUND = { wood: 'onWood', rock: 'onRock', cobble: 'onRock', tile: 'onRock', ice: 'onRock', snow: 'onSnow', metal: 'onMetal' };
 
 // Loudness of the loudest 60 ms, K-weighted: how loud a short sound feels
 export function loudness(chs, sr) {

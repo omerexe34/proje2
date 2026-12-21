@@ -1,0 +1,51 @@
+# Scenery kits: how models are made in this game
+
+The game must run at 60 fps on phones **and** look like a hand-built, path-traced diorama. So all scenery is baked: a model is built from code
+with exact dimensions and rich procedural materials, our own ray tracer computes sun, shadow, sky light, bounce light and reflections, and
+everything ends up in ONE picture per model (or one picture for a set of small props). The game only shows that picture (one texture read per
+pixel). There is no real-time light on scenery, so what you see in the preview picture is what the player gets.
+
+Python for everything here: `/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python` (numpy, numba, scipy, pillow, scikit-image, embreex). No Blender needed.
+
+| file (`tools/bake/`) | what it does |
+|---|---|
+| `shape.py` | `B`: mesh builder. `quad, face, box, bevbox, prism, tube, lathe, blob, sheet, wall` (with holes and arches), `cornice`, `with b.at(x=, y=, z=, rot=, rx=, ry=, scale=)`, `with b.moving(wind=, hop=, wave=)`, helpers `arch_pts, pointed_arch, scallop` |
+| `surf.py` | materials: `plaster, stone (rubble/ashlar/smooth), brick, concrete, wood, paintwood, metal, rooftiles, glass, cloth, leaf, flat, printed (pictures, signs, murals), cobble, asphalt`. Write new ones the same way when you need them (in your own file or, if generally useful, add at the end of `surf.py`) |
+| `houses.py` | parts of old Istanbul houses: `Kit` (materials of one house), sash windows, shutters, doors, bays, balconies, shop fronts, awnings, roofs, chimneys, gutters, lamps, plants, air conditioners, dishes, laundry, cables |
+| `bake.py` | `bake(mesh, look, size)` one model → one picture, `bake_many([meshes], look, size)` small props → one shared picture, `save_kit(path, baked)`, `show(baked, 'pic.png', eye=, at=, fov=, places=[(index, x, y, z, flip, tint)])` renders exactly what the game will show |
+| `look.py` + `src/render/looks.json` | light of each map: `balat` (sunny late morning), `mardin` (golden evening), `liman` (clear noon by the sea), `istanbul` (night, lamps, lit windows), `uludag` (alpine). Shared with the game |
+| `kit_balat.py` | the example: two finished houses, `main(PROPS, look, out)` for the command line |
+
+Try it: `… tools/bake/kit_balat.py house_a --draft --sheet /tmp/claude-0/s/937855865124/scratchpad/city/<you>` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
+
+## Conventions
+
+* Metres. **Builder axes: x to the right, y INTO the picture, z up.** The camera and the street are at y < 0, so fronts face −y. The game converts to its own axes.
+* The camera looks from the front, slightly from the left and from above, 9–17 m from the rider; houses are 5–12 m behind the rider. It sees fronts
+  and LEFT side walls (and roofs of low things), never backs. Unseen faces are removed automatically; do not model them, do not worry about them.
+* **Buildings**: left front corner at the origin, front in the plane y = 0, x from 0 to width. Walls continue 4 m below street level (z from −4), because
+  streets are steep and the ground cuts the wall at an angle. Depth 6–8 m. `b.extras = dict(kind='house', door=x of the door, floors=…)`.
+* **Props**: centre at the origin, standing on z = 0, front to −y, length along x.
+* Return a `B`; `PROPS = {'name': function}`; names are lower case ascii. File: `tools/bake/kit_<kit>.py` → `assets/models/kit_<kit>.glb`.
+* **Colours the game may change**: the paint mask comes from the materials' `tint=` (walls of houses, car bodies, containers …). Make those near
+  white (`#efeae0`), the level multiplies them with its colours. Trims, stone, doors, plants stay as they are.
+* **Movement**: `with b.moving(wind=0.6)` for leaves, laundry, flags (function of the point allowed: `wind=lambda p: …`); `hop` and `wave` for people.
+* Budgets (visible triangles, picture): house 2–5 k, 1024²; large building 4–8 k, 1024 × 2048 or 2048²; prop 150–2500, share pictures with `bake_many`
+  (a 1024² picture holds about 10 props at 100+ px/m). Leave room for detail where the player looks: fronts at 45–60 px/m, props near the trail at 100–160 px/m.
+* Flat things that need holes (railings, leaves, nets) are cheaper as geometry than as cut-outs. `printed(..., cut=True)` exists for pictures with holes.
+* No real brands, logos, shop names, licence plates or real persons. Invented Turkish shop signs are welcome (`printed` with a picture drawn by PIL; fonts in `assets/fonts`).
+* Religious buildings only as respectful distant silhouettes, never as something to ride on.
+
+## Quality bar
+
+The reference is `house_a`: real mouldings with depth, sills, frames, curtains, worn paint, clean light. Things that make a model look cheap and must
+be fixed before you hand it over: large empty surfaces; elements without thickness; edges without bevel where the light should catch; repeated
+identical windows; parts that float or do not touch; stretched or blurry texture; noise that looks like noise instead of dirt, wear or material;
+colours too saturated or everything the same brightness; silhouettes that are plain boxes. Look at every model in a picture, close up and from game
+distance, compare with photographs you remember of the real thing, and iterate until you would put it on the store page.
+
+## Working together
+
+The machine has 4 cores shared by several people. Bake drafts at 512 with few samples while modelling, full size only for the final file; run one bake
+at a time (`nice -n 5`), keep single commands under ~100 s (bake models one by one or in the background and poll). Only touch your own files; if a
+shared module has a bug, fix it minimally and say so in your report. Scratch pictures go to `/tmp/claude-0/s/937855865124/scratchpad/city/<you>/`.

@@ -1,0 +1,33 @@
+{
+  "balat": {
+    "sun": { "az": 122, "el": 42, "color": "#ffeccb", "power": 5.2, "size": 1.0 },
+    "sky": { "zenith": "#3a78c9", "mid": "#86b4e4", "horizon": "#dbe7f0", "power": 1.0, "glow": 0.5, "clouds": 0.55, "cloud": "#ffffff" },
+    "street": "#a79c8c", "opposite": "#c0ac90", "exposure": 0.88,
+    "fog": { "color": "#cfdde8", "sun": "#f6e6cc", "density": 0.0022, "falloff": 0.012, "max": 0.85 }
+  },
+  "mardin": {
+    "sun": { "az": 112, "el": 27, "color": "#ffd39a", "power": 5.4, "size": 1.2 },
+    "sky": { "zenith": "#4a7dbd", "mid": "#a9bfd6", "horizon": "#f5dcb4", "power": 0.95, "glow": 0.9, "clouds": 0.25, "cloud": "#ffe9c8" },
+    "street": "#c2a679", "opposite": "#cfb184", "exposure": 0.92,
+    "fog": { "color": "#ecd3a8", "sun": "#ffd894", "density": 0.0030, "falloff": 0.010, "max": 0.88 }
+  },
+  "liman": {
+    "sun": { "az": 142, "el": 48, "color": "#fff4e2", "power": 5.0, "size": 1.0 },
+    "sky": { "zenith": "#4d8fd6", "mid": "#9cc6e8", "horizon": "#e4eef2", "power": 1.05, "glow": 0.4, "clouds": 0.7, "cloud": "#ffffff" },
+    "street": "#9f9c95", "opposite": "#a7a59e", "exposure": 0.88,
+    "fog": { "color": "#d5e2e8", "sun": "#f3ead8", "density": 0.0020, "falloff": 0.012, "max": 0.82 }
+  },
+  "istanbul": {
+    "sun": { "az": 150, "el": 46, "color": "#a9c0ff", "power": 0.42, "size": 1.6 },
+    "sky": { "zenith": "#0a1330", "mid": "#1a2a55", "horizon": "#5a4a63", "power": 0.55, "glow": 0.3, "clouds": 0.4, "cloud": "#4c5478" },
+    "street": "#8a7a68", "opposite": "#7d6a58", "exposure": 1.7,
+    "lamps": { "every": 11, "x": 2.5, "y": 3.4, "z": 4.2, "color": "#ffb469", "power": 26 }, "lit": 0.5,
+    "fog": { "color": "#2c3050", "sun": "#6a567a", "density": 0.0030, "falloff": 0.016, "max": 0.80 }
+  },
+  "uludag": {
+    "sun": { "az": 128, "el": 34, "color": "#fff0da", "power": 5.2, "size": 1.0 },
+    "sky": { "zenith": "#2d69b8", "mid": "#76abe0", "horizon": "#dfeaf4", "power": 1.1, "glow": 0.5, "clouds": 0.45, "cloud": "#ffffff" },
+    "street": "#a9b0b8", "opposite": "#8f9c98", "exposure": 0.88,
+    "fog": { "color": "#cbdbe9", "sun": "#f5ead6", "density": 0.0028, "falloff": 0.010, "max": 0.88 }
+  }
+}

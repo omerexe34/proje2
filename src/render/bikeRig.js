@@ -1,0 +1,196 @@
+// Downhill bike rig: drives every joint of assets/models/bike_dh.glb from a handful of numbers (contract, section 4).
+//   const bike = new BikeRig(gltf.scene.clone(true)); scene.add(bike.root); bike.set({ rear: 0.08, front: 0.05, crank: a });
+// Pivots, chain and hose data come from the extras that tools/blender/bike.py writes into the GLB, so model and rig cannot drift apart.
+// set() allocates nothing and skips every part whose inputs did not change.
+import * as THREE from 'three';
+import { applyPaint } from './paint.js';
+
+const PI = Math.PI, TAU = PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), mod = (a, m) => ((a % m) + m) % m;
+const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _v = new THREE.Vector3();
+
+// Ready-made colourways. A slot is [main, second, accent, lettering]; slots that are missing are derived from Frame (see setPaint).
+export const LIVERIES = {
+  takim:  { Frame: ['#12a5a8', '#10202b', '#ff5a1f', '#f6f3ea'] },                                                                        // factory team
+  kirmizi:{ Frame: ['#c81e2b', '#15161a', '#f4f1ea', '#f4f1ea'], Fork: ['#15161a', '#c81e2b', '#f4f1ea', '#f4f1ea'], Accent: ['#d9a441'], Spring: ['#c81e2b'] },
+  gece:   { Frame: ['#22252b', '#0d0e11', '#c9f227', '#eef0f2'], Accent: ['#c9f227'], Spring: ['#c9f227'] },
+  kar:    { Frame: ['#eef1f3', '#7fb4dc', '#e8442e', '#12161d'], Fork: ['#eef1f3', '#7fb4dc', '#e8442e', '#12161d'], Rim: ['#17191c', '#7fb4dc', '#e8442e', '#eef1f3'], Accent: ['#2f6fb5'], Spring: ['#e8442e'] },
+  mor:    { Frame: ['#5b2ea6', '#1a1030', '#ffb52e', '#fff6e2'], Accent: ['#ffb52e'], Spring: ['#ffb52e'] },
+  kum:    { Frame: ['#c9a26b', '#2b2a24', '#d1452b', '#f7efdf'], Accent: ['#3a3b3d'], Spring: ['#d1452b'] },
+};
+const slots = (s) => {                                                    // completes a scheme
+  const F = s.Frame || s['*']; if (!F) return s; const [a, b, c, d] = F, A = s.Accent || [c];
+  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#17191c', a, c, d], Accent: A, Spring: s.Spring || A, Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
+};
+
+export class BikeRig {
+  constructor(scene) {
+    let bike = null; scene.traverse((o) => { if (o.userData.rig) bike = o; }); if (!bike) throw new Error('BikeRig: not a bike made by tools/blender/bike.py'); const G = bike.userData.rig;
+    const n = (this.nodes = {}); bike.traverse((o) => { if (o.name && !n[o.name]) n[o.name] = o; });
+    // root › Bike (frame and everything on it, turns with `whip`) + Steer (bar, fork, front wheel) + Hoses (bridge between the two)
+    this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
+    this.axis = new THREE.Vector3(...G.SU, 0).normalize(); this.head = new THREE.Vector3(...G.HT, 0); this.mats = new Map();
+    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => this._own(m)) : this._own(o.material); } });
+    const at = (name, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Object3D(); o.name = name; o.position.set(x, y, z); parent.add(o); return o; };
+    this.anchors = {
+      gripR: n.gripR, gripL: n.gripL, saddle: n.saddle, plate: n.plate, pedalR: at('topR', n.PedalR, 0, 0.010), pedalL: at('topL', n.PedalL, 0, 0.010),
+      rearAxle: at('axleR', bike, ...G.A), frontAxle: at('axleF', n.ForkLower),
+    };
+    this._initLinkage(); this._initChain(); this._initHoses(); this.low0 = n.ForkLower.position.clone(); this.last = { rear: NaN, crank: NaN, front: NaN, steer: NaN, whip: NaN };
+    this.scheme = null; this.number = '16'; this._plate(); this.set({});
+  }
+
+  // --- pose ----------------------------------------------------------------------------------------------------------
+  set({ rear = 0, front = 0, steer = 0, crank = 0, rearSpin = 0, frontSpin = 0, whip = 0, pedalR = 0, pedalL = 0 }) {
+    const n = this.nodes, L = this.last; rear = Math.min(0.2, Math.max(0, rear)); front = Math.min(0.2, Math.max(0, front));
+    if (rear !== L.rear) this._rear(rear);
+    if (rear !== L.rear || crank !== L.crank) this._chain(rear, crank);
+    n.Crank.rotation.z = -crank; n.PedalR.rotation.z = crank + pedalR; n.PedalL.rotation.z = crank + pedalL;
+    n.RearWheel.rotation.z = -rearSpin - this.sw; n.FrontWheel.rotation.z = -frontSpin;
+    if (whip !== L.whip) { _w.setFromAxisAngle(this.axis, whip); this.bike.quaternion.copy(_w); this.bike.position.copy(this.head).applyQuaternion(_w).negate().add(this.head); }
+    if (steer !== L.steer) n.Steer.quaternion.setFromAxisAngle(this.axis, steer);
+    if (front !== L.front) n.ForkLower.position.copy(this.low0).addScaledVector(this.axis, front);
+    if (whip !== L.whip || steer !== L.steer || front !== L.front) this._hoses(steer, whip, front);
+    L.rear = rear; L.crank = crank; L.front = front; L.steer = steer; L.whip = whip;
+  }
+
+  // Four-bar rear end: swingarm P-A carries the link pin T; link T-S turns the rocker about R; rocker end U squeezes the shock against M.
+  _initLinkage() {
+    const { P, T, S, R, U, M, A } = this.G, k = (this.k = {}), at = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    k.L = d(P, A); k.a0 = PI - Math.asin((A[1] - P[1]) / k.L); k.r2 = d(R, S) ** 2; k.l2 = d(T, S) ** 2; k.aS = at(R, S); k.aL = at(T, S); k.aU = at(U, M);
+    k.side = Math.sign((T[0] - R[0]) * (S[1] - R[1]) - (T[1] - R[1]) * (S[0] - R[0])); k.s0 = this.G.spring[0]; k.s1 = d(U, M) - this.G.spring[1]; k.len = d(U, M) - k.s0 - k.s1;
+  }
+  _rear(rear) {
+    const { P, T, R, U, M, A } = this.G, k = this.k, n = this.nodes, th = (this.sw = PI - Math.asin((A[1] + rear - P[1]) / k.L) - k.a0), c = Math.cos(th), s = Math.sin(th);
+    const tx = P[0] + c * (T[0] - P[0]) - s * (T[1] - P[1]), ty = P[1] + s * (T[0] - P[0]) + c * (T[1] - P[1]);
+    const dx = tx - R[0], dy = ty - R[1], d = Math.hypot(dx, dy), a = (d * d + k.r2 - k.l2) / (2 * d), h = k.side * Math.sqrt(Math.max(0, k.r2 - a * a));
+    const sx = (a * dx - h * dy) / d, sy = (a * dy + h * dx) / d, ro = wrap(Math.atan2(sy, sx) - k.aS), cr = Math.cos(ro), sr = Math.sin(ro);
+    const ux = R[0] + cr * (U[0] - R[0]) - sr * (U[1] - R[1]), uy = R[1] + sr * (U[0] - R[0]) + cr * (U[1] - R[1]), sh = wrap(Math.atan2(M[1] - uy, M[0] - ux) - k.aU);
+    n.Swingarm.rotation.z = th; n.Rocker.rotation.z = ro; n.Link.position.set(tx, ty, 0); n.Link.rotation.z = wrap(Math.atan2(R[1] + sy - ty, R[0] + sx - tx) - k.aL);
+    n.ShockBody.position.set(ux, uy, 0); n.ShockBody.rotation.z = n.ShockShaft.rotation.z = sh; this.shock = Math.hypot(M[0] - ux, M[1] - uy); n.ShockSpring.scale.y = (this.shock - k.s0 - k.s1) / k.len;
+    this.anchors.rearAxle.position.set(P[0] + c * (A[0] - P[0]) - s * (A[1] - P[1]), P[1] + s * (A[0] - P[0]) + c * (A[1] - P[1]), 0);
+  }
+
+  // --- chain ---------------------------------------------------------------------------------------------------------
+  // Closed belt round chainring › tension jockey › guide jockey › cog › idler. The derailleur cage swings so that the length never changes.
+  _initChain() {
+    const C = this.G.chain, r = (t) => (t * C.pitch) / TAU, c = (this.c = { r: [r(C.ring), r(C.jockey), r(C.jockey), r(C.cog), r(C.idler)], s: [1, 1, -1, 1, 1], x: new Float64Array(5), y: new Float64Array(5), a0: new Float64Array(5), len: new Float64Array(10), px: new Float64Array(5), py: new Float64Array(5), qx: new Float64Array(5), qy: new Float64Array(5), out: new Float64Array(5) });
+    const K = (this.K = 40), rest = C.cage[1], goal = C.links * C.pitch, f = (t) => this._path(this._th(t.rear), t.cage) - goal; c.cage = new Float64Array(K + 1); c.cog = new Float64Array(K + 1); c.idl = new Float64Array(K + 1);
+    this._path(0, rest); c.off = mod((c.a0[0] - 3 * PI / C.ring) * c.r[0], 2 * C.pitch);
+    for (let i = 0, a = rest; i <= K; i++) {                                // cage angle and tooth phases over the travel
+      const rear = (0.2 * i) / K; for (let j = 0; j < 30; j++) { const e = f({ rear, cage: a }), g = (f({ rear, cage: a + 1e-5 }) - e) / 1e-5, d = Math.max(-0.1, Math.min(0.1, -e / g)); a += d; if (Math.abs(d) < 1e-9) break; }
+      c.cage[i] = a; this._path(this._th(rear), a);
+      const phase = (k, t, prev) => { let s = 0; for (let j = 0; j < 2 * k; j++) s += c.len[j]; const p = TAU / t, u = mod((s + c.len[2 * k] / 2 - c.off) / C.pitch, 1), z = c.a0[k] - c.len[2 * k] / 2 / c.r[k] + (u - 0.5) * p; return i ? prev + z - prev - p * Math.round((z - prev) / p) : z - p * Math.round(z / p); };
+      c.cog[i] = phase(3, C.cog, c.cog[i - 1]); c.idl[i] = phase(4, C.idler, c.idl[i - 1]);
+    }
+    const m = this.nodes.Chain; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.teeth = C.ring;
+  }
+  _th(rear) { const { A, P } = this.G, k = this.k; return PI - Math.asin((A[1] + rear - P[1]) / k.L) - k.a0; }
+  // Tangents and arcs of the belt for swingarm angle th and cage angle cage; returns its length.
+  _path(th, cage) {
+    const { P, A, chain: C } = this.G, c = this.c, { x, y, r, s, len } = c, co = Math.cos(th), si = Math.sin(th), gx = C.guide[0] - P[0], gy = C.guide[1] - P[1], ax = A[0] - P[0], ay = A[1] - P[1];
+    x[0] = y[0] = 0; x[2] = P[0] + co * gx - si * gy; y[2] = P[1] + si * gx + co * gy; x[1] = x[2] + C.cage[0] * Math.cos(cage); y[1] = y[2] + C.cage[0] * Math.sin(cage); x[3] = P[0] + co * ax - si * ay; y[3] = P[1] + si * ax + co * ay; x[4] = P[0]; y[4] = P[1];
+    for (let i = 0; i < 5; i++) {
+      const j = (i + 1) % 5, dx = x[j] - x[i], dy = y[j] - y[i], t = Math.atan2(dy, dx) + Math.asin((s[j] * r[j] - s[i] * r[i]) / Math.hypot(dx, dy)), nx = Math.sin(t), ny = -Math.cos(t);
+      c.px[i] = x[i] - s[i] * r[i] * nx; c.py[i] = y[i] - s[i] * r[i] * ny; c.qx[i] = x[j] - s[j] * r[j] * nx; c.qy[i] = y[j] - s[j] * r[j] * ny;
+      c.out[i] = Math.atan2(-s[i] * ny, -s[i] * nx); c.a0[j] = Math.atan2(-s[j] * ny, -s[j] * nx); len[2 * i + 1] = Math.hypot(c.qx[i] - c.px[i], c.qy[i] - c.py[i]);
+    }
+    let L = 0; for (let i = 0; i < 5; i++) { len[2 * i] = mod((c.a0[i] - c.out[i]) * s[i], TAU) * r[i]; L += len[2 * i] + len[2 * i + 1]; }
+    return L;
+  }
+  _chain(rear, crank) {
+    const C = this.G.chain, c = this.c, n = this.nodes, K = this.K, f = (rear / 0.2) * K, i0 = Math.min(K - 1, Math.floor(f)), u = f - i0, mix = (a) => a[i0] + (a[i0 + 1] - a[i0]) * u;
+    const cage = mix(c.cage), L = this._path(this.sw, cage), M = n.Chain.instanceMatrix, m = M.array, N = C.links, zs = C.inner[0];
+    n.DerCage.rotation.z = cage - this.sw - C.cage[1]; n.Cassette.rotation.z = mix(c.cog) - (crank * C.ring) / C.cog - this.sw; n.Idler.rotation.z = mix(c.idl) - (crank * C.ring) / C.idler;
+    // walk along the belt; links alternate, so the offset only has to run over two pitches
+    let s = mod(c.off + (crank / TAU) * C.ring * C.pitch, 2 * C.pitch), g = 0, base = 0, X = 0, Y = 0; const step = L / N;
+    for (let i = 0; i <= N; i++, s += step) {
+      let q = s; if (q >= L) q -= L; if (q < base) { g = 0; base = 0; } while (g < 9 && q > base + c.len[g]) base += c.len[g++];
+      const e = g >> 1, t = q - base; let px, py;
+      if (g & 1) { const v = t / c.len[g]; px = c.px[e] + (c.qx[e] - c.px[e]) * v; py = c.py[e] + (c.qy[e] - c.py[e]) * v; } else { const a = c.a0[e] - (c.s[e] * t) / c.r[e]; px = c.x[e] + c.r[e] * Math.cos(a); py = c.y[e] + c.r[e] * Math.sin(a); }
+      if (i) { const o = (i - 1) * 16, dx = px - X, dy = py - Y, d = 1 / Math.hypot(dx, dy); m[o] = dx * d; m[o + 1] = dy * d; m[o + 4] = -dy * d; m[o + 5] = dx * d; m[o + 10] = i & 1 ? 1 : zs; m[o + 12] = X; m[o + 13] = Y; m[o + 14] = C.z; }
+      X = px; Y = py;
+    }
+    M.needsUpdate = true;
+  }
+
+  // --- hoses ---------------------------------------------------------------------------------------------------------
+  // Bezier hoses between bar, fork and frame. In a barspin or tailwhip the frame ends let go and rest on the fork crown.
+  _initHoses() {
+    const H = (this.H = this.G.hoses.map((h) => ({ ...h, p: h.p.map((q) => new THREE.Vector3(...q).sub(this.head)) }))), n = (this.hn = 15), k = (this.hk = 5), nv = H.length * n * k, src = this.nodes.Hoses.geometry, g = new THREE.BufferGeometry(), idx = [];
+    this.rest = this.G.rest.map((q) => new THREE.Vector3(...q).sub(this.head)); this.hp = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    for (let h = 0; h < H.length; h++) for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) { const o = (h * n + i) * k, a = o + j, b = o + ((j + 1) % k), c = a + k, d = b + k; idx.push(a, b, d, a, d, c); }
+    g.setIndex(idx); for (const [name, size] of [['position', 3], ['normal', 3]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(nv * size), size).setUsage(THREE.DynamicDrawUsage));
+    for (const name of ['uv', 'color']) { const a = src.attributes[name]; if (!a) continue; const A = new Float32Array(nv * a.itemSize); for (let i = 0; i < nv; i++) for (let j = 0; j < a.itemSize; j++) A[i * a.itemSize + j] = a.getComponent(0, j); g.setAttribute(name, new THREE.BufferAttribute(A, a.itemSize)); }
+    this.ring = Array.from({ length: k }, (_, j) => [Math.cos((j / k) * TAU), Math.sin((j / k) * TAU)]); this.nodes.Hoses.geometry = g; this.nodes.Hoses.frustumCulled = false;
+  }
+  _hoses(steer, whip, front) {
+    const g = this.nodes.Hoses.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, n = this.hn, k = this.hk, [a, b, c, d] = this.hp, x = Math.min(1, Math.max(0, (Math.abs(wrap(steer - whip)) - 1.0) / 0.9)), loose = x * x * (3 - 2 * x); let o = 0;
+    _q.setFromAxisAngle(this.axis, steer); _w.setFromAxisAngle(this.axis, whip);
+    for (const h of this.H) {
+      for (let i = 0; i < 4; i++) {
+        const p = this.hp[i].copy(h.p[i]), node = i < 2 ? h.a : h.b;
+        if (node === 'Frame') { p.applyQuaternion(_w); if (loose) p.lerp(_v.copy(this.rest[i - 2]).applyQuaternion(_q), loose); } else { if (node === 'ForkLower') p.addScaledVector(this.axis, front); p.applyQuaternion(_q); }
+        p.add(this.head);
+      }
+      let nx = 0, ny = 0, nz = 1;                                            // parallel transport keeps the tube from twisting
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1), u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t, E = 3 * u * u, F = 6 * u * t, I = 3 * t * t;
+        const px = A * a.x + B * b.x + C * c.x + D * d.x, py = A * a.y + B * b.y + C * c.y + D * d.y, pz = A * a.z + B * b.z + C * c.z + D * d.z;
+        let tx = E * (b.x - a.x) + F * (c.x - b.x) + I * (d.x - c.x), ty = E * (b.y - a.y) + F * (c.y - b.y) + I * (d.y - c.y), tz = E * (b.z - a.z) + F * (c.z - b.z) + I * (d.z - c.z), l = 1 / (Math.hypot(tx, ty, tz) || 1); tx *= l; ty *= l; tz *= l;
+        if (!i && Math.abs(tz) > 0.9) { nx = 0; ny = 1; nz = 0; }
+        l = nx * tx + ny * ty + nz * tz; nx -= l * tx; ny -= l * ty; nz -= l * tz; l = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
+        for (let j = 0; j < k; j++, o += 3) { const e = this.ring[j], qx = e[0] * nx + e[1] * bx, qy = e[0] * ny + e[1] * by, qz = e[0] * nz + e[1] * bz; N[o] = qx; N[o + 1] = qy; N[o + 2] = qz; P[o] = px + h.r * qx; P[o + 1] = py + h.r * qy; P[o + 2] = pz + h.r * qz; }
+      }
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  }
+
+  // --- looks ---------------------------------------------------------------------------------------------------------
+  // Every rig owns its materials, so two bikes can wear different colours. Colours that were applied before are kept.
+  _own(m) {
+    if (this.mats.has(m)) return this.mats.get(m); const c = m.clone(), p = m.userData.paint; c.userData = {}; this.mats.set(m, c); if (c.map) c.map.anisotropy = 4;
+    if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]));
+    return c;
+  }
+  // scheme: { Frame, Fork, Rim, Accent, Spring: [main, second, accent, lettering], Plate: [field, band, digits] }; only Frame (or '*') is needed.
+  setPaint(scheme) {
+    const s = (this.scheme = slots(scheme || LIVERIES.takim)); for (const m of this.mats.values()) if (m.name.startsWith('PAINT_')) applyPaint(m, pad(s[m.name.slice(6)] || s['*']));
+    this._plate(); return this;
+  }
+  setNumber(text) { this.number = String(text ?? ''); this._plate(); return this; }
+
+  _plate() {
+    const m = [...this.mats.values()].find((q) => q.name === 'Plate'); if (!m || typeof document === 'undefined') return;
+    if (!this.pl) { const c = document.createElement('canvas'); c.width = 512; c.height = 436; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; this.pl = { g: c.getContext('2d'), t, over: m.map?.image }; m.map = t; m.color.set('#ffffff'); m.needsUpdate = true; }
+    const { g, t, over } = this.pl, W = 512, H = 436, [field, band, ink] = this.scheme?.Plate || slots(LIVERIES.takim).Plate; g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = field; g.fillRect(0, 0, W, H); g.fillStyle = band; g.fillRect(0, 0, W, 74); g.fillRect(0, H - 62, W, 62); g.fillStyle = ink; g.fillRect(0, 74, W, 5); g.fillRect(0, H - 67, W, 5);
+    if (over) { g.save(); g.filter = 'none'; g.drawImage(over, 0, 0, W, H); g.restore(); }
+    number(g, this.number, W / 2, 97, 250, 430, ink); t.needsUpdate = true;
+  }
+  dispose() { for (const m of this.mats.values()) m.dispose(); this.pl?.t.dispose(); this.nodes.Hoses.geometry.dispose(); this.nodes.Chain.dispose(); this.root.removeFromParent(); }
+}
+const pad = (c) => c && [c[0], c[1] ?? c[0], c[2] ?? c[0], c[3] ?? c[0]];
+
+// Race digits drawn as thick strokes, so the plate looks the same with or without fonts. Box .56 × 1, y down.
+const W2 = 512, l = 0.1, r = 0.46, u = 0.1, b = 0.9, k = 0.12, D = {
+  0: [[l + k, u, r - k, u, r, u + k, r, b - k, r - k, b, l + k, b, l, b - k, l, u + k, 1]],
+  1: [[0.08, 0.274, 0.33, 0.079], [0.33, 0, 0.33, 1]],
+  2: [[l, 0.33, l, u + k, l + k, u, r - k, u, r, u + k, r, 0.40, l, 0.76, l, b, r + 0.1, b]],
+  3: [[l, 0.30, l, u + k, l + k, u, r - k, u, r, u + k, r, 0.41, r - 0.08, 0.49, r, 0.57, r, b - k, r - k, b, l + k, b, l, b - k, l, 0.70], [0.21, 0.49, r - 0.05, 0.49]],
+  4: [[0.30, -0.1, 0.075, 0.68, 0.56, 0.68], [0.40, 0.36, 0.40, 1]],
+  5: [[r + 0.08, u, l, u, l, 0.44, r - k, 0.44, r, 0.44 + k, r, b - k, r - k, b, l + k, b, l, b - k, l, 0.70]],
+  6: [[r, 0.30, r, u + k, r - k, u, l + k, u, l, u + k, l, b - k, l + k, b, r - k, b, r, b - k, r, 0.45 + k, r - k, 0.45, l, 0.45]],
+  7: [[0, u, r, u, r, 0.24, 0.165, 1.1]],
+  8: [[l + k, u, r - k, u, r, u + k, r, 0.41, r - 0.08, 0.49, r, 0.57, r, b - k, r - k, b, l + k, b, l, b - k, l, 0.57, l + 0.08, 0.49, l, 0.41, l, u + k, 1], [0.18, 0.49, 0.38, 0.49]],
+  9: [[l, 0.70, l, b - k, l + k, b, r - k, b, r, b - k, r, u + k, r - k, u, l + k, u, l, u + k, l, 0.55 - k, l + k, 0.55, r, 0.55]],
+};
+function number(g, text, cx, top, h, max, ink) {
+  if (!text) return; const n = text.length, adv = 0.655, w = (n * adv - (adv - 0.56)) * h, sx = Math.min(1, max / (w + 0.10 * h)); g.save(); g.strokeStyle = g.fillStyle = ink; g.lineJoin = 'miter'; g.miterLimit = 3;
+  g.translate(cx + 0.05 * h, top); g.transform(sx, 0, -0.10, 1, 0, 0);
+  g.beginPath(); g.rect(-W2, 0, 2 * W2, h); g.clip();                       // cuts slanted stroke ends level
+  for (let i = 0; i < n; i++) {
+    const x = (i * adv) * h - w / 2, s = D[text[i]]; if (!s) { g.font = `900 ${h * 1.32}px "Arial Narrow", Impact, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.fillText(text[i], x + 0.28 * h, h * 0.98, 0.56 * h); continue; }
+    g.lineWidth = 0.2 * h; for (const p of s) { g.beginPath(); for (let j = 0; j + 1 < p.length; j += 2) g[j ? 'lineTo' : 'moveTo'](x + p[j] * h, p[j + 1] * h); if (p.length & 1) g.closePath(); g.stroke(); }
+  }
+  g.restore();
+}

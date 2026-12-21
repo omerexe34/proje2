@@ -77,6 +77,8 @@ export class World {
     const C = B.cookie; U.uCookieP.value.set(C ? C.strength ?? 0.8 : 0, C?.scale ?? 0.05, C?.wind ?? 0.6, 60); if (!C) U.uCookie.value = U.uCookie.value || null; const w = B.wind || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.25, w.strength ?? 1, 0);
     fx.exposure = G.exposure ?? 1; fx.bloom = G.bloom ?? 0.55; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1.05; fx.contrast = G.contrast ?? 1.06; fx.vignette = G.vignette ?? 0.3; fx.gain.set(G.gain || '#ffffff'); fx.lift.set(G.lift || '#000000');
   }
+  // After a change of the quality level: shadow size and plant density follow without reloading
+  applyQuality() { const q = this.q = this.stage.q, l = this.light; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.dispose(); l.shadow.map = null; for (const L of this.scatter.layers) { L.cells.clear(); L.a = 1; L.b = 0; } }
   // Visible x range at depth z for the current camera
   xr = (z) => { const c = this.cam, d = Math.max(0.5, c.position.z - z); return [c.position.x + d * this._ta, c.position.x + d * this._tb]; };
 

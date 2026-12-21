@@ -23,7 +23,7 @@ const TABLE = {
   snow:   [0.56, 0.42, 110, 0.52, 1150, 0.7, 0.160, 3600, 34, 1750, 2.2, 0.50, 0.00, 0.70, 95, 55, 0.12, 0.12, 1650, 0.5, 0.80, 700, 0.00],
   ice:    [0.72, 0.30, 190, 0.13, 2100, 1.0, 0.230, 6400, 5, 5200, 9.0, 0.26, 0.20, 0.55, 220, 60, 0.18, 0.24, 3400, 1.4, 0.55, 1900, 0.10],
   cobble: [0.84, 0.75, 150, 0.32, 540, 0.8, 0.080, 3000, 5, 2100, 3.0, 0.45, 0.20, 0.115, 180, 28, 1.00, 0.95, 900, 0.9, 0.80, 780, 0.35],
-  metal:  [0.84, 0.32, 210, 0.18, 950, 1.2, 0.120, 4600, 3, 3100, 16., 0.34, 0.45, 0.060, 430, 95, 0.55, 0.45, 1300, 1.4, 0.60, 1150, 0.55],
+  metal:  [0.84, 0.32, 210, 0.18, 950, 1.2, 0.120, 4600, 3, 3100, 16., 0.34, 0.45, 0.060, 430, 62, 0.55, 0.45, 1300, 1.4, 0.60, 1150, 0.55],
   tile:   [0.80, 0.42, 180, 0.24, 820, 1.0, 0.130, 4200, 6, 2900, 9.0, 0.46, 0.20, 0.230, 930, 42, 0.95, 0.75, 1250, 1.2, 0.75, 900, 0.40],
 };
 const LOG = new Uint8Array(N); for (const i of [RF, MF, HF, GF, BD, BF, SF, TF]) LOG[i] = 1;      // columns that glide on a logarithmic scale
@@ -54,12 +54,13 @@ export class RideSynth {
     this.gr = [R(), R(), R(), R()]; this.b1 = [R(), R()]; this.b2 = [R(), R()]; this.hub = [R(), R(), R(), R()]; this.ch = [R(), R(), R()]; this.av = [R(), R()];
     this.v = this.wv = this.gnd = this.air = this.brk = this.skd = this.sm = this.ava = this.sus = this.live = this.ped = this.whl = this.squeal = this.pc = 0;                   // smoothed controls
     this.hubPh = this.hubN = this.hubT = this.kPh = this.bPh = this.rot = this.sqPh = this.skPh = this.drPh = this.tPh = 0;                                                       // phases
-    this.kA = this.kJ = 1; this.gi = this.gx = this.gs = this.b1n = this.b2n = this.chQ = this.chT = this.am = this.am2 = this.t0 = this.t1 = this.tick = this.stale = this.dt = 0;
+    this.kA = this.kJ = this.b1v = this.b2v = 1; this.pfB = 100; this.gi = this.gx = this.gs = this.b1n = this.b2n = this.chQ = this.chT = this.am = this.am2 = this.t0 = this.t1 = this.tick = this.stale = this.dt = 0;
   }
 
   set(name, value) { this.in[RIDE_PARAMS.indexOf(name)] = +value || 0; }
   rnd() { let s = this.seed; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; this.seed = s; return s * 4.656612873077393e-10; }   // -1..1
   k(tau) { return 1 - Math.exp(-this.dt / tau); }
+  ring(pair, vary, ratio, ms) { const f = this.pfB * vary; pair[0].tune(f, ms); pair[1].tune(f * ratio, ms * 0.6); }
 
   // Renders n samples into L and R (overwrites them).
   process(L, R, n) { for (let at = 0; at < n; at += 128) this.block(L, R, at, Math.min(128, n - at)); }
@@ -86,7 +87,7 @@ export class RideSynth {
     const gnd = this.gnd * c[LV], roll = gnd * Math.min(1, this.whl * 0.62) * Math.min(1.3, Math.pow(v / 11, 0.95)), tone = 0.66 + 0.05 * Math.min(18, v), on = v > 0.25 ? 1 : v * 4, two = Math.min(1, this.whl * 0.6);
     const gRum = 1.9 * c[RL] * roll, gMid = 1.6 * c[ML] * roll, gHi = 0.62 * c[HL] * roll * (0.7 + 0.03 * v), gKnob = 0.34 * c[KN] * gnd * two * Math.min(1, v / 7) * on;
     const rate = pf * v, pG = c[GR] * rate / sr, gGr = 0.62 * c[GL] * gnd * Math.min(1, 0.35 + v / 14) * on, gB = 0.42 * c[BL] * gnd * Math.min(1, 0.25 + v / 10) * on;
-    const coast = Math.max(0, 1 - this.ped * 1.6) * Math.min(1, this.wv / 0.8), gHub = 0.30 * coast * (0.72 + 0.42 * this.air) * (0.72 + 0.28 * Math.min(1, this.wv / 9));
+    const coast = Math.max(0, 1 - this.ped * 1.6) * Math.min(1, this.wv / 0.8), gHub = 0.44 * coast * (0.72 + 0.42 * this.air) * (0.72 + 0.28 * Math.min(1, this.wv / 9));
     const chR = this.gnd * c[RO] * Math.min(14, 0.9 * v) * (0.6 + 0.4 * lf[3]) * pf / sr, gCh = 0.26 * Math.min(1, 0.3 + v / 14), gRat = 0.055 * this.gnd * c[RO] * Math.min(1, v / 12);
     const w = Math.min(1.35, v / 18), wind = Math.min(1.7, Math.pow(w, 1.8) * (1 + 0.75 * this.air)), gWl = 0.36 * wind * (1 + 0.45 * lf[0]), gWr = 0.36 * wind * (1 + 0.45 * lf[1]), gWh = 0.12 * wind * w * (1 + 0.8 * lf[2]);
     const gBr = 0.09 * this.brk * this.gnd * Math.min(1, v / 4), sq = this.brk > 0.35 && v > 0.6 && lf[4] > -0.15 ? this.brk * this.gnd * Math.exp(-((v - 4.5) * (v - 4.5)) / 40) : 0; this.squeal += (sq - this.squeal) * this.k(sq ? 0.09 : 0.05);
@@ -98,7 +99,7 @@ export class RideSynth {
     this.fWl.set((170 + 26 * v) * pf, 0.6); this.fWr.set((182 + 27 * v) * pf, 0.6); this.fWl2.set((380 + 38 * v) * (1 + 0.25 * lf[0]) * pf, 0.75); this.fWr2.set((410 + 39 * v) * (1 + 0.25 * lf[1]) * pf, 0.75); this.fWh.set((900 + 50 * v) * (1 + 0.12 * lf[2]) * pf, 4);
     if (gAv > 1e-4) { this.fAv.set(88 * (1 + 0.2 * lf[1]) * pf, 0.8); this.fAv2.set(230 * (1 + 0.3 * lf[2]) * pf, 0.7); this.fAv3.set((700 + 900 * this.ava) * pf, 0.5); }
     const lpF = 17000 * Math.pow(0.055, sm); this.fOL.set(lpF, 0.7); this.fOR.set(lpF, 0.7);
-    this.b1[0].tune(c[BF] * pf, c[BT]); this.b1[1].tune(c[BF] * 2.27 * pf, c[BT] * 0.6); this.b2[0].tune(c[BF] * 0.94 * pf, c[BT]); this.b2[1].tune(c[BF] * 2.41 * pf, c[BT] * 0.6);
+    this.pfB = c[BF] * pf; this.ring(this.b1, this.b1v, 2.27, c[BT]); this.ring(this.b2, this.b2v, 2.62, c[BT]);
     this.hub[0].tune(2350 * pf, 5.2); this.hub[1].tune(3870 * pf, 3.6); this.hub[2].tune(6100 * pf, 2.4); this.hub[3].tune(1120 * pf, 4.0);
     // ---------------------------------------------------------------- samples
     const live = this.live, hubInc = pf * this.wv / WHEEL * RATCHET / sr, kInc = kf / sr, bD = Math.max(0.03, c[BD]), bInc = rate / bD / sr, bOff = (WHEELBASE / bD) % 1, rotInc = pf * this.wv / WHEEL * 6 / sr, drInc = pf * (46 + 2.2 * Math.min(12, v)) / sr;
@@ -122,7 +123,8 @@ export class RideSynth {
         // regular bumps: planks, cobbles, grids, roof tiles; the rear wheel follows the front one
         const b0 = this.bPh; let x1 = 0, x2 = 0; this.bPh += bInc; if (this.bPh >= 1) { this.bPh -= Math.floor(this.bPh); x1 = gB * (0.62 + 0.5 * n2); }
         if ((this.bPh + bOff) % 1 < (b0 + bOff) % 1) x2 = gB * (0.55 + 0.5 * n3);
-        if (x1) this.b1n = x1 * 0.5; if (x2) this.b2n = x2 * 0.5; this.b1n *= 0.985; this.b2n *= 0.985;
+        if (x1) { this.b1n = x1 * 0.5; this.b1v = 1 + 0.13 * n3; this.ring(this.b1, this.b1v, 2.27, c[BT]); } if (x2) { this.b2n = x2 * 0.5; this.b2v = 0.95 + 0.13 * n2; this.ring(this.b2, this.b2v, 2.62, c[BT]); }            // no two planks, stones or tiles ring alike
+        this.b1n *= 0.985; this.b2n *= 0.985;
         const f1 = this.b1[0].tick(x1) + this.b1[1].tick(x1) * 0.55 + n1 * this.b1n * 0.35, f2 = this.b2[0].tick(x2) + this.b2[1].tick(x2) * 0.55 + n2 * this.b2n * 0.35; l += f1 * 0.7 + f2; r += f1 + f2 * 0.7;
         // chain: slaps in clusters, plus a light rattle
         if (n2 * 0.5 + 0.5 < chR) { this.chQ = 1 + ((n3 * 0.5 + 0.5) * 3 | 0); this.chT = 0; }
@@ -136,9 +138,9 @@ export class RideSynth {
       }
       if (this.squeal > 0.002) { this.sqPh += sqInc * (1 + 0.004 * n1); if (this.sqPh >= 1) this.sqPh -= 1; const s = TAU * this.sqPh; m += (Math.sin(s) + 0.45 * Math.sin(2 * s + 0.5) + 0.3 * Math.sin(3 * s)) * this.squeal * 0.036 * (1 + 2.5 * this.am); }
       // freehub: every pawl click rings the hub shell; loud when coasting and in the air
-      this.hubPh += hubInc; let hx = 0; if (this.hubPh >= 1 + this.hubT) { this.hubPh -= 1; this.hubT = 0.05 * n1; this.hubN = (this.hubN + 1) & 3; hx = gHub * (this.hubN === 0 ? 1.14 : this.hubN === 2 ? 1.0 : 0.80) * (1 + 0.14 * n3); }
+      this.hubPh += hubInc; let hx = 0; if (this.hubPh >= 1 + this.hubT) { this.hubPh -= 1; this.hubT = 0.022 * n1; this.hubN = (this.hubN + 1) & 3; hx = gHub * (this.hubN === 0 ? 1.14 : this.hubN === 2 ? 1.0 : 0.80) * (1 + 0.14 * n3); }
       const hb = this.hub[0].tick(hx) + this.hub[1].tick(hx) * 0.85 + this.hub[2].tick(hx) * 0.55 + this.hub[3].tick(hx) * 0.4; l += hb * 0.92; r += hb * 1.08;
-      if (gDr > 1e-4) { this.drPh += drInc; if (this.drPh >= 1) this.drPh -= 1; m += this.fDr.bp(n1) * gDr * (0.35 + 1.3 * Math.pow(1 - this.drPh, 3)); }
+      if (gDr > 1e-4) { this.drPh += drInc; if (this.drPh >= 1) this.drPh -= 1; m += this.fDr.bp(n1) * gDr * (0.35 + 1.3 * (1 - this.drPh) * (1 - this.drPh) * (1 - this.drPh)); }
       if (this.sus > 0.002) m += this.fSus.bp(n3) * gSu;
       // wind: two uncorrelated channels, a low buffeting part and a rushing part
       l += (this.fWl.lp(n1) * 1.2 + this.fWl2.bp(n1)) * gWl; r += (this.fWr.lp(n2) * 1.2 + this.fWr2.bp(n2)) * gWr; m += this.fWh.bp(n3) * gWh;

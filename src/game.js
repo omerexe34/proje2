@@ -19,7 +19,7 @@ export class Game {
   constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.freeze = 0; this.hud = {}; this.audio = null; }
 
   async boot() {
-    const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.stage = new Stage(this.canvas, S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake;
+    const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.stage = new Stage(this.canvas, S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality); this.level = S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality; this.stage.onSlow = () => this._lower(); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake;
     this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); if (!levelById(this.save.d.level)?.ready) this.save.d.level = 'uludag'; this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame);
     await this.load(new URLSearchParams(location.search).get('level') || this.save.d.level || 'uludag', { menu: true }); document.getElementById('boot')?.remove();
   }
@@ -35,9 +35,15 @@ export class Game {
   async load(id, { menu = false } = {}) {
     this.state = 'loading'; this.ui.loading(id, 0); const { def, track, biome } = await loadLevel(id); this._drop(); const w = this.world = new World(this.stage, track, biome); this.def = def; this.track = track;
     await w.load((p) => this.ui.loading(id, p * 0.85)); const s = biome.sun, L = { dir: w.sun, color: s.color, intensity: s.intensity ?? 3, ambient: biome.fog?.color || '#b8c8d4', ambientGain: 0.85 };
-    this.hero = await Hero.create(w, { rider: this.save.d.look.rider }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.renderer.compile(w.scene, this.stage.camera);
+    this.hero = await Hero.create(w, { rider: this.save.d.look.rider }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.renderer.compile(w.scene, this.stage.camera); this._bench();
     if (menu) this.menu(); else this.start();
   }
+  // Picks a quality level that this device can draw at 60 pictures per second, before the player sees anything stutter
+  _bench() {
+    if (this.save.d.set.quality !== 'auto' || this.benched) return; this.benched = true; const T = this.stage, sc = this.world.scene, go = () => T.measure(sc, this.world.sun); let ms = go(); this.benchLog = [[this.level, ms]];
+    while (ms > 12.5 && this._lower()) { ms = go(); this.benchLog.push([this.level, ms]); } if (ms > 12.5) { T.scale = clamp(Math.sqrt(11.5 / ms), 0.55, 1); T.resize(true); this.benchLog.push(['scale', T.scale]); }
+  }
+  _lower() { const n = { high: 'medium', medium: 'low' }[this.level]; if (!n || this.save.d.set.quality !== 'auto') return false; this.level = n; this.stage.setQuality(n); this.world?.applyQuality(); return true; }
   _drop() { this.world?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); }
   async dress() { try { const { dress } = await import('./render/gear.js'); await dress(this.hero, this.save); } catch (e) { void e; } }
   newRun(demo = false) { const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; this.run = new Run(this.track, { stats: r.stats, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.fx?.reset(); this.world?.emit('restart'); this.slow = 0; this.teach = null; }
@@ -52,7 +58,7 @@ export class Game {
   quit() { this.audio?.resume?.(); this.newRun(true); this.menu(); }
   next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0); }
-  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); if (k === 'quality') { this.stage.setQuality(v === 'auto' ? (this.mobile ? 'medium' : 'high') : v); } if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
+  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); if (k === 'quality') { this.level = v === 'auto' ? (this.mobile ? 'medium' : 'high') : v; this.stage.setQuality(this.level); this.stage.ad = null; this.world?.applyQuality(); if (v === 'auto') { this.benched = false; this._bench(); } } if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   finish(r) {
     const stars = starsFor(this.def, r), before = LEVELS.filter((l) => this.unlocked(l)).length, news = this.save.record(this.def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); const after = LEVELS.filter((l) => this.unlocked(l)); this.results = { def: this.def, r, stars, news, earn, unlocked: after.length > before ? after[after.length - 1] : null };
   }
