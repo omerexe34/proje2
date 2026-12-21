@@ -1,0 +1,108 @@
+// Interface: menu, riding display, touch buttons, pause, results, settings. Plain DOM over the canvas.
+import { icon } from './icons.js';
+import { LEVELS, levelById, profileOf } from '../game/levels/index.js';
+import { clamp } from '../core/math.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (n) => Math.round(n).toLocaleString('tr-TR');
+export const clockText = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1).replace('.', ',')}`; };
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+const GRADE = { perfect: ['Mükemmel!', 'Pürüzsüz!', 'Tereyağı gibi!'], good: ['Temiz', 'Güzel iniş', 'Tamamdır'], sketchy: ['Kıl payı!', 'Ucuz atlattın!', 'Zor tuttun!'] };
+const OUCH = { head: ['Kask işe yaradı!', 'Yıldızları gördün mü?'], nose: ['Burun üstü!', 'Fazla öne yattın'], backwards: ['Fazla geri yattın', 'Sırtüstü yayla'], trick: ['Hareket yarım kaldı!', 'Eller gidona!'], hard: ['Çok sert indin!'], wall: ['Yamaca tosladın!', 'O yamaç oradaydı'], fall: ['Uçurum!', 'Çok uzun yol'], default: ['Toz yuttun!', 'Olur öyle', 'Geçmiş olsun'] };
+const SMASH = { pot: 'Testi', crate: 'Kasa', snowman: 'Kardan adam', barrel: 'Varil', sign: 'Tabela', pumpkin: 'Kabak', simit: 'Simit tezgâhı' };
+export const HINTS = {
+  jump: { key: 'action', text: 'Basılı tut, tepenin ucunda bırak', keys: 'Boşluk', touch: 'ZIPLA' }, flipB: { key: 'left', text: 'Havadayken bas: geri takla', keys: '←', touch: 'back' }, flipF: { key: 'right', text: 'Havadayken bas: ileri takla', keys: '→', touch: 'front' },
+  trick: { key: 'action', text: 'Havada bas: hareket. Basılı tut: poz', keys: 'Boşluk', touch: 'ZIPLA' }, fast: { key: 'right', text: 'Yerde basılı tut: daha hızlı pedal', keys: '→', touch: 'front' }, manual: { key: 'left', text: 'Yerde basılı tut: tek teker', keys: '←', touch: 'back' }, crazy: { text: 'Çubuk dolunca Deli Mod açılır' },
+};
+
+export class UI {
+  constructor(root, game) { this.root = root; this.g = game; this.scr = null; this.name = ''; this.last = {}; this.toasts = 0; this.touch = false; this._hud(); }
+  get s() { return this.g.save.d; }
+  async init() { this._setTouch(); this.g.input.listen('press', () => { if (this.g.input.kind === 'touch' && !this.touch) this._setTouch(true); }); addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.touch) this._setTouch(true); }, true); addEventListener('keydown', () => { if (this.touch && this.s.set.touch !== 'on') this._setTouch(false); }, true); }
+  _setTouch(v = null) { const m = this.s.set.touch; this.touch = m === 'on' ? true : m === 'off' ? false : v ?? matchMedia('(pointer: coarse)').matches; this.root.classList.toggle('touch', this.touch); this.root.classList.toggle('swap', !!this.s.set.swap); this.root.style.setProperty('--ts', this.s.set.touchSize || 1); }
+
+  // ---- riding display ------------------------------------------------------------------------------------------------------
+  _hud() {
+    const h = this.h = el(`<div class="hud" hidden><div class="tl"><div class="score">0</div><div class="flow"><i></i></div><div class="under"><span class="mult">×1</span><span class="state"></span></div></div>
+      <div class="map"><svg preserveAspectRatio="none"><path/></svg><svg class="done" preserveAspectRatio="none"><path/></svg><i></i></div><div class="tr"><div class="time">0:00,0</div><div class="gears">${icon('gear')}<span>0</span></div></div><button class="quiet pausebtn" aria-label="Duraklat">${icon('pause')}</button>
+      <div class="live" hidden></div><div class="pts"></div><div class="speed"><span>0</span><small>km/sa</small></div></div>`);
+    this.pads = el(`<div class="pads"><div class="zone zl"></div><div class="zone zr"></div><div class="btn b1">${icon('back')}</div><div class="btn b2">${icon('front')}</div><div class="btn b3">ZIPLA</div></div>`); this.over = el('<div class="over"></div>'); this.root.append(h, this.pads, this.over);
+    const q = (s) => h.querySelector(s); this.e = { score: q('.score'), flow: q('.flow i'), mult: q('.mult'), state: q('.state'), time: q('.time'), gears: q('.gears span'), gbox: q('.gears'), speed: q('.speed span'), live: q('.live'), pts: q('.pts'), map: q('.map svg'), done: q('.map .done'), p0: q('.map path'), p1: q('.map .done path'), dot: q('.map i'), b3: this.pads.querySelector('.b3') };
+    q('.pausebtn').addEventListener('click', () => this.g.pause()); this._touchZones();
+  }
+  _touchZones() {
+    const I = this.g.input, [zl, zr] = this.pads.querySelectorAll('.zone'), [b1, b2, b3] = this.pads.querySelectorAll('.btn'), ptr = new Map();
+    const side = (e) => { const a = b1.getBoundingClientRect(), b = b2.getBoundingClientRect(); return e.clientX < (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2 ? 'left' : 'right'; };
+    const put = (id, k) => { const o = ptr.get(id); if (o === k) return; if (o) I.set(o, false, 'touch' + id); if (k) { ptr.set(id, k); I.set(k, true, 'touch' + id); } else ptr.delete(id); b1.classList.toggle('on', !!I.held.left); b2.classList.toggle('on', !!I.held.right); b3.classList.toggle('on', !!I.held.action); };
+    zl.addEventListener('pointerdown', (e) => { e.preventDefault(); try { zl.setPointerCapture(e.pointerId); } catch { /* synthetic */ } put(e.pointerId, side(e)); }); zl.addEventListener('pointermove', (e) => { if (ptr.has(e.pointerId)) put(e.pointerId, side(e)); });
+    zr.addEventListener('pointerdown', (e) => { e.preventDefault(); try { zr.setPointerCapture(e.pointerId); } catch { /* synthetic */ } put(e.pointerId, 'action'); });
+    for (const z of [zl, zr]) for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) z.addEventListener(t, (e) => put(e.pointerId, null)); this.pads.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._releasePads = () => { ptr.clear(); for (const b of [b1, b2, b3]) b.classList.remove('on'); };
+  }
+  _map() { const t = this.g.track, e = this.e, P = this.prof = profileOf(t, 100); for (const v of [e.map, e.done]) v.setAttribute('viewBox', '0 0 100 40'); const d = P.map((p, i) => `${i ? 'L' : 'M'}${(p[0] * 100).toFixed(2)} ${(4 + p[1] * 32).toFixed(2)}`).join(''); e.p0.setAttribute('d', d); e.p1.setAttribute('d', d); this.last.map = t; }
+  hud(d) {
+    const e = this.e, L = this.last, put = (k, n, v) => { if (L[k] !== v) { L[k] = v; n.textContent = v; } }; if (L.map !== this.g.track) this._map();
+    L.shown = L.shown ?? 0; const ds = d.score - L.shown; L.shown = Math.abs(ds) < 8 ? d.score : L.shown + ds * 0.18; put('score', e.score, num(L.shown)); put('mult', e.mult, '×' + d.mult); put('time', e.time, clockText(d.time)); put('gears', e.gears, `${d.gears}/${d.gearsTotal}`); put('speed', e.speed, String(Math.round(d.speed)));
+    const f = Math.round(clamp(d.flow, 0, 1) * 200) / 200; if (L.flow !== f) { L.flow = f; e.flow.style.transform = `scaleX(${f})`; } const cz = d.crazy > 0; if (L.cz !== cz) { L.cz = cz; this.h.classList.toggle('crazy', cz); } put('state', e.state, cz ? 'Deli Mod' : d.manual > 0.3 ? `Tek teker ${d.manual.toFixed(1).replace('.', ',')} sn` : '');
+    const pr = Math.round(d.progress * 500) / 5; if (L.pr !== pr) { L.pr = pr; e.done.style.clipPath = `inset(-10px ${100 - pr}% -10px -10px)`; const q = this.prof[Math.round(pr)] || [0, 0]; e.dot.style.left = pr + '%'; e.dot.style.top = `${(4 + q[1] * 32) * 2.5}%`; }
+    const lv = d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; if (lv) e.live.innerHTML = `${esc(lv)}<small></small>`; L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
+    if (this.touch) { const air = d.air > 0.12; if (L.b3 !== air) { L.b3 = air; e.b3.textContent = air ? 'HAREKET' : 'ZIPLA'; e.b3.style.fontSize = air ? '21px' : ''; } }
+  }
+  toast(html, cls = '', ms = 1350) { const old = this.over.querySelectorAll('.toast'); for (const o of old) o.remove(); const t = el(`<div class="toast ${cls}">${html}</div>`); this.over.append(t); setTimeout(() => t.remove(), ms); }
+  _points(name, pts) { const n = el(`<div>${esc(name)}${pts ? ` <b>+${num(pts)}</b>` : ''}</div>`); this.e.pts.append(n); while (this.e.pts.children.length > 4) this.e.pts.firstChild.remove(); setTimeout(() => n.remove(), 1700); }
+  landed(e) { const s = e.scored; if (!s?.points && e.air < 0.75) return; if (s?.points && s.name) this.toast(`${esc(s.name)}<small>${pick(GRADE[e.grade])} +${num(s.points)}</small>`, e.grade, 1350); else if (e.grade !== 'good') this.toast(`<small>${pick(GRADE[e.grade])}</small>`, e.grade, 1000); if (s?.points) this._points(s.name || 'Hava', s.points); }
+  crashed(e) { this.toast(pick(OUCH[e.reason] || OUCH.default), 'crash', 1350); }
+  bonus(e) { this._points(e.smash ? SMASH[e.name] || 'Kırdın' : e.name, e.points); }
+  gear() { const g = this.e.gbox; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); }
+  crazy(on) { if (on) this.toast('<span>DELİ MOD</span><small>Puanlar ikiye katlandı</small>', 'crazyt', 1700); }
+  checkpoint(e) { this._points(`Ara nokta ${e.index + 1}`, 0); }
+  respawned() {}
+  finished() { this.toast('Finiş!', 'perfect', 1900); }
+  countdown(n) { this.over.querySelector('.count')?.remove(); const c = el(`<div class="count">${n || 'Sür!'}</div>`); this.over.append(c); setTimeout(() => c.remove(), 760); }
+  hint(id) { const H = HINTS[id]; if (!H) return; this.clearHint(); const key = this.touch ? (H.touch === 'back' || H.touch === 'front' ? `<kbd>${icon(H.touch)}</kbd>` : H.touch ? `<kbd>${H.touch}</kbd>` : '') : H.keys ? `<kbd>${H.keys}</kbd>` : ''; this.tip = el(`<div class="tip">${key}<span>${H.text}</span></div>`); this.over.append(this.tip); clearTimeout(this._tipT); this._tipT = setTimeout(() => this.clearHint(), 4200); }
+  clearHint() { this.tip?.remove(); this.tip = null; }
+
+  // ---- screens -------------------------------------------------------------------------------------------------------------
+  show(name, data) {
+    this.name = name; this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this.clearHint(); } if (name === 'menu' || name === 'results') { this.over.replaceChildren(); this.last = {}; }
+    if (ride) { this.last.shown = this.g.run.tricks.score; return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
+  }
+  refresh() { this._setTouch(); }
+  back() { if (this.name === 'settings' || this.name === 'help' || this.name === 'garage') this.show(this.from || 'menu'); else if (this.name === 'results') this.g.quit(); }
+  _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
+  loading(id, p) { const L = levelById(id); if (this.name !== 'loading') { this.show('loading', L); } const b = this.scr?.querySelector('.bar i'); if (b) b.style.transform = `scaleX(${p})`; }
+  _loading(L) { return el(`<div class="scr load"><h2>${esc(L.name)}</h2><p>${esc(L.line)}</p><div class="bar"><i style="transform:scaleX(0)"></i></div></div>`); }
+  _purse() { return `<div class="purse"><span>${icon('gear')}${num(this.s.gears)}</span><span>${icon('star')}${this.g.save.stars()}</span></div>`; }
+  _stars(id) { const b = this.g.save.best(id), s = b?.stars || []; return `<span class="stars">${[0, 1, 2].map((i) => icon('star', s[i] ? 'on' : '')).join('')}</span>`; }
+
+  _menu() {
+    const g = this.g, sel = this.s.level, list = LEVELS.filter((l) => l.ready); const card = (l) => { const open = g.unlocked(l), b = g.save.best(l.id); return `<button class="trail ${l.id === sel ? 'sel' : ''} ${open ? '' : 'lock'}" data-a="pick:${l.id}"><strong>${esc(l.name)}</strong>${l.endless ? '' : this._stars(l.id)}<em>${open ? (b ? `En iyi ${num(b.score)}, ${clockText(b.time)}` : esc(l.line)) : `${l.need} yıldızla açılır`}</em><svg class="prof" viewBox="0 0 100 34" preserveAspectRatio="none"><path d="${l.path || ''}"/></svg></button>`; };
+    const n = el(`<div class="scr menu"><div class="top"><div><h1>Dik İniş</h1><p>Downhill ve freeride. Yokuş aşağı, tek nefeste.</p></div>${this._purse()}</div><div></div><div class="bottom"><div class="trails">${list.map(card).join('')}</div><div class="acts"><button class="go" data-a="play" data-first>Sür</button>${g.hasGarage ? `<button data-a="garage">${icon('helmet')}Garaj</button>` : ''}<button data-a="settings">${icon('set')}Ayarlar</button><button data-a="help">${icon('help')}Nasıl oynanır</button><button data-a="full" aria-label="Tam ekran">${icon('full')}</button></div></div></div>`);
+    return this._on(n, { pick: (id, b) => { const L = levelById(id); if (!g.unlocked(L)) { g.sfx('uiDeny'); return; } if (this.s.level === id && b.classList.contains('sel')) { g.play(id); return; } this.s.level = id; g.save.write(); for (const c of n.querySelectorAll('.trail')) c.classList.toggle('sel', c === b); b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }, play: () => g.play(this.s.level), settings: () => { this.from = 'menu'; this.show('settings'); }, help: () => { this.from = 'menu'; this.show('help'); }, garage: () => g.garage(), full: () => g.fullscreen() });
+  }
+  _pause() { const g = this.g; return this._on(el(`<div class="scr panel"><div class="card"><h2>Mola</h2><div class="acts col"><button class="go" data-a="go" data-first>${icon('play')}Devam et</button><button data-a="re">Baştan başla</button><button data-a="settings">Ayarlar</button><button data-a="help">Nasıl oynanır</button><button data-a="quit">Menüye dön</button></div></div></div>`), { go: () => g.resume(), re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } }); }
+  _help() {
+    const t = this.touch, K = (...k) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`;
+    const rows = t ? [[K('ZIPLA'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('HAREKET'), 'Aynı düğme havada hareket yapar. Basılı tutarsan poz uzar'], [K(icon('back')), 'Havada geri takla, yerde tek teker'], [K(icon('front')), 'Havada ileri takla, yerde hızlı pedal']]
+      : [[K('Boşluk'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('Boşluk'), 'Havada hareket yapar. Basılı tutarsan poz uzar'], [K('←'), 'Havada geri takla, yerde tek teker'], [K('→'), 'Havada ileri takla, yerde hızlı pedal'], [K('↓'), 'Fren'], [K('1', '2', '3', '4', '5', '6'), 'İstersen belirli bir hareketi kendin seç'], [K('P'), 'Mola'], [K('R'), 'Baştan']];
+    return this._on(el(`<div class="scr panel"><div class="card"><button class="x" data-a="back" aria-label="Kapat">×</button><h2>Nasıl oynanır</h2><p>Bisiklet kendi pedal çeviriyor. Senin işin havada gösteri yapmak.</p><div class="keys">${rows.map(([k, d]) => `${k}<div>${d}</div>`).join('')}</div><p style="margin-top:16px">Hareketler sarı çubuğu doldurur. Dolunca <b>Deli Mod</b> açılır: hızlanırsın, puanlar ikiye katlanır, dişliler sana uçar.</p><div class="acts"><button class="go" data-a="back" data-first>Anladım</button></div></div></div>`), { back: () => this.back() });
+  }
+  _settings() {
+    const S = this.s.set, g = this.g, seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button data-a="set:${k}=${v}" class="${String(S[k]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    const n = el(`<div class="scr panel"><div class="card"><button class="x" data-a="back" aria-label="Kapat">×</button><h2>Ayarlar</h2><div style="margin-top:12px">
+      <div class="row"><div>Zorluk<small>Kolay: oyun sana yardım eder. Usta: yardım yok, düşersen ara noktadan.</small></div>${seg('help', [['easy', 'Kolay'], ['normal', 'Normal'], ['expert', 'Usta']])}</div>
+      <label class="row" for="v1"><span>Efekt sesi</span><input id="v1" type="range" min="0" max="1" step="0.05" value="${S.sfx}" data-k="sfx"></label><label class="row" for="v2"><span>Müzik</span><input id="v2" type="range" min="0" max="1" step="0.05" value="${S.music}" data-k="music"></label>
+      <div class="row"><div>Görüntü kalitesi</div>${seg('quality', [['auto', 'Otomatik'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']])}</div><div class="row"><div>Kamera sarsıntısı</div>${seg('shake', [[true, 'Açık'], [false, 'Kapalı']])}</div>
+      <div class="row"><div>Dokunmatik düğmeler</div>${seg('touch', [['auto', 'Otomatik'], ['on', 'Açık'], ['off', 'Kapalı']])}</div><div class="row"><div>Düğme boyu</div>${seg('touchSize', [[0.85, 'Küçük'], [1, 'Orta'], [1.2, 'Büyük']])}</div><div class="row"><div>Düğme yeri</div>${seg('swap', [[false, 'Zıpla sağda'], [true, 'Zıpla solda']])}</div><div class="row"><div>Titreşim</div>${seg('vibrate', [[true, 'Açık'], [false, 'Kapalı']])}</div>
+      </div><div class="acts"><button class="go" data-a="back" data-first>Tamam</button><button data-a="wipe">İlerlemeyi sıfırla</button></div></div></div>`);
+    n.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) g.set(k, +e.target.value); });
+    return this._on(n, { back: () => this.back(), wipe: (v, b) => { if (b.dataset.sure) { g.save.reset(); this.from = 'menu'; if (this.g.state === 'menu') this.show('menu'); else this.back(); } else { b.dataset.sure = 1; b.textContent = 'Emin misin? Tekrar bas'; } }, set: (kv, b) => { const [k, raw] = kv.split('='), v = raw === 'true' ? true : raw === 'false' ? false : isNaN(+raw) ? raw : +raw; g.set(k, v); for (const c of b.parentNode.children) c.classList.toggle('on', c === b); } });
+  }
+  _results(R) {
+    const g = this.g, { def, r, stars, news, earn, unlocked } = R, G = def.goals, goals = [[num(G.score) + ' puan', stars[0], num(r.score)], [clockText(G.time) + ' altı', stars[1], clockText(r.time)], ['Dişlilerin %90’ı', stars[2], `${r.gears}/${r.gearsTotal}`]];
+    const next = LEVELS[LEVELS.indexOf(def) + 1], canNext = next?.ready && !next.endless && g.unlocked(next); const facts = [['En iyi hareket', r.bestTrickName ? `${r.bestTrickName}` : 'Yok'], ['Hareket', r.tricks], ['En uzun hava', `${(r.maxAir || 0).toFixed(1).replace('.', ',')} sn`], ['En yüksek hız', `${Math.round(r.maxSpeed * 3.6)} km/sa`], ['Mükemmel iniş', r.perfect ?? 0], ['Düşüş', r.crashes]];
+    return this._on(el(`<div class="scr panel"><div class="card res"><div class="tape"></div><div class="big"><div><h2>${esc(def.name)}</h2><b>${num(r.score)}</b></div><div>${news.score && !news.first ? '<span class="new">Yeni rekor</span>' : ''}<div class="purse" style="background:none;padding:8px 0 0">${`<span>${icon('gear')}+${num(earn)}</span>`}</div></div></div><div class="goals">${goals.map(([t, ok, v], i) => `<div class="goal ${ok ? 'ok' : ''}">${icon('star', '" style="animation-delay:' + (0.25 + i * 0.22) + 's')}<b>${v}</b><span>Hedef: ${t}</span></div>`).join('')}</div>${unlocked ? `<div class="unl">Yeni parkur açıldı: ${esc(unlocked.name)}</div>` : ''}<div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b>${k}</div>`).join('')}</div><div class="acts">${canNext ? '<button class="go" data-a="next" data-first>Sonraki parkur</button><button data-a="re">Tekrar</button>' : '<button class="go" data-a="re" data-first>Tekrar sür</button>'}${g.hasGarage ? '<button data-a="garage">Garaj</button>' : ''}<button data-a="quit">Menü</button></div></div></div>`), { re: () => g.restart(), next: () => g.next(), quit: () => g.quit(), garage: () => g.garage() });
+  }
+}

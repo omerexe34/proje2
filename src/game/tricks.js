@@ -23,9 +23,20 @@ const COMBO = {
   'nohand+spin': '360 No-Hander', 'spin+super': '360 Superman', 'spin+table': '360 Table', 'back+can': 'Flip Can-Can', 'back+spin+whip': 'Cork Whip', 'back+bar+spin': 'Cork Barspin', 'bar+whip': 'Bar to Whip',
 };
 
+const CRAZY = 9;                                // seconds of rush
+
 export class TrickSystem {
   constructor(sim) { this.sim = sim; this.resetRun(); }
-  resetRun() { this.score = 0; this.flow = 0; this.mult = 1; this.used = {}; this.list = []; this.best = null; this.stats = { tricks: 0, flips: 0, perfect: 0, bestAir: 0, bestTrick: 0, bestTrickName: '', manual: 0, longest: 0 }; this.events = []; this.resetAir(); this.manualT = 0; this.manualPts = 0; this.idle = 0; }
+  resetRun() { this.count = {}; this.crazy = 0; this.autoHold = this.autoTap = null; this.score = 0; this.flow = 0; this.mult = 1; this.used = {}; this.list = []; this.best = null; this.stats = { tricks: 0, flips: 0, perfect: 0, bestAir: 0, bestTrick: 0, bestTrickName: '', manual: 0, longest: 0 }; this.events = []; this.resetAir(); this.manualT = 0; this.manualPts = 0; this.idle = 0; }
+  // One button for everything: a press throws the least used spin, holding on stretches into a pose that lasts until release.
+  auto(held, pressed) {
+    const S = this.sim, out = { bar: false, whip: false, spin: false, super: false, nohand: false, table: false }; if (S.grounded || S.crashed || S.airTime < 0.05) { this.autoHold = null; return out; }
+    const tl = S.landPred ? S.landPred.t : 9, least = (list) => list.filter((k) => tl > (TRICKS[k].kind === 'spin' ? TRICKS[k].time * 0.8 : TRICKS[k].in + TRICKS[k].out + 0.05)).sort((a, b) => (this.air.done[a] || 0) * 9 + (this.count[a] || 0) - (this.air.done[b] || 0) * 9 - (this.count[b] || 0))[0];
+    if (pressed) { const k = least(['bar', 'whip', 'spin']) || least(['table', 'nohand']); if (k) { this.count[k] = (this.count[k] || 0) + 1; if (TRICKS[k].kind === 'spin') this.autoTap = k; else this.autoHold = k; } }
+    if (this.autoTap) { out[this.autoTap] = true; this.autoTap = null; }
+    if (held && !this.cur && !this.autoHold && this.air.any) { const k = least(['super', 'nohand', 'table']); if (k) { this.count[k] = (this.count[k] || 0) + 1; this.autoHold = k; } }
+    if (!held) this.autoHold = null; if (this.autoHold) out[this.autoHold] = true; return out;
+  }
   resetAir() { this.cur = null; this.e = 0; this.u = 0; this.queue = 0; this.air = { done: {}, pts: 0, hold: {} }; this.live = ''; this.yaw = 0; this.locked = false; }
 
   // buttons: {bar, whip, spin, super, nohand, table} booleans (held); pressed: the same, true only in the frame of the press
@@ -55,14 +66,17 @@ export class TrickSystem {
       this._manual(dt);
     }
     // flow: the multiplier drains slowly while nothing happens
-    this.idle += dt; if (this.idle > 4 && this.flow > 0) { this.flow = Math.max(0, this.flow - dt * 0.055 * (1 + (this.idle - 4) * 0.12)); }
-    this.mult = 1 + Math.floor(this.flow * 4 + 1e-6);
+    // a full meter starts the rush ("Deli Mod"): double points, more speed, pickups fly to the rider
+    if (this.crazy > 0) { this.crazy = Math.max(0, this.crazy - dt); this.flow = this.crazy > 0 ? Math.max(0.05, this.crazy / CRAZY) : 0.25; if (!this.crazy) ev.push({ type: 'crazyEnd' }); }
+    else if (this.flow >= 0.999) { this.crazy = CRAZY; this.stats.crazy = (this.stats.crazy || 0) + 1; ev.push({ type: 'crazy' }); }
+    this.idle += dt; if (this.crazy <= 0 && this.idle > 4 && this.flow > 0) { this.flow = Math.max(0, this.flow - dt * 0.055 * (1 + (this.idle - 4) * 0.12)); }
+    this.mult = this.crazy > 0 ? 8 : 1 + Math.floor(this.flow * 4 + 1e-6);
   }
 
   _start(k, tl) {
     const c = TRICKS[k]; if (this.cur) { const a = TRICKS[this.cur]; if (this.cur === k && a.kind === 'spin') this.queue = Math.min(3, this.queue + 1); else if (this.cur !== k) this.next = k; return; }
     if (this.sim.assist > 0 && tl < (c.kind === 'spin' ? c.time * 0.70 : c.in + c.out)) return;       // no room left: ignore instead of punishing
-    this.cur = k; this.e = 0; this.u = 0; this.queue = 0; this.locked = false; this.seat = 0; this.events.push({ type: 'trickStart', id: k });
+    this.cur = k; this.e = 0; this.u = 0; this.queue = 0; this.locked = false; this.seat = 0; this.air.any = true; this.events.push({ type: 'trickStart', id: k });
   }
   _count(k, n = 1) { this.air.done[k] = (this.air.done[k] || 0) + n; this.events.push({ type: 'trickDone', id: k, n: this.air.done[k] }); }
   _finishHold() { const h = this.air.hold[this.cur]; if (h && h.peak >= TRICKS[this.cur].stages[0][0]) this._count(this.cur, this.air.done[this.cur] ? 0 : 1); this.cur = null; this.seat = 0; }
@@ -97,18 +111,19 @@ export class TrickSystem {
     if (d.n) { const c = this.used[name] || 0; this.used[name] = c + 1; pts *= Math.max(0.4, 1 - 0.2 * c); this.stats.tricks += d.n; this.stats.flips += Math.abs(flips); }
     else if (airPts) name = L.air > 2.2 ? 'Dev Uçuş' : L.air > 1.5 ? 'Büyük Hava' : 'Hava';
     const base = (pts + airPts) * g; let gain = Math.round(base * this.mult / 10) * 10;
-    if (d.n) this.flow = clamp01(this.flow + (0.10 + 0.05 * d.n + clamp(pts / 9000, 0, 0.2)) * (L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.4)); else if (airPts && L.grade === 'perfect') this.flow = clamp01(this.flow + 0.04);
+    if (d.n) this._gain((0.13 + 0.06 * d.n + clamp(pts / 9000, 0, 0.2)) * (L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.4)); else if (airPts && L.grade === 'perfect') this._gain(0.05);
     if (d.n || airPts) this.idle = 0; if (L.grade === 'perfect' && L.air > 0.6) this.stats.perfect++;
     this.stats.bestAir = Math.max(this.stats.bestAir, L.air); this.stats.longest = Math.max(this.stats.longest, L.dist);
     if (gain > 0) { this.score += gain; if (gain > this.stats.bestTrick) { this.stats.bestTrick = gain; this.stats.bestTrickName = name; } }
     const e = { type: 'scored', name, points: gain, grade: L.grade, tricks: d.n, flips, air: L.air, dist: L.dist, drop: L.drop, mult: this.mult, big: gain > 1500 }; this.events.push(e); this.resetAir(); return e;
   }
-  bonus(name, pts) { const p = Math.round(pts * this.mult / 10) * 10; this.score += p; this.idle = 0; this.flow = clamp01(this.flow + 0.06); this.events.push({ type: 'bonus', name, points: p }); }
-  crash() { this.flow = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
+  _gain(v) { if (this.crazy > 0) this.crazy = Math.min(CRAZY, this.crazy + v * 6); else this.flow = clamp01(this.flow + v); }
+  bonus(name, pts) { const p = Math.round(pts * this.mult / 10) * 10; this.score += p; this.idle = 0; this._gain(0.07); this.events.push({ type: 'bonus', name, points: p }); }
+  crash() { this.flow = this.sim.assist >= 1 ? this.flow * 0.4 : 0; this.crazy = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
   _manual(dt) {
     const S = this.sim, m = Math.max(S.manual, S.noseManual);
     if (m > 0.45) { this.manualKind = S.manual > 0 ? 'Manual' : 'Nose Manual'; const r = (S.manual > 0 ? 130 : 220) * dt * this.mult; this.manualPts += r; this.manualT = m; this.idle = Math.min(this.idle, 1.5); this.stats.manual = Math.max(this.stats.manual, m); }
-    else if (this.manualT) { const p = Math.round(this.manualPts / 10) * 10; if (p >= 40) { this.score += p; this.flow = clamp01(this.flow + 0.03 + this.manualT * 0.02); this.events.push({ type: 'bonus', name: this.manualKind, points: p }); } this.manualT = this.manualPts = 0; }
+    else if (this.manualT) { const p = Math.round(this.manualPts / 10) * 10; if (p >= 40) { this.score += p; this._gain(0.03 + this.manualT * 0.02); this.events.push({ type: 'bonus', name: this.manualKind, points: p }); } this.manualT = this.manualPts = 0; }
   }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }
 }

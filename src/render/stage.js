@@ -51,9 +51,10 @@ export class Stage {
         if( speed > 0.01 ){ float k = speed * smoothstep( 0.05, 0.42, r2 ) * 0.045; if( k > 0.0004 ){ float j = n( gl_FragCoord.xy ) - 0.5; for( int i = 1; i < 7; i++ ) col += texture2D( t, vUv - c * k * ( float( i ) + j ) / 3.0 ).rgb; col /= 7.0; } }
         col += texture2D( b, vUv ).rgb * bloom; col += texture2D( sh, vUv ).rgb * shafts;
         col *= exposure * ( 1.0 - vig * smoothstep( 0.08, 0.62, r2 ) );
-        col = agx( col ); float l = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
-        col = pow( max( col * gain + lift, 0.0 ), vec3( contrast ) ); col = mix( vec3( l ), col, sat * ( 1.0 - 0.35 * slowmo ) * 1.12 );
-        col = agxOut( col ); col = mix( col, vec3( 1.0 ), flash ); col *= 1.0 - dim; col += ( n( gl_FragCoord.xy ) - 0.5 ) * 0.012; col = mix( col, vec3( 0.0 ), fade );
+        // crisp filmic curve for contrast, blended with the softer one that protects bright paint
+        vec3 soft = agxOut( agx( col ) ), f = col * 0.72; f = f * ( 2.51 * f + 0.03 ) / ( f * ( 2.43 * f + 0.59 ) + 0.14 ); f = pow( clamp( f, 0.0, 1.0 ), vec3( 0.4545 ) );
+        float hot = smoothstep( 0.75, 3.0, max( col.r, max( col.g, col.b ) ) ); col = mix( f, soft, 0.25 + 0.45 * hot ); float l = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
+        col = pow( max( col * gain + lift, 0.0 ), vec3( contrast ) ); col = mix( vec3( l ), col, sat * ( 1.0 - 0.35 * slowmo ) ); col = mix( col, vec3( 1.0 ), flash ); col *= 1.0 - dim; col += ( n( gl_FragCoord.xy ) - 0.5 ) * 0.012; col = mix( col, vec3( 0.0 ), fade );
         gl_FragColor = vec4( clamp( col, 0.0, 1.0 ), 1.0 );
       }`, { t: T(), b: T(), sh: T(), px: T(new THREE.Vector2()), exposure: T(1), bloom: T(0), shafts: T(0), speed: T(0), sat: T(1), contrast: T(1), vig: T(0), slowmo: T(0), flash: T(0), fade: T(0), dim: T(0), time: T(0), asp: T(1), lift: T(S.lift), gain: T(S.gain) });
     this.mFxaa = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; float L( vec3 c ){ return dot( c, vec3( 0.299, 0.587, 0.114 ) ); }

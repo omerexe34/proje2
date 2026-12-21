@@ -1,0 +1,163 @@
+"""Rider generator A, part 10: helmets and goggles as distance fields, in helmet space (origin = headCenter, X forward, Y left, Z up).
+
+Fits the skull of the contract: ellipsoid 0.200 x 0.155 x 0.235 m, centre 1 cm below and behind the origin.
+"""
+import math
+import numpy as np
+from rider_a_sdf import *
+from rider_a_spec import V, nrm
+import rider_a_native as N
+
+
+def gell(P, c, rxf, rxb, ry, rzu, rzd, n=2.0): return N.egg(P, c, (rxf, rxb, ry, rzu, rzd), n)
+def P2(*p, n=2): return chaikin(np.array(p, float), n)
+
+
+class FullFace:
+    """World-Cup style downhill helmet: egg-shaped cranium, projecting chin bar, long peak."""
+    THICK = .0060
+    # ---- outlines in side view (x, z) ----
+    PORT = P2((.034, .044), (.058, .057), (.118, .071), (.30, .094), (.30, -.046), (.152, -.041), (.092, -.036), (.054, -.032), (.034, -.014), (.027, .020))
+    WING = P2((.060, .074), (.040, .097), (-.020, .113), (-.090, .101), (-.180, .056), (-.180, .036), (-.118, .041), (-.050, .049), (.020, .052), (.045, .060))
+    JAW = P2((.200, -.076), (.140, -.084), (.090, -.083), (.040, -.074), (-.004, -.052), (-.048, -.022), (-.074, -.016), (-.083, -.032), (-.050, -.074), (-.010, -.104), (.040, -.150), (.200, -.150))
+    CHEEK = P2((.121, -.0565), (.086, -.0500), (.062, -.0500), (.047, -.0560), (.060, -.0650), (.090, -.0700), (.122, -.0725), (.130, -.0660))
+    GILLS = [P2((-.006 - .021 * i, -.022 + .0085 * i), (-.013 - .021 * i, -.021 + .0085 * i), (-.034 - .021 * i, -.045 + .0085 * i), (-.032 - .021 * i, -.052 + .0085 * i), (-.024 - .021 * i, -.049 + .0085 * i)) for i in range(3)]
+    SIDEVENT = P2((-.060, .066), (-.078, .077), (-.112, .070), (-.137, .056), (-.128, .051), (-.090, .055))
+    # ---- outlines from above (x, |y|), from behind and from the front (|y|, z) ----
+    CROWN = [P2((.052, .026), (.044, .037), (.006, .047), (-.012, .046), (-.006, .038), (.030, .025)), P2((-.004, .054), (-.018, .068), (-.058, .078), (-.074, .074), (-.062, .064), (-.024, .053)),
+             P2((-.024, .026), (-.036, .037), (-.082, .042), (-.098, .037), (-.086, .028), (-.044, .023))]
+    REAR = [P2((.020, -.024), (.052, -.018), (.072, -.022), (.066, -.034), (.046, -.040), (.018, -.040)), P2((.020, -.052), (.046, -.052), (.060, -.046), (.054, -.062), (.038, -.070), (.018, -.070))]
+    MOUTH = P2((0, -.0600), (.026, -.0610), (.036, -.0680), (.031, -.0880), (.018, -.0960), (0, -.0965), (-.018, -.0960), (-.031, -.0880), (-.036, -.0680), (-.026, -.0610))
+    SLIT = P2((.047, -.0650), (.066, -.0575), (.075, -.0625), (.070, -.0760), (.054, -.0890), (.043, -.0860))
+
+    def __init__(self):
+        pts = np.array([(-.030, .092, -.066), (.030, .096, -.069), (.078, .087, -.072), (.115, .063, -.076), (.138, .031, -.079), (.1455, 0, -.080), (.138, -.031, -.079), (.115, -.063, -.076), (.078, -.087, -.072), (.030, -.096, -.069), (-.030, -.092, -.066)])
+        out = np.array([(0, 1, 0), (.10, 1, 0), (.42, 1, 0), (.85, 1, 0), (1, .45, 0), (1, 0, 0), (1, -.45, 0), (.85, -1, 0), (.42, -1, 0), (.10, -1, 0), (0, -1, 0)], float); out /= np.linalg.norm(out, axis=1, keepdims=True)
+        h = np.array([.048, .048, .045, .042, .040, .039]); h = np.concatenate([h, h[-2::-1]]); t = np.array([.019, .019, .019, .019, .0205, .0235]); t = np.concatenate([t, t[-2::-1]])
+        self.bar = Sweep(pts, out, np.stack([t, .016 + 0 * t, h, h, np.full(len(t), 2.8)], 1), 80)
+
+    # ---- base volume ------------------------------------------------------------------------------------------------
+    def volume(self, P):
+        """Outer form without detail: cranium flowing into the chin bar."""
+        cr = gell(P, (-.012, 0, .010), .132, .142, .1240, .137, .152, 2.25)
+        jaw = gell(P, (.000, 0, -.070), .120, .098, .1090, .060, .064, 2.4)
+        d = smin(smin(cr, self.bar(P), .045), jaw, .045)
+        # chin: prow in front, undercut below
+        x, y, z = P.T; d = smax(d, (x - .1685 + .55 * np.abs(y) ** 1.35 * 4.6 * .2 + .62 * np.maximum(-.083 - z, 0)) * .85, .010); return d
+
+    def relief(self, P):
+        """Height of the raised character lines (metres, outwards)."""
+        x, y, z = P.T; ay = np.abs(y); side = step(.046, .074, ay)
+        h = .0042 * step(.0024, -.0024, poly2(x, z, self.WING)) * side
+        h = h + .0036 * step(.0022, -.0022, poly2(x, z, self.JAW)) * step(.018, .045, ay + .5 * np.maximum(x - .10, 0))
+        ridge = .0170 - .045 * np.clip(x, 0, .2) + .03 * np.clip(-x - .04, 0, .1); h = h + .0046 * step(.0028, -.0028, ay - ridge) * step(.045, .06, z) * step(.125, .085, x)
+        tail = step(-.05, -.125, x) * step(.105, .054, z) * step(.0445, .0510, z) * step(.098, .064, ay); h = h + .0120 * tail                       # rear spoiler: slow rise, sharp break
+        rim = poly2(x, z, self.PORT); h = h + .0028 * step(.0115, .0085, rim)                                                                         # moulded lip around the eye port
+        # scoops: the skin dips towards every vent
+        sc = np.full(len(P), 1., F32)
+        for o in self.CROWN: sc = np.minimum(sc, np.maximum(poly2(x, ay, o), .050 - z))
+        for o in self.REAR: sc = np.minimum(sc, np.maximum(poly2(ay, z, o), x + .05))
+        sc = np.minimum(sc, np.maximum(poly2(x, z, self.CHEEK), .045 - ay)); return h - .0030 * step(.0085, .0020, sc)
+
+    def holes(self, P):
+        """Union of all vents (negative inside), as prisms through the shell."""
+        x, y, z = P.T; ay = np.abs(y); d = np.full(len(P), 1.0, F32)
+        for o in self.CROWN: d = np.minimum(d, np.maximum(poly2(x, ay, o), .050 - z))
+        for o in self.REAR: d = np.minimum(d, np.maximum(poly2(ay, z, o), x + .055))
+        for o in self.GILLS + [self.CHEEK]: d = np.minimum(d, np.maximum(poly2(x, z, o), .050 - ay))
+        d = np.minimum(d, np.maximum(poly2(x, z, self.SIDEVENT), .045 - ay)); d = np.minimum(d, np.maximum(poly2(y, z, self.MOUTH), .10 - x)); return np.minimum(d, np.maximum(poly2(ay, z, self.SLIT), .085 - x))
+
+    def rimz(self, P):
+        """Signed height above the lower edge."""
+        x, z = P[:, 0], P[:, 2]; return z - np.interp(x, [-.16, -.12, -.08, -.03, .03, .08, .13, .18], [-.078, -.090, -.104, -.119, -.126, -.127, -.121, -.110]).astype(F32)
+
+    def outer(self, P): return self.volume(P) - self.relief(P)
+
+    def shell(self, P):
+        v = self.volume(P); d = v - self.relief(P); d = smax(d, -(v + self.THICK), .0015)
+        d = smax(d, -poly2(P[:, 0], P[:, 2], self.PORT), .0040); d = smax(d, -self.holes(P), .0026); return smax(d, -self.rimz(P), .0040)
+
+    # ---- peak ------------------------------------------------------------------------------------------------------------
+    PW = np.array([(.046, .116), (.060, .1175), (.080, .112), (.120, .101), (.160, .088), (.190, .0755), (.202, .066), (.2085, .050), (.2115, .028), (.2125, 0)])
+    PEAK = chaikin(np.concatenate([PW, PW[-2::-1] * [1, -1], np.array([(.056, -.104), (.071, -.080), (.083, -.050), (.089, -.020), (.089, .020), (.083, .050), (.071, .080), (.056, .104)])]), 1)
+    SLOTS = [P2((.128, .034), (.186, .0285), (.193, .036), (.184, .046), (.140, .058), (.126, .056)), P2((.110, .066), (.158, .058), (.170, .060), (.160, .072), (.122, .083), (.108, .082))]
+
+    def peak_height(self, x, ay):
+        zc = .1325 + .200 * (x - .09) - .75 * np.maximum(x - .14, 0) ** 2; ze = .0560 + .395 * (x - .052) + .4 * np.maximum(x - .15, 0) ** 2      # crown line and lower edge in side view
+        w = np.interp(x, self.PW[:7, 0], self.PW[:7, 1]).astype(F32); q = np.clip(ay / w, 0, 1.15); p = 2.1 + .9 * step(.08, .19, x); h = zc - (zc - ze) * q ** p
+        r = .0135 - .035 * (x - .10); return h + .0048 * step(.0030, -.0010, ay - r) - .0022 * step(.0, .004, ay - r - .0035) * step(.028, .012, ay - r) * step(.09, .12, x)
+
+    def peak(self, P):
+        x, y, z = P.T; ay = np.abs(y); e = .001; h = self.peak_height(x, ay); gx = (self.peak_height(x + e, ay) - h) / e; gy = (self.peak_height(x, ay + e) - h) / e
+        o = poly2(x, y, self.PEAK)
+        for q in self.SLOTS: o = np.maximum(o, -poly2(x, ay, q))
+        return extrude(o * .8, np.abs(z - h) / np.sqrt(1 + gx * gx + gy * gy), .0016, .0012)
+
+    def screws(self, P):
+        """Peak bolts at the temples."""
+        Q = P.copy(); Q[:, 1] = np.abs(Q[:, 1]); n = nrm(V(.06, 1, .42)); q = Q - V(.0605, .1155, .0640).astype(F32); t = q @ n.astype(F32); r = np.sqrt(np.maximum((q * q).sum(1) - t * t, 0)); a = np.arctan2(q[:, 0], q[:, 2])
+        d = extrude(r - .0098 - .0005 * np.cos(a * 12), t, .0050, .0016); return np.maximum(d, -extrude(r - .0038 - .0006 * np.cos(a * 6), t - .0055, .0022, .0003))
+
+    # ---- black inside: liner, face, neck roll ------------------------------------------------------------------------------
+    def liner(self, P):
+        v = self.volume(P) + self.THICK + .0014; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
+        d = smax(v, -np.maximum(port, -face), .004); d = smax(d, -(self.rimz(P) - .0030), .006)
+        roll = Sweep([(-.052, .066, -.110), (-.080, .036, -.100), (-.088, 0, -.097), (-.080, -.036, -.100), (-.052, -.066, -.110)], V(0, 0, -1), np.full((5, 4), .0145), 30)(P); return smin(d, roll, .010)
+
+    def grille(self, P):
+        """Honeycomb-like bars of the mouth vent."""
+        x, y, z = P.T; f = .1530 - 2.4 * y * y - .5 * np.maximum(-.083 - z, 0); m = poly2(y, z, self.MOUTH) - .004; d = np.full(len(P), 1., F32); q = x - f
+        for k in (-.0115, 0, .0115): d = np.minimum(d, np.sqrt(q ** 2 + (z + .0785 - k) ** 2) - .0019)
+        u = (y + .5 * (z + .0785)) / .0125; u = (u - np.round(u)) * .0125 * .9; d = np.minimum(d, np.sqrt(q ** 2 + u ** 2) - .0016); return np.maximum(d, m)
+
+    BOX = (V(-.180, -.145, -.150), V(.190, .145, .170)); PBOX = (V(.035, -.125, .030), V(.225, .125, .170)); SBOX = (V(.035, -.140, .040), V(.085, .140, .090)); GBOX = (V(.120, -.045, -.105), V(.165, .045, -.050))
+
+
+class Goggles:
+    """Frame and foam wrapped around a lens that is curved in both directions."""
+    XC, R, RV, ZC = .000, .1190, .30, .008
+    LENS = P2((0, -.0150), (.015, -.0190), (.028, -.0300), (.050, -.0355), (.074, -.030), (.0855, -.008), (.0855, .020), (.076, .043), (.050, .0515), (0, .0535), (-.050, .0515), (-.076, .043), (-.0855, .020), (-.0855, -.008), (-.074, -.030), (-.050, -.0355), (-.028, -.0300), (-.015, -.0190))
+    NOSE = P2((-.030, -.024), (.030, -.024), (.036, -.036), (.022, -.047), (-.022, -.047), (-.036, -.036))
+
+    def wrap(self, P):
+        x, y, z = P.T; q = x - self.XC; r = np.sqrt(q * q + y * y); return np.arctan2(y, q) * self.R, z, r - (self.R - (z - self.ZC) ** 2 / (2 * self.RV))
+    def unwrap(self, a, z, n=0.0):
+        r = self.R - (z - self.ZC) ** 2 / (2 * self.RV) + n; t = a / self.R; return np.stack([self.XC + r * np.cos(t), r * np.sin(t), z + 0 * a], -1)
+
+    def frame(self, P):
+        a, z, n = self.wrap(P); D = poly2(a, z, self.LENS); aa = np.abs(a)
+        f = extrude(np.abs(D - .0045) - .0050, n + .0060, .0088 + .0014 * step(.03, .075, aa), .0022)
+        f = smin(f, extrude(np.abs(D - .0040) - .0019, n - .0028 - .0014 * step(.03, .075, aa), .0018, .0008), .0025)
+        f = smin(f, extrude(np.maximum(poly2(a, z, self.NOSE), -(D - .002)), n + .008, .0045, .002), .004)
+        out = box(np.stack([aa - .0970, z - .008, n + .0055], 1), (0, 0, 0), (.0085, .0190, .0036), .0026); f = smin(f, out, .005)
+        return np.maximum(f, -box(np.stack([aa - .0990, z - .008, n + .0055], 1), (0, 0, 0), (.0026, .0150, .02), .0012))                        # slot for the strap
+
+    def foam(self, P):
+        a, z, n = self.wrap(P); return extrude(np.abs(poly2(a, z, self.LENS) - .0040) - .0052, n + .0215, .0085, .003)
+
+    BOX = (V(.020, -.125, -.060), V(.135, .125, .072))
+
+
+def strap(helm, gog, z0=.008, z1=.0185, w=.0205, n=60, rows=7):
+    """Goggle strap: leaves the outriggers, crosses the edge of the port and hugs the shell around the back.
+    Returns grid (rows, n + 1, 3) from bottom to top, and the angle of each column."""
+    from rider_a_garment import ray_hit
+    y0 = .0985 / gog.R; a = np.linspace(y0, 2 * math.pi - y0, n + 1); f = (a - y0) / (2 * math.pi - 2 * y0); zc = z0 + (z1 - z0) * step(0, .30, f) * step(1, .70, f); G = []
+    v = lambda P: helm.volume(P) - .0022 - np.minimum(helm.relief(P), .0040)
+    for k in np.linspace(-1, 1, rows):
+        z = zc + k * w * (.80 + .20 * step(0, .08, f) * step(1, .92, f)); D = np.stack([np.cos(a), np.sin(a), 0 * a], 1); O = np.stack([0 * a, 0 * a, z], 1); r1 = np.linalg.norm((ray_hit(v, O, D, .2) - O), axis=1)
+        r0 = gog.R - (z - gog.ZC) ** 2 / (2 * gog.RV) - .0030; e = np.minimum(a, 2 * math.pi - a); t = step(y0, y0 + .30, e); r = r0 * (1 - t) + np.maximum(r1, 0) * t; G.append(O + D * r[:, None])
+    return np.array(G), a
+
+
+def lens(gog, seg=48, rings=(0, .30, .58, .80, .93, 1.0), off=-.0012):
+    """Mirror lens: concentric rings of the outline on the curved surface, with exact normals. Returns V, T, N, (a, z)."""
+    o = resample(gog.LENS, seg); c = np.array([0, .010]); a = np.concatenate([[c]] + [c + (o - c) * k for k in rings[1:]]); X = gog.unwrap(a[:, 0], a[:, 1], off); F = [(0, 1 + (j + 1) % seg, 1 + j) for j in range(seg)]
+    for i in range(len(rings) - 2):
+        for j in range(seg): p, q = 1 + i * seg + j, 1 + i * seg + (j + 1) % seg; F += [(p, q, q + seg), (p, q + seg, p + seg)]
+    Nn = np.stack([np.cos(a[:, 0] / gog.R), np.sin(a[:, 0] / gog.R), (a[:, 1] - gog.ZC) / gog.RV], 1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); F = np.array(F)
+    f = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); fl = np.einsum('ij,ij->i', f, Nn[F[:, 0]]) < 0; F[fl] = F[fl][:, ::-1]; return X, F, Nn, a
+
+
+def resample(o, n):
+    o = np.asarray(o, float); c = np.vstack([o, o[:1]]); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); t = np.linspace(0, L[-1], n, endpoint=False); return np.stack([np.interp(t, L, c[:, k]) for k in (0, 1)], 1)

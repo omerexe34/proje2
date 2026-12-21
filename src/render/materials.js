@@ -41,7 +41,9 @@ export class MaterialLib {
     this.tex.set(file, t);
     return t;
   }
-  get(name, tint) {
+  // vc: variant that multiplies the vertex colours
+  get(name, tint, vc = false) {
+    if (vc) { const b = this.get(name, tint), k = b.name + '|vc'; if (!this.mats.has(k)) { const c = b.clone(); c.name = b.name; c.vertexColors = true; this.mats.set(k, c); } return this.mats.get(k); }
     const key = name + (tint ? '__' + tint : '');
     if (this.mats.has(key)) return this.mats.get(key);
     const d = LIB[name] || { tile: 1, color: '#ff00ff', rough: 1 };
@@ -66,9 +68,7 @@ export class MaterialLib {
         const [name, tint] = m.name.slice(2).split('__');
         const lib = this.get(name.replace(/\.\d+$/, ''), tint && tint.slice(0, 6));
         if (!o.geometry.attributes.color) return lib;
-        const k = lib.name + '|vc';
-        if (!this.mats.has(k)) { const c = lib.clone(); c.name = lib.name; c.vertexColors = true; this.mats.set(k, c); }
-        return this.mats.get(k);
+        return this.get(name.replace(/\.\d+$/, ''), tint && tint.slice(0, 6), true);
       };
       o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
     });

@@ -136,7 +136,7 @@ export class RiderRig {
     // end joint orientation and position from the anchor
     const qe = wq[c];
     if (target.free) qe.copy(R[c].q); else qe.copy(target.rot).multiply(_q.copy(off.q).invert());
-    const E = _a.copy(off.p).applyQuaternion(qe).negate().add(target.pos);
+    const E = target.free ? _a.copy(target.pos) : _a.copy(off.p).applyQuaternion(qe).negate().add(target.pos);
     const dir = _b.copy(E).sub(A); let d = dir.length();
     const max = (LA + LB) * 0.9985;
     if (d > max) { dir.multiplyScalar(max / d); d = max; E.copy(A).add(dir); }

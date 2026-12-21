@@ -4,14 +4,14 @@ import { rng, clamp } from '../core/math.js';
 
 export class Autopilot {
   // skill 0 = just rides down, 1 = pops lips and does tricks whenever the flight is long enough
-  constructor(run, { skill = 0, seed = 1, vmax = 99, style = 'mixed' } = {}) { this.run = run; this.skill = skill; this.r = rng(seed); this.vmax = vmax; this.style = style; this.plan = null; this.out = { pedal: 0, brake: 0, lean: 0, jump: false }; for (const k of TRICK_KEYS) this.out[k] = false; }
+  constructor(run, { skill = 0, seed = 1, vmax = 99, style = 'mixed' } = {}) { this.run = run; this.skill = skill; this.r = rng(seed); this.vmax = vmax; this.style = style; this.plan = null; this.out = { left: false, right: false, action: false, brake: false, lean: 0 }; for (const k of TRICK_KEYS) this.out[k] = false; }
   think() {
     const { run, out } = this, S = run.sim, T = run.track, v = S.speed; for (const k of TRICK_KEYS) out[k] = false; out.lean = 0;
     let vt = this.vmax; for (const f of T.features) if (f.vmax && S.x > f.x0 - 28 && S.x < (f.lipX ?? f.x0)) vt = Math.min(vt, f.vmax); let vn = 0; for (const f of T.features) if (f.vmin && S.x > f.x0 - 60 && S.x < (f.lipX ?? f.x0)) vn = Math.max(vn, f.vmin); void vn;
-    out.pedal = v < vt - 0.3 ? 1 : 0; out.brake = v > vt + 1 ? 1 : 0; out.jump = false;
+    out.brake = v > vt + 1; out.action = false;
     if (S.grounded) {
       this.plan = null;
-      if (this.skill > 0) { const m = this.nextLip(S.x); if (m && m.x - S.x < v * 0.45 && m.x - S.x > v * 0.045) out.jump = true; }
+      if (this.skill > 0) { const m = this.nextLip(S.x); if (m && m.x - S.x < v * 0.45 && m.x - S.x > v * 0.045) out.action = true; }
     } else if (this.skill > 0 && S.landPred) {
       const t = S.landPred.t + S.airTime;
       if (!this.plan && S.airTime > 0.10) this.plan = this.choose(t); const p = this.plan;
@@ -28,9 +28,12 @@ export class Autopilot {
   }
 }
 
+// Somebody's little cousin: hammers the three buttons at random. Easy mode has to survive this.
+export class Masher { constructor(run, { seed = 1 } = {}) { this.r = rng(seed); this.out = { left: false, right: false, action: false, brake: false }; this.t = { left: 0, right: 0, action: 0 }; } think() { for (const k of ['left', 'right', 'action']) { this.t[k] -= 1 / 60; if (this.t[k] <= 0) { this.out[k] = !this.out[k] && this.r.chance(k === 'action' ? 0.8 : 0.5); this.t[k] = this.r.range(0.08, this.out[k] ? 0.9 : 0.7); } } if (this.out.left && this.out.right) this.out[this.r.chance(0.5) ? 'left' : 'right'] = false; return this.out; } }
+
 // Rides a whole track and reports; used by the tests and the balancing tool.
-export function simulate(track, { skill = 0, seed = 1, stats, assist = 1, limit = 400, vmax, onFrame, Run } = {}) {
-  const run = new Run(track, { stats, assist }), ap = new Autopilot(run, { skill, seed, vmax }), log = []; for (let i = 0; i < 40; i++) run.update(1 / 60, ap.out); run.go(); let t = 0;
-  while (run.state !== 'finish' && t < limit) { run.update(1 / 60, ap.think()); t += 1 / 60; onFrame?.(run, t); for (const e of run.drain()) { if (e.type === 'crash') log.push({ crash: e.reason, x: +e.x.toFixed(1), v: +e.speed.toFixed(1), t: +t.toFixed(1), info: e.info ? { a: +(e.info.angle * 57.3).toFixed(0), vn: +e.info.vn.toFixed(1), air: +e.info.air.toFixed(2) } : undefined }); else if (e.type === 'scored' && e.points) log.push({ trick: e.name, p: e.points, g: e.grade, air: +e.air.toFixed(2), dist: +e.dist.toFixed(1), x: +run.sim.x.toFixed(0) }); else if (e.type === 'bonus') log.push({ bonus: e.name, p: e.points }); } }
+export function simulate(track, { skill = 0, seed = 1, stats, assist = 1, limit = 400, vmax, onFrame, Run, bot } = {}) {
+  const run = new Run(track, { stats, assist }), ap = bot === 'masher' ? new Masher(run, { seed }) : new Autopilot(run, { skill, seed, vmax }), log = []; for (let i = 0; i < 40; i++) run.update(1 / 60, ap.out); run.go(); let t = 0;
+  while (run.state !== 'finish' && t < limit) { run.update(1 / 60, ap.think()); t += 1 / 60; if (run.state === 'crash' && !run.ragdoll.active) run.crashT += 1; onFrame?.(run, t); for (const e of run.drain()) { if (e.type === 'crash') log.push({ crash: e.reason, x: +e.x.toFixed(1), v: +e.speed.toFixed(1), t: +t.toFixed(1), info: e.info ? { a: +(e.info.angle * 57.3).toFixed(0), vn: +e.info.vn.toFixed(1), air: +e.info.air.toFixed(2) } : undefined }); else if (e.type === 'scored' && e.points) log.push({ trick: e.name, p: e.points, g: e.grade, air: +e.air.toFixed(2), dist: +e.dist.toFixed(1), x: +run.sim.x.toFixed(0) }); else if (e.type === 'bonus') log.push({ bonus: e.name, p: e.points }); else if (e.type === 'crazy') log.push({ bonus: 'DELİ MOD', p: 0 }); } }
   return { finished: run.state === 'finish', result: run.result(), log, run };
 }

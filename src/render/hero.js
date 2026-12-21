@@ -1,0 +1,94 @@
+// The rider and the bike on screen: turns the simulation into a full-body performance (stance, suspension, tricks, crash).
+import * as THREE from 'three';
+import { RiderRig, newPose } from './riderRig.js';
+import { RiderAnimator, applyBike, newState } from './riderPoses.js';
+import { TRICKS } from '../game/tricks.js';
+import { WHEEL_R } from '../game/physics.js';
+import { patch } from './globals.js';
+import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), Y = V(0, 1, 0);
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _a = V(), _b = V(), _c = V(), _m = new THREE.Matrix4();
+// Joints of the crash simulation ↔ bones
+const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', elR: 'foreArmR', haR: 'handR', shL: 'upperArmL', elL: 'foreArmL', haL: 'handL', hiR: 'thighR', knR: 'shinR', anR: 'footR', hiL: 'thighL', knL: 'shinL', anL: 'footL' };
+
+// Fill and rim light that keep the hero readable in front of any scenery
+export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) } };
+export function heroShade(root) {
+  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true;
+    patch(m, (s) => { Object.assign(s.uniforms, heroLight); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP;').replace('#include <opaque_fragment>', `
+      { float nv = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( normal, up ) + 0.35, 0.0, 1.0 ) );
+        outgoingLight += uRim * r * uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb ) + diffuseColor.rgb * uRim * uRimP.z * nv; }
+      #include <opaque_fragment>`); }, 'hero'); } });
+}
+
+export class Hero {
+  constructor(rig, bike) {
+    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.root.name = 'Hero'; this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.add(this.root, this.bikeHolder);
+    this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0;
+    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); heroShade(this.group);
+  }
+  // Loads rider and bike; missing files fall back to the test stand-ins
+  static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
+    const { loadGLB } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'); let rig, bk;
+    try { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`); rig = new RiderRig(clone(g.scene)); } catch { const g = await loadGLB(`${assets}../tmp/mannequin.glb`); rig = new RiderRig(clone(g.scene)); }
+    try { const g = await loadGLB(`${assets}models/bike_${bike}.glb`), { BikeRig } = await import('./bikeRig.js'); bk = new BikeRig(g.scene.clone(true)); } catch { const { StickBike } = await import('../../dev/stickbike.js'); bk = new StickBike(); }
+    const h = new Hero(rig, bk); world.scene.add(h.group); h.world = world; return h;
+  }
+  setVisible(v) { this.group.visible = v; }
+
+  // Lateral line on the trail: a slow weave gives the side view some depth
+  line(x) { return 0.16 * noise1(x / 11, 91) + 0.05 * noise1(x / 3.7, 92); }
+
+  update(run, dt) {
+    const s = run.sim, L = this.look, S = this.S, T = run.tricks; this.time += dt; S.time = this.time;
+    if (run.state === 'crash' && run.ragdoll.active) { this._crash(run, dt); return; } this.mode = 'ride';
+    const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt);
+    L.idle = k(L.idle, run.state === 'ready' ? 1 : 0, 6); L.cheer = k(L.cheer, run.state === 'finish' && run.finishT > 0.8 ? 1 : 0, 5); L.air = k(L.air, air ? 1 : 0, 9);
+    const legs = s.jb.s; L.crouch = k(L.crouch, clamp((0.615 - legs) / 0.20, -1, 1.15), 30); L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
+    L.pedal = k(L.pedal, s.cad > 0.5 && !air && run.state === 'ride' ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
+    const spin = Math.abs(s.spinAir) > 0.9 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
+    // small steering corrections, more at low speed and in the rough
+    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17), 12);
+    S.crouch = L.crouch; S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = L.idle < 0.01 ? 0 : L.idle; S.cheer = L.cheer < 0.01 ? 0 : L.cheer; S.flip = L.flip; S.speed = v; S.crank = this._crank(s, L, air); S.air = L.air;
+    // the body lags behind hard accelerations of the bike, the head stays level
+    const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.hipY = 0; S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
+    // tricks
+    const cur = T.cur && TRICKS[T.cur]; let yaw = 0; S.trick = null; S.e = S.u = 0;
+    if (cur) { const e = smooth01(T.e), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; if (T.cur === 'super' && T.seat > 0) { S.trick = 'seatgrab'; S.e = smooth01(T.seat); } if (T.cur === 'spin') yaw = uu * TAU; }
+    // place both on the trail
+    const z = this.line(bb.x), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)); L.z = z; this.pos.set(bb.x, bb.y, z);
+    _q.setFromAxisAngle(Z, s.angle); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-dz * 0.9 * clamp01(v / 12), -0.12, 0.12)); _q.multiply(_q2);
+    // spins turn about the point between the wheels, not about the bottom bracket
+    this.root.quaternion.copy(_q); this.root.position.copy(this.pos); if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
+    const B = this.anim.solve(); applyBike(this.bike, B, { rear: clamp(s.jr.s, 0, 0.2), front: clamp(s.jf.s, 0, 0.2), rearSpin: -s.rw.a, frontSpin: -s.fw.a });
+    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
+  }
+  _crank(s, L, air) {                                                // level pedals while coasting
+    const c = s.crank; if (s.cad > 0.4) { this._cr = c; this._off = 0; return c; } const a = this._cr ?? c, t = Math.round(a / Math.PI) * Math.PI; void air; void L; this._cr = lerp(a, t, 0.18); return this._cr;
+  }
+  _wind(s, dt) { const w = this._w || (this._w = V()); w.set(-s.ch.vx * 2.2, -s.ch.vy * 1.2, 0); this.rig.updateTail(dt, w); }
+
+  // World positions of all joints: starting point of the crash simulation
+  joints() { this.group.updateMatrixWorld(true); for (const [j, b] of Object.entries(BONES)) { const p = this.pts[j] || (this.pts[j] = V()); p.setFromMatrixPosition(this.rig.bones[b].matrixWorld); } return this.pts; }
+
+  _crash(run, dt) {
+    const R = run.ragdoll, P = (n) => R.p[IDX[n]], p = this.pose, rig = this.rig; if (this.mode !== 'crash') { this.mode = 'crash'; this.hand = 1; }
+    // torso frame: up = hips → chest, right = left shoulder → right shoulder
+    const h = P('hips'), c = P('chest'); _b.set(c.x - h.x, c.y - h.y, c.z - h.z).normalize(); _c.set(P('shR').x - P('shL').x + (P('hiR').x - P('hiL').x) * 0.6, P('shR').y - P('shL').y + (P('hiR').y - P('hiL').y) * 0.6, P('shR').z - P('shL').z + (P('hiR').z - P('hiL').z) * 0.6); _c.addScaledVector(_b, -_c.dot(_b)); if (_c.lengthSq() < 1e-6) _c.set(0, 0, 1); _c.normalize(); _a.crossVectors(_b, _c); _m.makeBasis(_a, _b, _c); this.root.quaternion.setFromRotationMatrix(_m); this.root.position.set(h.x, h.y, h.z);
+    const inv = _q2.copy(this.root.quaternion).invert(), L = (n, o) => o.set(P(n).x - h.x, P(n).y - h.y, P(n).z - h.z).applyQuaternion(inv);
+    p.hips.set(0, 0, 0); p.hipPitch = p.chestPitch = 0.12; p.torsoRoll = p.torsoYaw = 0; L('head', _a); L('chest', _b); _a.sub(_b).normalize(); p.headPitch = clamp(Math.atan2(_a.x, _a.y) - 0.1, -0.8, 1.0); p.headYaw = 0; p.headRoll = clamp(_a.z, -0.5, 0.5); p.shoulderReach = 0.3; const open = (this.hand = damp(this.hand, 0.7, 3, dt)); p.openR = p.openL = open;
+    for (const s of ['R', 'L']) { const H = p['hand' + s], F = p['foot' + s], el = p['elbow' + s], kn = p['knee' + s]; L('ha' + s, H.pos); L('an' + s, F.pos); H.free = F.free = true;
+      L('sh' + s, _a); el.copy(L('el' + s, _b)).sub(_a.add(H.pos).multiplyScalar(0.5)); if (el.lengthSq() < 1e-4) el.set(-1, 0, s === 'R' ? 1 : -1); L('hi' + s, _a); kn.copy(L('kn' + s, _b)).sub(_a.add(F.pos).multiplyScalar(0.5)); if (kn.lengthSq() < 1e-4) kn.set(1, 0, 0); }
+    rig.apply(p); for (const s of ['R', 'L']) p['hand' + s].free = p['foot' + s].free = false;
+    // the loose bike lies down on its side; its frame lies on the handlebar, not in the ground
+    const K = run.loose, q = Math.abs(K.roll) / 1.42; this.bikeHolder.position.set(K.x, K.y + 0.02 * q, K.z); this.bikeHolder.quaternion.setFromAxisAngle(Y, K.yaw).multiply(_q.setFromAxisAngle(Z, K.a)).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), K.roll)); this.bike.root.position.set(0, 0, 0); this.bike.root.quaternion.identity(); this.spinRear += dt * 9 * Math.exp(-run.crashT); this.bike.set({ rear: 0.02, front: 0.02, steer: 0.5 * q * Math.sign(K.roll || 1), crank: 0.4, rearSpin: this.spinRear, frontSpin: this.spinRear * 0.8 });
+    this.pos.set(h.x, h.y, h.z); this.group.updateMatrixWorld(true); this.rig.updateTail(dt, null);
+  }
+
+  // Frozen riding pose for pictures (dev/world.html)
+  static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); }
+  dispose() { this.group.removeFromParent(); }
+}
+import { JOINTS } from '../game/ragdoll.js';
+const IDX = Object.fromEntries(JOINTS.map((n, i) => [n, i]));

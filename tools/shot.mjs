@@ -1,6 +1,7 @@
 // Headless screenshot / page-eval helper. Starts its own static server, so nothing has to be running.
 //   node tools/shot.mjs "dev/viewer.html?m=assets/models/bike.glb" out.png [--size 1280x720] [--dpr 1]
 //        [--wait "window.__ready"] [--timeout 60] [--eval "js expression, may be async"] [--delay 200] [--touch]
+// Many shots from one page load (fast): --multi "a.png=js expression;;b.png=js expression" (each is evaluated, then saved)
 // Several shots from one page load: --eval2 "js" --out2 b.png, --eval3 "js" --out3 c.png …
 import { createRequire } from 'node:module';
 import { startServer } from './serve.mjs';
@@ -29,7 +30,8 @@ try {
   page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) console.log('[http]', r.status(), r.url()); });
   await page.goto(`http://127.0.0.1:${port}/${urlPath.replace(/^\//, '')}`, { waitUntil: 'load', timeout });
   if (opt.wait) await page.waitForFunction(opt.wait === true ? 'window.__ready' : opt.wait, null, { timeout, polling: 100 });
-  for (let i = 1; i < 20; i++) {
+  if (opt.multi) for (const part of String(opt.multi).split(';;')) { const k = part.indexOf('='), file = part.slice(0, k).trim(), ev = part.slice(k + 1); const r = await page.evaluate(`(async()=>{ return (${ev}); })()`); if (r !== undefined && r !== null) console.log(typeof r === 'string' ? r : JSON.stringify(r)); await page.screenshot({ path: file, timeout }); console.log('saved', file); }
+  else for (let i = 1; i < 20; i++) {
     const ev = opt[i === 1 ? 'eval' : 'eval' + i], file = i === 1 ? out : opt['out' + i];
     if (i > 1 && !ev && !file) break;
     if (ev) { const r = await page.evaluate(`(async()=>{ return (${ev}); })()`); if (r !== undefined) console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 1)); }

@@ -1,0 +1,164 @@
+"""Rider generator A, part 7: garment patterns: tops and trousers as quad scaffolds wrapped onto the loosened body."""
+import math
+import numpy as np
+from rider_a_sdf import *
+from rider_a_spec import nrm, V
+from rider_a_body import fold
+from rider_a_mesh import Quads, relax
+
+
+def ray_hit(f, O, D, far=0.45, n=40):
+    """Outermost zero crossing of f along rays (from outside in)."""
+    O, D = np.atleast_2d(O), np.atleast_2d(D); t = np.full(len(O), far); lo = np.zeros(len(O)); done = np.zeros(len(O), bool)
+    for k in range(n):
+        s = far * (1 - (k + 1) / n); d = ev(f, O + D * s); h = ~done & (d < 0); lo[h] = s; t[h] = s + far / n; done |= h
+    for _ in range(14):
+        m = (lo + t) / 2; d = ev(f, O + D * m[:, None]); lo = np.where(d < 0, m, lo); t = np.where(d < 0, t, m)
+    return O + D * (0.5 * (lo + t))[:, None]
+
+
+class Top:
+    """Jersey, T-shirt or shirt: torso tube with set-in sleeves and a collar band."""
+    NH, SIDE, A = 30, 15, 3                                        # half circumference, side column, half width of the armhole
+
+    def __init__(self, body, spec):
+        self.b, self.o = body, spec; self.ease = spec['ease']; self._tube = self.tube(); self.build()
+
+    # -- the loosened shell -------------------------------------------------------------------------------------------
+    def tube(self):
+        """The hanging part of the garment: cross-sections of the cut, before the cloth finds its own shape."""
+        b = self.b; s = b.s; r = b.r; e = self.ease / .055; T = b.torso_table; k = lambda z, c: float(np.interp(z, T[:, 0], T[:, c])) / s
+        rows = []
+        for z, f, bk, w in ((-.16, .030, .060, .034), (-.08, .030, .060, .034), (0, .028, .054, .030), (.06, .020, .046, .028), (.12, .017, .036, .029), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
+            x = float(np.interp(z, T[:, 0], T[:, 1])); rows.append((x * s, 0, b.h[2] + z * s, (k(max(z, -.05), 2) + f * e) * s, (k(max(z, -.05), 3) + bk * e) * s, *[(k(max(z, -.05), 4) + w * e) * s] * 2, 2.3))
+        rows = np.array(rows); return Sweep(rows[:, :3], V(1, 0, 0), rows[:, 3:], 50)
+
+    def shell_torso(self, P):
+        P = fold(P); s = self.b.s; w = step(.40, .48, (P[:, 2] - self.b.h[2]) / s).astype(F32); return self._tube(P) * (1 - w) + (self.b.torso(P) - .007 * s) * w
+
+    def shell(self, P):
+        b = self.b; s = b.s; P = fold(P); z = (P[:, 2] - b.h[2]) / s; e = self.ease / 0.055
+        d, t, _, _ = b.arm.local(P); t = t / b.arm.len                                  # 0 shoulder … 1 wrist (the table runs a little past both)
+        ea = np.interp(t, [0, .10, .30, .50, .72, .90, 1.0], np.array([.007, .012, .0145, .0135, .0115, .007, .0045]) * e).astype(F32)
+        a = smin(d, b.shoulder(P), .04 * s) - ea * s; w = step(.40, .48, z).astype(F32)
+        return smin(self._tube(P) * (1 - w) + (b.torso(P) - .007 * s) * w, a, .055 * s)
+
+    def build(self):
+        b, o = self.b, self.o; s = b.s; hz = b.h[2]; NH, C, A = self.NH, self.SIDE, self.A; J = b.J; m = Quads(); f = self.shell; trunk = lambda P: self.shell_torso(P)
+        nb, na, nt = o.get('rows', (25, 7, 6)); i0, i1, top = nb, nb + na, nb + na + nt; self.rows = (i0, i1, top)
+        hem_f, hem_b = hz - (o['hem'] - .030) * s, hz - o['hem'] * s; pit = hz + .345 * s
+        T = {}; tag = lambda **k: k
+        th = np.pi * np.arange(NH + 1) / NH; cs = np.stack([np.cos(th), np.sin(th)], 1)
+        def ring(z, fn=trunk, x0=-.004): O = np.stack([np.full(NH + 1, x0 * s), 0 * th, z * np.ones(NH + 1)], 1); return ray_hit(fn, O, np.stack([cs[:, 0], cs[:, 1], 0 * th], 1))
+        zh = hem_f + (hem_b - hem_f) * step(0, 1, th / np.pi); low = [ring(zh + (pit - zh) * i / i0) for i in range(i0 + 1)]
+        zy = np.interp(th / np.pi, [0, .3, .5, .7, 1], np.array([.440, .460, .485, .480, .475])) * s + hz; yoke = ring(zy, lambda P: trunk(P)); sh = np.abs(np.arange(NH + 1) - C) <= A
+        x = np.linspace(.050, -.075, 2 * A + 1); yoke[sh] = np.stack([x * s, np.full(2 * A + 1, .168 * s * b.r.shoulder), np.full(2 * A + 1, hz + .505 * s)], 1)
+        D = np.array([nrm(v) for v in np.stack([cs[:, 0], cs[:, 1], -.42 * cs[:, 0]], 1)])
+        nc = V(-.004 * s, 0, hz + .552 * s); neck = ray_hit(lambda P: b.torso(fold(P)) - .006 * s, np.repeat(nc[None], NH + 1, 0), D, .2); self.neck = neck
+        for i in range(top + 1):
+            for j in range(NH + 1):
+                if i0 < i < i1 and C - A < j < C + A: continue
+                if i <= i0: p = low[i][j]
+                elif i <= i1: p = low[i0][j] + (yoke[j] - low[i0][j]) * ((i - i0) / na)
+                else: p = yoke[j] + (neck[j] - yoke[j]) * ((i - i1) / nt)
+                T[i, j] = m.add(p, mid=j in (0, NH), i=i, j=j, kind=0)
+        for i in range(top):
+            for j in range(NH):
+                if i0 <= i < i1 and C - A <= j < C + A: continue
+                m.quad(T[i, j], T[i, j + 1], T[i + 1, j + 1], T[i + 1, j], 'front_' if j < C else 'back_')
+        loop = [T[i1, j] for j in range(C + A, C - A, -1)] + [T[i, C - A] for i in range(i1, i0, -1)] + [T[i0, j] for j in range(C - A, C + A)] + [T[i, C + A] for i in range(i0, i1)]
+        # sleeve rings: angles follow the armhole loop so that nothing twists
+        el, wr, sh_ = J['foreArmL'], J['handL'], J['upperArmL']; P_ = len(loop); K = o.get('srows', 34); Lp = np.array([m.v[i] for i in loop]); ax = b.arm
+        a0, a1 = .085 * s, ax.len * (0.5 * o['sleeve'] + .5) if o['sleeve'] > 1 else (sh_ - ax.C[0]).dot(ax.T[0]) + (np.linalg.norm(el - sh_) + np.linalg.norm(wr - el)) * o['sleeve'] - .012 * s
+        ang0 = None; S = {}; prev = loop; c0, U0, W0 = self._axis(a0); d0 = Lp - Lp.mean(0); ang0 = np.unwrap(np.arctan2(d0 @ W0, d0 @ U0))
+        even = ang0.mean() + np.sign(ang0[-1] - ang0[0]) * (np.arange(P_) - (P_ - 1) / 2) * 2 * np.pi / P_
+        tk = (np.arange(K + 1) / K); self.cuff_s = a1
+        for k in range(1, K + 1):
+            sk = a0 + (a1 - a0) * tk[k]; w = float(step(0, .30, tk[k])); c, U, W = self._axis(sk); a = ang0 * (1 - w) + even * w; D = np.cos(a)[:, None] * U + np.sin(a)[:, None] * W
+            R = ray_hit(lambda P: b.arms(fold(P)) - .008 * s, np.repeat(c[None], P_, 0), D, .16); R = Lp + (R - Lp) * min(1, k / 6) if k < 6 else R
+            cur = [m.add(R[i], k=k, a=i, kind=1) for i in range(P_)]
+            for i in range(P_): m.quad(prev[i], prev[(i + 1) % P_], cur[(i + 1) % P_], cur[i], 'sleeve_')
+            prev = cur
+        self.m = M = m.mirrored(); n = len(m.v)
+        # ---- wrap onto the shell --------------------------------------------------------------------------------------
+        hem = [T[0, j] for j in range(NH + 1)]; hemL = hem + [M.mir[v] for v in hem[-2:0:-1]]; nk = [T[top, j] for j in range(NH + 1)]; nkL = nk + [M.mir[v] for v in nk[-2:0:-1]]
+        ah = np.array(loop); self.armhole = ah; self.cuffloop = np.array(prev); self.hemloop, self.neckloop = np.array(hemL), np.array(nkL)
+        q = V(0, .172 * s * b.r.shoulder, 0); nrmA = V(-.05, .985, .16); pl = [(ah, q + V(0, 0, hz + .43 * s), nrmA), (M.mir[ah], (q + V(0, 0, hz + .43 * s)) * [1, -1, 1], nrmA * [1, -1, 1])]
+        c, U, W = self._axis(a1); ta = np.cross(U, W); pl += [(self.cuffloop, c, ta), (M.mir[self.cuffloop], c * [1, -1, 1], ta * [1, -1, 1])]
+        fixed = np.concatenate([self.hemloop, self.neckloop])
+        relax(M, f, 60, fixed, [(ah, True), (M.mir[ah], True), (self.cuffloop, True), (M.mir[self.cuffloop], True)], pl)
+        relax(M, f, 80, fixed, [(ah, True), (M.mir[ah], True), (self.cuffloop, True), (M.mir[self.cuffloop], True)], pl, w=.8, project=1)
+        self.T = T
+
+    def _axis(self, s):
+        a = self.b.arm; x = np.clip(s / (a.s[1] - a.s[0]), 0, len(a.C) - 1.001); i = int(x); f = x - i; L = lambda A: (A[i] * (1 - f) + A[i + 1] * f).astype(float)
+        return L(a.C), nrm(L(a.U)), nrm(L(a.W))
+
+
+class Trousers:
+    """Pelvis tube that splits into two legs along a crotch strip."""
+    NH, CR = 30, 6
+
+    def __init__(self, body, spec): self.b, self.o = body, spec; self.ease = spec['ease']; self.build()
+
+    def shell(self, P):
+        b = self.b; s = b.s; P = fold(P); z = (P[:, 2] - b.h[2]) / s; e = self.ease / .045
+        et = np.interp(z, [-.12, -.05, .05, .12], np.array([.013, .012, .009, .008]) * e).astype(F32)
+        d, t, _, _ = b.leg.local(P); t = t / b.leg.len
+        el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .013, .012, .010, .011, .012, .012, .010]) * e).astype(F32)
+        if self.o.get('kneepad'): d = smin(d, b.kneepad(P, self.o['kneepad']) + .004, .03 * s)
+        return smin(b.torso(P) - et * s, d - el * s, .045 * s)
+
+    def build(self):
+        b, o = self.b, self.o; s = b.s; hz = b.h[2]; NH, CR = self.NH, self.CR; m = Quads(); T = {}
+        np_, nl = o.get('rows', (8, 43)); top, crotch = hz + o.get('rise', .050) * s, hz - .088 * s
+        th = np.pi * np.arange(NH + 1) / NH; f = self.shell
+        for i in range(np_ + 1):
+            z = top + (crotch - top) * i / np_; O = np.stack([0 * th - .004, 0 * th, 0 * th + z], 1); R = ray_hit(lambda P: b.torso(fold(P)) - .01, O, np.stack([np.cos(th), np.sin(th), 0 * th], 1))
+            for j in range(NH + 1): T[i, j] = m.add(R[j], mid=j in (0, NH), i=i, j=j, kind=0)
+        for i in range(np_):
+            for j in range(NH): m.quad(T[i, j], T[i + 1, j], T[i + 1, j + 1], T[i, j + 1], 'front_' if j < NH // 2 else 'back_')
+        F0, B0 = np.array(m.v[T[np_, 0]]), np.array(m.v[T[np_, NH]]); strip = []
+        for k in range(1, CR): u = k / CR; p = B0 + (F0 - B0) * u; p[2] -= .030 * s * math.sin(math.pi * u); strip.append(m.add(p, mid=True, kind=2, c=k))
+        loop = [T[np_, j] for j in range(NH + 1)] + strip; P_ = len(loop); self.crotchloop = np.array(loop); Lp = np.array([m.v[i] for i in loop]); lg = b.leg; prev = loop
+        l1 = lg.len - (.130 - .0) * 0 - (b.J['footL'][2] - o.get('ankle', .115) * s) * 0; a0 = .11 * s
+        kneeS = np.linalg.norm(b.J['shinL'] - b.J['thighL']); a1 = kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (1.0 if o['leg'] >= 1 else 0) - .012 * s
+        if o['leg'] < 1: a1 = kneeS * o['leg'] / .5 if o['leg'] <= .5 else kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (o['leg'] - .5) * 2
+        self.cuff_s = a1; c0, U0, W0 = self._axis(a0); d0 = Lp - Lp.mean(0); ang = np.unwrap(np.arctan2(d0 @ W0, d0 @ U0)); even = ang.mean() + np.sign(ang[-1] - ang[0]) * (np.arange(P_) - (P_ - 1) / 2) * 2 * np.pi / P_
+        u = np.linspace(0, 1, nl + 1); ks = kneeS / a1; dens = 1 + .55 * np.exp(-((u - ks) / .10) ** 2); cu = np.concatenate([[0], np.cumsum((dens[1:] + dens[:-1]) / 2)]); cu /= cu[-1]; tk = np.interp(np.linspace(0, 1, nl + 1), cu, u)
+        for k in range(1, nl + 1):
+            sk = a0 + (a1 - a0) * tk[k]; w = float(step(0, .22, tk[k])); c, U, W = self._axis(sk); a = ang * (1 - w) + even * w; D = np.cos(a)[:, None] * U + np.sin(a)[:, None] * W
+            R = ray_hit(lambda P: b.leg(fold(P)) - .012, np.repeat(c[None], P_, 0), D, .2)
+            if k < 7: R = Lp + (R - Lp) * (k / 7)
+            R[:, 1] = np.maximum(R[:, 1], .004); cur = [m.add(R[i], k=k, a=i, kind=1) for i in range(P_)]
+            for i in range(P_): m.quad(prev[i], cur[i], cur[(i + 1) % P_], prev[(i + 1) % P_], 'leg_')
+            prev = cur
+        self.m = M = m.mirrored(); self.T = T; self.cuffloop = np.array(prev); w = [T[0, j] for j in range(NH + 1)]; self.waistloop = np.array(w + [M.mir[v] for v in w[-2:0:-1]])
+        self.strip = np.array([T[np_, NH]] + strip + [T[np_, 0]])
+        c, U, W = self._axis(a1); ta = np.cross(U, W); pl = [(self.cuffloop, c, ta), (M.mir[self.cuffloop], c * [1, -1, 1], ta * [1, -1, 1]), (self.waistloop, V(0, 0, top), V(-.12, 0, 1))]
+        g = lambda P: f(P); loops = [(self.cuffloop, True), (M.mir[self.cuffloop], True), (self.waistloop, True)]
+        relax(M, g, 60, None, loops, pl); relax(M, g, 80, None, loops, pl, w=.8, project=1)
+
+    def _axis(self, s):
+        a = self.b.leg; x = np.clip((s - 0) / (a.s[1] - a.s[0]), 0, len(a.C) - 1.001); i = int(x); f = x - i; L = lambda A: (A[i] * (1 - f) + A[i + 1] * f).astype(float)
+        return L(a.C), nrm(L(a.U)), nrm(L(a.W))
+
+
+# ---- skinning --------------------------------------------------------------------------------------------------------
+def leg_s(b, P): return b.leg.local(fold(P))[1] + .02 * np.linalg.norm(b.J['shinL'] - b.J['thighL'])
+def arm_s(b, P): return b.arm.local(fold(P))[1] - .10 * np.linalg.norm(b.J['foreArmL'] - b.J['upperArmL'])
+
+
+def weights_trousers(tr, V0=None):
+    from rider_a_skin import spine_w, leg_w, smooth_w, BONES, BI
+    P = tr.m.V if V0 is None else V0; b = tr.b; W = spine_w(P[:, 2], b.J, np.zeros((len(P), len(BONES)))); up = 1 - W[:, BI['hips']]; W[:] = 0; W[:, BI['spine1']] = up * .6; W[:, BI['hips']] = 1 - up * .6
+    return smooth_w(leg_w(P, b.J, W, b, leg_s(b, P)), tr.m, 6)
+
+
+def weights_top(top, tr=None, Wt=None):
+    from scipy.spatial import cKDTree
+    from rider_a_skin import spine_w, leg_w, arm_w, smooth_w, BONES, BI
+    b = top.b; m = top.m; P = m.V; kind = m.key('kind'); W = spine_w(P[:, 2], b.J, np.zeros((len(P), len(BONES)))); W = arm_w(P, b.J, W, arm_s(b, P), (kind == 1).astype(float))
+    if tr is not None:                                                                         # the hem rides on the trousers, so thighs never poke through it
+        z = P[:, 2] - b.h[2]; d, i = cKDTree(tr.m.V).query(P, k=6); q = 1 / (d + .004) ** 2; Wn = np.einsum('nk,nkb->nb', q / q.sum(1, keepdims=True), Wt[i]); k = step(.115, .0, z)[:, None] * (kind == 0)[:, None]; W = W * (1 - k) + Wn * k
+    return smooth_w(W, m, 5)
