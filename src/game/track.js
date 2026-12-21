@@ -1,0 +1,158 @@
+// A trail: ground profile (uniformly sampled height field), decks (wooden ramps, bridges, roofs above the ground),
+// surfaces, pickups, checkpoints and the feature list that the renderer decorates. TrackBuilder draws trails with a turtle.
+import { clamp, lerp, smooth01, DEG, noise1, fbm1 } from '../core/math.js';
+
+// mu: tyre grip, roll: rolling resistance, dust: particle style
+export const SURF = [
+  { id: 'dirt', mu: 1.05, roll: 0.016, dust: 'dirt' }, { id: 'grass', mu: 0.85, roll: 0.034, dust: 'grass' }, { id: 'rock', mu: 1.05, roll: 0.017, dust: 'stone' },
+  { id: 'wood', mu: 0.92, roll: 0.011, dust: 'none' }, { id: 'sand', mu: 0.74, roll: 0.036, dust: 'sand' }, { id: 'snow', mu: 0.56, roll: 0.026, dust: 'snow' },
+  { id: 'ice', mu: 0.22, roll: 0.006, dust: 'ice' }, { id: 'cobble', mu: 0.92, roll: 0.017, dust: 'none' }, { id: 'metal', mu: 0.70, roll: 0.009, dust: 'spark' }, { id: 'tile', mu: 0.82, roll: 0.018, dust: 'tile' },
+];
+export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
+
+export const DX = 0.2;                         // sample spacing of ground and decks
+
+export class Track {
+  constructor(d) { Object.assign(this, d); this.n = this.hs.length; this.x0 = this.x0 || 0; this.length = this.finishX - this.startX; this._buildDeckIndex(); this._hits = Array.from({ length: 12 }, () => ({})); }
+  _buildDeckIndex() {
+    const cell = this.cell = 4, m = this.deckGrid = new Map();
+    this.decks.forEach((d, i) => { d.x1 = d.x0 + (d.ys.length - 1) * DX; for (let c = Math.floor((d.x0 - 1) / cell); c <= Math.floor((d.x1 + 1) / cell); c++) { if (!m.has(c)) m.set(c, []); m.get(c).push(d); } void i; });
+  }
+  decksAt(x) { return this.deckGrid.get(Math.floor(x / this.cell)) || EMPTY; }
+  height(x) { const f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(this.hs[i], this.hs[i + 1], f - i); }
+  deckHeight(d, x) { const f = (x - d.x0) / DX; if (f < 0 || f > d.ys.length - 1) return -Infinity; const i = Math.min(f | 0, d.ys.length - 2); return lerp(d.ys[i], d.ys[i + 1], f - i); }
+  // Highest surface not above y (ground always counts)
+  topBelow(x, y = Infinity) { let h = this.height(x); for (const d of this.decksAt(x)) { const v = this.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
+  top(x) { return this.topBelow(x, Infinity); }
+  slopeAngle(x, onTop = false) { const e = 0.45; if (!onTop) { const y = this._lastY; void y; } const a = onTop ? this.top(x - e) : this.surfaceNear(x - e), b = onTop ? this.top(x + e) : this.surfaceNear(x + e); return Math.atan2(b - a, 2 * e); }
+  surfaceNear(x) { return this.topBelow(x, (this.refY ?? Infinity) + 0.5); }
+  surfaceAt(x) { return this.sf[clamp(Math.round((x - this.x0) / DX), 0, this.n - 1)]; }
+  killY(x) { return this.height(x) - 6; }
+
+  // Contacts of a circle with ground and decks. Writes up to two {nx, ny, pen, surf, deck} into out and returns their number.
+  collideCircle(cx, cy, r, vy, out) {
+    this.refY = cy; const H = this._hits; let n = 0;
+    const seg = (x1, y1, x2, y2, surf, deck) => {
+      const dx = x2 - x1, dy = y2 - y1, t = clamp(((cx - x1) * dx + (cy - y1) * dy) / (dx * dx + dy * dy), 0, 1), px = x1 + dx * t, py = y1 + dy * t, ex = cx - px, ey = cy - py, d2 = ex * ex + ey * ey;
+      if (d2 > r * r) return; const d = Math.sqrt(d2); if (n >= 12) return; const h = H[n++];
+      const L = Math.hypot(dx, dy), fx = -dy / L, fy = dx / L;                         // face normal (up side)
+      if (ex * fx + ey * fy < 0) { h.nx = fx; h.ny = fy; h.pen = r + d; h.under = true; } else { if (d < 1e-6) { h.nx = fx; h.ny = fy; } else { h.nx = ex / d; h.ny = ey / d; } h.pen = r - d; h.under = false; }
+      h.surf = surf; h.deck = deck;
+    };
+    let i0 = clamp(Math.floor((cx - r - this.x0) / DX), 0, this.n - 2), i1 = clamp(Math.floor((cx + r - this.x0) / DX), 0, this.n - 2);
+    const gh = this.height(cx);
+    if (cy < gh) {                                                                     // centre below ground: push straight out along the slope normal
+      const s = (this.height(cx + 0.2) - this.height(cx - 0.2)) / 0.4, l = Math.hypot(1, s); const h = H[n++]; h.nx = -s / l; h.ny = 1 / l; h.pen = r + (gh - cy) / l; h.surf = this.surfaceAt(cx); h.deck = false;
+    } else for (let i = i0; i <= i1; i++) { const x = this.x0 + i * DX; seg(x, this.hs[i], x + DX, this.hs[i + 1], this.sf[i], false); }
+    for (const d of this.decksAt(cx)) {
+      if (cx < d.x0 - r || cx > d.x1 + r) continue;
+      const y = this.deckHeight(d, clamp(cx, d.x0, d.x1)); if (cy < y - 0.12 || (cy < y + 0.05 && vy > 1)) continue;       // one-sided: ignore from below
+      i0 = clamp(Math.floor((cx - r - d.x0) / DX), 0, d.ys.length - 2); i1 = clamp(Math.floor((cx + r - d.x0) / DX), 0, d.ys.length - 2);
+      for (let i = i0; i <= i1; i++) { const x = d.x0 + i * DX; seg(x, d.ys[i], x + DX, d.ys[i + 1], d.surf, true); }
+    }
+    if (!n) return 0;
+    // deepest contact first, then the one that differs most in direction
+    let a = 0; for (let i = 1; i < n; i++) if (H[i].pen > H[a].pen) a = i;
+    let b = -1, bd = 0.965; for (let i = 0; i < n; i++) { if (i === a) continue; const d = H[i].nx * H[a].nx + H[i].ny * H[a].ny; if (d < bd && H[i].pen > 0.003) { bd = d; b = i; } }
+    copyHit(out[0], H[a]); if (b < 0) return 1; copyHit(out[1], H[b]); return 2;
+  }
+}
+const EMPTY = [];
+const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.surf; o.deck = h.deck; };
+
+// ---------------------------------------------------------------------------------------------------------------- builder
+// The turtle walks to the right. Angles in degrees, positive = uphill; lengths in metres measured along the ground.
+export class TrackBuilder {
+  constructor({ seed = 1, surface = 'dirt', rough = 1 } = {}) {
+    this.P = [[-30, 0]]; this.S = []; this.surf = surface; this.a = 0; this.seed = seed; this.rough = rough; this.roughAmp = 0.012;
+    this.features = []; this.decks = []; this.gears = []; this.checkpoints = []; this.marks = []; this.zones = []; this._deck = null; this.F = [];
+    this.go(30, 0);
+  }
+  get x() { return this.P[this.P.length - 1][0]; }
+  get y() { return this.P[this.P.length - 1][1]; }
+  _push(x, y, amp = this.roughAmp) { this.P.push([x, y]); this.S.push(this.surf); this.F.push(amp); }
+
+  surface(name) { this.surf = name; return this; }
+  roughness(amp) { this.roughAmp = amp; return this; }
+  // Bend smoothly from the current angle to `angle` over `len`
+  turn(angle, len = 4) { const a0 = this.a, n = Math.max(2, Math.ceil(len / 0.1)), d = len / n; let { x, y } = this; for (let i = 0; i < n; i++) { const a = lerp(a0, angle, smooth01((i + 0.5) / n)) * DEG; x += Math.cos(a) * d; y += Math.sin(a) * d; this._push(x, y); } this.a = angle; return this; }
+  // Straight run; optionally change to `angle` first over a short blend
+  go(len, angle = this.a, blend) { if (angle !== this.a) { const b = Math.min(len * 0.8, blend ?? Math.max(1.5, Math.abs(angle - this.a) * 0.14)); this.turn(angle, b); len -= b; } const a = this.a * DEG, n = Math.max(1, Math.ceil(len / 0.1)), d = len / n; let { x, y } = this; for (let i = 0; i < n; i++) { x += Math.cos(a) * d; y += Math.sin(a) * d; this._push(x, y); } return this; }
+  // Gently undulating natural trail
+  natural(len, angle, { amp = 0.35, wave = 11, bumps = 0 } = {}) {
+    if (angle !== this.a) this.turn(angle, Math.min(6, len * 0.25));
+    const a = Math.tan(angle * DEG), n = Math.ceil(len / 0.1), x0 = this.x, y0 = this.y, s = this.seed * 13 + this.P.length;
+    for (let i = 1; i <= n; i++) { const d = i * 0.1, w = smooth01(d / 4) * smooth01((len - d) / 4); this._push(x0 + d, y0 + a * d + w * (amp * noise1(d / wave, s) + amp * 0.35 * noise1(d / wave * 2.7, s + 5) + bumps * noise1(d / 0.9, s + 9))); }
+    this.a = angle; return this;
+  }
+  rollers(n, { h = 0.7, len = 7, angle = this.a } = {}) { this.feature('rollers', n * len); if (angle !== this.a) this.turn(angle, 3); const a = Math.tan(angle * DEG), x0 = this.x, y0 = this.y, L = n * len, m = Math.ceil(L / 0.1); for (let i = 1; i <= m; i++) { const d = i * 0.1; this._push(x0 + d, y0 + a * d + h * 0.5 * (1 - Math.cos(d / len * Math.PI * 2)) * 1); } return this.end(); }
+  rocks(len, angle = this.a, amp = 0.13) { this.feature('rocks', len); const s = this.surf; this.surf = 'rock'; const a = Math.tan(angle * DEG); if (angle !== this.a) this.turn(angle, 2); const x0 = this.x, y0 = this.y, n = Math.ceil(len / 0.1), sd = this.seed * 7 + this.P.length; for (let i = 1; i <= n; i++) { const d = i * 0.1, w = smooth01(d / 1.5) * smooth01((len - d) / 1.5), b = noise1(d / 0.75, sd), c = noise1(d / 2.1, sd + 3); this._push(x0 + d, y0 + a * d + w * amp * (Math.max(0, b) * 1.7 + c * 0.9), 0.02); } this.surf = s; return this.end(); }
+  steps(n, { h = 0.17, w = 0.55 } = {}) { this.feature('steps', n * w, { h, w, n }); const s = this.surf; for (let i = 0; i < n; i++) { let { x, y } = this; const m = Math.max(2, Math.round(w / 0.1)); for (let k = 1; k <= m; k++) this._push(x + w * k / m, y - (k === m ? h : 0), 0); } this.a = -Math.atan2(h, w) / DEG; this.surf = s; return this.end(); }
+  // Vertical-ish face down
+  cliff(h, w = 0.25) { let { x, y } = this; const n = Math.max(2, Math.ceil(h / 0.35)); for (let i = 1; i <= n; i++) this._push(x + w * i / n, y - h * i / n, 0); return this; }
+
+  // --- jumps. The lip is an arc; what follows is up to the caller (gap, tabletop, stepdown) -----------------------------
+  lip(angle, len, hold = 0.4) { this.turn(angle, len); this.go(hold, angle); return this; }
+  // Classic dirt jump: take-off, gap (or table top), landing. gap/drop are measured lip to landing knuckle (drop > 0 = lower).
+  jump({ angle = 28, up = 5, gap = 8, drop = 0.5, land = -26, down = 9, out = this.a, table = false, depth = 2.2, name = 'jump', lipSurf, landSurf, into = null } = {}) {
+    const base = this.a, s = this.surf; if (into !== null) this.turn(into, 3);
+    this.feature(name, 0, { kind: table ? 'table' : 'gap', angle, gap, drop }); if (lipSurf) this.surf = lipSurf;
+    this.lip(angle, up); const lx = this.x, ly = this.y; this.mark('lip', { angle }); this.surf = s;
+    if (table) { const n = Math.ceil(gap / 0.1); for (let i = 1; i <= n; i++) { const t = i / n; this._push(lx + gap * t, ly - drop * t - 0.25 * Math.sin(Math.PI * Math.min(1, t * 1.6)) * (t < 0.62 ? 1 : 0)); } }
+    else {
+      // the pit: down the back of the lip, a rounded floor, up the front of the landing
+      const n = Math.ceil(gap / 0.1), y1 = ly - drop, floor = Math.min(ly, y1) - depth;
+      for (let i = 1; i <= n; i++) { const t = i / n, side = 0.16, k = t < side ? smooth01(t / side) : t > 1 - side * 1.3 ? smooth01((1 - t) / (side * 1.3)) : 1, top = lerp(ly, y1, t); this._push(lx + gap * t, lerp(top, floor + 0.12 * noise1(i * 0.09, this.seed + 3), k), 0.02); }
+    }
+    this.mark('knuckle'); if (landSurf) this.surf = landSurf; this.a = land; this.go(down, land); this.surf = s; this.turn(out ?? base, Math.max(3.5, Math.abs((out ?? base) - land) * 0.17));
+    return this.end({ lipX: lx, lipY: ly });
+  }
+  // Drop: ride off an edge, land on a slope `h` below and `gap` further
+  drop({ h = 3, gap = 4, land = -30, down = 10, out = this.a, name = 'drop', edge = 'rock', lipAngle = -4 } = {}) {
+    const s = this.surf; this.feature(name, 0, { kind: 'drop', h }); this.surf = edge; this.turn(lipAngle, 3); this.go(1.2); const lx = this.x, ly = this.y; this.mark('lip', { angle: lipAngle }); this.cliff(h * 0.82 + 0.6, 0.45);
+    const y = this.y, tx = lx + gap, ty = ly - h, n = Math.max(3, Math.ceil((tx - this.x) / 0.1)), x0 = this.x; for (let i = 1; i <= n; i++) { const t = i / n; this._push(lerp(x0, tx, t), lerp(y, ty, smooth01(t)), 0.02); }
+    this.mark('knuckle'); this.surf = s; this.a = land; this.go(down, land); this.turn(out, Math.max(3.5, Math.abs(out - land) * 0.17)); return this.end({ lipX: lx, lipY: ly });
+  }
+  // Canyon / road / river: deep hole of width `gap` cleared from a kicker
+  canyon({ angle = 22, up = 6, gap = 16, drop = 3, depth = 14, land = -28, down = 14, out = this.a, name = 'canyon', lipSurf } = {}) { return this.jump({ angle, up, gap, drop, depth, land, down, out, name, lipSurf }); }
+
+  // --- decks: a second turtle that starts at the current position ---------------------------------------------------------
+  // fn receives a small turtle with go(len, angle), turn(angle, len), drop(h). opts: surf, style, thick, y (height above ground)
+  deck({ surf = 'wood', style = 'ladder', y = 0.0, x = 0, thick = 0.12, z = 1.3 } = {}, fn) {
+    const T = new DeckTurtle(this.x + x, this.y + y, this.a); fn(T); const n = Math.max(2, Math.round((T.P[T.P.length - 1][0] - T.P[0][0]) / DX)), ys = []; const x0 = Math.ceil(T.P[0][0] / DX) * DX;
+    for (let i = 0; i <= n; i++) { const xx = x0 + i * DX; if (xx > T.P[T.P.length - 1][0] + 1e-6) break; ys.push(T.at(xx)); }
+    const d = { x0, ys, surf: SURF_ID[surf], style, thick, halfWidth: z, lipAngle: T.a }; this.decks.push(d); this.lastDeck = d; return this;
+  }
+
+  // --- objects -------------------------------------------------------------------------------------------------------------
+  mark(type, data = {}) { this.marks.push({ type, x: this.x, y: this.y, ...data }); return this; }
+  feature(type, len = 0, data = {}) { this._f = { type, x0: this.x, y0: this.y, ...data }; return this; }
+  end(data = {}) { if (this._f) { Object.assign(this._f, { x1: this.x, y1: this.y }, data); this.features.push(this._f); this._f = null; } return this; }
+  checkpoint() { this.checkpoints.push({ x: this.x }); return this; }
+  // Gears to collect: along the ground (`h` above it) or on a jump arc (see `arc`)
+  gearLine(n, { from = 1, step = 1.8, h = 1.1 } = {}) { this._gq = this._gq || []; this._gq.push({ x: this.x + from, n, step, h }); return this; }
+  // Ballistic arc from the last lip at speed v: the pickups show the ideal line
+  gearArc(n, { v = 13, t0 = 0.18, t1 = 0.85, dt, up = 1.0, angle } = {}) { const lips = this.marks.filter((m) => m.type === 'lip'), l = lips[lips.length - 1]; this._ga = this._ga || []; this._ga.push({ l, n, v, t0, t1, dt, up, angle: angle ?? l.angle }); return this; }
+  gear(dx, dy) { this.gears.push({ x: this.x + dx, y: this.y + dy }); return this; }
+  zone(name, len) { this.zones.push({ name, x0: this.x, x1: this.x + len }); return this; }
+  finish(runout = 60) { this.finishX = this.x; this.mark('finish'); this.go(12, Math.min(-1, this.a)); this.turn(0, 10); this.go(runout, 0); return this; }
+
+  build(meta = {}) {
+    const P = this.P, x0 = P[0][0], n = Math.floor((P[P.length - 1][0] - x0) / DX), hs = new Float32Array(n + 1), sf = new Uint8Array(n + 1); let k = 0;
+    for (let i = 0; i <= n; i++) { const x = x0 + i * DX; while (k < P.length - 2 && P[k + 1][0] < x) k++; const [ax, ay] = P[k], [bx, by] = P[k + 1], t = clamp((x - ax) / (bx - ax || 1), 0, 1); hs[i] = lerp(ay, by, t) + (this.F[k] || 0) * this.rough * (0.7 * noise1(x / 0.55, this.seed) + 0.6 * noise1(x / 1.7, this.seed + 4)); sf[i] = SURF_ID[this.S[k] || this.surf]; }
+    const t = new Track({ x0, hs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
+    const g = [...this.gears]; for (const q of this._gq || []) for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step; g.push({ x, y: t.top(x) + q.h }); }
+    for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }
+    t.gears = g.filter((o) => o.x < t.finishX).sort((a, b) => a.x - b.x).map((o, id) => ({ ...o, id })); return t;
+  }
+}
+function airtime(t, l, vx, vy) { let s = 0.1; for (; s < 6; s += 0.03) if (l.y + vy * s - 5.2 * s * s < t.top(l.x + vx * s) && l.x + vx * s > l.x + 1) break; return s; }
+
+class DeckTurtle {
+  constructor(x, y, a) { this.P = [[x, y]]; this.a = a; }
+  _add(d, a) { const [x, y] = this.P[this.P.length - 1]; this.P.push([x + Math.cos(a * DEG) * d, y + Math.sin(a * DEG) * d]); }
+  go(len, angle = this.a) { if (angle !== this.a) { const b = Math.min(len * 0.6, 1.6); this.turn(angle, b); len -= b; } const n = Math.max(1, Math.ceil(len / 0.1)); for (let i = 0; i < n; i++) this._add(len / n, this.a); return this; }
+  turn(angle, len = 2) { const a0 = this.a, n = Math.max(2, Math.ceil(len / 0.1)); for (let i = 0; i < n; i++) this._add(len / n, lerp(a0, angle, smooth01((i + 0.5) / n))); this.a = angle; return this; }
+  at(x) { const P = this.P; let i = this._i || 0; if (P[i][0] > x) i = 0; while (i < P.length - 2 && P[i + 1][0] < x) i++; this._i = i; const [ax, ay] = P[i], [bx, by] = P[i + 1]; return lerp(ay, by, clamp((x - ax) / (bx - ax || 1), 0, 1)); }
+}
+void fbm1;

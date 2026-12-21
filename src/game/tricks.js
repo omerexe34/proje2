@@ -1,0 +1,114 @@
+// Tricks and scoring. Watches the physics, runs trick animations (extension e, progress u) and turns landings into points.
+import { approach, clamp, clamp01, wrapPi, TAU } from '../core/math.js';
+
+// kind 'spin': one full rotation per press, 'hold': stays out while the button is held.
+export const TRICKS = {
+  bar:    { kind: 'spin', pose: 'barspin',  time: 0.46, pts: 250, name: 'Barspin' },
+  whip:   { kind: 'spin', pose: 'tailwhip', time: 0.64, pts: 400, name: 'Tailwhip' },
+  spin:   { kind: 'spin', pose: 'spin',     time: 0.84, pts: 450, name: '360' },
+  super:  { kind: 'hold', pose: 'superman', in: 0.32, out: 0.24, name: 'Superman', stages: [[0.35, 'No-Footer', 150], [0.92, 'Superman', 450], [1.5, 'Superman Seat Grab', 750]], rate: 420 },
+  nohand: { kind: 'hold', pose: 'nohander', in: 0.20, out: 0.17, name: 'No-Hander', stages: [[0.5, 'No-Hander', 300]], rate: 380 },
+  tuck:   { kind: 'hold', pose: 'tuck',     in: 0.20, out: 0.17, name: 'Tuck No-Hander', stages: [[0.5, 'Tuck No-Hander', 350]], rate: 400 },
+  table:  { kind: 'hold', pose: 'tabletop', in: 0.28, out: 0.24, name: 'Tabletop', stages: [[0.35, 'Whip', 120], [0.9, 'Tabletop', 300]], rate: 340 },
+  can:    { kind: 'hold', pose: 'cancan',   in: 0.24, out: 0.20, name: 'Can-Can', stages: [[0.6, 'Can-Can', 260]], rate: 320 },
+};
+export const TRICK_KEYS = ['bar', 'whip', 'spin', 'super', 'nohand', 'table'];
+
+const TIMES = ['', '', 'Double ', 'Triple ', 'Quad '];
+const FLIP = { back: [0, 500, 1500, 3600, 7000], front: [0, 600, 1900, 4200, 8000] };
+// Names riders really use for combinations (keys sorted alphabetically)
+const COMBO = {
+  'back+spin': 'Cork 720', 'front+spin': 'Front Cork', 'back+whip': 'Flipwhip', 'front+whip': 'Front Flipwhip', 'back+bar': 'Flip Barspin', 'front+bar': 'Front Barspin',
+  'bar+spin': 'Truckdriver', 'spin+whip': '360 Tailwhip', 'back+super': 'Superman Flip', 'back+nohand': 'Flip No-Hander', 'back+tuck': 'Flip Tuck No-Hander', 'back+table': 'Flip Table', 'front+nohand': 'Front No-Hander',
+  'nohand+spin': '360 No-Hander', 'spin+super': '360 Superman', 'spin+table': '360 Table', 'back+can': 'Flip Can-Can', 'back+spin+whip': 'Cork Whip', 'back+bar+spin': 'Cork Barspin', 'bar+whip': 'Bar to Whip',
+};
+
+export class TrickSystem {
+  constructor(sim) { this.sim = sim; this.resetRun(); }
+  resetRun() { this.score = 0; this.flow = 0; this.mult = 1; this.used = {}; this.list = []; this.best = null; this.stats = { tricks: 0, flips: 0, perfect: 0, bestAir: 0, bestTrick: 0, bestTrickName: '', manual: 0, longest: 0 }; this.events = []; this.resetAir(); this.manualT = 0; this.manualPts = 0; this.idle = 0; }
+  resetAir() { this.cur = null; this.e = 0; this.u = 0; this.queue = 0; this.air = { done: {}, pts: 0, hold: {} }; this.live = ''; this.yaw = 0; this.locked = false; }
+
+  // buttons: {bar, whip, spin, super, nohand, table} booleans (held); pressed: the same, true only in the frame of the press
+  update(dt, held, pressed) {
+    const S = this.sim, T = TRICKS, ev = this.events, flying = !S.grounded && S.airTime > 0.10 && !S.crashed;
+    if (!S.crashed) {
+      const p = S.landPred, tl = p ? p.t : 9;
+      if (flying) {
+        for (const k of TRICK_KEYS) if (pressed[k]) this._start(k === 'nohand' && S.input.lean > 0.3 ? 'tuck' : k, tl);
+        const c = this.cur && T[this.cur];
+        if (c?.kind === 'hold') {
+          const key = this.cur === 'tuck' ? 'nohand' : this.cur, bail = S.assist > 0 && tl < c.out + 0.10, want = held[key] && !bail && !this.locked ? 1 : 0; if (bail) this.locked = true;
+          this.e = approach(this.e, want, dt / (want ? c.in : c.out) * S.stats.spin);
+          const h = this.air.hold[this.cur] || (this.air.hold[this.cur] = { peak: 0, time: 0 }); h.peak = Math.max(h.peak, this.e); if (this.e > 0.95) h.time += dt;
+          if (this.cur === 'super') this.seat = approach(this.seat || 0, h.time > 0.42 && want ? 1 : 0, dt / 0.2);
+          if (this.e <= 0 && !want) { this._finishHold(); if (this.next) { const n = this.next; this.next = null; this._start(n, tl); } }
+        } else if (c) {
+          // with help, a spin that is running late hurries up to be ready for the landing
+          const rate = S.stats.spin * (S.assist > 0 ? clamp((1 - this.u) * c.time / Math.max(0.08, tl - 0.10), 1, 1.45) : 1); this.u += dt / c.time * rate; this.e = clamp01(Math.min(this.u / 0.18, (1 - this.u) / 0.15 + (this.queue ? 1 : 0)));
+          if (this.u >= 1) { this._count(this.cur); if (this.queue > 0 && (S.assist <= 0 || tl > c.time * 0.75)) { this.queue--; this.u -= 1; } else { this.cur = null; this.u = 0; this.e = 0; this.queue = 0; if (this.next) { const n = this.next; this.next = null; this._start(n, tl); } } }
+        }
+        this._live();
+      } else if (this.cur) {                                        // on the ground: whatever is nearly done snaps home
+        const c = T[this.cur]; if (c.kind === 'hold') { this.e = approach(this.e, 0, dt / 0.10); if (this.e <= 0) this.cur = null; } else { this.u += dt / 0.12; if (this.u >= 1) { this.cur = null; this.u = 0; this.e = 0; } }
+      }
+      const c = this.cur && T[this.cur]; S.trickBusy = !c ? 0 : c.kind === 'hold' ? (this.e > 0.55 ? 1 : 0) : (this.u > 0.14 && this.u < 0.84 ? 1 : 0);
+      this._manual(dt);
+    }
+    // flow: the multiplier drains slowly while nothing happens
+    this.idle += dt; if (this.idle > 4 && this.flow > 0) { this.flow = Math.max(0, this.flow - dt * 0.055 * (1 + (this.idle - 4) * 0.12)); }
+    this.mult = 1 + Math.floor(this.flow * 4 + 1e-6);
+  }
+
+  _start(k, tl) {
+    const c = TRICKS[k]; if (this.cur) { const a = TRICKS[this.cur]; if (this.cur === k && a.kind === 'spin') this.queue = Math.min(3, this.queue + 1); else if (this.cur !== k) this.next = k; return; }
+    if (this.sim.assist > 0 && tl < (c.kind === 'spin' ? c.time * 0.70 : c.in + c.out)) return;       // no room left: ignore instead of punishing
+    this.cur = k; this.e = 0; this.u = 0; this.queue = 0; this.locked = false; this.seat = 0; this.events.push({ type: 'trickStart', id: k });
+  }
+  _count(k, n = 1) { this.air.done[k] = (this.air.done[k] || 0) + n; this.events.push({ type: 'trickDone', id: k, n: this.air.done[k] }); }
+  _finishHold() { const h = this.air.hold[this.cur]; if (h && h.peak >= TRICKS[this.cur].stages[0][0]) this._count(this.cur, this.air.done[this.cur] ? 0 : 1); this.cur = null; this.seat = 0; }
+
+  // How many full flips does the current rotation amount to? (exact at landing, provisional in the air)
+  flips(final = false) {
+    const S = this.sim, a0 = S.airStart ? S.airStart.angle : this.a0 ?? 0, r = final ? final.rot : S.spinAir, now = wrapPi(S.angle), n = Math.round((r - (now - wrapPi(a0))) / TAU);
+    return final ? n : Math.abs(r) > 3.4 ? Math.sign(r) * Math.max(1, Math.abs(n)) : 0;
+  }
+  _describe(flips) {
+    const A = this.air, parts = [], keys = []; let pts = 0;
+    const f = Math.min(4, Math.abs(flips)); if (f) { const k = flips > 0 ? 'back' : 'front'; keys.push(k); pts += FLIP[k][f]; parts.push(TIMES[f] + (k === 'back' ? 'Backflip' : 'Frontflip')); }
+    for (const [k, n] of Object.entries(A.done)) {
+      const c = TRICKS[k]; keys.push(k);
+      if (c.kind === 'spin') { const q = Math.max(1, n); pts += c.pts * q * (1 + 0.35 * (q - 1)); parts.push(k === 'spin' ? String(360 * q) : TIMES[Math.min(4, q)] + c.name); }
+      else { const h = A.hold[k]; let st = null; for (const s of c.stages) if (h.peak >= Math.min(1, s[0]) && (s[0] <= 1 || h.time > s[0] - 1)) st = s; if (st) { pts += st[2] + Math.min(2.5, h.time) * c.rate; parts.push(st[1]); } }
+    }
+    let name = parts.join(' + '); const key = keys.slice().sort().join('+'); if (f <= 1 && COMBO[key] && Object.entries(A.done).every(([k, n]) => TRICKS[k].kind === 'hold' || n <= 1)) name = COMBO[key];
+    return { name, pts: pts * (1 + 0.25 * Math.max(0, parts.length - 1)), n: parts.length };
+  }
+  _live() {
+    const A = this.air, save = A.done; let done = save; const c = this.cur && TRICKS[this.cur];
+    if (c && !(this.cur in save) && (c.kind === 'spin' ? this.u > 0.3 : this.e >= c.stages[0][0])) done = { ...save, [this.cur]: 1 };
+    A.done = done; const d = this._describe(this.flips()); A.done = save; this.live = d.name; this.livePts = d.pts;
+  }
+
+  // Called with the physics' landing event
+  land(L) {
+    if (this.cur && TRICKS[this.cur].kind === 'hold') this._finishHold(); else if (this.cur && this.u >= 0.84) this._count(this.cur);
+    const flips = this.flips(L), d = this._describe(flips), air = Math.max(0, L.air - 0.45), g = L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.6;
+    const airPts = L.air > 0.9 ? Math.round(90 * air * air + 60 * air) : 0; let name = d.name, pts = d.pts;
+    if (d.n) { const c = this.used[name] || 0; this.used[name] = c + 1; pts *= Math.max(0.4, 1 - 0.2 * c); this.stats.tricks += d.n; this.stats.flips += Math.abs(flips); }
+    else if (airPts) name = L.air > 2.2 ? 'Dev Uçuş' : L.air > 1.5 ? 'Büyük Hava' : 'Hava';
+    const base = (pts + airPts) * g; let gain = Math.round(base * this.mult / 10) * 10;
+    if (d.n) this.flow = clamp01(this.flow + (0.10 + 0.05 * d.n + clamp(pts / 9000, 0, 0.2)) * (L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.4)); else if (airPts && L.grade === 'perfect') this.flow = clamp01(this.flow + 0.04);
+    if (d.n || airPts) this.idle = 0; if (L.grade === 'perfect' && L.air > 0.6) this.stats.perfect++;
+    this.stats.bestAir = Math.max(this.stats.bestAir, L.air); this.stats.longest = Math.max(this.stats.longest, L.dist);
+    if (gain > 0) { this.score += gain; if (gain > this.stats.bestTrick) { this.stats.bestTrick = gain; this.stats.bestTrickName = name; } }
+    const e = { type: 'scored', name, points: gain, grade: L.grade, tricks: d.n, flips, air: L.air, dist: L.dist, drop: L.drop, mult: this.mult, big: gain > 1500 }; this.events.push(e); this.resetAir(); return e;
+  }
+  bonus(name, pts) { const p = Math.round(pts * this.mult / 10) * 10; this.score += p; this.idle = 0; this.flow = clamp01(this.flow + 0.06); this.events.push({ type: 'bonus', name, points: p }); }
+  crash() { this.flow = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
+  _manual(dt) {
+    const S = this.sim, m = Math.max(S.manual, S.noseManual);
+    if (m > 0.45) { this.manualKind = S.manual > 0 ? 'Manual' : 'Nose Manual'; const r = (S.manual > 0 ? 130 : 220) * dt * this.mult; this.manualPts += r; this.manualT = m; this.idle = Math.min(this.idle, 1.5); this.stats.manual = Math.max(this.stats.manual, m); }
+    else if (this.manualT) { const p = Math.round(this.manualPts / 10) * 10; if (p >= 40) { this.score += p; this.flow = clamp01(this.flow + 0.03 + this.manualT * 0.02); this.events.push({ type: 'bonus', name: this.manualKind, points: p }); } this.manualT = this.manualPts = 0; }
+  }
+  drain() { const e = this.events.slice(); this.events.length = 0; return e; }
+}

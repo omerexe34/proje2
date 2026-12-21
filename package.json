@@ -1,0 +1,11 @@
+{
+  "name": "dik-inis",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dik İniş: 2.5D downhill / freeride bisiklet oyunu (three.js)",
+  "scripts": {
+    "start": "node tools/serve.mjs 8080",
+    "test": "node --test tests/"
+  }
+}
