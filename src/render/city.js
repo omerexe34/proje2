@@ -25,7 +25,7 @@ export class CityWorld {
     this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
     this.sky = new SkyDome(L, sky, B.skyArea); this.street = new Street(this, B.street); this.scene.add(this.street.group, this.sky.mesh, this.far.group); if (strip) this.tiles.setStrip(strip); this._light();
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
-    B.build?.(this); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); onProgress(1);
+    B.build?.(this); this._park(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); onProgress(1);
   }
   on(type, fn) { const h = this.handlers || (this.handlers = {}); (h[type] || (h[type] = [])).push(fn); return this; }
   emit(type, data = {}) { for (const f of this.handlers?.[type] || []) f(data, this); }
@@ -37,10 +37,17 @@ export class CityWorld {
   put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
     if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
   }
-  // Cars parked half on the pavement. busy(x): keep that place free
-  parked(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
+  // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
+  // no back, because the camera never sees it.
+  parked(...a) { (this._cars = this._cars || []).push(a); }
+  _park() { for (const a of this._cars || []) this._parkRow(...a); }
+  // Is something standing (lamps, benches, crates …) or lying where a model of this size would come?
+  _free(m, x, z, pad = 0.3) {
+    const a = x + m.box.min.x - pad, b = x + m.box.max.x + pad, c = z + m.box.min.z, d = z + m.box.max.z; for (const [q, L] of this.placer.lists) { if (OPEN.has(q.kind) || q.box.min.y > 1.7 || q.box.max.y < 0.12) continue; const tr = q.kind === 'tree'; for (const e of L) if (!e.low && (tr ? e.x + 0.4 : e.x1) > a && (tr ? e.x - 0.4 : e.x0) < b && (tr ? e.z + 0.4 : e.zc + e.zr) > c && (tr ? e.z - 0.4 : e.zc - e.zr) < d) return false; } return true;
+  }
+  _parkRow(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
     const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; if (!names.length) return;
-    for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); last = l[Math.floor(r() * l.length)] || names[0]; this.put(last, { x, z, dy: 0.1, slope: (this.H(x + 1.6, z) - this.H(x - 1.6, z)) / 3.2, rot: r() < 0.5 ? Math.PI : 0 }); }
+    for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); const n = l[Math.floor(r() * l.length)] || names[0], q = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6].map((d) => x + d).find((q) => ![-3, 0, 3].some((d) => busy(q + d)) && this._free(this.kits.get(n), q, z)); if (q === undefined) continue; last = n; this.put(n, { x: q, z, dy: 0.1, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 }); }
   }
   // Washing, garlands and flags from house to house, high above the street
   across(list, { step = 30, busy = () => false } = {}) { const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; for (let x = T.x0 + 30; names.length && x < T.finishX; x += step * (1 + 0.9 * r())) if (![-3, 0, 3].some((d) => busy(x + d))) { const l = names.filter((n) => n !== last); last = l[Math.floor(r() * l.length)] || names[0]; this.put(last, { x, z: 0 }); } }
@@ -92,4 +99,5 @@ export class CityWorld {
   get sunDir() { return this.sun; }
   dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }
+const OPEN = new Set(['house', 'wall', 'far', 'cross', 'hang', 'hanging', 'retaining']);      // what a parked car may stand in front of or below
 export const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
