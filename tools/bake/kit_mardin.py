@@ -55,7 +55,7 @@ def house_stair(lit=0.3):
     lh = [(1.6, 2.5, 4.6, 6.2, 0.45, arch_pts), (4.2, 5.1, 4.6, 6.2, 0.45, arch_pts)]; left_windows(b, 0, D, 0, lh, k); block(b, 0, w, 0, D, BASE, h, k, hs, lh); wall_parapet(b, 0, w, 0.02, zt - 0.01, k, 0.42)
     for i, (t, c, f) in enumerate(((2, 0, 0), (5, 1, 1), (8, 3, 0), (11, 2, 3), (14, 4, 0))): tin_pot(b, x0 + (x1 - x0) * (t + .5) / n, -0.16, zl * (t + 1) / n, k, c, 1.0, f)
     clay_pot(b, 6.25, -0.22, zl, k, 1.15, 1); clay_pot(b, 4.68, -0.20, zl, k, 0.9, 0); jar(b, 7.25, -0.42, 0, k, 1.0)
-    vine(b, [(7.62, -0.10, 0), (7.60, -0.08, 2.0), (7.45, -0.10, 3.7), (7.3, -0.12, 5.3), (6.6, -0.12, 6.45), (5.2, -0.12, 6.75), (3.9, -0.12, 6.75)], k, 200, 0.24, 0.16, 7, 0.045, 5, start=0.2)
+    vine(b, [(7.62, -0.10, 0), (7.60, -0.08, 2.0), (7.45, -0.10, 3.7), (7.3, -0.12, 5.3), (6.6, -0.12, 6.45), (5.2, -0.12, 6.75), (3.9, -0.12, 6.75)], k, 150, 0.24, 0.16, 7, 0.045, 5, start=0.2, mass=13)
     laundry(b, (1.2, 2.6, h + 2.2), (5.6, 2.8, h + 2.2), k, 8); [b.tube([(x, 2.7, h), (x, 2.7, h + 2.25)], 0.025, k.pole, 5) for x in (1.2, 5.6)]; dish_tv(b, 6.9, 1.6, h, k); b.extras = dict(kind='house', door=5.5, floors=2, wall=w); return b
 
 
@@ -78,7 +78,7 @@ def house_terrace(lit=0.35):
     # summer room
     X3 = 4.9; hs = [twin(b, 5.6, h2 + 0.75, 1.7, 1.55, s2, k, arch_pts, frame='net', fw=0.13, hooded=False)]; zc = crown(b, X3, w, s2, h3 - 0.36, k, None, 0, 0.18); block(b, X3, w, s2, D, h2, h3, k, hs); wall_parapet(b, X3, w, s2 + 0.02, zc - 0.01, k, 0.30)
     # life on the terraces
-    vine(b, [(8.55, 1.0, h1), (8.5, 0.9, h1 + 1.6), (8.4, 1.0, h1 + 2.55), (7.3, 1.1, h1 + 2.62), (6.0, 1.2, h1 + 2.62), (5.0, 1.2, h1 + 2.6)], k, 250, 0.34, 0.17, 7, 0.04, 6, start=0.16)
+    vine(b, [(8.55, 1.0, h1), (8.5, 0.9, h1 + 1.6), (8.4, 1.0, h1 + 2.55), (7.3, 1.1, h1 + 2.62), (6.0, 1.2, h1 + 2.62), (5.0, 1.2, h1 + 2.6)], k, 150, 0.34, 0.17, 7, 0.04, 6, start=0.16, mass=11, mr=(0.36, 0.26, 0.10))
     for x in (4.95, 8.55): b.tube([(x, 0.45, h1), (x, 0.45, h1 + 2.5)], 0.035, k.pole, 6); b.tube([(x, 0.35, h1 + 2.5), (x, s1, h1 + 2.62)], 0.03, k.pole, 5)
     b.tube([(4.8, 0.45, h1 + 2.55), (8.7, 0.45, h1 + 2.55)], 0.032, k.pole, 5); b.tube([(4.8, 1.7, h1 + 2.62), (8.7, 1.7, h1 + 2.62)], 0.028, k.pole, 5)
     roof_bed(b, 0.95, 5.6, h1, k, 1, 1.0, 1.9); hang_rug(b, 1.15, 2.05, 0.095, h1 + 0.80, k, 2, 1.15, sway=0.12); hang_rug(b, 3.3, 4.1, 0.095, h1 + 0.80, k, 0, 1.0, sway=0.12); jar(b, 5.3, s1 - 0.40, h1, k, 0.95); clay_pot(b, 7.2, s1 - 0.28, h1, k, 1.0, 1)
@@ -202,7 +202,7 @@ def house_blue(lit=0.35):
     for i, x in enumerate((0.95, 2.52, 4.55)): hs.append(arched(b, x, z2 + 0.72, 0.90, 1.75, 0, k, ring='rope', grille=False, open_shut=k.shut if i != 1 else None))
     zc = crown(b, 0, w, 0, h - 0.76, k, 'niche', 0.28, 0.24); lh = [(1.3, 2.1, 4.8, 6.4, 0.4, arch_pts), (4.0, 4.8, 4.8, 6.4, 0.4, arch_pts), (2.7, 3.5, 8.2, 9.8, 0.4, arch_pts)]; left_windows(b, 0, D, 0, lh, k); block(b, 0, w, 0, D, BASE, h, k, hs, lh); b.box(-0.03, w + 0.03, -0.06, 0, BASE, 0.32, k.big, 'b'); lace(b, 0, w, 0.03, zc - 0.02, k, 'arch', 0.76, posts=3.0)
     # bougainvillea from the corner to the balcony and along its rail
-    P = [(0.30, -0.14, 0.0), (0.26, -0.13, 1.6), (0.30, -0.14, 3.0), (0.42, -0.55, 4.0), (0.50, -0.98, 4.7), (1.15, -1.02, 5.05), (2.2, -1.0, 5.0)]; vine(b, P, k, 330, 0.24, 0.13, 0, 0.045, 9, 0.25, 0.4, True, 0.14, BOUG, (0.45, 0.25, 0.30)); vine(b, [(0.35, -0.10, 3.9), (0.28, -0.10, 5.6), (0.36, -0.10, 6.9)], k, 90, 0.20, 0.13, 0, 0.03, 4, 0.25, 0.4, True, 0, BOUG, (0.45, 0.25, 0.30))
+    P = [(0.30, -0.14, 0.0), (0.26, -0.13, 1.6), (0.30, -0.14, 3.0), (0.42, -0.55, 4.0), (0.50, -0.98, 4.7), (1.15, -1.02, 5.05), (2.2, -1.0, 5.0)]; vine(b, P, k, 230, 0.22, 0.105, 0, 0.045, 9, 0.25, 0.4, True, 0.14, BOUG, (0.45, 0.30, 0.25), 15, (0.24, 0.13, 0.22), BMASS); vine(b, [(0.35, -0.10, 3.9), (0.28, -0.10, 5.6), (0.36, -0.10, 6.8)], k, 80, 0.17, 0.10, 0, 0.03, 4, 0.25, 0.4, True, 0, BOUG, (0.45, 0.30, 0.25), 6, (0.22, 0.10, 0.26), BMASS)
     for x, i, f in ((1.6, 0, 1), (3.35, 2, 0)): tin_pot(b, x, -0.80, zb, k, i, 0.95, f)
     clay_pot(b, 5.62, -0.24, 0, k, 1.2, 0); jar(b, 2.75, -0.40, 0, k, 0.95); dish_tv(b, 4.9, 1.4, h, k); tank(b, 1.7, 4.0, h, k); b.extras = dict(kind='house', door=4.4, floors=3, wall=w); return b
 
@@ -210,10 +210,10 @@ def house_blue(lit=0.35):
 def pigeon_house(lit=0.0):
     """House of the doves: under one great pointed arch four rows of niches with stone perches, white doves in and out; a stable gate below."""
     b = MB('pigeon_house', 28); k = K(28, 'old', '#6a4a32', shut='#5b6f58', lit=lit, age=0.65); w, D, h = 5.8, 6.0, 9.0; hs = []; hs.append(plank_door(b, 1.75, 0.10, 2.30, 2.75, 0, k, k.door)); hs.append(arched(b, 0.55, 1.45, 0.55, 0.85, 0, k, arch_pts)); hs.append(arched(b, 4.70, 1.45, 0.55, 0.85, 0, k, arch_pts))
-    zz = string(b, 0, w, 0, 3.32, k, 'zig', 0.15); x0, x1 = 0.62, w - 0.62; zb, zt = zz + 0.10, 8.15; rise = 2.35; dp = 0.30; p = pointed_arch(x0, x1, zt - rise, rise, nseg(x1 - x0)); hs.append((x0, x1, zb, zt, rise, pointed_arch, dp)); frame_arch(b, p, zb, 0, k, 'net', 0.17, 0.05); r = np.random.default_rng(5); ih = []; holes = []
-    nw, nh, dx, dz = 0.44, 0.56, 0.80, 0.98
+    zz = string(b, 0, w, 0, 3.32, k, 'zig', 0.15); x0, x1 = 0.62, w - 0.62; zb, zt = zz + 0.10, 8.15; rise = 2.95; dp = 0.30; p = pointed_arch(x0, x1, zt - rise, rise, nseg(x1 - x0)); hs.append((x0, x1, zb, zt, rise, pointed_arch, dp)); frame_arch(b, p, zb, 0, k, 'net', 0.17, 0.05); r = np.random.default_rng(5); ih = []; holes = []
+    nw, nh, dx, dz = 0.44, 0.54, 0.80, 0.85
     for j, m in enumerate((5, 5, 5, 3, 1)):
-        for i in range(m): c = w / 2 + (i - (m - 1) / 2) * dx; z = zb + 0.32 + j * dz - (0.10 if j == 4 else 0); ih.append((c - nw / 2, c + nw / 2, z, z + nh, nw / 2, arch_pts, 0.34)); holes.append((c, z))
+        for i in range(m): c = w / 2 + (i - (m - 1) / 2) * dx; z = zb + 0.32 + j * dz - (0.08 if j == 4 else 0); ih.append((c - nw / 2, c + nw / 2, z, z + nh, nw / 2, arch_pts, 0.34)); holes.append((c, z))
     b.awall(x0, x1, zb, zt, dp, ih, k.wall, 0.34, k.smooth); bk = BL.setdefault('nichedark', S.flat('nichedark', '#6b5a44', 0.95, 0.2))
     for i, (c, z) in enumerate(holes):
         b.quad((c - nw / 2, dp + 0.34, z), (c + nw / 2, dp + 0.34, z), (c + nw / 2, dp + 0.34, z + nh), (c - nw / 2, dp + 0.34, z + nh), bk); b.box(c - 0.25, c + 0.25, dp - 0.15, dp, z - 0.075, z, k.trim, 'b')
@@ -232,12 +232,12 @@ def house_round(lit=0.35):
     b = MB('house_round', 29); k = K(29, 'honey', '#4f6f4e', shut='#4f6f4e', lit=lit); w, D, h = 7.2, 6.8, 8.6; hs = []; hs.append(plank_door(b, 0.95, 0.10, 2.05, 2.75, 0, k, k.door)); hs.append(arched(b, 3.85, 1.35, 0.85, 1.42, 0, k, arch_pts)); hs.append(arched(b, 5.55, 1.35, 0.85, 1.42, 0, k, arch_pts))
     zz = string(b, 0, w, 0, 3.55, k, 'braid', 0.18); zf = zz + 0.02; x0, x1 = 0.55, 5.05; hs.append(arcade(b, x0, x1, zf, zf + 1.95, h - 1.0, 0, k, 3)); yb = 2.1; c0 = 1.10
     ih = [(c0, c0 + 1.0, zf, zf + 2.05, 0, None, 0.2), (3.0, 4.3, zf + 0.75, zf + 2.15, 0.45, arch_pts, 0.2)]; room(b, x0 - 0.25, x1 + 0.25, 0.34, yb, zf, h - 0.95, k, ih, k.wall); b.quad((x0, 0, zf), (x1, 0, zf), (x1, 0.34, zf), (x0, 0.34, zf), k.flag); leaves(b, c0, c0 + 1.0, zf, zf + 2.05, yb + 0.14, k); lights(b, 3.0, 4.3, zf + 0.75, zf + 1.70, yb + 0.15, k, 0.45, arch_pts, 3, 2, rnd=0.05); b.vouss(arch_pts(3.0, 4.3, zf + 1.70, 0.45, nseg(1.3)), 0.2, yb, 0.02, k.trim)
-    lace(b, x0 + 0.02, x1 - 0.02, 0.06, zf, k, 'round', 0.74, 0.12, posts=1.55, finial=False); hang_lamp(b, 2.7, 1.1, h - 0.95, k, '#ffb861', 1.35, 0.75, 3.4); hang_rug(b, 3.72, 4.62, 0.12, zf + 0.74, k, 1, 1.05, sway=0.12)
+    lace(b, x0 + 0.02, x1 - 0.02, 0.06, zf, k, 'round', 0.74, 0.12, posts=1.55, finial=False); hang_lamp(b, 2.7, 1.1, h - 0.95, k, '#ffb861', 1.35, 0.75, 3.4); hang_rug(b, 3.72, 4.62, 0.12, zf + 0.74, k, 1, 0.66, sway=0.12)
     cushion(b, 4.55, 1.35, zf + 0.42, 0.75, 1.3, 0.14, BL.setdefault('divan', S.cloth('divan', '#9c2f2a', '#e8c98a', 'band')), n=3); b.box(4.18, 4.95, 0.70, 2.0, zf, zf + 0.42, k.smooth, 'bu')
     hs.append(twin(b, 5.62, zz + 0.62, 1.12, 1.95, 0, k, arch_pts, frame='rope', fw=0.12, hooded=False, n=2)); zc = crown(b, 0, w, 0, h - 0.70, k, 'scale', 0.24, 0.24); lh = [(1.2, 2.0, 4.9, 6.4, 0.4, arch_pts), (4.0, 4.8, 4.9, 6.4, 0.4, arch_pts)]; left_windows(b, 0, D, 0, lh, k); block(b, 0, w, 0, D, BASE, h, k, hs, lh); b.box(-0.03, w + 0.03, -0.06, 0, BASE, 0.10, k.big, 'b'); wall_parapet(b, 0, w, 0.02, zc - 0.01, k, 0.42)
     # roof: stair house with a dome, washing line; street: bench, pots
     b.box(4.4, 6.9, 3.2, 5.8, h, h + 1.95, k.side, 'bu'); b.slab(4.32, 6.98, 3.12, 5.88, h + 1.95, h + 2.07, k.trim, 0.03); dome(b, 5.65, 4.5, h + 1.95, 1.05, k, 0.80); laundry(b, (0.7, 2.4, h + 1.9), (4.2, 2.6, h + 1.9), k, 11); [b.tube([(x, 2.5, h), (x, 2.5, h + 1.95)], 0.025, k.pole, 5) for x in (0.7, 4.2)]
-    b.slab(3.55, 6.70, -0.50, 0, 0, 0.44, k.step, 0.03, 'b'); clay_pot(b, 3.80, -0.25, 0.44, k, 1.05, 0); tin_pot(b, 6.40, -0.25, 0.44, k, 1, 0.95, 1); tin_pot(b, 6.08, -0.27, 0.44, k, 3, 0.8, 0); cushion(b, 5.0, -0.26, 0.44, 0.9, 0.40, 0.09, fabric(0), n=3); vine(b, [(0.42, -0.12, 0), (0.40, -0.10, 1.8), (0.55, -0.12, 3.3), (1.6, -0.14, 3.75), (3.0, -0.14, 3.7)], k, 150, 0.22, 0.155, 5, 0.045, 12, start=0.18); lantern(b, 3.42, 0, 2.55, k)
+    b.slab(3.55, 6.70, -0.50, 0, 0, 0.44, k.step, 0.03, 'b'); clay_pot(b, 3.80, -0.25, 0.44, k, 1.05, 0); tin_pot(b, 6.40, -0.25, 0.44, k, 1, 0.95, 1); tin_pot(b, 6.08, -0.27, 0.44, k, 3, 0.8, 0); cushion(b, 5.0, -0.26, 0.44, 0.9, 0.40, 0.09, fabric(0), n=3); vine(b, [(0.42, -0.12, 0), (0.40, -0.10, 1.8), (0.55, -0.12, 3.3), (1.6, -0.14, 3.75), (3.0, -0.14, 3.7)], k, 110, 0.22, 0.15, 5, 0.045, 12, start=0.18, mass=9); lantern(b, 3.42, 0, 2.55, k)
     b.extras = dict(kind='house', door=2.0, floors=2, wall=w); return b
 
 
@@ -252,8 +252,114 @@ def house_tall(lit=0.3):
     hang_rug(b, 3.35, 4.25, -0.985, zf + 0.90, k, 4, 0.95, sway=0.12); clay_pot(b, 2.42, -0.30, 0, k, 1.3, 1); clay_pot(b, 5.18, -0.30, 0, k, 1.3, 1); dome(b, 2.6, 4.2, h, 1.5, k); b.extras = dict(kind='house', door=3.8, floors=3, wall=w); return b
 
 
-BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall}
-SIZE = {'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048)}
+# ==================================================================================================== rideable: roofs, bridge, ramp
+FRONT = -1.42                                                          # front walls of the rideable models; the free strip is y = -1.3 … 0.9
+
+
+def deck(b, w, k, z=0.0, back=5.2, down=-10.0, holes=(), left_holes=(), pat='palm', ph=0.22, split=1.05):
+    """Body of a rideable roof whose surface lies at z: paving, low kerb (6 cm) in front, cornice, front wall and side walls down to `down`."""
+    m = BL.setdefault(k.flag.name + '_far', S.Mat(k.flag.name + '_far', k.flag.f, avg=k.flag.avg, rough=0.9, spec=0.2)); m.dens = 0.6; k.flag.dens = 1.25; n = max(3, int(round(w / 1.05)))
+    b.quad((0, -1.30, z), (w, -1.30, z), (w, split, z), (0, split, z), k.flag); b.quad((0, split, z), (w, split, z), (w, back, z), (0, back, z), m)
+    for i in range(n): a = w * i / n; b.slab(a + (0.004 if i else -0.0), a + w / n - 0.004 * (i < n - 1), FRONT - 0.27, -1.30, z - 0.10, z + 0.06, k.trim, 0.022, '')
+    ht = 0.095 + (ph if pat else 0) + 0.17 + 0.20; crown(b, 0, w, FRONT, z - 0.10 - ht, k, pat, ph, 0.22, left=True, right=True); b.awall(0, w, down, z - 0.10, FRONT, list(holes), k.wall, 0.35, k.smooth); block_sides(b, 0, w, FRONT, back, down, z, k, left_holes)
+    if left_holes: left_windows(b, 0, back, FRONT, left_holes, k)
+    b.extras = dict(kind='roof', top=[[0.0, z], [float(w), z]], surf='concrete', wall=float(w))
+
+
+def behind(b, x0, x1, z, k, kind='star', h=0.80, y=1.12, **kw): return lace(b, x0, x1, y, z, k, kind, h, 0.13, **kw)      # parapet behind the riding line
+
+
+def terrace_8(lit=0.4):
+    """Roof terrace of 8 m: the bike rides along the front edge; behind the stone parapet the high summer bed, a vine pergola, a small room."""
+    b = MB('terrace_8', 31); k = K(31, 'honey', '#7a4a30', shut='#44809b', lit=lit); w = 8.0; F = FRONT; hs = [twin(b, 2.65, -3.45, 2.70, 2.0, F, k, frame='braid', n=3, fw=0.20)]
+    hs += [arched(b, 0.78, -3.30, 0.85, 1.75, F, k, ring='rope', grille=False, open_shut=k.shut), arched(b, 6.37, -3.30, 0.85, 1.75, F, k, ring='rope', grille=False, open_shut=k.shut)]; string(b, 0, w, F, -4.62, k, 'zig', 0.16)
+    balcony(b, 2.55, 5.45, -7.95, F, k, 0.92, 'iron', 3); hs += [arched(b, 3.45, -7.93, 1.10, 2.35, F, k, arch_pts, grille=False, sill_=False, open_shut=k.shut), arched(b, 0.90, -7.15, 0.90, 1.60, F, k), arched(b, 6.25, -7.15, 0.90, 1.60, F, k)]; string(b, 0, w, F, -8.75, k, None)
+    for x, i, f in ((2.85, 0, 0), (5.15, 4, 1)): tin_pot(b, x, F - 0.70, -7.95, k, i, 1.0, f)
+    lh = [(1.7, 2.5, -3.4, -1.9, 0.45, pointed_arch), (4.5, 5.3, -3.4, -1.9, 0.45, pointed_arch)]; deck(b, w, k, 0, 5.2, -10, hs, lh, 'palm', 0.22); behind(b, 0, w, 0, k, 'star', posts=2.0)
+    vine(b, [(7.72, F - 0.12, -10), (7.70, F - 0.12, -7.4), (7.55, F - 0.12, -5.2), (7.72, F - 0.14, -3.4), (7.60, F - 0.12, -1.5)], k, 120, 0.20, 0.16, 5, 0.05, 21, start=0.10, mass=12)
+    # summer room with a dome, bed, pergola
+    x0 = 4.75; rh = [arched(b, 5.05, 0.95, 0.80, 1.45, 2.7, k, arch_pts, grille=False, open_shut=k.shut), portal(b, 6.45, 0.02, 1.15, 2.35, 2.7, k, arch_pts, dw=0.86, dh=1.80, pat='rope', steps=0, deep=0.22, lamp=False, fw=0.09, fan='rosette')]; zc = crown(b, x0, w, 2.7, 2.72, k, None, 0, 0.18); block(b, x0, w, 2.7, 5.2, 0, 3.05, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); wall_parapet(b, x0, w, 2.72, zc - 0.01, k, 0.26); dome(b, 6.4, 4.0, 3.05, 1.1, k, 0.85)
+    roof_bed(b, 1.35, 3.6, 0, k, 1, 1.9, 1.35); hang_rug(b, 1.15, 2.10, 1.185, 0.80, k, 2, 0.74, sway=0.10); hang_rug(b, 5.2, 6.1, 1.185, 0.80, k, 3, 0.74, sway=0.10); jar(b, 5.05, 2.30, 0, k, 0.95); jar(b, 4.45, 2.55, 0, k, 0.70); clay_pot(b, 7.75, 2.35, 0, k, 1.1, 0)
+    for x, y in ((0.30, 1.9), (4.35, 1.9), (0.30, 4.9), (4.35, 4.9)): b.tube([(x, y, 0), (x, y, 2.45)], 0.04, k.pole, 6)
+    for y in (1.9, 4.9): b.tube([(0.1, y, 2.45), (4.6, y, 2.45)], 0.034, k.pole, 5)
+    for x in (0.3, 1.3, 2.3, 3.3, 4.35): b.tube([(x, 1.7, 2.50), (x, 5.1, 2.50)], 0.026, k.pole, 5)
+    vine(b, [(4.45, 1.95, 0), (4.40, 1.90, 1.4), (4.30, 1.95, 2.5), (3.0, 2.2, 2.58), (1.6, 2.1, 2.58), (0.3, 2.2, 2.55)], k, 170, 0.34, 0.17, 8, 0.045, 22, start=0.14, mass=12, mr=(0.38, 0.30, 0.09)); hang_lamp(b, 2.4, 3.0, 2.46, k, '#ffb04e', 1.2, 0.35, 2.2)
+    for i, x in enumerate((0.35, 2.75, 3.95, 7.45)): tin_pot(b, x, 1.185, 0.80, k, i, 0.72, (0, 1, 0, 3)[i], n=14)
+    pigeon(b, 6.75, 1.18, 0.80, 200, 1.1); pigeon(b, 7.02, 1.19, 0.80, 25, 1.1, False); return b
+
+
+def terrace_12(lit=0.4):
+    """Roof terrace of 12 m: behind the parapet a gallery with round arches and lit lamps, a domed room, washing in the wind."""
+    b = MB('terrace_12', 32); k = K(32, 'pale', '#2f6d94', shut='#3f86ab', lit=lit); w = 12.0; F = FRONT; hs = []; zf = -4.05; xa, xb = 3.75, 8.25
+    # front: loggia with three arches between two twin windows
+    hs.append(arcade(b, xa, xb, zf, zf + 1.85, -0.95, F, k, 3, dp=0.34)); ih = [(5.45, 6.55, zf, zf + 2.05, 0, None, 0.2), (4.05, 4.95, zf + 0.8, zf + 2.0, 0.40, arch_pts, 0.2), (7.05, 7.95, zf + 0.8, zf + 2.0, 0.40, arch_pts, 0.2)]; room(b, xa - 0.25, xb + 0.25, F + 0.34, F + 1.75, zf, -0.92, k, ih, k.wall); b.quad((xa, F, zf), (xb, F, zf), (xb, F + 0.34, zf), (xa, F + 0.34, zf), k.flag); leaves(b, 5.45, 6.55, zf, zf + 2.05, F + 1.89, k)
+    for x in (4.05, 7.05): lights(b, x, x + 0.9, zf + 0.8, zf + 1.6, F + 1.90, k, 0.40, arch_pts, rnd=0.05 if x < 5 else 0.6)
+    lace(b, xa + 0.02, xb - 0.02, F + 0.05, zf, k, 'clover', 0.74, 0.12, posts=1.55, finial=False); hang_lamp(b, 6.0, F + 0.95, -0.92, k, '#ffb861', 1.3, 0.55, 3.2); hang_rug(b, 4.05, 4.95, F + 0.11, zf + 0.74, k, 5, 0.62, sway=0.1)
+    for x in (0.95, 9.15): hs.append(twin(b, x, -3.45, 1.90, 2.0, F, k, frame='vine' if x < 5 else 'star', fw=0.20))
+    string(b, 0, w, F, zf - 0.52, k, 'net', 0.16)
+    for i, x in enumerate((0.95, 3.35, 5.55, 7.75, 10.15)): hs.append(arched(b, x, -7.35, 0.90, 1.70, F, k, arch_pts if i % 2 else pointed_arch, grille=i in (0, 4), open_shut=k.shut if i in (1, 3) else None, closed=i == 2))
+    string(b, 0, w, F, -8.75, k, None); vine(b, [(0.25, F - 0.12, -10), (0.28, F - 0.12, -7.6), (0.40, F - 0.12, -5.4), (0.32, F - 0.13, -3.2), (0.45, F - 0.12, -1.3)], k, 150, 0.20, 0.105, 0, 0.05, 23, start=0.10, mats=BOUG, share=(0.45, 0.30, 0.25), mass=17, mr=(0.24, 0.12, 0.24), mm=BMASS)
+    lh = [(1.7, 2.5, -3.4, -1.9, 0.45, pointed_arch), (4.5, 5.3, -3.4, -1.9, 0.45, pointed_arch)]; deck(b, w, k, 0, 5.4, -10, hs, lh, 'niche', 0.26); behind(b, 0, w, 0, k, 'clover', posts=2.4)
+    # behind the parapet: gallery left, domed room right, washing between
+    g1 = 5.9; hs = [arcade(b, 0.55, g1 - 0.55, 0.0, 1.95, 3.15, 2.6, k, 3)]; ih = [(2.45, 3.45, 0.0, 2.05, 0, None, 0.2), (0.9, 1.7, 0.8, 2.0, 0.40, arch_pts, 0.2), (4.2, 5.0, 0.8, 2.0, 0.40, arch_pts, 0.2)]; room(b, 0.30, g1 - 0.30, 2.94, 4.5, 0.0, 3.15, k, ih, k.wall); b.quad((0.55, 2.6, 0.004), (g1 - 0.55, 2.6, 0.004), (g1 - 0.55, 2.94, 0.004), (0.55, 2.94, 0.004), k.flag); leaves(b, 2.45, 3.45, 0, 2.05, 4.64, k)
+    for x in (0.9, 4.2): lights(b, x, x + 0.8, 0.8, 1.6, 4.65, k, 0.40, arch_pts, rnd=0.1 if x < 2 else 0.4)
+    zc = crown(b, 0, g1, 2.6, 3.15, k, 'braid', 0.18, 0.20); block(b, 0, g1, 2.6, 5.4, 0, 3.45, k, hs, [(0.9, 1.6, 1.0, 2.3, 0.35, arch_pts)]); lace(b, 0, g1, 2.62, zc - 0.01, k, 'arch', 0.60, posts=2.9, finial=False); hang_lamp(b, 2.95, 3.5, 3.15, k, '#ffb861', 1.3, 0.6, 3.2)
+    cushion(b, 1.35, 3.95, 0.40, 1.3, 0.7, 0.13, BL.setdefault('divan', S.cloth('divan', '#9c2f2a', '#e8c98a', 'band')), n=3); b.box(0.68, 2.02, 3.58, 4.32, 0, 0.40, k.smooth, 'bu'); jar(b, 5.0, 3.6, 0, k, 0.9)
+    x2 = 9.35; rh = [twin(b, 9.85, 0.75, 1.55, 1.55, 3.0, k, arch_pts, frame='net', fw=0.12, hooded=False)]; zd = crown(b, x2, w, 3.0, 2.60, k, None, 0, 0.18); block(b, x2, w, 3.0, 5.4, 0, 2.95, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); wall_parapet(b, x2, w, 3.02, zd - 0.01, k, 0.24); dome(b, 10.65, 4.3, 2.95, 1.15, k, 0.9); laundry(b, (5.95, 3.1, 1.95), (9.3, 3.1, 1.95), k, 17); laundry(b, (5.95, 4.2, 2.0), (9.3, 4.2, 2.0), k, 4); tank(b, 8.2, 4.95, 0, k, True)
+    hang_rug(b, 1.35, 2.25, 1.185, 0.80, k, 1, 0.74, sway=0.10); hang_rug(b, 8.6, 9.5, 1.185, 0.80, k, 4, 0.74, sway=0.10); jar(b, 9.0, 2.55, 0, k, 0.85); clay_pot(b, 6.35, 2.2, 0, k, 1.2, 1); clay_pot(b, 11.6, 2.5, 0, k, 1.1, 0)
+    for i, x in enumerate((0.35, 3.45, 5.95, 7.6, 10.4)): tin_pot(b, x, 1.185, 0.80, k, i, 0.72, (1, 0, 0, 3, 1)[i], n=14)
+    for x, a, c in ((4.6, 200, 1), (4.9, 20, 1), (11.1, 170, 0)): pigeon(b, x, 1.185, 0.80, a, 1.1, bool(c))
+    return b
+
+
+def arch_bridge_10(lit=0.6):
+    """Abbara: a house built across the lane. The bike rides over its roof; below, the lane runs through a pointed vault with ribs, a lamp, a door
+    and steps at its end. z = 0 is the lane, the riding line lies at 5.4 m."""
+    b = MB('arch_bridge_10', 33); k = K(33, 'honey', '#35759a', shut='#35759a', lit=lit); w, H_ = 10.0, 5.4; F = FRONT; x0, x1 = 3.0, 7.0; dp = 5.1; yb = F + dp; hs = [(x0, x1, 0.0, 3.35, 2.05, pointed_arch, dp)]; p = pointed_arch(x0, x1, 1.30, 2.05, nseg(4.0)); b.vouss(p, 0.36, F, 0.04, k.trim, 17, 0.05); m = 14
+    for yy in (F + 1.75, F + 3.45):                                            # ribs of the vault on short half pillars
+        q = [(x0, 0.0)] + list(p) + [(x1, 0.0)]; b.sweep(q, [(-0.20, 0), (-0.20, 0.30), (0, 0.30)], yy, k.trim, ends=False)
+        for a, c in ((x0, x0 + 0.26), (x1 - 0.26, x1)): b.slab(a, c, yy - 0.35, yy + 0.02, 1.18, 1.30, k.trim, 0.015, '')
+    c = 5.35; ih = [(c - 0.55, c + 0.55, 0.72, 2.75, 0, None, 0.25)]; b.awall(x0, x1, 0.0, 3.35, yb, ih, k.wall, 0.25, k.smooth); leaves(b, c - 0.55, c + 0.55, 0.72, 2.75, yb + 0.16, k); frame_rect(b, c - 0.55, c + 0.55, 0.72, 2.75, yb, k, 'vine', 0.16, 0.03, 0.03)
+    for i in range(4): b.slab(c - 1.05 - 0.0, c + 1.05, yb - 0.32 * (4 - i), yb, 0.18 * i, 0.18 * (i + 1), k.step, 0.015, 'b')
+    b.quad((x0 - 0.0, F - 0.5, 0.0), (x1, F - 0.5, 0.0), (x1, yb, 0.0), (x0, yb, 0.0), k.flag); b.box(x0, x1, F - 0.5, F, BASE, 0, k.big, 'btu'); hang_lamp(b, 5.0, F + 1.15, 3.28, k, '#ffb24e', 1.5, 0.75, 5.0); hang_lamp(b, 4.4, F + 4.3, 3.0, k, '#ffb24e', 1.2, 0.55, 3.4, 6)
+    jar(b, 3.45, F + 1.0, 0, k, 0.95); jar(b, 6.62, F + 2.4, 0, k, 0.8); b.slab(3.02, 3.42, F + 2.0, F + 3.1, 0, 0.42, k.step, 0.02, 'b'); cat(b, 3.24, F + 2.5, 0.42, -70); H.pot_plant(b, 6.35, F + 4.4, 0, k, 1.0, 0)
+    # piers: door left, wall fountain right
+    hs.append(portal(b, 0.75, 0.16, 1.45, 2.65, F, k, pat='braid', dw=0.98, dh=1.80, steps=1, fw=0.13, deep=0.36, lamp=False)); lantern(b, 2.62, F, 2.45, k); hs.append(wall_fountain(b, 7.78, 0.0, 1.35, 2.55, F, k)); lantern(b, 7.38, F, 2.45, k)
+    # room over the lane, cornice, roof
+    string(b, 0, w, F, 3.42 + 0.10, k, None)
+    for i, x in enumerate((0.95, 2.95, 4.62, 6.29, 8.29)): hs.append(arched(b, x, 3.84, 0.76, 0.82, F, k, arch_pts, rise=0.30, ring='vouss', grille=False, cols=2, open_shut=k.shut if i in (0, 4) else None))
+    deck(b, w, k, H_, 4.1, BASE, hs, [(1.9, 2.6, 3.85, 4.65, 0.28, arch_pts)], None, 0, 1.05); lace(b, 0, w, 3.85, H_, k, 'cross', 0.80, posts=2.4); b.box(-0.02, x0, F - 0.05, F, BASE, 0.30, k.big, 'b'); b.box(x1, w + 0.02, F - 0.05, F, BASE, 0.30, k.big, 'b')
+    for x, y, f in ((0.8, 3.3, 0), (1.35, 3.45, 1), (8.9, 3.3, 0)): clay_pot(b, x, y, H_, k, 1.1, f)
+    jar(b, 9.45, 3.2, H_, k, 0.9); hang_rug(b, 4.1, 5.1, 3.915, H_ + 0.80, k, 2, 0.74, sway=0.1); hang_rug(b, 6.0, 6.9, 3.915, H_ + 0.80, k, 1, 0.74, sway=0.1); [pigeon(b, x, 3.9, H_ + 0.80, a, 1.1, c) for x, a, c in ((2.4, 200, True), (2.75, 30, True), (7.9, 160, False))]
+    b.extras.update(kind='bridge', passage=[x0, x1, 3.35]); return b
+
+
+def stone_ramp():
+    """Kicker of stone slabs, 4 m long, 1.4 m high: a piece of an old stair bridge. The riding line follows the slabs exactly."""
+    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 9; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.12, 1.12; T = 0.13; c = 0.022; m = k.step2 = hewn('ramp_slab', 34, 0.35, OLD, joints=True, vary=0.26); m.dens = 1.5
+    for i in range(n):
+        (a, za), (e, ze) = P[i], P[i + 1]; r = (i * 0.37 + 0.11) % 1; q = lambda y, d: ((a, y, za - d), (e, y, ze - d)); j = [(y0, c), (y0 + c, 0)]
+        b.face(((a, y0 + c, za), (e, y0 + c, ze), (e, y1, ze), (a, y1, za)), m, ((0, 0), (1, 0), (1, 1), (0, 1)), r); b.face(((a, y0, za - c), (e, y0, ze - c), (e, y0 + c, ze), (a, y0 + c, za)), m, ((0, 0), (1, 0), (1, 0), (0, 0)), r); zb = lambda z: max(z - T, -0.05); b.face(((a, y0, zb(za)), (e, y0, zb(ze)), (e, y0, ze - c), (a, y0, za - c)), m, ((0, 0), (1, 0), (1, 0), (0, 0)), r); del q, j
+        if ze > T: b.face(((a, y0 + 0.08, zb(za)), (e, y0 + 0.08, zb(ze)), (e, y0, zb(ze)), (a, y0, zb(za))), m, rnd=r)
+    b.quad((L / 2, y0, h - T), (L / 2, y1, h - T), (L / 2, y1, h), (L / 2, y0, h), m, 0.3); xr = L / 2 - 0.07; yw = y0 + 0.07; ax0, ax1 = 0.72, 1.52; hole = (ax0, ax1, 0.0, 0.72, 0.40, arch_pts, 0.55); under = [(x, z - T) for x, z in P if z > T]; zf = lambda x: float(np.interp(x, [q[0] for q in P], [q[1] for q in P])) - T
+    xs = [q[0] for q in P if q[1] > T]; xl = float(np.interp(T, [q[1] for q in P], [q[0] for q in P]))
+    b.face([(xl, yw, -0.9), (ax0, yw, -0.9), (ax0, yw, zf(ax0))] + [(x, yw, zf(x)) for x in xs[::-1] if x < ax0 - 1e-6] + [(xl, yw, 0.0)], k.wall); b.face([(ax1, yw, -0.9), (xr, yw, -0.9), (xr, yw, zf(xr))] + [(x, yw, zf(x)) for x in xs[::-1] if ax1 + 1e-6 < x < xr] + [(ax1, yw, zf(ax1))], k.wall)
+    ar = arch_pts(ax0, ax1, 0.32, 0.40, 8); b.face([(ax0, yw, 0.32)] + [(q[0], yw, q[1]) for q in ar[1:]] + [(ax1, yw, zf(ax1))] + [(x, yw, zf(x)) for x in xs[::-1] if ax0 + 1e-6 < x < ax1 - 1e-6] + [(ax0, yw, zf(ax0))], k.wall); b.quad((ax0, yw, -0.9), (ax1, yw, -0.9), (ax1, yw, 0), (ax0, yw, 0), k.big); b.vouss(ar, 0.15, yw, 0.02, k.trim, 9, 0.02); dk = yw + 0.55; sid = b._sid()
+    for q0, q1 in zip([(ax0, 0.0)] + ar, ar + [(ax1, 0.0)]): b.quad((q0[0], dk, q0[1]), (q1[0], dk, q1[1]), (q1[0], yw, q1[1]), (q0[0], yw, q0[1]), k.smooth, smooth=sid)
+    b.face([(ax0, dk, 0), (ax1, dk, 0)] + [(q[0], dk, q[1]) for q in ar[::-1]], k.wall); b.quad((ax0, yw, 0), (ax1, yw, 0), (ax1, dk, 0), (ax0, dk, 0), k.flag); b.quad((xr, yw, -0.9), (xr, y1, -0.9), (xr, y1, h - T), (xr, yw, h - T), k.wall); jar(b, 1.18, yw + 0.30, 0, k, 0.5)
+    for i, (x, r_) in enumerate(((-0.62, 0.15), (0.45, 0.20), (1.78, 0.17), (-1.1, 0.10))): b.blob(x, yw - 0.10, 0.03, r_ * 1.2, r_, r_ * 0.7, k.trim, i + 3, 0.5, 7, 5); H.foliage(b, x + 0.22, yw - 0.07, 0.07, 0.14, k, 14, None)
+    b.extras = dict(kind='ramp', top=[list(q) for q in P], surf='cobble'); del hole, under; return b
+
+
+def wall_fountain(b, x, z, w, h, y, k):
+    """Street fountain in a pointed niche: carved slab with a brass spout, basin, a cup on a chain. → hole"""
+    rise = w * 0.60; zs = z + h - rise; p = pointed_arch(x, x + w, zs, rise, nseg(w)); d = 0.34; e = y + d; frame_arch(b, p, z, y, k, 'star', 0.15, 0.05); b.awall(x, x + w, z, z + h, e, [], k.wall); c = x + w / 2; b.band(x + 0.10, x + w - 0.10, z + 1.55, z + 1.85, e - 0.012, k.carve('vine', 0.30)); round_win(b, c, z + 2.12, 0.20, e, k, 'star'); b.slab(x + 0.16, x + w - 0.16, e - 0.05, e, z + 0.72, z + 1.45, k.trim, 0.02); b.disc(c, z + 1.10, 0.20, e - 0.05, k.carve('rosette', 0.40, 0.03, 2.2), 14, 0.004)
+    b.tube([(c, e - 0.05, z + 1.02), (c, e - 0.17, z + 1.02), (c, e - 0.19, z + 0.98)], [0.026, 0.022, 0.020], k.brass, 7); b.lathe([(0.012, 0), (0.024, 0.02), (0.008, 0.05), (0, 0.06)], k.brass, 6, c, e - 0.10, z + 1.04); wt = BL.setdefault('water', S.flat('water', '#6f98a0', 0.08, 0.1, spec=1.6, dirt=0)); b.tube([(c, e - 0.195, z + 0.98), (c, e - 0.20, z + 0.40)], [0.010, 0.014], BL.setdefault('spray', S.flat('spray', '#dfeef2', 0.2, 0.1, dirt=0, emit=0.25)), 5)
+    ya = y - 0.42; b.slab(x - 0.02, x + w + 0.02, ya, y + 0.02, z, z + 0.46, k.trim, 0.03, 'b'); b.box(x + 0.12, x + w - 0.12, ya + 0.12, y - 0.02, z + 0.462, z + 0.463, wt, 'fblru'); b.sweep([(x + 0.09, z + 0.12), (x + 0.09, z + 0.36), (x + w - 0.09, z + 0.36), (x + w - 0.09, z + 0.12)], [(-0.02, 0), (-0.02, 0.012), (0.012, 0.012), (0.012, 0)], ya, k.trim, closed=True); return (x, x + w, z, z + h, rise, pointed_arch, d)
+
+
+BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
+SIZE = {'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 2048), 'arch_bridge_10': (2048, 1024), 'stone_ramp': (512, 512)}
 SETS = {}
 MODELS = {**BUILD}
 
@@ -267,7 +373,7 @@ BK.visibility = VIS                                                    # finer t
 
 def weight(d):
     """Detail per triangle: carved work more, far right walls, roofs and deep foundations less."""
-    k = np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]; Z = d.V[d.tri][:, :, 2].mean(1); big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.where((d.fn[:, 0] > 0.8) & big, k * 0.6, k); k = np.where((d.fn[:, 2] > 0.8) & big & (Z > 3), k * 0.6, k); return np.where((Z < -0.15) & big, k * 0.75, k)
+    k = np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]; Z = d.V[d.tri][:, :, 2].mean(1); big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.where((d.fn[:, 0] > 0.8) & big, k * 0.6, k); k = np.where((d.fn[:, 2] > 0.8) & big & (Z > 3), k * 0.6, k); return np.where((Z < (-5.0 if d.extras.get('kind') == 'roof' else -0.15)) & big, k * 0.75, k)
 
 
 def save_cache(folder, ms):

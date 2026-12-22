@@ -3,7 +3,8 @@
 //   const audio = new AudioEngine({ base: 'assets/audio/' });
 //   await audio.unlock();                 from a click, tap or key press
 //   audio.setMusic('uludag'); audio.setAmbience('uludag');
-//   audio.update(dt, { speed, grounded, wheelsDown, surface, pedaling, braking, skid, compression, airTime, paused, slowmo, avalanche });
+//   audio.update(dt, { speed, grounded, wheelsDown, surface, pedaling, braking, skid, compression, airTime, paused, slowmo, avalanche, steps });
+//                                         steps: depth of a stair tread in metres while riding down stairs, else 0 or missing
 //   audio.play('gear');
 //
 // The music follows the game: setIntensity opens the drums and leads, slow motion slows it down (and tunes the rewards with
@@ -34,7 +35,7 @@ const db = (d) => Math.pow(10, d / 20), clamp = (x, a, b) => (x < a ? a : x > b 
 const TRIM = { master: db(2), music: db(1.5), ride: db(-9.8), sfx: 1, amb: db(8) };
 const CHANNELS = 26, SPARE = 14;                                      // one-shot voices; the spare ones let stolen voices fade out
 const GLIDE = 0.05;                                                  // time constant of tempo changes
-const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'gear', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
+const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'onDirt', 'onRoad', 'gear', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
 
 export class AudioEngine {
   // base: folder of the music; resolve(file) may return another URL (bundled builds); context: use this AudioContext (tests);
@@ -126,7 +127,7 @@ export class AudioEngine {
   update(dt, s) {
     if (!s) return; this.surface = s.surface || 'dirt'; if (!this.ready) return;
     try {
-      const q = this.q; q[0] = +s.speed || 0; q[1] = s.grounded ? 1 : 0; q[2] = s.wheelsDown === undefined ? q[1] * 2 : +s.wheelsDown || 0; const i = SURFACES.indexOf(this.surface); q[3] = i < 0 ? 0 : i; if (i < 0) this._warn('surface:' + this.surface, `no surface called "${this.surface}", using dirt`); q[4] = s.pedaling ? 1 : 0; q[5] = clamp(+s.braking || 0, 0, 1); q[6] = clamp(+s.skid || 0, 0, 1); q[7] = clamp(+s.compression || 0, 0, 1.5); q[8] = +s.airTime || 0; q[10] = clamp(+s.slowmo || 0, 0, 1); q[11] = clamp(+s.avalanche || 0, 0, 1); q[12] = this.beat = (this.beat + 1) % 65536;
+      const q = this.q; q[0] = +s.speed || 0; q[1] = s.grounded ? 1 : 0; q[2] = s.wheelsDown === undefined ? q[1] * 2 : +s.wheelsDown || 0; const i = SURFACES.indexOf(this.surface); q[3] = i < 0 ? 0 : i; if (i < 0) this._warn('surface:' + this.surface, `no surface called "${this.surface}", using dirt`); q[4] = s.pedaling ? 1 : 0; q[5] = clamp(+s.braking || 0, 0, 1); q[6] = clamp(+s.skid || 0, 0, 1); q[7] = clamp(+s.compression || 0, 0, 1.5); q[8] = +s.airTime || 0; q[10] = clamp(+s.slowmo || 0, 0, 1); q[11] = clamp(+s.avalanche || 0, 0, 1); q[12] = this.beat = (this.beat + 1) % 65536; q[13] = +s.steps || 0;
       let mute = s.paused || this.held; if (this.crashV !== null) { if (this.crashV !== this.crashV) this.crashV = q[0]; if (q[0] === this.crashV) mute = true; else this.crashV = null; }     // after a crash the rider is a rag doll and the bike state stands still
       q[9] = mute ? 1 : 0; this.sm = q[10];
       if (this.synth) for (let k = 0; k < q.length; k++) this.synth.in[k] = q[k]; else if (this.params) for (let k = 0; k < q.length; k++) if (q[k] !== this.sent[k]) { this.params[k].value = q[k]; this.sent[k] = q[k]; }
@@ -165,7 +166,7 @@ export class AudioEngine {
     this._voice(name, bufs[k], rate, gain * (d.key || d.vary === 0 ? 1 : 0.9 + 0.2 * Math.random()), clamp(+pan || 0, -1, 1), d.rev, this.sfxIn, d.max, d.key ? rate / this._rate() : 0, wait);
     if (d.duck && gain > 0.3) this._duck(d.duck); if (layer) return;
     if (d.with) this._play(d.with[0], gain * d.with[1], 1, pan, true);
-    if (name === 'land' || name === 'landHard' || name === 'landPerfect') { const g = GROUND[this.surface]; if (g) this._play(g, gain * (name === 'landHard' ? 1.25 : 0.8), 1, pan, true); if (name === 'landHard' && (!g || g === 'onSnow')) this._play('spray', gain * 0.8, 0.85, pan, true); }
+    if (name === 'land' || name === 'landHard' || name === 'landPerfect') { const g = GROUND[this.surface]; if (g) this._play(g, gain * (name === 'landHard' ? 1.25 : 0.8), 1, pan, true); if (name === 'landHard' && (g === 'onDirt' || g === 'onSnow')) this._play('spray', gain * 0.8, 0.85, pan, true); }
   }
   // Rewards follow the music: they start on its root, gears climb its scale
   _tuned(name, rate, now) {
@@ -220,7 +221,7 @@ export class AudioEngine {
   }
 
   // ---- baking ------------------------------------------------------------------------------------------------------------
-  _bakeAll() { const names = [...FIRST, ...Object.keys(SFX).filter((n) => !FIRST.includes(n))]; for (let v = 0; v < 4; v++) for (const n of names) if (v < SFX[n].n) this._bake('sfx', n, v, (b) => { const l = this.bank.get(n) || []; l.push(b); this.bank.set(n, l); }); }
+  _bakeAll() { const names = [...FIRST, ...Object.keys(SFX).filter((n) => !FIRST.includes(n))]; for (let v = 0, m = Math.max(...names.map((n) => SFX[n].n)); v < m; v++) for (const n of names) if (v < SFX[n].n) this._bake('sfx', n, v, (b) => { const l = this.bank.get(n) || []; l.push(b); this.bank.set(n, l); }); }
   _hurry(name) { const i = this.queue.findIndex((j) => j.kind === 'sfx' && j.name === name); if (i > 0) this.queue.unshift(...this.queue.splice(i, 1)); }
   _bake(kind, name, v, done) {
     const job = { id: ++this.jobId, kind, name, v, rate: kind === 'space' ? this.ctx.sampleRate : RATE, done };

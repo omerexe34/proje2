@@ -32,7 +32,7 @@ def clump(name, A, key, seed, W, n_in=3, n_out=5, spread=0.11, lean=(0.05, 0.42)
 
 
 # ------------------------------------------------------------------------------------------------------------------- ferns
-def patch(name, A, key, seed, W=0.70, up=5, ring=6, R=0.15, tint=0.05):
+def patch(name, A, key, seed, W=0.70, up=5, ring=6, R=0.13, tint=0.05):
     """Tussock of meadow: a few upright strips crossing at all angles, closed off by a ring of low ones that lean outwards
     (seen from above they cover the feet of the others and the ground)."""
     r = np.random.default_rng(seed); G = []; a0, a1 = r.uniform(0, 6, 2)
@@ -164,10 +164,10 @@ def thistle(name, A):
 def props_of(name, at):
     G, F, S = (lambda: at('LEAF_grass')), (lambda: at('LEAF_flower')), (lambda: at('LEAF_shrub')); HALF = ((0.0, 0.62), (0.38, 1.0))
     return {
-        'grass_a': lambda: [patch(name, G(), 'grass_a', 1, 0.74)],
-        'grass_b': lambda: [patch(name, G(), 'grass_b', 2, 0.70)],
-        'grass_dry_a': lambda: [patch(name, G(), 'grass_dry_a', 3, 0.74)],
-        'grass_dry_b': lambda: [patch(name, G(), 'grass_dry_b', 4, 0.70)],
+        'grass_a': lambda: [patch(name, G(), 'grass_a', 1, 0.64)],
+        'grass_b': lambda: [patch(name, G(), 'grass_b', 2, 0.62)],
+        'grass_dry_a': lambda: [patch(name, G(), 'grass_dry_a', 3, 0.64)],
+        'grass_dry_b': lambda: [patch(name, G(), 'grass_dry_b', 4, 0.62)],
         'flowers_yellow': lambda: [clump(name, F(), 'flowers_yellow', 5, 0.54, 3, 5, 0.12, (0.08, 0.42), (1.0, 0.80))],
         'flowers_white': lambda: [clump(name, F(), 'flowers_white', 6, 0.56, 3, 5, 0.13, (0.08, 0.48), (1.0, 0.82))],
         'flowers_purple': lambda: [clump(name, F(), 'flowers_purple', 7, 0.48, 3, 5, 0.11, (0.06, 0.34), (1.0, 0.80))],

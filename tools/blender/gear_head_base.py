@@ -42,7 +42,7 @@ def gait_rows(ang):
     for i in range(1, len(rows)): rows[i] = (np.maximum(rows[i][0], rows[i - 1][0] + 1.6), rows[i][1])                 # rolls that meet are squeezed, they never cross
     top, o1 = rows[-1]
     for y in (-113, -104, -91, -74, -55, -41, -32.5, -25, -16, -7): t = np.clip((y - (-119)) / 119.0, 0, 1); rows.append((top * (1 - t) + (hem - 0.0) * t, o1 * (1 - t) ** 4))
-    return rows + [(hem - 5.2, 0.2 + o), (hem - 2.4, 1.5 + o), (hem, 0.12 + o)], hem
+    return rows + [(hem - 5.2, 0.2 + o), (hem - 2.4, 1.5 + o), (hem + 0.3, -1.3 + o)], hem
 
 
 _env = []

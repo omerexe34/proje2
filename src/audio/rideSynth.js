@@ -1,13 +1,14 @@
-// Real-time synthesis of everything that sounds continuously while riding: tyres on ten kinds of ground, tread buzz,
+// Real-time synthesis of everything that sounds continuously while riding: tyres on thirteen kinds of ground, stairs, tread buzz,
 // freehub, chain, brakes, skids, wind, suspension and the avalanche. One class, no allocations while running.
 //
 // It runs in three places with the same code: as an AudioWorkletProcessor ('ride-synth', registered at the bottom), as
 // the main-thread fallback through a ScriptProcessorNode, and offline in tests. This file must stay free of imports,
 // because worklet modules cannot rely on them everywhere.
 
-export const SURFACES = ['dirt', 'grass', 'rock', 'wood', 'sand', 'snow', 'ice', 'cobble', 'metal', 'tile'];
+export const SURFACES = ['dirt', 'grass', 'rock', 'wood', 'sand', 'snow', 'ice', 'cobble', 'metal', 'tile', 'asphalt', 'concrete', 'stone'];
+// steps: depth of a stair tread in metres while the bike rides down stairs, else 0.
 // 'tick' has to change with every update: when it stands still for 0.4 s (no more updates) the synth fades out by itself.
-export const RIDE_PARAMS = ['speed', 'grounded', 'wheels', 'surface', 'pedaling', 'braking', 'skid', 'compression', 'airTime', 'paused', 'slowmo', 'avalanche', 'tick'];
+export const RIDE_PARAMS = ['speed', 'grounded', 'wheels', 'surface', 'pedaling', 'braking', 'skid', 'compression', 'airTime', 'paused', 'slowmo', 'avalanche', 'tick', 'steps'];
 
 // Columns of the surface table: LV overall level, RL RF rumble level and pitch, ML MF MQ middle noise band, HL HF high noise
 // band, GR GF GT GL loose grains (per metre, pitch, ring time in ms, level), KN tread buzz, BD BF BT BL regular bumps (spacing in
@@ -26,6 +27,9 @@ const TABLE = {
   cobble: [0.84, 0.75, 150, 0.32, 540, 0.8, 0.080, 3000, 5, 2100, 3.0, 0.45, 0.20, 0.115, 180, 28, 1.00, 0.95, 900, 0.9, 0.80, 780, 0.35, 2.2, 0.60],
   metal:  [0.84, 0.32, 210, 0.18, 950, 1.2, 0.120, 4600, 3, 3100, 16., 0.34, 0.45, 0.060, 430, 62, 0.55, 0.45, 1300, 1.4, 0.60, 1150, 0.55, 4.5, 0.35],
   tile:   [0.80, 0.42, 180, 0.24, 820, 1.0, 0.130, 4200, 6, 2900, 9.0, 0.46, 0.20, 0.230, 930, 42, 0.95, 0.75, 1250, 1.2, 0.75, 900, 0.40, 2.8, 0.45],
+  asphalt:[0.80, 0.42, 120, 0.30, 980, 0.6, 0.170, 3300, 3, 3600, 1.4, 0.16, 0.62, 2.900, 120, 40, 0.16, 0.20, 1000, 0.9, 0.60, 860, 0.85, 7.0, 0.35],
+  concrete:[0.80, 0.42, 150, 0.28, 720, 0.7, 0.120, 3000, 2, 3000, 2.0, 0.14, 0.50, 1.500, 150, 38, 0.62, 0.26, 950, 0.9, 0.62, 900, 0.75, 8.0, 0.30],
+  stone:  [0.82, 0.50, 165, 0.30, 640, 0.8, 0.095, 3200, 3, 2400, 2.5, 0.24, 0.40, 0.620, 185, 32, 0.90, 0.45, 950, 0.9, 0.72, 820, 0.50, 4.0, 0.45],
 };
 const LOG = new Uint8Array(N); for (const i of [RF, MF, HF, GF, BD, BF, SF, TF]) LOG[i] = 1;      // columns that glide on a logarithmic scale
 
@@ -53,7 +57,7 @@ export class RideSynth {
     this.fRum = F(); this.fRum2 = F(); this.fMid = F(); this.fHiL = F(); this.fHiR = F(); this.fKnob = F(); this.fBr = F(); this.fSkL = F(); this.fSkR = F(); this.fSus = F(); this.fDr = F(); this.fRat = F();
     this.fWl = F(); this.fWr = F(); this.fWl2 = F(); this.fWr2 = F(); this.fWh = F(); this.fAv = F(); this.fAv2 = F(); this.fAv3 = F(); this.fOL = F(); this.fOR = F(); this.fHL = F(); this.fHR = F(); this.fHL.set(52, 0.7); this.fHR.set(52, 0.7);
     this.gr = [R(), R(), R(), R()]; this.e1 = [R(), R()]; this.e2 = [R(), R()]; this.rq = new Float64Array(6).fill(-1); this.ra = new Float64Array(6); this.b1 = [R(), R()]; this.b2 = [R(), R()]; this.hub = [R(), R(), R(), R()]; this.ch = [R(), R(), R()]; this.av = [R(), R()];
-    this.v = this.wv = this.gnd = this.air = this.brk = this.skd = this.sm = this.ava = this.sus = this.live = this.ped = this.whl = this.squeal = this.pc = 0;                   // smoothed controls
+    this.v = this.wv = this.gnd = this.air = this.brk = this.skd = this.sm = this.ava = this.sus = this.live = this.ped = this.whl = this.squeal = this.pc = this.st = this.slF = this.slR = 0; this.sd = 0.4;                   // smoothed controls
     this.hubPh = this.hubN = this.hubT = this.kPh = this.bPh = this.rot = this.sqPh = this.skPh = this.drPh = this.tPh = this.pPh = this.ed = this.en1 = this.en2 = this.hot = 0; this.p0 = this.p1 = 0.5;                                                       // phases
     this.kA = this.kJ = this.b1v = this.b2v = 1; this.pfB = 100; this.gi = this.gx = this.gs = this.b1n = this.b2n = this.chQ = this.chT = this.am = this.am2 = this.t0 = this.t1 = this.tick = this.stale = this.dt = 0;
   }
@@ -81,25 +85,25 @@ export class RideSynth {
     // rear wheel speed: follows the ground, keeps spinning in the air, stops quickly when braked there
     if (onGround) this.wv += (V * (1 - Math.min(1, p[6] * p[5] * 1.2)) - this.wv) * this.k(0.05); else this.wv += (0 - this.wv) * this.k(p[5] > 0.4 ? 0.12 : 9);
     const dc = Math.min(1, Math.abs(p[7] - this.pc) / dt * 0.0045); this.pc += (p[7] - this.pc) * this.k(0.02); this.sus += (dc - this.sus) * this.k(dc > this.sus ? 0.012 : 0.07);
-    const T = this.tab[Math.max(0, Math.min(9, p[3] | 0))], ks = this.k(0.045);
+    const T = this.tab[Math.max(0, Math.min(this.tab.length - 1, p[3] | 0))], ks = this.k(0.045), st = this.st += ((p[13] > 0.05 ? 1 : 0) - this.st) * this.k(p[13] > 0.05 ? 0.02 : 0.05); if (p[13] > 0.05) this.sd = Math.max(0.15, Math.min(1.5, p[13]));
     for (let i = 0; i < N; i++) c[i] = LOG[i] ? c[i] * Math.pow(T[i] / c[i], ks) : c[i] + (T[i] - c[i]) * ks;
     for (let i = 0; i < 8; i++) { if (this.rnd() > 1 - 2 * dt * (2.2 + i * 1.7)) this.lfoT[i] = this.rnd(); lf[i] += (this.lfoT[i] - lf[i]) * this.k(0.12 / (1 + i * 0.35)); }
     // the trail changes every few metres: hard-packed and quiet, then loose and rough
     const rate = pf * v; this.pPh += rate * dt / 4.5; if (this.pPh >= 1) { this.pPh -= Math.floor(this.pPh); this.p0 = this.p1; this.p1 = 0.5 + 0.5 * this.rnd(); } const pu = this.pPh, pat = this.p0 + (this.p1 - this.p0) * pu * pu * (3 - 2 * pu);
     // roots, stones and ruts: the front wheel meets them first, the rear wheel one wheelbase later
-    let a1 = 0, a2 = 0; const step = this.gnd > 0.5 && v > 0.4 ? rate * dt : 0, gE = 0.95 * c[EL] * this.gnd * Math.min(1.2, 0.22 + v / 13) * (1 + 1.2 * this.sus);
+    let a1 = 0, a2 = 0; const step = this.gnd > 0.5 && v > 0.4 ? rate * dt : 0, gE = 0.95 * c[EL] * (1 - 0.8 * st) * this.gnd * Math.min(1.2, 0.22 + v / 13) * (1 + 1.2 * this.sus);
     if (step) {
       for (let i = 0; i < 6; i++) if (this.rq[i] >= 0 && (this.rq[i] -= step) < 0) a2 = Math.max(a2, this.ra[i] * gE);
       if ((this.ed -= step) <= 0) { const u = 0.5 + 0.5 * this.rnd(), e = (0.22 + 0.5 * u * u + 0.6 * u * u * u * u * u * u) * (0.6 + 0.6 * pat); this.ed = c[ED] * (0.3 - 0.72 * Math.log(0.501 + 0.499 * this.rnd())); a1 = e * gE; let k = 0; for (let i = 1; i < 6; i++) if (this.rq[i] < this.rq[k]) k = i; this.rq[k] = WHEELBASE; this.ra[k] = e * (0.75 + 0.35 * this.rnd()); if (e > 0.62 && c[RO] > 0.1) { this.chQ = 2 + (u * 2 | 0); this.chT = sr * 0.02; } }
       if (a1) { const f = 1 + 0.22 * this.rnd(); this.e1[0].tune(Math.max(92, c[BF] * 1.05) * pf * f, 46); this.e1[1].tune(c[MF] * 0.95 * pf * f, 26); } if (a2) { const f = 0.94 + 0.2 * this.rnd(); this.e2[0].tune(Math.max(88, c[BF]) * pf * f, 50); this.e2[1].tune(c[MF] * 0.85 * pf * f, 28); }
     }
-    const i1 = a1 ? at + ((0.5 + 0.5 * this.rnd()) * n | 0) : -1, i2 = a2 ? at + ((0.5 + 0.5 * this.rnd()) * n | 0) : -1, eD = Math.exp(-6.9 / (0.075 * sr));
+    const i1 = a1 ? at + ((0.5 + 0.5 * this.rnd()) * n | 0) : -1, i2 = a2 ? at + ((0.5 + 0.5 * this.rnd()) * n | 0) : -1, eD = Math.exp(-6.9 / (0.075 * sr)), sD = Math.exp(-6.9 / (0.034 * sr));
     // ---------------------------------------------------------------- levels
     const gnd = this.gnd * c[LV], roll = gnd * Math.min(1, this.whl * 0.62) * Math.min(1.15, Math.pow(v / 11, 0.72)), tone = 0.66 + 0.05 * Math.min(18, v), on = v > 0.25 ? 1 : v * 4, two = Math.min(1, this.whl * 0.6);
-    const gRum = 1.08 * c[RL] * roll * (0.5 + 0.7 * pat), gMid = 0.98 * c[ML] * roll * (0.42 + 0.9 * pat), gHi = 0.52 * c[HL] * roll * (0.7 + 0.03 * v) * (0.5 + 0.75 * pat), gKnob = 0.34 * c[KN] * gnd * two * Math.min(1, v / 7) * on;
-    const pG = c[GR] * rate / sr * (0.35 + 1.3 * pat), gGr = 0.62 * c[GL] * gnd * Math.min(1, 0.35 + v / 14) * on, gB = 0.42 * c[BL] * gnd * Math.min(1, 0.25 + v / 10) * on;
+    const bed = 1 - 0.3 * st, gRum = 1.08 * bed * c[RL] * roll * (0.5 + 0.7 * pat), gMid = 0.98 * bed * c[ML] * roll * (0.42 + 0.9 * pat), gHi = 0.52 * bed * c[HL] * roll * (0.7 + 0.03 * v) * (0.5 + 0.75 * pat), gKnob = 0.34 * c[KN] * (1 - st) * gnd * two * Math.min(1, v / 7) * on;
+    const pG = c[GR] * rate / sr * (0.35 + 1.3 * pat), gGr = 0.62 * c[GL] * gnd * Math.min(1, 0.35 + v / 14) * on, gB = 0.42 * (c[BL] + (2.15 - c[BL]) * st) * gnd * Math.min(1, 0.25 + v / 10) * on;
     const coast = Math.max(0, 1 - this.ped * 1.6) * Math.min(1, this.wv / 0.8), gHub = 0.30 * coast * (0.52 + 0.55 * this.air) * (0.72 + 0.28 * Math.min(1, this.wv / 9));
-    const chR = this.gnd * c[RO] * Math.min(14, 0.9 * v) * (0.6 + 0.4 * lf[3]) * pf / sr, gCh = 0.26 * Math.min(1, 0.3 + v / 14), gRat = 0.055 * this.gnd * c[RO] * Math.min(1, v / 12);
+    const ro = c[RO] + (1.35 - c[RO]) * st, chR = this.gnd * ro * Math.min(14, 0.9 * v) * (0.6 + 0.4 * lf[3]) * pf / sr, gCh = 0.26 * Math.min(1, 0.3 + v / 14), gRat = 0.055 * this.gnd * ro * Math.min(1, v / 12);
     const w = Math.min(1.35, v / 18), wind = Math.min(1.7, Math.pow(w, 1.8) * (1 + 0.75 * this.air)), gWl = 0.36 * wind * (1 + 0.45 * lf[0]), gWr = 0.36 * wind * (1 + 0.45 * lf[1]), gWh = 0.12 * wind * w * (1 + 0.8 * lf[2]);
     const gBr = 0.09 * this.brk * this.gnd * Math.min(1, v / 4), sq = this.brk > 0.35 && v > 0.6 && lf[4] > -0.15 ? this.brk * this.gnd * Math.exp(-((v - 4.5) * (v - 4.5)) / 40) : 0; this.squeal += (sq - this.squeal) * this.k(sq ? 0.09 : 0.05);
     const gSk = 0.62 * this.skd * c[SL] * this.gnd * Math.min(1, 0.25 + v / 8), gSq = 0.08 * c[TL] * this.skd * this.gnd * Math.min(1, v / 4), gSu = 0.34 * this.sus, gDr = 0.045 * this.ped * Math.min(1, 0.4 + v / 12) * (1 - this.air * 0.5), gAv = this.ava * (0.35 + 0.65 * this.ava);
@@ -110,9 +114,9 @@ export class RideSynth {
     this.fWl.set((170 + 26 * v) * pf, 0.6); this.fWr.set((182 + 27 * v) * pf, 0.6); this.fWl2.set((380 + 38 * v) * (1 + 0.25 * lf[0]) * pf, 0.75); this.fWr2.set((410 + 39 * v) * (1 + 0.25 * lf[1]) * pf, 0.75); this.fWh.set((900 + 50 * v) * (1 + 0.12 * lf[2]) * pf, 4);
     if (gAv > 1e-4) { this.fAv.set(88 * (1 + 0.2 * lf[1]) * pf, 0.8); this.fAv2.set(230 * (1 + 0.3 * lf[2]) * pf, 0.7); this.fAv3.set((700 + 900 * this.ava) * pf, 0.5); }
     const lpF = 17000 * Math.pow(0.18, sm); this.fOL.set(lpF, 0.7); this.fOR.set(lpF, 0.7);
-    this.pfB = c[BF] * pf; this.ring(this.b1, this.b1v, 2.27, c[BT]); this.ring(this.b2, this.b2v, 2.62, c[BT]);
+    const bMs = c[BT] + (34 - c[BT]) * st; this.pfB = c[BF] * Math.pow(158 / c[BF], st) * pf; this.ring(this.b1, this.b1v, 2.27, bMs); this.ring(this.b2, this.b2v, 2.62, bMs);
     // ---------------------------------------------------------------- samples
-    const live = this.live, hubInc = (1 - 0.86 * sm) * this.wv / WHEEL * RATCHET / sr, kInc = kf / sr, bD = Math.max(0.03, c[BD]), bInc = rate / bD / sr, bOff = (WHEELBASE / bD) % 1, rotInc = pf * this.wv / WHEEL * 6 / sr, drInc = pf * (46 + 2.2 * Math.min(12, v)) / sr;
+    const live = this.live, hubInc = (1 - 0.86 * sm) * this.wv / WHEEL * RATCHET / sr, kInc = kf / sr, bD = st > 0.5 ? this.sd : Math.max(0.03, c[BD]), bInc = rate / bD / sr, bOff = st > 0.5 ? 0.29 : (WHEELBASE / bD) % 1, rotInc = pf * this.wv / WHEEL * 6 / sr, drInc = pf * (46 + 2.2 * Math.min(12, v)) / sr;
     const sqInc = (1180 + 60 * lf[6]) * pf / sr, skInc = c[TF] * pf * (1 + 0.05 * lf[7]) / sr, tInc = rate / 0.24 / sr, gF = c[GF], gT = c[GT], rolling = this.gnd > 0.001 && v > 0.05;
     const [g0, g1, g2, g3] = this.gr;
     for (let i = at, e = at + n; i < e; i++) {
@@ -122,8 +126,8 @@ export class RideSynth {
       if (rolling) {
         this.tPh += tInc; if (this.tPh >= 1) { this.tPh -= Math.floor(this.tPh); this.t0 = this.t1; this.t1 = n2 * Math.abs(n1); }      // unevenness of the ground, tied to distance
         const uf = this.tPh, un = this.t0 + (this.t1 - this.t0) * uf * uf * (3 - 2 * uf), rough = 1 + 0.95 * un;
-        m += (this.fRum.lp(n1) * rough + this.fRum2.lp(n2) * 0.7 * tex2) * gRum + (this.fMid.bp(n1) * (gMid * tex * (1 + 0.5 * un) + (this.en1 + this.en2) * 2.3));
-        const gh = gHi * tex + (this.en1 + this.en2) * 0.30; l += this.fHiL.bp(n2) * gh; r += this.fHiR.bp(n3) * gh;
+        m += (this.fRum.lp(n1) * rough + this.fRum2.lp(n2) * 0.7 * tex2) * gRum + (this.fMid.bp(n1) * (gMid * tex * (1 + 0.5 * un) + (this.en1 + this.en2) * 2.3 + (this.slF + this.slR) * 1.9));
+        const gh = gHi * tex + (this.en1 + this.en2) * 0.30 + (this.slF + this.slR) * 0.62; this.slF *= sD; this.slR *= sD; l += this.fHiL.bp(n2) * gh; r += this.fHiR.bp(n3) * gh;
         const o1 = i === i1 ? a1 : 0, o2 = i === i2 ? a2 : 0; if (o1) { this.en1 = o1; this.hot = 0.13 * sr; } if (o2) { this.en2 = o2; this.hot = 0.13 * sr; } this.en1 *= eD; this.en2 *= eD;
         if (this.hot > 0) { this.hot--; const w1 = this.e1[0].tick(o1) + this.e1[1].tick(o1) * 0.8, w2 = this.e2[0].tick(o2) + this.e2[1].tick(o2) * 0.8; l += w1 * 0.75 + w2 * 1.15; r += w1 * 1.15 + w2 * 0.75; }
         // loose grains: gravel, leaves, crunching snow
@@ -136,7 +140,7 @@ export class RideSynth {
         // regular bumps: planks, cobbles, grids, roof tiles; the rear wheel follows the front one
         const b0 = this.bPh; let x1 = 0, x2 = 0; this.bPh += bInc; if (this.bPh >= 1) { this.bPh -= Math.floor(this.bPh); x1 = gB * (0.62 + 0.5 * n2); }
         if ((this.bPh + bOff) % 1 < (b0 + bOff) % 1) x2 = gB * (0.55 + 0.5 * n3);
-        if (x1) { this.b1n = x1 * 0.5; this.b1v = 1 + 0.13 * n3; this.ring(this.b1, this.b1v, 2.27, c[BT]); } if (x2) { this.b2n = x2 * 0.5; this.b2v = 0.95 + 0.13 * n2; this.ring(this.b2, this.b2v, 2.62, c[BT]); }            // no two planks, stones or tiles ring alike
+        if (x1) { this.b1n = x1 * 0.5; this.b1v = 1 + 0.13 * n3; this.ring(this.b1, this.b1v, 2.27, bMs); if (st > 0.05) this.slF = x1 * st; } if (x2) { this.b2n = x2 * 0.5; this.b2v = 0.95 + 0.13 * n2; this.ring(this.b2, this.b2v, 2.62, bMs); if (st > 0.05) this.slR = x2 * st; }            // no two planks, stones or tiles ring alike
         this.b1n *= 0.985; this.b2n *= 0.985;
         const f1 = this.b1[0].tick(x1) + this.b1[1].tick(x1) * 0.55 + n1 * this.b1n * 0.35, f2 = this.b2[0].tick(x2) + this.b2[1].tick(x2) * 0.55 + n2 * this.b2n * 0.35; l += f1 * 0.7 + f2; r += f1 + f2 * 0.7;
         // chain: slaps in clusters, plus a light rattle

@@ -134,21 +134,21 @@ def race_fullface(H, G, number='07'):
     from rider_a_native import poly
     P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; ay = np.abs(y); h = np.zeros(n); shell, peak = G.on('shell'), G.on('peak'); out = H.volume(P) - H.relief(P)
     skin = shell; w = poly(x, z, H.WING); j = poly(x, z, H.JAW); side = ay > .045; port = poly(x, z, H.PORT)
-    # cranium: base colour, broad centre stripe over the ridge, thin companions
-    top = skin & (z > .0465) & ~(side & (w < .001)); r = ay - (.0245 - .045 * np.clip(x, 0, .2) + .05 * np.clip(-x - .02, 0, .14)); L.put(1, top * cov(r, aa)); L.put(2, top * band(r, .0030, .0068, aa)); L.put(3, top * band(r, .0092, .0106, aa))
     # wing: dark, white pinstripe inside, yellow hairline outside
-    L.put(1, skin * side * cov(w, aa)); L.put(2, skin * side * band(w, -.0052, -.0024, aa)); L.put(3, skin * side * band(w, .0030, .0044, aa))
+    L.put(1, skin * (ay > .028) * cov(w, aa)); L.put(2, skin * (ay > .028) * band(w, -.0052, -.0024, aa)); L.put(3, skin * (ay > .028) * band(w, .0030, .0044, aa))
+    # cranium: broad centre stripe over the ridge with thin companions, running over the ends of the wings
+    top = skin & (z > .0465); r = ay - (.0245 - .045 * np.clip(x, 0, .2) + .05 * np.clip(-x - .02, 0, .14)); L.put(0, top * cov(r - .0128, aa)); L.put(1, top * cov(r, aa)); L.put(2, top * band(r, .0030, .0068, aa)); L.put(3, top * band(r, .0092, .0106, aa))
     # jaw blade on the sides, dark centre block on the chin
-    tr = ay - (.042 + .22 * np.maximum(-.050 - z, 0)); front = skin & (x > .09); jw = skin & ~(front & (tr < .0052)); L.put(1, jw * cov(j, aa)); L.put(2, jw * band(j, -.0062, -.0030, aa)); L.put(3, jw * band(j, .0026, .0040, aa))
+    tr = ay - (.042 + .22 * np.maximum(-.050 - z, 0)); front = skin & (x > .09) & (z < 0); jw = skin & ~(front & (tr < .0052)); L.put(1, jw * cov(j, aa)); L.put(2, jw * band(j, -.0062, -.0030, aa)); L.put(3, jw * band(j, .0026, .0040, aa))
     L.put(1, front * cov(tr, aa)); L.put(2, front * band(tr, .0016, .0044, aa) * (z < -.050)); L.put(1, skin * cov(port - .0085, aa))                 # … and the lip round the eye port
     # lettering: wing front (reads forwards on both sides), number between the rear vents, crew name on the jaw
     sg = np.where(y < 0, 1.0, -1.0); t = text('KEÇİ'); H_ = .0205; cx = .002; L.put(2, skin * side * cov(t.sdf(sg * (x - cx) / H_ + t.width / 2, (z - .0765 + .05 * (x - cx)) / H_ + .5) * H_, aa))
     t = text(number, slant=.12); H_ = .0215; L.put(2, skin * (x < 0) * cov(t.sdf(-y / H_ + t.width / 2, (z + .0500) / H_) * H_, aa) * (ay < .03))
     t = text('DİK İNİŞ'); H_ = .0125; L.put(2, skin * (x > .02) * side * cov(t.sdf(sg * (x - .086) / H_ + t.width / 2, (z + .1035 + .02 * (x - .086)) / H_ + .5) * H_, aa))
     # peak: centre panel that widens towards the tip, stripes, dark underside and edges
-    zc = H.peak_height(x, ay); up = peak & (z - zc > .0006); r = ay - (.0135 - .035 * (x - .10)); pw = np.interp(x, H.PW[:7, 0], H.PW[:7, 1]); L.put(1, (peak & ~up) * 1.0); e = -poly(x, y, H.PEAK)
+    zc = H.peak_height(x, ay); up = peak; r = ay - (.0135 - .035 * (x - .10)); pw = np.interp(x, H.PW[:7, 0], H.PW[:7, 1]); e = -poly(x, y, H.PEAK)
     b_ = r - .0035 - .20 * np.maximum(x - .135, 0); L.put(1, up * cov(b_, aa)); L.put(2, up * band(b_, .0022, .0056, aa)); L.put(1, up * cov(e - .0042, aa)); L.put(2, up * band(e, .0058, .0080, aa) * (x > .15))
-    g = np.min([poly(x, z, o) for o in H.GILLS], 0); L.put(2, skin * side * band(g, .0026, .0042, aa))                                           # outlined ear slots
+    L.put(0, front * band(poly(y, z, H.MOUTH), .0036, .0056, aa))                                                                                  # thin frame around the mouth vent
     L.put(1, G.on('liner', 'wells', 'trim', 'under', 'screw') * 1.0)
     ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = L.w[:, 1]; q = np.where(peak, x, np.arctan2(y, x) * .12); v = np.where(peak, y, z); tw = ((np.floor((q + v) / .0032) + np.floor((q - v) / .0032)) % 2)                                   # carbon twill under the lacquer of the dark panels
     rough = np.where(skin | up, .24 + .10 * tw * dark, .55); rough = np.where(G.on('liner'), .97, rough); rough = np.where(G.on('wells', 'trim'), .8, rough); rough = np.where(G.on('screw'), .38, rough)
@@ -158,8 +158,8 @@ def race_fullface(H, G, number='07'):
 
 def race_goggles(g, G, strap_len, crew='DİK İNİŞ'):
     """Strap coordinates: metres along the strap from the left buckle round the back to the right one, and -1..1 across."""
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; h = np.zeros(n); fr, st = G.on('frame'), G.on('strap'); a, z, q = g.wrap(P); aa_ = np.abs(a); from rider_a_native import poly
-    D = poly(a, z, g.LENS); L.put(2, fr * 1.0); L.put(1, fr * cov(q + .0068, .0008)); L.put(1, fr * cov(.0815 - aa_, aa)); L.put(3, fr * band(aa_, .0790, .0802, aa)); L.put(1, fr * cov(D - .0012, aa)); L.put(0, fr * band(aa_, .0560, .0660, aa) * (D > .0025) * (q > -.0068)); L.put(1, G.on('foam') * 1.0)
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; h = np.zeros(n); fr, st, bk = G.on('frame'), G.on('strap'), G.on('buckle'); a, z, q = g.wrap(P); aa_ = np.abs(a); from rider_a_native import poly
+    D = poly(a, z, g.LENS); L.put(2, fr * 1.0); L.put(1, fr * cov(q + .0068, .0008)); L.put(1, fr * cov(.0815 - aa_, aa)); L.put(3, fr * band(aa_, .0790, .0802, aa)); L.put(1, fr * cov(D - .0012, aa)); L.put(0, fr * band(aa_, .0560, .0660, aa) * (D > .0025) * (q > -.0068)); L.put(1, G.on('foam', 'buckle') * 1.0); L.put(0, bk * cov(np.hypot((aa_ - .0985) / .0080, (z - .008) / .0200) - .62, .10))
     dm, _ = dimples(a, z, .0046, .0010, .0003); h += G.on('foam') * dm; rough = np.where(fr, .42, .95)
     c = G.coord('strap', n); s, v = c[:, 0], c[:, 1]; w = .0205; e = (1 - np.abs(v)) * w; L.put(1, st * 1.0); L.put(0, st * cov(.0044 - e, aa) * cov(e - .0078, aa) * 1); L.put(2, st * band(e, .0088, .0098, aa))
     k = s + v * w * .55; per = .0135; f = np.abs(((k / per) % 1) - .5) * per; txt = np.zeros(n)

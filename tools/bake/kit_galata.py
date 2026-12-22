@@ -699,6 +699,36 @@ def roof_terrace_11():
     tree_pot(b, 0.85, 1.75, 0, k, 1.12, 'olive'); tree_pot(b, 10.35, 1.85, 0, k, 1.05, 'lemon'); tin(b, 9.95, 1.40, 0, k, 1.0, 2); tin(b, 1.40, 1.45, 0, k, 0.95, 3); jar(b, 7.55, 4.30, 0, k.terra, 1.0, 1); cat(b, 8.95, 1.45, 0, S.flat('cat_orange', '#c98445', 0.9, vary=0.25, dirt=0), 200, 1.15); return done(b, [[0, 0], [w, 0]], 'tile')
 
 
+def _cloth2(b, f, nu, nv, m, uvs=(1, 1), t=0.004):
+    """Hanging cloth: f(u, v) → point; front and back lie 8 mm apart, so they never flicker."""
+    b.sheet(lambda u, v: np.asarray(f(u, v), float) - (0, t, 0), nu, nv, m, uvs=uvs); b.sheet(lambda u, v: np.asarray(f(1 - u, v), float) + (0, t, 0), nu, nv, m, uvs=uvs)
+
+
+def washing(b, p, q, k, items, seed=0, sag=0.05, fill=0.93):
+    """Washing line from p to q. items: 'shirt', 'trousers', 'sheet', 'towel', 'socks', 'dress' in order from left to right; every
+    piece has folds, pegs and its own cloth."""
+    r = np.random.default_rng(seed); p, q = np.array(p, float), np.array(q, float); L = np.linalg.norm(q - p); d = (q - p) / L; pt = lambda s_: p + d * s_ - np.array([0, 0, sag * 4 * (s_ / L) * (1 - s_ / L)]); b.tube([pt(L * i / 10) for i in range(11)], 0.006, k.white, 3)
+    C1 = [S.cloth('wa_white', '#efece2', '#d9d6cc', 'plain'), S.cloth('wa_blue', '#5d86b4', '#4f77a4', 'plain'), S.cloth('wa_red', '#b9473c', '#efe4d0', 'stripe', 9), S.cloth('wa_yel', '#dbb052', '#cda143', 'plain'), S.cloth('wa_strip', '#e6e1d4', '#7795b0', 'stripe', 11), S.cloth('wa_green', '#7f9f7c', '#e6e0cd', 'check', 8), S.cloth('wa_rose', '#cf8f8a', '#c17f7b', 'plain')]
+    W_ = {'shirt': 0.56, 'trousers': 0.42, 'sheet': 1.15, 'towel': 0.55, 'socks': 0.42, 'dress': 0.50}; tot = sum(W_[i] for i in items); gap = max(0.03, (L * fill - tot) / max(1, len(items))); s0 = (L - tot - gap * (len(items) - 1)) / 2; last = -1
+
+    def peg(s_): c = pt(s_); b.box(c[0] - 0.008, c[0] + 0.008, c[1] - 0.014, c[1] + 0.014, c[2] - 0.045, c[2] + 0.022, k.woodh, 'bu')
+    for it in items:
+        w = W_[it]; j = int(r.integers(len(C1))); j = (j + 1) % len(C1) if j == last else j; last = j; m = C1[j]; ph = r.random() * 6; ripple = lambda x, v, a=0.035: a * (1 - v) ** 0.7 * math.sin(x * 13 + ph) + 0.02 * math.sin(v * 5 + ph)
+        P_ = lambda x, h_, v: pt(s0 + x) + np.array([0, ripple(x, v), -h_]); zz = lambda H_: (lambda u, v, x0=0.0, x1=w: P_(x0 + (x1 - x0) * u, H_ * (1 - v), v))
+        if it in ('sheet', 'towel'): H_ = (0.95 if it == 'sheet' else 0.80) + 0.12 * r.random(); _cloth2(b, zz(H_), 8 if it == 'sheet' else 5, 4, m); [peg(s0 + w * i) for i in ((0.06, 0.5, 0.94) if it == 'sheet' else (0.12, 0.88))]
+        elif it == 'shirt':
+            H_ = 0.66; _cloth2(b, lambda u, v: P_(0.10 + 0.36 * (u * (1.0 - 0.04 * v) + 0.02 * v), H_ * (1 - v), v), 5, 4, m); [peg(s0 + x) for x in (0.13, 0.43)]
+            for sd in (-1, 1):
+                a, e = (0.105, -0.03) if sd < 0 else (0.455, 0.59); n0, n1 = P_(a, 0.0, 1), P_(a, 0.20, 0.8); t0, t1 = P_(e, 0.40, 0.4), P_(e - 0.13 * sd, 0.46, 0.3); o = np.array([0, 0.006, 0]); b.face([x - o for x in ([t0, t1, n1, n0] if sd < 0 else [n1, t1, t0, n0])], m, [(0, 0), (0.3, 0), (0.3, 1), (0, 1)]); b.face([x + o for x in ([n0, n1, t1, t0] if sd < 0 else [n0, t0, t1, n1])], m, [(0, 1), (0.3, 1), (0.3, 0), (0, 0)])
+        elif it == 'trousers':
+            _cloth2(b, lambda u, v: P_(0.03 + 0.36 * u, 0.24 * (1 - v), v), 4, 2, m); [peg(s0 + x) for x in (0.07, 0.35)]
+            for x0, x1, e0, e1 in ((0.03, 0.205, 0.00, 0.15), (0.215, 0.39, 0.27, 0.42)): _cloth2(b, lambda u, v: P_((e0 + (x0 - e0) * v) + ((e1 - e0) + ((x1 - x0) - (e1 - e0)) * v) * u, 0.24 + 0.62 * (1 - v), 0.7 * v), 2, 3, m)
+        elif it == 'dress': _cloth2(b, lambda u, v: P_(0.25 + (u - 0.5) * (0.24 + 0.30 * (1 - v) ** 1.3), 0.95 * (1 - v), v), 6, 5, m); [peg(s0 + x) for x in (0.16, 0.34)]
+        else:
+            for i in range(3): x = 0.06 + 0.14 * i; _cloth2(b, lambda u, v: P_(x + 0.08 * u + 0.05 * max(0, 0.35 - v), 0.25 * (1 - v), v), 1, 3, m); peg(s0 + x + 0.04)
+        s0 += w + gap
+
+
 def tile_field(b, x0, z0, x1, z1, y0, y1, m, pitch=0.21, depth=0.055, caps=None):
     """Rows of round clay tiles that run down a slope along x; the crest of one row lies exactly at y = 0 on the line (x0, z0) … (x1, z1)."""
     sid = b._sid(); prof = [(-0.5, -1.0), (-0.36, -0.66), (-0.22, -0.20), (0.0, 0.0), (0.22, -0.20), (0.36, -0.66), (0.5, -1.0)]; i0, i1 = math.ceil(y0 / pitch - 0.5), math.floor(y1 / pitch + 0.5)
@@ -837,11 +867,11 @@ def roof_step_9():
     # behind the line, left: parapet, washing line, water butt, herbs
     b.box(0, xa, BACK - 0.24, BACK, -0.05, 0.95, k.para, 'bu'); slabs(b, -0.05, xa, BACK - 0.29, BACK + 0.03, 0.95, 1.02, k.cope); b.box(0, 0.24, 1.12, BACK - 0.24, -0.05, 0.89, k.para, 'bu'); slabs_y(b, -0.04, 0.28, 1.08, BACK - 0.29, 0.89, 0.96, k.cope)
     for x in (0.42, 3.22): pole(b, x, 2.30, 0, 2.05, k, 0.026); b.box(x - 0.02, x + 0.02, 2.0, 2.6, 1.98, 2.02, k.iron)
-    with b.moving(wind=lambda p: 0.75 * min(1.0, max(0.0, 1.92 - p[2]))): H.laundry(b, (0.42, 2.06, 2.0), (3.22, 2.06, 2.0), k, 8, sag=0.05); H.laundry(b, (0.42, 2.54, 2.0), (3.22, 2.54, 2.0), k, 3, sag=0.05)
+    with b.moving(wind=lambda p: 0.75 * min(1.0, max(0.0, 1.92 - p[2]))): washing(b, (0.42, 2.06, 2.0), (3.22, 2.06, 2.0), k, ('shirt', 'towel', 'trousers', 'socks', 'shirt'), 4); washing(b, (0.42, 2.54, 2.0), (3.22, 2.54, 2.0), k, ('sheet', 'dress', 'towel'), 7)
     jar(b, 0.72, 3.9, 0, k.terra, 1.05, 2); jar(b, 1.25, 4.25, 0, k.terra, 0.95, 1); tin(b, 0.55, 1.45, 0, k, 1.0, 0); tin(b, 0.86, 1.36, 0, k, 0.9, 2); tin(b, 1.12, 1.48, 0, k, 0.95, 3); lantern(b, 2.6, 4.66, 1.05, k, 1.2, 1.5); tree_pot(b, 2.55, 3.95, 0, k, 0.95, 'lemon')
     # behind the line, right: the glass studio (a real room behind iron bars)
     a, c, y0, y1, h, z = 6.15, 8.85, 2.15, BACK - 0.05, 2.15, up; wl = S.plaster('r94_in', '#eadfc6', 0.25, 'brick', 4, tint=False, peel=0.0); fl = S.wood('r94_fl', '#9a6f45', 'u', 0.14, 0.2, 4); ir = S.metal('r94_iron', '#39464a', 0.2, 2, gloss=0.5)
-    b.quad((a, y0, z + 0.012), (c, y0, z + 0.012), (c, y1, z + 0.012), (a, y1, z + 0.012), fl, 0.5); b.quad((a, y1, z), (c, y1, z), (c, y1, z + h + 0.75), (a, y1, z + h + 0.75), wl); b.face([(a + 0.02, y0, z), (a + 0.02, y1, z), (a + 0.02, y1, z + h + 0.75), (a + 0.02, y0, z + h)][::-1], wl); b.face([(c - 0.02, y0, z), (c - 0.02, y1, z), (c - 0.02, y1, z + h + 0.75), (c - 0.02, y0, z + h)], wl)
+    b.quad((a, y0, z + 0.012), (c, y0, z + 0.012), (c, y1, z + 0.012), (a, y1, z + 0.012), fl, 0.5); b.quad((a, y1, z), (c, y1, z), (c, y1, z + h + 0.75), (a, y1, z + h + 0.75), wl); b.face([(a + 0.02, y0, z), (a + 0.02, y1, z), (a + 0.02, y1, z + h + 0.75), (a + 0.02, y0, z + h)], wl); b.face([(c - 0.02, y0, z), (c - 0.02, y1, z), (c - 0.02, y1, z + h + 0.75), (c - 0.02, y0, z + h)][::-1], wl); b.face([(c, y0, z), (c, y1, z), (c, y1, z + h + 0.75), (c, y0, z + h)], k.para)
     with b.at(x=a, y=y1, rot=-90): b.face([(0, 0, z - 0.02), (y1 - y0, 0, z - 0.02), (y1 - y0, 0, z + h), (0, 0, z + h + 0.75)], k.para)
     b.box(a - 0.03, c + 0.03, y0 - 0.06, y0 + 0.03, z, z + 0.42, k.para, 'bu'); b.bevbox(a - 0.06, c + 0.06, y0 - 0.10, y0 + 0.04, z + 0.42, z + 0.47, k.cope, 0.012, 'b'); n = 6
     for i in range(n + 1): x = a + (c - a) * i / n; r = 0.030 if i in (0, 3, n) else 0.015; b.box(x - r, x + r, y0 - 0.03, y0 + 0.02, z + 0.46, z + h, ir, 'btu'); b.face([(x - r, y0 - 0.02, z + h + 0.03), (x + r, y0 - 0.02, z + h + 0.03), (x + r, y1, z + h + 0.78), (x - r, y1, z + h + 0.78)], ir); b.face([(x - r, y0 - 0.02, z + h - 0.02), (x - r, y1, z + h + 0.73), (x - r, y1, z + h + 0.78), (x - r, y0 - 0.02, z + h + 0.03)][::-1], ir)

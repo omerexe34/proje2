@@ -193,3 +193,29 @@ def smooth_map(img, P, N, ok, isl, sig_p, sig_l, steps):
                 for c in range(C): b[y, x, c] = acc[c] / tw
         a, b = b, a; sig_l = sig_l * 0.6
     return a
+
+
+@nb.njit(parallel=True, cache=True)
+def despeckle(img, ok, isl, k=1.15):
+    """Single bright specks (a ray that met a lamp by chance) go down to the third brightest of their 24 neighbours. Used for models
+    with lamps of their own. img: 3 light, corner, edge, then the directional light map."""
+    H, W, C = img.shape; o = img.copy()
+    for y in nb.prange(H):
+        for x in range(W):
+            if not ok[y, x]: continue
+            l0 = img[y, x, 0] + img[y, x, 1] + img[y, x, 2]; m0 = -1.0; m1 = -1.0; m2 = -1.0
+            for j in range(-2, 3):
+                yy = y + j
+                if yy < 0 or yy >= H: continue
+                for i in range(-2, 3):
+                    xx = x + i
+                    if xx < 0 or xx >= W or (i == 0 and j == 0) or not ok[yy, xx] or isl[yy, xx] != isl[y, x]: continue
+                    l = img[yy, xx, 0] + img[yy, xx, 1] + img[yy, xx, 2]
+                    if l > m0: m2 = m1; m1 = m0; m0 = l
+                    elif l > m1: m2 = m1; m1 = l
+                    elif l > m2: m2 = l
+            if m2 > 0 and l0 > m2 * k:
+                f = m2 * k / l0
+                for c in range(C):
+                    if c < 3 or c > 4: o[y, x, c] = img[y, x, c] * f
+    return o

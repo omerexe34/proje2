@@ -54,6 +54,7 @@ def fine_rest(which):
     J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance)); return D, W, X, quad_normals(X, D.f.Q)
 
 
+def unit(a): return a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-20)
 def tri(Q): return np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
 
 
@@ -193,8 +194,7 @@ def head_place(J, F): c = empties(R_, J, F)['headCenter'][1]; return lambda q: {
 def helmet(size=1024):
     from rider_a_helmet import FullFace; from rider_a_gear import Gear, Piece; import rider_a_kit as K
     J, E, F, b = base(); H = FullFace(); skull = mesh(lambda P: np.minimum(ellipsoid(P, (-.010, 0, -.010), (.096, .074, .112)), capsule(P, (-.012, 0, -.06), (-.05, 0, -.22), .052)), V(-.13, -.10, -.24), V(.12, .10, .13), .008)
-    pk = H.peak_mesh(); Np = vnormals(*pk); up = Np[pk[1]][:, :, 2].mean(1) > -.5; skin, wells, trim = H.shell_mesh(); G = Gear([Piece('shell', H.skin, H.BOX, .0030, **skin, N=vnormals(skin['V'], skin['T']), reach=.0036, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012, cull=False), Piece('wells', **wells, tone=.22, dens=.32, cull=False), Piece('trim', **trim, tone=.55, dens=.32), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1][up], N=Np, reach=.0012, dirs=[(0, 0, 1)], small=.06), Piece('under', V=pk[0], T=pk[1][~up], N=Np, dens=.36, dirs=[(0, 0, -1)], small=.06), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1),
-              Piece('liner', H.liner, H.BOX, .0034, 900, tone=.10, dens=.30, reach=.003, dirs=6)], size, [skull], log=log, name='helmet', aod=.045)
+    pk = H.peak_mesh(); Np = vnormals(*pk); f = pk[0][pk[1]]; up = unit(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]))[:, 2] > .3; skin, wells, trim, inner = H.shell_mesh(); G = Gear([Piece('shell', H.skin, H.BOX, .0030, **skin, N=vnormals(skin['V'], skin['T']), reach=.0036, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012, cull=False), Piece('wells', **wells, tone=.22, dens=.32, cull=False), Piece('trim', **trim, tone=.55, dens=.32, cull=False), Piece('liner', **inner, tone=.10, dens=.25, cull=False), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1][up], N=Np, reach=.0012, dirs=[(0, 0, 1)], small=.06, cull=False), Piece('under', V=pk[0], T=pk[1][~up], N=Np, dens=.40, dirs=[(0, 0, -1)], small=.06, cull=False), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1)], size, [skull], log=log, name='helmet', aod=.045)
     L, h, rough, metal = K.race_fullface(H, G, R_.number); q, _ = G.prim('PAINT_Helmet'); q = rigid(head_place(J, F)(q), {'head': 1}); put('part_helmet', dict(name='PAINT_Helmet', node='Helmet', prims=[q], img=G.images(L, h, rough, metal), nq=92)); log('helmet done', len(q['T']), 'triangles')
 
 
@@ -203,7 +203,7 @@ def goggles(size=1024):
     J, E, F, b = base(); H = FullFace(); g = Goggles(); S, ang = strap(H, g, n=46, rows=5); r_, n_ = S.shape[:2]; out = np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1); W_ = np.concatenate([[S[0] - out * .0020 + [0, 0, .0012]], S, [S[-1] - out * .0020 - [0, 0, .0012]]]); r_ += 2
     d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S[r_ // 2 - 1], axis=0), axis=1))]); vv = np.concatenate([[-1.02], np.linspace(-1, 1, r_ - 2), [1.02]]); C = np.stack(np.broadcast_arrays(d[None], vv[:, None]), -1).reshape(-1, 2); I = np.arange(r_ * n_).reshape(r_, n_); Vs = W_.reshape(-1, 3)
     T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3)]); seam_ = [(I[i, n_ // 2], I[i + 1, n_ // 2]) for i in range(r_ - 1)]
-    G = Gear([Piece('frame', g.frame, g.BOX, .0013, 1050, sym=True, reach=.0012, dens=1.35, dirs=6, small=.03), Piece('strap', V=Vs, T=T, N=vnormals(Vs, T), coord=C, seams=seam_), Piece('foam', g.foam, g.BOX, .0024, 260, tone=.12, dens=.4, reach=.0015, dirs=4)], size, [mesh(H.shell, *H.BOX, .0045), mesh(H.liner, *H.BOX, .006), lens(g)[:2]], log=log, name='goggles', aod=.03)
+    fr, bu, fo = g.meshes(); G = Gear([Piece('frame', **fr, dens=1.35, cull=False), Piece('buckle', **bu, cull=False), Piece('strap', V=Vs, T=T, N=vnormals(Vs, T), coord=C, seams=seam_), Piece('foam', **fo, tone=.12, dens=.4, cull=False)], size, [mesh(H.shell, *H.BOX, .0045), mesh(H.liner, *H.BOX, .006), lens(g)[:2]], log=log, name='goggles', aod=.03)
     L, h, rough = K.race_goggles(g, G, d[-1]); q, _ = G.prim('PAINT_Goggles'); at = head_place(J, F); q = rigid(at(q), {'head': 1}); X, T, N, az = lens(g, 40, (0, .45, .80, .95, 1.0)); t = step(-.034, .052, az[:, 1])[:, None]
     lo, mi, hi = V(1.0, .42, .10), V(.55, .12, .42), V(.05, .22, .70); c = np.where(t < .5, lo + (mi - lo) * t * 2, mi + (hi - mi) * (t * 2 - 1)); e = np.array([0, .45, .80, .95, 1.0]); c = c * .62; lq = rigid(at(dict(V=X, N=N, T=T, UV=None, COL=np.column_stack([c, 0 * t]), mat='M_Lens', opt=dict(rough=.07, metal=.95))), {'head': 1})
     put('part_goggles', dict(name='PAINT_Goggles', node='Goggles', prims=[q], img=G.images(L, h, rough))); put('part_lens', dict(name='M_Lens', node='Lens', prims=[lq])); log('goggles done', len(q['T']) + len(T), 'triangles')

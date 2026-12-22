@@ -226,7 +226,7 @@ def forestfloor(draft=False, compose=False):
 
     o = cached('forestfloor', compose, build); litter, moss_c, is_soil = sat(o['mask'][..., 0]) + sat(o['mask'][..., 1]), sat(o['mask'][..., 2]), sat(o['aux'][..., 0]); h = o['h']
     ao = sat(cv.blur(o['ao'], .0016) * .55 + cv.ao(h, .05, 12, 7) * .45); humus = ramp(cv.spectral(30, 1.8, 10, 300), [(-2, '#2f2117'), (0, '#443122'), (2, '#5c4430')]) * mix(np.ones(3, F), np.array([.85, 1.1, .8], F), moss * .7)
-    col = (o['col'] + humus * is_soil[..., None]) * np.array([1.40, 1.42, 1.40], F)
+    col = (o['col'] + humus * is_soil[..., None]) * np.array([1.60, 1.74, 2.36], F)
     rough = sat(.96 - .10 * sat(o['mask'][..., 1]) - .02 * moss_c)
     nm = o['nor']; soft = tk.nrm(cv.blur(nm, .0035)); nm = tk.nrm(mix(nm, soft, sat(moss_c * .55 + .2)))
     tk.finish('forestfloor', cv, h, col, rough, normal=tk.flatten(nm, .75), ao=ao ** .85, cavity=.68, sharpen=.2)

@@ -88,16 +88,27 @@ const _f = new THREE.Vector3();
 
 // Collectible gears: spinning cog wheels with a soft halo
 export function gearGeometry() {
-  const s = new THREE.Shape(), T = 12; for (let i = 0; i < T; i++) { const a = i / T * TAU, w = TAU / T; const p = (r, q) => [Math.cos(a + w * q) * r, Math.sin(a + w * q) * r]; for (const [r, q] of [[0.205, 0.0], [0.205, 0.22], [0.265, 0.34], [0.265, 0.60], [0.205, 0.72]]) { const [x, y] = p(r, q); i === 0 && q === 0 ? s.moveTo(x, y) : s.lineTo(x, y); } } s.closePath();
-  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, h = new THREE.Path(); h.absellipse(Math.cos(a) * 0.125, Math.sin(a) * 0.125, 0.042, 0.042, 0, TAU, true); s.holes.push(h); } const c = new THREE.Path(); c.absellipse(0, 0, 0.045, 0.045, 0, TAU, true); s.holes.push(c);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -0.0175); g.computeVertexNormals(); return g;
+  const s = new THREE.Shape(), T = 10; for (let i = 0; i < T; i++) { const a = i / T * TAU, w = TAU / T; const p = (r, q) => [Math.cos(a + w * q) * r, Math.sin(a + w * q) * r]; for (const [r, q] of [[0.202, 0.0], [0.202, 0.16], [0.262, 0.30], [0.262, 0.66], [0.202, 0.80]]) { const [x, y] = p(r, q); i === 0 && q === 0 ? s.moveTo(x, y) : s.lineTo(x, y); } } s.closePath();
+  const ring = new THREE.Path(); ring.absellipse(0, 0, 0.115, 0.115, 0, TAU, true); s.holes.push(ring);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.050, bevelEnabled: true, bevelThickness: 0.020, bevelSize: 0.020, bevelSegments: 3, curveSegments: 14 }); g.translate(0, 0, -0.025); g.computeVertexNormals(); return g;
 }
+// Gears to collect: polished gold with a light of its own (looks the same on every map), a glint that runs over it, and a soft glow behind
 export class Pickups {
   constructor(world, track) {
-    this.track = track; const n = track.gears.length; this.mat = new THREE.MeshStandardMaterial({ color: '#ffb52e', metalness: 0.85, roughness: 0.28, emissive: '#ff8a00', emissiveIntensity: 0.55 }); this.mesh = new THREE.InstancedMesh(gearGeometry(), this.mat, Math.max(1, Math.min(n, 160))); this.mesh.frustumCulled = false; this.mesh.castShadow = true; world.scene.add(this.mesh); this.pop = new Map(); this.t = 0; this.halo = null; this.world = world;
+    this.track = track; this.world = world; this.t = 0; this.max = Math.max(1, Math.min(track.gears.length, 60)); const uni = { ...U, uT: { value: 0 } };
+    this.mat = new THREE.ShaderMaterial({ fog: false, toneMapped: false, uniforms: uni, vertexShader: `varying vec3 vN, vP; varying float vK;
+      void main(){ vec4 w = instanceMatrix * vec4( position, 1.0 ); vN = mat3( viewMatrix ) * mat3( instanceMatrix ) * normal; vP = position; vK = instanceMatrix[3].x; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `varying vec3 vN, vP; varying float vK; uniform float uTime;
+      void main(){ vec3 n = normalize( vN ); if( ! gl_FrontFacing ) n = - n; float r = length( vP.xy ), u = n.y * 0.62 + n.x * - 0.30 + 0.22 + vP.y * 1.5 * step( 0.6, n.z ), h = smoothstep( - 0.75, 0.05, u ), s = smoothstep( 0.02, 0.62, u );
+        vec3 c = mix( vec3( 0.42, 0.17, 0.02 ), vec3( 0.93, 0.56, 0.06 ), h ); c = mix( c, vec3( 1.0, 0.86, 0.34 ), s ); c = mix( c, vec3( 1.0, 0.98, 0.86 ), smoothstep( 0.70, 0.92, u ) ); c += vec3( 0.30, 0.20, 0.05 ) * pow( 1.0 - abs( n.z ), 3.0 );
+        c *= 1.0 - 0.38 * smoothstep( 0.010, 0.003, abs( r - 0.168 ) ) * step( 0.6, n.z ); float g = fract( ( vP.x + vP.y ) * 0.9 - uTime * 0.55 + vK * 0.07 ); c += vec3( 1.0, 0.95, 0.7 ) * 0.55 * smoothstep( 0.07, 0.0, abs( g - 0.5 ) ) * step( 0.6, n.z );
+        gl_FragColor = vec4( c, 1.0 ); }` });
+    this.mesh = new THREE.InstancedMesh(gearGeometry(), this.mat, this.max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+    this.halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: uni, vertexShader: `varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; vec4 v = viewMatrix * vec4( instanceMatrix[3].xyz, 1.0 ); v.xy += position.xy; v.z -= 0.15; gl_Position = projectionMatrix * v; }`, fragmentShader: `varying vec2 vU; void main(){ float r = length( vU ), a = pow( max( 0.0, 1.0 - r ), 2.2 ); gl_FragColor = vec4( vec3( 1.0, 0.72, 0.22 ) * a * 0.42, 1.0 ); }` }), this.max); this.halo.frustumCulled = false; this.halo.renderOrder = 70; world.scene.add(this.mesh, this.halo);
   }
   update(dt, taken, camX) {
-    this.t += dt; const G = this.track.gears; let k = 0; const m = _mm, max = this.mesh.instanceMatrix.count; for (let i = 0; i < G.length && k < max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; const a = this.t * 2.2 + i * 0.5; m.makeRotationY(a); m.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), 0); this.mesh.setMatrixAt(k++, m); } this.mesh.count = k; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.visible = k > 0;
+    this.t += dt; const G = this.track.gears; let k = 0; for (let i = 0; i < G.length && k < this.max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; _mm.makeRotationY(0.55 * Math.sin(this.t * 1.9 + i * 0.55)); _mm.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), 0); this.mesh.setMatrixAt(k, _mm); this.halo.setMatrixAt(k++, _mm); }
+    for (const m of [this.mesh, this.halo]) { m.count = k; m.instanceMatrix.needsUpdate = true; m.visible = k > 0; }
   }
 }
 const _mm = new THREE.Matrix4();

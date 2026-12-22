@@ -14,7 +14,7 @@ from look import ROOT, Look, lin, tone, untone  # noqa: E402,F401
 from shape import B, Mesh  # noqa: E402,F401
 from surf import Q, mix  # noqa: E402
 from atlas import Texels, eyes, spread, unwrap, visibility  # noqa: E402
-from trace import EPS, Scene, fork, lamp_arrays, light, reflect, smooth_map  # noqa: E402
+from trace import EPS, Scene, fork, lamp_arrays, light, reflect, smooth_map, despeckle  # noqa: E402
 import glb as G  # noqa: E402
 
 EYE = np.array([(-7, -15, 4.6), (4, -15, 4.6)], np.float32)
@@ -87,6 +87,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     sun, amb, ao, back, *G = light(sc, look, q.P, q.N, q.NG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
     if w.any(): p, tf = sc.hit(q.P[w] + q.NG[w] * 0.05, np.broadcast_to(np.array((0, 0, 1), np.float32), (int(w.sum()), 3))); up[w] = np.where(p >= 0, tf, 99)
     edge = _edges(sc, q, seed); bad = back > 0.30; ok = np.zeros(W * H, bool); ok[q.ix[~bad]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None], edge[:, None], *G])); isl = q.image(q.isl.astype(np.float32), -1); PI, NI = q.image(q.P), q.image(q.N); px = float(np.median(q.px))
+    if n_sky and sc.lights is not None: img = despeckle(img, ok, isl)          # lamps of the model: no bright specks
     if n_sky: img = smooth_map(img, PI, NI, ok, isl, max(0.10, 5 * px), 0.55, np.array([1, 2, 1]))
     if bad.any(): img = _mend(img, ok, q.image(np.ones(len(q.P))) > 0)
     f = img.reshape(W * H, -1)[q.ix]; amb, ao, edge = f[:, :3], np.clip((f[:, 3] - 0.06) * 1.5, 0, 1), np.clip(f[:, 4] * 1.6, 0, 1); t.append(time.time())
@@ -99,7 +100,9 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
         k = np.nonzero(soft > 0)[0]; bk = np.clip(-(q.NG[k] @ L), 0, 1); th = sc.shade(q.P[k] - q.NG[k] * EPS * 2, np.broadcast_to(L, (len(k), 3))); rgb[k] += s['c'][k] * look.sun / math.pi * (bk * th * soft[k] * 1.3)[:, None]
     ts = time.time(); spec = np.array([x.spec for x in d.mats], np.float32)[q.mat]; coat = np.array([x.coat for x in d.mats], np.float32)[q.mat]; k = np.nonzero((s['rough'] < 0.62) | (coat > 0))[0]
     if len(k) and gloss:
-        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, q.P[k], n[k], q.NG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo); boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections
+        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, q.P[k], n[k], q.NG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo)
+        if sc.emi is not None: z, zk = np.zeros((W * H, 3), np.float32), np.zeros(W * H, bool); z[q.ix[k]] = g; zk[q.ix[k]] = True; g = despeckle(z.reshape(H, W, 3), zk.reshape(H, W), isl).reshape(-1, 3)[q.ix[k]]          # glowing faces: no bright specks
+        boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections
     rgb += s['emit']; t.append(time.time()); cut = np.array([x.cut for x in d.mats])[q.mat]
     a = np.where(cut, s['a'], 1 - 0.5 * np.clip(s['paint'], 0, 1)); pic = q.image(np.column_stack([tone(rgb, look.exposure), a])); d.rgba = spread(pic, q.image(np.ones(len(q.P))) > 0); d.cut = bool(cut.any()); d.uvt = d.at / np.array([W, H]); d.name = m.name
     if verbose: print(f'baked {m.name}: {len(m.tri)} → {len(d.tri)} tris, {d.dens:.0f} px/m; layout {t[1] - t[0]:.0f} s, light {t[2] - t[1]:.0f} s, surface {ts - t[2]:.0f} s, gloss {t[3] - ts:.0f} s', flush=True)

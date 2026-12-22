@@ -67,20 +67,30 @@ const jump = (sr, r) => { const [L, R] = duo(sr, 0.5), k = r.range(0.88, 1.14);
 const preload = (sr, r) => { const [L, R] = duo(sr, 0.32), k = r.range(0.9, 1.14);
   for (const o of [L, R]) { burst(o, sr, r, { dur: 0.27, f: curve([[0, 1700 * k], [0.2, 640 * k]]), q: 1.5, gain: 0.9, env: curve([[0, 0], [0.04, 1], [0.13, 0.6], [0.27, 0]]) }); burst(o, sr, r, { dur: 0.2, f: 3300 * k, q: 1.0, gain: 0.34, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) }); }
   put(L, R, sr, 0, 0, 0.26, (o) => { osc(o, sr, 'sin', curve([[0, 138 * k], [0.2, 84 * k]]), curve([[0, 0], [0.04, 0.11], [0.2, 0]]), 0, 0.22); osc(o, sr, 'tri', (t) => (330 - 520 * t) * k * (1 + 0.05 * Math.sin(TAU * 31 * t)), curve([[0, 0], [0.05, 0.13], [0.17, 0]]), 0.01, 0.19); modal(o, sr, [640 * k, 1170 * k], [0.2, 0.13], 0.03, 0.012); }); return tailOff([L, R], sr, 0.04); };
-// Both wheels come down a moment apart, rear left, front right. gap s, f pitch, slap rubber, stroke dampers, dirt, parts chain and frame, clack bottoming out
-function touch(L, R, sr, r, { gap, f, body, slap, stroke, dirt, parts, clack = 0, len = 0.2 }) {
+// Both wheels come down a moment apart, rear left, front right. gap s, f pitch, slap rubber, stroke dampers, parts chain and frame, clack bottoming out
+function touch(L, R, sr, r, { gap, f, body, slap, stroke, parts, clack = 0, len = 0.2 }) {
   const w = r() < 0.6 ? -0.28 : 0.28, d2 = gap + 0.012;
   put(L, R, sr, w, 0, 0.32, (o) => tyre(o, sr, r, 0, body, f, slap)); put(L, R, sr, -w, gap, 0.32, (o) => tyre(o, sr, r, 0, body * r.range(0.6, 0.85), f * r.range(0.86, 1.02), slap * r.range(0.8, 1.2)));
   for (const o of [L, R]) burst(o, sr, r, { at: 0.004, dur: len * 1.15, f: curve([[0, 1750 * f], [len, 560 * f]]), q: 1.0, gain: 1.15 * stroke, env: curve([[0, 0], [0.012, 1], [len * 0.35, 0.55], [len * 1.15, 0]]) });
   if (clack) put(L, R, sr, w * 0.5, 0.026, 0.4, (o) => { modal(o, sr, [262, 418, 655, 1010, 1540, 2350, 3300].map((x) => x * r.range(0.95, 1.05)), [0.4, 0.55, 0.6, 0.5, 0.42, 0.3, 0.18], [0.12, 0.1, 0.085, 0.07, 0.05, 0.038, 0.026], 0, 0.62 * clack); burst(o, sr, r, { dur: 0.05, f: 1700, q: 0.6, gain: 1.1 * clack, t60: 0.032 }); });       // fork and shock run out of travel
   put(L, R, sr, -0.4, d2, 0.6, (o) => { chainRattle(o, sr, r, 0, 2 + Math.floor(r() * 5), r.range(0.09, 0.2), 0.6 * parts); tube(o, sr, r, 0.002, r.range(250, 330), 0.2 * parts, 0.16); });
-  grit(L, R, sr, r, 0.004, dirt, { dur: len * r.range(1.6, 2.4), n: Math.round(26 + 24 * dirt) });
 }
-const land = (sr, r) => { const [L, R] = duo(sr, 0.75); touch(L, R, sr, r, { gap: r.range(0.014, 0.055), f: r.range(0.94, 1.16), body: 0.8, slap: r.range(0.8, 1.3), stroke: r.range(0.3, 0.6), dirt: r.range(0.55, 1.15), parts: r.range(0.35, 0.9), len: r.range(0.16, 0.24) }); for (const o of [L, R]) drive(o, 1.15); return tailOff([L, R], sr, 0.1); };
-const landHard = (sr, r) => { const [L, R] = duo(sr, 1.15); touch(L, R, sr, r, { gap: r.range(0.008, 0.024), f: r.range(0.8, 0.94), body: 1.0, slap: r.range(1.2, 1.7), stroke: r.range(0.7, 1.1), dirt: r.range(1.1, 1.7), parts: r.range(0.9, 1.5), clack: r.range(0.8, 1.2), len: 0.3 });
+const land = (sr, r) => { const [L, R] = duo(sr, 0.75); touch(L, R, sr, r, { gap: r.range(0.014, 0.055), f: r.range(0.94, 1.16), body: 0.8, slap: r.range(0.8, 1.3), stroke: r.range(0.3, 0.6), parts: r.range(0.35, 0.9), len: r.range(0.16, 0.24) }); for (const o of [L, R]) drive(o, 1.15); return tailOff([L, R], sr, 0.1); };
+const landHard = (sr, r) => { const [L, R] = duo(sr, 1.15); touch(L, R, sr, r, { gap: r.range(0.008, 0.024), f: r.range(0.8, 0.94), body: 1.0, slap: r.range(1.2, 1.7), stroke: r.range(0.7, 1.1), parts: r.range(0.9, 1.5), clack: r.range(0.8, 1.2), len: 0.3 });
   put(L, R, sr, 0, 0, 0.6, (o) => { thump(o, sr, 0, 135, 52, 0.3, 0.6, 0.035); burst(o, sr, r, { dur: 0.1, type: 'lp', f: 1500, gain: 1.6, t60: 0.075 }); }); for (const o of [L, R]) drive(o, 1.25); return tailOff([L, R], sr, 0.14); };
-const landSoft = (sr, r) => { const [L, R] = duo(sr, 0.6); touch(L, R, sr, r, { gap: r.range(0.02, 0.04), f: r.range(1.0, 1.14), body: 0.6, slap: 0.55, stroke: 0.75, dirt: 0.4, parts: 0.25, len: 0.3 }); return tailOff([L, R], sr, 0.1); };
-// What the ground adds to a landing; dirt, grass and sand need nothing
+const landSoft = (sr, r) => { const [L, R] = duo(sr, 0.6); touch(L, R, sr, r, { gap: r.range(0.02, 0.04), f: r.range(1.0, 1.14), body: 0.6, slap: 0.55, stroke: 0.75, parts: 0.25, len: 0.3 }); return tailOff([L, R], sr, 0.1); };
+// What the ground adds to a landing. Loose earth flies up on both sides …
+const onDirt = (sr, r) => { const [L, R] = duo(sr, 0.8); grit(L, R, sr, r, 0.003, 1, { dur: r.range(0.28, 0.5), n: Math.round(r.range(34, 56)), hiss: r.range(2300, 3000) }); return tailOff([L, R], sr, 0.1); };
+// … a road only slaps back, and the rubber chirps while the wheels catch up with it …
+const onRoad = (sr, r) => { const [L, R] = duo(sr, 0.42), k = r.range(0.9, 1.12), f = r.range(840, 1060), len = r.range(0.05, 0.085);
+  for (const [at, p, g] of [[0, -0.3, 1], [r.range(0.016, 0.042), 0.3, 0.75]]) put(L, R, sr, p, at, 0.2, (o) => { modal(o, sr, [318 * k, 560 * k, 905 * k, 1480 * k], [0.5, 0.6, 0.5, 0.3], [0.045, 0.032, 0.024, 0.016], 0, 0.75 * g); burst(o, sr, r, { dur: 0.05, f: 1500 * k, q: 0.5, gain: 1.4 * g, t60: 0.032 });
+    const c = buf(sr, len + 0.03), w = wander(c.length, sr, 160, r); let i = 0; osc(c, sr, 'saw', (t) => f * (1.1 - 0.28 * t / len) * (1 + 0.10 * w[Math.min(c.length - 1, i++)]), (t) => 0.55 * g * Math.min(1, t / 0.006) * clamp((len - t) / 0.025, 0, 1), 0, len); for (let j = 0; j < c.length; j++) c[j] *= 0.55 + 0.9 * Math.abs(w[j]); filt(c, 'bp', 1900, 0.7, sr); add(o, c, Math.round(0.006 * sr)); });
+  return tailOff([L, R], sr, 0.05); };
+// … and a tiled roof clatters
+const onTile = (sr, r) => { const [L, R] = duo(sr, 0.75), clink = (at, f, g, p) => put(L, R, sr, p, at, 0.16, (o) => { modal(o, sr, [f, f * 2.32, f * 4.18, f * 6.3].map((x) => x * r.range(0.98, 1.02)), [0.8, 0.6, 0.35, 0.16], [0.085, 0.05, 0.03, 0.017], 0, 0.7 * g); burst(o, sr, r, { dur: 0.01, f: 4200, q: 0.7, gain: 0.5 * g, t60: 0.007 }); });
+  for (const [at, p] of [[0, -0.35], [r.range(0.02, 0.045), 0.35]]) { for (let i = 0; i < 3; i++) clink(at + i * r.range(0.003, 0.009), r.range(560, 1250), r.range(0.6, 1), p + r.range(-0.2, 0.2)); put(L, R, sr, p, at, 0.3, (o) => modal(o, sr, [148, 231, 392], [0.7, 0.6, 0.35], [0.13, 0.09, 0.06], 0, 0.5)); }
+  const n = 7 + Math.floor(r() * 5); let t = 0.07; for (let i = 0; i < n; i++) { clink(t, r.range(800, 2100), 0.62 * Math.pow(1 - i / (n + 1), 1.4) * r.range(0.5, 1), r.range(-0.8, 0.8)); t += r.range(0.018, 0.055); } return tailOff([L, R], sr, 0.08); };
+// Planks boom, stones crack, snow crunches, steel rings
 const onWood = (sr, r) => { const [L, R] = duo(sr, 0.55), k = r.range(0.92, 1.1);
   for (const [at, f, g, p] of [[0, 134 * k, 1, -0.3], [r.range(0.02, 0.04), 121 * k, 0.8, 0.3]]) put(L, R, sr, p, at, 0.4, (o) => { modal(o, sr, [f, f * 1.63, f * 2.41, f * 3.52, f * 5.1, f * 7.3], [0.8, 0.9, 0.85, 0.6, 0.4, 0.22], [0.2, 0.14, 0.1, 0.065, 0.04, 0.025], 0, g * 0.6); burst(o, sr, r, { dur: 0.04, f: 1300, q: 0.6, gain: 0.8 * g, t60: 0.03 }); });
   for (let i = 0; i < 5; i++) put(L, R, sr, r.range(-0.7, 0.7), 0.06 + i * r.range(0.025, 0.05), 0.12, (o) => modal(o, sr, [r.range(260, 560), r.range(620, 1100), r.range(1300, 1900)], [0.4, 0.3, 0.12], [0.06, 0.04, 0.02], 0, 0.42 * (1 - i * 0.16))); return tailOff([L, R], sr, 0.06); };
@@ -229,6 +239,7 @@ export const SFX = {
   jump: { fn: jump, n: 4, lv: -18.5, max: 2, rev: -20 }, preload: { fn: preload, n: 3, lv: -21, max: 1, rev: -26 }, land: { fn: land, n: 6, lv: -14.5, max: 2, rev: -18 },
   landHard: { fn: landHard, n: 4, lv: -10, max: 2, rev: -14, duck: [-4.5, 0.10, 0.45] }, landSoft: { fn: landSoft, n: 3, lv: -16, max: 2, rev: -16 }, landPerfect: { fn: perfectChime, n: 1, lv: -17, max: 2, key: true, rev: -14, with: ['landSoft', 1] },
   crash: { fn: crash, n: 3, lv: -9.5, max: 2, rev: -14, duck: [-8, 0.5, 1.2] }, bail: { fn: bail, n: 5, lv: -14.5, max: 4, rev: -18 }, chain: { fn: chain, n: 3, lv: -21, max: 2, rev: -22 }, spray: { fn: spray, n: 3, lv: -20, max: 3, rev: -22 }, whoosh: { fn: whoosh, n: 3, lv: -20, max: 3, rev: -18 },
+  onDirt: { fn: onDirt, n: 4, lv: -18.5, max: 2, rev: -22 }, onRoad: { fn: onRoad, n: 3, lv: -17.5, max: 2, rev: -16 }, onTile: { fn: onTile, n: 3, lv: -16.5, max: 2, rev: -16 },
   onWood: { fn: onWood, n: 3, lv: -15.5, max: 2, rev: -16 }, onRock: { fn: onRock, n: 3, lv: -18, max: 2, rev: -16 }, onSnow: { fn: onSnow, n: 2, lv: -16, max: 2, rev: -22 }, onMetal: { fn: onMetal, n: 3, lv: -16, max: 2, rev: -14 },
   slowIn: { fn: slowIn, n: 2, lv: -23, max: 1, rev: -14, vary: 0.4 }, slowOut: { fn: slowOut, n: 2, lv: -24, max: 1, rev: -18, vary: 0.4 },
   flowUp: { fn: flowUp, n: 1, lv: -17, max: 1, rev: -16, vary: 0 },
@@ -240,8 +251,8 @@ export const SFX = {
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
 };
-export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut', 'flowUp'];      // building blocks that the engine adds by itself
-export const GROUND = { wood: 'onWood', rock: 'onRock', cobble: 'onRock', tile: 'onRock', ice: 'onRock', snow: 'onSnow', metal: 'onMetal' };
+export const HIDDEN = ['landSoft', 'onDirt', 'onRoad', 'onTile', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut', 'flowUp'];      // building blocks that the engine adds by itself
+export const GROUND = { dirt: 'onDirt', grass: 'onDirt', sand: 'onDirt', rock: 'onRock', ice: 'onRock', cobble: 'onRoad', asphalt: 'onRoad', concrete: 'onRoad', stone: 'onRoad', tile: 'onTile', wood: 'onWood', snow: 'onSnow', metal: 'onMetal' };
 
 // Loudness of the loudest 60 ms, K-weighted: how loud a short sound feels
 export function loudness(chs, sr) {

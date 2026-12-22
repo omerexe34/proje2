@@ -15,7 +15,7 @@ from bake import ROOT, Look, bake, bake_many, lin, save_kit, show
 from shape import B, Mesh, arch_pts
 from surf import C, Mat, mix, sample, sat, sc, weather
 from noise import cells, fbm, rand, step, courses
-import surf as S, lettering as T
+import houses as H, surf as S, lettering as T
 
 RUST = ('#3a1c0f', '#693419', '#99582b')
 WHITE = '#efeae0'                                                       # paint that the level re-colours
@@ -256,12 +256,19 @@ def ringof(b, x, y, z, R, r, m, n=14, k=7, rx=0.0, rot=0.0, squash=1.0):
     with b.at(x, y, z, rot=rot, rx=rx): b.tube([(R * math.cos(t), R * math.sin(t) * squash, 0) for t in np.arange(n) * 2 * math.pi / n], r, m, k, closed=True)
 
 
+def treadrubber():
+    """Running surface of a tyre: two rows of blocks per facet of the lathe (uv 0..1 per facet)."""
+    A, B2 = C('#35332f'), C('#1a1918')
+    def f(q): u, v = q.uv[:, 0], q.uv[:, 1]; w = u * 2 + .5 * np.abs(v - .5); g = np.maximum(step(np.abs(w % 1 - .5), .36, .42), step(np.abs(np.abs(v - .5) - .18), .045, .025)); n = q.fbm(9, 4, .6, 3); return dict(c=sc(mix(sc(A, .75 + .5 * n), B2, g * .85), 1 + .3 * q.edge), h=-.014 * g, paint=0.0, rough=.85)
+    return once('treadrubber', lambda: Mat('l_treadrubber', f, avg='#2f2e2d', rough=.85))
+
+
 def tyre(b, x, y, z, R, w, m, rx=90, rot=0, n=16, hub=None, inner=None, plain=False):
     """Tyre with rounded shoulders, axis along its local z (rx=90: rolls along x). plain: cheap one behind others."""
     q = inner or R * .56
     with b.at(x, y, z, rot=rot, rx=rx):
         if plain: b.lathe([(R * .86, -w * .5), (R, -w * .32), (R, w * .32), (R * .86, w * .5), (q, w * .34), (0, w * .25)], m, n); return
-        b.lathe([(q, -w * .34), (R * .80, -w * .5), (R * .93, -w * .46), (R, -w * .32), (R, w * .32), (R * .93, w * .46), (R * .80, w * .5), (q, w * .34)], m, n)
+        b.lathe([(q, -w * .34), (R * .80, -w * .5), (R * .93, -w * .46)], m, n); b.lathe([(R * .93, -w * .46), (R, -w * .32), (R, w * .32), (R * .93, w * .46)], treadrubber(), n); b.lathe([(R * .93, w * .46), (R * .80, w * .5), (q, w * .34)], m, n)
         if hub: b.lathe([(q, w * .34), (q * .96, w * .10), (q * .50, w * .06), (q * .46, w * .22), (q * .22, w * .24), (0, w * .24)], hub, n)
         else: b.lathe([(q, w * .34), (q * .98, 0), (q, -w * .34)], M.black, n)
 
@@ -386,7 +393,6 @@ def pallet(b, x, y, z=0.0, L=1.2, D=.8, rot=0, m=None, detail=True):
 
 def drum_mat(name, color, rust=.6, seed=0, text=None):
     """Steel drum: coloured paint, worn ribs."""
-    def lab(): a = Art(1.8, .9, 160); a.text(text, .45, .45, .26, '#f2efe6', 'BarlowCondensed-700'); a.text(text, 1.35, .45, .26, '#f2efe6', 'BarlowCondensed-700'); return a.lin()
     return paint(name, color, rust, seed, 0, side='u', gloss=.42, age=.7, low=.12)
 
 
@@ -398,7 +404,7 @@ def drum(b, x, y, z, m, R=.29, H=.88, n=14, lid=None, rot=0, rx=0):
 def sack(b, x, y, z, w, d, h, m, rot=0, seed=0):
     """Filled bag lying flat: a cushion with drooping ends."""
     r = np.random.default_rng(seed); a = r.uniform(0, 6, 3); f = lambda u, v, t: h * .5 * max(0, (1 - abs(2 * u - 1) ** 3.2) * (1 - abs(2 * v - 1) ** 2.6)) ** .5 * (1 + .10 * math.sin(u * 7 + a[0]) * math.sin(v * 6 + a[1]))
-    with b.at(x, y, z, rot=rot): b.sheet(lambda u, v: ((u - .5) * w, (v - .5) * d, h * .5 + f(u, v, 1)), 7, 5, m); b.sheet(lambda u, v: ((u - .5) * w, (v - .5) * d, h * .5 - f(u, v, -1)), 7, 4, m) if False else b.box(-w * .46, w * .46, -d * .44, d * .44, .004, h * .52, m, 'tu')
+    with b.at(x, y, z, rot=rot): b.sheet(lambda u, v: ((u - .5) * w, (v - .5) * d, h * .5 + f(u, v, 1)), 7, 5, m); b.box(-w * .46, w * .46, -d * .44, d * .44, .004, h * .52, m, 'tu')
 
 
 def crate(b, x, y, z, w, d, h, text=None, rot=0, m=None):
@@ -467,14 +473,14 @@ def hazard(name, a='#e8b21c', c='#232323', w=.16, seed=0, slope=1.0):
 def container_ramp():
     """20 ft box with a welded steel ramp up its left side: transition, 28° slope, then the roof."""
     b = B('container_ramp', 205); pts = arc(4.0, 0, 28, 5); e = pts[-1]; run = (CH - e[1]) / math.tan(math.radians(28)); pts = pts + [(e[0] + run * t, e[1] + (CH - e[1]) * t) for t in (.5, 1)]; Lr = pts[-1][0]; tot = Lr + C20; x0 = -tot / 2; pts = [(x + x0, z) for x, z in pts]; xc = x0 + Lr + C20 / 2; gm = _tag('DİK İNİŞ', 'ramp')
-    k = Box('crp', C20, 33, 'MARTI', 'marti', 'MRTİ 296631 8', '22G1', 2, .5, graffiti=[(gm, 'f', -2.1, 2.0, .42, 1.62, 2.0)], org=xc)
+    k = Box('crp', C20, 33, 'LODOS', 'marti', 'MRTİ 296631 8', '22G1', 2, .5, graffiti=[(gm, 'f', -2.1, 2.0, .42, 1.62, 2.0)], org=xc)
     with b.at(x=xc): container(b, k, C20)
     top = tread('crp_t', seed=5); st = paint('crp_s', '#4f5b63', .9, 34, 0, side='u', age=.7); hz = hazard('crp_h', seed=35); y0, y1 = -1.22, 1.22; xe = pts[-1][0]; plate(b, pts, y0, y1, .012, top, st)
     zt = lambda x: float(np.interp(x, [q[0] for q in pts], [q[1] for q in pts]))
     for y in (y0, y1 - .06, -.03):                                            # stringers under the plate
         for (xa, za), (xb, zb) in zip(pts, pts[1:]):
             h0, h1 = min(.20, za - .004), min(.20, zb - .004)
-            if h1 > .01: b.face([(xa, y, za - .012 - h0), (xb, y, zb - .012 - h1), (xb, y, zb - .010), (xa, y, za - .010)], hz if y == y0 else st, None, .5); b.quad((xa, y, za - .012 - h0), (xa, y + .06, za - .012 - h0), (xb, y + .06, zb - .012 - h1), (xb, y, zb - .012 - h1), st) if False else b.quad((xb, y, zb - .012 - h1), (xa, y, za - .012 - h0), (xa, y + .06, za - .012 - h0), (xb, y + .06, zb - .012 - h1), st)
+            if h1 > .01: b.face([(xa, y, za - .012 - h0), (xb, y, zb - .012 - h1), (xb, y, zb - .010), (xa, y, za - .010)], hz if y == y0 else st, None, .5); b.quad((xb, y, zb - .012 - h1), (xa, y, za - .012 - h0), (xa, y + .06, za - .012 - h0), (xb, y + .06, zb - .012 - h1), st)
     n = 9
     for i in range(n): x = x0 + 1.5 + (Lr - 1.7) * i / (n - 1); z = zt(x) - .014; b.box(x - .035, x + .035, y0 + .06, y1 - .06, z - .10, z, st, 't')
     cols = [x0 + 2.55, x0 + 3.75, x0 + 4.95, xe - .10]
@@ -484,7 +490,7 @@ def container_ramp():
         beam(b, (cols[0], y, .16), (cols[-1], y, .16), .05, .05, st)
         for i in (1, 2, 3): x = cols[i]; b.prism([(x - .045, zt(x) - .46), (x - .045, zt(x) - .20 - .02), (x - .30, zt(x - .30) - .20)], y - .006, y + .006, st)
     for x in (cols[1], cols[2]): beam(b, (x, y0 + .05, .3), (x, y1 - .08, zt(x) - .3), .045, .045, st)
-    for i in range(6): t = (i + .7) / 6.4; x = x0 + Lr * t; z = zt(x); b.box(x - .16, x + .16, y0 - .004, y0 + .001, z - .19, z - .188, st) if False else None
+    for i in range(6): t = (i + .7) / 6.4; x = x0 + Lr * t; z = zt(x)
     rail(b, xe - .0, xe + C20 - .05, 1.17, CH, M.yellow, 1.0, 1.5); a = [(x, 1.17, zt(x) + 1.0) for x in (x0 + 2.2, xe)]; b.tube(a, .022, M.yellow, 6, caps=True); b.tube([(p_[0], p_[1], p_[2] - .5) for p_ in a], .017, M.yellow, 5)
     for x in np.linspace(x0 + 2.2, xe - .02, 4): b.tube([(x, 1.17, zt(x) - .05), (x, 1.17, zt(x) + 1.0)], .022, M.yellow, 5)
     pallet(b, xe - 1.0, -.25, 0, rot=8); pallet(b, xe - 1.02, -.22, .144, rot=3); drum(b, xe - 2.0, .1, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41)); ringof(b, xe - 1.0, -.25, .335, .22, .035, M.rope, 12, 5)
@@ -568,7 +574,7 @@ def rib(b, y, R, H, deck, m, d=.20, t=.018, th=.04, studs=(1.15, 1.75, 2.3), gir
 def quarter(b, name, R=2.6, H=2.4, deck=1.5, y0=-1.25, y1=2.35, seed=1, marks=()):
     """Quarter pipe rising to the right, x = 0 at the start of the curve. → points of the riding line"""
     a1 = math.degrees(math.acos((R - H) / R)); P = arc(R, 0, a1, 13); xl = P[-1][0]; xe = xl + deck; skin = ply(name + '_skin', '#c39a66', seed, marks=marks); dk = ply(name + '_deck', '#b48b5b', seed + 5, x0=.4, wear=.7)
-    plate(b, P, y0, y1, .018, skin, M.edge); b.box(-.06, .30, y0 - .002, y1, -.02, .0035, M.steel, 'u') if False else None; plate(b, [(xl + .03, H), (xe, H)], y0, y1, .018, dk, M.edge)
+    plate(b, P, y0, y1, .018, skin, M.edge); plate(b, [(xl + .03, H), (xe, H)], y0, y1, .018, dk, M.edge)
     b.tube([(xl + .012, y0 - .03, H - .030), (xl + .012, y1 + .02, H - .030)], .0305, M.gal, 10, caps=True)
     for i, y in enumerate(np.linspace(y0 + .003, y1 - .045, 4)): rib(b, y, R, H, deck, M.pine, girt=i in (0, 3))
     for x, z in ((xl + .06, H * .47 + .1), (xe - .1, H * .47 + .1), (1.76, .06)): b.box(x, x + .045, y0 + .1, y1 - .05, z, z + .09, M.pine)
@@ -599,9 +605,8 @@ def board_art(kind):
 def quarter_l():
     b = B('quarter_l', 211)
     with b.at(x=0, scale=(-1, 1, 1)):
-        with b.at(x=-2.05): P, xl, xe = quarter(b, 'ql', seed=11); deckrail(b, xl + .10, xe - .03, 2.29, 2.4); b.quad((xl + .16, -1.258, .20), (xe - .12, -1.258, .20), (xe - .12, -1.258, 2.12), (xl + .16, -1.258, 2.12), M.dark) if False else None
+        with b.at(x=-2.05): P, xl, xe = quarter(b, 'ql', seed=11); deckrail(b, xl + .10, xe - .03, 2.29, 2.4)
     x0, x1 = 2.05 - xe, 2.05 - xl - .10; b.quad((x0 + .02, 2.233, 2.5), (x1, 2.233, 2.5), (x1, 2.233, 3.32), (x0 + .02, 2.233, 3.32), board_art('logo')); w = .012; g = _tag('UÇ!', 'q', 1.5, 1.15); pn = _panel('ql_panel', '#2d7f86', [(g, -2.03, -.60, .72, 1.82)], 21); b.box(x0 + .03, x1 - .06, -1.25 - w, -1.25, .10, 2.16, pn, 'b'); pennant(b, x0 + .10, 2.32, 3.4, 1.0, seed=1)
-    drum(b, .55, 1.2, 0, drum_mat('l_drum_r', '#b9402f', .7, 42)) if False else None
     return ride(b, [(2.05 - x, z) for x, z in P[::-1]], 'wood')
 
 
@@ -700,7 +705,7 @@ def kicker_steel():
     for y in (y0 + .09, y1 - .08): b.box(-1.0, -.7, y - .05, y + .05, 0, .03, st)
     for x in (.35, 1.42): b.tube([(x, 1.60, 0), (x, 1.60, 1.9)], .024, M.yellow, 7, caps=True)
     with b.at(x=.88, y=1.57, z=1.52): b.box(-.62, .62, -.008, .012, -.30, .32, M.steel, 'f'); b.quad((-.62, -.009, -.30), (.62, -.009, -.30), (.62, -.009, .32), (-.62, -.009, .32), board_art('ok'))
-    weld(b, .35, .75, 0) if False else None; cone(b, -.35, 2.0, 0, .9); cone(b, 1.95, 1.75, 0, .9); return ride(b, P, 'metal')
+    cone(b, -.35, 2.0, 0, .9); cone(b, 1.95, 1.75, 0, .9); return ride(b, P, 'metal')
 
 
 def over(m, name, marks=(), tyres=0.0, cracks=0.0, drops=(), side='f', org=0.0, moss=0.0, wet=None, seed=0, stain='#8a5a36', dust=0.0, tint=None, scuff=0.0):
@@ -748,7 +753,6 @@ def bank_ramp():
     for x, z in ((-1.9, .02), (-.25, 0), (1.35, 0), (2.72, 0)): weeds(b, x, y0 - .05, 0, 10, .2, int(x * 10) % 7)
     pts = [(x, 2.32, zt(x) + .95) for x in (-1.4, xs - 3, 2.95)]; b.tube(pts, .024, M.gal, 7, caps=True); b.tube([(x, y, z - .45) for x, y, z in pts], .019, M.gal, 6)
     for x in (-1.4, -.1, 1.2, xs - 3, 2.95): b.tube([(x, 2.32, zt(x) - .03), (x, 2.32, zt(x) + .95)], .024, M.gal, 6)
-    for x in (1.75, 2.05): b.prism([(x, 0), (x + .28, 0), (x + .02, .2)], y0 - .30, y0 - .05, side) if False else None
     return ride(b, P, 'concrete')
 
 
@@ -922,9 +926,7 @@ def pipe_big():
     for x in (-2.0, 2.0):
         for sy in (-1, 1): b.prism([(sy * .30, 0), (sy * .95, 0), (sy * .95, .34)][::sy], x - .13, x + .13, M.plank, axis='x')
         b.bevbox(x - .14, x + .14, -1.05, 1.05, -.02, .05, M.plank, .01)
-    for x in (-1.3, 1.3): b.lathe([(.05, 0), (.05, .006), (0, .006)], M.dark, 10, x, 0, 2 * R - .004) if False else None
     for x, sd in ((-2.6, 1), (.7, 3), (2.7, 5)): weeds(b, x, -.72, 0, 9, .2, sd)
-    drum(b, 3.55, 1.0, .29, drum_mat('l_drum_r', '#b9402f', .7, 42), rx=90, rot=12) if False else None
     return ride(b, [(-L + sp, 2 * R), (L, 2 * R)], 'concrete')
 
 
@@ -958,18 +960,17 @@ def flatbed_truck():
     for i in range(7): z = .55 + i * .066; b.box(-4.98, -4.42, y0 + .035, y0 + .07, z, z + .035, lv, 'b')
     with b.at(-4.25, y0 + .055, .78, rx=90): b.lathe([(.10, 0), (.10, .012), (0, .012)], M.black, 12)
     b.tube([(-5.10, y0 + .35, .62), (-5.22, y0 + .35, .62), (-5.24, y0 + .35, .55)], .04, M.rust, 8, caps=True); lr, la = S.flat('l_tail', '#c3261f', .25, spec=.9, dirt=.1), S.flat('l_amber', '#f0901c', .25, spec=.9, dirt=.1)
-    for sy, y in ((-1, y0 + .10), (1, y1 - .42)): b.bevbox(-h - .035, -h, y, y + .16, D - .30, D - .16, lr, .01, 'r') if False else b.box(-h - .03, -h, y, y + .32, D - .33, D - .17, M.black, 'r'); b.box(-h - .038, -h - .03, y + .02, y + .15, D - .31, D - .19, lr, 'r'); b.box(-h - .038, -h - .03, y + .17, y + .30, D - .31, D - .19, la, 'r')
+    for sy, y in ((-1, y0 + .10), (1, y1 - .42)): b.box(-h - .03, -h, y, y + .32, D - .33, D - .17, M.black, 'r'); b.box(-h - .038, -h - .03, y + .02, y + .15, D - .31, D - .19, lr, 'r'); b.box(-h - .038, -h - .03, y + .17, y + .30, D - .31, D - .19, la, 'r')
     for sx in (-1, 1): b.lathe([(.06, 0), (.06, .03), (.05, .035), (.045, .13), (0, .15)], la, 10, sx * (h - .5), y0 - .10, D - .40); b.box(sx * (h - .5) - .05, sx * (h - .5) + .05, y0 - .14, y0, D - .42, D - .40, gr)
     xa, xc, ya, yc, z0, z1 = 3.35, 5.12, y0 + .02, .10, .30, D - .42; gl = cabglass(); e = .06                     # cabin
     b.quad((xa, ya, z0), (xc - .10, ya, z0), (xc, ya, z0 + .32), (xa, ya, z0 + .32), bd, .5); b.quad((xa, ya, z1 - .06), (xc - .02, ya, z1 - .06), (xc - .02, ya, z1), (xa, ya, z1), bd, .5)
     for x0, x1 in ((xa, xa + .07), (xa + .86, xa + .94), (xc - .07, xc)): b.box(x0, x1, ya, ya + .04, z0 + .32, z1 - .06, bd, 'b')
     for x0, x1 in ((xa + .07, xa + .86), (xa + .94, xc - .07)): b.quad((x0, ya + .004, z0 + .32), (x1, ya + .004, z0 + .32), (x1, ya + .004, z1 - .06), (x0, ya + .004, z1 - .06), gl)
-    b.quad((xc, ya, z0 + .32), (xc - .10, ya, z0), (xc - .10, yc, z0), (xc, yc, z0 + .32), hz) if False else b.quad((xc - .10, ya, z0), (xc - .10, yc, z0), (xc, yc, z0 + .32), (xc, ya, z0 + .32), hz); b.quad((xc, ya + .06, z0 + .32), (xc, yc - .06, z0 + .32), (xc, yc - .06, z1 - .04), (xc, ya + .06, z1 - .04), gl); b.box(xc - .04, xc + .01, ya, ya + .06, z0 + .32, z1, bd); b.box(xc - .04, xc + .01, yc - .06, yc, z0 + .32, z1, bd); b.quad((xa, yc, z0), (xa, ya, z0), (xa, ya, z1), (xa, yc, z1), bd); b.quad((xc, yc, z0), (xa, yc, z0), (xa, yc, z1), (xc, yc, z1), bd); b.quad((xa, yc, z0), (xc - .1, yc, z0), (xc - .1, ya, z0), (xa, ya, z0), gr)
+    b.quad((xc - .10, ya, z0), (xc - .10, yc, z0), (xc, yc, z0 + .32), (xc, ya, z0 + .32), hz); b.quad((xc, ya + .06, z0 + .32), (xc, yc - .06, z0 + .32), (xc, yc - .06, z1 - .04), (xc, ya + .06, z1 - .04), gl); b.box(xc - .04, xc + .01, ya, ya + .06, z0 + .32, z1, bd); b.box(xc - .04, xc + .01, yc - .06, yc, z0 + .32, z1, bd); b.quad((xa, yc, z0), (xa, ya, z0), (xa, ya, z1), (xa, yc, z1), bd); b.quad((xc, yc, z0), (xa, yc, z0), (xa, yc, z1), (xc, yc, z1), bd); b.quad((xa, yc, z0), (xc - .1, yc, z0), (xc - .1, ya, z0), (xa, ya, z0), gr)
     b.box(xa + .74, xa + .80, ya - .022, ya, z0 + .25, z0 + .28, M.black, 'b'); b.box(xa + .02, xa + .92, ya - .006, ya, z0 + .02, z0 + .035, M.black, 'b'); b.tube([(xc - .02, ya, z1 - .1), (xc + .12, ya - .16, z1 - .14)], .012, M.black, 5); b.bevbox(xc + .07, xc + .20, ya - .20, ya - .14, z1 - .36, z1 - .12, M.black, .015)
     for y in (ya + .14, yc - .28): b.box(xc - .035, xc + .012, y, y + .16, z0 + .13, z0 + .24, M.lamp, 'l')
     for i in (0, 1): b.box(xa - .32, xa - .02, ya, ya + .24, .34 + i * .30, .37 + i * .30, gr)
     b.tube([(xa - .30, ya + .02, .34), (xa - .30, ya + .02, D - .42)], .015, M.yellow, 5)
-    with b.at(3.0, -.55, .52, ry=90) if False else b.at(0, 0, 0): pass
     for x in np.linspace(-h + .3, h - .3, 7): b.box(x - .03, x + .03, y1 - .08, y1 - .02, D, D + .55, M.orange, 'u')
     for z in (.22, .46): cablex(b, np.linspace(-h + .3, h - .3, 7), y1 - .05, D + z, M.steel)
     b.box(-3.3, -2.5, 1.12, 1.52, D, D + .32, M.green, 'u'); b.box(-3.32, -2.48, 1.10, 1.54, D + .32, D + .36, M.green, 'u'); coil(b, 2.6, 1.28, D, .26, .024, 3, 3, M.rope_b, 3)
@@ -1019,7 +1020,7 @@ def mural():
     tent([(5.6, 1.35), (4.6, 1.02), (3.4, 1.30), (2.75, 2.05), (2.25, 2.95), (1.55, 3.42), (.95, 3.05), (.88, 2.40)], .30, 1); tent([(5.5, 1.7), (4.75, 1.72), (4.42, 2.3), (4.30, 2.82), (3.92, 2.98), (3.56, 2.82), (3.60, 2.62)], .23, 1)
     tent([(6.4, 1.35), (7.4, 1.00), (8.6, 1.22), (9.35, 1.95), (9.85, 2.62), (10.45, 2.62), (10.72, 2.20), (10.40, 1.92)], .30, -1); tent([(6.5, 1.7), (7.25, 1.75), (7.55, 2.3), (7.72, 2.95), (8.15, 3.38), (8.62, 3.28), (8.66, 2.92)], .23, -1)
     tent([(5.8, 1.3), (5.2, .75), (4.4, .55), (3.7, .75), (3.2, .62)], .24, 1); tent([(6.2, 1.3), (6.8, .75), (7.6, .52), (8.3, .74), (8.9, .60)], .24, -1)
-    hd = curve([(6.0, 3.58), (6.62, 3.36), (6.93, 2.72), (6.72, 2.02), (6.62, 1.55), (6.0, 1.22), (5.38, 1.55), (5.28, 2.02), (5.07, 2.72), (5.38, 3.36)], 12, True); c0 = np.array([6.0, 2.4]); a.poly([tuple(c0 + (np.array(p) - c0) * 1.055) for p in hd], ink); a.poly(hd, skin); a.poly([(6.0 + (x - 6.0) * .98, y) for x, y in hd if x > 6.0 or y < 1.5] + curve([(5.75, 1.35), (6.25, 1.62), (6.42, 2.4), (6.38, 3.1), (6.1, 3.5)], 10), dark); a.poly(hd, skin) if False else None
+    hd = curve([(6.0, 3.58), (6.62, 3.36), (6.93, 2.72), (6.72, 2.02), (6.62, 1.55), (6.0, 1.22), (5.38, 1.55), (5.28, 2.02), (5.07, 2.72), (5.38, 3.36)], 12, True); c0 = np.array([6.0, 2.4]); a.poly([tuple(c0 + (np.array(p) - c0) * 1.055) for p in hd], ink); a.poly(hd, skin); a.poly([(6.0 + (x - 6.0) * .98, y) for x, y in hd if x > 6.0 or y < 1.5] + curve([(5.75, 1.35), (6.25, 1.62), (6.42, 2.4), (6.38, 3.1), (6.1, 3.5)], 10), dark)
     for x, y, q in ((5.62, 3.14, .13), (5.86, 3.32, .07), (5.42, 2.86, .06)): a.disc(x, y, q, lite)
     a.poly(curve([(5.02, 2.66), (5.5, 2.78), (6.5, 2.78), (6.98, 2.66)], 8) + curve([(6.98, 2.36), (6.5, 2.42), (5.5, 2.42), (5.02, 2.36)], 8), ink); a.rect(5.22, 2.12, 6.78, 2.90, ink, .26); a.rect(5.29, 2.19, 6.71, 2.83, '#f4efe2', .22); a.rect(5.38, 2.27, 6.62, 2.75, '#e0406a', .17); a.rect(5.38, 2.40, 6.62, 2.75, '#f0683f', .17); a.rect(5.40, 2.54, 6.60, 2.75, '#ffa63d', .13); a.poly([(5.56, 2.31), (5.72, 2.31), (5.98, 2.72), (5.82, 2.72)], '#fff3d6'); a.poly([(5.80, 2.31), (5.86, 2.31), (6.12, 2.72), (6.06, 2.72)], '#fff3d6'); a.poly([(5.86, 2.12), (6.14, 2.12), (6.0, 2.30)], ink)
     a.line(curve([(5.66, 1.86), (5.86, 1.72), (6.12, 1.72), (6.36, 1.90)], 8), .045, ink)
@@ -1068,7 +1069,7 @@ def lifted(m, dz):
 
 def tidal(m, name, z0=-2.35, seed=0, dark=.52):
     """Sea wall: wet below z0, green weed, barnacles, mussels near the water."""
-    W, G1, G2, BA, MU = np.array((dark, dark * 1.02, dark * .98), np.float32), C('#5a6b2c'), C('#2c3a22'), C('#cfc8b6'), C('#23262c')
+    W, G1, G2, BA, MU = np.array((dark, dark * 1.02, dark * .98), np.float32), C('#4c5a2a'), C('#2c3a22'), C('#cfc8b6'), C('#23262c')
 
     def f(q):
         r = m.f(q); s = seed * 19 + 3; c, h = np.array(r['c'], np.float32), np.array(np.broadcast_to(r['h'], (q.n,)), np.float32); mid = q.fbm(2.6, 5, .62, s); fi = q.fbm(17, 4, .62, s + 1); st = q.fbm((6, 6, .5), 4, .62, s + 2); z = q.z + (mid - .5) * .26 + (st - .5) * .5; wet = step(z, z0 + .22, z0 - .02)
@@ -1083,7 +1084,7 @@ def quay(b, seed, holes, marks, drops, patch=()):
     """Cast segment 6 m long with coping beam and steel edge; expansion joints at both ends (so any two segments fit together)."""
     c0 = lifted(S.concrete(b.name + '_c0', '#a29d91', panel=1.5, stain=.7, seed=seed), 4.1); wall = tidal(over(c0, b.name + '_c1', marks, cracks=.7, drops=drops, seed=seed), b.name + '_c', seed=seed); cap = over(lifted(S.concrete(b.name + '_k0', '#b1aca0', stain=.6, seed=seed + 1), 4.1), b.name + '_k', drops=[(x, -.03, .4, .03, .7) for x in (.7, 2.3, 3.4, 4.9, 5.6)], cracks=.5, dust=.2, seed=seed + 1); y = .07; j = .012; zc = -.52
     b.wall(j, 6 - j, -3.5, zc, y, holes, wall, .30, wall); b.quad((j, -.0, zc), (6 - j, 0, zc), (6 - j, 0, -.012), (j, 0, -.012), cap, .5); b.quad((j, y, zc), (6 - j, y, zc), (6 - j, 0, zc), (j, 0, zc), cap); b.quad((j, 0, 0), (6 - j, 0, 0), (6 - j, 1.0, 0), (j, 1.0, 0), cap, .5)
-    ed = paint('l_edge', '#d9a521', 1.15, 131, 0, side='u', age=.7); b.quad((j, -.006, -.12), (6 - j, -.006, -.12), (6 - j, -.006, 0), (j, -.006, 0), ed, .5); b.quad((j, -.006, .003), (6 - j, -.006, .003), (6 - j, .13, .003), (j, .13, .003), ed, .5); b.quad((j, 0, -.12), (6 - j, 0, -.12), (6 - j, -.006, -.12), (j, -.006, -.12), ed)
+    ed = paint('l_edge', '#d9a521', .85, 131, 0, side='u', age=.7); b.quad((j, -.006, -.12), (6 - j, -.006, -.12), (6 - j, -.006, 0), (j, -.006, 0), ed, .5); b.quad((j, -.006, .003), (6 - j, -.006, .003), (6 - j, .13, .003), (j, .13, .003), ed, .5); b.quad((j, 0, -.12), (6 - j, 0, -.12), (6 - j, -.006, -.12), (j, -.006, -.12), ed)
     for x0, x1 in ((0, j), (6 - j, 6)): b.quad((x0, y + .05, -3.5), (x1, y + .05, -3.5), (x1, y + .05, -.02), (x0, y + .05, -.02), M.dark); b.quad((x0, .0, -.02), (x1, 0, -.02), (x1, 1.0, -.02), (x0, 1.0, -.02), M.dark)
     for x, f in ((j, True), (6 - j, False)): b.face([(x, y, -3.5), (x, y + .05, -3.5), (x, y + .05, zc), (x, y, zc)], wall, None, .5, flip=f); b.face([(x, 0, zc), (x, .1, zc), (x, .1, 0), (x, 0, 0)], cap, None, .5, flip=f)
     b.extras.update(kind='quay', w=6.0, water=-3.0); return wall
@@ -1098,7 +1099,7 @@ def quay_wall_a():
     """Quay segment with three hanging tyres, mooring ring, drain and berth number."""
     b = B('quay_wall_a', 261); n = Art(1.5, .8, 170); n.rect(0, 0, 1.5, .8, '#e9e4d6', .05); n.rect(.05, .05, 1.45, .75, '#1f4e79', .03); n.text('RIHTIM', .75, .55, .30, '#e9e4d6', 'BarlowCondensed-700'); n.text('3', .75, .24, .34, '#ffcf4a', 'BarlowCondensed-700')
     dr = [(1.0, -.42, 1.5, .06, .9), (3.0, -.42, 1.3, .06, .8), (5.0, -.42, 1.6, .05, .9), (4.02, -1.42, 1.6, .10, 1.0), (1.95, -.72, .8, .04, .8), (.3, -.55, 1.2, .03, .5), (5.7, -.55, .9, .03, .5)]
-    quay(b, 141, [(3.88, 4.16, -1.40, -1.12)], [(n.lin(), 'f', 1.35, 2.70, -1.62, -.90)], dr); b.lathe([(.02, 0), (.13, 0), (.13, .16), (.105, .16), (.10, .0)], M.rust, 12) if False else None
+    quay(b, 141, [(3.88, 4.16, -1.40, -1.12)], [(n.lin(), 'f', 1.35, 2.70, -1.62, -.90)], dr); b.quad((3.88, .36, -1.40), (4.16, .36, -1.40), (4.16, .36, -1.12), (3.88, .36, -1.12), M.dark)
     with b.at(4.02, -.10, -1.26, rx=-90): b.lathe([(.125, 0), (.125, -.0), (.125, .40)][:1] + [(.125, .40)], M.rust, 14); b.lathe([(.10, .40), (.10, 0), (.125, 0)], M.dark, 14)
     for x, R in ((1.0, .56), (3.0, .50), (5.0, .58)): fender(b, x, .0, -1.55, R, .30, .62); b.box(x - R * .30 - .06, x + R * .30 + .06, -.03, .0, -.40, -.30, M.rust, 'b')
     eyebolt(b, 1.95, .07, -.62); weeds(b, 5.62, .02, -.50, 9, .22, 3); weeds(b, 2.45, .06, -1.9, 7, .16, 5); return b
@@ -1110,14 +1111,13 @@ def quay_wall_b():
     for i in range(5): d.text(str(1 + i), .16, .2 + i * .44, .26, '#e9e4d6', 'BarlowCondensed-700'); d.rect(.30, .19 + i * .44, .50, .21 + i * .44, '#e9e4d6'); d.rect(.30, .19 + i * .44 + .22, .40, .21 + i * .44 + .22, '#e9e4d6')
     dr = [(2.05, -.5, 1.0, .05, .7), (.85, -.55, 1.8, .06, .9), (3.55, -.75, 1.4, .05, .9), (5.35, -.75, 1.6, .05, .9), (2.6, -.52, .9, .03, .6)]
     quay(b, 151, [(1.70, 2.42, -3.5, -.52)], [(d.lin(), 'f', 2.62, 3.05, -2.75, -.85)], dr); lad = paint('l_ladder', '#d9a521', 1.0, 132, 0, side='u', age=.8); wood = tidal(lifted(S.wood('qp_wood', '#75624a', 'v', 0, .8, 133), 4.1), 'qp_wood2', -2.25, 133, .5)
-    b.quad((1.70, .0, -.52), (2.42, 0, -.52), (2.42, .37, -.52), (1.70, .37, -.52), lad) if False else None
+    nb = tidal(over(lifted(S.concrete('qwb_n', '#7d786d', stain=.9, seed=152), 4.1), 'qwb_n1', cracks=.5, seed=152), 'qwb_n2', seed=152); b.quad((1.70, .37, -3.5), (2.42, .37, -3.5), (2.42, .37, -.52), (1.70, .37, -.52), nb)
     for x in (1.84, 2.28): b.tube([(x, .10, -3.5), (x, .10, -.05), (x, .16, -.004)], .026, lad, 7)
     for z in np.arange(-3.3, -.1, .30): b.tube([(1.84, .10, z), (2.28, .10, z)], .017, lad, 6)
-    for x in (.62, 1.08) if False else (.82,): pile(b, x, -.18, wood)
+    pile(b, .82, -.18, wood)
     pile(b, 5.72, -.18, wood)
     b.prism([(-.24, -1.42), (-.24, -1.02), (-.13, -.88), (.07, -.88), (.07, -1.56), (-.13, -1.56)][::-1], 3.25, 5.35, M.rubber, axis='x', cap_mat=M.black)
     for x in (3.55, 5.05): b.tube([(x, -.255, -1.22), (x, -.26, -1.05), (x, -.14, -.86), (x, .03, -.62)], .018, M.rust, 5); eyebolt(b, x, .07, -.60, .06)
-    for x in (3.4, 4.3, 5.2): b.box(x - .05, x + .05, .02, .07, -.98, -.86, M.rust, 'b') if False else None
     weeds(b, 4.4, .02, -.50, 9, .2, 7); weeds(b, 1.62, .05, -2.0, 6, .14, 8); return b
 
 
@@ -1127,9 +1127,383 @@ def pile(b, x, y, m, r=.16, zt=-.02, z0=-3.5):
     for z in (-.42, -1.9): b.tube([(x - r - .01, .08, z), (x - r - .01, y, z), (x - .10, y - r - .005, z), (x + .10, y - r - .005, z), (x + r + .01, y, z), (x + r + .01, .08, z)], .018, M.rust, 5)
 
 
+# ==================================================================================================== halls
+def uvbrick(name, a='#97543c', b_='#6f3a2c', mortar='#a3947f', w=.24, h=.075, seed=0):
+    """Bricks laid in the uv plane (metres): arches, chimneys."""
+    def f(q): q2 = S.Q(q.P, q.N, q.NG, q.uv, q.rnd, q.ao, q.edge, q.up); q2.u, q2.v = q.uv[:, 0], q.uv[:, 1]; c, hh, _ = S._brick(q2, w, h, .012, a, b_, mortar, seed); c, _d = weather(q, c, .7, 0, seed); return dict(c=c, h=hh, paint=0.0, rough=.9)
+    return Mat(name, f, avg=C(a) * .85, rough=.9)
+
+
+def archring(b, xa, xb, zs, rise, y, m, w=.26, d=.035, n=10):
+    """Ring of standing bricks above an arched opening."""
+    P = arch_pts(xa, xb, zs, rise, n); c = np.array([(xa + xb) / 2, 0]); R = ((xb - xa) ** 2 / 4 + rise ** 2) / (2 * rise); c = np.array([(xa + xb) / 2, zs + rise - R]); run = 0; sid = b._sid(); O = [tuple(c + (np.array(p) - c) * (R + w) / R) for p in P]
+    for i in range(len(P) - 1):
+        L = math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); b.face([(P[i][0], y - d, P[i][1]), (P[i + 1][0], y - d, P[i + 1][1]), (O[i + 1][0], y - d, O[i + 1][1]), (O[i][0], y - d, O[i][1])], m, [(0, run), (0, run + L), (w * .95, run + L), (w * .95, run)], .5); b.quad((O[i][0], y - d, O[i][1]), (O[i + 1][0], y - d, O[i + 1][1]), (O[i + 1][0], y, O[i + 1][1]), (O[i][0], y, O[i][1]), m, smooth=sid); b.quad((P[i + 1][0], y - d, P[i + 1][1]), (P[i][0], y - d, P[i][1]), (P[i][0], y, P[i][1]), (P[i + 1][0], y, P[i + 1][1]), m, smooth=sid); run += L
+
+
+def panes(name, nu, nv, seed=0, broken=.08, board=.05, dust=.6, a='#22303a', b_='#5d7a86'):
+    """Factory glazing in the uv plane 0..1: nu × nv panes, each a little different; some broken, patched or painted over."""
+    A, B2 = C(a), C(b_)
+
+    def f(q):
+        u, v = np.clip(q.uv[:, 0], 0, .9999) * nu, np.clip(q.uv[:, 1], 0, .9999) * nv; i, j = np.floor(u), np.floor(v); k = (q.rnd * 9973).astype(int); r1, r2, r3 = rand(i, j, k, seed=seed + 1), rand(i, j, k, seed=seed + 2), rand(i, j, k, seed=seed + 3); fu, fv = u - i, v - j; n = q.fbm(3, 4, .6, seed + 4); n2 = q.fbm(13, 4, .62, seed + 5)
+        c = mix(sc(A, .7 + .6 * r1), B2, np.clip(.15 + .55 * r2 * (.4 + .6 * fv) + .2 * (n - .5), 0, 1)); d = np.clip(step(.5 * n + .5 * n2, .38, .66) * dust + step(np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)), .16, 0) * .35 * dust, 0, .8); c = mix(c, C('#8d8b7f') * .8, d * .8); w = np.abs(((fu - .5) * np.cos(r1 * 9) + (fv - .5) * np.sin(r1 * 9))) + (n2 - .5) * .7
+        br = (r3 < broken); hole = br * step(w, .30, .22); c = mix(c, C('#0c0e10'), hole); c = mix(c, C('#c8d6da') * .8, br * step(np.abs(w - .27), .035, .01) * .7); bo = (r3 > 1 - board); c = np.where(bo[:, None], sc(mix(C('#8a7a62'), C('#6f7a7c'), (r1 > .5) * 1.0), .75 + .5 * n2), c); return dict(c=c, h=np.where(bo, .004, 0) - .0 * n, paint=0.0, rough=np.where(bo | (hole > .5), .9, .16 + .5 * d))
+    return Mat(name, f, avg='#46555c', rough=.2, spec=.5, coat=.7)
+
+
+def factory_window(b, xa, xb, za, zb, rise, y, gl, m, nu=4, nv=6, bar=.032, open_=None):
+    """Steel window with real glazing bars behind an arched opening (hole of B.wall with the same rise)."""
+    P = arch_pts(xa, xb, zb - rise, rise, 8); b.face([(xa, y, za), (xb, y, za)] + [(x, y, z) for x, z in P[::-1]], gl, [(0, 0), (1, 0)] + [((x - xa) / (xb - xa), (z - za) / (zb - za)) for x, z in P[::-1]], b.r.random()); zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); t = .045
+    for i in range(nu + 1): x = xa + (xb - xa) * i / nu; w = bar if 0 < i < nu else bar * 1.3; x = min(max(x, xa + w / 2), xb - w / 2); b.box(x - w / 2, x + w / 2, y - t, y, za, zt(x) + .01, m, 'btu')
+    for j in range(nv): z = za + (zb - za) * j / nv; w = bar if j else bar * 1.6; b.box(xa, xb, y - t * .9, y, z, z + w, m, 'blr')
+    for (x0, z0), (x1, z1) in zip(P, P[1:]): b.quad((x0, y - t, z0 - .045), (x1, y - t, z1 - .045), (x1, y - t, z1 + .01), (x0, y - t, z0 + .01), m)
+
+
+def downpipe(b, x, y, zt, zb=-.2, m=None, r=.055, hopper=True):
+    m = m or M.gal; b.tube([(x, y - .10, zt), (x, y - .10, zb)], r, m, 8)
+    if hopper: b.prism([(x - .09, zt - .02), (x + .09, zt - .02), (x + .15, zt + .16), (x + .15, zt + .26), (x - .15, zt + .26), (x - .15, zt + .16)], y - .24, y, m)
+    for z in np.arange(zt - .5, max(zb, 0) + .3, -1.35): b.box(x - r - .02, x + r + .02, y - .165, y, z - .02, z + .02, m, 'b')
+
+
+def louver(b, x, z, r, y, m, ring):
+    """Round ventilation opening with slats."""
+    with b.at(x, y, z, rx=90): b.lathe([(r + .10, 0), (r + .10, .05), (r, .05), (r, 0)], ring, 20); b.lathe([(r, .004), (0, .004)], M.dark, 16)
+    for i in range(5): zz = z - r * .72 + i * r * .36; w = math.sqrt(max(0, r * r - (zz - z) ** 2)) * .97; b.quad((x - w, y - .045, zz - .05), (x + w, y - .045, zz - .05), (x + w, y - .004, zz + .06), (x - w, y - .004, zz + .06), m)
+
+
+def propeller(b, x, y, z, R, m, blades=4, a0=0):
+    """Ship's propeller, axis along the local z."""
+    b.lathe([(.16 * R, -.16 * R), (.20 * R, 0), (.17 * R, .22 * R), (.09 * R, .32 * R), (0, .33 * R)], m, 14, x, y, z)
+    for i in range(blades):
+        t0 = math.radians(a0 + 360 * i / blades)
+        def f(u, v, t0=t0): r = R * (.15 + .85 * v); w = (.62 + .38 * math.sin(math.pi * v ** .8)) * (1 if v < .8 else math.sqrt(max(.04, 1 - ((v - .8) / .205) ** 2))); t = t0 + (u - .5) * w * 1.25 + .16 * v; return (x + r * math.cos(t), y + r * math.sin(t), z + (u - .5) * R * .42 * (1 - .55 * v) + .03 * R)
+        b.sheet(f, 4, 7, m, two_sided=True)
+
+
+def stork(b, x, y, z, s=1.0, rot=0):
+    """White stork standing in its nest."""
+    w, k, o = S.flat('l_stork_w', '#f1eee6', .8, vary=.08, dirt=.1), S.flat('l_stork_k', '#222326', .7), S.flat('l_stork_o', '#d5482a', .6)
+    with b.at(x, y, z, rot=rot, scale=s): b.tube([(-.42, 0, .50), (-.24, 0, .56), (0, 0, .60), (.17, 0, .66), (.24, 0, .78), (.25, 0, .92), (.31, 0, 1.0), (.36, 0, 1.0)], [.02, .09, .135, .10, .055, .04, .05, .015], w, 8); b.tube([(.35, 0, 1.0), (.58, 0, .95)], [.018, .004], o, 5); b.tube([(-.46, -.05, .47), (-.20, -.10, .57), (.05, -.12, .62)], [.012, .055, .02], k, 6); b.tube([(-.46, .05, .47), (-.20, .10, .57), (.05, .12, .62)], [.012, .055, .02], k, 6); [b.tube([(.02, sy * .05, .50), (.0, sy * .05, .26), (.03, sy * .05, 0)], .011, o, 4) for sy in (-1, 1)]
+
+
+def warehouse_a():
+    """Old boiler shop: brick hall with four saw teeth (glazing faces left), arched steel windows, sliding gate, chimney with a stork's nest."""
+    b = B('warehouse_a', 301); W, D, E, T_, bay = 16.0, 9.0, 5.85, 8.0, 4.0; r = b.r; low = 6.2; n, n2 = Art(2.9, .8, 120), Art(3.2, .8, 120); n.text('KAZAN', 1.45, .40, .80, '#e9e2d2', 'BarlowCondensed-700', spacing=.10); n2.text('ATÖLYESİ', 1.6, .40, .80, '#e9e2d2', 'BarlowCondensed-700', spacing=.05, max_width=3.1); g = _tag('RÜZGÂR BİZDEN', 'wa', 3.3, .95, ('#ffe27a', '#ff9d3d', '#e0523a')); gate_n = Art(1.0, 1.0, 120); gate_n.text('3', .5, .5, 1.0, '#e9e2d2', 'BarlowCondensed-700')
+    dr = [(x, z, L, w, .75) for x, z, L, w in [(4.45, 5.6, 3.2, .10), (8.45, 5.6, 2.6, .10), (12.45, 5.6, 3.0, .12), (.9, 1.32, .8, .05), (2.9, 1.32, .7, .05), (9.0, 1.32, .8, .05), (13.4, 1.32, .8, .06), (15.0, 1.32, .7, .05), (5.3, 4.2, .9, .04)]]
+    br = over(S.brick('wa_br', '#9d5a40', '#73402f', '#a59681', dirt=.7, seed=302), 'wa_brick', [(n.lin(), 'f', 4.75, 7.65, 4.62, 5.42), (n2.lin(), 'f', 8.62, 11.68, 4.62, 5.42), (g, 'f', 12.35, 15.65, .20, 1.15)], cracks=.4, drops=dr, moss=.30, seed=302, stain='#4d3d30'); side = over(S.brick('wa_brs', '#9d5a40', '#73402f', '#a59681', dirt=.8, seed=303), 'wa_bricks', cracks=.5, moss=.35, seed=303); ub = uvbrick('wa_ub', '#8f4b35', '#643325', seed=304); st = S.stone('wa_st', 'smooth', ('#a39c8c', '#bdb5a2'), seed=305, dirt=.7); base = S.stone('wa_base', 'ashlar', ('#938c7e', '#7f796d', '#a29a8a'), size=.66, course=.34, seed=306, moss=.2, dirt=.8); steel = paint('wa_steel', '#4d6a5f', .75, 307, 0, side='u', age=.7); gl = panes('wa_gl', 4, 6, 308, .10, .08); gl2 = panes('wa_gl2', 8, 3, 309, .05, .04, .8); gate = paint('wa_gate', '#476b7c', .95, 310, 0, [(gate_n.lin(), 'f', 5.05, 6.05, 1.9, 2.9)], drops=[(x, 3.7, 1.2, .04, .7) for x in (4.6, 5.4, 6.2, 6.9)], side='f', plates=1.25, low=.5, age=.8)
+    win = [(xa, xa + 2.3, 1.35, 4.25, .42) for xa in (.85, 8.85, 12.85)]; go = (5.35, 7.55, 0, 3.55); top = []
+    for i in range(4): top += [(i * bay, T_), ((i + 1) * bay, low)]
+    b.wall(0, W, 0, E, 0, win + [go], br, .34, br, [(0, E)] + top + [(W, E)]); b.quad((0, -.06, -4), (W, -.06, -4), (W, -.06, 0), (0, -.06, 0), base, .5); b.quad((0, -.06, -4), (0, -.06, 0), (0, D, 0), (0, D, -4), base, .5); b.quad((0, D, 0), (0, 0, 0), (0, 0, E), (0, D, E), side, .5)
+    for x0, x1 in ((0, go[0] - .15), (go[1] + .15, W)): b.prism([(0, 0), (0, .56), (-.10, .46), (-.10, 0)], x0, x1, base, axis='x', smooth=0)
+    for i in range(5): xc = min(max(i * bay, .28), W - .28); b.box(xc - .28, xc + .28, -.14, 0, .5, E - .28, br, 'btu'); b.box(xc - .32, xc + .32, -.19, 0, E - .28, E - .16, st, 'b'); b.box(xc - .34, xc + .34, -.17, 0, .46, .56, st, 'b')
+    b.box(0, W, -.09, 0, E - .16, E - .02, br, 'blr'); b.box(-.04, W + .04, -.13, 0, E - .02, E + .08, st, 'b'); [b.box(x, x + .11, -.085, 0, E - .32, E - .16, br, 'bt') for x in np.arange(.72, W - .6, .23) if all(abs(x + .055 - k * bay) > .40 for k in range(5))]
+    for i, (xa, xb, za, zb, rise) in enumerate(win):
+        archring(b, xa, xb, zb - rise, rise, 0, ub); b.bevbox(xa - .12, xb + .12, -.10, .34, za - .12, za, st, .02, 'b'); factory_window(b, xa, xb, za, zb, rise, .24, gl, steel)
+        if i == 1: [b.quad((xa + .02, .19 - .01 * j, za + .1 + j * .30), (xb - .02, .19 - .01 * j, za + .06 + j * .30), (xb - .02, .19 - .01 * j, za + .33 + j * .30), (xa + .02, .19 - .01 * j, za + .37 + j * .30), M.plank) for j in range(3)]
+    for i in range(4): louver(b, i * bay + .98, 6.93, .36, 0, steel, st)
+    # roof: teeth
+    rs = clad(paint('wa_roof', '#8d8f8c', .9, 311, 0, side='t', age=.9), 'wa_roof2', .076, .018, 'x'); fr = steel
+    for i in range(4):
+        xa, xb = i * bay, (i + 1) * bay; b.quad((xa - .10, .12, T_ + .06), (xb, .12, low + .10), (xb, D, low + .10), (xa - .10, D, T_ + .06), rs, .5); beam(b, (xa - .05, .16, T_ + .02), (xb - .02, .16, low + .06), .46, .11, st); b.box(xa - .16, xa + .02, -.12, D, T_ - .02, T_ + .09, M.gal, 'u'); z0, z1 = (E + .1 if i == 0 else low + .16), T_ - .03
+        for k in range(3): ya, yb = .32 + k * 2.9, .32 + (k + 1) * 2.9; b.quad((xa + .02, yb, z0), (xa + .02, ya, z0), (xa + .02, ya, z1), (xa + .02, yb, z1), gl2)
+        for y in np.arange(.32, D, .725): b.box(xa - .03, xa + .02, y - .02, y + .02, z0, z1, fr, 'rtu')
+        for z in (z0, (z0 + z1) / 2, z1 - .05): b.box(xa - .035, xa + .02, .30, D, z, z + .05, fr, 'rbt')
+        b.box(xa - .03, xa + .30, -.02, .32, (low - .25) if i else E + .08, T_, br, 'tu')
+    # gate: rail, leaf pushed to the left, dark hall behind
+    b.quad((go[0], 2.4, 0), (go[1], 2.4, 0), (go[1], 2.4, go[3]), (go[0], 2.4, go[3]), S.flat('wa_in', '#1d1a18', .9)); b.quad((go[0], .34, 0), (go[1], .34, 0), (go[1], 2.4, 0), (go[0], 2.4, 0), S.concrete('wa_fl', '#6f6a60', seed=312)); b.quad((go[1], 2.4, 0), (go[1], .34, 0), (go[1], .34, go[3]), (go[1], 2.4, go[3]), side); b.light(6.9, 1.5, 2.6, '#ffc78a', 9, .06)
+    ibeam(b, (go[0] - .35, -.02, go[3] + .13), (go[1] + .35, -.02, go[3] + .13), .26, .12, steel); ibeam(b, (4.15, -.24, 3.98), (7.75, -.24, 3.98), .12, .10, M.steel); x0, x1 = 4.28, 6.62
+    b.box(x0, x1, -.20, -.13, .06, 3.74, gate); [b.box(x, x + .07, -.225, -.20, .06, 3.74, gate, 'b') for x in (x0, (x0 + x1) / 2 - .035, x1 - .07)]; [b.box(x0 + .07, x1 - .07, -.222, -.20, z, z + .07, gate, 'blr') for z in (.06, 1.28, 2.50, 3.67)]
+    for x in (x0 + .35, x1 - .35): b.box(x - .03, x + .03, -.27, -.25, 3.62, 4.0, M.steel)
+    b.tube([(6.40, -.235, 1.0), (6.40, -.29, 1.02), (6.40, -.29, 1.38), (6.40, -.235, 1.40)], .014, M.steel, 5); [b.box(x - .05, x + .05, -.30, -.10, 0, .10, M.steel) for x in (4.3, 7.4)]
+    # hoist beam above the gate
+    ibeam(b, (7.15, .1, 4.36), (7.15, -1.75, 4.36), .24, .13, M.yellow); b.box(7.04, 7.26, -1.45, -1.15, 4.02, 4.24, M.yellow); b.tube([(7.15, -1.30, 4.02), (7.15, -1.30, 3.18)], .012, M.steel, 5); b.tube([(7.22, -1.30, 4.02), (7.23, -1.33, 2.6), (7.27, -1.30, 2.5), (7.30, -1.27, 2.62), (7.27, -1.3, 4.02)], .007, M.steel, 4); hook(b, 7.15, -1.30, 3.18, .7)
+    for i in (1, 2, 3): downpipe(b, i * bay + .45, 0, 5.36, .1)
+    lampion(b, 5.0, -.02, 4.30); lampion(b, 11.95 - .5, -.02, 4.30); b.box(7.72, 8.28, -.30, -.14, 1.10, 1.80, M.red, 'b'); f_ = Art(.5, .64, 220, '#c5372b'); f_.text('YANGIN', .25, .50, .15, '#f1ede2', 'BarlowCondensed-700'); f_.disc(.25, .23, .16, '#f1ede2'); f_.disc(.25, .23, .11, '#c5372b'); f_.disc(.25, .23, .05, '#f1ede2'); b.quad((7.75, -.302, 1.13), (8.25, -.302, 1.13), (8.25, -.302, 1.77), (7.75, -.302, 1.77), S.printed('wa_fire', f_.lin(), .5))
+    # propeller, gas bottles, drums before the wall
+    br_ = S.metal('l_bronze', '#b98a48', .12, 21, gloss=.32)
+    with b.at(11.25, -.52, .80, rot=8, rx=74): propeller(b, 0, 0, 0, .84, br_, 4, 45)
+    b.box(10.85, 11.7, -.75, -.32, 0, .10, M.plank)
+    for i, (x, m) in enumerate(((3.42, M.blue), (3.70, M.red))): b.lathe([(.115, 0), (.115, 1.22), (.08, 1.34), (.04, 1.38), (.04, 1.46), (0, 1.47)], m, 10, x, -.30, 0)
+    b.tube([(3.26, -.17, .95), (3.26, -.44, .95), (3.86, -.44, .95), (3.86, -.17, .95)], .010, M.steel, 4); drum(b, 13.0, -.55, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41)); drum(b, 13.62, -.45, 0, drum_mat('l_drum_g', '#3b7c5a', .7, 43)); pallet(b, .95, -.62, 0); pallet(b, .97, -.60, .144); weeds(b, 9.9, -.12, 0, 11, .34, 3); weeds(b, 2.3, -.12, 0, 9, .28, 4); weeds(b, 14.9, -.14, 0, 11, .36, 6)
+    for y in (.28, 3.0, 6.0): b.box(-.12, 0, y - .28, y + .28, .5, E - .28, side, 'rtu'); b.box(-.17, 0, y - .32, y + .32, E - .28, E - .16, st, 'r')
+    b.box(-.09, 0, 0, D, E - .16, E - .02, side, 'rfb'); b.box(-.13, 0, -.13, D, E - .02, E + .08, st, 'rf')
+    # chimney
+    xc, yc, H = 13.3, 6.6, 13.6; pr = [(1.02, 4.0), (.78, H - 1.0), (.88, H - .86), (.88, H - .72), (.98, H - .58), (.98, H - .30), (.80, H - .22)]; N = 14
+    for i, ((ra, za), (rb, zb)) in enumerate(zip(pr, pr[1:])):
+        sid = b._sid()
+        for k in range(N):
+            a, c = 2 * math.pi * k / N, 2 * math.pi * (k + 1) / N; b.face([(xc + ra * math.cos(a), yc + ra * math.sin(a), za), (xc + ra * math.cos(c), yc + ra * math.sin(c), za), (xc + rb * math.cos(c), yc + rb * math.sin(c), zb), (xc + rb * math.cos(a), yc + rb * math.sin(a), zb)], ub, [(k * .384, za), (k * .384 + .384, za), (k * .384 + .384, zb), (k * .384, zb)], .5, False, sid)
+    for z in (6.9, 8.6, 10.3, 11.9): ra = 1.02 - .24 * (z - 4) / (H - 5) + .012; b.lathe([(ra, z), (ra + .006, z + .01), (ra + .004, z + .09), (ra - .004, z + .10)], M.rust, N, xc, yc)
+    nest = S.wood('l_nest', '#7d684c', 'u', 0, .8, 22); q = np.random.default_rng(4); b.lathe([(.80, H - .22), (1.0, H + .02), (1.02, H + .16), (.86, H + .22), (.60, H + .12), (0, H + .10)], nest, 14, xc, yc)
+    for i in range(26): a = q.uniform(0, 6.28); e = a + q.uniform(.5, 1.0) * q.choice((-1, 1)); rr = q.uniform(.98, 1.10); z = H + q.uniform(-.06, .20); b.tube([(xc + rr * math.cos(a), yc + rr * math.sin(a), z), (xc + rr * 1.05 * math.cos(e), yc + rr * 1.05 * math.sin(e), z + q.uniform(-.10, .14))], .014, nest, 3)
+    stork(b, xc - .1, yc - .1, H + .12, 1.15, 200); b.extras.update(kind='large', door=6.4, floors=1); return b
+
+
+def hook(b, x, y, z, s=1.0, m=None):
+    """Crane hook with block; z: where the rope ends."""
+    m = m or M.yellow; b.bevbox(x - .11 * s, x + .11 * s, y - .07 * s, y + .07 * s, z - .34 * s, z, m, .02 * s); b.tube([(x, y, z - .34 * s), (x, y, z - .46 * s), (x + .09 * s, y, z - .54 * s), (x + .10 * s, y, z - .66 * s), (x, y, z - .74 * s), (x - .10 * s, y, z - .66 * s), (x - .10 * s, y, z - .60 * s)], [.03 * s, .03 * s, .034 * s, .036 * s, .036 * s, .028 * s, .012 * s], M.steel, 7, caps=True)
+
+
+def lampion(b, x, y, z, out=.75, m=None):
+    """Enamel yard lamp on a bent pipe."""
+    m = m or M.black; w = S.flat('l_enamel', '#2f6a57', .35, dirt=.2); b.box(x - .06, x + .06, y - .02, y + .02, z - .10, z + .10, m, 'b'); b.tube([(x, y, z), (x, y - out * .4, z + .22), (x, y - out * .8, z + .22), (x, y - out, z + .08)], .018, m, 6); b.lathe([(.21, -.10), (.19, -.06), (.07, .02), (.05, .09), (0, .10)], w, 14, x, y - out, z); b.lathe([(0, -.115), (.06, -.10), (.07, -.06)], M.lamp, 10, x, y - out, z)
+
+
+def clad(m, name, pitch=.25, depth=.032, along='x', seam=1.0, screws=0.0):
+    """Trapezoid sheeting in relief on a flat face; along: the axis across the ribs ('x', 'y')."""
+    def f(q):
+        r = m.f(q); a = q.x if along == 'x' else q.y; k = (a / pitch) % 1; t = step(np.abs(k - .5) * 2, .30, .56); c, h = np.array(r['c'], np.float32), np.asarray(r['h'], np.float32) + depth * t; c = sc(c, .90 + .12 * t); w = np.exp(-(((k - .5) * 2 - .62) / .10) ** 2) + .6 * np.exp(-(((k - .5) * 2 + .62) / .10) ** 2); c = sc(c, 1 - .18 * np.clip(w, 0, 1)); j = np.floor(a / (pitch * 4)); c = sc(c, .96 + .08 * rand(j, seed=5)); e = np.abs((a / (pitch * 4)) % 1 - .5) * pitch * 4; c = sc(c, 1 - .35 * step(e, pitch * 2 - .012, pitch * 2 - .002))
+        if screws: z = q.z; dz = np.abs((z / screws) % 1 - .5) * screws; s = step(np.hypot((k - .5) * pitch, dz), .020, .012); c = sc(c, 1 - .55 * s); st = step(np.abs(k - .5) * pitch, .016, .004) * step(((z / screws + .5) % 1) * screws, screws - .45, screws) * (((z / screws + .5) % 1) > .5) * step(rand(np.floor(a / pitch), np.floor(z / screws + .5), seed=7), .55, .7); c = mix(c, C('#8b5630') * .9, st * .45)
+        r['c'], r['h'] = c, h; return r
+    return Mat(name, f, avg=m.avg, rough=m.rough, metal=m.metal, spec=m.spec, coat=m.coat, bump=m.bump)
+
+
+def rollerdoor(name, color, seed, marks=(), rust=.5):
+    """Slatted steel curtain."""
+    m = paint(name + '_p', color, rust, seed, 0, marks, side='f', low=.7, age=.8, grain=.5)
+    def f(q): r = m.f(q); k = (q.z / .105) % 1; g = np.sin(k * math.pi) ** .6; c = np.array(r['c'], np.float32); r['c'] = sc(c, .74 + .30 * g); r['h'] = np.asarray(r['h'], np.float32) + .014 * g; return r
+    return Mat(name, f, avg=m.avg, rough=.5, spec=.45)
+
+
+def warehouse_b():
+    """Corrugated harbour shed: gable front with canopy, three roller doors (one half open), roof with skylights and vents. Walls take the paint."""
+    b = B('warehouse_b', 321); W, D, E, R_ = 18.0, 11.0, 6.3, 7.9; r = b.r; a = Art(18, 7.9, 60); wv = curve([(-.5, 5.35), (2, 5.75), (4.6, 5.20), (7.2, 5.70), (10, 5.25), (12.8, 5.75), (15.6, 5.25), (18.5, 5.7)], 10)
+    for dy, w, al in ((0, .30, '#f4f0e6'), (-.38, .10, '#f4f0e6')): a.line([(x, z + dy) for x, z in wv], w, al)
+    t = Art(6.0, 1.5, 90); t.text('DEPO 2', 3.0, .72, 1.45, '#f4f0e6', 'BarlowCondensed-800i', spacing=.10); N = [Art(1.0, 1.4, 110) for _ in range(3)]; [q.text(str(i + 1), .5, .68, 1.45, '#f4f0e6', 'BarlowCondensed-800i') for i, q in enumerate(N)]
+    xd = [(1.7, 5.3), (7.2, 10.8), (12.7, 16.3)]; hd = 4.2; nx = [.78, 6.28, 11.78]; marks = [(a.lin(), 'f', 0, 18, 0, 7.9, 2.0), (t.lin(), 'f', 6.0, 12.0, 6.02, 7.52)] + [(q.lin(), 'f', x - .42, x + .42, 2.5, 3.68) for q, x in zip(N, nx)]
+    dr = [(x, z, L, w, .8) for x, z, L, w in zip(r.uniform(.3, 17.7, 26), r.choice([4.95, 6.2, 5.6], 26), r.uniform(.4, 1.6, 26), r.uniform(.02, .06, 26))]
+    wall = clad(paint('wb_wall', WHITE, .5, 322, 1.0, marks, [(5.9, .9, .3, .3, .06), (11.5, .7, .4, .3, .05), (17.0, 1.0, .3, .4, .06)], dr, 'f', low=1.0, age=.8, grain=.4), 'wb_wall2', .25, .034, 'x', screws=1.45); side = clad(paint('wb_side', WHITE, .6, 323, 1.0, (), (), [(y, 6.1, 1.3, .05, .8) for y in (1.2, 4.4, 7.0, 9.3)], 'l', low=1.0, age=.9, grain=.4), 'wb_side2', .25, .034, 'y', screws=1.45); roof = clad(paint('wb_roof', '#b0b1ab', .8, 324, 0, side='t', age=.9, grain=.35), 'wb_roof2', .25, .03, 'y'); trim = paint('wb_trim', '#2b3d4a', .5, 325, 0, side='u', age=.6); conc = over(S.concrete('wb_c', '#a39e93', stain=.8, seed=326), 'wb_c1', cracks=.6, tyres=0, moss=.2, seed=326)
+    hz = hazard('l_hz1', seed=1); poly_ = S.flat('wb_poly', '#c9cdb4', .3, vary=.15, spec=.6, dirt=.6)
+    # walls on a concrete plinth; front with door openings and a flat gable
+    p0 = .55; holes = [(x0, x1, 0, hd) for x0, x1 in xd]; b.wall(0, W, p0, E, 0, [(x0, x1, p0 - .01, hd) for x0, x1 in xd] + [(6.62, 7.0, 9.0, 9.1)][:0], wall, .12, trim, [(0, E), (W / 2, R_), (W, E)]); b.quad((0, D, p0), (0, 0, p0), (0, 0, E), (0, D, E), side, .5)
+    xs = [0] + [v for q in xd for v in q] + [W]
+    for i in range(0, 8, 2): b.box(xs[i] - (.06 if i == 0 else 0), xs[i + 1], -.06, .1, 0, p0, conc, 'bu' + ('l' if i == 0 else ''))
+    b.quad((-.06, -.06, -4), (W, -.06, -4), (W, -.06, 0), (-.06, -.06, 0), conc, .5); b.quad((-.06, D, -4), (-.06, -.06, -4), (-.06, -.06, p0), (-.06, D, p0), conc, .5); b.quad((-.06, -.06, p0), (0, -.06, p0), (0, D, p0), (-.06, D, p0), conc)
+    # roof with verge, skylights, vents
+    sl = (R_ - E) / (W / 2); ov = .35; zr = lambda x: E + (W / 2 - abs(x - W / 2)) * sl
+    for sx in (0, 1): xa = -ov if sx == 0 else W / 2; xb = W / 2 if sx == 0 else W + ov; za, zb = (E - ov * sl + .10, R_ + .10) if sx == 0 else (R_ + .10, E - ov * sl + .10); b.quad((xa, -.30, za), (xb, -.30, zb), (xb, D, zb), (xa, D, za), roof, .5); beam(b, (xa, -.31, za - .10), (xb, -.31, zb - .10), .06, .30, trim); b.quad((xb, -.28, zb - .02), (xa, -.28, za - .02), (xa, 0, za - .02), (xb, 0, zb - .02), trim)
+    for x0, x1 in ((2.2, 6.8),):
+        for y in (1.6, 5.2, 8.8): b.quad((x0, y - .5, zr(x0) + .14), (x1, y - .5, zr(x1) + .14), (x1, y + .5, zr(x1) + .14), (x0, y + .5, zr(x0) + .14), poly_, .5)
+    for x, y in ((8.7, 2.0), (8.7, 6.0)): turbine(b, x, y, R_ + .05, .42)
+    b.tube([(W / 2, -.28, R_ + .13), (W / 2, D, R_ + .13)], .10, trim, 6); b.box(-ov - .12, -ov + .04, -.3, D, E - .22, E - .04, trim, 'r')
+    downpipe(b, .12, -.02, E - .35, .1, trim, .06, False); downpipe(b, W - .12, -.02, E - .35, .1, trim, .06, False)
+    # canopy: steel frame with corrugated sheet, ties, lamps below
+    zc = 4.82; cs = clad(paint('wb_can', '#b9b7ae', .8, 327, 0, side='t', age=.8, grain=.4), 'wb_can2', .2, .025, 'x'); b.quad((.5, -1.75, zc - .16), (W - .5, -1.75, zc - .16), (W - .5, .0, zc + .06), (.5, .0, zc + .06), cs, .5); b.box(.5, W - .5, -1.80, -1.74, zc - .34, zc - .14, trim); b.quad((W - .5, -1.75, zc - .18), (.5, -1.75, zc - .18), (.5, 0, zc + .04), (W - .5, 0, zc + .04), trim)
+    for x in np.linspace(.56, W - .56, 7): beam(b, (x, -1.75, zc - .22), (x, 0, zc - .02), .07, .10, trim); b.tube([(x, -1.68, zc - .14), (x, -.02, zc + 1.0)], .016, M.steel, 5); b.box(x - .07, x + .07, -.03, 0, zc + .92, zc + 1.08, trim, 'b')
+    lm = S.flat('l_tubelamp', '#fbf7e6', .4, dirt=0, emit=1.2)
+    for x0, x1 in xd: xm = (x0 + x1) / 2; b.box(xm - .6, xm + .6, -1.05, -.90, zc - .20, zc - .12, M.white, 'b'); b.box(xm - .56, xm + .56, -1.03, -.92, zc - .225, zc - .20, lm, 't')
+    # doors
+    g1 = _tag('RAMPA!', 'wb', 3.3, 1.5, ('#8ff0d0', '#28b6a8', '#1c6fa0')); cols = [('wb_d1', '#9aa3a6', 331, ()), ('wb_d2', '#9aa3a6', 332, ()), ('wb_d3', '#a4a69f', 333, [(g1, 'f', 12.85, 16.1, .45, 2.0)])]
+    for (x0, x1), (n_, c_, sd, mk) in zip(xd, cols):
+        half = n_ == 'wb_d2'; z0 = 2.35 if half else 0.03; m = rollerdoor(n_, c_, sd, mk, .7); b.quad((x0, .10, z0 + .10), (x1, .10, z0 + .10), (x1, .10, hd), (x0, .10, hd), m, .5); b.box(x0, x1, .05, .13, z0, z0 + .12, hz if half else M.black, 'b'); b.box(x0 - .10, x1 + .10, -.30, .02, hd, hd + .44, trim, 'b')
+        for x in (x0, x1): sx = -1 if x == x0 else 1; b.box(min(x, x + sx * .12), max(x, x + sx * .12), -.10, .12, 0, hd, trim, 'bu'); post(b, x + sx * .30, -.62, 1.05)
+    # half open bay: dark hall with goods
+    x0, x1 = xd[1]; dk = S.flat('wb_in', '#33302c', .9, vary=.2); y2 = 3.4; b.quad((x0, y2, 0), (x1, y2, 0), (x1, y2, 3.2), (x0, y2, 3.2), dk); b.quad((x0, .12, 0), (x1, .12, 0), (x1, y2, 0), (x0, y2, 0), S.concrete('wb_fl', '#8b867c', seed=328)); b.quad((x0, .12, 0), (x0, y2, 0), (x0, y2, 3.2), (x0, .12, 3.2), dk); b.quad((x1, y2, 0), (x1, .12, 0), (x1, .12, 3.2), (x1, y2, 3.2), dk); b.light((x0 + x1) / 2, 1.4, 2.9, '#fff0d0', 12, .08)
+    pallet(b, 8.05, 1.1, 0, detail=False); cartons(b, 7.45, .72, .144, 3, 2, 4); pallet(b, 9.5, 1.5, 0, detail=False); cartons(b, 8.9, 1.1, .144, 3, 2, 5, missing=.12); sack(b, 10.35, .9, 0, .55, .5, .55, M_bag(), 10, 3)
+    # small door, meter box, conduit, bumpers, clutter
+    xa, xb = 5.72, 6.52
+    b.box(17.0, 17.6, -.22, 0, 1.3, 2.2, M.grey, 'b'); b.tube([(17.3, -.10, 2.2), (17.3, -.10, 4.7)], .022, M.gal, 5); b.box(17.08, 17.52, -.226, -.22, 1.9, 2.05, hz, 'b')
+    for x in (.35, 11.35): drum(b, x, -.52, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41) if x < 1 else drum_mat('l_drum_r', '#b9402f', .7, 42))
+    pallet(b, 6.25, -.75, 0, rot=4); pallet(b, 6.25, -.75, .144, rot=2); pallet(b, 6.22, -.77, .288, rot=6); cone(b, 11.85, -1.1, 0)
+    for x, sd in ((.9, 2), (17.6, 3), (6.9, 5)): weeds(b, x, -.10, 0, 10, .30, sd)
+    # ladder on the left side wall
+    with b.at(0, 3.2, 0, rot=-90): ladder(b, 0, 0, .6, E + 1.0, M.yellow, .44, cage=True)
+    b.extras.update(kind='large', door=9.0, floors=1); return b
+
+
+def M_bag(): return S.cloth('l_bag', '#e6e1d3', '#d6cfbd', 'stripe', 14, 3)
+
+
+def post(b, x, y, h=1.0, r=.075):
+    """Yellow and black steel post."""
+    m = once('m_post', lambda: _bands('l_post', '#e9b41f', '#26272a', .22)); b.lathe([(r, 0), (r, h - .03), (r * .8, h), (0, h + .015)], m, 10, x, y, 0); b.lathe([(r + .05, 0), (r + .05, .015), (r, .015)], M.dark, 10, x, y, 0)
+
+
+def _bands(name, a, c, w, seed=0, rust=.4):
+    m = paint(name + '_p', a, rust, 60 + seed, 0, side='u', age=.7); C2 = C(c)
+    def f(q): r = m.f(q); k = ((q.z / w) % 2) < 1; r['c'] = np.where((k & (np.asarray(r['rough']) < .8))[:, None], sc(C2, .8 + .5 * q.fbm(7, 3, .6, seed)), r['c']); return r
+    return Mat(name, f, avg=m.avg, rough=.5, spec=.4)
+
+
+def turbine(b, x, y, z, r=.4):
+    """Turbine ventilator on a roof."""
+    def f(q): u = q.uv[:, 0]; n = q.fbm(9, 3, .6, 2); k = step(u, .66, .74); return dict(c=mix(sc(C('#a9afb1'), .75 + .3 * u + .3 * (n - .5)), C('#17181a'), k), h=-.03 * k, paint=0.0, rough=.45)
+    g = M.gal; m = once('turbine', lambda: Mat('l_turbine', f, avg='#7c8183', rough=.45, spec=.7)); b.lathe([(r * .62, -.3), (r * .62, .25)], g, 12, x, y, z); b.lathe([(r * .66, .25), (r * .98, .43), (r * 1.02, .60), (r * .92, .76), (r * .70, .86)], m, 16, x, y, z); b.lathe([(r * .70, .86), (r * .5, .95), (0, .99)], g, 12, x, y, z)
+
+
+# ==================================================================================================== harbour office, lighthouse, silos, tanks
+def signalflags(b, p, q, n=10, w=.42, h=.34, seed=0, sag=.25):
+    """String of code flags between two points; they flutter."""
+    pal = [('#d8342b', '#f3efe4', 'check'), ('#f2c230', '#2a5ca8', 'band'), ('#2a5ca8', '#f3efe4', 'stripe'), ('#f3efe4', '#d8342b', 'band'), ('#f2c230', '#d8342b', 'stripe'), ('#2a5ca8', '#f2c230', 'check'), ('#d8342b', '#f2c230', 'dots')]; p, q = np.array(p, float), np.array(q, float); at = lambda t: p + (q - p) * t - np.array([0, 0, sag * 4 * t * (1 - t)]); b.tube([at(t) for t in np.linspace(0, 1, 9)], .007, M.rope, 3); L = np.linalg.norm(q - p)
+    with b.moving(wind=.55):
+        for i in range(n): a, c, k = pal[(i * 3 + seed) % len(pal)]; m = S.cloth(f'l_flag{(i * 3 + seed) % len(pal)}', a, c, k, 2 if k != 'stripe' else 3, 5); t0 = (i + .5) / n; u, v = at(t0 - w / 2 / L), at(t0 + w / 2 / L); d = np.array([0, .03 * (-1) ** i, -h]); b.face([u + d, v + d * np.array((1, -1, 1)), v, u], m, [(0, 0), (1, 0), (1, 1), (0, 1)]); o = np.array((0, .004, 0)); b.face([u + d + o, v + d * np.array((1, -1, 1)) + o, v + o, u + o], m, [(0, 0), (1, 0), (1, 1), (0, 1)], flip=True)
+
+
+def office():
+    """Harbour office: two storeys in white and sea blue, glazed look-out on the roof, signal flags, radar."""
+    b = B('harbour_office', 341); k = H.Kit(341, '#f1ede3', '#f6f3ea', .5, '#2c5f86', stone=('#a9a294', '#938c7e', '#bdb5a4', '#837c6f')); W, D, z1, h = 9.2, 7.0, 3.55, 6.75; bl = S.paintwood('of_blue', '#2c638f', 'v', 0, .45, 342, tint=0); r = b.r; holes = []
+    holes.append(H.door(b, 4.0, .18, 1.3, 2.55, 0, k, leaves=2, steps=1, lamp=False)); xs = (.75, 2.45, 6.1, 7.75); [holes.append(H.sash_window(b, x, 1.0, .95, 1.6, 0, k, hood='cornice', shutters=bl if i in (0, 3) else None, grille=i in (1, 2))) for i, x in enumerate(xs)]
+    for i, x in enumerate((.75, 2.45, 4.17, 6.1, 7.75)): holes.append(H.sash_window(b, x, z1 + .85, .95, 1.6, 0, k, hood='cornice', shutters=bl, open_=(.1, .5, 0, .2, .7)[i], flowers=i in (1, 3)))
+    b.wall(0, W, .62, h, 0, holes, k.wall, .16, k.plain); b.wall(0, W, 0, .62, 0, [q for q in holes[:1]], k.wall, .16, k.plain); b.quad((-.02, -.05, -4), (W + .02, -.05, -4), (W + .02, -.05, 0), (-.02, -.05, 0), k.stone, .5); [b.box(x0, x1, -.05, .02, 0, .62, k.stone, 'b') for x0, x1 in ((-.02, 3.86), (5.44, W + .02))]; b.cornice(0, 3.86, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim); b.cornice(5.44, W, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim)
+    with b.at(0, D, 0, rot=-90): sh = [H.sash_window(b, 4.6, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, k.wall, .16, k.plain); b.quad((0, 0, -4), (D, 0, -4), (D, 0, 0), (0, 0, 0), k.stone, .5); H.ac_unit(b, 3.0, 0, z1 + .4, k)
+    b.quad((W, 0, -4), (W, D, -4), (W, D, h), (W, 0, h), k.plain, .5)
+    for x in (0, W): b.box(x - .16 if x else -.03, x + .03 if x else .16, -.045, .02, .62, h, k.trim, 'bu')
+    b.cornice(0, W, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim); b.cornice(0, W, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim)
+    fl = S.concrete('of_fl', '#a7a196', stain=.7, seed=343); b.quad((0, .3, h + .02), (W, .3, h + .02), (W, D, h + .02), (0, D, h + .02), fl, .5); b.box(0, W, 0, .22, h, h + .52, k.wall, 'b'); b.box(-.03, W + .03, -.04, .26, h + .52, h + .60, k.trim, 'b'); b.box(0, .22, .22, D, h, h + .52, k.wall, 'f'); b.box(-.03, .26, .26, D, h + .52, h + .60, k.trim, 'f')
+    # sign on the frieze between the storeys and a clock
+    a = Art(3.7, .56, 220, '#1f4e79'); a.rect(.03, .03, 3.67, .53, '#e9c35a', .05); a.rect(.05, .05, 3.65, .51, '#1f4e79', .04); a.text('LİMAN OFİSİ', 1.85, .28, .44, '#f4efe2', 'BarlowCondensed-700', spacing=.045); b.box(2.80, 6.50, -.13, -.02, z1 - .02 + .30, z1 + .86 - .02, S.flat('l_white2', '#e8e4d8', .5), 'b'); b.quad((2.82, -.133, z1 + .295), (6.48, -.133, z1 + .295), (6.48, -.133, z1 + .825), (2.82, -.133, z1 + .825), S.printed('of_sign', a.lin(), .35)); [lampion(b, x, -.02, z1 + 1.05, .5) for x in (3.55, 5.75)]
+    H.gutter(b, -.1, W + .1, -.26, h + .06, k, down=W - .45); H.cables(b, 0, W, 0, z1 - .22, k, 2, 5)
+    # look-out: panelled base, leaning windows, flat roof with rail and radar
+    x0, x1, y0, y1, zb = 5.35, 8.75, .75, 3.9, h + .04; pn = S.paintwood('of_pn', '#f0ece2', 'v', .14, .45, 344, tint=1.0); gl = cabglass(); zs, zt = zb + 1.05, zb + 2.35; o = .22
+    b.box(x0, x1, y0, y1, zb, zs, pn, 'bt'); b.box(x0 - .05, x1 + .05, y0 - .05, y1 + .05, zs - .05, zs + .03, bl, 'u')
+    for i in range(4): xa, xb = x0 + (x1 - x0) * i / 4, x0 + (x1 - x0) * (i + 1) / 4; f = lambda t, x: x + (x - (x0 + x1) / 2) / (x1 - x0) * 2 * o * t; b.quad((xa, y0, zs), (xb, y0, zs), (f(1, xb), y0 - o, zt), (f(1, xa), y0 - o, zt), gl)
+    for i in range(3): ya, yb = y0 + (y1 - y0) * i / 3, y0 + (y1 - y0) * (i + 1) / 3; g = lambda y: y + (y - (y0 + y1) / 2) / (y1 - y0) * 2 * o; b.quad((x0, yb, zs), (x0, ya, zs), (x0 - o, g(ya), zt), (x0 - o, g(yb), zt), gl)
+    for i in range(5): x = x0 + (x1 - x0) * i / 4; beam(b, (x, y0, zs), (x + (i / 2 - 1) * o, y0 - o, zt), .06, .06, k.trim)
+    for i in range(1, 4): y = y0 + (y1 - y0) * i / 3; beam(b, (x0, y, zs), (x0 - o, y + (i / 1.5 - 1) * o, zt), .06, .06, k.trim)
+    b.box(x0 - .55, x1 + .55, y0 - .60, y1 + .4, zt, zt + .16, k.trim); b.box(x0 - .50, x1 + .50, y0 - .55, y1 + .35, zt + .16, zt + .20, fl, 'u'); zr = zt + .18
+    rail(b, x0 - .35, x1 + .35, y0 - .40, zr, M.white, .8, 1.0, toe=False); xm = 7.1; b.lathe([(.09, 0), (.06, 1.3)], M.white, 8, xm, 2.0, zr); b.bevbox(xm - .16, xm + .16, 1.84, 2.16, zr + 1.3, zr + 1.55, M.white, .03); b.bevbox(xm - .95, xm + .95, 1.93, 2.07, zr + 1.57, zr + 1.72, M.white, .03)
+    b.tube([(5.6, 3.0, zr), (5.6, 3.0, zr + 2.6)], .028, M.gal, 6); [b.tube([(5.6 - w_, 3.0, zr + z_), (5.6 + w_, 3.0, zr + z_)], .010, M.gal, 4) for w_, z_ in ((.35, 1.6), (.25, 2.0), (.18, 2.35))]; b.lathe([(0, 0), (.30, .10), (.36, .30), (.30, .52), (0, .66)], M.white, 14, 8.3, 2.6, zr)
+    # mast with flags
+    mx, my = 1.55, 1.35; b.lathe([(.075, 0), (.06, 3.2), (.035, 5.6), (.035, 5.62), (.06, 5.68), (0, 5.74)], M.white, 10, mx, my, h); b.tube([(mx - 1.15, my, h + 3.6), (mx + 1.15, my, h + 3.6)], .026, M.white, 6, caps=True); signalflags(b, (mx + 1.1, my, h + 3.6), (x0 - .45, y0 - .3, zt + .1), 6, seed=1, sag=.15); signalflags(b, (mx - 1.1, my, h + 3.6), (.25, .35, h + .75), 6, seed=4, sag=.10); signalflags(b, (mx, my, h + 5.5), (xm, 2.0, zr + 1.5), 9, seed=2, sag=.45)
+    lifebuoy(b, 5.92 - .22, -.10, 1.75, .30); [H.pot_plant(b, x, -.35, 0, k, 1.0, 1) for x in (3.52, 5.78)] ; b.extras = dict(kind='house', door=4.65, floors=2); return b
+
+
+def lighthouse():
+    """Small harbour light, 9.6 m: white tower with red bands on a stone plinth, gallery, glass lantern."""
+    b = B('lighthouse', 351); base = S.stone('lh_base', 'ashlar', ('#a29a8a', '#8d8677', '#b4ab99'), size=.52, course=.30, seed=352, moss=.4, dirt=.8); st = S.stone('lh_st', 'smooth', ('#a8a090', '#c0b8a6'), seed=353, dirt=.6); pl = S.plaster('lh_pl', '#f2eee4', .6, 'brick', 354, tint=False, peel=.8); R2 = C('#c23a2c')
+    def tower(q):
+        r = pl.f(q); z = q.z + (q.fbm(4, 4, .6, 8) - .5) * .02; k = np.maximum(step(z, 2.70, 2.715) * step(z, 4.015, 4.0), step(z, 5.30, 5.315)); n = q.fbm(5, 5, .65, 9); k = k * (1 - .85 * step(n, .64, .70)) * step(np.asarray(r['paint'], np.float32), -.5, 0); lum = (r['c'] * np.array((.2126, .7152, .0722), np.float32)).sum(1); r['c'] = mix(r['c'], sc(R2, .35 + .85 * lum), k); r['paint'] = 0.0; return r
+    m = Mat('lh_tower', tower, avg='#c8a096', rough=.8); red = paint('lh_red', '#b8342a', .55, 355, 0, side='u', age=.7); wh = M.white; N = 24
+    for x0, x1, z0, z1 in ((-2.05, 2.05, -1.2, .35), (-1.75, 1.75, .35, .85)): c = .55; P = [(x0 + c, -x1), (x1 - c, -x1), (x1, -x1 + c), (x1, x1 - c), (x1 - c, x1), (x0 + c, x1), (x0, x1 - c), (x0, -x1 + c)]; b.prism(P, z0, z1, base, axis='z', cap_mat=st)
+    b.lathe([(1.42, .85), (1.40, 1.05), (1.33, 1.10), (1.20, 2.7), (1.10, 4.0), (1.0, 5.3), (.93, 6.45)], m, N); b.lathe([(.93, 6.35), (.98, 6.42), (1.02, 6.52), (1.18, 6.66), (1.42, 6.76), (1.46, 6.78), (1.46, 6.88), (.7, 6.89)], st, N)
+    for i in range(12): a = 2 * math.pi * i / 12; x, y = 1.38 * math.cos(a), 1.38 * math.sin(a); b.tube([(x, y, 6.88), (x, y, 7.78)], .018, wh, 5)
+    for z, rr in ((7.78, .024), (7.48, .013), (7.18, .013)): ringof(b, 0, 0, z, 1.38, rr, wh, 24, 5)
+    b.lathe([(.78, 6.88), (.78, 7.35), (.80, 7.37), (.80, 7.42), (.74, 7.42)], red, 16); gl = S.flat('lh_gl', '#9fc3cc', .06, vary=.05, spec=.9, dirt=.1, coat=1.0); b.lathe([(.70, 7.42), (.70, 8.42)], gl, 8, a0=22.5, a1=382.5)
+    for i in range(8): a = 2 * math.pi * (i + .5) / 8; x, y = .72 * math.cos(a), .72 * math.sin(a); b.tube([(x, y, 7.40), (x, y, 8.44)], .028, red, 5)
+    lens = S.flat('lh_lens', '#fff0b8', .2, dirt=0, spec=1.0, emit=.5); b.lathe([(.88, 8.40), (.90, 8.46), (.86, 8.50), (.74, 8.72), (.50, 8.96), (.22, 9.10), (.10, 9.14), (.10, 9.22), (.14, 9.30), (.10, 9.40), (.02, 9.44), (.018, 9.95), (0, 9.96)], red, 18); b.lathe([(0, 8.41), (.88, 8.40)], M.black, 16)
+    b.tube([(.0, 0, 9.72), (.30, 0, 9.72)], .012, M.black, 4); b.face([(-.36, 0, 9.62), (-.08, 0, 9.72), (-.36, 0, 9.82)], M.black); b.face([(-.36, 0, 9.62), (-.08, 0, 9.72), (-.36, 0, 9.82)], M.black, flip=True)
+    k = H.Kit(356, '#f1ede3', '#ece6d8', .5, '#2c638f'); 
+    with b.at(0, -1.36, .85): hl = H.door(b, -.42, 0, .84, 1.80, -.10, k, arch=.30, leaves=1, steps=0, lamp=False, depth=.10); b.wall(-.64, .64, 0, 2.08, -.10, [hl], pl, .10); b.box(-.64, .64, -.10, .45, 0, 2.08, pl, 'bfu'); b.bevbox(-.72, .72, -.18, .45, 2.08, 2.18, st, .02, 'b')
+    for z, y in ((3.2, -1.165), (5.55, -.985)): b.bevbox(-.24, .24, y - .06, y + .1, z - .06, z, st, .01); b.box(-.22, .22, y - .03, y + .1, z, z + .62, k.trim, 'bu'); b.quad((-.16, y - .034, z + .05), (.16, y - .034, z + .05), (.16, y - .034, z + .56), (-.16, y - .034, z + .56), cabglass()); b.box(-.012, .012, y - .045, y - .03, z + .05, z + .56, k.trim, 'btu')
+    for i in range(3): b.bevbox(-.70, .70, -1.75 - .30 * (3 - i), -1.70, -.02 + i * .285, .285 + i * .285, st, .015, 'b')
+    lifebuoy(b, 1.02, -.92, 2.0, .27, 42); lampion(b, 0, -1.43, 3.0, .35); H.cables(b, .3, .34, -1.1, 6.3, k, 1, 1); b.extras.update(kind='prop', lamp=[[0, 0, 7.9]]); return b
+
+
+def silowall(name, r, seed, marks=(), pitch=.16, x0=0.0, y0=0.0, color='#9da4a6'):
+    """Corrugated galvanised rings with bolted stiffeners."""
+    m = S.metal(name + '_m', color, .34, seed, gloss=.42, bare=True); base = over(m, name + '_o', marks, drops=[(x, z, 1.8, .05, .7) for x, z in ((x0 - 1.3, 9.5), (x0 + .4, 10.8), (x0 + 1.6, 8.0), (x0 - .3, 5.4), (x0 + 1.1, 4.5))], seed=seed)
+    def f(q): v = base.f(q); a = np.arctan2(q.y - y0, q.x - x0); g = .5 + .5 * np.cos(q.z / pitch * 2 * math.pi); st = np.abs((a / (2 * math.pi) * 20) % 1 - .5) * 2 * math.pi * r / 20; k = step(st, .055, .045); hub = step(np.hypot(st, np.abs((q.z / .55) % 1 - .5) * .55), .030, .020); c = np.array(v['c'], np.float32); sh = np.abs((q.z / 1.10) % 1 - .5) * 1.10; c = sc(c, (.72 + .36 * g) * (1 - .25 * step(sh, .012, .004))); j = np.floor(q.z / 1.10); i = np.floor(a / (2 * math.pi) * 10 + .5 * (j % 2)); c = sc(c, .88 + .24 * rand(i, j, seed=seed)); c = mix(c, sc(C('#b3b8b9'), .8 + .1 * g), k * .85); c = sc(c, 1 - .5 * hub); v['c'] = c; v['h'] = .02 * g * (1 - k) + .03 * k + .012 * hub; return v
+    return Mat(name, f, avg=m.avg, rough=.45, spec=.7)
+
+
+def silos():
+    """Three grain silos of corrugated steel with elevator tower and conveyor gallery on top."""
+    b = B('silos', 361); R_, h = 2.55, 11.0; cx = (-1.6, 3.9, 9.4); cy = 2.8; gal = M.gal; st = paint('si_st', '#3e7f86', .6, 362, 0, side='u', age=.6); roof = S.metal('si_roof', '#b4b9ba', .3, 363, gloss=.4, bare=True); conc = S.concrete('si_c', '#a59f93', stain=.8, seed=364)
+    a = Art(3.6, 1.2, 60); a.text('TAHIL', 1.8, .58, 1.2, '#23566b', 'BarlowCondensed-700', spacing=.08); a2 = Art(3.0, 2.2, 60); emblem(a2, 'dalga', 1.5, 1.1, 1.0, '#23566b')
+    ribs = lambda x: (lambda q: _ribroof(roof, q, x, cy))
+    for i, x in enumerate(cx):
+        nr = Art(1.0, 1.4, 90); nr.text(str(i + 1), .5, .68, 1.45, '#c23a2c', 'BarlowCondensed-700'); marks = [(nr.lin(), 'f', x - .5, x + .5, 7.9, 9.3)] + ([(a.lin(), 'f', x - 1.8, x + 1.8, 5.6, 6.8)] if i == 1 else [(a2.lin(), 'f', x - 1.2, x + 1.2, 4.9, 6.7)] if i == 0 else []); m = silowall(f'si_w{i}', R_, 365 + i, marks, x0=x, y0=cy)
+        b.lathe([(R_ + .30, -.6), (R_ + .30, .30), (R_, .34)], conc, 28, x, cy); b.lathe([(R_, .30), (R_, 4), (R_, 7.5), (R_, h)], m, 32, x, cy); b.lathe([(R_, h - .02), (R_ + .16, h - .02), (R_ + .16, h + .05), (.62, h + 1.55), (.55, h + 1.56)], Mat(f'si_r{i}', ribs(x), avg=roof.avg, rough=.45, spec=.7), 28, x, cy); b.lathe([(.55, h + 1.5), (.55, h + 1.85), (0, h + 1.86)], gal, 14, x, cy)
+        for k in range(20): t = 2 * math.pi * k / 20; b.tube([(x + 2.62 * math.cos(t), cy + 2.62 * math.sin(t), h + .02), (x + 2.62 * math.cos(t), cy + 2.62 * math.sin(t), h + .95)], .02, M.yellow, 3) if math.sin(t) < .6 else None
+        for z in (.95, .5): ringof(b, x, cy, h + z, 2.62, .022, M.yellow, 24, 4)
+        b.box(x - .42, x + .42, cy - R_ - .08, cy - R_ + .1, .5, 1.75, st, 'b'); b.box(x - .34, x + .34, cy - R_ - .10, cy - R_ - .08, .58, 1.67, gal, 'b'); b.tube([(x + .28, cy - R_ - .10, 1.12), (x + .28, cy - R_ - .15, 1.12)], .03, M.black, 6, caps=True)
+        with b.at(x + 1.55, cy - R_ + .10, 0): b.lathe([(.36, .10), (.36, .62), (.20, .70), (.18, .74), (0, .75)], st, 12, 0, -.45, 0); b.box(-.18, .18, -.45, .3, .16, .52, gal, 'b')
+    # elevator tower
+    tx, ty, tw, th = -6.3, 2.0, 1.9, 16.4; P = [(tx, ty), (tx + tw, ty), (tx + tw, ty + tw), (tx, ty + tw)]
+    for x, y in P: beam(b, (x, y, -.3), (x, y, th), .16, .16, st)
+    lev = np.linspace(0, th, 8)
+    for (za, zb) in zip(lev, lev[1:]):
+        for i in range(4): (xa, ya), (xb, yb) = P[i], P[(i + 1) % 4]; beam(b, (xa, ya, zb), (xb, yb, zb), .11, .11, st, caps=False); i != 2 and beam(b, (xa, ya, za), (xb, yb, zb), .08, .08, st, caps=False)
+    for x in (tx + .45, tx + 1.05): b.box(x, x + .36, ty + .7, ty + 1.1, .4, th + 1.0, gal, 'b')
+    b.box(tx + .2, tx + tw - .2, ty + .45, ty + 1.35, 0, .9, st, 'b'); hd = clad(paint('si_hd', '#c9c6bb', .8, 368, 0, side='f', age=.8, grain=.6), 'si_hd2', .2, .025, 'x'); b.box(tx - .35, tx + tw + .35, ty - .35, ty + tw + .3, th, th + 2.3, hd, 't'); b.prism([(tx - .5, th + 2.25), (tx + tw + .5, th + 2.25), (tx + tw / 2, th + 2.95)], ty - .5, ty + tw + .4, roof); b.box(tx + .35, tx + 1.15, ty - .37, ty - .34, th + .9, th + 1.7, cabglass(), 'b')
+    with b.at(tx + tw / 2, ty, 0): ladder(b, .0, -.02, .4, th, M.yellow, .42)
+    # conveyor gallery over the silo tops
+    zg = h + 2.6; gl = clad(paint('si_gal', '#c9c6bb', .75, 369, 0, side='f', age=.8, grain=.6), 'si_gal2', .2, .025, 'x'); b.box(tx + tw, 10.5, ty + .35, ty + 1.65, zg, zg + 1.5, gl, 't'); b.prism([(ty + .2, zg + 1.5), (ty + 1.8, zg + 1.5), (ty + 1.0, zg + 1.85)], tx + tw - .1, 10.6, roof, axis='x'); beam(b, (tx + tw, ty + .4, zg - .12), (10.5, ty + .4, zg - .12), .16, .24, st); [b.box(x, x + .75, ty + .33, ty + .36, zg + .6, zg + 1.1, cabglass(), 'b') for x in np.arange(-3.4, 9.8, 2.2)]
+    for x in cx: b.tube([(x, ty + 1.0, zg), (x, cy, h + 1.8)], .20, gal, 8); [beam(b, (x + sx * .9, ty + .4, zg - .2), (x + sx * 1.15, ty + .4 + .1, h + .75), .10, .10, st) for sx in (-1, 1)]
+    b.tube([(-4.4, ty + .5, th + .6), (cx[0] - .3, cy - .4, h + 1.75)], .16, gal, 8)
+    with b.at(cx[2], cy - R_, 0): ladder(b, -1.0, .30, .4, h + .9, M.yellow, .42)
+    b.extras.update(kind='large'); return b
+
+
+def _ribroof(m, q, x0, y0):
+    r = m.f(q); a = np.arctan2(q.y - y0, q.x - x0); rr = np.hypot(q.x - x0, q.y - y0); d = np.abs((a / (2 * math.pi) * 24) % 1 - .5) / 24 * 2 * math.pi * rr; k = step(d, .05, .03); c = np.array(r['c'], np.float32); i = np.floor(a / (2 * math.pi) * 24 + .5); r['c'] = sc(c, (.86 + .28 * rand(i, seed=3)) * (1 - .30 * step(np.abs(d - .06), .02, .005))); r['h'] = .04 * k; return r
+
+
+def shell(name, r, seed, marks=(), color=WHITE, tint=1.0, course=1.2, x0=0.0, drops=(), rust=.5):
+    """Welded plates of a round tank (coordinates: metres along the girth, height)."""
+    m = paint(name + '_p', color, rust, seed, tint, marks, (), drops, 'f', low=.6, age=.8, grain=.5)
+    def f(q): v = m.f(q); a = np.arctan2(q.x - x0, -q.y) * r; e, rr, _, _ = courses(a, q.z, course * 2.6, course, .005, .25, None, seed); w = step(np.abs(e), .03, .004); c = np.array(v['c'], np.float32); v['c'] = sc(c, (.93 + .14 * rr) * (1 - .22 * w)); v['h'] = np.asarray(v['h'], np.float32) + .006 * w; return v
+    return Mat(name, f, avg=m.avg, rough=.5, spec=.4)
+
+
+def valve(b, x, y, z, s=1.0, rot=0):
+    """Flanged valve with a red hand wheel, pipe along x."""
+    with b.at(x, y, z, rot=rot, scale=s):
+        with b.at(-.22, 0, 0, ry=90): b.lathe([(0, 0), (.17, 0), (.17, .04), (.11, .05), (.13, .14), (.13, .30), (.11, .39), (.17, .40), (.17, .44), (0, .44)], M.blue, 12)
+        b.lathe([(.07, .10), (.07, .30), (.03, .31), (.025, .50)], M.steel, 8); ringof(b, 0, 0, .50, .16, .018, M.red, 14, 5); [b.box(-.16 if k else -.012, .16 if k else .012, -.012 if k else -.16, .012 if k else .16, .492, .508, M.red) for k in (0, 1)]
+
+
+def tank_oil():
+    """Fuel tank: 9 m across, 7 m high, winding stair on the front, pipes and valves. The shell takes the paint."""
+    b = B('tank_oil', 371); r, h, cy = 4.5, 7.0, 4.8; a = Art(5.2, 1.3, 60); a.text('YAKIT 07', 2.6, .62, 1.3, '#25506e', 'BarlowCondensed-700', spacing=.07); d = Art(1.2, 1.2, 160); d.poly([(.6, .03), (1.17, .6), (.6, 1.17), (.03, .6)], '#c8322a'); d.poly([(.6, .09), (1.11, .6), (.6, 1.11), (.09, .6)], '#f3eee2'); d.poly([(.6, .14), (1.06, .6), (.6, 1.06), (.14, .6)], '#c8322a')
+    fl = curve([(.60, .98), (.72, .78), (.86, .62), (.80, .40), (.60, .33), (.40, .40), (.35, .58), (.46, .68), (.50, .84)], 8, True); d.poly(fl, '#f3eee2'); wv = Art(9.4, 1.0, 50); w = curve([(-.2, .45), (1.0, .72), (2.4, .30), (3.8, .70), (5.2, .30), (6.6, .72), (8.0, .32), (9.6, .62)], 10); wv.line(w, .30, '#25506e')
+    q = b.r; dr = [(x, z, L, ww, .8) for x, z, L, ww in zip(q.uniform(-4, 4, 18), q.choice([6.95, 6.0, 4.8], 18), q.uniform(.6, 2.6, 18), q.uniform(.04, .10, 18))]; m = shell('to_sh', r, 372, [(wv.lin(), 'f', -4.7, 4.7, 5.1, 6.1), (a.lin(), 'f', -3.2, 1.6, 2.2, 3.4), (d.lin(), 'f', 2.15, 3.25, 1.3, 2.4)], drops=dr); st = paint('to_st', '#d8a326', .6, 373, 0, side='u', age=.7); con = S.concrete('to_c', '#a49e92', stain=.9, seed=374); rf = paint('to_rf', '#d8d5ca', .8, 375, 0, side='t', age=.9, grain=.4)
+    b.lathe([(r + .45, -.6), (r + .45, .16), (r + .02, .20)], con, 40, 0, cy); b.lathe([(r, .18), (r, 2.4), (r, 4.7), (r, h - .10), (r + .09, h - .09), (r + .09, h), (r - .02, h + .01)], m, 44, 0, cy); b.lathe([(r, h), (2.2, h + .42), (0, h + .62)], rf, 36, 0, cy); b.lathe([(.30, h + .55), (.30, h + .95), (.38, h + .96), (.38, h + 1.02), (0, h + 1.10)], M.gal, 14, .6, cy + .3)
+    n = 26
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        if math.sin(t) < .75: b.tube([(4.42 * math.cos(t), cy + 4.42 * math.sin(t), h), (4.42 * math.cos(t), cy + 4.42 * math.sin(t), h + 1.0)], .022, st, 3)
+    for z in (1.0, .55): ringof(b, 0, cy, h + z, 4.42, .024, st, 32, 4)
+    # stair: from the lower left round the front to the top right
+    N, a0, a1 = 30, 196, 318; R0, R1 = r + .02, r + .82; P = []
+    for i in range(N + 1): t = math.radians(a0 + (a1 - a0) * i / N); P.append((math.cos(t), math.sin(t), .25 + (h - .25) * i / N))
+    for i in range(N):
+        c0, s0, z0 = P[i]; c1, s1, z1 = P[i + 1]; z = z1 - .02; pt = lambda R, c, s_, zz: (R * c, cy + R * s_, zz); b.quad(pt(R1, c0, s0, z), pt(R1, c1, s1, z), pt(R0, c1, s1, z), pt(R0, c0, s0, z), M.gal); b.quad(pt(R1, c0, s0, z - .05), pt(R1, c1, s1, z - .05), pt(R1, c1, s1, z), pt(R1, c0, s0, z), M.gal); b.quad(pt(R0, c0, s0, z - .05), pt(R1, c0, s0, z - .05), pt(R1, c0, s0, z), pt(R0, c0, s0, z), M.gal)
+    for R_ in (R1,): 
+        for k0, k1 in ((-.22, .06),): sid = b._sid(); [b.quad(pt(R_ + .02, *P[i][:2], P[i][2] + k0), pt(R_ + .02, *P[i + 1][:2], P[i + 1][2] + k0), pt(R_ + .02, *P[i + 1][:2], P[i + 1][2] + k1), pt(R_ + .02, *P[i][:2], P[i][2] + k1), st, smooth=sid) for i in range(N)]
+        for dz, rr in ((1.02, .024), (.56, .016)): b.tube([pt(R_, c, s_, z + dz) for c, s_, z in P], rr, st, 5)
+        for i in range(0, N + 1, 3): c, s_, z = P[i]; b.tube([pt(R_, c, s_, z), pt(R_, c, s_, z + 1.02)], .02, st, 4); i % 6 == 0 and beam(b, pt(R_, c, s_, z - .12), pt(R0, c, s_, max(.2, z - .75)), .06, .06, st)
+    # pipes
+    for x, y0, m2 in ((-1.2, .02, M.gal), (1.1, -.05, M.gal)): b.tube([(x, cy - r + .1, .75), (x, y0 - .75, .75), (x + .35, y0 - .95, .75), (5.4, y0 - .95 + (.2 if x > 0 else -.25), .75)], .12, m2, 10); valve(b, x + 1.5, y0 - .95, .75, 1.0); [b.box(xx - .06, xx + .06, y0 - 1.05, y0 - .85, 0, .64, M.steel) for xx in (x + .7, x + 2.6)]
+    with b.at(-2.55, cy - math.sqrt(r * r - 2.55 ** 2) - .02, 1.0, rot=-34.5, rx=90): b.lathe([(.40, 0), (.40, .08), (.34, .10), (0, .11)], M.white, 16); [b.lathe([(.022, .10), (.022, .125), (0, .125)], M.steel, 5, .37 * math.cos(t), .37 * math.sin(t), 0) for t in np.arange(12) * math.pi / 6]
+    for x, sd in ((-3.2, 3), (2.4, 5), (4.1, 7)): weeds(b, x, .1, 0, 9, .28, sd)
+    b.extras.update(kind='large'); return b
+
+
+def tank_gas():
+    """Gas sphere 6.6 m across on braced columns, with stair tower and bridge."""
+    b = B('tank_gas', 381); r, zc, cy = 3.3, 5.3, 3.6; a = Art(3.2, 1.1, 60); a.text('LPG 2', 1.6, .54, 1.15, '#b8342a', 'BarlowCondensed-700', spacing=.08); q = b.r; dr = [(x, zc + z, L, w, .7) for x, z, L, w in ((-1.5, .3, 1.6, .06), (.9, .1, 1.8, .05), (2.1, .4, 1.5, .05), (-2.5, .1, 1.2, .05), (0, -.4, 1.2, .04))]
+    p_ = paint('tg_p', WHITE, .45, 382, 1.0, [(a.lin(), 'f', -1.6, 1.6, zc - .75, zc + .35)], (), dr, 'f', low=.1, age=.8, grain=.5)
+    def f(q): v = p_.f(q); az = np.arctan2(q.x, -(q.y - cy)); el = np.arcsin(np.clip((q.z - zc) / r, -1, 1)); k = np.abs((az / (2 * math.pi) * 12) % 1 - .5) / 12 * 2 * math.pi * r * np.cos(el); e = np.minimum(np.where(np.abs(el) < .95, k, 9), np.minimum(np.abs(np.abs(el) - .95), np.abs(np.abs(el) - .42)) * r); w = step(e, .030, .006); c = np.array(v['c'], np.float32); v['c'] = sc(c, 1 - .22 * w); v['h'] = np.asarray(v['h'], np.float32) + .006 * w; return v
+    m = Mat('tg_sph', f, avg=p_.avg, rough=.45, spec=.45); st = paint('tg_st', '#8d9599', .7, 383, 0, side='u', age=.8); ye = M.yellow; con = S.concrete('tg_c', '#a49e92', stain=.9, seed=384); K = 18
+    b.lathe([(max(0, r * math.cos(t)) if abs(abs(t) - math.pi / 2) > 1e-6 else 0, zc + r * math.sin(t)) for t in np.linspace(-math.pi / 2, math.pi / 2, K + 1)], m, 36, 0, cy); ang = [2 * math.pi * (i + .5) / 8 for i in range(8)]; F = [(r * 1.0 * math.cos(t), cy + r * 1.0 * math.sin(t)) for t in ang]
+    for x, y in F: b.lathe([(.18, .30), (.18, zc + .15), (.10, zc + .30), (0, zc + .32)], st, 9, x, y); b.lathe([(.42, -.4), (.42, .26), (.34, .32), (.18, .33)], con, 9, x, y)
+    for i in range(8): (xa, ya), (xb, yb) = F[i], F[(i + 1) % 8]; b.tube([(xa, ya, .6), (xb, yb, zc - .7)], .030, st, 4); b.tube([(xb, yb, .6), (xa, ya, zc - .7)], .030, st, 4)
+    b.lathe([(.95, zc + r - .10), (.95, zc + r + .10), (0, zc + r + .11)], M.gal, 16, 0, cy)
+    for t in np.arange(10) * 2 * math.pi / 10: b.tube([(1.0 * math.cos(t), cy + 1.0 * math.sin(t), zc + r + .1), (1.0 * math.cos(t), cy + 1.0 * math.sin(t), zc + r + 1.05)], .02, ye, 4)
+    for z in (1.05, .6): ringof(b, 0, cy, zc + r + z, 1.0, .022, ye, 18, 4)
+    for x in (-.25, .3): b.tube([(x, cy - .2, zc + r + .1), (x, cy - .2, zc + r + .75)], .07, M.gal, 8); b.lathe([(.12, 0), (.12, .05), (.05, .08), (.05, .22), (0, .23)], M.red, 10, x, cy - .2, zc + r + .72)
+    # stair tower with bridge on the left
+    tx, ty, w, H_ = -6.2, cy - .9, 1.5, zc + r + .1; Pq = [(tx, ty), (tx + w, ty), (tx + w, ty + w), (tx, ty + w)]
+    for x, y in Pq: beam(b, (x, y, 0), (x, y, H_ + 1.0), .10, .10, st)
+    lev = np.linspace(0, H_, 6)
+    for k, (za, zb) in enumerate(zip(lev, lev[1:])):
+        for i in (0, 1, 3): (xa, ya), (xb, yb) = Pq[i], Pq[(i + 1) % 4]; beam(b, (xa, ya, zb), (xb, yb, zb), .08, .10, st, caps=False)
+        xa, xb = (tx + .1, tx + w - .1) if k % 2 == 0 else (tx + w - .1, tx + .1); y = ty + (.35 if k % 2 == 0 else 1.1); n = 7
+        for sy in (-.30, .30): beam(b, (xa, y + sy, za), (xb, y + sy, zb), .035, .14, st, caps=False)
+        for i in range(n): t = (i + .5) / n; x, z = xa + (xb - xa) * t, za + (zb - za) * t; b.box(x - .11, x + .11, y - .28, y + .28, z - .02, z + .015, M.gal, 'blr')
+        b.tube([(xa, y - .30, za + .95), (xb, y - .30, zb + .95)], .018, ye, 5); b.box(tx, tx + w, ty, ty + w, zb - .03, zb, M.gal, 'blr') if k == 4 else None
+    b.box(tx + w, -.8, cy - .45, cy + .45, H_ - .06, H_, M.gal); [b.tube([(tx + w, cy - .45, H_ + z), (-.95, cy - .45, H_ + z)], .02, ye, 5) for z in (.55, 1.0)]; [b.tube([(x, cy - .45, H_), (x, cy - .45, H_ + 1.0)], .02, ye, 4) for x in np.linspace(tx + w, -.95, 5)]; beam(b, (tx + w, cy - .4, H_ - .14), (-.9, cy - .4, H_ - .14), .08, .16, st); [b.tube([(tx, ty, H_ + z), (tx + w, ty, H_ + z)], .02, ye, 5) for z in (.55, 1.0)]
+    b.tube([(0, cy, .55), (0, cy - .5, .55), (0, cy - r - .9, .55), (3.6, cy - r - .9, .55)], .10, M.gal, 9); b.tube([(0, cy, zc - r + .1), (0, cy, .55)], .10, M.gal, 9); valve(b, 1.3, cy - r - .9, .55, .9); [b.box(x - .05, x + .05, cy - r - 1.0, cy - r - .8, 0, .45, M.steel) for x in (.5, 2.4)]
+    for x, sd in ((-2.4, 3), (2.6, 6)): weeds(b, x, .6, 0, 9, .28, sd)
+    b.extras.update(kind='large'); return b
+
+
 PROPS = {'container_20': container_20, 'container_20b': container_20b, 'container_40': container_40, 'container_open': container_open, 'container_ramp': container_ramp, 'quarter_l': quarter_l, 'quarter_r': quarter_r, 'spine_24': spine_24, 'kicker_wood': kicker_wood, 'kicker_steel': kicker_steel,
          'bank_ramp': bank_ramp, 'funbox_8': funbox_8, 'jersey_barrier': jersey_barrier, 'pallet_stack_ramp': pallet_stack_ramp, 'barge_deck_20': barge_deck_20, 'pipe_big': pipe_big, 'flatbed_truck': flatbed_truck, 'wall_ride_12': wall_ride_12,
-         'quay_wall_a': quay_wall_a, 'quay_wall_b': quay_wall_b}
+         'quay_wall_a': quay_wall_a, 'quay_wall_b': quay_wall_b, 'warehouse_a': warehouse_a, 'warehouse_b': warehouse_b,
+         'harbour_office': office, 'lighthouse': lighthouse, 'silos': silos, 'tank_oil': tank_oil, 'tank_gas': tank_gas}
 
 
 def main():

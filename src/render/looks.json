@@ -18,11 +18,11 @@
     "fog": { "color": "#d5e2e8", "sun": "#f3ead8", "density": 0.0020, "falloff": 0.012, "max": 0.82 }
   },
   "istanbul": {
-    "sun": { "az": 150, "el": 46, "color": "#a9c0ff", "power": 0.42, "size": 1.6 },
-    "sky": { "zenith": "#0a1330", "mid": "#1a2a55", "horizon": "#5a4a63", "power": 0.55, "glow": 0.3, "clouds": 0.4, "cloud": "#4c5478" },
-    "street": "#8a7a68", "opposite": "#7d6a58", "exposure": 1.7,
-    "lamps": { "every": 11, "x": 2.5, "y": 3.4, "z": 4.2, "color": "#ffb469", "power": 26 }, "lit": 0.5,
-    "fog": { "color": "#2c3050", "sun": "#6a567a", "density": 0.0030, "falloff": 0.016, "max": 0.80 }
+    "sun": { "az": 134, "el": 47, "color": "#9cb8ff", "power": 0.85, "size": 1.4 },
+    "sky": { "zenith": "#0a1638", "mid": "#1c336c", "horizon": "#3b4678", "power": 0.34, "glow": 0.35, "clouds": 0.4, "cloud": "#4c5478" },
+    "street": "#66636a", "opposite": "#5c5a68", "exposure": 1.7,
+    "lamps": { "every": 11, "x": 2.5, "y": 3.4, "z": 4.2, "color": "#ffc68a", "power": 10 }, "lit": 0.5,
+    "fog": { "color": "#303a68", "sun": "#5d5880", "density": 0.0030, "falloff": 0.016, "max": 0.80 }
   },
   "uludag": {
     "sun": { "az": 128, "el": 34, "color": "#fff0da", "power": 5.2, "size": 1.0 },

@@ -95,14 +95,17 @@ class FullFace:
         d = self.volume(P) - self.relief(P); d = smax(d, -poly2(P[:, 0], P[:, 2], self.PORT), .0040); d = smax(d, -self.holes(P), .0026); return smax(d, -self.rimz(P), .0040)
 
     def shell_mesh(self):
-        """Game meshes of the shell: outer skin (V, T, N), vent wells and edge trim (ready-made pieces with UV)."""
-        from rider_a_shell import Dome, Parts, well, wall, loops, border, unit
+        """Game meshes of the shell: outer skin, vent wells, edge trim, and the inside (ready-made pieces with UV)."""
+        from rider_a_shell import Dome, Parts, well, wall, strip, loops, border, unit; from rider_a_garment import ray_hit
         D = Dome(self.outer, (0, 0, -.010)); V, T, tag = D.build(self.openings(), self.creases(), (self.rimz, .013)); n0 = lambda P: unit(grad(self.volume, P.astype(F32), 2e-3)); W, E = Parts(), Parts(); S = T[tag == '']
         for k in np.unique(tag):
             if k not in ('', 'port'): well(W, V, T[tag == k], n0, .0130 if k == 'mouth' else .0090)
-        for L in loops(border(T[tag == 'port'])): wall(E, V, L, n0(V[L]), .0130)
-        for L in loops(border(T)): L = L[::-1]; wall(E, V, L, n0(V[L]), .0110)
-        u, i = np.unique(S, return_inverse=True); return dict(V=V[u], T=i.reshape(S.shape)), W.out(), E.out()
+        c = np.array([0, 0, -.010]); port = T[tag == 'port']; L = max(loops(border(port)), key=len); B = wall(E, V, L, n0(V[L]), .0130); u = np.unique(port); I = Parts()
+        aim = lambda X: X - [0, 0, 1] * (.036 * step(-.022, -.040, X[:, 2]))[:, None]; hit = lambda X: ray_hit(self.face, np.repeat(c[None], len(X), 0), unit(aim(X) - c), .20); X = hit(V[u]); C = X[np.searchsorted(u, L)]; strip(I, B, C)      # cheek pads down to the hood
+        F = np.searchsorted(u, port); N = vnormals(X, F); I.add(X, F, N, np.column_stack([X[:, 1], X[:, 2]]))
+        for L in loops(border(T)):                                                                 # lower edge, then a neck roll that closes the gap to the neck
+            L = L[::-1]; B = wall(E, V, L, n0(V[L]), .0110); a = np.arctan2(B[:, 1], B[:, 0] + .024); C = np.column_stack([-.024 + .046 * np.cos(a), .046 * np.sin(a), B[:, 2] + .022]); M = .55 * B + .45 * C; M[:, 2] = B[:, 2] - .001; strip(I, B, M); strip(I, M, C)
+        u, i = np.unique(S, return_inverse=True); return dict(V=V[u], T=i.reshape(S.shape)), W.out(), E.out(), I.out()
 
     # ---- peak ------------------------------------------------------------------------------------------------------------
     PW = np.array([(.046, .116), (.060, .1175), (.080, .112), (.120, .101), (.160, .088), (.190, .0755), (.202, .066), (.2085, .050), (.2115, .028), (.2125, 0)])
@@ -133,12 +136,14 @@ class FullFace:
         Q = P.copy(); Q[:, 1] = np.abs(Q[:, 1]); n = nrm(V(.06, 1, .42)); q = Q - V(.0605, .1155, .0640).astype(F32); t = q @ n.astype(F32); r = np.sqrt(np.maximum((q * q).sum(1) - t * t, 0)); a = np.arctan2(q[:, 0], q[:, 2])
         d = extrude(r - .0098 - .0005 * np.cos(a * 12), t, .0050, .0016); return np.maximum(d, -extrude(r - .0038 - .0006 * np.cos(a * 6), t - .0055, .0022, .0003))
 
-    # ---- black inside: liner, face, neck roll ------------------------------------------------------------------------------
+    # ---- black inside -----------------------------------------------------------------------------------------------------
+    def face(self, P):
+        """Hood over the rider's face, seen beside and below the goggles."""
+        return smin(gell(P, (-.012, 0, -.012), .098, .11, .0850, .125, .125, 2.2), ellipsoid(P, (.070, 0, -.034), (.026, .017, .030)), .022)
+
     def liner(self, P):
-        v = self.volume(P) + .0100; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
-        d = smax(v, -np.maximum(port, -face), .004); d = smax(d, -(self.rimz(P) - .0030), .006)
-        d = smax(d, -np.maximum(np.minimum(self.holes(P) - .003, 9), -(self.volume(P) + .0165)), .002)                                                 # room for the vent wells
-        roll = Sweep([(-.052, .066, -.110), (-.080, .036, -.100), (-.088, 0, -.097), (-.080, -.036, -.100), (-.052, -.066, -.110)], V(0, 0, -1), np.full((5, 4), .0145), 30)(P); return smin(d, roll, .010)
+        """Rough solid of everything inside the shell; only casts occlusion."""
+        return smax(self.volume(P) + .0140, -np.maximum(poly2(P[:, 0], P[:, 2], self.PORT) + .0050, -self.face(P)), .004)
 
     BOX = (V(-.180, -.145, -.150), V(.190, .145, .170)); PBOX = (V(.035, -.125, .030), V(.225, .125, .170)); SBOX = (V(.035, -.140, .040), V(.085, .140, .090))
 
@@ -154,16 +159,32 @@ class Goggles:
     def unwrap(self, a, z, n=0.0):
         r = self.R - (z - self.ZC) ** 2 / (2 * self.RV) + n; t = a / self.R; return np.stack([self.XC + r * np.cos(t), r * np.sin(t), z + 0 * a], -1)
 
-    def frame(self, P):
-        a, z, n = self.wrap(P); D = poly2(a, z, self.LENS); aa = np.abs(a)
-        f = extrude(np.abs(D - .0045) - .0050, n + .0060, .0088 + .0014 * step(.03, .075, aa), .0022)
-        f = smin(f, extrude(np.abs(D - .0040) - .0019, n - .0028 - .0014 * step(.03, .075, aa), .0018, .0008), .0025)
-        f = smin(f, extrude(np.maximum(poly2(a, z, self.NOSE), -(D - .002)), n + .008, .0045, .002), .004)
-        out = box(np.stack([aa - .0970, z - .008, n + .0055], 1), (0, 0, 0), (.0085, .0190, .0036), .0026); f = smin(f, out, .005)
-        return np.maximum(f, -box(np.stack([aa - .0990, z - .008, n + .0055], 1), (0, 0, 0), (.0026, .0150, .02), .0012))                        # slot for the strap
+    # profile of the frame: (outwards from the lens edge, away from the face); the last three rows are foam
+    PROFILE = np.array([(-.0016, -.0014), (-.0004, .0020), (.0022, .0032), (.0070, .0026), (.0098, .0002), (.0112, -.0060), (.0108, -.0150)]); FOAM = np.array([(.0104, -.0146), (.0092, -.0230), (.0050, -.0310)])
 
-    def foam(self, P):
-        a, z, n = self.wrap(P); return extrude(np.abs(poly2(a, z, self.LENS) - .0040) - .0052, n + .0215, .0085, .003)
+    def ring(self, prof, n=64):
+        """The outline swept with a profile: grid (rows, n, 3), and the outline's own coordinates."""
+        o = resample(self.LENS, n * 6); t = np.roll(o, -3, 0) - np.roll(o, 3, 0); m = np.stack([-t[:, 1], t[:, 0]], 1); m /= np.linalg.norm(m, axis=1, keepdims=True); m *= np.sign(np.sum(m * (o - o.mean(0)))); d = o - np.roll(o, 1, 0)
+        w = 1 / .0085 + 1.3 * np.linalg.norm(np.roll(m, -4, 0) - np.roll(m, 4, 0), axis=1) / 8 / np.linalg.norm(d, axis=1); q = np.concatenate([[0], np.cumsum(np.linalg.norm(d, axis=1) * w)]); k = np.clip(np.searchsorted(q, np.linspace(0, q[-1], n, endpoint=False), 'right') - 1, 0, len(o) - 1); o, m = o[k], m[k]
+        side = step(.055, .088, np.abs(o[:, 0])) * step(-.034, -.012, o[:, 1]) * step(.050, .034, o[:, 1]); low = step(.028, .012, np.abs(o[:, 0])) * step(-.010, -.018, o[:, 1]); G = []
+        for a, z in prof: a_ = a * (1 + .25 * side - .25 * low); G.append(self.unwrap(o[:, 0] + m[:, 0] * a_, o[:, 1] + m[:, 1] * a_, z + .0012 * side * (z > 0)))
+        return np.array(G), o
+
+    def meshes(self, n=64):
+        """Ready-made pieces: frame, strap buckles, foam."""
+        from rider_a_shell import Parts, unit
+        def sweep(prof, keep=lambda i: True):
+            G, o = self.ring(prof, n); r, _ = G.shape[:2]; X = np.concatenate([G, G[:, :1]], 1).reshape(-1, 3); I = np.arange(len(X)).reshape(r, n + 1); T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3)])
+            P = X[T]; f = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); c = P.mean(1); s = np.sum(f * (c - G[-1].mean(0)[None] * [1, 0, 1])); T = T if s > 0 else T[:, ::-1]; N = vnormals(X, T); N[I[:, 0]] = N[I[:, -1]] = unit(N[I[:, 0]] + N[I[:, -1]])
+            u = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[I[2]], axis=0), axis=1))]); v = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(prof, axis=0), axis=1))]); p = Parts(); p.add(X, T, N, np.stack(np.broadcast_arrays(u[None], v[:, None]), -1).reshape(-1, 2)); return p.out()
+        def buckle():
+            p = Parts(); a0, z0 = .0985, .008; hw, hh = .0080, .0200; ang = np.linspace(0, 2 * np.pi, 24, endpoint=False); q = np.stack([np.sign(np.cos(ang)) * np.abs(np.cos(ang)) ** .5 * hw, np.sign(np.sin(ang)) * np.abs(np.sin(ang)) ** .5 * hh], 1)
+            for sg in (1, -1):
+                L = [self.unwrap(sg * (a0 + q[:, 0] * k), z0 + q[:, 1] * k, h) for k, h in ((1.0, -.0110), (1.0, -.0030), (.80, -.0012))]; X = np.concatenate([np.concatenate([l, l[:1]]) for l in L] + [self.unwrap(np.array([sg * a0]), np.array([z0]), -.0010)]); I = np.arange(75).reshape(3, 25)
+                T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3), np.stack([I[2, :-1], I[2, 1:], np.full(24, 75)], 1)]); T = T if sg > 0 else T[:, ::-1]; f = X[T]; s = np.sum(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]) * (f.mean(1) - X.mean(0))); T = T if s > 0 else T[:, ::-1]
+                N = vnormals(X, T); N[I[:, 0]] = N[I[:, -1]] = unit(N[I[:, 0]] + N[I[:, -1]]); b, z, h = self.wrap(X.astype(F32)); g = 1 + .9 * (-.0010 - h) / .0200 * 1.6; p.add(X, T, N, np.stack([(b - sg * a0) * g, (z - z0) * g], 1))
+            return p.out()
+        return sweep(self.PROFILE), buckle(), sweep(self.FOAM)
 
     BOX = (V(.020, -.125, -.060), V(.135, .125, .072))
 

@@ -144,6 +144,12 @@ def wall(parts, V, L, n0, depth, inset=0.0, bevel=.35, down=None):
     T = np.vstack([np.stack([j, j + 1, j + 2 + k], 1), np.stack([j, j + 2 + k, j + 1 + k], 1)]); N = unit(np.vstack([(side + n0 * bevel)[I], side[I]])); parts.add(X, T, N, np.column_stack([np.concatenate([q, q]), np.repeat([0, np.linalg.norm(B - A, axis=1).mean()], k + 1)])); return B
 
 
+def strip(parts, A, B):
+    """Quads between two closed loops of equal length; visible from the side where A runs counter-clockwise round B."""
+    k = len(A); I = np.append(np.arange(k), 0); j = np.arange(k); X = np.vstack([A[I], B[I]]); T = np.vstack([np.stack([j, j + 1, j + 2 + k], 1), np.stack([j, j + 2 + k, j + 1 + k], 1)])
+    N = vnormals(X, T); m = unit(N[[0, k + 1]] + N[[k, 2 * k + 1]]); N[[0, k + 1]] = N[[k, 2 * k + 1]] = m; q = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(A[I], axis=0), axis=1))]); parts.add(X, T, N, np.column_stack([np.concatenate([q, q]), np.repeat([0, np.linalg.norm(B - A, axis=1).mean()], k + 1)]))
+
+
 def well(parts, V, T, normal, depth, inset=.0008):
     """Closed recess under the triangles T of one opening: wall and floor."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components

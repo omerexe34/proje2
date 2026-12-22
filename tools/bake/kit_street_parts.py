@@ -513,3 +513,22 @@ def glyph(im, kind, box, color, width_=8):
     elif kind == 'mountain': G((0.0, 0.95), (0.34, 0.20), (0.52, 0.56), (0.66, 0.34), (1.0, 0.95)); G((0.34, 0.20), (0.24, 0.42), (0.32, 0.38), (0.37, 0.45), (0.43, 0.38), fill='#f6efdc')
     elif kind == 'fish': d.ellipse([X(0.08), Y(0.30), X(0.74), Y(0.72)], fill=color); G((0.68, 0.51), (0.96, 0.26), (0.96, 0.76)); E(0.22, 0.46, 0.03, fill='#f6efdc')
     elif kind == 'note': E(0.28, 0.80, 0.13, fill=color); E(0.74, 0.70, 0.13, fill=color); Lx((0.40, 0.80), (0.40, 0.20), (0.86, 0.10), (0.86, 0.70))
+
+
+def cloth2(b, f, nu, nv, mat, back=None, t=0.004, uvs=(1, 1)):
+    """Cloth with two sides that lie t metres apart (coincident faces would disturb each other in the bake). f(u, v) as in B.sheet."""
+    G = np.array([[f(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)], float); du, dv = np.gradient(G, axis=1), np.gradient(G, axis=0); n = np.cross(du, dv); n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-12
+    for k, m, fl in ((0.5, mat, False), (-0.5, back or mat, True)):
+        H = G + n * t * k; sid = b._sid()
+        for j in range(nv):
+            for i in range(nu): b.face((H[j, i], H[j, i + 1], H[j + 1, i + 1], H[j + 1, i]), m, [((i + a) / nu * uvs[0], (j + c) / nv * uvs[1]) for a, c in ((0, 0), (1, 0), (1, 1), (0, 1))], 0.5, fl, sid)
+
+
+def kilim(name, seed=0, palette=('#a8322a', '#e8d9b4', '#23415c', '#d39a35', '#3b2520'), n=5, m=7):
+    """Woven rug pattern: bands with stepped diamonds and zigzags (uv 0..1)."""
+    pal = np.array([C(c) for c in palette])
+
+    def f(q):
+        u, v = q.uv[:, 0], q.uv[:, 1]; k = np.floor(v * m).astype(int); fv = v * m - k; a = np.abs(((u * n + 0.5 * (k % 2)) % 1) - .5) * 2; d = np.abs(fv - .5) * 2; st = np.floor((a * 0.9 + d) * 5) / 5; r = rand(k, seed=seed); c = pal[(k + seed) % 3 * 0 + np.where(k % 3 == 1, 2, 0)]; c = np.where((st < 0.8)[:, None], pal[np.where(k % 3 == 1, 3, 1)], c); c = np.where((st < 0.5)[:, None], pal[np.where(r > .5, 4, 2)], c); c = np.where((st < 0.2)[:, None], pal[3], c); band = np.minimum(fv, 1 - fv) < 0.07; c = np.where(band[:, None], pal[4], c); zz = (np.abs(((u * n * 3) % 1) - .5) * 2 > fv * 4) & (fv < 0.25) & ~band; c = np.where((zz & (k % 2 == 0))[:, None], pal[1], c)
+        e = np.minimum(np.minimum(u, 1 - u) * 1.2, np.minimum(v, 1 - v)); c = np.where((e < 0.035)[:, None], pal[4], c); w = 0.80 + 0.30 * rand(np.floor(v * 160).astype(int), np.floor(u * 60).astype(int), seed=seed); n1 = q.fbm(5, 4, 0.6, seed); c = sc(c, w * (0.85 + 0.25 * n1)); c = sc(c, 1 - 0.45 * step(q.ao, 0.15, 0.9)); return dict(c=c, h=0.0008 * w, paint=0.0, rough=0.95)
+    return Mat(name, f, avg=pal[:3].mean(0) * 0.9, rough=0.95, spec=0.05)

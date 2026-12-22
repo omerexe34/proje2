@@ -30,7 +30,7 @@ export function applyPaint(material, colors) {
           #endif
           diffuseColor.rgb *= paintCol;`);
     };
-    material.customProgramCacheKey = () => 'paint' + (material.map ? 'M' : '');
+    const key = (Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '') + '|paint' + (material.map ? 'M' : ''); material.customProgramCacheKey = () => key;
     material.needsUpdate = true;
   }
   if (colors) colors.forEach((c, i) => c && u['c' + i]?.value.set(c));

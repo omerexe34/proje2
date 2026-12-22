@@ -47,7 +47,7 @@ def kaan():
 
 
 class Pipeline:
-    SRC = dict(glove=['rig', 'hands', 'mesh', 'bake'], body=['rig', 'body'], top=['rig', 'body', 'cloth', 'mesh', 'native'], bottom=['rig', 'body', 'cloth', 'mesh', 'native'], fit=['rig', 'body', 'cloth', 'mesh', 'native'])
+    SRC = dict(glove=['rig', 'hands', 'mesh', 'bake'], body=['rig', 'body'], top=['rig', 'body', 'cloth', 'mesh', 'native'], bottom=['rig', 'body', 'cloth', 'mesh', 'native'], fit=['rig', 'body', 'cloth', 'fit', 'mesh', 'native'])
 
     def __init__(self, r: Rider, force=()):
         self.r, self.force, self.mem = r, set(force), {}; self.sk = Skeleton(r.build)
@@ -101,9 +101,10 @@ class Pipeline:
 
     def clothes(self):
         if 'clothes' not in self.mem:
-            from rider_b_cloth import tuck, follow
+            from rider_b_cloth import tuck
+            from rider_b_fit import fit
             top, bottom = self.garment('top'), self.garment('bottom'); tuck(bottom, top); top.finish(self.sim); bottom.finish(self.sim)
-            self.mem['clothes'] = [self.cached('fit', lambda: follow(top, bottom, self.sk, [M for k, M in self.poses.items()], self.sim), self.r.top, self.r.bottom), bottom]
+            self.mem['clothes'] = [self.cached('fit', lambda: fit(top, bottom, self.sk, self.poses.values(), self.sim), self.r.top, self.r.bottom), bottom]
         return self.mem['clothes']
 
     def occlusion(self):
@@ -120,13 +121,13 @@ class Pipeline:
             return out
         return self.cached('ao', run, self.stamp())
 
-    def stamp(self, mods=('rig', 'body', 'mesh', 'native', 'cloth', 'hands', 'shoes', 'helmet')):
+    def stamp(self, mods=('rig', 'body', 'mesh', 'native', 'cloth', 'fit', 'hands', 'shoes', 'helmet')):
         """Changes whenever a parameter or one of these source files changes."""
         h = hashlib.md5(repr(self.r).encode())
         for m in mods: h.update(open(os.path.join(HERE, f'rider_b_{m}.py'), 'rb').read())
         return h.hexdigest()
 
-    USES = dict(PAINT_Jersey=('rig', 'body', 'cloth', 'design', 'bake'), PAINT_Pants=('rig', 'body', 'cloth', 'design', 'bake'), PAINT_Gloves=('rig', 'hands', 'bake'), PAINT_Shoes=('rig', 'shoes', 'bake'), PAINT_Helmet=('rig', 'helmet', 'bake'), PAINT_Goggles=('rig', 'helmet', 'bake'))
+    USES = dict(PAINT_Jersey=('rig', 'body', 'cloth', 'fit', 'design', 'bake'), PAINT_Pants=('rig', 'body', 'cloth', 'design', 'bake'), PAINT_Gloves=('rig', 'hands', 'bake'), PAINT_Shoes=('rig', 'shoes', 'bake'), PAINT_Helmet=('rig', 'helmet', 'bake'), PAINT_Goggles=('rig', 'helmet', 'bake'))
 
     def rest_bvh(self):
         if 'bvh' not in self.mem:

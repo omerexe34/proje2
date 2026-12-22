@@ -207,6 +207,33 @@ def cliffstone(name, seed=0, age=0.6, period=0.0, tint=1.0, size=0.95, course=0.
     return Mat(name, f, avg=avg * 0.80, rough=0.93, spec=0.2)
 
 
+# ==================================================================================================== metal and leaves
+EYE0 = np.array((-1.5, -13.0, 4.5), np.float32)
+
+
+def shiny(name, color, base=None, rough=0.25, hammer=0.0, tarnish=0.35, seed=0):
+    """Copper, brass, tinned copper: mirrors the evening sky, the street and the sun in its own colour; brown skin in the hollows."""
+    T_ = C(color); D = C(base) if base else T_ * 0.35
+
+    def f(q):
+        n = q.N.astype(np.float32); s = seed * 31 + 5; w = np.stack([q.fbm(16, 2, 0.5, s + k) - 0.5 for k in range(3)], 1) * 0.16
+        if hammer: f1, _, _, _ = cells(q.P, 0.030, 0.9, s + 9); w = w + np.stack([q.fbm(38, 1, 0.5, s + 3 + k) - 0.5 for k in range(3)], 1) * hammer; w = w * (1.0 + step(f1, 0.016, 0.004)[:, None])
+        n = n + w; n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; v = q.P - EYE0; v /= np.linalg.norm(v, axis=1, keepdims=True); r = v - 2 * (v * n).sum(1)[:, None] * n; e = np.zeros((q.n, 3), np.float32); g = np.random.default_rng(3)
+        for k in range(5): d = r + g.normal(0, rough * 0.8, 3).astype(np.float32); d /= np.linalg.norm(d, axis=1, keepdims=True); dim = 0.30 + 0.95 * step(d[:, 2], 0.05, 0.75) + 0.55 * step(d[:, 2], -0.15, -0.8); e += sc(LOOK.env(d.astype(np.float32)), dim) / 5
+        roof = np.where(q.up < 90, 0.45, 1.0); vis = np.clip(1 - 0.85 * q.ao, 0, 1) * roof; hot = np.clip((r * SUN).sum(1), 0, 1) ** (2.2 / rough ** 2) * (q.ao < 0.35) * (q.up > 90); t = np.clip(step(q.fbm(5, 4, 0.62, s + 7), 0.45, 0.75) * tarnish + step(q.ao, 0.3, 0.9) * 0.5, 0, 0.8); tone_ = T_[None] * (1 - 0.65 * t[:, None])
+        return dict(c=sc(D[None] * np.ones((q.n, 3), np.float32), 1 - 0.4 * t), h=np.zeros(q.n, np.float32), rough=0.8, emit=(tone_ * (sc(e, vis) + LOOK.sun[None] * (0.55 * hot)[:, None])).astype(np.float32))
+    return Mat(name, f, avg=T_ * 0.6, rough=0.8, spec=0.2)
+
+
+def leafmass(name, cols, size=0.055, seed=0, dark=0.62):
+    """Dense foliage seen from outside: overlapping leaves with dark gaps, drawn on simple lumps (single leaves stand in front of it)."""
+    P = np.array([lin(x) for x in cols])
+
+    def f(q):
+        s = seed * 29 + 3; w = np.stack([q.fbm(9, 2, 0.5, s + k) - 0.5 for k in range(3)], 1) * size * 0.9; f1, e, r, _ = cells(q.P + w, size, 0.95, s); g1, _, r2, _ = cells(q.P + w, size * 2.6, 0.95, s + 5); k = np.clip(f1 / (size * 0.62), 0, 1); c = P[(r * len(P) * 0.9999).astype(int)]; c = sc(c, (1.12 - 0.55 * k ** 1.6) * (0.72 + 0.50 * r2)); gap = step(k, 0.70, 1.0); c = sc(c, 1 - dark * gap); return dict(c=c, h=(1 - k) * 0.018, rough=0.7)
+    return Mat(name, f, avg=P.mean(0) * 0.7, rough=0.7, spec=0.2, soft=0.12)
+
+
 # ==================================================================================================== builder with arches, mouldings, bands
 def flat_top(a, b, z, h, n=1): return [(a, z), (b, z)]
 def nseg(w): return 6 if w < 0.62 else 8 if w < 1.35 else 12 if w < 2.6 else 14          # pieces of an arch: hole, ring and glass must agree
@@ -306,6 +333,9 @@ def cross_hole(x, z, r, k=0.36): p = [(1, -k), (1, k), (k, k), (k, 1), (-k, 1), 
 def arch_hole(x, z, w, h, fn=pointed_arch): return [(x - w, z), (x + w, z)] + fn(x - w, x + w, z + h - w * 1.15, w * 1.15, 6)[::-1]
 
 
+METAL = {'copper': shiny('copper', '#d99a78', '#6a3a24', 0.22, 0.10), 'brass': shiny('brass', '#d9b878', '#6b5024', 0.22, 0.08, 0.30, 1), 'tin': shiny('tin', '#c9ccc9', '#55585a', 0.35, 0.05, 0.3, 2)}
+
+
 # ==================================================================================================== materials of one building
 class K(H.Kit):
     """seed: pattern and wear; tone 'honey' | 'pale' | 'old'; door, shut: colours of the woodwork or sheet iron; lit: share of windows with
@@ -314,7 +344,7 @@ class K(H.Kit):
         super().__init__(seed, age=age, wood=door, lit=lit); n = f'm{seed}_'; main, trim = {'honey': (HONEY, PALE), 'pale': (PALE, PALE), 'old': (OLD, HONEY)}[tone]; k.pal = main; k.tpal = trim
         k.wall = ashlar(n + 'wall', seed, size, course, age, main); k.side = ashlar(n + 'side', seed + 50, size, course, age + 0.1, main, wear=0.45); k.plain = k.side; k.trim = hewn(n + 'trim', seed, age * 0.8, trim); k.stone = k.trim; k.smooth = hewn(n + 'smooth', seed + 1, age * 0.6, trim, joints=False, vary=0.10); k.step = hewn(n + 'step', seed + 2, age + 0.1, main, joints=False); k.big = ashlar(n + 'big', seed + 9, 0.86, 0.47, age + 0.2, BLOCK, 0.018, rough_=1.8, wear=0.55)
         k.groove = grooved(n + 'groove', seed, age * 0.7, trim); k.roof = screed(n + 'roof', seed, age=age); k.flag = screed(n + 'flag', seed, age=age, slabs=0.62); k.doorc = S.metal(n + 'doorm', door, 0.30, seed, gloss=0.55) if iron_door else S.paintwood(n + 'doorw', door, 'v', 0.0, 0.34, seed + 1, tint=0.0); k.door = k.doorc; k.sash = S.paintwood(n + 'sash', sash, 'v', 0, 0.30, seed + 2, tint=0.0); k.shut = S.paintwood(n + 'shut', shut or door, 'v', 0.0, 0.42, seed + 3, tint=0.0)
-        k.glass = S.glass(n + 'glass', lit=lit, seed=seed, tone_='#2b2a2c', warm='#e8974a'); k.black = S.flat('mblack', '#1c1916', 0.9, dirt=0); k.copper = S.flat('copper', '#c8713f', 0.30, 0.10, 0.0, spec=0.95); k.tin = S.flat('tin', '#a9adb0', 0.35, 0.10, spec=0.8); k.rope = S.flat('rope', '#a58a60', 0.9); k.beam = S.wood('mbeam', '#94704c', 'u', 0, 0.5, seed); k.pole = S.wood('mpole', '#97744f', 'v', 0, 0.5, seed); k.clay = S.flat('clay', '#b97a52', 0.85, vary=0.14); k.seed = seed; k._c = {}
+        k.glass = S.glass(n + 'glass', lit=lit, seed=seed, tone_='#2b2a2c', warm='#e8974a'); k.black = S.flat('mblack', '#1c1916', 0.9, dirt=0); k.copper = METAL['copper']; k.brass = METAL['brass']; k.tin = METAL['tin']; k.rope = S.flat('rope', '#a58a60', 0.9); k.beam = S.wood('mbeam', '#94704c', 'u', 0, 0.5, seed); k.pole = S.wood('mpole', '#97744f', 'v', 0, 0.5, seed); k.clay = S.flat('clay', '#b97a52', 0.85, vary=0.14); k.seed = seed; k._c = {}
 
     def carve(k, pat, h, depth=None, dens=1.7):
         key = f'm{k.seed}_{pat}_{int(h * 100)}'
@@ -656,13 +686,15 @@ def vine_leaf(b, c, d, size, m):
     b.face(p, m, t)
 
 
+VMASS = leafmass('vmass', ('#4f6f28', '#6b8a34', '#86a140', '#5d7a2c', '#9aa948'), 0.10, 1); BMASS = leafmass('bmass', ('#b3246a', '#c93a80', '#a01d5c', '#5b7f38', '#d85a9a', '#b92c70'), 0.065, 2)
 BOUG = [S.leaf('boug_a', '#c22a72', '#e0579b', 6), S.leaf('boug_b', '#a81f63', '#d4418a', 7), S.leaf('boug_c', '#5b7f38', '#86a04c', 8)]
 
 
-def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35)):
+def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35), mass=0, mr=(0.24, 0.11, 0.17), mm=None):
     """Grapevine along a line: twisted stem, leaves around it (from the share `start` of its length on), hanging bunches."""
     r = np.random.default_rng(seed); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t * L[-1], L, P[:, i]) for i in range(3)]); T = np.linspace(0, 1, max(4, len(pts) * 2)); mats = mats or VLEAF
     if stem: b.tube([at(t) + r.normal(0, 0.012, 3) for t in T], [r0 * (1 - 0.6 * t) for t in T], k.pole, 5)
+    for i in range(mass): c = at(start + (1 - start) * (i + 0.2 + 0.6 * r.random()) / mass) + r.normal(0, spread_ * 0.35, 3) * np.array([1, 0.15, 0.8]); g = 0.75 + 0.5 * r.random(); b.blob(c[0], c[1] + 0.02, c[2], mr[0] * g, mr[1] * g, mr[2] * g, mm or VMASS, int(r.integers(1000)), 0.45, 7, 5)
     with b.moving(wind=wind):
         for i in range(n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
         for i in range(grapes): c = at(start + (1 - start) * (0.15 + 0.85 * r.random())) + np.array([r.normal(0, spread_ * 0.6), -0.12 - 0.1 * r.random(), -0.12 - 0.16 * r.random()]); bunch(b, c, 0.85 + 0.4 * r.random(), GRAPE[int(r.random() < 0.4)], r)

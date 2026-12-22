@@ -441,9 +441,10 @@ def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
         return mat_ix[name]
 
     def weld(P, N, uv, C, F):
-        """One vertex for all corners that agree in everything (float32 / 8-bit exact)."""
+        """One vertex for all corners that agree in everything (float32 / 8-bit exact); vertices without a triangle go."""
         key = np.concatenate([np.round(P * 1e4), np.round(N * 127), np.round(uv * 8192), C], 1).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-        order = np.argsort(first); rank = np.empty(len(order), np.int64); rank[order] = np.arange(len(order)); i = first[order]; F = rank[inv.ravel()][F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; return P[i], N[i], uv[i], C[i], F
+        order = np.argsort(first); rank = np.empty(len(order), np.int64); rank[order] = np.arange(len(order)); i = first[order]; F = rank[inv.ravel()][F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+        u = np.unique(F); mp = np.zeros(len(i), np.int64); mp[u] = np.arange(len(u)); i = i[u]; return P[i], N[i], uv[i], C[i], mp[F]
 
     for pr in props:
         prims = []
@@ -453,6 +454,7 @@ def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
             uv = g.UV.copy()                                                # tiles: v up (the engine loads them with flipY)
             if mname.startswith('LEAF'): uv[:, 1] = 1 - uv[:, 1]            # atlases in the GLB: glTF's v runs down
             col = (np.clip(g.C, 0, 1) * 255 + 0.5).astype(np.uint8); P, N, uv, col, F = weld(P, N, uv, col, g.F)
+            if np.linalg.norm(N, axis=1).min() < 0.9: raise ValueError(f'{pr.name}: vertices without a normal')
             at = {'POSITION': accessor(P, 5126, 'VEC3', 34962, mm=True), 'NORMAL': normals(N)}
             if mname.startswith('LEAF'):
                 at['TEXCOORD_0'] = accessor((np.clip(uv, 0, 1) * 65535 + 0.5).astype(np.uint16), 5123, 'VEC2', 34962, True)
