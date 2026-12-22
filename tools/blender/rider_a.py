@@ -93,7 +93,11 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     ql = at.t < len(T); q = np.zeros(len(at.t), int); q[ql] = qi[at.t[ql]]; cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); st = np.zeros((len(at.t), 2)); st[ql] = np.einsum('nk,nkj->nj', at.b[ql], cs[ci[at.t[ql]]])
     P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); leg, r, c = rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1)
     part = m.part[q].astype(object); part[~ql] = 'lip'; ctx = Ctx(b, at, P0, part.astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); L, h, rough = design(ctx); log(which, 'design')
-    lp = ~ql; nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Nf, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); nh = at.bump(BK.unit(at.N + R_.relief * (nh - at.N)), h)
+    lp = ~ql; Ns = Nf.copy()
+    if which == 'top': Ns = unit(np.stack([smooth_f(f, Ns[:, k], 14) for k in range(3)], 1))          # sharp creases of the simulation would glint like scratches
+    nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Ns, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); dn = R_.relief * (nh - at.N)
+    if which == 'top': tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; dn = dn * .36 * np.tanh(tl / .36) / tl
+    nh = at.bump(BK.unit(at.N + dn), h)
     # occlusion from the simulated surfaces, per fine vertex
     O = [fine_rest(k)[2:3] + (get(k).f.Q,) for k in (('trousers', 'top') if which == 'trousers' else ('top',))]; vs, ts, off = [], [], 0          # the trousers' folds may reach through the top, so they do not shade it
     for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
@@ -259,7 +263,7 @@ def gaiter_mesh(J, F, b, A=24, folds=0.0, up=.016, grow=0.0):
     s = b.s; h = J['hips'][2]; rng = np.random.default_rng(R_.seed); th = np.arange(A) / A * 2 * np.pi; ph = rng.uniform(0, 6.28, 4); cs = np.stack([np.cos(th), np.sin(th), 0 * th], 1)
     # skirt: the jersey's own rows round the collar, 5 mm further in and with the same skin, so there is no daylight inside the collar and nothing can come through
     tp = get('cut')[1]; Y, WY, QY = get('part_top')['low']; n = len(tp.m.V); Y, WY, QY = Y[:n], WY[:n], QY[:len(tp.m.Q)]; Ny = quad_normals(Y, QY); half = lambda i: [tp.T[i, j] for j in range(tp.NH + 1)]; loop = lambda i: np.array(half(i) + [tp.m.mir[v] for v in half(i)[-2:0:-1]]); V_, W_ = [], []; t = np.arange(A) * 2 * tp.NH / A; f0 = t.astype(int); f = (t - f0)[:, None]
-    for i, d in ((-3, .0060), (-2, .0055), (-1, .0050), (0, .0040)): r = loop(tp.rows[2] + i); mix = lambda q: q[r][f0] * (1 - f) + q[r][(f0 + 1) % len(r)] * f; V_.append(mix(Y - Ny * d)); W_.append(mix(WY))
+    for i, d in ((1, .0040),): r = loop(tp.rows[2] + i); mix = lambda q: q[r][f0] * (1 - f) + q[r][(f0 + 1) % len(r)] * f; V_.append(mix(Y - Ny * d)); W_.append(mix(WY))
     ns = len(V_)
     r = loop(tp.rows[2] + 1); q = Y[r] - [np.interp(.53, [.51, .545], [-.014, -.010]) * s, 0, 0]; o = np.argsort(np.arctan2(q[:, 1], q[:, 0])); z0 = np.interp((th + np.pi) % (2 * np.pi) - np.pi, np.arctan2(q[:, 1], q[:, 0])[o], q[o, 2], period=2 * np.pi)      # the rings start at the slanted collar and level out towards the head
     def ring(z):                                          # points on the neck at the heights z
@@ -267,7 +271,9 @@ def gaiter_mesh(J, F, b, A=24, folds=0.0, up=.016, grow=0.0):
     z1 = z0 + up * (1 + .12 * np.sin(th + ph[0]) * (folds > 0)); prof = [(0, .0050), (.35, .0062), (.68, .0060), (.90, .0052), (1.0, .0036), (.97, .0016), (.70, .0002)] if not folds else [(0, .0052), (.12, .0095), (.28, .0120), (.44, .0085), (.58, .0118), (.74, .0088), (.88, .0110), (1.0, .0078), (1.0, .0042), (.86, .0010), (.60, -.0005)]
     for t, o_ in prof:
         z = z0 + (z1 - z0) * t; ax, r = ring(z); w_ = folds * (.0026 * np.sin(2 * th + ph[1] + 5 * t) + .0016 * np.sin(5 * th + ph[2] - 9 * t)) * step(0, .3, t) * (o_ > .003); V_.append(ax + cs * (r + o_ * (1.0 if o_ > .003 else 1.0) + w_ + grow)[:, None])
-    X = np.concatenate(V_); T = tube(len(V_), A); W = np.zeros((len(X), len(BONES))); z = X[:, 2] + .25 * (X[:, 0] - J['neck'][0]); u1 = step(J['neck'][2] - .045 * s, J['neck'][2] + .035 * s, z); u2 = step(J['head'][2] - .045 * s, J['head'][2] + .030 * s, z); W[:, BI['chest']] = 1 - u1; W[:, BI['neck']] = u1 * (1 - u2); W[:, BI['head']] = u1 * u2; W[:ns * A] = np.concatenate(W_)
+    # floor: dark cloth across the collar, facing up, so that nobody looks past the neck into an empty shirt
+    top_ = V_[ns - 1]; mid_ = top_.mean(0); fl = [mid_ + (top_ - mid_) * k - [0, 0, dz] for k, dz in ((.02, .042), (.55, .036), (1.0, 0.0))]; Wf = np.tile(W_[ns - 1].mean(0), (A, 1)); nf = len(V_) * A; T = tube(len(V_), A); T = np.vstack([T, tube(3, A)[:, ::-1] + nf]); V_ += fl
+    X = np.concatenate(V_); W = np.zeros((len(X), len(BONES))); z = X[:, 2] + .25 * (X[:, 0] - J['neck'][0]); u1 = step(J['neck'][2] - .045 * s, J['neck'][2] + .035 * s, z); u2 = step(J['head'][2] - .045 * s, J['head'][2] + .030 * s, z); W[:, BI['chest']] = 1 - u1; W[:, BI['neck']] = u1 * (1 - u2); W[:, BI['head']] = u1 * u2; W[:ns * A] = np.concatenate(W_); W[nf:] = np.vstack([Wf, (Wf + W_[ns - 1]) / 2, W_[ns - 1]])
     return X, T, W
 
 
@@ -282,13 +288,24 @@ def sock_mesh(J, F, b, A2=14, zs=(.088, .100, .112, .124, .136, .148, .160, .176
 
 
 # ---- export -----------------------------------------------------------------------------------------------------------------
+def collar(p, q, J, F):
+    """Vertices of the collar and of the undershirt or scarf. Their first bone is the head with weight 0: bodygear.js presses the clothes flat under the gear,
+    but leaves everything alone whose first bone is the head, so shoulder straps do not dent the collar."""
+    from scipy.spatial import cKDTree
+    if p is None or q['mat'] not in ('PAINT_Jersey', 'M_Body', 'M_Black') or p['name'] in ('part_soles', 'soles'): return None
+    if q['mat'] == 'PAINT_Jersey':
+        tp = get('cut')[1]; t = tp.rows[2]; X = p['low'][0][:len(tp.m.V)]; k = np.zeros(len(X), bool); r = [tp.T[i, j] for i in range(t + 1, t + tp.NC + 1) for j in range(tp.NH + 1)]; k[r] = True; k[[tp.m.mir[v] for v in r]] = True; return k[cKDTree(X).query(q['V'])[1]]
+    X = gaiter_mesh(J, F, base()[3], folds=1.0 if R_.face == 'gaiter' else 0.0, up=(.016 if WHO == 'kaan' else .046 if R_.face == 'gaiter' else .014))[0]; k = cKDTree(X).query(q['V'])[0] < .0004; return k if k.any() else None
+
+
 def export(path=OUT):
     from rider_a_glb import GLB; from rider_a_cast import extra_bones
     J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_helmet', 'part_goggles', 'part_lens', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_helmet', 'part_goggles', 'part_lens', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
     for p in parts:
         pr = []
         for q in p['prims']:
-            q = dict(q); im = q.get('img') or p.get('img') or {}
+            q = dict(q); stay = collar(p, q, J, F); im = q.get('img') or p.get('img') or {}
+            if stay is not None: q['J'], q['W'] = np.array(q['J']), np.array(q['W'], float); w3 = q['W'][stay, :3]; q['J'][stay] = np.column_stack([np.full(stay.sum(), BONES.index('head')), q['J'][stay, :3]]); q['W'][stay] = np.column_stack([np.zeros(stay.sum()), w3 / w3.sum(1, keepdims=True)])
             if q['mat'] not in mats: o = q.get('opt') or p.get('opt') or {}; mats[q['mat']] = g.material(q['mat'], mask=(im['mask'], dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88)) if im.get('mask') is not None else None, normal=(im['normal'], dict(quality=p.get('nq', 84 if WHO == 'kaan' else 74))) if im.get('normal') is not None else None, orm=(im['orm'], dict(quality=80)) if im.get('orm') is not None else None, **{**dict(rough=1.0, metal=1.0 if 'orm' in im else 0.0), **o})
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)

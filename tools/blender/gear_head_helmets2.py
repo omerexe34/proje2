@@ -106,6 +106,7 @@ def enduro(quick=False):
     h.fill('G', C(round_poly([(420, 53), (372, 56), (300, 74), (232, 78), (300, 67), (372, 49), (420, 46.5)], 0)), 0.3); h.fill('R', C(round_poly([(420, 57), (372, 60), (318, 75), (270, 82), (318, 80), (372, 68), (420, 65)], 0)), 0.3)
     P.mark('B', (0, 0), 14, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.75 + 71])), half=True)
     h.fill('G', C(round_poly([(-10, 57.5), (62, 55), (116, 45), (116, 42), (62, 52), (-10, 54.5)], 0)), 0.3)
+    h.topo('R', B.top([(66, 0), (66, 78), (-120, 78), (-120, 0)]), step=.2, w=.07, scale=46, cut='RGB')          # contour lines of a hiking map over the crown
     h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, -2.6), 11.8, tf=h.patch_tf('txt'), stretch=1.04);
     tp = lambda xz: pk(T.top(xz)); P.poly('R', pk(np.vstack([T.side(round_poly([(40, 40), (74, 62), (120, 90), (190, 112)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.poly('G', tp(round_poly([(166, 0), (160, 90), (166, 90), (172, 0)], 0)))
     P.mark('B', (0, 0), 11, 0, lambda p: pk(T.top(np.c_[146 - p[:, 1], p[:, 0]])), half=True)
@@ -131,6 +132,8 @@ def pist(quick=False):
     cir = lambda cx, cy, r: np.array([(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 65)[:-1]])
     st = lambda q, c, ro=0.22: (P.poly(c, q, 255, tf), P.poly('rough', q, int(ro * 255), tf))
     st(cir(-18.5, -1.2, 18.8), 'B'); st(cir(-18.5, -1.2, 17.3), 'R'); P.poly('B', cir(-18.5, -1.2, 17.3), 0, tf); P.mark('G', (-18.5, -1.7), 12.7, 0, tf)
+    def band(z0, z1): x = np.linspace(112, -128, 40); return B.top(np.vstack([np.c_[x, np.full(40, z0)], np.c_[x[::-1], np.full(40, z1)]]))
+    h.fill('R', band(0, 12.5), 0.3); h.fill('B', band(14.0, 16.4), 0.3)          # rally stripes over the crown
     disc = lambda r: B.rear(np.array([(max(0.0, r * math.sin(t)), 80 + 0.74 * r * math.cos(t)) for t in np.linspace(0, math.pi, 49)]))          # big sticker on the back of the crown
     h.fill('B', disc(23.5), 0.22); h.fill('B', disc(21.5), 0.22, 0); h.fill('R', disc(21.5), 0.22); P.mark('G', (0, 0), 15.5, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.74 + 79.5])), half=True)
     a = 7 * RAD; st(rr(21, 4.4, 34, 13.5, 3, a), 'B'); st(rr(21, 4.4, 32, 11.5, 2.2, a), 'G'); P.poly('B', rr(21, 4.4, 32, 11.5, 2.2, a), 0, tf); P.text('R', 'KEÇİ', (21, 4.4), 6.9, 7, tf, over='G', stretch=1.12)

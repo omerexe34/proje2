@@ -1,4 +1,5 @@
 """The trophy helmet: a full-face shaped like an angry mountain goat (the goggles are its eyes). Millimetres, game axes."""
+from scipy.interpolate import PchipInterpolator
 from gear_head_base import *
 from gear_head_tex import noise
 from gear_head_helmets2 import H, region
@@ -79,14 +80,14 @@ def keci(quick=False):
         return horn_(s, a) + Td * (lo_ * np.clip(1 - s / s1, 0, 1))[:, None]
     ss = sorted([0.0] + [((k + e) / nr) ** (1 / 0.86) * 0.86 for k in range(nr) for e in (0.02, 0.3, 0.62)][1:] + [0.88, 0.935, 0.975]); sweep(m, horn, ss, 8, 'PAINT', huv, tip=c(1.0)); print('  horn', len(m.F))
     # ---- ears: thick, cupped and floppy, one of them bent by a hundred falls
-    c_e, fr_e, _ = frames([(-12, 46, 104), (-14, 56, 130), (-19, 55, 158), (-24, 38, 183), (-24, 10, 199), (-17, -20, 203)], (.12, 1.0, 0)); wd = lambda s: np.interp(s, [0, .12, .35, .6, .82, .95, 1], [15, 22, 30, 30, 21, 10, 3]); cp = lambda s: np.interp(s, [0, .15, .45, .8, 1], [4, 9, 11, 6, 1.0])
+    c_e, fr_e, _ = frames([(-12, 46, 104), (-14, 56, 130), (-19, 55, 158), (-24, 38, 183), (-24, 10, 199), (-17, -20, 203)], (.12, 1.0, 0)); wd = PchipInterpolator([0, .12, .35, .55, .75, .90, 1], [15, 22, 31, 32, 25, 14, 3]); cp = lambda s: np.interp(s, [0, .15, .45, .8, 1], [4, 9, 11, 6, 1.0])
 
     def ear(s, a):                                        # section: a shallow bowl with a thick wall; a in 0..pi is the inside
         n, b = fr_e(s); w_, k_ = wd(s), np.abs(np.sin(a)) ** .8; d = np.where(np.sin(a) > 0, -cp(s) * k_ + 1.8 * np.sin(a) ** 6, -(cp(s) + 7.5 * np.sqrt(np.clip(1 - s ** 3, 0, 1))) * k_); fold = 5.0 * np.sin(s * 7.0) * s; return c_e(s) + n * (np.cos(a) * w_)[:, None] + b * (d + fold)[:, None]
     euv = lambda s, a: np.stack([np.where(a < .5, 890 + a * 2 * 58, 958 + (1 - a) * 2 * 58), 776 + s * 112], 1) / 1024
     b0 = fr_e(np.array([.5]))[1][0]
     if b0[0] < 0: fr0 = fr_e; fr_e = lambda s: (lambda n, b: (n, -b))(*fr0(s))
-    sweep(m, ear, (0, .12, .28, .46, .64, .80, .93), 10, 'PAINT', euv, tip=c_e(1.0), tag='ear')
+    sweep(m, ear, (0, .11, .24, .37, .50, .63, .75, .86, .945), 12, 'PAINT', euv, tip=c_e(1.0), tag='ear')
     # ---- brows: bushy tufts, low in the middle, high outside
     line = lambda z: interp(z, [0, 14, 60, 86, 118], [60, 63, 88, 90, 62]); buv = lambda s, a: np.stack([30 + s * 200, 775 + (1 - np.abs(1 - 2 * a)) * 100], 1) / 1024; rng = np.random.default_rng(3)
     def fp(z, y, off): return hug(h.F, [(-12 + 147 * math.sqrt(max(.08, 1 - (z / 135) ** 2 - ((y - 10) / 131) ** 2)), y, z)], off, 14)[0][0]

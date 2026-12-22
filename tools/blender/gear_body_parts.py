@@ -29,7 +29,7 @@ class Item:
         o, pts = thin(ccw(out), hmax, turn), None
         if (sh or self.sh) == 'torso' and side != 'ang':           # shoulder straps: short edges and a row of points in the middle, so that they bend round
             n = np.roll(o, -1, 0); o = np.vstack([a + (b - a) * np.linspace(0, 1, (int(np.linalg.norm(b - a) / 15) if min(a[1], b[1]) > 478 and abs(a[0] - b[0]) < 95 else 0) + 2)[:-1, None] for a, b in zip(o, n)])
-            pts = [(s * (x + d), y) for s in (1, -1) for x, y in ((128, 486), (139, 500), (151, 513), (163, 526), (173, 538)) for d in (-14, 5)]
+            pts = [(s * (x + d), y) for s in (1, -1) for x, y in ((130, 479), (148, 486), (166, 493), (184, 500), (201, 507)) for d in (-14, 5)]
         p = self.part(sh or self.sh, side, **kw); plate(p, o, h, base, size=size, uv=A.uv(chart), prof=prof or [(4.5, 0.0), (0.0, 3.6)], pts=pts, raw=True); p.K *= k; return p
 
     def clear(self, im): self.A.clear(im)

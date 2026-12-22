@@ -43,7 +43,7 @@ def solve(item, slot, quick):
             for p, (P, N) in zip(ps, S[r]):
                 if getattr(p, 'wrap', False) or p.side == 'ang': i, j = np.where(p.Q[:, 0] < -179.9)[0], np.where(p.Q[:, 0] > 179.9)[0]; (N.__setitem__(i, unit(N[i] + N[j])), N.__setitem__(j, N[i])) if len(i) == len(j) and len(i) else None
         own = {}
-        if mat == 'BLACK' and slot.startswith('Chest'):    # webbing hangs on the shirt: every rider's own cloth weights
+        if slot.startswith('Chest'):                       # straps and panels lie on the shirt: every rider's own cloth weights
             for r in RIDERS: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))
             WEAR[0] = 'kaan'
         out.append(dict(own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in RIDERS}, N={r: np.vstack([x[1] for x in S[r]]) for r in RIDERS}))

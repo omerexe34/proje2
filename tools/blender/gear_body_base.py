@@ -24,7 +24,7 @@ BI = {b: i for i, b in enumerate(BONES)}
 class Rider:
     """Clothes and joints of a rider in rest pose, millimetres."""
     def __init__(self, name):
-        self.name = name; b = open(os.path.join(ROOT, f'assets/models/rider_{name}.glb'), 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; G = json.loads(b[20:20 + n]); bl = b[28 + n:]
+        self.name = name; b = open(os.path.join(os.environ.get('RIDER_A_OUT', os.path.join(ROOT, 'assets/models')), f'rider_{name}.glb'), 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; G = json.loads(b[20:20 + n]); bl = b[28 + n:]
         CT = {5120: 'i1', 5121: 'u1', 5122: 'i2', 5123: 'u2', 5125: 'u4', 5126: 'f4'}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
         def acc(i):
@@ -133,6 +133,8 @@ class Torso(Shell):
         D = np.stack([np.cos(a)[:, None] * np.cos(ph), np.broadcast_to(np.sin(ph), (len(a), len(v))), np.sin(a)[:, None] * np.cos(ph)], -1); O = np.zeros_like(D); O[..., 1] = y; O[..., 0] = self.R.J['chest'][0] * 0; return O, D
 
     def weights(self, q, side, arms=False):
+        if arms is False: k = (.95 * sstep(375, 445, np.asarray(q, float)[:, 1]))[:, None]; return self.weights(q, side, 0) * (1 - k) + self.weights(q, side, True) * k          # the shoulder straps go along with the shoulders
+        arms = bool(arms)
         """Skin weights of the shirt under the design points, smoothed (measured on Kaan); normally without the arms, arms=True: exactly like the cloth."""
         if self.W is None: self.W = {}
         if arms not in self.W:
@@ -225,7 +227,7 @@ class Part:
         return P, unit(N)[inv]
 
     def skin(self):
-        s = shell(self.sh, 'kaan')
+        s = shell(self.sh, WEAR[0] if self.sh == 'torso' else 'kaan')
         if isinstance(self.w, str): W = np.zeros((len(self.Q), len(BONES))); W[:, BI[self.w]] = 1; return W
         W = self.w(self.Q) if self.w else s.weights(self.Q, self.side)
         if self.rigid: c = (self.Q.min(0) + self.Q.max(0)) / 2 if self.centre is None else np.asarray(self.centre, float); W0 = (self.w(c[None]) if self.w else s.weights(c[None], self.side)); W = W * (1 - self.rigid) + W0 * self.rigid

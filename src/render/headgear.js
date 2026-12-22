@@ -11,7 +11,7 @@ import { weld } from './weld.js';
 export const OPEN = ['enduro', 'pist'];                              // open helmets: ears and neck show, the face stands in full light
 const SKIN = {                                                       // skin, reddened skin and lips, hair, white of the eye
   kaan: ['#d9a27c', '#93422f', '#2a1c14', '#f1ece6'], defne: ['#ecbc9c', '#b04a46', '#3e261a', '#f3efea'],
-  baran: ['#cd9a7c', '#8a4030', '#3c2416', '#efe9e2'], deniz: ['#bc8664', '#76382a', '#281c16', '#f1ece6'],
+  baran: ['#cd9a7c', '#8a4030', '#3c2416', '#efe9e2'], deniz: ['#c08a67', '#8e3f34', '#281c16', '#f1ece6'],
 };
 const OWN = /^(Helmet|HelmetTrim|Goggles|Lens)$/;
 

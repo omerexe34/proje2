@@ -123,8 +123,8 @@ def body(G, size=1024):
     one = lambda bone: (lambda P: np.eye(nb)[np.full(len(P), ALL.index(bone))])
     fine = lambda W: np.hstack([W, np.zeros((len(W), nb - len(B0)))])
     # -- neck: collar of an undershirt, or Deniz' scarf (the skin comes from the headgear kit) -----------------------------------------------
-    scarf = r.face == 'gaiter'; X, T, Wn = G.gaiter_mesh(J, F, b, folds=1.0 if scarf else 0.0, up=.046 if scarf else .014); A = 24; rows = len(X) // A; seams = [(i * A, (i + 1) * A) for i in range(rows - 1)]
-    cloth = dict(defne=srgb(44, 50, 54), deniz=srgb(178, 58, 44), baran=srgb(214, 210, 200)).get(r.name, srgb(40, 42, 46))
+    scarf = r.face == 'gaiter'; X, T, Wn = G.gaiter_mesh(J, F, b, folds=1.0 if scarf else 0.0, up=.046 if scarf else .014); A = 24; rows = len(X) // A; seams = [(i * A, (i + 1) * A) for i in range(rows - 1) if i != rows - 4]
+    cloth = dict(defne=srgb(44, 50, 54), deniz=srgb(178, 58, 44), baran=srgb(66, 62, 58)).get(r.name, srgb(40, 42, 46))
     def neck_c(P, N, g):
         c = tone(cloth, .06 * noise(P, 90, 4)); hh = .00016 * np.sin(P[:, 2] * 6283 / 2.6) + .0004 * noise(P, 95, 9) if not scarf else .0007 * noise(P, 95, 9)
         if scarf: a = np.arctan2(P[:, 1], P[:, 0] - J['neck'][0]) * .062; u, v = a / .0125, P[:, 2] / .0125; d_ = np.hypot((u + .5 * (np.floor(v) % 2)) % 1 - .5, v % 1 - .5); k = step(.24, .17, d_)[:, None]; c = c * (1 - k) + srgb(236, 226, 206) * k
@@ -191,13 +191,14 @@ def beard_part(r, hc, add, Piece, ALL, nb):
     from gear_head_face import head
     F = head(r.name); hd = lambda P: (np.asarray(P) - hc).astype(F32); fo = lambda P: np.column_stack([P[:, 0], np.abs(P[:, 1]), P[:, 2]]).astype(F32); box_ = lambda lo, hi: (hc + V(*lo), hc + V(*hi)); face = lambda Q: (F(np.column_stack([Q[:, 0], Q[:, 2], -Q[:, 1]]).astype(float) * 1000) / 1000).astype(F32)
     def flow(Q):                                          # strand coordinates: locks wander and cross a little, nothing like a comb
-        z = Q[:, 2]; a = np.arctan2(Q[:, 1], Q[:, 0] + .02) * .10; return a + .0016 * noise(Q, 34, 5) + .0011 * np.sin(z * 90 + a * 70) + .00045 * noise(Q * [1, 1, .35], 170, 6), z
+        z = Q[:, 2]; a = np.arctan2(Q[:, 1], Q[:, 0] + .02) * .10; return a + .0009 * noise(Q * [1, 1, .6], 30, 5) + .0008 * np.sin(z * 70 + a * 60) + .0003 * noise(Q * [1, 1, .35], 170, 6), z
+    strand = lambda a, z: .62 * np.sin(a * 2300 + 3.5 * np.sin(z * 62 + a * 90)) + .5 * np.sin(a * 1370 - 3 * np.sin(z * 47 + a * 160))          # two sets of strands that run through each other
     def beard_v(P, fine=True):
-        Q = hd(P); A = fo(Q); g = face(Q); d = ellipsoid(A, (.040, 0, -.100), (.064, .062, .050)); d = smin(d, ellipsoid(A, (.054, 0, -.136), (.047, .046, .046)), .03); t = np.interp(A[:, 2], [-.10, -.07, -.04, -.01], [.010, .0075, .0052, .0030]); d = smin(d, g - t, .010)
+        Q = hd(P); A = fo(Q); g = face(Q); lip = np.abs(A[:, 2] + .060) < .017; g = np.where(lip, np.maximum(g, A[:, 0] - np.interp(A[:, 1], [0, .015, .025, .035, .055], [.0990, .0955, .0865, .0765, .0600])), g); d = ellipsoid(A, (.040, 0, -.100), (.064, .062, .050)); d = smin(d, ellipsoid(A, (.054, 0, -.136), (.047, .046, .046)), .03); t = np.interp(A[:, 2], [-.10, -.07, -.04, -.01], [.010, .0075, .0052, .0030]); d = smin(d, g - t, .010)
         d = smax(d, -.115 + .5 * np.maximum(.05 - A[:, 0], 0) - A[:, 2] - .065 * step(.02, .05, A[:, 0]), .012); d = smax(d, .004 - A[:, 0] - .25 * np.maximum(A[:, 2] + .02, 0), .008)                                             # no beard on the neck behind the jaw
-        up = A[:, 2] - np.interp(A[:, 0], [0, .02, .045, .070, .080, .095, .11], [-.004, -.018, -.046, -.058, -.054, -.0515, -.050]); d = smax(d, up, .005); d = cut(d, ellipsoid(A, (.0935, 0, -.0655), (.030, .0215, .0064)), .004)
-        d = smin(d, capsule(A, (.0985, .004, -.0545), (.0830, .0300, -.0700), .0062, .0040), .004); a, z = flow(Q); L = np.sin(a * 300 + 2.2 * np.sin(z * 55) + 1.9 * np.sin(z * 24 + a * 40)); d = d - .0022 * L * step(-.060, -.085, z); return d - (.0008 * np.sin(a * 2300 + 7 * np.sin(z * 62 + a * 50)) if fine else 0)
-    def beard_c(P, N, g): Q = hd(P); a, z = flow(Q); q = .6 * np.sin(a * 2300 + 7 * np.sin(z * 62 + a * 50)) + .5 * noise(Q * [1, 1, .22], 420, 7); L = np.sin(a * 300 + 2.2 * np.sin(z * 55) + 1.9 * np.sin(z * 24 + a * 40)); return hair_colour(r, .42 * q + .26 * L, .10), 0 * q, .66
+        up = A[:, 2] - np.interp(A[:, 0], [0, .02, .045, .070, .080, .095, .11], [-.004, -.018, -.046, -.058, -.054, -.0515, -.050]); d = smax(d, up, .005); d = cut(d, np.maximum(np.hypot(np.maximum(A[:, 1] - .0165, 0), A[:, 2] + .0655) - .0054, .062 - A[:, 0]), .004)
+        d = smin(d, np.minimum(capsule(A, (.0975, .003, -.0545), (.0890, .0190, -.0600), .0062, .0068), capsule(A, (.0890, .0190, -.0600), (.0720, .0345, -.0790), .0068, .0042)), .007); a, z = flow(Q); L = np.sin(a * 300 + 2.2 * np.sin(z * 55) + 1.9 * np.sin(z * 24 + a * 40)); d = d - .0022 * L * step(-.060, -.085, z); return d - (.0006 * strand(a, z) if fine else 0)
+    def beard_c(P, N, g): Q = hd(P); a, z = flow(Q); q = .6 * strand(a, z) + .5 * noise(Q * [1, 1, .22], 420, 7); L = np.sin(a * 300 + 2.2 * np.sin(z * 55) + 1.9 * np.sin(z * 24 + a * 40)); return hair_colour(r, .42 * q + .26 * L, .10), 0 * q, .92
     def beard_w(P): W = np.zeros((len(P), nb)); W[:, ALL.index('head')] = 1; return W
     add(Piece('beard', beard_v, box_((-.03, -.10, -.21), (.14, .10, .01)), .0030, 1500, low=lambda P: beard_v(P, False), reach=.004, cull=False, smart=70), beard_c, beard_w)
 
