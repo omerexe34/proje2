@@ -1,15 +1,14 @@
 """Spectators, part 4: from the fine surfaces of a person to a light game model and its share of the picture.
 
 A person is a list of Parts (fine mesh in builder axes, coordinates for the colour functions, a budget of triangles). reduce() makes the light mesh of each
-part with Blender's decimation; bake_people() lays all light meshes out in one picture, looks up the fine surface under every texel, computes sun, sky and
+part (kit_crowd_reduce.py); bake_people() lays all light meshes out in one picture, looks up the fine surface under every texel, computes sun, sky and
 bounce light there (trace.py, the same light as all kits) and writes colour × light."""
 import math, os, sys, time
 import numpy as np
-from scipy import sparse
 import bake as BK
 from atlas import Texels, eyes, spread, unwrap, visibility
 from bake import Mesh, _mend, _relief, step01, tone
-from look import lin
+from kit_crowd_reduce import reduce
 from surf import Mat
 from trace import EPS, Scene, despeckle, fork, light, reflect, smooth_map
 
@@ -23,24 +22,6 @@ class Part:
 def vn(V, T): from rider_a_sdf import vnormals; return vnormals(V, T)
 
 
-def reduce(V, T, n, keep=None):
-    """Quadric edge collapse (Blender's Decimate) down to n triangles. keep: 0 … 1 per point, 1 = keep more detail."""
-    if len(T) <= n: return V.copy(), T.copy()
-    import bpy
-    me = bpy.data.meshes.new('m'); me.from_pydata(V.tolist(), [], T.tolist()); ob = bpy.data.objects.new('m', me); bpy.context.scene.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob; r = n / len(T)
-    if keep is not None:
-        g = ob.vertex_groups.new(name='k'); q = np.round(np.clip(keep, 0, 1) * 20) / 20
-        for v in np.unique(q): g.add(np.nonzero(q == v)[0].tolist(), float(v), 'REPLACE')
-    md = ob.modifiers.new('d', 'DECIMATE'); md.decimate_type = 'COLLAPSE'; md.use_collapse_triangulate = True
-    if keep is not None: md.vertex_group = 'k'; md.vertex_group_factor = 1.0; md.invert_vertex_group = True
-    lo, hi, best = r * .5, min(1, r * 3), None
-    for _ in range(6 if keep is not None else 1):
-        md.ratio = r if keep is None else (lo + hi) / 2; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); m = ob.evaluated_get(dg).to_mesh(); m.calc_loop_triangles(); k = len(m.loop_triangles); v = np.empty(len(m.vertices) * 3); m.vertices.foreach_get('co', v); t = np.empty(k * 3, int); m.loop_triangles.foreach_get('vertices', t); best = (v.reshape(-1, 3), t.reshape(-1, 3)) if best is None or k <= n * 1.03 else best; ob.evaluated_get(dg).to_mesh_clear()
-        if k > n: hi = md.ratio
-        else: lo = md.ratio
-    bpy.data.objects.remove(ob); bpy.data.meshes.remove(me); return best
-
-
 def lighten(parts, budget=None):
     """Light meshes of all parts of a person, without what nobody can see. → list of (V, T, part number)"""
     out = []; k = 1.0 if budget is None else budget / sum(p.tris for p in parts)
@@ -48,7 +29,7 @@ def lighten(parts, budget=None):
     return out
 
 
-def person_mesh(name, parts, budget=None, extras=None, passes=3):
+def person_mesh(name, parts, budget=None, extras=None, passes=4):
     """Joins the light parts to one Mesh for the baker (drops triangles that are hidden inside other parts and spends them again)."""
     want = budget or sum(p.tris for p in parts); give = want
     for _ in range(passes):
@@ -101,7 +82,7 @@ class Fine:
             nonlocal best, tri, uv
             o = o.astype(np.float32); d = d.astype(np.float32); left = np.arange(n); far = np.zeros(n, np.float32)
             for _ in range(5):                                                     # goes through other parts until it meets the own one
-                q = s.look_up.sc.run(o[left] + d[left] * far[left][:, None], d[left], output=1); h = q['primID'] >= 0; left = left[h]; t = q['tfar'][h] + far[left]; pr = q['primID'][h]; k = t < 2 * start + reach; good = k & (s.own[pr] == own_part[left]); e = np.abs(t - start); w = good & (e < best[left]); j = left[w]; best[j] = e[w]; tri[j] = pr[w]; uv[j, 0] = q['u'][h][w]; uv[j, 1] = q['v'][h][w]; go = k & ~good; far[left[go]] = t[go] + 1e-4; left = left[go]
+                q = s.look_up.sc.run(o[left] + d[left] * far[left][:, None], d[left], output=1); h = q['primID'] >= 0; left = left[h]; t = q['tfar'][h] + far[left]; pr = q['primID'][h]; k = t < 2 * start + reach; good = k & (s.own[pr] == own_part[left]); e = np.abs(t - start) + .025 * ((s.look_up.N[pr] * G[left]).sum(1) < .15); w = good & (e < best[left]); j = left[w]; best[j] = e[w]; tri[j] = pr[w]; uv[j, 0] = q['u'][h][w]; uv[j, 1] = q['v'][h][w]; go = k & ~good; far[left[go]] = t[go] + 1e-4; left = left[go]
                 if not len(left): break
         shot(P + N * reach, -N, reach); shot(P - N * reach, N, reach)
         bad = tri < 0
@@ -140,7 +121,7 @@ def bake_people(ms, look, W=2048, H=1024, n_sun=9, n_sky=28, turned=False, layou
     L = look.dir.astype(np.float32); cs = np.clip((n_ * L).sum(1), 0, None) * step01((N_ * L).sum(1), -.02, .10); tilt = np.clip(1 + .5 * (n_[:, 2] - N_[:, 2]), .5, 1.4); rgb = c * (look.sun / math.pi * (cs * sun)[:, None] + amb * tilt[:, None])
     wrap = np.clip((n_ * L).sum(1) + .25, 0, 1) - np.clip((n_ * L).sum(1), 0, 1); skin = np.array([p.name in ('head', 'hand') for _, _, p, _ in F.parts])[po]; rgb += (skin * wrap)[:, None] * c * np.array((1.0, .45, .32), np.float32) * look.sun / math.pi * .16 * sun[:, None]            # light that wanders under the skin
     eye = np.array([(-6.0, -4.0, 3.0)], np.float32) if not turned else np.array([(-6.0, 4.0, 3.0)], np.float32); ref = (off[j.part[q.t]] @ TU).astype(np.float32); kk = np.nonzero(ro < .7)[0]
-    if len(kk): v = eye[0] + ref[kk] - X_[kk]; v /= np.linalg.norm(v, axis=1, keepdims=True); fr = .04 + .96 * (1 - np.clip((v * n_[kk]).sum(1), 0, 1)) ** 5 * (1 - ro[kk] * .8); g = reflect(sc, look, X_[kk] + G_[kk] * .001, n_[kk], G_[kk], eye, ro[kk], 6, off=ref[kk]); rgb[kk] += g * fr[:, None] * (1 - .5 * ro[kk])[:, None]
+    if len(kk): v = eye[0] + ref[kk] - X_[kk]; v /= np.linalg.norm(v, axis=1, keepdims=True); fr = np.where((v * N_[kk]).sum(1) < .05, 0, .04 + .5 * (1 - np.clip((v * n_[kk]).sum(1), 0, 1)) ** 5 * (1 - ro[kk])); g = reflect(sc, look, X_[kk] + G_[kk] * .001, n_[kk], G_[kk], eye, ro[kk], 6, off=ref[kk]); rgb[kk] += g * fr[:, None] * (1 - .5 * ro[kk])[:, None]
     rgb += (c * em[:, None]); pic = spread(q.image(np.column_stack([tone(rgb, look.exposure), np.ones(len(rgb))])), q.image(np.ones(len(q.P))) > 0); out = []
     for k, m in enumerate(ms):
         z = j.part == k; d = object.__new__(Mesh); d.__dict__.update(j.__dict__); d.keep(z); d.at = j.at[z]; d.uvt = d.at / np.array([W, H]); d.V = j.V - off[k]; d.name = m.name; d.extras = dict(m.extras); d.box = m.V[m.tri].reshape(-1, 3).min(0), m.V[m.tri].reshape(-1, 3).max(0); d.rgba = pic; d.cut = False; d.atlas = 'crowd'; d.anim = j.anim if m.anim is not None else None; d.turned = turned

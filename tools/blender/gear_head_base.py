@@ -1,60 +1,24 @@
 """Shared scaffolding of the helmets: head shape, paint atlas, shell assembly, interior, trims, straps."""
 from gear_head_parts import *
 from gear_head_tex import Paint
-from PIL import Image
+from PIL import Image, ImageDraw
 
 # The head everybody wears the gear on (contract: skull 200 x 155 x 235 mm, centre 10 mm below and behind the origin, neck radius 60 mm).
 SKULL_C, SKULL_R = np.array([-10.0, -10, 0]), np.array([100.0, 117.5, 77.5])
 
 
-def F_skull(p):
-    return sell(p, SKULL_C, SKULL_R, 2.0)
+def F_head(p, _f=[]):
+    """The head of the riders (skin and cropped hair): what straps, foam and glasses rest on."""
+    if not _f: from gear_head_face import head; _f.append(head('kaan'))
+    return _f[0](np.atleast_2d(np.asarray(p, float)))
 
 
-def F_neck(p, r=60.0):
-    return capsule(p, (-20, -60, 0), (-52, -240, 0), r)
-
-
-def F_head(p):
-    """Skull and neck in the fabric gaiter (what straps and glasses lie on)."""
-    return smin(F_skull(p), F_neck(p, 58), 26) - 3.5
-
-
-def F_face(p):
-    """Head in the gaiter, with nose and cheeks: what foam, glasses and strap ends rest on."""
-    nose = capsule(p, (84, 14, 0), (99, -20, 0), 6.0, 10.5); return smin(smin(F_skull(p), F_neck(p, 58), 26) - 3.5, nose, 16)
-
-
-def F_gait(p):
-    """What the gaiter is stretched over: head, nose and a chin."""
-    return smin(F_face(p), sell(p, (46, -97, 0), (30, 25, 34), 2.0), 24)
-
-
-neck_x = lambda y: interp(y, [-262, -215, -160, -115, -60, 0, 60], [-60, -51, -39, -27, -16, -10, -10])          # axis of the gaiter
-
-
-def gait_rows(ang):
-    """Rows of the stretch tube from the lower to the upper hem: [(y, offset from F_gait)] for the angles ang around the neck, and the upper hem."""
-    ca, aa = np.cos(ang), np.abs(ang); hem = 3 + 3.5 * np.cos(ang * 2) - 9 * sstep(0.5, 1.7, aa) - 5 * sstep(1.8, 3.0, aa); low = -220 + 17 * ca + 2.5 * np.sin(3 * ang + 1); o = 0 * ang
-    rows = [(low, 3.0 + o), (low + 4.5, 4.2 + o), (low + 9.5, 1.2 + o)]
-    folds = [(8.0, 0.9, 7.5, -0.6, 1.0), (-7.0, 2.4, 8.5, 2.7, 2.2), (9.0, -1.4, 7.0, 0.8, 0.3), (-8.0, 0.4, 8.0, -2.2, 3.0), (6.0, 2.9, 5.5, 1.9, 1.7)]                                                                                           # wander (mm, phase), height, side, phase
-    for k, (w, ph, A, side, q) in enumerate(folds):        # stacked rolls: steep below, long slope above, each deepest on another side of the neck
-        t = (k + 0.5) / len(folds); y = (low + 13) * (1 - t) - 119 * t + (w * np.cos(ang - ph) + 2.4 * np.sin(2 * ang + q)) * math.sin(math.pi * (0.12 + 0.8 * t)); h = A * (0.30 + 0.70 * np.cos((ang - side) / 2) ** 2) * (1 + 0.18 * np.sin(3 * ang + q)); h = h * (1 - (0.45 * sstep(1.5, 0.9, aa) if k == 4 else 0)); rows += [(y - 6.5, -0.8 + o), (y - 2.0, h), (y + 4.5, h * 0.62)]
-    for i in range(1, len(rows)): rows[i] = (np.maximum(rows[i][0], rows[i - 1][0] + 1.6), rows[i][1])                 # rolls that meet are squeezed, they never cross
-    top, o1 = rows[-1]
-    for y in (-113, -104, -91, -74, -55, -41, -32.5, -25, -16, -7): t = np.clip((y - (-119)) / 119.0, 0, 1); rows.append((top * (1 - t) + (hem - 0.0) * t, o1 * (1 - t) ** 4))
-    return rows + [(hem - 5.2, 0.2 + o), (hem - 2.4, 1.5 + o), (hem + 0.3, -1.3 + o)], hem
-
-
-_env = []
+F_face = F_head
 
 
 def F_strap(p):
-    """Outside of the gaiter including the crests of its folds: what chin straps lie on."""
-    from scipy import ndimage as nd
-    if not _env:                                           # offset grid: angle every 2 degrees, y from -240 to 40 every millimetre
-        ang = np.linspace(-math.pi, math.pi, 181); rows, _ = gait_rows(ang); Y, O = np.array([r[0] for r in rows]), np.array([r[1] for r in rows]); y = np.arange(-240, 41.0); g = np.array([np.interp(y, Y[:, i], O[:, i] + 1.6, left=0, right=0.2) for i in range(181)]); _env.append(nd.gaussian_filter(nd.maximum_filter(g, (5, 13), mode='nearest'), (1.5, 3), mode='nearest'))
-    a = np.arctan2(p[:, 2], p[:, 0] - neck_x(p[:, 1])); return F_gait(p) - nd.map_coordinates(_env[0], [(a + math.pi) / (2 * math.pi) * 180, np.clip(p[:, 1] + 240, 0, 280)], order=1, mode='nearest')
+    """What chin straps lie on: the skin with a little air."""
+    return F_head(p) - 0.8
 
 
 def se2(x, z, rx, rz, n):
@@ -108,7 +72,7 @@ class Helm:
 
     # ---- features
     def vent(self, outline, closed=True, **k):
-        k.setdefault('hmax', 18.0); k.setdefault('turn', 62.0); k.setdefault('ledge', 0)
+        k.setdefault('hmax', 18.0); k.setdefault('turn', 62.0); k.setdefault('ledge', .8); k.setdefault('wall', 'eps')
         q0, ol = vent(self.m, self.R, outline, self.uv, closed=closed, **k); (self.holes if closed else self.cross).append(q0)
         return ol
 
@@ -265,6 +229,57 @@ class Helm:
             for k, (g, tilt) in enumerate(((0.0, 0.35), (0.055, 0.6))):
                 s = (ring_at + g) * L[-1]; q, d = c(s), unit(c(s, 1)); w1 = unit(X - d * (d @ X)); nn = np.cross(w1, d); nn *= np.sign(nn @ [0, -1, 0.6]); dring(self.mc2, q + nn * (2.2 + k), w1, unit(d * math.cos(tilt) + nn * math.sin(tilt)), w + 7, 15, 1.7, 4)
 
+    # ---- fine detail that needs no triangles
+    def groove(self, q, mm=1.0, depth=0.55, px=None, closed=False):
+        """Panel gap along a line on the shell (or on another chart px): pressed into the normal map, dark at the bottom."""
+        P = self.paint; f = px or self.tq; g = getattr(self, 'gap', None)
+        if g is None: g = self.gap = Image.new('L', (P.size * 4, P.size * 4), 0)
+        q = f(np.asarray(q, float)); q = np.vstack([q, q[:2]]) if closed else q; k = self.K / 2.36 if px is None else np.linalg.norm(np.diff(px(np.array([[0., 0], [1, 0]])), axis=0))
+        im = Image.new('L', g.size, 0); ImageDraw.Draw(im).line([tuple(t) for t in q * 4], fill=int(255 * depth), width=max(3, int(round(mm * k * 4))), joint='curve'); self.gap = Image.fromarray(np.maximum(np.asarray(g), np.asarray(im)))
+
+    def edge_groove(self, ol, off=10.0, mm=1.1, depth=0.55, cut=None):
+        """Panel gap that follows an edge of the shell at a distance."""
+        q = ol.qoff(off); q = q if cut is None else q[cut(self.B.P(q))]; self.groove(q, mm, depth, closed=ol.closed)
+
+    def press(self):
+        g = getattr(self, 'gap', None)
+        if g is None: return
+        a = np.asarray(g.resize((self.paint.size,) * 2, Image.BOX), np.float32) / 255; P = self.paint; P.h = P.h - a; P.mm = getattr(P, 'mm', None) or 2.36 / self.K; P.occ = getattr(P, 'occ', 1.0) * (1 - .75 * np.clip(a * 1.6, 0, 1))
+
+    def topo(self, chan, inside_q=None, step=.16, w=.10, scale=60, seed=5, rough=None, cut=''):
+        """Contour lines like on a hiking map, in one colour, inside a polygon of the shell. cut: channels where they stop."""
+        from gear_head_tex import noise
+        P = self.paint; n = P.size * 2; z = noise((n, n), scale * 2, seed) + .35 * noise((n, n), scale * .8, seed + 1); gy, gx = np.gradient(z); g = np.hypot(gx, gy) + 1e-4; t = np.abs((z / step) % 1 - .5) * step / g; A = np.clip((1 / (2 * w * 10) * 2.2 - t) + .5, 0, 1)
+        m = Image.new('L', (n, n), 255 if inside_q is None else 0)
+        if inside_q is not None: ImageDraw.Draw(m).polygon([tuple(t) for t in self.tq(inside_q) * 2], fill=255)
+        yy, xx = np.mgrid[0:n, 0:n] / 2.0; A = A * (np.asarray(m) / 255.) * (np.hypot(xx - self.CX, yy - self.CY) < 91.5 * self.K)
+        for c in cut: A = A * (1 - np.asarray(P.ch[c].resize((n, n), Image.BOX), np.float32) / 255)
+        P.field(chan, A)
+
+    def halftone(self, chan, q0, q1, r0=1.0, r1=.12, pitch=3.4, box=None, cut=''):
+        """Dots that shrink from the line through q0 towards q1 (domain points), inside the polygon box."""
+        P = self.paint; a, b = self.tq([q0])[0], self.tq([q1])[0]; k = self.K / 2.36; d = b - a; L = np.hypot(*d); d = d / L; e = np.array([-d[1], d[0]]); p = pitch * k; pg = self.tq(box); lo, hi = pg.min(0), pg.max(0); C = (lo + hi) / 2; R = np.hypot(*(hi - lo)) / 2; m = int(R / p) + 2; dr = ImageDraw.Draw(P.ch[chan]); S = P.ss
+        i, j = np.meshgrid(np.arange(-m, m + 1), np.arange(-2 * m, 2 * m + 1), indexing='ij'); X = C + d * ((i + .5 * (j % 2)) * p)[..., None] + e * (j * p * .5)[..., None]; X = X.reshape(-1, 2); X = X[inside(pg, X)]; t = (X - a) @ d / L; rr = (r0 + (r1 - r0) * np.clip(t, 0, 1)) * p * .52; k_ = (t > -.02) & (t < 1.0); block = {c: np.asarray(P.ch[c]) for c in cut}
+        for (x, y), rad in zip(X[k_] * S, rr[k_] * S):
+            if any(block[c][int(np.clip(y, 0, P.size * S - 1)), int(np.clip(x, 0, P.size * S - 1))] > 127 for c in cut): continue
+            dr.ellipse([x - rad, y - rad, x + rad, y + rad], fill=255)
+
+    def label(self, tag, c=(0, 0), h=16.0, ink='G', paper=None):
+        """Warning label on a lettering island: triangle with exclamation mark, headline and lines of small print."""
+        P = self.paint; tf = self.patch_tf(tag); w = h * 1.9; x0, y0 = c[0] - w / 2, c[1] - h / 2; B_ = lambda a, b, u, v: np.array([(x0 + a * w, y0 + b * h), (x0 + u * w, y0 + b * h), (x0 + u * w, y0 + v * h), (x0 + a * w, y0 + v * h)])
+        P.poly(ink, B_(0, 0, 1, 1), 255, tf); P.poly(ink, B_(.02, .035, .98, .965), 0, tf); P.poly(ink, B_(.02, .70, .98, .965), 255, tf); P.text(ink, 'DİKKAT', (x0 + .60 * w, y0 + .815 * h), h * .14, tf=tf, val=0)
+        tr = lambda s, dy=0: np.array([(x0 + .17 * w - s, y0 + .74 * h + dy), (x0 + .17 * w + s, y0 + .74 * h + dy), (x0 + .17 * w, y0 + .74 * h + s * 1.7 + dy)]); P.poly(ink, tr(h * .115), 0, tf)
+        for i, u in enumerate((.93, .86, .90, .72, .88)): P.poly(ink, B_(.07, .57 - i * .115, u, .62 - i * .115), 255, tf)
+
+    def logo(self, tag, s, c, h, ink='G', kind='', stretch=1.0):
+        """Invented small makers' marks: name with a peak, a box or a bar."""
+        from gear_head_tex import text_polys
+        P = self.paint; tf = self.patch_tf(tag); w = text_polys(s, .18, .13)[1] * h * stretch; c = np.asarray(c, float)
+        if kind == 'box': P.poly(ink, c + np.array([(-w / 2 - .45 * h, -.85 * h), (w / 2 + .75 * h, -.85 * h), (w / 2 + .95 * h, .85 * h), (-w / 2 - .25 * h, .85 * h)]), 255, tf); P.text(ink, s, c, h, tf=tf, val=0, stretch=stretch); return
+        P.text(ink, s, c, h, tf=tf, stretch=stretch); x = c[0] - w / 2 - h * .95
+        if kind == 'peak': P.poly(ink, np.array([(x - .9 * h, -.5 * h), (x - .15 * h, .62 * h), (x + .18 * h, .1 * h), (x + .34 * h, .3 * h), (x + .75 * h, -.5 * h)]) + [0, c[1]], 255, tf)
+        if kind == 'bar': P.poly(ink, np.array([(-w / 2 - .1 * h, -.95 * h), (w / 2 + .1 * h, -.95 * h), (w / 2 + .14 * h, -.75 * h), (-w / 2 - .06 * h, -.75 * h)]) + c, 255, tf)
+
     # ---- finish
     def ao_chart(self, surf, px, lo, hi, step, occ, rays=56, dist=80.0, box=None, inv=None, lift=0.8):
         """Ambient occlusion of a chart, sampled on the surface itself: px maps domain -> atlas pixels (axis-aligned), stored in self.ao."""
@@ -278,7 +293,7 @@ class Helm:
 
     def finish(self, ao=True, rays=64, dist=70.0, floor=0.12, gamma=1.0):
         """Mirrors the half, bakes ambient occlusion (texture for the painted outside, vertex colours for everything else)."""
-        self.seam(rim=not self.rimmed); full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
+        self.press(); self.seam(rim=not self.rimmed); full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
         o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i).merge(self.mc2.clean().orient()); self.ao = np.ones((1024, 1024), np.float32); Li = full(self.ml.clean().orient()) if len(self.ml.F) else None
         if ao:
             from scipy import ndimage as nd

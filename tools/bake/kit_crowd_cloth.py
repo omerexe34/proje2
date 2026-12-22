@@ -108,7 +108,7 @@ def top(fig, ease=.03, hem_=-.06, cuff=1.94, sleeve=((0, .075), (1, .062), (2, .
     nc = V(-.004, 0, neck[0]) * s + V(0, 0, hz); na, nb_ = (neck[2:4] if len(neck) > 2 else (.080, .076)); V_, T = clip(V_, T, lambda P: np.minimum(plane(P, nc, V(neck[1], 0, 1)), np.where(P[:, 2] > hz + .40 * s, (1 - np.hypot((P[:, 0] + .008 * s - .30 * (P[:, 2] - hz - .50 * s)) / na / s, P[:, 1] / nb_ / s)) * nb_ * s, -1.0)))
     for S in 'LR':
         q = fl.side[S]
-        if no_sleeves: sh = J0['upperArm' + S]; m = q.f[1]; V_, T = clip(V_, T, lambda P: smax(plane(P, sh + V(0, -.012 * m, 0) * s, V(0, m, .10)), -(np.hypot((P[:, 0] - sh[0]) / .9, P[:, 2] - sh[2] + .015 * s) - 9), .001))
+        if no_sleeves: sh = J0['upperArm' + S]; m = q.f[1]; V_, T = clip(V_, T, lambda P: np.where(P[:, 2] > sh[2] - .16 * s, plane(P, sh + V(0, -.012 * m, 0) * s, V(0, m, .10)), -1.0))
         else:
             a, w_ = fl.J0['foreArm' + S], fl.J0['hand' + S]; u = nrm(w_ - a) if cuff > 1 else nrm(a - J0['upperArm' + S]); c = a + u * (cuff - 1) * (lf if cuff > 1 else la); m = q.f[1]; V_, T = clip(V_, T, lambda P: np.where((P[:, 1] * m > (J0['upperArm' + S][1] * m + .02 * s)) & (sl[S](q.m(P)) < .05), plane(P, c, u), -1.0))
     if open_ is not None: V_, T = clip(V_, T, lambda P: np.where((P[:, 0] > 0) & (np.abs(P[:, 1]) < .25 * s), open_((P[:, 2] - hz) / s) * s - np.abs(P[:, 1]), -1.0))
@@ -207,5 +207,6 @@ def finish(p, x=None, levels=1, edge=True, thick=.0045, depth=.014, smooth=4):
     for _ in range(levels): x, T, *A = subdivide(x, T, *A)
     A2 = adjacency(T, len(x)); R = rim(T); bd = np.unique(R); B = sparse.coo_matrix((np.ones(2 * len(R)), (np.r_[R[:, 0], R[:, 1]], np.r_[R[:, 1], R[:, 0]])), (len(x), len(x))).tocsr(); B = B[bd] / 2
     for k in [.55, -.57] * smooth: y = x + k * (A2 @ x - x); y[bd] = x[bd] + .5 * (B @ x - x[bd]); x = y                 # removes only waves shorter than a real fold
+    e = np.zeros(len(x)); e[bd] = 1; A.append(np.maximum(e, .7 * (A2 @ (A2 @ e) > 0)))                                  # the hem keeps its line when the mesh gets lighter
     if edge: x, T, *A = hem(x, T, *A, thick=thick, depth=depth)
-    return x, T, dict(P=A[0], s=A[1], on=A[2])
+    return x, T, dict(P=A[0], s=A[1], on=A[2], rim=A[3])

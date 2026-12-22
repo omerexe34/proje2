@@ -97,7 +97,9 @@ function guardTail(rig, list) {
 export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck, knee, elbow, pack, colors = {} } = {}, base = 'assets/') {
   const rig = hero.rig, turn = hero._bodyTurn = (hero._bodyTurn || 0) + 1, any = chest || neck || knee || elbow || pack, kit = any && (await loadGLB(`${base}models/gear_body.glb`)).scene;
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
-  hero._bodyGear?.(); hero._bodyGear = null; if (!kit) return null;
+  hero._bodyGear?.(); hero._bodyGear = null;
+  const shirt = []; rig.root.traverse((o) => { if (o.name === 'Jersey') shirt.push({ g: o.geometry }); });       // measured before the clothes are pressed flat
+  if (!kit) { hero._bodyGear = guardTail(rig, shirt); return null; }
   // a rider whose own knee guards are part of the leg keeps them as a dark sleeve, pressed flat under the new ones
   const back = [];
   if (knee) rig.root.traverse((o) => { if (!o.isMesh || o.name !== 'Pads' || o.material.name !== 'PAINT_Pads') return; const u = applyPaint(o.material).userData.paint, was = SLEEVE.map((_, i) => u['c' + i].value.clone()), dark = new THREE.Color(SLEEVE[0]);
@@ -110,7 +112,6 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
   const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...press(rig, [...big, ...small, ...black]));
-  const shirt = []; rig.root.traverse((o) => { if (o.name === 'Jersey' && (chest || neck)) shirt.push({ g: o.geometry }); });
   back.push(guardTail(rig, [...shirt, ...big, ...(neck ? small.filter((e) => e.slot === 0) : [])]) || (() => {}));
   hero._bodyGear = () => { holder.removeFromParent(); for (const o of out) { o.geometry.dispose(); o.material.dispose(); } skeleton.dispose(); for (const h of Object.values(J.half)) h.removeFromParent(); back.forEach((f) => f()); }; return holder;
 }

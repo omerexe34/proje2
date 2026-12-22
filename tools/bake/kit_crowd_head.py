@@ -64,7 +64,7 @@ class Head:
 
     def almond(h, P):
         """Opening of the lids seen from the front: negative inside."""
-        y, z = np.abs(P[:, 1]) - .0325, P[:, 2] - .1205 - .07 * (np.abs(P[:, 1]) - .0325); w = .0158; t = np.clip(1 - (y / w) ** 2, 0, 1); f = h.f; up, lo = (.0084 + .0008 * f.woman - .0016 * f.age - .0008 * f.smile) * t ** .7, (.0058 - .0022 * f.smile) * t ** .8; return np.where(np.abs(y) < w, np.where(z > 0, z - up, -z - lo) * .9, np.hypot(np.abs(y) - w, z)).astype(F32)
+        y, z = np.abs(P[:, 1]) - .0325, P[:, 2] - .1205 - .07 * (np.abs(P[:, 1]) - .0325); w = .0158; t = np.clip(1 - (y / w) ** 2, 0, 1); f = h.f; up, lo = (.0076 + .0010 * f.woman - .0014 * f.age - .0008 * f.smile) * t ** .7, (.0058 - .0022 * f.smile) * t ** .8; return np.where(np.abs(y) < w, np.where(z > 0, z - up, -z - lo) * .9, np.hypot(np.abs(y) - w, z)).astype(F32)
 
     # ---- hair and hats
     LINES = {'short': [(0, .186), (28, .190), (48, .180), (62, .150), (72, .100), (84, .098), (92, .128), (112, .120), (128, .060), (180, .030)], 'side': [(0, .184), (25, .189), (48, .176), (62, .150), (72, .105), (84, .102), (92, .128), (112, .118), (128, .058), (180, .030)],

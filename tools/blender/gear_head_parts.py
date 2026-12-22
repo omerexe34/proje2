@@ -2,20 +2,27 @@
 
 Materials used by the parts:
   PAINT   the item's own paint (mask atlas), uv given by a function of the surface domain
-  BLACK   shared trim sheet: plastic, rubber, vent mesh, webbing, metal (see SHEET), u repeats every 100 mm
-  PAD     shared tileable fabric, 50 mm repeat
-  FOAM    shared tileable foam, 40 mm repeat
+  BLACK   shared trim sheet: plastic, rubber, vent mesh, webbing, metal, foam, padding (see SHEET), u repeats every 100 mm
+  PAD     padding fabric with free uv in units of 50 mm; `soft_uv` folds it into the band of the trim sheet at the end
 """
 from gear_head_geo import *
 
-# strips of the shared black trim sheet: (top, bottom) in mm, sheet = 100 x 100 mm, u repeats
-SHEET = dict(grain=(0, 20), rubber=(20, 30), mesh=(30, 66), web=(66, 86), metal=(86, 94), dark=(94, 100))
+# strips of the shared black trim sheet: (top, bottom) in mm, sheet = 100 x 200 mm, u repeats
+SHEET = dict(grain=(0, 20), rubber=(20, 30), mesh=(30, 66), web=(66, 86), metal=(86, 94), dark=(94, 100), foam=(100, 125), eps=(125, 137), pad=(138, 198)); SHEET_H = 200.0
 
 
 def bk(strip, u, v):
     """uv on the trim sheet: u in mm (any), v in mm from the strip's top edge (clamped inside the strip)."""
     a, b = SHEET[strip]; u = np.asarray(u, float); v = np.broadcast_to(np.asarray(v, float), u.shape)
-    return np.stack([u / 100, np.clip(a + v, a + 0.35, b - 0.35) / 100], -1)
+    return np.stack([u / 100, np.clip(a + v, a + 0.35, b - 0.35) / SHEET_H], -1)
+
+
+def soft_uv(m):
+    """Padding faces move to the trim sheet: their free v runs up and down inside the band."""
+    k = np.array([x == 'PAD' for x in m.M]); vi = np.unique(m.F[k])
+    if not len(vi): return m
+    n = len(m.P); m.P, m.N, m.C = (np.vstack([a, a[vi]]) for a in (m.P, m.N, m.C)); a, b = SHEET['pad']; h = b - a - 1; q = m.UV[vi] * 50 + [0, 30]; t = np.abs((q[:, 1] % (2 * h)) - h); m.UV = np.vstack([m.UV, np.stack([q[:, 0] / 100, (a + .5 + t) / SHEET_H], 1)])
+    mp = np.arange(n); mp[vi] = n + np.arange(len(vi)); m.F[k] = mp[m.F[k]]; m.M = ['BLACK' if x == 'PAD' else x for x in m.M]; return m.clean()
 
 
 def loopuv(ol, strip, v):

@@ -1,10 +1,10 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each; `need` = stars that unlock a trail.
 export const LEVELS = [
-  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 40000, time: 52 } },
-  { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 55000, time: 50 } },
-  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 75000, time: 47 } },
-  { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 4, goals: { score: 90000, time: 61 } },
-  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 5, goals: { score: 85000, time: 45 } },
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 50000, time: 48.5 } },
+  { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 75000, time: 47.5 } },
+  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 95000, time: 44.5 } },
+  { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 140000, time: 59.3 } },
+  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 8, goals: { score: 100000, time: 44 } },
   { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün haritalar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 import { loadKitData } from '../kitdata.js';

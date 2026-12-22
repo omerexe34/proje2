@@ -43,11 +43,11 @@ export class Hero {
     this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0;
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); heroShade(this.group);
   }
-  // Loads rider and bike; missing files fall back to the test stand-ins
+  // Loads rider and bike
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
     const { loadGLB } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'); let rig, bk;
-    try { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`); rig = new RiderRig(clone(g.scene)); } catch { const g = await loadGLB(`${assets}../tmp/mannequin.glb`); rig = new RiderRig(clone(g.scene)); }
-    try { const g = await loadGLB(`${assets}models/bike_${bike}.glb`), { BikeRig } = await import('./bikeRig.js'); bk = new BikeRig(g.scene.clone(true)); if (!world.q?.post) { const { slim } = await import('./kits.js'); await slim(bk.root, 0.0009); } weld(bk.root); } catch { const { StickBike } = await import('../../dev/stickbike.js'); bk = new StickBike(); }
+    { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`); rig = new RiderRig(clone(g.scene)); }
+    { const g = await loadGLB(`${assets}models/bike_${bike}.glb`), { BikeRig } = await import('./bikeRig.js'); bk = new BikeRig(g.scene.clone(true)); if (!world.q?.post) { const { slim } = await import('./kits.js'); await slim(bk.root, 0.0009); } weld(bk.root); }
     const h = new Hero(rig, bk); try { const { slimShadow } = await import('./kits.js'); await slimShadow(h.group); } catch (e) { console.warn('shadow: ' + e.message); } world.scene.add(h.group); h.world = world; return h;
   }
   setVisible(v) { this.group.visible = v; }
@@ -103,7 +103,8 @@ export class Hero {
 
   // Frozen riding pose for pictures (dev/world.html)
   static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); }
-  dispose() { this.group.removeFromParent(); }
+  // Geometries and materials shared with the loaded file only lose their copy on the graphics chip and come back by themselves when needed
+  dispose() { this.group.removeFromParent(); this.group.traverse((o) => { if (!o.isMesh) return; o.geometry?.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); }); this.bike.dispose?.(); }
 }
 import { JOINTS } from '../game/ragdoll.js';
 const IDX = Object.fromEntries(JOINTS.map((n, i) => [n, i]));

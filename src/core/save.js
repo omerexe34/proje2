@@ -10,15 +10,18 @@ export const DEFAULTS = {
   set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'easy', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const merge = (a, b) => { for (const k of Object.keys(b || {})) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else if (b[k] !== undefined) a[k] = b[k]; return a; };
+// Takes over a stored game. A value of the wrong kind is left out, so that a damaged save can never stop the game from starting.
+const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Object.keys(b)) { const v = b[k]; if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) continue; if (k in a && kind(a[k]) !== kind(v)) continue; if (kind(v) === 'object' && kind(a[k]) === 'object') merge(a[k], v); else a[k] = v; } return a; };
+const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; return d; };
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) merge(this.d, JSON.parse(s)); } catch { /* damaged */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) sound(merge(this.d, JSON.parse(s))); } catch { this.d = clone(DEFAULTS); /* damaged */ } }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
   flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
   reset() { this.d = clone(DEFAULTS); this.flush(); }
   export() { return clone(this.d); }
-  import(d) { this.d = merge(clone(DEFAULTS), d); this.write(); }
+  import(d) { this.d = sound(merge(clone(DEFAULTS), d)); this.write(); }
 
   get gears() { return this.d.gears; }
   pay(n) { if (this.d.gears < n) return false; this.d.gears -= n; this.write(); return true; }

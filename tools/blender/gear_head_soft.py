@@ -1,12 +1,12 @@
-"""Goggles, shield glasses, goggle straps and the neck gaiter. Millimetres, game axes.
-All goggles and straps share one mask atlas (material key GOG) and one lens texture (key LENS); the gaiter has its own atlas (key GAI)."""
+"""Goggles, shield glasses and goggle straps. Millimetres, game axes.
+All goggles and straps share one mask atlas (material key GOG) and one lens texture (key LENS)."""
 from gear_head_base import *
 from gear_head_tex import hexdist, noise, goat_polys
 
 A_ = 1024.0
 SW = {c: ((985 + 0.0) / A_, (30 + 50 * c) / A_) for c in range(4)}                                    # solid colour swatches
 SCALE_S = 3.0                                                                                          # strap: px per mm
-ROW = dict(R=(596, 728), L=(736, 868))                                                                 # strap strips (top, bottom px)
+ROW = dict(R=(590, 728), L=(734, 872))                                                                 # strap strips (top, bottom px)
 
 
 def to_face(P, D, off=0.4, far=90):
@@ -51,39 +51,45 @@ class Goggle:
     def outline(self, into=(40, 0), hmax=13, turn=17):
         self.ol = Outline(self.S, LINE[self.name], False, hole=False, into=into, hmax=hmax, turn=turn); return self.ol
 
-    def lens(self, depth=0.0, bevel=1.1, size=42, lip=1.5):
-        """Lens front with a small ground edge."""
-        ol, L = self.ol, Offset(self.S, -depth) if depth else self.S; q0 = ol.qoff(bevel); poly = half_poly(self.S, q0, h=size)[0]; q, X, N, F, _ = tri_mesh(L, poly, size=size, bend=70); self.m.add(X, N, F, 'LENS', self.luv(q), None, 'lens')
-        U = self.luv(q0); a, b = (L.P(q0), L.N(q0), U, U[0]), ring(ol, 0, -depth - lip, 74, self.luv(ol.q)); strips(self.m, [a, b], 'LENS', False, 'lens')
+    def lens(self, inset=7.4, depth=2.4, size=42):
+        """Lens: sits inside the frame, its edge runs under the lip."""
+        ol, L = self.ol, Offset(self.S, -depth); q0 = ol.qoff(inset); poly = half_poly(self.S, q0, h=size)[0]; q, X, N, F, _ = tri_mesh(L, poly, size=size, bend=70); self.m.add(X, N, F, 'LENS', self.luv(q), None, 'lens')
 
     def wall(self, prof, mat='GOG', col=None, strip=None, v0=1.0, c=1.0):
         """Part of the frame: profile [(s, n, angle)] along the outline."""
         v, loops, t = v0, [], Mesh()
         for i, (s, n, a) in enumerate(prof):
             if i: v += math.hypot(s - prof[i - 1][0], n - prof[i - 1][1])
-            u = (self.uv(self.ol.qoff(s)) if col is None else sw(col, len(self.ol))) if mat == 'GOG' else loopuv(self.ol, strip or 'rubber', v) if mat == 'BLACK' else self.ol.uv(v, 1 / 40, 1 / 40); loops.append(ring(self.ol, s, n, a, u))
+            if s > 0: s = s * wide(self.name, self.ol.q)
+            u = (self.uv(self.ol.qoff(s)) if col is None else sw(col, len(self.ol))) if mat == 'GOG' else loopuv(self.ol, strip or 'rubber', v); loops.append(ring(self.ol, s, n, a, u))
         strips(t, loops, mat, False); t.C *= c; self.m.merge(t)
 
-    def foam(self, s0, n0, bulge=2.0, steps=(0.0, 0.5, 1.0), inner=9.0, rim=False, lip=0.0):
-        """Foam from the back of the frame to the face in layers, dark inside with the back of the lens.
-        lip: distance from s0 out to the edge of the frame, where the foam starts (no gap that lets light through into the shadow map)."""
-        ol = self.ol; A = ol.at(s0, n0); D = -ol.N; A[ol.mid, 2] = 0; E = to_face(A, D); E[ol.mid, 2] = 0; L = np.linalg.norm(E - A, axis=1); loops = []; out = -ol.S; z = ol.mid
-        for t in steps:
-            P = A + (E - A) * t + out * (bulge * math.sin(math.pi * min(t * 0.9 + .05, 1)) if t else lip); P[z, 2] = 0; N = out + ol.N * (0.4 if t < .3 else -0.3 if t > .7 else 0); N[z, 2] = 0; U, e = ol.uv(L.mean() * t, 1 / 40, 1 / 40); loops.append((P, unit(N), U, e))
-        for i in range(len(loops) - 1): t = Mesh(); strips(t, loops[i:i + 2], 'FOAM', False); t.C *= 0.72 if i % 2 else 1.1; self.m.merge(t)
-        a = ol.at(inner * .55, n0 * .35); a[z, 2] = 0; n_ = np.array(ol.S); n_[z, 2] = 0; n_ = unit(n_); I = to_face(ol.at(inner * .8, n0), D, 0.0); I[z, 2] = 0
-        t = Mesh(); strips(t, [(loops[-1][0], unit(-ol.N + ol.S * .5), loops[-1][2]), (I, unit(n_ - ol.N * .6), loops[-1][2] + [0, .2]), (a, n_, loops[0][2] + [0, .5])] if rim else [(loops[-1][0], unit(n_ - ol.N * .5), loops[-1][2]), (a, n_, loops[0][2] + [0, .5])], 'FOAM', False); t.C *= 0.5; self.m.merge(t)
-        poly = half_poly(self.S, ol.qoff(inner * .5), h=60)[0]; q, X, N, F, _ = tri_mesh(Offset(self.S, n0 * .3), poly, size=70, bend=70); self.m.add(X, -N, F[:, ::-1], 'BLACK', bk('dark', q[:, 0], 3 + 0 * q[:, 1])); self.depth = L
+    def foam(self, s0, n0, flare=5.0, puff=1.6):
+        """Three layers of foam from the back of the frame to the face, each with a round edge, pressed 1.5 mm into the skin."""
+        ol = self.ol; A = ol.at(s0, n0); D = -ol.N; A[ol.mid, 2] = 0; E = to_face(A, D, off=-1.5); E[ol.mid, 2] = 0; d = E - A; out = -ol.S; z = ol.mid; L = np.linalg.norm(d, axis=1); d = d * (np.clip(L, 4.0, 60) / np.maximum(L, 1e-3))[:, None]
+        for (t0, t1), (v0, v1) in zip(((0, .34), (.34, .70), (.70, 1.0)), ((.5, 7.6), (8.8, 16.2), (17.2, 24.4))):
+            loops = []
+            for t, v, a in ((t0, v0, 35), (t1, v1, 130)):
+                P = A + d * t + out * (flare * t + puff * (.35 if t == 0 else 1.0)); P[z, 2] = 0; N = out * math.sin(a * RAD) + ol.N * math.cos(a * RAD); N[z, 2] = 0; loops.append((P, unit(N), *loopuv(ol, 'foam', v)))
+            strips(self.m, loops, 'BLACK', False)
+        self.depth = L
 
-    def arm(self, plan, outline, slot, chart, t=3.2, bow=260.0, bolt_at=None, holes=()):
+    def post(self, s, y, r=2.7, h=2.6):
+        """Post that holds the tear-off films."""
+        q = np.array([[s, y]], float); S = Offset(self.S, -2.4); lathe(self.m, S.P(q)[0], S.N(q)[0], [(r + .7, -.3, 20), (r - .3, h * .5, 5), (r, h - .5, 40), (.01, h, 90)], 7, 'GOG', lambda P, a, d: sw(1, len(P)))
+
+    def hinge(self, p, r=5.0, h=20.0):
+        """Barrel hinge between frame and outrigger, with a cap at each end."""
+        p = np.asarray(p, float); lathe(self.m, p - [0, h / 2, 0], (0, 1, 0), [(.01, 0, -90), (r - .9, 0, -80), (r, 1.0, 0), (r, h - 1.0, 0), (r - .9, h, 80), (.01, h, 90)], 8, 'GOG', lambda P, a, d: sw(1, len(P)), up=(1, 0, 0))
+
+    def arm(self, plan, outline, slot, chart, t=3.2, bow=260.0, holes=()):
         """Outrigger: bent plate with a slot for the strap, on its own chart of the atlas."""
-        R = Ruled(plan, bow); uv = lambda q: np.stack([chart[0] + np.atleast_2d(q)[:, 0] * 2.6, chart[1] - np.atleast_2d(q)[:, 1] * 2.6], 1) / A_; hs = [round_poly(slot, 1.6)] + [round_poly(h, 2) for h in holes]; plate(self.m, R, round_poly(outline), t, ('GOG', uv), ('GOG', uv), bevel=0.9, size=34, hmax=17, turn=40, holes=hs, round_edge=True, bend=60, bot_size=60)
-        if bolt_at: q = np.array([bolt_at[:2]], float); r = bolt_at[2]; lathe(self.m, R.P(q)[0], R.N(q)[0], [(r, -.4, 0), (r, .9, 30), (r - 1.0, 1.5, 88), None, (r - 1.0, 1.5, 90), (0.01, 1.5, 90)], 9)
+        R = Ruled(plan, bow); uv = lambda q: np.stack([chart[0] + np.atleast_2d(q)[:, 0] * 2.6, chart[1] - np.atleast_2d(q)[:, 1] * 2.6], 1) / A_; hs = [round_poly(slot, 1.6)] + [round_poly(h, 2) for h in holes]; plate(self.m, R, round_poly(outline), t, ('GOG', uv), ('GOG', uv), bevel=1.3, size=34, hmax=18, turn=42, holes=hs, round_edge=True, bend=60, bot_size=60)
         return R
 
     def done(self, ao=True):
         me = self.m.clean().orient(); l = me.mirrored({'lens': (0.0, 1.0), 'arm': getattr(self, 'flip', (0, 0))}); i = np.unique(l.F[np.array(l.T) == 'arm']); l.UV[i, 1] += 40 / A_; me = Mesh().merge(me).merge(l).clean(); self.tris = me.tris
-        if ao: a = vertex_ao(me, (face_mesh(),), 64, 40.0); k = np.zeros(len(me.P), bool); k[np.unique(me.F[np.array(me.M) == 'LENS'])] = True; me.C = me.C * np.where(k, 1, 0.2 + 0.8 * a)[:, None]
+        if ao: a = vertex_ao(me, (face_mesh(),), 48, 40.0); k = np.zeros(len(me.P), bool); k[np.unique(me.F[np.array(me.M) == 'LENS'])] = True; me.C = me.C * np.where(k, 1, 0.2 + 0.8 * a)[:, None]
         return me
 
 
@@ -98,32 +104,41 @@ def face_mesh():
 
 CHART = dict(goggles_yaris=(6, 140), goggles_retro=(330, 140), goggles_hafif=(654, 140), glasses_kalkan=(6, 420)); LENS_Y = dict(goggles_yaris=0, goggles_retro=250, goggles_hafif=500, glasses_kalkan=750)
 ARMS = dict(goggles_yaris=(8, 950), goggles_retro=(138, 950), goggles_hafif=(268, 950)); TEMPLE = (560, 905)
-LINE = dict(                                               # lens outlines (arc mm, y): from the top centre round the side to the nose
-    goggles_yaris=flow([(0, 42), (30, 42.3), (62, 39.5), (87, 30), (99.5, 13), (100, -8), (91, -28), (74, -41), (54, -45), (36, -40.5), (22, -30), (10, -20.5), (0, -17.5)]),
-    goggles_retro=flow([(0, 33), (30, 33), (56, 30.5), (74, 22), (81.5, 8), (80.5, -8), (72, -22), (57, -31), (41, -32), (27, -25), (14, -13), (0, -7)]),
-    goggles_hafif=flow([(0, 34.5), (32, 36.5), (62, 35), (86, 26), (97, 10), (95.5, -9), (84, -27), (66, -38.5), (48, -38.5), (32, -29), (17, -15.5), (0, -9.5)]),
+LINE = dict(                                               # outer edge of the frame, for glasses of the lens (arc mm, y): from the top centre round the side to the nose
+    goggles_yaris=flow([(0, 45.5), (30, 46), (64, 43), (91, 33), (104, 14), (104.5, -9), (95, -31), (77, -45.5), (56, -49.5), (37, -45), (22, -33), (10, -22), (0, -18.5)]),
+    goggles_retro=flow([(0, 40.5), (30, 40.5), (60, 38), (82, 28.5), (92, 11), (91, -11), (81, -28), (63, -39), (43, -40), (27, -31), (13.5, -19.5), (0, -14.5)]),
+    goggles_hafif=flow([(0, 40.5), (32, 42.5), (66, 41), (92, 31), (103, 12), (101.5, -10.5), (90, -31), (70, -43.5), (49, -43.5), (32, -33.5), (16, -20.5), (0, -15.5)]),
     glasses_kalkan=flow([(0, 24.5), (32, 26), (62, 25.5), (88, 21.5), (98, 13), (95, -1), (80, -16), (60, -25.5), (42, -26), (27, -18.5), (14, -6), (0, -1.5)]))
+WIDE = dict(goggles_yaris=([0, 45, 88, 104], [1.0, 1.0, 1.55, 1.75]), goggles_retro=([0, 50, 80, 92], [1.0, 1.0, 1.25, 1.35]), goggles_hafif=([0, 50, 90, 103], [1.0, 1.0, 1.5, 1.7]), glasses_kalkan=([0, 9], [1, 1]))
+
+
+def wide(nm, q):
+    """The frame is broader at the temples and slim above the nose."""
+    return np.interp(q[:, 0], *WIDE[nm]) * np.where((q[:, 1] < -14) & (q[:, 0] < 40), .86, 1.0)
+
+
+INSET = dict(goggles_yaris=6.6, goggles_retro=9.0, goggles_hafif=4.6, glasses_kalkan=0)
 
 
 def g_yaris():
-    """Wide race goggle: cylindrical lens that covers the frame, outriggers."""
-    g = Goggle('goggles_yaris', lambda p: np.hypot(p[..., 0] - 26 + 0.05 * p[..., 1], p[..., 2]) - 100); g.outline(hmax=14, turn=16); g.lens()
-    g.wall([(1.0, -1.2, 10), (-1.6, -2.4, 48), (-1.8, -6.8, 92)]); g.wall([(-1.8, -6.8, 100), (-0.8, -12.4, 100)], 'BLACK', strip='mesh', v0=12); g.wall([(-0.8, -12.4, 25), (-2.7, -16.4, 90)]); g.foam(-1.7, -16.4, 1.8, lip=1.0)
-    g.arm([(76.5, 76.8), (72.5, 83), (69, 90), (64, 97), (57.5, 103)], [(0, -11, 4), (8, -10, 10), (17, -23.4, 6), (31.5, -23.4, 4), (31.5, 23.4, 4), (17, 23.4, 6), (8, 10, 10), (0, 11, 4)], [(21.4, -20.6), (26.2, -20.6), (26.2, 20.6), (21.4, 20.6)], ARMS['goggles_yaris'], bolt_at=(8.6, 0, 3.6)); return g
+    """Wide race goggle: cylindrical lens in a deep bevelled frame, triple foam, hinged outriggers, tear-off posts."""
+    g = Goggle('goggles_yaris', lambda p: np.hypot(p[..., 0] - 23 + 0.05 * p[..., 1], p[..., 2]) - 100); g.outline(hmax=15, turn=17); g.lens(6.2)
+    g.wall([(6.8, -3.0, -92), (6.4, 0.2, -50), (4.9, 0.9, -5), (4.4, 1.9, -20), (1.6, 1.5, 22), (-0.9, -1.6, 58), (-1.4, -7.4, 90)]); g.wall([(-1.4, -7.4, 100), (0.6, -7.7, 100), (0.6, -11.0, 95)], 'BLACK', strip='mesh', v0=10); g.wall([(0.6, -11.0, 5), (-1.8, -11.4, 40), (-2.3, -15.2, 95)], col=1); g.foam(0.2, -15.2)
+    g.arm([(74.0, 79.0), (70, 86.5), (66.5, 92), (62, 98), (56.5, 103.5)], [(-3, -13, 4), (8, -12, 10), (17, -26.4, 6), (31.5, -26.4, 4), (31.5, 26.4, 4), (17, 26.4, 6), (8, 12, 10), (-3, 13, 4)], [(21.0, -23.0), (26.4, -23.0), (26.4, 23.0), (21.0, 23.0)], ARMS['goggles_yaris'], t=4.2); g.hinge((71.5, 0, 83.4), 4.6, 22); g.post(88, 2); return g
 
 
 def g_retro():
-    """Old-school goggle: chunky ribbed frame, flatter recessed lens, thick foam in three layers."""
-    g = Goggle('goggles_retro', lambda p: se2(p[..., 0] - 20, p[..., 2], 104, 91, 2.6)); g.outline(hmax=14.5, turn=17.5); g.lens(depth=3.4, size=50, lip=1.0)
-    g.wall([(0.2, -4.4, -80), (-0.8, 0.6, -45), (-6.2, 1.9, 12), (-11.0, -3.0, 70), (-11.2, -9.6, 95)]); g.wall([(-11.2, -9.6, 105), (-9.9, -13.8, 105)], 'BLACK', strip='mesh', v0=12); g.wall([(-9.9, -13.8, 25), (-11.7, -17.4, 90)]); g.foam(-10.6, -17.4, 3.2, steps=(0.0, .36, .68, 1.0), lip=1.1)
-    g.arm([(83, 69), (77.5, 77), (71.5, 87), (64.5, 96.5), (57.5, 102.8)], [(0, -13, 4), (14, -14, 14), (26, -23.4, 5), (40.5, -23.4, 4), (40.5, 23.4, 4), (26, 23.4, 5), (14, 14, 14), (0, 13, 4)], [(29.6, -20.6), (36.0, -20.6), (36.0, 20.6), (29.6, 20.6)], ARMS['goggles_retro'], t=2.6); return g
+    """Old-school goggle: chunky ribbed frame, flatter recessed lens, thick foam."""
+    g = Goggle('goggles_retro', lambda p: se2(p[..., 0] - 18, p[..., 2], 104, 92, 2.6)); g.outline(hmax=15.5, turn=18.5); g.lens(8.6, 4.4, size=50)
+    g.wall([(9.0, -4.8, -92), (8.2, 0.6, -50), (5.0, 2.4, 0), (0.6, -0.6, 46), (-0.6, -6.0, 92)]); g.wall([(-0.6, -6.0, 100), (1.2, -6.4, 100), (1.2, -10.8, 95)], 'BLACK', strip='mesh', v0=10); g.wall([(1.2, -10.8, 5), (-1.0, -11.2, 40), (-1.2, -15.6, 95)], col=1); g.foam(0.6, -15.6, 6.0, 2.4)
+    g.arm([(76.5, 72), (73.5, 80), (69, 88.5), (63.5, 97), (57, 103.2)], [(-2, -15, 4), (12, -15, 14), (24, -26.4, 5), (38.0, -26.4, 4), (38.0, 26.4, 4), (24, 26.4, 5), (12, 15, 14), (-2, 15, 4)], [(27.4, -23.0), (33.4, -23.0), (33.4, 23.0), (27.4, 23.0)], ARMS['goggles_retro'], t=3.6); return g
 
 
 def g_hafif():
-    """Slim goggle: toric lens, thin rim, light skeleton outriggers."""
-    g = Goggle('goggles_hafif', lambda p: np.hypot(p[..., 0] - 28 + p[..., 1] ** 2 / 300, p[..., 2]) - 95); g.outline(hmax=15, turn=18.5); g.lens(depth=0.5, size=44)
-    g.wall([(0.4, -1.6, -70), (-0.8, 0.5, 0), (-2.7, -2.0, 80), (-2.7, -7.6, 95)]); g.wall([(-2.7, -7.6, 108), (-1.6, -10.6, 108)], 'BLACK', strip='mesh', v0=14); g.wall([(-1.6, -10.6, 25), (-3.0, -12.8, 90)]); g.foam(-2.0, -12.8, 1.6, lip=1.0)
-    g.arm([(78.2, 73.5), (73, 81), (69, 89), (64, 96.8), (57.5, 102.8)], [(0, -8, 3), (10, -9, 10), (20, -23, 5), (34, -23, 4), (34, 23, 4), (20, 23, 5), (10, 9, 10), (0, 8, 3)], [(24.6, -20.6), (29.0, -20.6), (29.0, 20.6), (24.6, 20.6)], ARMS['goggles_hafif'], t=2.4, holes=[[(11.5, -1.5), (20, -12), (20, 12), (11.5, 1.5)]]); return g
+    """Slim goggle: toric lens, thin bevelled rim, light skeleton outriggers."""
+    g = Goggle('goggles_hafif', lambda p: np.hypot(p[..., 0] - 26 + p[..., 1] ** 2 / 300, p[..., 2]) - 96.5); g.outline(hmax=15.5, turn=18.5); g.lens(4.2, 1.8, size=44)
+    g.wall([(4.6, -2.2, -92), (4.0, 0.5, -45), (2.4, 0.9, 10), (0.0, -1.0, 55), (-0.6, -4.6, 92)]); g.wall([(-0.6, -4.6, 100), (0.8, -4.9, 100), (0.8, -8.4, 95)], 'BLACK', strip='mesh', v0=12); g.wall([(0.8, -8.4, 5), (-1.2, -8.8, 40), (-1.5, -12.6, 95)], col=1); g.foam(0.2, -12.6, 5.0)
+    g.arm([(76.0, 76.5), (72, 84), (68, 91), (63, 98), (57, 103.2)], [(-2, -10, 3), (10, -10, 10), (20, -26, 5), (34, -26, 4), (34, 26, 4), (20, 26, 5), (10, 10, 10), (-2, 10, 3)], [(24.2, -23.0), (29.4, -23.0), (29.4, 23.0), (24.2, 23.0)], ARMS['goggles_hafif'], t=3.0, holes=[[(11.5, -1.5), (20, -14), (20, 14), (11.5, 1.5)]]); g.hinge((73.6, 0, 80.2), 3.9, 17); return g
 
 
 def snap_mid(m, start, tol=1.6):
@@ -164,7 +179,7 @@ STRAP_Y = dict(helmet_yaris=[(150, 0), (408, 0)], helmet_retro=[(150, 0), (408, 
                helmet_enduro=[(150, 3), (175, 9), (200, 15), (250, 21), (310, 17), (408, 6)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
 
 
-def strap(h, name, w=40.0, t=1.4):
+def strap(h, name, w=45.0, t=1.8):
     """Elastic band from the outrigger around the shell (right half, mirrored into the second strip of the atlas)."""
     B, R = h.B, h.R; path = np.array(STRAP_Y[name], float); full = name not in ('helmet_enduro', 'helmet_pist'); vs = np.array([-.5, 0, .5]) * w; c_ = len(vs); yf = lambda s: interp(s, path[:, 0], path[:, 1]) if len(path) > 2 else np.interp(s, path[:, 0], path[:, 1]); rows = []
 
@@ -173,27 +188,34 @@ def strap(h, name, w=40.0, t=1.4):
         if s > 408: X[:, 2] = 0
         return X
     # lift: on open shells the band rides over the edge trim
-    ss = np.concatenate([[165 if full else 172], np.linspace(189, 408.407, 14)]); lift = lambda s: 0 if full else 0.9 * sstep(262, 236, s); shell = [on(s, 1.0 + t + lift(s)) for s in ss]; a0 = np.array([(60.5, v, 92.8) for v in vs]); a1 = np.array([(65.4, v, 97.6) for v in vs]); a2 = np.array([(62.4, v, 101.6) for v in vs])
-    edge = on(152.0, 8.4) if full else on(158, 3.9); mid = (a2 + edge) / 2 + np.array([0.7, 0, 0.7]) * 2.2; G = np.array([a0, a1, a2, mid, edge] + shell); n = len(G); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G.mean(1), axis=0), axis=1))]); X = L[-1] - L; free_n = 6 if full else 6 + int((ss[1:] <= 262).sum())                        # distance from the back centre
+    ss = np.concatenate([[165 if full else 172], np.linspace(189, 408.407, 14)]); lift = lambda s: 0 if full else 0.9 * sstep(262, 236, s); shell = [on(s, 1.0 + t + lift(s)) for s in ss]; a0 = np.array([(58.0, v, 93.6) for v in vs]); a1 = np.array([(63.6, v, 99.0) for v in vs]); a2 = np.array([(61.6, v, 104.0) for v in vs])
+    edge = on(152.0, 8.6) if full else on(158, 4.2); mid = (a2 + edge) / 2 + np.array([0.7, 0, 0.7]) * 2.2; G = np.array([a0, a1, a2, mid, edge] + shell); n = len(G); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G.mean(1), axis=0), axis=1))]); X = L[-1] - L; free_n = 6 if full else 6 + int((ss[1:] <= 262).sum())                        # distance from the back centre
     du, dv = np.gradient(G, axis=0), np.gradient(G, axis=1); N = np.cross(du, dv); N[-1, :, 2] = 0; N = N / np.linalg.norm(N, axis=2, keepdims=True); N *= np.sign(np.sum(N[-1, 1] * [-1, 0, 0])); top, bot = ROW['R']; m = Mesh()
     U = np.stack([np.broadcast_to((8 + X * SCALE_S)[:, None], (n, c_)), np.broadcast_to((top + bot) / 2 - vs * SCALE_S, (n, c_))], -1) / A_; m.add(G.reshape(-1, 3), N.reshape(-1, 3), grid_faces(n, c_), 'GOG', U.reshape(-1, 2), None, 'st')
     for c, sg in ((0, -1), (c_ - 1, 1)): e = unit(np.cross(du[:, c], N[:, c])); e *= np.sign(e[:, 1:2]) * sg; e[-1, 2] = 0; strips(m, [(G[:, c], unit(e), U[:, c], U[0, c]), (G[:, c] - N[:, c] * np.where(np.arange(n) < free_n, t, t + 1.5)[:, None], unit(e), U[:, c], U[0, c])], 'GOG', False, 'st')          # the edge dips into the shell
     k = free_n; b = G[:k] - N[:k] * t; m.add(b.reshape(-1, 3), -N[:k].reshape(-1, 3), grid_faces(k, c_), 'GOG', U[:k].reshape(-1, 2), None, 'st')
-    # slider
-    s = 218; C = on(s, 1.0 + t + lift(s)); c = C[1]; ey = unit(C[-1] - C[0]); q = on(s + 4, 1.0 + t + lift(s)); ex = unit(C[1] - q[1]); ex = unit(ex - ey * (ex @ ey)); nn = np.cross(ex, ey); nn *= np.sign(nn @ B.N(B.cyl([(s, yf(s))]))[0]); a, b_ = 7.0, w / 2 + 2.6; lo = np.array([(-a, -b_), (a, -b_), (a, b_), (-a, b_)]); hi = lo * [0.72, 0.93]
-    lo3, hi3 = c + lo[:, :1] * ex + lo[:, 1:] * ey - nn * 1.6, c + hi[:, :1] * ex + hi[:, 1:] * ey + nn * 1.8; g = Mesh(); g.add(hi3, np.broadcast_to(nn, (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('grain', hi[:, 1] + 30, 10 + hi[:, 0]))
-    for i in range(4): j = (i + 1) % 4; o = unit((lo3[i] + lo3[j]) / 2 - c + nn * 1.2); g.add(np.array([lo3[i], lo3[j], hi3[j], hi3[i]]), np.broadcast_to(unit(o + nn * .5), (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('grain', np.array([0, 20, 20, 0.]), np.array([4, 4, 7, 7.])))
+    # slider: three-bar buckle that shortens the band
+    s = 222; fr = lambda x, v, o: (lambda q: B.P(q) + B.N(q) * (o + np.maximum(0, -R.height(q)) + lift(s))[:, None])(B.cyl([(s + x, yf(s) + v)])); g = Mesh(); b_ = w / 2
+    for x0, x1, v0, v1, h_ in ((-10, -5, -b_ - 2.6, b_ + 2.6, 3.2), (5, 10, -b_ - 2.6, b_ + 2.6, 3.2), (-5, 5, -b_ - 2.6, -b_ - .1, 2.8), (-5, 5, b_ + .1, b_ + 2.6, 2.8)):
+        lo3 = np.vstack([fr(x, v, t + .4) for x, v in ((x0, v0), (x1, v0), (x1, v1), (x0, v1))]); hi3 = np.vstack([fr(x, v, t + h_) for x, v in ((x0 + .7, v0 + .7), (x1 - .7, v0 + .7), (x1 - .7, v1 - .7), (x0 + .7, v1 - .7))]); c = lo3.mean(0); nn = unit(hi3.mean(0) - c); g.add(hi3, np.broadcast_to(nn, (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('grain', np.array([0, 3, 3, 0.]), np.array([4, 4, 14, 14.])))
+        for i in range(4): j = (i + 1) % 4; o = unit((lo3[i] + lo3[j]) / 2 - c); g.add(np.array([lo3[i], lo3[j], hi3[j], hi3[i]]), np.broadcast_to(unit(o + nn * .7), (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('grain', np.array([0, 20, 20, 0.]), np.array([4, 4, 7, 7.])))
     g.orient(); m.merge(g); m.orient(); l = m.mirrored(); st = np.array([x == 'st' for x in l.T]); vi = np.unique(l.F[st]); l.UV[vi, 1] += (ROW['L'][0] - ROW['R'][0]) / A_; return Mesh().merge(m).merge(l).clean()
 
 
 # ================================================================================================================== shared goggle atlas
 def paint_goggles():
     """0 = frames and strap base, 1 = outriggers and strap edge, 2 = accents, 3 = print."""
+    from PIL import Image
     P = Paint(1024, 4, rough=0.36); y = P.poly
     for c, ch in ((1, 'R'), (2, 'G'), (3, 'B')): y(ch, [(965, 10 + 50 * c), (1005, 10 + 50 * c), (1005, 50 + 50 * c), (965, 50 + 50 * c)])
-    ch = lambda nm: (lambda p: np.stack([CHART[nm][0] + p[:, 0] * 2.6, CHART[nm][1] - p[:, 1] * 2.6], 1)); f = ch('goggles_yaris'); y('G', f(np.array([(-5, 60), (22, 60), (30, 30), (-5, 30)]))); f = ch('goggles_retro'); y('R', f(np.array([(-5, 6), (62, -4), (120, -12), (120, -70), (-5, -70)])))
-    y('G', f(np.array([(-5, 9.5), (62, -0.5), (120, -8.5), (120, -12), (62, -4), (-5, 6)]))); f = ch('goggles_hafif'); y('G', f(np.array([(40, 60), (120, 60), (120, 6), (92, 6)])))
-    from PIL import Image
+    for nm in CHART:                                       # frames: d = distance from the outer edge in units of the frame's width there, a = arc length along the edge from the top centre
+        x0, y0 = max(CHART[nm][0] - 6, 0), CHART[nm][1] - 128; yy, xx = np.mgrid[0:500, 0:640] / 2.0 + .25; X = xx + x0; Y = yy + y0; q = np.stack([(X - CHART[nm][0]).ravel() / 2.6, (CHART[nm][1] - Y).ravel() / 2.6], 1); L = LINE[nm]; al = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); e, k = cKDTree(L).query(q); sg = np.where(inside(np.vstack([L, [(-9, L[-1, 1]), (-9, L[0, 1])]]), q), 1, -1); d = e * sg / wide(nm, L[k]); a = al[k]; dg = q[:, 0] + .35 * q[:, 1]; Z = np.zeros(len(q)); ln = lambda v, lo, hi: np.clip(np.minimum(v - lo, hi - v) * 5 + .5, 0, 1)
+        if nm == 'goggles_yaris': R_ = np.maximum(ln(d, 4.75, 40), ln(d, -9, 4.75) * np.clip((q[:, 0] - 88) * 5, 0, 1)); G_ = np.maximum(ln(d, .9, 1.9) * ln(a, -1, 78) * ln(q[:, 1], 0, 90), ln(d, -9, 4.75) * np.maximum(ln(dg, 84.5, 87.5), np.maximum(ln(dg, 90, 92), 0)) * ln(q[:, 1], 0, 90))
+        elif nm == 'goggles_retro': R_ = np.maximum(ln(d, 7.6, 40), ln(q[:, 1] + .16 * q[:, 0], -90, 6)); G_ = ln(q[:, 1] + .16 * q[:, 0], 6, 9.5) * ln(d, -9, 7.6)
+        elif nm == 'goggles_hafif': R_ = ln(d, 3.4, 40); G_ = ln(d, -9, 3.4) * ln(dg, 88, 300)
+        else: R_ = G_ = Z
+        for c, A in (('R', R_), ('G', G_)):
+            B = Image.fromarray((A.reshape(500, 640) * 255).astype(np.uint8)).resize((1280 * 2 // 2 * 1, 1000), 1); box = (int(x0 * 4), int(y0 * 4)); cur = P.ch[c].crop((*box, box[0] + 1280, box[1] + 1000)); P.ch[c].paste(Image.fromarray(np.maximum(np.asarray(cur), np.asarray(B))), box)
     for nm, X in ARMS.items():                             # outriggers: secondary colour with an accent line and pressed ribs
         f = lambda p, X=X: np.stack([X[0] + np.asarray(p, float)[:, 0] * 2.6, X[1] - np.asarray(p, float)[:, 1] * 2.6], 1); y('R', f([(-3, -27), (46, -27), (46, 27), (-3, 27)]))
     f = lambda p: np.stack([ARMS['goggles_yaris'][0] + np.asarray(p, float)[:, 0] * 2.6, ARMS['goggles_yaris'][1] - np.asarray(p, float)[:, 1] * 2.6], 1); y('G', f([(11.5, -9), (20, -20.8), (20, 20.8), (11.5, 9)])); y('G', f([(27.6, -27), (46, -27), (46, 27), (27.6, 27)]), 0)
@@ -206,7 +228,7 @@ def paint_goggles():
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
         box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -22, 22), 200, tf)
         P.poly('R', box(x0, x1, 13.5, 22), 255, tf); P.poly('R', box(x0, x1, -22, -13.5), 255, tf); P.poly('G', box(x0, x1, 12, 13.5), 255, tf); P.poly('G', box(x0, x1, -13.5, -12), 255, tf)
-        for X in (118, -118): (P.text('B', 'KEÇİ', (X, 0), 17, tf=tf, stretch=1.18), P.text('rough', 'KEÇİ', (X, 0), 17, tf=tf, stretch=1.18, val=70)) if ok(X) else None
+        for X in (118, -118): (P.text('B', 'KEÇİ', (X, 0), 14.5, tf=tf, stretch=1.25), P.text('rough', 'KEÇİ', (X, 0), 14.5, tf=tf, stretch=1.25, val=70)) if ok(X) else None
         P.mark('B', (0, 0), 10.5, 0, tf); P.mark('rough', (0, 0), 10.5, 0, tf, under=200)
         for X in np.arange(24, 80, 5.4):                   # silicone grip print: chevrons that point forwards
             for s2 in (1, -1):
@@ -224,55 +246,14 @@ def paint_goggles():
     return P
 
 
-def lens_sheet():
-    """Mirror coatings, one per lens (metal colours, sRGB) with a small print in the lower corner."""
-    W, H = 512, 1024; im = np.zeros((H, W, 3)); yy, xx = np.mgrid[0:H, 0:W]; hexc = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float)
-    for (nm, y0), cols in zip(LENS_Y.items(), (('ff9a2e', 'f0483e', 'b0389a', '5a3fc0'), ('ffd98a', 'e8a83c', 'b8702a', '7a4a24'), ('9af0e0', '3fc4dc', '2f86d8', '3a52b0'), ('d8f06a', '58d07a', '1f9a94', '1f5f9a'))):
-        k = (yy >= y0) & (yy < y0 + 250); t = np.clip((yy - y0) / 215 + 0.10 * np.cos((xx - 256) / 256 * math.pi * 1.2) - 0.06, 0, 1) * 3; i = np.clip(t.astype(int), 0, 2); f = (t - i)[..., None]; c = np.array([hexc(s) for s in cols]); v = c[i] * (1 - f) + c[np.minimum(i + 1, 3)] * f; im[k] = v[k]
-    P = Paint(1024, 4); D = np.ones((H, W))
-    for nm, y0 in LENS_Y.items():
-        X, Y = {'goggles_yaris': (-76, -28.5), 'goggles_retro': (-60, -21), 'goggles_hafif': (-72, -25.5), 'glasses_kalkan': (-76, 13)}[nm]; P.text('B', 'KEÇİ', (X, Y), 5.0, 0 if nm != 'glasses_kalkan' else 3, lambda p, y0=y0: np.stack([256 + p[:, 0] * 2.3, y0 + 110 - p[:, 1] * 2.3], 1)); b = dict(goggles_yaris=3.0, goggles_hafif=1.2).get(nm, 0)
-        if b: s = slice(y0, y0 + 250); yy_, xx_ = np.mgrid[y0:y0 + 250, 0:W]; q = np.stack([np.abs(xx_.ravel() - 256) / 2.3, (y0 + 110 - yy_.ravel()) / 2.3], 1); d = poly_dist(LINE[nm], q, False); d = np.where(inside(np.vstack([LINE[nm], [(-9, -17), (-9, 42)]]), q), d, 0); D[s] = np.clip((d - b) * 2.3 + .5, 0, 1).reshape(250, W)
-    k = P.down('B')[:, :512, None]; im = im * D[..., None] + 26 * (1 - D[..., None]); return np.clip(im * (1 - 0.85 * k) + 245 * 0.85 * k, 0, 255) / 255
+def lens_sheet(k=2):
+    """Mirror coatings, one per lens (metal colours, sRGB): colour runs from top to bottom, at the edge the coating thins out and the dark inside shows, small print in the corner."""
+    W, H = 512 * k, 1024 * k; im = np.zeros((H, W, 3)); yy, xx = np.mgrid[0:H, 0:W]; hexc = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float); P = Paint(1024 * k, 2); D, E = np.ones((H, W)), np.zeros((H, W))
+    for (nm, y0), cols in zip(LENS_Y.items(), (('ffa22e', 'f2503a', 'b8389a', '5440c4'), ('ffe09a', 'ecae3e', 'b8702a', '70421f'), ('a4f4e4', '3fc4dc', '2f86d8', '3a4cb4'), ('dcf46a', '58d07a', '1f9a94', '1c5a98'))):
+        s = slice(y0 * k, (y0 + 250) * k); Y, X = yy[s] / k - y0, xx[s] / k - 256; t = np.clip((Y - 18) / 185 + 0.09 * np.cos(X / 256 * math.pi * 1.2) - 0.05, 0, 1) * 3; i = np.clip(t.astype(int), 0, 2); f = (t - i)[..., None]; c = np.array([hexc(x) for x in cols]); im[s] = c[i] * (1 - f) + c[np.minimum(i + 1, 3)] * f
+        q = np.stack([np.abs(X).ravel() / 2.3, (110 - Y).ravel() / 2.3], 1); L = LINE[nm]; yt, yb = L[0, 1], L[-1, 1]; d = poly_dist(L, q, False); d = np.where(inside(np.vstack([L, [(-9, yb), (-9, yt)]]), q), d, 0) - INSET[nm]; d = d.reshape(Y.shape); D[s] = .16 + .84 * sstep(.6, 7.5, d) if INSET[nm] else .75 + .25 * sstep(0, 3, d); E[s] = np.exp(-((d - 2.4) / .55) ** 2) * .22 * (INSET[nm] > 0)
+        x, y = {'goggles_yaris': (-74, -27), 'goggles_retro': (-57, -18.5), 'goggles_hafif': (-72, -25), 'glasses_kalkan': (-76, 13)}[nm]; P.text('B', 'KEÇİ', (x, y), 5.0, 0 if nm != 'glasses_kalkan' else 3, lambda p, y0=y0: np.stack([256 + p[:, 0] * 2.3, y0 + 110 - p[:, 1] * 2.3], 1) * k)
+    b = np.asarray(P.ch['B'].resize((1024 * k, 1024 * k), 1), float)[:, :W, None] / 255; im = im * D[..., None] + 14 * (1 - D[..., None]) + 255 * E[..., None]; return np.clip(im * (1 - 0.85 * b) + 245 * 0.85 * b, 0, 255) / 255
 
 
-# ================================================================================================================== gaiter
-NECK = lambda P: sstep(-100, -205, P[:, 1])               # weight of the neck bone (custom vertex attribute _NECK): 0 = head ... 1 = neck
 
-
-def gaiter(quick=False):
-    """Fabric head: thin balaclava with a stretch tube pulled over nose and mouth, bunched folds around the neck. Returns mesh and paint."""
-    n = 28; ang = np.linspace(-math.pi, math.pi, n + 1); ang = ang - 0.42 * np.sin(ang); ca, sa = np.cos(ang), np.sin(ang); cx = neck_x; rows, hem = gait_rows(ang)
-
-    def solve(y, D):
-        """Distance from the neck axis to the head surface along D."""
-        O = np.stack([cx(y), y, 0 * y], -1); lo, hi = np.zeros(len(y)), np.full(len(y), 170.0)
-        for _ in range(38): m = (lo + hi) / 2; i = F_gait(O + D * m[:, None]) < 0; lo = np.where(i, m, lo); hi = np.where(i, hi, m)
-        return O, lo
-    flat = np.stack([ca, 0 * ca, sa], -1); X = []
-    for y, off in rows: O, t = solve(y, flat); X.append(O + flat * (t + 1.6 + 5.0 * sstep(-150, -225, y) + off)[:, None])
-    X = np.array(X); nt = len(X); C = []
-    for i, e in enumerate((0.0, 0.12, 0.42, 0.74)): el = e * math.pi / 2; D = np.stack([ca * math.cos(el), np.full(n + 1, math.sin(el)), sa * math.cos(el)], -1); y = hem + (16 - hem) * sstep(0, .3, e) - (1.5 if i == 0 else 0); O, t = solve(y, D); C.append(O + D * (t + 0.2)[:, None])
-    C = np.array(C); m = Mesh()
-
-    def skin(X, V, tag):
-        X = X.copy(); X[:, -1] = X[:, 0]; F = np.array(grid_faces(len(X), n + 1)); p = X.reshape(-1, 3); fn = np.cross(p[F[:, 1]] - p[F[:, 0]], p[F[:, 2]] - p[F[:, 0]]); r0 = p[F].mean(1) - np.repeat(X.mean(1), n * 2, 0)[:len(F)]
-        if np.sum(fn * r0) < 0: F = F[:, ::-1]; fn = -fn
-        N = np.zeros_like(p); [np.add.at(N, F[:, k], fn) for k in range(3)]; N = N.reshape(X.shape); N[:, 0] = N[:, -1] = N[:, 0] + N[:, -1]; N = unit(N.reshape(-1, 3)).reshape(X.shape)          # normals from the faces: the winding stays consistent in every fold
-        U = np.stack([np.broadcast_to((ang + math.pi) / (2 * math.pi), X.shape[:2]), np.broadcast_to(np.asarray(V)[:, None], X.shape[:2])], -1)
-        m.add(p, N.reshape(-1, 3), F, 'GAI', U.reshape(-1, 2), None, tag); return X, N, U
-    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=2).mean(1))]); v = L / L[-1]; X, N, U = skin(X, 0.985 - 0.70 * v, 'tube'); LC = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=2).mean(1))]); C, NC, UC = skin(C, 0.275 - 0.24 * LC / (LC[-1] * 1.12), 'cap')
-    O, t = solve(np.array([16.0]), np.array([[0, 1.0, 0]])); m.add(np.vstack([C[-1][:-1], O + [[0, t[0], 0]]]), np.vstack([NC[-1][:-1], [[0, 1, 0]]]), [(i, (i + 1) % n, n) for i in range(n)], 'GAI', np.vstack([UC[-1][:-1], [[.5, .01]]]), None, 'cap'); f = m.F[-n:]; fn = np.cross(m.P[f[:, 1]] - m.P[f[:, 0]], m.P[f[:, 2]] - m.P[f[:, 0]]); m.F[-n:] = f if fn[:, 1].sum() > 0 else f[:, ::-1]
-    # rolled lower hem, dark inner wall and floor: nothing to see through when the neck is seen from below
-    I = np.stack([X[0], X[2] + [0, 6, 0]]); c_ = I.mean(1, keepdims=True); I = I + (c_ - I) * [1, 0, 1] * np.array([0.05, 0.11])[:, None, None]; dn = np.broadcast_to([0, -1.0, 0], X[0].shape); r = Mesh(); r.add(np.vstack([X[0], I[0]]), np.vstack([dn, dn]), grid_faces(2, n + 1), 'GAI', np.vstack([U[0], U[0]]), None, 'in')
-    r.add(I.reshape(-1, 3), unit(((c_ - I) * [1, 0, 1]).reshape(-1, 3)), grid_faces(2, n + 1), 'GAI', np.vstack([U[0], U[0]]), np.repeat([[.55], [.10]], n + 1, 0) * np.ones((1, 3)), 'in'); r.add(np.vstack([I[1][:-1], I[1].mean(0) + [0, 8, 0]]), np.broadcast_to([0, -1.0, 0], (n + 1, 3)), [(i, (i + 1) % n, n) for i in range(n)], 'GAI', np.vstack([U[0][:-1], [[.5, .98]]]), np.full((n + 1, 3), .08), 'in'); m.merge(r.orient())
-    # ---- paint: 0 = tube, 1 = balaclava and mountain ridge, 2 = contour lines, 3 = goats and hem line
-    G = Paint(1024, 4, rough=0.86); px = lambda a, v: np.stack([(np.asarray(a) / math.pi * .5 + .5) * 1024, (0.985 - 0.70 * np.asarray(v)) * 1024], 1); G.poly('R', [(0, 0), (1024, 0), (1024, 285), (0, 285)]); aa = np.linspace(-math.pi, math.pi, 721); vy = lambda y: float(np.interp(y, [np.mean(r_[0]) for r_ in rows], v)); mv = 0.70 * 1024 / L[-1]
-    mm_ = lambda d: vy(-117) + d / L[-1]; ridge = 23 * np.abs(np.sin(aa * 1.5 + .4)) * (0.7 + .3 * np.cos(aa * 3)) + 5.5 * np.abs(np.sin(aa * 7)) + 2.2 * np.abs(np.sin(aa * 19)); G.poly('R', np.vstack([px(aa, mm_(ridge)), [(1030, 1030), (-6, 1030)]]))
-    for i in range(4): G.stroke('G', px(aa, mm_(4.2 + 4.8 * i + ridge * (1 - 0.10 * i))), 4.6 - 0.8 * i)
-    G.stroke('B', px(aa, np.full(721, 1 - 8.6 / L[-1])), 4.6); mu = 1024 / 560
-    for a in (0.80, -0.80): c = px([a], [vy(-52)])[0]; G.mark('B', (0, 0), 14.5, 0, lambda p, c=c: np.stack([c[0] + p[:, 0] * mu, c[1] - p[:, 1] * mv], 1))
-    y, x = np.mgrid[0:1024, 0:1024]; G.mm = L[-1] / (0.70 * 1024); lowk = np.clip((y - px([0], [vy(-112)])[0, 1]) / 60, 0, 1); seam = (0.985 - .70 * (1 - 5.6 / L[-1])) * 1024
-    G.h[:] = 0.05 * np.sin(x * math.pi * 2 / 4) * np.sin(y * math.pi * 2 / 4) + noise((1024, 1024), (6, 26), 3) * 0.55 * lowk + noise((1024, 1024), (22, 12), 8) * 0.20; G.h -= (0.8 * np.exp(-((y - seam) / 1.5) ** 2)).astype(np.float32); G.h += (0.25 * (np.abs(y - seam) < 5) * np.sin(x * math.pi * 2 / 9)).astype(np.float32)
-    if not quick: f = 0.62 - 0.34 * sstep(-95, -125, m.P[:, 1:2]); T_ = np.array(m.T); vi = np.ones(len(m.P), bool); vi[np.unique(m.F[T_ == 'in'])] = False; a_ = vertex_ao(m, (), 64, 45.0, mask=vi); m.C = m.C * np.where(vi[:, None], f + (1 - f) * a_[:, None], 1)
-    return m, G

@@ -20,7 +20,7 @@ export default function mardin() {
     roof('terrace_12', 12, 3.6, 1.4, { title: 'İkinci Dam', points: 500 }); b.gearLine(4, { from: -9, step: 1.8, h: 1.0 });
     b.edge({ y: b.roof.y1, h: b.roof.y1 - b.y + 0.9, gap: 6, title: 'Sokağa İniş', points: 400 }).go(4, -12).go(18, -16).go(12, -6).checkpoint(); });
   // forty steps, then the ramp over the lower flight
-  zone('merdiven', () => { b.go(8, -7).stairs(20, { h: 0.16, w: 0.42 }).gearLine(5, { from: -7, step: 1.5, h: 1.0 }).go(6, -4).stairs(20, { h: 0.16, w: 0.42 }).go(12, -9).boost(5, 14).go(4, -8).kicker('stone_ramp', { top: K.mid, title: 'Taş Merdiven', points: 700 }).gearArc(6, { v: 12 }).hintAir('flipB').go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().go(16, -15).go(12, -6); });
+  zone('merdiven', () => { b.go(8, -7).stairs(20, { h: 0.16, w: 0.42 }).gearLine(5, { from: -7, step: 1.5, h: 1.0 }).go(6, -4).stairs(20, { h: 0.16, w: 0.42 }).go(12, -9).boost(5, 14).go(4, -8).kicker('stone_ramp', { top: K.mid, title: 'Taş Merdiven', points: 700 }).gearArc(6, { v: 12 }).go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('flipB').go(16, -15).go(12, -6); });
   // over the arch: the lane dives under the bridge, the rider stays on top
   zone('kemer', () => {
     b.checkpoint().go(10, -8).gearLine(5, { from: -8, step: 1.6, z: -1.2 }).go(4, -5).go(4, -1).ledge(5.4).block('arch_bridge_10'); b.gearLine(5, { from: -9, step: 1.8, h: 1.0 });
@@ -34,6 +34,6 @@ export default function mardin() {
     roof('terrace_8', 8, 4.0, 1.8, { title: 'Son Dam', points: 700 }); b.gearLine(3, { from: -5.5, step: 1.7, h: 1.0 });
     b.edge({ y: b.roof.y1, h: b.roof.y1 - b.y + 1.0, gap: 7, title: 'Damdan İniş', points: 600 }).go(4, -12).go(20, -18).go(12, -7); });
   // the leap: stairs below, the whole plain ahead
-  zone('ova', () => { b.checkpoint().go(14, -11).boost(5, 16).go(5, -8).hint('trick', -4).kicker('stone_ramp', { top: K.mid, title: 'Ovaya Uçuş', points: 1200 }).gearArc(8, { v: 15 }).go(2.6, -3).ledge(2.2).go(4.5, -6).stairs(8, { h: 0.17, w: 0.42 }).go(3, -10).land().go(18, -17).go(16, -6).gearLine(5, { from: -12, step: 1.8 }).go(14, -3).smashable('jar', -7, 0, 4, 0.9).go(8, -2); });
+  zone('ova', () => { b.checkpoint().go(14, -11).boost(5, 16).go(5, -8).kicker('stone_ramp', { top: K.mid, title: 'Ovaya Uçuş', points: 1200 }).gearArc(8, { v: 15 }).go(2.6, -3).ledge(2.2).go(4.5, -6).stairs(8, { h: 0.17, w: 0.42 }).go(3, -10).land().hintAir('trick', 2.5).go(18, -17).go(16, -6).gearLine(5, { from: -12, step: 1.8 }).go(14, -3).smashable('jar', -7, 0, 4, 0.9).go(8, -2); });
   return b.finish(46).build({ biome: 'mardin' });
 }

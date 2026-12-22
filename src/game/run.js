@@ -33,7 +33,7 @@ export class Run {
       if (ride) this._help(dt); this._steer(dt, ride ? input : NOBODY); S.step(dt);
       const pressed = {}; for (const k of TRICK_KEYS) { pressed[k] = held[k] && !this.prevHeld[k]; this.prevHeld[k] = !!held[k]; }
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
-      for (const e of S.drain()) { if (e.type === 'land') { const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') this._crash(e); else ev.push(e); }
+      for (const e of S.drain()) { if (e.type === 'land') { const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') { if (ride) this._crash(e); else S.crashed = false; } else ev.push(e); }
       for (const e of T.drain()) ev.push(e);
       if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
     } else if (this.state === 'crash') {

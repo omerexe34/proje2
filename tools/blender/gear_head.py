@@ -1,4 +1,4 @@
-"""Generates assets/models/gear_head.glb: helmets, goggles, goggle straps and the neck gaiter (docs/CONTRACT.md, section 7).
+"""Generates assets/models/gear_head.glb: helmets, goggles, goggle straps and the four riders' faces (docs/CONTRACT.md, section 7).
 
   PY=<python with bpy, numpy, scipy, pillow>
   $PY tools/blender/gear_head.py all                    everything (about 4 minutes), then packs the GLB
@@ -7,7 +7,7 @@
   $PY tools/blender/gear_head.py --only helmet_yaris    writes tmp/gear_head/<item>.glb instead of the kit (--quick: also without AO)
 
 Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, lettering, tileable
-sheets), _base (what all helmets share), _helmets, _helmets2, _keci (the six helmets), _soft (goggles, straps, gaiter), _glb (writer).
+sheets), _base (what all helmets share), _helmets, _helmets2, _keci (the six helmets), _soft (goggles, straps), _face (faces and ears), _glb (writer).
 Built items are cached (environment variable GEAR_CACHE, default: the scratch folder). Deterministic: fixed seeds only.
 """
 import os, pickle, sys, tempfile, time
@@ -17,14 +17,16 @@ from gear_head_glb import Tex, write_glb
 import gear_head_tex as tx
 import gear_head_helmets as helmets
 import gear_head_soft as soft
+import gear_head_face as faces
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 CACHE = os.environ.get('GEAR_CACHE', '/tmp/claude-0/s/937855865124/scratchpad/gear_head/cache')
 OUT, TMP = os.path.join(ROOT, 'assets/models/gear_head.glb'), os.path.join(ROOT, 'tmp/gear_head')
-NAMES = list(helmets.ALL) + list(soft.GOG) + ['gaiter']
+FACES = ['face_' + w for w in faces.WHO]
+NAMES = list(helmets.ALL) + list(soft.GOG) + FACES
 STRAP = lambda n: n.replace('helmet_', 'strap_')
-EXTRA = {'gaiter': {'_NECK': soft.NECK}}                    # custom vertex attributes
-ORDER = list(helmets.ALL) + list(soft.GOG) + [STRAP(n) for n in helmets.ALL] + ['gaiter']
+EXTRA = {n: {'_NECK': faces.NECKW} for n in FACES}          # custom vertex attributes
+ORDER = list(helmets.ALL) + list(soft.GOG) + [STRAP(n) for n in helmets.ALL] + [k for n in FACES for k in (n, n.replace('face', 'ears'))]
 
 
 def cached(name, module, make):
@@ -35,13 +37,13 @@ def cached(name, module, make):
 
 
 def shared():
-    """Materials used by several items: the black trim sheet, padding, foam, all goggles and straps, all lenses."""
-    s = cached('sheets', tx, lambda: dict(black=tx.black_sheet(), pad=tx.pad_sheet(), foam=tx.foam_sheet())); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k); f3 = lambda v: np.repeat(v[..., None], 3, -1)
-    g = cached('sheets_soft', soft, lambda: (soft.paint_goggles(), soft.lens_sheet()))
-    return dict(BLACK=dict(name='M_Black', map=q(s['black'][0], name='black_color', quality=88), normal=q(s['black'][1], name='black_normal', quality=90), orm=q(s['black'][2], name='black_orm', quality=88), rough=1.0, metal=1.0),
-                PAD=dict(name='M_Pad', map=q(s['pad'][0], name='pad_color', quality=82), normal=q(s['pad'][1], name='pad_normal', quality=84), orm=q(s['pad'][2], name='pad_orm', quality=80), rough=1.0, metal=1.0, nscale=0.8),
-                FOAM=dict(name='M_Foam', color=(0.045, 0.046, 0.05), map=q(f3(s['foam'][0]), name='foam_color', quality=80), normal=q(s['foam'][1], name='foam_normal', quality=84), orm=q(s['foam'][2], name='foam_orm', quality=80), rough=1.0, metal=1.0),
+    """Materials used by several items: the trim sheet (all black, metal and soft parts), all goggles and straps, all lenses."""
+    s = cached('sheets', tx, tx.black_sheet); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k); g = cached('sheets_soft', soft, lambda: (soft.paint_goggles(), soft.lens_sheet()))
+    return dict(BLACK=dict(name='M_Black', map=q(s[0], name='black_color', quality=86), normal=q(s[1], name='black_normal', quality=86), orm=q(half(s[2]), name='black_orm', quality=84), rough=1.0, metal=1.0),
                 GOG=paint_mat('Goggles', g[0]), LENS=dict(name='M_Lens', map=Tex(g[1], lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))
+
+
+def half(a): h, w = a.shape[:2]; return a.reshape(h // 2, 2, w // 2, 2, -1).mean((1, 3))
 
 
 def paint_mat(slot, P, ao=None):
@@ -58,7 +60,7 @@ def build(name, quick):
         if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
         r = [(name, h.mesh, {'PAINT': paint_mat('Helmet', h.paint, h.ao)}), (STRAP(name), s, {})]
     elif name in soft.GOG: r = [(name, soft.GOG[name]().done(not quick), {})]
-    elif name == 'gaiter': m, P = soft.gaiter(quick); r = [(name, m, {'GAI': paint_mat('Gaiter', P)})]
+    elif name in FACES: m, e, P = faces.face(name[5:]); mt = {'FACE': {**paint_mat('Face', P), 'ao': True}}; r = [(name, m, mt), (name.replace('face', 'ears'), e, mt)]
     else: raise SystemExit(f'unknown item {name}; known: {" ".join(NAMES)}')
     print(', '.join(f'{n} {m.tris} tris' for n, m, _ in r), f'({time.time() - t:.1f} s)')
     return r
@@ -85,7 +87,7 @@ def main():
     if not a: raise SystemExit(__doc__)
     for n in (NAMES if a == ['all'] else [] if a == ['pack'] else a):
         for item, me, mats in build(n, quick):
-            me.M = [f'{x}:{n}' if x in mats else x for x in me.M]; mats = {f'{k}:{n}': v for k, v in mats.items()}
+            soft_uv(me); me.M = [f'{x}:{n}' if x in mats else x for x in me.M]; mats = {f'{k}:{n}': v for k, v in mats.items()}
             pickle.dump((me.P, me.N, me.UV, me.C, me.F, me.M, me.T, mats), open(os.path.join(CACHE, item + '.pkl'), 'wb'))
             if only: os.makedirs(TMP, exist_ok=True); print(' ', write_glb(os.path.join(TMP, item + '.glb'), {item: me}, {**shared(), **mats}, extra=EXTRA)[item])
     if not only: pack()

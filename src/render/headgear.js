@@ -1,16 +1,45 @@
-// Helmet, goggles and neck gaiter from the headgear kit (assets/models/gear_head.glb, docs/CONTRACT.md section 7) on any rider.
-//   await wear(hero, { helmet: 'yaris', goggles: 'hafif', colors: { Helmet: [c0, c1, c2, c3], Goggles: […], Gaiter: […] } }, 'assets/')
+// Helmet, goggles and face from the headgear kit (assets/models/gear_head.glb, docs/CONTRACT.md section 7) on any rider.
+//   await wear(hero, { helmet: 'yaris', goggles: 'hafif', rider: 'kaan', colors: { Helmet: [c0, c1, c2, c3], Goggles: […] } }, 'assets/')
 // helmet: yaris retro hafif enduro pist keci (nothing = the rider's own headgear again); goggles: yaris retro hafif kalkan, or nothing.
+// rider: whose face; without it the name that the rider's file carries (scene extras). Five draw calls: helmet, black parts, goggles, lens, face.
 import * as THREE from 'three';
 import { loadGLB } from '../core/assets.js';
 import { applyPaint } from './paint.js';
 import { heroShade } from './hero.js';
 import { weld } from './weld.js';
 
-export const OPEN = ['enduro', 'pist'];                              // open helmets: the gaiter covers face and neck
+export const OPEN = ['enduro', 'pist'];                              // open helmets: ears and neck show, the face stands in full light
+const SKIN = {                                                       // skin, reddened skin and lips, hair, white of the eye
+  kaan: ['#d9a27c', '#93422f', '#2a1c14', '#f1ece6'], defne: ['#ecbc9c', '#b04a46', '#3e261a', '#f3efea'],
+  baran: ['#cd9a7c', '#8a4030', '#3c2416', '#efe9e2'], deniz: ['#bc8664', '#76382a', '#281c16', '#f1ece6'],
+};
 const OWN = /^(Helmet|HelmetTrim|Goggles|Lens)$/;
 
-export async function wear(hero, { helmet, goggles, colors = {} } = {}, base = 'assets/') {
+
+// Prints stay crisp close up: where the camera is nearer than one texel per pixel, the soft edges of the mask are steepened.
+function crisp(m) {
+  if (!m.map) return; const prev = m.onBeforeCompile, key = m.customProgramCacheKey() + '|crisp', w = m.map.image?.width || 1024, h = m.map.image?.height || w;
+  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( ${w.toFixed(1)}, ${h.toFixed(1)} ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`); };
+  m.customProgramCacheKey = () => key; m.needsUpdate = true;
+}
+
+// Head of the rider: one mesh that bends between the bones of head and neck. Inside a closed helmet it stands in the shade of the shell.
+function face(parts, material, rig, off, open) {
+  const g = new THREE.BufferGeometry(), src = parts.map((p) => p.geometry), n = src.reduce((a, q) => a + q.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), C = new Uint8Array(n * 4), I = new Uint8Array(n * 4), W = new Float32Array(n * 4), F = []; let v = 0;
+  for (const p of parts) {
+    const q = p.geometry.attributes, a = q.position, s = p.matrix, x = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(s); for (let i = 0; i < p.geometry.index.count; i++) F.push(p.geometry.index.getX(i) + v);
+    for (let i = 0; i < a.count; i++, v++) {
+      x.fromBufferAttribute(a, i).applyMatrix4(s).toArray(P, v * 3); let k = 1; if (!open) { const side = Math.min(1, Math.max(0, (Math.abs(x.z) - 0.034) / 0.034)), rim = Math.min(1, Math.max(0, (Math.abs(x.y + 0.005) - 0.026) / 0.04)), back = Math.min(1, Math.max(0, (0.088 - x.x) / 0.07)); k = 1 - 0.62 * Math.max(side * 0.8, rim * 0.62, back); }
+      x.fromBufferAttribute(q.normal, i).applyMatrix3(nm).normalize().toArray(N, v * 3); U[v * 2] = q.uv.getX(i); U[v * 2 + 1] = q.uv.getY(i); for (let c = 0; c < 3; c++) C[v * 4 + c] = 255 * k * (q.color ? q.color.getComponent(i, c) : 1); C[v * 4 + 3] = 255;
+      I[v * 4 + 1] = 1; W[v * 4 + 1] = q._neck ? q._neck.getX(i) : 0; W[v * 4] = 1 - W[v * 4 + 1];
+    }
+  }
+  for (const [k, a, z] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['skinWeight', W, 4]]) g.setAttribute(k, new THREE.BufferAttribute(a, z)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setIndex(F);
+  const R = rig.rest, one = new THREE.Vector3(1, 1, 1), at = new THREE.Matrix4().setPosition(off.p.clone().applyQuaternion(R.head.q).add(R.head.p)), inv = ['head', 'neck'].map((b) => new THREE.Matrix4().compose(R[b].p, R[b].q, one).invert().multiply(at));
+  const m = new THREE.SkinnedMesh(g, material); m.name = 'Face'; m.userData.own = true; m.bind(new THREE.Skeleton([rig.bones.head, rig.bones.neck], inv), new THREE.Matrix4()); return m;
+}
+
+export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, base = 'assets/') {
   const rig = hero.rig, turn = hero._gearTurn = (hero._gearTurn || 0) + 1, kit = helmet && (await loadGLB(`${base}models/gear_head.glb`)).scene;
   if (hero._gearTurn !== turn) return null;                          // another call came in while the file was loading
   hero._gear?.forEach((o) => { o.removeFromParent(); o.traverse((m) => { if (m.isMesh) { m.material.dispose(); if (m.userData.own) m.geometry.dispose(); } }); }); hero._gear = null;
@@ -25,13 +54,9 @@ export async function wear(hero, { helmet, goggles, colors = {} } = {}, base = '
   weld(holder); holder.traverse((m) => { if (m.isMesh && !before.has(m.geometry)) m.userData.own = true; });      // one draw call per material
   const off = rig.off.headCenter, R = rig.rest; holder.position.copy(off.p); holder.quaternion.copy(R.head.q).invert(); rig.bones[off.bone].add(holder); const all = [holder];
 
-  if (OPEN.includes(helmet)) item('gaiter').traverse((m) => {        // the tube bends between head and neck
-    if (!m.isMesh) return; const g = m.geometry.clone(), w = g.attributes._neck, n = w.count, I = new Uint8Array(n * 4), W = new Float32Array(n * 4); for (let i = 0; i < n; i++) { I[i * 4 + 1] = 1; W[i * 4] = 1 - w.getX(i); W[i * 4 + 1] = w.getX(i); }
-    g.deleteAttribute('_neck'); g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
-    const at = new THREE.Matrix4().setPosition(off.p.clone().applyQuaternion(R.head.q).add(R.head.p)), one = new THREE.Vector3(1, 1, 1), inv = ['head', 'neck'].map((b) => new THREE.Matrix4().compose(R[b].p, R[b].q, one).invert().multiply(at));
-    const s = new THREE.SkinnedMesh(g, m.material); s.name = 'Gaiter'; s.userData.own = true; s.bind(new THREE.Skeleton([rig.bones.head, rig.bones.neck], inv), new THREE.Matrix4()); rig.root.add(s); all.push(s);
-  });
+  const who = SKIN[rider] ? rider : SKIN[rig.scene?.userData.rider] ? rig.scene.userData.rider : 'kaan', open = OPEN.includes(helmet), parts = []; for (const n of open ? ['face_', 'ears_'] : ['face_']) { const o = item(n + who); o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh) { m.matrix.copy(m.matrixWorld); parts.push(m); } }); }
+  if (parts.length) { const f = face(parts, parts[0].material, rig, off, open); rig.root.add(f); all.push(f); }
   for (const o of all) { o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); heroShade(o); }
-  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) applyPaint(m, colors[m.name.slice(6)] || (m.name === 'PAINT_Gaiter' ? ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'] : colors.Helmet));
+  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; applyPaint(m, f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet); if (!f) crisp(m); }
   hero._gear = all; return holder;
 }

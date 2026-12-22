@@ -206,7 +206,7 @@ export class BikeSim {
     const w0 = on > 0 ? [old0.jn, old0.jt, old0.nx, old0.ny] : null, w1 = on > 1 ? [old1.jn, old1.jt, old1.nx, old1.ny] : null;
     list.length = 0;
     for (let k = 0; k < c; k++) {
-      const s = this._cc[k], o = this.pool[i * 2 + k]; o.nx = s.nx; o.ny = s.ny; o.pen = s.pen; o.surf = s.surf; o.jn = o.jt = 0; o.deck = s.deck;
+      const s = this._cc[k], o = this.pool[i * 2 + k]; o.nx = s.nx; o.ny = s.ny; o.pen = s.pen; o.surf = s.surf; o.jn = o.jt = 0; o.deck = s.deck; o.fx = s.fx;
       for (const w of [w0, w1]) if (w && w[2] * o.nx + w[3] * o.ny > 0.9) { o.jn = w[0]; o.jt = w[1]; b.vx += (o.nx * o.jn + o.ny * o.jt) * b.im; b.vy += (o.ny * o.jn - o.nx * o.jt) * b.im; b.w += WHEEL_R * o.jt * b.ii; break; }
       list.push(o);
     }
@@ -268,7 +268,7 @@ export class BikeSim {
       }
       this.groundTime += dt; this.airTime = 0; this.spinAir = 0; this.flip = null; this.airStart = null; this.tuck = 0;
       // wall / obstacle hit
-      for (let i = 0; i < 2; i++) for (const o of this.con[i]) if (o.nx < -0.80 && this.preV && this.preV.vx > 6.5 && o.jn * 480 > 9000) this.crash('wall');
+      for (let i = 0; i < 2; i++) for (const o of this.con[i]) if (o.nx < -0.80 && o.fx < -0.7 && this.preV && this.preV.vx > 6.5 && o.jn * 480 > 9000) this.crash('wall');
     } else {
       if (this.airTime === 0) { this.airStart = { x: ch.x, y: ch.y, speed: spd, angle: ch.a, time: now }; this.takeoff = true; if (this.jumpHeld && this.assist > 0 && this.charge > 0.2) this.autoPop = true; }
       this.airTime += dt; this.spinAir += ch.w * dt; if (this.airTime > 0.22 && this.takeoff) { this.takeoff = false; ev.push({ type: 'air', speed: spd, ...this.airStart }); }

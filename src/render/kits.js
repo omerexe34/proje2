@@ -2,7 +2,7 @@
 // Material names from the baker: BK_* solid (alpha = paint mask: 1 as baked … 0.5 freely colourable), BA_* cut-out, BE_* glows at night.
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE } from './globals.js';
-import { loadGLB } from '../core/assets.js';
+import { loadGLB, dropGLB } from '../core/assets.js';
 
 const VS = /* glsl */`
 #ifdef MOVE
@@ -84,18 +84,21 @@ export async function slimShadow(root, err = 0.006) {
   }); return n;
 }
 
+// Weak phones get the pictures at half size: a quarter of the memory
+async function half(t) { const i = t.image; if (!i?.close || !self.createImageBitmap || i.width < 512) return; try { t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); i.close(); t.needsUpdate = true; } catch { /* keeps the large one */ } }
+
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
   constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); }
   async load(name) {
-    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`); } catch (e) { console.warn(`kit ${name}: ${e.message}`); return false; } const q = this.stage.q; g.scene.updateMatrixWorld(true);
+    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, jobs = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => {
       if (!o.isMesh) return; const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, key = src.uuid + (move ? 'm' : '');
-      if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name] })); }
+      if (!this.mats.has(key)) { const t = src.map; if (t) { if (q.lod <= 0.5) jobs.push(half(t)); t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name] })); }
       const geo = plain(o); let id = o; while (id.parent && id.parent !== g.scene) id = id.parent; let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     });
-    const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, Math.max(0.35, Math.min(1.2, M.h * 0.055)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); await Promise.all(jobs); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, Math.max(0.35, Math.min(1.2, M.h * 0.055)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
   // Far trees as two crossed pictures of themselves, taken once while loading: 4 triangles instead of 2000. `at`: from how far on (× near)
@@ -119,7 +122,9 @@ export class Kits {
   has(name) { return this.models.has(name); }
   // All names that start with one of the given beginnings
   like(...p) { return [...this.models.keys()].filter((k) => p.some((q) => k.startsWith(q))); }
-  dispose() { this.rtCards?.dispose(); for (const m of this.mats.values()) m.dispose(); for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
+  // Once every picture is on the graphics chip, the unpacked copies in the main memory are let go (about 120 MB for one city)
+  release() { const P = this.stage.renderer.properties; for (const m of this.mats.values()) { const t = m.uniforms.map.value; if (t?.image?.close && P.get(t).__webglTexture) t.image.close(); } for (const f of this.files || []) dropGLB(f); this.files = []; }
+  dispose() { this.rtCards?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
 }
 // Geometry in metres, without the scaling the file format uses to save space
 function plain(o) {

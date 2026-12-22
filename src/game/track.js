@@ -59,12 +59,12 @@ export class Track {
       if (d2 > r * r) return; const d = Math.sqrt(d2); if (n >= 12) return; const h = H[n++];
       const L = Math.hypot(dx, dy), fx = -dy / L, fy = dx / L;                         // face normal (up side)
       if (ex * fx + ey * fy < 0) { h.nx = fx; h.ny = fy; h.pen = r + d; h.under = true; } else { if (d < 1e-6) { h.nx = fx; h.ny = fy; } else { h.nx = ex / d; h.ny = ey / d; } h.pen = r - d; h.under = false; }
-      h.surf = surf; h.deck = deck;
+      h.surf = surf; h.deck = deck; h.fx = fx;
     };
     let i0 = clamp(Math.floor((cx - r - this.x0) / DX), 0, this.n - 2), i1 = clamp(Math.floor((cx + r - this.x0) / DX), 0, this.n - 2);
     const gh = this.height(cx);
     if (cy < gh) {                                                                     // centre below ground: push straight out along the slope normal
-      const s = (this.height(cx + 0.2) - this.height(cx - 0.2)) / 0.4, l = Math.hypot(1, s); const h = H[n++]; h.nx = -s / l; h.ny = 1 / l; h.pen = r + (gh - cy) / l; h.surf = this.surfaceAt(cx); h.deck = false;
+      const s = (this.height(cx + 0.2) - this.height(cx - 0.2)) / 0.4, l = Math.hypot(1, s); const h = H[n++]; h.nx = h.fx = -s / l; h.ny = 1 / l; h.pen = r + (gh - cy) / l; h.surf = this.surfaceAt(cx); h.deck = false;
     } else for (let i = i0; i <= i1; i++) { const x = this.x0 + i * DX; seg(x, this.hs[i], x + DX, this.hs[i + 1], this.sf[i], false); }
     for (const d of this.decksAt(cx)) {
       if (cx < d.x0 - r || cx > d.x1 + r) continue;
@@ -80,7 +80,7 @@ export class Track {
   }
 }
 const EMPTY = [], TAU2 = Math.PI * 2;
-const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.surf; o.deck = h.deck; };
+const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.surf; o.deck = h.deck; o.fx = h.fx; };
 
 // ---------------------------------------------------------------------------------------------------------------- builder
 // The turtle walks to the right. Angles in degrees, positive = uphill; lengths in metres measured along the ground.

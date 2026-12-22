@@ -126,7 +126,10 @@ class Flesh:
     def arm(b, P, S): q = b.side[S]; return smin(q.arm(q.m(P)), q.shoulder(q.m(P)), .04 * b.s)
     def leg(b, P, S): q = b.side[S]; return q.leg(q.m(P))
     def upper(b, P): k = .035 * b.s; return smin(smin(b.torso(P), b.arm(P, 'L'), k), b.arm(P, 'R'), k)
-    def lower(b, P): k = .03 * b.s; return smin(smin(b.trunk(P), b.leg(P, 'L'), k), b.leg(P, 'R'), k)
+    def foot(b, P, S):
+        """Shoe-shaped obstacle for trouser legs."""
+        s = b.s; a = b.J['foot' + S]; R = b.M['foot' + S][:3, :3]; at = lambda x, z: a + R @ V(x, 0, z) * s; return np.minimum(capsule(P, at(-.03, -.045), at(.13, -.058), .046 * s, .042 * s), capsule(P, at(-.012, -.03), at(-.008, .03), .046 * s, .046 * s))
+    def lower(b, P): k = .03 * b.s; return np.minimum(np.minimum(smin(smin(b.trunk(P), b.leg(P, 'L'), k), b.leg(P, 'R'), k), np.minimum(b.foot(P, 'L'), b.foot(P, 'R'))), P[:, 2] + .004)
     def head(b, P): m = b.M['head']; c = b.J0['head'] + V(.022, 0, .118) * b.s; return ellipsoid(P, m[:3, :3] @ c + m[:3, 3], V(.100, .078, .118) * b.s, m[:3, :3])
     def full(b, P): k = .035 * b.s; return smin(smin(smin(b.upper(P), b.leg(P, 'L'), k), b.leg(P, 'R'), k), b.head(P), .02)
 
@@ -150,7 +153,7 @@ class _Side:
     def mass(q, P, d):
         b, r = q.b, q.b.r; s, mu = b.s, r.muscle; P = q.m(P); z = lambda x, y, v: q.at('chest', x, y, v); Rc, Rh = q.M['chest'][:3, :3], q.M['hips'][:3, :3]; h = r.shoulder
         d = smin(d, ellipsoid(P, z(.070, .078 * h, .400), V(.052, .088, .070) * s * (.75 + .25 * mu), Rc), .045 * s); d = smin(d, ellipsoid(P, z(-.050, .112 * h, .355), V(.066, .068, .125) * s * (.8 + .2 * mu), Rc), .07 * s); d = smin(d, ellipsoid(P, z(-.082, .080 * h, .420), V(.042, .070, .085) * s, Rc), .06 * s)
-        sh = q.J['upperArm']; d = smin(d, capsule(P, z(-.030, .030, .565), .5 * (z(-.028, .150 * h, .492) + sh), .036 * s * (.7 + .3 * mu), .034 * s), .05 * s); d = smin(d, capsule(P, z(.040, .030, .488), sh + Rc @ V(.012, -.02, .022) * s, .026 * s, .030 * s), .04 * s); d = smin(d, ellipsoid(P, q.at('hips', -.060, .074 * r.hip, -.030), V(.084, .084, .098) * s * r.glute, Rh), .05 * s)
+        sh = q.J['upperArm']; d = smin(d, capsule(P, z(-.030, .030, .565), .5 * (z(-.028, .150 * h, .492) + sh), .036 * s * (.7 + .3 * mu), .034 * s), .05 * s); d = smin(d, capsule(P, z(.040, .030, .488), sh + Rc @ V(.012, -.02, .022) * s, .026 * s, .030 * s), .04 * s); d = smin(d, ellipsoid(P, q.at('hips', -.048, .074 * r.hip, -.030), V(.080, .084, .098) * s * r.glute, Rh), .05 * s)
         if r.bust: d = smin(d, sphere(P, z(.085, .072, .355), .058 * s * r.bust ** .4), .04 * s)
         return d
     def shoulder(q, P):

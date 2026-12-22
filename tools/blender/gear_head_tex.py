@@ -200,39 +200,35 @@ def sm(a, b, x):
 
 # ------------------------------------------------------------------------------------------------------------ shared sheets
 def black_sheet(n=1024):
-    """Trim sheet of all black / metal small parts, 100 x 100 mm: colour, normal, ORM (see gear_head_parts.SHEET)."""
-    k = n / 100.0; H = np.zeros((n, n)); col = np.zeros((n, n, 3)); ro = np.zeros((n, n)); me = np.zeros((n, n)); ao = np.ones((n, n)); y, x = np.mgrid[0:n, 0:n]; X, Y = (x + .5) / k, (y + .5) / k
+    """Trim sheet of all black / metal / soft small parts, 100 x 200 mm: colour, normal, ORM (see gear_head_parts.SHEET)."""
+    k = n / 100.0; m = 2 * n; H = np.zeros((m, n)); col = np.zeros((m, n, 3)); ro = np.zeros((m, n)); me = np.zeros((m, n)); ao = np.ones((m, n)); y, x = np.mgrid[0:m, 0:n]; X, Y = (x + .5) / k, (y + .5) / k
     row = lambda a, b: (slice(int(round(a * k)), int(round(b * k))), slice(None))
     g = lambda v: np.array([v, v * 1.01, v * 1.04]) / 255
     # fine VDI-like grain
-    r = row(0, 20); d, _ = cells(n, r[0].stop - r[0].start, 0.55 * k, 3, 0.9); H[r] = 0.030 * np.clip(d / (0.2 * k), 0, 1); col[r] = g(34); ro[r] = 0.56 + 0.05 * noise(H[r].shape, 5, 1) * 0.3
+    r = row(0, 20); d, _ = cells(n, r[0].stop - r[0].start, 0.55 * k, 3, 0.9); H[r] = 0.030 * np.clip(d / (0.2 * k), 0, 1); col[r] = g(38); ro[r] = 0.50 + 0.05 * noise(H[r].shape, 5, 1) * 0.3
     r = row(20, 30); col[r] = g(27); ro[r] = 0.62; H[r] = 0.004 * noise(H[r].shape, 2.2, 2)
-    # hexagonal vent mesh, about 4.2 mm pitch with slightly domed struts
+    # hexagonal vent mesh, about 4.2 mm pitch with domed struts, deep dark holes behind
     r = row(30, 66); d, _ = cells(n, r[0].stop - r[0].start, 4.17 * k, 5, 0.0); s = d / k; strut = 1 - sm(0.42, 0.62, s)
-    H[r] = np.where(s < 0.55, 0.9 * np.sqrt(np.clip(1 - (s / 0.62) ** 2, 0, 1)), 0) ; col[r] = (g(9)[None, None] + (g(46) - g(9)) * strut[..., None]); ro[r] = 0.95 - 0.5 * strut; ao[r] = 0.25 + 0.75 * strut
+    H[r] = np.where(s < 0.55, 0.9 * np.sqrt(np.clip(1 - (s / 0.62) ** 2, 0, 1)), 0) ; col[r] = (g(7)[None, None] + (g(62) - g(7)) * strut[..., None]); ro[r] = 0.95 - 0.5 * strut; ao[r] = 0.2 + 0.8 * strut
     # woven webbing: chevron twill, 20 mm wide with rolled edges
-    r = row(66, 86); yy = Y[r] - 66; xx = X[r]; edge = np.minimum(yy, 20 - yy); lane = np.floor(yy / 1.25); tw = (xx + np.abs(yy - 10) * 0.9) / (100 / 64.0); f = np.abs((tw % 1) - 0.5) * 2
+    r = row(66, 86); yy = Y[r] - 66; xx = X[r]; edge = np.minimum(yy, 20 - yy); tw = (xx + np.abs(yy - 10) * 0.9) / (100 / 64.0); f = np.abs((tw % 1) - 0.5) * 2
     rib = np.sqrt(np.clip(1 - f ** 2.0, 0, 1)); yarn = 0.5 + 0.5 * np.cos(2 * np.pi * yy / 1.25); w = rib * (0.72 + 0.28 * yarn)
-    H[r] = 0.28 * w * sm(0, 1.0, edge) + 0.25 * np.exp(-((edge - 1.2) / 0.6) ** 2); col[r] = g(24)[None, None] + (g(52) - g(24)) * (w ** 1.5)[..., None]; ro[r] = 0.86; ao[r] = 0.55 + 0.45 * w
-    st = (np.abs(yy - 3.0) < 0.35) | (np.abs(yy - 17.0) < 0.35); on = ((xx / 2.5) % 1) < 0.66; col[r] = np.where((st & on)[..., None], g(96), col[r]); H[r] = np.where(st & on, H[r] + 0.12, H[r])
+    H[r] = 0.28 * w * sm(0, 1.0, edge) + 0.25 * np.exp(-((edge - 1.2) / 0.6) ** 2); col[r] = g(24)[None, None] + (g(58) - g(24)) * (w ** 1.5)[..., None]; ro[r] = 0.86; ao[r] = 0.55 + 0.45 * w
+    st = (np.abs(yy - 3.0) < 0.35) | (np.abs(yy - 17.0) < 0.35); on = ((xx / 2.5) % 1) < 0.66; col[r] = np.where((st & on)[..., None], g(150), col[r]); H[r] = np.where(st & on, H[r] + 0.12, H[r])
     # brushed steel
     r = row(86, 94); b = ndi.gaussian_filter1d(np.random.default_rng(9).normal(size=(r[0].stop - r[0].start, n)), 26, axis=1, mode='wrap'); b /= b.std(); col[r] = (g(182)[None, None] * (1 + 0.02 * b[..., None])); me[r] = 1; ro[r] = 0.30 + 0.02 * b; H[r] = 0.0006 * b
     r = row(94, 100); col[r] = g(11); ro[r] = 0.96
-    return col, normal_map(H, 1 / k), np.stack([ao, np.clip(ro, 0, 1), me], -1)
-
-
-def pad_sheet(n=512):
-    """Comfort lining, 50 x 50 mm tile: soft knit with small eyelets."""
-    k = n / 50.0; d, ids = cells(n, n, 2.08 * k, 11, 0.0); s = d / k; hole = sm(0.52, 0.80, s); y, x = np.mgrid[0:n, 0:n]; fz = noise((n, n), 1.1, 4) * 0.012 + noise((n, n), 5, 6) * 0.02
-    knit = 0.5 + 0.5 * np.cos(2 * np.pi * (x + 0.5) / (n / 72)) * np.cos(2 * np.pi * (y + 0.5) / (n / 72)); H = -0.38 * hole + 0.05 * knit + fz * 0.8
-    v = 74 + 16 * knit - 34 * hole + 2.5 * noise((n, n), 1.2, 7); col = np.stack([v, v * 1.02, v * 1.07], -1) / 255
-    return col, normal_map(H, 1 / k), np.stack([1 - 0.45 * hole, 0.93 + 0.0 * H, 0 * H], -1)
-
-
-def foam_sheet(n=512):
-    """Open-cell foam, 40 x 40 mm tile, neutral light grey so that it can be tinted."""
-    k = n / 40.0; d, _ = cells(n, n, 1.05 * k, 21, 0.8); d2, _ = cells(n, n, 0.6 * k, 22, 0.9); a = np.clip(d / k / 0.30, 0, 1); b = np.clip(d2 / k / 0.18, 0, 1); pore = np.maximum(a ** 1.5, 0.55 * b ** 1.5)
-    H = -0.16 * pore + 0.01 * noise((n, n), 6, 2); v = 1 - 0.55 * pore; return v, normal_map(H, 1 / k), np.stack([1 - 0.5 * pore, 0.96 + 0 * H, 0 * H], -1)
+    # triple foam of the goggles: firm dark layer, lighter soft layer, fleece that lies on the skin
+    r = row(100, 125); yy = Y[r] - 100; sh = yy.shape; d, _ = cells(n, sh[0], 1.0 * k, 21, 0.8); d2, _ = cells(n, sh[0], 0.55 * k, 22, 0.9); a, b = np.clip(d / k / 0.30, 0, 1), np.clip(d2 / k / 0.18, 0, 1); pore = np.maximum(a ** 1.5, 0.55 * b ** 1.5); fz = noise(sh, (1.6, .8), 5); l2, l3 = sm(8.0, 8.4, yy), sm(16.6, 17.0, yy); groove = np.exp(-((yy - 8.2) / .5) ** 2) + np.exp(-((yy - 16.8) / .5) ** 2)
+    v = (46 - 22 * pore) * (1 - l2) + (104 - 46 * pore) * l2 * (1 - l3) + (38 + 5 * fz) * l3; col[r] = v[..., None] * np.array([1, 1.0, 1.02]) / 255 * (1 - .5 * groove[..., None]); H[r] = (-0.16 * pore * (1 - l3) + .05 * fz * l3) - .5 * groove; ro[r] = .95; ao[r] = (1 - .5 * pore * (1 - l3)) * (1 - .6 * groove)
+    # moulded EPS: fused beads
+    r = row(125, 137); d, _ = cells(n, r[0].stop - r[0].start, 2.6 * k, 31, .75); s = np.clip(d / k / .8, 0, 1); H[r] = .16 * np.sqrt(np.clip(1 - (1 - s) ** 2, 0, 1)); col[r] = (g(58)[None, None] * (.72 + .28 * s[..., None])); ro[r] = .72; ao[r] = .7 + .3 * s
+    r = row(137, 138); col[r] = g(58)
+    # padding: quilted sandwich mesh with a stitched diamond every 20 mm
+    r = row(138, 198); xx, yy = X[r], Y[r] - 138; sh = xx.shape; q1, q2 = np.abs(((xx + yy) / 20) % 1 - .5) * 20 / 2 ** .5, np.abs(((xx - yy) / 20) % 1 - .5) * 20 / 2 ** .5; q1, q2 = 7.07 - q1, 7.07 - q2; e = np.minimum(q1, q2); puff = ndi.gaussian_filter(1 - np.exp(-(e / 2.8) ** 1.2), 5, mode='wrap'); d, _ = cells(n, sh[0], 1.35 * k, 11, 0.0); hole = sm(0.30, 0.50, d / k); sew = np.exp(-(e / .45) ** 2); along = np.where(q1 < q2, xx - yy, xx + yy); th = sew * ((along / 2.8 % 1) < .62)
+    H[r] = 1.8 * puff - .16 * hole * puff + .10 * th + .02 * noise(sh, .9, 4); v = 66 + 14 * puff - 34 * hole * puff + 3 * noise(sh, 1.2, 7); v = v * (1 - .45 * sew) + 74 * th; col[r] = np.stack([v, v * 1.02, v * 1.07], -1) / 255; ro[r] = .92; ao[r] = (.62 + .38 * puff) * (1 - .4 * hole * puff)
+    r = row(198, 200); col[r] = g(62); ro[r] = .92
+    return np.clip(col, 0, 1), normal_map(H, 1 / k), np.stack([ao, np.clip(ro, 0, 1), me], -1)
 
 
 def carbon_sheet(n=256):

@@ -26,7 +26,7 @@ export default function galata() {
     next('roof_dome_bath', 2.8, 1.6, { title: 'Hamamın Üstü', points: 600 }); gears(4, -8);
     planks('roof_tin_6'); gears(2, -4);
     down(1.0, 6, 'Sokağa Dalış', 500); });
-  zone('sokak', () => { b.go(8, -7).stairs(16, { h: 0.16, w: 0.42 }).gearLine(5, { from: -6, step: 1.4, h: 1.0 }).go(9, -7).smashable('crate', -5, 0, 3, 0.9, -0.8).go(10, -9).boost(4, 14).go(4, -7).kicker('kicker_wood_l', { title: 'Yüksek Kaldırım', points: 800 }).gearArc(6, { v: 13 }).hintAir('flipB').go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().go(16, -15).go(12, -6); });
+  zone('sokak', () => { b.go(8, -7).stairs(16, { h: 0.16, w: 0.42 }).gearLine(5, { from: -6, step: 1.4, h: 1.0 }).go(9, -7).smashable('crate', -5, 0, 3, 0.9, -0.8).go(10, -9).boost(4, 14).go(4, -7).kicker('kicker_wood_l', { title: 'Yüksek Kaldırım', points: 800 }).gearArc(6, { v: 13 }).go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('flipB').go(16, -15).go(12, -6); });
   zone('neon', () => {
     b.checkpoint().go(12, -10).boost(5, 16).go(3, -2); first('roof_neon_10', 4.8); gears(4, -8);
     next('roof_step_9', 2.8, 1.8, { title: 'Neon Atlayışı', points: 700 }); b.gearArc(5, { v: 11 });
@@ -40,8 +40,8 @@ export default function galata() {
     b.checkpoint().go(12, -10).boost(5, 17).go(3, -2); first('roof_terrace_7', 4.6); gears(3, -5);
     next('roof_gable_8', 3.0, 1.2, { title: 'Son Kiremit', points: 700 }); b.gearArc(4, { v: 11 });
     next('roof_neon_10', 3.6, 2.4, { title: 'Işıkların Üstü', points: 800 }); gears(4, -8);
-    planks('roof_terrace_11'); gears(3, -9); b.hint('trick', -6);
+    planks('roof_terrace_11'); gears(3, -9);
     const y = b.roof.y1; b.ride('roof_kicker', { dx: -1.72, y }); const L = b.last; b._jump = { type: 'jump', kind: 'gap', x0: L.x0, y0: L.y0, lipX: L.x1, lipY: L.y1, angle: L.angle, title: 'Haliç Uçuşu', points: 1500 }; b.marks.push({ type: 'lip', x: L.x1, y: L.y1, angle: L.angle }); b.gearArc(8, { v: 14 });
-    b.go(2, -6).go(9, -14).land().go(20, -21).go(16, -8).gearLine(5, { from: -12, step: 1.8 }).go(16, -4).smashable('crate', -8, 0, 4, 0.9).go(10, -2); });
+    b.go(2, -6).go(9, -14).land().hintAir('trick', 2.5).go(20, -21).go(16, -8).gearLine(5, { from: -12, step: 1.8 }).go(16, -4).smashable('crate', -8, 0, 4, 0.9).go(10, -2); });
   return b.finish(46).build({ biome: 'galata' });
 }

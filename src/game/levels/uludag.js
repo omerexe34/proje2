@@ -38,6 +38,6 @@ export default function uludag() {
     b.jump({ angle: 26, up: 5.0, gap: 8, drop: 1.6, table: true, land: -24, down: 11, out: -10, title: 'Bir', points: 400 }).gearArc(5, { v: 13 }).go(13, -10);
     b.jump({ angle: 28, up: 5.4, gap: 9.5, drop: 2.0, table: true, land: -25, down: 15, out: -10, title: 'İki', points: 600 }).gearArc(5, { v: 13.5 }).go(14, -11); });
   // the forest opens and the whole valley lies below
-  zone('vadi', () => { b.checkpoint().go(14, -11).gearLine(5, { from: -10, step: 1.8 }).boost(5, 16).go(5, -8).hint('trick', -4).kicker('kicker_log_l', { top: K.big, title: 'Vadi Uçuşu', points: 1200 }).gearArc(8, { v: 15 }).go(3, -4).ledge(2.6).go(6, -14).go(4, -16).land().go(30, -18).go(18, -7).smashable('hay', -7, 0, 3, 1.1).go(12, -3); });
+  zone('vadi', () => { b.checkpoint().go(14, -11).gearLine(5, { from: -10, step: 1.8 }).boost(5, 16).go(5, -8).kicker('kicker_log_l', { top: K.big, title: 'Vadi Uçuşu', points: 1200 }).gearArc(8, { v: 15 }).go(3, -4).ledge(2.6).go(6, -14).go(4, -16).land().hintAir('trick', 2.5).go(30, -18).go(18, -7).smashable('hay', -7, 0, 3, 1.1).go(12, -3); });
   return b.finish(46).build({ biome: 'uludag' });
 }

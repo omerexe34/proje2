@@ -36,8 +36,10 @@ def visor(h, XS, ZU, outline, tilt=6.0, piv=(46, 63), win=(), px=(12, 756), s=1.
 
 
 def bolts(h, T, side=None, mid=None, r=7.5):
-    if side is not None: q = T.side([side]); bolt(h.m, T.P(q)[0], T.N(q)[0], r, 3.0, 11)
-    if mid is not None: q = np.array([[float(mid), 0]]); bolt(h.mc, T.P(q)[0], T.N(q)[0], 6.0, 2.4, 10)
+    """Side screws and the adjusting screw of a peak, each on a black washer plate."""
+    wash = lambda m, p, n, r, k: lathe(m, p, n, [(r + 3.4, -1.2, 0), (r + 3.0, .7, 40), (r + 1.4, 1.1, 90), (r + .6, .5, 60), (r + .4, -.4, 90)], k, uv=lambda P, a, d: bk('grain', a * r, np.full(len(a), 2 + d)))
+    if side is not None: q = T.side([side]); wash(h.m, T.P(q)[0], T.N(q)[0], r, 14); bolt(h.m, T.P(q)[0], T.N(q)[0], r, 2.6, 11)
+    if mid is not None: q = np.array([[float(mid), 0]]); wash(h.mc, T.P(q)[0], T.N(q)[0], 5.6, 12); bolt(h.mc, T.P(q)[0], T.N(q)[0], 5.6, 2.2, 10)
 
 
 # ================================================================================================================== yaris
@@ -78,6 +80,7 @@ def yaris(quick=False):
     # ---- lettering on the cheek
     c = B.side([(4, -62)]); X0, n0 = B.P(c)[0], B.N(c)[0]; L = B.local(c, -4)
     h.patch('txt', L(round_poly([(-40, -17), (40, -17), (40, 17), (-40, 17)], 0)), (X0, (1, -.07, 0), (.07, 1, 0)), (540, 840, 3.3))
+    c = B.side([(-98, -62)]); h.patch('dec', B.local(c, -2)(round_poly([(-17, -14.5), (17, -14.5), (17, 12.5), (-17, 12.5)], 0)), (B.P(c)[0], (1, -.03, .5), (.03, 1, 0)), (880, 930, 4.6))
     h.close_shell(ob, op, size=34); print('  shell', h.shell_tris, 'half', len(m.F))
     h.inside_full(ob, op, size=56); print('  inside', len(h.mi.F))
     # ---- peak: faceted roof whose section flattens towards the tip, one window per side
@@ -85,7 +88,7 @@ def yaris(quick=False):
     ZU = [([0] * 5, [92, 95.5, 99, 102, 101]), ([44, 43, 40, 36, 32], [84, 88, 93, 98, 98.5]), ([88, 84, 77, 68, 58], [64, 67, 74, 82, 88]), ([118, 114, 108, 98, 84], [18, 22, 26, 36, 58]), ([124, 121, 116, 106, 92], [-30, -30, -30, -20, 10])]
     T, pk = visor(h, XS, ZU, [('t', 213, 0, 0), ('t', 207, 40, 70), ('t', 195, 73, 13), ('s', 146, 105, 90), ('s', 94, 77, 90), ('s', 66, 58, 16), ('s', 42, 49, 9), ('s', 31, 62, 10), ('s', 40, 92, 22), ('t', 60, 62, 14), ('t', 52, 24, 14), ('t', 43, 0, 0)],
                   win=[[('t', 78, 29, 6), ('t', 122, 26, 9), ('t', 113, 62, 8), ('t', 84, 71, 8)]], hmax=28, size=36)
-    bolts(h, T, (46, 63), 54)
+    bolts(h, T, (46, 63), 92)
     # ---- paint: 1 = satin lower shell and vents, 2 = speed shards, 3 = logos
     P, C = h.paint, B.cyl; low = [(-100, -30), (-90, -80), (-30, -105), (50, -105), (105, -70)]; rp = lambda pts, r=0: C(round_poly(pts, r, closed=False))
     dark = [(0, -81), (58, -77), (108, -64), (146, -47), (262, -25), (205, -46), (345, -29), (285, -53), (408, -47)]
@@ -94,13 +97,18 @@ def yaris(quick=False):
     h.fill('G', B.side(round_poly([(38, 66), (-40, 82), (-122, 76), (-40, 78.5)], 0)), 0.24)
     for reg in R.reg[:2]: h.fill('R', h.grow(reg['Q']), 0.46)
     h.fill('R', B.polar(round_poly([(155, 118), (155, 90, 0), (151, 76, 8), (142, 63, 5), (135, 61), (128, 75), (122, 90), (122, 118)], 0)), 0.46)
-    P.mark('B', (0, 0), 13, 0, lambda p: h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 86])), half=True); h.clear(); h.island('txt', 'R', 0.46)
+    P.mark('B', (0, 0), 13, 0, lambda p: h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 86])), half=True); 
+    h.halftone('R', B.side([(0, 40)])[0], B.side([(0, 66)])[0], 1.0, .12, 4.4, B.side([(-128, 44), (-60, 58), (20, 47), (44, 60), (30, 72), (-60, 80), (-128, 72)]), cut='RG')
+    for z in (4.0, 8.2): h.line('G', B.top([(x, z) for x in np.linspace(-92, 92, 40)]), 1.6 if z < 5 else .8)
+    h.edge_groove(op, 9.5); h.edge_groove(ob, 8.5, cut=lambda X: X[:, 0] < 96); h.groove(C([(152, -30), (190, -26), (250, -22), (318, -24), (408, -26)]), .9, .45)
+    h.clear(); h.island('txt', 'R', 0.46); h.island('dec', 'R', 0.46)
     # peak: dark centre blade with bright edge, dark wing tips, mark on the nose
     tp = lambda xz: pk(T.top(xz)); P.poly('G', tp(round_poly([(36, 0), (36, 16), (110, 18), (214, 34), (222, 0)], 0))); P.poly('R', tp(round_poly([(36, 0), (36, 12), (110, 13.5), (214, 28), (222, 0)], 0)))
     P.poly('R', pk(np.vstack([T.side(round_poly([(24, 62), (60, 68), (110, 92), (196, 124)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.cut('G', 'R')
     P.mark('G', (0, 0), 15, 0, lambda p: pk(T.top(np.c_[172 - p[:, 1], p[:, 0]])), half=True)
     P.mark('G', (0, 0), 12.5, 0, lambda p: h.tq(B.polar(np.c_[137 - p[:, 1] / 2.36, 90 - p[:, 0] / 2.36])), half=True)          # on the spoiler
-    h.mark('G', B.side([(-66, -69)]), 22.5, rough=1); P.text('G', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt'), val=60)
+    h.mark('G', B.side([(-60, -70)]), 16.5, rough=1); P.text('G', 'KEÇİ', (0, 1.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, 1.5), 20, tf=h.patch_tf('txt'), val=60)
+    h.label('dec', (-1.0, -6.5), 13); h.logo('dec', 'PATİKA', (3.0, 6.6), 4.6, kind='peak')
     # clear-coated carbon twill wherever the shell keeps the main colour
     yy, xx = np.mgrid[0:1024, 0:1024] + 0.5; rr = np.hypot(xx - h.CX, yy - h.CY) / h.K; P.mm = 2.36 / h.K; P.twill((1 - P.mask().max(-1)) ** 2 * (rr < 91.5), 5)
     h.finish(not quick)
