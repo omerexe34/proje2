@@ -21,7 +21,7 @@ const stop = (text) => { console.error('\nSTOP: ' + text); process.exit(1); };
 const app = JSON.parse(fs.readFileSync(path.join(HERE, 'app.json'), 'utf8')), build = app.build + (+process.env.DIK_BUILD || 0);
 if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){1,}$/.test(app.id)) stop(`app.json: "${app.id}" is no id that both stores accept (small letters and digits, parts joined by dots)`);
 if (!/^\d+\.\d+\.\d+$/.test(app.version)) stop('app.json: version must look like 1.0.0'); if (!Number.isInteger(app.build) || build < 1 || build > 2100000000) stop('app.json: build must be a whole number from 1');
-if (!['landscape', 'any'].includes(app.orientation)) stop('app.json: orientation must be "landscape" or "any"');
+if (!['portrait', 'landscape', 'any'].includes(app.orientation)) stop('app.json: orientation must be "portrait", "landscape" or "any"');
 
 // ---- the page --------------------------------------------------------------------------------------------------------------
 let html = read('index.html'), map = null; const css = [];
@@ -86,8 +86,8 @@ const save = (f, text) => { if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') 
 const plist = path.join(HERE, 'ios/App/App/Info.plist'), xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), once = (s, re, f, what) => { if (s.match(re)?.length !== 1) stop(`Info.plist: ${what} not found`); return s.replace(re, f); };
 if (fs.existsSync(plist)) {
   save(path.join(HERE, 'ios/App/Version.xcconfig'), `// Written by mobile/build.mjs from mobile/app.json, changes made here are lost\nPRODUCT_BUNDLE_IDENTIFIER = ${app.id}\nMARKETING_VERSION = ${app.version}\nCURRENT_PROJECT_VERSION = ${build}\n`);
-  const sides = ['LandscapeLeft', 'LandscapeRight', ...(app.orientation === 'any' ? ['Portrait', 'PortraitUpsideDown'] : [])], list = (a) => `<array>\n${a.map((s) => `\t\t<string>UIInterfaceOrientation${s}</string>\n`).join('')}\t</array>`; let p = fs.readFileSync(plist, 'utf8');
-  p = once(p, /(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]*/g, (m, a) => a + xml(app.name), 'the name'); p = once(p, /(<key>UISupportedInterfaceOrientations<\/key>\s*)<array>[\s\S]*?<\/array>/g, (m, a) => a + list(sides.filter((s) => s !== 'PortraitUpsideDown')), 'the orientations'); p = once(p, /(<key>UISupportedInterfaceOrientations~ipad<\/key>\s*)<array>[\s\S]*?<\/array>/g, (m, a) => a + list(sides), 'the iPad orientations'); save(plist, p);
+  const LAND = ['LandscapeLeft', 'LandscapeRight'], UP = ['Portrait', 'PortraitUpsideDown'], sides = app.orientation === 'portrait' ? UP : app.orientation === 'landscape' ? LAND : [...UP, ...LAND], pad = app.orientation === 'landscape' ? LAND : [...UP, ...LAND], list = (a) => `<array>\n${a.map((s) => `\t\t<string>UIInterfaceOrientation${s}</string>\n`).join('')}\t</array>`; let p = fs.readFileSync(plist, 'utf8');
+  p = once(p, /(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]*/g, (m, a) => a + xml(app.name), 'the name'); p = once(p, /(<key>UISupportedInterfaceOrientations<\/key>\s*)<array>[\s\S]*?<\/array>/g, (m, a) => a + list(sides.filter((s) => s !== 'PortraitUpsideDown')), 'the orientations'); p = once(p, /(<key>UISupportedInterfaceOrientations~ipad<\/key>\s*)<array>[\s\S]*?<\/array>/g, (m, a) => a + list(pad), 'the iPad orientations'); save(plist, p);
 }
 
 // ---- result ----------------------------------------------------------------------------------------------------------------

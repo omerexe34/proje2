@@ -3,6 +3,6 @@
   "name": "Dik İniş",
   "version": "1.0.0",
   "build": 1,
-  "orientation": "landscape",
+  "orientation": "portrait",
   "appleId": ""
 }

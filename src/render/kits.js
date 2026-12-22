@@ -66,7 +66,7 @@ function simpler(S, g, err) {
 export class Kits {
   constructor(stage, { base = 'assets/models/' } = {}) { this.stage = stage; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); }
   async load(name) {
-    let g; try { g = await loadGLB(`${this.base}kit_${name}.glb`); } catch (e) { console.warn(`kit ${name}: ${e.message}`); return false; } const q = this.stage.q; g.scene.updateMatrixWorld(true);
+    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`); } catch (e) { console.warn(`kit ${name}: ${e.message}`); return false; } const q = this.stage.q; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => {
       if (!o.isMesh) return; const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, key = src.uuid + (move ? 'm' : '');
       if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c })); }
