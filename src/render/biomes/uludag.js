@@ -48,5 +48,6 @@ export default {
     const L = [-4.75, -8.5], R = [2.35, 6.2];
     strew(GRASS, 1.3, [[-3.7, -4.5], [1.35, 2.1]], (o, m) => 0.5 + 0.3 * m, { s: 0.45 }); strew(GRASS, 1.15, [L, R, [-4.7, -5.3], [2.2, 2.9]], (o, m) => 0.45 + 0.5 * Math.max(o, m)); strew(has('fern_patch'), 2.4, [L, R], (o, m) => 0.75 * (1 - m)); strew(BUSH, 4.6, [[-5.4, -13], [3.4, 11]], () => 0.7); strew(FLOWERS, 1.9, [[-4.9, -9.5], [2.5, 7]], (o, m) => 0.08 + 0.75 * Math.max(o * 0.8, m)); strew(YOUNG, 5.5, [[-5.8, -12], [3.6, 12]], (o, m) => 0.55 - 0.3 * m, { dy: -0.05 }); strew(ROCK, 5.2, [[-5.2, -10], [2.9, 9]], () => 0.6, { dy: -0.12, s: 0.6 }); strew(has('boulder_a', 'boulder_b'), 27, [[-8, -15], [6, 14]], () => 0.8, { dy: -0.4 }); strew(has('log_a', 'stump'), 19, [[-6, -11], [4, 9]], (o, m) => 0.8 - 0.5 * m);
     g.shade();
+    for (const [m, L] of w.placer.lists) if (m.h > 0.9) for (const e of L) if (e.z > 3) e.front = true;                      // would stand between the rider and the camera that looks from the side
   },
 };
