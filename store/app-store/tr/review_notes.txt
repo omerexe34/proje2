@@ -3,7 +3,7 @@
 Dik İniş eksiksiz, kendi içinde tamamlanmış bir oyundur.
 
 NEDİR
-Yandan görünen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
+Dik ekranda, sürücünün arkasından ve yukarısından görülen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
 
 HESAP YOK
 Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz ulaşılır.
@@ -11,11 +11,11 @@ Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz 
 ÇEVRİMDIŞI
 Bütün kod, modeller, dokular, sesler ve müzik uygulamanın içindedir. Oyun kod ya da içerik indirmez, web sayfası yüklemez. Uçak modunda denenebilir. Görüntü, sistemin web görünümünde (WKWebView) WebGL ile o anda çizilir.
 
-NASIL OYNANIR (yatay ekran, üç dokunmatik düğme)
+NASIL OYNANIR (dik ekran, üç dokunmatik düğme)
 1. İlk parkur için "Sür" düğmesine dokun. Bisiklet kendi pedal çevirir.
 2. Sağdaki "ZIPLA": basılı tut, rampanın ucunda bırak. Havada aynı düğmenin adı "HAREKET" olur ve hareket yapar.
-3. Soldaki geri oku: havada geri takla, yerde tek teker.
-4. Soldaki ileri oku: havada ileri takla, yerde hızlı pedal.
+3. Soldaki iki ok yerdeyken: sola ve sağa kayar, dişlileri toplar.
+4. Aynı iki düğme havadayken: geri takla ve ileri takla.
 Düşen sürücü biraz sonra yeniden bisikletin üstündedir.
 
 AÇILAN ŞEYLER

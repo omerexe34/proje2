@@ -1,7 +1,7 @@
 Dik İniş is a complete, self-contained game.
 
 WHAT IT IS
-A side-view 3D downhill and freeride mountain bike game with five trails, an endless mode, tricks, scoring, four riders and a garage.
+A 3D downhill and freeride mountain bike game in portrait view, seen from behind the rider, with five trails, an endless mode, tricks, scoring, four riders and a garage.
 
 NO ACCOUNT
 There is no sign-in, no demo account is needed and every screen can be reached right after the start.
@@ -9,11 +9,11 @@ There is no sign-in, no demo account is needed and every screen can be reached r
 OFFLINE
 All code, 3D models, textures, sounds and music are inside the app. The game does not download code or content and loads no web pages. You can test it in Airplane Mode. The graphics are drawn in real time with WebGL in the system web view (WKWebView).
 
-HOW TO PLAY (landscape, three touch buttons)
+HOW TO PLAY (portrait, three touch buttons)
 1. Tap "Sür" (Ride) to start the first trail. The bike pedals by itself.
 2. Right button "ZIPLA" (Jump): hold it, let go at the lip of a ramp. In the air the same button is called "HAREKET" (Trick) and does a trick.
-3. Left button with the back arrow: backflip in the air, manual on the ground.
-4. Left button with the forward arrow: front flip in the air, faster pedalling on the ground.
+3. The two left buttons on the ground: move to the left and right to collect gears.
+4. The same two buttons in the air: backflip and front flip.
 After a crash the rider is back on the bike after a moment.
 
 UNLOCKING

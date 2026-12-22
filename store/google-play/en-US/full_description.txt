@@ -1,11 +1,10 @@
 The hill is steep, the street is narrow and there are forty steps ahead. Let go of the brakes.
 
-Dik İniş (Turkish for "steep descent") is a side-view 3D downhill and freeride mountain bike game. The bike pedals by itself. You decide when to jump, what to do in the air and how to land.
+Dik İniş (Turkish for "steep descent") is a 3D downhill and freeride mountain bike game played with the phone held upright. You look over the rider from behind, with the whole descent ahead of you. The bike pedals by itself. You decide when to jump, what to do in the air and how to land.
 
 THREE BUTTONS
 • Jump: hold it and let go at the lip of the ramp. In the air the same button does a trick.
-• Back: backflip in the air, manual on the ground.
-• Forward: front flip in the air, faster pedalling on the ground.
+• Left and right: move across the trail on the ground, backflip and front flip in the air.
 On the easy setting the game helps you. On the expert setting it does not.
 
 MAPS

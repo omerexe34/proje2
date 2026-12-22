@@ -41,7 +41,7 @@ Komut uzunlukları, yasak sözleri, boş kalan `[E-POSTA]` gibi yerleri ve metin
 
 ## Hangi resim nereye, kaç tane
 
-Oyun yatay oynandığı için bütün ekran görüntüleri yataydır.
+Oyun telefonu dik tutarak oynandığı için bütün ekran görüntüleri dikeydir.
 
 ### Google Play
 
@@ -49,43 +49,37 @@ Oyun yatay oynandığı için bütün ekran görüntüleri yataydır.
 |---|---|---|---|---|
 | Simge | 512 × 512, PNG, en çok 1 MB | 1 | `gorseller/google-play/simge-512.png` | Uygulama simgesi |
 | Tanıtım görseli | 1024 × 500, saydamlık yok | 1 | `gorseller/google-play/tanitim-1024x500.png` | Öne çıkan grafik |
-| Telefon | 1920 × 1080 | En az 3, en çok 8 | `gorseller/google-play/telefon/` | Telefon ekran görüntüleri |
-| 7 inç tablet | 1920 × 1080 | En az 4, en çok 8 | `gorseller/google-play/tablet-7/` | 7 inç tablet |
-| 10 inç tablet | 2560 × 1440 | En az 4, en çok 8 | `gorseller/google-play/tablet-10/` | 10 inç tablet |
+| Telefon | 1080 × 1920 | En az 3, en çok 8 | `gorseller/google-play/telefon/` | Telefon ekran görüntüleri |
+| 7 inç tablet | 1080 × 1920 | En az 4, en çok 8 | `gorseller/google-play/tablet-7/` | 7 inç tablet |
+| 10 inç tablet | 1440 × 2560 | En az 4, en çok 8 | `gorseller/google-play/tablet-10/` | 10 inç tablet |
 
-Yayın için telefonda 2 görüntü yeter. Google oyunlara en az 3 yatay görüntü öneriyor; tablet görüntüleri de öneridir.
+Yayın için telefonda 2 görüntü yeter. Google oyunlara en az 3 görüntü öneriyor (dikeyde 9:16, en az 1080 × 1920); tablet görüntüleri de öneridir.
 
 ### App Store
 
 | Görsel | Boyut (piksel) | Kaç tane | Hazır dosya | App Store Connect'te yeri |
 |---|---|---|---|---|
-| iPhone, büyük (6,9 inç) | 2868 × 1320 | 1-10, önerilen 5-6 | `gorseller/app-store/iphone-6.9/` | iPhone, large display |
-| iPhone, orta (6,3 inç) | 2622 × 1206 | 1-10, **zorunlu** | `gorseller/app-store/iphone-6.3/` | iPhone, medium display |
-| iPad 13 inç | 2752 × 2064 | 1-10, iPad destekleniyorsa **zorunlu** | `gorseller/app-store/ipad-13/` | iPad 13" display |
-| iPhone Duo, dış ekran | 2034 × 1398 | Nisan 2027'den sonra | `gorseller/app-store/iphone-duo-dis/` | iPhone Duo |
-| iPhone Duo, iç ekran | 2853 × 2007 | Nisan 2027'den sonra | `gorseller/app-store/iphone-duo-ic/` | iPhone Duo |
+| iPhone, büyük (6,9 inç) | 1320 × 2868 | 1-10, önerilen 5-6 | `gorseller/app-store/iphone-6.9/` | iPhone, large display |
+| iPhone, orta (6,3 inç) | 1206 × 2622 | 1-10, **zorunlu** | `gorseller/app-store/iphone-6.3/` | iPhone, medium display |
+| iPad 13 inç | 2064 × 2752 | 1-10, iPad destekleniyorsa **zorunlu** | `gorseller/app-store/ipad-13/` | iPad 13" display |
+| iPhone Duo, dış ekran | 1398 × 2034 | Nisan 2027'den sonra | `gorseller/app-store/iphone-duo-dis/` | iPhone Duo |
+| iPhone Duo, iç ekran | 2007 × 2853 | Nisan 2027'den sonra | `gorseller/app-store/iphone-duo-ic/` | iPhone Duo |
 
 App Store simgesi buradan yüklenmez, uygulama paketinin içinden gelir. App Store resimlerinde saydamlık olamaz; hazır dosyalarda yoktur.
 
 ## Resimleri hazırlama
 
-1. Oyundan 5-6 iyi an seç. İlk iki resim en önemlisidir. Öneri: çatıdan çatıya uçuş, takla, merdiven inişi, gece Galata, Uludağ ormanı, garaj.
-2. Resimleri `store/raw/` içine `01.png`, `02.png` diye koy. Mağazadaki sıra budur. Oran 16:9, en iyisi 3840 × 2160.
-3. Tanıtım görselini `store/raw/feature.png` diye koy. Önemli şeyler ortada olsun, yazı kenara yakın durmasın.
-4. Simgeyi `store/raw/icon.png` diye koy (1024 × 1024, kare).
-5. Çalıştır:
+İki komut yeter. Birincisi oyunu açar, her haritada en iyi anlarda durur ve `store/raw/` içine ham resimleri çeker; ikincisi bütün boyları üretir ve her dosyayı geri okuyup denetler.
 
 ```
+node tools/mobile/raw.mjs
 node tools/mobile/screens.mjs
 ```
 
-Komut her boyutu üretir ve her dosyayı geri okuyup boyutunu, saydamlığını ve ağırlığını denetler. Nisan 2027'den sonra `--duo` ekle. ImageMagick gerekir.
-
-**Kesme:** iPhone ekranı 16:9'dan daha uzundur. Resim esnetilmez, üstten ve alttan toplam %18 kesilir. iPad'de soldan ve sağdan toplam %25 kesilir. Köşelerdeki puan ve süre yazısı kesilirse üç yol var:
-
-- En iyisi: aynı anı oyunda o ekran oranıyla çek ve `01@iphone.png` (2868 × 1320) ya da `01@ipad.png` (2752 × 2064) adıyla koy. Komut o boyutlarda bunu kullanır.
-- `store/raw/ayar.json` ile kesilen yeri kaydır: `{ "01": { "focus": [0.4, 0.5] } }`. İlk sayı soldan sağa, ikinci sayı yukarıdan aşağıya, 0 ile 1 arasında.
-- Resmi kesmeden sığdır: `{ "01": { "mode": "extend" } }`. Boş kalan yer resmin bulanık hâliyle dolar.
+- `01.png`, `02.png` … mağazadaki sıradır. `01@iphone.png` ve `01@ipad.png` aynı anın o ekran oranıyla çekilmiş hâlidir; böylece hiçbir resim kesilmez.
+- Başka bir an istersen `tools/mobile/raw.mjs` içindeki listeyi değiştir: harita, metre, sürücü.
+- Tanıtım görseli `store/raw/feature.png`, simge `store/raw/icon.png`. Simgeyi `node tools/mobile/icon.mjs` oyunun kendi modelinden yapar.
+- Nisan 2027'den sonra ikinci komuta `--duo` ekle. ImageMagick gerekir.
 
 ## Resimlerde uyulacaklar
 

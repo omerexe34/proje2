@@ -1,11 +1,10 @@
 Yokuş dik, sokak dar, önünde kırk basamak var. Bırak freni.
 
-Dik İniş, yandan görünen üç boyutlu bir downhill ve freeride bisiklet oyunu. Bisiklet kendi pedal çevirir. Sen ne zaman zıplayacağına, havada ne yapacağına ve nasıl ineceğine karar verirsin.
+Dik İniş, telefonu dik tutarak oynanan üç boyutlu bir downhill ve freeride bisiklet oyunu. Sürücüyü arkadan ve yukarıdan görürsün, bütün yokuş önünde uzanır. Bisiklet kendi pedal çevirir. Sen ne zaman zıplayacağına, havada ne yapacağına ve nasıl ineceğine karar verirsin.
 
 ÜÇ DÜĞME YETER
 • Zıpla: basılı tut, rampanın ucunda bırak. Aynı düğme havada hareket yapar.
-• Geri: havada geri takla, yerde tek teker.
-• İleri: havada ileri takla, yerde hızlı pedal.
+• Sol ve sağ: yerde yana kayarsın, havada geri ve ileri takla atarsın.
 Kolay seviyede oyun sana yardım eder. Usta seviyesinde yardım yok.
 
 HARİTALAR

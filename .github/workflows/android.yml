@@ -1,6 +1,6 @@
 # Builds the Android app. Result: under "Artifacts" of the run.
 #   dik-inis-deneme.apk    to try on a phone, install by hand
-#   dik-inis-play.aab      for Google Play; only signed when the four secrets below exist (see docs/mobil/YUKLEME.md)
+#   dik-inis-play.aab      for Google Play; only signed when the four secrets below exist (see docs/mobil/YAYINLAMA.md)
 name: Android
 on:
   workflow_dispatch:

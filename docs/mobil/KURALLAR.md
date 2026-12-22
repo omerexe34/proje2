@@ -52,7 +52,7 @@ Kimliğe karar vermeden hiçbir mağazaya dosya yükleme. Görünen ad ise sonra
 | İmza | Asıl imza anahtarını Google saklar (Play App Signing). Bizde "yükleme anahtarı" durur; kaybolursa sıfırlatılabilir. [Kaynak](https://developer.android.com/studio/publish/app-signing) | Yürürlükte | Anahtar hiçbir zaman depoya konmaz |
 | 16 KB bellek sayfası | Android 15 ve üstünü hedefleyen her uygulama desteklemeli. Yalnız Java/Kotlin kodu olan uygulama (kitaplıkları dahil) zaten destekler. [Kaynak](https://developer.android.com/guide/practices/page-sizes) | 1 Şubat 2027'den sonra desteklemeyen güncelleme yayımlanamaz | Capacitor ve kullandığımız eklentilerde `.so` dosyası (telefona özel derlenmiş kod) yok. İlk AAB'de `unzip -l uygulama.aab` çıktısında `.so` aranıp doğrulanmalı |
 | Tam ekran çizim | API 36'dan itibaren uygulama saat ve gezinme çubuklarının altına da çizer, bundan çıkılamaz. [Kaynak](https://developer.android.com/about/versions/16/behavior-changes-16) | API 36 hedefi | Düğmeler çentikten ve çubuklardan uzak durmalı |
-| Yatay ekran | Tablet gibi büyük ekranlarda yön kilidi yok sayılır; **oyunlar bunun dışında**. API 37'de de öyle. [Kaynak](https://developer.android.com/about/versions/17/changes/ff-restrictions-ignored) | API 36 hedefi | `AndroidManifest.xml` içinde `android:appCategory="game"` olmalı |
+| Ekran yönü | Tablet gibi büyük ekranlarda yön kilidi yok sayılır; **oyunlar bunun dışında**. API 37'de de öyle. [Kaynak](https://developer.android.com/about/versions/17/changes/ff-restrictions-ignored) | API 36 hedefi | `AndroidManifest.xml` içinde `android:appCategory="game"` olmalı |
 | Geri hareketi | "Önizlemeli geri" açık gelir, eski geri tuşu kodu çalışmaz. [Kaynak](https://developer.android.com/about/versions/16/behavior-changes-16) | API 36 hedefi | `@capacitor/app` eklentisinin `backButton` olayı kullanılmalı |
 | Bellek | Oyun açıkken kullanılan bellek için sınır: 4 GB'lık telefonda 2,25 GB; 6 GB'ta 2,75; 8 GB'ta 3,5; 12 GB'ta 4. Arka planda 2 ile 3,2 GB arası. Aşan oyun mağazada daha az gösterilebilir. [Kaynak](https://developer.android.com/google/play/vitals) | 15 Şubat 2027 | Gerçek telefonda ölçülmeli |
 | Kod küçültme (R8) | Yalnız 50 MB'tan fazla Android kodu olan oyunlara. [Kaynak](https://developer.android.com/google/play/vitals) | 15 Şubat 2027 | Bizi bağlamaz, Capacitor 9 yine de açık getirir |
@@ -65,7 +65,7 @@ Kimliğe karar vermeden hiçbir mağazaya dosya yükleme. Görünen ad ise sonra
 | Kısa / uzun açıklama | En çok 80 / 4000 karakter. | [Uygulama kurma](https://support.google.com/googleplay/android-developer/answer/9859152) (özet) |
 | Simge | 512 × 512, 32 bit PNG, en çok 1024 KB. Tam kare; köşeleri Google yuvarlar. | [Simge kuralı](https://developer.android.com/distribute/google-play/resources/icon-design-specifications) |
 | Tanıtım görseli | 1024 × 500, JPEG ya da saydam olmayan PNG. Zorunlu. | [Görseller](https://support.google.com/googleplay/android-developer/answer/9866151) (özet) |
-| Telefon ekran görüntüsü | Yayın için en az 2, en çok 8; her biri en çok 8 MB, kenarlar 320-3840 piksel. Oyunlar için en az **3 yatay görüntü, 1920 × 1080 ya da üstü (16:9)**. | [Görseller](https://support.google.com/googleplay/android-developer/answer/9866151) (özet) |
+| Telefon ekran görüntüsü | Yayın için en az 2, en çok 8; her biri en çok 8 MB, kenarlar 320-3840 piksel. Oyunlar için en az **3 görüntü**: dikeyde **1080 × 1920 ya da üstü (9:16)**, yatayda 1920 × 1080. | [Görseller](https://support.google.com/googleplay/android-developer/answer/9866151) (özet) |
 | Tablet ekran görüntüsü | Güçlü öneri: en az 4 görüntü, kenarlar 1080-7680 piksel, 16:9. | [Görseller](https://support.google.com/googleplay/android-developer/answer/9866151) (özet) |
 
 ### Doldurulacak formlar (Play Console, "Uygulama içeriği")
@@ -101,7 +101,7 @@ Kimliğe karar vermeden hiçbir mağazaya dosya yükleme. Görünen ad ise sonra
 | Derleme aracı | Xcode 26 ve iOS 26 SDK ya da üstü; en eski desteklenen iOS en az 13. [Kaynak](https://developer.apple.com/news/upcoming-requirements/) | 28 Nisan 2026; 9 Eylül 2026 | Uygun: Capacitor 9, Xcode 27 ve iOS 16 ister |
 | Sıradaki adım | iOS 27 SDK ve en az iOS 15. [Kaynak](https://developer.apple.com/app-store/submitting/) | Nisan 2027 | Uygun |
 | Açılış ekranı | iOS 27 SDK ile derlenen uygulamada zorunlu, yoksa yükleme reddedilir (ITMS-90870). [Kaynak](https://developer.apple.com/documentation/technotes/tn3208-preparing-your-apps-launch-screen-to-meet-app-store-requirements) | iOS 27 SDK | Capacitor şablonunda var, silme |
-| Yatay ekran | iOS 27'de yön bir "tercih"tir; iPad'de ve Mac'e yansıtmada pencere boyutu değişebilir. Oyunlar `UIRequiresFullScreen` anahtarını kullanabilir: yön korunur, boyut adım adım değişir. Apple bu anahtarı ileride yok sayacak. [Video](https://developer.apple.com/videos/play/wwdc2026/278/), [belge](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key) | iOS 27 SDK | Oyun her pencere boyutunda düzgün çizmeli |
+| Ekran yönü | iOS 27'de yön bir "tercih"tir; iPad'de ve Mac'e yansıtmada pencere boyutu değişebilir. Oyunlar `UIRequiresFullScreen` anahtarını kullanabilir: yön korunur, boyut adım adım değişir. Apple bu anahtarı ileride yok sayacak. [Video](https://developer.apple.com/videos/play/wwdc2026/278/), [belge](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key) | iOS 27 SDK | Oyun her pencere boyutunda düzgün çizmeli |
 | Gizlilik bildirimi | Bazı sistem işlevlerini kullanan uygulama nedenini `PrivacyInfo.xcprivacy` dosyasında yazar. [Kaynak](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) | 1 Mayıs 2024 | Kayıt için `@capacitor/preferences` kullanılıyorsa dosyayı **biz** eklemeliyiz: UserDefaults, neden `CA92.1`. [Kaynak](https://github.com/ionic-team/capacitor-docs/blob/main/docs/main/ios/privacy-manifest.md) |
 | Şifreleme sorusu | `ITSAppUsesNonExemptEncryption` anahtarı `NO` yazılırsa her yüklemede sorulmaz. [Kaynak](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations) | Yürürlükte | Oyunda özel şifreleme yok, `NO` |
 | Boyut | Açılmış hâli en çok 4 GB. [Kaynak](https://developer.apple.com/help/app-store-connect/reference/app-uploads/maximum-build-file-sizes) | Yürürlükte | Sorun yok |
@@ -114,7 +114,7 @@ Kimliğe karar vermeden hiçbir mağazaya dosya yükleme. Görünen ad ise sonra
 | Tanıtım metni / açıklama | En çok 170 / 4000 karakter | [Sürüm bilgileri](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) |
 | Anahtar kelimeler | En çok 100 **bayt**. Türkçe ş, ğ, ı, ö, ü, ç harfleri ikişer bayt tutar. | [Sürüm bilgileri](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) |
 | Simge | 1024 × 1024, tam kare. Köşeleri sistem yuvarlar. | [Simge](https://developer.apple.com/design/human-interface-guidelines/app-icons) |
-| iPhone ekran görüntüsü | 1-10 adet, JPEG ya da saydam olmayan PNG. Zorunlu boy (yatay): **2556 × 1179** ya da **2622 × 1206**. Büyük boyu da ekle: 2868 × 1320, 2796 × 1290 ya da 2736 × 1260. | [Boyutlar](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) |
+| iPhone ekran görüntüsü | 1-10 adet, JPEG ya da saydam olmayan PNG. Zorunlu boy (dikey): **1179 × 2556** ya da **1206 × 2622**. Büyük boyu da ekle: 1320 × 2868, 1290 × 2796 ya da 1260 × 2736. | [Boyutlar](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) |
 | iPad ekran görüntüsü | iPad destekleniyorsa zorunlu: 2752 × 2064 ya da 2732 × 2048. | [Boyutlar](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) |
 | Katlanan iPhone (iPhone Duo) | Nisan 2027'den sonra ekran görüntüsü zorunlu: 2034 × 1398 ve 2853 × 2007. Bir Apple sayfası bunu yalnız iOS 27.1 SDK ve üstü için yazıyor, diğeri herkes için. | [Boyutlar](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/), [duyuru](https://developer.apple.com/news/?id=kkphp5qo) |
 | Destek sayfası | Zorunlu; içinde gerçek iletişim bilgisi olmalı, örneğin [E-POSTA]. | [Sürüm bilgileri](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) |
@@ -166,9 +166,9 @@ Kararı insanlar verir, kabul garantisi yoktur. Riski azaltan şeyler:
 
 Kaynak: [sürüm politikası](https://github.com/ionic-team/capacitor-docs/blob/main/docs/main/reference/support-policy.mdx), [9'a geçiş](https://github.com/ionic-team/capacitor-docs/blob/main/docs/main/updating/9-0.md), [Swift Package Manager](https://github.com/ionic-team/capacitor-docs/blob/main/docs/main/ios/spm.md), [npm paketi 9.2.0](https://registry.npmjs.org/@capacitor/android/9.2.0) (şablon dosyaları açılıp okundu).
 
-**Tam ekran yatay oyun için ayarlar**
+**Tam ekran dikey oyun için ayarlar**
 
-- Yön için Capacitor ayarı yoktur, iki yere elle yazılır. Android: `android:screenOrientation="sensorLandscape"` ve `android:appCategory="game"`. iOS: `UISupportedInterfaceOrientations` ve `UISupportedInterfaceOrientations~ipad` içinde yalnız iki yatay yön.
+- Yön için Capacitor ayarı yoktur, `mobile/app.json` içindeki `orientation` değerinden kendiliğinden yazılır. Android: `android:screenOrientation="portrait"` ve `android:appCategory="game"`. iOS: iPhone yalnız dik; iPad dört yönü de bildirir.
 - `plugins.SystemBars.hidden: true` çubukları gizler; sayfada `viewport-fit=cover` ve `env(safe-area-inset-*)` gerekir.
 - `backgroundColor`, `zoomEnabled: false`, `ios.contentInset: 'never'`, `ios.scrollEnabled: false`, `ios.allowsLinkPreview: false`, `android.minWebViewVersion`.
 - Yayımlanan sürümde **kullanılmaz**: `server.url`, `server.cleartext`, `server.allowNavigation`, `android.webContentsDebuggingEnabled: true`.
@@ -192,8 +192,7 @@ Kaynak: [sürüm politikası](https://github.com/ionic-team/capacitor-docs/blob/
 
 - Google yardım sayfalarının (özet) hiçbiri doğrudan okunmadı. Özellikle 12 kişi / 14 gün şartını, satıcı beyanını ve görsel ölçülerini panelde doğrula. Kuruluş hesabının bu şarttan muaf olduğu bir topluluk yazısından geliyor; aksini yazan bir kullanıcı da var.
 - Google'ın "reklam kimliği" ve "devlet uygulaması" formları arama özetlerinde çıkmadı. Panelde sorulursa ikisinin de yanıtı bugünkü oyun için "hayır".
-- Yalnız yatay çalışan bir iPad uygulamasının, dört yönü de bildirmeden yüklenip yüklenemeyeceği denenmedi. İlk TestFlight yüklemesinde belli olur.
 - Capacitor'ın kullandığı AndroidX kitaplıklarında `.so` dosyası olup olmadığı burada bakılamadı. İlk AAB'de bakılmalı.
-- Hiçbir şey derlenmedi ve telefonda denenmedi. Bu belge yalnız kuralları toplar.
+- Android paketi 22 Aralık 2026'da GitHub'da derlendi. Gerçek telefonda henüz denenmedi.
 
 **Nasıl okundu:** Android ve Apple belge sayfaları, aynı sayfanın düz metin ya da veri hâlinden okundu. Capacitor, GitHub ve Codemagic belgeleri, resmi depolarındaki kaynak dosyalardan okundu.
