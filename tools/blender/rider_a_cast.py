@@ -18,7 +18,7 @@ CAST = dict(
                 bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.088, rows=(8, 36), kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
                 helmet='enduro', goggles='retro', arms='skin', face='beard', skin=(205, 154, 124), hair=(60, 36, 22)),
     deniz=Rider(name='deniz', seed=45, height=1.66, shoulder=.91, hip=.92, chest=.88, waist=.88, muscle=.62, glute=.94, limb=.83, hand=.94, foot=1.0, relief=1.5, number='16',
-                top=dict(kind='park', sleeve=.34, race=1.5, ride=.8, ease=.074, hem=(.036, .044, .062), glide=45, under=.080, collar=.016, cuff=0, srows=16, spinepad=0, folds=1.35, crisp=.12, pleat=1.35), bottom=dict(kind='race_pants', pleat=1.3, leg=1.0, ease=.058, cuff=.034, gap=.046, rows=(8, 37)),
+                top=dict(kind='park', sleeve=.34, race=1.5, ride=.8, ease=.074, hem=(.036, .044, .062), glide=45, under=.080, collar=.016, cuff=0, srows=16, spinepad=0, folds=1.35, crisp=.12, pleat=1.35), bottom=dict(kind='race_pants', pleat=1.3, leg=1.0, ease=.058, cuff=.034, gap=.046, knee=.014, rows=(8, 37)),
                 helmet='pist', goggles='kalkan', arms='skin', face='gaiter', skin=(188, 134, 100), hair=(40, 28, 22)),
 )
 srgb = lambda *c: np.array(c, float) / 255

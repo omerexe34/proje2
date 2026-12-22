@@ -216,9 +216,12 @@ def bake_trousers():
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
         if R_.name == 'baran': P = out[0]; z = P[:, 2] - J['hips'][2]; P[:, 0] += .014 * step(-.130, -.096, z) * step(-.016, -.040, z) * step(.125, .055, np.abs(P[:, 1])) * step(-.03, -.10, P[:, 0])          # the seat of the trousers stays under the hem of the shirt when he crouches
-        if R_.pads:                                     # knee guards over the trousers: the cloth is pressed in towards their two edges (well below the skin line further inside, or a bent knee swings it out through the guard) and left out below them
+        if R_.bottom.get('knee'):                       # guards from the garage sit tight over the knee: no fold may stand out further than this below them
             from rider_a_cast import pad_zone
-            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); P -= g * (np.maximum(d - .0018 + .012 * step(.002, .018, z), 0) * step(-.034, -.006, z))[:, None]; out = P, gone | (z[tr.m.Q] > .007).all(1)
+            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); log('cloth off the knee, mm', np.round(np.percentile(d[z > 0], [10, 50, 75, 90, 100]) * 1000, 1)); P -= g * (np.maximum(d - R_.bottom['knee'], 0) * step(-.060, .020, z))[:, None]; out = P, gone
+        if R_.pads:                                     # knee guards over the trousers: the cloth is pressed in towards their two edges and left out below them
+            from rider_a_cast import pad_zone
+            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); P -= g * (np.maximum(d - .0036, 0) * step(-.030, -.004, z))[:, None]; out = P, gone | (z[tr.m.Q] > .010).all(1)
         return out
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 
