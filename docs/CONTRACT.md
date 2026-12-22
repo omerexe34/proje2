@@ -84,6 +84,7 @@ Game axes, origin = centre of the bottom bracket (BB). Suspension fully extended
 
 Nodes that move must be separate nodes with these names, pivots at their real joints:
 `Bike` › `Frame`, `Swingarm` › `RearAxle` › `RearWheel`; optional linkage nodes (`Rocker`, `Link`), `ShockBody`, `ShockShaft`, `ShockSpring`;
+`extras.rig.kind`: none = four-bar with idler (`bike_dh.glb`, "Park"); `'vpp'` = two short links (`bike_v.glb`, "Yarış"; pivots L1, L2, U1, U2, K, M; `Link` lower link, `Rocker` upper link, `Swingarm` origin at L2, no `Idler`, no `chain.idler`). Written by `tools/blender/bike.py` and `bike_v.py`, which imports the shared parts of the first;
 `Crank` › `PedalR`, `PedalL`; `Steer` (origin on the steering axis at the head tube) › `ForkUpper` › `LeverR`, `LeverL` (brake levers, turning about `extras.rig.lever`), `ForkLower` › `FrontWheel`.
 Empties: `gripR`, `gripL` (under Steer), `saddle`, `plate`.
 `RearWheel`, `FrontWheel`, `Crank`, `PedalR/L` spin about their local Z in game axes.

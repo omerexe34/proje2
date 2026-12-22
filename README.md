@@ -4,7 +4,7 @@ Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, i
 
 - **Haritalar:** Balat, Mardin, Liman, gece Galata, Uludağ. Sonsuz İniş hepsini üç canla art arda sürdürür.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
-- **Bisiklet:** arka amortisörlü ve çift tablalı maşalı downhill bisikleti.
+- **Bisiklet:** arka amortisörlü ve çift tablalı maşalı iki downhill bisikleti. **Yarış**: karbon gövde, alçak amortisör, iki kısa kol. **Park**: yüksek pivot, dört kol.
 
 ## Nasıl oynanır
 

@@ -28,7 +28,7 @@ export default async function ({ THREE, scene, root, views, q }) {
 function report(THREE, rig) {
   const out = [], v = new THREE.Vector3(), w = new THREE.Vector3(), ok = (name, err, tol, info = '') => out.push(`${err <= tol ? 'ok  ' : 'FAIL'} ${name}: ${info || (err * 1000).toFixed(3) + ' mm'}`);
   rig.root.position.set(0, 0, 0); const upd = (p) => { rig.set(p); rig.root.updateMatrixWorld(true); }, pos = (o, t) => t.setFromMatrixPosition(o.matrixWorld); upd({});
-  const want = { gripR: [0.455, 0.7, 0.335], gripL: [0.455, 0.7, -0.335], pedalR: [0.165, 0.01, 0.15], pedalL: [-0.165, 0.01, -0.15], saddle: [-0.215, 0.505, 0], rearAxle: [-0.44, 0.01, 0], frontAxle: [0.815, 0.01, 0] };
+  const want = { gripR: [0.455, 0.7, 0.335], gripL: [0.455, 0.7, -0.335], pedalR: [0.165, 0.01, 0.15], pedalL: [-0.165, 0.01, -0.15], saddle: [-0.215, 0.521, 0], rearAxle: [-0.44, 0.01, 0], frontAxle: [0.815, 0.01, 0] };
   for (const [k, p] of Object.entries(want)) ok('anchor ' + k, pos(rig.anchors[k], v).distanceTo(w.set(...p)), 0.0015);
   for (const k of ['Frame', 'Swingarm', 'RearAxle', 'RearWheel', 'Rocker', 'Link', 'ShockBody', 'ShockShaft', 'ShockSpring', 'Crank', 'PedalR', 'PedalL', 'Steer', 'ForkUpper', 'ForkLower', 'FrontWheel', 'JockeyG', 'JockeyT', 'NumberPlate']) if (!rig.nodes[k]) out.push('FAIL node missing: ' + k);
   let rise = 0, axis = 0, link = 0, gapc = 0, gapmin = 9, cage = [9, -9], shock = []; const G = rig.G, a = new THREE.Vector3(), m = rig.nodes.Chain.instanceMatrix.array, N = G.chain.links, S0 = new THREE.Vector3(...G.S, 0).sub(new THREE.Vector3(...G.T, 0)), SR = new THREE.Vector3(...G.S, 0).sub(new THREE.Vector3(...G.R, 0));

@@ -122,6 +122,11 @@ def hem_height(x, y, hem):
     h = y[hem]; c = h.mean(0); n = np.linalg.svd(h - c)[2][2]; n = n if (y.mean(0) - c) @ n > 0 else -n; u = nrm_rows(np.cross(n, [[.3, 1, .2]]))[0]; v = np.cross(n, u); az = lambda p: np.arctan2((p - c) @ v, (p - c) @ u); a = az(h); o = np.argsort(a); return (x - c) @ n - np.interp(az(x), a[o], ((h - c) @ n)[o], period=2 * np.pi)
 
 
+# one leg swung out (table top, can-can), as measured in the game: the thigh must not come through a long race tail
+TRICKS = [{'hips': (8, 43, -6), 'spine1': (5, 2, -2), 'spine2': (5, 2, -2), 'chest': (5, 1, -2), 'thighR': (-5, -133, -43), 'shinR': (5, 47, -1), 'thighL': (-34, -60, -43), 'shinL': (2, -23, -1)},
+          {'hips': (-4, 36, 1), 'spine1': (-2, 2, 0), 'spine2': (-2, 2, 0), 'chest': (-2, 1, 0), 'thighR': (13, -63, -8), 'shinR': (2, 20, -1), 'thighL': (-26, -109, -55), 'shinL': (-2, 22, 1)}]
+
+
 def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, soft=(-.020, -.008), far=.030, most=.055, log=None):
     """Slips an inner layer X under the outer layer Y (both in the rest pose). Quads more than `far` inside the hem (a number, or a function of the position) are never seen: they are reported for removal.
     All other samples above the hem have to stay `gap` below the innermost cloth that covers them, in every pose of the range. Returns the new vertices and the removable quads."""

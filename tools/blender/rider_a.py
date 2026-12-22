@@ -189,7 +189,7 @@ def bake_trousers():
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
             from scipy.spatial import cKDTree
             nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .058) - (.020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.076 if R_.top.get('race') else .032 if not R_.fat else .058) - (.040 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
         if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w

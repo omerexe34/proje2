@@ -132,16 +132,3 @@ def chaikin2(p):
     return chaikin(chaikin(p, 1), 1)
 
 
-def race_shoes(S, G):
-    from rider_a_native import poly
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); tong = G.on('tongue'); lace = G.on('laces'); up = ~lace & ~tong; sd = ay > .018
-    pan = poly(x, z, chaikin2(np.array([(.084, .034), (.120, .060), (.158, .080), (.178, .076), (.152, .056), (.146, .034)]))); L.put(0, up * sd * cov(pan, aa)); L.put(2, up * sd * band(pan, -.0040, -.0016, aa))
-    p2 = poly(x, z, chaikin2(np.array([(.060, .034), (.090, .058), (.118, .078), (.124, .074), (.100, .056), (.076, .034)]))); L.put(2, up * sd * cov(p2, aa)); toe = x - (.232 + 5.5 * y * y); heel = (.050 - x) + .35 * (z - .05); L.put(0, up * cov(-heel, aa) * band(z, 0, .089, aa)); L.put(2, up * band(heel, .0012, .0034, aa) * band(z, 0, .089, aa))
-    an = ev(lambda Q: S.ankle(Q[:, 0], Q[:, 2]), P); gd = up & (ay > .011); L.put(1, gd * cov(an, aa)); L.put(3, gd * band(an, -.0062, -.0042, aa))                                                    # ankle guard with a coloured groove
-    bp = ev(S.bumper, P); L.put(0, up * cov(-toe, aa) * (z > .034)); L.put(1, up * cov(bp, aa)); L.put(3, up * band(toe, -.0012, .0008, aa) * cov(-bp, aa) * (z > .034)); L.put(2, up * band(bp, .0008, .0026, aa))      # toe cap in the first colour over a dark rubber bumper
-    ey = ev(S.eyelets, P); L.put(3, up * cov(ey - .0040, aa)); L.put(1, up * cov(ey - .0020, aa))                                                                                                              # eyelets
-    g = bolt(); H_ = .0085; L.put(2, tong * (x < .125) * cov(g.sdf((y - .002) / H_, (z - .137) / H_) * H_, aa)); L.put(2, lace * 1.0)
-    for d in (toe, -heel, pan): h += up * (bp > .001) * seam(d + .0022, y + z + x, w=.0006, depth=.0002, off=0, stitch=.0024, row=1)
-    dm, _ = dimples(x, np.where(np.abs(G.Nh[:, 2]) > .6, y, z), .0050, .0011, .00045); vent = up & (toe < -.004) & (x > .182) & (z > .040) & (ey > .006) & (bp > .002); h += vent * dm
-    h += lace * .00022 * np.sin(TAU * (y + (x + z) * .6) / .0022)
-    ink = L.w[:, 2] + L.w[:, 0]; h += (up | tong) * (bp > 0) * .00005 * np.sin(TAU * (x + z) / .0021) * np.sin(TAU * (y - z) / .0021); return L, h, np.where(lace, .9, np.where(up & (bp < 0), .62, np.where(up & (ey < .004), .30, np.where(ink > .5, .55, .72))))
