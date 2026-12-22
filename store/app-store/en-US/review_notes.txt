@@ -9,16 +9,16 @@ There is no sign-in, no demo account is needed and every screen can be reached r
 OFFLINE
 All code, 3D models, textures, sounds and music are inside the app. The game does not download code or content and loads no web pages. You can test it in Airplane Mode. The graphics are drawn in real time with WebGL in the system web view (WKWebView).
 
-HOW TO PLAY (portrait, three touch buttons)
-1. Tap "Sür" (Ride) to start the first trail. The bike pedals by itself.
-2. Right button "ZIPLA" (Jump): hold it, let go at the lip of a ramp. In the air the same button is called "HAREKET" (Trick) and does a trick.
-3. The two left buttons on the ground: move to the left and right to collect gears.
-4. The same two buttons in the air: backflip and front flip.
+HOW TO PLAY (portrait, two thumbs)
+1. Tap "Sür" (Ride) to start the first trail.
+2. Left stick on the ground: left and right to steer, up to sprint, down to brake.
+3. Right button "ZIPLA" (Jump): hold it, let go to jump. In the air the same button is called "HAREKET" (Trick): tap it or swipe in one of four directions for a trick.
+4. Left stick in the air: down for a backflip, up for a front flip, let go to stop the rotation.
+On the setting "Yardımlı" (Assisted) the bike pedals by itself and the flips finish by themselves. This is the quickest way to see a whole trail.
 After a crash the rider is back on the bike after a moment.
 
 UNLOCKING
 Each trail has three goals (score, time, gears) that give one star each. Stars open further trails. Gears collected while riding unlock helmets, clothing and paint in the garage ("Garaj").
-[YAZ: İnceleyenin bütün haritaları hemen görebileceği bir yol varsa buraya yaz. Yoksa bu satırı sil.]
 
 NO PURCHASES, NO ADS, NO DATA
 There are no in-app purchases, no ads, no analytics and no third-party SDKs that collect data. Gears cannot be bought. Progress is stored only on the device.
@@ -26,6 +26,6 @@ There are no in-app purchases, no ads, no analytics and no third-party SDKs that
 CONTENT
 The rider can fall. Falls are shown without blood or injuries and the rider gets up again.
 
-The interface is in Turkish. Settings are under "Ayarlar", help is under "Nasıl oynanır".
+The interface is in Turkish. Settings and the privacy text are under "Ayarlar", help is under "Nasıl oynanır".
 
 Contact: [E-POSTA]

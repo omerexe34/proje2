@@ -1,11 +1,15 @@
 The hill is steep, the street is narrow and there are forty steps ahead. Let go of the brakes.
 
-Dik İniş (Turkish for "steep descent") is a 3D downhill and freeride mountain bike game played with the phone held upright. You look over the rider from behind, with the whole descent ahead of you. The bike pedals by itself. You decide when to jump, what to do in the air and how to land.
+Dik İniş (Turkish for "steep descent") is a 3D downhill and freeride mountain bike game played with the phone held upright. You are right behind the rider, with the whole descent ahead of you. You decide which line to take, when to jump, what to do in the air and how to land.
 
-THREE BUTTONS
-• Jump: hold it and let go at the lip of the ramp. In the air the same button does a trick.
-• Left and right: move across the trail on the ground, backflip and front flip in the air.
-On the easy setting the game helps you. On the expert setting it does not.
+YOU ARE IN CONTROL
+• Left thumb: steer, sprint and brake. In the air, backflip and front flip.
+• Right thumb: hold, then let go to jump. In the air, pick your trick.
+• Steer to the side on the stairs and transfer onto a wall or a roof.
+On the assisted setting the game pedals and finishes the flip for you. On the expert setting there is no help.
+
+THE NEIGHBOURHOOD IS AFTER YOU
+An angry uncle runs after you, an auntie throws her slipper and a street dog gives chase. Get away for points. Get caught and you lose gears.
 
 MAPS
 • Balat: colourful streets, stairs and the shore of the Golden Horn in Istanbul.
@@ -20,7 +24,7 @@ Backflips, front flips, 360s, barspins, tailwhips and poses you hold in the air.
 
 GARAGE
 • Four riders, each with a different feel.
-• A downhill bike with a dual-crown fork, in different paint jobs.
+• Two downhill bikes with dual-crown forks: a carbon race bike and a high-pivot park bike. Ten paint jobs.
 • Helmets, goggles, jerseys, gloves, chest, knee and elbow protectors, each in many colours.
 • New parts are unlocked with gears you collect on the trails. Gears are not sold for money.
 
@@ -33,6 +37,6 @@ PLAIN FACTS
 
 Every trail has three goals: score, time and gears. Can you get all three in one run?
 
-The menus and tips are in Turkish. You ride with symbols and three buttons.
+The menus and tips are in Turkish. You ride with one stick and one button.
 
 Before you try anything like this on a real bike, wear a helmet and learn from someone who knows how.

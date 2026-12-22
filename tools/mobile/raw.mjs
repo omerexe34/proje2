@@ -17,7 +17,7 @@ const { server, port } = await startServer(0), b = await chromium.launch(); let 
 for (const s of SHOTS) { if (a.only && !a.only.split(',').includes(s.n)) continue; for (const k of (a.shapes || 'phone,iphone,ipad').split(',')) {
   const S = SHAPES[k], c = await b.newContext({ viewport: { width: S.w, height: S.h }, deviceScaleFactor: S.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', (e) => { bad++; console.log('ERROR', e.message); });
   try {
-    await p.addInitScript((rider) => localStorage.setItem('dik-inis-v1', JSON.stringify({ gears: 640, look: { rider }, set: { quality: 'high' }, taught: { jump: 9, flipB: 9, flipF: 9, trick: 9, crazy: 9, steer: 9 } })), s.rider);
+    await p.addInitScript((rider) => localStorage.setItem('dik-inis-v1', JSON.stringify({ gears: 640, look: { rider }, set: { quality: 'high' }, taught: { jump: 9, flipB: 9, flipF: 9, trick: 9, crazy: 9, steer: 9, transfer: 9, fast: 9, dayi: 9 } })), s.rider);
     await p.goto(`http://127.0.0.1:${port}/index.html${s.level ? '?level=' + s.level : ''}`); await p.waitForFunction('window.__game && (__game.state==="menu" || __game.failed)', null, { timeout: 90000 }); let info = '';
     if (s.garage) { await p.evaluate(() => __game.garage()); await p.waitForTimeout(3500); }
     else {

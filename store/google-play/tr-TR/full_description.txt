@@ -1,11 +1,15 @@
 Yokuş dik, sokak dar, önünde kırk basamak var. Bırak freni.
 
-Dik İniş, telefonu dik tutarak oynanan üç boyutlu bir downhill ve freeride bisiklet oyunu. Sürücüyü arkadan ve yukarıdan görürsün, bütün yokuş önünde uzanır. Bisiklet kendi pedal çevirir. Sen ne zaman zıplayacağına, havada ne yapacağına ve nasıl ineceğine karar verirsin.
+Dik İniş, telefonu dik tutarak oynanan üç boyutlu bir downhill ve freeride bisiklet oyunu. Sürücünün tam arkasındasın, bütün yokuş önünde uzanır. Nereden gideceğine, ne zaman zıplayacağına, havada ne yapacağına ve nasıl ineceğine sen karar verirsin.
 
-ÜÇ DÜĞME YETER
-• Zıpla: basılı tut, rampanın ucunda bırak. Aynı düğme havada hareket yapar.
-• Sol ve sağ: yerde yana kayarsın, havada geri ve ileri takla atarsın.
-Kolay seviyede oyun sana yardım eder. Usta seviyesinde yardım yok.
+KONTROL SENDE
+• Sol başparmak: yön, hızlı pedal ve fren. Havada geri ve ileri takla.
+• Sağ başparmak: basılı tut, bırakınca zıpla. Havada hareketini seç.
+• Merdivende yana kır: duvarın üstüne ya da dama transfer at.
+Yardımlı ayarda oyun pedal çevirir ve taklayı senin için bitirir. Usta ayarında yardım yok.
+
+MAHALLE PEŞİNDE
+Dayı "Dur!" diye koşar, Teyze terlik fırlatır, sokak köpeği peşine takılır. Kaçarsan puan alırsın, yakalanırsan dişlilerin gider.
 
 HARİTALAR
 • Balat: renkli sokaklar, merdivenler ve Haliç kıyısı.
@@ -20,7 +24,7 @@ Geri takla, ileri takla, 360, barspin, tailwhip ve havada tutulan pozlar. Hepsin
 
 GARAJ
 • Her birinin sürüşü farklı dört sürücü.
-• Çift taçlı maşası olan downhill bisikleti, farklı boyalarla.
+• Çift tablalı maşalı iki downhill bisikleti: karbon gövdeli Yarış ve yüksek pivotlu Park. On boya.
 • Kasklar, gözlükler, formalar, eldivenler, göğüslük, dizlik ve dirseklik. Her parça için birçok renk.
 • Yeni parçalar parkurda topladığın dişlilerle açılır. Dişliler parayla satılmaz.
 

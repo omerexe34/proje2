@@ -3,7 +3,7 @@
 Dik İniş eksiksiz, kendi içinde tamamlanmış bir oyundur.
 
 NEDİR
-Dik ekranda, sürücünün arkasından ve yukarısından görülen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
+Dik ekranda, sürücünün arkasından görülen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
 
 HESAP YOK
 Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz ulaşılır.
@@ -11,16 +11,16 @@ Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz 
 ÇEVRİMDIŞI
 Bütün kod, modeller, dokular, sesler ve müzik uygulamanın içindedir. Oyun kod ya da içerik indirmez, web sayfası yüklemez. Uçak modunda denenebilir. Görüntü, sistemin web görünümünde (WKWebView) WebGL ile o anda çizilir.
 
-NASIL OYNANIR (dik ekran, üç dokunmatik düğme)
-1. İlk parkur için "Sür" düğmesine dokun. Bisiklet kendi pedal çevirir.
-2. Sağdaki "ZIPLA": basılı tut, rampanın ucunda bırak. Havada aynı düğmenin adı "HAREKET" olur ve hareket yapar.
-3. Soldaki iki ok yerdeyken: sola ve sağa kayar, dişlileri toplar.
-4. Aynı iki düğme havadayken: geri takla ve ileri takla.
+NASIL OYNANIR (dik ekran, iki başparmak)
+1. İlk parkur için "Sür" düğmesine dokun.
+2. Sol çubuk yerdeyken: sola ve sağa yön, yukarı hızlı pedal, aşağı fren.
+3. Sağdaki "ZIPLA": basılı tut, bırakınca zıplar. Havada aynı düğmenin adı "HAREKET" olur: dokun ya da dört yönden birine kaydır.
+4. Sol çubuk havadayken: aşağı geri takla, yukarı ileri takla, bırakınca dönüş durur.
+"Yardımlı" ayarında bisiklet kendi pedal çevirir, taklalar kendiliğinden biter. Bir parkurun tamamını görmenin en kolay yolu budur.
 Düşen sürücü biraz sonra yeniden bisikletin üstündedir.
 
 AÇILAN ŞEYLER
 Her parkurda üç hedef vardır (puan, süre, dişliler); her biri bir yıldız verir. Yıldızlar yeni parkurları, dişliler garajdaki kask, giysi ve boyaları açar.
-[YAZ: İnceleyenin bütün haritaları hemen görebileceği bir yol varsa buraya yaz. Yoksa bu satırı sil.]
 
 SATIN ALMA, REKLAM, VERİ YOK
 Uygulama içi satın alma, reklam, analiz aracı ve veri toplayan üçüncü taraf kodu yoktur. Dişliler satın alınamaz. İlerleme yalnız cihazda saklanır.
@@ -28,6 +28,6 @@ Uygulama içi satın alma, reklam, analiz aracı ve veri toplayan üçüncü tar
 İÇERİK
 Sürücü düşebilir. Düşmeler kan ve yaralanma göstermez, sürücü yeniden kalkar.
 
-Arayüz Türkçedir. Ayarlar "Ayarlar", yardım "Nasıl oynanır" altındadır.
+Arayüz Türkçedir. Ayarlar ve gizlilik yazısı "Ayarlar", yardım "Nasıl oynanır" altındadır.
 
 İletişim: [E-POSTA]
