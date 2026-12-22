@@ -148,8 +148,8 @@ Players mix equipment in the garage: every hard item comes in several types and 
 * `assets/models/gear_head.glb`: helmets and goggles. Every top-level node is one item, geometry in place around the origin = the rider's `headCenter`
   (centre of the helmet), game axes (X forward, Y up, Z right). The skull it must cover: an ellipsoid of about 0.200 m (long) × 0.155 m (wide) × 0.235 m (crown to chin), its centre 0.01 m
   below and behind the origin; neck leaves downwards and slightly backwards, radius 0.06 m.
-  Nodes: `helmet_<id>`, `goggles_<id>` (frame, foam, lens), `strap_<helmetId>` (goggle strap running around that helmet's shell), `gaiter` (head + neck in a fabric neck gaiter
-  pulled over nose and mouth, worn with open helmets by riders whose model has no face).
+  Nodes: `helmet_<id>`, `goggles_<id>` (frame, foam, lens), `strap_<helmetId>` (goggle strap running around that helmet's shell), `face_<rider>` and
+  `ears_<rider>` (ears show with the open helmets only). Helmets: yaris enduro hafif retro pist karbon. No words on gear; the only mark is the small stepped bolt.
 * `assets/models/gear_body.glb`: chest protectors, neck brace, knee, shin and elbow guards, hip pack; one node per item (`_R` / `_L` pairs), geometry in place on the hero rider "Kaan" in his rest pose;
   each item follows exactly one bone (node name prefix: `chest_…` → chest, `neck_…` → chest, `knee_…` → shin, `elbow_…` → foreArm, `pack_…` → spine1).
 * Recolourable parts use `PAINT_Helmet`, `PAINT_Goggles`, `PAINT_Chest`, `PAINT_Pads` … with mask textures (section 3), lenses `M_Lens`.
