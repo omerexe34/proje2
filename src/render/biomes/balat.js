@@ -17,7 +17,7 @@ export default {
     const T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2;
     // houses in rows with gaps, where the view opens and side walls show
     while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FRONT, tints: PAINT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
-    w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PAINT, z: -25, step: -3.6 });
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PAINT, z: -25, step: -3.6 })) e.plain = true;
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { list: BACK, tints: PAINT });
     // race dressing

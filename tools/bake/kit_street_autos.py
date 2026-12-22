@@ -145,7 +145,6 @@ def saloon(name='car_saloon', taxi=False, seed=21):
         with b.at(x=0.05, z=z - 0.005): beam(b, (0, -0.52, 0.018), (0, 0.52, 0.018), 0.07, 0.022, m.black); rbox(b, -0.055, 0.055, -0.24, 0.24, 0.035, 0.185, sd, 0.02)
         for x, a in ((-0.056, True), (0.056, False)):
             q = [(x + 0.05, -0.215, z + 0.048), (x + 0.05, 0.215, z + 0.048), (x + 0.05, 0.215, z + 0.165), (x + 0.05, -0.215, z + 0.165)]; b.face(q[::-1] if a else q, sg, ([(1, 0), (0, 0), (0, 1), (1, 1)][::-1] if a else [(0, 0), (1, 0), (1, 1), (0, 1)]))
-        q = [(-0.004, -0.241, z + 0.05), (0.104, -0.241, z + 0.05), (0.104, -0.241, z + 0.165), (-0.004, -0.241, z + 0.165)]; b.quad(*q, P.plain('taxiend', '#1a1a1c', 0.4))
     else: rack(b, m, house, z1, seed)
     for x, st in ((xf, 8), (xr, 0)): wheel(b, x, -0.735, r, 0.165, m, 'cap', st, rimdisc('rim_saloon', '#c8c6bd', 0))
     b.extras = dict(kind='vehicle', wheels=[xf, xr], front='left'); return b

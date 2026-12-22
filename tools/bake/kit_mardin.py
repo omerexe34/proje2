@@ -13,6 +13,7 @@ import kit_mardin_props as G  # noqa: E402
 from atlas import visibility  # noqa: E402
 from bake import ROOT, bake, bake_many, save_kit, show  # noqa: E402
 import kit_mardin_left as W  # noqa: E402
+import kit_mardin_green as GR  # noqa: E402
 from kit_mardin_parts import *  # noqa: E402,F401,F403
 from kit_mardin_parts import BASE, BL, BOUG, BMASS, C, H, K, LOOK, MB, OLD, S, arch_pts, lin, nseg, pointed_arch, rand  # noqa: E402
 
@@ -33,7 +34,7 @@ def left_windows(b, x, y1, y0, holes, k, y=0, ring=True):
 
 def left_twin(b, D, g, h, zt, k):
     with W.side(b, 0, D):
-        L = [twin(b, 3.35, 4.72, 1.95, 2.10, 0, k, frame='rope', fw=0.13), arched(b, 5.05, 1.35, 0.80, 1.40, 0, k), W.niche(b, 2.65, 0.05, 1.75, 2.75, k)]
+        L = [twin(b, 3.35, 4.72, 1.95, 2.10, 0, k, frame='rope', fw=0.13), arched(b, 5.05, 1.35, 0.80, 1.40, 0, k), stacked_wood(b, 2.65, 0.05, 1.75, 2.75, k, pointed_arch)]
         string(b, 0, D, 0, g - 0.22, k, None, right=False); W.edge(b, D, zt, k); wall_parapet(b, 0.1, D - 0.35, 0.02, h - 0.01, k, 0.50); W.chimney(b, 0.95, 1.15, 4.55, h, k); W.spout(b, 2.75, h - 0.42, k)
         caper(b, 2.55, 6.35, 0.9, 31); jar(b, 4.85, -0.30, 0, k, 0.9); clay_pot(b, 5.55, -0.20, 1.35, k, 0.8, 0); W.meter(b, 6.02, 1.55, k, g - 0.25); W.wash_line(b, 3.05, 5.75, 4.55, k, 21)
     return W.turn(L, D)
@@ -120,7 +121,7 @@ def house_terrace(lit=0.35):
 
 def left_iwan(b, D, h, zc, k):
     with W.side(b, 0, D):
-        L = [W.niche(b, 2.35, 0.05, 1.95, 3.05, k), arched(b, 5.45, 1.35, 0.72, 1.45, 0, k), arched(b, 0.70, 1.55, 0.72, 1.45, 0, k), arched(b, 0.85, 5.00, 0.85, 1.85, 0, k, ring='zig', grille=False)]; W.oriel(b, 2.45, 2.55, 4.75, 2.85, k); W.edge(b, D, zc, k); wall_parapet(b, 0.1, D - 0.35, 0.02, h - 0.01, k, 0.45)
+        L = [wall_fountain(b, 2.35, 0.05, 1.95, 3.05, 0, k), arched(b, 5.45, 1.35, 0.72, 1.45, 0, k), arched(b, 0.70, 1.55, 0.72, 1.45, 0, k), arched(b, 0.85, 5.00, 0.85, 1.85, 0, k, ring='zig', grille=False)]; W.oriel(b, 2.45, 2.55, 4.75, 2.85, k); W.edge(b, D, zc, k); wall_parapet(b, 0.1, D - 0.35, 0.02, h - 0.01, k, 0.45)
         string(b, 0, 2.30, 0, 4.15, k, 'rope', 0.13, right=False); string(b, 5.15, D, 0, 4.15, k, 'rope', 0.13, left=False, right=False); W.spout(b, 1.95, h - 0.62, k); W.spout(b, 5.85, h - 0.62, k); lantern(b, 5.05, 0, 3.05, k); jar(b, 4.85, -0.34, 0, k, 1.05); jar(b, 4.42, -0.26, 0, k, 0.7); vine(b, [(6.55, -0.10, 0), (6.50, -0.10, 2.2), (6.35, -0.10, 4.4), (6.55, -0.10, 6.2)], k, 120, 0.2, 0.13, 0, 0.04, 34, start=0.12, rib=0.26)
     return W.turn(L, D)
 
@@ -319,7 +320,7 @@ def house_round(lit=0.35):
 
 def left_tall(b, D, h, zc, k):
     with W.side(b, 0, D):
-        L = [arched(b, 5.75, 4.95, 0.75, 1.80, 0, k, ring='rope', grille=False, open_shut=k.shut), arched(b, 0.95, 4.95, 0.75, 1.80, 0, k, ring='rope', closed=True), twin(b, 1.05, 8.85, 1.85, 2.05, 0, k, arch_pts, frame='net', fw=0.13), twin(b, 4.55, 8.85, 1.85, 2.05, 0, k, arch_pts, frame='net', fw=0.13), arched(b, 0.95, 1.40, 0.90, 1.60, 0, k, ring='rope'), W.niche(b, 2.65, 0.05, 1.95, 2.95, k), arched(b, 5.45, 1.40, 0.90, 1.60, 0, k, ring='rope')]
+        L = [arched(b, 5.75, 4.95, 0.75, 1.80, 0, k, ring='rope', grille=False, open_shut=k.shut), arched(b, 0.95, 4.95, 0.75, 1.80, 0, k, ring='rope', closed=True), twin(b, 1.05, 8.85, 1.85, 2.05, 0, k, arch_pts, frame='net', fw=0.13), twin(b, 4.55, 8.85, 1.85, 2.05, 0, k, arch_pts, frame='net', fw=0.13), arched(b, 0.95, 1.40, 0.90, 1.60, 0, k, ring='rope'), plank_door(b, 2.65, 0.05, 1.75, 2.85, 0, k, paint('#4a7f96', None, 0.45), pointed_arch, None, 0.30, 0.26), arched(b, 5.45, 1.40, 0.90, 1.60, 0, k, ring='rope')]
         string(b, 0, D, 0, 4.10, k, 'vine', 0.24, 0.06, right=False); string(b, 0, D, 0, 8.10, k, 'braid', 0.18, right=False); W.oriel(b, 2.40, 2.55, 4.75, 2.75, k, 0.62, frame='palm'); W.edge(b, D, zc, k, 0.28); wall_parapet(b, 0.1, D - 0.3, 0.02, h - 0.01, k, 0.50); quoins(b, D, 0, 0.42, 4.05, k, -1); b.box(0, D, -0.05, 0, BASE, 0.40, k.big, 'b')
         W.spout(b, 3.70, h - 0.62, k); clay_pot(b, 4.95, -0.30, 0, k, 1.25, 1); jar(b, 2.35, -0.32, 0, k, 1.0); lantern(b, 4.98, 0, 2.95, k)
     return W.turn(L, D)
@@ -407,7 +408,9 @@ def terrace_12(lit=0.4):
     # behind the parapet: gallery left, domed room right, washing between
     g1 = 5.9; hs = [arcade(b, 0.55, g1 - 0.55, 0.0, 1.95, 3.15, 2.6, k, 3)]; ih = [(2.45, 3.45, 0.0, 2.05, 0, None, 0.2), (0.9, 1.7, 0.8, 2.0, 0.40, arch_pts, 0.2), (4.2, 5.0, 0.8, 2.0, 0.40, arch_pts, 0.2)]; room(b, 0.30, g1 - 0.30, 2.94, 4.5, 0.0, 3.15, k, ih, k.wall); b.quad((0.55, 2.6, 0.004), (g1 - 0.55, 2.6, 0.004), (g1 - 0.55, 2.94, 0.004), (0.55, 2.94, 0.004), k.flag); leaves(b, 2.45, 3.45, 0, 2.05, 4.64, k)
     for x in (0.9, 4.2): lights(b, x, x + 0.8, 0.8, 1.6, 4.65, k, 0.40, arch_pts, rnd=0.1 if x < 2 else 0.4)
-    zc = crown(b, 0, g1, 2.6, 3.15, k, 'braid', 0.18, 0.20); block(b, 0, g1, 2.6, 5.4, 0, 3.45, k, hs); lace(b, 0, g1, 2.62, zc - 0.01, k, 'arch', 0.60, posts=2.9, finial=False); hang_lamp(b, 2.95, 3.5, 3.15, k, '#ffb861', 1.3, 0.6, 3.2)
+    zc = crown(b, 0, g1, 2.6, 3.15, k, 'braid', 0.18, 0.20); 
+    with W.side(b, 0, 5.4): L = [arched(b, 0.95, 0.95, 0.90, 1.65, 0, k, arch_pts, grille=False, open_shut=k.shut)]; W.edge(b, 2.8, zc, k, 0.20); lace(b, 0, 2.8, 0.02, zc - 0.01, k, 'arch', 0.60, posts=1.4, finial=False); W.spout(b, 2.35, 2.55, k, 0.45); jar(b, 2.35, -0.28, 0, k, 0.62); tin_pot(b, 1.40, -0.05, 0.95, k, 2, 0.8, 0)
+    block(b, 0, g1, 2.6, 5.4, 0, zc - 0.12, k, hs, W.turn(L, 2.8)); lace(b, 0, g1, 2.62, zc - 0.01, k, 'arch', 0.60, posts=2.9, finial=False); hang_lamp(b, 2.95, 3.5, 3.15, k, '#ffb861', 1.3, 0.6, 3.2)
     cushion(b, 1.35, 3.95, 0.40, 1.3, 0.7, 0.13, BL.setdefault('divan', S.cloth('divan', '#9c2f2a', '#e8c98a', 'band')), n=3); b.box(0.68, 2.02, 3.58, 4.32, 0, 0.40, k.smooth, 'bu'); jar(b, 5.0, 3.6, 0, k, 0.9)
     x2 = 9.35; rh = [twin(b, 9.85, 0.75, 1.55, 1.55, 3.0, k, arch_pts, frame='net', fw=0.12, hooded=False)]; zd = crown(b, x2, w, 3.0, 2.60, k, None, 0, 0.18); block(b, x2, w, 3.0, 5.4, 0, 2.95, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); left_windows(b, x2, 5.4, 3.0, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)], k); wall_parapet(b, x2, w, 3.02, zd - 0.01, k, 0.24); dome(b, 10.65, 4.3, 2.95, 1.15, k, 0.9); laundry(b, (5.95, 3.1, 1.95), (9.3, 3.1, 1.95), k, 17); laundry(b, (5.95, 4.2, 2.0), (9.3, 4.2, 2.0), k, 4); tank(b, 8.2, 4.95, 0, k, True)
     hang_rug(b, 1.35, 2.25, 1.185, 0.80, k, 1, 0.74, sway=0.10); hang_rug(b, 8.6, 9.5, 1.185, 0.80, k, 4, 0.74, sway=0.10); jar(b, 9.0, 2.55, 0, k, 0.85); clay_pot(b, 6.35, 2.2, 0, k, 1.2, 1); clay_pot(b, 11.6, 2.5, 0, k, 1.1, 0)
@@ -547,17 +550,13 @@ def retaining_c():
 
 
 def garden_wall():
-    """Garden wall 6 m long with an arched gate; a pomegranate and a bougainvillea look over the top."""
+    """Garden wall 6 m long with an arched gate; a bougainvillea hangs over the top (put a pomegranate_tree behind it)."""
     b = MB('garden_wall', 44); k = K(44, 'old', '#4f7d5c', age=0.6); L, h = 6.0, 2.35; g = plank_door(b, 3.05, 0.12, 1.45, 2.20, -0.10, k, paint('#3f7a6a', None, 0.45), arch_pts, None, 0.38, 0.24, wicket=False); x0, x1, zt = 2.62, 4.93, 2.95; b.awall(x0, x1, BASE, zt, -0.10, [g], k.wall, 0.38, k.smooth); block_sides(b, x0, x1, -0.10, 0.42, BASE, zt, k, side=k.wall); b.quad((x0, -0.1, zt), (x1, -0.1, zt), (x1, 0.42, zt), (x0, 0.42, zt), k.smooth); b.cornice(x0, x1, -0.10, zt - 0.05, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.12, 0.14), (0.12, 0.22), (-0.1, 0.25)], k.trim); b.box(x0 - 0.02, x1 + 0.02, -0.06, 0.42, zt - 0.02, zt + 0.17, k.trim, 'bu'); b.prism([(x0 - 0.02, zt + 0.17), (x1 + 0.02, zt + 0.17), ((x0 + x1) / 2, zt + 0.62)], -0.06, 0.42, k.wall); b.sweep([(x0 - 0.04, zt + 0.15), ((x0 + x1) / 2, zt + 0.63), (x1 + 0.04, zt + 0.15)], [(-0.02, 0), (-0.02, 0.08), (0.06, 0.10), (0.08, 0.0), (0.08, -0.46)], -0.06, k.trim); round_win(b, (x0 + x1) / 2, zt + 0.33, 0.15, -0.06, k, 'star')
     for a, c in ((0.0, x0), (x1, L)):
         b.awall(a, c, BASE, h - 0.10, 0.0, [], k.wall); n = max(1, int(round((c - a) / 0.72)))
         for i in range(n): u, v = a + (c - a) * i / n, a + (c - a) * (i + 1) / n; b.prism([(-0.09, h - 0.12), (0.41, h - 0.12), (0.41, h - 0.04), (0.16, h + 0.07), (-0.09, h - 0.04)], u + 0.004, v - 0.004, k.trim, 'x')
     b.quad((0, 0.32, BASE), (0, 0, BASE), (0, 0, h - 0.1), (0, 0.32, h - 0.1), k.wall); b.quad((L, 0, BASE), (L, 0.32, BASE), (L, 0.32, h - 0.1), (L, 0, h - 0.1), k.wall); lantern(b, 2.86, -0.10, 2.35, k, 0.9); b.box(-0.0, x0, -0.05, 0, BASE, 0.35, k.big, 'blr'); b.box(x1, L, -0.05, 0, BASE, 0.35, k.big, 'blr')
-    vine(b, [(1.95, 0.35, 1.8), (1.75, 0.10, 2.5), (1.15, -0.10, 2.35), (0.95, -0.14, 1.55)], k, 170, size=0.10, r0=0.03, seed=15, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.36, mm=BMASS); clay_pot(b, 5.45, -0.30, 0, k, 1.25, 0); jar(b, 2.30, -0.34, 0, k, 0.9); fr = BL.setdefault('narleaf', S.leaf('narleaf', '#4a7030', '#86a845', 21, dead=0.03)); gm = BL.setdefault('narmass', leafmass('narmass', ('#3f6428', '#557a34', '#6f9440', '#4a6e2c', '#7d9c48'), 0.075, 7)); r = np.random.default_rng(8)
-    for x, y, z, s_ in ((5.25, 0.75, 2.75, 0.55), (5.75, 0.8, 3.15, 0.50), (4.95, 0.9, 3.45, 0.55), (5.45, 0.85, 3.85, 0.45)): b.blob(x, y, z, s_, s_ * 0.8, s_ * 0.72, gm, int(z * 10), 0.4, 9, 6)
-    with b.moving(wind=0.2):
-        for i in range(170): q = (5.35 + r.normal(0, 0.42), 0.35 + 0.35 * r.random(), 3.25 + r.normal(0, 0.45)); vine_leaf(b, q, (r.normal(0, 0.8), -0.4, -0.5 - 0.5 * r.random()), 0.11 * (0.8 + 0.5 * r.random()), fr)
-    for x, z in ((5.15, 2.62), (5.62, 2.95), (4.92, 3.22), (5.35, 3.45), (5.85, 3.55)): fruit(b, x, 0.22, z, 0.075, k)
+    vine(b, [(1.95, 0.35, 1.8), (1.75, 0.10, 2.5), (1.15, -0.10, 2.35), (0.95, -0.14, 1.55)], k, 170, size=0.10, r0=0.03, seed=15, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.36, mm=BMASS); clay_pot(b, 5.45, -0.30, 0, k, 1.25, 0); jar(b, 2.30, -0.34, 0, k, 0.9)
     b.extras = dict(kind='wall', wall=L, door=3.78); return b
 
 
@@ -572,8 +571,8 @@ def stair_wall():
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
 SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 1024)}
-SETS = {'garden': ((1024, 1024), {n: G.PROPS[n] for n in ('olive_tree', 'pomegranate_tree', 'vine_pergola', 'stone_fountain')}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
-        'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far})}
+SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
+        'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far})}
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
@@ -589,7 +588,7 @@ BK.visibility = VIS                                                    # finer t
 
 def weight(d):
     """Detail per triangle: carved work more, far right walls, roofs and deep foundations less."""
-    k = np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]; Z = d.V[d.tri][:, :, 2].mean(1); big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.where((d.fn[:, 0] > 0.8) & big, k * 0.6, k); k = np.where((d.fn[:, 0] < -0.8) & big, k * 1.9, k); k = np.where((d.fn[:, 2] > 0.8) & big & (Z > 3), k * 0.6, k); return np.where((Z < (-5.0 if d.extras.get('kind') == 'roof' else -0.15)) & big, k * 0.75, k)
+    k = np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]; Z = d.V[d.tri][:, :, 2].mean(1); big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.where((d.fn[:, 0] > 0.8) & big, k * 0.6, k); k = np.where((d.fn[:, 0] < -0.8) & big, k * 1.9, k); k = np.where((d.fn[:, 2] > 0.8) & big & (Z > 3), k * 0.6, k); roof = d.extras.get('kind') == 'roof'; return np.where(big & (Z < (-5.0 if roof else -1.3)), k * (0.75 if roof else 0.42), k)
 
 
 def calm(rgba):
@@ -618,7 +617,8 @@ def main():
         if j not in jobs: jobs.append(j)
     for n in jobs if not q.pack else ():
         t = time.time()
-        if n in SETS: (W, H_), fs = SETS[n]; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight, **far, **o); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
+        if n == 'garden': r = GR.bake_trees(LOOK, 1024 // d, 1024 // d, **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
+        elif n in SETS: (W, H_), fs = SETS[n]; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight, **far, **o); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
         else: W, H_ = SIZE.get(n, (1024, 1024)); m = MODELS[n]().mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, **o)]; r[0].atlas = 'mardin_' + n
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r
         if q.cache: save_cache(q.cache, r)

@@ -12,7 +12,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
-    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/' }); this.placer = new Placer(this.scene); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
+    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err }); this.placer = new Placer(this.scene); if (biome.near) this.placer.near = biome.near; this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
   }
   // Height of the street at x; in front of it everything drops away
   H(x, z = 0) { const h = this.track.street(x); return z > 2.1 ? h - 9 : h; }

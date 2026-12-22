@@ -275,9 +275,14 @@ def ogee(a, b, z, h, n=10):
 
 
 class MB(B):
+    def box(s, x0, x1, y0, y1, z0, z1, mat, skip='', bev=0.0):
+        """Like B.box; the foot of a house is cut 1.1 m below the street, so that only its visible part gets a sharp picture."""
+        if z0 <= BASE + 1e-6 and -0.6 < z1 < 1.0 and not bev: super().box(x0, x1, y0, y1, z0, -1.1, mat, skip); super().box(x0, x1, y0, y1, -1.1, z1, mat, skip)
+        else: super().box(x0, x1, y0, y1, z0, z1, mat, skip, bev)
+
     def awall(s, x0, x1, z0, z1, y, holes, mat, depth=0.35, reveal=None, top=None, n=None):
         """Front wall in the plane y. holes: (xa, xb, za, zb[, rise[, arch function[, depth]]]). top: points of a stepped or curved upper edge."""
-        reveal_ = reveal; xs = sorted({x0, x1, *[h[0] for h in holes], *[h[1] for h in holes]}); zs = sorted({z0, z1, *[h[2] for h in holes], *[h[3] for h in holes]} | ({0.0} if z0 < 0 < z1 else set())); xs = [v for v in xs if x0 <= v <= x1]; zs = [v for v in zs if z0 <= v <= z1]; ny = len(zs) - 1
+        reveal_ = reveal; xs = sorted({x0, x1, *[h[0] for h in holes], *[h[1] for h in holes]}); zs = sorted({z0, z1, *[h[2] for h in holes], *[h[3] for h in holes]} | ({0.0} if z0 < 0 < z1 else set()) | ({-1.1} if z0 == BASE and z1 > 0 else set())); xs = [v for v in xs if x0 <= v <= x1]; zs = [v for v in zs if z0 <= v <= z1]; ny = len(zs) - 1
         free = [[not any(h[0] - 1e-6 < (xs[i] + xs[i + 1]) / 2 < h[1] and h[2] < (zs[j] + zs[j + 1]) / 2 < h[3] for h in holes) for j in range(ny)] for i in range(len(xs) - 1)]; used = [[False] * ny for _ in free]
         for j in range(ny):                                                   # sideways first; upwards only while the run keeps its width (no slivers)
             for i in range(len(free)):
@@ -756,13 +761,13 @@ def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wi
     if stem: b.tube([at(t) + r.normal(0, 0.012, 3) for t in T], [r0 * (1 - 0.6 * t) for t in T], k.pole, 5)
     for i in range(mass): c = at(start + (1 - start) * (i + 0.2 + 0.6 * r.random()) / mass) + r.normal(0, spread_ * 0.35, 3) * np.array([1, 0.15, 0.8]); g = 0.75 + 0.5 * r.random(); b.blob(c[0], c[1] + 0.02, c[2], mr[0] * g, mr[1] * g, mr[2] * g, mm or VMASS, int(r.integers(1000)), 0.45, 7, 5)
     if rib:
-        o = np.asarray(out, float); nv = max(4, int(L[-1] * (1 - start) / 0.17)); g = np.linspace(0, 1, nv + 1); ends = np.clip(np.minimum(g, 1 - g) / 0.07, 0.12, 1) ** 0.6; hw = [rib * ends * (0.50 + 0.75 * _wave(g * L[-1], 0.55, r)) for _ in range(2)]; dp = 0.5 * rib * (0.75 + 0.5 * _wave(g * L[-1], 0.4, r)) * ends; J = r.uniform(-1, 1, (nv + 1, 7)); side = lambda t: _unit(np.cross(_unit(at(min(1, t + 0.02)) - at(max(0, t - 0.02))), o))
+        o = np.asarray(out, float); nv = max(4, int(L[-1] * (1 - start) / 0.17)); g = np.linspace(0, 1, nv + 1); ends = np.clip(np.minimum(g, 1 - g) / 0.07, 0.12, 1) ** 0.6; hw = [rib * ends * (0.30 + 1.15 * _wave(g * L[-1], 0.48, r)) for _ in range(2)]; wob = rib * 1.1 * ends * (_wave(g * L[-1], 0.8, np.random.default_rng(seed + 77)) - 0.5); dp = 0.5 * rib * (0.75 + 0.5 * _wave(g * L[-1], 0.4, r)) * ends; J = r.uniform(-1, 1, (nv + 1, 7)); side = lambda t: _unit(np.cross(_unit(at(min(1, t + 0.02)) - at(max(0, t - 0.02))), o))
 
-        def body(u, v): j = int(round(v * nv)); i = int(round(u * 6)); x = 2 * u - 1; t = start + (1 - start) * v; w = hw[0 if x < 0 else 1][j]; return tuple(at(t) + side(t) * (x * w * (1 + 0.16 * J[j, i])) + o * (dp[j] * (1 - x * x) ** 0.6 * (1 + 0.35 * J[j, i]) + 0.012) + np.array([0, 0, 0.03 * J[j, 6 - i]]))
+        def body(u, v): j = int(round(v * nv)); i = int(round(u * 6)); x = 2 * u - 1; t = start + (1 - start) * v; w = hw[0 if x < 0 else 1][j]; return tuple(at(t) + side(t) * (x * w * (1 + 0.16 * J[j, i]) + wob[j]) + o * (dp[j] * (1 - x * x) ** 0.6 * (1 + 0.35 * J[j, i]) + 0.012) + np.array([0, 0, 0.03 * J[j, 6 - i]]))
         b.sheet(body, 6, nv, mm or VMASS)
     with b.moving(wind=wind):
         for i in range(n if rib else 0):
-            v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * x * w + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
+            v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * (x * w + float(np.interp(v, g, wob))) + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
         for i in range(0 if rib else n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
         for i in range(grapes): c = at(start + (1 - start) * (0.15 + 0.85 * r.random())) + np.array([r.normal(0, spread_ * 0.6), -0.12 - 0.1 * r.random(), -0.12 - 0.16 * r.random()]); bunch(b, c, 0.85 + 0.4 * r.random(), GRAPE[int(r.random() < 0.4)], r)
 
@@ -820,8 +825,31 @@ def lamp_glass(color):
 
 def hang_lamp(b, x, y, z, k, color='#ffb14a', s=1.0, drop=0.5, power=1.2, n=8, metal_=None):
     """Lantern on a chain (z: hook): copper cap and foot, a belly of coloured glass between ribs, a tassel."""
-    m = metal_ or k.copper; g = lamp_glass(color); b.tube([(x, y, z), (x, y, z - drop)], 0.006, k.iron, 3); Z = z - drop; r = 0.115 * s; b.lathe([(0.0, 0.0), (0.028 * s, -0.045 * s), (r * 0.66, -0.09 * s)][::-1], m, n, x, y, Z); prof = [(r * 0.45, -0.34 * s), (r * 0.85, -0.28 * s), (r * 1.0, -0.20 * s), (r * 0.88, -0.13 * s), (r * 0.62, -0.09 * s)]; b.lathe(prof, g, n, x, y, Z); b.lathe([(0, -0.42 * s), (0.02 * s, -0.375 * s), (r * 0.50, -0.335 * s)], m, n, x, y, Z)
+    m = metal_ or k.copper; g = lamp_glass(color) if isinstance(color, str) else color; color = color if isinstance(color, str) else '#ffb861'; b.tube([(x, y, z), (x, y, z - drop)], 0.006, k.iron, 3); Z = z - drop; r = 0.115 * s; b.lathe([(0.0, 0.0), (0.028 * s, -0.045 * s), (r * 0.66, -0.09 * s)][::-1], m, n, x, y, Z); prof = [(r * 0.45, -0.34 * s), (r * 0.85, -0.28 * s), (r * 1.0, -0.20 * s), (r * 0.88, -0.13 * s), (r * 0.62, -0.09 * s)]; b.lathe(prof, g, n, x, y, Z); b.lathe([(0, -0.42 * s), (0.02 * s, -0.375 * s), (r * 0.50, -0.335 * s)], m, n, x, y, Z)
     if power: b.light(x, y, Z - 0.22 * s, color, power, 0.06)
+
+
+def mosaic(color, seed=0):
+    """Lamp of coloured glass tesserae: rings of small panes in one colour family, some amber ones, dark joints of metal between them."""
+    key = 'mos' + color.lstrip('#')
+    if key in GLOW: return GLOW[key]
+    c0 = C(color); warm = C('#ffb347'); dk = C('#3a2414')
+
+    def f(q):
+        v = q.uv[:, 1]; w, e, r, _ = cells(q.P, 0.026, 0.55, 7 + seed); k = step(e, 0.0012, 0.0030); r2 = rand((r * 9973).astype(int), seed=3); hot = 0.45 + 0.85 * np.exp(-((v - 0.5) / 0.38) ** 2); c = sc(c0, (0.45 + 1.0 * r2)); c = np.where((r > 0.80)[:, None], warm * 1.05, c); c = np.where((r < 0.10)[:, None], C('#f6ead0') * 0.8, c); c = sc(c, hot); return dict(c=mix(np.broadcast_to(dk, (q.n, 3)), c * 0.6, k), h=0.003 * k, rough=0.18, emit=sc(c * 0.95, k))
+    GLOW[key] = Mat(key, f, avg=c0 * 0.8, rough=0.2, spec=0.9); return GLOW[key]
+
+
+def stacked_wood(b, u, z, w, h, k, fn=arch_pts, d=0.30):
+    """Arched recess full of firewood. → hole"""
+    def f(q):
+        s = 5; x, y = q.uv[:, 0], q.uv[:, 1]; p = np.column_stack([x, y * 1.08, np.zeros(q.n)]).astype(np.float32); f1, e, r, _ = cells(p, 0.145, 0.75, s); r2 = rand((r * 9973).astype(int), seed=s); n = q.fbm(26, 3, 0.6, s); rings = 0.5 + 0.5 * np.sin((f1 + 0.004 * n) * 2 * math.pi / 0.011 + r * 9); m = step(e, 0.003, 0.016); c = mix(np.broadcast_to(C('#f0c88c') * 1.35, (q.n, 3)), np.broadcast_to(C('#cf9a62') * 1.25, (q.n, 3)), r2); c = sc(c, (0.86 + 0.18 * rings) * (0.80 + 0.35 * n) * (1.05 - 0.9 * f1 / 0.145 * 0.35)); bark_ = step(e, 0.022, 0.010); c = mix(c, C('#7a5a42'), bark_ * 0.9); c = sc(c, 0.08 + 0.92 * m); return dict(c=c, h=m * 0.05 * (0.4 + 0.6 * r2), rough=0.9)
+    mt = BL.setdefault('firewood', Mat('firewood', f, avg='#a07a4e', rough=0.9, spec=0.15)); mt.dens = 1.3; rise = w / 2 if fn is arch_pts else w * 0.62; p = fn(u, u + w, z + h - rise, rise, nseg(w)); Z = z + h - 0.30; q = [(x, zz) for x, zz in p[::-1] if zz < Z]
+    xs = sorted(p, key=lambda t: t[0]); lo = [t for t in xs if t[0] < u + w / 2 and t[1] < Z]; hi = [t for t in xs if t[0] > u + w / 2 and t[1] < Z]; mid = [(u + w * (0.24 + 0.52 * i / 4), Z + (0.0, 0.05, -0.02, 0.06, 0.0)[i]) for i in range(5)]; P = [(u, z), (u + w, z)] + hi[::-1] + mid[::-1] + lo[::-1]; b.face([(x, d * 0.45, zz) for x, zz in P], mt, [(x - u, zz - z) for x, zz in P])
+    b.face([(u, d, z + h * 0.4), (u + w, d, z + h * 0.4)] + [(x, d, zz) for x, zz in p[::-1]], k.black); b.vouss(p, 0.26, 0, 0.028, k.trim, key=0.03); b.slab(u - 0.10, u + w + 0.10, -0.08, 0.02, z - 0.10, z, k.trim, 0.015); del q
+    r = np.random.default_rng(4)
+    for i in range(4): x = u + w * (0.18 + 0.2 * i); b.tube([(x, -0.42 + 0.05 * i, z - 0.03), (x + 0.05, -0.05, z - 0.03 + 0.02)], 0.055 + 0.012 * r.random(), k.pole, 7, caps=True)
+    return (u, u + w, z, z + h, rise, fn, d)
 
 
 LINEN = [('#f1ece0', '#c9d6de', 'band', 6), ('#e8e2d3', '#e8e2d3', 'plain', 1), ('#7f9fb8', '#e9e4d8', 'stripe', 7), ('#b85c4a', '#efe4cd', 'band', 5), ('#efe9dc', '#a9583f', 'stripe', 12), ('#d9b25a', '#f0e6cf', 'band', 4), ('#5f8f8a', '#e8e0cf', 'dots', 9), ('#f3efe6', '#7d8f5d', 'stripe', 10)]

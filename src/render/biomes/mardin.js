@@ -12,7 +12,7 @@ export default {
   build(w) {
     const T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2; const roofs = (T.objects || []).filter((o) => o.solid), on = (q) => roofs.some((o) => q > o.x - 6 && q < o.solid + 6);
     while (x < T.finishX + 40) { const n = 24 + r() * 20; w.row(x, x + n, { list: HOUSES, tints: STONE }); const gap = r() < 0.6 ? 6.6 + r() * 5 : 0; if (gap) { const m = w.rowEnd + gap / 2; w.put('garden_wall', { x: m - 3, z: -6.2 }); w.put(any('olive_tree', 'pomegranate_tree'), { x: m, z: -9.4, scale: 1.25 }); } x = w.rowEnd + gap; }
-    w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: STONE, z: -25, step: 2.6 }); for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: STONE, z: -25, step: 2.6 })) e.plain = true; for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
     w.lower([[13.6, -4.4], [27, -10]], { list: BACK, tints: STONE });
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); }

@@ -683,7 +683,7 @@ def quarter_l():
     xe_ = 2.05 - xe - .004; bk = _panel('ql_back', '#1f6f78', [(_backart(), -1.53, 1.27, .08, 2.18)], 23, side='l'); b.box(xe_ - .015, xe_, -1.27, 1.53, .08, 2.18, bk, 'r')
     for y in (-1.27, .13, 1.49): b.box(xe_ - .040, xe_ - .015, y, y + .045, .02, 2.22, M.pine_v, 'r')
     for z in (.02, 2.18): b.box(xe_ - .046, xe_ - .015, -1.29, 1.55, z, z + .07, M.pine, 'r')
-    with b.at(xe_, 1.94, 0, rot=-90): ladder(b, 0, -.02, .0, 3.15, M.yellow, .44)
+    with b.at(xe_, 1.94, 0, rot=-90): ladder(b, 0, -.02, .0, 2.55, M.yellow, .44)
     with b.at(xe_ + .5, 1.95, 0, rot=-90): b.box(-.36, .36, -.02, .0, .2, 2.0, M.dark, 'b')
     crate(b, xe_ + .22, 1.93, 0, .36, .55, .34, None, 4); return ride(b, [(2.05 - x, z) for x, z in P[::-1]], 'wood')
 
@@ -693,7 +693,7 @@ def _panel(name, color, marks, seed=0, tint=0.0, age=.5, side='f'):
     w = S.paintwood(name + 'w', color, 'u', 0, age, seed, tint=tint)
 
     def f(q):
-        r = w.f(q); c, a = decals(q, [(m[0], side, *m[1:5], 2.0) for m in marks]); a = a * (1 - .6 * step(q.fbm(8, 4, .62, seed + 4), .60, .70)); r['c'] = mix(r['c'], c, a); r['paint'] = np.broadcast_to(np.asarray(r['paint'], np.float32), (q.n,)) * (1 - a); return r
+        r = w.f(q); c, a = decals(q, [(m[0], side, *m[1:5], 2.0) for m in marks]); a = a * (1 - .6 * (step(q.fbm(8, 4, .62, seed + 4), .60, .70) if side == 'f' else step(.5 * q.fbm(8, 4, .62, seed + 4) + .5 * q.fbm(26, 3, .6, seed + 5) + .12 * q.edge, .62, .68))); r['c'] = mix(r['c'], c, a); r['paint'] = np.broadcast_to(np.asarray(r['paint'], np.float32), (q.n,)) * (1 - a); return r
     return Mat(name, f, avg=w.avg, rough=.6, spec=.3)
 
 
@@ -1048,7 +1048,7 @@ def flatbed_truck():
     with b.at(-4.25, y0 + .055, .78, rx=90): b.lathe([(.10, 0), (.10, .012), (0, .012)], M.black, 12)
     with b.at(-5.10, 0, 0, rot=-90):                                          # left end: radiator, number, tow bar, reflectors
         b.box(-.68, .02, -.03, 0, .52, .98, gr, 'b'); [b.box(-.65, -.01, -.05, -.028, .55 + i * .062, .55 + i * .062 + .036, lv, 'b') for i in range(7)]; pl_ = Art(.62, .40, 300, '#efe9dc'); pl_.rect(.015, .015, .605, .385, '#26262a'); pl_.rect(.03, .03, .59, .37, '#efe9dc'); pl_.text('T-07', .31, .20, .33, '#26262a', 'BarlowCondensed-700'); b.box(.22, .84, -.02, 0, .56, .96, S.printed('l_t07', pl_.lin(), .4, .45), 'b')
-        b.box(-.74, 1.21, -.045, 0, .42, .50, hazard('ft_hz2', '#d8402c', '#efe9dc', .11, 106), 'b'); b.box(.06, .16, -.07, 0, .60, .92, gr, 'b'); [b.box(x, x + .08, -.055, 0, .52, .60, lr, 'b') for x in (-.74, 1.10)]
+        b.box(-.74, 1.21, -.045, 0, .42, .50, hazard('ft_hz2', '#d8402c', '#efe9dc', .11, 106), 'b'); b.box(.06, .16, -.07, 0, .60, .92, gr, 'b'); [b.box(x, x + .08, -.055, 0, .52, .60, M.red, 'b') for x in (-.74, 1.10)]
     b.bevbox(-5.52, -5.08, -.10, .10, .28, .40, gr, .02); ringof(b, -5.60, 0, .34, .10, .030, M.steel, 14, 6)
     for y in (-.95, .95): b.tube([(-5.20, y, 1.10), (-5.30, y, 1.02), (-5.28, y, .80)], .012, M.black, 5)
     b.tube([(-5.10, y0 + .35, .62), (-5.22, y0 + .35, .62), (-5.24, y0 + .35, .55)], .04, M.rust, 8, caps=True); lr, la = S.flat('l_tail', '#c3261f', .25, spec=.9, dirt=.1), S.flat('l_amber', '#f0901c', .25, spec=.9, dirt=.1)
@@ -1536,7 +1536,7 @@ def lighthouse():
     """Small harbour light, 9.6 m: white tower with red bands on a stone plinth, gallery, glass lantern."""
     b = B('lighthouse', 351); base = S.stone('lh_base', 'ashlar', ('#a29a8a', '#8d8677', '#b4ab99'), size=.52, course=.30, seed=352, moss=.4, dirt=.8); st = S.stone('lh_st', 'smooth', ('#a8a090', '#c0b8a6'), seed=353, dirt=.6); pl = S.plaster('lh_pl', '#f2eee4', .6, 'brick', 354, tint=False, peel=.8); R2 = C('#c23a2c')
     def tower(q):
-        r = pl.f(q); z = q.z + (q.fbm(4, 4, .6, 8) - .5) * .02; k = np.maximum(step(z, 2.70, 2.715) * step(z, 4.015, 4.0), step(z, 5.30, 5.315)); n = .5 * q.fbm(5, 5, .65, 9) + .5 * q.fbm(19, 4, .6, 10); k = k * (1 - .8 * step(n, .60, .64)) * step(np.asarray(r['paint'], np.float32), -.5, 0); lum = (r['c'] * np.array((.2126, .7152, .0722), np.float32)).sum(1); r['c'] = mix(r['c'], sc(R2, .35 + .85 * lum), k); r['paint'] = 0.0; return r
+        r = pl.f(q); z = q.z + (q.fbm(4, 4, .6, 8) - .5) * .02; k = np.maximum(step(z, 2.70, 2.715) * step(z, 4.015, 4.0), step(z, 5.30, 5.315)); n = .5 * q.fbm(5, 5, .65, 9) + .5 * q.fbm(19, 4, .6, 10); k = k * (1 - .7 * step(n, .64, .68)) * step(np.asarray(r['paint'], np.float32), -.5, 0); lum = (r['c'] * np.array((.2126, .7152, .0722), np.float32)).sum(1); r['c'] = mix(r['c'], sc(R2, .35 + .85 * lum), k); r['paint'] = 0.0; return r
     m = Mat('lh_tower', tower, avg='#c8a096', rough=.8); red = paint('lh_red', '#b8342a', .55, 355, 0, side='u', age=.7); wh = M.white; N = 24
     for x0, x1, z0, z1 in ((-2.05, 2.05, -1.2, .35), (-1.75, 1.75, .35, .85)): c = .55; P = [(x0 + c, -x1), (x1 - c, -x1), (x1, -x1 + c), (x1, x1 - c), (x1 - c, x1), (x0 + c, x1), (x0, x1 - c), (x0, -x1 + c)]; b.prism(P, z0, z1, base, axis='z', cap_mat=st)
     b.lathe([(1.42, .85), (1.40, 1.05), (1.33, 1.10), (1.20, 2.7), (1.10, 4.0), (1.0, 5.3), (.93, 6.45)], m, N); b.lathe([(.93, 6.35), (.98, 6.42), (1.02, 6.52), (1.18, 6.66), (1.42, 6.76), (1.46, 6.78), (1.46, 6.88), (.7, 6.89)], st, N)
@@ -1599,7 +1599,7 @@ def shell(name, r, seed, marks=(), color=WHITE, tint=1.0, course=1.2, x0=0.0, dr
     m = paint(name + '_p', color, rust, seed, tint, marks, (), drops, 'f', low=.6, age=.8, grain=.5)
     def f(q):
         v = m.f(q); a = np.arctan2(q.x - x0, y0 - q.y) * r; a = np.where(a > 2.3 * r, a - 2 * math.pi * r, a)
-        if girth: mc, ma = decals_uv(a, q.z, girth); ma = ma * (1 - .75 * step(.6 * q.fbm(3.1, 5, .62, seed) + .4 * q.fbm(14, 3, .6, seed + 1), .55, .62)); v['c'] = mix(v['c'], sc(mc, .84 + .24 * q.fbm(.8, 3, .6, seed + 2)), ma); v['paint'] = np.asarray(v['paint'], np.float32) * (1 - ma)
+        if girth: mc, ma = decals_uv(a, q.z, girth); ma = ma * (1 - .75 * step(.6 * q.fbm(3.1, 5, .62, seed) + .4 * q.fbm(14, 3, .6, seed + 1), .60, .68)); v['c'] = mix(v['c'], sc(mc, .84 + .24 * q.fbm(.8, 3, .6, seed + 2)), ma); v['paint'] = np.asarray(v['paint'], np.float32) * (1 - ma)
         e, rr, _, _ = courses(a, q.z, course * 2.6, course, .005, .25, None, seed); w = step(np.abs(e), .03, .004); c = np.array(v['c'], np.float32); v['c'] = sc(c, (.93 + .14 * rr) * (1 - .22 * w)); v['h'] = np.asarray(v['h'], np.float32) + .006 * w; return v
     return Mat(name, f, avg=m.avg, rough=.5, spec=.4)
 
@@ -1644,7 +1644,7 @@ def tank_gas():
     """Gas sphere 6.6 m across on braced columns, with stair tower and bridge."""
     b = B('tank_gas', 381); r, zc, cy = 3.3, 5.3, 3.6; a = Art(3.2, 1.1, 60); a.text('LPG 2', 1.6, .54, 1.15, '#b8342a', 'BarlowCondensed-700', spacing=.08); q = b.r; dr = [(x, zc + z, L, w, .7) for x, z, L, w in ((-1.5, .3, 1.6, .06), (.9, .1, 1.8, .05), (2.1, .4, 1.5, .05), (-2.5, .1, 1.2, .05), (0, -.4, 1.2, .04))]
     p_ = paint('tg_p', WHITE, .45, 382, 1.0, [(a.lin(), 'f', -1.5, 1.5, zc + .80, zc + 1.83)], (), dr, 'f', low=.1, age=.8, grain=.5)
-    def f(q): v = p_.f(q); az = np.arctan2(q.x, -(q.y - cy)); el = np.arcsin(np.clip((q.z - zc) / r, -1, 1)); k = np.abs((az / (2 * math.pi) * 12) % 1 - .5) / 12 * 2 * math.pi * r * np.cos(el); e = np.minimum(np.where(np.abs(el) < .95, k, 9), np.minimum(np.abs(np.abs(el) - .95), np.abs(np.abs(el) - .42)) * r); w = step(e, .030, .006); c = np.array(v['c'], np.float32); wr = 1 - .7 * step(.6 * q.fbm(3.1, 5, .62, 5) + .4 * q.fbm(14, 3, .6, 6), .55, .62); zz = q.z - zc; g1, g2 = step(np.abs(zz - .30), .27, .255) * wr, step(np.abs(zz + .16), .10, .085) * wr; c = mix(c, C('#c8472f'), g1); c = mix(c, C('#25506e'), g2); v['paint'] = np.asarray(v['paint'], np.float32) * (1 - np.maximum(g1, g2)); v['c'] = sc(c, 1 - .22 * w); v['h'] = np.asarray(v['h'], np.float32) + .006 * w; return v
+    def f(q): v = p_.f(q); az = np.arctan2(q.x, -(q.y - cy)); el = np.arcsin(np.clip((q.z - zc) / r, -1, 1)); k = np.abs((az / (2 * math.pi) * 12) % 1 - .5) / 12 * 2 * math.pi * r * np.cos(el); e = np.minimum(np.where(np.abs(el) < .95, k, 9), np.minimum(np.abs(np.abs(el) - .95), np.abs(np.abs(el) - .42)) * r); w = step(e, .030, .006); c = np.array(v['c'], np.float32); wr = 1 - .7 * step(.6 * q.fbm(3.1, 5, .62, 5) + .4 * q.fbm(14, 3, .6, 6), .60, .68); zz = q.z - zc; g1, g2 = step(np.abs(zz - .30), .27, .255) * wr, step(np.abs(zz + .16), .10, .085) * wr; c = mix(c, C('#c8472f'), g1); c = mix(c, C('#25506e'), g2); v['paint'] = np.asarray(v['paint'], np.float32) * (1 - np.maximum(g1, g2)); v['c'] = sc(c, 1 - .22 * w); v['h'] = np.asarray(v['h'], np.float32) + .006 * w; return v
     m = Mat('tg_sph', f, avg=p_.avg, rough=.45, spec=.45); st = paint('tg_st', '#8d9599', .7, 383, 0, side='u', age=.8); ye = M.yellow; con = S.concrete('tg_c', '#a49e92', stain=.9, seed=384); K = 18
     b.lathe([(max(0, r * math.cos(t)) if abs(abs(t) - math.pi / 2) > 1e-6 else 0, zc + r * math.sin(t)) for t in np.linspace(-math.pi / 2, math.pi / 2, K + 1)], m, 36, 0, cy); ang = [2 * math.pi * (i + .5) / 8 for i in range(8)]; F = [(r * 1.0 * math.cos(t), cy + r * 1.0 * math.sin(t)) for t in ang]
     for x, y in F: b.lathe([(.18, .30), (.18, zc + .15), (.10, zc + .30), (0, zc + .32)], st, 9, x, y); b.lathe([(.42, -.4), (.42, .26), (.34, .32), (.18, .33)], con, 9, x, y)
@@ -1965,7 +1965,7 @@ def ship_bow():
     """Bow of a freighter in the dry dock, 26 m wide, 16 m to the rail (mast 24 m): bulb on keel blocks, anchors, draught marks, ropes, painters' cradle."""
     b = B('ship_bow', 451); h = Bow(); r = b.r; nm = Art(7.6, 1.15, 90); nm.text('DENİZ YILDIZI', 3.8, .56, 1.12, '#f4efe2', 'BarlowCondensed-700', spacing=.08); dm = Art(.8, 13.4, 70); [dm.text(str(2 * k), .4, 2 * k - 1.5 + .02, .62, '#f4efe2', 'BarlowCondensed-700') for k in range(1, 8)]; [dm.rect(.28, k + .62 - .5, .52, k + .69 - .5, '#f4efe2') for k in range(1, 14, 1) if (k % 2 == 0)]
     ic = Art(1.5, 1.5, 100); ic.ring(.75, .75, .72, .10, '#f4efe2'); [ic.poly([(.75, .75)] + [(.75 + .52 * math.cos(t), .75 + .52 * math.sin(t)) for t in np.linspace(a, a + .85, 8)], '#f4efe2') for a in np.arange(4) * math.pi / 2]; bu = Art(1.7, 1.5, 100); bu.line([(1.55, .15), (1.55, 1.35)], .10, '#f4efe2'); bu.line(curve([(1.55, 1.0), (1.05, 1.02), (.55, .95), (.22, .70), (.45, .42), (1.0, .36), (1.55, .36)], 8), .10, '#f4efe2')
-    ln = Art(8.4, 2.2, 70); ln.text('KUZEY HATTI', 4.2, 1.08, 2.1, '#f4efe2', 'BarlowCondensed-800', spacing=.10, max_width=8.2)
+    ln = Art(8.4, 2.2, 70); ln.text('KUZEY HATTI', 4.2, 1.08, 2.1, '#f4efe2', 'BarlowCondensed-700', spacing=.10, max_width=8.2)
     mk = [(ln.lin(), -19.6, -11.2, 9.4, 11.6), (ln.lin(), 11.2, 19.6, 9.4, 11.6), (nm.lin(), -11.6, -4.0, 13.35, 14.50), (nm.lin(), 4.0, 11.6, 13.35, 14.50), (dm.lin(), -1.35, -.55, .5 + 1.0, 14.9), (dm.lin(), .55, 1.35, 1.5, 14.9), (ic.lin(), -10.2, -8.8, 7.9, 9.3), (ic.lin(), 8.8, 10.2, 7.9, 9.3), (bu.lin(), -8.3, -6.8, 7.95, 9.27), (Art.flip(bu), 6.8, 8.3, 7.95, 9.27)]
     dr = [(u, z, L, w, a) for u, z, L, w, a in [(-5.2, 11.0, 4.4, .22, 1.0), (-4.7, 10.6, 3.0, .12, .9), (5.2, 11.0, 4.0, .20, 1.0), (4.6, 10.6, 3.4, .14, .9)]] + [(u, z, L, w, .8) for u, z, L, w in zip(r.uniform(-17, 17, 44), r.choice([15.0, 12.6, 9.4, 14.2], 44), r.uniform(1.0, 5.0, 44), r.uniform(.04, .14, 44))]
     m = hullpaint(mk, dr); us = np.linspace(0, 1, 15); zs = [1.3, 1.9, 2.8, 4.2, 5.6, 7.0, 8.4, 9.8, 11.2, 12.6, 14.0, 15.0, 16.0]
@@ -2053,7 +2053,7 @@ def p_cone(): b = B('cone', 503); cone(b, 0, 0, 0, 1.0); return prop(b)
 
 def p_barrel():
     """Single drum whose colour the level chooses."""
-    b = B('barrel', 504); a = Art(.62, .36, 300); a.rect(0, 0, .62, .36, '#f4efe2', .02); a.text('YAĞ 200 L', .31, .24, .13, '#1f2a33', 'BarlowCondensed-700'); a.text('LİMAN KİMYA', .31, .09, .07, '#1f2a33', 'BarlowCondensed-700'); m = over(paint('pb_m', WHITE, .75, 505, 1.0, side='u', gloss=.42, age=.7, low=.14), 'pb_m2', [(a.lin(), 'f', -.21, .21, .33, .56)], seed=505); drum(b, 0, 0, 0, m, n=20, rot=15); return prop(b)
+    b = B('barrel', 504); a = Art(.62, .36, 300); a.rect(0, 0, .62, .36, '#f4efe2', .02); a.text('YAĞ 200 L', .31, .24, .13, '#1f2a33', 'BarlowCondensed-700'); a.text('LİMAN KİMYA', .31, .09, .07, '#1f2a33', 'BarlowCondensed-700'); m = over(paint('pb_m', WHITE, .75, 505, 1.0, side='u', gloss=.42, age=.7, low=.14), 'pb_m2', [(a.lin(), 'f', -.14, .28, .33, .56), (a.lin(), 'l', -.22, .14, .335, .555)], seed=505); drum(b, 0, 0, 0, m, n=20, rot=15); return prop(b)
 
 
 def p_barrels():
@@ -2244,6 +2244,7 @@ def p_twist():
     for z in (.16, H_): [b.box(-L, L, y - .02, y + .02, z, z + .06, m) for y in (-D, D)]; [b.box(x - .02, x + .02, -D, D, z, z + .06, m) for x in (-L, L)]
     b.quad((-L, -D + .01, .16), (L, -D + .01, .16), (L, -D + .01, H_), (-L, -D + .01, H_), m); b.quad((-L + .01, D, .16), (-L + .01, -D, .16), (-L + .01, -D, H_), (-L + .01, D, H_), m); b.quad((L, D - .01, .16), (-L, D - .01, .16), (-L, D - .01, H_), (L, D - .01, H_), m); b.quad((L - .01, -D, .16), (L - .01, D, .16), (L - .01, D, H_), (L - .01, -D, H_), m); b.quad((-L, -D, H_ - .12), (L, -D, H_ - .12), (L, D, H_ - .12), (-L, D, H_ - .12), M.rust)
     a = Art(.7, .24, 260); a.text('KİLİT', .35, .12, .22, '#f1ede2', 'BarlowCondensed-700'); b.quad((-.35, -D + .006, .28), (.35, -D + .006, .28), (.35, -D + .006, .52), (-.35, -D + .006, .52), _emb('tw_t', '#2f7a57', a))
+    b.quad((-L + .004, .33, .28), (-L + .004, -.33, .28), (-L + .004, -.33, .52), (-L + .004, .33, .52), _emb('tw_t', '#2f7a57', a))
     for i in range(17):
         x, y, z = r.uniform(-.48, .48), r.uniform(-.28, .28), H_ - .04 + r.uniform(0, .13) * (1 if i > 8 else .3)
         with b.at(x, y, z, rot=r.uniform(0, 360), rx=r.uniform(50, 110)): b.lathe([(.02, -.10), (.05, -.055), (.05, -.03), (.03, -.025), (.075, -.015), (.075, .015), (.03, .025), (.05, .03), (.05, .055), (.02, .10), (0, .10)], tl, 8); b.tube([(.05, 0, 0), (.17, 0, .01)], .010, M.steel, 4, caps=True)

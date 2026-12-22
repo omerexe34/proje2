@@ -1,6 +1,6 @@
 """Trees and vines of the kit "mardin": olive, pomegranate and the grapevine pergola. Their leaves are pictures of whole twigs on bent cards
 (cut-outs, see kit_street_green.py), so a crown has thousands of leaves, light through its edge and a lively outline for few triangles."""
-import math
+import copy, math
 import numpy as np
 import surf as S
 import kit_street_green as Q
@@ -13,13 +13,37 @@ SHAPES.setdefault('grape', (_polar([(0, 1.0), (10, 0.86), (20, 0.76), (28, 0.60)
 SHAPES.setdefault('nar', (_blade(0.34, 0.25, 0.75), [(0, 0.94)], 0.05))
 
 
+SHAPES.setdefault('olive_broad', (_blade(0.27, 0.15, 0.7), [(0, 0.95)], 0.05))
+
+
+def _solid(m):
+    """Copy of a material without its paint mask: in a cut-out picture alpha means 'hole', not 'paint'."""
+    q = copy.copy(m); f = m.f; q.f = lambda p: {**f(p), 'paint': 0.0}; return q
+
+
 class GB(Plant, MB):
     """Builder of this kit that also knows leaf cards."""
+    def mesh(s, *a, **k): m = super().mesh(*a, **k); m.mats = [x if x.cut else _solid(x) for x in m.mats]; return m
+
+
+def twig_olive(seed):
+    """Olive: stiff twigs with narrow leaves in pairs, silver when their undersides show. Card 0.40 x 0.40 m."""
+    s = Spray(0.40, 0.40, 400, seed); r = s.r; A = ('#8d9f6c', '#d0dbab')
+    for ly, br in ((0, 0.62), (1, 1.05)):
+        for k in range(6 if ly else 5):
+            a0 = r.uniform(-68, 68); L = r.uniform(0.21, 0.32); t = math.radians(a0); pts = [np.array([r.uniform(-.04, .04), r.uniform(0.0, 0.08)])]; n = 7
+            for i in range(n): t += math.radians(r.normal(0, 5) + 1.5 * np.sign(a0)); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
+            s.twig(pts, 0.0026, 0.0012, '#9a947a')
+            for i in range(1, n + 1):
+                d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1]))
+                for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(28, 62), r.uniform(0.060, 0.082), 'olive_broad', *(('#c4cdb4', '#dde3d0') if r.random() < 0.22 else A), br * r.uniform(0.95, 1.25), 1.0, 0.12, 0.01, vein=0.25)
+            if ly and k % 2: i = r.integers(2, 6); s.dot(pts[i][0] + 0.012, pts[i][1] - 0.014, 0.011, '#5b6b2a', '#33253a', 1, 0.8)
+    return s.done()
 
 
 def twig_nar(seed):
     """Pomegranate: thin twigs with many small glossy leaves, the young ones reddish, now and then a flower. Card 0.42 x 0.42 m."""
-    s = Spray(0.42, 0.42, 400, seed); r = s.r; A = ('#335a22', '#7fa53e'); Y = ('#9a8a34', '#c2a848')
+    s = Spray(0.42, 0.42, 400, seed); r = s.r; A = ('#4f8030', '#a9cc58'); Y = ('#c07a3a', '#d8bc58')
     for ly, br in ((0, 0.50), (1, 1.0)):
         for k in range(6 if ly else 5):
             a0 = r.uniform(-75, 75); L = r.uniform(0.22, 0.34); t = math.radians(a0); pts = [np.array([r.uniform(-.04, .04), r.uniform(0.0, 0.08)])]; n = 9
@@ -36,7 +60,7 @@ def twig_nar(seed):
 
 def twig_grape(seed):
     """Vine shoot with broad lobed leaves on stalks and a tendril; some leaves turn gold in autumn. Card 0.50 x 0.50 m."""
-    s = Spray(0.50, 0.50, 400, seed); r = s.r; A = ('#3f641f', '#8db043'); Y = ('#b39a3a', '#d3b950'); q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.16), (r.uniform(-.08, .08), 0.34)], 0.0045, 0.0016, '#8a6b42'); n = 0
+    s = Spray(0.50, 0.50, 400, seed); r = s.r; A = ('#5a8a2e', '#b2d25c'); Y = ('#cdb04a', '#e6cf68'); q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.16), (r.uniform(-.08, .08), 0.34)], 0.0045, 0.0016, '#8a6b42'); n = 0
     for i in range(300):
         x, y = r.uniform(-.20, .20), r.uniform(0.0, 0.42); n += s.leaf(x * 0.8, y, math.degrees(math.atan2(x, y - 0.12)) + r.normal(0, 34), r.uniform(0.11, 0.145), 'grape', *A, 0.48, r.uniform(0.7, 1.0))
         if n > 11: break
@@ -53,7 +77,7 @@ def olive_tree():
     b = GB('olive_tree', 61); k = K(61, 'old', age=0.6); bk = bark('bark_olive', seed=1); r = b.r; stone_ring(b, 0.74, 1.04, 0.46, 11, k.trim, k.smooth, 3)
     gnarled(b, [(0.02, 0, 0.34), (-0.05, 0, 0.62), (0.07, 0.0, 0.95), (0.0, 0, 1.28), (-0.12, 0, 1.58)], [0.36, 0.235, 0.195, 0.175, 0.12], bk, 12, 9, 0.26, 1.1, 1); gnarled(b, [(0.12, 0.03, 0.42), (0.19, 0.02, 0.85), (0.27, 0.03, 1.20), (0.46, 0.03, 1.62)], [0.21, 0.15, 0.12, 0.09], bk, 9, 7, 0.22, 0.9, 2)
     for P, r0 in (([(-0.10, 0, 1.50), (-0.40, -0.03, 1.80), (-0.78, 0, 2.12), (-1.20, 0, 2.30)], 0.095), ([(-0.10, 0, 1.52), (-0.10, 0.02, 1.95), (-0.02, 0, 2.70)], 0.085), ([(0.44, 0.03, 1.57), (0.70, 0, 1.92), (1.10, 0.02, 2.20)], 0.080), ([(0.44, 0.03, 1.57), (0.42, -0.10, 2.00), (0.58, -0.16, 2.55)], 0.062), ([(-0.36, -0.03, 1.78), (-0.44, -0.24, 2.05), (-0.36, -0.36, 2.35)], 0.045)): b.tube(P, [r0 * (1 - 0.6 * i / (len(P) - 1)) for i in range(len(P))], bk, 6)
-    tw = twigs('m_olive', [Q.twig_olive(610 + i) for i in range(6)], soft=0.42, rough=0.45, spec=0.35); dk = deep('m_olive_deep', '#2f3a24', '#5f6d48', 0.06)
+    tw = twigs('m_olive', [twig_olive(610 + i) for i in range(6)], soft=0.42, rough=0.45, spec=0.35); dk = deep('m_olive_deep', '#6a7850', '#a3b080', 0.06)
     L = [((-1.18, 0.02, 2.42), (0.56, 0.50, 0.40)), ((-0.62, -0.12, 2.82), (0.60, 0.54, 0.44)), ((0.02, 0.05, 3.12), (0.62, 0.56, 0.46)), ((0.62, -0.10, 2.86), (0.60, 0.54, 0.44)), ((1.16, 0.02, 2.40), (0.54, 0.50, 0.38)), ((-0.30, -0.42, 2.42), (0.46, 0.38, 0.32)), ((0.52, -0.42, 2.40), (0.44, 0.38, 0.30)), ((-0.05, 0.40, 2.75), (0.75, 0.45, 0.50)), ((-0.35, 0.05, 3.36), (0.40, 0.36, 0.28)), ((0.48, 0.05, 3.40), (0.38, 0.36, 0.26))]
     for i, (c, z) in enumerate(L[:8]): b.blob(*c, z[0] * 0.58, z[1] * 0.58, z[2] * 0.58, dk, i, 0.3, 7, 4)
     crown(b, L, 760, tw, 'olive', 0.52, 0.52, (0, 0, 2.4), lambda p: 0.05 + 0.10 * max(0.0, p[2] - 1.8) + 0.05 * abs(p[0]), flat=0.45, low=-0.80, hang=0.08, bend=0.18, spread=0.7)
@@ -69,7 +93,7 @@ def pomegranate_tree():
         with b.at(x=-w if t else 0, y=0 if t else -w, rot=-90 if t else 0): frame_rect(b, -w + 0.07, w - 0.07, 0.17, h - 0.17, 0, k, 'rope', 0.05, 0.018, 0.012); b.face([(-w + 0.12, -0.004, 0.22), (w - 0.12, -0.004, 0.22), (w - 0.12, -0.004, h - 0.22), (-w + 0.12, -0.004, h - 0.22)], k.carve('star', 0.22), ((0, 0), (0.80, 0), (0.80, 1), (0, 1)), 0.2 + 0.5 * t)
     b.quad((-w, -w, h - 0.05), (w, -w, h - 0.05), (w, w, h - 0.05), (-w, w, h - 0.05), BL.setdefault('soil', S.flat('soil', '#6b5238', 0.95, 0.30, dirt=0)))
     for i, (P, r0) in enumerate((([(-0.03, 0, 0.5), (-0.10, 0, 0.95), (-0.34, -0.02, 1.45), (-0.60, 0, 1.90)], 0.058), ([(0.04, 0.02, 0.5), (0.06, 0.0, 1.05), (0.02, 0, 1.6), (0.10, 0, 2.3)], 0.064), ([(0.10, -0.02, 0.5), (0.22, 0, 0.95), (0.47, 0, 1.45), (0.66, 0, 1.85)], 0.052))): gnarled(b, P, [r0 * (1 - 0.5 * j / (len(P) - 1)) for j in range(len(P))], bk, 7, 6, 0.15, 1.0, i)
-    tw = twigs('m_nar', [twig_nar(620 + i) for i in range(6)], soft=0.45, rough=0.38, spec=0.4); dk = deep('m_nar_deep', '#23381a', '#4a6a2a', 0.06)
+    tw = twigs('m_nar', [twig_nar(620 + i) for i in range(6)], soft=0.45, rough=0.38, spec=0.4); dk = deep('m_nar_deep', '#466a2c', '#7fa448', 0.06)
     L = [((-0.58, 0, 2.02), (0.50, 0.46, 0.42)), ((0.08, 0, 2.52), (0.56, 0.50, 0.44)), ((0.66, 0, 2.04), (0.48, 0.44, 0.40)), ((-0.24, -0.30, 1.86), (0.42, 0.34, 0.34)), ((0.34, -0.28, 1.98), (0.40, 0.34, 0.34)), ((0.05, 0.30, 2.1), (0.62, 0.36, 0.45)), ((-0.42, 0.02, 2.56), (0.36, 0.34, 0.30))]
     for i, (c, z) in enumerate(L[:6]): b.blob(*c, z[0] * 0.60, z[1] * 0.60, z[2] * 0.60, dk, i, 0.3, 7, 4)
     crown(b, L, 430, tw, 'nar', 0.44, 0.44, (0, 0, 2.0), lambda p: 0.05 + 0.10 * max(0.0, p[2] - 1.4) + 0.05 * abs(p[0]), flat=0.50, low=-0.80, hang=0.35, bend=0.22, spread=0.6)
