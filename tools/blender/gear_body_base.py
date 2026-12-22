@@ -105,6 +105,17 @@ class Shell:
         N = unit(g(self.Nr)); return g(self.X) + N * np.broadcast_to(np.asarray(h, float), (len(i),))[:, None], N
 
 
+    def cloth(self, meshes, bones, reach, mirror=False):
+        """Weights of the clothes at the grid points of this shell: (angles, heights, bones)."""
+        ps = [self.R.parts[m] for m in meshes if m in self.R.parts]; P = np.vstack([p['P'] for p in ps]); names = list(bones); w = np.vstack([np.stack([p['W'].get(b, np.zeros(len(p['P']))) * bones[b] for b in names], 1) for p in ps]); ok = w.sum(1) > 0.35
+        d, i = cKDTree(P[ok]).query(self.X.reshape(-1, 3), k=12); g = np.exp(-(d / reach) ** 2) + 1e-6; m = (w[ok][i] * g[..., None]).sum(1).reshape(*self.X.shape[:2], -1); m = np.stack([ndi.gaussian_filter(m[..., k], [3, 3], mode=('wrap', 'nearest')) for k in range(m.shape[2])], -1)
+        if mirror: sw = [names.index(b[:-1] + {'R': 'L', 'L': 'R'}[b[-1]]) if b[-1] in 'RL' else k for k, b in enumerate(names)]; m = (m + m[(-np.arange(self.NB)) % self.NB][:, :, sw]) / 2
+        W = np.zeros((*m.shape[:2], len(BONES))); W[..., [BI[b] for b in names]] = m / m.sum(-1, keepdims=True); return W
+
+    def look(self, W, q, side):
+        i, j = self.grid(q, side); return np.stack([ndi.map_coordinates(np.pad(W[..., k], ((8, 8), (0, 0)), mode='wrap'), [i % self.NB + 8, j], order=1, mode='nearest') if W[..., k].any() else np.zeros(len(i)) for k in range(len(BONES))], -1)
+
+
 class Torso(Shell):
     """v = 0 at the hip joints, 529 at the neck joint (Kaan); above V0 the rays fan out upwards, so that shoulders and neck are covered too. u from the front or the back centre line."""
     V0, RV, key, bones = 340.0, 170.0, 'torso', None
@@ -120,13 +131,12 @@ class Torso(Shell):
         a = -np.arange(self.NB) * 2 * math.pi / self.NB; v = self.vs; ph = np.maximum(v - self.V0, 0) / self.RV; y = self.R.J['hips'][1] + np.minimum(v, self.V0) * self.k
         D = np.stack([np.cos(a)[:, None] * np.cos(ph), np.broadcast_to(np.sin(ph), (len(a), len(v))), np.sin(a)[:, None] * np.cos(ph)], -1); O = np.zeros_like(D); O[..., 1] = y; O[..., 0] = self.R.J['chest'][0] * 0; return O, D
 
-    def weights(self, q, side):
-        """Skin weights of the shirt under the design points, smoothed, without the arms (measured on Kaan)."""
-        if self.W is None:
-            p = self.R.parts['Jersey']; names = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'clavR', 'clavL']; w = np.stack([p['W'][b] * (0.5 if b.startswith('clav') else 1) for b in names], 1); ok = w.sum(1) > 0.35
-            d, i = cKDTree(p['P'][ok]).query(self.X.reshape(-1, 3), k=12); g = np.exp(-(d / 30.0) ** 2) + 1e-6; m = (w[ok][i] * g[..., None]).sum(1); m = m.reshape(*self.X.shape[:2], -1); m = np.stack([ndi.gaussian_filter(m[..., k], [3, 5], mode=('wrap', 'nearest')) for k in range(m.shape[2])], -1); m = (m + m[(-np.arange(self.NB)) % self.NB][:, :, [0, 1, 2, 3, 4, 6, 5]]) / 2
-            self.W = np.zeros((*m.shape[:2], len(BONES))); self.W[..., [BI[b] for b in names]] = m / m.sum(-1, keepdims=True)
-        i, j = self.grid(q, side); return np.stack([ndi.map_coordinates(np.pad(self.W[..., k], ((8, 8), (0, 0)), mode='wrap'), [i % self.NB + 8, j], order=1, mode='nearest') if self.W[..., k].any() else np.zeros(len(i)) for k in range(len(BONES))], -1)
+    def weights(self, q, side, arms=False):
+        """Skin weights of the shirt under the design points, smoothed (measured on Kaan); normally without the arms, arms=True: exactly like the cloth."""
+        if self.W is None: self.W = {}
+        if arms not in self.W:
+            a = 1.0 if arms else 0.0; self.W[arms] = self.cloth(['Jersey'], dict(hips=1, spine1=1, spine2=1, chest=1, neck=1, clavR=.5 + a / 2, clavL=.5 + a / 2, upperArmR=a, upperArmL=a), 30.0 - 12 * a, True)
+        return self.look(self.W[arms], q, side)
 
 
 class Limb(Shell):
@@ -138,13 +148,18 @@ class Limb(Shell):
         A0, B0, C0 = (ref.J[x + side] for x in b); self.ku = np.linalg.norm(A - B) / np.linalg.norm(A0 - B0); self.kd = np.linalg.norm(C - B) / np.linalg.norm(C0 - B0); vs = {'leg': np.arange(-400, 261, 5.0), 'arm': np.arange(-190, 372, 5.0)}[kind]; self.vs = vs; self.b = b; self.BP = B
         up, dn = unit(A - B), unit(C - B); f = np.arange(-700, 701, 5.0); L = np.where(f[:, None] > 0, B + up * (f * self.ku)[:, None], B - dn * (f * self.kd)[:, None]); L = ndi.gaussian_filter1d(L, 7, axis=0, mode='nearest'); self.c = np.stack([np.interp(vs, f, L[:, k]) for k in range(3)], 1)
         T = unit(np.gradient(L, axis=0)); self.t = unit(np.stack([np.interp(vs, f, T[:, k]) for k in range(3)], 1)); m = B - (A + C) / 2; self.f = unit(m - self.t * (self.t @ m)[:, None]); self.s = np.cross(self.t, self.f); self.lat = float(np.sign((self.s @ [0, 0, 1.0]).mean() * (1 if side == 'R' else -1)))
-        up_ = {'leg': ('thigh', 'shin', 'foot'), 'arm': ('upperArm', 'foreArm', 'hand')}[kind]; tree = R.bvh(['Pants', 'Body'] if kind == 'leg' else ['Jersey', 'Body', 'Gloves'], lambda W: sum(W[x + side] for x in up_) > (0.5 if kind == 'leg' else 0.30)); O, D = self.rays(); r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 170).reshape(O.shape[:2]); self.build(r, vs, open_mm, soft_mm)
+        up_ = {'leg': ('thigh', 'shin', 'foot'), 'arm': ('upperArm', 'foreArm', 'hand')}[kind]; tree = R.bvh(['Pants', 'Body', 'Pads'] if kind == 'leg' else ['Jersey', 'Body', 'Gloves'], lambda W: sum(W[x + side] for x in up_) > (0.5 if kind == 'leg' else 0.30)); O, D = self.rays(); r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 170).reshape(O.shape[:2])
+        if kind == 'leg' and 'Pads' in R.parts: c = np.cos(np.arange(self.NB) * 2 * math.pi / self.NB)[:, None]; r = r - 13.0 * sstep(-.1, .7, c) * sstep(-125, -70, vs) * sstep(100, 60, vs)          # her own guards are pressed flat under the new ones
+        self.build(r, vs, open_mm, soft_mm)
 
     def rays(self):
         a = np.arange(self.NB) * 2 * math.pi / self.NB; D = np.cos(a)[:, None, None] * self.f[None] + np.sin(a)[:, None, None] * self.s[None]; return np.broadcast_to(self.c[None], D.shape).copy(), D
 
-    def weights(self, q, side, span=62.0):
-        """Three joints: upper bone, half-way joint, lower bone."""
+    def weights(self, q, side, span=62.0, rear=None):
+        """Three joints: upper bone, half-way joint, lower bone. rear: 'sleeve' = in the hollow of the joint like the cloth, 'cloth' = like the cloth everywhere."""
+        if rear:
+            if not hasattr(self, 'Wc'): s = self.side; self.Wc = self.cloth(['Pants', 'Body'] if self.key == 'leg' else ['Jersey', 'Body'], {self.b[0] + s: 1, self.b[1] + s: 1}, 14.0)
+            C = self.look(self.Wc, q, side); k = 1.0 if rear == 'cloth' else sstep(55, 110, np.abs(np.asarray(q)[:, 0]))[:, None]; return C * k + self.weights(q, side, span) * (1 - k)
         v = np.asarray(q, float)[:, 1]; t = np.clip(v / span, -1, 1); t = np.sign(t) * sstep(0, 1, np.abs(t)); W = np.zeros((len(v), len(BONES))); s = self.side; W[:, BI[self.b[0] + s]] = np.maximum(t, 0); W[:, BI[self.b[1] + s]] = np.maximum(-t, 0); W[:, BI[('knee' if self.key == 'leg' else 'elbow') + s]] = 1 - np.abs(t); return W
 
 
@@ -183,6 +198,9 @@ def thin(Q, hmax=24.0, turn=26.0, nmin=6):
 def inset(Q, s):
     """Closed CCW outline moved s mm inwards (negative: outwards)."""
     a, b = Q - np.roll(Q, 1, 0), np.roll(Q, -1, 0) - Q; na, nb = unit(np.c_[-a[:, 1], a[:, 0]]), unit(np.c_[-b[:, 1], b[:, 0]]); m = na + nb; m = m / np.maximum(np.sum(m * m, 1, keepdims=True) / 2, 0.55); return Q + m * s
+
+
+WEAR = ["kaan"]                                                              # rider whose clothes give the weights of the webbing
 
 
 class Part:
@@ -284,9 +302,17 @@ def buckle(p, c, ang, w=25.0, l=40.0, h=6.0, base=-1.0):
     return p
 
 
-def bolt(p, c, r=4.5, h=8.0, base=0.0, strip='metal', n=8):
+def clip(p, c, ang, w=25.0, l=38.0, h=6.0, base=-1.0):
+    """Small buckle of the side straps: two bevelled halves with a step between them."""
+    f = local(c, ang); u = black('grain', 1.0, c); b = w / 2 + 2.6
+    plate(p, f(np.array([(-2, -b), (l * .40, -b), (l * .5, -b * .6), (l * .5, b * .6), (l * .40, b), (-2, b)])), h, base, 1.6, size=0, raw=True, uv=u)
+    plate(p, f(np.array([(-l * .5, -b * .82), (-2, -b * .82), (-2, b * .82), (-l * .5, b * .82)])), h * .72, base, 1.4, size=0, raw=True, uv=u); return p
+
+
+def bolt(p, c, r=4.5, h=8.0, base=0.0, strip='metal', n=8, deep=True):
     """Flat screw head with a socket."""
     a = np.arange(n) * 2 * math.pi / n; R = lambda k: np.asarray(c, float) + np.stack([np.cos(a), np.sin(a)], 1) * r * k; g = (p.G.max() + 1) if len(p.G) else 0; o = []
     for k, z, st, v, sh in ((1.0, base, strip, 1, .7), (1.0, h - .8, strip, 2, 1), (0.82, h, strip, 3.4, 1), (0.50, h, strip, 5, 1)): o.append((R(k), np.full(n, float(z)), bk(st, a * 5, np.full(n, v)), sh))
     f = [t for i in range(3) for j in range(n) for t in ((i * n + j, i * n + (j + 1) % n, (i + 1) * n + j), (i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j))]; p.add(np.vstack([x[0] for x in o]), np.concatenate([x[1] for x in o]), np.vstack([x[2] for x in o]), f, g, np.concatenate([np.full(n, x[3]) for x in o]))
+    if not deep: p.add(R(.5), h, bk('dark', a, np.full(n, 3.)), [(0, j, j + 1) for j in range(1, n - 1)], g + 1); return p
     q = R(.5); p.add(np.vstack([q, R(.42)]), np.r_[np.full(n, float(h)), np.full(n, h - 1.4)], np.vstack([bk('dark', a, np.full(n, 1.)), bk('dark', a, np.full(n, 3.))]), [t for j in range(n) for t in ((j, (j + 1) % n, n + j), ((j + 1) % n, n + (j + 1) % n, n + j))], g + 1); p.add(R(.42), h - 1.4, bk('dark', a, np.full(n, 3.)), [(0, j, j + 1) for j in range(1, n - 1)], g + 2); return p

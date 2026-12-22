@@ -215,6 +215,11 @@ def twig_lavender(seed):
 
 
 # ---------------------------------------------------------------------------------------------------- cards
+def scatter(c, k=0.11):
+    """Light that wanders from leaf to leaf inside a crown (the baker follows only one bounce): keeps the shaded side green instead of black."""
+    return c * np.asarray(P.Now.look.sun, np.float32) / math.pi * k
+
+
 def twigs(name, pics, soft=0.42, rough=0.50, spec=0.30, relief=1.0):
     """Material of cards. pics: pictures from Spray.done(); uv: u + 2 · number of the picture, v."""
     avg = np.mean([(q[..., :3] * q[..., 3:4]).sum((0, 1)) / q[..., 3].sum() for q in pics], 0); pads = [np.pad(q, ((2, 2), (2, 2), (0, 0)), mode='edge') for q in pics]
@@ -223,7 +228,7 @@ def twigs(name, pics, soft=0.42, rough=0.50, spec=0.30, relief=1.0):
     def f(q):
         k = np.floor(q.uv[:, 0] / 2 + 1e-4).astype(int); u, v = np.clip(q.uv[:, 0] - 2 * k, 0, 1), np.clip(q.uv[:, 1], 0, 1); o = np.zeros((q.n, 5), np.float32)
         for i in np.unique(k): m = k == i; o[m] = S.sample(pads[i % len(pads)], u[m], v[m], False, 1.5)
-        return dict(c=sc(o[:, :3], 0.86 + 0.28 * q.rnd), h=o[:, 4] * relief, paint=0.0, rough=rough, a=o[:, 3])
+        c = sc(o[:, :3], 0.86 + 0.28 * q.rnd); return dict(c=c, h=o[:, 4] * relief, paint=0.0, rough=rough, a=o[:, 3], emit=scatter(c))
     m = Mat(name, f, avg=avg * 0.8, rough=rough, spec=spec, soft=soft, cut=True); m.n = len(pics); return m
 
 
@@ -339,7 +344,7 @@ def bark(name, color, dark, ridge=0.012, wide=0.03, spots=0.0, twist=0.0):
 def deep(name, a, b, size=0.055, soft=0.0):
     """Dark inside of a crown: leaves in the shade, seen between the outer ones."""
     A, B2 = C(a), C(b)
-    def f(q): _, e, r, _ = cells(q.P, size, 0.95, 3); _, e2, r2, _ = cells(q.P, size * 0.55, 0.95, 4); k = r * 0.6 + r2 * 0.4; c = sc(mix(A, B2, k), 0.55 + 0.5 * step(e, 0, size * 0.25)); c = sc(c, 0.75 + 0.35 * step(e2, 0, size * 0.12)); return dict(c=c * 0.62, h=0.05 * k * size / 0.055 * 0.5, paint=0.0, rough=0.8, a=np.ones(q.n, np.float32))
+    def f(q): _, e, r, _ = cells(q.P, size, 0.95, 3); _, e2, r2, _ = cells(q.P, size * 0.55, 0.95, 4); k = r * 0.6 + r2 * 0.4; c = sc(mix(A, B2, k), 0.55 + 0.5 * step(e, 0, size * 0.25)); c = sc(c, 0.75 + 0.35 * step(e2, 0, size * 0.12)); c = c * 0.80; return dict(c=c, h=0.05 * k * size / 0.055 * 0.5, paint=0.0, rough=0.8, a=np.ones(q.n, np.float32), emit=scatter(c))
     return Mat(name, f, avg=(A + B2) * 0.25, rough=0.8, spec=0.1, soft=soft)
 
 
@@ -412,7 +417,7 @@ def wisteria_wall(name='wisteria_wall', seed=83):
     for ph, m_ in ((0, 1.0), (math.pi, 0.85)): a = t * 34 + ph; b.tube(q + (np.cos(a) * R0)[:, None] * u * 0.9 + (np.sin(a) * R0)[:, None] * w * 0.9, R0 * m_ * (1 + 0.1 * np.sin(t * 40)), bk, 6)
     b.tube(spline([(-1.58, -0.12, 1.25), (-1.80, -0.10, 1.75), (-1.95, -0.09, 2.3), (-1.7, -0.09, 2.8)], 4), 0.020, bk, 5); b.tube(spline([(-0.6, -0.12, 2.45), (-0.2, -0.10, 2.9), (0.6, -0.09, 3.05), (1.5, -0.09, 3.0)], 4), 0.018, bk, 5); b.tube([(-1.95, -0.055, 2.15), (2.05, -0.055, 2.18)], 0.004, P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5), 3)
     lobes = [((-1.60, -0.22, 2.62), (0.62, 0.56, 0.52)), ((-0.85, -0.20, 2.78), (0.72, 0.58, 0.52)), ((-0.05, -0.18, 2.72), (0.72, 0.56, 0.50)), ((0.80, -0.20, 2.80), (0.70, 0.56, 0.50)), ((1.55, -0.16, 2.64), (0.62, 0.48, 0.44)), ((-1.92, -0.10, 2.10), (0.36, 0.36, 0.44)), ((0.35, -0.06, 3.12), (0.75, 0.26, 0.30)), ((-1.25, -0.06, 3.05), (0.5, 0.26, 0.28)), ((1.95, -0.05, 2.35), (0.26, 0.20, 0.34))]
-    for i, (c, z) in enumerate(lobes[:5]): b.blob(c[0], -0.10, c[2], z[0] * 0.90, 0.30, z[2] * 0.72, dk, i, 0.25, 9, 5)
+    for i, (c, z) in enumerate(lobes[:5]): b.blob(c[0], -0.26, c[2], z[0] * 0.90, 0.24, z[2] * 0.72, dk, i, 0.22, 9, 5)
     ok = Plant('t', seed + 1); crown(ok, [((c[0], c[1], c[2]), z) for c, z in lobes], 430, fo, 'wist', 0.62, 0.62, (0, 0.8, 2.4), lambda p: 0.10 + 0.25 * min(1.0, max(0.0, -p[1])), flat=0.62, low=-0.9, hang=0.35, bend=0.25)
     b.v_keep = None
     for c in ok.cards:                                                         # only cards in front of the wall
@@ -452,7 +457,7 @@ def planter_geranium(name='planter_geranium', seed=84):
             for k in range(54):                                                # leaves in a round mound
                 a, e = r.uniform(0, TAU), r.uniform(0.05, 1.45); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8, math.cos(e)]); R_ = r.uniform(0.02, 0.10); p = np.array([0, 0, h - 0.03]) + q * (R_, R_, 0.05); g = q * (1.0, 1.0, 0.75) + (0, 0, 0.35); s_ = r.uniform(0.85, 1.15); p = p + q * (0.045, 0.040, 0.05); b.card(p - g / np.linalg.norm(g) * 0.03, g + (0, 0, 0.25), q * 0.9 + (0, -0.30, 0.65) + r.normal(0, 0.18, 3), 0.150 * s_, 0.150 * s_, lf, 'ger', seg=1, out=q + (0, -0.25, 0.4), bend=0.20, wind=lambda p, h=h: 0.10 + 0.7 * max(0.0, p[2] - h))
             for k in range(17 if i != 1 else 20):
-                a = r.uniform(0, TAU); e = r.uniform(0.05, 1.20); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8 - 0.12, math.cos(e)]); p = np.array([0, 0, h]) + q * (0.13, 0.12, 0.125); s_ = r.uniform(0.85, 1.15); b.card(p, q * (0.6, 0.6, 1) + (0, 0, 0.4), (q[0] * 0.5 + r.normal(0, .2), -1.0, 0.35), 0.110 * s_, 0.134 * s_, um, 'umbel', out=q * 0.6 + (0, -0.6, 0.5), bend=0.12, seg=1, pic=int(cols[int(r.integers(len(cols)))]), wind=lambda p: 0.22, keep=2.2)
+                a = r.uniform(0, TAU); e = r.uniform(0.05, 1.20); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8 - 0.12, math.cos(e)]); p = np.array([0, 0, h]) + q * (0.13, 0.12, 0.125); s_ = r.uniform(0.85, 1.15); pc = int(cols[int(r.integers(len(cols)))]); b.card(p, q * (0.6, 0.6, 1) + (0, 0, 0.4), (q[0] * 0.5 - 0.35 + r.normal(0, .3), -1.0, 0.35), 0.110 * s_, 0.134 * s_, um, 'umb' + 'rrppw'[pc], out=q * 0.6 + (0, -0.6, 0.5), bend=0.12, seg=1, pic=pc, wind=lambda p: 0.22, keep=2.2)
     b.extras = dict(kind='prop'); return b
 
 
@@ -491,4 +496,4 @@ def planter_cypress(name='planter_cypress', seed=87):
     b.extras = dict(kind='prop'); return b
 
 
-GROUPS = dict(plane=44, fig=34, wist=26, raceme=22, ger=26, umbel=18, lav=18, olive=26, cyp=26)
+GROUPS = dict(plane=44, fig=34, wist=26, raceme=22, ger=26, umbr=8, umbp=7, umbw=4, lav=18, olive=26, cyp=26)

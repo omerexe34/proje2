@@ -12,7 +12,7 @@ Nodes: <item>[_R|_L]__<rider>, geometry in place on that rider's rest pose, skin
 src/render/bodygear.js provides). neck_karbon_over = the brace for wearing on top of a chest protector.
 Paint: mask as usual (colour 1, 2, 3 in r, g, b); alpha 0 = dark fabric or black plastic, metal channel = steel (both keep their colour, see bodygear.js).
 """
-import os, pickle, sys, tempfile, time
+import os, pickle, shutil, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gear_body_base import *
 from gear_body_glb import write_glb
@@ -21,8 +21,13 @@ from gear_head_tex import black_sheet
 import gear_body_chest as chest
 import gear_body_small as small
 
-CACHE = os.environ.get('GEAR_CACHE', '/tmp/claude-0/s/937855865124/scratchpad/body/cache'); OUT = os.path.join(ROOT, 'assets/models/gear_body.glb')
+CACHE = os.environ.get('GEAR_CACHE', os.path.join(tempfile.gettempdir(), 'gear_body_cache')); OUT = os.path.join(ROOT, 'assets/models/gear_body.glb')
 GROUPS = [*chest.ALL, 'small']; ORDER = ['chest_hafif', 'chest_yaris', 'chest_zirh', 'chest_retro', 'neck_karbon', 'neck_karbon_over'] + [f'{n}_{s}' for n in small.PAIRS for s in 'RL'] + ['pack_kucuk']
+
+
+def four(W):
+    """The four strongest bones of every vertex, weights as bytes."""
+    J = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, J, 1); w /= w.sum(1, keepdims=True); w8 = np.round(w * 255).astype(int); w8[:, 0] += 255 - w8.sum(1); return np.where(w8 > 0, J, 0), w8
 
 
 def solve(item, slot, quick):
@@ -33,11 +38,15 @@ def solve(item, slot, quick):
         if not ps: continue
         o, F = 0, []
         for p in ps: F.append(p.F + o); o += len(p.Q)
-        W = np.vstack([p.skin() for p in ps]); J = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, J, 1); w /= w.sum(1, keepdims=True); w8 = np.round(w * 255).astype(int); w8[:, 0] += 255 - w8.sum(1); J = np.where(w8 > 0, J, 0); S = {r: [p.solve(r) for p in ps] for r in RIDERS}
+        J, w8 = four(np.vstack([p.skin() for p in ps])); S = {r: [p.solve(r) for p in ps] for r in RIDERS}
         for r in RIDERS:                                   # sleeves are closed behind: same normals on both sides of the seam
             for p, (P, N) in zip(ps, S[r]):
                 if getattr(p, 'wrap', False) or p.side == 'ang': i, j = np.where(p.Q[:, 0] < -179.9)[0], np.where(p.Q[:, 0] > 179.9)[0]; (N.__setitem__(i, unit(N[i] + N[j])), N.__setitem__(j, N[i])) if len(i) == len(j) and len(i) else None
-        out.append(dict(mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in RIDERS}, N={r: np.vstack([x[1] for x in S[r]]) for r in RIDERS}))
+        own = {}
+        if mat == 'BLACK' and slot.startswith('Chest'):    # webbing hangs on the shirt: every rider's own cloth weights
+            for r in RIDERS: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))
+            WEAR[0] = 'kaan'
+        out.append(dict(own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in RIDERS}, N={r: np.vstack([x[1] for x in S[r]]) for r in RIDERS}))
     ms = []
     for g in out: m = Mesh(); m.P, m.N, m.F = g['P']['kaan'] * 1000, g['N']['kaan'], g['F']; ms.append(m)
     body = Mesh(); R = rider('kaan'); [body.add(R.parts[n]['P'], np.zeros_like(R.parts[n]['P']), R.parts[n]['F'], 'x') for n in ('Jersey', 'Pants')] if not quick else None
@@ -64,8 +73,8 @@ def main():
     items, mats = {}, dict(BLACK=pickle.load(open(f, 'rb')))
     for g in GROUPS:
         p = os.path.join(CACHE, g + '.pkl')
-        if os.path.exists(p): i, m = pickle.load(open(p, 'rb')); T = {}; items.update(i); mats.update(m)
-    items = {n: items[n] for n in ORDER if n in items}; f = tempfile.mktemp(suffix='.glb', dir=CACHE); write_glb(f, items, mats); import shutil; shutil.copyfile(f, OUT + '.part'); os.replace(OUT + '.part', OUT); os.remove(f)
+        if os.path.exists(p): i, m = pickle.load(open(p, 'rb')); items.update(i); mats.update(m)
+    items = {n: items[n] for n in ORDER if n in items}; f = tempfile.mktemp(suffix='.glb', dir=CACHE); write_glb(f, items, mats); shutil.copyfile(f, OUT + '.part'); os.replace(OUT + '.part', OUT); os.remove(f)
     for n, gs in items.items(): P = np.vstack([g['P']['kaan'] for g in gs]); print(f'{n:18s} {sum(len(g["F"]) for g in gs):5d} tris {sum(len(g["J"]) for g in gs):5d} verts  size {np.round(np.ptp(P, 0) * 1000).astype(int)}  bones', ' '.join(sorted({BONES[j] for g in gs for j in np.unique(g['J'][g['W'] > 25])})))
     print(OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB')
 

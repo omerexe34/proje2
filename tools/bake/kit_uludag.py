@@ -35,7 +35,7 @@ SETS = {
     'rocks': (2048, 1024, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
     'cliff': (1024, 1024, ['cliff_a'], 72),
     'slab': (1024, 1024, ['rock_slab'], 74),
-    'log': (1024, 1024, ['log_ride'], 74),
+    'log': (1536, 1024, ['log_ride'], 74),
     'barn': (1024, 1536, ['barn_roof'], 74),
     'bridge': (1024, 1024, ['bridge_log'], 74),
     'kickers': (1024, 2048, ['kicker_log_s', 'kicker_log_m', 'kicker_log_l', 'landing_log'], 74),
@@ -48,14 +48,14 @@ SETS = {
 }
 
 
-def ground(kind='grass'):
+def ground(kind='grass', z=-.02):
     """Sunny grass (or forest floor) under the plants: it shades and brightens them from below."""
-    g = B('gr'); g.quad((-9, -9, -.02), (9, -9, -.02), (9, 9, -.02), (-9, 9, -.02), S.flat('gr_' + kind, '#6f8a42' if kind == 'grass' else '#7a6a48'), .5); return g.mesh()
+    g = B('gr'); g.quad((-9, -9, z), (9, -9, z), (9, 9, z), (-9, 9, z), S.flat('gr_' + kind, '#6f8a42' if kind == 'grass' else '#7a6a48'), .5); return g.mesh()
 
 
 def bake_set(key, look, scale=1.0, sun=9, sky=18):
     w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); M = models() if key not in ('firs', 'leaves', 'under') else {**G.TREES, **G.LEAVES, **G.UNDER}
-    if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, G.G_TREES, ground('floor'), sun, sky, wood=.5)
+    if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, G.G_TREES, ground('floor', -.28), sun, sky, wood=.5)
     if key == 'under': return G.bake_cards([M[n]() for n in names], look, w, h, G.G_UNDER, ground('grass'), sun, sky, wood=.8)
     ms = [M[n]().mesh() for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True); kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
     if key in ('rocks', 'props', 'kickers', 'gates', 'slab', 'log', 'bridge', 'cable'): cams = np.concatenate([cams, G.allround(box)])

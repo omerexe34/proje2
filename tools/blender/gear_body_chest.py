@@ -13,7 +13,7 @@ def straps(I, vs, u0=104, w=25, hf=9.0, hb=7.0, buckles=True, ub=104):
     """Side straps from the front panel to the back panel."""
     for v in vs:
         for s in (1, -1):
-            e = 2 * qt(v) - ub; path = flip([(u0, v), (u0 + 30, v), ((u0 + e) / 2, v + 2), (e - 26, v), (e, v)], s); I.web('front', path, w, [hf, 1.6, 0.6, 0.6, 1.6, hb], 7, buckle_at=(*(path[1] * [1, 1]), 7.5) if buckles else None, bang=0 if s > 0 else 180)
+            e = 2 * qt(v) - ub; path = flip([(u0, v), (u0 + 30, v), ((u0 + e) / 2, v + 2), (e - 26, v), (e, v)], s); I.web('front', path, w, [hf, 1.6, 0.6, 0.6, 1.6, hb], 6, small=True, buckle_at=(*(path[1] * [1, 1]), 7.5) if buckles else None, bang=0 if s > 0 else 180)
 
 
 BACK_BASE = lambda: sym([(0, 490, 20), (52, 494, 20), (102, 520, 20), (qt(554) + 6, 554, 4), (qt(521) + 6, 521, 4), (176, 492, 18), (166, 440, 26), (150, 360, 40), (134, 290, 40), (120, 230, 40), (102, 172, 30), (52, 140, 24), (0, 133, 20)])
@@ -31,7 +31,7 @@ def spine(I, A, vs, half, h0, h1, codes, seed=0, slots=True, rigid=0.8, crease=0
     """Overlapping spine segments, each tucked under the upper one."""
     for i, v in enumerate(vs):
         out = sym([(x, y + v, r) for x, y, r in half]); top, bot = out[:, 1].max(), out[:, 1].min(); f = lambda q, t=top, b=bot: h0 + (h1 - h0) * np.clip((t - q[:, 1]) / (t - b), 0, 1) - np.abs(q[:, 0]) * crease; w = max(x for x, _, _ in half)
-        yy = [y + v for _, y, _ in half]; I.plate('b', 'back', out, f, codes[i % len(codes)], base=1.0, rigid=rigid, seed=seed + i, wear=14, size=0, lines=[[(0, top - 6), (0, bot + 6)]], groove=0, hmax=34, turn=52, bevel=2.4,
+        yy = [y + v for _, y, _ in half]; I.plate('b', 'back', out, f, codes[i % len(codes)], base=1.0, rigid=rigid, seed=seed + i, wear=14, size=0, lines=[[(0, top - 6), (0, bot + 6)]], groove=0, hmax=44, turn=56, bevel=2.4,
                 slots=[slot_poly((s * w * .56, v - 6), 24, 6.5, 5, 62 * s) for s in (1, -1)] if slots else ())
         A.line('b', [(-w * .30, bot + 17), (0, bot + 11), (w * .30, bot + 17)], 2.2, 2 if codes[i % len(codes)] != 2 else 3, 0.4)
 
@@ -39,14 +39,14 @@ def spine(I, A, vs, half, h0, h1, codes, seed=0, slots=True, rigid=0.8, crease=0
 # --------------------------------------------------------------------------------------------------------------------- yaris
 def yaris():
     A, I = start('chest_yaris'); bb, fb = BACK_BASE(), FRONT_BASE()
-    I.panel('b', 'back', bb, 5.0, rim=1); I.panel('f', 'front', fb, 5.6, rim=1); flapend(I, A)
+    I.panel('b', 'back', bb, 5.0, rim=1, hmax=48); I.panel('f', 'front', fb, 5.6, rim=1, hmax=48); flapend(I, A)
     # flexible zone painted into the fabric
     for s in (1, -1):
         for k in range(5): I.slot('b', slot_poly((s * (96 - 5 * k), 252 - 26 * k), 34, 5, 3, 14 * s), 1, -1.0)
     # shoulder blades
     sc = [(48, 474, 8), (94, 482, 12), (146, 452, 18), (148, 384, 16), (126, 322, 16), (92, 306, 10), (54, 340, 10), (48, 410, 6)]; vents = [slot_poly((104, 442), 58, 12, 8, 28), slot_poly((104, 414), 62, 12, 8, 24), slot_poly((102, 386), 52, 11, 7, 20)]
     for s in (1, -1):
-        o = ccw(flip(round_poly(sc), s)); hs = [ccw(flip(v, s)) for v in vents]; I.plate('b', 'back', o, lambda q: 11.5 - 2.5 * sstep(90, 150, np.abs(q[:, 0])), 0, base=1.0, holes=hs, seed=3 + s, rigid=0.6)
+        o = ccw(flip(round_poly(sc), s)); hs = [ccw(flip(v, s)) for v in vents]; I.plate('b', 'back', o, lambda q: 11.5 - 2.5 * sstep(90, 150, np.abs(q[:, 0])), 0, base=1.0, holes=hs[:2], slots=hs[2:], seed=3 + s, rigid=0.6)
         A.line('b', flip([(60, 350), (92, 322), (122, 334)], s), 3.2, 2, 0.3); A.screw('b', (s * 58, 463), 4.2); A.screw('b', (s * 116, 338), 4.2); A.screw('b', (s * 138, 440), 4.2)
         # lumbar wings
         lw = [(46, 296, 8), (84, 290, 8), (116, 306, 14), (120, 254, 16), (106, 196, 18), (76, 158, 12), (46, 168, 8)]; o = ccw(flip(round_poly(lw), s)); I.plate('b', 'back', o, 10.0, 1, base=1.0, slots=[ccw(flip(slot_poly((84, 268), 42, 11, 7, 20), s)), ccw(flip(slot_poly((84, 246), 40, 10, 7, 20), s))], seed=6 + s)
@@ -56,7 +56,7 @@ def yaris():
     # front: breast plates, sternum, ribs
     pc = [(26, 440, 8), (78, 462, 14), (122, 466, 14), (138, 430, 18), (142, 382, 16), (126, 338, 14), (78, 328, 12), (30, 346, 8)]; fv = [slot_poly((92, 438), 60, 12, 8, 10), slot_poly((94, 410), 62, 12, 8, 6), slot_poly((92, 382), 56, 11, 7, 2)]
     for s in (1, -1):
-        o = ccw(flip(round_poly(pc), s)); I.plate('f', 'front', o, lambda q: 11.5 - 2.0 * sstep(80, 140, np.abs(q[:, 0])), 0, base=1.0, holes=[ccw(flip(v, s)) for v in fv], seed=11 + s); A.line('f', flip([(40, 354), (80, 340), (120, 350)], s), 3.2, 2, 0.3)
+        o = ccw(flip(round_poly(pc), s)); I.plate('f', 'front', o, lambda q: 11.5 - 2.0 * sstep(80, 140, np.abs(q[:, 0])), 0, base=1.0, holes=[ccw(flip(v, s)) for v in fv[:2]], slots=[ccw(flip(v, s)) for v in fv[2:]], seed=11 + s); A.line('f', flip([(40, 354), (80, 340), (120, 350)], s), 3.2, 2, 0.3)
         A.screw('f', (s * 42, 432), 4.2); A.screw('f', (s * 128, 452), 4.2); A.screw('f', (s * 122, 356), 4.2)
         rb = [(28, 316, 8), (76, 312, 10), (124, 322, 12), (112, 284, 14), (80, 248, 12), (30, 244, 8)]; o = ccw(flip(round_poly(rb), s)); I.plate('f', 'front', o, 9.5, 1, base=1.0, slots=[ccw(flip(slot_poly((72, 296 - 17 * k), 52 - 8 * k, 6, 4, 6), s)) for k in range(3)], seed=14 + s, size=40)
     I.plate('f', 'front', sym([(0, 436, 8), (20, 430, 8), (30, 392, 14), (22, 330, 10), (24, 250, 10), (0, 236, 10)]), lambda q: 15.5 - np.abs(q[:, 0]) * .16, 0, base=1.0, rigid=0.5, size=0, lines=[[(0, 425), (0, 340), (0, 246)]], bevel=2.6)
@@ -91,7 +91,7 @@ def hafif():
     for s in (1, -1): cells_('f', 'front', ccw(flip(round_poly([(14, 420, 10), (52, 436, 16), (102, 452, 20), (122, 420, 24), (126, 370, 24), (108, 330, 20), (14, 330, 10)]), s)), 10.0, lambda c: 0 if c[1] > 352 else 2, 22.0, 2)
     cells_('f', 'front', sym([(0, 318, 6), (104, 318, 14), (100, 290, 20), (72, 262, 18), (0, 254, 16)]), 9.0, lambda c: 1 if abs(c[0]) > 40 else 0, 21.0, 3)
     A.line('f', [(0, 436), (0, 322)], 9, 'k', 0.3, 0.7); [A.line('f', [(-2.2, y), (2.2, y)], 1.6, 'm', 0.5, 0.35) for y in np.arange(326, 432, 3.6)]
-    z = I.part('torso', 'front', 'BLACK', rigid=1.0); plate(z, round_poly([(-4, 392), (4, 392), (5, 420), (-5, 420)], 2), 8.0, 4.0, 1.0, size=0, uv=black('metal'), turn=60, hmax=40); A.logo('f', (-s * 0 + 88, 398), 13, 3, 0.4)
+    z = I.part('torso', 'front', 'BLACK', rigid=1.0); plate(z, round_poly([(-4, 392), (4, 392), (5, 420), (-5, 420)], 2), 8.0, 4.0, 1.0, size=0, uv=black('metal'), turn=60, hmax=40); A.logo('f', (88, 398), 13, 3, 0.4)
     straps(I, (300, 268), 100, 20, 8.5, 6.0, ub=100); return A, I
 
 
@@ -115,8 +115,8 @@ def retro():
     A.word('b', 'KEÇİ', (0, 332), 40, 1, 0.5, ang=90, stretch=.95); A.logo('b', (0, 412), 20, 3, 0.5); A.logo('b', (0, 240), 13, 2, 0.4)
     # hinged shoulder flaps of the same plastic, webbing over the shoulders and around the ribs
     for s in (1, -1):
-        o = ccw(flip(round_poly([(104, 482, 10), (qt(545) - 8, 545, 12), (qt(516) - 6, 516, 14), (168, 492, 14), (146, 474, 10)]), s)); I.plate('f', 'front', o, lambda q: 11.0 + 0 * q[:, 0], 0, base=1.0, seed=25 + s, rigid=0.7, prof=lip, groove=5, **web); A.line('f', flip([(122, 482), (qt(520) - 34, 522)], s), 7, 1, 0, .32)
-        I.web('front', flip([(118, 452), (124, 490), (qt(530) - 12, 526), (qt(533) + 4, 533)], s), 25, [13, 7, 3, 3], 6); I.web('back', flip([(100, 440), (122, 482), (qt(530) - 14, 524), (qt(533) + 4, 533)], s), 25, [13, 8, 2.4, 2.4], 6)
+        o = ccw(flip(round_poly([(104, 482, 10), (qt(545) - 8, 545, 12), (qt(516) - 6, 516, 14), (168, 492, 14), (146, 474, 10)]), s)); I.plate('f', 'front', o, lambda q: 11.0 - 4.5 * sstep(505, 540, q[:, 1]), 0, base=1.0, seed=25 + s, rigid=0.7, prof=lip, groove=5, **web); A.line('f', flip([(122, 482), (qt(520) - 34, 522)], s), 7, 1, 0, .32)
+        I.web('front', flip([(118, 452), (124, 490), (qt(530) - 12, 526), (qt(533) + 4, 533)], s), 25, [13, 7, 3, 3], 6); I.web('back', flip([(100, 440), (122, 482), (qt(530) - 14, 524), (qt(533) + 14, 534)], s), 25, [13, 8, 3.4, 4.2], 6)
     straps(I, (306, 262), 100, 25, 13.5, 3.0, ub=92); return A, I
 
 
@@ -129,18 +129,18 @@ def shell_(I, chart, side, out, h, holes, lines, prof, seed):
 
 # ---------------------------------------------------------------------------------------------------------------------- zirh
 def zirh():
-    A, I = start('chest_zirh'); bb, fb = BACK_BASE(), FRONT_BASE(); I.panel('b', 'back', bb, 5.0, rim='k', fabric='airmesh'); I.panel('f', 'front', fb, 5.6, rim='k'); flapend(I, A)
-    A.chart('cap', 926, 130); A.chart('cup', 926, 300); A.chart('pad', 926, 420, .5); A.fill('pad', [(-90, -110), (90, -110), (90, 90), (-90, 90)], 'k', .85); cut = dict(bevel=3.0, turn=56)
+    A, I = start('chest_zirh'); bb, fb = BACK_BASE(), FRONT_BASE(); I.panel('b', 'back', bb, 5.0, rim='k', fabric='airmesh', hmax=58, turn=52, size=72); I.panel('f', 'front', fb, 5.6, rim='k', hmax=58, turn=52, size=72); flapend(I, A)
+    A.chart('cap', 926, 130); A.chart('cup', 926, 300); A.chart('pad', 926, 420, .5); A.fill('pad', [(-90, -110), (90, -110), (90, 90), (-90, 90)], 'k', .85); cut = dict(bevel=3.0, turn=64, hmax=58)
     # back: broad wings that lap over each other, angular spine
     for s in (1, -1):
         for k, (o, c) in enumerate([([(36, 476, 5), (100, 488, 8), (152, 458, 10), (154, 410, 8), (120, 398, 6), (38, 420, 5)], 0), ([(38, 408, 5), (118, 388, 6), (150, 396, 8), (142, 332, 8), (110, 318, 6), (40, 342, 5)], 0), ([(40, 330, 5), (108, 306, 6), (136, 314, 8), (124, 250, 8), (92, 236, 6), (40, 262, 5)], 1), ([(40, 250, 5), (92, 224, 6), (118, 236, 8), (104, 182, 8), (74, 156, 6), (38, 176, 5)], 1)]):
-            q = ccw(flip(round_poly(o), s)); y0 = max(p[1] for p in o); I.plate('b', 'back', q, lambda x, y=y0: 10.0 + 4.0 * np.clip((y - x[:, 1]) / 80, 0, 1), c, base=1.0, seed=31 + k * 2 + s, rigid=0.6, size=0, groove=4.5, holes=[ccw(flip(slot_poly((96 - 5 * k, 446 - 80 * k), 48 - 4 * k, 12, 8, 10 + 6 * k), s))] if k < 2 else (), slots=[ccw(flip(slot_poly((94 - 7 * k, 446 - 80 * k), 44 - 4 * k, 11, 7, 14), s))] if k > 1 else (), **cut)
+            q = ccw(flip(round_poly(o), s)); y0 = max(p[1] for p in o); I.plate('b', 'back', q, lambda x, y=y0: 10.0 + 4.0 * np.clip((y - x[:, 1]) / 80, 0, 1), c, base=1.0, seed=31 + k * 2 + s, rigid=0.6, size=0, groove=4.5, holes=[ccw(flip(slot_poly((96 - 5 * k, 446 - 80 * k), 48 - 4 * k, 12, 8, 10 + 6 * k), s))] if k < 1 else (), slots=[ccw(flip(slot_poly((94 - 7 * k, 446 - 80 * k), 44 - 4 * k, 11, 7, 14), s))] if k > 0 else (), **cut)
             m = np.mean([p[:2] for p in o], 0); A.line('b', flip([(48, o[-1][1] + 9), (o[-2][0] - 6, o[-2][1] + 9)], s), 2.6, 2, 0.3); A.screw('b', (s * 50, o[0][1] - 16), 4.2)
     spine(I, A, [186, 244, 302, 360, 418], [(0, 36, 3), (22, 36, 3), (38, 14, 3), (30, -20, 3), (14, -34, 3), (0, -43, 3)], 11, 23, [1, 0], 40, crease=0.24, slots=False); I.plate('b', 'back', sym([(0, 486, 4), (30, 484, 5), (36, 456, 5), (18, 428, 5), (0, 422, 4)]), lambda q: 15 + 6 * np.clip((486 - q[:, 1]) / 64, 0, 1) - np.abs(q[:, 0]) * .2, 0, base=1.0, rigid=0.8, size=0, lines=[[(0, 480), (0, 430)]], **cut); A.logo('b', (0, 460), 15, 3, 0.7)
     # front
     for s in (1, -1):
-        q = ccw(flip(round_poly([(16, 438, 5), (76, 462, 8), (126, 468, 10), (144, 418, 10), (142, 366, 10), (96, 338, 8), (34, 356, 6)]), s)); I.plate('f', 'front', q, lambda x: 14.0 - 0.03 * np.abs(np.abs(x[:, 0]) - 60) - 2.5 * sstep(90, 140, np.abs(x[:, 0])), 0, base=1.0, seed=51 + s, holes=[ccw(flip(slot_poly((100, 432 - 27 * k), 50, 12, 8, -12), s)) for k in range(3)], **cut); A.line('f', flip([(40, 366), (96, 350), (134, 374)], s), 3, 2, 0.3); A.screw('f', (s * 60, 442), 4.2); A.screw('f', (s * 128, 384), 4.2)
-        for k in range(3): y = 340 - 33 * k; q = ccw(flip(round_poly([(24, y, 5), (92 - 4 * k, y - 16, 6), (134 - 14 * k, y - 4, 8), (122 - 14 * k, y - 34, 8), (88 - 6 * k, y - 46, 6), (24, y - 30, 5)]), s)); I.plate('f', 'front', q, 10.5 + 0.0 * k, 1 if k % 2 == 0 else 0, base=1.0, seed=54 + s + k, size=0, groove=4, wear=10, **cut); A.line('f', flip([(34, y - 23), (84 - 5 * k, y - 38)], s), 2.2, 2, 0.3)
+        q = ccw(flip(round_poly([(16, 438, 5), (76, 462, 8), (126, 468, 10), (144, 418, 10), (142, 366, 10), (96, 338, 8), (34, 356, 6)]), s)); I.plate('f', 'front', q, lambda x: 14.0 - 0.03 * np.abs(np.abs(x[:, 0]) - 60) - 2.5 * sstep(90, 140, np.abs(x[:, 0])), 0, base=1.0, seed=51 + s, holes=[ccw(flip(slot_poly((100, 432), 50, 12, 8, -12), s))], slots=[ccw(flip(slot_poly((100, 432 - 27 * k), 50, 12, 8, -12), s)) for k in (1, 2)], **cut); A.line('f', flip([(40, 366), (96, 350), (134, 374)], s), 3, 2, 0.3); A.screw('f', (s * 60, 442), 4.2); A.screw('f', (s * 128, 384), 4.2)
+        for k in range(3): y = 340 - 33 * k; q = ccw(flip(round_poly([(24, y, 5), (92 - 4 * k, y - 16, 6), (134 - 14 * k, y - 4, 8), (122 - 14 * k, y - 34, 8), (88 - 6 * k, y - 46, 6), (24, y - 30, 5)]), s)); I.plate('f', 'front', q, 10.5, 1 if k % 2 == 0 else 0, base=1.0, seed=54 + s + k, size=0, groove=4, wear=10, **cut); A.line('f', flip([(34, y - 23), (84 - 5 * k, y - 38)], s), 2.2, 2, 0.3)
     I.plate('f', 'front', sym([(0, 446, 4), (14, 440, 4), (24, 400, 5), (30, 356, 5), (16, 300, 5), (20, 250, 5), (0, 238, 4)]), lambda q: 19.0 - np.abs(q[:, 0]) * .26, 1, base=1.0, rigid=0.5, size=0, lines=[[(0, 436), (0, 360), (0, 300), (0, 248)]], groove=0, **cut); A.logo('f', (0, 384), 14, 2, 0.7); 
     straps(I, (290, 246))
     # shoulder caps and arm cups (one design, right and left)
@@ -149,9 +149,9 @@ def zirh():
         W = arm_w(sd); uc = 114 * s; f = lambda q: np.asarray(q) + [uc, 0]
         for nm, o, vc, h, code, hs, wt in (('cup', cup, 176, lambda q: 11.0 - np.abs(q[:, 0] - uc) * .07, 1, [slot_poly((x * 17, 8), 34, 9, 7, 80 * x) for x in (1, -1)], 'upperArm' + sd), ('cap', cap, 268, lambda q: 21.0 - np.abs(q[:, 0] - uc) * .13, 0, [slot_poly((x * 26, 0), 48, 11, 8, 76 * x) for x in (1, -1)], W)):
             g = lambda q, v=vc: np.asarray(q) + [uc, v]; uv = lambda q, v=vc, n=nm: A.uv(n)(np.asarray(q) - [uc, v])
-            if first: A.shade(nm, [o]); im = A.fill(nm, grown(o, 1.5), code, .36); I.clear(im); A.grain(im); A.line(nm, inset(thin(o, 5, 12), 5), 1.1, None, -.55, None, True); A.wear(nm, o, 60, 30); [(I.slot if nm == 'cup' else I.floor)(nm, ccw(x)) for x in hs]
-            p = I.part('arm' + sd, 'front', rigid=0.0, weights=wt); plate(p, g(o), h, -2.0, 3.0, [g(x) for x in hs] if nm == 'cap' else (), [g([(0, 46), (0, 0), (0, -58)])] if nm == 'cap' else [g([(0, 34), (0, -40)])], 44, 34, 50, uv)
-            b = I.part('arm' + sd, 'front', weights=wt); plate(b, g(grown(o, 3)), 4.0, -7.0, size=0, hmax=30, turn=40, uv=lambda q, v=vc: A.uv('pad')(np.asarray(q) - [uc, v]), prof=[(3, 0), (0, 2.5)]) if nm == 'cap' else None
+            if first: A.shade(nm, [o]); im = A.fill(nm, grown(o, 1.5), code, .36); I.clear(im); A.grain(im); A.line(nm, inset(thin(o, 5, 12), 5), 1.1, None, -.55, None, True); A.wear(nm, o, 60, 30); [I.slot(nm, ccw(x)) for x in hs]
+            p = I.part('arm' + sd, 'front', rigid=0.0, weights=wt); plate(p, g(o), h, -2.0, 3.0, (), [g([(0, 46), (0, 0), (0, -58)])] if nm == 'cap' else [g([(0, 34), (0, -40)])], 44, 44, 50, uv)
+            b = I.part('arm' + sd, 'front', weights=wt); plate(b, g(grown(o, 3)), 4.0, -7.0, size=0, hmax=54, turn=76, uv=lambda q, v=vc: A.uv('pad')(np.asarray(q) - [uc, v]), prof=[(3, 0), (0, 2.5)]) if nm == 'cap' else None
         if first: A.logo('cap', (0, 24), 15, 3, .7); A.word('cap', 'KEÇİ', (0, -44), 13, 3, .4); A.line('cap', [(-40, -52), (0, -64), (40, -52)], 2.6, 2, .3); A.logo('cup', (0, -22), 10, 2, .5)
         a = I.part('arm' + sd, 'ang', 'BLACK', weights='upperArm' + sd); band(a, 168, 90 * s, 20)
         first = False

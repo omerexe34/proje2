@@ -63,7 +63,7 @@ def blend(a, b, t): return a + (b - a) * min(1.0, max(0.0, t))
 def col(c, k=1.0): return tuple(int(v) for v in np.clip(c * k, 0, 255))
 
 
-FIR = dict(old=('#2c5a2e', '#4f8040'), new=('#86ad48', '#b2cc62'), wood='#6f5a40', nl=0.036)
+FIR = dict(old=('#35642f', '#5c8a40'), new=('#8db24a', '#b8cf64'), wood='#6f5a40', nl=0.036)
 JUNIPER = dict(old=('#46694a', '#76946a'), new=('#8fab7a', '#b0c290'), wood='#7a5a40', nl=0.022)
 
 
@@ -169,7 +169,7 @@ SHAPES.setdefault('smallleaf', (_blade(0.5, 0.0, 0.8), [(0, .95)], 0.05))
 
 
 def twig_beech(seed):
-    s = Spray(1.0, 1.0, 440, seed); r = s.r; G = ('#548430', '#9cc254')
+    s = Spray(1.0, 1.0, 440, seed); r = s.r; G = ('#4f7e30', '#8cb24c')
     for ly, br in ((0, .50), (1, .78), (2, 1.0)):
         for k in range(7):
             a0 = r.uniform(-72, 72); L = r.uniform(.5, .86) * (1 - abs(a0) / 260); t = math.radians(a0); pts = [np.array([r.uniform(-.06, .06), r.uniform(0, .12)])]; n = 9
@@ -212,7 +212,7 @@ def deadwood(name='deadwood', c='#b0a695', d='#6d5f50'):
     return Mat(name, f, avg=(A + D) / 2, rough=.9, spec=.1)
 
 
-def deepneedles(name='fir_deep', a='#1a3a1e', b='#3a6434'):
+def deepneedles(name='fir_deep', a='#20441f', b='#446c34'):
     """The dark inside of a fir, seen between the boughs."""
     A, B2 = C(a), C(b)
     def f(q): X = (q.P * (1, 1, 2.2)).astype(np.float32); _, e, r, _ = cells(X, .16, .95, 3); n = q.fbm((30, 30, 9), 3, .6, 4); return dict(c=sc(mix(A, B2, r * .7 + (n - .5) * 1.2), (.5 + .5 * step(e, 0, .05)) * .8), h=.03 * r + .02 * n, paint=0., rough=.9, a=np.ones(q.n, np.float32))

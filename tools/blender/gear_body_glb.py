@@ -32,7 +32,7 @@ def write_glb(path, items, mats, riders=RIDERS):
         for r in riders:
             pr = []
             for g in gs:
-                P, F = g['P'][r].astype('<f4'), g['F'].ravel().astype('<u2'); at = dict(POSITION=acc(P, 5126, 'VEC3', mm=True), NORMAL=acc(np.c_[np.round(g['N'][r] * 32767), np.zeros(len(P))].astype('<i2'), 5122, 'VEC3', norm=True, stride=8), TEXCOORD_0=acc(g['U'].astype('<f4'), 5126, 'VEC2'), COLOR_0=acc(np.c_[np.clip(g['C'] * 255, 0, 255), np.clip(g['C'] * 255, 0, 255), np.clip(g['C'] * 255, 0, 255), np.full(len(P), 255)].astype('u1'), 5121, 'VEC4', norm=True), JOINTS_0=acc(g['J'].astype('u1'), 5121, 'VEC4'), WEIGHTS_0=acc(g['W'].astype('u1'), 5121, 'VEC4', norm=True))
+                (J, W), P, F = g.get('own', {}).get(r, (g['J'], g['W'])), g['P'][r].astype('<f4'), g['F'].ravel().astype('<u2'); at = dict(POSITION=acc(P, 5126, 'VEC3', mm=True), NORMAL=acc(np.c_[np.round(g['N'][r] * 32767), np.zeros(len(P))].astype('<i2'), 5122, 'VEC3', norm=True, stride=8), TEXCOORD_0=acc(g['U'].astype('<f4'), 5126, 'VEC2'), COLOR_0=acc(np.c_[np.clip(g['C'] * 255, 0, 255), np.clip(g['C'] * 255, 0, 255), np.clip(g['C'] * 255, 0, 255), np.full(len(P), 255)].astype('u1'), 5121, 'VEC4', norm=True), JOINTS_0=acc(J.astype('u1'), 5121, 'VEC4'), WEIGHTS_0=acc(W.astype('u1'), 5121, 'VEC4', norm=True))
                 pr.append(dict(attributes=at, indices=acc(F, 5123, 'SCALAR', 34963), material=material(g['mat'])))
             G['meshes'].append(dict(name=f'{n}__{r}', primitives=pr)); G['nodes'].append(dict(name=f'{n}__{r}', mesh=len(G['meshes']) - 1)); G['scenes'][0]['nodes'].append(len(G['nodes']) - 1)
     while len(blob) % 4: blob.append(0)

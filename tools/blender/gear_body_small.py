@@ -6,7 +6,9 @@ from gear_body_chest import band
 
 def atlas():
     A = Atlas(2048, 1024, 2.0, 3, 0.42)
-    for n, x, y, k in (('kh', 245, 108, 1), ('ku', 590, 100, 1), ('eh', 854, 84, .9), ('ks', 97, 326, 1), ('es', 270, 322, 1), ('st', 0, 511, 1), ('ring', 692, 176, 1), ('strut', 398, 739, 1), ('fs', 972, 756, 1), ('bag', 806, 347, .72), ('wing', 692 - 86, 484, 1), ('bottle', 826, 509, .75), ('roll', 692, 508, .8), ('khp', 440, 306, .62), ('ehp', 972, 440, .62)): A.chart(n, x, y, k)
+    for n, x, y, k in (('kh', 245, 108, 1), ('ku', 590, 100, 1), ('eh', 854, 84, .9), ('ks', 97, 326, 1), ('es', 270, 322, 1), ('st', 0, 511, 1), ('ring', 692, 176, 1), ('strut', 398, 739, 1), ('fs', 972, 756, 1), ('bag', 806, 347, .72), ('wing', 692 - 86, 484, 1), ('bottle', 826, 509, .75), ('roll', 692, 508, .8), ('khp', 440, 306, .62), ('ehp', 972, 440, .62), ('bk', 958, 494, 1.0)): A.chart(n, x, y, k)
+    im = A.fill('bk', [(-16, -17), (16, -17), (16, 17), (-16, 17)], 'k', .5); A.grain(im, .03); A.lift(A.fill('bk', round_poly([(-7, -10, 2), (7, -10, 2), (7, 10, 2), (-7, 10, 2)]), 'k', .8), -1.6, .8); A.lift(A.fill('bk', [(-1.6, -12), (1.6, -12), (1.6, 12), (-1.6, 12)], 'm', .3), 1.8, .9)
+    for y in (-13, 13): A.line('bk', [(-8, y), (8, y)], 1.4, None, .5)
     # printed elastic: two rows (knee / shin and elbow)
     for r in (0, 1):
         y = 2 + 30 * r; im = A.fill('st', [(0, y - 1), (240, y - 1), (240, y + 27), (0, y + 27)], 'k', .8); A.ribs(im, 2.4, .35, 0)
@@ -28,7 +30,7 @@ def sleeve(I, chart, sh, top, bot, front, rows, n, rear, first, wt=None):
             m = round_poly([(s * w - 46, -34, 14), (s * w + 46, -34, 14), (s * w + 46, 30, 14), (s * w - 46, 30, 14)], 14); im = A.fill(chart, m, 'k', .9); I.clear(im); A.airmesh(im, 4.0, .8); A.stitch(chart, m, 1)
             p = np.array([(front + 6, top - 22), (front + 34, top - 22), (front + 46, 0), (front + 30, bot + 20), (front + 6, bot + 20)]) * [s, 1]; im = A.fill(chart, p, 1, .85); A.knit(im, 1.7, .1); A.stitch(chart, p, 2)
             A.word(chart, 'KEÇİ', (s * w, rear), 17, 2, .3, rough=.6)
-    return I.tube(sh, chart, rows, n, K, wt)
+    return I.tube(sh, chart, rows, n, K, lambda q: shell(sh, 'kaan').weights(q, 'ang', rear='sleeve'))
 
 
 def knee_hafif(A, sd, first):
@@ -36,7 +38,7 @@ def knee_hafif(A, sd, first):
     pad = sym([(0, 74, 12), (42, 72, 18), (66, 30, 24), (68, -20, 24), (54, -72, 20), (28, -96, 14), (0, -100, 14)]); cap = sym([(0, 42, 18), (34, 38, 20), (46, 4, 20), (34, -36, 18), (0, -44, 18)]); uv = A.uv('khp')
     if first:
         im = A.fill('khp', grown(pad, 4), 1, .6); I.clear(im); A.grain(im, .04); A.shade('khp', [cap], 5, .5)
-        for k in range(3): A.line('khp', [(-60, 58 + 0 * k - 8 * k), (0, 64 - 8 * k), (60, 58 - 8 * k)], 1.6, None, -.9, None, soft=1.2)
+        for k in range(3): A.line('khp', [(-60, 58 - 8 * k), (0, 64 - 8 * k), (60, 58 - 8 * k)], 1.6, None, -.9, None, soft=1.2)
         for k in range(5): A.line('khp', [(-60, -46 - 9 * k), (0, -54 - 9 * k), (60, -46 - 9 * k)], 1.8, None, -1.0, None, soft=1.4)
         A.stitch('khp', inset(thin(pad, 6, 14), 4), 2); im = A.fill('khp', grown(cap, 2), 0, .5); I.clear(im); A.grain(im, .04)
         for r, m in ((.80, -.9), (.56, -.9)): A.line('khp', cap * r, 1.8, None, m, None, True, 1.4)
@@ -59,16 +61,16 @@ def elbow_hafif(A, sd, first):
 def guard(A, sd, first, limb, chart, base, bones, plates, bands):
     """Padded base with hard shells. plates: [(outline, height, colour, bone, seed, crease lines, vents, slots)]; bands: [(v, row, height)]."""
     I = Item(A); sh = limb + sd; lat = 1 if (limb == 'leg') == (sd == 'L') else -1
-    if first: I.panel(chart, 'front', base, 5.0, -6.0, rim=1, sh=sh, bind=8, size=44)
-    else: p = I.part(sh); plate(p, base, 5.0, -6.0, size=44, hmax=40, turn=40, uv=A.uv(chart), prof=[(4.5, 0.0), (0.0, 3.6)])
+    if first: I.panel(chart, 'front', base, 5.0, -6.0, rim=1, sh=sh, bind=8, size=60, hmax=54, turn=50)
+    else: p = I.part(sh); plate(p, base, 5.0, -6.0, size=60, hmax=54, turn=50, uv=A.uv(chart), prof=[(4.5, 0.0), (0.0, 3.6)])
     if first: A.shade(chart, [x[0] for x in plates], 6, .55)
     for o, h, code, bone, seed, crease, vents, slots in plates:
         wt = bones[bone] + sd
         if first: I.plate(chart, 'front', o, h, code, base=1.0, holes=vents, slots=slots, seed=seed, sh=sh, weights=wt, lines=crease, size=0, groove=4.5, shade=False, turn=60, rigid=0); I.parts.pop()
-        p = I.part(sh, weights=wt); plate(p, o, h, 1.0, 2.6, vents, crease, 34, 30, 34 if bone in ('knee', 'elbow') else 44, A.uv(chart))
+        p = I.part(sh, weights=wt); plate(p, o, h, 1.0, 2.6, vents, crease, 40, 40 if bone == 'shin' else 32, 34 if bone in ('knee', 'elbow') else 44, A.uv(chart))
     for v, row, w in bands:
-        a = 58 if limb == 'leg' else 52; I.elastic(sh, v, a, 360 - a, w, [5.5, 0.8, .5, .5, 0.8, 5.5], 10, row=row, k=1.36 if limb == 'leg' else 1.0, weights=bones['up' if v > 0 else 'dn'] + sd)
-        b = I.part(sh, 'ang', 'BLACK', weights=bones['up' if v > 0 else 'dn'] + sd); f = lambda q, v=v: np.asarray(q, float) * [1 / 1.2, 1] + [lat * (a + 8), v]; plate(b, f(round_poly([(-11, -w * .56, 3), (11, -w * .56, 3), (11, w * .56, 3), (-11, w * .56, 3)], 3)), 9.0, 0, 1.2, size=0, hmax=40, turn=48, uv=lambda q, v=v: black('grain')((np.asarray(q) - [lat * (a + 8), v]) * [1.2, 1]))
+        a = 58 if limb == 'leg' else 52; I.elastic(sh, v, a, 360 - a, w, [5.5, 0.8, .5, .5, 0.8, 5.5], 8, row=row, k=1.36 if limb == 'leg' else 1.0, weights=lambda q, sh=sh: shell(sh, 'kaan').weights(q, 'ang', rear='cloth'))
+        b = I.part(sh, 'ang', 'PAINT', weights=bones['up' if v > 0 else 'dn'] + sd); f = lambda q, v=v: np.asarray(q, float) * [1 / 1.2, 1] + [lat * (a + 8), v]; plate(b, f(round_poly([(-11, -w * .56, 3), (11, -w * .56, 3), (11, w * .56, 3), (-11, w * .56, 3)], 3)), 9.0, 0, 1.2, size=0, hmax=40, turn=62, uv=lambda q, v=v, w=w: A.uv('bk')((np.asarray(q) - [lat * (a + 8), v]) * [1.2, 28 / w]))
     return I
 
 
@@ -86,7 +88,7 @@ def knee_uzun(A, sd, first):
     base = sym([(0, 98, 14), (58, 98, 20), (82, 66, 22), (78, 0, 40), (72, -80, 30), (64, -180, 60), (46, -300, 30), (30, -322, 16), (0, -326, 18)])
     cup = sym([(0, 58, 8), (30, 58, 12), (60, 26, 10), (56, -26, 12), (30, -56, 10), (0, -62, 10)]); up = sym([(0, 82, 8), (44, 80, 14), (60, 50, 10), (44, 40, 8), (0, 46, 8)]); mid = sym([(0, -44, 8), (34, -48, 10), (56, -78, 12), (46, -106, 10), (0, -114, 8)]); shin = sym([(0, -92, 8), (42, -96, 12), (54, -130, 18), (46, -220, 40), (32, -292, 16), (0, -312, 14)])
     ch = lambda q: 22.5 - 8 * (np.abs(q[:, 0]) / 58) ** 1.4 - 4.5 * (np.abs(q[:, 1]) / 60) ** 2.2; sh_ = lambda q: 13.5 - np.abs(q[:, 0]) * .10 - 2 * sstep(-240, -312, q[:, 1])
-    pl = [(up, 9.5, 1, 'thigh', 81, [], [], [slot_poly((0, 62), 50, 5, 5, 0)]), (shin, sh_, 0, 'shin', 82, [[(0, -104), (0, -200), (0, -300)]], [slot_poly((s * (34 - 3.6 * k), -142 - 34 * k), 30 - 3 * k, 9, 7, 80 * s) for s in (1, -1) for k in range(4)], []), (mid, 15.5, 1, 'shin', 83, [], [], [slot_poly((s * 26, -80), 26, 5, 5, 20 * s) for s in (1, -1)]), (cup, ch, 0, 'knee', 84, [[(0, 46), (0, 0), (0, -52)]], [slot_poly((s * 38, 0), 38, 9, 7, 84 * s) for s in (1, -1)], [])]
+    pl = [(up, 9.5, 1, 'thigh', 81, [], [], [slot_poly((0, 62), 50, 5, 5, 0)]), (shin, sh_, 0, 'shin', 82, [[(0, -104), (0, -200), (0, -300)]], [], [slot_poly((s * (34 - 3.6 * k), -142 - 34 * k), 30 - 3 * k, 9, 7, 80 * s) for s in (1, -1) for k in range(4)]), (mid, 15.5, 1, 'shin', 83, [], [], [slot_poly((s * 26, -80), 26, 5, 5, 20 * s) for s in (1, -1)]), (cup, ch, 0, 'knee', 84, [[(0, 46), (0, 0), (0, -52)]], [slot_poly((s * 38, 0), 38, 9, 7, 84 * s) for s in (1, -1)], [])]
     I = guard(A, sd, first, 'leg', 'ku', base, dict(thigh='thigh', shin='shin', knee='knee', up='thigh', dn='shin'), pl, [(78, 0, 28), (-124, 0, 28), (-258, 1, 26)])
     if first: A.logo('ku', (0, -2), 17, 3, .7); A.word('ku', 'DİK İNİŞ', (0, -205), 15, 3, .5, ang=90); A.logo('ku', (0, -272), 12, 3, .5); A.line('ku', [(-34, -118), (0, -128), (34, -118)], 3.4, 2, .3); A.line('ku', [(-28, 42), (0, 48), (28, 42)], 3, 2, .3); A.line('ku', [(-24, -288), (0, -302), (24, -288)], 3, 2, .3); [A.screw('ku', (s * x, y), 3.8) for s in (1, -1) for x, y in ((46, 24), (40, -40), (44, -92))]
     return I
@@ -105,7 +107,7 @@ def elbow_sert(A, sd, first):
 # ------------------------------------------------------------------------------------------------------------- neck brace
 def neck_karbon(A, over=0.0, first=True):
     """over: extra height, for wearing on top of a chest protector."""
-    I = Item(A); n = 24; a = np.linspace(-180, 180, n + 1); ab = np.abs(a); vc = 493 + 34 * np.sin(np.radians(np.clip(ab, 0, 180))) ** 1.3 + 13 * ab / 180; lift = over * (.55 + .45 * np.maximum(sstep(120, 170, ab), sstep(40, 10, ab)))
+    I = Item(A); n = 20; a = np.linspace(-180, 180, n + 1); ab = np.abs(a); vc = 493 + 34 * np.sin(np.radians(np.clip(ab, 0, 180))) ** 1.3 + 13 * ab / 180; lift = over * (.55 + .45 * np.maximum(sstep(120, 170, ab), sstep(40, 10, ab)))
     wd = 1.0 - .16 * np.sin(np.radians(ab)); sec = [(-23, -5, 0, .6), (-24, 8, 0, 1), None, (-24, 8, 1, .7), (-26, 11, 1, 1), (-22, 19, 1, 1), (-6, 24, 1, 1), (11, 21.5, 1, 1), (17, 11, 1, 1), (15, 8, 1, .7), None, (15, 8, 2, 1), (14, -5, 2, .5)]
     s = 0.0; prev = None; grp = [[]]
     for x in sec:
@@ -123,16 +125,16 @@ def neck_karbon(A, over=0.0, first=True):
         for x in (100, 230): A.line('ring', [(x - 4, s1 + 9), (x + 4, s2 - 14)], 2.6, 2, .3)
         for nm, o in (('strut', st), ('fs', fs)): im = A.fill(nm, grown(o, 4), 'k', .25); A.carbon(im); A.line(nm, inset(thin(o, 5, 12), 1.8), 3.4, 0, .2, .3, True)
         A.fill('strut', [(-15, 424), (15, 424), (13, 372), (-13, 372)], 0, .3, .5); A.word('strut', 'KEÇİ', (0, 398), 14, 3, .4, ang=90); A.fill('fs', sym([(0, 484), (24, 482), (28, 464), (16, 444), (0, 440)]), 0, .3, .5); A.logo('fs', (0, 464), 14, 3, .6)
-    H = lambda q: 13.5 + over - 3 * sstep(480, 380, q[:, 1]) + 8.0 * sstep(470, 505, q[:, 1]); p = I.part('torso', 'back', rigid=.7); plate(p, st, H, 4.0 + over * .6, 2.4, hole, (), 34, 36, 40, A.uv('strut')); p = I.part('torso', 'back', rigid=.7); plate(p, foot, 9.0 + over, -5, size=0, hmax=30, turn=34, uv=lambda q: A.uv('ring')(np.c_[np.abs(q[:, 0]) + 20, np.clip(q[:, 1] - 356 + 5, 1, 11)]), prof=[(5, 0), (0, 4)])
-    p = I.part('torso', 'front', rigid=.7); plate(p, fs, lambda q: 13 + over * .9 + 7 * sstep(468, 494, q[:, 1]), 0 + over * .4, 2.4, (), (), 34, 36, 40, A.uv('fs'))
-    b = I.part('torso', 'back', 'BLACK', rigid=1.0, centre=(0, 440)); [bolt(b, (x, 494), 5.5, 24.5 + over, 14) for x in (-24, 24)]; b = I.part('torso', 'front', 'BLACK', rigid=1.0, centre=(0, 460)); [bolt(b, (x, 484), 5, 22 + over, 12) for x in (-27, 27)]
+    H = lambda q: 13.5 + over - 3 * sstep(480, 380, q[:, 1]) + 8.0 * sstep(470, 505, q[:, 1]); p = I.part('torso', 'back', rigid=.7); plate(p, st, H, 4.0 + over * .6, 2.4, hole, (), 40, 44, 48, A.uv('strut')); p = I.part('torso', 'back', rigid=.7); plate(p, foot, 9.0 + over, -5, size=0, hmax=40, turn=46, uv=lambda q: A.uv('ring')(np.c_[np.abs(q[:, 0]) + 20, np.clip(q[:, 1] - 356 + 5, 1, 11)]), prof=[(5, 0), (0, 4)])
+    p = I.part('torso', 'front', rigid=.7); plate(p, fs, lambda q: 13 + over * .9 + 7 * sstep(468, 494, q[:, 1]), 0 + over * .4, 2.4, (), (), 40, 44, 46, A.uv('fs'))
+    b = I.part('torso', 'back', 'BLACK', rigid=1.0, centre=(0, 440)); [bolt(b, (x, 494), 5.5, 24.5 + over, 14, deep=False) for x in (-24, 24)]; b = I.part('torso', 'front', 'BLACK', rigid=1.0, centre=(0, 460)); [bolt(b, (x, 484), 5, 22 + over, 12, deep=False) for x in (-27, 27)]
     for x in (90, -90): b = I.part('torso', 'ang', 'BLACK', rigid=1.0); c = np.array([x, 527.0]); plate(b, c + round_poly([(-9, -17, 4), (9, -17, 4), (9, 7, 3), (-9, 7, 3)], 3), 26.5 + over * .55, 6, 1.0, size=0, hmax=40, turn=48, uv=lambda q, c=c: black('grain')((q - c) * [2, 1]))
     return I
 
 
 # --------------------------------------------------------------------------------------------------------------- hip pack
 def pack_kucuk(A, first=True):
-    I = Item(A); n = 22; a = np.linspace(-180, 180, n + 1); b = I.part('torso', 'ang', 'BLACK'); L = a * 3.0; m = n + 1
+    I = Item(A); n = 21; a = np.linspace(-180, 180, n + 1); b = I.part('torso', 'ang', 'BLACK'); L = a * 3.0; m = n + 1
     for g, (d1, h1, v1, d2, h2, v2) in enumerate(((-17, 2.8, 19.2, 17, 2.8, .8), (17, 2.8, 1.6, 16.6, -3, .8), (-16.6, -3, 19.2, -17, 2.8, 18.4))): b.add(np.r_[np.c_[a, 52 + d1 + 0 * a], np.c_[a, 52 + d2 + 0 * a]], np.r_[np.full(m, h1), np.full(m, h2)], np.vstack([bk('web', L, np.full(m, v1)), bk('web', L, np.full(m, v2))]), [f for i in range(n) for f in ((i, i + 1, m + i), (i + 1, m + i + 1, m + i))], g)
     bu = I.part('torso', 'front', 'BLACK', rigid=1.0); buckle(bu, (0, 52), 0, 34, 58, 9.5, -2)
     bag = sym([(0, 98, 20), (66, 98, 26), (92, 80, 22), (94, 38, 22), (78, 4, 20), (0, -2, 20)]); poc = sym([(0, 56, 10), (52, 56, 14), (64, 38, 14), (54, 14, 14), (0, 10, 14)]); wing = round_poly([(88, 24, 6), (150, 28, 16), (196, 38, 12), (196, 68, 12), (150, 78, 16), (88, 84, 6)])

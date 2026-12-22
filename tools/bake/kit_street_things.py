@@ -278,7 +278,12 @@ def simit_cart(name='simit_cart', seed=38):
     for y in (y0 + 0.02, y1 - 0.02): beam(b, (-1.02, y, 0.56), (x1, y, 0.56), 0.045, 0.055, red); b.tube([(-1.02, y, 0.56), (-1.16, y, 0.575)], 0.017, s.brass, 7, caps=True)
     b.tube([(-1.10, y0 + 0.02, 0.57), (-1.10, y1 - 0.02, 0.57)], 0.016, s.walnut, 7); rbox(b, x0, x1, y0, y1, 0.585, 0.60, red, 0.004); im = canvas(1024, 256, '#b3261e'); d = P_draw(im); d.rounded_rectangle([14, 14, 1009, 241], 26, outline='#f0d79a', width=6); d.rounded_rectangle([26, 26, 997, 229], 20, outline='#f0d79a', width=2); write(im, 'TAZE SİMİT', (512, 134), 178, '#fbeecb', 'BarlowCondensed-800i', spacing=10, max_width=760, stroke=3, stroke_color='#5d120d')
     for cx in (92, 932): d.ellipse([cx - 44, 84, cx + 44, 172], outline='#e6a94c', width=17); [d.ellipse([cx + 35 * math.cos(a) - 4, 128 + 35 * math.sin(a) - 4, cx + 35 * math.cos(a) + 4, 128 + 35 * math.sin(a) + 4], fill='#fff0c8') for a in np.arange(16) * TAU / 16]
-    side = P.printed('simit_side', im, 0.22, 0.42, 0.4); b.quad((x0, y0, 0.60), (x1, y0, 0.60), (x1, y0, 0.90), (x0, y0, 0.90), side); b.box(x0, x1, y0, y1, 0.60, 0.90, red, 'fut'); rbox(b, x0 - 0.025, x1 + 0.025, y0 - 0.028, y1 + 0.02, 0.90, 0.925, cr, 0.007); beam(b, (x0, y0 - 0.006, 0.607), (x1, y0 - 0.006, 0.607), 0.018, 0.022, cr)
+    side = P.printed('simit_side', im, 0.22, 0.42, 0.4); b.quad((x0, y0, 0.60), (x1, y0, 0.60), (x1, y0, 0.90), (x0, y0, 0.90), side); b.box(x0, x1, y0, y1, 0.60, 0.90, red, 'fut'); em = canvas(560, 256, '#b3261e'); d = P_draw(em); d.rounded_rectangle([14, 14, 545, 241], 24, outline='#f0d79a', width=6); d.ellipse([46, 56, 190, 200], outline='#e6a94c', width=40); [d.ellipse([118 + 54 * math.cos(a) - 5, 128 + 54 * math.sin(a) - 5, 118 + 54 * math.cos(a) + 5, 128 + 54 * math.sin(a) + 5], fill='#fff0c8') for a in np.arange(18) * TAU / 18]; write(em, 'ÇITIR', (368, 86), 104, '#fbeecb', 'BarlowCondensed-800i', spacing=5, max_width=300); write(em, 'ÇITIR', (368, 176), 104, '#f0c667', 'BarlowCondensed-800i', spacing=5, max_width=300)
+    b.quad((x0 - 0.002, y1 - 0.02, 0.612), (x0 - 0.002, y0 + 0.02, 0.612), (x0 - 0.002, y0 + 0.02, 0.890), (x0 - 0.002, y1 - 0.02, 0.890), P.printed('simit_end', em, 0.22, 0.42, 0.4)); bw = canvas(1056, 470, '#efe6d0'); d = P_draw(bw)          # tiled back wall with a price board
+    for i in range(12):
+        for j in range(6): cx, cy = 44 + 88 * i, 39 + 78 * j; c1 = ('#2c6f8f', '#c0533a')[(i + j) % 2]; d.polygon([(cx, cy - 30), (cx + 30, cy), (cx, cy + 30), (cx - 30, cy)], fill=c1); d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill='#efe6d0'); [d.ellipse([cx + sx * 40 - 9, cy + sy * 36 - 9, cx + sx * 40 + 9, cy + sy * 36 + 9], fill='#d9a441') for sx in (-1, 1) for sy in (-1, 1)]
+    d.rounded_rectangle([560, 26, 1010, 214], 14, fill='#23342e', outline='#c79f68', width=12); write(bw, 'SİMİT  15    ÇAY  10', (785, 86), 66, '#f6efdc', max_width=400); write(bw, 'POĞAÇA  20', (785, 158), 60, '#f0c667', max_width=400)
+    b.quad((x0, y1 - 0.0125, 0.93), (x1, y1 - 0.0125, 0.93), (x1, y1 - 0.0125, 1.52), (x0, y1 - 0.0125, 1.52), P.printed('simit_back', bw, 0.15, 0.4, 0.3)); rbox(b, x0 - 0.025, x1 + 0.025, y0 - 0.028, y1 + 0.02, 0.90, 0.925, cr, 0.007); beam(b, (x0, y0 - 0.006, 0.607), (x1, y0 - 0.006, 0.607), 0.018, 0.022, cr)
     # glass case: posts, sill, shelf, roof
     zt = 1.52
     for x in (x0 + 0.02, 0.04, x1 - 0.02):
@@ -324,7 +329,7 @@ def crate(b, x0, x1, y0, y1, z, h, m, floor=True, t=0.008, gaps=3, label=None):
     for x in (x0 + t, x1 - t - 0.022):
         for y in (y0 + t, y1 - t - 0.022): b.box(x, x + 0.022, y, y + 0.022, z, z + h + 0.022, m, 'u')
     if floor: b.quad((x0, y0, z + 0.008), (x1, y0, z + 0.008), (x1, y1, z + 0.008), (x0, y1, z + 0.008), m)
-    if label: b.quad((x0 + (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.18), (x1 - (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.18), (x1 - (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.84), (x0 + (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.84), label)
+    if label: b.quad((x0 + (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.18), (x1 - (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.18), (x1 - (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.84), (x0 + (x1 - x0) * 0.22, y0 - 0.0015, z + h * 0.84), label); hw_ = min(0.36 * (y1 - y0), h * 0.64); ym = (y0 + y1) / 2; b.quad((x0 - 0.0015, ym + hw_, z + h * 0.18), (x0 - 0.0015, ym - hw_, z + h * 0.18), (x0 - 0.0015, ym - hw_, z + h * 0.18 + hw_), (x0 - 0.0015, ym + hw_, z + h * 0.18 + hw_), label)
 
 
 def tub(b, x0, x1, y0, y1, z, h, m, t=0.012, lip=0.018):

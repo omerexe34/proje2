@@ -402,12 +402,19 @@ def headlamp(name, r, color='#eef3f5'):
     return Mat(name, f, avg=base * 0.6, rough=0.08, spec=0.7, coat=0.5)
 
 
-def roofwear(q, a, y, on, seams, x0, x1, half):
+def matte(m, rough=0.86):
+    """The same paint without its lacquer: roofs that weather and are ridden (the baked mirror image of the sky would hide everything on them)."""
+    def f(q): s = m.f(q); s['rough'] = np.full(q.n, rough, np.float32); return s
+    return Mat(m.name + '_matte', f, avg=m.avg, rough=rough, spec=0.2)
+
+
+def roofwear(q, a, y, on, seams, x0, x1, half, panel=None):
     """Marks on a metal roof that is ridden: welded seams with rivets, dust along them, scuffs of tyres along the middle. on: mask of the roof;
-    a, y: metres along and across. → entries for carpaint(extra=…)."""
+    a, y: metres along and across; panel: colour of a rough, painted walkway between ±half. → entries for carpaint(extra=…)."""
     d = np.min([np.abs(a - s) for s in seams], 0); riv = np.hypot(((y / 0.11 + 0.5) % 1 - 0.5) * 0.11, d - 0.032); n = q.fbm(2.2, 5, 0.62, 41); fi = q.fbm((1.2, 26, 8), 4, 0.6, 43); side = step(np.abs(y), half * 0.82, half * 0.95)
     tr = np.exp(-((y + 0.10 + 0.10 * np.sin(a * 1.1)) / 0.045) ** 2) + 0.8 * np.exp(-((y - 0.14 + 0.07 * np.sin(a * 0.8 + 2)) / 0.040) ** 2); tr = tr * step(fi, 0.40, 0.66)
-    return [(on * step(n + 0.35 * step(d, 0.16, 0.0) + 0.25 * side, 0.50, 0.95) * 0.55, '#9a8a70', 0.0), (on * step(d, 0.007, 0.003) * 0.85, '#4a453d', -0.004), (on * step(riv, 0.011, 0.007) * 0.45, '#6f6a60', 0.003), (on * tr * 0.42, '#3a3733', 0.0)]
+    walk = [] if panel is None else [(on * step(np.abs(y), half + 0.004, half - 0.004) * step(np.minimum(a - x0, x1 - a), 0.10, 0.108) * (0.80 + 0.16 * step(n, 0.68, 0.40)), panel, 0.0015)]
+    return walk + [(on * step(n + 0.14 * step(d, 0.16, 0.0) + 0.20 * side, 0.52, 0.90) * 0.40, '#7a6b55', 0.0), (on * step(d, 0.007, 0.003) * 0.85, '#4a453d', -0.004), (on * step(riv, 0.011, 0.007) * 0.45, '#6f6a60', 0.003), (on * tr * 0.42, '#3a3733', 0.0)]
 
 
 def lampglass(name, color='#ffd9a0', power=5.0, off='#efe9dc', coat=1.0, shine_=1.0):

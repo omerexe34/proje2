@@ -125,7 +125,7 @@ class Atlas(Paint):
 
     def screw(self, name, c, r=4.5):
         """Painted screw: washer groove, steel head, hex socket."""
-        a = np.linspace(0, 2 * math.pi, 28, endpoint=False); o = np.stack([np.cos(a), np.sin(a)], 1); c = np.asarray(c, float); six = np.stack([np.cos(a[::1][:0]), np.sin(a[:0])], 1) if False else np.stack([np.cos(np.arange(6) * math.pi / 3), np.sin(np.arange(6) * math.pi / 3)], 1)
+        a = np.linspace(0, 2 * math.pi, 28, endpoint=False); o = np.stack([np.cos(a), np.sin(a)], 1); c = np.asarray(c, float); six = np.stack([np.cos(np.arange(6) * math.pi / 3), np.sin(np.arange(6) * math.pi / 3)], 1)
         self.lift(self.fill(name, c + o * r * 1.35, 'k', 0.6), -1.1, 0.6); self.lift(self.fill(name, c + o * r, 'm', 0.3), 1.5, 0.8); self.lift(self.fill(name, c + six * r * .52, 'k', 0.7), -1.6, 0.5)
 
     def shade(self, name, polys, reach=7.0, k=0.6, drop=None):

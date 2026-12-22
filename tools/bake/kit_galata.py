@@ -916,7 +916,8 @@ def roof_gable_8():
     with b.at(x=4, y=F - 0.92, z=1.0, rot=90, rx=90): b.lathe([(0.03, -0.03), (0.10, -0.03), (0.085, 0.0), (0.10, 0.03), (0.03, 0.03)], k.iron, 10)
     b.tube([(4.0, F - 0.92 - 0.09, 1.0), (4.0, F - 1.01, -0.6), (4.02, F - 1.0, -2.0)], 0.011, k.soffit, 3); b.tube([(4.02, F - 1.0, -2.0), (4.06, F - 1.0, -2.08), (4.02, F - 1.0, -2.16), (3.97, F - 1.0, -2.10)], 0.014, k.iron, 4)
     street_lamp(b, 5.7, F, -9.2, k)
-    with left_wall(b): sh = [H.sash_window(b, 4.5, -3.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16), H.sash_window(b, 1.9, -3.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16), H.sash_window(b, 4.5, -7.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16)]
+    with b.at(x=x0):
+        with left_wall(b): sh = [H.sash_window(b, 4.5, -3.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16), H.sash_window(b, 1.9, -3.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16), H.sash_window(b, 4.5, -7.4, 0.9, 1.5, 0, k, hood='none', frame=0.09, arch=0.16)]
     im2 = LT.canvas(700, 120, (0, 0, 0, 0)); LT.write(im2, 'HALAT · YELKEN · ÇUVAL', (350, 60), 100, '#efe6d2', spacing=4, max_width=680); pb = LT.art(im2)
     def ghost2(q, base=far.f): r = base(q); t = S.sample(pb, q.uv[:, 0], q.uv[:, 1], False, 1.6)[:, 3]; r['c'] = mix(r['c'], C('#d9cfba'), t * (1 - 0.6 * step(q.fbm(4, 5, 0.66, 6), 0.46, 0.64)) * 0.9); return r
     g2 = S.Mat('r83_ghost2', ghost2, avg=far.avg, rough=0.9); g2.detail = 1.4
@@ -1098,9 +1099,9 @@ def ivy_wall(b, path, y, k, m=None, n=18, width=0.42, loose=3):
             for j in range(loose): a = r.uniform(0, 6.28); d = q * r.uniform(0.80, 1.35); _loose(b, np.array([x + d * math.cos(a), y - 0.04 - 0.06 * r.random(), min(z + d * 1.25 * math.sin(a), path[0][1] + 0.1)]), 0.055 + 0.03 * r.random(), m, r, (-0.3, -1, 0.35), 0.4, 0.75)
 
 
-def kerb_lights(b, xs, k, z=0.0, y=-1.24, power=0.60):
+def kerb_lights(b, xs, k, z=0.0, y=-1.24, power=0.38):
     """Small brass lights on the front kerb (3 cm high): a chain of warm pools shows the rider where the roof ends."""
-    for x in xs: b.lathe([(0.075, 0), (0.070, 0.022), (0.042, 0.034)], k.brass, 8, x, y - 0.14, z + 0.05); b.lathe([(0.044, 0.030), (0.0, 0.036)], k.bulb, 6, x, y - 0.14, z + 0.05); b.light(x, y + 0.18, z + 0.30, WARM, power, 0.10); glows(b, x, y - 0.14, z + 0.10, 0.16)
+    for x in xs: b.lathe([(0.075, 0), (0.070, 0.022), (0.042, 0.034)], k.brass, 8, x, y - 0.14, z + 0.05); b.lathe([(0.044, 0.030), (0.0, 0.036)], k.bulb, 6, x, y - 0.14, z + 0.05); b.light(x, y + 0.24, z + 0.40, WARM, power, 0.10); glows(b, x, y - 0.14, z + 0.10, 0.16)
 
 
 def roof_dome_bath():
@@ -1150,7 +1151,7 @@ def roof_dome_bath():
             for i in range(3 if off == 0 else 2): x = P1[0] + 0.12 + 0.40 * off + i * 0.78; h = 0.92 + 0.10 * ((i * 5 + off) % 3); _cloth2(b, lambda u, v: (x + 0.66 * u, y + 0.045 * math.sin(u * 7 + i * 2) * (1 - v) + 0.02 * math.sin(v * 6), 1.965 - h * (1 - v)), 6, 5, pes[(i + 2 * off) % 4]); b.box(x, x + 0.66, y - 0.012, y + 0.012, 1.955, 1.975, pes[(i + 2 * off) % 4], 'bu')
     cu = S.metal('copper', '#b06a3c', 0.05, 3, gloss=0.35, bare=True)
     for x, y, q in ((6.92, 1.42, 1.0), (7.22, 1.30, 0.8)): b.lathe([(0, 0), (0.13 * q, 0), (0.17 * q, 0.10 * q), (0.15 * q, 0.22 * q), (0.17 * q, 0.25 * q), (0.14 * q, 0.24 * q), (0, 0.10 * q)], cu, 10, x, y, 0)
-    H.foliage(b, 0.45, 1.42, 0.56, 0.24, k, 26, 1); jar(b, 0.45, 1.42, 0, k.terra, 0.85, 0); cat(b, 3.05, 1.55, 0, S.flat('cat_white', '#cfc8bc', 0.9, vary=0.25, dirt=0.1), 190, 1.1, 'lie'); lantern(b, 9.55, 1.72, 1.52, k, 1.1, 1.2, 0.10); kerb_lights(b, np.arange(0.6, w, 2.2), k, y=-1.24 - SHIFT, power=0.5); return done(b, [[0, 0], [w, 0]], 'concrete')
+    H.foliage(b, 0.45, 1.42, 0.56, 0.24, k, 26, 1); jar(b, 0.45, 1.42, 0, k.terra, 0.85, 0); cat(b, 3.05, 1.55, 0, S.flat('cat_white', '#cfc8bc', 0.9, vary=0.25, dirt=0.1), 190, 1.1, 'lie'); lantern(b, 9.55, 1.72, 1.52, k, 1.1, 1.2, 0.10); kerb_lights(b, np.arange(0.6, w, 2.2), k, y=-1.24 - SHIFT, power=0.38); return done(b, [[0, 0], [w, 0]], 'concrete')
 
 
 _ttf = {}
@@ -1285,7 +1286,7 @@ def roof_neon_10():
     cb = sign('r105_marq', 'BU GECE:  AY IŞIĞI', 512, 70, '#fbf0d2', '#33241c', 'BarlowCondensed-700', emit=0.42, age=0.0, size=0.74); b.box(0.7, 9.3, F - 1.25, F, -10.55, -10.03, k.wall, 'bf'); ornament(b, 0.7, 9.3, -10.55, -10.03, F - 1.25, cb); b.light(1.0, F - 0.7, -10.9, '#ffc27a', 9.0, 0.15, to=(9.0, F - 0.7, -10.9))
     side_walls(b, w, k, [], cut=(-5.2, -9.0))
     with left_wall(b): ornament(b, 0.55, 5.85, -4.65, -1.10, -0.004, mural('r105_mural', 3)); arm_lamps(b, 0.55, 5.85, -1.02, 0, k, 3, 2.6); b.tube([(6.15, -0.06, -0.4), (6.15, -0.06, DOWN)], 0.05, k.zinc, 6); H.ac_unit(b, 1.0, 0, -6.2, k); H.sash_window(b, 3.2, -6.9, 0.7, 0.9, -0.02, k, hood='none', frame=0.06)
-    kerb_lights(b, np.arange(0.7, w, 2.15), k, y=-1.30, power=0.55)
+    kerb_lights(b, np.arange(0.7, w, 2.15), k, y=-1.30, power=0.38)
     on_roof(b)
     # the sign
     yl = 2.62; z0 = 0.98; h = 1.30; xs = 1.55; fit = 6.45; letters(b, 'SİNEMA', xs, z0, h, yl, k, red, fit=fit, name='r105_neon', halo=0.75, off=0.058); letters(b, 'ÇATI', xs + 0.02, 2.80, 0.46, yl + 0.02, k, cy, '#22b4e6', '#bff4ff', '#0f4a58', 'BarlowCondensed-700', name='r105_neon2', fit=1.45, halo=0.7, off=0.060, depth=0.10, gain=0.62, sig=0.012)

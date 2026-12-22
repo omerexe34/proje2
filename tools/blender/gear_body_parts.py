@@ -52,9 +52,10 @@ class Item:
         A = self.A; im = A.fill(chart, inset(thin(ccw(q), 4, 15), 0.9), 'k', 0.9); self.clear(im); A.airmesh(im, 4.0, 0.8, 0.45); o, a = A.loc(im, 1); A.occ[o] *= 1 - 0.40 * a
 
     # ---- straps
-    def web(self, side, path, w, h, n=8, t=1.8, buckle_at=None, bang=0.0, sh=None, rigid=0.0, ends=True, weights=None, bw=None):
+    def web(self, side, path, w, h, n=8, t=1.8, buckle_at=None, bang=0.0, sh=None, rigid=0.0, ends=True, weights=None, bw=None, small=False):
+        weights = weights or (lambda q: shell('torso', WEAR[0]).weights(q, side, True)) if (sh or self.sh) == 'torso' else weights
         p = self.part(sh or self.sh, side, 'BLACK', rigid=rigid, weights=weights); ribbon(p, path, w, h, t, n, ends=ends)
-        if buckle_at is not None: b = self.part(sh or self.sh, side, 'BLACK', rigid=1.0, weights=weights); buckle(b, buckle_at[:2], bang, bw or w, w * 1.55, buckle_at[2])
+        if buckle_at is not None: b = self.part(sh or self.sh, side, 'BLACK', rigid=1.0, weights=weights); (clip if small else buckle)(b, buckle_at[:2], bang, bw or w, w * 1.55, buckle_at[2])
         return p
 
     def elastic(self, sh, v, a0, a1, w, h, n=12, t=1.6, weights=None, row=0, k=1.36, dv=0.0):

@@ -4,13 +4,27 @@ import math
 import numpy as np
 import kit_street_parts as P
 import surf as S
-from kit_street_parts import C, Mat, beam, canvas, glyph, mix, rand, rbox, sc, step, write
+from kit_street_parts import C, Mat, canvas, glyph, mix, rand, sc, step, write
 from kit_street_race import CREAM, GOLD, INK, RED
 from kit_uludag_rocks import TAU, blades, rockform
 from kit_uludag_wood import T, painted, tubes
 from shape import B
 
 BASE = -4.0
+
+
+def rbox(b, x0, x1, y0, y1, z0, z1, mat, r=.008, skip='', along='x', rnd=None, end=None):
+    """Like kit_street_parts.rbox, but thin boards stay plain boxes (12 instead of 44 triangles): houses are seen from further away."""
+    d = sorted((x1 - x0, y1 - y0, z1 - z0))
+    if d[1] >= .15 and d[0] >= .06 and d[2] >= .3 and not getattr(b, 'lite', False): return P.rbox(b, x0, x1, y0, y1, z0, z1, mat, r, skip, along, rnd, end)
+    n = len(b.f); P.rbox(b, x0, x1, y0, y1, z0, z1, mat, 0., skip, along, rnd, end); k = n + sum(c not in skip for c in 'lrfbut')
+    for l in (b.f, b.mi, b.uv, b.rn, b.sm): del l[k:]
+    b.sm[n:] = [0] * (k - n)
+
+
+def beam(b, p, q, w, h, mat, up=(0, 0, 1), r=.006, skip='', rnd=None, end=None):
+    m, L = P.frame(p, q, up)
+    with b.at(m=m): rbox(b, 0, L, -w / 2, w / 2, -h / 2, h / 2, mat, r, skip, 'x', rnd, end)
 
 
 # ---------------------------------------------------------------------------------------------------- materials
@@ -41,7 +55,7 @@ class H:
 # ---------------------------------------------------------------------------------------------------- parts (in the plane y = 0, front to -y)
 def gerani(b, k, x0, x1, y, z, n=None):
     """Flower box full of geraniums."""
-    r = b.r; rbox(b, x0, x1, y - .20, y, z - .17, z, k.trim, .012); n = n or int((x1 - x0) * 27)
+    r = b.r; rbox(b, x0, x1, y - .20, y, z - .17, z, k.trim, .012); n = n or int((x1 - x0) * (17 if getattr(b, 'lite', False) else 27))
     for i in range(n):
         x, yy = r.uniform(x0 + .02, x1 - .02), y - r.uniform(.02, .20); d = np.array([r.normal(0, .6), -r.uniform(-.2, 1.1), r.uniform(.1, 1.2)]); d /= np.linalg.norm(d); p = np.array([x, yy, z]) + d * r.uniform(.02, .14); s = r.uniform(.07, .105); a = r.uniform(0, TAU); u = np.array([math.cos(a), .4 * math.sin(a) - .3, math.sin(a)]); u /= np.linalg.norm(u); w = np.cross(d, u); w /= np.linalg.norm(w) + 1e-9; b.quad(p - u * s - w * s * .7, p + u * s - w * s * .7, p + u * s + w * s * .7, p - u * s + w * s * .7, k.leaf)
     for i in range(int(n * .9)):
@@ -59,7 +73,7 @@ def window(b, k, x, z, w=.95, h=1.2, y=0., depth=.14, shut=True, box=True, n=2, 
     if shut:
         s = w / 2 + .02
         for a in (x - q - s - .01, x + w + q + .01):
-            for i in range(3): rbox(b, a + s * i / 3 + .004, a + s * (i + 1) / 3 - .004, y - .055, y - .02, z - .01, z + h + .02, k.shut, .004, 'b', 'z')
+            for i in range(2): rbox(b, a + s * i / 2 + .004, a + s * (i + 1) / 2 - .004, y - .055, y - .02, z - .01, z + h + .02, k.shut, .004, 'bt', 'z')
             for zz in (z + .16, z + h - .26): b.box(a + .02, a + s - .02, y - .075, y - .055, zz, zz + .09, k.shut, 'b')
             b.quad((a, y - .015, z - .01), (a + s, y - .015, z - .01), (a + s, y - .015, z + h + .02), (a, y - .015, z + h + .02), k.dark)
     if box: gerani(b, k, x - .04, x + w + .04, y - .10, z - .02)
@@ -121,7 +135,7 @@ def balcony(b, k, x0, x1, z, d=1.15, flowers=True, posts=True):
         x = x0 + .08 + (x1 - x0 - .16) * i / n; rbox(b, x - .07, x + .07, -d - .10, .05, z - .28, z - .12, k.trim, .012, 'b'); beam(b, (x, -.02, z - .95), (x, -d + .12, z - .26), .09, .10, k.trim); rbox(b, x - .05, x + .05, -d, -d + .10, z, z + 1.02, k.trim, .01, 'd', 'z')
     for zz in (z + .10, z + .90): rbox(b, x0, x1, -d - .015, -d + .075, zz, zz + .09, k.trim, .010)
     m = int((x1 - x0) / .21)
-    for i in range(m): a = x0 + (x1 - x0) * (i + .12) / m; e = a + (x1 - x0) / m * .76; c = (a + e) / 2; q = (e - a) / 2; pr = [(c - q, z + .17), (c + q, z + .17), (c + q, z + .42), (c + q * .35, z + .53), (c + q, z + .64), (c + q, z + .92), (c - q, z + .92), (c - q, z + .64), (c - q * .35, z + .53), (c - q, z + .42)]; y = -d + .02; [b.face([(p[0], y, p[1]) for p in f_], k.board, [(p[1], p[0]) for p in f_], i / m) for f_ in ([pr[0], pr[1], pr[2], pr[3], pr[8], pr[9]], [pr[8], pr[3], pr[4], pr[5], pr[6], pr[7]])]; b.quad((e, y + .03, z + .17), (a, y + .03, z + .17), (a, y + .03, z + .92), (e, y + .03, z + .92), k.board)
+    for i in range(m): a = x0 + (x1 - x0) * (i + .12) / m; e = a + (x1 - x0) / m * .76; c = (a + e) / 2; q = (e - a) / 2; pr = [(c - q, z + .17), (c + q, z + .17), (c + q, z + .42), (c + q * .35, z + .53), (c + q, z + .64), (c + q, z + .92), (c - q, z + .92), (c - q, z + .64), (c - q * .35, z + .53), (c - q, z + .42)]; y = -d + .02; [b.face([(p[0], y, p[1]) for p in f_], k.board, [(p[1], p[0]) for p in f_], i / m) for f_ in (([pr[0], pr[1], pr[2], pr[3], pr[8], pr[9]], [pr[8], pr[3], pr[4], pr[5], pr[6], pr[7]]) if not getattr(b, 'lite', False) else ([pr[0], pr[1], pr[5], pr[6]],))]; getattr(b, 'lite', False) or b.quad((e, y + .03, z + .17), (a, y + .03, z + .17), (a, y + .03, z + .92), (e, y + .03, z + .92), k.board)
     for xx in (x0, x1 - .06):
         for i in range(5): y = -d + .14 + i * (d - .2) / 5; b.box(xx, xx + .05, y, y + (d - .2) / 5 * .74, z + .06, z + .92, k.board, 'du')
         rbox(b, xx - .01, xx + .07, -d + .08, .02, z + .90, z + .99, k.trim, .01, 'b', 'y')
@@ -170,7 +184,7 @@ def hut_b():
 
 def hut_c():
     """Mountain lodge: stone ground floor with an entrance porch, timber storey with two balconies, dormers, long shingle roof. 13.6 × 8 m, ridge 10 m."""
-    b = B('hut_c', 203); k = H(203, '#7d5030', trim='#cfa878', shut='#8a2c20', roof='#7a6a58'); w, D, g, h, rise = 13.6, 8.0, 3.25, 6.1, 2.75; hs = [window(b, k, .9, 1.05, 1.35, 1.35, shut=False), window(b, k, 3.1, 1.05, 1.35, 1.35, shut=False), door(b, k, 6.0, .18, 1.5, 2.3), window(b, k, 8.8, 1.05, 1.35, 1.35, shut=False), window(b, k, 11.1, 1.05, 1.35, 1.35, shut=False)]; b.wall(0, w, BASE, g, 0, hs, k.stone, .24); hs = [window(b, k, x, g + .85, 1.0, 1.35, box=False) for x in (1.2, 3.75, 6.3, 8.85, 11.4)]; b.wall(0, w, g, h, 0, hs, k.log, .14); beam(b, (-.14, -.04, g), (w + .14, -.04, g), .24, .28, k.trim); balcony(b, k, .30, 5.4, g + .12); balcony(b, k, 8.2, w - .30, g + .12)
+    b = B('hut_c', 203); b.lite = True; k = H(203, '#7d5030', trim='#cfa878', shut='#8a2c20', roof='#7a6a58'); w, D, g, h, rise = 13.6, 8.0, 3.25, 6.1, 2.75; hs = [window(b, k, .9, 1.05, 1.35, 1.35, shut=False), window(b, k, 3.1, 1.05, 1.35, 1.35, shut=False), door(b, k, 6.0, .18, 1.5, 2.3), window(b, k, 8.8, 1.05, 1.35, 1.35, shut=False), window(b, k, 11.1, 1.05, 1.35, 1.35, shut=False)]; b.wall(0, w, BASE, g, 0, hs, k.stone, .24); hs = [window(b, k, x, g + .85, 1.0, 1.35, box=False) for x in (1.2, 3.75, 6.3, 8.85, 11.4)]; b.wall(0, w, g, h, 0, hs, k.log, .14); beam(b, (-.14, -.04, g), (w + .14, -.04, g), .24, .28, k.trim); balcony(b, k, .30, 5.4, g + .12); balcony(b, k, 8.2, w - .30, g + .12)
     with side(b, D):
         hs = [window(b, k, 1.0, 1.05, 1.2, 1.35), window(b, k, 5.6, 1.05, 1.2, 1.35)]; b.wall(0, D, BASE, g, 0, hs, k.stone, .24); hs = [window(b, k, 1.15, g + .85, 1.0, 1.35, box=False), window(b, k, 3.5, g + .30, 1.0, 1.95, box=False, shut=False), window(b, k, 5.85, g + .85, 1.0, 1.35, box=False)]; b.wall(0, D, g, h, 0, hs, k.log, .14, top=[(D / 2, h + rise)]); beam(b, (-.14, -.04, g), (D + .14, -.04, g), .24, .28, k.trim); balcony(b, k, .7, D - .7, g + .12, .95); beam(b, (.1, -.06, h), (D - .1, -.06, h), .14, .18, k.trim); window(b, k, D / 2 - .55, h + .45, 1.1, 1.1, y=-.02, inset=False); im = canvas(1150, 330, None); glyph(im, 'mountain', (40, 50, 270, 280), CREAM); write(im, 'DAĞ EVİ', (700, 165), 250, CREAM, 'BarlowCondensed-700i', spacing=8, max_width=760); m = painted('lodge_sign', im, '#6f4a2c', .16, .2, 5); b.quad((2.75, -.09, 2.42), (5.25, -.09, 2.42), (5.25, -.09, 3.02), (2.75, -.09, 3.02), m); rbox(b, 2.69, 5.31, -.085, -.0, 2.36, 3.08, k.trim, .012); lamp(b, k, 2.45, 2.55); lamp(b, k, 5.55, 2.55); firewood(b, k, 2.75, 5.10, 0, 1.0, seed=8)
     for z in (.55, 1.2, 1.85, 2.5, 3.0): rbox(b, -.05, .50, -.05, .32, z - .32, z, k.quoin, .02, 'br'); rbox(b, -.05, .32, -.05, .52, z, z + .30, k.quoin, .02, 'br')
