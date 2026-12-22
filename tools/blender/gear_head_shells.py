@@ -25,18 +25,18 @@ def lines(x, *pts): return np.interp(x, [a for a, _ in pts], [b for _, b in pts]
 class Yaris:
     """Downhill race helmet: calm one-piece shell with a deep back, ridge around the back, raised crown that ends in a tail, C-shaped chin bar with windows, long peak on two arms."""
     PORT = [(48, 22, 13), (122, 53, 30), (330, 80), (330, 10), (152, -45, 3), (116, -55, 14), (48, -30, 15)]
-    WIN1 = [(1, -39.5, 3), (13, -38, 4), (80, -67.5, 3), (75, -73, 3), (51, -81, 5), (18, -70.5, 6)]; WIN2 = [(88, -96.5, 2.5), (112, -84, 3), (121, -101, 4), (113, -112.5, 3)]
-    STRUT = [(52, -92), (83, -64), (103, -75), (74, -101)]; AIR = [(62, 82, 4), (86, 78, 4), (99, 68, 4), (74, 65, 4)], [(30, 99, 4), (60, 98, 4), (52, 83, 4), (38, 83, 4)]
+    WIN1 = [(-1, -39, 3), (13, -36.5, 4), (83, -68, 3), (76, -74.5, 3), (51, -83, 5), (17, -72, 6)]; WIN2 = [(84, -96, 2.5), (113, -81, 3), (124, -101, 4), (114, -115, 3)]
+    STRUT = [(52, -92), (83, -64), (103, -75), (74, -101)]; AIR = [(57, 80, 4), (88, 81, 4), (103, 67, 4), (70, 62, 4)], [(26, 101, 4), (66, 100, 4), (54, 78, 4), (32, 78, 4)]
     MOUTH = [(8, -66, 3), (30, -66, 4), (50, -76, 4), (42, -88, 4), (8, -95, 3)]
     SLOT_UP = [(24, 49, 5), (121, 84, 4), (141, 82, 3), (76, 45, 5)]; SLOT_LOW = [(38, 12, 4), (86, 1, 8), (126, -35, 3), (102, -34, 8), (56, -18, 6)]
     RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (130, -45), (112, -48, 6), (96, -43, 10), (64, -28, 10), (44, -24, 8), (0, -34), (-20, -34)]
-    BOTTOM = ((-150, -72), (-115, -73), (-78, -74), (-55, -80), (7, -94), (81, -118), (152, -145), (200, -150))
+    BOTTOM = ((-150, -84), (-115, -84), (-80, -83), (-55, -85), (7, -95), (81, -118), (152, -145), (200, -150))
 
     PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=560, liner=620)
 
     def strip(s, X, part): return np.where(head_room(X) < 2.5, 'pad', 'rubber')
 
-    def inner(s, X, part): return s.body(X) < -9.0 if part == 'shell' else np.zeros(len(X), bool)
+    def inner(s, X, part): return np.abs(s.body(X) + s.thick(X)) < .5 if part == 'shell' else np.zeros(len(X), bool)
 
     def weight(s, X, N, part):
         if part == 'liner': return np.full(len(X), .5)
@@ -56,7 +56,8 @@ class Yaris:
         n = len(X); cov = lambda sd: np.clip(.5 - sd * k, 0, 1); S2 = X[:, :2]; U = unroll(X); O = np.where(part == 'shell', s.body(X), 0); R, G, B = np.zeros(n), np.zeros(n), np.zeros(n); sh = part == 'shell'
         R = np.maximum(R, sh * cov(O + 5.0)); R = np.maximum(R, sh * cov(mark(S2, (-46, -34), 15.5)) * (N[:, 2] > .3))          # inner walls, side mark
         pk = part == 'peak'; R = np.maximum(R, pk * cov(s.peak_top(X) + 1.5))
-        keel = np.maximum(np.maximum(np.abs(U[:, 0]) - lines(U[:, 1], (-60, 9), (30, 19)) + .8, U[:, 1] - 29), -42 - U[:, 1]); G = sh * (X[:, 0] < -90) * cov(keel) * cov(-O - 9) * cov(O + 3.2 - 3.2)
+        back = sh * (X[:, 0] < -40) * cov(psd(U, s.RIDGE) + 1.2) * cov(O + 60) * (np.abs(O) < 6); R = np.maximum(R, back)                                      # panel below the ridge in the second colour
+        G = sh * (X[:, 0] < -90) * cov(mark(np.c_[X[:, 2], X[:, 1]], (0, -13), 9.0)); R = R * (1 - G)
         return np.stack([R, G, B], 1), np.where(R > .5, .46, .27), None
 
     def dome(s, p):
@@ -82,6 +83,9 @@ class Yaris:
         rec = [(-19, -21, 2), (4, -82, 4), (143, -128, 6), (124, s.ridge(124) - 5, 4)]; ramp = np.clip((s.ridge(x) - 5 - y) / 46, 0, 1); O = carve(O, np.where(z > 25, psd(S2, rec), 40), (7.0 - 4.5 * ramp) * (1 - .72 * sstep(1, -1, psd(S2, s.STRUT))), .3, 1.3, 3)
         return O
 
+    def thick(s, p):
+        x, y = p[:, 0], p[:, 1]; port = np.where(x > 20, psd(p[:, :2], s.PORT), 60.0); return 4.6 + 9 * sstep(16, 4, port) + 5.5 * sstep(10, 50, x) * sstep(-20, -50, y)
+
     def parts(s):
         P = {}
 
@@ -89,15 +93,13 @@ class Yaris:
             x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); U = unroll(p); S2 = p[:, :2]; O = s.body(p); port = psd(S2, s.PORT); port = np.where(x > 20, port, 60.0); W1, W2 = (np.where(z > 20, psd(S2, w), 60.0) for w in (s.WIN1, s.WIN2)); fr = np.stack([z, y], 1); mouth = np.where(x > 90, psd(fr, s.MOUTH), 60.0)
             return x, y, z, U, S2, O, port, W1, W2, mouth, lines(x, *s.BOTTOM) - y, np.where(x < -20, psd(U, s.SLOT_UP), 60.0), np.where(x < -20, psd(U, s.SLOT_LOW), 60.0), np.where(x < 0, psd(fr, [(-20, 88), (24, 88, 5), (31, 107, 3), (-20, 107)]), 60.0), np.where(z > 20, np.minimum(*(psd(S2, a) for a in s.AIR)), 60.0)
 
-        def thick(x, y, port): return 4.6 + 9 * sstep(16, 4, port) + 5.5 * sstep(10, 50, x) * sstep(-20, -50, y)
-
         def shell(p):
-            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); S = smax(O, -(O + thick(x, y, port)), 1.0); S = cut(S, O, port, 0, 4.0); S = smax(S, bot, 2.4)
+            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); S = smax(O, -(O + s.thick(p)), 1.0); S = cut(S, O, port, 0, 4.0); S = smax(S, bot, 2.4)
             for h in (su, sl, W1, W2, mouth, ex, air): S = cut(S, O, h, .22, 1.5)
             return S
 
         def liner(p):
-            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); t = thick(x, y, port); cav = smin(head_room(p), smax(O + t + 7.5, y + 24, 16), 14); L = smax(O + t + .3, -cav, 3); L = smax(L, -(port + 2.0), 3); L = smax(L, bot + 2.5, 5)
+            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); t = s.thick(p); cav = smin(head_room(p), smax(O + t + 7.5, y + 24, 16), 14); L = smax(O + t + .3, -cav, 3); L = smax(L, -(port + 2.0), 3); L = smax(L, bot + 2.5, 5)
             for h, dp in ((su, 15), (sl, 15), (ex, 16), (air, 16)): L = smax(L, -smax(h - 1.5, -O - dp, 4), 2)
             for h in (W2, mouth): L = smax(L, -(h - 1.5), 2)
             return smax(L, -(W1 - 1.5), 2)

@@ -176,7 +176,7 @@ GOG = dict(goggles_yaris=g_yaris, goggles_retro=g_retro, goggles_hafif=g_hafif, 
 
 # ================================================================================================================== straps
 STRAP_W = dict(helmet_yaris=38.0)
-STRAP_Y = dict(helmet_yaris=[(150, -4), (190, -3), (300, 8), (408, 23)], helmet_retro=[(150, 0), (408, 2)], helmet_hafif=[(150, 0), (280, 3), (408, 4)], helmet_karbon=[(150, 0), (408, 0)],
+STRAP_Y = dict(helmet_yaris=[(150, -4), (190, -3), (300, 10), (365, 22), (408, 24)], helmet_retro=[(150, 0), (408, 2)], helmet_hafif=[(150, 0), (280, 3), (408, 4)], helmet_karbon=[(150, 0), (408, 0)],
                helmet_enduro=[(150, 3), (175, 9), (200, 15), (250, 21), (310, 17), (408, 6)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
 
 

@@ -182,7 +182,7 @@ export class Game {
     ui.shout(e.kind, e.what); this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast('Terlik yedin!', 'sketchy', 1100); } else if (e.what === 'caught') { buzz('crash'); ui.toast(`Yakalandın!<small>${e.lost ? `${e.lost} dişli gitti` : 'Hızlan!'}</small>`, 'crash', 1400); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? 'Dayıdan kaçtın!' : 'Köpekten kaçtın!', 'perfect', 1500);
   }
   _bubble() {
-    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const W = innerWidth, H = innerHeight, half = this.ui.say.offsetWidth / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? W / 2 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H * 0.62 : (1 - q.y) / 2 * H, H * 0.36, H * 0.66));
+    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const W = innerWidth, H = innerHeight, half = this.ui.say.offsetWidth / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, H * 0.38, H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
   }
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (kind, p) => { if (!demo && this.save.d.set.vibrate && this.mobile) platform.haptic(kind, p); };

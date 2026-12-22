@@ -136,7 +136,7 @@ def rubble(b, rows, x0, x1, y, mat, d=(.030, .055), k=(.026, .042), wide=(1.15, 
 def quoins(b, rows, x, y, side, mat, w=(.34, .62), proud=0.055, dep=(.62, .36), r=0.02):
     """Corner stones, long and short in turn. side: +1 right end (x is the end face), → width in each course"""
     o = []
-    for i, (za, zb) in enumerate(rows): W_ = w[1 - i % 2] + 0.05 * b.r.random(); D = dep[1 - i % 2]; a, c = (x - W_, x) if side > 0 else (x, x + W_); rbox(b, a + .006, c - (.006 if side < 0 else 0), y - proud, y + D, za + .006, zb - .006, mat, r, 'b' + ('l' if side > 0 else 'r'), 'x'); o.append(W_)
+    for i, (za, zb) in enumerate(rows): W_ = w[1 - i % 2] + 0.05 * b.r.random(); D = dep[1 - i % 2]; a, c = (x - W_, x) if side > 0 else (x, x + W_); rbox(b, a + .006, c - (.006 if side < 0 else 0), y - proud, y + D, za + .006, zb - .006, mat, r, 'b', 'x'); o.append(W_)
     return o
 
 
@@ -358,7 +358,7 @@ def warning(base, name, L, marks, side=True):
 
 def liman(name, L, seed):
     import kit_liman as KL
-    nine = L > 7; b = B(name, seed); g = G(); J = [0, 2.25, 4.5, 6.75, 9.0] if nine else [0, 1.95, 4.0, 6.0]; wet = [(5.55, -.78, .16, 3.0)] if nine else [(2.95, -.78, .15, 2.4)]; rs = [(4.05, -.70, .06, 1.0), (7.3, -1.0, .12, 1.4)] if nine else [(2.35, -.70, .06, 1.0), (4.95, -.5, .10, 1.3)]
+    nine = L > 7; b = B(name, seed); g = G(); J = [0, 2.25, 4.5, 6.75, 9.0] if nine else [0, 1.95, 4.0, 6.0]; wet = [(5.55, -.78, .16, 3.0)] if nine else [(4.72, -.78, .15, 2.4)]; rs = [(4.05, -.70, .06, 1.0), (7.3, -1.0, .12, 1.4)] if nine else [(2.35, -.70, .06, 1.0), (4.95, -.5, .10, 1.3)]
     m = castin('sw_cast', 3, '#a5a299', .145, wet=wet, rust=rs, spall=((3.35, -1.22, .23),) if nine else ((4.55, -1.70, .20),)); pil = castin('sw_pil', 4, '#afaca3'); top = castin('sw_cap', 5, '#84827a', 0, 1.0, spall=((6.05, -.44, .11),) if nine else ((3.10, .40, .10),), puddle=((5.35, .10, .34),) if nine else ((4.7, -.05, .30),), repair=((3.95, .12, .52, .38),) if nine else ((3.5, -.12, .42, .44),)); cap = warning(top, 'sw_capp', L, arrows((1.15, 2.00, 2.85) if nine else (1.0, 1.8, 2.6), '#dc8c10', .62, .40, x1=L, rub=.42)); steel = S.metal('sw_angle', '#6d7276', .55, 6, gloss=.42, bare=True); back = S.concrete('sw_back', '#8f8c84', .15, seed=3); tar = S.flat('sw_tar', '#2a2927', .9)
     y = -.66; body(b, L, tar, back, y + .02); r = b.r
     for i, (u, v) in enumerate(zip(J[:-1], J[1:])):                              # bays: a sunk panel with the marks of the boards between ribs
@@ -378,7 +378,7 @@ def liman(name, L, seed):
     for x, z, R_ in (((3.05, -.98, .33), (7.35, -1.55, .36)) if nine else ((1.95 + .95, -1.25, .33),)): KL.tyre(b, x, y - .11, z, R_, .20, tyre); [b.tube([(x + k_ * .02, y - .115, z + R_ * .55), (x + k_ * .10, y - .06, -.42), (x + k_ * .11, y - .005, -.34)], .014, chain, 5) for k_ in (-1, 1)]
     xl = 6.05 if nine else 3.55                                                 # iron rungs up to the top
     for z in np.arange(-.42, DOWN, -.32): z > lowest(xl) - .3 and b.tube([(xl - .19, y + .01, z), (xl - .19, y - .12, z - .01), (xl + .19, y - .12, z - .01), (xl + .19, y + .01, z)], .014, g.iron, 6)
-    xs = 4.05 if nine else 2.35; ring(b, xs, -.60, y, g, .13, .020); xd = 5.55 if nine else 2.55
+    xs = 4.05 if nine else 2.35; ring(b, xs, -.60, y, g, .13, .020); xd = 5.55 if nine else 4.72
     with b.at(x=xd, y=y, z=-.70, rx=94): turn(b, [(.075, 0), (.075, .15), (.060, .15), (.058, .02)], S.metal('sw_pipe', '#7b7f80', .8, 8, gloss=.5), 12); b.lathe([(.058, .03), (0, .03)], g.dark, 10)
     [weeds(b, x - .01, x + .01, yy, -.02, g, n, .15) for x, yy, n in ((J[1], .60, 9), (J[2], -.70, 7), (J[2], .66, 6))]; sprig(b, J[1] + .05, -.36, y - .06, g, 14, .8, S.leaf('sw_yellow', '#d9b02c', '#f0d357', 4, dead=0), .30); sprig(b, L - .5, -1.35, y, g, 12, .8); return finish(b, L)
 
@@ -395,7 +395,7 @@ def uludag(name, L, seed):
     rows, z = [], -.20
     while z > FOOT: h = .10 + .13 * r.random() + .035 * (-z); rows.append((z - h, z)); z -= h
     body(b, L, earth_, back, -.60, -.045); wq = []
-    for i, (za, zb) in enumerate(rows): W_ = (.44, .74)[i % 2] + .1 * r.random(); D = (.70, .46)[i % 2]; wq.append(W_); pr = .05 + .05 * r.random(); rbox(b, L - W_, L + .02 * r.random(), -.62 - pr, -.62 + D, za + .008, zb - .008, m, .022, 'bl')
+    for i, (za, zb) in enumerate(rows): W_ = (.44, .74)[i % 2] + .1 * r.random(); D = (.70, .46)[i % 2]; wq.append(W_); pr = .05 + .05 * r.random(); rbox(b, L - W_, L + .02 * r.random(), -.62 - pr, -.62 + D, za + .008, zb - .008, m, .022, 'b')
     rubble(b, rows, lambda i: 0, lambda i: L - wq[i], -.61, m, (.045, .115), (.030, .050), (1.7, 4.4), .16, lowest, gap=.022, jit=.022, cut=.75, size=.28)
     with b.at(x=L - .03, rot=90): rubble(b, rows, lambda i: .10 if i % 2 == 0 else -.14, lambda i: .60, 0.0, m, (.02, .06), (.030, .045), (1.7, 4.0), .1, gap=.022, jit=.02, cut=.7)
     x, n = 0.0, 0                                                               # planks across, on two logs that lie in the wall

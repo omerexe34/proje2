@@ -254,10 +254,15 @@ class Sculpt:
                 i, j = np.unravel_index(k, e.shape)
                 if e[i, j] < tol or len(add) >= 5: break
                 x = np.array([gu[i], gv[j]])
+                if self.mirror and x[0] < 0: continue
                 if T.query(x)[0] > gap and all(np.hypot(*(x - y)) > gap * 2.5 for y in add) and x[0] > gap * .7: add.append(x)
             if not add: break
             X = np.vstack([X, add])
         self.P, self.Fc, self.hh = P, F, h; return P, F, h
+
+    def relief(self, mm):
+        """Fine relief that only goes into the maps, not into the triangles."""
+        mm = np.asarray(mm, np.float32); self.H += mm; self.E -= mm
 
     @staticmethod
     def cut(L, Q):
@@ -279,8 +284,8 @@ class Sculpt:
     def high(self, P):
         i, j = (np.abs(P[:, 0]) - self.u[0] if self.mirror else P[:, 0] - self.u[0]) / self.px, (P[:, 1] - self.v[0]) / self.px; return ndi.map_coordinates(self.H + self.E, [i, j], order=1, mode='nearest')
 
-    def bake(self, item, base=-6.0, weights=None, rigid=0.0, wall=True, side_uv=None):
-        """Mesh into the item, maps into the sheet."""
+    def bake(self, item, base=-6.0, weights=None, rigid=0.0, wall=True, places=None):
+        """Mesh into the item, maps into the sheet. places: [(shell, side, sign, du, dv, weights)] = copies on other body parts (sign -1 = mirror image)."""
         P, F, h = self.P, self.Fc, self.hh; X = np.c_[P, h]; fn = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); N = np.zeros((len(P), 3))
         for k in range(3): np.add.at(N, F[:, k], fn)
         if self.mirror: N[P[:, 0] < 1e-6, 0] = 0
@@ -293,13 +298,11 @@ class Sculpt:
         if self.S.used[Y_, X_].any(): print('  charts overlap:', self.side, int(self.S.used[Y_, X_].sum()), 'px')
         self.S.used[Y_, X_] = True; self.S.mask[Y_, X_] = np.c_[C[ys, xs], A[ys, xs]]; self.S.n[Y_, X_] = t[ys, xs] * .5 + .5; self.S.o[Y_, X_] = np.stack([np.clip(ao, .1, 1), R, Mt], -1)[ys, xs]
         if item is None: return
-        p = item.part(self.sh, self.side, rigid=rigid, weights=weights); p.baked = True; F2 = F
-        if self.mirror: c = P[:, 0] > 1e-6; m = np.arange(len(P)); m[c] = len(P) + np.arange(c.sum()); Q = np.vstack([P, P[c] * [-1, 1]]); hz = np.r_[h, h[c]]; F2 = np.vstack([F, m[F][:, ::-1]])
+        if self.mirror: c = P[:, 0] > 1e-6; m = np.arange(len(P)); m[c] = len(P) + np.arange(c.sum()); Q = np.vstack([P, P[c] * [-1, 1]]); hz = np.r_[h, h[c]]; F = np.vstack([F, m[F][:, ::-1]])
         else: Q, hz = P, h
-        p.add(Q, hz, self.uv(Q), F2, 0)
-        if wall:                                                          # the thick rim down to the shirt, on a second smoothing group
-            o = ccw(self.Q0); e = [(a_, b_) for a_, b_ in zip(o, np.roll(o, -1, 0)) if not (self.mirror and a_[0] < 1e-6 and b_[0] < 1e-6) and not (wall != True and wall(a_) and wall(b_))]
-            for sg in ((1, -1) if self.mirror else (1,)):
-                for a_, b_ in e:
-                    q4 = np.array([a_, b_, b_, a_]); z2 = self.high(q4[:2]); f = [(0, 3, 1), (1, 3, 2)]; w = self.uv(q4); p.add(q4 * [sg, 1], [z2[0], z2[1], base, base], w, f if sg > 0 else [x[::-1] for x in f], 1, [1, 1, .6, .6])
-        self.tris = len(F2); return p
+        o = ccw(self.Q0); e = [(a_, b_) for a_, b_ in zip(o, np.roll(o, -1, 0)) if not (self.mirror and a_[0] < 1e-6 and b_[0] < 1e-6) and not (callable(wall) and wall(a_) and wall(b_))] if wall else []; self.tris = len(F) + 2 * len(e) * (1 + self.mirror)
+        for sh, side, sg, du, dv, w in places or [(self.sh, self.side, 1, 0, 0, weights)]:
+            p = item.part(sh, side, rigid=rigid, weights=w); p.baked = True; at = lambda q: np.asarray(q, float) * [sg, 1] + [du, dv]; p.add(at(Q), hz, self.uv(Q), F if sg > 0 else F[:, ::-1], 0)
+            for a_, b_ in e:                                               # the thick rim down to the shirt, on a second smoothing group
+                for t in ((1, -1) if self.mirror else (1,)): q4 = np.array([a_, b_, b_, a_]); z2 = self.high(q4[:2]); f = [(0, 3, 1), (1, 3, 2)]; p.add(at(q4 * [t, 1]), [z2[0], z2[1], base, base], self.uv(q4), f if sg * t > 0 else [x[::-1] for x in f], 1, [1, 1, .6, .6])
+        return p

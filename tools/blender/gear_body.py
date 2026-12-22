@@ -46,11 +46,11 @@ def solve(item, slot, quick):
         if slot.startswith('Chest'):                       # straps and panels lie on the shirt: every rider's own cloth weights
             for r in RIDERS: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))
             WEAR[0] = 'kaan'
-        out.append(dict(own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in RIDERS}, N={r: np.vstack([x[1] for x in S[r]]) for r in RIDERS}))
+        out.append(dict(own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), B=np.concatenate([np.full(len(p.Q), getattr(p, 'baked', False)) for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in RIDERS}, N={r: np.vstack([x[1] for x in S[r]]) for r in RIDERS}))
     ms = []
     for g in out: m = Mesh(); m.P, m.N, m.F = g['P']['kaan'] * 1000, g['N']['kaan'], g['F']; ms.append(m)
     body = Mesh(); R = rider('kaan'); [body.add(R.parts[n]['P'], np.zeros_like(R.parts[n]['P']), R.parts[n]['F'], 'x') for n in ('Jersey', 'Pants')] if not quick else None
-    for g, m in zip(out, ms): a = 1 if quick else vertex_ao(m, [x for x in ms if x is not m] + [body], 40, 60.0); g['C'] = g['K'] * (0.42 + 0.58 * np.clip(np.asarray(a) * 1.12, 0, 1)) * np.ones(len(g['K']))
+    for g, m in zip(out, ms): a = 1 if quick else np.where(g['B'], 1, vertex_ao(m, [x for x in ms if x is not m] + [body], 40, 60.0)); g['C'] = g['K'] * (0.42 + 0.58 * np.clip(np.asarray(a) * 1.12, 0, 1)) * np.ones(len(g['K']))
     return out
 
 
