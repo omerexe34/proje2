@@ -341,12 +341,20 @@ def house_tall(lit=0.3):
 FRONT = -1.42                                                          # front walls of the rideable models; the free strip is y = -1.3 … 0.9
 
 
-def inlay():
+def sunny(m):
+    """The steep top of the ramp turns away from the low sun; warmer stone keeps it from going blue."""
+    q = S.Mat(m.name + '_warm', None, avg=m.avg, rough=m.rough, spec=m.spec); f = m.f; q.dens = getattr(m, 'dens', 1.0)
+    def g(p): o = f(p); t = S.step(p.N[:, 2], 0.985, 0.93)[:, None]; o['c'] = (o['c'] * (1 + t * np.array([[0.20, 0.03, -0.22]], np.float32))).astype(np.float32); return o
+    q.f = g; return q
+
+
+def inlay(size=0.30):
     """Band of dark and pale stone let into the paving (flush with it)."""
-    if 'inlay' in BL: return BL['inlay']
+    key = f'inlay{size}'
+    if key in BL: return BL[key]
     def f(q):
-        u, v = q.uv[:, 0] / 0.30, q.uv[:, 1]; n = q.fbm(6, 4, 0.62, 3); fine = q.fbm(44, 3, 0.6, 4); x = np.abs(u % 1 - 0.5); y = np.abs(v - 0.5); s8 = np.minimum(np.maximum(x, y), (x + y) * 0.74); A, B_, D_ = S.C('#6f4a35'), S.C('#e3d6b8'), S.C('#4c5a5c'); c = S.mix(np.broadcast_to(B_, (q.n, 3)), np.broadcast_to(A, (q.n, 3)), S.step(s8, 0.335, 0.32)); c = S.mix(c, np.broadcast_to(B_, (q.n, 3)), S.step(s8, 0.215, 0.20)); c = S.mix(c, np.broadcast_to(D_, (q.n, 3)), S.step(s8, 0.125, 0.11)); c = S.mix(c, np.broadcast_to(A, (q.n, 3)), S.step(y, 0.435, 0.445)); c = S.sc(c, (0.72 + 0.42 * n) * (0.92 + 0.16 * fine)); w_ = S.step(q.fbm(1.2, 4, 0.62, 6), 0.52, 0.72); c = S.mix(c, S.C('#c3ad84') * 0.95, w_ * 0.55); return dict(c=c, h=n * 0.003, paint=0.3, rough=0.8)
-    m = S.Mat('inlay', f, avg='#a08a6c', rough=0.8, spec=0.25); m.dens = 1.5; BL['inlay'] = m; return m
+        u, v = q.uv[:, 0] / size, q.uv[:, 1]; n = q.fbm(6, 4, 0.62, 3); fine = q.fbm(44, 3, 0.6, 4); x = np.abs(u % 1 - 0.5); y = np.abs(v - 0.5); s8 = np.minimum(np.maximum(x, y), (x + y) * 0.74); A, B_, D_ = S.C('#6f4a35'), S.C('#e3d6b8'), S.C('#4c5a5c'); c = S.mix(np.broadcast_to(B_, (q.n, 3)), np.broadcast_to(A, (q.n, 3)), S.step(s8, 0.335, 0.32)); c = S.mix(c, np.broadcast_to(B_, (q.n, 3)), S.step(s8, 0.215, 0.20)); c = S.mix(c, np.broadcast_to(D_, (q.n, 3)), S.step(s8, 0.125, 0.11)); c = S.mix(c, np.broadcast_to(A, (q.n, 3)), S.step(y, 0.435, 0.445)); c = S.sc(c, (0.72 + 0.42 * n) * (0.92 + 0.16 * fine)); w_ = S.step(q.fbm(1.2, 4, 0.62, 6), 0.52, 0.72); c = S.mix(c, S.C('#c3ad84') * 0.95, w_ * 0.55); return dict(c=c, h=n * 0.003, paint=0.3, rough=0.8)
+    m = S.Mat(key, f, avg='#a08a6c', rough=0.8, spec=0.25); m.dens = 1.5; BL[key] = m; return m
 
 
 def left_roof(b, D, k, kind):
@@ -450,19 +458,26 @@ def arch_bridge_10(lit=0.6):
 def stone_ramp():
     """Kicker of stone slabs, 4 m long, 1.4 m high, 2.4 m wide: a piece of an old stair bridge with a riding surface of tooled stone, side stones, a
     step at the entrance and masonry with a small arch below. The riding line follows the surface exactly."""
-    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; g = k.trim; S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
+    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; ins = sunny(inlay(0.40)); m = sunny(m); g = k.trim; S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
     for i in range(n):
-        (a, za), (e, ze) = P[i], P[i + 1]; u, v = S_[i], S_[i + 1]; b.face(((a, y0 + c, za), (e, y0 + c, ze), (e, y1 - c, ze), (a, y1 - c, za)), m, ((u, y0 + c), (v, y0 + c), (v, y1 - c), (u, y1 - c)), 0.0, False, 7)
+        (a, za), (e, ze) = P[i], P[i + 1]; u, v = S_[i], S_[i + 1]; band = i in (1, n - 1); w_ = y1 - y0 - 2 * c; b.face(((a, y0 + c, za), (e, y0 + c, ze), (e, y1 - c, ze), (a, y1 - c, za)), ins if band else m, ((0, 0), (0, 1), (w_, 1), (w_, 0)) if band else ((u, y0 + c), (v, y0 + c), (v, y1 - c), (u, y1 - c)), 0.0, False, 7)
         r = (i // 2 * 0.37 + 0.11) % 1; ua, ue = (i % 2) * 0.5, (i % 2) * 0.5 + 0.5
         b.face(((a, y0, za - c), (e, y0, ze - c), (e, y0 + c, ze), (a, y0 + c, za)), g, ((ua, 0), (ue, 0), (ue, 0), (ua, 0)), r); b.face(((a, y0, zb(za)), (e, y0, zb(ze)), (e, y0, ze - c), (a, y0, za - c)), g, ((ua, 0), (ue, 0), (ue, 0), (ua, 0)), r)
         b.face(((e, y1, ze - c), (a, y1, za - c), (a, y1 - c, za), (e, y1 - c, ze)), g, None, r)
         if ze > T: b.face(((a, y0 + 0.08, zb(za)), (e, y0 + 0.08, zb(ze)), (e, y0, zb(ze)), (a, y0, zb(za))), g, rnd=r)
-    for q in range(nl): u0, u1 = y1 - (y1 - y0) * q / nl, y1 - (y1 - y0) * (q + 1) / nl; b.quad((-L / 2, u0, -0.9), (-L / 2, u1, -0.9), (-L / 2, u1, 0), (-L / 2, u0, 0), g, 0.2 + 0.3 * q); b.quad((L / 2, u1, h - T), (L / 2, u0, h - T), (L / 2, u0, h), (L / 2, u1, h), g, 0.3 + 0.2 * q)
+    b.quad((-L / 2, y1, -0.9), (-L / 2, y0, -0.9), (-L / 2, y0, -T), (-L / 2, y1, -T), k.wall)
+    for q in range(nl): u0, u1 = y1 - (y1 - y0) * q / nl, y1 - (y1 - y0) * (q + 1) / nl; b.slab(-L / 2 - 0.06, -L / 2 + 0.01, u1 + 0.004, u0 - 0.004, -T, -0.004, g, 0.02, 'r'); b.quad((L / 2, u1, h - T), (L / 2, u0, h - T), (L / 2, u0, h), (L / 2, u1, h), g, 0.3 + 0.2 * q)
     xr = L / 2 - 0.07; yw = y0 + 0.07; ax0, ax1 = 1.02, 1.72; zf = lambda x: float(np.interp(x, [q[0] for q in P], [q[1] for q in P])) - T; xs = [q[0] for q in P if q[1] > T - 0.9]
     b.face([(-L / 2, yw, -0.9), (ax0, yw, -0.9), (ax0, yw, zf(ax0))] + [(x, yw, zf(x)) for x in xs[::-1] if x < ax0 - 1e-6], k.wall); b.face([(ax1, yw, -0.9), (xr, yw, -0.9), (xr, yw, zf(xr))] + [(x, yw, zf(x)) for x in xs[::-1] if ax1 + 1e-6 < x < xr] + [(ax1, yw, zf(ax1))], k.wall)
     ar = arch_pts(ax0, ax1, 0.22, 0.35, 8); b.face([(ax0, yw, 0.22)] + [(q[0], yw, q[1]) for q in ar[1:]] + [(ax1, yw, zf(ax1))] + [(x, yw, zf(x)) for x in xs[::-1] if ax0 + 1e-6 < x < ax1 - 1e-6] + [(ax0, yw, zf(ax0))], k.wall); b.quad((ax0, yw, -0.9), (ax1, yw, -0.9), (ax1, yw, 0), (ax0, yw, 0), k.big); b.vouss(ar, 0.13, yw, 0.02, k.trim, 9, 0.02); dk = yw + 0.55; sid = b._sid()
     for q0, q1 in zip([(ax0, 0.0)] + ar, ar + [(ax1, 0.0)]): b.quad((q0[0], dk, q0[1]), (q1[0], dk, q1[1]), (q1[0], yw, q1[1]), (q0[0], yw, q0[1]), k.smooth, smooth=sid)
     b.face([(ax0, dk, 0), (ax1, dk, 0)] + [(q[0], dk, q[1]) for q in ar[::-1]], k.wall); b.quad((ax0, yw, 0), (ax1, yw, 0), (ax1, dk, 0), (ax0, dk, 0), k.flag); b.quad((xr, yw, -0.9), (xr, y1, -0.9), (xr, y1, h - T), (xr, yw, h - T), k.wall); jar(b, 1.36, yw + 0.30, 0, k, 0.46)
+    # side stones: they stand 7 cm above the slabs, outside the 2.4 m that are ridden
+    for ya, yb in ((y0 - 0.15, y0 + 0.004), (y1 - 0.004, y1 + 0.15)):
+        for i in range(n):
+            (a, za), (e, ze) = P[i], P[i + 1]; r = (i // 2 * 0.41 + 0.23) % 1; h_ = 0.07; q = 0.022; ta = h_ if i else 0.0; te = h_; sd = 60 if ya < 0 else 61
+            b.face(((a, ya, zb(za)), (e, ya, zb(ze)), (e, ya, ze + te - q), (a, ya, za + ta - q)), g, None, r); b.face(((a, ya, za + ta - q), (e, ya, ze + te - q), (e, ya + q, ze + te), (a, ya + q, za + ta)), g, None, r); b.face(((a, ya + q, za + ta), (e, ya + q, ze + te), (e, yb, ze + te), (a, yb, za + ta)), g, None, r); b.face(((e, yb, ze - 0.02), (a, yb, za - 0.02), (a, yb, za + ta), (e, yb, ze + te)), g, None, r)
+        b.quad((L / 2, ya, h - T), (L / 2, yb, h - T), (L / 2, yb, h + 0.07), (L / 2, ya, h + 0.07), g, 0.4); b.slab(-L / 2 - 0.12, -L / 2 + 0.22, ya - 0.03, yb + 0.03 * (ya > 0), -0.9, 0.30, g, 0.03, 'u'); b.lathe([(0.085, 0), (0.115, 0.07), (0.10, 0.15), (0.045, 0.22), (0.0, 0.25)], k.smooth, 9, -L / 2 + 0.05, (ya + yb) / 2, 0.30)
     for q, z in ((-0.30, 0.0), (0.45, 0.0)): b.blob(q, yw - 0.12, 0.03, 0.17, 0.14, 0.10, k.rock, int(q * 10) + 9, 0.32, 8, 5); H.foliage(b, q + 0.24, yw - 0.08, 0.07, 0.15, k, 14, None)
     for x, y, s_, f in ((-1.75, 1.42, 0.9, 0), (0.35, 1.45, 1.15, 1), (1.65, 1.48, 1.3, 0)): clay_pot(b, x, y, 0, k, s_, f)
     for x in (-1.0, 1.0): b.lathe([(0.10, -0.9), (0.10, 0.30), (0.075, 0.34), (0.075, zf(x) + T + 0.55), (0.11, zf(x) + T + 0.60), (0.09, zf(x) + T + 0.70), (0.0, zf(x) + T + 0.76)], k.trim, 8, x, 1.36, 0)      # guard stones behind the riding line

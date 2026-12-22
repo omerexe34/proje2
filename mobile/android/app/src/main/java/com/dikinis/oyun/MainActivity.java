@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DikHost.class); // before super.onCreate, which starts the bridge
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

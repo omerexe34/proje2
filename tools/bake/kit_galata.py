@@ -2000,12 +2000,12 @@ def bake_shared(name, draft=False):
 # ---------------------------------------------------------------------------------------------------- 4. far away
 def far_window(b, w, h, z, m, frame, r=0.0, t=0.22, sill=True):
     """Round-arched window for distant walls, in the plane y = 0 of the current frame, centred at x = 0; w: width, h: height with arch."""
-    a = w / 2; P = arch_pts(-a, a, z + h - a, a, 6); b.face([(-a, -0.03, z), (a, -0.03, z)] + [(p[0], -0.03, p[1]) for p in P[::-1]], m, [(0, 0), (1, 0)] + [((p[0] + a) / w, (p[1] - z) / h) for p in P[::-1]], r)
+    a = w / 2; P = arch_pts(-a, a, z + h - a, a, 4); b.face([(-a, -0.03, z), (a, -0.03, z)] + [(p[0], -0.03, p[1]) for p in P[::-1]], m, [(0, 0), (1, 0)] + [((p[0] + a) / w, (p[1] - z) / h) for p in P[::-1]], r)
     if frame is None: return
-    Q_ = arch_pts(-a - t, a + t, z + h - a, a + t, 6)
+    Q_ = arch_pts(-a - t, a + t, z + h - a, a + t, 4)
     for p, q, c, d in zip(P, P[1:], Q_, Q_[1:]): b.quad((p[0], -0.10, p[1]), (q[0], -0.10, q[1]), (d[0], -0.10, d[1]), (c[0], -0.10, c[1]), frame)
     for x in (-a - t, a): b.quad((x, -0.10, z), (x + t, -0.10, z), (x + t, -0.10, z + h - a), (x, -0.10, z + h - a), frame)
-    if sill: b.box(-a - t - 0.1, a + t + 0.1, -0.28, 0, z - 0.25, z, frame, 'bu')
+    if sill: b.box(-a - t - 0.1, a + t + 0.1, -0.28, 0, z - 0.25, z, frame, 'blru')
 
 
 def far_glass(name, lit=0.6, seed=0, power=1.0):
@@ -2024,7 +2024,7 @@ def ring_at(b, x, y, r, a):
 
 def tower_galata():
     """The round stone tower above the quarter, 62 m, floodlit from the square below. Distant model: centre at the origin."""
-    b = B('tower_galata', 401); b.lean = lambda z: False; st = S.stone('tw_stone', 'ashlar', ('#b8a583', '#a59170', '#c9b691', '#968262', '#b09c79'), '#94846a', 1.10, 0.52, 0.035, 0.55, 0.10, 401); tr = S.stone('tw_trim', 'smooth', ('#dccfb4', '#e6dac1'), seed=402, dirt=0.4); lead = sheetmetal('tw_lead', '#76858f', 403, uv=lambda q: (np.arctan2(q.y, q.x) * 7.0, q.z), seam=1.35, rust=0.0, patina=0.8, gloss=0.55); gl, gd = far_glass('tw_glass', 0.55, 4, 0.9), far_glass('tw_gallery', 1.0, 5, 1.25); gl.glow = None; k = SK(401); n = 28
+    b = B('tower_galata', 401); b.lean = lambda z: False; st = S.stone('tw_stone', 'ashlar', ('#b8a583', '#a59170', '#c9b691', '#968262', '#b09c79'), '#94846a', 1.10, 0.52, 0.035, 0.55, 0.10, 401); tr = S.stone('tw_trim', 'smooth', ('#dccfb4', '#e6dac1'), seed=402, dirt=0.4); lead = sheetmetal('tw_lead', '#76858f', 403, uv=lambda q: (np.arctan2(q.y, q.x) * 7.0, q.z), seam=1.35, rust=0.0, patina=0.8, gloss=0.55); gl, gd = far_glass('tw_glass', 0.55, 4, 0.9), far_glass('tw_gallery', 1.0, 5, 1.25); gl.glow = None; k = SK(401); n = 24
     b.lathe([(9.3, -8), (9.0, 0), (8.75, 3.2), (8.95, 3.3), (8.95, 3.9), (8.55, 4.1), (8.30, 17.0), (8.50, 17.1), (8.50, 17.7), (8.25, 17.8), (8.10, 32.8)], st, n); b.lathe([(8.10, 32.8), (8.45, 33.0), (8.45, 33.7), (8.10, 33.9)], tr, n); b.lathe([(8.10, 33.9), (8.10, 40.2)], st, n)
     b.lathe([(8.10, 40.2), (8.35, 40.4), (8.55, 41.1), (9.35, 41.7), (9.45, 42.3), (7.0, 42.32)], tr, n)
     for i in range(20):                                                         # corbels under the gallery
@@ -2032,8 +2032,8 @@ def tower_galata():
     b.lathe([(7.35, 42.3), (7.35, 48.3)], st, n); b.lathe([(7.35, 48.3), (7.75, 48.6), (8.15, 49.2), (8.15, 49.7), (7.6, 49.72)], tr, n)
     for i in range(14):                                                         # big arches of the gallery storey
         with ring_at(b, 0, 0, 7.36, 360 * (i + 0.5) / 14): far_window(b, 1.75, 4.3, 42.6, gd, tr, 0.07 + 0.061 * i, 0.26, False)
-    for i in range(28):                                                         # railing: posts and two rails
-        with ring_at(b, 0, 0, 9.25, 360 / 28 * i): w_ = 9.25 * math.radians(360 / 28) / 2; b.box(-0.05, 0.05, -0.05, 0.05, 42.3, 43.45, k.iron, 'btu'); [b.box(-w_, w_, -0.035, 0.035, zz, zz + 0.09, k.iron, 'lr') for zz in (43.38, 42.85)]
+    for i in range(24):                                                         # railing: posts and two rails
+        with ring_at(b, 0, 0, 9.25, 15 * i): w_ = 9.25 * math.radians(15) / 2; b.box(-0.05, 0.05, -0.05, 0.05, 42.3, 43.45, k.iron, 'btu'); [b.box(-w_, w_, -0.035, 0.035, zz, zz + 0.09, k.iron, 'lrb') for zz in (43.38, 42.85)]
     for z, m_, w, h, o in ((8.0, 4, 1.1, 2.6, 45), (13.0, 4, 1.0, 2.2, 0), (20.5, 6, 1.15, 2.6, 30), (25.5, 6, 1.0, 2.2, 0), (29.3, 6, 0.8, 1.6, 30), (35.2, 12, 1.45, 3.6, 15)):
         for i in range(m_):
             r_ = float(np.interp(z + h / 2, [4, 17, 33, 40], [8.55, 8.30, 8.10, 8.10]))

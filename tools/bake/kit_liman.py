@@ -771,7 +771,7 @@ KICK = arc(7.10, 7, 33, 13)                                              # 3.0 m
 
 
 def kicker_wood():
-    b = B('kicker_wood', 221); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; r = b.r; mk = [(chevrons('#f4efe2', 1.8, 3, .62, .24, '#e8653a'), 't', -.72, 1.05, -.78, 1.02)]; pa, pb = over(M.plank_v, 'kw_a', mk, tyres=.8, seed=61), over(M.pine_v, 'kw_b', mk, tyres=.8, seed=61); zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
+    b = B('kicker_wood', 221); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; r = b.r; mk = [(chevrons('#f4efe2', 1.8, 3, .62, .24, '#e8653a'), 't', -.72, 1.05, -.78, 1.02)]; pa, pb = over(M.plank, 'kw_a', mk, tyres=.8, seed=61), over(M.pine, 'kw_b', mk, tyres=.8, seed=61); zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
     for i, (p, q) in enumerate(zip(P, P[1:])):                                # one plank per step, laid across, ends never flush
         L = math.hypot(q[0] - p[0], q[1] - p[1]); a = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])); u0, u1 = r.uniform(-.03, .03, 2); m = pa if i % 5 else pb; t = min(.036, max(.006, p[1] * .8 + .004))
         with b.at(p[0], 0, p[1], ry=-a): b.box(0, L - .008, y0 + u0, y1 + u1, -t, 0, m, 'u' if p[1] < .05 else ''); b.quad((L - .008, y0, -.0045), (L, y0, -.0045), (L, y1, -.0045), (L - .008, y1, -.0045), M.dark)
@@ -900,7 +900,7 @@ def pallet_stack_ramp():
     """Planks up a stack of pallets, then two stacks with a plywood sheet: 1.03 m high."""
     b = B('pallet_stack_ramp', 234); Hp = 7 * .144; t = .018; H = Hp + t; r = b.r; x0 = -2.6; xa = .20; ang = math.degrees(math.atan2(H - .004, xa - x0)); ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang)); Lp = (xa - x0) / ca
     for y in (-.83, 0, .83): pallet_pile(b, .82, y, 7, seed=int(9 + y * 10), top=False); pallet_pile(b, 2.04, y, 7, seed=int(19 + y * 10), top=False); pallet_pile(b, -.52, y, 3, seed=int(29 + y * 10), top=False)
-    b.box(.20, 2.66, -1.25, 1.25, Hp, H, ply('ps_top', '#c79d68', 71), 'u'); m = [M.plank, M.pine, M.plank, M.plank, M.pine, M.plank, M.pine, M.plank]
+    b.box(.20, 2.66, -1.25, 1.25, Hp, H, ply('ps_top', '#c79d68', 71), 'u'); m = [M.plank_v, M.pine_v, M.plank_v, M.plank_v, M.pine_v, M.plank_v, M.pine_v, M.plank_v]      # on a tilted face u runs across the slope
     with b.at(x0, 0, 0, ry=-ang):
         for i, y in enumerate(-1.235 + .306 * np.arange(8)): d = 0 if i == 4 else r.uniform(-.0, .16); b.bevbox(-.012 - d * .3, Lp + (0 if i == 4 else r.uniform(-.02, .0)), y, y + .294, -.040, 0 if i in (4,) else -r.uniform(.0, .006), m[i], .006)
         for u in (.9, 1.9): b.box(u, u + .09, -1.2, 1.18, -.085, -.040, M.pine_v)

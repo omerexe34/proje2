@@ -1,0 +1,55 @@
+# Builds the Android app. Result: under "Artifacts" of the run.
+#   dik-inis-deneme.apk    to try on a phone, install by hand
+#   dik-inis-play.aab      for Google Play; only signed when the four secrets below exist (see docs/mobil/YUKLEME.md)
+name: Android
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mobile/android/**', 'mobile/package-lock.json', 'mobile/build.mjs', 'mobile/app.json', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      DIK_BUILD: ${{ github.run_number }}
+      DIK_KEY_ALIAS: ${{ secrets.DIK_KEY_ALIAS }}
+      DIK_KEY_PASSWORD: ${{ secrets.DIK_KEY_PASSWORD }}
+      DIK_KEYSTORE_PASSWORD: ${{ secrets.DIK_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Pack the game
+        working-directory: mobile
+        run: npm ci && npm run android
+      - name: Signing key
+        env: { KEY: '${{ secrets.DIK_KEYSTORE_BASE64 }}' }
+        run: |
+          if [ -n "$KEY" ]; then
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/play.jks"
+            echo "DIK_KEYSTORE=$RUNNER_TEMP/play.jks" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No signing key yet: the .aab is unsigned and cannot be uploaded to Google Play."
+          fi
+      - name: Build
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --stacktrace assembleDebug bundleRelease lintRelease
+      - name: Collect
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out
+          cp mobile/android/app/build/outputs/apk/debug/*.apk out/dik-inis-deneme.apk || true
+          cp mobile/android/app/build/outputs/bundle/release/*.aab out/dik-inis-play.aab || true
+          cp mobile/android/app/build/reports/lint-results-release.txt out/ || true
+          ls -la out; cat out/lint-results-release.txt || true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: dik-inis-android, path: out, retention-days: 30, if-no-files-found: warn }

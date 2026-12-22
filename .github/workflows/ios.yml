@@ -1,0 +1,68 @@
+# Builds the iPhone app on a Mac of GitHub, so no Mac is needed at home.
+# Every run checks that the app compiles. With "send" ticked it is signed and sent to App Store Connect (TestFlight);
+# that needs the secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (see docs/mobil/YUKLEME.md).
+name: iOS
+on:
+  workflow_dispatch:
+    inputs:
+      send: { description: 'Sign and send to App Store Connect', type: boolean, default: false }
+  push:
+    paths: ['mobile/ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DIK_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - name: Pack the game
+        working-directory: mobile
+        run: npm ci && npm run ios
+      - name: Compile
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*App/|BUILD" 
+      - name: Start it once and take a picture
+        working-directory: mobile/ios/App
+        run: |
+          APP=$(find build/Build/Products -name "App.app" -maxdepth 3 | head -1)
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" "$APP"
+          xcrun simctl launch "$ID" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+          sleep 60; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iphone.png"
+        continue-on-error: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: dik-inis-ios, path: "${{ runner.temp }}/iphone.png\n${{ runner.temp }}/build.log", retention-days: 14, if-no-files-found: warn }
+      - name: Sign and send
+        if: ${{ inputs.send }}
+        working-directory: mobile/ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          for v in TEAM KEY_ID ISSUER KEY; do [ -n "${!v}" ] || { echo "::error::The secret for $v is missing, see docs/mobil/YUKLEME.md"; exit 1; }; done
+          P8="$RUNNER_TEMP/key.p8"; printf '%s\n' "$KEY" > "$P8"; trap 'rm -f "$P8"' EXIT
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$P8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" "${AUTH[@]}" archive | grep -E "error:|ARCHIVE"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string><key>signingStyle</key><string>automatic</string></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/out" -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${AUTH[@]}"

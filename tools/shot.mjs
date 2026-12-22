@@ -30,13 +30,13 @@ try {
   page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) console.log('[http]', r.status(), r.url()); });
   await page.goto(`http://127.0.0.1:${port}/${urlPath.replace(/^\//, '')}`, { waitUntil: 'load', timeout });
   if (opt.wait) await page.waitForFunction(opt.wait === true ? 'window.__ready' : opt.wait, null, { timeout, polling: 100 });
-  if (opt.multi) for (const part of String(opt.multi).split(';;')) { const k = part.indexOf('='), file = part.slice(0, k).trim(), ev = part.slice(k + 1); const r = await page.evaluate(`(async()=>{ return (${ev}); })()`); if (r !== undefined && r !== null) console.log(typeof r === 'string' ? r : JSON.stringify(r)); await page.screenshot({ path: file, timeout }); console.log('saved', file); }
+  if (opt.multi) for (const part of String(opt.multi).split(';;')) { const k = part.indexOf('='), file = part.slice(0, k).trim(), ev = part.slice(k + 1); const r = await page.evaluate(`(async()=>{ return (${ev}); })()`); if (r !== undefined && r !== null) console.log(typeof r === 'string' ? r : JSON.stringify(r)); await page.screenshot({ path: file, timeout, omitBackground: !!opt.clear }); console.log('saved', file); }
   else for (let i = 1; i < 20; i++) {
     const ev = opt[i === 1 ? 'eval' : 'eval' + i], file = i === 1 ? out : opt['out' + i];
     if (i > 1 && !ev && !file) break;
     if (ev) { const r = await page.evaluate(`(async()=>{ return (${ev}); })()`); if (r !== undefined) console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 1)); }
     if (opt.delay) await page.waitForTimeout(Number(opt.delay));
-    if (file) { await page.screenshot({ path: file, timeout }); console.log('saved', file); }
+    if (file) { await page.screenshot({ path: file, timeout, omitBackground: !!opt.clear }); console.log('saved', file); }
   }
 } catch (e) { console.log('[error]', e.message); code = 1; }
 await browser.close(); server.close(); process.exit(code);

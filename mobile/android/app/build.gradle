@@ -7,14 +7,28 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Name, id, version and orientation live in mobile/app.json, the only place where they are changed.
+// DIK_BUILD (set by GitHub Actions) is added to the build number, so that every upload is newer than the last one.
+def dik = new groovy.json.JsonSlurper().parse(file('../../app.json'))
+def dikBuild = (dik.build as int) + ((System.getenv('DIK_BUILD') ?: '0') as int)
+
+// Signing key for Google Play: android/keystore.properties on your own computer (never in the repository) or the variables
+// DIK_KEYSTORE, DIK_KEYSTORE_PASSWORD, DIK_KEY_ALIAS, DIK_KEY_PASSWORD. Without them the release build stays unsigned.
+def keys = new Properties()
+def keysFile = rootProject.file('keystore.properties')
+if (keysFile.exists()) { keysFile.withInputStream { keys.load(it) } }
+def key = { name, env -> keys.getProperty(name) ?: System.getenv(env) }
+def keyStore = key('storeFile', 'DIK_KEYSTORE')
+
 android {
     namespace = "com.dikinis.oyun"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.dikinis.oyun"
+        applicationId dik.id
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode dikBuild
+        versionName dik.version
+        manifestPlaceholders = [dikOrientation: dik.orientation == 'portrait' ? 'portrait' : dik.orientation == 'landscape' ? 'sensorLandscape' : 'fullUser']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +36,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keyStore) {
+            release {
+                storeFile rootProject.file(keyStore)
+                storePassword key('storePassword', 'DIK_KEYSTORE_PASSWORD')
+                keyAlias key('keyAlias', 'DIK_KEY_ALIAS')
+                keyPassword key('keyPassword', 'DIK_KEY_PASSWORD')
+            }
+        }
+    }
+    // Already packed; the game reads them faster when they are stored as they are
+    androidResources { noCompress 'glb', 'webp', 'woff2', 'bin' }
     buildTypes {
         release {
+            if (keyStore) { signingConfig signingConfigs.release }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

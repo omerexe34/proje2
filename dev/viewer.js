@@ -19,7 +19,7 @@ const ENV = {
   studio: { top: '#ffffff', hor: '#d9dde2', gnd: '#8b8f94', sun: '#ffffff', si: 2.6, dir: [-0.5, 0.9, 0.7], ei: 0.8 },
 }[envName];
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: !!q.get('clear') });   // clear=1: no sky, see-through background
 renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
@@ -39,7 +39,7 @@ function skyMesh(r = 50) {
     }`,
   }));
 }
-const scene = new THREE.Scene(); scene.add(skyMesh());
+const scene = new THREE.Scene(); if (!q.get('clear')) scene.add(skyMesh());
 const envScene = new THREE.Scene(); envScene.add(skyMesh(10));
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene, 0.02).texture; scene.environmentIntensity = ENV.ei;
 
