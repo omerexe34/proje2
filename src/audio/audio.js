@@ -6,6 +6,8 @@
 //   audio.update(dt, { speed, grounded, wheelsDown, surface, pedaling, braking, skid, compression, airTime, paused, slowmo, avalanche, steps });
 //                                         steps: depth of a stair tread in metres while riding down stairs, else 0 or missing
 //   audio.play('gear');
+//   audio.setChase(0..1);                 davul and zurna over the music, in its key and time: the drum comes first, the zurna from 0.3 on.
+//                                         Any call, also with 0, gets the loop of the map ready, so call setChase(0) when a map with a chase starts
 //
 // The music follows the game: setIntensity opens the drums and leads, slow motion slows it down (and tunes the rewards with
 // it), and play('flow') lands on the next beat and takes the track to its next climax ("drops" in music.json) without losing the bar.
@@ -13,13 +15,14 @@
 // Signal flow:   ride synth ─ ride ─┐
 //                one-shots ─ sfx ───┼─ effects volume ─┐
 //                reverb, ambience ──┘                  ├─ master ─ limiter ─ out
-//                stem a + stem b ─ brightness ─ duck ─ music volume ─┘
+//                stem a + stem b ─ brightness ─ duck ─ music volume ─┘       (the chase joins behind the brightness)
 //
 // Without sound (no Web Audio, blocked autoplay, missing files) every call is a harmless no-op.
 
 import { SFX, HIDDEN, GROUND, RISE } from './sfx.js';
 import { AMBIENCE } from './ambience.js';
-import { bake, RATE } from './bake.js';
+import { bake, rateOf, RATE, CHASE_RATE } from './bake.js';
+import { CHASE } from './chase.js';
 import { RideSynth, RIDE_PARAMS, SURFACES } from './rideSynth.js';
 
 export const SOUNDS = Object.keys(SFX).filter((n) => !HIDDEN.includes(n));
@@ -44,7 +47,7 @@ export class AudioEngine {
   // worklet: URL of rideSynth.js, or false to synthesise on the main thread; worker: false bakes in idle time instead of a worker
   constructor({ base = 'assets/audio/', resolve = null, context = null, worklet = null, worker = true } = {}) {
     this.opt = { base, resolve, worklet, worker }; this.ctx = null; this.given = context; this.ready = false; this.vol = { master: 1, sfx: 1, music: 1 };
-    this.want = null; this.fade = 1.5; this.token = 0; this.track = null; this.info = null; this.files = new Map(); this.fails = 0; this.cue = 0; this.intensity = 0; this.amb = null; this.ambWant = null; this.held = false; this.warned = new Set();
+    this.want = null; this.fade = 1.5; this.token = 0; this.track = null; this.info = null; this.files = new Map(); this.fails = 0; this.cue = 0; this.intensity = 0; this.chase = 0; this.hunting = false; this.amb = null; this.ambWant = null; this.held = false; this.warned = new Set();
     this.bank = new Map(); this.jobs = new Map(); this.jobId = 0; this.queue = []; this.worker = null; this.chan = []; this.last = new Map(); this.row = 0; this.rowT = -9;
     this.q = new Float64Array(RIDE_PARAMS.length); this.sent = new Float64Array(RIDE_PARAMS.length).fill(NaN); this.beat = 0; this.grace = 0; this.surface = 'dirt'; this.sm = 0; this.smSent = 0; this.slowOn = false; this.crashV = null; this.avaSent = 0; this.trimNow = -1;
     try { if (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext || context)) this._idle(() => this._bakeAll()); } catch (e) { this._oops(e); }
@@ -78,7 +81,23 @@ export class AudioEngine {
 
   _mixStems(t, tau) {
     const v = this.intensity, u = clamp(v / 0.65, 0, 1), f = t.T.bFloor ?? 0.34, b = f + (1 - f) * u * u * (3 - 2 * u);
-    this._to(t.gb.gain, b, tau); this._to(t.ga.gain, 1.06 - 0.06 * u, tau); this._to(t.tone.frequency, f > 0.8 ? 20000 : 6500 * Math.pow(20000 / 6500, Math.pow(u, 0.8)), tau);
+    const c = t.hunt?.buf ? this.chase : 0;                          // the band makes room for the zurna: its leads most of all
+    this._to(t.gb.gain, b * (1 - 0.45 * c), tau); this._to(t.ga.gain, (1.06 - 0.06 * u) * (1 - 0.18 * c), tau); this._to(t.tone.frequency, f > 0.8 ? 20000 : 6500 * Math.pow(20000 / 6500, Math.pow(u, 0.8)), tau);
+  }
+  // Somebody is after the rider: 0 = nobody, 1 = right behind
+  setChase(v) {
+    v = clamp(+v || 0, 0, 1); if (this.hunting && (v === this.chase || (Math.abs(v - this.chase) < 0.02 && v > 0 && v < 1))) return; this.hunting = true; this.chase = v; if (this.track) try { this._chase(this.track); } catch (e) { this._oops(e); }
+  }
+  _chase(t) {
+    const C = CHASE[t.id], v = this.chase, c = this.ctx; if (!C) return; if (!t.hunt) { const h = t.hunt = { buf: null, src: null }; this._bake('chase', t.id + ':' + 60 / t.T.bpm * t.T.beatsPerBar, 0, (b) => { if (this.track !== t) return; h.buf = b; if (this.chase) this._chase(t); }); }
+    const h = t.hunt; if (!h.buf) return; this._mixStems(t, 0.3); if (!h.g) { h.g = [0, 1].map((k) => { const g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); g.gain.value = 0; if (p.pan) p.pan.value = k ? 0.18 : -0.12; g.connect(p); p.connect(t.g); return g; }); }
+    this._to(h.g[0].gain, clamp(v / 0.5, 0, 1), v ? 0.12 : 0.45); this._to(h.g[1].gain, clamp((v - 0.25) / 0.6, 0, 1), v ? 0.12 : 0.45);
+    if (v && !h.src) this._hunt(t, c.currentTime + 0.03, 0, this._beat(0.05));                 // from then on it runs along, silent when nobody is there
+  }
+  // Starts the loop at time `at` where the track is then (or at `pos`), silent until `on`, so that it always comes in on a beat
+  _hunt(t, at, pos, on) {
+    const c = this.ctx, h = t.hunt, s = c.createBufferSource(), x = c.createGain(), split = c.createChannelSplitter(2); s.buffer = h.buf; s.loop = true; s.playbackRate.value = this._rate(); s.connect(x); x.connect(split); split.connect(h.g[0], 0); split.connect(h.g[1], 1);
+    x.gain.setValueAtTime(0, c.currentTime); x.gain.setValueAtTime(0, Math.max(at, on - 0.004)); x.gain.linearRampToValueAtTime(1, Math.max(at, on - 0.004) + 0.008); s.start(at, (pos || this._pos(at)) % h.buf.duration); h.src = { s, x }; s.onended = () => { s.disconnect(); s.buffer = null; x.disconnect(); split.disconnect(); };
   }
   async _music() {
     const id = this.want, tok = ++this.token, fade = this.fade; clearTimeout(this.retry); if (!id) { this._stopTrack(fade); return; } if (this.track?.id === id) return;             // it is still playing
@@ -97,20 +116,20 @@ export class AudioEngine {
   _startTrack(id, { T, a, b }, fade) {
     const c = this.ctx, at = c.currentTime + 0.06, r = this._rate(), t = { id, T, a, b, g: c.createGain(), ga: c.createGain(), gb: c.createGain(), tone: c.createBiquadFilter(), src: [], t0: at, p0: 0, r0: r, r1: r };
     t.tone.type = 'lowpass'; t.tone.Q.value = 0.5; t.ga.connect(t.tone); t.gb.connect(t.tone); t.tone.connect(t.g); t.g.connect(this.musIn); this._mixStems(t, 0); this._launch(t, at, 0, 0);
-    t.g.gain.setValueAtTime(0.0001, c.currentTime); t.g.gain.setTargetAtTime(1, at, fade / 3.5); this.track = t; this.cue = 0;
+    t.g.gain.setValueAtTime(0.0001, c.currentTime); t.g.gain.setTargetAtTime(1, at, fade / 3.5); this.track = t; this.cue = 0; if (this.hunting) this._chase(t);
   }
   // Starts both stems at time `at`, `pos` seconds into the loop
   _launch(t, at, pos, fade) {
     const c = this.ctx, T = t.T; t.src = [[t.a, t.ga], [t.b, t.gb]].map(([buffer, g]) => { const s = c.createBufferSource(), x = c.createGain(); s.buffer = buffer; s.loop = true; s.loopStart = T.start - 0.03; s.loopEnd = s.loopStart + T.length; s.playbackRate.value = this._rate(); s.connect(x); x.connect(g); if (fade) { x.gain.setValueAtTime(0, at); x.gain.linearRampToValueAtTime(1, at + fade); } s.start(at, T.start + pos); return { s, x }; });
   }
   _stopTrack(fade) {
-    const t = this.track; if (!t) return; this.track = null; const now = this.ctx.currentTime; t.g.gain.cancelScheduledValues(now); t.g.gain.setTargetAtTime(0, now, fade / 3.5);
+    const t = this.track; if (!t) return; this.track = null; const now = this.ctx.currentTime; t.g.gain.cancelScheduledValues(now); t.g.gain.setTargetAtTime(0, now, fade / 3.5); if (t.hunt?.src) { t.hunt.src.s.stop(now + fade * 1.6 + 0.1); t.hunt.src = null; }
     for (const { s, x } of t.src) { s.stop(now + fade * 1.6 + 0.1); s.onended = () => { s.disconnect(); s.buffer = null; x.disconnect(); t.g.disconnect(); }; }
   }
   _rate() { return 1 - 0.16 * this.sm; }
   // Where the track is (s) at time t: the tempo glides exponentially after every change, so it can be integrated exactly
   _pos(t) { const k = this.track, d = Math.max(0, t - k.t0); return k.p0 + k.r1 * d + (k.r0 - k.r1) * GLIDE * (1 - Math.exp(-d / GLIDE)); }
-  _tempo(r, t) { const k = this.track, d = Math.max(0, t - k.t0), r0 = k.r1 + (k.r0 - k.r1) * Math.exp(-d / GLIDE); k.p0 = this._pos(t); k.r0 = r0; k.r1 = r; k.t0 = Math.max(t, k.t0); for (const { s } of k.src) s.playbackRate.setTargetAtTime(r, k.t0, GLIDE); }
+  _tempo(r, t) { const k = this.track, d = Math.max(0, t - k.t0), r0 = k.r1 + (k.r0 - k.r1) * Math.exp(-d / GLIDE); k.p0 = this._pos(t); k.r0 = r0; k.r1 = r; k.t0 = Math.max(t, k.t0); for (const { s } of k.hunt?.src ? [...k.src, k.hunt.src] : k.src) s.playbackRate.setTargetAtTime(r, k.t0, GLIDE); }
   // Time of the first beat that is at least `wait` seconds away (7/8 counts 2+2+3, 9/8 2+2+2+3, slow tracks in eighths)
   _beat(wait) {
     const now = this.ctx.currentTime, k = this.track; if (!k) return 0; const T = k.T, bpb = T.beatsPerBar, u = 60 / T.bpm, bar = u * bpb, grid = bpb === 7 ? [0, 2, 4, 7] : bpb === 9 ? [0, 2, 4, 6, 9] : null, half = u > 0.5 ? 2 : 1, p = this._pos(now + wait), b = Math.floor(p / bar) * bar, q = (p - b) / u;
@@ -121,7 +140,8 @@ export class AudioEngine {
     const k = this.track, T = k?.T; this.cue = 0; if (!T?.drops?.length) return; const c = this.ctx, at = c.currentTime + 0.02, bar = 60 / T.bpm * T.beatsPerBar, p = this._pos(at) % T.length, b = p / bar; let to = -1, dist = 1e9;
     for (const [first, last] of T.drops) { if (b >= first - 2 && (last - b) * bar > 6) return; const d = (first - 2 - Math.floor(b) + T.bars) % T.bars; if (d < dist) { dist = d; to = first - 2; } }                     // it is there already
     for (const { s, x } of k.src) { x.gain.cancelScheduledValues(at); x.gain.setValueAtTime(1, at); x.gain.linearRampToValueAtTime(0, at + 0.05); s.stop(at + 0.08); s.onended = () => { s.disconnect(); s.buffer = null; x.disconnect(); }; }
-    k.r0 = k.r1 = this._rate(); k.t0 = at; k.p0 = to * bar + p % bar; this._launch(k, at, k.p0, 0.03);
+    const h = k.hunt?.src; if (h) { h.x.gain.cancelScheduledValues(at); h.x.gain.setValueAtTime(1, at); h.x.gain.linearRampToValueAtTime(0, at + 0.05); h.s.stop(at + 0.08); }
+    k.r0 = k.r1 = this._rate(); k.t0 = at; k.p0 = to * bar + p % bar; this._launch(k, at, k.p0, 0.03); if (h) this._hunt(k, at, k.p0, at);
   }
   _duck(d) { const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(db(d[0]), t, 0.015); g.setTargetAtTime(1, t + 0.05 + d[1], d[2] / 3); }
 
@@ -191,7 +211,7 @@ export class AudioEngine {
   setAmbience(id) { id = id || null; if (id && !has(AMBIENCE, id)) { this._warn('amb:' + id, `no ambience called "${id}", using ${SPARE_PLACE}`); id = SPARE_PLACE; } if (id === this.ambWant) return; this.ambWant = id; if (this.ready) this._ambience(); }
   _ambience() {
     const id = this.ambWant, c = this.ctx, old = this.amb; this.amb = null; if (old) { old.g.gain.setTargetAtTime(0, c.currentTime, 0.5); for (const n of old.nodes) n.stop(c.currentTime + 2.5); }
-    this.queue = this.queue.filter((j) => j.kind === 'sfx'); if (!id) return; const A = AMBIENCE[id], amb = this.amb = { id, A, g: c.createGain(), nodes: [], ev: A.events.map((e, i) => ({ e, i, bufs: [], next: 0 })) };
+    this.queue = this.queue.filter((j) => j.kind === 'sfx' || j.kind === 'chase'); if (!id) return; const A = AMBIENCE[id], amb = this.amb = { id, A, g: c.createGain(), nodes: [], ev: A.events.map((e, i) => ({ e, i, bufs: [], next: 0 })) };
     amb.g.gain.value = 0; amb.g.connect(this.ambIn);
     this._bake('bed', id, 0, (b) => { if (this.amb !== amb) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), [depth, lo, hi] = A.gust; s.buffer = b; s.loop = true; f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = (lo + hi) / 2; g.gain.value = 1 - depth * 0.45; s.connect(f); f.connect(g); g.connect(amb.g);
       for (const [hz, k] of [[0.071, 0.3], [0.113, 0.22]]) { const o = c.createOscillator(), a = c.createGain(), h = c.createGain(); o.frequency.value = hz; a.gain.value = depth * k; h.gain.value = (hi - lo) * k * 0.9; o.connect(a); a.connect(g.gain); o.connect(h); h.connect(f.frequency); o.start(); amb.nodes.push(o); }       // gusts that never repeat
@@ -226,7 +246,7 @@ export class AudioEngine {
   _bakeAll() { const names = [...FIRST, ...Object.keys(SFX).filter((n) => !FIRST.includes(n))]; for (let v = 0, m = Math.max(...names.map((n) => SFX[n].n)); v < m; v++) for (const n of names) if (v < SFX[n].n) this._bake('sfx', n, v, (b) => { const l = this.bank.get(n) || []; l.push(b); this.bank.set(n, l); }); }
   _hurry(name) { const i = this.queue.findIndex((j) => j.kind === 'sfx' && j.name === name); if (i > 0) this.queue.unshift(...this.queue.splice(i, 1)); }
   _bake(kind, name, v, done) {
-    const job = { id: ++this.jobId, kind, name, v, rate: kind === 'space' ? this.ctx.sampleRate : RATE, done };
+    const job = { id: ++this.jobId, kind, name, v, rate: kind === 'space' ? this.ctx.sampleRate : kind === 'chase' ? CHASE_RATE : kind === 'sfx' ? rateOf(name) : RATE, done };
     if (kind === 'sfx') this.queue.push(job); else { let i = 0; while (this.queue[i] && this.queue[i].kind !== 'sfx') i++; this.queue.splice(i, 0, job); }          // a new place comes before rarely used effects
     if (this.opt.worker && this.worker === null) this._startWorker(); this._pump();
   }

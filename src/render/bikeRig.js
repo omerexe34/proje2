@@ -56,7 +56,7 @@ export class BikeRig {
     const n = (this.nodes = {}); bike.traverse((o) => { if (o.name && !n[o.name]) n[o.name] = o; });
     // root › Bike (frame and everything on it, turns with `whip`) + Steer (bar, fork, front wheel) + Hoses (bridge between the two)
     this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
-    this.axis = new THREE.Vector3(...G.SU, 0).normalize(); this.head = new THREE.Vector3(...G.HT, 0); this.mats = new Map();
+    this.axis = new THREE.Vector3(...G.SU, 0).normalize(); this.head = new THREE.Vector3(...G.HT, 0); this.lever = G.lever && n.LeverR && n.LeverL ? new THREE.Vector3(...G.lever) : null; this.mats = new Map();
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => this._own(m)) : this._own(o.material); } });
     this._spin();
     const at = (name, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Object3D(); o.name = name; o.position.set(x, y, z); parent.add(o); return o; };
@@ -69,10 +69,11 @@ export class BikeRig {
   }
 
   // --- pose ----------------------------------------------------------------------------------------------------------
-  set({ rear = 0, front = 0, steer = 0, crank = 0, rearSpin = 0, frontSpin = 0, whip = 0, pedalR = 0, pedalL = 0 }) {
+  set({ rear = 0, front = 0, steer = 0, crank = 0, rearSpin = 0, frontSpin = 0, whip = 0, pedalR = 0, pedalL = 0, brake = 0 }) {
     const n = this.nodes, L = this.last; rear = Math.min(0.2, Math.max(0, rear)); front = Math.min(0.2, Math.max(0, front));
     if (rear !== L.rear) this._rear(rear);
     if (rear !== L.rear || crank !== L.crank) this._chain(rear, crank);
+    if (brake !== L.brake && this.lever) { n.LeverR.quaternion.setFromAxisAngle(this.lever, -0.24 * brake); n.LeverL.quaternion.setFromAxisAngle(this.lever, 0.24 * brake); L.brake = brake; }      // 18 mm at the tip
     n.Crank.rotation.z = -crank; n.PedalR.rotation.z = crank + pedalR; n.PedalL.rotation.z = crank + pedalL;
     n.RearWheel.rotation.z = -rearSpin - this.sw; n.FrontWheel.rotation.z = -frontSpin; if (this.spin) this._blur(rearSpin, frontSpin);
     if (whip !== L.whip || steer !== L.steer) { const x = Math.min(1, Math.max(0, (Math.abs(wrap(steer - whip)) - 0.8) / 0.55)); n.NumberPlate.rotation.z = 1.66 * x * x * (3 - 2 * x); }      // folds up over the bar before it meets the frame

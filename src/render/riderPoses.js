@@ -16,6 +16,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = V(), _w = 
 export function newState() {
   return {
     crouch: 0, lean: 0, air: 0, pedal: 0, crank: 0, brake: 0, steer: 0, speed: 0, look: 0, roll: 0,
+    lateral: 0, whip: 0,                 // lean of rider and bike into a curve (rad, + = right), swing of the rear in the air
     hipX: 0, hipY: 0,                    // spring offset of the body relative to the bike (metres)
     trick: null, e: 0, u: 0,             // trick pose id, extension 0..1, progress 0..1 for spinning tricks
     flip: 0,                             // -1 front flip … +1 back flip (head leads, body tucks)
@@ -133,7 +134,7 @@ export class RiderAnimator {
   // Computes the pose from state S (this.S) and applies it to the skeleton. Returns B, the bike's articulation.
   solve() {
     const { P, S, B, k, rig } = this, sc = this.scale;
-    Object.assign(B, { steer: S.steer, bar: 0, whip: 0, roll: S.roll, yaw: 0, pitch: 0, dx: 0, dy: 0, dz: 0, crank: S.crank, crankLevel: 0 });
+    Object.assign(B, { steer: S.steer, bar: -S.whip * 0.8, whip: 0, roll: S.roll, yaw: S.whip, pitch: 0, dx: 0, dy: 0, dz: 0, crank: S.crank, crankLevel: 0 });
     // ---- base stance ------------------------------------------------------------------------------------------
     const c = S.crouch, up = Math.max(0, -c), dn = Math.max(0, c), lb = Math.max(0, -S.lean), lf = Math.max(0, S.lean);
     let hx = -0.205, hy = 0.775, hp = 0.74, cp = 1.02;
@@ -149,6 +150,8 @@ export class RiderAnimator {
     if (S.flip) { const f = S.flip; P.headPitch += f > 0 ? -0.55 * f : -0.55 * f; P.hipPitch += f > 0 ? -0.10 * f : -0.18 * f; P.hips.y -= Math.abs(f) * 0.05; P.hips.x += f * 0.035; }
     P.elbowR.set(-0.35, 0.30 + dn * 0.25, 1); P.elbowL.set(-0.35, 0.30 + dn * 0.25, -1);
     const kn = 0.24 + dn * 0.34; P.kneeR.set(1, 0.3, kn); P.kneeL.set(1, 0.3, -kn);
+    // in a curve the bike leans more than the body: head level, outer elbow up, inner knee open
+    if (S.lateral) { const l = S.lateral, a = Math.abs(l), [ei, eo, ki] = l > 0 ? [P.elbowR, P.elbowL, P.kneeR] : [P.elbowL, P.elbowR, P.kneeL]; P.hips.z -= 0.16 * l; P.torsoRoll -= 0.35 * l; P.headRoll -= 0.75 * l; P.headYaw -= 0.5 * l; eo.y += a * 1.1; ei.y -= a * 0.5; ki.z += Math.sign(l) * a * 0.7; }
     // ---- trick: first bike articulation (needs a pre-pass because hands and feet follow the bike) --------------
     const T = S.trick && TRICK_POSES[S.trick];
     if (S.idle) this._idleBase(S.idle);
@@ -214,7 +217,7 @@ export class PoseMixer extends RiderAnimator {
 
 // Applies the articulation computed by the animator to a BikeRig.
 export function applyBike(bike, B, extra = {}) {
-  bike.set({ rear: extra.rear || 0, front: extra.front || 0, steer: B.steer + B.bar, crank: B.crank, rearSpin: extra.rearSpin || 0, frontSpin: extra.frontSpin || 0, whip: B.whip, pedalR: B.pedalR, pedalL: B.pedalL });
+  bike.set({ rear: extra.rear || 0, front: extra.front || 0, steer: B.steer + B.bar, crank: B.crank, rearSpin: extra.rearSpin || 0, frontSpin: extra.frontSpin || 0, whip: B.whip, pedalR: B.pedalR, pedalL: B.pedalL, brake: extra.brake || 0 });
   bike.root.quaternion.copy(B.quat);
   bike.root.position.copy(B.pivot).negate().applyQuaternion(B.quat).add(B.pivot).add(B.pos);
 }

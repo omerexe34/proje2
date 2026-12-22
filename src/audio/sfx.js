@@ -1,12 +1,13 @@
 // All one-shot sounds, synthesised from scratch. Each entry of SFX renders into Float32Arrays, so this file has no Web Audio
 // in it and can be tested in node. The engine turns the results into AudioBuffers in idle time.
 //
-//   SFX[name] = { fn(sr, r) -> Float32Array | [L, R],  n: variants,  lv: loudness target (dB, K-weighted, loudest 60 ms),
+//   SFX[name] = { fn(sr, r, variant) -> Float32Array | [L, R],  n: variants,  lv: loudness target (dB, K-weighted, loudest 60 ms),
 //                 max: simultaneous voices,  key: true = written on D, transposed to the key of the music,
 //                 rev: reverb send in dB,  duck: [dB, hold s, release s] for the music,  vary: random detune in semitones,
-//                 with: [name, gain] another sound played on top }
+//                 with: [name, gain] another sound played on top,  rate: sample rate if not 48 kHz (voices need no more than 32) }
 
 import { TAU, mtof, noise, filt, mul, shape, add, drive, peak, norm, perc, curve, fades, modal, osc, burst, wander, room, fdn, panTo, coef, clamp } from './dsp.js';
+import { dayiHey, dayiGrumble, dayiYell, teyzeShout, bark, pant } from './voice.js';
 
 const buf = (sr, s) => new Float32Array(Math.ceil(sr * s));
 const D4 = 62, note = (semi) => mtof(D4 + semi);                    // musical sounds are written relative to D4
@@ -235,6 +236,32 @@ const splash = (sr, r) => { const L = buf(sr, 1.15), R = buf(sr, 1.15);
   for (const o of [L, R]) { thump(o, sr, 0, 150, 70, 0.12, 0.6, 0.02); burst(o, sr, r, { dur: 0.6, f: curve([[0, 900], [0.08, 2400], [0.6, 1500]]), q: 0.45, gain: 1.0, env: curve([[0, 0], [0.025, 1], [0.12, 0.5], [0.6, 0]]) }); burst(o, sr, r, { at: 0.05, dur: 0.9, type: 'hp', f: 3800, gain: 0.20, a: 0.05, t60: 0.8 });
     for (let i = 0; i < 26; i++) { const u = Math.pow(r(), 1.4), f = r.range(420, 1700), len = r.range(0.02, 0.06); osc(o, sr, 'sin', (t) => f * (1 + 0.6 * t / len), (t) => 0.30 * (1 - 0.7 * u) * r.range(0.95, 1) * Math.min(1, t / 0.002) * Math.exp(-5 * t / len), 0.05 + u * 0.8, len); } } return tailOff([L, R], sr, 0.15); };
 
+// ---- the street strikes back -------------------------------------------------------------------------------------------------
+// A plastic slipper turns over in the air: every half turn pushes a breath of air, the loose strap flaps
+const terlikThrow = (sr, r) => { const [L, R] = duo(sr, 0.8), rate = r.range(8.5, 10), x = noise(L.length, r), y = noise(L.length, r), turn = (t) => Math.max(0, Math.sin(TAU * rate * t * (1 - 0.18 * t))), env = curve([[0, 0], [0.05, 0.8], [0.4, 1], [0.6, 0.7], [0.78, 0]]);
+  filt(x, 'bp', (t) => 480 + 950 * turn(t), 1.6, sr); filt(y, 'bp', (t) => 1500 + 2100 * turn(t), 1.1, sr); for (let i = 0; i < x.length; i++) { const t = i / sr, g = turn(t); x[i] = (x[i] * (0.12 + g * g) * 1.5 + y[i] * g * g * g * 0.55) * env(t); }
+  for (let i = 0; i < 7; i++) { const t = (i + 0.3) / rate; if (t < 0.7) modal(x, sr, [410, 690, 1240], [0.5, 0.4, 0.25], [0.03, 0.022, 0.014], t, 0.34 * env(t) * r.range(0.6, 1)); } for (let i = 0; i < x.length; i++) { const a = (0.5 + 0.42 * (i / x.length * 2 - 1)) * Math.PI / 2; L[i] = x[i] * Math.cos(a) * 1.4; R[i] = x[i] * Math.sin(a) * 1.4; } return tailOff([L, R], sr, 0.05); };
+// Flat rubber on something hard: the slap itself, the sole that keeps wobbling
+function slap(o, sr, r, at, g, f = 1) { burst(o, sr, r, { at, dur: 0.03, f: 2300 * f, q: 0.45, gain: 2.6 * g, a: 0.0004, t60: 0.016 }); burst(o, sr, r, { at: at + 0.0045, dur: 0.03, f: 1250 * f, q: 0.6, gain: 1.5 * g, a: 0.0004, t60: 0.022 }); modal(o, sr, [335 * f, 560 * f, 910 * f], [0.5, 0.45, 0.3], [0.05, 0.036, 0.022], at, g * 0.8); }
+// "Şap!" on the helmet: slap, the hollow shell answers, the rubber bends back with a small "bwop"
+const terlikHit = (sr, r) => { const o = buf(sr, 0.5), k = r.range(0.95, 1.07); slap(o, sr, r, 0, 1); modal(o, sr, [512, 804, 1236, 1890, 2710].map((f) => f * k), [0.9, 0.8, 0.5, 0.3, 0.16], [0.13, 0.095, 0.06, 0.04, 0.025], 0.001, 0.62); thump(o, sr, 0, 260, 150, 0.07, 0.3, 0.012);
+  osc(o, sr, 'tri', (t) => (330 + 390 * Math.exp(-t / 0.05)) * k * (1 + 0.10 * Math.sin(TAU * 27 * t)), (t) => 0.42 * Math.min(1, t / 0.012) * Math.exp(-15 * t), 0.022, 0.34); return tailOff(o, sr, 0.08); };
+// It misses: a slap on the stones, a hop, then it slides to a stop
+const terlikMiss = (sr, r) => { const o = buf(sr, 0.75); let t = 0, g = 1; for (const w of [r.range(0.15, 0.19), r.range(0.09, 0.12), 0]) { slap(o, sr, r, t, g, r.range(0.8, 1.05)); pieces(o, sr, r, { at: t + 0.004, dur: 0.07, n: 8, f: [1500, 4200], ms: [1.5, 4], g: 0.25 * g }); t += w; g *= 0.5; }
+  burst(o, sr, r, { at: t, dur: 0.3, f: curve([[0, 1900], [0.3, 1100]]), q: 0.8, gain: 0.34, env: curve([[0, 0.4], [0.05, 1], [0.3, 0]]) }); return tailOff(o, sr, 0.08); };
+// Thin tulip glass on its saucer: it rocks faster and faster, the spoon jumps, tea runs out
+const teaGlass = (sr, r) => { const [L, R] = duo(sr, 1.25), f = r.range(2050, 2300), ting = (at, g, p) => put(L, R, sr, p, at, 0.6, (o) => { modal(o, sr, [f, f * 1.007, f * 2.32, f * 4.05], [0.8, 0.5, 0.5, 0.2], [0.34, 0.3, 0.16, 0.07], 0, 0.42 * g); modal(o, sr, [1430, 2790, 4650], [0.5, 0.45, 0.25], [0.06, 0.045, 0.025], 0, 0.45 * g); burst(o, sr, r, { dur: 0.006, f: 5200, q: 0.8, gain: 0.3 * g, t60: 0.004 }); });
+  const spoon = (at, g, p) => put(L, R, sr, p, at, 0.5, (o) => modal(o, sr, [3180, 5230, 7900, 1610].map((x) => x * r.range(0.98, 1.02)), [0.7, 0.55, 0.3, 0.25], [0.22, 0.14, 0.08, 0.07], 0, 0.5 * g)); let t = 0, iv = r.range(0.125, 0.15); ting(0, 0.9, -0.1); spoon(0.035, 0.5, 0.3);
+  for (let i = 0; i < 6; i++) { t += iv; iv *= 0.78; ting(t, 0.4 + 0.07 * i, i & 1 ? 0.2 : -0.25); } t += 0.1; ting(t, 1.25, 0.1); spoon(t + 0.03, 1, 0.4); spoon(t + 0.12, 0.6, 0.55); spoon(t + 0.19, 0.35, 0.6);
+  put(L, R, sr, 0.15, t + 0.02, 0.4, (o) => { burst(o, sr, r, { dur: 0.3, f: curve([[0, 1500], [0.3, 2600]]), q: 0.6, gain: 0.3, env: curve([[0, 0], [0.02, 1], [0.3, 0]]) }); for (let i = 0; i < 8; i++) { const q = r.range(600, 1500), len = r.range(0.02, 0.045); osc(o, sr, 'sin', (u) => q * (1 + 0.6 * u / len), (u) => 0.16 * Math.min(1, u / 0.002) * Math.exp(-5 * u / len), 0.02 + i * 0.03 * r.range(0.7, 1.2), len); } }); return tailOff([L, R], sr, 0.2); };
+// Sideways to another line: a rope is pulled through the air, a short swell, and a bright strike TRANSFER seconds later on the root of the music
+export const TRANSFER = 0.13;
+const transfer = (sr, r) => { const [L, R] = duo(sr, 1.15), T = TRANSFER, x = noise(Math.ceil(sr * 0.34), r), y = noise(x.length, r); filt(x, 'bp', curve([[0, 420], [T, 3000], [0.34, 1100]]), 1.7, sr); filt(y, 'bp', curve([[0, 1600], [T, 6200], [0.34, 2600]]), 1.0, sr);
+  for (let i = 0; i < x.length; i++) { const t = i / sr, e = t < T ? Math.pow(t / T, 1.3) : Math.exp(-(t - T) * 15), a = clamp(t / 0.26, 0, 1) * Math.PI / 2, v = (x[i] * 2.1 + y[i] * 0.7) * e * (0.68 + 0.32 * Math.sin(TAU * (34 * t + 60 * t * t))); L[i] += v * (0.35 + Math.cos(a)); R[i] += v * (0.35 + Math.sin(a)); }                   // the twist of the rope hums
+  saws(L, R, sr, [0, 7, 12], 0, T + 0.05, 0.5, { r, voices: 3, cut: curve([[0, 500], [T, 5200]]), amp: curve([[0, 0], [T, 1], [T + 0.05, 0]]) }); saws(L, R, sr, [0, 7, 12, 19], T, 0.5, 0.62, { r, voices: 4, cut: curve([[0, 7500], [0.12, 2600], [0.5, 700]]), amp: curve([[0, 0], [0.004, 1], [0.12, 0.5], [0.5, 0]]) });
+  bell(L, R, sr, 24, T, 0.62, 0.7, 1.7, -0.2); bell(L, R, sr, 31, T, 0.5, 0.55, 1.5, 0.25); bell(L, R, sr, 36, T + 0.055, 0.3, 0.6, 1, 0.1); for (const o of [L, R]) burst(o, sr, r, { at: T, dur: 0.06, f: 3000, q: 0.5, gain: 0.7, t60: 0.03 }); return tailOff(wet(L, R, sr, 0.35, { t60: 0.9, damp: 6500 }), sr, 0.2); };
+const transferReady = (sr, r) => { const o = buf(sr, 0.12), f = note(24); modal(o, sr, [f, f * 2.4], [0.7, 0.22], [0.06, 0.025]); burst(o, sr, r, { dur: 0.008, f: 3400, q: 0.8, gain: 0.2, t60: 0.005 }); return tailOff(o, sr, 0.03); };
+
 export const SFX = {
   jump: { fn: jump, n: 4, lv: -18.5, max: 2, rev: -20 }, preload: { fn: preload, n: 3, lv: -21, max: 1, rev: -26 }, land: { fn: land, n: 6, lv: -14.5, max: 2, rev: -18 },
   landHard: { fn: landHard, n: 4, lv: -10, max: 2, rev: -14, duck: [-4.5, 0.10, 0.45] }, landSoft: { fn: landSoft, n: 3, lv: -16, max: 2, rev: -16 }, landPerfect: { fn: perfectChime, n: 1, lv: -17, max: 2, key: true, rev: -14, with: ['landSoft', 1] },
@@ -250,6 +277,10 @@ export const SFX = {
   cheer: { fn: cheer, n: 3, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
+  dayiHey: { fn: dayiHey, rate: 32000, n: 3, lv: -13, max: 1, rev: -12, duck: [-3, 0.5, 0.4], vary: 0.5 }, dayiGrumble: { fn: dayiGrumble, rate: 32000, n: 3, lv: -19, max: 1, rev: -20, vary: 0.4 }, dayiYell: { fn: dayiYell, rate: 32000, n: 2, lv: -20, max: 1, rev: -12, vary: 0.4 }, teyzeShout: { fn: teyzeShout, rate: 32000, n: 2, lv: -14, max: 2, rev: -12, duck: [-2.5, 0.5, 0.4], vary: 0.6 },
+  terlikThrow: { fn: terlikThrow, n: 2, lv: -19.5, max: 2, rev: -20 }, terlikHit: { fn: terlikHit, n: 2, lv: -12.5, max: 2, rev: -18, vary: 0.4 }, terlikMiss: { fn: terlikMiss, n: 2, lv: -16, max: 2, rev: -16 },
+  bark: { fn: bark, rate: 32000, n: 3, lv: -14.5, max: 2, rev: -14, vary: 0.8 }, pant: { fn: pant, rate: 32000, n: 2, lv: -23, max: 1, rev: -26, vary: 0.5 }, teaGlass: { fn: teaGlass, n: 2, lv: -18, max: 2, rev: -18, vary: 0.4 },
+  transfer: { fn: transfer, n: 1, lv: -14.5, max: 2, key: true, rev: -14, duck: [-2.5, 0.2, 0.6], vary: 0 }, transferReady: { fn: transferReady, n: 1, lv: -30, max: 1, key: true, vary: 0 },
 };
 export const HIDDEN = ['landSoft', 'onDirt', 'onRoad', 'onTile', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut', 'flowUp'];      // building blocks that the engine adds by itself
 export const GROUND = { dirt: 'onDirt', grass: 'onDirt', sand: 'onDirt', rock: 'onRock', ice: 'onRock', cobble: 'onRoad', asphalt: 'onRoad', concrete: 'onRoad', stone: 'onRoad', tile: 'onTile', wood: 'onWood', snow: 'onSnow', metal: 'onMetal' };
@@ -264,7 +295,7 @@ export function loudness(chs, sr) {
 
 // Renders variant v of a sound: [L] or [L, R], brought to its loudness, peaks held below -1 dB.
 export function render(name, sr, v, rng) {
-  const d = SFX[name], x = d.fn(sr, rng(name + ':' + v)), chs = Array.isArray(x) ? x : [x]; let g = Math.pow(10, (d.lv - loudness(chs, sr)) / 20), p = 0; for (const c of chs) p = Math.max(p, peak(c));
+  const d = SFX[name], x = d.fn(sr, rng(name + ':' + v), v), chs = Array.isArray(x) ? x : [x]; let g = Math.pow(10, (d.lv - loudness(chs, sr)) / 20), p = 0; for (const c of chs) p = Math.max(p, peak(c));
   for (const c of chs) { mul(c, g); if (p * g > 0.89) for (let i = 0; i < c.length; i++) { const a = Math.abs(c[i]); if (a > 0.6) c[i] = Math.sign(c[i]) * (0.6 + 0.29 * Math.tanh((a - 0.6) / 0.29)); } }
   return chs;
 }

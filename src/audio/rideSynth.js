@@ -106,7 +106,7 @@ export class RideSynth {
     const coast = Math.max(0, 1 - this.ped * 1.6) * Math.min(1, this.wv / 0.8), gHub = 0.30 * coast * (0.52 + 0.55 * this.air) * (0.72 + 0.28 * Math.min(1, this.wv / 9));
     const ro = c[RO] + (1.35 - c[RO]) * st, chR = this.gnd * ro * Math.min(14, 0.9 * v) * (0.6 + 0.4 * lf[3]) * pf / sr, gCh = 0.26 * Math.min(1, 0.3 + v / 14), gRat = 0.055 * this.gnd * ro * Math.min(1, v / 12);
     const w = Math.min(1.35, v / 18), wind = Math.min(1.7, Math.pow(w, 1.8) * (1 + 0.75 * this.air)), gWl = 0.36 * wind * (1 + 0.45 * lf[0]), gWr = 0.36 * wind * (1 + 0.45 * lf[1]), gWh = 0.12 * wind * w * (1 + 0.8 * lf[2]);
-    const gBr = 0.09 * this.brk * this.gnd * Math.min(1, v / 4), sq = this.brk > 0.35 && v > 0.6 && lf[4] > -0.15 ? this.brk * this.gnd * Math.exp(-((v - 4.5) * (v - 4.5)) / 40) : 0; this.squeal += (sq - this.squeal) * this.k(sq ? 0.09 : 0.05);
+    const gBr = 0.09 * this.brk * this.gnd * (v < 4 ? v * 0.35 : 0.2 + 0.3 * Math.min(18, v)), sq = this.brk > 0.35 && v > 0.6 && lf[4] > -0.15 ? this.brk * this.gnd * Math.exp(-((v - 4.5) * (v - 4.5)) / 40) : 0; this.squeal += (sq - this.squeal) * this.k(sq ? 0.09 : 0.05);
     const gSk = 0.62 * this.skd * c[SL] * this.gnd * Math.min(1, 0.25 + v / 8), gSq = 0.08 * c[TL] * this.skd * this.gnd * Math.min(1, v / 4), gSu = 0.34 * this.sus, gDr = 0.045 * this.ped * Math.min(1, 0.4 + v / 12) * (1 - this.air * 0.5), gAv = this.ava * (0.35 + 0.65 * this.ava);
     // ---------------------------------------------------------------- filters
     const kf = Math.max(20, pf * v / KNOB);
