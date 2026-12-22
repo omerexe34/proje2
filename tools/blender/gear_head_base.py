@@ -14,6 +14,48 @@ def F_neck(p, r=60.0):
     return capsule(p, (-20, -60, 0), (-52, -240, 0), r)
 
 
+def F_head(p):
+    """Skull and neck in the fabric gaiter (what straps and glasses lie on)."""
+    return smin(F_skull(p), F_neck(p, 58), 26) - 3.5
+
+
+def F_face(p):
+    """Head in the gaiter, with nose and cheeks: what foam, glasses and strap ends rest on."""
+    nose = capsule(p, (84, 14, 0), (99, -20, 0), 6.0, 10.5); return smin(smin(F_skull(p), F_neck(p, 58), 26) - 3.5, nose, 16)
+
+
+def F_gait(p):
+    """What the gaiter is stretched over: head, nose and a chin."""
+    return smin(F_face(p), sell(p, (46, -97, 0), (30, 25, 34), 2.0), 24)
+
+
+neck_x = lambda y: interp(y, [-262, -215, -160, -115, -60, 0, 60], [-60, -51, -39, -27, -16, -10, -10])          # axis of the gaiter
+
+
+def gait_rows(ang):
+    """Rows of the stretch tube from the lower to the upper hem: [(y, offset from F_gait)] for the angles ang around the neck, and the upper hem."""
+    ca, aa = np.cos(ang), np.abs(ang); hem = 3 + 3.5 * np.cos(ang * 2) - 9 * sstep(0.5, 1.7, aa) - 5 * sstep(1.8, 3.0, aa); low = -220 + 17 * ca + 2.5 * np.sin(3 * ang + 1); o = 0 * ang
+    rows = [(low, 3.0 + o), (low + 4.5, 4.2 + o), (low + 9.5, 1.2 + o)]
+    folds = [(8.0, 0.9, 7.5, -0.6, 1.0), (-7.0, 2.4, 8.5, 2.7, 2.2), (9.0, -1.4, 7.0, 0.8, 0.3), (-8.0, 0.4, 8.0, -2.2, 3.0), (6.0, 2.9, 5.5, 1.9, 1.7)]                                                                                           # wander (mm, phase), height, side, phase
+    for k, (w, ph, A, side, q) in enumerate(folds):        # stacked rolls: steep below, long slope above, each deepest on another side of the neck
+        t = (k + 0.5) / len(folds); y = (low + 13) * (1 - t) - 119 * t + (w * np.cos(ang - ph) + 2.4 * np.sin(2 * ang + q)) * math.sin(math.pi * (0.12 + 0.8 * t)); h = A * (0.30 + 0.70 * np.cos((ang - side) / 2) ** 2) * (1 + 0.18 * np.sin(3 * ang + q)); h = h * (1 - (0.45 * sstep(1.5, 0.9, aa) if k == 4 else 0)); rows += [(y - 6.5, -0.8 + o), (y - 2.0, h), (y + 4.5, h * 0.62)]
+    for i in range(1, len(rows)): rows[i] = (np.maximum(rows[i][0], rows[i - 1][0] + 1.6), rows[i][1])                 # rolls that meet are squeezed, they never cross
+    top, o1 = rows[-1]
+    for y in (-113, -104, -91, -74, -55, -41, -32.5, -25, -16, -7): t = np.clip((y - (-119)) / 119.0, 0, 1); rows.append((top * (1 - t) + (hem - 0.0) * t, o1 * (1 - t) ** 4))
+    return rows + [(hem - 5.2, 0.2 + o), (hem - 2.4, 1.5 + o), (hem, 0.12 + o)], hem
+
+
+_env = []
+
+
+def F_strap(p):
+    """Outside of the gaiter including the crests of its folds: what chin straps lie on."""
+    from scipy import ndimage as nd
+    if not _env:                                           # offset grid: angle every 2 degrees, y from -240 to 40 every millimetre
+        ang = np.linspace(-math.pi, math.pi, 181); rows, _ = gait_rows(ang); Y, O = np.array([r[0] for r in rows]), np.array([r[1] for r in rows]); y = np.arange(-240, 41.0); g = np.array([np.interp(y, Y[:, i], O[:, i] + 1.6, left=0, right=0.2) for i in range(181)]); _env.append(nd.gaussian_filter(nd.maximum_filter(g, (5, 13), mode='nearest'), (1.5, 3), mode='nearest'))
+    a = np.arctan2(p[:, 2], p[:, 0] - neck_x(p[:, 1])); return F_gait(p) - nd.map_coordinates(_env[0], [(a + math.pi) / (2 * math.pi) * 180, np.clip(p[:, 1] + 240, 0, 280)], order=1, mode='nearest')
+
+
 def se2(x, z, rx, rz, n):
     """Distance-like 2D superellipse."""
     a, b = np.abs(x) / rx, np.abs(z) / rz; s = a ** n + b ** n + 1e-12; g = s ** (1 / n); f = s ** (1 / n - 1)
@@ -25,10 +67,10 @@ class Helm:
     K, CX, CY = 4.9, 446.0, 446.0                          # atlas: px per degree of the side fisheye, its centre
 
     def __init__(self, name, F, c=(0, -10, 0), step=0.45, rough=0.3):
-        self.name, self.m, self.mi, self.B = name, Mesh(), Mesh(), Dome(F, c, step=step); self.R = Relief(self.B); self.charts = []      # m: outside, mi: trims and inside
-        self.mc, self.thru = Mesh(), []                    # mc: parts on the centre line (not mirrored); thru: holes that go right through the lining
-        self.holes, self.cross, self.lines, self.patches, self.flip = [], [], [], [], {}
-        self.paint = Paint(1024, 4, rough=rough)
+        self.name, self.F, self.m, self.mi, self.ml, self.B = name, F, Mesh(), Mesh(), Mesh(), Dome(F, c, step=step); self.R = Relief(self.B); self.charts = []      # m: outside, mi: trims and inside
+        self.mc, self.mc2, self.thru = Mesh(), Mesh(), []                    # mc: parts on the centre line (not mirrored); ml: thin parts lying on the shell (no contact shadow); thru: holes right through the lining
+        self.holes, self.cross, self.lines, self.patches, self.flip, self.windows = [], [], [], [], {}, []
+        self.paint = Paint(1024, 4, rough=rough); self.rough = rough; self.patch_box = {}
 
     # ---- atlas
     def tq(self, q):
@@ -47,9 +89,14 @@ class Helm:
 
     # ---- painting helpers (outlines come as domain points)
     def fill(self, chan, q, rough=None, val=255, metal=None):
+        q = np.asarray(q, float); q = np.where(np.hypot(q[:, 0], q[:, 1])[:, None] > 88.6, q * 1.08, q)          # paint runs over the symmetry line
         self.paint.poly(chan, self.tq(q), val)
         if rough is not None: self.paint.poly('rough', self.tq(q), int(rough * 255))
         if metal is not None: self.paint.poly('metal', self.tq(q), int(metal * 255))
+
+    def grow(self, q, mm=0.9):
+        """Closed outline moved mm outwards on the shell (keeps paint edges off the walls of panels)."""
+        return Outline(self.B, q, True, hole=False, hmax=5, turn=10).qoff(-mm)
 
     def line(self, chan, q, mm, val=255):
         self.paint.stroke(chan, self.tq(q), mm * self.K / 2.36, val)
@@ -64,6 +111,19 @@ class Helm:
         q0, ol = vent(self.m, self.R, outline, self.uv, closed=closed, **k); (self.holes if closed else self.cross).append(q0)
         return ol
 
+    def window(self, outline, bevel=1.3, lip=2.6, draft=1.0, hmax=22, turn=48, nmin=8):
+        """Opening right through the wall (chin bar): painted lip outside, its tunnel ends on the lining (built together with the lining)."""
+        ol = Outline(self.R, outline, True, hmax=hmax, turn=turn, nmin=nmin); q0 = ol.qoff(bevel); self.holes.append(q0); self.windows.append((ol, lip, draft))
+        strips(self.m, [(self.R.P(q0), self.R.N(q0), self.uv(q0), self.uv(q0[:1])[0]), ring(ol, 0, -lip, 88, self.uv(ol.qoff(-0.8)))], 'PAINT', True)
+        return ol
+
+    def foam_uv(self, x, y, w, h, s=2.0):
+        """uv function for painted vent walls: a foam island in the atlas (px box), s px per mm, folded back and forth along the outline."""
+        def f(ol, v):
+            u = np.abs((ol.L * s + w) % (2 * w) - w); U = np.stack([x + 2 + u * (w - 4) / w, np.full(len(u), y + min(h - 2, 2 + v * s))], 1) / 1024
+            return U[:len(ol)], U[-1] if ol.closed else U[0]
+        return f
+
     def patch(self, tag, outline, frame, rect, mid=False):
         """Area with its own readable island (lettering). outline: dense polygon in q (open line if it crosses the centre); frame: (origin, u, v) in 3D;
         rect: (px x, px y of the island centre, px per mm)."""
@@ -74,16 +134,33 @@ class Helm:
         """Drawing transform (mm in the patch plane -> atlas px)."""
         r = next(p for p in self.patches if p[0] == tag)[5]; return lambda p: np.stack([r[0] + p[:, 0] * r[2], r[1] - p[:, 1] * r[2]], 1)
 
+    def island(self, tag, chan=None, rough=None):
+        """Clears the atlas area of a lettering island (and fills it with one colour)."""
+        tag, out, o, u, v, r, mid = next(p for p in self.patches if p[0] == tag); X = self.R.P(out); d = X - o; p = np.stack([r[0] + d @ u * r[2], r[1] - d @ v * r[2]], 1); a, b = p.min(0) - 5, p.max(0) + 5
+        if mid: a[0] = min(a[0], 2 * r[0] - b[0]); b[0] = max(b[0], 2 * r[0] - a[0])
+        box = [a, (b[0], a[1]), b, (a[0], b[1])]; print('  island', tag, np.round(a), np.round(b)); self.patch_box[tag] = [int(t) for t in (*a, *b)]
+        for c in 'RGB': self.paint.poly(c, box, 255 if c == chan else 0)
+        self.paint.poly('metal', box, 0)
+        if rough is not None: self.paint.poly('rough', box, int(rough * 255))
+
+    def clear(self, lim=95.0):
+        """Wipes all paint outside the shell's disc in the atlas (call after the shell graphics, before peaks and other charts)."""
+        n = self.paint.size * self.paint.ss; yy, xx = np.mgrid[0:n, 0:n]; k = np.hypot(xx / self.paint.ss - self.CX, yy / self.paint.ss - self.CY) > lim * self.K; from PIL import Image
+        for c, v in (('R', 0), ('G', 0), ('B', 0), ('rough', int(self.rough * 255)), ('metal', 0)): a = np.array(self.paint.ch[c]); a[k] = v; self.paint.ch[c] = Image.fromarray(a)
+
     def close_shell(self, bottom, port=None, size=22.0, bend=None, extra=(), bead_s=2.0):
         """Trims the shell with the bottom edge and the port (Outline objects), all vents, rails and patches, and adds it to the mesh."""
-        cr = ([port.q] if port is not None else []) + self.cross; poly, idx = half_poly(self.R, bottom.q, cr, h=size * 0.8, turn=14)
+        cr = ([port.q] if port is not None else []) + self.cross; rl, ts = mid_ends(self.R, self.R.rails() + [np.asarray(l) for l in self.lines] + list(extra)); pl = []
+        for tag, out, *_, mid in self.patches:             # borders of the lettering islands are mesh edges too
+            ol = Outline(self.R, out, not mid, hmax=size, turn=60, nmin=4, into=None); q = np.vstack([ol.q, ol.q[:1]]) if not mid else ol.q.copy()
+            if mid: q[[0, -1]] = self.R.snap(q[[0, -1]]); (q,), t2 = mid_ends(self.R, [q]); ts += t2
+            pl.append(q)
+        poly, idx = half_poly(self.R, bottom.q, cr, h=size * 0.8, turn=14, extra=ts)
         self.poly = poly; edges = [(poly, False)] + [(h, True) for h in self.holes]
-        ln = clip_lines(self.R.rails() + [np.asarray(l) for l in self.lines] + list(extra), edges, self.R); polys = []
-        for tag, out, *_, mid in self.patches:
-            ol = Outline(self.R, out, not mid, hmax=size, turn=60, nmin=4, into=None); q = np.vstack([ol.q, ol.q[:1]]) if not mid else ol.q; ln.append(q); polys.append(out)
+        ln = clip_lines(rl, edges, self.R) + pl
         q, X, N, F, _ = tri_mesh(self.R, poly, self.holes, ln, size=size, bend=bend); c = q[F].mean(1); left = np.ones(len(F), bool)
-        for (tag, out, o, u, v, r, mid) in self.patches:
-            pg = out if not mid else np.vstack([out, out[-1] * 1.4, out[0] * 1.4]); k = inside(pg, c); left &= ~k
+        for (tag, out, o, u, v, r, mid), lq in zip(self.patches, pl):
+            pg = lq if not mid else np.vstack([lq, lq[-1] * 1.4, lq[0] * 1.4]); k = inside(pg, c); left &= ~k
             d = X - o; U = np.stack([(r[0] + d @ u * r[2]) / 1024, (r[1] - d @ v * r[2]) / 1024], 1); self.m.add(X, N, F[k], 'PAINT', U, None, tag)
         self.m.add(X, N, F[left], 'PAINT', self.uv(q), None, 'sh'); self.shell_tris = len(F)
         return poly
@@ -91,6 +168,7 @@ class Helm:
     # ---- interior
     def lining(self, F_in, bottom, port=None, dy=6.0, port_dy=(5.0, 4.0), port_da=5.0, bulge=5.0, size=36.0, start=((-2.0, -5.0), (-2.2, -5.0)), dens=1, bottom_out=0.0, step=0.6):
         """Fabric lining: rolled band from the trims to the cavity, and the cavity itself."""
+        cavity, wall = F_in, self.F; F_in = lambda p: smax(cavity(p), wall(p) + 8.0, 10.0)          # never thinner than 8 mm
         S = Dome(F_in, self.B.c, step=step); self.S = S
 
         def inner(ol, fy, fa):
@@ -108,11 +186,66 @@ class Helm:
             else: Y, q = inner(ol, lambda X: np.where(X[:, 1] > -5, port_dy[0], -port_dy[1]) * sstep(4, 34, np.abs(X[:, 1] + 5)), lambda X: port_da * sstep(20, 110, X[:, 2])); out = -ol.S
             A = ol.at(*st); A[ol.mid, 2] = 0; lp = []
             for t, bu in ((0, 0), (0.22, .78), (0.6, 1.0), (1.0, 0.0)): lp.append(A + (Y - A) * t + (out * bulge * bu)); lp[-1][ol.mid, 2] = 0
-            lp[-1] = S.P(q); uvf = lambda L, a: np.stack([L * k, a * k], 1); ring = loft(None, lp, 'PAD', uvf, np.stack([np.broadcast_to(out, A.shape)] * 4))
-            strips(self.mi, ring[1:], 'PAD', False); stitch(self.mi, (A0, An, uvf(fine.L[:len(fine)], 0 * A0[:, 0])), ring[1], 'PAD'); loops[nm] = q
+            lp[-1] = S.P(q); uvf = lambda L, a: np.stack([L * k, a * k], 1); rg = loft(None, lp, 'PAD', uvf, np.stack([np.broadcast_to(out, A.shape)] * 4))
+            strips(self.mi, rg[1:], 'PAD', False); stitch(self.mi, (A0, An, uvf(fine.L[:len(fine)], 0 * A0[:, 0])), rg[1], 'PAD'); loops[nm] = q
+        for ol, lip, draft in self.windows:                # tunnels through the wall
+            q = ol.qoff(-draft); q = S.q(S.P(q)); strips(self.mi, [ring(ol, 0, -lip, 78, loopuv(ol, 'grain', 1)), (S.P(q), unit(ol.dir(90) - S.N(q) * 0.5), *loopuv(ol, 'grain', 12))], 'BLACK', True); self.thru.append(q)
         poly, _ = half_poly(S, loops['b'], [loops['p']] if 'p' in loops else [], h=size * 0.8, turn=26)
         In = Offset(S, 0, flip=True); q, X, N, F, _ = tri_mesh(In, poly, self.thru, size=size, bend=30, relax=8); self.mi.add(X, N, F, 'PAD', q * 2.1 * k); self.In = In
         return In
+
+    def inside_full(self, bottom, port, chin=((72, -84, 0), (92, 58, 84)), size=46, strap=True, top=121):
+        """Complete inside of a full-face helmet: edge trims, lining with chin cavity, cheek pads and the closed chin strap."""
+        bead(self.mi, port, RUBBER); bead(self.mi, bottom, RUBBER_LOW)
+
+        def F_in(p):
+            head = smin(sell(p, (-8, -2, 0), (110, top, 91), 2.15), capsule(p, (-12, -50, 0), (-30, -260, 0), 84), 30)
+            return smin(head, sell(p, *chin, 2.2), 26)
+        In = self.lining(F_in, bottom, port, size=size)
+        pad(self.mi, In, self.S.side(spline([(20, -34), (42, -56), (34, -82), (2, -93), (-34, -86), (-46, -56), (-16, -28)], True)), 10, 14, hmax=22, turn=30, size=30)
+        if strap: self.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
+        return In
+
+    def inside_open(self, bottom, size=44, r=(110, 116.5, 90), rim=None, pads=True):
+        """Inside of a half shell: edge trim, lining, brow, side and crown pads."""
+        bead(self.mi, bottom, rim or RUBBER_LOW); F_in = lambda p: smin(sell(p, (-8, -2, 0), r, 2.12), capsule(p, (-12, -40, 0), (-20, -260, 0), 86), 24)
+        In = self.lining(F_in, bottom, None, size=size, dy=4.0, bulge=4.0); S = self.S
+        if pads:
+            k = dict(hmax=26, turn=36, size=36)
+            pad(self.mi, In, S.cyl(round_poly([(0, 82), (66, 80, 14), (98, 68, 10), (96, 54, 8), (0, 61)], closed=False)), 5.5, 8, closed=False, into=S.cyl([(30, 71)])[0], **k)
+            pad(self.mi, In, S.side(spline([(28, 44), (24, 74), (-52, 70), (-60, 30), (-20, 26)], True)), 5.5, 9, **k)
+            pad(self.mi, In, S.top(round_poly([(46, 0), (42, 13, 8), (-70, 13, 8), (-74, 0)], closed=False)), 5.5, 7, closed=False, into=S.top([(0, 4)])[0], **k)
+        return In
+
+    def y_straps(self, front, rear, div, w=15.0, buckle=0.62, low=None):
+        """Chin straps of an open helmet: Y with divider below the ear, buckle under the jaw on the right side."""
+        z = lambda x, y: math.sqrt(max(0.0, 1 - ((x + 10) / 100) ** 2 - ((y + 10) / 117.5) ** 2)) * 77.5 + 5; M = self.mi; g = lambda *pts: [(x, y, z(x, y)) for x, y in pts]
+        lerp = lambda a, b, t, bow=0: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + bow)
+        for a, o in ((front, 1.2), (rear, 13.0)): hug_strap(M, F_strap, g(a, lerp(a, div, .35), lerp(a, div, .7), div), (o, 1.2), w, 1.4, 6)          # the rear leg passes over the temple tip of glasses
+        P, N = hug_strap(M, F_strap, g(div) + (low or [(div[0] + 8, -86, 66), (div[0] + 17, -110, 52), (div[0] + 29, -127, 27), (div[0] + 36, -133, 0)]), 1.2, w, 1.4, 9, mid_end=True)
+        d, n = hug(F_strap, g(div), 3.2); T = unit(np.array([[-.12, 1, 0.0]])); T = unit(T - n * np.sum(T * n)); prism(M, d[0] + n[0] * 0.6, np.cross(T[0], n[0]), T[0], round_poly([(-10, 11), (10, 11), (12, -2), (7, -11), (-7, -11), (-12, -2)], 3), 3.2, 0.8)
+        L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); f = lambda A, s: np.array([np.interp(s * L[-1], L, A[:, i]) for i in range(3)]); c, n = f(P, buckle), unit(f(N, buckle)); T = unit(f(P, buckle + .04) - f(P, buckle - .04)); W = np.cross(n, T)
+        prism(self.mc2, c + n * 2.2, W, T, round_poly([(-11, -17), (11, -17), (11, -5), (13, 0), (11, 5), (9, 17), (-9, 17), (-11, 5), (-13, 0), (-11, -5)], 2.2), 6.5, 1.2)
+        return P, N
+
+    def retention(self, y=-40, dial=-58, x=-34):
+        """Cradle of the fit system: band around the back of the head and the dial below the shell."""
+        z = lambda x, y: math.sqrt(max(0.0, 1 - ((x + 10) / 100) ** 2 - ((y + 10) / 117.5) ** 2)) * 77.5 + 5
+        hug_strap(self.mi, F_head, [(x, y + 7, z(x, y + 7)), (x - 34, y + 1, z(x - 34, y + 1)), (-98, y - 8, 34), (-104, dial + 6, 0)], 4.0, 15, 2.2, 8, mid_end=True, strip='grain')
+        p, n = hug(F_head, [(-104, dial, 0)], 5.0); prism(self.mc2, p[0] + n[0] * 1.0, (0, 0, 1), np.cross(n[0], (0, 0, 1)), round_poly([(-22, -13), (22, -13), (26, 6), (16, 20), (-16, 20), (-26, 6)], 7), 3.0, 0.8); knurled(self.mc2, p[0] + n[0] * 2.4, n[0], 13.0, 7.5, 12)
+
+    def chin_strap(self, pts, w, ring_at=None, t=1.8, n=6, buckle=None):
+        """Webbing under the chin (right half, mirrored later), double D-ring on the right side."""
+        P = np.asarray(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); f = np.linspace(0, 1, n) * L[-1]
+        from scipy.interpolate import CubicSpline
+        c = CubicSpline(L, P, bc_type=('not-a-knot', (1, [0, 0, -1.0]))); Q = c(f); T = unit(c(f, 1)); k = F_strap(Q) < 2.4; Q[k] = hug(F_strap, Q[k], 2.4)[0] if k.any() else Q[k]; X = np.array([1.0, 0, 0]); W = unit(X - T * (T @ X)[:, None]); N = np.cross(W, T); N *= np.sign(np.sum(N * [0, -1, 0.6], 1))[:, None]; Q[-1, 2] = 0
+        ribbon(self.mi, Q, N, w, t, side=W)
+        if buckle:
+            q, d = c(buckle * L[-1]), unit(c(buckle * L[-1], 1)); w1 = unit(X - d * (d @ X)); nn = np.cross(w1, d); nn, d = (nn, d) if nn @ [0, -1, 0.6] > 0 else (-nn, -d)
+            prism(self.mc2, q + nn * 2.6, w1, d, round_poly([(-w * .62, -15), (w * .62, -15), (w * .62, -4), (w * .72, 2), (w * .5, 15), (-w * .5, 15), (-w * .72, 2), (-w * .62, -4)], 3), 6.0, 1.2)
+        if ring_at is not None:
+            for k, (g, tilt) in enumerate(((0.0, 0.35), (0.055, 0.6))):
+                s = (ring_at + g) * L[-1]; q, d = c(s), unit(c(s, 1)); w1 = unit(X - d * (d @ X)); nn = np.cross(w1, d); nn *= np.sign(nn @ [0, -1, 0.6]); dring(self.mc2, q + nn * (2.2 + k), w1, unit(d * math.cos(tilt) + nn * math.sin(tilt)), w + 7, 15, 1.7, 4)
 
     # ---- finish
     def ao_chart(self, surf, px, lo, hi, step, occ, rays=56, dist=80.0, box=None, inv=None):
@@ -128,20 +261,22 @@ class Helm:
     def finish(self, ao=True, rays=64, dist=70.0, floor=0.12, gamma=1.0):
         """Mirrors the half, bakes ambient occlusion (texture for the painted outside, vertex colours for everything else)."""
         full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
-        o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i); self.ao = np.ones((1024, 1024), np.float32)
+        o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i).merge(self.mc2.clean().orient()); self.ao = np.ones((1024, 1024), np.float32); Li = full(self.ml.clean().orient()) if len(self.ml.F) else None
         if ao:
+            from scipy import ndimage as nd
             dom = Domain(self.poly, []); thetas = lambda G: dom(G) & (np.hypot(G[:, 0], G[:, 1]) <= 90.0)
             gx, gy, V = self.ao_chart(self.R, self.tq, (-91, -66), (91, 91), 1.5, [O], inv=thetas, dist=dist)
             for surf, px, lo, hi, step in self.charts: self.ao_chart(surf, px, lo, hi, step, [O], dist=dist, box=(lo, hi))
-            from scipy import ndimage as nd
             for tag, out, ori, u, v, r, mid in self.patches:       # lettering islands take over the occlusion of their place
-                w = int(60 * r[2]); yy, xx = np.mgrid[max(0, int(r[1]) - w):min(1024, int(r[1]) + w), max(0, int(r[0]) - w):min(1024, int(r[0]) + w)]; k = getattr(self, 'patch_box', {}).get(tag)
+                w = int(60 * r[2]); yy, xx = np.mgrid[max(0, int(r[1]) - w):min(1024, int(r[1]) + w), max(0, int(r[0]) - w):min(1024, int(r[0]) + w)]; k = self.patch_box.get(tag)
                 if k: s = (xx >= k[0]) & (xx < k[2]) & (yy >= k[1]) & (yy < k[3]); xx, yy = xx[s], yy[s]
                 X = ori + ((xx.ravel() + .5 - r[0]) / r[2])[:, None] * u - ((yy.ravel() + .5 - r[1]) / r[2])[:, None] * v; q = self.B.q(X); self.ao[yy.ravel(), xx.ravel()] = nd.map_coordinates(V, ((q - [gx[0], gy[0]]) / 1.5).T, order=1, mode='nearest')
-            for M, occ in ((O, ()), (I, (O,))):
+            for M, occ in ((O, ()), (I, (O,)), (Li, (O,))):
+                if M is None: continue
                 T = np.array(M.T); sh = np.isin(T, ['sh'] + [p[0] for p in self.patches]); vs = np.zeros(len(M.P), bool); vs[np.unique(M.F[~sh])] = True; vs2 = np.zeros(len(M.P), bool); vs2[np.unique(M.F[sh])] = True
                 a = vertex_ao(M, occ, rays, dist, mask=vs & ~vs2); M.C = M.C * (floor + (1 - floor) * a[:, None] ** gamma)
         self.mesh = O.merge(I)
+        if Li is not None: self.mesh.merge(Li)
         return self.mesh
 
 

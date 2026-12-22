@@ -167,9 +167,11 @@ def rooftile(draft=False, compose=False):
     # hand-made clay: drag marks along the tile, small lumps, chipped lips, pores
     drag = F_(cv.spectral(4, 1.3, 14, 220, ay=9)); lum_ = F_(cv.spectral(5, 2.2, 10, 70)); fine = F_(cv.spectral(6, 1.0, 80, 420)); chip = smooth(1.0, 1.7, F_(cv.band(7, .022, 1.5)) + .35 * F_(cv.band(8, .009))) * smooth(.022, .003, ty) * smooth(-.4, .6, rt(9, -1, 1)); pore = np.clip(-F_(cv.spectral(10, .9, 90, 380)) - 1.7, 0, 2)
     H0 = H.copy(); H = H + drag * .00050 + lum_ * .00090 + fine * .00022 - chip * .0052 - pore * .0010; ao = cv.ao(H, .10, 14, 10) * .60 + cv.ao(H, .022, 10, 6) * .40; ao = ao ** .85
-    pal = ['#b5623e', '#c07049', '#a85535', '#9d4e34', '#c67d57', '#b26b4c', '#924c34', '#b96744', '#ca8b67', '#a45d42']; r = np.random.default_rng(11); base = (np.array([lin(h) for h in pal])[r.integers(0, len(pal), nt)] * np.exp(r.normal(size=(nt, 1)) * .10)).astype(F)[tid]
-    c = base * np.exp(drag * .055 + lum_ * .055 + fine * .05)[..., None]; fire = smooth(.2, 1.8, F_(cv.spectral(12, 2.0, 3, 24)) + rt(13, -.6, .6)); c = mix(c, c * (lin('#8a4a35') / lin('#b9603a')), fire * .55); c = mix(c, c * (lin('#d9a27c') / lin('#b9603a')), smooth(.6, 2.0, F_(cv.spectral(14, 1.8, 4, 40))) * .45)
-    c = mix(c, lin('#d18a5f'), chip * .75); c = mix(c, c * .6, sat(pore) * .6)
+    pal = ['#b5623e', '#bd6c47', '#aa5838', '#a35236', '#c27751', '#b2694a', '#974e35', '#b96744', '#c4835f', '#a65d41', '#b4643f', '#ad5b3b']; r = np.random.default_rng(11); base = (np.array([lin(h) for h in pal])[r.integers(0, len(pal), nt)] * np.exp(r.normal(size=(nt, 1)) * .07)).astype(F)[tid]
+    c = base * np.exp(drag * .055 + lum_ * .055 + fine * .05)[..., None]; fire = smooth(.2, 1.8, F_(cv.spectral(12, 2.0, 3, 24)) + rt(13, -.6, .6)); c = mix(c, c * (lin('#8a4a35') / lin('#b9603a')), fire * .55); c = mix(c, c * (lin('#d9a27c') / lin('#b9603a')), smooth(.8, 2.3, F_(cv.spectral(14, 1.8, 5, 60))) * .34)
+    m = np.bincount(tid.ravel(), lum3(c).ravel(), nt) / np.maximum(np.bincount(tid.ravel(), minlength=nt), 1); m[m == 0] = m[m > 0].mean()
+    for kd in (0, 1): k_ = slice(kd * C * Rn, (kd + 1) * C * Rn); q = m[k_] / np.median(m[k_]); m[k_] = np.clip(q, .86, 1.13) / q                                        # no single pale or dark tile that the eye could follow
+    c = c * m.astype(F)[tid][..., None]; c = mix(c, lin('#d18a5f'), chip * .75); c = mix(c, c * .6, sat(pore) * .6)
     # age: soot and algae in the channels and under the lips, pale lichen on the crowns, a little moss
     crown = kind * smooth(.75, .1, np.abs(tx)); wash = (1 - kind) * .55 + smooth(.20, .40, ty) * .45 * kind + .5 * (1 - ao); c = mix(c, lin('#5d4a3c'), sat(wash * (.45 + .25 * cv.spectral(15, 1.8, 6, 80))) * .55); L = np.zeros((N, N), F); w2 = cv.band(16, .014); rr = np.random.default_rng(17)
     for a, b, q0 in zip(rr.random(700) * size, rr.random(700) * size, .005 + .020 * rr.random(700) ** 2.8): ix, X2, Y2 = cv.stamp(a, b, q0 * 1.6); q = np.hypot(X2, Y2) / q0 + w2[ix] * .17; L[ix] = np.maximum(L[ix], (1 - smooth(.72, 1.0, q)) * (.5 + .5 * smooth(.1, .8, q)))
@@ -218,10 +220,17 @@ def metal(draft=False, compose=False):
         return out
     d1, w1 = cv.polylines(strokes(420, .03, .22, .25, 1.0, .10, 5), .0016); fine = (1 - smooth(.0001, .00075, d1)) * w1; d2, w2 = cv.polylines(strokes(38, .05, .24, .35, 1.0, .13, 6), .0040); deep = 1 - smooth(.0006, .0013, d2 / np.maximum(w2, .05) + cv.band(7, .006) * .00025); deep *= w2 > .05
     # chips: paint breaks off in small angular flakes; around each stone hit the flakes within reach are gone
-    P = np.vstack([cv.jitter_points(5, 4, 8, 1.0), rng.random((14, 2))]); R = np.r_[.0036 + .0100 * rng.random(20) ** 1.7, .0028 + .0026 * rng.random(14)]; fp = cv.jitter_points(118, 118, 9, 1.0); lv = np.zeros(len(fp)); jit = np.random.default_rng(9).normal(size=len(fp))
+    # hits come in groups: one bigger flake with a trail of small ones, most groups lie on a deep scratch; a few single nicks in between
+    P, R = [], []; path = strokes(38, .05, .24, .35, 1.0, .13, 6)
+    mid = np.array([p[3, :2] / size for p in path]) % 1; pick = [0]   # farthest-point choice, so that the groups do not line up in columns when tiled
+    while len(pick) < 7: d = np.abs(mid[:, None] - mid[pick][None]); pick.append(int(np.argmax(np.hypot(*np.moveaxis(np.minimum(d, 1 - d), -1, 0)).min(1))))
+    for g in pick:
+        c = mid[g]; ax = path[g][5, :2] - path[g][1, :2]; ax = ax / (np.hypot(*ax) + 1e-9); n = int(rng.integers(3, 9)); t = rng.normal(size=n) * .045; s = rng.normal(size=n) * .012
+        P.append(c[None]); R.append([rng.uniform(.0045, .0105)]); P.append(c + np.column_stack([t * ax[0] - s * ax[1], t * ax[1] + s * ax[0]])); R.append(.0026 + .0030 * rng.random(n) ** 2)
+    P = np.vstack(P + [rng.random((9, 2))]) % 1; R = np.r_[np.concatenate(R), .0026 + .0018 * rng.random(9)]; fp = cv.jitter_points(118, 118, 9, 1.0); lv = np.zeros(len(fp)); jit = np.random.default_rng(9).normal(size=len(fp))
     for (a, b), r in zip(P, R): th = rng.random() * 3.14; e = rng.uniform(1, 1.8); d = (fp - (a, b) + .5) % 1 - .5; x, y = d[:, 0] * math.cos(th) + d[:, 1] * math.sin(th), -d[:, 0] * math.sin(th) + d[:, 1] * math.cos(th); lv = np.maximum(lv, np.exp(-((x / e) ** 2 + y * y) / (2 * r * r)))
     cu, cw = cv.u + cv.band(10, .012) * F(.0009), cv.v + cv.band(11, .012) * F(.0009); _, ef, idf = cv.worley(fp, cu, cw); on = (lv + jit * .10 * (lv > .08) > .56).astype(F)[idf]; chip = smooth(.35, .65, cv.blur(on, .0009))
     bare = np.maximum(chip, deep); core = smooth(.35, .95, cv.blur(bare, .0011)); H = H + dents - bare * .00042 - fine * .00005; rim = sat(cv.blur(bare, .0009) * 2 * (1 - bare)); rst = smooth(.0, 1.6, cv.spectral(10, 1.6, 8, 160)) * bare; ao = 1 - (1 - cv.ao(H, .012, 10, 6)) * .8
     grime = smooth(.2, 2.6, cv.spectral(11, 2.0, 3, 40)); c = ramp(cv.spectral(12, 1.6, 4, 60) * .5 + peel * .14, [(-2, '#d2d5d7'), (0, '#dcdee0'), (2, '#e6e7e8')]); c = mix(c, c * (lin('#b3ab9e') / lin('#dcdee0')), grime * .26); c = mix(c, c * 1.05, rim * .8); c = mix(c, lin('#b7bbbf'), fine * .60)
-    steel = ramp(cv.spectral(13, 1.2, 20, 300), [(-2, '#7d8083'), (0, '#94979a'), (2, '#aeb0b2')]); c = mix(c, lin('#b9b6ae'), bare); c = mix(c, steel, core); c = mix(c, ramp(cv.spectral(14, 1.3, 30, 380), [(-2, '#64432f'), (0, '#84583a'), (2, '#a3744c')]), rst * .55)
+    steel = ramp(cv.spectral(13, 1.2, 20, 300), [(-2, '#8d9093'), (0, '#a3a6a8'), (2, '#bbbdbf')]); c = mix(c, lin('#c2bfb7'), bare); c = mix(c, steel, core); c = mix(c, ramp(cv.spectral(14, 1.3, 30, 380), [(-2, '#7a5641'), (0, '#966c50'), (2, '#b18763')]), rst * .50)
     rough = sat(.66 + .06 * peel * .5 + .16 * grime + .22 * fine + core * .12 + .28 * rst - .05 * smooth(0, 2, cv.spectral(15, 1.8, 3, 20))); tk.finish('metal', cv, H, c, rough, ao=ao, cavity=.35, sharpen=.15, evenness=(.10, .6), nstrength=1.6)

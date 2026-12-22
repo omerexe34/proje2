@@ -7,7 +7,7 @@ import io, json, math, os, struct, sys, time
 import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-WORK = os.environ.get('NATURE_WORK', '/tmp/claude-0/s/937855865124/scratchpad/nature')   # intermediate pictures (cache)
+WORK = os.environ.get('NATURE_WORK') or os.path.join(ROOT, 'tmp', 'nature_cache')   # intermediate pictures (cache)
 MODELS = os.path.join(ROOT, 'assets', 'models')
 
 
@@ -346,7 +346,7 @@ def save_png(path, a, linear=True):
     Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
 
 
-def webp_bytes(a, quality=82, linear=True, alpha_quality=90):
+def webp_bytes(a, quality=77, linear=True, alpha_quality=50):
     """Straight-alpha image -> WebP bytes; exact keeps the bled colours below transparent pixels."""
     from PIL import Image
     a = np.asarray(a, float).copy()
@@ -401,14 +401,16 @@ T_ROUGH = {'snow': 0.75, 'ice': 0.25, 'rock': 0.95}
 
 
 def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
-    """props: list of Prop. images: { 'LEAF_x': webp bytes }. Attributes: float positions and normals, float UVs in metres for
+    """props: list of Prop. images: { 'LEAF_x': webp bytes }. Attributes: float positions, 8-bit normals
+    (KHR_mesh_quantization, no decoder needed), float UVs in metres for
     T_* materials, 16-bit normalised UVs for LEAF_* atlases, 8-bit linear COLOR_0 (alpha = sway)."""
     images = images or {}; bin_, views, acc, meshes, nodes = bytearray(), [], [], [], []
     mats, mat_ix, texs, imgs = [], {}, [], []
 
-    def view(b, target=None):
+    def view(b, target=None, stride=0):
         while len(bin_) % 4: bin_.append(0)
         v = {'buffer': 0, 'byteOffset': len(bin_), 'byteLength': len(b)}
+        if stride: v['byteStride'] = stride
         if target: v['target'] = target
         bin_.extend(b); views.append(v); return len(views) - 1
 
@@ -417,6 +419,10 @@ def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
         if norm: d['normalized'] = True
         if mm: d['min'] = [float(x) for x in a.min(0)]; d['max'] = [float(x) for x in a.max(0)]
         acc.append(d); return len(acc) - 1
+
+    def normals(N):                                                         # 8 bit per axis are plenty and save 1 MB over the three kits
+        a = np.zeros((len(N), 4), np.int8); a[:, :3] = np.round(N * 127)
+        acc.append({'bufferView': view(a.tobytes(), 34962, 4), 'componentType': 5120, 'count': len(a), 'type': 'VEC3', 'normalized': True}); return len(acc) - 1
 
     def material(name):
         if name in mat_ix: return mat_ix[name]
@@ -434,6 +440,11 @@ def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
         mats.append(m); mat_ix[name] = len(mats) - 1
         return mat_ix[name]
 
+    def weld(P, N, uv, C, F):
+        """One vertex for all corners that agree in everything (float32 / 8-bit exact)."""
+        key = np.concatenate([np.round(P * 1e4), np.round(N * 127), np.round(uv * 8192), C], 1).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        order = np.argsort(first); rank = np.empty(len(order), np.int64); rank[order] = np.arange(len(order)); i = first[order]; F = rank[inv.ravel()][F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; return P[i], N[i], uv[i], C[i], F
+
     for pr in props:
         prims = []
         for mname, g in pr.parts.items():
@@ -441,20 +452,21 @@ def write_glb(path, props, images=None, leaf_rough=0.95, cutoff=0.5):
             P = (g.P @ C.T).astype(np.float32); N = unit(g.N @ C.T).astype(np.float32)
             uv = g.UV.copy()                                                # tiles: v up (the engine loads them with flipY)
             if mname.startswith('LEAF'): uv[:, 1] = 1 - uv[:, 1]            # atlases in the GLB: glTF's v runs down
-            at = {'POSITION': accessor(P, 5126, 'VEC3', 34962, mm=True), 'NORMAL': accessor(N, 5126, 'VEC3', 34962)}
+            col = (np.clip(g.C, 0, 1) * 255 + 0.5).astype(np.uint8); P, N, uv, col, F = weld(P, N, uv, col, g.F)
+            at = {'POSITION': accessor(P, 5126, 'VEC3', 34962, mm=True), 'NORMAL': normals(N)}
             if mname.startswith('LEAF'):
                 at['TEXCOORD_0'] = accessor((np.clip(uv, 0, 1) * 65535 + 0.5).astype(np.uint16), 5123, 'VEC2', 34962, True)
             else: at['TEXCOORD_0'] = accessor(uv.astype(np.float32), 5126, 'VEC2', 34962)
-            at['COLOR_0'] = accessor((np.clip(g.C, 0, 1) * 255 + 0.5).astype(np.uint8), 5121, 'VEC4', 34962, True)
-            ix = g.F.ravel(); ix = ix.astype(np.uint16 if len(P) < 65535 else np.uint32)
+            at['COLOR_0'] = accessor(col, 5121, 'VEC4', 34962, True)
+            ix = F.ravel(); ix = ix.astype(np.uint16 if len(P) < 65535 else np.uint32)
             prims.append({'attributes': at, 'indices': accessor(ix, 5123 if ix.dtype == np.uint16 else 5125, 'SCALAR', 34963), 'material': material(mname)})
         meshes.append({'name': pr.name, 'primitives': prims}); nodes.append({'name': pr.name, 'mesh': len(meshes) - 1})
     while len(bin_) % 4: bin_.append(0)
     j = {'asset': {'version': '2.0', 'generator': 'Dik Inis nature kit'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}],
          'nodes': nodes, 'meshes': meshes, 'materials': mats, 'accessors': acc, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}]}
     if imgs:
-        j.update(images=imgs, textures=texs, samplers=[{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
-                 extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp'])
+        j.update(images=imgs, textures=texs, samplers=[{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}])
+    j['extensionsUsed'] = j['extensionsRequired'] = ['KHR_mesh_quantization'] + (['EXT_texture_webp'] if imgs else [])
     js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'wb') as f:

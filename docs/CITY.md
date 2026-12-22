@@ -30,6 +30,8 @@ Try it: `… tools/bake/kit_balat.py house_a --draft --sheet /tmp/claude-0/s/937
 * **Colours the game may change**: the paint mask comes from the materials' `tint=` (walls of houses, car bodies, containers …). Make those near
   white (`#efeae0`), the level multiplies them with its colours. Trims, stone, doors, plants stay as they are.
 * **Movement**: `with b.moving(wind=0.6)` for leaves, laundry, flags (function of the point allowed: `wind=lambda p: …`); `hop` and `wave` for people.
+* **Lamps of a model** (night): `b.light(x, y, z, '#ffd2a0', power=0.5, size=0.04, to=None)` is a bulb (0.5) … street lamp (26), with `to=(x, y, z)` a neon tube; a material with `mat.glow = radiance` (or a function of the faces' random numbers) shines on its neighbours. Both only add light in the bake: the visible bulb is your own geometry (`S.flat(…, emit=4)`).
+* `bake(…, relief=True)`: lamps and sky light the bumps of stone, brick and tiles from the side they really come from (directional light map; use it for night looks, about 30 % slower).
 * Budgets (visible triangles, picture): house 2–5 k, 1024²; large building 4–8 k, 1024 × 2048 or 2048²; prop 150–2500, share pictures with `bake_many`
   (a 1024² picture holds about 10 props at 100+ px/m). Leave room for detail where the player looks: fronts at 45–60 px/m, props near the trail at 100–160 px/m.
 * Flat things that need holes (railings, leaves, nets) are cheaper as geometry than as cut-outs. `printed(..., cut=True)` exists for pictures with holes.

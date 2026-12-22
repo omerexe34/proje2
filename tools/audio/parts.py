@@ -3,7 +3,7 @@
 Note flags (third field of a note token):  > accent   < soft   v vibrato   s slide in from below
   m / n  upper mordent, whole / half tone      g / h  grace note from below, whole / half tone
   u / w  grace note from above, whole / half   r / R  turn, wide / narrow        t / T  trill, whole / half tone
-  k  tremolo picking (saz)   d  strum the open strings too (saz)   _  slurred from the previous note   f  fall-off   x  no vibrato
+  k  tremolo picking (saz)   d  strum the open strings too (saz)   _  slurred from the previous note   f  fall-off   x  no vibrato   .  staccato
 """
 from dsp import *
 from instruments import *
@@ -24,7 +24,7 @@ def line_notes(notes, vel=.78, shape=.10, bpb=4, legato=.97):
         if 'x' in f: o['vib'] = 0.0
         if 'v' in f: o['vib'] = 1.6
         if 's' in f: o['scoop'] = -2.2
-        out.append((t, d * legato, m, float(np.clip(v, .15, 1.05)), o))
+        out.append((t, d * (legato if '.' not in f else .5), m, float(np.clip(v, .15, 1.05)), o))
     return out
 
 
@@ -33,7 +33,7 @@ def saz_part(song, c, notes, vel=.78, drone=None, repick=.5, octave=True, ghost=
     spb = song.spb; prev = None
     for t, d, m, f in notes:
         r = c.r; acc = (.10 if (t % song.bpb) < .01 else .04 if abs(t % 1) < .01 else -.04) + (.12 if '>' in f else 0) - (.16 if '<' in f else 0)
-        v = c.vel(np.clip(vel + acc, .1, 1.05)); sec = d * spb; st = (); a = min(.062, sec * .28)
+        v = c.vel(np.clip(vel + acc, .1, 1.05)); sec = d * spb * (.5 if '.' in f else 1); st = (); a = min(.062, sec * .28)
         if 'm' in f: st = [(0, 0), (a, 2), (2 * a, 0)]
         elif 'n' in f: st = [(0, 0), (a, 1), (2 * a, 0)]
         elif 'g' in f: st = [(0, -2), (a, 0)]

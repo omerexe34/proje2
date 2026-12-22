@@ -216,7 +216,7 @@ def fir_dead():                                                           # bare
                 q2, T2 = along(C, np.array([u * l])); l2 = r.uniform(0.02, 0.08); C2 = c.curve(q2[0], unit(T2[0] * 0.6 + np.cross(up, T2[0]) * r.choice([-1, 1]) + up * r.normal(0, 0.2)), l2, T2[0], n=4, wob=0.3)
                 stick(c.s, C2, 0.0035, 0.0015, grey * r.uniform(0.8, 1.2), 3)
                 if r.random() < 0.3:                                      # beard lichen
-                    n = 14; B = np.tile(C2[-1], (n, 1)); D = unit(r.normal(0, 1, (n, 3)) * [1, 1, 0.3]); k = np.tile(lich, (n, 1)) * r.uniform(0.8, 1.15, (n, 1)); blades(c.s, B, D, np.tile(up, (n, 1)), r.uniform(0.01, 0.03, n), np.full(n, 0.004), k, k)
+                    n = 9; q3, _ = along(C2, r.uniform(0, l2, n)); g = unit(np.array([0.5, r.choice([-1.0, 1.0]), 0])); D = unit(g + r.normal(0, 0.22, (n, 3))); k = np.tile(lich, (n, 1)) * r.uniform(0.75, 1.1, (n, 1)); blades(c.s, q3, D, np.tile(up, (n, 1)), r.uniform(0.02, 0.055, n), np.full(n, 0.0032), k, k)
         s += r.uniform(0.05, 0.12)
     return c.s
 
@@ -299,7 +299,7 @@ def beech_b(): return _beech(18)
 
 @sprite((-0.02, -0.43, 1.36, 0.43), (700, 436))
 def poplar_a():                                                           # steep twigs with shiny, long-stalked leaves
-    c = Twig(23, leaf_shape(**POPLAR), '#8a7a64'); r = c.r; G = ('#44722a', '#86ab48'); A = c.branch((-0.02, 0, 0), 0, 1.24, bend=0.05, n=16, wob=0.04); stick(c.s, A, 0.007, 0.002, c.wood); c.leaves(A, 0.038, 0.118, G, start=0.1, flat=0.5, angle=60)
+    c = Twig(23, leaf_shape(**POPLAR), '#8a7a64'); r = c.r; G = ('#426b2f', '#7d9d4d'); A = c.branch((-0.02, 0, 0), 0, 1.24, bend=0.05, n=16, wob=0.04); stick(c.s, A, 0.007, 0.002, c.wood); c.leaves(A, 0.038, 0.118, G, start=0.1, flat=0.5, angle=60)
     k = 1
     for t in np.linspace(0.02, 0.86, 18):
         k = -k; q, T = along(A, np.array([t * plen(A)])); L = 0.58 * (1 - t) ** 0.5 * r.uniform(0.75, 1.1) + 0.06; B = c.branch(q[0], k * math.radians(r.normal(36, 5)), L, bend=-k * r.uniform(0.25, 0.5), z=r.normal(0, 0.18)); stick(c.s, B, 0.0035, 0.0012, c.wood, 4)
@@ -337,6 +337,250 @@ def cypress_a():                                                          # upri
     return c.s
 
 
+# ------------------------------------------------------------------------------------------------- meadow plants, seen from the side
+# Upright plants: +X right, +Y up, +Z towards the viewer. Fronds and reeds grow along +X like the boughs.
+def grass_blades(soup, r, B, D, L, W, C0, C1, sag=0.8, n=10, fold=0.35, twist=0.5, down=(0, -1.0, 0)):
+    """Bent, folded grass blades. B, D: base points and start directions; sag: how far the tips bend over; C0, C1: colours at base and tip."""
+    m = len(B); down = np.asarray(down, float); L = np.broadcast_to(L, (m,)); W = np.broadcast_to(W, (m,)); sag = np.broadcast_to(sag, (m,)); t = np.linspace(0, 1, n); P = [np.asarray(B, float)]; T = [unit(D)]
+    for k in range(1, n): d = unit(T[0] + down * (sag * t[k] ** 1.7)[:, None]); P.append(P[-1] + d * (L / (n - 1))[:, None]); T.append(d)
+    P, T = np.stack(P, 1), np.stack(T, 1); face = unit(np.array([0, 0, 1.0]) + r.normal(0, twist, (m, 1, 3))); S = unit(np.cross(T, face)); N = np.cross(S, T); w = np.interp(t, [0, 0.15, 0.45, 0.75, 1], [0.55, 0.85, 1.0, 0.72, 0.04])[None, :, None] * W[:, None, None] / 2
+    V = np.stack([P - S * w, P - N * w * fold * 2, P + S * w], 2).reshape(m, -1, 3); f = grid_faces(n, 3); c = np.asarray(C0)[:, None] * (1 - t[None, :, None]) + np.asarray(C1)[:, None] * t[None, :, None]
+    c = np.repeat(c[:, :, None], 3, 2) * np.array([1.06, 0.86, 1.0])[None, None, :, None]; soup.add(V.reshape(-1, 3), (f[None] + np.arange(m)[:, None, None] * n * 3).reshape(-1, 3), c.reshape(-1, 3)); return P
+
+
+def tones(r, n, a, b, var=0.12):
+    """n colours between two hex tones, each a little brighter or darker."""
+    k = r.beta(1.5, 1.5, n)[:, None]; return (hexlin(a) * (1 - k) + hexlin(b) * k) * np.clip(r.normal(1, var, (n, 1)), 0.5, 1.5)
+
+
+def ear(soup, r, P, start, step, L, W, a, b, angle=24, awn=0.0, n=2):
+    """Seed head on the upper end of the stalk P: overlapping grains, optionally with long awns."""
+    T = plen(P); s = np.arange(start * T, T, step); B, D = along(P, s); m = len(s)
+    for k in range(n):
+        S = np.cross(D, [0, 0, 1.0]) * (1 if k % 2 else -1); d = unit(D * math.cos(math.radians(angle)) + S * math.sin(math.radians(angle)) + r.normal(0, 0.12, (m, 3))); taper = np.interp(s / T, [start, start + 0.3 * (1 - start), 1], [0.7, 1, 0.6])
+        c = tones(r, m, a, b); up = np.tile([0, 0, 1.0], (m, 1)) + r.normal(0, 0.4, (m, 3)); blades(soup, B, d, unit(up), L * taper, np.full(m, W), c * 0.85, c * 1.1, bend=0.25)
+        if awn: blades(soup, B + d * L * 0.5, unit(d + D * 0.8 + r.normal(0, 0.1, (m, 3))), unit(up), awn * r.uniform(0.7, 1.1, m), np.full(m, 0.0016), c, c * 1.25)
+
+
+def tuft(seed, n=150, spread=0.10, h=(0.20, 0.44), w=0.0085, lean=0.34, sag=0.9, dark='#33501f', mid='#6e9238', tip='#a2b95a', dry=0.06, straw=('#b79f63', '#d6c48c'), fold=0.35):
+    """Fan of grass blades growing from a clump."""
+    r = np.random.default_rng(seed); so = Soup(); x = np.clip(r.normal(0, 0.55, n), -1.3, 1.3); B = np.column_stack([x * spread, r.uniform(-0.015, 0.0, n), r.normal(0, spread * 0.6, n)]); a = x * lean * 0.8 + r.normal(0, lean * 0.75, n)
+    D = np.column_stack([np.sin(a), np.cos(a), r.normal(0, 0.28, n)]); L = r.uniform(h[0], h[1], n) * (1.10 - 0.25 * np.abs(x)) * (0.75 + 0.35 * r.random(n)); c0, c1 = tones(r, n, dark, mid), tones(r, n, mid, tip); k = r.random(n) < dry; s = tones(r, n, *straw); c0[k], c1[k] = s[k] * 0.8, s[k]
+    grass_blades(so, r, B, D, L, w * r.uniform(0.7, 1.2, n), c0, c1, sag=np.abs(r.normal(sag, 0.35, n)), fold=fold); return so, r
+
+
+def stalks(so, r, n, h, spread, lean, col, wd=0.0026, sag=0.25):
+    """Thin stalks for seed heads and flowers; returns their paths."""
+    x = (np.arange(n) + 0.5) / n * 2 - 1 + r.normal(0, 0.5 / n, n); x = x[r.permutation(n)]; out = []
+    for i in range(n):
+        a = x[i] * lean + r.normal(0, lean * 0.25); L = r.uniform(*h) * (1.05 - 0.18 * abs(x[i])); d = unit(np.array([math.sin(a), math.cos(a), r.normal(0, 0.25)])); P = [np.array([x[i] * spread, 0, r.normal(0, spread * 0.6)])]; g = r.uniform(0.3, 1.0) * sag
+        for k in range(14): t = (k + 0.5) / 14; P.append(P[-1] + unit(d + np.array([d[0] * 0.6, -1, 0]) * g * t * t) * L / 14)
+        P = np.array(P); stick(so, P, wd, wd * 0.55, tones(r, 1, *col)[0], 5); out.append(P)
+    return out
+
+
+def sward(seed, n=150, W=0.34, h=(0.14, 0.38), w=0.0135, lean=0.20, sag=0.8, dark='#3a5a22', mid='#6b8f36', tip='#94ae4e', dry=0.06, straw=('#a8955a', '#c9b97e'), tall=0.12, fold=0.35):
+    """A strip of meadow: blades of uneven height rooted along the whole width. The ones behind are darker and stand higher in
+    the picture, as seen from slightly above, so that the foot of a card is a soft edge and not a ruled line."""
+    r = np.random.default_rng(seed); so = Soup(); x = np.sort(r.uniform(-1, 1, n)) + r.normal(0, 0.01, n); z = r.uniform(-1, 1, n); env = (0.74 + 0.16 * np.sin(x * 4.3 + seed) + 0.12 * np.sin(x * 9.1 + seed * 2.3)) * (1 - 0.42 * np.abs(x) ** 3); L = r.uniform(h[0], h[1], n) * env * np.where(r.random(n) < tall, 1.32, 1.0)
+    a = x * lean * 1.1 + r.normal(0, lean, n); B = np.column_stack([x * W * (1 - 0.10 * (0.5 - 0.5 * z)), -0.012 + 0.055 * (0.5 - 0.5 * z) * r.uniform(0.6, 1.2, n) + 0.035 * np.abs(x) ** 2.5, z * 0.05]); D = np.column_stack([np.sin(a), np.cos(a), r.normal(0, 0.22, n)]); c0, c1 = tones(r, n, dark, mid, 0.10), tones(r, n, mid, tip, 0.12); k = r.random(n) < dry; q = tones(r, n, *straw); c0[k], c1[k] = q[k] * 0.8, q[k]
+    sh = (0.50 + 0.55 * (z * 0.5 + 0.5) ** 0.8)[:, None]; grass_blades(so, r, B, D, L, w * r.uniform(0.65, 1.25, n), c0 * sh, c1 * sh, sag=np.abs(r.normal(sag, 0.4, n)), fold=fold); return so, r
+
+
+@sprite((-0.42, -0.01, 0.42, 0.50), (680, 413))
+def grass_a(): return sward(3, 150)[0]
+
+
+@sprite((-0.40, -0.01, 0.40, 0.60), (640, 488))
+def grass_b():
+    so, r = sward(8, 125, 0.32, (0.14, 0.36), 0.0105, 0.22, 0.75, dark='#3d5c26', mid='#70903e', tip='#9db45c', dry=0.12)
+    for P in stalks(so, r, 9, (0.36, 0.60), 0.24, 0.26, ('#7f8f4a', '#a3a566'), wd=0.0030, sag=0.55): ear(so, r, P, 0.68, 0.0075, 0.021, 0.0062, '#97905a', '#bdb27c', angle=18)
+    return so
+
+
+@sprite((-0.42, -0.01, 0.42, 0.50), (680, 413))
+def grass_dry_a(): return sward(15, 150, 0.34, (0.12, 0.38), 0.0115, 0.30, 1.1, dark='#7a6434', mid='#b2945a', tip='#d8c28a', dry=0.14, straw=('#85874a', '#aeaa68'))[0]
+
+
+@sprite((-0.40, -0.01, 0.40, 0.64), (640, 520))
+def grass_dry_b():
+    so, r = sward(22, 115, 0.30, (0.12, 0.33), 0.0095, 0.26, 0.95, dark='#7d683a', mid='#b2965e', tip='#d6c592', dry=0.15, straw=('#83824a', '#aca66c'))
+    for P in stalks(so, r, 11, (0.40, 0.62), 0.22, 0.26, ('#b0955a', '#cdb67e'), wd=0.0030, sag=0.5): ear(so, r, P, 0.74, 0.0080, 0.022, 0.0070, '#bb9c60', '#dfca94', angle=17, awn=0.055)
+    return so
+
+
+@sprite((0, -0.23, 2.25, 0.23), (1024, 210))
+def reeds_a():                                                            # growth along +X
+    r = np.random.default_rng(31); so = Soup(); up = np.array([0, 0, 1.0]); shape = leaf_shape([(0, 0.018), (0.12, 0.034), (0.45, 0.036), (0.8, 0.018), (1, 0)], nu=22, nv=5, fold=0.5, curl=0.25, petiole=0.0, veins=1, vein=0.12)
+    for i in range(7):
+        y = (i - 3) / 3 * 0.075 + r.normal(0, 0.008); L = r.uniform(1.55, 2.0); d = np.array([1, (i - 3) * 0.018 + r.normal(0, 0.02), 0]); P = np.array([[0, y, r.normal(0, 0.03)]]) + np.outer(np.linspace(0, L, 24), unit(d)) + np.outer(np.linspace(0, 1, 24) ** 2, [0, (i - 3) * 0.012, 0]); stick(so, P, 0.0055, 0.0022, tones(r, 1, '#8f9550', '#b9ac68')[0], 6)
+        s = np.arange(0.22, L * 0.90, r.uniform(0.15, 0.19)); B, D = along(P, s); m = len(s); sd = np.where(np.arange(m) % 2, 1, -1); a = np.radians(r.normal(27, 6, m)); dd = D * np.cos(a)[:, None] + np.column_stack([0 * a, sd * np.sin(a), r.normal(0, 0.15, m)]); c = tones(r, m, '#55752f', '#94a552'); put_leaves(so, shape, B, dd, unit(up + r.normal(0, 0.3, (m, 3))), r.uniform(0.30, 0.46, m) * (1 - 0.25 * s / L), c, hexlin('#c2ae6c'))
+        if i in (0, 2, 3, 5):                                             # feathery plume
+            q = P[-1]; k = 230; t = np.sort(r.random(k)); B = q + np.outer(t * 0.24 - 0.06, unit(d)) + np.column_stack([0 * t, np.sin(t * 5 + i) * 0.004, 0 * t]); sd = r.choice([-1, 1], k); a = np.radians(r.normal(24, 9, k)); D = np.column_stack([np.cos(a), sd * np.sin(a), r.normal(0, 0.2, k)]); c = tones(r, k, '#7d6048', '#bfa07c'); blades(so, B, unit(D), np.tile(up, (k, 1)) + r.normal(0, 0.4, (k, 3)), r.uniform(0.03, 0.075, k) * np.interp(t, [0, 0.3, 1], [0.8, 1.15, 0.5]), np.full(k, 0.0036), c * 0.9, c * 1.2, bend=0.3)
+    return so
+
+
+# ------------------------------------------------------------------------------------------------------------------- flowers
+PETAL = leaf_shape([(0, 0.05), (0.25, 0.11), (0.7, 0.155), (0.92, 0.10), (1, 0.03)], nu=9, nv=5, fold=0.15, curl=-0.10, petiole=0.0, veins=1, vein=0.06)
+ROUND = leaf_shape([(0, 0.05), (0.3, 0.24), (0.65, 0.36), (0.9, 0.24), (1, 0.05)], nu=9, nv=7, fold=0.10, curl=0.25, petiole=0.0, veins=3, vein=0.10)
+LANCE = leaf_shape([(0, 0.03), (0.25, 0.10), (0.55, 0.12), (0.85, 0.05), (1, 0)], nu=14, nv=5, fold=0.35, curl=0.3, petiole=0.05, veins=6, vein=0.12)
+
+
+def dome(so, r, c, n, R, h, col, bumps=70):
+    """Flower centre: a low dome set with little beads."""
+    n = unit(n); a, b = path_frames(np.array([c, c + n * 0.01]))[1:]; a, b = a[0], b[0]; i = np.arange(bumps) + 0.5; q = np.sqrt(i / bumps); ph = i * 2.39996; X = c + np.outer(R * q * np.cos(ph), a) + np.outer(R * q * np.sin(ph), b) + np.outer(h * (1 - q ** 2), n); k = tones(r, bumps, *col, var=0.10) * (0.75 + 0.35 * q[:, None])
+    for e in range(3): blades(so, X, unit(n + r.normal(0, 0.5, (bumps, 3))), np.tile(unit(a + b * (e - 1)), (bumps, 1)) + n * 0.2, np.full(bumps, R * 0.30), np.full(bumps, R * 0.26), k, k * 1.15, bend=0)
+
+
+def daisy(so, r, c, n, R, petals, col, eye, droop=0.1, disc=0.30, shape=PETAL, wide=1.0, bumps=60):
+    """Flower head at c that faces n."""
+    n = unit(n); a, b = path_frames(np.array([c, c + n * 0.01]))[1:]; a, b = a[0], b[0]; ph = np.arange(petals) / petals * 2 * math.pi + r.normal(0, 0.06, petals); D = np.outer(np.cos(ph), a) + np.outer(np.sin(ph), b); dr = r.normal(droop, 0.07, petals)[:, None]
+    put_leaves(so, shape, c + D * R * disc * 0.7, unit(D - n * dr), unit(n + D * dr), R * (1 - disc * 0.7) * r.uniform(0.9, 1.06, petals), tones(r, petals, *col, var=0.05), wide=wide); dome(so, r, c + n * R * 0.03, n, R * disc, R * 0.14, eye, bumps)
+
+
+def basal(so, r, n, L, col, shape=LANCE, lean=0.9, spread=0.06, wide=1.0):
+    """Leaves around the foot of a plant."""
+    a = np.linspace(-1, 1, n) * lean + r.normal(0, 0.12, n); D = np.column_stack([np.sin(a), np.cos(a), r.normal(0.1, 0.35, n)]); B = np.column_stack([np.sin(a) * spread, 0 * a, r.normal(0, spread * 0.5, n)]); put_leaves(so, shape, B, unit(D), unit(np.column_stack([-np.cos(a) * 0.4, np.sin(np.abs(a)) * 0.5, np.ones(n)]) + r.normal(0, 0.3, (n, 3))), r.uniform(*L, n), tones(r, n, *col), wide=wide)
+
+
+def facing(r, P, tilt=0.55, up=0.55): return unit(np.array([r.normal(0, tilt) + (P[-1][0]) * 1.4, up + r.normal(0, 0.2), 1.0]))
+
+
+@sprite((-0.27, -0.01, 0.27, 0.50), (560, 529))
+def flowers_yellow():                                                     # leopard's bane
+    r = np.random.default_rng(4); so, _ = tuft(41, 60, 0.12, (0.10, 0.26), 0.007, 0.55, 0.9); basal(so, r, 17, (0.12, 0.22), ('#3f6a2c', '#7fa148'), wide=1.7, spread=0.08); P_ = stalks(so, r, 11, (0.24, 0.44), 0.10, 0.52, ('#5d7d38', '#86a04e'), wd=0.0030, sag=0.2)
+    for P in P_:
+        daisy(so, r, P[-1], facing(r, P), r.uniform(0.032, 0.040), 21, ('#f0b90f', '#ffd93a'), ('#c98508', '#e8a915'), droop=r.uniform(-0.1, 0.35)); q, T = along(P, np.array([plen(P) * 0.45])); put_leaves(so, LANCE, q, T + np.array([[r.choice([-1, 1]) * 0.9, 0, 0.2]]), np.array([[0, 0.3, 1.0]]), 0.07, tones(r, 1, '#4b7431', '#84a54c'), wide=1.8)
+    return so
+
+
+@sprite((-0.27, -0.01, 0.27, 0.42), (560, 446))
+def flowers_white():                                                      # chamomile
+    r = np.random.default_rng(6); so, _ = tuft(43, 60, 0.13, (0.08, 0.22), 0.0055, 0.6, 0.8)
+    for P in stalks(so, r, 19, (0.18, 0.37), 0.13, 0.60, ('#5f8040', '#8ba45a'), wd=0.0022, sag=0.2):
+        daisy(so, r, P[-1], facing(r, P), r.uniform(0.024, 0.030), 15, ('#f2f0e8', '#fffdf6'), ('#e0a010', '#ffcf2e'), droop=r.uniform(-0.05, 0.5), disc=0.36); T = plen(P); s = np.arange(0.12 * T, 0.75 * T, 0.018); B, D = along(P, s); m = len(s)
+        for k in range(5): a = r.uniform(-1.2, 1.2, m); L = r.uniform(0.02, 0.05, m); blades(so, B, unit(D * np.cos(a)[:, None] + np.column_stack([np.sin(a), 0 * a, r.normal(0, 0.5, m)])), np.tile([0, 0, 1.0], (m, 1)) + r.normal(0, 0.4, (m, 3)), L, np.full(m, 0.0026), tones(r, m, '#4c7034', '#7f9d50'), tones(r, m, '#7f9d50', '#a3b86a'))
+    return so
+
+
+@sprite((-0.24, -0.01, 0.24, 0.56), (500, 594))
+def flowers_purple():                                                     # larkspur-like spikes
+    r = np.random.default_rng(9); so, _ = tuft(47, 60, 0.10, (0.12, 0.28), 0.007, 0.45, 0.8); basal(so, r, 12, (0.12, 0.20), ('#446b36', '#7c9a54'), spread=0.06)
+    for P in stalks(so, r, 10, (0.34, 0.54), 0.09, 0.40, ('#5a7640', '#7d8f55'), wd=0.0030, sag=0.12):
+        T = plen(P); st = r.uniform(0.42, 0.5); s = np.arange(st * T, T, 0.0085); B, D = along(P, s); m = len(s); k = np.interp(s / T, [st, 0.6, 0.9, 1.0], [0.9, 1.0, 0.55, 0.25])
+        for i in range(m):
+            a = i * 2.4; n = unit(np.array([math.sin(a), 0.35, 0.55 + 0.6 * math.cos(a)])); c = B[i] + n * 0.016 * k[i] + r.normal(0, 0.002, 3); R = 0.0185 * k[i]; b1 = unit(np.cross(n, [0.1, 1, 0])); b2 = np.cross(n, b1); ph = np.arange(5) * 1.2566 + r.uniform(0, 6); DD = np.outer(np.cos(ph), b1) + np.outer(np.sin(ph), b2)
+            if n[2] < -0.1: continue
+            put_leaves(so, ROUND, np.tile(c, (5, 1)), unit(DD + n * 0.35), unit(n - DD * 0.3), R, tones(r, 5, '#6a3fb0', '#a878dc', var=0.10)); blades(so, np.tile(c, (3, 1)), unit(n + r.normal(0, 0.3, (3, 3))), np.tile(b1, (3, 1)), np.full(3, R * 0.5), np.full(3, 0.003), np.tile(hexlin('#efe6ff'), (3, 1)), np.tile(hexlin('#fff6d0'), (3, 1)))
+        q, T2 = along(P, np.array([0.18, 0.3]) * T); put_leaves(so, LANCE, q, T2 + np.array([[0.9, 0, 0.2], [-0.9, 0, 0.2]]), np.tile([0, 0.3, 1.0], (2, 1)), 0.08, tones(r, 2, '#4d7238', '#80a056'))
+    return so
+
+
+_lobes = [(0, 0.03)] + [x for i in range(7) for t, w in [(0.06 + i * 0.125, 0.16 + 0.10 * math.sin(math.pi * (i + 0.8) / 7.5)), (0.125 + i * 0.125, 0.035)] for x in [(t, w)]] + [(1.0, 0)]
+THISTLE = leaf_shape(_lobes, nu=90, nv=7, fold=0.45, curl=0.25, petiole=0.0, veins=8, vein=0.30, vein_angle=0.2)
+
+
+@sprite((-0.27, -0.01, 0.27, 0.94), (400, 704))
+def thistle_a():
+    r = np.random.default_rng(12); so = Soup(); G = ('#5a7349', '#93a47a'); z = np.array([0, 0, 1.0]); basal(so, r, 15, (0.20, 0.32), G, shape=THISTLE, lean=1.25, spread=0.02, wide=1.15)
+    M = smooth_path([(0, 0, 0), (0.012, 0.3, 0), (-0.008, 0.6, 0.0), (0.006, 0.80, 0)], 20); stick(so, M, 0.0075, 0.0045, hexlin('#7f8f62'), 7); heads = [(M, 1.12)]
+    for i, t in enumerate((0.36, 0.48, 0.60, 0.70, 0.80)):
+        q, T = along(M, np.array([t * plen(M)])); sd = 1 if i % 2 else -1; L = 0.34 * (1.15 - t) + 0.10; B = [q[0]]; d = unit(np.array([sd * 0.85, 0.75, r.normal(0, 0.3)]))
+        for k in range(10): B.append(B[-1] + unit(d + np.array([0, 1.0, 0]) * (k / 10)) * L / 10)
+        B = np.array(B); stick(so, B, 0.0046, 0.0032, hexlin('#7f8f62'), 6); heads.append((B, r.uniform(0.8, 0.98)))
+    for P, k in heads:                                                    # stem leaves with spines
+        T = plen(P); s = np.arange(0.12 * T, 0.93 * T, 0.055); B, D = along(P, s); m = len(s); sd = np.where(np.arange(m) % 2, 1, -1); put_leaves(so, THISTLE, B, unit(D * 0.75 + np.column_stack([sd * 0.9, 0 * s, r.normal(0.1, 0.3, m)])), unit(np.tile([0, 0.5, 1.0], (m, 1)) + r.normal(0, 0.2, (m, 3))), np.interp(s / T, [0, 1], [0.17, 0.07]) * (1 if P is M else 0.62), tones(r, m, *G), wide=1.1)
+        c = P[-1]; ax = unit(P[-1] - P[-3]); a, b = path_frames(np.array([c, c + ax * 0.01]))[1:]; a, b = a[0], b[0]; R = 0.027 * k; n = 240; i = np.arange(n) + 0.5; th = np.arccos(1 - 1.55 * i / n); ph = i * 2.39996                 # spiny ball of bracts, seen from below upwards
+        d = np.outer(np.sin(th) * np.cos(ph), a) + np.outer(np.sin(th) * np.sin(ph), b) - np.outer(np.cos(th), ax); X = c + ax * R * 0.8 + d * R; cc = tones(r, n, '#6d8258', '#a5b38c'); blades(so, X, unit(d * 0.8 + ax * 0.9), d, np.full(n, R * 0.75), np.full(n, R * 0.26), cc * 0.8, cc * 1.35, bend=0.2)
+        n = 420; q = np.sqrt(r.random(n)) * R * 0.75; ph = r.uniform(0, 6.283, n); d = np.outer(np.cos(ph), a) + np.outer(np.sin(ph), b); X = c + ax * R * 1.55 + d * q[:, None]; cc = tones(r, n, '#8d3fa0', '#cf82d8'); blades(so, X, unit(ax + d * (q / R * 0.95)[:, None] + r.normal(0, 0.08, (n, 3))), d + z * 0.2, np.full(n, R * 1.15) * r.uniform(0.75, 1.1, n), np.full(n, R * 0.075), cc * 0.7, cc * 1.15, bend=0.1)
+    return so
+
+
+# ---------------------------------------------------------------------------------------------------------- ferns and shrubs
+PINNULE = leaf_shape([(0, 0.17), (0.2, 0.23), (0.6, 0.21), (0.88, 0.11), (1, 0.0)], nu=8, nv=5, fold=0.20, curl=0.10, petiole=0.0, veins=4, vein=0.10, tooth=0.10)
+
+
+def frond(seed, L=0.95, W=0.175, pairs=27, dark='#33601f', light='#7fa83e', gap=0.0105, stalk=0.06, rough=0.05, wide=1.0, peak=0.30, leaf=0.024):
+    """Twice-pinnate fern frond along +X."""
+    r = np.random.default_rng(seed); so = Soup(); up = np.array([0, 0, 1.0]); A = smooth_path([(0, 0, 0), (L * 0.4, 0.006, 0.01), (L * 0.8, -0.004, 0.005), (L, 0.0, 0)], 40); stick(so, A, 0.0038, 0.0010, hexlin('#8a8f4a'), 6)
+    for i in range(pairs):
+        t = i / (pairs - 1); s = L * (stalk + (0.985 - stalk) * (1 - (1 - t) ** 1.25)); q, T = along(A, np.array([s])); T = T[0]; k = np.interp(t, [0, peak * 0.5, peak, 0.6, 0.85, 1], [0.62, 0.90, 1.0, 0.80, 0.40, 0.05])
+        for sd in (-1, 1):
+            tone = r.uniform(0.84, 1.12); l = W * k * r.uniform(1 - rough, 1 + rough) + 0.006; a = math.radians(np.interp(t, [0, 0.5, 1], [84, 70, 42]) + r.normal(0, 2.5)); S = np.array([-T[1], T[0], 0]) * sd; d = unit(T * math.cos(a) + S * math.sin(a) + up * r.normal(0, 0.05)); P = [q[0] + T * (0.004 * sd)]
+            for j in range(10): P.append(P[-1] + unit(d + T * 0.45 * (j / 10) ** 1.5) * l / 10)
+            P = np.array(P); stick(so, P, 0.0014, 0.0005, hexlin('#7f9148'), 4); s2 = np.arange(gap * 0.4, l * 0.985, gap); B, D = along(P, s2); m = len(s2)
+            if not m: continue
+            u = s2 / l; pl = np.interp(u, [0, 0.12, 0.45, 0.8, 1], [0.85, 1, 0.92, 0.55, 0.22]) * min(leaf, 0.17 * l + 0.004)
+            for e in (-1, 1): S2 = np.cross(up, D) * e; c = tones(r, m, dark, light, var=0.09) * (0.66 + 0.50 * u[:, None]) * tone; put_leaves(so, PINNULE, B, unit(D * 0.42 + S2 * 0.95 + up * r.normal(0, 0.10, (m, 1))), unit(up + r.normal(0, 0.18, (m, 3))), pl * r.uniform(0.92, 1.08, m), c, wide=wide)
+    return so
+
+
+@sprite((0, -0.195, 0.98, 0.195), (900, 358))
+def fern_a(): return frond(2, pairs=21, dark='#2f581f', light='#749b40', leaf=0.0225, gap=0.0100)
+
+
+@sprite((0, -0.150, 0.84, 0.150), (760, 271))
+def fern_b(): return frond(5, L=0.82, W=0.135, pairs=19, dark='#416527', light='#8dab4c', gap=0.0110, stalk=0.10, rough=0.10, wide=0.95, peak=0.42, leaf=0.0200)
+
+
+HAZEL = dict(outline=[(0, 0.06), (0.06, 0.24), (0.25, 0.37), (0.55, 0.42), (0.80, 0.28), (0.94, 0.07), (1, 0)], wave=0.08, waves=7, veins=7, fold=0.22, petiole=0.10, tooth=0.05)
+
+
+@sprite((-0.06, -0.36, 0.72, 0.36), (548, 506))
+def hazel_a():
+    c = Twig(8, leaf_shape(**HAZEL), '#7a6a56'); r = c.r; G = ('#40682a', '#82a544'); A = c.branch((-0.02, 0, 0), 0.0, 0.64, bend=0.08, n=14, wob=0.06); stick(c.s, A, 0.005, 0.0018, c.wood); c.leaves(A, 0.050, 0.105, G, start=0.1, flat=0.30); k = 1
+    for t in np.linspace(0.04, 0.84, 11):
+        k = -k; q, T = along(A, np.array([t * plen(A)])); L = 0.34 * (1 - t) ** 0.5 * r.uniform(0.8, 1.12) + 0.06; B = c.branch(q[0], math.atan2(T[0][1], T[0][0]) + k * math.radians(r.normal(56 - 14 * t, 7)), L, bend=-k * r.uniform(0.1, 0.5), z=r.normal(0, 0.25)); stick(c.s, B, 0.0026, 0.0012, c.wood, 4); c.leaves(B, 0.046, 0.100, G, start=0.12, flat=0.35)
+    return c.s
+
+
+@sprite((0, -0.22, 0.62, 0.22), (460, 326))
+def juniper_a():                                                          # creeping mountain juniper
+    c = Conifer(77, needle=0.0165, width=0.0040, density=1250, dark='#35594a', light='#93b184', wood='#7d5b40', young=0.05, spread=1.4); c.spray(_axis(0.60, 0.01), 0.26, bare=0.0, node=0.085, angle=46, wood=0.004, layer=0.03, peak=0.34, rough=0.25, strong=0.2, twig=0.10, close=0.048); return c.s
+
+
+@sprite((-0.01, -0.32, 0.68, 0.32), (500, 464))
+def dry_a():                                                              # bare steppe shrub with a few curled leaves
+    r = np.random.default_rng(14); so = Soup(); c = Twig(15, leaf_shape(**OLIVE), '#8c7a62'); c.r = r; c.s = so; wood = ('#7f6d56', '#b3a084')
+    def grow(p, a, L, w, lev):
+        P = c.branch(p, a, L, bend=r.normal(0, 0.35), n=8, wob=0.22, z=r.normal(0, 0.35)); stick(so, P, w, w * 0.55, tones(r, 1, *wood)[0], 5 if lev > 1 else 4)
+        if lev:
+            for t in np.linspace(0.18, 0.96, 5 if lev > 1 else 4): q, T = along(P, np.array([t * plen(P)])); grow(q[0], math.atan2(T[0][1], T[0][0]) + r.choice([-1, 1]) * r.uniform(0.45, 0.95), L * r.uniform(0.42, 0.66) * (1.1 - 0.4 * t), w * 0.62, lev - 1)
+        else: c.leaves(P, 0.022, 0.026, ('#8b8450', '#b9aa74'), start=0.3, flat=0.9, angle=48, jitter=0.4, wide=1.6)
+    for a in (-0.42, 0.0, 0.40): grow((0, 0, 0), a, 0.36, 0.0050, 3)
+    return so
+
+
+RHODO = dict(outline=[(0, 0.02), (0.15, 0.09), (0.45, 0.155), (0.7, 0.14), (0.9, 0.06), (1, 0)], nu=20, veins=11, vein=0.10, fold=0.30, curl=0.42, petiole=0.10, vein_angle=0.35)
+
+
+@sprite((-0.20, -0.20, 0.20, 0.20), (420, 420))
+def rhodo_leaves():                                                       # whorl of leaves around a bud, seen from the tip
+    r = np.random.default_rng(19); so = Soup(); V, F, sh = leaf_shape(**RHODO); sh = np.where(np.abs(V[:, 1]) < 0.012, 1.55, sh); shape = (V, F, sh); up = np.array([0, 0, 1.0])
+    for ring, (n, L, tilt, z) in enumerate(((8, 0.185, 0.10, -0.03), (7, 0.160, 0.30, 0.0), (5, 0.110, 0.65, 0.015))):
+        ph = np.arange(n) / n * 2 * math.pi + ring * 0.5 + r.normal(0, 0.10, n); D = np.column_stack([np.cos(ph), np.sin(ph), np.full(n, tilt)]) + r.normal(0, 0.06, (n, 3)); put_leaves(so, shape, np.tile([0, 0, z], (n, 1)) + D * 0.012, unit(D), unit(up - D * tilt + r.normal(0, 0.18, (n, 3))), L * r.uniform(0.9, 1.05, n), tones(r, n, ('#2f5427', '#355c28', '#4a7431')[ring], ('#57853c', '#6a9a45', '#93b65a')[ring], var=0.08))
+    return so
+
+
+@sprite((-0.135, -0.135, 0.135, 0.135), (300, 300))
+def rhodo_bloom():                                                        # dome of open bells
+    r = np.random.default_rng(24); so = Soup(); up = np.array([0, 0, 1.0]); n = 19
+    for i in range(n):
+        u = (i + 0.5) / n; th = math.acos(1 - 0.95 * u); ph = i * 2.39996; d = np.array([math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)]); c = d * 0.082; d = unit(d + up * 0.25 + r.normal(0, 0.12, 3)); b1 = unit(np.cross(d, [0.2, 1, 0.1])); b2 = np.cross(d, b1); q = np.arange(5) * 1.25664 + r.uniform(0, 6); DD = np.outer(np.cos(q), b1) + np.outer(np.sin(q), b2)
+        put_leaves(so, ROUND, np.tile(c, (5, 1)), unit(DD * 0.95 + d * 0.30), unit(d - DD * 0.25), 0.041 * r.uniform(0.92, 1.05), tones(r, 5, '#a35fc0', '#d79be6', var=0.06), hexlin('#efc4f5'), wide=1.15); k = tones(r, 26, '#7a3a94', '#8d4aa8'); t = r.uniform(0.004, 0.018, 26); w = r.normal(0, 0.35, 26)
+        blades(so, c + d * 0.006 + (b1 * np.cos(q[0]) + b2 * np.sin(q[0]))[None] * t[:, None] + np.outer(w * 0.012, b2), np.tile(b1, (26, 1)), np.tile(d, (26, 1)), np.full(26, 0.003), np.full(26, 0.003), k, k)          # speckles
+        m = 7; e = unit(d + r.normal(0, 0.22, (m, 3))); blades(so, np.tile(c, (m, 1)), e, np.tile(b1, (m, 1)), np.full(m, 0.032), np.full(m, 0.0016), np.tile(hexlin('#e9c8f0'), (m, 1)), np.tile(hexlin('#6d4a2a'), (m, 1)))
+    return so
+
+
+@sprite((-0.07, -0.26, 0.62, 0.26), (490, 370))
+def ivy_a():                                                              # climbs along +X
+    a5 = [(0, 0.16), (0.05, 0.40), (0.14, 0.36), (0.24, 0.30), (0.36, 0.52), (0.46, 0.40), (0.62, 0.20), (0.82, 0.09), (1, 0)]; c = Twig(26, leaf_shape(a5, nu=26, nv=9, veins=3, vein=0.42, fold=0.10, curl=0.12, petiole=0.16, vein_angle=1.3), '#6f5a40'); r = c.r; G = ('#2f5426', '#5f8c3c')
+    for i, (y, a) in enumerate(((0.0, 0.0), (0.03, 0.42), (-0.03, -0.42), (0.05, 0.85), (-0.05, -0.85), (0.0, 0.2))):
+        A = c.branch((-0.02, y * 0.3, 0), a, 0.58 * (1 - 0.32 * abs(a)), bend=-a * 0.7, n=16, wob=0.18, z=0.02 * i); stick(c.s, A, 0.0035, 0.0012, c.wood, 5); c.leaves(A, 0.032, 0.092, G, start=0.02, angle=62, flat=0.28, jitter=0.18, taper=0.45)
+    return c.s
+
+
 def finish(a, gain=1.0, exposure=1.0, sharpen=1.0):
     """Premultiplied render -> straight alpha, brightness restored, firmer alpha."""
     a = unpremultiply(a); a[..., :3] *= exposure; a[..., 3] = np.clip((a[..., 3] - 0.5) * sharpen + 0.5, 0, 1) if sharpen != 1 else a[..., 3]
@@ -349,7 +593,7 @@ def make(name, samples=None, ss=2):
     f, rect, px, kw = SPRITES[name]; t = time.time(); bkit.reset(); so = f()
     n = sum(len(x) for x in so.F); so.V = [np.concatenate(so.V)]; V = so.V[0]; kw = dict(kw)
     if kw.pop('fit', True):                                                # nothing may touch the border of the picture (except the stalk at x = 0)
-        k = [(b - 0.012 * (rect[2] - rect[0])) / m for b, m in ((rect[2], V[:, 0].max()), (rect[3], V[:, 1].max()), (-rect[1], -V[:, 1].min())) if m > 1e-6 and b > 0]
+        k = [(b - 0.008 * (rect[2] - rect[0])) / m for b, m in ((rect[2], np.abs(V[:, 0]).max() if rect[0] < -0.1 else V[:, 0].max()), (rect[3], V[:, 1].max()), (-rect[1], -V[:, 1].min())) if m > 1e-6 and b > 0.05]        # upright plants may end below the ground line
         V[:, :2] *= [min(1, k[0]), min(1, *k[1:])]
     so.F, so.C = [np.concatenate(so.F)], [np.concatenate(so.C)]; so.obj(); post = kw.pop('post', {})
     a = finish(render_sprite(rect, px, samples=samples or kw.pop('samples', 24), ss=ss, **kw), **post)
@@ -367,7 +611,28 @@ ATLAS = {
                                     'snow_sprig': (640, 748, 384, 276), 'fir_dead': (0, 932, 636, 92)}),
     'LEAF_broad': ((1024, 1024), {'beech_a': (0, 0, 508, 508), 'beech_b': (512, 0, 512, 508), 'poplar_a': (0, 512, 560, 300), 'olive_a': (564, 512, 460, 440),
                                   'cypress_a': (0, 816, 560, 208)}),
+    'LEAF_grass': ((1024, 1024), {'grass_a': (508, 308), 'grass_dry_a': (508, 308), 'grass_b': (508, 387), 'grass_dry_b': (508, 413), 'reeds_a': (1024, 176)}),
+    'LEAF_flower': ((1024, 1024), {'flowers_yellow': (500, 472), 'flowers_white': (514, 409), 'flowers_purple': (430, 511), 'thistle_a': (290, 510)}),
+    'LEAF_shrub': ((1024, 1024), {'fern_a': (680, 270), 'fern_b': (560, 200), 'hazel_a': (370, 360), 'juniper_a': (310, 220), 'dry_a': (310, 288), 'rhodo_leaves': (300, 300), 'rhodo_bloom': (220, 220), 'ivy_a': (330, 268)}),
 }
+
+
+def arrange(size, items, pad=4):
+    """Skyline packing: { name: (w, h) } -> { name: (x, y, w, h) }. Tall pictures first, then other orders until all fit."""
+    W, H = size; r = np.random.default_rng(1); order = sorted(items, key=lambda k: (-items[k][1], -items[k][0], k))
+    for _ in range(4000):
+        sky = np.zeros(W + pad, int); out = {}
+        for k in order:
+            w, h = items[k]; x = min(range(0, W - w + 1, 2), key=lambda i: (sky[i:i + w].max(), i)); y = int(sky[x:x + w].max())
+            if y + h > H: break
+            out[k] = (x, y, w, h); sky[x:x + w + pad] = y + h + pad
+        if len(out) == len(items): return out
+        order = [order[i] for i in r.permutation(len(order))]
+    raise ValueError(f'these pictures do not fit into {size}: {items}')
+
+
+for _n, (_s, _p) in list(ATLAS.items()):
+    if len(next(iter(_p.values()))) == 2: ATLAS[_n] = (_s, arrange(_s, _p))
 _cache = {}
 
 
@@ -404,7 +669,7 @@ def grade(a, gain=(1, 1, 1), sat=1.0, clarity=0.0, radius=5, open_=0.0, open_rad
     a[..., :3] = c * np.array(gain); return a
 
 
-GRADE = {'LEAF_firsnow': dict(gain=(1.05, 1.05, 1.05), clarity=0.25, radius=6, open_=0.5), 'LEAF_broad': dict(gain=(1.15, 1.12, 1.1), clarity=0.35, radius=6, open_=0.3), 'LEAF_fir': dict(gain=(1.3, 1.3, 1.35), clarity=0.55, radius=6, open_=0.5)}
+GRADE = {'LEAF_shrub': dict(clarity=0.40, radius=5), 'LEAF_grass': dict(clarity=0.30, radius=4), 'LEAF_flower': dict(clarity=0.20, radius=4), 'LEAF_firsnow': dict(gain=(1.05, 1.05, 1.05), clarity=0.25, radius=6, open_=0.5), 'LEAF_broad': dict(gain=(1.15, 1.12, 1.1), clarity=0.35, radius=6, open_=0.3), 'LEAF_fir': dict(gain=(1.22, 1.26, 1.28), clarity=0.55, radius=6, open_=0.5)}
 QUALITY = {}
 
 

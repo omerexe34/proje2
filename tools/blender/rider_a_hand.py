@@ -135,7 +135,7 @@ class Hand:
         m = self.m; W = np.zeros((len(m.V), 16)); dig = m.key('dig').astype(int); X = m.V
         for f in range(4):
             p, D, _ = self.chain(f, self.OPEN[f]); s = (X - p[0]) @ D[0]; own = dig == f; w1 = step(-.007, .010, s) * np.where(own | (dig == 5), 1, 0)
-            near = np.exp(-((X[:, 1] - (p[0][1] + (X[:, 0] - p[0][0]) * D[0][1])) / .0085) ** 4) if True else 1; a = np.where(own, w1, w1 * near)
+            near = np.exp(-((X[:, 1] - (p[0][1] + (X[:, 0] - p[0][0]) * D[0][1])) / .0085) ** 4); a = np.where(own, w1, w1 * near)
             j2 = (X - p[1]) @ nrm(D[0] + D[1]); j3 = (X - p[2]) @ nrm(D[1] + D[2]); b2 = step(-.0055, .0055, j2) * own; b3 = step(-.0045, .0045, j3) * own; k = 1 + 3 * f; W[:, k] = a * (1 - b2); W[:, k + 1] = a * b2 * (1 - b3); W[:, k + 2] = a * b2 * b3
         T = self.THUMB_OPEN; own = dig == 4; d = [nrm(T[i + 1] - T[i]) for i in range(3)]; q = np.linalg.norm(X - (T[0] + T[1]) / 2, axis=1); a = np.where(own, 1, np.where((dig == 5) & (X[:, 1] < 0) & (X[:, 2] < .012), np.exp(-(np.maximum(q - .012, 0) / .014) ** 2) * .8, 0))
         b2 = step(-.007, .007, (X - T[1]) @ nrm(d[0] + d[1])) * own; b3 = step(-.0055, .0055, (X - T[2]) @ nrm(d[1] + d[2])) * own; W[:, 13] = a * (1 - b2); W[:, 14] = a * b2 * (1 - b3); W[:, 15] = a * b2 * b3
@@ -145,10 +145,24 @@ class Hand:
         """Moves the template with the finger rig, then wraps it back onto the hand of that pose, digit by digit."""
         W = self.weights(); X0 = self.m.V; rig = self.rig(ang, thumb); X = np.zeros_like(X0)
         for b, (R, p0, p1) in enumerate(rig): X += W[:, b:b + 1] * ((X0 - p0) @ R.T + p1)
-        dig = self.m.key('dig').astype(int); A = self.m.adjacency(); from scipy import sparse; A = sparse.diags(1 / np.asarray(A.sum(1)).ravel()) @ A; fix = np.zeros(len(X), bool); fix[self.cuffloop] = True
+        dig = self.m.key('dig').astype(int); A = self.m.adjacency(); from scipy import sparse; A = sparse.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; fix = np.zeros(len(X), bool); fix[self.cuffloop] = True
         for it in range(wrap + 1):
             if it: L = A @ X - X; Nn = vnormals(X, self.m.tris(X)[0]); L -= Nn * np.einsum('ij,ij->i', L, Nn)[:, None]; L[fix] = 0; X = X + .35 * L
             for _ in range(2):
                 for g in range(6):
                     i = np.where(dig == g)[0]; f = lambda P: self.solid(P, ang, thumb, only=g if g < 5 else None, grip=grip); d = ev(f, X[i]); gr = grad(f, X[i], 5e-4); X[i] -= gr * np.clip(d / np.maximum((gr * gr).sum(1), .2), -.004, .004)[:, None]
         return X
+
+    def seams(self):
+        """Edges along which the glove is sewn (and its UVs are cut): back / palm panels, thumb in two halves. Also returns the loose index loops used."""
+        r = self.ring; R = len(self.ROWS); a, b = self.TH, self.TH + 3; m = self.m; E = []; last = r[R]; dig, col, st = m.key('dig'), m.key('a'), m.key('s'); chain = lambda L: E.extend(zip(L[:-1], L[1:]))
+        chain([r[i][13] for i in range(R + 1)]); chain([r[i][29] for i in range(0, a + 1)]); chain([r[i][29] for i in range(b, R + 1)])
+        for f in range(4):
+            for c, root in ((4, self.webs[f + 1][0]), (11, self.webs[f][1] if f == 0 else self.webs[f][0])):
+                v = np.where((dig == f) & (col == c))[0]; chain([root] + list(v[np.argsort(st[v])]))
+            v = [np.where((dig == f) & (col == c))[0] for c in (4, 11)]; t = [q[np.argmax(st[q])] for q in v]; tip = np.where((dig == f) & (col == -1))[0]                  # across the finger tip: j4 → inner → inner → j11
+            chain([t[0], tip[1], tip[0], t[1]])
+        hole = [r[i][0] for i in range(a, b)] + [r[b][0], r[b][29], r[b][28]] + [r[i][27] for i in range(b, a, -1)] + [r[a][27], r[a][28], r[a][29]]; E.extend(zip(hole, hole[1:] + hole[:1])); t = []
+        for c in (4, 11): v = np.where((dig == 4) & (col == c))[0]; v = list(v[np.argsort(st[v])]); chain([hole[c]] + v); t.append(v[-1])
+        tip = np.where((dig == 4) & (col == -1))[0]; chain([t[0], tip[1], tip[0], t[1]])
+        return E

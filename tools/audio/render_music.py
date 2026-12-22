@@ -2,10 +2,12 @@
 
 Each track is composed and synthesised by tracks/<name>.py; this script mixes it to two loop stems, encodes
 assets/audio/<track>_a.mp3 / _b.mp3 with a wrapped lead-in and lead-out, and writes the loop points to assets/audio/music.json.
-A track takes 20-60 s on one core. Needs numpy, scipy and ffmpeg (libmp3lame).
+META of a track goes into the same file: bFloor = level of stem b at intensity 0, drops = [first bar, last bar] of the climaxes.
+The bar before each climax is written as a fill, so the game can jump there at any moment without losing the beat.
+A track takes 60-100 s on one core; two may run at the same time. Needs numpy, scipy and ffmpeg (libmp3lame).
 """
-import argparse, importlib, json, os, subprocess, sys, time
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'tracks'))
+import argparse, fcntl, importlib, json, os, subprocess, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.dont_write_bytecode = True; sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'tracks'))
 from dsp import *
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..')); OUT = os.path.join(ROOT, 'assets', 'audio')
@@ -48,12 +50,13 @@ def main():
         if not o.no_mp3 and not o.solo:
             os.makedirs(OUT, exist_ok=True)
             for s, x in (('a', a), ('b', b)): encode(x, f'{OUT}/{name}_{s}.mp3')
+            lock = open(os.path.join(HERE, 'render_music.py')); fcntl.flock(lock, fcntl.LOCK_EX)                       # two renders may finish together
             meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
             meta.update(version=1, start=PRE); tr = meta.setdefault('tracks', {})
             tr[name] = dict(title=song.title, a=f'{name}_a.mp3', b=f'{name}_b.mp3', start=PRE, length=song.sec, bpm=round(song.bpm, 4), beatsPerBar=song.bpb, bars=song.bars, key=song.key, **getattr(mod, 'META', {}))
             meta['tracks'] = {k: tr[k] for k in TRACKS if k in tr}
             with open(meta_path, 'w') as f: json.dump(meta, f, ensure_ascii=False, indent=1); f.write('\n')
-            print(f'  mp3 {os.path.getsize(f"{OUT}/{name}_a.mp3") / 1000:.0f} + {os.path.getsize(f"{OUT}/{name}_b.mp3") / 1000:.0f} kB')
+            lock.close(); print(f'  mp3 {os.path.getsize(f"{OUT}/{name}_a.mp3") / 1000:.0f} + {os.path.getsize(f"{OUT}/{name}_b.mp3") / 1000:.0f} kB')
         print(f'  total {time.time() - t:.0f} s')
 
 

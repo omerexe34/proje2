@@ -12,19 +12,35 @@ from instruments import body
 
 # ------------------------------------------------------------------ note text
 def mel(text, bpb, start=0.0, tr=0):
-    """'A4:1.5 C5:.5 | D5:2:m -:2' -> [(beat, dur, midi, flags)]. Every bar must add up to bpb beats."""
+    """'A4:1.5 C5:.5 | +:1 D5:1:m -:2' -> [(beat, dur, midi, flags)]. '-' is a rest, '+' ties: it holds the note before.
+    Every bar must add up to bpb beats."""
     out, t = [], start
     for b, bar in enumerate(x for x in text.replace('\n', ' ').split('|') if x.strip()):
         t0 = t
         for tok in bar.split():
             p = tok.split(':'); d = float(p[1]) if len(p) > 1 and p[1] else 1.0; f = p[2] if len(p) > 2 else ''
-            if p[0] != '-': out.append((t, d, note(p[0]) + tr, f))
+            if p[0] == '+': q = out[-1]; assert abs(q[0] + q[1] - t) < 1e-6, f'bar {b + 1}: nothing to tie'; out[-1] = (q[0], q[1] + d) + q[2:]
+            elif p[0] != '-': out.append((t, d, note(p[0]) + tr, f))
             t += d
         assert abs(t - t0 - bpb) < 1e-6, f'bar {b + 1} "{bar.strip()}" has {t - t0:g} beats, not {bpb}'
     return out
 
 
 def ch(text): return [note(x) for x in text.split()]
+
+
+def diatonic(notes, scale):
+    """Ornaments take their neighbour from the scale (pitch classes): m/n, u/w, t/T, r/R go up a whole or half tone, g/h down.
+    Where the scale has a gap of three semitones the ornament is left out."""
+    up, down = {'m': 'mn', 'n': 'mn', 'u': 'uw', 'w': 'uw', 't': 'tT', 'T': 'tT', 'r': 'rR', 'R': 'rR'}, {'g': 'gh', 'h': 'gh'}; out = []
+    for t, d, m, f in notes:
+        g = ''
+        for c in f:
+            if c in up or c in down:
+                q = up.get(c) or down[c]; k = 1 if c in up else -1; c = q[0] if (m + 2 * k) % 12 in scale and (m + k) % 12 not in scale else q[1] if (m + k) % 12 in scale else ''
+            g += c
+        out.append((t, d, m, g))
+    return out
 
 
 def grid(pat, step=.25):
@@ -63,14 +79,15 @@ class Channel:
 
 
 class Song:
-    def __init__(self, name, bpm, bpb, bars, swing=0.0, swing_unit=.25, key='', title='', seed=0):
+    def __init__(self, name, bpm, bpb, bars, swing=0.0, swing_unit=.25, key='', title='', seed=0, scale=''):
         self.name, self.bpb, self.bars, self.swing, self.swing_unit, self.key, self.title = name, bpb, bars, swing, swing_unit, key, title
         self.beats = bars * bpb; self.sec = round(self.beats * 60 / bpm, 2)          # multiples of 10 ms are whole samples at 32, 44.1 and 48 kHz
         self.spb = self.sec / self.beats; self.bpm = 60 / self.spb; self.L = int(round(self.sec * SR))
-        self.ch, self.log, self.kicks, self.sections, self.arr = {}, [], [], [], None
+        self.ch, self.log, self.kicks, self.sections, self.arr = {}, [], [], [], None; self.scale = {note(x + '4') % 12 for x in scale.split()}
         self.r = rng(name, seed); self.t0 = time.time()
 
     def channel(self, name, stem, loud, **kw): self.ch[name] = c = Channel(self, name, stem, loud, **kw); return c
+    def mel(self, text, **kw): n = mel(text, self.bpb, **kw); return diatonic(n, self.scale) if self.scale else n                       # melody with ornaments that fit the key
     def bar(self, b, beat=0.0): return (b - 1) * self.bpb + beat                      # bars count from 1
     def line(self): return np.zeros((2, self.L))
 
@@ -108,7 +125,7 @@ class Song:
         return g
 
     # -------------------------------------------------------------- mix-down
-    def mix(self, hall=None, room=None, glue=(-19, 1.8, .025, .22), target=-16.0, ceil=-2.2, tilt=(), sat=1.0, verbose=True, solo=None, keep=None):
+    def mix(self, hall=None, room=None, glue=(-19, 1.8, .025, .22), target=-16.0, ceil=-2.2, tilt=(), sat=1.0, wide=0.0, mono=110, verbose=True, solo=None, keep=None):
         L = self.L; st = {'a': np.zeros((2, L)), 'b': np.zeros((2, L))}; sends = {(s, k): np.zeros((2, L)) for s in 'ab' for k in ('hall', 'room')}; rep = []
         hall = hall if hall is not None else make_ir((2.2, 1.9, .9), seed=self.name + 'h', early=14)
         room = room if room is not None else make_ir((.45, .42, .3), pre=.004, seed=self.name + 'r', onset=.004, early=18, er_gain=.6, lo=200, hi=8000)
@@ -138,6 +155,7 @@ class Song:
                     if k == 'hall' and self.kicks: w = w * self.duck_curve(.25, .25)
                     st[s] += w
         a, b = (circ_filt(st[s], ('hp', 24, .7), *tilt) for s in 'ab')
+        a, b = (np.stack([x.mean(0) + q, x.mean(0) - q]) for x in (a, b) for q in [circ_filt((x[0] - x[1]) / 2, ('hp', mono, .7), ('hs', 500, .6, wide))])     # bass in the middle, the rest a little wider (dB)
         if sat:                                                                       # console-like saturation per stem, at a defined level
             k = undb(-14 - lufs(a + b)); a, b = soft(a * k, .55 * sat), soft(b * k, .55 * sat)
         if self.arr is not None: a, b = a * self.arr, b * self.arr                     # overall dynamics of the arrangement
@@ -145,7 +163,8 @@ class Song:
         th, ra, at, re = glue; side = circ_filt(m, ('hp', 90, .7)); g = circ_gain(lambda q: comp_gain(q, thresh=th, ratio=ra, att=at, rel=re), side); a, b = a * g, b * g
         for _ in range(2):
             k = undb(target - lufs(a + b)); a, b = a * k, b * k
-            lg = circ_gain(lambda q: limiter_gain(q, ceil), a + b); al, bl = a * lg, b * lg
+            hot = [a + b] + [x for x in (a, b) if np.abs(x).max() > undb(ceil - .7)]          # each stem alone keeps the ceiling too
+            lg = np.minimum.reduce([circ_gain(lambda q: limiter_gain(q, ceil), x) for x in hot]); al, bl = a * lg, b * lg
             if abs(lufs(al + bl) - target) < .1: break
             a, b = al, bl
         a, b = al, bl

@@ -237,15 +237,26 @@ def reese(m, dur, vel=.8, r=None, cut=520, rel=.05, move=.35, glide_from=None):
 # ================================================================== monophonic expressive lines (winds, bowed strings)
 class Line:
     """Collects the notes of a monophonic part and renders pitch, loudness and brightness curves for the whole phrase,
-    so that legato, slides, ornaments and vibrato are continuous like on a real instrument."""
+    so that legato, slides, ornaments and vibrato are continuous like on a real instrument.
+    Loudness has three layers: an arch over every phrase (notes between two breaths), a swell inside long notes and the
+    attack of each note (soft for winds, a bite for bows). Brightness follows loudness, so the tone opens and closes."""
     def __init__(self, n, seed=1):
         self.n, self.r, self.notes = n, rng('line', seed), []
 
     def add(self, t, dur, m, vel=.8, orn=None, slur=False, vib=1.0, scoop=None): self.notes.append((t, dur, m, vel, orn, slur, vib, scoop))
 
-    def curves(self, port=.05, attack=.03, release=.07, vib_rate=5.3, vib_cents=22, vib_delay=.22, scoop=-.6, dip=.75, tilt=.12, jitter=3.0, orn_t=.052):
+    def phrases(self, gap=.10):
+        """Position of every note inside its phrase: [(start, end)] per note."""
+        ns = sorted(self.notes); out, first = [None] * len(ns), 0
+        for i, q in enumerate(ns):
+            if i + 1 == len(ns) or ns[i + 1][0] - (q[0] + q[1]) > gap:
+                for k in range(first, i + 1): out[k] = (ns[first][0], q[0] + q[1])
+                first = i + 1
+        return out
+
+    def curves(self, port=.05, attack=.03, release=.07, vib_rate=5.3, vib_cents=22, vib_delay=.22, scoop=-.6, dip=.75, tilt=.12, jitter=3.0, orn_t=.052, arch=.22, swell=.30, bite=0.0, vib_am=.10, wobble=.045, soft=.014):
         n, r = self.n, self.r; st = np.full(n, np.nan); amp = np.zeros(n); vd = np.zeros(n); on = []
-        notes = sorted(self.notes); prev_end, prev_m = -9.0, None
+        notes = sorted(self.notes); ph = self.phrases(); prev_end, prev_m = -9.0, None
         for k, (t, dur, m, vel, orn, slur, vib, sc) in enumerate(notes):
             nxt = notes[k + 1] if k + 1 < len(notes) else None
             i0, i1 = max(0, smp(t)), min(n, smp(t + dur)); L = i1 - i0
@@ -254,7 +265,7 @@ class Line:
             u = np.arange(L) / SR; seg = np.full(L, float(m)); s0 = sc if sc is not None else scoop
             if leg:                                                     # glide from the previous note
                 g = port * (1.0 if not slur else 1.25) * (.8 + .4 * r.random()); x = np.clip(u / g, 0, 1); seg += (prev_m - m) * (1 - x * x * (3 - 2 * x))
-            elif s0: seg += s0 * np.exp(-u / .028)
+            elif s0: seg += s0 * r.uniform(.7, 1.3) * np.exp(-u / (.028 if sc is None else .055))
             if orn:
                 o = orn_t * (.9 + .2 * r.random())
                 pat = {'mord': [(0, 0), (o, 1), (2 * o, 0)], 'umord': [(0, 0), (o, 2), (2 * o, 0)], 'lmord': [(0, 0), (o, -1), (2 * o, 0)], 'lmord2': [(0, 0), (o, -2), (2 * o, 0)], 'grace': [(0, 1), (o * .8, 0)], 'grace2': [(0, 2), (o * .8, 0)], 'gracel': [(0, -2), (o * .8, 0)],
@@ -264,20 +275,24 @@ class Line:
                 c = np.interp(u, [p[0] for p in pat for _ in (0, 1)], [0] * (2 * len(pat))) * 0
                 for (ta, va), (tb, vb) in zip(pat, pat[1:]): x = np.clip((u - tb) / .012 + .5, 0, 1); c += (vb - va) * x * x * (3 - 2 * x)
                 seg += pat[0][1] + c
-            st[i0:i1] = seg
-            w = np.clip((u - vib_delay * (.8 + .5 * r.random())) / .22, 0, 1) * vib if dur > vib_delay * 1.4 else np.zeros(L); vd[i0:i1] = w
-            e = np.ones(L); na = max(2, smp(attack if not slur else attack * .6)); f0 = (dip if slur else dip * .55) if leg else 0.0
+            st[i0:i1] = seg; x = np.clip(u / max(dur, .05), 0, 1); long_ = np.clip((dur - .30) / .55, 0, 1)
+            if dur > vib_delay * 1.4: q = np.clip((u - vib_delay * r.uniform(.75, 1.35)) / (.20 + .35 * dur), 0, 1); vd[i0:i1] = q * vib * r.uniform(.8, 1.2)     # vibrato grows through the note
+            e = np.ones(L); na = max(2, smp(attack * r.uniform(.85, 1.2) * (.6 if slur else 1 + .8 * long_ * (not leg)))); f0 = (dip if slur else dip * .55) if leg else 0.0
             na = min(na, L); e[:na] = f0 + (1 - f0) * (.5 - .5 * np.cos(np.pi * np.arange(na) / na))
-            sw = 1 + tilt * np.sin(np.pi * np.clip(u / max(dur, .05), 0, 1)) - tilt * .8 * np.clip(u / max(dur, .05), 0, 1)
+            e *= 1 + tilt * np.sin(np.pi * x) - tilt * .8 * x
+            top = r.uniform(.38, .62); e *= 1 + swell * long_ * (np.where(x < top, np.sin(np.pi / 2 * x / top), np.cos(np.pi / 2 * (x - top) / (1 - top) * .86)) - .82) * 1.25        # a long note opens up and falls away again
+            if bite: e *= 1 + bite * (.4 if slur else 1) * np.exp(-u / .035)
             nl = nxt is not None and nxt[0] - (t + dur) < .035
             if not nl: q = min(L, smp(release)); e[-q:] *= .5 + .5 * np.cos(np.pi * np.arange(1, q + 1) / q)
-            amp[i0:i1] = vel * e * sw; on.append((i0, vel, leg, slur)); prev_end, prev_m = t + dur, m
+            pa, pb = ph[k]; z = np.clip((t + u - pa) / max(pb - pa, .8), 0, 1); e *= 1 - arch + arch * np.sin(np.pi * np.clip(.16 + .74 * z, 0, 1)) ** 1.2 * 1.25      # the breath of the phrase
+            amp[i0:i1] = vel * e; on.append((i0, vel, leg, slur)); prev_end, prev_m = t + dur, m
         idx = np.nonzero(~np.isnan(st))[0]
         if not len(idx): return np.full(n, 440.0), amp, amp, on
         st = np.interp(np.arange(n), idx, st[idx])
-        ph = TAU * phase(vib_rate * (1 + .05 * smooth_noise(n, .8, r)), n)
-        v = np.sin(ph) * vd; st += v * vib_cents / 100 + jitter / 100 * smooth_noise(n, 9, r) + jitter * .8 / 100 * smooth_noise(n, 1.1, r)
-        amp = amp * (1 + .06 * v) * (1 + .035 * smooth_noise(n, 7, r))
+        w = TAU * phase(vib_rate * (1 + .07 * smooth_noise(n, .8, r)) * (.94 + .10 * np.clip(vd, 0, 1)), n)
+        v = np.sin(w) * vd; st += v * vib_cents / 100 + jitter / 100 * smooth_noise(n, 9, r) + jitter * .8 / 100 * smooth_noise(n, 1.1, r)
+        q = smp(soft) | 1; h = np.hanning(q + 2)[1:-1]; amp = signal.fftconvolve(amp, h / h.sum(), 'same')                  # no steps in loudness where notes meet
+        amp = amp * (1 + vib_am * np.sin(w - .6) * vd) * (1 + wobble * smooth_noise(n, 7, r))
         return mtof(st), np.maximum(amp, 0), v, on
 
 
@@ -288,65 +303,92 @@ def _harm_db(points, K):
     return np.where(x <= len(p), p[np.minimum(x, len(p)) - 1], p[-1] + sl * np.log2(x / len(p)))
 
 
-def _render_harm(f0, amp, bright, K, table_fn, hop=256):
+def _render_harm(f0, amp, bright, K, table_fn, hop=256, live=0.0, r=None):
+    """Additive tone whose spectrum is a function of pitch and brightness. live: dB of slow, independent movement per
+    harmonic, which is what separates a blown or bowed tone from an organ."""
     n = len(f0); ci = np.arange(0, n + hop, hop); ci = np.minimum(ci, n - 1); A = np.empty((K, len(ci)))
-    A[:] = undb(table_fn(f0[ci], bright[ci], K)); A *= amp[ci]
+    d = table_fn(f0[ci], bright[ci], K)
+    if live: d = d + live * np.clip(.35 + .12 * np.arange(K), 0, 1)[:, None] * np.stack([smooth_noise(len(ci), 5.0, r, SR / hop) for _ in range(K)])
+    A[:] = undb(d); A *= amp[ci]
     return additive(f0, A, n)
 
 
-def clarinet(line, r=None, **kw):
-    """Turkish G-clarinet style lead: odd-harmonic low register, singing upper register, breath, wide vibrato, slides."""
-    r = r or rng('clar'); p = dict(port=.06, attack=.035, release=.08, vib_rate=5.2, vib_cents=26, vib_delay=.25, scoop=-.9, dip=.8); p.update(kw)
-    f0, amp, v, on = line.curves(**p); n = len(f0); b = np.clip(amp, 0, 1.1); K = 30
-    lo = _harm_db([0, -30, -4, -25, -10, -22, -15, -20, -20, -24, -25, -29], K); hi = _harm_db([0, -14, -10, -18, -19, -24, -27, -31, -34, -38], K); k = np.arange(1, K + 1)[:, None]
+def _lag(x, tau):
+    """Brightness trails loudness a little."""
+    return onepole(x, tau)
+
+
+def clarinet(line, r=None, growl=.0, **kw):
+    """Turkish G-clarinet style lead: odd-harmonic low register, singing upper register, audible breath, wide late vibrato, slides."""
+    r = r or rng('clar'); p = dict(port=.075, attack=.042, release=.10, vib_rate=5.0, vib_cents=34, vib_delay=.26, scoop=-1.1, dip=.72, arch=.34, swell=.48, vib_am=.15, jitter=4.0); p.update(kw)
+    f0, amp, v, on = line.curves(**p); n = len(f0); b = np.clip(_lag(amp, .018) * 1.06 - .04, 0, 1.15); K = 32
+    lo = _harm_db([0, -27, -3, -23, -8, -20, -12, -18, -17, -21, -21, -25], K); hi = _harm_db([0, -12, -8, -15, -17, -21, -24, -28, -31, -35], K); k = np.arange(1, K + 1)[:, None]
     def tab(f, br, K):
-        u = np.clip((ftom(f) - 61) / 12, 0, 1); base = lo[:, None] * (1 - u) + hi[:, None] * u; fk = k * f
-        return base - (1 - br) * 5.5 * np.log2(k) * .9 - 10 * np.log10(1 + (fk / 3800) ** 4)
-    y = _render_harm(f0, amp, b, K, tab)
-    ny = filt(r.standard_normal(n), ('bp', 1900, .5), ('hp', 500)) * (amp ** .8) * (1 + .6 * np.sin(TAU * phase(f0, n)))
-    puff = np.zeros(n)
+        u = np.clip((ftom(f) - 62) / 13, 0, 1); base = lo[:, None] * (1 - u) + hi[:, None] * u; fk = k * f
+        return base - (1 - br) * 9.0 * np.log2(k) - 10 * np.log10(1 + (fk / 4300) ** 4) + 3.5 * np.exp(-((np.log2(fk / 1450)) / .45) ** 2) + 2.5 * np.exp(-((np.log2(fk / 3000)) / .35) ** 2)
+    y = _render_harm(f0, amp, b, K, tab, live=2.2, r=r)
+    if growl: y = y * (1 + growl * np.sin(TAU * 27 * np.arange(n) / SR + 2 * smooth_noise(n, 3, r)) * np.clip(amp - .75, 0, 1) * 3)
+    w = r.standard_normal(n); ny = (filt(w, ('bp', 1900, .5), ('hp', 500)) + .5 * filt(w, ('bp', 5200, .6))) * (amp ** .6) * (1 + .5 * np.sin(TAU * phase(f0, n)))
+    puff = np.zeros(n); key = np.zeros(n)
     for i, vel, leg, slur in on:
-        if not leg: mixin(puff, filt(r.standard_normal(1800), ('bp', 1300, .6)) * expdec(1800, .035), i, vel * .5)
-    return filt(y + .030 * ny + .055 * puff, ('peak', 1500, 1.2, 2.5), ('hp', 120)) * .5
+        if not leg: mixin(puff, filt(r.standard_normal(2600), ('bp', 1500, .5)) * expdec(2600, .05) * np.minimum(1, np.arange(2600) / 260), i, vel * r.uniform(.5, 1))
+        else: mixin(key, modal([1150, 2300, 3700], [1, .6, .4], [.012, .008, .005], .02), i, .5 * r.uniform(.5, 1))
+    return filt(y + .036 * ny + .075 * puff + .010 * filt(key, ('hp', 900)), ('peak', 1500, 1.2, 1.5), ('hp', 120)) * .5
 
 
-def kemence(line, r=None, double=None, bow=.040, **kw):
-    """Black Sea fiddle: stick-slip saw through a small nasal body, bow scratch on every stroke, optional second string
-    (double = list of semitone offsets is handled by the caller through another Line)."""
-    r = r or rng('kem'); p = dict(port=.018, attack=.014, release=.045, vib_rate=6.1, vib_cents=16, vib_delay=.16, scoop=-.35, dip=.42, tilt=.18, jitter=5.0, orn_t=.040); p.update(kw)
-    f0, amp, v, on = line.curves(**p); n = len(f0); K = 34; k = np.arange(1, K + 1)[:, None]
-    def tab(f, br, K): return -20 * np.log10(k) * (.82 + .3 * (1 - br)) - 10 * np.log10(1 + (k * f / 6500) ** 3) + 0 * f
-    y = _render_harm(f0, amp, np.clip(amp, 0, 1), K, tab)
-    y = y * (1 + .05 * smooth_noise(n, 38, r))
+def kemence(line, r=None, double=None, bow=.055, **kw):
+    """Black Sea fiddle: stick-slip saw through a small nasal body, a bite of the bow on every stroke, scratch that follows
+    bow speed, slightly uneven pressure."""
+    r = r or rng('kem'); p = dict(port=.018, attack=.012, release=.045, vib_rate=6.1, vib_cents=18, vib_delay=.16, scoop=-.35, dip=.34, tilt=.10, jitter=6.0, orn_t=.040, arch=.18, swell=.30, bite=.38, vib_am=.12, wobble=.08, soft=.007); p.update(kw)
+    f0, amp, v, on = line.curves(**p); n = len(f0); K = 36; k = np.arange(1, K + 1)[:, None]; press = np.clip(_lag(amp, .010) * (1 + .10 * smooth_noise(n, 5, r)), 0, 1.25)
+    def tab(f, br, K): return -20 * np.log10(k) * (.76 + .52 * (1 - br)) - 10 * np.log10(1 + (k * f / 7200) ** 3) + 0 * f
+    y = _render_harm(f0, amp, press, K, tab, live=3.0, r=r)
+    y = y * (1 + .07 * smooth_noise(n, 38, r))
     sl = (phase(f0, n) % 1.0) ** 3                                       # noise bursts once per stick-slip cycle
     ny = filt(r.standard_normal(n), ('bp', 2600, .45)) * amp * (.35 + 1.3 * sl)
     scr = np.zeros(n)
     for i, vel, leg, slur in on:
-        if not slur: mixin(scr, filt(r.standard_normal(1500), ('bp', 2300, .6)) * expdec(1500, .03) * np.minimum(1, np.arange(1500) / 120), i, vel)
-    return conv(y + bow * ny * 2.2 + bow * 2.4 * scr, body('fiddle'))[:n] * .35
+        if not slur: q = smp(r.uniform(.03, .055)); mixin(scr, filt(r.standard_normal(q), ('bp', r.uniform(1900, 3100), .7)) * expdec(q, q / SR * .8) * np.minimum(1, np.arange(q) / 90), i, vel * r.uniform(.6, 1.2))
+    return conv(y + bow * ny * 2.2 + bow * 2.6 * scr, body('fiddle'))[:n] * .35
 
 
 def tulum(line, r=None, detune=5.0, **kw):
     """Black Sea bagpipe chanter pair: constant pressure, two reeds a few cents apart, strong formants."""
-    r = r or rng('tulum'); p = dict(port=.012, attack=.012, release=.04, vib_rate=5.5, vib_cents=6, vib_delay=.2, scoop=0, dip=.88, tilt=.0, jitter=2.5, orn_t=.034); p.update(kw)
-    f0, amp, v, on = line.curves(**p); n = len(f0); y = np.zeros(n); K = 26; k = np.arange(1, K + 1)[:, None]
+    r = r or rng('tulum'); p = dict(port=.012, attack=.012, release=.04, vib_rate=5.5, vib_cents=6, vib_delay=.2, scoop=0, dip=.80, tilt=.0, jitter=3.5, orn_t=.034, arch=.05, swell=.06, bite=.10, vib_am=.03, wobble=.05, soft=.007); p.update(kw)
+    f0, amp, v, on = line.curves(**p); n = len(f0); y = np.zeros(n); K = 28; k = np.arange(1, K + 1)[:, None]
     for d in (-detune / 2, detune / 2):
-        f = f0 * 2 ** ((d + 1.2 * smooth_noise(n, 1.5, r)) / 1200)
+        f = f0 * 2 ** ((d + 1.8 * smooth_noise(n, 1.5, r)) / 1200)
         def tab(f, br, K):
             fk = k * f
-            return -3.2 * np.log2(k) - 10 * np.log10(1 + (fk / 3300) ** 5) + 6 * np.exp(-((np.log2(fk / 1150)) / .38) ** 2) + 7 * np.exp(-((np.log2(fk / 2600)) / .28) ** 2) + np.where(k % 2 == 0, -2.0, 0)
-        y += _render_harm(f, amp, amp, K, tab)
+            return -3.0 * np.log2(k) - 10 * np.log10(1 + (fk / 3600) ** 5) + 6 * np.exp(-((np.log2(fk / 1150)) / .38) ** 2) + 7 * np.exp(-((np.log2(fk / 2600)) / .28) ** 2) + np.where(k % 2 == 0, -2.0, 0)
+        y += _render_harm(f, amp, amp, K, tab, live=1.6, r=r)
     ny = filt(r.standard_normal(n), ('bp', 3000, .6)) * amp
-    return filt(y * .5 + .02 * ny, ('hp', 170), ('peak', 420, 1, -3)) * .28
+    return filt(y * .5 + .03 * ny, ('hp', 170), ('peak', 420, 1, -3)) * .28
 
 
 def ney(line, r=None, **kw):
-    """End-blown reed flute: strong breath, soft second and third harmonics, slow swells."""
-    r = r or rng('ney'); p = dict(port=.09, attack=.09, release=.16, vib_rate=4.8, vib_cents=20, vib_delay=.35, scoop=-1.2, dip=.8, tilt=.25, jitter=5.0); p.update(kw)
-    f0, amp, v, on = line.curves(**p); n = len(f0); K = 12; k = np.arange(1, K + 1)[:, None]; h = _harm_db([0, -7, -13, -21, -25, -31, -36], K)[:, None]
-    y = _render_harm(f0, amp, np.clip(amp, 0, 1), K, lambda f, br, K: h - (1 - br) * 5 * np.log2(k) + 0 * f)
-    ny = r.standard_normal(n); b1 = tv_filter(ny, f0, 7.0, 'bp', 2, 128) * 2.2 + tv_filter(ny, f0 * 2, 6.0, 'bp', 2, 128) * 1.3 + filt(ny, ('bp', 3600, .5)) * .35
-    return filt(y + .16 * b1 * amp ** .7, ('hp', 160)) * .5
+    """End-blown reed flute: strong breath that arrives before the tone, soft second and third harmonics, slow swells."""
+    r = r or rng('ney'); p = dict(port=.09, attack=.11, release=.20, vib_rate=4.7, vib_cents=24, vib_delay=.38, scoop=-1.4, dip=.72, tilt=.16, jitter=6.0, arch=.30, swell=.55, vib_am=.22, wobble=.07); p.update(kw)
+    f0, amp, v, on = line.curves(**p); n = len(f0); K = 14; k = np.arange(1, K + 1)[:, None]; h = _harm_db([0, -6, -11, -18, -22, -28, -33], K)[:, None]
+    y = _render_harm(f0, amp, np.clip(_lag(amp, .03), 0, 1.1), K, lambda f, br, K: h - (1 - br) * 9 * np.log2(k) + 0 * f, live=2.4, r=r)
+    ny = r.standard_normal(n); air = np.maximum(amp, _lag(amp[::-1], .045)[::-1]) ** .65; b1 = tv_filter(ny, f0, 7.0, 'bp', 2, 128) * 2.2 + tv_filter(ny, f0 * 2, 6.0, 'bp', 2, 128) * 1.3 + filt(ny, ('bp', 3600, .5)) * .45 + filt(ny, ('bp', 7500, .7)) * .15
+    return filt(y + .17 * b1 * air, ('hp', 160)) * .5
+
+
+def violins(line, r=None, players=7, octave=0, **kw):
+    """The unison string section of Turkish radio orchestras: every player renders the phrase with his own timing,
+    vibrato and intonation. octave: that many extra players an octave below. Stereo."""
+    r = r or rng('violins'); n = line.n; out = np.zeros((2, n)); K = 30; k = np.arange(1, K + 1)[:, None]
+    p = dict(port=.085, attack=.060, release=.13, vib_rate=5.6, vib_cents=26, vib_delay=.16, scoop=-.5, dip=.62, tilt=.06, jitter=5.0, arch=.24, swell=.42, vib_am=.12, wobble=.06); p.update(kw)
+    for i in range(players + octave):
+        low = i >= players; l2 = Line(n, seed=('v', i, str(r.integers(1 << 30)))); late = r.normal(.004, .009); q = dict(p, vib_rate=p['vib_rate'] * r.uniform(.90, 1.10), vib_cents=p['vib_cents'] * r.uniform(.7, 1.3), attack=p['attack'] * r.uniform(.7, 1.4), port=p['port'] * r.uniform(.6, 1.4))
+        l2.notes = [(max(0, t + late + r.normal(0, .005)), d, m - (12 if low else 0), v, o, s, vb, sc) for t, d, m, v, o, s, vb, sc in line.notes]
+        f0, amp, v, on = l2.curves(**q); f0 = f0 * 2 ** (r.normal(0, 5.5) / 1200); br = np.clip(_lag(amp, .02), 0, 1.1); fm = r.uniform(.93, 1.07, 4)
+        def tab(f, b, K):
+            fk = k * f; return -20 * np.log10(k) * (.86 + .40 * (1 - b)) - 10 * np.log10(1 + (fk / 7500) ** 3) + 3 * np.exp(-((np.log2(fk / (480 * fm[0]))) / .3) ** 2) + 3.5 * np.exp(-((np.log2(fk / (1150 * fm[1]))) / .35) ** 2) - 3 * np.exp(-((np.log2(fk / (1700 * fm[2]))) / .25) ** 2) + 4.5 * np.exp(-((np.log2(fk / (2900 * fm[3]))) / .4) ** 2)
+        y = _render_harm(f0, amp, br, K, tab, live=2.0, r=r); y = y + .020 * filt(r.standard_normal(n), ('bp', 3200, .4)) * amp ** .7
+        x = np.clip(np.linspace(-.85, .85, players)[i] + r.normal(0, .08), -1, 1) if not low else r.uniform(-.3, .3); a = (x + 1) * np.pi / 4; dl = smp(.0004 * abs(x) + .0011 * r.random()); y = np.concatenate([np.zeros(dl), y])[:n]; out[0] += y * math.cos(a); out[1] += y * math.sin(a)
+    return filt(out / math.sqrt(players + octave), ('hp', 185), ('peak', 300, .8, -1.5)) * .5
 
 
 def lead_synth(line, r=None, kind='saw', cut=2600, res=1.1, cents=9, voices=3, noise=0, **kw):

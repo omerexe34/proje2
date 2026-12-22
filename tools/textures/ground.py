@@ -108,59 +108,61 @@ def leaf_mat(name, mask, veins=9):
 
 
 # ---------------------------------------------------------------- soil: packed trail dirt
+def collars(cv, xy, r, sink, reach=.6, top=.24):
+    """Ground that is pushed up around embedded stones."""
+    out = np.zeros((cv.n, cv.n), F)
+    for (x, y), r0, sk in zip(xy, r, sink):
+        ix, X, Y = cv.stamp(x, y, r0 * (1 + 2.6 * reach)); q = np.hypot(X, Y) / r0; out[ix] = np.maximum(out[ix], r0 * (.04 + top * sk) * np.exp(-(np.maximum(q - .85, 0) / reach) ** 2))
+    return out
+
+
+def power(rng, k, r0, r1, a, fuzz=.3):
+    """k stone radii, largest first: many small ones from r0 on, few large ones up to about r1."""
+    return np.sort(np.minimum(r0 * (1 - rng.random(k)) ** (-1 / a), r1 * (1 - fuzz * rng.random(k))))[::-1]
+
+
 def soil(draft=False, compose=False):
     size = tk.LIB['soil'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 11)
-    # ground shape: gentle bumps, clods, compacted smooth zones, dry cracks in places
-    lo = cv.spectral(1, 3.0, 4, 14); mid = cv.spectral(2, 2.4, 12, 70); fine = cv.spectral(3, 1.5, 60, 330)
-    packed = smooth(-.6, .9, cv.spectral(4, 3, 4, 12))                      # 1 = polished by tyres, 0 = loose
-    u, v = cv.warp(.010, .09, 5, 2); _, ec, idc = cv.worley(cv.jitter_points(64, 64, 14, 1.0), u, v)        # clods, about 3 cm
-    clod = smooth(0, .010, ec) * (.35 + .65 * np.random.default_rng(3).random(4096).astype(F)[idc]) * (1 - packed)
-    u, v = cv.warp(.016, .30, 6, 1); wx, wy = cv.band(8, .025) * F(.0011 / size), cv.band(9, .025) * F(.0011 / size)
-    _, e1, _ = cv.worley(cv.jitter_points(12, 12, 107, 1.0), u + wx, v + wy); _, e2, _ = cv.worley(cv.jitter_points(27, 27, 10, .95), u + wx, v + wy)
-    where = smooth(.0, 1.1, cv.spectral(11, 3, 3, 9) + packed * .9 - .35); thick = np.clip(1 + .55 * cv.band(12, .06), .25, 2)
-    crack = (1 - smooth(.0005, .0036, e1 / thick)) * where; crack2 = (1 - smooth(.0003, .0022, e2 / thick)) * smooth(.55, 1.0, where) * smooth(.2, 1.0, cv.spectral(13, 2.5, 4, 14)) * .7
-    cr = np.maximum(crack, crack2); H = lo * .0040 + mid * (.0026 - .0016 * packed) + clod * .0042 - (1 - smooth(0, .014, e1)) * where * .0010
-    detail = fine * (.0010 - .0006 * packed) - cr * .0042                   # added after the render, at full resolution
+    # hard-packed ground with shallow dents, broken open in places where crumbs, clods and small stones lie
+    a = cv.band(31, .42, 2.6) * .75 + cv.spectral(32, 1.7, 6, 130) * .55; b = cv.band(33, .20, 2.4) * .8 + cv.spectral(34, 1.6, 10, 160) * .5
+    crust = smooth(-.30, -.05, a); sheet = smooth(.45, .65, b) * smooth(.0, .3, a); H = cv.spectral(1, 3.0, 2, 7) * .0062 + crust * .0052 + sheet * .0032 + cv.spectral(2, 2.5, 8, 60) * (.0030 - .0014 * crust)
+    H = cv.at(H, *cv.warp(.004, .06, 35, 2)); H = cv.erode(H, 36, .060, .011, 9, soft=.004, keep=.5); crust = cv.erode(crust, 36, .060, .011, 9, soft=.004, keep=.5); worn = cv.blur(1 - crust, .010)
+    u, v = cv.warp(.030, .40, 10, 2); _, e1, _ = cv.worley(cv.jitter_points(7, 7, 107, .95), u, v); crack = (1 - smooth(.0004, .0034, e1 * np.clip(1 + .6 * cv.band(12, .06), .4, 3))) * smooth(.4, 1.5, cv.spectral(13, 2.4, 2, 9)) * crust
+    detail = cv.spectral(3, 1.4, 50, 330) * (.00034 + .00055 * worn) - crack * .0040          # added after the render, at full resolution
 
     def build():
-        P = Patch(size, N, 12 if draft else 6, margin=.12, ao=None, seed=11); rng = np.random.default_rng(11)
-        # stones sit in the dirt: raise a small collar around the bigger ones
-        ks = 2000; s = .0044 * (1 - rng.random(ks)) ** (-1 / 1.9); s = np.sort(np.clip(s, 0, .038 - .014 * rng.random(ks)))[::-1]; kb = int((s > .010).sum())
-        big = spread(size, rng, kb); sink = .08 + .42 * rng.random(kb); col = np.zeros((N, N), F)
-        for (x, y), r0, sk in zip(big, s[:kb], sink):
-            ix, X, Y = cv.stamp(x, y, r0 * 2.4); r = np.hypot(X, Y) / r0; col[ix] = np.maximum(col[ix], r0 * (.06 + .22 * sk) * np.exp(-(np.maximum(r - .85, 0) / .5) ** 2))
-        G = H + col; g = NK('soil'); P.ground(G, g.finish((0, 0, 0), None, (0, 0, 0), aux=(1, 1, 1)), n=512 if draft else 768)   # black = premultiplied edges
-        T = [pt.stone(i, 4, 10, 15, flat=.8, elong=1.1 + .1 * i, rough=.06) for i in range(7)] + [pt.pebble(i + 20, 3, .75, 1.1 + .12 * i, .2) for i in range(3)]; Ts = [pt.stone(i, 3, 10, 13, flat=.8, elong=1.1 + .1 * i, rough=.05) for i in range(6)]
-        grey = ['#93836f', '#a39480', '#7d705f', '#9a8264', '#b0a08a', '#76695b', '#8b6f55']
-        stones(P, G, 'big', T, big, s[:kb], sink, grey, 1); k = ks - kb; stones(P, G, 'small', Ts, place(size, rng, k), s[kb:], .15, grey + ['#8a6a4c', '#7c5b40'], 2, .6)
-        k = 8000; loose = np.exp(tk.resize(-packed * 1.4 + cv.spectral(21, 2.5, 5, 30) * .6, 256)); Tc = [pt.stone(i, 2, 9, 12, flat=.85) for i in range(6)]
-        stones(P, G, 'crumbs', Tc, place(size, rng, k, loose), .0021 + .0045 * rng.random(k) ** 2.2, .15, ['#7b5a3e', '#97724f', '#6b4c34', '#a07d5a', '#5e4431'], 3, .9, dust=0)
+        P = Patch(size, N, 12 if draft else 6, margin=.12, ao=None, seed=11); rng = np.random.default_rng(11); low = tk.resize(worn, 512)
+        ks = 2100; s = power(rng, ks, .0046, .046, 1.55, .35); kb = int((s > .016).sum()); lag = np.exp(1.2 * tk.resize(cv.spectral(8, 2, 3, 14), 512)) * (.3 + low); sink = .10 + .42 * rng.random(ks)
+        xy = np.concatenate([spread(size, rng, kb, .4 + low, tries=4), place(size, rng, ks - kb, lag)]); G = H + collars(cv, xy, s, sink); g = NK('soil'); P.ground(G, g.finish((0, 0, 0), None, (0, 0, 0), aux=(1, 1, 1)), n=512 if draft else 768)   # black = premultiplied edges
+        T = [pt.stone(i, 4, 10, 15, flat=.72, elong=1.1 + .1 * i, rough=.055) for i in range(8)] + [pt.pebble(i + 20, 3, .72, 1.1 + .12 * i, .2) for i in range(3)]; Ts = [pt.stone(i, 3, 10, 11, flat=.8, elong=1.1 + .1 * i, rough=.07) for i in range(6)]
+        grey = ['#93897a', '#a59a88', '#7f766a', '#9a8c74', '#b1a590', '#786f63', '#8d7b64', '#a08c70']; stones(P, G, 'stones', T, xy, s, sink, grey, 1, grain=(85, 280), bump=.0038, light=1.2, dark=.72, dust=1.0)
+        # clods and crumbs of the ground itself
+        dirt = ['#7e6047', '#947354', '#6c513b', '#a18262', '#5f4735']; k = 1500; stones(P, G, 'clods', Ts, place(size, rng, k, np.exp(3.2 * low - 1.0)), power(rng, k, .0050, .020, 2.2), .22, dirt, 2, .7, dust=.35, dust_h=.004, grain=(130, 420), bump=.0050, light=1.15, dark=.75)
+        k = 12000; Tc = [pt.stone(i, 2, 9, 12, flat=.85) for i in range(6)]; stones(P, G, 'crumbs', Tc, place(size, rng, k, np.exp(3.2 * low - 1.7 + .5 * tk.resize(cv.spectral(21, 2.0, 5, 40), 512))), .0018 + .0042 * rng.random(k) ** 2.4, .15, dirt, 3, .9, dust=0)
         # a few dry needles, twigs and bits of leaf
-        k = 260; xy = place(size, rng, k, np.exp(tk.resize(cv.spectral(22, 3, 4, 14), 256) * 1.1)); TN = needle_tubes(.085)
+        k = 210; xy = place(size, rng, k, np.exp(tk.resize(cv.spectral(22, 3, 4, 14), 256) * 1.1)); TN = needle_tubes(.085)
         P.scatter('needles', TN, dict(t=rng.integers(0, len(TN), k), p=np.column_stack([xy, P.height_at(xy, G) + .0014]), s=.012 + .010 * rng.random(k), R=tilt_to(up(rng, k, .1), rng.random(k) * 6.283),
-                                      col=pick(rng, ['#9c6a35', '#b28146', '#7a4d2a', '#c09a63'], k, .15)), plain('needle', (0, 1, 0)))
-        k = 16; xy = spread(size, rng, k); TW = [twig(rng) for _ in range(5)]
+                                      col=pick(rng, ['#9c6f3f', '#ad8350', '#7a4d2a', '#bb9966'], k, .15)), plain('needle', (0, 1, 0)))
+        k = 12; xy = spread(size, rng, k); TW = [twig(rng) for _ in range(5)]
         P.scatter('twigs', TW, dict(t=rng.integers(0, 5, k), p=np.column_stack([xy, P.height_at(xy, G) + .0025]), s=.025 + .045 * rng.random(k), R=tilt_to(up(rng, k, .06), rng.random(k) * 6.283),
                                     col=pick(rng, ['#6f5237', '#8a6c4a', '#59422f', '#9a8060'], k, .15)), plain('twig', (0, 1, 0)))
-        k = 9; xy = spread(size, rng, k); TL = [leaf(rng, 'beech') for _ in range(4)]
+        k = 7; xy = spread(size, rng, k); TL = [leaf(rng, 'beech') for _ in range(4)]
         P.scatter('leaves', TL, dict(t=rng.integers(0, 4, k), p=np.column_stack([xy, P.height_at(xy, G) + .002]), s=.018 + .010 * rng.random(k), R=tilt_to(up(rng, k, .12), rng.random(k) * 6.283),
-                                     col=pick(rng, ['#9a6a38', '#a9783f', '#7f5630'], k, .1)), leaf_mat('leaf', (0, 1, 0)))
+                                     col=pick(rng, ['#8f6a42', '#9a7748', '#7f5a38'], k, .1)), leaf_mat('leaf', (0, 1, 0)))
         return P.render('soil')
 
     o = cached('soil', compose, build); st, nd, is_soil = (sat(a) for a in (o['mask'][..., 0], o['mask'][..., 1], o['aux'][..., 0]))
     h = o['h'] + detail * is_soil; nm = tk.blend_normals(o['nor'], tk.flatten(cv.normal(detail), 1) * is_soil[..., None] + np.array([0, 0, 1], F) * (1 - is_soil[..., None]))
-    ao = cv.ao(h, .05, 14, 9); cav = np.clip(cv.cavity(cv.blur(h, .001), .015), -2.5, 2.5)
-    # dirt colour: warm brown, dusty where dry and high, dark where damp, in the cracks and dents, with mineral grit
+    ao = cv.ao(h, .05, 14, 9); cav = np.clip(cv.cavity(cv.blur(h, .001), .022), -2.5, 2.5); edge = np.clip(cv.cavity(H, .008), -3, 3)
+    # dirt colour: dusty and pale where trodden dry, darker and richer where broken open or damp, with mineral grit
     _, eg, idg = cv.worley(cv.jitter_points(330, 330, 33, 1.0), k=2); grit = np.random.default_rng(5).normal(size=330 * 330).astype(F)[idg] * smooth(0, .0016, eg)
-    tone = cv.spectral(30, 2.6, 4, 26) * .22 + cv.spectral(31, 1.9, 14, 160) * .46 + cav * .42 + (packed - .5) * .5 + grit * .34 + cv.spectral(34, 1.2, 60, 400) * .25
-    c = ramp(tone, [(-2.6, '#432c1e'), (-1.1, '#61442e'), (.0, '#7c5a3e'), (1.1, '#947250'), (2.6, '#b39370')])
-    red = smooth(-1, 1.6, cv.spectral(32, 2.6, 4, 14)); c = mix(c, c * np.array([1.06, .95, .85], F), red * .5); c = mix(c, lin('#38231a'), sat(cr * 1.1) * .62)
+    tone = (crust - .6) * .75 + sheet * .22 + edge * .26 + cav * .34 + grit * (.12 + .26 * worn) + cv.spectral(30, 2.0, 4, 200) * .42 + cv.spectral(37, 2.4, 2, 7) * .22
+    c = ramp(tone, [(-2.6, '#3f2e22'), (-1.2, '#5e4733'), (.0, '#7e6349'), (1.2, '#9a7e60'), (2.6, '#b89d7d')]); hue = cv.spectral(38, 2.2, 2, 20)
+    c = mix(c, c * (lin('#8a6040') / lin('#7e6349')), smooth(.1, 2.0, hue) * .55); c = mix(c, c * (lin('#7a6750') / lin('#7e6349')), smooth(.2, 2.0, -hue) * .6); c = mix(c, lin('#3a2a1f'), sat(crack) * .6)
     dirt = sat(1 - is_soil - st - nd); col = o['col'] * (1 - .75 * dirt / np.maximum(1 - is_soil, .02))[..., None] + c * (is_soil + .75 * dirt)[..., None]
-    rough = sat(.95 + .05 * (1 - packed) - st * .2 - packed * .06 + cr * .05)
-    tk.finish('soil', cv, h, col, rough, normal=tk.flatten(nm, .95), ao=ao, cavity=.6, sharpen=.2, evenness=(.06, .8))
+    rough = sat(.90 + .10 * worn - st * .14 + crack * .05); tk.finish('soil', cv, h, col, rough, normal=nm, ao=ao, cavity=.62, sharpen=.2, evenness=(.10, .6))
 
 
-# ---------------------------------------------------------------- forest floor: fir needles, moss, twigs, beech leaves
 def prism(path, radii):
     """Three-sided tapered needle, cheap enough for tens of thousands."""
     return pt.tube(path, radii, 3, False)
@@ -224,10 +226,10 @@ def forestfloor(draft=False, compose=False):
 
     o = cached('forestfloor', compose, build); litter, moss_c, is_soil = sat(o['mask'][..., 0]) + sat(o['mask'][..., 1]), sat(o['mask'][..., 2]), sat(o['aux'][..., 0]); h = o['h']
     ao = sat(cv.blur(o['ao'], .0016) * .55 + cv.ao(h, .05, 12, 7) * .45); humus = ramp(cv.spectral(30, 1.8, 10, 300), [(-2, '#2f2117'), (0, '#443122'), (2, '#5c4430')]) * mix(np.ones(3, F), np.array([.85, 1.1, .8], F), moss * .7)
-    col = (o['col'] + humus * is_soil[..., None]) * 1.16
+    col = (o['col'] + humus * is_soil[..., None]) * 1.34
     rough = sat(.96 - .10 * sat(o['mask'][..., 1]) - .02 * moss_c)
     nm = o['nor']; soft = tk.nrm(cv.blur(nm, .0035)); nm = tk.nrm(mix(nm, soft, sat(moss_c * .55 + .2)))
-    tk.finish('forestfloor', cv, h, col, rough, normal=tk.flatten(nm, .75), ao=ao, cavity=.72, sharpen=.2)
+    tk.finish('forestfloor', cv, h, col, rough, normal=tk.flatten(nm, .75), ao=ao ** .85, cavity=.68, sharpen=.2)
 
 
 # ---------------------------------------------------------------- grass: dense short mountain meadow
@@ -273,41 +275,45 @@ def grass(draft=False, compose=False):
         return P.render('grass')
 
     o = cached('grass', compose, build); is_soil, dry, blade, clv = sat(o['aux'][..., 0]), *(sat(o['mask'][..., i]) for i in range(3)); h = cv.blur(o['h'], .0012)
-    ao = (.22 + .78 * sat(cv.blur(o['ao'], .0018) * .6 + cv.ao(h, .06, 12, 7) * .4)) ** .8
+    ao = (.30 + .70 * sat(cv.blur(o['ao'], .0018) * .6 + cv.ao(h, .06, 12, 7) * .4)) ** .8
     col = o['col'] + ramp(cv.spectral(30, 1.8, 10, 300), [(-2, '#2c2415'), (0, '#3d321e'), (2, '#54452b')]) * is_soil[..., None]
     # light passes through real blades, so whole clumps must not shade like solid bumps: keep the blades, drop most of the clump slope
     nm = o['nor']; nm = tk.nrm(mix(nm, tk.nrm(cv.blur(nm, .0035)), .4)); wide = cv.blur(nm, .022); nm = nm - np.concatenate([wide[..., :2] * .78, wide[..., 2:] * 0], -1)
-    rough = sat(.84 + .12 * (1 - ao) + .08 * dry - .05 * clv); tk.finish('grass', cv, h, col, rough, normal=tk.flatten(tk.nrm(nm), .52), ao=ao, cavity=.80, sharpen=.15)
+    rough = sat(.84 + .12 * (1 - ao) + .08 * dry - .05 * clv); tk.finish('grass', cv, h, col, rough, normal=tk.flatten(tk.nrm(nm), .52), ao=ao, cavity=.76, sharpen=.15, hlo=1.5, hhi=98.5, evenness=(.026, .72))
 
 
-# ---------------------------------------------------------------- tuffsoil: pale Cappadocian tuff sand
+# ---------------------------------------------------------------- tuffsoil: pale, compacted Cappadocian tuff dust
 def tuffsoil(draft=False, compose=False):
     size = tk.LIB['tuffsoil'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 41)
-    ph, env = cv.waves(1, .15, .30, .15, .085); where = (.10 + .90 * smooth(-.5, 1.2, cv.spectral(2, 2.4, 3, 9))) * sat(env * 1.5); ph2, env2 = cv.waves(3, .062, .5, .30, .16)
-    rip = np.sin(ph + .5 * np.sin(ph)) * where; rip2 = np.sin(ph2) * sat(env2) * smooth(-.4, 1, cv.spectral(4, 2.2, 6, 24)) * (1 - .6 * where)
-    H = cv.spectral(5, 3, 4, 12) * .006 + rip * .0040 + rip2 * .0008 + cv.spectral(6, 2.4, 14, 90) * .0020; detail = cv.spectral(7, 1.1, 90, 420) * .00042
+    # a hard, trodden crust that has broken away in thin sheets; crumbs and gravel lie in the worn places
+    a = cv.band(31, .52, 2.6) * .75 + cv.spectral(32, 1.7, 8, 160) * .55; b = cv.band(33, .24, 2.4) * .8 + cv.spectral(34, 1.6, 14, 200) * .5
+    crust = smooth(-.22, -.08, a); sheet = smooth(.45, .60, b) * smooth(.05, .25, a); H = cv.spectral(5, 3.0, 2, 8) * .0060 + crust * .0050 + sheet * .0030 + cv.spectral(6, 2.6, 10, 60) * .0014
+    H = cv.at(H, *cv.warp(.004, .07, 35, 2)); H = cv.erode(H, 36, .07, .011, 9, soft=.004, keep=.5); crust = cv.erode(crust, 36, .07, .011, 9, soft=.004, keep=.5); worn = cv.blur(1 - crust, .012)
+    # hairline cracks in the crust
+    u, v = cv.warp(.030, .5, 10, 2); _, e1, _ = cv.worley(cv.jitter_points(8, 8, 11, .95), u, v); crack = (1 - smooth(.0004, .0032, e1 * np.clip(1 + .6 * cv.band(12, .07), .4, 3))) * smooth(.2, 1.3, cv.spectral(13, 2.4, 2, 9)) * crust
+    detail = cv.spectral(7, 1.2, 80, 420) * (.00026 + .00034 * worn) - crack * .0035
 
     def build():
-        P = Patch(size, N, 12 if draft else 5, margin=.12, ao=None, seed=41); rng = np.random.default_rng(41)
-        ks = 760; big = spread(size, rng, ks, np.exp(tk.resize(-rip * .5 + .4 * cv.spectral(8, 2, 5, 20), 256))); s = .0070 + .024 * rng.random(ks) ** 3.4; sink = .05 + .40 * rng.random(ks); col = np.zeros((N, N), F)
-        for (x, y), r0, sk in zip(big, s, sink):
-            ix, X, Y = cv.stamp(x, y, r0 * 2.6); r = np.hypot(X, Y) / r0; col[ix] = np.maximum(col[ix], r0 * (.04 + .20 * sk) * np.exp(-(np.maximum(r - .85, 0) / .6) ** 2))
-        G = H + col; g = NK('sand'); P.ground(G, g.finish((0, 0, 0), None, (0, 0, 0), aux=(1, 1, 1)), n=512 if draft else 768)
-        pal = ['#e3cdaa', '#d6b98f', '#cfa983', '#e9d8bd', '#c79f7c', '#d8b49a', '#b99a78', '#c98f73']; dark = ['#8a7565', '#6f625a', '#9b8574']
-        T = [pt.pebble(i, 3, .7, 1.1 + .12 * i, .28) for i in range(5)] + [pt.stone(i + 9, 4, 10, 9, flat=.75, elong=1.15 + .08 * i, rough=.08) for i in range(5)]; Ts = [pt.stone(i, 2, 9, 10, flat=.8, elong=1.2) for i in range(7)]
-        stones(P, G, 'pumice', T, big, s, sink, pal + pal + dark, 1, grain=(110, 300), bump=.0045, light=1.12, dark=.78, speck=.62, dust=.8)
-        # fine gravel collects in the troughs
-        trough = np.exp(tk.resize(-rip * 1.25 + .8 * cv.spectral(9, 1.8, 6, 40), 512)); k = 12000
-        stones(P, G, 'fine', Ts, place(size, rng, k, trough), .0028 + .0062 * rng.random(k) ** 2.4, .15, pal + pal + dark, 2, .8, dust=.2, dust_h=.002, light=1.1, dark=.8)
+        P = Patch(size, N, 12 if draft else 5, margin=.12, ao=None, seed=41); rng = np.random.default_rng(41); low = tk.resize(worn, 512)
+        ks = 1800; s = power(rng, ks, .0068, .050, 1.65); kb = int((s > .020).sum()); lag = np.exp(1.3 * tk.resize(cv.spectral(8, 2, 3, 14), 512)) * (.3 + low)
+        big = np.concatenate([spread(size, rng, kb, .4 + low, tries=4), place(size, rng, ks - kb, lag)]); sink = .05 + .45 * rng.random(ks)
+        G = H + collars(cv, big, s, sink); g = NK('dust'); P.ground(G, g.finish((0, 0, 0), None, (0, 0, 0), aux=(1, 1, 1)), n=512 if draft else 768)
+        pale = ['#e6d7bd', '#dcc7a6', '#d2b792', '#ece1cd', '#d9c0a0', '#cdb08c']; dark = ['#a3927f', '#94857a', '#b39a80', '#a98f7a', '#85776c', '#9d8c7c']
+        T = [pt.stone(i + 9, 4, 10, 14, flat=.70, elong=1.10 + .07 * i, rough=.055) for i in range(8)] + [pt.pebble(i, 3, .7, 1.1 + .12 * i, .22) for i in range(3)]; Ts = [pt.stone(i, 2, 9, 12, flat=.72, elong=1.2 + .06 * i) for i in range(8)]
+        stones(P, G, 'stones', T, big, s, sink, pale * 3 + dark, 1, grain=(95, 300), bump=.0040, light=1.14, dark=.76, speck=.62, dust=.75)
+        # flat chips of the crust, then fine gravel, mostly in the worn places
+        k = 3800; stones(P, G, 'chips', Ts, place(size, rng, k, np.exp(3.0 * low - 1.2)), .0042 + .0110 * rng.random(k) ** 2.2, .12, pale, 3, .35, dust=.35, dust_h=.003, light=1.10, dark=.82)
+        k = 17000; stones(P, G, 'fine', Ts, place(size, rng, k, np.exp(3.4 * low - 1.7 + .5 * tk.resize(cv.spectral(9, 1.8, 6, 40), 512))), .0022 + .0050 * rng.random(k) ** 2.6, .15, pale * 2 + dark, 2, .8, dust=.2, dust_h=.002, light=1.1, dark=.8)
         return P.render('tuffsoil')
 
     o = cached('tuffsoil', compose, build); st, is_soil = sat(o['mask'][..., 0]), sat(o['aux'][..., 0]); h = o['h'] + detail * is_soil
-    nm = tk.blend_normals(o['nor'], cv.normal(detail) * is_soil[..., None] + np.array([0, 0, 1], F) * (1 - is_soil[..., None])); ao = cv.ao(h, .06, 14, 9); cav = np.clip(cv.cavity(cv.blur(h, .0012), .03), -2.5, 2.5)
-    _, eg, idg = cv.worley(cv.jitter_points(360, 360, 33, 1.0), k=2); grain = np.random.default_rng(5).normal(size=360 * 360).astype(F)[idg] * smooth(0, .0022, eg)
-    tone = rip * .40 + cav * .36 + grain * .42 + cv.spectral(30, 1.8, 12, 200) * .36 + cv.spectral(31, 2.2, 5, 18) * .22
-    c = ramp(tone, [(-2.4, '#a98259'), (-1.1, '#c29d72'), (0, '#d6b68b'), (1.1, '#e3c9a2'), (2.4, '#efdcbd')]); rose = smooth(-.3, 1.8, cv.spectral(32, 2.2, 5, 20)); c = mix(c, c * np.array([1.02, .90, .84], F), rose * .8)
-    dirt = sat(1 - is_soil - st); col = o['col'] * (1 - .8 * dirt / np.maximum(1 - is_soil, .02))[..., None] + c * (is_soil + .8 * dirt)[..., None]
-    rough = sat(.97 - .10 * st + .03 * cav); tk.finish('tuffsoil', cv, h, col, rough, normal=nm, ao=ao, cavity=.45, sharpen=.2)
+    nm = tk.blend_normals(o['nor'], cv.normal(detail) * is_soil[..., None] + np.array([0, 0, 1], F) * (1 - is_soil[..., None])); ao = cv.ao(h, .06, 14, 9); cav = np.clip(cv.cavity(cv.blur(h, .0012), .03), -2.5, 2.5); edge = np.clip(cv.cavity(H, .008), -3, 3)
+    _, eg, idg = cv.worley(cv.jitter_points(400, 400, 33, 1.0), k=2); grain = np.random.default_rng(5).normal(size=400 * 400).astype(F)[idg] * smooth(0, .0020, eg)
+    # colour: the trodden crust is smooth and pale, fresh breaks are lighter still, the loose places greyer and a little darker
+    tone = (crust - .6) * .42 + sheet * .18 + edge * .24 + cav * .26 + grain * (.12 + .38 * worn) + cv.spectral(30, 1.8, 6, 200) * .36 + cv.spectral(37, 2.2, 2, 9) * .34
+    c = ramp(tone, [(-2.4, '#a58b6b'), (-1.1, '#bfa582'), (0, '#d4bd9b'), (1.1, '#e2cfb2'), (2.4, '#eee1cb')]); hue = cv.spectral(38, 2.2, 2, 24); c = mix(c, c * (lin('#d9b697') / lin('#d6bf9e')), smooth(.2, 2.0, hue) * .50); c = mix(c, c * (lin('#d8c092') / lin('#d6bf9e')), smooth(.2, 2.0, -hue) * .45)
+    c = mix(c, lin('#957a5c'), sat(crack) * .6); dirt = sat(1 - is_soil - st); col = o['col'] * (1 - .8 * dirt / np.maximum(1 - is_soil, .02))[..., None] + c * (is_soil + .8 * dirt)[..., None]
+    rough = sat(.93 + .06 * worn - .08 * st + .02 * cav); tk.finish('tuffsoil', cv, h, col, rough, normal=nm, ao=ao, cavity=.55, sharpen=.2, evenness=(.10, .6))
 
 
 # ---------------------------------------------------------------- gravel: angular scree

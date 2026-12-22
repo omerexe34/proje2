@@ -93,6 +93,14 @@ class FullFace:
         for q in self.SLOTS: o = np.maximum(o, -poly2(x, ay, q))
         return extrude(o * .8, np.abs(z - h) / np.sqrt(1 + gx * gx + gy * gy), .0016, .0012)
 
+    def peak_mesh(self):
+        """The same peak as a clean game mesh: edges follow the outline, the slots and the ridge."""
+        from rider_a_gear import plate
+        def sides(x, y):
+            e, ay = .001, np.abs(y); h = self.peak_height(x, ay); gx = (self.peak_height(x + e, ay) - h) / e; gy = (self.peak_height(x, ay + e) - h) / e; t = .0016 * np.sqrt(1 + gx * gx + gy * gy); return h + t, h - t
+        r = lambda x: .0135 - .035 * (x - .10); xs = np.linspace(.0965, .2065, 9); lines = [np.stack([xs, sg * (r(xs) + o)], 1) for sg in (1, -1) for o in (-.0016, .0034)]; sl = [resample(q, 16) for q in self.SLOTS]
+        return plate(resample(self.PEAK, 60), sl + [q[::-1] * [1, -1] for q in sl], lines, sides, .021)
+
     def screws(self, P):
         """Peak bolts at the temples."""
         Q = P.copy(); Q[:, 1] = np.abs(Q[:, 1]); n = nrm(V(.06, 1, .42)); q = Q - V(.0605, .1155, .0640).astype(F32); t = q @ n.astype(F32); r = np.sqrt(np.maximum((q * q).sum(1) - t * t, 0)); a = np.arctan2(q[:, 0], q[:, 2])
@@ -100,13 +108,14 @@ class FullFace:
 
     # ---- black inside: liner, face, neck roll ------------------------------------------------------------------------------
     def liner(self, P):
-        v = self.volume(P) + self.THICK + .0014; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
+        v = self.volume(P) + self.THICK - .0010; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
         d = smax(v, -np.maximum(port, -face), .004); d = smax(d, -(self.rimz(P) - .0030), .006)
+        d = smax(d, -np.maximum(poly2(P[:, 1], P[:, 2], self.MOUTH) - .0025, .146 - P[:, 0]), .003)                                                     # depth behind the mouth vent
         roll = Sweep([(-.052, .066, -.110), (-.080, .036, -.100), (-.088, 0, -.097), (-.080, -.036, -.100), (-.052, -.066, -.110)], V(0, 0, -1), np.full((5, 4), .0145), 30)(P); return smin(d, roll, .010)
 
     def grille(self, P):
         """Honeycomb-like bars of the mouth vent."""
-        x, y, z = P.T; f = .1530 - 2.4 * y * y - .5 * np.maximum(-.083 - z, 0); m = poly2(y, z, self.MOUTH) - .004; d = np.full(len(P), 1., F32); q = x - f
+        x, y, z = P.T; m = np.maximum(poly2(y, z, self.MOUTH) - .004, .12 - x); d = np.full(len(P), 1., F32); q = self.volume(P) + .0042                # just below the skin
         for k in (-.0115, 0, .0115): d = np.minimum(d, np.sqrt(q ** 2 + (z + .0785 - k) ** 2) - .0019)
         u = (y + .5 * (z + .0785)) / .0125; u = (u - np.round(u)) * .0125 * .9; d = np.minimum(d, np.sqrt(q ** 2 + u ** 2) - .0016); return np.maximum(d, m)
 

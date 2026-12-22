@@ -27,7 +27,7 @@ class Q:
 
 def mix(a, b, t):
     t = np.clip(np.asarray(t, np.float32), 0, 1); a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
-    if t.ndim == 1 and (a.ndim == 2 or b.ndim == 2 or a.shape == (3,) or b.shape == (3,)): t = t[:, None]
+    if t.ndim == 1 and (a.ndim == 2 or b.ndim == 2 or b.shape == (3,) or (a.shape == (3,) and (b.ndim or len(t) != 3))): t = t[:, None]      # (3 points, number) is a field, not a colour
     return a + (b - a) * t
 
 

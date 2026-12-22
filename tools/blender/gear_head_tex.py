@@ -148,6 +148,12 @@ class Paint:
         return normal_map(self.h, mm_per_px, strength, wrap=False)
 
 
+def hexdist(a, b, p):
+    """Distance to the walls of a honeycomb (0 on a wall, p / 2 in the middle of a cell); p = cell width across flats."""
+    r = np.array([1.0, math.sqrt(3)]) * p; h = r / 2; q = np.stack([a, b], -1); u = (q % r) - h; v = ((q - h) % r) - h; g = np.where((np.sum(u * u, -1) < np.sum(v * v, -1))[..., None], u, v); g = np.abs(g)
+    return p / 2 - np.maximum(g[..., 0], g[..., 0] * 0.5 + g[..., 1] * math.sqrt(3) / 2)
+
+
 def preview_colours(mask, cols):
     """The mask as the engine would colour it (for checking atlases)."""
     c = [np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]) for h in cols]; o = np.broadcast_to(c[0], mask.shape).copy()

@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-OUT = os.path.join(ROOT, 'assets', 'textures')
+OUT = os.environ.get('TEX_OUT', os.path.join(ROOT, 'assets', 'textures'))         # TEX_OUT=<dir>: write drafts somewhere else
 SCRATCH = os.environ.get('TEX_SCRATCH', '/tmp/claude-0/s/937855865124/scratchpad/textures')
 WORKERS = int(os.environ.get('TEX_THREADS', '2'))
 F = np.float32
@@ -23,8 +23,10 @@ LIB = dict(soil=(2.0, 1.0), forestfloor=(2.5, 1.0), grass=(2.5, 1.0), tuffsoil=(
            gravel=(2.5, 1.0), snow=(3.0, .75), ice=(3.0, .25), cobble=(2.0, .85), stonewall=(2.0, .95), planks=(2.0, .85),
            bark=(1.0, 1.0), rooftile=(2.0, .85), plaster=(2.0, .95), metal=(1.0, .45))
 
-# WebP quality of the colour, normal and AO/roughness/height maps; chosen so that the whole set stays under 9 MB
-Q = dict(default=(80, 88, 82))
+# WebP quality of the colour, normal and AO/roughness/height maps, and a low-pass (sigma in pixels) for the normals; chosen so that
+# the whole set stays under 9 MB. Grain at the size of one pixel only costs bytes (WebP halves the chroma anyway) and shimmers in motion.
+Q = dict(default=(85, 87, 80, .40), soil=(84, 85, 80, .50), stonewall=(85, 85, 80, .50), bark=(85, 85, 80, .50), gravel=(83, 85, 80, .50),
+         forestfloor=(82, 86, 80, .35), grass=(82, 86, 80, .35), snow=(90, 91, 88, .30), ice=(88, 91, 86, .30), metal=(90, 92, 88, .25), plaster=(88, 88, 88, .40), tuffrock=(85, 87, 93, .40))
 
 
 # ---------------------------------------------------------------- small maths
@@ -177,7 +179,7 @@ class Canvas:
     def facets(s, pts, tilt, offset, soft, seed, u=None, v=None, k=4, ax=1.0, ay=1.0, rot=0.0, lean=(0, 0)):
         """Broken-stone relief: every cell is its own tilted plane (slope ~ tilt, height ~ offset m); borders blend over ~soft m.
         Returns (height, edge distance, id of the nearest cell)."""
-        rng = np.random.default_rng(s.sd(seed)); m = len(pts); P = np.column_stack([rng.normal(size=(m, 2)) * tilt + np.array(lean), rng.normal(size=m) * offset]).astype(F)
+        rng = np.random.default_rng(s.sd(seed)); m = len(pts); P = np.column_stack([np.clip(rng.normal(size=(m, 2)), -1.4, 1.4) * tilt + np.array(lean), rng.normal(size=m) * offset]).astype(F)
         D, i, dx, dy = s.cells(pts, u, v, k, ax, ay, rot); w = np.exp(-(D - D[..., :1]) / F(soft)); w /= w.sum(-1, keepdims=True)
         h = ((P[i, 0] * dx + P[i, 1] * dy + P[i, 2]) * w).sum(-1); return h.astype(F), (D[..., 1] - D[..., 0]) * .5, i[..., 0]
 
@@ -226,6 +228,39 @@ class Canvas:
         jx = np.arange(c - r, c + r + 1); jy = np.arange(d - r, d + r + 1)
         X = ((jx + .5) * s.px - cx).astype(F); Y = (s.size - (jy + .5) * s.px - cy).astype(F)
         return np.ix_(jy % s.n, jx % s.n), np.repeat(X[None, :], len(jy), 0), np.repeat(Y[:, None], len(jx), 1)
+
+    def chisel(s, H, chips, warp=None, ids=None, start=1):
+        """Breaks flakes off a height field, one after the other: every chip is a notch bounded by planes (a floor that runs out to the
+        surface, a steep riser and two steep ends), so facets are flat and edges stay crisp, as in fractured stone.
+        chips: dict of arrays (k,): x, y (m), dir (rad, downhill side of the riser), w (length of the floor, m), l (length of the riser, m),
+        d (depth, m), tilt (sideways slope of the floor), steep (slope of the riser), side (slope of the ends), skew (lean of the ends).
+        warp: optional pair of images (m) that make the broken edges uneven. ids: int image that receives start + chip number.
+        Changes H (and ids) in place."""
+        k = len(chips['x']); C = [np.asarray(chips[q], float) for q in ('x', 'y', 'dir', 'w', 'l', 'd', 'tilt', 'steep', 'side', 'skew')]
+        for i in range(k):
+            cx, cy, th, w, l, d, tilt, steep, side, skew = (float(c[i]) for c in C); half = min(max(w * .75, l * .6) + s.px * 3, s.size * .49); c, q = math.cos(th), math.sin(th); z = None
+            while True:                                          # grow the window until the notch closes inside it
+                ix, X, Y = s.stamp(cx, cy, half); W = H[ix]; m = W.shape[0] // 2
+                if z is None: r = max(1, int(min(w, l) * .25 / s.px)); z = float(np.median(W[max(0, m - r):m + r + 1, max(0, m - r):m + r + 1])) - d
+                if warp is not None: X = X + warp[0][ix]; Y = Y + warp[1][ix]
+                x = X * F(c) + Y * F(q) + F(w * .35); y = Y * F(c) - X * F(q)          # the middle of the notch lies on the given point
+                e = np.abs(y - F(skew) * x) - F(l * .5); far = np.maximum(np.maximum(x - F(w), -x), e)
+                N = F(z) + np.maximum(np.maximum(F(d / w) * x + F(tilt) * y, F(-steep) * x), F(side) * e + F(d * .15)) + np.maximum(far, 0) ** 2 * F(4 / w)
+                hit = N < W
+                if half >= s.size * .489 or not (hit[0].any() or hit[-1].any() or hit[:, 0].any() or hit[:, -1].any()): break
+                half = min(half * 1.5, s.size * .49)
+            H[ix] = np.where(hit, N, W)
+            if ids is not None: ids[ix] = np.where(hit, start + i, ids[ix])
+        return H
+
+    def erode(s, H, seed, wl, amp, steps=10, width=1.4, soft=.004, keep=.2):
+        """Weathering (a slope blur): drags the height field amp metres along the slope of a noise with features of wl metres and keeps
+        the lowest value met on the way. Edges crumble into chips of about that size, flat areas stay flat. A share `keep` of a
+        slightly blurred copy (soft, m) takes away the hard rims."""
+        n = s.band(seed, wl, width); gx, gy = s.grad(n); r = np.sqrt(gx * gx + gy * gy) + 1e-9; g = np.minimum(r / F(np.sqrt((r * r).mean())), 1.6) / r; m = s.band(seed + 700, wl * 1.7, width)
+        gx, gy = gx * g, gy * g; gx, gy = gx + gy * m * F(.35), gy - gx * m * F(.35); out = H          # a little swirl, or single points of the rim would be drilled out
+        for i in range(1, steps + 1): a = F(amp * i / steps / s.size); out = np.minimum(out, s.at(H, s.u + gx * a, s.v + gy * a))
+        return out * F(1 - keep) + s.blur(out, soft) * F(keep)
 
     def polylines(s, lines, width_max):
         """Distance (m) to a set of polylines, each (k,2) or (k,3 = x, y, w) in metres (may leave the tile, wraps).
@@ -286,14 +321,14 @@ def even(cv, color, r, amount):
 def finish(name, cv, height, color, rough, normal=None, ao=None, nstrength=1.0, ao_radius=.12, cavity=.35, sharpen=0.0,
            evenness=(.05, .7), hlo=.5, hhi=99.5, hgamma=1.0, dither=None):
     """Packs and saves the three maps. cavity: how much of the AO goes into the albedo (0..1); evenness: (radius as a fraction
-    of the tile, amount) of the large-scale brightness levelling."""
+    of the tile, amount for the brightness[, amount for the slope of the normals]) of the large-scale levelling."""
     t0 = time.time()
     if ao is None: ao = cv.ao(height, ao_radius)
     nm = cv.normal(height, nstrength) if normal is None else normal
     col = color * (1 - cavity * (1 - ao))[..., None]
     if evenness:
         col = even(cv, col, evenness[0] * cv.size, evenness[1])
-        w = cv.blur(nm[..., :2], evenness[0] * cv.size); nm = nrm(np.concatenate([nm[..., :2] - w * evenness[1], nm[..., 2:]], -1))
+        w = cv.blur(nm[..., :2], evenness[0] * cv.size); nm = nrm(np.concatenate([nm[..., :2] - w * evenness[-1], nm[..., 2:]], -1))
     C, N, A = resize(col, 1024), nrm(resize(nm, 1024)), ao
     c = srgb(C)
     if sharpen: c = c + (c - ndi.gaussian_filter(c, (1, 1, 0), mode='wrap')) * sharpen
@@ -312,8 +347,11 @@ def finish(name, cv, height, color, rough, normal=None, ao=None, nstrength=1.0, 
 def pack(name, q=None):
     """Lossless maps in <scratch>/final -> assets/textures/<name>_{c,n,r}.webp. Returns the sizes in KB."""
     os.makedirs(OUT, exist_ok=True); sizes = []
-    for k, qq in zip('cnr', q or Q.get(name, Q['default'])):
-        p = os.path.join(OUT, f'{name}_{k}.webp'); Image.open(os.path.join(SCRATCH, 'final', f'{name}_{k}.png')).save(p, quality=qq, method=6, use_sharp_yuv=True); sizes.append(os.path.getsize(p) // 1024)
+    q = q or Q.get(name, Q['default'])
+    for k, qq in zip('cnr', q):
+        p = os.path.join(OUT, f'{name}_{k}.webp'); im = Image.open(os.path.join(SCRATCH, 'final', f'{name}_{k}.png'))
+        if k == 'n': im = Image.fromarray(to8(nrm(ndi.gaussian_filter(np.asarray(im, F) / 127.5 - 1, (q[3], q[3], 0), mode='wrap')) * .5 + .5))
+        im.save(p, quality=qq, method=6, use_sharp_yuv=True); sizes.append(os.path.getsize(p) // 1024)
     return sizes
 
 
@@ -365,14 +403,3 @@ def tiled(name, path=None, k=4, px=1024, light=None):
     al, N, ao, ro, h = load(name); ro = ro * LIB[name][1]; m = px // k
     a = np.tile(resize(srgb(al), m), (k, k, 1)); b = np.tile(resize(shade(al, N, ao, ro, light or 'low'), m), (k, k, 1))
     path = path or os.path.join(SCRATCH, f'{name}_tiled.png'); Image.fromarray(to8(np.concatenate([a, b], 1))).save(path); return path
-
-
-def seam_check(name):
-    """Compares the jump across the tile border with the typical jump between neighbouring rows / columns (ratio about 1 = seamless)."""
-    out = []
-    for k in 'cnr':
-        a = np.asarray(Image.open(os.path.join(OUT, f'{name}_{k}.webp')).convert('RGB'), F)
-        for ax in (0, 1):
-            d = np.abs(np.diff(a, axis=ax)).mean((1 - ax, 2)); e = np.abs(np.take(a, 0, ax) - np.take(a, -1, ax)).mean()
-            out.append(float(e / (np.percentile(d, 90) + 1e-6)))
-    return out

@@ -107,9 +107,9 @@ class Texels:
         """A: per-corner values (faces, k, c)."""
         _, face, corner = self.part.tri(); return (A[face[:, None], corner][self.tri] * self.ba[..., None]).sum(1)
 
-    def aa(self, d, soft=0.75):
-        """Antialiased coverage of a signed distance (metres, negative inside)."""
-        return np.clip(0.5 - d / (self.texel * 2 * soft), 0, 1)
+    def aa(self, d, on=None, soft=0.75):
+        """Antialiased coverage of a signed distance (metres, negative inside), for all texels or for the selected ones."""
+        t = self.texel if on is None or np.ndim(self.texel) == 0 else self.texel[on]; return np.clip(0.5 - d / (t * 2 * soft), 0, 1)
 
 
 class Atlas:
@@ -140,15 +140,19 @@ class Atlas:
         return out
 
     def bake(self, ao=None, grow=3.0, normal_strength=1.0):
-        """→ mask, normal, orm images (uint8, top row first)."""
+        """→ mask, normal, orm images (uint8, top row first). ao(points, normals): ambient occlusion in the rest pose, used for parts whose
+        design does not bring its own; it is sampled on every fourth texel and smoothed."""
         res = self.res; N = res * res
         mask = np.zeros((N, 3), np.float32); nrm = np.zeros((N, 3), np.float32); nrm[:, 2] = 1; orm = np.ones((N, 3), np.float32); orm[:, 1] = 0.8; orm[:, 2] = 0
         for tx in self.texels(grow):
             d = tx.part.shade(tx) if tx.part.shade else {}
             if d.get('mask') is not None: mask[tx.idx] = d['mask']
             orm[tx.idx, 1] = d.get('rough', 0.8); orm[tx.idx, 2] = d.get('metal', 0.0)
-            a = d.get('ao'); a = 1.0 if a is None else a
-            orm[tx.idx, 0] = a
+            a = d.get('ao')
+            if ao is not None and (a is None or np.ndim(a) and d.get('ao_mul')):
+                r, c = np.divmod(tx.idx, res); sel = (r % 4 == 0) & (c % 4 == 0); nr = tx.interp(tx.part.N); A = np.zeros((res, res)); K = np.zeros((res, res)); A.ravel()[tx.idx[sel]] = ao(tx.R[sel], nr[sel] / np.linalg.norm(nr[sel], axis=1, keepdims=True)); K.ravel()[tx.idx[sel]] = 1
+                g = lambda X: ndimage.gaussian_filter(X, 2.6, mode='constant'); f = np.where(g(K) > 1e-5, g(A) / np.maximum(g(K), 1e-5), 1.0).ravel()[tx.idx]; a = f if a is None else f * a
+            orm[tx.idx, 0] = 1.0 if a is None else a
             m = tangent_normals(tx, d.get('n'))
             h = d.get('h')
             if h is not None:
@@ -281,6 +285,11 @@ def goat_stamp(px=320):
     for s in (-1, 1): P.append(([(s * .040, .375), (s * .108, .425), (s * .100, .365), (s * .055, .335)], 0))
     P += [([(-.028, .10), (.028, .10), (.012, .065), (-.012, .065)], 0), ([(-.03, .56), (.03, .56), (0, .47)], 0)]
     return Stamp(P, -.60, .60, v0=-.1, v1=1.15, px=px)
+
+
+def half(img):
+    """Box-filtered to half size."""
+    h, w, c = img.shape; return img.reshape(h // 2, 2, w // 2, 2, c).mean((1, 3)).round().astype(np.uint8)
 
 
 def save_tex(img, path, kind):

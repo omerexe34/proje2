@@ -91,8 +91,7 @@ export function groundMaterial(tex, { rough = [1, 1, 1, 1], tint = ['#fff', '#ff
           normal = normalize( mat3( viewMatrix ) * mix( a, b, sideW ) ); }`)
       .replace('#include <aomap_fragment>', /* glsl */`
         reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * gAO; reflectedLight.directDiffuse *= mix( 1.0, gAO, 0.4 );
-        if( uMisc.x > 0.0 ){ vec3 cell = floor( vP * 46.0 ); float r = fract( sin( dot( cell, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 ); vec3 gd = normalize( vec3( fract( r * 7.13 ) - 0.5, 0.75, fract( r * 13.7 ) - 0.5 ) ); vec3 V = normalize( - vFogV ), H2 = normalize( V + uFogSun );
-          reflectedLight.directSpecular += uFogSunCol * step( 0.93, r ) * pow( max( dot( gd, H2 ), 0.0 ), 90.0 ) * uMisc.x * smoothstep( 22.0, 6.0, length( vFogV ) ); }`);
+`);
   }, 'ground');
   return m;
 }

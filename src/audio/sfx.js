@@ -23,8 +23,11 @@ function pieces(o, sr, r, { at = 0, dur = 0.3, n = 30, f = [1500, 5000], ms = [2
 }
 function chainHit(o, sr, r, at, g) { const d = r.range(0.94, 1.07); modal(o, sr, [1180 * d, 2130 * d, 3420 * d, 5200 * d, 7900 * d], [0.5, 0.7, 0.8, 0.5, 0.3], [0.05, 0.045, 0.035, 0.028, 0.018], at, g * 0.4); burst(o, sr, r, { at, dur: 0.02, f: 4800, q: 0.8, gain: g * 0.35, t60: 0.014 }); return o; }
 function chainRattle(o, sr, r, at, n, span, g) { for (let i = 0; i < n; i++) { const u = i / n; chainHit(o, sr, r, at + u * span + r.range(0, span / n * 0.7), g * (1 - 0.65 * u) * r.range(0.5, 1)); } return o; }
-// One tyre meeting the ground: carcass thud, air volume, a slap of rubber
-function tyre(o, sr, r, at, g, f = 1) { thump(o, sr, at, 150 * f, 64 * f, 0.17, 0.95 * g, 0.022); modal(o, sr, [212 * f, 338 * f, 505 * f, 760 * f], [0.42, 0.32, 0.2, 0.1], [0.08, 0.055, 0.04, 0.028], at, g); burst(o, sr, r, { at, dur: 0.07, type: 'lp', f: 1100 * f, q: 0.8, gain: 1.15 * g, t60: 0.045 }); burst(o, sr, r, { at, dur: 0.035, f: 2300, q: 0.7, gain: 0.5 * g, t60: 0.022 }); return o; }
+// One tyre meeting the ground: carcass thud, the hollow knock of the air inside, a slap of rubber. Small speakers live from the last two.
+function tyre(o, sr, r, at, g, f = 1, slap = 1) {
+  thump(o, sr, at, 168 * f, 70 * f, 0.14, 0.62 * g, 0.02); modal(o, sr, [236 * f, 371 * f, 552 * f, 830 * f, 1260 * f], [0.5, 0.46, 0.4, 0.3, 0.18], [0.085, 0.06, 0.046, 0.034, 0.024], at, g);
+  burst(o, sr, r, { at, dur: 0.075, f: 640 * f, q: 0.6, gain: 1.9 * g, t60: 0.055 }); burst(o, sr, r, { at, dur: 0.04, f: 1900 * f, q: 0.6, gain: 1.5 * g * slap, t60: 0.026 }); return o;
+}
 // Struck tube: handlebar, frame, wheel
 function tube(o, sr, r, at, f, g, t60 = 0.4) { const k = [1, 2.756, 5.404, 8.933, 1.47, 3.9, 6.7]; modal(o, sr, k.map((x) => f * x * r.range(0.985, 1.015)), [0.8, 1, 0.7, 0.4, 0.35, 0.5, 0.35], k.map((x) => t60 * Math.pow(x, -0.62) * r.range(0.7, 1.2)), at, g * 0.4); burst(o, sr, r, { at, dur: 0.012, f: 3800, q: 0.6, gain: g * 0.4, t60: 0.009 }); return o; }
 // Bright mallet instrument, the common voice of all rewards. Two slightly detuned copies make it wide.
@@ -39,6 +42,13 @@ function saws(L, R, sr, semis, at, dur, g, { det = 0.11, voices = 4, cut = () =>
   for (const x of [l, rr]) { filt(x, 'lp', cut, q, sr); shape(x, amp || perc(0.005, dur), sr); fades(x, sr, 0.001, 0.02); }
   const x = 0.25; add(L, l, Math.round(at * sr), g); add(R, rr, Math.round(at * sr), g); add(L, rr, Math.round(at * sr), g * x); add(R, l, Math.round(at * sr), g * x);
 }
+const duo = (sr, s) => [buf(sr, s), buf(sr, s)];
+// Renders one layer on its own and places it in the stereo field
+function put(L, R, sr, p, at, len, fn) { const o = buf(sr, len); fn(o); fades(o, sr, 0.0003, 0.02); panTo(L, R, o, p, Math.round(at * sr)); }
+// Loose ground thrown up on both sides: air, grit and single stones
+function grit(L, R, sr, r, at, g, { dur = 0.4, n = 34, f = [900, 4600], hiss = 2600 } = {}) {
+  for (const o of [L, R]) { burst(o, sr, r, { at, dur, f: curve([[0, hiss * 1.3], [dur, hiss * 0.65]]), q: 0.5, gain: 0.5 * g, a: 0.004, t60: dur * 0.8 }); pieces(o, sr, r, { at: at + 0.004, dur: dur * 1.2, n, f, ms: [1.2, 4.2], g: 0.42 * g, bias: 1.7 }); }
+}
 const wet = (L, R, sr, w, opt) => { const m = new Float32Array(L.length); for (let i = 0; i < m.length; i++) m[i] = (L[i] + R[i]) * 0.5; const [a, b] = fdn(m, sr, { tail: 0, ...opt }); add(L, a, 0, w); add(R, b, 0, w); return [L, R]; };
 const tailOff = (x, sr, s) => { for (const c of Array.isArray(x) ? x : [x]) fades(c, sr, 0.0005, s); return x; };
 
@@ -46,51 +56,57 @@ const tailOff = (x, sr, s) => { for (const c of Array.isArray(x) ? x : [x]) fade
 function tract(src, sr, F) { const o = new Float32Array(src.length); for (const [f, q, g] of F) { const x = src.slice(); filt(x, 'bp', f, q, sr); add(o, x, 0, g); } return o; }
 
 // ---- riding ------------------------------------------------------------------------------------------------------------------
-const jump = (sr, r) => { const o = buf(sr, 0.42);
-  thump(o, sr, 0, 170, 82, 0.11, 0.55, 0.02);
-  burst(o, sr, r, { dur: 0.16, f: curve([[0, 700], [0.09, 2100], [0.16, 2600]]), q: 1.3, gain: 0.8, env: curve([[0, 0], [0.02, 1], [0.07, 0.6], [0.16, 0]]) });
-  burst(o, sr, r, { at: 0.04, dur: 0.34, f: curve([[0, 380], [0.2, 1250], [0.34, 900]]), q: 0.9, gain: 0.55, env: curve([[0, 0], [0.1, 1], [0.34, 0]]) });
-  tube(o, sr, r, 0.018, 420, 0.10, 0.07); chainRattle(o, sr, r, 0.05, 3, 0.12, 0.30); return tailOff(o, sr, 0.05); };
-const preload = (sr, r) => { const o = buf(sr, 0.3);
-  burst(o, sr, r, { dur: 0.26, f: curve([[0, 1500], [0.2, 520]]), q: 1.6, gain: 0.8, env: curve([[0, 0], [0.05, 1], [0.12, 0.65], [0.26, 0]]) });
-  burst(o, sr, r, { dur: 0.2, f: 3600, q: 1.2, gain: 0.22, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) });
-  osc(o, sr, 'sin', curve([[0, 125], [0.2, 78]]), curve([[0, 0], [0.04, 0.26], [0.2, 0]]), 0, 0.22); modal(o, sr, [640, 1170], [0.16, 0.10], 0.03, 0.012); return tailOff(o, sr, 0.04); };
-const land = (sr, r) => { const o = buf(sr, 0.62), d = r.range(0.026, 0.042);
-  tyre(o, sr, r, 0, 0.9, r.range(0.97, 1.05)); tyre(o, sr, r, d, 0.75, r.range(0.9, 0.98));
-  burst(o, sr, r, { at: 0.01, dur: 0.2, f: curve([[0, 1500], [0.18, 480]]), q: 1.1, gain: 0.5, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) });
-  chainRattle(o, sr, r, d + 0.02, 4, 0.16, 0.36); pieces(o, sr, r, { at: 0.015, dur: 0.42, n: 46, f: [900, 4200], ms: [1.5, 4], g: 0.15 });
-  burst(o, sr, r, { at: 0.01, dur: 0.4, type: 'hp', f: 2600, gain: 0.10, a: 0.01, t60: 0.36 }); return tailOff(drive(o, 1.2), sr, 0.08); };
-const landHard = (sr, r) => { const o = buf(sr, 1.05);
-  thump(o, sr, 0, 118, 41, 0.46, 1.15, 0.05); tyre(o, sr, r, 0, 1.1, 0.86); tyre(o, sr, r, 0.03, 0.9, 0.8);
-  modal(o, sr, [178, 296, 433, 742, 1215, 1890, 2720], [0.6, 0.45, 0.5, 0.4, 0.28, 0.18, 0.1], [0.14, 0.11, 0.09, 0.075, 0.05, 0.04, 0.03], 0.058, 0.85);            // fork and shock bottom out
-  burst(o, sr, r, { at: 0.056, dur: 0.05, f: 1500, q: 0.7, gain: 0.55, t60: 0.03 }); tube(o, sr, r, 0.06, 262, 0.18, 0.18);
-  burst(o, sr, r, { at: 0.02, dur: 0.32, f: curve([[0, 1900], [0.3, 380]]), q: 0.9, gain: 0.7, env: curve([[0, 0], [0.04, 1], [0.32, 0]]) });
-  chainRattle(o, sr, r, 0.07, 7, 0.3, 0.42); pieces(o, sr, r, { at: 0.02, dur: 0.75, n: 95, f: [700, 3800], ms: [1.5, 5], g: 0.19 });
-  burst(o, sr, r, { at: 0.012, dur: 0.75, type: 'hp', f: 1700, gain: 0.17, a: 0.02, t60: 0.62 }); return tailOff(drive(o, 1.7), sr, 0.12); };
-const landSoft = (sr, r) => { const o = buf(sr, 0.5);
-  tyre(o, sr, r, 0, 0.7, 0.95); tyre(o, sr, r, 0.022, 0.55, 0.9); thump(o, sr, 0, 96, 52, 0.26, 0.6, 0.04);
-  burst(o, sr, r, { at: 0.005, dur: 0.42, f: curve([[0, 2600], [0.4, 900]]), q: 0.6, gain: 0.42, env: curve([[0, 0], [0.04, 1], [0.42, 0]]) }); chainRattle(o, sr, r, 0.05, 2, 0.06, 0.18); return tailOff(o, sr, 0.08); };
+// Take-off: the tyres snap off the lip, the rider's clothes catch the air, the chain hops once
+const jump = (sr, r) => { const [L, R] = duo(sr, 0.5), k = r.range(0.88, 1.14);
+  put(L, R, sr, 0, 0, 0.16, (o) => { thump(o, sr, 0, 190 * k, 92, 0.09, 0.5, 0.018); burst(o, sr, r, { dur: 0.05, f: 820 * k, q: 0.8, gain: 1.1, t60: 0.034 }); modal(o, sr, [410 * k, 655 * k, 990 * k], [0.3, 0.22, 0.12], [0.05, 0.036, 0.026]); });
+  for (const o of [L, R]) { const q = r.range(0.92, 1.1) * k;
+    burst(o, sr, r, { dur: 0.2, f: curve([[0, 620 * q], [0.1, 2000 * q], [0.2, 2700 * q]]), q: 1.2, gain: 0.95, env: curve([[0, 0], [0.018, 1], [0.08, 0.6], [0.2, 0]]) });
+    burst(o, sr, r, { at: 0.04, dur: 0.42, f: curve([[0, 420 * q], [0.2, 1350 * q], [0.42, 900 * q]]), q: 0.9, gain: 0.72, env: curve([[0, 0], [r.range(0.08, 0.13), 1], [0.42, 0]]) }); }
+  put(L, R, sr, -0.3, r.range(0.03, 0.07), 0.3, (o) => { chainRattle(o, sr, r, 0, r() < 0.5 ? 2 : 4, r.range(0.08, 0.15), 0.4); tube(o, sr, r, 0.004, r.range(390, 470), 0.1, 0.07); }); grit(L, R, sr, r, 0, 0.22, { dur: 0.16, n: 10 }); return tailOff([L, R], sr, 0.05); };
+// The rider sinks in: a groan of rubber, oil in the dampers
+const preload = (sr, r) => { const [L, R] = duo(sr, 0.32), k = r.range(0.9, 1.14);
+  for (const o of [L, R]) { burst(o, sr, r, { dur: 0.27, f: curve([[0, 1700 * k], [0.2, 640 * k]]), q: 1.5, gain: 0.9, env: curve([[0, 0], [0.04, 1], [0.13, 0.6], [0.27, 0]]) }); burst(o, sr, r, { dur: 0.2, f: 3300 * k, q: 1.0, gain: 0.34, env: curve([[0, 0], [0.03, 1], [0.2, 0]]) }); }
+  put(L, R, sr, 0, 0, 0.26, (o) => { osc(o, sr, 'sin', curve([[0, 138 * k], [0.2, 84 * k]]), curve([[0, 0], [0.04, 0.11], [0.2, 0]]), 0, 0.22); osc(o, sr, 'tri', (t) => (330 - 520 * t) * k * (1 + 0.05 * Math.sin(TAU * 31 * t)), curve([[0, 0], [0.05, 0.13], [0.17, 0]]), 0.01, 0.19); modal(o, sr, [640 * k, 1170 * k], [0.2, 0.13], 0.03, 0.012); }); return tailOff([L, R], sr, 0.04); };
+// Both wheels come down a moment apart, rear left, front right. gap s, f pitch, slap rubber, stroke dampers, dirt, parts chain and frame, clack bottoming out
+function touch(L, R, sr, r, { gap, f, body, slap, stroke, dirt, parts, clack = 0, len = 0.2 }) {
+  const w = r() < 0.6 ? -0.28 : 0.28, d2 = gap + 0.012;
+  put(L, R, sr, w, 0, 0.32, (o) => tyre(o, sr, r, 0, body, f, slap)); put(L, R, sr, -w, gap, 0.32, (o) => tyre(o, sr, r, 0, body * r.range(0.6, 0.85), f * r.range(0.86, 1.02), slap * r.range(0.8, 1.2)));
+  for (const o of [L, R]) burst(o, sr, r, { at: 0.004, dur: len * 1.15, f: curve([[0, 1750 * f], [len, 560 * f]]), q: 1.0, gain: 1.15 * stroke, env: curve([[0, 0], [0.012, 1], [len * 0.35, 0.55], [len * 1.15, 0]]) });
+  if (clack) put(L, R, sr, w * 0.5, 0.026, 0.4, (o) => { modal(o, sr, [262, 418, 655, 1010, 1540, 2350, 3300].map((x) => x * r.range(0.95, 1.05)), [0.4, 0.55, 0.6, 0.5, 0.42, 0.3, 0.18], [0.12, 0.1, 0.085, 0.07, 0.05, 0.038, 0.026], 0, 0.62 * clack); burst(o, sr, r, { dur: 0.05, f: 1700, q: 0.6, gain: 1.1 * clack, t60: 0.032 }); });       // fork and shock run out of travel
+  put(L, R, sr, -0.4, d2, 0.6, (o) => { chainRattle(o, sr, r, 0, 2 + Math.floor(r() * 5), r.range(0.09, 0.2), 0.6 * parts); tube(o, sr, r, 0.002, r.range(250, 330), 0.2 * parts, 0.16); });
+  grit(L, R, sr, r, 0.004, dirt, { dur: len * r.range(1.6, 2.4), n: Math.round(26 + 24 * dirt) });
+}
+const land = (sr, r) => { const [L, R] = duo(sr, 0.75); touch(L, R, sr, r, { gap: r.range(0.014, 0.055), f: r.range(0.94, 1.16), body: 0.8, slap: r.range(0.8, 1.3), stroke: r.range(0.3, 0.6), dirt: r.range(0.55, 1.15), parts: r.range(0.35, 0.9), len: r.range(0.16, 0.24) }); for (const o of [L, R]) drive(o, 1.15); return tailOff([L, R], sr, 0.1); };
+const landHard = (sr, r) => { const [L, R] = duo(sr, 1.15); touch(L, R, sr, r, { gap: r.range(0.008, 0.024), f: r.range(0.8, 0.94), body: 1.0, slap: r.range(1.2, 1.7), stroke: r.range(0.7, 1.1), dirt: r.range(1.1, 1.7), parts: r.range(0.9, 1.5), clack: r.range(0.8, 1.2), len: 0.3 });
+  put(L, R, sr, 0, 0, 0.6, (o) => { thump(o, sr, 0, 135, 52, 0.3, 0.6, 0.035); burst(o, sr, r, { dur: 0.1, type: 'lp', f: 1500, gain: 1.6, t60: 0.075 }); }); for (const o of [L, R]) drive(o, 1.25); return tailOff([L, R], sr, 0.14); };
+const landSoft = (sr, r) => { const [L, R] = duo(sr, 0.6); touch(L, R, sr, r, { gap: r.range(0.02, 0.04), f: r.range(1.0, 1.14), body: 0.6, slap: 0.55, stroke: 0.75, dirt: 0.4, parts: 0.25, len: 0.3 }); return tailOff([L, R], sr, 0.1); };
 // What the ground adds to a landing; dirt, grass and sand need nothing
-const onWood = (sr, r) => { const o = buf(sr, 0.5); for (const [at, f, g] of [[0, 128, 1], [0.03, 119, 0.8]]) { modal(o, sr, [f, f * 1.63, f * 2.41, f * 3.52, f * 5.1], [1, 0.9, 0.7, 0.4, 0.22], [0.2, 0.14, 0.09, 0.055, 0.03], at, g * 0.6); burst(o, sr, r, { at, dur: 0.03, f: 1500, q: 0.6, gain: 0.6 * g, t60: 0.02 }); } for (let i = 0; i < 4; i++) modal(o, sr, [r.range(260, 520), r.range(620, 980)], [0.4, 0.25], [0.06, 0.04], 0.07 + i * r.range(0.03, 0.05), 0.35 * (1 - i * 0.2)); return tailOff(o, sr, 0.06); };
-const onRock = (sr, r) => { const o = buf(sr, 0.45); for (const at of [0, 0.028]) { modal(o, sr, [710, 1240, 2080, 3350], [0.6, 0.7, 0.5, 0.3], [0.035, 0.028, 0.02, 0.012], at, 0.8); burst(o, sr, r, { at, dur: 0.03, type: 'hp', f: 1400, gain: 0.7, t60: 0.02 }); } pieces(o, sr, r, { at: 0.02, dur: 0.36, n: 24, f: [900, 3600], ms: [3, 9], g: 0.42 }); return tailOff(o, sr, 0.06); };
-const onSnow = (sr, r) => { const o = buf(sr, 0.6); burst(o, sr, r, { dur: 0.2, type: 'lp', f: curve([[0, 1700], [0.2, 400]]), gain: 1, t60: 0.17 }); burst(o, sr, r, { at: 0.01, dur: 0.5, f: 3400, q: 0.5, gain: 0.4, a: 0.02, t60: 0.5 }); pieces(o, sr, r, { at: 0.005, dur: 0.3, n: 60, f: [1200, 2600], ms: [2, 4], g: 0.4 }); return tailOff(o, sr, 0.08); };
-const onMetal = (sr, r) => { const o = buf(sr, 0.9); for (const at of [0, 0.032]) { modal(o, sr, [186, 304, 447, 760, 1190, 1840, 2650], [0.5, 0.8, 0.7, 0.8, 0.6, 0.4, 0.25], [0.5, 0.42, 0.36, 0.28, 0.2, 0.13, 0.08], at, 0.5); burst(o, sr, r, { at, dur: 0.02, f: 2600, q: 0.6, gain: 0.5, t60: 0.014 }); } for (let i = 0; i < 5; i++) modal(o, sr, [r.range(600, 900), r.range(1500, 2300)], [0.4, 0.3], [0.08, 0.05], 0.06 + i * 0.042, 0.3 * (1 - i * 0.17)); return tailOff(o, sr, 0.1); };
+const onWood = (sr, r) => { const [L, R] = duo(sr, 0.55), k = r.range(0.92, 1.1);
+  for (const [at, f, g, p] of [[0, 134 * k, 1, -0.3], [r.range(0.02, 0.04), 121 * k, 0.8, 0.3]]) put(L, R, sr, p, at, 0.4, (o) => { modal(o, sr, [f, f * 1.63, f * 2.41, f * 3.52, f * 5.1, f * 7.3], [0.8, 0.9, 0.85, 0.6, 0.4, 0.22], [0.2, 0.14, 0.1, 0.065, 0.04, 0.025], 0, g * 0.6); burst(o, sr, r, { dur: 0.04, f: 1300, q: 0.6, gain: 0.8 * g, t60: 0.03 }); });
+  for (let i = 0; i < 5; i++) put(L, R, sr, r.range(-0.7, 0.7), 0.06 + i * r.range(0.025, 0.05), 0.12, (o) => modal(o, sr, [r.range(260, 560), r.range(620, 1100), r.range(1300, 1900)], [0.4, 0.3, 0.12], [0.06, 0.04, 0.02], 0, 0.42 * (1 - i * 0.16))); return tailOff([L, R], sr, 0.06); };
+const onRock = (sr, r) => { const [L, R] = duo(sr, 0.5), k = r.range(0.9, 1.12); for (const [at, p] of [[0, -0.3], [r.range(0.018, 0.036), 0.3]]) put(L, R, sr, p, at, 0.1, (o) => { modal(o, sr, [710 * k, 1240 * k, 2080 * k, 3350 * k], [0.6, 0.7, 0.5, 0.3], [0.035, 0.028, 0.02, 0.012], 0, 0.8); burst(o, sr, r, { dur: 0.03, type: 'hp', f: 1400, gain: 0.7, t60: 0.02 }); }); for (const o of [L, R]) pieces(o, sr, r, { at: 0.02, dur: 0.38, n: 15, f: [900, 3600], ms: [3, 9], g: 0.46 }); return tailOff([L, R], sr, 0.06); };
+const onSnow = (sr, r) => { const [L, R] = duo(sr, 0.65); for (const o of [L, R]) { burst(o, sr, r, { dur: 0.2, type: 'lp', f: curve([[0, 1900], [0.2, 420]]), gain: 1, t60: 0.17 }); burst(o, sr, r, { at: 0.01, dur: 0.55, f: 3300 * r.range(0.9, 1.1), q: 0.5, gain: 0.45, a: 0.02, t60: 0.5 }); pieces(o, sr, r, { at: 0.005, dur: 0.32, n: 45, f: [1200, 2600], ms: [2, 4], g: 0.45 }); } return tailOff([L, R], sr, 0.08); };
+const onMetal = (sr, r) => { const [L, R] = duo(sr, 0.95), k = r.range(0.94, 1.08); for (const [at, p] of [[0, -0.3], [r.range(0.024, 0.04), 0.3]]) put(L, R, sr, p, at, 0.7, (o) => { modal(o, sr, [186, 304, 447, 760, 1190, 1840, 2650].map((f) => f * k * r.range(0.99, 1.01)), [0.4, 0.7, 0.7, 0.8, 0.65, 0.45, 0.28], [0.5, 0.42, 0.36, 0.28, 0.2, 0.13, 0.08], 0, 0.5); burst(o, sr, r, { dur: 0.02, f: 2600, q: 0.6, gain: 0.5, t60: 0.014 }); });
+  for (let i = 0; i < 5; i++) put(L, R, sr, r.range(-0.7, 0.7), 0.06 + i * r.range(0.035, 0.05), 0.14, (o) => modal(o, sr, [r.range(600, 900), r.range(1500, 2300)], [0.4, 0.3], [0.08, 0.05], 0, 0.34 * (1 - i * 0.17))); return tailOff([L, R], sr, 0.1); };
 const perfectChime = (sr, r) => { const L = buf(sr, 1.5), R = buf(sr, 1.5);
   bell(L, R, sr, 12, 0.02, 0.55, 1.0, 0.7, -0.25); bell(L, R, sr, 19, 0.055, 0.6, 1.0, 0.8, 0.25); bell(L, R, sr, 26, 0.09, 0.5, 0.9, 0.9, 0); bell(L, R, sr, 31, 0.125, 0.22, 0.7, 1, 0.4);
   saws(L, R, sr, [0, 7, 12], 0.0, 0.8, 0.16, { r, cut: curve([[0, 500], [0.06, 2600], [0.8, 500]]), amp: curve([[0, 0], [0.03, 1], [0.25, 0.4], [0.8, 0]]) });
   return tailOff(wet(L, R, sr, 0.5, { t60: 1.1, damp: 6500 }), sr, 0.2); };
 
-const crash = (sr, r) => { const o = buf(sr, 2.3), hits = [[0, 268, 1], [0.085, 392, 0.75], [0.21, 231, 0.85], [0.37, 455, 0.5], [0.56, 305, 0.45], [0.83, 520, 0.22], [0.98, 348, 0.16]];
-  thump(o, sr, 0, 125, 44, 0.36, 1.1, 0.045); burst(o, sr, r, { dur: 0.16, type: 'lp', f: 650, gain: 1.1, t60: 0.12 }); tyre(o, sr, r, 0.012, 0.8, 0.85);
-  for (const [t, f, g] of hits) { const at = t * r.range(0.9, 1.12); tube(o, sr, r, at + 0.004, f * r.range(0.94, 1.07), g * 0.55, r.range(0.24, 0.42)); if (g > 0.4) { burst(o, sr, r, { at, dur: 0.08, type: 'lp', f: 900, gain: g * 0.6, t60: 0.06 }); thump(o, sr, at, 130, 62, 0.13, g * 0.4); } chainRattle(o, sr, r, at + 0.01, 3, 0.07, g * 0.4); }
-  const sc = noise(Math.ceil(sr * 1.0), r); filt(sc, 'bp', curve([[0, 1900], [0.5, 1200], [1, 800]]), 0.8, sr); const w = wander(sc.length, sr, 26, r); for (let i = 0; i < sc.length; i++) { const t = i / sr; sc[i] *= Math.max(0, 0.6 + 0.9 * w[i]) * Math.min(1, t / 0.04) * Math.exp(-3.4 * t); } add(o, sc, Math.round(0.06 * sr), 0.55);   // scraping
-  pieces(o, sr, r, { at: 0.03, dur: 1.2, n: 130, f: [800, 4200], ms: [1.5, 5], g: 0.2 });
-  let t = 0.62, iv = 0.019; while (t < 2.15 && iv < 0.16) { const a = 0.17 * Math.pow(1 - (t - 0.62) / 1.7, 1.2); modal(o, sr, [2350, 3870, 6100, 1120], [1, 0.8, 0.5, 0.4], [0.012, 0.009, 0.006, 0.01], t, a); t += iv; iv *= 1.052; }       // the wheel runs out
-  return tailOff(drive(o, 1.5), sr, 0.12); };
-const bail = (sr, r) => { const o = buf(sr, 0.55), f = r.range(0.88, 1.12);
-  thump(o, sr, 0, 108 * f, 52 * f, 0.19, 1, 0.03); modal(o, sr, [138 * f, 226 * f, 352 * f], [0.35, 0.2, 0.1], [0.09, 0.06, 0.04], 0.002); burst(o, sr, r, { dur: 0.1, type: 'lp', f: 520, gain: 1.0, t60: 0.075 });
-  const c = noise(Math.ceil(sr * 0.4), r), w = wander(c.length, sr, 34, r); filt(c, 'bp', curve([[0, 1300], [0.4, 700]]), 0.6, sr); for (let i = 0; i < c.length; i++) { const t = i / sr; c[i] *= Math.max(0, 0.45 + w[i]) * Math.min(1, t / 0.012) * Math.exp(-9 * t); } add(o, c, 0, 0.55);        // jersey and pads
-  modal(o, sr, [820 * f, 1430 * f, 2210 * f], [0.16, 0.12, 0.06], [0.035, 0.028, 0.02], r.range(0.015, 0.05)); pieces(o, sr, r, { at: 0.02, dur: 0.35, n: 26, f: [900, 3400], ms: [1.5, 4], g: 0.11 }); return tailOff(drive(o, 1.3), sr, 0.08); };
+// Bike and rider go down: one hard impact, then the bike tumbles on to the right, scraping, until its wheel runs out
+const crash = (sr, r) => { const [L, R] = duo(sr, 2.4), hits = [[0, 268, 1], [0.085, 392, 0.75], [0.21, 231, 0.85], [0.37, 455, 0.5], [0.56, 305, 0.45], [0.83, 520, 0.22], [0.98, 348, 0.16]];
+  put(L, R, sr, 0, 0, 0.5, (o) => { thump(o, sr, 0, 138, 46, 0.28, 0.75, 0.04); burst(o, sr, r, { dur: 0.13, type: 'lp', f: 1300, gain: 1.7, t60: 0.1 }); burst(o, sr, r, { dur: 0.07, f: 1900, q: 0.5, gain: 2.0, t60: 0.045 }); modal(o, sr, [262, 431, 690, 1130, 1780, 2600].map((x) => x * r.range(0.94, 1.06)), [0.5, 0.6, 0.6, 0.5, 0.35, 0.2], [0.13, 0.11, 0.09, 0.07, 0.045, 0.03], 0.002, 0.7); drive(o, 1.4); });
+  put(L, R, sr, -0.2, 0.012, 0.3, (o) => tyre(o, sr, r, 0, 0.7, 0.85));
+  for (const [t, f, g] of hits) put(L, R, sr, clamp(-0.35 + t * 0.9 + r.range(-0.25, 0.25), -0.8, 0.8), t * r.range(0.88, 1.14), 0.6, (o) => {
+    tube(o, sr, r, 0.004, f * r.range(0.92, 1.09), g * 0.75, r.range(0.24, 0.42)); if (g > 0.4) { burst(o, sr, r, { dur: 0.09, type: 'lp', f: 1300, gain: g * 0.9, t60: 0.07 }); burst(o, sr, r, { dur: 0.04, f: 1700, q: 0.6, gain: g * 0.8, t60: 0.026 }); thump(o, sr, 0, 142, 68, 0.12, g * 0.35); } chainRattle(o, sr, r, 0.01, 3, 0.07, g * 0.5); });
+  for (const o of [L, R]) { const sc = noise(Math.ceil(sr * 1.05), r); filt(sc, 'bp', curve([[0, 2000], [0.5, 1250], [1, 800]]), 0.8, sr); const w = wander(sc.length, sr, 26, r); for (let i = 0; i < sc.length; i++) { const t = i / sr; sc[i] *= Math.max(0, 0.6 + 0.9 * w[i]) * Math.min(1, t / 0.04) * Math.exp(-3.2 * t); } add(o, sc, Math.round(0.06 * sr), 0.7); pieces(o, sr, r, { at: 0.02, dur: 1.2, n: 80, f: [800, 4400], ms: [1.5, 5], g: 0.3 }); }       // scraping, stones
+  put(L, R, sr, 0.35, 0.62, 1.7, (o) => { let t = 0, iv = 0.019; while (t < 1.53 && iv < 0.16) { modal(o, sr, [2350, 3870, 6100, 1120], [1, 0.8, 0.5, 0.4], [0.012, 0.009, 0.006, 0.01], t, 0.17 * Math.pow(1 - t / 1.7, 1.2)); t += iv; iv *= 1.052; } });       // the wheel runs out
+  for (const o of [L, R]) drive(o, 1.25); return tailOff([L, R], sr, 0.12); };
+// A body part hits the ground: flesh and pads, the slap of the jersey, some gravel
+const bail = (sr, r) => { const [L, R] = duo(sr, 0.6), f = r.range(0.84, 1.18), p = r.range(-0.25, 0.25);
+  put(L, R, sr, p, 0, 0.4, (o) => { thump(o, sr, 0, 128 * f, 68 * f, 0.12, 0.42, 0.022); modal(o, sr, [146 * f, 238 * f, 371 * f, 560 * f], [0.35, 0.3, 0.24, 0.14], [0.09, 0.065, 0.048, 0.034], 0.001); burst(o, sr, r, { dur: 0.1, f: 480 * f, q: 0.5, gain: 1.7, t60: 0.07 }); burst(o, sr, r, { at: 0.002, dur: 0.06, f: 1250 * f, q: 0.6, gain: 1.7, t60: 0.042 }); modal(o, sr, [820 * f, 1430 * f, 2210 * f], [0.2, 0.16, 0.08], [0.035, 0.028, 0.02], r.range(0.012, 0.05)); });
+  for (const o of [L, R]) { const c = noise(Math.ceil(sr * 0.42), r), w = wander(c.length, sr, 34, r); filt(c, 'bp', curve([[0, 1700 * f], [0.4, 820 * f]]), 0.6, sr); for (let i = 0; i < c.length; i++) { const t = i / sr; c[i] *= Math.max(0, 0.45 + w[i]) * Math.min(1, t / 0.008) * Math.exp(-9 * t); } add(o, c, 0, 0.8); }                         // jersey and pads
+  grit(L, R, sr, r, 0.015, r.range(0.35, 0.7), { dur: 0.3, n: 18, f: [900, 3600] }); for (const o of [L, R]) drive(o, 1.15); return tailOff([L, R], sr, 0.08); };
 const chain = (sr, r) => { const o = buf(sr, 0.45); chainRattle(o, sr, r, 0, r() < 0.5 ? 5 : 6, 0.24, 1); tube(o, sr, r, 0.004, 505 * r.range(0.95, 1.05), 0.22, 0.09); burst(o, sr, r, { dur: 0.3, f: 3400, q: 1.1, gain: 0.14, t60: 0.26 }); return tailOff(o, sr, 0.06); };
 const spray = (sr, r) => { const L = buf(sr, 0.85), R = buf(sr, 0.85);
   for (const o of [L, R]) { burst(o, sr, r, { dur: 0.6, f: curve([[0, 1500], [0.12, 2600], [0.6, 1300]]), q: 0.5, gain: 0.7, env: curve([[0, 0], [0.05, 1], [0.2, 0.45], [0.6, 0]]) }); pieces(o, sr, r, { at: 0.04, dur: 0.72, n: 70, f: [1000, 5200], ms: [1.2, 3.5], g: 0.4, bias: 1.3 }); }
@@ -99,6 +115,10 @@ const whoosh = (sr, r) => { const L = buf(sr, 0.52), R = buf(sr, 0.52), k = r.ra
   filt(x, 'bp', curve([[0, 260 * k], [0.19, 1350 * k], [0.5, 420 * k]]), 1.5, sr); filt(y, 'bp', curve([[0, 900 * k], [0.2, 3600 * k], [0.5, 1500 * k]]), 0.9, sr);
   for (let i = 0; i < x.length; i++) { const t = i / sr, e = env(t); x[i] = (x[i] + y[i] * 0.32) * e * e; } for (let i = 0; i < x.length; i++) { const p = dir * (i / x.length * 2 - 1) * 0.65, a = (p + 1) * Math.PI / 4; L[i] = x[i] * Math.cos(a); R[i] = x[i] * Math.sin(a); }
   return tailOff([L, R], sr, 0.06); };
+
+// Time stretches and snaps back: air rushing past the ears, falling and rising with the music
+const slowIn = (sr, r) => { const [L, R] = duo(sr, 0.95); for (const o of [L, R]) { burst(o, sr, r, { dur: 0.9, f: curve([[0, 2600 * r.range(0.93, 1.07)], [0.3, 760], [0.9, 260]]), q: 1.1, gain: 0.9, env: curve([[0, 0], [0.09, 1], [0.3, 0.5], [0.9, 0]]) }); osc(o, sr, 'sin', curve([[0, 190], [0.35, 88 * r.range(0.99, 1.01)], [0.9, 66]]), curve([[0, 0], [0.08, 0.15], [0.4, 0.12], [0.9, 0]]), 0, 0.9); } return tailOff([L, R], sr, 0.1); };
+const slowOut = (sr, r) => { const [L, R] = duo(sr, 0.5); for (const o of [L, R]) burst(o, sr, r, { dur: 0.46, f: curve([[0, 380], [0.3, 2100 * r.range(0.93, 1.07)], [0.46, 3400]]), q: 1.2, gain: 0.9, env: curve([[0, 0], [0.26, 1], [0.34, 0.8], [0.46, 0]]) }); return tailOff([L, R], sr, 0.05); };
 
 // ---- rewards -----------------------------------------------------------------------------------------------------------------
 const gear = (sr, r) => { const L = buf(sr, 0.75), R = buf(sr, 0.75);
@@ -160,11 +180,12 @@ const uiBuy = (sr, r) => { const L = buf(sr, 1.25), R = buf(sr, 1.25);
 const cheer = (sr, r) => { const dur = 3.0, L = buf(sr, dur), R = buf(sr, dur), n = L.length, swell = curve([[0, 0], [0.16, 0.7], [0.5, 1], [1.4, 0.82], [2.2, 0.4], [3, 0]]);
   // three groups of voices, each group shares its vowels: "vooo", "eeey", "aaa"
   const vow = [[[330, 6, 1], [780, 7, 0.55], [2400, 7, 0.10]], [[430, 6, 1], [1950, 9, 0.55], [2650, 9, 0.35]], [[760, 5, 1], [1230, 7, 0.8], [2600, 8, 0.22]]];
-  vow.forEach((F, k) => { for (const o of [L, R]) { const s = new Float32Array(n); for (let i = 0; i < 6; i++) { const f0 = (k === 1 ? 260 : 190) * Math.pow(2, r.range(-0.55, 0.75)), t0 = r.range(0, 0.45), len = r.range(0.7, 2.1), top = r.range(1.15, 1.6), v = r.range(4.5, 6.5), ph = r();
+  vow.forEach((F, k) => { for (const o of [L, R]) { const s = new Float32Array(n); for (let i = 0; i < 8; i++) { const f0 = (k === 1 ? 260 : 190) * Math.pow(2, r.range(-0.55, 0.75)), t0 = r.range(0, 0.45), len = r.range(0.7, 2.1), top = r.range(1.15, 1.6), v = r.range(4.5, 6.5), ph = r();
       osc(s, sr, 'saw', (t) => f0 * (1 + (top - 1) * Math.sin(Math.PI * clamp(t / len, 0, 1))) * (1 + 0.012 * Math.sin(TAU * (v * t + ph))), (t) => 0.2 * Math.min(1, t / 0.08) * clamp((len - t) / 0.35, 0, 1), t0, len, r()); }
     const hiss = noise(n, r); add(s, mul(hiss, 0.10)); const scale = r.range(0.95, 1.06), y = tract(s, sr, F.map(([f, q, g]) => [f * scale, q, g])); shape(y, swell, sr); add(o, y, 0, 0.9); } });
-  for (const o of [L, R]) { for (let i = 0; i < 110; i++) { const t = 0.1 + Math.pow(r(), 0.9) * 2.6, f = r.range(850, 2100); burst(o, sr, r, { at: t, dur: 0.018, f, q: 1.4, gain: r.range(0.1, 0.42) * swell(t), t60: 0.013 }); } const b = noise(n, r); filt(b, 'bp', 1100, 0.45, sr); shape(b, swell, sr); add(o, b, 0, 0.18); }
-  for (const [t0, f, len, g, p] of [[0.35, 2150, 0.55, 0.12, -0.5], [1.05, 2500, 0.7, 0.10, 0.6]]) { const w = buf(sr, len + 0.05); osc(w, sr, 'sin', (t) => f * (1 + 0.28 * Math.sin(Math.PI * Math.min(1, t / len) * 1.4)), (t) => Math.min(1, t / 0.03) * clamp((len - t) / 0.08, 0, 1), 0, len); add(w, mul(filt(noise(w.length, r), 'bp', f * 1.15, 6, sr), 0.4)); shape(w, (t) => clamp((len - t) / 0.08, 0, 1), sr); panTo(L, R, w, p, Math.round(t0 * sr), g); }
+  for (const o of [L, R]) { for (let i = 0; i < 110; i++) { const t = 0.1 + Math.pow(r(), 0.9) * 2.6, f = r.range(850, 2100); burst(o, sr, r, { at: t, dur: 0.018, f, q: 1.4, gain: r.range(0.1, 0.42) * swell(t), t60: 0.013 }); } const b = noise(n, r); filt(b, 'bp', 1100, 0.45, sr); shape(b, swell, sr); add(o, b, 0, 0.18); filt(o, 'peak', 2100, 0.7, sr, 4); }
+  for (let i = 0; i < 3; i++) { const len = r.range(0.28, 0.6), f = r.range(1750, 2500), up = r.range(0.2, 0.45), w = buf(sr, len + 0.05), wob = wander(w.length, sr, 22, r), F = (t) => f * (1 + up * Math.sin(Math.PI * Math.min(1, t / len) * r.k)); r.k = r.range(0.7, 1.5);
+    osc(w, sr, 'sin', (t) => F(t) * (1 + 0.012 * wob[Math.min(wob.length - 1, Math.round(t * sr))]), (t) => 0.5 * Math.min(1, t / 0.05) * (0.7 + 0.3 * wob[Math.min(wob.length - 1, Math.round(t * sr))]), 0, len); add(w, filt(noise(w.length, r), 'bp', F, 7, sr), 0, 1.6); shape(w, (t) => Math.min(1, t / 0.03) * clamp((len - t) / 0.12, 0, 1), sr); panTo(L, R, w, r.range(-0.8, 0.8), Math.round((0.25 + i * r.range(0.35, 0.6)) * sr), r.range(0.045, 0.075)); }                 // whistles through the fingers
   return tailOff(wet(L, R, sr, 0.3, { t60: 0.9, damp: 3800, size: 1.2 }), sr, 0.3); };
 const cowbell = (sr, r) => { const o = buf(sr, 1.5); let t = 0; const f = r.range(560, 640); for (let i = 0; i < 8; i++) { const g = (i & 1 ? 0.72 : 1) * r.range(0.8, 1); modal(o, sr, [f, f * 1.506, f * 2.05, f * 2.74, f * 3.61, f * 4.93, f * 6.4], [0.75, 1, 0.45, 0.5, 0.35, 0.22, 0.12], [0.34, 0.26, 0.2, 0.15, 0.11, 0.08, 0.05], t, g * 0.3); burst(o, sr, r, { at: t, dur: 0.012, f: 2900, q: 0.8, gain: 0.3 * g, t60: 0.008 }); t += i & 1 ? r.range(0.15, 0.17) : r.range(0.115, 0.13); } return tailOff(room(o, sr, 0.22, { t60: 0.8, damp: 4500, tail: 0.3 }), sr, 0.2); };
 const airhorn = (sr, r) => { const o = buf(sr, 1.15);
@@ -202,19 +223,20 @@ const splash = (sr, r) => { const L = buf(sr, 1.15), R = buf(sr, 1.15);
     for (let i = 0; i < 26; i++) { const u = Math.pow(r(), 1.4), f = r.range(420, 1700), len = r.range(0.02, 0.06); osc(o, sr, 'sin', (t) => f * (1 + 0.6 * t / len), (t) => 0.30 * (1 - 0.7 * u) * r.range(0.95, 1) * Math.min(1, t / 0.002) * Math.exp(-5 * t / len), 0.05 + u * 0.8, len); } } return tailOff([L, R], sr, 0.15); };
 
 export const SFX = {
-  jump: { fn: jump, n: 3, lv: -18.5, max: 2, rev: -20 }, preload: { fn: preload, n: 2, lv: -22, max: 1, rev: -26 }, land: { fn: land, n: 4, lv: -15, max: 2, rev: -18 },
-  landHard: { fn: landHard, n: 3, lv: -10.5, max: 2, rev: -14, duck: [-4.5, 0.10, 0.45] }, landSoft: { fn: landSoft, n: 2, lv: -16, max: 2, rev: -16 }, landPerfect: { fn: perfectChime, n: 1, lv: -17, max: 2, key: true, rev: -14, with: ['landSoft', 1] },
-  crash: { fn: crash, n: 3, lv: -10, max: 2, rev: -14, duck: [-8, 0.5, 1.2] }, bail: { fn: bail, n: 4, lv: -15, max: 4, rev: -18 }, chain: { fn: chain, n: 3, lv: -21, max: 2, rev: -22 }, spray: { fn: spray, n: 3, lv: -20, max: 3, rev: -22 }, whoosh: { fn: whoosh, n: 3, lv: -20, max: 3, rev: -18 },
-  onWood: { fn: onWood, n: 2, lv: -15, max: 2, rev: -16 }, onRock: { fn: onRock, n: 2, lv: -18, max: 2, rev: -16 }, onSnow: { fn: onSnow, n: 2, lv: -16, max: 2, rev: -22 }, onMetal: { fn: onMetal, n: 2, lv: -16, max: 2, rev: -14 },
+  jump: { fn: jump, n: 4, lv: -18.5, max: 2, rev: -20 }, preload: { fn: preload, n: 3, lv: -21, max: 1, rev: -26 }, land: { fn: land, n: 6, lv: -14.5, max: 2, rev: -18 },
+  landHard: { fn: landHard, n: 4, lv: -10, max: 2, rev: -14, duck: [-4.5, 0.10, 0.45] }, landSoft: { fn: landSoft, n: 3, lv: -16, max: 2, rev: -16 }, landPerfect: { fn: perfectChime, n: 1, lv: -17, max: 2, key: true, rev: -14, with: ['landSoft', 1] },
+  crash: { fn: crash, n: 3, lv: -9.5, max: 2, rev: -14, duck: [-8, 0.5, 1.2] }, bail: { fn: bail, n: 5, lv: -14.5, max: 4, rev: -18 }, chain: { fn: chain, n: 3, lv: -21, max: 2, rev: -22 }, spray: { fn: spray, n: 3, lv: -20, max: 3, rev: -22 }, whoosh: { fn: whoosh, n: 3, lv: -20, max: 3, rev: -18 },
+  onWood: { fn: onWood, n: 3, lv: -15.5, max: 2, rev: -16 }, onRock: { fn: onRock, n: 3, lv: -18, max: 2, rev: -16 }, onSnow: { fn: onSnow, n: 2, lv: -16, max: 2, rev: -22 }, onMetal: { fn: onMetal, n: 3, lv: -16, max: 2, rev: -14 },
+  slowIn: { fn: slowIn, n: 2, lv: -23, max: 1, rev: -14, vary: 0.4 }, slowOut: { fn: slowOut, n: 2, lv: -24, max: 1, rev: -18, vary: 0.4 },
   gear: { fn: gear, n: 1, lv: -19, max: 5, key: true, rev: -18, vary: 0 }, trick: { fn: trick, n: 1, lv: -18.5, max: 3, key: true, rev: -16, vary: 0 }, combo: { fn: combo, n: 1, lv: -18, max: 2, key: true, rev: -16, vary: 0 }, trickBig: { fn: trickBig, n: 1, lv: -13, max: 2, key: true, rev: -14, duck: [-3.5, 0.25, 0.9], vary: 0 },
   flow: { fn: flow, n: 1, lv: -13, max: 1, key: true, rev: -14, duck: [-4, 0.7, 1.2], vary: 0 }, checkpoint: { fn: checkpoint, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-2.5, 0.4, 0.8], vary: 0 }, finish: { fn: finish, n: 1, lv: -12, max: 1, key: true, rev: -12, duck: [-9, 2.4, 1.5], vary: 0 }, medal: { fn: medal, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-4, 1.0, 1.2], vary: 0 },
   count: { fn: count, n: 1, lv: -18, max: 2, key: true, rev: -18, vary: 0 }, go: { fn: go, n: 1, lv: -15.5, max: 1, key: true, rev: -14, vary: 0 },
   ui: { fn: ui, n: 1, lv: -24, max: 3, key: true, vary: 0.15 }, uiBack: { fn: uiBack, n: 1, lv: -24, max: 2, key: true, vary: 0 }, uiDeny: { fn: uiDeny, n: 1, lv: -22, max: 1, vary: 0 }, uiBuy: { fn: uiBuy, n: 1, lv: -18, max: 1, key: true, vary: 0 },
-  cheer: { fn: cheer, n: 2, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
+  cheer: { fn: cheer, n: 3, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
 };
-export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal'];      // building blocks that the engine adds by itself
+export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut'];      // building blocks that the engine adds by itself
 export const GROUND = { wood: 'onWood', rock: 'onRock', cobble: 'onRock', tile: 'onRock', ice: 'onRock', snow: 'onSnow', metal: 'onMetal' };
 
 // Loudness of the loudest 60 ms, K-weighted: how loud a short sound feels

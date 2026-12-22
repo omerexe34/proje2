@@ -6,10 +6,10 @@
     "fog": { "color": "#cfdde8", "sun": "#f6e6cc", "density": 0.0022, "falloff": 0.012, "max": 0.85 }
   },
   "mardin": {
-    "sun": { "az": 112, "el": 27, "color": "#ffd39a", "power": 5.4, "size": 1.2 },
-    "sky": { "zenith": "#4a7dbd", "mid": "#a9bfd6", "horizon": "#f5dcb4", "power": 0.95, "glow": 0.9, "clouds": 0.25, "cloud": "#ffe9c8" },
-    "street": "#c2a679", "opposite": "#cfb184", "exposure": 0.92,
-    "fog": { "color": "#ecd3a8", "sun": "#ffd894", "density": 0.0030, "falloff": 0.010, "max": 0.88 }
+    "sun": { "az": 120, "el": 25, "color": "#ffca90", "power": 7.4, "size": 1.2 },
+    "sky": { "zenith": "#336bc2", "mid": "#7ba3dc", "horizon": "#f2d9b6", "power": 0.95, "glow": 0.8, "clouds": 0.25, "cloud": "#ffe6c4" },
+    "street": "#a99c88", "opposite": "#94918f", "exposure": 0.88,
+    "fog": { "color": "#e8d0ac", "sun": "#ffd894", "density": 0.0030, "falloff": 0.010, "max": 0.88 }
   },
   "liman": {
     "sun": { "az": 142, "el": 48, "color": "#fff4e2", "power": 5.0, "size": 1.0 },

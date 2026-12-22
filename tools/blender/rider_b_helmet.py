@@ -218,7 +218,7 @@ class Helmet:
         cr = h(sh['crest'] - .001) * (z > .0); red = np.maximum(red * (1 - cr) + cr, 0)
         # accent (white) blades
         bl = np.maximum(np.maximum(sw_b - .010, -(sw_b - .002)), -(x + .148) * 4); g1 = h(bl) * (1 - cr)
-        slash = lambda x0, w, s=0.9: np.maximum(np.abs((x - x0) - (z - .05) * s) / math.hypot(1, s) - w, -(z - .062 - 0 * x)); g2 = np.maximum(h(slash(-.030, .0055)), h(slash(-.052, .0028))) * (1 - cr)
+        slash = lambda x0, w, s=0.9: np.maximum(np.abs((x - x0) - (z - .05) * s) / math.hypot(1, s) - w, -(z - .062 - 0 * x)); g2 = np.maximum(h(slash(-.030, .0055)), h(slash(-.052, .0028))) * h(.0125 - sh['crest'])
         g3 = h(np.maximum(np.abs(sh['crest'] - .0045) - .0016, -(z - .062)))
         nd = np.interp(x, [-.150, -.100, -.020, .050], [.0105, .0085, .0045, 0]); g4 = h(np.maximum(np.abs(up + .0135) - nd / 2, x - .050));
         grn = np.clip(np.maximum(np.maximum(np.maximum(g1, g2 * h(-up)), g3), g4), 0, 1)
@@ -311,9 +311,9 @@ class Helmet:
         # padding closes the gap between shell and head / neck
         hc, ha = np.array(self.SKULL[0]), np.array(self.SKULL[1]); Q, Nq, Iq = P[::2], N[::2], I[::2]; k = len(Q)
         d = Q - hc; d = d + Iq * .012; d[:, 0] -= .030; on = hc + d / np.linalg.norm(d / ha, axis=1, keepdims=True) * .985
-        R = [Q + Iq * .0034 - Nq * .003, Q + Iq * .0060 - Nq * .012, (Q + Iq * .0100 - Nq * .026) * .8 + on * .2, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); out.append(Part('pad_port', 'M_Black', W(V), self.face_in(V, F, Q, 4)))
+        R = [Q + Iq * .0034 - Nq * .003, Q + Iq * .0060 - Nq * .012, (Q + Iq * .0100 - Nq * .026) * .8 + on * .2, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); out.append(Part('pad_port', 'M_Rubber', W(V), self.face_in(V, F, Q, 4)))
         Q, Nq, Iq = P2[::2], N2[::2], I2[::2]; k = len(Q); ax = np.array([-.034, 0, 0]); e = (Q - ax) * [1, 1, 0]; e /= np.linalg.norm(e, axis=1, keepdims=True); on = ax + e * .056 + np.array([0, 0, 1.]) * (Q[:, 2:] + .034)
-        R = [Q + Iq * .0038 - Nq * .003, Q + Iq * .0070 - Nq * .012, (Q + Iq * .0060 - Nq * .024) * .85 + on * .15, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); fn = face_normals(V, F); out.append(Part('pad_rim', 'M_Black', W(V), F if fn[:, 2].sum() < 0 else F[:, ::-1]))
+        R = [Q + Iq * .0038 - Nq * .003, Q + Iq * .0070 - Nq * .012, (Q + Iq * .0060 - Nq * .024) * .85 + on * .15, on]; V = np.stack(R, 1).reshape(-1, 3); F = np.array([(i * 4 + j, i * 4 + j + 1, ((i + 1) % k) * 4 + j + 1, ((i + 1) % k) * 4 + j) for i in range(k) for j in range(3)]); fn = face_normals(V, F); out.append(Part('pad_rim', 'M_Rubber', W(V), F if fn[:, 2].sum() < 0 else F[:, ::-1]))
         return out
 
     @staticmethod
@@ -331,7 +331,7 @@ class Helmet:
             q = np.array([[v, u]]); P, N = self.pk_f(q)[0], self.pk_n(q)[0]; hgt = self.peak_relief(np.array([abs(u * 2 - 1)]), np.array([v]))[0][0]; P = P + N * hgt; t = np.cross(N, [1., 0, 0]); t /= np.linalg.norm(t); b = np.cross(N, t); k = 10; a = np.arange(k) * 2 * math.pi / k
             ring = lambda rr, hh: P + N * hh + rr * (np.cos(a)[:, None] * t + np.sin(a)[:, None] * b); V = np.vstack([ring(r, -.001), ring(r, .0018), ring(r * .82, .0028), ring(r * .45, .0028), ring(r * .40, .0008)])
             F = np.array([(j * k + m, j * k + (m + 1) % k, (j + 1) * k + (m + 1) % k, (j + 1) * k + m) for j in range(4) for m in range(k)]); F = F if (face_normals(V, F)[k:2 * k] @ N).sum() > 0 else F[:, ::-1]
-            T = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]], [(4 * k, 4 * k + m, 4 * k + m + 1) for m in range(1, k - 1)]]); out.append(Part(f'screw{i}', 'M_Black', self.S.world(V), T))
+            T = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]], [(4 * k, 4 * k + m, 4 * k + m + 1) for m in range(1, k - 1)]]); out.append(Part(f'screw{i}', 'M_Rubber', self.S.world(V), T))
         return out
 
 
@@ -373,7 +373,7 @@ class Goggles:
         out.append(Part('frame', 'PAINT_Goggles', W(FR), F, UV, None, shade=shade))
         # foam: from the frame's back edge towards the face
         A, B, C_ = (self.surf(self.outline(n, a), h)[0] for a, h in ((.0076, -.011), (.0088, -.017), (.0050, -.030))); V = np.stack([A, B, C_], 1)[::2].reshape(-1, 3); m = n // 2; F = np.array([(i * 3 + j, i * 3 + j + 1, ((i + 1) % m) * 3 + j + 1, ((i + 1) % m) * 3 + j) for i in range(m) for j in range(2)]); ctr = V.mean(0); F = F if (face_normals(V, F) * (V[F].mean(1) - ctr)).sum() > 0 else F[:, ::-1]
-        out.append(Part('foam', 'M_Black', W(V), F))
+        out.append(Part('foam', 'M_Rubber', W(V), F))
         out += self.strap(); return out
 
     def strap_line(self, s):

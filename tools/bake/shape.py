@@ -160,6 +160,11 @@ class B:
             if left: s.quad((x0 - o0, y + .02, z + h0), (x0 - o0, y - o0, z + h0), (x0 - o1, y - o1, z + h1), (x0 - o1, y + .02, z + h1), mat)
             if right: s.quad((x1 + o0, y - o0, z + h0), (x1 + o0, y + .02, z + h0), (x1 + o1, y + .02, z + h1), (x1 + o1, y - o1, z + h1), mat)
 
+    def light(s, x, y, z, color='#ffd2a0', power=0.5, size=0.04, to=None):
+        """A lamp that belongs to the model and shines on it in the bake (it is not visible itself). power 0.5 = light bulb, 26 = street lamp;
+        size: radius (soft shadows); to=(x, y, z): a glowing line from the first point, e.g. a neon tube."""
+        w = lambda p: tuple(float(v) for v in (s.M @ np.array([*p, 1.0]))[:3]); a = w((x, y, z)); s.lights = getattr(s, 'lights', []); s.lights.append((a, w(to) if to is not None else a, color, float(power), float(size)))
+
     # ---- result
     def mesh(s): return Mesh.from_builder(s)
 
@@ -168,7 +173,7 @@ class Mesh:
     """V (n, 3), tri (m, 3) corner indices into V, per triangle: poly, mat, rnd, uv (m, 3, 2), corner normals (m, 3, 3)."""
     @staticmethod
     def from_builder(b):
-        s = Mesh(); s.name = b.name; s.mats = b.mats; s.extras = dict(b.extras); s.anim = np.asarray(b.anim, np.float32); s.anim = s.anim if len(s.anim) and s.anim.any() else None; V = np.asarray(b.v, np.float64); tri, poly, uv = [], [], []
+        s = Mesh(); s.name = b.name; s.mats = b.mats; s.extras = dict(b.extras); s.lights = list(getattr(b, 'lights', ())); s.anim = np.asarray(b.anim, np.float32); s.anim = s.anim if len(s.anim) and s.anim.any() else None; V = np.asarray(b.v, np.float64); tri, poly, uv = [], [], []
         for i, (f, t) in enumerate(zip(b.f, b.uv)):
             for q in (((0, 1, 2),) if len(f) == 3 else ((0, 1, 2), (0, 2, 3)) if len(f) == 4 else ears(V[f])): tri.append([f[k] for k in q]); uv.append([t[k] for k in q]); poly.append(i)
         s.V = V; s.tri = np.asarray(tri, np.int64); s.uv = np.asarray(uv, np.float64); s.poly = np.asarray(poly); s.mat = np.asarray(b.mi)[s.poly]; s.rnd = np.asarray(b.rn)[s.poly]; s.smooth = np.asarray(b.sm)[s.poly]; return s.clean()

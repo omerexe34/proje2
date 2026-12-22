@@ -1,0 +1,110 @@
+// Scenery models with light baked into their pictures: loading, drawing, and thousands of placed copies.
+// Material names from the baker: BK_* solid (alpha = paint mask: 1 as baked … 0.5 freely colourable), BA_* cut-out, BE_* glows at night.
+import * as THREE from 'three';
+import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE } from './globals.js';
+import { loadGLB } from '../core/assets.js';
+
+const VS = /* glsl */`
+#ifdef MOVE
+  attribute vec4 color; uniform float uTime; uniform vec4 uWind; uniform float uCheer;
+#endif
+attribute vec4 iA, iB, iC, iT;
+varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
+${FOG_V}
+#ifdef SHADOW
+${SHADOW_V}
+#endif
+void main() {
+  vec4 p = vec4( position, 1.0 ); vec3 w = vec3( dot( iA, p ), dot( iB, p ), dot( iC, p ) );
+  #ifdef MOVE
+    float ph = iT.w * 6.283 + dot( w.xz, vec2( 0.13, 0.21 ) ), g = 0.6 + 0.4 * sin( uTime * 1.1 + ph * 1.3 ) + 0.25 * sin( uTime * 2.7 + ph * 3.1 );
+    w.xz += uWind.xy * uWind.z * color.r * ( 0.16 * g + 0.05 * sin( uTime * 5.3 + w.y * 2.1 + ph * 5.0 ) ); w.y -= color.r * color.r * 0.03 * g;
+    w.y += color.g * uCheer * 0.30 * abs( sin( uTime * ( 5.2 + 1.6 * iT.w ) + ph ) ); w.x += color.b * ( 0.35 + 0.65 * uCheer ) * 0.17 * sin( uTime * ( 7.0 + 2.0 * iT.w ) + ph * 2.0 );
+  #endif
+  vUv = uv; vTint = iT.rgb; vFog = fogOf( w - cameraPosition );
+  #ifdef SHADOW
+    vSh = shadowCoord( w );
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
+}`;
+const FS = /* glsl */`
+uniform sampler2D map; uniform vec4 uMix; varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
+#ifdef SHADOW
+${SHADOW_F}
+#endif
+void main() {
+  vec4 t = texture2D( map, vUv ); float a = 1.0;
+  #ifdef CUT
+    #ifdef A2C
+      a = clamp( ( t.a - 0.5 ) / max( fwidth( t.a ), 1e-4 ) + 0.5, 0.0, 1.0 ); if( a < 0.02 ) discard;
+    #else
+      if( t.a < 0.5 ) discard;
+    #endif
+  #else
+    t.rgb *= mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 2.0, 0.0, 1.0 ) );
+  #endif
+  #ifdef SHADOW
+    t.rgb *= heroShadow( uMix.x );
+  #endif
+  gl_FragColor = vec4( t.rgb * uMix.y * ( 1.0 - vFog.a ) + vFog.rgb, a );
+}`;
+export const cheer = { value: 0.25 };
+
+export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1 } = {}) {
+  const defines = {}; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = cut && a2c; return m;
+}
+
+// One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
+export class Kits {
+  constructor(stage, { base = 'assets/models/' } = {}) { this.stage = stage; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); }
+  async load(name) {
+    let g; try { g = await loadGLB(`${this.base}kit_${name}.glb`); } catch (e) { console.warn(`kit ${name}: ${e.message}`); return false; } const q = this.stage.q; g.scene.updateMatrixWorld(true);
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return; const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, key = src.uuid + (move ? 'm' : '');
+      if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.needsUpdate = true; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c })); }
+      const geo = plain(o); let id = o; while (id.parent && id.parent !== g.scene) id = id.parent; let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
+      M.parts.push({ geometry: geo, material: this.mats.get(key) });
+    }); return true;
+  }
+  get(name) { const m = this.models.get(name); if (!m) this.missing.add(name); return m; }
+  has(name) { return this.models.has(name); }
+  // All names that start with one of the given beginnings
+  like(...p) { return [...this.models.keys()].filter((k) => p.some((q) => k.startsWith(q))); }
+  dispose() { for (const m of this.mats.values()) m.dispose(); for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
+}
+// Geometry in metres, without the scaling the file format uses to save space
+function plain(o) {
+  const g = o.geometry, P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), v = new THREE.Vector3(), r = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; }
+  r.setAttribute('position', new THREE.BufferAttribute(a, 3)); const T = g.attributes.uv; if (T) { const u = new Uint16Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = Math.round(Math.min(1, Math.max(0, T.getX(i))) * 65535); u[i * 2 + 1] = Math.round(Math.min(1, Math.max(0, T.getY(i))) * 65535); } r.setAttribute('uv', new THREE.BufferAttribute(u, 2, true)); }
+  const C = g.attributes.color; if (C) { const c = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { c[i * 4] = C.getX(i) * 255; c[i * 4 + 1] = C.getY(i) * 255; c[i * 4 + 2] = C.getZ(i) * 255; c[i * 4 + 3] = 255; } r.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); } r.setIndex(g.index); return r;
+}
+
+// Placed copies. Every model keeps its copies sorted along the trail; only those in view are handed to the graphics chip.
+export class Placer {
+  constructor(scene) { this.scene = scene; this.lists = new Map(); this.batches = []; this.n = 0; }
+  // slope: the model is sheared so that it follows a street that rises (+) or falls (-) by that much per metre
+  add(model, { x = 0, y = 0, z = 0, rot = 0, scale = 1, sy = 1, slope = 0, tint = null, order = 0 } = {}) {
+    if (!model) return null; let L = this.lists.get(model); if (!L) this.lists.set(model, L = []); const c = Math.cos(rot) * scale, s = Math.sin(rot) * scale, b = model.box, e = { x, y, z, rot, scale, slope, tint, order, model, on: true }; e.m = [c, 0, s, x, slope * c, scale * sy, slope * s, y, -s, 0, c, z];
+    let lo = 1e9, hi = -1e9; for (const px of [b.min.x, b.max.x]) for (const pz of [b.min.z, b.max.z]) { const q = c * px + s * pz + x; lo = Math.min(lo, q); hi = Math.max(hi, q); } e.x0 = lo; e.x1 = hi; e.zc = z + (-s * (b.min.x + b.max.x) + c * (b.min.z + b.max.z)) / 2; e.zr = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * scale / 2; e.k = Math.random(); L.push(e); this.n++; return e;
+  }
+  build() {
+    for (const [model, L] of this.lists) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, 40), order = L[0].order;
+      const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = model.parts.map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
+      this.batches.push({ model, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); }
+    return this;
+  }
+  // xr(z) → visible range [x0, x1] at that depth
+  update(xr) {
+    for (const B of this.batches) {
+      let key = 0, n = 0; const V = B.vis || (B.vis = []), L = B.L; const zmin = B.zmin ?? (B.zmin = Math.min(...L.map((e) => e.zc - e.zr))), zmax = B.zmax ?? (B.zmax = Math.max(...L.map((e) => e.zc + e.zr))), a = xr(zmin), b = xr(zmax), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]);
+      let i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
+      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on) continue; const p = xr(e.zc - e.zr), q = xr(e.zc + e.zr); if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
+      if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
+      for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } const T = B.at[3].array, t = e.tint; T[o] = t ? t[0] : 1; T[o + 1] = t ? t[1] : 1; T[o + 2] = t ? t[2] : 1; T[o + 3] = e.k; }
+      for (const a of B.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
+    }
+  }
+  dirty() { for (const B of this.batches) B.key = -1; }
+  dispose() { for (const B of this.batches) for (const m of B.meshes) { this.scene.remove(m); m.geometry.dispose(); } this.batches = []; this.lists.clear(); }
+}

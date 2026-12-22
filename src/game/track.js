@@ -7,6 +7,7 @@ export const SURF = [
   { id: 'dirt', mu: 1.05, roll: 0.016, dust: 'dirt' }, { id: 'grass', mu: 0.85, roll: 0.034, dust: 'grass' }, { id: 'rock', mu: 1.05, roll: 0.017, dust: 'stone' },
   { id: 'wood', mu: 0.92, roll: 0.011, dust: 'none' }, { id: 'sand', mu: 0.74, roll: 0.036, dust: 'sand' }, { id: 'snow', mu: 0.56, roll: 0.026, dust: 'snow' },
   { id: 'ice', mu: 0.22, roll: 0.006, dust: 'ice' }, { id: 'cobble', mu: 0.92, roll: 0.017, dust: 'none' }, { id: 'metal', mu: 0.70, roll: 0.009, dust: 'spark' }, { id: 'tile', mu: 0.82, roll: 0.018, dust: 'tile' },
+  { id: 'asphalt', mu: 1.05, roll: 0.012, dust: 'none' }, { id: 'concrete', mu: 1.0, roll: 0.012, dust: 'none' }, { id: 'stone', mu: 0.98, roll: 0.014, dust: 'none' },
 ];
 export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 
@@ -68,7 +69,7 @@ export class Track {
     copyHit(out[0], H[a]); if (b < 0) return 1; copyHit(out[1], H[b]); return 2;
   }
 }
-const EMPTY = [];
+const EMPTY = [], TAU2 = Math.PI * 2;
 const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.surf; o.deck = h.deck; };
 
 // ---------------------------------------------------------------------------------------------------------------- builder
@@ -76,7 +77,7 @@ const copyHit = (o, h) => { o.nx = h.nx; o.ny = h.ny; o.pen = h.pen; o.surf = h.
 export class TrackBuilder {
   constructor({ seed = 1, surface = 'dirt', rough = 1 } = {}) {
     this.P = [[-30, 0]]; this.S = []; this.surf = surface; this.a = 0; this.seed = seed; this.rough = rough; this.roughAmp = 0.012;
-    this.features = []; this.decks = []; this.gears = []; this.checkpoints = []; this.marks = []; this.zones = []; this.smash = []; this.boosts = []; this.hints = []; this.chases = []; this._deck = null; this.F = [];
+    this.features = []; this.decks = []; this.gears = []; this.checkpoints = []; this.marks = []; this.zones = []; this.smash = []; this.boosts = []; this.hints = []; this.chases = []; this._deck = null; this.F = []; this.objects = []; this.vis = []; this.solid = {};
     this.go(30, 0);
   }
   get x() { return this.P[this.P.length - 1][0]; }
@@ -99,6 +100,32 @@ export class TrackBuilder {
   rollers(n, { h = 0.7, len = 7, angle = this.a } = {}) { this.feature('rollers', n * len); if (angle !== this.a) this.turn(angle, 3); const a = Math.tan(angle * DEG), x0 = this.x, y0 = this.y, L = n * len, m = Math.ceil(L / 0.1); for (let i = 1; i <= m; i++) { const d = i * 0.1; this._push(x0 + d, y0 + a * d + h * 0.5 * (1 - Math.cos(d / len * Math.PI * 2)) * 1); } return this.end(); }
   rocks(len, angle = this.a, amp = 0.13) { this.feature('rocks', len); const s = this.surf; this.surf = 'rock'; const a = Math.tan(angle * DEG); if (angle !== this.a) this.turn(angle, 2); const x0 = this.x, y0 = this.y, n = Math.ceil(len / 0.1), sd = this.seed * 7 + this.P.length; for (let i = 1; i <= n; i++) { const d = i * 0.1, w = smooth01(d / 1.5) * smooth01((len - d) / 1.5), b = noise1(d / 0.75, sd), c = noise1(d / 2.1, sd + 3); this._push(x0 + d, y0 + a * d + w * amp * (Math.max(0, b) * 1.7 + c * 0.9), 0.02); } this.surf = s; return this.end(); }
   steps(n, { h = 0.17, w = 0.55 } = {}) { this.feature('steps', n * w, { h, w, n }); const s = this.surf; for (let i = 0; i < n; i++) { let { x, y } = this; const m = Math.max(2, Math.round(w / 0.1)); for (let k = 1; k <= m; k++) this._push(x + w * k / m, y - (k === m ? h : 0), 0); } this.a = -Math.atan2(h, w) / DEG; this.surf = s; return this.end(); }
+  // --- streets -------------------------------------------------------------------------------------------------------------
+  // A flight of steps. The wheels follow a line over the noses with a light rattle; the picture shows real steps (see `line`).
+  stairs(n, { h = 0.16, w = 0.38, rattle = 0.012, title, points } = {}) {
+    this.feature('stairs', n * w, { h, w, n, title, points }); const i0 = this.P.length - 1, x0 = this.x, y0 = this.y, pts = [], m = Math.max(3, Math.round(w / 0.1));
+    for (let k = 0; k < n; k++) { pts.push([x0 + k * w, y0 - (k + 1) * h, 0], [x0 + (k + 1) * w, y0 - (k + 1) * h, 1]); for (let j = 1; j <= m; j++) { const t = (k + j / m); this._push(x0 + t * w, y0 - t * h - rattle * (1 - Math.cos(t * TAU2)) * 0.5, 0); } }
+    this.vis.push({ i0, i1: this.P.length - 1, pts }); this.a = -Math.atan2(h, w) / DEG; return this.end();
+  }
+  // A street that ends at a retaining wall and goes on h metres lower (h < 0: a ledge to climb, keep it small)
+  ledge(h, w = 0.06) { const { x, y } = this, i0 = this.P.length - 1; this._push(x + w, y - h, 0); this.vis.push({ i0, i1: this.P.length - 1, pts: [[x + 0.002, y - h, 0], [x + w, y - h, 0]] }); return this; }
+  // Puts a rideable model on the street: `top` is its riding line [[x, y], …] relative to the model, `slope` tilts it with the street
+  ride(model, { dx = 0, dy = 0, z = 0, half = 1.2, slope = 0, top = null, surf = null, tint = null } = {}) {
+    const T = top || this.kit?.(model)?.top; if (!T) throw new Error('no riding line for ' + model); const S = this.kit?.(model)?.surf || 'wood', X = this.x + dx, Y = this.groundAt(X) + dy, i0 = Math.ceil((X + T[0][0]) / DX), i1 = Math.floor((X + T[T.length - 1][0]) / DX), ys = []; let k = 0;
+    for (let i = i0; i <= i1; i++) { const x = i * DX - X; while (k < T.length - 2 && T[k + 1][0] < x) k++; const [ax, ay] = T[k], [bx, by] = T[k + 1]; ys.push(Y + lerp(ay, by, clamp((x - ax) / (bx - ax || 1), 0, 1)) + slope * x); }
+    const n = T.length, e = Math.atan2(T[n - 1][1] - T[n - 2][1] + slope * (T[n - 1][0] - T[n - 2][0]), T[n - 1][0] - T[n - 2][0]) / DEG, d = { x0: i0 * DX, ys, surf: SURF_ID[surf || S], style: 'model', thick: 0.1, halfWidth: half, lipAngle: e }; this.decks.push(d); this.lastDeck = d; this.objects.push({ model, x: X, y: Y, z, slope, tint, deck: d }); return this;
+  }
+  groundAt(x) { const P = this.P; let i = P.length - 1; if (x >= P[i][0]) return P[i][1] + Math.tan(this.a * DEG) * (x - P[i][0]); while (i > 0 && P[i - 1][0] > x) i--; const [ax, ay] = P[Math.max(0, i - 1)], [bx, by] = P[i]; return lerp(ay, by, clamp((x - ax) / (bx - ax || 1), 0, 1)); }
+  // Exact line of the street for drawing: few straight pieces, real corners
+  _line() {
+    const X = [], Y = [], S = [], K = [], add = (x, y, s, k) => { X.push(x); Y.push(y); S.push(s); K.push(k); }, P = this.P; let i = 0, v = 0; const n = P.length - 1; X.push(P[0][0]); Y.push(P[0][1]);
+    while (i < n) {
+      const q = this.vis[v]; if (q && i === q.i0) { for (const [x, y, k] of q.pts) add(x, y, this.S[i], q.pts.length > 2 ? 1 : 0); i = q.i1; v++; continue; }
+      let j = i + 1; const end = q ? q.i0 : n; while (j < end && this.S[j] === this.S[i] && P[j + 1][0] - P[i][0] < 2) { const [ax, ay] = P[i], [bx, by] = P[j + 1]; let ok = true; for (let k = i + 1; k <= j && ok; k++) ok = Math.abs(ay + (by - ay) * (P[k][0] - ax) / (bx - ax || 1) - P[k][1]) < 0.004; if (!ok) break; j++; }
+      add(P[j][0], P[j][1], this.S[i], 0); i = j;
+    }
+    return { n: S.length, x: X, y: Y, surf: S, step: K };
+  }
   // Vertical-ish face down
   cliff(h, w = 0.25) { let { x, y } = this; const n = Math.max(2, Math.ceil(h / 0.35)); for (let i = 1; i <= n; i++) this._push(x + w * i / n, y - h * i / n, 0); return this; }
 
@@ -160,7 +187,7 @@ export class TrackBuilder {
   build(meta = {}) {
     const P = this.P, x0 = P[0][0], n = Math.floor((P[P.length - 1][0] - x0) / DX), hs = new Float32Array(n + 1), sf = new Uint8Array(n + 1); let k = 0;
     for (let i = 0; i <= n; i++) { const x = x0 + i * DX; while (k < P.length - 2 && P[k + 1][0] < x) k++; const [ax, ay] = P[k], [bx, by] = P[k + 1], t = clamp((x - ax) / (bx - ax || 1), 0, 1); hs[i] = lerp(ay, by, t) + (this.F[k] || 0) * this.rough * (0.7 * noise1(x / 0.55, this.seed) + 0.6 * noise1(x / 1.7, this.seed + 4)); sf[i] = SURF_ID[this.S[k] || this.surf]; }
-    const t = new Track({ x0, hs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, chases: this.chases, gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
+    const t = new Track({ x0, hs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, chases: this.chases, objects: this.objects, line: this._line(), gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
     t.smash = t.smash.map((o, id) => ({ ...o, id, y: t.top(o.x) + o.h }));
     const g = [...this.gears]; for (const q of this._gq || []) for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step; g.push({ x, y: t.top(x) + q.h }); }
     for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }

@@ -1,0 +1,273 @@
+#!/usr/bin/env python
+"""Hero rider generator, attempt A: "Kaan", World-Cup downhill racer in full race kit. Writes assets/models/try_a.glb.
+
+    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
+    $PY tools/blender/rider_a.py                    # everything, about 5 minutes on two threads
+    $PY tools/blender/rider_a.py helmet export      # only some stages, the rest comes from the cache
+
+Stages, in order: cut trousers top bake_top bake_trousers gloves shoes helmet goggles neck export.
+Cache: $RIDER_A_CACHE, else <tmp>/rider_a_cache. Everything is seeded; the same code gives the same file.
+
+How it works: skeleton and build (rider_a_spec) → body as a signed distance field (rider_a_body) → garment patterns as quad
+scaffolds wrapped round it (rider_a_garment) → cloth simulation in a middle riding stance (rider_a_cloth, rider_a_dress)
+→ back to the rest pose with the inverse skinning (rider_a_skin) → least-squares low-poly, UVs and analytic baking (rider_a_bake)
+with printed and sewn detail (rider_a_kit, rider_a_art). Helmet, goggles, shoes and hands are distance fields too
+(rider_a_helmet, rider_a_shoe, rider_a_hand). rider_a_glb writes the file. Another character = another `Rider` in rider_a_spec.
+"""
+import os, sys, time, pickle, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.environ.setdefault('OMP_NUM_THREADS', '2')
+import numpy as np
+from rider_a_spec import *
+from rider_a_sdf import *
+from rider_a_body import Body, fold
+from rider_a_skin import *
+from rider_a_mesh import Fine, quad_normals, top4
+import rider_a_bake as BK
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); OUT = os.path.join(ROOT, 'assets', 'models', 'try_a.glb')
+CACHE = os.path.join(os.environ.get('RIDER_A_CACHE', os.path.join(tempfile.gettempdir(), 'rider_a_cache'))); T0 = time.time(); R_ = Rider()
+def log(*a): print(f'{time.time() - T0:6.1f}s', *a, flush=True)
+def put(k, v): os.makedirs(CACHE, exist_ok=True); pickle.dump(v, open(os.path.join(CACHE, f'{R_.name}_{k}.pkl'), 'wb'), 4); return v
+def get(k): return pickle.load(open(os.path.join(CACHE, f'{R_.name}_{k}.pkl'), 'rb'))
+def base(): J, E, F = joints(R_); return J, E, F, Body(R_, J, F)
+
+
+# ---- clothes ----------------------------------------------------------------------------------------------------------------
+def cut():
+    from rider_a_garment import Top, Trousers, weights_top, weights_trousers
+    J, E, F, b = base(); tr = Trousers(b, R_.bottom); log('trousers', len(tr.m.Q), 'quads'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); Wt = weights_trousers(tr); put('cut', (tr, tp, Wt, weights_top(tp, tr, Wt)))
+
+
+def trousers():
+    import rider_a_dress as DR
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); put('trousers', DR.trousers(b, bp, tr, Wt, M, log))
+
+
+def top():
+    import rider_a_dress as DR
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', DR.top(b, F, tp, Wj, get('trousers'), Wt, log=log))
+
+
+def fine_rest(which):
+    """High-poly garment, back in the rest pose: Drape, positions, normals."""
+    import rider_a_dress as DR
+    J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance)); return D, W, X, quad_normals(X, D.f.Q)
+
+
+def tri(Q): return np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+
+
+def lips(V, N, Q, loops, t=.0022, depth=.012):
+    """Folded edges: a rim and a strip inside the garment along each border loop. Returns extra vertices, their source vertex, quads and the row of each vertex."""
+    nb = {}; [nb.setdefault(a, set()).update((b, d)) for q in Q for a, b, d in ((q[0], q[1], q[3]), (q[1], q[2], q[0]), (q[2], q[3], q[1]), (q[3], q[0], q[2]))]; dirs = {(q[i], q[(i + 1) % 4]) for q in Q for i in range(4)}; X, src, F, row = [], [], [], []
+    for L in loops:
+        L = list(map(int, L)); s = set(L); n = len(L); k0 = len(V) + len(X); L = L if (L[0], L[1]) in dirs else L[::-1]
+        for r in (1, 2):
+            for v in L:
+                back = np.mean([V[w] - V[v] for w in nb[v] if w not in s] or [np.zeros(3)], 0); back = back / (np.linalg.norm(back) + 1e-9); X.append(V[v] - N[v] * t * (1 if r == 1 else 1.5) + back * (-.0004 if r == 1 else depth)); src.append(v); row.append(r)
+        for i in range(n): j = (i + 1) % n; F += [(L[j], L[i], k0 + i, k0 + j), (k0 + j, k0 + i, k0 + n + i, k0 + n + j)]
+    return np.array(X), np.array(src), np.array(F), np.array(row)
+
+
+def corners(m, part, keys):
+    """Row / column numbers of the template at the four corners of every quad, unwrapped across the closing column."""
+    K = [m.key(k) for k in keys]; Q = m.Q; out = np.zeros((len(Q), 4, 2)); leg = np.char.startswith(m.part.astype(str), part); i, j, k, a, kind = (m.key(q) for q in ('i', 'j', 'k', 'a', 'kind')); r = np.where(leg[:, None], np.nan_to_num(k[Q]), i[Q]); c = np.where(leg[:, None], a[Q], j[Q]); return leg, r, c
+
+
+def cloth_part(which, loops, seams, size, design, mat, cover=None):
+    """Low-poly, UVs, textures and skin of one simulated garment."""
+    from rider_a_kit import Ctx
+    J, E, F, b = base(); D, W, X, Nf = fine_rest(which); m = D.m; f = D.f; n = len(m.V); V = D.coarse(X); log(which, 'fit', round(float(np.abs(f.B @ V - X).mean()) * 1000, 2), 'mm mean')
+    gone = np.zeros(len(m.Q), bool)
+    if cover: V, gone = cover(V, W, b, J); np.nan_to_num(V, copy=False); log(which, 'hidden quads dropped', int(gone.sum()))
+    N0 = quad_normals(V, m.Q); LX, src, LQ, row = lips(V, N0, m.Q, loops); Va = np.vstack([V, LX]); Wa = np.vstack([W, W[src]]); T, qi, ci = m.tris(V); TL = tri(LQ); Na = vnormals(Va, np.vstack([T, TL])); g_ = ~gone[qi]; T, qi, ci = T[g_], qi[g_], ci[g_]; Ta = np.vstack([T, TL])
+    # UVs are laid out on the smooth cut, not on the wrinkled result
+    V0 = np.vstack([m.V, lips(m.V, quad_normals(m.V, m.Q), m.Q, loops)[0]]); cutq = []; k = n
+    for L in loops: c = len(L); cutq += [(L[i], L[(i + 1) % c]) for i in range(c)] + [(k, k + c)]; q = LQ[(LQ == k).any(1)]; cutq += [(k, v) for v in np.unique(q) if v in set(map(int, L)) and any((k in e and v in e) for e in [set((x[i], x[(i + 1) % 4])) for x in q for i in range(4)])][:1]; k += 2 * c
+    Fq = np.vstack([m.Q[~gone], LQ]); sc = np.ones(len(Fq)); ng = len(Fq) - len(LQ); sc[ng:] = .45; uvq = BK.unwrap(V0, Fq, np.array(list(seams) + cutq), size, margin=6, scale=sc); log(which, 'unwrapped', len(np.unique(BK.islands(Fq, uvq))), 'charts')
+    new = np.cumsum(~gone) - 1; uvc = np.concatenate([uvq[new[qi][:, None], ci], np.concatenate([uvq[ng:][:, [0, 1, 2]], uvq[ng:][:, [0, 2, 3]]])]); at = BK.Atlas(size, Va, Ta, Na, uvc); log(which, 'atlas', len(at.t), 'texels', round(at.px * 1000, 2), 'mm')
+    ql = at.t < len(T); q = np.zeros(len(at.t), int); q[ql] = qi[at.t[ql]]; cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); st = np.zeros((len(at.t), 2)); st[ql] = np.einsum('nk,nkj->nj', at.b[ql], cs[ci[at.t[ql]]])
+    P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); leg, r, c = rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1)
+    part = m.part[q].astype(object); part[~ql] = 'lip'; ctx = Ctx(b, at, P0, part.astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); L, h, rough = design(ctx); log(which, 'design')
+    lp = ~ql; nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Nf, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); nh = at.bump(nh, h)
+    # occlusion from the simulated surfaces, per fine vertex
+    O = [fine_rest(k)[2:3] + (get(k).f.Q,) for k in (('trousers', 'top') if which == 'trousers' else ('top',))]; vs, ts, off = [], [], 0          # the trousers' folds may reach through the top, so they do not shade it
+    for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
+    import rider_a_native as NV
+    bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); aof = bvh.ao(X, Nf, 40, .09, .0015); aof = smooth_f(f, aof); log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
+    fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]
+    if lp.any(): mk[lp] = [1, 0, 0]
+    img = dict(mask=at.texture(mk), normal=at.normal_texture(nh), orm=at.texture(np.stack([ao * groove, rough, 0 * ao], 1), size // 2))
+    cv = np.concatenate([aof[:n], np.where(row == 1, .75, .35) * 1.0]); loose = looseness(b, V, which); col = np.stack([(.42 + .58 * np.clip(cv, 0, 1) ** 1.15)] * 3 + [np.concatenate([loose, loose[src]])], 1)
+    vi, uv, Ti = BK.split(Va, Ta, uvc); Jn, Wn = top4(Wa); put('part_' + which, dict(name=mat, prims=[dict(V=Va[vi], N=Na[vi], T=Ti, UV=uv, COL=col[vi], J=Jn[vi], W=Wn[vi], mat=mat)], img=img, low=(Va, Wa, np.vstack([m.Q, LQ])))); log(which, 'done', len(Ti), 'triangles', len(vi), 'vertices')
+
+
+def rows(m):
+    """Template row / column at the corners of every quad (limb rings unwrapped across the closing column)."""
+    Q = m.Q; i, j, k, a = (m.key(q) for q in 'ijka'); limb = np.char.startswith(m.part.astype(str), 'sleeve') | np.char.startswith(m.part.astype(str), 'leg'); r = np.where(limb[:, None], np.nan_to_num(k[Q]), np.nan_to_num(i[Q])); c = np.where(limb[:, None], a[Q], np.nan_to_num(j[Q])); na = np.nanmax(a) + 1
+    first = np.isnan(c); 
+    if first.any():                                                                             # the ring on the seam of the torso carries no column number: take it from the opposite corner
+        for x, y in ((0, 3), (1, 2), (2, 1), (3, 0), (0, 1), (1, 0), (2, 3), (3, 2)): g = np.isnan(c[:, x]) & ~np.isnan(c[:, y]); c[g, x] = c[g, y] if (x + y) == 3 or True else 0
+    span = limb & (np.nanmax(c, 1) - np.nanmin(c, 1) > na / 2); c[span] = np.where(c[span] < na / 2, c[span] + na, c[span]); return limb, r, np.nan_to_num(c)
+
+
+def smooth_f(f, a, it=1):
+    E = np.concatenate([f.Q[:, [i, (i + 1) % 4]] for i in range(4)]); n = len(a)
+    for _ in range(it): a = .5 * a + .5 * (np.bincount(E[:, 0], a[E[:, 1]], n) + np.bincount(E[:, 1], a[E[:, 0]], n)) / np.maximum(np.bincount(E.ravel(), minlength=n), 1)
+    return a
+
+
+def looseness(b, V, which):
+    d = ev(b.full, V); return np.clip((d - .006) / .022, 0, 1) * .9
+
+
+def bake_top():
+    import rider_a_kit as K
+    tr, tp, Wt, Wj = get('cut'); m = tp.m; C, A = tp.SIDE, tp.A; i0, i1, tt = tp.rows; T = tp.T; mir = m.mir; S = []
+    side = [T[i, C] for i in range(0, i0 + 1)] ; S += list(zip(side[:-1], side[1:])); sh = [T[i, C] for i in range(i1, tt + 1)]; S += list(zip(sh[:-1], sh[1:])); ah = tp.armhole; S += [(ah[i], ah[(i + 1) % len(ah)]) for i in range(len(ah))]
+    kk, a = m.key('k'), m.key('a'); js = under(tp); col = {(int(k_), int(a_)): v for v, (k_, a_, sd) in enumerate(zip(np.nan_to_num(kk, nan=-1), np.nan_to_num(a, nan=-1), m.side)) if k_ > 0 and sd >= 0}; line = [ah[js]] + [col[k_, js] for k_ in range(1, int(np.nanmax(kk)) + 1)]; S += list(zip(line[:-1], line[1:])); S += [(mir[p], mir[q]) for p, q in S]
+    nk = list(tp.neckseam); S += [(nk[i], nk[(i + 1) % len(nk)]) for i in range(len(nk))]; cb = [T[i, tp.NH] for i in range(tt, tt + tp.NC + 1)]; S += list(zip(cb[:-1], cb[1:]))
+    def design(c): c.b_cuff = R_.top['cuff'] * c.s; c.jseam = js; c.itop = tt; return K.race_jersey(c)
+    loops = [tp.hemloop, tp.neckloop, tp.cuffloop, mir[tp.cuffloop]]; cloth_part('top', loops, S, R_.tex, design, 'PAINT_Jersey')
+
+
+def under(tp):
+    """Column of the sleeve seam: the one facing the body."""
+    a = tp.m.key('a'); k = tp.m.key('k'); s = tp.m.side; v = np.where((k == 14) & (s >= 0))[0]; X = tp.m.V[v]; c = X.mean(0); d = (X - c) @ V(0, -.75, -.66); return int(a[v[np.argmax(d)]])
+
+
+def bake_trousers():
+    import rider_a_kit as K, rider_a_dress as DR
+    tr, tp, Wt, Wj = get('cut'); m = tr.m; T = tr.T; mir = m.mir; NH = tr.NH; S = []; np_ = max(i for i, j in T)
+    side = [T[i, NH // 2] for i in range(np_ + 1)]; S += list(zip(side[:-1], side[1:])); S += [(T[i, 0], T[i + 1, 0]) for i in range(np_)] + [(T[i, NH], T[i + 1, NH]) for i in range(np_)]
+    kk, a = m.key('k'), m.key('a'); col = {(int(k_), int(a_)): v for v, (k_, a_, sd) in enumerate(zip(np.nan_to_num(kk, nan=-1), np.nan_to_num(a, nan=-1), m.side)) if k_ > 0 and sd >= 0}; K_ = int(np.nanmax(kk)); lo = NH // 2; cl = tr.crotchloop; inn = NH + 3
+    for c0 in (lo, inn): line = [cl[c0]] + [col[k_, c0] for k_ in range(1, K_ + 1)]; S += list(zip(line[:-1], line[1:]))
+    st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
+    def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return K.race_pants(c)
+    def cover(X, W, b, J):
+        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, log=log)
+    cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover)
+
+
+# ---- gloves ------------------------------------------------------------------------------------------------------------------
+def hand_frame(J, F, S, k):
+    """Hand space → rider space: columns x (along the forearm), y (to the little finger), z (back of the hand)."""
+    f = F['hand' + S]; return np.stack([f[:, 0], -f[:, 2] if S == 'L' else f[:, 2], f[:, 1]], 1) * k, J['hand' + S]
+
+
+def gloves(size=1024):
+    from rider_a_hand import Hand; from rider_a_cloth import fit; import rider_a_kit as K, rider_a_native as NV
+    J, E, F, b = base(); k = b.s * R_.hand / 1.04; H = Hand(); m = H.template(); n = len(m.V); log('gloves', len(m.Q), 'quads, flipped', H.badq); Q = m.Q; f = Fine(Q, n, 2); poses = dict(fist=(H.FIST, H.THUMB_FIST, True), open=(H.RELAX, H.THUMB_OPEN, False)); low, hi = {}, {}
+    dig = m.key('dig').astype(int); df = np.rint(f.B @ np.eye(6)[dig]).argmax(1)
+    for nm, (a, t, g) in poses.items():
+        X = f.C @ H.pose(a, t, g); fn = lambda P: H.solid(P, a, t, grip=g)
+        for _ in range(2): d = ev(fn, X); gr = grad(fn, X, 4e-4); X = X - gr * np.clip(d / np.maximum((gr * gr).sum(1), .3), -.0012, .0012)[:, None]
+        X = X + .0; hi[nm] = (X, quad_normals(X, f.Q)); low[nm] = fit(f, m, X, .05, .4)
+    log('gloves posed'); T, qi, ci = m.tris(low['fist']); N1, N2 = (vnormals(low[k_], T) for k_ in ('fist', 'open')); uvq = BK.unwrap(m.V, Q, np.array(H.seams()), size, margin=5); log('gloves', len(np.unique(BK.islands(Q, uvq))), 'charts'); uvc = uvq[qi[:, None], ci]; at = BK.Atlas(size, low['fist'], T, N1, uvc)
+    q = qi[at.t]; cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); st = np.einsum('nk,nkj->nj', at.b, cs[ci[at.t]]); P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); part = m.part[q]; D = np.full(len(q), 5); D[part == 'th'] = 4
+    for i in range(4): D[part == 'f%d' % i] = i
+    sv = np.nan_to_num(m.key('s')); sf = np.zeros(len(q))
+    for i in range(4): p_, d_, _ = H.chain(i, H.OPEN[i]); L_ = H.FING[i][1]; o = D == i; X_ = P0[o]; c = [(X_ - p_[j]) @ d_[j] for j in range(3)]; sf[o] = np.where((X_ - p_[1]) @ nrm(d_[0] + d_[1]) < 0, c[0], np.where((X_ - p_[2]) @ nrm(d_[1] + d_[2]) < 0, L_[0] + c[1], L_[0] + L_[1] + c[2]))
+    isl = at.isl; Nz = f.sample(quad_normals(f.C @ m.V, f.Q), q, st[:, 0], st[:, 1])[:, 2]; bk = np.array([Nz[isl == i].mean() > 0 for i in range(isl.max() + 1)])[isl]
+    L, h, rough = K.race_gloves(H, at, P0, part, P0, D, sf, bk.astype(float)); Xf, Nf = hi['fist']; nh = at.bump(BK.unit(f.sample(Nf, q, st[:, 0], st[:, 1])), h); bvh = NV.BVH(Xf, tri(f.Q)); ao = smooth_f(f, bvh.ao(Xf, Nf, 48, .035, .0012), 2); aot = f.sample(ao, q, st[:, 0], st[:, 1]); log('gloves baked', round(float(ao.mean()), 2))
+    img = dict(mask=at.texture(L.mask()), normal=at.normal_texture(nh), orm=at.texture(np.stack([aot * np.clip(1 + np.minimum(h, 0) / .0012, .5, 1), rough, 0 * aot], 1), size // 2)); vi, uv, Ti = BK.split(low['fist'], T, uvc); acc = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W', 'oR', 'oRn', 'oL', 'oLn')}; off = 0
+    for S in 'RL':
+        R, o = hand_frame(J, F, S, k); Rn = R / k; toW = lambda X: X @ R.T + o; V1, V2 = toW(low['fist'])[vi], toW(low['open'])[vi]; n1, n2 = N1[vi] @ Rn.T, N2[vi] @ Rn.T; x = m.V[vi, 0]; fa = step(-.004, -.034, x); J_ = np.zeros((len(vi), 4), int); W_ = np.zeros((len(vi), 4)); J_[:, 0], J_[:, 1] = BI['hand' + S], BI['foreArm' + S]; W_[:, 0], W_[:, 1] = 1 - fa, fa
+        c = .42 + .58 * np.clip(ao[:n][vi], 0, 1) ** 1.1; acc['V'].append(V1); acc['N'].append(n1); acc['T'].append((Ti if np.linalg.det(Rn) > 0 else Ti[:, ::-1]) + off); acc['UV'].append(uv); acc['COL'].append(np.stack([c, c, c, 0 * c], 1)); acc['J'].append(J_); acc['W'].append(W_); z0 = np.zeros_like(V1)
+        for t in 'RL': acc['o' + t].append(V2 - V1 if t == S else z0); acc['o' + t + 'n'].append(n2 - n1 if t == S else z0)
+        off += len(vi)
+    a = {k_: np.concatenate(v) for k_, v in acc.items()}; put('part_gloves', dict(name='PAINT_Gloves', targets=('openR', 'openL'), prims=[dict(mat='PAINT_Gloves', M=dict(openR=(a['oR'], a['oRn']), openL=(a['oL'], a['oLn'])), **{k_: a[k_] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')})], img=img)); log('gloves done', len(a['T']), 'triangles')
+
+
+# ---- hard gear --------------------------------------------------------------------------------------------------------------
+def rigid(q, w):
+    """Skins a primitive: w = {bone: weight per vertex or 1}."""
+    n = len(q['V']); J_ = np.zeros((n, 4), int); W_ = np.zeros((n, 4))
+    for k, (b, v) in enumerate(w.items()): J_[:, k] = BI[b]; W_[:, k] = v
+    q['J'], q['W'] = J_, W_; return q
+
+
+def head_place(J, F): c = empties(R_, J, F)['headCenter'][1]; return lambda q: {**q, 'V': q['V'] + c}
+
+
+def helmet(size=1024):
+    from rider_a_helmet import FullFace; from rider_a_gear import Gear, Piece; import rider_a_kit as K
+    J, E, F, b = base(); H = FullFace(); skull = mesh(lambda P: np.minimum(ellipsoid(P, (-.010, 0, -.010), (.096, .074, .112)), capsule(P, (-.012, 0, -.06), (-.05, 0, -.22), .052)), V(-.13, -.10, -.24), V(.12, .10, .13), .008)
+    pk = H.peak_mesh(); G = Gear([Piece('shell', H.shell, H.BOX, .0017, 6000, sym=True, reach=.0026, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1], reach=.0012, dirs=[(0, 0, 1), (0, 0, -1)], small=.06), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1),
+              Piece('liner', H.liner, H.BOX, .0034, 900, tone=.10, dens=.42, reach=.003, dirs=6, always=lambda P: (H.holes(P) < .009) & (H.volume(P) > -.012)), Piece('grille', H.grille, H.GBOX, .0011, 420, keep=1, tone=.10, dens=.5, reach=.0008, dirs=[(1, 0, 0), (-1, 0, 0)], small=.02)], size, [skull], log=log, name='helmet', aod=.045)
+    L, h, rough, metal = K.race_fullface(H, G, R_.number); q, _ = G.prim('PAINT_Helmet'); q = rigid(head_place(J, F)(q), {'head': 1}); put('part_helmet', dict(name='PAINT_Helmet', node='Helmet', prims=[q], img=G.images(L, h, rough, metal), nq=92)); log('helmet done', len(q['T']), 'triangles')
+
+
+def goggles(size=1024):
+    from rider_a_helmet import FullFace, Goggles, strap, lens; from rider_a_gear import Gear, Piece; import rider_a_kit as K
+    J, E, F, b = base(); H = FullFace(); g = Goggles(); S, ang = strap(H, g, n=46, rows=5); r_, n_ = S.shape[:2]; out = np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1); W_ = np.concatenate([[S[0] - out * .0020 + [0, 0, .0012]], S, [S[-1] - out * .0020 - [0, 0, .0012]]]); r_ += 2
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S[r_ // 2 - 1], axis=0), axis=1))]); vv = np.concatenate([[-1.02], np.linspace(-1, 1, r_ - 2), [1.02]]); C = np.stack(np.broadcast_arrays(d[None], vv[:, None]), -1).reshape(-1, 2); I = np.arange(r_ * n_).reshape(r_, n_); Vs = W_.reshape(-1, 3)
+    T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3)]); seam_ = [(I[i, n_ // 2], I[i + 1, n_ // 2]) for i in range(r_ - 1)]
+    G = Gear([Piece('frame', g.frame, g.BOX, .0013, 1050, sym=True, reach=.0012, dens=1.35, dirs=6, small=.03), Piece('strap', V=Vs, T=T, N=vnormals(Vs, T), coord=C, seams=seam_), Piece('foam', g.foam, g.BOX, .0024, 260, tone=.12, dens=.4, reach=.0015, dirs=4)], size, [mesh(H.shell, *H.BOX, .0045), mesh(H.liner, *H.BOX, .006), lens(g)[:2]], log=log, name='goggles', aod=.03)
+    L, h, rough = K.race_goggles(g, G, d[-1]); q, _ = G.prim('PAINT_Goggles'); at = head_place(J, F); q = rigid(at(q), {'head': 1}); X, T, N, az = lens(g, 40, (0, .45, .80, .95, 1.0)); t = step(-.034, .052, az[:, 1])[:, None]
+    lo, mi, hi = V(1.0, .42, .10), V(.55, .12, .42), V(.05, .22, .70); c = np.where(t < .5, lo + (mi - lo) * t * 2, mi + (hi - mi) * (t * 2 - 1)); e = np.array([0, .45, .80, .95, 1.0]); c = c * .62; lq = rigid(at(dict(V=X, N=N, T=T, UV=None, COL=np.column_stack([c, 0 * t]), mat='M_Lens', opt=dict(rough=.07, metal=.95))), {'head': 1})
+    put('part_goggles', dict(name='PAINT_Goggles', node='Goggles', prims=[q], img=G.images(L, h, rough))); put('part_lens', dict(name='M_Lens', node='Lens', prims=[lq])); log('goggles done', len(q['T']) + len(T), 'triangles')
+
+
+def shoe_place(J, S, k):
+    """Shoe space (left) → rider space."""
+    o = J['foot' + S] - V(.074, 0, .101) * k; o[2] = 0; m = 1 if S == 'L' else -1; return lambda X: X * [k, k * m, k] + o
+
+
+def shoes(size=1024):
+    from rider_a_shoe import Shoe, BALL; from rider_a_gear import Gear, Piece; import rider_a_kit as K
+    J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); body = lambda P: np.minimum(S.upper(P), S.laces(P)); low = lambda P: np.minimum(S.low(P) + .0004, S.laces(P))
+    G = Gear([Piece('upper', body, S.BOX, .0017, 1000, low=low, reach=.0034, dirs=[(0, 1, .1), (0, -1, .1), (.5, 0, 1), (-1, 0, .1), (0, 0, -1)])], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
+    B = Gear([Piece('sole', S.sole, S.BOX, .0017, 560, low=lambda P: S.sole(P, False), reach=.0042, dirs=[(0, 0, -1), (0, 1, .05), (0, -1, .05), (0, 0, 1)])], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.47, .235, .085); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
+    for q_, mat in ((q, 'PAINT_Shoes'), (r, 'M_Rubber')):
+        a = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')}; off = 0
+        for s_ in 'RL':
+            f = shoe_place(J, s_, k); m = -1 if s_ == 'R' else 1; tw = step(BALL - .004, BALL + .040, q_['V'][:, 0]); o = rigid(dict(q_, V=f(q_['V']), N=q_['N'] * [1, m, 1], T=(q_['T'] if m > 0 else q_['T'][:, ::-1]) + off), {'foot' + s_: 1 - tw, 'toe' + s_: tw}); off += len(o['V']); [a[k_].append(o[k_]) for k_ in a]
+        parts.append({**{k_: np.concatenate(v) for k_, v in a.items()}, 'mat': mat, 'opt': q_.get('opt')})
+    parts[1]['img'] = {k_: v for k_, v in im.items() if v is not None}; put('part_shoes', dict(name='PAINT_Shoes', node='Shoes', prims=[parts[0]], img=G.images(L, h, rough))); put('part_soles', dict(name='M_Rubber', node='Soles', prims=[parts[1]], img=parts[1]['img'])); log('shoes done', sum(len(p['T']) for p in parts), 'triangles')
+
+
+def tube(rows, n): I = np.arange(rows * n).reshape(rows, n); N_ = np.roll(I, -1, 1); return np.concatenate([np.stack([I[:-1], N_[:-1], N_[1:]], -1).reshape(-1, 3), np.stack([I[:-1], N_[1:], I[1:]], -1).reshape(-1, 3)])
+
+
+def neck():
+    """Base layer that shows between the gear: a neck gaiter that runs from under the jersey into the helmet, and the socks."""
+    from rider_a_shoe import Shoe; from rider_a_garment import ray_hit
+    J, E, F, b = base(); s = b.s; h = J['hips'][2]; A = 24; rng = np.random.default_rng(R_.seed); th = np.arange(A) / A * 2 * np.pi; ph = rng.uniform(0, 6.28, 4); cs = np.stack([np.cos(th), np.sin(th), 0 * th], 1); K_ = 11
+    # skirt: the jersey's own rows round the collar, 5 mm further in and with the same skin, so there is no daylight inside the collar and nothing can come through
+    tp = get('cut')[1]; Y, WY, QY = get('part_top')['low']; n = len(tp.m.V); Y, WY, QY = Y[:n], WY[:n], QY[:len(tp.m.Q)]; Ny = quad_normals(Y, QY); half = lambda i: [tp.T[i, j] for j in range(tp.NH + 1)]; loop = lambda i: np.array(half(i) + [tp.m.mir[v] for v in half(i)[-2:0:-1]]); V_, W_ = [], []; t = np.arange(A) * 2 * tp.NH / A; f0 = t.astype(int); f = (t - f0)[:, None]
+    for i, d in ((-3, .0060), (-2, .0055), (-1, .0050), (0, .0040)): r = loop(tp.rows[2] + i); mix = lambda q: q[r][f0] * (1 - f) + q[r][(f0 + 1) % len(r)] * f; V_.append(mix(Y - Ny * d)); W_.append(mix(WY))
+    ns = len(V_)
+    for k in range(K_):
+        t = k / (K_ - 1); v = .512 + .156 * t; ax = V(np.interp(v, [.44, .51, .545, .60, .69], [-.008, -.014, -.010, .008, .030]) * s, 0, h + v * s); X = ray_hit(b.trunk, ax[None].repeat(A, 0), cs, .16); r = np.linalg.norm(X - ax, axis=1)
+        f_ = np.sin(6.283 * (3.7 * t + .10 * np.sin(th + ph[0]) + .07 * np.sin(2 * th + ph[1]))) * .0021 + .0008 * np.sin(6.283 * 7 * t + 2 * th + ph[2]); V_.append(ax + cs * (r + .0045 + f_)[:, None])
+    X = np.concatenate(V_); T = tube(K_ + ns, A); W = np.zeros((len(X), len(BONES))); z = X[:, 2] + .25 * (X[:, 0] - J['neck'][0]); u1 = step(J['neck'][2] - .045 * s, J['neck'][2] + .035 * s, z); u2 = step(J['head'][2] - .045 * s, J['head'][2] + .030 * s, z); W[:, BI['chest']] = 1 - u1; W[:, BI['neck']] = u1 * (1 - u2); W[:, BI['head']] = u1 * u2; W[:ns * A] = np.concatenate(W_)
+    ink = V(.017, .018, .021); Vs, Ts, Ws, Ns, Cs = [X], [T], [W], [vnormals(X, T)], [np.tile(ink, (len(X), 1))]; off = len(X); S = Shoe(); k = b.s * R_.foot; A2 = 14; t2 = np.arange(A2) / A2 * 2 * np.pi; d = np.stack([np.cos(t2), np.sin(t2), 0 * t2], 1); a_ = nrm(J['shinL'] - J['footL'])
+    f = shoe_place(J, 'L', k); lg = lambda P: b.legs(P.astype(F32)); zs = np.array([.088, .100, .112, .124, .136, .148, .160, .176]); R2 = []                                # sock: shoe-shaped below, leg-shaped above, always inside the trousers
+    for z_ in zs:
+        c1 = f(V(np.interp(z_, [.07, .11, .15, .20], [.052, .066, .076, .086]), 0, z_)[None])[0]; c2 = J['footL'] + a_ * (z_ - .101) / a_[2]; q = step(.112, .142, z_); c = c1 * (1 - q) + c2 * q; o = c[None].repeat(A2, 0); fi = lambda P: S.sock(((P - f(np.zeros((1, 3)))[0]) / k).astype(F32)) * k
+        r1 = np.linalg.norm(ray_hit(fi, o, d, .09) - c, axis=1); r2 = np.linalg.norm(ray_hit(lg, o, d, .09) - c, axis=1) + .0008; R2.append(c + d * (r1 * (1 - q) + r2 * q)[:, None])
+    Y = np.concatenate(R2); T2 = tube(len(zs), A2); Nn = vnormals(Y, T2); a = step(.106, .140, Y[:, 2] / k); cl = np.tile(V(.62, .62, .60), (len(Y), 1)); row = np.repeat(np.arange(len(zs)), A2); cl[(row == 4) | (row == 6)] = ink
+    for s_ in 'RL': m = -1 if s_ == 'R' else 1; w = np.zeros((len(Y), len(BONES))); w[:, BI['foot' + s_]] = 1 - a; w[:, BI['shin' + s_]] = a; Vs.append(Y * [1, m, 1]); Ns.append(Nn * [1, m, 1]); Ts.append((T2 if m > 0 else T2[:, ::-1]) + off); Ws.append(w); Cs.append(cl); off += len(Y)
+    X, N, T, W, C = np.vstack(Vs), np.vstack(Ns), np.vstack(Ts), np.vstack(Ws), np.vstack(Cs); jn, wn = top4(W); put('part_neck', dict(name='M_Black', node='Body', prims=[dict(V=X, N=N, T=T, UV=None, COL=np.column_stack([C, 0 * C[:, 0]]), J=jn, W=wn, mat='M_Black', opt=dict(rough=.92, metal=0.0))])); log('neck done', len(T), 'triangles')
+
+
+# ---- export -----------------------------------------------------------------------------------------------------------------
+def export(path=OUT):
+    from rider_a_glb import GLB
+    J, E, F = joints(R_); g = GLB(); g.skeleton('Rider', BONES, PARENT, J); parts = [get(k) for k in ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_helmet', 'part_goggles', 'part_lens', 'part_neck') if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
+    for p in parts:
+        pr = []
+        for q in p['prims']:
+            q = dict(q); im = (q.get('img') or p.get('img') or {}) if q['mat'].startswith('PAINT') or q.get('img') else {}
+            if q['mat'] not in mats: o = q.get('opt') or p.get('opt') or {}; mats[q['mat']] = g.material(q['mat'], mask=(im['mask'], dict(lossless=True)) if 'mask' in im else None, normal=(im['normal'], dict(quality=p.get('nq', 84))) if 'normal' in im else None, orm=(im['orm'], dict(quality=80)) if 'orm' in im else None, **{**dict(rough=1.0, metal=1.0 if 'orm' in im else 0.0), **o})
+            q['mat'] = mats[q['mat']]; pr.append(q)
+        tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
+    for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
+    os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
+
+
+STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', 'helmet', 'goggles', 'neck', 'export']
+if __name__ == '__main__':
+    import warnings; warnings.filterwarnings('ignore')
+    for s in sys.argv[1:] or STAGES: log('==', s); globals()[s]()

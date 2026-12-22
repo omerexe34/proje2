@@ -39,6 +39,15 @@ class Drape:
         # colour-free Gauss-Seidel: a fixed random order avoids directional bias
         o = np.random.default_rng(3).permutation(len(ij)); return ij[o], L[o], al[o], alc[o], Q, X, p, th
 
+    def bend(self, W, M0, M1, X, grid):
+        """Carries the cloth along when the body moves from pose M0 to M1 (skinning weights W, new target X, new collider)."""
+        from rider_a_skin import lbs, unlbs
+        w, x = W, X; new = []
+        for l in range(self.levels):
+            c, b = self.f.steps[l]; w, x = b @ w, c @ x; new.append(self.data[l][:1] + (x,) + self.data[l][2:])
+            if l == self.level: self.x = lbs(unlbs(self.x, w, M0), w, M1)
+        self.data, self.grid = new, grid
+
     def run(self, steps, level=None, dt=1 / 600, stretch=0.0, shear=2e-7, bend=1e-6, bend_curv=.3, mu=.35, damp=.004, g=(0, 0, -9.81), self_col=True, pressure=0.0):
         if level is not None and level > self.level: self.x = self.f.steps[level][0] @ self.x; self.level = level
         l = self.level; ij, L, al, alc, Q, X, p, th = self.setup(l, stretch, shear, bend, bend_curv); fix = p > 1e6; x = N.F(self.x); x[fix] = X[fix]; v = np.zeros_like(x); w = np.where(fix, 0., 1.)
@@ -46,9 +55,13 @@ class Drape:
         N.cloth(x, v, w, ij, L, al, alc, self.grid, th, tri, steps, dt=dt, g=g, damp=damp, mu=mu, self_t=e * .85 if self_col else 0, self_every=4 if self_col else 0, pressure=pressure, pin=X, pink=np.where(fix, 0, p), selfr=self.data[l][0])
         self.x = x.astype(float); self.speed = float(np.sqrt((v ** 2).sum(1)).mean()); return self
 
-    def coarse(self, reg=0.02):
-        """Best low-poly vertices: least squares fit of the bilinear coarse surface to the fine one."""
-        from scipy.sparse.linalg import splu
-        n = len(self.m.V); B = sparse.identity(n, format='csr')
-        for l in range(self.level + 1): B = self.f.steps[l][1] @ B
-        x = self.x; X0 = x[:n]; A = (B.T @ B + reg * sparse.identity(n)).tocsc(); return splu(A).solve(B.T @ x + reg * X0)
+    def coarse(self, x, **kw): return fit(self.f, self.m, x, **kw)
+
+
+def fit(f, m, x, reg=0.02, smooth=6.0):
+    """Best low-poly vertices: least squares fit of the bilinear coarse surface to the fine positions x. `smooth` damps what the coarse mesh is too coarse to
+    follow (such folds would only show as stairs; the normal map carries them)."""
+    from scipy.sparse.linalg import splu
+    n = len(m.V); B = f.B; Q = m.Q; E = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)]); U, c = np.unique(np.sort(E, 1), axis=0, return_counts=True); bd = np.zeros(n, bool); bd[U[c == 1].ravel()] = True; keep = (bd[U[:, 0]] == bd[U[:, 1]]) & ((c == 1) | ~bd[U[:, 0]]); r, s_ = U.T
+    i = np.concatenate([r[~bd[r]], s_[~bd[s_]], r[keep & bd[r]], s_[keep & bd[s_]]]); j = np.concatenate([s_[~bd[r]], r[~bd[s_]], s_[keep & bd[r]], r[keep & bd[s_]]]); A = sparse.coo_matrix((np.ones(len(i)), (i, j)), (n, n)).tocsr(); L = sparse.identity(n) - sparse.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    return splu((B.T @ B + reg * sparse.identity(n) + smooth * (L.T @ L)).tocsc()).solve(B.T @ x + reg * x[:n])

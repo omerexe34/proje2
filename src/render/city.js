@@ -1,0 +1,74 @@
+// A map in the city: street, houses, rideable objects and far scenery with light baked into their pictures. Only the rider, the bike and
+// their shadow are lit while playing. Same interface as World (world.js), so the game does not care which kind it shows.
+import * as THREE from 'three';
+import { U } from './globals.js';
+import { Look, loadLooks } from './look.js';
+import { Kits, Placer, cheer } from './kits.js';
+import { Street, Tiles } from './street.js';
+import { SkyDome, Layers, loadPicture } from './skyline.js';
+import { DEG, clamp, damp, rng } from '../core/math.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export class CityWorld {
+  constructor(stage, track, biome, { assets = 'assets/' } = {}) {
+    Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
+    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/' }); this.placer = new Placer(this.scene); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
+  }
+  // Height of the street at x; in front of it everything drops away
+  H(x, z = 0) { const h = this.track.height(x); return z > 2.1 ? h - 9 : h; }
+  floor(x, z, y = Infinity) { let h = this.H(x, z); for (const d of this.track.decksAt(x)) if (Math.abs(z) <= d.halfWidth) { const v = this.track.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
+
+  async load(onProgress = () => {}) {
+    const B = this.biome, jobs = []; let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
+    const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.id}/`;
+    for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; }));
+    this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
+    this.sky = new SkyDome(L, sky, B.skyArea); this.street = new Street(this, B.street); this.scene.add(this.street.group, this.sky.mesh, this.far.group); if (strip) this.tiles.setStrip(strip); this._light();
+    for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
+    B.build?.(this); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); onProgress(1);
+  }
+  on(type, fn) { const h = this.handlers || (this.handlers = {}); (h[type] || (h[type] = [])).push(fn); return this; }
+  emit(type, data = {}) { for (const f of this.handlers?.[type] || []) f(data, this); }
+  addUpdater(f) { this.updaters.push(f); return f; }
+  addStatic(o) { o.updateMatrixWorld(true); this.scene.add(o); return o; }
+
+  // ---- placing things ------------------------------------------------------------------------------------------------------
+  // y: height above the street (or `abs` for a height in the world); names may be a list to choose from
+  put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
+    if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
+  }
+  // A closed row of houses between x0 and x1. list: names to use in turn (shuffled), tints: wall colours, z: line of the fronts
+  row(x0, x1, { list, tints = [], z = -6, gap = 0, step = 0, fit = true } = {}) {
+    let x = x0, last = null; const bag = [], T = []; const out = [], names = list.filter((n) => this.kits.has(n)); if (!names.length) return out;
+    while (x < x1 - 2) {
+      if (!bag.length) { bag.push(...names); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(this.r() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } if (bag.length > 1 && bag[bag.length - 1] === last) bag.unshift(bag.pop()); }
+      let k = bag.length - 1; if (fit) while (k >= 0 && x + this.kits.get(bag[k]).w > x1 + 0.4) k--; if (k < 0) { const s = [...names].sort((a, b) => this.kits.get(a).w - this.kits.get(b).w)[0]; if (x + this.kits.get(s).w > x1 + 0.4) break; bag.push(s); k = bag.length - 1; }
+      const n = bag.splice(k, 1)[0], m = this.kits.get(n); if (!T.length && tints.length) { T.push(...tints); for (let i = T.length - 1; i > 0; i--) { const j = Math.floor(this.r() * (i + 1)); [T[i], T[j]] = [T[j], T[i]]; } }
+      const dx = m.door ?? m.w * 0.5, e = this.put(n, { x: x - (m.x0 < -0.5 ? 0 : 0), y: this.H(x + dx, z) + step, z, tint: T.pop() || null, order: 6 }); if (e) out.push(e); last = n; x += m.w + gap;
+    } this.rowEnd = x; return out;
+  }
+  // The same small thing every `step` metres. f(x, i) → options or null
+  every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
+
+  // ---- light and air -------------------------------------------------------------------------------------------------------
+  _light() {
+    const L = this.look, n = this.q.shadow, l = this.light = new THREE.DirectionalLight(L.sun, L.power); l.castShadow = true; l.shadow.mapSize.set(n, n); const e = this.box = 2.3, c = l.shadow.camera; c.left = c.bottom = -e; c.right = c.top = e; c.near = 0.5; c.far = 46; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.012; l.shadow.radius = 1.5; this.scene.add(l, l.target);
+    this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; U.uShadowT.value = null;
+  }
+  atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
+  applyQuality() { const q = this.q = this.stage.q, l = this.light; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  xr = (z) => { const c = this.cam, d = Math.max(0.5, c.position.z - z); return [c.position.x + d * this._ta, c.position.x + d * this._tb]; };
+
+  update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
+    this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = Math.tan(clamp(yaw + hf + 0.02, -1.4, 1.4));
+    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr);
+    // the shadow box holds just the hero: sharp shadows from a small map
+    const l = this.light, R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.x; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); U.uShadowM.value.copy(l.shadow.matrix); if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
+    const s = hero.run?.sim; if (s) { const f = U.uFeet.value; f.set(s.rw.x, s.rw.y - 0.35, s.fw.x, s.fw.y - 0.35); }
+    const base = this.track.height(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
+    cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
+  }
+  get sunDir() { return this.sun; }
+  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
+}
+export const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };

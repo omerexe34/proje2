@@ -12,6 +12,7 @@ EPS = 2e-3
 
 class Scene:
     """Triangles with one average colour per triangle. cut: optional function (tri, u, v) → bool array, True where a hit is a hole."""
+    emi = None; lights = None; relief = False                                  # optional: light of glowing faces (n, 3), lamps of the model, directional light map
     def __init__(s, V, tri, alb, soft=None):
         s.T = np.asarray(V, np.float32)[tri]; s.alb = np.asarray(alb, np.float32); s.soft = np.zeros(len(tri), np.float32) if soft is None else np.asarray(soft, np.float32); s.sc = rtcore_scene.EmbreeScene(); s.mesh = TriangleMesh(s.sc, s.T); n = np.cross(s.T[:, 1] - s.T[:, 0], s.T[:, 2] - s.T[:, 0]); s.N = (n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-20)).astype(np.float32); s.any_soft = bool(s.soft.any())
 
@@ -59,12 +60,14 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
     for k in range(n_sun):
         u = (k + r.random(m)) / n_sun; v = (b + k * 0.61803399) % 1; ju, jv = ((k * 0.7548777 + a) % 1 - 0.5), ((k * 0.5698403 + b) % 1 - 0.5); d = sun_dirs(look, m, u, v); front = (d * NG).sum(1) > 0
         if front.any(): f = np.nonzero(front)[0]; sun[f] += sc.shade(o[f] + (T[f] * (ju[f, None] * s2[f]) + B[f] * (jv[f, None] * s2[f])), d[f])
-    sun /= max(1, n_sun); L = np.zeros((m, 3), np.float32); ao = np.zeros(m, np.float32); back = np.zeros(m, np.float32); E = look.sun / math.pi; a, b = r.random(m), r.random(m)
+    sun /= max(1, n_sun); G = np.zeros((m, 3, 3), np.float32) if sc.relief else None; L = np.zeros((m, 3), np.float32); ao = np.zeros(m, np.float32); back = np.zeros(m, np.float32); E = look.sun / math.pi; a, b = r.random(m), r.random(m)
     for k in range(n_sky):
         u = (k + a) / n_sky; v = (b + k * 0.61803399) % 1; d = cosine(N, u % 1, v); c = (d * NG).sum(1) <= 0.002
         if c.any(): d[c] = cosine(NG[c], u[c] % 1, v[c])
         p, t = sc.hit(o, d); miss = p < 0
-        if miss.any(): L[miss] += look.env(d[miss])
+        if miss.any():
+            e_ = look.env(d[miss]); L[miss] += e_
+            if G is not None: _toward(G, miss, e_, d[miss], N[miss])
         h = np.nonzero(~miss)[0]
         if not len(h): continue
         ph, th = p[h], t[h]; ao[h] += np.clip(1 - th / near, 0, 1); q = ns[ph]; bs = (q * d[h]).sum(1) > 0; thin = sc.soft[ph] > 0; back[h[bs & ~thin]] += 1; q = np.where(bs[:, None], -q, q); X = o[h] + d[h] * (th[:, None] - 1e-3) + q * EPS; alb = sc.alb[ph]; cs = np.clip(q @ look.dir.astype(np.float32), 0, 1); rad = np.zeros((len(h), 3), np.float32); w = np.nonzero(cs > 0)[0]
@@ -76,8 +79,13 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
             q2 = ns[p2[g]]; q2 = np.where(((q2 * d2[g]).sum(1) > 0)[:, None], -q2, q2); c2 = np.clip(q2 @ look.dir.astype(np.float32), 0, 1); X2 = X[g] + d2[g] * (t2[g][:, None] - 1e-3) + q2 * EPS; v2 = np.zeros(len(g), np.float32); w = np.nonzero(c2 > 0)[0]
             if len(w): v2[w] = sc.shade(X2[w], np.broadcast_to(look.dir.astype(np.float32), (len(w), 3)))
             amb = (look.hor * 0.35 + look.mid * 0.35) * look.power; inc[g] = sc.alb[p2[g]] * (E * (c2 * v2)[:, None] + amb * (0.30 + 0.25 * q2[:, 2:3]))
-        rad += alb * inc; L[h] += np.minimum(rad, 6.0)
+        rad += alb * inc
+        if sc.emi is not None: rad += sc.emi[ph] * (~bs)[:, None]                # glowing faces: lit windows, signs
+        if sc.lights is not None: rad += alb * _own_lamps(sc, X, q, q, r, one=True)     # the model's own lamps, bounced once
+        rad = np.minimum(rad, 6.0); L[h] += rad
+        if G is not None: _toward(G, h, rad, d[h], N[h])
     k = max(1, n_sky); L /= k
+    if G is not None: G /= k
     if look.lamps:                                                             # street lamps: direct light with shadows
         pos, col = look.lamps
         for q in pos:
@@ -85,7 +93,41 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
             hit = sc.sc.run((o[f]).astype(np.float32), v[f].astype(np.float32), output=1) if len(f) else None
             if hit is None: continue
             free = (hit['primID'] < 0) | (hit['tfar'] > D[f] - 0.25); L[f] += col * (c[f] * free)[:, None]
-    return sun, L, ao / k, back / k
+            if G is not None: _toward(G, f, col * (c[f] * free)[:, None], v[f], N[f])
+    if sc.lights is not None: L += _own_lamps(sc, o, N, NG, r, G=G)
+    return (sun, L, ao / k, back / k) if G is None else (sun, L, ao / k, back / k, G.reshape(m, 9))
+
+
+def _toward(G, i, rad, d, N):
+    """Directional light map: keeps for each colour the vector g with light(n) = g · n for normals n near N."""
+    w = d / np.maximum((d * N).sum(1), 0.12)[:, None]; G[i] += rad[:, :, None] * w[:, None, :]
+
+
+def _own_lamps(sc, o, N, NG, r, n=2, one=False, G=None):
+    """Direct light of the lamps that belong to the model (B.light), with soft shadows → irradiance / π (m, 3).
+    one: a single lamp per point, picked at random (for bounces)."""
+    p0, p1, col, size = sc.lights; m = len(o); L = np.zeros((m, 3), np.float32); pw = col.max(1); e = p1 - p0; long = np.sqrt((e ** 2).sum(1)); tube = long > 1e-3; e = e / np.maximum(long, 1e-3)[:, None]; pick = lambda a, j, f: a[j[f]] if np.ndim(j) else a[j]
+
+    def add(j, share, k=0, K=1):
+        sz, ln = size[j], long[j]; h2 = lambda q: q[:, None] if np.ndim(q) == 1 else q; w0 = o - p0[j]; t0 = (w0 * e[j]).sum(1); H = np.sqrt(np.maximum((w0 ** 2).sum(1) - t0 * t0, 1e-4)); a, b = np.arctan(-t0 / H), np.arctan((ln - t0) / H)
+        t = np.clip(t0 + H * np.tan(a + (b - a) * (k + r.random(m)) / K), 0, ln); lin_ = tube[j]; pdf = np.where(lin_, H / (np.maximum(b - a, 1e-5) * (H * H + (t - t0) ** 2)) * np.maximum(ln, 1e-3), 1.0)                # equal angles along a tube: no noise close to it
+        p = p0[j] + e[j] * np.where(lin_, t, 0)[:, None] + r.normal(0, 0.5, (m, 3)) * h2(sz); v = p - o; D = np.linalg.norm(v, axis=1) + 1e-6; v /= D[:, None]
+        c = np.clip((v * N).sum(1), 0, 1) * ((v * NG).sum(1) > 0) / (math.pi * (D * D + sz * sz + 0.0025) * pdf); w = np.minimum(1, c * pw[j] * share / 0.002); f = np.nonzero(r.random(m) < w)[0]                      # weak light: fewer rays, each with more weight
+        if not len(f): return
+        z = sc.sc.run(o[f].astype(np.float32), v[f].astype(np.float32), output=1); free = (z['primID'] < 0) | (z['tfar'] > D[f] - 0.04 - 2.5 * pick(size, j, f)); q = ((c[f] * free * (share[f] if np.ndim(share) else share) / w[f])[:, None] * pick(col, j, f)).astype(np.float32); L[f] += q
+        if G is not None: _toward(G, f, q, v[f].astype(np.float32), N[f])
+    if one: cdf = np.cumsum(pw) / pw.sum(); j = np.minimum(np.searchsorted(cdf, r.random(m)), len(pw) - 1); add(j, (pw.sum() / pw[j]).astype(np.float32))
+    else:
+        for j in range(len(pw)):
+            K = n * (2 if tube[j] else 1)
+            for k in range(K): add(j, 1 / K, k, K)
+    return L
+
+
+def lamp_arrays(lights):
+    """List from B.light → arrays for Scene.lights."""
+    from look import lin
+    return tuple(np.array(x, np.float32) for x in ([l[0] for l in lights], [l[1] for l in lights], [lin(l[2]) * l[3] for l in lights], [l[4] for l in lights]))
 
 
 _job = None
@@ -122,7 +164,7 @@ def reflect(sc, look, P, N, NG, eye, rough, n=8, seed=3, off=None):
         for k in range(n):
             v = p - eyes[k % len(eyes)] - w0; v /= np.linalg.norm(v, axis=1, keepdims=True); u = (k + r.random(m)) / n; a2 = np.maximum(rr, 0.02) ** 4; ct = np.sqrt((1 - u) / (1 + (a2 - 1) * u)); st = np.sqrt(np.maximum(0, 1 - ct * ct)); ph = 2 * math.pi * r.random(m); t, b = basis(nn); h = t * (st * np.cos(ph))[:, None] + b * (st * np.sin(ph))[:, None] + nn * ct[:, None]; d = v - 2 * (v * h).sum(1)[:, None] * h; d -= np.minimum((d * g).sum(1) - 0.01, 0)[:, None] * g; d = (d / np.linalg.norm(d, axis=1, keepdims=True)).astype(np.float32)
             q, tt = sc.hit(p + g * EPS, d); miss = q < 0; c_ = np.zeros((m, 3), np.float32); c_[miss] = look.env(d[miss]); w = np.nonzero(~miss)[0]
-            if len(w): nq = sc.N[q[w]]; nq = np.where(((nq * d[w]).sum(1) > 0)[:, None], -nq, nq); cs = np.clip(nq @ look.dir.astype(np.float32), 0, 1); vis = sc.shade(p[w] + g[w] * EPS + d[w] * (tt[w][:, None] - 1e-3) + nq * EPS, np.broadcast_to(look.dir.astype(np.float32), (len(w), 3))); c_[w] = sc.alb[q[w]] * (E * (cs * vis)[:, None] + look.hor * look.power * 0.45)
+            if len(w): nq = sc.N[q[w]]; nq = np.where(((nq * d[w]).sum(1) > 0)[:, None], -nq, nq); cs = np.clip(nq @ look.dir.astype(np.float32), 0, 1); vis = sc.shade(p[w] + g[w] * EPS + d[w] * (tt[w][:, None] - 1e-3) + nq * EPS, np.broadcast_to(look.dir.astype(np.float32), (len(w), 3))); c_[w] = sc.alb[q[w]] * (E * (cs * vis)[:, None] + look.hor * look.power * 0.45) + (0 if sc.emi is None else sc.emi[q[w]])
             out += np.minimum(c_, 8)
         return (out / n,)
     return fork(f, len(P), 40000)[0]

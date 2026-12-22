@@ -1,6 +1,6 @@
 // Particles, tyre tracks, pickups and weather.
 import * as THREE from 'three';
-import { U } from './globals.js';
+import { U, FOG_V, disp } from './globals.js';
 import { clamp, clamp01, lerp, rng, TAU } from '../core/math.js';
 
 const MAX = 1400, R = rng(4242);
@@ -22,15 +22,14 @@ export class Particles {
     this.n = 0; this.p = Array.from({ length: MAX }, () => ({ life: 0 })); this.free = 0;
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aP = A('iP', 4); this.aC = A('iC', 4); this.aS = A('iS', 4);
-    this.u = { map: { value: sheet() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.6, 0.65, 0.7) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1e5 } };
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: true, defines: {},
-      vertexShader: `attribute vec4 iP, iC, iS; varying vec4 vC; varying vec3 vT; varying vec2 vL; #include <fog_pars_vertex>
+    this.u = { map: { value: sheet() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.6, 0.65, 0.7) }, ...U };
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false, defines: {},
+      vertexShader: `attribute vec4 iP, iC, iS; varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; uniform vec3 uSun; ${FOG_V}
         void main(){ vec4 mvPosition = viewMatrix * vec4( iP.xyz, 1.0 ); float c = cos( iS.x ), s = sin( iS.x ); vec2 q = position.xy; vL = q * 2.0; q.x *= iS.y; q = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * iP.w; mvPosition.xy += q;
-          vec2 u = position.xy + 0.5; float k = iS.z; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.5, iS.w ); vC = iC; gl_Position = projectionMatrix * mvPosition; vFogV = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; }`.replace('#include <fog_pars_vertex>', '\nvarying vec3 vFogV;\n'),
-      fragmentShader: `varying vec4 vC; varying vec3 vT; varying vec2 vL; uniform sampler2D map; uniform vec3 uSun, uSunC, uAmb;
-        #include <fog_pars_fragment>
+          vec2 u = position.xy + 0.5; float k = iS.z; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.5, iS.w ); vC = iC; gl_Position = projectionMatrix * mvPosition; vec3 v = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; vFog = fogOf( v ); vN = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; vC.rgb *= 1.0 + 0.5 * pow( max( dot( normalize( v ), uSun ), 0.0 ), 6.0 ); }`,
+      fragmentShader: `varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; uniform sampler2D map; uniform vec3 uSunC, uAmb;
         void main(){ float a = texture2D( map, vT.xy ).a * vC.a; if( a < 0.004 ) discard; vec3 c = vC.rgb;
-          if( vT.z < 0.5 ){ vec3 n = normalize( vec3( vL, 0.8 ) ), l = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; float d = 0.55 + 0.45 * dot( n, l ); float back = pow( max( dot( normalize( vFogV ), uSun ), 0.0 ), 6.0 ); c *= uAmb + uSunC * ( d * 0.34 + back * 0.5 ); c = mix( c, fogTint( vFogV ), fogAmount( vFogV ) ); gl_FragColor = vec4( c * a, a ); }
+          if( vT.z < 0.5 ){ float d = 0.55 + 0.45 * dot( normalize( vec3( vL, 0.8 ) ), vN ); c = toDisplay( c * ( uAmb + uSunC * d * 0.34 ) ); gl_FragColor = vec4( ( c * ( 1.0 - vFog.a ) + vFog.rgb ) * a, a ); }
           else gl_FragColor = vec4( c * a, 0.0 ); }` });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; scene.add(this.mesh); if (light) { this.u.uSun.value.copy(light.dir); this.u.uSunC.value.set(light.color).multiplyScalar(light.intensity * 0.5); this.u.uAmb.value.set(light.ambient).multiplyScalar(light.ambientGain ?? 0.8); }
   }
@@ -52,7 +51,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 export class Trail {
   constructor(scene, { color = '#2a1c12', width = 0.07, n = 260, alpha = 0.5 } = {}) {
     this.n = n; this.i = 0; this.len = 0; this.w = width; const g = this.geo = new THREE.BufferGeometry(), idx = []; this.pos = new THREE.BufferAttribute(new Float32Array(n * 6), 3); this.al = new THREE.BufferAttribute(new Float32Array(n * 2), 1); this.pos.setUsage(THREE.DynamicDrawUsage); this.al.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos); g.setAttribute('al', this.al); for (let i = 0; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); } g.setIndex(idx);
-    this.mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(color) }, alpha: { value: alpha }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1 } }, transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader: 'attribute float al; varying float vA; varying vec3 vFogV; void main(){ vA = al; vec4 mvPosition = viewMatrix * vec4( position, 1.0 ); vFogV = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }', fragmentShader: 'varying float vA; uniform vec3 color; uniform float alpha;\n#include <fog_pars_fragment>\nvoid main(){ if( vA < 0.01 ) discard; gl_FragColor = vec4( mix( color, fogTint( vFogV ), fogAmount( vFogV ) ), vA * alpha ); }' });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { ...U, color: { value: disp(color) }, alpha: { value: alpha } }, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader: FOG_V + 'attribute float al; varying float vA; varying vec4 vFog; void main(){ vA = al; vFog = fogOf( position - cameraPosition ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: 'varying float vA; varying vec4 vFog; uniform vec3 color; uniform float alpha; void main(){ if( vA < 0.01 ) discard; gl_FragColor = vec4( color * ( 1.0 - vFog.a ) + vFog.rgb, vA * alpha ); }' });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh); this.last = null;
   }
   // on: strength 0..1 (0 lifts the pen)
@@ -64,7 +63,7 @@ export class Trail {
 export class Weather {
   constructor(scene, { kind = 'motes', count = 500, color = '#ffffff', size = 0.03, wind = [0.6, 0, 0], fall = 0.4, box = [34, 16, 16], opacity = 0.8, turbulence = 0.6, stretch = 0 } = {}) {
     const g = new THREE.InstancedBufferGeometry(), r = rng(77), a = new Float32Array(count * 4); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (let i = 0; i < count * 4; i++) a[i] = r(); g.setAttribute('iR', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count;
-    this.u = { uTime: U.uTime, box: { value: new THREE.Vector3(...box) }, cen: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3(wind[0], -fall, wind[2]) }, col: { value: new THREE.Color(color) }, P: { value: new THREE.Vector4(size, opacity, turbulence, stretch) }, cv: { value: new THREE.Vector3() } };
+    this.u = { uTime: U.uTime, box: { value: new THREE.Vector3(...box) }, cen: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3(wind[0], -fall, wind[2]) }, col: { value: disp(color) }, P: { value: new THREE.Vector4(size, opacity, turbulence, stretch) }, cv: { value: new THREE.Vector3() } };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, fog: false, blending: kind === 'motes' ? THREE.AdditiveBlending : THREE.NormalBlending, defines: { LEAF: kind === 'leaves' ? 1 : 0, RAIN: kind === 'rain' ? 1 : 0 },
       vertexShader: `attribute vec4 iR; uniform float uTime; uniform vec3 box, cen, vel, cv; uniform vec4 P; varying vec2 vU; varying float vA, vS;
         void main(){ vec3 q = iR.xyz * box + vel * uTime * ( 0.6 + 0.8 * iR.w ); q += P.z * vec3( sin( uTime * ( 0.7 + iR.x ) + iR.y * 40.0 ), 0.4 * sin( uTime * ( 1.1 + iR.y ) + iR.z * 50.0 ), cos( uTime * ( 0.6 + iR.z ) + iR.x * 60.0 ) ); q = mod( q - cen + box * 0.5, box ) - box * 0.5 + cen;

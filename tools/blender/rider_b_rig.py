@@ -48,6 +48,15 @@ for _s in 'RL':
 BONES = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] + [b + s for s in 'RL' for b in ('clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe')]
 
 
+HAND_ROLL, HAND_DEV = math.radians(42), math.radians(16)
+GRIP_AT = (0.080, -0.018)                                 # centre of the bar in the fist: ahead of and below the wrist joint
+
+
+def turn(v, axis, a):
+    """Rotates v about a unit axis."""
+    return v * math.cos(a) + np.cross(axis, v) * math.sin(a) + axis * (axis @ v) * (1 - math.cos(a))
+
+
 class Skeleton:
     """Rest pose of the contract: relaxed ready stance, facing +X, feet on z = 0."""
 
@@ -88,12 +97,16 @@ class Skeleton:
             E['hand' + s] = wr + d2 * 0.10
         self.J, self.E = J, E
         # contract empties: position + axes (columns: game X, game Y(up), game Z(right), all given in Blender axes)
-        self.anchors = {}
+        self.b = b; self.anchors = {}; self.hand_axes = {}
         for s, y in SIDES:
             f = unit(J['hand' + s] - J['foreArm' + s]); out = V(0, -1, 0)
             z = unit(out - f * out.dot(f)); up = np.cross(z, f)
             up *= 1 if up[2] > 0 else -1
-            self.anchors['grip' + s] = ('hand' + s, J['hand' + s] + f * 0.085, np.stack([f, up, z], 1))
+            # the wrist rests half way to its riding posture (rolled in and bent outwards), so that skin and sleeve hardly twist on the bike
+            up = turn(up, f, HAND_ROLL * -y); x = turn(f, up, HAND_DEV * y); z = np.cross(up, x) * -1
+            if z @ out < 0: z = -z
+            self.hand_axes[s] = np.stack([x, up, z], 1); E['hand' + s] = J['hand' + s] + x * 0.10
+            self.anchors['grip' + s] = ('hand' + s, J['hand' + s] + (x * GRIP_AT[0] + up * GRIP_AT[1]) * b.hand_k, self.hand_axes[s])
             t = J['toe' + s]
             self.anchors['sole' + s] = ('foot' + s, V(J['foot' + s][0] + 0.140, t[1], 0), np.stack([V(1, 0, 0), V(0, 0, 1), V(0, -1, 0)], 1))
         self.anchors['seat'] = ('hips', V(-0.035, 0, H - 0.112), np.stack([V(1, 0, 0), V(0, 0, 1), V(0, -1, 0)], 1))

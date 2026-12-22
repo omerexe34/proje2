@@ -1,5 +1,6 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each; `need` = stars that unlock a trail.
 export const LEVELS = [
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'istanbul', level: 1, need: 0, goals: { score: 25000, time: 80 } },
   { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında ilk iniş', biome: 'uludag', music: 'uludag', level: 1, need: 0, goals: { score: 25000, time: 80 } },
   { id: 'kapadokya', name: 'Kapadokya', place: 'Nevşehir', line: 'Gün doğarken peribacalarının arasında', biome: 'kapadokya', music: 'kapadokya', level: 2, need: 1, goals: { score: 40000, time: 85 } },
   { id: 'kackar', name: 'Kaçkar', place: 'Rize', line: 'Sis, yaylalar ve taş köprüler', biome: 'kackar', music: 'kackar', level: 3, need: 3, goals: { score: 55000, time: 90 } },
@@ -8,7 +9,7 @@ export const LEVELS = [
   { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Düşene kadar', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 export const levelById = (id) => LEVELS.find((l) => l.id === id);
-const files = { uludag: () => import('./uludag.js'), kapadokya: () => import('./kapadokya.js'), kackar: () => import('./kackar.js'), erciyes: () => import('./erciyes.js'), istanbul: () => import('./istanbul.js'), sonsuz: () => import('./sonsuz.js') };
+const files = { balat: () => import('./balat.js'), uludag: () => import('./uludag.js'), kapadokya: () => import('./kapadokya.js'), kackar: () => import('./kackar.js'), erciyes: () => import('./erciyes.js'), istanbul: () => import('./istanbul.js'), sonsuz: () => import('./sonsuz.js') };
 // Normalised elevation profile (0..1, 0 = top) for maps
 // Most of the overall slope is taken out, so that jumps and steep parts stay visible
 export function profileOf(track, n = 60) { const P = [], y0 = track.top(track.startX), dy = track.top(track.finishX) - y0; let lo = 1e9, hi = -1e9; for (let i = 0; i <= n; i++) { const y = track.top(track.startX + track.length * i / n) - y0 - dy * 0.82 * i / n; lo = Math.min(lo, y); hi = Math.max(hi, y); P.push([i / n, y]); } return P.map(([x, y]) => [x, (hi - y) / Math.max(1, hi - lo)]); }

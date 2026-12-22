@@ -102,7 +102,7 @@ def gable_roof(b, x0, x1, y0, y1, z, k, slope=20, over=0.38, side=0.18, soffit=T
     b.quad((xa, a, ze - 0.12), (xb, a, ze - 0.12), (xb, a, ze), (xa, a, ze), k.trim)
     if soffit: b.quad((xa, y0 + 0.05, ze - 0.12), (xb, y0 + 0.05, ze - 0.12), (xb, a, ze - 0.12), (xa, a, ze - 0.12), k.soffit)
     for x, w, f in ((xb, x1, False), (xa, x0, True)):                          # barge boards, their undersides, and the plastered gable behind
-        for (ya, za), (yb, zb) in (((a, ze), (ym, ze + h)), ((ym, ze + h), (c, ze))): b.face([(x, ya, za - 0.17), (x, yb, zb - 0.17), (x, yb, zb), (x, ya, za)], k.trim, flip=f); b.face([(w, ya, za - 0.17), (w, yb, zb - 0.17), (x, yb, zb - 0.17), (x, ya, za - 0.17)], k.soffit, flip=not f)
+        for (ya, za), (yb, zb) in (((a, ze), (ym, ze + h)), ((ym, ze + h), (c, ze))): b.face([(x, ya, za - 0.17), (x, yb, zb - 0.17), (x, yb, zb), (x, ya, za)], k.trim, flip=f); b.face([(w, ya, za - 0.17), (w, yb, zb - 0.17), (x, yb, zb - 0.17), (x, ya, za - 0.17)], k.soffit, flip=f)
     for x, f in ((x1, False), (x0, True)): b.face([(x, y0, z - 0.3), (x, y1, z - 0.3), (x, y1, z), (x, ym, z + h - 0.06), (x, y0, z)], k.plain, flip=f)
     b.tube([(xa - 0.01, ym, ze + h), (xb + 0.01, ym, ze + h)], 0.085, k.ridge, 8, caps=True)
     if chimney: chim(b, chimney[0], ym + chimney[1], ze + h - 0.4, k)

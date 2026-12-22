@@ -127,7 +127,7 @@ class Body:
                       (ellipsoid(A((-0.052, 0.122 * b.chest_k, N[2] - 0.190 * k)), np.array([0.066, 0.052, 0.130]) * (0.75 + 0.25 * mu)), 0.07),                                                               # latissimus
                       (ellipsoid(A((-0.088, 0.082, N[2] - 0.105 * k)), (0.040, 0.078, 0.090)), 0.07),                                                                                                       # shoulder blade
                       (capsule(N + A((-0.012, 0.030, 0.045)), sh + A((-0.012, -0.030, 0.040)), 0.036 * (0.6 + 0.4 * mu), 0.028), 0.040),                                                                       # trapezius
-                      (ellipsoid(A((-0.060, 0.076 * b.hip_k, H - 0.040)), np.array([0.076, 0.078, 0.092]) * b.hip_k * (1 + 0.1 * fat)), 0.055)]                                                              # gluteus
+                      (ellipsoid(A((-0.054, 0.075 * b.hip_k, H - 0.042)), np.array([0.071, 0.075, 0.089]) * b.hip_k * (1 + 0.1 * fat)), 0.055)]                                                              # gluteus
             if b.bust: parts.append((ellipsoid(A((0.085, 0.070, N[2] - 0.170 * k)), np.array([0.062, 0.062, 0.060]) * (0.6 + 0.4 * b.bust)), 0.03))
             # --- arm: angle 0 = biceps / forearm pit side (front), 90 = outside
             el, wr = J['foreArm' + s], J['hand' + s]; d = unit(el - sh); pole = unit(el - (sh + wr) / 2)     # elbow points along `pole`
@@ -149,8 +149,15 @@ class Body:
             parts.append((legr, 0.045)); setattr(self, 'leg' + s, legr)
             if pads:
                 sh_d = unit(an - kn); th_d = unit(kn - hp); fw = unit(V(1, 0, 0) - sh_d * sh_d[0]); fw2 = unit(V(1, 0, 0) - th_d * th_d[0]); side = np.cross(sh_d, fw)
-                parts.append((ellipsoid(kn + fw * 0.026 + sh_d * 0.012, (0.050, 0.060, 0.072), [fw, side, sh_d]), 0.018))                                                                       # knee cap of the pad
-                parts.append((ellipsoid(kn + fw * 0.016 + sh_d * 0.105, (0.046, 0.054, 0.100), [fw, side, sh_d]), 0.030))                                                                       # shin part of the pad
+                parts.append((ellipsoid(kn + fw * 0.030 + sh_d * 0.010, (0.048, 0.057, 0.070), [fw, side, sh_d]), 0.007))                                                                       # knee cap of the pad
+                parts.append((ellipsoid(kn + fw * 0.016 + sh_d * 0.105, (0.045, 0.049, 0.096), [fw, side, sh_d]), 0.012))                                                                       # shin part of the pad
+        if pads:                                                                                    # back protector: a slightly curved board along the spine
+            t0, t1 = 0.045 * k, 0.455 * k; bd = PchipInterpolator(zs, [r[3] for r in rows])
+            def board(X):
+                t, x, y, _ = self.trunk.local(X); u = np.clip((t - t0) / (t1 - t0), 0, 1); w = 0.066 + 0.026 * u; out = -(bd(np.clip(t, zs[0], zs[-1])) + 0.0125 - 0.9 * y * y)
+                seg = 0.0035 * np.exp(-(((u * 5.0) % 1.0 - 0.5) / 0.07) ** 2)                      # joints between the plates
+                return np.maximum(np.maximum(np.maximum(out + seg - x, x + 0.03), np.abs(y) - w), np.maximum(t0 - t, t - t1))
+            parts.append((board, 0.006))
         self.parts = parts
 
     def field(self, X):

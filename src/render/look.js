@@ -1,0 +1,33 @@
+// Light of a map, read from looks.json. The same numbers drive the baker (tools/bake/look.py), so rider and scenery match.
+import * as THREE from 'three';
+import { U, disp, toneJS } from './globals.js';
+import { DEG } from '../core/math.js';
+
+let all = null;
+export async function loadLooks(url = new URL('./looks.json', import.meta.url)) { return all || (all = await (await fetch(url)).json()); }
+// azimuth: 0 = straight into the picture (-Z), 90 = from the right, 180 = from the camera
+export const dirFrom = (az, el) => new THREE.Vector3(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(az * DEG) * Math.cos(el * DEG));
+const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
+
+export class Look {
+  constructor(d, name = '') {
+    this.name = name; this.d = d; const s = d.sun, k = d.sky; this.exposure = d.exposure ?? 1; this.dir = dirFrom(s.az, s.el); this.sun = lin(s.color); this.power = s.power; this.zen = lin(k.zenith, k.power); this.mid = lin(k.mid, k.power); this.hor = lin(k.horizon, k.power); this.glow = k.glow ?? 0.4; this.street = lin(d.street || '#8b8478'); this.wall = lin(d.opposite || '#b9a88f'); this.night = !!d.lamps; this.lamps = d.lamps || null;
+    this.amb = this.mid.clone().multiplyScalar(0.5).add(this.hor.clone().multiplyScalar(0.3)).add(this.zen.clone().multiplyScalar(0.2));
+  }
+  // Shared uniforms: exposure, haze, colour of the shade
+  apply() {
+    const F = this.d.fog || {}; U.uExposure.value = this.exposure; disp(F.color || '#cfdde8', U.uFogC.value); disp(F.sun || F.color || '#f6e6cc', U.uFogSunC.value); U.uFogSun.value.copy(this.dir); this.fog = [F.density ?? 0.0022, F.falloff ?? 0.012, 0, F.max ?? 0.85]; U.uFogP.value.set(...this.fog); U.uFogQ.value.set(F.exp ?? 5, F.amount ?? 0.6, 0, 0);
+    // display colour of a grey street in the shade, relative to the same street in the sun
+    const a = this.amb, c = this.sun, e = this.power * Math.max(0.15, this.dir.y) / Math.PI, g = 0.32, sh = toneJS(a.r * g * 0.75, a.g * g * 0.75, a.b * g * 0.75, this.exposure), li = toneJS((a.r * 0.85 + c.r * e) * g, (a.g * 0.85 + c.g * e) * g, (a.b * 0.85 + c.b * e) * g, this.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
+  }
+  // Surroundings that light and reflect in rider and bike: sky, sunny street below, houses on both sides. → prefiltered texture
+  env(renderer) {
+    const C = (c) => ({ value: new THREE.Vector3(c.r, c.g, c.b) }), eSun = this.power * Math.max(0, this.dir.y) / Math.PI, ground = this.street.clone().multiply(this.sun.clone().multiplyScalar(eSun * 0.62).add(this.amb.clone().multiplyScalar(0.75))), op = this.wall.clone().multiply(this.amb.clone().multiplyScalar(0.55).add(this.sun.clone().multiplyScalar(eSun * 0.35)));
+    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { zen: C(this.zen), mid: C(this.mid), hor: C(this.hor), gr: C(ground), op: C(op), sd: { value: this.dir }, sc: C(this.sun.clone().multiplyScalar(this.power)), gl: { value: this.glow }, wh: { value: this.d.walls ?? 0.34 } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: `varying vec3 vD; uniform vec3 zen, mid, hor, gr, op, sd, sc; uniform float gl, wh;
+        void main(){ vec3 d = normalize( vD ); float z = max( d.y, 0.0 ), g = max( dot( d, sd ), 0.0 ), el = d.y / max( length( d.xz ), 1e-3 ); vec3 c = z < 0.3 ? mix( hor, mid, pow( z / 0.3, 0.7 ) ) : mix( mid, zen, pow( ( z - 0.3 ) / 0.7, 0.8 ) );
+          c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 ); float w = smoothstep( wh + 0.08, wh - 0.08, el - 0.12 * sin( d.x * 9.0 ) ) * smoothstep( 0.05, 0.35, abs( d.z ) ); c = mix( c, op, w * 0.85 ); c = mix( c, gr, smoothstep( 0.03, - 0.05, d.y ) ); gl_FragColor = vec4( c, 1.0 ); }` });
+    const s = new THREE.Scene(), o = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m), g = new THREE.PMREMGenerator(renderer); o.frustumCulled = false; s.add(o); const rt = g.fromScene(s, 0.02, 0.1, 100, { size: 128 }); g.dispose(); m.dispose(); o.geometry.dispose(); return rt;
+  }
+}

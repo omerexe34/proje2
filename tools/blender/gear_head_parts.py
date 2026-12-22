@@ -52,7 +52,7 @@ def cap(mesh, P, N, mat, uv, tag=''):
 
 
 def vent(mesh, surf, outline, uvp, closed=True, into=None, bevel=1.3, lip=2.6, depth=13.0, draft=2.6, floor='mesh', hmax=9.0, turn=34.0, nmin=8,
-         paint='PAINT', size=26.0, wall='grain', ledge=0.7, fine=False):
+         paint='PAINT', size=26.0, wall='grain', ledge=0.7, fine=False, wallpaint=None):
     """A hole in a painted shell: rounded painted lip, black funnel, floor (trim-sheet strip name, or None = open). Returns the outline that
     the shell mesh must be trimmed with and the innermost loop's outline object."""
     ol = Outline(surf, outline, closed, into=into, hmax=hmax, turn=turn, nmin=nmin); q0 = ol.qoff(bevel)
@@ -60,9 +60,10 @@ def vent(mesh, surf, outline, uvp, closed=True, into=None, bevel=1.3, lip=2.6, d
     strips(mesh, [A, ring(ol, 0, -bevel, 86, uvp(q1)), ring(ol, 0, -lip, 90, uvp(q2))] if fine else [A, ring(ol, 0, -lip, 90, uvp(q2))], paint, closed)
     if ledge: strips(mesh, [ring(ol, 0.0, -lip, 0, loopuv(ol, wall, 1)), ring(ol, -ledge, -lip, 30, loopuv(ol, wall, 2))], 'BLACK', closed)
     inner = Offset(surf, -depth); qd = ol.qoff(-draft); Pd = inner.P(qd); m = ol.at(-(ledge + draft) / 2, -(lip + depth) / 2)
-    wl = [ring(ol, -ledge, -lip, 82, loopuv(ol, wall, 2)), (Pd, ol.dir(82), *loopuv(ol, wall, 2 + depth - lip))]
+    wu = (lambda v: loopuv(ol, wall, v)) if wallpaint is None else (lambda v: wallpaint(ol, v))
+    wl = [ring(ol, -ledge, -lip, 82, wu(2)), (Pd, ol.dir(82), *wu(2 + depth - lip))]
     if not closed: wl[1][0][ol.mid, 2] = 0
-    strips(mesh, wl, 'BLACK', closed)
+    strips(mesh, wl, 'BLACK' if wallpaint is None else paint, closed)
     if floor and closed and np.ptp(Pd, axis=0).max() < 46:
         cap(mesh, Pd, inner.N(qd), 'BLACK', floor_uv(qd, Pd, inner.N(qd), floor))
     elif floor:
@@ -86,7 +87,7 @@ def plate(mesh, surf, outline, t, top, bottom, closed=True, into=None, bevel=1.0
     ol = Outline(surf, outline, closed, hole=False, into=into, hmax=hmax, turn=turn, nmin=nmin); rim = rim or top
     hs = [Outline(surf, h, True, hmax=hmax, turn=turn, nmin=nmin) for h in holes]; cr = [Outline(surf, h, False, into=i, hmax=hmax, turn=turn, nmin=nmin) for h, i in crossing]
     q0 = ol.qoff(bevel); hq = [h.qoff(bevel) for h in hs]; cq = [h.qoff(bevel) for h in cr]
-    poly = q0 if closed else half_poly(surf, q0, cq, h=size)[0]
+    lines, ts = mid_ends(surf, lines); poly = q0 if closed else half_poly(surf, q0, cq, h=size, extra=ts)[0]
     ln = clip_lines(lines, [(poly, False)] + [(h, True) for h in hq], surf) if lines else []
     q, X, N, F, _ = tri_mesh(surf, poly, hq, ln, size=size, bend=bend)
     mesh.add(X, N, F, top[0], top[1](q), None, 'sh')
@@ -94,7 +95,7 @@ def plate(mesh, surf, outline, t, top, bottom, closed=True, into=None, bevel=1.0
     if bot_size: q, X, N, F, _ = tri_mesh(surf, poly, hq, ln, size=bot_size, bend=bend)
     Pu = under.P(q); mesh.add(Pu, -N, F[:, ::-1], bottom[0], bottom[1](q))
     for o, qq in [(ol, q0)] + list(zip(hs, hq)) + list(zip(cr, cq)):
-        uv = rim[1](qq) if rim[0] == 'PAINT' else None
+        uv = rim[1](qq) if rim[0] != 'BLACK' else None
         g = lambda v: uv if uv is not None else loopuv(o, 'grain', v)
         A = (surf.P(qq), surf.N(qq), *(g(1) if isinstance(g(1), tuple) else (g(1), g(1)[0])))
         B = (under.P(qq), -surf.N(qq), *(g(4) if isinstance(g(4), tuple) else (g(4), g(4)[0])))
@@ -181,9 +182,12 @@ def ribbon(mesh, P, N, w, t=1.6, strip='web', mat='BLACK', uv=None, u0=0.0, v=(0
     N = np.where((np.sum(N * np.asarray(N), 1) < 0)[:, None], -N, N); w = np.broadcast_to(np.asarray(w, float), (n,))[:, None] / 2
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]) + u0; m = Mesh()
     U = (lambda f: bk(strip, L, np.full(n, v[0] + (v[1] - v[0]) * f))) if uv is None else (lambda f: uv(L, f))
-    a, b = P - W * w, P + W * w; k = t / 2
+    a, b = P - W * w, P + W * w; k = t / 2; mid = np.abs(P[:, 2]) < 1e-9
+
+    def flat(A, unit_=False):                             # ends on the symmetry plane stay exactly in it
+        A = np.array(A); A[mid, 2] = 0; return unit(A) if unit_ else A
     for A, B, Nn, ua, ub in ((a + N * k, b + N * k, N, 0, 1), (b - N * k, a - N * k, -N, 1, 0), (b + N * k, b - N * k, W, 1, 0.97), (a - N * k, a + N * k, -W, 0.03, 0)):
-        strips(m, [(A, Nn, U(ua)), (B, Nn, U(ub))], mat, False)
+        strips(m, [(flat(A), flat(Nn, True), U(ua)), (flat(B), flat(Nn, True), U(ub))], mat, False)
     if ends:
         for i, s in ((0, -1), (-1, 1)):
             q = np.array([a[i] + N[i] * k, b[i] + N[i] * k, b[i] - N[i] * k, a[i] - N[i] * k]); m.add(q, np.broadcast_to(T[i] * s, (4, 3)), [(0, 1, 2), (0, 2, 3)], mat, np.stack([U(0)[i], U(1)[i], U(1)[i], U(0)[i]]))
@@ -212,10 +216,38 @@ def wire(mesh, path, r, sides=6, closed=False, mat='BLACK', strip='metal', uv=No
     return mesh.merge(m)
 
 
-def dring(mesh, c, ax, ay, w=22.0, h=15.0, r=1.7, sides=5):
+def knurled(mesh, p, axis, r, h, n=14, mat='BLACK', strip='grain', up=(0, 1, 0)):
+    """Dial with finger grooves."""
+    e1, e2, nn = frame_of(axis, up); a = np.linspace(0, 2 * math.pi, 2 * n, endpoint=False); rr = np.where(np.arange(2 * n) % 2 == 0, r, r * 0.9); C, S = np.cos(a), np.sin(a); rad = e1[None] * C[:, None] + e2[None] * S[:, None]; p = np.asarray(p, float); loops = []
+    for k, z, ang, v in ((1.0, -1.5, 0, 1), (1.0, h - 1.2, 8, 4), (0.88, h, 70, 6), (0.62, h, 90, 8), (0.55, h - 0.9, 60, 9)):
+        N = unit(rad * math.cos(ang * RAD) + nn * math.sin(ang * RAD)); U = bk(strip, a * r, np.full(2 * n, v)); loops.append((p + rad * (rr if k > .8 else np.full(2 * n, r))[:, None] * k + nn * z, N, U, bk(strip, np.array([2 * math.pi * r]), np.array([v]))[0]))
+    strips(mesh, loops, mat, True); q = loops[-1][0]; mesh.add(q, np.broadcast_to(nn, q.shape), [(0, i, i + 1) for i in range(1, 2 * n - 1)], mat, bk(strip, 10 + q @ e1, 10 + q @ e2)); return mesh
+
+
+def hug(F, P, off, it=8):
+    """Moves points along the gradient of F onto the level F = off."""
+    P = np.array(P, float); e = 0.05
+    for _ in range(it):
+        g = np.stack([(F(P + d) - F(P - d)) / (2 * e) for d in np.eye(3) * e], -1); P = P - g * ((F(P) - off) / np.maximum(np.sum(g * g, 1), 1e-6))[:, None]
+    g = np.stack([(F(P + d) - F(P - d)) / (2 * e) for d in np.eye(3) * e], -1); return P, unit(g)
+
+
+def hug_strap(mesh, F, ctrl, off, w, t=1.5, n=7, mid_end=False, strip='web', mat='BLACK', uv=None):
+    """Webbing that follows the level F = off (a number or a (start, end) pair) through control points (x, y, z guesses). mid_end: ends on the symmetry plane."""
+    o = off if np.ndim(off) else (off, off); c, _ = hug(F, ctrl, np.linspace(*o, len(ctrl))); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); from scipy.interpolate import CubicSpline
+    f = CubicSpline(L, c, bc_type=('not-a-knot', (1, [0, 0, -1.0])) if mid_end else 'not-a-knot'); P, N = hug(F, f(np.linspace(0, L[-1], n)), np.linspace(*o, n))
+    if mid_end: P[-1, 2] = 0; N[-1, 2] = 0; N = unit(N)
+    ribbon(mesh, P, N, w, t, strip=strip, mat=mat, uv=uv, side=None if not mid_end else mid_side(P, N)); return P, N
+
+
+def mid_side(P, N):
+    T = unit(np.gradient(P, axis=0)); T[-1] = [0, 0, -1.0]; return unit(np.cross(T, N))
+
+
+def dring(mesh, c, ax, ay, w=22.0, h=15.0, r=1.7, sides=5, n=12):
     """D-shaped ring in the plane of ax, ay, centre c."""
     ax, ay = unit(np.asarray(ax, float)), unit(np.asarray(ay, float)); q = round_poly([(-w / 2, -h / 2, 3), (w / 2, -h / 2, 3), (w / 2, h * 0.05, 7), (0, h / 2, 14), (-w / 2, h * 0.05, 7)], closed=True)
-    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1))]); s = np.linspace(0, L[-1], 15)[:-1]; qq = np.vstack([q, q[:1]]); q = np.stack([np.interp(s, L, qq[:, i]) for i in (0, 1)], 1)
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1))]); s = np.linspace(0, L[-1], n + 1)[:-1]; qq = np.vstack([q, q[:1]]); q = np.stack([np.interp(s, L, qq[:, i]) for i in (0, 1)], 1)
     return wire(mesh, np.asarray(c, float) + q[:, :1] * ax + q[:, 1:] * ay, r, sides, True, up=np.cross(ax, ay))
 
 

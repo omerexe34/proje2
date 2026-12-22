@@ -25,15 +25,16 @@ class Tex:
 
 
 def dedupe(P, N, U, C, F):
-    key = np.concatenate([np.round(P, 4), np.round(N, 3), np.round(U, 5), np.round(C, 3)], 1)
+    key = np.concatenate([np.round(P * 1e6), np.round(N * 1e3), np.round(U * 1e5), np.round(C * 1e3)], 1).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
     order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order))
     f = first[order]
     return P[f], N[f], U[f], C[f], rank[inv][F]
 
 
-def write_glb(path, items, mats, scale=0.001):
-    """items: {node name: Mesh}; mats: {key used in Mesh.M: material dict}. Returns a report per item."""
+def write_glb(path, items, mats, scale=0.001, extra=None):
+    """items: {node name: Mesh}; mats: {key used in Mesh.M: material dict}. Returns a report per item.
+    extra: {node: {attribute name (with leading underscore): function(positions in mm) -> values 0..1}}."""
     G = dict(asset=dict(version='2.0', generator='Dik Inis gear_head.py'), scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[],
              textures=[], images=[], samplers=[], accessors=[], bufferViews=[], buffers=[], extensionsUsed=[], extensionsRequired=[])
     blob = bytearray(); matidx, teximg, texidx = {}, {}, {}
@@ -99,6 +100,7 @@ def write_glb(path, items, mats, scale=0.001):
             col = np.c_[np.clip(C * 255 + 0.5, 0, 255), np.full(len(C), 255)].astype(np.uint8)
             at = dict(POSITION=accessor(P.astype('<f4'), 5126, 'VEC3', 34962, minmax=True), NORMAL=accessor(N.astype('<f4'), 5126, 'VEC3', 34962),
                       TEXCOORD_0=accessor(U.astype('<f4'), 5126, 'VEC2', 34962), COLOR_0=accessor(col, 5121, 'VEC4', 34962, norm=True))
+            for k, f in ((extra or {}).get(name) or {}).items(): at[k] = accessor(np.asarray(f(P / scale), '<f4').reshape(-1, 1), 5126, 'SCALAR', 34962)
             idx = F.ravel(); idx = accessor(idx.astype('<u2') if len(P) < 65535 else idx.astype('<u4'), 5123 if len(P) < 65535 else 5125, 'SCALAR', 34963)
             prims.append(dict(attributes=at, indices=idx, material=material(order[i]), mode=4)); nv += len(P)
         G['meshes'].append(dict(name=name, primitives=prims)); G['nodes'].append(dict(name=name, mesh=len(G['meshes']) - 1)); G['scenes'][0]['nodes'].append(len(G['nodes']) - 1)

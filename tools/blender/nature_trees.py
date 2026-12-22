@@ -131,7 +131,7 @@ class Fir:
     def trunk(s, sides=8, rings=11):
         h = np.concatenate([[-0.25, 0.0, 0.16, 0.45], np.linspace(1.1, s.H - 0.05, rings - 4) if rings > 6 else np.linspace(1.6, s.H - 0.05, rings - 4)])
         P = np.array([s.at(max(x, 0)) + [0, 0, min(x, 0)] for x in h]); R = [s.radius(max(x, 0)) for x in h]; ph = s.az[3]
-        wob = lambda k, a: 1 + (0.20 * np.cos(a * 4 + ph) + 0.12 * np.cos(a * 3 - ph)) * math.exp(-max(h[k], 0) / 0.35) if h[k] < 1.5 else np.ones_like(a)
+        wob = lambda k, a: 1 + (0.26 * np.cos(a * 4 + ph) + 0.16 * np.cos(a * 3 - ph)) * math.exp(-max(h[k], 0) / 0.30) if h[k] < 1.5 else np.ones_like(a)
         g = tube(P, R, sides, wobble=wob, sway=0.10 * (np.clip(h, 0, None) / s.H) ** 2); return g
 
     def crown_top(s):
@@ -174,6 +174,7 @@ def fir_lod0(name, f, A):
         L, core = b['L'], b['k'] == 'core'; big = L > (1.35 if not small else 0.95); key = two[r.integers(2)] if big or core and not small else sprig
         k2 = two[r.integers(2)] if key != sprig else key; rect = A.out[key][0]
         n = 3 if core else 5 if L > 2.3 else 4 if L > 1.4 else 3 if L > (0.75 if not small else 0.55) else 2; n = min(n, 3 if L < 2.2 else 4) if f.snow else n; P, N, d = f.path(b, n)
+        if n > 2 and not f.snow: P[1:-1] += N[1:-1] * r.normal(0, 0.022 * L, (n - 2, 1)) + np.cross(UP, d) * r.normal(0, 0.025 * L, (n - 2, 1))
         wide = f.width * r.uniform(0.95, 1.2) * b.get('w', 1) * (1.5 if core else 1.10 if big else 1.25) * (1 + 0.35 * f.snow * smooth(0.5, 0.9, b['t']) * (b['k'] != 'top')); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * wide
         fo = np.interp(np.linspace(0, 1, n), [0, 0.5, 1], [0.32, 0.62, 0.42]) * (0.4 if core else 1) + r.normal(0, 0.06)
         N = unit(N + np.cross(unit(np.gradient(P, axis=0)), N) * r.normal(0, 0.16))
@@ -260,7 +261,7 @@ def shoot(base, name, atlas_pngs, scale=1.0):
     for k, a in enumerate((0.0, math.pi / 2)):
         bkit.reset(); M = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]]) @ rot((0, 0, 1), -a)      # front of the tree towards +Z
         for m, g in base.parts.items():
-            n = (g.N * UP).sum(1); c = g.C[:, :3] * (0.52 + 0.48 * np.clip(n, -1, 1))[:, None]          # light from above, no left or right
+            n = (g.N * UP).sum(1); b = 0.24 if kind(name) == 'broad' else 0.48; c = g.C[:, :3] * (1 - b + b * np.clip(n, -1, 1))[:, None]          # light from above, no left or right
             fast_mesh(m, g.P @ M.T, g.F, colors=c, uv=g.UV, material=flat_tex_material(m, atlas_pngs.get(m)))
         px = render_sprite((-R, z0, R, z1), (w, h), samples=12, ss=2); np.save(os.path.join(IMP, f'{name}_{k}.npy'), unpremultiply(px).astype(np.float32)); out.append(px)
     json.dump(dict(R=R, z0=z0, z1=z1, w=w, h=h), open(os.path.join(IMP, name + '.json'), 'w'))
@@ -296,22 +297,27 @@ def impostor_layout(names, size=2048, pad=6):
     print(f'impostor atlas: {y + row} of {size} rows used'); return out
 
 
-PUNCH = {'fir': 1.0, 'snow': 0.35, 'broad': 0.55, 'snag': 0.5}
+PUNCH = {'fir': 1.1, 'snow': 0.40, 'broad': 0.80, 'snag': 0.5}                  # contrast and brightness that make the pictures match the near models at 60 m
+DIM = {'fir': 0.66, 'snow': 0.74, 'broad': 0.66, 'snag': 0.80}
+
+
+def kind(name): return 'snow' if 'snow' in name else 'fir' if name.startswith('fir') else 'snag' if name.startswith('snag') else 'broad'
 
 
 def impostor_image(place, size=2048):
     out = np.zeros((size, size, 4))
     for k, (x, y, w, h) in place.items():
         a = np.load(os.path.join(IMP, k + '.npy')).astype(float); w_ = a[..., 3]; l = (a[..., :3] * [0.2126, 0.7152, 0.0722]).sum(-1) + 1e-3
-        punch = PUNCH['snow' if 'snow' in k else 'fir' if k.startswith('fir') else 'snag' if k.startswith('snag') else 'broad']
+        punch = PUNCH[kind(k)]
         m = np.exp((np.log(l) * w_).sum() / w_.sum()); a[..., :3] *= (np.clip(l / m, 0.1, 4)[..., None]) ** punch        # the contrast that sun and shadow give the near model
+        if kind(k) == 'snow': d = np.clip(1.15 - l / m, 0, 1)[..., None]; a[..., :3] *= 1 + d * (np.array([0.62, 0.86, 1.22]) - 1)                     # blue shadows on snow
         a = bleed(a); a[..., 3] = np.clip((a[..., 3] - 0.15) / 0.45, 0, 1); out[y:y + h, x:x + w] = a
     return bleed(out)
 
 
-def lod2(name, place, size=2048, quads=3, dim=0.74):
+def lod2(name, place, size=2048, quads=3):
     """Crossed quads. The normals lean up and sideways in the plane of each quad: soft volume, the same from both sides."""
-    d = json.load(open(os.path.join(IMP, name + '.json'))); R, z0, z1 = d['R'], d['z0'], d['z1']; G = []
+    d = json.load(open(os.path.join(IMP, name + '.json'))); R, z0, z1 = d['R'], d['z0'], d['z1']; G = []; dim = DIM[kind(name)]
     for q in range(quads):
         a = math.pi * q / quads; k = q % 2; x, y, w, h = place[f'{name}_{k}']; s = np.array([math.cos(a), math.sin(a), 0]); us = (0.0, 1.0)
         if q == 2: us = (1.0, 0.0)
@@ -343,7 +349,7 @@ FIRS = {
     'fir_b': dict(seed=8, H=19.0, R=3.2, base=3.0, r0=0.29, ragged=0.22),
     'fir_c': dict(seed=21, H=13.5, R=2.7, base=1.3, r0=0.21, whorl=0.42),
     'fir_young': dict(seed=33, H=4.3, R=1.28, base=0.22, r0=0.050, whorl=0.25, n=6.0, lean=0.05, dead=0, taper=0.95, tint=(1.0, 1.0, 0.9), width=1.1),
-    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.9, r0=0.25, whorl=0.66, n=5.0, dead=5, snow=1.0, fill=0.5, width=1.12),
+    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.9, r0=0.25, whorl=0.66, n=4.7, dead=5, snow=1.0, fill=0.42, width=1.12),
     'fir_snow_b': dict(seed=14, H=12.5, R=2.7, base=1.1, r0=0.20, whorl=0.60, n=5.0, dead=3, snow=1.0, fill=0.6, width=1.12),
 }
 
@@ -420,7 +426,7 @@ def wood(N, par, R, kids, rmin, sides, tol, tile=1.0, flare=0.5, sway=0.12, root
         if c == 0:
             z = P[:, 2]; hs = trunk_rings or [-0.25, 0, 0.15, 0.4, 0.9]; zz = [h for h in hs if h < z[-1]]; zi = np.concatenate([zz, z[z > zz[-1] + 0.45]])
             P = np.column_stack([np.interp(zi, z, P[:, 0]), np.interp(zi, z, P[:, 1]), zi]); r = np.interp(zi, z, r) * (1 + flare * np.exp(-np.maximum(zi, 0) / 0.33)); P2, r2 = simplify(P, r, tol)
-            low = zi < 1.0; keep = P2[P2[:, 2] >= 1.0]; P, r = np.vstack([P[low], keep]), np.concatenate([r[low], r2[P2[:, 2] >= 1.0]])
+            cut = max(1.0, zz[-1] + 1e-3) if trunk_rings else 1.0; low = zi < cut; keep = P2[P2[:, 2] >= cut]; P, r = np.vstack([P[low], keep]), np.concatenate([r[low], r2[P2[:, 2] >= cut]])
         else: P, r = simplify(P, r, tol)
         n = sides(r.max()); wob = trunk_wobble(P) if c == 0 and trunk_wobble else None
         g.append(tube(P, r, n, tile, sway=sway * (np.clip(P[:, 2], 0, None) / top) ** 2, wobble=wob, cap=r[-1] > 0.03))
@@ -470,7 +476,7 @@ class Crown:
         return out
 
 
-def dress(p, mat, cards, r, wood_mat, dist=3.0, lo=0.30, op=0.40, tint=0.07, gain=1.22, samples=28):
+def dress(p, mat, cards, r, wood_mat, dist=3.0, lo=0.30, op=0.40, tint=0.07, gain=1.22, samples=28, wlo=0.34):
     """Ambient occlusion and a little colour variation for a broadleaf tree."""
     G = merge([g for g, _ in cards]); p.add(mat, G); L = p.parts[mat]; T = p.parts.get(wood_mat)
     occ = [(L.P, L.F, op)] + ([(T.P, T.F, 1.0)] if T else [])
@@ -478,7 +484,7 @@ def dress(p, mat, cards, r, wood_mat, dist=3.0, lo=0.30, op=0.40, tint=0.07, gai
     v = lo + (1 - lo) * np.clip(ao * gain, 0, 1) ** 0.9
     t = np.concatenate([np.tile(np.array([1 + r.normal(0, tint) + lk[k], 1.0 + lk[k] * 0.5, 1 + r.normal(0, tint)]) * r.uniform(0.86, 1.0), (len(g.P), 1)) for g, k in cards])
     L.C[:, :3] = np.clip(v[:, None] * t * 0.97, 0, 1)
-    if T: a = ray_ao(T.P, T.N, [(L.P, L.F, op)], dist=3.5, samples=28, bias=0.05, up=0.3, ground=0.0); T.C[:, :3] = np.clip(0.34 + 0.70 * a, 0, 1)[:, None]
+    if T: a = ray_ao(T.P, T.N, [(L.P, L.F, op)], dist=3.5, samples=28, bias=0.05, up=0.3, ground=0.0); T.C[:, :3] = np.clip(wlo + (1.04 - wlo) * a, 0, 1)[:, None]
 
 
 def beech(name, A, seed, H, R, z0, n_lobes, r0, lean=0.0, cards=(760, 210), size=1.12):
@@ -530,12 +536,15 @@ def cypress(name, A, seed=12, H=12.0, R=0.92):
     cr = Crown(lobes, (0, 0, H * 0.4), H, seed + 1); out = []; ph = r.uniform(0, 6)
     z = np.array([-0.2, 0, 0.2, 0.7, 2.0]); w = np.column_stack([0 * z, 0 * z, z]); R0 = np.array([0.24, 0.22, 0.17, 0.14, 0.12]); wob = lambda k, a: 1 + 0.12 * np.cos(a * 4 + ph) + 0.08 * np.cos(a * 7)
     for lod in (0, 1):
-        p = Prop(name + ('_lod1' if lod else '')); p.add('T_bark', tube(w, R0, (8, 5)[lod], wobble=wob)); n, m = ((8, 9), (6, 6))[lod]; tz = np.linspace(0.012, 0.985, m); a = np.linspace(0, 2 * math.pi, n + 1)       # closed dark core: nothing shines through
+        p = Prop(name + ('_lod1' if lod else '')); p.add('T_bark', tube(w, R0, (8, 5)[lod], wobble=wob)); n, m = ((8, 9), (6, 6))[lod]; tz = np.append(np.linspace(0.012, 0.86, m - 1), 0.91); a = np.linspace(0, 2 * math.pi, n + 1)       # closed dark core: nothing shines through
         V, U, N = [], [], []
         for i, t in enumerate(tz):
-            for j, b in enumerate(a): d = np.array([math.cos(b), math.sin(b), 0]); V.append(d * prof(t) * 0.66 + UP * (z0 + t * (H - z0))); U.append(A.uv('cypress_a', 0.24 + 0.34 * (0.5 - abs((j / n * 4) % 1 - 0.5)) * 2, 1 - A.out['cypress_a'][3] + 0.13 * (1 if i % 2 else -1))); N.append(unit(d + UP * 0.2))
+            for j, b in enumerate(a): d = np.array([math.cos(b), math.sin(b), 0]); V.append(d * prof(t) * (0.62 if i < m - 1 else 0.02) + UP * (z0 + t * (H - z0))); U.append(A.uv('cypress_a', 0.24 + 0.34 * (0.5 - abs((j / n * 4) % 1 - 0.5)) * 2, 1 - A.out['cypress_a'][3] + 0.13 * (1 if i % 2 else -1))); N.append(unit(d + UP * 0.2))
         core = Geo(np.array(V), grid_faces(m, n + 1), np.array(U), np.array(N)).orient(); core.C[:, 3] = 0.12 * (core.P[:, 2] / H) ** 2
         cs = cr.cards(A, ('cypress_a',), (820, 225)[lod], (0.98, 1.62)[lod], radial=0.55, zmin=0.35, inner=0.0, upright=2.2, jitter=0.24, lift=0.14, wide=(1.05, 0.95)[lod], depth=(0.75, 1.02), keep=0.55)
+        for i in range((9, 4)[lod]):                                       # the pointed tip
+            b = i * 2.4; d = np.array([math.cos(b), math.sin(b), 0]); q = i / (9, 4)[lod]; S = (1.05, 1.3)[lod] * (0.75 + 0.4 * q); g = unit(UP + d * 0.10 * (0.3 + q)); f_ = unit(d - g * (d @ g)); G = puff_card(A, 'cypress_a', d * (0.03 + 0.13 * q) + UP * (H - 0.42 * S - 0.95 * q), g, f_, S, S * 0.36, 0.12)
+            G.N = unit(G.N * 0.3 + unit(G.P * [1, 1, 0] + 1e-6) * 0.6 + UP * 0.35); G.C[:, 3] = 0.30; cs.append((G, -2))
         if not lod: dress(p, 'LEAF_broad', cs + [(core, -1)], r, 'T_bark', dist=1.2, op=0.5, lo=0.34, tint=0.045); base = p
         else: p.add('LEAF_broad', merge([g for g, _ in cs] + [core])); transfer(p, base)
         out.append(p)
@@ -551,11 +560,11 @@ def olive(name, A, seed=27, H=5.2, R=2.7):
     lobes.append((np.array([0.1, 0, 3.5]), np.array([1.2, 1.2, 0.9])))
     cr = Crown(lobes, (0.1, 0, 2.6), H, seed + 1); trunk = smooth_path([(0, 0, 0), (0.10, 0.05, 0.4), (-0.02, -0.05, 0.85), (0.16, 0.02, 1.25)], 6); N, par = colonize(cr.cloud(190, seed + 2), trunk, step=0.24, reach=3.0, kill=0.45, up=0.10, seed=seed)
     jig = np.random.default_rng(seed).normal(0, 0.035, N.shape); jig[:6] = 0; N = N + jig; Rr, kids = pipe_radii(N, par, 0.013, 2.15, 0.30); out = []
-    wob = lambda P: (lambda k, a: 1 + 0.20 * np.cos(3 * a + P[k, 2] * 3.4) + 0.12 * np.cos(5 * a - P[k, 2] * 4.6 + 1) + 0.07 * np.cos(8 * a + P[k, 2] * 6))
+    wob = lambda P: (lambda k, a: 1 + 0.22 * np.cos(3 * a + P[k, 2] * 3.0) + 0.15 * np.cos(5 * a - P[k, 2] * 2.6 + 1) + 0.09 * np.cos(8 * a + P[k, 2] * 4) + 0.14 * math.sin(P[k, 2] * 7.5 + 0.6) * np.cos(a + P[k, 2] * 4))
     for lod in (0, 1):
-        p = Prop(name + ('_lod1' if lod else '')); p.add('T_bark__d8d2c4', wood(N, par, Rr, kids, (0.022, 0.05)[lod], (lambda q: 15 if q > 0.2 else 7 if q > 0.09 else 5 if q > 0.05 else 4) if not lod else (lambda q: 8 if q > 0.2 else 4 if q > 0.09 else 3), (0.02, 0.08)[lod], flare=0.75, trunk_wobble=wob, trunk_rings=[-0.2, 0, 0.12, 0.3, 0.55, 0.8, 1.05] if not lod else [-0.2, 0, 0.3, 0.8]))
+        p = Prop(name + ('_lod1' if lod else '')); p.add('T_bark__d8d2c4', wood(N, par, Rr, kids, (0.022, 0.05)[lod], (lambda q: 20 if q > 0.2 else 8 if q > 0.09 else 5 if q > 0.05 else 4) if not lod else (lambda q: 8 if q > 0.2 else 4 if q > 0.09 else 3), (0.02, 0.08)[lod], flare=0.75, trunk_wobble=wob, trunk_rings=[-0.2, 0, 0.09, 0.2, 0.33, 0.47, 0.62, 0.77, 0.92, 1.07] if not lod else [-0.2, 0, 0.3, 0.8]))
         cs = cr.cards(A, ('olive_a',), (640, 215)[lod], (0.70, 1.12)[lod], radial=0.52, zmin=1.35, inner=0.08, droop=0.10, jitter=0.6, lift=0.18)
-        if not lod: dress(p, 'LEAF_broad', cs, r, 'T_bark__d8d2c4', dist=1.5, lo=0.36); base = p
+        if not lod: dress(p, 'LEAF_broad', cs, r, 'T_bark__d8d2c4', dist=1.5, lo=0.36, wlo=0.55); base = p
         else: p.add('LEAF_broad', merge([g for g, _ in cs])); transfer(p, base)
         out.append(p)
     return out
@@ -564,7 +573,7 @@ def olive(name, A, seed=27, H=5.2, R=2.7):
 def snag(name, A, seed=19, H=8.6):
     """Dead fir trunk: silver wood, a sleeve of old bark low down, splintered top, broken branch stubs."""
     r = np.random.default_rng(seed); z = np.array([-0.25, 0.0, 0.16, 0.45, 1.1, 2.2, 3.5, 4.8, 6.0, 7.0, 7.7, 8.15]); w = np.column_stack([0.05 * np.sin(z * 0.7) + z * 0.012, 0.05 * np.sin(z * 0.5 + 1) - 0.05 * math.sin(1), z]); ph = r.uniform(0, 6.28)
-    R0 = 0.245 * (1 - 0.055 * np.clip(z, 0, None)) * (1 + 0.65 * np.exp(-np.clip(z, 0, None) / 0.30)); wob = lambda k, a: 1 + (0.20 * np.cos(4 * a + ph) + 0.10 * np.cos(3 * a)) * math.exp(-max(z[k], 0) / 0.4) + 0.05 * np.cos(5 * a + z[k] * 0.8) + 0.03 * np.cos(9 * a); at = lambda h: np.array([np.interp(h, z, w[:, 0]), np.interp(h, z, w[:, 1]), h]); wd = 'T_plaster__a59c8e'; out = []
+    R0 = 0.245 * (1 - 0.055 * np.clip(z, 0, None)) * (1 + 0.65 * np.exp(-np.clip(z, 0, None) / 0.30)); wob = lambda k, a: 1 + (0.20 * np.cos(4 * a + ph) + 0.10 * np.cos(3 * a)) * math.exp(-max(z[k], 0) / 0.4) + 0.05 * np.cos(5 * a + z[k] * 0.8) + 0.03 * np.cos(9 * a); at = lambda h: np.array([np.interp(h, z, w[:, 0]), np.interp(h, z, w[:, 1]), h]); wd = 'T_rock__fbeedb'; out = []
     for lod in (0, 1):
         n = (12, 7)[lod]; ix = slice(None) if not lod else [0, 1, 3, 4, 6, 8, 11]; zz, R1, W = z[ix], R0[ix], w[ix]; k_of = lambda k: (np.arange(len(z))[ix])[k]; g = tube(W, R1, n, 2.0, wobble=lambda k, a: wob(k_of(k), a), cap=False); m = len(zz); jag = r.uniform(0.0, 0.75, n) * np.where(np.arange(n) % 3 == 0, 1.3, 0.55)
         top = np.arange((m - 1) * (n + 1), m * (n + 1)); g.P[top, 2] += np.append(jag, jag[0]); g.UV[:, 1] *= 0.22; c = at(z[-1]) - UP * 0.35       # splinters around a hollow
@@ -588,6 +597,7 @@ def snag(name, A, seed=19, H=8.6):
             p.add('LEAF_fir', merge(dead)); T = p.parts
             for g in T.values(): g.C[:, :3] *= np.clip(0.30 + 0.78 * ray_ao(g.P, g.N, [(T[wd].P, T[wd].F, 1.0)], dist=0.8, samples=32, bias=0.03, up=0.2, ground=0.0), 0, 1)[:, None]
             base = p
+        if not lod: g = T[wd]; a = np.arctan2(g.P[:, 1], g.P[:, 0]); g.C[:, :3] = np.clip(g.C[:, :3] * (1.0 + 0.30 * noise(np.column_stack([np.cos(a) * 2.6, np.sin(a) * 2.6, g.P[:, 2] * 0.30]), 7))[:, None], 0, 1)      # long streaks of the weather
         else: transfer(p, base)
         out.append(p)
     return out
@@ -602,23 +612,32 @@ OTHER = {'snag_a': lambda A: snag('snag_a', A)}
 ALL = ['fir_a', 'fir_b', 'fir_c', 'fir_young', 'fir_snow_a', 'fir_snow_b', 'snag_a', 'beech_a', 'beech_b', 'poplar_a', 'olive_a', 'cypress_a']
 
 
+def make(n, atlas):
+    """-> [base, _lod1] of one tree. atlas(name) -> Atlas"""
+    if n in FIRS: f = Fir(**FIRS[n]); A = atlas('LEAF_firsnow' if f.snow else 'LEAF_fir'); b = fir_lod0(n, f, A); return [b, fir_lod1(n, f, A, b)]
+    return list(BROAD[n](atlas('LEAF_broad')) if n in BROAD else OTHER[n](atlas('LEAF_fir')))
+
+
+def finish(out):
+    """[base, lod1, base, lod1, …] -> props with _lod2, impostor atlas as WebP. The pictures come from shoot()."""
+    place = impostor_layout([b.name for b in out[::2]]); a = impostor_image(place); w = webp_bytes(a, quality=66, alpha_quality=40); save_png(os.path.join(WORK, 'leaf_impostor.png'), on_bg(a)); print(f'LEAF_impostor: {len(w) / 1024:.0f} KB'); props = []
+    for b, l1 in zip(out[::2], out[1::2]): props += [b, l1, lod2(b.name, place)]
+    return props, w
+
+
+def pngs(): return {k: os.path.join(WORK, k.lower() + '.rgba.png') for k in tex.ATLAS}
+
+
 def build(names):
-    """-> props, images"""
-    at = {}; atlas = lambda k: at.setdefault(k, None) or at.__setitem__(k, Atlas(k)) or at[k]; out = []
+    """While tuning: -> props, images"""
+    at = {}; out = []
     for n in names:
-        t = time.time()
-        if n in FIRS: f = Fir(**FIRS[n]); A = atlas('LEAF_firsnow' if f.snow else 'LEAF_fir'); b = fir_lod0(n, f, A); l1 = fir_lod1(n, f, A, b)
-        elif n in BROAD: b, l1 = BROAD[n](atlas('LEAF_broad'))
-        else: b, l1 = OTHER[n](atlas('LEAF_fir'))
-        out += [b, l1]; print(f'{n}: {b.tris} / {l1.tris} tris (wood {sum(g.tris for m, g in b.parts.items() if m[0] == "T")}), {time.time() - t:.1f} s', flush=True)
-    img = tex.images({m for p in out for m in p.parts}); png = {k: os.path.join(WORK, k.lower() + '.rgba.png') for k in img}
+        t = time.time(); b, l1 = make(n, lambda k: at.setdefault(k, Atlas(k))); out += [b, l1]; print(f'{n}: {b.tris} / {l1.tris} tris (wood {sum(g.tris for m, g in b.parts.items() if m[0] == "T")}), {time.time() - t:.1f} s', flush=True)
+    img = tex.images({m for p in out for m in p.parts})
     for b in out[::2]:
         if '--keep' in sys.argv: break
-        t = time.time(); shoot(b, b.name, png); print(f'{b.name}: impostor {time.time() - t:.1f} s', flush=True)
-    place = impostor_layout(names); a = impostor_image(place); img['LEAF_impostor'] = webp_bytes(a, quality=80); save_png(os.path.join(WORK, 'leaf_impostor.png'), on_bg(a))
-    print(f"LEAF_impostor: {len(img['LEAF_impostor']) / 1024:.0f} KB"); props = []
-    for b, l1 in zip(out[::2], out[1::2]): props += [b, l1, lod2(b.name, place)]
-    return props, img
+        t = time.time(); shoot(b, b.name, pngs()); print(f'{b.name}: impostor {time.time() - t:.1f} s', flush=True)
+    props, img['LEAF_impostor'] = finish(out); return props, img
 
 
 if __name__ == '__main__':

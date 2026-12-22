@@ -14,7 +14,7 @@ from look import ROOT, Look, lin, tone, untone  # noqa: E402,F401
 from shape import B, Mesh  # noqa: E402,F401
 from surf import Q, mix  # noqa: E402
 from atlas import Texels, eyes, spread, unwrap, visibility  # noqa: E402
-from trace import EPS, Scene, fork, light, reflect, smooth_map  # noqa: E402
+from trace import EPS, Scene, fork, lamp_arrays, light, reflect, smooth_map  # noqa: E402
 import glb as G  # noqa: E402
 
 EYE = np.array([(-7, -15, 4.6), (4, -15, 4.6)], np.float32)
@@ -22,10 +22,22 @@ SUB = ((-.25, -.27), (.27, -.25), (.25, .27), (-.27, .25))
 
 
 def scene_of(m, extra=()):
-    """Embree scene of a mesh and its surroundings (meshes that only cast shadows and reflect light)."""
+    """Embree scene of a mesh and its surroundings (meshes that only cast shadows and reflect light). Materials with an attribute `glow`
+    (radiance, or a function of the faces' random numbers) shine on their neighbours; lamps come from B.light()."""
     ms = [m, *extra]; V, T, A, S, o = [], [], [], [], 0
     for q in ms: V.append(q.V); T.append(q.tri + o); o += len(q.V); A.append(np.array([x.avg for x in q.mats], np.float32)[q.mat]); S.append(np.array([x.soft for x in q.mats], np.float32)[q.mat])
-    return Scene(np.concatenate(V), np.concatenate(T), np.concatenate(A), np.concatenate(S))
+    sc = Scene(np.concatenate(V), np.concatenate(T), np.concatenate(A), np.concatenate(S)); lamps = [l for q in ms for l in getattr(q, 'lights', ())]
+    if lamps: sc.lights = lamp_arrays(lamps)
+    if any(getattr(x, 'glow', None) is not None for q in ms for x in q.mats): sc.emi = np.concatenate([_glow(q) for q in ms])
+    return sc
+
+
+def _glow(m):
+    o = np.zeros((len(m.tri), 3), np.float32)
+    for i, x in enumerate(m.mats):
+        g = getattr(x, 'glow', None); k = np.nonzero(m.mat == i)[0]
+        if g is not None and len(k): o[k] = g(m.rnd[k]) if callable(g) else g
+    return o
 
 
 def paint_surface(mats, mat, P, N, NG, uv, rnd, ao, edge, up):
@@ -65,15 +77,16 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
     finally: numba.set_num_threads(min(3, numba.config.NUMBA_NUM_THREADS))
 
 
-def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, verbose=True):
-    """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle."""
-    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
+def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, verbose=True):
+    """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle.
+    relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower)."""
+    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
     # light
-    sun, amb, ao, back = light(sc, look, q.P, q.N, q.NG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
+    sun, amb, ao, back, *G = light(sc, look, q.P, q.N, q.NG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
     if w.any(): p, tf = sc.hit(q.P[w] + q.NG[w] * 0.05, np.broadcast_to(np.array((0, 0, 1), np.float32), (int(w.sum()), 3))); up[w] = np.where(p >= 0, tf, 99)
-    edge = _edges(sc, q, seed); bad = back > 0.30; ok = np.zeros(W * H, bool); ok[q.ix[~bad]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None], edge[:, None]])); isl = q.image(q.isl.astype(np.float32), -1); PI, NI = q.image(q.P), q.image(q.N); px = float(np.median(q.px))
+    edge = _edges(sc, q, seed); bad = back > 0.30; ok = np.zeros(W * H, bool); ok[q.ix[~bad]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None], edge[:, None], *G])); isl = q.image(q.isl.astype(np.float32), -1); PI, NI = q.image(q.P), q.image(q.N); px = float(np.median(q.px))
     if n_sky: img = smooth_map(img, PI, NI, ok, isl, max(0.10, 5 * px), 0.55, np.array([1, 2, 1]))
     if bad.any(): img = _mend(img, ok, q.image(np.ones(len(q.P))) > 0)
     f = img.reshape(W * H, -1)[q.ix]; amb, ao, edge = f[:, :3], np.clip((f[:, 3] - 0.06) * 1.5, 0, 1), np.clip(f[:, 4] * 1.6, 0, 1); t.append(time.time())
@@ -81,12 +94,12 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     if local: q.P = q.P - d.off[q.t].astype(np.float32)
     s = _parallel_surface(q, d.mats, ao, edge, up);
     if local: q.P = q.P + d.off[q.t].astype(np.float32)
-    bm = np.array([x.bump for x in d.mats], np.float32)[q.mat]; n = q.bump(s['h'] * bm, bump); L = look.dir.astype(np.float32); cs = np.clip((n * L).sum(1), 0, None) * step01((q.NG * L).sum(1), -0.02, 0.06); tilt = np.clip(1 + 0.45 * (n[:, 2] - q.N[:, 2]) - 0.35 * (1 - np.clip((n * q.N).sum(1), 0, 1)), 0.4, 1.4); rgb = s['c'] * (look.sun / math.pi * (cs * sun)[:, None] + amb * tilt[:, None]); soft = np.array([x.soft for x in d.mats], np.float32)[q.mat]
+    bm = np.array([x.bump for x in d.mats], np.float32)[q.mat]; n = q.bump(s['h'] * bm, bump); L = look.dir.astype(np.float32); cs = np.clip((n * L).sum(1), 0, None) * step01((q.NG * L).sum(1), -0.02, 0.06); tilt = np.clip(1 + 0.45 * (n[:, 2] - q.N[:, 2]) - 0.35 * (1 - np.clip((n * q.N).sum(1), 0, 1)), 0.4, 1.4); rgb = s['c'] * (look.sun / math.pi * (cs * sun)[:, None] + amb * (tilt[:, None] if not G else _relief(f[:, 5:14], n, q.N))); soft = np.array([x.soft for x in d.mats], np.float32)[q.mat]
     if soft.any():                                                             # sun shining through leaves and cloth
         k = np.nonzero(soft > 0)[0]; bk = np.clip(-(q.NG[k] @ L), 0, 1); th = sc.shade(q.P[k] - q.NG[k] * EPS * 2, np.broadcast_to(L, (len(k), 3))); rgb[k] += s['c'][k] * look.sun / math.pi * (bk * th * soft[k] * 1.3)[:, None]
     ts = time.time(); spec = np.array([x.spec for x in d.mats], np.float32)[q.mat]; coat = np.array([x.coat for x in d.mats], np.float32)[q.mat]; k = np.nonzero((s['rough'] < 0.62) | (coat > 0))[0]
     if len(k) and gloss:
-        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, q.P[k], n[k], q.NG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo); boost = np.where(coat[k] > 0, 1.6, 1.0); rgb[k] += g * (fr * boost)[:, None]
+        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, q.P[k], n[k], q.NG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo); boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections
     rgb += s['emit']; t.append(time.time()); cut = np.array([x.cut for x in d.mats])[q.mat]
     a = np.where(cut, s['a'], 1 - 0.5 * np.clip(s['paint'], 0, 1)); pic = q.image(np.column_stack([tone(rgb, look.exposure), a])); d.rgba = spread(pic, q.image(np.ones(len(q.P))) > 0); d.cut = bool(cut.any()); d.uvt = d.at / np.array([W, H]); d.name = m.name
     if verbose: print(f'baked {m.name}: {len(m.tri)} → {len(d.tri)} tris, {d.dens:.0f} px/m; layout {t[1] - t[0]:.0f} s, light {t[2] - t[1]:.0f} s, surface {ts - t[2]:.0f} s, gloss {t[3] - ts:.0f} s', flush=True)
@@ -96,7 +109,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
 def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
     """Several small props in ONE picture (they share a material, so the game can draw them together). ms: meshes standing at the
     origin. → list of baked meshes. They do not shade each other."""
-    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
+    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); j.lights = [(tuple(np.add(l[0], o)), tuple(np.add(l[1], o)), *l[2:]) for m, o in zip(ms, off) for l in getattr(m, 'lights', ())]; lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
     for i, m in enumerate(ms):
         k = d.part == i
         if not k.any(): raise RuntimeError(f'{m.name}: nothing visible')
@@ -105,6 +118,11 @@ def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
 
 
 def _shift(m, o): q = object.__new__(Mesh); q.__dict__.update(m.__dict__); q.V = m.V + o; return q
+
+
+def _relief(g, n, N):
+    """Light on the bumpy normal n compared with the smooth one N, for each colour (directional light map, see trace._toward)."""
+    g = g.reshape(-1, 3, 3); a, b = np.einsum('ijk,ik->ij', g, n), np.einsum('ijk,ik->ij', g, N); return np.clip(np.clip(a, 0, None) / np.maximum(b, 1e-5), 0.25, 2.2) * (1 - 0.30 * (1 - np.clip((n * N).sum(1), 0, 1)))[:, None]
 
 
 def step01(a, lo, hi): x = np.clip((a - lo) / (hi - lo), 0, 1); return x * x * (3 - 2 * x)

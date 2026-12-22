@@ -33,10 +33,10 @@ def harmony(meta, strong=None, verbose=True):
                 for c in cho | bass:
                     k = (L - c) % 12
                     if k == 1: out.append((bar + 1, s + 1, f'{e[4]} {nn(e[2])} ({e[1] - e[0]:.2g} beats) a semitone above {"bass" if c in bass else "chord"} {PC[c]}'))
-                    elif k == 11 and c not in bass and e[1] - e[0] >= .9: out.append((bar + 1, s + 1, f'{e[4]} {nn(e[2])} ({e[1] - e[0]:.2g} beats) a semitone below chord {PC[c]}'))
+                    elif k == 11 and c not in bass and e[1] - e[0] >= .9 and any(x[3] == 'chord' and x[2] == e[2] + 1 for x in act): out.append((bar + 1, s + 1, f'{e[4]} {nn(e[2])} ({e[1] - e[0]:.2g} beats) a semitone below chord {PC[c]}'))
             for i, e in enumerate(lead):
                 for g in lead[i + 1:]:
-                    if e[4] != g[4] and (e[2] - g[2]) % 12 in (1, 11): out.append((bar + 1, s + 1, f'{e[4]} {nn(e[2])} against {g[4]} {nn(g[2])}'))
+                    if e[4] != g[4] and (abs(e[2] - g[2]) == 1 or abs(e[2] - g[2]) % 12 == 1): out.append((bar + 1, s + 1, f'{e[4]} {nn(e[2])} against {g[4]} {nn(g[2])}'))
     if verbose:
         print(f'  harmony: {len(out)} semitone contacts on strong beats'); [print(f'    bar {b:2d} beat {s}: {x}') for b, s, x in out]
     return out

@@ -187,12 +187,13 @@ class Dome(Surf):
     def cyl(self, pts, R=130.0, x0=0.0):
         """Domain points from 'unrolled' coordinates (s, y): s = arc in mm at radius R around the vertical axis from the front centre
         (quarter turn = 204 mm, back centre = 408 mm), y = height in mm."""
-        a = np.asarray(pts, float); al = a[:, 0] / R; D = np.stack([np.cos(al), 0 * al, np.sin(al)], 1); O = np.stack([np.full(len(a), x0), a[:, 1], 0 * al], 1)
+        a = np.asarray(pts, float); al = a[:, 0] / R; al = np.where(np.abs(al - math.pi) < 0.006, math.pi, al); over = (al < -1e-9) | (al > math.pi + 1e-6); al = np.where(al < 0, -al, np.where(al > math.pi, 2 * math.pi - al, al)); D = np.stack([np.cos(al), 0 * al, np.sin(al)], 1); O = np.stack([np.full(len(a), x0), a[:, 1], 0 * al], 1)
         lo, hi = np.zeros(len(a)), np.full(len(a), self.tmax)
         for _ in range(34):
             m = (lo + hi) / 2; ins = self.F(O + D * m[:, None]) < 0; lo = np.where(ins, m, lo); hi = np.where(ins, hi, m)
-        X = O + D * lo[:, None]; mid = (al < 1e-9) | (np.abs(al - math.pi) < 1e-6); X[mid, 2] = 0
-        return self._snap(self.q(X), mid)
+        X = O + D * lo[:, None]; mid = (al < 1e-9) | (np.abs(al - math.pi) < 1e-6); X[mid, 2] = 0; q = self._snap(self.q(X), mid)
+        r = np.linalg.norm(q, axis=1); q[over] *= ((180 - r) / r)[over, None]          # beyond the symmetry plane: mirrored point
+        return q
 
     def cut(self, yf, n=180, x0=0.0, y0=-60.0):
         """Outline of the opening made by cutting the shell with the sheet y = yf(x, |z|); runs from the front centre to the back centre."""
@@ -503,7 +504,12 @@ def stitch(mesh, A, B, mat, closed=False, tag=''):
         da = np.linalg.norm(a[(i + 1) % n] - b[j % m]) if i < I else 1e9; db = np.linalg.norm(a[i % n] - b[(j + 1) % m]) if j < J else 1e9
         if da <= db: F.append((i % n, (i + 1) % n, n + j % m)); i += 1
         else: F.append((i % n, n + (j + 1) % m, n + j % m)); j += 1
-    t = Mesh(); t.add(np.vstack([A[0], B[0]]), np.vstack([A[1], B[1]]), F, mat, np.vstack([A[2], B[2]]), None, tag); t.orient()
+    P, N, F = np.vstack([A[0], B[0]]), np.vstack([A[1], B[1]]).copy(), np.array(F); fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    if np.sum(fn * N[F].sum(1)) < 0: F, fn = F[:, ::-1], -fn
+    g = np.zeros_like(P)
+    for k in range(3): np.add.at(g, F[:, k], fn)
+    ends = np.abs(P[:, 2]) < 1e-6; g[ends, 2] = 0; N[:n] = unit(g[:n]); low = np.sum(unit(g) * N, 1) < 0.35; N[low] = unit(g[low])          # normals follow the real slope
+    t = Mesh(); t.add(P, N, F, mat, np.vstack([A[2], B[2]]), None, tag); t.orient()
     return mesh.merge(t)
 
 
@@ -726,7 +732,18 @@ def flip_edges(X, N, F, fixed, bend=None, sweeps=8):
     return np.array(F, int)
 
 
-def half_poly(surf, main, crossing=(), h=12.0, turn=12.0):
+def mid_ends(surf, lines):
+    """Puts line ends that lie on the symmetry plane exactly onto it; returns the lines and the plane parameters of these ends."""
+    out, ts = [], []
+    for l in lines:
+        l = np.array(l, float); on = surf.on_mid(l)
+        for i in (0, -1):
+            if on[i]: t = surf.tmid(l[i]); l[i] = surf.midq(np.array([t]))[0]; ts.append(t)
+        out.append(l)
+    return out, ts
+
+
+def half_poly(surf, main, crossing=(), h=12.0, turn=12.0, extra=()):
     """Closed polygon of the modelled half: the open outline `main` (both ends on the symmetry plane), closed along the symmetry plane, with
     the open outlines `crossing` (vents and ports that cross the plane) cut out. Returns the polygon and, for main and every crossing
     line, the polygon indices of its points in the line's own order."""
@@ -740,7 +757,12 @@ def half_poly(surf, main, crossing=(), h=12.0, turn=12.0):
     poly, out, n, cur = [main], [np.arange(len(main))] + [None] * len(items), len(main), t0
 
     def path(a, b):
-        t = np.linspace(a, b, max(24, int(abs(b - a) * 4))); return resample(surf, surf.midq(t), False, h, turn, 1)[1:-1]
+        ts = sorted((t for t in extra if min(a, b) + 1e-4 < t < max(a, b) - 1e-4), reverse=a > b); out, c = [np.zeros((0, 2))], a
+        for t in ts + [b]:
+            if abs(t - c) > 1e-4: v = np.linspace(c, t, max(24, int(abs(t - c) * 4))); out.append(resample(surf, surf.midq(v), False, h, turn, 1)[1:-1])
+            if t != b: out.append(surf.midq(np.array([t])))
+            c = t
+        return np.vstack(out)
     for _, a, b, q, idx, i in items:
         P = path(cur, a); poly.append(P); n += len(P); k = np.empty(len(q), int); k[idx] = np.arange(n, n + len(q)); out[i + 1] = k
         poly.append(q); n += len(q); cur = b
@@ -748,14 +770,17 @@ def half_poly(surf, main, crossing=(), h=12.0, turn=12.0):
     return np.concatenate(poly), out
 
 
-def clip_lines(lines, polys, surf, gap=1.6, inside_of=None):
-    """Cuts polylines where they come closer than `gap` mm to the outlines in polys (or leave inside_of / enter a hole). polys: list of (q, is_hole)."""
+def clip_lines(lines, polys, surf, gap=1.6):
+    """Cuts polylines where they come closer than `gap` mm to the outlines in polys, leave the outer one or enter a hole. polys: list of
+    (q, is_hole). Ends that are vertices of the outer polygon on the symmetry plane are kept."""
     out = []; XP = [surf.P(np.asarray(p, float)) for p, _ in polys]
     for l in lines:
-        l = np.asarray(l, float); X = surf.P(l); ok = np.ones(len(l), bool)
+        l = np.asarray(l, float); X = surf.P(l); ok = np.ones(len(l), bool); on = surf.on_mid(l)
         for (p, hole), x in zip(polys, XP):
-            ok &= inside(p, l) != hole
-            d = poly_dist3(x, X); on = surf.on_mid(l); ok &= (d > gap) | on
+            p = np.asarray(p, float); m = surf.on_mid(p); e = ~(m & np.roll(m, -1)) if not hole else np.ones(len(p), bool); d = poly_dist3(x, X, edges=e)
+            k = (inside(p, l) != hole) & (d > gap)
+            if not hole and on.any(): k |= on & (d > 0.6) & np.array([np.abs(p - a).sum(1).min() < 1e-5 for a in l])
+            ok &= k
         k = 0
         while k < len(l):
             if not ok[k]: k += 1; continue
@@ -766,9 +791,10 @@ def clip_lines(lines, polys, surf, gap=1.6, inside_of=None):
     return out
 
 
-def poly_dist3(poly, pts, closed=True):
+def poly_dist3(poly, pts, closed=True, edges=None):
     a = poly; b = np.roll(poly, -1, 0)
     if not closed: a, b = a[:-1], b[:-1]
+    if edges is not None: a, b = a[edges], b[edges]
     ab = (b - a)[None]; p = np.asarray(pts)[:, None]; t = np.clip(np.sum((p - a) * ab, -1) / (np.sum(ab * ab, -1) + 1e-12), 0, 1)
     return np.min(np.linalg.norm(p - a - t[..., None] * ab, axis=-1), axis=1)
 

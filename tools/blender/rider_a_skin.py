@@ -12,6 +12,12 @@ BI = {b: i for i, b in enumerate(BONES)}
 ATTACK = {'hips': (0, 42.4, 0), 'spine1': (0, 5.6, 0), 'spine2': (0, 6.4, 0), 'chest': (0, 4, 0), 'neck': (0, -21, 0), 'head': (0, -25.8, 0), 'clav': (.9, 0, -11.3),
           'upperArm': (39.6, -5, 5.5), 'foreArm': (0, -43, -43), 'hand': (7.5, 16.8, 39), 'thigh': (2.7, -68.5, 9.7), 'shin': (-4, 40.4, 1.2), 'foot': (.8, -20.4, -9.6), 'toe': (0, 0, 0)}
 
+# The stances in which the cloth is simulated: joints near the middle of the range the game uses (hips 45-115 deg, knees and elbows around 50 deg).
+# The top gets less hip bend: it has to hang freely over the lap, a deep hip crease would only catch it.
+_K = dict(hips=.6, spine1=.6, spine2=.6, chest=.6, neck=.5, head=.5, clav=.75, upperArm=.75, foreArm=.75, hand=.5, thigh=.85, shin=.95, foot=.6, toe=0)
+STANCE = {b: tuple(_K[b] * a for a in v) for b, v in ATTACK.items()}
+STANCE_TOP = {**STANCE, 'thigh': tuple(.52 * a for a in ATTACK['thigh'])}
+
 # A few extremes of the game's pose range, used to keep hidden layers hidden.
 RANGE = [ATTACK,
          {**ATTACK, 'upperArm': (50, -20, 33), 'foreArm': (0, -61, -61), 'hand': (2, 13, 56), 'thigh': (5, -95, 28), 'shin': (-7, 60, 2), 'foot': (5, -28, -26)},                                  # crouch
@@ -74,7 +80,7 @@ def arm_w(P, J, W, s, on_sleeve):
     """Moves chest/spine weight to clavicles, upper arms and forearms. s: arc length from the shoulder joint; on_sleeve: 0..1."""
     for S, m in (('L', 1), ('R', -1)):
         sh, el, wr = J['upperArm' + S], J['foreArm' + S], J['hand' + S]; u = nrm(el - sh); y = P[:, 1] * m; own = y > 0
-        n = nrm(u * .85 + V(0, m, .12) * .9); q = (P - sh) @ n; w = step(-.058, .078, q) * np.where(own, 1, 0); L1 = np.linalg.norm(el - sh); L2 = np.linalg.norm(wr - el)
+        n = nrm(u * .85 + V(0, m, .12) * .9); q = (P - sh) @ n; w = step(-.058, .078, q) * np.where(own, 1, 0); lo = J['chest'][2]; w = np.where(on_sleeve > .5, np.maximum(w, step(.0, .08, s) * own), w * step(lo - .15, lo + .02, P[:, 2])); L1 = np.linalg.norm(el - sh); L2 = np.linalg.norm(wr - el)
         k = step(L1 - .060, L1 + .055, s) * np.where(own, on_sleeve, 0)
         cl = step(.035, .135, y) * step(J['chest'][2] + .055, J['chest'][2] + .150, P[:, 2]) * np.where(own, .85, 0)
         for b in ('hips', 'spine1', 'spine2', 'chest'): c = W[:, BI[b]]; W[:, BI['clav' + S]] += c * (1 - w) * cl; W[:, BI['upperArm' + S]] += c * w * (1 - k); W[:, BI['foreArm' + S]] += c * w * k; W[:, BI[b]] = c * (1 - w) * (1 - cl)

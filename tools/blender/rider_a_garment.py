@@ -29,7 +29,7 @@ class Top:
         """The hanging part of the garment: cross-sections of the cut, before the cloth finds its own shape."""
         b = self.b; s = b.s; r = b.r; e = self.ease / .055; T = b.torso_table; k = lambda z, c: float(np.interp(z, T[:, 0], T[:, c])) / s
         rows = []
-        for z, f, bk, w in ((-.16, .030, .060, .034), (-.08, .030, .060, .034), (0, .028, .054, .030), (.06, .020, .046, .028), (.12, .017, .036, .029), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
+        for z, f, bk, w in ((-.16, .042, .070, .045), (-.08, .042, .070, .045), (0, .037, .064, .040), (.06, .027, .053, .035), (.12, .019, .039, .031), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
             x = float(np.interp(z, T[:, 0], T[:, 1])); rows.append((x * s, 0, b.h[2] + z * s, (k(max(z, -.05), 2) + f * e) * s, (k(max(z, -.05), 3) + bk * e) * s, *[(k(max(z, -.05), 4) + w * e) * s] * 2, 2.3))
         rows = np.array(rows); return Sweep(rows[:, :3], V(1, 0, 0), rows[:, 3:], 50)
 
@@ -46,20 +46,21 @@ class Top:
     def build(self):
         b, o = self.b, self.o; s = b.s; hz = b.h[2]; NH, C, A = self.NH, self.SIDE, self.A; J = b.J; m = Quads(); f = self.shell; trunk = lambda P: self.shell_torso(P)
         nb, na, nt = o.get('rows', (25, 7, 6)); i0, i1, top = nb, nb + na, nb + na + nt; self.rows = (i0, i1, top)
-        hem_f, hem_b = hz - (o['hem'] - .030) * s, hz - o['hem'] * s; pit = hz + .345 * s
+        hem = [hz - v * s for v in (o['hem'] if isinstance(o['hem'], (tuple, list)) else (o['hem'] - .026, o['hem'] - .052, o['hem'] + .010))]; pit = hz + .345 * s
         T = {}; tag = lambda **k: k
         th = np.pi * np.arange(NH + 1) / NH; cs = np.stack([np.cos(th), np.sin(th)], 1)
         def ring(z, fn=trunk, x0=-.004): O = np.stack([np.full(NH + 1, x0 * s), 0 * th, z * np.ones(NH + 1)], 1); return ray_hit(fn, O, np.stack([cs[:, 0], cs[:, 1], 0 * th], 1))
-        zh = hem_f + (hem_b - hem_f) * step(0, 1, th / np.pi); low = [ring(zh + (pit - zh) * i / i0) for i in range(i0 + 1)]
+        zh = np.interp(step(0, 1, th / np.pi), [0, .5, 1], hem); low = [ring(zh + (pit - zh) * i / i0) for i in range(i0 + 1)]
         zy = np.interp(th / np.pi, [0, .3, .5, .7, 1], np.array([.440, .460, .485, .480, .475])) * s + hz; yoke = ring(zy, lambda P: trunk(P)); sh = np.abs(np.arange(NH + 1) - C) <= A
         x = np.linspace(.050, -.075, 2 * A + 1); yoke[sh] = np.stack([x * s, np.full(2 * A + 1, .168 * s * b.r.shoulder), np.full(2 * A + 1, hz + .505 * s)], 1)
-        # neck: an explicit curve round its base, dropped onto the body; the collar band climbs from there
-        def onto(X, off):
-            g_ = lambda P: b.torso(fold(P)) - off
-            for _ in range(10): d = ev(g_, X); g = grad(g_, X, 1e-3); X = X - g * (d / np.maximum((g * g).sum(1), .1))[:, None]
-            return X
-        c_, s_ = cs.T; w_ = o.get('neck_w', 1.0); neck0 = np.stack([(-.014 + .064 * w_ * c_) * s, .071 * w_ * s_ * s, hz + (o.get('neck_z', .558) - (.0205 + o.get('scoop', 0)) * c_ - (.0245 + o.get('scoop', 0)) * c_ ** 2) * s], 1)
-        neck = onto(neck0, .0070 * s); up = nrm(V(.20, 0, 1)); self.NC = nk_ = 3 if o['collar'] else 0; band = [onto(neck0 + up * o['collar'] * s * k / 3, (.0078 + .0004 * k) * s) for k in range(1, nk_ + 1)]
+        # neck: an ellipse round the neck axis, dropped along that axis onto the shoulders; the collar band climbs back up from there
+        ax_ = nrm(V(.30, 0, 1)); O_ = V(-.012 * s, 0, hz + .530 * s); ux = nrm(V(1, 0, 0) - ax_ * ax_[0]); w_ = o.get('neck_w', 1.0); nk_ = self.NC = 3 if o['collar'] else 0; skin = lambda P: b.torso(fold(P))
+        oval = lambda f_, b_, y_: (np.where(cs[:, 0] > 0, f_, b_) * cs[:, 0])[:, None] * ux * s + (y_ * cs[:, 1])[:, None] * V(0, 1, 0) * s
+        R0, R1 = oval((.074 + o.get('scoop', 0)) * w_, .080 * w_, .083 * w_), oval(.0665, .0680, .0680); neck = ray_hit(lambda P: skin(P) - .007 * s, O_ + R0 - ax_ * .14 * s, np.repeat(ax_[None], NH + 1, 0), .28 * s); h_ = (neck - O_) @ ax_; band = []
+        for k in range(1, nk_ + 1):
+            q = O_ + ax_ * (h_ + o['collar'] * s * k / 3)[:, None] + R0 + (R1 - R0) * (k / 3) ** .8; rd = q - O_ - ((q - O_) @ ax_)[:, None] * ax_; rd /= np.linalg.norm(rd, axis=1, keepdims=True)
+            for _ in range(8): q = q + rd * np.maximum(.0055 * s - ev(skin, q), 0)[:, None]
+            band.append(q)
         for i in range(top + 1):
             for j in range(NH + 1):
                 if i0 < i < i1 and C - A < j < C + A: continue
@@ -118,7 +119,7 @@ class Trousers:
 
     def build(self):
         b, o = self.b, self.o; s = b.s; hz = b.h[2]; NH, CR = self.NH, self.CR; m = Quads(); T = {}
-        np_, nl = o.get('rows', (8, 43)); top, crotch = hz + o.get('rise', .050) * s, hz - .088 * s
+        np_, nl = o.get('rows', (8, 43)); top, crotch = hz + o.get('rise', .085) * s, hz - .088 * s
         th = np.pi * np.arange(NH + 1) / NH; f = self.shell
         for i in range(np_ + 1):
             z = top + (crotch - top) * i / np_; O = np.stack([0 * th - .004, 0 * th, 0 * th + z], 1); R = ray_hit(lambda P: b.torso(fold(P)) - .01, O, np.stack([np.cos(th), np.sin(th), 0 * th], 1))
@@ -129,7 +130,7 @@ class Trousers:
         for k in range(1, CR): u = k / CR; p = B0 + (F0 - B0) * u; p[2] -= .030 * s * math.sin(math.pi * u); strip.append(m.add(p, mid=True, kind=2, c=k))
         loop = [T[np_, j] for j in range(NH + 1)] + strip; P_ = len(loop); self.crotchloop = np.array(loop); Lp = np.array([m.v[i] for i in loop]); lg = b.leg; prev = loop
         a0 = .11 * s
-        kneeS = np.linalg.norm(b.J['shinL'] - b.J['thighL']); a1 = kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (1.0 if o['leg'] >= 1 else 0) - .012 * s
+        kneeS = np.linalg.norm(b.J['shinL'] - b.J['thighL']); a1 = kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (1.0 if o['leg'] >= 1 else 0) - o.get('gap', .042) * s                # gap: how far the cuff ends above the ankle joint
         if o['leg'] < 1: a1 = kneeS * o['leg'] / .5 if o['leg'] <= .5 else kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (o['leg'] - .5) * 2
         self.cuff_s = a1; c0, U0, W0 = self._axis(a0); d0 = Lp - Lp.mean(0); ang = np.unwrap(np.arctan2(d0 @ W0, d0 @ U0)); even = ang.mean() + np.sign(ang[-1] - ang[0]) * (np.arange(P_) - (P_ - 1) / 2) * 2 * np.pi / P_
         u = np.linspace(0, 1, nl + 1); ks = kneeS / a1; dens = 1 + .55 * np.exp(-((u - ks) / .10) ** 2); cu = np.concatenate([[0], np.cumsum((dens[1:] + dens[:-1]) / 2)]); cu /= cu[-1]; tk = np.interp(np.linspace(0, 1, nl + 1), cu, u)
@@ -167,5 +168,8 @@ def weights_top(top, tr=None, Wt=None):
     from rider_a_skin import spine_w, leg_w, arm_w, smooth_w, BONES, BI
     b = top.b; m = top.m; P = m.V; kind = m.key('kind'); W = spine_w(P[:, 2], b.J, np.zeros((len(P), len(BONES)))); W = arm_w(P, b.J, W, arm_s(b, P), (kind == 1).astype(float))
     if tr is not None:                                                                         # the hem rides on the trousers, so thighs never poke through it
-        z = P[:, 2] - b.h[2]; d, i = cKDTree(tr.m.V).query(P, k=6); q = 1 / (d + .004) ** 2; Wn = np.einsum('nk,nkb->nb', q / q.sum(1, keepdims=True), Wt[i]); k = step(.115, .0, z)[:, None] * (kind == 0)[:, None]; W = W * (1 - k) + Wn * k
+        # in the middle it is a bridge between both thighs: it takes the mean of what they do at |y| = 7 cm
+        kd = cKDTree(tr.m.V); g = .070 * b.s; z = P[:, 2] - b.h[2]; k = step(.145, -.005, z)[:, None] * (kind == 0)[:, None]; sl = step(-g, g, P[:, 1])[:, None]; Wh = 0
+        for side, share in ((1, sl), (-1, 1 - sl)): p = P.copy(); p[:, 1] = side * np.maximum(side * P[:, 1], g); d, i = kd.query(p, k=6); q = 1 / (d + .004) ** 2; Wh = Wh + share * np.einsum('nk,nkb->nb', q / q.sum(1, keepdims=True), Wt[i])
+        W = W * (1 - k) + Wh * k
     W = smooth_w(W, m, 5); i = m.key('i'); q = np.where(kind == 3, .08 * np.nan_to_num(i - top.rows[2]), 0)[:, None]; W = W * (1 - q); W[:, BI['neck']] += q[:, 0]; return W

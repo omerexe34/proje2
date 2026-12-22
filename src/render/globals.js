@@ -1,59 +1,78 @@
-// Uniforms shared by every material (time, wind, atmosphere) and the upgraded fog that uses them.
+// Shader pieces shared by everything on screen. The game works in display colours: light is computed for the rider and the bike and read
+// from finished pictures for the scenery; toDisplay() turns scene light into what the screen shows; fog and glow are mixed afterwards.
+// So a phone draws the whole picture in one go, straight to the screen.
 import * as THREE from 'three';
 
+function flat(r, g, b, a = 255) { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; }
+export const WHITE = flat(255, 255, 255);
 export const U = {
-  uTime: { value: 0 },
-  uWind: { value: new THREE.Vector4(1, 0.3, 0.6, 0) },             // direction xz, strength, gust
-  uFogSun: { value: new THREE.Vector3(0.4, 0.5, -0.5).normalize() },
-  uFogSunCol: { value: new THREE.Color('#ffe2b8') },
+  uTime: { value: 0 }, uExposure: { value: 1 },
+  uWind: { value: new THREE.Vector4(1, 0.3, 0.6, 0) },             // direction xz, strength
+  uFogC: { value: new THREE.Vector3(0.8, 0.86, 0.9) },             // haze and haze towards the sun, display colours
+  uFogSunC: { value: new THREE.Vector3(1, 0.92, 0.8) }, uFogSun: { value: new THREE.Vector3(0.4, 0.5, -0.5).normalize() },
   uFogP: { value: new THREE.Vector4(0.0035, 0.02, 0, 1) },         // density, height falloff, base height, max opacity
-  uFogQ: { value: new THREE.Vector4(8, 0.7, 0, 0) },               // sun glow exponent, sun glow amount
+  uFogQ: { value: new THREE.Vector4(6, 0.7, 0, 0) },               // sun glow exponent, sun glow amount
   uHero: { value: new THREE.Vector4(0, 0, 0, 0) },                 // rider position, speed (grass bends away)
-  uCookie: { value: whiteTexture() }, uCookieP: { value: new THREE.Vector4(0, 0.05, 0.6, 60) },   // dappled light / cloud shadows: strength, scale (1/m), wind drift, fade distance
+  uShadowT: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 0) },   // shadow of rider and bike: colour of the shade, strength
+  uFeet: { value: new THREE.Vector4(0, -99, 0, -99) },             // where the wheels touch: x, y rear, x, y front (soft contact shadow)
 };
-function whiteTexture() { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; }
+// '#rrggbb' → display colour as it is, without conversion
+export const disp = (hex, v = new THREE.Vector3()) => { const n = parseInt(hex.slice(1), 16); return v.set((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
 
-THREE.ShaderChunk.fog_pars_vertex = /* glsl */`
-#ifdef USE_FOG
-  varying vec3 vFogV;
-#endif`;
-THREE.ShaderChunk.fog_vertex = /* glsl */`
-#ifdef USE_FOG
-  vFogV = transpose( mat3( viewMatrix ) ) * mvPosition.xyz;
-#endif`;
-THREE.ShaderChunk.fog_pars_fragment = /* glsl */`
-#ifdef USE_FOG
-  varying vec3 vFogV;
-  uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
-  uniform vec3 uFogSun, uFogSunCol; uniform vec4 uFogP, uFogQ;
-  uniform sampler2D uCookie; uniform vec4 uCookieP; uniform float uTime;
-  // Light falling through leaves or between clouds: a drifting pattern projected along the sun direction
-  float cookieLight() {
-    if ( uCookieP.x < 0.004 ) return 1.0;
-    vec3 wp = cameraPosition + vFogV; vec2 q = ( wp.xz - uFogSun.xz / max( uFogSun.y, 0.2 ) * wp.y ) * uCookieP.y;
-    float a = texture2D( uCookie, q + uTime * uCookieP.z * 0.01 ).r, b = texture2D( uCookie, q * 0.61 + 0.37 - uTime * uCookieP.z * 0.007 ).g;
-    return mix( 1.0, a * 0.62 + b * 0.38, uCookieP.x );
-  }
-  float fogAmount( vec3 v ) {
-    float d = length( v ), k = uFogP.y, a = uFogP.x * exp( - k * ( cameraPosition.y - uFogP.z ) ), t = v.y * k;
-    float od = a * d * ( abs( t ) > 1e-3 ? ( 1.0 - exp( - t ) ) / t : 1.0 );
-    return ( 1.0 - exp( - od ) ) * uFogP.w;
-  }
-  vec3 fogTint( vec3 v ) { float s = max( dot( normalize( v ), uFogSun ), 0.0 ); return mix( fogColor, uFogSunCol, pow( s, uFogQ.x ) * uFogQ.y ); }
-#endif`;
-THREE.ShaderChunk.fog_fragment = /* glsl */`
-#ifdef USE_FOG
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint( vFogV ), fogAmount( vFogV ) );
-#endif`;
+// The same curve as tone() in tools/bake/look.py: keep both in step
+export const TONE = /* glsl */`
+uniform float uExposure;
+vec3 toDisplay( vec3 c ) {
+  c = max( c, 0.0 ) * uExposure; float m = max( c.r, max( c.g, c.b ) ), k = 0.55 * m * m / ( m * m + 9.0 ); c += ( m - c ) * k;
+  c = c * ( c * 2.43 + 0.16 ) / ( c * ( c * 2.36 + 0.66 ) + 0.13 ); return pow( clamp( c, 0.0, 1.0 ), vec3( 0.4545455 ) );
+}`;
+export function toneJS(r, g, b, e = U.uExposure.value) { const f = (c) => { c = c * (c * 2.43 + 0.16) / (c * (c * 2.36 + 0.66) + 0.13); return Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.2); }; r *= e; g *= e; b *= e; const m = Math.max(r, g, b), k = 0.55 * m * m / (m * m + 9); return [f(r + (m - r) * k), f(g + (m - g) * k), f(b + (m - b) * k)]; }
 
-{ // the first directional light (sun or moon) is filtered by the cookie
-  const k = 'lights_fragment_begin', a = 'vDirectionalShadowCoord[ i ] ) : 1.0;\n\t\t#endif';
-  if (!THREE.ShaderChunk[k].includes(a)) console.warn('three.js light chunk changed: cookie disabled');
-  THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace(a, a + `
-		#if defined( USE_FOG ) && ( UNROLLED_LOOP_INDEX == 0 )
-		directLight.color *= cookieLight();
-		#endif`);
-}
+// Vertex shader: haze between the camera and a point (v = point - camera, world axes), ready to be added: rgb is multiplied by a
+export const FOG_V = /* glsl */`
+uniform vec3 uFogC, uFogSun, uFogSunC; uniform vec4 uFogP, uFogQ;
+vec4 fogOf( vec3 v ) {
+  float d = length( v ), k = uFogP.y, a = uFogP.x * exp( - k * ( cameraPosition.y - uFogP.z ) ), t = v.y * k;
+  float f = ( 1.0 - exp( - a * d * ( abs( t ) > 1e-3 ? ( 1.0 - exp( - t ) ) / t : 1.0 ) ) ) * uFogP.w;
+  float s = max( dot( v / max( d, 1e-3 ), uFogSun ), 0.0 ); return vec4( mix( uFogC, uFogSunC, pow( s, uFogQ.x ) * uFogQ.y ) * f, f );
+}`;
+// Shadow of the hero on scenery that has no light of its own. Vertex: vSh = shadowCoord( world position ); fragment: c *= heroShadow( vSh )
+export const SHADOW_V = /* glsl */`
+uniform mat4 uShadowM; varying vec3 vSh; vec3 shadowCoord( vec3 p ) { return ( uShadowM * vec4( p, 1.0 ) ).xyz; }`;
+export const SHADOW_F = /* glsl */`
+uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC; varying vec3 vSh;
+vec3 heroShadow( float sun ) {
+  if( vSh.x < 0.0 || vSh.x > 1.0 || vSh.y < 0.0 || vSh.y > 1.0 || vSh.z > 1.0 ) return vec3( 1.0 );
+  #ifdef SOFT
+    float s = 0.0, o = 0.0036; s += texture( uShadowT, vSh + vec3( - o, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( 0.4 * o, - o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( o, 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( - 0.4 * o, o, 0.0 ) ); s *= 0.25;
+  #else
+    float s = texture( uShadowT, vSh );
+  #endif
+  vec2 e = abs( vSh.xy * 2.0 - 1.0 ); s = mix( s, 1.0, smoothstep( 0.9, 1.0, max( e.x, e.y ) ) );
+  return mix( vec3( 1.0 ), uShadowC.rgb, ( 1.0 - s ) * uShadowC.a * sun );
+}`;
+
+const C = THREE.ShaderChunk;
+C.colorspace_pars_fragment += TONE;
+C.tonemapping_fragment = 'gl_FragColor.rgb = toDisplay( gl_FragColor.rgb );';
+C.colorspace_fragment = '';
+C.fog_pars_vertex = `
+#ifdef USE_FOG
+  ${FOG_V}
+  varying vec4 vFog;
+#endif`;
+C.fog_vertex = `
+#ifdef USE_FOG
+  vFog = fogOf( transpose( mat3( viewMatrix ) ) * mvPosition.xyz );
+#endif`;
+C.fog_pars_fragment = `
+#ifdef USE_FOG
+  varying vec4 vFog;
+#endif`;
+C.fog_fragment = `
+#ifdef USE_FOG
+  gl_FragColor.rgb = gl_FragColor.rgb * ( 1.0 - vFog.a ) + vFog.rgb;
+#endif`;
 
 // Every material receives the shared uniforms; `patch` adds a material-specific edit on top.
 THREE.Material.prototype.onBeforeCompile = function onBeforeCompileGlobal(shader) { Object.assign(shader.uniforms, U); };
@@ -66,7 +85,7 @@ export function patch(material, fn, key = 'p' + ids++) {
   return material;
 }
 
-// Wind for foliage. Vertex colour alpha = sway weight; whole plants lean with the gusts, tips flutter.
+// Wind for foliage that is lit by the engine (nature kit). Vertex colour alpha = sway weight; whole plants lean, tips flutter.
 export function foliage(material, { sway = 0.06, flutter = 0.02, bend = false, translucency = 0.5, normalUp = 0 } = {}) {
   return patch(material, (s) => {
     s.uniforms.uSway = { value: new THREE.Vector4(sway, flutter, translucency, normalUp) };
@@ -94,7 +113,6 @@ export function foliage(material, { sway = 0.06, flutter = 0.02, bend = false, t
       wp4.xz += wo; wp4.y -= dot( wo, wo ) * 0.35;
       vec4 mvPosition = viewMatrix * wp4;
       gl_Position = projectionMatrix * mvPosition;`);
-    // light shining through the leaves: a little sun from behind, tinted by the leaf colour
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSway;')
       .replace('#include <color_fragment>', `
       #ifdef USE_COLOR
