@@ -408,7 +408,7 @@ def g_stay_guard():
     """Rubber noise guard on top of the right chain stay; ribs come from the patch 'stay'."""
     f = f_swing_side(True); c = catm([r[:3] for r in CS_R[1:6]], 24)[::-1]; s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; T_ = np.gradient(c, axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]; lat = np.array([0, 0, 1.0]) - T_ * T_[:, 2:3]; lat /= np.linalg.norm(lat, axis=1)[:, None]; up = np.cross(lat, T_); up *= np.sign(up[:, 1:2])
     s_ -= .020; at = lambda q: [np.array([np.interp(q, s_, X[:, i]) for i in range(3)]) for X in (c, lat, up)]; Ls = .262; th = .0034
-    st = [(0, 50, -.0012), (.0012, 56, th), (.006, 76, th), (.014, 96, th), *[(q, 108, th) for q in np.linspace(.040, Ls - .040, 8)], (Ls - .014, 96, th), (Ls - .006, 76, th), (Ls - .0012, 56, th), (Ls, 50, -.0012)]; rows = [at(q[0]) for q in st]
+    st = [(0, 50, -.0008), (.0014, 56, .0010), (.006, 76, .0018), (.014, 96, .0028), *[(q, 108, th) for q in np.linspace(.040, Ls - .040, 8)], (Ls - .014, 96, .0028), (Ls - .006, 76, .0018), (Ls - .0014, 56, .0010), (Ls, 50, -.0008)]; rows = [at(q[0]) for q in st]
     return shell(f, [r[0] for r in rows], [r[2] for r in rows], [r[1] for r in rows], [(math.radians(q[1]), q[2]) for q in st], cols=(0, 24, 44, 64, 84), angle=40, patch='stay')
 
 

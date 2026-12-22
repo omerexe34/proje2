@@ -29,8 +29,8 @@ class Rider:
     hand: float = 1.04
     foot: float = 1.0
     # --- wardrobe (used by the garment, glove, shoe and helmet modules) --------------------------------------------
-    top: dict = field(default_factory=lambda: dict(kind='factory', sleeve=.94, race=1.25, ride=.8, slack=.35, folds=1.1, crisp=.12, ease=0.055, arm=(.006, .0085, .0085, .0085, .0075, .005, .0036), hem=(.050, .058, .104), collar=0.022, cuff=0.034))
-    bottom: dict = field(default_factory=lambda: dict(kind='race_pants', leg=1.0, ease=0.045, kneepad=1.0, cuff=0.036))
+    top: dict = field(default_factory=lambda: dict(kind='factory', sleeve=.94, race=1.25, ride=.8, slack=.35, folds=1.5, pleat=1.35, crisp=.12, ease=0.055, arm=(.006, .0085, .0085, .0085, .0075, .005, .0036), hem=(.050, .058, .104), collar=0.022, cuff=0.034))
+    bottom: dict = field(default_factory=lambda: dict(kind='race_pants', pleat=1.3, leg=1.0, ease=0.045, kneepad=1.0, cuff=0.036))
     helmet: str = 'fullface'
     number: str = '07'
     goggles: str = ''               # item of assets/models/gear_head.glb (the cast; Kaan has his own)

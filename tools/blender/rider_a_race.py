@@ -92,7 +92,7 @@ def race_pants(c):
     eb = np.interp(t, [0, .10, .24, .33, .38, .43, .49, .56, .70, .90], [2.35, 2.25, 2.20, 1.80, 1.25, 1.15, 1.45, 2.00, 2.25, 2.35]); ef = np.interp(t, [0, .12, .30, .42, .55, .90], [2.45, 2.50, 2.62, 2.66, 2.55, 2.45]); inn = np.where(an < 0, eb, ef) - ai; inn = inn * q; L.put(1, leg * cov(inn * .9, au))
     yk = c.z - np.interp(np.abs(c.y), [0, .05, .16], [-.020, -.010, .012]); L.put(1, bk * cov(-yk, au))
     # one line on the thigh, cut off at a slant above the knee guard; one short echo on the calf, where the camera behind sees it
-    v = av / s; side = {'kaan': .000, 'defne': -.012, 'deniz': .006}.get(who, 0); d = np.abs(v - side - .030 * step(.02, .34, t)) - {'kaan': .0060, 'defne': .0045, 'deniz': .0110}.get(who, .006); d = np.maximum(d, np.maximum(t + .5 * v - .315, .035 - t)); L.put(2, leg * cov(d, au))
+    v = av / s; side = {'kaan': .000, 'defne': -.012, 'deniz': .006}.get(who, 0); d = np.abs(v - side - .030 * step(.02, .34, t)) - {'kaan': .0060, 'defne': .0045, 'deniz': .0110}.get(who, .006); d = np.maximum(d, np.maximum(t + .5 * v - .315, .150 + .5 * v - t)); L.put(2, leg * cov(d, au))
     d2 = np.maximum(np.abs(v + .022) - {'deniz': .0095}.get(who, .0058), np.maximum(t - .5 * v - .765, .600 - t + .5 * v)); L.put(2, leg * cov(d2, au)); L.put(1, leg * cov(e - .034 * s, aa)); mark(c, L, leg & (np.abs(an - .9) < 1.2), (av - .062 * s), sl - .085 * s, .0125 * s, 3)
     # ---- sewing ----
     from rider_a_native import poly

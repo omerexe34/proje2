@@ -129,6 +129,16 @@ def body_tension(b, P, amp=1.0, seed=5):
     h = np.where(h > 0, .0125 * np.tanh(h / .0125), .0040 * np.tanh(h / .0040)); return amp * s * h * step(.455, .400, z)
 
 
+def sleeve_tension(b, P, amp=1.0, seed=5):
+    """Folds of a short, wide race sleeve (metres above the simulated cloth): pulled from the armpit and from the shoulder seam round the arm, running out over the hem."""
+    s, J = b.s, b.J; at = lambda X: (lambda q: np.arctan2(q[3], -q[2]))(b.arm.local(fold(X))); M = fk(J, ATTACK); dn = float(at((J['upperArmL'] * .5 + J['foreArmL'] * .5 + M['upperArmL'][:3, :3].T @ [0, 0, -.03])[None].astype(F32))[0]); v = arm_s(b, P) / s; c = (at(P) - dn + np.pi) % TAU - np.pi; h = np.zeros(len(P)); g = np.random.default_rng(seed)          # c = 0: the side that hangs down
+    for sd in (1, -1):
+        o = P[:, 1] * sd > 0
+        for v0, c0, v1, c1, am, bow, op in ((.060, .35, .200, 1.75, .0062, .006, 0), (.066, -.40, .215, -1.65, .0062, -.006, 0), (.105, .15, .245, .95, .0056, .005, 1), (.100, -.10, .240, -.80, .0052, -.004, 1), (.050, 2.90, .165, 1.85, .0044, -.005, 0), (.060, -2.75, .180, -1.95, .0044, .005, 0), (.165, 2.60, .250, 2.15, .0040, .003, 1)):
+            m = (c0 + c1) / 2 + g.normal() * .15; k = (c1 - c0) / 2; h += o * pull(v, ((c - m + np.pi) % TAU - np.pi) * .055, v0 + g.normal() * .008, -k * .055, v1 + g.normal() * .008, k * .055, .0085, .0150, am * g.uniform(.8, 1.2), bow, 0, op)
+    h = np.where(h > 0, .0100 * np.tanh(h / .0100), .0030 * np.tanh(h / .0030)); return amp * s * h * step(.035, .075, v)
+
+
 def leg_tension(b, P, amp=1.0, seed=11):
     """Folds of light race trousers (metres above the simulated cloth): drag lines from the hip and the seat towards the knee, spare cloth in slanted folds down the calf that stack above the cuff."""
     from rider_a_kit import limb

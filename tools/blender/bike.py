@@ -755,7 +755,7 @@ def g_brake_bracket():
     f = U2(cap2(q(-.0350, -.0100), q(-.0315, -.0200), .0078, .0074), (cap2(q(-.0315, -.0200), c(84, .0270), .0074, .0104), .010), (cap2(c(84, .0270), c(58, .0330), .0100, .0070), .010)); g = plate(outline(f, lo, hi, tol=.00025), [], -.0862, -.0772, .0013)
     B = np.stack([[*CAL_R[0][:2, 0], 0], [0, 0, 1], [*CAL_R[0][:2, 1], 0]], 1)
     feet = cat([lathe([(.0082, -.0255 if x > 0 else -.0225), (.0082, -.0044), (.0074, -.0036), (0, -.0036)], 14, (*q(x, 0), -.0695), B[:, 2], angle=30) for x in (.0365, -.0365)])
-    feet.V[:, 2] = np.minimum(feet.V[:, 2], -.0652); return cat([g, feet])        # flat towards the disc: a good millimetre of air
+    feet.V[:, 2] = np.minimum(feet.V[:, 2], -.0668); return cat([g, feet])        # flat towards the disc: a good millimetre of air
 
 
 def f_swing_side(right):

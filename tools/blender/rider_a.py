@@ -66,12 +66,12 @@ def fine_rest(which):
 
 def loose_folds(which, D):
     import rider_a_dress as DR
-    return smooth_f(D.f, (DR.body_tension if which == 'top' else DR.leg_tension)(base()[3], D.f.C @ D.m.V, seed=R_.seed), 2)
+    return smooth_f(D.f, (DR.body_tension if which == 'top' else DR.leg_tension)(base()[3], D.f.C @ D.m.V, seed=R_.seed), 5)
 
 
 def folds(D):
     import rider_a_dress as DR
-    return smooth_f(D.f, (DR.arm_tension if R_.top.get('race') else DR.arm_folds)(base()[3], D.f.C @ D.m.V, folding()), 4)
+    return smooth_f(D.f, (DR.arm_folds if not R_.top.get('race') else DR.arm_tension if R_.top['sleeve'] > .9 else DR.sleeve_tension)(base()[3], D.f.C @ D.m.V, folding()), 4)
 
 
 def folding(): return R_.top.get('folds', R_.top.get('slack'))          # strength of the modelled folds on the sleeves, None = none
@@ -123,7 +123,7 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
     import rider_a_native as NV
     bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); aof = bvh.ao(X, Nf, 40, .09, .0015); aof = smooth_f(f, aof, 2 if which == 'top' else 14)
-    if R_.top.get('race'): hf = loose_folds(which, D) * (R_.top if which == 'top' else R_.bottom).get('pleat', 1.0); aof = aof * (1 - .50 * (1 - fs if which == 'top' else 1) * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))
+    if R_.top.get('race'): hf = loose_folds(which, D) * (R_.top if which == 'top' else R_.bottom).get('pleat', 1.0); aof = aof * (1 - .36 * (1 - fs if which == 'top' else 1) * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))
     if crisp: hf = folds(D); aof = aof * (1 - .55 * fs * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))                              # dirt and shade in the valleys of the sleeve
     log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
     fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]
@@ -198,7 +198,7 @@ def bake_trousers():
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
             from scipy.spatial import cKDTree
             nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.076 if R_.top.get('race') else .032 if not R_.fat else .058) - (.040 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.070 if R_.top.get('race') else .032 if not R_.fat else .058) - (.060 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
         if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
