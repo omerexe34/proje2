@@ -17,7 +17,7 @@ export class SkyDome {
       fragmentShader: `varying vec3 vD; uniform sampler2D map; uniform vec4 area; uniform vec3 zen, mid, hor, sc, sd, uFogC; uniform float gl;
         void main(){ vec3 d = normalize( vD );
         #ifdef PIC
-          float az = atan( d.x, - d.z ), el = asin( clamp( d.y, -1.0, 1.0 ) ); vec2 uv = vec2( ( az - area.x ) / ( area.y - area.x ), ( el - area.z ) / ( area.w - area.z ) ); gl_FragColor = vec4( textureLod( map, clamp( uv, 0.001, 0.999 ), 0.0 ).rgb, 1.0 );
+          float az = atan( d.x, - d.z ); az += az < -2.27 ? 6.2831853 : 0.0; float el = asin( clamp( d.y, -1.0, 1.0 ) ); vec2 uv = vec2( ( az - area.x ) / ( area.y - area.x ), ( el - area.z ) / ( area.w - area.z ) ); gl_FragColor = vec4( textureLod( map, vec2( 1.0 - abs( 1.0 - mod( uv.x, 2.0 ) ), clamp( uv.y, 0.001, 0.999 ) ), 0.0 ).rgb, 1.0 );
         #else
           float z = max( d.y, 0.0 ), g = max( dot( d, sd ), 0.0 ); vec3 c = z < 0.3 ? mix( hor, mid, pow( z / 0.3, 0.7 ) ) : mix( mid, zen, pow( ( z - 0.3 ) / 0.7, 0.8 ) ); c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 );
           gl_FragColor = vec4( mix( toDisplay( c ), uFogC, smoothstep( 0.10, -0.02, d.y ) * 0.8 ), 1.0 );

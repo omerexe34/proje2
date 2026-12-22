@@ -349,7 +349,17 @@ class MB(B):
             if back: s.face([(p[0], y + t, p[1]) for p, _ in tri[::-1]], mat, rnd=0.4)
         for i in range(m): j = (i + 1) % m; s.quad((hole[i][0], y, hole[i][1]), (hole[j][0], y, hole[j][1]), (hole[j][0], y + t, hole[j][1]), (hole[i][0], y + t, hole[i][1]), mat, 0.4)
 
-    def slab(s, x0, x1, y0, y1, z0, z1, mat, c=0.02, skip='b'): s.bevbox(x0, x1, y0, y1, z0, z1, mat, c, skip)
+    FAR = {'house': (-0.4, 4.7), 'school': (-0.4, 4.7), 'shops': (-0.4, 4.7), 'pigeon': (-0.4, 4.7), 'terrace': (-1.8, 3.5), 'arch': (-0.4, 7.5)}      # below and above these heights no eye comes near
+
+    def tube(s, path, r, mat, n=6, **kw):
+        """Thin wires and bars need three sides only."""
+        q = max(r) if np.ndim(r) else r; return super().tube(path, r, mat, 3 if q < 0.0125 else min(n, 5) if q < 0.03 else n, **kw)
+
+    def slab(s, x0, x1, y0, y1, z0, z1, mat, c=0.02, skip='b'):
+        """Block with worn edges; far from the eye (see FAR) and on thin plates a plain box, whose edges only the picture rounds."""
+        z = float(s.M[2, 3]) + (z0 + z1) / 2; q = sorted((x1 - x0, y1 - y0, z1 - z0)); far = s.FAR.get(s.name.split('_')[0])
+        if (far and not far[0] < z < far[1]) or q[1] < 0.13: s.box(x0, x1, y0, y1, z0, z1, mat, skip)
+        else: s.bevbox(x0, x1, y0, y1, z0, z1, mat, c, skip)
 
     def pillar(s, x, y, z0, z1, r, mat, n=8, cap=None, a0=150, a1=390, carve=None):
         """Slender column: stepped foot, swelling shaft, leaf capital with a square slab on top."""
@@ -618,8 +628,8 @@ def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=Tru
     z = string(b, x0, x1, y, z, k, None, 0, 0.03, left, right) - 0.10
     if pat: b.band(x0 - 0.02, x1 + 0.02, z, z + h, y - 0.02, k.carve(pat, h)); b.quad((x0 - .02, y + .02, z), (x0 - .02, y - .02, z), (x0 - .02, y - .02, z + h), (x0 - .02, y + .02, z + h), k.trim); z += h
     if teeth:
-        n = max(3, int((x1 - x0) / 0.46))
-        for i in range(n + 1): x = x0 + 0.05 + (x1 - x0 - 0.10) * i / n; b.prism([(y + .01, z + 0.17), (y - out * 0.82, z + 0.17), (y - out * 0.82, z + 0.10), (y - 0.04, z), (y + 0.01, z - 0.02)], x - 0.065, x + 0.065, k.trim, 'x')
+        n = max(3, int((x1 - x0) / 0.50))
+        for i in range(n + 1): x = x0 + 0.05 + (x1 - x0 - 0.10) * i / n; b.prism([(y + .01, z + 0.17), (y - out * 0.82, z + 0.17), (y - out * 0.82, z + 0.09), (y + 0.01, z - 0.02)], x - 0.065, x + 0.065, k.trim, 'x')
         b.quad((x0, y - .015, z), (x1, y - .015, z), (x1, y - .015, z + 0.17), (x0, y - .015, z + 0.17), k.smooth); z += 0.17
     b.cornice(x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
 
@@ -935,15 +945,6 @@ def basket(b, x, y, z, r, h, k, fill=None):
     if fill: b.lathe([(r * 0.93, h * 0.85), (r * 0.6, h * 1.12), (0, h * 1.22)], fill, 10, x, y, z)
 
 
-def turkish_flag(b, x, y, z, k, h=1.0, pole=3.2):
-    """Flag on a pole (proportions as in the flag law). z is the foot of the pole; the cloth waves to the right, where the game's wind blows."""
-    from PIL import Image, ImageDraw
-    g = 600; im = Image.new('RGB', (900, g), '#d0101f'); d = ImageDraw.Draw(im); dot = lambda cx, r, f: d.ellipse([cx - r, g / 2 - r, cx + r, g / 2 + r], fill=f); dot(0.5 * g, 0.25 * g, 'white'); dot(0.5625 * g, 0.2 * g, '#d0101f'); c = (0.5625 - 0.2 + 1 / 3 + 0.125) * g; R = 0.125 * g; p = []
-    for i in range(10): t = math.pi + i * math.pi / 5; r = R if i % 2 == 0 else R * 0.381966; p.append((c + r * math.cos(t), g / 2 + r * math.sin(t)))
-    d.polygon(p, fill='white'); a = np.asarray(im.resize((300, 200), Image.LANCZOS), np.float32) / 255; m = S.printed('flagtr', np.dstack([lin(a), np.ones(a.shape[:2], np.float32)]), 0.05, 0.8, lod=1.5); m.soft = 0.25; m.dens = 1.4; b.tube([(x, y, z), (x, y, z + pole)], [0.035, 0.025], k.tin, 7); b.lathe([(0.03, 0), (0.05, 0.03), (0.05, 0.06), (0, 0.10)], k.brass, 8, x, y, z + pole); zt = z + pole - 0.12; w = 1.5 * h
-    with b.moving(wind=lambda P: 0.9 * np.clip((P[0] - x) / w, 0, 1)): b.sheet(lambda u, v: (x + 0.03 + w * u * 0.97, y - 0.02 + 0.16 * u * math.sin(u * 7.5 + v * 1.1), zt - h * (1 - v) - 0.10 * u * u - 0.03 * math.sin(u * 7 + 1) * u), 14, 5, m)
-
-
 # ==================================================================================================== used by several models
 def copper_goods(b, x, y, z, k, seed=0, w=1.5):
     """Table with copper pots, ewers and trays standing up."""
@@ -978,7 +979,7 @@ def caper(b, x, z, s=1.0, seed=0, y=0.0):
             if r.random() < 0.42:
                 c = P[int(r.integers(2, 5))] + np.array([0, -0.05, 0.02]); w = 0.042
                 for q in range(4): t = q * math.pi / 2 + 0.4; u = np.array([math.cos(t), 0, math.sin(t)]); v = np.array([-math.sin(t), 0, math.cos(t)]); b.face((c, c + (u * 0.7 - v * 0.45) * w * 1.3 + (0, -0.012, 0), c + u * w * 1.5 + (0, -0.006, 0), c + (u * 0.7 + v * 0.45) * w * 1.3 + (0, -0.012, 0)), PETAL)
-                b.blob(c[0], c[1] - 0.016, c[2], 0.012, 0.012, 0.012, STAMEN, 1, 0.2, 5, 4)
+                b.blob(c[0], c[1] - 0.016, c[2], 0.013, 0.013, 0.013, STAMEN, 1, 0.0, 4, 2)
 
 
 k_twig = S.flat('twig', '#7a6a4a', 0.9, 0.15)

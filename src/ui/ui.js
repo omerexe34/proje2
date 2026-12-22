@@ -1,6 +1,7 @@
 // Interface: menu, riding display, touch buttons, pause, results, settings. Plain DOM over the canvas.
 import { icon } from './icons.js';
 import { LEVELS, levelById, profileOf } from '../game/levels/index.js';
+import { garageScreen } from './garage.js';
 import { clamp } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,7 +70,7 @@ export class UI {
     if (ride) { this.last.shown = this.g.run.tricks.score; return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
   }
   refresh() { this._setTouch(); }
-  back() { if (this.name === 'settings' || this.name === 'help' || this.name === 'garage') this.show(this.from || 'menu'); else if (this.name === 'results') this.g.quit(); }
+  back() { if (this.name === 'garage') this.g.leaveGarage(); else if (this.name === 'settings' || this.name === 'help') this.show(this.from || 'menu'); else if (this.name === 'results') this.g.quit(); }
   _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
   loading(id, p) { const L = levelById(id); if (this.name !== 'loading') { this.show('loading', L); } const b = this.scr?.querySelector('.bar i'); if (b) b.style.transform = `scaleX(${p})`; }
   _loading(L) { return el(`<div class="scr load"><h2>${esc(L.name)}</h2><p>${esc(L.line)}</p><div class="bar"><i style="transform:scaleX(0)"></i></div></div>`); }
@@ -81,6 +82,7 @@ export class UI {
     const n = el(`<div class="scr menu"><div class="top"><div><h1>Dik İniş</h1><p>Downhill ve freeride. Yokuş aşağı, tek nefeste.</p></div>${this._purse()}</div><div></div><div class="bottom"><div class="trails">${list.map(card).join('')}</div><div class="acts"><button class="go" data-a="play" data-first>Sür</button>${g.hasGarage ? `<button data-a="garage">${icon('helmet')}Garaj</button>` : ''}<button data-a="settings">${icon('set')}Ayarlar</button><button data-a="help">${icon('help')}Nasıl oynanır</button><button data-a="full" aria-label="Tam ekran">${icon('full')}</button></div></div></div>`);
     return this._on(n, { pick: (id, b) => { const L = levelById(id); if (!g.unlocked(L)) { g.sfx('uiDeny'); return; } if (this.s.level === id && b.classList.contains('sel')) { g.play(id); return; } this.s.level = id; g.save.write(); for (const c of n.querySelectorAll('.trail')) c.classList.toggle('sel', c === b); b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }, play: () => g.play(this.s.level), settings: () => { this.from = 'menu'; this.show('settings'); }, help: () => { this.from = 'menu'; this.show('help'); }, garage: () => g.garage(), full: () => g.fullscreen() });
   }
+  _garage() { return garageScreen(this); }
   _pause() { const g = this.g; return this._on(el(`<div class="scr panel"><div class="card"><h2>Mola</h2><div class="acts col"><button class="go" data-a="go" data-first>${icon('play')}Devam et</button><button data-a="re">Baştan başla</button><button data-a="settings">Ayarlar</button><button data-a="help">Nasıl oynanır</button><button data-a="quit">Menüye dön</button></div></div></div>`), { go: () => g.resume(), re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } }); }
   _help() {
     const t = this.touch, K = (...k) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`;

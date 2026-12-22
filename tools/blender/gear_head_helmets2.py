@@ -58,10 +58,12 @@ def hafif(quick=False):
     H().bolts(h, T, (65, 61), None, 6.5)
     # ---- paint: 1 = foam, 2 = accents, 3 = logos
     P, C = h.paint, B.cyl; rp = lambda pts, r=0: C(round_poly(pts, r, closed=False)); low = [(-100, -30), (-90, -80), (-30, -105), (50, -105), (105, -70)]
-    foam = region(h, [h.grow(q, 0.4) for q in pn]); a, b, th = shell_mm(h); d = hexdist(a, b, 8.6); cell = sstep(0.35, 1.25, d) * foam
-    for q in pn: h.fill('R', h.grow(q, 0.4), 0.86)
+    foam = region(h, [h.grow(q, -2.8) for q in pn]); a, b, th = shell_mm(h); d = hexdist(a, b, 8.6); cell = sstep(0.35, 1.25, d) * foam
+    for q in pn: h.fill('R', h.grow(q, 1.3), 0.86)
     P.poly('R', [(888, 766), (1020, 766), (1020, 818), (888, 818)]); P.poly('rough', [(888, 766), (1020, 766), (1020, 818), (888, 818)], 225); P.mm = 1 / 2.07; P.h -= (2.0 * cell).astype(np.float32); P.h[766:818, 888:1020] += 0.16 * noise((52, 132), 1.6, 4).astype(np.float32)
     h.fill('G', np.vstack([rp([(0, -99), (60, -98), (130, -92), (178, -84), (230, -72), (262, -76), (300, -64), (408, -66)]), low]), 0.5)
+    h.fill('G', C(round_poly([(420, 97), (350, 89), (292, 73), (236, 62), (300, 66), (356, 73), (420, 61)], 0)), 0.42); h.fill('B', C(round_poly([(420, 57.5), (356, 69.5), (300, 63), (262, 58.5), (300, 60.5), (356, 66), (420, 54)], 0)), 0.42)
+    P.mark('R', (0, 0), 14, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.75 + 79.5])), half=True, over='G')
     h.fill('G', C(round_poly([(158, 17), (236, 18.5), (330, 21), (430, 19), (430, -9), (352, -12), (322, 2), (262, -9), (186, -13), (214, 1), (163, 6)], 0)), 0.42)
     h.fill('B', C(round_poly([(166, 3), (207, -2.5), (178, -14.5), (262, -11.5), (320, -1.0), (350, -14.0), (430, -11.5), (430, -14), (347, -16.0), (318, -4), (263, -14), (166, -17), (196, -4)], 0)), 0.42)
     h.clear(); P.poly('R', [(888, 766), (1020, 766), (1020, 818), (888, 818)]); P.poly('rough', [(888, 766), (1020, 766), (1020, 818), (888, 818)], 225); h.island('txt'); P.text('B', 'KEÇİ', (0, 0), 21, tf=h.patch_tf('txt'), stretch=1.1)
@@ -101,6 +103,8 @@ def enduro(quick=False):
     P, C = h.paint, B.cyl
     for reg in R.reg: h.fill('R', h.grow(reg['Q']), 0.6)
     h.fill('G', C(round_poly([(96, 34), (130, 36), (188, 52), (250, 51), (300, 36), (420, 44), (420, 30), (300, 25), (250, 42), (190, 44), (128, 24), (96, 20)], 0)), 0.3); P.cut('G', 'R')
+    h.fill('G', C(round_poly([(420, 53), (372, 56), (300, 74), (232, 78), (300, 67), (372, 49), (420, 46.5)], 0)), 0.3); h.fill('R', C(round_poly([(420, 57), (372, 60), (318, 75), (270, 82), (318, 80), (372, 68), (420, 65)], 0)), 0.3)
+    P.mark('B', (0, 0), 14, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.75 + 71])), half=True)
     h.fill('G', C(round_poly([(-10, 57.5), (62, 55), (116, 45), (116, 42), (62, 52), (-10, 54.5)], 0)), 0.3)
     h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, -2.6), 11.8, tf=h.patch_tf('txt'), stretch=1.04);
     tp = lambda xz: pk(T.top(xz)); P.poly('R', pk(np.vstack([T.side(round_poly([(40, 40), (74, 62), (120, 90), (190, 112)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.poly('G', tp(round_poly([(166, 0), (160, 90), (166, 90), (172, 0)], 0)))
@@ -115,11 +119,11 @@ def pist(quick=False):
         dome = sell(p, (-12, 10, 0), (139, 120, 119), (2.2, 2.05, 2.15)); rear = sell(p, (-52, -6, 0), (96, 64, 110), 2.4); return smin(dome, rear, 60)
     h = Helm('helmet_pist', F, rough=0.5); B, R, m, V = h.B, h.R, h.m, h.vent
     edge = B.cyl(round_poly([(0, 53), (70, 51, 80), (134, 38.5, 50), (178, 14, 40), (222, 2, 50), (256, -4, 40), (290, -30, 50), (340, -39, 60), (408, -40)], closed=False)); ob = Outline(R, edge, False, into=(0, 40), hmax=15, turn=15)
-    el = lambda c, a, b: np.array([(c[0] + a * math.cos(t), c[1] + b * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 49)[:-1]]); k = dict(depth=13, draft=2.6, hmax=12, turn=36, bevel=2.0, lip=3.4, fine=True)
+    el = lambda c, a, b: np.array([(c[0] + a * math.cos(t), c[1] + b * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 49)[:-1]]); k = dict(depth=13, draft=2.6, hmax=9, turn=25, bevel=2.0, lip=3.4, fine=True)
     for c, a, b in (((78, 27), 12.5, 10.5), ((30, 52), 15, 10.5), ((-36, 55), 15, 10.5), ((-88, 32), 12.5, 10.5)): V(B.top(el(c, a, b)), **k)
-    V(B.rear(el((28, 26), 13, 10)), **{**k, 'depth': 13}); t = np.linspace(math.pi / 2, -math.pi / 2, 25); V(B.top(np.c_[-4 + 17 * np.sin(t), 11 * np.cos(t)]), closed=False, into=B.top([(-4, 50)])[0], **k)
+    V(B.rear(el((28, 45), 13, 10)), **{**k, 'depth': 13}); t = np.linspace(math.pi / 2, -math.pi / 2, 25); V(B.top(np.c_[-4 + 17 * np.sin(t), 11 * np.cos(t)]), closed=False, into=B.top([(-4, 50)])[0], **k)
     c = B.side([(-27, 55)]); X0 = B.P(c)[0]; L = B.local(c, 0); h.patch('txt', L(round_poly([(-41, -23), (20, -23), (41, -11), (41, 24), (-41, 24)], 0)), (X0, (1, 0, 0), (0, 1, 0)), (560, 860, 3.2))
-    h.close_shell(ob, None, size=22); print('  shell', h.shell_tris, 'half', len(m.F))
+    h.close_shell(ob, None, size=18); print('  shell', h.shell_tris, 'half', len(m.F))
     h.inside_open(ob, size=44); h.y_straps((44, 30), (-64, -4), (-2, -60)); print('  inside', len(h.mi.F))
     # ---- paint: 1 = sticker plates and rim line, 2 = second sticker colour, 3 = white
     P, C = h.paint, B.cyl; tf = h.patch_tf('txt'); h.island('txt')
@@ -127,6 +131,8 @@ def pist(quick=False):
     cir = lambda cx, cy, r: np.array([(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 65)[:-1]])
     st = lambda q, c, ro=0.22: (P.poly(c, q, 255, tf), P.poly('rough', q, int(ro * 255), tf))
     st(cir(-18.5, -1.2, 18.8), 'B'); st(cir(-18.5, -1.2, 17.3), 'R'); P.poly('B', cir(-18.5, -1.2, 17.3), 0, tf); P.mark('G', (-18.5, -1.7), 12.7, 0, tf)
+    disc = lambda r: B.rear(np.array([(max(0.0, r * math.sin(t)), 80 + 0.74 * r * math.cos(t)) for t in np.linspace(0, math.pi, 49)]))          # big sticker on the back of the crown
+    h.fill('B', disc(23.5), 0.22); h.fill('B', disc(21.5), 0.22, 0); h.fill('R', disc(21.5), 0.22); P.mark('G', (0, 0), 15.5, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.74 + 79.5])), half=True)
     a = 7 * RAD; st(rr(21, 4.4, 34, 13.5, 3, a), 'B'); st(rr(21, 4.4, 32, 11.5, 2.2, a), 'G'); P.poly('B', rr(21, 4.4, 32, 11.5, 2.2, a), 0, tf); P.text('R', 'KEÇİ', (21, 4.4), 6.9, 7, tf, over='G', stretch=1.12)
     st(rr(16, -11.2, 23, 8, 1.5, -5 * RAD), 'B'); P.text('B', 'DİK 34', (16, -11.75), 4.5, -5, tf, val=0, stretch=1.12)
     h.fill('R', C(round_poly([(-10, 57), (70, 55, 80), (134, 44, 50), (178, 22, 40), (222, 10, 50), (256, 4, 40), (290, -22, 50), (340, -31, 60), (420, -32), (420, -28.5), (340, -27.5, 60), (290, -18.5, 50), (256, 7.5, 40), (222, 13.5, 50), (178, 25.5, 40), (134, 47.5, 50), (70, 58.5, 80), (-10, 60.5)], 0)), 0.4)

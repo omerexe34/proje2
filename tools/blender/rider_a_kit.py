@@ -42,6 +42,11 @@ def dimples(x, y, p, r, depth):
     return -depth * step(r * 1.45, r * .55, best), best
 
 
+def wrinkle(u, v, per, seed=0, bend=.6, sharp=1.6):
+    """Soft fold ridges 0..1 that run along v and repeat every `per` metres of u, wandering and forking a little."""
+    g = np.random.default_rng(seed); a = g.uniform(0, TAU, 6); p = u / per + bend * (np.sin(v / per * .55 + a[0]) + .6 * np.sin(v / per * 1.15 + u / per * .7 + a[1])) + .25 * np.sin(v / per * 2.3 + a[2]); m = .5 + .5 * np.sin(u / per * 1.35 + v / per * .8 + a[3]); return (.5 + .5 * np.cos(math.pi * 2 * p * .5)) ** sharp * (.35 + .65 * m)
+
+
 def race_jersey(c):
     """Tilted sash across chest and back, dark yoke, number and name on the back, wordmark on the chest, forearm mark."""
     b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 2.0; x, y, z = c.x * s, c.y * s, c.z * s; body = c.is_('front', 'back'); front = c.is_('front'); back = c.is_('back'); col = c.is_('collar'); slv = c.is_('sleeve'); h = np.zeros(n); rough = np.full(n, .80)
@@ -67,6 +72,9 @@ def race_jersey(c):
     k = c.i; h += slv * seam(k * .0135 * s, c.j * .012, row=2) * (k < 3); kc = end - .0 ; cb = c.b_cuff
     h += slv * (step(cb + .001, cb - .001, end) * ribs(c.j, 26 / 72, .00055) + seam(end - cb, c.j * .009, row=1)); h += slv * seam((np.abs(((c.j - c.jseam + 13) % 26) - 13)) * .010, sa, row=0)
     h += col * ribs(c.j, 30 / 78, .0005) * step(0.02, .3, c.i - c.itop) + (col | body) * seam((c.i - c.itop) * .0075 * s, c.j * .008, row=1, both=False) * (np.abs(c.i - c.itop) < 1.5) * 1.0
+    # wrinkles the simulation is too coarse for: across the small of the back, behind the armpits, round the elbow
+    lo = step(.20, .10, z / s) * step(-.02, .04, z / s); h += back * (.0020 * lo * wrinkle(z + .25 * np.abs(y), y, .030 * s, 4) + .0014 * step(.06, .13, np.abs(y) / s) * step(.44, .36, z / s) * step(.16, .24, z / s) * wrinkle(z * .8 + np.abs(y) * .9, y, .026 * s, 5)); te = sa - L1; h += slv * (.0022 * np.exp(-(te / (.050 * s)) ** 2) * wrinkle(sa, av, .021 * s, 6) + .0012 * step(.05 * s, .09 * s, te) * wrinkle(sa + .5 * av, av, .026 * s, 7))
+    _, _, qu, qw = b.arm.local(fold(c.P)); ph = np.arctan2(qw, -qu); pad = np.maximum(np.abs(te + .004 * s) / (.052 * s), np.abs(ph) / .95); pe = (pad - 1) * .045 * s; pa = slv * step(.0006, -.0006, pe); h += pa * (.0007 + .0007 * np.clip(np.cos(TAU * te / .0105), -.4, .6)) + slv * seam(pe + .001, sa + av, row=1, both=False) * (np.abs(pe) < .008)                    # quilted elbow patch
     dk_ = body * step(.004, .012, dl) + slv * step(-.004, -.012, cut); mm = np.clip(mesh_ + dk_ * (1 - ink), 0, 1); u, vv = c.u, c.v; dm, _ = dimples(u, vv, .0058, .0013, .00042)
     fine = .00005 * np.sin(TAU * (u + vv) / .0027) * np.sin(TAU * (u - vv) / .0027); h += dm * mm + fine * (1 - mm) * (1 - .7 * ink) + .00010 * np.clip(ink, 0, 1)
     rough = .84 - .26 * np.clip(ink, 0, 1); return L, h, rough
@@ -82,6 +90,10 @@ def race_pants(c):
     B = from_(P((.500, -.050), (.560, -.058), (.800, .000), (.850, .030), (.800, .040), (.600, .012), (.510, -.020))); L.put(0, out * cov(B, aa)); L.put(2, out * band(B, .003, .007, aa))
     L.put(3, out * cov(from_(P((.470, -.045), (.486, -.047), (.520, .030), (.505, .034))), aa))
     w = text('KEÇİ'); H = .050 * s; a0 = .166 * s; th = .33; xs = np.where(c.sg < 0, sl - a0, a0 + w.width * H - sl); xc = sl - a0 - w.width * H / 2; yy = av - .004 - xc * th; L.put(2, out * leg_or(hip, leg) * cov(w.sdf(xs / H, yy / H + .5) * H, aa))
+    # what the camera behind sees: yoke with the crew name, piping down the back of the thigh, a blade and rings on the calf
+    y_ = c.y * s; yk = z / s - (-.012 - .20 * np.abs(c.y)); L.put(0, c.is_('back') * cov(-yk * s, aa)); L.put(2, c.is_('back') * band(yk, -.0055, -.0015, aa / s))
+    w = text('KEÇİ'); H = .034 * s; L.put(2, c.is_('back') * cov(w.sdf(-y_ / H + w.width / 2, (z - .010 * s) / H) * H, aa))
+    iv = (an + 1.5 * math.pi) % TAU - math.pi; bv = iv * np.clip(ra, .03, .10) / s; tk_ = (sl - L1) / s; C_ = from_(P((.085, -.034), (.150, -.046), (.270, -.030), (.352, .000), (.270, .030), (.150, .046), (.085, .034), (.110, .000)), tk_, bv); cf = leg * (tk_ > .05); L.put(0, cf * cov(C_, aa)); L.put(2, cf * band(C_, .0030, .0080, aa)); L.put(3, cf * band(C_, .0120, .0142, aa)); L.put(3, cf * cov(C_ + .0165, aa) * band(np.mod(tk_ + .22 * np.abs(bv), .024), .0035, .0125, aa / s))
     ink = L.w[:, 2] + L.w[:, 3]; h = np.zeros(n)
     # ---- sewing ----
     kn = sl - L1; fr = np.cos(an - math.pi / 2)                                                      # 1 at the front of the leg, -1 behind
@@ -93,6 +105,7 @@ def race_pants(c):
     cap = poly(q @ np.cross(f_, up_) / s, q @ up_ / s, chaikin2(np.array([(-.030, -.078), (.030, -.078), (.054, -.048), (.054, .018), (.036, .072), (.016, .094), (-.016, .094), (-.036, .072), (-.054, .018), (-.054, -.048)]))) * s; on = leg & (q @ f_ > -.01); h += on * (seam(cap, sl + av, row=2) + .0009 * step(.0004, -.0030, cap) + .0006 * step(-.012, -.0135, cap))
     h += leg * seam((an) * np.clip(ra, .03, .1) + .040 * s, sl, row=1) * (np.abs(an) < 1.5) * step(L1 - .13, L1 - .15, sl) + leg * seam((np.abs(np.abs(an) - math.pi)) * np.clip(ra, .03, .1), sl, row=1)
     end = L1 + L2 - .012 * s - sl; cb = c.b_cuff; h += leg * (step(cb + .001, cb - .001, end) * ribs(c.j, 36 / 84, .0005) + seam(end - cb, c.j * .007, row=2, both=False)); h += seam(np.abs(A), sl + av, w=.0008, depth=.00025, row=0) * out
+    te = sl - L1; h += leg * (.0024 * np.exp(-((te + .004 * s) / (.060 * s)) ** 2) * step(.3, -.4, fr) * wrinkle(sl, av, .022 * s, 11) + .0021 * step(.20 * s, .32 * s, te) * wrinkle(sl + .35 * av, av, .024 * s, 12) + .0013 * step(.12 * s, .03 * s, sl) * step(.2, -.4, fr) * wrinkle(sl * .8 + av * .6, av, .030 * s, 13)); h += c.is_('back') * seam(yk * s, y_, row=2) * (np.abs(yk) < .02)
     u, vv = c.u, c.v; tw = .00006 * np.sin(TAU * (u + vv) / .0030); h += tw * (1 - rr) * (1 - .8 * ink) + .0001 * np.clip(ink, 0, 1); q = out * cov(A + .004, .002) * (1 - ink); dm, _ = dimples(u, vv, .0062, .0013, .0004); h += dm * q * step(.02, .06, sl)
     return L, h, .80 - .22 * np.clip(ink, 0, 1) + .06 * rr
 

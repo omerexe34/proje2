@@ -11,14 +11,14 @@ import { platform } from './core/platform.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, scanLevels, starsFor } from './game/levels/index.js';
-import { RIDERS, lookOf } from './game/garage.js';
+import { READY, RIDERS } from './game/garage.js';
 import { UI, HINTS } from './ui/ui.js';
 import { clamp, damp, lerp } from './core/math.js';
 
 const HELP = { easy: EASY, normal: NORMAL, expert: EXPERT };
 
 export class Game {
-  constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.freeze = 0; this.hud = {}; this.audio = null; }
+  constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.freeze = 0; this.hud = {}; this.audio = null; this.hasGarage = true; this.riders = READY.riders; this.bodyKit = READY.body; }
 
   async boot() {
     const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.stage = new Stage(this.canvas, S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality); this.level = S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality; this.stage.onSlow = () => this._lower(); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake; this._view();
@@ -28,6 +28,7 @@ export class Game {
   async _audio() { try { const { AudioEngine } = await import('./audio/audio.js'); const a = new AudioEngine({ base: 'assets/audio/' }), S = this.save.d.set; a.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); this.audio = a; platform.music(S.music > 0); const un = () => { a.unlock().then(() => a.setMusic(this.state === 'menu' ? 'menu' : this.def?.music)).catch(() => {}); removeEventListener('pointerdown', un); removeEventListener('keydown', un); }; addEventListener('pointerdown', un); addEventListener('keydown', un); if (platform.native) un(); } catch (e) { console.warn('no sound: ' + e.message); } }
   sfx(name, o) { try { this.audio?.play(name, o); } catch { /* sound is optional */ } }
   _bind() {
+    let px = null; const cv = this.canvas, up = () => { px = null; if (this.ga) this.ga.hold = false; }; cv.addEventListener('pointerdown', (e) => { if (this.state === 'garage') { px = e.clientX; this.ga.hold = true; this.ga.v = 0; cv.setPointerCapture?.(e.pointerId); } }); cv.addEventListener('pointermove', (e) => { if (px === null || this.state !== 'garage') return; const dx = e.clientX - px; px = e.clientX; this.ga.a += dx * 0.45; this.ga.v = dx * 20; }); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     const I = this.input; I.listen('pause', () => { if (this.state === 'ride') this.pause(); else if (this.state === 'pause') this.resume(); else this.ui.back?.(); }); I.listen('hidden', () => { if (this.state === 'ride') this.pause(); }); I.listen('restart', () => { if (this.state === 'ride' || this.state === 'pause') this.restart(); }); I.listen('fullscreen', () => this.fullscreen());
     I.listen('mute', () => this.set('music', this.save.d.set.music > 0 ? 0 : 0.7)); addEventListener('resize', () => { this.stage.resize(); this._view(); });
     platform.onBack(() => this.back()); platform.onPause(() => { this.pause(); this.save.flush(); this.audio?.ctx?.suspend().catch(() => {}); }); platform.onResume(() => this.audio?.ctx?.resume().catch(() => {}));
@@ -35,14 +36,14 @@ export class Game {
   // Upright screen: from behind and above, with steering. Wide screen: from the side.
   _view() { const S = this.save.d.set.view, v = S === 'side' || S === 'behind' ? S : innerHeight > innerWidth ? 'behind' : 'side'; if (this.rig.view !== v) { this.rig.view = v; this.rig.snap(); if (this.run) this.run.hand = !this.demo && v === 'behind'; } this.uiRoot.classList.toggle('behind', v === 'behind'); }
   // Back button of the phone: closes what is open, stops the ride, and leaves the game only from the main menu
-  back() { if (this.state === 'ride' || this.state === 'count') this.pause(); else if (this.ui.name === 'menu') platform.exitApp(); else if (this.ui.name === 'pause') this.resume(); else this.ui.back?.(); }
+  back() { if (this.state === 'ride' || this.state === 'count') this.pause(); else if (this.state === 'garage') this.leaveGarage(); else if (this.ui.name === 'menu') platform.exitApp(); else if (this.ui.name === 'pause') this.resume(); else this.ui.back?.(); }
   fullscreen() { try { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* not allowed here */ } }
 
   // ---- levels ------------------------------------------------------------------------------------------------------------
   async load(id, { menu = false } = {}) {
     this.state = 'loading'; this.ui.loading(id, 0); const { def, track, biome } = await loadLevel(id); this._drop(); const w = this.world = new (biome.kind === 'city' ? CityWorld : World)(this.stage, track, biome); this.def = def; this.track = track;
     await w.load((p) => this.ui.loading(id, p * 0.85)); const s = biome.sun || w.look?.d.sun, L = { dir: w.sun, color: s.color, intensity: s.intensity ?? s.power ?? 3, ambient: biome.fog?.color || w.look?.d.sky.mid || '#b8c8d4', ambientGain: 0.85 };
-    this.hero = await Hero.create(w, { rider: this.save.d.look.rider }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.warm(w.scene); this._bench();
+    this.hero = await Hero.create(w, { rider: READY.riders.includes(this.save.d.look.rider) ? this.save.d.look.rider : (this.save.d.look.rider = 'kaan') }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.warm(w.scene); this._bench();
     if (menu) this.menu(); else this.start();
   }
   // Picks a quality level that this device can draw at 60 pictures per second, before the player sees anything stutter
@@ -52,7 +53,7 @@ export class Game {
   }
   _lower() { const n = { high: 'medium', medium: 'low' }[this.level]; if (!n || this.save.d.set.quality !== 'auto') return false; this.level = n; this.stage.setQuality(n); this.world?.applyQuality(); return true; }
   _drop() { this.world?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); }
-  async dress() { try { const { dress } = await import('./render/gear.js'); await dress(this.hero, this.save); } catch (e) { void e; } }
+  async dress() { try { const { dress } = await import('./render/gear.js'); await dress(this.hero, this.save); } catch (e) { console.warn(e.message); } }
   newRun(demo = false) { const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; this.run = new Run(this.track, { stats: r.stats, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.run.hand = !demo && this.rig.view === 'behind'; this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.fx?.reset(); this.world?.emit('restart'); this.slow = 0; this.teach = null; }
 
   // ---- flow --------------------------------------------------------------------------------------------------------------
@@ -63,6 +64,17 @@ export class Game {
   pause() { if (this.state !== 'ride' && this.state !== 'count') return; this.before = this.state; this.state = 'pause'; this.ui.show('pause'); this.audio?.suspend?.(); }
   resume() { if (this.state !== 'pause') return; this.state = this.before || 'ride'; this.input.clear(); this.ui.show('hud'); this.audio?.resume?.(); }
   quit() { this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  // ---- garage --------------------------------------------------------------------------------------------------------------
+  // The rider stands at the start and turns with the finger; the camera goes to the part that is being chosen
+  garage() { this.newRun(true); this.demo = null; this.run.hand = true; this.state = 'garage'; this.ga = this.ga || { a: -38, d: 5.3, y: 0.92, v: 0, F: [5.3, 0.92] }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); }
+  garageFocus(tab) { this.ga.F = { rider: [5.3, 0.92], bike: [4.9, 0.62], helmet: [2.1, 1.62], goggles: [1.7, 1.62], jersey: [2.6, 1.32], chest: [2.4, 1.3], neck: [2.0, 1.5], elbow: [2.4, 1.25], gloves: [2.3, 1.15], pack: [2.5, 1.1], pants: [2.9, 0.85], knee: [2.4, 0.75], shoes: [2.1, 0.45] }[tab] || [5, 0.95]; }
+  async changeRider() { const n = (this._ch = (this._ch || 0) + 1), h = await Hero.create(this.world, { rider: this.save.d.look.rider }); if (n !== this._ch) { h.group.removeFromParent(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); await this.dress(); this.stage.warm(this.world.scene); }
+  leaveGarage(play = false) { this.state = 'menu'; if (play) this.play(); else this.quit(); }
+  _garageCam(dt) {
+    const G = this.ga, c = this.stage.camera, P = this.hero.pos, up = innerHeight > innerWidth; if (!G.hold) { G.a += G.v * dt; G.v *= Math.exp(-3 * dt); } G.d = damp(G.d, G.F[0], 5, dt); G.y = damp(G.y, G.F[1], 5, dt);
+    const fov = up ? 42 : 34, a = G.a * Math.PI / 180, d = G.d * (up ? 1.12 : 1), half = d * Math.tan(fov * Math.PI / 360), y = P.y - 0.62 + G.y; c.fov = fov; c.updateProjectionMatrix(); const x = P.x + 0.05, z = P.z || 0, sx = Math.cos(a), sz = -Math.sin(a);     // angle 0 = from the front
+    const side = up ? 0 : -half * 0.62 * c.aspect * 0.55, ty = y - (up ? half * 0.36 : 0); c.position.set(x + sx * d, ty + 0.24 * d * 0.6 + 0.1, z + sz * d); c.up.set(0, 1, 0); c.lookAt(x, ty, z); if (side) c.translateX(-side); c.updateMatrixWorld();
+  }
   next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0); }
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.level = v === 'auto' ? (this.mobile ? 'medium' : 'high') : v; this.stage.setQuality(this.level); this.stage.ad = null; this.world?.applyQuality(); if (v === 'auto') { this.benched = false; this._bench(); } } if (k === 'view') this._view(); if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
@@ -96,6 +108,7 @@ export class Game {
   _hint(id) { const H = HINTS[id]; if (!H || this.demo || (id === 'steer' && !this.run.hand) || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; this.ui.hint(id); if (H.key && !this.input.held[H.key]) this.teach = { id, key: H.key, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
   _heroInfo() { const S = this.run.sim, i = this._hi || (this._hi = {}); i.x = this.hero.pos.x || S.x; i.y = this.hero.pos.y || S.y; i.z = this.hero.look.z; i.speed = S.speed; i.run = this.run; return i; }
   _camera(dt) {
+    if (this.state === 'garage') { this._garageCam(dt || 0.016); return; }
     const run = this.run, S = run.sim, c = this._ci || (this._ci = {}), crash = run.state === 'crash', R = crash && run.ragdoll.active ? run.ragdoll.p[0] : null; c.x = R ? R.x : S.x; c.y = R ? R.y : S.y; c.z = R ? R.z : this.hero.look.z; c.vz = run.vz; c.floor = this._fl || (this._fl = (x) => this.track.height(x)); c.vx = crash ? 2 : S.ch.vx; c.vy = crash ? 0 : S.ch.vy; c.speed = crash ? 4 : S.speed; c.air = S.airTime; c.height = crash ? 0 : Math.max(0, S.y - 0.55 - this.track.topBelow(S.x, S.y)); c.grounded = S.grounded && !crash; c.slowmo = this.slow > 0.5; c.crash = crash; c.finish = run.state === 'finish'; c.menu = this.state === 'menu'; c.rough = S.surface === 'rock' ? 2.4 : 1; this.rig.update(dt || 0.016, c, this.world);
   }
   _hud() { const r = this.run, S = r.sim, T = r.tricks, h = this.hud; h.speed = S.speed * 3.6; h.time = r.time; h.score = T.score; h.mult = T.mult; h.flow = T.flow; h.crazy = T.crazy; h.progress = r.progress; h.live = r.state === 'ride' && !S.grounded ? T.live : ''; h.livePts = T.livePts || 0; h.gears = r.taken.size; h.gearsTotal = this.track.gears.length; h.air = S.airTime; h.manual = Math.max(S.manual, S.noseManual); h.charge = S.charge; h.state = r.state; return h; }
@@ -121,4 +134,4 @@ export class Game {
   }
 }
 const NOUI = new Proxy({}, { get: () => () => {} });
-void levelById; void lookOf;
+void levelById;

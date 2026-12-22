@@ -1,6 +1,6 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each; `need` = stars that unlock a trail.
 export const LEVELS = [
-  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'istanbul', level: 1, need: 0, goals: { score: 25000, time: 80 } },
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'istanbul', level: 1, need: 0, goals: { score: 30000, time: 95 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, soon: true, goals: { score: 40000, time: 85 } },
   { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, soon: true, goals: { score: 55000, time: 85 } },
   { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 5, soon: true, goals: { score: 70000, time: 90 } },

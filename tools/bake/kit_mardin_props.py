@@ -4,6 +4,7 @@ Props stand on z = 0, centre at the origin, front to −y."""
 import math
 import numpy as np
 from kit_mardin_parts import *  # noqa: F401,F403
+from kit_mardin_parts import HONEY, OLD, PALE, courses, patina, rand  # noqa: F401
 from kit_mardin_parts import (BL, BLOCK, BMASS, BOUG, C, GRAPE, H, HONEY, K, MB, METAL, Mat, OLD, PALE, S, VLEAF, VMASS, _unit, arch_pts, ashlar, block_sides, bunch, cells, clay_pot, copper_goods, crown, cushion,
                               ewer, fbm, frame_rect, fruit, hang_lamp, hang_rug, hewn, jar, k_twig, kettle, kilim, lace, leafmass, mix, nseg, paint, pigeon, pointed_arch, rand, sat, sc, step, string, tray, vine_leaf, wall_fountain)
 
@@ -318,6 +319,80 @@ def lamp_string():
     with b.moving(wind=lambda p: 0.10 * np.clip(-(p[2] + 0.45) / 0.5, 0, 1)):
         for i in range(7): x, y, z = pt((i + 0.5) / 7); hang_lamp(b, x, y, z, k, LAMPS[(i * 3) % 7], 1.15 + 0.25 * (i % 2), 0.10 + 0.12 * (i % 3), 0.9, 9, (k.copper, k.brass)[i % 2])
     b.extras = dict(kind='hanging', wall=L); return b
+
+
+# ==================================================================================================== far scenery
+def far_wall(name, seed=0, pal=HONEY, lit=0.22, floor=3.1, bay=2.3):
+    """House fronts for the distance: courses of stone, rows of arched windows with pale frames, a few lamps lit. uv in metres (0, 0 = lower left)."""
+    P = np.array([lin(x) for x in pal]); avg = P.mean(0)
+
+    def f(q):
+        s = seed * 31 + 3; u, v = q.uv[:, 0], q.uv[:, 1]; r = q.rnd; d, r1, _, _ = courses(u + 9 * r, v, 1.1, 0.52, 0.035, 0.6, None, s); n = q.fbm(0.9, 5, 0.62, s + 1); fine = q.fbm(5, 3, 0.6, s + 2); tone_ = P[(r * len(P) * 0.9999).astype(int)]; c = sc(tone_, (0.84 + 0.22 * r1) * (0.76 + 0.44 * n) * (0.94 + 0.12 * fine)); c = sc(c, 1 - 0.22 * step(d, 0.03, 0.0)); has = u >= 0
+        fl = np.floor(v / floor); cl = np.floor(u / bay); k = rand((fl * 131 + cl * 17 + (r * 997).astype(int) * 7).astype(int), seed=s + 5); k2 = rand((fl * 37 + cl * 91 + (r * 991).astype(int) * 3).astype(int), seed=s + 6); x = np.abs((u / bay) % 1 - 0.5) * bay; y = (v / floor) % 1 * floor; w = 0.36 + 0.14 * k2; zt = 2.05; arch = np.where(y < zt, x, np.hypot(x, (y - zt) * 1.05)); win = (y > 0.85) & (k > 0.16) & has
+        fr = win & (arch < w + 0.17) & (y < zt + w + 0.4); op = win & (arch < w) & (y > 0.95); c = mix(c, sc(np.broadcast_to(C('#efe5d0'), (q.n, 3)), 0.85 + 0.2 * n), fr * 0.75); on = k2 > 1 - lit; dark = mix(C('#3a3029'), C('#5c4a3c'), k); c = np.where(op[:, None], dark, c); c = np.where((win & (y > 0.70) & (y < 0.86) & (x < w + 0.24))[:, None], C('#e6d9bd'), c); band = has & (v % floor > floor - 0.20); c = mix(c, C('#e6d8b8') * 0.95, band * 0.6)
+        c, dd = patina(q, c, 0.5, s, -50.0); em = np.where((op & on)[:, None], C('#ffb45e') * 0.85, 0.0).astype(np.float32); return dict(c=c, h=np.where(op, -0.05, 0.0) + n * 0.02, paint=0.5 * (~op), rough=0.92, emit=em)
+    return Mat(name, f, avg=avg * 0.85, rough=0.92, spec=0.15)
+
+
+def far_house(b, x, y, z, w, d, h, m, k, r, deep=6.0, roof='flat'):
+    """One stacked house: front and left side with windows, roof parapet, sometimes a room, dome, tank or washing on the roof."""
+    t = r.random(); b.face([(x, y, z), (x + w, y, z), (x + w, y, z + h), (x, y, z + h)], m, [(0.2, 0), (0.2 + w, 0), (0.2 + w, h), (0.2, h)], t); b.face([(x, y + d, z), (x, y, z), (x, y, z + h), (x, y + d, z + h)], m, [(0.3, 0), (0.3 + d, 0), (0.3 + d, h), (0.3, h)], t); b.quad((x + w, y, z), (x + w, y + d, z), (x + w, y + d, z + h), (x + w, y, z + h), k.wall, t)
+    b.quad((x, y, z - deep), (x + w, y, z - deep), (x + w, y, z), (x, y, z), k.wall, t); b.quad((x, y + d, z - deep), (x, y, z - deep), (x, y, z), (x, y + d, z), k.wall, t); b.quad((x, y, z + h), (x + w, y, z + h), (x + w, y + d, z + h), (x, y + d, z + h), k.roof, t)
+    b.box(x - 0.14, x + w + 0.14, y - 0.18, y + 0.24, z + h - 0.22, z + h + 0.52, k.trim, 'b'); b.box(x - 0.14, x + 0.22, y + 0.24, y + d, z + h - 0.22, z + h + 0.52, k.trim, 'bf')
+
+
+def far_arches(b, x0, x1, y, z, h, n, k, dark):
+    """Open gallery: dark back, arches in front of it."""
+    w = (x1 - x0) / n; b.quad((x0, y - 0.03, z), (x1, y - 0.03, z), (x1, y - 0.03, z + h), (x0, y - 0.03, z + h), dark); b.awall(x0, x1, z, z + h + 0.3, y - 0.45, [(x0 + w * i + 0.22, x0 + w * (i + 1) - 0.22, z, z + h, (w - 0.44) / 2, arch_pts, 0.42) for i in range(n)], k.wall, 0.42, k.smooth, n=6); b.quad((x0 - 0.05, y - 0.45, z + h + 0.3), (x1 + 0.05, y - 0.45, z + h + 0.3), (x1 + 0.05, y, z + h + 0.3), (x0 - 0.05, y, z + h + 0.3), k.trim); b.quad((x0, y, z), (x0, y - 0.45, z), (x0, y - 0.45, z + h + 0.3), (x0, y, z + h + 0.3), k.wall)
+
+
+def cypress(b, x, y, z, h, seed=0):
+    m = BL.setdefault('cypress', leafmass('cypress', ('#33502d', '#41622f', '#2b4527', '#4c6c36'), 0.30, 5)); b.lathe([(h * 0.05, 0), (h * 0.105, h * 0.14), (h * 0.115, h * 0.34), (h * 0.085, h * 0.62), (h * 0.045, h * 0.86), (0.0, h)], m, 7, x, y, z)
+
+
+def bush(b, x, y, z, r, seed=0): b.blob(x, y, z, r, r * 0.85, r * 0.72, BL.setdefault('farbush', leafmass('farbush', ('#5d6f3a', '#76874a', '#48592f', '#8b9858'), 0.40, 6)), seed, 0.30, 8, 5)
+
+
+def hill_town_far():
+    """The town on its slope for the distance: 28 houses in six terraces on a rocky hill, 40 m wide, 25 m high. Left front corner at the origin,
+    street of the lowest row at z = 0; it goes 6 m further down. Domes, galleries, cypresses and lit windows."""
+    b = MB('hill_town_far', 81); k = K(81, 'honey', age=0.5); mats = [far_wall('farw_a', 1), far_wall('farw_b', 2, PALE, 0.25, 3.2, 2.1), far_wall('farw_c', 3, OLD, 0.16, 3.0, 2.6)]; r = np.random.default_rng(16); dark = S.flat('fardark', '#4a3a2c', 0.95, 0.2); rows = [(0.0, 0.0, 0.0, 40.0), (3.9, 4.6, 0.8, 39.0), (8.0, 9.0, 3.0, 37.4), (11.9, 13.2, 6.0, 34.5), (15.4, 17.2, 9.5, 30.8), (18.6, 21.0, 13.6, 27.0)]
+    for j, (z, y, a, e) in enumerate(rows):
+        n = max(2, int(round((e - a) / (6.6 - 0.35 * j)))); w = 1 + (r.random(n) - 0.5) * 0.55; X = a + np.concatenate([[0], np.cumsum(w)]) / w.sum() * (e - a)
+        for i in range(n):
+            x, W_ = X[i], X[i + 1] - X[i]; gap = 0.0 if r.random() < 0.6 else 0.5; dy = r.uniform(-0.9, 0.9); dz = r.uniform(-0.35, 0.45); h = (6.4 if r.random() < 0.55 else 3.5) + r.uniform(0, 0.4); m = mats[int(r.integers(3))]; W_ -= gap; far_house(b, x, y + dy, z + dz, W_, 5.2, h, m, k, r); zt = z + dz + h; q = r.random()
+            if q < 0.34: u = x + W_ * r.uniform(0.35, 0.6); ww = min(W_ * 0.42, 3.0); far_house(b, u, y + dy + 1.7, zt, ww, 3.2, 2.7, m, k, r, 0.0)
+            elif q < 0.55: dome(b, x + W_ * 0.5, y + dy + 2.4, zt, min(1.7, W_ * 0.3), k, None, 12)
+            elif q < 0.68: b.box(x + W_ * 0.6, x + W_ * 0.6 + 1.1, y + dy + 1.6, y + dy + 2.6, zt + 0.4, zt + 1.4, k.white, 'b')
+            if h > 5 and r.random() < 0.36 and W_ > 4.4: far_arches(b, x + 0.5, x + W_ - 0.5, y + dy, z + dz + 3.2, 2.2, 3, k, dark)
+            if r.random() < 0.30: cypress(b, x + W_ + gap / 2, y + dy - 0.55, z + dz - 0.6, r.uniform(3.4, 5.4))
+            elif r.random() < 0.35: bush(b, x + W_ * r.random(), y + dy - 0.5, z + dz + 0.1, r.uniform(0.7, 1.2), int(r.integers(99)))
+    # the rock between and behind the houses
+    rk = hewn('far_rock', 82, 0.75, OLD, joints=False, vary=0.2); rk.dens = 0.45; prof = [(-1.6, -7.0), (0.9, -1.6), (4.0, 4.4), (8.6, 8.6), (13.0, 12.4), (17.0, 15.8), (21.5, 19.4), (25.5, 22.6)]; nx = 14; J = r.uniform(-1, 1, (nx + 1, len(prof)))
+    def hill(u, v): i = int(round(u * nx)); j = int(round(v * (len(prof) - 1))); y, z = prof[j]; c = (2 * u - 1); half = 20.5 - max(0, z) * 0.38; return (20.0 + c * half + 0.4 * J[i, j], y + 0.5 * J[i, j] + 5.5 * abs(c) ** 3, z - (0.8 + max(0, z) * 0.34) * abs(c) ** 4 + 0.45 * J[i, j])
+    b.sheet(hill, nx, len(prof) - 1, rk); [bush(b, *hill(i / nx, j / 7), r.uniform(0.8, 1.5), i * 9 + j) for i, j in ((0, 2), (1, 4), (13, 3), (14, 1), (12, 5), (3, 6), (11, 6), (6, 7), (9, 7), (2, 5), (13, 4))]; [cypress(b, *hill(i / nx, j / 7), 4.6) for i, j in ((1, 3), (5, 7), (10, 7), (13, 2), (8, 7))]
+    for x, y, z, q in ((2.0, -1.4, -5.6, 1.5), (7.5, -1.2, -5.2, 1.1), (12.5, -1.6, -5.8, 1.7), (18.0, -1.2, -5.4, 1.2), (24.5, -1.5, -5.7, 1.6), (31.0, -1.3, -5.3, 1.3), (36.5, -1.4, -5.6, 1.5)): bush(b, x, y, z, q, int(x))
+    b.extras = dict(kind='far', wall=40.0); return b
+
+
+def madrasa_far():
+    """Old school of stars on the ridge, only for the distance: carved gate, gallery, ribbed stone dome on a drum, a smaller dome. 30 m wide, 17 m high."""
+    b = MB('madrasa_far', 83); k = K(83, 'pale', age=0.5); m = far_wall('farw_m', 4, PALE, 0.12, 4.4, 3.4); r = np.random.default_rng(4); dark = S.flat('fardark', '#4a3a2c', 0.95, 0.2); deep = 7.0
+    far_house(b, 0.0, 1.2, 0, 10.6, 9.0, 6.6, m, k, r, deep); far_house(b, 17.4, 1.2, 0, 12.6, 9.0, 6.6, m, k, r, deep); far_arches(b, 0.7, 9.9, 1.2, 0.6, 3.9, 4, k, dark); far_arches(b, 18.3, 29.3, 1.2, 0.6, 3.9, 5, k, dark)
+    # gate block with a deep pointed niche in carved frames
+    x0, x1, h = 10.4, 17.6, 10.6; p = pointed_arch(12.0, 16.0, 5.0, 3.0, 12); b.awall(x0, x1, -deep, h, 0, [(12.0, 16.0, 0.0, 8.0, 3.0, pointed_arch, 1.7)], k.wall, 1.7, k.smooth); b.face([(12.0, 1.7, 0), (16.0, 1.7, 0)] + [(q[0], 1.7, q[1]) for q in p[::-1]], k.wall); b.quad((x0, 9, -deep), (x0, 0, -deep), (x0, 0, h), (x0, 9, h), k.wall); b.quad((x1, 0, -deep), (x1, 9, -deep), (x1, 9, h), (x1, 0, h), k.wall); b.quad((x0, 0, h), (x1, 0, h), (x1, 9, h), (x0, 9, h), k.roof)
+    door = pointed_arch(13.1, 14.9, 2.3, 1.1, 8); b.face([(13.1, 1.66, 0), (14.9, 1.66, 0)] + [(q[0], 1.66, q[1]) for q in door[::-1]], k.doorc); b.vouss(door, 0.35, 1.66, 0.08, k.trim, 11); b.vouss(p, 0.50, 0, 0.10, k.trim, 17)
+    for o, w_, pat in ((0.75, 0.55, 'star'), (1.38, 0.32, 'rope')): b.sweep([(12.0 - o, 0.0), (12.0 - o, 8.9 + o * 0.5), (16.0 + o, 8.9 + o * 0.5), (16.0 + o, 0.0)], [(0, 0), (0, 0.12), (w_, 0.12), (w_, 0)], 0, k.trim, mats=[None, k.carve(pat, w_, 0.03, 0.7), None])
+    b.cornice(x0, x1, 0, h - 0.5, [(0, 0), (0.25, 0.1), (0.4, 0.4), (0.4, 0.7), (0, 0.75)], k.trim)
+    for i in range(9): a = x0 + 0.1 + i * 0.8; b.prism([(a, h + 0.2), (a + 0.6, h + 0.2), (a + 0.6, h + 0.6), (a + 0.3, h + 1.0), (a, h + 0.6)], 0.0, 0.35, k.trim)
+    # ribbed dome on a drum with windows; smaller dome left
+    def ribbed_dome(x, y, z, R, hd, hh, n):
+        N = n * 4; prof = [(1.0, 0.0), (1.03, 0.14), (1.0, 0.32), (0.90, 0.52), (0.72, 0.71), (0.48, 0.86), (0.24, 0.95), (0.03, 1.0)]; b.box(x - R * 1.15, x + R * 1.15, y - R * 1.15, y + R * 1.15, z - 0.2, z + 0.7, k.wall, 'bu'); b.lathe([(R * 1.04, 0.7), (R * 1.04, hd - 0.35), (R * 1.13, hd - 0.2), (R * 1.13, hd), (R, hd)], k.wall, 24, x, y, z)
+        def f(u, v): j = int(round(v * 7)); a = 2 * math.pi * u; q = abs((u * n) % 1 - 0.5) * 2; rr = R * prof[j][0] * (1 - 0.085 * q ** 2.5 * (1 if j < 7 else 0)); return (x + rr * math.cos(a), y + rr * math.sin(a), z + hd + hh * prof[j][1])
+        b.sheet(f, N, 7, hewn('far_dome', 85, 0.35, PALE, joints=False, vary=0.08)); b.lathe([(0.16, 0), (0.09, 0.2), (0.17, 0.42), (0.05, 0.66), (0.0, 1.3)], k.brass, 7, x, y, z + hd + hh)
+        for i in range(10): a = 2 * math.pi * (i + 0.5) / 10; q = b.at(x=x, y=y, z=z, rot=math.degrees(a)); q.__enter__(); w_ = R * 0.10; b.face([(-w_, -R * 1.045, 1.15), (w_, -R * 1.045, 1.15)] + [(s, -R * 1.045, zz) for s, zz in arch_pts(-w_, w_, hd - 0.95, w_, 6)[::-1]], dark); q.__exit__(None, None, None)
+    ribbed_dome(23.6, 5.6, 6.6, 3.7, 2.7, 4.5, 16); ribbed_dome(5.3, 6.0, 6.6, 2.1, 1.7, 2.4, 12); [cypress(b, x, y, -0.4, h_) for x, y, h_ in ((-0.9, 0.6, 7.2), (30.8, 1.0, 8.4), (32.0, 2.4, 6.0), (10.0, -0.9, 5.2))]; [bush(b, x, -0.6, 0.0, s, int(x)) for x, s in ((3.0, 0.9), (19.4, 1.1), (27.5, 0.9))]
+    b.extras = dict(kind='far', wall=30.0); return b
 
 
 PROPS = dict(donkey=donkey, olive_tree=olive_tree, pomegranate_tree=pomegranate_tree, vine_pergola=vine_pergola, stone_fountain=stone_fountain, clay_jars=clay_jars, carpet_rail=carpet_rail, copper_stand=copper_stand, tea_table=tea_table, hanging_lamps=hanging_lamps, lamp_string=lamp_string)

@@ -114,7 +114,7 @@ def keci(quick=False):
     h.clear(93); P.poly('R', [(8, 758), (322, 758), (322, 1022), (8, 1022)])
     x0, y0, w, hh = hb; P.poly('R', [(x0 - 3, y0 - 3), (x0 + w + 3, y0 - 3), (x0 + w + 3, y0 + hh + 3), (x0 - 3, y0 + hh + 3)]); P.poly('rough', [(x0 - 3, y0 - 3), (x0 + w + 3, y0 - 3), (x0 + w + 3, y0 + hh + 3), (x0 - 3, y0 + hh + 3)], 105)
     for a, b in ((.80, 1.02),): xa, xb = x0 + 4 + a * (w - 8), x0 + 6 + b * (w - 8); box = [(xa, y0 - 3), (xb, y0 - 3), (xb, y0 + hh + 3), (xa, y0 + hh + 3)]; P.poly('B', box); P.poly('rough', box, 60); P.poly('metal', box, 235)
-    P.poly('G', [(885, 772), (953, 772), (953, 894), (885, 894)]); h.island('txt', 'R', 0.4); tf = h.patch_tf('txt'); P.text('G', 'ŞAMPİYON', (0, 0.6), 13.0, tf=tf, stretch=1.02); P.poly('rough', tf(np.array([(-60, -13), (60, -13), (60, 13), (-60, 13)])), 90)
+    P.poly('G', [(885, 772), (953, 772), (953, 894), (885, 894)]); h.island('txt', 'B', 0.4); tf = h.patch_tf('txt'); P.text('G', 'ŞAMPİYON', (0, 0.6), 12.4, tf=tf, stretch=1.02, over='B'); P.poly('rough', tf(np.array([(-60, -13), (60, -13), (60, 13), (-60, 13)])), 90)
     # ---- carved fur
     full = np.maximum(region(h, [h.poly]), (lambda yy, xx: (np.abs(np.hypot((xx - h.CX) / h.K, (yy - h.CY) / h.K) - 90) < 3.5) & (h.CY - yy > -62 * h.K))(*np.mgrid[0:1024, 0:1024]).astype(np.float32)); smooth = region(h, [h.grow(grin, 3)]); flow = lambda q: (lambda w: np.stack([-1 + 0.97 * w, (-0.30 - 0.5 * sstep(-5, -60, q[:, 1]) + 0.15 * sstep(30, 80, q[:, 1])) * (1 - w) - w], 1))(sstep(-30, -78, q[:, 0])[:, None][:, 0])
     z, sh = fur_field(h, full, flow); k = (1 - np.clip(smooth * 1.2, 0, 1)); P.mm = 2.36 / h.K; P.h += z * k

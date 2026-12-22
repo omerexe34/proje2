@@ -1,7 +1,103 @@
+"""Street kit: furniture, plants, vehicles and race dressing → assets/models/kit_street_<look>.glb, the same models baked in every light.
+
+    python tools/bake/kit_street.py --look balat                    # bakes all sets one after the other and writes the kit
+    python tools/bake/kit_street.py --look balat --sets kickers     # only some sets; the others come from the cache
+    python tools/bake/kit_street.py --look balat --export           # writes the kit from the cache
+Finished sets are kept in a cache folder (--cache, default: <temp>/kit_street), so every export is complete as far as the cache is."""
+import argparse, os, pickle, sys, tempfile, time
+import numpy as np
 import kit_street_autos as A
+import kit_street_green as G
+import kit_street_more as X
+import kit_street_parts as P
+import kit_street_race as R
 import kit_street_things as T
+import surf as S
+from bake import bake, bake_many, save_kit
+from look import ROOT, Look
+from shape import B
+
 PROPS = {'car_saloon': A.saloon, 'car_taxi': A.taxi, 'car_city': A.citycar, 'van_delivery': A.van, 'minibus': A.minibus, 'tram_old': A.tram,
          'lamp_double': T.lamp_double, 'lamp_wall': T.lamp_wall, 'lamp_modern': T.lamp_modern, 'bench_iron': T.bench_iron, 'bench_blue': T.bench_blue, 'cafe_set': T.cafe_set, 'stools_tavla': T.stools_tavla, 'simit_cart': T.simit_cart,
          'chestnut_cart': T.chestnut_cart, 'flower_stand': T.flower_stand, 'crate_orange': T.crate_orange, 'crate_tomato': T.crate_tomato, 'crate_lemon': T.crate_lemon, 'veg_stack': T.veg_stack, 'book_boxes': T.book_boxes, 'sign_direction': T.sign_direction, 'sign_stop': T.sign_stop, 'street_plate': T.street_plate, 'notice_board': T.notice_board,
          'container': T.container, 'trash_bags': T.trash_bags, 'letter_box': T.letter_box, 'hydrant': T.hydrant, 'cat_house': T.cat_house, 'cobbler_box': T.cobbler_box, 'broom_bucket': T.broom_bucket, 'gas_bottles': T.gas_bottles, 'ladder': T.ladder, 'parasol': T.parasol,
-         'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street}
+         'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS}
+GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.wisteria_wall, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive, 'planter_cypress': G.planter_cypress}
+
+# set: (width, height of the picture, models). Order = order of baking: what the trails need comes first.
+SETS = {
+    'kickers': (1024, 2048, ['kicker_wood_s', 'kicker_wood_m', 'kicker_wood_l', 'landing_wood']),
+    'garage': (1024, 1536, ['garage_roof']),
+    'gates': (1024, 1536, ['finish_arch', 'checkpoint_gate', 'start_gate']),
+    'hut': (1024, 1536, ['start_hut']),
+    'race': (1024, 1536, ['crowd_barrier', 'crowd_barrier_b', 'board_left', 'board_right', 'board_jump', 'board_steep', 'gate_pole_red', 'gate_pole_blue', 'hay_bale', 'hay_stack', 'tyre_wall', 'crash_mat', 'scaffold_tower']),
+    'lights': (1024, 1024, ['lamp_double', 'lamp_wall', 'lamp_modern', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'street_plate', 'letter_box', 'hydrant']),
+    'plants': (1024, 2048, list(GREEN)),
+    'market': (1024, 1536, ['simit_cart', 'chestnut_cart', 'flower_stand', 'crate_orange', 'crate_tomato', 'crate_lemon', 'veg_stack', 'book_boxes', 'hand_cart']),
+    'corner': (1024, 1536, ['sign_direction', 'sign_stop', 'notice_board', 'container', 'trash_bags', 'cat_house', 'cobbler_box', 'broom_bucket', 'gas_bottles', 'ladder', 'parasol']),
+    'cycles': (1024, 1024, ['bicycle_city', 'bicycle_old', 'scooter', 'moped_crate']),
+    'cross': (1024, 1536, ['bunting_cross', 'garland_cross', 'laundry_cross', 'bulbs_cross']),
+    'hang': (1024, 1024, ['laundry_6', 'laundry_9', 'bunting_race', 'garland_flags', 'cables_street']),
+    'cars': (1024, 1536, ['car_saloon', 'car_taxi']),
+    'vans': (1024, 1536, ['van_delivery', 'car_city']),
+    'trucks': (1024, 1536, ['pickup_loaded', 'refuse_lorry']),
+    'minibus': (1024, 1024, ['minibus']),
+    'tram': (1024, 1536, ['tram_old']),
+}
+# what a look does not need: names of sets or models
+SKIP = {'mardin': ('tram', 'letter_box', 'hydrant'), 'liman': ('tram', 'chestnut_cart', 'book_boxes', 'tree_fig', 'wisteria_wall'), 'istanbul': ('refuse_lorry',),
+        'uludag': ('garage', 'market', 'tram', 'minibus', 'cars', 'vans', 'hang', 'cycles', 'refuse_lorry', 'laundry_cross', 'tree_fig', 'wisteria_wall', 'planter_olive', 'planter_lavender', 'cafe_set', 'stools_tavla', 'letter_box', 'cobbler_box', 'cat_house', 'parasol', 'street_plate')}
+
+
+def ground(look, wall):
+    """Street (and house wall) around the plants: they shade and brighten the leaves."""
+    g = B('gr')
+    if wall: g.quad((-9, .003, -1), (9, .003, -1), (9, .003, 9), (-9, .003, 9), S.plaster('wa', '#d9b98c', 0.4), 0.5)
+    else: g.quad((-9, -8, -.004), (9, -8, -.004), (9, 9, -.004), (-9, 9, -.004), S.asphalt('gr', look.d['street'], cracks=0.2), 0.5)
+    return g.mesh()
+
+
+def bake_set(key, look, scale=1.0, sun=9, sky=18):
+    w, h, names = SETS[key]; w, h = int(w * scale), int(h * scale); names = [n for n in names if n not in SKIP.get(look.name, ())]
+    if key == 'plants':
+        bs = [GREEN[n]() for n in names]; gr, wl = [], []
+        for i, b in enumerate(bs):
+            for kind, l in ((False, gr), (True, wl)):
+                if kind and b.extras.get('kind') != 'wall': continue
+                m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
+        return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=4)
+    ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night())
+    return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--look', default='balat'); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_street')); ap.add_argument('--out', default='')
+    q = ap.parse_args(); look = Look(q.look); P.Now.look = look; P.Now.lit = look.lit; d = os.path.join(q.cache, q.look + ('_draft' if q.draft else '')); os.makedirs(d, exist_ok=True)
+    for key in ([] if q.export else q.sets.split(',') if q.sets else [k for k in SETS if k not in SKIP.get(q.look, ())]):
+        t = time.time(); r = bake_set(key, look, 0.5 if q.draft else 1.0, *((5, 8) if q.draft else (9, 18)))
+        with open(os.path.join(d, key + '.tmp'), 'wb') as f: pickle.dump([slim(m) for m in r], f, protocol=4)
+        os.replace(os.path.join(d, key + '.tmp'), os.path.join(d, key + '.pkl')); print(f'set {key}: {time.time() - t:.0f} s', flush=True)
+    done = []
+    for key in SETS:
+        p = os.path.join(d, key + '.pkl')
+        if os.path.exists(p):
+            with open(p, 'rb') as f: l = pickle.load(f)
+            pic = l[0].rgba
+            for m in l: m.rgba = pic; m.atlas = f'street_{key}'
+            done += l
+    if done: out = q.out or os.path.join(ROOT, 'assets', 'models', f'kit_street_{q.look}.glb'); save_kit(out + '.tmp', done); os.replace(out + '.tmp', out)
+
+
+class Baked:
+    """What save_kit() and show() need of a baked model."""
+
+
+def slim(m):
+    o = Baked(); o.mats = []
+    for k in ('V', 'tri', 'at', 'uvt', 'name', 'extras', 'anim', 'rgba', 'cut', 'dens', 'box', 'size'):
+        if hasattr(m, k): setattr(o, k, getattr(m, k))
+    if not hasattr(o, 'box'): o.box = m.V.min(0), m.V.max(0)
+    return o
+
+
+if __name__ == '__main__': sys.modules['kit_street'] = sys.modules['__main__']; main()

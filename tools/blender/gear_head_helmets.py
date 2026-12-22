@@ -58,7 +58,7 @@ def yaris(quick=False):
     R.add(B.top(round_poly([(118, 15, 5), (60, 17, 60), (-20, 19, 80), (-92, 18, 8), (-104, 40, 10), (-60, 62, 50), (30, 66, 90), (92, 60, 16)])), 5.0, 2.6, hmax=20, turn=34)
     R.add(B.side(round_poly([(33, 48, 4), (-20, 60, 70), (-84, 64, 40), (-136, 53, 8), (-147, 31, 8), (-100, 31, 60), (-20, 34, 60), (18, 38, 8)])), 3.6, 2.4, hmax=20, turn=34)
     lip = B.polar(round_poly([(155, 118), (155, 90, 0), (151, 76, 8), (142, 63, 5), (124, 60, 10), (104, 74, 20), (98, 90, 0), (98, 118)]))
-    R.add(lip, lambda X: -11.5 * sstep(-40, -146, X[:, 0]) * sstep(100, 60, np.abs(X[:, 2])), 2.4, hmax=13, turn=30)
+    R.add(lip, lambda X: -11.5 * sstep(-64, -146, X[:, 0]) * sstep(100, 60, np.abs(X[:, 2])), 2.4, hmax=13, turn=30)
     R.add(B.rear(round_poly([(10, -36, 5), (58, -32, 8), (76, -50, 7), (58, -76, 8), (10, -73, 5)])), 3.4, 2.4, hmax=20, turn=34)
     # ---- edges
     port = B.cyl(round_poly([(0, 57), (70, 54, 90), (146, 40, 20), (153, -8, 40), (141, -42, 22), (70, -55, 90), (0, -63)], closed=False))
@@ -93,12 +93,13 @@ def yaris(quick=False):
     h.fill('G', np.vstack([rp(lite), low]), 0.24); h.fill('R', np.vstack([rp(dark), low]), 0.46)
     h.fill('G', B.side(round_poly([(38, 66), (-40, 82), (-122, 76), (-40, 78.5)], 0)), 0.24)
     for reg in R.reg[:2]: h.fill('R', h.grow(reg['Q']), 0.46)
-    h.fill('R', B.polar(round_poly([(155, 118), (155, 90, 0), (151, 76, 8), (142, 63, 5), (124, 60, 10), (138, 72), (145, 90), (145, 118)], 0)), 0.46)
+    h.fill('R', B.polar(round_poly([(155, 118), (155, 90, 0), (151, 76, 8), (142, 63, 5), (135, 61), (128, 75), (122, 90), (122, 118)], 0)), 0.46)
     P.mark('B', (0, 0), 13, 0, lambda p: h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 86])), half=True); h.clear(); h.island('txt', 'R', 0.46)
     # peak: dark centre blade with bright edge, dark wing tips, mark on the nose
     tp = lambda xz: pk(T.top(xz)); P.poly('G', tp(round_poly([(36, 0), (36, 16), (110, 18), (214, 34), (222, 0)], 0))); P.poly('R', tp(round_poly([(36, 0), (36, 12), (110, 13.5), (214, 28), (222, 0)], 0)))
     P.poly('R', pk(np.vstack([T.side(round_poly([(24, 62), (60, 68), (110, 92), (196, 124)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.cut('G', 'R')
     P.mark('G', (0, 0), 15, 0, lambda p: pk(T.top(np.c_[172 - p[:, 1], p[:, 0]])), half=True)
+    P.mark('G', (0, 0), 12.5, 0, lambda p: h.tq(B.polar(np.c_[137 - p[:, 1] / 2.36, 90 - p[:, 0] / 2.36])), half=True)          # on the spoiler
     h.mark('G', B.side([(-66, -69)]), 22.5, rough=1); P.text('G', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt'), val=60)
     # clear-coated carbon twill wherever the shell keeps the main colour
     yy, xx = np.mgrid[0:1024, 0:1024] + 0.5; rr = np.hypot(xx - h.CX, yy - h.CY) / h.K; P.mm = 2.36 / h.K; P.twill((1 - P.mask().max(-1)) ** 2 * (rr < 91.5), 5)
@@ -127,11 +128,11 @@ def retro(quick=False):
     y0, y1, w = -105.5, -76.5, 8.4
     h.vent(B.cyl(round_poly([(0, y1), (w / 2, y1, 2.6), (w / 2, y0, 2.6), (0, y0)], closed=False)), closed=False, into=(20, -40), depth=12, hmax=30, turn=48, draft=1.2, nmin=6)
     for s in (17, 34, 51): h.vent(B.cyl(round_poly([(s - w / 2, y1), (s + w / 2, y1), (s + w / 2, y0), (s - w / 2, y0)], 2.6)), depth=12, draft=1.2, turn=50, hmax=30)
-    h.vent(B.rear(capsule2d(26, 8) + [34, 88]), depth=11, draft=1.5, turn=50, hmax=30)
+    h.vent(B.rear(capsule2d(26, 8) + [34, 88]), depth=11, draft=1.5, turn=34, hmax=30)
     # ---- lettering on the jaw
     c = B.side([(-28, -62)]); X0 = B.P(c)[0]; L = B.local(c, -3)
     h.patch('txt', L(round_poly([(-52, -20), (52, -20), (52, 21), (-52, 21)], 0)), (X0, (1, -.05, 0), (.05, 1, 0)), (560, 850, 2.9))
-    h.close_shell(ob, op, size=23); print('  shell', h.shell_tris, 'half', len(m.F))
+    h.close_shell(ob, op, size=20); print('  shell', h.shell_tris, 'half', len(m.F))
     h.inside_full(ob, op, chin=((68, -84, 0), (86, 56, 84)))
     # ---- one-piece snap-on peak: flange that hugs the brow and an arched sheet, three press studs
     line = lambda z: 77 - 20 * (z / 92.0) ** 2             # height of the fold on the brow
@@ -149,6 +150,8 @@ def retro(quick=False):
     P, C = h.paint, B.cyl; rp = lambda pts, r=0: C(round_poly(pts, r, closed=False)); low = [(-100, -30), (-90, -80), (-30, -105), (50, -105), (105, -70)]
     band = lambda a, b, s0=0, s1=408: np.vstack([rp([(s0, a), (s1, a)]), rp([(s1, b), (s0, b)])])
     h.fill('R', band(52, 28)); h.fill('G', band(68, 56)); h.fill('B', band(78, 72))
+    lane = lambda a, b: B.top([(x, a) for x in np.linspace(-131, 112, 60)] + [(x, b) for x in np.linspace(112, -131, 60)])          # racing stripes over the crown
+    h.fill('G', lane(0, 14)); h.fill('B', lane(17.5, 20)); P.mark('R', (0, 0), 12.5, 0, lambda p: h.tq(B.rear(np.c_[p[:, 0], p[:, 1] * 0.7 + 97])), half=True, over='G')
     h.fill('R', np.vstack([rp([(0, -33), (408, -33)]), low])); h.fill('G', band(-31, -26)); h.fill('G', band(-117, -122)); h.fill('R', h.grow(grille), 0.3, 0)
     h.clear(); h.island('txt', 'R'); P.text('G', 'KEÇİ', (0, 0), 25, tf=h.patch_tf('txt'), stretch=1.12)
     P.poly('R', pk(np.array([(60, -5), (240, -5), (240, 100), (60, 100)]))); P.poly('R', fr(np.array([lo, (hi[0], lo[1]), hi, (lo[0], hi[1])])))

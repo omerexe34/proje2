@@ -10,7 +10,7 @@ const SECTION = {
 export default {
   id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['balat', 'tmp/kits/kit_t3.glb'],
   street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 },
-  skyArea: [-36, 124, -28, 52], far: [{ image: 'town.webp', z: -95, w: 240, h: 52, y: -14, tile: true, sink: 1 }],
+  skyArea: [-36, 124, -28, 52],
   build(w) {
     const T = w.track; let x = T.x0 + 2; while (x < T.finishX + 40) { const n = 20 + w.r() * 16; w.row(x, x + n, { list: FRONT, tints: PAINT }); x = w.rowEnd + (w.r() < 0.6 ? 12 : 0); }
     w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PAINT, z: -25, step: -3.6 });

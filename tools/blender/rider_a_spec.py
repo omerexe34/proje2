@@ -33,6 +33,13 @@ class Rider:
     bottom: dict = field(default_factory=lambda: dict(kind='race_pants', leg=1.0, ease=0.045, kneepad=1.0, cuff=0.036))
     helmet: str = 'fullface'
     number: str = '07'
+    goggles: str = ''               # item of assets/models/gear_head.glb (the cast; Kaan has his own)
+    pads: bool = False              # knee guards as a mesh of their own
+    skin: tuple = (196, 146, 116)   # sRGB
+    hair: tuple = (58, 38, 28)
+    face: str = ''                  # '' = hidden, 'beard', 'gaiter'
+    braid: float = 0.0              # length of the braid, metres
+    arms: str = ''                  # under short sleeves: 'skin' or 'base' (long-sleeved base layer)
 
 
 V = lambda *a: np.array(a, float)

@@ -71,7 +71,7 @@ class Helm:
         self.name, self.F, self.m, self.mi, self.ml, self.B = name, F, Mesh(), Mesh(), Mesh(), Dome(F, c, step=step); self.R = Relief(self.B); self.charts = []      # m: outside, mi: trims and inside
         self.mc, self.mc2, self.thru = Mesh(), Mesh(), []                    # mc: parts on the centre line (not mirrored); ml: thin parts lying on the shell (no contact shadow); thru: holes right through the lining
         self.holes, self.cross, self.lines, self.patches, self.flip, self.windows = [], [], [], [], {}, []
-        self.paint = Paint(1024, 4, rough=rough); self.rough = rough; self.patch_box = {}
+        self.paint = Paint(1024, 4, rough=rough); self.rough = rough; self.patch_box = {}; self.rimmed = False
 
     # ---- atlas
     def tq(self, q):
@@ -144,21 +144,26 @@ class Helm:
         self.paint.poly('metal', box, 0)
         self.paint.poly('rough', box, int((self.rough if rough is None else rough) * 255))
 
-    def seam(self, w=2):
-        """Mirrors the finished paint w px across every symmetry line of the atlas (rim of the shell disc, centre lines of the peak charts): filtering cannot draw a hairline there."""
+    def seam(self, w=2, rim=True, charts=True):
+        """Mirrors the paint w px across the symmetry lines of the atlas (rim: edge of the shell disc, before anything else is painted into its ring;
+        charts: centre lines of the peak charts, at the very end): filtering cannot draw a hairline there."""
         P, s = self.paint, self.paint.ss; n = P.size * s; x, y = ((np.arange(n, dtype=np.float32) + .5) / s - c for c in (self.CX, self.CY)); r = np.hypot(x[None], y[:, None]); j, i = np.nonzero((r > 90 * self.K) & (r < 93.5 * self.K)); f = 180 * self.K / r[j, i] - 1
+        keep = np.ones(len(j), bool)
+        for x0, y0, x1, y1 in self.patch_box.values(): keep &= ~((i / s > x0) & (i / s < x1) & (j / s > y0) & (j / s < y1))
+        j, i, f = j[keep], i[keep], f[keep]
         js, is_ = (np.clip(((t[k] * f + c) * s).astype(int), 0, n - 1) for t, k, c in ((y, j, self.CY), (x, i, self.CX))); rows = []
-        for _, px, lo, hi, _ in self.charts:
+        for _, px, lo, hi, _ in self.charts if charts else ():
             if abs(lo[1]) < 1e-6: a, b, c = px(np.array([lo, (hi[0], 0.), (lo[0], 1.)], float)); rows.append((int(abs(c[1] - a[1]) < 1e-6), *(np.round(np.array([a, b]) * s).astype(int))))
         for k in P.ch:
-            a = np.array(P.ch[k]); a[j, i] = a[js, is_]
+            a = np.array(P.ch[k])
+            if rim: a[j, i] = a[js, is_]
             for turn, p, q in rows:
                 v = a.T if turn else a; (u0, v0), (u1, _) = (p[::-1], q[::-1]) if turn else (p, q); v[v0 - w * s:v0, max(0, u0 - 2 * s):u1 + 2 * s] = v[v0:v0 + w * s, max(0, u0 - 2 * s):u1 + 2 * s][::-1]
             P.ch[k] = Image.fromarray(a)
 
     def clear(self, lim=95.0):
         """Wipes all paint outside the shell's disc in the atlas (call after the shell graphics, before peaks and other charts)."""
-        n = self.paint.size * self.paint.ss; yy, xx = np.mgrid[0:n, 0:n]; k = np.hypot(xx / self.paint.ss - self.CX, yy / self.paint.ss - self.CY) > lim * self.K
+        self.seam(charts=False); self.rimmed = True; n = self.paint.size * self.paint.ss; yy, xx = np.mgrid[0:n, 0:n]; k = np.hypot(xx / self.paint.ss - self.CX, yy / self.paint.ss - self.CY) > lim * self.K
         for c, v in (('R', 0), ('G', 0), ('B', 0), ('rough', int(self.rough * 255)), ('metal', 0)): a = np.array(self.paint.ch[c]); a[k] = v; self.paint.ch[c] = Image.fromarray(a)
 
     def close_shell(self, bottom, port=None, size=22.0, bend=None, extra=(), bead_s=2.0):
@@ -273,7 +278,7 @@ class Helm:
 
     def finish(self, ao=True, rays=64, dist=70.0, floor=0.12, gamma=1.0):
         """Mirrors the half, bakes ambient occlusion (texture for the painted outside, vertex colours for everything else)."""
-        self.seam(); full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
+        self.seam(rim=not self.rimmed); full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
         o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i).merge(self.mc2.clean().orient()); self.ao = np.ones((1024, 1024), np.float32); Li = full(self.ml.clean().orient()) if len(self.ml.F) else None
         if ao:
             from scipy import ndimage as nd

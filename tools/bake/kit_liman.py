@@ -538,6 +538,29 @@ def _tag(text, kind='', w=4.1, h=1.2, cols=('#ffd23c', '#ff6a3d', '#e02c78')):
 
 
 # ==================================================================================================== ramps for the freestyle yard
+def ahead(im): return np.ascontiguousarray(np.rot90(im, -1))                  # picture on a riding surface: its top points along the ride (+x), as the rider behind reads it
+
+
+def chevrons(c='#f4efe2', w=1.9, n=3, pitch=.62, t=.24, line=None):
+    """Arrows on a take-off, pointing up in the picture."""
+    def f():
+        a = Art(w, n * pitch + .45, 110, ss=2)
+        for i in range(n): y = .04 + i * pitch; k = line if line and i == n - 1 else c; a.poly([(.05, y), (w / 2, y + .42), (w - .05, y), (w - .05, y + t), (w / 2, y + .42 + t), (.05, y + t)], k)
+        return ahead(a.lin())
+    return once(f'chev{c}{w}{n}{pitch}{t}{line}', f)
+
+
+def stripes(cols, w=3.6, h=.5):
+    """Bands right across a ramp."""
+    def f():
+        a = Art(w, h, 60, ss=2); k = h / sum(q for _, q in cols); y = 0
+        for c, q in cols:
+            if c: a.rect(-.1, y, w + .1, y + q * k, c)
+            y += q * k
+        return ahead(a.lin())
+    return once('stripes' + str(cols) + str(h), f)
+
+
 def ply(name, color='#c79d68', seed=0, sheet=(1.22, 2.44), coat=.35, tint=0.0, marks=(), wear=1.0, x0=0.0):
     """Plywood skin of a ramp (uv = metres along the curve, y): sheets with screws and joints, scuffs and tyre marks along the line."""
     base = C(color)
@@ -615,7 +638,7 @@ def deckrail(b, x0, x1, y, z, board=None):
 
 def board_art(kind):
     a = Art(1.4, .82, 300, '#f0eadc'); r = np.random.default_rng(3)
-    if kind == 'logo': a.rect(0, 0, 1.4, .82, '#1f6f78'); [a.poly([(x, 0), (x + .16, 0), (x + .52, .82), (x + .36, .82)], '#2a848d') for x in np.arange(-.5, 1.5, .34)]; a.text('DİK', .70, .56, .42, '#ffd24a', 'BarlowCondensed-800i'); a.text('İNİŞ', .70, .24, .42, '#f6f1e4', 'BarlowCondensed-800i')
+    if kind == 'logo': a.rect(0, 0, 1.4, .82, '#1f6f78'); [a.poly([(x, 0), (x + .16, 0), (x + .52, .82), (x + .36, .82)], '#2a848d') for x in np.arange(-.5, 1.5, .34)]; a.text('DİK', .70, .575, .36, '#ffd24a', 'BarlowCondensed-800i'); a.text('İNİŞ', .70, .205, .36, '#f6f1e4', 'BarlowCondensed-800i')
     elif kind == 'ok': a.rect(0, 0, 1.4, .82, '#ffcf33'); [a.poly([(x, .10), (x + .22, .41), (x, .72), (x + .16, .72), (x + .38, .41), (x + .16, .10)], '#232323') for x in (.10, .50, .90)]
     elif kind == 'yunus': a.rect(0, 0, 1.4, .82, '#e4572e'); a.disc(1.02, .52, .20, '#ffd24a'); a.poly(curve([(0, .20), (.2, .30), (.45, .20), (.7, .30), (.95, .20), (1.2, .30), (1.4, .22)], 8) + [(1.4, 0), (0, 0)], '#f6f1e4'); emblem(a, 'yunus', .52, .52, .22, '#1d2a3a')
     return S.printed('l_board_' + kind, a.lin(), .55, .6, seed=3)
@@ -640,7 +663,7 @@ def _panel(name, color, marks, seed=0, tint=0.0, age=.5):
 
 def quarter_r():
     b = B('quarter_r', 212)
-    with b.at(x=-2.05): P, xl, xe = quarter(b, 'qr', seed=14); deckrail(b, xl + .10, xe - .03, 2.29, 2.4, board_art('yunus')); pennant(b, xe - .12, 2.32, 3.4, 1.0, S.cloth('l_flag2', '#2b7fa8', '#f4efe2', 'check', 4, soft=.35), seed=3); cone(b, xl + .55, -.75, .0); tyre(b, xl + .95, -.55, .09, .31, .18, M.rubber, rx=0, n=14); tyre(b, xl + .98, -.52, .27, .31, .18, M.rubber, rx=0, n=14); crate(b, 1.95, .1, 0, .7, .5, .42, None, 6)
+    with b.at(x=-2.05): P, xl, xe = quarter(b, 'qr', seed=14, marks=[(stripes([('#1f8f8a', .16), (None, .05), ('#e8653a', .10), (None, .05), ('#f0b83a', .06)], 3.6, .42), 2.62, 3.04, -1.25, 2.35), (ahead(_tag('DİK İN!', 'qr', 2.9, 1.0, ('#fff3b0', '#ffb52e', '#f0563a'))), 1.45, 2.45, -.95, 1.95)]); deckrail(b, xl + .10, xe - .03, 2.29, 2.4, board_art('yunus')); pennant(b, xe - .12, 2.32, 3.4, 1.0, S.cloth('l_flag2', '#2b7fa8', '#f4efe2', 'check', 4, soft=.35), seed=3); cone(b, xl + .55, -.75, .0); tyre(b, xl + .95, -.55, .09, .31, .18, M.rubber, rx=0, n=14); tyre(b, xl + .98, -.52, .27, .31, .18, M.rubber, rx=0, n=14); crate(b, 1.95, .1, 0, .7, .5, .42, None, 6)
     return ride(b, [(x - 2.05, z) for x, z in P], 'wood')
 
 
@@ -651,13 +674,21 @@ def cone(b, x, y, z, s=1.0, m=None):
     b.lathe([(.028 * s, .70 * s), (0, .70 * s)], M.dark, 8, x, y, z)
 
 
+def _gulls():
+    def f():
+        a = Art(2.8, 1.1, 130, ss=2)
+        for x, y, q in ((1.15, .50, .56), (2.25, .74, .30), (.32, .86, .20)): emblem(a, 'marti', x + .03, y - .03, q, '#1d2a38'); emblem(a, 'marti', x, y, q, '#f4efe2')
+        return a.lin()
+    return once('gulls', f)
+
+
 def spine_24():
     """Two quarters back to back: radius 2.4, 1.8 m high."""
     b = B('spine_24', 213); R, H, g, y0, y1 = 2.4, 1.8, .08, -1.25, 2.35; a1 = math.degrees(math.acos((R - H) / R)); P = arc(R, 0, a1, 11); xl = P[-1][0]
     for sd in (-1, 1):
         with b.at(scale=(sd, 1, 1)):
             with b.at(x=-xl - g):
-                plate(b, P, y0, y1, .018, ply(f'sp{sd}', '#c39a66', 31 + sd), M.edge); b.tube([(xl + .012, y0 - .03, H - .03), (xl + .012, y1 + .02, H - .03)], .0305, M.gal, 10, caps=True)
+                plate(b, P, y0, y1, .018, ply(f'sp{sd}', '#c39a66', 31 + sd, marks=[(stripes([('#c4452f', .20), (None, .05), ('#f4efe2', .08)], 3.6, .33), 1.90, 2.23, -1.25, 2.35), (ahead(_gulls()), .62, 1.72, -.85, 1.95)] if sd > 0 else [(stripes([('#c4452f', .20), (None, .05), ('#f4efe2', .08)], 3.6, .33), 1.90, 2.23, -1.25, 2.35)]), M.edge); b.tube([(xl + .012, y0 - .03, H - .03), (xl + .012, y1 + .02, H - .03)], .0305, M.gal, 10, caps=True)
                 for y in np.linspace(y0 + .003, y1 - .045, 4): rib(b, y, R, H, 0, M.pine, studs=(1.05, 1.6, 2.1), n=11)
     b.quad((-g + .02, y0, H), (g - .02, y0, H), (g - .02, y1, H), (-g + .02, y1, H), tread('l_tread', seed=5), .5); b.box(-.10, .10, y0 + .002, y0 + .05, 0, H - .06, M.pine_v)
     for y in (-.05, 1.15): b.box(-.05, .05, y, y + .045, 0, H - .05, M.pine_v)
@@ -704,9 +735,9 @@ KICK = arc(7.10, 7, 33, 13)                                              # 3.0 m
 
 
 def kicker_wood():
-    b = B('kicker_wood', 221); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.1, 1.5; r = b.r; zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
+    b = B('kicker_wood', 221); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; r = b.r; mk = [(chevrons('#f4efe2', 1.8, 3, .62, .24, '#e8653a'), 't', -.72, 1.05, -.78, 1.02)]; pa, pb = over(M.plank_v, 'kw_a', mk, tyres=.8, seed=61), over(M.pine_v, 'kw_b', mk, tyres=.8, seed=61); zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
     for i, (p, q) in enumerate(zip(P, P[1:])):                                # one plank per step, laid across, ends never flush
-        L = math.hypot(q[0] - p[0], q[1] - p[1]); a = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])); u0, u1 = r.uniform(-.03, .03, 2); m = M.plank_v if i % 5 else M.pine_v; t = min(.036, max(.006, p[1] * .8 + .004))
+        L = math.hypot(q[0] - p[0], q[1] - p[1]); a = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])); u0, u1 = r.uniform(-.03, .03, 2); m = pa if i % 5 else pb; t = min(.036, max(.006, p[1] * .8 + .004))
         with b.at(p[0], 0, p[1], ry=-a): b.box(0, L - .008, y0 + u0, y1 + u1, -t, 0, m, 'u' if p[1] < .05 else ''); b.quad((L - .008, y0, -.0045), (L, y0, -.0045), (L, y1, -.0045), (L - .008, y1, -.0045), M.dark)
     for y in (y0 + .12, .18, y1 - .16): curved_beam(b, P, y, .045, .038, .20, M.pine)
     e = P[-1]; b.box(e[0] - .004, e[0] + .012, y0 - .02, y1 + .02, e[1] - .16, e[1] - .004, hazard('l_hz_rw', '#d8402c', '#efe9dc', .14, 4))
@@ -717,7 +748,7 @@ def kicker_wood():
 
 
 def kicker_steel():
-    b = B('kicker_steel', 222); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.1, 1.5; zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); st = paint('l_kst', '#c8452e', .8, 44, 0, side='u', age=.7); plate(b, P, y0, y1, .008, tread('l_ktr', seed=9, w=1.4), M.steel, st)
+    b = B('kicker_steel', 222); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); st = paint('l_kst', '#c8452e', .8, 44, 0, side='u', age=.7); plate(b, P, y0, y1, .008, over(tread('l_ktr', seed=9, w=1.4), 'l_ktr2', [(chevrons('#f0b83a', 1.8, 3), 't', -.72, 1.05, -.78, 1.02)], seed=62), M.steel, st)
     for y in (y0 + .002, .20, y1 - .06): curved_beam(b, P, y, .055, .010, .19, hazard('l_khz', seed=45) if y < -1 else st, st)
     for i in range(3, 13): x, z = P[i]; b.box(x - .02, x + .02, y0 + .06, y1 - .06, z - .07, z - .012, st, 't')
     e = P[-1]; b.tube([(e[0] - .004, y0 - .01, e[1] - .020), (e[0] - .004, y1 + .01, e[1] - .020)], .0195, M.gal, 8, caps=True); legs(b, [-.05, .68, 1.40], [y0 + .09, y1 - .08], lambda x: zt(x) - .17, M.yellow, z1=.15)
@@ -766,7 +797,7 @@ def bank_ramp():
     """Concrete slipway: 26°, exactly as high as a container (2.59 m), short flat top."""
     b = B('bank_ramp', 231); P = arc(1.5, 0, 26, 4); e = P[-1]; xs = e[0] + (CH - e[1]) / math.tan(math.radians(26)); P = [(x - 3, z) for x, z in P + [((e[0] + xs) / 2, (e[1] + CH) / 2), (xs, CH), (6, CH)]]; y0, y1 = -1.25, 2.5; g = _tag('FREN YOK', 'bank', 3.3, .95, ('#7fe0d8', '#2f9fc4', '#2b4fa0')); n = Art(.9, .3, 200); n.text('R-07', .45, .15, .28, '#e9e4d8')
     drops = [(2.38, 1.36, .8, .05, .9), (-.6, .9, .5, .02, .7), (1.1, 1.8, .7, .025, .6), (2.8, 2.45, .8, .03, .8), (.3, 1.3, .5, .02, .6)]
-    side = over(S.concrete('bk_c1', '#a39e92', boards=.14, stain=.75, seed=51), 'bk_side', [(g, 'f', -.75, 2.05, .16, .98, 2.0), (n.lin(), 'f', 2.05, 2.75, 1.95, 2.2)], cracks=.7, drops=drops, moss=.7, seed=51); top = over(S.concrete('bk_c2', '#98948a', panel=2.0, stain=.5, seed=52), 'bk_top', tyres=1.0, cracks=.9, dust=.3, scuff=.6, seed=52); solid(b, P, y0, y1, top, side)
+    side = over(S.concrete('bk_c1', '#a39e92', boards=.14, stain=.75, seed=51), 'bk_side', [(g, 'f', -.75, 2.05, .16, .98, 2.0), (n.lin(), 'f', 2.05, 2.75, 1.95, 2.2)], cracks=.7, drops=drops, moss=.7, seed=51); top = over(S.concrete('bk_c2', '#98948a', panel=2.0, stain=.5, seed=52), 'bk_top', [(chevrons('#f0b83a', 1.9, 3, .70, .26), 't', -1.55, .85, -.55, 1.35), (ahead(_tag('DALGA', 'bk', 2.6, 1.0, ('#ffe9b0', '#ff9d3d', '#d8405a'))), 't', 1.0, 1.95, -.85, 1.75)], tyres=1.0, cracks=.9, dust=.3, scuff=.6, seed=52); solid(b, P, y0, y1, top, side)
     zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
     curved_beam(b, P[3:], y0 - .008, .010, -.001, .050, M.steel); b.box(2.955, 3.006, y0 - .006, y1, CH - .06, CH + .001, hazard('l_hz1', seed=1), 'b'); b.box(2.30, 2.46, y0 - .10, y0, 1.32, 1.48, M.dark, 'b'); b.tube([(2.38, y0 + .02, 1.40), (2.38, y0 - .12, 1.39)], .07, M.rust, 10)
     for x, z in ((-1.9, .02), (-.25, 0), (1.35, 0), (2.72, 0)): weeds(b, x, y0 - .05, 0, 10, .2, int(x * 10) % 7)
@@ -781,7 +812,7 @@ def funbox_8():
     ar = Art(8, 1.2, 150); w = curve([(-.2, .0), (.9, .25), (1.8, .10), (2.7, .42), (3.7, .18), (4.7, .46), (5.6, .14), (6.6, .32), (7.4, .08), (8.2, .10)], 10)
     for dy, c in ((.30, '#f4efe2'), (.20, '#ffcf4a'), (.10, '#f0703c'), (0, '#23404f')): ar.poly([(x, y + dy) for x, y in w] + [(8.2, -.1), (-.2, -.1)], c)
     emblem(ar, 'marti', 3.05, .86, .20, '#f4efe2'); emblem(ar, 'marti', 5.15, .92, .14, '#f4efe2'); emblem(ar, 'yunus', 4.1, .80, .20, '#23404f'); base = S.paintwood('fb_side0', WHITE, 'u', 0, .45, 61, tint=1.0); fr = _panelmat('fb_side', base, [(ar.lin(), -4, 4, 0, 1.2)], 61)
-    solid(b, P, y0, y1, ply('fb_top', '#bf9562', 62), fr); curved_beam(b, P, y0 - .006, .008, -.0008, .034, M.gal)
+    solid(b, P, y0, y1, ply('fb_top', '#bf9562', 62, marks=[(chevrons('#e8653a', 1.8, 2, .62, .24, '#24606f'), .75, 2.30, -.85, .95), (ahead(_tag('LİMAN', 'fb', 2.2, .95, ('#d8fff4', '#4fd0c0', '#1b7f9e'))), 3.40, 4.35, -1.05, 1.15)]), fr); curved_beam(b, P, y0 - .006, .008, -.0008, .034, M.gal)
     for x in np.arange(-3.0, 3.1, 1.22): z = float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); b.box(x - .004, x + .004, y0 - .003, y0 + .001, 0, z - .03, M.dark, 'bu')
     L = [(x, z + .34) for x, z in P[4:-4]]; led = _panelmat('fb_ledge', S.paintwood('fb_l0', '#24606f', 'u', 0, .5, 63, tint=0), [], 63); y2, y3 = 1.36, 1.78
     for (xa, za), (xb, zb) in zip(L, L[1:]): b.quad((xa, y2, za), (xb, y2, zb), (xb, y3, zb), (xa, y3, za), led, .5); b.quad((xa, y2, za - .36), (xb, y2, zb - .36), (xb, y2, zb), (xa, y2, za), led, .5); b.quad((xb, y3, 0), (xa, y3, 0), (xa, y3, za), (xb, y3, zb), led)
@@ -832,15 +863,14 @@ def pallet_pile(b, x, y, n, z=0.0, L=1.2, D=.8, seed=0, top=True):
 def pallet_stack_ramp():
     """Planks up a stack of pallets, then two stacks with a plywood sheet: 1.03 m high."""
     b = B('pallet_stack_ramp', 234); Hp = 7 * .144; t = .018; H = Hp + t; r = b.r; x0 = -2.6; xa = .20; ang = math.degrees(math.atan2(H - .004, xa - x0)); ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang)); Lp = (xa - x0) / ca
-    for y in (-.44, .38): pallet_pile(b, .82, y, 7, seed=int(9 + y * 10), top=False); pallet_pile(b, 2.04, y, 7, seed=int(19 + y * 10), top=False); pallet_pile(b, -.52, y, 4, seed=int(29 + y * 10), top=False)
-    b.box(.20, 2.66, -.86, .80, Hp, H, ply('ps_top', '#c79d68', 71), 'u'); m = [M.plank, M.pine, M.plank, M.plank, M.pine]
+    for y in (-.83, 0, .83): pallet_pile(b, .82, y, 7, seed=int(9 + y * 10), top=False); pallet_pile(b, 2.04, y, 7, seed=int(19 + y * 10), top=False); pallet_pile(b, -.52, y, 3, seed=int(29 + y * 10), top=False)
+    b.box(.20, 2.66, -1.25, 1.25, Hp, H, ply('ps_top', '#c79d68', 71), 'u'); m = [M.plank, M.pine, M.plank, M.plank, M.pine, M.plank, M.pine, M.plank]
     with b.at(x0, 0, 0, ry=-ang):
-        for i, y in enumerate((-.74, -.445, -.15, .145, .44)): d = 0 if i == 2 else r.uniform(-.0, .16); b.bevbox(-.012 - d * .3, Lp + (0 if i == 2 else r.uniform(-.02, .0)), y, y + .285, -.040, 0 if i in (2,) else -r.uniform(.0, .006), m[i], .006)
-        for u in (.9, 1.9): b.box(u, u + .09, -.76, .74, -.085, -.040, M.pine_v)
-    b.box(xa - .30, xa + .02, -.80, .76, Hp - .09, Hp - .05, M.pine)
-    drum(b, -.55, 1.45, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41), rot=20)
-    with b.at(1.55, 1.12, 0, rx=-0): pass
-    with b.at(1.3, 1.62, .02, rx=74): pallet(b, 0, .4, 0)
+        for i, y in enumerate(-1.235 + .306 * np.arange(8)): d = 0 if i == 4 else r.uniform(-.0, .16); b.bevbox(-.012 - d * .3, Lp + (0 if i == 4 else r.uniform(-.02, .0)), y, y + .294, -.040, 0 if i in (4,) else -r.uniform(.0, .006), m[i], .006)
+        for u in (.9, 1.9): b.box(u, u + .09, -1.2, 1.18, -.085, -.040, M.pine_v)
+    b.box(xa - .12, xa - .02, -1.2, 1.2, Hp - .13, Hp - .075, M.pine); b.box(-.50, -.40, -1.18, 1.18, .432, .715, M.plank)
+    drum(b, -.55, 1.85, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41), rot=20)
+    with b.at(1.3, 2.05, .02, rx=74): pallet(b, 0, .4, 0)
     return ride(b, [(x0, 0), (xa, H), (2.66, H)], 'wood')
 
 
@@ -885,6 +915,8 @@ def barge_deck_20():
     for x in (-8.7, -4.4, -.6, 3.4, 6.6, 9.2): fender(b, x + r.uniform(-.15, .15), y0 - .05, .62 + r.uniform(-.05, .05), .40, .24, .30)
     b.box(-xs, xs, y1 - .06, y1, D, D + .12, st, 'u'); rail(b, -9.8, 9.8, y1 - .10, D, M.white, 1.0, 1.96, toe=False)
     for x in (-9.3, 9.3): bollard(b, x, 1.75, D, kind='bitts', m=M.black); bollard(b, x, 4.6, D, kind='bitts', m=M.black)
+    nl = Art(2.6, .56, 180); nl.text('MAVNA 07', 1.3, .30, .56, '#ece7da', 'BarlowCondensed-700', spacing=.03); b.quad((-xs - .012, 3.35, .72), (-xs - .012, .75, .72), (-xs - .012, .75, 1.28), (-xs - .012, 3.35, 1.28), _emb('bg_name', '#33566b', nl), .5)
+    with b.at(-xs, 0, 0, rot=-90): [fender(b, x, -.05, .60, .40, .24, .30) for x in (.72, -3.95)]; [eyebolt(b, x, -.02, 1.18, .09) for x in (-.05, -4.7)]; b.box(-5.38, 1.26, -.05, 0, D - .10, D - .005, hazard('l_hz1', seed=1), 'b')
     coil(b, -8.35, 1.75, D, .44, m=M.rope_b); cable(b, (-9.3, 1.75, D + .35), (-8.75, 1.75, D + .12), .03, M.rope_b, .08, 5)
     for x0, x1, m in ((-6.9, -3.9, M.green), (-3.3, -.3, M.green)):                # hatches
         b.box(x0, x1, 2.2, 4.7, D, D + .34, st, 'u'); b.bevbox(x0 - .06, x1 + .06, 2.14, 4.76, D + .34, D + .43, m, .02); [b.box(x0 - .06 + (x1 - x0 + .12) * t - .02, x0 - .06 + (x1 - x0 + .12) * t + .02, 2.13, 4.77, D + .43, D + .455, m, 'u') for t in (.25, .5, .75)]; [b.box(x, x + .10, 2.09, 2.15, D + .12, D + .30, M.steel) for x in (x0 + .5, x1 - .6)]
@@ -1106,7 +1138,8 @@ def quay(b, seed, holes, marks, drops, patch=()):
     ed = paint('l_edge', '#d9a521', .85, 131, 0, side='u', age=.7); b.quad((j, -.006, -.12), (6 - j, -.006, -.12), (6 - j, -.006, 0), (j, -.006, 0), ed, .5); b.quad((j, -.006, .003), (6 - j, -.006, .003), (6 - j, .13, .003), (j, .13, .003), ed, .5); b.quad((j, 0, -.12), (6 - j, 0, -.12), (6 - j, -.006, -.12), (j, -.006, -.12), ed)
     for x0, x1 in ((0, j), (6 - j, 6)): b.quad((x0, y + .05, -3.5), (x1, y + .05, -3.5), (x1, y + .05, -.02), (x0, y + .05, -.02), M.dark); b.quad((x0, .0, -.02), (x1, 0, -.02), (x1, 1.0, -.02), (x0, 1.0, -.02), M.dark)
     for x, f in ((j, True), (6 - j, False)): b.face([(x, y, -3.5), (x, y + .05, -3.5), (x, y + .05, zc), (x, y, zc)], wall, None, .5, flip=f); b.face([(x, 0, zc), (x, .1, zc), (x, .1, 0), (x, 0, 0)], cap, None, .5, flip=f)
-    b.extras.update(kind='quay', w=6.0, water=-3.0); return wall
+    b.quad((j, 1.0, -3.5), (j, y + .05, -3.5), (j, y + .05, -.02), (j, 1.0, -.02), wall, .5)                                                # left end, seen where a row of segments begins
+    b.extras.update(kind='quay', water=-3.0); return wall
 
 
 def eyebolt(b, x, y, z, R=.10):
@@ -1206,14 +1239,36 @@ def stork(b, x, y, z, s=1.0, rot=0):
     with b.at(x, y, z, rot=rot, scale=s): b.tube([(-.42, 0, .50), (-.24, 0, .56), (0, 0, .60), (.17, 0, .66), (.24, 0, .78), (.25, 0, .92), (.31, 0, 1.0), (.36, 0, 1.0)], [.02, .09, .135, .10, .055, .04, .05, .015], w, 8); b.tube([(.35, 0, 1.0), (.58, 0, .95)], [.018, .004], o, 5); b.tube([(-.46, -.05, .47), (-.20, -.10, .57), (.05, -.12, .62)], [.012, .055, .02], k, 6); b.tube([(-.46, .05, .47), (-.20, .10, .57), (.05, .12, .62)], [.012, .055, .02], k, 6); [b.tube([(.02, sy * .05, .50), (.0, sy * .05, .26), (.03, sy * .05, 0)], .011, o, 4) for sy in (-1, 1)]
 
 
+def standout(b, x, y0, y1, z0, z1, art, name, bracket=True, age=.4):
+    """Sign plate at right angles to a front (y0 < y1 <= 0): the upright camera reads it from the left."""
+    b.box(x - .02, x + .02, y0, y1, z0, z1, M.black, 'fbut'); b.quad((x - .022, y1, z0), (x - .022, y0, z0), (x - .022, y0, z1), (x - .022, y1, z1), S.printed(name, art.lin(), age), .5)
+    if bracket: b.tube([(x, 0, z1 + .10), (x, y0 - .06, z1 + .10)], .022, M.black, 6, caps=True); b.tube([(x, 0, z1 + .55), (x, (y0 + y1) / 2, z1 + .10)], .012, M.black, 4); [b.box(x - .008, x + .008, y - .012, y + .012, z1, z1 + .10, M.black) for y in (y0 + .08, y1 - .08)]; b.box(x - .04, x + .04, -.02, 0, z1 + .02, z1 + .62, M.black, 'b')
+
+
+def gear_ad():
+    """Old painted advert of the boiler shop on its brick side wall."""
+    a = Art(2.30, 3.9, 130, '#28594f', ss=2); c, y = '#efe2c0', '#e2a63a'; a.rect(.05, .05, 2.25, 3.85, c, .03); a.rect(.09, .09, 2.21, 3.81, '#28594f', .02); a.rect(.13, .13, 2.17, .62, c); a.text('1931\u2019DEN BERİ', 1.15, .375, .34, '#28594f', 'BarlowCondensed-700', max_width=1.9)
+    a.text('KAZAN', 1.15, 3.42, .62, c, 'BarlowCondensed-800i', spacing=.04, max_width=1.95); a.text('ATÖLYESİ', 1.15, 2.98, .36, y, 'BarlowCondensed-700', spacing=.05, max_width=1.95); a.line([(.25, 2.76), (2.05, 2.76)], .025, c)
+    cx, cy = 1.15, 1.72
+    for i in range(14): t = i * math.pi / 7; a.poly([(cx + r_ * math.cos(t + d), cy + r_ * math.sin(t + d)) for r_, d in ((.80, -.14), (.95, -.09), (.95, .09), (.80, .14))], c)
+    a.disc(cx, cy, .82, c); a.disc(cx, cy, .62, '#28594f'); a.poly(curve([(cx, cy + .52), (cx + .16, cy + .22), (cx + .36, cy + .02), (cx + .30, cy - .32), (cx, cy - .48), (cx - .30, cy - .32), (cx - .34, cy + .0), (cx - .20, cy + .16), (cx - .10, cy + .08)], 8, True), y); a.poly(curve([(cx + .02, cy + .14), (cx + .16, cy - .10), (cx + .12, cy - .34), (cx - .06, cy - .40), (cx - .18, cy - .22), (cx - .08, cy - .06)], 8, True), c); return a.lin()
+
+
 def warehouse_a():
     """Old boiler shop: brick hall with four saw teeth (glazing faces left), arched steel windows, sliding gate, chimney with a stork's nest."""
     b = B('warehouse_a', 301); W, D, E, T_, bay = 16.0, 9.0, 5.85, 8.0, 4.0; r = b.r; low = 6.2; n, n2 = Art(2.9, .8, 120), Art(3.2, .8, 120); n.text('KAZAN', 1.45, .40, .80, '#e9e2d2', 'BarlowCondensed-700', spacing=.10); n2.text('ATÖLYESİ', 1.6, .40, .80, '#e9e2d2', 'BarlowCondensed-700', spacing=.05, max_width=3.1); g = _tag('RÜZGÂR BİZDEN', 'wa', 3.3, .95, ('#ffe27a', '#ff9d3d', '#e0523a')); gate_n = Art(1.0, 1.0, 120); gate_n.text('3', .5, .5, 1.0, '#e9e2d2', 'BarlowCondensed-700')
     dr = [(x, z, L, w, .75) for x, z, L, w in [(4.45, 5.6, 3.2, .10), (8.45, 5.6, 2.6, .10), (12.45, 5.6, 3.0, .12), (.9, 1.32, .8, .05), (2.9, 1.32, .7, .05), (9.0, 1.32, .8, .05), (13.4, 1.32, .8, .06), (15.0, 1.32, .7, .05), (5.3, 4.2, .9, .04)]]
-    br = over(S.brick('wa_br', '#9d5a40', '#73402f', '#a59681', dirt=.7, seed=302), 'wa_brick', [(n.lin(), 'f', 4.75, 7.65, 4.62, 5.42), (n2.lin(), 'f', 8.62, 11.68, 4.62, 5.42), (g, 'f', 12.35, 15.65, .20, 1.15)], cracks=.4, drops=dr, moss=.30, seed=302, stain='#4d3d30'); side = over(S.brick('wa_brs', '#9d5a40', '#73402f', '#a59681', dirt=.8, seed=303), 'wa_bricks', cracks=.5, moss=.35, seed=303); ub = uvbrick('wa_ub', '#8f4b35', '#643325', seed=304); st = S.stone('wa_st', 'smooth', ('#a39c8c', '#bdb5a2'), seed=305, dirt=.7); base = S.stone('wa_base', 'ashlar', ('#938c7e', '#7f796d', '#a29a8a'), size=.66, course=.34, seed=306, moss=.2, dirt=.8); steel = paint('wa_steel', '#4d6a5f', .75, 307, 0, side='u', age=.7); gl = panes('wa_gl', 4, 6, 308, .10, .08); gl2 = panes('wa_gl2', 8, 3, 309, .05, .04, .8); gate = paint('wa_gate', '#476b7c', .95, 310, 0, [(gate_n.lin(), 'f', 5.05, 6.05, 1.9, 2.9)], drops=[(x, 3.7, 1.2, .04, .7) for x in (4.6, 5.4, 6.2, 6.9)], side='f', plates=1.25, low=.5, age=.8)
+    br = over(S.brick('wa_br', '#9d5a40', '#73402f', '#a59681', dirt=.7, seed=302), 'wa_brick', [(n.lin(), 'f', 4.75, 7.65, 4.62, 5.42), (n2.lin(), 'f', 8.62, 11.68, 4.62, 5.42), (g, 'f', 12.35, 15.65, .20, 1.15)], cracks=.4, drops=dr, moss=.30, seed=302, stain='#4d3d30'); side = over(S.brick('wa_brs', '#9d5a40', '#73402f', '#a59681', dirt=.8, seed=303), 'wa_bricks', [(gear_ad(), 'l', -5.66, -3.36, 1.13, 5.08)], cracks=.5, moss=.35, seed=303); ub = uvbrick('wa_ub', '#8f4b35', '#643325', seed=304); st = S.stone('wa_st', 'smooth', ('#a39c8c', '#bdb5a2'), seed=305, dirt=.7); base = S.stone('wa_base', 'ashlar', ('#938c7e', '#7f796d', '#a29a8a'), size=.66, course=.34, seed=306, moss=.2, dirt=.8); steel = paint('wa_steel', '#4d6a5f', .75, 307, 0, side='u', age=.7); gl = panes('wa_gl', 4, 6, 308, .10, .08); gl2 = panes('wa_gl2', 8, 3, 309, .05, .04, .8); gate = paint('wa_gate', '#476b7c', .95, 310, 0, [(gate_n.lin(), 'f', 5.05, 6.05, 1.9, 2.9)], drops=[(x, 3.7, 1.2, .04, .7) for x in (4.6, 5.4, 6.2, 6.9)], side='f', plates=1.25, low=.5, age=.8)
     win = [(xa, xa + 2.3, 1.35, 4.25, .42) for xa in (.85, 8.85, 12.85)]; go = (5.35, 7.55, 0, 3.55); top = []
     for i in range(4): top += [(i * bay, T_), ((i + 1) * bay, low)]
-    b.wall(0, W, 0, E, 0, win + [go], br, .34, br, [(0, E)] + top + [(W, E)]); b.quad((0, -.06, -4), (W, -.06, -4), (W, -.06, 0), (0, -.06, 0), base, .5); b.quad((0, -.06, -4), (0, -.06, 0), (0, D, 0), (0, D, -4), base, .5); b.quad((0, D, 0), (0, 0, 0), (0, 0, E), (0, D, E), side, .5)
+    b.wall(0, W, 0, E, 0, win + [go], br, .34, br, [(0, E)] + top + [(W, E)]); b.quad((0, -.06, -4), (W, -.06, -4), (W, -.06, 0), (0, -.06, 0), base, .5); b.quad((0, -.06, -4), (0, -.06, 0), (0, D, 0), (0, D, -4), base, .5); 
+    with b.at(0, D, 0, rot=-90):                                              # left side: two real windows, the old advert between them, plinth, lamp, steam pipe
+        sw = [(.42, 2.42, 1.35, 4.35, .38), (6.52, 8.36, 1.35, 4.35, .34)]; b.wall(0, D, 0, E, 0, sw, side, .34, side)
+        for (xa, xb, za, zb, rise), g_ in zip(sw, (gl, gl)): archring(b, xa, xb, zb - rise, rise, 0, ub); b.bevbox(xa - .12, xb + .12, -.12, .34, za - .13, za, st, .02, 'b'); factory_window(b, xa, xb, za, zb, rise, .22, g_, steel)
+        b.prism([(0, 0), (0, .56), (-.10, .46), (-.10, 0)], 0, D, base, axis='x', smooth=0); lampion(b, 4.52, -.02, 5.32, .7)
+        b.box(3.30, 3.36, -.05, 0, 1.12, 5.10, st, 'b'); b.box(5.66, 5.72, -.05, 0, 1.12, 5.10, st, 'b'); b.box(3.26, 5.76, -.09, 0, 5.08, 5.18, st, 'b'); b.box(3.26, 5.76, -.09, 0, 1.04, 1.13, st, 'b')
+        pz = S.cloth('l_lag', '#cfc8b6', '#b9b19d', 'stripe', 6, 3); b.tube(sm([(2.78, .1, 4.9), (2.78, -.26, 4.9), (2.78, -.26, 4.6), (2.78, -.26, .75), (2.78, .1, .75)], 3), .10, pz, 9); [b.box(2.65, 2.91, -.30, 0, z, z + .05, M.steel, 'b') for z in (1.3, 2.6, 3.9)]
+        b.tube([(6.18, -.05, .1), (6.18, -.05, 5.4)], .03, M.gal, 6); b.box(6.0, 6.36, -.16, 0, 1.45, 1.95, M.grey, 'b')
     for x0, x1 in ((0, go[0] - .15), (go[1] + .15, W)): b.prism([(0, 0), (0, .56), (-.10, .46), (-.10, 0)], x0, x1, base, axis='x', smooth=0)
     for i in range(5): xc = min(max(i * bay, .28), W - .28); b.box(xc - .28, xc + .28, -.14, 0, .5, E - .28, br, 'btu'); b.box(xc - .32, xc + .32, -.19, 0, E - .28, E - .16, st, 'b'); b.box(xc - .34, xc + .34, -.17, 0, .46, .56, st, 'b')
     b.box(-.09, W, -.09, 0, E - .16, E - .02, br, 'br'); b.box(-.13, W + .04, -.13, 0, E - .02, E + .08, st, 'b'); [b.box(x, x + .11, -.085, 0, E - .32, E - .16, br, 'bt') for x in np.arange(.72, W - .6, .23) if all(abs(x + .055 - k * bay) > .40 for k in range(5))]
@@ -1239,6 +1294,7 @@ def warehouse_a():
     ibeam(b, (7.15, .1, 4.36), (7.15, -1.75, 4.36), .24, .13, M.yellow); b.box(7.04, 7.26, -1.45, -1.15, 4.02, 4.24, M.yellow); b.tube([(7.15, -1.30, 4.02), (7.15, -1.30, 3.18)], .012, M.steel, 5); b.tube([(7.22, -1.30, 4.02), (7.23, -1.33, 2.6), (7.27, -1.30, 2.5), (7.30, -1.27, 2.62), (7.27, -1.3, 4.02)], .007, M.steel, 4); hook(b, 7.15, -1.30, 3.18, .7)
     for i in (1, 2, 3): downpipe(b, i * bay + .45, 0, 5.36, .1)
     lampion(b, 5.0, -.02, 4.30); lampion(b, 11.95 - .5, -.02, 4.30); b.box(7.72, 8.28, -.30, -.14, 1.10, 1.80, M.red, 'b'); f_ = Art(.5, .64, 220, '#c5372b'); f_.text('YANGIN', .25, .50, .15, '#f1ede2', 'BarlowCondensed-700'); f_.disc(.25, .23, .16, '#f1ede2'); f_.disc(.25, .23, .11, '#c5372b'); f_.disc(.25, .23, .05, '#f1ede2'); b.quad((7.75, -.302, 1.13), (8.25, -.302, 1.13), (8.25, -.302, 1.77), (7.75, -.302, 1.77), S.printed('wa_fire', f_.lin(), .5))
+    hs_ = Art(1.0, .72, 200, '#28594f'); hs_.rect(.03, .03, .97, .69, '#efe2c0', .04); hs_.rect(.055, .055, .945, .665, '#28594f', .03); hs_.text('KAZAN', .5, .44, .34, '#efe2c0', 'BarlowCondensed-800i', max_width=.8); hs_.text('ATÖLYESİ', .5, .18, .17, '#e2a63a', 'BarlowCondensed-700', max_width=.8); standout(b, .28, -1.30, -.30, 3.35, 4.07, hs_, 'wa_hang')
     # propeller, gas bottles, drums before the wall
     br_ = S.metal('l_bronze', '#b98a48', .12, 21, gloss=.32)
     with b.at(11.25, -.52, .80, rot=8, rx=74): propeller(b, 0, 0, 0, .84, br_, 4, 45)
@@ -1285,6 +1341,29 @@ def rollerdoor(name, color, seed, marks=(), rust=.5):
     return Mat(name, f, avg=m.avg, rough=.5, spec=.45)
 
 
+def whale():
+    """Own design for the shed's left end: a whale leaps out of the strait, a rider jumps over it. 6.6 × 4.1 m, transparent around."""
+    a = Art(6.6, 4.1, 115, ss=2); ink, w_ = '#16283d', '#f4efe2'; a.disc(4.35, 2.35, 1.62, '#ffd27a'); a.disc(4.35, 2.35, 1.42, '#ff9a5c')
+    for i in range(5): y = 1.05 + i * .24; hw = math.sqrt(max(0, 1.42 ** 2 - (y - 2.35) ** 2)); a.line([(4.35 - hw, y), (4.35 + hw, y)], .075 - .012 * i, '#ffd27a')
+    top = [(.95, 1.52), (1.75, 1.62), (2.75, 2.12), (3.85, 2.68), (4.85, 2.80), (5.62, 2.50), (6.02, 1.98)]; bot = [(5.78, 1.72), (5.05, 1.42), (4.10, 1.02), (3.05, .72), (1.95, .98), (1.10, 1.32)]; body = curve(top + bot, 12, True); c0 = np.array([3.6, 1.75])
+    fl = curve([(1.12, 1.42), (.66, 1.62), (.42, 2.10), (.30, 2.62), (.72, 2.42), (.98, 2.06), (1.28, 1.96), (1.70, 2.12), (1.98, 1.98), (1.62, 1.70)], 8, True)
+    for e, col in ((.075, ink), (0, '#245a83')):
+        for P in (fl, body): q = np.array(P); d = np.roll(q, -1, 0) - np.roll(q, 1, 0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; n_ = np.column_stack([d[:, 1], -d[:, 0]]) * (1 if np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]) > 0 else -1); a.poly([tuple(v) for v in q + n_ * e], col)
+    be = curve([(5.98, 1.96), (5.3, 1.86), (4.5, 1.60), (3.6, 1.20), (2.7, 1.02), (1.95, 1.02)], 10); a.poly(be + curve([(1.95, .98), (3.05, .74), (4.10, 1.04), (5.05, 1.44), (5.78, 1.74)], 10), w_)
+    for k in range(1, 5): f = k / 5; lo_ = curve([(2.4, .90), (3.05, .74), (4.10, 1.04), (5.05, 1.44), (5.74, 1.74)], 10); up_ = curve([(2.4, 1.0), (3.6, 1.20), (4.5, 1.60), (5.3, 1.86), (5.94, 1.95)], 10); m_ = min(len(lo_), len(up_)); a.line([(lo_[i][0] * (1 - f) + up_[i][0] * f, lo_[i][1] * (1 - f) + up_[i][1] * f) for i in range(4, m_ - 3)], .020, '#9fb7c4')
+    a.line(curve([(1.9, 1.66), (2.9, 2.08), (3.9, 2.52), (4.8, 2.62)], 10), .05, '#4f93b8'); a.disc(5.02, 2.02, .105, w_); a.disc(5.04, 2.02, .075, ink); a.disc(5.07, 2.05, .025, w_)
+    fin = curve([(4.35, 1.50), (4.10, 1.02), (3.62, .52), (3.42, .42), (3.52, .92), (3.86, 1.36)], 8, True); a.poly([(x + (.04 if x > 3.8 else -.05), y - .03) for x, y in fin], ink); a.poly(fin, '#1b4566')
+    for dx, h_ in ((-.24, .50), (0, .74), (.24, .50)): a.line(curve([(4.62, 2.86), (4.62 + dx * .3, 2.86 + h_ * .7), (4.62 + dx * 1.3, 2.86 + h_), (4.62 + dx * 2.2, 2.86 + h_ * .72)], 8), .065, w_)
+    for x, y, r_ in ((2.0, 2.55, .05), (2.45, 2.85, .035), (1.55, 2.9, .04), (5.9, 3.1, .045), (6.15, 2.7, .03)): a.disc(x, y, r_, w_)
+    # rider over its back
+    wx, wy, r_ = 2.55, 2.72, .27; wb = (wx + .66, wy + .30); g = lambda pts, w: (a.line(pts, w, ink))
+    for x, y in ((wx, wy), wb): a.ring(x, y, r_ + .035, .075, ink); a.ring(x, y, r_ - .06, .018, w_); a.disc(x, y, .045, ink)
+    bb = (wx + .30, wy + .04); se = (wx + .14, wy + .42); hd = (wx + .52, wy + .60); g([(wx, wy), bb, hd, se, bb], .045); g([(wx, wy), se], .035); g([wb, hd, (hd[0] - .04, hd[1] + .10)], .05); g([bb, (bb[0] + .10, bb[1] - .02)], .06)
+    hip, sh, hn = (wx - .02, wy + .62), (wx + .28, wy + .98), (hd[0] - .02, hd[1] + .10); g([hip, sh], .17); a.line([hip, sh], .10, '#e0513a'); g([sh, (wx + .52, wy + .86), hn], .085); g([hip, (wx + .30, wy + .50), (bb[0] + .06, bb[1] + .02)], .11); a.disc(wx + .42, wy + 1.16, .135, ink); a.disc(wx + .43, wy + 1.17, .095, '#ffcf4a'); a.line([(wx + .44, wy + 1.13), (wx + .56, wy + 1.15)], .045, ink)
+    for y, amp, ph, c, f_ in ((.62, .10, .2, '#4fb0cf', w_), (.40, .10, 2.2, '#2a7aad', '#8fd4e8'), (.17, .07, 4.1, '#1b4a7c', '#4b9fcb')): q = [(x, y + amp * math.sin(x * 2.5 + ph) + .03 * math.sin(x * 6 + ph)) for x in np.linspace(.0, 6.6, 160)]; a.poly([(x, z + .045) for x, z in q] + [(6.6, 0), (0, 0)], ink); a.poly(q + [(6.6, 0), (0, 0)], c); a.line([(x, z - .06) for x, z in q[2:-2]], .035, f_)
+    emblem(a, 'marti', .95, 3.45, .30, w_); emblem(a, 'marti', 1.75, 3.75, .19, w_); return a.lin()
+
+
 def warehouse_b():
     """Corrugated harbour shed: gable front with canopy, three roller doors (one half open), roof with skylights and vents. Walls take the paint."""
     b = B('warehouse_b', 321); W, D, E, R_ = 18.0, 11.0, 6.3, 7.9; r = b.r; a = Art(18, 7.9, 60); wv = curve([(-.5, 5.35), (2, 5.75), (4.6, 5.20), (7.2, 5.70), (10, 5.25), (12.8, 5.75), (15.6, 5.25), (18.5, 5.7)], 10)
@@ -1292,7 +1371,7 @@ def warehouse_b():
     t = Art(6.0, 1.5, 90); t.text('DEPO 2', 3.0, .72, 1.45, '#f4f0e6', 'BarlowCondensed-800i', spacing=.10); N = [Art(1.0, 1.4, 110) for _ in range(3)]; [q.text(str(i + 1), .5, .68, 1.45, '#f4f0e6', 'BarlowCondensed-800i') for i, q in enumerate(N)]
     xd = [(1.7, 5.3), (7.2, 10.8), (12.7, 16.3)]; hd = 4.2; nx = [.78, 6.28, 11.78]; marks = [(a.lin(), 'f', 0, 18, 0, 7.9, 2.0), (t.lin(), 'f', 6.0, 12.0, 6.02, 7.52)] + [(q.lin(), 'f', x - .42, x + .42, 2.5, 3.68) for q, x in zip(N, nx)]
     dr = [(x, z, L, w, .8) for x, z, L, w in zip(r.uniform(.3, 17.7, 26), r.choice([4.95, 6.2, 5.6], 26), r.uniform(.4, 1.6, 26), r.uniform(.02, .06, 26))]
-    wall = clad(paint('wb_wall', WHITE, .5, 322, 1.0, marks, [(5.9, .9, .3, .3, .06), (11.5, .7, .4, .3, .05), (17.0, 1.0, .3, .4, .06)], dr, 'f', low=1.0, age=.8, grain=.4), 'wb_wall2', .25, .034, 'x', screws=1.45); side = clad(paint('wb_side', WHITE, .6, 323, 1.0, (), (), [(y, 6.1, 1.3, .05, .8) for y in (1.2, 4.4, 7.0, 9.3)], 'l', low=1.0, age=.9, grain=.4), 'wb_side2', .25, .034, 'y', screws=1.45); roof = clad(paint('wb_roof', '#b0b1ab', .8, 324, 0, side='t', age=.9, grain=.35), 'wb_roof2', .25, .03, 'y'); trim = paint('wb_trim', '#2b3d4a', .5, 325, 0, side='u', age=.6); conc = over(S.concrete('wb_c', '#a39e93', stain=.8, seed=326), 'wb_c1', cracks=.6, tyres=0, moss=.2, seed=326)
+    wall = clad(paint('wb_wall', WHITE, .5, 322, 1.0, marks, [(5.9, .9, .3, .3, .06), (11.5, .7, .4, .3, .05), (17.0, 1.0, .3, .4, .06)], dr, 'f', low=1.0, age=.8, grain=.4), 'wb_wall2', .25, .034, 'x', screws=1.45); side = clad(paint('wb_side', WHITE, .6, 323, 1.0, [(whale(), 'l', -10.72, -4.12, .72, 4.82)], (), [(y, 6.1, 1.3, .05, .8) for y in (1.2, 4.4, 7.0, 9.3)], 'l', low=1.0, age=.9, grain=.4), 'wb_side2', .25, .034, 'y', screws=1.45); roof = clad(paint('wb_roof', '#b0b1ab', .8, 324, 0, side='t', age=.9, grain=.35), 'wb_roof2', .25, .03, 'y'); trim = paint('wb_trim', '#2b3d4a', .5, 325, 0, side='u', age=.6); conc = over(S.concrete('wb_c', '#a39e93', stain=.8, seed=326), 'wb_c1', cracks=.6, tyres=0, moss=.2, seed=326)
     hz = hazard('l_hz1', seed=1); poly_ = S.flat('wb_poly', '#c9cdb4', .3, vary=.15, spec=.6, dirt=.6)
     # walls on a concrete plinth; front with door openings and a flat gable
     p0 = .55; holes = [(x0, x1, 0, hd) for x0, x1 in xd]; b.wall(0, W, p0, E, 0, [(x0, x1, p0 - .01, hd) for x0, x1 in xd] + [(6.62, 7.0, 9.0, 9.1)][:0], wall, .12, trim, [(0, E), (W / 2, R_), (W, E)]); b.quad((0, D, p0), (0, 0, p0), (0, 0, E), (0, D, E), side, .5)
@@ -1328,6 +1407,13 @@ def warehouse_b():
     for x, sd in ((.9, 2), (17.6, 3), (6.9, 5)): weeds(b, x, -.10, 0, 10, .30, sd)
     # ladder on the left side wall
     with b.at(0, 3.2, 0, rot=-90): ladder(b, 0, 0, .6, E + 1.0, M.yellow, .44, cage=True)
+    wg = panes('wb_gl', 6, 2, 329, .06, .05, .7)
+    with b.at(0, D, 0, rot=-90):                                              # left end: high windows over the mural, staff door with steps, meter, vent, conduits
+        for xa in (.45, 2.75, 5.05): xb, za, zb = xa + 1.95, 5.08, 5.92; b.quad((xa, -.03, za), (xb, -.03, za), (xb, -.03, zb), (xa, -.03, zb), wg); b.box(xa - .06, xa, -.09, 0, za - .06, zb + .06, trim, 'b'); b.box(xb, xb + .06, -.09, 0, za - .06, zb + .06, trim, 'b'); b.box(xa - .10, xb + .10, -.14, 0, zb, zb + .07, trim, 'b'); b.box(xa - .06, xb + .06, -.11, 0, za - .07, za, trim, 'b'); [b.box(xa + 1.95 * i / 6 - .018, xa + 1.95 * i / 6 + .018, -.055, -.03, za, zb, trim, 'btu') for i in range(1, 6)]; b.box(xa, xb, -.055, -.03, (za + zb) / 2 - .018, (za + zb) / 2 + .018, trim, 'b')
+        xa, xb, z0 = 8.95, 9.90, .55; db = paint('wb_door', '#2f6d86', .6, 330, 0, side='u', age=.8); b.box(xa, xb, -.05, 0, z0, z0 + 2.12, db, 'b'); [b.box(x, x + .08, -.10, 0, z0, z0 + 2.20, trim, 'b') for x in (xa - .08, xb)]; b.box(xa - .16, xb + .16, -.62, 0, z0 + 2.34, z0 + 2.40, trim); b.box(xa - .08, xb + .08, -.10, 0, z0 + 2.12, z0 + 2.20, trim, 'b'); b.box(xa + .16, xb - .16, -.062, -.05, z0 + 1.15, z0 + 1.85, M.black, 'b'); b.quad((xa + .20, -.064, z0 + 1.19), (xb - .20, -.064, z0 + 1.19), (xb - .20, -.064, z0 + 1.81), (xa + .20, -.064, z0 + 1.81), cabglass()); b.tube([(xb - .12, -.05, z0 + 1.0), (xb - .12, -.11, z0 + 1.0), (xb - .24, -.11, z0 + 1.0)], .014, M.steel, 5)
+        b.box(xa - .25, xb + .25, -1.05, -.06, 0, z0, conc, 'blr' + 'u'); [b.box(xb + .25, xb + .25 + .28 * (3 - i), -1.05, -.06, 0, z0 * i / 3, conc, 'bru') for i in (1, 2)] ; [b.tube([(x, -1.0, z0), (x, -1.0, z0 + .95)], .02, M.yellow, 6) for x in (xa - .2, xb + .2)]; b.tube([(xa - .2, -1.0, z0 + .95), (xb + .2, -1.0, z0 + .95)], .02, M.yellow, 6, caps=True); b.tube([(xa - .2, -1.0, z0 + .5), (xb + .2, -1.0, z0 + .5)], .014, M.yellow, 5)
+        lampion(b, (xa + xb) / 2, -.02, 3.62, .6, M.steel); b.box(10.30, 10.70, -.18, 0, 1.6, 2.2, M.grey, 'b'); b.tube([(10.5, -.08, 2.2), (10.5, -.08, 5.9)], .022, M.gal, 5); louver(b, 8.55, 5.35, .34, 0, trim, trim); b.box(0, D, -.05, 0, .52, .60, trim, 'bu')
+    hs_ = Art(1.15, .80, 200, '#2b3d4a'); hs_.rect(.03, .03, 1.12, .77, '#efeae0', .04); hs_.rect(.055, .055, 1.095, .745, '#2b3d4a', .03); hs_.text('DEPO 2', .575, .47, .40, '#ffcf4a', 'BarlowCondensed-800i', max_width=.95); hs_.text('YÜKLEME', .575, .18, .19, '#efeae0', 'BarlowCondensed-700', max_width=.95); standout(b, .30, -1.45, -.30, 5.30, 6.10, hs_, 'wb_hang')
     b.extras.update(kind='large', door=9.0, floors=1); return b
 
 
@@ -1359,13 +1445,29 @@ def signalflags(b, p, q, n=10, w=.42, h=.34, seed=0, sag=.25):
         for i in range(n): a, c, k = pal[(i * 3 + seed) % len(pal)]; m = S.cloth(f'l_flag{(i * 3 + seed) % len(pal)}', a, c, k, 2 if k != 'stripe' else 3, 5); t0 = (i + .5) / n; u, v = at(t0 - w / 2 / L), at(t0 + w / 2 / L); d = np.array([0, .03 * (-1) ** i, -h]); b.face([u + d, v + d * np.array((1, -1, 1)), v, u], m, [(0, 0), (1, 0), (1, 1), (0, 1)]); o = np.cross(q - p, (0, 0, 1)); o = -o / max(1e-6, np.linalg.norm(o)) * .005; b.face([u + d + o, u + o, v + o, v + d * np.array((1, -1, 1)) + o], m, [(0, 0), (0, 1), (1, 1), (1, 0)])
 
 
+def rose():
+    """Painted compass rose with waves for the side wall of the office."""
+    a = Art(3.4, 2.7, 130, ss=2); bl, li, rd = '#235a86', '#8fc3da', '#d8583d'; cx, cy = 1.7, 1.45; a.ring(cx, cy, 1.18, .06, bl); a.ring(cx, cy, 1.04, .025, bl)
+    for i in range(32): t = i * math.pi / 16; a.line([(cx + 1.06 * math.cos(t), cy + 1.06 * math.sin(t)), (cx + (1.13 if i % 4 else 1.12) * math.cos(t), cy + 1.13 * math.sin(t))], .022, bl)
+    for off, R_, r_, cc in ((math.pi / 4, .74, .20, (li, '#5d9fc0')), (0, 1.0, .20, (bl, '#efe9da'))):
+        for i in range(4):
+            t = off + i * math.pi / 2; tip = (cx + R_ * math.cos(t), cy + R_ * math.sin(t))
+            for sg, c in ((1, cc[0]), (-1, cc[1])): q = (cx + r_ * math.cos(t + sg * math.pi / 4), cy + r_ * math.sin(t + sg * math.pi / 4)); a.poly([(cx, cy), q, tip], c); a.line([(cx, cy), tip, q], .014, bl)
+    a.disc(cx, cy, .10, rd); a.disc(cx, cy, .045, '#efe9da'); a.poly([(cx - .09, cy + 1.02), (cx + .09, cy + 1.02), (cx, cy + 1.24)], rd)
+    for y, x0, x1 in ((.20, .1, 3.3), (.07, .5, 2.9)): a.line([(x, y + .035 * math.sin(x * 9)) for x in np.linspace(x0, x1, 80)], .035, bl)
+    return a.lin()
+
+
 def office():
     """Harbour office: two storeys in white and sea blue, glazed look-out on the roof, signal flags, radar."""
     b = B('harbour_office', 341); k = H.Kit(341, '#f1ede3', '#f6f3ea', .5, '#2c5f86', stone=('#a9a294', '#938c7e', '#bdb5a4', '#837c6f')); W, D, z1, h = 9.2, 7.0, 3.55, 6.75; bl = S.paintwood('of_blue', '#2c638f', 'v', 0, .45, 342, tint=0); r = b.r; holes = []
     holes.append(H.door(b, 4.0, .18, 1.3, 2.55, 0, k, leaves=2, steps=1, lamp=False)); xs = (.75, 2.45, 6.1, 7.75); [holes.append(H.sash_window(b, x, 1.0, .95, 1.6, 0, k, hood='cornice', shutters=bl if i in (0, 3) else None, grille=i in (1, 2))) for i, x in enumerate(xs)]
     for i, x in enumerate((.75, 2.45, 4.17, 6.1, 7.75)): holes.append(H.sash_window(b, x, z1 + .85, .95, 1.6, 0, k, hood='cornice', shutters=bl, open_=(.1, .5, 0, .2, .7)[i], flowers=i in (1, 3)))
     b.wall(0, W, .62, h, 0, holes, k.wall, .16, k.plain); b.wall(0, W, 0, .62, 0, [q for q in holes[:1]], k.wall, .16, k.plain); b.quad((-.02, -.05, -4), (W + .02, -.05, -4), (W + .02, -.05, 0), (-.02, -.05, 0), k.stone, .5); [b.box(x0, x1, -.05, .02, 0, .62, k.stone, 'b') for x0, x1 in ((-.02, 3.86), (5.44, W + .02))]; b.cornice(0, 3.86, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim); b.cornice(5.44, W, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim)
-    with b.at(0, D, 0, rot=-90): sh = [H.sash_window(b, 4.6, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, k.wall, .16, k.plain); b.quad((0, 0, -4), (D, 0, -4), (D, 0, 0), (0, 0, 0), k.stone, .5); H.ac_unit(b, 3.0, 0, z1 + .4, k)
+    with b.at(0, D, 0, rot=-90): sh = [H.sash_window(b, 4.6, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, over(k.wall, 'of_side', [(rose(), 'l', -6.62, -3.22, .74, 3.44)], seed=345), .16, k.plain); b.quad((0, 0, -4), (D, 0, -4), (D, 0, 0), (0, 0, 0), k.stone, .5); H.ac_unit(b, 3.0, 0, z1 + .9, k)
+    with b.at(0, D, 0, rot=-90):
+        b.cornice(0, D, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim, False, False); b.cornice(0, D, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim, False, False); b.cornice(0, D, 0, .53, [(.03, 0), (.05, .02), (.05, .06), (0, .09)], k.trim, False, False); b.box(0, D, -.03, 0, 0, .53, k.stone, 'b')
+        downpipe(b, 6.35, 0, h - .55, .1, M.white, .05); b.tube([(4.25, -.02, .7), (4.25, -.02, 3.3)], .018, M.gal, 5); b.box(4.08, 4.42, -.14, 0, 1.25, 1.75, M.grey, 'b'); lampion(b, 5.05, -.02, 3.12, .6)
     b.quad((W, 0, -4), (W, D, -4), (W, D, h), (W, 0, h), k.plain, .5)
     for x in (0, W): b.box(x - .16 if x else -.03, x + .03 if x else .16, -.045, .02, .62, h, k.trim, 'bu')
     b.cornice(0, W, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim); b.cornice(0, W, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim)
@@ -1385,6 +1487,7 @@ def office():
     b.tube([(5.6, 3.0, zr), (5.6, 3.0, zr + 2.6)], .028, M.gal, 6); [b.tube([(5.6 - w_, 3.0, zr + z_), (5.6 + w_, 3.0, zr + z_)], .010, M.gal, 4) for w_, z_ in ((.35, 1.6), (.25, 2.0), (.18, 2.35))]; b.lathe([(0, 0), (.30, .10), (.36, .30), (.30, .52), (0, .66)], M.white, 14, 8.3, 2.6, zr)
     # mast with flags
     mx, my = 1.55, 1.35; b.lathe([(.075, 0), (.06, 3.2), (.035, 5.6), (.035, 5.62), (.06, 5.68), (0, 5.74)], M.white, 10, mx, my, h); b.tube([(mx - 1.15, my, h + 3.6), (mx + 1.15, my, h + 3.6)], .026, M.white, 6, caps=True); signalflags(b, (mx + 1.1, my, h + 3.6), (x0 - .45, y0 - .3, zt + .1), 6, seed=1, sag=.15); signalflags(b, (mx - 1.1, my, h + 3.6), (.25, .35, h + .75), 6, seed=4, sag=.10); signalflags(b, (mx, my, h + 5.5), (xm, 2.0, zr + 1.5), 9, seed=2, sag=.45)
+    hs_ = Art(.86, .86, 220, '#1f4e79'); hs_.rect(.025, .025, .835, .835, '#e9c35a', .05); hs_.rect(.045, .045, .815, .815, '#1f4e79', .04); an = '#f4efe2'; hs_.ring(.43, .72, .065, .03, an); hs_.line([(.43, .66), (.43, .24)], .05, an); hs_.line([(.30, .57), (.56, .57)], .04, an); hs_.line(curve([(.20, .40), (.26, .27), (.43, .20), (.60, .27), (.66, .40)], 8), .05, an); hs_.text('LİMAN', .43, .115, .13, '#e9c35a', 'BarlowCondensed-700'); standout(b, .10, -1.08, -.22, 2.55, 3.41, hs_, 'of_hang')
     lifebuoy(b, 5.92 - .22, -.10, 1.75, .30); [H.pot_plant(b, x, -.35, 0, k, 1.0, 1) for x in (3.52, 5.78)] ; b.extras = dict(kind='house', door=4.65, floors=2); return b
 
 
@@ -1569,6 +1672,8 @@ def tug():
     z0, z1, z2 = .70, 3.05, 5.35; hx0, hx1, hy = -1.9, 3.3, 1.42; b.box(hx0, hx1, -hy, hy, z0, z1, cream, 'u'); b.box(hx0 - .25, hx1 + .25, -hy - .22, hy + .22, z1, z1 + .09, och); b.box(hx0 - .20, hx1 + .20, -hy - .18, hy + .18, z1 + .09, z1 + .10, deck, 'u')
     for x in (-.35, .55, 1.45, 2.35): port(b, x, -hy, 2.20, .19, cream, gl)
     b.box(-1.45, -.80, -hy - .035, -hy, z0 + .18, z0 + 1.95, och, 'b'); port(b, -1.125, -hy - .035, 2.18, .13, och, gl); b.box(-1.02, -.96, -hy - .07, -hy - .03, 1.55, 1.60, M.steel, 'b')
+    with b.at(hx0, 0, 0, rot=-90):                                            # aft end of the house, straight in front of the upright camera
+        b.box(-.38, .38, -.035, 0, z0 + .18, z0 + 1.98, och, 'b'); [b.box(x, x + .05, -.06, 0, z0 + .12, z0 + 2.04, cream, 'b') for x in (-.43, .38)]; b.box(-.50, .50, -.18, 0, z0 + 2.04, z0 + 2.09, och); port(b, 0, -.035, 2.26, .14, och, gl); b.box(.24, .30, -.09, -.03, 1.55, 1.61, M.steel, 'b'); [port(b, x, 0, 2.20, .17, cream, gl) for x in (-.95, .95)]; lifebuoy(b, .95, -.07, 1.42, .25); b.box(-1.18, -.76, -.16, 0, 1.15, 1.72, M.red, 'b'); lampion(b, .62, -.02, 2.66, .4, M.white); [b.tube([(x, -.03, z0), (x, -.03, z1)], .022, M.gal, 5) for x in (-1.30, 1.30)]; b.box(-1.42, 1.42, -.02, 0, z0, z0 + .14, och, 'b')
     wx0, wx1, wy = .35, 3.05, 1.18; o = .14; zs, zt = z1 + 1.05, z1 + 1.95; b.box(wx0, wx1, -wy, wy, z1 + .1, zs, cream, 'bu'); b.box(wx0 - .02, wx1 + .02, -wy - .03, wy + .03, zs - .05, zs + .01, och, 'b')
     lean = lambda x, t: x + (o if x > wx1 - .01 else 0) * t
     for i in range(3): xa, xb = wx0 + (wx1 - wx0) * i / 3, wx0 + (wx1 - wx0) * (i + 1) / 3; b.quad((xa, -wy, zs), (xb, -wy, zs), (lean(xb, 1), -wy, zt), (lean(xa, 1), -wy, zt), gl)
@@ -1643,6 +1748,7 @@ def fishboat(name, seed, title, base, bands, trim, style):
         for i in range(2): xa, xb = x0 + (x1 - x0) * i / 2, x0 + (x1 - x0) * (i + 1) / 2; b.quad((xa, -w + .01, z1), (xb, -w + .01, z1), (xb, -w + .01, z2), (xa, -w + .01, z2), gl)
         b.quad((x0 + .01, w, z1), (x0 + .01, -w, z1), (x0 + .01, -w, z2), (x0 + .01, w, z2), gl); b.quad((x1 - .01, -w, z1), (x1 - .01, w, z1), (x1 - .01, w, z2), (x1 - .01, -w, z2), gl)
         for x in (x0, (x0 + x1) / 2, x1): b.box(x - .035, x + .035, -w - .012, -w + .03, z1, z2, wh, 'btu')
+        with b.at(x0, 0, 0, rot=-90): b.box(-.30, .28, -.022, 0, z0 + .06, z1 - .06, tr, 'b'); b.box(-.24, .22, -.030, -.022, z0 + .14, z1 - .14, wh, 'b'); b.box(.14, .19, -.06, -.02, .92, .96, M.brass, 'b'); b.tube([(-.62, -.02, 1.22), (-.60, -.05, 1.10), (-.46, -.05, 1.10), (-.44, -.02, 1.22)], .012, M.rope, 4)
         for y in (0, w): b.box(x0 - .012, x0 + .03, y - .035, y + .035, z1, z2, wh, 'tu'); b.box(x1 - .03, x1 + .012, y - .035, y + .035, z1, z2, wh, 'tu')
         b.bevbox(x0 - .14, x1 + .22, -w - .13, w + .13, z2, z2 + .09, tr, .02); b.box(x0 - .10, x1 + .18, -w - .09, w + .09, z2 + .09, z2 + .10, wh, 'u'); b.blob(1.15, .05, .62, .80, .52, .34, netmat('l_net_g', '#2f7f74', '#5fae96', 1), 3, .30, 14, 8); [ball(b, 1.15 + r.uniform(-.7, .7), r.uniform(-.45, .25), .80 + r.uniform(-.05, .16), .075, m) for m in (fw, fo, fw, fy, fw, fo, fw)]
         b.lathe([(.035, 0), (.022, 1.75), (0, 1.76)], wd, 7, -.35, 0, .9); b.tube([(-.35, 0, 2.55), (2.9, 0, 1.45)], .007, M.rope, 3); b.tube([(-.35, 0, 2.6), (-1.6, 0, z2 + .1)], .007, M.rope, 3); b.lathe([(.05, 0), (.06, .02), (.06, .13), (.03, .17), (0, .18)], M.lamp, 8, -.35, 0, 2.65); lifebuoy(b, -1.6, -w - .07, .88, .22); b.tube([(x0 + .3, .35, z2 + .1), (x0 + .3, .35, z2 + .55), (x0 + .18, .35, z2 + .62)], .035, M.steel, 6, caps=True); coil(b, 2.35, 0, .62, .22, .022, 3, 2, M.rope_b, 5)
@@ -1854,7 +1960,7 @@ def ship_bow():
     b.lathe([(.38, 15.4), (.30, 17.5), (.20, 21.5), (.10, 24.0), (0, 24.05)], tr, 12, 0, 6.0); b.tube([(-1.5, 6.0, 21.0), (1.5, 6.0, 21.0)], .06, tr, 6, caps=True); b.box(-.7, .7, 5.4, 6.4, 19.4, 19.5, tr); [b.lathe([(0, 0), (.12, 0), (.14, .03), (.14, .24), (.06, .30), (0, .31)], M.lamp, 9, x, 5.9, z) for x, z in ((-1.4, 21.05), (1.4, 21.05), (0, 24.0))]; b.bevbox(-1.1, 1.1, 5.55, 5.75, 19.75, 19.98, M.white, .04); b.lathe([(.08, 19.5), (.08, 19.8)], M.white, 7, 0, 5.65)
     for s_ in (-1, 1): b.tube([(0, 6.0, 23.4), (s_ * 5.2, 9.0, 16.2)], .025, bl, 4); b.lathe([(.36, 15.4), (.36, 17.0), (.62, 17.1), (.62, 17.5), (.30, 17.7), (0, 17.72)], tr, 14, s_ * 3.4, 7.2)
     b.tube([(0, .5, 15.6), (0, .15, 18.6)], .035, tr, 6); signalflags(b, (0, .2, 18.5), (0, 5.9, 23.8), 9, .7, .55, seed=3, sag=.2)
-    b.extras.update(kind='large', w=26.0); return b
+    b.extras.update(kind='large'); return b
 
 
 # ==================================================================================================== small things of the harbour
@@ -2117,14 +2223,30 @@ def _hull(d):
     P = d.V[d.tri]; z = P[:, :, 2].mean(1); x = np.abs(P[:, :, 0].mean(1)); ink = np.array([m.name.startswith(('sb_', 'l_white', 'l_black')) for m in d.mats])[d.mat]; return np.where((x > 13.4) | (z < 1.6), .55, np.where(z > 16.2, .8, 1.12)) * np.where(ink, 1.0, .85)
 
 
+def _parts(k):
+    """Small props that are read from close up get more pixels than the big ones in the same picture (k: number in the set → factor)."""
+    return lambda d: np.array([k.get(i, 1.0) for i in range(32)])[d.part]
+
+
 # One picture for each line: models that are always baked together, width, height, options of the baker. See docs/CITY.md
-SETS = [(['container_20', 'container_20b'], 1536, 1024, {}), (['container_40'], 1024, 1024, {}), (['container_open'], 1536, 1024, {}), (['container_ramp'], 1024, 1024, {}),
-        (['quarter_l', 'quarter_r', 'spine_24'], 1536, 1024, {}), (['kicker_wood', 'kicker_steel', 'jersey_barrier', 'pallet_stack_ramp'], 1536, 1024, {}), (['bank_ramp', 'funbox_8', 'pipe_big'], 1536, 1024, {}),
-        (['barge_deck_20'], 2048, 1024, dict(weight=_deck, low=.6)), (['flatbed_truck'], 1024, 1024, {}), (['wall_ride_12'], 2048, 1024, dict(low=.35)), (['quay_wall_a', 'quay_wall_b'], 1024, 1024, dict(low=1.0)),
-        (['warehouse_a'], 2048, 1024, dict(low=.35)), (['warehouse_b'], 2048, 1024, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1024, {}), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1024, 1024, {}),
-        (['crane_portal'], 2048, 1024, {}), (['crane_tower'], 1024, 512, {}), (['ship_bow'], 2048, 1024, dict(weight=_hull)),
-        (['bollard', 'bollard_twin', 'cone', 'barrel', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'seagull', 'seagull_b'], 1024, 1024, {}),
-        (['forklift', 'lamp_mast', 'traffic_light', 'sign_crane', 'sign_water', 'sign_ramp', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'graffiti_panel'], 1024, 1024, {})]
+SETS = [(['container_20', 'container_20b'], 1536, 1024, {}), (['container_40'], 1536, 1024, {}), (['container_open'], 1536, 1024, {}), (['container_ramp'], 1536, 1024, {}),
+        (['quarter_l', 'quarter_r', 'spine_24'], 1536, 1536, {}), (['kicker_wood', 'kicker_steel', 'jersey_barrier', 'pallet_stack_ramp'], 1536, 1536, {}), (['bank_ramp', 'funbox_8', 'pipe_big'], 1536, 1536, {}),
+        (['barge_deck_20'], 2048, 1536, dict(weight=_deck, low=.6)), (['flatbed_truck'], 1536, 1024, {}), (['wall_ride_12'], 2048, 1024, dict(low=.35)), (['quay_wall_a', 'quay_wall_b'], 1024, 1024, dict(low=1.0)),
+        (['warehouse_a'], 2048, 1536, dict(low=.35)), (['warehouse_b'], 2048, 1536, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1024, {}), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1536, 1024, {}),
+        (['crane_portal'], 2048, 1024, {}), (['crane_tower'], 1024, 512, {}), (['ship_bow'], 2048, 1536, dict(weight=_hull)),
+        (['bollard', 'bollard_twin', 'cone', 'barrel', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'seagull', 'seagull_b'], 1536, 1536, dict(weight=_parts({0: 1.3, 1: 1.3, 2: 1.4, 3: 1.4, 9: 1.2, 10: 1.25, 11: 2.2, 12: 2.2}))),
+        (['forklift', 'lamp_mast', 'traffic_light', 'sign_crane', 'sign_water', 'sign_ramp', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'graffiti_panel'], 1536, 1536, dict(weight=_parts({1: .8, 2: 1.5, 3: 1.5, 4: 1.5, 5: 1.5, 6: 1.5, 7: 1.35, 8: 1.3})))]
+
+
+def _left(more=None):
+    """The upright camera looks at the left ends of things first: they get as many pixels as the fronts (the baker gives large side walls only 62 %)."""
+    def f(d): a = np.bincount(d.poly, d.area)[d.poly]; w = np.where((d.fn[:, 0] < -.8) & (a > .8), 1 / .62, 1.0); return w if more is None else w * more(d)
+    return f
+
+
+def _eye(ms):
+    """Where reflections are seen from: the upright camera behind the rider. (The baker's own eye stands in front; left windows would mirror the bright sky from there.)"""
+    lo = min(m.V[:, 0].min() - m.V[:, 0].mean() for m in ms); return np.array([(lo - 11, -6, 3.8), (lo - 5, -9, 3.8)], np.float32)
 
 
 def slim(ms):
@@ -2143,9 +2265,10 @@ def main():
         if not new:
             if f and os.path.exists(f): done.update({m.name: m for m in pickle.load(open(f, 'rb'))})
             continue
-        t = time.time(); ms = [PROPS[n]().mesh() for n in names]; print(names[0], 'modelled', sum(len(m.tri) for m in ms), 'tris', round(time.time() - t, 1), 's', flush=True); kw = dict(n_sun=5 if q.draft else 10, n_sky=8 if q.draft else 20, rounded=True, **opt); k = 2 if q.draft else 1
+        t = time.time(); ms = [PROPS[n]().mesh() for n in names]; print(names[0], 'modelled', sum(len(m.tri) for m in ms), 'tris', round(time.time() - t, 1), 's', flush=True); kw = dict(n_sun=5 if q.draft else 10, n_sky=8 if q.draft else 20, rounded=True, eye=_eye(ms), **{**opt, 'weight': _left(opt.get('weight'))}); k = 2 if q.draft else 1
         r = slim([bake(ms[0], look, w // k, h // k, **kw)] if len(ms) == 1 else bake_many(ms, look, w // k, h // k, **kw)); print(names[0], 'done', round(time.time() - t, 1), 's', flush=True); done.update({m.name: m for m in r})
         if f: pickle.dump(r, open(f + '.tmp', 'wb'), 4); os.replace(f + '.tmp', f)
+    for m in done.values(): m.extras = {k: v for k, v in m.extras.items() if k not in ('w', 'h', 'd', 'x0', 'px')}      # measured by save_kit
     if done and not q.only: save_kit(q.out, [done[n] for n in PROPS if n in done], q.quality)
 
 
