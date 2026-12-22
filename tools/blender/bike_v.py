@@ -74,16 +74,16 @@ CL = np.array([-.1731, .4780])                        # saddle clamp (bike.py)
 MD = (CL - MT) / np.linalg.norm(CL - MT)              # seat post, up
 # tube control rows: x, y, z, half height, half width, corner radius, chamfer
 DT_ROWS = [(.5035, .5455, 0, .0430, .0255, .0120, .010), (.4314, .4757, 0, .0362, .0285, .0120, .013), (.3000, .3190, 0, .0370, .0330, .0120, .016), (.1700, .1690, 0, .0395, .0365, .0130, .017), (.0800, .0660, 0, .0440, .0385, .0140, .016), (.0050, -.0020, 0, .0330, .0390, .0140, .010)]
-TT_ROWS = [(.4820, .5850, 0, .0270, .0240, .0100, .008), (.4050, .5555, 0, .0205, .0215, .0085, .009), (.2500, .4965, 0, .0165, .0200, .0075, .008), (.0800, .4320, 0, .0155, .0190, .0070, .008), (-.0500, .3830, 0, .0165, .0185, .0075, .008), (-.0960, .3655, 0, .0170, .0180, .0080, .007)]
+TT_ROWS = [(.4820, .5850, 0, .0270, .0240, .0100, .008), (.4050, .5555, 0, .0205, .0220, .0060, .012), (.2500, .4965, 0, .0165, .0210, .0050, .0115), (.0800, .4320, 0, .0155, .0200, .0050, .0110), (-.0500, .3830, 0, .0165, .0190, .0060, .010), (-.0960, .3655, 0, .0170, .0180, .0080, .007)]
 MA_ROWS = [(*MT, 0, .0186, .0186, .0180, 0), (-.0985, .3600, 0, .0178, .0190, .0120, .005), (-.0830, .3240, 0, .0175, .0200, .0100, .007), (-.0660, .2880, 0, .0190, .0205, .0095, .008)]
 BR_ROWS = [(-.0720, .3010, 0, .0190, .0205, .0095, .008), (-.0150, .3060, 0, .0150, .0190, .0070, .007), (.0600, .3135, 0, .0140, .0185, .0065, .007), (.1400, .3080, 0, .0155, .0195, .0070, .008), (.2350, .2820, 0, .0230, .0240, .0095, .009)]
 HT_ROWS = [(B.T_HT0, .0292), (.603, .0284), (.630, .0264), (.662, .0258), (.680, .0268), (B.T_HT1, .0272)]
 # stays: x, y, z, half height, half width, corner radius
 CS_R = [(*L2, .0410, .0150, .0055, .005), (-.0800, .0130, .0428, .0185, .0075, .0062), (-.1400, .0105, .0462, .0190, .0090, .007), (-.2100, .0070, .0512, .0185, .0095, .0072), (-.3000, .0040, .0640, .0170, .0095, .0072), (-.3800, .0065, .0790, .0155, .0085, .0070), (-.4380, .0105, .0850, .0165, .0070, .0060)]
 CS_L = [(*L2, .0410, .0150, .0055, .005), (-.0800, .0180, .0428, .0215, .0075, .0062), (-.1400, .0180, .0462, .0215, .0090, .007), (-.2100, .0140, .0512, .0205, .0095, .0072), (-.3000, .0085, .0660, .0185, .0090, .0072), (-.3700, .0080, .0800, .0165, .0082, .0066), (-.4380, .0105, .0850, .0165, .0070, .0060)]
-SS_ROWS = [(*U2_, .0430, .0135, .0055, .005), (-.0750, .2170, .0436, .0150, .0066, .006), (-.1300, .1920, .0450, .0140, .0074, .0062), (-.2000, .1590, .0486, .0128, .0080, .0064), (-.2750, .1205, .0585, .0122, .0080, .0064), (-.3350, .0840, .0722, .0120, .0080, .0064), (-.3850, .0480, .0815, .0125, .0075, .0060), (-.4380, .0105, .0850, .0150, .0070, .0060)]
-UP_R = [(*L2, .0410, .0150, .0050, .0045), (-.0560, .0560, .0430, .0165, .0062, .005), (-.0690, .1050, .0432, .0165, .0064, .005), (-.0690, .1600, .0434, .0170, .0066, .0055), (-.0560, .2050, .0432, .0160, .0062, .005), (*U2_, .0430, .0135, .0055, .005)]
-UP_L = [(*L2, .0410, .0150, .0050, .0045), (-.0600, .0560, .0430, .0195, .0066, .0055), (-.0750, .1050, .0434, .0200, .0072, .006), (-.0740, .1600, .0436, .0195, .0072, .006), (-.0580, .2050, .0432, .0170, .0064, .005), (*U2_, .0430, .0135, .0055, .005)]
+SS_ROWS = [(*U2_, .0430, .0156, .0055, .005), (-.0750, .2170, .0436, .0150, .0066, .006), (-.1300, .1920, .0450, .0140, .0074, .0062), (-.2000, .1590, .0486, .0128, .0080, .0064), (-.2750, .1205, .0585, .0122, .0080, .0064), (-.3350, .0840, .0722, .0120, .0080, .0064), (-.3850, .0480, .0815, .0125, .0075, .0060), (-.4380, .0105, .0850, .0150, .0070, .0060)]
+UP_R = [(*L2, .0410, .0150, .0050, .0045), (-.0560, .0560, .0430, .0165, .0062, .005), (-.0690, .1050, .0432, .0165, .0064, .005), (-.0690, .1600, .0434, .0170, .0066, .0055), (-.0560, .2050, .0432, .0160, .0062, .005), (*U2_, .0430, .0156, .0055, .005)]
+UP_L = [(*L2, .0410, .0150, .0050, .0045), (-.0600, .0560, .0430, .0195, .0066, .0055), (-.0750, .1050, .0434, .0200, .0072, .006), (-.0740, .1600, .0436, .0195, .0072, .006), (-.0580, .2050, .0432, .0170, .0064, .005), (*U2_, .0430, .0156, .0055, .005)]
 BRG = (23.5, .3960)                                   # bridge in front of the tyre: angle from the axle, radius
 ARM_Z = (.0372, .0486)                                # pivot eyes of the swingarm, from / to
 EYE_R = .0150
@@ -144,7 +144,7 @@ def cached(fn):
 # ======================================================================================================================
 # Front triangle
 # ======================================================================================================================
-def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0062):
+def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0032):
     """Tube with broken edges: like tube(), but every row has a seventh number, the chamfer cut off its corners (metres along each side). `soft` rounds where facets meet."""
     C = catm(ctrl, n); X = C[:, :3]; at = C[:, 3:]; lat = np.asarray(lat, float); a, d = X[:-1], np.diff(X, axis=0); L = (d * d).sum(1); m = len(a)
     Tn = np.gradient(X, axis=0); Tn /= np.linalg.norm(Tn, axis=1, keepdims=True); te, ends = [Tn[0], Tn[-1]], [X[0], X[-1]]; reach = at[:, :2].max() * 1.3 + .004
@@ -163,7 +163,7 @@ def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0062):
     return f
 
 
-def shape(f, lo, hi, h, tris, sym=False, quad=3.2, blur=.0032):
+def shape(f, lo, hi, h, tris, sym=False, quad=3.2, blur=.0018):
     """sculpt() for the painted shells. The remesher now and then loses a thin corner, so its result is measured against the field and other targets are tried; and
     the normals are taken over a small patch instead of a point, so a broken edge finer than the triangles gives one clean light line and no teeth."""
     from mathutils import Vector
@@ -194,7 +194,8 @@ def f_front():
     dt, tt, ma, br = ftube(DT_ROWS), ftube(TT_ROWS), ftube(MA_ROWS), ftube(BR_ROWS); ht = tube([(*Q(t)[:2], 0, r, r, r) for t, r in HT_ROWS])
     web = prism(round_poly([(.4760, .5880), (.4000, .5560), (.3800, .5420), (.3640, .5080), (.3560, .4600), (.3640, .4000), (.4760, .5000)], .010, 3), -.0205, .0205, .011)         # flare behind the head tube
     bb = cylz((0, 0), .0278, -.0415, .0415, .0025); lb = cylz(L1, .0190, -.0178, .0178, .0016); neck = tube([(.0300, .0180, 0, .0300, .0178, .006), (.0050, .0480, 0, .0240, .0178, .006), (*L1, 0, .0170, .0178, .006)]); ub = cylz(U1, .0175, -.0262, .0262, .0016)
-    lug = ext2(U2(cap2(M, M + (.0150, .0430), .0138, .0195), (cap2(M + (-.0020, .0500), M + (.0400, .0470), .0100, .0140), .014)), -.0218, .0218, .0050)                              # hanger for the upper eye of the shock
+    gus = poly2(round_poly([M + (-.0128, .0040), (.1075, .3050), (.1700, .3050), (.2250, .2850), (.2080, .2440), M + (.0050, -.0126)], [.006, .004, .004, .004, .004, .010], 4))
+    lug = ext2(U2(circ2(M, .0138), (gus, .002)), -.0218, .0218, .0050)                              # hanger for the upper eye of the shock, one piece with brace and down tube
     body = union(dt, (br, .024), (ma, .020), (tt, .024), (web, .030), (ht, .015), (neck, .018), (ub, .012), (lug, .012))
     a1 = kin(TRAVEL)['a']; sec = U2(sweep_sector(K, .0140, 0, a1, .0030), (sweep_sector(L2, .0150, 0, a1, .0030), 0)); flat = mir(cylz(U1, .0330, .0264, .060, .0008)); room = lambda p: smax(sec(p[:, 0], p[:, 1]), .0178 - np.abs(p[:, 2]), 0)
     D = B.SH_D; slot = union(cylz(M, .0172, -.0131, .0131, .0014), (cyl((*(M + D * .010), 0), (*(M + D * .030), 0), .0245, None, .004), .003), (cyl((*(M + D * .030), 0), (*(M + D * .160), 0), .0300, None, .004), .004))                                        # eye and head of the shock
@@ -203,11 +204,11 @@ def f_front():
 
 
 @cached
-def g_front(tris=5340, h=.0019): return shape(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True)
+def g_front(tris=5560, h=.0019): return shape(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True)
 
 
 # ======================================================================================================================
-# Swingarm: one piece; stays, uprights in front of the tyre, a bridge between them, the brake mount on the left
+# Swingarm: one piece; stays, uprights in front of the tyre, a bridge between them
 # ======================================================================================================================
 def arc(th, r): a = math.radians(th); return np.array([A[0] + r * math.cos(a), A[1] + r * math.sin(a)])
 
@@ -229,18 +230,14 @@ def f_swing_side(right):
     s = 1.0 if right else -1.0; zz = lambda a, b: sorted((s * a, s * b)); f2 = U2(rail(CS_R if right else CS_L), (rail(SS_ROWS), .012), (rail(UP_R if right else UP_L), .022)); R_ = .0046
     def sheet(p):
         a = f2(p[:, 0], p[:, 1]) + R_; b = np.abs(p[:, 2] * s - np.interp(p[:, 0], *ZM.T)) - np.interp(p[:, 0], *ZH.T) + R_; b = np.where(p[:, 2] * s < 0, np.abs(p[:, 2]) + .03, b); return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - R_
-    f = [(cylz(L2, EYE_R, *zz(*ARM_Z), .0016), .006), (cylz(U2_, .0140, *zz(*ARM_Z), .0016), .006), (cylz(A, .0190, *zz(.0790, .0900), .0020), .014)]
-    if not right:                                                           # brake mount: a rail from the seat stay down to the axle, open below it, with two posts the caliper stands on
-        t = lambda x, y, z=0.0: B.CAL_R[0] @ np.array([x, y, z]) + B.CAL_R[1]; q = lambda x, y: t(x, y)[:2]
-        o = U2(cap2(arc(34, .128), q(.0365, -.0145), .0105, .0082), (cap2(q(.0365, -.0145), q(-.0365, -.0150), .0078, .0078), .008), (cap2(q(-.0365, -.0150), arc(78, .0240), .0084, .0125), .012)); f.append((ext2(o, -.0866, -.0760, .0018), .007))
-        f += [(cyl(t(x, -.0036, -.0108), t(x, -.0190, -.0108), .0080, None, .0008), .004) for x in (.0365, -.0365)]
+    f = [(cylz(L2, EYE_R, *zz(*ARM_Z), .0016), .006), (cylz(A, .0190, *zz(.0790, .0900), .0020), .014)]
     return union(sheet, *f)
 
 
 def f_swing():
     th, r = BRG; n = arc(th, 1) - A; yoke = tube([(*arc(th, r + dr), z, hn, hw, .0065) for z, hn, hw, dr in ((-.045, .0250, .0080, -.002), (-.024, .0170, .0080, 0), (0, .0140, .0080, .0008), (.024, .0170, .0080, 0), (.045, .0250, .0080, -.002))], lat=(-n[0], -n[1], 0))
     arm = union(f_swing_side(True), (f_swing_side(False), 0.0), (yoke, .016)); seat = lambda c, r, z: mir(cylz(c, r, z, z + .03, .0008)); inn = lambda c, r: mir(cylz(c, r, -.0370, .0370, .0008))
-    return cut(arm, (seat(L2, .0180, ARM_Z[1]), .0010), (seat(U2_, .0165, ARM_Z[1]), .0010), (inn(L2, .0460), .0012), (ext2(cap2(U2_, U2_ + np.array([-.0790, -.0320]), .0260, .0220), -.0373, .0373, .0008), .0012))
+    return cut(arm, (seat(L2, .0180, ARM_Z[1]), .0010), (seat(U2_, .0128, ARM_Z[1]), .0004), (inn(L2, .0460), .0012), (ext2(cap2(U2_, U2_ + np.array([-.0790, -.0320]), .0260, .0220), -.0373, .0373, .0008), .0012))
 
 
 @cached
@@ -266,10 +263,10 @@ UK_Z = (.0274, .0362)
 
 
 @cached
-def g_rocker(tris=400):
-    """Upper link: two forged dog-bones, waisted."""
-    o = U2(cap2(U1, U2_, .0085, .0085), (circ2(U1, .0158), .012), (circ2(U2_, .0140), .012)); d = (U2_ - U1) / np.linalg.norm(U2_ - U1); Lk = np.linalg.norm(U2_ - U1); pk = cap2(U1 + d * Lk * .40, U1 + d * Lk * .62, .0040, .0036)
-    f = cut(ext2(o, *UK_Z, .0020), (ext2(pk, UK_Z[1] - .0022, .05, .0004), .0016)); lo, hi = np.minimum(U1, U2_) - .022, np.maximum(U1, U2_) + .022; return pair(sculpt(f, (*lo, .024), (*hi, .040), .0010, tris, crease=24))
+def g_rocker():
+    """Upper link: two milled dog-bones with a window."""
+    o = U2(cap2(U1, U2_, .0078, .0078), (circ2(U1, .0158), .016), (circ2(U2_, .0140), .016)); d = (U2_ - U1) / np.linalg.norm(U2_ - U1); Lk = np.linalg.norm(U2_ - U1); lo, hi = np.minimum(U1, U2_) - .022, np.maximum(U1, U2_) + .022
+    win = outline(cap2(U1 + d * Lk * .36, U1 + d * Lk * .66, .0034, .0030), lo, hi, tol=.0006); return pair(plate(outline(o, lo, hi, tol=.0006), [win], *UK_Z, .0014))
 
 
 def pivot(p, z, r, tint='#c9ccd1', capt=None):
@@ -326,14 +323,14 @@ def g_collar_bolt(): p = MT + MD * .0050 - _collar() * .0240; return bolt((*p, .
 
 def g_frame_accent():
     """Seat clamp and headset rings."""
-    n = _collar(); col = lathe([(.0184, -.0030), (.0200, -.0026), (.0206, -.0016), (.0206, .0092), (.0198, .0102), (.0158, .0102)], 28, (*MT, 0), (*MD, 0), angle=30); R3 = np.stack([[*n, 0], [*MD, 0], [0, 0, 1]], 1); ears = [boxg((.0105, .0098, .0058), (*(MT + MD * .0050 - n * .0232), s * .0043), R3, .0010) for s in (1, -1)]
-    hs = [lathe([(.0293, B.T_HT0 + .001), (.0300, B.T_HT0), (.0300, B.T_HT0 - .0030), (.0285, B.T_HT0 - .0042), (0, B.T_HT0 - .0042)], 32, (*S0, 0), (*SU, 0)), lathe([(.0273, B.T_HT1 - .001), (.0283, B.T_HT1), (.0283, B.T_HT1 + .0025), (.0262, B.T_HT1 + .0040), (0, B.T_HT1 + .0040)], 32, (*S0, 0), (*SU, 0))]
+    n = _collar(); col = lathe([(.0184, -.0030), (.0200, -.0026), (.0206, -.0016), (.0206, .0092), (.0198, .0102), (.0158, .0102)], 22, (*MT, 0), (*MD, 0), angle=30); R3 = np.stack([[*n, 0], [*MD, 0], [0, 0, 1]], 1); ears = [boxg((.0105, .0098, .0058), (*(MT + MD * .0050 - n * .0232), s * .0043), R3, .0010) for s in (1, -1)]
+    hs = [lathe([(.0293, B.T_HT0 + .001), (.0300, B.T_HT0), (.0300, B.T_HT0 - .0030), (.0285, B.T_HT0 - .0042), (0, B.T_HT0 - .0042)], 24, (*S0, 0), (*SU, 0)), lathe([(.0273, B.T_HT1 - .001), (.0283, B.T_HT1), (.0283, B.T_HT1 + .0025), (.0262, B.T_HT1 + .0040), (0, B.T_HT1 + .0040)], 24, (*S0, 0), (*SU, 0))]
     return cat([col, *ears, *hs])
 
 
 def g_frame_black():
     """Cups of the bottom bracket, seat post."""
-    cups = pair(lathe([(.0230, .0410), (.0238, .0418), (.0238, .0440), (.0224, .0452), (.0212, .0478), (.0150, .0480)], 24)); L = float(np.linalg.norm(CL - MT)); return cat([cups, lathe([(.0155, -.004), (.0155, L - .017), (.0150, L - .013), (0, L - .012)], 24, (*MT, 0), (*MD, 0))])
+    cups = pair(lathe([(.0230, .0410), (.0238, .0418), (.0238, .0440), (.0224, .0452), (.0212, .0478), (.0150, .0480)], 18)); L = float(np.linalg.norm(CL - MT)); return cat([cups, lathe([(.0155, -.004), (.0155, L - .017), (.0150, L - .013), (0, L - .012)], 20, (*MT, 0), (*MD, 0))])
 
 
 PORTS = [(.4420, .5030, .0, (.4740, .5650, .0640)), (.4330, .4900, .0, (.4600, .5420, .0520))]           # x, y of the cable ports, control point before them
@@ -379,7 +376,7 @@ def g_chain_guides():
     return cat(out)
 
 
-def g_guide_bolts(): return cat([bolt((*_q(.0285, d), .0505), (0, 0, 1), .0036, .0012, segs=9) for d in (30, 150, 270)] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=9) for d in (-30, -57, -84)])
+def g_guide_bolts(): return cat([bolt((*_q(.0285, d), .0505), (0, 0, 1), .0036, .0012, segs=6) for d in (30, 150, 270)] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=6) for d in (-30, -57, -84)])
 
 
 # ---- rubber
@@ -430,6 +427,7 @@ def g_flap_bolts(): th, r = BRG; b = arc(th, r); n = arc(th, 1) - A; t = np.arra
 # ======================================================================================================================
 LINE = np.array([(.5300, .4740), (.0200, .1080)])    # the one line of the front triangle: flat across the down tube, out over the bottom bracket
 LINE_ARM = np.array([(.0400, .0300), (-.3000, .1728)])      # and of the swingarm, the other way: together they make a wide V
+STEP = np.array([.2000, .2030]), np.array([.6555, .7552])  # where it turns and runs square across the top of the down tube
 EDGE = .0040                                          # width of the thin line in the accent colour along it
 
 
@@ -467,7 +465,7 @@ def livery(front, swing):
     X = soup(swing); s = np.where(X[..., 2].mean(1, keepdims=True) > 0, 1.0, -1.0); mid, hz = np.interp(X[..., 0], *ZM.T), np.interp(X[..., 0], *ZH.T); inner = (mid - hz * .42) - X[..., 2] * s; r_ = np.hypot(X[..., 0] - A[0], X[..., 1] - A[1])
     carb, body = slice_soup(X, inner)
     for Y, line in ((soup(front), LINE), (body, LINE_ARM)):
-        def q(Z): v = above(line, Z); return np.where((Z[..., 0] < .060) & (Z[..., 1] < .160), -1.0, v) if line is LINE else v
+        def q(Z): v = above(line, Z); v = np.where(v < .0125, np.minimum(v, (Z[..., :2] - STEP[0]) @ STEP[1]), v) if line is LINE else v; return np.where((Z[..., 0] < .060) & (Z[..., 1] < .160), -1.0, v) if line is LINE else v
         up, dn = slice_soup(Y, q(Y)); top, edge = slice_soup(up, q(up) - EDGE); out.append([(top, 0), (edge, 2), (dn, 1)])
     size = 330; h = .036; t0 = BADGE[0]; px = h / size * 1.5; M_ = np.zeros((MASK_N, MASK_N, 3), np.float32)
     for k in range(1, 4): M_[MASK_N - SW:, k * SW:(k + 1) * SW] = np.eye(3)[k - 1]
@@ -522,8 +520,8 @@ def p_frame():
 
 def p_swing():
     yield 'Swingarm', 'PAINT_Frame', g_swing()
-    yield 'Swingarm', 'Satin', B.g_dropouts().tint(B.BLK)
-    yield 'Swingarm', 'Metal', cat([B.g_dropout_bolts(), g_arm_metal(), g_flap_bolts()])
+    yield 'Swingarm', 'Satin', cat([B.g_dropouts(), B.g_brake_bracket()]).tint(B.BLK)
+    yield 'Swingarm', 'Metal', cat([B.g_dropout_bolts(), B.g_bracket_bolts(), g_arm_metal(), g_flap_bolts()])
 
 
 def p_linkage():

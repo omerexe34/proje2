@@ -133,7 +133,7 @@ class Trousers:
         et = np.interp(z, [-.12, -.05, .05, .12], np.array([.013, .012, .009, .008]) * e).astype(F32)
         d, t, _, _ = b.leg.local(P); t = t / b.leg.len
         el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .013, .012, .010, .011, .012, .012, .010]) * e).astype(F32)
-        if self.o['kind'] == 'race_pants': el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .012, .0105, .009, .0095, .0085, .0068, .0055]) * e).astype(F32)               # tapered, close at the calf
+        if self.o['kind'] == 'race_pants': el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .0135, .0125, .010, .0105, .0105, .0090, .0085]) * e).astype(F32)               # tapered, close at the calf
         if self.o.get('kneepad'): d = smin(d, b.kneepad(P, self.o['kneepad']) + .004, .03 * s)
         return smin(b.torso(P) - et * s, d - el * s, .045 * s)
 

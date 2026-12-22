@@ -41,10 +41,11 @@ def over(base, name, fn):
 
 
 def tyres(q, x0, x1, w=0.34):
-    """Dark rubber marks where everybody rides."""
-    d = np.zeros(q.n, np.float32)
-    for i, y in enumerate((-0.20, -0.07, 0.04, 0.17, 0.31)): yy = y + 0.05 * np.sin(q.x * (0.9 + 0.23 * i) + i * 1.7); d = np.maximum(d, step(np.abs(q.y - yy), 0.026, 0.010) * step(q.fbm((1.4, 9, 9), 3, 0.6, 31 + i), 0.36, 0.62))
-    return d * step(q.x, x0, x0 + 0.5) * 0.62
+    """Where everybody rides: a broad worn stain with a few straight, soft tyre tracks in it."""
+    grain = q.fbm((1.1, 7, 7), 3, 0.6, 31); d = 0.26 * np.exp(-(q.y / w) ** 2 * 1.4) * (0.55 + 0.9 * step(grain, 0.30, 0.70))
+    for i, (y, turn, half, dark) in enumerate(((-0.17, 0.016, 0.034, 0.34), (0.03, -0.010, 0.040, 0.46), (0.21, 0.008, 0.032, 0.30))):
+        v = np.abs(q.y - y - turn * (q.x - x0)); knob = 0.80 + 0.20 * np.cos(q.x * 2 * np.pi / 0.062) * step(v, half, half * 0.4); d = np.maximum(d, d * 0.5 + dark * step(v, half + 0.022, half - 0.016) * knob * (0.35 + 0.65 * step(q.fbm((0.7, 3, 3), 3, 0.6, 41 + i), 0.34, 0.60)))
+    return d * step(q.x, x0, x0 + 0.5)
 
 
 def deckmat(name, line, col, arrows=(), lip=True, wood='#b98d5b', edge=True, seed=1, age=0.30):

@@ -5,6 +5,7 @@ Colours: c0 = the colour the player picks and always the largest field, c1 = the
 small bolt. The number is c2 with one broad edge in c1: that is readable in every colourway of src/game/garage.js.
 """
 import math
+from functools import lru_cache
 import numpy as np
 from rider_a_kit import *
 from rider_a_kit2 import frame, frame_p
@@ -17,8 +18,25 @@ def soft(x, y, q, n=2):
     return poly(np.asarray(x, np.float32), np.asarray(y, np.float32), chaikin(np.array(q, float), n))
 
 
+# figures of the race number: closed outlines with cut corners, height 1 (outline, holes)
+FIG = {'0': ([(0, .16), (.16, 0), (.46, 0), (.62, .16), (.62, .84), (.46, 1), (.16, 1), (0, .84)], [[(.205, .25), (.255, .20), (.365, .20), (.415, .25), (.415, .75), (.365, .80), (.255, .80), (.205, .75)]]),
+       '1': ([(.13, 0), (.345, 0), (.345, 1), (.17, 1), (0, .87), (0, .66), (.13, .74)], []),
+       '3': ([(0, 0), (.46, 0), (.62, .15), (.62, .40), (.535, .51), (.62, .62), (.62, .86), (.46, 1), (0, 1), (0, .80), (.36, .80), (.415, .745), (.415, .665), (.36, .61), (.14, .61), (.14, .41), (.36, .41), (.415, .355), (.415, .255), (.36, .20), (0, .20)], []),
+       '4': ([(.335, 0), (.55, 0), (.55, .20), (.67, .20), (.67, .40), (.55, .40), (.55, 1), (.29, 1), (0, .42), (0, .20), (.335, .20)], [[(.335, .40), (.335, .73), (.175, .40)]]),
+       '6': ([(.16, 0), (.46, 0), (.62, .16), (.62, .46), (.46, .62), (.205, .62), (.205, .75), (.255, .80), (.60, .80), (.60, 1), (.16, 1), (0, .84), (0, .16)], [[(.205, .25), (.255, .20), (.365, .20), (.415, .25), (.415, .375), (.365, .43), (.205, .43)]]),
+       '7': ([(.09, 0), (.32, 0), (.62, .77), (.62, 1), (0, 1), (0, .79), (.38, .79)], [])}
+
+
+@lru_cache(None)
+def digits(t, slant=.12, gap=.175):
+    from rider_a_art import Stamp
+    x = 0; P, H = [], []
+    for c in t: o, h = FIG[c]; f = lambda q: [(a + x + slant * b_, b_) for a, b_ in q]; P.append(f(o)); H += [f(q) for q in h]; x += max(a for a, _ in o) + gap
+    return Stamp(P, (0, 0, x - gap, 1.0), 360, H)
+
+
 def figure(c, L, back, y, z, foot=-.030, H=.132, wide=1.12):
-    s = c.s; H = H * s; w = text(c.number, slant=.12, weight=1.80, gap=.80); W = w.width * H * wide; d = w.sdf((-y + W / 2 - .04 * H) / (H * wide), (z - foot * s) / H) * H * (1 + wide) / 2; aa = c.px * 1.5; L.put(1, back * cov(d - H * .078, aa)); L.put(2, back * cov(d, aa)); return d
+    s = c.s; H = H * s; w = digits(c.number); W = w.width * H * wide; d = w.sdf((-y + W / 2 - .04 * H) / (H * wide), (z - foot * s) / H) * H * (1 + wide) / 2; aa = c.px * 1.2; L.put(1, back * cov(d - H * .072, aa)); L.put(2, back * cov(d, aa)); c.plate = back * step(H * .11, H * .085, d); return d
 
 
 def mark(c, L, on, u, v, H, k=3): L.put(k, on * cov(bolt().sdf(u / H, v / H) * H, c.px * 1.6))
@@ -33,29 +51,13 @@ def sew(c, h, hem=.018, cuff=0.0):
     return h + col * ribs(c.j, 30 / 78, .00045) * step(.02, .3, c.i - c.itop) + (col | body) * seam((c.i - c.itop) * .0075 * s, c.j * .008, row=1, both=False) * (np.abs(c.i - c.itop) < 1.5), e
 
 
-def crease(x, y, x0, y0, x1, y1, w, am, tail=1.35):
-    """One tension fold: a ridge along the line from 0 to 1 that swells quickly and dies out slowly, steep on one side."""
-    dx, dy = x1 - x0, y1 - y0; L2 = dx * dx + dy * dy; t = ((x - x0) * dx + (y - y0) * dy) / L2; d = ((x - x0) * dy - (y - y0) * dx) / math.sqrt(L2); d = d + w * .9 * np.sin(np.clip(t, 0, 1) * 2.4 + x0 * 40); q = d / (w * (1 + .5 * np.clip(t, 0, 1))); q = np.where(q > 0, q * 1.45, q * .80); return am * np.exp(-q * q) * np.clip(np.sin(math.pi * np.clip(t, 0, 1) ** (1 / tail)), 0, 1) ** .8
-
-
-def drape(c, amp=1.0):
-    """The few folds a loose race jersey shows on a rider who leans forward: from the armpits towards the hips, and flat ones that stack in the small of the back."""
-    s = c.s; t, zz = around(c), c.z; body = c.is_('front', 'back'); h = np.zeros(c.n); g = np.random.default_rng(len(c.name) * 7 + 3)
-    for sd in (1, -1):
-        o = (c.sg == sd); q = np.zeros(c.n)
-        for a in ((.165, .335, .085, .150, .011, .0026), (.185, .300, .120, .075, .012, .0024), (.200, .260, .150, .020, .011, .0020), (.265, .330, .400, .205, .012, .0024), (.255, .285, .370, .120, .012, .0024), (.250, .230, .330, .045, .011, .0020), (.075, .115, -.005, .085, .009, .0016), (.100, .070, .010, .035, .009, .0014)):
-            j = g.normal(0, .007, 4); q = q + crease(t, zz, a[0] + j[0], a[1] + j[1], a[2] + j[2], a[3] + j[3], a[4], a[5])
-        h = h + o * q
-    return h * body * amp * 1.9 * s
-
-
 def knit(c, mesh, plain=1.0, ink=0.0):
     """Air mesh where `mesh` is 1, elsewhere a fine smooth knit; printed areas are flatter."""
     u, v = c.u, c.v; dm, _ = dimples(u, v, .0052, .00115, .00034); return dm * mesh * (1 - .7 * ink) + .00006 * np.sin(TAU * (u + v) / .0027) * np.sin(TAU * (u - v) / .0027) * (1 - mesh) * plain * (1 - .6 * ink)
 
 
 def finish_top(c, L, h, slv):
-    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')); return L, h + knit(c, mesh, 1, ink), .82 - .20 * ink - .04 * (1 - mesh)
+    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)); return L, h + knit(c, mesh, 1, ink), .82 - .20 * ink - .04 * (1 - mesh)
 
 
 def factory(c):
@@ -64,7 +66,7 @@ def factory(c):
     yk = soft(t, zz, [(-.30, .160), (.0, .268), (.110, .352), (.175, .420), (.300, .432), (.385, .385), (.470, .318), (.60, .220), (.60, .80), (-.30, .80)], 1); fl = soft(t, zz, [(.232, .330), (.216, .200), (.206, .060), (.178, -.060), (.148, -.260), (.345, -.260), (.312, -.060), (.286, .060), (.272, .200), (.262, .330), (.247, .372)])
     L.put(1, body * cov(np.minimum(yk, fl), au)); L.put(2, body * band(yk, .0100, .0190, au) * cov(-(fl - .012), au)); figure(c, L, back, y, z)
     cut = sa / s - (.372 - .042 * np.sin(an - .4)); L.put(1, slv * cov(-cut, au)); L.put(2, slv * band(-cut, .0095, .0180, au)); L.put(1, slv * cov(sa / s - (.050 + .022 * np.sin(an)), au)); h, e = sew(c, np.zeros(c.n), cuff=c.b_cuff); L.put(1, slv * cov(e - c.b_cuff, aa)); L.put(1, col * 1.0)
-    mark(c, L, back, -y, z - .440 * s, .0125 * s); mark(c, L, front, y - .070 * s, z - .300 * s, .0140 * s); return finish_top(c, L, h + drape(c), slv)
+    mark(c, L, back, -y, z - .440 * s, .0125 * s); mark(c, L, front, y - .070 * s, z - .300 * s, .0140 * s); return finish_top(c, L, h, slv)
 
 
 def wind_jersey(c):
@@ -72,14 +74,14 @@ def wind_jersey(c):
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
     fl = np.minimum(soft(t, zz, [(.250, .400), (.196, .290), (.158, .190), (.142, .110), (.148, .020), (.176, -.090), (.196, -.260), (.300, -.260)]), soft(t, zz, [(.250, .400), (.300, -.260), (.352, -.260), (.340, -.060), (.322, .060), (.312, .170), (.290, .300)])); L.put(1, body * cov(fl, au)); L.put(2, back * band(fl, .0090, .0090 + .0095 * step(-.10, .06, zz) * step(.33, .22, zz), au) * (t < .235) * (zz < .33) * (zz > -.10))
     yk = np.interp(t, [0, .10, .22, .36, .50], [.418, .428, .452, .428, .400]) - zz; L.put(1, body * cov(yk, au)); figure(c, L, back, y, z, H=.128, wide=1.06)
-    h, e = sew(c, np.zeros(c.n)); L.put(1, slv * cov(e / s - .030, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .456 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .350 * s, .0135 * s); return finish_top(c, L, h + drape(c, .9), slv)
+    h, e = sew(c, np.zeros(c.n)); L.put(1, slv * cov(e / s - .030, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .456 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .350 * s, .0135 * s); return finish_top(c, L, h, slv)
 
 
 def park(c):
     """Deniz: dark raglan shoulders and sleeves, one broad band round the ribs with a narrow dark one below it."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
     rg = np.interp(t, [0, .06, .115, .19, .30, .385, .43, .50], [.520, .470, .400, .300, .300, .390, .450, .500]) - zz; L.put(1, body * cov(rg * .72, au)); L.put(1, slv * 1.0); L.put(2, body * band(zz, .200, .246, au)); L.put(1, body * band(zz, .174, .188, au)); figure(c, L, back, y, z, foot=-.036, H=.140)
-    h, e = sew(c, np.zeros(c.n)); L.put(2, slv * band(e / s, .030, .046, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .452 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .280 * s, .0135 * s); return finish_top(c, L, h + drape(c, 1.15), slv)
+    h, e = sew(c, np.zeros(c.n)); L.put(2, slv * band(e / s, .030, .046, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .452 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .280 * s, .0135 * s); return finish_top(c, L, h, slv)
 
 
 # ---- trousers -----------------------------------------------------------------------------------------------------------------------
@@ -101,14 +103,6 @@ def race_pants(c):
     zp = np.maximum(np.abs(av - .058 * s + (sl - .19 * s) * .12) - .0032, np.abs(sl - .195 * s) - .062 * s); zo = leg & (np.abs(an) < 1.5); h += zo * (-.0008 * step(.0005, -.0005, zp) + .0006 * step(.0005, -.0005, zp + .0020) * np.sign(np.sin(sl * 6283 / 2.8)) + .0005 * np.exp(-((zp - .0030) / .0012) ** 2)); L.put(1, zo * cov(zp, aa))      # zip
     ve = soft(t, v, [(.105, -.050), (.235, -.040), (.255, -.062), (.120, -.082)]); p_ = .0072; i_, j_ = np.round(sl / p_), np.round((av + .5 * p_ * (np.round(sl / p_) % 2)) / p_); ho = np.hypot(sl - i_ * p_, (av + .5 * p_ * (i_ % 2)) - j_ * p_) - .0016; ho = np.maximum(ho, (ve + .003) * s); vo = leg & (an < 0) & (ai < 2.2); h += -.0006 * vo * step(.0004, -.0005, ho); L.put(1, vo * .9 * cov(ho, aa))        # laser-cut vents
     h += leg * (step(.034 * s + .001, .034 * s - .001, e) * ribs(c.j, 36 / 84, .0004) + ln(e - .034 * s, c.j * .007) * (e < .06))
-    # ---- folds: in the crook of the hip, stacked above and below the hollow of the knee, a few drawn out along the calf ----
-    g = np.random.default_rng(17)
-    for sd in (1, -1):
-        o = leg & (c.sg == sd); w = np.zeros(n)
-        for a in ((-.095, -.95, -.030, .10, .010, .0022), (-.062, -.70, -.105, .35, .010, .0022), (.060, -.85, .025, .20, .010, .0022), (.095, -.75, .140, .40, .011, .0022), (.150, -.60, .265, .30, .012, .0018), (-.150, -.60, -.240, .45, .013, .0020), (-.120, 1.30, -.260, .55, .014, .0014)):
-            j = g.normal(0, .010, 2); w = w + crease(kn, (an + math.pi / 2) * q, a[0] + j[0], (a[1] + .9) * .07 - .03, a[2] + j[1], a[3] * .10 + .02, a[4], a[5])
-        for a in ((.030, .020, .115, .100, .012, .0022), (.050, .090, .130, .010, .012, .0018)): w = w + crease(t, (an - math.pi / 2) * q, a[0], a[1] - .04, a[2], a[3] - .04, a[4], a[5]) * step(-.2, .3, fr)
-        h += o * w * s
     ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); u, vv = c.u, c.v; tp_ = max(.0040, 4 * c.px); tw = np.sin(TAU * (u + vv) / tp_); h += .00009 * tw * (1 - rb) * (1 - .6 * ink); return L, h, .80 - .12 * ink + .06 * rb + .025 * tw * (1 - rb)
 
 

@@ -5,9 +5,10 @@
     $PY tools/blender/rider_a.py kaan                    # everything, about 5 minutes on two threads
     $PY tools/blender/rider_a.py defne body export       # only some stages, the rest comes from the cache
     PARTS=gloves $PY tools/blender/rider_a.py kaan gloves swap      # new gloves in the finished file, nothing else changes
+    PARTS=top,trousers $PY tools/blender/rider_a.py kaan cut trousers top bake_top bake_trousers swap      # the same for the clothes
 
 Stages of Kaan: cut trousers top bake_top bake_trousers gloves shoes neck export.
-Stages of the others (rider_a_cast.py: who they are, hair, base layers, pads; rider_a_kit2.py: their clothes' prints):
+Stages of the others (rider_a_cast.py: who they are, hair, base layers, pads; rider_a_race.py: race jerseys, race trousers and shoes; rider_a_kit2.py: Baran's shirt and trousers):
 cut trousers top bake_top bake_trousers gloves shoes headgear body [pads] export. The files hold no helmet, goggles or face: the game takes them from
 assets/models/gear_head.glb (src/render/headgear.js). `headgear` only fetches the helmet that shades beard, braid and collar while they are baked.
 Cache: $RIDER_A_CACHE, else <tmp>/rider_a_cache. Everything is seeded; the same code gives the same file.
@@ -57,8 +58,15 @@ def fine_rest(which):
     """High-poly garment, back in the rest pose: Drape, positions, normals."""
     import rider_a_dress as DR
     J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance))
+    if R_.top.get('race'):                          # race clothes: the simulation gives the fall, the folds are modelled on it (a slim cut has no spare cloth to make its own)
+        on = step(0, 1, smooth_f(D.f, (D.f.C @ (np.nan_to_num(D.m.key('kind')) != (1 if which == 'top' else 9)).astype(float)), 6)); E_ = D.f.Q; k = R_.top.get('pleat', 1.0) if which == 'top' else R_.bottom.get('pleat', 1.0); X = X + quad_normals(np.stack([smooth_f(D.f, X[:, a], 14) for a in range(3)], 1), E_) * (on * k * loose_folds(which, D))[:, None]
     if which == 'top' and folding(): on = (D.f.C @ (np.nan_to_num(D.m.key('kind')) == 1).astype(float))[:, None]; Y = np.stack([smooth_f(D.f, X[:, k], 60) for k in range(3)], 1); X = X + (Y - X) * on; X = X + quad_normals(X, D.f.Q) * on * folds(D)[:, None]
     return D, W, X, quad_normals(X, D.f.Q)
+
+
+def loose_folds(which, D):
+    import rider_a_dress as DR
+    return smooth_f(D.f, (DR.body_tension if which == 'top' else DR.leg_tension)(base()[3], D.f.C @ D.m.V, seed=R_.seed), 2)
 
 
 def folds(D):
@@ -106,15 +114,16 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); leg, r, c = rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1)
     part = m.part[q].astype(object); part[~ql] = 'lip'; ctx = Ctx(b, at, P0, part.astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); L, h, rough = design(ctx); log(which, 'design')
     lp = ~ql; Ns = Nf.copy()
-    if which == 'top': sm = lambda n_: unit(np.stack([smooth_f(f, Ns[:, k], n_) for k in range(3)], 1)); fs = f.C @ slv.astype(float); Ns = unit(sm(14) * (1 - fs[:, None]) + sm(3) * fs[:, None]) if crisp else sm(14)          # sharp creases of the simulation would glint like scratches
+    if which == 'top': sm = lambda n_: unit(np.stack([smooth_f(f, Ns[:, k], n_) for k in range(3)], 1)); fs = f.C @ slv.astype(float); Ns = unit(sm(14) * (1 - fs[:, None]) + sm(3) * fs[:, None]) if crisp and not R_.top.get('race') else sm(4 if R_.top.get('race') else 14)          # sharp creases of the simulation would glint like scratches
     nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Ns, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); dn = R_.relief * (nh - at.N)
-    if which == 'top': tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; mx = .36 + (.34 * (leg[q] if crisp else 0))[:, None] if crisp else .36; dn = dn * mx * np.tanh(tl / mx) / tl
+    if which == 'top': tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; mx = .62 if R_.top.get('race') else .36 + (.34 * (leg[q] if crisp else 0))[:, None] if crisp else .36; dn = dn * mx * np.tanh(tl / mx) / tl
     nh = at.bump(BK.unit(at.N + dn), h)
     # occlusion from the simulated surfaces, per fine vertex
     O = [fine_rest(k)[2:3] + (get(k).f.Q,) for k in (('trousers', 'top') if which == 'trousers' else ('top',))]; vs, ts, off = [], [], 0          # the trousers' folds may reach through the top, so they do not shade it
     for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
     import rider_a_native as NV
     bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); aof = bvh.ao(X, Nf, 40, .09, .0015); aof = smooth_f(f, aof, 2 if which == 'top' else 14)
+    if R_.top.get('race'): hf = loose_folds(which, D) * (R_.top if which == 'top' else R_.bottom).get('pleat', 1.0); aof = aof * (1 - .50 * (1 - fs if which == 'top' else 1) * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))
     if crisp: hf = folds(D); aof = aof * (1 - .55 * fs * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))                              # dirt and shade in the valleys of the sleeve
     log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
     fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]

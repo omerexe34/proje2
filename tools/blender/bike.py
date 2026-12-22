@@ -754,7 +754,8 @@ def g_brake_bracket():
     q = lambda x, y: tuple((CAL_R[0] @ np.array([x, y, 0]) + CAL_R[1])[:2]); c = lambda th, r: (A[0] + r * math.cos(math.radians(th)), A[1] + r * math.sin(math.radians(th))); lo, hi = A - .04, A + .14
     f = U2(cap2(q(-.0350, -.0100), q(-.0315, -.0200), .0078, .0074), (cap2(q(-.0315, -.0200), c(84, .0270), .0074, .0104), .010), (cap2(c(84, .0270), c(58, .0330), .0100, .0070), .010)); g = plate(outline(f, lo, hi, tol=.00025), [], -.0862, -.0772, .0013)
     B = np.stack([[*CAL_R[0][:2, 0], 0], [0, 0, 1], [*CAL_R[0][:2, 1], 0]], 1)
-    return cat([g, *[lathe([(.0082, -.0255 if x > 0 else -.0225), (.0082, -.0044), (.0074, -.0036), (0, -.0036)], 14, (*q(x, 0), -.0695), B[:, 2], angle=30) for x in (.0365, -.0365)]])
+    feet = cat([lathe([(.0082, -.0255 if x > 0 else -.0225), (.0082, -.0044), (.0074, -.0036), (0, -.0036)], 14, (*q(x, 0), -.0695), B[:, 2], angle=30) for x in (.0365, -.0365)])
+    feet.V[:, 2] = np.minimum(feet.V[:, 2], -.0652); return cat([g, feet])        # flat towards the disc: a good millimetre of air
 
 
 def f_swing_side(right):
@@ -1776,7 +1777,8 @@ def g_caliper():
     for s in (-1, 1):
         out += [plate(o, (), *sorted((s * .0022, s * .0142)), .0021), *[lathe([(.0102, .0136), (.0102, .0156), (.0092, .0166), (.0070, .0166), (.0064, .0156), (0, .0156)], 12, (x, .0005, 0), (0, 0, s), angle=30) for x in (-.0125, .0125)]]
     out += [boxg((.0100, .0060, .0052), (x, .0151, 0)) for x in (-.0198, .0198)]
-    for sg in (-1, 1): out.append(plate(outline(cap2((sg * .0270, -.0062), (sg * .0365, -.0065), .0070, .0082), (-.06, -.03), (.06, .03), tol=.0003), [], -.0034, .0075, .0012).xf(CAL_TAN))      # ears of the post mount
+    for sg in (-1, 1):                                                      # ears of the post mount, flat towards the disc
+        e = plate(outline(cap2((sg * .0270, -.0062), (sg * .0365, -.0065), .0070, .0082), (-.06, -.03), (.06, .03), tol=.0003), [], -.0034, .0075, .0012).xf(CAL_TAN); e.V[:, 2] = np.minimum(e.V[:, 2], -.0022); out.append(e)
     out.append(lathe([(.0056, .0180), (.0060, .0188), (.0060, .0236), (.0052, .0244), (0, .0244)], 12, (.0205, 0, -.0078), (0, 1, 0), angle=30)); return cat(out)                                  # banjo
 
 

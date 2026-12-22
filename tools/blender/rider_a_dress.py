@@ -107,6 +107,42 @@ def arm_tension(b, P, amp=1.0, seed=5):
     return amp * h * step(.03 * s, .09 * s, sa) * step(L1 + L2 - .034 * s, L1 + L2 - .060 * s, sa)
 
 
+def pull(u, v, u0, v0, u1, v1, w0, w1, am, bow=0.0, open0=0.0, open1=0.0):
+    """One pulled fold on a flat pattern (metres): a ridge from 0 to 1, steep on one side, with a shallow valley beside it; w0 -> w1: width, bow: how far it sags sideways, open: 1 = runs out over that end at full height."""
+    dx, dy = u1 - u0, v1 - v0; L = np.hypot(dx, dy); t = ((u - u0) * dx + (v - v0) * dy) / L ** 2; y = ((u - u0) * dy - (v - v0) * dx) / L + bow * np.sin(np.clip(t, 0, 1) * np.pi); w = w0 + (w1 - w0) * np.clip(t, 0, 1); e = np.where(y > 0, y / w, y / (1.75 * w))
+    a = np.maximum(step(-.06, .22, t), open0 * (t > -.6)); b = np.maximum(step(1.06, .60, t), open1 * (t < 1.6)); return am * (np.exp(-e * e) - .32 * np.exp(-((np.abs(e) - 1.9) / .75) ** 2)) * a * b
+
+
+def body_tension(b, P, amp=1.0, seed=5):
+    """Folds of a loose race jersey on a rider who leans over the bar (metres above the simulated cloth): long ones pulled from the armpits and shoulder blades down to the loins, short ones that stack at the waist and over the
+    belly, and soft pleats that hang out over the hem. Coordinates: u = round the body from the spine (left +), v = height above the hips, both in units of the build."""
+    s = b.s; x, y, z = P[:, 0] / s, P[:, 1] / s, (P[:, 2] - b.h[2]) / s; u = np.arctan2(y, -(x + .012)) * .15; h = np.zeros(len(P)); g = np.random.default_rng(seed); j = lambda k: g.normal() * k
+    F = [(.205, .330, .050, .085, .009, .017, .0068, .012, 0, 0), (.222, .270, .098, -.020, .009, .018, .0078, .010, 0, 0), (.236, .205, .150, -.060, .010, .017, .0070, -.008, 0, .5), (.130, .360, .030, .190, .010, .016, .0040, .008, 0, 0),              # back: pulled lines
+         (.300, .085, .150, .058, .008, .013, .0062, -.007, 0, 0), (.290, .038, .175, -.002, .008, .014, .0062, -.006, 0, 0), (.205, .125, .085, .118, .008, .012, .0040, .006, 0, 0),                                                                      # waist
+         (.055, .000, .070, -.115, .009, .015, .0036, .004, 0, 1), (.128, -.010, .112, -.115, .009, .016, .0050, .005, 0, 1), (.205, -.015, .212, -.100, .010, .016, .0056, -.005, 0, 1),                                                                 # pleats over the hem
+         (.275, .300, .400, .130, .009, .016, .0064, -.012, 0, 0), (.262, .235, .372, .040, .009, .016, .0066, -.012, 0, 0), (.345, .335, .440, .235, .009, .015, .0042, -.007, 0, 0)]                                                                  # front: from the armpits to the belly
+    for sd in (1, -1):
+        for u0, v0, u1, v1, w0, w1, am, bow, o0, o1 in F: k = g.uniform(.72, 1.18); h += pull(u * sd, z, u0 + j(.007), v0 + j(.010), u1 + j(.014), v1 + j(.012), w0, w1, am * k, bow * g.uniform(.4, 1.4), o0, o1) * (u * sd > -.03) * (np.abs(u) < .465)
+    uf = np.arctan2(y, x + .012) * .15; front = step(.235, .175, np.abs(uf))                          # belly: creases that run right across
+    for v, a, c, am, w in ((.150, -.13, .16, .0046, .010), (.108, -.17, .10, .0062, .0105), (.070, -.09, .18, .0066, .011), (.030, -.18, .12, .0062, .011), (-.008, -.12, .17, .0044, .010)):
+        t = (uf - a) / (c - a); q = (z - v - .020 * np.sin(uf * 9 + v * 40) - .10 * uf * np.sign(a + c)) / w; q = np.where(q > 0, q * 1.35, q * .8); h += am * (np.exp(-q * q) - .3 * np.exp(-((np.abs(q) - 1.9) / .75) ** 2)) * step(-.05, .30, t) * step(1.05, .70, t) * front
+    h = np.where(h > 0, .0125 * np.tanh(h / .0125), .0040 * np.tanh(h / .0040)); return amp * s * h * step(.455, .400, z)
+
+
+def leg_tension(b, P, amp=1.0, seed=11):
+    """Folds of light race trousers (metres above the simulated cloth): drag lines from the hip and the seat towards the knee, spare cloth in slanted folds down the calf that stack above the cuff."""
+    from rider_a_kit import limb
+    s, J = b.s, b.J; L1, L2 = dist(J, 'shinL', 'thighL'), dist(J, 'footL', 'shinL'); sl, an, ra = limb(b.leg, P, (1, 0, 0), .02 * L1); k_ = (sl - L1) / s; end = (L2 - .042 * s) / s; wrap = lambda v: (v + np.pi) % TAU - np.pi; c = wrap(an + np.pi / 2); R = np.interp(k_, [-.35, -.1, .15, .4], [.080, .062, .056, .042]); h = np.zeros(len(P))          # c = 0: the back of the leg, + = outside
+    F = [(-.335, -1.10, -.135, .30, .0050, .010), (-.290, 1.45, -.115, -.10, .0052, -.010), (-.215, 2.10, -.110, 1.00, .0046, .008), (-.345, 3.60, -.285, 1.70, .0056, .006), (-.300, 3.90, -.225, 2.45, .0050, .006), (-.250, 4.10, -.150, 3.30, .0036, .005),
+         (.120, -.60, .235, .85, .0056, .008), (.135, 1.15, .270, -.55, .0056, -.009), (.200, 2.35, .310, .95, .0052, .007), (.215, -1.70, .315, -.25, .0052, -.007), (.285, 1.10, .345, -.75, .0052, .005), (.318, -1.50, .352, .55, .0044, -.004), (.305, 2.90, .350, 1.55, .0044, .004), (.140, 3.40, .260, 2.30, .0034, .006)]
+    for sd in (1, -1):
+        g = np.random.default_rng(seed + sd); o = P[:, 1] * sd > 0; q = np.zeros(o.sum()); kk, cc, r = k_[o], c[o], R[o]
+        for k0, c0, k1, c1, am, bow in F:
+            k0, k1, c0, c1 = k0 + g.normal() * .008, k1 + g.normal() * .010, c0 + g.normal() * .16, c1 + g.normal() * .20; m = (c0 + c1) / 2; q += pull(kk, wrap(cc - m) * r, k0, (c0 - m) * .058, k1, (c1 - m) * .058, .0080, .0145, am * g.uniform(.75, 1.2), bow)
+        h[o] = q
+    h = np.where(h > 0, .0100 * np.tanh(h / .0100), .0030 * np.tanh(h / .0030)); return amp * s * h * step(-.42, -.34, k_) * step(end - .030, end - .060, k_)
+
+
 def nrm_rows(v): return v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12)
 def tri(Q): return np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
 
