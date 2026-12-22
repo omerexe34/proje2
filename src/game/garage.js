@@ -3,7 +3,7 @@
 const S = (id, name, ...c) => ({ id, name, c });
 
 // What is finished: riders with a model file, and the file with chest protectors, pads and packs
-export const READY = { riders: ['kaan', 'defne', 'baran', 'deniz'], body: true };
+export const READY = { riders: ['kaan', 'defne', 'baran', 'deniz'], body: true, bikes: ['dh'] };
 
 export const RIDERS = [
   { id: 'kaan', name: 'Kaan', number: '07', line: 'Yarışçı. Çizgisi temiz, freni az.', stats: { topSpeed: 1.04 }, bars: { hiz: 4, takla: 3, saglam: 3 } },
@@ -32,7 +32,10 @@ export const SLOTS = [
   { id: 'elbow', name: 'Dirseklik', paint: 'Pads', optional: true, body: true, items: [ { id: 'hafif', name: 'Hafif', line: 'Esnek', price: 50 }, { id: 'sert', name: 'Sert', line: 'Plastik kabuk', price: 110 } ] },
   { id: 'pack', name: 'Bel çantası', paint: 'Pack', optional: true, body: true, items: [ { id: 'kucuk', name: 'Küçük', line: 'Alet ve su', price: 90 } ] },
 ];
-// The bike: [frame, second, accent, lettering]; the first one is the factory team's
+// The bikes (assets/models/bike_<id>.glb); the first one with a finished file is what everybody starts with
+export const BIKES = [ { id: 'v', name: 'Yarış', line: 'Karbon gövde, alçak amortisör', price: 0 }, { id: 'dh', name: 'Park', line: 'Yüksek pivot, dört kollu', price: 0 } ].filter((b) => READY.bikes.includes(b.id));
+export const bikeOf = (save) => (BIKES.find((b) => b.id === save.d.look.bike?.model) || BIKES[0]).id;
+// Bike paint: [frame, second, accent, lettering]; the first one is the factory team's
 export const BIKE_PAINT = [
   S('fabrika', 'Takım', '#12a5a8', '#10202b', '#ff5a1f', '#f6f3ea'), S('kirmizi', 'Kırmızı', '#c81e2b', '#15161a', '#d9a441', '#f4f1ea'), S('gece', 'Gece', '#22252b', '#0d0e11', '#c9f227', '#eef0f2'), S('kar', 'Kar', '#eef1f3', '#7fb4dc', '#e8442e', '#12161d'),
   S('mor', 'Mor', '#5b2ea6', '#1a1030', '#ffb52e', '#fff6e2'), S('kum', 'Kum', '#c9a26b', '#2b2a24', '#d1452b', '#f7efdf'), S('limon', 'Limon', '#f2d21b', '#14171a', '#e8402a', '#f4f4f0'), S('yayla', 'Yayla', '#1f7a4d', '#0f2a22', '#f4c430', '#f4f4f0'),
@@ -41,7 +44,7 @@ export const BIKE_PAINT = [
 // Bare metal of the fork tubes and, for some paints, a coloured rim
 export const BIKE_TRIM = { fabrika: ['#dca044'], kirmizi: ['#dca044'], gece: ['#4a4e55'], kar: ['#c4cad0'], mor: ['#8a5ad6', '#5b2ea6'], kum: ['#8f6238'], limon: ['#4a4e55', '#f2d21b'], yayla: ['#4a4e55'], seker: ['#9a6fd8', '#ee5fa0'], bogaz: ['#c4cad0', '#1d62b0'] };
 // The tabs of the garage; `body`: is the model file with protectors there?
-export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, ...SLOTS.filter((s) => body || !s.body), { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT }];
+export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, ...SLOTS.filter((s) => body || !s.body), { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }];
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
 export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 

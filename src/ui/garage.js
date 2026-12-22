@@ -1,6 +1,6 @@
 // The garage screen: choose a rider, dress them, colour the bike. The rider stands behind the panel and can be turned with a finger.
 import { icon } from './icons.js';
-import { COLORS, RIDERS, colorById, isFree, lookOf, tabs } from '../game/garage.js';
+import { COLORS, RIDERS, bikeOf, colorById, isFree, lookOf, tabs } from '../game/garage.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -18,7 +18,7 @@ export function garageScreen(ui) {
   const paint = () => {
     foot(); ui.gtab = tab; purse.textContent = d.gears.toLocaleString('tr-TR'); for (const b of n.querySelectorAll('.gtabs button')) b.classList.toggle('on', b.dataset.a === 'tab:' + tab); g.garageFocus(tab);
     if (tab === 'rider') { body.innerHTML = `<div class="gitems">${RIDERS.filter((r) => g.riders.includes(r.id)).map((r) => `<button class="gitem who ${r.id === d.look.rider ? 'on' : ''}" data-a="rider:${r.id}"><strong>${esc(r.name)}</strong><em>${esc(r.line)}</em><span>Hız${bar(r.bars.hiz)}</span><span>Takla${bar(r.bars.takla)}</span><span>Sağlam${bar(r.bars.saglam)}</span></button>`).join('')}</div>`; return; }
-    const t = T.find((q) => q.id === tab), cur = tab === 'bike' ? ['bike', d.look.bike.paint] : look()[tab], items = t.items || [];
+    const t = T.find((q) => q.id === tab), cur = tab === 'bike' ? [bikeOf(save), d.look.bike.paint] : look()[tab], items = t.items || [];
     const card = (it) => { const on = cur?.[0] === it.id, own = has(tab, it); return `<button class="gitem ${on ? 'on' : ''} ${on && !own && trying() ? 'try' : ''} ${own ? '' : 'buy'} ${!own && d.gears < it.price ? 'poor' : ''}" data-a="item:${it.id}"><strong>${esc(it.name)}</strong><em>${esc(it.line || '')}</em>${own ? `<span>${on ? 'Takılı' : 'Tak'}</span>` : `<span class="price">${icon('gear')}${it.price}</span>`}</button>`; };
     body.innerHTML = `${items.length > 1 || t.optional ? `<div class="gitems">${t.optional ? `<button class="gitem none ${cur ? '' : 'on'}" data-a="item:"><strong>Yok</strong><em>${esc(t.name)} takma</em></button>` : ''}${items.map(card).join('')}</div>` : ''}${cur ? `<div class="gsw">${(t.colors || COLORS).map((c) => swatch(c, c.id === cur[1], tab)).join('')}</div>` : ''}`; body.querySelector('.gitem.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   };
@@ -31,7 +31,8 @@ export function garageScreen(ui) {
     back: () => g.leaveGarage(), play: () => g.leaveGarage(true), tab: (id) => { if (id !== tab) drop(); tab = id; draw(); }, off: () => { drop(); draw(); },
     buy: () => { const t = trying(), it = t && item(t[0]); if (!it || !save.pay(it.price)) { g.sfx('uiDeny'); return; } save.own(tab, it.id); mine()[tab] = t; save.tryOn = null; save.write(); g.sfx('medal'); draw(); n.querySelector('.gitem.on')?.classList.add('got'); },
     rider: async (id) => { if (id === d.look.rider) return; save.tryOn = null; d.look.rider = id; save.write(); draw(); await g.changeRider(); },
-    item: (id) => {
+    item: async (id) => {
+      if (tab === 'bike') { if (id === bikeOf(save)) return; d.look.bike.model = id; save.write(); draw(); await g.changeRider(); return; }
       if (!id) { save.tryOn = null; mine()[tab] = null; save.write(); draw(); g.dress(); return; }
       const c = look()[tab]?.[1] || (tab === 'helmet' ? 'fabrika' : look().jersey?.[1] || 'gece'); if (has(tab, item(id))) { save.tryOn = null; mine()[tab] = [id, c]; save.write(); } else save.tryOn = { [tab]: [id, c] }; draw(); g.dress();
     },

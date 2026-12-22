@@ -14,7 +14,7 @@ import { Tour, LIVES } from './game/tour.js';
 import { READY, RIDERS } from './game/garage.js';
 import { Folk } from './render/folk.js';
 import { UI, hintOf } from './ui/ui.js';
-import { lookOf } from './game/garage.js';
+import { bikeOf, lookOf } from './game/garage.js';
 import { show } from './render/lists.js';
 import { dropGLB } from './core/assets.js';
 import { clamp, damp, lerp } from './core/math.js';
@@ -54,7 +54,7 @@ export class Game {
   async _load(id, { menu = false, note = '', then } = {}, old) {
     this.state = 'loading'; this.stage.near = false; this.ui.loading(id, 0); if (note) { const p = this.ui.scr?.querySelector('p'); if (p) p.textContent = note; } const { def, track, biome } = await loadLevel(id); if (old()) return; this.save.tryOn = null; const stay = this.hero?.sig === this._sig() && this.hero, past = this._drop(stay); const w = this.world = new CityWorld(this.stage, track, biome); this.def = def; this.track = track;
     await w.load((p) => old() || this.ui.loading(id, p * 0.75)); if (old()) { past(); return; } if (w.kits.failed) throw new Error('kit ' + w.kits.failed.join(', ')); const s = biome.sun || w.look?.d.sun, L = { dir: w.sun, color: s.color, intensity: s.intensity ?? s.power ?? 3, ambient: biome.fog?.color || w.look?.d.sky.mid || '#b8c8d4', ambientGain: 0.85 };
-    const hero = stay || await Hero.create(w, { rider: READY.riders.includes(this.save.d.look.rider) ? this.save.d.look.rider : (this.save.d.look.rider = 'kaan') }); if (old()) { hero.dispose(); past(); return; } this.hero = hero; hero.detail = this._detail(); if (stay) { w.scene.add(hero.group); hero.world = w; hero.mode = 'ride'; show(hero.group, hero.detail); } else await this.dress(); if (old()) { past(); return; } await this._folk(w, track); if (old()) { past(); return; } this.ui.loading(id, 0.85); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); if (!(await this.stage.compile(w.scene, w.scene, { stop: old, on: (k) => this.ui.loading(id, 0.85 + 0.13 * k) }))) { past(); return; } this.stage.prime(w.scene, w.sun); this.ui.loading(id, 1); past(); w.kits.release(); this._bench(); await this._fits; if (old()) return;
+    const hero = stay || await Hero.create(w, { bike: bikeOf(this.save), rider: READY.riders.includes(this.save.d.look.rider) ? this.save.d.look.rider : (this.save.d.look.rider = 'kaan') }); if (old()) { hero.dispose(); past(); return; } this.hero = hero; hero.detail = this._detail(); if (stay) { w.scene.add(hero.group); hero.world = w; hero.mode = 'ride'; show(hero.group, hero.detail); } else await this.dress(); if (old()) { past(); return; } await this._folk(w, track); if (old()) { past(); return; } this.ui.loading(id, 0.85); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); if (!(await this.stage.compile(w.scene, w.scene, { stop: old, on: (k) => this.ui.loading(id, 0.85 + 0.13 * k) }))) { past(); return; } this.stage.prime(w.scene, w.sun); this.ui.loading(id, 1); past(); w.kits.release(); this._bench(); await this._fits; if (old()) return;
     if (then) then(); else if (menu) this.menu(); else this.start();
   }
   // Picks a quality level that this device can draw at 60 pictures per second, before the player sees anything stutter
@@ -72,7 +72,7 @@ export class Game {
   // What rider and bike look like, as text: when it is the same on the next map, they simply go along
   _sig() { const L = this.save.d.look; return JSON.stringify([L.rider, lookOf(this.save), L.bike, this.level === 'low']); }
   // Frees the pictures of what nobody wears any more, and the files of the other riders; not while somebody is being dressed
-  _sweep() { this.stage.pics.sweep(() => (this.busy || !this.world || !this.hero ? null : [this.world.scene, this.hero.group])); for (const r of READY.riders) if (r !== this.save.d.look.rider) dropGLB(`assets/models/rider_${r}.glb`); }
+  _sweep() { this.stage.pics.sweep(() => (this.busy || !this.world || !this.hero ? null : [this.world.scene, this.hero.group])); for (const r of READY.riders) if (r !== this.save.d.look.rider) dropGLB(`assets/models/rider_${r}.glb`); for (const b of READY.bikes) if (b !== bikeOf(this.save)) dropGLB(`assets/models/bike_${b}.glb`); }
   // Takes the old map away at once; rider and bike follow when the new ones are ready (returned function), so that their shaders are kept
   // The neighbours of this map; without their files the ride goes on without them
   async _folk(w, track) { const n = {}; for (const p of [...(track.hunts || []), ...(track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; if (!Object.keys(n).length) return; try { const f = await Folk.create(w, n); if (this.world === w) this.folk = f; else f.dispose(); } catch (e) { console.warn('folk: ' + e.message); } }
@@ -119,7 +119,7 @@ export class Game {
   _bare() { if (this.hero) this.hero.rig.root.visible = !(this.state === 'garage' && this.ga.tab === 'bike'); }
   changeRider() { return (this._wait = this._change().catch((e) => console.warn(e.message))); }
   async _change() { this.busy++; try { await this._swap(); } finally { this.busy--; this._sweep(); } }
-  async _swap() { const n = (this._ch = (this._ch || 0) + 1), s = this._sig(), w = this.world, h = await Hero.create(w, { rider: this.save.d.look.rider }); h.sig = s; h.setVisible(false); const { dress } = await import('./render/gear.js'); await dress(h, this.save); await this.stage.compile(h.group, w.scene); if (n !== this._ch || this.state !== 'garage' || !this.hero) { h.dispose(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); this._bare(); old.dispose(); }
+  async _swap() { const n = (this._ch = (this._ch || 0) + 1), s = this._sig(), w = this.world, h = await Hero.create(w, { bike: bikeOf(this.save), rider: this.save.d.look.rider }); h.sig = s; h.setVisible(false); const { dress } = await import('./render/gear.js'); await dress(h, this.save); await this.stage.compile(h.group, w.scene); if (n !== this._ch || this.state !== 'garage' || !this.hero) { h.dispose(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); this._bare(); old.dispose(); }
   async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } this.state = 'menu'; this._bare(); this._fit(true); if (play) this.play(); else this.quit(); } finally { this._leaving = false; } }
   _garageCam(dt) {
     const G = this.ga, F = G.F, c = this.stage.camera, P = this.hero.pos, up = innerHeight > innerWidth, B = this.hero.rig.bones, q = G.q || (G.q = P.clone()), w = G.w || (G.w = P.clone()), k = G.T ? 1 - Math.exp(-6 * dt) : 1, T = G.T || (G.T = P.clone());
