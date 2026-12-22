@@ -45,7 +45,7 @@ def grille(F, poly, view, depth, h=7.22 * 3.9):
     for ax, st in ((1, h), (0, 26.0)):
         for v in np.arange(lo[ax] + st, hi[ax], st): n = len(V); V += [(lo[0] - 5, v), (hi[0] + 5, v)] if ax else [(v, lo[1] - 5), (v, hi[1] + 5)]; E.append((n, n + 1))
     s = np.ptp(np.array(V), axis=0).max(); W, _, T, *_ = delaunay_2d_cdt([Vector((x / s, y / s)) for x, y in V], E, [], 0, 1e-7, True); W = np.array([tuple(w) for w in W]) * s; T = np.array(T); T = T[inside(Q, W[T].mean(1))]; G = lambda p: F(p) + depth
-    if view != 'round': P = cast(G, view, np.c_[np.maximum(W[:, 0], 0) if view != 'top' else W[:, 0], np.maximum(W[:, 1], 0) if view == 'top' else W[:, 1]])
+    if view != 'round': P = cast(G, view, np.c_[np.maximum(W[:, 0], 0) if view in ('rear', 'front') else W[:, 0], np.maximum(W[:, 1], 0) if view == 'top' else W[:, 1]])
     else:
         a = W[:, 0] / 135.0; D = np.c_[-np.cos(a), 0 * a, np.sin(a)]; O = np.c_[np.full(len(W), -12.0), W[:, 1], 0 * a]; lo_, hi_ = np.zeros(len(W)), np.full(len(W), 200.0)
         for _ in range(30): m = (lo_ + hi_) / 2; q = G(O + D * m[:, None]) < 0; lo_ = np.where(q, m, lo_); hi_ = np.where(q, hi_, m)
@@ -70,7 +70,12 @@ def press(m, p, n): lathe(m, p, n, [(7.0, -.8, 10), (6.4, 1.2, 55), (4.6, 1.5, 9
 
 def badge(m, F, y, size):
     """Our bolt as a small raised piece in the middle of the back."""
-    p = cast(F, 'rear', [(0.0, y)]); n = unit(grad(F, p) * [1, 1, 0])[0]; u = np.array([0, 0, 1.0]); prism(m, p[0] + n * .5, u, unit(np.cross(n, u)), [(a * size, b * size) for a, b in BOLT], 1.6, .4, strip='metal', bottom=False)
+    p = cast(F, 'rear', [(0.0, y)]); n = unit(grad(F, p) * [1, 1, 0])[0]; u = np.array([0, 0, 1.0]); v = unit(np.cross(n, u)); Q = p[0] + BOLT[:, :1] * size * u + BOLT[:, 1:] * size * v; top = Q + n * 1.8; T = np.array([(0, 1, 2), (0, 2, 5), (0, 5, 6), (2, 3, 5), (3, 4, 5)])
+    if np.dot(np.cross(top[1] - top[0], top[2] - top[0]), n) < 0: T = T[:, ::-1]
+    m.add(top, np.broadcast_to(n, (7, 3)), T, 'BLACK', bk('metal', BOLT[:, 0] * size + 20, BOLT[:, 1] * 2 + 4))
+    for a in range(7):
+        b = (a + 1) % 7; o = unit(np.cross(n, Q[b] - Q[a])); o = o if not inside(BOLT, (BOLT[a:a + 1] + BOLT[b:b + 1]) / 2 + np.array([[o @ u, o @ v]]) * .02)[0] else -o
+        w = np.array([Q[a] - n * 1.5, Q[b] - n * 1.5, top[b], top[a]]); T = np.array([(0, 1, 2), (0, 2, 3)]); T = T if np.dot(np.cross(w[1] - w[0], w[2] - w[0]), o) > 0 else T[:, ::-1]; m.add(w, np.broadcast_to(o, (4, 3)), T, 'BLACK', bk('metal', np.array([0, 5, 5, 0.]), np.array([1, 1, 3, 3.])))
 
 
 def latch(m, p, n):

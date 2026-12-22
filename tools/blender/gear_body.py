@@ -1,6 +1,6 @@
 """Generates assets/models/gear_body.glb: chest protectors, neck brace, knee and elbow guards, hip pack, fitted to all four riders.
 
-  PY=<python with bpy, numpy, scipy, pillow>
+  PY=<python with bpy, numpy, scipy, pillow, numba>
   $PY tools/blender/gear_body.py all                     everything, then packs the GLB (about 3 minutes; or one group per call: small, chest_yaris ...)
   $PY tools/blender/gear_body.py chest_yaris small       rebuilds single groups, then packs what is in the cache
   options: --quick (no ambient occlusion), --atlas (also writes a colour preview of the atlas next to the cache)

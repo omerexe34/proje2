@@ -2,9 +2,10 @@
 (sharp creases, rounded edges, slanted openings of real depth); from it come a light mesh whose edges follow the creases, and the normal, occlusion and
 paint maps, baked exactly against the smooth normals of that mesh.
 
-  S = Sheet(2048, 1024); s = Sculpt(S, 'front', (0, 240, 134, 542), (x, y), k=2.47)      half a side (u >= 0), the other half is its mirror image
-  s.body(outline, ...); s.plate(...); s.rib(...); s.grid(...); s.band(...)                 layers from the skin outwards, each leaves its crease loops
-  s.build(item)                                                                            mesh + maps
+  S = Sheet(w, h); s = Sculpt(S, 'front', (u0, u1, v0, v1), (x, y), k=3.2)     half a side (u >= 0), the other half is its mirror image
+  s.body(outline, ...); s.plate(...); s.frame(...); s.grid(...); s.band(...)   layers from the skin outwards, each leaves its crease loops
+  s.relief(mm)                                                                 fine relief for the maps only
+  s.low(tol); s.bake(item)                                                     light mesh, then the maps
 Codes: 0 .. 3 = colours of the paint; 'k' = fixed near black (alpha 0); 's' = soft foam: near black with a breath of colour 1; 'm' = metal; (code, alpha) = darkened colour.
 """
 from gear_body_parts import *

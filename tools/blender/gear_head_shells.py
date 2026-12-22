@@ -25,7 +25,7 @@ def lines(x, *pts): return np.interp(x, [a for a, _ in pts], [b for _, b in pts]
 
 
 class Shell:
-    PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=540, liner=600); PORT = None; HOLES = (); SNAP = (13, -15); PIVOT = (19.5, 65.5); MARK = (-46, -34, 15.5); STRAP = True; BADGE = (-32, 9.0)
+    PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=540, liner=600); PORT = None; HOLES = (); SNAP = (13, -15); PIVOT = (19.5, 65.5); MARK = (-46, -34, 15.5); STRAP = True; BADGE = (-23, 8.0)
     # HOLES: (view, outline, kind). View: side (x, y), round (arc, height), rear or front (z, y), top (x, z). Kind: a number = mesh that deep, 'duct' = blind channel, 'open' = right through.
 
     @staticmethod
@@ -51,7 +51,7 @@ class Shell:
         return L
 
     def parts(s): return dict(shell=s.shell, liner=s.liner, **(dict(peak=s.peak) if 'peak' in s.PAINT else {}))
-    def strip(s, X, part): h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); return np.where((head_room(X) < 2.5) & (h > 5), 'pad', 'rubber')          # dark behind every opening
+    def strip(s, X, part): h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); return np.where((h < 4) & (s.body(X) < -8), 'dark', np.where((head_room(X) < 2.5) & (h > 5), 'pad', 'rubber'))          # dark behind every opening
     def inner(s, X, part): return np.abs(s.body(X) + s.thick(X)) < .5 if part == 'shell' else np.zeros(len(X), bool)
 
     def shade(s, X):
@@ -172,7 +172,7 @@ class Karbon(Yaris):
     HOLES = (UP, UP2, LOW, *(('side', [(a, s0, 3), (a + 17, s0 - 8, 3), (a + 30, s0 - 42, 3), (a + 12, s0 - 36, 3)], 8.0) for a, s0 in ((0, -36), (27, -48.5), (54, -61))), ('side', [(82, -74, 3), (112, -87, 4), (124, -110, 4), (102, -109, 3)], 'open'),
              ('front', [(6, -66, 3), (32, -66, 4), (52, -77, 4), (40, -98, 5), (6, -106, 3)], 'open'), ('rear', [(-20, 86), (29, 86, 5), (39, 112, 3), (-20, 112)], 12.0),
              ('side', [(55, 82, 4), (92, 83, 4), (108, 67, 4), (66, 60, 4)], 'duct'), ('side', [(24, 102, 4), (68, 101, 4), (54, 76, 4), (30, 76, 4)], 'duct'), ('top', [(8, -20), (-10, 14, 2), (-26, 14, 2), (-8, -20)], 7.0), ('top', [(-34, -20), (-52, 14, 2), (-68, 14, 2), (-50, -20)], 7.0))
-    RIDGE = [(-20, 24), (0, 24), (46, 36), (84, 20), (136, -42), (118, -46, 6), (98, -30, 8), (70, -40, 8), (0, -48), (-20, -48)]; EDGE = ((0, 24), (46, 36), (84, 20), (136, -42)); BADGE = (-32, 9.0)
+    RIDGE = [(-20, 24), (0, 24), (46, 36), (84, 20), (136, -42), (118, -46, 6), (98, -30, 8), (70, -40, 8), (0, -48), (-20, -48)]; EDGE = ((0, 24), (46, 36), (84, 20), (136, -42)); BADGE = (-24, 8.0)
     PLAN = [(-40, 124), (20, 120), (60, 106), (100, 86), (156, 62), (196, 46), (216, 30, 6), (211, 16, 6), (203, 0), (203, -30), (-40, -30)]
     TOP = ((30, 140), (60, 139), (110, 138), (160, 139), (216, 143)); MID = ((40, 20), (120, 18), (208, 12)); FOLD = -3.4; SLOPE = .70
     SIDE = [(33, 160), (33, 126, 4), (-12, 78, 5), (2, 57, 6), (21, 50, 12), (36, 53, 12), (66, 76, 14), (100, 93, 30), (156, 110, 20), (222, 134), (222, 160)]
@@ -260,7 +260,7 @@ class Enduro(Yaris):
 
     def black(s, kit, m):
         from gear_head_build import knob, latch
-        Shell.black(s, kit, m); q, n = s.on(s.over, (-42, -27)); knob(kit.mi, q, n, 7.5, 1.8, 20.0); q, n = s.on(s.over, (-10, -34)); latch(kit.mi, q, n)
+        Shell.black(s, kit, m); q, n = s.on(s.over, (-42, -27)); knob(kit.mi, q, n, 7.5, 1.8, 20.0); q, n = s.on(s.over, (-25, -54)); latch(kit.mi, q, n)
 
     def panels(s, X, U): return np.minimum(Yaris.panels(s, X, U), np.where(X[:, 0] < 0, X[:, 1] + 33 + 5 * sstep(-90, -40, X[:, 0]), 40))          # skirt in the colour of the bar
 
@@ -316,7 +316,7 @@ class Pist(Shell):
 
     def body(s, p):
         U = unroll(p); y = p[:, 1]; O = s.dome(p); e = -s.bottom(p); O = O - 2.6 * sstep(15.5, 12.5, e)                     # rolled rim
-        f = s.fold(U); O = O - 3.4 * np.clip(1 - (y - f) / 34, 0, 1) * (y > f) * sstep(300, 200, U[:, 0])          # crease around the bowl, dies out at the brow
+        f = s.fold(U); O = O - 3.4 * np.clip(1 - (y - f) / 34, 0, 1) * np.clip((y - f) / 1.4, 0, 1) * sstep(300, 200, U[:, 0])          # crease around the bowl, dies out at the brow
         for h in s.HOLES: O = s.around(O, p, h, 4.5, 2.6)
         return O
 
