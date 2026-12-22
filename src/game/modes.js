@@ -1,0 +1,122 @@
+// The ways to play. All of them use the same trails; a mode sets up the ride, listens to its events, fills the display and says when it is over.
+// Pure logic, no drawing and no page. The game calls, in this order: begin(run) for every new ride, on(event) for every event, update(dt) after every
+// step of the ride, hud(h) for the display, end(result) once when the ride is over; `over` means that the ride has ended without a finish line.
+//   race   the trail with its three stars             free   no clock, no end, everything can be tried again
+//   last   one life, no end, always faster             chase  the dayı on his moped gets nearer
+//   duel   against another rider down to the finish    tour   all trails one after the other with three lives (tour.js)
+import { Run } from './run.js';
+import { Autopilot } from './autopilot.js';
+import { Hazards } from './hazards.js';
+import { clamp, lerp } from '../core/math.js';
+
+// open: every trail can be ridden, also those that still wait for their stars. kits: models that this way of playing needs besides those of the trail
+export const MODES = [
+  { id: 'race', name: 'Yarış', icon: 'flag', line: 'Puan, süre ve dişliler: üç yıldız' },
+  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün haritalar açık', open: true, loop: true, kits: ['play'] },
+  { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Yol bitmez, hız hep artar', loop: true, kits: ['play'] },
+  { id: 'chase', name: 'Dayı Kaçışı', icon: 'moped', line: 'Dayı mobiletle peşinde. Yakalanma', loop: true, kits: ['play'] },
+  { id: 'duel', name: 'Düello', icon: 'duel', line: 'Rakibinden önce aşağıda ol' },
+  { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün haritalar art arda' },
+];
+export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
+export function makeMode(id, o) { return new ({ race: Race, free: Free, last: Last, chase: Chase, duel: Duel }[id] || Race)(modeById(id), o); }
+
+// o: { level: id of the trail, wild: true on the mountain, best: record of this way of playing on this trail, seed, opt: what the player has chosen (save.d.modes.opt) }
+class Race {
+  constructor(def, o = {}) { this.def = def; this.o = o; this.best = o.best || null; this.over = false; }
+  get id() { return this.def.id; } get loop() { return !!this.def.loop; }
+  get pace() { return 1; } get hard() { return 0; }
+  begin(run) { this.run = run; this.over = false; this.news = false; }
+  on() {} update() {} hud() {}
+  end(r) { return r; }
+  // What is kept as the record: better(new, old)
+  record() { return null; }
+}
+
+// Everything else shares the round trip through the tunnel, the obstacles and the growing speed
+class Endless extends Race {
+  begin(run) { super.begin(run); this.base = { ...run.base }; const Z = this._deal(); run.hazards = this.hazards = Z ? new Hazards(run, { place: this.o.wild ? 'wild' : 'town', seed: this.o.seed || 1, ...Z }) : null; this.hazards?.deal(0); this._gears(); }
+  _deal() { return {}; }
+  // The gears of the trail plus the lines that show the free side beside the obstacles
+  _gears() {
+    const T = this.run.track, own = T.own || (T.own = T.gears), more = this.hazards?.gears || [], H = this.hazards?.list.filter((o) => o.K.hard && !o.K.roll) || [], L = own.filter((g) => !H.some((o) => Math.abs(o.x - g.x) < 1.2 && Math.abs((g.z || 0) - o.z) < o.K.half + 0.5 && g.y < o.y + 2.2));
+    T.gears = L.concat(more).sort((a, b) => a.x - b.x).map((g, id) => ({ ...g, id })); this.run._gi = 0; if (!this.run.free) { this.run.taken = new Set(T.gears.filter((g) => g.side).map((g) => g.id)); this.run.held0 = this.run.taken.size; }
+  }
+  on(e) { if (e.type === 'lap') this._next(e.lap); }
+  // A new round: new obstacles, and faster than before
+  _next(lap) { const k = this.speed(lap), B = this.run.base; B.topSpeed = this.base.topSpeed * k; B.power = this.base.power * k; this.run.sim.hard = this.tough(lap); this.hazards?.deal(lap); this._gears(); }
+  speed(lap) { return 1 + 0.42 * (1 - Math.exp(-lap / 5)); }
+  tough(lap) { return Math.min(4, lap * 0.7); }
+  update(dt) { this.hazards?.update(dt); }
+}
+
+// One life. The metres count; a flag stands where the last record ended
+export class Last extends Endless {
+  begin(run) { super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
+  on(e) { super.on(e); if (e.type === 'crash' && !this.over) { this.over = true; this.run.over = true; } }
+  update(dt) { super.update(dt); if (this.mark && !this.passed && this.run.metres > this.mark) { this.passed = true; this.run.events.push({ type: 'record', metres: this.mark, x: this.run.sim.x }); } }
+  // Place of the flag on the trail in this round, or null
+  get flag() { if (!this.mark || this.passed) return null; const L = this.run.loop, x = this.mark + this.run.track.startX - this.run.lap * L.round; return x < L.at && x > this.run.track.startX ? x : null; }
+  hud(h) { h.metres = this.run.metres; h.mark = this.passed ? 0 : this.mark; h.lap = this.run.lap + 1; }
+  end(r) { this.news = !this.best || r.metres > this.best.metres; return r; }
+  record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), runs: (b.runs || 0) + 1 }; }
+}
+
+// The dayı has got himself a moped. Everything that goes well takes the rider further away from him, every fall and every stop brings him nearer
+const FAR = 45;
+export class Chase extends Endless {
+  _deal() { return { most: 9, soft: true }; }
+  begin(run) { super.begin(run); this.gap = 26; this.v = 6; this.near = 0; this.caught = false; this.say = 3; this.clock = 0; }
+  on(e) {
+    super.on(e); const p = this.gap; switch (e.type) {
+      case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500, 0.5, 7); break;
+      case 'hazard': if (e.what === 'treat') this.gap += 1; else if (e.what === 'near') this.gap += 1.5; break; case 'crash': this.falls = (this.falls || 0) + 1; break; case 'lap': break;
+    }
+    this.gap = Math.min(FAR, this.gap); if (this.gap - p >= 1) this.won = (this.won || 0) + this.gap - p;
+  }
+  // How fast he drives: at first slower than anybody who keeps rolling, after some minutes faster than the trail alone carries
+  get drive() { return 10.8 + 4.6 * (1 - Math.exp(-this.clock / 150)); }
+  update(dt) {
+    super.update(dt); const R = this.run, S = R.sim; if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; this.clock += dt; this.v += (this.drive - this.v) * Math.min(1, dt * 0.7); const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0;
+    this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
+    if ((this.say -= dt) < 0 && this.gap < 16) { this.say = 3.2 + (this.clock * 7 % 2); R.events.push({ type: 'folk', what: this.gap < 7 ? 'near' : 'shout', kind: 'dayi', moped: true, x: S.x - 2, y: S.y, z: R.z - 1.4 }); }
+    if (this.gap <= 0 || this.near > 2.6) { this.gap = Math.max(0, this.gap); this.over = this.caught = true; R.over = true; R.events.push({ type: 'caught', x: S.x, y: S.y, z: R.z }); }
+  }
+  hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; }
+  end(r) { this.news = !this.best || r.metres > this.best.metres; return { ...r, caught: this.caught }; }
+  record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), runs: (b.runs || 0) + 1 }; }
+}
+
+// Nothing is counted against the player. opt: { hazards, hunts, moon }
+export class Free extends Endless {
+  _deal() { return this.o.opt?.hazards ? { most: 8 } : null; }
+  begin(run) { super.begin(run); const O = this.o.opt || {}; run.hunt.off = O.hunts === false; if (O.moon) run.sim.gravity = 6.2; this.top = 0; }
+  speed() { return 1; } tough() { return 0; }
+  // Back to before the last jump, to try it again
+  rewind() {
+    const R = this.run, T = R.track, x = R.state === 'crash' ? R.crashX : R.sim.x; let lip = null; for (const f of T.features) if (f.lipX !== undefined && f.lipX < x - 1 && (lip === null || f.lipX > lip)) lip = f.lipX;
+    this.back(Math.max(T.startX, T.safeBefore(lip !== null && x - lip < 70 ? lip - 15 : x - 25)));
+  }
+  back(x) { const R = this.run; R.crashX = x - 1; R.at = x; R.respawn(); }
+  hud(h) { h.metres = this.run.metres; h.free = true; h.lap = this.run.lap + 1; }
+  record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), trick: Math.max(b.trick || 0, r.bestTrick || 0), trickName: (r.bestTrick || 0) > (b.trick || 0) ? r.bestTrickName : b.trickName || '', air: Math.max(b.air || 0, r.maxAir || 0), runs: (b.runs || 0) + 1 }; }
+}
+
+// Another rider: robot hands on the same bike. He is held near the player, so that it stays exciting to the last metre
+export const RIVALS = [{ name: 'Çırak', pace: 0.93, pull: 0.9, skill: 1 }, { name: 'Usta', pace: 1.0, pull: 1, skill: 1 }, { name: 'Efsane', pace: 1.07, pull: 1.1, skill: 1 }];
+export class Duel extends Race {
+  get foe() { return RIVALS[clamp(this.o.foe ?? 0, 0, 2)]; }
+  begin(run) {
+    super.begin(run); const T = Object.create(run.track), F = this.foe; T.rz = null; T._hits = Array.from({ length: 12 }, () => ({})); T._ln = [0, 0]; const R = this.rival = new Run(T, { stats: { topSpeed: F.pace, power: F.pace * 1.05, tough: 1.2 }, assist: 0.6 }); R.hand = true; R.z = -1.9; this.bot = new Autopilot(R, { skill: F.skill, seed: (this.o.seed || 1) + 7 }); this.bot.level = 1; run.z = 0.2; this.first = null; this.lead = 0; this.passes = 0; this.told = false;
+  }
+  update(dt) {
+    const A = this.run, B = this.rival, d = B.sim.x - A.sim.x; if (A.state !== 'ready' && B.state === 'ready') B.go(); const F = this.foe, k = d > 6 ? lerp(1, 0.86, clamp((d - 6) / 26, 0, 1)) : d < -6 ? lerp(1, 1.13 * F.pull, clamp((-d - 6) / 26, 0, 1)) : 1; B.base.topSpeed = F.pace * k; B.base.power = F.pace * 1.05 * k;
+    const I = this.bot.think(); if (Math.abs(d) < 2.6 && B.sim.grounded) { const e = B.z - A.z; if (Math.abs(e) < 1.05) I.x = clamp((e >= 0 ? 1 : -1) * (1.2 - Math.abs(e)) * 2, -1, 1); if (B.z < -2.9 && I.x < 0) I.x = 0.6; if (B.z > 0.9 && I.x > 0) I.x = -0.6; } B.update(dt, I);
+    const lead = Math.sign(-d); if (Math.abs(d) > 1.2 && lead !== this.lead && A.state === 'ride') { if (this.lead) { this.passes++; A.events.push({ type: 'pass', ahead: lead > 0, x: A.sim.x }); } this.lead = lead; }
+    if (B.state === 'finish' && !this.first) { this.first = A.state === 'finish' ? 'me' : 'foe'; this.foeTime = B.time; if (this.first === 'foe') A.events.push({ type: 'foeDone', x: B.sim.x }); }
+  }
+  on(e) { if (e.type === 'finish' && !this.first) this.first = 'me'; }
+  hud(h) { h.lead = this.run.sim.x - this.rival.sim.x; h.foe = this.foe.name; h.place = h.lead >= 0 ? 1 : 2; h.foeAt = this.rival.progress; }
+  end(r) { const win = this.first !== 'foe', gap = win ? this.run.sim.x - this.rival.sim.x : r.time - (this.foeTime ?? r.time); this.news = win && !this.best?.won?.[this.o.foe ?? 0]; return { ...r, win, gap, foe: this.foe.name, passes: this.passes }; }
+  record(r) { const b = this.best || {}, won = [0, 1, 2].map((i) => !!b.won?.[i] || (r.win && i === (this.o.foe ?? 0))); return { won, time: Math.min(b.time || 1e9, r.time), runs: (b.runs || 0) + 1 }; }
+}

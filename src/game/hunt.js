@@ -3,13 +3,14 @@
 // Nobody is hurt: a slipper costs speed and flow, being caught costs a few gears. Steering or jumping out of the way pays.
 import { clamp } from '../core/math.js';
 
-const FLY = 0.8, STEP = 0.75, HAND = 0.62;                                       // seconds a slipper is in the air; metres that are enough to dodge it; seconds until it leaves the hand (render/folk.js)
+const BEHIND = 2.3, FLY = 0.8, STEP = 0.75, HAND = 0.62;                                       // seconds a slipper is in the air; metres that are enough to dodge it; seconds until it leaves the hand (render/folk.js)
 export class Hunt {
   constructor(run) { this.run = run; this.reset(); }
   reset() { const T = this.run.track; this.h = null; this.next = 0; this.shots = []; this.id = 0; this.folk = (T.people || []).map((p, i) => ({ ...p, id: i, y: T.street(p.x) + p.dy, mode: 'idle', t: 0, done: false })); this.lost = 0; }
   say(what, o) { this.run.events.push({ type: 'folk', what, ...o }); }
+  // off: nobody is annoyed today (Serbest Sürüş)
   update(dt) {
-    const R = this.run, S = R.sim, T = R.track, L = T.hunts || [], x = S.x, v = S.speed, down = R.state === 'crash';
+    if (this.off) return; const R = this.run, S = R.sim, T = R.track, L = T.hunts || [], x = S.x, v = S.speed, down = R.state === 'crash';
     if (!this.h) { while (this.next < L.length && L[this.next].x1 < x) this.next++; const d = L[this.next]; if (d && x > d.x - 45 && x < d.x + 6) this.h = { kind: d.kind, def: d, x: d.x, y: T.street(d.x), z: d.z, v: 0, mode: 'sit', t: 0, shot: 1.6, shout: 0.2, time: 0 }; }
     const h = this.h; if (h) this._hunter(h, dt, x, v, down, S);
     for (const p of this.folk) {
@@ -22,20 +23,21 @@ export class Hunt {
   }
   _go(h, mode) { h.mode = mode; h.t = 0; }
   _hunter(h, dt, x, v, down, S) {
-    const R = this.run, T = R.track, d = x - h.x, at = { kind: h.kind, x: h.x, y: h.y, z: h.z }; h.t += dt; let want = 0;
+    const R = this.run, T = R.track, d = x - h.x, vr = down ? 0 : v, at = { kind: h.kind, x: h.x, y: h.y, z: h.z }; h.t += dt; let want = 0;
     if (h.mode === 'sit') { if (d > -15) { this._go(h, 'start'); this.say('start', at); } }
-    else if (h.mode === 'start') { if (h.t > 0.45) { this._go(h, 'run'); h.v = Math.min(v, 5); } }
+    else if (h.mode === 'start') { if (h.t > 0.45 && d > 1) { this._go(h, 'run'); h.v = Math.min(v, 8); } }              // on his feet, fist up; he runs only when the bike is past him: he always comes from behind
     else if (h.mode === 'run' || h.mode === 'throw') {
-      h.time += dt; const near = v < 4.5 ? 1.05 : 0.15 + 0.75 * Math.sin(h.time * 0.9 - 0.8);              // beside the back wheel, now nearer, now further: there the camera behind the rider sees him
-      want = clamp(v + (d - near) * 1.5, 0, v < 5 ? 9 : 15); if (d > 26) h.x = x - 26;
+      h.time += dt; const near = v < 4.5 ? 1.05 : BEHIND + 0.6 * Math.sin(h.time * 0.9 - 0.8);              // behind the back wheel and a little to the side, now nearer, now further
+      want = clamp(vr + (d - near) * 1.5, 0, v < 5 ? 9 : 15); if (d > 26) h.x = x - 26;
       if (h.mode === 'throw' && h.t > 1.1) this._go(h, 'run'); if ((h.shout -= dt) < 0) { h.shout = 2.6 + (h.time * 7 % 1.4); this.say('shout', at); }
       if (h.kind === 'dayi' && (h.shot -= dt) < 0 && !down && d < 12 && v > 4) { h.shot = 3.4; this._go(h, 'throw'); h.wait = HAND; }
       if (h.wait > 0 && (h.wait -= dt) <= 0) this._throw(h.kind, h.x + 0.4, h.y + 1.6, h.z, FLY, true);
       if (d < 1.25 && v < 4.5 && !down && h.time > 1.5) { this._go(h, 'catch'); const n = Math.min(5, R.got); this.lost += Math.max(0, n); R.tricks.flow *= 0.5; this.say('caught', { ...at, lost: Math.max(0, n) }); }
       else if (x > h.def.x1) { this._go(h, h.kind === 'dayi' ? (this.next % 2 ? 'trip' : 'stop') : 'stop'); R.tricks.bonus(h.kind === 'dayi' ? 'Dayıdan kaçtın' : 'Köpekten kaçtın', 1000); this.say('escape', at); }
     } else if (h.mode === 'catch') { if (h.t > 1.2) { this._go(h, 'stop'); } }
-    if (h.mode === 'trip') want = Math.max(0, h.v - 9 * dt); h.v += clamp(want - h.v, -(h.mode === 'run' ? 14 : 20) * dt, 11 * dt); h.x += h.v * dt; const g = T.street(h.x), lift = Math.max(0, g - h.y); h.y = lift > 0 ? h.y + lift * Math.min(1, dt * 16) : Math.max(g, h.y - (3 + (h.y - g) * 7) * dt);
-    if (h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2)) { const side = R.z > -1.1 ? R.z - 1.1 : R.z + 1.1; h.z += clamp(clamp(side, -4, 1.4) - h.z, -2.4 * dt, 2.4 * dt); }
+    if (h.mode === 'trip') want = Math.max(0, h.v - 9 * dt); h.v += clamp(want - h.v, -(h.mode === 'run' ? 14 : 20) * dt, 16 * dt); h.x += h.v * dt; if ((h.mode === 'run' || h.mode === 'throw') && h.x > x - 0.9) { h.x = Math.max(x - 0.9, h.x - 6 * dt); h.v = Math.min(h.v, vr); }              // never past the back wheel
+    const g = T.street(h.x), lift = Math.max(0, g - h.y); h.y = lift > 0 ? h.y + lift * Math.min(1, dt * 16) : Math.max(g, h.y - (3 + (h.y - g) * 7) * dt);
+    if (h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2)) { const side = R.z > (h.right ? -2.0 : -2.7) ? R.z - 1.3 : R.z + 1.3; h.right = side > R.z; h.z += clamp(clamp(side, -4, 1.4) - h.z, -2.4 * dt, 2.4 * dt); }
     if (d > 30 && h.mode !== 'sit') { this.h = null; this.next++; }
   }
   _throw(by, x, y, z, T, behind = false) { const R = this.run, S = R.sim; this.shots.push({ id: this.id++, kind: 'terlik', by, from: by, x, y, z, a: 0, x0: x - S.x, y0: y, z0: z, z1: R.z + R.vz * T * 0.55, t: 0, T, behind }); this.say('throw', { kind: by, x, y, z }); }

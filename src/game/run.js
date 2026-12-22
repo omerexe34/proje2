@@ -21,16 +21,19 @@ const ASK = [...TRICK_KEYS, ...Object.keys(FLIP_KEYS)], POSE = 0.55, KEEP = 0.6;
 export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 
 export class Run {
-  constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0 } = {}) {
+  constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0, loop = false } = {}) {
+    this.loop = loop ? track.loop : null;                            // rides that never end: through the tunnel behind the finish and out of the one before the start (modes.js)
     this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
     this.free = assist < 1; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
-    this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.track.plain = !this.free; this.taken = new Set(this.free ? [] : this.track.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; /* with help on there are no lines beside the street */ this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
+    this.lap = 0; this.bag = this.wrecked = 0; this.arch = false; this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.track.plain = !this.free; this.taken = new Set(this.free ? [] : this.track.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; /* with help on there are no lines beside the street */ this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
     this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.asked = {}; this.want = this.lift = this.using = null; this.poseT = 0; this.late = this.kick = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0; this.aim = this.from = null; this.jumped = false; this.done = new Set(); this.transfers = 0; this.ix = this.iy = 0; this.stickY = 0; this.stickT = 0; this.airY = null; this.sim.aimZ = null; this.track.rz = 0; this.hunt.reset();
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
-  get got() { return Math.max(0, this.taken.size - this.held0 - this.hunt.lost); }
+  get got() { return Math.max(0, this.bag + this.taken.size - this.held0 - this.hunt.lost); }
+  // Metres since the start, over all rounds
+  get metres() { const L = this.loop; return Math.max(0, this.sim.x - this.track.startX + (L ? this.lap * L.round : 0)); }
   get hunter() { return this.hunt.h; } get shots() { return this.hunt.shots; } get folk() { return this.hunt.folk; }
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
 
@@ -45,7 +48,7 @@ export class Run {
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
       for (const e of S.drain()) { if (e.type === 'land') { if (this.kick) { this._push(this.kick * clamp01((17 - S.speed) / 4)); this.kick = 0; } const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); this._transfer(e); } else if (e.type === 'crash') this._crash(e); else { if (e.type === 'hop') { this.jumped = true; this._hop(e); } else if (e.type === 'air') { this.from = this.track.sideAt(e.x, e.y - 0.55, this.z); this.fromX = e.x; } ev.push(e); } }
       for (const e of T.drain()) ev.push(e);
-      if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.over = true; /* a fall in the run-out has no consequences */ this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
+      if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { if (this.loop) this._round(); else { this.state = 'finish'; this.over = true; /* a fall in the run-out has no consequences */ this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } } }
     } else if (this.state === 'crash') {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); if (this.crashT > 0.1 && this.ragdoll.active) this._untangle(dt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right || ASK.some((k) => input[k]); if (!any) this.crashHeld = false;
@@ -118,7 +121,7 @@ export class Run {
   // Which line beside the street does this flight reach? → { z, half, d } (d null: back onto the street), or nothing
   _reach(x, foot, here) {
     const S = this.sim, T = this.track, { vx, vy } = S.drift(this._dr || (this._dr = {})), dir = x || (Math.abs(this.vz) > 0.8 ? Math.sign(this.vz) * 0.5 : 0), out = this.z > EDGE - 0.3;
-    const meet = (H, x1) => { for (let t = 0.08; t < 2.4; t += 0.04) { const q = S.x + vx * t, y = foot + vy * t - 5.2 * t * t, h = H(q); if (q > x1) return null; if (h !== null && y <= h + 0.05) return y < h - 0.75 ? null : t; } return null; };
+    const meet = (H, x1) => { for (let t = 0.08; t < 2.4; t += 0.04) { const q = S.x + vx * t, y = foot + vy * t - S.gravity / 2 * t * t, h = H(q); if (q > x1) return null; if (h !== null && y <= h + 0.05) return y < h - 0.75 ? null : t; } return null; };
     const on = (d) => (d.x1 < S.x + 1 || d.x0 > S.x + 30 ? null : meet((q) => (q < d.x0 + 0.2 ? null : T.deckHeight(d, Math.min(q, d.x1))), d.x1 - 1.3)), to = (d, loose) => ({ z: d.z, half: (d.z1 - d.z0) / 2, d, loose });
     // beyond the edge there is no ground: onto a roof if the flight ends on one, otherwise back to the street in time
     if (out) { if (dir > -0.2) for (const d of T.sides) if (d.z0 > EDGE && on(d) !== null) return to(d, true); return { z: 0.7, half: 0.5, d: null, loose: true }; }
@@ -158,10 +161,18 @@ export class Run {
     const d = Math.min(need - gap, 1) * Math.min(1, 5 * dt), room = 1.7 - K.z * this.apart, a = Math.min(d * 0.5, Math.max(0, room)), b = d - a; K.z += this.apart * a; for (const q of P) { q.z -= this.apart * b; q.oz -= this.apart * b; }
   }
   // Easy: carry on just behind the obstacle. Otherwise: back to the last checkpoint.
-  respawn() {
+  respawn(at = null) {
     const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; this.again = Math.abs(this.crashX - (this.againX ?? -99)) < 25 ? this.again + 1 : 1; this.againX = this.crashX;      // third fall at the same place: even experts go on behind it
-    if (this.assist > 0 || this.again >= 3) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; }
+    if (this.assist > 0 || this.again >= 3) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; } if (at !== null) { x = at; v = 7; this._gi = this._si = 0; const lost = this.hunt.lost; this.hunt.reset(); this.hunt.lost = lost; this.done.clear(); this.gapsDone.clear(); }      // `at`: the player has asked to go back there
     this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.vz = 0; this.aim = this.sim.aimZ = null; { const l = T.lane(x); this.z = clamp(this.z, l[0], l[1]); } this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
+  }
+  // Under the finish arch the next round begins; the tunnel behind it leads back to the top. Both tunnels look the same, so nobody sees the move:
+  // everything that is measured in metres of the trail is moved along with the rider
+  _round() {
+    const L = this.loop, S = this.sim, T = this.track; if (!this.arch) { this.arch = true; this.events.push({ type: 'arch', lap: this.lap + 1, x: T.finishX }); } if (S.x < L.at) return;
+    const dx = L.to - L.at, dy = T.height(S.x + dx) - T.height(S.x); S.move(dx, dy); this.lap++; this.arch = false; this.bag += this.taken.size - this.held0 - this.hunt.lost; this.wrecked += this.broken.size;
+    this.taken = new Set(this.free ? [] : T.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; this.broken = new Set(); this.gapsDone = new Set(); this.done = new Set(); this.magnet.clear(); this.splits = []; this.cp = -1; this.hintI = T.hints.length; this._gi = this._si = 0; this.lipX = this.againX = -99; this.stuckX = S.x; this.aim = this.from = this.chase = null; this.hunt.reset(); this.track.rz = this.z;
+    this.events.push({ type: 'lap', lap: this.lap, dx, dy, x: S.x });
   }
   _stuck(dt) { const S = this.sim; if (S.x > this.stuckX + 1.5) { this.stuckX = S.x; this.stuckT = 0; } else if (Math.abs(S.x - this.stuckX) > 30) this.stuckX = S.x; else if ((this.stuckT += dt) > 3.2 && !S.input.brake) { this.crashX = S.x + 2; this.respawn(); this.stuckX = S.x; } }
   // The avalanche: keeps up the pressure but waits a little for slow riders (never catches a rider in easy mode who keeps moving)
@@ -173,7 +184,7 @@ export class Run {
   }
   _checkpoints() {
     const C = this.track.checkpoints, H = this.track.hints; while (this.cp + 1 < C.length && this.sim.x >= C[this.cp + 1].x) { this.cp++; this.splits.push(this.time); this.events.push({ type: 'checkpoint', index: this.cp, time: this.time, x: C[this.cp].x }); }
-    while (this.hintI < H.length && this.sim.x >= H[this.hintI].x) this.events.push({ type: 'hint', id: H[this.hintI++].id });
+    while (this.hintI < H.length && this.sim.x + 0.8 * this.sim.speed - 4 >= H[this.hintI].x) this.events.push({ type: 'hint', id: H[this.hintI++].id });
   }
   _pickups(dt) {
     const S = this.sim, G = this.track.gears, K = this.track.smash, bx = S.x, by = S.y + 0.35, cz = this.tricks.crazy > 0, rad = cz ? 5.5 : this.assist >= 1 ? 1.75 : 1.35; let lo = this._gi || 0; while (lo > 0 && G[lo - 1]?.x > bx - 7) lo--; while (lo < G.length && G[lo].x < bx - 7) lo++; this._gi = lo;
@@ -183,6 +194,6 @@ export class Run {
     }
     let sl = this._si || 0; while (sl < K.length && K[sl].x < bx - 3) sl++; this._si = sl; for (let i = sl; i < K.length && K[i].x < bx + 3; i++) { const o = K[i]; if (this.broken.has(o.id) || Math.abs(o.x - bx) > 1.0 || Math.abs((o.z || 0) - this.z) > 0.95 || Math.abs(o.y + 0.35 - (S.y - 0.1)) > 1.15) continue; this.broken.add(o.id); this.tricks._gain(0.02); this.tricks.score += 100; this.events.push({ type: 'smash', kind: o.kind, x: o.x, y: o.y, z: o.z || 0, id: o.id, speed: S.speed }); }
   }
-  result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.got, gearsTotal: this.track.total, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, maxAir: Math.max(this.airBest || 0, this.sim.maxAir), gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.broken.size, transfers: this.transfers }; }
+  result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.got, gearsTotal: this.track.total, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, maxAir: Math.max(this.airBest || 0, this.sim.maxAir), gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.wrecked + this.broken.size, metres: this.metres, laps: this.lap, transfers: this.transfers }; }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }
 }

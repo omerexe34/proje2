@@ -13,6 +13,7 @@ export const SURF = [
 export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 
 export const LANE = [-3.3, 1.15], NARROW = 0.3, EDGE = 2.1; const SIDES = [0, -2.2, 0.8, -1.4, -2.8, 0.4];
+export const TUBE = 46, HIDE = 20;              // see Track.loop
 export const DX = 0.2;                         // sample spacing of ground and decks
 
 export class Track {
@@ -31,6 +32,10 @@ export class Track {
       for (let q = -1.6; q <= 7 && ok; q += 0.4) { const h = this.top(x + q), sl = (h - p) / 0.4; if (sl > 0.45 || sl < -0.75) ok = false; p = h; } if (ok) this.safe.push(x);
     }
   }
+  // Rides without an end: the last TUBE metres (flat ground behind the finish) and the flat ground before the start are inside two tunnels that look the same. At `at` the rider is moved to
+  // `to`, both HIDE metres before the way out; round = length of one round in metres
+  get loop() { if (this._lo) return this._lo; const E = this.x0 + (this.n - 1) * DX; return (this._lo = { in: E - TUBE, end: E, at: E - HIDE, to: -HIDE, round: E, tube: TUBE }); }
+  safeBefore(x) { let b = this.startX; for (const s of this.safe) if (s <= x) b = Math.max(b, s); return b; }
   safeAfter(x) { for (const s of this.safe) if (s >= x) return s; return Math.min(x + 6, this.finishX - 3); }
   safeBefore(x) { let r = this.startX; for (const s of this.safe) { if (s > x) break; r = s; } return r; }
   decksAt(x) { return this.deckGrid.get(Math.floor(x / this.cell)) || EMPTY; }

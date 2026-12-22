@@ -23,7 +23,7 @@ const body = (m, i) => ({ x: 0, y: 0, vx: 0, vy: 0, im: 1 / m, a: 0, w: 0, ii: i
 
 export class BikeSim {
   constructor(track, opts = {}) {
-    this.track = track;
+    this.track = track; this.gravity = opts.gravity ?? G;
     this.ch = body(M_CH, I_CH); this.rd = body(M_RD, 0); this.rw = body(M_WH, I_WH); this.fw = body(M_WH, I_WH);
     this.jr = new Slider(this.rw, REAR.x - COM.x, REAR.y - COM.y, REAR.ux, REAR.uy, 0, TRAVEL);
     this.jf = new Slider(this.fw, FRONT.x - COM.x, FRONT.y - COM.y, FRONT.ux, FRONT.uy, 0, TRAVEL);
@@ -57,6 +57,9 @@ export class BikeSim {
     this.events.length = 0;
   }
 
+  // Moves everything by (dx, dy): the endless ride goes on at another place
+  move(dx, dy) { for (const b of [this.ch, this.rd, this.rw, this.fw]) { b.x += dx; b.y += dy; } for (const o of [this.airStart, this.landPred]) if (o) { o.x += dx; o.y += dy; } }
+
   get x() { return this.ch.x; } get y() { return this.ch.y; } get angle() { return this.ch.a; }
   get speed() { return Math.hypot(this.ch.vx, this.ch.vy); }
   // Bottom-bracket position: the origin of the bike model
@@ -79,7 +82,7 @@ export class BikeSim {
     const v = Math.max(0, ch.vx * Math.cos(ch.a) + ch.vy * Math.sin(ch.a));
     // gravity and air drag (crouching and tucking helps)
     const drag = (0.0080 - 0.0016 * clamp01((RIDER_REST - this.legs) / 0.2)) / (S.topSpeed * S.topSpeed), sp = Math.hypot(ch.vx, ch.vy), d = 1 - Math.min(0.5, drag * sp * h);
-    const g = G + (this.press ? 34 : 0); for (const b of [ch, rd, rw, fw]) { b.vy -= g * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
+    const g = this.gravity + (this.press ? 34 : 0); for (const b of [ch, rd, rw, fw]) { b.vy -= g * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
     // drive: strong at low speed, fading out where the legs cannot keep up
     const vmax = 13.5 * S.topSpeed * (pedal > 1 ? 1.12 : 1), f = pedal * 330 * S.power * clamp01(1.12 - v / vmax);
     if (this.contact[0] || this.groundTime > 0) rw.w -= f * WHEEL_R * h * rw.ii; else rw.w -= Math.min(1, pedal) * 6 * h * (v < vmax ? 1 : 0);
@@ -246,7 +249,7 @@ export class BikeSim {
     const ch = this.ch, T = this.track, cap = ch.y + 0.5; const tilt = Math.sin(ch.a); if (ch.vx < 4 || Math.cos(ch.a) < 0.6 || this.flip || Math.abs(this.input.lean) > 0.3) return; let h0 = T.topBelow(ch.x + 0.6, cap);
     for (let d = 0.8; d < ch.vx * 0.55 + 0.8; d += 0.2) {
       const h1 = T.topBelow(ch.x + d, cap), rise = h1 - h0; h0 = h1; if (rise < 0.3) continue;
-      const t = Math.max(0.05, (d - 0.75) / ch.vx), miss = h1 + 0.76 + 0.6 * Math.abs(tilt) - (ch.y + ch.vy * t - G * t * t / 2); if (miss <= 0 || miss > (this.assist >= 1 ? 1.15 : 0.6)) return;
+      const t = Math.max(0.05, (d - 0.75) / ch.vx), miss = h1 + 0.76 + 0.6 * Math.abs(tilt) - (ch.y + ch.vy * t - this.gravity * t * t / 2); if (miss <= 0 || miss > (this.assist >= 1 ? 1.15 : 0.6)) return;
       const dv = Math.min(2 * miss / t, 60 * dt); for (const b of [ch, this.rd, this.rw, this.fw]) b.vy += dv; return;
     }
   }
@@ -263,7 +266,7 @@ export class BikeSim {
     if (this.contact[0] || this.contact[1]) return;
     let { x, y, vx, vy } = ch; const st = 0.04, base = 0.36 + 0.30, T = this.track, rz = T.rz; if (this.aimZ !== null) T.rz = this.aimZ; try {
     for (let t = st; t < 5; t += st) {
-      vy -= G * st; x += vx * st; y += vy * st;
+      vy -= this.gravity * st; x += vx * st; y += vy * st;
       const g = this.track.topBelow(x, y + 0.6);
       if (y - base <= g) { const a = this.track.slopeAngle(x + 0.15, true); this.landPred = { t, x, y: g, angle: clamp(a, -1.15, 0.7), vy, vx }; return; }
     } } finally { T.rz = rz; }
