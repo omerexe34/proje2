@@ -102,7 +102,7 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
         for e in ((-.25, -.25), (.25, -.25), (-.25, .25), (.25, .25)):               # four samples per texel, for clean eyes, stripes and flowers
             w = px[z][:, None]; T_ = np.cross(Nf[z], (.3, .5, .81)); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9; J = (T_ * e[0] + np.cross(Nf[z], T_) * e[1]) * w; q_ = dict(Q, P=Q['P'] + J) if isinstance(Q, dict) else Q + J if Q.shape[1] == 3 else Q; R_.append(p.colour(q_, X[z], Nf[z]))
         c[z], h[z], ro[z] = (sum(np.asarray(r[i], F32) for r in R_) / 4 for i in range(3))
-    say(f'{name}: colours done, {time.time() - t0:.0f} s'); n = at.bump(Nf.astype(float), h.astype(float)); a = corner(F.scene, X + F.look_up.N[tri] * 6e-4, Nf); im, w = at.image(a), at.image(np.ones(len(a))); from scipy.ndimage import gaussian_filter as gf; a = (gf(im, .8) / np.maximum(gf(w, .8), 1e-3))[at.row, at.col]; a = np.clip(1 - ao * (1 - np.clip(a * 1.04, 0, 1)), .12, 1)
+    say(f'{name}: colours done, {time.time() - t0:.0f} s'); n = at.bump(Nf.astype(float), h.astype(float)); a = corner(F.scene, X + F.look_up.N[tri] * 6e-4, Nf); im, w = at.image(a), at.image(np.ones(len(a))); from scipy.ndimage import gaussian_filter as gf; a = (gf(im, .8) / np.maximum(gf(w, .8), 1e-3))[at.row, at.col]; a = np.clip(1 - ao * (1 - np.clip(a * 1.04, 0, 1)), np.array([getattr(p, 'floor', .16) for _, _, p, _ in F.parts])[po], 1)
     red = np.array([p.name in ('head', 'hand', 'leg') for _, _, p, _ in F.parts])[po]; tint = a[:, None] ** np.where(red[:, None], np.array([(.62, 1.05, 1.15)]), np.array([(.95, 1.0, 1.03)])); rgb = np.clip(c * tint, .002, .92); srgb = np.where(rgb < .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
     base = at.texture(srgb); nor = at.texture((at.tangent(n) * .5 + .5) * [1, 1, 0] + [0, 0, 1.0])
     if normal_size and normal_size != size: from PIL import Image; nor = nor.resize((normal_size, normal_size), Image.BOX)
@@ -116,7 +116,9 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
 
 def light(parts, tris):
     """Light meshes that use their budget as given: the share of what is visible. → (V, T, part)"""
-    cull(parts, near=.075)
+    cull(parts, near=.10)
+    for p in parts:
+        if getattr(p, 'whole', False): p.cv, p.ct, p.ck = p.V, p.T, np.full(len(p.V), .5)
     for p in parts:                                                                 # crumbs that show through a gap somewhere are not worth a triangle
         if len(p.ct): t = pieces(p.cv, p.ct, .0016 if p.name in ('inside', 'hand', 'leg', 'collar') else .0006); u, j = np.unique(t, return_inverse=True); p.cv, p.ct, p.ck = p.cv[u], j.reshape(-1, 3), p.ck[u]
     out = []

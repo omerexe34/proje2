@@ -23,10 +23,10 @@ export class Hunt {
   _go(h, mode) { h.mode = mode; h.t = 0; }
   _hunter(h, dt, x, v, down, S) {
     const R = this.run, T = R.track, d = x - h.x, at = { kind: h.kind, x: h.x, y: h.y, z: h.z }; h.t += dt; let want = 0;
-    if (h.mode === 'sit') { if (d > -5) { this._go(h, 'start'); this.say('start', at); } }
+    if (h.mode === 'sit') { if (d > -15) { this._go(h, 'start'); this.say('start', at); } }
     else if (h.mode === 'start') { if (h.t > 0.45) { this._go(h, 'run'); h.v = Math.min(v, 5); } }
     else if (h.mode === 'run' || h.mode === 'throw') {
-      h.time += dt; const near = 3.1 + 1.1 * Math.sin(h.time * 0.9);                               // keeps in the picture behind the rider: now nearer, now further
+      h.time += dt; const near = v < 4.5 ? 1.05 : 0.9 + 0.8 * Math.sin(h.time * 0.9 - 0.8);              // beside the back wheel, now nearer, now further: there the camera behind the rider sees him
       want = clamp(v + (d - near) * 1.5, 0, v < 5 ? 9 : 15); if (d > 26) h.x = x - 26;
       if (h.mode === 'throw' && h.t > 1.1) this._go(h, 'run'); if ((h.shout -= dt) < 0) { h.shout = 2.6 + (h.time * 7 % 1.4); this.say('shout', at); }
       if (h.kind === 'dayi' && (h.shot -= dt) < 0 && !down && d < 12 && v > 4) { h.shot = 3.4; this._go(h, 'throw'); h.wait = HAND; }
@@ -35,7 +35,7 @@ export class Hunt {
       else if (x > h.def.x1) { this._go(h, h.kind === 'dayi' ? (this.next % 2 ? 'trip' : 'stop') : 'stop'); R.tricks.bonus(h.kind === 'dayi' ? 'Dayıdan kaçtın' : 'Köpekten kaçtın', 1000); this.say('escape', at); }
     } else if (h.mode === 'catch') { if (h.t > 1.2) { this._go(h, 'stop'); } }
     if (h.mode === 'trip') want = Math.max(0, h.v - 9 * dt); h.v += clamp(want - h.v, -(h.mode === 'run' ? 14 : 20) * dt, 11 * dt); h.x += h.v * dt; const g = T.street(h.x), lift = Math.max(0, g - h.y); h.y = lift > 0 ? h.y + lift * Math.min(1, dt * 16) : Math.max(g, h.y - (3 + (h.y - g) * 7) * dt);
-    if (h.mode === 'run' || h.mode === 'throw') { const side = R.z > -1.1 ? R.z - 0.95 : R.z + 0.95; h.z += clamp(clamp(side, -4, 1.4) - h.z, -2.4 * dt, 2.4 * dt); }
+    if (h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2)) { const side = R.z > -1.1 ? R.z - 1.1 : R.z + 1.1; h.z += clamp(clamp(side, -4, 1.4) - h.z, -2.4 * dt, 2.4 * dt); }
     if (d > 30 && h.mode !== 'sit') { this.h = null; this.next++; }
   }
   _throw(by, x, y, z, T, behind = false) { const R = this.run, S = R.sim; this.shots.push({ id: this.id++, kind: 'terlik', by, from: by, x, y, z, a: 0, x0: x - S.x, y0: y, z0: z, z1: R.z + R.vz * T * 0.55, t: 0, T, behind }); this.say('throw', { kind: by, x, y, z }); }

@@ -34,7 +34,7 @@ class Old(Head):
         d = smin(d, h._mo(P) - .0050 * h.tufts(P, 330, 60), .002); d = smin(d, h._br(P) - .0030 * h.tufts(P, 200, 260), .003); L = h.fold(P); d = smin(d, ellipsoid(L, (.074, .000, .004), (.034, .034, .018)), .022); d = smin(d, ellipsoid(L, (.058, .046, .060), (.026, .020, .028)), .018); return smin(d, ellipsoid(L, (.0880, .0300, .1080), (.0110, .0130, .0060)), .008)
     def skin_colour(h, P, N=None):
         c, r, ro, em = Head.skin_colour(h, P, N); P = AR(P); g = h.tufts(P, 330, 60); hair = lin(h.f.hair); k = step(.0020, .0004, h._mo(P)); c = mixc(c, hair * (.92 + 1.3 * g)[:, None], k); b = step(.0016, .0002, h._br(P)); c = mixc(c, hair * .80 * (.95 + 1.2 * h.tufts(P, 200, 260))[:, None], b); r = r + .0016 * g * k
-        y, z, x = np.abs(P[:, 1]), P[:, 2], P[:, 0]; bags = np.exp(-((y - .033) / .015) ** 2 - ((z - .1035) / .0022) ** 2) * (x > .06); c = c * (1 - .22 * bags)[:, None]; stub = step(.066, .05, z + .10 * y) * step(-.02, .01, z) * step(.02, .05, x) * (1 - k); c = mixc(c, c * .72 + np.array((.05, .05, .055), F32), .55 * stub); return c, r, np.where(k > .5, .75, ro).astype(F32), 0 * em
+        y, z, x = np.abs(P[:, 1]), P[:, 2], P[:, 0]; c = mixc(c, hair * .62, step(.045, .015, x) * step(.10, .125, z)); bags = np.exp(-((y - .033) / .015) ** 2 - ((z - .1035) / .0022) ** 2) * (x > .06); c = c * (1 - .22 * bags)[:, None]; stub = step(.066, .05, z + .10 * y) * step(-.02, .01, z) * step(.02, .05, x) * (1 - k); c = mixc(c, c * .72 + np.array((.05, .05, .055), F32), .55 * stub); return c, r, np.where(k > .5, .75, ro).astype(F32), 0 * em
 
 
 def flatcap(h, P, N=None):
@@ -78,7 +78,7 @@ def wool(hz, k, color='#3a3c42', stripe='#6a6c72', belt=True, th=.425):
     c1 = lin(stripe)
     def f(Q, X, N):
         c, h, r = base(Q, X, N); q = W.Cut(Q, hz, k); s = q.s / k; yc = .095 + .07 * np.clip(-q.z / .8, 0, 1); lg = step(-.04, -.10, q.z); u = np.where(lg > .5, np.arctan2(np.abs(q.y) - yc, q.x + .004) * .100, q.az * .165); c = mixc(c, c1, .34 * (np.abs((u / .0205) % 1 - .5) < .055) * (q.z < .095)); worn = np.exp(-((s - th) / .10) ** 2) * step(0, .08, q.x) * (q.z < -.1) + .5 * np.exp(-((q.z + .05) / .10) ** 2) * step(-.03, -.12, q.x); c = mixc(c, c * 1.35 + .008, .45 * worn * (.4 + 1.2 * fbm(q.P, 14, 3, .55, 9)))
-        y2 = np.abs(q.y); bp = (q.x < -.02) & (y2 > .035) & (y2 < .130) & (q.z < -.035) & (q.z > -.165); ed = np.minimum(np.minimum(y2 - .035, .130 - y2), np.minimum(-.035 - q.z, q.z + .165)); rim = bp * W.line(ed, .003, .0028); c = mixc(c, c * .42, rim); bt = (np.hypot(y2 - .0825, q.z + .050) < .0070) & (q.x < 0); c = np.where(bt[:, None], lin('#8a7f6b'), c); return c, h - .0020 * rim, r
+        y2 = np.abs(q.y); bp = (q.x < -.02) & (y2 > .035) & (y2 < .130) & (q.z < -.075) & (q.z > -.200); ed = np.minimum(np.minimum(y2 - .035, .130 - y2), np.minimum(-.075 - q.z, q.z + .200)); rim = bp * W.line(ed, .003, .0028); c = mixc(c, c * .42, rim); bt = (np.hypot(y2 - .0825, q.z + .090) < .0070) & (q.x < 0); c = np.where(bt[:, None], lin('#8a7f6b'), c); return c, h - .0020 * rim, r
     return f
 
 
@@ -105,7 +105,7 @@ def slipper_colour(a='#2368b4', b='#1a3f7c', bed='#5f97cf'):
     A, B, Cc = lin(a), lin(b), lin(bed)
     def f(Q, X, N):
         P = AR(Q); x, y, z = P[:, 0], P[:, 1], P[:, 2]; g = fbm(P, 70, 2, .5, 2); up = N[:, 2] if N.shape[1] == 3 else 0 * x; c = np.tile(A, (len(P), 1)); top = LIFT + .010 * step(.06, -.05, x); side = z < top - .006; c = np.where(side[:, None], B, c); inner = (np.abs(z - top) < .012) & (np.abs(y) < .040); dots = (np.hypot(((x + .5) % .0095) - .00475, ((y + .5) % .0095) - .00475) < .0028); strap = foot_shape(np.stack([x, y, z - LIFT + .001], 1).astype(F32)) > .0005
-        on = inner & ~(strap & (z > top + .004)); c = np.where(on[:, None], Cc * (1 - .30 * dots)[:, None], c); c = np.where((z < .004)[:, None], B * .7, c); c = c * (.86 + .28 * g)[:, None]; dirt = .35 * step(.016, .0, z) * g; c = mixc(c, lin('#8b7a62'), dirt); return np.clip(c, .004, .8), g * .0002 + .0006 * (dots & on), np.full(len(P), .36, F32)
+        on = inner & ~(strap & (z > top + .004)); c = np.where(on[:, None], Cc * (1 - .30 * dots)[:, None], c); tr = (np.abs(((x + .012 * np.abs(((y * 60) % 2) - 1)) / .0125) % 1 - .5) < .17) & (np.abs(y) < .036); c = np.where((z < .004)[:, None], (B * .55) * np.where(tr, .30, 1.15)[:, None], c); c = c * (.86 + .28 * g)[:, None]; dirt = .35 * step(.016, .0, z) * g; c = mixc(c, lin('#8b7a62'), dirt); return np.clip(c, .004, .8), g * .0002 + .0006 * (dots & on), np.full(len(P), .36, F32)
     return f
 
 
@@ -137,6 +137,9 @@ class Figure3(Person):
     def world(s, P): return np.asarray(P, float)
     def move(s, V_, arm=None): return None
     HEAD = Head
+    def garment(s, kind, cut, col, floor=.16, **k):
+        n = len(s.parts); s._cut = cut; Person.garment(s, kind, cut, col, **k)
+        for p in s.parts[n:]: p.floor = floor
 
     def bones(s):
         J, r = s.J, Rig(); par = dict(K.PARENT); order = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] + [n + S for S in 'LR' for n in ('clav', 'upperArm', 'foreArm', 'hand')] + [n + S for S in 'LR' for n in ('thigh', 'shin', 'foot', 'toe')]
@@ -151,6 +154,7 @@ class Figure3(Person):
 
     def add(s, name, V_, T, Q, col, tris, keep=None, arm=None, dens=1.0, soft=0.0, move=None, W=None):
         if s.rig is None: s.rig = s.bones()
+        if name == 'inside': return None                                                    # the game draws both sides
         p = Part(name, V_, T, Q, col, tris, keep, None, dens=dens, soft=0.0); p.W = s.weights(name, p) if W is None else W; s.parts.append(p); return p
 
     # ---- weights
@@ -162,6 +166,10 @@ class Figure3(Person):
             for S in 'LR': W0[:, K.BI['shin' + S]] += W0[:, K.BI['foot' + S]]; W0[:, K.BI['foot' + S]] = 0
         O = r.zero(len(p.V))
         for i, b in enumerate(BONES): O[:, r.ix[b]] = W0[:, i]
+        if s._cut.get('no_sleeves'):
+            for S in 'LR': r.shift(O, 'upperArm' + S, 'clav' + S, .80); r.shift(O, 'clav' + S, 'chest', .45)
+        elif p.kind == 'top':                                                             # below the armhole the shirt stays with the body
+            for S in 'LR': i = r.ix; c = O[:, i['upperArm' + S]] * .75 * (1 - step(.30, .95, p.on)); O[:, i['upperArm' + S]] -= c; O[:, i['chest']] += c
         return O / np.maximum(O.sum(1, keepdims=True), 1e-9)
     def bellyw(s, P0):
         """How much a point (rest pose) hangs on the belly."""
@@ -215,7 +223,7 @@ class Figure3(Person):
             R = s.fig.G['foot' + S]; k = s.k; o = s.J['foot' + S] - R @ V(0, 0, s.fig.ank); loc = lambda P: AR(((P - o) @ R) / k * [1, m, 1]); M = lambda A: (A * [k, m * k, k]) @ R.T + o; an, kn = s.J['foot' + S], s.J['shin' + S]; low = -up
             def leg(P): X = M(P); d_ = foot_shape(P, low); l = s.fl.leg(X, S) / k + .004; return smin(np.where(P[:, 2] < .05, 1, l), d_, .03)
             A, T = mesh(leg, V(-.13, -.10, low - .01), V(.24, .10, .34), .0046); u = nrm(kn - an); A, T = C.clip(A, T, lambda P: plane(P, AR(loc((an + u * .235 * k)[None]))[0], AR(((u @ R) * [1, m, 1]).astype(F32)))); A, T = K.components(A, T); B = M(A); W_ = s.rig.zero(len(B)); i = s.rig.ix; f = step(.150, .070, A[:, 2] - low + .10 * np.minimum(A[:, 0], 0)); toe = step(.085, .135, A[:, 0]) * f * .9; W_[:, i['foot' + S]] = f - toe; W_[:, i['toe' + S]] = toe; W_[:, i['shin' + S]] = 1 - f
-            s.add('leg', B, T if m > 0 else T[:, ::-1], A - [0, 0, low], sock, t.get('leg', 210), dens=.8, W=W_); f2 = lambda P: slipper_solid(P)[0]
+            s.add('leg', B, T if m > 0 else T[:, ::-1], A - [0, 0, low], sock, t.get('leg', 210), dens=.8, W=W_).whole = True; f2 = lambda P: slipper_solid(P)[0]
             if up: A, T = mesh(f2, V(-.10, -.07, -.012), V(.24, .07, .10), .0036); B = M(A - [0, 0, up]); s.add('slipper', B, T if m > 0 else T[:, ::-1], A, slipper_colour(*d.get('slipper', ())), t.get('slipper', 250), dens=.9, W=s.rig.one(len(B), 'slip' + S))
 
     def solid3(s, name, f, lo, hi, col, tris, bone, h=.005, at=(0, 0, 0), dens=.8):
@@ -226,12 +234,12 @@ class Figure3(Person):
 STANCE = dict(hips=(0, 0, .045, 0, 3, 0), spine=(4, 0, 0), head=(-2, 0, 0), rest=46, footL=(-.02, .135, 8), footR=(-.02, .135, 8))
 def easy(m=1): return dict(to=(.17, .20, -.385), pole=(-1, .55, -.1), x=(.42, -.12, -.9), z=(.35, 1, .25), rest=46)
 BIG = ((-.2, .185, .150, .200), (0, .205, .150, .200), (.1, .220, .140, .198), (.2, .205, .132, .195), (.3, .165, .130, .188), (.45, .12, .115, .165))
-DAYI = dict(build=Build(height=1.66, shoulder=1.08, hip=1.10, chest=1.14, waist=1.16, muscle=.95, fat=1.05, neck=1.10, limb=1.12, hand=1.16, stoop=5), face=Face(age=.85, skin='#c98f68', hair='#c9c4ba', style='bald', hat='flatcap', moust=1, nose=1.42, jaw=1.12, full=1.5, open=.55, smile=.35, brow=0, seed=71, size=1.34), short=(.86, -.050),
+DAYI = dict(build=Build(height=1.66, shoulder=1.08, hip=1.10, chest=1.14, waist=1.16, muscle=.95, fat=1.05, neck=1.10, limb=1.12, hand=1.16, stoop=5), face=Face(age=.85, skin='#c98f68', hair='#b9b4aa', style='bald', hat='flatcap', moust=1, nose=1.42, jaw=1.12, full=1.5, open=.55, smile=.35, brow=0, seed=71, size=1.34), short=(.86, -.050),
             pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.235, socks=('#8c8577', '#5a4a3f'),
-            wear=[dict(kind='trousers', cut=dict(ease=.030, leg=((0, .136), (.5, .134), (1, .124), (1.5, .112), (2, .092)), cuff=1.90, waist=.13), col=('wool', {}), tris=1450, long=1.10, around=1.04, soft=6e-6, pins='waist', dens=.95),
-                  dict(kind='top', cut=dict(ease=.028, hem_=.01, cuff=1.20, sleeve=((0, .092), (1, .076), (1.4, .070), (2, .05)), neck=(.522, .27, .080, .076), body=BIG), col=('checked', {}), tris=1150, long=1.06, around=1.0, bend=3e-6, soft=6e-6, pins='neck cuff', extra=[('collar', '#c3cdd2', 170, .040, .050, .5, .078, ('checked', {}), .512, .026), ('roll',)]),
+            wear=[dict(kind='trousers', cut=dict(ease=.030, leg=((0, .136), (.5, .134), (1, .124), (1.5, .112), (2, .092)), cuff=1.90, waist=.13), col=('wool', {}), tris=1450, long=1.035, around=1.04, soft=6e-6, pins='waist', dens=.95),
+                  dict(kind='top', cut=dict(ease=.028, hem_=.01, cuff=1.20, sleeve=((0, .092), (1, .076), (1.4, .070), (2, .05)), neck=(.522, .27, .080, .076), body=BIG), col=('checked', {}), tris=1250, floor=.55, long=1.06, around=1.0, bend=3e-6, soft=6e-6, pins='neck cuff', extra=[('collar', '#c3cdd2', 170, .040, .050, .5, .078, ('checked', {}), .512, .026), ('roll',)]),
                   dict(kind='top', cut=dict(ease=.040, hem_=-.030, neck=(.52, .28, .090, .086), no_sleeves=True, body=[(z, f + .012, b + .012, w + .010) for z, f, b, w in BIG], open_=lambda z: -.006 + .40 * (z - .31).clip(0)), col=('pullunder', dict(hem=-.030)), tris=1150, long=1.0, around=1.0, bend=1.0e-5, soft=1.0e-5, pins='neck=900,.13,.42 all=90 hem=500,.02', post=edge_post, dens=1.15)],
-            tris=dict(head=1250, hair=230, hat=430, hand=520, leg=190, slipper=300), things=[('cloth',), ('stool',), ('glass',)])
+            tris=dict(head=1250, hair=230, hat=430, hand=520, leg=270, slipper=330), things=[('cloth',), ('stool',), ('glass',)])
 for _n, _f in (('wool', wool), ('checked', checked), ('pullunder', pullunder)): setattr(W, _n, _f)
 
 
@@ -251,7 +259,7 @@ class Dayi(Figure3):
 
     def thing_cloth(s):
         """Checked handkerchief hanging out of the back pocket."""
-        t = next(p for p in s.parts if p.name == 'trousers'); y0, hz, k = -.092 * s.k, s.hz, s.k; q = t.V[(np.abs(t.V[:, 1] - y0) < .02)]; surf = lambda z: q[np.abs(q[:, 2] - z) < .02][:, 0].min(); z0 = hz - .036 * k; x = [surf(z0) + .012, surf(z0 + .008) - .008, surf(z0 - .03) - .016, surf(z0 - .10) - .014, surf(z0 - .17) - .010]; z = [z0 - .02, z0 + .012, z0 - .03, z0 - .11, z0 - .20]; sw = Sweep([(a, y0 + .004 * i, b) for i, (a, b) in enumerate(zip(x, z))], V(-1, 0, 0), [(.006, .006, .030, .030, 2.4), (.007, .007, .034, .034, 2.4), (.006, .006, .046, .040, 2.4), (.005, .005, .056, .046, 2.6), (.003, .003, .036, .050, 2.6)], 40)
+        t = next(p for p in s.parts if p.name == 'trousers'); y0, hz, k = -.092 * s.k, s.hz, s.k; q = t.V[(np.abs(t.V[:, 1] - y0) < .02)]; surf = lambda z: q[np.abs(q[:, 2] - z) < .02][:, 0].min(); z0 = hz - .125 * k; x = [surf(z0) + .012, surf(z0 + .008) - .008, surf(z0 - .03) - .016, surf(z0 - .10) - .014, surf(z0 - .17) - .010]; z = [z0 - .02, z0 + .012, z0 - .03, z0 - .11, z0 - .20]; sw = Sweep([(a, y0 + .004 * i, b) for i, (a, b) in enumerate(zip(x, z))], V(-1, 0, 0), [(.006, .006, .030, .030, 2.4), (.007, .007, .034, .034, 2.4), (.006, .006, .046, .040, 2.4), (.005, .005, .056, .046, 2.6), (.003, .003, .036, .050, 2.6)], 40)
         def f(P): yy = (P[:, 1] - y0) / .05; return sw(P + np.stack([.007 * np.sin(yy * 5 + 1) * step(z0 + .01, z0 - .08, P[:, 2]), 0 * yy, 0 * yy], 1).astype(F32))
         A, T = mesh(f, V(min(x) - .05, y0 - .09, z0 - .25), V(max(x) + .05, y0 + .09, z0 + .05), .0042); a, b = lin('#eee6d6'), lin('#b03a34')
         def col(Q, X, N): P = AR(Q); u, v = P[:, 1] - y0, P[:, 2]; c = np.tile(a, (len(P), 1)); c = mixc(c, b, .55 * ((u % .022) < .009) + .0); c = mixc(c, b, .55 * ((v % .022) < .009)); g = fbm(P, 80, 2, .5, 3); return c * (.85 + .3 * g)[:, None], g * .0004, np.full(len(P), .9, F32)

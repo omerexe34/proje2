@@ -27,10 +27,10 @@ function frame(q, u, n) { _c.crossVectors(u, n); return q.setFromRotationMatrix(
 
 // ---------------------------------------------------------------------------------------------------- material
 function dress(mesh, u) {
-  const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; heroShade(mesh); m.name = 'M_Folk';
+  const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; heroShade(mesh); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _rough; varying float vRo; uniform vec3 uOff;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;')); }, 'folk');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.38;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;')); }, 'folk');
   // the shadow of the folk lies in the right half of the shadow map: the same light, moved aside
   const d = mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.xyz += uOff * 2.0;'); }, 'folkD');
   return m;
@@ -96,12 +96,12 @@ class Person extends Figure {
     p[i] = x + off - this.ball * (1 - Math.cos(a)) * (a > 0 ? -1 : 0); p[i + 1] = this.ank + y + (a > 0 ? this.ball * Math.sin(a) * 0.92 : -0.3 * this.ball * Math.sin(a)); p[i + 2] = (s ? 1 : -1) * w; p[i + 3] = a; p[i + 4] = (s ? -1 : 1) * 0.12; p[i + 5] = toe; this.ground[s] = q < duty ? 1 : 1 - Math.min(1, y * 4);
   }
   // A fist shaken at the rider with arm s; k: how far it is up
-  fist(p, s, t, k, reach = 1) { const w = Math.sin(t * 15), i = HA + s * 16, x = 0.24 * reach + 0.05 * w, y = 0.27 + 0.045 * w, z = 0.07; const b = [x, y, (s ? 1 : -1) * z, 0, -0.1, -0.7, (s ? 1 : -1) * 0.8]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], b[j], k); p[i + 14] = lerp(p[i + 14], 1, k); p[SH + s] = lerp(p[SH + s], 0.045, k); }
+  shake(p, s, t, k, reach = 1) { const w = Math.sin(t * 15), i = HA + s * 16, x = 0.24 * reach + 0.05 * w, y = 0.27 + 0.045 * w, z = 0.07; const b = [x, y, (s ? 1 : -1) * z, 0, -0.1, -0.7, (s ? 1 : -1) * 0.8]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], b[j], k); p[i + 14] = lerp(p[i + 14], 1, k); p[SH + s] = lerp(p[SH + s], 0.045, k); }
 
   update(dt, o, world, lead) {
     const t = o.t, mode = o.mode, p = this.p; this.time += dt; if (mode !== this.mode || (this.lt !== undefined && t < this.lt - 0.2)) { this.enter(mode, o); this.mode = mode; } this.lt = t;
     const v = o.v || 0; this.step = frac(this.step + dt * this.cadence(clamp(v, 1.2, 13)));
-    this[mode in Person.MODES || Person.prototype[mode] ? mode : 'idle'](p, t, v, dt, o);
+    this[MODES.has(mode) && this[mode] ? mode : 'idle'](p, t, v, dt, o);
     if (this.mix < 1) { this.mix = Math.min(1, this.mix + dt / this.fade); const k = S01(0, 1, this.mix), q = this.old; for (let i = 0; i < N; i++) p[i] = lerp(q[i], p[i], k); }
     this.solve(p, dt, o, world); this.last = this.last || new Float32Array(N); this.last.set(p);
   }
@@ -111,11 +111,13 @@ class Person extends Figure {
     if (mode === 'throw') { this.held = this.has[1] ? 1 : this.has[0] ? 0 : 1; if (!this.has[this.held]) this.has[0] = this.has[1] = 1; } else if (this.mode === 'throw') { this.has[this.held] = 0; this.held = -1; }
     if (mode === 'sit' || (mode === 'start' && this.mode !== 'sit')) { this.stool = 1; this.anchor(o); } this.prop.set(NaN, 0, 0);
   }
-  anchor(o) { this.sx = o.x; this.sy = o.y; this.sz = o.z; this.syaw = o.yaw || 0; }
+  // Which way: hunters turn into their way, on the stool towards the street; standing people look at the rider who comes
+  facing(o, dt) { if (o.yaw !== undefined && this.id !== 'hunter') return o.yaw + (this.front || 0); const v = o.v || 0, vz = this.pz === undefined || dt <= 0 ? 0 : clamp((o.z - this.pz) / dt, -4, 4); this.pz = o.z; const to = o.mode === 'sit' ? (o.z > 0 ? 0.9 : -0.9) : v > 1 ? -Math.atan2(vz, v) * 0.8 : 0; return (this.fy = this.seen ? damp(this.fy ?? to, to, 9, dt) : to); }
+  anchor(o) { this.sx = o.x; this.sy = o.y; this.sz = o.z; this.syaw = o.mode === 'sit' || this.id === 'hunter' ? (o.z > 0 ? 0.9 : -0.9) : (o.yaw || 0) + (this.front || 0); }
 
   // From the list of numbers to bones
   solve(p, dt, o, world) {
-    const { G, P } = this, T = world.track, sc = this.size, yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const { G, P } = this, T = world.track, sc = this.size, yaw = this.yaw = this.facing(o, dt), cy = Math.cos(yaw), sy = Math.sin(yaw);
     // the way down stairs: the body glides, the feet find the steps
     const fresh = !this.seen; this.seen = true; if (fresh || Math.abs(o.y - this.py) > 0.8) this.py = o.y; this.py = damp(this.py, o.y, 16, dt); const drop = (this.py - o.y) / sc; const air = this.air || 0; const F = [0, 0];
     for (let s = 0; s < 2; s++) { const i = FT + s * 6, x = p[i], z = p[i + 2], wx = o.x + (x * cy + z * sy) * sc; const g = this.flat || !T ? 0 : clamp(T.topBelow(wx, o.y + 0.5) - o.y, -0.42, 0.42) / sc; this.fg = this.fg || [0, 0]; this.fg[s] = fresh ? g : damp(this.fg[s], g, this.ground[s] > 0.9 ? 60 : 14, dt); F[s] = this.fg[s]; }
@@ -123,7 +125,7 @@ class Person extends Figure {
     for (const [n, k] of SPINE) { turn(_q, p[SP] * k, p[SP + 1] * k, p[SP + 2] * k); G[n].copy(G.hips).multiply(_q); this.place(n); } P.chest.y += p[SQ]; turn(G.head, p[HD], p[HD + 1], p[HD + 2]); G.neck.copy(G.chest).slerp(G.head, 0.5); this.place('neck'); this.place('head');
     // belly, cap and cloths follow late
     const hy = P.hips.y, ay = this.hy === undefined || dt <= 0 ? 0 : clamp(((hy - this.hy) / dt - (this.hv || 0)) / dt, -60, 60); if (dt > 0) { this.hv = this.hy === undefined ? 0 : (hy - this.hy) / dt; this.hy = hy; } const v = o.v || 0;
-    const by = clamp(this.spring('belly', 0, -ay * 0.55, 3.4, 0.16, dt), -0.045, 0.045), cap = clamp(this.spring('cap', 0, -ay * 0.8, 5, 0.2, dt), -0.02, 0.06) + (this.capUp || 0);
+    const by = clamp(this.spring('belly', 0, -ay * 0.55, 3.4, 0.16, dt), -0.045, 0.045), cap = clamp(this.spring('cap', 0, -ay * 0.5, 5, 0.25, dt), -0.02, 0.022) + (this.capUp || 0);
     G.belly.copy(G.spine1).multiply(turn(_q, -by * 2.6 + p[BELLY], 0, p[HP + 1] * -0.25)); this.place('belly'); P.belly.y += by; P.belly.x += Math.abs(by) * 0.2; G.cap.copy(G.head).multiply(turn(_q, -cap * 4, 0, 0)); this.place('cap'); if (this.free.cap === undefined) this.free.cap = 1; P.cap.addScaledVector(_v.set(0, 1, 0).applyQuaternion(G.head), Math.max(0, cap)); G.jaw.copy(G.head).multiply(turn(_q, 0.20 * p[JAW] - 0.10, 0, 0)); this.place('jaw');
     for (let s = 0; s < 2; s++) { const n = 'brow' + 'LR'[s]; G[n].copy(G.head).multiply(turn(_q, 0, 0, (s ? -1 : 1) * 0.16 * p[BROW])); this.place(n); P[n].y -= 0.006 * p[BROW]; this.free[n] = 1; }
     if (this.bone.cloth) { const wind = -clamp(v * 0.10, 0, 1.15), f = v > 1 ? Math.sin(this.time * 17) * 0.10 : 0, a = this.spring('cloth', wind + f, -ay * 0.10, 2.2, 0.22, dt), b = this.spring('cloth2', a * 1.25 + f * 1.6, 0, 3.0, 0.2, dt), sw = p[HP + 1] * 0.6; turn(G.cloth, -a * -1, sw, 0); this.place('cloth'); turn(G.cloth2, b, sw * 1.4, 0); this.place('cloth2'); }
@@ -156,7 +158,7 @@ class Person extends Figure {
     else if (this.stool && !this.gone) { if (Number.isNaN(this.prop.x)) { this.prop.copy(P.glass); this.wx = o.x; this.vel = this.vel || V(); this.vel.set(1.0, 3.4, 1.3); this.spinG = 0; } this.vel.y -= 9.8 * dt; this.prop.addScaledVector(this.vel, dt); if (this.prop.y < 0.05) { this.prop.y = 0.05; if (this.vel.y < -1) this.vel.set(this.vel.x * 0.3, -this.vel.y * 0.28, this.vel.z * 0.3); else this.vel.set(0, 0, 0); } else this.spinG += dt * 9; P.glass.copy(this.prop); P.glass.x += (this.wx - o.x) * i; turn(G.glass, -Math.min(this.spinG, 1.5), 0.4, 0); b.scale.setScalar(1); } else b.scale.setScalar(0.0001);
   }
 }
-Person.MODES = {};
+const MODES = new Set(['sit', 'start', 'run', 'throw', 'trip', 'stop', 'catch', 'idle', 'fist']);
 const SPINE = [['spine1', 0.34], ['spine2', 0.68], ['chest', 1]], FADE = { start: 0.12, run: 0.16, throw: 0.10, trip: 0.10, stop: 0.22, catch: 0.14, fist: 0.18, idle: 0.25, sit: 0.2 };
 
 // ---------------------------------------------------------------------------------------------------- Dayı
@@ -173,10 +175,10 @@ class Dayi extends Person {
     const c = hill(0, 0.10, 0.12, 0.22, t), up = Math.sin(PI * clamp((t - 0.16) / 0.34, 0, 1)), fly = hill(0.14, 0.22, 0.42, 0.52, t), land = hill(0.48, 0.55, 0.58, 0.74, t), an = S01(0.50, 0.70, t);
     this.rest(p, 0.15); this.gone = 0; p[HX + 1] = lerp(0.49, this.h0 - 0.03, S01(0.10, 0.24, t)) - 0.05 * c - 0.13 * land + 0.30 * up; p[HX] = 0.16 * S01(0.1, 0.4, t); p[HP] = 0.25 * c + 0.05 * fly + 0.16 * an; p[SP] = 0.35 * c - 0.18 * fly + 0.12 * an + 0.18 * land; p[HD] = -0.12 * fly + 0.02; p[SQ] = 0.03 * up - 0.03 * land; p[JAW] = 1; p[BROW] = 1.2;
     for (const s of [L, R]) { const x = lerp(0.34, 0.20 + (s ? -0.10 : 0.14), S01(0.12, 0.45, t)); this.foot(p, s, x, this.ank + 0.30 * up + (s ? 0.05 : 0.13) * fly, 0.16, 0.65 * fly * up, 0.25, 0); const i = HA + s * 16; this.hand(p, s, lerp(0.22, 0.10, fly), lerp(-0.25, 0.40, fly), lerp(0.10, 0.20, fly), 0, -0.5, -0.4, 0.9, 0.15); }
-    p[63] = 0.35 * fly; this.ground[0] = this.ground[1] = up > 0.05 ? 0 : 1; if (an > 0) { const w = this.rate = t; this.fist(p, R, t, an); const q = this._hip || (this._hip = [0, 0, 0]); this.hand(p, L, lerp(0.10, 0.05, an), lerp(0.2, -0.30, an), 0.18, 0, -0.6, 0.0, 1, 0.7); }
+    p[63] = 0.35 * fly; this.ground[0] = this.ground[1] = up > 0.05 ? 0 : 1; if (an > 0) { const w = this.rate = t; this.shake(p, R, t, an); const q = this._hip || (this._hip = [0, 0, 0]); this.hand(p, L, lerp(0.10, 0.05, an), lerp(0.2, -0.30, an), 0.18, 0, -0.6, 0.0, 1, 0.7); }
   }
   // Now and then a fist goes up while he runs
-  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c); if (k > 0) { this.fist(p, R, t, k); p[SP + 1] *= 1 - 0.4 * k; p[JAW] = lerp(p[JAW], 1, k); } }
+  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c); if (k > 0) { this.shake(p, R, t, k); p[SP + 1] *= 1 - 0.4 * k; p[JAW] = lerp(p[JAW], 1, k); } }
   // Off with the slipper on the run: hop on the left foot, the right heel comes to the hand, swing, throw
   throw(p, t, v) {
     const s = this.held < 0 ? 1 : this.held, o = 1 - s, m = 1; super.run(p, v, this.step); const lift = hill(0.02, 0.18, 0.30, 0.42, t), wind = S01(0.32, 0.50, t), go = S01(0.52, RELEASE + 0.03, t), done = S01(0.72, 0.98, t), i = FT + s * 6;
@@ -193,7 +195,7 @@ class Dayi extends Person {
     for (const s of [L, R]) { const m = s ? 1 : -1, wave = 0.05 * Math.sin(t * 9 + s * 2) * hill(0.75, 0.9, 1.1, 1.25, t); let x = lerp((s ? 0.18 : -0.22) * st, -0.36, fly), y = lerp(this.ank + (s ? 0.10 : 0.02) * st, lieY + 0.10 + 0.30 * arc + 0.12 * land + 0.22 * pop + wave, fly) + m * kick; x = lerp(x, 0.50 + 0.03 * s, sit); y = lerp(y, 0.09 + 0.02 * Math.sin(t * 7 + s), sit); const pi = lerp(lerp(0.2 * st, 2.35, fly), -1.05, sit); this.foot(p, s, x, y, lerp(0.13, 0.20, sit), pi, 0.30, 0);
       // arms: windmills, then stretched forwards, then up on one hand
       const a = mill + s * PI, wm = hill(0, 0.08, 0.30, 0.5, t), fw = S01(0.30, 0.50, t); this.hand(p, s, lerp(lerp(0.05, 0.34 * Math.cos(a), wm), 0.20, fw), lerp(lerp(-0.4, 0.12 + 0.34 * Math.sin(a), wm), 0.38, fw), 0.20, 0, -0.4, -0.2, 1, 0.1); }
-    if (t > 1.2) { const i = HA, q = [-0.20, 0.075, -0.27, 1, -1, 0.3, -0.5]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], q[j], S01(1.2, 1.6, t)); this.palm(p, L, -0.7, -0.35, 0.5, -0.4, 0.9, 0, S01(1.3, 1.6, t)); this.fist(p, R, t, S01(1.65, 1.95, t)); if (t < 1.95) p[HA + 16] *= 1 - 0.3 * hill(1.2, 1.5, 1.6, 1.9, t); }
+    if (t > 1.2) { const i = HA, q = [-0.20, 0.075, -0.27, 1, -1, 0.3, -0.5]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], q[j], S01(1.2, 1.6, t)); this.palm(p, L, -0.7, -0.35, 0.5, -0.4, 0.9, 0, S01(1.3, 1.6, t)); this.shake(p, R, t, S01(1.65, 1.95, t)); if (t < 1.95) p[HA + 16] *= 1 - 0.3 * hill(1.2, 1.5, 1.6, 1.9, t); }
     p[62] = 0; p[63] = 0.45 * sit; p[JAW] = 0.9; p[BROW] = lerp(-0.8, 1.2, sit); this.ground[0] = this.ground[1] = 0;
     // a last shake of the head
     p[HD + 1] = 0.35 * Math.sin((t - 0.95) * 16) * hill(0.95, 1.0, 1.15, 1.3, t);
@@ -204,7 +206,7 @@ class Dayi extends Person {
     const c = t < 3.0 ? 0 : S01(3.0, 3.5, t) * 1, b = S01(0.05, 0.42, t) * (1 - c), h = Math.sin(t * 8.4), h2 = 0.5 + 0.5 * h; this.rest(p, 0.17);
     if (b > 0) { p[HX] = -0.13 * b; p[HX + 1] -= (0.085 - 0.012 * h2) * b; p[HP] = 0.62 * b; p[SP] = (0.52 - 0.13 * h2) * b; p[HD] = (0.62 - 0.24 * h2 - 0.5 * hill(1.3, 1.5, 2.0, 2.3, t)) * b; p[SQ] = (0.018 * h) * b; p[SH] = p[SH + 1] = 0.025 * h2 * b; p[63] = 0.25 * b; p[JAW] = 0.4 + 0.6 * h2; p[BROW] = -0.9 * b;
       for (const s of [L, R]) { const i = HA + s * 16, m = s ? 1 : -1, q = [0.165, 0.505, m * 0.175, 1, -0.6, 0.35, m * 1.0]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], q[j], b); this.palm(p, s, 0.45, -0.80, -0.35, 0.80, 0.40, 0.25, b); p[i + 14] = lerp(p[i + 14], 0.25, b); } }
-    if (c > 0) { p[HP] = -0.04 * c; p[SP] = 0.10 * c + 0.03 * Math.sin(t * 15) * c; p[SP + 1] = 0.14 * c; p[HD] = -0.04; p[BROW] = 1.1 * c; p[JAW] = 0.55 + 0.45 * Math.sin(t * 9); this.fist(p, R, t, c); this.akimbo(p, L, c); }
+    if (c > 0) { p[HP] = -0.04 * c; p[SP] = 0.10 * c + 0.03 * Math.sin(t * 15) * c; p[SP + 1] = 0.14 * c; p[HD] = -0.04; p[BROW] = 1.1 * c; p[JAW] = 0.55 + 0.45 * Math.sin(t * 9); this.shake(p, R, t, c); this.akimbo(p, L, c); }
   }
   akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, q = [0.06, this.h0 + 0.13, m * 0.235, 1, -0.45, 0.05, m * 1.0]; for (let j = 0; j < 7; j++) p[i + j] = lerp(p[i + j], q[j], k); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
   // Got him: both hands on the wheel or the jersey, heels in the ground, leaning back
@@ -213,7 +215,6 @@ class Dayi extends Person {
     for (const s of [L, R]) { const m = s ? 1 : -1; this.foot(p, s, lerp(s ? 0.30 : -0.25, s ? 0.36 : 0.22, h) + 0.02 * Math.sin(t * 19 + s * 2), this.ank + 0.02 * h, 0.16, -0.38 * h, 0.16); const i = HA + s * 16; if (o.gx !== undefined) this.hand(p, s, (o.gx - o.x) / this.size, (o.gy - o.y) / this.size, 0.08 + m * (o.gz - o.z) / this.size, 1, -0.4, -1, 0.7, 1); else this.hand(p, s, lerp(0.40, 0.44, g), lerp(0.05, -0.04 - 0.05 * h, g), -0.06, 0, -0.3, -0.9, 0.6, S01(0.05, 0.2, t)); }
     this.ground[0] = this.ground[1] = 1;
   }
-  fist2() {}
   idle(p, t) { this.rest(p); this.akimbo(p, L, 1); this.akimbo(p, R, 1); p[HD + 1] = 0.3 * Math.sin(this.time * 0.6); }
 }
 const _hand = new Float32Array(7), KIND = { dayi: Dayi };
@@ -222,8 +223,8 @@ const _hand = new Float32Array(7), KIND = { dayi: Dayi };
 export class Folk {
   static async create(world, kinds = ['dayi']) {
     const f = new Folk(world), want = Array.isArray(kinds) ? Object.fromEntries(kinds.map((k) => [k, k === 'teyze' ? 2 : 1])) : kinds, S = world.stage?.pics && world.stage, low = (S?.q?.lod ?? 1) <= 0.5, { clone } = await import('three/addons/utils/SkeletonUtils.js');
-    for (const k in want) { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; if (low) await lists(src, { ride: 0.006, shadow: 0.012, small: 0.03 }); else await lists(src, { ride: 0.003, shadow: 0.010, small: 0.05 });
-      f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); if (low) show(o.root, 'ride'); f.pool[k].push(o); f.group.add(o.root); } if (k !== 'kopek') f._shots(f.pool[k][0], k); }
+    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; if (low) await lists(src, { ride: 0.006, shadow: 0.012, small: 0.03 }); else await lists(src, { ride: 0.003, shadow: 0.010, small: 0.05 });
+      f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); if (low) show(o.root, 'ride'); f.pool[k].push(o); f.group.add(o.root); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
     if (S) await S.put('hero', [f.group]); if (world.disposed) { f.dispose(); return f; } world.scene.add(f.group); world.folkShadow?.(true); f.hook = world.addUpdater(() => f._light()); return f;
   }
   constructor(world) { this.world = world; this.group = new THREE.Group(); this.group.name = 'Folk'; this.pool = {}; this.shots = {}; this.off = V(); this.active = []; }

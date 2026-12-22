@@ -45,7 +45,7 @@ def quarry(name, pal, seed=0, moss=0.4, lichen=0.35, wet=(), rust=(), tool=0.0, 
         c = mix(pal_[(r * len(pal_) * 0.999).astype(int)], pal_[(r2 * len(pal_) * 0.999).astype(int)], step(mid, 0.42, 0.66) * 0.55); c = sc(c, (1 - vary / 2 + vary * r2) * (0.70 + 0.56 * n) * (0.90 + 0.20 * fine)); h = (n - 0.5) * 0.016 + (fine - 0.5) * 0.0045
         if bed: a = (r2 - 0.5) * 0.5; y = q.z * np.cos(a) + q.x * np.sin(a); L = fbm(np.column_stack([q.x * 1.5, q.y * 1.5, y * 22 + r * 40]).astype(np.float32), 1, 3, 0.6, s + 5); c = sc(c, 1 + bed * (L - 0.5) * 0.9 * (1 - up)); h = h + bed * (L - 0.5) * 0.016 * (1 - up)
         if tool:                                                               # rows of short strokes, every stone in its own direction
-            a = (r2 - 0.5) * 1.6 + 0.8; u, v = q.u * np.cos(a) + q.v * np.sin(a), q.v * np.cos(a) - q.u * np.sin(a); t = np.sin(v * 2 * math.pi / 0.030 + (q.fbm(5, 2, 0.5, s + 6) - 0.5) * 5) * step(q.fbm(9, 3, 0.6, s + 7), 0.34, 0.58); h = h + tool * t * 0.0016; c = sc(c, 1 + 0.07 * tool * t)
+            a = (r2 - 0.5) * 1.1 + 1.35; u, v = q.u * np.cos(a) + q.v * np.sin(a), q.v * np.cos(a) - q.u * np.sin(a); t = np.sin(v * 2 * math.pi / 0.030 + (q.fbm(5, 2, 0.5, s + 6) - 0.5) * 5) * step(q.fbm(3.2, 4, 0.62, s + 7), 0.46, 0.62); h = h + tool * t * 0.0014; c = sc(c, 1 + 0.045 * tool * t)
         f1, _, r4, _ = cells(Pn, 0.038, 0.95, s + 8); pit = step(f1, 0.013 * r4, 0.005 * r4) * step(mid, 0.44, 0.62); c = sc(c, 1 - 0.48 * pit); h = h - 0.005 * pit
         for x in cracks: d = np.abs(q.x - x + 0.16 * np.sin(q.y * 3.1 + x) + (q.fbm(5, 4, 0.62, s + 9) - 0.5) * 0.22); k = step(d, 0.009, 0.003) * up; c = sc(c, 1 - 0.68 * k); h = h - 0.012 * k; c = sc(c, 1 + 0.12 * step(np.abs(d - 0.015), 0.012, 0.003) * up)
         c = mix(c, c * C('#f0c890') * 1.12, step(big, 0.48, 0.74) * warm); wall_ = 1 - up; under = np.exp(-np.minimum(q.up, 9) / 0.30) * wall_; st = q.fbm((6.0, 6.0, 0.35), 4, 0.62, s + 10); c = mix(c, c * C(skin) * 1.25, step(st, 0.46, 0.78) * (0.25 + 0.60 * under) * wall_)
@@ -64,12 +64,12 @@ def bed(name, color, seed=0, moss=0.5, depth=1.0):
     return Mat(name, f, avg=base * 0.6, rough=0.95, spec=0.1)
 
 
-def arrows(xs, color=CREAM, wear=0.58, half=0.47, t=0.105, x1=9.0, start=None, rub=0.30):
+def arrows(xs, color=CREAM, wear=0.58, half=0.46, t=0.125, x1=9.0, start=None, rub=0.30):
     """Race marking for over(): a row of chevrons in the riding direction, and the rubber that many tyres have left."""
     def fn(q):
         up = (q.NG[:, 2] > 0.6).astype(np.float32); o = []
         if start: o += [(step(np.abs(q.x - 0.30), 0.075, 0.069) * up * step(np.abs(q.y), 0.66, 0.65), start, 0.52)]
-        for i, x in enumerate(xs): a = q.x - x + np.abs(q.y) * 0.72; o.append((step(np.abs(a), t, t - 0.008) * step(np.abs(q.y), half, half - 0.008) * up, color, wear + 0.05 * i))
+        for i, x in enumerate(xs): a = q.x - x + np.abs(q.y) * 1.0; o.append((step(np.abs(a), t, t - 0.008) * step(np.abs(q.y), half, half - 0.008) * up, color, wear + 0.05 * i))
         return o + [(tyres(q, -0.4, x1) * up, '#2b2a29', rub)]
     return fn
 
@@ -103,6 +103,18 @@ def rows_(r, z0, z1, h):
     return o
 
 
+def around(c, holes, least=0.06):
+    """What is left of a cell (xa, xb, za, zb) beside the holes: stones that fit up to their edges."""
+    o = [c]
+    for h in holes:
+        n = []
+        for a, e, l, t in o:
+            if a >= h[1] or e <= h[0] or l >= h[3] or t <= h[2]: n.append((a, e, l, t)); continue
+            n += [(a, h[0], l, t), (h[1], e, l, t)]; u, v = max(a, h[0]), min(e, h[1]); n += [(u, v, h[3], t), (u, v, l, h[2])]
+        o = [q for q in n if q[1] - q[0] > least and q[3] - q[2] > least]
+    return o
+
+
 def rubble(b, rows, x0, x1, y, mat, d=(.030, .055), k=(.026, .042), wide=(1.15, 2.5), split=0.42, hide=None, holes=(), **kw):
     """Coursed rubble: in every course big stones, between them small ones lying on each other. x0(i), x1(i): ends of course i. hide(x): lower
     limit of what can be seen; holes (xa, xb, za, zb) stay free."""
@@ -114,8 +126,7 @@ def rubble(b, rows, x0, x1, y, mat, d=(.030, .055), k=(.026, .042), wide=(1.15, 
             if h > 0.24 and r.random() < split: m = za + h * (0.36 + 0.28 * r.random()); u = x + w * (0.35 + 0.3 * r.random()); cell = [(x, x + w, za, m), (x, u, m, zb), (u, x + w, m, zb)] if r.random() < 0.5 else [(x, u, za, m), (u, x + w, za, m), (x, x + w, m, zb)]
             for a, c, l, t in cell:
                 if hide and t < hide((a + c) / 2) - 0.1: continue
-                if any(a < q[1] - .03 and c > q[0] + .03 and l < q[3] - .03 and t > q[2] + .03 for q in holes): continue
-                pillow(b, outline(r, a, c, l, t, **kw), y, d[0] + (d[1] - d[0]) * r.random(), k[0] + (k[1] - k[0]) * r.random(), mat)
+                for e_ in around((a, c, l, t), holes): kk = min(k[0] + (k[1] - k[0]) * r.random(), .30 * min(e_[1] - e_[0], e_[3] - e_[2])); pillow(b, outline(r, *e_, **kw), y, d[0] + (d[1] - d[0]) * r.random(), kk, mat)
             x += w
 
 
@@ -143,13 +154,13 @@ def plan(r, x0, x1, y0, y1, gap=0.016, skew=(0, 0), wob=0.012, corner=0.035, chi
     return np.array(o)
 
 
-def caps(b, cuts, mat, h=0.21, r=0.026, half=HW, two=(), chips={}, gap=0.018, skew=0.022):
+def caps(b, cuts, mat, h=0.21, r=0.026, half=HW, two=(), chips={}, gap=0.018, skew=0.022, corner=0.035):
     """The riding surface: thick stones lying across the wall. two: numbers of the stones that are made of two pieces; chips: broken corners."""
     q = b.r; sk = [0.0] + [skew * (2 * q.random() - 1) for _ in cuts[1:-1]] + [0.0]
     for i, (x0, x1) in enumerate(zip(cuts[:-1], cuts[1:])):
         y0, y1 = -half - .012 * q.random(), half + .012 * q.random(); hh = h * (0.92 + .16 * q.random()); s = (sk[i], sk[i + 1]); ch = chips.get(i, ())
-        if i in two: m = (-0.14, 0.20)[i % 2] + .06 * q.random(); slab(b, plan(q, x0, x1, y0, m - gap / 2, gap, s, chips=ch), -hh, 0, r, mat); slab(b, plan(q, x0, x1, m + gap / 2, y1, gap, s), -hh, 0, r, mat)
-        else: slab(b, plan(q, x0, x1, y0, y1, gap, s, chips=ch), -hh, 0, r, mat)
+        if i in two: m = (-0.14, 0.20)[i % 2] + .06 * q.random(); slab(b, plan(q, x0, x1, y0, m - .004, gap, s, corner=corner, chips=ch), -hh, 0, r, mat); slab(b, plan(q, x0, x1, m + .004, y1, gap, s, corner=corner), -hh, 0, r, mat)
+        else: slab(b, plan(q, x0, x1, y0, y1, gap, s, corner=corner, chips=ch), -hh, 0, r, mat)
 
 
 # ---------------------------------------------------------------------------------------------------- iron, plants
@@ -157,6 +168,14 @@ class G:
     """Things all walls share."""
     def __init__(g):
         g.iron = KB.plate('sw_iron', '#4a4744', 0.72, 3); g.fern = S.leaf('sw_fern', '#4f7a3a', '#8fae52', 3); g.ivy = S.leaf('sw_ivy', '#3f6a34', '#7d9f4c', 5); g.ivyb = KB.hedge('sw_ivyb', '#33582a', '#6a8f3a', 8, .10); g.grass = S.leaf('sw_grass', '#6f8440', '#b9b56a', 7); g.val = S.leaf('sw_val', '#5f8148', '#9ab56a', 8); g.pink = S.leaf('sw_pink', '#c65a78', '#e59aac', 4, dead=0); g.white = S.leaf('sw_white', '#e9e4d4', '#fbf8ee', 4, dead=0); g.dark = S.flat('sw_dark', '#181512', 0.95, dirt=0)
+
+
+def cramps(b, xs, g, y=(-.40, .38)):
+    """Iron cramps let into the cap stones across their joints, set in lead."""
+    lead = S.flat('sw_lead', '#6d7073', .6, dirt=.5)
+    for i, x in enumerate(xs):
+        for v in (y if i % 2 else y[::-1][:1]):
+            with b.at(x=x, y=v + .05 * b.r.normal(), rot=4 * b.r.normal()): b.face([(u, w, .0015) for u, w in ((-.105, -.034), (-.055, -.034), (-.04, -.022), (.04, -.022), (.055, -.034), (.105, -.034), (.105, .034), (.055, .034), (.04, .022), (-.04, .022), (-.055, .034), (-.105, .034))], lead); b.face([(u, w, .003) for u, w in ((-.092, -.022), (-.06, -.022), (-.045, -.011), (.045, -.011), (.06, -.022), (.092, -.022), (.092, .022), (.06, .022), (.045, .011), (-.045, .011), (-.06, .022), (-.092, .022))], g.iron)
 
 
 def turn_y(b, x, y, z, r, h, m, n=8):
@@ -183,9 +202,9 @@ def shelf(b, x0, x1, z, y, mat, out=0.13, h=0.09, n=2):
 def sprig(b, x, z, y, g, n=16, s=1.0, flower=None, share=0.0, leaf=None):
     """Small cushion of a plant that lives in a joint (valerian, pellitory)."""
     r = b.r; pts = []
-    for _ in range(n): a = r.uniform(0, 2 * math.pi); d = math.sqrt(r.random()) * .15 * s; pts.append((x + d * math.cos(a) * 1.25, y - .03 - .07 * s * r.random(), z + d * math.sin(a) + .03 * s))
-    b.blob(x, y - .015, z, .11 * s, .055 * s, .085 * s, g.ivyb, int(r.integers(99)), .4, 7, 4)
-    with b.moving(wind=.22): KB.leaves(b, pts, leaf or g.val, .085 * s, down=-.1, spread_=.8, flower=flower, share=share)
+    for _ in range(int(n * 1.7)): a = r.uniform(0, 2 * math.pi); d = math.sqrt(r.random()) * .15 * s; pts.append((x + d * math.cos(a) * 1.25, y - .03 - .07 * s * r.random(), z + d * math.sin(a) + .03 * s))
+    b.blob(x, y - .005, z, .085 * s, .035 * s, .06 * s, g.ivyb, int(r.integers(99)), .4, 7, 4)
+    with b.moving(wind=.22): KB.leaves(b, pts, leaf or g.val, .066 * s, down=-.1, spread_=.8, flower=flower, share=share)
 
 
 def weeds(b, x0, x1, y, z, g, n, h=.17):
@@ -194,9 +213,9 @@ def weeds(b, x0, x1, y, z, g, n, h=.17):
         for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); b.face((p - u, p + u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1)))
 
 
-def body(b, L, joint, back, y=-0.66, z1=-0.17):
-    """The core behind the stones: joints of the side of the stairs, the start, the far side and the end."""
-    X = np.linspace(0, L, 4); [b.quad((p, y, DOWN), (q, y, DOWN), (q, y, z1), (p, y, z1), joint, .5) for p, q in zip(X[:-1], X[1:])]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L, y, DOWN), (L, -y, DOWN), (L, -y, z1), (L, y, z1), joint, .5); b.quad((L, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L, -y, z1), back, .5); b.quad((0.02, -.72, -.034), (L - .02, -.72, -.034), (L - .02, .72, -.034), (0.02, .72, -.034), joint, .5)
+def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=()):
+    """The core behind the stones: joints of the side of the stairs, the start, the far side and the end. holes: (xa, xb, za, zb) for niches."""
+    X = np.linspace(0, L, 4); [b.quad((u, y, l), (v, y, l), (v, y, t), (u, y, t), joint, .5) for p, q in zip(X[:-1], X[1:]) for u, v, l, t in around((p, q, DOWN, z1), holes, .001)]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L - .03, y, DOWN), (L - .03, -y, DOWN), (L - .03, -y, z1), (L - .03, y, z1), joint, .5); b.quad((L, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L, -y, z1), back, .5); b.quad((0.02, -.72, -.020), (L - .02, -.72, -.020), (L - .02, .72, -.020), (0.02, .72, -.020), joint, .5)
 
 
 def finish(b, L, surf='concrete', **kw): b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
@@ -208,7 +227,7 @@ OLDSTONE = ('#8f8674', '#a39a86', '#7c7363', '#b1a791', '#8a7a66', '#988f80', '#
 
 def end_wall(b, L, rows, mat, y=0.66, **kw):
     """Stones of the end that looks down the street, beside the corner stones."""
-    with b.at(x=L, rot=90): rubble(b, rows, lambda i: -.02 if i % 2 else -.28, lambda i: y - .02, 0.0, mat, split=.3, **kw)
+    with b.at(x=L - .03, rot=90): rubble(b, rows, lambda i: -.03 if i % 2 else -.29, lambda i: y - .02, 0.0, mat, split=.3, **kw)
 
 
 def bricks(b, x0, x1, z0, z1, y, m, h=.062, w=.235, o=.035):
@@ -224,19 +243,19 @@ def bricks(b, x0, x1, z0, z1, y, m, h=.062, w=.235, o=.035):
 
 
 def istanbul(name, L, seed):
-    nine = L > 7; b = B(name, seed); g = G(); wet = [(5.05, -.62, .20, 3.0), (7.95, -.25, .22, 1.4), (2.95, -.25, .10, .8)] if nine else [(3.95, -.25, .16, 1.7), (.55, -.25, .10, .9)]; rs = [(2.05, -.62, .07, .9)] if nine else [(1.32, -.60, .07, .9), (4.62, -.95, .10, 1.1)]
-    m = quarry('sw_stone', OLDSTONE, 3, .42, .30, wet, rs, bed=.5, warm=.25, dark=.15); top = quarry('sw_cap', ('#a59e8f', '#b6af9f', '#97907f', '#aba18d', '#beb6a4'), 4, .30, .42, cracks=(6.35,) if nine else (3.62,), tool=.8, vary=.24); cap = over(top, 'sw_capp', arrows((1.02, 1.80, 2.58) if nine else (.92, 1.66, 2.40), x1=L)); jm = bed('sw_mortar', '#a59780', 2, .45); back = S.stone('sw_back', 'rubble', OLDSTONE[:4], size=.32, seed=5, moss=.3); bk = KB.clay('sw_brick', '#a2694f', '#7a4c3c')
+    nine = L > 7; b = B(name, seed); g = G(); wet = [(5.05, -.62, .20, 3.0), (7.95, -.25, .22, 1.4), (2.95, -.25, .10, .8)] if nine else [(3.95, -.25, .16, 1.7), (.55, -.25, .10, .9)]; rs = [(2.62, -.56, .07, .9)] if nine else [(1.62, -.46, .07, .7), (4.62, -.95, .10, 1.1)]
+    m = quarry('sw_stone', OLDSTONE, 3, .42, .30, wet, rs, bed=.5, warm=.25, dark=.15); top = quarry('sw_cap', ('#8e8778', '#a49c8a', '#7f786a', '#988d78', '#aba28f', '#8b8577'), 4, .36, .50, cracks=(6.35,) if nine else (3.62,), tool=.8, vary=.30, warm=.3); cap = over(top, 'sw_capp', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), x1=L)); jm = bed('sw_mortar', '#a59780', 2, .45); back = S.stone('sw_back', 'rubble', OLDSTONE[:4], size=.32, seed=5, moss=.3); bk = KB.clay('sw_brick', '#966c59', '#6b4a3e', .6)
     rows = rows_(b.r, DOWN, -.19, (.25, .35)); body(b, L, jm, back); wq = quoins(b, rows, L, -.66, 1, m); wa = quoins(b, rows[:5], 0, -.66, -1, m, (.30, .52)); kw = dict(hide=lowest); x0, x1 = (lambda i: wa[i] if i < 5 else 0), (lambda i: L - wq[i])
     if nine:
         hole = (3.42, 4.32, -1.28, -.62); rubble(b, rows, x0, x1, -.66, m, holes=[hole, (4.90, 5.20, -.80, -.55)], **kw); bricks(b, *hole, -.66, bk)
-        caps(b, [0, .98, 1.86, 2.95, 3.80, 4.92, 5.78, 6.92, 7.86, 9.0], cap, two=(3, 6), chips={1: (1,), 5: (0,), 7: (1,)})
-        ring(b, 2.05, -.56, -.72, g); spout(b, 5.05, -.64, -.66, m, g); shelf(b, 6.35, 7.25, -1.12, -.70, m); KB.creeper(b, [(8.35, .02, .8), (8.30, -.45, 1.0), (8.42, -1.05, .9), (8.28, -1.65, .45)], g, g.ivy, g.ivyb, .30, 46, .12, y=-.74, thick=.09)
-        [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((.86, -.52, .26), (5.32, -.86, .30), (2.72, -1.45, .27), (4.55, -1.62, .26), (7.62, -2.3, .30))]; sprig(b, 2.98, -.235, -.74, g, 18, 1.0, g.pink, .42); sprig(b, 6.95, -1.05, -.80, g, 16, .9, g.white, .30); sprig(b, 1.30, -.98, -.72, g, 10, .7)
+        caps(b, [0, .98, 1.86, 2.95, 3.80, 4.92, 5.78, 6.92, 7.86, 9.0], cap, two=(3, 6), chips={1: (1,), 5: (0,), 7: (1,)}); cramps(b, (4.92, 7.86), g)
+        ring(b, 2.62, -.50, -.72, g); spout(b, 5.05, -.64, -.66, m, g); shelf(b, 6.35, 7.25, -1.12, -.70, m); KB.creeper(b, [(8.35, .02, .8), (8.30, -.45, 1.0), (8.42, -1.05, .9), (8.28, -1.65, .45)], g, g.ivy, g.ivyb, .30, 46, .12, y=-.74, thick=.09)
+        [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((1.12, -.30, .24), (5.32, -.86, .30), (2.72, -1.45, .27), (4.55, -1.62, .26), (7.62, -2.3, .30))]; sprig(b, 1.88, -.235, -.74, g, 18, 1.0, g.pink, .42); sprig(b, 6.95, -1.05, -.80, g, 16, .9, g.white, .30); sprig(b, 3.28, -.80, -.72, g, 12, .7)
         [weeds(b, x - .015, x + .015, y, -.02, g, n) for x, y, n in ((.98, .64, 9), (1.86, -.66, 5), (3.80, .62, 8), (5.78, -.62, 6), (6.92, .60, 9))]; ties = ((6.80, -2.15),)
     else:
         xa, xb = 2.02, 3.32; rubble(b, rows, x0, x1, -.66, m, holes=[(xa - .16, xb + .16, -1.75, -.62)], **kw); KB.brick_arch(b, xa, xb, -1.18, .34, -.665, bk, .20, 13, .045, .5, jm); A_ = arch_pts(xa, xb, -1.18, .34, 13); b.face([(xa, -.672, -2.6), (xb, -.672, -2.6)] + [(p[0], -.672, p[1]) for p in A_[::-1]], KB.oldbrick('sw_fill', seed=5, lime=.5))
-        caps(b, [0, 1.16, 2.02, 3.10, 4.06, 4.96, 6.0], cap, two=(1, 4), chips={2: (0,), 4: (1,)})
-        ring(b, 1.32, -.55, -.72, g); KB.creeper(b, [(5.25, .02, .7), (5.30, -.40, .9), (5.18, -.9, .5)], g, g.ivy, g.ivyb, .26, 46, .11, y=-.74, thick=.08); [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((.62, -.60, .25), (3.62, -.95, .30), (4.10, -1.75, .27))]; sprig(b, 2.04, -.235, -.74, g, 18, 1.0, g.white, .40); sprig(b, 3.95, -.30, -.74, g, 14, .85, g.pink, .35)
+        caps(b, [0, 1.16, 2.02, 3.10, 4.06, 4.96, 6.0], cap, two=(1, 4), chips={2: (0,), 4: (1,)}); cramps(b, (3.10,), g, (.36, -.42))
+        ring(b, 1.62, -.40, -.72, g, .10); KB.creeper(b, [(5.25, .02, .7), (5.30, -.40, .9), (5.18, -.9, .5)], g, g.ivy, g.ivyb, .26, 46, .11, y=-.74, thick=.08); [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((.62, -.60, .25), (3.62, -.95, .30), (4.10, -1.75, .27))]; sprig(b, 2.04, -.235, -.74, g, 18, 1.0, g.white, .40); sprig(b, 3.95, -.30, -.74, g, 14, .85, g.pink, .35)
         [weeds(b, x - .015, x + .015, y, -.02, g, n) for x, y, n in ((1.16, .62, 9), (2.02, -.66, 5), (4.06, .60, 8), (4.96, -.64, 6))]; ties = ((4.62, -.82),)
     for x, z in ties:
         with b.at(y=-.725): KB.tie(b, x, z, g.iron, .24, 9)
@@ -253,7 +272,150 @@ def bulkhead(b, x, y, z, g, power=3.2):
     b.light(x, y - .22, z, '#ffc98a', power, .05)
 
 
-STYLES = dict(balat=istanbul, istanbul=istanbul)
+# ---------------------------------------------------------------------------------------------------- Mardin: cut limestone
+def blocks(b, rows, x0, x1, y, mat, d=(.014, .024), k=.020, wide=(.36, .82), hide=None, holes=(), gap=.008):
+    """Ashlar: cut stones of one height in every course, joints as thin as a knife, hardly two of one length."""
+    r = b.r
+    for i, (za, zb) in enumerate(rows):
+        x, e = x0(i), x1(i)
+        while x < e - .02:
+            w = wide[0] + (wide[1] - wide[0]) * r.random(); w = e - x if e - x - w < wide[0] * .8 else w
+            if not hide or zb > hide(x + w / 2) - .1:
+                for q in around((x, x + w, za, zb), holes): pillow(b, outline(r, *q, gap=gap, jit=.002, cut=.22, size=.10), y, d[0] + (d[1] - d[0]) * r.random(), min(k, .3 * (q[1] - q[0])), mat)
+            x += w
+
+
+def moulding(b, L, z, prof, mat, y=-.66):
+    """Band along the side of the stairs that also turns round the end. prof: (outwards, up) from bottom to top."""
+    for (o0, h0), (o1, h1) in zip(prof[:-1], prof[1:]): b.quad((0, y - o0, z + h0), (L + o0, y - o0, z + h0), (L + o1, y - o1, z + h1), (0, y - o1, z + h1), mat, .5); b.quad((L + o0, y - o0, z + h0), (L + o0, -y, z + h0), (L + o1, -y, z + h1), (L + o1, y - o1, z + h1), mat, .5)
+
+
+def mardin(name, L, seed):
+    import kit_mardin_parts as MP
+    nine = L > 7; b = B(name, seed); g = G(); wet = [(4.55, -.74, .15, 2.6), (7.35, -.45, .16, 1.6)] if nine else [(5.02, -.45, .15, 1.6)]; rs = [(3.72, -.78, .05, .7)] if nine else [(3.45, -.78, .05, .7)]
+    m = quarry('sw_stone', MP.HONEY, 3, .10, .10, wet, rs, tool=.5, vary=.26, skin='#b09067', warm=.45); m2 = quarry('sw_trim', MP.PALE, 6, .06, .06, vary=.14, skin='#b09067', warm=.3); top = quarry('sw_cap', ('#cfbd97', '#dccca9', '#c2ae86', '#d5c39c', '#bca780'), 4, .10, .16, cracks=(6.70,) if nine else (3.35,), tool=.6, vary=.24, warm=.55); cap = over(top, 'sw_capp', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), '#b5361f', .50, x1=L, rub=.22)); jm = bed('sw_mortar', '#b39c74', 2, .05); back = S.stone('sw_back', 'ashlar', MP.HONEY[:4], size=.6, course=.29, seed=5); carve = MP.carved('sw_carved', 'braid', .15, .024, 5, .35, MP.PALE, tint=0.0)
+    rows = [(-.43 - .29 * (i + 1), -.43 - .29 * i) for i in range(16)]; rows[-1] = (DOWN, rows[-1][1]); body(b, L, jm, back, holes=[(5.45, 6.35, -1.98, -.74)] if nine else ()); wq = quoins(b, rows, L, -.66, 1, m, (.36, .66), .024, (.66, .38), .010); kw = dict(hide=lowest); x1 = lambda i: L - wq[i]
+    # a carved band under the cap stones
+    for u, v in ((0, L / 3), (L / 3, L * 2 / 3), (L * 2 / 3, L)): b.face(((u, -.685, -.385), (v, -.685, -.385), (v, -.685, -.235), (u, -.685, -.235)), carve, ((u, 0), (v, 0), (v, 1), (u, 1)), 0.0)
+    b.face(((L + .025, -.685, -.385), (L + .025, .66, -.385), (L + .025, .66, -.235), (L + .025, -.685, -.235)), carve, ((0, 0), (1.345, 0), (1.345, 1), (0, 1)), 0.0); moulding(b, L, -.445, [(.0, 0), (.040, .022), (.040, .046), (.025, .060)], m2); moulding(b, L, -.235, [(.025, 0), (.050, .018), (.070, .040), (.070, .060)], m2)
+    if nine:
+        xa, xb = 5.45, 6.35; niche = (xa - .16, xb + .16, -1.98, -.72); blocks(b, rows, lambda i: 0, x1, -.66, m, holes=[niche, (4.42, 4.68, -.86, -.62)], **kw); dove(b, xa, xb, -1.98, -1.18, .45, m, m2, g)
+        caps(b, [0, 1.06, 2.18, 3.10, 4.22, 5.20, 6.28, 7.18, 8.12, 9.0], cap, two=(4,), chips={3: (1,), 7: (0,)}, r=.022, corner=.022); cramps(b, (3.10, 6.28), g)
+        ring(b, 3.72, -.72, -.70, g); spout(b, 4.55, -.76, -.66, m2, g, .26); MP.caper(b, 2.75, -.50, .80, 3, -.70); MP.caper(b, 7.70, -.95, .95, 8, -.70); [KB.fern(b, x, -.68, z, None, g.fern, 6, l) for x, z, l in ((4.86, -1.05, .24),)]; [weeds(b, x - .012, x + .012, y, -.012, g, n, .14) for x, y, n in ((1.06, .66, 6), (4.22, .62, 6), (5.20, -.66, 5), (8.12, .60, 7))]
+    else:
+        xa, xb = 1.98, 2.88; niche = (xa - .16, xb + .16, -1.98, -.72); blocks(b, rows, lambda i: 0, x1, -.66, m, holes=[(3.86, 4.44, -1.30, -.72)], **kw); star(b, 4.15, -1.01, .29, m2, MP)
+        caps(b, [0, .92, 1.98, 3.02, 3.90, 5.02, 6.0], cap, two=(3,), chips={1: (1,), 5: (0,)}, r=.022, corner=.022); cramps(b, (1.98,), g); ring(b, 3.45, -.72, -.70, g); MP.caper(b, 2.60, -.90, .90, 5, -.70); [weeds(b, x - .012, x + .012, y, -.012, g, n, .14) for x, y, n in ((.92, .62, 6), (3.02, -.66, 5), (5.02, .60, 6))]
+    end_wall_cut(b, L, rows, m); return finish(b, L)
+
+
+def end_wall_cut(b, L, rows, mat):
+    with b.at(x=L - .02, rot=90): blocks(b, rows, lambda i: -.01 if i % 2 else -.27, lambda i: .66, 0.0, mat)
+
+
+def dove(b, xa, xb, z0, zs, rise, m, m2, g):
+    """Pointed niche with holes for pigeons, one of them at home."""
+    import kit_mardin_parts as MP
+    y = -.66; p = MP.pointed_arch(xa, xb, zs, rise, 10); o = MP.pointed_arch(xa - .15, xb + .15, zs, rise + .17, 10); e = y + .30; f = lambda q, v: (q[0], v, q[1]); sid = b._sid()
+    for i in range(len(p) - 1): rn = .1 + .08 * i; b.face((f(p[i], y - .05), f(p[i + 1], y - .05), f(o[i + 1], y - .05), f(o[i], y - .05)), m2, None, rn); b.face((f(o[i], y - .05), f(o[i + 1], y - .05), f(o[i + 1], y), f(o[i], y)), m2, None, rn); b.face((f(p[i], e), f(p[i + 1], e), f(p[i + 1], y - .05), f(p[i], y - .05)), m, None, .4, False, sid)
+    [rbox(b, u, u + .15, y - .05, y + .04, z0, zs, m2, .008, 'b') for u in (xa - .15, xb)]; b.quad((xa, y - .05, z0), (xa, e, z0), (xa, e, zs), (xa, y - .05, zs), m); b.quad((xb, e, z0), (xb, y - .05, z0), (xb, y - .05, zs), (xb, e, zs), m); b.face([(xa, e, z0), (xb, e, z0)] + [f(q, e) for q in p[::-1]], m, None, .3); [b.face([f(p[i], y), f(p[i + 1], y), (p[i + 1][0], y, -.74), (p[i][0], y, -.74)], m, None, .5) for i in range(len(p) - 1)]; rbox(b, xa - .2, xb + .2, y - .11, e, z0 - .10, z0, m2, .012, 'b')
+    for x, z in ((xa + .25, zs - .42), (xb - .25, zs - .42), ((xa + xb) / 2, zs + .02)): b.face([(x - .075, e - .002, z), (x + .075, e - .002, z), (x + .075, e - .002, z + .13), (x, e - .002, z + .21), (x - .075, e - .002, z + .13)], g.dark); rbox(b, x - .11, x + .11, e - .09, e, z - .035, z, m2, .008, 'b')
+    MP.pigeon(b, xb - .27, e - .10, zs - .42, -70, .85); MP.pigeon(b, xa + .22, y - .02, z0, 200, .9, False)
+
+
+def star(b, x, z, r, m, MP):
+    """Carved panel of an eight-pointed star in a moulded frame."""
+    y = -.66; c = MP.carved('sw_star', 'star', 2 * r - .10, .034, 7, .35, MP.PALE, tint=0.0); q = r - .05; b.face(((x - q, y - .015, z - q), (x + q, y - .015, z - q), (x + q, y - .015, z + q), (x - q, y - .015, z + q)), c, ((0, 0), (2 * q, 0), (2 * q, 1), (0, 1)), 0.0)
+    for a, e, l, t in ((x - r, x + r, z + r - .06, z + r), (x - r, x + r, z - r, z - r + .06), (x - r, x - r + .06, z - r, z + r), (x + r - .06, x + r, z - r, z + r)): rbox(b, a, e, y - .045, y + .01, l, t, m, .012, 'b')
+
+
+# ---------------------------------------------------------------------------------------------------- harbour: concrete, steel, warning paint
+def castin(name, seed=0, color='#a9a69d', boards=0.0, broom=0.0, wet=(), rust=(), spall=(), slabs=(), puddle=(), repair=()):
+    """Harbour concrete. boards: marks of the formwork, broom: brushed riding surface, spall: (x, y or z, radius) with bare gravel and rusty
+    iron, slabs: x of the joints, repair: (x, y, w, d) patches of darker mortar."""
+    base = C(color)
+
+    def f(q):
+        s = seed * 13 + 7; up = np.clip(q.NG[:, 2], 0, 1); big = q.fbm(.55, 4, .6, s); mid = q.fbm(2.6, 5, .62, s + 1); fine = q.fbm(48, 3, .62, s + 2); f0, _, ag, _ = cells(q.P, .016, .95, s + 3); c = sc(mix(base * .80, base * 1.12, step(big, .28, .72)), (.80 + .40 * mid) * (.88 + .24 * fine) * (.95 + .10 * ag)); h = mid * .003 + fine * .0014
+        if boards: k = np.floor(q.z / boards); fr = q.z / boards - k; r = rand(k, np.floor(q.x / 2.6 + rand(k, seed=s) * 3), seed=s); g_ = fbm(np.column_stack([q.x * 1.6, q.z * 40, r * 30]).astype(np.float32), 1, 3, .6, s + 4); e = step(np.minimum(fr, 1 - fr) * boards, .000, .006); c = sc(c, (.88 + .22 * r) * (.93 + .14 * g_) * (.72 + .28 * e)); h = h + r * .004 + g_ * .0016 + e * .004
+        if broom: t = np.sin(q.x * 2 * math.pi / .012 + q.fbm(3, 3, .6, s + 5) * 6) * up; h = h + broom * t * .0010; c = sc(c, 1 + .035 * broom * t)
+        f1, _, r1, _ = cells(q.P, .07, .95, s + 6); hole = step(f1, .008 * r1, .003 * r1) * (r1 > .5) * (1 - up); c = sc(c, 1 - .55 * hole); h = h - .004 * hole; w = np.stack([q.fbm(1.3, 5, .62, s + k) for k in (7, 8, 9)], 1) - .5; _, ed, _, _ = cells(q.P * np.array([1, 1, .7], np.float32) + w * .9, 1.7, .9, s + 10); k = step(ed, .008, .002) * step(big, .46, .58); c = sc(c, 1 - .62 * k); h = h - .008 * k
+        for x, y, rad in spall:
+            yy = np.where(up > .5, q.y, q.z); d = np.hypot(q.x - x, (yy - y) * 1.35) + (q.fbm(7, 5, .65, s + 11) - .5) * rad * 1.1; k = step(d, rad, rad * .93); f2, _, r2, _ = cells(q.P, .030, .9, s + 12); gc = sc(mix(C('#7b7164'), C('#b0a48f'), r2), .55 + .75 * step(f2, .018, .004)); bar = np.minimum(np.abs(yy - y - .35 * rad), np.abs(yy - y + .30 * rad)); b_ = step(bar, .012, .008) * step(d, rad * .75, rad * .6); gc = mix(gc, sc(C('#8a4a26'), .6 + .8 * fine), b_); halo = step(d, rad * 1.5, rad) * (1 - k); c = mix(c, c * C('#c98f62') * 1.1, halo * .5); c = mix(c, gc, k); h = np.where(k > .5, h - .022 + .008 * step(f2, .018, .004) + .014 * b_, h)
+        for x, y, W_, D_ in repair: e = np.maximum(np.abs(q.x - x) - W_ / 2, np.abs(q.y - y) - D_ / 2) + (q.fbm(5, 3, .6, s + 13) - .5) * .03; k = step(e, .004, -.004) * up; c = mix(c, sc(np.broadcast_to(C('#77756f'), (q.n, 3)), .75 + .5 * mid), k); c = sc(c, 1 - .45 * step(np.abs(e), .010, .003) * up); h = h + .002 * k
+        for x, y, rad in puddle: d = np.hypot((q.x - x) * .7, q.y - y) + (q.fbm(2.2, 4, .6, s + 14) - .5) * rad * 1.2; k = step(d, rad, rad * .6) * up; c = sc(c, 1 - .30 * k); c = sc(c, 1 + .10 * step(np.abs(d - rad), .03, .0) * up)
+        a = runs(q, wet, s); c = mix(c, c * np.array((.42, .42, .38), np.float32), a * .75); ru = np.maximum(runs(q, rust, s + 3), step(q.fbm((7, 7, .3), 4, .6, s + 15), .60, .80) * np.exp(-np.minimum(q.up, 9) / .5) * (1 - up) * .5); c = mix(c, c * C('#b8683a') * .95, ru * .8); c, dd = S.weather(q, c, .35, -9, s, '#75695b', '#857d70'); c = c * mix(1.0, C('#6f6658'), step(q.ao, .12, .85) * .45); c = mix(c, base * 1.30, q.edge * .45); return dict(c=c, h=h, paint=0.0, rough=np.full(q.n, .86, np.float32))
+    return Mat(name, f, avg=base * .88, rough=.86, spec=.25)
+
+
+def warning(base, name, L, marks, side=True):
+    """Yellow and black bands along both edges of the top and on the face of the slab, worn by tyres and ropes."""
+    def fn(q):
+        up = q.NG[:, 2] > .6; e = HW - .085 - np.abs(q.y); edge = up * step(e, .150, .144) + (~up) * (q.y < 0) * step(q.z, -.245, -.238) * (q.NG[:, 1] < -.5) * side; t = np.where(up, q.x - np.abs(q.y), q.x + q.z) / .36; k = edge * (np.floor(t) % 2 > 0); return [(edge, '#d9a021', .46), (k, '#232425', .44)] + marks(q)
+    return over(base, name, fn)
+
+
+def liman(name, L, seed):
+    import kit_liman as KL
+    nine = L > 7; b = B(name, seed); g = G(); J = [0, 2.25, 4.5, 6.75, 9.0] if nine else [0, 1.95, 4.0, 6.0]; wet = [(5.55, -.78, .16, 3.0)] if nine else [(2.95, -.78, .15, 2.4)]; rs = [(4.05, -.70, .06, 1.0), (7.3, -1.0, .12, 1.4)] if nine else [(2.35, -.70, .06, 1.0), (4.95, -.5, .10, 1.3)]
+    m = castin('sw_cast', 3, '#a5a299', .145, wet=wet, rust=rs, spall=((3.35, -1.22, .23),) if nine else ((4.55, -1.70, .20),)); pil = castin('sw_pil', 4, '#afaca3'); top = castin('sw_cap', 5, '#918f86', 0, 1.0, spall=((6.05, -.44, .11),) if nine else ((3.10, .40, .10),), puddle=((5.35, .10, .34),) if nine else ((4.7, -.05, .30),), repair=((3.95, .12, .52, .38),) if nine else ((3.5, -.12, .42, .44),)); cap = warning(top, 'sw_capp', L, arrows((1.15, 2.00, 2.85) if nine else (1.0, 1.8, 2.6), '#e2a41c', .60, .40, x1=L, rub=.42)); steel = S.metal('sw_angle', '#6d7276', .55, 6, gloss=.42, bare=True); back = S.concrete('sw_back', '#8f8c84', .15, seed=3); tar = S.flat('sw_tar', '#2a2927', .9)
+    y = -.66; body(b, L, tar, back, y + .02); r = b.r
+    for i, (u, v) in enumerate(zip(J[:-1], J[1:])):                              # bays: a sunk panel with the marks of the boards between ribs
+        a, c = u + (.0 if i == 0 else .13), v - .13; X = np.linspace(a, c, 4); [b.quad((p, y, DOWN), (q_, y, DOWN), (q_, y, -.26), (p, y, -.26), m, .5) for p, q_ in zip(X[:-1], X[1:])]
+        for x in np.linspace(a + .30, c - .30, 3):
+            for z in (-.72, -1.82, -2.92): z > lowest(x) - .1 and turn_y(b, x, y, z, .030, -.012, g.dark, 8)
+        x0, x1 = (v - .13, v + .13) if i < len(J) - 2 else (v - .26, v); P_ = [(x0 - .045, y), (x0, y - .06), (x1, y - .06), (x1 + (.045 if i < len(J) - 2 else 0), y)]; [b.quad((*p, DOWN), (*q_, DOWN), (*q_, -.255), (*p, -.255), pil, .3 + .1 * i) for p, q_ in zip(P_[:-1], P_[1:])]
+        if i < len(J) - 2: b.box(v - .008, v + .008, y - .0615, y - .055, DOWN, -.255, tar, 'bu')
+    b.quad((L, y - .06, DOWN), (L, .66, DOWN), (L, .66, -.255), (L, y - .06, -.255), pil, .7)
+    for u, v in zip(J[:-1], J[1:]): slab(b, plan(r, u, v, -HW + .012, HW - .012, .022, wob=0, corner=.012), -.255, 0, .014, cap)
+    for s_ in (-1, 1):                                                          # steel angle that protects the edges, in lengths, with welded joints
+        for u, v in zip(J[:-1], J[1:]):
+            e0, e1 = u + .014, v - .014; p = [(HW - .075, .003), (HW + .004, .003), (HW + .010, -.004), (HW + .010, -.095), (HW, -.095)] if s_ > 0 else [(-HW, -.095), (-HW - .010, -.095), (-HW - .010, -.004), (-HW - .004, .003), (-HW + .075, .003)]
+            for k_ in range(4): (y0, z0), (y1, z1) = p[k_], p[k_ + 1]; b.face(((e0, y1, z1), (e0, y0, z0), (e1, y0, z0), (e1, y1, z1)), steel, None, .5)
+            [turn_at_top(b, x, s_ * (HW - .042), .003, .013, steel) for x in np.arange(e0 + .18, e1, .62)]
+    tyre = KL.treadrubber(); chain = g.iron
+    for x, z, R_ in (((3.05, -.98, .33), (7.35, -1.55, .36)) if nine else ((1.95 + .95, -1.25, .33),)): KL.tyre(b, x, y - .11, z, R_, .20, tyre); [b.tube([(x + k_ * .02, y - .115, z + R_ * .55), (x + k_ * .10, y - .06, -.42), (x + k_ * .11, y - .005, -.34)], .014, chain, 5) for k_ in (-1, 1)]
+    xl = 6.05 if nine else 3.55                                                 # iron rungs up to the top
+    for z in np.arange(-.42, DOWN, -.32): z > lowest(xl) - .3 and b.tube([(xl - .19, y + .01, z), (xl - .19, y - .12, z - .01), (xl + .19, y - .12, z - .01), (xl + .19, y + .01, z)], .014, g.iron, 6)
+    xs = 4.05 if nine else 2.35; ring(b, xs, -.60, y, g, .13, .020); xd = 5.55 if nine else 2.55
+    with b.at(x=xd, y=y, z=-.70, rx=94): turn(b, [(.075, 0), (.075, .15), (.060, .15), (.058, .02)], S.metal('sw_pipe', '#7b7f80', .8, 8, gloss=.5), 12); b.lathe([(.058, .03), (0, .03)], g.dark, 10)
+    [weeds(b, x - .01, x + .01, yy, -.02, g, n, .15) for x, yy, n in ((J[1], .60, 9), (J[2], -.70, 7), (J[2], .66, 6))]; sprig(b, J[1] + .05, -.36, y - .06, g, 14, .8, S.leaf('sw_yellow', '#d9b02c', '#f0d357', 4, dead=0), .30); sprig(b, L - .5, -1.35, y, g, 12, .8); return finish(b, L)
+
+
+def turn_at_top(b, x, y, z, r, m):
+    with b.at(x=x, y=y, z=z): turn(b, [(r, 0), (r * .7, .002), (0, .0025)], m, 6)
+
+
+# ---------------------------------------------------------------------------------------------------- mountains: dry stone and planks
+def uludag(name, L, seed):
+    nine = L > 7; b = B(name, seed); g = G(); r = b.r; wet = [(4.85, -.3, .22, 2.6)] if nine else [(3.4, -.3, .2, 2.0)]
+    m = quarry('sw_stone', ('#8b8d86', '#74776f', '#a2a297', '#7f7a6c', '#918c7e', '#68706a', '#aaa79a'), 3, .95, .75, wet, bed=1.0, vary=.38, skin='#8b8a78'); earth_ = bed('sw_earth', '#43392c', 2, 1.1, 2.0); back = S.stone('sw_back', 'rubble', ('#8b8d86', '#74776f', '#a2a297'), size=.3, seed=5, moss=.6)
+    wd = P.timber('sw_plank', '#a07a50', .62, 5, wear=.4, knots=1.0); deck = over(wd, 'sw_deck', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), CREAM, .60, x1=L, rub=.40)); bark = S.wood('sw_log', '#7d6448', 'u', 0, .7, 6); endg = P.timber('sw_end', '#b28a5c', .5, 8)
+    rows, z = [], -.20
+    while z > DOWN + .05: h = .10 + .13 * r.random() + .035 * (-z); rows.append((max(DOWN, z - h), z)); z -= h
+    body(b, L, earth_, back, -.60, -.045); wq = []
+    for i, (za, zb) in enumerate(rows): W_ = (.44, .74)[i % 2] + .1 * r.random(); D = (.70, .46)[i % 2]; wq.append(W_); pr = .05 + .05 * r.random(); rbox(b, L - W_, L + .02 * r.random(), -.62 - pr, -.62 + D, za + .008, zb - .008, m, .022, 'bl')
+    rubble(b, rows, lambda i: 0, lambda i: L - wq[i], -.61, m, (.045, .115), (.030, .050), (1.7, 4.4), .16, lowest, gap=.022, jit=.022, cut=.75, size=.28)
+    with b.at(x=L - .03, rot=90): rubble(b, rows, lambda i: .10 if i % 2 == 0 else -.14, lambda i: .60, 0.0, m, (.02, .06), (.030, .045), (1.7, 4.0), .1, gap=.022, jit=.02, cut=.7)
+    x, n = 0.0, 0                                                               # planks across, on two logs that lie in the wall
+    while x < L - .01:
+        w = .155 + .055 * r.random(); w = L - x if L - x - w < .13 else w; o0, o1 = -.74 - .055 * r.random(), .74 + .05 * r.random(); z = -.004 * r.random() if n % 5 == 3 else 0.0; rbox(b, x + .004, x + w - .005, o0, o1, z - .050, z, deck, .010, 'b', 'y', None, endg)
+        for yy in (-.55, .55): b.r.random() < .92 and nail(b, x + w * (.35 + .3 * r.random()), yy + .02 * r.normal(), z, g.iron)
+        x += w; n += 1
+    for yy in (-.63, .63): b.tube([(-.05, yy, -.125), (L * .33, yy - .008, -.122), (L * .66, yy + .008, -.126), (L + .16, yy, -.124)], [.080, .074, .078, .072], bark, 9)
+    for yy in (-.63, .63):
+        with b.at(x=L + .16, y=yy, z=-.124, ry=90): turn(b, [(.072, 0), (0, .006)], endg, 10)
+    steps_ = ((3.05, -.98), (3.62, -1.30), (4.19, -1.62)) if nine else ((2.55, -.90), (3.10, -1.22)); [rbox(b, x_, x_ + .46 + .1 * r.random(), -.86 - .04 * r.random(), -.55, z_ - .11, z_, m, .025, 'b') for x_, z_ in steps_]            # stones that stick out: the old way over the wall
+    mossy = KB.hedge('sw_moss', '#4a6428', '#8aa046', 4, .035); [b.blob(x_, y_, z_, a, .05, .045, mossy, i, .35, 8, 4) for i, (x_, y_, z_, a) in enumerate(((.55, -.70, -.21, .20), (2.35, -.72, -.22, .26), (5.15, -.72, -.22, .30), (6.7, -.71, -.60, .16)) if nine else ((.65, -.70, -.21, .20), (3.9, -.72, -.22, .28)))]
+    [KB.fern(b, x_, -.68, z_, None, g.fern, 8, l) for x_, z_, l in (((.95, -.42, .32), (2.62, -.75, .30), (4.85, -.50, .36), (6.05, -1.25, .34), (7.75, -.62, .32), (7.10, -2.2, .34)) if nine else ((1.05, -.45, .32), (3.45, -.55, .34), (4.55, -1.1, .33)))]
+    blue = S.leaf('sw_bell', '#6a58c0', '#9a8ae0', 4, dead=0); yel = S.leaf('sw_yellow', '#e0b830', '#f5de6a', 4, dead=0); [sprig(b, x_, z_, -.70, g, 16, s_, f_, .45) for x_, z_, s_, f_ in (((1.62, -.30, .95, blue), (5.75, -.42, 1.0, g.white), (8.25, -.30, .9, yel)) if nine else ((1.75, -.30, .95, yel), (4.95, -.35, 1.0, blue)))]
+    if nine: KB.creeper(b, [(7.15, -.16, .7), (7.10, -.60, .8), (7.22, -1.05, .5)], g, g.ivy, g.ivyb, .26, 40, .10, y=-.70, thick=.08)
+    weeds(b, 0, L, -.70, -.19, g, 46 if nine else 32, .24); weeds(b, 0, L, .74, -.12, g, 26 if nine else 18, .22); ring(b, 2.35 if nine else 1.60, -.40, -.70, g, .10, .015); return finish(b, L, 'wood')
+
+
+def nail(b, x, y, z, m): b.face([(x + .011 * math.cos(a), y + .011 * math.sin(a), z + .0015) for a in np.linspace(0, 2 * math.pi, 7)[:-1]], m)
+
+
+STYLES = dict(balat=istanbul, istanbul=istanbul, mardin=mardin, liman=liman, uludag=uludag)
 
 
 def wall(name, L, seed): return STYLES[P.Now.look.name if P.Now.look else 'balat'](name, L, seed)
@@ -270,5 +432,7 @@ def eyes(L=9.0):
 
 
 def weight(d):
-    """Room in the picture: most for the riding surface, then the street side below its edge, little for the foot, the start and the far side."""
-    c = d.V[d.tri].mean(1); n = d.fn; w = np.interp(c[:, 2], (-4.0, -2.2, -1.1, -.25), (.30, .46, .74, .92)); w = np.where(c[:, 2] > -.06, 1.35, w); w = np.where((n[:, 2] > .7) & (c[:, 2] > -.02), 1.5, w); w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .32, w); w = np.where((n[:, 0] < -.8) & (c[:, 2] < -.3), .30, w); w = np.where(n[:, 0] > .8, w * .75, w); return np.where((c[:, 2] < -.10) & (np.bincount(d.poly, d.area)[d.poly] > 3), w * .45, w)
+    """Room in the picture: most for the riding surface, then the street side below its edge; almost none for what the stairs, the ground and the
+    houses hide: the foot, the start and the far side."""
+    c = d.V[d.tri].mean(1); n = d.fn; deep = c[:, 2] - lowest(c[:, 0]); big = np.bincount(d.poly, d.area)[d.poly] > 2; w = np.interp(c[:, 2], (-3.5, -1.6, -.3), (.55, .80, 1.0)) * np.interp(deep, (-.9, -.1), (.25, 1.0)); w = np.where(c[:, 2] > -.06, 1.40, w); w = np.where((n[:, 2] > .7) & (c[:, 2] > -.03), 1.6, w)
+    w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .14, w); w = np.where((n[:, 0] < -.8) & (c[:, 0] < .1), np.where(c[:, 2] > -.25, .4, .10), w); w = np.where((n[:, 0] > .8) & (c[:, 0] > 5.8), w * .7, w); return np.where((c[:, 2] < -.10) & big, w * .55, w)

@@ -92,7 +92,7 @@ export class Hero {
     if (run.state === 'crash' && run.ragdoll.active) { this._crash(run, dt); return; } this.mode = 'ride';
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt);
     L.idle = k(L.idle, run.state === 'ready' ? 1 : 0, 6); L.cheer = k(L.cheer, run.state === 'finish' && run.finishT > 0.8 ? 1 : 0, 5); L.air = k(L.air, air ? 1 : 0, 9);
-    const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.steer ?? (run.hand && run.prev ? (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0) : 0), rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
+    const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.hand ? (run.free ? run.ix || 0 : (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0)) : 0, rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
     const legs = s.jb.s; L.crouch = k(L.crouch, clamp((0.615 - legs) / 0.20, -1, 1.15), 30); L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
     L.pedal = k(L.pedal, go ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
     const spin = Math.abs(s.spinAir) > 0.9 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
@@ -119,10 +119,10 @@ export class Hero {
     this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
   }
   _steps(T, x) { for (const f of T.features) if (f.type === 'stairs' && x > f.x0 - 1 && x < f.x1 + 0.6) return true; return false; }
-  // Pedals only where somebody would: on the ground, below 11 m/s, not on stairs, not on the brakes, not crouched for a jump, and not down a steep slope
+  // Pedals only where somebody would: on the ground, not on stairs, not on the brakes, not crouched for a jump; without the player's push only below 11 m/s and not down a steep slope
   _drive(run, air, steps, dt) {
-    const s = run.sim, I = s.input, on = this._go, ok = run.state === 'ride' && !air && !steps && s.groundTime > 0.15 && s.cad > 0.4 && !I.brake && !s.jumpHeld && (I.pedal > 1 || s.speed < (on ? 12 : 10.5)) && (s.speed < 5 || Math.sin(s.angle) > (on ? -0.2 : -0.15));
-    this._gt = ok ? (this._gt || 0) + dt : 0; return (this._go = ok && this._gt > 0.2);
+    const s = run.sim, I = s.input, on = this._go, push = I.pedal > 1, ok = run.state === 'ride' && !air && !steps && s.groundTime > 0.15 && s.cad > 0.4 && !I.brake && !s.jumpHeld && (push || (s.speed < (on ? 12 : 10.5) && (s.speed < 5 || Math.sin(s.angle) > (on ? -0.2 : -0.15))));
+    this._gt = ok ? (this._gt || 0) + dt : 0; return (this._go = ok && this._gt > (push ? 0.05 : 0.2));
   }
   // The angle of the cranks: runs with the cadence, otherwise swings to the nearest level position and stays there; the chain rests with it
   _crank(s, go, dt) {

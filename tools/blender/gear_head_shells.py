@@ -13,6 +13,11 @@ def unroll(p, x0=-12.0, R=135.0):
     return np.stack([np.arctan2(np.abs(p[:, 2]), -(p[:, 0] - x0)) * R, p[:, 1]], 1)
 
 
+def grow(poly, d):
+    """Convex outline moved outwards by d."""
+    q = np.array([c[:2] for c in poly], float); q = q if np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]) > 0 else q[::-1]; e = np.roll(q, -1, 0) - q; n = np.stack([e[:, 1], -e[:, 0]], 1) / np.linalg.norm(e, axis=1, keepdims=True); m = n + np.roll(n, 1, 0); return [tuple(x) for x in q + m / np.maximum(np.sum(m * n, 1, keepdims=True), .5) * d]
+
+
 def lines(x, *pts): return np.interp(x, [a for a, _ in pts], [b for _, b in pts])
 
 
@@ -26,6 +31,29 @@ class Yaris:
     SLOT_UP = [(24, 49, 5), (121, 84, 4), (141, 82, 3), (76, 45, 5)]; SLOT_LOW = [(38, 12, 4), (86, 1, 8), (126, -35, 3), (102, -34, 8), (56, -18, 6)]
     RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (130, -45), (112, -48, 6), (96, -43, 10), (64, -28, 10), (44, -24, 8), (0, -34), (-20, -34)]
     BOTTOM = ((-150, -72), (-115, -73), (-78, -74), (-55, -80), (7, -94), (81, -118), (152, -145), (200, -150))
+
+    PAINT = ('shell', 'peak'); TRIS = dict(shell=2000, peak=620, liner=620)
+
+    def strip(s, X, part): return np.where(head_room(X) < 2.5, 'pad', 'rubber')
+
+    def weight(s, X, N, part):
+        if part == 'liner': return np.full(len(X), .5)
+        return np.clip(.55 + .45 * (np.sum(N * unit(X - [-10, 0, 0]), 1) > .2) - .3 * (X[:, 1] < -140), 0, 1)
+
+    def black(s, kit, m):
+        from gear_head_build import grille
+        F = s.body; m.merge(grille(F, grow(s.WIN1, 3), 'side', 8.0))
+        for o, d in ((s.SLOT_UP, 8.0), (s.SLOT_LOW, 8.0)): m.merge(grille(F, grow(o, 3), 'round', d))
+        kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
+
+    def paint(s, X, N, part, k):
+        """-> colour mask (n, 3), roughness, relief function"""
+        from gear_head_build import mark
+        n = len(X); cov = lambda sd: np.clip(.5 - sd * k, 0, 1); S2 = X[:, :2]; U = unroll(X); O = np.where(part == 'shell', s.body(X), 0); R, G, B = np.zeros(n), np.zeros(n), np.zeros(n); sh = part == 'shell'
+        R = np.maximum(R, sh * cov(O + 5.0)); R = np.maximum(R, sh * cov(mark(S2, (-46, -34), 15.5)) * (N[:, 2] > .3))          # inner walls, side mark
+        x0, n0 = s.pivot(); r = np.linalg.norm(np.cross(X * [1, 1, 1] - x0, n0), axis=1); pk = part == 'peak'; R = np.maximum(R, pk * cov(r - 10.0)); R = np.maximum(R, pk * cov(s.peak_top(X) + 1.5))
+        keel = np.maximum(np.maximum(np.abs(U[:, 0]) - lines(U[:, 1], (-60, 9), (30, 19)) + .8, U[:, 1] - 29), -42 - U[:, 1]); G = sh * (X[:, 0] < -90) * cov(keel) * cov(-O - 9) * cov(O + 3.2 - 3.2)
+        return np.stack([R, G, B], 1), np.where(R > .5, .46, .27), None
 
     def dome(s, p):
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); q = np.stack([x, y, z], 1); d = sell(q, (-12, 12, 0), (141, 127, 124), 2.3); return smax(d, .842 * (-x + z * z / 300) + .54 * y - 142, 12)
@@ -78,9 +106,13 @@ class Yaris:
     SIDE = [(33, 160), (33, 126, 4), (-9, 74, 9), (2, 58, 9), (21, 50.5, 12), (36, 54, 12), (66, 75, 20), (99, 90, 30), (153, 106, 20), (212, 129), (212, 160)]
     BRIDGE = [(31, 81, 3), (43, 93, 3), (80, 92, 2), (63, 83.5, 4), (48, 74.5, 3)]
 
-    def peak(s, p):
+    def peak_top(s, p):
+        """Upper side of the peak: 0 on the skin, negative inside."""
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); top = lines(x, (30, 138.5), (60, 136.5), (110, 133.5), (160, 132.5), (210, 135)); mid = lines(x, (40, 26), (120, 23), (208, 15)); roof = (y - top + 3.2 * sstep(-1.6, 1.6, z - mid) + .66 * np.maximum(0, z - mid - 3) + .0016 * np.maximum(0, z - mid - 3) ** 2) / 1.18
-        K = smax(roof, psd(np.stack([x, z], 1), s.PLAN), 2.2); K = smin(K, s.dome(p) - 6.0, 9); c = psd(p[:, :2], s.SIDE); S = smax(smax(K, -(K + 3.0), .8), c, 1.4); S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
+        K = smax(roof, psd(np.stack([x, z], 1), s.PLAN), 2.2); return smin(K, s.dome(p) - 6.0, 9)
+
+    def peak(s, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); K = s.peak_top(p); c = psd(p[:, :2], s.SIDE); S = smax(smax(K, -(K + 3.0), .8), c, 1.4); S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
         x0, n0 = s.pivot(); v = p * [1, 1, 0] + np.c_[x * 0, x * 0, z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); e = unit(np.cross(n0, [0, 1., 0])); c = v @ (e * .5 + np.cross(e, n0) * .866)
         S = smin(S, smax(r - 13.5, np.abs(a) - 1.4, 1.2), 2.5); S = smax(S, -smax(r - 10.4, -a - .2, .4), .5)                                              # seat of the screw
         return np.minimum(S, smax(smax(smax(r - 9.6, np.abs(a) - 2.2, 1.4), -smax(np.abs(c) - 1.1, .4 - a, .3), .5), -smax(np.abs(r - 6.6) - .35, 1.6 - a, .2), .3))

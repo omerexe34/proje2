@@ -59,6 +59,11 @@ def _raster(P, F, h, w):
     return I, A, B
 
 
+def quarter_back(v):
+    """Like quarter(), but measured from the middle of the back."""
+    quarter(v); T, vs = Shell.table['torso']; us = np.arange(-620, 621, 4.0); return float(np.interp(v, vs, [np.interp(.75 * Shell.NB, T['back'][:, j], us) for j in range(len(vs))]))
+
+
 def poly(p, r=4.0):
     """Closed outline from corners (u, v[, radius])."""
     return thin(ccw(round_poly(p, r)), 30, 7)
@@ -119,7 +124,7 @@ class Sculpt:
         """box: (u0, u1, v0, v1) in mm; at: pixel of the corner (u0, v0); u runs down the sheet (su = 1) or up (-1), v to the right (sv = 1) or left."""
         self.S, self.side, self.box, self.at, self.k, self.su, self.sv, self.sh, self.mirror = sheet, side, box, at, k, su, sv, sh, mirror; u0, u1, v0, v1 = box; h, w = int(round((u1 - u0) * k)), int(round((v1 - v0) * k)); n = self.SS; self.h, self.w = h, w
         self.u, self.v = u0 + (np.arange(h * n) + .5) / k / n, v0 + (np.arange(w * n) + .5) / k / n; self.U, self.V = np.meshgrid(self.u.astype(np.float32), self.v.astype(np.float32), indexing='ij'); z = self.U.shape; self.px = 1 / k / n
-        self.H = np.zeros(z, np.float32); self.C = np.zeros((*z, 3), np.float32); self.A = np.ones(z, np.float32); self.R = np.full(z, .5, np.float32); self.M = np.zeros(z, np.float32); self.O = np.ones(z, np.float32); self.F = np.zeros(z, np.float32); self.soft = soft; self.loops, self.lines, self.pts, self.pits = [], [], [], []; self.out = None
+        self.H = np.zeros(z, np.float32); self.C = np.zeros((*z, 3), np.float32); self.A = np.ones(z, np.float32); self.R = np.full(z, .5, np.float32); self.M = np.zeros(z, np.float32); self.O = np.ones(z, np.float32); self.E = np.zeros(z, np.float32); self.soft = soft; self.loops, self.lines, self.pts, self.pits = [], [], [], []; self.out = None
 
     def uv(self, q):
         q = np.asarray(q, float); u = np.abs(q[:, 0]) if self.mirror else q[:, 0]; return np.stack([(self.at[0] + self.sv * (q[:, 1] - self.box[2]) * self.k) / self.S.W, (self.at[1] + self.su * (u - self.box[0]) * self.k) / self.S.H], 1)
@@ -150,7 +155,7 @@ class Sculpt:
     def skin(self, P, top, r=1.8, code=0, rough=.4, slope=5.0, foot=1.6, loops=(1, 1), hmax=42, turn=32, d=None):
         """One layer with a rounded rim: top(u, v) = height. d: distance field instead of an outline (then without loops)."""
         given = d is not None; d = d if given else self.sd(P); t = top(self.U, self.V) if callable(top) else top if np.ndim(top) else np.full_like(d, top); e = np.clip(d + r, 0, r); Z = t - (r - np.sqrt(np.maximum(r * r - e * e, 0))) - np.maximum(d, 0) * slope; m = (Z > self.H) & (d < 6)
-        self.H = np.where(m, Z, self.H).astype(np.float32); c = self.cov(d - .6) * m; self.paint(c, code, rough); self.O += (1 - self.O) * c
+        self.H = np.where(m, Z, self.H).astype(np.float32); self.E *= ~m; c = self.cov(d - .6) * m; self.paint(c, code, rough); self.O += (1 - self.O) * c
         if not given and loops[0]: self.loop(off(P, -r * .62), hmax=hmax, turn=turn)
         if not given and loops[1]: self.loop(off(P, foot), hmax=hmax, turn=turn)
         return d
@@ -178,14 +183,14 @@ class Sculpt:
     def groove(self, P, w=1.0, mm=-.6, closed=False, soft=.5, clip=None):
         P = np.vstack([P, P[:1]]) if closed else np.asarray(P, float); d = _line(self.u, self.v, P)[0]; t = np.clip((w / 2 + soft - d) / soft, 0, 1)
         if clip is not None: t = t * np.clip(-clip / 2, 0, 1)
-        self.H += mm * t * t * (3 - 2 * t); return d
+        z = mm * t * t * (3 - 2 * t); self.H += z; self.E -= z; return d
 
     def slot(self, P, deep, wall=1.6, code='k', rough=.9, real=True):
         """Opening right down into the dark."""
-        d = self.sd(P); t = np.clip(-d / wall, 0, 1); f = t > 0; self.H = np.where(f, self.H - (self.H - deep) * t, self.H).astype(np.float32); self.paint(self.cov(d + .4), code, rough); self.O *= 1 - .45 * t
+        d = self.sd(P); t = np.clip(-d / wall, 0, 1); f = t > 0; z = np.where(f, (self.H - deep) * t, 0); self.H -= z.astype(np.float32); self.E += (not real) * z; self.paint(self.cov(d + .4), code, rough); self.O *= 1 - .45 * t
         if real: self.pits.append((thin(ccw(off(P, .25)), 40, 58), thin(ccw(off(P, -wall - .1)), 40, 58)))
 
-    def grid(self, zone, pu, pv, a, b, floor, keep=(), warp=None, slant=.35, code=2, wall=(1.1, 1.3, 5.0), fade=24.0, small=.34, real=0.0, deep=1.0, rim=1.0, dv=0.0, lean=0.0, shade=.62):
+    def grid(self, zone, pu, pv, a, b, floor, keep=(), warp=None, slant=.35, code=2, wall=(1.6, 1.6, 5.0), fade=24.0, small=.34, real=0.0, deep=1.0, rim=1.0, dv=0.0, lean=0.0, shade=.62):
         """Moulded lattice: staggered long six-sided openings (half width a, half height b) that shrink towards the rim of the zone. wall: width of the side walls, the
         upper and the lower wall (wide = slanted, catches the light); floor: height of the lining; real: from this size on the openings are cut into the mesh too."""
         zone = ccw(zone); lo, hi = zone.min(0), zone.max(0); vm = (lo[1] + hi[1]) / 2; n = 0; warp = warp or (lambda v: 1.0); D = self.sd(zone); Z = [ccw(z) for z in keep]
@@ -208,18 +213,18 @@ class Sculpt:
         P = np.array([(a, -b * .52 - slant * a), (a, b * .52 - slant * a + slant * 0), (a * .18, b), (-a, b * .52 + slant * a), (-a, -b * .52 + slant * a), (-a * .18, -b)]); P[:, 0] += lean * P[:, 1]; e = np.roll(P, -1, 0) - P; N = np.c_[e[:, 1], -e[:, 0]]; N /= np.linalg.norm(N, axis=1, keepdims=True); K = (N * P).sum(1); W = np.array([wall[0], wall[1], wall[1], wall[0], wall[2], wall[2]])
         r = max(a, b) + 4; i0, i1 = np.searchsorted(self.u, [c[0] - r, c[0] + r]); j0, j1 = np.searchsorted(self.v, [c[1] - r, c[1] + r]); q = (slice(i0, i1), slice(j0, j1)); x, y = self.U[q] - c[0], self.V[q] - c[1]
         E = np.stack([x * n[0] + y * n[1] - k for n, k in zip(N, K)]); d = E.max(0); rr = min(a * .7, 2.4); er = np.maximum(E + rr, 0); d = np.where((er > 0).sum(0) > 1, np.sqrt((er ** 2).sum(0)) - rr, d)      # rounded corners
-        t = np.minimum(np.clip(-E / W[:, None, None], 0, 1).min(0), np.clip(-d / min(W), 0, 1)); H = self.H[q]; z = floor + (H.mean() - floor) * (1 - deep); H = H - rim * .55 * np.clip(1 - np.maximum(d, 0) / 1.8, 0, 1) ** 2; self.H[q] = np.where(d < 0, H - (H - z) * t, H)
+        t = np.minimum(np.clip(-E / W[:, None, None], 0, 1).min(0), np.clip(-d / min(W), 0, 1)); H = self.H[q]; z = floor + (H.mean() - floor) * (1 - deep); H = H - rim * .55 * np.clip(1 - np.maximum(d, 0) / 1.8, 0, 1) ** 2; G = np.where(d < 0, H - (H - z) * t, H); self.E[q] += (not real) * (H - G); self.H[q] = G
         cv = np.clip(.5 - (d + .25) / self.px, 0, 1); fl = cv * sstep(.80, .97, t)
         for i, k in enumerate({1: (1, 0, 0), 2: (0, 1, 0), 3: (0, 0, 1)}.get(code, (1, 0, 0))): self.C[(*q, i)] += (k - self.C[(*q, i)]) * fl
-        dark = 1 - cv * (.25 + .5 * t); self.A[q] = self.A[q] * (1 - fl) * dark + fl * (shade if code in (0, 1, 2, 3) else 0); self.R[q] += (.9 - self.R[q]) * fl
+        dark = 1 - cv * (.25 + .5 * t); self.A[q] = self.A[q] * (1 - fl) * dark + fl * (shade * (.25 + .75 * sstep(b * .75, -b * .45, y)) if code in (0, 1, 2, 3) else 0); self.R[q] += (.9 - self.R[q]) * fl
         if real:
             V = lambda o: np.array([np.linalg.solve(np.stack([N[i - 1], N[i]]), [K[i - 1] + o[i - 1], K[i] + o[i]]) for i in range(6)]) + c
-            self.pits.append((V(np.full(6, .15)), V(-W * .98 - .05)))
+            self.pits.append((V(np.full(6, .15)), V(-W * .98 - .05)[[0, 1, 3, 4]]))
 
     def band(self, path, w, mm, edge=1.4, code='k', rough=.88, weave=True, t0=-99, t1=1e4, stitch=True, loops=True, pitch=2.4, soft=7.0, top=None):
         """Webbing that lies on the relief along a path, mm thick, from t0 to t1 along it; soft: how far it bridges what is below."""
         c = spline(path).astype(float); d, t, s = _line(self.u, self.v, c); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; t1 = min(t1, l[-1]) if t1 < 1e4 else t1; e = np.maximum(np.maximum(d - w / 2, t0 - t), t - t1)
-        Z = np.maximum(ndi.gaussian_filter(self.H, soft / self.px) + mm, self.H + .6) if soft else self.H + mm; Z = Z if top is None else top(self.U, self.V, Z); self.skin(None, Z, edge, code, rough, slope=4.0, d=e); m = np.clip(-e / edge, 0, 1)
+        G = self.H + self.E; Z = np.maximum(ndi.gaussian_filter(G, soft / self.px) + mm, G + .6) if soft else G + mm; Z = Z if top is None else top(self.U, self.V, Z); self.skin(None, Z, edge, code, rough, slope=4.0, d=e); m = np.clip(-e / edge, 0, 1)
         if weave: k = 2 * math.pi / pitch; q = pitch * .75; f = np.cos(k * t + math.pi * (np.floor(s / q) % 2)) * np.abs(np.sin(math.pi * s / q)); self.H += .20 * f * m; self.O *= 1 - .30 * m * (.5 - .5 * f); self.A += m * .20 * np.clip(f, 0, 1)
         if stitch: self.groove_(np.abs(np.abs(s) - w / 2 + 3.4), t, m)
         if loops:
@@ -239,7 +244,7 @@ class Sculpt:
         ln += [x for P in self.lines for x in (clip0(P, False) if self.mirror else [P])]; pit = []
         for a, b in self.pits: pit += [x for p in (a, b) for x in (clip0(p) if self.mirror else [np.vstack([p, p[:1]])])]
         ins = lambda q: inside(Q, q); ln = [y for x in ln for y in self.cut(x, Q)]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); fix = np.vstack([Q, *ln, *pit]) if ln or pit else Q; X = X[ins(X) & (poly_dist(Q, X) > 9) & (cKDTree(fix).query(X)[0] > size * .36)]
-        G = ndi.gaussian_filter(self.H, .5 * n)[::int(n) or 1, ::int(n) or 1]; gu, gv = self.u[::int(n)], self.v[::int(n)]
+        G = ndi.gaussian_filter(self.H + self.E, .5 * n)[::int(n) or 1, ::int(n) or 1]; gu, gv = self.u[::int(n)], self.v[::int(n)]
         for it in range(more):
             P, F = self.cdt(Q, [*ln, *pit], X); h = self.high(P)
             if it == more - 1: break
@@ -272,7 +277,7 @@ class Sculpt:
         d1, d2 = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]; a = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; f[a < 0] = f[a < 0][:, ::-1]; f = f[np.abs(a) > .02]; u, k = np.unique(f, return_inverse=True); return v[u], k.reshape(-1, 3)
 
     def high(self, P):
-        i, j = (np.abs(P[:, 0]) - self.u[0] if self.mirror else P[:, 0] - self.u[0]) / self.px, (P[:, 1] - self.v[0]) / self.px; return ndi.map_coordinates(self.H, [i, j], order=1, mode='nearest')
+        i, j = (np.abs(P[:, 0]) - self.u[0] if self.mirror else P[:, 0] - self.u[0]) / self.px, (P[:, 1] - self.v[0]) / self.px; return ndi.map_coordinates(self.H + self.E, [i, j], order=1, mode='nearest')
 
     def bake(self, item, base=-6.0, weights=None, rigid=0.0, wall=True, side_uv=None):
         """Mesh into the item, maps into the sheet."""

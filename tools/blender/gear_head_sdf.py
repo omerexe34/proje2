@@ -111,7 +111,7 @@ def light(P, F, tris, weight=None):
     import bpy
     me = bpy.data.meshes.new('d'); me.from_pydata(P.tolist(), [], F.tolist()); me.update(); ob = bpy.data.objects.new('d', me); bpy.context.scene.collection.objects.link(ob); md = ob.modifiers.new('d', 'DECIMATE'); md.ratio = tris / len(F); md.use_collapse_triangulate = True
     if weight is not None:
-        g = ob.vertex_groups.new(name='w'); w = np.round(np.clip(1 - weight, 0, 1) * 20) / 20
+        g = ob.vertex_groups.new(name='w'); w = np.round(np.clip(1 - weight, .2, 1) * 20) / 20
         for v in np.unique(w): g.add(np.nonzero(w == v)[0].tolist(), float(v), 'REPLACE')
         md.vertex_group = 'w'; md.vertex_group_factor = 1.0
     r = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); n, m = len(r.vertices), len(r.polygons); X = np.empty(n * 3, np.float32); r.vertices.foreach_get('co', X); T = np.empty(m * 3, np.int32); r.loops.foreach_get('vertex_index', T); bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
@@ -183,7 +183,7 @@ def unwrap(P, F, CN, size=1024, pad=5, scale=None):
     import xatlas
     V = np.concatenate([P[F].reshape(-1, 3), CN.reshape(-1, 3)], 1); _, first, inv = np.unique(np.round(V * [1e3] * 3 + [0] * 3 if False else np.c_[V[:, :3] * 1e3, V[:, 3:] * 200]).astype(np.int64), axis=0, return_index=True, return_inverse=True); V = V[first]; G = inv.reshape(-1, 3)
     A = xatlas.Atlas(); X = V[:, :3] if scale is None else V[:, :3]; A.add_mesh(X.astype(np.float32), G.astype(np.uint32), V[:, 3:].astype(np.float32)); co = xatlas.ChartOptions(); co.normal_seam_weight = 2000.0; co.normal_deviation_weight = 1.2; co.roundness_weight = .02; co.straightness_weight = 4.0; co.max_iterations = 4; co.max_cost = 3.2
-    po = xatlas.PackOptions(); po.padding = pad; po.bilinear = True; po.rotate_charts = True; po.bruteForce = False; lo, hi = .6, 6.0; best = None
+    po = xatlas.PackOptions(); po.padding = pad; po.bilinear = True; po.rotate_charts = True; po.bruteForce = True; lo, hi = .6, 6.0; best = None
     for _ in range(9):                                      # largest scale that still fits one square page
         m = (lo + hi) / 2; po.texels_per_unit = m; po.resolution = size; A.generate(co, po) if best is None and _ == 0 else A.generate(co, po)
         if A.atlas_count == 1 and A.width <= size and A.height <= size: best = m; lo = m; r = A.get_mesh(0)[0:3], (A.width, A.height)
@@ -200,21 +200,19 @@ def spread(a, keep, n=6):
 
 class Bake:
     """Light mesh with an atlas on one side, dense mesh on the other: every texel knows its point, normal and part on the dense surface."""
-    def __init__(self, P, F, CN, hi, size=1024, reach=6.0):
-        """hi: [(P, N, F)] dense parts in one list."""
+    def __init__(self, P, F, CN, hi, size=1024, reach=6.0, part=None):
+        """hi: [(P, N, F)] dense parts; part: which of them each light face belongs to."""
         self.P, self.N, self.uv, self.F, self.k = unwrap(P, F, CN, size); self.size = size; n = size; T, B = raster(self.uv, self.F, n); self.on = T >= 0; j, i = np.nonzero(self.on); t, b = T[j, i], B[j, i].astype(float); self.ji = j, i
         f = self.F[t]; X = np.einsum('ni,nij->nj', b, self.P[f]); M = unit(np.einsum('ni,nij->nj', b, self.N[f])); self.Xl, self.Nl = X, M
-        Ph = np.concatenate([p for p, _, _ in hi]); Nh = np.concatenate([q for _, q, _ in hi]); o = np.cumsum([0] + [len(p) for p, _, _ in hi]); Fh = np.concatenate([g + o[k] for k, (_, _, g) in enumerate(hi)]); part = np.concatenate([np.full(len(g), k) for k, (_, _, g) in enumerate(hi)]); R = Rays([(Ph, Fh)], False)
-        best = np.full(len(X), 1e9); ti = np.full(len(X), -1); bu, bv = np.zeros(len(X)), np.zeros(len(X)); FN = unit(np.cross(Ph[Fh[:, 1]] - Ph[Fh[:, 0]], Ph[Fh[:, 2]] - Ph[Fh[:, 0]])).astype(np.float32)
-        for s, e in ((1, .0), (-1, .0)):                   # outwards and inwards along the smooth normal
-            q, d, u, v = R.hit(X - M * .02 * s, M * s); ok = (q >= 0) & (d < reach) & (d < best); ok &= np.sum(FN[np.maximum(q, 0)] * M, 1) > .1; best = np.where(ok, d, best); ti = np.where(ok, q, ti); bu = np.where(ok, u, bu); bv = np.where(ok, v, bv)
-        miss = ti < 0
-        if miss.any():
-            from scipy.spatial import cKDTree
-            _, v = cKDTree(Ph).query(X[miss]); fv = np.zeros(len(Ph), int); fv[Fh.ravel()] = np.repeat(np.arange(len(Fh)), 3); ti[miss] = fv[v]; Xm, Nm = Ph[v], Nh[v]
-        g = Fh[ti]; w = np.stack([1 - bu - bv, bu, bv], 1); self.X = np.einsum('ni,nij->nj', w, Ph[g]); self.Nh = unit(np.einsum('ni,nij->nj', w, Nh[g]))
-        if miss.any(): self.X[miss], self.Nh[miss] = Xm, Nm
-        self.part = part[ti]; self.missed = float(miss.mean())
+        from scipy.spatial import cKDTree
+        part = np.zeros(len(self.F), int) if part is None else part; self.part = part[t]; self.X = np.empty_like(X); self.Nh = np.empty_like(X); lost = 0
+        for c, (Ph, Nh, Fh) in enumerate(hi):
+            K = np.nonzero(self.part == c)[0]; R = Rays([(Ph, Fh)], False); x, m = X[K], M[K]; best = np.full(len(K), 1e9); ti = np.full(len(K), -1); bu, bv = np.zeros(len(K)), np.zeros(len(K)); FN = unit(np.cross(Ph[Fh[:, 1]] - Ph[Fh[:, 0]], Ph[Fh[:, 2]] - Ph[Fh[:, 0]]))
+            for s in (1, -1):                               # outwards and inwards along the smooth normal
+                q, d, u, v = R.hit(x - m * .02 * s, m * s); ok = (q >= 0) & (d < reach) & (d < best); ok &= np.sum(FN[np.maximum(q, 0)] * m, 1) > .1; best = np.where(ok, d, best); ti = np.where(ok, q, ti); bu = np.where(ok, u, bu); bv = np.where(ok, v, bv)
+            g = Fh[np.maximum(ti, 0)]; w = np.stack([1 - bu - bv, bu, bv], 1); self.X[K] = np.einsum('ni,nij->nj', w, Ph[g]); self.Nh[K] = unit(np.einsum('ni,nij->nj', w, Nh[g])); miss = ti < 0; lost += miss.sum()
+            if miss.any(): _, v = cKDTree(Ph).query(x[miss]); self.X[K[miss]], self.Nh[K[miss]] = Ph[v], Nh[v]
+        self.missed = lost / len(X)
         # tangent frame as the shader derives it: from the uv gradients of the light mesh
         e1, e2 = self.P[f[:, 1]] - self.P[f[:, 0]], self.P[f[:, 2]] - self.P[f[:, 0]]; d1, d2 = self.uv[f[:, 1]] - self.uv[f[:, 0]], self.uv[f[:, 2]] - self.uv[f[:, 0]]; det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; det = np.where(np.abs(det) < 1e-12, 1e-12, det)[:, None]
         Tx = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det; Bx = (e2 * d1[:, :1] - e1 * d2[:, :1]) / det
