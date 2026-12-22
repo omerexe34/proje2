@@ -79,12 +79,12 @@ Game axes, origin = centre of the bottom bracket (BB). Suspension fully extended
 | handlebar clamp | 0.488, 0.668, 0 |
 | grip centre R / L | 0.455, 0.700, ±0.335; bar ends at z = ±0.400; grip radius 0.016 |
 | pedal centre R / L | 0.165, 0, +0.150 / -0.165, 0, -0.150; platform about 0.105 × 0.100 m, top surface 0.010 above the axle |
-| saddle top centre | -0.215, 0.505, 0 (slammed downhill position) |
+| saddle top centre | -0.215, 0.521, 0 (as low as the tyre allows: 3 mm of air at full travel) |
 | travel | 0.200 rear (axle moves up), 0.200 front (along the steering axis) |
 
 Nodes that move must be separate nodes with these names, pivots at their real joints:
 `Bike` › `Frame`, `Swingarm` › `RearAxle` › `RearWheel`; optional linkage nodes (`Rocker`, `Link`), `ShockBody`, `ShockShaft`, `ShockSpring`;
-`Crank` › `PedalR`, `PedalL`; `Steer` (origin on the steering axis at the head tube) › `ForkUpper`, `ForkLower` › `FrontWheel`.
+`Crank` › `PedalR`, `PedalL`; `Steer` (origin on the steering axis at the head tube) › `ForkUpper` › `LeverR`, `LeverL` (brake levers, turning about `extras.rig.lever`), `ForkLower` › `FrontWheel`.
 Empties: `gripR`, `gripL` (under Steer), `saddle`, `plate`.
 `RearWheel`, `FrontWheel`, `Crank`, `PedalR/L` spin about their local Z in game axes.
 
@@ -99,6 +99,7 @@ export class BikeRig {
         crank,                // rad, 0 = right pedal forward, positive = pedalling forward
         rearSpin, frontSpin,  // rad, wheel roll, positive = rolling forward (+X)
         whip,                 // rad, tailwhip: the whole frame rotates about the steering axis while bar + fork stay put
+        brake,                // 0..1, pulls both brake levers
         pedalR, pedalL })     // rad, pedal pitch relative to level (pedals stay level by default whatever the crank angle)
   anchors                     // { gripR, gripL, pedalR, pedalL, saddle, plate, rearAxle, frontAxle } Object3D, read via matrixWorld;
                               // local axes parallel to bike axes; pedal anchors sit on the platform's top centre
@@ -153,3 +154,13 @@ Players mix equipment in the garage: every hard item comes in several types and 
 * `assets/models/gear_body.glb`: chest protectors, neck brace, knee, shin and elbow guards, hip pack; one node per item (`_R` / `_L` pairs), geometry in place on the hero rider "Kaan" in his rest pose;
   each item follows exactly one bone (node name prefix: `chest_…` → chest, `neck_…` → chest, `knee_…` → shin, `elbow_…` → foreArm, `pack_…` → spine1).
 * Recolourable parts use `PAINT_Helmet`, `PAINT_Goggles`, `PAINT_Chest`, `PAINT_Pads` … with mask textures (section 3), lenses `M_Lens`.
+
+## Controls, transfers, neighbours
+
+* `src/core/input.js` gives `held`: `x`, `y` (stick −1 … 1, up is positive), `left right up brake action` (keys, pad) and the trick keys `bar whip spin super nohand table`. `input.is(k)` answers for all devices.
+* `Run` has two ways: `assist < 1` (`run.free`, the default "Bende") and `assist 1` ("Yardımlı"). Free: x steers, y pedals or brakes, in the air y turns the bike as long as it is held. The up side of the stick
+  starts a flip only after it was let go once, because it is also the pedal. `run._slide` moves the rider sideways, `run._reach` finds the line a flight can end on and `_transfer` pays for it.
+* Second lines: `builder.side(model, { dx, up | y, z, half … })`, usually through `src/game/levels/sides.js` (`wall` left, level with the top of the stairs; `roof` right, below the edge). Their end lies at least 0.2 m above the
+  street. Their gears are extra and do not count for the star. With help on (`track.plain`) they do not exist for the bike.
+* `builder.hunt(kind, { len })` (dayi, kopek) and `builder.folk('teyze')`: logic in `src/game/hunt.js` (`run.hunter`, `run.folk`, `run.shots`, events `folk`), figures in `src/render/folk.js`, words in `src/ui/ui.js`.
+* Tests without a browser: a `Run` with `Autopilot` (`skill 1 / 0`, style `transfer`) or `Masher`; every map has to be ridden without a fall by the good rider and by the one who only rolls.

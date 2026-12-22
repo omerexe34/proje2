@@ -8,14 +8,20 @@ Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, i
 
 ## Nasıl oynanır
 
-Bisiklet kendi pedal çevirir.
+Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 
-| Düğme | Yerde | Havada |
+| | Yerde | Havada |
 |---|---|---|
-| Sol, sağ | sola ve sağa kay | geri takla, ileri takla |
-| Zıpla | basılı tut, rampanın ucunda bırak | hareket yap, basılı tutarsan uzar |
+| Çubuk sola, sağa | yön | yana kay |
+| Çubuk yukarı | hızlı pedal | ileri takla, bırakınca durur |
+| Çubuk aşağı | fren | geri takla, bırakınca durur |
+| Düğme | basılı tut, bırakınca zıpla | dokun: Barspin. Kaydır: Superman, Tailwhip, 360, No-Hander |
 
-Klavyede ok tuşları ve boşluk. Hareketler sarı çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+**Transfer:** merdivenin yanında sola it, duvarın üstüne çık. Sağa it ya da zıpla, dama atla.
+
+**Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
+
+Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk ve 1-6. Hareketler sarı çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
 
 ## Bilgisayarda çalıştırma
 
