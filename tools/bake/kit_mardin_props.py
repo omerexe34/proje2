@@ -54,11 +54,11 @@ def crown_of(b, lumps, mm, leafs, share, n, size, seed, wind=0.22, narrow=0.52, 
     with b.moving(wind=wind):
         m = 0; tries = 0
         while m < n and tries < n * 12:
-            tries += 1; g = G[int(r.choice(len(G), p=w))]; d = r.normal(size=3); d[1] = d[1] * 0.35 if r.random() < 0.6 else -abs(d[1]); d = _unit(d); c = g[:3] + d * g[3:] * (0.90 + 0.22 * r.random())
-            if d[1] > 0.45 or any(np.linalg.norm((c - o[:3]) / o[3:]) < 0.93 for o in G if o is not g and not np.array_equal(o, g)): continue
+            tries += 1; g = G[int(r.choice(len(G), p=w))]; d = r.normal(size=3); d[1] = d[1] * 0.35 if r.random() < 0.6 else -abs(d[1]); d[0] = -abs(d[0]) if r.random() < 0.40 else d[0]; d = _unit(d); c = g[:3] + d * g[3:] * ((1.0 if twig else 0.90) + 0.22 * r.random())
+            if d[1] > 0.45 or any(np.linalg.norm((c - o[:3]) / o[3:]) < (0.86 if twig else 0.93) for o in G if o is not g and not np.array_equal(o, g)): continue
             t = _unit(d * (0.9, 0.5, 0.9) + r.normal(0, 0.30 if twig else 0.45, 3) + (0, -0.15, -droop)); L = size * (0.7 + 0.6 * r.random()); mt = leafs[int(r.choice(len(leafs), p=share))]; m += 1
             if not twig: vine_leaf(b, c, t, L, mt); continue
-            nn = _unit(np.array([-0.2, -1.0, 0.45]) + r.normal(0, 0.35, 3)); u = _unit(np.cross(t, nn)); sg = 1 if r.random() < 0.5 else -1
+            nn = _unit(np.array([-0.65, -0.85, 0.45]) + r.normal(0, 0.35, 3)); u = _unit(np.cross(t, nn)); sg = 1 if r.random() < 0.5 else -1
             c = c - d * 0.05; sd = np.cross(nn, t) * 0.006; b.face([c - sd, c + sd, c + t * L * 0.75] if np.cross(2 * sd, t) @ nn > 0 else [c + sd, c - sd, c + t * L * 0.75], k_twig)
             for k in range(3):                                                 # leaves of one twig, left and right in turn, the last one at the tip
                 a = 0.62 * sg * (-1) ** k * (k < 2); e = _unit(t * math.cos(a) + u * math.sin(a)); sd = np.cross(nn, e); l = L * (0.56 - 0.04 * k); o = c + t * L * (0.12 + 0.26 * k); hw = l * narrow * 0.27; pp = [o, o + e * l * 0.45 + sd * hw, o + e * l, o + e * l * 0.45 - sd * hw]; tt = [(0.5, 0), (1, 0.45), (0.5, 1), (0, 0.45)]
@@ -87,7 +87,7 @@ def stone_ring(b, r0, r1, h, n, m, top, seed=0, soil='#6b5238', cap=0.10):
         for i in range(n):
             a0, a1 = (2 * math.pi * (i + 0.5 * k + d) / n for d in (0, 1)); t = np.linspace(a0, a1, 4); sid = b._sid(); rn = r.random(); d = 0.012 * r.random()
             for j in range(3): b.face((at(r1 + d, t[j], za), at(r1 + d, t[j + 1], za), at(r1 + d, t[j + 1], zb), at(r1 + d, t[j], zb)), m, ((j / 3, 0), ((j + 1) / 3, 0), ((j + 1) / 3, 1), (j / 3, 1)), rn, False, sid)
-    R = r1 + 0.05; prof = ((r1 - 0.01, h - cap), (R, h - cap), (R, h - q), (R - q, h), (r0 + q, h), (r0, h - q), (r0, h - cap - 0.02)); N = n - 2
+    b.lathe([(r1 - 0.004, -0.35), (r1 - 0.004, h - cap + 0.01)], BL.setdefault('ringjoint', S.flat('ringjoint', '#7c6a4e', 0.95, 0.2)), 22); R = r1 + 0.05; prof = ((r1 - 0.01, h - cap), (R, h - cap), (R, h - q), (R - q, h), (r0 + q, h), (r0, h - q), (r0, h - cap - 0.02)); N = n - 2
     for i in range(N):
         t = np.linspace(2 * math.pi * i / N, 2 * math.pi * (i + 1) / N, 4); rn = r.random()
         for (ra, za), (rb, zb) in zip(prof[:-1], prof[1:]): sd = b._sid(); [b.face((at(ra, t[j], za), at(ra, t[j + 1], za), at(rb, t[j + 1], zb), at(rb, t[j], zb)), top, ((j / 3, 0), ((j + 1) / 3, 0), ((j + 1) / 3, 1), (j / 3, 1)), rn, False, sd) for j in range(3)]
@@ -95,7 +95,7 @@ def stone_ring(b, r0, r1, h, n, m, top, seed=0, soil='#6b5238', cap=0.10):
 
 
 OLEAF = [S.leaf('olive_a', '#7f8f68', '#b3bd9b', 41, dead=0.0), S.leaf('olive_b', '#66784f', '#98a67c', 42, dead=0.02)]
-OMASS = leafmass('omass', ('#5f6f4a', '#7c8a62', '#98a481', '#6b7b54', '#aab492'), 0.050, 11, 0.55)
+OMASS = leafmass('omass', ('#5f6f4a', '#7c8a62', '#98a481', '#6b7b54', '#aab492'), 0.075, 11, 0.70)
 
 
 def olive_tree():
@@ -104,7 +104,7 @@ def olive_tree():
     gnarled(b, [(0.02, 0, 0.34), (-0.03, 0, 0.62), (0.05, 0.0, 0.95), (0.0, 0, 1.28), (-0.10, 0, 1.55)], [0.34, 0.225, 0.19, 0.17, 0.12], bk, 12, 9, 0.24, 1.1, 1); gnarled(b, [(0.10, 0.03, 0.42), (0.16, 0.02, 0.85), (0.24, 0.03, 1.20), (0.42, 0.03, 1.60)], [0.20, 0.145, 0.12, 0.09], bk, 9, 7, 0.22, 0.9, 2)
     for P, r0 in (([(-0.08, 0, 1.48), (-0.32, -0.03, 1.80), (-0.66, 0, 2.15), (-0.95, 0, 2.35)], 0.095), ([(-0.09, 0, 1.50), (-0.02, 0.02, 1.95), (0.05, 0, 2.55)], 0.085), ([(0.40, 0.03, 1.55), (0.62, 0, 1.92), (0.98, 0.02, 2.20)], 0.080), ([(0.40, 0.03, 1.55), (0.36, -0.08, 1.95), (0.50, -0.10, 2.40)], 0.060), ([(-0.30, -0.03, 1.78), (-0.36, -0.18, 2.02), (-0.30, -0.24, 2.25)], 0.045)): b.tube(P, [r0 * (1 - 0.55 * i / (len(P) - 1)) for i in range(len(P))], bk, 7)
     G = [(-0.86, 0.05, 2.62, 0.55, 0.48, 0.42), (0.02, 0.00, 3.02, 0.66, 0.55, 0.46), (0.86, 0.05, 2.55, 0.56, 0.48, 0.40), (-0.40, -0.26, 2.40, 0.42, 0.34, 0.30), (0.42, -0.24, 2.58, 0.46, 0.38, 0.32), (-1.30, 0.02, 2.26, 0.36, 0.34, 0.27), (1.28, 0.00, 2.22, 0.36, 0.34, 0.26), (0.46, 0.05, 3.32, 0.40, 0.36, 0.28), (-0.50, 0.05, 3.10, 0.42, 0.36, 0.30)]
-    crown_of(b, G, OMASS, OLEAF, (0.6, 0.4), 270, 0.235, 5, 0.22, twig=True, droop=0.10, rough=0.55, sub=15); [tuft(b, 0.88 * math.cos(t), 0.88 * math.sin(t) * 0.8, 0.40, k, 1.0, 7, i) for i, t in enumerate((-2.3, -1.2, -0.5))]; tuft(b, -0.98, -0.42, 0.0, k, 1.0, 8, 9); tuft(b, 0.62, -0.90, 0.0, k, 0.9, 8, 10); r = np.random.default_rng(2)
+    crown_of(b, G, OMASS, OLEAF, (0.6, 0.4), 330, 0.27, 5, 0.22, twig=True, droop=0.10, rough=0.26, sub=11, q=(9, 6)); [tuft(b, 0.88 * math.cos(t), 0.88 * math.sin(t) * 0.8, 0.40, k, 1.0, 7, i) for i, t in enumerate((-2.3, -1.2, -0.5))]; tuft(b, -0.98, -0.42, 0.0, k, 1.0, 8, 9); tuft(b, 0.62, -0.90, 0.0, k, 0.9, 8, 10); r = np.random.default_rng(2)
     for i in range(6): a = r.uniform(-2.8, -0.3); q = r.uniform(0.45, 0.66); s = r.uniform(0.03, 0.06); b.blob(q * math.cos(a), q * math.sin(a), 0.42, s * 1.3, s, s * 0.7, k.smooth, i, 0.3, 6, 4)
     b.extras = dict(kind='tree'); return b
 

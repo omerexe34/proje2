@@ -54,7 +54,7 @@ def house_twin(lit=0.25):
 def left_stair(b, D, h, zt, k):
     with W.side(b, 0, D):
         L = [arched(b, 1.35, 4.45, 0.95, 1.75, 0, k, arch_pts, grille=False, open_shut=k.shut), arched(b, 4.25, 4.45, 0.95, 1.75, 0, k, arch_pts, grille=False, open_shut=k.shut), arched(b, 1.55, 1.30, 0.80, 1.35, 0, k, arch_pts), W.niche(b, 3.55, 0.05, 1.45, 2.45, k, arch_pts)]
-        W.edge(b, D, zt, k, 0.22); wall_parapet(b, 0.1, D - 0.35, 0.02, h - 0.01, k, 0.40); string(b, 0, D, 0, 3.55, k, None, right=False); W.wash_line(b, 0.95, 5.55, 3.95, k, 13); tin_pot(b, 4.55, -0.05, 4.45, k, 0, 0.8, 1); tin_pot(b, 4.95, -0.05, 4.45, k, 2, 0.75, 0); W.downpipe(b, 6.12, 0.0, h - 0.45, k); H.ac_unit(b, 2.55, 0.0, 5.45, k)
+        W.edge(b, D, zt, k, 0.22); wall_parapet(b, 0.1, D - 0.35, 0.02, h - 0.01, k, 0.40); string(b, 0, D, 0, 3.55, k, None, right=False); W.wash_line(b, 0.95, 5.55, 3.95, k, 13); tin_pot(b, 4.55, -0.05, 4.45, k, 0, 0.8, 1); tin_pot(b, 4.95, -0.05, 4.45, k, 2, 0.75, 0); W.downpipe(b, 6.12, 0.0, h - 0.45, k); H.ac_unit(b, 2.86, 0.0, 5.75, k)
         vine(b, [(0.42, -0.08, 0), (0.50, -0.08, 2.2), (0.75, -0.08, 4.0), (0.55, -0.08, 6.0), (1.5, -0.08, 7.0), (2.9, -0.08, 7.15)], k, 150, 0.24, 0.15, 0, 0.045, 32, start=0.10, rib=0.34); W.spout(b, 3.35, h - 0.40, k); clay_pot(b, 3.95, -0.22, 0, k, 1.2, 1); clay_pot(b, 4.40, -0.24, 0, k, 0.95, 0)
     return W.turn(L, D)
 
@@ -79,7 +79,7 @@ def house_stair(lit=0.3):
 
 def left_terrace(b, D, h1, k):
     with W.side(b, 0, D):
-        L = [arched(b, 6.75, 1.40, 0.80, 1.35, 0, k, arch_pts), W.niche(b, 1.55, 0.05, 1.95, 2.75, k)]; string(b, 0, D, 0, h1 - 0.30, k, None, right=False); W.beams(b, 0.5, D - 0.5, h1 - 0.62, k, 8); W.meter(b, 0.55, 1.3, k, h1 - 0.7); jar(b, 6.10, -0.32, 0, k, 1.0); jar(b, 6.52, -0.24, 0, k, 0.62); caper(b, 3.9, 2.95, 1.0, 33); W.spout(b, 4.15, h1 - 0.05, k)
+        L = [arched(b, 6.75, 1.40, 0.80, 1.35, 0, k, arch_pts), W.niche(b, 1.55, 0.05, 1.95, 2.75, k)]; string(b, 0, D, 0, h1 - 0.30, k, None, right=False); W.beams(b, 0.5, D - 0.5, h1 - 0.62, k, 8); W.meter(b, 0.55, 1.3, k, h1 - 0.7); jar(b, 3.78, -0.36, 0, k, 0.95); jar(b, 1.10, -0.28, 0, k, 0.66); caper(b, 3.9, 2.95, 1.0, 33); W.spout(b, 4.15, h1 - 0.05, k)
         clay_pot(b, 7.15, -0.18, 1.40, k, 0.85, 1)
     return W.turn(L, D)
 
@@ -245,7 +245,7 @@ def left_blue(b, D, g, u, h, zc, k):
     with W.side(b, 0, D):
         L = [arched(b, 3.05, 4.14, 1.0, 2.40, 0, k, arch_pts, grille=False, sill_=False, open_shut=k.shut), arched(b, 1.05, 4.85, 0.90, 1.65, 0, k, arch_pts, grille=False, open_shut=k.shut), arched(b, 1.05, 8.15, 0.90, 1.65, 0, k, ring='rope', grille=False, open_shut=k.shut), arched(b, 3.10, 8.15, 0.90, 1.65, 0, k, ring='rope', closed=True), arched(b, 5.05, 8.15, 0.90, 1.65, 0, k, ring='rope', grille=False, open_shut=k.shut), arched(b, 1.15, 1.30, 0.90, 1.45, 0, k, arch_pts), arched(b, 3.10, 1.30, 0.90, 1.45, 0, k, arch_pts)]
         balcony(b, 2.55, 4.55, 4.12, 0, k, 0.80, 'iron', 2); string(b, 0, D, 0, g - 0.28, k, 'net', 0.16, right=False); string(b, 0, D, 0, u - 0.24, k, None, right=False); W.edge(b, D, zc, k); wall_parapet(b, 0.1, D - 0.3, 0.02, h - 0.01, k, 0.45); tin_pot(b, 2.82, -0.62, 4.12, k, 0, 0.95, 1); tin_pot(b, 4.28, -0.62, 4.12, k, 2, 0.9, 0); hang_rug(b, 3.15, 3.95, -0.76, 5.06, k, 2, 0.85, sway=0.15)
-        vine(b, [(5.75, -0.10, 0), (5.70, -0.10, 1.8), (5.55, -0.10, 3.4), (5.72, -0.10, 5.2), (5.45, -0.10, 6.5)], k, 230, size=0.10, r0=0.05, seed=36, start=0.12, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.42, mm=BMASS); H.ac_unit(b, 0.12, 0, 5.45, k); W.spout(b, 2.45, h - 0.62, k); clay_pot(b, 4.85, -0.24, 0, k, 1.2, 0); jar(b, 2.55, -0.32, 0, k, 0.9)
+        vine(b, [(5.75, -0.10, 0), (5.70, -0.10, 1.8), (5.55, -0.10, 3.4), (5.72, -0.10, 5.2), (5.45, -0.10, 6.5)], k, 230, size=0.10, r0=0.05, seed=36, start=0.12, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.42, mm=BMASS); W.spout(b, 2.45, h - 0.62, k); clay_pot(b, 4.85, -0.24, 0, k, 1.2, 0); jar(b, 2.55, -0.32, 0, k, 0.9)
     return W.turn(L, D)
 
 
@@ -548,7 +548,7 @@ def retaining_c():
 
 def garden_wall():
     """Garden wall 6 m long with an arched gate; a pomegranate and a bougainvillea look over the top."""
-    b = MB('garden_wall', 44); k = K(44, 'old', '#4f7d5c', age=0.6); L, h = 6.0, 2.35; g = plank_door(b, 3.05, 0.12, 1.45, 2.20, -0.10, k, paint('#3f7a6a', None, 0.45), arch_pts, None, 0.38, 0.24, wicket=False); x0, x1, zt = 2.62, 4.93, 2.95; b.awall(x0, x1, BASE, zt, -0.10, [g], k.wall, 0.38, k.smooth); block_sides(b, x0, x1, -0.10, 0.42, BASE, zt, k, side=k.wall); b.quad((x0, -0.1, zt), (x1, -0.1, zt), (x1, 0.42, zt), (x0, 0.42, zt), k.smooth); b.cornice(x0, x1, -0.10, zt - 0.05, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.12, 0.14), (0.12, 0.22), (-0.1, 0.25)], k.trim); b.prism([(x0 - 0.02, zt + 0.17), (x1 + 0.02, zt + 0.17), ((x0 + x1) / 2, zt + 0.62)], -0.06, 0.38, k.wall); b.sweep([(x0 - 0.04, zt + 0.15), ((x0 + x1) / 2, zt + 0.63), (x1 + 0.04, zt + 0.15)], [(-0.02, 0), (-0.02, 0.08), (0.06, 0.10), (0.08, 0.0), (0.08, -0.46)], -0.06, k.trim); round_win(b, (x0 + x1) / 2, zt + 0.33, 0.15, -0.06, k, 'star')
+    b = MB('garden_wall', 44); k = K(44, 'old', '#4f7d5c', age=0.6); L, h = 6.0, 2.35; g = plank_door(b, 3.05, 0.12, 1.45, 2.20, -0.10, k, paint('#3f7a6a', None, 0.45), arch_pts, None, 0.38, 0.24, wicket=False); x0, x1, zt = 2.62, 4.93, 2.95; b.awall(x0, x1, BASE, zt, -0.10, [g], k.wall, 0.38, k.smooth); block_sides(b, x0, x1, -0.10, 0.42, BASE, zt, k, side=k.wall); b.quad((x0, -0.1, zt), (x1, -0.1, zt), (x1, 0.42, zt), (x0, 0.42, zt), k.smooth); b.cornice(x0, x1, -0.10, zt - 0.05, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.12, 0.14), (0.12, 0.22), (-0.1, 0.25)], k.trim); b.box(x0 - 0.02, x1 + 0.02, -0.06, 0.42, zt - 0.02, zt + 0.17, k.trim, 'bu'); b.prism([(x0 - 0.02, zt + 0.17), (x1 + 0.02, zt + 0.17), ((x0 + x1) / 2, zt + 0.62)], -0.06, 0.42, k.wall); b.sweep([(x0 - 0.04, zt + 0.15), ((x0 + x1) / 2, zt + 0.63), (x1 + 0.04, zt + 0.15)], [(-0.02, 0), (-0.02, 0.08), (0.06, 0.10), (0.08, 0.0), (0.08, -0.46)], -0.06, k.trim); round_win(b, (x0 + x1) / 2, zt + 0.33, 0.15, -0.06, k, 'star')
     for a, c in ((0.0, x0), (x1, L)):
         b.awall(a, c, BASE, h - 0.10, 0.0, [], k.wall); n = max(1, int(round((c - a) / 0.72)))
         for i in range(n): u, v = a + (c - a) * i / n, a + (c - a) * (i + 1) / n; b.prism([(-0.09, h - 0.12), (0.41, h - 0.12), (0.41, h - 0.04), (0.16, h + 0.07), (-0.09, h - 0.04)], u + 0.004, v - 0.004, k.trim, 'x')
@@ -565,7 +565,7 @@ def stair_wall():
     """Wall beside a flight of steps: 6 m long, its top goes down in six steps of 0.42 m to the right (slope of the game's stairs, 0.16 : 0.38)."""
     b = MB('stair_wall', 45); k = K(45, 'honey', age=0.55); n = 6; dz = 0.42; h = 1.05; t = 0.34
     for i in range(n):
-        a, c, z = float(i), float(i + 1), h - dz * i; b.awall(a, c, z - 6.0, z - 0.12, 0.0, [], k.wall); b.quad((c, 0, z - dz - 0.12), (c, t, z - dz - 0.12), (c, t, z - 0.12), (c, 0, z - 0.12), k.wall); b.slab(a + 0.10, c + 0.05, -0.07, t + 0.05, z - 0.12, z, k.trim, 0.025, 'u'); b.slab(a - 0.0, a + 0.24, -0.05, t + 0.03, z - 0.55, z + 0.10, k.trim, 0.02, 'u'); b.lathe([(0.065, 0), (0.10, 0.09), (0.085, 0.17), (0.0, 0.25)], k.smooth, 7, a + 0.12, t / 2, z + 0.10)
+        a, c, z = float(i), float(i + 1), h - dz * i; b.awall(a, c, z - 6.0, z - 0.12, 0.0, [], k.wall); b.quad((c, 0, z - dz - 0.12), (c, t, z - dz - 0.12), (c, t, z - 0.12), (c, 0, z - 0.12), k.wall); b.slab(a + 0.10, c + 0.05, -0.07, t + 0.05, z - 0.12, z, k.trim, 0.025, ''); b.slab(a - 0.0, a + 0.24, -0.05, t + 0.03, z - 0.55, z + 0.10, k.trim, 0.02, 'u'); b.lathe([(0.065, 0), (0.10, 0.09), (0.085, 0.17), (0.0, 0.25)], k.smooth, 7, a + 0.12, t / 2, z + 0.10)
         b.sweep([(a + 0.34, z - 0.62), (a + 0.34, z - 0.24), (c - 0.10, z - 0.24), (c - 0.10, z - 0.62)], [(-0.02, 0), (-0.02, 0.012), (0.012, 0.018), (0.03, 0)], 0.0, k.trim, closed=True); b.face([(a + 0.36, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.26), (a + 0.36, -0.004, z - 0.26)], k.carve(('star', 'vine', 'palm')[i % 3], 0.34), ((0, 0), (0.52, 0), (0.52, 1), (0, 1)), 0.0)
     b.quad((0, t, h - 6), (0, 0, h - 6), (0, 0, h - 0.12), (0, t, h - 0.12), k.wall); caper(b, 2.55, h - dz * 2 - 0.80, 0.9, 16); caper(b, 4.70, h - dz * 4 - 0.75, 0.75, 17); clay_pot(b, 3.60, t / 2, h - dz * 3, k, 0.9, 0); tin_pot(b, 0.70, t / 2, h, k, 3, 0.85, 1); cat(b, 5.55, t / 2, h - dz * 5, -80); b.extras = dict(kind='wall', wall=6.0, slope=-0.42); return b
 

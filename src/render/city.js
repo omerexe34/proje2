@@ -19,7 +19,7 @@ export class CityWorld {
   floor(x, z, y = Infinity) { let h = Math.abs(z) < 1.6 ? this.track.height(x) : this.H(x, z); for (const d of this.track.decksAt(x)) if (Math.abs(z) <= d.halfWidth) { const v = this.track.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
 
   async load(onProgress = () => {}) {
-    const B = this.biome, jobs = []; let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
+    const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
     const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.id}/`;
     for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
     this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);

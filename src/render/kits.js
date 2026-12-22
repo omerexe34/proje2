@@ -107,7 +107,7 @@ export class Placer {
     let lo = 1e9, hi = -1e9; for (const px of [b.min.x, b.max.x]) for (const pz of [b.min.z, b.max.z]) { const q = c * px + s * pz + x; lo = Math.min(lo, q); hi = Math.max(hi, q); } e.x0 = lo; e.x1 = hi; e.zc = z + (-s * (b.min.x + b.max.x) + c * (b.min.z + b.max.z)) / 2; e.zr = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * scale / 2; e.k = Math.random(); L.push(e); this.n++; return e;
   }
   build() {
-    for (const [model, L] of this.lists) for (const far of model.far ? [false, true] : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, 40), order = L[0].order;
+    for (const [model, L] of this.lists) for (const far of model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > 4500 ? [false, true] : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, 40), order = L[0].order;
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); }
     return this;

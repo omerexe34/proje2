@@ -31,7 +31,12 @@ class Top:
         rows = []
         for z, f, bk, w in ((-.16, .042, .070, .045), (-.08, .042, .070, .045), (0, .037, .064, .040), (.06, .027, .053, .035), (.12, .019, .039, .031), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
             x = float(np.interp(z, T[:, 0], T[:, 1])); rows.append((x * s, 0, b.h[2] + z * s, (k(max(z, -.05), 2) + f * e) * s, (k(max(z, -.05), 3) + bk * e) * s, *[(k(max(z, -.05), 4) + w * e) * s] * 2, 2.3))
-        rows = np.array(rows); return Sweep(rows[:, :3], V(1, 0, 0), rows[:, 3:], 50)
+        rows = np.array(rows)
+        if r.fat:                                                                               # a belly is wider than the table says: measure it, so that the shirt is cut to fit round it
+            for i, q in enumerate(rows):
+                if q[2] - b.h[2] > .36 * s: continue
+                o = np.repeat([[q[0], 0, max(q[2], b.h[2] - .03 * s)]], 3, 0); d = np.linalg.norm(ray_hit(lambda P: b.torso(fold(P)), o, np.array([[1., 0, 0], [-1, 0, 0], [0, 1, 0]]), .45) - o, axis=1); u = np.array([(.034, .046, .034)]) * s * e; q[3:7] = np.maximum(q[3:7], (d + u)[0][[0, 1, 2, 2]] * [1, 1, 1.04, 1.04])
+        return Sweep(rows[:, :3], V(1, 0, 0), rows[:, 3:], 50)
 
     def shell_torso(self, P):
         P = fold(P); s = self.b.s; w = step(.40, .48, (P[:, 2] - self.b.h[2]) / s).astype(F32); return self._tube(P) * (1 - w) + (self.b.torso(P) - .007 * s) * w

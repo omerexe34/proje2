@@ -2,6 +2,7 @@
 //   nobody: touches nothing · good: plays well · masher: hammers all three buttons at random (easy mode has to survive that) · expert: good rider without any help
 import { Run } from '../src/game/run.js';
 import { simulate } from '../src/game/autopilot.js';
+import { loadKitData } from '../src/game/kitdata.js'; await loadKitData();
 const id = process.argv[2] || 'uludag', seed = process.argv[3] ? +process.argv[3] : undefined, make = (await import(`../src/game/levels/${id}.js`)).default, t0 = make(seed);
 console.log(`${id}: ${t0.length.toFixed(0)} m, drop ${(t0.top(t0.startX) - t0.top(t0.finishX)).toFixed(0)} m, ${t0.gears.length} gears, ${t0.checkpoints.length} checkpoints, ${t0.features.filter((f) => f.lipX !== undefined).length} jumps, ${t0.features.filter((f) => f.title).length} named, ${t0.decks.length} decks, ${t0.smash.length} smashables`);
 const where = {}; const row = (n, o) => { const { result: R, finished, log, run } = simulate(make(seed), { ...o, Run }), why = {}; for (const l of log) if (l.crash) { why[l.crash] = (why[l.crash] || 0) + 1; const k = Math.round((l.x ?? 0) / 10) * 10; if (o.assist === undefined || o.assist > 0) where[k] = (where[k] || 0) + 1; } console.log(`${n.padEnd(10)} ${finished ? '' : 'NOT FINISHED at x=' + run.sim.x.toFixed(0) + ' '}${R.time.toFixed(1)} s, score ${R.score}, crashes ${R.crashes} ${R.crashes ? JSON.stringify(why) : ''}, gears ${R.gears}, tricks ${R.tricks}, gaps ${R.gaps}/${R.gapsTotal}, top speed ${(R.maxSpeed * 3.6).toFixed(0)} km/h, rushes ${R.crazy || 0}`); return R; };

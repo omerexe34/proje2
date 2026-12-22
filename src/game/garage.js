@@ -3,7 +3,7 @@
 const S = (id, name, ...c) => ({ id, name, c });
 
 // What is finished: riders with a model file, and the file with chest protectors, pads and packs
-export const READY = { riders: ['kaan', 'defne'], body: false };
+export const READY = { riders: ['kaan', 'defne', 'baran', 'deniz'], body: false };
 
 export const RIDERS = [
   { id: 'kaan', name: 'Kaan', number: '07', line: 'Yarışçı. Çizgisi temiz, freni az.', stats: { topSpeed: 1.04 }, bars: { hiz: 4, takla: 3, saglam: 3 } },

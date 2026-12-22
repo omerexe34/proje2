@@ -4,7 +4,7 @@
     python tools/bake/kit_street.py --look balat --sets kickers     # only some sets; the others come from the cache
     python tools/bake/kit_street.py --look balat --export           # writes the kit from the cache
 Finished sets are kept in a cache folder (--cache, default: <temp>/kit_street), so every export is complete as far as the cache is."""
-import argparse, os, pickle, sys, tempfile, time
+import argparse, os, pickle, sys, tempfile, time, traceback
 import numpy as np
 import kit_street_autos as A
 import kit_street_green as G
@@ -22,6 +22,7 @@ PROPS = {'car_saloon': A.saloon, 'car_taxi': A.taxi, 'car_city': A.citycar, 'van
          'chestnut_cart': T.chestnut_cart, 'flower_stand': T.flower_stand, 'crate_orange': T.crate_orange, 'crate_tomato': T.crate_tomato, 'crate_lemon': T.crate_lemon, 'veg_stack': T.veg_stack, 'book_boxes': T.book_boxes, 'sign_direction': T.sign_direction, 'sign_stop': T.sign_stop, 'street_plate': T.street_plate, 'notice_board': T.notice_board,
          'container': T.container, 'trash_bags': T.trash_bags, 'letter_box': T.letter_box, 'hydrant': T.hydrant, 'cat_house': T.cat_house, 'cobbler_box': T.cobbler_box, 'broom_bucket': T.broom_bucket, 'gas_bottles': T.gas_bottles, 'ladder': T.ladder, 'parasol': T.parasol,
          'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS}
+EYES = np.array([(-14.0, -7.0, 4.0)], np.float32)                                # reflections as the upright view sees them: from behind the rider
 GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.wisteria_wall, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive, 'planter_cypress': G.planter_cypress}
 
 # set: (width, height of the picture, models). Order = order of baking: what the trails need comes first.
@@ -65,8 +66,8 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
             for kind, l in ((False, gr), (True, wl)):
                 if kind and b.extras.get('kind') != 'wall': continue
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
-        return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=4)
-    ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night())
+        return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
+    ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES)
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 
@@ -74,7 +75,9 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--look', default='balat'); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_street')); ap.add_argument('--out', default='')
     q = ap.parse_args(); look = Look(q.look); P.Now.look = look; P.Now.lit = look.lit; d = os.path.join(q.cache, q.look + ('_draft' if q.draft else '')); os.makedirs(d, exist_ok=True)
     for key in ([] if q.export else q.sets.split(',') if q.sets else [k for k in SETS if k not in SKIP.get(q.look, ())]):
-        t = time.time(); r = bake_set(key, look, 0.5 if q.draft else 1.0, *((5, 8) if q.draft else (9, 18)))
+        t = time.time()
+        try: r = bake_set(key, look, 0.5 if q.draft else 1.0, *((5, 8) if q.draft else (9, 18)))
+        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); continue
         with open(os.path.join(d, key + '.tmp'), 'wb') as f: pickle.dump([slim(m) for m in r], f, protocol=4)
         os.replace(os.path.join(d, key + '.tmp'), os.path.join(d, key + '.pkl')); print(f'set {key}: {time.time() - t:.0f} s', flush=True)
     done = []

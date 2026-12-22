@@ -351,9 +351,9 @@ class MB(B):
 
     FAR = {'house': (-0.4, 4.7), 'school': (-0.4, 4.7), 'shops': (-0.4, 4.7), 'pigeon': (-0.4, 4.7), 'terrace': (-1.8, 3.5), 'arch': (-0.4, 7.5)}      # below and above these heights no eye comes near
 
-    def tube(s, path, r, mat, n=6, **kw):
+    def tube(s, path, r, mat, n=6, *a, **kw):
         """Thin wires and bars need three sides only."""
-        q = max(r) if np.ndim(r) else r; return super().tube(path, r, mat, 3 if q < 0.0125 else min(n, 5) if q < 0.03 else n, **kw)
+        q = max(r) if np.ndim(r) else r; return super().tube(path, r, mat, 3 if q < 0.0125 else min(n, 5) if q < 0.03 else n, *a, **kw)
 
     def slab(s, x0, x1, y0, y1, z0, z1, mat, c=0.02, skip='b'):
         """Block with worn edges; far from the eye (see FAR) and on thin plates a plain box, whose edges only the picture rounds."""
@@ -644,13 +644,13 @@ def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=Fals
         for j in range(cn):
             u0 = a + cw * j; cx = u0 + cw / 2; cz = za + hh / 2; r = min(cw, hh) * 0.43; hole = clover_hole(cx, cz, r) if kind == 'clover' else star_hole(cx, cz, r * 1.12, 4, 0.50, 0.0) if kind == 'star' else star_hole(cx, cz, r, 8, 0.74, math.pi / 8) if kind == 'star8' else cross_hole(cx, cz, r) if kind == 'cross' else arch_hole(cx, za + 0.05, cw * 0.31, hh - 0.11) if kind == 'arch' else [(cx + r * math.cos(s_), cz + r * math.sin(s_)) for s_ in np.arange(12) * math.pi / 6]
             b.pierce(u0, u0 + cw, za, zt, y, hole, t, m, back, k.groove)
-    b.slab(x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.025, 'u' if not back else ''); return z + h
+    b.slab(x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.025, ''); return z + h
 
 
 def wall_parapet(b, x0, x1, y, z, k, h=0.55, t=0.22, back=True):
     """Plain low roof wall with coping slabs."""
     b.box(x0, x1, y, y + t, z, z + h - 0.07, k.wall, 'ub' if not back else 'u'); n = max(1, int(round((x1 - x0) / 0.9)))
-    for i in range(n): a = x0 + (x1 - x0) * i / n; b.slab(a + 0.004, a + (x1 - x0) / n - 0.004, y - 0.05, y + t + 0.05, z + h - 0.07, z + h, k.trim, 0.02, 'u')
+    for i in range(n): a = x0 + (x1 - x0) * i / n; b.slab(a + 0.004, a + (x1 - x0) / n - 0.004, y - 0.05, y + t + 0.05, z + h - 0.07, z + h, k.trim, 0.02, '')
 
 
 def quoins(b, x, y, z0, z1, k, side=1, step_=0.29 * 2):

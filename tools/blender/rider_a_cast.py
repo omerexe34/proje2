@@ -12,10 +12,10 @@ CAST = dict(
     kaan=Rider(),
     defne=Rider(name='defne', seed=21, height=1.70, shoulder=.90, hip=1.06, chest=.90, waist=.84, muscle=.90, bust=.85, glute=1.07, limb=.89, hand=.92, foot=.93, relief=1.5, number='34',
                 top=dict(kind='mountain_jersey', sleeve=.46, ease=.062, hem=.070, collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='shorts', leg=.455, ease=.095, cuff=0, rows=(8, 21)),
-                helmet='hafif', goggles='hafif', pads=True, braid=.45, arms='base', hair=(62, 38, 26)),
-    baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.09, waist=1.10, muscle=1.35, fat=.70, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
-                top=dict(kind='flannel', sleeve=.60, ease=.070, hem=.115, collar=.022, cuff=0, srows=20, spinepad=0, roll=(.0012, .0085, .0095, .0060), flap=(.0100, .0085, .0095, .0115), flap_up=(0, 0, .002, .004)),
-                bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.060, kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
+                helmet='hafif', goggles='hafif', pads=True, braid=.42, arms='base', hair=(62, 38, 26)),
+    baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.06, waist=1.05, muscle=1.22, fat=.45, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
+                top=dict(kind='flannel', sleeve=.60, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),
+                bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.060, rows=(8, 37), kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
                 helmet='enduro', goggles='retro', arms='skin', face='beard', skin=(205, 154, 124), hair=(60, 36, 22)),
     deniz=Rider(name='deniz', seed=45, height=1.66, shoulder=.91, hip=.92, chest=.88, waist=.88, muscle=.62, glute=.94, limb=.83, hand=.94, foot=1.0, relief=1.5, number='16',
                 top=dict(kind='tee', sleeve=.44, ease=.105, hem=.135, collar=.016, cuff=0, srows=16, spinepad=0), bottom=dict(kind='jeans', leg=1.0, ease=.034, cuff=.022, gap=.050),
@@ -29,17 +29,17 @@ TAIL_AT = (.045, .150, .250, .340)
 def braid_path(r, J, b=None):
     """Centre line of the braid in the rest pose: out from under the helmet, then down the back. (points, arc length)"""
     from rider_a_body import Body; from rider_a_garment import ray_hit
-    b = b or Body(r, J, joints(r)[2]); s = b.s; o = empties(r, J, joints(r)[2])['headCenter'][1]; z0 = o[2] - .062; P = []
+    b = b or Body(r, J, joints(r)[2]); s = b.s; o = empties(r, J, joints(r)[2])['headCenter'][1]; z0 = o[2] - .056; P = []
     for q in np.linspace(0, 1, 40):
         z = z0 - q * (r.braid + .03); c = V(-.01, 0, z); hit = ray_hit(lambda P_: b.trunk(np.array(P_, F32)), c[None], V(-1, 0, 0)[None], .22)[0, 0]; P.append((hit, 0, z))
-    P = np.array(P); top = P[:, 2] - J['neck'][2]; clear = .026 + .020 * step(.02, -.10, top); x = P[:, 0] - clear; x0 = o[0] - .098; k = step(0, .30, np.linspace(0, 1, 40)); x = np.minimum(x0 * (1 - k) + x * k, x)
+    P = np.array(P); top = P[:, 2] - J['neck'][2]; clear = .026 + .020 * step(.02, -.10, top); x = P[:, 0] - clear; x0 = o[0] - .124; k = step(0, .30, np.linspace(0, 1, 40)); x = np.minimum(x0 * (1 - k) + x * k, x)
     x = np.convolve(np.pad(x, 4, mode='edge'), np.ones(9) / 9, 'valid'); P[:, 0] = x; d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); return P, d
 
 
 def extra_bones(r, J):
-    """The braid hangs on the chest, not on the head: with the head up and the back down it would otherwise be driven through the jersey."""
+    """tail1 … tail4, children of the head; riderRig.updateTail swings them."""
     if not r.braid: return [], {}, {}
-    P, d = braid_path(r, J); n = [f'tail{i + 1}' for i in range(4)]; return n, {n[0]: 'chest', **{n[i]: n[i - 1] for i in range(1, 4)}}, {n[i]: np.array([np.interp(t, d, P[:, k]) for k in range(3)]) for i, t in enumerate(TAIL_AT)}
+    P, d = braid_path(r, J); n = [f'tail{i + 1}' for i in range(4)]; return n, {n[0]: 'head', **{n[i]: n[i - 1] for i in range(1, 4)}}, {n[i]: np.array([np.interp(t, d, P[:, k]) for k in range(3)]) for i, t in enumerate(TAIL_AT)}
 
 
 # ---- helmet and goggles from the shared kit ----------------------------------------------------------------------------------------
@@ -196,10 +196,10 @@ def head_parts(G, r, b, J, hc, add, Piece, one, ALL, nb):
     add(Piece('face', face, box_((-.12, -.10, -.14), (.13, .10, .12)), .0034, 1500, reach=.004, tone=1.0, cull=True, smart=70), face_c, one('head'))
     # hair below the edge of the helmet, combed down the nape
     def hair_v(P, fine=True):
-        Q = hd(P); d = ellipsoid(Q, (-.0145, 0, -.030), (.0960, .0795 * w, .0830)); d = smax(d, -(Q[:, 0] * -1 - .010 + .10 * np.maximum(-Q[:, 2] - .05, 0)), .008); zb = -.100 + .010 * np.cos(Q[:, 1] * 90); d = smax(d, zb - Q[:, 2], .010); a = np.arctan2(Q[:, 1], -Q[:, 0] - .0) * .09
-        d = d - .0016 * np.sin(a * 520 + 1.5 * np.sin(Q[:, 2] * 60)); return d - (.0007 * np.sin(a * 2600 + 5 * np.sin(Q[:, 2] * 70 + a * 60)) if fine else 0)
+        Q = hd(P); d = ellipsoid(Q, (-.0145, 0, -.030), (.0985, .0825 * w, .0850)); d = smax(d, -(Q[:, 0] * -1 - .010 + .10 * np.maximum(-Q[:, 2] - .05, 0)), .008); zb = -.100 + .010 * np.cos(Q[:, 1] * 90); d = smax(d, zb - Q[:, 2], .010); a = np.arctan2(Q[:, 1], -Q[:, 0] - .0) * .09
+        return d - ((.0010 * np.sin(a * 520 + 1.5 * np.sin(Q[:, 2] * 60)) + .0006 * np.sin(a * 2600 + 5 * np.sin(Q[:, 2] * 70 + a * 60))) if fine else 0)
     def hair_c(P, N, g): Q = hd(P); a = np.arctan2(Q[:, 1], -Q[:, 0]) * .09; q = np.sin(a * 2600 + 5 * np.sin(Q[:, 2] * 70 + a * 60)); return hair_colour(r, .55 * q + .3 * noise(P, 160, 6)), 0 * q, .62
-    add(Piece('hair', hair_v, box_((-.13, -.10, -.13), (.02, .10, .06)), .0032, 620, low=lambda P: hair_v(P, False), reach=.0035, cull=True, smart=70), hair_c, one('head'))
+    add(Piece('hair', hair_v, box_((-.13, -.10, -.13), (.02, .10, .06)), .0032, 700, low=lambda P: hair_v(P, False), reach=.0035, cull=True, smart=70), hair_c, one('head'))
     if beard:
         flow = lambda Q: (np.arctan2(Q[:, 1], Q[:, 0] + .02) * .10, Q[:, 2])
         def beard_v(P, fine=True):
@@ -241,7 +241,7 @@ def braid_part(r, J, b, add, Piece, ALL, nb):
     def col(P, N, g):
         D, U = near(P); k = np.argmin(D, 0); q = np.sin(fibre(P, k, U) / .00115); edge = np.sort(D, 0); gap = step(.0045, .0, edge[1] - edge[0]); tf = P[:, 2] < zb - .006; q = np.where(tf, np.sin(P[:, 1] * 1500 + 40 * P[:, 2]), q); c = hair_colour(r, .6 * q + .22 * noise(P, 140, 5), -.45 * np.where(tf, 0, gap)); e = np.abs((P - C[n_ - 1]) @ T[n_ - 1]) < .0066; c[e] = srgb(238, 104, 88); return c, 0 * q, np.where(e, .8, .52)
     def wts(P):
-        W = np.zeros((len(P), nb)); u = np.argmin(np.linalg.norm(P[:, None] - C[None], axis=2), 1); a = t[u]; hd_ = 1 - step(.0, .125, a); W[:, ALL.index('head')] = hd_; at = np.array(TAIL_AT); q = np.clip(np.interp(a, at, np.arange(4.)), 0, 3); i = np.minimum(q.astype(int), 2); f_ = step(0, 1, q - i)
+        W = np.zeros((len(P), nb)); u = np.argmin(np.linalg.norm(P[:, None] - C[None], axis=2), 1); a = t[u]; hd_ = 1 - step(.0, .070, a); W[:, ALL.index('head')] = hd_; at = np.array(TAIL_AT); q = np.clip(np.interp(a, at, np.arange(4.)), 0, 3); i = np.minimum(q.astype(int), 2); f_ = step(0, 1, q - i)
         for j in range(4): W[:, ALL.index(f'tail{j + 1}')] += (1 - hd_) * np.where(i == j, 1 - f_, np.where(i + 1 == j, f_, 0))
         return W
     add(Piece('braid', f, (C.min(0) - .035, C.max(0) + .035), .0026, 2300, low=lambda P: f(P, False), reach=.003, cull=True, smart=75, dens=1.1), col, wts)

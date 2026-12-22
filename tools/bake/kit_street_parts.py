@@ -455,6 +455,19 @@ def cabin(name, W, belt, roof, seats=(), wheel=None, far=(), tone='#23272b', sea
     far: windows of the far side (x0, x1); ends: x of the two ends of the cabin; lit: light inside (tram at night)."""
     E = np.array(eye, np.float32)
 
+    def ahead(P_, n):
+        d = P_ - np.array((-15.0, -5.0, 3.4), np.float32); d /= np.linalg.norm(d, axis=1, keepdims=True); m = len(P_); lk = Now.look; x1 = ends[1] if ends and ends[1] < 8 else belt * 0 + (max([s[0] for s in seats], default=0) + 0.9); at = lambda x: (P_[:, 1] + d[:, 1] * (x - P_[:, 0]) / d[:, 0], P_[:, 2] + d[:, 2] * (x - P_[:, 0]) / d[:, 0]); em = np.zeros((m, 3), np.float32)
+        y, z = at(x1); ts = (np.sign(d[:, 1]) * (W - 0.03) - P_[:, 1]) / np.where(np.abs(d[:, 1]) < 1e-3, 1e-3, d[:, 1]); zs = P_[:, 2] + d[:, 2] * ts; side = np.abs(y) > W - 0.03; zz = np.where(side, zs, z); xx = P_[:, 0] + d[:, 0] * ts; wins = np.zeros(m, bool)
+        for a, e in far: wins |= (xx > a) & (xx < e)
+        see = np.where(side, wins, np.abs(y) < W * 0.72) & (zz > belt + 0.04) & (zz < roof - 0.12); c = sc(mix(C(tone) * 0.8, C(tone) * 2.0, step(zz, belt - 0.5, roof)), 0.8 + 0.4 * n); c = np.where((zz > roof - 0.06)[:, None], C('#7f7a70') * 0.45, c)
+        if lk is not None: em = np.where(see[:, None], (lk.wall * (lk.mid * lk.power * 0.5 + lk.sun * 0.10) * 0.55 + lk.mid * lk.power * 0.18) * C(tint), em)
+        for sx, y0, y1, zt, _ in sorted(seats, key=lambda s: -s[0]):
+            y, z = at(sx); e = np.minimum(np.minimum(y - y0, y1 - y), zt - z - 0.6 * np.maximum(0, np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + 0.09)); k = e > 0; hr = (np.abs(y - (y0 + y1) / 2) < 0.12) & (z < zt + 0.17) & (z > zt + 0.03) & head; g = (0.45 + 0.75 * step(z, belt - 0.1, zt)) * (0.75 + 0.25 * step(e, 0.0, 0.05)); c = np.where((k | hr)[:, None], sc(np.broadcast_to(C(seat), (m, 3)), g), c); em = np.where((k | hr)[:, None], 0, em)
+        if wheel is not None: wx, wy, wz, wr = wheel; y, z = at(wx); rr = np.hypot(y - wy, (z - wz) / 0.8); k = (np.abs(rr - wr) < 0.020) | ((np.abs(z - wz) < 0.018) & (rr < wr)); c = np.where(k[:, None], C('#17181a'), c); em = np.where(k[:, None], 0, em)
+        y, z = at(P_[:, 0].max() + 0.18); k = z < belt + 0.05 + 0.03 * np.cos(y * 5); c = np.where(k[:, None], C('#2a2a2c'), c); em = np.where(k[:, None], 0, em)
+        if lit and night(): em = em * 0.3 + sc(np.broadcast_to(C('#ffcf8a') * lit, (m, 3)), 0.5 + 0.6 * step(zz, belt, roof)) * (c / (c.max() + 1e-3) * 0.7 + 0.3)
+        return c, em
+
     def f(q):
         d = q.P - E; d /= np.linalg.norm(d, axis=1, keepdims=True); n = q.fbm(2.2, 3, 0.6, 3); c = np.broadcast_to(C(tone), (q.n, 3)).astype(np.float32); em = np.zeros((q.n, 3), np.float32); lk = Now.look; side = C(tone)
         t = (W - 0.03 - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); X, Z = q.P[:, 0] + d[:, 0] * t, q.P[:, 2] + d[:, 2] * t; e0, e1 = ends or (-1e9, 1e9); out = (X < e0) | (X > e1); hole = np.zeros(q.n, bool)
@@ -465,6 +478,8 @@ def cabin(name, W, belt, roof, seats=(), wheel=None, far=(), tone='#23272b', sea
             sy = (y0 + y1) / 2; ts = (sy - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); x, z = q.P[:, 0] + d[:, 0] * ts, q.P[:, 2] + d[:, 2] * ts; u = x - sx - lean * (z - belt); th = 0.075 + 0.035 * step(z, zt, belt - 0.2); k = (np.abs(u) < th) & (z < zt - 0.8 * np.maximum(0, np.abs(u) - th + 0.05) ** 1.0) & (z < zt) & (ts > 0); hr = (np.abs(u) < 0.05) & (z < zt + 0.17) & (z > zt + 0.03) & head; lgt = 0.55 + 0.9 * step(u, th, -th) * 0.6 + 0.5 * step(z, belt, zt); sg = sc(np.broadcast_to(C(seat), (q.n, 3)), lgt * (0.55 + 0.45 * (sy < 0))); c = np.where((k | hr)[:, None], sg, c); em = np.where((k | hr)[:, None], 0, em)
         if wheel is not None: wx, wy, wz, wr = wheel; ts = (wy - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); x, z = q.P[:, 0] + d[:, 0] * ts - wx, q.P[:, 2] + d[:, 2] * ts - wz; rr = np.hypot((x - 0.45 * z) / 0.42, z); k = (np.abs(rr - wr) < 0.022); c = np.where(k[:, None], C('#17181a'), c); em = np.where(k[:, None], 0, em)
         if lit and night(): em = em * 0.3 + sc(np.broadcast_to(C('#ffcf8a') * lit, (q.n, 3)), (0.35 + 0.9 * step(Z, belt - 0.2, roof)) * (0.8 + 0.4 * n)) * (c / (c.max() + 1e-3) * 0.7 + 0.3)
+        k = np.nonzero(q.NG[:, 0] < -0.5)[0]                                     # windscreen: seen from behind the rider, along the street
+        if len(k): c[k], em[k] = ahead(q.P[k], n[k])
         dirt_ = step(q.uv[:, 1], 0.16, 0.0) * 0.5 + step(q.fbm(3, 4, 0.6, 9), 0.5, 0.75) * 0.25; c = mix(c, C('#9b8f7c') * 0.6, dirt_ * 0.35); return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.05, emit=em)
     return Mat(name, f, avg='#3a4249', rough=0.05, spec=0.6, coat=1.0)
 

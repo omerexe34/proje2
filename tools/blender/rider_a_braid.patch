@@ -1,0 +1,26 @@
+--- a/src/render/riderRig.js
++++ b/src/render/riderRig.js
+@@ -194,12 +194,15 @@
+       _b.copy(t.p).sub(t.o).multiplyScalar(0.985); t.o.copy(t.p); t.p.add(_b); t.p.y -= 9.8 * h * h; if (wind) t.p.addScaledVector(wind, h * h);
+     });
+     this.tailReady = true;
++    const bk = this.bones.chest && [this.bones.chest.localToWorld(new THREE.Vector3(0.02, 0.10, 0)), this.bones.spine1.getWorldPosition(new THREE.Vector3())];
+     const back = _c.set(-1, 0, 0).transformDirection(this.root.matrixWorld), hc = _d.setFromMatrixPosition(this.anchor.headCenter ? this.anchor.headCenter.matrixWorld : head.matrixWorld);
+     for (let k = 0; k < 4; k++) {
+       let prev = root;
+       T.forEach((t, i) => {
+         const L = R[this.tail[i].name].len; _b.copy(t.p).sub(prev); const d = _b.length() || 1e-6; t.p.copy(prev).addScaledVector(_b, L / d);
+         _e.copy(t.p).sub(hc); if (_e.lengthSq() < 0.0225) t.p.copy(hc).addScaledVector(_e.normalize(), 0.15);
++        // … and stays on top of the back
++        if (bk) { _e.copy(bk[1]).sub(bk[0]); const u = Math.min(1, Math.max(0, _q3v.copy(t.p).sub(bk[0]).dot(_e) / _e.lengthSq())); _e.multiplyScalar(u).add(bk[0]); _q3v.copy(t.p).sub(_e); const l = _q3v.length(), r = 0.165; if (l < r) t.p.copy(_e).addScaledVector(_q3v, r / (l || 1e-6)); }
+         prev = t.p;
+       });
+     }
+@@ -218,6 +221,7 @@
+   while (o && o !== root) { o.updateMatrix(); M.premultiply(o.matrix); o = o.parent; }
+   return M.invert();
+ }
++const _q3v = new THREE.Vector3();
+ const lerp = (a, b, t) => a + (b - a) * t;
+ const _e1 = new THREE.Euler();
+ // pitch: + = forward (clockwise seen from the camera), roll: + = towards the rider's right, yaw: + = to the rider's left

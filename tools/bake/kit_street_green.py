@@ -295,12 +295,18 @@ def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, g
     corner = {}                                                                # place in the picture of every corner of the baked cards
     for t in np.nonzero(bg >= 0)[0]:
         for j in range(3): u, v_ = d.uv[t, j]; corner[(bg[t], round(u % 2), round(float(v_), 3))] = d.at[t, j]
+
+    def place(q, u, v):
+        """Place of a card corner; cards of one group may be cut into different numbers of pieces."""
+        k = (q, u, round(v, 3))
+        if k not in corner: h = sorted(x[2] for x in corner if x[0] == q and x[1] == u); lo = max([x for x in h if x <= v] or h[:1]); hi = min([x for x in h if x >= v] or h[-1:]); t = (v - lo) / (hi - lo) if hi > lo else 0.0; corner[k] = corner[(q, u, lo)] * (1 - t) + corner[(q, u, hi)] * t
+        return corner[k]
     out = []; del rare
     for i, (b, m, ci) in enumerate(zip(plants, full, info)):
         w = np.nonzero((d.part == i) & (bg < 0))[0]; c = np.nonzero((ci >= 0) & keep[i][0][np.maximum(ci, 0)])[0]; at = np.zeros((len(c), 3, 2)); flip = np.random.default_rng(i + 3).random(len(b.cards)) < 0.5
         for a, t in enumerate(c):
             g = ci[t] + base[i]; q = rep[g]
-            for j in range(3): u, v_ = m.uv[t, j]; u = round(u % 2); u = 1 - u if flip[ci[t]] and q != g else u; at[a, j] = corner[(q, u, round(float(v_), 3))]
+            for j in range(3): u, v_ = m.uv[t, j]; u = round(u % 2); u = 1 - u if flip[ci[t]] and q != g else u; at[a, j] = place(q, u, float(v_))
         o = object.__new__(Mesh); o.__dict__.update(d.__dict__); o.V = m.V; o.tri = np.concatenate([d.tri[w] - sum(len(x.V) for x in full[:i]), m.tri[c]]); o.at = np.concatenate([d.at[w], at]); o.uvt = o.at / np.array([d.size[0], d.size[1]]); o.anim = m.anim; o.name = m.name; o.extras = m.extras; o.box = m.V.min(0), m.V.max(0); o.atlas = d.name; o.cut = True
         for q in ('uv', 'poly', 'mat', 'rnd', 'smooth', 'area', 'fn', 'w', 'cn', 'part', 'off', 'isl'):
             if hasattr(o, q): delattr(o, q)

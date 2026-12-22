@@ -23,8 +23,8 @@ export default function mardin() {
   zone('merdiven', () => { b.go(8, -7).stairs(20, { h: 0.16, w: 0.42 }).gearLine(5, { from: -7, step: 1.5, h: 1.0 }).go(6, -4).stairs(20, { h: 0.16, w: 0.42 }).go(12, -9).boost(5, 14).go(4, -8).kicker('stone_ramp', { top: K.mid, title: 'Taş Merdiven', points: 700 }).gearArc(6, { v: 12 }).hintAir('flipB').go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().go(16, -15).go(12, -6); });
   // over the arch: the lane dives under the bridge, the rider stays on top
   zone('kemer', () => {
-    b.checkpoint().go(10, -8).gearLine(5, { from: -8, step: 1.6, z: -1.2 }).go(8, -5).ledge(4.6).block('arch_bridge_10', { up: 4.6, top: [[0, 0], [10, 0]] }); b.gearLine(5, { from: -9, step: 1.8, h: 1.0 });
-    b.edge({ y: b.roof.y1, h: 4.4, gap: 7.5, title: 'Kemer Uçuşu', points: 800 }).gearArc(6, { v: 14, angle: -4 }).go(5, -10).go(20, -19).go(12, -7).checkpoint(); });
+    b.checkpoint().go(10, -8).gearLine(5, { from: -8, step: 1.6, z: -1.2 }).go(4, -5).go(4, -1).ledge(5.4).block('arch_bridge_10'); b.gearLine(5, { from: -9, step: 1.8, h: 1.0 });
+    b.edge({ y: b.roof.y1, h: 5.2, gap: 8, title: 'Kemer Uçuşu', points: 800 }).gearArc(6, { v: 14, angle: -4 }).go(5, -10).go(20, -19).go(12, -7).checkpoint(); });
   // garden lane: waves, jars, a short breather
   zone('bahce', () => { b.go(8, -9).rollers(3, { h: 0.45, len: 8, angle: -9 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(8, -8).smashable('jar', -4, 0, 3, 0.9, 0.8).go(8, -10).kicker('stone_ramp', { top: K.mid, title: 'Nar Bahçesi', points: 500 }).gearArc(5, { v: 12 }).go(7.5, -10).land().go(14, -13).go(10, -6); });
   // three more roofs in the last light, faster and higher

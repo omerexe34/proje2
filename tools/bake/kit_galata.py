@@ -270,12 +270,12 @@ def bulbs(b, p, q, n, k, sag=0.25, power=0.42, color=WARM, r=0.030, cable=True, 
         if i % every == every // 2: b.light(c[0], c[1], c[2] - 0.08, color, power * every, r)
 
 
-def lantern(b, x, y, z, k, s=1.0, power=1.1, hang=0.0):
+def lantern(b, x, y, z, k, s=1.0, power=1.1, hang=0.0, soft=0.07):
     """Iron lantern with six panes; hang: length of its chain."""
     if hang: b.tube([(x, y, z + 0.36 * s), (x, y, z + 0.36 * s + hang)], 0.006, k.iron, 3)
     b.lathe([(0.055 * s, 0.05 * s), (0.092 * s, 0.22 * s)], k.glow, 6, x, y, z); b.lathe([(0, 0), (0.07 * s, 0), (0.075 * s, 0.05 * s), (0.05 * s, 0.05 * s)], k.iron, 6, x, y, z); b.lathe([(0.10 * s, 0.215 * s), (0.105 * s, 0.24 * s), (0.04 * s, 0.31 * s), (0.018 * s, 0.33 * s), (0, 0.37 * s)], k.iron, 6, x, y, z)
     for i in range(6): a = math.radians(60 * i); b.tube([(x + 0.060 * s * math.cos(a), y + 0.060 * s * math.sin(a), z + 0.05 * s), (x + 0.097 * s * math.cos(a), y + 0.097 * s * math.sin(a), z + 0.22 * s)], 0.006 * s, k.iron, 3)
-    b.light(x, y, z + 0.14 * s, '#ffc583', power, 0.07 * s); glows(b, x, y, z + 0.14 * s, round(0.35 * s, 2), '#ffc583')
+    b.light(x, y, z + 0.14 * s, '#ffc583', power, soft * s); glows(b, x, y, z + 0.14 * s, round(0.35 * s, 2), '#ffc583')
 
 
 def chair(b, x, y, z, rot, m, seat=None, s=1.0):
@@ -421,10 +421,10 @@ def painted_wall(b, x0, x1, z0, z1, name, im, k, lamps=2, y=0.0, age=0.6, power=
 
 
 def arm_lamps(b, x0, x1, z, y, k, n=2, power=2.6):
-    for i in range(n): x = x0 + (x1 - x0) * (i + 0.5) / n; b.tube([(x, y, z), (x, y - 0.42, z + 0.16), (x, y - 0.60, z + 0.06)], 0.015, k.iron, 4); b.lathe([(0.11, -0.09), (0.045, 0.03), (0, 0.05)], k.iron, 8, x, y - 0.60, z + 0.05); b.lathe([(0, -0.10), (0.05, -0.06), (0, -0.02)], k.bulb, 6, x, y - 0.60, z + 0.04); b.light(x, y - 0.64, z - 0.10, '#ffd9a4', power, 0.06); glows(b, x, y - 0.60, z - 0.04, 0.24)
+    for i in range(n): x = x0 + (x1 - x0) * (i + 0.5) / n; b.tube([(x, y, z), (x, y - 0.42, z + 0.16), (x, y - 0.60, z + 0.06)], 0.015, k.iron, 4); b.lathe([(0.11, -0.09), (0.045, 0.03), (0, 0.05)], k.iron, 8, x, y - 0.60, z + 0.05); b.lathe([(0, -0.10), (0.05, -0.06), (0, -0.02)], k.bulb, 6, x, y - 0.60, z + 0.04); b.light(x, y - 0.66, z - 0.16, '#ffd9a4', power, 0.17); glows(b, x, y - 0.60, z - 0.04, 0.24)
 
 
-def wall_lantern(b, x, z, k, y=0.0, power=1.8): lantern(b, x, y - 0.36, z, k, 1.15, power, 0.10); b.tube([(x, y, z + 0.30), (x, y - 0.20, z + 0.58), (x, y - 0.38, z + 0.52)], 0.016, k.iron, 4); b.box(x - 0.05, x + 0.05, y - 0.02, y, z + 0.16, z + 0.44, k.iron, 'b')
+def wall_lantern(b, x, z, k, y=0.0, power=1.8): lantern(b, x, y - 0.36, z, k, 1.15, power, 0.10, 0.19); b.tube([(x, y, z + 0.30), (x, y - 0.20, z + 0.58), (x, y - 0.38, z + 0.52)], 0.016, k.iron, 4); b.box(x - 0.05, x + 0.05, y - 0.02, y, z + 0.16, z + 0.44, k.iron, 'b')
 
 
 def left_wall(b): return b.at(y=REAR, rot=-90)
@@ -1541,7 +1541,7 @@ def left_life(b, k, zs, lamp=5.4, grille=True, deep=KB.DEEP):
     for z in zs[1:-1]: b.box(0, deep + 0.05, -0.06, 0, z - 0.12, z + 0.05, k.trim, 'b')
     for z in (zs[-1] - 0.30, zs[-1] - 0.12): b.box(0, deep + 0.05, -0.10 if z < zs[-1] - 0.2 else -0.17, 0, z, z + 0.17, k.trim, 'b')
     if grille: b.box(1.35, 2.65, -0.05, 0.0, 1.45, 2.95, k.trim, 'b'); b.quad((1.47, -0.052, 1.57), (2.53, -0.052, 1.57), (2.53, -0.052, 2.83), (1.47, -0.052, 2.83), k.glass, 0.37); [b.box(x - 0.012, x + 0.012, -0.12, -0.10, 1.50, 2.90, k.iron, 'bu') for x in np.linspace(1.5, 2.5, 6)]; [b.box(1.42, 2.58, -0.115, -0.095, z, z + 0.03, k.iron, 'b') for z in (1.62, 2.20, 2.76)]
-    if lamp: wall_lantern(b, lamp, 2.75, k, power=2.6)
+    if lamp: wall_lantern(b, lamp, 2.75, k, power=2.0)
 
 
 def house_end(b, door, floors, share=(0.62, 0.48), kind='house', split=4.0):

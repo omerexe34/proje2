@@ -8,7 +8,7 @@ export const SURF = [
   { id: 'dirt', mu: 1.05, roll: 0.016, dust: 'dirt' }, { id: 'grass', mu: 0.85, roll: 0.034, dust: 'grass' }, { id: 'rock', mu: 1.05, roll: 0.017, dust: 'stone' },
   { id: 'wood', mu: 0.92, roll: 0.011, dust: 'none' }, { id: 'sand', mu: 0.74, roll: 0.036, dust: 'sand' }, { id: 'snow', mu: 0.56, roll: 0.026, dust: 'snow' },
   { id: 'ice', mu: 0.22, roll: 0.006, dust: 'ice' }, { id: 'cobble', mu: 0.92, roll: 0.017, dust: 'none' }, { id: 'metal', mu: 0.70, roll: 0.009, dust: 'spark' }, { id: 'tile', mu: 0.82, roll: 0.018, dust: 'tile' },
-  { id: 'asphalt', mu: 1.05, roll: 0.012, dust: 'none' }, { id: 'concrete', mu: 1.0, roll: 0.012, dust: 'none' }, { id: 'stone', mu: 0.98, roll: 0.014, dust: 'none' },
+  { id: 'asphalt', mu: 1.05, roll: 0.012, dust: 'none' }, { id: 'concrete', mu: 1.0, roll: 0.012, dust: 'none' }, { id: 'stone', mu: 0.98, roll: 0.014, dust: 'none' }, { id: 'water', mu: 0.5, roll: 0.2, dust: 'none' },
 ];
 export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 
@@ -43,7 +43,7 @@ export class Track {
     const W = this.width || LANE; let k = 0; for (const g of this._funnels()) { if (x < g.x0 - 13 || x > g.x1 + 7) continue; k = Math.max(k, x < g.x0 ? smooth01((x - g.x0 + 13) / 11) : x > g.x1 ? 1 - smooth01((x - g.x1) / 7) : 1); }
     out[0] = lerp(W[0], -NARROW, k); out[1] = lerp(W[1], NARROW, k); return out;
   }
-  _funnels() { return this._fu || (this._fu = [...this.features.filter((f) => f.lipX !== undefined && f.kind !== 'drop').map((f) => ({ x0: Math.min(f.x0 ?? f.lipX, f.lipX - 2.5), x1: f.lipX + 1.5 })), ...(this.objects || []).filter((o) => o.solid).map((o) => ({ x0: o.x - 6, x1: o.solid }))]); }
+  _funnels() { return this._fu || (this._fu = [...this.features.filter((f) => f.lipX !== undefined && f.kind !== 'drop').map((f) => ({ x0: Math.min(f.x0 ?? f.lipX, f.lipX - 2.5), x1: f.lipX + 1.5 })), ...(this.objects || []).filter((o) => o.ride).map((o) => ({ x0: o.ride[0] - (o.solid ? 6 : 2), x1: o.ride[1] }))]); }
   topBelow(x, y = Infinity) { let h = this.height(x); for (const d of this.decksAt(x)) { const v = this.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
   top(x) { return this.topBelow(x, Infinity); }
   slopeAngle(x, onTop = false) { const e = 0.45; if (!onTop) { const y = this._lastY; void y; } const a = onTop ? this.top(x - e) : this.surfaceNear(x - e), b = onTop ? this.top(x + e) : this.surfaceNear(x + e); return Math.atan2(b - a, 2 * e); }
@@ -124,9 +124,9 @@ export class TrackBuilder {
   // Puts a rideable model on the street. The bike rides on it, or below it when it arrives from below. `slope` tilts it with the street.
   // solid: a block that cannot be ridden through (container, garage): its front is a wall.
   ride(model, { dx = 0, dy = 0, y = null, z = 0, half = 1.2, slope = 0, top = null, surf = null, tint = null, solid = false } = {}) {
-    const { T, S } = this._top(model, top), X = this.x + dx, Y = y ?? this.groundAt(X) + dy, id = SURF_ID[surf || S] ?? SURF_ID.wood, n = T.length, x1 = X + T[n - 1][0]; this.objects.push({ model, x: X, y: Y, z, slope, tint, solid: solid ? x1 : 0 }); this.last = { x0: X + T[0][0], x1, y0: Y + T[0][1] + slope * T[0][0], y1: Y + T[n - 1][1] + slope * T[n - 1][0], angle: Math.atan2(T[n - 1][1] - T[n - 2][1] + slope * (T[n - 1][0] - T[n - 2][0]), T[n - 1][0] - T[n - 2][0]) / DEG };
+    const { T, S } = this._top(model, top), X = this.x + dx, Y = y ?? this.groundAt(X) + dy, id = SURF_ID[surf || S] ?? SURF_ID.wood, n = T.length, x1 = X + T[n - 1][0]; this.objects.push({ model, x: X, y: Y, z, slope, tint, solid: solid ? x1 : 0, ride: [X + T[0][0], x1] }); this.last = { x0: X + T[0][0], x1, y0: Y + T[0][1] + slope * T[0][0], y1: Y + T[n - 1][1] + slope * T[n - 1][0], angle: Math.atan2(T[n - 1][1] - T[n - 2][1] + slope * (T[n - 1][0] - T[n - 2][0]), T[n - 1][0] - T[n - 2][0]) / DEG };
     const at = (x) => { let k = 0; while (k < n - 2 && T[k + 1][0] < x) k++; const [ax, ay] = T[k], [bx, by] = T[k + 1]; return Y + lerp(ay, by, clamp((x - ax) / (bx - ax || 1), 0, 1)) + slope * x; };
-    if (solid) { this.solids.push({ x0: X + T[0][0], x1, at: (x) => at(x - X), surf: id }); return this; }
+    if (solid) { const flush = Math.abs(this.groundAt(X + T[0][0] - 0.12) - this.last.y0) < 0.35 ? 0.14 : 0; this.solids.push({ x0: X + T[0][0] - flush, x1, at: (x) => at(x - X), surf: id }); return this; }
     const i0 = Math.ceil((X + T[0][0]) / DX - 1e-6), i1 = Math.floor(x1 / DX + 1e-6), ys = []; for (let i = i0; i <= i1; i++) ys.push(at(i * DX - X)); if (ys.length < 2) throw new Error(model + ' is too short to ride on'); const d = { x0: i0 * DX, ys, surf: id, style: 'model', thick: 0.1, halfWidth: half, lipAngle: this.last.angle }; this.decks.push(d); this.lastDeck = d; return this;
   }
   // A take-off ramp that ends here: the street goes on below it. Whatever is built next is jumped over, until land() marks the spot to aim for.

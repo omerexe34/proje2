@@ -1138,7 +1138,7 @@ def quay(b, seed, holes, marks, drops, patch=()):
     ed = paint('l_edge', '#d9a521', .85, 131, 0, side='u', age=.7); b.quad((j, -.006, -.12), (6 - j, -.006, -.12), (6 - j, -.006, 0), (j, -.006, 0), ed, .5); b.quad((j, -.006, .003), (6 - j, -.006, .003), (6 - j, .13, .003), (j, .13, .003), ed, .5); b.quad((j, 0, -.12), (6 - j, 0, -.12), (6 - j, -.006, -.12), (j, -.006, -.12), ed)
     for x0, x1 in ((0, j), (6 - j, 6)): b.quad((x0, y + .05, -3.5), (x1, y + .05, -3.5), (x1, y + .05, -.02), (x0, y + .05, -.02), M.dark); b.quad((x0, .0, -.02), (x1, 0, -.02), (x1, 1.0, -.02), (x0, 1.0, -.02), M.dark)
     for x, f in ((j, True), (6 - j, False)): b.face([(x, y, -3.5), (x, y + .05, -3.5), (x, y + .05, zc), (x, y, zc)], wall, None, .5, flip=f); b.face([(x, 0, zc), (x, .1, zc), (x, .1, 0), (x, 0, 0)], cap, None, .5, flip=f)
-    b.quad((j, 1.0, -3.5), (j, y + .05, -3.5), (j, y + .05, -.02), (j, 1.0, -.02), wall, .5)                                                # left end, seen where a row of segments begins
+    b.quad((j, 1.0, -3.5), (j, .099, -3.5), (j, .099, -.004), (j, 1.0, -.004), wall, .5)                                                # left end, seen where a row of segments begins
     b.extras.update(kind='quay', water=-3.0); return wall
 
 
@@ -1464,7 +1464,7 @@ def office():
     holes.append(H.door(b, 4.0, .18, 1.3, 2.55, 0, k, leaves=2, steps=1, lamp=False)); xs = (.75, 2.45, 6.1, 7.75); [holes.append(H.sash_window(b, x, 1.0, .95, 1.6, 0, k, hood='cornice', shutters=bl if i in (0, 3) else None, grille=i in (1, 2))) for i, x in enumerate(xs)]
     for i, x in enumerate((.75, 2.45, 4.17, 6.1, 7.75)): holes.append(H.sash_window(b, x, z1 + .85, .95, 1.6, 0, k, hood='cornice', shutters=bl, open_=(.1, .5, 0, .2, .7)[i], flowers=i in (1, 3)))
     b.wall(0, W, .62, h, 0, holes, k.wall, .16, k.plain); b.wall(0, W, 0, .62, 0, [q for q in holes[:1]], k.wall, .16, k.plain); b.quad((-.02, -.05, -4), (W + .02, -.05, -4), (W + .02, -.05, 0), (-.02, -.05, 0), k.stone, .5); [b.box(x0, x1, -.05, .02, 0, .62, k.stone, 'b') for x0, x1 in ((-.02, 3.86), (5.44, W + .02))]; b.cornice(0, 3.86, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim); b.cornice(5.44, W, 0, .62, [(.05, 0), (.07, .02), (.07, .05), (0, .09)], k.trim)
-    with b.at(0, D, 0, rot=-90): sh = [H.sash_window(b, 4.6, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, over(k.wall, 'of_side', [(rose(), 'l', -6.62, -3.22, .74, 3.44)], seed=345), .16, k.plain); b.quad((0, 0, -4), (D, 0, -4), (D, 0, 0), (0, 0, 0), k.stone, .5); H.ac_unit(b, 3.0, 0, z1 + .9, k)
+    with b.at(0, D, 0, rot=-90): sh = [H.sash_window(b, 4.6, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.6, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, over(k.wall, 'of_side', [(rose(), 'l', -6.62, -3.22, .74, 3.44)], seed=345), .16, k.plain); b.quad((0, -.02, -4), (D + .05, -.02, -4), (D + .05, -.02, 0), (0, -.02, 0), k.stone, .5); H.ac_unit(b, 3.0, 0, z1 + .9, k)
     with b.at(0, D, 0, rot=-90):
         b.cornice(0, D, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim, False, False); b.cornice(0, D, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim, False, False); b.cornice(0, D, 0, .53, [(.03, 0), (.05, .02), (.05, .06), (0, .09)], k.trim, False, False); b.box(0, D, -.03, 0, 0, .53, k.stone, 'b')
         downpipe(b, 6.35, 0, h - .55, .1, M.white, .05); b.tube([(4.25, -.02, .7), (4.25, -.02, 3.3)], .018, M.gal, 5); b.box(4.08, 4.42, -.14, 0, 1.25, 1.75, M.grey, 'b'); lampion(b, 5.05, -.02, 3.12, .6)
@@ -1509,7 +1509,7 @@ def lighthouse():
     with b.at(0, -1.36, .85): hl = H.door(b, -.42, 0, .84, 1.80, -.10, k, arch=.30, leaves=1, steps=0, lamp=False, depth=.10); b.wall(-.64, .64, 0, 2.08, -.10, [hl], pl, .10); b.box(-.64, .64, -.10, .45, 0, 2.08, pl, 'bfu'); b.bevbox(-.72, .72, -.18, .45, 2.08, 2.18, st, .02, 'b')
     for z, y in ((3.2, -1.165), (5.55, -.985)): b.bevbox(-.24, .24, y - .06, y + .1, z - .06, z, st, .01); b.box(-.22, .22, y - .03, y + .1, z, z + .62, k.trim, 'bu'); b.quad((-.16, y - .034, z + .05), (.16, y - .034, z + .05), (.16, y - .034, z + .56), (-.16, y - .034, z + .56), cabglass()); b.box(-.012, .012, y - .045, y - .03, z + .05, z + .56, k.trim, 'btu')
     for i in range(3): b.bevbox(-.70, .70, -1.75 - .30 * (3 - i), -1.70, -.02 + i * .285, .285 + i * .285, st, .015, 'b')
-    lifebuoy(b, 1.02, -.92, 2.0, .27, 42); lampion(b, 0, -1.43, 3.0, .35); H.cables(b, .3, .34, -1.1, 6.3, k, 1, 1); b.extras.update(kind='prop', lamp=[[0, 0, 7.9]]); return b
+    lifebuoy(b, 1.02, -.92, 2.0, .27, 42); lampion(b, 0, -1.43, 3.0, .35); b.extras.update(kind='prop', lamp=[[0, 0, 7.9]]); return b
 
 
 def silowall(name, r, seed, marks=(), pitch=.16, x0=0.0, y0=0.0, color='#9da4a6'):
@@ -2258,7 +2258,7 @@ def slim(ms):
 
 def main():
     """kit_liman.py [models …] [--draft] [--parts DIR]: bakes the named sets again (all without names), takes the others from DIR, writes the GLB."""
-    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--parts'); a.add_argument('--only', action='store_true', help='bake into DIR, write no GLB'); a.add_argument('--join', action='store_true', help='bake nothing, only write the GLB from DIR'); a.add_argument('--quality', type=int, default=86); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_liman.glb')); q = a.parse_args(); look = Look('liman'); done = {}
+    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--parts'); a.add_argument('--only', action='store_true', help='bake into DIR, write no GLB'); a.add_argument('--join', action='store_true', help='bake nothing, only write the GLB from DIR'); a.add_argument('--quality', type=int, default=72); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_liman.glb')); q = a.parse_args(); look = Look('liman'); done = {}
     if q.parts: os.makedirs(q.parts, exist_ok=True)
     for names, w, h, opt in SETS:
         f = q.parts and os.path.join(q.parts, names[0] + ('_draft' if q.draft else '') + '.pickle'); new = not q.join and (not q.names or bool(set(q.names) & set(names)))

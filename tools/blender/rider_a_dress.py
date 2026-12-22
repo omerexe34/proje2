@@ -11,6 +11,8 @@ from rider_a_garment import leg_s, arm_s
 from rider_a_cloth import Drape
 from rider_a_mesh import quad_normals
 
+# a big belly and the lap would pinch the cloth between them, so a heavy rider's shirt hangs from an almost upright body
+UPRIGHT = {**STANCE_TOP, 'hips': tuple(.25 * a for a in ATTACK['hips']), 'thigh': tuple(.12 * a for a in ATTACK['thigh']), 'shin': tuple(.4 * a for a in ATTACK['shin'])}
 SOLVE = dict(g=(0, 0, -2), dt=1 / 1500, damp=.03, stretch=2e-7, shear=2e-6, bend=5e-6)
 
 

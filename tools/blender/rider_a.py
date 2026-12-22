@@ -48,7 +48,7 @@ def trousers():
 
 def top():
     import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', DR.top(b, F, tp, Wj, get('trousers'), Wt, log=log))
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', DR.top(b, F, tp, Wj, get('trousers'), Wt, bends=(DR.UPRIGHT if R_.fat else STANCE_TOP,), log=log))
 
 
 def fine_rest(which):
@@ -137,7 +137,7 @@ def bake_top():
 
 def layers(part, g, o):
     """Rolled cuffs and a turned-down collar: rows of the garment itself, laid over it once more a little further out. They share its texture, weights and draw call."""
-    p = get(part); m = g.m; n = len(m.V); q = p['prims'][0]; live = np.where(~p['gone'])[0]; Q = m.Q[live]; i, k, j, kind = (m.key(a) for a in ('i', 'k', 'j', 'kind')); todo = []
+    p = get(part); p['lossy'] = o.get('lossy', False); m = g.m; n = len(m.V); q = p['prims'][0]; live = np.where(~p['gone'])[0]; Q = m.Q[live]; i, k, j, kind = (m.key(a) for a in ('i', 'k', 'j', 'kind')); todo = []
     if o.get('roll'): K = int(np.nanmax(k)); r = o['roll']; todo.append((np.nan_to_num(k, nan=-1) - (K - len(r) + 1), np.array(r), np.zeros(len(r)), None))
     if o.get('flap'): t = g.rows[2]; r = o['flap']; todo.append((np.where((kind == 0) | (kind == 3), np.nan_to_num(i, nan=-1), -1) - (t - len(r) + 2), np.array(r), np.array(o['flap_up']), np.nan_to_num(j) < 2))
     for row, off, up, skip in todo:
@@ -162,7 +162,7 @@ def bake_trousers():
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
     def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; import rider_a_kit2 as K2; return getattr(K2, R_.bottom['kind'])(c) if hasattr(K2, R_.bottom['kind']) else K.race_pants(c)
     def cover(X, W, b, J):
-        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: .032 - .020 * step(.015, .080, P[:, 0]), log=log)
+        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .016) - (.020 if not R_.fat else .006) * step(.015, .080, P[:, 0]), log=log)
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 
 
@@ -287,7 +287,7 @@ def export(path=OUT):
         pr = []
         for q in p['prims']:
             q = dict(q); im = q.get('img') or p.get('img') or {}
-            if q['mat'] not in mats: o = q.get('opt') or p.get('opt') or {}; mats[q['mat']] = g.material(q['mat'], mask=(im['mask'], dict(lossless=True) if q['mat'].startswith('PAINT') else dict(quality=88)) if im.get('mask') is not None else None, normal=(im['normal'], dict(quality=p.get('nq', 84 if WHO == 'kaan' else 74))) if im.get('normal') is not None else None, orm=(im['orm'], dict(quality=80)) if im.get('orm') is not None else None, **{**dict(rough=1.0, metal=1.0 if 'orm' in im else 0.0), **o})
+            if q['mat'] not in mats: o = q.get('opt') or p.get('opt') or {}; mats[q['mat']] = g.material(q['mat'], mask=(im['mask'], dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88)) if im.get('mask') is not None else None, normal=(im['normal'], dict(quality=p.get('nq', 84 if WHO == 'kaan' else 74))) if im.get('normal') is not None else None, orm=(im['orm'], dict(quality=80)) if im.get('orm') is not None else None, **{**dict(rough=1.0, metal=1.0 if 'orm' in im else 0.0), **o})
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
