@@ -181,6 +181,8 @@ class Figure3(Person):
             if not hasattr(p, 'BW'): p.BW = s.body_w(p); p.tree = cKDTree(p.V)
             W_ = near_w(p.tree, p.BW, Q['P']); b = s.bellyw(Q['P']) * (1 - Q['on'] * (p.kind == 'top')); i = r.ix
             for n in ('hips', 'spine1', 'spine2'): c = W_[:, i[n]] * b; W_[:, i[n]] -= c; W_[:, i['belly']] += c
+            if p.kind == 'legs': s.legs_w = cKDTree(P), W_
+            elif hasattr(s, 'legs_w'): t = (step(.03, -.07, (Q['P'][:, 2] - s.hz) / s.k) * (1 - Q['on']))[:, None]; W_ = W_ * (1 - t) + near_w(s.legs_w[0], s.legs_w[1], P) * t                 # a hem over the hips goes with the trousers below it
             if p.kind == 'legs':
                 for S in 'LR': r.shift(W_, 'shin' + S, 'flap' + S, .85 * step(.35, .95, (Q['s'] - s.fig.l['th']) / s.fig.l['sh']))
             return s.more_w(name, part, W_)
@@ -298,22 +300,25 @@ class Aunt(Head):
     """Teyze: round cheeks, warm eyes a little larger than life."""
     def almond(h, P): c = AR((0, .0325, .1205)); q = h.fold(P); return Head.almond(h, (q - c) / 1.22 + c) * 1.22
     def _moust(h, P, d): L = h.fold(P); d = smin(d, ellipsoid(L, (.076, .000, .010), (.030, .030, .018)), .02); return smin(d, ellipsoid(L, (.0620, .0430, .0640), (.0260, .0200, .0240)), .018)
+    def hat_colour(h, P):
+        P = AR(P); a, *pal = (lin(q) for q in h.f.hatc); az = np.arctan2(P[:, 1], P[:, 0]); n = fbm(P, 40, 3, .6, 2); u = np.stack([az * .088, P[:, 2] + .5], 1).astype(F32); f1, _, r, c1 = cells(u, .046, .70, 11); f2, _, r2, _ = cells(u + .011, .021, .8, 12); c = np.tile(a, (len(P), 1)) * (.88 + .22 * n)[:, None]; pal = np.array(pal); q = pal[(r * len(pal) * .999).astype(int)]; an = np.arctan2(u[:, 1] - c1[:, 1], u[:, 0] - c1[:, 0])
+        c = mixc(c, lin('#4f7f4c'), 1. * (f1 < .0175) * (np.cos(3 * an + r * 6) > .80)); pet = .0112 + .0026 * np.cos(5 * an + r * 9); c = np.where((f1 < pet)[:, None], q, c); c = np.where(((f1 < .0066) & (f1 > .0050))[:, None], q * .5, c); c = np.where((f1 < .0040)[:, None], lin('#e7c14c'), c); c = np.where(((f2 < .0036) & (f1 > .0185))[:, None], pal[(r2 * len(pal) * .999).astype(int)], c); return np.clip(c, .003, .85), n * .0008, np.full(len(P), .85, F32)
     def skin_colour(h, P, N=None): c, r, ro, em = Head.skin_colour(h, P, N); P = AR(P); y = np.abs(P[:, 1]); b = np.exp(-((y - .046) / .017) ** 2 - ((P[:, 2] - .076) / .015) ** 2) * (P[:, 0] > .02); return mixc(c, c * AR((1.12, .66, .62)), .75 * b), r, ro, 0 * em
 
 
-def shalvar(hz, k, color='#54264c', petals='#e58aa0', heart='#f3d27a', leaf='#6f9a6a'):
+def shalvar(hz, k, color='#27365f', petals='#e58aa0', heart='#f3d27a', leaf='#6f9a6a'):
     """Printed cotton for wide baggy trousers: roses, small blossoms and leaves on a dark ground."""
     A, B, Cc, D = (lin(q) for q in (color, petals, heart, leaf))
     def f(Q, X, N):
         q = W.Cut(Q, hz, k); lg = step(-.02, -.10, q.z); u = np.where(lg > .5, np.arctan2(np.abs(q.y) - .10, q.x + .004) * .125 + .4 * np.sign(q.y), q.az * .19); P = np.stack([u, q.z, 0 * u], 1).astype(F32); g = fbm(q.P, 90, 2, .5, 3); big = fbm(q.P, 9, 3, .55, 5); c = np.tile(A, (q.n, 1)); w = P + AR([[.5, .5, 0]]) + (.010 * (fbm(P, 70, 2, .5, 8) - .5))[:, None] * AR([[1, 1, 0]])
-        f3, _, _, _ = cells(w + AR([[.3, .1, 0]]), 1 / .040, .8, 9); f1, _, _, _ = cells(w, 1 / .088, .75, 5); f3, f1 = f3 * .040, f1 * .088; c = mixc(c, D, 1. * (f1 < .034) * (f1 > .021) * (big > .46)); c = mixc(c, B * .85, 1. * (f3 < .0068) * (f1 > .036)); c = mixc(c, Cc, 1. * (f3 < .0026) * (f1 > .036)); pet = .0185 + .0045 * np.cos(5 * np.arctan2((w[:, 1] / .088) % 1 - .5, (w[:, 0] / .088) % 1 - .5)); c = mixc(c, B, 1. * (f1 < pet)); c = mixc(c, B * .62, 1. * (f1 < .0125) * (f1 > .0095)); c = mixc(c, Cc, 1. * (f1 < .0062)); return W.finish(q, c, 0, .82, .16)
+        f3, _, _, _ = cells((w + AR([[.3, .1, 0]]))[:, :2], .040, .8, 9); f1, _, _, cc = cells(w[:, :2], .088, .70, 5); c = mixc(c, D, 1. * (f1 < .034) * (f1 > .021) * (big > .46)); c = mixc(c, B * .85, 1. * (f3 < .0068) * (f1 > .036)); c = mixc(c, Cc, 1. * (f3 < .0026) * (f1 > .036)); pet = .0185 + .0045 * np.cos(5 * np.arctan2(w[:, 1] - cc[:, 1], w[:, 0] - cc[:, 0])); c = mixc(c, B, 1. * (f1 < pet)); c = mixc(c, B * .62, 1. * (f1 < .0125) * (f1 > .0095)); c = mixc(c, Cc, 1. * (f1 < .0062)); return W.finish(q, c, 0, .82, .16)
     return f
 setattr(W, 'shalvar', shalvar)
 TEYZE = dict(build=Build(height=1.58, **{**CA.WOMAN, 'waist': 1.16, 'chest': 1.10, 'hip': 1.22, 'neck': 1.0, 'limb': 1.08, 'hand': 1.12, 'bust': 1.05}, fat=.75, stoop=4), short=(.88, -.055),
-             face=Face(woman=1, age=.55, skin='#d6a07e', hair='#8a8078', style='none', hat='scarf', hatc=('#1f6f78', '#e2566b', '#f4ead0'), full=1.4, nose=1.12, open=.45, smile=.7, seed=9, size=1.32), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#d8cdb8', '#c98a8a'), slipper=('#b8324e', '#7c1f35', '#e79aa8'),
-             wear=[dict(kind='trousers', cut=dict(ease=.040, leg=((0, .158), (.5, .172), (1, .165), (1.5, .150), (1.88, .080), (2, .070)), cuff=1.90, waist=.13), col=('shalvar', {}), tris=1500, long=1.08, around=1.06, soft=4e-6, pins='waist', dens=.95),
-                   dict(kind='top', cut=dict(ease=.020, hem_=-.05, cuff=.40, sleeve=((0, .075), (1, .066), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .150, .140, .190), (.1, .165, .132, .182), (.3, .165, .124, .172), (.45, .115, .108, .155)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.05, end=.12)), tris=260, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
-                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.80, sleeve=((0, .092), (1, .080), (1.6, .072), (2, .055)), neck=(.530, .26, .088, .084), body=[(-.2, .175, .165, .222), (0, .190, .155, .212), (.1, .195, .145, .205), (.3, .180, .134, .188), (.45, .125, .118, .165)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('knit', dict(color='#8a5a9a', kind='cable', open_=True, hem=-.170, end=.50)), tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
+             face=Face(woman=1, age=.55, skin='#d6a07e', hair='#8a8078', style='none', hat='scarf', hatc=('#ddd0b6', '#c8344c', '#2f7f86', '#d9822f'), full=1.4, nose=1.12, open=.45, smile=.7, seed=9, size=1.32), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#d8cdb8', '#c98a8a'), slipper=('#2a9a94', '#17615f', '#8fd0c4'),
+             wear=[dict(kind='trousers', cut=dict(ease=.040, leg=((0, .158), (.5, .172), (1, .165), (1.5, .150), (1.88, .080), (2, .070)), cuff=1.90, waist=.13), col=('shalvar', {}), tris=1500, floor=.38, long=1.08, around=1.06, soft=4e-6, pins='waist', dens=.95),
+                   dict(kind='top', cut=dict(ease=.026, hem_=-.07, cuff=.40, sleeve=((0, .075), (1, .066), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .150, .140, .190), (.1, .158, .132, .182), (.3, .152, .118, .160), (.45, .103, .100, .142)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.05, end=.12)), tris=260, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
+                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.80, sleeve=((0, .092), (1, .080), (1.6, .072), (2, .055)), neck=(.530, .26, .088, .084), body=[(-.2, .175, .165, .222), (0, .190, .155, .212), (.1, .195, .145, .205), (.3, .180, .134, .188), (.45, .125, .118, .165)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('knit', dict(color='#a03c50', kind='cable', open_=True, hem=-.170, end=.50)), tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
              tris=dict(head=1250, hat=900, hand=460, leg=230, slipper=330))
 
 

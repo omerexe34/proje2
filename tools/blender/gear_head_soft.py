@@ -175,14 +175,14 @@ def g_kalkan():
 GOG = dict(goggles_yaris=g_yaris, goggles_retro=g_retro, goggles_hafif=g_hafif, glasses_kalkan=g_kalkan)
 
 # ================================================================================================================== straps
-STRAP_W = dict(helmet_yaris=38.0)
-STRAP_Y = dict(helmet_yaris=[(150, -4), (190, -3), (300, 10), (365, 22), (408, 24)], helmet_retro=[(150, 0), (408, 2)], helmet_hafif=[(150, 0), (280, 3), (408, 4)], helmet_karbon=[(150, 0), (408, 0)],
-               helmet_enduro=[(150, 3), (175, 9), (200, 15), (250, 21), (310, 17), (408, 6)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
+STRAP_W = dict(helmet_yaris=38.0, helmet_karbon=38.0, helmet_hafif=38.0, helmet_enduro=38.0, helmet_retro=42.0)
+STRAP_Y = dict(helmet_yaris=[(150, -4), (190, -3), (300, 10), (365, 22), (408, 24)], helmet_retro=[(150, -4), (290, 6), (408, 14)], helmet_hafif=[(150, -4), (190, -3), (300, 9), (365, 20), (408, 22)], helmet_karbon=[(150, -4), (190, -3), (300, 13), (365, 28), (408, 31)],
+               helmet_enduro=[(150, -2), (190, 0), (300, 16), (365, 31), (408, 33)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
 
 
 def strap(h, name, w=45.0, t=1.8):
     """Elastic band from the outrigger around the shell (right half, mirrored into the second strip of the atlas)."""
-    B, R = h.B, h.R; path = np.array(STRAP_Y[name], float); full = name not in ('helmet_enduro', 'helmet_pist'); vs = np.array([-.5, 0, .5]) * w; c_ = len(vs); yf = lambda s: interp(s, path[:, 0], path[:, 1]) if len(path) > 2 else np.interp(s, path[:, 0], path[:, 1]); rows = []
+    B, R = h.B, h.R; path = np.array(STRAP_Y[name], float); full = name != 'helmet_pist'; vs = np.array([-.5, 0, .5]) * w; c_ = len(vs); yf = lambda s: interp(s, path[:, 0], path[:, 1]) if len(path) > 2 else np.interp(s, path[:, 0], path[:, 1]); rows = []
 
     def on(s, off):
         q = B.cyl([(s, yf(s) + v) for v in vs]); hh = np.maximum(0, -R.height(q)); X = B.P(q) + B.N(q) * (off + hh)[:, None]

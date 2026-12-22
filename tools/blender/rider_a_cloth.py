@@ -60,8 +60,8 @@ class Drape:
 
 def fit(f, m, x, reg=0.02, smooth=6.0):
     """Best low-poly vertices: least squares fit of the bilinear coarse surface to the fine positions x. `smooth` damps what the coarse mesh is too coarse to
-    follow (such folds would only show as stairs; the normal map carries them)."""
+    follow (such folds would only show as stairs; the normal map carries them); a number, or one per vertex."""
     from scipy.sparse.linalg import splu
     n = len(m.V); B = f.B; Q = m.Q; E = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)]); U, c = np.unique(np.sort(E, 1), axis=0, return_counts=True); bd = np.zeros(n, bool); bd[U[c == 1].ravel()] = True; keep = (bd[U[:, 0]] == bd[U[:, 1]]) & ((c == 1) | ~bd[U[:, 0]]); r, s_ = U.T
     i = np.concatenate([r[~bd[r]], s_[~bd[s_]], r[keep & bd[r]], s_[keep & bd[s_]]]); j = np.concatenate([s_[~bd[r]], r[~bd[s_]], s_[keep & bd[r]], r[keep & bd[s_]]]); A = sparse.coo_matrix((np.ones(len(i)), (i, j)), (n, n)).tocsr(); L = sparse.identity(n) - sparse.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
-    return splu((B.T @ B + reg * sparse.identity(n) + smooth * (L.T @ L)).tocsc()).solve(B.T @ x + reg * x[:n])
+    return splu((B.T @ B + reg * sparse.identity(n) + L.T @ sparse.diags(np.broadcast_to(np.asarray(smooth, float), n)) @ L).tocsc()).solve(B.T @ x + reg * x[:n])

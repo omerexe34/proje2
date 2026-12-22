@@ -58,13 +58,13 @@ def deck(b, L, m, coping, lead=None, h=.095, out=.06, stone=(.8, 1.25), joint=.0
     for sg in (-1, 1):
         x = -.04
         while x < L + .035:
-            n = stone[0] + (stone[1] - stone[0]) * r.random(); n = L + .04 - x if L + .04 - x - n < .5 else n; y0, y1 = sorted((sg * (KERB + .02 + .012 * r.random()), sg * (Y1 + out + .010 * r.random()))); hh = h + .012 * r.random(); rbox(b, x + joint / 2, x + n - joint / 2, y0, y1, -.10, hh, coping, .020, '', 'x'); x += n
+            n = stone[0] + (stone[1] - stone[0]) * r.random(); n = L + .04 - x if L + .04 - x - n < .5 else n; y0, y1 = sorted((sg * (KERB + .02 + .012 * r.random()), sg * (Y1 + out + .010 * r.random()))); hh = h + .012 * r.random(); rbox(b, x + joint / 2, x + n - joint / 2, y0, y1, -.10, hh, coping, .020, 'u', 'x'); x += n
     for x0, x1 in ((-out, .24), (L - .24, L + out)):                                # worn sill stones that carry the edge at both ends, flush with the deck
         y = -KERB
         while y < KERB - .01: n = .72 + .3 * r.random(); n = KERB - y if KERB - y - n < .45 else n; rbox(b, x0, x1, y + .004, y + n - .004, -.12, .002, coping, .014, 'b', 'y'); y += n
 
 
-def finish(b, L, surf): b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.extras = dict(kind='roof', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=KERB, body=7.0); return b
+def finish(b, L, surf): b.v = [(x, y, min(z, .115)) if y > -1.32 else (x, y, z) for x, y, z in b.v]; b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.mats = [KB.as_(m, f'{m.name}_{int(L)}') if m.name.startswith('sr_') else m for m in b.mats]; b.extras = dict(kind='roof', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=KERB, body=7.0); return b
 
 
 def shell(b, L, m, holes=(), sides=(), reveal=None, depth=.16, rough=None):
@@ -83,7 +83,7 @@ def tank(b, x, k, m, s=1.0):
     y = -Y1 - .46 * s
     for u in (-.40, .40): b.box(x + u - .02, x + u + .02, y - .36, -Y1, -.06, -.02, k.iron); b.tube([(x + u, -Y1, -.62), (x + u, y - .30, -.05)], .018, k.iron, 4)
     b.box(x - .48, x + .48, y - .38, y + .38, -.02, .015, k.iron)
-    with b.at(x=x, y=y, z=.015): b.lathe([(.42 * s, 0), (.425 * s, .22), (.405 * s, .25), (.425 * s, .28), (.425 * s, .55), (.38 * s, .64), (.17 * s, .70), (.16 * s, .75), (0, .76)], m, 16)
+    with b.at(x=x, y=y, z=.015): b.lathe([(.42 * s, 0), (.425 * s, .22), (.405 * s, .25), (.425 * s, .28), (.425 * s, .55), (.38 * s, .64), (.17 * s, .70), (.16 * s, .75), (0, .76)], m, 13)
     b.tube([(x + .30, y + .30, .08), (x + .52, y + .40, .08), (x + .52, -Y1 - .03, .02), (x + .52, -Y1 - .03, -.9)], .016, k.zinc, 5)
 
 
@@ -91,7 +91,7 @@ def dish(b, x, k, rot=150, s=1.0, z=-.2):
     """Satellite dish on an arm at the far wall; its hollow side looks to the start of the roof."""
     b.tube([(x, -Y1, z), (x, -Y1 - .26, z), (x, -Y1 - .26, z + .55)], .022, k.zinc, 6); b.box(x - .07, x + .07, -Y1 - .02, -Y1, z - .09, z + .09, k.zinc)
     with b.at(x=x, y=-Y1 - .26, z=z + .62, rot=rot, scale=s):
-        with b.at(rx=66): b.lathe([(0, -.014), (.16, .008), (.295, .058), (.39, .118), (.39, .128), (.38, .128), (.29, .072), (.16, .022), (0, 0)], k.white, 18); b.tube([(0, -.36, .11), (0, -.04, .42)], .011, k.grey, 4); b.lathe([(0, 0), (.036, 0), (.040, .08), (0, .09)], k.grey, 8, 0, -.03, .38)
+        with b.at(rx=66): b.lathe([(0, -.014), (.16, .008), (.295, .058), (.39, .118), (.39, .128), (.38, .128), (.29, .072), (.16, .022), (0, 0)], k.white, 14); b.tube([(0, -.36, .11), (0, -.04, .42)], .011, k.grey, 4); b.lathe([(0, 0), (.036, 0), (.040, .08), (0, .09)], k.grey, 8, 0, -.03, .38)
 
 
 def washing(b, x0, x1, k, seed, z=1.05, out=.40, cloths=None):
@@ -233,7 +233,7 @@ def seams(name, seed=0, pitch=.52):
 
     def f(q):
         s = seed * 29 + 5; big = q.fbm(.6, 4, .6, s); n = q.fbm(4.2, 5, .62, s + 1); fine = q.fbm(52, 3, .6, s + 2); j = np.floor(q.y / 1.02 + 7.5); a = q.x / pitch + rand(j, seed=s) * .0; i = np.floor(a); r = rand(i, j, seed=s + 3); fx = (a - i) * pitch; c = sc(mix(A, B_, .25 + .5 * r + .4 * (big - .5)), (.80 + .36 * n) * (.94 + .12 * fine)); d = np.minimum(fx, pitch - fx); sm = step(d, .016, .010); fy = np.abs((q.y / 1.02 + 7.5) % 1 - .5) * 1.02; lap = step(.51 - fy, .008, .003); c = sc(c, 1 + .20 * sm - .45 * step(np.abs(d - .020), .006, .002) - .35 * lap)
-        t = .55 * n + .25 * q.fbm((.8, 7, 7), 4, .62, s + 4) + .20 * r + .12 * step(d, .05, .0); k = step(t, .60, .68); rc = sc(mix(C('#5a3220'), C('#9c5c34'), fine), .7 + .6 * n); c = mix(c, c * C('#c79a72'), step(t, .52, .62) * .5); c = mix(c, rc, k * .85); r5 = rand(np.floor(q.x / 1.3), j, seed=s + 5); px, py = (q.x / 1.3) % 1, (q.y / 1.02 + 7.5) % 1; pt = (r5 > .72) * step(np.minimum(np.minimum(px, 1 - px) * 1.3, np.minimum(py, 1 - py) * 1.02) + (n - .5) * .02, .24, .25); c = mix(c, sc(np.broadcast_to(C('#5f686d'), (q.n, 3)), .8 + .4 * n), pt * .85); c, _ = S.weather(q, c, .45, -20, s, '#4f4a44')
+        t = .55 * n + .25 * q.fbm((.8, 7, 7), 4, .62, s + 4) + .20 * r + .12 * step(d, .05, .0); k = step(t, .645, .73); rc = sc(mix(C('#5a3220'), C('#9c5c34'), fine), .7 + .6 * n); c = mix(c, c * C('#c79a72'), step(t, .56, .66) * .5); c = mix(c, rc, k * .85); r5 = rand(np.floor(q.x / 1.3), j, seed=s + 5); px, py = (q.x / 1.3) % 1, (q.y / 1.02 + 7.5) % 1; pt = (r5 > .72) * step(np.minimum(np.minimum(px, 1 - px) * 1.3, np.minimum(py, 1 - py) * 1.02) + (n - .5) * .02, .24, .25); c = mix(c, sc(np.broadcast_to(C('#5f686d'), (q.n, 3)), .8 + .4 * n), pt * .85); c, _ = S.weather(q, c, .45, -20, s, '#4f4a44')
         return dict(c=c, h=.006 * sm + fine * .0005 + .002 * pt, paint=0.0, rough=mix(np.full(q.n, .46, np.float32), .92, np.maximum(k, .25 * pt)))
     return Mat(name, f, avg=(A + B_) * .42, rough=.5, spec=.5)
 
@@ -254,3 +254,16 @@ def weight(d):
     """Room in the picture: riding surface, then the end wall at the start and the upper part of the street side; hardly any for the far side."""
     c = d.V[d.tri].mean(1); n = d.fn; w = np.interp(c[:, 2], (-6.5, -4.0, -2.4, -.3), (.42, .58, .82, .95)); w = np.where(c[:, 2] > -.03, 1.15, w); w = np.where((n[:, 2] > .7) & (np.abs(c[:, 2]) < .03) & (np.abs(c[:, 1]) < 1.4), 1.45, w); w = np.where(n[:, 0] < -.8, w * 1.1, w); lone = (np.abs(c[:, 1]) < 1.75)
     big = np.bincount(d.poly, d.area)[d.poly] > .8; w = np.where((c[:, 1] > 1.2) & (n[:, 1] > .5) & big, w * .80, w); w = np.where((c[:, 1] < -1.59) & (n[:, 1] < -.5), .10, w); w = np.where((n[:, 0] > .8) & lone & big, .22, w); return w * np.array([min(1.0, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]
+
+
+NAMES, SIZE = ('side_roof_12', 'side_roof_9'), (1024, 2048)
+
+
+def bake_pair(style, look, draft=False, names=NAMES, scale=None):
+    """Both roofs of a kit in one picture. style: 'balat' | 'mardin' | 'galata' → baked models."""
+    from bake import bake_many
+    k = scale or (.5 if draft else 1.0); f = make(style); ms = [f[n]().mesh() for n in names]; print('side roofs', style, {m.name: len(m.tri) for m in ms}, flush=True)
+    k *= .875 if style == 'balat' else 1.0      # (its many small things need the room in the file)
+    r = bake_many(ms, look, int(SIZE[0] * k), int(SIZE[1] * k), n_sun=6 if draft else 12, n_sky=9 if draft else 24, cams=eyes(), eye=np.array([(-8, 3.5, 4.0)], np.float32), weight=weight, low=1.0, min_vis=0.0, rounded=True, rear=True, relief=style == 'galata', gloss=4 if draft else 8)
+    for m in r: m.atlas = f'{style}_side_roofs'
+    return r

@@ -178,7 +178,7 @@ def _raster(Q, F, n):
     return T, B
 
 
-def unwrap(P, F, CN, size=1024, pad=5, scale=None):
+def unwrap(P, F, CN, size=1024, pad=3, scale=None):
     """Charts and packing (xatlas); hard edges become seams. -> positions, normals, uv, faces, texels per mm"""
     import xatlas
     V = np.concatenate([P[F].reshape(-1, 3), CN.reshape(-1, 3)], 1); _, first, inv = np.unique(np.round(V * [1e3] * 3 + [0] * 3 if False else np.c_[V[:, :3] * 1e3, V[:, 3:] * 200]).astype(np.int64), axis=0, return_index=True, return_inverse=True); V = V[first]; G = inv.reshape(-1, 3)

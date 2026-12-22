@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys
 def main(name, fast=False):
     import folk_kit as FK
     if name == 'kopek':
-        import folk_dog as D; d = D.Dog(); extras = d.extras(); parts, rig = d.parts, d.rig; opt = dict(tris=6200, size=1024, normal_size=512, limit=(170000, 70000), weight=D.detail)
+        import folk_dog as D; d = D.Dog(); extras = d.extras(); parts, rig = d.parts, d.rig; opt = dict(tris=6200, size=1024, normal_size=512, limit=(170000, 70000), weight=D.detail, group=D.group)
     else:
         import folk_people as P; C, spec = getattr(P, name.capitalize()), getattr(P, name.upper()); p = C(spec, fast=fast); parts, rig = p.parts, p.rig; extras = dict(grip=P.limb_frames(p.fig), lift=round(P.LIFT * p.k + p.fig.ank, 4)); up = np.array([0, 0, P.LIFT * p.k])
         for q in parts:                                                                     # the figure stands on its soles

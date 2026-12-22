@@ -1,13 +1,14 @@
 """Generates assets/models/gear_head.glb: helmets, goggles, goggle straps and the four riders' faces (docs/CONTRACT.md, section 7).
 
-  PY=<python with bpy, numpy, scipy, pillow>
-  $PY tools/blender/gear_head.py all                    everything (about 4 minutes), then packs the GLB
+  PY=<python with bpy, numpy, scipy, pillow, scikit-image, numba, embreex, xatlas>
+  $PY tools/blender/gear_head.py all                    everything (about 15 minutes), then packs the GLB
   $PY tools/blender/gear_head.py helmet_yaris [...]     rebuilds single items (a helmet includes its strap), then packs
   $PY tools/blender/gear_head.py pack                   packs what is in the cache and prints the item table
   $PY tools/blender/gear_head.py --only helmet_yaris    writes tmp/gear_head/<item>.glb instead of the kit (--quick: also without AO)
 
 Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, bolt mark, tileable
-sheets), _base (what all helmets share), _race (yaris, karbon), _helmets, _helmets2 (the other four), _soft (goggles, straps), _face (faces and ears), _glb (writer).
+sheets), _base (straps, buckles), _sdf (signed distance fields: dense mesh, light mesh, atlas, bake), _shells (the six helmets as
+fields), _build (field -> item), _soft (goggles, straps), _face (faces and ears), _glb (writer).
 Built items are cached (environment variable GEAR_CACHE, default: the scratch folder). Deterministic: fixed seeds only.
 """
 import os, pickle, sys, tempfile, time
@@ -15,7 +16,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gear_head_base import *
 from gear_head_glb import Tex, write_glb
 import gear_head_tex as tx
-import gear_head_helmets as helmets
 import gear_head_soft as soft
 import gear_head_shells as shells
 import gear_head_face as faces
@@ -24,7 +24,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 CACHE = os.environ.get('GEAR_CACHE', '/tmp/claude-0/s/937855865124/scratchpad/gear_head/cache')
 OUT, TMP = os.path.join(ROOT, 'assets/models/gear_head.glb'), os.path.join(ROOT, 'tmp/gear_head')
 FACES = ['face_' + w for w in faces.WHO]
-HELMETS = list(helmets.ALL)
+HELMETS = list(shells.ALL)
 NAMES = HELMETS + list(soft.GOG) + FACES
 STRAP = lambda n: n.replace('helmet_', 'strap_')
 EXTRA = {n: {'_NECK': faces.NECKW} for n in FACES}          # custom vertex attributes
@@ -64,10 +64,6 @@ def build(name, quick):
         h = Helmet(shells.ALL[name](), quick); s = soft.strap(h, name, soft.STRAP_W.get(name, 45.0))
         if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
         r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
-    elif name in helmets.ALL:
-        h = helmets.ALL[name](quick); s = soft.strap(h, name)
-        if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
-        r = [(name, h.mesh, {'PAINT': paint_mat('Helmet', h.paint, h.ao)}), (STRAP(name), s, {})]
     elif name in soft.GOG: r = [(name, soft.GOG[name]().done(not quick), {})]
     elif name in FACES: m, e, P = faces.face(name[5:]); mt = {'FACE': {**paint_mat('Face', P), 'ao': True}}; r = [(name, m, mt), (name.replace('face', 'ears'), e, mt)]
     else: raise SystemExit(f'unknown item {name}; known: {" ".join(NAMES)}')

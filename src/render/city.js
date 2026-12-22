@@ -41,7 +41,8 @@ export class CityWorld {
   // ---- placing things ------------------------------------------------------------------------------------------------------
   // y: height above the street (or `abs` for a height in the world); names may be a list to choose from
   put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
-    if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
+    if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; if (z > 1.3 && z < 6 && name.includes('lamp') && this.track.sides.some((d) => d.z0 > 2 && x > d.x0 - 13 && x < d.x1 + 1)) return null;      // the way through the air to a roof stays free
+    const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
   }
   // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
   // no back, because the camera never sees it.

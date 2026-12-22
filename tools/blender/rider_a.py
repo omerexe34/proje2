@@ -4,6 +4,7 @@
     PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
     $PY tools/blender/rider_a.py kaan                    # everything, about 5 minutes on two threads
     $PY tools/blender/rider_a.py defne body export       # only some stages, the rest comes from the cache
+    PARTS=gloves $PY tools/blender/rider_a.py kaan gloves swap      # new gloves in the finished file, nothing else changes
 
 Stages of Kaan: cut trousers top bake_top bake_trousers gloves shoes neck export.
 Stages of the others (rider_a_cast.py: who they are, hair, base layers, pads; rider_a_kit2.py: their clothes' prints):
@@ -55,7 +56,14 @@ def top():
 def fine_rest(which):
     """High-poly garment, back in the rest pose: Drape, positions, normals."""
     import rider_a_dress as DR
-    J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance)); return D, W, X, quad_normals(X, D.f.Q)
+    J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance))
+    if which == 'top' and R_.top.get('slack'): on = (D.f.C @ (np.nan_to_num(D.m.key('kind')) == 1).astype(float))[:, None]; Y = np.stack([smooth_f(D.f, X[:, k], 60) for k in range(3)], 1); X = X + (Y - X) * on; X = X + quad_normals(X, D.f.Q) * on * folds(D)[:, None]
+    return D, W, X, quad_normals(X, D.f.Q)
+
+
+def folds(D):
+    import rider_a_dress as DR
+    return smooth_f(D.f, DR.arm_folds(base()[3], D.f.C @ D.m.V, R_.top['slack']), 4)
 
 
 def unit(a): return a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-20)
@@ -82,7 +90,7 @@ def corners(m, part, keys):
 def cloth_part(which, loops, seams, size, design, mat, cover=None):
     """Low-poly, UVs, textures and skin of one simulated garment."""
     from rider_a_kit import Ctx
-    J, E, F, b = base(); D, W, X, Nf = fine_rest(which); m = D.m; f = D.f; n = len(m.V); V = D.coarse(X); log(which, 'fit', round(float(np.abs(f.B @ V - X).mean()) * 1000, 2), 'mm mean')
+    J, E, F, b = base(); D, W, X, Nf = fine_rest(which); m = D.m; f = D.f; n = len(m.V); crisp = R_.top.get('crisp') if which == 'top' else None; slv = np.nan_to_num(m.key('kind')) == 1; V = D.coarse(X, smooth=np.where(slv, crisp, 6.0)) if crisp else D.coarse(X); log(which, 'fit', round(float(np.abs(f.B @ V - X).mean()) * 1000, 2), 'mm mean')
     gone = np.zeros(len(m.Q), bool)
     if cover: V, gone = cover(V, W, b, J); np.nan_to_num(V, copy=False); log(which, 'hidden quads dropped', int(gone.sum()))
     N0 = quad_normals(V, m.Q); LX, src, LQ, row = lips(V, N0, m.Q, loops); Va = np.vstack([V, LX]); Wa = np.vstack([W, W[src]]); T, qi, ci = m.tris(V); TL = tri(LQ); Na = vnormals(Va, np.vstack([T, TL])); g_ = ~gone[qi]; T, qi, ci = T[g_], qi[g_], ci[g_]; Ta = np.vstack([T, TL])
@@ -95,15 +103,17 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); leg, r, c = rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1)
     part = m.part[q].astype(object); part[~ql] = 'lip'; ctx = Ctx(b, at, P0, part.astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); L, h, rough = design(ctx); log(which, 'design')
     lp = ~ql; Ns = Nf.copy()
-    if which == 'top': Ns = unit(np.stack([smooth_f(f, Ns[:, k], 14) for k in range(3)], 1))          # sharp creases of the simulation would glint like scratches
+    if which == 'top': sm = lambda n_: unit(np.stack([smooth_f(f, Ns[:, k], n_) for k in range(3)], 1)); fs = f.C @ slv.astype(float); Ns = unit(sm(14) * (1 - fs[:, None]) + sm(3) * fs[:, None]) if crisp else sm(14)          # sharp creases of the simulation would glint like scratches
     nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Ns, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); dn = R_.relief * (nh - at.N)
-    if which == 'top': tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; dn = dn * .36 * np.tanh(tl / .36) / tl
+    if which == 'top': tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; mx = .36 + (.34 * (leg[q] if crisp else 0))[:, None] if crisp else .36; dn = dn * mx * np.tanh(tl / mx) / tl
     nh = at.bump(BK.unit(at.N + dn), h)
     # occlusion from the simulated surfaces, per fine vertex
     O = [fine_rest(k)[2:3] + (get(k).f.Q,) for k in (('trousers', 'top') if which == 'trousers' else ('top',))]; vs, ts, off = [], [], 0          # the trousers' folds may reach through the top, so they do not shade it
     for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
     import rider_a_native as NV
-    bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); aof = bvh.ao(X, Nf, 40, .09, .0015); aof = smooth_f(f, aof, 2 if which == 'top' else 14); log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
+    bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); aof = bvh.ao(X, Nf, 40, .09, .0015); aof = smooth_f(f, aof, 2 if which == 'top' else 14)
+    if crisp: hf = folds(D); aof = aof * (1 - .55 * fs * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))                              # dirt and shade in the valleys of the sleeve
+    log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
     fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]
     if lp.any(): mk[lp] = [1, 0, 0]
     img = dict(mask=at.texture(mk), normal=at.normal_texture(nh), orm=at.texture(np.stack([ao * groove, rough, 0 * ao], 1), size // 2))
@@ -265,6 +275,11 @@ def collar(p, q, J, F):
     X = gaiter_mesh(J, F, base()[3], folds=1.0 if R_.face == 'gaiter' else 0.0, up=(.016 if WHO == 'kaan' else .046 if R_.face == 'gaiter' else .014))[0]; k = cKDTree(X).query(q['V'])[0] < .0004; return k if k.any() else None
 
 
+def front(q, stay):
+    """Head as first bone with weight 0 for the marked vertices."""
+    J_, W_ = np.array(q['J']), np.array(q['W'], float); w3 = W_[stay, :3]; J_[stay] = np.column_stack([np.full(stay.sum(), BONES.index('head')), J_[stay, :3]]); W_[stay] = np.column_stack([np.zeros(stay.sum()), w3 / w3.sum(1, keepdims=True)]); return dict(J=J_, W=W_)
+
+
 def export(path=OUT):
     from rider_a_glb import GLB; from rider_a_cast import extra_bones
     J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
@@ -272,12 +287,23 @@ def export(path=OUT):
         pr = []
         for q in p['prims']:
             q = dict(q); stay = collar(p, q, J, F); im = q.get('img') or p.get('img') or {}
-            if stay is not None: q['J'], q['W'] = np.array(q['J']), np.array(q['W'], float); w3 = q['W'][stay, :3]; q['J'][stay] = np.column_stack([np.full(stay.sum(), BONES.index('head')), q['J'][stay, :3]]); q['W'][stay] = np.column_stack([np.zeros(stay.sum()), w3 / w3.sum(1, keepdims=True)])
+            if stay is not None: q.update(front(q, stay))
             if q['mat'] not in mats: o = q.get('opt') or p.get('opt') or {}; mats[q['mat']] = g.material(q['mat'], mask=(im['mask'], dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88)) if im.get('mask') is not None else None, normal=(im['normal'], dict(quality=p.get('nq', 84 if WHO == 'kaan' else 74))) if im.get('normal') is not None else None, orm=(im['orm'], dict(quality=80)) if im.get('orm') is not None else None, **{**dict(rough=1.0, metal=1.0 if 'orm' in im else 0.0), **o})
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
     g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
+
+
+def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
+    """Exchanges only some parts (env PARTS, comma separated: gloves, top) in the finished file; all others stay as they are, byte for byte."""
+    from rider_a_glb import load, exchange, tidy
+    J, E, F = joints(R_); g = load(os.path.join(ROOT, 'assets', 'models', f'rider_{WHO}.glb')); nq = 84 if WHO == 'kaan' else 74
+    for k in names:
+        p = get('part_' + k); q = dict(p['prims'][0]); stay = collar(p, q, J, F); im = p['img']
+        if stay is not None: q.update(front(q, stay))
+        exchange(g, p['name'].replace('PAINT_', ''), [q], dict(mask=(im['mask'], dict(quality=88) if p.get('lossy') else dict(lossless=True)), normal=(im['normal'], dict(quality=p.get('nq', nq))), orm=(im['orm'], dict(quality=80))), p.get('targets', ()))
+    os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 
 def headgear():

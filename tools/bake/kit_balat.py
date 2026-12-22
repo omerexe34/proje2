@@ -1983,9 +1983,12 @@ def weight(d):
     inside = (c[:, 1] > 0.6) & (c[:, 2] > -1) & (c[:, 2] < 3.6) & (c[:, 0] > 0.12) & (c[:, 0] < x1 - 0.5) & (area > 0.4); w = np.where(inside, w * 0.62, w); w = np.where((d.fn[:, 0] > 0.8) & (area > 1.5), w * 0.6, w); w = np.where((d.fn[:, 2] < -0.7) & (area > 0.3), w * 0.6, w); return w
 
 
-PROPS = {f.__name__: f for f in (house_a, house_b, house_c, house_d, house_e, house_f, house_g, cafe, antiques, barber, corner, garage, house_ruin, garden_wall_a, garden_wall_b, stair_wall, retaining_a, retaining_b, retaining_c)}
+def side_roof(name): return lambda lit=0.0: __import__('kit_side_roofs').make('balat')[name]()      # roofs of the lower quarter beside the street
+
+
+PROPS = {f.__name__: f for f in (house_a, house_b, house_c, house_d, house_e, house_f, house_g, cafe, antiques, barber, corner, garage, house_ruin, garden_wall_a, garden_wall_b, stair_wall, retaining_a, retaining_b, retaining_c)} | {n: side_roof(n) for n in ('side_roof_12', 'side_roof_9')}
 SIZES = {'house_f': (1024, 1536), 'garage': (1024, 1536), 'house_ruin': (1024, 1536), **{n: (1024, 2048) for n in ('house_a', 'house_b', 'house_c', 'house_d', 'house_e', 'house_g', 'antiques', 'barber')}, 'cafe': (1024, 2048), 'corner': (2048, 2048), 'retaining_walls': (1024, 2048)}                                    # all others: 1024 x 1024
-SETS = {'garden_walls': ('garden_wall_a', 'garden_wall_b', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c')}     # models that share one picture
+SETS = {'garden_walls': ('garden_wall_a', 'garden_wall_b', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c'), 'side_roofs': ('side_roof_12', 'side_roof_9')}     # models that share one picture
 
 
 def main(props, look, out):
@@ -2002,7 +2005,7 @@ def main(props, look, out):
     else:
         for j in jobs:
             t = time.time(); names = sets.get(j, [j]); ms = [props[n]().mesh() for n in names]; W, H_ = SIZES.get(j, (1024, 1024)) if not q.size else (q.size, q.size); W, H_ = (W // 2, H_ // 2) if q.draft else (W, H_); kw = dict(n_sun=6 if q.draft else 12, n_sky=8 if q.draft else 28, weight=weight, min_vis=0.013, rounded=True, low=1.0 if j.startswith('retaining') else 0.5); print(j, 'modelled', sum(len(m.tri) for m in ms), 'tris', round(time.time() - t, 1), 's', flush=True)
-            for n, m in zip(names, [bake(ms[0], look, W, H_, **kw)] if len(ms) == 1 else bake_many(ms, look, W, H_, **kw)):
+            for n, m in zip(names, __import__('kit_side_roofs').bake_pair('balat', look, q.draft) if j == 'side_roofs' else [bake(ms[0], look, W, H_, **kw)] if len(ms) == 1 else bake_many(ms, look, W, H_, **kw)):
                 done[n] = m
                 m.mats = []; m.lights = []                                  # (the materials are functions and are not needed any more)
                 if q.cache: os.makedirs(q.cache, exist_ok=True); pickle.dump(m, open(os.path.join(q.cache, n + '.pkl'), 'wb'))

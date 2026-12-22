@@ -35,6 +35,8 @@ def join(m):
 
 def grille(F, poly, view, depth, h=7.22 * 3.9):
     """Hexagonal mesh behind an opening: the outline in a view ('side' (x, y), 'round' (arc, height) as in unroll), laid `depth` mm below the surface F, cut in bands that fit the trim sheet."""
+    if view in ('rear', 'front'): poly = [(max(0.0, a), b) for a, b in poly]
+    if view == 'top': poly = [(a, max(0.0, b)) for a, b in poly]
     Q = round_poly(poly, 0, step=.8); Q = Q[np.r_[True, np.linalg.norm(np.diff(Q, axis=0), axis=1) > .5]]; keep = [Q[0]]
     for i in range(1, len(Q)):                              # few points on straight parts
         a, b, c = keep[-1], Q[i], Q[(i + 1) % len(Q)]; t = abs(np.cross(np.r_[b - a, 0], np.r_[c - b, 0])[2]) / (np.linalg.norm(b - a) * np.linalg.norm(c - b) + 1e-9)
@@ -43,7 +45,7 @@ def grille(F, poly, view, depth, h=7.22 * 3.9):
     for ax, st in ((1, h), (0, 26.0)):
         for v in np.arange(lo[ax] + st, hi[ax], st): n = len(V); V += [(lo[0] - 5, v), (hi[0] + 5, v)] if ax else [(v, lo[1] - 5), (v, hi[1] + 5)]; E.append((n, n + 1))
     s = np.ptp(np.array(V), axis=0).max(); W, _, T, *_ = delaunay_2d_cdt([Vector((x / s, y / s)) for x, y in V], E, [], 0, 1e-7, True); W = np.array([tuple(w) for w in W]) * s; T = np.array(T); T = T[inside(Q, W[T].mean(1))]; G = lambda p: F(p) + depth
-    if view == 'side': P = cast(G, 'side', W)
+    if view != 'round': P = cast(G, view, np.c_[np.maximum(W[:, 0], 0) if view != 'top' else W[:, 0], np.maximum(W[:, 1], 0) if view == 'top' else W[:, 1]])
     else:
         a = W[:, 0] / 135.0; D = np.c_[-np.cos(a), 0 * a, np.sin(a)]; O = np.c_[np.full(len(W), -12.0), W[:, 1], 0 * a]; lo_, hi_ = np.zeros(len(W)), np.full(len(W), 200.0)
         for _ in range(30): m = (lo_ + hi_) / 2; q = G(O + D * m[:, None]) < 0; lo_ = np.where(q, m, lo_); hi_ = np.where(q, hi_, m)
@@ -60,7 +62,31 @@ def knob(m, p, n, r=9.0, h=2.0, slot=30.0, segs=14):
 
 def plug(m, p, n, r=5.0, segs=10):
     """Black press stud, let into the shell."""
-    lathe(m, p, n, [(r + .9, -.6, 10), (r + .3, .5, 60), (r - .6, .3, 90), None, (r - .6, .3, 40), (r - 1.4, -.5, 90), (.01, -.3, 90)], segs, uv=lambda P, a, d: bk('rubber', a * r, np.full(len(a), 2 + d)))
+    lathe(m, p, n, [(r + .9, -.6, 10), (r + .3, .8, 60), (r - .6, .8, 90), None, (r - .6, .8, 40), (r - 1.4, .35, 90), (.01, .45, 90)], segs, uv=lambda P, a, d: bk('rubber', a * r, np.full(len(a), 2 + d)))
+
+
+def press(m, p, n): lathe(m, p, n, [(7.0, -.8, 10), (6.4, 1.2, 55), (4.6, 1.5, 90), None, (4.6, 1.5, 30), (3.6, 2.8, 55), (.01, 3.3, 90)], 14, uv=lambda P, a, d: bk('metal', a * 7, np.full(len(a), 1 + d % 5)))
+
+
+def badge(m, F, y, size):
+    """Our bolt as a small raised piece in the middle of the back."""
+    p = cast(F, 'rear', [(0.0, y)]); n = unit(grad(F, p) * [1, 1, 0])[0]; u = np.array([0, 0, 1.0]); prism(m, p[0] + n * .5, u, unit(np.cross(n, u)), [(a * size, b * size) for a, b in BOLT], 1.6, .4, strip='metal', bottom=False)
+
+
+def latch(m, p, n):
+    """Lever that locks the chin bar."""
+    e1 = unit(np.cross([0, 1.0, 0], n)); e2 = np.cross(n, e1); c, s = math.cos(-.42), math.sin(-.42); u, v = e1 * c + e2 * s, e2 * c - e1 * s
+    prism(m, p + n * .9, u, v, round_poly([(-14, -8), (9, -8), (15, 0), (9, 8), (-14, 8)], 3), 3.0, .8, bottom=False); prism(m, p + n * 2.6 + u * 1.5, u, v, round_poly([(-9, -4.5), (5, -4.5), (10, 0), (5, 4.5), (-9, 4.5)], 2), 3.0, .8, bottom=False)
+
+
+def twill(X, N, tow=3.6):
+    """2x2 carbon weave in the plane that faces the point best: (tone of the tows, height function in mm, gloss)."""
+    def g(p, ax):
+        a, b = np.where(ax == 0, p[:, 2], p[:, 0]), np.where(ax == 1, p[:, 2], p[:, 1]); c = .7071; u, v = (a * c + b * c) / tow, (b * c - a * c) / tow; i, j = np.floor(u), np.floor(v); warp = ((i + j) % 4) < 2; t = np.where(warp, u - i - .5, v - j - .5); f = np.where(warp, ((v + i) % 4) / 2, (((u + j) % 4) - 2) / 2); return warp, t, np.clip(f, 0, 1)
+    ax = np.abs(N).argmax(1); warp, t, f = g(X, ax); tone = np.where(warp, .55 + .45 * np.sin(np.pi * f), .16 * np.sin(np.pi * f)) * (1 - np.abs(2 * t) ** 4 * .8)
+
+    def relief(p): w, t, f = g(p, ax); return .10 * (1 - np.abs(2 * t) ** 2.2) * (.7 + .3 * np.sin(np.pi * f))
+    return tone, relief, np.where(warp, .16, .30)
 
 
 class Helmet:
@@ -98,7 +124,7 @@ class Helmet:
             sub = ((bk_.ji[0] + bk_.ji[1]) % 2 == 0) if size > 512 else np.ones(len(X), bool); ao[sub] = Rays(occ + ([(black.P, black.F)] if len(black.F) else [])).ao(X[sub], N[sub], 72, 70.0, .7); img = np.zeros((size, size)); on = np.zeros((size, size)); j, i = bk_.ji; img[j[sub], i[sub]] = ao[sub]; on[j[sub], i[sub]] = 1
             from scipy import ndimage as nd
             ao = (nd.gaussian_filter(img, 1.0) / np.maximum(nd.gaussian_filter(on, 1.0), 1e-3))[j, i]; say('occlusion')
-        ao = .10 + .90 * np.clip(ao, 0, 1) ** 1.05; self.maps = dict(mask=bk_.image(col), orm=np.stack([bk_.image(ao), bk_.image(rough), 0 * bk_.image(ao)], -1), normal=bk_.normal(M)); m = Mesh(); m.add(bk_.P, bk_.N, bk_.F, 'PAINT', bk_.uv)
+        ao = .10 + .90 * np.clip(ao, 0, 1) ** 1.45; self.maps = dict(mask=bk_.image(col), orm=np.stack([bk_.image(ao), bk_.image(rough), 0 * bk_.image(ao)], -1), normal=bk_.normal(M)); m = Mesh(); m.add(bk_.P, bk_.N, bk_.F, 'PAINT', bk_.uv)
         # ---- black parts
         B = Mesh()
         for n in lo:
@@ -110,7 +136,7 @@ class Helmet:
             R = Rays(occ)
             for q in (B, cent):
                 if len(q.F): q.C = q.C * (.10 + .90 * R.ao(q.P, q.N, 96, 70.0, .8) ** 1.1)[:, None]
-        full = Mesh().merge(m).merge(m.mirrored()).merge(B).merge(B.mirrored()).merge(cent); self.mesh = full.clean(); say('tris', self.mesh.tris, 'paint', 2 * len(m.F), 'black', 2 * len(B.F) + len(cent.F))
+        B.C = B.C * s.shade(B.P)[:, None]; full = Mesh().merge(m).merge(m.mirrored()).merge(B).merge(B.mirrored()).merge(cent); self.mesh = full.clean(); say('tris', self.mesh.tris, 'paint', 2 * len(m.F), 'black', 2 * len(B.F) + len(cent.F))
 
     @staticmethod
     def sky(R, X, N, rays=40):
@@ -121,7 +147,7 @@ class Helmet:
 
     def mats(self):
         from gear_head_glb import Tex
-        q = self.maps; return {'PAINT': dict(name='PAINT_Helmet', map=Tex(q['mask'], name='helmet_mask'), orm=Tex(q['orm'], lossless=False, quality=88, name='helmet_orm'), normal=Tex(q['normal'], lossless=False, quality=92, name='helmet_normal'), rough=1.0, metal=1.0, ao=True)}
+        q = self.maps; return {'PAINT': dict(name='PAINT_Helmet', map=Tex(q['mask'], name='helmet_mask'), orm=Tex(q['orm'], lossless=False, quality=88, name='helmet_orm'), normal=Tex(q['normal'], lossless=False, quality=86, name='helmet_normal'), rough=1.0, metal=1.0, ao=True)}
 
 
 def head_proxy(p):

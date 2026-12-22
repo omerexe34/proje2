@@ -34,14 +34,14 @@ class Rig:
 
 
 # ---------------------------------------------------------------------------------------------------- texture layout
-def charts(V_, T, own, limit=66.0, least=14):
-    """Pieces of the surface that can be laid flat → chart number per triangle; small ones join their neighbour."""
+def charts(V_, T, own, limit=66.0, least=14, group=None):
+    """Pieces of the surface that can be laid flat → chart number per triangle; small ones join their neighbour. group: number per triangle, no chart crosses a border."""
     P = V_[T]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(n, axis=1) / 2 + 1e-14; n = n / (2 * A[:, None]); E = {}
     for t, f in enumerate(T.tolist()):
         for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])): E.setdefault((a, b) if a < b else (b, a), []).append(t)
     nb = [[] for _ in T]
     for (a, b), l in E.items():
-        if len(l) == 2: L = float(np.linalg.norm(V_[a] - V_[b])); nb[l[0]].append((l[1], L)); nb[l[1]].append((l[0], L))
+        if len(l) == 2 and (group is None or group[l[0]] == group[l[1]]): L = float(np.linalg.norm(V_[a] - V_[b])); nb[l[0]].append((l[1], L)); nb[l[1]].append((l[0], L))
     import heapq
     lab = np.full(len(T), -1); ca = math.cos(math.radians(limit)); k = 0
     for s in np.lexsort((-A, own)):
@@ -84,12 +84,12 @@ def quality(im, limit, lo=40, hi=92, **k):
     return best or (lo, b.getvalue())
 
 
-def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None):
+def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None):
     """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture."""
     t0 = time.time(); L = light(parts, tris); Vl, Tl, own, o = [], [], [], 0
     for v, t, i in L: Vl.append(v); Tl.append(t + o); own.append(np.full(len(t), i)); o += len(v)
     Vl, Tl, own = np.concatenate(Vl), np.concatenate(Tl), np.concatenate(own); e = Vl[Tl]; ok = np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9; Tl, own = Tl[ok], own[ok]; Nl = vnormals(Vl, Tl); q_ = ~(np.linalg.norm(np.nan_to_num(Nl), axis=1) > .5); Nl[q_] = (0, 0, 1); say(f'{name}: {len(Tl)} triangles, {time.time() - t0:.0f} s')
-    lab, S = charts(Vl, Tl, own); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
+    lab, S = charts(Vl, Tl, own, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
     if weight: d = d * weight(own, Vl[Tl].mean(1), fn)
     uvc = RB.unwrap(Vl, Tl, S, size, margin=3, scale=d); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
     at = RB.Atlas(size, Vl, Tl, Nl, uvc); bad = ~np.isfinite(at.N).all(1); at.N[bad] = fn[at.t][bad]; at.U, at.W = np.nan_to_num(at.U), np.nan_to_num(at.W); look = Look('balat'); look.lamps = None; m = type('M', (), dict(parts=parts))(); s_ = 6.0; ground = np.array([(-s_, -s_, -9), (s_, -s_, -9), (s_, s_, -9.0)]), np.array([(0, 1, 2)]); F = Fine([m], np.zeros((1, 3)), ground, look); fl = fn[at.t]

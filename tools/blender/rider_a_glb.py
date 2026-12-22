@@ -108,6 +108,31 @@ class GLB:
         return dict(bytes=12 + 16 + len(js) + len(self.bin), triangles=tri, draws=sum(len(m['primitives']) for m in self.j['meshes']), images={self.j['images'][k]['name']: v[2] for k, v in enumerate(self._img.values())} if self._img else {})
 
 
+def load(path):
+    """A finished file as a GLB object that can be added to."""
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; g = GLB(); g.j = json.loads(b[20:20 + n]); g.bin = bytearray(b[28 + n:]); g.used = set(g.j.get('extensionsUsed', [])); g.root = g.j['scenes'][0]['nodes'][0]; return g
+
+
+def exchange(g, name, prims, img, targets=()):
+    """Puts new geometry and textures in the place of the mesh `name` (one primitive) of a loaded file; everything else keeps its bytes. img: {mask / normal / orm: (PIL image, encode options)}."""
+    j = g.j; at = next(i for i, m in enumerate(j['meshes']) if m['name'] == name); mat = j['meshes'][at]['primitives'][0]['material']; n = g.mesh(name, [dict(q, mat=mat) for q in prims], targets=targets); j['meshes'][at] = j['meshes'].pop(); j['nodes'].pop(); j['nodes'][g.root]['children'].remove(n); M = j['materials'][mat]
+    for k, slots in (('mask', [(M['pbrMetallicRoughness'], 'baseColorTexture')]), ('normal', [(M, 'normalTexture')]), ('orm', [(M, 'occlusionTexture'), (M['pbrMetallicRoughness'], 'metallicRoughnessTexture')])):
+        if k in img: t = g.image(img[k][0], name=M['name'] + '_' + k, **img[k][1]); [o[s].update(index=t) for o, s in slots]
+
+
+def tidy(g):
+    """Drops what nothing points to any more and packs the rest again in the same order."""
+    j = g.j; tex, acc = [], []
+    for m in j['materials']:
+        for o in (m, m['pbrMetallicRoughness']): tex += [v for v in o.values() if isinstance(v, dict) and 'index' in v]
+    keep = sorted({t['index'] for t in tex}, key=lambda t: j['images'][j['textures'][t]['extensions']['EXT_texture_webp']['source']]['name']); im = [j['textures'][t]['extensions']['EXT_texture_webp']['source'] for t in keep]; [t.update(index=keep.index(t['index'])) for t in tex]; j['images'] = [j['images'][i] for i in im]; j['textures'] = [dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=i))) for i in range(len(im))]
+    P = [p for m in j['meshes'] for p in m['primitives']]; refs = [(s, 'inverseBindMatrices') for s in j['skins']] + [(o, k) for p in P for o in (p['attributes'], *p.get('targets', [])) for k in o] + [(p, 'indices') for p in P]; new = {}
+    for o, k in refs: o[k] = new.setdefault(o[k], len(new))
+    j['accessors'] = [j['accessors'][a] for a in new]; old, V, g.bin, j['bufferViews'] = bytes(g.bin), j['bufferViews'], bytearray(), []
+    for o in [*j['accessors'], *j['images']]: v = V[o['bufferView']]; s = v.get('byteOffset', 0); o['bufferView'] = g.view(old[s:s + v['byteLength']], v.get('target'))
+    return g
+
+
 def quick(path, parts):
     """Unskinned preview file. parts: (name, V, T, N or None, '#colour', rough[, metal])."""
     from rider_a_sdf import vnormals

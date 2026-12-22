@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake as BK  # noqa: E402
 import kit_mardin_props as G  # noqa: E402
 from atlas import visibility  # noqa: E402
+import kit_side_roofs as SR  # noqa: E402
 from bake import ROOT, bake, bake_many, save_kit, show  # noqa: E402
 import kit_mardin_left as W  # noqa: E402
 import kit_mardin_green as GR  # noqa: E402
@@ -587,7 +588,7 @@ def stair_wall():
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
 SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 1024)}
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
-        'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far})}
+        'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
@@ -633,6 +634,7 @@ def main():
     for n in jobs if not q.pack else ():
         t = time.time()
         if n == 'garden': r = GR.bake_trees(LOOK, 1024 // d, 1024 // d, **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
+        elif n == 'side_roofs': r = SR.bake_pair('mardin', LOOK, q.draft)
         elif n in SETS: (W, H_), fs = SETS[n]; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight, **far, **o); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
         else: W, H_ = SIZE.get(n, (1024, 1024)); m = MODELS[n]().mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, **o)]; r[0].atlas = 'mardin_' + n
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r

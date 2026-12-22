@@ -1,4 +1,7 @@
-"""The helmets as fields (gear_head_sdf.py). Millimetres, game axes, right half. Every helmet returns its parts: shell and peak (paint), liner, meshes, trims (black)."""
+"""The helmets as fields (gear_head_sdf.py). Millimetres, game axes, right half. Every helmet returns its parts: shell and peak (paint), liner, meshes, trims (black).
+
+`Shell` holds what all share: how a body with creases becomes a hollow shell with openings, a liner behind it and meshes in the vents. A helmet gives its
+surfaces (dome, chin, body), its openings (HOLES) and its peak. To shape one, look at it with tmp pictures of `studio` first; only then bake."""
 from gear_head_sdf import *
 
 
@@ -21,111 +24,305 @@ def grow(poly, d):
 def lines(x, *pts): return np.interp(x, [a for a, _ in pts], [b for _, b in pts])
 
 
-# ================================================================================================================== yaris
-class Yaris:
-    """Downhill race helmet: calm one-piece shell with a deep back, ridge around the back, raised crown that ends in a tail, C-shaped chin bar with windows, long peak on two arms."""
-    PORT = [(48, 22, 13), (122, 53, 30), (330, 80), (330, 10), (152, -45, 3), (116, -55, 14), (48, -30, 15)]
-    WIN1 = [(-1, -39, 3), (13, -36.5, 4), (83, -68, 3), (76, -74.5, 3), (51, -83, 5), (17, -72, 6)]; WIN2 = [(84, -96, 2.5), (113, -81, 3), (124, -101, 4), (114, -115, 3)]
-    STRUT = [(52, -92), (83, -64), (103, -75), (74, -101)]; AIR = [(57, 80, 4), (88, 81, 4), (103, 67, 4), (70, 62, 4)], [(26, 101, 4), (66, 100, 4), (54, 78, 4), (32, 78, 4)]
-    MOUTH = [(8, -66, 3), (30, -66, 4), (50, -76, 4), (42, -88, 4), (8, -95, 3)]
-    SLOT_UP = [(24, 49, 5), (121, 84, 4), (141, 82, 3), (76, 45, 5)]; SLOT_LOW = [(38, 12, 4), (86, 1, 8), (126, -35, 3), (102, -34, 8), (56, -18, 6)]
-    RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (130, -45), (112, -48, 6), (96, -43, 10), (64, -28, 10), (44, -24, 8), (0, -34), (-20, -34)]
-    BOTTOM = ((-150, -84), (-115, -84), (-80, -83), (-55, -85), (7, -95), (81, -118), (152, -145), (200, -150))
+class Shell:
+    PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=540, liner=600); PORT = None; HOLES = (); SNAP = (13, -15); PIVOT = (19.5, 65.5); MARK = (-46, -34, 15.5); STRAP = True; BADGE = (-32, 9.0)
+    # HOLES: (view, outline, kind). View: side (x, y), round (arc, height), rear or front (z, y), top (x, z). Kind: a number = mesh that deep, 'duct' = blind channel, 'open' = right through.
 
-    PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=560, liner=620)
+    @staticmethod
+    def look(p, view):
+        """Drawing plane of a view and where it counts."""
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); return dict(side=lambda: (np.stack([x, y], 1), z > 20), round=lambda: (unroll(p), x < -8), rear=lambda: (np.stack([z, y], 1), x < -20), front=lambda: (np.stack([z, y], 1), x > 60), top=lambda: (np.stack([x, z], 1), y > 45))[view]()
 
-    def strip(s, X, part): return np.where(head_room(X) < 2.5, 'pad', 'rubber')
+    def sd(s, p, view, poly): q, ok = s.look(p, view); return np.where(ok, psd(q, poly), 60.0)
+    def port(s, p): return np.full(len(p), 60.0) if s.PORT is None else np.where(p[:, 0] > 20, psd(p[:, :2], s.PORT), 60.0)
+    def bottom(s, p): return lines(p[:, 0], *s.BOTTOM) - p[:, 1]
+    def thick(s, p): return 4.6 + 9 * sstep(16, 4, s.port(p)) + 5.5 * sstep(10, 50, p[:, 0]) * sstep(-20, -50, p[:, 1])
+    def smooth(s, p): return smin(s.dome(p), s.chin(p), 26)          # what straps lie on
+    def around(s, O, p, hole, w=5.0, depth=3.2, m=.8, k=1.1): return carve(O, s.sd(p, hole[0], hole[1]) - w, depth, m, k)          # bevelled frame of an opening
 
+    def shell(s, p):
+        O = s.body(p); S = smax(O, -(O + s.thick(p)), 1.0); S = cut(S, O, s.port(p), 0, 3.0); S = smax(S, s.bottom(p), 2.4)
+        for v, q, _ in s.HOLES: S = cut(S, O, s.sd(p, v, q), .18, 1.3)
+        return S
+
+    def liner(s, p):
+        O = s.body(p); cav = head_room(p); cav = smin(cav, smax(O + s.thick(p) + 7.5, p[:, 1] + 24, 16), 14) if s.PORT else cav; L = smax(O + s.thick(p) + .3, -cav, 3); L = smax(L, -(s.port(p) + 2.0), 3); L = smax(L, s.bottom(p) + 2.5, 5)
+        for v, q, kind in s.HOLES: h = s.sd(p, v, q) - 1.5; L = smax(L, -smax(h, -O - 16, 4), 2) if kind == 'duct' else smax(L, -h, 2)          # a mesh is opaque: nothing needed behind it
+        return L
+
+    def parts(s): return dict(shell=s.shell, liner=s.liner, **(dict(peak=s.peak) if 'peak' in s.PAINT else {}))
+    def strip(s, X, part): h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); return np.where((head_room(X) < 2.5) & (h > 5), 'pad', 'rubber')          # dark behind every opening
     def inner(s, X, part): return np.abs(s.body(X) + s.thick(X)) < .5 if part == 'shell' else np.zeros(len(X), bool)
+
+    def shade(s, X):
+        """Vertex tint of the black parts: what lies deep in an opening stays dark even in full sun."""
+        h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); O = s.body(X); return 1 - sstep(6, 2, h) * (.45 * sstep(-5, -7, O) + .35 * sstep(-9, -13, O))
 
     def weight(s, X, N, part):
         if part == 'liner': return np.full(len(X), .5)
         return np.clip(.55 + .45 * (np.sum(N * unit(X - [-10, 0, 0]), 1) > .2) - .3 * (X[:, 1] < -140), 0, 1)
 
+    def on(s, F, xy): q = cast(F, 'side', [xy]); return q[0], unit(grad(F, q))[0]
+
     def black(s, kit, m):
-        from gear_head_build import grille
-        F = s.body; m.merge(grille(F, grow(s.WIN1, 3), 'side', 8.0))
-        from gear_head_build import knob, plug
-        knob(kit.mi, s.pivot()[0] + s.pivot()[1] * 1.5, s.pivot()[1]); q = cast(s.body, 'side', [(13, -15)]); plug(kit.mi, q[0], unit(grad(s.body, q))[0])
-        for o, d in ((s.SLOT_UP, 8.0), (s.SLOT_LOW, 8.0)): m.merge(grille(F, grow(o, 3), 'round', d))
-        kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
+        """Meshes, screws, webbing."""
+        from gear_head_build import badge, grille, knob, plug
+        for v, q, kind in s.HOLES:
+            if not isinstance(kind, str): m.merge(grille(s.body, grow(q, 3), v, kind))
+        if 'peak' in s.PAINT: x, n = s.pivot(); knob(kit.mi, x + n * 1.5, n)
+        if s.BADGE: badge(kit.mc, s.body, *s.BADGE)
+        if s.SNAP: plug(kit.mi, *s.on(s.body, s.SNAP))
+        s.webbing(kit)
 
-    def paint(s, X, N, part, k):
-        """-> colour mask (n, 3), roughness, relief function"""
-        from gear_head_build import mark
-        n = len(X); cov = lambda sd: np.clip(.5 - sd * k, 0, 1); S2 = X[:, :2]; U = unroll(X); O = np.where(part == 'shell', s.body(X), 0); R, G, B = np.zeros(n), np.zeros(n), np.zeros(n); sh = part == 'shell'
-        R = np.maximum(R, sh * cov(O + 5.0)); R = np.maximum(R, sh * cov(mark(S2, (-46, -34), 15.5)) * (N[:, 2] > .3))          # inner walls, side mark
-        pk = part == 'peak'; R = np.maximum(R, pk * cov(s.peak_top(X) + 1.5))
-        back = sh * (X[:, 0] < -40) * cov(psd(U, s.RIDGE) + 1.2) * cov(O + 60) * (np.abs(O) < 6); R = np.maximum(R, back)                                      # panel below the ridge in the second colour
-        G = sh * (X[:, 0] < -90) * cov(mark(np.c_[X[:, 2], X[:, 1]], (0, -13), 9.0)); R = R * (1 - G)
-        return np.stack([R, G, B], 1), np.where(R > .5, .46, .27), None
+    def webbing(s, kit): kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
 
-    def dome(s, p):
-        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); q = np.stack([x, y, z], 1); d = sell(q, (-12, 12, 0), (141, 127, 124), 2.3); return smax(d, .842 * (-x + z * z / 300) + .54 * y - 142, 12)
-
-    ridge = staticmethod(lambda x: -94 + .473 * (159 - x)); low = staticmethod(lambda x: -82.5 - .353 * (x - 7))
-
-    def chin(s, p):
-        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); f = sstep(108, 150, x); w = smax(smax(ring_sd(x - 20, z, 147, 112, 1.75), x - 162.5 + .0012 * z * z, 1.2), x * .62 + z * .785 - 126.5, 1.2) - .5 * f * np.clip(y - s.ridge(x), 0, 27); a = .62 * (1 - f); c = smax(smax(w, w + a * (y - s.ridge(x)), 1.6), w + .5 * (s.low(x) - y), 1.6); return smax(smax(c, -(x + 38) * .8, 60), y - lines(x, (-40, 30), (40, 0), (110, -36), (150, -43), (186, -66)), 5)
-
-    def smooth(s, p): return smin(s.dome(p), s.chin(p), 26)          # what straps lie on
-
-    def body(s, p):
-        """Outer surface with all creases and recesses, before openings."""
-        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); U = unroll(p); S2 = p[:, :2]; dome = s.dome(p); near = O = dome
-        lip = smax(ring_sd(x + 8, z, 144, 119, 2.05), (y - 49 - .213 * (x - 33)) * .85, 3); O = smin(O, smax(lip, 20 - x, 20), 9)                # brow band
-        O = smin(O, s.chin(p), 26); d = psd(S2, s.PORT)
-        O = O + np.maximum(0, .34 * (27 - d)) * sstep(-34, -12, y) * sstep(56, 34, y) * (z > 40)                                                # flared pillar beside the eye opening
-        O = O - 5.5 * sstep(150, 95, U[:, 0]) * np.clip(1 - np.abs(y + 52 + .12 * U[:, 0]) / np.where(y + 52 + .12 * U[:, 0] > 0, 12, 60), 0, 1) * (x < -10)          # rolled neck edge, its crease runs forward and dies out
-        keel = 3.4 * sstep(1.2, -1.2, np.abs(U[:, 0]) - lines(y, (-60, 9), (30, 19))); depth = 11 - keel - 7.5 * np.clip((lines(U[:, 0], (0, 31), (54, 29), (80, 15), (129, -45)) - y) / 55, 0, 1); O = carve(O, psd(U, s.RIDGE), depth, .25, 1.1, 3)                    # ridge around the back with the undercut below
-        up = 6.5 * sstep(44, -60, x); slab = smax(smax(dome - up, (z - lines(x, (-108, 37), (-60, 50), (0, 62), (40, 66))) * .8, 2.2), -(x + 105) * .95 - (y - 118) * .3, 2.5); slab = smax(slab, -(dome + 8.5), 2); O = smin(O, slab, 1.8)       # crown with the tail
-        O = carve(O, psd(U, s.SLOT_UP) - 6, 3.2, .8, 1.2); O = carve(O, psd(U, s.SLOT_LOW) - 4, 2.6, .8, 1.2)
-        rec = [(-19, -21, 2), (4, -82, 4), (143, -128, 6), (124, s.ridge(124) - 5, 4)]; ramp = np.clip((s.ridge(x) - 5 - y) / 46, 0, 1); O = carve(O, np.where(z > 25, psd(S2, rec), 40), (7.0 - 4.5 * ramp) * (1 - .72 * sstep(1, -1, psd(S2, s.STRUT))), .3, 1.3, 3)
-        return O
-
-    def thick(s, p):
-        x, y = p[:, 0], p[:, 1]; port = np.where(x > 20, psd(p[:, :2], s.PORT), 60.0); return 4.6 + 9 * sstep(16, 4, port) + 5.5 * sstep(10, 50, x) * sstep(-20, -50, y)
-
-    def parts(s):
-        P = {}
-
-        def split(p):
-            x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); U = unroll(p); S2 = p[:, :2]; O = s.body(p); port = psd(S2, s.PORT); port = np.where(x > 20, port, 60.0); W1, W2 = (np.where(z > 20, psd(S2, w), 60.0) for w in (s.WIN1, s.WIN2)); fr = np.stack([z, y], 1); mouth = np.where(x > 90, psd(fr, s.MOUTH), 60.0)
-            return x, y, z, U, S2, O, port, W1, W2, mouth, lines(x, *s.BOTTOM) - y, np.where(x < -20, psd(U, s.SLOT_UP), 60.0), np.where(x < -20, psd(U, s.SLOT_LOW), 60.0), np.where(x < 0, psd(fr, [(-20, 88), (24, 88, 5), (31, 107, 3), (-20, 107)]), 60.0), np.where(z > 20, np.minimum(*(psd(S2, a) for a in s.AIR)), 60.0)
-
-        def shell(p):
-            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); S = smax(O, -(O + s.thick(p)), 1.0); S = cut(S, O, port, 0, 4.0); S = smax(S, bot, 2.4)
-            for h in (su, sl, W1, W2, mouth, ex, air): S = cut(S, O, h, .22, 1.5)
-            return S
-
-        def liner(p):
-            x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); t = s.thick(p); cav = smin(head_room(p), smax(O + t + 7.5, y + 24, 16), 14); L = smax(O + t + .3, -cav, 3); L = smax(L, -(port + 2.0), 3); L = smax(L, bot + 2.5, 5)
-            for h, dp in ((su, 15), (sl, 15), (ex, 16), (air, 16)): L = smax(L, -smax(h - 1.5, -O - dp, 4), 2)
-            for h in (W2, mouth): L = smax(L, -(h - 1.5), 2)
-            return smax(L, -(W1 - 1.5), 2)
-
-        def peak(p): return s.peak(p)
-        return dict(shell=shell, liner=liner, peak=peak)
-
-    # ---- peak
-    PLAN = [(-40, 124), (20, 120), (60, 104), (100, 82), (154, 57), (190, 40), (205, 22, 8), (207, 0), (207, -30), (-40, -30)]
-    SIDE = [(33, 160), (33, 126, 4), (-9, 74, 9), (2, 58, 9), (21, 50.5, 12), (36, 54, 12), (66, 75, 20), (99, 90, 30), (153, 106, 20), (212, 129), (212, 160)]
-    BRIDGE = [(31, 81, 3), (43, 93, 3), (80, 92, 2), (63, 83.5, 4), (48, 74.5, 3)]
+    # ---- peak: PLAN from above, SIDE and BRIDGE from the side
+    BRIDGE = None; TOP = ((30, 138.5), (60, 136.5), (110, 133.5), (160, 132.5), (210, 135)); MID = ((40, 26), (120, 23), (208, 15)); FOLD = 3.2; SLOPE = .66
 
     def peak_top(s, p):
         """Upper side of the peak: 0 on the skin, negative inside."""
-        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); top = lines(x, (30, 138.5), (60, 136.5), (110, 133.5), (160, 132.5), (210, 135)); mid = lines(x, (40, 26), (120, 23), (208, 15)); roof = (y - top + 3.2 * sstep(-1.6, 1.6, z - mid) + .66 * np.maximum(0, z - mid - 3) + .0016 * np.maximum(0, z - mid - 3) ** 2) / 1.18
-        K = smax(roof, psd(np.stack([x, z], 1), s.PLAN), 2.2); return smin(K, s.dome(p) - 6.0, 9)
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); w = np.maximum(0, z - lines(x, *s.MID) - 3); roof = (y - lines(x, *s.TOP) + s.FOLD * sstep(-1.6, 1.6, z - lines(x, *s.MID)) + s.SLOPE * w + .0016 * w * w) / math.hypot(1, s.SLOPE)
+        return smin(smax(roof, psd(np.stack([x, z], 1), s.PLAN), 2.2), s.dome(p) - 6.0, 9)
 
     def peak(s, p):
-        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); K = s.peak_top(p); c = psd(p[:, :2], s.SIDE); S = smax(smax(K, -(K + 3.0), .8), c, 1.4); S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
-        x0, n0 = s.pivot(); v = np.c_[x, y, z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); return smin(S, smax(r - 13, np.abs(a) - 1.5, 1.4), 3)          # seat of the screw
+        K = s.peak_top(p); z = np.abs(p[:, 2]); S = smax(smax(K, -(K + 3.0), .8), psd(p[:, :2], s.SIDE), 1.4)
+        if s.BRIDGE: S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
+        x0, n0 = s.pivot(); v = np.c_[p[:, :2], z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); return smin(S, smax(r - 13, np.abs(a) - 1.5, 1.4), 3)          # seat of the screw
 
-    def pivot(s, _c={}):
+    def pivot(s):
         """Point and direction of the screw on the arm."""
-        if not _c:
-            f = lambda p: smin(s.dome(p) - 6.0, s.dome(p) - 6.0, .1); X = cast(f, 'side', [(19.5, 65.5)]); _c['a'] = X[0], unit(grad(f, X))[0]
-        return _c['a']
+        if not hasattr(s, '_piv'): s._piv = s.on(lambda p: s.dome(p) - 6.0, s.PIVOT)
+        return s._piv
+
+    # ---- paint: one calm colour; 1 = walls inside, the underside of the peak, panels; 2 and 3 = free for a helmet
+    def panels(s, X, U): return None                       # signed distance of what else gets colour 1
+    def accent(s, X): return None                          # and colour 2
+    WEAVE = False; GLOSS = .27
+
+    def paint(s, X, N, part, k):
+        """-> colour mask (n, 3 or 4), roughness, relief function"""
+        from gear_head_build import mark, twill
+        n = len(X); cov = lambda sd: np.clip(.5 - sd * k, 0, 1); O = s.body(X); sh = part != 'peak'; G, B = np.zeros(n), np.zeros(n); R = sh * cov(O + 5.0)
+        if s.MARK: R = np.maximum(R, sh * cov(mark(X[:, :2], s.MARK[:2], s.MARK[2])) * (N[:, 2] > .3))
+        if 'peak' in s.PAINT: R = np.maximum(R, ~sh * cov(s.peak_top(X) + 1.5))
+        q = s.panels(X, unroll(X)); w = np.zeros(n)
+        if q is not None: a = sh * cov(q) * (np.abs(O) < 9); R = np.maximum(R, a); w = np.maximum(w, a * (O > -5))
+        if 'peak' in s.PAINT and hasattr(s, 'peak_panel'): a = ~sh * cov(s.peak_panel(X)) * (N[:, 1] > .2); R = np.maximum(R, a); w = np.maximum(w, a)
+        q = s.accent(X); G = G if q is None else sh * cov(q) * (np.abs(O) < 4); R = R * (1 - G); rough = np.where(R > .5, .44, s.GLOSS)
+        if not s.WEAVE: return np.stack([R, G, B], 1), rough, None
+        tone, relief, gloss = twill(X, N); return np.stack([R, G, B, 1 - .6 * tone * w], 1), np.where(w > .5, gloss, rough), lambda p: relief(p) * (w > .5)
 
 
-ALL = dict(helmet_yaris=Yaris)
+# ================================================================================================================== yaris
+class Yaris(Shell):
+    """Downhill race helmet: calm one-piece shell with a deep back, ridge around the back, raised crown that ends in a tail, C-shaped chin bar with windows, long peak on two arms."""
+    PORT = [(48, 22, 13), (122, 53, 30), (330, 80), (330, 10), (152, -45, 3), (116, -55, 14), (48, -30, 15)]
+    STRUT = [(52, -92), (83, -64), (103, -75), (74, -101)]
+    UP, LOW = ('round', [(24, 49, 5), (121, 84, 4), (141, 82, 3), (76, 45, 5)], 8.0), ('round', [(38, 12, 4), (86, 1, 8), (126, -35, 3), (102, -34, 8), (56, -18, 6)], 8.0)
+    HOLES = (UP, LOW, ('side', [(-1, -39, 3), (13, -36.5, 4), (83, -68, 3), (76, -74.5, 3), (51, -83, 5), (17, -72, 6)], 8.0), ('side', [(84, -96, 2.5), (113, -81, 3), (124, -101, 4), (114, -115, 3)], 'open'),
+             ('front', [(8, -66, 3), (30, -66, 4), (50, -76, 4), (42, -88, 4), (8, -95, 3)], 'open'), ('rear', [(-20, 88), (24, 88, 5), (31, 107, 3), (-20, 107)], 11.0),
+             ('side', [(57, 80, 4), (88, 81, 4), (103, 67, 4), (70, 62, 4)], 'duct'), ('side', [(26, 101, 4), (66, 100, 4), (54, 78, 4), (32, 78, 4)], 'duct'))
+    RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (130, -45), (112, -48, 6), (96, -43, 10), (64, -28, 10), (44, -24, 8), (0, -34), (-20, -34)]; EDGE = ((0, 31), (54, 28), (80, 13), (130, -45))
+    BOTTOM = ((-150, -84), (-115, -84), (-80, -83), (-55, -85), (7, -95), (81, -118), (152, -145), (200, -150)); R0 = (141, 127, 124); SLANT = 142
+    PLAN = [(-40, 124), (20, 120), (60, 104), (100, 82), (154, 57), (190, 40), (205, 22, 8), (207, 0), (207, -30), (-40, -30)]
+    SIDE = [(33, 160), (33, 126, 4), (-9, 74, 9), (2, 58, 9), (21, 50.5, 12), (36, 54, 12), (66, 75, 20), (99, 90, 30), (153, 106, 20), (212, 129), (212, 160)]
+    BRIDGE = [(30, 81, 3), (37, 95, 3), (80, 95, 2), (68, 82, 3), (50, 75, 3)]
+
+    def dome(s, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); return smax(sell(np.stack([x, y, z], 1), (-12, 12, 0), s.R0, 2.3), .842 * (-x + z * z / 300) + .54 * y - s.SLANT, 12)
+
+    def ridge(s, x): return -94 + .473 * (159 - x)         # upper and lower crease of the chin bar
+    def low(s, x): return -82.5 - .353 * (x - 7)
+
+    def chin(s, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); f = sstep(108, 150, x); w = smax(smax(ring_sd(x - 20, z, 147, 112, 1.75), x - 162.5 + .0012 * z * z, 1.2), x * .62 + z * .785 - 126.5, 1.2) - .5 * f * np.clip(y - s.ridge(x), 0, 27)
+        c = smax(smax(w, w + .62 * (1 - f) * (y - s.ridge(x)), 1.4), w + .5 * (s.low(x) - y), 1.4); return smax(smax(c, -(x + 38) * .8, 60), y - lines(x, (-40, 30), (40, 0), (110, -36), (150, -43), (186, -66)), 5)
+
+    def base(s, p):
+        """Dome, brow band, chin bar and the flared pillar beside the eye opening."""
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); lip = smax(smax(ring_sd(x + 8, z, 145, 119, 2.05), x * .86 + z * .51 - 124.5, 1.2), (y - 49.5 - .213 * (x - 33)) * .85, 1.6); O = smin(s.dome(p), smax(lip, 20 - x, 20), 6)
+        O = smin(O, s.chin(p), 26); t = y - s.ridge(x); O = O - 2.0 * sstep(-46, -12, x) * sstep(80, 40, x) * np.clip(1 - np.abs(t) / np.where(t > 0, 24, 7), 0, 1) * (z > 40)          # crease from the jaw bar, dies out behind the ear
+        O = carve(O, np.where(x > 30, psd(p[:, :2], s.PORT), 60) - 13, 2.8 * sstep(-14, 26, y), .7, 1.2, 2)          # step around the eye opening
+        return O + np.maximum(0, .34 * (27 - psd(p[:, :2], s.PORT))) * sstep(-34, -12, y) * sstep(56, 34, y) * (z > 40)
+
+    def back(s, O, p):
+        """Ridge around the back with an undercut panel below it, rolled neck edge whose crease dies out towards the front."""
+        U = unroll(p); y = p[:, 1]; t = y + 54 + .12 * U[:, 0]; O = O - 5.5 * sstep(150, 95, U[:, 0]) * np.clip(1 - np.abs(t) / np.where(t > 0, 12, 60), 0, 1) * (p[:, 0] < -10); keel = 3.4 * sstep(1.2, -1.2, np.abs(U[:, 0]) - lines(y, (-60, 9), (30, 19)))
+        return carve(O, psd(U, s.RIDGE), 11 - keel - 7.5 * np.clip((lines(U[:, 0], *s.EDGE) - y) / 55, 0, 1), .25, 1.1, 3)
+
+    def crown(s, O, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); d = s.dome(p); slab = smax(smax(d - 6.5 * sstep(44, -60, x), (z - lines(x, (-108, 37), (-60, 50), (0, 62), (40, 66))) * .8, 2.0), -(x + 105) * .95 - (y - 118) * .3, 2.0); return smin(O, smax(slab, -(d + 8.5), 2), 1.6)
+
+    def cheek(s, O, p):
+        x, y = p[:, 0], p[:, 1]; r = s.ridge(x) - 5; rec = [(-19, -21, 2), (4, -82, 4), (143, -128, 6), (124, s.ridge(124) - 5, 4)]
+        return carve(O, np.where(np.abs(p[:, 2]) > 25, psd(p[:, :2], rec), 40), (7.4 - 4.5 * np.clip((r - y) / 46, 0, 1)) * (1 - .72 * sstep(1, -1, psd(p[:, :2], s.STRUT))), .3, 1.1, 3)
+
+    def body(s, p):
+        """Outer surface with all creases and recesses, before openings."""
+        O = s.cheek(s.crown(s.back(s.base(p), p), p), p); return s.around(s.around(O, p, s.UP, 6), p, s.LOW, 4, 2.6)
+
+    def panels(s, X, U): return np.where(X[:, 0] < -40, psd(U, s.RIDGE) + 1.2, 40)
+
+
+# ================================================================================================================== karbon
+class Karbon(Yaris):
+    """The expensive one of the same family: carbon insets in crown, back and cheeks, free tail over a tall exhaust, twin shoulder ducts, three louvres in the chin bar."""
+    R0 = (143, 127, 124); TRIS = dict(shell=2850, peak=560, liner=560); WEAVE = True; MARK = None
+    UP, UP2 = ('round', [(34, 58, 3), (112, 96, 3), (128, 93, 2.5), (60, 56, 3)], 8.0), ('round', [(72, 49, 3), (134, 79, 3), (146, 72, 2.5), (98, 44, 3)], 8.0); LOW = ('round', [(17, 14, 4), (52, 17, 5), (92, -14, 4), (74, -27, 5), (17, -30, 4)], 8.0)
+    HOLES = (UP, UP2, LOW, *(('side', [(a, s0, 3), (a + 17, s0 - 8, 3), (a + 30, s0 - 42, 3), (a + 12, s0 - 36, 3)], 8.0) for a, s0 in ((0, -36), (27, -48.5), (54, -61))), ('side', [(82, -74, 3), (112, -87, 4), (124, -110, 4), (102, -109, 3)], 'open'),
+             ('front', [(6, -66, 3), (32, -66, 4), (52, -77, 4), (40, -98, 5), (6, -106, 3)], 'open'), ('rear', [(-20, 86), (29, 86, 5), (39, 112, 3), (-20, 112)], 12.0),
+             ('side', [(55, 82, 4), (92, 83, 4), (108, 67, 4), (66, 60, 4)], 'duct'), ('side', [(24, 102, 4), (68, 101, 4), (54, 76, 4), (30, 76, 4)], 'duct'), ('top', [(8, -20), (-10, 14, 2), (-26, 14, 2), (-8, -20)], 7.0), ('top', [(-34, -20), (-52, 14, 2), (-68, 14, 2), (-50, -20)], 7.0))
+    RIDGE = [(-20, 24), (0, 24), (46, 36), (84, 20), (136, -42), (118, -46, 6), (98, -30, 8), (70, -40, 8), (0, -48), (-20, -48)]; EDGE = ((0, 24), (46, 36), (84, 20), (136, -42)); BADGE = (-32, 9.0)
+    PLAN = [(-40, 124), (20, 120), (60, 106), (100, 86), (156, 62), (196, 46), (216, 30, 6), (211, 16, 6), (203, 0), (203, -30), (-40, -30)]
+    TOP = ((30, 140), (60, 139), (110, 138), (160, 139), (216, 143)); MID = ((40, 20), (120, 18), (208, 12)); FOLD = -3.4; SLOPE = .70
+    SIDE = [(33, 160), (33, 126, 4), (-12, 78, 5), (2, 57, 6), (21, 50, 12), (36, 53, 12), (66, 76, 14), (100, 93, 30), (156, 110, 20), (222, 134), (222, 160)]
+    CH = [(36, -30), (30, 24, 3), (-40, 21, 20), (-92, 27, 3), (-92, -30)]
+
+    def crown(s, O, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); d = s.dome(p); up = 5 + 4.5 * sstep(-40, -110, x); slab = smax(smax(d - up * sstep(48, 0, x), (z - lines(x, (-120, 44), (-60, 47), (0, 44), (44, 38))) * .8, 1.6), -(x + 114) * .95 - (y - 116) * .35, 1.6); O = smin(O, smax(slab, -(d + 5), 2), 1.4)
+        return carve(O, np.where(y > 60, psd(np.stack([x, z], 1), s.CH), 40), 5.5, .3, 1.0, 2)          # sunken strip along the crown
+
+    def cheek(s, O, p):
+        x, y = p[:, 0], p[:, 1]; r = s.ridge(x) - 4; rec = [(-24, -17, 2), (-4, -76, 3), (8, -84, 3), (146, -131, 6), (132, s.ridge(132) - 4, 3)]; return carve(O, np.where(np.abs(p[:, 2]) > 25, psd(p[:, :2], rec), 40), 8.5 - 4 * np.clip((r - y) / 46, 0, 1), .3, 1.0, 3)
+
+    def body(s, p): return s.around(Yaris.body(s, p), p, s.UP2, 5)
+
+    def panels(s, X, U):
+        x, y = X[:, 0], X[:, 1]; ck = np.where(np.abs(X[:, 2]) > 25, psd(X[:, :2], [(-24, -17, 2), (-4, -76, 3), (8, -84, 3), (146, -131, 6), (132, s.ridge(132) - 4, 3)]) + 1.6, 40); return np.minimum(np.minimum(np.where(x < -30, psd(U, s.RIDGE) + 1.4, 40), np.where(y > 60, psd(np.stack([x, np.abs(X[:, 2])], 1), s.CH) + 1.2, 40)), ck)
+
+    def peak_panel(s, X): return np.maximum(np.abs(X[:, 2]) - lines(X[:, 0], *s.MID) + .2, 36 - X[:, 0])
+
+
+# ================================================================================================================== hafif
+class Hafif(Yaris):
+    """Light full face: rows of large raked vents between ribs, slender chin bar with long windows, short peak."""
+    R0 = (138, 124, 121); SLANT = 138; TRIS = dict(shell=3300, peak=360, liner=620); MARK = None; SNAP = None; BADGE = (-26, 8.0)
+    V = [('top', [(84, 9, 5), (12, 10, 5), (0, 28, 6), (72, 25, 5)], 8.0), ('top', [(-8, 10, 5), (-94, 9, 5), (-101, 25, 5), (-22, 30, 6)], 8.0),
+         ('side', [(72, 88, 4), (8, 109, 5), (-14, 87, 5), (52, 70, 4)], 8.0), ('side', [(-12, 109, 5), (-70, 98, 5), (-92, 69, 5), (-38, 85, 5)], 8.0), ('side', [(-2, 73, 5), (-62, 70, 5), (-84, 41, 5), (-26, 47, 5)], 8.0)]
+    LOW = ('round', [(12, -4, 4), (62, 0, 5), (96, -24, 4), (80, -38, 6), (12, -30, 4)], 8.0); UP = ('round', [(12, 66, 4), (52, 73, 4), (62, 50, 4), (12, 42, 4)], 8.0)
+    HOLES = (*V, UP, LOW, ('side', [(-4, -38, 4), (14, -36, 5), (62, -58, 3), (44, -80, 4), (18, -70, 6)], 'open'), ('side', [(74, -64, 3), (116, -84, 4), (124, -101, 4), (108, -106, 4), (56, -86, 3)], 'open'), ('front', [(6, -66, 3), (32, -66, 4), (52, -77, 4), (42, -90, 4), (6, -98, 3)], 'open'))
+    RIDGE = [(-20, 8), (0, 8), (66, 11), (92, -8), (124, -46), (106, -50, 6), (84, -48, 10), (0, -44), (-20, -44)]; EDGE = ((0, 8), (66, 11), (92, -8), (124, -46)); BOTTOM = ((-150, -76), (-80, -75), (-52, -76), (7, -88), (81, -113), (152, -139), (200, -145))
+    PLAN = [(-40, 120), (20, 116), (60, 98), (100, 78), (136, 58), (160, 36, 12), (165, 0), (165, -30), (-40, -30)]; TOP = ((30, 134), (60, 131), (110, 125), (170, 120)); MID = ((40, 24), (165, 12)); PIVOT = (24, 62); BRIDGE = None
+    SIDE = [(58, 160), (52, 110, 6), (22, 78, 8), (10, 62, 9), (24, 48, 11), (38, 54, 12), (66, 72, 20), (99, 83, 30), (140, 96), (180, 106), (180, 160)]
+
+    def low(s, x): return -76 - .358 * (x - 7)
+
+    def crown(s, O, p):
+        x, z = p[:, 0], np.abs(p[:, 2]); rib = np.maximum(np.clip(1 - np.abs(z) / 7, 0, 1), np.clip(1 - np.abs(z - lines(x, (-110, 32), (-40, 36), (40, 34), (100, 28))) / 7, 0, 1)); return O - 2.6 * rib * sstep(60, 90, p[:, 1])          # ribs between the rows
+
+    def cheek(s, O, p):
+        x, y = p[:, 0], p[:, 1]; rec = [(-19, -21, 2), (4, -76, 4), (143, -122, 6), (124, s.ridge(124) - 5, 4)]; return carve(O, np.where(np.abs(p[:, 2]) > 25, psd(p[:, :2], rec), 40), 4.5, .4, 1.1, 3)
+
+    def body(s, p):
+        O = s.cheek(s.crown(s.back(s.base(p), p), p), p)
+        for h in s.V: O = s.around(O, p, h, 4, 2.4)
+        return s.around(O, p, s.UP, 4.5, 2.6)
+
+    def webbing(s, kit): kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 20, buckle=.45)
+
+
+# ================================================================================================================== enduro
+class Enduro(Yaris):
+    """Trail helmet with a bolt-on chin bar: the bar is a part of its own in the second colour, overlaps the shell with a step and a gap and ends in a hinge and a latch."""
+    PAINT = ('shell', 'bar', 'peak'); R0 = (139, 124, 121); SLANT = 139; TRIS = dict(shell=1950, bar=950, peak=420, liner=560); MARK = (-74, 6, 11.0); SNAP = None; BADGE = (-60, 8.0); STRUT = [(0, 0), (1, 0), (0, 1)]
+    V = [('top', [(82, 10, 5), (26, 12, 5), (16, 31, 6), (70, 27, 6)], 8.0), ('top', [(6, 12, 5), (-52, 12, 5), (-62, 32, 6), (-6, 32, 6)], 8.0), ('side', [(58, 82, 4), (10, 99, 5), (-10, 80, 5), (42, 68, 4)], 8.0), ('side', [(-14, 99, 5), (-62, 95, 5), (-86, 68, 5), (-34, 77, 5)], 8.0)]
+    UP = ('round', [(13, 64, 4), (70, 90, 5), (94, 86, 4), (80, 64, 6), (13, 42, 4)], 8.0); LOW = ('round', [(10, 6, 4), (70, 9, 6), (104, -16, 5), (84, -26, 6), (10, -20, 4)], 8.0); HOLES = (*V, UP, LOW)
+    BAR = [('side', [(16, -44, 5), (40, -52, 5), (78, -70, 4), (60, -92, 5), (30, -84, 6)], 'open'), ('side', [(90, -76, 4), (115, -87, 4), (124, -104, 4), (110, -112, 4), (74, -98, 4)], 'open'), ('front', [(7, -66, 3), (32, -66, 4), (52, -77, 4), (42, -92, 4), (7, -100, 3)], 'open')]
+    RIDGE = [(-20, 22), (0, 22), (74, 24), (108, -2), (124, -34), (100, -40, 8), (0, -34), (-20, -34)]; EDGE = ((0, 22), (74, 24), (108, -2), (124, -34))
+    BOTTOM = ((-150, -80), (-110, -80), (-70, -74), (-44, -58), (-20, -50), (30, -52), (70, -58), (200, -58)); OUT = [(-62, -20, 10), (-40, -4, 12), (0, -10, 20), (46, -31, 10), (116, -56, 14), (152, -46, 3), (230, -70), (230, -160), (81, -118), (7, -95, 30), (-50, -60, 24)]
+    PLAN = [(-40, 122), (20, 118), (60, 100), (100, 82), (146, 62), (174, 44, 10), (182, 0), (182, -30), (-40, -30)]; TOP = ((30, 135), (60, 133), (110, 129), (190, 126)); MID = ((40, 30), (185, 20)); BRIDGE = None; PIVOT = (26, 60)
+    SIDE = [(62, 160), (56, 112, 6), (24, 78, 8), (12, 60, 9), (26, 46, 11), (40, 52, 12), (68, 72, 20), (102, 86, 30), (150, 101), (196, 112), (196, 160)]
+
+    def base(s, p): x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); lip = smax(smax(ring_sd(x + 8, z, 143, 117, 2.05), x * .86 + z * .51 - 123, 1.2), (y - 49.5 - .213 * (x - 33)) * .85, 1.6); return smin(s.dome(p), smax(lip, 20 - x, 20), 6)
+
+    def crown(s, O, p):
+        x, z = p[:, 0], np.abs(p[:, 2]); ch = psd(np.stack([x, z], 1), [(96, 6, 4), (-112, 7, 4), (-104, 38, 8), (-40, 38, 20), (30, 36, 20), (88, 27, 5)]); return carve(O, np.where(p[:, 1] > 55, ch, 40), 4.5, .4, 1.2, 3)          # long channels
+
+    def body(s, p):
+        O = s.crown(s.back(s.base(p), p), p)
+        for h in s.V[2:]: O = s.around(O, p, h, 4.5, 2.8)
+        return O
+
+    def over(s, p): return s.cheek(smin(s.dome(p), s.chin(p), 26), p) - 3.0          # outer surface of the bar
+
+    def bar(s, p):
+        O = s.over(p); t = 4.4 + 6.5 * sstep(20, 60, p[:, 0]); S = smax(smax(O, -(O + t), 1.0), psd(p[:, :2], s.OUT), 1.6); S = cut(S, O, s.port(p), 0, 3.0)
+        for v, q, _ in s.BAR: S = cut(S, O, s.sd(p, v, q), .12, 1.4)
+        return S
+
+    def liner(s, p):
+        L = Shell.liner(s, p); O = s.over(p) + 11.3; chin = smax(smax(O, -(O + 7), 2), smax(psd(p[:, :2], s.OUT) + 5, 40 - p[:, 0], 3), 2); chin = smax(chin, -(s.port(p) + 1.5), 2)
+        for v, q, _ in s.BAR: chin = smax(chin, -(s.sd(p, v, q) - 1.5), 2)
+        return np.minimum(L, chin)
+
+    def parts(s): return dict(shell=s.shell, bar=s.bar, liner=s.liner, peak=s.peak)
+    def inner(s, X, part): return Shell.inner(s, X, part) if part == 'shell' else np.abs(s.over(X) + 4.4 + 6.5 * sstep(20, 60, X[:, 0])) < .5 if part == 'bar' else np.zeros(len(X), bool)
+
+    def black(s, kit, m):
+        from gear_head_build import knob, latch
+        Shell.black(s, kit, m); q, n = s.on(s.over, (-42, -27)); knob(kit.mi, q, n, 7.5, 1.8, 20.0); q, n = s.on(s.over, (-10, -34)); latch(kit.mi, q, n)
+
+    def panels(s, X, U): return np.minimum(Yaris.panels(s, X, U), np.where(X[:, 0] < 0, X[:, 1] + 33 + 5 * sstep(-90, -40, X[:, 0]), 40))          # skirt in the colour of the bar
+
+    def paint(s, X, N, part, k):
+        c, r, h = Shell.paint(s, X, N, part, k); b = part == 'bar'; c[b] = [1, 0, 0]; r[b] = .36; return c, r, h
+
+    def webbing(s, kit): kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 20, buckle=.45)
+
+
+# ================================================================================================================== retro
+class Retro(Shell):
+    """Round nineties full face: one egg-shaped shell, blunt chin with louvres, big flat snap-on peak with two ribs, a clean two-tone split along the beading."""
+    PORT = [(47, 40, 16), (112, 47, 30), (330, 47), (330, -50), (112, -50, 30), (47, -40, 18)]; TRIS = dict(shell=2100, peak=520, liner=560); MARK = (-52, 66, 12.0); SNAP = None; PIVOT = (54, 89); BADGE = None; STRAP = True; GLOSS = .22
+    HOLES = (*(('front', [(7, y, 2.4), (w, y, 2.4), (w - 2, y - 7.5, 2.4), (7, y - 7.5, 2.4)], 'open') for y, w in ((-72, 44), (-85, 42), (-98, 36))), *(('side', [(a, -70 - .12 * (a - 80), 2.2), (a + 8, -71 - .12 * (a - 80), 2.2), (a - 2, -100, 2.2), (a - 10, -99, 2.2)], 8.0) for a in (84, 100, 116)),
+             *(('rear', [(14, y, 3), (w, y - 3, 3), (w + 1, y - 10, 3), (14, y - 8, 3)], 8.0) for y, w in ((86, 46), (73, 54), (60, 60))), ('rear', [(14, -58, 3), (52, -56, 3), (47, -66, 3), (14, -68, 3)], 8.0))
+    BOTTOM = ((-150, -82), (-60, -88), (20, -102), (100, -126), (200, -130)); PLAN = [(-40, 112), (30, 106), (64, 90, 10), (100, 82, 20), (150, 84, 40), (196, 78, 16), (216, 40, 40), (220, 0), (220, -30), (-40, -30)]; TOP = ((30, 131), (70, 122), (110, 117), (220, 121)); MID = ((40, 34), (220, 34)); FOLD = 0.0; SLOPE = .10
+    SIDE = [(42, 160), (34, 114, 8), (36, 86, 10), (52, 74, 11), (70, 80, 11), (88, 99, 14), (150, 101.5, 40), (224, 106), (230, 160)]
+
+    def dome(s, p): x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); q = np.stack([x, y, z], 1); return smin(sell(q, (-10, 8, 0), (146, 126, 126), 2.12), sell(q, (-44, -44, 0), (106, 80, 108), 2.5), 40)
+    def chin(s, p): x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); w = ring_sd(x - 16, z, 156, 113, 2.25); return smax(smax(w + .0035 * (y + 88) ** 2, y + 30, 30), -x - 40, 60)
+
+    def body(s, p):
+        x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); O = smin(s.dome(p), s.chin(p), 44); g = psd(p[:, :2], s.PORT); O = O - 3.4 * sstep(13, 10.5, g) * (x > 20)          # raised gasket around the eye opening
+        O = carve(O, np.where(x > 90, psd(np.stack([z, y], 1), [(-20, -64), (49, -64, 6), (40, -112, 8), (-20, -112)]), 40), 4.0, .5, 1.6, 3); O = carve(O, np.where(z > 25, psd(p[:, :2], [(82, -63, 5), (128, -68, 5), (110, -107, 5), (66, -105, 5)]), 40), 3.0, .5, 1.6, 3)
+        return O - 2.2 * np.clip(1 - np.abs(y - s.line(x)) / 2.6, 0, 1) ** .5 * (g > 14)          # beading
+
+    def line(s, x): return -44 - .10 * (x + 20) + .0004 * (x + 60) ** 2 * (x < -60)
+    def panels(s, X, U): return X[:, 1] - s.line(X[:, 0])
+    def accent(s, X): return np.where(s.port(X) > 14, np.abs(X[:, 1] - s.line(X[:, 0])) - 2.6, 40)          # the beading
+
+    def peak_top(s, p):
+        x, z = p[:, 0], np.abs(p[:, 2]); K = Shell.peak_top(s, p); return K - 2.2 * np.clip(1 - np.abs(z - lines(x, (60, 40), (220, 52))) / 5, 0, 1) * sstep(66, 92, x) * sstep(214, 190, x)          # ribs
+
+    def black(s, kit, m):
+        from gear_head_build import press
+        Shell.black(s, kit, m); F = s.peak_top; q = cast(F, 'top', [(72, 0)]); n = unit(grad(F, q))[0]; press(kit.mc, q[0], n)
+
+    def webbing(s, kit): kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
+
+
+# ================================================================================================================== pist
+class Pist(Shell):
+    """Half shell for the park: smooth deep bowl, one crease around it, few raked slots, open ears."""
+    PAINT = ('shell',); TRIS = dict(shell=1750, liner=620); SNAP = None; MARK = (-62, 20, 13.0); STRAP = False; BADGE = (-30, 10.0); GLOSS = .34
+    UP = ('round', [(16, 62, 5), (92, 82, 5), (116, 77, 4), (58, 50, 6), (16, 48, 5)], 8.0); LOW = ('round', [(18, 4, 5), (66, 6, 6), (92, -10, 5), (66, -16, 6), (18, -12, 5)], 8.0)
+    HOLES = (('side', [(64, 74, 4), (14, 93, 6), (-2, 80, 5), (48, 63, 4)], 8.0), ('top', [(66, 10, 5), (18, 11, 5), (8, 27, 6), (58, 24, 5)], 8.0), ('top', [(-6, 11, 5), (-58, 11, 5), (-66, 27, 6), (-16, 28, 6)], 8.0), UP, LOW)
+    EDGE = ((0, 47), (70, 45), (120, 37), (165, 18), (200, 0), (235, -10), (270, -30), (310, -58), (350, -70), (408, -72))
+
+    def dome(s, p): x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); q = np.stack([x, y, z], 1); return smin(sell(q, (-12, 10, 0), (140, 121, 119), 2.18), sell(q, (-50, -20, 0), (100, 80, 105), 2.4), 50)
+    def fold(s, U): return lines(U[:, 0], (0, 26), (70, 24), (120, 40), (180, 58), (260, 64), (420, 66))
+    def smooth(s, p): U = unroll(p); return s.dome(p) - 3.4 * np.clip(1 - (p[:, 1] - s.fold(U)) / 34, 0, 1) * sstep(300, 200, U[:, 0])          # the strap bridges the fold
+    def bottom(s, p): a = np.arctan2(np.abs(p[:, 2]), p[:, 0]) * 130; return (lines(a, *s.EDGE) - p[:, 1]) * .8
+
+    def body(s, p):
+        U = unroll(p); y = p[:, 1]; O = s.dome(p); e = -s.bottom(p); O = O - 2.6 * sstep(15.5, 12.5, e)                     # rolled rim
+        f = s.fold(U); O = O - 3.4 * np.clip(1 - (y - f) / 34, 0, 1) * (y > f) * sstep(300, 200, U[:, 0])          # crease around the bowl, dies out at the brow
+        for h in s.HOLES: O = s.around(O, p, h, 4.5, 2.6)
+        return O
+
+    def panels(s, X, U): return -s.bottom(X) - 12.0
+
+    def webbing(s, kit): kit.y_straps((40, 56), (-64, -4), (-2, -60)); kit.retention(y=-40, dial=-70)
+
+
+ALL = dict(helmet_yaris=Yaris, helmet_karbon=Karbon, helmet_hafif=Hafif, helmet_enduro=Enduro, helmet_retro=Retro, helmet_pist=Pist)

@@ -6,7 +6,7 @@
   options: --quick (no ambient occlusion), --atlas (also writes a colour preview of the atlas next to the cache)
 Run it again whenever a rider model changes: the items are fitted to the riders' clothes.
 
-Modules: gear_body_base (riders, shells, modelling in shell space), _tex (atlas painter), _parts (panels, plates, straps), _chest (four chest protectors),
+Modules: gear_body_base (riders, shells, modelling in shell space), _tex (atlas painter), _parts (panels, plates, straps), _sculpt (relief -> mesh and maps), _chest (four chest protectors),
 _small (neck, knees, elbows, pack), _glb (writer). Helpers for lettering, trim sheet and occlusion come from gear_head_*. Built groups are cached (GEAR_CACHE).
 Nodes: <item>[_R|_L]__<rider>, geometry in place on that rider's rest pose, skinned to scene.extras.bones (names; knee*/elbow* are half-way joints that
 src/render/bodygear.js provides). neck_karbon_over = the brace for wearing on top of a chest protector.

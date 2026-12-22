@@ -13,6 +13,7 @@ from rider_a_mesh import quad_normals
 
 # a big belly and the lap would pinch the cloth between them, so a heavy rider's shirt hangs from an almost upright body
 UPRIGHT = {**STANCE_TOP, 'hips': tuple(.25 * a for a in ATTACK['hips']), 'thigh': tuple(.12 * a for a in ATTACK['thigh']), 'shin': tuple(.4 * a for a in ATTACK['shin'])}
+TAU = 2 * np.pi
 SOLVE = dict(g=(0, 0, -2), dt=1 / 1500, damp=.03, stretch=2e-7, shear=2e-6, bend=5e-6)
 
 
@@ -51,9 +52,10 @@ def top(b, F, tp, W, Dp, Wt, bends=(STANCE_TOP,), steps=((600, 0), (600, 0), (60
     s, J, m, o = b.s, b.J, tp.m, tp.o; V0 = m.V; kind = m.key('kind'); D = None; Wf = Dp.f.B @ Wt; rest = unlbs(Dp.x, Wf, fk(J, STANCE))
     sl = arm_s(b, V0); ax = np.where(kind == 1, sl, 1.6 - V0[:, 2]); L1, L = dist(J, 'foreArmL', 'upperArmL'), tp.cuff_s; e = o['ease'] / .055
     al = np.where(kind == 1, np.interp(sl, [0, .1, L1 - .08, L1, L1 + .10, 10], 1 + e * np.array([.01, .02, .03, .045, .06, .075])), 1 + .01 * e); ac = np.ones(len(V0))
+    if o.get('slack'): al = np.where(kind == 1, np.interp(sl, [0, .1, L1 - .12, L1 - .04, L1 + .06, L1 + .14, L - .05, 10], 1 + np.array([.01, .03, .07, .13, .13, .09, .12, .06]) * o['slack']), al)          # a long race sleeve is cut for a bent arm: the spare length gathers in folds round the elbow and above the cuff
     if o.get('cuff'): ac = np.where(kind == 1, np.interp(sl - L, [-o['cuff'] * 1.6, -o['cuff'] * .8, 0], [1, .95, .91]), 1)
     pin = np.zeros(len(V0)); pin[tp.collar] = np.inf
-    for c in (tp.cuffloop, m.mir[tp.cuffloop]): pin[c] = 300 if o['sleeve'] >= 1 else 0
+    for c in (tp.cuffloop, m.mir[tp.cuffloop]): pin[c] = 300 if o['sleeve'] > .9 else 0
     for i, (n, l) in enumerate(steps):
         if i < len(bends):
             M, bp = stance(b.r, J, F, bends[i]); tx = lbs(rest, Wf, M); ft = surface(tx, Dp.f.Q); zt = tx[:, 2].max(); Rh, th = M['hips'][:3, :3], M['hips'][:3, 3]; ax_ = lambda t: bp.J['thighL'] + (bp.J['shinL'] - bp.J['thighL']) * t
@@ -72,6 +74,23 @@ def top(b, F, tp, W, Dp, Wt, bends=(STANCE_TOP,), steps=((600, 0), (600, 0), (60
             M_ = M; D.stance = bends[i]
         D.run(n, l, mu=.18, **SOLVE); log('top', l, round(D.speed, 3))
     return D
+
+
+def arm_folds(b, P, amp=1.0, seed=5):
+    """Height of the folds on a long sleeve (metres above the simulated cloth), for points P of the uncut pattern. Worn cloth creases in slanted crescents: they start at the elbow and die out along the
+    arm, some more stand above the cuff and below the shoulder seam. Spare cloth hangs from the underside of both halves of the arm (in the riding pose). Left and right arm differ."""
+    J, s = b.J, b.s; L1, L2 = dist(J, 'foreArmL', 'upperArmL'), dist(J, 'handL', 'foreArmL'); at = lambda X: (lambda q: np.arctan2(q[3], -q[2]))(b.arm.local(fold(X))); sa = arm_s(b, P); ph = at(P); te = sa - L1; h = np.zeros(len(P)); M = fk(J, ATTACK)          # ph = 0: over the point of the elbow
+    down = [float(at((J[p] * (1 - t) + J[c] * t + M[p][:3, :3].T @ [0, 0, -.03])[None].astype(F32))[0]) for p, c, t in (('upperArmL', 'foreArmL', .6), ('foreArmL', 'handL', .3))]
+    for side in (1, -1):
+        g = np.random.default_rng(seed + side); o = P[:, 1] * side > 0; q = np.zeros(o.sum()); x, a = te[o], ph[o]; wrap = lambda v: (v + np.pi) % TAU - np.pi
+        rows_ = [(d * s, k, .0092 * f, .0150) for d, k, f in ((-.150, 1, .55), (-.103, -1, .85), (-.060, 1, 1), (-.018, -1, .7), (.030, 1, .9), (.072, -1, 1.1), (.112, 1, .85), (.150, -1, .55))]
+        rows_ += [(L2 - d * s, k, .0045 * f, .0085) for d, k, f in ((.062, 1, 1), (.086, -1, .9))] + [(-L1 + d * s, k, .0055, .0130) for d, k in ((.118, -1),)]
+        for d, k, am, w in rows_:
+            c = k * g.uniform(.45, .95); ext = g.uniform(1.3, 1.8); r = wrap(a - c); tl = k * g.uniform(.014, .026) * s; t = (x - d - g.normal() * .004 * s - tl * np.sin(r) - .008 * s * (1 - np.cos(r))) / (w * s); t = np.where(t > 0, t * 1.5, t * .85)          # steep on one side, long on the other
+            q += am * s * (np.exp(-t * t) - .25 * np.exp(-((np.abs(t) - 1.8) / .7) ** 2)) * np.maximum(np.cos(np.clip(r / ext, -1, 1) * np.pi / 2), 0) ** 1.2
+        for d, w, am, e in ((-.085, .060, .012, down[0]), (.062, .066, .0125, down[1])): q += am * s * np.exp(-((x - d * s) / (w * s)) ** 2) * np.maximum(np.cos(wrap(a - e)), 0) ** 1.5
+        h[o] = q - .0075 * s * np.exp(-((x + .012 * s) / (.050 * s)) ** 2) * np.clip(np.abs(wrap(a)) / .9, 0, 1) + .0115 * s * np.exp(-(x / (.026 * s)) ** 2 - (wrap(a) / .60) ** 2)                                          # the point of the elbow pushes the cloth out
+    return amp * h * step(.05 * s, .13 * s, sa) * step(L1 + L2 - .036 * s, L1 + L2 - .070 * s, sa) + .0045 * s * step(L1 + L2 - .110 * s, L1 + L2 - .060 * s, sa)          # the end is wide enough to lie over the cuff of the glove
 
 
 def nrm_rows(v): return v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12)

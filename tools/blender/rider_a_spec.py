@@ -29,7 +29,7 @@ class Rider:
     hand: float = 1.04
     foot: float = 1.0
     # --- wardrobe (used by the garment, glove, shoe and helmet modules) --------------------------------------------
-    top: dict = field(default_factory=lambda: dict(kind='race_jersey', sleeve=1.0, ease=0.055, hem=0.085, collar=0.022, cuff=0.034))
+    top: dict = field(default_factory=lambda: dict(kind='race_jersey', sleeve=.94, slack=1.2, crisp=.12, ease=0.055, hem=0.085, collar=0.022, cuff=0.034))
     bottom: dict = field(default_factory=lambda: dict(kind='race_pants', leg=1.0, ease=0.045, kneepad=1.0, cuff=0.036))
     helmet: str = 'fullface'
     number: str = '07'

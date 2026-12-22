@@ -220,7 +220,7 @@ def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=()):
     X = np.linspace(0, L, 4); [b.quad((u, y, l), (v, y, l), (v, y, t), (u, y, t), joint, .5) for p, q in zip(X[:-1], X[1:]) for u, v, l, t in around((p, q, DOWN, z1), holes, .001)]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L - .03, y, DOWN), (L - .03, -y, DOWN), (L - .03, -y, z1), (L - .03, y, z1), joint, .5); b.quad((L, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L, -y, z1), back, .5); b.quad((0.02, -.72, -.020), (L - .02, -.72, -.020), (L - .02, .72, -.020), (0.02, .72, -.020), joint, .5)
 
 
-def finish(b, L, surf='concrete', **kw): b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
+def finish(b, L, surf='concrete', **kw): b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.mats = [KB.as_(m, f'{m.name}_{int(L)}') if m.name.startswith('sw_') else m for m in b.mats]; b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
 
 
 # ---------------------------------------------------------------------------------------------------- old Istanbul (day and night)
@@ -393,7 +393,7 @@ def uludag(name, L, seed):
     m = quarry('sw_stone', ('#8b8d86', '#74776f', '#a2a297', '#7f7a6c', '#918c7e', '#68706a', '#aaa79a'), 3, .95, .75, wet, bed=1.0, vary=.38, skin='#8b8a78'); earth_ = bed('sw_earth', '#43392c', 2, 1.1, 2.0); back = S.stone('sw_back', 'rubble', ('#8b8d86', '#74776f', '#a2a297'), size=.3, seed=5, moss=.6)
     wd = P.timber('sw_plank', '#a07a50', .62, 5, wear=.4, knots=1.0); deck = over(wd, 'sw_deck', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), CREAM, .60, x1=L, rub=.40)); bark = S.wood('sw_log', '#7d6448', 'u', 0, .7, 6); endg = P.timber('sw_end', '#b28a5c', .5, 8)
     rows, z = [], -.20
-    while z > FOOT: h = .10 + .13 * r.random() + .035 * (-z); rows.append((z - h, z)); z -= h
+    while z > FOOT: h = .13 + .14 * r.random() + .04 * (-z); rows.append((z - h, z)); z -= h
     body(b, L, earth_, back, -.60, -.045); wq = []
     for i, (za, zb) in enumerate(rows): W_ = (.44, .74)[i % 2] + .1 * r.random(); D = (.70, .46)[i % 2]; wq.append(W_); pr = .05 + .05 * r.random(); rbox(b, L - W_, L + .02 * r.random(), -.62 - pr, -.62 + D, za + .008, zb - .008, m, .022, 'b')
     rubble(b, rows, lambda i: 0, lambda i: L - wq[i], -.61, m, (.045, .115), (.030, .050), (1.7, 4.4), .16, lowest, gap=.022, jit=.022, cut=.75, size=.28)
@@ -414,7 +414,7 @@ def uludag(name, L, seed):
     weeds(b, 0, L, -.70, -.19, g, 46 if nine else 32, .24); weeds(b, 0, L, .74, -.12, g, 26 if nine else 18, .22); ring(b, 2.35 if nine else 1.60, -.40, -.70, g, .10, .015); return finish(b, L, 'wood')
 
 
-def nail(b, x, y, z, m): b.face([(x + .011 * math.cos(a), y + .011 * math.sin(a), z + .0015) for a in np.linspace(0, 2 * math.pi, 7)[:-1]], m)
+def nail(b, x, y, z, m): b.face([(x + .011 * math.cos(a), y + .011 * math.sin(a), z + .0015) for a in np.linspace(.4, 2 * math.pi + .4, 6)[:-1]], m)
 
 
 STYLES = dict(balat=istanbul, istanbul=istanbul, mardin=mardin, liman=liman, uludag=uludag)

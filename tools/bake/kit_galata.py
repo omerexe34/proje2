@@ -2546,13 +2546,13 @@ def stored(name, folder):
 
 
 def every():
-    return [*ROOFS, *HOUSES, *[n for s in SHARED.values() for n in s[0]], *SIGNS, *FAR]
+    return [*ROOFS, *HOUSES, *[n for s in SHARED.values() for n in s[0]], *SIGNS, *FAR, 'side_roof_12', 'side_roof_9']
 
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--cache', default=CACHE); a.add_argument('--out', default=OUT); a.add_argument('--quality', type=int, default=80); a.add_argument('--pack', action='store_true', help='only write the file from what is baked already'); q = a.parse_args(); os.makedirs(q.cache, exist_ok=True)
-    for n in ([] if q.pack else q.names or [*ROOFS, *HOUSES, *SHARED, 'signs', *FAR]):
-        t = time.time(); r = bake_roof(n, None, q.draft) if n in ROOFS else bake_house(n, None, q.draft) if n in HOUSES else bake_shared(n, q.draft) if n in SHARED else bake_signs(n, q.draft) if n == 'signs' else bake_far(n, q.draft)
+    for n in ([] if q.pack else q.names or [*ROOFS, *HOUSES, *SHARED, 'signs', *FAR, 'side_roofs']):
+        t = time.time(); r = bake_roof(n, None, q.draft) if n in ROOFS else bake_house(n, None, q.draft) if n in HOUSES else bake_shared(n, q.draft) if n in SHARED else bake_signs(n, q.draft) if n == 'signs' else __import__('kit_side_roofs').bake_pair('galata', RoofLook(), q.draft) if n == 'side_roofs' else bake_far(n, q.draft)
         [store(d, q.cache) for d in (r if isinstance(r, list) else [r])]; print(n, 'done', round(time.time() - t, 1), 's', flush=True)
     ms = [m for m in (stored(n, q.cache) for n in every()) if m is not None]; save_kit(q.out, ms, q.quality); print('pixels %.1f million' % (sum({getattr(m, 'atlas', m.name): m.rgba.shape[0] * m.rgba.shape[1] for m in ms}.values()) / 1e6), flush=True)
 

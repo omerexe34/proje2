@@ -236,7 +236,7 @@ class Part:
 
     def solve(self, rider_name):
         """Positions and face-weighted normals on a rider."""
-        s = shell(self.sh, rider_name); P, _ = s.at(self.Q, self.H, self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); key = np.round(np.c_[self.Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); key = np.round(np.c_[self.Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
         N = np.zeros((inv.max() + 1, 3))
         for k in range(3): np.add.at(N, inv[f[:, k]], fn)
         return P, unit(N)[inv]

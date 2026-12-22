@@ -20,6 +20,7 @@ class Hand:
             ((.0820, .0320, .0000), (.0370, .0220, .0215), (.0108, .0094, .0088, .0074), 10.0)]
     THUMB_OPEN = [V(.0180, -.0230, -.0090), V(.0520, -.0480, -.0150), V(.0800, -.0620, -.0150), V(.1050, -.0690, -.0120)]
     THUMB_R = (.0165, .0132, .0118, .0094)
+    YB, XW = (-.0405, -.0190, .0020, .0225, .0425), (.107, .1115, .1130, .1080, .0960)        # borders between the fingers at the knuckles, and how far forward the webs lie there
 
     def __init__(self, size=1.0):
         self.k = size                                                                          # everything below is in units of a size-1 hand
@@ -68,10 +69,14 @@ class Hand:
     TIP = ((.0088, .86), (.0040, .6))                            # rings of a finger tip: distance from its end, relative radius
     def tip(self, d): return next((r for q, r in self.TIP[::-1] if d < q + 1e-6), 1)
 
+    def stops(self, s0, seg, tot):
+        """Where the rings of a finger lie, from the web to the tip."""
+        return np.concatenate([np.linspace(s0, seg[0], 4)[1:-1], [seg[0] - .0055, seg[0], seg[0] + .0055], [seg[0] + seg[1] * .55], [seg[0] + seg[1] - .0045, seg[0] + seg[1], seg[0] + seg[1] + .0045], [tot - q for q, _ in self.TIP]])
+
     def template(self):
         m = Quads(); X = self.ROWS; R = len(X); ring = []; angs = np.radians(-45 + 30 * np.arange(12)); web = []
         # width of the palm: finger boundaries at the knuckles, narrowing to the wrist
-        yb = np.array([-.0405, -.0190, .0020, .0225, .0425]); xw = np.array([.107, .1115, .1130, .1080, .0960])
+        yb, xw = np.array(self.YB), np.array(self.XW)
         cols = np.concatenate([np.linspace(yb[f], yb[f + 1], 4)[:-1] for f in range(4)] + [[yb[4]]]); xweb = np.interp(cols, yb, xw)
         def section(x, last=False):
             t = np.clip((x + .01) / .085, 0, 1); w = .030 + (0) * t; s = (1 - t) * np.array([1.]) ; yy = cols * t + np.linspace(-.029, .029, 13) * (1 - t); th = .0205 * (1 - t) + .0125 * t; xx = np.full(13, x) if not last else xweb; hz = .0015 * t
@@ -90,7 +95,7 @@ class Hand:
         for f in range(4):
             c = 3 * f; root = [last[c + q] for q in range(4)] + list(mids[f + 1]) + [last[27 - c - 3 + q] for q in range(4)] + (list(mids[f][::-1]) if f else list(mids[0]))
             p, D, lat = self.chain(f, self.OPEN[f]); Rr = self.FING[f][2]; seg = np.linalg.norm(np.diff(p, axis=0), axis=1); s0 = xw[f] - self.FING[f][0][0]; tot = seg.sum(); s0 = .5 * (xw[f] + xw[f + 1]) - self.FING[f][0][0]
-            stops = np.concatenate([np.linspace(s0, seg[0], 4)[1:-1], [seg[0] - .0055, seg[0], seg[0] + .0055], [seg[0] + seg[1] * .55], [seg[0] + seg[1] - .0045, seg[0] + seg[1], seg[0] + seg[1] + .0045], [tot - q for q, _ in self.TIP]]); prev = root
+            stops = self.stops(s0, seg, tot); prev = root
             for k, s in enumerate(stops):
                 i = min(int(np.searchsorted(np.cumsum(seg), s, side='right')), 2); q = s - (np.cumsum(seg)[i - 1] if i else 0); c_ = p[i] + D[i] * q; up = np.cross(D[i], lat); r = np.interp(s, [0, seg[0], seg[0] + seg[1], tot], Rr) * self.tip(tot - s)
                 cur = [m.add(c_ + (np.cos(a) * up + np.sin(a) * lat) * r, kind=1, dig=f, s=s, a=j) for j, a in enumerate(angs)]

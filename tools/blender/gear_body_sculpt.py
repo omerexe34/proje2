@@ -98,7 +98,7 @@ class Sheet:
     def __init__(self, w=2048, h=1024):
         self.W, self.H = w, h; self.mask = np.zeros((h, w, 4), np.float32); self.n = np.zeros((h, w, 3), np.float32) + [.5, .5, 1]; self.o = np.zeros((h, w, 3), np.float32) + [1, .6, 0]; self.used = np.zeros((h, w), bool)
 
-    def maps(self): return self.mask, self.n, self.o
+    def maps(self): q = np.array([31, 31, 31, 47.0]); return np.round(np.clip(self.mask, 0, 1) * q) / q, self.n, self.o          # few steps: half the file
 
     def preview(self, cols=('23272c', '3a4148', 'e0381c', 'f4f4f0')):
         m, n, o = self.maps(); c = [np.array([int(x[i:i + 2], 16) / 255 for i in (0, 2, 4)]) for x in cols]; a = np.broadcast_to(c[0], (*m.shape[:2], 3)).copy()
@@ -124,7 +124,7 @@ class Sculpt:
         """box: (u0, u1, v0, v1) in mm; at: pixel of the corner (u0, v0); u runs down the sheet (su = 1) or up (-1), v to the right (sv = 1) or left."""
         self.S, self.side, self.box, self.at, self.k, self.su, self.sv, self.sh, self.mirror = sheet, side, box, at, k, su, sv, sh, mirror; u0, u1, v0, v1 = box; h, w = int(round((u1 - u0) * k)), int(round((v1 - v0) * k)); n = self.SS; self.h, self.w = h, w
         self.u, self.v = u0 + (np.arange(h * n) + .5) / k / n, v0 + (np.arange(w * n) + .5) / k / n; self.U, self.V = np.meshgrid(self.u.astype(np.float32), self.v.astype(np.float32), indexing='ij'); z = self.U.shape; self.px = 1 / k / n
-        self.H = np.zeros(z, np.float32); self.C = np.zeros((*z, 3), np.float32); self.A = np.ones(z, np.float32); self.R = np.full(z, .5, np.float32); self.M = np.zeros(z, np.float32); self.O = np.ones(z, np.float32); self.E = np.zeros(z, np.float32); self.soft = soft; self.loops, self.lines, self.pts, self.pits = [], [], [], []; self.out = None
+        self.H = np.zeros(z, np.float32); self.C = np.zeros((*z, 3), np.float32); self.A = np.ones(z, np.float32); self.R = np.full(z, .5, np.float32); self.M = np.zeros(z, np.float32); self.O = np.ones(z, np.float32); self.E = np.zeros(z, np.float32); self.soft = soft; self.tint = (1, 0, 0); self.lines, self.pits = [], []; self.out = None
 
     def uv(self, q):
         q = np.asarray(q, float); u = np.abs(q[:, 0]) if self.mirror else q[:, 0]; return np.stack([(self.at[0] + self.sv * (q[:, 1] - self.box[2]) * self.k) / self.S.W, (self.at[1] + self.su * (u - self.box[0]) * self.k) / self.S.H], 1)
@@ -139,12 +139,23 @@ class Sculpt:
         """Coverage 0 .. 1 -> colour, darkening, roughness, metal."""
         al = 1.0
         if isinstance(code, tuple): code, al = code
-        col = {1: (1, 0, 0), 2: (0, 1, 0), 3: (0, 0, 1), 's': (1, 0, 0), 'k': (1, 0, 0)}.get(code, (0, 0, 0)); al = {'k': 0.0, 's': self.soft}.get(code, 1.0) * al
+        col = {1: (1, 0, 0), 2: (0, 1, 0), 3: (0, 0, 1), 's': self.tint, 'k': self.tint}.get(code, (0, 0, 0)); al = {'k': 0.0, 's': self.soft}.get(code, 1.0) * al
         for i in range(3): self.C[..., i] += (col[i] - self.C[..., i]) * c
         self.A += (al - self.A) * c; self.M += ((code == 'm') - self.M) * c
         if rough is not None: self.R += (rough - self.R) * c
 
-    def loop(self, P, closed=True, hmax=42, turn=32): self.loops.append(thin(ccw(P), hmax, turn) if closed else np.asarray(P, float)) if closed else self.lines.append(np.asarray(P, float))
+    def loop(self, P, hmax=42, turn=32): P = thin(ccw(P), hmax, turn); self.lines.append(np.vstack([P, P[:1]]))
+
+    def hide(self, P):
+        """Crease lines and openings below a new layer are no longer needed."""
+        P = ccw(P); o = []; w = lambda q: inside(P, q) & (poly_dist(P, q) > .8)
+        for L in self.lines:
+            cur = []
+            for p, k in zip(L, w(L)):
+                if not k: cur.append(p)
+                elif cur: o.append(np.array(cur)); cur = []
+            if cur: o.append(np.array(cur))
+        self.lines = [x for x in o if len(x) > 1]; self.pits = [x for x in self.pits if not w(x[0].mean(0)[None])[0]]
 
     # ---- layers
     def body(self, out, dom=None, lining=5.5, h0=2.6, h=8.0, r=3.6, code='s', rough=.80, line=2):
@@ -156,6 +167,7 @@ class Sculpt:
         """One layer with a rounded rim: top(u, v) = height. d: distance field instead of an outline (then without loops)."""
         given = d is not None; d = d if given else self.sd(P); t = top(self.U, self.V) if callable(top) else top if np.ndim(top) else np.full_like(d, top); e = np.clip(d + r, 0, r); Z = t - (r - np.sqrt(np.maximum(r * r - e * e, 0))) - np.maximum(d, 0) * slope; m = (Z > self.H) & (d < 6)
         self.H = np.where(m, Z, self.H).astype(np.float32); self.E *= ~m; c = self.cov(d - .6) * m; self.paint(c, code, rough); self.O += (1 - self.O) * c
+        if not given: self.hide(P)
         if not given and loops[0]: self.loop(off(P, -r * .62), hmax=hmax, turn=turn)
         if not given and loops[1]: self.loop(off(P, foot), hmax=hmax, turn=turn)
         return d
@@ -228,7 +240,7 @@ class Sculpt:
         if weave: k = 2 * math.pi / pitch; q = pitch * .75; f = np.cos(k * t + math.pi * (np.floor(s / q) % 2)) * np.abs(np.sin(math.pi * s / q)); self.H += .20 * f * m; self.O *= 1 - .30 * m * (.5 - .5 * f); self.A += m * .20 * np.clip(f, 0, 1)
         if stitch: self.groove_(np.abs(np.abs(s) - w / 2 + 3.4), t, m)
         if loops:
-            T = unit(np.gradient(c, axis=0)); n = np.c_[-T[:, 1], T[:, 0]]; x = np.linspace(max(0, t0), min(l[-1], t1), 40); P, N = (np.stack([np.interp(x, l, a[:, i]) for i in (0, 1)], 1) for a in (c, n)); o = np.vstack([P + N * w / 2, (P - N * w / 2)[::-1]]); self.loop(off(o, -edge * .7), hmax=40, turn=30); self.loop(off(o, 1.6), hmax=40, turn=30)
+            T = unit(np.gradient(c, axis=0)); n = np.c_[-T[:, 1], T[:, 0]]; x = np.linspace(max(0, t0), min(l[-1], t1), 40); P, N = (np.stack([np.interp(x, l, a[:, i]) for i in (0, 1)], 1) for a in (c, n)); o = np.vstack([P + N * w / 2, (P - N * w / 2)[::-1]]); self.hide(o); self.loop(off(o, -edge * .7), hmax=40, turn=30); self.loop(off(o, 1.6), hmax=40, turn=30)
         return d, t, s, l[-1]
 
     def groove_(self, d, t, m, step=4.4):
@@ -240,7 +252,6 @@ class Sculpt:
     def low(self, tol=.7, size=40.0, more=60, gap=7.0, hole_size=0):
         """Triangles that follow the crease loops; further points where the relief leaves the triangles."""
         n = self.SS * self.k; O = off(self.out, -.5); O = thin(O, 40, 24); Q = clip0(O)[0] if self.mirror and O[:, 0].min() < 0 else O; self.Q0 = Q; ln = []
-        for P in self.loops: ln += clip0(P) if self.mirror else [np.vstack([P, P[:1]])]
         ln += [x for P in self.lines for x in (clip0(P, False) if self.mirror else [P])]; pit = []
         for a, b in self.pits: pit += [x for p in (a, b) for x in (clip0(p) if self.mirror else [np.vstack([p, p[:1]])])]
         ins = lambda q: inside(Q, q); ln = [y for x in ln for y in self.cut(x, Q)]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); fix = np.vstack([Q, *ln, *pit]) if ln or pit else Q; X = X[ins(X) & (poly_dist(Q, X) > 9) & (cKDTree(fix).query(X)[0] > size * .36)]
