@@ -5,12 +5,13 @@ import { U } from './globals.js';
 import { Pictures } from './pictures.js';
 import { clamp } from '../core/math.js';
 
-// px: most pixels of a picture · dpr: most device pixels per CSS pixel · post: glow and blur · lod: how much decoration · grass, trees: share of the small plants and of
+// px: most pixels of a picture (phones: every pixel of their screen, up to 1440 x 3120) · easy: down to this size a smaller picture comes before a lower level · least: smallest
+// picture · dpr: most device pixels per CSS pixel · post: glow and blur · lod: how much decoration · grass, trees: share of the small plants and of
 // the trees away from the trail · pics: longest side of the pictures [packed (render/pictures.js), where the device cannot pack]
 export const QUALITY = {
-  low:    { px: 0.62e6, dpr: 1.5, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2, lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
-  medium: { px: 1.30e6, dpr: 2,   shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4, lod: 0.8, tex: 1024, grass: 0.8, trees: 1, samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], strip: [4096, 2048] } },
-  high:   { px: 4.20e6, dpr: 2,   shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 5, aniso: 8, lod: 1,   tex: 1024, grass: 1, trees: 1, samples: 4 },
+  low:    { px: 1.30e6, easy: 0.62e6, least: 0.19e6, dpr: 2, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2, lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
+  medium: { px: 4.50e6, easy: 1.10e6, least: 0.55e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 8, lod: 0.8, tex: 1024, grass: 0.8, trees: 1, samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], strip: [4096, 2048] } },
+  high:   { px: 4.20e6, easy: 4.20e6, least: 1.27e6, dpr: 2, shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 5, aniso: 8, lod: 1,   tex: 1024, grass: 1, trees: 1, samples: 4 },
 };
 
 const FSV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
@@ -57,7 +58,7 @@ export class Stage {
   setQuality(q) { this.quality = QUALITY[q] ? q : 'high'; this.q = QUALITY[this.quality]; this.scale = 1; this.resize(true); }
 
   resize(force) {
-    this.stale = false; this.was = this.scale; const c = this.renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, q = this.q, dpr = Math.min(devicePixelRatio || 1, q.dpr, Math.sqrt(q.px / Math.max(1, w * h))) * this.scale;
+    this.stale = false; this.was = this.scale; const R = this.renderer.domElement.getBoundingClientRect(), w = R.width || innerWidth, h = R.height || innerHeight, q = this.q, own = Math.min(devicePixelRatio || 1, q.dpr, Math.sqrt(q.px / Math.max(1, w * h))), dpr = own * this.scale; this.full = Math.max(1, w * h * own * own);
     const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); if (!force && W === this.W && H === this.H) return;
     this.W = W; this.H = H; this.cssW = w; this.cssH = h; this.renderer.setSize(W, H, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     for (const t of [this.rt, ...(this.mips || []), this.rtS]) t?.dispose(); this.rt = this.rtS = null; this.mips = []; if (!q.post) return;
@@ -67,6 +68,8 @@ export class Stage {
     this.rtS = new THREE.WebGLRenderTarget(Math.max(2, W >> 2), Math.max(2, H >> 2), o);
   }
 
+  // The scale at which a picture has n pixels
+  at(n) { return clamp(Math.sqrt(n / this.full), 0.25, 1); }
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
@@ -105,8 +108,8 @@ export class Stage {
     if (!this.auto || dt <= 0) return; const A = this.ad || (this.ad = { wait: 1.5, sum: 0, n: 0, last: 0, useless: 0, ups: 0, calm: 0 }); if (dt > 0.2 || document.hidden) { A.wait = 1; A.sum = A.n = 0; return; }
     if (A.wait > 0) { A.wait -= dt; return; } A.sum += dt; A.n++; if (A.sum < 1.5) return; const ms = A.sum / A.n * 1000; A.sum = A.n = 0; this.ms = ms; if (A.capped) return;
     if (ms > 20.5) {
-      A.calm = 0; A.useless = A.last && ms > A.last * 0.95 ? A.useless + 1 : 0; A.last = ms; if (A.useless >= 3 && ms < 36) { A.capped = true; this.scale = A.keep || 1; this.resize(true); return; }
-      if (!A.keep) A.keep = this.scale; if (this.scale > 0.56) { this.scale = Math.max(0.55, this.scale * (ms > 30 ? 0.78 : 0.88)); this.resize(true); } else if (this.onSlow?.()) { this.scale = 0.8; A.keep = 0; A.last = 0; this.resize(true); } A.wait = 0.5; A.fail = true;
+      const least = this.at(this.q.least), low = this.scale <= least * 1.02; A.calm = 0; A.useless = A.last && ms > A.last * 0.95 ? A.useless + 1 : 0; A.last = ms; if (A.useless >= (low ? 2 : 3) && ms < 36) { A.capped = true; this.scale = A.keep || 1; this.resize(true); return; }
+      if (!A.keep) A.keep = this.scale; const n = this.W * this.H; if (!low) { this.scale = Math.max(least, this.scale * (ms > 30 ? 0.78 : 0.88)); this.resize(true); } else if (this.onSlow?.()) { this.scale = this.at(n); A.keep = 0; A.last = 0; this.resize(true); } A.wait = 0.5; A.fail = true;
     } else if (ms < 17.4 && this.scale < 1 && A.ups < 3 && (A.calm += 1.5) > (A.fail ? 12 : 5)) { A.calm = 0; A.ups++; A.last = 0; A.keep = 0; this.scale = Math.min(1, this.scale + 0.1); this.resize(true); A.wait = 0.5; }
   }
   // Milliseconds for one picture of the given scene, waiting for the graphics chip to finish
