@@ -45,7 +45,7 @@ class Head:
     def face(h, P):
         """Head without hair."""
         f = h.f; w, a = f.woman, f.age; P = h.fold(P); y = P[:, 1]; low = np.array(P); low[:, 2] += h.drop * step(.060, .030, P[:, 2]); jw = (1 - .10 * w) * f.jaw; L = low                                  # low: the jaw drops when the mouth opens
-        d = h.skull(P); d = smin(d, ellipsoid(L, (.040, 0, .077), (.057, .0605 - .002 * w + .003 * f.full, .078)), .035); d = smin(d, ellipsoid(L, (.050, .034, .052), (.032, .024 + .003 * f.full, .030)), .02); d = smin(d, capsule(L, (.012, .053 * jw, .054), (.074, .021 * jw, .017), .0165 + .003 * f.full, .0155), .028); d = smin(d, ellipsoid(L, (.0835, 0, .0185), (.0165, .0195 * jw, .0145 - .001 * w)), .018)
+        d = h.skull(P); d = smin(d, ellipsoid(L, (.040, 0, .077), (.057, .0605 - .002 * w + .003 * f.full, .078)), .035); d = smin(d, ellipsoid(L, (.050, .034, .052), (.032, .024 + .003 * f.full, .030)), .02); d = smin(d, capsule(L, (.006, .0455 * jw, .064), (.074, .021 * jw, .017), .0150 + .003 * f.full, .0155), .032); d = smin(d, ellipsoid(L, (.0835, 0, .0185), (.0165, .0195 * jw, .0145 - .001 * w)), .018)
         d = smin(d, ellipsoid(P, (.060, .043, .091), (.030, .0225, .0215)), .022); d = smin(d, sphere(P, (.0765 + .002 * f.smile, .034 + .002 * f.smile, .069 + .006 * f.smile), .0135 + .0035 * f.smile + .003 * f.full), .017)
         d = smin(d, capsule(P, (.0925 - .002 * w, .013, .1385), (.071, .050, .1405), .0105 - .002 * w, .009), .018); d = smax(d, -ellipsoid(P, (.1035, .0325, .1205), (.0165, .0235, .0125)), .015)
         n = f.nose; d = smin(d, capsule(P, (.0925, 0, .1335), (.1120 + .004 * (n - 1), 0, .0950), .0068, .0088 * n), .013); d = smin(d, sphere(P, (.1138 + .006 * (n - 1), 0, .0900 - .003 * a), .0103 * n - .0010 * w), .008); d = smin(d, sphere(P, (.1025, .0118 * n, .0855), .0072 * n), .006)
@@ -56,7 +56,7 @@ class Head:
         else: d = np.where(k, smax(d, -np.maximum(np.abs(q[:, 1] + g / 2) - g / 2 + .0004, np.abs(q[:, 0] - .002) - .010), .002), d)
         fo = np.stack([np.interp(P[:, 2], [.045, .062, .082], [.0385, .0325, .0195])], 1)[:, 0]; d = d + (.0018 * f.smile + .0016 * a) * bump(y, fo, .0035) * step(.038, .050, P[:, 2]) * step(.090, .078, P[:, 2]) * step(.05, .07, P[:, 0])
         e = (.0660, .0325, .1205); r = np.sqrt((P[:, 0] - e[0]) ** 2 + (y - e[1]) ** 2 + (P[:, 2] - e[2]) ** 2); ap = h.almond(P); lid = smax(r - .0296, np.hypot(y - .0325, (P[:, 2] - .1205) * 1.25) - .0195, .006); d = smin(d, lid, .0040); d = np.where((ap < 0) & (P[:, 0] > e[0] + .012), r - .0281, d); d = h._moust(P, d)
-        c, s = math.cos(.30), math.sin(.30); R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[math.cos(-.2), 0, math.sin(-.2)], [0, 1, 0], [-math.sin(-.2), 0, math.cos(-.2)]]); big = 1 + .10 * a; ear = ellipsoid(P, (-.006, .0790, .1020), (.0185 * big, .0062, .0310 * big), R); ear = smax(ear, -ellipsoid(P, (.000, .0870, .1040), (.0095, .0068, .0190), R), .005); return smin(d, ear, .007)
+        c, s = math.cos(.30), math.sin(.30); R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[math.cos(-.2), 0, math.sin(-.2)], [0, 1, 0], [-math.sin(-.2), 0, math.cos(-.2)]]); big = 1 + .10 * a; ear = ellipsoid(P, (-.006, .0785, .1040), (.0175 * big, .0066, .0268 * big), R); ear = smax(ear, -ellipsoid(P, (.000, .0870, .1060), (.0090, .0068, .0160), R), .005); return smin(d, ear, .007)
 
     def _mo(h, P):
         P = h.fold(P); c, s = math.cos(.42), math.sin(.42); R = np.array([[1, 0, 0], [0, c, s], [0, -s, c]]).T; return ellipsoid(P, (.0980, .0135, .0648), (.0085, .0180, .0062), R)
@@ -119,7 +119,7 @@ class Head:
         if f.age > .3: w = (np.sin((z - .150 + 1.2 * y * y) * 700) > .55) * step(.155, .162, z) * step(.187, .178, z) * step(.055, .04, y); w = np.maximum(w, (np.abs((z - .1195) - (y - .0515) * np.where(z > .1195, .55, -.55)) < .0010) * step(.0505, .054, y) * step(.066, .062, y)); c = c * (1 - .30 * (f.age - .3) * w * front)[:, None]
         hair = lin(f.hair); st = fbm(np.stack([P[:, 0] * 40, P[:, 1] * 260, P[:, 2] * 60], 1).astype(F32), 1.0, 2, .5, 3)
         if f.beard > 0:
-            top_ = np.interp(y, [0, .020, .036, .052, .066, .080], [.034, .036, .056, .075, .100, .125]); b = step(-.004, .010, top_ - z) * step(-.075, -.02, z) * step(-.028, .0, x + (z < .02) * .02); b = np.maximum(b * (1 - np.exp(-(y / .013) ** 2 - ((z - .034) / .003) ** 2) * .3), .9 * step(.031, .025, y) * step(.054, .058, z) * step(.076, .071, z) * front); k = b * (np.clip(f.beard, 0, 1) * (.55 + .45 * st * 1.4) if f.beard < .7 else (.93 + 0 * st)); c = L(c, hair * (.75 + .6 * st)[:, None], k)
+            top_ = np.interp(y, [0, .020, .036, .052, .066, .080], [.034, .034, .050, .066, .094, .125]) + .010 * (st - .5) + .006 * (n1 - .5); b = step(-.007, .011, top_ - z) * step(-.075, -.02, z) * step(-.028, .0, x + (z < .02) * .02); b = np.maximum(b * (1 - np.exp(-(y / .013) ** 2 - ((z - .034) / .003) ** 2) * .3), .9 * step(.034, .020, y) * step(.050, .058, z + .25 * y) * step(.078, .068, z + .30 * y + .006 * st) * front); k = b * (np.clip(f.beard, 0, 1) * (.55 + .45 * st * 1.4) if f.beard < .7 else (.80 + .2 * st)); c = L(c, hair * (.75 + .6 * st)[:, None], k)
         zl = h.lip_z(P[:, 1]); th = np.clip(1 - (y / (h.w * 1.04)) ** 2, 0, 1) ** .5; g = h.gap * th; u = z - zl; lipc = L(c0[None] * np.array((.92, .60, .56)), np.array([lin('#a8433f')]), np.full(1, .05 + .50 * f.woman)); on = front * step(h.w * 1.05, h.w * .98, y); lip = on * step(.0092 * th + .0016, .0072 * th + .0006, u) * step(-g - .0118 * th - .0016, -g - .0096 * th - .0006, u); c = L(c, lipc * (.9 + .2 * n1)[:, None], lip * .85)
         inside = on * (u < .0006) * (u > -g - .0006) * (g > .001) if h.gap > .003 else on * (np.abs(u) < .0011); c = np.where((inside > 0)[:, None], np.array([lin('#3a1311')]), c)
         if h.gap > .003: teeth = (inside > 0) & (u > -np.minimum(g * .62, .0085)) & (y < h.w * .86); c = np.where(teeth[:, None], np.array([lin('#fbf4e8')]) * (1 - .35 * (y / h.w) ** 2)[:, None], c)
@@ -131,7 +131,7 @@ class Head:
         rough = np.where(e, .15, np.where(lip > .5, .45, .55)).astype(F32)
         if f.glasses:
             gy, gz = y - .0335, z - .1185; r = (np.abs(gy / .0235) ** 2.6 + np.abs(gz / .0185) ** 2.6) ** (1 / 2.6); ring = (np.abs(r - 1) < .085) & (x > .055); br = (y < .0115) & (np.abs(z - .1235) < .0015) & (x > .08); arm = (np.abs(z - .1235 - .06 * (.07 - x)) < .0018) & (x < .075) & (x > -.005) & (y > .052); c = np.where((ring | br | arm)[:, None], np.array([lin(f.glasses)]), c)
-        return np.clip(c, .003, .9), n1 * .0006, rough
+        return np.clip(c, .003, .9), n1 * .0006, rough, -1.0 * (inside > 0 if h.gap > .003 else 0 * z)      # −1: a mouth is not allowed to turn black
 
     def hair_colour(h, P):
         f = h.f; c0 = lin(f.hair); flow = 'down' if f.style in ('long', 'bob', 'curly') else 'back'; g = h.strands(np.asarray(P, F32), 44, flow); n = fbm(np.asarray(P, F32), 26, 2, .5, f.seed + 5); c = c0 * (1 + .55 * np.clip(g, -1, 1) * .8 + .5 * (n - .5))[:, None] + .010 * np.clip(g, 0, 1)[:, None]
@@ -144,5 +144,5 @@ class Head:
         elif f.hat == 'flatcap': u, v = P[:, 1], P[:, 0]; k = ((np.sin(u * 420) * np.sin(v * 420) > 0) * .22 + (np.sin(u * 105) > .93) * .30 + (np.sin(v * 105) > .93) * .30); c = (a + (b - a) * np.clip(k, 0, 1)[:, None]) * (.8 + .4 * n)[:, None]; rel = n * .001
         elif f.hat == 'cap': c = np.where((P[:, 0] > .072)[:, None] & (z < .20)[:, None], b, a) * (.9 + .2 * n)[:, None]; rel = n * .0004
         else:
-            u = np.stack([az * .075, z, 0 * z], 1).astype(F32); f1, _, r, _ = cells(u, .030, .75, 11); f2, _, r2, _ = cells(u + .011, .017, .8, 12); c = np.tile(a, (len(P), 1)) * (.9 + .2 * n)[:, None]; pal = np.array([lin(q) for q in (f.hatc[1], *f.hatc[2:])]); c = np.where((f1 < .0092)[:, None], pal[(r * len(pal) * .999).astype(int)], c); c = np.where((f1 < .0036)[:, None], lin('#e7c14c'), c); c = np.where(((f2 < .0035) & (f1 > .012))[:, None], lin('#5d8a55'), c); rel = n * .0008
+            u = np.stack([az * .075, z, 0 * z], 1).astype(F32); f1, _, r, _ = cells(u, .044, .75, 11); f2, _, r2, _ = cells(u + .011, .025, .8, 12); c = np.tile(a, (len(P), 1)) * (.9 + .2 * n)[:, None]; pal = np.array([lin(q) for q in (f.hatc[1], *f.hatc[2:])]); c = np.where((f1 < .0135)[:, None], pal[(r * len(pal) * .999).astype(int)], c); c = np.where((f1 < .0052)[:, None], lin('#e7c14c'), c); c = np.where(((f2 < .0052) & (f1 > .017))[:, None], lin('#5d8a55'), c); rel = n * .0008
         return np.clip(c, .003, .85), rel, np.full(len(P), .85, F32)

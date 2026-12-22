@@ -40,10 +40,23 @@ export class CityWorld {
   // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
   // no back, because the camera never sees it.
   parked(...a) { (this._cars = this._cars || []).push(a); }
-  _park() { for (const a of this._cars || []) this._parkRow(...a); }
+  _park() { for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); }
+  // People who watch, from x0 to x1, between whatever stands there already. near: on the right of the trail (they look the other way). thin: gaps in metres
+  crowd(x0, x1, { z = -5.42, dy = 0.13, near = false, thin = 0.25 } = {}) { (this._rows = this._rows || []).push([x0, x1, z, dy, near, thin]); }
+  _crowdRow(x0, x1, z, dy, near, thin) {
+    const s = near ? '_r' : '', list = CROWD.filter((n) => this.kits.has(n + s) && !(near && n.startsWith('banner'))); let k = this._people || 0, x = x0, a = null; if (!list.length) return;
+    while (x < x1) {
+      let put = 0; for (let t = 0; t < 4 && !put; t++) { const n = list[(k + t) % list.length], m = this.kits.get(n + s), zz = n === 'person_h' && !near ? z + 0.33 : z, q = x + m.w / 2; if (q + m.w / 2 > x1 + 0.6 || !this._free(m, q, zz, 0.12, BESIDE)) continue; const e = this.put(n + s, { x: q, z: zz, dy, order: 1 }); if (near) e.front = true; put = m.w + thin * (0.6 + 0.8 * this._some(k)); k += t + 1; }
+      if (put) a = a ?? x; x += put || 0.6;
+    }
+    this._people = k; if (a !== null) (this.spots = this.spots || []).push([a, x]);
+  }
+  _some(k) { const v = Math.sin(k * 12.9898 + this.track.seed) * 43758.5453; return v - Math.floor(v); }
+  // Are people standing around x?
+  crowdAt(x, before = 14, after = 5) { return !!this.spots?.some(([a, b]) => x > a - before && x < b + after); }
   // Is something standing (lamps, benches, crates …) or lying where a model of this size would come?
-  _free(m, x, z, pad = 0.3) {
-    const a = x + m.box.min.x - pad, b = x + m.box.max.x + pad, c = z + m.box.min.z, d = z + m.box.max.z; for (const [q, L] of this.placer.lists) { if (OPEN.has(q.kind) || q.box.min.y > 1.7 || q.box.max.y < 0.12) continue; const tr = q.kind === 'tree'; for (const e of L) if (!e.low && (tr ? e.x + 0.4 : e.x1) > a && (tr ? e.x - 0.4 : e.x0) < b && (tr ? e.z + 0.4 : e.zc + e.zr) > c && (tr ? e.z - 0.4 : e.zc - e.zr) < d) return false; } return true;
+  _free(m, x, z, pad = 0.3, skip = null) {
+    const a = x + m.box.min.x - pad, b = x + m.box.max.x + pad, c = z + m.box.min.z, d = z + m.box.max.z; for (const [q, L] of this.placer.lists) { if (OPEN.has(q.kind) || skip?.(q) || q.box.min.y > 1.7 || q.box.max.y < 0.12) continue; const tr = q.kind === 'tree'; for (const e of L) if (!e.low && (tr ? e.x + 0.4 : e.x1) > a && (tr ? e.x - 0.4 : e.x0) < b && (tr ? e.z + 0.4 : e.zc + e.zr) > c && (tr ? e.z - 0.4 : e.zc - e.zr) < d) return false; } return true;
   }
   _parkRow(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
     const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; if (!names.length) return;
@@ -92,7 +105,7 @@ export class CityWorld {
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.x; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); U.uShadowM.value.copy(l.shadow.matrix); if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     const s = hero.run?.sim; if (s) { const f = U.uFeet.value; f.set(s.rw.x, s.rw.y - 0.35, s.fw.x, s.fw.y - 0.35); }
     const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
-    cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
+    if (this.crowdAt(hero.x)) this.excite = Math.max(this.excite || 0, 0.9); cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
   }
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
   sunAt(x) { const S = this.shine; if (!S) return 1; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return lerp(S.sun[i], S.sun[i + 1], f - i); }
@@ -100,4 +113,5 @@ export class CityWorld {
   dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }
 const OPEN = new Set(['house', 'wall', 'far', 'cross', 'hang', 'hanging', 'retaining']);      // what a parked car may stand in front of or below
+const BESIDE = (m) => m.kind === 'crowd' || /^(crowd_barrier|tape_post)/.test(m.name) || (m.kind === 'plant' && m.h < 0.6), CROWD = ['crowd_a', 'banner_a', 'crowd_b', 'person_h', 'crowd_c', 'banner_b', 'person_c', 'person_b', 'banner_c', 'person_d', 'person_f', 'person_g', 'person_e', 'person_a'];
 export const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };

@@ -7,7 +7,7 @@ const front = { tile: 'quay', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, de
 const SEC = { asphalt: { lanes: lanes('asphalt'), front, wall: 'quay', riser: 'kerb' }, concrete: { lanes: lanes('concrete', false), front: deep, wall: 'quay', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }, LOW], front: { ...front, edge: 0.17, h: 0 }, wall: 'quay', riser: 'kerb', stepTile: 'step' } };
 let quay = 1e9;
 export default {
-  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['liman', 'street_liman'],
+  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['crowd_liman', 'liman', 'street_liman'],
   street: { section: (surf, x, g) => (surf === 'water' ? null : g.step ? SEC.step : surf === 'concrete' && x > quay ? SEC.concrete : surf === 'concrete' ? { ...SEC.asphalt, lanes: lanes('concrete') } : SEC.asphalt) }, wind: { x: 1, z: 0.4, strength: 1 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; },
   smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#2f6f9e', '#b5452f', '#d9a53a'], sound: 'crate' } },
@@ -26,9 +26,9 @@ export default {
     for (let q = T.x0 + 8; q < basin - 22; q += 14.5) for (const [z, m] of [[9, 2], [12.2, 3], [21, 3], [24.2, 4], [33, 4]]) { if (r() < 0.22) continue; const y = Math.min(T.street(q - 6), T.street(q + 7)) - 4.4, high = 1 + Math.floor(r() * m); for (let h = 0; h < high; h++) { const e = w.put('container_40', { x: q, y: y + h * 2.59, z, tint: pick(BOX), order: 7 }); if (e) { e.low = true; e.noshade = true; } } }
     for (const [n, dx, z] of [['ship_bow', 70, 38], ['tug', -14, 13], ['boat_a', 8, 9], ['boat_b', 30, 8], ['boat_c', 48, 14], ['boat_a', 84, 10], ['tug', 120, 20], ['boat_b', 104, 9]]) { const e = w.put(n, { x: basin + dx, y: this.water, z, order: 7 }); if (e) { e.low = true; e.noshade = true; } }
     // race dressing
-    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
-    for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('sign_ramp', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); }
-    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x) && !wet(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
+    for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('sign_ramp', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
+    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => wet(q) || on(q) || free.some(([a, b]) => q > a && q < b);
     const small = any('bollard', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'forklift', 'sign_crane', 'sign_water', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'cone', 'graffiti_panel', 'traffic_light', 'bollard_twin', 'container', 'bicycle_city', 'crash_mat', 'tyre_wall', 'gas_bottles', 'notice_board'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.6 + r() * 3.6) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = pick(list); last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }

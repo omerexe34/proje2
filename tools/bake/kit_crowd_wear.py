@@ -39,7 +39,7 @@ def text_art(text, color='#ffffff', font='BarlowCondensed-800i', w=512, h=192, s
 def hoodie(hz, k, color='#d79a2b', text='', tcol='#fbf3e2', rib='', hem=-.10, end=.53):
     c0, r0 = lin(color), lin(rib or color) * (1 if rib else .80); A = text_art(text, tcol) if text else None
     def f(Q, X, N):
-        q = Cut(Q, hz, k); c = np.tile(c0, (q.n, 1)); ribs = np.maximum(step(hem + .062, hem + .056, q.z) * (q.on < .5), step(end - .062, end - .056, q.s / k) * q.sl); c = L(c, r0 * (.86 + .14 * np.sign(np.sin(np.where(q.sl, q.x * 760, q.az * 75))))[:, None], ribs); h = -.0022 * (line(q.z, hem + .062, .004) * (q.on < .5) + line(q.s / k, end - .062, .004) * q.sl)
+        q = Cut(Q, hz, k); c = np.tile(c0, (q.n, 1)); ribs = np.maximum(step(hem + .062, hem + .056, q.z) * (q.on < .5), step(end - .062, end - .056, q.s / k) * q.sl); c = L(c, r0 * (.86 + .14 * np.sign(np.sin(np.where(q.sl, q.x * 420, q.az * 42))))[:, None], ribs); h = -.0022 * (line(q.z, hem + .062, .004) * (q.on < .5) + line(q.s / k, end - .062, .004) * q.sl)
         yy, zz = np.abs(q.y), q.z; pk = q.front & (zz < .165) & (zz > hem + .062); edge = np.where(zz > .075, .150 - (zz - .075) * .75, .150); inside = pk & (yy < edge); rim = (line(yy, edge, .0045) * pk + line(zz, .165, .0045) * (yy < .083) * q.front); c = L(c, c * .72, rim); h = h + .0025 * inside - .002 * rim
         sh = line(np.hypot(q.x * .6, (q.z - .44)), .10, .0030) * 0; c = L(c, c * .8, np.maximum(sh, line(q.x, .0, .003) * q.sl * 0))
         for s_ in (-1, 1): cord = line(q.y, s_ * (.036 + .010 * np.sin(q.z * 30)), .0048) * q.front * (q.z < .47) * (q.z > .335 + .03 * (s_ > 0)); c = L(c, lin('#efe7d6'), cord); h = h + .003 * cord
@@ -67,7 +67,7 @@ def trousers(hz, k, color='#4a463f', check='', crease=True, th=.425):
     return f
 
 
-def shirt(hz, k, a='#e7e2d4', b='#a33a33', c_='#26324a', kind='plaid', hem=-.09, end=.53, size=.075):
+def shirt(hz, k, a='#e7e2d4', b='#a33a33', c_='#26324a', kind='plaid', hem=-.09, end=.53, size=.092):
     A, Bb, Cc = lin(a), lin(b), lin(c_)
     def f(Q, X, N):
         q = Cut(Q, hz, k); u, v = q.u / k / size, q.v / k / size; c = np.tile(A, (q.n, 1))
@@ -86,11 +86,11 @@ def knit(hz, k, color='#8d3b45', kind='cable', open_=True, hem=-.10, end=.53, se
     """Hand-knitted cardigan or pullover."""
     c0 = lin(color); c1 = lin(second) if second else c0 * .7
     def f(Q, X, N):
-        q = Cut(Q, hz, k); u, v = q.u / k, q.v / k; c = np.tile(c0, (q.n, 1)); ribs = np.maximum(step(hem + .055, hem + .050, q.z) * (q.on < .5), step(end - .055, end - .050, q.s / k) * q.sl); rb = .5 + .5 * np.sin(np.where(q.sl, q.x * 700, q.az * 80))
+        q = Cut(Q, hz, k); u, v = q.u / k, q.v / k; c = np.tile(c0, (q.n, 1)); ribs = np.maximum(step(hem + .055, hem + .050, q.z) * (q.on < .5), step(end - .055, end - .050, q.s / k) * q.sl); rb = .5 + .5 * np.sin(np.where(q.sl, q.x * 420, q.az * 42))
         if kind == 'cable': w = .052; t = (u / w) % 1; a = (t - .5) * w; p = .0085 * np.sin(v * 2 * math.pi / .052); r1, r2 = np.exp(-((a - p) / .0060) ** 2), np.exp(-((a + p) / .0060) ** 2); h = np.maximum(r1 * (.8 + .2 * np.cos(v * 2 * math.pi / .052)), r2 * (.8 - .2 * np.cos(v * 2 * math.pi / .052))); pur = .5 + .5 * np.sin(v * 2 * math.pi / .011); h = np.where(np.abs(a) < .018, h, .25 * pur)
         elif kind == 'jacquard':
-            m = (v % .085) / .085; z1 = np.abs(((u / .042) % 1) - .5) * 2; k1 = (np.abs(m - .5) < .30 * z1 + .02) & (np.abs(m - .5) > .30 * z1 - .10); dots = (np.abs(m - .97) < .045) & (((u / .0105) % 1) < .5); c = L(c, c1, 1.0 * (k1 | dots) * (1 - ribs)); h = .5 + .5 * np.sin(v * 2 * math.pi / .012)
-        else: h = .5 + .5 * np.sin(u * 2 * math.pi / .014)
+            m = (v % .150) / .150; z1 = np.abs(((u / .075) % 1) - .5) * 2; k1 = (np.abs(m - .5) < .30 * z1 + .02) & (np.abs(m - .5) > .30 * z1 - .10); dots = (np.abs(m - .97) < .055) & (((u / .025) % 1) < .5); c = L(c, c1, 1.0 * (k1 | dots) * (1 - ribs)); h = .5 + .5 * np.sin(v * 2 * math.pi / .012)
+        else: h = .5 + .5 * np.sin(u * 2 * math.pi / .026)
         h = np.where(ribs > .5, rb, h); c = c * (.62 + .52 * h)[:, None]
         if open_: band = q.front & (np.abs(q.y) < .036); c = np.where(band[:, None], c0 * (.66 + .4 * (.5 + .5 * np.sin(v * 2 * math.pi / .010)))[:, None], c); btn = q.front & (np.hypot(q.y - .022, ((q.z + .02) % .098) - .049) < .0092); c = np.where(btn[:, None], lin('#5a3a22'), c)
         return finish(q, c, .0035 * h, .92, .16)
@@ -116,7 +116,7 @@ def puff(p, V_, T, A, depth=.013, baffle=.078):
     s = p.fig.s; v = np.where(A['on'] > .5, A['s'] / s, (A['P'][:, 2] - p.hz) / s); b = ((v + .02) / baffle) % 1; rim = np.where(A['on'] > .5, 1, step(.0, .012, np.abs(A['P'][:, 1]) / s + (A['P'][:, 0] < 0))); return V_ + vnormals(V_, T) * (depth * s * np.sqrt(np.clip(np.sin(b * math.pi), 0, 1)) * (.35 + .65 * rim) - .002)[:, None]
 
 
-def jersey(hz, k, a='#1f7f8a', b='#f2ede0', c_='#e0562f', text='KEÇİ', end=.20):
+def jersey(hz, k, a='#1f7f8a', b='#f2ede0', c_='#e0562f', text='07', end=.20):
     """Cycling jersey: bold bands of our own team."""
     A, Bb, Cc = lin(a), lin(b), lin(c_); T_ = text_art(text, '#ffffff')
     def f(Q, X, N):
@@ -135,7 +135,7 @@ def skirt(hz, k, color='#5a3b52', kind='plain', b='#d9b26a', length=-.62):
     c0 = lin(color)
     def f(Q, X, N):
         P = np.asarray(Q['P'], F32); z = (P[:, 2] - hz) / k; az = np.arctan2(P[:, 1], P[:, 0]); g = fbm(P, 90, 2, .5, 3); big = fbm(P, 7, 3, .55, 5); c = np.tile(c0, (len(P), 1)); u, v = az * .21, z
-        if kind == 'floral': f1, _, r, _ = cells(np.stack([u, v, 0 * u], 1).astype(F32), .048, .8, 5); c = L(c, lin(b), 1.0 * (f1 < .0125)); c = L(c, lin('#f1e3c8'), 1.0 * (f1 < .0050)); f2, _, r, _ = cells(np.stack([u + .02, v, 0 * u], 1).astype(F32), .030, .8, 9); c = L(c, lin('#7f9a68'), 1.0 * ((f2 < .0050) & (f1 > .017)))
+        if kind == 'floral': f1, _, r, _ = cells(np.stack([u, v, 0 * u], 1).astype(F32), .072, .8, 5); c = L(c, lin(b), 1.0 * (f1 < .0190)); c = L(c, lin('#f1e3c8'), 1.0 * (f1 < .0075)); f2, _, r, _ = cells(np.stack([u + .02, v, 0 * u], 1).astype(F32), .045, .8, 9); c = L(c, lin('#7f9a68'), 1.0 * ((f2 < .0080) & (f1 > .026)))
         elif kind == 'pleat': c = c * (.8 + .3 * (.5 + .5 * np.sin(az * 40)))[:, None]
         c = L(c, c * .65, line(z, length + .03, .003)); c = c * (.90 + .16 * g + .2 * (big - .5))[:, None]; return np.clip(c, .004, .85), g * .0004, np.full(len(P), .86, F32)
     return f

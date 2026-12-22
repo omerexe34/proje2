@@ -9,7 +9,7 @@ const SECTION = {
   step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'step' },
 };
 export default {
-  id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['balat', 'street_balat'],
+  id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['crowd_balat', 'balat', 'street_balat'],
   street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 },
   skyArea: [-36, 124, -28, 52],
   smash: { crate: { props: ['crate_orange', 'crate_tomato', 'crate_lemon', 'hay_bale'], name: 'Kasa' }, pot: { props: ['planter_geranium', 'planter_lavender'], name: 'Saksı' } },
@@ -21,9 +21,9 @@ export default {
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { list: BACK, tints: PAINT });
     // race dressing
-    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
-    for (const f of T.features) { if (f.kind !== 'gap' && f.kind !== 'drop') continue; const u = f.lipX - (f.kind === 'gap' ? 6.5 : 5); w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); if (f.gap > 5) w.put(any('hay_stack', 'tyre_wall'), { x: f.x1 + 3.5, z: -4.9, dy: 0.13 }); }
-    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); w.crowd(c.x + 0.8, c.x + 6.5); }
+    for (const f of T.features) { if (f.kind !== 'gap' && f.kind !== 'drop') continue; const u = f.lipX - (f.kind === 'gap' ? 6.5 : 5); w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); if (f.gap > 5) w.put(any('hay_stack', 'tyre_wall'), { x: f.x1 + 3.5, z: -4.9, dy: 0.13 }); }
+    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
     // street furniture: lamps in a steady rhythm, everything else loosely in between
     const free = []; w.every(T.x0 + 5, T.finishX + 40, 15, 'lamp_double', () => ({ z: -4.95, dy: 0.13 })); for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 7, (f.x1 ?? f.lipX) + 5]);
     const clear = (q, m = 0) => !free.some(([a, b]) => q > a - m && q < b + m), pick = (list, last) => { const l = list.filter((n) => n !== last); return l[Math.floor(r() * l.length)]; };

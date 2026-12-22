@@ -18,8 +18,11 @@ def turn(P): P = np.asarray(P, float); return np.stack([P[:, 1], -P[:, 0], P[:, 
 
 
 class Person:
-    def __init__(s, d, seed=1, fast=False):
-        s.d = d; s.fig = Figure(d.get('build', Build()), d['pose']); s.k = s.fig.s; s.J, s.M = s.fig.at(1); s.fl = Flesh(s.fig, s.J, s.M); s.hz = s.fig.J0['hips'][2]; s.parts = []; s.layers = []; s.seed = seed; s.fast = fast; s.hop = d.get('hop', .5); s.body()
+    def __init__(s, d, seed=1, fast=False, at=(0, 0), yaw=0.0):
+        """at, yaw: place and turn in a group (builder axes, degrees, + = towards the right hand of the viewer)."""
+        s.d = d; s.at_ = np.array([at[0], at[1], 0.0]); s.Rz = rot_axis(V(0, 0, 1), math.radians(yaw)); s.fig = Figure(d.get('build', Build()), d['pose']); s.k = s.fig.s; s.J, s.M = s.fig.at(1); s.fl = Flesh(s.fig, s.J, s.M); s.hz = s.fig.J0['hips'][2]; s.parts = []; s.layers = []; s.seed = seed; s.fast = fast; s.hop = d.get('hop', .5); s.body()
+
+    def world(s, P): return turn(P) @ s.Rz.T + s.at_
 
     # ---- movement: whole body hops, arms swing
     def move(s, V_, arm=None):
@@ -38,7 +41,7 @@ class Person:
             for i in (0, 1): ab = q[i + 1] - q[i]; t = np.clip((P - q[i]) @ ab / (ab @ ab), 0, 1); d = np.linalg.norm(P - q[i] - t[:, None] * ab, axis=1); k = d < best; best = np.where(k, d, best); sd = np.where(k, m, sd); a = np.where(k, (t * L[i] + (L[0] if i else 0)) / T, a)
         return sd, step(.12, .95, a)
 
-    def add(s, name, V_, T, Q, col, tris, keep=None, arm=None, dens=1.0, soft=0.0, move=None): s.parts.append(Part(name, turn(V_), T, Q, col, tris, keep, s.move(V_, arm) if move is None else move, dens=dens, soft=soft))
+    def add(s, name, V_, T, Q, col, tris, keep=None, arm=None, dens=1.0, soft=0.0, move=None): s.parts.append(Part(name, s.world(V_), T, Q, col, tris, keep, s.move(V_, arm) if move is None else move, dens=dens, soft=soft))
 
     # ---- body
     def body(s):
@@ -62,12 +65,12 @@ class Person:
         if cut.get('open_'):                                                         # an open garment shows its inside: a second skin that looks inwards
             q = dict(A); g = lambda Q, X, N: ((lambda r: (r[0] * .72,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', V_ - vnormals(V_, T) * .0045, T[:, ::-1], q, g, max(40, tris // 3), keep=.42 * (A['rim'] > .01) + .4, arm=arm, dens=dens * .55)
         elif p.kind == 'top':                                                        # and neck hole and cuffs show theirs
-            e = A['s'].max(); k_ = (A['P'][:, 2] > s.hz + .455 * s.k) & (np.abs(A['P'][:, 1]) < .13 * s.k) | (A['on'] > .5) & (A['s'] > e - .06); t = T[k_[T].all(1)]; u, i = np.unique(t, return_inverse=True); i = i.reshape(-1, 3); X = (V_ - vnormals(V_, T) * .004)[u]; g = lambda Q, X, N: ((lambda r: (r[0] * .7,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', X, i[:, ::-1], {a: b[u] for a, b in A.items()}, g, 54, keep=.5 + 0 * A['s'][u], arm=(arm[0][u], arm[1][u]), dens=dens * .5)
+            e = A['s'].max(); k_ = (A['P'][:, 2] > s.hz + .31 * s.k) & (np.abs(A['P'][:, 1]) < .13 * s.k) | (A['on'] > .5) & (A['s'] > e - .06); t = T[k_[T].all(1)]; u, i = np.unique(t, return_inverse=True); i = i.reshape(-1, 3); X = (V_ - vnormals(V_, T) * .004)[u]; g = lambda Q, X, N: ((lambda r: (r[0] * .7,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', X, i[:, ::-1], {a: b[u] for a, b in A.items()}, g, 54, keep=.5 + 0 * A['s'][u], arm=(arm[0][u], arm[1][u]), dens=dens * .5)
         for x in extra: getattr(s, 'extra_' + x[0])(p, *x[1:])
 
     def _drape(s, p, **a):
         """The simulation, with its result kept on disk (the key is everything that goes in)."""
-        h = hashlib.sha1(); fv = lambda x: np.broadcast_to(np.asarray(x(p) if callable(x) else x, F32), len(p.V)).round(5).tobytes(); [h.update(np.asarray(x, F32).round(5).tobytes()) for x in (p.V, p.T, p.W, *[s.M[b] for b in BONES], *[l[0] for l in s.layers[-2:]])]; [h.update(fv(a[k])) for k in ('long', 'around')]; h.update(fv(a['pins']) if a['pins'] else b'-'); h.update(repr(s.fig.b if hasattr(s.fig, 'b') else s.d.get('build')).encode()); h.update(repr([(k, a[k]) for k in sorted(a) if k not in ('long', 'around', 'pins', 'extra')]).encode()); f = os.path.join(CACHE, h.hexdigest()[:20] + '.npy')
+        h = hashlib.sha1(); fv = lambda x: np.broadcast_to(np.asarray(x(p) if callable(x) else x, F32), len(p.V)).round(5).tobytes(); [h.update(np.asarray(x, F32).round(5).tobytes()) for x in (p.V, p.T, p.W, *[s.M[b] for b in BONES], *[l[0] for l in s.layers[-2:]])]; [h.update(fv(a[k])) for k in ('long', 'around')]; h.update(fv(a['pins']) if a['pins'] else b'-'); h.update(repr(s.fig.r).encode()); h.update(repr([(k, a[k]) for k in sorted(a) if k not in ('long', 'around', 'pins', 'extra')]).encode()); f = os.path.join(CACHE, h.hexdigest()[:20] + '.npy')
         if os.path.exists(f): p.X = np.load(f); return
         C.drape(p, **a); os.makedirs(CACHE, exist_ok=True); np.save(f, p.X)
 
@@ -85,12 +88,12 @@ class Person:
         for q, zz, e in rows: a = t * (1 + .0 * e); rr = q + .004 * fr * e; P.append(np.stack([-np.cos(a) * rr * 1.04 + .30 * (zz) + fr * e * .012 - .006, np.sin(a) * rr * 1.0 * (1 + .10 * fr * e), z + zz + .012 * np.cos(a) * 1.4 - fr * e * point], 1))
         P = np.stack(P) * k + V(0, 0, s.hz); m = len(rows); I = np.arange(m * n).reshape(m, n); q = np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 4); T = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); X = P.reshape(-1, 3); X = s._carry(X, .5); N = vnormals(X, T); c = X.mean(0)
         if (N * (X - c)).sum() < 0: T = T[:, ::-1]
-        g = K.ev(s.fl.upper, X); X = X + vnormals(X, T) * 0; X2, T2, A = C.hem(X, T, P.reshape(-1, 3), depth=.004, thick=.003); T2 = np.concatenate([T2, T[:, ::-1] + len(X2)]); X2 = np.concatenate([X2, X - vnormals(X, T) * .003]); A = np.concatenate([A, P.reshape(-1, 3)]); n_ = len(A); f = W.plain(color, .84, .12) if col is None else getattr(W, col[0])(s.hz, s.k, **col[1]); s.add('collar', X2, T2, dict(P=A, s=np.zeros(n_), on=np.zeros(n_)), f, tris)
+        X2, T2, A = C.hem(X, T, P.reshape(-1, 3), depth=.004, thick=.003); n_ = len(A); f = W.plain(color, .84, .12) if col is None else getattr(W, col[0])(s.hz, s.k, **col[1]); Q = dict(P=A, s=np.zeros(n_), on=np.zeros(n_)); s.add('collar', X2, T2, Q, f, tris, keep=np.full(n_, .8)); s.add('inside', X2 - vnormals(X2, T2) * .003, T2[:, ::-1], Q, f, 40, dens=.5)
 
     # ---- head, hands, feet
     def head(s):
         f = s.d['face']; h = s.h = Head(f); o, R = s.fig.head_frame(); g = s.k * f.size; loc = lambda P: ((P - o.astype(F32)) @ R.astype(F32)) / g; out = lambda Q: Q @ R.T * g + o; tr = lambda Q: s.fl.trunk(out(Q)) / g; lo = V(-.14, -.13, -.17)
-        fa = lambda Q: smin(h.face(Q), tr(Q), .022); A, T = mesh(fa, lo, V(.15, .13, .26), .0036); A, T = C.clip(A, T, lambda Q: -.135 - Q[:, 2]); keep = .25 + .75 * step(.03, .075, A[:, 0]) * step(-.02, .01, A[:, 2]) * step(.19, .15, A[:, 2]) * step(.075, .05, np.abs(A[:, 1])); keep = np.maximum(keep, .55 * step(.07, .078, np.abs(A[:, 1])) * step(.02, .06, A[:, 2])); keep = keep * np.where(A[:, 2] < -.03, .3, 1); t = s.d.get('tris', {}); s.add('head', out(A), T, A, lambda Q, X, N: h.skin_colour(Q), t.get('head', 270), keep=keep, dens=2.0)
+        fa = lambda Q: smin(h.face(Q), tr(Q), .036); A, T = mesh(fa, lo, V(.15, .13, .26), .0036); A, T = C.clip(A, T, lambda Q: -.135 - Q[:, 2]); keep = .32 + .68 * step(.03, .075, A[:, 0]) * step(-.02, .01, A[:, 2]) * step(.19, .15, A[:, 2]) * step(.075, .05, np.abs(A[:, 1])); keep = np.maximum(keep, .9 * step(.068, .076, np.abs(A[:, 1])) * step(.03, .05, A[:, 2]) * step(.155, .14, A[:, 2])); keep = np.maximum(keep, .74 * step(.03, .045, np.abs(A[:, 1])) * step(-.05, -.03, A[:, 2]) * step(.08, .06, A[:, 2])); keep = keep * np.where(A[:, 2] < -.05, .6, 1); t = s.d.get('tris', {}); s.add('head', out(A), T, A, lambda Q, X, N: h.skin_colour(Q), t.get('head', 310), keep=keep, dens=2.6)
         if h.hair(A[:9].astype(F32)) is not None and f.hat != 'scarf': A, T = mesh(h.hair, V(-.19, -.15, -.18), V(.16, .15, .30), .0046); A, T = K.components(A, T, 2); s.add('hair', out(A), T, A, lambda Q, X, N: h.hair_colour(Q), t.get('hair', 170 if f.style in ('long', 'pony') else 120), dens=1.15)
         if f.hat: A, T = mesh(h.hatf, V(-.18, -.2, -.20), V(.21, .2, .32), .0046); A, T = K.components(A, T, 2 if f.hat == 'beanie' else 1); s.add('hat', out(A), T, A, lambda Q, X, N: h.hat_colour(Q), t.get('hat', 190 if f.hat == 'scarf' else 130), dens=1.15)
 
@@ -98,7 +101,7 @@ class Person:
         sk = s.d['face'].skin
         for S, m in (('L', 1), ('R', -1)):
             fg = s.d.get('fingers', {}).get(S, 'open'); f = hand_solid(s.fig, S, fg); w = s.J['hand' + S]; e = s.J['foreArm' + S]; u = nrm(w - e); g = lambda P: smin(f(P), s.fl.arm(P, S), .016); A, T = mesh(g, np.minimum(w, e) - .22, np.maximum(w, e) + .22, .0034, slack=2.0); bare = s.d.get('bare', .16); A, T = C.clip(A, T, lambda P: -plane(P, w - u * bare * s.k, u)); A, T = K.components(A, T); Q = ((A - f.o) @ f.R) / f.k; H = K.Hand(1.0); H.ang = K.FINGERS[fg] if isinstance(fg, str) else fg; H.FING = [(a, b, c, d) for a, b, c, d in K.Hand.FING]; keep = .25 + .75 * step(.05, .09, Q[:, 0]); sd = np.full(len(A), m)
-            s.add('hand', A, T, Q, W.hand_skin(sk, H, s.seed), s.d.get('tris', {}).get('hand', 135), keep=keep, arm=(sd, s.along(A)[1]), dens=1.25)
+            s.add('hand', A, T, Q, W.hand_skin(sk, H, s.seed), s.d.get('tris', {}).get('hand', 122), keep=keep, arm=(sd, s.along(A)[1]), dens=1.25)
 
     def shoes(s):
         d = dict(kind='sneaker', a='#e9e4da', b='#c8452f', sole='#f3efe6'); d.update(s.d.get('shoes', {})); k = s.k; ln = d.pop('long', 1.0); boot = d.pop('boot', 0); col = W.shoe(**d); sneaker = d['kind'] == 'sneaker'; so = .028 if sneaker else .015
@@ -139,3 +142,30 @@ class Person:
 
 
 def K_near(P, pts): from rider_a_sdf import nearest_on_polyline; return nearest_on_polyline(np.asarray(P, F32), pts, True)
+
+
+# ---------------------------------------------------------------------------------------------------- things that belong to two people
+def banner(L, R, kind='cloth', text='HAYDİ!', ground='#b8322a', ink='#f6efe0', h=.62, move=(.3, .35), lift=0.0, poles=False, over=.0):
+    """Cloth or cardboard between the inner hands of two people (builder axes; L stands on the left of the picture). → Parts"""
+    from lettering import art, canvas, write
+    from noise import fbm
+    a, b = L, R; W_ = b[0] - a[0] + 2 * over; n, m = 97, 41; px = 900; H_ = int(px * h / W_); im = canvas(px, H_, ground); rg = np.random.default_rng(len(text))
+    write(im, text, (px / 2, H_ * .51), H_ * .70, ink, font='BarlowCondensed-800i', max_width=px * .82); pic = art(im)[..., :3].astype(F32)
+    u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m)); u, v = u.ravel(), v.ravel(); I = np.arange(n * m).reshape(m, n); q = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4); T = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); x = a[0] - over + W_ * u; top = a[2] + (b[2] - a[2]) * u + lift; yy = a[1] + (b[1] - a[1]) * u
+    if kind == 'cloth':
+        e = np.minimum(u, 1 - u); sag = (0 if poles else .055) * (4 * u * (1 - u)); z = top - sag - h * v * (1 - (.0 if poles else .05) * (1 - 4 * u * (1 - u))); r1, r2 = np.hypot(u * W_, v * h + .02), np.hypot((1 - u) * W_, v * h + .02); t1, t2 = np.arctan2(v * h + .02, u * W_), np.arctan2(v * h + .02, (1 - u) * W_)
+        f = .020 * np.sin(t1 * 11) * np.exp(-r1 / .45) * np.clip(r1 / .1, 0, 1) + .020 * np.sin(t2 * 11 + 1) * np.exp(-r2 / .45) * np.clip(r2 / .1, 0, 1) + .022 * np.sin(u * 13 + v * 1.6) * (.25 + .75 * v) * np.clip(e / .08, 0, 1) + .010 * np.sin(u * 29 - v * 3) * v; y = yy - f - .03 * np.sin(u * math.pi)
+    else: z = top - h * v + .006 * np.sin(u * 5); y = yy + .012 * np.sin(u * 4 + v * 2) + .02 * v
+    P = np.stack([x, y, z], 1); mv = np.zeros((len(P), 3), F32); mv[:, 1] = move[0]; mv[:, 2] = move[1]; g = fbm(np.stack([u * 9, v * 4, 0 * u], 1).astype(F32), 6, 3, .6, 3); Q = np.stack([u, v], 1)
+    def look(back):
+        def col(Q, X, N):
+            u, v = np.clip(Q[:, 0], 0, 1), np.clip(Q[:, 1], 0, 1); i, j = np.clip((v * H_).astype(int), 0, H_ - 1), np.clip((u * px).astype(int), 0, px - 1); c = pic[i, j].copy(); w = np.stack([u * W_ * 60, v * h * 60, 0 * u], 1).astype(F32); g = fbm(w, 1.0, 2, .5, 4); e = np.minimum(np.minimum(u, 1 - u) * W_, np.minimum(v, 1 - v) * h)
+            if kind == 'cloth': c = c * (.86 + .24 * g)[:, None]; c = np.where((np.abs(e - .018) < .003)[:, None], c * .6, c)
+            else: c = c * (.84 + .28 * g)[:, None] * (1 - .10 * (np.sin(v * h * 900) > .6))[:, None]; c = np.where((np.abs(u - .5) < .003)[:, None], c * .6, c)
+            if back: c = (.25 * c + .75 * W.lin(ground)) * .85 if kind == 'cloth' else np.tile(W.lin('#a98455'), (len(u), 1)) * (.84 + .28 * g)[:, None]
+            return np.clip(c, .004, .85), g * .0004, np.full(len(u), .88, F32)
+        return col
+    o = [Part('banner', P, T, Q, look(False), 90 if kind == 'cloth' else 12, None, mv, dens=1.0), Part('banner_back', P + [0, .004, 0], T[:, ::-1], Q, look(True), 60 if kind == 'cloth' else 12, None, mv, dens=.45)]
+    if poles:
+        for c in (a, b): f = lambda P: capsule(P, V(c[0], c[1], c[2] - .32), V(c[0], c[1], c[2] + lift + .05), .0125); A, F = mesh(f, V(c[0] - .04, c[1] - .04, c[2] - .37), V(c[0] + .04, c[1] + .04, c[2] + lift + .10), .008); w = np.zeros((len(A), 3), F32); w[:, 1:] = move; o.append(Part('pole', A, F, A, W.plain('#a5814f', .75, .3), 16, None, w, dens=.7))
+    return o

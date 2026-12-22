@@ -22,18 +22,36 @@ class Part:
 def vn(V, T): from rider_a_sdf import vnormals; return vnormals(V, T)
 
 
+def cull(parts, near=.052, tuck=.010):
+    """Takes away what nobody can see (shirts under jackets, legs under trousers): p.cv, p.ct, p.ck = the visible part of each fine mesh with a seam that is
+    tucked in below the clothes above it, so that light meshes do not poke through each other."""
+    from scipy.spatial import cKDTree
+    V = np.concatenate([p.V for p in parts]); o = np.cumsum([0] + [len(p.V) for p in parts]); T = np.concatenate([p.T + b for p, b in zip(parts, o)]); N = np.concatenate([vn(p.V, p.T) for p in parts]).astype(np.float32); sc = Scene(V, T, np.zeros((len(T), 3))); see = np.zeros(len(V), np.int32); P = (V + N * .0015).astype(np.float32); r = np.random.default_rng(1)
+    for el in (-6, 10, 28, 50):
+        for az in range(0, 360, 24): a, e = math.radians(az + r.uniform(-8, 8)), math.radians(el); d = np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)], np.float32); i = np.nonzero((N @ d > .08) & (see < 2))[0]; h = sc.sc.run(P[i], np.tile(d, (len(i), 1)), output=1)['primID'] < 0; see[i[h]] += 1
+    for p, a, b in zip(parts, o[:-1], o[1:]):
+        s = see[a:b] > 1; n = N[a:b]; p.seen = p.V[s]; W = np.full(b - a, .5) if p.keep is None else np.broadcast_to(np.asarray(p.keep, float), b - a).copy()
+        if not s.any(): p.cv, p.ct, p.ck = p.V[:0], p.T[:0], W[:0]; continue
+        D, _ = cKDTree(p.V[s]).query(p.V, distance_upper_bound=near * 1.5); D = np.minimum(D, near * 1.5); k = (D < near)[p.T].all(1); t = p.T[k]; u, j = np.unique(t, return_inverse=True); cut = np.zeros(b - a, bool); E = np.unique(p.T[~k]); cut[E] = True; p.cv = (p.V - n * (tuck * step01(D, .004, .024))[:, None])[u]; p.ct = j.reshape(-1, 3); W[cut] = .30; p.ck = np.where(D > .004, np.minimum(W, .30), W)[u]
+
+
 def lighten(parts, budget=None):
     """Light meshes of all parts of a person, without what nobody can see. → list of (V, T, part number)"""
-    out = []; k = 1.0 if budget is None else budget / sum(p.tris for p in parts)
-    for i, p in enumerate(parts): v, t = reduce(p.V, p.T, max(4, int(p.tris * k)), p.keep); out.append((v, t, i))
+    out = []; cull(parts) if not hasattr(parts[0], 'cv') else None; part = [len(p.ct) / max(len(p.T), 1) for p in parts]; g = [(p.tris * min(1, .15 + q) if p.name not in ('inside', 'banner_back') else 0) if q else 0 for p, q in zip(parts, part)]; k = 1.0 if budget is None else budget / sum(g)
+    for i, p in enumerate(parts):
+        if p.name in ('inside', 'banner_back') and len(p.ct) and out:                                 # the inside of a garment is its own light mesh turned over, where it shows
+            from scipy.spatial import cKDTree
+            v, t, _ = next(o for o in reversed(out) if o[2] == i - 1); q = (v[t][:, [0, 1, 2]] + v[t][:, [1, 2, 0]]) / 2; q = np.concatenate([q, v[t].mean(1)[:, None]], 1); D, _ = cKDTree(p.seen).query(q.reshape(-1, 3), distance_upper_bound=.016); z = np.isfinite(D.reshape(-1, 4)).sum(1) >= 2
+            if z.any(): w = v - vn(v, t) * .0012; u, j = np.unique(t[z], return_inverse=True); out.append((w[u], j.reshape(-1, 3)[:, ::-1], i))
+        elif len(p.ct): v, t = reduce(p.cv, p.ct, max(4, int(g[i] * k)), p.ck); out.append((v, t, i))
     return out
 
 
 def person_mesh(name, parts, budget=None, extras=None, passes=4):
     """Joins the light parts to one Mesh for the baker (drops triangles that are hidden inside other parts and spends them again)."""
-    want = budget or sum(p.tris for p in parts); give = want
+    want = budget or 1500; give = want
     for _ in range(passes):
-        L = lighten(parts, give); m = _join(name, L); cams = _cams(m); vis = visibility(m, cams, step=.03); n = int((vis > 0).sum())
+        L = lighten(parts, give); m = _join(name, L); cams = _cams(m); vis = visibility(m, cams, step=.02); sv = np.zeros(len(m.V), bool); sv[m.tri[vis > 0]] = True; vis = np.where((vis <= 0) & sv[m.tri].all(1), .02, vis); n = int((vis > 0).sum())
         if n >= want * .97 and n <= want: break
         give = give * want / max(n, 1) * (.995 if n > want else 1.0)
     m.keep(vis > 0); m.vis = vis[vis > 0]; m.extras = dict(extras or {}); mv = np.zeros((len(m.V), 3), np.float32); o = 0
@@ -107,8 +125,14 @@ def bake_people(ms, look, W=2048, H=1024, n_sun=9, n_sky=28, turned=False, layou
     for k, i, p, b0 in F.parts:
         z = np.nonzero(po == len_index(F, k, i))[0]
         if not len(z): continue
-        tt = F.T[tri[z]] - b0; at = (lambda a: np.einsum('ij,ij...->i...', b[z], a[tt])); Q = at(p.Q) if not isinstance(p.Q, dict) else {n: at(a) for n, a in p.Q.items()}; r = p.colour(Q, X[z] - off[k], Nf[z]); c[z], h[z], ro[z] = r[:3]
-        if len(r) > 3: em[z] = r[3]
+        tt = F.T[tri[z]] - b0; at = (lambda a: np.einsum('ij,ij...->i...', b[z], a[tt])); Q = at(p.Q) if not isinstance(p.Q, dict) else {n: at(a) for n, a in p.Q.items()}; R_ = []; rg = np.random.default_rng(5)
+        for e in ((-.5, -.5), (.5, -.5), (-.5, .5), (.5, .5)):                       # four samples per texel, for clean eyes, stripes and letters
+            w = np.minimum(q.px[z], .012).astype(np.float32)[:, None] * .5; T_ = np.cross(Nf[z], (.3, .5, .81)); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9; J = (T_ * e[0] + np.cross(Nf[z], T_) * e[1]) * w
+            if isinstance(Q, dict): q_ = dict(Q, P=Q['P'] + J[:, :3] @ np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.0]]), **({'s': Q['s'] + e[1] * w[:, 0] * (Q['on'] > .5)} if 'on' in Q else {}))
+            else: q_ = Q + (J if Q.shape[1] == 3 else np.column_stack([e[0] * w[:, 0] / 1.7, e[1] * w[:, 0] / .6] + [0 * w[:, 0]] * (Q.shape[1] - 2)) if Q.shape[1] == 2 else 0)
+            R_.append(p.colour(q_, X[z] - off[k], Nf[z]))
+        c[z], h[z], ro[z] = (sum(np.asarray(r[i], np.float32) for r in R_) / 4 for i in range(3))
+        if len(R_[0]) > 3: em[z] = sum(np.asarray(r[3], np.float32) for r in R_) / 4
     c = np.clip(np.where(c > .55, .55 + (c - .55) * .55, c), .004, .9); n = q.bump(h, 1.0); n = Nf + (n - q.N); n = (n / np.linalg.norm(n, axis=1, keepdims=True)).astype(np.float32); t2 = time.time()
     # light, in the direction in which they stand
     if turned: sc = F.scene; Vt = np.concatenate([F.V * [-1, -1, 1], ground[0] * [-1, 1, 1]]); sc = Scene(Vt, np.concatenate([F.T, (ground[1] + len(F.V))[:, ::-1]]), F.scene.alb, F.scene.soft); X_, N_, G_, n_ = X @ TU, Nf @ TU, NG @ TU, n @ TU
@@ -118,6 +142,11 @@ def bake_people(ms, look, W=2048, H=1024, n_sun=9, n_sky=28, turned=False, layou
     sc.relief = False; X_, N_, G_, n_ = (np.ascontiguousarray(a, np.float32) for a in (X_, N_, G_, n_)); sun, amb, ao, back = light(sc, look, X_ + G_ * .0008, N_, G_, n_sun, n_sky, q.px, .30)
     if lk is not None: look.lamps = lk; amb = amb + _lamps(sc, look, X_, N_, G_, (off[j.part[q.t]] @ TU).astype(np.float32))
     Wh = W * H; ok = np.zeros(Wh, bool); ok[q.ix[back < .5]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None]])); isl = q.image(q.isl.astype(np.float32), -1); img = smooth_map(img, q.image(X), q.image(Nf), ok, isl, .05, .5, np.array([1, 2])); img = _mend(img, ok, q.image(np.ones(len(q.P))) > 0); f = img.reshape(Wh, -1)[q.ix]; amb, ao = f[:, :3], f[:, 3]
+    from scipy import ndimage as nd                                                 # deep creases may not turn into black spots
+    m_ = q.image(np.ones(len(q.P), np.float32)); lo = np.stack([nd.uniform_filter(q.image(amb[:, i]), 21) for i in range(3)], -1) / np.maximum(nd.uniform_filter(m_, 21), 1e-3)[..., None]; amb = np.maximum(amb, .62 * lo.reshape(Wh, 3)[q.ix])
+    if (em < 0).any():
+        for k in range(len(ms)): z = (j.part[q.t] == k) & np.isin(po, [n for n, (a, _, p, _) in enumerate(F.parts) if a == k and p.name == 'head']); e = z & (em < -.4); amb[e] = np.maximum(amb[e], amb[z].mean(0) * .72) if e.any() else amb[e]
+        em = np.maximum(em, 0)
     L = look.dir.astype(np.float32); cs = np.clip((n_ * L).sum(1), 0, None) * step01((N_ * L).sum(1), -.02, .10); tilt = np.clip(1 + .5 * (n_[:, 2] - N_[:, 2]), .5, 1.4); rgb = c * (look.sun / math.pi * (cs * sun)[:, None] + amb * tilt[:, None])
     wrap = np.clip((n_ * L).sum(1) + .25, 0, 1) - np.clip((n_ * L).sum(1), 0, 1); skin = np.array([p.name in ('head', 'hand') for _, _, p, _ in F.parts])[po]; rgb += (skin * wrap)[:, None] * c * np.array((1.0, .45, .32), np.float32) * look.sun / math.pi * .16 * sun[:, None]            # light that wanders under the skin
     eye = np.array([(-6.0, -4.0, 3.0)], np.float32) if not turned else np.array([(-6.0, 4.0, 3.0)], np.float32); ref = (off[j.part[q.t]] @ TU).astype(np.float32); kk = np.nonzero(ro < .7)[0]

@@ -10,9 +10,9 @@ import numba as nb
 def _solve(q, p0, p1, out):
     """Best place for the merged point. q: 10 coefficients of the summed quadric. → error"""
     a, b, c, d, e, f, g, h, i, j = q; det = a * (e * h - f * f) - b * (b * h - f * c) + c * (b * f - e * c); L = max(abs(a), abs(e), abs(h), 1e-20); ok = False
-    if abs(det) > 1e-4 * L * L * L:
+    if abs(det) > 1e-3 * L * L * L:
         x = -(d * (e * h - f * f) - b * (g * h - f * i) + c * (g * f - e * i)) / det; y = -(a * (g * h - f * i) - d * (b * h - f * c) + c * (b * i - g * c)) / det; z = -(a * (e * i - g * f) - b * (b * i - g * c) + d * (b * f - e * c)) / det; m0 = (p0[0] + p1[0]) / 2; m1 = (p0[1] + p1[1]) / 2; m2 = (p0[2] + p1[2]) / 2; l2 = (p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2 + (p0[2] - p1[2]) ** 2
-        if (x - m0) ** 2 + (y - m1) ** 2 + (z - m2) ** 2 < 1.0 * l2: out[0] = x; out[1] = y; out[2] = z; ok = True
+        if (x - m0) ** 2 + (y - m1) ** 2 + (z - m2) ** 2 < .5 * l2: out[0] = x; out[1] = y; out[2] = z; ok = True
     def_err = 1e30
     if not ok:
         for t in (0.5, 0.0, 1.0):
@@ -102,4 +102,4 @@ def reduce(V, T, n, keep=None, shape=2e-7):
     """Collapses edges until n triangles are left. keep 0 … 1 per point: how much more detail to hold there."""
     if len(T) <= n: return V.copy(), T.copy()
     V, T = np.array(V, np.float64), np.array(T, np.int64); E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); u, c = np.unique(E, axis=0, return_counts=True); bd = np.zeros(len(V), np.bool_); bd[u[c == 1].ravel()] = True; W = np.ones(len(V)) if keep is None else np.exp(np.asarray(keep, float) * 4.6) / 10
-    alive = _run(V, T, W, bd, int(n), shape); T = T[alive]; u, inv = np.unique(T, return_inverse=True); return V[u], inv.reshape(-1, 3)
+    lo, hi = V.min(0), V.max(0); alive = _run(V, T, W, bd, int(n), shape); T = T[alive]; V = np.clip(V, lo, hi); u, inv = np.unique(T, return_inverse=True); return V[u], inv.reshape(-1, 3)

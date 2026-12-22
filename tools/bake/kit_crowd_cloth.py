@@ -105,7 +105,7 @@ def top(fig, ease=.03, hem_=-.06, cuff=1.94, sleeve=((0, .075), (1, .062), (2, .
     if no_sleeves: lo[1], hi[1] = -.34 * s, .34 * s
     V_, T = mesh(f, lo, hi, h); V_, T = K.components(V_, T); la = fig.l['ua']; lf = fig.l['fa']; end = la * min(cuff, 1) + lf * max(0, cuff - 1)
     V_, T = clip(V_, T, lambda P: hz + (hem_ + (scoop * .5 * (1 - np.cos(np.arctan2(P[:, 1], P[:, 0]) * 2)) if scoop else 0)) * s - P[:, 2])
-    nc = V(-.004, 0, neck[0]) * s + V(0, 0, hz); na, nb_ = (neck[2:4] if len(neck) > 2 else (.080, .076)); V_, T = clip(V_, T, lambda P: np.minimum(plane(P, nc, V(neck[1], 0, 1)), np.where(P[:, 2] > hz + .40 * s, (1 - np.hypot((P[:, 0] + .008 * s - .30 * (P[:, 2] - hz - .50 * s)) / na / s, P[:, 1] / nb_ / s)) * nb_ * s, -1.0)))
+    nc = V(-.004, 0, neck[0]) * s + V(0, 0, hz); na, nb_ = (neck[2:4] if len(neck) > 2 else (.080, .076)); g_ = max(1, fig.r.neck); na, nb_ = na * g_, nb_ * g_; V_, T = clip(V_, T, lambda P: np.minimum(plane(P, nc, V(neck[1], 0, 1)), np.where(P[:, 2] > hz + .40 * s, (1 + 5 * np.clip(P[:, 2] / s - nc[2] / s, 0, .06) - np.hypot((P[:, 0] + .008 * s - .30 * (P[:, 2] - hz - .50 * s)) / na / s, P[:, 1] / nb_ / s)) * nb_ * s, -1.0)))
     for S in 'LR':
         q = fl.side[S]
         if no_sleeves: sh = J0['upperArm' + S]; m = q.f[1]; V_, T = clip(V_, T, lambda P: np.where(P[:, 2] > sh[2] - .16 * s, plane(P, sh + V(0, -.012 * m, 0) * s, V(0, m, .10)), -1.0))
@@ -167,7 +167,7 @@ def _outside(f, X, d, it=4):
     return X
 
 
-def pin_neck(k=1500, r=.105, low=.45):
+def pin_neck(k=1800, r=.135, low=.45):
     """Collars stay at the neck."""
     return lambda p: k * step(p.hz + low * p.fig.s, p.hz + (low + .05) * p.fig.s, p.V[:, 2]) * (np.hypot(p.V[:, 0] + .01, p.V[:, 1]) < r * p.fig.s)
 
@@ -205,7 +205,7 @@ def finish(p, x=None, levels=1, edge=True, thick=.0045, depth=.014, smooth=4):
     """Fine surface of the draped cloth. → V, T, dict of attributes: P (place in the pattern), s, on"""
     x = p.X if x is None else x; A = [p.V, p.s, p.on]; T = p.T
     for _ in range(levels): x, T, *A = subdivide(x, T, *A)
-    A2 = adjacency(T, len(x)); R = rim(T); bd = np.unique(R); B = sparse.coo_matrix((np.ones(2 * len(R)), (np.r_[R[:, 0], R[:, 1]], np.r_[R[:, 1], R[:, 0]])), (len(x), len(x))).tocsr(); B = B[bd] / 2
+    A2 = adjacency(T, len(x)); R = rim(T); bd = np.unique(R); B = sparse.coo_matrix((np.ones(2 * len(R)), (np.r_[R[:, 0], R[:, 1]], np.r_[R[:, 1], R[:, 0]])), (len(x), len(x))).tocsr(); B = sparse.diags(1 / np.maximum(np.asarray(B.sum(1)).ravel()[bd], 1)) @ B[bd]
     for k in [.55, -.57] * smooth: y = x + k * (A2 @ x - x); y[bd] = x[bd] + .5 * (B @ x - x[bd]); x = y                 # removes only waves shorter than a real fold
     e = np.zeros(len(x)); e[bd] = 1; A.append(np.maximum(e, .7 * (A2 @ (A2 @ e) > 0)))                                  # the hem keeps its line when the mesh gets lighter
     if edge: x, T, *A = hem(x, T, *A, thick=thick, depth=depth)

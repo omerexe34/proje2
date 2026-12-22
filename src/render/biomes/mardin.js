@@ -6,7 +6,7 @@ const lanes = (tile, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile
 const front = { tile: 'ashlar', edgeTile: 'limekerb', edge: 0.26, h: 0.015, z: 2.1, deep: 24 };
 const SECTION = { stone: { lanes: lanes('limeslab'), front, wall: 'ashlar', riser: 'limekerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'limestep', feet: true }], front: { ...front, edge: 0.17, h: 0 }, wall: 'ashlar', riser: 'limekerb', stepTile: 'limestep' } };
 export default {
-  id: 'mardin', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'mardin', surface: 'stone', tiles: ['limeslab', 'limestep', 'limekerb', 'ashlar'], kits: ['mardin', 'street_mardin'],
+  id: 'mardin', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'mardin', surface: 'stone', tiles: ['limeslab', 'limestep', 'limekerb', 'ashlar'], kits: ['crowd_mardin', 'mardin', 'street_mardin'],
   street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION.stone) }, wind: { x: 1, z: 0.3, strength: 0.6 }, grade: { bloom: 0.4 }, skyArea: [-36, 124, -28, 52],
   smash: { jar: { props: ['clay_jars'], name: 'Küp', colors: ['#b5653a', '#d88a5a', '#8f4a28'], sound: 'pot', scale: 0.8 } },
   build(w) {
@@ -14,9 +14,9 @@ export default {
     while (x < T.finishX + 40) { const n = 24 + r() * 20; w.row(x, x + n, { list: HOUSES, tints: STONE }); const gap = r() < 0.6 ? 6.6 + r() * 5 : 0; if (gap) { const m = w.rowEnd + gap / 2; w.put('garden_wall', { x: m - 3, z: -6.2 }); w.put(any('olive_tree', 'pomegranate_tree'), { x: m, z: -9.4, scale: 1.25 }); } x = w.rowEnd + gap; }
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: STONE, z: -25, step: 2.6 })) e.plain = true; for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
     w.lower([[13.6, -4.4], [27, -10]], { list: BACK, tints: STONE });
-    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
-    for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); }
-    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
+    for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
+    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => on(q) || free.some(([a, b]) => q > a && q < b);
     const small = any('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'vine_pergola', 'stone_fountain', 'pomegranate_tree', 'clay_jars', 'olive_tree', 'planter_olive', 'bicycle_old', 'cat_house', 'veg_stack', 'cafe_set', 'planter_geranium', 'hand_cart', 'book_boxes', 'scooter', 'flower_stand'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.4 + r() * 4.2) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.3, dy: 0.13 }); }

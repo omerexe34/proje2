@@ -10,7 +10,7 @@ const lanes = [{ z0: -4.62, z1: -3.6, tile: 'trailedge', tint: '#f2f2ea' }, { z0
 const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0.02, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
-  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall'], kits: ['uludag', 'street_uludag'], reach: 150, near: 20,
+  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
   street: { section: () => SECTION }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
   smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
   build(w) {
@@ -33,8 +33,10 @@ export default {
     near('dere', 0.62, { model: 'woodpile', z: -6.6 }); near('kulube', 0.18, { model: 'hut_a', z: -12 }); near('kulube', 0.10, { model: 'woodpile', z: -6.6 }); near('kulube', 0.36, { model: 'picnic_table', z: -7 }); near('kulube', 0.5, { model: 'hut_b', z: 12, rot: Math.PI }); near('kulube', 0.66, { model: 'spring_fountain', z: -6.8 }); near('vadi', 0.94, { model: 'cable_station', z: -15 });
     // the cable car crosses the slope and then follows the trail
     const c0 = zone('teleferik'); if (c0 && w.kits.has('cable_pylon')) { const zc = 15; for (let x = c0.x0 - 60; x < T.finishX + 90; x += 58) { w.put('cable_pylon', { x, z: zc, order: 5 }); keep(x - 4, x + 4, zc - 4, zc + 4); } }
-    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); w.crowd(c.x + 0.8, c.x + 6.5, { z: -5.7, dy: 0 }); }
     for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') for (let i = 0; i < 3; i++) for (const z of [-4.75, 2.25]) w.put('tape_post', { x: f.lipX - 7.4 + i * 2.6, z, slope: 0 });
+    for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') { w.crowd(f.lipX - 8, f.lipX - 0.4, { z: -5.7, dy: 0 }); w.crowd(f.lipX - 8, f.lipX - 1, { z: 3.3, dy: 0, near: true, thin: 1.6 }); }
+    w.crowd(T.finishX + 0.3, T.finishX + 23.6, { z: -5.7, dy: 0 });
     for (let i = 0; i < 9; i++) w.put('tape_post', { x: T.finishX + 1.5 + i * 2.6, z: -4.75 }); for (const [n, f] of [['yayla', 0.12], ['dere', 0.05], ['vadi', 0.1]]) near(n, f, { model: 'signpost_trail', z: -5.4 });
     for (const n of ['yayla', 'kovan', 'kulube']) { const q = zone(n); for (let x = q.x0 + 3; x < q.x1 - 3; x += 2.62) if (ok(x, -9.9, 1)) { const e = w.put('fence_wood', { x, z: -9.9 }); if (e) e.plain = false; } }
 
