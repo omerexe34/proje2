@@ -17,16 +17,18 @@ from gear_head_glb import Tex, write_glb
 import gear_head_tex as tx
 import gear_head_helmets as helmets
 import gear_head_soft as soft
+import gear_head_shells as shells
 import gear_head_face as faces
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 CACHE = os.environ.get('GEAR_CACHE', '/tmp/claude-0/s/937855865124/scratchpad/gear_head/cache')
 OUT, TMP = os.path.join(ROOT, 'assets/models/gear_head.glb'), os.path.join(ROOT, 'tmp/gear_head')
 FACES = ['face_' + w for w in faces.WHO]
-NAMES = list(helmets.ALL) + list(soft.GOG) + FACES
+HELMETS = list(helmets.ALL)
+NAMES = HELMETS + list(soft.GOG) + FACES
 STRAP = lambda n: n.replace('helmet_', 'strap_')
 EXTRA = {n: {'_NECK': faces.NECKW} for n in FACES}          # custom vertex attributes
-ORDER = list(helmets.ALL) + list(soft.GOG) + [STRAP(n) for n in helmets.ALL] + [k for n in FACES for k in (n, n.replace('face', 'ears'))]
+ORDER = HELMETS + list(soft.GOG) + [STRAP(n) for n in HELMETS] + [k for n in FACES for k in (n, n.replace('face', 'ears'))]
 
 
 def encoded(mats):
@@ -57,7 +59,12 @@ def paint_mat(slot, P, ao=None):
 def build(name, quick):
     """-> [(item, mesh, own materials)]"""
     t = time.time()
-    if name in helmets.ALL:
+    if name in shells.ALL:
+        from gear_head_build import Helmet
+        h = Helmet(shells.ALL[name](), quick); s = soft.strap(h, name, soft.STRAP_W.get(name, 45.0))
+        if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
+        r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
+    elif name in helmets.ALL:
         h = helmets.ALL[name](quick); s = soft.strap(h, name)
         if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
         r = [(name, h.mesh, {'PAINT': paint_mat('Helmet', h.paint, h.ao)}), (STRAP(name), s, {})]

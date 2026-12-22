@@ -12,6 +12,7 @@ import kit_street_more as X
 import kit_street_parts as P
 import kit_street_race as R
 import kit_street_things as T
+import kit_street_walls as W
 import surf as S
 from bake import bake, bake_many, save_kit
 from look import ROOT, Look
@@ -21,7 +22,7 @@ PROPS = {'car_saloon': A.saloon, 'car_taxi': A.taxi, 'car_city': A.citycar, 'van
          'lamp_double': T.lamp_double, 'lamp_wall': T.lamp_wall, 'lamp_modern': T.lamp_modern, 'bench_iron': T.bench_iron, 'bench_blue': T.bench_blue, 'cafe_set': T.cafe_set, 'stools_tavla': T.stools_tavla, 'simit_cart': T.simit_cart,
          'chestnut_cart': T.chestnut_cart, 'flower_stand': T.flower_stand, 'crate_orange': T.crate_orange, 'crate_tomato': T.crate_tomato, 'crate_lemon': T.crate_lemon, 'veg_stack': T.veg_stack, 'book_boxes': T.book_boxes, 'sign_direction': T.sign_direction, 'sign_stop': T.sign_stop, 'street_plate': T.street_plate, 'notice_board': T.notice_board,
          'container': T.container, 'trash_bags': T.trash_bags, 'letter_box': T.letter_box, 'hydrant': T.hydrant, 'cat_house': T.cat_house, 'cobbler_box': T.cobbler_box, 'broom_bucket': T.broom_bucket, 'gas_bottles': T.gas_bottles, 'ladder': T.ladder, 'parasol': T.parasol,
-         'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS}
+         'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS, **W.PROPS}
 EYES = np.array([(-14.0, -7.0, 4.0)], np.float32)                                # reflections as the upright view sees them: from behind the rider
 HALF = dict(van_delivery=0.5, minibus=0.5, tram_old=0.45, refuse_lorry=0.85)    # half the width of the flat strip on a rounded roof
 GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.wisteria_wall, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive, 'planter_cypress': G.planter_cypress}
@@ -45,6 +46,7 @@ SETS = {
     'trucks': (1024, 1536, ['pickup_loaded', 'refuse_lorry']),
     'minibus': (1024, 1024, ['minibus']),
     'tram': (1024, 1536, ['tram_old']),
+    'walls': (1024, 1280, ['side_wall_9', 'side_wall_6']),
 }
 # what a look does not need: names of sets or models
 SKIP = {'mardin': ('tram', 'letter_box', 'hydrant'), 'liman': ('tram', 'chestnut_cart', 'book_boxes', 'tree_fig', 'wisteria_wall'), 'istanbul': ('refuse_lorry',),
@@ -69,6 +71,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
         return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
+    if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 

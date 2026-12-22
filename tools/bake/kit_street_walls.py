@@ -17,7 +17,10 @@ from shape import B, arch_pts
 HW, DOWN = 0.75, -5.0                                                            # half the width, how far the body goes down
 
 
-def lowest(x): return -0.75 - 0.50 * x                                           # nothing below this line is ever seen: the stairs are above it
+FOOT = -3.35                                                                     # the lower street stands at least this high at the end
+
+
+def lowest(x): return -0.42 - 0.40 * x                                           # nothing below this line is ever seen: the stairs are above it
 
 
 # ---------------------------------------------------------------------------------------------------- materials
@@ -125,7 +128,7 @@ def rubble(b, rows, x0, x1, y, mat, d=(.030, .055), k=(.026, .042), wide=(1.15, 
             w = h * (wide[0] + (wide[1] - wide[0]) * r.random() ** 1.4); w = e - x if e - x - w < h * 0.75 else w; cell = [(x, x + w, za, zb)]
             if h > 0.24 and r.random() < split: m = za + h * (0.36 + 0.28 * r.random()); u = x + w * (0.35 + 0.3 * r.random()); cell = [(x, x + w, za, m), (x, u, m, zb), (u, x + w, m, zb)] if r.random() < 0.5 else [(x, u, za, m), (u, x + w, za, m), (x, x + w, m, zb)]
             for a, c, l, t in cell:
-                if hide and t < hide((a + c) / 2) - 0.1: continue
+                if hide and t < hide((a + c) / 2): continue
                 for e_ in around((a, c, l, t), holes): kk = min(k[0] + (k[1] - k[0]) * r.random(), .30 * min(e_[1] - e_[0], e_[3] - e_[2])); pillow(b, outline(r, *e_, **kw), y, d[0] + (d[1] - d[0]) * r.random(), kk, mat)
             x += w
 
@@ -204,13 +207,12 @@ def sprig(b, x, z, y, g, n=16, s=1.0, flower=None, share=0.0, leaf=None):
     r = b.r; pts = []
     for _ in range(int(n * 1.7)): a = r.uniform(0, 2 * math.pi); d = math.sqrt(r.random()) * .15 * s; pts.append((x + d * math.cos(a) * 1.25, y - .03 - .07 * s * r.random(), z + d * math.sin(a) + .03 * s))
     b.blob(x, y - .005, z, .085 * s, .035 * s, .06 * s, g.ivyb, int(r.integers(99)), .4, 7, 4)
-    with b.moving(wind=.22): KB.leaves(b, pts, leaf or g.val, .066 * s, down=-.1, spread_=.8, flower=flower, share=share)
+    KB.leaves(b, pts, leaf or g.val, .066 * s, down=-.1, spread_=.8, flower=flower, share=share)
 
 
 def weeds(b, x0, x1, y, z, g, n, h=.17):
     """Grass in a joint of the riding surface or along its edge."""
-    with b.moving(wind=.2):
-        for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); b.face((p - u, p + u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1)))
+    for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); b.face((p - u, p + u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1)))
 
 
 def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=()):
@@ -218,7 +220,7 @@ def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=()):
     X = np.linspace(0, L, 4); [b.quad((u, y, l), (v, y, l), (v, y, t), (u, y, t), joint, .5) for p, q in zip(X[:-1], X[1:]) for u, v, l, t in around((p, q, DOWN, z1), holes, .001)]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L - .03, y, DOWN), (L - .03, -y, DOWN), (L - .03, -y, z1), (L - .03, y, z1), joint, .5); b.quad((L, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L, -y, z1), back, .5); b.quad((0.02, -.72, -.020), (L - .02, -.72, -.020), (L - .02, .72, -.020), (0.02, .72, -.020), joint, .5)
 
 
-def finish(b, L, surf='concrete', **kw): b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
+def finish(b, L, surf='concrete', **kw): b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
 
 
 # ---------------------------------------------------------------------------------------------------- old Istanbul (day and night)
@@ -245,7 +247,7 @@ def bricks(b, x0, x1, z0, z1, y, m, h=.062, w=.235, o=.035):
 def istanbul(name, L, seed):
     nine = L > 7; b = B(name, seed); g = G(); wet = [(5.05, -.62, .20, 3.0), (7.95, -.25, .22, 1.4), (2.95, -.25, .10, .8)] if nine else [(3.95, -.25, .16, 1.7), (.55, -.25, .10, .9)]; rs = [(2.62, -.56, .07, .9)] if nine else [(1.62, -.46, .07, .7), (4.62, -.95, .10, 1.1)]
     m = quarry('sw_stone', OLDSTONE, 3, .42, .30, wet, rs, bed=.5, warm=.25, dark=.15); top = quarry('sw_cap', ('#8e8778', '#a49c8a', '#7f786a', '#988d78', '#aba28f', '#8b8577'), 4, .36, .50, cracks=(6.35,) if nine else (3.62,), tool=.8, vary=.30, warm=.3); cap = over(top, 'sw_capp', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), x1=L)); jm = bed('sw_mortar', '#a59780', 2, .45); back = S.stone('sw_back', 'rubble', OLDSTONE[:4], size=.32, seed=5, moss=.3); bk = KB.clay('sw_brick', '#966c59', '#6b4a3e', .6)
-    rows = rows_(b.r, DOWN, -.19, (.25, .35)); body(b, L, jm, back); wq = quoins(b, rows, L, -.66, 1, m); wa = quoins(b, rows[:5], 0, -.66, -1, m, (.30, .52)); kw = dict(hide=lowest); x0, x1 = (lambda i: wa[i] if i < 5 else 0), (lambda i: L - wq[i])
+    rows = rows_(b.r, FOOT, -.19, (.25, .35)); body(b, L, jm, back); wq = quoins(b, rows, L, -.66, 1, m); wa = quoins(b, rows[:5], 0, -.66, -1, m, (.30, .52)); kw = dict(hide=lowest); x0, x1 = (lambda i: wa[i] if i < 5 else 0), (lambda i: L - wq[i])
     if nine:
         hole = (3.42, 4.32, -1.28, -.62); rubble(b, rows, x0, x1, -.66, m, holes=[hole, (4.90, 5.20, -.80, -.55)], **kw); bricks(b, *hole, -.66, bk)
         caps(b, [0, .98, 1.86, 2.95, 3.80, 4.92, 5.78, 6.92, 7.86, 9.0], cap, two=(3, 6), chips={1: (1,), 5: (0,), 7: (1,)}); cramps(b, (4.92, 7.86), g)
@@ -280,7 +282,7 @@ def blocks(b, rows, x0, x1, y, mat, d=(.014, .024), k=.020, wide=(.36, .82), hid
         x, e = x0(i), x1(i)
         while x < e - .02:
             w = wide[0] + (wide[1] - wide[0]) * r.random(); w = e - x if e - x - w < wide[0] * .8 else w
-            if not hide or zb > hide(x + w / 2) - .1:
+            if not hide or zb > hide(x + w / 2):
                 for q in around((x, x + w, za, zb), holes): pillow(b, outline(r, *q, gap=gap, jit=.002, cut=.22, size=.10), y, d[0] + (d[1] - d[0]) * r.random(), min(k, .3 * (q[1] - q[0])), mat)
             x += w
 
@@ -294,7 +296,7 @@ def mardin(name, L, seed):
     import kit_mardin_parts as MP
     nine = L > 7; b = B(name, seed); g = G(); wet = [(4.55, -.74, .15, 2.6), (7.35, -.45, .16, 1.6)] if nine else [(5.02, -.45, .15, 1.6)]; rs = [(3.72, -.78, .05, .7)] if nine else [(3.45, -.78, .05, .7)]
     m = quarry('sw_stone', MP.HONEY, 3, .10, .10, wet, rs, tool=.5, vary=.26, skin='#b09067', warm=.45); m2 = quarry('sw_trim', MP.PALE, 6, .06, .06, vary=.14, skin='#b09067', warm=.3); top = quarry('sw_cap', ('#cfbd97', '#dccca9', '#c2ae86', '#d5c39c', '#bca780'), 4, .10, .16, cracks=(6.70,) if nine else (3.35,), tool=.6, vary=.24, warm=.55); cap = over(top, 'sw_capp', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), '#b5361f', .50, x1=L, rub=.22)); jm = bed('sw_mortar', '#b39c74', 2, .05); back = S.stone('sw_back', 'ashlar', MP.HONEY[:4], size=.6, course=.29, seed=5); carve = MP.carved('sw_carved', 'braid', .15, .024, 5, .35, MP.PALE, tint=0.0)
-    rows = [(-.43 - .29 * (i + 1), -.43 - .29 * i) for i in range(16)]; rows[-1] = (DOWN, rows[-1][1]); body(b, L, jm, back, holes=[(5.45, 6.35, -1.98, -.74)] if nine else ()); wq = quoins(b, rows, L, -.66, 1, m, (.36, .66), .024, (.66, .38), .010); kw = dict(hide=lowest); x1 = lambda i: L - wq[i]
+    rows = [(-.43 - .29 * (i + 1), -.43 - .29 * i) for i in range(10)]; body(b, L, jm, back, holes=[(5.45, 6.35, -1.98, -.74)] if nine else ()); wq = quoins(b, rows, L, -.66, 1, m, (.36, .66), .024, (.66, .38), .010); kw = dict(hide=lowest); x1 = lambda i: L - wq[i]
     # a carved band under the cap stones
     for u, v in ((0, L / 3), (L / 3, L * 2 / 3), (L * 2 / 3, L)): b.face(((u, -.685, -.385), (v, -.685, -.385), (v, -.685, -.235), (u, -.685, -.235)), carve, ((u, 0), (v, 0), (v, 1), (u, 1)), 0.0)
     b.face(((L + .025, -.685, -.385), (L + .025, .66, -.385), (L + .025, .66, -.235), (L + .025, -.685, -.235)), carve, ((0, 0), (1.345, 0), (1.345, 1), (0, 1)), 0.0); moulding(b, L, -.445, [(.0, 0), (.040, .022), (.040, .046), (.025, .060)], m2); moulding(b, L, -.235, [(.025, 0), (.050, .018), (.070, .040), (.070, .060)], m2)
@@ -357,7 +359,7 @@ def warning(base, name, L, marks, side=True):
 def liman(name, L, seed):
     import kit_liman as KL
     nine = L > 7; b = B(name, seed); g = G(); J = [0, 2.25, 4.5, 6.75, 9.0] if nine else [0, 1.95, 4.0, 6.0]; wet = [(5.55, -.78, .16, 3.0)] if nine else [(2.95, -.78, .15, 2.4)]; rs = [(4.05, -.70, .06, 1.0), (7.3, -1.0, .12, 1.4)] if nine else [(2.35, -.70, .06, 1.0), (4.95, -.5, .10, 1.3)]
-    m = castin('sw_cast', 3, '#a5a299', .145, wet=wet, rust=rs, spall=((3.35, -1.22, .23),) if nine else ((4.55, -1.70, .20),)); pil = castin('sw_pil', 4, '#afaca3'); top = castin('sw_cap', 5, '#918f86', 0, 1.0, spall=((6.05, -.44, .11),) if nine else ((3.10, .40, .10),), puddle=((5.35, .10, .34),) if nine else ((4.7, -.05, .30),), repair=((3.95, .12, .52, .38),) if nine else ((3.5, -.12, .42, .44),)); cap = warning(top, 'sw_capp', L, arrows((1.15, 2.00, 2.85) if nine else (1.0, 1.8, 2.6), '#e2a41c', .60, .40, x1=L, rub=.42)); steel = S.metal('sw_angle', '#6d7276', .55, 6, gloss=.42, bare=True); back = S.concrete('sw_back', '#8f8c84', .15, seed=3); tar = S.flat('sw_tar', '#2a2927', .9)
+    m = castin('sw_cast', 3, '#a5a299', .145, wet=wet, rust=rs, spall=((3.35, -1.22, .23),) if nine else ((4.55, -1.70, .20),)); pil = castin('sw_pil', 4, '#afaca3'); top = castin('sw_cap', 5, '#84827a', 0, 1.0, spall=((6.05, -.44, .11),) if nine else ((3.10, .40, .10),), puddle=((5.35, .10, .34),) if nine else ((4.7, -.05, .30),), repair=((3.95, .12, .52, .38),) if nine else ((3.5, -.12, .42, .44),)); cap = warning(top, 'sw_capp', L, arrows((1.15, 2.00, 2.85) if nine else (1.0, 1.8, 2.6), '#dc8c10', .62, .40, x1=L, rub=.42)); steel = S.metal('sw_angle', '#6d7276', .55, 6, gloss=.42, bare=True); back = S.concrete('sw_back', '#8f8c84', .15, seed=3); tar = S.flat('sw_tar', '#2a2927', .9)
     y = -.66; body(b, L, tar, back, y + .02); r = b.r
     for i, (u, v) in enumerate(zip(J[:-1], J[1:])):                              # bays: a sunk panel with the marks of the boards between ribs
         a, c = u + (.0 if i == 0 else .13), v - .13; X = np.linspace(a, c, 4); [b.quad((p, y, DOWN), (q_, y, DOWN), (q_, y, -.26), (p, y, -.26), m, .5) for p, q_ in zip(X[:-1], X[1:])]
@@ -391,7 +393,7 @@ def uludag(name, L, seed):
     m = quarry('sw_stone', ('#8b8d86', '#74776f', '#a2a297', '#7f7a6c', '#918c7e', '#68706a', '#aaa79a'), 3, .95, .75, wet, bed=1.0, vary=.38, skin='#8b8a78'); earth_ = bed('sw_earth', '#43392c', 2, 1.1, 2.0); back = S.stone('sw_back', 'rubble', ('#8b8d86', '#74776f', '#a2a297'), size=.3, seed=5, moss=.6)
     wd = P.timber('sw_plank', '#a07a50', .62, 5, wear=.4, knots=1.0); deck = over(wd, 'sw_deck', arrows((1.10, 1.95, 2.80) if nine else (.95, 1.75, 2.55), CREAM, .60, x1=L, rub=.40)); bark = S.wood('sw_log', '#7d6448', 'u', 0, .7, 6); endg = P.timber('sw_end', '#b28a5c', .5, 8)
     rows, z = [], -.20
-    while z > DOWN + .05: h = .10 + .13 * r.random() + .035 * (-z); rows.append((max(DOWN, z - h), z)); z -= h
+    while z > FOOT: h = .10 + .13 * r.random() + .035 * (-z); rows.append((z - h, z)); z -= h
     body(b, L, earth_, back, -.60, -.045); wq = []
     for i, (za, zb) in enumerate(rows): W_ = (.44, .74)[i % 2] + .1 * r.random(); D = (.70, .46)[i % 2]; wq.append(W_); pr = .05 + .05 * r.random(); rbox(b, L - W_, L + .02 * r.random(), -.62 - pr, -.62 + D, za + .008, zb - .008, m, .022, 'bl')
     rubble(b, rows, lambda i: 0, lambda i: L - wq[i], -.61, m, (.045, .115), (.030, .050), (1.7, 4.4), .16, lowest, gap=.022, jit=.022, cut=.75, size=.28)

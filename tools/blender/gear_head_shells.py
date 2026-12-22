@@ -32,9 +32,11 @@ class Yaris:
     RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (130, -45), (112, -48, 6), (96, -43, 10), (64, -28, 10), (44, -24, 8), (0, -34), (-20, -34)]
     BOTTOM = ((-150, -72), (-115, -73), (-78, -74), (-55, -80), (7, -94), (81, -118), (152, -145), (200, -150))
 
-    PAINT = ('shell', 'peak'); TRIS = dict(shell=2000, peak=620, liner=620)
+    PAINT = ('shell', 'peak'); TRIS = dict(shell=2600, peak=560, liner=620)
 
     def strip(s, X, part): return np.where(head_room(X) < 2.5, 'pad', 'rubber')
+
+    def inner(s, X, part): return s.body(X) < -9.0 if part == 'shell' else np.zeros(len(X), bool)
 
     def weight(s, X, N, part):
         if part == 'liner': return np.full(len(X), .5)
@@ -43,6 +45,8 @@ class Yaris:
     def black(s, kit, m):
         from gear_head_build import grille
         F = s.body; m.merge(grille(F, grow(s.WIN1, 3), 'side', 8.0))
+        from gear_head_build import knob, plug
+        knob(kit.mi, s.pivot()[0] + s.pivot()[1] * 1.5, s.pivot()[1]); q = cast(s.body, 'side', [(13, -15)]); plug(kit.mi, q[0], unit(grad(s.body, q))[0])
         for o, d in ((s.SLOT_UP, 8.0), (s.SLOT_LOW, 8.0)): m.merge(grille(F, grow(o, 3), 'round', d))
         kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, ring_at=0.42)
 
@@ -51,7 +55,7 @@ class Yaris:
         from gear_head_build import mark
         n = len(X); cov = lambda sd: np.clip(.5 - sd * k, 0, 1); S2 = X[:, :2]; U = unroll(X); O = np.where(part == 'shell', s.body(X), 0); R, G, B = np.zeros(n), np.zeros(n), np.zeros(n); sh = part == 'shell'
         R = np.maximum(R, sh * cov(O + 5.0)); R = np.maximum(R, sh * cov(mark(S2, (-46, -34), 15.5)) * (N[:, 2] > .3))          # inner walls, side mark
-        x0, n0 = s.pivot(); r = np.linalg.norm(np.cross(X * [1, 1, 1] - x0, n0), axis=1); pk = part == 'peak'; R = np.maximum(R, pk * cov(r - 10.0)); R = np.maximum(R, pk * cov(s.peak_top(X) + 1.5))
+        pk = part == 'peak'; R = np.maximum(R, pk * cov(s.peak_top(X) + 1.5))
         keel = np.maximum(np.maximum(np.abs(U[:, 0]) - lines(U[:, 1], (-60, 9), (30, 19)) + .8, U[:, 1] - 29), -42 - U[:, 1]); G = sh * (X[:, 0] < -90) * cov(keel) * cov(-O - 9) * cov(O + 3.2 - 3.2)
         return np.stack([R, G, B], 1), np.where(R > .5, .46, .27), None
 
@@ -90,7 +94,7 @@ class Yaris:
         def shell(p):
             x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); S = smax(O, -(O + thick(x, y, port)), 1.0); S = cut(S, O, port, 0, 4.0); S = smax(S, bot, 2.4)
             for h in (su, sl, W1, W2, mouth, ex, air): S = cut(S, O, h, .22, 1.5)
-            return cut(S, O, np.hypot(x - 13, y + 15) - 5.0, 0, 1)
+            return S
 
         def liner(p):
             x, y, z, U, S2, O, port, W1, W2, mouth, bot, su, sl, ex, air = split(p); t = thick(x, y, port); cav = smin(head_room(p), smax(O + t + 7.5, y + 24, 16), 14); L = smax(O + t + .3, -cav, 3); L = smax(L, -(port + 2.0), 3); L = smax(L, bot + 2.5, 5)
@@ -113,12 +117,13 @@ class Yaris:
 
     def peak(s, p):
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); K = s.peak_top(p); c = psd(p[:, :2], s.SIDE); S = smax(smax(K, -(K + 3.0), .8), c, 1.4); S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
-        x0, n0 = s.pivot(); v = p * [1, 1, 0] + np.c_[x * 0, x * 0, z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); e = unit(np.cross(n0, [0, 1., 0])); c = v @ (e * .5 + np.cross(e, n0) * .866)
-        S = smin(S, smax(r - 13.5, np.abs(a) - 1.4, 1.2), 2.5); S = smax(S, -smax(r - 10.4, -a - .2, .4), .5)                                              # seat of the screw
-        return np.minimum(S, smax(smax(smax(r - 9.6, np.abs(a) - 2.2, 1.4), -smax(np.abs(c) - 1.1, .4 - a, .3), .5), -smax(np.abs(r - 6.6) - .35, 1.6 - a, .2), .3))
+        x0, n0 = s.pivot(); v = np.c_[x, y, z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); return smin(S, smax(r - 13, np.abs(a) - 1.5, 1.4), 3)          # seat of the screw
 
     def pivot(s, _c={}):
         """Point and direction of the screw on the arm."""
         if not _c:
             f = lambda p: smin(s.dome(p) - 6.0, s.dome(p) - 6.0, .1); X = cast(f, 'side', [(19.5, 65.5)]); _c['a'] = X[0], unit(grad(f, X))[0]
         return _c['a']
+
+
+ALL = dict(helmet_yaris=Yaris)

@@ -138,7 +138,7 @@ export class RiderAnimator {
     // ---- base stance ------------------------------------------------------------------------------------------
     const c = S.crouch, up = Math.max(0, -c), dn = Math.max(0, c), lb = Math.max(0, -S.lean), lf = Math.max(0, S.lean);
     let hx = -0.205, hy = 0.775, hp = 0.74, cp = 1.02;
-    hx += dn * -0.075 + up * 0.10; hy += dn * -0.135 + up * 0.115; hp += dn * 0.14 - up * 0.26; cp += dn * 0.16 - up * 0.34;
+    hx += dn * -0.075 + up * 0.10; hy += dn * -0.122 + up * 0.115; hp += dn * 0.14 - up * 0.26; cp += dn * 0.16 - up * 0.34;
     hx += lb * -0.24 + lf * 0.20; hy += lb * -0.085 + lf * 0.045; hp += lb * 0.10 + lf * 0.02; cp += lb * 0.02 + lf * -0.02;
     // pedalling: hips up and forward, body rocks
     const pd = S.pedal, ph = Math.sin(S.crank), ph2 = Math.sin(S.crank * 2 + 0.6);

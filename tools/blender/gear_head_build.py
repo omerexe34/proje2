@@ -52,6 +52,17 @@ def grille(F, poly, view, depth, h=7.22 * 3.9):
     v = W[T][:, :, 1] - (lo[1] + band * h)[:, None]; m.add(P[T].reshape(-1, 3), N[T].reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3), 'BLACK', np.stack([W[T][:, :, 0] / 100, (30.6 + h - v) / SHEET_H], -1).reshape(-1, 2)); return join(m)
 
 
+def knob(m, p, n, r=9.0, h=2.0, slot=30.0, segs=14):
+    """Coin screw: turned head with a ring groove and a dark slot."""
+    lathe(m, p, n, [(r, -1.5, 0), (r, h - .7, 10), (r - .8, h, 70), (r * .74, h, 90), None, (r * .74, h, 60), (r * .68, h - .7, 90), (r * .62, h, 60), None, (r * .62, h, 90), (0.01, h + .4, 90)], segs, uv=lambda P, a, d: bk('metal', a * r, np.full(len(a), 1 + d % 5)))
+    e1, e2, n = frame_of(n); c, s_ = math.cos(slot * RAD), math.sin(slot * RAD); u, v = e1 * c + e2 * s_, e2 * c - e1 * s_; q = np.array([p + n * (h + .45) + u * a * r * .6 + v * b * 1.1 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]); m.add(q, np.broadcast_to(n, (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('dark', np.array([0, 5, 5, 0.]), np.array([1, 1, 4, 4.]))); m.orient()
+
+
+def plug(m, p, n, r=5.0, segs=10):
+    """Black press stud, let into the shell."""
+    lathe(m, p, n, [(r + .9, -.6, 10), (r + .3, .5, 60), (r - .6, .3, 90), None, (r - .6, .3, 40), (r - 1.4, -.5, 90), (.01, -.3, 90)], segs, uv=lambda P, a, d: bk('rubber', a * r, np.full(len(a), 2 + d)))
+
+
 class Helmet:
     """s: description (gear_head_shells). Result: .mesh, .mats, .B and .R (for the goggle strap)."""
     def __init__(self, s, quick=False, size=1024):
@@ -66,6 +77,11 @@ class Helmet:
             v = self.sky(see, P, N) > .003
             for _ in range(5): f = v[F].any(1); v[F[f].ravel()] = True
             k = v[F].any(1); u, inv = np.unique(F[k], return_inverse=True); p, q, f = P[u], N[u], inv.reshape(-1, 3); w = s.weight(p, q, n) if hasattr(s, 'weight') else None; lo[n] = light(p, f, s.TRIS[n], w); say(n, 'seen %d%%' % (100 * k.mean()), '->', len(lo[n][1]))
+        # ---- faces deep inside the painted parts are plain black
+        for n in list(lo):
+            if n in s.PAINT:
+                P, F = lo[n]; k = s.inner(P[F].mean(1), n)
+                if k.any(): lo[n + '_in'] = P, F[k]; lo[n] = P, F[~k]
         # ---- paint
         O = Mesh(); PN = [n for n in s.PAINT if n in lo]; P, F, part = [], [], []; o = 0
         for i, n in enumerate(PN): P.append(lo[n][0]); F.append(lo[n][1] + o); part.append(np.full(len(lo[n][1]), i)); o += len(lo[n][0])
