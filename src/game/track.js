@@ -24,9 +24,9 @@ export class Track {
   // Speed that clears each gap, and the places where a rider can be put back on the trail
   _prepare() {
     for (const f of this.features) if (f.lipX !== undefined && f.gap && f.angle && f.vmin === undefined && f.kind !== 'drop') { const a = f.angle * DEG, x = f.gap + 1.1, d = x * Math.tan(a) + (f.drop || 0); f.vmin = d > 0.2 ? Math.sqrt(10.4 * x * x / (2 * Math.cos(a) ** 2 * d)) * 1.05 : 16; }
-    const lips = this.marks.filter((m) => m.type === 'lip').map((m) => m.x); this.safe = [];
+    const lips = this.marks.filter((m) => m.type === 'lip').map((m) => m.x), roofs = (this.objects || []).filter((o) => o.solid); this.safe = [];     // never on a roof: from standstill the next one is too far
     for (let x = this.startX + 2; x < this.finishX - 6; x += 3) {
-      if (lips.some((l) => l > x - 1 && l < x + 11) || this.features.some((f) => f.lipX !== undefined && x > f.lipX - 11 && x < f.lipX + (f.gap || 3) + 5)) continue; let ok = true, p = this.top(x - 2);
+      if (roofs.some((o) => x > o.x - 7 && x < o.solid + 7) || lips.some((l) => l > x - 1 && l < x + 11) || this.features.some((f) => f.lipX !== undefined && x > f.lipX - 11 && x < f.lipX + (f.gap || 3) + 5)) continue; let ok = true, p = this.top(x - 2);
       for (let q = -1.6; q <= 7 && ok; q += 0.4) { const h = this.top(x + q), sl = (h - p) / 0.4; if (sl > 0.45 || sl < -0.75) ok = false; p = h; } if (ok) this.safe.push(x);
     }
   }

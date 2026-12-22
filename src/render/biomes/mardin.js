@@ -1,0 +1,25 @@
+// Mardin: limestone lanes, flat roofs and the wide plain, low golden sun. (Drawing: city.js; light: looks.json)
+const HOUSES = ['house_twin', 'house_stair', 'house_terrace', 'house_iwan', 'school', 'shops', 'house_blue', 'pigeon_house', 'house_round', 'house_tall'], BACK = ['house_twin', 'house_terrace', 'house_round', 'pigeon_house', 'house_iwan'];
+const STONE = ['#ffffff', '#fbe9cc', '#f6dcb8', '#fff4e0', '#f3e2cf'];
+const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'limeslab', yard: true, tint: '#e9dcc4' };
+const lanes = (tile, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'limeslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'limekerb', face: { tile: 'limekerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'limekerb' }];
+const front = { tile: 'ashlar', edgeTile: 'limekerb', edge: 0.26, h: 0.015, z: 2.1, deep: 24 };
+const SECTION = { stone: { lanes: lanes('limeslab'), front, wall: 'ashlar', riser: 'limekerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'limestep', feet: true }], front: { ...front, edge: 0.17, h: 0 }, wall: 'ashlar', riser: 'limekerb', stepTile: 'limestep' } };
+export default {
+  id: 'mardin', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'mardin', surface: 'stone', tiles: ['limeslab', 'limestep', 'limekerb', 'ashlar'], kits: ['mardin', 'street_balat'],
+  street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION.stone) }, wind: { x: 1, z: 0.3, strength: 0.6 }, grade: { bloom: 0.4 }, skyArea: [-36, 124, -28, 52],
+  smash: { jar: { props: ['clay_jars', 'pot_a', 'pot_b'], name: 'Küp', colors: ['#b5653a', '#d88a5a', '#8f4a28'], sound: 'pot', scale: 0.8 } },
+  build(w) {
+    const T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2; const roofs = (T.objects || []).filter((o) => o.solid), on = (q) => roofs.some((o) => q > o.x - 6 && q < o.solid + 6);
+    while (x < T.finishX + 40) { const n = 24 + r() * 20; w.row(x, x + n, { list: HOUSES, tints: STONE }); const gap = r() < 0.6 ? 6.6 + r() * 5 : 0; if (gap) { const m = w.rowEnd + gap / 2; w.put('garden_wall', { x: m - 3, z: -6.2 }); w.put(any('olive_tree', 'pomegranate_tree'), { x: m, z: -9.4, scale: 1.25 }); } x = w.rowEnd + gap; }
+    w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: STONE, z: -25, step: 2.6 }); for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
+    w.lower([[13.6, -4.4], [27, -10]], { list: BACK, tints: STONE });
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
+    for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); }
+    for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
+    const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => on(q) || free.some(([a, b]) => q > a && q < b);
+    const small = any('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'vine_pergola', 'stone_fountain', 'pomegranate_tree', 'clay_jars', 'olive_tree'); let last = '';
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.4 + r() * 4.2) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.3, dy: 0.13 }); }
+    w.every(T.x0 + 5, T.finishX + 40, 19, 'hanging_lamps', (q) => (on(q) ? null : { z: -4.9, dy: 0.13 })); for (let q = T.x0 + 26; q < T.finishX; q += 34 + r() * 22) if (!on(q)) for (let k = 0; k < 2; k++) w.put('lamp_string', { x: q + k * 6, z: -3.4, dy: 4.4 });
+  },
+};
