@@ -39,12 +39,12 @@ export class Track {
   street(x) { const g = this.gs || this.hs, f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(g[i], g[i + 1], f - i); }
   deckHeight(d, x) { const f = (x - d.x0) / DX; if (f < 0 || f > d.ys.length - 1) return -Infinity; const i = Math.min(f | 0, d.ys.length - 2); return lerp(d.ys[i], d.ys[i + 1], f - i); }
   // Decks have a width: a ramp can be passed, a wall or a roof beside the street is only met by who is there. Beyond the edge of the street there is no ground
-  _in(d) { const z = this.rz; return z === null || (d.side && this.plain) ? !d.side : z >= d.z0 && z <= d.z1; }
+  _in(d) { const z = this.rz; return z === null || (d.side && this.plain) ? !d.side : z >= (d.zl ?? d.z0) && z <= d.z1; }
   _void() { return this.rz !== null && this.rz > EDGE ? 9 : 0; }
   // Gears that count for the star: those beside the street are extra
   get total() { return this._n ||= this.gears.reduce((n, g) => n + (g.side ? 0 : 1), 0); }
   // The deck beside the riding line that is under (x, y, z), if there is one
-  sideAt(x, y, z) { if (this.plain) return null; for (const d of this.sides) if (x >= d.x0 - 0.2 && x <= d.x1 + 0.2 && z >= d.z0 - 0.1 && z <= d.z1 + 0.1 && Math.abs(this.deckHeight(d, clamp(x, d.x0, d.x1)) - y) < 0.45) return d; return null; }
+  sideAt(x, y, z) { if (this.plain) return null; for (const d of this.sides) if (x >= d.x0 - 0.2 && x <= d.x1 + 0.2 && z >= (d.zl ?? d.z0) - 0.1 && z <= d.z1 + 0.1 && Math.abs(this.deckHeight(d, clamp(x, d.x0, d.x1)) - y) < 0.45) return d; return null; }
   // How far the rider may steer to the sides at x: [left, right] in z. Ramps, roofs and jumps pull the lane together, so nobody misses them.
   // free: the player steers alone; then only roofs, bridges and jumps over something solid do that, every other ramp can be passed.
   lane(x, out = this._ln || (this._ln = [0, 0]), free = false) {
@@ -153,7 +153,7 @@ export class TrackBuilder {
   // z: its middle (street −3.3 … 1.15; beyond 2.1 it stands below the edge of the street and is only reached through the air), half: half its width, y: world height or `up` above the street.
   // Its end has to lie above the street again (at least 0.2 m), so that everybody gets back.
   side(model, { dx = 0, y = null, up = 0, z = -2.6, half = 0.7, slope = 0, top = null, surf = null, tint = null, title = 'Transfer', points = 600, gears = 0, step = 1.6 } = {}) {
-    const last = this.last, X = this.x + dx; this.ride(model, { dx, y: y ?? this.groundAt(X) + up, z, half, slope, top, surf, tint }); const d = this.lastDeck, o = this.objects[this.objects.length - 1]; Object.assign(d, { side: true, z, z0: z - half, z1: z + half, title, points }); o.side = true; delete o.ride; const L = this.last; this.last = last;
+    const last = this.last, X = this.x + dx; this.ride(model, { dx, y: y ?? this.groundAt(X) + up, z, half, slope, top, surf, tint }); const d = this.lastDeck, o = this.objects[this.objects.length - 1]; Object.assign(d, { side: true, z, z0: z - half, z1: z + half, zl: z < 0 ? -9 : z - half, title, points }); /* zl: left of a wall there is only the pavement, no gap to fall into */ o.side = true; delete o.ride; const L = this.last; this.last = last;
     if (gears) for (let i = 0; i < gears; i++) { const q = (L.x0 + L.x1) / 2 + (i - (gears - 1) / 2) * step, f = clamp((q - L.x0) / (L.x1 - L.x0), 0, 1); this.gears.push({ x: q, y: lerp(L.y0, L.y1, f) + 1, z, side: true }); } return this;
   }
   // Somebody from the neighbourhood: a dayı on his stool or a dog that runs after the rider from here on, for `len` metres …

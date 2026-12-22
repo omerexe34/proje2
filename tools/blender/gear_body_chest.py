@@ -7,7 +7,7 @@ qt, qb = (lambda v: float(quarter(v))), quarter_back                          # 
 
 
 # --------------------------------------------------------------------------------------------------------------------- shared
-def sides(name, k=3.2, extra=0, soft=.24):
+def sides(name, k=3.2, extra=0, soft=.16):
     """The sheet, the item and the two half charts of a vest: the back at the top, the front turned by half a turn below it, so that both shoulders find room; extra: mm on the right for more charts."""
     w, h = (int(math.ceil(x / 16)) * 16 for x in ((447 + extra) * k, 421 * k)); S = Sheet(w, h); S.mask[:14, w - 14:] = [0, 0, 1, 1]; S.o[:14, w - 14:] = [1, .3, 0]; I = Item(None); I.name = name
     return S, I, Sculpt(S, 'back', (-3, 262, 96, 545), (4, 2), k, 1, 1, soft=soft), Sculpt(S, 'front', (-3, 262, 112, 545), (2 + 442 * k, h - 2), k, -1, -1, soft=soft)
@@ -101,7 +101,7 @@ def yaris():
     cen = half([(0, 480, 10), (46, 480, 12), (61, 470, 10), (99, 384, 12), (97, 364, 12), (80, 308, 30), (52, 146, 12), (38, 128, 12), (0, 124, 10)]); inn = half([(0, 465, 10), (36, 465, 10), (45, 458, 8), (78, 380, 10), (77, 366, 10), (62, 306, 30), (36, 158, 10), (27, 146, 10), (0, 144, 10)]); b.frame(cen, inn, 11.0, 19.5, bow(11.0, 3.5, 80))
     sp = half([(0, 463, 4), (15, 462, 6), (18, 440, 10), (15, 330, 60), (10, 170, 10), (7, 148, 4), (0, 146, 4)]); b.grid(inn, 13.0, 30, 5.2, 12.6, 4.0, [sp], taper([(140, .62), (300, .95), (380, 1.12), (470, .8)]), .30, 2, fade=16, small=.42, real=.97); spine(b, sp, 146, 53)
     cen = half([(0, 418, 10), (48, 418, 12), (61, 409, 10), (98, 332, 12), (96, 314, 12), (78, 266, 30), (50, 164, 12), (39, 152, 12), (0, 148, 10)]); inn = half([(0, 403, 10), (37, 403, 10), (45, 397, 8), (77, 329, 10), (76, 316, 10), (60, 266, 30), (35, 179, 10), (28, 170, 10), (0, 168, 10)]); f.frame(cen, inn, 10.5, 19.0, bow(10.5, 4.5, 80))
-    badge = half([(0, 378, 4), (15, 372, 5), (19, 352, 5), (15, 330, 5), (0, 323, 4)]); f.grid(inn, 11.2, 25.5, 4.7, 11.4, 4.0, [badge], taper([(160, .62), (270, .95), (330, 1.12), (410, .8)]), .30, 2, fade=20, small=.32, real=.985, dv=6); f.relief(1.0 * np.clip(-f.sd(badge) / 1.5, 0, 1))
+    badge = half([(0, 378, 4), (15, 372, 5), (19, 352, 5), (15, 330, 5), (0, 323, 4)]); f.grid(inn, 10.2, 23.0, 4.3, 10.4, 4.0, [badge], taper([(160, .64), (270, .95), (330, 1.12), (410, .8)]), .30, 2, fade=20, small=.32, real=.985, dv=6); f.relief(1.0 * np.clip(-f.sd(badge) / 1.5, 0, 1))
     shoulder_strap(b, BS); shoulder_strap(f, FS); finish(S, I, b, f); side_straps(I, 239, 256); emblem(I, S, 'front', (0, 351), 15, 14, 17.4); emblem(I, S, 'back', (0, 441), 9.5, 17, 21.6); return S, I
 
 
