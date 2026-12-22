@@ -3,13 +3,13 @@
 const S = (id, name, ...c) => ({ id, name, c });
 
 // What is finished: riders with a model file, and the file with chest protectors, pads and packs
-export const READY = { riders: ['kaan', 'defne', 'baran'], body: false };
+export const READY = { riders: ['kaan', 'defne'], body: false };
 
 export const RIDERS = [
-  { id: 'kaan', name: 'Kaan', line: 'Yarışçı. Çizgisi temiz, freni az.', stats: { topSpeed: 1.04 }, bars: { hiz: 4, takla: 3, saglam: 3 } },
-  { id: 'defne', name: 'Defne', line: 'Havada en hızlı dönen o.', stats: { spin: 1.10 }, bars: { hiz: 3, takla: 5, saglam: 2 } },
-  { id: 'baran', name: 'Baran', line: 'Büyük beden, büyük iniş.', stats: { tough: 1.3, power: 1.12 }, bars: { hiz: 3, takla: 2, saglam: 5 } },
-  { id: 'deniz', name: 'Deniz', line: 'Park çocuğu. Zıplamayı sever.', stats: { pop: 1.14, spin: 1.04 }, bars: { hiz: 2, takla: 4, saglam: 3 } },
+  { id: 'kaan', name: 'Kaan', number: '07', line: 'Yarışçı. Çizgisi temiz, freni az.', stats: { topSpeed: 1.04 }, bars: { hiz: 4, takla: 3, saglam: 3 } },
+  { id: 'defne', name: 'Defne', number: '34', line: 'Havada en hızlı dönen o.', stats: { spin: 1.10 }, bars: { hiz: 3, takla: 5, saglam: 2 } },
+  { id: 'baran', name: 'Baran', number: '53', line: 'Büyük beden, büyük iniş.', stats: { tough: 1.3, power: 1.12 }, bars: { hiz: 3, takla: 2, saglam: 5 } },
+  { id: 'deniz', name: 'Deniz', number: '16', line: 'Park çocuğu. Zıplamayı sever.', stats: { pop: 1.14, spin: 1.04 }, bars: { hiz: 2, takla: 4, saglam: 3 } },
 ];
 
 // Colourways shared by hard gear and clothing

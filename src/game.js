@@ -68,8 +68,9 @@ export class Game {
   // The rider stands at the start and turns with the finger; the camera goes to the part that is being chosen
   garage() { this.newRun(true); this.demo = null; this.run.hand = true; this.state = 'garage'; this.ga = this.ga || { a: -38, d: 5.3, y: 0.92, v: 0, F: [5.3, 0.92] }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); }
   garageFocus(tab) { this.ga.F = { rider: [5.3, 0.92], bike: [4.9, 0.62], helmet: [2.1, 1.62], goggles: [1.7, 1.62], jersey: [2.6, 1.32], chest: [2.4, 1.3], neck: [2.0, 1.5], elbow: [2.4, 1.25], gloves: [2.3, 1.15], pack: [2.5, 1.1], pants: [2.9, 0.85], knee: [2.4, 0.75], shoes: [2.1, 0.45] }[tab] || [5, 0.95]; }
-  async changeRider() { const n = (this._ch = (this._ch || 0) + 1), h = await Hero.create(this.world, { rider: this.save.d.look.rider }); if (n !== this._ch) { h.group.removeFromParent(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); await this.dress(); this.stage.warm(this.world.scene); }
-  leaveGarage(play = false) { this.state = 'menu'; if (play) this.play(); else this.quit(); }
+  changeRider() { return (this._wait = this._change().catch((e) => console.warn(e.message))); }
+  async _change() { const n = (this._ch = (this._ch || 0) + 1), h = await Hero.create(this.world, { rider: this.save.d.look.rider }); const { dress } = await import('./render/gear.js'); h.setVisible(false); await dress(h, this.save); if (n !== this._ch || this.state !== 'garage' || !this.hero) { h.group.removeFromParent(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); this.stage.warm(this.world.scene); }
+  async leaveGarage(play = false) { await this._wait; this.state = 'menu'; if (play) this.play(); else this.quit(); }
   _garageCam(dt) {
     const G = this.ga, c = this.stage.camera, P = this.hero.pos, up = innerHeight > innerWidth; if (!G.hold) { G.a += G.v * dt; G.v *= Math.exp(-3 * dt); } G.d = damp(G.d, G.F[0], 5, dt); G.y = damp(G.y, G.F[1], 5, dt);
     const fov = up ? 42 : 34, a = G.a * Math.PI / 180, d = G.d * (up ? 1.12 : 1), half = d * Math.tan(fov * Math.PI / 360), y = P.y - 0.62 + G.y; c.fov = fov; c.updateProjectionMatrix(); const x = P.x + 0.05, z = P.z || 0, sx = Math.cos(a), sz = -Math.sin(a);     // angle 0 = from the front
