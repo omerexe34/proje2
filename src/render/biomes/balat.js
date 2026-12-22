@@ -12,6 +12,7 @@ export default {
   skyArea: [-36, 84, -8, 52], far: [{ image: 'town.webp', z: -95, w: 240, h: 52, y: -14, tile: true, sink: 1 }],
   build(w) {
     const T = w.track; let x = T.x0 + 2; while (x < T.finishX + 40) { const n = 20 + w.r() * 16; w.row(x, x + n, { list: ['house_a', 'house_b'], tints: PAINT }); x = w.rowEnd + (w.r() < 0.6 ? 12 : 0); }
+    w.row(T.x0 - 20, T.finishX + 90, { list: ['house_a', 'house_b'], tints: PAINT, z: -25, step: -3.6 });
     w.every(T.x0 + 5, T.finishX + 30, 9.5, 'lamp', (q, i) => ({ z: -4.9, name: i % 3 === 1 ? 'pot' : 'lamp', dy: 0.13 })); w.every(T.x0 + 9, T.finishX + 30, 13, 'bench', () => ({ z: -5.5, dy: 0.13 }));
   },
 };

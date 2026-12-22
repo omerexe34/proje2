@@ -72,7 +72,7 @@ export class Run {
   // Easy: carry on just behind the obstacle. Otherwise: back to the last checkpoint.
   respawn() {
     const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; if (this.assist > 0) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; }
-    this.sim.reset(x, v); this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
+    this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
   }
   _stuck(dt) { const S = this.sim; if (S.x > this.stuckX + 1.5) { this.stuckX = S.x; this.stuckT = 0; } else if (Math.abs(S.x - this.stuckX) > 30) this.stuckX = S.x; else if ((this.stuckT += dt) > 3.2 && !S.input.brake) { this.crashX = S.x + 2; this.respawn(); this.stuckX = S.x; } }
   // The avalanche: keeps up the pressure but waits a little for slow riders (never catches a rider in easy mode who keeps moving)
@@ -94,7 +94,7 @@ export class Run {
     }
     let sl = this._si || 0; while (sl < K.length && K[sl].x < bx - 3) sl++; this._si = sl; for (let i = sl; i < K.length && K[i].x < bx + 3; i++) { const o = K[i]; if (this.broken.has(o.id) || Math.abs(o.x - bx) > 1.0 || Math.abs(o.y + 0.35 - (S.y - 0.1)) > 1.15) continue; this.broken.add(o.id); this.tricks._gain(0.02); this.tricks.score += 100; this.events.push({ type: 'smash', kind: o.kind, x: o.x, y: o.y, id: o.id, speed: S.speed }); }
   }
-  result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.taken.size, gearsTotal: this.track.gears.length, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.broken.size }; }
+  result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.taken.size, gearsTotal: this.track.gears.length, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, maxAir: Math.max(this.airBest || 0, this.sim.maxAir), gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.broken.size }; }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }
 }
 void clamp01;

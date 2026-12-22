@@ -21,8 +21,8 @@ export class Game {
 
   async boot() {
     const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.stage = new Stage(this.canvas, S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality); this.level = S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality; this.stage.onSlow = () => this._lower(); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake;
-    this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); if (!levelById(this.save.d.level)?.ready) this.save.d.level = 'uludag'; this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame);
-    await this.load(new URLSearchParams(location.search).get('level') || this.save.d.level || 'uludag', { menu: true }); document.getElementById('boot')?.remove();
+    this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); if (!levelById(this.save.d.level)?.ready) this.save.d.level = 'balat'; this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame);
+    await this.load(new URLSearchParams(location.search).get('level') || this.save.d.level || 'balat', { menu: true }); document.getElementById('boot')?.remove();
   }
   async _audio() { try { const { AudioEngine } = await import('./audio/audio.js'); const a = new AudioEngine({ base: 'assets/audio/' }), S = this.save.d.set; a.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); this.audio = a; const un = () => { a.unlock().then(() => a.setMusic(this.state === 'menu' ? 'menu' : this.def?.music)).catch(() => {}); removeEventListener('pointerdown', un); removeEventListener('keydown', un); }; addEventListener('pointerdown', un); addEventListener('keydown', un); } catch (e) { console.warn('no sound: ' + e.message); } }
   sfx(name, o) { try { this.audio?.play(name, o); } catch { /* sound is optional */ } }
@@ -57,11 +57,11 @@ export class Game {
   pause() { if (this.state !== 'ride' && this.state !== 'count') return; this.before = this.state; this.state = 'pause'; this.ui.show('pause'); this.audio?.suspend?.(); }
   resume() { if (this.state !== 'pause') return; this.state = this.before || 'ride'; this.input.clear(); this.ui.show('hud'); this.audio?.resume?.(); }
   quit() { this.audio?.resume?.(); this.newRun(true); this.menu(); }
-  next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
+  next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0); }
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); if (k === 'quality') { this.level = v === 'auto' ? (this.mobile ? 'medium' : 'high') : v; this.stage.setQuality(this.level); this.stage.ad = null; this.world?.applyQuality(); if (v === 'auto') { this.benched = false; this._bench(); } } if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   finish(r) {
-    const stars = starsFor(this.def, r), before = LEVELS.filter((l) => this.unlocked(l)).length, news = this.save.record(this.def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); const after = LEVELS.filter((l) => this.unlocked(l)); this.results = { def: this.def, r, stars, news, earn, unlocked: after.length > before ? after[after.length - 1] : null };
+    const stars = starsFor(this.def, r), before = LEVELS.filter((l) => l.ready && this.unlocked(l)).length, news = this.save.record(this.def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); const after = LEVELS.filter((l) => l.ready && this.unlocked(l)); this.results = { def: this.def, r, stars, news, earn, unlocked: after.length > before ? after[after.length - 1] : null };
   }
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------
@@ -76,7 +76,7 @@ export class Game {
     const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && S.airTime + S.landPred.t > 2.3 && run.tricks.air.any; this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt); if (this.freeze > 0) this.freeze -= dt;
     let k = this.freeze > 0 ? 0.12 : lerp(1, 0.55, this.slow); if (this.teach) k = Math.min(k, this._teach(dt)); const g = dt * k; this.stage.fx.slowmo = this.slow;
     run.update(g, this.demo ? this.demo.think() : this.input.poll()); this._events(run); this.hero.update(run, g); if (run.state === 'ride' || run.state === 'finish') this.fx.ride(S, this.hero, g); this.pick.update(g, run.taken, this.stage.camera.position.x);
-    this._camera(dt); this.fx.update(g, this.stage.camera); this.world.update(g, this.stage.camera, this._heroInfo()); const F = this.stage.fx, sp = S.speed, cz = run.tricks.crazy > 0 ? 1 : 0; F.speed = damp(F.speed, clamp((sp - 15) / 14, 0, 1) * 0.8 + cz * 0.5, 3, dt); F.flash = Math.max(0, F.flash - dt * 2.4);
+    this._camera(dt); this.fx.update(g, this.stage.camera); this.world.update(g, this.stage.camera, this._heroInfo()); const F = this.stage.fx, sp = S.speed, cz = run.tricks.crazy > 0 ? 1 : 0; F.speed = damp(F.speed, clamp((sp - 17) / 14, 0, 1) * 0.42 + cz * 0.16, 3, dt); F.flash = Math.max(0, F.flash - dt * 2.4);
     this.stage.render(this.world.scene, raw, this.world.sun); this.audio?.update?.(dt, { speed: sp, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: S.cad > 0.5, braking: S.input.brake, skid: S.skid, compression: Math.max(S.jr.s, S.jf.s) / 0.2, airTime: S.airTime, paused: false, slowmo: this.slow, avalanche: run.threat || 0 }); this.audio?.setIntensity?.(clamp(run.tricks.flow + cz, 0, 1));
     if (st === 'ride' || st === 'count' || st === 'finish') this.ui.hud(this._hud());
     if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }

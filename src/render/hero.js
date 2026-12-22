@@ -5,6 +5,7 @@ import { RiderAnimator, applyBike, newState } from './riderPoses.js';
 import { TRICKS } from '../game/tricks.js';
 import { WHEEL_R } from '../game/physics.js';
 import { patch } from './globals.js';
+import { weld } from './weld.js';
 import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), Y = V(0, 1, 0);
@@ -32,7 +33,7 @@ export class Hero {
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
     const { loadGLB } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'); let rig, bk;
     try { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`); rig = new RiderRig(clone(g.scene)); } catch { const g = await loadGLB(`${assets}../tmp/mannequin.glb`); rig = new RiderRig(clone(g.scene)); }
-    try { const g = await loadGLB(`${assets}models/bike_${bike}.glb`), { BikeRig } = await import('./bikeRig.js'); bk = new BikeRig(g.scene.clone(true)); } catch { const { StickBike } = await import('../../dev/stickbike.js'); bk = new StickBike(); }
+    try { const g = await loadGLB(`${assets}models/bike_${bike}.glb`), { BikeRig } = await import('./bikeRig.js'); bk = new BikeRig(g.scene.clone(true)); weld(bk.root); } catch { const { StickBike } = await import('../../dev/stickbike.js'); bk = new StickBike(); }
     const h = new Hero(rig, bk); world.scene.add(h.group); h.world = world; return h;
   }
   setVisible(v) { this.group.visible = v; }
