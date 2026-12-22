@@ -16,9 +16,10 @@ const cache = new Map();
 function hasAlpha(b) { const s = String.fromCharCode(...b.subarray(8, 16)); return s === 'WEBPVP8 ' ? false : s === 'WEBPVP8X' ? !!(b[20] & 16) : s === 'WEBPVP8L' ? !!(b[24] & 16) : true; }
 // Picture of a texture, unpacked away from the main thread. Old Safari and Firefox versions know no options for that and take the slow way.
 const UA = navigator.userAgent, OLD = typeof createImageBitmap === 'undefined' || (/^((?!chrome|android).)*safari/i.test(UA) && +(UA.match(/Version\/(\d+)/)?.[1] || 99) < 17) || +(UA.match(/Firefox\/(\d+)/)?.[1] || 99) < 98;
-export async function decode(t) {
-  let src = t.source.file?.blob || t.image; if (!OLD && src.src) src = await fetch(src.src).then((r) => (r.ok ? r.blob() : src)).catch(() => src);      // from the file itself: an <img> would be unpacked on the main thread
-  const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image' }; if (!OLD) return createImageBitmap(src, o);
+// max: longest side that is needed. A larger picture with userData.shrink gets smaller while it is unpacked: a weak phone never holds the large one next to it. `full`: true size
+export async function decode(t, max = 0) {
+  let src = t.source.file?.blob || t.image; const w = src.naturalWidth, h = src.naturalHeight; let d = 0; if (max && w && t.userData.shrink) while (Math.max(w, h) >> d > max) d++; if (!OLD && src.src) src = await fetch(src.src).then((r) => (r.ok ? r.blob() : src)).catch(() => src);      // from the file itself: an <img> would be unpacked on the main thread
+  const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: t.flipY ? 'flipY' : 'from-image' }; if (!OLD) return createImageBitmap(src, d ? { ...o, resizeWidth: w >> d, resizeHeight: h >> d, resizeQuality: 'high' } : o).then((b) => { if (d) b.full = [w, h]; return b; });
   const i = new Image(), url = src instanceof Blob ? URL.createObjectURL(src) : src.src; i.src = url; try { await i.decode(); } finally { if (src instanceof Blob) URL.revokeObjectURL(url); } if (!t.flipY) return i;
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = i.naturalWidth; c.height = i.naturalHeight; g.scale(1, -1); g.drawImage(i, 0, -c.height); return c;
 }

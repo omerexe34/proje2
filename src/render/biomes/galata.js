@@ -25,7 +25,7 @@ const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.
 const SEC = { lane: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'darkstep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'darkstep' } };
 export default {
   id: 'galata', kind: 'city', yards: 130, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'], kits: ['crowd_galata', 'galata', 'street_istanbul'],
-  street: { section: (surf, x, g) => (g.step ? SEC.step : SEC.lane) }, wind: { x: 1, z: 0.3, strength: 0.5 }, grade: { bloom: 0.6, threshold: 0.8, vignette: 0.25 }, skyArea: [-36, 124, -28, 52],
+  street: { section: (surf, x, g) => (g.step ? SEC.step : SEC.lane) }, wind: { x: 1, z: 0.3, strength: 0.5 }, wet: { share: 0.18, damp: 0.85, lamps: 1.2, clouds: 0.15, vivid: 1.15, glit: [0.18, '#cdd6ff'], seed: 4 }, grade: { bloom: 0.6, threshold: 0.8, vignette: 0.25 }, skyArea: [-36, 124, -28, 52],
   smash: { crate: { props: ['crate_orange', 'crate_tomato', 'crate_lemon', 'hay_bale'], name: 'Kasa' } },
   build(w) {
     const T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)), roofs = (T.objects || []).filter((o) => o.solid), on = (q, a = 5) => roofs.some((o) => q > o.x - a && q < o.solid + a);

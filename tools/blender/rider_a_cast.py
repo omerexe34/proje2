@@ -11,7 +11,7 @@ from rider_a_sdf import *
 CAST = dict(
     kaan=Rider(),
     defne=Rider(name='defne', seed=21, height=1.70, shoulder=.90, hip=1.06, chest=.90, waist=.84, muscle=.90, bust=.85, glute=1.07, limb=.89, hand=.92, foot=.93, relief=1.5, number='34',
-                top=dict(kind='wind_jersey', sleeve=.46, race=1.2, ride=.8, ease=.062, hem=(.046, .054, .098), collar=.018, cuff=0, srows=16, spinepad=0, folds=1.35, crisp=.12, pleat=1.35), bottom=dict(kind='race_pants', pleat=1.3, leg=1.0, ease=.045, cuff=.034, gap=.044, rows=(8, 33)),
+                top=dict(kind='wind_jersey', sleeve=.46, race=1.2, ride=.8, ease=.062, hem=(.046, .060, .084), collar=.018, cuff=0, srows=16, spinepad=0, folds=1.35, crisp=.12, pleat=1.35), bottom=dict(kind='race_pants', pleat=1.3, leg=1.0, ease=.045, cuff=.034, gap=.044, rows=(8, 33)),
                 helmet='hafif', goggles='hafif', pads=True, braid=.42, arms='base', hair=(62, 38, 26)),
     baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.06, waist=1.05, muscle=1.22, fat=.45, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
                 top=dict(kind='flannel', sleeve=.60, folds=1.15, crisp=.12, inside=.022, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),

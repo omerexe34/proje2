@@ -236,6 +236,20 @@ const splash = (sr, r) => { const L = buf(sr, 1.15), R = buf(sr, 1.15);
   for (const o of [L, R]) { thump(o, sr, 0, 150, 70, 0.12, 0.6, 0.02); burst(o, sr, r, { dur: 0.6, f: curve([[0, 900], [0.08, 2400], [0.6, 1500]]), q: 0.45, gain: 1.0, env: curve([[0, 0], [0.025, 1], [0.12, 0.5], [0.6, 0]]) }); burst(o, sr, r, { at: 0.05, dur: 0.9, type: 'hp', f: 3800, gain: 0.20, a: 0.05, t60: 0.8 });
     for (let i = 0; i < 26; i++) { const u = Math.pow(r(), 1.4), f = r.range(420, 1700), len = r.range(0.02, 0.06); osc(o, sr, 'sin', (t) => f * (1 + 0.6 * t / len), (t) => 0.30 * (1 - 0.7 * u) * r.range(0.95, 1) * Math.min(1, t / 0.002) * Math.exp(-5 * t / len), 0.05 + u * 0.8, len); } } return tailOff([L, R], sr, 0.15); };
 
+// A tyre cuts through a puddle: the water is pushed aside with a soft slap, hisses past on both sides, drops fall back in
+const puddle = (sr, r) => { const [L, R] = duo(sr, 0.5), k = r.range(0.88, 1.14), w = r() < 0.5 ? -0.3 : 0.3;
+  put(L, R, sr, w * 0.4, 0, 0.14, (o) => { burst(o, sr, r, { dur: 0.09, type: 'lp', f: curve([[0, 1100 * k], [0.09, 420 * k]]), gain: 0.9, t60: 0.07 }); thump(o, sr, 0.002, 210 * k, 120 * k, 0.05, 0.22, 0.012); });
+  [L, R].forEach((o, i) => { const d = i ? r.range(0.008, 0.02) : 0; burst(o, sr, r, { at: d, dur: 0.3, f: curve([[0, 1100 * k], [0.05, 2400 * k], [0.3, 1500 * k]]), q: 0.6, gain: 0.95, env: curve([[0, 0], [0.014, 1], [0.08, 0.48], [0.17, 0.16], [0.3, 0]]) }); burst(o, sr, r, { at: d + 0.02, dur: 0.4, type: 'hp', f: 4200, gain: 0.07, env: curve([[0, 0], [0.03, 1], [0.4, 0]]) }); });
+  for (let i = 0; i < 9; i++) { const u = Math.pow(r(), 1.2), f = r.range(620, 1900) * k, len = r.range(0.014, 0.034); put(L, R, sr, r.range(-0.8, 0.8), 0.07 + u * 0.32, len + 0.03, (o) => osc(o, sr, 'sin', (t) => f * (1 + 0.55 * t / len), (t) => 0.20 * (1 - 0.6 * u) * Math.min(1, t / 0.0015) * Math.exp(-5 * t / len), 0, len)); }
+  return tailOff([L, R], sr, 0.08); };
+// Mud: the tyre sinks in with a dull smack, sucks itself free again (a hollow tone that opens), bubbles burst and lumps fall
+const squelch = (sr, r) => { const [L, R] = duo(sr, 0.5), k = r.range(0.86, 1.16), t0 = r.range(0.045, 0.075);
+  put(L, R, sr, 0, 0, 0.2, (o) => { thump(o, sr, 0, 128 * k, 74 * k, 0.09, 0.5, 0.018); burst(o, sr, r, { dur: 0.1, type: 'lp', f: curve([[0, 1300 * k], [0.1, 340 * k]]), gain: 1.0, t60: 0.07 }); });
+  for (const p of [-0.35, 0.35]) put(L, R, sr, p, t0 * r.range(0.85, 1.15), 0.3, (o) => { const x = noise(o.length, r), w = wander(o.length, sr, 46, r), up = curve([[0, 330 * k], [0.09, 560 * k], [0.17, 1050 * k], [0.26, 760 * k]]); filt(x, 'bp', (t) => up(t) * (1 + 0.12 * w[Math.min(w.length - 1, Math.round(t * sr))]), 5, sr); shape(x, (t) => 2.6 * Math.max(0, 0.55 + 0.75 * w[Math.min(w.length - 1, Math.round(t * sr))]) * Math.min(1, t / 0.02) * Math.max(0, 1 - t / 0.27), sr); add(o, x); });
+  for (let i = 0; i < 6; i++) { const f = r.range(260, 620) * k, len = r.range(0.018, 0.04); put(L, R, sr, r.range(-0.5, 0.5), t0 + r() * 0.2, len + 0.03, (o) => osc(o, sr, 'sin', (t) => f * (1 + 0.9 * t / len), (t) => 0.22 * Math.min(1, t / 0.002) * Math.exp(-4.5 * t / len), 0, len)); }
+  for (let i = 0; i < 7; i++) put(L, R, sr, r.range(-0.7, 0.7), 0.12 + r() * 0.3, 0.05, (o) => burst(o, sr, r, { dur: 0.03, type: 'lp', f: r.range(700, 1700), gain: 0.32 * r.range(0.4, 1), t60: 0.02 }));
+  return tailOff([L, R], sr, 0.08); };
+
 // ---- the street strikes back -------------------------------------------------------------------------------------------------
 // A plastic slipper turns over in the air: every half turn pushes a breath of air, the loose strap flaps
 const terlikThrow = (sr, r) => { const [L, R] = duo(sr, 0.8), rate = r.range(8.5, 10), x = noise(L.length, r), y = noise(L.length, r), turn = (t) => Math.max(0, Math.sin(TAU * rate * t * (1 - 0.18 * t))), env = curve([[0, 0], [0.05, 0.8], [0.4, 1], [0.6, 0.7], [0.78, 0]]);
@@ -277,6 +291,7 @@ export const SFX = {
   cheer: { fn: cheer, n: 3, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
+  puddle: { fn: puddle, n: 4, lv: -21, max: 2, rev: -22, vary: 0.8 }, squelch: { fn: squelch, n: 4, lv: -20.5, max: 2, rev: -26, vary: 0.8 },
   dayiHey: { fn: dayiHey, rate: 32000, n: 3, lv: -13, max: 1, rev: -12, duck: [-3, 0.5, 0.4], vary: 0.5 }, dayiGrumble: { fn: dayiGrumble, rate: 32000, n: 3, lv: -19, max: 1, rev: -20, vary: 0.4 }, dayiYell: { fn: dayiYell, rate: 32000, n: 2, lv: -20, max: 1, rev: -12, vary: 0.4 }, teyzeShout: { fn: teyzeShout, rate: 32000, n: 2, lv: -14, max: 2, rev: -12, duck: [-2.5, 0.5, 0.4], vary: 0.6 },
   terlikThrow: { fn: terlikThrow, n: 2, lv: -19.5, max: 2, rev: -20 }, terlikHit: { fn: terlikHit, n: 2, lv: -12.5, max: 2, rev: -18, vary: 0.4 }, terlikMiss: { fn: terlikMiss, n: 2, lv: -16, max: 2, rev: -16 },
   bark: { fn: bark, rate: 32000, n: 3, lv: -14.5, max: 2, rev: -14, vary: 0.8 }, pant: { fn: pant, rate: 32000, n: 2, lv: -23, max: 1, rev: -26, vary: 0.5 }, teaGlass: { fn: teaGlass, n: 2, lv: -18, max: 2, rev: -18, vary: 0.4 },

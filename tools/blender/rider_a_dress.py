@@ -107,6 +107,11 @@ def arm_tension(b, P, amp=1.0, seed=5):
     return amp * h * step(.03 * s, .09 * s, sa) * step(L1 + L2 - .034 * s, L1 + L2 - .060 * s, sa)
 
 
+def arm_race(b, P, amp=1.0, seed=5):
+    """A long race sleeve with a little room in it: the pulled lines of `arm_tension` in the crook, and round the back of the arm, which the camera behind the rider sees, the flatter crescents of `arm_folds`."""
+    J, s = b.J, b.s; L = dist(J, 'foreArmL', 'upperArmL') + dist(J, 'handL', 'foreArmL'); return arm_tension(b, P, amp, seed) + arm_folds(b, P, .42 * amp, seed + 2) - .0045 * s * step(L - .110 * s, L - .060 * s, arm_s(b, P))
+
+
 def pull(u, v, u0, v0, u1, v1, w0, w1, am, bow=0.0, open0=0.0, open1=0.0):
     """One pulled fold on a flat pattern (metres): a ridge from 0 to 1, steep on one side, with a shallow valley beside it; w0 -> w1: width, bow: how far it sags sideways, open: 1 = runs out over that end at full height."""
     dx, dy = u1 - u0, v1 - v0; L = np.hypot(dx, dy); t = ((u - u0) * dx + (v - v0) * dy) / L ** 2; y = ((u - u0) * dy - (v - v0) * dx) / L + bow * np.sin(np.clip(t, 0, 1) * np.pi); w = w0 + (w1 - w0) * np.clip(t, 0, 1); e = np.where(y > 0, y / w, y / (1.75 * w))
@@ -119,7 +124,7 @@ def body_tension(b, P, amp=1.0, seed=5):
     s = b.s; x, y, z = P[:, 0] / s, P[:, 1] / s, (P[:, 2] - b.h[2]) / s; u = np.arctan2(y, -(x + .012)) * .15; h = np.zeros(len(P)); g = np.random.default_rng(seed); j = lambda k: g.normal() * k
     F = [(.205, .330, .050, .085, .009, .017, .0068, .012, 0, 0), (.222, .270, .098, -.020, .009, .018, .0078, .010, 0, 0), (.236, .205, .150, -.060, .010, .017, .0070, -.008, 0, .5), (.130, .360, .030, .190, .010, .016, .0040, .008, 0, 0),              # back: pulled lines
          (.300, .085, .150, .058, .008, .013, .0062, -.007, 0, 0), (.290, .038, .175, -.002, .008, .014, .0062, -.006, 0, 0), (.205, .125, .085, .118, .008, .012, .0040, .006, 0, 0),                                                                      # waist
-         (.055, .000, .070, -.115, .009, .015, .0036, .004, 0, 1), (.128, -.010, .112, -.115, .009, .016, .0050, .005, 0, 1), (.205, -.015, .212, -.100, .010, .016, .0056, -.005, 0, 1),                                                                 # pleats over the hem
+         (.022, -.022, .030, -.115, .007, .012, .0050, .003, 0, 1), (.058, .000, .070, -.115, .009, .014, .0074, .004, 0, 1), (.098, -.030, .094, -.115, .007, .011, .0056, -.003, 0, 1), (.136, -.010, .124, -.115, .009, .014, .0082, .005, 0, 1), (.172, -.026, .166, -.110, .007, .011, .0056, .003, 0, 1), (.208, -.015, .212, -.100, .010, .015, .0078, -.005, 0, 1),                                                                 # pleats over the hem
          (.275, .300, .400, .130, .009, .016, .0064, -.012, 0, 0), (.262, .235, .372, .040, .009, .016, .0066, -.012, 0, 0), (.345, .335, .440, .235, .009, .015, .0042, -.007, 0, 0)]                                                                  # front: from the armpits to the belly
     for sd in (1, -1):
         for u0, v0, u1, v1, w0, w1, am, bow, o0, o1 in F: k = g.uniform(.72, 1.18); h += pull(u * sd, z, u0 + j(.007), v0 + j(.010), u1 + j(.014), v1 + j(.012), w0, w1, am * k, bow * g.uniform(.4, 1.4), o0, o1) * (u * sd > -.03) * (np.abs(u) < .465)

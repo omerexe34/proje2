@@ -52,7 +52,12 @@ ${SHADOW_F}
 void main() {
   vec4 t = texture2D( map, vUv ); float a = 1.0;
   #ifdef BOX
-    if( t.a < 0.3 ) discard; t.rgb *= mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 5.0, 0.0, 1.0 ) );
+    #ifdef A2C
+      a = clamp( ( t.a - 0.4 ) / max( fwidth( t.a ), 1e-4 ) + 0.5, 0.0, 1.0 ); if( a < 0.02 ) discard;
+    #else
+      if( t.a < 0.4 ) discard;
+    #endif
+    t.rgb /= clamp( t.a * 1.25, 0.2, 1.0 ); t.rgb *= mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 5.0, 0.0, 1.0 ) );
   #elif defined( CUT )
     #ifdef A2C
       a = clamp( ( t.a - 0.5 ) / max( fwidth( t.a ), 1e-4 ) + 0.5, 0.0, 1.0 ); if( a < 0.02 ) discard;
@@ -95,8 +100,8 @@ let GRAIN = null; function grainOf() {
 }
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null } = {}) {
-  const defines = {}; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) defines.BOX = 1; if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
-  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = cut && a2c; return m;
+  const defines = {}; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
@@ -112,11 +117,11 @@ let busy = 0; export const breath = async () => { if (performance.now() - busy <
 export class Kits {
   constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; }
   async load(name) {
-    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q; g.scene.updateMatrixWorld(true);
-    const all = []; g.scene.traverse((o) => { if (o.isMesh) all.push(o); }); for (const o of all) {
+    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, trim = await trims(); g.scene.updateMatrixWorld(true);
+    for (const { o, key: at } of partsOf(g.scene)) {
       await breath(); const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, top = (() => { const u = root(o, g.scene).userData; return !cut && !!(u.top || u.surf || u.lip || /^(roof|ramp|ride|bridge)$/.test(u.kind)); })(), key = src.uuid + (move ? 'm' : '') + (top ? 'g' : '');
       if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name], grain: top, pave: this.pave?.(root(o, g.scene).name) })); }
-      const geo = plain(o); let id = o; while (id.parent && id.parent !== g.scene) id = id.parent; let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
+      const geo = pull(plain(o), trim, trim?.head[`kit_${name}`]?.[at]), id = root(o, g.scene); let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     }
     (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.top || M.surf || M.lip) continue; /* what is ridden on must not lose its boards */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, q.lod <= 0.5 ? Math.max(0.8, Math.min(1.5, M.h * 0.12)) : q.post ? Math.max(0.35, Math.min(0.5, M.h * 0.055)) : Math.max(0.55, Math.min(0.9, M.h * 0.08)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
@@ -140,18 +145,20 @@ export class Kits {
   _late(rt, shots, cw, ch, back, L) {
     this.sources = [...(this.sources || []), ...L.flatMap((M) => M.parts.map((p) => p.material.uniforms.map.value))]; this.late.push(() => {
       const R = this.stage.renderer, old = R.getRenderTarget(), col = R.getClearColor(new THREE.Color()), al = R.getClearAlpha(), auto = R.autoClear, fog = U.uFogP.value.x, sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120), one = (v) => new THREE.InstancedBufferAttribute(new Float32Array(v), 4), mats = new Map(); U.uFogP.value.x = 0;
+      // every picture is drawn twice as large first and then brought down: smooth edges
+      const big = new THREE.WebGLRenderTarget(cw * 2, ch * 2, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: true }), half = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D( t, vUv ); }', uniforms: { t: { value: big.texture } }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }), sheet = new THREE.Mesh(this.stage.quad.geometry, half), flat = new THREE.Scene(); big.texture.colorSpace = THREE.NoColorSpace; sheet.frustumCulled = false; flat.add(sheet);
       R.autoClear = false; R.setRenderTarget(rt); R.setClearColor(back, 0); R.clear();
       for (const { M, S } of shots) {
         sc.clear(); for (const p of M.parts) { let m = mats.get(p.material); if (!m) { m = bakedMaterial(p.material.uniforms.map.value, { cut: !!p.material.defines.CUT, shadow: false, a2c: false, shot: true }); if (p.material.defines.DIM) m.defines.DIM = p.material.defines.DIM; mats.set(p.material, m); } const g = new THREE.InstancedBufferGeometry(); g.index = p.geometry.index; for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); g.instanceCount = 1; g.setAttribute('iA', one([1, 0, 0, 0])); g.setAttribute('iB', one([0, 1, 0, 0])); g.setAttribute('iC', one([0, 0, 1, 0])); g.setAttribute('iT', one([1, 1, 1, 0])); const o = new THREE.Mesh(g, m); o.frustumCulled = false; sc.add(o); }
-        for (const { at, box, c, w } of S) { [cam.left, cam.right, cam.bottom, cam.top] = box; cam.updateProjectionMatrix(); cam.position.fromArray(at).multiplyScalar(at[1] ? 60 : 40); cam.up.set(0, at[1] ? 0 : 1, at[1] ? -1 : 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); rt.viewport.set(c * cw, w * ch, cw, ch); R.setRenderTarget(rt); R.render(sc, cam); }
+        for (const { at, box, c, w } of S) { [cam.left, cam.right, cam.bottom, cam.top] = box; cam.updateProjectionMatrix(); cam.position.fromArray(at).multiplyScalar(at[1] ? 60 : 40); cam.up.set(0, at[1] ? 0 : 1, at[1] ? -1 : 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); R.setRenderTarget(big); R.clear(); R.render(sc, cam); rt.viewport.set(c * cw, w * ch, cw, ch); R.setRenderTarget(rt); R.render(flat, this.stage.fc); }
       }
-      U.uFogP.value.x = fog; rt.viewport.set(0, 0, rt.width, rt.height); R.setRenderTarget(rt); R.setRenderTarget(old); R.setClearColor(col, al); R.autoClear = auto; for (const m of mats.values()) m.dispose();
+      U.uFogP.value.x = fog; rt.viewport.set(0, 0, rt.width, rt.height); R.setRenderTarget(rt); R.setRenderTarget(old); R.setClearColor(col, al); R.autoClear = auto; big.dispose(); half.dispose(); for (const m of mats.values()) m.dispose();
     });
   }
   // Houses far down the street: a box with four pictures of the house on it, 8 triangles instead of thousands. `at`: from how many metres on
   boxes(L, at = 60) {
-    if (!L.length) return; const cw = this.stage.q.post ? 192 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
-    const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft }), shots = []; this._late(rt, shots, cw, ch, 0x5a5048, L); L.forEach((M, i) => {
+    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = []; this._late(rt, shots, cw, ch, 0x000000, L); L.forEach((M, i) => {
       const b = M.box, F = faces(M), P = [], UV = [], I = [], S = []; shots.push({ M, S }); let n = i * 4;
       // each side: from where, limits [left, right, bottom, top] in that view, corner (left/right, bottom/top) → point
       for (const [at, box, q] of [
@@ -178,13 +185,23 @@ function faces(M) {
   const B = M.box; return { x0: top(H.x0, B.min.x), x1: top(H.x1, B.max.x), z1: top(H.z1, B.max.z), y1: top(H.y1, B.max.y) };
 }
 const root = (o, scene) => { while (o.parent && o.parent !== scene) o = o.parent; return o; };
+// All meshes of a file; key: model/number, as in trim.bin
+export function partsOf(scene) { const n = new Map(), L = []; scene.traverse((o) => { if (!o.isMesh) return; const m = root(o, scene).name, k = n.get(m) || 0; n.set(m, k + 1); L.push({ o, key: `${m}/${k}` }); }); return L; }
+// Leaves and grass are painted on cards. Their corners are pulled in towards what is painted there (computed by tools/trim.mjs): much less empty surface for the graphics chip to work on.
+// Without the file, or when a kit has changed since, they stay rectangles
+let cards = null; const trims = () => cards || (cards = fetch('assets/models/trim.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (!b) return null; const n = new DataView(b).getUint32(0, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data: new Uint16Array(b, 4 + n) }; }).catch(() => null));
+function pull(g, T, e) {
+  if (!e || g.attributes.position.count !== e[0]) return g; const I = g.index.array, D = T.data, L = Object.values(g.attributes).map((a) => [a.array, a.array.slice(), a.itemSize]);
+  for (let i = e[1] * 4, end = i + e[2] * 4; i < end; i += 4) { const v = D[i], t = D[i + 1] * 3, f = D[i + 2] / 65535, h = D[i + 3] / 65535, a = I[t], b = I[t + 1], c = I[t + 2]; for (const [to, old, n] of L) for (let j = 0; j < n; j++) to[v * n + j] = old[a * n + j] * (1 - f - h) + old[b * n + j] * f + old[c * n + j] * h; } return g;
+}
 // Geometry in metres, without the scaling the file format uses to save space
-function plain(o) {
+export function plain(o) {
   const g = o.geometry, P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), v = new THREE.Vector3(), r = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; }
   r.setAttribute('position', new THREE.BufferAttribute(a, 3)); const T = g.attributes.uv; if (T) { const u = new Uint16Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = Math.round(Math.min(1, Math.max(0, T.getX(i))) * 65535); u[i * 2 + 1] = Math.round(Math.min(1, Math.max(0, T.getY(i))) * 65535); } r.setAttribute('uv', new THREE.BufferAttribute(u, 2, true)); }
   const C = g.attributes.color; if (C) { const c = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { c[i * 4] = C.getX(i) * 255; c[i * 4 + 1] = C.getY(i) * 255; c[i * 4 + 2] = C.getZ(i) * 255; c[i * 4 + 3] = 255; } r.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); } r.setIndex(g.index); return r;
 }
 
+const still = () => {};      // (these meshes never move, the places are in the copies)
 // Placed copies. Every model keeps its copies sorted along the trail; only those in view are handed to the graphics chip.
 export class Placer {
   constructor(scene, q = {}) { this.scene = scene; this.q = q; this.r = rng(7717); this.a = []; this.b = []; this.lists = new Map(); this.batches = []; this.n = 0; this.low = true; this.x = 0; this.near = 26; }
@@ -195,7 +212,7 @@ export class Placer {
   }
   build() {
     for (const [model, L] of this.lists) { const big = model.card || model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > (this.q.post === false && L.length > 20 ? 2200 : 4500); /* phones: also smaller things that stand everywhere */ for (const far of big ? (model.boxed ? [0, 1, 2, 3] : model.mini ? [0, 1, 2] : [0, 1]) : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, this.max || 40), order = L[0].order;
-      const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
+      const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
     return this;
   }
@@ -205,6 +222,12 @@ export class Placer {
   _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m) { const q = this.q; return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
+  // Drawn from near to far, because the chip leaves out what lies behind something that is there already: what stands on the street close by, then street and open ground (renderOrder 2 and 3), then
+  // everything else, after all solid things the cut-outs, last the sky (50). In steps of distance: within one step things of the same material follow each other
+  _order(B, n) {
+    const c = this.eye, b = B.model.box, V = B.vis; let d = 1e9, e = V[0]; if (!c) return; for (let i = 0; i < n && i < 5; i++) { const q = V[i], x = Math.max(0, q.x0 - c.x, c.x - q.x1), y = Math.max(0, q.y + b.min.y * q.scale - c.y, c.y - q.y - b.max.y * q.scale), z = Math.max(0, Math.abs(c.z - q.zc) - q.zr), k = x * x + y * y + z * z; if (k < d) { d = k; e = q; } }
+    const s = d < 36 ? 0 : d < 144 ? 1 : d < 400 ? 2 : d < 1000 ? 3 : d < 2500 ? 4 : d < 6400 ? 5 : 6, o = d < 676 && !e.low && e.zc < 2.2 ? 0.5 + s * 0.1 : 4 + s; for (const m of B.meshes) m.renderOrder = m.material.defines.CUT ? 30 + s : o;
+  }
   // xr(z, out) → visible range [x0, x1] at that depth
   update(xr) {
     const p = this.a, q = this.b; for (const B of this.batches) {
@@ -212,7 +235,7 @@ export class Placer {
       let i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
       for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || ((e.low || e.front) && !this.low) || (e.k > keep && (!tree || Math.abs(e.z) > 7))) continue; if (B.far !== null && this._lod(e, B.model) !== B.far) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (B.model.until && e.x0 - this.x > B.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
       if (n === B.max && L.length > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${B.model.name} in view, raise placer.max`); }
-      if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
+      if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
       for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } const T = B.at[3].array, t = e.tint; T[o] = t ? t[0] : 1; T[o + 1] = t ? t[1] : 1; T[o + 2] = t ? t[2] : 1; T[o + 3] = e.sun === undefined ? e.k : e.k * 0.999 + Math.round((1 - e.sun) * 16); }
       for (const a of B.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
     }

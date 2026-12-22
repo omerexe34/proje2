@@ -1,4 +1,4 @@
-"""Ground and rock surfaces of the mountain look (uludag) for tiles.py: trail, forestfloor, meadow, rockface, earthwall, planks, trailedge.
+"""Ground and rock surfaces of the mountain look (uludag) for tiles.py: trail, trailedge, forestfloor, meadow, earthwall.
 The basic structure comes from our own textures in assets/textures, laid twice (one copy turned by 90 degrees) and mixed along a noise so that
 no repeat shows; on top stones, needles, leaves, flowers, tyre tracks and roots are drawn one by one."""
 import math, os
@@ -6,8 +6,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 import texkit as tk
 from texkit import Canvas, F, lin, mix, ramp, sat, smooth, ustd
+from floors import Ground
+from relief import at, grain, points, strew
 
-N = 2048
+N, FINE = 2048, 4096          # walls, and ground seen from close up
 
 
 def src(cv, name, seed, k=None, warp=.02):
@@ -54,15 +56,7 @@ def stones(cv, H, c, n, r0, r1, pal, seed, sink=.45, where=None, moss=0.):
     return H, c
 
 
-GREY = ('#9a958b', '#aaa498', '#837f78', '#b8b0a0', '#8f8574', '#a08a70')
-
-
-def tracks(cv, H, c, seed, depth=.006):
-    """Tyre tracks along u: a few nearly straight, nearly even lines that run on from tile to tile; pressed smooth, knobs only faint."""
-    r = np.random.default_rng(seed); y = cv.y; u = cv.u; wear = smooth(-2.2, .6, cv.band(seed + 5, .5, ax=3.0))
-    for i, y0 in enumerate((.62, 1.18, 1.60, 1.86, 2.13, 2.52, 3.16)):
-        yc = y0 + r.uniform(.015, .035) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)); d = (y - yc) / r.uniform(.024, .034); m = np.exp(-d ** 4) * wear * r.uniform(.45, 1.); rim = np.exp(-((np.abs(d) - 1.5) / .45) ** 2) * wear; k = (np.floor(u * 88) + np.floor((d + 5) * 1.5)) % 2; H = H - m * (depth * (.7 + .3 * k)) + rim * depth * .35; c = c * (1 - .13 * m * (.7 + .6 * k) + .04 * rim)[..., None]
-    return H, c
+STONE = ('#93826a', '#a39074', '#7d6e5b', '#b09c7e', '#8a765c', '#9c8364', '#75675a')          # warm: they carry the dust of the soil
 
 
 def needles(cv, dr, n, seed, cols, L=(.018, .034), w=.0011, where=None, pairs=True):
@@ -73,31 +67,72 @@ def needles(cv, dr, n, seed, cols, L=(.018, .034), w=.0011, where=None, pairs=Tr
         a = r.uniform(0, 6.28); c = cl[r.integers(len(cl))] * r.uniform(.7, 1.25); l = r.uniform(*L); dr.needle(x, y, a, l, w, c, r.integers(80, 200))
 
 
+def dirt(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, tone_='#8c6a4a'):
+    """Trodden mountain soil → height, colour: sand and clods that lie loose where nobody rides (loose 0..1, picture), angular gravel sunk into it.
+    hard: picture 0..1, pressed smooth by tyres; base: height below everything (their tracks)."""
+    g = np.random.default_rng(seed); c, h = src(cv, 'soil', 11); c = tint(c, tone_, .5); a = grain(cv, seed + 1, .003, .010); b = grain(cv, seed + 2, .0020, .0042); soft = 1 - hard; big = cv.band(seed + 4, .5); size = cv.size
+    H = (h * soft * F(.0026) + big * F(.005) + cv.band(seed + 5, .10) * F(.0014) * soft + a * F(.00045) * (.4 + .6 * soft) + b * F(.00022) + base).astype(F); c = c * np.exp(a * F(.05) + b * F(.07) + cv.band(seed + 6, .35) * F(.05) + big * F(.05))[..., None]; c = mix(c, tint(c, '#a5855f', .4), smooth(.2, 1.6, big + .3 * cv.band(seed + 7, .06)) * F(.35))
+    W = np.zeros((cv.n, cv.n), np.int32); where = sat(loose * soft)
+    for n, lo, hi, up in ((300000, .0016, .0034, .5), (60000, .0030, .0070, .55), (6500, .0065, .0150, .6)):                                              # clods in the colour of the soil
+        n = int(n * max(.05, float(where.mean())) * 1.6); x, y = points(g, size, n, where, cv); r = lo + (hi - lo) * g.random(n) ** 2; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * (1 - up), r, seed + n, sides=7, steep=1.7, tilt=.8, flat=.62); q = np.concatenate([[1.0], np.exp(g.normal(size=n) * .16 - .02)]).astype(F); c = c * q[T][..., None]
+    pal = np.array([lin(v) for v in STONE])
+    for n, lo, hi, sink in ((26000, .0016, .0040, .62), (6200, .0040, .0100, .62), (900, .0100, .0230, .66), (90, .022, .042, .72)):                      # stones
+        n = int(n * gravel); x, y = points(g, size, n, np.maximum(.30 * soft + .25, where), cv); r = lo + (hi - lo) * g.random(n) ** 1.8; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * sink, r, seed + n + 1, sides=5, steep=1.9, tilt=.8, flat=.85, oval=(.6, 1), rag=.45); on = T > 0; q = np.concatenate([[[1, 1, 1]], pal[g.integers(len(pal), size=n)] * np.exp(g.normal(size=(n, 1)) * .13)]).astype(F); c = np.where(on[..., None], q[T] * np.exp(a * F(.05) + b * F(.06))[..., None], c); H = H + on * (a * F(.00020) + cv.band(seed + 8, .012) * F(.0004))
+    return H, c
+
+
+def rocks(cv, H, c, n, r0, r1, seed, where, sink=.55):
+    """Stones that have always lain there, some with moss on them → height, colour"""
+    g = np.random.default_rng(seed); x, y = points(g, cv.size, n, where, cv); q = r0 + (r1 - r0) * g.random(n) ** 1.6; W = np.zeros((cv.n, cv.n), np.int32); strew(cv, H, W, x, y, at(cv, H, x, y) - q * sink, q, seed + 1, sides=5, steep=1.7, tilt=.8, flat=.85, rag=.42)
+    k = np.concatenate([[[1, 1, 1]], np.array([lin(v) for v in STONE])[g.integers(len(STONE), size=n)]]).astype(F); a = grain(cv, seed + 2, .003, .010); b = grain(cv, seed + 3, .0020, .0042); on = W > 0; tuft = smooth(.3, .9, cv.band(seed + 4, .03) + .8 * cv.band(seed + 5, .3))
+    cs = mix(k[W] * np.exp(a * F(.07) + b * F(.08) + cv.band(seed + 6, .02) * F(.08))[..., None], lin('#5f7234') * np.exp(b * F(.2) + a * F(.12))[..., None], tuft * F(.9)); return H + on * (a * F(.0004) + tuft * F(.0022)), np.where(on[..., None], cs, c)
+
+
+def pressed(cv, seed, depth=.006):
+    """Tyre tracks along u: a few nearly straight lines that run on from picture to picture → (how hard pressed 0..1, height)."""
+    r = np.random.default_rng(seed); y = cv.y; u = cv.u; wear = smooth(-1.9, .9, cv.band(seed + 5, .5, ax=3.0) + .25 * cv.band(seed + 6, .06)); M = np.zeros_like(u); H = np.zeros_like(u); rag = cv.band(seed + 7, .009) * F(.09) + cv.band(seed + 8, .030) * F(.13); crisp = sat(.55 + .5 * cv.band(seed + 9, .06))          # crumbled edges, half worn steps
+    for y0 in (.62, 1.18, 1.60, 1.86, 2.13, 2.52, 3.16):
+        yc = y0 + r.uniform(.015, .035) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)); w = r.uniform(.022, .030); d = (y - yc) / F(w) + rag; k = r.uniform(.4, 1.) * wear; m = smooth(1.42, .72, np.abs(d)) * k; rim = np.exp(-((np.abs(d) - 1.45) / .30) ** 2) * k; row = np.floor(d * 2.2 + 8); knob = smooth(.16, .30, np.abs(((u * 100 + row * .5) % 1) - .5)) * smooth(.10, .22, np.abs(((d * 2.2) % 1) - .5) * -1 + .5)          # the knobs of the tread leave small steps
+        M = np.maximum(M, m); H = H - m * F(depth) * (F(.62) + F(.38) * (knob * crisp + (1 - crisp) * F(.7))) + rim * F(depth * .4)
+    return M.astype(F), H.astype(F)
+
+
+def litter(cv, H, c, dr, lift=.003):
+    """Lays needles, leaves and twigs on the ground, a little above it so that they throw shadows."""
+    m = np.asarray(dr.i[1], F) / 255; col = (np.asarray(dr.i[0], F) / 255) ** 2.2; z = np.asarray(dr.i[2], F) / 255; m = cv.blur(m, .35 * cv.px); return H + m * (F(lift) * (.35 + z)), mix(c, col, m[..., None])
+
+
 def trail(seed=901):
-    from tiles import done
-    cv = Canvas(N, 4.0, seed); c, h = src(cv, 'soil', 11); c = tint(c, '#8c6a4a', .5); big = cv.band(21, 1.3); mid = cv.band(22, .35); c = c * (1 + .05 * big + .06 * mid)[..., None]; c = mix(c, tint(c, '#9c7c58', .4), (smooth(.2, 1.5, big) * .35)[..., None]); H = h * .0035 + cv.band(23, .5) * .006 + cv.band(24, .02) * .0009; H, c = tracks(cv, H, c, 31); packed = smooth(1.9, .5, np.abs(cv.y - 2.0) + .12 * big); H, c = stones(cv, H, c, 900, .008, .030, GREY, 41, .5); H, c = stones(cv, H, c, 70, .028, .062, GREY, 42, .58, 1 - .75 * packed); dr = Draw(cv); needles(cv, dr, 4200, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), where=.30 + .7 * (1 - packed)); r = np.random.default_rng(52); [dr.leaf(*(r.random(2) * 4), r.uniform(0, 6.28), r.uniform(.025, .042), .010, lin(('#b98a45', '#8f7a3a', '#9c5f30')[r.integers(3)])) for _ in range(46)]; H, c = dr.put(H, c, .003); return done(cv, H, c, even=(.16, .35))
+    cv = Canvas(FINE, 4.0, seed); M, T = pressed(cv, 31); big = cv.band(21, 1.3); packed = smooth(1.9, .5, np.abs(cv.y - 2.0) + .12 * big); loose = sat(.18 + .85 * (1 - packed) + .35 * smooth(.3, 1.6, cv.band(22, .35) + .5 * cv.band(23, .08))); H, c = dirt(cv, 41, loose, M * .9, .8, T); c = c * (1 - F(.10) * M)[..., None]
+    dr = Draw(cv); needles(cv, dr, 3600, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), (.016, .032), .0009, where=.25 + .75 * (1 - packed)); r = np.random.default_rng(52); [dr.leaf(*(r.random(2) * 4), r.uniform(0, 6.28), r.uniform(.022, .038), .009, lin(('#b98a45', '#8f7a3a', '#9c5f30')[r.integers(3)])) for _ in range(40)]; H, c = litter(cv, H, c, dr); return Ground(cv, H, c, reach=.04)
+
+
+def moss(cv, H, c, m, seed, lift=.016):
+    """A cushion of moss where m (0..1): thousands of small tufts."""
+    g = np.random.default_rng(seed); f = cv.band(seed + 1, .012); f2 = cv.band(seed + 2, .035); H = (H + m * (F(lift) + F(.0030) * f2 + F(.0016) * f)).astype(F); n = int(float((m > .3).mean()) * cv.size ** 2 / 7e-6); x, y = points(g, cv.size, n, smooth(.15, .6, m), cv); r = g.uniform(.0014, .0034, n); W = np.zeros((cv.n, cv.n), np.int32); strew(cv, H, W, x, y, at(cv, H, x, y) - r * .3, r, seed, sides=7, steep=1.4, tilt=1.1, flat=.8, rag=.5)
+    q = np.concatenate([[.5], sat(.5 + .20 * g.normal(size=n) + .16 * at(cv, f2, x, y))]); t = np.stack([np.interp(q, (0, .5, 1), k) for k in np.array([lin(v) for v in ('#3f5120', '#65783a', '#9aa558')]).T], -1).astype(F); on = W > 0; return H, np.where(on[..., None], t[W], c)
 
 
 def forestfloor(seed=911):
-    from tiles import done
-    cv = Canvas(N, 4.0, seed); c, h = src(cv, 'forestfloor', 11, 2); c = tint(c, '#7a5f3c', .55); big = cv.band(21, 1.1); mid = cv.band(22, .28); H = h * .006 + big * .012 + mid * .003; c = c * (1 + .10 * mid)[..., None]; dr = Draw(cv); needles(cv, dr, 16000, 51, ('#a87440', '#8c5a30', '#c39a60', '#74502c', '#9a8a48'), (.018, .034), .0012); H, c = dr.put(H, c, .003); m = smooth(.35, .95, big * .8 + mid * .35 + .25 * cv.band(24, .06)); f = cv.band(25, .012); f2 = cv.band(26, .03); mc = ramp(.5 + .22 * f + .16 * f2, [(0, '#465824'), (.5, '#6c7e38'), (1, '#98a254')]); c = mix(c, mc, (m * .92)[..., None]); H = H + m * (.018 + .003 * f + .003 * f2); dr = Draw(cv); r = np.random.default_rng(52)
-    for _ in range(330): dr.leaf(*(r.random(2) * 4), r.uniform(0, 6.28), r.uniform(.026, .050), r.uniform(.008, .014), lin(('#b98a45', '#8f7a3a', '#a5683a', '#7d9a40', '#8fae4c')[r.integers(5)]) * r.uniform(.8, 1.15))
-    for _ in range(26):                                                          # fallen twigs, cones
-        x, y = r.random(2) * 4; a = r.uniform(0, 6.28); L = r.uniform(.12, .34); q = lin('#7d6a55') * r.uniform(.8, 1.2); dr.needle(x, y, a, L, .0035, q, 220); [dr.needle(x + math.cos(a) * L * t, y + math.sin(a) * L * t, a + s * .7, L * .3, .0022, q, 200) for t, s in ((.35, 1), (.6, -1))]
+    cv = Canvas(FINE, 4.0, seed); r = np.random.default_rng(52); c, h = src(cv, 'forestfloor', 11, 2); c = tint(c, '#7a5f3c', .55); big = cv.band(21, 1.1); mid = cv.band(22, .28); a = grain(cv, 1, .003, .010); b = grain(cv, 2, .0020, .0042); H = (h * F(.0045) + big * F(.012) + mid * F(.003) + a * F(.0005) + b * F(.0002)).astype(F); c = c * np.exp(F(.10) * mid + a * F(.06) + b * F(.07))[..., None]
+    m = smooth(.35, .95, big * .8 + mid * .35 + .25 * cv.band(24, .06)); cols = ('#a87440', '#8c5a30', '#c39a60', '#74502c', '#9a8a48', '#b88a58')
+    for i in range(3): dr = Draw(cv); needles(cv, dr, 9000, 51 + i * 10, cols, (.016, .034), .0009, 1 - .75 * m); H, c = litter(cv, H, c, dr, .0026)                    # needles in layers, each throws its shadow on the one below
+    H, c = moss(cv, H, c, m, 61); dr = Draw(cv); needles(cv, dr, 5200, 91, cols, (.016, .032), .0009)
+    for _ in range(330): dr.leaf(*(r.random(2) * 4), r.uniform(0, 6.28), r.uniform(.022, .044), r.uniform(.007, .012), lin(('#b98a45', '#8f7a3a', '#a5683a', '#7d9a40', '#8fae4c')[r.integers(5)]) * r.uniform(.8, 1.15))
+    H, c = litter(cv, H, c, dr, .004); dr = Draw(cv)
+    for _ in range(26):                                                          # fallen twigs
+        x, y = r.random(2) * 4; a_ = r.uniform(0, 6.28); L = r.uniform(.12, .34); q = lin('#7d6a55') * r.uniform(.8, 1.2); dr.needle(x, y, a_, L, .0030, q, 220); [dr.needle(x + math.cos(a_) * L * t, y + math.sin(a_) * L * t, a_ + s * .7, L * .3, .0018, q, 200) for t, s in ((.35, 1), (.6, -1))]
     for _ in range(300):                                                         # clover and seedlings
-        x, y = r.random(2) * 4; q = lin(('#6f9a3a', '#86b048', '#5c8a34')[r.integers(3)]) * r.uniform(.85, 1.15); a0 = r.uniform(0, 6.28)
-        if m[int((1 - y / 4) * N) % N, int(x / cv.px) % N] > .35: [dr.leaf(x, y, a0 + k * 2.09, .017, .008, q, 190) for k in range(3)]
-    H, c = dr.put(H, c, .006); H, c = stones(cv, H, c, 60, .02, .06, GREY, 42, .55, None, .7); return done(cv, H, c, even=(.16, .35))
+        x, y = r.random(2) * 4; q = lin(('#6b8a3c', '#7d9a48', '#5c7c36')[r.integers(3)]) * r.uniform(.8, 1.1); a0 = r.uniform(0, 6.28)
+        if m[int((1 - y / 4) * cv.n) % cv.n, int(x / cv.px) % cv.n] > .35: [dr.leaf(x, y, a0 + k * 2.09, .017, .008, q, 190) for k in range(3)]
+    H, c = litter(cv, H, c, dr, .006); H, c = rocks(cv, H, c, 70, .012, .048, 42, 1 - .6 * m); return Ground(cv, H, c, reach=.05, thin=m * F(.25))
 
 
 def turf(cv, seed, dens=1.0, where=None):
-    """Short alpine grass blade by blade → Draw."""
-    dr = Draw(cv); r = np.random.default_rng(seed); f = cv.band(seed + 1, .5); lay = cv.band(seed + 2, .7)
-    P = r.random((int(34000 * dens), 2)) * cv.size
-    for i, (x, y) in enumerate(P):
-        j = int((1 - y / cv.size) * cv.n) % cv.n, int(x / cv.px) % cv.n
-        if where is not None and r.random() > where[j]: continue
-        t = i / len(P); g = f[j]; c = lin(('#627c36', '#778f40', '#8ba04a', '#a3ae58', '#c2bc74')[min(4, max(0, int(r.normal(1.7 + .7 * g, .9))))]) * (.72 + .52 * t) * r.uniform(.85, 1.15); a = 1.2 + .9 * lay[j] + r.normal(0, .9); dr.needle(x, y, a, r.uniform(.028, .058), r.uniform(.0014, .0024), c, 60 + 180 * t)
+    """Short alpine grass blade by blade, the lower ones darker → Draw."""
+    dr = Draw(cv); r = np.random.default_rng(seed); f = cv.band(seed + 1, .5); lay = cv.band(seed + 2, .7); n = int(62000 * dens); P = r.random((n, 2)) * cv.size; j0 = np.floor((1 - P[:, 1] / cv.size) * cv.n).astype(int) % cv.n; j1 = np.floor(P[:, 0] / cv.px).astype(int) % cv.n; ok = np.ones(n, bool) if where is None else r.random(n) < where[j0, j1]
+    pal = [lin(q) for q in ('#58722f', '#6f8a3a', '#86a046', '#a0ad55', '#c4bd76')]; G = f[j0, j1]; A = 1.2 + .9 * lay[j0, j1] + r.normal(0, .95, n); L = r.uniform(.026, .058, n); W = r.uniform(.0010, .0019, n); K = np.clip(r.normal(1.7 + .7 * G, .95), 0, 4).astype(int); V = r.uniform(.85, 1.15, n)
+    for i in np.flatnonzero(ok): t = i / n; dr.needle(*P[i], A[i], L[i], W[i], pal[K[i]] * ((.60 + .64 * t) * V[i]), 50 + 190 * t)
     return dr
 
 
@@ -112,15 +147,9 @@ def flowers_on(cv, dr, n, seed, where=None):
 
 
 def meadow(seed=921):
-    from tiles import done
-    cv = Canvas(N, 4.0, seed); c, h = src(cv, 'grass', 11, 2); c = tint(c, '#74883f', .5); big = cv.band(21, 1.2); H = h * .004 + big * .012; dr = turf(cv, 51); H, c = dr.put(H, c, .012); dr = Draw(cv); r = np.random.default_rng(53)
+    cv = Canvas(FINE, 4.0, seed); c, h = src(cv, 'grass', 11, 2); c = tint(c, '#5f7434', .5); big = cv.band(21, 1.2); H = (h * F(.004) + big * F(.012)).astype(F); H, c = litter(cv, H, c, turf(cv, 51), .008); dr = Draw(cv); r = np.random.default_rng(53)
     for _ in range(420): x, y = r.random(2) * 4; q = lin(('#5f8c3a', '#7ba648')[r.integers(2)]) * r.uniform(.85, 1.15); a0 = r.uniform(0, 6.28); [dr.leaf(x, y, a0 + k * 2.09, .014, .0066, q, 200) for k in range(3)]
-    flowers_on(cv, dr, 760, 54); H, c = dr.put(H, c, .012); c = c * (1 + .09 * big)[..., None]; return done(cv, H, c, even=(.16, .30))
-
-
-def rockface(seed=931):
-    from tiles import done
-    cv = Canvas(N, 3.0, seed); c0, h = src(cv, 'rock', 11, 1, .02); u, v = cv.warp(.02, .5, 12, 2); H1, e1, i1 = cv.facets(cv.jitter_points(5, 6, 1), .22, .035, .030, 2, u, v, 4, 1.35, .8); H2, e2, i2 = cv.facets(cv.jitter_points(15, 18, 3), .20, .010, .010, 4, u, v, 4, 1.3, .8); g = cv.band(5, .008); f = cv.band(6, .03); big = cv.band(7, .7); mid = cv.band(8, .16); crk = smooth(.010, .001, e1) * smooth(-.6, .5, cv.band(9, .4)); H = H1 + H2 * .8 + h * .003 + f * .0015 + g * .0008 - crk * .03; r1 = np.random.default_rng(4).random(400)[i1 % 400]; r2 = np.random.default_rng(5).random(4000)[i2 % 4000]; c = ramp(.5 + .16 * mid + .30 * (r1 - .5) + .16 * (r2 - .5), [(0, '#74787a'), (.5, '#94968f'), (1, '#b3b0a4')]) * (1 + .09 * f + .10 * g)[..., None]; c = mix(c, tint(c0, '#92938d', .3), .35); c = mix(c, lin('#a5835c') * (1 + .1 * f)[..., None], (smooth(.7, 1.9, big + .4 * mid) * .40)[..., None]); c = c * (1 - .55 * crk)[..., None]; li = smooth(.95, 1.25, cv.band(31, .10) + .35 * cv.band(32, .02)); c = mix(c, lin('#ccd0ba') * (1 + .08 * g)[..., None], (li * .7)[..., None]); oc = smooth(1.5, 1.8, cv.band(33, .07) + .4 * cv.band(34, .015)); c = mix(c, lin('#c1953c'), (oc * .7)[..., None]); led = cv.cavity(H, .08); mo = smooth(.55, 1.2, .8 * cv.band(35, .35) + .5 * cv.band(36, .04) - .35 * led); c = mix(c, ramp(.5 + .25 * f + .2 * g, [(0, '#4a6428'), (1, '#8fa648')]), (mo * .85)[..., None]); H = H + mo * (.006 + .002 * g); return done(cv, H, c, ao=cv.ao(H, .12, 12, 7), cavity=.7, even=(.2, .45))
+    flowers_on(cv, dr, 760, 54); H, c = litter(cv, H, c, dr, .011); c = c * (1 + F(.09) * big)[..., None]; return Ground(cv, H, c, reach=.03, thin=F(.45))
 
 
 def earthwall(seed=941):
@@ -135,29 +164,18 @@ def earthwall(seed=941):
     H, c = dr.put(H, c, .014, 1.0); m = smooth(1.0, 1.7, cv.band(44, .5) + .5 * cv.band(45, .05)); c = mix(c, ramp(.5 + .3 * f, [(0, '#4a6428'), (1, '#8fa648')]), (m * .85)[..., None]); H = H + m * .008; return done(cv, H, c, ao=cv.ao(H, .10, 12, 7), cavity=.7, even=(.2, .35))
 
 
-def planks(seed=951):
-    from tiles import done
-    cv = Canvas(N, 2.0, seed); r = np.random.default_rng(3); nb = 11; k = np.floor(cv.v * nb).astype(int); fy = cv.v * nb - k; rn = r.random((nb, 6)); q = rn[k]; j = np.floor(cv.u + q[..., 0]).astype(int); fx = (cv.u + q[..., 0]) % 1; id_ = k * 2; g = np.zeros_like(cv.u); w = cv.band(5, .5, ax=3.0); yy = cv.v + .012 * w * np.sin(np.pi * fy); g = cv.at(cv.spectral(6, 1.3, 8, 400, ax=.06, ay=1.0) if False else cv.spectral(6, 1.4, 30, 900, ax=22.0), cv.u + q[..., 1], yy + q[..., 2]); g2 = cv.at(cv.spectral(7, 1.4, 6, 200, ax=14.0), cv.u + q[..., 3], yy + q[..., 4]); gap = np.maximum(smooth(.045, .015, np.minimum(fy, 1 - fy)), smooth(.0030, .0012, np.minimum(fx, 1 - fx))); crk = smooth(1.75, 2.2, cv.at(cv.spectral(8, 1.2, 20, 500, ax=30.0), cv.u + q[..., 4], yy + q[..., 0]) + .4 * w); c = ramp(.5 + .20 * g + .20 * g2 + .55 * (q[..., 5] - .5), [(0, '#6f5a45'), (.35, '#957a5c'), (.7, '#b19472'), (1, '#c8b396')]); c = mix(c, tint(c, '#a39c90', .3), (smooth(-.2, 1.2, cv.band(9, .5) + 1.5 * (q[..., 3] - .5)) * .55)[..., None]); H = .0012 * g + .0015 * g2 + .004 * (q[..., 1] - .5) - .012 * gap - .004 * crk - .003 * (2 * fy - 1) ** 6; c = c * (1 - .80 * gap)[..., None] * (1 - .55 * crk)[..., None]; dr = Draw(cv)
-    for i in range(26):                                                          # knots
-        b_ = r.integers(nb); x, y = r.random() * 2, (b_ + r.uniform(.3, .7)) / nb * 2; R = r.uniform(.008, .017); [dr.poly([(x + R * s * 1.5 * math.cos(t), y + R * s * math.sin(t)) for t in np.arange(12) * .5236], lin(c_), 120) for s, c_ in ((1.25, '#8a6a4a'), (1., '#5f422c'), (.6, '#7a5838'), (.25, '#4a3020'))]
-    H, c = dr.put(H, c, .0005); dr = Draw(cv)
-    for i in range(nb):
-        for x in ((1 - rn[i, 0]) % 1 * 2 + .06, (1 - rn[i, 0]) % 1 * 2 - .06, ((1 - rn[i, 0]) % 1 * 2 + 1.0)): [dr.poly([(x + .0052 * math.cos(t), (i + s) / nb * 2 + .0052 * math.sin(t)) for t in np.arange(10) * .6283], lin('#4a4440'), 200) for s in (.25, .75)]
-    needles(cv, dr, 260, 51, ('#a8743c', '#8a5a2e', '#c0955a')); H, c = dr.put(H, c, .002); m = smooth(1.2, 1.9, cv.band(44, .3) + .5 * cv.band(45, .03)); c = mix(c, lin('#7f9444') * (1 + .2 * cv.band(46, .012))[..., None], (m * .6)[..., None]); return done(cv, H, c, even=(.16, .3))
-
-
 def trailedge(seed=961):
     """Both borders of the trail in one picture. The game lays tiles by v = -z / 4 m: the left lane (z -3.6 … -4.62) shows v 0.90 … 1.155, the
     right one (z 1.2 … 2.12) v 0.70 … 0.47. So: trail for v 0.66 … 0.92, ragged borders at 0.60 and 0.98, short grass for the rest."""
-    from tiles import done
-    cv = Canvas(N, 4.0, seed); c, h = src(cv, 'soil', 11); c = tint(c, '#8c6a4a', .5); mid = cv.band(22, .35); w = cv.band(23, .7) * .012 + cv.band(24, .16) * .014 + cv.band(25, .05) * .007; vv = (cv.v - .3) % 1 + .3; t = .5 + 2.4 * (np.maximum(.605 - vv, vv - .975) + w); g = smooth(.38, .60, t); c = c * (1 + .08 * mid)[..., None]; c = mix(c, tint(c, '#6a5236', .4), (smooth(.15, .45, t) * .6)[..., None]); H = h * .004 + mid * .004 + smooth(.25, .6, t) * .05; H, c = stones(cv, H, c, 520, .010, .040, GREY, 41, .5, 1 - smooth(.45, .6, t)); H, c = stones(cv, H, c, 110, .035, .085, GREY, 42, .5, np.exp(-((t - .42) / .10) ** 2), .35); dr = Draw(cv); needles(cv, dr, 3600, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), where=(1 - g) * (.3 + .7 * smooth(.05, .35, t))); H, c = dr.put(H, c, .003); un = lin('#74883f') * (1 + .15 * cv.band(26, .03))[..., None]; c = mix(c, un, (smooth(.50, .64, t) * .9)[..., None]); dr = turf(cv, 52, 1.0, g); flowers_on(cv, dr, 260, 54, smooth(.6, .8, t)); H, c = dr.put(H, c, .012); return done(cv, H, c, even=(.16, .2))
+    cv = Canvas(FINE, 4.0, seed); mid = cv.band(22, .35); w = cv.band(23, .7) * F(.012) + cv.band(24, .16) * F(.014) + cv.band(25, .05) * F(.007); vv = (cv.v - F(.3)) % 1 + F(.3); t = F(.5) + F(2.4) * (np.maximum(F(.605) - vv, vv - F(.975)) + w); g = smooth(.38, .60, t); H, c = dirt(cv, 41, sat(.25 + .9 * smooth(.05, .4, t)) * (1 - g), 0.0, .9); c = mix(c, tint(c, '#6a5236', .4), smooth(.15, .45, t) * F(.6)); H = H + mid * F(.003) + smooth(.25, .6, t) * F(.032)
+    H, c = rocks(cv, H, c, 80, .020, .050, 42, np.exp(-((t - .42) / .10) ** 2), .74); dr = Draw(cv); needles(cv, dr, 3600, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), (.016, .032), .0009, where=(1 - g) * (.3 + .7 * smooth(.05, .35, t))); H, c = litter(cv, H, c, dr); un = lin('#5f7434') * (1 + F(.15) * cv.band(26, .03))[..., None]; c = mix(c, un, smooth(.50, .64, t) * F(.9))
+    H, c = litter(cv, H, c, turf(cv, 52, 1.0, g), .008); dr = Draw(cv); flowers_on(cv, dr, 260, 54, smooth(.6, .8, t)); H, c = litter(cv, H, c, dr, .011); c = mix(c, c * np.array([.83, .80, .95], F), smooth(.44, .60, t)); return Ground(cv, H, c, reach=.04, thin=smooth(.44, .60, t) * F(.45))
 
 
-def seam(folder):
-    """The two pictures meet at v 0.70 and 0.90 (z 1.2 and -3.6): between these lines the border picture becomes the trail itself, and within
-    0.25 m outside of them it changes over along a ragged line. Works on the finished files, so colour and shade agree to the last digit."""
-    a, b = [np.asarray(Image.open(os.path.join(folder, n + '.webp')).convert('RGBA'), F) for n in ('trail', 'trailedge')]; n = a.shape[0]; cv = Canvas(n, 4.0, 977); v = (1 - (np.arange(n, dtype=F) + .5) / n)[:, None]; d = np.maximum(.70 - v, v - .90) * 4
-    k = 1 - smooth(.0, .24, d + smooth(0, .05, d) * (cv.band(1, .12) * .05 + cv.band(2, .035) * .035)); k = np.where(d <= 0, 1, k)[..., None]; im = Image.fromarray(np.clip(a * k + b * (1 - k) + .5, 0, 255).astype(np.uint8), 'RGBA'); p = os.path.join(folder, 'trailedge.webp'); im.save(p, 'WEBP', quality=80, method=5, alpha_quality=60); print(f'uludag/trailedge: joined to trail, {os.path.getsize(p) // 1024} KB', flush=True)
+def seam(a, b):
+    """The two pictures meet at v 0.70 and 0.90 (z 1.2 and -3.6): between these lines the border picture (b) becomes the trail itself (a), and within
+    0.25 m outside of them it changes over along a ragged line, so colour and shade agree. → the finished border"""
+    n = a.shape[0]; cv = Canvas(n, 4.0, 977); v = (1 - (np.arange(n, dtype=F) + .5) / n)[:, None]; d = np.maximum(.70 - v, v - .90) * 4; k = 1 - smooth(.0, .24, d + smooth(0, .05, d) * (cv.band(1, .12) * .05 + cv.band(2, .035) * .035)); k = np.where(d <= 0, 1, k)[..., None]; return (a * k + b * (1 - k)).astype(F)
 
 
-MAKE = {f.__name__: f for f in (trail, forestfloor, meadow, rockface, earthwall, planks, trailedge)}
+MAKE = {f.__name__: f for f in (trail, trailedge, forestfloor, meadow, earthwall)}

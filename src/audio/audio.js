@@ -40,7 +40,7 @@ const TRIM = { master: db(2), music: db(1.5), ride: db(-9.8), sfx: 1, amb: db(8)
 const CHANNELS = 26, SPARE = 14;                                      // one-shot voices; the spare ones let stolen voices fade out
 const SPARE_PLACE = 'balat';                                         // for maps that have no music or ambience of their own yet
 const GLIDE = 0.05;                                                  // time constant of tempo changes
-const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'onDirt', 'onRoad', 'gear', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
+const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'onDirt', 'onRoad', 'gear', 'puddle', 'squelch', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
 
 export class AudioEngine {
   // base: folder of the music; resolve(file) may return another URL (bundled builds); context: use this AudioContext (tests);

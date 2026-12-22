@@ -16,7 +16,7 @@ const FS = /* glsl */`
 uniform sampler2D ta, tb; uniform vec2 uS; uniform vec3 uTA, uTB, uRA, uRB; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
 ${SHADOW_F}
 void main() {
-  vec4 a = texture2D( ta, vUv * uS.x ), b = texture2D( tb, vUv * uS.y ); float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
+  vec4 a = texture2D( ta, vUv * uS.x, - 0.35 ), b = texture2D( tb, vUv * uS.y, - 0.35 ); float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
   // the same picture once more, much larger and turned, breaks up the repetition
   float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; vec4 t = mix( a, b, w ); t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
   // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)

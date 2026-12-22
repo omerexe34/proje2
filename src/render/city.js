@@ -5,7 +5,9 @@ import { U } from './globals.js';
 import { Look, loadLooks } from './look.js';
 import { Kits, Placer, cheer } from './kits.js';
 import { Street, Tiles } from './street.js';
+import { Wet } from './wet.js';
 import { SkyDome, Layers, loadPicture } from './skyline.js';
+import { Sun } from './sun.js';
 import { DEG, clamp, damp, lerp, rng } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -20,17 +22,17 @@ export class CityWorld {
 
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
-    const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.id}/`;
-    this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
+    const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.id}/`; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
+    this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/', this.wet); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
     for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
-    this.sky = new SkyDome(L, sky, B.skyArea); this.street = new Street(this, B.street); this.scene.add(this.street.group, this.sky.mesh, this.far.group); if (strip) this.tiles.setStrip(strip); this._light();
+    this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); this.street = new Street(this, B.street); this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light();
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
     B.build?.(this); if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
     this._park(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
   async pictures(on) {
-    const { stage: S, tiles: T, far, sky } = this, set = { strip: [T.strip.value], sky: [sky.picture], tile: [...T.tex?.values() || []], far: far.items.map((i) => i.o.material.uniforms.map.value) }, own = new Set(Object.values(set).flat()); set.kit = [...S.pics.find([...this.scene.children.filter((o) => o.name !== 'Hero'), ...this.kits.sources || []], true).keys()].filter((t) => !own.has(t));
+    const { stage: S, tiles: T, far, sky } = this, set = { strip: [T.strip.value], sky: [sky.picture], tile: [...T.tex?.values() || []], far: far.items.map((i) => i.o.material.uniforms.map.value), mirror: this.wet?.mirror && this.q.lod > 0.5 ? [this.wet.mirror] : [] }, own = new Set(Object.values(set).flat()); set.kit = [...S.pics.find([...this.scene.children.filter((o) => o.name !== 'Hero'), ...this.kits.sources || []], true).keys()].filter((t) => !own.has(t));
     const n = Object.values(set).reduce((a, L) => a + L.length, 0); let k = 0; for (const kind in set) { const m = set[kind].length; await S.put(kind, set[kind], { stop: () => this.disposed, on: (p) => on?.((k + p * m) / n) }); k += m; }
   }
   on(type, fn) { const h = this.handlers || (this.handlers = {}); (h[type] || (h[type] = [])).push(fn); return this; }
@@ -102,12 +104,15 @@ export class CityWorld {
     this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; U.uShadowT.value = null;
   }
   atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
-  // Open ground beside the street ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
-  _yards() { const end = this.cam.position.x + (this.biome.yards || 1e6); for (const p of this._open || (this._open = [...this.street.parts.values()].filter((q) => q.open && q.mesh))) { const n = p.P.length / 12; let i = Math.min(p.end ?? n, n); while (i > 0 && p.P[i * 12 - 12] > end) i--; while (i < n && p.P[i * 12] <= end) i++; p.end = i; p.mesh.geometry.setDrawRange(0, i * 6); } }
+  // Only the stretch of street in view is handed to the chip. Open ground beside it ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
+  _yards() {
+    const c = this.cam.position.x, o = this._ya || (this._ya = [0, 0]), l = Math.min(this.xr(-5.6, o)[0], this.xr(2.1, o)[0]) - 4, far = c + 400, end = Math.min(far, c + (this.biome.yards || 1e6));
+    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = Math.min(p.end ?? n, n), j = Math.min(p.from ?? 0, n); while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
+  }
   // How far the full models reach: less on weak phones
   _near() { this.placer.near = (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[this.stage.q.lod] || this.biome.near || 26; }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
-  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow * (this.wide || 1), q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow * (this.wide || 1), q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
   // A second window beside that of the hero in the shadow map, for the folk (render/folk.js). To be called while the level loads: the map is made anew
   folkShadow(on) { const l = this.light, c = l?.shadow.camera; this.wide = on ? 2 : 1; U.uFolkK.value.set(1 / this.wide, 0, 0, 0); if (!l) return; c.right = this.box * (on ? 3 : 1); c.updateProjectionMatrix(); this.applyQuality(true); }
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
@@ -115,17 +120,17 @@ export class CityWorld {
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
-    this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; const low = this.placer.low, cx = cam.position.x;
+    this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; this.placer.eye = cam.position; const low = this.placer.low, cx = cam.position.x;
     for (const e of this._arch || (this._arch = this.placer.all('finish_arch'))) { const d = e.x - cx; e.on = !(low && d < 5 && d > -3); }     // the leg of the arch would fill the picture when the camera follows through it
     // posts on the right edge of the road (lamps, poles of the cables): gone for the moment in which the camera behind the rider passes them
     for (const e of this._posts || (this._posts = [...this.placer.lists].flatMap(([m, L]) => (m.name === 'lamp_double' ? L.filter((q) => q.z > 1) : m.name.endsWith('_cross') ? L : [])))) { const d = e.x - cx; e.on = !(low && d < 3 && d > -1); }
     // the right leg of a gate covers the whole rider, but only while he rides on the right edge
     for (const e of this._gates || (this._gates = ['checkpoint_gate', 'start_gate'].flatMap((n) => this.placer.all(n)))) { const d = e.x - cx; e.on = !(low && d < 3.7 && d > -1 && cam.position.z > 1.75); }
-    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr); this._yards();
+    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr); this._yards(); this.wet?.update(cam);
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.y; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); { const M = U.uShadowM.value.copy(l.shadow.matrix).elements; if (this.wide === 2) for (let i = 0; i < 16; i += 4) M[i] *= 2; } if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     U.uHeroC.value.w = this.look.night ? 1 : sun; this._feet(hero);
-    const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
+    const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy); this.flare.update(dt, cam);
     if (this.crowdAt(hero.x)) this.excite = Math.max(this.excite || 0, 0.9); cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
   }
   // Lowest point of a tyre (0 rear, 1 front) as it is drawn: in the plane of the wheel, towards the ground → v; returns the height of the ground there
@@ -144,7 +149,7 @@ export class CityWorld {
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
   sunAt(x) { const S = this.shine; if (!S) return 1; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return lerp(S.sun[i], S.sun[i + 1], f - i); }
   get sunDir() { return this.sun; }
-  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
+  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }
 const OPEN = new Set(['house', 'wall', 'far', 'cross', 'hang', 'hanging', 'retaining']);      // what a parked car may stand in front of or below
 const BESIDE = (m) => m.kind === 'crowd' || /^(crowd_barrier|tape_post)/.test(m.name) || (m.kind === 'plant' && m.h < 0.6), CROWD = ['crowd_a', 'banner_a', 'crowd_b', 'person_h', 'crowd_c', 'banner_b', 'person_c', 'person_b', 'banner_c', 'person_d', 'person_f', 'person_g', 'person_e', 'person_a'];

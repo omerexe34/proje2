@@ -71,7 +71,7 @@ def loose_folds(which, D):
 
 def folds(D):
     import rider_a_dress as DR
-    return smooth_f(D.f, (DR.arm_folds if not R_.top.get('race') else DR.arm_tension if R_.top['sleeve'] > .9 else DR.sleeve_tension)(base()[3], D.f.C @ D.m.V, folding()), 4)
+    return smooth_f(D.f, (DR.arm_folds if not R_.top.get('race') else DR.arm_race if R_.top['sleeve'] > .9 else DR.sleeve_tension)(base()[3], D.f.C @ D.m.V, folding()), 4)
 
 
 def folding(): return R_.top.get('folds', R_.top.get('slack'))          # strength of the modelled folds on the sleeves, None = none

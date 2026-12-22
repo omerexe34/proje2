@@ -93,7 +93,7 @@ export class Pictures {
   put(roots, { max = 4096, plain = !this.ready(), slice = 8, on, stop } = {}) {
     const go = async () => {
       const jobs = [...this.find(roots)].filter(([t, s]) => this._needs(t, s, max, plain)); if (!jobs.length) { this.r.resetState(); return; }
-      const ahead = [], r = this.r, rest = () => { r.resetState(); dirty = false; }; let t0 = performance.now(), i = 0, dirty = false; const next = () => { const j = jobs[i++]; if (j) ahead.push([...j, this._from(j[0], j[1], max, plain) ? null : decode(j[0]).catch((e) => e)]); return !!j; }; while (ahead.length < 4 && next());
+      const ahead = [], r = this.r, rest = () => { r.resetState(); dirty = false; }; let t0 = performance.now(), i = 0, dirty = false; const next = () => { const j = jobs[i++]; if (j) ahead.push([...j, this._from(j[0], j[1], max, plain) ? null : decode(j[0], max).catch((e) => e)]); return !!j; }; while (ahead.length < 4 && next());
       for (let n = 0; ahead.length; n++) {
         const [t, s, wait] = ahead.shift(); next(); let img = null; if (wait) { if (dirty) rest(); img = await wait; if (img instanceof Error) { console.warn(`picture ${t.name}: ${img.message}`); continue; } } if (stop?.() || r.getContext().isContextLost()) { img?.close?.(); for (const a of ahead) a[2]?.then((b) => b.close?.()); break; }
         if (this._needs(t, s, max, plain)) { dirty = true; try { this._store(t, s, max, plain, img); } catch (e) { console.warn(`picture ${t.name}: ${e.message}`); } } img?.close?.(); on?.((n + 1) / jobs.length);
@@ -106,8 +106,8 @@ export class Pictures {
   // The picture on the chip can be the source itself when it is large enough and not packed for another use
   _from(t, s, max, plain) { const l = this.live.get(t.source); return !!l && l.drop <= this._drops(l.w0, l.h0, max) && (l.plain ? l.kind !== 'normal' || s.kind === 'normal' : l.kind === s.kind && !plain) && l.srgb === s.srgb; }
   _store(t, s, max, plain, img) {
-    plain = plain || !!t.userData.plain; const old = this.live.get(t.source); if (!img && !old) return; const w0 = img ? img.naturalWidth || img.width : old.w0, h0 = img ? img.naturalHeight || img.height : old.h0, drop = this._drops(w0, h0, max);
-    const T = img ? this._pack(this._upload(img, w0, h0), w0, h0, drop, { ...s, plain }) : this._pack(old.tex, old.w, old.h, drop - old.drop, { ...s, plain, un: old.srgb }); this._drop(t.source);
+    plain = plain || !!t.userData.plain; const old = this.live.get(t.source); if (!img && !old) return; const w = img && (img.naturalWidth || img.width), h = img && (img.naturalHeight || img.height), [w0, h0] = img ? img.full || [w, h] : [old.w0, old.h0], drop = this._drops(w0, h0, max);
+    const T = img ? this._pack(this._upload(img, w, h), w, h, Math.max(0, drop - Math.round(Math.log2(w0 / w))), { ...s, plain }) : this._pack(old.tex, old.w, old.h, drop - old.drop, { ...s, plain, un: old.srgb }); this._drop(t.source);
     const l = { ...T, kind: s.kind, srgb: s.srgb, plain, drop, w0, h0, users: new Set() }; this.live.set(t.source, l); this.bytes += l.bytes; for (const u of old?.users || []) this._bind(u, l); this._bind(t, l);
   }
   _bind(t, l) {

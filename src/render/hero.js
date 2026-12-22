@@ -6,6 +6,7 @@ import { TRICKS } from '../game/tricks.js';
 import { WHEEL_R } from '../game/physics.js';
 import { patch } from './globals.js';
 import { weld } from './weld.js';
+import { SOIL, soilShade } from './mud.js';
 import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), Y = V(0, 1, 0);
@@ -14,9 +15,11 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _a = V(), _b = 
 const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', elR: 'foreArmR', haR: 'handR', shL: 'upperArmL', elL: 'foreArmL', haL: 'handL', hiR: 'thighR', knR: 'shinR', anR: 'footR', hiL: 'thighL', knL: 'shinL', anL: 'footL' };
 
 // Fill and rim light that keep the hero readable in front of any scenery
-export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) } };
+export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) }, uFold: { value: new THREE.Vector2(5, 1) } };
 // Clear varnish over the paint of hard things: a sharp reflection of sky and houses and a small bright sun on top. Soft cloth has none.
-const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.8, PAINT_Chest: 0.55, PAINT_Goggles: 0.35, M_Lens: 0.9 };
+const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.9, PAINT_Rim: 0.8, PAINT_Chest: 0.55, PAINT_Goggles: 0.35, M_Lens: 0.9 };
+// Tubes, rims and the ridges of a helmet carry a line of sun along them, not only a point (what is bright around the sun mirrors there, too)
+const TUBE = /^PAINT_(Frame|Fork|Rim|Helmet)$/;
 // Cloth, leather and rubber: the edge light follows the shape and not every fold, and takes the colour of the cloth; otherwise dark trousers look like wet vinyl
 const CLOTH = /^(PAINT_(Jersey|Pants|Gloves|Shoes)|M_Body|M_Black)$/, WEAVE = { PAINT_Jersey: 0.7, PAINT_Pants: 1 };
 // Bare metal: a second, sharper look at the surroundings with bright sky and dark horizon, and a small sun
@@ -25,22 +28,37 @@ const METAL = /^(Parts|Rotor|PAINT_Stanchion|PAINT_Accent)$/;
 const weave = (k) => `{ vec2 w = vMapUv * 1400.0; float px = max( length( dFdx( w ) ), length( dFdy( w ) ) ), a = 1.0 - smoothstep( 1.1, 2.4, px ), b = 1.0 - smoothstep( 1.0, 2.4, px ), t = abs( fract( ( w.x + w.y ) / 3.4 ) - 0.5 ) * 4.0 - 1.0, y = 0.0;
   if ( b > 0.0 ) { vec2 c = floor( w / 1.8 ), f = w.yx / 38.0 + threadHash( c.xy ) * 7.0, i = floor( f ), u = f - i; u = u * u * ( 3.0 - 2.0 * u ); y = mix( threadHash( c + i * 17.0 ), threadHash( c + ( i + 1.0 ) * 17.0 ), u ).x + mix( threadHash( c + i * 17.0 ), threadHash( c + ( i + 1.0 ) * 17.0 ), u ).y - 1.0; }
   float d = ${k.toFixed(2)} * ( 0.10 * t * a + 0.17 * y * b ); diffuseColor.rgb *= 1.0 + d; }`;
-export function heroShade(root) {
-  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.7);              // folds a little softer: their shaded sides drew grey lines
-    patch(m, (s) => { Object.assign(s.uniforms, heroLight);
+// Lowest place of a picture on a part and 1 / its height
+const spanOf = (g) => { const a = g.attributes.uv; let lo = 9, hi = -9; for (let i = 0; a && i < a.count; i++) { const v = a.getY(i); if (v < lo) lo = v; if (v > hi) hi = v; } return new THREE.Vector2(a ? lo : 0, a ? 1 / Math.max(1e-3, hi - lo) : 1); };
+// dirty: also with mud and water on it (mud.js)
+let low = false;
+export function heroShade(root, dirty = true) {
+  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', lens = m.name === 'M_Lens', tube = TUBE.test(m.name), gloss = m.name === 'PAINT_Helmet' ? '0.55' : '0.22', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.7);              // folds a little softer: their shaded sides drew grey lines
+    const span = lens ? spanOf(o.geometry) : null; patch(m, (s) => { Object.assign(s.uniforms, heroLight); if (lens) s.uniforms.uLens = { value: span };
       if (m.name === 'PAINT_Pants') s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.018 * smoothstep( 0.66, 0.74, position.y ) * smoothstep( -0.03, 0.03, position.x ); gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;');      // the front of the waistband lies 18 mm deeper in the depth buffer: folds that rub through the shirt stay under it (not the cuffs: the socks would show through)
       if (disc) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vDisc;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvec3 around = vec3( - position.y, position.x, 0.0 );\n#ifdef USE_SKINNING\n  around = ( skinMatrix * vec4( around, 0.0 ) ).xyz;\n#endif\nvDisc = vec4( normalMatrix * around, length( position.xy ) );'); }
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP;' + (disc ? '\nvarying vec4 vDisc;' : '') + (thread ? '\nvec2 threadHash( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }' : '')).replace('#include <roughnessmap_fragment>', (thread ? weave(thread) : '') + '\n#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', `
-      ${coat ? `{ vec3 cn = nonPerturbedNormal; float cv = clamp( dot( cn, geometryViewDir ), 0.0, 1.0 ), k = ${coat.toFixed(2)} * ( 1.0 - smoothstep( 0.55, 0.85, roughnessFactor ) ) * ( 0.055 + 0.945 * pow( 1.0 - cv, 5.0 ) );
-        float ao = 1.0;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP; uniform vec2 uFold;' + (lens ? '\nuniform vec2 uLens;' : '') + (disc ? '\nvarying vec4 vDisc;' : '') + (thread ? '\nvec2 threadHash( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }' : '')).replace('#include <roughnessmap_fragment>', (thread ? weave(thread) : '') + '\n#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', `
+      ${coat ? `{ vec3 cn = nonPerturbedNormal;${lens ? `
+        cn = normalize( cn + ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz * ( 0.75 - ( vMapUv.y - uLens.x ) * uLens.y * 1.1 ) );      // bent up and down as well, so that sky, horizon and ground all show in it` : ''}
+        #ifdef SOIL
+          cn = normalize( mix( cn, normal, step( 0.02, soilB ) ) );
+        #endif
+        float cv = clamp( dot( cn, geometryViewDir ), 0.0, 1.0 ), kk = ${coat.toFixed(2)} * ( 1.0 - smoothstep( 0.55, 0.85, roughnessFactor ) ), k;
+        #ifdef SOIL
+          kk *= 1.0 - soilC;
+        #endif
+        k = kk * ( 0.07 + 0.93 * pow( 1.0 - cv, 5.0 ) ); float ao = 1.0;
         #ifdef USE_AOMAP
           ao = ambientOcclusion;
         #endif
         #ifdef USE_ENVMAP
-          vec3 rf = getIBLRadiance( geometryViewDir, cn, 0.05 ); rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g ); outgoingLight = outgoingLight * ( 1.0 - k ) + rf * k * ao;
+          vec3 rf = getIBLRadiance( geometryViewDir, cn, 0.04 ); rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g );
+          ${lens ? `outgoingLight = mix( outgoingLight, diffuseColor.rgb * 0.08 + rf * mix( diffuseColor.rgb * 1.7, vec3( 1.0 ), 0.10 + 0.5 * pow( 1.0 - cv, 3.0 ) ), min( kk * 1.15, 1.0 ) );      // a mirror in the colours of the lens: sky, houses and street are to be seen in it` : `float lm = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); outgoingLight = outgoingLight * ( 1.0 - k ) / ( 1.0 + ${gloss} * kk * lm ) + rf * k * ao;      // the paint itself stays below full white, so that the sun on it still shows`}
         #endif
         #if NUM_DIR_LIGHTS > 0
-          vec3 ch = normalize( directLight.direction + geometryViewDir ); outgoingLight += directLight.color * k * 9.0 * pow( clamp( dot( cn, ch ), 0.0, 1.0 ), 900.0 );
+          vec3 ch = normalize( directLight.direction + geometryViewDir ); float nh = clamp( dot( cn, ch ), 0.0, 1.0 ); outgoingLight += directLight.color * kk * ( ${lens ? '1.6 * pow( nh, 1600.0 ) + 0.10 * pow( nh, 90.0 )' : m.name === 'PAINT_Helmet' ? '1.3 * pow( nh, 700.0 ) + 0.08 * pow( nh, 60.0 ) + 0.07 * pow( nh, 12.0 )' : '1.3 * pow( nh, 700.0 ) + 0.025 * pow( nh, 60.0 )'} );      // the sun, small and hard, in its glow
+          ${tube ? `vec3 tx = dFdx( cn ) + dFdy( cn ), dp = dFdx( vViewPosition ) + dFdy( vViewPosition ), ax = normalize( cross( cn, tx ) + vec3( 1e-6 ) ), h2 = ch - ax * dot( ch, ax ); float hl = length( h2 );
+          outgoingLight += directLight.color * kk * smoothstep( 7.0, 20.0, sqrt( dot( tx, tx ) / max( dot( dp, dp ), 1e-12 ) ) ) * 0.34 * pow( hl, 12.0 ) * pow( clamp( dot( cn, h2 ) / max( hl, 1e-3 ), 0.0, 1.0 ), 420.0 );` : ''}
         #endif
       }` : ''}
       ${metal ? `if ( metalnessFactor > 0.5 ) { float ao = 1.0;
@@ -60,9 +78,16 @@ export function heroShade(root) {
             float a = dot( t, mh ), c = dot( t, sk ), ring = 0.88 + 0.12 * sin( vDisc.w * 9000.0 ); outgoingLight = outgoingLight * ( 0.75 + 0.9 * pow( max( 0.0, 1.0 - c * c ), 6.0 ) ) * ring + directLight.color * 0.42 * pow( max( 0.0, 1.0 - a * a ), 60.0 ) * ring; }` : ''}
         #endif
       }` : ''}
+      ${cloth ? `{ vec3 upv = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, key = normalize( upv * 0.8 + geometryViewDir * 0.45 + vec3( -0.45, 0.0, 0.0 ) ); float fo = dot( normal, key ) - dot( nonPerturbedNormal, key );      // folds, seams and hems stay visible in the shade too: a soft light from above left of the camera models them
+        outgoingLight *= 1.0 + clamp( fo * uFold.x, -0.6, 0.7 );
+        #ifdef USE_AOMAP
+          outgoingLight *= mix( 1.0, ambientOcclusion, uFold.y );
+        #endif
+      }` : ''}
       { vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
         outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero' + coat + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '')); } });
+      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || ''));
+    if (dirty) soilShade(m, { cloth, own: /^(Parts|Spokes|SpinDisc|Rotor|M_Rubber|M_Black)$/.test(m.name), low }); } });
 }
 
 // How rough a surface feels in the suspension (smooth cobbles = 1)
@@ -77,12 +102,21 @@ export class Hero {
   }
   // Loads rider and bike
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
-    const { loadGLB, unpack } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk;
+    const { loadGLB, unpack } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk; low = world.stage?.q.lod <= 0.5;
     { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); rig = new RiderRig(clone(g.scene)); }
     { const g = await loadGLB(`${assets}models/bike_${bike}.glb`, !!S), { BikeRig } = await import('./bikeRig.js'), n = []; g.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); bk = new BikeRig(g.scene.clone(true)); weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) { o.material = o.material.clone(); } }       // no bones: with materials of their own no shader has to be looked up twice per picture
     const h = new Hero(rig, bk); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
   }
   setVisible(v) { this.group.visible = v; }
+  // Fresh from the wash. always: stays so (menu, garage)
+  clean(always = false) { this.spotless = always; this.dirt = { mud: 0, wet: 0, dry: 0, tyre: 0 }; SOIL.uSoil.value.set(0, 0, 0, 0); }
+  // Rolling over the ground at v m/s: water and mud under the wheels, damp (0..1); murk: how much soil is in the water. Mud grows with the way through it and
+  // never quite covers everything, a clear puddle washes a little of it off; the wind dries the clothes in half a minute and the mud after them
+  soil(dt, v, water, mud, damp, murk) {
+    const D = this.dirt; if (!D || this.spotless || !(dt > 0)) return; const way = v * dt;
+    D.mud += (1.06 - D.mud) * (mud * 0.020 + water * murk * 0.014 + damp * murk * 0.0004) * way - D.mud * water * (1 - murk) * 0.012 * way; D.tyre += ((1.15 - D.tyre) * mud * 0.7 + (0.5 * murk - D.tyre) * water * 0.3 - D.tyre * (1 - mud) * (1 - water) * 0.018) * Math.min(1, way);
+    D.wet = clamp01(D.wet + (1 - D.wet) * (water * 0.2 + mud * 0.012) * way - dt * (0.02 + 0.03 * D.wet)); D.dry = clamp01(D.dry + dt * (1 - 0.75 * D.wet) / 17 - D.dry * mud * 0.10 * way); SOIL.uSoil.value.set(D.mud, D.wet, D.dry, D.tyre);
+  }
 
   // Lateral line on the trail: a slow weave gives the side view some depth
   line(x) { return 0.16 * noise1(x / 11, 91) + 0.05 * noise1(x / 3.7, 92); }
@@ -178,6 +212,11 @@ export class Hero {
     let up = 0; for (const [o, i] of this._hull) { o.getVertexPosition(i, _a).applyMatrix4(o.matrixWorld); const g = T.topBelow(_a.x, _a.y + 1) + 0.01 - _a.y; if (g > up) up = g; } return Math.min(up, 1);
   }
 
+  // The pose in which mud flies (mud.js): standing on level pedals, bar straight. back: everything as it was before
+  ridingPose(back = false) {
+    const S = this.S; if (back) { Object.assign(S, this._kept); return; } this._kept = { ...S }; Object.assign(S, newState(), { crouch: 0.15 }); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05 });
+    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true);
+  }
   // Frozen riding pose for pictures (dev/world.html)
   static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); }
   // Geometries and materials shared with the loaded file only lose their copy on the graphics chip and come back by themselves when needed

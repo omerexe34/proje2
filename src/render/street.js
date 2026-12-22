@@ -3,22 +3,37 @@
 // strip for the whole level that holds the light of the place: sun and shadow, bounce light, corners, dirt and markings.
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F } from './globals.js';
+import { CHUNK, PAGE, WET_V, WET_F } from './wet.js';
 
-export const CHUNK = 40, PAGE = { w: 2048, h: 4096, cols: 2, cw: 1024, ch: 336, pad: 4, zPx: 24, yPx: 12, back: -6.4, front: 2.1, deep: 10 };
+export { CHUNK, PAGE };
 const NEUTRAL = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })();
 
 const VS = /* glsl */`
 attribute vec2 uv2; varying vec2 vUv, vUs; varying vec4 vFog;
 ${FOG_V}
 ${SHADOW_V}
-void main() { vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
+#ifdef WET
+${WET_V}
+#endif
+void main() {
+  #ifdef WET
+    vWet = aWet;
+  #endif
+  vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
 uniform sampler2D tile, strip; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog;
 ${SHADOW_F}
+#ifdef WET
+${WET_F}
+#endif
 void main() {
-  vec4 t = texture2D( tile, vUv ), s = texture2D( strip, vUs ); float lit = heroLit(), sun = s.a * max( lit, uShade.w );
+  // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
+  vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) );
+  #ifdef WET
+    c = wetGround( c, t, vUs, s.a, lit );
+  #endif
   #ifdef FEET
     c *= contact();
   #endif
@@ -26,21 +41,23 @@ void main() {
 }`;
 
 export class Tiles {
-  constructor(stage, look, base = 'assets/tiles/') { this.stage = stage; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
+  constructor(stage, look, base = 'assets/tiles/', wet = null) { this.stage = stage; this.wet = wet; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
   get(name, feet = false, tint = '#ffffff', open = false) {
-    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
-    const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) } }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
+    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
+    const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) }, ...wet }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
   }
   texture(name) {
-    this.tex = this.tex || new Map(); if (this.tex.has(name)) return this.tex.get(name); const t = new THREE.Texture(), q = this.stage.q; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+    this.tex = this.tex || new Map(); if (this.tex.has(name)) return this.tex.get(name); const t = new THREE.Texture(), q = this.stage.q; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.shrink = true;          // 2048 pixels; a weak phone keeps half of them (QUALITY.pics.tile)
     this.jobs.push(new Promise((ok) => { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; ok(true); }; i.onerror = () => { console.warn('no surface ' + name); t.image = NEUTRAL.image; ok(false); }; i.src = this.base + name + '.webp'; })); this.tex.set(name, t); return t;
   }
   setStrip(tex) { this.strip.value = tex || NEUTRAL; for (const m of this.mats.values()) if (!m.open) m.uniforms.strip = this.strip; }
   ready() { return Promise.all(this.jobs); }
   dispose() { for (const m of this.mats.values()) m.dispose(); for (const t of this.tex?.values() || []) t.dispose(); if (this.strip.value !== NEUTRAL) this.strip.value.dispose(); }
 }
+// Surfaces that only stand upright: no water there
+const DRY = new Set(['stonewall', 'render', 'brick', 'ashlar', 'quay', 'earthwall', 'rockface', 'metal', 'planks']);
 // Metres that one picture of a surface covers
-export const TILE = { cobble: 2, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, earthwall: 3 };
+export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, earthwall: 3 };
 
 // style.lanes[surface] = [{ z0, z1, h, tile, face }] from back to front; `face`: tile of the vertical side towards the camera
 export class Street {
@@ -51,8 +68,9 @@ export class Street {
   }
   // Place of a chunk on the light strip
   cell(k) { const P = PAGE, col = k % P.cols, row = Math.floor(k / P.cols); return { u: col * P.cw + P.pad, v: row * P.ch + P.pad }; }
-  _part(ch, tile, feet, tint, open = false) { const k = `${tile}|${feet ? 1 : 0}|${tint || '#ffffff'}|${open ? 1 : 0}`; let p = ch.parts.get(k); if (!p) ch.parts.set(k, p = { tile, feet, tint, open, P: [], T: [], S: [], I: [] }); return p; }
-  _quad(p, v, uv, us) { const n = p.P.length / 3; for (let i = 0; i < 4; i++) { p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+  _part(ch, tile, feet, tint, open = false) { const k = `${tile}|${feet ? 1 : 0}|${tint || '#ffffff'}|${open ? 1 : 0}`; let p = ch.parts.get(k); if (!p) ch.parts.set(k, p = { tile, feet, tint, open, P: [], T: [], S: [], I: [], W: [] }); return p; }
+  // flat: 1 open ground, where water may stand (render/wet.js), 2 the tread of a step
+  _quad(p, v, uv, us, flat = 0) { const n = p.P.length / 3, w = flat && !p.open ? this.world.wet : null; for (let i = 0; i < 4; i++) { p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); if (w) w.corner(p.W, v[i][0], v[i][2], flat > 1); else p.W.push(0, 0, 0, 0); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   _build(ch) {
     const st = this.style, C = this.cell(ch.k), P = PAGE, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * CHUNK + 0.2) - ch.k * CHUNK) / CHUNK * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
@@ -63,8 +81,9 @@ export class Street {
         if (steep) { A = [-z0 / t, y0 / t]; B = [-z0 / t, y1 / t]; D = [-z1 / t, y1 / t]; E = [-z1 / t, y0 / t]; }
         else if (g.step && l.tile === (sec.stepTile || l.tile)) { const r = (g.i * 7919 % 97) % 8, o = (g.i * 131 % 61) / 61, f = up ? 1 : 0; A = [z0 / t + o, (r + f) / 8]; B = [z0 / t + o, (r + 1 - f) / 8]; D = [z1 / t + o, (r + 1 - f) / 8]; E = [z1 / t + o, (r + f) / 8]; }
         else { A = [s0 / t, -z0 / t]; B = [s1 / t, -z0 / t]; D = [s1 / t, -z1 / t]; E = [s0 / t, -z1 / t]; }
-        // seen from above, counter-clockwise: front left, front right, back right, back left
-        this._quad(p, [[x0, y0 + h, z1], [x1, y1 + h, z1], [x1, y1 + h, z0], [x0, y0 + h, z0]], [E, D, B, A], [[S0, lv(l, z1)], [S1, lv(l, z1)], [S1, lv(l, z0)], [S0, lv(l, z0)]]); void up;
+        // seen from above, counter-clockwise: front left, front right, back right, back left. The riding lane comes in strips of a metre (weak phones know the water only at the corners)
+        const n = !steep && l.feet ? Math.max(1, Math.round((z1 - z0) / 0.9)) : 1, mid = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : a.map((v, i) => v + (b[i] - v) * f)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, za = z0 + (z1 - z0) * a, zb = i === n - 1 ? z1 : z0 + (z1 - z0) * b;
+          this._quad(p, [[x0, y0 + h, zb], [x1, y1 + h, zb], [x1, y1 + h, za], [x0, y0 + h, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
       }
       const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;
@@ -74,7 +93,7 @@ export class Street {
   }
   // One mesh per surface for the whole map: a street has few triangles, draw calls are what costs time on a phone
   _meshes() {
-    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
+    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
   }
   dispose() { this.group.traverse((o) => o.geometry?.dispose()); }
 }

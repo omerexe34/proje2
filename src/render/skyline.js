@@ -7,23 +7,29 @@ export function loadPicture(url, { repeat = false, aniso = 4, mips = true } = {}
   return new Promise((ok) => { const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.colorSpace = THREE.NoColorSpace; t.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; ok(t); }; i.onerror = () => ok(null); i.src = url; });
 }
 
+// A ball around the camera that knows the place in the panorama at every corner (every 5 degrees), so that a pixel of the sky is a single read. The seam lies behind the camera
+function dome([a0, a1, e0, e1], step = 5) {
+  const P = [], T = [], I = [], W = 360 / step, H = 180 / step; for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const a = -130 + i * step, e = -90 + j * step, c = Math.cos(e * DEG); P.push(Math.sin(a * DEG) * c, Math.sin(e * DEG), -Math.cos(a * DEG) * c); T.push((a - a0) / (a1 - a0), Math.min(0.999, Math.max(0.001, (e - e0) / (e1 - e0)))); if (i < W && j < H) { const n = j * (W + 1) + i; I.push(n, n + 1, n + W + 2, n, n + W + 2, n + W + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); return g;
+}
 // The dome. The panorama covers azimuth a0..a1 (0 = straight into the picture, + = to the right) and elevation e0..e1, in degrees.
 export class SkyDome {
   constructor(look, picture = null, area = [-100, 100, -6, 64]) {
     const v = (c) => ({ value: new THREE.Vector3(c.r, c.g, c.b) }); this.picture = picture;
-    this.mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, defines: picture ? { PIC: 1 } : {},
+    this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false, defines: picture ? { PIC: 1 } : {},
       uniforms: { ...U, map: { value: picture || WHITE }, area: { value: new THREE.Vector4(...area.map((q) => q * DEG)) }, zen: v(look.zen), mid: v(look.mid), hor: v(look.hor), sc: v(look.sun.clone().multiplyScalar(look.power)), sd: { value: look.dir }, gl: { value: look.glow } },
-      vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = p.xyww; gl_Position.z = p.w * 0.99999; }',
-      fragmentShader: `varying vec3 vD; uniform sampler2D map; uniform vec4 area; uniform vec3 zen, mid, hor, sc, sd, uFogC; uniform float gl;
-        void main(){ vec3 d = normalize( vD );
+      vertexShader: 'varying vec3 vD; varying vec2 vUv; void main(){ vD = position; vUv = uv; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = p.xyww; gl_Position.z = p.w * 0.99999; }',
+      fragmentShader: `varying vec3 vD; varying vec2 vUv; uniform sampler2D map; uniform vec3 zen, mid, hor, sc, sd, uFogC; uniform float gl;
+        void main(){
         #ifdef PIC
-          float az = atan( d.x, - d.z ); az += az < -2.27 ? 6.2831853 : 0.0; float el = asin( clamp( d.y, -1.0, 1.0 ) ); vec2 uv = vec2( ( az - area.x ) / ( area.y - area.x ), ( el - area.z ) / ( area.w - area.z ) ); gl_FragColor = vec4( textureLod( map, vec2( 1.0 - abs( 1.0 - mod( uv.x, 2.0 ) ), clamp( uv.y, 0.001, 0.999 ) ), 0.0 ).rgb, 1.0 );
+          gl_FragColor = vec4( textureLod( map, vUv, 0.0 ).rgb, 1.0 );
         #else
-          float z = max( d.y, 0.0 ), g = max( dot( d, sd ), 0.0 ); vec3 c = z < 0.3 ? mix( hor, mid, pow( z / 0.3, 0.7 ) ) : mix( mid, zen, pow( ( z - 0.3 ) / 0.7, 0.8 ) ); c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 );
+          vec3 d = normalize( vD ); float z = max( d.y, 0.0 ), g = max( dot( d, sd ), 0.0 ); vec3 c = z < 0.3 ? mix( hor, mid, pow( z / 0.3, 0.7 ) ) : mix( mid, zen, pow( ( z - 0.3 ) / 0.7, 0.8 ) ); c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 );
           gl_FragColor = vec4( mix( toDisplay( c ), uFogC, smoothstep( 0.10, -0.02, d.y ) * 0.8 ), 1.0 );
         #endif
         }` });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), this.mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'Sky';
+    if (picture) picture.wrapS = THREE.MirroredRepeatWrapping;      // beyond the painted part the picture goes back
+    this.mesh = new THREE.Mesh(dome(area), this.mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'Sky';
   }
   dispose() { this.picture?.dispose(); this.mat.dispose(); this.mesh.geometry.dispose(); }
 }
