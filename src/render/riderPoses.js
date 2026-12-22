@@ -179,7 +179,7 @@ export class RiderAnimator {
   // Standing astride the bike, right foot on the ground (menu, start line). The length of the leg sets the height of the hips: tall riders stand
   // behind and above the saddle, short ones step forward over the frame, and the sole is on the ground for everyone
   _idleBase(w) {
-    const { P, S, B, rig } = this, R = rig.rest, hy = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.980 * rig.dim.leg) ** 2 - 0.016), hx = clamp(-0.17 + (0.645 - hy) * 0.9, -0.225, -0.10), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
+    const { P, S, B, rig } = this, R = rig.rest, hy = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.980 * rig.dim.leg) ** 2 - 0.016), hx = clamp(-0.17 + (0.645 - hy) * 0.9, -0.225, -0.145), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
     B.crank = lerp(B.crank, -0.55, w); B.roll += 0.085 * w; B.steer += (0.10 + 0.04 * sw) * w;
     P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.004 * br, w), 0.055 * w + 0.008 * sw);
     P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll += (0.05 + 0.02 * sw) * w; P.torsoYaw += (-0.10 + 0.04 * sw) * w;

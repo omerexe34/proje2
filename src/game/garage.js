@@ -54,7 +54,7 @@ export const DEFAULT_LOOK = {
   kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'bogaz'], pants: ['a', 'gece'], gloves: ['a', 'bogaz'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
   defne: { helmet: ['hafif', 'nane'], goggles: ['hafif', 'kar'], jersey: ['a', 'nane'], pants: ['a', 'gece'], gloves: ['a', 'nane'], shoes: ['a', 'kar'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'nane'], elbow: ['hafif', 'gece'], pack: null },
   baran: { helmet: ['enduro', 'kum'], goggles: ['retro', 'kum'], jersey: ['a', 'kirazli'], pants: ['a', 'kum'], gloves: ['a', 'kum'], shoes: ['a', 'kum'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
-  deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'bogaz'], gloves: ['a', 'bogaz'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
+  deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'gece'], gloves: ['a', 'bogaz'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
 // → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
 export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }
