@@ -5,7 +5,8 @@ import { clamp, damp, rng } from '../core/math.js';
 // Particle order. Names match the joints of the rider rig.
 export const JOINTS = ['hips', 'chest', 'head', 'shR', 'elR', 'haR', 'shL', 'elL', 'haL', 'hiR', 'knR', 'anR', 'hiL', 'knL', 'anL'];
 const IDX = Object.fromEntries(JOINTS.map((n, i) => [n, i]));
-const RAD = [0.13, 0.15, 0.16, 0.08, 0.06, 0.06, 0.08, 0.06, 0.06, 0.1, 0.08, 0.08, 0.1, 0.08, 0.08];
+// How far the body with helmet and armour reaches around each joint
+const RAD = [0.13, 0.20, 0.27, 0.08, 0.06, 0.06, 0.08, 0.06, 0.06, 0.1, 0.08, 0.08, 0.1, 0.08, 0.08];
 const STICKS = [['hips', 'chest'], ['chest', 'head'], ['chest', 'shR'], ['chest', 'shL'], ['shR', 'shL'], ['hips', 'hiR'], ['hips', 'hiL'], ['hiR', 'hiL'], ['hips', 'shR'], ['hips', 'shL'], ['chest', 'hiR'], ['chest', 'hiL'], ['shR', 'hiL'], ['shL', 'hiR'],
   ['shR', 'elR'], ['elR', 'haR'], ['shL', 'elL'], ['elL', 'haL'], ['hiR', 'knR'], ['knR', 'anR'], ['hiL', 'knL'], ['knL', 'anL'], ['shR', 'head'], ['shL', 'head']];
 // Minimum distances keep joints from folding through themselves (fraction of the two-bone length)
@@ -52,15 +53,16 @@ export class Ragdoll {
 
 // Bike without rider: chassis + wheels as one body with contact circles; lies down on its side over time (visual roll).
 const PTS = [[-0.44, 0.01, WHEEL_R], [0.815, 0.01, WHEEL_R], [-0.2, 0.5, 0.07], [0.46, 0.72, 0.06], [0.05, -0.08, 0.1]];
+const LIE = 1.26;                               // lying on handlebar, pedal and wheels
 export class LooseBike {
   constructor(track) { this.track = track; this.active = false; }
-  start(x, y, a, vx, vy, w, seed = 1) { const r = rng(seed); Object.assign(this, { x, y, a, vx, vy, w: w + r.range(-2, 2), roll: 0, vroll: r.sign() * r.range(1.5, 4), yaw: 0, vyaw: r.range(-2.5, 2.5), z: 0, vz: r.range(-1, 1), active: true, acc: 0, wheel: 0, side: r.sign(), rest: 0, hit: 0 }); }
+  start(x, y, a, vx, vy, w, seed = 1) { const r = rng(seed); Object.assign(this, { x, y, a, vx, vy, w: w + r.range(-2, 2), roll: 0, vroll: 0, yaw: 0, vyaw: r.range(-2.5, 2.5), z: 0, vz: r.range(-1, 1), active: true, acc: 0, wheel: 0, side: r.sign(), rest: 0, hit: 0 }); this.vroll = this.side * r.range(1.5, 3); }
   step(dt) {
     if (!this.active) return; this.acc += Math.min(dt, 0.05); const h = 1 / 240; this.hit = 0;
     while (this.acc >= h) { this.acc -= h; this._tick(h); }
   }
   _tick(h) {
-    const m = 17, I = 3.0, T = this.track, flat = Math.min(1, Math.abs(this.roll) / 1.35), squash = 1 - 0.82 * flat; let down = 0;
+    const m = 17, I = 3.0, T = this.track, flat = Math.min(1, Math.abs(this.roll) / 1.2), squash = 1 - 0.82 * flat; let down = 0;
     this.vy -= G * h; this.x += this.vx * h; this.y += this.vy * h; this.a += this.w * h; const c = Math.cos(this.a), s = Math.sin(this.a);
     for (const [px, py, pr] of PTS) {
       const r = pr * squash + 0.04 * flat, rx = px * c - py * squash * s, ry = px * s + py * squash * c, wx = this.x + rx, wy = this.y + ry, g = T.topBelow(wx, wy + 0.6), pen = g + r - wy; if (pen <= 0) continue;
@@ -72,7 +74,7 @@ export class LooseBike {
       if (wheel) this.wheel += vt * h / WHEEL_R;
     }
     // falls over sideways once it touches down
-    this.roll += this.vroll * h; this.vroll += (down ? (this.side * 1.42 - this.roll) * 26 - this.vroll * 5 : 0) * h; this.yaw += this.vyaw * h; this.vyaw *= down ? 1 - 3 * h : 1; this.z = clamp(this.z + this.vz * h, -1.8, 1.8); if (down) { this.vz *= 1 - 3 * h; this.w *= 1 - 1.2 * h * (1 + flat); this.vx *= 1 - 0.5 * h * (1 + 2 * flat); }
+    this.roll += this.vroll * h; this.vroll += (down ? (this.side * LIE - this.roll) * 40 - this.vroll * 9 : 0) * h; if (down && Math.abs(this.roll) > LIE) { this.roll = Math.sign(this.roll) * Math.max(LIE, Math.abs(this.roll) - 9 * h); if (this.roll * this.vroll > 0) this.vroll = 0; } this.yaw += this.vyaw * h; this.vyaw *= down ? 1 - 3 * h : 1; this.z = clamp(this.z + this.vz * h, -1.8, 1.8); if (down) { this.vz *= 1 - 3 * h; this.w *= 1 - 1.2 * h * (1 + flat); this.vx *= 1 - 0.5 * h * (1 + 2 * flat); }
   }
 }
 void damp;

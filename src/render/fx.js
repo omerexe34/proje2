@@ -31,7 +31,9 @@ export class Particles {
         void main(){ float a = texture2D( map, vT.xy ).a * vC.a; if( a < 0.004 ) discard; vec3 c = vC.rgb;
           if( vT.z < 0.5 ){ float d = 0.55 + 0.45 * dot( normalize( vec3( vL, 0.8 ) ), vN ); c = toDisplay( c * ( uAmb + uSunC * d * 0.34 ) ); gl_FragColor = vec4( ( c * ( 1.0 - vFog.a ) + vFog.rgb ) * a, a ); }
           else gl_FragColor = vec4( c * a, 0.0 ); }` });
-    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; scene.add(this.mesh); if (light) { this.u.uSun.value.copy(light.dir); this.u.uSunC.value.set(light.color).multiplyScalar(light.intensity * 0.5); this.u.uAmb.value.set(light.ambient).multiplyScalar(light.ambientGain ?? 0.8); }
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; scene.add(this.mesh); if (light) { this.u.uSun.value.copy(light.dir); this.u.uSunC.value.set(light.color).multiplyScalar(light.intensity * 0.5); this.u.uAmb.value.set(light.ambient).multiplyScalar(light.ambientGain ?? 0.8);
+      // Under a deep blue night sky the lamps of the street light the dust, not the sky
+      const c = this.u.uAmb.value, hi = Math.max(c.r, c.g, c.b), k = clamp01(((hi - Math.min(c.r, c.g, c.b)) / (hi || 1) - 0.45) * 3), m = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(m * 1.15, m * 0.95, m * 0.8), k); this.blue = k; }
   }
   add(o) { let i = this.free, t = 0; while (this.p[i].life > 0 && t++ < 40) i = (i + 1) % MAX; this.free = (i + 1) % MAX; const p = this.p[i]; p.x = o.x; p.y = o.y; p.z = o.z; p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.s0 = o.s0 ?? 0.2; p.s1 = o.s1 ?? p.s0; p.life = p.max = o.life || 1; p.g = o.g || 0; p.drag = o.drag || 0; p.rot = o.rot ?? R() * TAU; p.vr = o.vr || 0; p.k = o.k || 0; p.a = o.a ?? 1; p.c = o.c || WHITE; p.gl = o.glow ? 1 : 0; p.st = o.stretch || 1; p.floor = o.floor; p.align = o.align; p.fin = o.fin ?? 0.08; return p; }
   update(dt, world) {

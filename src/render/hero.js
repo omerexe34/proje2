@@ -39,7 +39,7 @@ export function heroShade(root) {
 
 export class Hero {
   constructor(rig, bike) {
-    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.root.name = 'Hero'; this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.add(this.root, this.bikeHolder);
+    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.root.name = 'Hero'; this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.add(this.root, this.bikeHolder); this._outline();
     this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0;
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); heroShade(this.group);
   }
@@ -97,8 +97,21 @@ export class Hero {
       L('sh' + s, _a); el.copy(L('el' + s, _b)).sub(_a.add(H.pos).multiplyScalar(0.5)); if (el.lengthSq() < 1e-4) el.set(-1, 0, s === 'R' ? 1 : -1); L('hi' + s, _a); kn.copy(L('kn' + s, _b)).sub(_a.add(F.pos).multiplyScalar(0.5)); if (kn.lengthSq() < 1e-4) kn.set(1, 0, 0); }
     rig.apply(p); for (const s of ['R', 'L']) p['hand' + s].free = p['foot' + s].free = false;
     // the loose bike lies down on its side; its frame lies on the handlebar, not in the ground
-    const K = run.loose, q = Math.abs(K.roll) / 1.42; this.bikeHolder.position.set(K.x, K.y + 0.02 * q, K.z); this.bikeHolder.quaternion.setFromAxisAngle(Y, K.yaw).multiply(_q.setFromAxisAngle(Z, K.a)).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), K.roll)); this.bike.root.position.set(0, 0, 0); this.bike.root.quaternion.identity(); this.spinRear += dt * 9 * Math.exp(-run.crashT); this.bike.set({ rear: 0.02, front: 0.02, steer: 0.5 * q * Math.sign(K.roll || 1), crank: 0.4, rearSpin: this.spinRear, frontSpin: this.spinRear * 0.8 });
-    this.pos.set(h.x, h.y, h.z); this.group.updateMatrixWorld(true); this.rig.updateTail(dt, null);
+    const K = run.loose, q = Math.min(1, Math.abs(K.roll) / 1.26); this.bikeHolder.position.set(K.x, K.y, K.z); this.bikeHolder.quaternion.setFromAxisAngle(Y, K.yaw).multiply(_q.setFromAxisAngle(Z, K.a)).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), K.roll)); this.bike.root.position.set(0, 0, 0); this.bike.root.quaternion.identity(); this.spinRear += dt * 9 * Math.exp(-run.crashT); this.bike.set({ rear: 0.02, front: 0.02, steer: 0.5 * q * Math.sign(K.roll || 1), crank: 0.4, rearSpin: this.spinRear, frontSpin: this.spinRear * 0.8 });
+    this.pos.set(h.x, h.y, h.z); this.group.updateMatrixWorld(true); const up = this._sunk(run.track); if (up > 0) { this.bikeHolder.position.y += up; this.bikeHolder.updateMatrixWorld(true); } this.rig.updateTail(dt, null);
+  }
+
+  // The outermost points of every moving part of the bike; found while loading, a crash has no time for it
+  _outline() {
+    const D = [], parts = {}; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-0.5, 0.5]) { const l = Math.hypot(x, y, z); D.push([x / l, y / l, z / l]); }
+    this.bikeHolder.traverse((o) => { const A = o.isSkinnedMesh && o.visible && o.geometry.attributes; if (!A) return;
+      for (let i = 0; i < A.position.count; i++) { const n = o.skeleton.bones[A.skinIndex.getX(i)].name, best = parts[n] || (parts[n] = D.map(() => [-1e9])), x = A.position.getX(i), y = A.position.getY(i), z = A.position.getZ(i); for (let k = 0; k < D.length; k++) { const v = D[k][0] * x + D[k][1] * y + D[k][2] * z; if (v > best[k][0]) best[k] = [v, o, i]; } } });
+    this._hull = Object.values(parts).flat().filter((b, k, a) => a.findIndex((c) => c[1] === b[1] && c[2] === b[2]) === k).map((b) => [b[1], b[2]]);
+  }
+  // How deep the lowest point of the loose bike is in the ground (_outline)
+  _sunk(T) {
+    if (!this._hull) this._outline();
+    let up = 0; for (const [o, i] of this._hull) { o.getVertexPosition(i, _a).applyMatrix4(o.matrixWorld); const g = T.topBelow(_a.x, _a.y + 1) + 0.01 - _a.y; if (g > up) up = g; } return Math.min(up, 1);
   }
 
   // Frozen riding pose for pictures (dev/world.html)
