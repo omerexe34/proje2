@@ -6,7 +6,7 @@ export const DEFAULTS = {
   taught: {},                                                        // tips the player has already followed
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
   owned: {},                                                         // 'slot/item' → true
-  look: { rider: 'kaan', number: '61', bike: { paint: 'fabrika' }, riders: {} },   // riders: id → { slot: { item, color } }
+  look: { rider: 'kaan', number: '61', bike: { paint: 'kirmizi' }, riders: {} },   // riders: id → { slot: { item, color } }
   set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'normal', ctl: 2, dist: 'mid', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));

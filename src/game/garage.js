@@ -16,6 +16,7 @@ export const RIDERS = [
 export const COLORS = [
   S('fabrika', 'Fabrika', '#e8402a', '#16181c', '#f4f4f0', '#ffc21a'), S('kirazli', 'Kiraz', '#b3152a', '#14171a', '#f4f4f0', '#f4c430'), S('bogaz', 'Boğaz', '#12508f', '#0b2440', '#5cc3e8', '#f4f4f0'), S('yayla', 'Yayla', '#1f7a4d', '#0f3b32', '#f4c430', '#f4f4f0'),
   S('limon', 'Limon', '#f2d21b', '#14171a', '#f4f4f0', '#14171a'), S('kar', 'Kar', '#eef0ef', '#b9c2c7', '#ff4b1f', '#14171a'), S('nane', 'Nane', '#49c5a6', '#0f3b40', '#f4f4f0', '#ff6f61'), S('mor', 'Mor Dağ', '#5b2a86', '#1f1433', '#f29ad0', '#f4f4f0'),
+  S('kutup', 'Kutup', '#eef0ef', '#23282d', '#e0381c', '#14171a'), S('kor', 'Kor', '#3d434a', '#59616a', '#e0381c', '#f4f4f0'),
   S('turuncu', 'Portakal', '#f26a1b', '#5a2108', '#ffd9a0', '#14171a'), S('gece', 'Gece', '#23272c', '#3a4148', '#8b949c', '#f4f4f0'), S('pembe', 'Şeker', '#ee5fa0', '#7a1f57', '#ffe3f0', '#14171a'), S('kum', 'Kum', '#c9a878', '#5d4730', '#f4ead8', '#b3402a'),
 ];
 
@@ -26,7 +27,7 @@ export const SLOTS = [
   { id: 'goggles', name: 'Gözlük', paint: 'Goggles', optional: true, items: [ { id: 'yaris', name: 'Yarış', line: 'Geniş çerçeve', price: 0 }, { id: 'hafif', name: 'Hafif', line: 'İnce çerçeve', price: 90 }, { id: 'retro', name: 'Retro', line: 'Klasik form', price: 140 }, { id: 'kalkan', name: 'Kalkan', line: 'Tek parça cam', price: 220 } ] },
   { id: 'jersey', name: 'Forma', paint: 'Jersey', items: [ { id: 'a', name: 'Forma', price: 0 } ] }, { id: 'pants', name: 'Pantolon', paint: 'Pants', items: [ { id: 'a', name: 'Pantolon', price: 0 } ] },
   { id: 'gloves', name: 'Eldiven', paint: 'Gloves', items: [ { id: 'a', name: 'Eldiven', price: 0 } ] }, { id: 'shoes', name: 'Ayakkabı', paint: 'Shoes', items: [ { id: 'a', name: 'Ayakkabı', price: 0 } ] },
-  { id: 'chest', name: 'Göğüslük', paint: 'Chest', optional: true, body: true, items: [ { id: 'hafif', name: 'Hafif', line: 'İnce levha', price: 100 }, { id: 'yaris', name: 'Yarış', line: 'Tam göğüs ve sırt', price: 220 }, { id: 'zirh', name: 'Zırh', line: 'Omuzlu', price: 340 }, { id: 'retro', name: 'Retro', line: 'Beyaz plastik, klasik', price: 280 } ] },
+  { id: 'chest', name: 'Göğüslük', paint: 'Chest', optional: true, body: true, items: [ { id: 'hafif', name: 'Hafif', line: 'İnce ve kısa yelek', price: 100 }, { id: 'yaris', name: 'Yarış', line: 'Tam göğüs ve sırt', price: 220 }, { id: 'zirh', name: 'Zırh', line: 'Omuzlu', price: 340 }, { id: 'retro', name: 'Retro', line: 'Beyaz plastik, klasik', price: 280 } ] },
   { id: 'neck', name: 'Boyunluk', paint: 'Neck', optional: true, body: true, items: [ { id: 'karbon', name: 'Karbon', line: 'Boyun koruyucu', price: 180 } ] },
   { id: 'knee', name: 'Dizlik', paint: 'Pads', optional: true, body: true, items: [ { id: 'hafif', name: 'Hafif', line: 'Esnek', price: 60 }, { id: 'sert', name: 'Sert', line: 'Plastik kabuk', price: 130 }, { id: 'uzun', name: 'Uzun', line: 'Kaval kemiği dahil', price: 200 } ] },
   { id: 'elbow', name: 'Dirseklik', paint: 'Pads', optional: true, body: true, items: [ { id: 'hafif', name: 'Hafif', line: 'Esnek', price: 50 }, { id: 'sert', name: 'Sert', line: 'Plastik kabuk', price: 110 } ] },
@@ -50,10 +51,10 @@ export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
 // What each rider wears before the player changes anything
 export const DEFAULT_LOOK = {
-  kaan: { helmet: ['yaris', 'fabrika'], goggles: ['yaris', 'turuncu'], jersey: ['a', 'fabrika'], pants: ['a', 'gece'], gloves: ['a', 'fabrika'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'fabrika'], elbow: null, pack: null },
+  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'bogaz'], pants: ['a', 'gece'], gloves: ['a', 'bogaz'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
   defne: { helmet: ['hafif', 'nane'], goggles: ['hafif', 'kar'], jersey: ['a', 'nane'], pants: ['a', 'gece'], gloves: ['a', 'nane'], shoes: ['a', 'kar'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'nane'], elbow: ['hafif', 'gece'], pack: null },
   baran: { helmet: ['enduro', 'kum'], goggles: ['retro', 'kum'], jersey: ['a', 'kirazli'], pants: ['a', 'kum'], gloves: ['a', 'kum'], shoes: ['a', 'kum'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
-  deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'bogaz'], gloves: ['a', 'gece'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
+  deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'bogaz'], gloves: ['a', 'bogaz'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
 // → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
 export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }

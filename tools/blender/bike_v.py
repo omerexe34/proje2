@@ -76,7 +76,7 @@ MD = (CL - MT) / np.linalg.norm(CL - MT)              # seat post, up
 DT_ROWS = [(.5035, .5455, 0, .0430, .0255, .0120, .010), (.4350, .4720, 0, .0400, .0285, .0120, .013), (.3000, .3190, 0, .0370, .0330, .0120, .016), (.1700, .1690, 0, .0395, .0365, .0130, .017), (.0800, .0660, 0, .0440, .0385, .0140, .016), (.0050, -.0020, 0, .0330, .0390, .0140, .010)]
 TT_ROWS = [(.4820, .5850, 0, .0270, .0240, .0100, .008), (.4050, .5555, 0, .0205, .0215, .0085, .009), (.2500, .4965, 0, .0165, .0200, .0075, .008), (.0800, .4320, 0, .0155, .0190, .0070, .008), (-.0500, .3830, 0, .0165, .0185, .0075, .008), (-.0960, .3655, 0, .0170, .0180, .0080, .007)]
 MA_ROWS = [(*MT, 0, .0186, .0186, .0180, 0), (-.0985, .3600, 0, .0178, .0190, .0120, .005), (-.0830, .3240, 0, .0175, .0200, .0100, .007), (-.0660, .2880, 0, .0190, .0205, .0095, .008)]
-BR_ROWS = [(-.0720, .3010, 0, .0190, .0205, .0095, .008), (-.0150, .3040, 0, .0150, .0190, .0070, .007), (.0600, .3095, 0, .0140, .0185, .0065, .007), (.1400, .3050, 0, .0155, .0195, .0070, .008), (.2350, .2820, 0, .0230, .0240, .0095, .009)]
+BR_ROWS = [(-.0720, .3010, 0, .0190, .0205, .0095, .008), (-.0150, .3060, 0, .0150, .0190, .0070, .007), (.0600, .3135, 0, .0140, .0185, .0065, .007), (.1400, .3080, 0, .0155, .0195, .0070, .008), (.2350, .2820, 0, .0230, .0240, .0095, .009)]
 HT_ROWS = [(B.T_HT0, .0292), (.603, .0284), (.630, .0264), (.662, .0258), (.680, .0268), (B.T_HT1, .0272)]
 # stays: x, y, z, half height, half width, corner radius
 CS_R = [(*L2, .0410, .0150, .0055, .005), (-.0800, .0130, .0428, .0185, .0075, .0062), (-.1400, .0105, .0462, .0190, .0090, .007), (-.2100, .0070, .0512, .0185, .0095, .0072), (-.3000, .0040, .0640, .0170, .0095, .0072), (-.3800, .0065, .0790, .0155, .0085, .0070), (-.4380, .0105, .0850, .0165, .0070, .0060)]
@@ -184,11 +184,11 @@ def f_front():
     body = union(dt, (br, .024), (ma, .020), (tt, .024), (web, .030), (ht, .015), (neck, .018), (ub, .012), (lug, .012))
     a1 = kin(TRAVEL)['a']; sec = U2(sweep_sector(K, .0140, 0, a1, .0030), (sweep_sector(L2, .0150, 0, a1, .0030), 0)); flat = mir(cylz(U1, .0330, .0264, .060, .0008)); room = lambda p: smax(sec(p[:, 0], p[:, 1]), .0178 - np.abs(p[:, 2]), 0)
     D = B.SH_D; slot = union(cylz(M, .0172, -.0131, .0131, .0014), (cyl((*(M + D * .010), 0), (*(M + D * .030), 0), .0245, None, .004), .003), (cyl((*(M + D * .030), 0), (*(M + D * .160), 0), .0300, None, .004), .004))                                        # eye and head of the shock
-    return union(cut(body, (room, .006), (flat, .0012), (slot, .0025)), (lb, .008), (bb, .010))
+    ey = mir(cylz(L2, .0172, .0185, .060, .0008)); return cut(union(cut(body, (room, .006), (flat, .0012), (slot, .0025)), (lb, .008), (bb, .010)), (ey, .0010))      # ey: air for the lower eyes of link and arm
 
 
 @cached
-def g_front(tris=6400, h=.0019): return sculpt(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True, quad=1.7)
+def g_front(tris=5800, h=.0019): return sculpt(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True, quad=1.7)
 
 
 # ======================================================================================================================
@@ -227,7 +227,7 @@ def f_swing():
 
 
 @cached
-def g_swing(tris=5000, h=.0017): return sculpt(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=1.7)
+def g_swing(tris=3700, h=.0017): return sculpt(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=1.7)
 
 
 # ======================================================================================================================
@@ -242,14 +242,14 @@ def f_link():
 
 
 @cached
-def g_link(tris=1000): lo, hi = np.minimum(np.minimum(L1, L2), K) - .022, np.maximum(np.maximum(L1, L2), K) + .022; return sculpt(f_link(), (*lo, -.040), (*hi, .040), .0012, tris, sym=True, crease=24)
+def g_link(tris=900): lo, hi = np.minimum(np.minimum(L1, L2), K) - .022, np.maximum(np.maximum(L1, L2), K) + .022; return sculpt(f_link(), (*lo, -.040), (*hi, .040), .0012, tris, sym=True, crease=24)
 
 
 UK_Z = (.0274, .0362)
 
 
 @cached
-def g_rocker(tris=560):
+def g_rocker(tris=400):
     """Upper link: two forged dog-bones, waisted."""
     o = U2(cap2(U1, U2_, .0085, .0085), (circ2(U1, .0158), .012), (circ2(U2_, .0140), .012)); d = (U2_ - U1) / np.linalg.norm(U2_ - U1); Lk = np.linalg.norm(U2_ - U1); pk = cap2(U1 + d * Lk * .40, U1 + d * Lk * .62, .0040, .0036)
     f = cut(ext2(o, *UK_Z, .0020), (ext2(pk, UK_Z[1] - .0022, .05, .0004), .0016)); lo, hi = np.minimum(U1, U2_) - .022, np.maximum(U1, U2_) + .022; return pair(sculpt(f, (*lo, .024), (*hi, .040), .0010, tris, crease=24))
@@ -257,7 +257,7 @@ def g_rocker(tris=560):
 
 def pivot(p, z, r, tint='#c9ccd1', capt=None):
     """Collet pivot, seen from the right: collar, dished cap, hexagon."""
-    c = lathe([(r, z - .0012), (r, z + .0008), (r - .0009, z + .0017), (r * .74, z + .0017), (r * .70, z + .0010)], 22, (*p, 0), angle=30).tint(capt or '#1c1d20'); return cat([c, bolt((*p, z + .0006), (0, 0, 1), r * .68, .0016, segs=14, tint=tint)])
+    c = lathe([(r, z - .0012), (r, z + .0008), (r - .0009, z + .0017), (r * .74, z + .0017), (r * .70, z + .0010)], 16, (*p, 0), angle=30).tint(capt or '#1c1d20'); return cat([c, bolt((*p, z + .0006), (0, 0, 1), r * .68, .0016, segs=10, tint=tint)])
 
 
 def g_link_metal(): return pair(cat([pivot(L1, .0334, .0118), pivot(K, LK_Z[1] - .0002, .0098)]))
@@ -376,7 +376,7 @@ def g_dt_guard():
     def row(p, a, lim, t): C.append(p); D.append(np.array([math.cos(a), math.sin(a), 0])); off.append((math.radians(lim), t))
     def on(q, lim, t): p = at(q); d = at(q + .004) - at(q - .004); row(p, math.atan2(-d[0], d[1]), lim, t)
     a0 = math.atan2(-(at(.03) - at(.02))[0], (at(.03) - at(.02))[1]); z = np.array([0, 0, 1.0]); o = np.zeros(3); row(o, a0 - 1.10, 40, -.0012); row(o, a0 - 1.04, 44, th); row(o, a0 - .66, 48, th); row(o, a0 - .28, 52, th)
-    for q, lim in ((.034, 56), (.070, 62), (.110, 66), (.160, 68), (.205, 68), (.245, 63), (.272, 50), (.284, 36), (.2895, 24)): on(q, lim, th)
+    for q, lim in ((.034, 52), (.070, 54), (.110, 55), (.160, 55), (.205, 54), (.245, 50), (.272, 42), (.284, 32), (.2895, 22)): on(q, lim, th)
     on(.2905, 21, -.0012); return shell(f_front(), C, D, [z] * len(C), off, cols=(0, 20, 38, 54), angle=35, patch='dtg')
 
 
@@ -384,7 +384,7 @@ def g_dt_guard():
 def g_shuttle():
     """Pad on the down tube below the head tube, where the bike hangs over a tailgate."""
     c, s = dt_axis(); at = lambda q: np.array([np.interp(q, s, c[:, i]) for i in range(3)]); C, D, off = [], [], []; e = s[-1]; th = .0028; q0 = e - .235
-    for q, lim, t in ((q0, 20, -.0012), (q0 + .0012, 24, th), (q0 + .008, 42, th), (q0 + .022, 58, th), (q0 + .060, 60, th), (q0 + .098, 54, th), (q0 + .112, 40, th), (q0 + .1188, 24, th), (q0 + .120, 20, -.0012)):
+    for q, lim, t in ((q0, 20, -.0012), (q0 + .0012, 24, th), (q0 + .008, 36, th), (q0 + .022, 46, th), (q0 + .060, 48, th), (q0 + .098, 45, th), (q0 + .112, 35, th), (q0 + .1188, 24, th), (q0 + .120, 20, -.0012)):
         d = at(q + .004) - at(q - .004); a = math.atan2(-d[0], d[1]); C.append(at(q)); D.append(np.array([math.cos(a), math.sin(a), 0])); off.append((math.radians(lim), t))
     return shell(f_front(), C, D, [np.array([0, 0, 1.0])] * len(C), off, cols=(0, 20, 38, 50), angle=35, patch='dtg')
 
@@ -465,15 +465,15 @@ def livery(front, swing):
                 uv[on] = (np.stack([u, v], -1)[on] * size + 8) / MASK_N
             Xs.append(Y); Us.append(uv)
         res.append(unsoup(np.concatenate(Xs), np.concatenate(Us)))
-    Z = [carb]; W = PATCH_C[0]; x0, y0 = -.4600, -.0300                       # bare carbon: laid flat from the side, one repeat of the weave per tile
+    Z = [carb]; W = PATCH_C[:2]; x0, y0 = -.4600, -.0300                       # bare carbon: laid flat from the side, one repeat of the weave per tile
     for ax, o, hi_ in ((0, x0, 0.0), (1, y0, .27)):
-        for c in np.arange(o + W, hi_, W): nxt = []; [nxt.extend(slice_soup(Y, Y[..., ax] - c)) for Y in Z]; Z = [Y for Y in nxt if len(Y)]
+        for c in np.arange(o + W[ax], hi_, W[ax]): nxt = []; [nxt.extend(slice_soup(Y, Y[..., ax] - c)) for Y in Z]; Z = [Y for Y in nxt if len(Y)]
     Xs, Us = [], []
-    for Y in Z: c = Y[..., :2].mean((0, 1)); i, j = math.floor((c[0] - x0) / W), math.floor((c[1] - y0) / W); Xs.append(Y); Us.append(B.atlas_uv('carbon', np.clip((Y[..., 0] - x0) / W - i, 0, 1), np.clip((Y[..., 1] - y0) / W - j, 0, 1)))
+    for Y in Z: c = Y[..., :2].mean((0, 1)); i, j = math.floor((c[0] - x0) / W[0]), math.floor((c[1] - y0) / W[1]); Xs.append(Y); Us.append(B.atlas_uv('carbon', np.clip((Y[..., 0] - x0) / W[0] - i, 0, 1), np.clip((Y[..., 1] - y0) / W[1] - j, 0, 1)))
     return res[0], res[1], unsoup(np.concatenate(Xs), np.concatenate(Us)), M_
 
 
-PATCH_C = (.0640, .0640, 2400)                        # one tile of twill, eight repeats
+PATCH_C = (.1280, .0640, 2200)                        # one tile of twill, sixteen by eight repeats
 
 
 def art_carbon():
