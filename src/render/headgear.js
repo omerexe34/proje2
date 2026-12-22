@@ -1,6 +1,6 @@
 // Helmet, goggles and face from the headgear kit (assets/models/gear_head.glb, docs/CONTRACT.md section 7) on any rider.
 //   await wear(hero, { helmet: 'yaris', goggles: 'hafif', rider: 'kaan', colors: { Helmet: [c0, c1, c2, c3], Goggles: […] } }, 'assets/')
-// helmet: yaris retro hafif enduro pist keci (nothing = the rider's own headgear again); goggles: yaris retro hafif kalkan, or nothing.
+// helmet: yaris karbon hafif enduro retro pist (nothing = the rider's own headgear again); goggles: yaris retro hafif kalkan, or nothing.
 // rider: whose face; without it the name that the rider's file carries (scene extras). Five draw calls: helmet, black parts, goggles, lens, face.
 import * as THREE from 'three';
 import { loadGLB } from '../core/assets.js';
@@ -13,13 +13,16 @@ const SKIN = {                                                       // skin, re
   kaan: ['#d9a27c', '#93422f', '#2a1c14', '#f1ece6'], defne: ['#ecbc9c', '#b04a46', '#3e261a', '#f3efea'],
   baran: ['#cd9a7c', '#8a4030', '#3c2416', '#efe9e2'], deniz: ['#c08a67', '#8e3f34', '#281c16', '#f1ece6'],
 };
+const COAL = new THREE.Color('#14171a');                              // bare carbon stays black, the second colour only tints it
 const OWN = /^(Helmet|HelmetTrim|Goggles|Lens)$/;
 
 
 // Prints stay crisp close up: where the camera is nearer than one texel per pixel, the soft edges of the mask are steepened.
+// The alpha channel of the mask is no transparency but the weave of bare carbon: its bright tows lift dark paint and shade light paint.
 function crisp(m) {
   if (!m.map) return; const prev = m.onBeforeCompile, key = m.customProgramCacheKey() + '|crisp', w = m.map.image?.width || 1024, h = m.map.image?.height || w;
-  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( ${w.toFixed(1)}, ${h.toFixed(1)} ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`); };
+  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( ${w.toFixed(1)}, ${h.toFixed(1)} ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`)
+    .replace( 'diffuseColor.rgb *= paintCol;', `{ float w = clamp( ( 1.0 - texture2D( map, vMapUv ).a ) / 0.6, 0.0, 1.0 ); paintCol = mix( paintCol, paintCol * 0.62 + 0.032, w ); } diffuseColor.rgb *= paintCol;` ); };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
 
@@ -57,6 +60,6 @@ export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, b
   const who = SKIN[rider] ? rider : SKIN[rig.scene?.userData.rider] ? rig.scene.userData.rider : 'kaan', open = OPEN.includes(helmet), parts = []; for (const n of open ? ['face_', 'ears_'] : ['face_']) { const o = item(n + who); o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh) { m.matrix.copy(m.matrixWorld); parts.push(m); } }); }
   if (parts.length) { const f = face(parts, parts[0].material, rig, off, open); rig.root.add(f); all.push(f); }
   for (const o of all) { o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); heroShade(o); }
-  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; applyPaint(m, f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet); if (!f) crisp(m); }
+  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; let c = f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet; if (helmet === 'karbon' && m.name === 'PAINT_Helmet' && c) c = [c[0], '#' + new THREE.Color(c[1]).lerp(COAL, 0.93).getHexString(), c[2], c[3]]; applyPaint(m, c); if (!f) crisp(m); }
   hero._gear = all; return holder;
 }

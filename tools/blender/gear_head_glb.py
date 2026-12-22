@@ -18,7 +18,7 @@ class Tex:
 
     def bytes(self):
         if self._b is None:
-            f = io.BytesIO(); im = self.img.convert('RGB')
+            f = io.BytesIO(); im = self.img if self.img.mode == 'RGBA' else self.img.convert('RGB')
             im.save(f, 'WEBP', lossless=self.lossless, quality=100 if self.lossless else self.quality, method=6, exact=True)
             self._b = f.getvalue()
         return self._b

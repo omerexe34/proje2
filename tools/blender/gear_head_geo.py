@@ -693,7 +693,7 @@ def tri_mesh(surf, outer, holes=(), lines=(), size=16.0, seed=3, relax=14, bend=
         else: mp.append(len(A) + len(new)); new.append(np.array(ov[i]) / sc + A.min(0))
     F = np.array([[mp[i] for i in f] for f in of], int)
     if new: A = np.vstack([A, new])
-    F = F[dom(A[F].mean(1))]
+    F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; F = F[dom(A[F].mean(1))]
     X, N = surf.P(A), surf.N(A)
     fn = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); bad = np.sum(fn * N[F].sum(1), 1) < 0; F[bad] = F[bad][:, ::-1]
     F = flip_edges(X, N, F, set(tuple(sorted(e)) for e in E), bend)

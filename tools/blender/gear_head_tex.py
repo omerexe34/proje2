@@ -92,6 +92,9 @@ def goat_polys():
     return fill + [m(p) for p in fill if not np.allclose(p[:, 0].min(), -p[:, 0].max())], cut + [m(p) for p in cut]
 
 
+BOLT = np.array([(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.12), (-.66, -.12)])          # the only mark: a steep line down a stair
+
+
 # ------------------------------------------------------------------------------------------------------------------ painter
 class Paint:
     """Mask atlas: channels R, G, B (colour 1, 2, 3; later channels win), rough, metal and height, drawn with 4x supersampling.
@@ -99,7 +102,7 @@ class Paint:
     def __init__(self, size=1024, ss=4, rough=0.3, metal=0.0):
         self.size, self.ss = size, ss; n = size * ss
         self.ch = {k: Image.new('L', (n, n), 0) for k in 'RGB'}; self.ch['rough'] = Image.new('L', (n, n), int(rough * 255)); self.ch['metal'] = Image.new('L', (n, n), int(metal * 255))
-        self.h = np.zeros((size, size), np.float32); self.clip = None
+        self.h = np.zeros((size, size), np.float32); self.clip = None; self.weave = None
 
     def poly(self, chan, pts, val=255, tf=None):
         p = np.asarray(pts, float); p = tf(p) if tf else p
@@ -118,8 +121,8 @@ class Paint:
         self.ch[chan] = Image.fromarray(np.maximum(np.asarray(self.ch[chan]), np.asarray(im)))
 
     def mark(self, chan, c, size, ang=0.0, tf=None, squash=1.0, under=0, half=False, over=''):
-        """Goat mark, centre c, half height `size`. half: only the right half (for charts that are mirrored at the centre line). over: channel of a higher colour that the mark is knocked out of."""
-        fill, cut = goat_polys()
+        """Stepped bolt, centre c, half height `size`. over: channel of a higher colour that the mark is knocked out of."""
+        fill, cut = [BOLT], []
         if half: fill, cut = ([np.c_[np.maximum(p[:, 0], 0), p[:, 1]] for p in ps if p[:, 0].max() > 1e-6] for ps in (fill, cut))
         a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); f = lambda p: (np.asarray(p) * [squash, 1] * size) @ R.T + np.asarray(c, float)
         for ch, ink, gap in [(chan, 255, under)] + [(o, 0, 255) for o in over]:
@@ -142,7 +145,13 @@ class Paint:
         return np.asarray(im.resize((self.size, self.size), Image.BOX), np.float32) / 255
 
     def mask(self):
-        return np.stack([self.down(k, 0.5) for k in 'RGB'], -1)      # half a texel of blur: edges stay straight when magnified
+        """Colour mask (half a texel of blur: edges stay straight when magnified); with visible weave as RGBA, alpha = 1 - share of the bright tows (headgear.js)."""
+        m = np.stack([self.down(k, 0.5) for k in 'RGB'], -1); return m if self.weave is None else np.concatenate([m, 1 - .6 * self.weave[..., None]], -1)
+
+    def carbon(self, mask, tow=6, depth=.07, gloss=(.16, .30)):
+        """Bare 2x2 twill under clear coat inside mask (atlas array 0..1): every tow is shaded across its width, warp and weft differ in tone and gloss."""
+        self.twill(mask, tow, depth, gloss); n = self.size; y, x = np.mgrid[0:n, 0:n] + 0.5; u, v = x / tow, y / tow; i, j = np.floor(u).astype(int), np.floor(v).astype(int); warp = ((i + j) % 4) < 2; t = np.where(warp, u - i - .5, v - j - .5); f = np.where(warp, ((v + i) % 4) / 2, (((u + j) % 4) - 2) / 2)
+        a = np.where(warp, .55 + .45 * np.sin(np.pi * np.clip(f, 0, 1)), .16 * np.sin(np.pi * np.clip(f, 0, 1))) * (1 - np.abs(2 * t) ** 4 * .8); a = np.round(a * 12) / 12; self.weave = np.maximum(0 if self.weave is None else self.weave, (a * np.clip(mask, 0, 1)).astype(np.float32))
 
     def twill(self, mask, tow, depth=0.09, gloss=(0.20, 0.34), seed=3):
         """Clear-coated 2x2 carbon twill inside mask (atlas array 0..1): tow width in px, relief in mm, gloss of warp and weft. Works on every paint colour."""

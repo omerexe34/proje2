@@ -6,8 +6,8 @@
   $PY tools/blender/gear_head.py pack                   packs what is in the cache and prints the item table
   $PY tools/blender/gear_head.py --only helmet_yaris    writes tmp/gear_head/<item>.glb instead of the kit (--quick: also without AO)
 
-Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, lettering, tileable
-sheets), _base (what all helmets share), _helmets, _helmets2, _keci (the six helmets), _soft (goggles, straps), _face (faces and ears), _glb (writer).
+Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, bolt mark, tileable
+sheets), _base (what all helmets share), _race (yaris, karbon), _helmets, _helmets2 (the other four), _soft (goggles, straps), _face (faces and ears), _glb (writer).
 Built items are cached (environment variable GEAR_CACHE, default: the scratch folder). Deterministic: fixed seeds only.
 """
 import os, pickle, sys, tempfile, time

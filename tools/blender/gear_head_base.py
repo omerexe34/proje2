@@ -280,6 +280,31 @@ class Helm:
         if kind == 'peak': P.poly(ink, np.array([(x - .9 * h, -.5 * h), (x - .15 * h, .62 * h), (x + .18 * h, .1 * h), (x + .34 * h, .3 * h), (x + .75 * h, -.5 * h)]) + [0, c[1]], 255, tf)
         if kind == 'bar': P.poly(ink, np.array([(-w / 2 - .1 * h, -.95 * h), (w / 2 + .1 * h, -.95 * h), (w / 2 + .14 * h, -.75 * h), (-w / 2 - .06 * h, -.75 * h)]) + c, 255, tf)
 
+    # ---- graphics: everything is drawn with points (s, y) of the unrolled shell (B.cyl) or any other view f
+    def zone(self, chan, q, rough=None):
+        """Fills a domain polygon with colour 0 ('-') or 1..3 ('R', 'G', 'B') and covers whatever was painted there before."""
+        for c in 'RGB': self.fill(c, q, None, 255 if c == chan else 0)
+        if rough is not None: self.fill('rough', q, None, int(rough * 255))
+
+    def blade(self, chan, pts, rough=None, f=None):
+        """Sharp panel with straight edges in the view f (default: unrolled shell)."""
+        self.zone(chan, (f or self.B.cyl)(round_poly(pts, 0)), rough)
+
+    def flat(self, chan, px, rough=None):
+        """The same on a flat chart (peaks): px = atlas points."""
+        for c in 'RGB': self.paint.poly(c, px, 255 if c == chan else 0)
+        if rough is not None: self.paint.poly('rough', px, int(rough * 255))
+
+    def speed(self, chan, a, b, n=6, gap=4.0, w=2.2, taper=.25, stagger=.16, f=None, rough=None):
+        """Fading speed lines from the edge a = (p0, p1) along the direction b: they get thinner and shorter towards p1."""
+        p0, p1, d = (np.asarray(t, float) for t in (*a, b)); L = np.linalg.norm(p1 - p0); m = max(2, int(L / gap)) if n is None else n; e = (p1 - p0) / L; g = L / m
+        for i in range(m):
+            t = i / max(1, m - 1); q = p0 + e * g * (i + .5); h = w * (1 - (1 - taper) * t) / 2; l = d * (1 - stagger * (i % 3) - .35 * t); self.blade(chan, [q - e * h, q + l - e * h * .12, q + l + e * h * .12, q + e * h], rough, f)
+
+    def weave(self, tow=6):
+        """Bare carbon wherever the paint shows colour 1."""
+        P = self.paint; P.mm = 2.36 / self.K; M = P.mask()[..., :3]; P.carbon(M[..., 0] * (1 - M[..., 1]) * (1 - M[..., 2]), tow)
+
     # ---- finish
     def ao_chart(self, surf, px, lo, hi, step, occ, rays=56, dist=80.0, box=None, inv=None, lift=0.8):
         """Ambient occlusion of a chart, sampled on the surface itself: px maps domain -> atlas pixels (axis-aligned), stored in self.ao."""

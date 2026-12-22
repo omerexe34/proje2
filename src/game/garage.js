@@ -22,7 +22,7 @@ export const COLORS = [
 // slot: { id, name, file: where the model lives, optional: may be taken off, items: [{ id, name, line, price }] }
 export const SLOTS = [
   { id: 'helmet', name: 'Kask', paint: 'Helmet', items: [
-    { id: 'yaris', name: 'Yarış', line: 'Kapalı, uzun siperlik', price: 0 }, { id: 'enduro', name: 'Enduro', line: 'Çenesi sökülür', price: 150 }, { id: 'hafif', name: 'Hafif', line: 'Bol havalandırma', price: 180 }, { id: 'retro', name: 'Retro', line: 'Doksanlardan', price: 260 }, { id: 'pist', name: 'Park', line: 'Yarım kask', price: 120 }, { id: 'keci', name: 'Keçi', line: 'Boynuzlu, tek üretim', price: 900 } ] },
+    { id: 'yaris', name: 'Yarış', line: 'Kapalı, uzun siperlik', price: 0 }, { id: 'enduro', name: 'Enduro', line: 'Çenesi sökülür', price: 150 }, { id: 'hafif', name: 'Hafif', line: 'Bol havalandırma', price: 180 }, { id: 'retro', name: 'Retro', line: 'Doksanlardan', price: 260 }, { id: 'pist', name: 'Park', line: 'Yarım kask', price: 120 }, { id: 'karbon', name: 'Karbon', line: 'Karbon gövde, dev hava girişi', price: 900 } ] },
   { id: 'goggles', name: 'Gözlük', paint: 'Goggles', optional: true, items: [ { id: 'yaris', name: 'Yarış', line: 'Geniş çerçeve', price: 0 }, { id: 'hafif', name: 'Hafif', line: 'İnce çerçeve', price: 90 }, { id: 'retro', name: 'Retro', line: 'Klasik form', price: 140 }, { id: 'kalkan', name: 'Kalkan', line: 'Tek parça cam', price: 220 } ] },
   { id: 'jersey', name: 'Forma', paint: 'Jersey', items: [ { id: 'a', name: 'Forma', price: 0 } ] }, { id: 'pants', name: 'Pantolon', paint: 'Pants', items: [ { id: 'a', name: 'Pantolon', price: 0 } ] },
   { id: 'gloves', name: 'Eldiven', paint: 'Gloves', items: [ { id: 'a', name: 'Eldiven', price: 0 } ] }, { id: 'shoes', name: 'Ayakkabı', paint: 'Shoes', items: [ { id: 'a', name: 'Ayakkabı', price: 0 } ] },
@@ -35,7 +35,7 @@ export const SLOTS = [
 // The bike: [frame, second, accent, lettering]; the first one is the factory team's
 export const BIKE_PAINT = [
   S('fabrika', 'Takım', '#12a5a8', '#10202b', '#ff5a1f', '#f6f3ea'), S('kirmizi', 'Kırmızı', '#c81e2b', '#15161a', '#d9a441', '#f4f1ea'), S('gece', 'Gece', '#22252b', '#0d0e11', '#c9f227', '#eef0f2'), S('kar', 'Kar', '#eef1f3', '#7fb4dc', '#e8442e', '#12161d'),
-  S('mor', 'Mor', '#5b2ea6', '#1a1030', '#ffb52e', '#fff6e2'), S('kum', 'Kum', '#c9a26b', '#2b2a24', '#d1452b', '#f7efdf'), S('limon', 'Limon', '#f2d21b', '#14171a', '#e8402a', '#14171a'), S('yayla', 'Yayla', '#1f7a4d', '#0f2a22', '#f4c430', '#f4f4f0'),
+  S('mor', 'Mor', '#5b2ea6', '#1a1030', '#ffb52e', '#fff6e2'), S('kum', 'Kum', '#c9a26b', '#2b2a24', '#d1452b', '#f7efdf'), S('limon', 'Limon', '#f2d21b', '#14171a', '#e8402a', '#f4f4f0'), S('yayla', 'Yayla', '#1f7a4d', '#0f2a22', '#f4c430', '#f4f4f0'),
   S('seker', 'Şeker', '#ee5fa0', '#3a1230', '#5cc3e8', '#ffffff'), S('bogaz', 'Boğaz', '#1d62b0', '#0b2440', '#ff8a2a', '#f4f4f0'),
 ];
 // The tabs of the garage; `body`: is the model file with protectors there?

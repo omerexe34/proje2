@@ -1,7 +1,7 @@
 """Goggles, shield glasses and goggle straps. Millimetres, game axes.
 All goggles and straps share one mask atlas (material key GOG) and one lens texture (key LENS)."""
 from gear_head_base import *
-from gear_head_tex import hexdist, noise, goat_polys
+from gear_head_tex import hexdist, noise
 
 A_ = 1024.0
 SW = {c: ((985 + 0.0) / A_, (30 + 50 * c) / A_) for c in range(4)}                                    # solid colour swatches
@@ -175,7 +175,7 @@ def g_kalkan():
 GOG = dict(goggles_yaris=g_yaris, goggles_retro=g_retro, goggles_hafif=g_hafif, glasses_kalkan=g_kalkan)
 
 # ================================================================================================================== straps
-STRAP_Y = dict(helmet_yaris=[(150, 0), (408, 0)], helmet_retro=[(150, 0), (408, 2)], helmet_hafif=[(150, 0), (280, 3), (408, 4)], helmet_keci=[(150, 0), (408, 0)],
+STRAP_Y = dict(helmet_yaris=[(150, 0), (408, 0)], helmet_retro=[(150, 0), (408, 2)], helmet_hafif=[(150, 0), (280, 3), (408, 4)], helmet_karbon=[(150, 0), (408, 0)],
                helmet_enduro=[(150, 3), (175, 9), (200, 15), (250, 21), (310, 17), (408, 6)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
 
 
@@ -221,23 +221,23 @@ def paint_goggles():
     f = lambda p: np.stack([ARMS['goggles_yaris'][0] + np.asarray(p, float)[:, 0] * 2.6, ARMS['goggles_yaris'][1] - np.asarray(p, float)[:, 1] * 2.6], 1); y('G', f([(11.5, -9), (20, -20.8), (20, 20.8), (11.5, 9)])); y('G', f([(27.6, -27), (46, -27), (46, 27), (27.6, 27)]), 0)
     f = lambda p: np.stack([ARMS['goggles_hafif'][0] + np.asarray(p, float)[:, 0] * 2.6, ARMS['goggles_hafif'][1] - np.asarray(p, float)[:, 1] * 2.6], 1); y('G', f([(-3, -27), (9, -27), (9, 27), (-3, 27)]))
     T = TEMPLE                                             # temples: one row per side so that the print reads forwards on both
-    for dy, x0, x1 in ((0, 268, 330), (40, 54, 116)): P.text('B', 'KEÇİ', (0, 0), 11.5, tf=lambda p, dy=dy: np.stack([T[0] + 192 + p[:, 0], T[1] + dy - p[:, 1]], 1), stretch=1.4); y('G', [(T[0] + x0, T[1] + dy - 19), (T[0] + x1, T[1] + dy - 19), (T[0] + x1, T[1] + dy + 19), (T[0] + x0, T[1] + dy + 19)])
+    for dy, sg in ((0, 1), (40, -1)):
+        for u, w_ in ((20, 46), (78, 16), (104, 9), (122, 5)): y('G', [(T[0] + 192 + sg * (x + k_), T[1] + dy + v) for x, k_, v in ((u, 0, 19), (u + w_, 0, 19), (u + w_, 9, -19), (u, 9, -19))])
     y('R', [(T[0] - 20, T[1] + 62), (T[0] + 330, T[1] + 62), (T[0] + 330, T[1] + 90), (T[0] - 20, T[1] + 90)]); y('G', [(T[0] - 20, T[1] + 62), (T[0] + 42, T[1] + 62), (T[0] + 42, T[1] + 90), (T[0] - 20, T[1] + 90)])
     rng = np.arange(-330, 331, 1.0)
     for side, sg in (('R', 1), ('L', -1)):                 # the design is drawn in unrolled coordinates X (seen from outside, 0 = back centre, + = right side of the head)
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
         box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -22, 22), 200, tf)
-        P.poly('R', box(x0, x1, 13.5, 22), 255, tf); P.poly('R', box(x0, x1, -22, -13.5), 255, tf); P.poly('G', box(x0, x1, 12, 13.5), 255, tf); P.poly('G', box(x0, x1, -13.5, -12), 255, tf)
-        for X in (118, -118): (P.text('B', 'KEÇİ', (X, 0), 14.5, tf=tf, stretch=1.25), P.text('rough', 'KEÇİ', (X, 0), 14.5, tf=tf, stretch=1.25, val=70)) if ok(X) else None
-        P.mark('B', (0, 0), 10.5, 0, tf); P.mark('rough', (0, 0), 10.5, 0, tf, under=200)
-        for X in np.arange(24, 80, 5.4):                   # silicone grip print: chevrons that point forwards
-            for s2 in (1, -1):
-                q = np.array([(0, 9), (2.6, 9), (6.2, 0), (2.6, -9), (0, -9), (3.6, 0)]) * [s2, 1] + [X * s2, 0]
-                if ok(X * s2): P.poly('G', q, 255, tf); P.poly('rough', q, 80, tf)
-        for X in np.arange(172, 330, 5.4):
-            for s2 in (1, -1):
-                k = 9 * np.clip((330 - X) / 120, .25, 1); q = np.array([(0, k), (2.6, k), (2.6 + 3.6 * k / 9, 0), (2.6, -k), (0, -k), (3.6 * k / 9, 0)]) * [s2, 1] + [X * s2, 0]
-                if ok(X * s2): P.poly('G', q, 255, tf); P.poly('rough', q, 80, tf)
+        for s2 in (1, -1):                                 # front halves in the second colour, three slashes that lead into them, a long tapering blade towards the frame
+            if not ok(60 * s2): continue
+            sl = lambda a_, b_, v0=-23, v1=23, k_=.62, s2=s2: np.array([(a_ + k_ * v0, v0), (b_ + k_ * v0, v0), (b_ + k_ * v1, v1), (a_ + k_ * v1, v1)]) * [s2, 1]; pl = lambda pts, s2=s2: np.array(pts, float) * [s2, 1]
+            P.poly('R', sl(104, 400), 255, tf); [P.poly('G', sl(u, u + w_), 255, tf) for u, w_ in ((86, 11), (70, 7.5), (58, 4.5), (49, 2.4))]; P.poly('B', sl(107.5, 109.7), 255, tf)
+            P.poly('G', pl([(132, 11), (340, 2.4), (340, -2.4), (146, -4)]), 255, tf); P.poly('B', pl([(154, -8.5), (330, -5.6), (330, -7), (150, -13)]), 255, tf); P.poly('rough', pl([(132, 11), (340, 2.4), (340, -2.4), (146, -4)]), 80, tf)
+        P.poly('R', box(x0, x1, 19.6, 23), 255, tf); P.poly('R', box(x0, x1, -23, -19.6), 255, tf)
+        for X in np.arange(-34, 35, 3.4):                  # silicone grip dots around the mark
+            for Y in np.arange(-13.6, 14, 3.4):
+                if 11 < abs(X) < 40 - .6 * abs(Y) and ok(X): c_ = tf(np.array([[X, Y]]))[0]; P.poly('G', c_ + 1.7 * np.array([(math.cos(t), math.sin(t)) for t in np.linspace(0, 6.283, 9)[:-1]]), 255); P.poly('rough', c_ + 1.7 * np.array([(math.cos(t), math.sin(t)) for t in np.linspace(0, 6.283, 9)[:-1]]), 70)
+        P.mark('B', (0, 0), 11.5, 0, tf); P.mark('rough', (0, 0), 11.5, 0, tf, under=200)
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)
     P.h[20:264, 324:560] = (0.42 * w * np.sin(s[i] * 2 * math.pi / 6.4)).reshape(244, 236)
@@ -252,7 +252,7 @@ def lens_sheet(k=2):
     for (nm, y0), cols in zip(LENS_Y.items(), (('ffa22e', 'f2503a', 'b8389a', '5440c4'), ('ffe09a', 'ecae3e', 'b8702a', '70421f'), ('a4f4e4', '3fc4dc', '2f86d8', '3a4cb4'), ('dcf46a', '58d07a', '1f9a94', '1c5a98'))):
         s = slice(y0 * k, (y0 + 250) * k); Y, X = yy[s] / k - y0, xx[s] / k - 256; t = np.clip((Y - 18) / 185 + 0.09 * np.cos(X / 256 * math.pi * 1.2) - 0.05, 0, 1) * 3; i = np.clip(t.astype(int), 0, 2); f = (t - i)[..., None]; c = np.array([hexc(x) for x in cols]); im[s] = c[i] * (1 - f) + c[np.minimum(i + 1, 3)] * f
         q = np.stack([np.abs(X).ravel() / 2.3, (110 - Y).ravel() / 2.3], 1); L = LINE[nm]; yt, yb = L[0, 1], L[-1, 1]; d = poly_dist(L, q, False); d = np.where(inside(np.vstack([L, [(-9, yb), (-9, yt)]]), q), d, 0) - INSET[nm]; d = d.reshape(Y.shape); D[s] = .16 + .84 * sstep(.6, 7.5, d) if INSET[nm] else .75 + .25 * sstep(0, 3, d); E[s] = np.exp(-((d - 2.4) / .55) ** 2) * .22 * (INSET[nm] > 0)
-        x, y = {'goggles_yaris': (-74, -27), 'goggles_retro': (-57, -18.5), 'goggles_hafif': (-72, -25), 'glasses_kalkan': (-76, 13)}[nm]; P.text('B', 'KEÇİ', (x, y), 5.0, 0 if nm != 'glasses_kalkan' else 3, lambda p, y0=y0: np.stack([256 + p[:, 0] * 2.3, y0 + 110 - p[:, 1] * 2.3], 1) * k)
+        x, y = {'goggles_yaris': (-74, -26), 'goggles_retro': (-57, -17.5), 'goggles_hafif': (-72, -24), 'glasses_kalkan': (-78, 13)}[nm]; P.mark('B', (x, y), 3.6, 0, lambda p, y0=y0: np.stack([256 + p[:, 0] * 2.3, y0 + 110 - p[:, 1] * 2.3], 1) * k)
     b = np.asarray(P.ch['B'].resize((1024 * k, 1024 * k), 1), float)[:, :W, None] / 255; im = im * D[..., None] + 14 * (1 - D[..., None]) + 255 * E[..., None]; return np.clip(im * (1 - 0.85 * b) + 245 * 0.85 * b, 0, 255) / 255
 
 

@@ -13,7 +13,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 // Takes over a stored game. A value of the wrong kind is left out, so that a damaged save can never stop the game from starting.
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Object.keys(b)) { const v = b[k]; if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) continue; if (k in a && kind(a[k]) !== kind(v)) continue; if (kind(v) === 'object' && kind(a[k]) === 'object') merge(a[k], v); else a[k] = v; } return a; };
-const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; return d; };
+const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
   constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) sound(merge(this.d, JSON.parse(s))); } catch { this.d = clone(DEFAULTS); /* damaged */ } }
