@@ -1,5 +1,6 @@
 import { TrackBuilder } from '../track.js';
 import { kickerLine } from '../kicker.js';
+import { wall } from './sides.js';
 
 // Uludağ: the mountain. From the high pasture through the fir forest down to the edge of the valley. Earth and timber instead of stone:
 // dirt jumps, a fallen giant fir, the flat roof of a barn, a log bridge over the stream and granite slabs below the cable car.
@@ -17,7 +18,7 @@ export default function uludag() {
     b.jump({ angle: 26, up: 5.2, gap: 8, drop: 1.8, table: true, land: -24, down: 15, out: -10, title: 'İlk Takla', points: 400 }).hintAir('flipB').gearArc(5, { v: 13 }).go(14, -11); });
   // the fallen giant: over the root plate onto the trunk, along it, down its thin end
   zone('devrik', () => { b.checkpoint().go(8, -9).boost(4, 13).go(4, -3).ledge(1.5).block('log_ride', { up: 1.5, top: [[0, 0], [12, 0]] }); b.gearLine(5, { from: -9.5, step: 1.8, h: 1.0 });
-    b.edge({ y: b.roof.y1, h: 2.5, gap: 5, title: 'Dev Göknar', points: 500 }).go(3, -12).go(15, -17).go(10, -9); });
+    b.edge({ y: b.roof.y1, h: 2.5, gap: 5, title: 'Dev Göknar', points: 500 }).go(3, -12).go(15, -16).go(11, -13); wall(b, 10); });
   // glade with the bee hives: ramp up onto the barn
   zone('kovan', () => { b.natural(14, -8, { amp: 0.2 }).smashable('hay', -7, 0, 3, 1.2, 1.4).gearLine(5, { from: -9, step: 1.8, z: -1.0 }).go(8, -10).go(5, -6).kicker('kicker_log_l', { top: K.big, title: 'Ahır Transferi', points: 900 }).gearArc(5, { v: 11 }).go(3.4, -4).land({ dx: 1.5, y: b.y + 2.5 }).block('barn_roof', { top: [[0, 0], [9.4, 0]], up: 2.5 });
     b.gearLine(4, { from: -7.5, step: 1.7, h: 1.0 }).edge({ y: b.roof.y1, h: 3.6, gap: 6.5, title: 'Ahırdan İniş', points: 500 }).go(4, -12).go(17, -17).go(12, -7).checkpoint(); });
