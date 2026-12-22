@@ -45,6 +45,13 @@ jobs:
           sleep 90; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iphone.png"
           # a small copy in the log, so that it can be seen without downloading anything
           sips -Z 900 -s format jpeg -s formatOptions 60 "$RUNNER_TEMP/iphone.png" --out "$RUNNER_TEMP/small.jpg" >/dev/null && echo "PICTURE $(base64 -i "$RUNNER_TEMP/small.jpg" | tr -d '\n')"
+          # The simulator draws without a graphics chip and can mix two frames in one picture. The second picture is of a
+          # still image (only this test copy stops after 60 s): if it is torn as well, the game itself is at fault.
+          printf 'setTimeout(function(){var g=window.__game;if(g){g.stage.auto=false;g.frame=function(){};}},60000);' > "$APP/public/js/still.js"
+          sed -i '' 's#</body>#<script src="./js/still.js"></script></body>#' "$APP/public/index.html"; grep -c still.js "$APP/public/index.html"
+          B=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl terminate "$ID" "$B"; xcrun simctl install "$ID" "$APP"; xcrun simctl launch "$ID" "$B"; sleep 95
+          xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/still.png" && sips -Z 900 -s format jpeg -s formatOptions 60 "$RUNNER_TEMP/still.png" --out "$RUNNER_TEMP/still.jpg" >/dev/null && echo "STILL $(base64 -i "$RUNNER_TEMP/still.jpg" | tr -d '\n')"
           xcrun simctl spawn "$ID" log show --last 3m --style compact --predicate 'process == "App" AND (messageType == error OR subsystem CONTAINS "capacitor" OR eventMessage CONTAINS "⚡")' 2>/dev/null | tail -40 || true
         continue-on-error: true
       - uses: actions/upload-artifact@v7
