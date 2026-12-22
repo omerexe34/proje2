@@ -22,6 +22,7 @@ export default {
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => on(q) || free.some(([a, b]) => q > a && q < b);
     const small = any('cafe_set', 'bench_iron', 'scooter', 'bicycle_city', 'letter_box', 'hydrant', 'chestnut_cart', 'simit_cart', 'notice_board', 'trash_bags', 'cat_house', 'book_boxes', 'moped_crate', 'flower_stand', 'bicycle_old'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.6 + r() * 4) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
+    w.parked(['car_taxi', 'car_city', 'moped_crate', 'car_saloon'], { step: 32, busy }); w.across(['bulbs_cross', 'garland_cross', 'laundry_cross'], { step: 34, busy });
     w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => (on(q, 1) ? null : { z: -4.95, dy: 0.13 }));
     w.every(T.x0 + 11.5, T.finishX + 40, 13, 'lamp_double', (q) => (on(q, 1) || free.some(([a, b]) => q > a + 5 && q < b - 3) ? null : { z: 1.95, y: w.H(q, 0), order: 1 }));
     for (let q = T.x0 + 22; q < T.finishX; q += 30 + r() * 18) if (!on(q, 9)) w.put('string_lights', { x: q, z: -3.6, dy: 4.2 });

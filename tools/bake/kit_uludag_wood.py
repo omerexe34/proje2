@@ -16,7 +16,7 @@ from shape import B
 class T:
     """Materials shared by the timber things."""
     def __init__(s):
-        s.bark = bark_mat(); s.end = rings(); s.pole = peeled(); s.beam = P.timber('mt_beam', '#9a744c', .35, 21); s.dark = P.timber('mt_dark', '#6f4f33', .4, 22); s.board = P.timber('mt_board', '#a8835a', .5, 23); s.rope = P.plain('mt_rope', '#d6c8a4', .9, .1, grain=.5); s.iron = P.shine('mt_iron', '#4a4c4e', .42, 3., .6, rust=.4); s.earth = earth('mt_earth', 3); s.rock = granite('mt_rock', moss=.7, seed=12, soil=.2); s.grass = S.leaf('blades', '#4f8030', '#b0d060', soft=.5)
+        s.bark = bark_mat(); s.end = rings(); s.pole = peeled(); s.beam = P.timber('mt_beam', '#9a744c', .35, 21); s.dark = P.timber('mt_dark', '#6f4f33', .4, 22); s.board = P.timber('mt_board', '#a8835a', .5, 23); s.rope = P.plain('mt_rope', '#d6c8a4', .9, .1, grain=.5); s.iron = P.shine('mt_iron', '#4a4c4e', .42, 3., .6, rust=.4); s.earth = earth('mt_earth', 3); s.rock = granite('mt_rock', moss=.7, seed=12, soil=.2); s.grass = S.leaf('blades', '#4a7030', '#98b050', soft=.5)
 
 
 def peeled(name='mt_pole', c='#b08a60', d='#7d5b3c'):
@@ -42,6 +42,7 @@ def tubes(b, p, q, r0, r1, m, en=None, n=8, k=1, bend=0.0, caps=(True, True)):
 
 def splits(b, line, mat, en, hw=1.2, w=.165, jit=.05, gap=.007):
     """Deck of split logs: flat side up, exactly on the riding line, round side down."""
+    un = P.plain('mt_under', '#3d2e22', .9, .1); u = [(x, z - .062) for x, z in line]; [b.quad((x0, -hw + .02, z0), (x1, -hw + .02, z1), (x1, hw - .02, z1), (x0, hw - .02, z0), un) for (x0, z0), (x1, z1) in zip(u[:-1], u[1:])]
     for (x0, z0), (x1, z1) in zip(line[:-1], line[1:]):
         L = math.hypot(x1 - x0, z1 - z0); n = max(1, round(L / w)); M4, _ = P.frame((x0, 0, z0), (x1, 0, z1))
         with b.at(m=M4):
@@ -117,7 +118,7 @@ def hewn(name='hewn', L=12.0, hw=.6):
     A, D = C('#c49a66'), C('#8a623c')
 
     def f(q):
-        w = q.fbm((.5, 1.6, 1), 3, .6, 1) - .5; g = fbm(np.column_stack([q.x * .55, (q.y + w * .25) * 17, q.x * 0]).astype(np.float32), 1, 4, .62, 2); fi = fbm(np.column_stack([q.x * 4, q.y * 150, q.x * 0]).astype(np.float32), 1, 2, .5, 3); sx = (q.x + q.y * .28 + w * .5) / .21; sc_ = np.abs((sx % 1) - .5) * 2; k = np.floor(sx); from noise import rand; r = rand(k, np.floor((q.y + w * .3) / .42), seed=4); crk = step(np.abs(q.y - .10 * np.sin(q.x * 1.3) - .05 * w - .05), .012, .003) * step(q.fbm((1.1, 1, 1), 3, .6, 5), .38, .5) + step(np.abs(q.y + .30 - .06 * np.sin(q.x * 2.1 + 1)), .008, .002) * step(q.fbm((.9, 1, 1), 3, .6, 6), .5, .6); c = mix(D, A, np.clip(g * 1.25 - .05, 0, 1)); c = sc(c, (.84 + .26 * fi) * (.88 + .22 * r) * (.90 + .14 * step(sc_, .1, .9))); kn = step(np.hypot((q.x % 1.7) - .8, q.y - .32 * np.sin(np.floor(q.x / 1.7) * 2.3)), .085, .04); c = mix(c, C('#5a3a22'), kn * .75); c = mix(c, C('#a59b8a') * .95, step(q.fbm(1.2, 4, .6, 7), .42, .72) * .42); tr = step(np.abs(q.y - .03 * np.sin(q.x)), .30, .10); c = mix(c, C('#dcc096') * (.8), tr * .28); c = mix(c, C('#4a3626'), np.clip(crk, 0, 1) * .85); e = step(np.abs(q.y) + (q.fbm(3, 5, .62, 8) - .5) * .5, hw - .14, hw + .02); c = mix(c, sc(np.broadcast_to(C('#6f9038'), (q.n, 3)), .55 + .8 * q.fbm(22, 3, .6, 9)), e * .8); d = np.zeros(q.n, np.float32)
+        w = q.fbm((.5, 1.6, 1), 3, .6, 1) - .5; g = fbm(np.column_stack([q.x * .55, (q.y + w * .25) * 17, q.x * 0]).astype(np.float32), 1, 4, .62, 2); fi = fbm(np.column_stack([q.x * 4, q.y * 150, q.x * 0]).astype(np.float32), 1, 2, .5, 3); sx = (q.x + q.y * .28 + w * .5) / .21; sc_ = np.abs((sx % 1) - .5) * 2; k = np.floor(sx); from noise import rand; r = rand(k, np.floor((q.y + w * .3) / .42), seed=4); crk = step(np.abs(q.y - .10 * np.sin(q.x * 1.3) - .05 * w - .05), .012, .003) * step(q.fbm((1.1, 1, 1), 3, .6, 5), .38, .5) + step(np.abs(q.y + .30 - .06 * np.sin(q.x * 2.1 + 1)), .008, .002) * step(q.fbm((.9, 1, 1), 3, .6, 6), .5, .6); c = mix(D, A, np.clip(g * 1.25 - .05, 0, 1)); c = sc(c, (.84 + .26 * fi) * (.88 + .22 * r) * (.90 + .14 * step(sc_, .1, .9))); kn = step(np.hypot((q.x % 1.7) - .8, q.y - .32 * np.sin(np.floor(q.x / 1.7) * 2.3)), .085, .04); c = mix(c, C('#5a3a22'), kn * .75); c = mix(c, C('#a59b8a') * .95, step(q.fbm(1.2, 4, .6, 7), .42, .72) * .42); tr = step(np.abs(q.y - .03 * np.sin(q.x)), .30, .10); c = mix(c, C('#dcc096') * (.8), tr * .28); c = mix(c, C('#4a3626'), np.clip(crk, 0, 1) * .85); e = step(np.abs(q.y) + (q.fbm(3, 5, .62, 8) - .5) * .5, hw - .14, hw + .02); c = mix(c, sc(np.broadcast_to(C('#647f36'), (q.n, 3)), .55 + .8 * q.fbm(22, 3, .6, 9)), e * .8); d = np.zeros(q.n, np.float32)
         d = np.maximum(d, tyres(q, 0, L)); c = mix(c, C('#4b3a2a'), d * .45); return dict(c=c, h=.006 * g - .012 * np.clip(crk, 0, 1) + .006 * sc_ ** 2 + .001 * fi + .008 * e, paint=0., rough=.82)
     return Mat(name, f, avg=A * .8, rough=.82, spec=.15)
 
@@ -134,7 +135,7 @@ def log_ride():
         for k in range(n): b.face((rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]), t.bark, None, .4, True, sid)
         x0, x1 = rows[i], rows[i + 1]; b.quad((L * i / m, x0[0][1], 0), (L * (i + 1) / m, x1[0][1], 0), (L * (i + 1) / m, x1[n][1], 0), (L * i / m, x0[n][1], 0), hz, .5)
     e = [(L, p[1], p[2]) for p in rows[m]]; c = np.array([L, 0, -.6]); b.face([(p[0], p[1], p[2]) for p in e][::-1], t.end, [(p[1], p[2] + .6) for p in e][::-1], .5, True); del c
-    e = rows[0]; plate = earth('rootplate', 6, .0, '#6b4c33'); b.face(e, plate, None, .5, True)                        # root plate: a rough disc of earth with roots, open above the riding line
+    e = rows[0]; plate = earth('rootplate', 6, .0, '#5d4a38'); b.face(e, plate, None, .5, True)                        # root plate: a rough disc of earth with roots, open above the riding line
     r = b.r; rim = []
     for k in range(20): a = math.radians(38 + (360 - 76) * k / 19); q = 1.25 + .16 * math.sin(k * 2.2) + .1 * math.sin(k * 5.1); rim.append((.06 + .10 * math.sin(k * 1.7), -math.sin(a) * q, min(-.05 if abs(math.sin(a) * q) < .85 else .45, -.60 + math.cos(a) * q)))
     s2 = b._sid(); back = [(.40, y * .72, -.6 + (z + .6) * .72) for x, y, z in rim]
@@ -157,7 +158,7 @@ def sod(name='sod', half=1.2):
     base = P.timber(name + '_wood', '#a08058', .6, 31)
 
     def f(q):
-        r = base.f(q); n = q.fbm(5.5, 5, .62, 1); w = q.fbm(1.1, 4, .6, 2); fi = q.fbm((60, 60, 20), 3, .6, 3); fl = q.fbm(34, 2, .5, 4); d = np.abs(q.y) - (.95 + (n - .5) * .9 + (w - .5) * .5); k = step(d, -.08, .06); g = mix(mix(C('#4c7a28'), C('#92b648'), fi), C('#b9b45c'), step(w, .5, .75) * .4); g = sc(g, .62 + .75 * n); g = np.where((fl > .80)[:, None] & (n > .45)[:, None], C('#f4d84a'), g); tr = step(np.abs(q.y), .55, .2); c = mix(sc(r['c'], 1 + .15 * tr), g, k); ty = tyres(q, 0, 9.4); c = mix(c, C('#4b3a2a'), ty * .4 * (1 - k)); return dict(c=c, h=r['h'] * (1 - k) + k * (.012 + .018 * fi), paint=0., rough=.9)
+        r = base.f(q); n = q.fbm(5.5, 5, .62, 1); w = q.fbm(1.1, 4, .6, 2); fi = q.fbm((60, 60, 20), 3, .6, 3); fl = q.fbm(34, 2, .5, 4); d = np.abs(q.y) - (.95 + (n - .5) * .9 + (w - .5) * .5); k = step(d, -.08, .06); g = mix(mix(C('#47692a'), C('#84a046'), fi), C('#a9a458'), step(w, .5, .75) * .4); g = sc(g, .62 + .75 * n); g = np.where((fl > .80)[:, None] & (n > .45)[:, None], C('#f4d84a'), g); tr = step(np.abs(q.y), .55, .2); c = mix(sc(r['c'], 1 + .15 * tr), g, k); ty = tyres(q, 0, 9.4); c = mix(c, C('#4b3a2a'), ty * .4 * (1 - k)); return dict(c=c, h=r['h'] * (1 - k) + k * (.012 + .018 * fi), paint=0., rough=.9)
     return Mat(name, f, avg='#7a8a4a', rough=.9, spec=.1)
 
 
@@ -167,7 +168,7 @@ def barn_roof():
     nx = 16                                                                       # riding surface: strips, exactly level
     for i in range(nx): a, e = L * i / nx, L * (i + 1) / nx; b.face(((a, y0 - .22, 0), (e, y0 - .22, 0), (e, y1 + .22, 0), (a, y1 + .22, 0)), so, ((a, 0), (e, 0), (e, 5.6), (a, 5.6)), .5)
     gb = P.timber('barnedge', '#7a583a', .55, 44); rbox(b, -.05, L + .05, y0 - .27, y0 - .20, -.26, .035, gb, .012); rbox(b, -.05, L + .05, y1 + .20, y1 + .27, -.26, .035, gb, .012); rbox(b, -.09, -.0, y0 - .27, y1 + .27, -.26, -.004, gb, .012, '', 'y'); rbox(b, L, L + .09, y0 - .27, y1 + .27, -.26, -.004, gb, .012, '', 'y')
-    fr = S.leaf('blades', '#4f8030', '#b0d060', soft=.5); blades(b, fr, [(0, y0 - .16, 0), (L, y0 - .16, 0)], 230, .24, 3); blades(b, fr, [(0, y1 + .12, 0), (L, y1 + .12, 0)], 130, .24, 4, (0, .3, 0))
+    fr = S.leaf('blades', '#4a7030', '#98b050', soft=.5); blades(b, fr, [(0, y0 - .16, 0), (L, y0 - .16, 0)], 230, .24, 3); blades(b, fr, [(0, y1 + .12, 0), (L, y1 + .12, 0)], 130, .24, 4, (0, .3, 0))
     zt = -.30; zm = -1.45                                                       # walls: stone foot, log beam, boards
     for i in range(int((y1 - y0) / .62) + 1): y = y0 + .18 + i * .62; tubes(b, (-.30, y, -.36), (.4, y, -.36), .085, .085, t.pole, t.end, 9, caps=(True, False))
     for i in range(int(L / .72) + 1): x = .22 + i * .72; x < L and tubes(b, (x, y0 - .24, -.36), (x, y0 + .3, -.36), .08, .08, t.pole, t.end, 8, caps=(True, False))
@@ -245,9 +246,11 @@ def signboard(name, text, w, h, fg=CREAM, bg=None, icon='mountain', sub=None, ch
         for x0 in (m * 2, W - m * 2 - s * 3):
             for i in range(3):
                 for j in range(4): d.rectangle([x0 + i * s, H * .12 + j * s, x0 + (i + 1) * s, H * .12 + (j + 1) * s], fill=CREAM if (i + j) % 2 else INK)
-    n = P.width(text, H * .70, 'BarlowCondensed-700i', 6) if hasattr(P, 'width') else W * .5; s = H * .58 if icon else 0; n = min(n, W * (.56 if checker else .70)); x = (W - n - s * 1.2) / 2
+    n = P.width(text, H * .70, 'BarlowCondensed-700i', 6) if hasattr(P, 'width') else W * .5; s = H * .58 if icon else 0; n = min(n, W * (.56 if checker else .42)); x = (W - n - s * 1.2) / 2
     if icon: glyph(im, icon, (int(x), int(H * .20), int(x + s), int(H * .78)), fg)
     write(im, text, (x + s * 1.2 + n / 2, H * (.50 if not sub else .41)), int(H * (.72 if not sub else .56)), fg, 'BarlowCondensed-700i', spacing=6, max_width=n)
+    if icon and not checker:
+        for q, tx in ((.135, 'DİK İNİŞ'), (.865, 'ULUDAĞ')): write(im, tx, (W * q, H * .50), int(H * .34), GOLD, 'BarlowCondensed-600', spacing=6, max_width=W * .20)
     if sub: write(im, sub, (W / 2, H * .82), int(H * .17), GOLD, 'BarlowCondensed-600', spacing=8, max_width=W * .6)
     return im
 

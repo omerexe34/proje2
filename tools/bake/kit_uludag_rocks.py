@@ -10,26 +10,26 @@ TAU = 2 * math.pi
 
 
 # ---------------------------------------------------------------------------------------------------- materials
-def granite(name='granite', moss=.5, seed=0, c=('#8f9290', '#a9aaa4', '#c0beb4'), soil=.6, wet=0.0, path=None, tint=0.0):
+def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0):
     """Weathered grey granite: speckled, cracked, with pale and ochre lichen; moss on everything that looks up; earth stains near the ground.
     path: function (q) → 0..1 where tyres have polished the stone and kept the moss away."""
     A, B2, D = (C(x) for x in c)
 
     def f(q):
         s = seed * 17 + 3; w = np.stack([q.fbm(1.3, 3, .6, s + k) for k in (1, 2, 3)], 1) - .5; X = q.P + w * .55; big = q.fbm(.8, 4, .6, s + 4); mid = q.fbm(3.4, 5, .62, s + 5); fine = q.fbm(17, 4, .62, s + 6); _, e0, r0, _ = cells(X * (1, 1, 1.5), .95, .95, s + 7); _, e1, r1, _ = cells(X * (1, 1, 1.3) + 5, .36, .95, s + 8); gr = q.fbm(75, 2, .6, s + 9)
-        cr = np.maximum(step(e0, .020, .004), .55 * step(e1, .010, .002) * step(big, .48, .62)); c = mix(mix(A, B2, step(mid * .6 + r0 * .4, .25, .7)), D, step(big, .5, .8) * .7); c = sc(c, (.70 + .46 * mid) * (.80 + .40 * fine) * (.86 + .28 * gr) * (.90 + .2 * r1)); c = mix(c, C('#b08f6c'), step(q.fbm(1.9, 5, .6, s + 10), .58, .78) * .38)
-        li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .64, .70); c = mix(c, C('#d6d9c4'), li * .62); oc = step(q.fbm(7.5, 6, .66, s + 12), .70, .75); c = mix(c, C('#c79a3e'), oc * .6); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
-        up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + .46 * up + .10 * q.ao + .16 * cr, .97 - .30 * moss, 1.04 - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C('#4e7228'), C('#98b04a'), step(q.fbm(9, 4, .6, s + 15), .3, .75)); c = mix(c, sc(mc, .55 + .8 * fine), ms); c = mix(c, sc(np.broadcast_to(C('#b8b3a6'), (q.n, 3)), .62 + .55 * fine), pt * .55)
+        cr = np.maximum(step(e0, .014, .003) * step(mid, .40, .60), .40 * step(e1, .008, .002) * step(big, .52, .66)) * crack; c = mix(mix(A, B2, step(mid * .6 + r0 * .4, .25, .7)), D, step(big, .5, .8) * .7); c = sc(c, (.70 + .46 * mid) * (.80 + .40 * fine) * (.86 + .28 * gr) * (.90 + .2 * r1)); c = mix(c, C('#b08f6c'), step(q.fbm(1.9, 5, .6, s + 10), .58, .78) * .38)
+        li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .67, .74); c = mix(c, C('#c3c7b2'), li * .55); oc = step(q.fbm(7.5, 6, .66, s + 12), .72, .77); c = mix(c, C('#b58c3c'), oc * .5); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
+        up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + .46 * up + .10 * q.ao + .16 * cr, .97 - .30 * moss, 1.04 - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C('#3f5a22'), C('#7d9040'), step(q.fbm(9, 4, .6, s + 15), .3, .75)); c = mix(c, sc(mc, .55 + .8 * fine), ms); c = mix(c, sc(np.broadcast_to(C('#a39e90'), (q.n, 3)), .62 + .55 * fine), pt * .55)
         lo = step(q.z + (mid - .5) * .5, .42, .02) * soil * (1 - .5 * ms); c = mix(c, sc(np.broadcast_to(C('#6e553a'), (q.n, 3)), .6 + .8 * fine), lo * .8); c = mix(c, c * 1.35 + .01, q.edge * .45 * (1 - ms)); c = sc(c, 1 - .55 * step(q.ao, .1, .9)); h = .055 * mid + .016 * fine + .02 * r1 * step(e1, 0, .05) - .030 * cr + .012 * ms * (.5 + fine) + .002 * gr; return dict(c=c, h=h * (1 - .6 * pt), paint=tint, rough=.9)
     return Mat(name, f, avg=(A + B2) * .45, rough=.9, spec=.2)
 
 
-def earth(name='earth', seed=0, grass=1.0, c='#7d5c3c', gz=.55):
+def earth(name='earth', seed=0, grass=1.0, c='#6a543e', gz=.55):
     """Earth bank: soil with small stones and roots, green above."""
     A = C(c)
 
     def f(q):
-        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .62); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#8d8a82'), C('#c0b7a4'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C('#4d7a2a'), C('#a2c055'), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
+        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .62); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#8d8a82'), C('#c0b7a4'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C('#456826'), C('#8aa048'), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
     return Mat(name, f, avg=A * .8, rough=.95, spec=.05)
 
 
@@ -56,7 +56,7 @@ def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, f
     Faces below z = low (metres) are left out."""
     r = np.random.default_rng(seed); D, F = ico(sub); N = r.normal(0, 1, (planes, 3)); N /= np.linalg.norm(N, axis=1, keepdims=True); h = r.uniform(.66, .96, planes)
     if flat: N = np.concatenate([N, [np.array(n) / np.linalg.norm(n) for n, _ in flat]]); h = np.concatenate([h, [q for _, q in flat]])
-    c = D @ N.T; t = np.where(c > .08, h / np.maximum(c, .08), 9.0); t = np.minimum(t, 1.12); k = 26.0; R = -np.log(np.exp(-k * t).sum(1) + math.exp(-k * 1.10)) / k; P = D * R[:, None]; q = fbm((P * 1.7 + seed).astype(np.float32), 1, 4, .55, seed) - .5; P = P * (1 + rough * 2.0 * q[:, None]); a = math.radians(rot); P = P * (rx, ry, rz); P = np.column_stack([P[:, 0] * math.cos(a) - P[:, 1] * math.sin(a) + x, P[:, 0] * math.sin(a) + P[:, 1] * math.cos(a) + y, P[:, 2] + z]); sid = b._sid(); rn = float(r.random())
+    c = D @ N.T; t = np.where(c > .08, h / np.maximum(c, .08), 9.0); t = np.minimum(t, 1.12); k = 60.0; R = -np.log(np.exp(-k * t).sum(1) + math.exp(-k * 1.10)) / k; P = D * R[:, None]; q = fbm((P * 1.7 + seed).astype(np.float32), 1, 4, .55, seed) - .5; P = P * (1 + rough * 2.0 * q[:, None]); a = math.radians(rot); P = P * (rx, ry, rz); P = np.column_stack([P[:, 0] * math.cos(a) - P[:, 1] * math.sin(a) + x, P[:, 0] * math.sin(a) + P[:, 1] * math.cos(a) + y, P[:, 2] + z]); sid = b._sid(); rn = float(r.random())
     for f in F:
         if P[f, 2].max() < low: continue
         b.face([P[i] for i in f], mat, None, rn, False, sid)
@@ -65,7 +65,7 @@ def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, f
 
 # ==================================================================================================== models
 def rock(name, seed, r3, planes=15, sub=3, moss=.45, n=1):
-    b = B(name, seed); m = granite('granite', moss=moss); rx, ry, rz = r3; rockform(b, 0, 0, rz * .52, rx, ry, rz, m, seed, sub, planes, .10, rot=seed * 40, low=-.35)
+    b = B(name, seed); m = granite('granite', moss=moss); rx, ry, rz = r3; rockform(b, 0, 0, rz * .34, rx, ry, rz * 1.15, m, seed, sub, planes, .10, rot=seed * 40, low=-.35)
     for i in range(n): a = b.r.uniform(0, TAU); q = b.r.uniform(.22, .38) * min(rx, ry); rockform(b, math.cos(a) * rx * .95, math.sin(a) * ry * .95, q * .3, q, q * .8, q * .7, m, seed + 7 * i + 1, 1, 9, .12, low=-.3)
     b.extras = dict(kind='rock'); return b
 
@@ -101,7 +101,7 @@ def cliff_a():
     e = rows[-1]; s2 = b._sid(); mid = [(x, y - .10 + .05 * math.sin(i * 2.1), z + .10 + .05 * math.sin(i * 1.3)) for i, (x, y, z) in enumerate(e)]; lip = [(x, y - .13, z - .16 - .10 * abs(math.sin(i * 1.7))) for i, (x, y, z) in enumerate(e)]; back = [(x, max(y + .9, 1.3), z + .30) for x, y, z in e]; far = [(x, 3.0, z + .55) for x, y, z in e]
     for A, B2 in ((lip, mid), (mid, back), (back, far)):
         for i in range(nx): b.face((A[i], A[i + 1], B2[i + 1], B2[i]), top, None, .5, False, s2)
-    gr = S.leaf('blades', '#4f8030', '#b0d060', soft=.5); blades(b, gr, mid, 170, .26, 3)
+    gr = S.leaf('blades', '#4a7030', '#98b050', soft=.5); blades(b, gr, mid, 170, .26, 3)
     for i, (x, y, q) in enumerate(((-3.2, -.45, .42), (-1.2, -.6, .30), (.9, -.55, .52), (2.6, -.40, .34), (3.5, .1, .45))): rockform(b, x, y, q * .3, q, q * .8, q * .7, m, 730 + i, 1, 10, .12, low=-.3)
     b.extras = dict(kind='wall', wall=8.0); return b
 
@@ -112,7 +112,7 @@ def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .
 def rock_slab():
     """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
     Its left end is a broken wall of rock that the rider sees first."""
-    b = B('rock_slab', 81); L, hw = 9.0, 1.5; m = granite('slabrock', moss=.42, seed=8, soil=.0, path=slab_path, c=('#969893', '#aeb0a8', '#c8c5b8')); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.7, seed=9, soil=.0)
+    b = B('rock_slab', 81); L, hw = 9.0, 1.5; m = granite('slabrock', moss=.42, seed=8, soil=.0, path=slab_path, c=('#7d807c', '#94968f', '#aca99d')); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.7, seed=9, soil=.0)
     # top: a flat field with an uneven outline
     n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
     for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)

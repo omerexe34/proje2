@@ -75,11 +75,12 @@ def fill_holes(r):
 class Shell:
     """(u, v) -> rider's clothes. Subclasses give axis(v) -> (origins, frames) and the ray map; table: arc lengths measured on Kaan."""
     NB = 180
+    loose = 9.0                                                              # radius limit relative to the median (baggy trousers are strapped down)
     table = {}
 
     def build(self, r, vs, open_mm, soft_mm, lift=0.0):
         """r: raw radii (NB, len(vs)). Envelope: fills creases narrower than open_mm, then rounds with soft_mm and stays outside of the cloth."""
-        self.vs = vs; dv = vs[1] - vs[0]; mm = max(1e-3, float(np.median(r)) * 2 * math.pi / self.NB); r = fill_holes(r); self.raw = r; md = ('wrap', 'nearest')
+        self.vs = vs; dv = vs[1] - vs[0]; mm = max(1e-3, float(np.median(r)) * 2 * math.pi / self.NB); r = fill_holes(r); r = np.minimum(r, np.median(r, 0) * self.loose + 4); self.raw = r; md = ('wrap', 'nearest')
         size = [max(1, int(round(open_mm / s)) | 1) for s in (mm, dv)]; e = ndi.grey_closing(r, size, mode='wrap'); e = ndi.gaussian_filter(e, [soft_mm / mm, soft_mm / dv], mode=md)
         for _ in range(3): e = e + ndi.gaussian_filter(np.maximum(r - e, 0), [soft_mm * .6 / mm, soft_mm * .6 / dv], mode=md) * 1.2          # only bumps that stick out push the envelope outwards
         self.r = e + lift; O, D = self.rays(); self.X = O + D * self.r[..., None]
@@ -130,6 +131,8 @@ class Torso(Shell):
 
 class Limb(Shell):
     """Leg (v = 0 at the knee, + towards the hip, - towards the ankle; u = 0 in front) or arm (v = 0 at the elbow, + towards the shoulder; u = 0 at the tip of the elbow)."""
+    loose = 1.28
+
     def __init__(self, R, kind, side, ref=None, open_mm=26, soft_mm=7):
         self.rider = R.name; self.R = R; self.key = kind; self.side = side; b = {'leg': ('thigh', 'shin', 'foot'), 'arm': ('upperArm', 'foreArm', 'hand')}[kind]; A, B, C = (R.J[x + side] for x in b); ref = ref or R
         A0, B0, C0 = (ref.J[x + side] for x in b); self.ku = np.linalg.norm(A - B) / np.linalg.norm(A0 - B0); self.kd = np.linalg.norm(C - B) / np.linalg.norm(C0 - B0); vs = {'leg': np.arange(-400, 261, 5.0), 'arm': np.arange(-190, 372, 5.0)}[kind]; self.vs = vs; self.b = b; self.BP = B
@@ -231,15 +234,15 @@ def tri(Q, holes=(), lines=(), size=28.0, pts=None):
     f = f[k]; d1, d2 = P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]; a = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; f[a < 0] = f[a < 0][:, ::-1]; return P, f[np.abs(a) > 1e-4]
 
 
-def plate(p, out, h, base=0.0, bevel=2.0, holes=(), lines=(), size=28.0, hmax=24.0, turn=26.0, uv=None, prof=None, hole_prof=None, wall_k=0.75, pts=None, raw=False):
-    """Plate with rounded rim and walls down to `base`, optionally with holes. h: height or function(q). prof: [(inset, drop below the top)] from the top rim to the edge."""
-    out = ccw(out) if raw else thin(ccw(out), hmax, turn); hl = [thin(ccw(x), hmax * .7, 40 if len(x) > 12 else 50, 4)[::-1] for x in holes]; hf = h if callable(h) else (lambda q: np.full(len(q), float(h))); prof = prof or [(bevel, 0.0), (0.0, bevel)]; hp = hole_prof or prof
+def plate(p, out, h, base=0.0, bevel=2.0, holes=(), lines=(), size=28.0, hmax=24.0, turn=26.0, uv=None, prof=None, hole_prof=None, wall_k=0.75, pts=None, raw=False, unfold=0.0):
+    """unfold: how far the walls spread outwards in the texture (1 = true to scale). Plate with rounded rim and walls down to `base`, optionally with holes. h: height or function(q). prof: [(inset, drop below the top)] from the top rim to the edge."""
+    out = ccw(out) if raw else thin(ccw(out), hmax, turn); hl = [thin(ccw(x), 60, 80, 4)[::-1] for x in holes]; hf = h if callable(h) else (lambda q: np.full(len(q), float(h))); prof = prof or [(bevel, 0.0), (0.0, bevel)]; hp = hole_prof or prof
     top = inset(out, prof[0][0]); ht = [inset(x, hp[0][0]) for x in hl]; P, F = tri(top, [x[::-1] for x in ht], lines, size, pts); g = (p.G.max() + 1) if len(p.G) else 0; p.add(P, hf(P), uv(P), F, g)
     for L, pr in [(out, prof)] + [(x, hp) for x in hl]:
         n = len(L); R = [(inset(L, a), d) for a, d in pr]; hs = [hf(R[0][0]) - d for _, d in R] + [np.full(n, float(base))]; qs = [r[0] for r in R] + [L - (inset(L, 1.0) - L) * 0.6]; Q = np.vstack(qs); H = np.concatenate(hs); m = len(qs); f = []
         for i in range(m - 1):
             for j in range(n): a, b, c, d = i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j; f += [(a, d, b), (b, d, c)]
-        k = np.r_[np.ones(n * (m - 1)), np.full(n, wall_k)]; p.add(Q, H, uv(np.vstack([r[0] for r in R] + [R[-1][0]])), f, g, k)
+        k = np.r_[np.ones(n * (m - 1)), np.full(n, wall_k)]; top0 = R[0][1]; qu = [inset(L, a - unfold * (d - top0)) for a, d in pr]; qu.append(inset(L, R[-1][1] * 0 - unfold * float(np.max(hs[0]) - base)) if unfold else qu[-1]); p.add(Q, H, uv(np.vstack(qu)), f, g, k)
     return p
 
 

@@ -312,7 +312,7 @@ def _lines(uv, lines, w=0.0035):
     return step(d, w * 1.5, w * 0.6), d
 
 
-def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0042, extra=None, decals=()):
+def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0058, extra=None, decals=()):
     """Lacquered sheet metal with panel gaps, dust that rises from the street, faded roof and rust at the edges. second: (colour, function (q,
     a, c, face) → 0..1, tint) for two-tone paint and stripes; extra: function (q, a, c, face) → list of (mask, colour, relief); decals: (face,
     x0, x1, z0, z1, PIL picture) painted on the metal."""
@@ -390,6 +390,26 @@ def lens(name, color='#dfe6ea', ribs=14, glow=0.0, dark=0.45):
     return Mat(name, f, avg=base * 0.7, rough=0.1, spec=1.0, coat=1.0)
 
 
+def headlamp(name, r, color='#eef3f5'):
+    """Headlamp seen through its fluted glass: a mirror bowl that shows the sky below and the dark street above, the bulb in the middle.
+    uv from turn(): u = angle in turns, v = metres from the rim (glass of radius r)."""
+    base = C(color)
+
+    def f(q):
+        rad = np.clip(1 - q.uv[:, 1] / (r * 1.09), 0, 1); a = q.uv[:, 0] * 2 * math.pi; X, Z = rad * np.cos(a), rad * np.sin(a); fl = 0.5 + 0.5 * np.cos(X * 2 * math.pi * 7); n = q.fbm(14, 3, 0.6, 4)
+        c = mix(C('#30363d'), base, step(-Z + 0.22 * (rad - 0.5) + 0.10 * (fl - 0.5), -0.30, 0.42)); c = sc(c, (0.80 + 0.26 * fl) * (0.92 + 0.16 * n)); c = mix(c, C('#2a2d31'), step(rad, 0.86, 0.95) * 0.75); c = mix(c, C('#59646c'), step(np.abs(rad - 0.27), 0.07, 0.02) * 0.65); c = mix(c, C('#fff6dc'), step(rad, 0.20, 0.10) * 0.9)
+        c = mix(c, C('#fdfefe'), step(np.hypot(X + 0.34, Z - 0.42), 0.17, 0.08) * 0.75); return dict(c=c, h=0.0010 * fl, paint=0.0, rough=0.08)
+    return Mat(name, f, avg=base * 0.6, rough=0.08, spec=0.7, coat=0.5)
+
+
+def roofwear(q, a, y, on, seams, x0, x1, half):
+    """Marks on a metal roof that is ridden: welded seams with rivets, dust along them, scuffs of tyres along the middle. on: mask of the roof;
+    a, y: metres along and across. → entries for carpaint(extra=…)."""
+    d = np.min([np.abs(a - s) for s in seams], 0); riv = np.hypot(((y / 0.11 + 0.5) % 1 - 0.5) * 0.11, d - 0.032); n = q.fbm(2.2, 5, 0.62, 41); fi = q.fbm((1.2, 26, 8), 4, 0.6, 43); side = step(np.abs(y), half * 0.82, half * 0.95)
+    tr = np.exp(-((y + 0.10 + 0.10 * np.sin(a * 1.1)) / 0.045) ** 2) + 0.8 * np.exp(-((y - 0.14 + 0.07 * np.sin(a * 0.8 + 2)) / 0.040) ** 2); tr = tr * step(fi, 0.40, 0.66)
+    return [(on * step(n + 0.35 * step(d, 0.16, 0.0) + 0.25 * side, 0.50, 0.95) * 0.55, '#9a8a70', 0.0), (on * step(d, 0.007, 0.003) * 0.85, '#4a453d', -0.004), (on * step(riv, 0.011, 0.007) * 0.45, '#6f6a60', 0.003), (on * tr * 0.42, '#3a3733', 0.0)]
+
+
 def lampglass(name, color='#ffd9a0', power=5.0, off='#efe9dc', coat=1.0, shine_=1.0):
     """Lamp glass: milky by day; at night (Now.lit) it glows and lights its neighbours a little. The real light comes from B.light()."""
     a, w = C(off), C(color); on = night()
@@ -424,7 +444,7 @@ def fruit(name, a, b=None, rough=0.42, spots=0.0, spot='#8a5a28', stem=None, var
 
 def printed(name, im, age=0.3, rough=0.5, gloss=0.0, emit=0.0, tint=0.0, lod=1.0):
     """Sign with a picture: like surf.printed, with lacquer (gloss) and chips."""
-    m = S.printed(name, art(im) if not isinstance(im, np.ndarray) else im, age, rough, emit, tint, lod); m.coat = gloss; return m
+    m = S.printed(name, art(im) if not isinstance(im, np.ndarray) else im, age, rough, emit, tint, lod, seed=sum(map(ord, name)) % 89); m.coat = gloss; return m
 
 
 def cloth(name, a, b='#f1ead9', pattern='plain', n=6, tint=0.0, soft=0.30, along='u', weave=0.0, seed=0, hem=True, wash=0.0):
@@ -492,8 +512,8 @@ def ring(x, y, z, w, h, p=2.4, n=12):
 def loft(b, rings, mat, caps=(True, True), uv=None):
     """Closed skin through rings that follow each other to the right (+x); caps: flat ends."""
     skin(b, rings, mat, True, uv)
-    if caps[0]: b.face(rings[0], mat, [(p[1], p[2]) for p in rings[0]])
-    if caps[1]: b.face(rings[-1][::-1], mat, [(p[1], p[2]) for p in rings[-1][::-1]])
+    if caps[0]: b.face(rings[0][::-1], mat, [(p[1], p[2]) for p in rings[0][::-1]])
+    if caps[1]: b.face(rings[-1], mat, [(p[1], p[2]) for p in rings[-1]])
 
 
 def rush(name='rush', color='#c9a765', n=13, seed=0):

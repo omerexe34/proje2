@@ -95,14 +95,31 @@ export class Kits {
       const geo = plain(o); let id = o; while (id.parent && id.parent !== g.scene) id = id.parent; let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     });
-    const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: simpler(S, p.geometry, Math.max(0.35, Math.min(1.2, M.h * 0.055)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, Math.max(0.35, Math.min(1.2, M.h * 0.055)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
+  }
+  // Far trees as two crossed pictures of themselves, taken once while loading: 4 triangles instead of 2000. `at`: from how far on (× near)
+  cards(names, at = 1.5) {
+    const L = names.map((n) => this.models.get(n)).filter(Boolean), R = this.stage.renderer; if (!L.length) return; const cw = this.stage.q.tex > 600 ? 256 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 2 / cols), W = cols * cw, H = rows * ch, big = Math.max(...L.map((M) => M.h));
+    const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    const old = R.getRenderTarget(), col = R.getClearColor(new THREE.Color()), al = R.getClearAlpha(), auto = R.autoClear, sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60), one = (v) => new THREE.InstancedBufferAttribute(new Float32Array(v), 4), mats = [];
+    R.autoClear = false; R.setRenderTarget(rt); R.setClearColor(0x16301c, 0); R.clear(); const material = bakedMaterial(rt.texture, { cut: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c });
+    L.forEach((M, i) => {
+      const b = M.box, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.min(0, b.min.y), y1 = b.max.y * 1.01; sc.clear(); for (const p of M.parts) { const u = p.material.uniforms, m = bakedMaterial(u.map.value, { cut: !!p.material.defines.CUT, shadow: false, a2c: false }); mats.push(m); const g = new THREE.InstancedBufferGeometry(); g.index = p.geometry.index; for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); g.instanceCount = 1; g.setAttribute('iA', one([1, 0, 0, 0])); g.setAttribute('iB', one([0, 1, 0, 0])); g.setAttribute('iC', one([0, 0, 1, 0])); g.setAttribute('iT', one([1, 1, 1, 0])); const o = new THREE.Mesh(g, m); o.frustumCulled = false; sc.add(o); }
+      cam.left = -hw; cam.right = hw; cam.top = y1; cam.bottom = y0; cam.updateProjectionMatrix(); const P = [], U = [], I = [];
+      for (const [k, d] of [[0, -1], [1, 1]]) {                       // 0: seen from behind (−X), 1: from the right side (+Z)
+        const c = (i * 2 + k) % cols, w = Math.floor((i * 2 + k) / cols), v = P.length / 3; if (k) cam.position.set(0, 0, d * 20); else cam.position.set(d * 20, 0, 0); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); rt.viewport.set(c * cw, w * ch, cw, ch); R.setRenderTarget(rt); R.render(sc, cam);
+        const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H; for (const [a, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const q = a * hw; P.push(...(k ? [q, y ? y1 : y0, 0] : [0, y ? y1 : y0, q])); U.push(a < 0 ? u0 : u1, y ? v1 : v0); } I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); g.setIndex(I); M.far = M.far || M.parts; M.mini = [{ geometry: g, material }]; M.card = at;
+    });
+    rt.viewport.set(0, 0, W, H); R.setRenderTarget(rt); R.setRenderTarget(old); R.setClearColor(col, al); R.autoClear = auto; for (const m of mats) m.dispose();
   }
   get(name) { const m = this.models.get(name); if (!m) this.missing.add(name); return m; }
   has(name) { return this.models.has(name); }
   // All names that start with one of the given beginnings
   like(...p) { return [...this.models.keys()].filter((k) => p.some((q) => k.startsWith(q))); }
-  dispose() { for (const m of this.mats.values()) m.dispose(); for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
+  dispose() { this.rtCards?.dispose(); for (const m of this.mats.values()) m.dispose(); for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
 }
 // Geometry in metres, without the scaling the file format uses to save space
 function plain(o) {
@@ -120,7 +137,7 @@ export class Placer {
     let lo = 1e9, hi = -1e9; for (const px of [b.min.x, b.max.x]) for (const pz of [b.min.z, b.max.z]) { const q = c * px + s * pz + x; lo = Math.min(lo, q); hi = Math.max(hi, q); } e.x0 = lo; e.x1 = hi; e.zc = z + (-s * (b.min.x + b.max.x) + c * (b.min.z + b.max.z)) / 2; e.zr = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * scale / 2; e.k = Math.random(); L.push(e); this.n++; return e;
   }
   build() {
-    for (const [model, L] of this.lists) { const big = model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > 4500; for (const far of big ? (model.mini ? [0, 1, 2] : [0, 1]) : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, this.max || 40), order = L[0].order;
+    for (const [model, L] of this.lists) { const big = model.card || model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > 4500; for (const far of big ? (model.mini ? [0, 1, 2] : [0, 1]) : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, this.max || 40), order = L[0].order;
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far === 2 ? model.mini : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
     return this;
@@ -128,13 +145,13 @@ export class Placer {
   // Every place where a model stands
   all(name) { for (const [m, L] of this.lists) if (m.name === name) return L; return []; }
   // 0 close, 1 a little simpler, 2 far away
-  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; return d > (back ? this.near * 1.3 : this.near * 2.6) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
+  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // xr(z) → visible range [x0, x1] at that depth
   update(xr) {
     for (const B of this.batches) {
       let key = 0, n = 0; const V = B.vis || (B.vis = []), L = B.L; const zmin = B.zmin ?? (B.zmin = Math.min(...L.map((e) => e.zc - e.zr))), zmax = B.zmax ?? (B.zmax = Math.max(...L.map((e) => e.zc + e.zr))), a = xr(zmin), b = xr(zmax), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]);
       let i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
-      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || (e.low && !this.low)) continue; if (B.far !== null && this._lod(e, B.model) !== B.far) continue; const p = xr(e.zc - e.zr), q = xr(e.zc + e.zr); if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
+      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || (e.low && !this.low)) continue; if (B.far !== null && this._lod(e, B.model) !== B.far) continue; const p = xr(e.zc - e.zr), q = xr(e.zc + e.zr); if (B.model.until && e.x0 - this.x > B.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
       if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
       for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } const T = B.at[3].array, t = e.tint; T[o] = t ? t[0] : 1; T[o + 1] = t ? t[1] : 1; T[o + 2] = t ? t[2] : 1; T[o + 3] = e.k; }
       for (const a of B.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }

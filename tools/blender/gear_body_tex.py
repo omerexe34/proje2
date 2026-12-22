@@ -51,9 +51,22 @@ class Atlas(Paint):
 
     def small(self, im): return np.asarray(im.resize((self.W, self.H), Image.BOX), np.float32) / 255
 
+    def loc(self, im, pad=10):
+        """Coverage image -> (slices of the atlas around it, coverage in there)."""
+        b = im.getbbox() or (0, 0, 1, 1); k = self.ss; x0, y0, x1, y1 = max(0, b[0] // k - pad), max(0, b[1] // k - pad), min(self.W, b[2] // k + 1 + pad), min(self.H, b[3] // k + 1 + pad); return (slice(y0, y1), slice(x0, x1)), np.asarray(im.crop((x0 * k, y0 * k, x1 * k, y1 * k)).resize((x1 - x0, y1 - y0), Image.BOX), np.float32) / 255
+
     def lift(self, im, mm, soft=0.5):
         """Raises (or sinks) the relief under a coverage image; soft = width of the slope in mm."""
-        a = self.small(im); self.h += mm * ndi.gaussian_filter(a, max(0.3, soft * self.s * 0.5)); return im
+        q, a = self.loc(im, 12); self.h[q] += mm * ndi.gaussian_filter(a, max(0.3, soft * self.s * 0.5)); return im
+
+    def clear(self, im):
+        """Forgets relief and occlusion of what lies under a new layer."""
+        q, a = self.loc(im, 1); self.h[q] *= 1 - a; self.occ[q] = 1 - (1 - self.occ[q]) * (1 - a)
+
+    def noise(self, sigma, seed):
+        c = self.__dict__.setdefault('_n', {}); k = (sigma, seed)
+        if k not in c: c[k] = noise((512, 512), sigma, seed).astype(np.float32)
+        return lambda q: c[k][np.ix_(np.arange(q[0].start, q[0].stop) % 512, np.arange(q[1].start, q[1].stop) % 512)]
 
     def fill(self, name, poly, code, rough=None, mm=0, soft=0.5, cut=()):
         im = self.put(self.img(name, [poly], cut), code, rough)
@@ -84,29 +97,31 @@ class Atlas(Paint):
         return w * h * stretch
 
     # ---- materials inside a coverage image
-    def _grid(self): return np.mgrid[0:self.H, 0:self.W].astype(np.float32) + 0.5
+    def _grid(self, q): return np.mgrid[q].astype(np.float32) + 0.5
 
     def airmesh(self, im, pitch=4.4, depth=0.9, dark=0.5):
         """Spacer fabric with hexagonal eyelets."""
-        a = self.small(im); y, x = self._grid(); p = pitch * self.s; r = np.array([1.0, math.sqrt(3)]) * p; q = np.stack([x, y], -1); u = q % r - r / 2; v = (q - r / 2) % r - r / 2; d = np.sqrt(np.minimum((u * u).sum(-1), (v * v).sum(-1))) / self.s; hole = 1 - sm(pitch * .20, pitch * .36, d)
-        self.h -= a * depth * hole; self.occ *= 1 - a * dark * hole; self.rough_add(a * (0.86 - self.small(self.ch['rough']))); return im
+        o, a = self.loc(im, 1); y, x = self._grid(o); p = pitch * self.s; r = np.array([1.0, math.sqrt(3)]) * p; q = np.stack([x, y], -1); u = q % r - r / 2; v = (q - r / 2) % r - r / 2; d = np.sqrt(np.minimum((u * u).sum(-1), (v * v).sum(-1))) / self.s; hole = 1 - sm(pitch * .20, pitch * .36, d)
+        self.h[o] -= a * depth * hole; self.occ[o] *= 1 - a * dark * hole; self.rough_to(o, a, 0.86); return im
 
     def knit(self, im, pitch=1.6, depth=0.18):
-        a = self.small(im); y, x = self._grid(); k = 2 * math.pi / (pitch * self.s); w = np.cos(k * (x + np.abs((y / (pitch * self.s) % 2) - 1) * pitch * self.s * .5)) * 0.6 + 0.4 * np.cos(k * y * .5); n = noise((self.H, self.W), 1.0, 5) * .25; self.h += a * depth * (w + n); self.occ *= 1 - a * 0.10 * (1 - w); self.rough_add(a * (0.88 - self.small(self.ch['rough']))); return im
+        o, a = self.loc(im, 1); y, x = self._grid(o); k = 2 * math.pi / (pitch * self.s); w = np.cos(k * (x + np.abs((y / (pitch * self.s) % 2) - 1) * pitch * self.s * .5)) * 0.6 + 0.4 * np.cos(k * y * .5); self.h[o] += a * depth * (w + .25 * self.noise(1.0, 5)(o)); self.occ[o] *= 1 - a * 0.10 * (1 - w); self.rough_to(o, a, 0.88); return im
 
     def ribs(self, im, pitch=3.0, depth=0.5, ang=90.0):
         """Elastic ribbing."""
-        a = self.small(im); y, x = self._grid(); t = (x * math.cos(ang * RAD) + y * math.sin(ang * RAD)) * 2 * math.pi / (pitch * self.s); self.h += a * depth * (0.5 + 0.5 * np.cos(t)); self.occ *= 1 - a * .22 * (0.5 - 0.5 * np.cos(t)); return im
+        o, a = self.loc(im, 1); y, x = self._grid(o); t = (x * math.cos(ang * RAD) + y * math.sin(ang * RAD)) * 2 * math.pi / (pitch * self.s); self.h[o] += a * depth * (0.5 + 0.5 * np.cos(t)); self.occ[o] *= 1 - a * .22 * (0.5 - 0.5 * np.cos(t)); return im
 
-    def grain(self, im, mm=0.05, cell=1.4):
+    def grain(self, im, mm=0.02, cell=1.0):
         """Fine moulded texture of technical plastic."""
-        a = self.small(im); self.h += a * mm * noise((self.H, self.W), cell * self.s * .35, 8); return im
+        o, a = self.loc(im, 1); self.h[o] += a * mm * self.noise(cell * self.s * .35, 8)(o); return im
 
     def carbon(self, im, tow=2.6, depth=0.07, gloss=(0.20, 0.34)):
-        a = self.small(im); y, x = self._grid(); t0 = tow * self.s; u, v = (x + y) / t0 * .7071, (y - x) / t0 * .7071; i, j = np.floor(u).astype(int), np.floor(v).astype(int); warp = ((i + j) % 4) < 2; t = np.where(warp, u - i - .5, v - j - .5); self.h += a * depth * (1 - np.abs(2 * t) ** 2.2); r = self.small(self.ch['rough']); self.rough_add(a * (np.where(warp, *gloss) - r)); self.occ *= 1 - a * (0.34 * np.abs(2 * t) ** 3 + np.where(warp, 0.0, 0.30)); return im
+        o, a = self.loc(im, 1); y, x = self._grid(o); t0 = tow * self.s; u, v = (x + y) / t0 * .7071, (y - x) / t0 * .7071; i, j = np.floor(u).astype(int), np.floor(v).astype(int); warp = ((i + j) % 4) < 2; t = np.where(warp, u - i - .5, v - j - .5); self.h[o] += a * depth * (1 - np.abs(2 * t) ** 2.2); self.rough_to(o, a, np.where(warp, *gloss)); self.occ[o] *= 1 - a * (0.34 * np.abs(2 * t) ** 3 + np.where(warp, 0.0, 0.30)); return im
 
-    def rough_add(self, d):
-        r = np.clip(self.small(self.ch['rough']) + d, 0.04, 1); self.ch['rough'] = Image.fromarray((r * 255).astype(np.uint8)).resize((self.W * self.ss, self.H * self.ss), Image.NEAREST)
+    def rough_to(self, o, a, v=None, add=None):
+        """Moves the roughness inside a window towards v (weight a) or adds to it."""
+        k = self.ss; b = (o[1].start * k, o[0].start * k, o[1].stop * k, o[0].stop * k); r = np.asarray(self.ch['rough'].crop(b).resize((o[1].stop - o[1].start, o[0].stop - o[0].start), Image.BOX), np.float32) / 255; r = r + (a * (v - r) if add is None else add)
+        self.ch['rough'].paste(Image.fromarray((np.clip(r, .04, 1) * 255).astype(np.uint8)).resize((b[2] - b[0], b[3] - b[1]), Image.NEAREST), b[:2])
 
     def screw(self, name, c, r=4.5):
         """Painted screw: washer groove, steel head, hex socket."""
@@ -115,13 +130,13 @@ class Atlas(Paint):
 
     def shade(self, name, polys, reach=7.0, k=0.6, drop=None):
         """Soft contact shadow on whatever lies around raised plates (their own area stays clean)."""
-        m = self.small(self.img(name, polys)) > 0.5; d = ndi.distance_transform_edt(~m) / self.s; box = d < reach * 4; self.occ *= np.where(m, 1, 1 - np.where(box, k * np.exp(-d / reach), 0))
+        for p in polys: o, a = self.loc(self.img(name, [p]), int(reach * 4 * self.s)); m = a > 0.5; d = ndi.distance_transform_edt(~m) / self.s; self.occ[o] *= np.where(m, 1, 1 - k * np.exp(-d / reach) * sm(4.0, 3.0, d / reach))
 
     def wear(self, name, poly, seed=1, n=40, mm=0.05):
         """Fine scratches and duller rims: light traces of use."""
         rng = np.random.default_rng(seed); lo, hi = np.min(poly, 0), np.max(poly, 0); L = []
         for _ in range(n): c = lo + rng.random(2) * (hi - lo); a = rng.normal(0.6, 0.5); l = rng.uniform(3, 14); L.append(np.array([c, c + l * np.array([math.cos(a), math.sin(a)]) * .5 + rng.normal(0, .6, 2), c + l * np.array([math.cos(a), math.sin(a)])]))
-        m = self.small(self.img(name, [poly])); s = self.small(self.img(name, L, width=0.35, closed=False)) * m; rim = m * np.exp(-ndi.distance_transform_edt(m > .5) / self.s / 1.6); self.h -= s * mm; self.rough_add(0.22 * s + 0.16 * rim + 0.035 * m * noise((self.H, self.W), 9, seed)); return s
+        o, m = self.loc(self.img(name, [poly]), 4); k = self.ss; s = np.asarray(self.img(name, L, width=0.35, closed=False).crop((o[1].start * k, o[0].start * k, o[1].stop * k, o[0].stop * k)).resize(m.shape[::-1], Image.BOX), np.float32) / 255 * m; rim = m * np.exp(-ndi.distance_transform_edt(m > .5) / self.s / 1.6); self.h[o] -= s * mm; self.rough_to(o, None, add=0.22 * s + 0.16 * rim + 0.035 * m * self.noise(9, 7)(o))
 
     # ---- output
     def maps(self):

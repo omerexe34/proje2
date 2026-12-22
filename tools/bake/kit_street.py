@@ -68,7 +68,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
                 if kind and b.extras.get('kind') != 'wall': continue
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
         return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
-    ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES)
+    ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 

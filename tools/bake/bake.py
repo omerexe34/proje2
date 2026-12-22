@@ -77,10 +77,11 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
     finally: numba.set_num_threads(min(3, numba.config.NUMBA_NUM_THREADS))
 
 
-def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, verbose=True):
+def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, rear=False, verbose=True):
     """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle.
     relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower).
-    rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces."""
+    rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces.
+    rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round)."""
     t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
@@ -101,7 +102,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
         k = np.nonzero(soft > 0)[0]; bk = np.clip(-(q.NG[k] @ L), 0, 1); th = sc.shade(q.P[k] - q.NG[k] * EPS * 2, np.broadcast_to(L, (len(k), 3))); rgb[k] += s['c'][k] * look.sun / math.pi * (bk * th * soft[k] * 1.3)[:, None]
     ts = time.time(); spec = np.array([x.spec for x in d.mats], np.float32)[q.mat]; coat = np.array([x.coat for x in d.mats], np.float32)[q.mat]; k = np.nonzero((s['rough'] < 0.62) | (coat > 0))[0]
     if len(k) and gloss:
-        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; wo = np.broadcast_to(np.asarray(wo, np.float32), (len(k), 3)) + np.where(lNG[k][:, :1] < -0.6, np.array([[-12, 10, -1]], np.float32), 0)          # left sides are looked at from the street behind the rider, not along the glass
+        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; wo = np.broadcast_to(np.asarray(wo, np.float32), (len(k), 3)) + np.where(lNG[k][:, :1] < -0.6, np.array([[-12, 10, -1]], np.float32), 0) + (np.clip(lNG[k][:, :1] * 2, 0, 1) * np.array([[-2 * np.asarray(eye, np.float32).mean(0)[0], 0, 0]], np.float32) if rear else 0)          # left sides are looked at from the street behind the rider, not along the glass
         v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, lP[k], n[k], lNG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo)
         if sc.emi is not None: z, zk = np.zeros((W * H, 3), np.float32), np.zeros(W * H, bool); z[q.ix[k]] = g; zk[q.ix[k]] = True; g = despeckle(z.reshape(H, W, 3), zk.reshape(H, W), isl).reshape(-1, 3)[q.ix[k]]          # glowing faces: no bright specks
         boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections

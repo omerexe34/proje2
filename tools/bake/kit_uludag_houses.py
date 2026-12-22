@@ -41,11 +41,11 @@ class H:
 # ---------------------------------------------------------------------------------------------------- parts (in the plane y = 0, front to -y)
 def gerani(b, k, x0, x1, y, z, n=None):
     """Flower box full of geraniums."""
-    r = b.r; rbox(b, x0, x1, y - .20, y, z - .17, z, k.trim, .012); n = n or int((x1 - x0) * 46)
+    r = b.r; rbox(b, x0, x1, y - .20, y, z - .17, z, k.trim, .012); n = n or int((x1 - x0) * 27)
     for i in range(n):
-        x, yy = r.uniform(x0 + .02, x1 - .02), y - r.uniform(.02, .20); d = np.array([r.normal(0, .6), -r.uniform(-.2, 1.1), r.uniform(.1, 1.2)]); d /= np.linalg.norm(d); p = np.array([x, yy, z]) + d * r.uniform(.02, .14); s = r.uniform(.05, .085); a = r.uniform(0, TAU); u = np.array([math.cos(a), .4 * math.sin(a) - .3, math.sin(a)]); u /= np.linalg.norm(u); w = np.cross(d, u); w /= np.linalg.norm(w) + 1e-9; b.quad(p - u * s - w * s * .7, p + u * s - w * s * .7, p + u * s + w * s * .7, p - u * s + w * s * .7, k.leaf)
-    for i in range(int(n * .62)):
-        x = r.uniform(x0, x1); m = k.red if r.random() < .78 else k.pink; p = np.array([x, y - r.uniform(.03, .26), z + r.uniform(-.06, .22)]); s = r.uniform(.030, .048); t = (p + (0, -s, 0), p + (s, 0, .2 * s), p + (0, 0, s), p + (-s, 0, .2 * s), p + (0, 0, -s)); b.face((t[1], t[2], t[0]), m); b.face((t[2], t[3], t[0]), m); b.face((t[3], t[4], t[0]), m); b.face((t[4], t[1], t[0]), m)
+        x, yy = r.uniform(x0 + .02, x1 - .02), y - r.uniform(.02, .20); d = np.array([r.normal(0, .6), -r.uniform(-.2, 1.1), r.uniform(.1, 1.2)]); d /= np.linalg.norm(d); p = np.array([x, yy, z]) + d * r.uniform(.02, .14); s = r.uniform(.07, .105); a = r.uniform(0, TAU); u = np.array([math.cos(a), .4 * math.sin(a) - .3, math.sin(a)]); u /= np.linalg.norm(u); w = np.cross(d, u); w /= np.linalg.norm(w) + 1e-9; b.quad(p - u * s - w * s * .7, p + u * s - w * s * .7, p + u * s + w * s * .7, p - u * s + w * s * .7, k.leaf)
+    for i in range(int(n * .9)):
+        x = r.uniform(x0, x1); m = k.red if r.random() < .78 else k.pink; p = np.array([x, y - r.uniform(.03, .26), z + r.uniform(-.06, .22)]); s = r.uniform(.036, .058); t = (p + (0, -s, 0), p + (s, 0, .2 * s), p + (0, 0, s), p + (-s, 0, .2 * s), p + (0, 0, -s)); b.quad(t[4], t[1], t[2], t[3], m)
 
 
 def window(b, k, x, z, w=.95, h=1.2, y=0., depth=.14, shut=True, box=True, n=2, inset=True):
@@ -107,11 +107,11 @@ def firewood(b, k, x0, x1, z0, z1, y=0., d=.42, seed=0):
     while z < z1:
         x = x0 + (.085 if j % 2 else .0) + .08
         while x < x1 - .05:
-            q = r.uniform(.066, .092); a = r.uniform(0, TAU); n = 5 if r.random() < .6 else 7; e = r.uniform(-.05, .03); P_ = [(x + q * math.cos(a + TAU * i / n) * 1.05, y - d + e, z + q * math.sin(a + TAU * i / n)) for i in range(n)]; b.face(P_, k.t.end, [((p[0] - x) * 1.5 + .05, (p[2] - z) * 1.5) for p in P_]); P2 = [(p[0], p[1] + .14, p[2]) for p in P_]
+            q = r.uniform(.078, .105); a = r.uniform(0, TAU); n = 5 if r.random() < .7 else 6; e = r.uniform(-.05, .03); P_ = [(x + q * math.cos(a + TAU * i / n) * 1.05, y - d + e, z + q * math.sin(a + TAU * i / n)) for i in range(n)]; b.face(P_, k.t.end, [((p[0] - x) * 1.5 + .05, (p[2] - z) * 1.5) for p in P_]); P2 = [(p[0], p[1] + .14, p[2]) for p in P_]
             for i in range(n):
                 if P_[i][2] + P_[(i + 1) % n][2] > 2 * z - .02: b.face((P_[i], P_[(i + 1) % n], P2[(i + 1) % n], P2[i])[::-1], k.t.bark)
-            x += .162
-        z += .145; j += 1
+            x += .186
+        z += .166; j += 1
 
 
 def balcony(b, k, x0, x1, z, d=1.15, flowers=True, posts=True):
@@ -120,7 +120,7 @@ def balcony(b, k, x0, x1, z, d=1.15, flowers=True, posts=True):
     for i in range(n + 1):
         x = x0 + .08 + (x1 - x0 - .16) * i / n; rbox(b, x - .07, x + .07, -d - .10, .05, z - .28, z - .12, k.trim, .012, 'b'); beam(b, (x, -.02, z - .95), (x, -d + .12, z - .26), .09, .10, k.trim); rbox(b, x - .05, x + .05, -d, -d + .10, z, z + 1.02, k.trim, .01, 'd', 'z')
     for zz in (z + .10, z + .90): rbox(b, x0, x1, -d - .015, -d + .075, zz, zz + .09, k.trim, .010)
-    m = int((x1 - x0) / .17)
+    m = int((x1 - x0) / .21)
     for i in range(m): a = x0 + (x1 - x0) * (i + .12) / m; e = a + (x1 - x0) / m * .76; c = (a + e) / 2; q = (e - a) / 2; pr = [(c - q, z + .17), (c + q, z + .17), (c + q, z + .42), (c + q * .35, z + .53), (c + q, z + .64), (c + q, z + .92), (c - q, z + .92), (c - q, z + .64), (c - q * .35, z + .53), (c - q, z + .42)]; y = -d + .02; [b.face([(p[0], y, p[1]) for p in f_], k.board, [(p[1], p[0]) for p in f_], i / m) for f_ in ([pr[0], pr[1], pr[2], pr[3], pr[8], pr[9]], [pr[8], pr[3], pr[4], pr[5], pr[6], pr[7]])]; b.quad((e, y + .03, z + .17), (a, y + .03, z + .17), (a, y + .03, z + .92), (e, y + .03, z + .92), k.board)
     for xx in (x0, x1 - .06):
         for i in range(5): y = -d + .14 + i * (d - .2) / 5; b.box(xx, xx + .05, y, y + (d - .2) / 5 * .74, z + .06, z + .92, k.board, 'du')
@@ -251,7 +251,8 @@ def woodpile():
     b = B('woodpile', 221); k = H(221); firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=1)
     with b.at(rot=180): firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=2)
     for s in (-1, 1): b.box(s * 1.12 - .02, s * 1.12 + .02, -.24, .24, 0, 1.1, k.t.bark); [tubes(b, (s * 1.2, y, -.25), (s * 1.2, y, 1.42 if y < 0 else 1.60), .055, .05, k.t.pole, k.t.end, 7) for y in (-.26, .26)]
-    for i in range(4): y = -.50 + i * .25; z = 1.42 + (y + .5) * .30; rbox(b, -1.42, 1.42, y, y + .27, z + .02 * (i % 2), z + .035 + .02 * (i % 2), k.board, .006)
+    for s in (-1, 1): beam(b, (s * 1.2, -.50, 1.42), (s * 1.2, .52, 1.73), .07, .08, k.trim)
+    for i in range(4): y = -.50 + i * .25; z = 1.46 + (y + .5) * .30; rbox(b, -1.42, 1.42, y, y + .27, z + .02 * (i % 2), z + .035 + .02 * (i % 2), k.board, .006)
     b.extras = dict(kind='prop'); return b
 
 
@@ -320,7 +321,7 @@ def campfire():
 
 def spring_fountain():
     """Village fountain: stone back with an arch, spout, long trough hewn from a trunk's length of stone. 2.6 m."""
-    b = B('spring_fountain', 228); t = T(); st = S.stone('foun', 'ashlar', ('#b7b0a0', '#a39c8d', '#c8c1b0', '#958f82'), '#8a806e', .52, .30, moss=.5, seed=8); sm = granite_smooth(); wt = Mat('water', lambda q: dict(c=sc(mix(np.broadcast_to(C('#2f5a58'), (q.n, 3)), C('#8fc0c4'), step(q.fbm((3, 9, 1), 4, .6, 3), .4, .75)), .9), h=.004 * q.fbm(16, 3, .5, 4), paint=0., rough=.05), avg='#3d6a68', rough=.05, spec=.6, coat=1.0)
+    b = B('spring_fountain', 228); t = T(); st = S.stone('foun', 'ashlar', ('#b7b0a0', '#a39c8d', '#c8c1b0', '#958f82'), '#8a806e', .52, .30, moss=.5, seed=8); sm = granite_smooth(); wt = Mat('water', lambda q: dict(c=.9 * mix(np.broadcast_to(C('#2f5a58'), (q.n, 3)), C('#8fc0c4'), step(q.fbm((3, 9, 1), 4, .6, 3), .4, .75)), h=.004 * q.fbm(16, 3, .5, 4), paint=0., rough=.05), avg='#3d6a68', rough=.05, spec=.6, coat=1.0)
     hole = [(-.55, .55, .55, 1.62, .42)]; b.wall(-1.3, 1.3, -.8, 1.75, .30, hole, st, .22, top=[(-1.3, 1.80), (-.7, 1.95), (0, 2.25), (.7, 1.95), (1.3, 1.80)]); b.quad((-.55, .52, .55), (.55, .52, .55), (.55, .52, 1.62), (-.55, .52, 1.62), sm); b.box(-1.3, 1.3, .30, .78, -.8, 1.75, st, 'fud'); b.prism([(-1.3, 1.75), (1.3, 1.75), (1.3, 1.80), (.7, 1.95), (0, 2.25), (-.7, 1.95), (-1.3, 1.80)], .301, .78, st)
     for (x0, z0), (x1, z1) in zip([(-1.42, 1.82), (-.72, 1.99), (0, 2.30), (.72, 1.99)], [(-.72, 1.99), (0, 2.30), (.72, 1.99), (1.42, 1.82)]): beam(b, (x0, .52, z0), (x1, .52, z1), .66, .11, sm, r=.02)
     ir = steel('spout', '#a8783a', 4, .1); b.lathe([(.07, 0), (.05, .02), (0, .03)], ir, 10); b.tube([(0, .52, 1.12), (0, .30, 1.14), (0, .20, 1.08)], .028, ir, 7); wf = S.flat('waterfall', '#d8eef2', .15, .1); b.tube([(0, .20, 1.07), (0, .16, .92), (0, .13, .66), (0, .12, .52)], [.016, .018, .024, .03], wf, 6)
@@ -331,7 +332,7 @@ def spring_fountain():
 
 def granite_smooth():
     from kit_uludag_rocks import granite
-    return granite('hewn_stone', moss=.25, seed=21, soil=.1, c=('#a5a49c', '#b6b3a8', '#c9c5b6'))
+    return granite('hewn_stone', moss=.25, seed=21, soil=.1, crack=.2, c=('#a5a49c', '#b6b3a8', '#c9c5b6'))
 
 
 PROPS = dict(hut_a=hut_a, hut_b=hut_b, hut_c=hut_c, cable_pylon=cable_pylon, cable_cabin=cable_cabin, cable_station=cable_station, woodpile=woodpile, beehives=beehives, fence_wood=fence_wood, signpost_trail=signpost_trail, picnic_table=picnic_table, tent_a=tent_a, campfire=campfire, spring_fountain=spring_fountain)

@@ -4,7 +4,10 @@ import numpy as np
 from PIL import Image
 from bake import View, shoot
 from look import ROOT
+import bake as _K
 import sky as SKY
+
+_K.range = lambda *a: range(28) if a == (5,) else range(*a)                      # the test picture looks through up to 28 cut-out cards
 
 SL = -0.15                                                                      # the trail falls 15 cm per metre
 
@@ -56,4 +59,12 @@ def forest(ms, seed=4, x1=110, dens=1.0):
 
 
 def main(ms, path, look):
-    m, P, *_ = forest(ms); picture(m, P, path, look, (-7.5, -.2, 4.6), (10, .9, -.6))
+    """Three upright pictures side by side: forest trail; hut, barn and ramp; log, bridge and slab."""
+    o = []; cam = dict(eye=(-7.5, -.2, 3.6), at=(10, .9, -.9))
+    m, P, put, gz = forest(ms, 4); put('kicker_log_m', 9, .9, .05); put('rock_b', 4, 5.2); put('signpost_trail', 5.0, -2.7); picture(m, P, path + '.a.png', look, **cam); o.append(path + '.a.png')
+    m, P, put, gz = forest(ms, 9, 90, .75); P = [p for p in P if not (p[2] > 4 and 0 < p[1] < 34 and p[0] < len(ms)) and not (p[2] < -2.2 and 3 < p[1] < 24 and p[0] < len(ms))]; put2 = lambda n, x, y, z: P.append(([q.name for q in ms].index(n), x, y, z))
+    put2('hut_a', 4, 6.4, gz(6, 5)); put2('hut_c', 18, 7.6, gz(20, 5)); put2('start_gate', 14, 0, gz(14, 0)); put2('cliff_a', -1, 7.0, gz(0, 6)); [put2('fence_wood', 2 + 2.6 * i, -2.6, gz(2 + 2.6 * i, -2)) for i in range(7)]; put2('spring_fountain', 0.2, 4.6, gz(0, 4)); put2('picnic_table', 8, -4.6, gz(8, -4)); put2('beehives', 12.5, -4.6, gz(12, -4)); put2('cable_pylon', 34, 9, gz(34, 9) - .3); picture(m, P, path + '.b.png', look, **cam); o.append(path + '.b.png')
+    m, P, put, gz = forest(ms, 12, 110, .9); P = [p for p in P if not (abs(p[2] - .9) < 5.4 and p[0] < len(ms))]; put2 = lambda n, x, y, z: P.append(([q.name for q in ms].index(n), x, y, z)); put2('log_ride', 0, .9, 1.4); put2('bridge_log', 16, .9, .2); put2('barn_roof', 30, .9, -2.2); put2('rock_slab', 43, .9, -4.0); picture(m, P, path + '.c.png', look, eye=(-7.5, .6, 4.6), at=(12, 1.0, -.6)); o.append(path + '.c.png')
+    im = [Image.open(q) for q in o]; w = Image.new('RGB', (sum(i.size[0] for i in im) + 20, im[0].size[1])); x = 0
+    for i in im: w.paste(i, (x, 0)); x += i.size[0] + 10
+    w.save(path); [os.remove(q) for q in o]

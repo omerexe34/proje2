@@ -92,19 +92,23 @@ def vinyl(name, im, age=0.22, gloss=0.25, emit=0.0): return P.printed(name, im, 
 class W:
     """Timbers of the race builders."""
     def __init__(s, seed=0):
-        s.frame = P.timber('race_frame', '#a67c50', 0.25, 11 + seed); s.dark = P.timber('race_dark', '#7d5d3c', 0.45, 12 + seed); s.zinc = S.metal('zinc', '#9aa0a3', 0.10, 5, gloss=0.42, bare=True); s.dull = P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5, rust=0.2); s.sack = P.plain('sandsack', '#b9a988', 0.92, 0.1, vary=0.16, dirt=0.7, grain=0.4); s.rope = P.plain('rope', '#d9cdb0', 0.9, 0.1, grain=0.5); s.tar = P.plain('underdeck', '#4b3724', 0.95, 0.05, dirt=0.4); s.straw = straw(); s.twine = P.plain('twine', '#c8652a', 0.8, 0.2)
+        s.frame = P.timber('race_frame', '#a67c50', 0.25, 11 + seed); s.dark = P.timber('race_dark', '#7d5d3c', 0.45, 12 + seed); s.zinc = S.metal('zinc', '#9aa0a3', 0.10, 5, gloss=0.42, bare=True); s.dull = P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5, rust=0.2); s.sack = P.plain('sandsack', '#b9a988', 0.92, 0.1, vary=0.16, dirt=0.7, grain=0.4); s.rope = P.plain('rope', '#d9cdb0', 0.9, 0.1, grain=0.5); s.tar = P.plain('underdeck', '#4b3724', 0.95, 0.05, dirt=0.4); s.straw = straw(); s.stalk = P.plain('stalk', '#dcbb7c', 0.85, 0.15, vary=0.25, dirt=0.2); s.twine = P.plain('twine', '#c8652a', 0.8, 0.2)
 
 
-def straw(name='haybale', color='#d0a552'):
-    """Pressed straw: short stalks in all directions on the cut sides, layers along the bale."""
-    base = C(color)
+def straw(name='haybale', color='#c89a50'):
+    """Pressed straw: short pale stalks criss-cross in patches, dark gaps between them, layers along the bale; cut ends show the tips."""
+    base = C(color); pale, gap = C('#ead2a0'), C('#6a4a20')
 
     def f(q):
-        w = q.fbm(3, 3, 0.6, 2) - 0.5; g = fbm(np.column_stack([q.u * 9 + w * 3, q.v * 130, q.rnd * 9]), 1, 3, 0.6, 4); g2 = fbm(np.column_stack([q.u * 95, q.v * 22 + w * 4, q.rnd * 5]), 1, 3, 0.6, 5); k = step(q.fbm(7, 3, 0.6, 6), 0.42, 0.58); t = g * (1 - k) + g2 * k; big = q.fbm(1.7, 4, 0.6, 7); lay = 0.5 + 0.5 * np.sin(q.u * 46 + w * 8); c = sc(mix(base * 0.34, base * 1.35, step(t, 0.22, 0.74)), (0.80 + 0.36 * big) * (0.90 + 0.12 * lay) * (0.90 + 0.2 * q.rnd)); c = sc(c, 1 - 0.55 * step(q.ao, 0.2, 0.95)); c = mix(c, base * 1.35, q.edge * 0.30); return dict(c=c, h=0.007 * t + 0.004 * lay, paint=0.0, rough=0.92)
-    return Mat(name, f, avg=base * 0.75, rough=0.92, spec=0.12)
+        big = q.fbm(1.7, 4, 0.6, 7); lay = 0.5 + 0.5 * np.sin(q.u * 46 + (q.fbm(3, 3, 0.6, 2) - 0.5) * 8); top_ = np.full(q.n, -1.0, np.float32); tone_ = np.zeros(q.n, np.float32)
+        for k in range(4):                                                     # four layers of stalks, each lying in patches with their own direction
+            _, _, r, _ = cells(np.column_stack([q.u + 0.37 * k + q.rnd * 5, q.v * 1.25]).astype(np.float32), 0.17, 0.95, 11 + k); a = (r - 0.5) * (2.6 if k else 1.2); ca, sa = np.cos(a), np.sin(a); x, y = q.u * ca + q.v * sa, q.v * ca - q.u * sa
+            row = np.floor(y / 0.017); fr = np.abs(y / 0.017 - row - 0.5) * 2; rr = rand(row.astype(int), np.floor(x / 0.16 + rand(row.astype(int), seed=k)).astype(int), seed=31 + k); hgt = np.where(rr > 0.34, rr + 0.16 * k, 0) * step(fr, 1.0, 0.55); on = hgt > top_; top_ = np.where(on, hgt, top_); tone_ = np.where(on, rr, tone_)
+        t = np.clip(top_ / 1.35, 0, 1); c = mix(gap, base, step(t, 0.02, 0.32)); c = mix(c, pale, step(tone_, 0.62, 1.0) * 0.75 * step(t, 0.2, 0.4)); c = sc(c, (0.82 + 0.34 * big) * (0.92 + 0.10 * lay) * (0.92 + 0.16 * q.rnd)); c = sc(c, 1 - 0.50 * step(q.ao, 0.2, 0.95)); c = mix(c, pale * 1.05, q.edge * 0.35)
+        return dict(c=c, h=0.008 * t + 0.004 * lay, paint=0.0, rough=0.92)
+    return Mat(name, f, avg=base * 0.8, rough=0.92, spec=0.12)
 
 
-# ---------------------------------------------------------------------------------------------------- parts
 def planks(b, line, mat, hw=1.2, w=0.142, gap=0.006, th=0.036, jit=0.022):
     """Boards across the riding line, their tops exactly on it."""
     for (x0, z0), (x1, z1) in zip(line[:-1], line[1:]):
@@ -171,6 +175,9 @@ def bale(b, x, y, z, rot, wd, L=0.95, W_=0.46, H=0.36, seed=0):
         for x_ in sorted([*np.linspace(-L / 2, L / 2, 5), *tie]): k = 0.93 if any(abs(x_ - t) < 1e-6 for t in tie) else 1.0; k = 0.965 if abs(abs(x_) - L / 2) < 1e-6 else k; rows.append([(x_ + e() * (abs(x_) > L * 0.4), yy * k + e(), zz * (k if zz > 0.1 else 1) + e() * (zz > 0.1)) for yy, zz in sec])
         cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True)
         for t in tie: b.tube([(t, yy * 0.96 + math.copysign(0.004, yy), zz * 0.955 + 0.006) for yy, zz in sec], 0.005, wd.twine, 4)
+        for i in range(34):                                                    # loose stalks that stick out of the edges
+            x = r.uniform(-L / 2, L / 2); e_ = int(r.integers(4)); o = [np.array([x, -W_ / 2 + 0.03, H - 0.03]), np.array([-L / 2 + 0.01, r.uniform(-W_ / 2, W_ / 2), H - 0.03]), np.array([-L / 2 + 0.01, -W_ / 2 + 0.01, r.uniform(0.02, H)]), np.array([x, -W_ / 2 + 0.01, r.uniform(0.02, H * 0.6)])][e_]
+            d = np.array([[0, -0.6, 0.6], [-0.6, 0, 0.6], [-0.7, -0.6, 0], [0, -1, 0.1]][e_]) + r.normal(0, 0.55, 3); d /= np.linalg.norm(d); s_ = np.cross(d, r.normal(0, 1, 3)); s_ /= np.linalg.norm(s_); l_ = r.uniform(0.04, 0.10); b.face([o - s_ * 0.004, o + s_ * 0.004, o + d * l_], wd.stalk, None, float(r.random())); b.face([o + s_ * 0.004, o - s_ * 0.004, o + d * l_ + s_ * 0.001], wd.stalk, None, float(r.random()))
 
 
 # ---------------------------------------------------------------------------------------------------- kickers
@@ -507,7 +514,7 @@ def sign(name, seed, col, draw, text=None):
     """Race board on a stake; it looks at the rider who comes from the left (turned 62° to the street)."""
     b = B(name, seed); wd = W(); im = poster(700, 700 if not text else 860, col, lambda im, d: (draw(im, d), d.rectangle((0, 0, 699, 859 if text else 699), outline=CREAM, width=26), write(im, text, (350, 740), 150, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=600) if text else None)); H = 0.72 if not text else 0.885
     with b.at(rot=-62):
-        rbox(b, -0.035, 0.035, 0.0, 0.05, -0.15, 1.95, wd.frame, 0.006, 'u', 'z'); P.plate(b, -0.36, 0.36, 1.92 - H, 1.92, -0.016, vinyl(name + '_p', im, 0.25, 0.3), 0.014, wd.dark); [b.box(x - 0.012, x + 0.012, -0.022, -0.012, zz - 0.012, zz + 0.012, wd.dull, 'b') for x in (0,) for zz in (1.86, 1.98 - H)]
+        rbox(b, -0.035, 0.035, 0.0, 0.05, -0.15, 1.95, wd.frame, 0.006, 'u', 'z'); P.plate(b, -0.36, 0.36, 1.92 - H, 1.92, -0.016, vinyl(name + '_p', im, 0.25, 0.3), 0.014, wd.dark); [b.box(x - 0.011, x + 0.011, -0.024, -0.012, zz - 0.011, zz + 0.011, wd.dull, 'b') for x in (-0.315, 0.315) for zz in (1.875, 1.965 - H)]; [rbox(b, -0.33, 0.33, 0.0, 0.028, zz - 0.03, zz + 0.03, wd.dark, 0.004, 'f') for zz in (1.80, 2.02 - H)]
         beam(b, (0.0, 0.05, 0.85), (0.0, 0.42, 0.0), 0.05, 0.05, wd.dark, r=0.005); sandbag(b, 0.05, 0.40, 0.0, 80, wd.sack, 0.9, seed)
     b.extras = dict(kind='prop', faces='left'); return b
 
@@ -548,23 +555,45 @@ def hay_stack(name='hay_stack', seed=119):
     b = B(name, seed); wd = W(); [bale(b, x, y, z, r, wd, 1.02, 0.50, 0.38, i) for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.375, -4), (0.52, 0.04, 0.375, 5), (-0.05, 0.03, 0.75, 14)))]; fl = P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 1.2, 0.05, 0.36, 1.25, fl, wd.dull, wd); b.extras = dict(kind='prop'); return b
 
 
+def tyrepaint(name, color):
+    """Painted old tyre: the paint is rubbed off at the edges and in the grooves of the tread."""
+    base, dk = C(color), C('#26272a')
+
+    def f(q):
+        z = (q.z + 1e-4) % 0.173; side = step(np.abs(q.NG[:, 2]), 0.55, 0.25); g = np.zeros(q.n, np.float32)
+        for zz in (0.050, 0.085, 0.120): g = np.maximum(g, step(np.abs(z - zz), 0.0065, 0.003))
+        lug = step(np.abs(((np.arctan2(q.N[:, 1], q.N[:, 0]) / math.tau * 34 + np.floor(z / 0.035) * 0.5) % 1) - 0.5), 0.13, 0.06) * step(np.abs(z - 0.085), 0.062, 0.055); g = np.maximum(g, lug * 0.8) * side
+        n = 0.6 * q.fbm(9, 5, 0.64, 3) + 0.4 * q.fbm(30, 3, 0.6, 5); ch = step(n + q.edge * 0.16 + g * 0.05, 0.60, 0.66); c = sc(np.broadcast_to(base, (q.n, 3)), 0.86 + 0.28 * q.fbm(2, 4, 0.6, 7)); c = mix(c, dk, np.maximum(ch * 0.9, g * 0.72)); d = np.clip(step(q.z, 0.30, 0.0) * 0.45 + step(q.ao, 0.2, 0.9) * 0.4 + step(q.fbm(2.4, 4, 0.6, 9), 0.5, 0.75) * 0.25, 0, 0.7); c = mix(c, C('#8a7a64') * 0.8, d)
+        return dict(c=c, h=-0.004 * g - 0.0006 * ch, paint=0.0, rough=0.62 + 0.2 * ch)
+    return Mat(name, f, avg=base * 0.8, rough=0.62, spec=0.35)
+
+
 def tyre_wall(name='tyre_wall', seed=120):
-    """Wall of painted tyres, 2.5 m long."""
-    b = B(name, seed); st = P.rubber('tw_black', '#2a2b2e', 24, 0.5); rd = P.plain('tw_red', '#b5301f', 0.62, 0.35, 0.1, dirt=0.75, vary=0.14); wh = P.plain('tw_white', '#e9e3d4', 0.62, 0.35, 0.1, dirt=0.8, vary=0.12); belt = P.plain('tw_belt', '#3a3c40', 0.7, 0.3)
+    """Wall of painted tyres, 2.5 m long, held together by two lashing straps with ratchets."""
+    b = B(name, seed); st = P.rubber('tw_black', '#2a2b2e', 24, 0.5); rd, wh = tyrepaint('tw_red', '#c2321f'), tyrepaint('tw_white', '#efe9da'); belt = P.plain('tw_belt', '#e0a024', 0.75, 0.2, vary=0.15, dirt=0.7); wd = W()
     for j in range(4):
-        for i in range(4): m = (rd, wh)[(i + j) % 2] if i != 1 else st; b.lathe([(0.17, 0.0), (0.27, 0.0), (0.306, 0.035), (0.306, 0.135), (0.27, 0.17), (0.17, 0.17), (0.155, 0.085)], m, 14, -0.945 + 0.63 * j + b.r.uniform(-.015, .015), b.r.uniform(-.02, .02), i * 0.173)
-    for z in (0.26, 0.60): b.box(-1.02, 1.02, -0.325, -0.319, z - 0.03, z + 0.035, belt, 'b')
-    b.extras = dict(kind='prop'); return b
+        for i in range(4): m = (rd, wh)[(i + j) % 2] if i != 1 else tyrepaint('tw_dark', '#34363a'); b.lathe([(0.165, 0.004), (0.262, 0.002), (0.302, 0.035), (0.310, 0.086), (0.302, 0.138), (0.262, 0.171), (0.165, 0.169), (0.152, 0.110)], m, 16, -0.945 + 0.63 * j + b.r.uniform(-.015, .015), b.r.uniform(-.02, .02), i * 0.173)
+    arc = [(-0.945 - 0.330 * math.sin(a), -0.330 * math.cos(a)) for a in np.linspace(1.9, 0, 8)]; path = arc + [(-0.315, -0.334), (0.315, -0.334)] + [(-x, y) for x, y in arc[::-1]]
+    for z in (0.262, 0.608): skin(b, [[(x, y, z - 0.024) for x, y in path], [(x * 1.002, y * 1.002, z + 0.024) for x, y in path]], belt, uv=(2.5, 0.05)); rbox(b, -0.05, 0.05, -0.375, -0.330, z - 0.034, z + 0.034, wd.dull, 0.008, 'b'); b.tube([(-0.035, -0.375, z + 0.02), (0.045, -0.385, z + 0.03)], 0.010, wd.dull, 6, caps=True)
+    del st; b.extras = dict(kind='prop'); return b
 
 
 def crash_mat(name='crash_mat', seed=121):
-    """Thick safety mat that leans against a wall or stands at an edge: 2 × 1.2 m, chevrons."""
-    b = B(name, seed); im = poster(1200, 720, '#1c7f86', lambda im, d: ([d.polygon([(x - 120, 720), (x + 90, 360), (x - 120, 0), (x + 20, 0), (x + 230, 360), (x + 20, 720)], fill=CREAM) for x in range(60, 1300, 290)])); m = vinyl('mat_front', im, 0.3, 0.35); sd = P.plain('mat_side', '#134f54', 0.45, 0.4, 0.3, dirt=0.7); str_ = P.plain('mat_strap', '#22252a', 0.7, 0.2); N, K = 8, 6
+    """Thick safety mat that leans against a wall or stands at an edge: 2 × 1.2 m, chevrons, welted seams, handles and carrying straps."""
+    def face_(im, d):
+        [d.polygon([(x - 120, 720), (x + 90, 360), (x - 120, 0), (x + 20, 0), (x + 230, 360), (x + 20, 720)], fill=CREAM) for x in range(60, 1300, 290)]; d.rectangle((0, 0, 1199, 719), outline='#134f54', width=46); d.rectangle((52, 52, 1147, 667), outline='#e8dfc8', width=3)
+        d.polygon([(0, 720), (0, 560), (160, 720)], fill='#134f54'); d.polygon([(1200, 720), (1200, 560), (1040, 720)], fill='#134f54'); d.rectangle((400, 268, 800, 452), fill='#c2321f'); d.rectangle((410, 278, 790, 442), outline=CREAM, width=5); write(im, 'DİK İNİŞ', (600, 362), 150, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=350)
+    b = B(name, seed); m = vinyl('mat_front', poster(1200, 720, '#1c7f86', face_), 0.3, 0.35); sd = P.plain('mat_side', '#134f54', 0.45, 0.4, 0.3, dirt=0.7); str_ = P.plain('mat_strap', '#22252a', 0.7, 0.2); wl = P.plain('mat_welt', '#e8dfc8', 0.6, 0.3, dirt=0.6); N, K = 10, 6
+    em = poster(300, 700, '#134f54', lambda im, d: (glyph(im, 'mountain', (45, 90, 255, 300), CREAM), d.rectangle((40, 350, 260, 362), fill=GOLD), write(im, '2 × 1,2', (150, 420), 76, CREAM), write(im, 'YUMUŞAK', (150, 520), 62, GOLD), write(im, 'İNİŞ', (150, 600), 62, GOLD)))
     with b.at(rx=-9):
-        f = lambda u, v: (-1.0 + 2 * u, -0.17 - 0.035 * (1 - (2 * u - 1) ** 8) * (1 - (2 * v - 1) ** 8) - 0.007 * math.sin(11 * u + 6 * v), 0.02 + 1.2 * v); G = [[f(i / N, j / K) for i in range(N + 1)] for j in range(K + 1)]; sid = b._sid()
+        f = lambda u, v: (-1.0 + 2 * u, -0.17 - 0.045 * (1 - (2 * u - 1) ** 8) * (1 - (2 * v - 1) ** 8) - 0.007 * math.sin(11 * u + 6 * v), 0.02 + 1.2 * v); G = [[f(i / N, j / K) for i in range(N + 1)] for j in range(K + 1)]; sid = b._sid()
         for j in range(K):
             for i in range(N): b.face((G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]), m, [((i + p) / N, (j + q) / K) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))], 0.5, False, sid)
-        P.skin(b, [[(-1, 0.12, 0.02 + 1.2 * j / K), (-1.012, -0.02, 0.02 + 1.2 * j / K), G[j][0]] for j in range(K + 1)], sd); P.skin(b, [[G[j][N], (1.012, -0.02, 0.02 + 1.2 * j / K), (1, 0.12, 0.02 + 1.2 * j / K)] for j in range(K + 1)], sd); P.skin(b, [G[K], [(-1 + 2 * i / N, -0.02, 1.232) for i in range(N + 1)], [(-1 + 2 * i / N, 0.12, 1.22) for i in range(N + 1)]], sd); [b.tube([(x - 0.14, -0.215, 0.62), (x - 0.10, -0.25, 0.60), (x + 0.10, -0.25, 0.60), (x + 0.14, -0.215, 0.62)], 0.014, str_, 5) for x in (-0.5, 0.5)]
+        P.skin(b, [[(-1, 0.12, 0.02 + 1.2 * j / K), (-1.018, -0.02, 0.02 + 1.2 * j / K), G[j][0]] for j in range(K + 1)], sd); b.quad((-1.022, 0.10, 0.16), (-1.026, -0.15, 0.16), (-1.026, -0.15, 0.76), (-1.022, 0.10, 0.76), vinyl('mat_label', em, 0.25, 0.3))
+        P.skin(b, [[G[j][N], (1.018, -0.02, 0.02 + 1.2 * j / K), (1, 0.12, 0.02 + 1.2 * j / K)] for j in range(K + 1)], sd); P.skin(b, [G[K], [(-1 + 2 * i / N, -0.02, 1.236) for i in range(N + 1)], [(-1 + 2 * i / N, 0.12, 1.22) for i in range(N + 1)]], sd)
+        b.tube([G[0][0], *[G[j][0] for j in range(1, K + 1)], *[G[K][i] for i in range(1, N + 1)], *[G[j][N] for j in range(K - 1, -1, -1)]], 0.010, wl, 5); b.tube([(-1.0, 0.12, 0.03), (-1.0, 0.12, 1.22), (1.0, 0.12, 1.22)], 0.010, wl, 5)
+        for x in (-0.62, 0.62): [b.tube([(x - 0.13, -0.218, 0.62), (x - 0.10, -0.262, 0.60), (x + 0.10, -0.262, 0.60), (x + 0.13, -0.218, 0.62)], 0.014, str_, 6)] + [rbox(b, x + s * 0.145 - 0.030, x + s * 0.145 + 0.030, -0.236, -0.205, 0.585, 0.655, str_, 0.004, 'b') for s in (-1, 1)]
+        for x in (-0.55, 0.55): P.skin(b, [[(x - 0.03, -0.185, 1.225), (x + 0.03, -0.185, 1.225)], [(x - 0.03, -0.02, 1.242), (x + 0.03, -0.02, 1.242)], [(x - 0.03, 0.12, 1.226), (x + 0.03, 0.12, 1.226)]], str_)
     b.extras = dict(kind='prop'); return b
 
 

@@ -217,7 +217,7 @@ class RK(NightKit):
     eye = (2.5, -14, 3.0)
     def __init__(k, seed, wall='#efe9dd', trim='#f3ede0', **q):
         NightKit.eye = type(k).eye; super().__init__(seed, wall, trim, **{'lit': 0.5, **q}); n = f'r{seed}_'; k.n = n; k.pave = pavers(n + 'pave', seed=seed); k.cope = S.stone(n + 'cope', 'smooth', ('#b9ae9a', '#cdc2ac'), seed=seed + 1, moss=0.35, dirt=0.5); k.kerb = S.stone(n + 'kerb', 'smooth', ('#c4baa6', '#d8cdb8'), seed=seed + 2, moss=0.15, dirt=0.4); k.para = S.plaster(n + 'para', '#e9e2d4', 0.55, 'brick', seed + 5, tint=False); k.zinc2 = sheetmetal(n + 'zinc', seed=seed); k.wood = S.wood(n + 'wood', '#8a6440', 'v', 0, 0.5, seed); k.woodh = S.wood(n + 'woodh', '#8a6440', 'u', 0, 0.5, seed + 1); k.bulb = shine('bulb', '#ffd596', 2.4); k.glow = shine('lampglow', '#ffbe70', 1.35, 1.0); k.soil = S.flat('soil', '#3d2f24', 0.95); k.cable = S.flat('cable', '#1c1c1f', 0.6, dirt=0); k.dish_ = S.flat('dish', '#d8d5cc', 0.42, 0.08, spec=0.5, dirt=0.4)
-        k.vine = S.leaf('vine', '#4f6d2e', '#8fa044', 5); k.olive = S.leaf('olive', '#8a9d62', '#c3cf97', 6); k.lemon = S.leaf('lemon', '#3d6a2c', '#6f9a3c', 7); k.ivy = S.leaf('ivy', '#3f7038', '#86a94c', 8); k.boug = S.leaf('boug', '#4c6b35', '#7f9a48', 9, flowers=['#c94487', '#d9689f', '#b03a76'], share=0.62)
+        k.flowers[3] = S.flat('fl_lila', '#a98ad0', 0.6, dirt=0); k.vine = S.leaf('vine', '#4f6d2e', '#8fa044', 5); k.olive = S.leaf('olive', '#8a9d62', '#c3cf97', 6); k.lemon = S.leaf('lemon', '#3d6a2c', '#6f9a3c', 7); k.ivy = S.leaf('ivy', '#3f7038', '#86a94c', 8); k.boug = S.leaf('boug', '#4c6b35', '#7f9a48', 9, flowers=['#c94487', '#d9689f', '#b03a76'], share=0.62)
         for m, a in ((k.vine, ('#466129', '#849544', 0.085)), (k.olive, ('#7f9159', '#b4c08a', 0.042)), (k.lemon, ('#365f28', '#64903a', 0.065)), (k.ivy, ('#3a6532', '#789a46', 0.060)), (k.boug, ('#456230', '#728f44', 0.055, ('#bf4a86', '#cf6d9f', '#a53f74'), 0.42)), (k.leafs[0], ('#456b2e', '#789a40', 0.06)), (k.leafs[1], ('#385f34', '#6d914c', 0.06))): m.mass = leafmass(m.name + '_m', a[0], a[1], a[2], *a[3:], seed=len(m.name))
 
 
@@ -970,7 +970,7 @@ def roof_step_9():
     a, c, y0, y1, h, z = 6.15, 8.85, 2.15, BACK - 0.05, 2.15, up; wl = S.plaster('r94_in', '#eadfc6', 0.25, 'brick', 4, tint=False, peel=0.0); fl = S.wood('r94_fl', '#9a6f45', 'u', 0.14, 0.2, 4); ir = S.metal('r94_iron', '#39464a', 0.2, 2, gloss=0.5)
     b.quad((a, y0, z + 0.012), (c, y0, z + 0.012), (c, y1, z + 0.012), (a, y1, z + 0.012), fl, 0.5); b.quad((a, y1, z), (c, y1, z), (c, y1, z + h + 0.75), (a, y1, z + h + 0.75), wl); b.face([(a + 0.21, y0, z), (a + 0.21, y1, z), (a + 0.21, y1, z + h + 0.75), (a + 0.21, y0, z + h)], wl); b.face([(c - 0.02, y0, z), (c - 0.02, y1, z), (c - 0.02, y1, z + h + 0.75), (c - 0.02, y0, z + h)][::-1], wl); b.face([(c, y0, z), (c, y1, z), (c, y1, z + h + 0.75), (c, y0, z + h)], k.para)
     with b.at(x=a, y=y1, rot=-90):
-        L_ = y1 - y0; hw = [H.sash_window(b, 1.55, z + 0.78, 0.82, 1.12, 0, k2, hood='cornice', frame=0.09, flowers=True)]; b.wall(0, L_, z - 0.02, z + h - 0.02, 0, hw, k.para, 0.16, k2.trim); b.face([(0, 0, z + h - 0.02), (L_, 0, z + h - 0.02), (L_, 0, z + h), (0, 0, z + h + 0.75)], k.para); ivy_wall(b, [(0.35, z + 2.55), (0.55, z + 1.6), (0.40, z + 0.8), (0.75, z + 0.05)], 0, k, n=11, width=0.55); lantern(b, 2.62, -0.24, z + 1.25, k, 0.9, 0.9, 0.04); b.tube([(2.62, 0, z + 1.62), (2.62, -0.24, z + 1.64)], 0.012, k.iron, 4); b.box(0, L_, -0.03, 0, z - 0.02, z + 0.22, k.cope, 'b')
+        L_ = y1 - y0; hw = [H.sash_window(b, 1.55, z + 0.78, 0.82, 1.12, 0, k2, hood='cornice', frame=0.09, flowers=True)]; b.wall(0, L_, z - 0.02, z + h - 0.02, 0, hw, k.para, 0.16, k2.trim); b.face([(0, 0, z + h - 0.02), (L_, 0, z + h - 0.02), (L_, 0, z + h), (0, 0, z + h + 0.75)], k.para); ivy_wall(b, [(0.35, z + 2.2), (0.55, z + 1.5), (0.40, z + 0.8), (0.75, z + 0.05)], 0, k, n=11, width=0.55); lantern(b, 2.62, -0.24, z + 1.25, k, 0.9, 0.9, 0.04); b.tube([(2.62, 0, z + 1.62), (2.62, -0.24, z + 1.64)], 0.012, k.iron, 4); b.box(0, L_, -0.03, 0, z - 0.02, z + 0.22, k.cope, 'b')
     b.box(a - 0.03, c + 0.03, y0 - 0.06, y0 + 0.03, z, z + 0.42, k.para, 'bu'); b.bevbox(a - 0.06, c + 0.06, y0 - 0.10, y0 + 0.04, z + 0.42, z + 0.47, k.cope, 0.012, 'b'); n = 6
     for i in range(n + 1): x = a + (c - a) * i / n; r = 0.030 if i in (0, 3, n) else 0.015; b.box(x - r, x + r, y0 - 0.03, y0 + 0.02, z + 0.46, z + h, ir, 'btu'); b.face([(x - r, y0 - 0.02, z + h + 0.03), (x + r, y0 - 0.02, z + h + 0.03), (x + r, y1, z + h + 0.78), (x - r, y1, z + h + 0.78)], ir); b.face([(x - r, y0 - 0.02, z + h - 0.02), (x - r, y1, z + h + 0.73), (x - r, y1, z + h + 0.78), (x - r, y0 - 0.02, z + h + 0.03)][::-1], ir)
     for zz, r in ((z + h - 0.02, 0.045), (z + 1.35, 0.016)): b.box(a - 0.03, c + 0.03, y0 - 0.045, y0 + 0.02, zz - r, zz + r, ir, 'b')
@@ -1512,7 +1512,7 @@ def slate(name, seed=0): return pavers(name, 0.24, ('#59626e', '#656e79', '#4d56
 def party_wall(b, x0, x1, pts, k, m=None, cope=True):
     """Fire wall at the side of a roof: pts = outline over the wall top as (y, z), from the street to the back."""
     m = m or k.plain; lo = pts[0][1] - 0.4; p = [(pts[0][0], lo)] + pts + [(pts[-1][0], lo)]
-    for x, fl in ((x0, True), (x1, False)): b.face([(x, *q) for q in p][::-1], m, flip=not fl)
+    for x, fl in ((x0, True), (x1, False)): b.face([(x, *q) for q in p][::-1], m, flip=fl)
     b.quad((x0, pts[0][0], lo), (x1, pts[0][0], lo), (x1, *pts[0]), (x0, *pts[0]), m)
     for (ya, za), (yb, zb) in zip(pts, pts[1:]): b.quad((x0 - 0.03, ya, za), (x1 + 0.03, ya, za), (x1 + 0.03, yb, zb), (x0 - 0.03, yb, zb), k.cope if cope else m); [b.face([(x, ya, za - 0.07), (x, yb, zb - 0.07), (x, yb, zb), (x, ya, za)], k.cope, flip=f_) for x, f_ in ((x1 + 0.03, False), (x0 - 0.03, True))]
 
@@ -1554,6 +1554,16 @@ def kitap_art(w=600, h=288):
     d.polygon([(128, 128), (60, 66), (96, 72), (150, 118)], fill=W); d.polygon([(136, 122), (206, 58), (204, 88), (160, 134)], fill=W); d.ellipse((96, 112, 178, 150), fill=W); d.ellipse((160, 104, 190, 132), fill=W); d.polygon([(186, 112), (208, 119), (187, 124)], fill='#d9682f'); d.ellipse((174, 111, 180, 117), fill=K); d.polygon([(100, 126), (72, 142), (104, 140)], fill=W)
     d.polygon([(94, 176), (138, 164), (138, 206), (94, 216)], fill='#c8402c'); d.polygon([(138, 164), (182, 176), (182, 216), (138, 206)], fill='#a83325'); d.line((138, 150, 138, 166), fill=K, width=3)
     LT.write(im, 'MARTI', (412, 92), 100, W, 'BarlowCondensed-800i', max_width=320); LT.write(im, 'SAHAF', (412, 176), 82, '#e9b65a', 'BarlowCondensed-800i', max_width=320); LT.write(im, 'ESKİ KİTAP  PLAK  HARİTA', (412, 240), 30, W, 'BarlowCondensed-600', max_width=330); return im
+
+
+def plak_art(w=640, h=410):
+    """Mural of the music shop: a record like a moon, a saz in front of it, notes that fly over the roofs."""
+    im = LT.canvas(w, h, '#3b2a4a'); d = _wash(im, (46, 38, 86), (206, 96, 74)); r = np.random.default_rng(8); K = '#1b1a2a'; Y = '#f1c04e'; W = '#f6ead0'; x = 0
+    while x < w: a, c = int(r.integers(40, 80)), int(r.integers(26, 74)); d.rectangle((x, h - c, x + a, h), fill='#241f3a'); [d.rectangle((x + 9 + 17 * i, h - c + 12 + 22 * j, x + 16 + 17 * i, h - c + 23 + 22 * j), fill='#ffcf7a') for i in range((a - 8) // 17) for j in range(max(0, (c - 6) // 22)) if r.random() < 0.55]; x += a + 2
+    cx, cy = 205, 196; d.ellipse((cx - 176, cy - 176, cx + 176, cy + 176), fill='#e07a4e'); d.ellipse((cx - 160, cy - 160, cx + 160, cy + 160), fill=K); [d.ellipse((cx - q, cy - q, cx + q, cy + q), outline='#3d3a55', width=2) for q in range(74, 156, 11)]; [d.pieslice((cx - 154, cy - 154, cx + 154, cy + 154), a, a + 16, fill='#34314c') for a in (205, 25)]; d.ellipse((cx - 62, cy - 62, cx + 62, cy + 62), fill=Y); d.ellipse((cx - 44, cy - 44, cx + 44, cy + 44), outline='#c8402c', width=5); d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=K)
+    d.line((300, 262, 480, 52), fill='#7a3f22', width=17); d.line((300, 262, 480, 52), fill='#d9a05a', width=8); d.polygon([(470, 40), (492, 58), (510, 30), (492, 16)], fill='#7a3f22'); d.ellipse((196, 226, 330, 352), fill='#7a3f22'); d.polygon([(290, 236), (322, 262), (346, 222), (330, 212)], fill='#7a3f22'); d.ellipse((208, 238, 318, 340), fill='#e0a45e'); d.ellipse((246, 272, 280, 304), fill=K); [d.line((232 + i * 9, 318 + i * 6, 474 + i * 7, 48 + i * 6), fill=W, width=2) for i in range(3)]
+    for x, y, q in ((420, 176, 1.0), (520, 128, 1.25), (590, 206, 0.9)): d.ellipse((x - 17 * q, y - 12 * q, x + 13 * q, y + 11 * q), fill=Y); d.line((x + 11 * q, y, x + 11 * q, y - 62 * q), fill=Y, width=int(6 * q)); d.polygon([(x + 9 * q, y - 64 * q), (x + 42 * q, y - 44 * q), (x + 38 * q, y - 24 * q), (x + 9 * q, y - 44 * q)], fill=Y)
+    LT.write(im, 'SAZ · PLAK', (492, 266), 74, W, 'BarlowCondensed-800i', stroke=4, stroke_color='#8f2f22', max_width=270); LT.write(im, 'GECE GÜNDÜZ MÜZİK', (492, 326), 34, Y, 'BarlowCondensed-700', max_width=262); return im
 
 
 def left_life(b, k, zs, lamp=5.4, grille=True, deep=KB.DEEP, art=None):
@@ -1659,7 +1669,7 @@ def galata_b():
     with left_side(b): sh = [H.sash_window(b, 5.2, zs[1] + 1.0, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 2.4, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 5.2, zs[3] + 0.6, 0.85, 1.5, 0, k, hood='cornice', frame=0.10), side_balcony(b, 5.05, zs[2] + 0.12, k), H.sash_window(b, 2.0, zs[3] + 0.6, 0.85, 1.5, 0, k, hood='cornice', frame=0.10)]; chimney_breast(b, 3.55, 4.55, zs[2] + 0.55, zs[4] + 2.9, k, sd); H.ac_unit(b, 3.30, 0, zs[1] + 1.2, k); H.cables(b, 0, 6.9, 0, zs[2] - 0.40, k, 3, 8); painted_wall(b, 1.55, 6.35, 1.25, 3.55, 'g202_ad', kitap_art(), k, 3, power=2.6, age=0.75); ivy_wall(b, [(0.9, zs[4] - 0.4), (1.1, 10.5), (0.8, 7.5), (1.1, 4.0), (0.9, 0.2)], 0, k, n=16, width=0.6, loose=2); b.tube([(6.62, -0.07, zs[4]), (6.62, -0.07, 0)], 0.05, k.zinc, 6); left_life(b, k, zs, lamp=None, grille=False)
     house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh, side=sd); z = zs[4] + 0.10; main_cornice(b, 0, w, 0, z, k, 0.68, 0.44, 0.80, k.cart); b.quad((0, 0, z), (w, 0, z), (w, 0.40, z), (0, 0.40, z), k.zinc2)
     sl, hh, run = slate('g202_slate', 9), 2.55, 0.80; y0 = 0.34; b.quad((0.24, y0, z), (w - 0.24, y0, z), (w - 0.24, y0 + run, z + hh), (0.24, y0 + run, z + hh), sl); b.box(0.24, w - 0.24, y0 + run - 0.10, y0 + run + 0.12, z + hh - 0.05, z + hh + 0.13, k.zinc, 'b'); b.quad((0.24, y0 + run, z + hh + 0.06), (w - 0.24, y0 + run, z + hh + 0.06), (w - 0.24, KB.DEEP, z + hh + 0.5), (0.24, KB.DEEP, z + hh + 0.5), k.zinc2)
-    for x in (0.0, w - 0.28): party_wall(b, x, x + 0.28, [(0.10, z + 0.35), (0.55, z + 0.85), (y0 + run - 0.05, z + hh + 0.30), (KB.DEEP, z + hh + 0.75)], k)
+    for x in (0.0, w - 0.28): party_wall(b, x, x + 0.28, [(0.10, z + 0.35), (0.55, z + 0.85), (y0 + run - 0.05, z + hh + 0.30), (KB.DEEP, z + hh + 0.75)], k, sd)
     dg = night_glass('g202_dorm', 1.0, 12, GK.eye, sill=0.8, h=1.2, w=0.9)
     for i, x in enumerate((ax[0] + 0.55, ax[2], ax[4] - 0.55)): dormer(b, x, y0 + 0.02, lambda q: z + 0.02, 1.34, 1.72, k, k.zinc2, dg, wall=T, rise=0.36, rn=(0.32, 0.61, 0.17)[i], back=y0 + run + 0.4)
     big_chimney(b, 0.45, 3.0, z + hh + 0.3, 0.62, 1.7, 1.7, k, 2); big_chimney(b, 9.15, 2.7, z + hh + 0.3, 0.62, 1.9, 1.5, k, 2); antenna(b, 6.9, 2.4, z + hh, k, 2.7, 6, 0.5, 20); blade_sign(b, 9.26, 0, 8.65, k, 'OTEL', 2.7, 0.62, '#1f3f6b', '#ffeabf', 'g202_otel'); return house_end(b, 4.8, 5)
@@ -1793,7 +1803,7 @@ def galata_d():
         for x, ww in X: hs[i].append(studio_window(b, x, z, ww, h, 0, k, 0.22))
     balcony(b, 0.28, 5.12, zs[1] + 0.12, 0, k, 0.60, 'iron', 4)
     for i in (1, 2, 3): b.cornice(0, w, 0, zs[i] - 0.14, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.06, 0.18), (0.10, 0.20), (0.10, 0.25), (0, 0.28)], T)
-    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 2.2, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[3] + 0.7, 0.85, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.3, zs[1] + 0.9, 0.80, 1.4, 0, k, hood='cornice', frame=0.10)]; chimney_breast(b, 3.35, 4.25, zs[1] + 1.35, zs[4] + 2.1, k, br); ivy_wall(b, [(0.7, zs[4] - 0.5), (0.9, 10.5), (0.6, 7.6), (0.9, 4.6)], 0, k, n=15, width=0.6, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.5, k, 3, 10); b.tube([(6.6, -0.07, zs[4] - 0.2), (6.6, -0.07, 0)], 0.05, k.zinc, 6); left_life(b, k, zs, lamp=None, grille=False); H.ac_unit(b, 2.25, 0, zs[3] + 0.5, k); painted_wall(b, 0.6, 5.6, 0.95, 4.15, 'g204_mural', rider_art(), k, 3, power=2.6, age=0.35)
+    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 2.2, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[3] + 0.7, 0.85, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.3, zs[1] + 0.9, 0.80, 1.4, 0, k, hood='cornice', frame=0.10)]; chimney_breast(b, 3.35, 4.25, zs[1] + 1.35, zs[4] + 2.1, k, br); ivy_wall(b, [(0.7, zs[4] - 0.5), (0.9, 10.5), (0.6, 7.6), (0.9, 4.6)], 0, k, n=15, width=0.6, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.5, k, 3, 10); b.tube([(6.6, -0.07, zs[4] - 0.2), (6.6, -0.07, 0)], 0.05, k.zinc, 6); left_life(b, k, zs, lamp=None, grille=False); H.ac_unit(b, 2.25, 0, zs[3] + 0.5, k); painted_wall(b, 0.6, 5.6, 0.95, 4.15, 'g204_mural', plak_art(), k, 3, power=2.6, age=0.35)
     house_body(b, w, zs, k, hs, (k.rust, br), sh=sh); z = zs[4]
     for x in (0.0, 2.55, w - 0.30): b.box(x, x + 0.30, -0.06, 0, zs[1] + 0.14, z - 0.10, br, 'btu')
     for i in range(int(w / 0.30)): x = 0.03 + i * 0.30; b.box(x, x + 0.17, -0.10, 0, z - 0.34, z - 0.10, br, 'btu')
@@ -2194,9 +2204,14 @@ def lane(m, y1=4.0):
     return [-1.3, y1]
 
 
+def rider_eyes(m):
+    """The upright camera follows the rider over the roof itself: it sees the inner sides of kerbs and things from above, which no eye in the street sees."""
+    x1 = float(m.V[:, 0].max()); return np.array([(x, y, z) for x in (-14, -8, -3.5, 1.0, x1 * 0.55) for y in (-0.8, 2.2) for z in (2.2, 3.8, 6.0)], np.float32)
+
+
 def bake_roof(name, look=None, draft=False):
     f, W, HH = ROOFS[name]; m = f().mesh(); m.extras['free'] = lane(m); look = look or RoofLook(); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
-    return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=eyes(m, low=-1.5, high=12), eye=np.array([(cx - 4, -13.5, 3), (cx + 2, -13.5, 3)]), weight=roof_weight, low=1.0, relief=True, gloss=4 if draft else 10)
+    return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=np.concatenate([eyes(m, low=-1.5, high=12), rider_eyes(m)]), eye=np.array([(cx - 4, -13.5, 3), (cx + 2, -13.5, 3)]), weight=roof_weight, low=1.0, relief=True, gloss=4 if draft else 10)
 
 
 def house_weight(d):

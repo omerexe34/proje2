@@ -135,9 +135,9 @@ export class Game {
       case 'boost': sfx('whoosh', { gain: 1, pitch: 1.4 }); this.rig.addShake(0.25); break;
       case 'crazy': this.stage.fx.flash = 0.22; sfx('flow'); this.rig.addShake(0.4); ui.crazy?.(true); buzz('crazy'); break; case 'crazyEnd': ui.crazy?.(false); break;
       case 'bonus': ui.bonus(e); sfx('combo'); break; case 'hint': this._hint(e.id); break;
-      case 'checkpoint': ui.checkpoint?.(e); sfx('checkpoint'); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
+      case 'checkpoint': ui.checkpoint?.(e); sfx('checkpoint'); sfx('cowbell', { gain: 0.35 }); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
       case 'respawn': this.hero.mode = 'ride'; this.rig.first = false; fx.tr.last = null; ui.respawned?.(); break;
-      case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results, this.tour); sfx('finish'); sfx('cheer'); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
+      case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results, this.tour); sfx('finish'); sfx('cheer'); sfx('airhorn', { gain: 0.3 }); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
     } }
   }
 }

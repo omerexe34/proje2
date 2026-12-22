@@ -37,6 +37,13 @@ export class CityWorld {
   put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
     if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
   }
+  // Cars parked half on the pavement. busy(x): keep that place free
+  parked(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
+    const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; if (!names.length) return;
+    for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); last = l[Math.floor(r() * l.length)] || names[0]; this.put(last, { x, z, dy: 0.1, slope: (this.H(x + 1.6, z) - this.H(x - 1.6, z)) / 3.2, rot: r() < 0.5 ? Math.PI : 0 }); }
+  }
+  // Washing, garlands and flags from house to house, high above the street
+  across(list, { step = 30, busy = () => false } = {}) { const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; for (let x = T.x0 + 30; names.length && x < T.finishX; x += step * (1 + 0.9 * r())) if (![-3, 0, 3].some((d) => busy(x + d))) { const l = names.filter((n) => n !== last); last = l[Math.floor(r() * l.length)] || names[0]; this.put(last, { x, z: 0 }); } }
   // Width of a house without cornices and sills, so that neighbours touch
   span(name) { const m = this.kits.get(name); return m.wall ?? m.w + 2 * Math.min(0, m.x0 || -0.08); }
   // A closed row of houses between x0 and x1. list: names to use in turn (shuffled), tints: wall colours, z: line of the fronts

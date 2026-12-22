@@ -64,7 +64,7 @@ def col(c, k=1.0): return tuple(int(v) for v in np.clip(c * k, 0, 255))
 
 
 FIR = dict(old=('#2c5a2e', '#4f8040'), new=('#86ad48', '#b2cc62'), wood='#6f5a40', nl=0.036)
-JUNIPER = dict(old=('#3f6650', '#6d9070'), new=('#8fae84', '#b3c79a'), wood='#7a5a40', nl=0.022)
+JUNIPER = dict(old=('#46694a', '#76946a'), new=('#8fab7a', '#b0c290'), wood='#7a5a40', nl=0.022)
 
 
 def shoot(p, pts, br, pal, fresh=0.10, z=128, dens=1.0, w0=0.006):
@@ -109,7 +109,7 @@ def bough(seed, L=2.2, W=1.5, px=520, pal=FIR, step_=0.095, sub=True, fresh=0.10
 
 def frond(seed, L=0.95, W=0.40, px=420):
     """Fern leaf: pairs of feathers, each with small lobes."""
-    p = Paint(W, L, px, seed); r = p.r; A, B2, Y = rgb('#3f7a2c'), rgb('#86b84a'), rgb('#a8cc5c'); stem = path(r, 0, 0, r.normal(0, 3), L * .97, r.normal(0, 8), 8, 1.0); S_ = np.array(stem); n = 21; tone = r.uniform(.15, .75)
+    p = Paint(W, L, px, seed); r = p.r; A, B2, Y = rgb('#35642a'), rgb('#6f983e'), rgb('#94b050'); stem = path(r, 0, 0, r.normal(0, 3), L * .97, r.normal(0, 8), 8, 1.0); S_ = np.array(stem); n = 21; tone = r.uniform(.15, .75)
     for i in range(8): p.line(stem[i], stem[i + 1], .009 * (1 - i / 10), col(rgb('#8a9a50')), 200)
     for i in range(n):
         t = .14 + .85 * i / (n - 1); q = np.array([np.interp(t * 8, np.arange(9), S_[:, 0]), np.interp(t * 8, np.arange(9), S_[:, 1])]); l = (W / 2 - .02) * min(1, (t - .06) / .22) ** .6 * (1 - t) ** .62 * 1.28 + .008
@@ -130,7 +130,7 @@ def blade(p, x, y, ang, L, w, c0, c1, bend, br=1.0, z=128):
     return P
 
 
-GRASS = [('#4c8030', '#a4cc5a'), ('#5a8c34', '#b4d468'), ('#44762f', '#92bd52'), ('#7d9a44', '#d0d584')]
+GRASS = [('#476f2e', '#93b252'), ('#527c32', '#a2ba5c'), ('#3f682c', '#82a24a'), ('#758c42', '#c4c47a')]
 
 
 def tuft(seed, W=0.62, H=0.46, px=360, n=70, flowers=None, ears=3, tall=1.0):
@@ -169,7 +169,7 @@ SHAPES.setdefault('smallleaf', (_blade(0.5, 0.0, 0.8), [(0, .95)], 0.05))
 
 
 def twig_beech(seed):
-    s = Spray(1.0, 1.0, 440, seed); r = s.r; G = ('#5f9434', '#b4d862')
+    s = Spray(1.0, 1.0, 440, seed); r = s.r; G = ('#548430', '#9cc254')
     for ly, br in ((0, .50), (1, .78), (2, 1.0)):
         for k in range(7):
             a0 = r.uniform(-72, 72); L = r.uniform(.5, .86) * (1 - abs(a0) / 260); t = math.radians(a0); pts = [np.array([r.uniform(-.06, .06), r.uniform(0, .12)])]; n = 9
@@ -244,13 +244,16 @@ def bake_cards(plants, look, w, h, groups, ground=None, n_sun=9, n_sky=18, wood=
     shift = [np.array([i * gap, 0, 0]) for i in range(n)]; gr = [K._shift(g, o) for g, o in zip(ground if isinstance(ground, list) else [ground] * n, shift) if g is not None] if ground is not None else []
     allm = Mesh.join([K._shift(m, o) for m, o in zip(full, shift)], 'green'); allm.lights = []; sc_ = K.scene_of(allm, gr); aci = np.concatenate(info); part = allm.part; base = np.cumsum([0] + [len(b.cards) for b in plants]); gid = np.where(aci >= 0, aci + base[part], -1); cards = [c for b in plants for c in b.cards]; N = len(cards); cg = np.array([c['group'] for c in cards]); tr = np.nonzero(gid >= 0)[0]; P_, N_, G_, own, W_ = [], [], [], [], []
     for q in ((.62, .19, .19), (.19, .62, .19), (.19, .19, .62)): q = np.array(q); P_.append(np.einsum('ijk,j->ik', allm.V[allm.tri[tr]], q)); a = np.einsum('ijk,j->ik', allm.cn[tr], q); N_.append(a / np.linalg.norm(a, axis=1, keepdims=True)); G_.append(allm.fn[tr]); own.append(gid[tr]); W_.append(np.einsum('ijk,j->ik', allm.uv[tr], q))
-    P_, N_, G_, own, W_ = (np.concatenate(a) for a in (P_, N_, G_, own, W_)); G_ = np.where(((G_ * N_).sum(1) < 0)[:, None], -G_, G_); sun, amb, *_ = light(sc_, look, P_, N_, G_, 8, 20, np.full(len(P_), .08), .45, 3); L = look.dir; e = look.sun.mean() / math.pi * np.clip(N_ @ L, 0, 1) * sun; I = np.sqrt((e + amb.mean(1)) * look.exposure); cnt = np.bincount(own, minlength=N).clip(1); av = lambda x: np.bincount(own, x, N) / cnt; mean = av(I); warm = av(e / (e + amb.mean(1) + 1e-3)); d = I - mean[own]; gv = av(d * (W_[:, 1] - .5)); gu = av(d * (W_[:, 0] % 2 - .5)); z = np.array([full[p].V[:, 2].max() for p in range(n)]); sd = mean.std() + 1e-3; F = np.column_stack([mean / sd, warm * 1.5, gv / (gv.std() + 1e-4) * .5, np.abs(gu) / (gu.std() + 1e-4) * .5]); canon = gu < 0; r = np.random.default_rng(5); rep = np.full(N, -1); del z
+    P_, N_, G_, own, W_ = (np.concatenate(a) for a in (P_, N_, G_, own, W_)); G_ = np.where(((G_ * N_).sum(1) < 0)[:, None], -G_, G_); sun, amb, *_ = light(sc_, look, P_, N_, G_, 8, 20, np.full(len(P_), .08), .45, 3); L = look.dir; e = look.sun.mean() / math.pi * np.clip(N_ @ L, 0, 1) * sun; I = np.sqrt((e + amb.mean(1)) * look.exposure); cnt = np.bincount(own, minlength=N).clip(1); av = lambda x: np.bincount(own, x, N) / cnt; mean = av(I); warm = av(e / (e + amb.mean(1) + 1e-3)); d = I - mean[own]; gv = av(d * (W_[:, 1] - .5)); gu = av(d * (W_[:, 0] % 2 - .5)); z = np.array([full[p].V[:, 2].max() for p in range(n)]); sd = mean.std() + 1e-3; F = np.column_stack([mean / sd, warm * 1.5, gv / (gv.std() + 1e-4) * .5, np.abs(gu) / (gu.std() + 1e-4) * .5]); canon = gu < 0; dim = np.zeros(N)
+    for g in np.unique(cg):                                                    # hardly lit strips take the picture of a somewhat brighter one: no black holes between the leaves
+        q = cg == g; lo_ = np.median(mean[q]) * (.45 if g in ('big', 'small', 'young') else .68); dim[q] = np.maximum(0, lo_ - mean[q]); F[q, 0] = np.maximum(mean[q], lo_) / sd
+    F = np.column_stack([F, np.zeros(N)]); r = np.random.default_rng(5); rep = np.full(N, -1); del z
     for g in np.unique(cg):                                                    # sort the strips of each group by light
         ids = np.nonzero(cg == g)[0]; k = max(1, min(len(ids), int(groups.get(g, 16)))); X = F[ids]; c = X[r.choice(len(ids), k, False)]
         for _ in range(25):
             a = ((X[:, None] - c[None]) ** 2).sum(2).argmin(1)
             for j in range(k): c[j] = X[a == j].mean(0) if (a == j).any() else X[r.integers(len(ids))]
-        D = ((X[:, None] - c[None]) ** 2).sum(2); tk = []
+        D = ((X[:, None] - c[None]) ** 2).sum(2) + (dim[ids] / sd * 40)[:, None]; tk = []
         for j in np.argsort(c[:, 0]): q = D[:, j].copy(); q[tk] = 1e9; tk.append(int(q.argmin()))
         tk = np.array(tk); D = ((X[:, None] - X[tk][None]) ** 2).sum(2) + r.uniform(0, .10, (len(ids), k)); rep[ids] = ids[tk[D.argmin(1)]]; rep[ids[tk]] = ids[tk]
     vis = np.concatenate([K.visibility(m, allround(m)) for m in full]); hard = (gid < 0) & (vis > 0); isrep = np.zeros(N, bool); isrep[np.unique(rep)] = True; km = hard | ((gid >= 0) & isrep[np.maximum(gid, 0)]); bm = object.__new__(Mesh); bm.__dict__.update(allm.__dict__); bm.keep(km); others = object.__new__(Mesh); others.__dict__.update(allm.__dict__); others.keep(~km & (gid >= 0)); others.lights = []; bm.off = np.array(shift)[part[km]]; bm.name = plants[0].name + '_set'; bm.card = gid[km]; size = np.array([c.get('size', (0, 0)) for c in cards], float)
@@ -371,7 +374,7 @@ def beech():
     for e in ((-1.9, -.5, 5.2), (1.8, -.3, 5.6), (-.6, 1.6, 5.8), (.4, -1.7, 5.4), (-.9, -.3, 8.2), (.9, .3, 8.0)): e = np.array(e); p = np.array([*ax(e[2] * .55), e[2] * .55]); limb(b, [p, p + (e - p) * .4 + (0, 0, -.12), e], .085, .02, bk, 5, 3)
     lobes = [((-1.75, -.3, 5.0), (1.45, 1.35, 1.10)), ((1.7, .1, 5.3), (1.45, 1.35, 1.15)), ((0, -1.5, 5.3), (1.5, 1.2, 1.15)), ((0, 1.5, 5.6), (1.5, 1.3, 1.2)), ((-1.0, .1, 6.9), (1.5, 1.4, 1.2)), ((1.0, -.1, 7.3), (1.45, 1.4, 1.2)), ((0, 0, 8.7), (1.35, 1.3, 1.15)), ((-2.3, .6, 4.1), (.9, .9, .6)), ((2.2, -.6, 4.3), (.9, .9, .6)), ((.2, -.1, 9.6), (.8, .8, .75))]
     for i, (c, q) in enumerate(lobes[:7]): b.blob(*c, q[0] * .66, q[1] * .66, q[2] * .62, dk, i + 3, .28, 7, 4)
-    wind = lambda p: .06 + .22 * max(0., p[2] - 2.5) / 8; crown(b, lobes, 300, tw, 'beech', 1.15, 1.15, (0, 0, 5.6), wind, flat=.62, low=-.75, bend=.25); b.extras = dict(kind='tree', trunk=.21); return b
+    wind = lambda p: .06 + .22 * max(0., p[2] - 2.5) / 8; crown(b, lobes, 380, tw, 'beech', 1.15, 1.15, (0, 0, 5.6), wind, flat=.62, low=-.75, bend=.25); b.extras = dict(kind='tree', trunk=.21); return b
 
 
 def snag():
@@ -408,12 +411,12 @@ def fern_patch():
     b.extras = dict(kind='plant'); return b
 
 
-def grass_patch_a(): b = Green('grass_patch_a', 82); m = Q.twigs('tuft', [tuft(820 + i) for i in range(5)], soft=.65, rough=.7, spec=.1); tufts(b, m, 'grass', 44, .82, .62, .46, W_(.9)); b.extras = dict(kind='plant'); return b
-def grass_patch_b(): b = Green('grass_patch_b', 83); m = Q.twigs('tuft', [tuft(820 + i) for i in range(5)], soft=.65, rough=.7, spec=.1); tufts(b, m, 'grass', 24, .52, .50, .32, W_(1.2), .6); b.extras = dict(kind='plant'); return b
+def grass_patch_a(): b = Green('grass_patch_a', 82); m = Q.twigs('tuft', [tuft(820 + i) for i in range(5)], soft=.65, rough=.7, spec=.1); tufts(b, m, 'grass', 72, .85, .62, .46, W_(.9)); b.extras = dict(kind='plant'); return b
+def grass_patch_b(): b = Green('grass_patch_b', 83); m = Q.twigs('tuft', [tuft(820 + i) for i in range(5)], soft=.65, rough=.7, spec=.1); tufts(b, m, 'grass', 40, .55, .50, .32, W_(1.2), .6); b.extras = dict(kind='plant'); return b
 
 
 def flowers(name, seed, spec, group):
-    b = Green(name, seed); m = Q.twigs(name, [tuft(seed * 10 + i, .56, .46, 360, 42, spec, 0, .74) for i in range(4)], soft=.6, rough=.7, spec=.1); tufts(b, m, group, 34, .72, .56, .46, W_(.9), .4); b.extras = dict(kind='plant'); return b
+    b = Green(name, seed); m = Q.twigs(name, [tuft(seed * 10 + i, .56, .46, 360, 42, spec, 0, .74) for i in range(4)], soft=.6, rough=.7, spec=.1); tufts(b, m, group, 52, .75, .56, .46, W_(.9), .4); b.extras = dict(kind='plant'); return b
 
 
 def flowers_yellow(): return flowers('flowers_yellow', 84, ('butter', ('#f2c41c', '#f8d83a'), 13), 'fy')
@@ -422,21 +425,21 @@ def flowers_purple(): return flowers('flowers_purple', 86, ('bell', ('#8a5fc4', 
 
 
 def shrub(name, seed, m, group, w, lobes, count, dk, h0):
-    b = Green(name, seed); [b.blob(*c, q[0] * .66, q[1] * .66, q[2] * .62, dk, i, .3, 7, 4) for i, (c, q) in enumerate(lobes)]; crown(b, lobes, count, m, group, w, w, (0, 0, h0), W_(.18), flat=.45, low=-.45, hang=-.25, bend=.18, spread=.6); b.extras = dict(kind='plant'); return b
+    b = Green(name, seed); [b.blob(*c, q[0] * .50, q[1] * .50, q[2] * .48, dk, i, .3, 7, 4) for i, (c, q) in enumerate(lobes)]; crown(b, lobes, count, m, group, w, w, (0, 0, h0), W_(.18), flat=.45, low=-.45, hang=-.25, bend=.18, spread=.6); b.extras = dict(kind='plant'); return b
 
 
-def shrub_a(): return shrub('shrub_a', 87, Q.twigs('hazel', [twig_small(870 + i, ('#558432', '#a6cc58'), .085, None, None, .56) for i in range(4)], soft=.55, rough=.6, spec=.15), 'sa', .56, [((0, 0, .62), (.62, .60, .55)), ((.52, .15, .45), (.45, .45, .40)), ((-.50, -.08, .48), (.48, .45, .42)), ((.05, -.45, .42), (.45, .40, .38))], 80, Q.deep('hazel_deep', '#2f4f1e', '#5f8436', .12), .4)
+def shrub_a(): return shrub('shrub_a', 87, Q.twigs('hazel', [twig_small(870 + i, ('#4a7230', '#8bae4e'), .085, None, None, .56) for i in range(4)], soft=.55, rough=.6, spec=.15), 'sa', .56, [((0, 0, .62), (.62, .60, .55)), ((.52, .15, .45), (.45, .45, .40)), ((-.50, -.08, .48), (.48, .45, .42)), ((.05, -.45, .42), (.45, .40, .38))], 80, Q.deep('hazel_deep', '#2f4f1e', '#5f8436', .12), .4)
 
 
 def shrub_b():
     """Dwarf juniper: a low cushion of blue-green needles."""
-    b = Green('shrub_b', 88); r = b.r; m = Q.twigs('juniper', [bough(880 + i, .62, .44, 300, JUNIPER, .055, True, .05, .5) for i in range(4)], soft=.4, rough=.8, spec=.08); dk = deepneedles('jun_deep', '#1e3a2c', '#456a50'); [b.blob(x, y, z, q, q * .95, h, dk, i, .3, 7, 4) for i, (x, y, z, q, h) in enumerate(((0, 0, .16, .62, .30), (.6, .2, .12, .42, .22), (-.55, -.15, .12, .45, .24)))]
-    for i in range(58): x, y = spot(r, .88); a = math.degrees(math.atan2(y, x)) + r.normal(0, 35); q = math.hypot(x, y) / .88; L = r.uniform(.45, .66); b.strip((x * .8, y * .8, .30 * (1 - q ** 2) + .06), a, L, L * .72, m, 'jun', (46 - 24 * q, 22 - 16 * q, 26), 14, 2, (x * .6, y * .6, 1.), W_(.12), r.normal(0, 14))
+    b = Green('shrub_b', 88); r = b.r; m = Q.twigs('juniper', [bough(880 + i, .62, .44, 300, JUNIPER, .055, True, .05, .5) for i in range(4)], soft=.4, rough=.8, spec=.08); dk = deepneedles('jun_deep', '#1e3a2c', '#456a50'); [b.blob(x, y, z * .3, q * .62, q * .6, h * .5, dk, i, .3, 7, 4) for i, (x, y, z, q, h) in enumerate(((0, 0, .16, .62, .30), (.6, .2, .12, .42, .22), (-.55, -.15, .12, .45, .24)))]
+    for i in range(72): x, y = spot(r, .88); a = math.degrees(math.atan2(y, x)) + r.normal(0, 35); q = math.hypot(x, y) / .88; L = r.uniform(.45, .66); b.strip((x * .8, y * .8, .30 * (1 - q ** 2) + .06), a, L, L * .72, m, 'jun', (46 - 24 * q, 22 - 16 * q, 26), 14, 2, (x * .6, y * .6, 1.), W_(.12), r.normal(0, 14))
     b.extras = dict(kind='plant'); return b
 
 
 def blueberry():
-    b = Green('blueberry', 89); r = b.r; m = Q.twigs('bilberry', [twig_small(890 + i, ('#5a8a34', '#9cc654'), .036, ('#2f3a68', '#56629a'), ('#a6b84a', '#c9803c'), .34) for i in range(4)], soft=.55, rough=.6, spec=.15); dk = Q.deep('bil_deep', '#33521f', '#61803a', .06); [b.blob(x, y, .03, q, q, .16, dk, i, .3, 7, 3) for i, (x, y, q) in enumerate(((0, 0, .55), (.5, .2, .38), (-.45, .15, .4), (.05, -.45, .36)))]
+    b = Green('blueberry', 89); r = b.r; m = Q.twigs('bilberry', [twig_small(890 + i, ('#4d7730', '#84a648'), .036, ('#2f3a68', '#56629a'), ('#a6b84a', '#c9803c'), .34) for i in range(4)], soft=.55, rough=.6, spec=.15); dk = Q.deep('bil_deep', '#33521f', '#61803a', .06); [b.blob(x, y, .03, q, q, .16, dk, i, .3, 7, 3) for i, (x, y, q) in enumerate(((0, 0, .55), (.5, .2, .38), (-.45, .15, .4), (.05, -.45, .36)))]
     for i in range(74): x, y = spot(r, .78); a = r.uniform(0, TAU); k = r.uniform(.8, 1.15); q = math.hypot(x, y) / .78; b.card((x, y, .10 * (1 - q)), (x * .7 + math.cos(a) * .5, y * .7 + math.sin(a) * .5, .9), (math.cos(a + 1.5), math.sin(a + 1.5), .6), .34 * k, .34 * k, m, 'bil', out=(x * .6, y * .6, 1.), bend=.15, wind=W_(.3))
     b.extras = dict(kind='plant'); return b
 

@@ -74,7 +74,10 @@ def lorry(name='refuse_lorry', seed=28):
     b.tube([sh.pt('f', -2.10, 1.27, -0.01), sh.pt('f', -2.10, 1.92, -0.01)], 0.008, m.seal, 5); gq = rrect(-0.40, 0.40, 0.66, 0.94, 0.05, 2); sh.ring('l', gq, [(0.020, 0.0), (0.014, 0.012), (-0.002, 0.010)], m.black); sh.pane('l', gq, -0.002, m.black, 0.5, (4, 2)); [bar(b, sh, 'l', [(-0.38, z), (0, z), (0.38, z)], 0.022, 0.014, m.grey) for z in (0.70, 0.76, 0.82, 0.88)]
     im = canvas(620, 120, (0, 0, 0, 0)); write(im, 'TEMİZ SOKAK', (310, 64), 104, '#f6efdc', 'BarlowCondensed-700i', spacing=4, max_width=600)
     for y in (-0.66, 0.66): round_lamp(b, sh.mat('l', y, 0.80), 0.10, m, m.lamp); round_lamp(b, sh.mat('l', y * 1.0, 0.615), 0.036, m, m.amber, n=10); round_lamp(b, sh.mat('l', y * 0.96, 2.02), 0.028, m, m.amber, n=10)
-    sweep(b, sh.around(0.50, 0.06, -2.36, 'l', 3), rrect(-0.03, 0.03, -0.10, 0.10, 0.02, 1), P.plain('lorry_bumper', '#3a3d40', 0.5, 0.4, dirt=0.8)); plate_(b, sh.mat('l', 0, 0.50, 0.10), m); handle(b, sh, 'f', -1.62, 1.16, m.black)
+    sweep(b, sh.around(0.50, 0.06, -2.36, 'l', 3), rrect(-0.03, 0.03, -0.10, 0.10, 0.02, 1), P.plain('lorry_bumper', '#3a3d40', 0.5, 0.4, dirt=0.8)); plate_(b, sh.mat('l', 0, 0.50, 0.10), m); handle(b, sh, 'f', -1.62, 1.16, m.black); ws_ = P.printed('lorry_warn2', _stripes(420, 130), 0.3, 0.45)
+    for y in (-0.60, 0.60):
+        with b.at(m=sh.mat('l', y, 0.50, 0.096)): P.plate(b, -0.20, 0.20, -0.062, 0.062, -0.004, ws_, 0.004)
+    P.cloth2(b, lambda u, v: tuple(np.array(sh.pt('l', 0.80 - 1.60 * u, 1.965 + 0.022 * (1 - (2 * u - 1) ** 2), 0.004)) + np.array([-0.21 * (1 - v) * (1 - 0.30 * abs(2 * u - 1) ** 4), 0, -0.055 * (1 - v)])), 8, 2, P.plain('lorry_peak', '#2b2e31', 0.4, 0.5, 0.4, dirt=0.7), None, 0.014)
     for y0, y1 in ((-0.10, -0.62), (0.60, 0.08)): b.tube([sh.pt('l', y0, 1.20, 0.03), sh.pt('l', (y0 + y1) / 2, 1.38, 0.030), sh.pt('l', y1, 1.52, 0.022)], 0.007, m.black, 4)
     with b.at(m=sh.mat('f', -2.44, 1.45)): b.tube([(0, 0.02, 0.40), (-0.12, -0.16, 0.42), (-0.14, -0.20, 0.30), (-0.14, -0.20, -0.10), (-0.02, 0.0, -0.16)], 0.011, m.black, 5); rbox(b, -0.175, -0.115, -0.33, -0.14, -0.08, 0.30, m.black, 0.018)
     b.tube([(-2.0, -0.30, z1 + 0.05), (-2.0, 0.30, z1 + 0.05)], 0.035, m.black, 6); beac = P.plain('beacon', '#e58a18', 0.15, 0.6, 1.0, emit=0.4 if P.night() else 0.0); [turn_at(b, -2.0, y, z1 + 0.05, [(0.075, 0), (0.078, 0.03), (0.070, 0.12), (0.045, 0.15), (0, 0.155)], beac, 12) for y in (-0.45, 0.45)]
@@ -86,7 +89,7 @@ def lorry(name='refuse_lorry', seed=28):
     X0, X1, Z0, Z1 = -1.14, 1.72, 0.86, 2.52
     def boxw(x, y, z): return (x, y, z)
     slog = canvas(1000, 300, (0, 0, 0, 0)); write(slog, 'TEMİZ SOKAK', (500, 110), 170, green, 'BarlowCondensed-700i', spacing=6, max_width=960); write(slog, 'GÜZEL MAHALLE', (500, 235), 92, '#5a5a52', 'BarlowCondensed-600', spacing=8, max_width=900)
-    seam = dict(f=[[(x, 0.8), (x, 2.6)] for x in (-0.18, 0.76)]); cont = P.carpaint('lorry_box', '#efeae0', 1.0, (green, lambda q, a, c, f: (f != 1) * step(c, 1.165, 1.155), 0.0), seam, 0.55, 0.24, 0.30, seed + 1, 0.95, 1.6, decals=[('f', -0.72, 1.30, 1.42, 2.02, slog)])
+    seam = dict(f=[[(x, 0.8), (x, 2.6)] for x in (-0.18, 0.76)]); cont = P.carpaint('lorry_box', '#efeae0', 1.0, (green, lambda q, a, c, f: (f != 1) * step(c, 1.165, 1.155), 0.0), seam, 0.55, 0.24, 0.30, seed + 1, 0.95, 1.6, extra=lambda q, a, c, f: P.roofwear(q, a, q.P[:, 1], (f == 1).astype(np.float32), (-0.65, -0.18, 0.29, 0.76, 1.24), X0, X1, 0.86), decals=[('f', -0.72, 1.30, 1.42, 2.02, slog)])
     bx = Shell(b, (X0, X1), (-0.98, 0.98), (Z0, Z1), 0.05, 0.05, 0.10, lambda x, y, z: (x, y, z + 0.025 * (1 - (y / 0.98) ** 2) * smooth(z, 2.3, Z1)), xs=[X0 + .05, -0.65, -0.18, 0.29, 0.76, 1.24, X1 - .05], ny=6, zs=[Z0, 1.16, 1.6, 2.0, Z1 - .10]); bx.face('f', cont); bx.face('l', cont); bx.face('r', cont); bx.face('t', cont); bx.rounds(cont, 'br'); bx.face('b', cont)
     for x in (-1.10, 1.66): rbox(b, x - 0.035, x + 0.035, -1.015, -0.975, Z0 - 0.02, Z1 - 0.09, cont, 0.01, 'b', 'z')
     rbox(b, X0 - 0.0, X1, -1.025, -0.975, Z0 - 0.05, Z0 + 0.03, fr, 0.01, 'b'); rbox(b, X0, X1, -1.018, -0.975, Z1 - 0.17, Z1 - 0.10, cont, 0.012, 'b')
@@ -126,17 +129,17 @@ def scooter(name='scooter', seed=29):
             [b.box(x, x + 0.012, sy * 0.262 - 0.004, sy * 0.262 + 0.004, 0.36, 0.41, m.black, 'b') for x in (0.44, 0.47, 0.50, 0.53, 0.56)]
         # floor board and leg shield
         pf = lambda u, v: (-0.36 + 0.46 * u, -0.235 + 0.47 * v, 0.265 + 0.012 * math.sin(math.pi * v)); P.cloth2(b, pf, 3, 4, body, None, 0.03); [rbox(b, -0.30, 0.06, y - 0.012, y + 0.012, 0.283, 0.295, rub, 0.004, 'u') for y in (-0.16, -0.08, 0.08, 0.16)]
-        def shield(u, v): y = (0.235 + 0.045 * math.sin(math.pi * min(1, v * 1.1)) - 0.06 * v ** 6) * (2 * u - 1); return (-0.36 - 0.115 * v + 0.05 * (2 * u - 1) ** 2 * (0.4 + v) - 0.05 * (1 - v) ** 4 * 0, -y, 0.265 + 0.62 * v - 0.05 * v * (2 * u - 1) ** 4)
-        P.cloth2(b, shield, 6, 8, body, None, 0.022); edge = [shield(0, v) for v in np.linspace(0, 1, 7)] + [shield(u, 1) for u in np.linspace(0, 1, 7)[1:]] + [shield(1, v) for v in np.linspace(1, 0, 7)[1:]]; b.tube(edge, 0.010, m.chrome, 5)
+        def shield(u, v): y = (0.235 + 0.045 * math.sin(math.pi * min(1, v * 1.1)) - 0.085 * v ** 7) * (2 * u - 1); return (-0.36 - 0.115 * v + 0.05 * (2 * u - 1) ** 2 * (0.4 + v) - 0.05 * (1 - v) ** 4 * 0, -y, 0.265 + 0.62 * v - 0.085 * v ** 3 * (2 * u - 1) ** 4)
+        P.cloth2(b, shield, 10, 12, body, None, 0.022); edge = [shield(0, v) for v in np.linspace(0, 1, 13)] + [shield(u, 1) for u in np.linspace(0, 1, 11)[1:]] + [shield(1, v) for v in np.linspace(1, 0, 13)[1:]]; b.tube(edge, 0.010, m.chrome, 5)
         P.loft(b, [ring(x, z, w, h, 2.2) for x, z, w, h in ((-0.50, 0.60, 0.012, 0.18), (-0.475, 0.62, 0.05, 0.22), (-0.43, 0.62, 0.065, 0.24))], body)
         # front wheel: mudguard, fork
         with b.at(x=xf, z=r, rot=14):
-            P.skin(b, [[((0.255 - 0.02 * abs(t) ** 2) * math.cos(a), 0.085 * t, (0.255 - 0.03 * abs(t) ** 2) * math.sin(a) + 0.01) for t in (-1, -0.6, 0, 0.6, 1)][::-1] for a in np.linspace(math.radians(18), math.radians(196), 11)], body, flip=True); b.tube([(0.0, -0.075, 0.0), (0.07, -0.075, 0.12), (0.12, -0.04, 0.30)], 0.020, m.steel, 7, caps=True); b.tube([(0.02, -0.095, 0.02), (0.08, -0.09, 0.22)], 0.017, m.chrome, 7, caps=True)
+            tp = lambda a: min(1.0, 0.30 + 0.70 * math.sqrt(max(0.0, min(1.0, (math.radians(200) - a) / 0.75)))) * min(1.0, 0.45 + 0.55 * math.sqrt(max(0.0, min(1.0, (a - math.radians(14)) / 0.6)))); P.skin(b, [[((0.262 - 0.050 * t * t) * math.cos(a), 0.092 * t * tp(a), (0.262 - 0.055 * t * t) * math.sin(a) + 0.01) for t in (-1, -0.72, -0.38, 0, 0.38, 0.72, 1)][::-1] for a in np.linspace(math.radians(14), math.radians(200), 17)], body, flip=True); b.tube([(0.0, -0.075, 0.0), (0.07, -0.075, 0.12), (0.12, -0.04, 0.30)], 0.020, m.steel, 7, caps=True); b.tube([(0.02, -0.095, 0.02), (0.08, -0.09, 0.22)], 0.017, m.chrome, 7, caps=True)
         b.tube([(-0.53, 0, 0.40), (-0.455, 0, 0.94)], 0.028, body, 8)
         # headset, lamp, bars, mirror
         with b.at(x=-0.455, y=0, z=0.985, rot=14):
             P.loft(b, [ring(x, z, w, h, 2.2) for x, z, w, h in ((-0.105, 0.0, 0.062, 0.062), (-0.06, 0.0, 0.075, 0.075), (0.0, 0.0, 0.068, 0.062), (0.06, -0.01, 0.035, 0.03))], body)
-            with b.at(x=-0.105, ry=-90): turn(b, [(0.066, -0.004), (0.068, 0.010), (0.058, 0.016)], m.chrome, 16); turn(b, [(0.058, 0.014), (0.03, 0.026), (0, 0.030)], m.lamp, 16)
+            with b.at(x=-0.105, ry=-90): turn(b, [(0.066, -0.004), (0.068, 0.010), (0.058, 0.016)], m.chrome, 16); turn(b, [(0.058, 0.014), (0.03, 0.026), (0, 0.030)], m.head(0.058), 16)
             b.tube([(0.10, -0.33, 0.035), (0.03, -0.20, 0.025), (0.0, 0, 0.0), (0.03, 0.20, 0.025), (0.10, 0.33, 0.035)], 0.019, body, 8, caps=True); [b.tube([(0.045, sy * 0.225, 0.027), (0.105, sy * 0.345, 0.036)], 0.021, rub, 8, caps=True) for sy in (-1, 1)]; [b.tube([(-0.01, sy * 0.22, 0.02), (0.05, sy * 0.33, 0.015)], 0.006, m.chrome, 5) for sy in (-1, 1)]
             b.tube([(0.02, -0.20, 0.03), (0.0, -0.24, 0.14), (0.02, -0.25, 0.20)], 0.006, m.chrome, 5)
             with b.at(x=0.02, y=-0.25, z=0.235, ry=-90): turn(b, [(0.0, -0.012), (0.048, -0.008), (0.050, 0.004), (0.044, 0.006)], m.chrome, 12); turn(b, [(0.044, 0.005), (0, 0.006)], m.clear, 12)
@@ -167,7 +170,7 @@ def moped(name='moped_crate', seed=30):
         # fork, lamp, handlebars
         [b.tube([(-0.395, sy * 0.06, 0.82), (xf + 0.02, sy * 0.062, r + 0.06), (xf, sy * 0.062, r)], [0.020, 0.017, 0.014], m.chrome, 7) for sy in (-1, 1)]; b.tube([(-0.40, 0, 0.72), (-0.365, 0, 0.94)], 0.024, fr, 8)
         b.tube(spline([(-0.17, -0.31, 1.02), (-0.27, -0.28, 1.03), (-0.36, -0.12, 0.96), (-0.36, 0.12, 0.96), (-0.27, 0.28, 1.03), (-0.17, 0.31, 1.02)], 3), 0.012, m.chrome, 6); [b.tube([(-0.16, sy * 0.313, 1.02), (-0.265, sy * 0.285, 1.03)], 0.018, rub, 7, caps=True) for sy in (-1, 1)]
-        with b.at(x=-0.455, z=0.875, ry=-90): turn(b, [(0.02, -0.09), (0.06, -0.06), (0.074, 0.0), (0.070, 0.012)], m.chrome, 14); turn(b, [(0.070, 0.012), (0.035, 0.026), (0, 0.030)], m.lamp, 14)
+        with b.at(x=-0.455, z=0.875, ry=-90): turn(b, [(0.02, -0.09), (0.06, -0.06), (0.074, 0.0), (0.070, 0.012)], m.chrome, 14); turn(b, [(0.070, 0.012), (0.035, 0.026), (0, 0.030)], m.head(0.070), 14)
         for sy in (-1, 1): b.tube([(-0.30, sy * 0.24, 1.02), (-0.29, sy * 0.28, 1.13)], 0.005, m.chrome, 4); 
         with b.at(x=-0.29, y=-0.29, z=1.17, ry=-90): turn(b, [(0.0, -0.012), (0.042, -0.008), (0.044, 0.004), (0, 0.005)], m.chrome, 12)
         # carrier with the crate

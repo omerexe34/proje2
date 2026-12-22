@@ -29,7 +29,7 @@ def solve(item, slot, quick):
     """Item -> groups per material with positions for all riders, skin weights and baked occlusion."""
     out = []
     for mat in ('PAINT', 'BLACK'):
-        ps = [p for p in item.parts if p.mat == mat]
+        ps = [p for p in item.parts if p.mat == mat and len(p.F)]
         if not ps: continue
         o, F = 0, []
         for p in ps: F.append(p.F + o); o += len(p.Q)
@@ -46,7 +46,7 @@ def solve(item, slot, quick):
 
 
 def textures(A, name):
-    m, n, o = A.maps(); return dict(map=TexA(m, name=name + '_mask'), normal=Tex(n, lossless=False, quality=90, name=name + '_normal'), orm=Tex(o, lossless=False, quality=84, name=name + '_orm'))
+    m, n, o = A.maps(); return dict(map=TexA(m, name=name + '_mask'), normal=Tex(n, lossless=False, quality=86, name=name + '_normal'), orm=Tex(o, lossless=False, quality=76, name=name + '_orm'))
 
 
 def main():

@@ -41,16 +41,29 @@ function trim(m, palettes) {
 function join(list, material, skeleton, name) {
   let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), color: new Uint8Array(nv * 4), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4) }, slot = new Uint8Array(nv), I = new Uint16Array(ni); let v = 0, k = 0;
-  for (const { g, slot: s } of list) { for (const n in A) A[n].set(g.attributes[n].array, v * g.attributes[n].itemSize); const x = g.index.array; for (let j = 0; j < x.length; j++) I[k++] = x[j] + v; slot.fill(s, v, v += g.attributes.position.count); }
+  for (const { g, slot: s } of list) { for (const n in A) { const a = g.attributes[n]; if (a.isInterleavedBufferAttribute) for (let i = 0, o = v * a.itemSize; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) A[n][o++] = a.getComponent(i, c); else A[n].set(a.array, v * a.itemSize); } const x = g.index.array; for (let j = 0; j < x.length; j++) I[k++] = x[j] + v; slot.fill(s, v, v += g.attributes.position.count); }
   const G = new THREE.BufferGeometry(); for (const n in A) G.setAttribute(n, new THREE.BufferAttribute(A[n], n === 'uv' ? 2 : n === 'position' || n === 'normal' ? 3 : 4, n === 'color' || n === 'skinWeight')); G.setAttribute('slot', new THREE.BufferAttribute(slot, 1)); G.setIndex(new THREE.BufferAttribute(I, 1));
   const o = new THREE.SkinnedMesh(G, material); o.name = name; o.bind(skeleton, new THREE.Matrix4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
 }
 
-// Loose clothes are pressed flat under the gear: every garment vertex close to a gear vertex moves below it (rest pose, own copy of the positions)
+// Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
+// its own copy of the positions, the undo functions are returned)
+const CELL = 0.03;
 function press(rig, list) {
-  const C = 0.03, grid = new Map(), P = [], N = [], key = (x, y, z) => (Math.floor(x / C) + 512) * 1048576 + (Math.floor(y / C) + 512) * 1024 + Math.floor(z / C) + 512;
-  for (const { g } of list) { const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i += 3) { const j = P.length / 3; P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); const h = key(p[i], p[i + 1], p[i + 2]); (grid.get(h) || grid.set(h, []).get(h)).push(j); } }
-  void N; const moved = []; return moved;
+  const grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
+  for (const { g } of list) { const P = g.attributes.position, N = g.attributes.normal, I = g.index.array;                // samples: corners and centres of the outward faces
+    for (let i = 0; i < I.length; i += 3) { a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]); c.fromBufferAttribute(P, I[i + 2]); n.fromBufferAttribute(N, I[i]).add(p.fromBufferAttribute(N, I[i + 1])).add(p.fromBufferAttribute(N, I[i + 2])).normalize(); const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), k = Math.min(5, Math.ceil(L / 0.012));
+      for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
+  const undo = [];
+  rig.root.traverse((o) => { if (!o.isSkinnedMesh || !GARMENT.test(o.name) || !o.visible) return; const room = o.name === 'Jersey' ? 0.006 : o.name === 'Pants' ? 0.012 : 0.017, old = o.geometry, A = old.attributes.position, N = old.attributes.normal; let G = null;
+    for (let i = 0; i < A.count; i++) { p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); let need = 0, dx = 0, dy = 0, dz = 0, ws = 0;
+      for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)); if (L) for (const j of L) {
+        const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < 0.5) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > 0.013 || d > 0.022 || d + room <= 0) continue;
+        const w = 1 - l / 0.013, m = (d + room) * Math.min(1, w * 2.2); if (m > need) need = m; dx += nx * w; dy += ny * w; dz += nz * w; ws += w; } }
+      if (need <= 0 || ws <= 0) continue; if (!G) { G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; const B = new Float32Array(A.count * 3); for (let k = 0; k < A.count; k++) { B[k * 3] = A.getX(k); B[k * 3 + 1] = A.getY(k); B[k * 3 + 2] = A.getZ(k); } G.setAttribute('position', new THREE.BufferAttribute(B, 3)); }
+      const f = Math.min(need, 0.05) / (Math.hypot(dx, dy, dz) || 1); G.attributes.position.setXYZ(i, p.x - dx * f, p.y - dy * f, p.z - dz * f); }
+    if (G) { o.geometry = G; undo.push(() => { if (o.geometry === G) o.geometry = old; G.dispose(); }); } });
+  return undo;
 }
 
 export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck, knee, elbow, pack, colors = {} } = {}, base = 'assets/') {
@@ -64,6 +77,6 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
   if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
-  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); const back = press(rig, [...big, ...small]);
+  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); const back = press(rig, [...big, ...small, ...black]);
   hero._bodyGear = () => { holder.removeFromParent(); for (const o of out) { o.geometry.dispose(); o.material.dispose(); } skeleton.dispose(); for (const h of Object.values(J.half)) h.removeFromParent(); back.forEach((f) => f()); }; return holder;
 }

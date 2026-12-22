@@ -30,8 +30,9 @@ export default {
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('sign_ramp', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => wet(q) || on(q) || free.some(([a, b]) => q > a && q < b);
-    const small = any('bollard', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'forklift', 'sign_crane', 'sign_water', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'cone', 'graffiti_panel', 'traffic_light', 'bollard_twin'); let last = '';
+    const small = any('bollard', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'forklift', 'sign_crane', 'sign_water', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'cone', 'graffiti_panel', 'traffic_light', 'bollard_twin', 'container', 'bicycle_city', 'crash_mat', 'tyre_wall', 'gas_bottles', 'notice_board'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.6 + r() * 3.6) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = pick(list); last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
+    w.parked(['pickup_loaded', 'van_delivery', 'refuse_lorry', 'forklift'], { step: 34, busy });
     w.every(T.x0 + 5, T.finishX + 40, 23, 'lamp_mast', (q) => (on(q) || wet(q) ? null : { z: -5.0, dy: 0.13 }));
   },
 };

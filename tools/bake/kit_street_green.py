@@ -98,9 +98,9 @@ class Spray:
 # ---------------------------------------------------------------------------------------------------- twigs
 def twig_plane(seed):
     """Oriental plane: large lobed leaves on long stalks. Card 0.80 × 0.80 m."""
-    s = Spray(0.80, 0.80, 400, seed); r = s.r; q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.25), (r.uniform(-.08, .08), 0.52)], 0.006, 0.002); G_ = ('#33501c', '#6f8f35'); n = 0
+    s = Spray(0.80, 0.80, 400, seed); r = s.r; q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.25), (r.uniform(-.08, .08), 0.52)], 0.006, 0.002); G_ = ('#40611f', '#85a63e'); n = 0
     for i in range(400):
-        x, y = r.uniform(-0.34, 0.34), r.uniform(0.02, 0.72); a = math.degrees(math.atan2(x, y - 0.18)) + r.normal(0, 32); L = r.uniform(0.15, 0.21); n += s.leaf(x * 0.75, y, a, L, 'plane', *G_, bright=0.50, squash=r.uniform(0.7, 1.0))
+        x, y = r.uniform(-0.34, 0.34), r.uniform(0.02, 0.72); a = math.degrees(math.atan2(x, y - 0.18)) + r.normal(0, 32); L = r.uniform(0.15, 0.21); n += s.leaf(x * 0.75, y, a, L, 'plane', *G_, bright=0.62, squash=r.uniform(0.7, 1.0))
         if n > 13: break
     n = 0
     for i in range(500):
@@ -111,15 +111,15 @@ def twig_plane(seed):
 
 
 def twig_fig(seed):
-    s = Spray(0.80, 0.80, 400, seed); r = s.r; q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.3), (r.uniform(-.06, .06), 0.5)], 0.012, 0.006, '#8a8472'); G_ = ('#2f5222', '#5f8a38'); n = 0
+    s = Spray(0.80, 0.80, 400, seed); r = s.r; q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.3), (r.uniform(-.06, .06), 0.5)], 0.012, 0.006, '#8a8472'); G_ = ('#3b6428', '#7aa446'); n = 0
     for i in range(300):
-        x, y = r.uniform(-0.3, 0.3), r.uniform(0.0, 0.6); n += s.leaf(x * 0.8, y, math.degrees(math.atan2(x, y - 0.15)) + r.normal(0, 30), r.uniform(0.21, 0.27), 'fig', *G_, bright=0.50, squash=r.uniform(0.75, 1.0))
-        if n > 8: break
+        x, y = r.uniform(-0.3, 0.3), r.uniform(0.0, 0.6); n += s.leaf(x * 0.8, y, math.degrees(math.atan2(x, y - 0.15)) + r.normal(0, 30), r.uniform(0.155, 0.20), 'fig', *G_, bright=0.60, squash=r.uniform(0.70, 1.0))
+        if n > 13: break
     for i in range(3): p = q[int(r.uniform(.4, .95) * (len(q) - 1))]; s.dot(p[0] + r.choice([-1, 1]) * 0.028, p[1], 0.022, '#6f8f3a', '#5a3a4e')
     n = 0
     for i in range(400):
-        t = r.uniform(0.2, 1); p = q[int(t * (len(q) - 1))]; a = r.uniform(-120, 120); st_ = r.uniform(0.04, 0.14); d = np.array([math.sin(math.radians(a)), math.cos(math.radians(a)) - 0.1]); e = p + d * st_; ok = s.leaf(e[0], e[1], a + r.normal(0, 20), r.uniform(0.21, 0.28), 'fig', *G_, bright=r.uniform(0.85, 1.12), squash=r.uniform(0.78, 1.0), dead=0.02); n += ok
-        if n > 8: break
+        t = r.uniform(0.2, 1); p = q[int(t * (len(q) - 1))]; a = r.uniform(-120, 120); st_ = r.uniform(0.04, 0.14); d = np.array([math.sin(math.radians(a)), math.cos(math.radians(a)) - 0.1]); e = p + d * st_; ok = s.leaf(e[0], e[1], a + r.normal(0, 20), r.uniform(0.155, 0.21), 'fig', *G_, bright=r.uniform(0.85, 1.12), squash=r.uniform(0.72, 1.0), dead=0.02); n += ok
+        if n > 14: break
     return s.done()
 
 
@@ -134,7 +134,7 @@ def pinnate(s, x, y, ang, L, a, b, bright=1.0, n=6, leaflet=0.055, shape='blade'
 
 
 def twig_wisteria(seed):
-    s = Spray(0.62, 0.62, 400, seed); r = s.r; G_ = ('#46692a', '#93ad4a'); s.twig([(0, 0), (r.uniform(-.04, .04), 0.16), (r.uniform(-.05, .05), 0.3)], 0.004, 0.0015, '#6d5a40')
+    s = Spray(0.62, 0.62, 400, seed); r = s.r; G_ = ('#557c30', '#a5c054'); s.twig([(0, 0), (r.uniform(-.04, .04), 0.16), (r.uniform(-.05, .05), 0.3)], 0.004, 0.0015, '#6d5a40')
     for i in range(24): pinnate(s, r.uniform(-.13, .13), r.uniform(0.02, 0.34), r.uniform(-130, 130), r.uniform(0.16, 0.24), *G_, bright=0.52, n=6)
     for i in range(19): pinnate(s, r.uniform(-.08, .08), r.uniform(0.04, 0.36), r.uniform(-125, 125), r.uniform(0.17, 0.25), *G_, bright=r.uniform(0.9, 1.12), n=6)
     return s.done()
@@ -172,7 +172,7 @@ def twig_cypress(seed):
     def grow(p, a, L, w, d, br):
         n = max(3, int(L / 0.012)); pts = [np.array(p, float)]; t = math.radians(a)
         for i in range(n): t += math.radians(r.normal(0, 3) - a * 0.03); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
-        if all(abs(q[0]) < 0.115 and q[1] < 0.41 for q in pts): k = r.random(); s.twig(pts[::max(1, n // 3)] if n > 4 else pts, w, w * 0.45, '#%02x%02x%02x' % tuple(int(v) for v in np.clip((np.array((0x26, 0x46, 0x22)) * (1 - k) + np.array((0x5b, 0x80, 0x3a)) * k) * br ** 0.45, 0, 255)))
+        if all(abs(q[0]) < 0.115 and q[1] < 0.41 for q in pts): k = r.random(); s.twig(pts[::max(1, n // 3)] if n > 4 else pts, w, w * 0.45, '#%02x%02x%02x' % tuple(int(v) for v in np.clip((np.array((0x30, 0x56, 0x28)) * (1 - k) + np.array((0x70, 0x98, 0x46)) * k) * br ** 0.45, 0, 255)))
         if d:
             for i in range(1, n, 1): grow(pts[i], math.degrees(t) + r.choice([-1, 1]) * r.uniform(22, 44), L * r.uniform(0.26, 0.42) * (1.1 - 0.6 * i / n), w * 0.8, d - 1, br)
     for i in range(5): grow((r.uniform(-.05, .05), 0.0), r.uniform(-20, 20), r.uniform(0.22, 0.32), 0.0042, 1, 0.45)
@@ -380,7 +380,7 @@ def crown(b, lobes, count, m, group, w, h, center, wind, flat=0.55, low=-0.75, r
 
 def tree_plane(name='tree_plane', seed=81):
     """Oriental plane, about 7 m high, crown 5.6 m wide."""
-    b = Plant(name, seed); r = b.r; bk = bark_plane(); tw = twigs('twig_plane', [twig_plane(seed * 10 + i) for i in range(6)]); dk = deep('plane_deep', '#1f3212', '#46602a', 0.16)
+    b = Plant(name, seed); r = b.r; bk = bark_plane(); tw = twigs('twig_plane', [twig_plane(seed * 10 + i) for i in range(6)]); dk = deep('plane_deep', '#33501c', '#6a8a38', 0.13)
     # trunk with a wide foot, the main branches leave at about 2.2 m
     k = 11; prof = ((0.0, 0.40, 0.05), (0.10, 0.325, 0.035), (0.35, 0.265, 0.015), (0.9, 0.235, 0.0), (1.5, 0.215, 0.0), (2.0, 0.225, 0.01), (2.35, 0.235, 0.03)); ax = lambda z: np.array([0.05 * math.sin(z * 1.3), 0.03 * math.sin(z * 1.7 + 1)]); rows = [[(ax(z)[0] + (R_ + fl * math.cos(5 * TAU * i / k + 1) + 0.012 * math.sin(i * 2.3 + z * 3)) * math.cos(TAU * i / k), ax(z)[1] + (R_ + fl * math.cos(5 * TAU * i / k + 1)) * math.sin(TAU * i / k), z - (0.06 if z == 0 else 0)) for i in range(k)] for z, R_, fl in prof]; skin(b, rows, bk, True); top = np.array([*ax(2.35), 2.35])
     ends = [(-1.55, -0.35, 4.35), (-0.55, 0.55, 5.55), (0.55, -0.35, 5.75), (1.60, 0.10, 4.55), (0.15, -1.15, 4.05), (0.2, 1.2, 4.5)]
@@ -394,7 +394,7 @@ def tree_plane(name='tree_plane', seed=81):
 
 def tree_fig(name='tree_fig', seed=82):
     """Fig tree with several smooth grey stems, about 4 m high."""
-    b = Plant(name, seed); r = b.r; bk = bark('bark_fig', '#aaa59a', '#7f7a6e', 0.0, spots=1.0); tw = twigs('twig_fig', [twig_fig(seed * 10 + i) for i in range(6)]); dk = deep('fig_deep', '#1c3013', '#3f5c28', 0.18); foot = np.array([0, 0, -0.05])
+    b = Plant(name, seed); r = b.r; bk = bark('bark_fig', '#aaa59a', '#7f7a6e', 0.0, spots=1.0); tw = twigs('twig_fig', [twig_fig(seed * 10 + i) for i in range(6)]); dk = deep('fig_deep', '#2f4d1e', '#5c7f36', 0.14); foot = np.array([0, 0, -0.05])
     b.tube([(0, 0, -0.08), (0, 0, 0.12), (0.02, 0, 0.34)], [0.30, 0.21, 0.17], bk, 9)
     for e, r0 in (((-1.05, -0.15, 2.35), 0.115), ((-0.25, 0.25, 2.85), 0.12), ((0.65, -0.20, 2.75), 0.12), ((1.25, 0.15, 2.05), 0.10), ((0.1, -0.75, 2.15), 0.085)):
         e = np.array(e); d = e - foot; q = limb(b, [foot + (0, 0, 0.12) + d * (0.04, 0.04, 0), foot + d * 0.25 + (d[0] * 0.10, d[1] * 0.1, 0.05), foot + d * 0.62 + (d[0] * 0.06, 0, 0.08) + r.normal(0, 0.06, 3), e], r0, 0.028, bk, 7, 3, 0.05)
@@ -406,13 +406,13 @@ def tree_fig(name='tree_fig', seed=82):
 
 def wisteria_wall(name='wisteria_wall', seed=83):
     """Old wisteria on a wall (plane y = 0): 4.2 m wide, 3.4 m high; the stem stands at the left, the flowers hang above a door or window."""
-    b = Plant(name, seed); r = b.r; bk = bark('bark_wisteria', '#9a8a74', '#55483a', 0.014, 0.022); fo = twigs('twig_wisteria', [twig_wisteria(seed * 10 + i) for i in range(5)], soft=0.5); fl = twigs('raceme', [raceme(seed * 10 + i) for i in range(5)], soft=0.55, rough=0.7, spec=0.1); dk = deep('wisteria_deep', '#23351a', '#4f682f', 0.07)
+    b = Plant(name, seed); r = b.r; bk = bark('bark_wisteria', '#9a8a74', '#55483a', 0.014, 0.022); fo = twigs('twig_wisteria', [twig_wisteria(seed * 10 + i) for i in range(5)], soft=0.5); fl = twigs('raceme', [raceme(seed * 10 + i) for i in range(5)], soft=0.55, rough=0.7, spec=0.1); dk = deep('wisteria_deep', '#3a5426', '#7a9a44', 0.07)
     # two stems twisted around each other
     A = [(-1.55, -0.22, -0.05), (-1.50, -0.17, 0.5), (-1.62, -0.13, 1.1), (-1.48, -0.13, 1.7), (-1.30, -0.12, 2.2), (-0.75, -0.13, 2.45), (0.1, -0.12, 2.40), (1.0, -0.13, 2.55), (1.75, -0.11, 2.42)]; q = spline(A, 5); d = np.gradient(q, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); u = np.cross(d, (0, 1.0, 0)); u /= np.linalg.norm(u, axis=1, keepdims=True); w = np.cross(d, u); t = np.linspace(0, 1, len(q)); R0 = 0.062 * (1 - 0.72 * t) + 0.008
     for ph, m_ in ((0, 1.0), (math.pi, 0.85)): a = t * 34 + ph; b.tube(q + (np.cos(a) * R0)[:, None] * u * 0.9 + (np.sin(a) * R0)[:, None] * w * 0.9, R0 * m_ * (1 + 0.1 * np.sin(t * 40)), bk, 6)
     b.tube(spline([(-1.58, -0.12, 1.25), (-1.80, -0.10, 1.75), (-1.95, -0.09, 2.3), (-1.7, -0.09, 2.8)], 4), 0.020, bk, 5); b.tube(spline([(-0.6, -0.12, 2.45), (-0.2, -0.10, 2.9), (0.6, -0.09, 3.05), (1.5, -0.09, 3.0)], 4), 0.018, bk, 5); b.tube([(-1.95, -0.055, 2.15), (2.05, -0.055, 2.18)], 0.004, P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5), 3)
-    lobes = [((-1.55, -0.10, 2.55), (0.62, 0.34, 0.50)), ((-0.85, -0.12, 2.75), (0.72, 0.40, 0.52)), ((-0.05, -0.12, 2.70), (0.72, 0.42, 0.50)), ((0.80, -0.12, 2.78), (0.70, 0.40, 0.50)), ((1.55, -0.10, 2.62), (0.62, 0.34, 0.44)), ((-1.85, -0.06, 2.05), (0.34, 0.22, 0.46)), ((0.35, -0.06, 3.12), (0.75, 0.26, 0.30)), ((-1.25, -0.06, 3.05), (0.5, 0.26, 0.28)), ((1.95, -0.05, 2.35), (0.26, 0.20, 0.34))]
-    for i, (c, z) in enumerate(lobes[:5]): b.blob(c[0], -0.02, c[2], z[0] * 0.95, 0.16, z[2] * 0.78, dk, i, 0.25, 8, 4)
+    lobes = [((-1.60, -0.22, 2.62), (0.62, 0.56, 0.52)), ((-0.85, -0.20, 2.78), (0.72, 0.58, 0.52)), ((-0.05, -0.18, 2.72), (0.72, 0.56, 0.50)), ((0.80, -0.20, 2.80), (0.70, 0.56, 0.50)), ((1.55, -0.16, 2.64), (0.62, 0.48, 0.44)), ((-1.92, -0.10, 2.10), (0.36, 0.36, 0.44)), ((0.35, -0.06, 3.12), (0.75, 0.26, 0.30)), ((-1.25, -0.06, 3.05), (0.5, 0.26, 0.28)), ((1.95, -0.05, 2.35), (0.26, 0.20, 0.34))]
+    for i, (c, z) in enumerate(lobes[:5]): b.blob(c[0], -0.10, c[2], z[0] * 0.90, 0.30, z[2] * 0.72, dk, i, 0.25, 9, 5)
     ok = Plant('t', seed + 1); crown(ok, [((c[0], c[1], c[2]), z) for c, z in lobes], 430, fo, 'wist', 0.62, 0.62, (0, 0.8, 2.4), lambda p: 0.10 + 0.25 * min(1.0, max(0.0, -p[1])), flat=0.62, low=-0.9, hang=0.35, bend=0.25)
     b.v_keep = None
     for c in ok.cards:                                                         # only cards in front of the wall
@@ -423,10 +423,10 @@ def wisteria_wall(name='wisteria_wall', seed=83):
         b._an = (0.0, 0.0, 0.0); b.cards.append(dict(c, f0=f0, f1=len(b.f)))
     n = 0
     for i in range(1200):                                                      # flowers hang below and in front of the leaves
-        c, z = lobes[int(r.integers(len(lobes)))]; x, y = c[0] + r.uniform(-1, 1) * z[0], -r.uniform(0.05, 0.42); k = 1 - ((x - c[0]) / z[0]) ** 2
+        c, z = lobes[int(r.integers(len(lobes)))]; x, y = c[0] + r.uniform(-1, 1) * z[0], -r.uniform(0.04, 0.72) ** 0.8; k = 1 - ((x - c[0]) / z[0]) ** 2 - max(0.0, (-y - 0.25) / 0.62) ** 2
         if k <= 0.05: continue
-        zt = c[2] - z[2] * math.sqrt(k) * r.uniform(-0.35, 0.95); h = r.uniform(0.30, 0.46); a = r.uniform(-0.6, 0.6); b.card((x, y, zt), (r.normal(0, 0.05), r.normal(0, 0.05), 1.0), (math.sin(a), -math.cos(a), 0.0), h * 0.405, h, fl, 'raceme', out=(math.sin(a) * 0.5, -1.0, 0.45), bend=0.05, seg=1, wind=lambda p, zt=zt: 0.20 + 0.9 * max(0.0, zt - p[2]), hang=True, keep=1.35); n += 1
-        if n >= 210: break
+        zt = c[2] - z[2] * math.sqrt(k) * r.uniform(-0.45, 1.0); h = r.uniform(0.34, 0.58); a = r.uniform(-1.25, 0.5); b.card((x, y, zt), (r.normal(0, 0.05), r.normal(0, 0.05), 1.0), (math.sin(a), -math.cos(a), 0.0), h * 0.405, h, fl, 'raceme', out=(math.sin(a) * 0.5, -1.0, 0.45), bend=0.05, seg=1, wind=lambda p, zt=zt: 0.20 + 0.9 * max(0.0, zt - p[2]), hang=True, keep=3.0); n += 1
+        if n >= 420: break
     b.extras = dict(kind='wall'); return b
 
 
@@ -449,10 +449,10 @@ def planter_geranium(name='planter_geranium', seed=84):
         with b.at(x=x, z=z, rot=r.uniform(-7, 7)):
             d = 0.10; b.quad((-w / 2, -d, 0), (w / 2, -d, 0), (w / 2, -d, h), (-w / 2, -d, h), m); b.box(-w / 2, w / 2, -d, d, 0, h, tin, 'ftu'); b.quad((-w / 2, -d, h - .03), (w / 2, -d, h - .03), (w / 2, d, h - .03), (-w / 2, d, h - .03), sl)
             for zz in (0.004, h - 0.004): b.tube([(-w / 2 - .002, d, zz), (-w / 2 - .002, -d - .002, zz), (w / 2 + .002, -d - .002, zz), (w / 2 + .002, d, zz)], 0.0055, rz, 4)
-            for k in range(26):                                                # leaves in a round mound
-                a, e = r.uniform(0, TAU), r.uniform(0.05, 1.45); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8, math.cos(e)]); R_ = r.uniform(0.02, 0.10); p = np.array([0, 0, h - 0.03]) + q * (R_, R_, 0.05); g = q * (1.0, 1.0, 0.75) + (0, 0, 0.35); s_ = r.uniform(0.85, 1.15); b.card(p, g, np.cross(g, (0.3, 0.1, 0)) + np.array((0, -0.45, 0.8)), 0.24 * s_, 0.24 * s_, lf, 'ger', out=q + (0, -0.25, 0.4), bend=0.28, wind=lambda p, h=h: 0.10 + 0.7 * max(0.0, p[2] - h))
-            for k in range(9 if i != 1 else 11):
-                a = r.uniform(0, TAU); e = r.uniform(0.1, 1.05); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8 - 0.12, math.cos(e)]); p = np.array([0, 0, h]) + q * (0.13, 0.12, 0.155); s_ = r.uniform(0.85, 1.15); b.card(p, q * (0.6, 0.6, 1) + (0, 0, 0.4), (q[0] * 0.5 + r.normal(0, .2), -1.0, 0.35), 0.125 * s_, 0.152 * s_, um, 'umbel', out=q * 0.6 + (0, -0.6, 0.5), bend=0.12, seg=1, pic=int(cols[int(r.integers(len(cols)))]), wind=lambda p: 0.22, keep=2.2)
+            for k in range(54):                                                # leaves in a round mound
+                a, e = r.uniform(0, TAU), r.uniform(0.05, 1.45); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8, math.cos(e)]); R_ = r.uniform(0.02, 0.10); p = np.array([0, 0, h - 0.03]) + q * (R_, R_, 0.05); g = q * (1.0, 1.0, 0.75) + (0, 0, 0.35); s_ = r.uniform(0.85, 1.15); p = p + q * (0.045, 0.040, 0.05); b.card(p - g / np.linalg.norm(g) * 0.03, g + (0, 0, 0.25), q * 0.9 + (0, -0.30, 0.65) + r.normal(0, 0.18, 3), 0.150 * s_, 0.150 * s_, lf, 'ger', seg=1, out=q + (0, -0.25, 0.4), bend=0.20, wind=lambda p, h=h: 0.10 + 0.7 * max(0.0, p[2] - h))
+            for k in range(17 if i != 1 else 20):
+                a = r.uniform(0, TAU); e = r.uniform(0.05, 1.20); q = np.array([math.cos(a) * math.sin(e), math.sin(a) * math.sin(e) * 0.8 - 0.12, math.cos(e)]); p = np.array([0, 0, h]) + q * (0.13, 0.12, 0.125); s_ = r.uniform(0.85, 1.15); b.card(p, q * (0.6, 0.6, 1) + (0, 0, 0.4), (q[0] * 0.5 + r.normal(0, .2), -1.0, 0.35), 0.110 * s_, 0.134 * s_, um, 'umbel', out=q * 0.6 + (0, -0.6, 0.5), bend=0.12, seg=1, pic=int(cols[int(r.integers(len(cols)))]), wind=lambda p: 0.22, keep=2.2)
     b.extras = dict(kind='prop'); return b
 
 
@@ -482,7 +482,7 @@ def planter_olive(name='planter_olive', seed=86):
 
 def planter_cypress(name='planter_cypress', seed=87):
     """Slim cypress in a square concrete tub, 2.4 m high."""
-    b = Plant(name, seed); r = b.r; sl = soil(); ct = S.concrete('tub', '#b8ae9e'); bk = bark('bark_cypress', '#8a7460', '#4a3a2c', 0.008, 0.02); tw = twigs('twig_cypress', [twig_cypress(seed * 10 + i) for i in range(6)], soft=0.25, rough=0.62, spec=0.2); dk = deep('cypress_deep', '#16260f', '#304a20', 0.03); H0 = 0.40
+    b = Plant(name, seed); r = b.r; sl = soil(); ct = S.concrete('tub', '#b8ae9e'); bk = bark('bark_cypress', '#8a7460', '#4a3a2c', 0.008, 0.02); tw = twigs('twig_cypress', [twig_cypress(seed * 10 + i) for i in range(6)], soft=0.25, rough=0.62, spec=0.2); dk = deep('cypress_deep', '#26401a', '#4a6b2e', 0.03); H0 = 0.40
     for z0, z1, w0, w1 in ((0.03, 0.32, 0.20, 0.245), (0.32, 0.40, 0.268, 0.268)): sh = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; [b.quad((a[0] * w0, a[1] * w0, z0), (c[0] * w0, c[1] * w0, z0), (c[0] * w1, c[1] * w1, z1), (a[0] * w1, a[1] * w1, z1), ct) for a, c in zip(sh, sh[1:] + sh[:1])]
     rbox(b, -0.268, 0.268, -0.268, 0.268, 0.30, H0, ct, 0.012, 't'); rbox(b, -0.17, 0.17, -0.17, 0.17, 0.0, 0.035, ct, 0.004, 't'); b.quad((-.268, -.268, H0), (.268, -.268, H0), (.225, -.225, H0 + .001), (-.225, -.225, H0 + .001), ct); b.quad((-.268, .268, H0), (-.268, -.268, H0), (-.225, -.225, H0 + .001), (-.225, .225, H0 + .001), ct); b.quad((-.23, -.23, H0 - .035), (.23, -.23, H0 - .035), (.23, .23, H0 - .035), (-.23, .23, H0 - .035), sl); b.tube([(0, 0, H0 - 0.04), (0.005, 0, H0 + 0.22)], [0.036, 0.030], bk, 7)
     R_ = lambda t: 0.245 * (math.sin(math.pi * min(1.0, 0.16 + 0.84 * t) ** 0.72) ** 0.75) * (1 - 0.10 * t) + 0.012; z0, z1 = H0 + 0.10, 2.38; k = 9; rows = [[(0.74 * R_(t) * math.cos(TAU * i / k) * (1 + 0.10 * math.sin(i * 2.2 + t * 9)), 0.74 * R_(t) * math.sin(TAU * i / k), z0 + (z1 - z0) * t * 0.94) for i in range(k)] for t in (0.0, 0.12, 0.35, 0.6, 0.82, 1.0)]; skin(b, rows, dk, True)
@@ -491,4 +491,4 @@ def planter_cypress(name='planter_cypress', seed=87):
     b.extras = dict(kind='prop'); return b
 
 
-GROUPS = dict(plane=44, fig=34, wist=26, raceme=16, ger=20, umbel=15, lav=18, olive=26, cyp=26)
+GROUPS = dict(plane=44, fig=34, wist=26, raceme=22, ger=26, umbel=18, lav=18, olive=26, cyp=26)
