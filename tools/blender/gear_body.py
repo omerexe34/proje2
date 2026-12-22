@@ -70,6 +70,8 @@ def main():
         print(g, f'{time.time() - t:.1f} s', {k: round(len(v.bytes()) / 1e3) for k, v in T.items()}, 'kB', {n: sum(len(x['F']) for x in gs) for n, gs in items.items()}, flush=True)
     f = os.path.join(CACHE, 'black.pkl')
     if not os.path.exists(f): s = black_sheet(); B = dict(name='M_Black', map=Tex(s[0], lossless=False, quality=86, repeat=True, name='black_color'), normal=Tex(s[1], lossless=False, quality=88, repeat=True, name='black_normal'), orm=Tex(s[2], lossless=False, quality=84, repeat=True, name='black_orm')); [B[k].bytes() for k in ('map', 'normal', 'orm')]; pickle.dump(B, open(f, 'wb'))
+    gone = [g for g in GROUPS if not os.path.exists(os.path.join(CACHE, g + '.pkl'))]
+    if gone: raise SystemExit(f'not packed, these groups are not in the cache yet: {gone}; run "all" once')
     items, mats = {}, dict(BLACK=pickle.load(open(f, 'rb')))
     for g in GROUPS:
         p = os.path.join(CACHE, g + '.pkl')

@@ -312,7 +312,7 @@ def _lines(uv, lines, w=0.0035):
     return step(d, w * 1.5, w * 0.6), d
 
 
-def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0058, extra=None, decals=()):
+def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0095, extra=None, decals=()):
     """Lacquered sheet metal with panel gaps, dust that rises from the street, faded roof and rust at the edges. second: (colour, function (q,
     a, c, face) → 0..1, tint) for two-tone paint and stripes; extra: function (q, a, c, face) → list of (mask, colour, relief); decals: (face,
     x0, x1, z0, z1, PIL picture) painted on the metal."""

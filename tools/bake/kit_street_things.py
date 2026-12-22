@@ -334,7 +334,7 @@ def crate(b, x0, x1, y0, y1, z, h, m, floor=True, t=0.008, gaps=3, label=None):
 
 def tub(b, x0, x1, y0, y1, z, h, m, t=0.012, lip=0.018):
     """Plastic market crate: ribs, a thick rim and grips."""
-    b.box(x0, x1, y0, y1, z, z + h, m, 'tu'); b.box(x1 - t, x0 + t, y1 - t, y0 + t, z + h * 0.2, z + h, m, 'tu') if False else None
+    b.box(x0, x1, y0, y1, z, z + h, m, 'tu'); zf = z + h - 0.05; b.quad((x0, y0, zf), (x1, y0, zf), (x1, y1, zf), (x0, y1, zf), P.plain('tub_dark', '#2c211a', 0.9, 0.2)); zi = z + h - 0.002; b.quad((x0, y1 - 0.003, zf), (x1, y1 - 0.003, zf), (x1, y1 - 0.003, zi), (x0, y1 - 0.003, zi), m); b.quad((x1 - 0.003, y1, zf), (x1 - 0.003, y0, zf), (x1 - 0.003, y0, zi), (x1 - 0.003, y1, zi), m)      # dark floor under the goods
     for a, c, y, s in ((x0, x1, y0, -1), (x0, x1, y1, 1)): rbox(b, a - lip, c + lip, y - (lip if s < 0 else 0), y + (lip if s > 0 else 0), z + h - 0.028, z + h, m, 0.004, 'b' if s < 0 else 'f')
     for x, s in ((x0, -1), (x1, 1)): b.box(x - (lip if s < 0 else 0), x + (lip if s > 0 else 0), y0, y1, z + h - 0.028, z + h, m, 'fb')
     n = max(3, int((x1 - x0) / 0.075))
