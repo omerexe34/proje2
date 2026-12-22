@@ -1,7 +1,7 @@
 // Makes every icon and start picture of the app from the game's own models.
 //   node tools/mobile/icon.mjs [--keep]      --keep: use the rider picture of the last run (tmp/icon/rider.png)
 // Writes: mobile/android/…/res (all sizes, adaptive + one-colour layer), the iOS icon and start picture, store/raw/icon.png.
-// Needs ImageMagick. The rider is drawn by dev/viewer.html, so a new helmet or bike shows up here after one run.
+// Needs ImageMagick. The rider comes from the game itself (riderpic.mjs), so new gear shows up here after one run.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +14,7 @@ const put = (f, ...a) => { fs.mkdirSync(path.dirname(f), { recursive: true }); i
 fs.mkdirSync(TMP, { recursive: true });
 
 if (!process.argv.includes('--keep') || !fs.existsSync(RIDER)) {
-  const clear = "document.body.style.background='transparent',document.documentElement.style.background='transparent',document.getElementById('info').remove()";
-  execFileSync('node', ['tools/shot.mjs', 'dev/viewer.html?hook=dev/cast.js&cams=side&clear=1&flat=1&items=kaan:attack:-60&el=-9&percol=1&gap=1.9&zoom=1', RIDER, '--size', '1000x1000', '--dpr', '3', '--wait', '--clear', '--timeout', '90', '--eval', clear], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync('node', ['tools/mobile/riderpic.mjs', RIDER, 'yaw=36', 'dist=5.0', 'size=1800'], { cwd: ROOT, stdio: 'inherit' });
 }
 // Nose up as in a jump, cut to the drawn part
 const CUT = path.join(TMP, 'cut.png'); im(RIDER, '-background', 'none', '-rotate', '-14', '-trim', '+repage', CUT);
@@ -26,7 +25,7 @@ const layer = (n, h, px, py) => { const s = n * h / ch, w = Math.round(cw * s), 
 // The slope behind the rider
 const ground = (n) => ['(', '-size', `${n}x${n}`, `xc:${YELLOW}`, '-fill', RED, '-draw', `polygon 0,${n * 0.60} ${n},${n * 0.97} ${n},${n} 0,${n}`, ')'];
 
-const full = path.join(TMP, 'full.png'); put(full, ...ground(1024), ...layer(1024, 1.20, 0.56, 0.40), '-composite', '-alpha', 'off');
+const full = path.join(TMP, 'full.png'); put(full, ...ground(1024), ...layer(1024, 1.42, 0.41, 0.335), '-composite', '-alpha', 'off');
 put(path.join(IOS, 'AppIcon.appiconset/AppIcon-512@2x.png'), full, '-strip', '-define', 'png:color-type=2');
 put(path.join(ROOT, 'store/raw/icon.png'), full, '-strip', '-define', 'png:color-type=2');
 
@@ -35,7 +34,7 @@ for (const [dir, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3],
   put(path.join(o, 'ic_launcher.png'), full, '-resize', `${n}x${n}`, '(', '+clone', '-alpha', 'extract', '-fill', 'black', '-colorize', '100', '-fill', 'white', '-draw', `roundrectangle 0,0 ${n - 1},${n - 1} ${n * 0.2},${n * 0.2}`, ')', '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-strip');
   put(path.join(o, 'ic_launcher_round.png'), full, '-resize', `${n}x${n}`, '(', '+clone', '-fill', 'black', '-colorize', '100', '-fill', 'white', '-draw', `circle ${n / 2 - 0.5},${n / 2 - 0.5} ${n / 2 - 0.5},0`, ')', '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-strip');
   // Android cuts a circle or a rounded square of 72 of the 108 units out of these
-  put(path.join(o, 'ic_launcher_foreground.png'), ...layer(big, 0.76, 0.52, 0.43), '-resize', `${a}x${a}`, '-strip');
+  put(path.join(o, 'ic_launcher_foreground.png'), ...layer(big, 0.86, 0.43, 0.355), '-resize', `${a}x${a}`, '-strip');
   put(path.join(o, 'ic_launcher_back.png'), ...ground(big), '-resize', `${a}x${a}`, '-strip');
   put(path.join(o, 'ic_launcher_mono.png'), ...layer(big, 0.58, 0.50, 0.50), '-fill', 'white', '-colorize', '100', '-resize', `${a}x${a}`, '-strip');
 }
