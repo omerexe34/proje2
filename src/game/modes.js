@@ -4,6 +4,7 @@
 //   race   the trail with its three stars             free   no clock, no end, everything can be tried again
 //   last   one life, no end, always faster             chase  the dayı on his moped gets nearer
 //   duel   against another rider down to the finish    tour   all trails one after the other with three lives (tour.js)
+//   day    the trail of the day: chosen by the date, with one thing that is different (goals.js, RULES)
 import { Run } from './run.js';
 import { Autopilot } from './autopilot.js';
 import { Hazards } from './hazards.js';
@@ -12,6 +13,7 @@ import { clamp, lerp } from '../core/math.js';
 // open: every trail can be ridden, also those that still wait for their stars. kits: models that this way of playing needs besides those of the trail
 export const MODES = [
   { id: 'race', name: 'Yarış', icon: 'flag', line: 'Puan, süre ve dişliler: üç yıldız' },
+  { id: 'day', name: 'Günün Parkuru', icon: 'day', line: 'Her gün başka bir parkur, başka bir kural', open: true, kits: ['play'] },
   { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün haritalar açık', open: true, loop: true, kits: ['play'] },
   { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Yol bitmez, hız hep artar', loop: true, kits: ['play'] },
   { id: 'chase', name: 'Dayı Kaçışı', icon: 'moped', line: 'Dayı mobiletle peşinde. Yakalanma', loop: true, kits: ['play'] },
@@ -19,7 +21,7 @@ export const MODES = [
   { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün haritalar art arda' },
 ];
 export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
-export function makeMode(id, o) { return new ({ race: Race, free: Free, last: Last, chase: Chase, duel: Duel }[id] || Race)(modeById(id), o); }
+export function makeMode(id, o) { return new ({ race: Race, day: Day, free: Free, last: Last, chase: Chase, duel: Duel }[id] || Race)(modeById(id), o); }
 
 // o: { level: id of the trail, wild: true on the mountain, best: record of this way of playing on this trail, seed, opt: what the player has chosen (save.d.modes.opt) }
 class Race {
@@ -48,6 +50,16 @@ class Endless extends Race {
   speed(lap) { return 1 + 0.42 * (1 - Math.exp(-lap / 5)); }
   tough(lap) { return Math.min(4, lap * 0.7); }
   update(dt) { this.hazards?.update(dt); }
+}
+
+// Down to the finish as in the race, but one thing is different today. o.day: { level, rule }
+export class Day extends Endless {
+  get rule() { return this.o.day?.rule || 'fast'; }
+  _deal() { return this.rule === 'busy' ? { most: 13 } : null; }
+  begin(run) {
+    super.begin(run); const R = this.rule, B = run.base; if (R === 'fast') { B.topSpeed *= 1.2; B.power *= 1.45; } else if (R === 'moon') run.sim.gravity = 6.2; else if (R === 'flow') run.tricks.rich = 2.4; else if (R === 'busy') { this.hazards.deal(4); this._gears(); }
+  }
+  end(r) { return { ...r, gears: this.rule === 'gold' ? r.gears * 2 : r.gears }; }
 }
 
 // One life. The metres count; a flag stands where the last record ended

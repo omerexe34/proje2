@@ -121,7 +121,8 @@ export class TrickSystem {
     if (gain > 0) { this.score += gain; if (gain > this.stats.bestTrick) { this.stats.bestTrick = gain; this.stats.bestTrickName = name; } }
     const e = { type: 'scored', name, points: gain, grade: L.grade, tricks: d.n, flips, air: L.air, dist: L.dist, drop: L.drop, mult: this.mult, big: gain > 1500 }; this.events.push(e); this.resetAir(); return e;
   }
-  _gain(v) { if (this.crazy > 0) this.crazy = Math.min(CRAZY, this.crazy + v * 6); else this.flow = clamp01(this.flow + v); }
+  // rich: on some days the bar fills faster
+  _gain(v) { v *= this.rich || 1; if (this.crazy > 0) this.crazy = Math.min(CRAZY, this.crazy + v * 6); else this.flow = clamp01(this.flow + v); }
   bonus(name, pts, timed = false) { const p = Math.round(pts * this.mult / 10) * 10; this.score += p; this.idle = 0; this._gain(0.07); this.events.push({ type: 'bonus', name, points: p, timed }); }
   crash() { this.flow = this.sim.assist >= 1 ? this.flow * 0.4 : 0; this.crazy = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
   _manual(dt) {

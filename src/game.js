@@ -12,6 +12,7 @@ import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, scanLevels, starsFor } from './game/levels/index.js';
 import { Tour, LIVES } from './game/tour.js';
 import { Ways } from './ways.js';
+import { Market } from './game/market.js';
 import { READY, RIDERS } from './game/garage.js';
 import { Folk } from './render/folk.js';
 import { UI, hintOf } from './ui/ui.js';
@@ -26,7 +27,7 @@ export class Game {
   constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.hud = {}; this.audio = null; this.hasGarage = true; this.busy = 0; this.riders = READY.riders; this.bodyKit = READY.body; }
 
   async boot() {
-    this.ways = new Ways(this);
+    this.ways = new Ways(this); this.market = new Market(this.save);
     const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.weak = weak(); this.level = this._begin(); this.stage = new Stage(this.canvas, this.level); this.stage.onSlow = () => this._lower(); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake; this.rig.far = S.dist; this._view();
     this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); if (!levelById(this.save.d.level)?.ready) this.save.d.level = 'balat'; this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame); const N = platform.native && this._noted(); if (N) { await this.load(N.id, { menu: true, then: () => this._reopen(N) }); document.getElementById('boot')?.remove(); return; }
     const id = new URLSearchParams(location.search).get('level') || this.save.d.level; await this.load(!levelById(id) || levelById(id).endless ? 'balat' : id, { menu: true }); document.getElementById('boot')?.remove();
@@ -89,7 +90,7 @@ export class Game {
   _detail() { return this.state === 'garage' || this.stage.q.post ? 'full' : 'ride'; }
   _fit(hero = false) { const h = this.hero, S = this.stage; S.near = this.state === 'garage'; if (h) { h.detail = this._detail(); show(h.group, h.detail); } return (this._fits = (async () => { if (h) await S.put('hero', [h.group]); if (!hero) await this.world?.pictures(); })().catch((e) => console.warn(e.message))); }
   // What rider and bike look like, as text: when it is the same on the next map, they simply go along
-  _sig() { const L = this.save.d.look; return JSON.stringify([L.rider, lookOf(this.save), L.bike, this.level === 'low']); }
+  _sig() { const L = this.save.d.look; return JSON.stringify([L.rider, lookOf(this.save), L.bike, bikeOf(this.save), this.level === 'low']); }
   // Frees the pictures of what nobody wears any more, and the files of the other riders; not while somebody is being dressed
   _sweep() { this.stage.pics.sweep(() => (this.busy || !this.world || !this.hero ? null : [this.world.scene, this.hero.group])); for (const r of READY.riders) if (r !== this.save.d.look.rider) dropGLB(`assets/models/rider_${r}.glb`); for (const b of READY.bikes) if (b !== bikeOf(this.save)) dropGLB(`assets/models/bike_${b}.glb`); }
   // Takes the old map away at once; rider and bike follow when the new ones are ready (returned function), so that their shaders are kept
@@ -97,7 +98,7 @@ export class Game {
   async _folk(w, track) { const n = {}; for (const p of [...(track.hunts || []), ...(track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; if (!Object.keys(n).length) return; try { const f = await Folk.create(w, n); if (this.world === w) this.folk = f; else f.dispose(); } catch (e) { console.warn('folk: ' + e.message); } }
   _drop(stay) { this.ways?.drop(); this.folk?.dispose(); this.folk = null; const { world: w, hero: h, fx } = this; w?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); if (h) h.group.removeFromParent(); return () => { if (!stay) h?.dispose(); fx?.p.u.map.value.dispose(); w?.scene.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }; }
   async dress() { if (this.state !== 'garage') this.save.tryOn = null; try { const { dress } = await import('./render/gear.js'); const h = this.hero, s = this._sig(); this.busy++; try { await dress(h, this.save); h.sig = s; } finally { this.busy--; } this._sweep(); } catch (e) { console.warn(e.message); } }
-  newRun(demo = false) { this._settle(); if (platform.native) store.set(NOTE, ''); const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; const T = demo ? null : this.tour, k = T?.pace || 1, M = this.ways.make(demo); this.run = new Run(this.track, { loop: !!M?.loop,  stats: { ...r.stats, topSpeed: (r.stats.topSpeed || 1) * k, power: (r.stats.power || 1) * k }, hard: T?.hard, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.run.hand = !demo && this.rig.view === 'behind'; this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.ways.begin(this.run); this._fresh(!!demo); this.world?.emit('restart'); this.slow = 0; this.teach = this.flipTip = null; }
+  newRun(demo = false) { this._settle(); if (platform.native) store.set(NOTE, ''); const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; const T = demo ? null : this.tour, k = T?.pace || 1, M = this.ways.make(demo), can = this.market.stats(r.stats, bikeOf(this.save)); this.run = new Run(this.track, { loop: !!M?.loop,  stats: { ...can, topSpeed: can.topSpeed * k, power: can.power * k }, hard: T?.hard, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.run.hand = !demo && this.rig.view === 'behind'; this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.ways.begin(this.run); this._fresh(!!demo); this.world?.emit('restart'); this.slow = 0; this.teach = this.flipTip = null; }
   // Tracks and dirt are gone; splashes are heard only when the player rides
   _fresh(demo) { this.hero?.clean(demo); if (this.fx) { this.fx.reset(); this.fx.on = demo ? null : (n, gain) => this.sfx(n, { gain, pitch: 0.92 + 0.16 * Math.random() }); } }
 
@@ -120,30 +121,32 @@ export class Game {
   menu() { this.state = 'menu'; if (!this.demo) this.newRun(true); this.run.go(); this._away(); this.ui.show('menu'); this.audio?.setMusic('menu'); this.rig.snap(); }
   // The rider of the menu is already rolling, clear of the posts of the start gate
   _away() { this.run.sim.reset(this.track.startX + 7, 5); }
-  play(id = this.save.d.level) { this.save.d.level = id; this.save.write(); this.tour = null; if (levelById(id)?.endless || this.ways.pick.id === 'tour') { this.tour = new Tour(levelById(id)?.endless ? this.def?.id : id); id = this.tour.map; } this._ride(id); }
+  // Trails that can be ridden, for the trail of the day
+  trails() { return LEVELS.filter((l) => l.ready && !l.endless).map((l) => l.id); }
+  play(id = this.ways.fixed || this.save.d.level) { if (!this.ways.fixed) this.save.d.level = id; this.save.write(); this.tour = null; if (levelById(id)?.endless || this.ways.pick.id === 'tour') { this.tour = new Tour(levelById(id)?.endless ? this.def?.id : id); id = this.tour.map; } this._ride(id); }
   async _ride(id) { if (this.def?.id === id && this.world) { if (this.ways.missing && !(await this.ways.fetch())) return; this.newRun(); this.start(); } else this.load(id); }
   // Free riding: back to before the last jump
   rewind() { if (this.state !== 'ride' || !this.ways.mode?.rewind) return; this.ways.mode.rewind(); this.sfx('whoosh', { pitch: 0.7 }); }
   start() { this.audio?.resume?.(); this.state = 'count'; this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); }
   // Leaving the endless ride before the lives are gone still pays score, gears and record
   _endTour() { if (!this.tour || this.tour.done) return false; this.tour.done = true; this.finish(this.run.result()); this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
-  restart() { if (this._endTour()) return; this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep(); this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
+  restart() { if (this._endTour() || (this.state === 'results' && this._tried(() => this.restart()))) return; this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep(); this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
   pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
   resume() { if (this.state !== 'pause') return; if (platform.native) store.set(NOTE, ''); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
   _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.save.earn(r.got); }
-  quit() { if (this._endTour()) return; if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  quit() { if (this._endTour()) return; if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider stands at the start and turns with the finger; the camera goes to the part that is being chosen
-  garage() { this.newRun(true); this.demo = null; this.run.hand = true; this.run.sim.reset(this.track.startX + 9, 0); this.state = 'garage'; this.ga = { a: -38, d: 5.3, v: 0, F: SHOT.rider, tab: '', T: null }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); this._fit(true); }
+  garage() { if (this.save.trial) { this.save.tryBike = this.save.trial; this.save.trial = null; this.ui.gtab = 'bike'; } this.newRun(true); this.demo = null; this.run.hand = true; this.run.sim.reset(this.track.startX + 9, 0); this.state = 'garage'; this.ga = { a: -38, d: 5.3, v: 0, F: SHOT.rider, tab: '', T: null }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); this._fit(true); }
   garageFocus(tab) { const G = this.ga; if (G.tab === tab) return; G.tab = tab; G.F = SHOT[tab] || SHOT.rider; this._bare(); if (!G.hold) { G.turn = G.F.a ?? -38; G.v = 0; } G.spin = tab === 'bike' ? 1 : 0; }
   // The bike is shown alone: the rider's leg would stand in front of shock and frame
   _bare() { if (this.hero) this.hero.rig.root.visible = !(this.state === 'garage' && this.ga.tab === 'bike'); }
   changeRider() { return (this._wait = this._change().catch((e) => console.warn(e.message))); }
   async _change() { this.busy++; try { await this._swap(); } finally { this.busy--; this._sweep(); } }
-  async _swap() { const n = (this._ch = (this._ch || 0) + 1), s = this._sig(), w = this.world, h = await Hero.create(w, { bike: bikeOf(this.save), rider: this.save.d.look.rider }); h.sig = s; h.setVisible(false); const { dress } = await import('./render/gear.js'); await dress(h, this.save); await this.stage.compile(h.group, w.scene); if (n !== this._ch || this.state !== 'garage' || !this.hero) { h.dispose(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); this._bare(); old.dispose(); }
-  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } this.state = 'menu'; this._bare(); this._fit(true); if (play) this.play(); else this.quit(); } finally { this._leaving = false; } }
+  async _swap() { const n = (this._ch = (this._ch || 0) + 1), s = this._sig(), w = this.world, st = this.state, h = await Hero.create(w, { bike: bikeOf(this.save), rider: this.save.d.look.rider }); h.sig = s; h.setVisible(false); const { dress } = await import('./render/gear.js'); await dress(h, this.save); await this.stage.compile(h.group, w.scene); if (n !== this._ch || this.state !== st || this.world !== w || !this.hero) { h.dispose(); return; } const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); this._bare(); old.dispose(); }
+  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryBike) { this.save.tryBike = this.save.tryOn = null; await this.changeRider(); } else if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } this.state = 'menu'; this._bare(); this._fit(true); if (play) this.play(); else this.quit(); } finally { this._leaving = false; } }
   _garageCam(dt) {
     const G = this.ga, F = G.F, c = this.stage.camera, P = this.hero.pos, up = innerHeight > innerWidth, B = this.hero.rig.bones, q = G.q || (G.q = P.clone()), w = G.w || (G.w = P.clone()), k = G.T ? 1 - Math.exp(-6 * dt) : 1, T = G.T || (G.T = P.clone());
     if (G.hold) { G.turn = null; G.spin = 0; } else { if (G.turn != null) { const e = ((G.turn - G.a) % 360 + 540) % 360 - 180; G.a += e * (1 - Math.exp(-4 * dt)); if (Math.abs(e) < 0.5) G.turn = null; } else if (G.spin) { G.spin += dt; G.a -= 9 * Math.cos((G.spin - 1) * 0.4) * dt; } /* swings slowly to both sides */ G.a += G.v * dt; G.v *= Math.exp(-3 * dt); } G.d = damp(G.d, F.d, 5, dt);
@@ -152,7 +155,10 @@ export class Game {
     const fov = up ? 42 : 34, a = G.a * Math.PI / 180, room = (F.long * Math.abs(Math.sin(a)) + 0.5 * Math.abs(Math.cos(a))) / (2 * Math.tan(fov * Math.PI / 360) * c.aspect * (up ? 1 : 0.5)) || 0, d = Math.max(G.d * (up ? 1.12 : 1), room), half = d * Math.tan(fov * Math.PI / 360); c.fov = fov; c.updateProjectionMatrix(); const { x, y, z } = T, sx = Math.cos(a), sz = -Math.sin(a);     // angle 0 = from the front
     const side = up ? 0 : -half * c.aspect * Math.min(420 / innerWidth, 0.46), ty = y - (up ? half * 0.36 : 0), py = ty + 0.144 * d + (F.lift ?? 0.1); c.position.set(x + sx * d, Math.max(py, this.track.top(x + sx * d) + 0.14), z + sz * d); c.up.set(0, 1, 0); c.lookAt(x, ty, z); if (side) c.translateX(-side); c.updateMatrixWorld();
   }
-  next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
+  // One ride on a bike of the shop: it stands there already, so off it goes. Afterwards the player's own comes back, behind the loading screen
+  testRide(id) { const S = this.save; if (this.state !== 'garage' || !this.market.try(id)) return false; S.tryBike = null; this.leaveGarage(true); return true; }
+  _tried(then) { if (!this.save.trial) return false; this.save.trial = null; const w = this.world; this.audio?.resume?.(); this.state = 'loading'; this.ui.loading(this.def.id, 0.4); this.changeRider().then(() => { if (this.world === w && this.state === 'loading') { this.state = 'menu'; then(); } }); return true; }
+  next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) { this.save.trial = null; this.play(n.id); } else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0) || !!this.save.best(l.id); }
   // Everything back to the first day: progress, rider and settings
   async wipe() { this.save.reset(); this.save.flush(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true }); }
@@ -161,8 +167,8 @@ export class Game {
   _onward() { const T = this.tour; T.next(); this.load(T.map); }
   finish(r) {
     if (this.ways.mode) return this.ways.finish(r);
-    if (this.tour) { const T = this.tour; T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
-    const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
+    const goals = this.ways.goals.finish(r, this.ways.id, this.def.id); this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
+    const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
   }
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------

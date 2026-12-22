@@ -7,6 +7,9 @@ export const DEFAULTS = {
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
   owned: {},                                                         // 'slot/item' → true
   modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true, moon: false }, best: {} },   // ways to play; best: 'last/balat' → record of that way on that trail
+  goals: { on: [], old: [], maps: [], done: 0, xp: 0 },              // game/goals.js: the three goals (k: kind, t: how hard, h: how far), finished ones, experience
+  day: { got: '', n: 0, trail: '', on: '', best: 0 },                // last present, presents so far, trail of the day: finished on, best score of
+  bikes: { own: ['dh'], up: {}, paid: [], tried: { day: '', ids: [] } },                        // game/market.js: bikes of the player, tuning (id → steps of the four stats), payments, test rides of the day
   look: { rider: 'kaan', number: '61', bike: { paint: 'kirmizi' }, riders: {} },   // riders: id → { slot: { item, color } }
   set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'normal', ctl: 2, dist: 'mid', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
@@ -14,10 +17,12 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 // Takes over a stored game. A value of the wrong kind is left out, so that a damaged save can never stop the game from starting.
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Object.keys(b)) { const v = b[k]; if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) continue; if (k in a && kind(a[k]) !== kind(v)) continue; if (kind(v) === 'object' && kind(a[k]) === 'object') merge(a[k], v); else a[k] = v; } return a; };
-const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; for (const [k, b] of Object.entries(d.modes.best)) if (kind(b) !== 'object') delete d.modes.best[k]; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
+const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; for (const [k, b] of Object.entries(d.modes.best)) if (kind(b) !== 'object') delete d.modes.best[k]; for (const [k, u] of Object.entries(d.bikes.up)) if (!Array.isArray(u)) delete d.bikes.up[k]; if (!Array.isArray(d.bikes.tried.ids)) d.bikes.tried = { day: '', ids: [] }; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); sound(merge(this.d, o)); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); sound(merge(this.d, o)); if (!o.bikes) this._first(o); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
+  // A game from before the shop: the two bikes that were free then stay the player's, and so does the one that was ridden
+  _first(o) { this.d.bikes.own = ['dh', 'v']; if (!o.look?.bike?.model) this.d.look.bike.model = 'v'; }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
   flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
   reset() { this.d = clone(DEFAULTS); this.flush(); }

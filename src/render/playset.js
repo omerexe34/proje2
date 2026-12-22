@@ -22,7 +22,7 @@ const LOOK = {
 
 export class Playset {
   static async create(world, { wild = false } = {}) { const P = new Playset(world, wild); await P._load(); return P; }
-  constructor(world, wild) { this.w = world; this.wild = wild; this.L = world.track.loop; this.on = false; this.run = null; this.group = new THREE.Group(); this.group.name = 'Playset'; world.scene.add(this.group); this.placer = new Placer(world.scene, world.q); this.placer.low = true; this.hid = []; }
+  constructor(world, wild) { this.w = world; this.wild = wild; this.L = world.track.loop; this.on = false; this.run = null; this.group = new THREE.Group(); this.group.name = 'Playset'; world.scene.add(this.group); this.hole = new THREE.Group(); this.group.add(this.hole); this.placer = new Placer(world.scene, world.q); this.placer.low = true; this.hid = []; }
 
   async _load() {
     const w = this.w, K = w.kits, bad = K.failed, gate = this.wild ? 'gate_wild' : 'gate_town'; w.biome.pave = { ...w.biome.pave, ...this._floors() };
@@ -40,9 +40,10 @@ export class Playset {
     put(M, L.in); for (let x = L.in + DEEP; x < L.end - DEEP - 0.1; x += RING) put(V, x); put(M, L.end, Math.PI);
     for (let x = -L.tube; x < -DEEP - 0.1; x += RING) put(V, x); put(M, 0, Math.PI);
     // the light at the end: white, thinner when the rider comes near; around it a glow over everything
-    const flat = new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2), glare = (x, k) => { const m = new THREE.Mesh(flat, new THREE.ShaderMaterial({ uniforms: { a: { value: 1 }, c: { value: this._bright() } }, transparent: true, depthWrite: false, depthTest: !k, fog: false, vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: k ? 'varying vec2 vU; uniform float a; uniform vec3 c; void main() { float d = length( vU ); gl_FragColor = vec4( c, a * 0.5 * pow( max( 0.0, 1.0 - d ), 2.2 ) ); }' : 'uniform float a; uniform vec3 c; void main() { gl_FragColor = vec4( c, a ); }' })); m.position.set(x - (k ? 0.6 : 0.12), y(x) + (k ? 2.9 : HIGH / 2 + 0.1), MID); m.scale.set(1, k ? 13 : HIGH + 0.6, k ? 13 : Z1 - Z0 + 0.6); m.renderOrder = k ? 61 : 60; m.frustumCulled = false; this.group.add(m); return m; };
+    const flat = new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2), glare = (x, k) => { const m = new THREE.Mesh(flat, new THREE.ShaderMaterial({ uniforms: { a: { value: 1 }, c: { value: this._bright() } }, transparent: true, depthWrite: false, depthTest: !k, fog: false, vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }', fragmentShader: k ? 'varying vec2 vU; uniform float a; uniform vec3 c; void main() { float d = length( vU ); gl_FragColor = vec4( c, a * 0.5 * pow( max( 0.0, 1.0 - d ), 2.2 ) ); }' : 'uniform float a; uniform vec3 c; void main() { gl_FragColor = vec4( c, a ); }' })); m.position.set(x - (k ? 0.6 : 0.12), y(x) + (k ? 2.9 : HIGH / 2 + 0.1), MID); m.scale.set(1, k ? 13 : HIGH + 0.6, k ? 13 : Z1 - Z0 + 0.6); m.renderOrder = k ? 61 : 60; m.frustumCulled = false; this.hole.add(m); return m; };
+    // (seen only while the ride goes through the tunnel)
     this.ends = [[glare(L.end, 0), glare(L.end, 1), L.end], [glare(0, 0), glare(0, 1), 0]];
-    const back = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, toneMapped: false, side: THREE.DoubleSide })); back.position.set(-L.tube + 0.05, y(-L.tube) + HIGH / 2, MID); back.scale.set(1, HIGH + 1, Z1 - Z0 + 1); this.group.add(back);
+    const back = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, toneMapped: false, side: THREE.DoubleSide })); back.position.set(-L.tube + 0.05, y(-L.tube) + HIGH / 2, MID); back.scale.set(1, HIGH + 1, Z1 - Z0 + 1); this.hole.add(back);
   }
   _bright() { const c = U.uFogSunC.value; return new THREE.Vector3(1, 1, 1).lerp(c, 0.12); }
   // Nothing of the map stands inside the tunnel or in its front
@@ -80,9 +81,9 @@ export class Playset {
   }
 
   // ---- in the game ---------------------------------------------------------------------------------------------------------
-  // run: the ride through the tunnel that begins now; null: everything as in the ordinary race
+  // run: the ride that begins now, through the tunnel when its way of playing has no end; null: everything as in the ordinary race
   show(run, mode = null) {
-    const on = !!run, w = this.w; this.run = run; this.mode = mode; if (on !== this.on || !this._set) { this._set = true; this.on = on; this.group.visible = on; for (const e of this.hid) e.off = on; w.placer.dirty(); for (const B of this.placer.batches) for (const m of B.meshes) m.visible = false; this.placer.dirty(); w.under = on ? (x) => this._under(x) : null; if (!on) this._dark(0); }
+    const on = !!run, hole = on && !!mode?.loop, w = this.w; this.run = run; this.mode = mode; this.on = on; this.group.visible = on; if (hole !== this.open) { this.open = this.hole.visible = hole; for (const e of this.hid) e.off = hole; w.placer.dirty(); for (const B of this.placer.batches) for (const m of B.meshes) m.visible = false; this.placer.dirty(); w.under = hole ? (x) => this._under(x) : null; if (!hole) this._dark(0); }
   }
   // How deep in the dark (0 … 1) is somebody at x?
   _under(x) { const L = this.L, d = x < 0.5 ? Math.min(x + L.tube + 40, 0.5 - x) : x > L.in - 0.5 ? x - L.in + 0.5 : 0; return smooth01(d / 6); }
@@ -90,7 +91,7 @@ export class Playset {
   roof(x, z) { const k = this._under(x); if (k <= 0) return 1e9; const R = (Z1 - Z0) / 2 - 0.35, d = Math.min(Math.abs(z - MID), R - 0.2); return this.w.track.street(clamp(x, this.w.track.x0, this.L.end)) + HIGH - R + Math.sqrt(R * R - d * d) - 0.5 + (1 - k) * 6; }
   _dark(k) { const s = this.w.scene; if (this._k === k) return; this._k = k; s.environmentIntensity = 1 - 0.62 * k; }
   update(dt, cam, mode) {
-    this.mode = mode; if (!this.on) return; const r = this.run, x = r ? r.sim.x : cam.position.x; this.placer.x = cam.position.x; this.placer.eye = cam.position; this.placer.low = this.w.placer.low; this.placer.update(this.w.xr); this._draw(cam); this._mark(); this._drive(mode?.H);
+    this.mode = mode; if (!this.on) return; this._draw(cam); this._mark(); this._drive(mode?.H); if (!this.open) return; const r = this.run, x = r ? r.sim.x : cam.position.x; this.placer.x = cam.position.x; this.placer.eye = cam.position; this.placer.low = this.w.placer.low; this.placer.update(this.w.xr);
     // lamps pass over rider and bike
     const k = this._under(x), lamp = 0.5 + 0.5 * Math.cos((x - RING / 2) / RING * Math.PI * 2); this._dark(Math.round(k * (1 - 0.35 * lamp * lamp) * 60) / 60);
     for (const [a, b, e] of this.ends) { const d = e - x, on = d > -2 && d < 75, q = smooth01((d - 2) / 17); a.visible = b.visible = on && q > 0.004; a.material.uniforms.a.value = q; b.material.uniforms.a.value = q * clamp(1.4 - d / 60, 0.3, 1); }

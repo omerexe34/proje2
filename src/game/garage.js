@@ -35,7 +35,8 @@ export const SLOTS = [
 ];
 // The bikes (assets/models/bike_<id>.glb); the first one with a finished file is what everybody starts with
 export const BIKES = [ { id: 'v', name: 'Yarış', line: 'Karbon gövde, alçak amortisör', price: 0 }, { id: 'dh', name: 'Park', line: 'Yüksek pivot, dört kollu', price: 0 } ].filter((b) => READY.bikes.includes(b.id));
-export const bikeOf = (save) => (BIKES.find((b) => b.id === save.d.look.bike?.model) || BIKES[0]).id;
+// The bike that is ridden: one that is only being looked at in the shop, the one of a test ride, or the player's own (neither of the first two is ever stored)
+export const bikeOf = (save) => { const id = save.tryBike || save.trial || save.d.look.bike?.model; return (BIKES.find((b) => b.id === id) || BIKES[0]).id; };
 // Bike paint: [frame, second, accent, lettering]; the first one is the factory team's
 export const BIKE_PAINT = [
   S('fabrika', 'Takım', '#12a5a8', '#10202b', '#ff5a1f', '#f6f3ea'), S('kirmizi', 'Kırmızı', '#c81e2b', '#15161a', '#d9a441', '#f4f1ea'), S('gece', 'Gece', '#22252b', '#0d0e11', '#c9f227', '#eef0f2'), S('kar', 'Kar', '#eef1f3', '#7fb4dc', '#e8442e', '#12161d'),
@@ -45,7 +46,7 @@ export const BIKE_PAINT = [
 // Bare metal of the fork tubes and, for some paints, a coloured rim
 export const BIKE_TRIM = { fabrika: ['#dca044'], kirmizi: ['#dca044'], gece: ['#4a4e55'], kar: ['#c4cad0'], mor: ['#8a5ad6', '#5b2ea6'], kum: ['#8f6238'], limon: ['#4a4e55', '#f2d21b'], yayla: ['#4a4e55'], seker: ['#9a6fd8', '#ee5fa0'], bogaz: ['#c4cad0', '#1d62b0'] };
 // The tabs of the garage; `body`: is the model file with protectors there?
-export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, ...SLOTS.filter((s) => body || !s.body), { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }];
+export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }, ...SLOTS.filter((s) => body || !s.body)];
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
 export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
