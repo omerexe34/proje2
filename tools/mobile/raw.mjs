@@ -6,7 +6,7 @@ const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'
 // level, metres from which on a moment counts, high: metres above the ground (the first moment at the top of such a flight), rider, `turn`: how far a flip has to be
 const SHOTS = [
   { n: '01', level: 'balat', from: 150, high: 2.2, rider: 'kaan' },
-  { n: '02', level: 'galata', from: 100, high: 1.6, rider: 'deniz' },
+  { n: '02', level: 'galata', from: 180, high: 1.6, rider: 'deniz' },
   { n: '03', level: 'uludag', from: 300, high: 2.2, rider: 'defne' },
   { n: '04', level: 'liman', from: 250, high: 2.0, rider: 'baran' },
   { n: '05', level: 'mardin', from: 120, high: 1.6, rider: 'defne' },
