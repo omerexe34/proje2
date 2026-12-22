@@ -108,7 +108,7 @@ export class Pickups {
   }
   update(dt, taken, camX) {
     this.t += dt; const G = this.track.gears; let k = 0; for (let i = 0; i < G.length && k < this.max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; _mm.makeRotationY((this.face || 0) + 0.55 * Math.sin(this.t * 1.9 + i * 0.55)); _mm.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), g.z || 0); this.mesh.setMatrixAt(k, _mm); this.halo.setMatrixAt(k++, _mm); }
-    for (const m of [this.mesh, this.halo]) { m.count = k; m.instanceMatrix.needsUpdate = true; m.visible = k > 0; }
+    for (const m of [this.mesh, this.halo]) { m.count = k; m.instanceMatrix.needsUpdate = true; m.visible = k > 0 && !this.hide; }
   }
 }
 const _mm = new THREE.Matrix4();
