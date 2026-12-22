@@ -62,6 +62,15 @@ function simpler(S, g, err) {
   const [J] = S.simplifyWithAttributes(new Uint32Array(I), P, 3, uv, 2, [1.5, 1.5], null, 0, err, ['ErrorAbsolute', 'Prune']); if (J.length > I.length * 0.8) return null; const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(J) : J, 1)); return r;
 }
 
+// Fewer triangles for a model that is always near (the bike): err in metres, so small that nobody sees it. Works on the meshes below root.
+export async function slim(root, err) {
+  const S = await simplifier(); if (!S) return 0; let n = 0; root.traverse((o) => {
+    const g = o.geometry, I = g?.index?.array, P = g?.attributes.position, N = g?.attributes.normal, U = g?.attributes.uv; if (!o.isMesh || o.isSkinnedMesh || !I || I.length < 450 || !N) return;
+    const k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5); for (let i = 0; i < k; i++) { p[i * 3] = P.getX(i); p[i * 3 + 1] = P.getY(i); p[i * 3 + 2] = P.getZ(i); a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); if (U) { a[i * 5 + 3] = U.getX(i); a[i * 5 + 4] = U.getY(i); } }
+    const [J] = S.simplifyWithAttributes(new Uint32Array(I), p, 3, a, 5, [0.004, 0.004, 0.004, 0.08, 0.08], null, 0, err, ['ErrorAbsolute']); n += (I.length - J.length) / 3; if (J.length < I.length * 0.95) { o.geometry = g.clone(); o.geometry.setIndex(new THREE.BufferAttribute(k < 65536 ? new Uint16Array(J) : J, 1)); }
+  }); return n;
+}
+
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
   constructor(stage, { base = 'assets/models/' } = {}) { this.stage = stage; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); }
