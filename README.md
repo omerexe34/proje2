@@ -15,13 +15,14 @@ Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 | Çubuk sola, sağa | yön | yana kay |
 | Çubuk yukarı | hızlı pedal | ileri takla, bırakınca durur |
 | Çubuk aşağı | fren | geri takla, bırakınca durur |
-| Düğme | basılı tut, bırakınca zıpla | dokun: Barspin. Kaydır: Superman, Tailwhip, 360, No-Hander |
+| ZIPLA düğmesi | basılı tut, bırakınca zıpla | dokun: oyun bir hareket seçer |
+| Hareket düğmeleri (Geri takla, İleri takla, Superman, Whip, 360, No-Hander) | rampadan önce basılı tut: uçta kendi zıplar ve hareketi yapar | bir kez dokun, hareket kendi tamamlanır; soluk düğmeye süre yetmez |
 
 **Transfer:** merdivenin yanında sola it, duvarın üstüne çık. Sağa it ya da zıpla, dama atla.
 
 **Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
 
-Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk ve 1-6. Hareketler sarı çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler sarı çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
 
 ## Bilgisayarda çalıştırma
 

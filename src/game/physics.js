@@ -31,7 +31,7 @@ export class BikeSim {
     this.joints = [this.jr, this.jf, this.jb];
     this.wheels = [this.rw, this.fw];
     this.con = [[], []]; this.pool = Array.from({ length: 8 }, () => ({}));
-    this.input = { pedal: 0, brake: 0, lean: 0, jump: false };
+    this.input = { pedal: 0, brake: 0, lean: 0, jump: false, flip: 0, pump: false };
     // rider / bike character: 1 = standard
     this.stats = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...(opts.stats || {}) };
     this.assist = opts.assist ?? 1;            // 1 = the bike flips, jumps and levels by itself (Yardımlı), 0.6 = the player does all of it, landings forgive (Bende), 0 = no help (Usta)
@@ -117,7 +117,8 @@ export class BikeSim {
     const ch = this.ch, air = !this.contact[0] && !this.contact[1];
     if (air && this.press) this._spin(clamp(wrapPi(this.track.slopeAngle(ch.x, true) - ch.a) * 8 - ch.w, -60 * h, 60 * h));
     else if (air) {
-      if (this.assist >= 1) { this._airEasy(h, lean); return; }
+      const ask = this.input.flip; if (ask && (this.flip || this.airTime > 0.05)) { this.input.flip = 0; this._askFlip(ask); }
+      if (this.assist >= 1 || this.flip) { this._airEasy(h, this.assist >= 1 ? lean : 0); return; }
       const S = this.stats.spin * (1 + 0.28 * this.tuck);
       let target, rate;
       const tl = this.landPred ? this.landPred.t : 1.5, small = this.soft && Math.abs(this.spinAir) < 0.7 && tl < 0.62;      // too low for a flip: the bike only tips, however hard the player pulls
@@ -160,10 +161,15 @@ export class BikeSim {
   }
   // Easy mode: one press is one complete flip. It only starts when the flight is long enough, finishes by itself and
   // sets the bike down along the slope; otherwise the bike just tips a little.
+  // Radians left in a flip that way (dir 1 = back) until the wheels point along the landing
+  _turn(dir) { const p = this.landPred, ch = this.ch, goal = p ? p.angle : Math.atan2(ch.vy, Math.max(1, ch.vx)) * 0.6; return ((goal - ch.a) * dir % TAU + TAU) % TAU; }
+  canFlip(dir, spare = 0) { const F = this.flip, tl = this.landPred ? this.landPred.t : 1.5; let r; if (F) { if (F.dir !== dir) return false; r = F.left + TAU; } else { r = this._turn(dir); if (r < 1.9) r += TAU; } return r / Math.max(0.05, tl - 0.10 - spare) < 8.6 * this.stats.spin; }
+  // A press on a flip button: one whole flip, one more while the first is still turning
+  _askFlip(dir) { if (!this.canFlip(dir)) return; if (this.flip) { if (this.flip.left < TAU * 0.98) this.flip.left += TAU; return; } let r = this._turn(dir); if (r < 1.9) r += TAU; this.flip = { dir, left: r, done: 0 }; }
   _airEasy(h, lean) {
     const ch = this.ch, p = this.landPred, goal = p ? p.angle : Math.atan2(ch.vy, Math.max(1, ch.vx)) * 0.6, tl = p ? p.t : 1.5, S = this.stats.spin; let F = this.flip;
     const turn = (dir) => ((goal - ch.a) * dir % TAU + TAU) % TAU;
-    if (!F && Math.abs(lean) > 0.3 && this.airTime > 0.05) { const dir = -Math.sign(lean); let r = turn(dir); if (r < 1.9) r += TAU; if (r / Math.max(0.05, tl - 0.10) < 8.6 * S) F = this.flip = { dir, left: r, done: 0 }; }
+    if (!F && Math.abs(lean) > 0.3 && this.airTime > 0.05) { this._askFlip(-Math.sign(lean)); F = this.flip; }
     let target, rate;
     if (F) {
       let r = turn(F.dir); if (r > F.left + 2.5) r -= TAU; else if (r < F.left - 2.5) r += TAU; F.done += F.left - r; F.left = r;
@@ -311,12 +317,12 @@ export class BikeSim {
       const auto = this.autoPop; this.autoPop = false; this.jumpHeld = false;
       if (this.airTime < 0.13 && this.hopCool <= 0 && (!I.jump || auto)) {
         // jump velocity counts from the ground up, whatever the rider's body was doing at that moment
-        const sl = this.track.lipAngle(ch.x), want = (this.assist >= 1 ? 2.45 + 1.65 * this.charge : 1.9 + 2.6 * this.charge) * Math.sqrt(this.stats.pop), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
+        const sl = this.track.lipAngle(ch.x), want = (this.assist >= 1 ? 2.45 + 1.65 * this.charge : 1.9 + 2.6 * this.charge) * Math.sqrt(this.stats.pop) * (I.pump ? 1.16 : 1), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
         const vn = ((ch.vx * M_CH + this.rd.vx * M_RD) * -Math.sin(sl) + (ch.vy * M_CH + this.rd.vy * M_RD) * Math.cos(sl)) / (M_CH + M_RD), up = clamp(want - vn, want * 0.65, want * 1.5);
         for (const b of [ch, this.rd, this.rw, this.fw]) { b.vx += nx * up; b.vy += ny * up; }
         this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; this.hopped = true; ev.push({ type: 'hop', power: this.charge, auto, x: ch.x });
       }
-      this.charge = 0;
+      this.charge = 0; I.pump = false;      // pump: a jump for a flip goes a little higher
     } else if (!I.jump) this.charge = 0;
     this.press = this._pressed();
     // ---- manual / nose manual timers

@@ -7,7 +7,7 @@
 //   action on the ground = crouch while held, jump on release (or by itself at a lip); in the air = trick (tap: spin, hold: pose)
 //   left / right in the air = backflip / frontflip; on the ground left = manual, right = pedal harder. Pedalling is automatic.
 import { BikeSim } from './physics.js';
-import { TrickSystem, TRICK_KEYS } from './tricks.js';
+import { TrickSystem, TRICK_KEYS, TRICKS, FLIP_KEYS } from './tricks.js';
 import { Ragdoll, LooseBike } from './ragdoll.js';
 import { Hunt } from './hunt.js';
 import { EDGE } from './track.js';
@@ -15,6 +15,7 @@ import { clamp, clamp01 } from '../core/math.js';
 
 const NONE = Object.fromEntries(TRICK_KEYS.map((k) => [k, false]));
 const NOBODY = {};
+const ASK = [...TRICK_KEYS, ...Object.keys(FLIP_KEYS)], POSE = 0.55, KEEP = 0.6;      // s: how long a pose stays out after a single tap, and how long a press waits for the take-off
 export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 
 export class Run {
@@ -24,7 +25,7 @@ export class Run {
   }
   restart() {
     this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.track.plain = !this.free; this.taken = new Set(this.free ? [] : this.track.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; /* with help on there are no lines beside the street */ this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
-    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.late = this.kick = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0; this.aim = this.from = null; this.jumped = false; this.done = new Set(); this.transfers = 0; this.ix = this.iy = 0; this.stickY = 0; this.stickT = 0; this.airY = null; this.sim.aimZ = null; this.track.rz = 0; this.hunt.reset();
+    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.asked = {}; this.want = this.lift = this.using = null; this.poseT = 0; this.late = this.kick = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0; this.aim = this.from = null; this.jumped = false; this.done = new Set(); this.transfers = 0; this.ix = this.iy = 0; this.stickY = 0; this.stickT = 0; this.airY = null; this.sim.aimZ = null; this.track.rz = 0; this.hunt.reset();
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get got() { return Math.max(0, this.taken.size - this.held0 - this.hunt.lost); }
@@ -45,21 +46,40 @@ export class Run {
       if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.over = true; /* a fall in the run-out has no consequences */ this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
     } else if (this.state === 'crash') {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
-      const any = input.action || input.left || input.right; if (!any) this.crashHeld = false;
+      const any = input.action || input.left || input.right || ASK.some((k) => input[k]); if (!any) this.crashHeld = false;
       if (this.over) return;                                        // no lives left (endless ride)
       if (this.crashT > (this.assist >= 1 ? 1.35 : 2.4) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
     }
   }
+  // The trick buttons. One press is one whole trick: a spin or flip goes round, a pose stays out for a moment (longer while held).
+  // On the ground the button is a jump with that trick in it: hold it, the rider pops at the lip and starts as soon as he flies.
+  _asks(I, held, air, now) {
+    const S = this.sim, T = this.tricks; S.input.flip = 0;
+    for (const k of ASK) { const d = !!I[k]; if (d && !this.asked[k]) { this.want = { k, t: now }; this.using = null; if (!air || (S.airTime < 0.06 && !this.jumped)) this.lift = k; } this.asked[k] = d; }
+    if (this.lift) { S.input.pump = !!FLIP_KEYS[this.lift]; if (this.want) this.want.t = now; if (!I[this.lift] || S.airTime > 0.03) this.lift = null; }
+    const w = this.want; if (w) {
+      if (now - w.t > KEEP) this.want = null;
+      else if (air && !S.jumpHeld && S.airTime > 0.10 && T.fits(w.k)) { this.want = null; if (FLIP_KEYS[w.k]) S.input.flip = FLIP_KEYS[w.k]; else { held[w.k] = true; if (TRICKS[w.k].kind === 'hold') this._pose(w.k, now); } }
+    }
+    const u = this.using; if (u) { if (!air) this.using = null; else if (I[u] || I.action || now < this.poseT) held[u] = !this.assist && S.landPred && S.landPred.t < TRICKS[u].out + 0.12 && !I[u] ? false : true; else this.using = null; }
+    return !!this.lift;
+  }
+  _pose(k, now) { this.using = k; this.poseT = now + TRICKS[k].in + POSE; }
+  // The big button in the air: a trick that fits, another one every time (expert: always the barspin)
+  _any(press, held, now) {
+    const T = this.tricks; if (!this.assist) { if (press && this.airAction) held.bar = true; return; }
+    if (press) this.using = null; const a = T.auto(this.airAction, press && this.airAction); for (const k of TRICK_KEYS) if (a[k]) { held[k] = true; if (TRICKS[k].kind === 'hold' && this.using !== k) this._pose(k, now); }
+  }
   _controls(dt, I, held) {
-    const S = this.sim, T = this.tricks, air = !S.grounded, now = this.clock; if (this.wasGrounded && air) this.leftGround = now; if (!air && S.groundTime > 0.15) this.jumped = false; this.wasGrounded = !air;
+    const S = this.sim, T = this.tricks, air = !S.grounded, now = this.clock; if (this.wasGrounded && air) this.leftGround = now; if (!air && S.groundTime > 0.15) this.jumped = false; this.wasGrounded = !air; const lift = this._asks(I, held, air, now);
     if (this.free) {
       let x = I.x || (I.right ? 1 : 0) - (I.left ? 1 : 0), y = I.y || (I.up ? 1 : 0) - (I.brake ? 1 : 0); if (!this.hand) { if (!y) y = 0; if (Math.abs(x) > Math.abs(y)) { y = x; } x = 0; }      // seen from the side, right means forward
       this.ix = Math.abs(x) < 0.12 ? 0 : x; this.iy = Math.abs(y) < 0.25 ? 0 : y; if (air && !this.airY && Math.abs(this.iy) > 0.3 && now - this.leftGround < 0.12 && this.groundY) this.airY = 'wait'; if (this.airY && !this.iy) this.airY = null; if (!air) { this.airY = null; const g = Math.abs(this.iy) > 0.3 ? Math.sign(this.iy) : 0; if (g !== this.stickY) { this.stickY = g; this.stickT = now; } this.groundY = g && now - this.stickT > 0.24 ? g : 0; }
       // pedalling or braking right up to the lip does not start a flip: that takes a push from the last 0.3 s, or pulling back a little longer
       const turn = this.airY === 'wait' && (this.iy > 0 || now - this.leftGround < 0.3) ? 0 : this.iy; S.input.lean = air && Math.abs(turn) > 0.3 ? clamp(turn * 1.25, -1, 1) : I.lean ? clamp(I.lean, -1, 1) : 0;
       S.input.brake = !air && this.iy < 0 ? -this.iy : 0; S.input.pedal = this.iy < 0 || air ? 0 : this.iy > 0 || T.crazy > 0 ? 1.7 : S.speed < 6.2 ? 0.8 : 0;
-      const press = I.action && !this.prev.action; if (press) { this.airAction = air && S.airTime > 0.06 && !S.jumpHeld; this.actT = now; } const tap = !I.action && this.prev.action && this.airAction && now - this.actT < 0.22 && !this.chose; S.input.jump = !!I.action && !this.airAction;
-      this.chose = false; for (const k of TRICK_KEYS) { held[k] = !!I[k]; if (held[k]) this.chose = true; } if (this.airAction && !this.chose && air) { if (tap) held.bar = true; else if (I.action && now - this.actT > 0.22) held.table = true; } if (!I.action) this.airAction = false;
+      const press = I.action && !this.prev.action; if (press) this.airAction = air && S.airTime > 0.06 && !S.jumpHeld; S.input.jump = lift || (!!I.action && !this.airAction);
+      this._any(press, held, now); if (!I.action) this.airAction = false;
       this.prev.action = !!I.action; return;
     }
     for (const k of ['left', 'right']) if (I[k] && !this.prev[k]) this.pressT[k] = now;
@@ -67,8 +87,8 @@ export class Run {
     const hand = this.hand, fresh = (k) => I[k] && this.pressT[k] > this.leftGround - (hand ? 0.02 : 0.32); let lean = 0;
     if (air) lean = (fresh('right') ? 1 : 0) - (fresh('left') ? 1 : 0); else lean = I.left && !hand ? -1 : 0; if (I.lean) lean = clamp(I.lean, -1, 1);
     S.input.lean = lean; S.input.brake = I.brake ? 1 : 0; S.input.pedal = I.brake ? 0 : (I.right && !hand) || T.crazy > 0 ? 1.7 : I.pedal === 0 ? 0 : 1;
-    const press = I.action && !this.prev.action; if (press) this.airAction = air && S.airTime > 0.1 && !S.jumpHeld; if (!I.action) this.airAction = false; S.input.jump = !!I.action && !this.airAction;
-    const a = T.auto(this.airAction, press && this.airAction); for (const k of TRICK_KEYS) held[k] = !!I[k] || a[k];
+    const press = I.action && !this.prev.action; if (press) this.airAction = air && S.airTime > 0.1 && !S.jumpHeld; if (!I.action) this.airAction = false; S.input.jump = lift || (!!I.action && !this.airAction);
+    this._any(press, held, now);
     if (!I.action && this.prev.action && now < this.late) this._timed();
     this.prev.left = !!I.left; this.prev.right = !!I.right; this.prev.action = !!I.action;
   }

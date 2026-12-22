@@ -163,7 +163,7 @@ export class Game {
   }
   // First-time tips: the world almost stops until the right button is pressed
   _teach(dt) {
-    const t = this.teach, R = this.run; t.t += dt; if (t.air ? (t.id === 'trick' ? R.airAction : R.sim.input.lean) : t.key.some((k) => this.input.is(k))) { t.done = (t.done || 0) + dt; } if (t.done > 0.05 || t.t > 3.5 || this.run.state !== 'ride') { if (t.done) { if (t.id.startsWith('flip')) this.flipTip = t.id; else this._learned(t.id); } this.teach = null; this.ui.clearHint(); return 1; }
+    const t = this.teach, R = this.run; t.t += dt; if (t.air ? (t.id === 'trick' ? R.airAction || R.tricks.cur : R.sim.flip || R.sim.input.lean) : t.key.some((k) => this.input.is(k))) { t.done = (t.done || 0) + dt; } if (t.done > 0.05 || t.t > 3.5 || this.run.state !== 'ride') { if (t.done) { if (t.id.startsWith('flip')) this.flipTip = t.id; else this._learned(t.id); } this.teach = null; this.ui.clearHint(); return 1; }
     return Math.max(0.07, 1 - t.t * 6);
   }
   _learned(id) { this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; this.save.write(); }

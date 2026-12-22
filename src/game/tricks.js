@@ -13,6 +13,7 @@ export const TRICKS = {
   can:    { kind: 'hold', pose: 'cancan',   in: 0.24, out: 0.20, name: 'Can-Can', stages: [[0.6, 'Can-Can', 260]], rate: 320 },
 };
 export const TRICK_KEYS = ['bar', 'whip', 'spin', 'super', 'nohand', 'table'];
+export const FLIP_KEYS = { flipb: 1, flipf: -1 };      // one press: one whole flip
 
 const TIMES = ['', '', 'Double ', 'Triple ', 'Quad '];
 const FLIP = { back: [0, 500, 1500, 3600, 7000], front: [0, 600, 1900, 4200, 8000] };
@@ -74,9 +75,11 @@ export class TrickSystem {
     this.mult = this.crazy > 0 ? 8 : 1 + Math.floor(this.flow * 4 + 1e-6);
   }
 
+  // Is there still room for this one before the landing? The buttons ask with some time in hand (spare), so that one that is lit always works
+  fits(k, spare = 0) { const S = this.sim, c = TRICKS[k], tl = S.landPred ? S.landPred.t : 9; return FLIP_KEYS[k] ? S.canFlip(FLIP_KEYS[k], spare) : tl - spare >= (c.kind === 'spin' ? c.time * 0.70 : c.in + c.out); }
   _start(k, tl) {
     const c = TRICKS[k]; if (this.cur) { const a = TRICKS[this.cur]; if (this.cur === k && a.kind === 'spin') this.queue = Math.min(3, this.queue + 1); else if (this.cur !== k) this.next = k; return; }
-    if (this.sim.assist > 0 && tl < (c.kind === 'spin' ? c.time * 0.70 : c.in + c.out)) return;       // no room left: ignore instead of punishing
+    if (this.sim.assist > 0 && !this.fits(k)) return;       // no room left: ignore instead of punishing
     this.cur = k; this.e = 0; this.u = 0; this.queue = 0; this.locked = false; this.seat = 0; this.air.any = true; this.events.push({ type: 'trickStart', id: k });
   }
   _count(k, n = 1) { this.air.done[k] = (this.air.done[k] || 0) + n; this.events.push({ type: 'trickDone', id: k, n: this.air.done[k] }); }

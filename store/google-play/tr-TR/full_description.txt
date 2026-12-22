@@ -4,7 +4,7 @@ Dik İniş, telefonu dik tutarak oynanan üç boyutlu bir downhill ve freeride b
 
 KONTROL SENDE
 • Sol başparmak: yön, hızlı pedal ve fren. Havada geri ve ileri takla.
-• Sağ başparmak: basılı tut, bırakınca zıpla. Havada hareketini seç.
+• Sağ başparmak: basılı tut, bırakınca zıpla. Havada her hareketin kendi düğmesi var, tek dokunuş yeter.
 • Merdivende yana kır: duvarın üstüne ya da dama transfer at.
 Yardımlı ayarda oyun pedal çevirir ve taklayı senin için bitirir. Usta ayarında yardım yok.
 

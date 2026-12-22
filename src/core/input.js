@@ -2,7 +2,7 @@
 const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'action', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'brake', KeyS: 'brake',
   // optional direct trick keys for players who want a certain trick
-  Digit1: 'bar', Digit2: 'whip', Digit3: 'spin', Digit4: 'super', Digit5: 'nohand', Digit6: 'table', KeyJ: 'bar', KeyK: 'whip', KeyL: 'spin', KeyU: 'super', KeyI: 'nohand', KeyO: 'table',
+  Digit1: 'bar', Digit2: 'whip', Digit3: 'spin', Digit4: 'super', Digit5: 'nohand', Digit6: 'table', KeyJ: 'bar', KeyK: 'whip', KeyL: 'spin', KeyU: 'super', KeyI: 'nohand', KeyO: 'table', KeyQ: 'flipb', KeyE: 'flipf',
 };
 export class Input {
   constructor() {
