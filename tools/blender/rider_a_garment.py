@@ -194,4 +194,4 @@ def weights_top(top, tr=None, Wt=None):
         kd = cKDTree(tr.m.V); g = .070 * b.s; z = P[:, 2] - b.h[2]; k = step(.145, -.005, z)[:, None] * (kind == 0)[:, None]; sl = step(-g, g, P[:, 1])[:, None]; Wh = 0
         for side, share in ((1, sl), (-1, 1 - sl)): p = P.copy(); p[:, 1] = side * np.maximum(side * P[:, 1], g); d, i = kd.query(p, k=6); q = 1 / (d + .004) ** 2; Wh = Wh + share * np.einsum('nk,nkb->nb', q / q.sum(1, keepdims=True), Wt[i])
         W = W * (1 - k) + Wh * k
-    W = smooth_w(W, m, 5); i = m.key('i'); q = np.where(kind == 3, .08 * np.nan_to_num(i - top.rows[2]), 0)[:, None]; W = W * (1 - q); W[:, BI['neck']] += q[:, 0]; return W
+    W = smooth_w(W, m, top.o.get('glide', 5)); i = m.key('i'); q = np.where(kind == 3, .08 * np.nan_to_num(i - top.rows[2]), 0)[:, None]; W = W * (1 - q); W[:, BI['neck']] += q[:, 0]; return W

@@ -173,7 +173,7 @@ TRICKS = [{'hips': (8, 43, -6), 'spine1': (5, 2, -2), 'spine2': (5, 2, -2), 'che
           {'hips': (-4, 36, 1), 'spine1': (-2, 2, 0), 'spine2': (-2, 2, 0), 'chest': (-2, 1, 0), 'thighR': (13, -63, -8), 'shinR': (2, 20, -1), 'thighL': (-26, -109, -55), 'shinL': (-2, 22, 1)}]
 
 
-def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, soft=(-.020, -.008), far=.030, most=.055, log=None):
+def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, soft=(-.020, -.008), far=.030, most=.055, even=False, log=None):
     """Slips an inner layer X under the outer layer Y (both in the rest pose). Quads more than `far` inside the hem (a number, or a function of the position) are never seen: they are reported for removal.
     All other samples above the hem have to stay `gap` below the innermost cloth that covers them, in every pose of the range. Returns the new vertices and the removable quads."""
     X = X.copy(); hem = np.asarray(hem); S = spread(QX, len(X)); g = S.shape[0] // len(QX); Ty = tri(QY); X0 = X.copy(); NX = nrm_rows(quad_normals(X, QX)); left = []; E_ = np.concatenate([QX[:, [i, (i + 1) % 4]] for i in range(4)]); deg = np.maximum(np.bincount(E_.ravel(), minlength=len(X)), 1)[:, None]; hs = hem_height(S @ X, Y, hem); c = step(*soft, hs); gone = (hs > (far(S @ X) if callable(far) else far)).reshape(-1, g).all(1); c[np.repeat(gone, g)] = 0; St = S.T.tocsr()
@@ -183,8 +183,8 @@ def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, 
         for M in todo:
             x, p, n, y, bvh = at(M); h, t, s = bvh.cast(p - n * deep, n, deep + gap); d = np.where((h >= 0) & (s < 0) & (t > .001), gap - (t - deep), 0) * c
             if k == it: left.append(int((d > gap + .0005).sum())); continue
-            v = d > 1e-5; w = np.asarray(St[:, v].sum(1)).ravel(); dx = (St[:, v] @ (n[v] * d[v, None])) / np.maximum(w, 1e-9)[:, None]; m = w > .02; q = unlbs(x[m] - dx[m], W[m], M) - X0[m]; a = np.einsum('nk,nk->n', q, NX[m])[:, None]; q = NX[m] * np.minimum(a, 0) + .35 * (q - NX[m] * a); X[m] = X0[m] + q * np.minimum(1, most / np.maximum(np.linalg.norm(q, axis=1), 1e-9))[:, None]          # only inwards: where the cloth is folded over itself a push the wrong way would leave a spike
-        if k in (it // 2, it - 3):                                                                   # evens the dents out, so that the cloth below the hem is not crumpled
+            v = d > 1e-5; w = np.asarray(St[:, v].sum(1)).ravel(); dx = (St[:, v] @ (n[v] * d[v, None])) / np.maximum(w, 1e-9)[:, None]; m = w > .02; q = unlbs(x[m] - dx[m], W[m], M) - X0[m]; a = np.einsum('nk,nk->n', q, NX[m])[:, None]; q = NX[m] * np.minimum(a, 0) + .35 * (q - NX[m] * a) if even else q; X[m] = X0[m] + q * np.minimum(1, most / np.maximum(np.linalg.norm(q, axis=1), 1e-9))[:, None]          # even: only inwards; where the cloth is folded over itself a push the wrong way would leave a spike
+        if even and k in (it // 2, it - 3):                                                                   # evens the dents out, so that the cloth below the hem is not crumpled
             for _ in range(2): d_ = X - X0; X = X0 + .5 * d_ + .5 * np.stack([np.bincount(E_[:, 0], d_[E_[:, 1], a_], len(X)) + np.bincount(E_[:, 1], d_[E_[:, 0], a_], len(X)) for a_ in range(3)], 1) / deg
     if log: log('tucked', int((c > 0).sum()), 'samples, moved up to', round(float(np.linalg.norm(X - X0, axis=1).max()) * 1000, 1), 'mm, still outside per pose', left)
     return X, gone

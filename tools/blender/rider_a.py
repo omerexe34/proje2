@@ -206,18 +206,19 @@ def bake_trousers():
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
             from scipy.spatial import cKDTree
             nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.052 if R_.top.get('race') else .032 if not R_.fat else .058) - (.034 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030, even=True) if R_.top.get('race') else {}), far=lambda P: (R_.top.get('under', .052) if R_.top.get('race') else .032 if not R_.fat else .058) - (R_.top.get('under', .052) - .018 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
         if R_.top.get('race'):                          # the cut edge inside the jersey can be seen from behind in a superman: no zigzag, an even line
             P, gone = out; e = np.sort(np.concatenate([tr.m.Q[~gone][:, [i, (i + 1) % 4]] for i in range(4)]), 1); e, c_ = np.unique(e, axis=0, return_counts=True); e = e[(c_ == 1) & (P[e[:, 0], 2] > J['hips'][2] - .30)]; dg = np.bincount(e.ravel(), minlength=len(P))
-            for _ in range(10): mv = np.stack([np.bincount(e[:, 0], P[e[:, 1], a], len(P)) + np.bincount(e[:, 1], P[e[:, 0], a], len(P)) for a in range(3)], 1); P = np.where((dg > 0)[:, None], .5 * P + .5 * mv / np.maximum(dg, 1)[:, None], P)
+            ev = lambda A: np.where((dg > 0)[:, None], .5 * A + .5 * np.stack([np.bincount(e[:, 0], A[e[:, 1], a], len(A)) + np.bincount(e[:, 1], A[e[:, 0], a], len(A)) for a in range(A.shape[1])], 1) / np.maximum(dg, 1)[:, None], A)
+            for _ in range(24): P = ev(P); W[:] = ev(W)          # the weights too: otherwise the edge is even at rest and tears into spikes with stretched legs
             out = P, gone
         if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
         if R_.name == 'baran': P = out[0]; z = P[:, 2] - J['hips'][2]; P[:, 0] += .014 * step(-.130, -.096, z) * step(-.016, -.040, z) * step(.125, .055, np.abs(P[:, 1])) * step(-.03, -.10, P[:, 0])          # the seat of the trousers stays under the hem of the shirt when he crouches
-        if R_.pads:                                     # knee guards over the trousers: the cloth is pressed in towards their two edges and left out below them
+        if R_.pads:                                     # knee guards over the trousers: the cloth is pressed in towards their two edges (well below the skin line further inside, or a bent knee swings it out through the guard) and left out below them
             from rider_a_cast import pad_zone
-            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); P -= g * (np.maximum(d - .0036, 0) * step(-.030, -.004, z))[:, None]; out = P, gone | (z[tr.m.Q] > .010).all(1)
+            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); P -= g * (np.maximum(d - .0018 + .012 * step(.002, .018, z), 0) * step(-.034, -.006, z))[:, None]; out = P, gone | (z[tr.m.Q] > .007).all(1)
         return out
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 
