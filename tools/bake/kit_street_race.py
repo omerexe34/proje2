@@ -169,7 +169,7 @@ def bale(b, x, y, z, rot, wd, L=0.95, W_=0.46, H=0.36, seed=0):
         n = 6; g = np.linspace(-L / 2, L / 2, n + 1); sec = [(-W_ / 2, 0.02), (-W_ / 2 - 0.004, H * 0.5), (-W_ / 2 + 0.03, H - 0.02), (0, H + 0.012), (W_ / 2 - 0.03, H - 0.02), (W_ / 2, H * 0.5), (W_ / 2, 0.02)]; rows = []
         tie = [-L * 0.2, L * 0.2]
         for x_ in sorted([*np.linspace(-L / 2, L / 2, 5), *tie]): k = 0.93 if any(abs(x_ - t) < 1e-6 for t in tie) else 1.0; k = 0.965 if abs(abs(x_) - L / 2) < 1e-6 else k; rows.append([(x_ + e() * (abs(x_) > L * 0.4), yy * k + e(), zz * (k if zz > 0.1 else 1) + e() * (zz > 0.1)) for yy, zz in sec])
-        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face([rows[0][j] for j in range(len(sec) - 1, -1, -1)][::-1], wd.straw, rnd=float(r.random()), flip=True); b.face([p for p in rows[-1]], wd.straw, rnd=float(r.random()))
+        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True)
         for t in tie: b.tube([(t, yy * 0.96 + math.copysign(0.004, yy), zz * 0.955 + 0.006) for yy, zz in sec], 0.005, wd.twine, 4)
 
 

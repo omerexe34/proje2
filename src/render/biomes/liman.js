@@ -7,7 +7,7 @@ const front = { tile: 'quay', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, de
 const SEC = { asphalt: { lanes: lanes('asphalt'), front, wall: 'quay', riser: 'kerb' }, concrete: { lanes: lanes('concrete', false), front: deep, wall: 'quay', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }, LOW], front: { ...front, edge: 0.17, h: 0 }, wall: 'quay', riser: 'kerb', stepTile: 'step' } };
 let quay = 1e9;
 export default {
-  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['liman', 'street_balat'],
+  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['liman', 'street_liman'],
   street: { section: (surf, x, g) => (surf === 'water' ? null : g.step ? SEC.step : surf === 'concrete' && x > quay ? SEC.concrete : surf === 'concrete' ? { ...SEC.asphalt, lanes: lanes('concrete') } : SEC.asphalt) }, wind: { x: 1, z: 0.4, strength: 1 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; },
   smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#2f6f9e', '#b5452f', '#d9a53a'], sound: 'crate' } },

@@ -323,16 +323,16 @@ def stub(b, ax, rad, z, yaw, L, m, up=.1, n=4):
 def fir(name, seed, H, R, foot=1.5, pic=None, small=None, droop=1.0, dense=1.0, slim=1.0, r0=None, gap0=.62, fresh=1.0):
     """Fir of height H with a skirt radius R; foot: bare trunk below the first boughs."""
     b = Green(name, seed); r = b.r; bk = bark_fir(); big, sm = pics_fir(); r0 = r0 or .016 * H + .02; ax, rad = trunk(b, H, r0, bk, seed=seed, lean=(r.normal(0, .10), r.normal(0, .10))); wd = deadwood('deadtwig', '#8b7c6a', '#5a4c40'); dk = deepneedles(); wind = lambda p: .02 + .22 * (max(0., p[2]) / H) ** 1.6 + .05 * min(1., math.hypot(p[0], p[1]) / max(.6, R))
-    prof = lambda z: R * (max(0., (H - z) / (H - foot)) ** (.86 * slim)) * min(1.0, .72 + .28 * (z - foot) / 1.6)
-    k = 7; zs = np.linspace(foot + .35, H * .90, 6); rows = [[(ax(z)[0] + prof(z) * (.40 if i else .20) * (1 + .22 * math.sin(j * 2.4 + i * 1.7)) * math.cos(TAU * j / k), ax(z)[1] + prof(z) * (.40 if i else .20) * (1 + .22 * math.sin(j * 2.4 + i * 1.7)) * math.sin(TAU * j / k), z - (.18 * (j % 2))) for j in range(k)] for i, z in enumerate(zs)]; skin(b, rows, dk, True)
+    prof = lambda z: R * (max(0., (H - z) / (H - foot)) ** (.74 * slim)) * min(1.0, .72 + .28 * (z - foot) / 1.6)
+    k = 7; zs = np.linspace(foot + .35, H * .86, 6); cr = lambda i: (.18, .36, .33, .28, .20, .06)[i]; rows = [[(ax(z)[0] + prof(z) * cr(i) * (1 + .22 * math.sin(j * 2.4 + i * 1.7)) * math.cos(TAU * j / k), ax(z)[1] + prof(z) * cr(i) * (1 + .22 * math.sin(j * 2.4 + i * 1.7)) * math.sin(TAU * j / k), z - (.18 * (j % 2))) for j in range(k)] for i, z in enumerate(zs)]; skin(b, rows, dk, True)
     for i in range(5): stub(b, ax, rad, r.uniform(.8, foot + .5), r.uniform(0, 360), r.uniform(.25, .9), wd, r.uniform(-.25, .1))
     z = foot; yaw = r.uniform(0, 360)
     while z < H - .75:
-        f = (z - foot) / (H - foot); Rz = prof(z); g = gap0 * (1 - .50 * f) / dense; m = max(4, int(round((TAU * Rz * .72) / max(.55, Rz * .56)))) if Rz > .7 else 5; m = min(m, 8)
+        f = (z - foot) / (H - foot); Rz = prof(z); g = gap0 * (1 - .46 * f) / dense * r.uniform(.85, 1.15); m = max(4, int(round((TAU * Rz * .72) / max(.55, Rz * .56)))) if Rz > .7 else 5; m = min(m, 8)
         for i in range(m):
-            L = Rz * r.uniform(.80, 1.13) * 1.04; y = yaw + 360 * (i + r.uniform(-.22, .22)) / m; zz = z + r.uniform(-.5, .5) * g; W = np.clip(L * .76, .5, 1.75); e0 = np.interp(f, (0, .5, 1), (-16, -4, 26)) * droop + r.normal(0, 5); e1 = np.interp(f, (0, .5, 1), (-44, -32, -6)) * droop + r.normal(0, 6); e2 = np.interp(f, (0, .5, 1), (-14, -20, 0)) + r.normal(0, 8); a = math.radians(y); p = np.array([*(ax(zz) + np.array([math.cos(a), math.sin(a)]) * rad(zz) * .4), zz]); o = np.array([math.cos(a) * .85, math.sin(a) * .85, .62])
+            L = Rz * r.uniform(.74, 1.16) * 1.04; y = yaw + 360 * (i + r.uniform(-.22, .22)) / m; zz = z + r.uniform(-.5, .5) * g; W = np.clip(L * .76, .5, 1.75); e0 = np.interp(f, (0, .5, 1), (-16, -8, 18)) * droop + r.normal(0, 5); e1 = np.interp(f, (0, .5, 1), (-46, -42, -26)) * droop + r.normal(0, 6); e2 = np.interp(f, (0, .5, 1), (-16, -26, -14)) + r.normal(0, 8); a = math.radians(y); p = np.array([*(ax(zz) + np.array([math.cos(a), math.sin(a)]) * rad(zz) * .4), zz]); o = np.array([math.cos(a) * .85, math.sin(a) * .85, .62])
             if L > 1.15: b.strip(p, y, L * 1.06, W, big, 'big', (e0, e1, e2), 30, 3 if L > 1.7 else 2, o, wind, r.normal(0, 7))
-            else: b.strip(p, y, L * 1.08, max(.42, L * .74), sm, 'small', (e0, e1, e2), 26, 2, o, wind, r.normal(0, 8))
+            else: b.strip(p, y, L * 1.16, max(.46, L * .84), sm, 'small', (e0, e1, e2), 30, 2, o, wind, r.normal(0, 8))
         z += g; yaw += 47 + r.uniform(-14, 14)
     for q, n, L, el in ((H - .72, 5, .52, 22), (H - .46, 5, .36, 32), (H - .24, 4, .26, 46)):                   # leader
         for i in range(n): b.strip((*ax(q), q), yaw + 360 * i / n + 31 * q, L, L * .62, sm, 'small', (el, el - 10, el), 20, 2, (math.cos(math.radians(yaw + 360 * i / n)), math.sin(math.radians(yaw + 360 * i / n)), .5), wind)

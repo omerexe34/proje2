@@ -1,6 +1,6 @@
 // Interface: menu, riding display, touch buttons, pause, results, settings. Plain DOM over the canvas.
 import { icon } from './icons.js';
-import { LEVELS, levelById, profileOf } from '../game/levels/index.js';
+import { STAGES, LEVELS, levelById, profileOf } from '../game/levels/index.js';
 import { garageScreen } from './garage.js';
 import { clamp } from '../core/math.js';
 
@@ -25,11 +25,11 @@ export class UI {
 
   // ---- riding display ------------------------------------------------------------------------------------------------------
   _hud() {
-    const h = this.h = el(`<div class="hud" hidden><div class="tl"><div class="score">0</div><div class="flow"><i></i></div><div class="under"><span class="mult">×1</span><span class="state"></span></div></div>
+    const h = this.h = el(`<div class="hud" hidden><div class="tl"><div class="score">0</div><div class="flow"><i></i></div><div class="under"><span class="mult">×1</span><span class="lives" hidden></span><span class="state"></span></div></div>
       <div class="map"><svg preserveAspectRatio="none"><path/></svg><svg class="done" preserveAspectRatio="none"><path/></svg><i></i></div><div class="tr"><div class="time">0:00,0</div><div class="gears">${icon('gear')}<span>0</span></div></div><button class="quiet pausebtn" aria-label="Duraklat">${icon('pause')}</button>
       <div class="live" hidden></div><div class="pts"></div><div class="speed"><span>0</span><small>km/sa</small></div></div>`);
     this.pads = el(`<div class="pads"><div class="zone zl"></div><div class="zone zr"></div><div class="btn b1">${icon('back')}${icon('goleft')}</div><div class="btn b2">${icon('front')}${icon('goright')}</div><div class="btn b3">ZIPLA</div></div>`); this.over = el('<div class="over"></div>'); this.root.append(h, this.pads, this.over);
-    const q = (s) => h.querySelector(s); this.e = { score: q('.score'), flow: q('.flow i'), mult: q('.mult'), state: q('.state'), time: q('.time'), gears: q('.gears span'), gbox: q('.gears'), speed: q('.speed span'), live: q('.live'), pts: q('.pts'), map: q('.map svg'), done: q('.map .done'), p0: q('.map path'), p1: q('.map .done path'), dot: q('.map i'), b3: this.pads.querySelector('.b3') };
+    const q = (s) => h.querySelector(s); this.e = { score: q('.score'), flow: q('.flow i'), mult: q('.mult'), lives: q('.lives'), state: q('.state'), time: q('.time'), gears: q('.gears span'), gbox: q('.gears'), speed: q('.speed span'), live: q('.live'), pts: q('.pts'), map: q('.map svg'), done: q('.map .done'), p0: q('.map path'), p1: q('.map .done path'), dot: q('.map i'), b3: this.pads.querySelector('.b3') };
     q('.pausebtn').addEventListener('click', () => this.g.pause()); this._touchZones();
   }
   _touchZones() {
@@ -45,6 +45,7 @@ export class UI {
   hud(d) {
     const e = this.e, L = this.last, put = (k, n, v) => { if (L[k] !== v) { L[k] = v; n.textContent = v; } }; if (L.map !== this.g.track) this._map();
     L.shown = L.shown ?? 0; const ds = d.score - L.shown; L.shown = Math.abs(ds) < 8 ? d.score : L.shown + ds * 0.18; put('score', e.score, num(L.shown)); put('mult', e.mult, '×' + d.mult); put('time', e.time, clockText(d.time)); put('gears', e.gears, `${d.gears}/${d.gearsTotal}`); put('speed', e.speed, String(Math.round(d.speed)));
+    if (L.lives !== d.lives) { L.lives = d.lives; e.lives.hidden = d.lives < 0; e.lives.innerHTML = d.lives < 0 ? '' : [0, 1, 2].map((i) => icon('heart', i < d.lives ? 'on' : '')).join(''); }
     const f = Math.round(clamp(d.flow, 0, 1) * 200) / 200; if (L.flow !== f) { L.flow = f; e.flow.style.transform = `scaleX(${f})`; } const cz = d.crazy > 0; if (L.cz !== cz) { L.cz = cz; this.h.classList.toggle('crazy', cz); } put('state', e.state, cz ? 'Deli Mod' : d.manual > 0.3 ? `Tek teker ${d.manual.toFixed(1).replace('.', ',')} sn` : '');
     const pr = Math.round(d.progress * 500) / 5; if (L.pr !== pr) { L.pr = pr; e.done.style.clipPath = `inset(-10px ${100 - pr}% -10px -10px)`; const q = this.prof[Math.round(pr)] || [0, 0]; e.dot.style.left = pr + '%'; e.dot.style.top = `${(4 + q[1] * 32) * 2.5}%`; }
     const lv = d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { const t = this.over.querySelector('.toast:not(.crazyt)'); if (t) t.remove(); } if (lv) e.live.innerHTML = `${esc(lv)}<small></small>`; L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
@@ -53,13 +54,13 @@ export class UI {
   toast(html, cls = '', ms = 1350) { const old = this.over.querySelectorAll('.toast'); for (const o of old) o.remove(); const t = el(`<div class="toast ${cls}">${html}</div>`); this.over.append(t); setTimeout(() => t.remove(), ms); }
   _points(name, pts) { const n = el(`<div>${esc(name)}${pts ? ` <b>+${num(pts)}</b>` : ''}</div>`); this.e.pts.append(n); while (this.e.pts.children.length > 4) this.e.pts.firstChild.remove(); setTimeout(() => n.remove(), 1700); }
   landed(e) { const s = e.scored; if (!s?.points && e.air < 0.75) return; if (s?.points && s.name) this.toast(`${esc(s.name)}<small>${pick(GRADE[e.grade])} +${num(s.points)}</small>`, e.grade, 1350); else if (e.grade !== 'good') this.toast(`<small>${pick(GRADE[e.grade])}</small>`, e.grade, 1000); if (s?.points) this._points(s.name || 'Hava', s.points); }
-  crashed(e) { this.toast(pick(OUCH[e.reason] || OUCH.default), 'crash', 1350); }
+  crashed(e, lives) { this.toast(lives === 0 ? 'Yolun sonu!' : pick(OUCH[e.reason] || OUCH.default) + (lives > 0 ? `<small>${lives} can kaldı</small>` : ''), 'crash', 1350); }
   bonus(e) { this._points(e.name || 'Kırdın', e.points); }
   gear() { const g = this.e.gbox; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); }
   crazy(on) { if (on) this.toast('<span>DELİ MOD</span><small>Puanlar ikiye katlandı</small>', 'crazyt', 1700); }
   checkpoint(e) { this._points(`Ara nokta ${e.index + 1}`, 0); }
   respawned() {}
-  finished() { this.toast('Finiş!', 'perfect', 1900); }
+  finished(r, tour) { this.pads.classList.remove('on'); this._releasePads(); this.toast(tour ? `${tour.stage + 1}. harita bitti<small>${tour.lives < 3 ? 'Bir can geri geldi' : 'Üç canın da duruyor'}</small>` : 'Finiş!', 'perfect', tour ? 2500 : 1900); }
   countdown(n) { this.over.querySelector('.count')?.remove(); const c = el(`<div class="count">${n || 'Sür!'}</div>`); this.over.append(c); setTimeout(() => c.remove(), 760); }
   hint(id) { const H = HINTS[id]; if (!H) return; this.clearHint(); const key = this.touch ? (H.touch === 'back' || H.touch === 'front' || H.touch === 'goright' ? `<kbd>${icon(H.touch)}</kbd>` : H.touch ? `<kbd>${H.touch}</kbd>` : '') : H.keys ? `<kbd>${H.keys}</kbd>` : ''; this.tip = el(`<div class="tip">${key}<span>${H.text}</span></div>`); this.over.append(this.tip); clearTimeout(this._tipT); this._tipT = setTimeout(() => this.clearHint(), 4200); }
   clearHint() { this.tip?.remove(); this.tip = null; }
@@ -67,7 +68,7 @@ export class UI {
   // ---- screens -------------------------------------------------------------------------------------------------------------
   show(name, data) {
     this.name = name; this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this.clearHint(); } if (name === 'menu' || name === 'results') { this.over.replaceChildren(); this.last = {}; }
-    if (ride) { this.last.shown = this.g.run.tricks.score; return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
+    if (ride) { this.last.shown = this.g.run.tricks.score; return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.querySelector('.trail.sel')?.scrollIntoView({ block: 'nearest', inline: 'center' }); this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
   }
   refresh() { this._setTouch(); }
   back() { if (this.name === 'garage') this.g.leaveGarage(); else if (this.name === 'settings' || this.name === 'help') this.show(this.from || 'menu'); else if (this.name === 'results') this.g.quit(); }
@@ -78,7 +79,7 @@ export class UI {
   _stars(id) { const b = this.g.save.best(id), s = b?.stars || []; return `<span class="stars">${[0, 1, 2].map((i) => icon('star', s[i] ? 'on' : '')).join('')}</span>`; }
 
   _menu() {
-    const g = this.g, sel = this.s.level, list = LEVELS.filter((l) => l.ready || l.soon); const card = (l) => { if (l.soon) return `<button class="trail soon" disabled><strong>${esc(l.name)}</strong><em>${esc(l.line)}</em><i>Yakında</i></button>`; const open = g.unlocked(l), b = g.save.best(l.id); return `<button class="trail ${l.id === sel ? 'sel' : ''} ${open ? '' : 'lock'}" data-a="pick:${l.id}"><strong>${esc(l.name)}</strong>${l.endless ? '' : this._stars(l.id)}<em>${open ? (b ? `En iyi ${num(b.score)}, ${clockText(b.time)}` : esc(l.line)) : `${l.need} yıldızla açılır`}</em><svg class="prof" viewBox="0 0 100 34" preserveAspectRatio="none"><path d="${l.path || ''}"/></svg></button>`; };
+    const g = this.g, sel = this.s.level, list = LEVELS.filter((l) => l.ready || l.soon); const card = (l) => { if (l.soon) return `<button class="trail soon" disabled><strong>${esc(l.name)}</strong><em>${esc(l.line)}</em><i>Yakında</i></button>`; const open = g.unlocked(l), b = g.save.best(l.id); return `<button class="trail ${l.id === sel ? 'sel' : ''} ${open ? '' : 'lock'}" data-a="pick:${l.id}"><strong>${esc(l.name)}</strong>${this._stars(l.id)}<em>${open ? (b ? (l.endless ? `En iyi ${num(b.score)}` : `En iyi ${num(b.score)}, ${clockText(b.time)}`) : esc(l.line)) : `${l.need} yıldızla açılır`}</em><svg class="prof" viewBox="0 0 100 34" preserveAspectRatio="none"><path d="${l.path || ''}"/></svg></button>`; };
     const n = el(`<div class="scr menu"><div class="top"><div><h1>Dik İniş</h1><p>Downhill ve freeride. Yokuş aşağı, tek nefeste.</p></div>${this._purse()}</div><div></div><div class="bottom"><div class="trails">${list.map(card).join('')}</div><div class="acts"><button class="go" data-a="play" data-first>Sür</button>${g.hasGarage ? `<button data-a="garage">${icon('helmet')}Garaj</button>` : ''}<button data-a="settings">${icon('set')}Ayarlar</button><button data-a="help">${icon('help')}Nasıl oynanır</button><button data-a="full" aria-label="Tam ekran">${icon('full')}</button></div></div></div>`);
     return this._on(n, { pick: (id, b) => { const L = levelById(id); if (!g.unlocked(L)) { g.sfx('uiDeny'); return; } if (this.s.level === id && b.classList.contains('sel')) { g.play(id); return; } this.s.level = id; g.save.write(); for (const c of n.querySelectorAll('.trail')) c.classList.toggle('sel', c === b); b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }, play: () => g.play(this.s.level), settings: () => { this.from = 'menu'; this.show('settings'); }, help: () => { this.from = 'menu'; this.show('help'); }, garage: () => g.garage(), full: () => g.fullscreen() });
   }
@@ -86,8 +87,8 @@ export class UI {
   _pause() { const g = this.g; return this._on(el(`<div class="scr panel"><div class="card"><h2>Mola</h2><div class="acts col"><button class="go" data-a="go" data-first>${icon('play')}Devam et</button><button data-a="re">Baştan başla</button><button data-a="settings">Ayarlar</button><button data-a="help">Nasıl oynanır</button><button data-a="quit">Menüye dön</button></div></div></div>`), { go: () => g.resume(), re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } }); }
   _help() {
     const t = this.touch, K = (...k) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`;
-    const rows = t ? [[K('ZIPLA'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('HAREKET'), 'Aynı düğme havada hareket yapar. Basılı tutarsan poz uzar'], [K(icon('back')), 'Havada geri takla, yerde tek teker'], [K(icon('front')), 'Havada ileri takla, yerde hızlı pedal']]
-      : [[K('Boşluk'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('Boşluk'), 'Havada hareket yapar. Basılı tutarsan poz uzar'], [K('←'), 'Havada geri takla, yerde tek teker'], [K('→'), 'Havada ileri takla, yerde hızlı pedal'], [K('↓'), 'Fren'], [K('1', '2', '3', '4', '5', '6'), 'İstersen belirli bir hareketi kendin seç'], [K('P'), 'Mola'], [K('R'), 'Baştan']];
+    const rows = t ? [[K('ZIPLA'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('HAREKET'), 'Aynı düğme havada hareket yapar. Basılı tutarsan poz uzar'], [K(icon('goleft'), icon('goright')), 'Yerde sola ve sağa kayarsın'], [K(icon('back'), icon('front')), 'Havada aynı düğmeler geri ve ileri takla atar']]
+      : [[K('Boşluk'), 'Basılı tut, tepenin ucunda bırak: zıplarsın'], [K('Boşluk'), 'Havada hareket yapar. Basılı tutarsan poz uzar'], [K('←', '→'), 'Yerde sola ve sağa, havada geri ve ileri takla'], [K('↓'), 'Fren'], [K('1', '2', '3', '4', '5', '6'), 'İstersen belirli bir hareketi kendin seç'], [K('P'), 'Mola'], [K('R'), 'Baştan']];
     return this._on(el(`<div class="scr panel"><div class="card"><button class="x" data-a="back" aria-label="Kapat">×</button><h2>Nasıl oynanır</h2><p>Bisiklet kendi pedal çeviriyor. Senin işin havada gösteri yapmak.</p><div class="keys">${rows.map(([k, d]) => `${k}<div>${d}</div>`).join('')}</div><p style="margin-top:16px">Hareketler sarı çubuğu doldurur. Dolunca <b>Deli Mod</b> açılır: hızlanırsın, puanlar ikiye katlanır, dişliler sana uçar.</p><div class="acts"><button class="go" data-a="back" data-first>Anladım</button></div></div></div>`), { back: () => this.back() });
   }
   _settings() {
@@ -103,6 +104,7 @@ export class UI {
   }
   _results(R) {
     const g = this.g, { def, r, stars, news, earn, unlocked } = R, G = def.goals, goals = [[num(G.score) + ' puan', stars[0], num(r.score)], [clockText(G.time) + ' altı', stars[1], clockText(r.time)], ['Dişlilerin %90’ı', stars[2], `${r.gears}/${r.gearsTotal}`]];
+    if (def.endless) goals.splice(0, 3, ...STAGES.map((n, i) => [n + ' harita', stars[i], `${Math.min(r.stages, n)}/${n}`]));
     const next = LEVELS[LEVELS.indexOf(def) + 1], canNext = next?.ready && !next.endless && g.unlocked(next); const facts = [['En iyi hareket', r.bestTrickName ? `${r.bestTrickName}` : 'Yok'], ['Hareket', r.tricks], ['En uzun hava', `${(r.maxAir || 0).toFixed(1).replace('.', ',')} sn`], ['En yüksek hız', `${Math.round(r.maxSpeed * 3.6)} km/sa`], ['Mükemmel iniş', r.perfect ?? 0], ['Düşüş', r.crashes]];
     return this._on(el(`<div class="scr panel"><div class="card res"><div class="tape"></div><div class="big"><div><h2>${esc(def.name)}</h2><b>${num(r.score)}</b></div><div>${news.score && !news.first ? '<span class="new">Yeni rekor</span>' : ''}<div class="purse" style="background:none;padding:8px 0 0">${`<span>${icon('gear')}+${num(earn)}</span>`}</div></div></div><div class="goals">${goals.map(([t, ok, v], i) => `<div class="goal ${ok ? 'ok' : ''}">${icon('star', '" style="animation-delay:' + (0.25 + i * 0.22) + 's')}<b>${v}</b><span>Hedef: ${t}</span></div>`).join('')}</div>${unlocked ? `<div class="unl">Yeni parkur açıldı: ${esc(unlocked.name)}</div>` : ''}<div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b>${k}</div>`).join('')}</div><div class="acts">${canNext ? '<button class="go" data-a="next" data-first>Sonraki parkur</button><button data-a="re">Tekrar</button>' : '<button class="go" data-a="re" data-first>Tekrar sür</button>'}${g.hasGarage ? '<button data-a="garage">Garaj</button>' : ''}<button data-a="quit">Menü</button></div></div></div>`), { re: () => g.restart(), next: () => g.next(), quit: () => g.quit(), garage: () => g.garage() });
   }

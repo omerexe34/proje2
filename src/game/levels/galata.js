@@ -3,7 +3,7 @@ import { TrackBuilder } from '../track.js';
 // Galata at night: a short lane under the tower, then over the roofs. Tiles, tin, planks and neon, twice down to the street and up again,
 // and at the end the flight from the last roof to the waterfront.
 export default function galata() {
-  const b = new TrackBuilder({ seed: 34, surface: 'cobble', rough: 0.5, kits: ['galata', 'street_balat'] }); b.roughness(0.005);
+  const b = new TrackBuilder({ seed: 34, surface: 'cobble', rough: 0.5, kits: ['galata', 'street_istanbul'] }); b.roughness(0.005);
   const zone = (name, fn) => { const x0 = b.x; fn(); b.zones.push({ name, x0, x1: b.x }); };
   // a roof whose riding line starts at the world height y; the lane runs on below it
   const roof = (model, y) => { const T = b.kit(model).top; b.block(model, { up: y - T[0][1] - b.y }); };

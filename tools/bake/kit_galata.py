@@ -1599,7 +1599,7 @@ def house_b_night():
 def galata_a():
     """Limestone apartment house with a three-storey bay; lamp shop with coloured mosaic lamps in the window."""
     b = B('galata_a', 201); b.lean = lambda z: z > 4.7 or z < 0; k = GK(201, '#ece3d0', '#eee4cf', '#51302a'); k.wall = S.plaster('g201_wall', '#d9ac97', 0.40, 'brick', 201, tint=True, peel=0.35); k.plain = S.plaster('g201_side', '#c8a18b', 0.60, 'brick', 204, tint=True); w = 7.4; zs = (0, 4.45, 7.95, 11.35, 14.60, 17.45); hs = [[] for _ in range(5)]; k.inner = S.paintwood('g201_in', '#8a5a34', 'v', 0.12, 0.2, 5, tint=0.0); T = k.trim
-    hs[0].append(shop_niche(b, 0.55, 4.55, 0.16, 3.15, 0, k, k.inner, sign('g201_sign', 'LÂLE AVİZE', 700, 82, '#2a1c17', '#f1cf8c', 'Barlow-600', spacing=14, border='#a07a3c', emit=0.10), 0.62, 1.15, 0.50, 1, 0.8, goods=lambda b, a, c, z, y: lamp_goods(b, a, c, z, y, 13, 2.55)))
+    hs[0].append(shop_niche(b, 0.55, 4.55, 0.16, 3.15, 0, k, k.inner, sign('g201_sign', 'LALE AVİZE', 700, 82, '#2a1c17', '#f1cf8c', 'Barlow-600', spacing=14, border='#a07a3c', emit=0.10), 0.62, 1.15, 0.50, 1, 0.8, goods=lambda b, a, c, z, y: lamp_goods(b, a, c, z, y, 13, 2.55)))
     hs[0].append(H.door(b, 5.38, 0.30, 1.22, 3.25, 0, k, arch=0.50, lamp=False)); lantern(b, 6.02, -0.52, 3.62, k, 1.3, 2.0, 0.55); b.tube([(6.02, 0, 4.58), (6.02, -0.52, 4.55)], 0.016, k.iron, 4)
     stone_bay(b, 2.15, 5.25, (4.74, 7.95, 11.35, 14.37), 0, k, 0.76, 2, ('arc', 'cornice', 'none'), bh=0.50); xs = (0.62, 5.86)
     for x in xs:
@@ -1617,7 +1617,7 @@ def galata_a():
     for i in range(n): a = 0.24 + (w - 0.48) * i / n; ornament(b, a + 0.06, a + (w - 0.48) / n - 0.06, z + 0.22, z + 0.80, 0.03, k.bal); b.box(a - 0.065, a + 0.065, 0.0, 0.20, z + 0.22, z + 0.80, T, 'btu')
     b.bevbox(-0.03, w + 0.03, -0.04, 0.30, z + 0.80, z + 0.92, T, 0.02, 'b')
     for i, x in enumerate((0.22, 0.24 + (w - 0.48) * 2 / n, 0.24 + (w - 0.48) * 5 / n, w - 0.22)): b.box(x - 0.16, x + 0.16, -0.02, 0.26, z + 0.20, z + 0.96, T, 'bu'); b.lathe([(0.10, 0), (0.05, 0.05), (0.17, 0.24), (0.18, 0.32), (0.13, 0.34), (0, 0.34)], T, 8, x, 0.12, z + 0.94); b.lathe([(0.06, 0.34), (0.10, 0.42), (0.03, 0.54), (0, 0.60)], T, 6, x, 0.12, z + 0.94)
-    b.quad((0, 0.26, z + 0.1), (w, 0.26, z + 0.1), (w, KB.DEEP, z + 0.1), (0, KB.DEEP, z + 0.1), k.zinc2); big_chimney(b, 1.25, 4.4, z + 0.1, 1.3, 0.7, 2.0, k, 4); big_chimney(b, 6.3, 5.2, z + 0.1, 1.0, 0.7, 1.7, k, 3); antenna(b, 3.6, 3.6, z + 0.1, k, 2.6, 6, 0.5, 30); sat_dish(b, 5.0, 2.2, z + 1.0, k, 0.44, -30); b.tube([(5.0, 2.2, z + 0.1), (5.0, 2.2, z + 1.3)], 0.03, k.zinc, 5); blade_sign(b, 0.22, 0, 8.55, k, 'LÂMBA', 2.5, 0.62, '#6a1f2b', '#ffe3a8', 'g201_blade'); return house_end(b, 6.0, 5)
+    b.quad((0, 0.26, z + 0.1), (w, 0.26, z + 0.1), (w, KB.DEEP, z + 0.1), (0, KB.DEEP, z + 0.1), k.zinc2); big_chimney(b, 1.25, 4.4, z + 0.1, 1.3, 0.7, 2.0, k, 4); big_chimney(b, 6.3, 5.2, z + 0.1, 1.0, 0.7, 1.7, k, 3); antenna(b, 3.6, 3.6, z + 0.1, k, 2.6, 6, 0.5, 30); sat_dish(b, 5.0, 2.2, z + 1.0, k, 0.44, -30); b.tube([(5.0, 2.2, z + 0.1), (5.0, 2.2, z + 1.3)], 0.03, k.zinc, 5); blade_sign(b, 0.22, 0, 8.55, k, 'LAMBA', 2.5, 0.62, '#6a1f2b', '#ffe3a8', 'g201_blade'); return house_end(b, 6.0, 5)
 
 
 def passage(b, x0, x1, z0, h, y, k, depth=6.4, arch=1.1, end='#ffdca0'):

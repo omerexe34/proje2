@@ -61,3 +61,116 @@ def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, f
         if P[f, 2].max() < low: continue
         b.face([P[i] for i in f], mat, None, rn, False, sid)
     return P
+
+
+# ==================================================================================================== models
+def rock(name, seed, r3, planes=15, sub=3, moss=.45, n=1):
+    b = B(name, seed); m = granite('granite', moss=moss); rx, ry, rz = r3; rockform(b, 0, 0, rz * .52, rx, ry, rz, m, seed, sub, planes, .10, rot=seed * 40, low=-.35)
+    for i in range(n): a = b.r.uniform(0, TAU); q = b.r.uniform(.22, .38) * min(rx, ry); rockform(b, math.cos(a) * rx * .95, math.sin(a) * ry * .95, q * .3, q, q * .8, q * .7, m, seed + 7 * i + 1, 1, 9, .12, low=-.3)
+    b.extras = dict(kind='rock'); return b
+
+
+def rock_a(): return rock('rock_a', 11, (.75, .62, .50), sub=2, n=2)
+def rock_b(): return rock('rock_b', 24, (.95, .55, .80), sub=2, n=1, moss=.6)
+def rock_c(): return rock('rock_c', 33, (.62, .85, .38), sub=2, n=3, moss=.8)
+def boulder_a(): return rock('boulder_a', 45, (1.65, 1.40, 1.45), 18, 3, .55, 3)
+def boulder_b(): return rock('boulder_b', 58, (2.05, 1.50, 1.10), 18, 3, .75, 3)
+
+
+def blades(b, m, pts, n, h=.22, seed=0, lean=(0, -.5, 0)):
+    """Real grass blades (single triangles) around the given points: a green fringe on an opaque model."""
+    r = np.random.default_rng(seed); pts = np.asarray(pts, float)
+    for i in range(n):
+        j = int(r.integers(len(pts) - 1)); p = pts[j] + (pts[j + 1] - pts[j]) * r.random() + (0, r.uniform(-.10, .06), -.03); a = r.uniform(0, TAU); d = np.array([math.cos(a), math.sin(a), 0]) * .017; L = h * r.uniform(.5, 1.2); t = p + np.array([r.normal(lean[0], .35), r.normal(lean[1], .3), r.uniform(.45, 1.0)]) * L; b.face((p - d, p + d, t), m, ((0, 0), (1, 0), (.5, 1))); b.face((p + d, p - d, t), m, ((0, 0), (1, 0), (.5, 1)))
+
+
+def cliff_a():
+    """Rock wall for the uphill side: 8 m wide, 4 m high, front near y = 0; ledges with moss, earth and grass on top. Both ends turn back."""
+    b = B('cliff_a', 71); m = granite('cliffrock', moss=.62, seed=5, soil=.8); top = earth('clifftop', 2, 1.0, gz=.25); r = np.random.default_rng(71); N = 24; pl = r.normal(0, 1, (N, 3)); c = np.column_stack([np.linspace(-4.4, 4.4, N) + r.uniform(-.4, .4, N), r.uniform(-.55, .45, N), r.uniform(-.2, 4.2, N)]); sx, sz = r.uniform(-.42, .42, N), r.uniform(-.02, .34, N)
+    nx, nz = 32, 17; X = np.linspace(-4.1, 4.1, nx + 1); Z = np.linspace(-1.2, 4.15, nz + 1); hz = lambda x: 3.85 + .30 * math.sin(x * 1.1 + 1) + .18 * math.sin(x * 2.7); rows = []
+    for z in Z:
+        row = []
+        for x in X:
+            jx, jz = .07 * math.sin(x * 9 + z * 5), .06 * math.sin(x * 5 - z * 11); d = np.hypot(x + jx - c[:, 0], (z + jz - c[:, 2]) * 1.35); i = np.argsort(d)[:2]; w = 1 / (1 + math.exp(min(30, (d[i[0]] - d[i[1]]) * 26 + 0))); f = lambda k: c[k, 1] + sx[k] * (x - c[k, 0]) + sz[k] * (z - c[k, 2]) + .10 * z; y = f(i[0]) * w + f(i[1]) * (1 - w); w2 = max(0, abs(x) - 3.2); y += w2 ** 1.6 * 1.1 + .10 * (fbm(np.array([[x, 0, z]], np.float32), 1.8, 4, .6, 3)[0] - .5) * 2; row.append((x + jx, y, min(z, hz(x)) if z > 3 else z))
+        rows.append(row)
+    sid = b._sid()
+    for j in range(nz):
+        for i in range(nx):
+            q = (rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]); k = rows[j][i]; tri = ((0, 1, 2), (0, 2, 3)) if (i + j) % 2 else ((0, 1, 3), (1, 2, 3))
+            for t in tri: b.face([q[a] for a in t], m, None, .4, False, sid)
+    e = rows[-1]; s2 = b._sid(); mid = [(x, y - .10 + .05 * math.sin(i * 2.1), z + .10 + .05 * math.sin(i * 1.3)) for i, (x, y, z) in enumerate(e)]; lip = [(x, y - .13, z - .16 - .10 * abs(math.sin(i * 1.7))) for i, (x, y, z) in enumerate(e)]; back = [(x, max(y + .9, 1.3), z + .30) for x, y, z in e]; far = [(x, 3.0, z + .55) for x, y, z in e]
+    for A, B2 in ((lip, mid), (mid, back), (back, far)):
+        for i in range(nx): b.face((A[i], A[i + 1], B2[i + 1], B2[i]), top, None, .5, False, s2)
+    gr = S.leaf('blades', '#4f8030', '#b0d060', soft=.5); blades(b, gr, mid, 170, .26, 3)
+    for i, (x, y, q) in enumerate(((-3.2, -.45, .42), (-1.2, -.6, .30), (.9, -.55, .52), (2.6, -.40, .34), (3.5, .1, .45))): rockform(b, x, y, q * .3, q, q * .8, q * .7, m, 730 + i, 1, 10, .12, low=-.3)
+    b.extras = dict(kind='wall', wall=8.0); return b
+
+
+def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .30) * step(q.fbm((1.6, 5, 5), 4, .6, 77), .30, .55) * (q.NG[:, 2] > .8)
+
+
+def rock_slab():
+    """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
+    Its left end is a broken wall of rock that the rider sees first."""
+    b = B('rock_slab', 81); L, hw = 9.0, 1.5; m = granite('slabrock', moss=.42, seed=8, soil=.0, path=slab_path, c=('#969893', '#aeb0a8', '#c8c5b8')); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.7, seed=9, soil=.0)
+    # top: a flat field with an uneven outline
+    n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
+    for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)
+    # rounded rim, then the broken sides in steps
+    ring = [np.array(p) for p in f] + [np.array((L + .02 + .05 * math.sin(3 * y), y, 0.)) for y in (-.7, 0, .7)] + [np.array(p) for p in k[::-1]] + [np.array((-.02 - .05 * math.sin(3 * y + 1), y, 0.)) for y in (.9, .3, -.3, -.9)]; R = np.array(ring); cx = np.clip(R[:, 0], 1.5, L - 1.5); D = np.column_stack([R[:, 0] - cx, R[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); M = len(R); rows = [R]
+    Z = [(-.05, .06), (-.16, .10), (-.55, .13), (-1.0, .02), (-1.12, .24), (-1.7, .30), (-2.05, .22), (-2.2, .50), (-3.0, .62), (-4.0, .8), (-5.0, .95)]
+    s = np.cumsum(np.concatenate([[0], np.linalg.norm(np.diff(R[:, :2], axis=0), axis=1)])); q1 = [round(v / 1.15) for v in s]; cr = np.random.default_rng(5)
+    off = {(j, c): cr.uniform(-.16, .16) for j in range(len(Z)) for c in range(60)}
+    for j, (z, o) in enumerate(Z): d = np.array([o + (off[(j // 3, q1[i] + 7 * (j // 3))] if j > 1 else 0) + (.05 * math.sin(i * 2.3 + j * 1.9) if j > 0 else .012 * math.sin(i * 2.7)) for i in range(M)]); rows.append(np.column_stack([R[:, 0] + D[:, 0] * d, R[:, 1] + D[:, 1] * d, np.full(M, z) + (0 if j < 1 else .05 * np.sin(np.arange(M) * 1.3 + j))]))
+    sid = b._sid()
+    for j in range(len(rows) - 1):
+        for i in range(M):
+            c = (i + 1) % M; a, e, g, h = rows[j + 1][i], rows[j + 1][c], rows[j][c], rows[j][i]
+            for t in (((a, e, h), (e, g, h)) if (i + j) % 2 else ((a, e, g), (a, g, h))): b.face(t, m if rows[j][i][2] > -2.1 else mo, None, .4, False, sid if j < 2 else sid + 1)
+    b._n += 2
+    for i, (x, y, z, q) in enumerate(((-.7, -1.3, -2.3, .55), (-.9, .5, -2.4, .7), (1.6, -2.2, -2.5, .6), (4.2, -2.3, -2.7, .8), (6.9, -2.2, -2.8, .55), (9.5, -.6, -3.0, .7), (-.75, 1.7, -2.2, .5))): rockform(b, x, y, z, q, q * .85, q * .8, mo, 830 + i, 1, 10, .12, low=-9)
+    b.extras = dict(kind='roof', top=[[0., 0.], [L, 0.]], surf='rock', half=1.5, body=2.2); return b
+
+
+def bark_mat():
+    from kit_uludag_green import bark_fir
+    return bark_fir('bark_log', '#8a7d6c', '#54463a', .8, 1.3)
+
+
+def rings(name='endgrain', c='#c79a62', d='#8a5f38'):
+    """Sawn end of a trunk: year rings, cracks. uv = position from the pith in metres."""
+    A, D = C(c), C(d)
+
+    def f(q): w = q.fbm(4, 3, .6, 3) - .5; u, v = q.uv[:, 0], q.uv[:, 1]; R = np.hypot(u, v); a = np.arctan2(v, u); g = .5 + .5 * np.sin((R + w * .02) * 2 * math.pi / .021); k = step(np.abs(((a + 3.2 + w * .3) * 9 / TAU) % 1 - .5), .5 - .02, .5) * step(R, .04, .14); c_ = mix(mix(A, D, g * .55 + step(R, .0, .5) * .1), C('#a89b86'), step(q.fbm(2.2, 4, .6, 5), .4, .7) * .5); c_ = sc(c_, (.8 + .4 * q.fbm(20, 3, .6, 4)) * (1 - .55 * k)); return dict(c=sc(c_, 1 - .4 * step(q.ao, .1, .9)), h=.002 * g - .008 * k, paint=0., rough=.85)
+    return Mat(name, f, avg=A * .8, rough=.85, spec=.12)
+
+
+def trunk_x(b, x0, x1, y, z, r0, r1, bk, en, seed=0, n=12, m=7, ends=(True, True), wob=.03):
+    """Lying trunk along x with bark and sawn ends."""
+    r = np.random.default_rng(seed); ph = r.uniform(0, 6.28, 4); rows = []; sid = b._sid()
+    for i in range(m + 1): t = i / m; x = x0 + (x1 - x0) * t; R = r0 + (r1 - r0) * t; rows.append([(x, y + wob * math.sin(3 * t + ph[0]) + R * (1 + .05 * math.sin(3 * TAU * k / n + ph[1] + t * 2)) * math.sin(TAU * k / n), z + wob * math.sin(4 * t + ph[2]) + R * (1 + .05 * math.sin(2 * TAU * k / n + ph[3])) * math.cos(TAU * k / n)) for k in range(n)])
+    for i in range(m):
+        for k in range(n): c = (k + 1) % n; b.face((rows[i][k], rows[i][c], rows[i + 1][c], rows[i + 1][k]), bk, None, .4, True, sid)
+    for e, on in ((0, ends[0]), (m, ends[1])):
+        if on: P = rows[e]; c = np.mean(P, 0); b.face(P if e == 0 else P[::-1], en, [(p[1] - c[1], p[2] - c[2]) for p in (P if e == 0 else P[::-1])], .5, True)
+    return rows
+
+
+def log_a():
+    """Old fallen trunk beside the trail, 3.4 m, mossy, with a branch stub and fungi."""
+    b = B('log_a', 91); bk = bark_mat(); en = rings(); trunk_x(b, -1.7, 1.65, 0, .27, .33, .26, bk, en, 91, 11, 7); b.tube([(.5, -.05, .45), (.62, -.10, .72), (.60, -.12, .95)], [.06, .045, .03], bk, 6, True); b.tube([(-.7, .1, .45), (-.85, .3, .66)], [.05, .035], bk, 6, True); fu = S.flat('fungus', '#d8a860', .7, .15); b.r = np.random.default_rng(4)
+    for i in range(9): x = b.r.uniform(-1.5, 1.4); a = b.r.uniform(.1, 1.0); y, z = -.31 * math.cos(a), .27 + .30 * math.sin(a); q = b.r.uniform(.04, .085); b.lathe([(q * .5, -.012), (q, .0), (q * .8, .016), (0, .022)], fu, 7, x, y - q * .3, z)
+    b.extras = dict(kind='prop'); return b
+
+
+def stump():
+    """Stump with roots, 0.55 m high."""
+    b = B('stump', 92); bk = bark_mat(); en = rings('endgrain2', '#c9a068', '#8d6640'); n = 15; h = .52; ph = 1.3; rows = []
+    for z, R, f in ((-.25, .62, .22), (.02, .50, .16), (.16, .37, .07), (.34, .315, .02), (h, .30, .012)): rows.append([((R + f * math.cos(5 * TAU * i / n + ph)) * math.cos(TAU * i / n), (R + f * math.cos(5 * TAU * i / n + ph)) * math.sin(TAU * i / n), z + (.02 * math.sin(i * 2) if z == h else 0)) for i in range(n)])
+    sid = b._sid()
+    for j in range(4):
+        for i in range(n): c = (i + 1) % n; b.quad(rows[j][i], rows[j][c], rows[j + 1][c], rows[j + 1][i], bk, .4, sid)
+    b.face(rows[4], en, [(p[0], p[1]) for p in rows[4]]); m = granite('stumpmoss', moss=1.0, seed=4); [rockform(b, x, y, .02, q, q * .8, q * .5, m, 920 + i, 1, 8, .15) for i, (x, y, q) in enumerate(((.55, -.32, .16), (-.60, -.15, .20), (.25, .58, .17)))]; b.extras = dict(kind='prop'); return b
+
+
+PROPS = dict(rock_a=rock_a, rock_b=rock_b, rock_c=rock_c, boulder_a=boulder_a, boulder_b=boulder_b, cliff_a=cliff_a, rock_slab=rock_slab, log_a=log_a, stump=stump)

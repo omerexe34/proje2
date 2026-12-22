@@ -20,10 +20,11 @@ EYES = np.array([(-14., -4., 4.)], np.float32)                                  
 
 
 def models():
-    import kit_uludag_houses as H
-    import kit_uludag_rocks as R
-    import kit_uludag_wood as W
-    return {**G.TREES, **G.LEAVES, **G.UNDER, **R.PROPS, **W.PROPS, **H.PROPS}
+    import importlib
+    o = {**G.TREES, **G.LEAVES, **G.UNDER}
+    for n in ('rocks', 'wood', 'houses'):
+        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'kit_uludag_{n}.py')): o.update(importlib.import_module('kit_uludag_' + n).PROPS)
+    return o
 
 
 # set: (width, height of the picture, models, WebP quality)

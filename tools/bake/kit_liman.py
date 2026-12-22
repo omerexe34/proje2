@@ -904,6 +904,7 @@ def pallet_stack_ramp():
     with b.at(x0, 0, 0, ry=-ang):
         for i, y in enumerate(-1.235 + .306 * np.arange(8)): d = 0 if i == 4 else r.uniform(-.0, .16); b.bevbox(-.012 - d * .3, Lp + (0 if i == 4 else r.uniform(-.02, .0)), y, y + .294, -.040, 0 if i in (4,) else -r.uniform(.0, .006), m[i], .006)
         for u in (.9, 1.9): b.box(u, u + .09, -1.2, 1.18, -.085, -.040, M.pine_v)
+        b.quad((.10, -1.20, -.036), (Lp - .02, -1.20, -.036), (Lp - .02, 1.16, -.036), (.10, 1.16, -.036), M.dark)                 # no sky between the planks
     b.box(xa - .12, xa - .02, -1.2, 1.2, Hp - .13, Hp - .075, M.pine); b.box(-.50, -.40, -1.18, 1.18, .432, .715, M.plank)
     drum(b, -.55, 1.85, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41), rot=20)
     with b.at(1.3, 2.05, .02, rx=74): pallet(b, 0, .4, 0)

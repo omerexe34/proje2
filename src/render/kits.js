@@ -74,6 +74,16 @@ export async function slim(root, err) {
   }); return n;
 }
 
+// The shadow of a detailed model needs only its outline: a second, much coarser index list behind the first one is used while the shadow is drawn
+export async function slimShadow(root, err = 0.006) {
+  const S = await simplifier(); if (!S) return 0; let n = 0; root.traverse((o) => {
+    const g = o.geometry, I = g?.index?.array, P = g?.attributes.position; if (!o.isMesh || !o.castShadow || !I || I.length < 3000 || g.groups.length > 1 || o.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow) return;
+    const k = P.count, p = new Float32Array(k * 3); for (let i = 0; i < k; i++) { p[i * 3] = P.getX(i); p[i * 3 + 1] = P.getY(i); p[i * 3 + 2] = P.getZ(i); }
+    const [J] = S.simplify(new Uint32Array(I), p, 3, 0, err, ['ErrorAbsolute', 'Prune']); if (J.length > I.length * 0.7) return; n += (I.length - J.length) / 3; const all = new I.constructor(I.length + J.length); all.set(I); all.set(J, I.length);
+    const G = o.geometry = g.clone(); G.setIndex(new THREE.BufferAttribute(all, 1)); G.setDrawRange(0, I.length); o.onBeforeShadow = () => G.setDrawRange(I.length, J.length); o.onAfterShadow = () => G.setDrawRange(0, I.length);
+  }); return n;
+}
+
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
   constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); }
@@ -85,7 +95,7 @@ export class Kits {
       const geo = plain(o); let id = o; while (id.parent && id.parent !== g.scene) id = id.parent; let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     });
-    const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: simpler(S, p.geometry, Math.max(0.3, Math.min(0.9, M.h * 0.03)), 0.5), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i]));  const base = M.far || M.parts, mini = base.map((p) => ({ geometry: simpler(S, p.geometry, Math.max(0.35, Math.min(1.2, M.h * 0.055)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
   get(name) { const m = this.models.get(name); if (!m) this.missing.add(name); return m; }
@@ -115,6 +125,8 @@ export class Placer {
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
     return this;
   }
+  // Every place where a model stands
+  all(name) { for (const [m, L] of this.lists) if (m.name === name) return L; return []; }
   // 0 close, 1 a little simpler, 2 far away
   _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; return d > (back ? this.near * 1.3 : this.near * 2.6) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // xr(z) → visible range [x0, x1] at that depth

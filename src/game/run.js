@@ -18,7 +18,7 @@ export class Run {
     this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
-    this.state = 'ready'; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.taken = new Set(); this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
+    this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.taken = new Set(); this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
     this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0;
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
@@ -39,6 +39,7 @@ export class Run {
     } else if (this.state === 'crash') {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right; if (!any) this.crashHeld = false;
+      if (this.over) return;                                        // no lives left (endless ride)
       if (this.crashT > (this.assist >= 1 ? 1.35 : 2.4) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
     }
   }

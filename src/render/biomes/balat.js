@@ -9,10 +9,10 @@ const SECTION = {
   step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'step' },
 };
 export default {
-  id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['balat', 'street_balat', 'tmp/kits/kit_t3.glb'],
+  id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['balat', 'street_balat'],
   street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 },
   skyArea: [-36, 124, -28, 52],
-  smash: { crate: { props: ['crate_a', 'crate_b', 'crate_fruit', 'hay_bale'] }, pot: { props: ['pot_a', 'pot_b', 'pot'] } },
+  smash: { crate: { props: ['crate_orange', 'crate_tomato', 'crate_lemon', 'hay_bale'], name: 'Kasa' }, pot: { props: ['planter_geranium', 'planter_lavender'], name: 'Saksı' } },
   build(w) {
     const T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2;
     // houses in rows with gaps, where the view opens and side walls show
@@ -25,9 +25,13 @@ export default {
     for (const f of T.features) { if (f.kind !== 'gap' && f.kind !== 'drop') continue; const u = f.lipX - (f.kind === 'gap' ? 6.5 : 5); w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); if (f.gap > 5) w.put(any('hay_stack', 'tyre_wall'), { x: f.x1 + 3.5, z: -4.9, dy: 0.13 }); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 });
     // street furniture: lamps in a steady rhythm, everything else loosely in between
-    const lamp = any('lamp_double')[0] || 'lamp', free = []; w.every(T.x0 + 5, T.finishX + 40, 15, lamp, () => ({ z: -4.95, dy: 0.13 })); for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 7, (f.x1 ?? f.lipX) + 5]);
-    const small = any('bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'pot', 'planter_a', 'scooter', 'cat_sit', 'cat_lie', 'fruit_stand', 'simit_cart', 'bins', 'bicycle'); let last = '';
-    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || free.some(([a, b]) => q > a && q < b)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
-    if (w.kits.has('laundry_street')) for (let q = T.x0 + 30; q < T.finishX; q += 42 + r() * 30) w.put('laundry_street', { x: q, z: 0 });
+    const free = []; w.every(T.x0 + 5, T.finishX + 40, 15, 'lamp_double', () => ({ z: -4.95, dy: 0.13 })); for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 7, (f.x1 ?? f.lipX) + 5]);
+    const clear = (q, m = 0) => !free.some(([a, b]) => q > a - m && q < b + m), pick = (list, last) => { const l = list.filter((n) => n !== last); return l[Math.floor(r() * l.length)]; };
+    const small = any('bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'planter_geranium', 'planter_lavender', 'planter_olive', 'scooter', 'cat_house', 'veg_stack', 'simit_cart', 'chestnut_cart', 'bicycle_city', 'bicycle_old', 'flower_stand', 'book_boxes', 'cobbler_box', 'moped_crate', 'broom_bucket', 'gas_bottles', 'trash_bags', 'notice_board'); let last = '';
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q)) continue; last = pick(small, last); w.put(last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
+    // parked cars half on the pavement, where the street is even and no jump is near
+    const cars = any('car_city', 'car_saloon', 'car_taxi', 'minibus', 'pickup_loaded', 'van_delivery', 'hand_cart'); let car = ''; for (let q = T.x0 + 22; q < T.finishX - 6; q += 24 + r() * 26) if (clear(q, 5)) { car = pick(cars, car); w.put(car, { x: q, z: car === 'hand_cart' ? -4.9 : -5.0, dy: car === 'hand_cart' ? 0.13 : 0.1, slope: (w.H(q + 1.6, -5) - w.H(q - 1.6, -5)) / 3.2, rot: r() < 0.5 ? Math.PI : 0 }); }
+    // washing and garlands from house to house, high above the rider
+    const over = any('laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross'); let o = ''; for (let q = T.x0 + 30; q < T.finishX; q += 30 + r() * 26) if (clear(q, 3)) { o = pick(over, o); w.put(o, { x: q, z: 0 }); }
   },
 };

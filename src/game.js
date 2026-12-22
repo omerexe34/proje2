@@ -1,6 +1,5 @@
 // The application: owns renderer, sound, input, save game and the current run, and moves between menu and riding.
 import { Stage } from './render/stage.js';
-import { World } from './render/world.js';
 import { CityWorld } from './render/city.js';
 import { CameraRig } from './render/camera.js';
 import { Hero } from './render/hero.js';
@@ -11,6 +10,7 @@ import { platform } from './core/platform.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, scanLevels, starsFor } from './game/levels/index.js';
+import { Tour, LIVES } from './game/tour.js';
 import { READY, RIDERS } from './game/garage.js';
 import { UI, HINTS } from './ui/ui.js';
 import { clamp, damp, lerp } from './core/math.js';
@@ -23,7 +23,7 @@ export class Game {
   async boot() {
     const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.stage = new Stage(this.canvas, S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality); this.level = S.quality === 'auto' ? (mobile ? 'medium' : 'high') : S.quality; this.stage.onSlow = () => this._lower(); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake; this._view();
     this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); if (!levelById(this.save.d.level)?.ready) this.save.d.level = 'balat'; this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame);
-    await this.load(new URLSearchParams(location.search).get('level') || this.save.d.level || 'balat', { menu: true }); document.getElementById('boot')?.remove();
+    const id = new URLSearchParams(location.search).get('level') || this.save.d.level; await this.load(!levelById(id) || levelById(id).endless ? 'balat' : id, { menu: true }); document.getElementById('boot')?.remove();
   }
   async _audio() { try { const { AudioEngine } = await import('./audio/audio.js'); const a = new AudioEngine({ base: 'assets/audio/' }), S = this.save.d.set; a.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); this.audio = a; platform.music(S.music > 0); const un = () => { a.unlock().then(() => a.setMusic(this.state === 'menu' ? 'menu' : this.def?.music)).catch(() => {}); removeEventListener('pointerdown', un); removeEventListener('keydown', un); }; addEventListener('pointerdown', un); addEventListener('keydown', un); if (platform.native) un(); } catch (e) { console.warn('no sound: ' + e.message); } }
   sfx(name, o) { try { this.audio?.play(name, o); } catch { /* sound is optional */ } }
@@ -41,7 +41,7 @@ export class Game {
 
   // ---- levels ------------------------------------------------------------------------------------------------------------
   async load(id, { menu = false } = {}) {
-    this.state = 'loading'; this.ui.loading(id, 0); const { def, track, biome } = await loadLevel(id); this._drop(); const w = this.world = new (biome.kind === 'city' ? CityWorld : World)(this.stage, track, biome); this.def = def; this.track = track;
+    this.state = 'loading'; this.ui.loading(id, 0); const { def, track, biome } = await loadLevel(id); this._drop(); const w = this.world = new CityWorld(this.stage, track, biome); this.def = def; this.track = track;
     await w.load((p) => this.ui.loading(id, p * 0.85)); const s = biome.sun || w.look?.d.sun, L = { dir: w.sun, color: s.color, intensity: s.intensity ?? s.power ?? 3, ambient: biome.fog?.color || w.look?.d.sky.mid || '#b8c8d4', ambientGain: 0.85 };
     this.hero = await Hero.create(w, { rider: READY.riders.includes(this.save.d.look.rider) ? this.save.d.look.rider : (this.save.d.look.rider = 'kaan') }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.warm(w.scene); this._bench();
     if (menu) this.menu(); else this.start();
@@ -57,13 +57,16 @@ export class Game {
   newRun(demo = false) { const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; this.run = new Run(this.track, { stats: r.stats, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.run.hand = !demo && this.rig.view === 'behind'; this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.fx?.reset(); this.world?.emit('restart'); this.slow = 0; this.teach = null; }
 
   // ---- flow --------------------------------------------------------------------------------------------------------------
-  menu() { this.state = 'menu'; if (!this.demo) this.newRun(true); this.run.go(); this.ui.show('menu'); this.audio?.setMusic('menu'); this.rig.snap(); }
-  play(id = this.save.d.level) { this.save.d.level = id; this.save.write(); if (this.def?.id === id && this.world) { this.newRun(); this.start(); } else this.load(id); }
+  menu() { this.state = 'menu'; if (!this.demo) this.newRun(true); this.run.go(); this._away(); this.ui.show('menu'); this.audio?.setMusic('menu'); this.rig.snap(); }
+  // The rider of the menu is already rolling, clear of the posts of the start gate
+  _away() { this.run.sim.reset(this.track.startX + 7, 5); }
+  play(id = this.save.d.level) { this.save.d.level = id; this.save.write(); this.tour = null; if (levelById(id)?.endless) { this.tour = new Tour(this.def?.id); id = this.tour.map; } this._ride(id); }
+  _ride(id) { if (this.def?.id === id && this.world) { this.newRun(); this.start(); } else this.load(id); }
   start() { this.state = 'count'; this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); }
-  restart() { this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
+  restart() { if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
   pause() { if (this.state !== 'ride' && this.state !== 'count') return; this.before = this.state; this.state = 'pause'; this.ui.show('pause'); this.audio?.suspend?.(); }
   resume() { if (this.state !== 'pause') return; this.state = this.before || 'ride'; this.input.clear(); this.ui.show('hud'); this.audio?.resume?.(); }
-  quit() { this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  quit() { this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider stands at the start and turns with the finger; the camera goes to the part that is being chosen
   garage() { this.newRun(true); this.demo = null; this.run.hand = true; this.state = 'garage'; this.ga = this.ga || { a: -38, d: 5.3, y: 0.92, v: 0, F: [5.3, 0.92] }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); }
@@ -79,8 +82,11 @@ export class Game {
   next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) this.play(n.id); else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0); }
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.level = v === 'auto' ? (this.mobile ? 'medium' : 'high') : v; this.stage.setQuality(this.level); this.stage.ad = null; this.world?.applyQuality(); if (v === 'auto') { this.benched = false; this._bench(); } } if (k === 'view') this._view(); if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
+  // The endless ride goes on with the next trail
+  _onward() { const T = this.tour; T.next(); this.load(T.map); }
   finish(r) {
-    const stars = starsFor(this.def, r), before = LEVELS.filter((l) => l.ready && this.unlocked(l)).length, news = this.save.record(this.def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); const after = LEVELS.filter((l) => l.ready && this.unlocked(l)); this.results = { def: this.def, r, stars, news, earn, unlocked: after.length > before ? after[after.length - 1] : null };
+    if (this.tour) { const T = this.tour; T.add(r); if (!T.done) return; r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
+    const stars = starsFor(def, r), before = LEVELS.filter((l) => l.ready && this.unlocked(l)).length, news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); const after = LEVELS.filter((l) => l.ready && this.unlocked(l)); this.results = { def, r, stars, news, earn, unlocked: after.length > before ? after[after.length - 1] : null };
   }
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------
@@ -98,8 +104,9 @@ export class Game {
     this._camera(dt); this.fx.update(g, this.stage.camera); this.world.update(g, this.stage.camera, this._heroInfo()); const F = this.stage.fx, sp = S.speed, cz = run.tricks.crazy > 0 ? 1 : 0; F.speed = damp(F.speed, clamp((sp - 17) / 14, 0, 1) * 0.42 + cz * 0.16, 3, dt); F.flash = Math.max(0, F.flash - dt * 2.4);
     this.stage.render(this.world.scene, raw, this.world.sun); this.audio?.update?.(dt, { speed: sp, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: S.cad > 0.5, braking: S.input.brake, skid: S.skid, compression: Math.max(S.jr.s, S.jf.s) / 0.2, airTime: S.airTime, paused: false, slowmo: this.slow, avalanche: run.threat || 0 }); this.audio?.setIntensity?.(clamp(run.tricks.flow + cz, 0, 1));
     if (st === 'ride' || st === 'count' || st === 'finish') this.ui.hud(this._hud());
-    if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
-    if (this.demo && (run.state === 'finish')) this.newRun(true), this.run.go(), this.rig.snap();
+    if (this.tour?.done && st === 'ride' && run.crashT > 1.2) { this.state = 'finish'; this.finishT = 1.4; }
+    if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6 && this.tour && !this.tour.done) { this._onward(); return; } if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
+    if (this.demo && (run.state === 'finish')) this.newRun(true), this.run.go(), this._away(), this.rig.snap();
   }
   // First-time tips: the world almost stops until the right button is pressed
   _teach(dt) {
@@ -112,7 +119,7 @@ export class Game {
     if (this.state === 'garage') { this._garageCam(dt || 0.016); return; }
     const run = this.run, S = run.sim, c = this._ci || (this._ci = {}), crash = run.state === 'crash', R = crash && run.ragdoll.active ? run.ragdoll.p[0] : null; c.x = R ? R.x : S.x; c.y = R ? R.y : S.y; c.z = R ? R.z : this.hero.look.z; c.vz = run.vz; c.floor = this._fl || (this._fl = (x) => this.track.top(x)); c.vx = crash ? 2 : S.ch.vx; c.vy = crash ? 0 : S.ch.vy; c.speed = crash ? 4 : S.speed; c.air = S.airTime; c.height = crash ? 0 : Math.max(0, S.y - 0.55 - this.track.topBelow(S.x, S.y)); c.grounded = S.grounded && !crash; c.slowmo = this.slow > 0.5; c.crash = crash; c.finish = run.state === 'finish'; c.menu = this.state === 'menu'; c.rough = S.surface === 'rock' ? 2.4 : 1; this.rig.update(dt || 0.016, c, this.world);
   }
-  _hud() { const r = this.run, S = r.sim, T = r.tricks, h = this.hud; h.speed = S.speed * 3.6; h.time = r.time; h.score = T.score; h.mult = T.mult; h.flow = T.flow; h.crazy = T.crazy; h.progress = r.progress; h.live = r.state === 'ride' && !S.grounded ? T.live : ''; h.livePts = T.livePts || 0; h.gears = r.taken.size; h.gearsTotal = this.track.gears.length; h.air = S.airTime; h.manual = Math.max(S.manual, S.noseManual); h.charge = S.charge; h.state = r.state; return h; }
+  _hud() { const r = this.run, S = r.sim, T = r.tricks, h = this.hud; h.speed = S.speed * 3.6; h.time = r.time; h.score = this.tour && !this.demo ? this.tour.score + (this.tour.done || r.state === 'finish' ? 0 : Math.round(T.score * this.tour.bonus)) : T.score; h.lives = this.tour && !this.demo ? this.tour.lives : -1; h.mult = T.mult; h.flow = T.flow; h.crazy = T.crazy; h.progress = r.progress; h.live = r.state === 'ride' && !S.grounded ? T.live : ''; h.livePts = T.livePts || 0; h.gears = r.taken.size; h.gearsTotal = this.track.gears.length; h.air = S.airTime; h.manual = Math.max(S.manual, S.noseManual); h.charge = S.charge; h.state = r.state; return h; }
 
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (kind, p) => { if (!demo && this.save.d.set.vibrate && this.mobile) platform.haptic(kind, p); };
@@ -121,7 +128,7 @@ export class Game {
       case 'air': fx.burst(e.x - 0.3, this.track.topBelow(e.x, e.y + 0.5), z, S.surface, 0.45, S.ch.vx); break;
       case 'trickStart': sfx('whoosh', { pitch: 0.9 + Math.random() * 0.3 }); break; case 'trickDone': sfx('trick', { pitch: 1 + 0.08 * Math.min(6, e.n) }); break;
       case 'land': { const p = clamp(e.vn / 7, 0.25, 1.8); fx.burst(e.x, this.track.topBelow(e.x, S.y), z, e.surface, p, S.ch.vx); this.rig.addShake(p * 0.34 + (e.grade === 'sketchy' ? 0.25 : 0)); sfx(e.grade === 'perfect' && e.air > 0.6 ? 'landPerfect' : e.vn > 7 ? 'landHard' : 'land', { gain: clamp(0.35 + e.vn / 9, 0.3, 1) }); buzz('land', p); ui.landed(e); if (e.scored?.big) { this.stage.fx.flash = 0.10; sfx('cheer', { gain: 0.6 }); } break; }
-      case 'crash': this.hero.update(run, 0); run.startRagdoll(this.hero.joints(), clamp(e.speed / 14, 0.4, 1.3)); fx.burst(e.x, this.track.topBelow(e.x, e.y), z, S.surface, 1.6, S.ch.vx); this.rig.addShake(0.9); this.freeze = 0.09; sfx('crash'); buzz('crash'); ui.crashed(e); break;
+      case 'crash': this.hero.update(run, 0); run.startRagdoll(this.hero.joints(), clamp(e.speed / 14, 0.4, 1.3)); fx.burst(e.x, this.track.topBelow(e.x, e.y), z, S.surface, 1.6, S.ch.vx); this.rig.addShake(0.9); this.freeze = 0.09; sfx('crash'); buzz('crash'); if (this.tour && !demo) { const T = this.tour; T.lives--; if (T.lives <= 0) { T.done = true; run.over = true; this.finish(run.result()); } } ui.crashed(e, this.tour?.lives); break;
       case 'bodyHit': for (const h of e.hits) if (h.v > 2.5) { fx.burst(h.x, h.y, h.z, S.surface, clamp(h.v / 9, 0.2, 1), 0); if (h.v > 4) sfx('bail', { gain: clamp(h.v / 12, 0.2, 0.9) }); } break;
       case 'gear': fx.pickup(e.x, e.y, e.z); sfx('gear', { pitch: Math.pow(2, Math.min(12, e.combo) / 12) }); ui.gear?.(e); break;
       case 'smash': { const d = this.world.smash.look(e.kind); fx.bits(e.x, e.y + 0.3, e.z || 0, d.colors, d.bits || 22, clamp(e.speed / 12, 0.6, 1.6)); if (d.puff) fx.burst(e.x, e.y + 0.3, e.z || 0, d.puff, 0.9, S.ch.vx * 0.5); sfx(d.sound || 'crate'); ui.bonus({ name: d.name, points: 100, smash: true }); break; }
@@ -130,7 +137,7 @@ export class Game {
       case 'bonus': ui.bonus(e); sfx('combo'); break; case 'hint': this._hint(e.id); break;
       case 'checkpoint': ui.checkpoint?.(e); sfx('checkpoint'); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
       case 'respawn': this.hero.mode = 'ride'; this.rig.first = false; fx.tr.last = null; ui.respawned?.(); break;
-      case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results); sfx('finish'); sfx('cheer'); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
+      case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results, this.tour); sfx('finish'); sfx('cheer'); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
     } }
   }
 }

@@ -141,7 +141,9 @@ def light(t, look, wall):
 
 
 def main():
-    a = sys.argv[1:]; look = Look(a[0]); names = a[1:] or SETS[a[0]]; out = os.path.join(ROOT, 'assets', 'tiles', a[0]); os.makedirs(out, exist_ok=True); info = {}
+    a = sys.argv[1:]
+    if a[0] == 'uludag': import kit_uludag_tiles; MAKE.update(kit_uludag_tiles.MAKE); WALLS.update(('rockface', 'earthwall')); SETS['uludag'] = list(kit_uludag_tiles.MAKE)
+    look = Look(a[0]); names = a[1:] or SETS[a[0]]; out = os.path.join(ROOT, 'assets', 'tiles', a[0]); os.makedirs(out, exist_ok=True); info = {}
     for n in names:
         t = MAKE[n](); wall = n in WALLS; sun, shade = light(t, look, wall); ls, lh = sun.mean(-1), shade.mean(-1); r = lh / np.maximum(ls, .02); k = r.mean(); al = np.clip(.5 * r / k, .12, 1); im = np.dstack([sun, al]); im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(out, n + '.webp'); im.save(p, 'WEBP', quality=76, method=5, alpha_quality=50)
         print(f'{a[0]}/{n}: {t.size} m, sun {np.round(sun.reshape(-1, 3).mean(0), 2)}, shade ratio {k:.2f} {np.round(shade.reshape(-1, 3).mean(0) / sun.reshape(-1, 3).mean(0), 2)}, {os.path.getsize(p) // 1024} KB', flush=True)
