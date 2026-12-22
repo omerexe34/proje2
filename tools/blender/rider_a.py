@@ -27,7 +27,7 @@ from rider_a_mesh import Fine, quad_normals, top4
 import rider_a_bake as BK
 from rider_a_cast import CAST
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); WHO = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in CAST else 'kaan'; OUT = os.path.join(ROOT, 'assets', 'models', f'rider_{WHO}.glb')
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); WHO = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in CAST else 'kaan'; OUT = os.path.join(os.environ.get('RIDER_A_OUT') or os.path.join(ROOT, 'assets', 'models'), f'rider_{WHO}.glb')
 CACHE = os.path.join(os.environ.get('RIDER_A_CACHE', os.path.join(tempfile.gettempdir(), 'rider_a_cache'))); T0 = time.time(); R_ = CAST[WHO]
 def log(*a): print(f'{time.time() - T0:6.1f}s', *a, flush=True)
 def put(k, v): os.makedirs(CACHE, exist_ok=True); pickle.dump(v, open(os.path.join(CACHE, f'{R_.name}_{k}.pkl'), 'wb'), 4); return v
@@ -247,24 +247,26 @@ def tube(rows, n): I = np.arange(rows * n).reshape(rows, n); N_ = np.roll(I, -1,
 
 
 def neck():
-    """Base layer that shows between the gear: a neck gaiter that runs from under the jersey into the helmet, and the socks."""
+    """Base layer that shows between the gear: the collar of an undershirt inside the jersey (neck and head come from the headgear kit), and the socks."""
     J, E, F, b = base(); X, T, W = gaiter_mesh(J, F, b); ink = V(.017, .018, .021); Vs, Ts, Ws, Ns, Cs = [X], [T], [W], [vnormals(X, T)], [np.tile(ink, (len(X), 1))]; off = len(X); Y, T2, Nn, a, row = sock_mesh(J, F, b); cl = np.tile(V(.62, .62, .60), (len(Y), 1)); cl[(row == 4) | (row == 6)] = ink
     for s_ in 'RL': m = -1 if s_ == 'R' else 1; w = np.zeros((len(Y), len(BONES))); w[:, BI['foot' + s_]] = 1 - a; w[:, BI['shin' + s_]] = a; Vs.append(Y * [1, m, 1]); Ns.append(Nn * [1, m, 1]); Ts.append((T2 if m > 0 else T2[:, ::-1]) + off); Ws.append(w); Cs.append(cl); off += len(Y)
     X, N, T, W, C = np.vstack(Vs), np.vstack(Ns), np.vstack(Ts), np.vstack(Ws), np.vstack(Cs); jn, wn = top4(W); put('part_neck', dict(name='M_Black', node='Body', prims=[dict(V=X, N=N, T=T, UV=None, COL=np.column_stack([C, 0 * C[:, 0]]), J=jn, W=wn, mat='M_Black', opt=dict(rough=.92, metal=0.0))])); log('neck done', len(T), 'triangles')
 
 
-def gaiter_mesh(J, F, b, A=24, folds=1.0, grow=0.0):
-    """Tube from under the collar up into the helmet: vertices, triangles, weights."""
+def gaiter_mesh(J, F, b, A=24, folds=0.0, up=.016, grow=0.0):
+    """Undershirt or scarf: a skirt inside the jersey's collar and a soft edge that stands `up` metres above it. Vertices, triangles, weights."""
     from rider_a_garment import ray_hit
-    s = b.s; h = J['hips'][2]; rng = np.random.default_rng(R_.seed); th = np.arange(A) / A * 2 * np.pi; ph = rng.uniform(0, 6.28, 4); cs = np.stack([np.cos(th), np.sin(th), 0 * th], 1); K_ = 11
+    s = b.s; h = J['hips'][2]; rng = np.random.default_rng(R_.seed); th = np.arange(A) / A * 2 * np.pi; ph = rng.uniform(0, 6.28, 4); cs = np.stack([np.cos(th), np.sin(th), 0 * th], 1)
     # skirt: the jersey's own rows round the collar, 5 mm further in and with the same skin, so there is no daylight inside the collar and nothing can come through
     tp = get('cut')[1]; Y, WY, QY = get('part_top')['low']; n = len(tp.m.V); Y, WY, QY = Y[:n], WY[:n], QY[:len(tp.m.Q)]; Ny = quad_normals(Y, QY); half = lambda i: [tp.T[i, j] for j in range(tp.NH + 1)]; loop = lambda i: np.array(half(i) + [tp.m.mir[v] for v in half(i)[-2:0:-1]]); V_, W_ = [], []; t = np.arange(A) * 2 * tp.NH / A; f0 = t.astype(int); f = (t - f0)[:, None]
     for i, d in ((-3, .0060), (-2, .0055), (-1, .0050), (0, .0040)): r = loop(tp.rows[2] + i); mix = lambda q: q[r][f0] * (1 - f) + q[r][(f0 + 1) % len(r)] * f; V_.append(mix(Y - Ny * d)); W_.append(mix(WY))
     ns = len(V_)
     r = loop(tp.rows[2] + 1); q = Y[r] - [np.interp(.53, [.51, .545], [-.014, -.010]) * s, 0, 0]; o = np.argsort(np.arctan2(q[:, 1], q[:, 0])); z0 = np.interp((th + np.pi) % (2 * np.pi) - np.pi, np.arctan2(q[:, 1], q[:, 0])[o], q[o, 2], period=2 * np.pi)      # the rings start at the slanted collar and level out towards the head
-    for k in range(K_):
-        t = k / (K_ - 1); v = (z0 + (h + .668 * s - z0) * t - h) / s; ax = np.column_stack([np.interp(v, [.44, .51, .545, .60, .69], [-.008, -.014, -.010, .008, .030]) * s, 0 * v, h + v * s]); X = ray_hit(b.trunk, ax, cs, .16); r = np.linalg.norm(X - ax, axis=1)
-        f_ = np.sin(6.283 * (3.7 * t + .10 * np.sin(th + ph[0]) + .07 * np.sin(2 * th + ph[1]))) * .0021 + .0008 * np.sin(6.283 * 7 * t + 2 * th + ph[2]); V_.append(ax + cs * (r + (.0030 + f_ * folds + .0015 + grow) * step(0, .25, t) + .0002)[:, None])
+    def ring(z):                                          # points on the neck at the heights z
+        v = (z - h) / s; ax = np.column_stack([np.interp(v, [.44, .51, .545, .60, .69], [-.008, -.014, -.010, .008, .030]) * s, 0 * v, z]); X = ray_hit(b.trunk, ax, cs, .16); return ax, np.linalg.norm(X - ax, axis=1)
+    z1 = z0 + up * (1 + .12 * np.sin(th + ph[0]) * (folds > 0)); prof = [(0, .0050), (.35, .0062), (.68, .0060), (.90, .0052), (1.0, .0036), (.97, .0016), (.70, .0002)] if not folds else [(0, .0052), (.12, .0095), (.28, .0120), (.44, .0085), (.58, .0118), (.74, .0088), (.88, .0110), (1.0, .0078), (1.0, .0042), (.86, .0010), (.60, -.0005)]
+    for t, o_ in prof:
+        z = z0 + (z1 - z0) * t; ax, r = ring(z); w_ = folds * (.0026 * np.sin(2 * th + ph[1] + 5 * t) + .0016 * np.sin(5 * th + ph[2] - 9 * t)) * step(0, .3, t) * (o_ > .003); V_.append(ax + cs * (r + o_ * (1.0 if o_ > .003 else 1.0) + w_ + grow)[:, None])
     X = np.concatenate(V_); T = tube(len(V_), A); W = np.zeros((len(X), len(BONES))); z = X[:, 2] + .25 * (X[:, 0] - J['neck'][0]); u1 = step(J['neck'][2] - .045 * s, J['neck'][2] + .035 * s, z); u2 = step(J['head'][2] - .045 * s, J['head'][2] + .030 * s, z); W[:, BI['chest']] = 1 - u1; W[:, BI['neck']] = u1 * (1 - u2); W[:, BI['head']] = u1 * u2; W[:ns * A] = np.concatenate(W_)
     return X, T, W
 
@@ -291,7 +293,7 @@ def export(path=OUT):
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
-    os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
+    g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
 
 
 def headgear():

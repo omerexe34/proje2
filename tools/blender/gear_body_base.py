@@ -125,7 +125,8 @@ class Torso(Shell):
         arm = lambda W: sum(W.get(b, 0) for b in ('upperArmR', 'upperArmL', 'foreArmR', 'foreArmL', 'handR', 'handL')) < 0.55
         tree = R.bvh(['Jersey', 'Pants', 'Body'], lambda W: arm(W) & (W.get('head', 0) + sum(W[t] for t in W if t.startswith('tail')) < 0.6) & (W['thighR'] + W['thighL'] < 0.9)); O, D = self.rays(); s = O.shape; r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 420).reshape(s[:2])
         r = np.maximum(r, r[(-np.arange(self.NB)) % self.NB])                             # protectors are symmetric: the larger half counts
-        self.build(r, vs, open_mm, soft_mm); self.W = None
+        up = sstep(440, 500, vs)[None]; wide = ndi.gaussian_filter(ndi.grey_closing(fill_holes(r), (15, 7), mode='wrap'), [7, 5], mode=('wrap', 'nearest')); wide = wide + ndi.gaussian_filter(np.maximum(r - wide, 0), [5, 4], mode=('wrap', 'nearest'))          # shoulder straps run in one wide bow over the collar bone
+        self.build(r * (1 - up) + np.maximum(wide, r * .96) * up, vs, open_mm, soft_mm); self.W = None
 
     def rays(self):
         a = -np.arange(self.NB) * 2 * math.pi / self.NB; v = self.vs; ph = np.maximum(v - self.V0, 0) / self.RV; y = self.R.J['hips'][1] + np.minimum(v, self.V0) * self.k
@@ -239,12 +240,12 @@ def tri(Q, holes=(), lines=(), size=28.0, pts=None):
     B = np.vstack(V)
     if size:
         lo, hi = B.min(0), B.max(0); dy = size * 0.866; ny = max(1, int((hi[1] - lo[1]) / dy)); G = np.array([(lo[0] + (i + 0.5 * (j % 2)) * size + ((hi[0] - lo[0]) % size) / 2 - size * .25, lo[1] + (j + 0.5) * (hi[1] - lo[1]) / ny) for j in range(ny) for i in range(-1, int((hi[0] - lo[0]) / size) + 2)])
-        if pts is not None: G = np.vstack([np.asarray(pts, float).reshape(-1, 2), G])
         k = inside(Q, G) & (cKDTree(B).query(G)[0] > size * 0.55)
         for L in [Q, *holes]: k &= poly_dist(L, G) > size * 0.45
         for L in lines: k &= poly_dist(np.asarray(L, float), G, False) > size * 0.45
         for h in holes: k &= ~inside(h, G)
         V.append(G[k])
+    if pts is not None: X = np.asarray(pts, float).reshape(-1, 2); X = X[inside(Q, X) & (cKDTree(np.vstack(V)).query(X)[0] > 7) & (poly_dist(Q, X) > 6)]; V.append(X)
     P = np.vstack(V); c, sc = P.min(0), np.ptp(P, axis=0).max(); v, _, f, orig, _, _ = delaunay_2d_cdt([Vector(p) for p in (P - c) / sc], E, [], 0, 1e-7, True); v = np.array([list(x) for x in v]) * sc + c; mp = np.array([orig[i][0] if orig[i] else -1 for i in range(len(v))]); f = np.array([t for t in f if len(t) == 3], int)
     if (mp < 0).any(): P = np.vstack([P, v[mp < 0]]); mp[mp < 0] = np.arange(len(P) - (mp < 0).sum(), len(P))
     f = mp[f]; m = P[f].mean(1); k = inside(Q, m)

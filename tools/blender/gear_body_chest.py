@@ -23,8 +23,8 @@ FRONT_BASE = lambda: sym([(0, 446, 16), (46, 452, 20), (84, 484, 26), (qt(553) +
 def flapend(I, A, code=1):
     """Shoulder closures: the front flap lies over the back one, with a printed pull tab."""
     for s in (1, -1):
-        c = np.array([(qt(537) - 14) * s, 531.0]); A.word('f', 'KEÇİ', c + [-8 * s, -22], 9, 2, 0.3, ang=-52 * s)
-        p = I.part('torso', 'front', 'BLACK', rigid=1.0); plate(p, local((qt(538) * s - 9 * s, 536), 90)(round_poly([(-15, -7), (15, -7), (15, 7), (-15, 7)], 3)), 8.5, 0, 1.2, size=0, hmax=30, turn=48, uv=black('grain'))
+        A.word('f', 'KEÇİ', (s * 127, 484), 9, 2, 0.3, ang=-50 * s)
+        p = I.part('torso', 'front', 'BLACK', rigid=0.3); plate(p, local((s * 157, 517), 48 * s)(round_poly([(-13, -9), (13, -9), (13, 9), (-13, 9)], 4)), 7.6, 3.0, 1.0, size=0, hmax=30, turn=40, uv=black('grain'))
 
 
 def spine(I, A, vs, half, h0, h1, codes, seed=0, slots=True, rigid=0.8, crease=0.10):

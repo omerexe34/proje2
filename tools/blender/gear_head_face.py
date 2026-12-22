@@ -68,12 +68,12 @@ def head(who, fine=False):
         n = capsule(p, V(83, 17, 0), V(99.5 + 4 * (no - 1), -33, 0), 6.2 * no, 7.4 * no); n = smin(n, ell(p, (102 + 4 * (no - 1), -37, 0), (10.8 * no, 9.4 * no, 9.8 * no)), 6); n = smin(n, ell(p, (91, -41, 11.5 * no), (11 * no, 7.6 * no, 6.8 * no)), 6)
         n = smax(n, -capsule(p, V(98, -52, 5.2 * no), V(88, -44, 7.4 * no), 2.6 * no, 3.2 * no), 3.2); d = smin(d, n, 9.5)
         d = smax(d, -capsule(p, V(98, -47, 0), V(98.5, -56, 0), 1.5, 2.2), 4)                                                                        # groove below the nose
-        a = np.clip(z / mw, 0, 1); bow = 1.6 * np.exp(-((z - 7) / 4.5) ** 2) - 1.0 * np.exp(-(z / 3.2) ** 2); mx = 95.2 - 13.5 * a ** 1.9; my = -64.0 + 1.6 * a ** 2 - .8 * np.sin(np.pi * a)
+        a = np.clip(z / mw, 0, 1); bow = 1.6 * np.exp(-((z - 7) / 4.5) ** 2) - 1.0 * np.exp(-(z / 3.2) ** 2); mx = 95.2 - 13.5 * a ** 1.9; my = -64.0 + 3.6 * a ** 2 - .8 * np.sin(np.pi * a)
         h1, h2 = (5.0 + bow) * li ** .7 * np.sqrt(np.clip(1 - a ** 2.2, 0, 1)), 6.6 * li ** .7 * np.sqrt(np.clip(1 - a ** 2.6, 0, 1)); L1 = np.sqrt(((p[:, 0] - mx + 2.6) / 5.4) ** 2 + ((p[:, 1] - my - h1 * .42) / np.maximum(h1 * .72, .6)) ** 2 + 1e-9); L2 = np.sqrt(((p[:, 0] - mx + 3.4) / 5.6) ** 2 + ((p[:, 1] - my + h2 * .46) / np.maximum(h2 * .74, .6)) ** 2 + 1e-9); out = np.maximum(z - mw, 0)
         d = smin(d, (L1 - 1) * np.minimum(np.maximum(h1 * .72, .6), 4) + out, 3.0); d = smin(d, (L2 - 1) * np.minimum(np.maximum(h2 * .74, .6), 4) + out, 3.0)
         d = smax(d, -(np.hypot(np.hypot((p[:, 0] - 90) * .8, p[:, 1] + 80 - .012 * z * z), np.maximum(z - 15, 0)) - 3.0), 7)                             # hollow above the chin
         e = eyeball(p); o = lids(who, p); near = p[:, 0] > EYE[0] - 22                                                          # eyeball and lids
-        lid = np.where(near, smax(e - 1.5, o + .4, 1.6), 9); d = smin(d, lid, 6.0); ho = np.where(near, np.minimum(o, 30), -30); d = np.where(near, smax(d, np.minimum(ho, 14 - e), 1.2), d); d = np.minimum(d, e)
+        lid = np.where(near, smax(e - 1.5, o + .4, 1.6), 99); d = smin(d, lid, 6.0); ho = np.where(near, np.minimum(o, 30), -30); d = np.where(near, smax(d, np.minimum(ho, 14 - e), 1.2), d); d = np.minimum(d, e)
         cr = capsule(p, EYE + V(16.9, 9.6, -8), EYE + V(11.2, 9.4, 13.0), .9, .7); d = smax(d, -cr, 2.2)                                                    # crease of the upper lid
         d = smin(d, neck(p), 13)
         hl = hair(p, d) if who != 'baran' or True else 9; d = np.minimum(d, hl)
@@ -180,7 +180,7 @@ def bake(who, F, size=1024):
     hz = F.hair(np.c_[X[:, :2], z], np.zeros(len(X))); hair = soft((hz < -1.2) & (e > 26), 3.5)
     # ---- skin: redder nose, cheeks, folds
     R = .16 * g((57, -24, 52), 24) * 1.4 + .34 * g((108, -38, 0), 13) + .22 * g((92, -44, 13), 8) + .42 * (1 - ao) ** 1.1 + .10 * g((74, -96, 0), 16) + .05 * noise((H_, W_), (13, 24), w['seed']).ravel() + .03 * noise((H_, W_), (1.8, 3.2), 9).ravel()
-    mw = w.get('mouth', 25.0); a = np.clip(z / mw, 0, 1); bow = 1.6 * np.exp(-((z - 7) / 4.5) ** 2) - 1.0 * np.exp(-(z / 3.2) ** 2); my = -64.0 + 1.6 * a ** 2 - .8 * np.sin(np.pi * a); li = w['lip'] ** .7; h1, h2 = (5.0 + bow) * li * np.sqrt(np.clip(1 - a ** 2.2, 0, 1)) * 1.12, 6.6 * li * np.sqrt(np.clip(1 - a ** 2.6, 0, 1)) * 1.12; lip = np.minimum(my + h1 - yy, yy - my + h2) * (z < mw) * (xx > 70); lip = np.where((z < mw) & (xx > 70), lip, -9); lp = np.clip(lip / 1.4 + .5, 0, 1); R = np.maximum(R, lp * (.62 + .18 * (w['lip'] > 1.1) + .12 * (yy > my)))
+    mw = w.get('mouth', 25.0); a = np.clip(z / mw, 0, 1); bow = 1.6 * np.exp(-((z - 7) / 4.5) ** 2) - 1.0 * np.exp(-(z / 3.2) ** 2); my = -64.0 + 3.6 * a ** 2 - .8 * np.sin(np.pi * a); li = w['lip'] ** .7; h1, h2 = (5.0 + bow) * li * np.sqrt(np.clip(1 - a ** 2.2, 0, 1)) * 1.12, 6.6 * li * np.sqrt(np.clip(1 - a ** 2.6, 0, 1)) * 1.12; lip = np.minimum(my + h1 - yy, yy - my + h2) * (z < mw) * (xx > 70); lip = np.where((z < mw) & (xx > 70), lip, -9); lp = np.clip(lip / 1.4 + .5, 0, 1); R = np.maximum(R, lp * (.62 + .18 * (w['lip'] > 1.1) + .12 * (yy > my)))
     R = np.maximum(R, .90 * np.exp(-((yy - my) / .65) ** 2) * (z < mw) * (xx > 70)); no = w['nose']; R = np.maximum(R, 1.3 * np.exp(-(np.linalg.norm((X - V(94, -47.5, 6.0 * no)) / V(1.5, 1, 1), axis=1) / (3.4 * no)) ** 4)); G = np.zeros(len(X)); B = np.zeros(len(X)); ro = .50 + .10 * (1 - lp) - .10 * lp
     # ---- brows and stubble, strand by strand
     th, arch = w['brow']; zb = z; yb = 19.5 + arch * np.exp(-((zb - 36) / 14) ** 2) - .012 * np.maximum(zb - 38, 0) ** 2 + 1.0; tb = (4.0 * th) * sstep(9, 16, zb) * sstep(58, 36, zb) + .1; dy = (yy - yb) / tb; str_ = ndi.gaussian_filter(np.random.default_rng(5).normal(size=(H_, W_)), (4.2, .8)); str_ = ndi.rotate(np.pad(str_, 200, mode='wrap'), 38, reshape=False, order=1)[200:-200, 200:-200]; str_ = (str_ / str_.std()).ravel(); brow = np.clip(1.25 - np.abs(dy) ** 1.6 + .34 * str_ * (.4 + np.abs(dy)), 0, 1) * (zb > 8) * (zb < 60) * (xx > 30); G = np.maximum(G, np.clip(brow * 1.3, 0, .94)); ro = ro + .15 * brow
@@ -195,7 +195,9 @@ def bake(who, F, size=1024):
     T1 = unit(tu - nm * np.sum(tu * nm, 1, keepdims=True)); B1 = unit(-tv - nm * np.sum(-tv * nm, 1, keepdims=True)); Q = np.linalg.inv(np.stack([T1, B1, nm], 2) + 1e-9 * np.eye(3)); tn = np.einsum('nij,nj->ni', Q, Nh); tn[:, 2] = np.maximum(tn[:, 2], .15); tn = unit(tn)
     s = (slice(0, H_), slice(0, W_)); A['n'][s] = im(tn * .5 + .5); aa = np.clip(ao, 0, 1)
     for k, a_ in (('R', R), ('G', G), ('B', B)): A[k][s] = np.clip(im(a_), 0, 1)
-    A['ao'][s] = im(np.clip(.25 + .75 * aa, 0, 1)); A['ro'][s] = im(ro); ear_paint(None, A); return me, A
+    A['ao'][s] = im(np.clip(.25 + .75 * aa, 0, 1)); A['ro'][s] = im(ro)
+    for k in A: A[k][:H_, W_:W_ + 8] = A[k][:H_, W_ - 1:W_]                                    # no seam where the halves meet at the back
+    ear_paint(None, A); return me, A
 
 
 def raster(me, X):

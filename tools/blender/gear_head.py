@@ -29,18 +29,20 @@ EXTRA = {n: {'_NECK': faces.NECKW} for n in FACES}          # custom vertex attr
 ORDER = list(helmets.ALL) + list(soft.GOG) + [STRAP(n) for n in helmets.ALL] + [k for n in FACES for k in (n, n.replace('face', 'ears'))]
 
 
-def cached(name, module, make):
-    """Texture sheets that depend on one module only."""
-    f = os.path.join(CACHE, name + '.pkl')
-    if not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(module.__file__): pickle.dump(make(), open(f, 'wb'))
-    return pickle.load(open(f, 'rb'))
+def encoded(mats):
+    """Compresses the textures of a set of materials now, so that they come out of the cache ready to pack."""
+    for m in mats.values(): [v.bytes() for v in m.values() if isinstance(v, Tex)]
+    return mats
 
 
 def shared():
-    """Materials used by several items: the trim sheet (all black, metal and soft parts), all goggles and straps, all lenses."""
-    s = cached('sheets', tx, tx.black_sheet); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k); g = cached('sheets_soft', soft, lambda: (soft.paint_goggles(), soft.lens_sheet()))
-    return dict(BLACK=dict(name='M_Black', map=q(s[0], name='black_color', quality=86), normal=q(s[1], name='black_normal', quality=86), orm=q(half(s[2]), name='black_orm', quality=84), rough=1.0, metal=1.0),
-                GOG=paint_mat('Goggles', g[0]), LENS=dict(name='M_Lens', map=Tex(g[1], lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))
+    """Materials used by several items: the trim sheet (all black, metal and soft parts), all goggles and straps, all lenses. Kept in the cache."""
+    f = os.path.join(CACHE, 'shared.pkl')
+    if not os.path.exists(f) or os.path.getmtime(f) < max(os.path.getmtime(m.__file__) for m in (tx, soft)):
+        s = tx.black_sheet(); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k)
+        pickle.dump(encoded(dict(BLACK=dict(name='M_Black', map=q(s[0], name='black_color', quality=86), normal=q(s[1], name='black_normal', quality=86), orm=q(half(s[2]), name='black_orm', quality=84), rough=1.0, metal=1.0),
+                                 GOG=paint_mat('Goggles', soft.paint_goggles()), LENS=dict(name='M_Lens', map=Tex(soft.lens_sheet(), lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))), open(f, 'wb'))
+    return pickle.load(open(f, 'rb'))
 
 
 def half(a): h, w = a.shape[:2]; return a.reshape(h // 2, 2, w // 2, 2, -1).mean((1, 3))
@@ -87,7 +89,7 @@ def main():
     if not a: raise SystemExit(__doc__)
     for n in (NAMES if a == ['all'] else [] if a == ['pack'] else a):
         for item, me, mats in build(n, quick):
-            soft_uv(me); me.M = [f'{x}:{n}' if x in mats else x for x in me.M]; mats = {f'{k}:{n}': v for k, v in mats.items()}
+            soft_uv(me); me.M = [f'{x}:{n}' if x in mats else x for x in me.M]; mats = encoded({f'{k}:{n}': v for k, v in mats.items()})
             pickle.dump((me.P, me.N, me.UV, me.C, me.F, me.M, me.T, mats), open(os.path.join(CACHE, item + '.pkl'), 'wb'))
             if only: os.makedirs(TMP, exist_ok=True); print(' ', write_glb(os.path.join(TMP, item + '.glb'), {item: me}, {**shared(), **mats}, extra=EXTRA)[item])
     if not only: pack()

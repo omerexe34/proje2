@@ -21,7 +21,7 @@ from gear_head_tex import black_sheet
 import gear_body_chest as chest
 import gear_body_small as small
 
-CACHE = os.environ.get('GEAR_CACHE', os.path.join(tempfile.gettempdir(), 'gear_body_cache')); OUT = os.path.join(ROOT, 'assets/models/gear_body.glb')
+CACHE = os.environ.get('GEAR_CACHE', os.path.join(tempfile.gettempdir(), 'gear_body_cache')); OUT = os.environ.get('GEAR_BODY_OUT', os.path.join(ROOT, 'assets/models/gear_body.glb'))
 GROUPS = [*chest.ALL, 'small']; ORDER = ['chest_hafif', 'chest_yaris', 'chest_zirh', 'chest_retro', 'neck_karbon', 'neck_karbon_over'] + [f'{n}_{s}' for n in small.PAIRS for s in 'RL'] + ['pack_kucuk']
 
 
