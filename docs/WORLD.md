@@ -38,3 +38,11 @@ At most 120 draw calls and 300 000 triangles at every place (`drawInfo` in `tool
 `node tools/ride.mjs level=<id> size=440x956 q=medium at=60,170,330 finish=1 out=tmp/x_` rides in the real game and takes pictures. No area may be empty, floating, repeated or flickering, and the next obstacle must be clear at a glance.
 
 The cards of the main menu show one picture per trail: `node tools/cards.mjs` takes them in the real game and writes `assets/ui/maps.webp` (order of `LEVELS`, last the endless ride). Run it again when a map looks different or `LEVELS` changes.
+
+## Distance and close-up (`src/render/kits.js`)
+
+* A house has four versions: full, simpler, simplest (still whole: error 0.28 m, a coarser one tears walls and drops window panes) and, from 60 m on (back rows from 26 m), a **box** with four pictures of itself, taken once while loading (`Kits.boxes`). Far trees are crossed pictures (`Kits.cards`).
+* Everything that is ridden on (`top`, `surf`, `lip` or kind roof/ramp/ride/bridge) gets sharper edges and a fine grain in the shader, because its baked picture is seen from close up.
+* `pave: { model: [tile, height] }` in a biome lays the crisp stones of a street tile on the walked surface of a model at that height (Mardin's terraces).
+* Pictures are packed on the device to ETC2 while loading (`src/render/pictures.js`); software graphics need `?pack=1` to test it. `node tools/mem.mjs all q=medium leak=1` measures memory, triangles and draw calls.
+
