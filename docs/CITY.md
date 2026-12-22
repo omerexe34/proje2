@@ -18,6 +18,19 @@ Python for everything here: `/tmp/claude-0/s/937855865124/scratchpad/venv/bin/py
 
 Try it: `… tools/bake/kit_balat.py house_a --draft --sheet /tmp/claude-0/s/937855865124/scratchpad/city/<you>` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
 
+## THE CAMERA (changed on 22 December: read this first)
+
+The main view is now **an upright phone held in one hand: the camera follows 8–9 m behind and 3–4 m above the rider and looks almost along the street**
+(72° away from the old side view; `tmp/show/dikey_1.png` and `tmp/dik/*.png` show it). The side view stays for wide screens. For models this means:
+
+* The player looks at a house first from its **LEFT END**, from 60 m away until it passes 5 m from the lens. The LEFT SIDE WALL is as important as the front: it must
+  never be a big empty surface (windows with frames and curtains, blind windows, a painted advert or mural of your own, pipes, meters, ivy, repaired plaster, exposed brick, chimney breast, roof edge with depth).
+* Fronts are seen at a shallow angle: **depth counts** (bays, balconies, awnings, hanging signs at right angles to the wall, shutters, lamps, laundry on poles, flower boxes, steps that stick out). Signs that stand out from the wall
+  are readable, flat ones are not. Give fronts strong relief and a lively outline against the sky; roofs and eaves are visible from below and from the left.
+* Rideable things (ramps, containers, roofs) are approached from the LEFT END and from above: the entrance side, the riding surface and its texture, the left end wall and the edges are what the player sees. Riding surfaces need the same care as fronts.
+* The rider may move sideways between y = −1.2 (towards the old camera) and y = +3.3; ramps are at least 2.4 m wide (y −1.2 … +1.2).
+* Judge every model with two pictures: `show(…, eye=(-14, -5, 3.6), at=(3, -1, 2.4), fov=50)` upright (e.g. 600 × 1100) and the old view from the front.
+
 ## Conventions
 
 * Metres. **Builder axes: x to the right, y INTO the picture, z up.** The camera and the street are at y < 0, so fronts face −y. The game converts to its own axes.

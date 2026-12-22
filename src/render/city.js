@@ -49,6 +49,11 @@ export class CityWorld {
       const dx = m.door ?? m.w * 0.5, e = this.put(n, { x, y: this.H(x + dx, z) + step, z, tint: T.pop() || null, order: 6 }); if (e) out.push(e); last = n; x += this.span(n) + gap;
     } this.rowEnd = x; return out;
   }
+  // Rows of houses below the street on the camera's side, facing the valley: roofs and backs. Hidden in the side view, where they would stand in front.
+  lower(rows, { list, tints = [] } = {}) {
+    const T = this.track, names = list.filter((n) => this.kits.has(n)); if (!names.length) return;
+    rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5; while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const e = this.put(n, { x: x + wide, y: base + down - m.h + 1.5 + this.r() * 1.6, z: z - (m.d || 9), rot: Math.PI, tint: tints.length ? tints[Math.floor(this.r() * tints.length)] : null, order: 7 }); if (e) { e.low = true; e.noshade = true; } x += wide + (this.r() < 0.3 ? 3 + this.r() * 5 : 0.1); } });
+  }
   // The same small thing every `step` metres. f(x, i) → options or null
   every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
 
@@ -64,7 +69,7 @@ export class CityWorld {
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
-    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr);
+    this.placer.low = yaw > 0.6; this.placer.x = cam.position.x; U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr);
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.x; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); U.uShadowM.value.copy(l.shadow.matrix); if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     const s = hero.run?.sim; if (s) { const f = U.uFeet.value; f.set(s.rw.x, s.rw.y - 0.35, s.fw.x, s.fw.y - 0.35); }

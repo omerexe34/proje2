@@ -1,7 +1,7 @@
 """Skies of the maps: colour gradient of the look plus real 3D clouds (a cloud layer marched ray by ray, with its own shadow), as one picture.
 
     python tools/bake/sky.py balat [--draft] [--out x.png]       → assets/sky/<look>.webp, display colours
-The picture covers azimuth A0…A1 (0 = straight into the picture, + = to the right) and elevation E0…E1 in degrees (same numbers in src/render/skyline.js)."""
+The picture covers azimuth A0…A1 (0 = straight into the picture, + = to the right) and elevation E0…E1 in degrees (same numbers in src/render/biomes/*.js: skyArea)."""
 import math, os, sys, time
 import numpy as np
 import numba as nb
@@ -10,8 +10,8 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from look import ROOT, Look, lin, tone  # noqa: E402
 
-A0, A1, E0, E1 = -36.0, 84.0, -8.0, 52.0
-SIZE = (3072, 1536)
+A0, A1, E0, E1 = -36.0, 124.0, -28.0, 52.0
+SIZE = (4096, 2048)
 
 
 @nb.njit(cache=True)
@@ -134,14 +134,18 @@ def stars(look, img, size):
 
 
 def main():
-    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t = time.time(); look = Look(name); k = 4 if draft else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, SKY[name], (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
+    a = sys.argv[1:]; name = a[0]; main_(name, '--draft' in a, a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp'))
+
+
+def main_(name, draft, o):
+    t = time.time(); look = Look(name); k = 4 if draft else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, SKY[name], (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
     from scipy import ndimage as nd
     s = .8; img = np.stack([nd.gaussian_filter(img[..., c], s) for c in range(3)], -1); im = Image.fromarray((tone(img, look.exposure) * 255 + .5).astype(np.uint8))
     im = im.resize(SIZE, Image.BICUBIC); p = np.asarray(im, np.float32) / 255
     if look.lamps: p = stars(look, p.copy(), SIZE)
-    p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); o = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp'); os.makedirs(os.path.dirname(os.path.abspath(o)), exist_ok=True)
+    p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); os.makedirs(os.path.dirname(os.path.abspath(o)), exist_ok=True)
     if o.endswith('.webp'): im.save(o, 'WEBP', quality=86, method=5)
-    else: im.resize((1536, 768), Image.LANCZOS).save(o)
+    else: im.save(o)
     print(f'{o}: {os.path.getsize(o) // 1024} KB, {time.time() - t:.0f} s', flush=True)
 
 

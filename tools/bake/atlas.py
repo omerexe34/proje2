@@ -13,6 +13,9 @@ def eyes(m, near=9.0, far=22.0, low=1.2, high=9.0, side=26.0):
     lo, hi = m.V.min(0), m.V.max(0); x0, x1 = lo[0], hi[0]; out = []
     for d in (near, (near + far) / 2, far):
         for z in (low, (low + high) / 2, high): out += [(x, lo[1] - d, z) for x in np.linspace(x0 - side * 0.75, x1 + side * 0.35, 9)]
+    # upright phones: the camera follows behind the rider and looks along the street, so it sees left sides and shallow fronts from far away
+    for d in (4.5, 8.0):
+        for z in (2.5, 5.5): out += [(x, lo[1] - d, z) for x in (x0 - 52, x0 - 32, x0 - 16, x0 - 7, x0 - 2, (x0 + x1) / 2)]
     return np.array(out, np.float32)
 
 
