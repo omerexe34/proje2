@@ -54,7 +54,13 @@ vec3 heroShadow( float sun ) {
 
 const C = THREE.ShaderChunk;
 C.colorspace_pars_fragment += TONE;
-C.tonemapping_fragment = 'gl_FragColor.rgb = toDisplay( gl_FragColor.rgb );';
+// Rider and bike: the same curve, but the brightest channel decides and the others follow, so red paint in the sun stays red
+C.colorspace_pars_fragment += /* glsl */`
+vec3 toDisplayHero( vec3 c ) {
+  c = max( c, 0.0 ); float m = max( max( c.r, max( c.g, c.b ) ), 1e-4 ), l = m * uExposure, t = l * ( l * 2.43 + 0.16 ) / ( l * ( l * 2.36 + 0.66 ) + 0.13 );
+  vec3 h = c / m * min( t, 1.0 ); h += ( vec3( t ) - h ) * 0.65 * smoothstep( 2.5, 9.0, l ); return mix( toDisplay( c ), pow( clamp( h, 0.0, 1.0 ), vec3( 0.4545455 ) ), 0.72 );
+}`;
+C.tonemapping_fragment = 'gl_FragColor.rgb = toDisplayHero( gl_FragColor.rgb );';
 C.colorspace_fragment = '';
 C.fog_pars_vertex = `
 #ifdef USE_FOG

@@ -15,12 +15,26 @@ const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', el
 
 // Fill and rim light that keep the hero readable in front of any scenery
 export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) } };
+// Clear varnish over the paint of hard things: a sharp reflection of sky and houses and a small bright sun on top. Soft cloth has none.
+const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.8, PAINT_Chest: 0.55, PAINT_Goggles: 0.35, M_Lens: 0.9 };
 export function heroShade(root) {
-  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true;
+  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0;
     patch(m, (s) => { Object.assign(s.uniforms, heroLight); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP;').replace('#include <opaque_fragment>', `
+      ${coat ? `{ vec3 cn = nonPerturbedNormal; float cv = clamp( dot( cn, geometryViewDir ), 0.0, 1.0 ), k = ${coat.toFixed(2)} * ( 1.0 - smoothstep( 0.55, 0.85, roughnessFactor ) ) * ( 0.055 + 0.945 * pow( 1.0 - cv, 5.0 ) );
+        float ao = 1.0;
+        #ifdef USE_AOMAP
+          ao = ambientOcclusion;
+        #endif
+        #ifdef USE_ENVMAP
+          vec3 rf = getIBLRadiance( geometryViewDir, cn, 0.05 ); rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g ); outgoingLight = outgoingLight * ( 1.0 - k ) + rf * k * ao;
+        #endif
+        #if NUM_DIR_LIGHTS > 0
+          vec3 ch = normalize( directLight.direction + geometryViewDir ); outgoingLight += directLight.color * k * 9.0 * pow( clamp( dot( cn, ch ), 0.0, 1.0 ), 900.0 );
+        #endif
+      }` : ''}
       { float nv = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( normal, up ) + 0.35, 0.0, 1.0 ) );
         outgoingLight += uRim * r * uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb ) + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero'); } });
+      #include <opaque_fragment>`); }, 'hero' + coat); } });
 }
 
 export class Hero {

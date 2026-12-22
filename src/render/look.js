@@ -29,7 +29,7 @@ export class Look {
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
       fragmentShader: `varying vec3 vD; uniform vec3 zen, mid, hor, gr, op, sd, sc; uniform float gl, wh;
         void main(){ vec3 d = normalize( vD ); float z = max( d.y, 0.0 ), g = max( dot( d, sd ), 0.0 ), el = d.y / max( length( d.xz ), 1e-3 ); vec3 c = z < 0.3 ? mix( hor, mid, pow( z / 0.3, 0.7 ) ) : mix( mid, zen, pow( ( z - 0.3 ) / 0.7, 0.8 ) );
-          c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 ); float w = smoothstep( wh + 0.08, wh - 0.08, el - 0.12 * sin( d.x * 9.0 ) ) * smoothstep( 0.05, 0.35, abs( d.z ) ); c = mix( c, op, w * 0.85 ); c = mix( c, gr, smoothstep( 0.03, - 0.05, d.y ) ); gl_FragColor = vec4( c, 1.0 ); }` });
-    const s = new THREE.Scene(), o = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m), g = new THREE.PMREMGenerator(renderer); o.frustumCulled = false; s.add(o); const rt = g.fromScene(s, 0.02, 0.1, 100, { size: 128 }); g.dispose(); m.dispose(); o.geometry.dispose(); return rt;
+          c = c * ( 1.0 + 0.35 * gl * g * g * g ) + sc * 0.055 * gl * pow( g, 24.0 ); float w = smoothstep( wh + 0.08, wh - 0.08, el - 0.12 * sin( d.x * 9.0 ) ) * smoothstep( 0.05, 0.35, abs( d.z ) ); vec2 wq = vec2( atan( d.z, d.x ) * 14.0, el * 13.0 ), wf = abs( fract( wq ) - 0.5 ); c = mix( c, op * ( 1.0 - 0.7 * smoothstep( 0.32, 0.24, wf.x ) * smoothstep( 0.36, 0.28, wf.y ) ) * 1.12, w * 0.9 ); c = mix( c, gr, smoothstep( 0.03, - 0.05, d.y ) ); gl_FragColor = vec4( c, 1.0 ); }` });
+    const s = new THREE.Scene(), o = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m), g = new THREE.PMREMGenerator(renderer); o.frustumCulled = false; s.add(o); const rt = g.fromScene(s, 0.004, 0.1, 100, { size: 256 }); g.dispose(); m.dispose(); o.geometry.dispose(); return rt;
   }
 }
