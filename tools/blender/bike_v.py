@@ -73,7 +73,7 @@ MT = np.array([-.1165, .3920])                        # top of the mast
 CL = np.array([-.1731, .4780])                        # saddle clamp (bike.py)
 MD = (CL - MT) / np.linalg.norm(CL - MT)              # seat post, up
 # tube control rows: x, y, z, half height, half width, corner radius, chamfer
-DT_ROWS = [(.5035, .5455, 0, .0430, .0255, .0120, .010), (.4350, .4720, 0, .0400, .0285, .0120, .013), (.3000, .3190, 0, .0370, .0330, .0120, .016), (.1700, .1690, 0, .0395, .0365, .0130, .017), (.0800, .0660, 0, .0440, .0385, .0140, .016), (.0050, -.0020, 0, .0330, .0390, .0140, .010)]
+DT_ROWS = [(.5035, .5455, 0, .0430, .0255, .0120, .010), (.4314, .4757, 0, .0362, .0285, .0120, .013), (.3000, .3190, 0, .0370, .0330, .0120, .016), (.1700, .1690, 0, .0395, .0365, .0130, .017), (.0800, .0660, 0, .0440, .0385, .0140, .016), (.0050, -.0020, 0, .0330, .0390, .0140, .010)]
 TT_ROWS = [(.4820, .5850, 0, .0270, .0240, .0100, .008), (.4050, .5555, 0, .0205, .0215, .0085, .009), (.2500, .4965, 0, .0165, .0200, .0075, .008), (.0800, .4320, 0, .0155, .0190, .0070, .008), (-.0500, .3830, 0, .0165, .0185, .0075, .008), (-.0960, .3655, 0, .0170, .0180, .0080, .007)]
 MA_ROWS = [(*MT, 0, .0186, .0186, .0180, 0), (-.0985, .3600, 0, .0178, .0190, .0120, .005), (-.0830, .3240, 0, .0175, .0200, .0100, .007), (-.0660, .2880, 0, .0190, .0205, .0095, .008)]
 BR_ROWS = [(-.0720, .3010, 0, .0190, .0205, .0095, .008), (-.0150, .3060, 0, .0150, .0190, .0070, .007), (.0600, .3135, 0, .0140, .0185, .0065, .007), (.1400, .3080, 0, .0155, .0195, .0070, .008), (.2350, .2820, 0, .0230, .0240, .0095, .009)]
@@ -94,7 +94,7 @@ def chain_circles(da=0.0): return [(np.zeros(2), B.rad(B.N_RING), 1), (B.DG + B.
 
 
 def adopt():
-    B.PATCH['carbon'] = PATCH_C; B.ATLAS_K, B.ATLAS = B.pack_atlas(B.PATCH, B.ATLAS_N)
+    B.PATCH['carbon'] = PATCH_C; k = B.ATLAS_K; B.ATLAS_K, B.ATLAS = B.pack_atlas(B.PATCH, B.ATLAS_N); log(f'atlas scale {k:.3f} -> {B.ATLAS_K:.3f}')
     B.CS_R, B.CS_L, B.SS_ROWS = CS_R, CS_L, SS_ROWS; B.CAGE_L, B.CAGE_A, B.chain_circles = .0680, math.radians(-97), chain_circles
     B.CAGE_DA, B.N_LINKS = B.solve_cage(); B.DT_ = B.DG + B.CAGE_L * np.array([math.cos(B.CAGE_A + B.CAGE_DA), math.sin(B.CAGE_A + B.CAGE_DA)])
     D = (K - M) / np.linalg.norm(K - M); N = np.array([D[1], -D[0]]); N = N if N[1] > 0 else -N                      # can on the upper side
@@ -144,7 +144,7 @@ def cached(fn):
 # ======================================================================================================================
 # Front triangle
 # ======================================================================================================================
-def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0042):
+def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0062):
     """Tube with broken edges: like tube(), but every row has a seventh number, the chamfer cut off its corners (metres along each side). `soft` rounds where facets meet."""
     C = catm(ctrl, n); X = C[:, :3]; at = C[:, 3:]; lat = np.asarray(lat, float); a, d = X[:-1], np.diff(X, axis=0); L = (d * d).sum(1); m = len(a)
     Tn = np.gradient(X, axis=0); Tn /= np.linalg.norm(Tn, axis=1, keepdims=True); te, ends = [Tn[0], Tn[-1]], [X[0], X[-1]]; reach = at[:, :2].max() * 1.3 + .004
@@ -161,6 +161,20 @@ def ftube(ctrl, lat=(0, 0, 1), n=6, soft=.0042):
         for j, sg in ((0, -1), (1, 1)): near = g < .25 if j == 0 else g > .75; ax = sg * ((p - ends[j]) @ te[j]); e = np.where(near, np.hypot(np.maximum(e, 0), np.maximum(ax, 0)) + np.minimum(np.maximum(e, ax), 0), e)
         return e
     return f
+
+
+def shape(f, lo, hi, h, tris, sym=False, quad=3.2, blur=.0032):
+    """sculpt() for the painted shells. The remesher now and then loses a thin corner, so its result is measured against the field and other targets are tried; and
+    the normals are taken over a small patch instead of a point, so a broken edge finer than the triangles gives one clean light line and no teeth."""
+    from mathutils import Vector
+    l2 = np.array(lo, float); l2[2] = 0 if sym else l2[2]; R, _ = B.mesh_field(f, l2, np.array(hi, float), h * 1.6); R = R[::max(1, len(R) // 9000)]; best = None
+    for q in (quad, 0, 2.0):
+        g = sculpt(f, lo, hi, h, tris, sym=sym, quad=q); t = B.bvh_of([g]); e = np.array([t.find_nearest(Vector(v))[3] for v in R.tolist()]); e, w = np.percentile(e, 99.9), R[int(e.argmax())]; log(f'    quads {q}: off by {e * 1000:.2f} mm, worst at {np.round(w * 1000).astype(int).tolist()}')
+        if best is None or e < best[0]: best = e, g
+        if e < .0012: break
+    g = best[1]; nv = grad(f, g.V); a = np.where(np.abs(nv[:, :1]) < .7, [[1.0, 0, 0]], [[0, 1.0, 0]]); a = np.cross(nv, a); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(nv, a); nb = nv * 1.0
+    for k in range(8): w = k * math.pi / 4; nb += grad(f, g.V + (a * math.cos(w) + b * math.sin(w)) * blur * (1 if k % 2 else .6))
+    nb /= np.linalg.norm(nb, axis=1, keepdims=True); nb = nb[g.F]; ok = (nb * g.N).sum(-1) > math.cos(math.radians(32)); g.N = np.where(ok[..., None], nb, g.N); return g
 
 
 def sweep_sector(lobe, r, a0, a1, extra):
@@ -184,11 +198,12 @@ def f_front():
     body = union(dt, (br, .024), (ma, .020), (tt, .024), (web, .030), (ht, .015), (neck, .018), (ub, .012), (lug, .012))
     a1 = kin(TRAVEL)['a']; sec = U2(sweep_sector(K, .0140, 0, a1, .0030), (sweep_sector(L2, .0150, 0, a1, .0030), 0)); flat = mir(cylz(U1, .0330, .0264, .060, .0008)); room = lambda p: smax(sec(p[:, 0], p[:, 1]), .0178 - np.abs(p[:, 2]), 0)
     D = B.SH_D; slot = union(cylz(M, .0172, -.0131, .0131, .0014), (cyl((*(M + D * .010), 0), (*(M + D * .030), 0), .0245, None, .004), .003), (cyl((*(M + D * .030), 0), (*(M + D * .160), 0), .0300, None, .004), .004))                                        # eye and head of the shock
-    ey = mir(cylz(L2, .0172, .0185, .060, .0008)); return cut(union(cut(body, (room, .006), (flat, .0012), (slot, .0025)), (lb, .008), (bb, .010)), (ey, .0010))      # ey: air for the lower eyes of link and arm
+    ey = mir(cylz(L2, .0206, .0345, .060, .0008)); crown = cyl(Q(.5300), Q(B.T_HT0 - .0046), .0350, None, .003)
+    return cut(union(cut(body, (room, .006), (flat, .0012), (slot, .0025), (crown, .006)), (lb, .008), (bb, .010)), (ey, .0010))      # ey: air for the lower eyes of link and arm
 
 
 @cached
-def g_front(tris=5500, h=.0019): return sculpt(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True, quad=1.7)
+def g_front(tris=5340, h=.0019): return shape(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True)
 
 
 # ======================================================================================================================
@@ -205,7 +220,7 @@ def rail(rows):
     return f
 
 
-ZM = np.array([(-.500, .0850), (-.438, .0850), (-.380, .0800), (-.300, .0652), (-.215, .0518), (-.140, .0464), (-.080, .0436), (.050, .0430)]); ZH = np.array([(-.500, .0072), (-.438, .0072), (-.380, .0084), (-.300, .0092), (-.215, .0092), (-.140, .0082), (-.080, .0068), (.050, .0060)])
+ZM = np.array([(-.500, .0850), (-.438, .0850), (-.380, .0810), (-.300, .0672), (-.215, .0518), (-.140, .0464), (-.080, .0436), (.050, .0430)]); ZH = np.array([(-.500, .0072), (-.438, .0072), (-.380, .0084), (-.300, .0092), (-.215, .0092), (-.140, .0082), (-.080, .0068), (.050, .0060)])
 ZX = np.linspace(-.5, .05, 111); _sm = lambda T: np.convolve(np.pad(np.interp(ZX, *T.T), 4, mode='edge'), np.ones(9) / 9, 'valid'); ZM, ZH = np.stack([ZX, _sm(ZM)], 1), np.stack([ZX, _sm(ZH)], 1)      # middle plane and half thickness of the arm, side to side one smooth sheet
 
 
@@ -215,19 +230,21 @@ def f_swing_side(right):
     def sheet(p):
         a = f2(p[:, 0], p[:, 1]) + R_; b = np.abs(p[:, 2] * s - np.interp(p[:, 0], *ZM.T)) - np.interp(p[:, 0], *ZH.T) + R_; b = np.where(p[:, 2] * s < 0, np.abs(p[:, 2]) + .03, b); return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - R_
     f = [(cylz(L2, EYE_R, *zz(*ARM_Z), .0016), .006), (cylz(U2_, .0140, *zz(*ARM_Z), .0016), .006), (cylz(A, .0190, *zz(.0790, .0900), .0020), .014)]
-    if not right:                                                           # brake mount: grows out of the seat stay, open in the middle
-        c = arc; o = U2(cap2(c(34, .128), c(61, .0965), .0105, .0090), (cap2(c(61, .0965), c(105, .0925), .0076, .0090), .006), (cap2(c(105, .0925), c(78, .0240), .0088, .0125), .010)); f.append((ext2(o, -.0866, -.0768, .0018), .007))
+    if not right:                                                           # brake mount: a rail from the seat stay down to the axle, open below it, with two posts the caliper stands on
+        t = lambda x, y, z=0.0: B.CAL_R[0] @ np.array([x, y, z]) + B.CAL_R[1]; q = lambda x, y: t(x, y)[:2]
+        o = U2(cap2(arc(34, .128), q(.0365, -.0145), .0105, .0082), (cap2(q(.0365, -.0145), q(-.0365, -.0150), .0078, .0078), .008), (cap2(q(-.0365, -.0150), arc(78, .0240), .0084, .0125), .012)); f.append((ext2(o, -.0866, -.0760, .0018), .007))
+        f += [(cyl(t(x, -.0036, -.0108), t(x, -.0190, -.0108), .0080, None, .0008), .004) for x in (.0365, -.0365)]
     return union(sheet, *f)
 
 
 def f_swing():
     th, r = BRG; n = arc(th, 1) - A; yoke = tube([(*arc(th, r + dr), z, hn, hw, .0065) for z, hn, hw, dr in ((-.045, .0250, .0080, -.002), (-.024, .0170, .0080, 0), (0, .0140, .0080, .0008), (.024, .0170, .0080, 0), (.045, .0250, .0080, -.002))], lat=(-n[0], -n[1], 0))
     arm = union(f_swing_side(True), (f_swing_side(False), 0.0), (yoke, .016)); seat = lambda c, r, z: mir(cylz(c, r, z, z + .03, .0008)); inn = lambda c, r: mir(cylz(c, r, -.0370, .0370, .0008))
-    return cut(arm, (seat(L2, .0180, ARM_Z[1]), .0010), (seat(U2_, .0165, ARM_Z[1]), .0010), (inn(L2, .0460), .0012), (inn(U2_, .0260), .0012))
+    return cut(arm, (seat(L2, .0180, ARM_Z[1]), .0010), (seat(U2_, .0165, ARM_Z[1]), .0010), (inn(L2, .0460), .0012), (ext2(cap2(U2_, U2_ + np.array([-.0790, -.0320]), .0260, .0220), -.0373, .0373, .0008), .0012))
 
 
 @cached
-def g_swing(tris=3500, h=.0017): return sculpt(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=1.7)
+def g_swing(tris=3280, h=.0017): return shape(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=0)
 
 
 # ======================================================================================================================
@@ -319,16 +336,16 @@ def g_frame_black():
     cups = pair(lathe([(.0230, .0410), (.0238, .0418), (.0238, .0440), (.0224, .0452), (.0212, .0478), (.0150, .0480)], 24)); L = float(np.linalg.norm(CL - MT)); return cat([cups, lathe([(.0155, -.004), (.0155, L - .017), (.0150, L - .013), (0, L - .012)], 24, (*MT, 0), (*MD, 0))])
 
 
-PORTS = [(.4420, .5030, .0, (.4900, .5420, .0600)), (.4330, .4920, .0, (.4840, .5320, .0500))]           # x, y of the cable ports, control point before them
+PORTS = [(.4420, .5030, .0, (.4740, .5650, .0640)), (.4330, .4900, .0, (.4600, .5420, .0520))]           # x, y of the cable ports, control point before them
 
 
 def port_z(f, x, y, s): return s * float(raysurf(f, [(x, y, 0)], [(0, 0, 1)], .06)[0])
 
 
 def g_ports():
-    """Rubber grommets of the inner cables, two on the left, one on the right."""
+    """Rubber grommets of the inner cables, on the side of brake lever and shifter they come from."""
     f = f_front(); out = []
-    for s, (x, y) in ((-1, PORTS[0][:2]), (-1, PORTS[1][:2]), (1, PORTS[0][:2])):
+    for s, (x, y) in ((1, PORTS[0][:2]), (1, PORTS[1][:2])):
         z = port_z(f, x, y, s); n = grad(f, np.array([[x, y, z]]))[0]; k = n + np.array([.55, .45, 0]); out.append(lathe([(.0074, -.0030), (.0074, .0006), (.0064, .0022), (.0044, .0026), (.0034, .0012)], 14, (x, y, z), k / np.linalg.norm(k), angle=40))
     return cat(out)
 
@@ -337,10 +354,10 @@ def g_swing_lines():
     """Shift cable and rear brake hose where they leave the swingarm."""
     M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H
     sh = catm([(-.3585, .0060, .0740), (-.3680, .0050, .0860), (-.3840, .0030, .0945), (-.4150, -.0040, .0960), (-.4520, -.0060, .0990), (-.4720, -.0180, .0990), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 2)
-    br = catm([(-.2950, .1080, -.0610), (-.3030, .1130, -.0730), (-.3180, .1180, -.0800), (-.3420, .1110, -.0780), cal(.0640, .0068, -.0070), cal(.0510, .0065, -.0070)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
+    br = catm([(-.2950, .1080, -.0610), (-.3030, .1130, -.0730), (-.3180, .1180, -.0800), (-.3400, .1090, -.0775), cal(.0520, .0225, -.0080), cal(.0365, .0215, -.0078)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
     def port(path, f):
         d = f(path); i = int(np.argmax((d[:-1] < .0008) & (d[1:] >= .0008))); k = (.0008 - d[i]) / (d[i + 1] - d[i]); t = path[i + 1] - path[i]; n = grad(f, (path[i] + t * k)[None])[0]; return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, path[i] + t * k, n / np.linalg.norm(n) + .45 * t / np.linalg.norm(t), angle=40)
-    return cat([sweep(sh, .0024, 6), port(sh, f_swing_side(True)), sweep(br, .0027, 6, caps=False), port(br, f_swing_side(False)), B.fitting(cal(.0410, .0065, -.0070), M3 @ np.array([1.0, 0, 0])), fer])
+    return cat([sweep(sh, .0024, 6), port(sh, f_swing_side(True)), sweep(br, .0027, 6, caps=False), port(br, f_swing_side(False)), B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
 
 
 # ---- chain guide: one arm up to a small slider, a skid plate below the ring
@@ -349,20 +366,20 @@ def _q(r, d): return r * math.cos(math.radians(d)), r * math.sin(math.radians(d)
 
 @cached
 def g_guide():
-    back = U2(circ2((0, 0), .0320), (cap2((0, 0), _q(.0790, -38), .0165, .0098), .014), (cap2((0, 0), _q(.0790, -86), .0165, .0098), .014), (cap2((0, 0), _q(.0770, 96), .0120, .0080), .012)); pl = plate(outline(back, (-.1, -.1), (.1, .1), tol=.0006), [circle(.0245, 18)], .0472, .0502, 0)
+    back = U2(circ2((0, 0), .0320), (cap2((0, 0), _q(.0790, -38), .0165, .0098), .014), (cap2((0, 0), _q(.0790, -86), .0165, .0098), .014), (cap2((0, 0), _q(.0770, 96), .0120, .0080), .012)); cb = lambda x, y: smax(back(x, y), -circ2(L2, .0194)(x, y), 0); pl = plate(outline(cb, (-.1, -.1), (.1, .1), tol=.0006), [circle(.0245, 18)], .0489, .0506, 0)
     a = [_q(.0766, d) for d in range(-98, -15, 8)] + [_q(.0800, -14), _q(.0850, -16)] + [_q(.0868, d) for d in range(-21, -99, -8)] + [_q(.0850, -101)]; return cat([pl, plate(np.array(a), [], .0475, .0662, .0014, angle=30)])
 
 
 def g_chain_guides():
-    """The upper slider: a slotted cover with a rail above and below the chain."""
+    """The upper slider: a slotted cover with a rail above the chain; the ring turns below it."""
     a, b = B.chain_path(chain_circles(B.CAGE_DA))[-1][1]; d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); c = b - d * .0040; o = lambda x, y: c + d * x + n * y; L = .0125; out = []
     face = [o(*q) for q in round_poly([(-L, -.0088), (L, -.0088), (L + .003, 0), (L, .0088), (-L, .0088), (-L - .003, 0)], .0040, 2)]; win = [o(*q) for q in round_poly([(-L * .55, -.0030), (L * .55, -.0030), (L * .55, .0030), (-L * .55, .0030)], .0028, 2)]
     out.append(plate(np.array(face), [np.array(win)], B.ZC + .0052, B.ZC + .0076, .0006))
-    for sg in (1, -1): out.append(plate(np.array([o(*q) for q in ((-L, sg * .0088), (L, sg * .0088), (L * .82, sg * .0060), (-L * .82, sg * .0060))][::sg]), [], B.ZC - .0080, B.ZC + .0058, 0))
+    for sg in (1,): out.append(plate(np.array([o(*q) for q in ((-L, sg * .0088), (L, sg * .0088), (L * .82, sg * .0060), (-L * .82, sg * .0060))][::sg]), [], B.ZC - .0080, B.ZC + .0058, 0))
     return cat(out)
 
 
-def g_guide_bolts(): return cat([bolt((*_q(.0285, d), .0502), (0, 0, 1), .0038, .0020, segs=9) for d in (30, 150, 270)] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=9) for d in (-30, -57, -84)])
+def g_guide_bolts(): return cat([bolt((*_q(.0285, d), .0505), (0, 0, 1), .0036, .0012, segs=9) for d in (30, 150, 270)] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=9) for d in (-30, -57, -84)])
 
 
 # ---- rubber
@@ -440,7 +457,7 @@ def unsoup(X, uv):
 
 
 MASK_N, SW = 512, 48                                  # frame mask: four plain swatches along the bottom, the mark of the head tube above them
-BADGE = (.6420, .036)                                 # height of the mark along the steering axis, size
+BADGE = (.6200, .027)                                 # height of the mark along the steering axis, size
 
 
 def livery(front, swing):
@@ -448,11 +465,11 @@ def livery(front, swing):
     mark on the head tube comes from the picture. The faces of the swingarm towards the wheel stay bare carbon. -> front, swing, carbon, mask"""
     sw = lambda k, m: np.broadcast_to(np.array([(k + .5) * SW / MASK_N, 1 - .5 * SW / MASK_N]), (m, 3, 2)).copy(); out = []
     X = soup(swing); s = np.where(X[..., 2].mean(1, keepdims=True) > 0, 1.0, -1.0); mid, hz = np.interp(X[..., 0], *ZM.T), np.interp(X[..., 0], *ZH.T); inner = (mid - hz * .42) - X[..., 2] * s; r_ = np.hypot(X[..., 0] - A[0], X[..., 1] - A[1])
-    fn, _ = face_normals(X[..., :3].reshape(-1, 3), np.arange(len(X) * 3).reshape(-1, 3)); no = (fn[:, 2] * s[:, 0] > -.05) | (np.abs(X[..., 2]).min(1) < .0330); carb, body = slice_soup(X[~no], inner[~no]); body = np.concatenate([body, X[no]])
+    carb, body = slice_soup(X, inner)
     for Y, line in ((soup(front), LINE), (body, LINE_ARM)):
         def q(Z): v = above(line, Z); return np.where((Z[..., 0] < .060) & (Z[..., 1] < .160), -1.0, v) if line is LINE else v
         up, dn = slice_soup(Y, q(Y)); top, edge = slice_soup(up, q(up) - EDGE); out.append([(top, 0), (edge, 2), (dn, 1)])
-    size = 330; h = .055; t0 = BADGE[0]; px = h / size * 1.5; M_ = np.zeros((MASK_N, MASK_N, 3), np.float32)
+    size = 330; h = .036; t0 = BADGE[0]; px = h / size * 1.5; M_ = np.zeros((MASK_N, MASK_N, 3), np.float32)
     for k in range(1, 4): M_[MASK_N - SW:, k * SW:(k + 1) * SW] = np.eye(3)[k - 1]
     gx, gy = np.meshgrid(((np.arange(size) + .5) / size - .5) * h, (.5 - (np.arange(size) + .5) / size) * h); m = np.zeros((size, size, 3)); over(m, 3, raster(bolt_mark(BADGE[1]), (), 2 / px)(gx, gy)); M_[8:8 + size, 8:8 + size] = m
     res = []
@@ -461,8 +478,9 @@ def livery(front, swing):
         for Y, k in parts:
             uv = sw(k, len(Y))
             if i == 0 and k == 0:                                           # front of the head tube: seen from the front, up the steering axis
-                d = Y[..., :2] - S0; t, w, z = d @ SU, d @ SF, Y[..., 2]; u, v = -z / h + .5, .5 - (t - t0) / h; on = (np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)).min(1) > .02) & (w.min(1) > .004)
-                uv[on] = (np.stack([u, v], -1)[on] * size + 8) / MASK_N
+                pl = lambda Z: (.5 - Z[..., 2] / h, .5 - ((Z[..., :2] - S0) @ SU - t0) / h); front_ = ((Y[..., :2] - S0) @ SF).min(1) > .004; rest, X = [Y[~front_]], Y[front_]
+                for c, sg in ((0, 1), (0, -1), (1, 1), (1, -1)): X, o = slice_soup(X, sg * (pl(X)[c] - .5) + .48); rest.append(o)
+                Y = np.concatenate([X, *rest]); uv = sw(k, len(Y)); uv[:len(X)] = (np.stack(pl(X), -1) * size + 8) / MASK_N
             Xs.append(Y); Us.append(uv)
         res.append(unsoup(np.concatenate(Xs), np.concatenate(Us)))
     Z = [carb]; W = PATCH_C[:2]; x0, y0 = -.4600, -.0300                       # bare carbon: laid flat from the side, one repeat of the weave per tile
@@ -473,12 +491,12 @@ def livery(front, swing):
     log(f"  livery: front {res[0].tris}, swingarm {res[1].tris}, bare carbon {sum(len(Y) for Y in Xs)} tris (before the tiles {len(carb)})"); return res[0], res[1], unsoup(np.concatenate(Xs), np.concatenate(Us)), M_
 
 
-PATCH_C = (.1920, .0960, 1800)                        # one tile of twill, 24 by 12 repeats
+PATCH_C = (.2300, .2700, 1250)                        # one tile of twill, 23 by 27 repeats: half the length of the arm
 
 
 def art_carbon():
-    """Twill under a clear satin coat: 2 mm tows, two over, two under."""
-    p = B.Art('carbon', '#1b1c1f', .36); T = .0020; n = p.X.shape[0]; i, j = np.floor(p.X / T), np.floor(p.Y / T); wp = np.mod(i + j, 4) < 2; a = np.where(wp, p.X, p.Y) / T % 1; along = np.where(wp, np.mod(p.Y / T + i, 4), np.mod(p.X / T + j + 2, 4)) / 2; e = np.clip(np.minimum(along % 1, 1 - along % 1) * 6, 0, 1)
+    """Twill under a clear satin coat: 2.5 mm tows, two over, two under."""
+    p = B.Art('carbon', '#1b1c1f', .36); T = .0025; n = p.X.shape[0]; i, j = np.floor(p.X / T), np.floor(p.Y / T); wp = np.mod(i + j, 4) < 2; a = np.where(wp, p.X, p.Y) / T % 1; along = np.where(wp, np.mod(p.Y / T + i, 4), np.mod(p.X / T + j + 2, 4)) / 2; e = np.clip(np.minimum(along % 1, 1 - along % 1) * 6, 0, 1)
     k = np.where(wp, 1.0, .46) * (.62 + .38 * np.sin(np.pi * a)) * (.8 + .2 * e); p.c = np.array(bkit.lin('#3a3d42'))[None, None] * k[..., None]; p.r = np.where(wp, .33, .40); p.z = .00004 * np.sin(np.pi * a) * e; return p
 
 
@@ -559,6 +577,9 @@ def check(bucket):
             if len(c): out.append(f'{a}/{b} {len(c)} at {np.round(c.mean(0) * 1000).astype(int).tolist()}')
         w = now['wheel']; near = lambda n: 1000 * min(tree[n].find_nearest(Vector(v))[3] for v in w.V[(np.hypot(w.V[:, 0] - q['ax'][0], w.V[:, 1] - q['ax'][1]) > .34)][::2].tolist())
         print(f'{t * 1000:4.0f} mm: tyre to frame and saddle {near("frame"):.1f}, to swingarm {near("arm"):.1f}, to lower link {near("link"):.1f} |', '; '.join(out) or 'nothing touches')
+    for t in (.10, .15, .18, .20):                                          # fork: tyre, crown and fender against the frame
+        tr = B.bvh_of([G['frame']]); f = g('ForkLower', 'FrontWheel'); f.move((*(SU * t), 0)); i = np.array([x[1] for x in tr.overlap(B.bvh_of([f]))], int); near = min(tr.find_nearest(Vector(v))[3] for v in f.V[(f.V[:, 0] < .62) & (np.abs(f.V[:, 2]) < .05)].tolist())
+        print(f'{t * 1000:4.0f} mm at the fork: {near * 1000:.1f} mm to the frame,', f'{len(np.unique(i))} overlap at {np.round(f.V[f.F[np.unique(i)]].mean((0, 1)) * 1000).astype(int).tolist()}' if len(i) else 'nothing touches')
 
 
 def main():
@@ -567,7 +588,7 @@ def main():
     if a.kin: return kin_table()
     if a.warm: B.DEADLINE[0] = a.warm
     f = f_front()                                                           # the hoses end on the surface of this frame
-    for h, (x, y, _, c), s in (('hose0', PORTS[0], -1), ('hose1', PORTS[1], -1)): r = B.HOSES[h]; r[3][3] = np.array([x, y, port_z(f, x, y, s) + s * .0010]); r[3][2] = np.array([c[0], c[1], s * c[2]])
+    for h, (x, y, _, c), s in (('hose0', PORTS[0], 1), ('hose1', PORTS[1], 1)): r = B.HOSES[h]; r[3][3] = np.array([x, y, port_z(f, x, y, s) + s * .0010]); r[3][2] = np.array([c[0], c[1], s * c[2]])
     B.RIG['hoses'] = [{'a': q, 'b': w, 'r': r, 'p': [[round(float(v), 5) for v in e] for e in p]} for q, w, r, p in B.HOSES.values()]
     try:
         bucket = assemble(a.parts.split(','))

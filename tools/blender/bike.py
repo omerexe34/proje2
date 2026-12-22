@@ -1793,7 +1793,7 @@ def cal_xf(c, r, th, z):
     e = np.array([math.cos(th), math.sin(th)]); return np.array([[e[1], e[0], 0], [-e[0], e[1], 0], [0, 0, 1.0]]), (c[0] + r * e[0], c[1] + r * e[1], z)
 
 
-# A frame that brings its own swing lines: the hose ends at CAL_IN in caliper space, coming along +x; the caliper needs g_brake_bracket() and g_bracket_bolts()
+# A frame with its own swing lines ends the hose at CAL_IN (caliper space, coming along +x). The caliper stands on g_brake_bracket() with g_bracket_bolts(), or on feet of the frame at x +-.0365
 CAL_IN = (.0255, .0215, -.0078)
 CAL_R = cal_xf(A, .0860, math.radians(72), -.0630)
 _fd = SF * math.cos(math.radians(124)) + SU * math.sin(math.radians(124)); CAL_F = cal_xf(FA, .0860, math.atan2(_fd[1], _fd[0]), -.0405)

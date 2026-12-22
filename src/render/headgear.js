@@ -25,13 +25,13 @@ function crisp(m) {
   m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`)
     .replace( 'diffuseColor.rgb *= paintCol;', `{ float w = clamp( ( 1.0 - texture2D( map, vMapUv ).a ) / 0.6, 0.0, 1.0 ); paintCol = mix( paintCol, paintCol * 0.62 + 0.032, w ); } diffuseColor.rgb *= paintCol;
       #ifdef USE_AOMAP
-        diffuseColor.rgb *= 0.42 + 0.58 * smoothstep( 0.15, 0.8, texture2D( aoMap, vAoMapUv ).r );
+        diffuseColor.rgb *= 0.30 + 0.70 * smoothstep( 0.05, 0.98, texture2D( aoMap, vAoMapUv ).r );
       #endif` ); };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
 
-// White paint reflects two thirds of the light, not nearly all of it: otherwise a white shell burns out in the sun and loses its creases.
-const matte = (c) => { if (!c) return c; const q = new THREE.Color(c), v = Math.max(q.r, q.g, q.b); return v > 0.6 ? '#' + q.multiplyScalar((0.6 + (v - 0.6) * 0.15) / v).getHexString() : c; };
+// White paint reflects little more than half of the light, not nearly all of it: otherwise a white shell burns out in the sun and loses its creases.
+const matte = (c) => { if (!c) return c; const q = new THREE.Color(c), v = Math.min(q.r, q.g, q.b); return v > 0.5 ? '#' + q.multiplyScalar((0.5 + (v - 0.5) * 0.16) / v).getHexString() : c; };
 
 // Head of the rider: one mesh that bends between the bones of head and neck. Inside a closed helmet it stands in the shade of the shell.
 function face(parts, material, rig, off, open) {
@@ -69,6 +69,6 @@ export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, b
   const parts = []; for (const n of skin) { const o = item(n); o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh) { m.matrix.copy(m.matrixWorld); parts.push(m); } }); }
   if (parts.length) { const f = face(parts, parts[0].material, rig, off, open); rig.root.add(f); all.push(f); }
   for (const o of all) { o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); heroShade(o); }
-  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; let c = f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet; if (helmet === 'karbon' && m.name === 'PAINT_Helmet' && c) c = [c[0], '#' + new THREE.Color(c[1]).lerp(COAL, 0.93).getHexString(), c[2], c[3]]; if (m.name === 'PAINT_Helmet' && c) c = c.map(matte); applyPaint(m, c); if (!f) crisp(m); }
+  for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; let c = f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet; if (helmet === 'karbon' && m.name === 'PAINT_Helmet' && c) c = [c[0], '#' + new THREE.Color(c[1]).lerp(COAL, 0.93).getHexString(), c[2], c[3]]; if (!f && c) c = c.map(matte); applyPaint(m, c); if (!f) crisp(m); }
   hero._gear = all; return holder;
 }

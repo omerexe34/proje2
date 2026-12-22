@@ -159,7 +159,7 @@ export class TrackBuilder {
   // Somebody from the neighbourhood: a dayı on his stool or a dog that runs after the rider from here on, for `len` metres …
   hunt(kind, { dx = 0, z = -2.4, len = 90 } = {}) { this.hunts.push({ kind, x: this.x + dx, z, x1: this.x + dx + len }); return this; }
   // … and a teyze at her door who throws her slipper at whoever comes by
-  folk(kind, { dx = 0, z = -4.3, dy = 0.13, yaw = 0 } = {}) { this.people.push({ kind, x: this.x + dx, z, dy, yaw }); return this; }
+  folk(kind, { dx = 0, z = -3.7, dy = 0, yaw = 0 } = {}) { this.people.push({ kind, x: this.x + dx, z, dy, yaw }); return this; }
   // The spot to land on: `dx` metres from here, on top of whatever is there
   land({ dx = 0, y = null } = {}) { const x = this.x + dx, f = this._jump, h = y ?? this.groundAt(x); Object.assign(f, { gap: x - f.lipX, drop: f.lipY - h, x1: x, y1: h }); this.marks.push({ type: 'knuckle', x, y: h }); this.features.push(f); this._jump = null; return this; }
   // The end of a wall, roof or ledge that is ridden off: h metres down to a landing `gap` metres further on

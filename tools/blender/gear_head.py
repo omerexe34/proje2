@@ -9,7 +9,7 @@
 Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, bolt mark, tileable
 sheets), _base (straps, buckles), _sdf (signed distance fields: dense mesh, light mesh, atlas, bake), _shells (the six helmets as
 fields), _build (field -> item), _soft (goggles, straps), _face (faces and ears), _glb (writer).
-Built items are cached (environment variable GEAR_CACHE, default: the scratch folder). Deterministic: fixed seeds only.
+Built items are cached (environment variable GEAR_CACHE, default: the scratch folder); GEAR_OUT writes the kit elsewhere for tests. Deterministic: fixed seeds only.
 """
 import os, pickle, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

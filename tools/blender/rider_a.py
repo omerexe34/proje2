@@ -63,7 +63,7 @@ def fine_rest(which):
 
 def folds(D):
     import rider_a_dress as DR
-    return smooth_f(D.f, DR.arm_folds(base()[3], D.f.C @ D.m.V, folding()), 4)
+    return smooth_f(D.f, (DR.arm_tension if R_.top.get('race') else DR.arm_folds)(base()[3], D.f.C @ D.m.V, folding()), 4)
 
 
 def folding(): return R_.top.get('folds', R_.top.get('slack'))          # strength of the modelled folds on the sleeves, None = none
@@ -149,8 +149,13 @@ def bake_top():
     side = [T[i, C] for i in range(0, i0 + 1)] ; S += list(zip(side[:-1], side[1:])); sh = [T[i, C] for i in range(i1, tt + 1)]; S += list(zip(sh[:-1], sh[1:])); ah = tp.armhole; S += [(ah[i], ah[(i + 1) % len(ah)]) for i in range(len(ah))]
     kk, a = m.key('k'), m.key('a'); js = under(tp); col = {(int(k_), int(a_)): v for v, (k_, a_, sd) in enumerate(zip(np.nan_to_num(kk, nan=-1), np.nan_to_num(a, nan=-1), m.side)) if k_ > 0 and sd >= 0}; line = [ah[js]] + [col[k_, js] for k_ in range(1, int(np.nanmax(kk)) + 1)]; S += list(zip(line[:-1], line[1:])); S += [(mir[p], mir[q]) for p, q in S]
     nk = list(tp.neckseam); S += [(nk[i], nk[(i + 1) % len(nk)]) for i in range(len(nk))]; cb = [T[i, tp.NH] for i in range(tt, tt + tp.NC + 1)]; S += list(zip(cb[:-1], cb[1:]))
-    def design(c): c.b_cuff = R_.top['cuff'] * c.s; c.jseam = js; c.itop = tt; import rider_a_kit2 as K2; return getattr(K2, R_.top['kind'], None)(c) if hasattr(K2, R_.top['kind']) else K.race_jersey(c)
+    def design(c): c.b_cuff = R_.top['cuff'] * c.s; c.jseam = js; c.itop = tt; c.hemstep = float(np.linalg.norm(m.V[T[1, 0]] - m.V[T[0, 0]]) + np.linalg.norm(m.V[T[1, tp.NH]] - m.V[T[0, tp.NH]])) / 2 / c.s; return design_of(R_.top['kind'])(c)
     loops = [tp.hemloop, tp.neckloop, tp.cuffloop, mir[tp.cuffloop]]; cloth_part('top', loops, S, R_.tex, design, 'PAINT_Jersey'); layers('part_top', tp, R_.top)
+
+
+def design_of(kind):
+    import rider_a_race as RC, rider_a_kit2 as K2
+    return getattr(RC, kind, None) or getattr(K2, kind)
 
 
 def layers(part, g, o):
@@ -178,7 +183,7 @@ def bake_trousers():
     kk, a = m.key('k'), m.key('a'); col = {(int(k_), int(a_)): v for v, (k_, a_, sd) in enumerate(zip(np.nan_to_num(kk, nan=-1), np.nan_to_num(a, nan=-1), m.side)) if k_ > 0 and sd >= 0}; K_ = int(np.nanmax(kk)); lo = NH // 2; cl = tr.crotchloop; inn = NH + 3
     for c0 in (lo, inn): line = [cl[c0]] + [col[k_, c0] for k_ in range(1, K_ + 1)]; S += list(zip(line[:-1], line[1:]))
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
-    def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; import rider_a_kit2 as K2; return getattr(K2, R_.bottom['kind'])(c) if hasattr(K2, R_.bottom['kind']) else K.race_pants(c)
+    def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return design_of(R_.bottom['kind'])(c)
     def cover(X, W, b, J):
         lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q)
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
@@ -189,6 +194,9 @@ def bake_trousers():
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
         if R_.name == 'baran': P = out[0]; z = P[:, 2] - J['hips'][2]; P[:, 0] += .014 * step(-.130, -.096, z) * step(-.016, -.040, z) * step(.125, .055, np.abs(P[:, 1])) * step(-.03, -.10, P[:, 0])          # the seat of the trousers stays under the hem of the shirt when he crouches
+        if R_.pads:                                     # knee guards over the trousers: the cloth is pressed in towards their two edges and left out below them
+            from rider_a_cast import pad_zone
+            P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); P -= g * (np.maximum(d - .0036, 0) * step(-.030, -.004, z))[:, None]; out = P, gone | (z[tr.m.Q] > .010).all(1)
         return out
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 
@@ -222,8 +230,8 @@ def shoe_place(J, S, k):
 def shoes(size=1024):
     from rider_a_shoe import Shoe, BALL; from rider_a_gear import Gear, Piece; import rider_a_kit as K
     J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); low = lambda P: S.low(P) + .0004
-    up, tongue, sole = S.meshes(); up_f = lambda P: smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False), Piece('laces', **S.lacing(), cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
-    B = Gear([Piece('sole', S.sole, S.BOX, .0030, **sole, reach=.0050, cull=False)], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.62, .47, .30); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
+    up, tongue, sole = S.meshes(); up_f = lambda P: smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False), Piece('laces', **S.lacing(), cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = design_of('ride_shoes')(S, G); q, _ = G.prim('PAINT_Shoes')
+    B = Gear([Piece('sole', S.sole, S.BOX, .0030, **sole, reach=.0050, cull=False)], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); r['COL'][:, :3] *= V(.040, .041, .045); r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
     for q_, mat in ((q, 'PAINT_Shoes'), (r, 'M_Rubber')):
         a = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')}; off = 0
         for s_ in 'RL':
@@ -304,13 +312,14 @@ def export(path=OUT):
 
 
 def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
-    """Exchanges only some parts (env PARTS, comma separated: gloves, top) in the finished file; all others stay as they are, byte for byte."""
+    """Exchanges only some parts (env PARTS, comma separated: top, trousers, shoes, soles, neck, body, pads, gloves) in the finished file; all others stay as they are, byte for byte."""
     from rider_a_glb import load, exchange, tidy
     J, E, F = joints(R_); g = load(os.path.join(ROOT, 'assets', 'models', f'rider_{WHO}.glb')); nq = 84 if WHO == 'kaan' else 74
     for k in names:
-        p = get('part_' + k); q = dict(p['prims'][0]); stay = collar(p, q, J, F); im = p['img']
+        p = get('part_' + k); q = dict(p['prims'][0]); stay = collar(p, q, J, F); im = p.get('img') or q.get('img') or {}
         if stay is not None: q.update(front(q, stay))
-        exchange(g, p['name'].replace('PAINT_', ''), [q], dict(mask=(im['mask'], dict(quality=88) if p.get('lossy') else dict(lossless=True)), normal=(im['normal'], dict(quality=p.get('nq', nq))), orm=(im['orm'], dict(quality=80))), p.get('targets', ()))
+        how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', nq)), orm=dict(quality=80))
+        exchange(g, p.get('node', p['name'].replace('PAINT_', '')), [q], {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 

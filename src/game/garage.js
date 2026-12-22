@@ -16,7 +16,7 @@ export const RIDERS = [
 export const COLORS = [
   S('fabrika', 'Fabrika', '#e8402a', '#16181c', '#f4f4f0', '#ffc21a'), S('kirazli', 'Kiraz', '#b3152a', '#14171a', '#f4f4f0', '#f4c430'), S('bogaz', 'Boğaz', '#12508f', '#0b2440', '#5cc3e8', '#f4f4f0'), S('yayla', 'Yayla', '#1f7a4d', '#0f3b32', '#f4c430', '#f4f4f0'),
   S('limon', 'Limon', '#f2d21b', '#14171a', '#f4f4f0', '#14171a'), S('kar', 'Kar', '#eef0ef', '#b9c2c7', '#ff4b1f', '#14171a'), S('nane', 'Nane', '#49c5a6', '#0f3b40', '#f4f4f0', '#ff6f61'), S('mor', 'Mor Dağ', '#5b2a86', '#1f1433', '#f29ad0', '#f4f4f0'),
-  S('kutup', 'Kutup', '#eef0ef', '#23282d', '#e0381c', '#14171a'), S('kor', 'Kor', '#3d434a', '#59616a', '#e0381c', '#f4f4f0'),
+  S('kutup', 'Kutup', '#eef0ef', '#23282d', '#e0381c', '#14171a'), S('kor', 'Kor', '#474748', '#5f5f60', '#e0381c', '#f4f4f0'),
   S('turuncu', 'Portakal', '#f26a1b', '#5a2108', '#ffd9a0', '#14171a'), S('gece', 'Gece', '#23272c', '#3a4148', '#8b949c', '#f4f4f0'), S('pembe', 'Şeker', '#ee5fa0', '#7a1f57', '#ffe3f0', '#14171a'), S('kum', 'Kum', '#c9a878', '#5d4730', '#f4ead8', '#b3402a'),
 ];
 

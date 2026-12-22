@@ -14,7 +14,7 @@ export class Hunt {
     const h = this.h; if (h) this._hunter(h, dt, x, v, down, S);
     for (const p of this.folk) {
       if (p.x < x - 14 || p.x > x + 60) continue; p.t += dt; const d = p.x - x;
-      if (!p.done && !down && d > 3 && d < v * (FLY + 0.25) + 4.5 && v > 4) { p.done = true; p.mode = 'throw'; p.t = 0; this.say('shout', { kind: p.kind, x: p.x, y: p.y, z: p.z }); p.wait = HAND; }
+      if (!p.done && !down && d > 3 && d < v * (FLY + HAND + 0.15) + 5 && v > 4) { p.done = true; p.mode = 'throw'; p.t = 0; this.say('shout', { kind: p.kind, x: p.x, y: p.y, z: p.z }); p.wait = HAND; }
       if (p.wait > 0 && (p.wait -= dt) <= 0) this._throw(p.kind, p.x, p.y + 1.5, p.z, Math.max(0.35, Math.min(FLY, (p.x - x) / (v + 1))));
       if (p.mode === 'throw' && p.t > 1.15) { p.mode = 'fist'; p.t = 0; }
     }
@@ -26,7 +26,7 @@ export class Hunt {
     if (h.mode === 'sit') { if (d > -15) { this._go(h, 'start'); this.say('start', at); } }
     else if (h.mode === 'start') { if (h.t > 0.45) { this._go(h, 'run'); h.v = Math.min(v, 5); } }
     else if (h.mode === 'run' || h.mode === 'throw') {
-      h.time += dt; const near = v < 4.5 ? 1.05 : 0.9 + 0.8 * Math.sin(h.time * 0.9 - 0.8);              // beside the back wheel, now nearer, now further: there the camera behind the rider sees him
+      h.time += dt; const near = v < 4.5 ? 1.05 : 0.15 + 0.75 * Math.sin(h.time * 0.9 - 0.8);              // beside the back wheel, now nearer, now further: there the camera behind the rider sees him
       want = clamp(v + (d - near) * 1.5, 0, v < 5 ? 9 : 15); if (d > 26) h.x = x - 26;
       if (h.mode === 'throw' && h.t > 1.1) this._go(h, 'run'); if ((h.shout -= dt) < 0) { h.shout = 2.6 + (h.time * 7 % 1.4); this.say('shout', at); }
       if (h.kind === 'dayi' && (h.shot -= dt) < 0 && !down && d < 12 && v > 4) { h.shot = 3.4; this._go(h, 'throw'); h.wait = HAND; }

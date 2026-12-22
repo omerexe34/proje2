@@ -175,7 +175,7 @@ def g_kalkan():
 GOG = dict(goggles_yaris=g_yaris, goggles_retro=g_retro, goggles_hafif=g_hafif, glasses_kalkan=g_kalkan)
 
 # ================================================================================================================== straps
-STRAP_W = dict(helmet_yaris=38.0, helmet_karbon=38.0, helmet_hafif=38.0, helmet_enduro=38.0, helmet_retro=42.0)
+STRAP_W = dict(helmet_yaris=36.0, helmet_karbon=36.0, helmet_hafif=36.0, helmet_enduro=36.0, helmet_retro=40.0)
 STRAP_Y = dict(helmet_yaris=[(150, -4), (190, -3), (300, 10), (365, 22), (408, 24)], helmet_retro=[(150, -4), (290, 6), (408, 14)], helmet_hafif=[(150, -4), (190, -3), (300, 9), (365, 20), (408, 22)], helmet_karbon=[(150, -4), (190, -3), (300, 13), (365, 28), (408, 31)],
                helmet_enduro=[(150, -2), (190, 0), (300, 16), (365, 31), (408, 33)], helmet_pist=[(150, 3), (175, 10), (200, 16), (250, 19), (320, 12), (408, 5)])
 
@@ -232,7 +232,7 @@ def paint_goggles():
         for s2 in (1, -1):                                 # calm band: front halves in the second colour, a narrow gap and one accent bar in front of them
             if not ok(60 * s2): continue
             sl = lambda a_, b_, v0=-23, v1=23, k_=.62, s2=s2: np.array([(a_ + k_ * v0, v0), (b_ + k_ * v0, v0), (b_ + k_ * v1, v1), (a_ + k_ * v1, v1)]) * [s2, 1]; P.poly('R', sl(104, 400), 255, tf); P.poly('G', sl(94, 101), 255, tf)
-        P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges
+        P.poly('R', box(x0, x1, 15.8, 23), 255, tf); P.poly('R', box(x0, x1, -23, -15.8), 255, tf)          # bound edges
         P.mark('B', (0, 0), 9, 0, tf); P.mark('rough', (0, 0), 9, 0, tf, under=200)
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)

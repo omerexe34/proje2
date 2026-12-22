@@ -65,6 +65,19 @@ def charts(V_, T, own, limit=66.0, least=14, group=None):
     S = [e for e, l in E.items() if len(l) != 2 or lab[l[0]] != lab[l[1]]]; return lab, S
 
 
+def layout(V_, T, lab, S, size, scale, say=print):
+    """Lays the charts flat. Those that could not be solved (rings, tubes) would lie over the others: they are cut again by the way their triangles look."""
+    P = V_[T]; c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(c, axis=1) + 1e-14
+    for _ in range(3):
+        u = RB.unwrap(V_, T, S, size, pack=False); a = (u[:, 1, 0] - u[:, 0, 0]) * (u[:, 2, 1] - u[:, 0, 1]) - (u[:, 2, 0] - u[:, 0, 0]) * (u[:, 1, 1] - u[:, 0, 1]); n = lab.max() + 1; q = np.bincount(lab, np.abs(a), n) / np.maximum(np.bincount(lab, A, n), 1e-14); f = np.bincount(lab, np.maximum(-a, 0), n) / (np.bincount(lab, np.abs(a), n) + 1e-20); m = np.median(q[q > 0]); bad = (np.bincount(lab, minlength=n) > 1) & (~np.isfinite(q) | (q < .2 * m) | (q > 5 * m) | (np.minimum(f, 1 - f) > .04))
+        if not bad.any(): break
+        k = np.abs(c / A[:, None]).argmax(1); k = k * 2 + (np.take_along_axis(c, k[:, None], 1)[:, 0] > 0); _, lab = np.unique(np.where(bad[lab], lab * 6 + k, lab * 6), return_inverse=True); E = {}; say(f'{int(bad.sum())} charts cut again')
+        for t, g in enumerate(T.tolist()):
+            for x, y in ((g[0], g[1]), (g[1], g[2]), (g[2], g[0])): E.setdefault((x, y) if x < y else (y, x), []).append(t)
+        S = [e for e, l in E.items() if len(l) != 2 or lab[l[0]] != lab[l[1]]]
+    return RB.unwrap(V_, T, S, size, margin=3, scale=scale), lab
+
+
 # ---------------------------------------------------------------------------------------------------- baking
 def corner(sc, P, N, reach=.30, n=56, seed=2):
     """Share of the sky a point sees; things further away than `reach` do not count, those from above count more."""
@@ -91,7 +104,7 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
     Vl, Tl, own = np.concatenate(Vl), np.concatenate(Tl), np.concatenate(own); e = Vl[Tl]; ok = np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9; Tl, own = Tl[ok], own[ok]; Nl = vnormals(Vl, Tl); q_ = ~(np.linalg.norm(np.nan_to_num(Nl), axis=1) > .5); Nl[q_] = (0, 0, 1); say(f'{name}: {len(Tl)} triangles, {time.time() - t0:.0f} s')
     lab, S = charts(Vl, Tl, own, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
     if weight: d = d * weight(own, Vl[Tl].mean(1), fn)
-    uvc = RB.unwrap(Vl, Tl, S, size, margin=3, scale=d); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
+    uvc, lab = layout(Vl, Tl, lab, S, size, d, say); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
     at = RB.Atlas(size, Vl, Tl, Nl, uvc); bad = ~np.isfinite(at.N).all(1); at.N[bad] = fn[at.t][bad]; at.U, at.W = np.nan_to_num(at.U), np.nan_to_num(at.W); look = Look('balat'); look.lamps = None; m = type('M', (), dict(parts=parts))(); s_ = 6.0; ground = np.array([(-s_, -s_, -9), (s_, -s_, -9), (s_, s_, -9.0)]), np.array([(0, 1, 2)]); F = Fine([m], np.zeros((1, 3)), ground, look); fl = fn[at.t]
     say(f'{name}: layout done, {time.time() - t0:.0f} s'); tri, b = F.find(at.P.astype(F32), at.N.astype(F32), fl.astype(F32), own[at.t], reach=.03); X = np.einsum('ij,ijk->ik', b, F.V[F.T[tri]]).astype(F32); Nf = np.einsum('ij,ijk->ik', b, F.N[F.T[tri]]); Nf /= np.linalg.norm(Nf, axis=1, keepdims=True) + 1e-12; Nf = np.where(((Nf * at.N).sum(1) < .1)[:, None], at.N, Nf).astype(F32)
     c, h, ro = np.zeros((len(X), 3), F32), np.zeros(len(X), F32), np.full(len(X), .8, F32); po = F.own[tri]; px = np.full(len(X), at.px, F32)
@@ -151,7 +164,7 @@ def write(path, rig, P, N, uv, W, rough, T, pics, extras, material='M_Folk', dee
     """P, N in body axes. Points are 16 bits around the middle of the figure: the offset lies in the bind matrices, where a skinned mesh takes it from."""
     O = _Opt(); T, r = O.order(T, len(P)); inv = np.empty(len(P), int); inv[r] = np.arange(len(P)); deep = np.zeros(len(P)) if deep is None else deep; P, N, uv, W, rough, deep = (np.asarray(a)[inv] for a in (P, N, uv, W, rough, deep)); P, N = P @ G.T, N @ G.T
     c = np.round((P.min(0) + P.max(0)) / 2, 3); s = float(np.ceil(np.abs(P - c).max() * 100) / 100); q = np.zeros((len(P), 4), np.int16); q[:, :3] = np.round((P - c) / s * 32767); n = np.zeros((len(P), 4), np.int8); n[:, :3] = np.round(N * 127); uv = np.round(np.clip(np.column_stack([uv[:, 0], 1 - uv[:, 1]]), 0, 1) * 65535).astype(np.uint16)
-    j = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, j, 1); w[w < .012] = 0; w /= w.sum(1, keepdims=True); w8 = np.floor(w * 255 + .5).astype(int); w8[:, 0] += 255 - w8.sum(1); j = np.where(w8 > 0, j, 0); ro = np.zeros((len(P), 4), np.uint8); ro[:, 0] = np.round(np.clip(rough, 0, 1) * 255); ro[:, 1] = np.round(np.clip(deep / .03, 0, 1) * 255)      # second number: how deep it lies under other cloth, 1 = 3 cm
+    j = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, j, 1); w[w < .012] = 0; w /= w.sum(1, keepdims=True); w8 = np.floor(w * 255 + .5).astype(int); w8[:, 0] += 255 - w8.sum(1); j = np.where(w8 > 0, j, 0); ro = np.zeros((len(P), 4), np.uint8); ro[:, 0] = np.round(np.clip(rough, 0, 1) * 255); ro[:, 1] = np.round(np.clip(deep / .06, 0, 1) * 255)      # second number: how deep it lies under other cloth, 1 = 6 cm
     B, views, acc = bytearray(), [], []; fall = 0
     def view(b, count, stride, mode, target):
         nonlocal fall

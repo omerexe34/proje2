@@ -17,23 +17,23 @@ def links(Q):
 
 class Drape:
     """m: coarse template (rest pose); pattern: vertex positions that define the cut (rest lengths); axial: arc length along the limb per vertex;
-    slack_l / slack_c: extra length along / around per vertex; pin: per-vertex spring towards the template (1/s^2), inf = fixed."""
-    def __init__(self, m, pattern, axial, slack_l, slack_c, pin, grid, thick=0.002, levels=2, seed=1, noise=0.0015, target=None):
+    mix: share of the target (posed) in the rest lengths, 0 = cut for standing, 1 = cut for riding; slack_l / slack_c: extra length along / around per vertex; pin: per-vertex spring towards the template (1/s^2), inf = fixed."""
+    def __init__(self, m, pattern, axial, slack_l, slack_c, pin, grid, thick=0.002, levels=2, seed=1, noise=0.0015, target=None, mix=0.0):
         self.f = Fine(m.Q, len(m.V), levels); self.m = m; self.grid = grid; self.thick = thick; self.levels = levels; rng = np.random.default_rng(seed)
-        tgt = m.V if target is None else target; self.data = []
+        tgt = m.V if target is None else target; self.data = []; self.mix = mix; self.cut = []
         P, X, a, sl, sc, p = pattern, tgt, axial, slack_l, slack_c, np.where(np.isfinite(pin), pin, 1e9); th = np.broadcast_to(thick, len(m.V)).astype(float)
         for l in range(levels):
-            c, b = self.f.steps[l]; P, X = c @ P, c @ X; a, sl, sc, p, th = (b @ v for v in (a, sl, sc, p, th)); self.data.append((P, X, a, sl, sc, p, th))
+            c, b = self.f.steps[l]; P, X = c @ P, c @ X; a, sl, sc, p, th = (b @ v for v in (a, sl, sc, p, th)); self.data.append((P, X, a, sl, sc, p, th)); self.cut.append(X)
         nz = rng.normal(size=(len(self.data[0][0]), 3)); A = abs(self.f.steps[0][0] @ self.f.steps[0][0].T); A = sparse.diags(1 / np.asarray(A.sum(1)).ravel()) @ A
         for _ in range(6): nz = A @ nz
         self.x = self.data[0][1] + nz / nz.std() * noise; self.level = 0
 
     def setup(self, l, stretch, shear, bend, bend_curv):
-        P, X, a, sl, sc, p, th = self.data[l]; Q = self.f.Qs[l + 1]; S, D, B = links(Q)
+        P, X, a, sl, sc, p, th = self.data[l]; Q = self.f.Qs[l + 1]; S, D, B = links(Q); R, q = self.cut[l], self.mix; dist = lambda i, j: (1 - q) * np.linalg.norm(P[i] - P[j], axis=1) + (q * np.linalg.norm(R[i] - R[j], axis=1) if q else 0)
         def rest(e):
-            d = P[e[:, 0]] - P[e[:, -1]]; L = np.linalg.norm(d, axis=1); c2 = np.clip(np.abs(a[e[:, 0]] - a[e[:, -1]]) / (L + 1e-9), 0, 1) ** 2; k = lambda s: .5 * (s[e[:, 0]] + s[e[:, -1]]); return L, k(sl) * c2 + k(sc) * (1 - c2)
+            L = dist(e[:, 0], e[:, -1]); c2 = np.clip(np.abs(a[e[:, 0]] - a[e[:, -1]]) / (np.linalg.norm(P[e[:, 0]] - P[e[:, -1]], axis=1) + 1e-9), 0, 1) ** 2; k = lambda s: .5 * (s[e[:, 0]] + s[e[:, -1]]); return L, k(sl) * c2 + k(sc) * (1 - c2)
         L1, k1 = rest(S); L2, k2 = rest(D); Lb, kb = rest(B)
-        flat = np.linalg.norm(P[B[:, 0]] - P[B[:, 1]], axis=1) + np.linalg.norm(P[B[:, 1]] - P[B[:, 2]], axis=1); Lb = Lb * bend_curv + flat * (1 - bend_curv)
+        flat = dist(B[:, 0], B[:, 1]) + dist(B[:, 1], B[:, 2]); Lb = Lb * bend_curv + flat * (1 - bend_curv)
         ij = np.concatenate([S, D, B[:, [0, 2]]]); L = np.concatenate([L1 * k1, L2 * k2, Lb * kb]); al = np.concatenate([np.full(len(S), stretch), np.full(len(D), shear), np.full(len(B), 1.0)])
         alc = np.concatenate([np.full(len(S), stretch), np.full(len(D), shear), np.full(len(B), bend)])
         # colour-free Gauss-Seidel: a fixed random order avoids directional bias

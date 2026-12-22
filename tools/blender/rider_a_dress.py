@@ -51,7 +51,7 @@ def top(b, F, tp, W, Dp, Wt, bends=(STANCE_TOP,), steps=((600, 0), (600, 0), (60
     """bends: the poses the body goes through while the top hangs on it."""
     s, J, m, o = b.s, b.J, tp.m, tp.o; V0 = m.V; kind = m.key('kind'); D = None; Wf = Dp.f.B @ Wt; rest = unlbs(Dp.x, Wf, fk(J, STANCE))
     sl = arm_s(b, V0); ax = np.where(kind == 1, sl, 1.6 - V0[:, 2]); L1, L = dist(J, 'foreArmL', 'upperArmL'), tp.cuff_s; e = o['ease'] / .055
-    al = np.where(kind == 1, np.interp(sl, [0, .1, L1 - .08, L1, L1 + .10, 10], 1 + e * np.array([.01, .02, .03, .045, .06, .075])), 1 + .01 * e); ac = np.ones(len(V0))
+    al = np.where(kind == 1, np.interp(sl, [0, .1, L1 - .08, L1, L1 + .10, 10], 1 + e * np.array([.01, .02, .03, .045, .06, .075])), 1 + (.03 if o.get('race') else .01) * e); ac = np.ones(len(V0))
     if o.get('slack'): al = np.where(kind == 1, np.interp(sl, [0, .1, L1 - .12, L1 - .04, L1 + .06, L1 + .14, L - .05, 10], 1 + np.array([.01, .03, .07, .13, .13, .09, .12, .06]) * o['slack']), al)          # a long race sleeve is cut for a bent arm: the spare length gathers in folds round the elbow and above the cuff
     if o.get('cuff'): ac = np.where(kind == 1, np.interp(sl - L, [-o['cuff'] * 1.6, -o['cuff'] * .8, 0], [1, .95, .91]), 1)
     pin = np.zeros(len(V0)); pin[tp.collar] = np.inf
@@ -65,14 +65,14 @@ def top(b, F, tp, W, Dp, Wt, bends=(STANCE_TOP,), steps=((600, 0), (600, 0), (60
                 d = smin(smin(bp.torso(P) - belt, bp.arms(P), .035 * s), bp.legs(P) - .009, .085 * s); d = smin(d, bp.spinepad(P), .02) if o.get('spinepad', 1) else d
                 for a_, b_, r_ in lap: d = smin(d, capsule(P, a_, b_, r_), .05 * s)
                 n = (P0[:, 2] < zt + .03) & (d < .06); q = np.full(len(P), 1.0, F32)
-                # the trousers count only below the belt: above it their folds would only catch the hem, and they are tucked in afterwards anyway
-                if n.any(): zl = ((P0[n] - th) @ Rh)[:, 2] - b.h[2]; q[n] = ft(P0[n]) - .0030 + .06 * step(-.030 * s, .020 * s, zl)
+                # the trousers count only below the belt (a race cut hangs so close that the open upper edge, whose inside and outside are not clear, has to be lifted right out of the way): above it their folds would only catch the hem, and they are tucked in afterwards anyway
+                if n.any(): zl = ((P0[n] - th) @ Rh)[:, 2] - b.h[2]; q[n] = ft(P0[n]) - .0030 + (.15 if o.get("race") else .06) * step(-.030 * s, .020 * s, zl)
                 return smin(d, q, .008)
             X = lbs(V0, W, M); gr = grid(coll, X.min(0) - .06, X.max(0) + .06, .006)
-            if D is None: D = Drape(m, V0, ax, al, ac, pin, gr, thick=.002, levels=2, noise=.003, target=X, seed=b.r.seed + 1)
+            if D is None: D = Drape(m, V0, ax, al, ac, pin, gr, thick=.002, levels=2, noise=.003, target=X, seed=b.r.seed + 1, mix=o.get('ride', 0))
             else: D.bend(W, M_, M, X, gr)
             M_ = M; D.stance = bends[i]
-        D.run(n, l, mu=.18, **SOLVE); log('top', l, round(D.speed, 3))
+        D.run(n, l, mu=.06 if o.get('race') else .18, **{**SOLVE, 'g': (0, 0, -4) if o.get('race') else SOLVE['g']}); log('top', l, round(D.speed, 3))
     return D
 
 
@@ -91,6 +91,20 @@ def arm_folds(b, P, amp=1.0, seed=5):
         for d, w, am, e in ((-.085, .060, .012, down[0]), (.062, .066, .0125, down[1])): q += am * s * np.exp(-((x - d * s) / (w * s)) ** 2) * np.maximum(np.cos(wrap(a - e)), 0) ** 1.5
         h[o] = q - .0075 * s * np.exp(-((x + .012 * s) / (.050 * s)) ** 2) * np.clip(np.abs(wrap(a)) / .9, 0, 1) + .0115 * s * np.exp(-(x / (.026 * s)) ** 2 - (wrap(a) / .60) ** 2)                                          # the point of the elbow pushes the cloth out
     return amp * h * step(.05 * s, .13 * s, sa) * step(L1 + L2 - .036 * s, L1 + L2 - .070 * s, sa) + .0045 * s * step(L1 + L2 - .110 * s, L1 + L2 - .060 * s, sa)          # the end is wide enough to lie over the cuff of the glove
+
+
+def arm_tension(b, P, amp=1.0, seed=5):
+    """Folds of a slim race sleeve (metres above the simulated cloth): few and long. They start tight in the crook of the elbow and run diagonally up to the shoulder and down to the wrist, getting wider and flatter;
+    two short creases lie across the crook itself. No rings. Left and right arm differ."""
+    J, s = b.J, b.s; L1, L2 = dist(J, 'foreArmL', 'upperArmL'), dist(J, 'handL', 'foreArmL'); sa = arm_s(b, P); q3 = b.arm.local(fold(P)); a = np.arctan2(q3[3], -q3[2]); te = sa - L1; h = np.zeros(len(P)); wrap = lambda v: (v + np.pi) % TAU - np.pi; R = .047 * s
+    for side in (1, -1):
+        g = np.random.default_rng(seed + side); o = P[:, 1] * side > 0; x, c = te[o] / s, wrap(a[o] - np.pi); q = np.zeros(o.sum())          # c = 0: the crook
+        for x0, c0, x1, c1, am in ((-.012, -.30, -.185, -1.75, .0036), (-.018, .25, -.200, 1.55, .0040), (-.040, .75, -.150, 2.55, .0026), (.014, .30, .150, 1.70, .0036), (.010, -.25, .165, -1.35, .0032), (.036, -.80, .120, -2.30, .0024)):
+            x0, x1, c0, c1 = x0 + g.normal() * .004, x1 + g.normal() * .012, c0 + g.normal() * .08, c1 + g.normal() * .16; d = np.array([(x1 - x0) * s, (c1 - c0) * R]); L = np.hypot(*d); d /= L; u, v = (x - x0) * s, wrap(c - c0) * R; t = (u * d[0] + v * d[1]) / L; y = u * d[1] - v * d[0] + .010 * s * np.sin(np.clip(t, 0, 1) * np.pi) * side * np.sign(x1 - x0)
+            w = (.0052 + .0085 * np.clip(t, 0, 1)) * s; e = np.where(y > 0, y / w, y / (1.7 * w)); q += am * s * (np.exp(-e * e) - .30 * np.exp(-((np.abs(e) - 1.9) / .7) ** 2)) * step(-.10, .10, t) * step(1.05, .45, t)
+        for d_, am in ((-.007, .0030), (.010, .0026)): q += am * s * np.exp(-((x - d_ - .010 * c * c * np.sign(d_)) / .0050) ** 2) * step(1.15, .35, np.abs(c))
+        h[o] = q
+    return amp * h * step(.03 * s, .09 * s, sa) * step(L1 + L2 - .034 * s, L1 + L2 - .060 * s, sa)
 
 
 def nrm_rows(v): return v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12)

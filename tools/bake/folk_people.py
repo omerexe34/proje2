@@ -113,7 +113,7 @@ def slipper_solid(P):
     P2 = np.stack([x, y, z], 1).astype(F32); f = foot_shape(np.stack([P[:, 0], P[:, 1], z - LIFT + .001], 1).astype(F32)); sh = np.abs(f - .0062) - .0036; c0, c1 = .062 + .10 * np.maximum(0, z - .02) * 1.0, .158 - .10 * np.maximum(0, z - .02); sh = smax(sh, np.maximum(c0 - x, x - c1), .005); sh = smax(sh, .012 - z, .003); sh = sh - .0014 * (np.cos((x - .11) * 2 * math.pi / .019) > .2) * step(.052, .060, z); return smin(d, sh, .006), P2
 
 
-def slipper_colour(a='#2368b4', b='#1a3f7c', bed='#5f97cf'):
+def slipper_colour(a='#e4641e', b='#8f3410', bed='#f3b27a'):
     A, B, Cc = lin(a), lin(b), lin(bed)
     def f(Q, X, N):
         P = AR(Q); x, y, z = P[:, 0], P[:, 1], P[:, 2]; g = fbm(P, 70, 2, .5, 2); up = N[:, 2] if N.shape[1] == 3 else 0 * x; c = np.tile(A, (len(P), 1)); top = LIFT + .010 * step(.06, -.05, x); side = z < top - .006; c = np.where(side[:, None], B, c); inner = (np.abs(z - top) < .012) & (np.abs(y) < .040); dots = (np.hypot(((x + .5) % .0095) - .00475, ((y + .5) % .0095) - .00475) < .0028); strap = foot_shape(np.stack([x, y, z - LIFT + .001], 1).astype(F32)) > .0005
@@ -154,7 +154,7 @@ class Figure3(Person):
         for p in s.parts[n:]:
             p.floor = floor
             if front:                                                                      # under an open cardigan only the strip that shows: the rest cannot come through
-                m = (p.V[:, 0] > .015) & (np.abs(p.V[:, 1]) < front * s.k); T = p.T[m[p.T].all(1)]; u, j = np.unique(T, return_inverse=True); c = lambda a: np.asarray(a)[u] if a is not None and np.ndim(a) and len(a) == len(m) else a; p.V, p.T, p.W, p.keep = c(p.V), j.reshape(-1, 3), c(p.W), c(p.keep); p.Q = {q: c(a) for q, a in p.Q.items()} if isinstance(p.Q, dict) else c(p.Q)
+                m = (p.V[:, 0] > .015) & (np.abs(p.V[:, 1]) < front * s.k * (1 + .5 * step(s.hz + .33 * s.k, s.hz + .42 * s.k, p.V[:, 2]))); T = p.T[m[p.T].all(1)]; u, j = np.unique(T, return_inverse=True); c = lambda a: np.asarray(a)[u] if a is not None and np.ndim(a) and len(a) == len(m) else a; p.V, p.T, p.W, p.keep = c(p.V), j.reshape(-1, 3), c(p.W), c(p.keep); p.Q = {q: c(a) for q, a in p.Q.items()} if isinstance(p.Q, dict) else c(p.Q)
 
     def bones(s):
         J, r = s.J, Rig(); par = dict(K.PARENT); order = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] + [n + S for S in 'LR' for n in ('clav', 'upperArm', 'foreArm', 'hand')] + [n + S for S in 'LR' for n in ('thigh', 'shin', 'foot', 'toe')]
@@ -175,6 +175,7 @@ class Figure3(Person):
     def under(s, name, p):
         """Metres that a cloth under another one is pushed away from the lens (depth only): folds that rub through stay hidden."""
         if name == 'trousers': return .024 * step(s.HEM - .025, s.HEM + .012, (p.Q['P'][:, 2] - s.hz) / s.k)
+        if name == 'leg': return .060 * step(.105, .130, p.Q[:, 2])
         if name == 'top' and s.INNER(): return .012 * (1 - p.Q['on']) * step(s.hz + .47 * s.k, s.hz + .42 * s.k, p.Q['P'][:, 2])
         return None
 
@@ -245,7 +246,7 @@ class Figure3(Person):
         for S, m in (('L', 1), ('R', -1)):
             R = s.fig.G['foot' + S]; k = s.k; o = s.J['foot' + S] - R @ V(0, 0, s.fig.ank); loc = lambda P: AR(((P - o) @ R) / k * [1, m, 1]); M = lambda A: (A * [k, m * k, k]) @ R.T + o; an, kn = s.J['foot' + S], s.J['shin' + S]; low = -up
             def leg(P): X = M(P); d_ = foot_shape(P, low); l = s.fl.leg(X, S) / k + .004; return smin(np.where(P[:, 2] < .05, 1, l), d_, .03)
-            A, T = mesh(leg, V(-.13, -.10, low - .01), V(.24, .10, .34), .0046); u = nrm(kn - an); A, T = C.clip(A, T, lambda P: plane(P, AR(loc((an + u * .235 * k)[None]))[0], AR(((u @ R) * [1, m, 1]).astype(F32)))); A, T = K.components(A, T); B = M(A); W_ = s.rig.zero(len(B)); i = s.rig.ix; f = step(.150, .070, A[:, 2] - low + .10 * np.minimum(A[:, 0], 0)); toe = step(.085, .135, A[:, 0]) * f * .9; W_[:, i['foot' + S]] = f - toe; W_[:, i['toe' + S]] = toe; W_[:, i['shin' + S]] = 1 - f
+            A, T = mesh(leg, V(-.13, -.10, low - .01), V(.24, .10, .34), .0046); u = nrm(kn - an); A, T = C.clip(A, T, lambda P: plane(P, AR(loc((an + u * .155 * k)[None]))[0], AR(((u @ R) * [1, m, 1]).astype(F32)))); A, T = K.components(A, T); B = M(A); W_ = s.rig.zero(len(B)); i = s.rig.ix; f = step(.150, .070, A[:, 2] - low + .10 * np.minimum(A[:, 0], 0)); toe = step(.085, .135, A[:, 0]) * f * .9; W_[:, i['foot' + S]] = f - toe; W_[:, i['toe' + S]] = toe; W_[:, i['shin' + S]] = 1 - f
             s.add('leg', B, T if m > 0 else T[:, ::-1], A - [0, 0, low], sock, t.get('leg', 210), dens=.8, W=W_).whole = True; f2 = lambda P: slipper_solid(P)[0]
             if up: A, T = mesh(f2, V(-.10, -.07, -.012), V(.24, .07, .10), .0036); B = M(A - [0, 0, up]); s.add('slipper', B, T if m > 0 else T[:, ::-1], A, slipper_colour(*d.get('slipper', ())), t.get('slipper', 250), dens=.9, W=s.rig.one(len(B), 'slip' + S))
 
@@ -322,7 +323,7 @@ class Aunt(Head):
     def rim(h, P): return (np.abs(P[:, 1] / .0700) ** 2.3 + np.abs((P[:, 2] - .1010) / .0905) ** 2.3) ** (1 / 2.3) * .07 - .07
     def hatf(h, P):
         z, x, y = P[:, 2], P[:, 0], np.abs(P[:, 1]); az = np.arctan2(P[:, 1], x); sk = h.skull(P); fc = smin(smin(sk, ellipsoid(P, (.004, 0, .112), (.094, .091, .118)), .02), capsule(P, (.045, 0, .034), (.066, 0, .020), .040, .028), .03)
-        neck = Sweep([(.000, 0, .06), (-.010, 0, .00), (-.022, 0, -.055), (-.036, 0, -.105), (-.052, 0, -.190)], V(1, 0, 0), [(.070, .078, .076, .076, 2.1), (.074, .080, .088, .088, 2.1), (.080, .086, .122, .122, 2.2), (.080, .094, .140, .140, 2.2), (.070, .090, .110, .110, 2.0)], 30)(P)
+        neck = Sweep([(.000, 0, .06), (-.010, 0, .00), (-.022, 0, -.055), (-.036, 0, -.105), (-.052, 0, -.190)], V(1, 0, 0), [(.070, .078, .076, .076, 2.1), (.074, .084, .088, .088, 2.1), (.080, .104, .122, .122, 2.2), (.080, .122, .140, .140, 2.2), (.070, .126, .110, .110, 2.0)], 30)(P)
         fold = np.sin(np.arctan2(z - .02, y + .02) * 16) * step(.12, .02, z) * .0022 + np.sin(az * 7 + 1.2 * np.sin(z * 24 + 1)) * .0050 * step(.03, -.06, z) + (fbm(np.asarray(P, F32), 22, 2, .5, 7) - .5) * .007; d = smin(fc - .0095 - .005 * step(.15, .22, z) * step(.08, -.04, x), neck, .030) + fold
         low = np.interp(x, [-.13, -.04, .02, .060], [-.225, -.150, -.070, -.022]) + .55 * y * step(.0, -.05, x); d = smax(d, low - z, .006); d = smax(d, -np.maximum(h.rim(P), .020 - x), .006)                 # behind it falls to a point, in front it ends at the knot
         kn = ellipsoid(P, (.092, .002, -.016), (.023, .027, .020)); f = .004 * np.sin(P[:, 1] * 260 + z * 40); t1 = Sweep([(.094, .008, -.020), (.112, .028, -.050), (.114, .046, -.092), (.108, .058, -.128)], V(1, 0, 0), [(.012, .010, .014, .014, 2), (.008, .008, .026, .026, 2), (.006, .006, .031, .031, 2), (.003, .003, .006, .006, 2)], 20)(P) - f * .5; t2 = Sweep([(.094, -.004, -.020), (.112, -.022, -.046), (.113, -.038, -.080), (.108, -.050, -.108)], V(1, 0, 0), [(.012, .010, .014, .014, 2), (.008, .008, .024, .024, 2), (.006, .006, .028, .028, 2), (.003, .003, .006, .006, 2)], 20)(P) + f * .5; return np.minimum(d, smin(kn, np.minimum(t1, t2), .007))

@@ -25,7 +25,7 @@ class Shoe:
     def __init__(self):
         st = np.array([(.0265, 0, .050, .055, .024, .0265, .0255, 2.25), (.033, 0, .048, .059, .022, .0315, .0295, 2.25), (.042, 0, .046, .060, .022, .0335, .0315, 2.3), (.070, .001, .046, .062, .022, .0345, .0320, 2.3), (.100, .002, .044, .068, .022, .0350, .0325, 2.25),
                        (.130, .003, .042, .066, .022, .0380, .0340, 2.2), (.160, .003, .040, .055, .020, .0430, .0390, 2.2), (.190, .002, .038, .0445, .018, .0470, .0445, 2.25), (.220, .001, .037, .0370, .018, .0480, .0465, 2.35), (.238, -.001, .038, .0350, .017, .0465, .0448, 2.4)])
-        self.toe = (V(.232, -.0015, .0385), V(.0600, .0468, .0365))
+        self.toe = (V(.232, -.0015, .0385), V(.0600, .0468, .0340))
         self.vamp = Sweep(st[:, :3], V(0, 0, 1), st[:, [3, 4, 6, 5, 7]], 60)                                # up, down, side axis = T x U = -y, so (inner, outer)
         sh = np.array([(.0455, .000, .026, .0425, .044, .0285, .0275, 2.2), (.050, .000, .058, .046, .044, .031, .030, 2.2), (.056, .000, .085, .044, .044, .0325, .0315, 2.15), (.061, .000, .105, .0425, .0425, .0330, .0320, 2.1), (.066, 0, .128, .043, .041, .0335, .0325, 2.1), (.071, 0, .160, .043, .041, .034, .033, 2.1)])
         self.shaft = Sweep(sh[:, :3], V(1, 0, 0), sh[:, [3, 4, 5, 6, 7]], 40)
@@ -43,14 +43,11 @@ class Shoe:
         """Outside of the upper with collar padding, toe cap, heel counter, eyestays and side support."""
         x, y, z = P.T; d = self.last(P); top = self.topline(x) - z; ay = np.abs(y)
         col = bump(top, .009, .0075) * step(.108, .092, x) * .0032; h = col                                                          # padded collar
-        toe = x - (.232 + 5.5 * y * y); h = h + .0010 * step(-.0009, .0009, toe) * step(.085, .070, z)                                 # toe cap
-        bp = self.bumper(P); h = h + .0016 * step(.0007, -.0007, bp) + .0011 * step(-.0016, -.0026, bp) * step(-.35, .35, np.sin(np.arctan2(y, x - .205) * 2 * math.pi / .105))   # rubber bumper with ribs
-        an = self.ankle(x, z); h = h + step(.008, .014, ay) * (.0015 * step(.0008, -.0008, an) - .0010 * step(-.0032, -.0040, an) * step(-.0062, -.0054, an))                                 # moulded ankle guard
-        heel = (.050 - x) + .35 * (z - .05); h = h + .0013 * step(-.0009, .0009, heel) * step(.092, .086, z)                             # heel counter
+        ov = self.overlay(P); h = h + .0013 * step(.0007, -.0007, ov) - .0009 * bump(ov, -.0062, .0011) * step(.045, .085, np.abs(x - .125)) + .0007 * step(-.0125, -.0140, ov) * step(.236, .240, x)      # moulded guard: one line round the whole shoe, high at toe and heel, a groove below its edge
+        tab = np.maximum(np.maximum(ay - .0085, .092 - z), x - .030); h = h + .0012 * step(.0006, -.0006, tab)                          # loop at the heel
         lace = self.lace_zone(P); h = h + .0016 * step(-.0009, .0009, lace - .0165) * step(.0290, .0272, lace) * step(.222, .214, x) * step(.060, .066, z)   # eyestay
         tong = np.minimum(.0165 - lace, .5); h = h - .0016 * step(-.001, .002, tong) * step(.222, .212, x) * step(.055, .062, z)
         r = self.eyelets(P); h = h + .0011 * step(.0044, .0034, r) - .0034 * step(.0024, .0014, r)                                      # metal rings and their holes
-        pan = poly2(x, z, chaikin(np.array([(.090, .034), (.128, .062), (.160, .078), (.176, .074), (.150, .056), (.140, .034)]), 2)); h = h + .0012 * step(.0008, -.0008, pan) * step(.012, .02, ay)      # side support
         return d - h
 
     A, B, HL = V(.128, .002, .112), V(.101, .002, .146), .026                                                                     # tongue: its line on the instep and half its length; the cuff of the trousers covers the end
@@ -66,11 +63,9 @@ class Shoe:
     def row(self, k):
         t = k / 5; return (.207 - .085 * t, .0755 + .046 * t ** 1.05)
 
-    def bumper(self, P):
-        """Rubber round the toe: distance (negative inside)."""
-        x, y, z = P.T; return np.maximum(z - (.0585 - 5.0 * y * y), (.236 + 3.0 * y * y) - x) * .8
-
-    def ankle(self, x, z): return poly2(x, z, chaikin(np.array([(.034, .066), (.076, .060), (.094, .076), (.090, .094), (.062, .092), (.040, .096)]), 2))
+    def overlay(self, P):
+        """The guard round the foot: distance below its upper edge (negative inside)."""
+        x, y, z = P.T; e = np.interp(x, [0, .022, .046, .072, .110, .160, .200, .228, .250, .272, .300], [.0870, .0840, .0660, .0490, .0430, .0425, .0470, .0550, .0640, .0740, .0800]).astype(F32); return (z - e - .004 * np.sign(y) * step(.01, .03, np.abs(y)) * step(.21, .16, x) * step(.06, .10, x)) * .86
 
     ROWS = 6
     def eyelets(self, P):
@@ -95,11 +90,8 @@ class Shoe:
         ribbon(self.U[0] + 0 * s, s * e, .0066, dive(s, 0 * s))
         for k in range(5):
             for g in (1, -1): over = .0017 * step(.62, .10, np.abs(s)) * (g == (1 if k % 2 else -1)); ribbon(self.U[k] + (self.U[k + 1] - self.U[k]) * (s + 1) / 2, g * s * e, .0066, dive(s, over))
-        u5 = self.U[5]; a = np.linspace(0, 1, 11)
-        for g in (1, -1):
-            th = a * 2 * math.pi; r = .0325 * np.sin(th / 2); wd = np.sin(th) * .0088; ribbon(u5 - .0010 - r * .42 + wd * .9, g * (.0025 + r * .90 + wd * .38), .0050, .0022 + .0018 * np.sin(a * math.pi))                                  # loops lie to both sides
-            b_ = np.linspace(0, 1, 5); ribbon(u5 - .002 - .034 * b_, g * (.003 + .0135 * b_ ** .8), .0050, .0020 + .0012 * np.sin(b_ * math.pi))                                                                   # the two ends point to the toe
-        ribbon(u5 + np.linspace(.0062, -.0062, 4), np.zeros(4), .0098, [.0012, .0030, .0030, .0012], .0026)                                                                                              # knot
+        c = np.linspace(-1, 1, 13); um = (self.U[3] + self.U[4]) / 2 + .002
+        for du in (-.0072, .0072): ribbon(um + du + .003 * c, c * .0405, .0150, .0046 - .0040 * step(.55, .98, np.abs(c)), .0016)                                                                     # a flat strap over the laces, in two halves so that it follows the instep
         return P.out()
 
     def low(self, P):
@@ -108,8 +100,8 @@ class Shoe:
 
     def sole(self, P, detail=True):
         x, y, z = P.T; o = poly2(x, y, self.SOLE); b, t = self.bottom(x), self.foxing(x); m = (b + t) / 2; hh = (t - b) / 2; u = (z - m) / hh
-        o = o - .0022 * (1 - np.clip(u, -1, 1) ** 2) + .0010 * step(-.25, -.45, u) * step(-.75, -.55, u)                                   # bulging side wall with a recessed line
-        o = o + .0009 * step(-.15, .15, np.sin((x + 1.15 * np.abs(y)) * 2 * math.pi / .0062)) * step(.05, .18, u) * step(.80, .66, u) if detail else o             # ribbed band above the line
+        o = o - .0016 * (1 - np.clip(u, -1, 1) ** 2) + .0011 * step(.16, .06, np.abs(u - .22))                                       # side wall with one recessed line above the middle
+        if detail: a = np.arctan2(y, x - .15); q = (x + .10 * np.abs(y) + .30 * z) / .0150; f = np.abs(q - np.round(q)); o = o + .0013 * step(.16, .10, f) * step(.02, -.10, u) + .0006 * step(-.02, -.10, u)          # chunky blocks below it
         d = extrude(o, z - m, hh, .0028); lug = np.minimum(self.tread(x, y), -(poly2(x, y, self.SOLE) + .0075)); d = np.maximum(d, -np.maximum(z - (b + .0034), -lug)) if detail else d                       # tread
         return d
 

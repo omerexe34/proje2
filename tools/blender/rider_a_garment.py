@@ -27,6 +27,7 @@ class Top:
     # -- the loosened shell -------------------------------------------------------------------------------------------
     def tube(self):
         """The hanging part of the garment: cross-sections of the cut, before the cloth finds its own shape."""
+        if self.o.get('race'): return self.tube_race(self.o['race'])
         b = self.b; s = b.s; r = b.r; e = self.ease / .055; T = b.torso_table; k = lambda z, c: float(np.interp(z, T[:, 0], T[:, c])) / s
         rows = []
         for z, f, bk, w in ((-.16, .042, .070, .045), (-.08, .042, .070, .045), (0, .037, .064, .040), (.06, .027, .053, .035), (.12, .019, .039, .031), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
@@ -39,13 +40,21 @@ class Top:
                 o = np.repeat([[q[0], 0, max(q[2], b.h[2] - .03 * s)]], 3, 0); d = np.linalg.norm(ray_hit(lambda P: b.torso(fold(P)), o, np.array([[1., 0, 0], [-1, 0, 0], [0, 1, 0]]), .45) - o, axis=1); u = np.array([(.034, .046, .034)]) * s * e; q[3:7] = np.maximum(q[3:7], (d + u)[0][[0, 1, 2, 2]] * [1, 1, 1.04, 1.04])
         return Sweep(rows[:, :3], V(1, 0, 0), rows[:, 3:], 50)
 
+    def tube_race(self, k):
+        """Race cut: measured on the body. Falls straight from the shoulder blades over the small of the back and lies on the seat, instead of standing off below the waist. k: how loose (1 = race, 1.4 = street)."""
+        b = self.b; s = b.s; f = lambda P: smin(b.torso(fold(P)), b.legs(fold(P)), .035 * s); rows = []; hz = b.h[2]; T = b.torso_table; far = V(1., 0, 0), V(-1., 0, 0), V(0, 1., 0)
+        def body(z): x = float(np.interp(max(z, -.04), T[:, 0], T[:, 1])) * s; o = np.repeat([[x, 0, hz + max(z, -.04) * s]], 3, 0); return x, np.linalg.norm(ray_hit(f, o, np.array(far)) - o, axis=1)
+        for z, fr, bk, sd in ((-.20, .030, -.006, .010), (-.15, .030, .008, .015), (-.10, .028, .018, .019), (-.05, .026, .025, .021), (.0, .025, .028, .022), (.05, .024, .035, .026), (.10, .023, .042, .032), (.15, .021, .043, .035), (.20, .020, .036, .030), (.26, .018, .027, .020), (.33, .015, .021, .014), (.39, .014, .018, .011), (.44, .012, .016, .012), (.50, .010, .012, .012)):
+            x, d = body(z); q = d + np.array([fr, bk, sd]) * s * k; rows.append((x, 0, hz + z * s, q[0], q[1], q[2], q[2], 2.35))
+        return Sweep(np.array(rows)[:, :3], V(1, 0, 0), np.array(rows)[:, 3:], 50)
+
     def shell_torso(self, P):
         P = fold(P); s = self.b.s; w = step(.40, .48, (P[:, 2] - self.b.h[2]) / s).astype(F32); return self._tube(P) * (1 - w) + (self.b.torso(P) - .007 * s) * w
 
     def shell(self, P):
         b = self.b; s = b.s; P = fold(P); z = (P[:, 2] - b.h[2]) / s; e = self.ease / 0.055
         d, t, _, _ = b.arm.local(P); t = t / b.arm.len                                  # 0 shoulder … 1 wrist (the table runs a little past both)
-        ea = np.interp(t, [0, .10, .30, .50, .72, .90, 1.0], np.array([.007, .012, .0145, .0135, .0115, .007, .0045]) * e).astype(F32)
+        ea = np.interp(t, [0, .10, .30, .50, .72, .90, 1.0], np.array([.007, .012, .0145, .0135, .0115, .007, .0045]) * e if not self.o.get('race') else np.array(self.o.get('arm', [.006, .009, .0095, .0095, .0085, .0055, .0040])) * self.o['race']).astype(F32)
         a = smin(d, b.shoulder(P), .04 * s) - ea * s; w = step(.40, .48, z).astype(F32)
         return smin(self._tube(P) * (1 - w) + (b.torso(P) - .007 * s) * w, a, .055 * s)
 
@@ -124,6 +133,7 @@ class Trousers:
         et = np.interp(z, [-.12, -.05, .05, .12], np.array([.013, .012, .009, .008]) * e).astype(F32)
         d, t, _, _ = b.leg.local(P); t = t / b.leg.len
         el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .013, .012, .010, .011, .012, .012, .010]) * e).astype(F32)
+        if self.o['kind'] == 'race_pants': el = np.interp(t, [0, .15, .35, .48, .60, .75, .92, 1.0], np.array([.011, .012, .0105, .009, .0095, .0085, .0068, .0055]) * e).astype(F32)               # tapered, close at the calf
         if self.o.get('kneepad'): d = smin(d, b.kneepad(P, self.o['kneepad']) + .004, .03 * s)
         return smin(b.torso(P) - et * s, d - el * s, .045 * s)
 

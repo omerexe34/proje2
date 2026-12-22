@@ -31,7 +31,7 @@ def finish(S, I, b, f, tol=1.6, lift=5.0, **k):
 
 def emblem(I, S, side, c, size, h0, h):
     """The only mark, a stepped bolt, as a raised part of its own."""
-    p = I.part('torso', side, rigid=1.0); p.baked = True; plate(p, thin(ccw(round_poly(MARK * size + np.asarray(c, float), .5)), 60, 60), h, h0, .7, size=0, raw=True, uv=lambda q: np.tile([1 - 7 / S.W, 7 / S.H], (len(q), 1)))
+    p = I.part('torso', side, rigid=0.0); p.baked = True; plate(p, thin(ccw(round_poly(MARK * size + np.asarray(c, float), .5)), 60, 60), h, h0, .7, size=0, raw=True, uv=lambda q: np.tile([1 - 7 / S.W, 7 / S.H], (len(q), 1)))
 
 
 def badge_(s, P):
@@ -125,7 +125,7 @@ def hafif():
     soft(f, [(94, 480, 10), (136, 477, 12), (149, 438, 16), (146, 392, 30), (150, 340, 14), (112, 318, 12), (101, 328, 10), (100, 350, 14), (72, 424, 12)]); soft(f, [(98, 304, 10), (150, 326, 14), (149, 298, 16), (132, 262, 16), (102, 242, 14), (78, 238, 10), (74, 246, 10)])
     cen = half([(0, 418, 8), (42, 418, 12), (55, 409, 10), (89, 336, 12), (87, 319, 12), (62, 242, 14), (50, 230, 10), (0, 226, 8)]); inn = half([(0, 406, 8), (35, 406, 9), (43, 400, 8), (74, 333, 9), (73, 321, 9), (50, 252, 10), (42, 244, 8), (0, 242, 8)]); f.frame(cen, inn, 8.6, 15.5, bow(8.6, 3.4, 74), 2.8, **NET)
     badge = half([(0, 372, 4), (15, 366, 5), (19, 346, 5), (15, 324, 5), (0, 317, 4)]); f.grid(inn, *MESHF, 3.4, [badge], None, .30, 2, fade=16, small=.30, real=2); badge_(f, badge)
-    shoulder_strap(b, BS, 36, False); shoulder_strap(f, FS, 36, False); finish(S, I, b, f); side_straps(I, 292, 292, 134, 132, 25, (12, 11, 11, 10, 11, 11, 12), 14, True); emblem(I, S, 'front', (0, 345), 15, 10, 13.8); emblem(I, S, 'back', (0, 427), 14, 10, 13.2); return S, I
+    shoulder_strap(b, BS, 36, False); shoulder_strap(f, FS, 36, False); finish(S, I, b, f); side_straps(I, 292, 292, 134, 132, 25, (12, 11, 11, 10, 11, 11, 12), 14, True); emblem(I, S, 'front', (0, 345), 15, 13.6, 18.4); emblem(I, S, 'back', (0, 427), 14, 11.5, 15.8); return S, I
 
 
 # ---------------------------------------------------------------------------------------------------------------------- zirh

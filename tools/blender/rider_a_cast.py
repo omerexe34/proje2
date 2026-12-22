@@ -11,14 +11,14 @@ from rider_a_sdf import *
 CAST = dict(
     kaan=Rider(),
     defne=Rider(name='defne', seed=21, height=1.70, shoulder=.90, hip=1.06, chest=.90, waist=.84, muscle=.90, bust=.85, glute=1.07, limb=.89, hand=.92, foot=.93, relief=1.5, number='34',
-                top=dict(kind='wind_jersey', sleeve=.46, ease=.062, hem=.070, collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='shorts', leg=.455, ease=.095, cuff=0, rows=(8, 21)),
+                top=dict(kind='wind_jersey', sleeve=.46, race=1.2, ride=.8, ease=.062, hem=(.072, .078, .132), collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='race_pants', leg=1.0, ease=.045, cuff=.034, gap=.044, rows=(8, 34)),
                 helmet='hafif', goggles='hafif', pads=True, braid=.42, arms='base', hair=(62, 38, 26)),
     baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.06, waist=1.05, muscle=1.22, fat=.45, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
                 top=dict(kind='flannel', sleeve=.60, folds=1.15, crisp=.12, inside=.022, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),
                 bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.060, rows=(8, 37), kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
                 helmet='enduro', goggles='retro', arms='skin', face='beard', skin=(205, 154, 124), hair=(60, 36, 22)),
     deniz=Rider(name='deniz', seed=45, height=1.66, shoulder=.91, hip=.92, chest=.88, waist=.88, muscle=.62, glute=.94, limb=.83, hand=.94, foot=1.0, relief=1.5, number='16',
-                top=dict(kind='tee', sleeve=.44, ease=.074, hem=(.066, .040, .098), flare=.45, collar=.016, cuff=0, srows=16, spinepad=0), bottom=dict(kind='jeans', leg=1.0, lossy=True, ease=.034, cuff=.022, gap=.050),
+                top=dict(kind='park', sleeve=.44, race=1.5, ride=.8, ease=.074, hem=(.078, .082, .140), collar=.016, cuff=0, srows=16, spinepad=0), bottom=dict(kind='race_pants', leg=1.0, ease=.058, cuff=.034, gap=.046, rows=(8, 41)),
                 helmet='pist', goggles='kalkan', arms='skin', face='gaiter', skin=(188, 134, 100), hair=(40, 28, 22)),
 )
 srgb = lambda *c: np.array(c, float) / 255
@@ -160,15 +160,15 @@ def body(G, size=1024):
     def arm_wt(P): W = np.zeros((len(P), len(B0))); W[:, BI['chest']] = 1; _, a, _, _ = b.arm.local(np.array(P, F32)); return fine(arm_w(P, J, W, a - .10 * L1, np.ones(len(P))))
     add(Piece('arm', arm_f, V=X, T=T, N=vnormals(X, T), seams=sm, reach=.004, box=(X.min(0) - .02, X.max(0) + .02), h=.004, cull=False), arm_c, arm_wt, True)
     # -- socks, and the calf above Defne's -------------------------------------------------------------------------------------------------
-    tall = r.pads; Y, T2, Ny, sh, row = G.sock_mesh(J, F, b, *( (14, (.088, .100, .114, .130, .146, .165, .195, .235, .275, .315, .355, .385)) if tall else () )); n2 = 14; zt = .290
+    tall = r.pads and r.bottom['leg'] < .9; Y, T2, Ny, sh, row = G.sock_mesh(J, F, b, *( (14, (.088, .100, .114, .130, .146, .165, .195, .235, .275, .315, .355, .385)) if tall else () )); n2 = 14; zt = .290
     def sock_c(P, N, g):
-        z = P[:, 2]; ink, wh = srgb(30, 34, 38), srgb(226, 226, 220); k = np.maximum(band(z, .245, .256), band(z, .264, .275)) if tall else np.maximum(band(z, .128, .137), band(z, .146, .155)); a, c0 = (wh, srgb(28, 82, 78)) if tall else (ink, wh); c = c0 * (1 - k[:, None]) + a * k[:, None]
+        z = P[:, 2]; ink, wh = srgb(30, 34, 38), srgb(226, 226, 220); k = np.maximum(band(z, .245, .256), band(z, .264, .275)) if tall else np.maximum(band(z, .128, .137), band(z, .146, .155)); a, c0 = (wh, srgb(28, 82, 78)) if tall else (ink, wh) if r.name != 'defne' else (srgb(196, 198, 196), ink); c = c0 * (1 - k[:, None]) + a * k[:, None]
         if tall: sk = step(zt - .0008, zt + .0008, z)[:, None]; c = c * (1 - sk) + skin_colour(r, P, .1) * sk; h = np.where(z < zt, .0004 * np.sin(np.arctan2(P[:, 1] - J['footL'][1], P[:, 0]) * 60) + .0012 * step(zt + .001, zt - .001, z), 0); return c, h, np.where(z < zt, .93, .58)
         return c, .0004 * np.sin(np.arctan2(P[:, 1] - J['footL'][1], P[:, 0] - J['footL'][0]) * 34), .93
     def sock_w(P, a=sh): W = np.zeros((len(P), nb)); W[:, ALL.index('footL')] = 1 - a; W[:, ALL.index('shinL')] = a; return W
     add(Piece('sock', V=Y, T=T2, N=Ny, seams=[(i * n2, (i + 1) * n2) for i in range(len(Y) // n2 - 1)], cull=False), sock_c, sock_w, True)
     # -- soles -----------------------------------------------------------------------------------------------------------------------------------
-    S = Shoe(); from rider_a_shoe import BALL; k = s * r.foot; f = G.shoe_place(J, 'L', k); o = f(np.zeros((1, 3)))[0]; so = S.meshes()[2]; inv = lambda P: ((P - o) / k).astype(F32); X = f(so['V']); gum = dict(defne=srgb(232, 228, 216), baran=srgb(214, 196, 164), deniz=srgb(196, 132, 74)).get(r.name)
+    S = Shoe(); from rider_a_shoe import BALL; k = s * r.foot; f = G.shoe_place(J, 'L', k); o = f(np.zeros((1, 3)))[0]; so = S.meshes()[2]; inv = lambda P: ((P - o) / k).astype(F32); X = f(so['V']); gum = dict(defne=srgb(66, 69, 74), baran=srgb(58, 51, 45), deniz=srgb(46, 48, 52)).get(r.name)
     def sole_c(P, N, g): return tone(gum, .05 * noise(P, 60, 2) - .10 * (P[:, 2] < .006)), 0 * P[:, 0], .85
     def sole_w(P): W = np.zeros((len(P), nb)); t = step(BALL - .004, BALL + .040, inv(P)[:, 0]); W[:, ALL.index('footL')] = 1 - t; W[:, ALL.index('toeL')] = t; return W
     add(Piece('sole', lambda P: S.sole(inv(P)) * k, (X.min(0) - .004, X.max(0) + .004), .0035, V=X, T=so['T'], N=so['N'], uvc=so['uvc'] * k, reach=.005, dens=.8, cull=False), sole_c, sole_w, True)
@@ -240,15 +240,20 @@ def braid_part(r, J, b, add, Piece, ALL, nb):
 
 
 # ---- knee guards -----------------------------------------------------------------------------------------------------------------------------------
+def pad_zone(b, J, P):
+    """How far inside the two ends of the knee guard's sleeve a point of the leg lies (metres along the leg)."""
+    L = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; a = b.leg.local(L.astype(F32))[1] - .98 * np.linalg.norm(J['shinL'] - J['thighL']); return np.where(P[:, 2] < J['hips'][2] - .20 * b.s, np.minimum(a + .118 * b.s, .150 * b.s - a), -1.)
+
+
 def pads(G, size=1024):
     """Elastic sleeve with a hard cup and a shin plate, as a mesh and material of its own (PAINT_Pads)."""
     from rider_a_skin import BI, BONES as B0, leg_w; from rider_a_gear import Gear, Piece; from rider_a_art import Layers, cov, bolt, band as bd; from rider_a_kit import shape; from rider_a_native import poly; from rider_a_mesh import top4
     J, E, F, b = G.base(); s = b.s; tr = G.get('cut')[0]; kn, hp, an = J['shinL'], J['thighL'], J['footL']; f_ = b.leg_front; t_ = nrm(kn - hp); up = nrm(nrm(hp - kn) - nrm(an - kn)); up = nrm(up - f_ * (up @ f_)); si = np.cross(f_, up); sk = np.linalg.norm(kn - hp) - .02 * np.linalg.norm(kn - hp); leg = lambda P: b.leg(np.array(P, F32)); ys = lambda P: ((P - kn) @ si / s, (P - kn) @ up / s, (P - kn) @ f_)
     soft = lambda P: b.kneepad(np.array(P, F32), .9)
-    def sleeve(P): d = smin(leg(P) - .0028, soft(P), .02); a = b.leg.local(np.array(P, F32))[1] - sk; back = step(.03, -.02, ys(P)[2]); return d - .0012 * back * np.exp(-(a / .05) ** 2) * np.sin(a * 420)
+    def sleeve(P): d = smin(leg(P) - .0066, soft(P), .02); a = b.leg.local(np.array(P, F32))[1] - sk; back = step(.03, -.02, ys(P)[2]); return d - .0012 * back * np.exp(-(a / .05) ** 2) * np.sin(a * 420)
     ss = np.concatenate([np.linspace(sk - .118 * s, sk - .05 * s, 4), np.linspace(sk - .028 * s, sk + .028 * s, 4), np.linspace(sk + .05 * s, sk + .150 * s, 5)]); X, T, sm = limb_tube(tr._axis, sleeve, ss, 18, far=.17); KNEE = chaikin(np.array([(-.030, -.040), (.030, -.040), (.050, -.012), (.050, .030), (.030, .062), (-.030, .062), (-.050, .030), (-.050, -.012)]), 2); SHIN = chaikin(np.array([(-.024, -.150), (.024, -.150), (.038, -.110), (.040, -.052), (-.040, -.052), (-.038, -.110)]), 2)
     def plate_(P, O, lift, fine):
-        u, v, q = ys(P); p = poly(u.astype(F32), v.astype(F32), O.astype(F32)) * s; d0 = smin(leg(P) - .0028, soft(P), .02) - lift; r_ = 0
+        u, v, q = ys(P); p = poly(u.astype(F32), v.astype(F32), O.astype(F32)) * s; d0 = smin(leg(P) - .0066, soft(P), .02) - lift; r_ = 0
         if fine: r_ = .0016 * step(.0, -.004, np.abs(np.abs(u) - .021) * s - .0035) - .0011 * step(-.0045, -.0060, p) * step(-.0085, -.0070, p)
         return np.maximum(smax(d0 - r_, p, .004), -(q + .004))
     cup = lambda P, fine=True: np.minimum(plate_(P, KNEE, .0085, fine), plate_(P, SHIN, .0068, fine)); bx = (kn - .10, kn + .10); bx = (kn + V(-.11, -.08, -.19), kn + V(.11, .08, .11))

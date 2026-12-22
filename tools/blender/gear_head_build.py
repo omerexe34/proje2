@@ -129,7 +129,8 @@ class Helmet:
             sub = ((bk_.ji[0] + bk_.ji[1]) % 2 == 0) if size > 512 else np.ones(len(X), bool); ao[sub] = Rays(occ + ([(black.P, black.F)] if len(black.F) else [])).ao(X[sub], N[sub], 72, 70.0, .7); img = np.zeros((size, size)); on = np.zeros((size, size)); j, i = bk_.ji; img[j[sub], i[sub]] = ao[sub]; on[j[sub], i[sub]] = 1
             from scipy import ndimage as nd
             ao = (nd.gaussian_filter(img, 1.0) / np.maximum(nd.gaussian_filter(on, 1.0), 1e-3))[j, i]; say('occlusion')
-        ao = .10 + .90 * np.clip(ao, 0, 1) ** 1.45; self.maps = dict(mask=bk_.image(col), orm=np.stack([bk_.image(ao), bk_.image(rough), 0 * bk_.image(ao)], -1), normal=bk_.normal(M)); m = Mesh(); m.add(bk_.P, bk_.N, bk_.F, 'PAINT', bk_.uv)
+        ao = (.10 + .90 * np.clip(ao, 0, 1) ** 1.45) * (1 - .42 * sstep(.05, -.75, N[:, 1]));          # faces that look down stay darker
+        self.maps = dict(mask=bk_.image(col), orm=np.stack([bk_.image(ao), bk_.image(rough), 0 * bk_.image(ao)], -1), normal=bk_.normal(M)); m = Mesh(); m.add(bk_.P, bk_.N, bk_.F, 'PAINT', bk_.uv)
         # ---- black parts
         B = Mesh()
         for n in lo:

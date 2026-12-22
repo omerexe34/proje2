@@ -56,7 +56,7 @@ class Shell:
 
     def shade(s, X):
         """Vertex tint of the black parts: what lies deep in an opening stays dark even in full sun."""
-        h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); O = s.body(X); return 1 - sstep(6, 2, h) * (.45 * sstep(-5, -7, O) + .35 * sstep(-9, -13, O))
+        h = np.min([s.sd(X, v, q) for v, q, _ in s.HOLES], 0); O = s.body(X); return 1 - sstep(6, 2, h) * (.55 * sstep(-5, -7, O) + .33 * sstep(-8, -12, O))
 
     def weight(s, X, N, part):
         if part == 'liner': return np.full(len(X), .5)
@@ -68,7 +68,7 @@ class Shell:
         """Meshes, screws, webbing."""
         from gear_head_build import badge, grille, knob, plug
         for v, q, kind in s.HOLES:
-            if not isinstance(kind, str): m.merge(grille(s.body, grow(q, 3), v, kind))
+            if not isinstance(kind, str): g = grille(s.body, grow(q, 3), v, kind); g.C = g.C * .55; m.merge(g)          # dark even with the sun on it
         if 'peak' in s.PAINT: x, n = s.pivot(); knob(kit.mi, x + n * 1.5, n)
         if s.BADGE: badge(kit.mc, s.body, *s.BADGE)
         if s.SNAP: plug(kit.mi, *s.on(s.body, s.SNAP))
@@ -85,7 +85,7 @@ class Shell:
         K = smin(smax(roof, psd(np.stack([x, z], 1), s.PLAN), 2.2), s.dome(p) - 6.0, 9); return carve(K, np.where(z > 34, psd(p[:, :2], s.NICHE), 60), 3.4, .9, .6, 1.2) if s.NICHE else K
 
     def peak(s, p):
-        K = s.peak_top(p); z = np.abs(p[:, 2]); S = smax(smax(K, -(K + 3.0), .8), psd(p[:, :2], s.SIDE), 1.4)
+        K = s.peak_top(p); z = np.abs(p[:, 2]); S = smax(smax(K, -(K + 3.0 - 1.2 * sstep(s.TOP[-1][0] - 60, s.TOP[-1][0], p[:, 0])), .8), psd(p[:, :2], s.SIDE), 1.4)
         if s.BRIDGE: S = smax(S, -np.where(z > 34, psd(p[:, :2], s.BRIDGE) + .1 * K, 60.0), 1.6)
         x0, n0 = s.pivot(); v = np.c_[p[:, :2], z] - x0; a = v @ n0; r = np.linalg.norm(v - a[:, None] * n0, axis=1); return smin(S, smax(r - 13, np.abs(a) - 1.5, 1.4), 3)          # seat of the screw
 
@@ -123,13 +123,21 @@ class Yaris(Shell):
              ('front', [(8, -66, 3), (30, -66, 4), (50, -76, 4), (42, -88, 4), (8, -95, 3)], 'open'), ('rear', [(-20, 87), (28, 87, 5), (37, 109, 3), (-20, 109)], 12.0),
              ('side', [(57, 80, 4), (88, 81, 4), (103, 67, 4), (70, 62, 4)], 'duct'), ('side', [(26, 101, 4), (66, 100, 4), (54, 78, 4), (32, 78, 4)], 'duct'))
     RIDGE = [(-20, 31), (0, 31), (54, 28), (80, 13), (134, -50), (118, -62, 4), (95, -58, 10), (60, -47, 30), (0, -36), (-20, -36)]; EDGE = ((0, 31), (54, 28), (80, 13), (134, -50))
-    BOTTOM = ((-150, -84), (-115, -84), (-80, -82), (-55, -85), (7, -95), (81, -118), (152, -145), (200, -150)); R0 = (141, 127, 124); SLANT = 142
-    PLAN = [(-40, 124), (20, 120), (60, 104), (100, 82), (154, 57), (190, 40), (205, 22, 8), (207, 0), (207, -30), (-40, -30)]
-    SIDE = [(33, 160), (33, 126, 4), (-9, 74, 9), (2, 58, 9), (21, 50.5, 12), (36, 54, 12), (66, 75, 20), (99, 90, 30), (153, 106, 20), (212, 129), (212, 160)]
+    BOTTOM = ((-150, -84), (-115, -84), (-80, -82), (-55, -85), (7, -95), (81, -118), (152, -145), (200, -150)); R0 = (141, 127, 124); SLANT = 142; LIFT = 6.0
+    PLAN = [(-40, 124), (20, 120), (60, 104), (100, 82), (154, 57), (190, 38), (204, 13, 10), (209, 0), (209, -30), (-40, -30)]
+    SIDE = [(33, 160), (33, 126, 4), (-9, 74, 9), (2, 58, 9), (21, 50.5, 12), (36, 54, 12), (66, 75, 20), (99, 90, 30), (153, 106, 20), (186, 121, 14), (210.5, 134.2), (214, 160)]
     BRIDGE = [(29, 80, 2), (37, 94, 2), (75, 94, 2), (78, 90.5, 2), (49, 73.5, 3)]; NICHE = [(9, 74, 2), (22, 97, 2), (82, 97, 2), (84, 91.5, 2), (44, 68, 2)]; FLANK = (.42, (20, 74), (100, 58), (160, 38), (206, 10)); TERRACE = [(-92, 70), (-58, 80), (-42, 91), (-20, 97), (10, 98), (50, 98)]
 
     def dome(s, p):
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); return smax(sell(np.stack([x, y, z], 1), (-12, 12, 0), s.R0, 2.3), .842 * (-x + z * z / 300) + .54 * y - s.SLANT, 12)
+
+    def smooth(s, p):
+        """The goggle strap is stretched over the ridge at the back and the crease at the side."""
+        a, y = unroll(p).T; return Shell.smooth(s, p) - s.crease(p) - s.LIFT * sstep(135, 50, a) * sstep(62, 26, np.abs(y - lines(a, *s.EDGE))) * (p[:, 0] < -10)
+
+    def crease(s, p):
+        """Runs out of the jaw bar and dies out behind the ear."""
+        x = p[:, 0]; t = p[:, 1] - s.ridge(x); return 2.6 * sstep(-50, -14, x) * sstep(80, 40, x) * np.clip(1 - np.abs(t) / np.where(t > 0, 26, 9), 0, 1) * (np.abs(p[:, 2]) > 40)
 
     def ridge(s, x): return -94 + .473 * (159 - x)         # upper and lower crease of the chin bar
     def low(s, x): return -79 - .353 * (x - 7)
@@ -142,7 +150,7 @@ class Yaris(Shell):
     def base(s, p):
         """Dome, brow band, chin bar and the flared pillar beside the eye opening."""
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); lip = smax(smax(ring_sd(x + 8, z, 143, 119, 2.05), x * .86 + z * .51 - 124, .8), (y - 49.5 - .213 * (x - 33)) * .85, 1.2); O = smin(s.dome(p), smax(lip, 20 - x, 20), 6)
-        O = smin(O, s.chin(p), 22); t = y - s.ridge(x); O = O - 2.6 * sstep(-50, -14, x) * sstep(80, 40, x) * np.clip(1 - np.abs(t) / np.where(t > 0, 26, 9), 0, 1) * (z > 40)          # crease from the jaw bar, dies out behind the ear
+        O = smin(O, s.chin(p), 22); O = O - s.crease(p)
         return s.brow(O, p)
 
     def brow(s, O, p):
@@ -152,7 +160,7 @@ class Yaris(Shell):
     def back(s, O, p):
         """Ridge around the back that flares out over an undercut panel, a keel in the middle, lower lip and a bevel down to the neck edge."""
         U = unroll(p); x, y = p[:, 0], p[:, 1]; a = U[:, 0]; e = lines(a, *s.EDGE); up = y - e; O = O - 5.5 * sstep(118, 40, a) * np.clip(1 - np.abs(up + 1) / 13, 0, 1) * (x < -10)
-        t = y + 36 + .20 * a; O = O - 5.0 * sstep(130, 70, a) * np.clip(1 - np.abs(t) / np.where(t > 0, 12, 40), 0, 1) * (x < -10); O = smax(O, .775 * np.hypot(x + 12, p[:, 2] * 1.13) - .63 * y - 122.5 - 170 * sstep(50, 210, a), 1.0)          # lip, bevel
+        t = y + 36 + .20 * a; O = O - 5.0 * sstep(130, 70, a) * np.clip(1 - np.abs(t) / np.where(t > 0, 12, 40), 0, 1) * (x < -10); O = smax(O, .775 * np.hypot(x + 12, p[:, 2] * 1.13) - .63 * y - 122.5 - 110 * sstep(70, 260, a), 1.0)          # lip, bevel
         keel = 6.5 * sstep(2.6, -2.6, a - lines(y, (-60, 7), (30, 21)))
         return carve(O, psd(U, s.RIDGE), 14 - keel - 9 * np.clip(-up / 62, 0, 1), .22, .8, 2.5)
 
@@ -252,6 +260,7 @@ class Enduro(Yaris):
         for h in (*s.V[2:], s.UP): O = s.around(O, p, h, 4.5, 2.8)
         return O
 
+    def crease(s, p): return 3.4 * sstep(3, -1, psd(p[:, :2], s.OUT))          # the strap runs over the edge of the bar
     def over(s, p): return s.cheek(smin(s.dome(p), s.chin(p), 26), p) - 3.0          # outer surface of the bar
 
     def bar(s, p):
