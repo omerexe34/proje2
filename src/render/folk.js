@@ -18,6 +18,8 @@ const S01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * 
 const back = (a, b, x, o = 1.9) => { const t = clamp((x - a) / (b - a), 0, 1) - 1; return 1 + (o + 1) * t * t * t + o * t * t; };                                  // arrives with a little too much swing
 const _v = V(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _q = Q(), _r = Q(), _m = new THREE.Matrix4();
 export const RELEASE = 0.62;                                                      // seconds after the start of 'throw' at which the slipper leaves the hand
+// The dayı's moped (kit_play.glb: moped, moped_fork, moped_wheel), metres from the point on the street between its wheels: where he sits, holds on and puts his feet
+export const MOPED = { r: 0.28, rear: -0.50, front: 0.64, seat: [-0.20, 0.76], grip: [0.30, 1.03, 0.29], peg: [0.17, 0.29, 0.19], head: [0.46, 0.86], rake: 0.42 };
 const FILE = { dayi: 'folk_dayi', teyze: 'folk_teyze', kopek: 'folk_kopek' }, FAR = V(9, 9, 9);
 
 // yaw about Y, pitch: forwards is positive, roll about X
@@ -58,7 +60,7 @@ class Figure {
     const n = _d.crossVectors(k, d); this.P[o.b].copy(a).addScaledVector(d, x).addScaledVector(k, h); this.P[o.c].copy(a).addScaledVector(d, D); frame(this.G[o.a], _e.copy(this.P[o.b]).sub(a).normalize(), n).multiply(o.i1); frame(this.G[o.b], _e.copy(this.P[o.c]).sub(this.P[o.b]).normalize(), n).multiply(o.i2);
   }
   // Which way a hunter leans into
-  way(o, dt) { const v = o.v || 0, vz = this.pz === undefined || dt <= 0 ? 0 : clamp((o.z - this.pz) / dt, -4, 4); this.pz = o.z; return v > 1 ? -Math.atan2(vz, v) * 0.8 : 0; }
+  way(o, dt) { if (o.mode === 'ride') { this.pz = o.z; return o.yaw || 0; } const v = o.v || 0, vz = this.pz === undefined || dt <= 0 ? 0 : clamp((o.z - this.pz) / dt, -4, 4); this.pz = o.z; return v > 1 ? -Math.atan2(vz, v) * 0.8 : 0; }
   // place of a bone in the figure's space from its parent; turns are set beforehand
   place(n) { const p = this.par[n]; return p ? this.P[n].copy(this.off[n]).applyQuaternion(this.G[p]).add(this.P[p]) : this.P[n]; }
   write() { for (const n of this.names) { const b = this.bone[n], p = this.par[n]; if (p) { b.quaternion.copy(_q.copy(this.G[p]).invert()).multiply(this.G[n]); if (this.free && this.free[n]) b.position.copy(this.P[n]).sub(this.P[p]).applyQuaternion(_q); } else { b.quaternion.copy(this.G[n]); b.position.copy(this.P[n]); } } }
@@ -127,7 +129,7 @@ class Person extends Figure {
   solve(p, dt, o, world) {
     const { G, P } = this, T = world.track, sc = this.size, yaw = this.yaw = this.facing(o, dt), cy = Math.cos(yaw), sy = Math.sin(yaw);
     // the way down stairs: the body glides, the feet find the steps
-    const fresh = !this.seen; this.seen = true; if (fresh) { this.springs = {}; this.hy = undefined; this.askew = 0; } if (fresh || Math.abs(o.y - this.py) > 0.8) this.py = o.y; this.py = damp(this.py, o.y, 16, dt); const drop = (this.py - o.y) / sc; const F = this.FG || (this.FG = [0, 0]);
+    const fresh = !this.seen; this.seen = true; if (fresh) { this.springs = {}; this.hy = undefined; this.askew = 0; } if (fresh || Math.abs(o.y - this.py) > 0.8) this.py = o.y; this.py = o.mode === 'ride' ? o.y : damp(this.py, o.y, 16, dt); if (o.mode !== 'ride') this.flat = false; const drop = (this.py - o.y) / sc; const F = this.FG || (this.FG = [0, 0]);
     // lying or sitting on a slope or on stairs: the whole figure turns with the ground
     const lk = this.lk = this.lying ? damp(this.lk || 0, 1, 14, dt) : fresh ? 0 : damp(this.lk || 0, 0, 14, dt); let gy = 0; if (lk > 0.01 && T) { const g1 = clamp(this.floor(T, o.x + 0.7 * cy, o) - o.y, -0.7, 0.7), g0 = clamp(this.floor(T, o.x - 0.7 * cy, o) - o.y, -0.7, 0.7); this.tilt = damp(this.tilt || 0, Math.atan2(g1 - g0, 1.4), 12, dt); gy = (g0 + g1) * 0.5 * lk; }
     for (let s = 0; s < 2; s++) { const i = FT + s * 6, x = p[i], z = p[i + 2], wx = o.x + (x * cy + z * sy) * sc; const g = this.flat || !T ? 0 : clamp(this.floor(T, wx, o) - o.y, -0.42, 0.42) / sc; this.fg = this.fg || [0, 0]; this.fg[s] = fresh ? g : damp(this.fg[s], g, this.ground[s] > 0.9 ? 60 : 14, dt); F[s] = this.fg[s] * (1 - lk); }
@@ -153,7 +155,7 @@ class Person extends Figure {
       // contact: darkness below each foot
       const wx = o.x + (P['foot' + c].x * cy + P['foot' + c].z * sy + 0.05) * sc, wz = o.z + (P['foot' + c].z * cy - P['foot' + c].x * sy) * sc, hgt = Math.max(0, (P['foot' + c].y - F[s] - this.ank) * sc); this.feet[s].set(wx, o.y + F[s] * sc, wz); this.dark[s] = 0.62 / (1 + 14 * hgt);
     }
-    this.props(p, o, dt, yaw); this.root.position.set(o.x, o.y + gy, o.z); this.root.rotation.set(0, yaw, (this.tilt || 0) * lk); this.write(); this.focus.set(P.spine1.x, P.spine1.y * 0.9, P.spine1.z).multiplyScalar(sc).applyAxisAngle(_v.set(0, 1, 0), yaw).add(this.root.position); this.root.updateMatrixWorld(true);
+    this.props(p, o, dt, yaw); this.root.position.set(o.x, o.y + gy, o.z); if (o.mode === 'ride') this.root.rotation.set(o.lean || 0, yaw, o.pitch || 0, 'YZX'); else this.root.rotation.set(0, yaw, (this.tilt || 0) * lk, 'YZX'); this.write(); this.focus.set(P.spine1.x, P.spine1.y * 0.9, P.spine1.z).multiplyScalar(sc).applyAxisAngle(_v.set(0, 1, 0), yaw).add(this.root.position); this.root.updateMatrixWorld(true);
   }
   // Slipper in the hand, stool and tea glass
   props(p, o, dt, yaw) {
@@ -168,7 +170,7 @@ class Person extends Figure {
     else if (this.stool && !this.gone) { if (Number.isNaN(this.prop.x)) { this.prop.copy(P.glass); this.wx = o.x; this.vel = this.vel || V(); this.vel.set(1.0, 3.4, 1.3); this.spinG = 0; } this.vel.y -= 9.8 * dt; this.prop.addScaledVector(this.vel, dt); if (this.prop.y < 0.05) { this.prop.y = 0.05; if (this.vel.y < -1) this.vel.set(this.vel.x * 0.3, -this.vel.y * 0.28, this.vel.z * 0.3); else this.vel.set(0, 0, 0); } else this.spinG += dt * 9; P.glass.copy(this.prop); P.glass.x += (this.wx - o.x) * i; turn(G.glass, -Math.min(this.spinG, 1.5), 0.4, 0); b.scale.setScalar(1); } else b.scale.setScalar(0.0001);
   }
 }
-const MODES = new Set(['sit', 'start', 'run', 'throw', 'trip', 'stop', 'catch', 'idle', 'fist']);
+const MODES = new Set(['sit', 'start', 'run', 'throw', 'trip', 'stop', 'catch', 'idle', 'fist', 'ride']);
 const SPINE = [['spine1', 0.34], ['spine2', 0.68], ['chest', 1]], FADE = { start: 0.12, run: 0.16, throw: 0.10, trip: 0.10, stop: 0.22, catch: 0.14, fist: 0.18, idle: 0.25, sit: 0.2 };
 
 // ---------------------------------------------------------------------------------------------------- Dayı
@@ -228,6 +230,15 @@ class Dayi extends Person {
     this.ground[0] = this.ground[1] = 1;
   }
   idle(p, t) { this.rest(p); this.akimbo(p, L, 1); this.akimbo(p, R, 1); p[HD + 1] = 0.3 * Math.sin(this.time * 0.6); }
+  // On his moped: bent over the bars, both hands on the grips (they turn with the wheel), every bump goes through seat, belly and cap. Near his prey one fist goes up.
+  // o: steer (to the side, m/s), lean and pitch come from him who drives it (game/modes.js); the moped itself is drawn by render/playset.js
+  ride(p, t, v, dt, o) {
+    const M = MOPED, k = 1 / this.size, vy = this.oy === undefined || dt <= 0 ? 0 : clamp((o.y - this.oy) / dt, -9, 9), ay = this.oy === undefined || dt <= 0 ? 0 : clamp((vy - (this.ov || 0)) / dt, -90, 90); this.oy = o.y; this.ov = vy; const seat = clamp(this.spring('seat', 0, -ay * 0.35, 2.6, 0.32, dt), -0.075, 0.10), T = this.time, near = clamp(1 - ((o.gap ?? 20) - 2) / 9, 0, 1), st = clamp((o.steer || 0) * 0.16, -0.35, 0.35), hum = 0.0025 * Math.sin(T * 61);
+    p.fill(0); this.lying = false; this.flat = true; this.stool = 0; this.gone = 1; this.held = -1; this.has[0] = this.has[1] = 1; this.ground[0] = this.ground[1] = 1;
+    this.set(p, HX, M.seat[0] * k, (M.seat[1] + 0.085) * k + seat + hum, 0); this.set(p, HP, -0.02, 0, 0); this.set(p, SP, 0.40 + 0.16 * near + seat * 1.4, -st * 0.5, 0.10 * st); this.set(p, HD, -0.02 + 0.08 * near + 0.03 * Math.sin(T * 2.3), 0.10 * Math.sin(T * 0.9) * (1 - near), -0.25 * st); p[SQ] = seat * 0.25; p[JAW] = 0.35 + (0.3 + 0.35 * near) * Math.max(0, Math.sin(T * 8.5)); p[BROW] = 1.0 + 0.3 * near; p[SH] = p[SH + 1] = 0.012 + seat * 0.2; p[BELLY] = 0.10;
+    for (const s of [L, R]) { const m = s ? 1 : -1, gx = M.grip[0] - m * M.grip[2] * Math.sin(st), gz = M.grip[2] * Math.cos(st); this.foot(p, s, (M.peg[0] - 0.05) * k, M.peg[1] * k + this.ank, M.peg[2] * k, 0.02, 0.14); this.hand(p, s, (gx - 0.075) * k, (M.grip[1] + 0.028) * k, gz * k, 1, -0.45, -0.75, 0.75, 0.86); this.palm(p, s, 0.93, -0.32, 0.05, 0.30, 0.93, 0.12, 1); } p[63] = 0.42;
+    const c = frac(t / 3.6), up = near * hill(0.42, 0.50, 0.80, 0.90, c); if (up > 0) { const i = HA + 16; this.shake(p, R, t, up, 1.05, 0.30); p[i + 7] = lerp(p[i + 7], 0, up); p[SP + 1] += 0.16 * up; p[JAW] = lerp(p[JAW], 1, up); }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------- Teyze

@@ -147,7 +147,7 @@ export class CityWorld {
     const w = 1 / (1 + 0.7 * up) ** 2; K.x = 9 * w; K.y = 34 * w;
   }
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
-  sunAt(x) { const S = this.shine; if (!S) return 1; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return lerp(S.sun[i], S.sun[i + 1], f - i); }
+  sunAt(x) { const S = this.shine, open = 1 - (this.under?.(x) || 0); if (!S || !open) return open; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return open * lerp(S.sun[i], S.sun[i + 1], f - i); }
   get sunDir() { return this.sun; }
   dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }

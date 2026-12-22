@@ -6,6 +6,7 @@ export const DEFAULTS = {
   taught: {},                                                        // tips the player has already followed
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
   owned: {},                                                         // 'slot/item' → true
+  modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true, moon: false }, best: {} },   // ways to play; best: 'last/balat' → record of that way on that trail
   look: { rider: 'kaan', number: '61', bike: { paint: 'kirmizi' }, riders: {} },   // riders: id → { slot: { item, color } }
   set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'normal', ctl: 2, dist: 'mid', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
@@ -13,7 +14,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 // Takes over a stored game. A value of the wrong kind is left out, so that a damaged save can never stop the game from starting.
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Object.keys(b)) { const v = b[k]; if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) continue; if (k in a && kind(a[k]) !== kind(v)) continue; if (kind(v) === 'object' && kind(a[k]) === 'object') merge(a[k], v); else a[k] = v; } return a; };
-const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
+const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; for (const [k, b] of Object.entries(d.modes.best)) if (kind(b) !== 'object') delete d.modes.best[k]; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
   constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); sound(merge(this.d, o)); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
@@ -29,6 +30,9 @@ export class Save {
   owns(slot, item, price = 0) { return !price || !!this.d.owned[`${slot}/${item}`]; }
   own(slot, item) { this.d.owned[`${slot}/${item}`] = true; this.write(); }
   best(level) { return this.d.best[level] || null; }
+  // Records of the other ways to play (game/modes.js)
+  mode(id, level) { return this.d.modes.best[`${id}/${level}`] || null; }
+  keep(id, level, rec) { if (!rec) return; this.d.modes.best[`${id}/${level}`] = rec; this.write(); }
   stars() { return Object.values(this.d.best).reduce((a, b) => a + (b.stars?.filter(Boolean).length || 0), 0); }
   // Stores a finished run; returns what is new about it
   record(level, r, stars) {
