@@ -165,9 +165,12 @@ export class BikeRig {
     const m = [...this.mats.values()].find((q) => q.name === 'Plate'); if (!m || typeof document === 'undefined') return;
     if (!this.pl) { const c = document.createElement('canvas'); c.width = 512; c.height = 436; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; this.pl = { g: c.getContext('2d'), t, over: m.map?.image }; m.map = t; m.color.set('#ffffff'); m.needsUpdate = true; }
     const { g, t, over } = this.pl, W = 512, H = 436, [field, band, ink] = this.scheme?.Plate || slots(LIVERIES.takim).Plate; g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = field; g.fillRect(0, 0, W, H); g.fillStyle = band; g.fillRect(0, 0, W, 74); g.fillRect(0, H - 62, W, 62); g.fillStyle = ink; g.fillRect(0, 74, W, 5); g.fillRect(0, H - 67, W, 5);
+    const poly = (c, ...q) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.fill(); };
+    g.fillStyle = field; g.fillRect(0, 0, W, H);                             // field, slanted head panel, one slash at the foot
+    poly(ink, 0, 0, W, 0, W, 46, 300, 62, 286, 84, 0, 84); poly(band, 0, 0, W, 0, W, 34, 288, 50, 274, 72, 0, 72); poly(field, 306, 0, 326, 0, 300, 40, 280, 42); poly(field, 340, 0, 348, 0, 324, 36, 316, 37);
+    poly(band, W, H, W, 372, 214, 410, 196, H); poly(ink, 60, H, 186, H, 202, 412, 150, 418);
     if (over) { g.save(); g.filter = 'none'; g.drawImage(over, 0, 0, W, H); g.restore(); }
-    number(g, this.number, W / 2, 97, 250, 430, ink); t.needsUpdate = true;
+    number(g, this.number, W / 2, 108, 250, 430, ink); t.needsUpdate = true;
   }
   dispose() { for (const m of this.mats.values()) m.dispose(); this.pl?.t.dispose(); this.nodes.Hoses.geometry.dispose(); this.nodes.Chain.dispose(); this.root.removeFromParent(); }
 }

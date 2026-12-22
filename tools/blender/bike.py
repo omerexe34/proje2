@@ -1,4 +1,4 @@
-"""KEÇİ "Sarp 200": the hero downhill bike -> assets/models/bike_dh.glb
+"""The hero downhill bike -> assets/models/bike_dh.glb
 
     PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
     $PY tools/blender/bike.py                 # everything (1 to 4 min from scratch, about 25 s when the part cache is warm)
@@ -6,7 +6,7 @@
     $PY tools/blender/bike.py --warm 50       # fill the part cache for at most ~50 s, then stop (repeat until "cache warm")
 
 The cold build is split into cached steps; each --warm call works until the time is up, so no single command has to run long.
-Cache: $BIKE_CACHE (default <system temp>/keci_bike_cache), keyed by the source of every function and constant a step uses.
+Cache: $BIKE_CACHE (default <system temp>/dh_bike_cache), keyed by the source of every function and constant a step uses.
 
 How it works
   Shapes    Filleted parts (frame, swingarm, crowns, lowers, cranks, levers ...) are signed distance fields with smooth
@@ -16,7 +16,8 @@ How it works
   Finish    finish() drops faces that nothing can see in any pose and bakes ambient occlusion into the vertex colours.
   Livery    PAINT_* textures are masks, not colours: red, green and blue pick colour 2, 3 and 4 of the scheme, black colour 1
             (src/render/paint.js). frame_paint() draws the frame artwork at the true position of each texel, so stripes run
-            across tubes and junctions without a break. Lettering is stroked by our own glyph code, no font files.
+            across tubes and junctions without a break. The bike carries no words and no names, only graphics (slashes, speed
+            lines, ticks) and, small, the bolt mark BOLT; the race number is drawn by the rig.
   Export    write_glb() writes the file itself: one mesh per moving node and material, the chain as GPU instances, WebP
             textures. Node Bike carries extras.rig (pivots, spring, chain path, hoses) for src/render/bikeRig.js.
 """
@@ -29,7 +30,7 @@ import bpy, bmesh
 import bkit
 
 ROOT = bkit.ROOT
-CACHE = os.environ.get('BIKE_CACHE', os.path.join(tempfile.gettempdir(), 'keci_bike_cache'))
+CACHE = os.environ.get('BIKE_CACHE', os.path.join(tempfile.gettempdir(), 'dh_bike_cache'))
 T0 = time.time()
 
 # ======================================================================================================================
@@ -808,14 +809,13 @@ def outline(f, lo, hi, h=0.0004, tol=0.00016, shrink=0.0):
 # ======================================================================================================================
 @cached
 def g_rocker():
-    """Two milled plates, a V of two goat horns: rear horn to the dog-bone, front horn to the shock trunnion."""
-    o2 = U2(cap2(R, S, .0165, .0098), (cap2(R, U, .0165, .0120), .022), (circ2(S, .0118), .006), (circ2(U, .0142), .006))
+    """Two milled plates, a closed triangle between the frame pivot R, the dog-bone S and the shock trunnion U, with one window."""
+    Cm = (R + S + U) / 3; web = [Cm + (q - Cm) * .98 for q in (R, S, U)]; pull = lambda a, b, d: (a + b) / 2 + (Cm - (a + b) / 2) * d
+    o2 = U2(poly2([web[0], pull(R, S, .02), web[1], pull(S, U, -.10), web[2], pull(R, U, .02)]), (circ2(R, .0180), .016), (circ2(S, .0118), .012), (circ2(U, .0142), .012))
     lo, hi = np.minimum(np.minimum(R, S), U) - .03, np.maximum(np.maximum(R, S), U) + .03
     out = outline(o2, lo, hi, tol=.00045)
-    mid = lambda a, b, t: a + (b - a) * t
-    w1 = outline(cap2(mid(R, S, .42), mid(R, S, .68), .0056, .0042), lo, hi, tol=.0005)
-    w2 = outline(cap2(mid(R, U, .40), mid(R, U, .62), .0058, .0048), lo, hi, tol=.0005)
-    pl = plate(out, [w1, w2], .0287, .0382, .0011)                         # milled from 9.5 mm plate
+    wf = poly2([Cm + (q - Cm) * k for q, k in ((R, .06), (S, .36), (U, .33))]); win = outline(lambda x, y: wf(x, y) - .0036, lo, hi, tol=.0004)
+    pl = plate(out, [win], .0287, .0382, .0011)                             # milled from 9.5 mm plate
     boss = lathe([(.0118, .0375), (.0118, .0474), (.0108, .0482), (0, .0482)], 18, (S[0], S[1], 0))
     ring = lathe([(.0148, .0380), (.0148, .0392), (.0140, .0398), (0, .0398)], 20, (R[0], R[1], 0))
     g = cat([pl, boss, ring]); return cat([g, g.mirror_z()])
@@ -930,7 +930,7 @@ def g_frame_black():
 # ======================================================================================================================
 # Hardware atlas. Everything that is not paint shares one material, 'Parts' (base colour, roughness / metalness, normal map). A finish is a tiny
 # flat patch: a part gets its roughness and metalness from where its uvs point, not from a material of its own, which saves draw calls.
-# The other patches carry lettering and relief; art() further down draws them.
+# The other patches carry graphics and relief; art() further down draws them.
 # ======================================================================================================================
 FIN = {  # finish: (roughness, metalness)
     'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1), 'Gold': (.24, .72)}
@@ -1005,7 +1005,7 @@ def g_casing():
     n, ar = face_normals(g.V, g.F); cen = g.V[g.F].mean(1); core = cen / np.linalg.norm(cen[:, :2], axis=1)[:, None] * .327; core[:, 2] = 0
     if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
     V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); th = np.mod(-np.arctan2(V[..., 1], V[..., 0]) / (2 * math.pi), 1) * 8; th = np.where((np.ptp(th, axis=1)[:, None] > 4) & (th < 4), th + 8, th)
-    q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1); u = np.where(cen[:, 2:3] < 0, 1 - u, u)          # mirrored on the left so that text stays readable
+    q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1)
     v = np.clip((r - TYRE_V0) / (TYRE_V1 - TYRE_V0), 0, 1); side = (r.max(1) < .3445) & (r.min(1) > .3005); uv = np.full((len(V), 3, 2), np.nan)
     for i in range(4): m = side & (q[:, 0] % 4 == i); uv[m] = atlas_uv(f'tyre{i}', u[m], v[m])
     C = np.ones((len(V), 3)); C[~side] = bkit.lin('#2a2b2d')
@@ -1013,7 +1013,7 @@ def g_casing():
 
 
 def g_knobs():
-    """'Krampon Toros' tread: ramped centre pairs, one angled transition knob, tall side blocks. The tops carry sipes (patches knob0, knob1)."""
+    """Mud tread: ramped centre pairs, one angled transition knob, tall side blocks. The tops carry sipes (patches knob0, knob1)."""
     N = 30; du = 2 * math.pi / N; V, F, UV = [], [], []; none = [(math.nan, math.nan)] * 3
     crown = [(r, abs(q)) for r, q in CROWN]; cas = [(r, z_) for r, z_ in CASING if r > .328]
     def knob(phi, zc, w, l, yaw=0.0, ramp=0.0, drop=0.0, cut_=0.0, tex='knob0'):
@@ -1045,7 +1045,7 @@ def g_knobs():
 
 
 def g_rim():
-    """Decal strip on both walls: u along the text (three repeats), v outwards."""
+    """Decal strip on both walls: u along the rim (three repeats, both sides point the same way round), v outwards."""
     half = [(.3050, .0140), (.3062, .0170), (.3046, .0184), (.2935, .0179), (.2872, .0135), (.2848, .0045)]
     pr = np.array([(r, -z) for r, z in half] + [(r, z) for r, z in half[::-1]]); a = -np.arange(SEG) / SEG * 2 * math.pi
     Pt = np.stack([pr[:, None, 0] * np.cos(a), pr[:, None, 0] * np.sin(a), np.repeat(pr[:, 1:2], SEG, 1)], -1)
@@ -1054,8 +1054,8 @@ def g_rim():
     if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
     V = g.V[g.F]; cen = V.mean(1); r = np.hypot(V[..., 0], V[..., 1]); th = np.mod(-np.arctan2(V[..., 1], V[..., 0]), 2 * math.pi) / (2 * math.pi)
     span = th.max(1, keepdims=True) - th.min(1, keepdims=True); th = np.where((span > .5) & (th < .5), th + 1, th)
-    u = th * 3; u = np.where(cen[:, 2:3] < 0, -u, u); v = np.clip((r - .2872) / (.3050 - .2872), .02, .98)
-    wall = (np.abs(cen[:, 2:3]) > .0150) & (r.min(1, keepdims=True) > .2865)
+    u = th * 3; v = np.clip((r - .2872) / (.3050 - .2872), .02, .98)
+    wall = (np.abs(cen[:, 2:3]) > .0145) & (r.min(1, keepdims=True) > .2865)
     g.UV = np.stack([u, np.where(wall, v, .02)], -1); return g
 
 
@@ -1805,46 +1805,23 @@ def g_stay_guard():
 
 
 # ======================================================================================================================
-# Graphics: our own lettering, the goat mark and the liveries.
+# Graphics: the liveries. No words anywhere: long tapering slashes, speed lines, short ticks, and the bolt mark in a few small places.
 # Paint masks: black = colour 0, red = colour 1, green = colour 2, blue = colour 3 (src/render/paint.js)
 # ======================================================================================================================
-GLYPHS = {  # strokes on a 4 x 6 grid
-    'A': [[(0, 0), (0, 4.4), (1.5, 6), (2.5, 6), (4, 4.4), (4, 0)], [(0, 2.3), (4, 2.3)]], 'B': [[(0, 0), (0, 6), (3, 6), (4, 5.1), (4, 4), (3, 3.1), (0, 3.1)], [(3, 3.1), (4, 2.2), (4, .9), (3, 0), (0, 0)]],
-    'C': [[(4, 4.8), (3, 6), (1, 6), (0, 4.8), (0, 1.2), (1, 0), (3, 0), (4, 1.2)]], 'D': [[(0, 0), (0, 6), (2.8, 6), (4, 4.7), (4, 1.3), (2.8, 0), (0, 0)]],
-    'E': [[(3.8, 6), (0, 6), (0, 0), (3.8, 0)], [(0, 3), (3.2, 3)]], 'F': [[(3.8, 6), (0, 6), (0, 0)], [(0, 3), (3.2, 3)]],
-    'G': [[(4, 4.8), (3, 6), (1, 6), (0, 4.8), (0, 1.2), (1, 0), (3, 0), (4, 1.2), (4, 2.9), (2.3, 2.9)]], 'H': [[(0, 0), (0, 6)], [(4, 0), (4, 6)], [(0, 3), (4, 3)]],
-    'I': [[(0, 0), (0, 6)]], 'J': [[(3.4, 6), (3.4, 1.2), (2.4, 0), (1, 0), (0, 1.2)]], 'K': [[(0, 0), (0, 6)], [(4, 6), (.6, 3), (4, 0)]], 'L': [[(0, 6), (0, 0), (3.5, 0)]],
-    'M': [[(0, 0), (0, 6), (2.4, 2.6), (4.8, 6), (4.8, 0)]], 'N': [[(0, 0), (0, 6), (4, 0), (4, 6)]], 'O': [[(1, 0), (3, 0), (4, 1.2), (4, 4.8), (3, 6), (1, 6), (0, 4.8), (0, 1.2), (1, 0)]],
-    'P': [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 3.6), (3, 2.6), (0, 2.6)]], 'R': [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 3.6), (3, 2.6), (0, 2.6)], [(2.1, 2.6), (4, 0)]],
-    'S': [[(4, 4.9), (3, 6), (1, 6), (0, 5), (0, 4), (1, 3.1), (3, 2.9), (4, 2), (4, 1), (3, 0), (1, 0), (0, 1.1)]], 'T': [[(0, 6), (4, 6)], [(2, 6), (2, 0)]],
-    'U': [[(0, 6), (0, 1.2), (1, 0), (3, 0), (4, 1.2), (4, 6)]], 'V': [[(0, 6), (2, 0), (4, 6)]], 'W': [[(0, 6), (1.1, 0), (2.6, 4), (4.1, 0), (5.2, 6)]], 'X': [[(0, 0), (4, 6)], [(0, 6), (4, 0)]],
-    'Y': [[(0, 6), (2, 3), (4, 6)], [(2, 3), (2, 0)]], 'Z': [[(0, 6), (4, 6), (0, 0), (4, 0)]], '0': [[(1, 0), (3, 0), (4, 1.2), (4, 4.8), (3, 6), (1, 6), (0, 4.8), (0, 1.2), (1, 0)]],
-    '1': [[(0, 4.8), (1.4, 6), (1.4, 0)]], '2': [[(0, 4.9), (1, 6), (3, 6), (4, 4.9), (4, 3.9), (0, 0), (4, 0)]], '3': [[(0, 6), (4, 6), (1.9, 3.5), (3, 3.5), (4, 2.5), (4, 1.1), (3, 0), (1, 0), (0, 1.1)]],
-    '4': [[(3, 0), (3, 6), (0, 1.7), (4, 1.7)]], '5': [[(3.9, 6), (0, 6), (0, 3.5), (3, 3.5), (4, 2.5), (4, 1.1), (3, 0), (0, 0)]], '6': [[(3.6, 6), (1.4, 6), (0, 4.4), (0, 1.1), (1, 0), (3, 0), (4, 1.1), (4, 2.4), (3, 3.4), (0, 3.4)]],
-    '7': [[(0, 6), (4, 6), (1.4, 0)]], '8': [[(1, 3.1), (0, 4), (0, 5), (1, 6), (3, 6), (4, 5), (4, 4), (3, 3.1), (1, 3.1), (0, 2.2), (0, 1), (1, 0), (3, 0), (4, 1), (4, 2.2), (3, 3.1)]],
-    '9': [[(.4, 0), (2.6, 0), (4, 1.6), (4, 4.9), (3, 6), (1, 6), (0, 4.9), (0, 3.6), (1, 2.6), (4, 2.6)]], '-': [[(0, 3), (2.4, 3)]], '.': [[(0, 0), (0, .05)]], 'x': [[(0, 1), (3, 4.4)], [(0, 4.4), (3, 1)]], '/': [[(0, 0), (2.6, 6)]], '·': [[(0, 3), (.05, 3)]],
-}
-GLYPHS.update({'Ç': GLYPHS['C'] + [[(2, -.4), (2, -1.5)]], 'Ş': GLYPHS['S'] + [[(2, -.4), (2, -1.5)]], 'Ğ': GLYPHS['G'] + [[(.9, 7.8), (3.1, 7.8)]], 'İ': GLYPHS['I'] + [[(0, 7.8), (0, 7.9)]],
-               'Ö': GLYPHS['O'] + [[(1, 7.8), (1, 7.9)], [(3, 7.8), (3, 7.9)]], 'Ü': GLYPHS['U'] + [[(1, 7.8), (1, 7.9)], [(3, 7.8), (3, 7.9)]]})
-
-# The wordmark: chiselled, cap height 1. Every entry: (polygon, accent?)
-_K = [[(0, 0), (.27, 0), (.27, 1), (0, 1)], [(.26, .36), (.56, 0), (.93, 0), (.55, .50), (.93, 1), (.56, 1), (.26, .64)]]
-_E = [[(0, 0), (.80, 0), (.74, .23), (.27, .23), (.27, .385), (.68, .385), (.62, .615), (.27, .615), (.27, .77), (.80, .77), (.74, 1), (0, 1)]]
-_C = [[(.20, 0), (.80, 0), (.74, .23), (.30, .23), (.27, .27), (.27, .73), (.30, .77), (.80, .77), (.74, 1), (.20, 1), (0, .80), (0, .20)]]
-_I = [[(0, 0), (.27, 0), (.27, 1), (0, 1)]]
-WORD = [(p, 0, False) for p in _K] + [(p, 1.03, False) for p in _E] + [(p, 1.95, False) for p in _C] + [([(.32, -.055), (.63, -.055), (.47, -.29), (.19, -.29), (.32, -.18)], 1.95, True)] + \
-       [(p, 2.87, False) for p in _I] + [([(.0, 1.075), (.27, 1.075), (.35, 1.28), (.045, 1.28)], 2.87, True)]
-WORD_W = 3.14
+BOLT = [(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.12), (-.66, -.12)]          # the mark: a steep line down a stair, y up
 
 
-def horn():
-    o = catm([(.10, .30), (.16, .66), (.36, .98), (.66, 1.10), (.94, .98), (1.06, .72), (1.02, .44)], 6); i = catm([(1.02, .44), (.94, .64), (.78, .76), (.60, .74), (.48, .60), (.40, .42), (.36, .22)], 6)
-    return [tuple(q[:2]) for q in np.concatenate([o, i[1:]])]
+def bolt_mark(h, x=0.0, y=0.0): return [[(x + a * h / 1.9, y + b * h / 1.9) for a, b in BOLT]]             # h = height
 
 
-# the mark: horns, ears, face and beard; the eyes are holes
-GOAT = [horn(), [(.33, .20), (.74, .16), (.60, -.02), (.32, .02)], [(0, .30), (.17, .34), (.31, .20), (.30, -.10), (.19, -.56), (.10, -.72), (0, -.74)], [(0, -.80), (.10, -.78), (.05, -1.02), (0, -1.16)]]
-GOAT_EYE = [(.10, .02), (.24, .12), (.22, -.02), (.14, -.05)]
+def bar4(x, y, w, h, slant=.45):
+    """Parallelogram: x, y = middle, w along x, h along y; slant = shift in x per y."""
+    k = h / 2; return [(x - w / 2 - k * slant, y - k), (x + w / 2 - k * slant, y - k), (x + w / 2 + k * slant, y + k), (x - w / 2 + k * slant, y + k)]
+
+
+def ticks(x, y, w, h, pitch, n, slant=.45, shrink=0.0):
+    """n parallelograms in a row, each `shrink` narrower than the one before."""
+    return [bar4(x + i * pitch, y, w * (1 - shrink * i), h, slant) for i in range(n)]
 
 
 class Decal:
@@ -1866,38 +1843,6 @@ def raster(polys, holes=(), ppm=6000):
     for p in polys: dr.polygon([tuple(q) for q in (np.asarray(p, float) - lo) * ppm * ss], fill=255)
     for p in holes: dr.polygon([tuple(q) for q in (np.asarray(p, float) - lo) * ppm * ss], fill=0)
     a = np.asarray(im, np.float32).reshape(n[1], ss, n[0], ss).mean((1, 3)) / 255; return Decal(a, lo[0], lo[1], ppm)
-
-
-def text_polys(text, h, weight=1.25, slant=0.0, wide=1.0, gap=1.55):
-    """Stroke lettering as polygons, cap height h, centred on the origin. Returns (polygons, width)."""
-    u = h / (6 + weight); x = 0.0; out = []; hw = weight / 2
-    for ch in text:
-        if ch == ' ': x += 2.6; continue
-        g = GLYPHS[ch]; w = max(q[0] for l in g for q in l)
-        for l in g:
-            P_ = np.array(l, float) * [wide, 1] + [x, 0]
-            for a, b in zip(P_[:-1], P_[1:]):
-                d = b - a; L = np.linalg.norm(d); d = d / L; n = np.array([-d[1], d[0]]) * hw; ea = hw if (a == P_[0]).all() else 0; eb = hw if (b == P_[-1]).all() else 0
-                out.append(np.array([a - d * ea + n, b + d * eb + n, b + d * eb - n, a - d * ea - n]))
-            for q in P_[1:-1]: out.append(q + hw * np.stack([np.cos(np.arange(16) * math.pi / 8), np.sin(np.arange(16) * math.pi / 8)], 1))
-        x += w * wide + gap + weight * .5
-    W = x - gap - weight * .5; res = []
-    for p in out: p = p - [W / 2, 3]; p[:, 0] += p[:, 1] * slant; res.append(p * u)
-    return res, (W + weight) * u
-
-
-def word_polys(h, wide=1.0, slant=.22, accent=None):
-    """KEÇİ, cap height h, centred. accent: None = everything, True / False = only that half."""
-    out = []
-    for p, x, a in WORD:
-        if accent is None or a == accent: q = np.array(p, float) + [x - WORD_W / 2, -.5]; q[:, 0] = q[:, 0] * wide + q[:, 1] * slant; out.append(q * h)
-    return out
-
-
-def goat_polys(h):
-    """The mark, h = total height, centred."""
-    k = h / 2.26; f = lambda p, sx: [(sx * q[0] * k, (q[1] + .03) * k) for q in p]
-    return [f(p, sx) for p in GOAT for sx in (1, -1)], [f(GOAT_EYE, sx) for sx in (1, -1)]
 
 
 def cover(d, px): return np.clip(.5 - d / px, 0, 1)                         # signed distance -> anti-aliased coverage
@@ -1943,13 +1888,6 @@ class Strip:
 # ---- frame livery ----------------------------------------------------------------------------------------------------
 FRONT_STRIPS = [Strip(n, r, sd) for sd in (1, -1) for n, r in (('dt', DT_ROWS[::-1]), ('tt', TT_ROWS[::-1]), ('st', ST_ROWS[::-1]), ('ht', [(*Q(t)[:2], 0, r, r) for t, r in HT_ROWS]))]
 SWING_STRIPS = [Strip(n + i, [(x, y, sd * z, a, b) for x, y, z, a, b, _ in r[::-1]], sd * k) for i, k in (('', 1), ('_in', -1)) for sd, cs in ((1, CS_R), (-1, CS_L)) for n, r in (('cs', cs), ('ss', SS_ROWS))]      # outer, then inner halves
-RIDGE = [(-.10, .006), (.040, .004), (.074, .013), (.092, .004), (.124, .009), (.146, -.002), (.170, .004), (.196, -.004), (.226, .005), (.250, .001), (.292, .024), (.306, .018), (.338, .0365), (.362, .0300),
-         (.392, .0345), (.424, .0300), (.462, .0375), (.486, .0315), (.524, .0400), (.552, .0315), (.590, .0375), (.614, .0325), (.660, .052), (.700, .080), (.90, .080)]
-
-
-def ridge_d(S, h):
-    """Distance above the mountain ridge that divides the down tube."""
-    s_, r = np.array(RIDGE).T; k = np.diff(r) / np.diff(s_); i = np.clip(np.searchsorted(s_, S) - 1, 0, len(k) - 1); return (h - np.interp(S, s_, r)) / np.sqrt(1 + k[i] ** 2)
 
 
 def lean(x, y, deg): a = math.radians(deg); return x * math.sin(a) - y * math.cos(a)        # constant along lines at `deg` from the ground
@@ -1960,45 +1898,62 @@ def stripes(M, q, px, spec):
     for a, b, k in spec: over(M, k, cover(np.maximum(a - q, q - b), px))
 
 
+def below(S, h, line):
+    """Signed distance to the region under a polyline (s, h) of the unrolled tube; negative = under it. Steps may lean over."""
+    L = [(-9, line[0][1]), *line, (9, line[-1][1])]; f = poly2([(-9, -9), *L, (9, -9)][::-1]); return f(S.ravel(), h.ravel()).reshape(S.shape)
+
+
+def speed_lines(S, h, a, b, pitch, slant, px, lo=.0, hi=.82):
+    """Slanted lines whose width grows from `lo` at s = a to `hi` at s = b (share of the pitch)."""
+    q = S - slant * h; c = (np.floor(q / pitch) + .5) * pitch; w = np.interp(c, [min(a, b), max(a, b)], [lo, hi] if a < b else [hi, lo]) * pitch
+    return cover(np.abs(q - c) - w / 2, px) * (w > .0004) * (c > min(a, b)) * (c < max(a, b))
+
+
+DT_EDGE = [(.055, -.060), (.330, -.0185), (.312, .0075), (.560, .0400), (.548, .0660), (.640, .0800)]            # down tube: dark below this line; the jog is the step of the bolt
+TT_EDGE = [(.010, .0372), (.250, .0135), (.236, .0040), (.500, -.0190), (.560, -.0600)]                          # top tube: dark above it
+
+
 def livery(st, S, h, px, x, y):
     """Colour weights of one strip of the frame. x, y: position of every texel in the side view; borders that cross from one strip to
-    the next are functions of x, y only, so they meet exactly at the seams."""
-    M = np.zeros((*S.shape, 3)); sd = st.side
-    def put(polys, k, s0, h0, holes=(), sgn=sd): over(M, k, raster(polys, holes, 2 / px)((S - s0) * sgn, h - h0))
-    def band(q, spec, keep):                                                # stripes(), but only where keep > 0
-        for a, b, k in spec: over(M, k, cover(np.maximum(np.maximum(a - q, q - b), -keep), px))
-    e = math.radians(48.5); q = np.minimum(lean(x, y, 60) - lean(.372, .533, 60), (x - .352) * math.cos(e) + (y - .498) * math.sin(e)); free = np.full(S.shape, 1.0)
-    # q > 0: head tube and gusset are dark; the border is a chevron with its tip in the crotch of top and down tube
+    the next are functions of x, y only, so they meet exactly at the seams. Left and right are mirror images."""
+    M = np.zeros((*S.shape, 3))
+    def put(k, *polys, keep=None): c = raster(polys, (), 2 / px)(S, h); over(M, k, c if keep is None else c * keep)
+    e = math.radians(48.5); q = np.minimum(lean(x, y, 60) - lean(.372, .533, 60), (x - .352) * math.cos(e) + (y - .498) * math.sin(e)); head = cover(-q, px)       # q > 0: head tube and gusset are dark, its tip sits in the crotch of top and down tube
     if st.name == 'dt':
-        d = ridge_d(S, h); over(M, 1, cover(np.minimum(d, -q), px)); free = d + .0002
-        for a, b, k, end in ((-.0002, .0034, 2, -.0250), (.0066, .0084, 1, -.0385)): over(M, k, cover(np.maximum(np.maximum(a - d, d - b), q - end), px))
-    if st.name == 'dt': band(q, [(0, 9, 1)], free)
-    if st.name == 'tt': band(q, [(0, 9, 1), (-.0185, -.0065, 1), (-.0325, -.0250, 2), (-.0420, -.0385, 1)], free)
-    if st.name in ('dt', 'st', 'tt'):                                       # seat tube panel: from the bend down to a rounded foot above the shell
-        o, u = np.array([-.0130, .0560]), np.array([-.0600, .2557]) - [-.0130, .0560]; u = u / np.linalg.norm(u); a, n = (x - o[0]) * u[0] + (y - o[1]) * u[1], (x - o[0]) * u[1] - (y - o[1]) * u[0]
-        t = lean(-.0930, .3200, 22.3) - lean(x, y, 22.3); f = smax(smax(-a, n - .0235, .018), t, .002); f = np.where((a > .115) & (st.name != 'dt'), np.maximum(-a, t), f)
-        band(f, [(-9, 0, 1), (.0040, .0085, 2), (.0125, .0145, 1)], free if st.name == 'dt' else .026 - n if st.name == 'tt' else 1.0)
-    if st.name == 'dt':
-        put(word_polys(.0425, 1.92), 3, .492, -.0030); put(text_polys('DOWNHILL', .0092, 1.5, .22, 1.3)[0], 1, .194, .0232)
-    elif st.name == 'tt':
-        put(text_polys('SARP', .0165, 2.0, .24, 1.55)[0], 3, .292, .0002); put(text_polys('200', .0165, 1.35, .24, 1.25)[0], 2, .388 if sd > 0 else .196, .0002)
-    elif st.name == 'st': g, eye = goat_polys(.0360); t = lambda ps: [[(q[1], -q[0]) for q in w] for w in ps]; put(t(g), 3, .1955, .0, t(eye), sgn=1)       # upright: its up runs along the tube
-    elif st.name == 'ht': over(M, 1, np.ones(S.shape)); stripes(M, S, px, [(.0040, .0075, 2)])
+        d = below(S, h, DT_EDGE); over(M, 1, speed_lines(S, h, .205, .395, .0092, .9, px) * cover(-d, px) * cover(h - .060, px))                                         # speed lines run into the dark wedge
+        over(M, 2, cover(d - .0062, px)); over(M, 1, cover(d, px)); over(M, 1, head)
+        put(3, [(.338, -.0215), (.560, .0270), (.612, .0270), (.556, -.0050)])                                                                                          # three nested slashes
+        put(2, [(.392, -.0262), (.549, -.0098), (.524, -.0240)]); put(0, [(.300, -.0400), (.517, -.0285), (.494, -.0415)])
+        put(3, bar4(.6330, .0165, .0120, .0290, 1.72)); put(2, bar4(.6540, .0165, .0060, .0290, 1.72))
+    if st.name == 'tt':
+        up = h - np.interp(S, st.L, st.H) - np.interp(S, st.L, st.W); top = lambda k, *p: over(M, k, raster(p, (), 2 / px)(S, up))                                       # up = 0: middle of the top side
+        d = -below(S, h, TT_EDGE); over(M, 2, cover(d - .0042, px)); over(M, 1, cover(d, px)); over(M, 1, head)
+        put(3, [(.270, .0068), (.505, .0075), (.480, -.0060)]); put(2, [(.330, .0125), (.520, .0165), (.514, .0118)])
+        put(1, *ticks(.062, -.004, .0110, .0170, .0165, 3, .8, .28))
+        top(3, [(.330, -.0030), (.565, -.0040), (.535, -.0150)]); top(2, [(.225, -.0012), (.318, -.0022), (.300, -.0068)])
+    if st.name in ('dt', 'st', 'tt'):                                       # seat tube: dark above a long slash that runs down its back edge
+        t = lean(-.0930, .3200, 22.3) - lean(x, y, 22.3); f = np.maximum(lean(x, y, 80) - lean(-.004, .105, 80), t); on = 1.0 if st.name == 'st' else (y > .10) * (x < .02) if st.name == 'dt' else (x < -.03) * 1.0
+        for a, b, k in ((-9, 0, 1), (.0035, .0085, 2)): over(M, k, cover(np.maximum(a - f, f - b), px) * on)
+    if st.name == 'ht': over(M, 1, np.ones(S.shape)); stripes(M, S - .35 * np.abs(h), px, [(-.0060, -.0025, 2)])
     return M
 
 
 def livery_swing(st, S, h, px, x, y):
-    M = np.zeros((*S.shape, 3)); sd = st.side; q = lean(x, y, 122) - lean(-.322, .040, 122)
-    stripes(M, q, px, [(-9, 0, 1), (.0060, .0125, 2), (.0190, .0225, 1)])
-    def put(polys, k, s0, h0): over(M, k, raster(polys, (), 2 / px)((S - s0) * sd, h - h0))
-    if st.name == 'ss': put(text_polys('ULUDAĞ 2543 M', .0074, 1.35, .22, 1.2)[0], 1, .232, 0)
-    elif st.name == 'cs' and sd < 0: put(word_polys(.0150, 1.8), 1, .262, -.0005)
+    """Stays: the dark dropout end runs forward in two spikes, along the top of the seatstay and the bottom of the chainstay."""
+    M = np.zeros((*S.shape, 3))
+    def put(k, *polys): over(M, k, raster(polys, (), 2 / px)(S, h))
+    if st.name.startswith('ss'):
+        d = -below(S, h, [(.075, -.060), (.120, -.0065), (.108, -.0010), (.330, .0195), (.420, .060)]); over(M, 2, cover(d - .0045, px)); over(M, 1, cover(d, px))
+        put(3, [(.100, .0050), (.235, .0120), (.122, .0005)])
+    else:
+        d = below(S, h, [(.085, .060), (.140, .0070), (.128, .0010), (.400, -.0290), (.470, -.060)]); over(M, 2, cover(d - .0048, px)); over(M, 1, cover(d, px))
+        put(3, [(.098, -.0060), (.235, -.0105), (.126, .0008)])
     return M
 
 
 def head_badge(st, S, h, px, M):
     """The mark on the front of the head tube: every side paints its half."""
-    H, W = np.interp(S, st.L, st.H), np.interp(S, st.L, st.W); g, eye = goat_polys(.0600); over(M, 3, raster(g, eye, 2 / px)(H + W + h, S - .0555)); return M
+    H, W = np.interp(S, st.L, st.H), np.interp(S, st.L, st.W); l = -(H + W + h) * st.side; over(M, 3, raster(bolt_mark(.0360), (), 2 / px)(l, S - .0350)); return M          # low enough to show under the number plate
 
 
 def pack(strips, tris, size, pad=6, plain=48):
@@ -2051,6 +2006,7 @@ def frame_paint(front, swing, size=2048):
         V = g.V[g.F]; c = V.mean(1); D_ = np.full((len(c), len(strips) + 3), 9.0)
         for i in idx:
             if not strips[i].name.endswith('_in'): ok = c[:, 2] * strips[i].side >= 0; D_[ok, i] = strips[i].dist(c[ok])
+            if strips[i].name in ('dt', 'tt'): D_[strips[i].project(c)[0] > strips[i].L[-1], i] = 9.0          # beyond the steering axis everything is head tube
         if g is swing:                                                      # brace, yoke and brake bracket carry no graphics
             br = catm([(*arc(t), z) for t, z in ((15.5, .0425), (22, .0428), (36.6, .0428))], 6); a = np.abs(c[:, 2]); D_[:, -1] = np.linalg.norm(np.c_[c[:, :2], a][:, None] - br, axis=2).min(1) - .0098
             yk = np.array([(*arc(20.5, .3875), z) for z in np.linspace(0, .032, 8)]); D_[:, -2] = np.linalg.norm(np.c_[c[:, :2], a][:, None] - yk, axis=2).min(1) - .012
@@ -2085,7 +2041,7 @@ FORK_STRIPS = [Strip('leg', [(t, w, sd * STZ, q, q) for t, w, q in LEG_ROWS], sd
 
 
 def fork_paint(gs, size=1024):
-    """Lowers: lettering along both legs, chevrons at the ends. Works in a frame with x = up the leg, y = backwards from its axis."""
+    """Lowers: a long broken slash down both legs. Works in a frame with x = up the leg, y = backwards from its axis."""
     st = FORK_STRIPS; loc = []; tags = []; tris = [[], []]
     for g in gs:
         q = g.V - [S0[0], S0[1], 0]; l = Geo(np.stack([q[:, 0] * SU[0] + q[:, 1] * SU[1], STW - (q[:, 0] * SF[0] + q[:, 1] * SF[1]), q[:, 2]], 1), g.F); c = l.V[l.F].mean(1); d = np.stack([np.where(c[:, 2] * a.side > 0, a.dist(c), 9) for a in st], 1)
@@ -2093,26 +2049,24 @@ def fork_paint(gs, size=1024):
     for i in (0, 1): a = np.concatenate([st[i].uv(l.V[l.F][t == i], None) for l, t in zip(loc, tags) if (t == i).any()], 1); tris[i] = [a[0], np.clip(a[1], -.0505, .0505)]
     D, pos = pack(st, tris, size, plain=32); M = np.zeros((size, size, 3), np.float32); px = 1.5 / D
     for i, a in enumerate(st):
-        s0, h0, cx, cy, w, h = pos[i]; S, hh = np.meshgrid(s0 + (np.arange(w) + .5) / D, h0 + (np.arange(h) + .5) / D); m = np.zeros((*S.shape, 3)); q = S - .30 * np.abs(hh)
-        stripes(m, q, px, [(.0740, .0830, 1), (.0860, .0885, 2)]); e = np.minimum(hh + .0235 + .5 * (S - .306), .0440 - hh)                       # the upper pair stops short of the arch and of the inner side
-        for a_, b_, k_ in ((.3010, .3060, 2), (.3090, .3110, 1)): over(m, k_, cover(np.maximum(np.maximum(a_ - q, q - b_), -e), px))
-        put = lambda polys, k, s_, h_: over(m, k, raster(polys, (), 2 / px)((S - s_) * a.side, hh - h_))
-        b = .195 - a.side * .0327; put(text_polys('YAYLA', .0215, 2.0, .24, 1.5)[0], 3, b, 0); put(text_polys('40', .0215, 1.25, .24, 1.25)[0], 2, b + a.side * .0990, 0); M[cy:cy + h, cx:cx + w] = m
+        s0, h0, cx, cy, w, h = pos[i]; S, hh = np.meshgrid(s0 + (np.arange(w) + .5) / D, h0 + (np.arange(h) + .5) / D); m = np.zeros((*S.shape, 3)); put = lambda k, *p: over(m, k, raster(p, (), 2 / px)(S, hh))
+        # hh > 0: towards the back of the leg. The slash starts behind the wiper, comes round the outside and ends in front of the axle
+        put(2, [(.345, .0440), (.345, -.0130), (.158, -.0130), (.174, -.0235), (.020, -.0420), (.118, .0100), (.100, .0230)]); put(1, [(.345, .0440), (.345, -.0068), (.150, -.0070), (.166, -.0175), (.048, -.0320), (.118, .0100), (.100, .0230)])
+        put(3, [(.322, .0190), (.166, .0035), (.306, .0045)]); put(3, *ticks(.036, .0110, .0080, .0150, .0140, 3, .8, .25)); M[cy:cy + h, cx:cx + w] = m
     for k in range(1, 4): M[size - 32:, k * 32:(k + 1) * 32] = np.eye(3)[k - 1]
     for g, l, t in zip(gs, loc, tags): paint_uv(l, st, D, pos, size, t, 32); g.UV = l.UV
     return gs, M
 
 
-RIM_REP = 6                                           # decal repeats per turn
+RIM_REP = 3                                           # decal repeats per turn, as in g_rim
 
 
 def rim_mask(w=1024, h=64):
-    """One repeat: length 2 pi .296 / RIM_REP, height .0178 m. Row 0 is the inner edge."""
-    L, H = 2 * math.pi * .296 / RIM_REP, .0178; X, Y = np.meshgrid((np.arange(w) + .5) / w * L, (np.arange(h) + .5) / h * H); M = np.zeros((h, w, 3), np.float32); px = L / w * 1.5
-    for off in (0, L): over(M, 3, raster(text_polys('KAYA', .0098, 2.0, .24, 1.7)[0], (), 2 / px)(X - .066 - off, Y - H / 2))
-    over(M, 1, raster(text_polys('DH29', .0062, 1.3, .24, 1.3)[0], (), 2 / px)(X - .160, Y - H / 2)); q = X - (Y - H / 2) * .24
-    for a, b, k in ((.0130, .0210, 2), (.1950, .2030, 2), (.2065, .2095, 2), (.2130, .2145, 2)): over(M, k, cover(np.maximum(a - q, q - b), px) * cover(np.abs(Y - H / 2) - .0050, H / h))
-    return M
+    """One repeat: length 2 pi .296 / RIM_REP, height .0178 m. Row 0 is the inner edge, the flat wall starts at a third. A long dagger with two blocks, opposite a run of dashes."""
+    L, H = 2 * math.pi * .296 / RIM_REP, .0178; X, Y = np.meshgrid((np.arange(w) + .5) / w * L, (np.arange(h) + .5) / h * H); M = np.zeros((h, w, 3), np.float32); px = L / w * 1.5; m = .0112
+    put = lambda k, *p: over(M, k, raster(p, (), 2 / px)(X, Y))
+    put(3, [(.060, m - .0056), (.245, m - .0056), (.255, m + .0056), (.165, m + .0056)]); put(2, bar4(.2660, m, .0130, .0112, .9), bar4(.2850, m, .0060, .0112, .9))
+    put(1, *ticks(.4300, m, .0230, .0112, .0290, 4, .9, .24)); return M
 
 
 
@@ -2125,12 +2079,8 @@ def save_color(a, path, q=90, alpha=None):
 
 
 def plate_image(w=512, h=436):
-    """Number plate overlay: black lettering on white, coverage in alpha. The rig draws field, band and number underneath and on top."""
-    W, H = PL_W, PL_H; X, Y = np.meshgrid((np.arange(w) + .5) / w * W, (h - np.arange(h) - .5) / h * H); a = np.zeros((h, w))
-    def put(polys, x, y, holes=()): a[...] = np.maximum(a, raster(polys, holes, 1.33 * w / W)(X - x, Y - y))
-    g, eye = goat_polys(.0200); put(g, .0300, .1455, eye); put(word_polys(.0115, 1.75), .0760, .1450); put(text_polys('DİK İNİŞ', .0082, 1.5, .22, 1.3)[0], .1350, .1450)
-    put(text_polys('ULUDAĞ DOWNHILL', .0062, 1.35, .22, 1.3)[0], .0940, .0125)
-    c = 1 - .93 * a; return np.stack([c, c, c, a], -1)
+    """Number plate overlay for fixed print, coverage in alpha: empty, the plate is clean. The rig draws field, panels and number."""
+    a = np.zeros((h, w)); return np.stack([a + 1, a + 1, a + 1, a], -1)
 
 
 def decal(name, fn, nu, nv, out):
@@ -2141,7 +2091,7 @@ def decal(name, fn, nu, nv, out):
 
 
 def d_can():
-    """Reservoir label, once per side, reading along the can."""
+    """Reservoir label, once per side, along the can."""
     c = np.array([.0462, 0, .0555]); r = .01962; w, h = PATCH['can'][:2]; out = []
     for sg in (1, -1): out.append(shk(decal('can', lambda u, v: np.stack([c[0] + r * np.sin((v - .5) * h / r), sg * r * np.cos((v - .5) * h / r), c[2] + sg * (u - .5) * w], -1), 1, 5, lambda p: p * [0, 1.0, 0])))
     return cat(out)
@@ -2153,7 +2103,7 @@ def d_crank():
 
 
 def d_bar():
-    """Lettering on the bar left and right of the stem, readable from the saddle."""
+    """Marks on the bar left and right of the stem, seen from the saddle."""
     w, h = PATCH['bar'][:2]; out = []
     for sg in (1, -1):
         def fn(u, v):
@@ -2193,17 +2143,15 @@ class Art:
 
 
 def art_tyre(i):
-    """Sidewall strip i; Y = 0 at the rim."""
-    p = Art(f'tyre{i}', '#36373a', .84); let, dim, line = '#b9bbbd', '#5b5d61', '#4a4b4f'; X, Y = p.X, p.Y
+    """Sidewall strip i; Y = 0 at the rim, X clockwise seen from the right. Moulded ribs and blocks and one thin line."""
+    p = Art(f'tyre{i}', '#36373a', .84); hot, dim, line = '#a9abad', '#5b5d61', '#4a4b4f'; X, Y = p.X, p.Y
     for y in (.0035, .0275): p.ink(p.cov(np.abs(Y - y) - .0005), line, z=.0004)                                  # moulding lines
     k = np.sin(X / p.W * 2 * math.pi * 60) > .2; p.ink(p.cov(np.abs(Y - .0368) - .0011) * k * .55, dim)
-    if i == 0: p.put(text_polys('KRAMPON', .0132, 1.9, .2, 1.55)[0], let, .121, .0152, z=.0003)
-    elif i == 1:
-        p.put(text_polys('29x2.5', .0068, 1.3, .2, 1.2)[0], '#808388', .050, .0152); p.put(text_polys('DH CASING', .0048, 1.2, .2, 1.2)[0], '#808388', .112, .0184); p.put(text_polys('1.6 - 2.2 BAR', .0038, 1.1, .2, 1.2)[0], '#6d7074', .112, .0112)
-        p.put([[(.165, .0112), (.183, .0112), (.183, .0082), (.200, .0152), (.183, .0222), (.183, .0192), (.165, .0192)]], '#74777b')
-    elif i == 2: p.put(text_polys('TOROS', .0132, 1.9, .2, 1.55)[0], let, .110, .0152, z=.0003); p.put([[(.180, .0086), (.189, .0190), (.1935, .0150), (.202, .0235), (.217, .0086)]], '#c9692f')
-    else:
-        for q in np.arange(9): p.put([[(.050 + q * .017, .0130), (.054 + q * .017, .0130), (.062 + q * .017, .0250), (.058 + q * .017, .0250)]], line, z=.0005)
+    p.ink(p.cov(np.abs(Y - .0252) - .00045), '#85878a', z=.0002); a, b = .0070, .0222; m, h = (a + b) / 2, b - a
+    if i % 2 == 0:                                                          # raised blocks, tone on tone: one long dagger and shorter ones behind it
+        p.put([[(.030, a), (.150, a), (.159, b), (.100, b)]], dim, z=.0006); p.put(ticks(.1665, m, .0092, h, .0145, 5, .6, .16), dim, z=.0006)
+    else:                                                                   # ribs
+        q = X - .6 * (Y - m); c = (np.floor(q / .0052) + .5) * .0052; e = np.interp(c, [0, .06, p.W - .06, p.W], [.15, .55, .55, .15]) * .0052; top = np.interp(c, [0, .5 * p.W, p.W], [h / 2, h * .28, h / 2]); p.ink(p.cov(np.maximum(np.abs(q - c) - e / 2, np.abs(Y - m) - top)), line, z=.0005)
     return p
 
 
@@ -2232,7 +2180,7 @@ def art_link():
     return p
 
 
-CREAM, ORANGE, GREY = '#e9e4d6', '#ff5a1f', '#6e7075'
+CREAM, GREY = '#e9e7e0', '#85888d'                      # fixed colours of the small marks: neutral, so they go with every paint scheme
 
 
 def art_saddle():
@@ -2243,14 +2191,16 @@ def art_saddle():
     p.ink(p.cov(outer - v), '#303236', .50)                                                                              # smooth side panels
     for q in (inner, outer): p.ink(p.cov(np.abs(v - q) - .0009), '#17181a', .8, z=-.0004); p.ink(p.cov(np.abs(v - q + .0024) - .00028) * (np.mod(X, .0042) < .0027), '#8d8f93', .7, z=.0002)       # seams and stitches
     s = .0052; q = np.hypot(np.mod(X + .5 * s * np.mod(np.floor((Y - p.H / 2) / (s * .866) + .5), 2), s) - s / 2, np.mod(Y - p.H / 2 + s * .433, s * .866) - s * .433); hole = p.cov(q - .00085) * (v < inner - .0032) * (X > .062) * (X < .218)
-    p.ink(hole, '#0f1011', .9, z=-.0006); return p.put([np.array([[w[1], -w[0]] for w in q_]) for q_ in word_polys(.0118, 1.75)], CREAM, .0345, p.H / 2, rough=.5)
+    p.ink(hole, '#0f1011', .9, z=-.0006); up = lambda ps, sg=1: [np.array([[w[1], sg * w[0]] for w in q_]) for q_ in ps]          # drawn upright as seen from behind
+    for sg in (1, -1): p.put(up([[(.0130, .010), (.0215, .010), (.0385, .058), (.0360, .058)]], sg), GREY, 0, p.H / 2, rough=.5, z=.0004); p.put(up([[(.0245, .010), (.0275, .010), (.0370, .040)]], sg), CREAM, 0, p.H / 2, rough=.5)
+    return p.put(up(bolt_mark(.0130), -1), CREAM, .0330, p.H / 2, rough=.5)
 
 
 def art_grip():
     """X along the bar from the inside, Y once around (0 = towards the top)."""
     p = Art('grip', '#26272a', .80); X, Y = p.X, p.Y; s = .0066; a, b = np.mod(X + Y, s) - s / 2, np.mod(X - Y, s) - s / 2; dia = np.minimum(np.abs(a), np.abs(b)); palm = p.cov(np.abs(Y - p.H * .25) - p.H * .235)
     p.ink(palm * p.cov(.0011 - dia) * 1.0, '#303135', .72, z=.0008); rib = p.cov(np.abs(np.mod(X, .0046) - .0023) - .0013); p.ink((1 - palm) * rib, '#303135', .72, z=.0010)
-    pad = np.maximum(np.abs(X - p.W * .5) - .0230, np.abs(Y - p.H * .25) - .0066); p.ink(p.cov(pad), '#1d1e20', .7, z=-.0002); return p.put(word_polys(.0068, 1.8), '#c9c7c0', p.W * .5, p.H * .25, rough=.7)
+    pad = np.maximum(np.abs(X - p.W * .5) - .0230, np.abs(Y - p.H * .25) - .0066); p.ink(p.cov(pad), '#1d1e20', .7, z=-.0002); return p.put(ticks(p.W * .5 - .0150, p.H * .25, .0045, .0080, .0075, 5, .7), '#303135', rough=.66, z=.0009)
 
 
 def art_dtg():
@@ -2268,17 +2218,28 @@ def art_stay():
 
 
 def art_can():
-    p = Art('can', '#26272a', .30); p.put(text_polys('YAYLA', .0080, 1.9, .22, 1.45)[0], CREAM, .0260, .0132); p.put(text_polys('COIL', .0044, 1.4, .22, 1.35)[0], ORANGE, .0130, .0044)
-    return p.put(text_polys('225x75', .0036, 1.0, .22, 1.2)[0], '#8b8e94', .0375, .0044)
+    """Reservoir: a broken slash and a small volume scale."""
+    p = Art('can', '#26272a', .30); p.put([[(.0050, .0128), (.0360, .0128), (.0392, .0168)]], CREAM).put([bar4(.0420, .0148, .0040, .0040, .8)], CREAM); p.put([[(.0120, .0085), (.0330, .0085), (.0356, .0112)]], GREY)
+    for i in range(9): p.put([bar4(.0090 + i * .0042, .0046, .0005, .0032 if i % 4 == 0 else .0018, 0)], GREY)
+    return p
 
 
-def art_bar(): return Art('bar', BLK, .42).put(word_polys(.0062, 1.9), CREAM, .0230, .0055).put(text_polys('SARP 800', .0046, 1.3, .22, 1.3)[0], ORANGE, .0660, .0055)
+def art_bar():
+    """Handlebar: slash towards the grip and the scale for cutting it to length."""
+    p = Art('bar', BLK, .42); p.put([[(.0060, .0034), (.0480, .0034), (.0516, .0078)]], CREAM); p.put(ticks(.0560, .0056, .0036, .0044, .0060, 2, .8, .3), CREAM)
+    for i in range(6): p.put([bar4(.0720 + i * .0030, .0056, .0004, .0046 if i % 5 == 0 else .0028, 0)], GREY)
+    return p
 
 
-def art_crank(): return Art('crank', BLK, .42).put(word_polys(.0064, 2.0), CREAM, .0270, .0054).put(text_polys('165', .0046, 1.2, .22, 1.3)[0], GREY, .0620, .0054)
+def art_crank():
+    p = Art('crank', BLK, .42); p.put(bolt_mark(.0076), CREAM, .0085, .0056); p.put([[(.0190, .0030), (.0480, .0030), (.0516, .0082)]], CREAM); return p.put(ticks(.0565, .0056, .0040, .0052, .0068, 2, .7, .35), GREY)
 
 
-def art_fender(): p = Art('fender', BLK, .50); g, eye = goat_polys(.0360); return p.put(g, CREAM, .0350, .0420, eye).put(word_polys(.0085, 1.9), CREAM, .0350, .0140)
+def art_fender():
+    """Two slashes that run together towards the tip, mirrored about the ridge."""
+    p = Art('fender', BLK, .50)
+    for sg in (1, -1): f = lambda q: [[(p.W / 2 + sg * x, y) for x, y in q]]; p.put(f([(.0110, .066), (.0290, .066), (.0045, .006)]), CREAM); p.put(f([(.0040, .066), (.0080, .066), (.0030, .032)]), GREY)
+    return p
 
 
 def parts_images():
@@ -2617,7 +2578,7 @@ def write_glb(path, bucket, tex, chain):
         if ch: d['children'] = ch
         nodes.append(d)
     ext = (['EXT_texture_webp'] if images else []) + (['EXT_mesh_gpu_instancing'] if chain else [])
-    js = {'asset': {'version': '2.0', 'generator': 'KECI bike.py'}, 'scene': 0, 'scenes': [{'name': 'bike_dh', 'nodes': [0]}], 'nodes': nodes, 'meshes': meshes, 'materials': mats, 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': 0}]}
+    js = {'asset': {'version': '2.0', 'generator': 'bike.py'}, 'scene': 0, 'scenes': [{'name': 'bike_dh', 'nodes': [0]}], 'nodes': nodes, 'meshes': meshes, 'materials': mats, 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': 0}]}
     if images: js.update(images=images, textures=textures, samplers=[{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}])
     if ext: js['extensionsUsed'] = js['extensionsRequired'] = ext
     while len(blob) % 4: blob.append(0)
