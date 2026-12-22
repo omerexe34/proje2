@@ -102,7 +102,7 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]
     if lp.any(): mk[lp] = [1, 0, 0]
     img = dict(mask=at.texture(mk), normal=at.normal_texture(nh), orm=at.texture(np.stack([ao * groove, rough, 0 * ao], 1), size // 2))
-    cv = np.concatenate([aof[:n], np.where(row == 1, .75, .35) * 1.0]); loose = looseness(b, V, which); col = np.stack([(.36 + .64 * np.clip(cv, 0, 1) ** 1.7)] * 3 + [np.concatenate([loose, loose[src]])], 1)
+    cv = np.concatenate([aof[:n], np.where(row == 1, .75, .35) * 1.0]); loose = looseness(b, V, which); col = np.stack([(.36 + .64 * np.clip(cv, 0, 1) ** 1.7) if which == 'top' else .55 + .45 * np.clip(cv, 0, 1) ** 1.5] * 3 + [np.concatenate([loose, loose[src]])], 1)
     vi, uv, Ti = BK.split(Va, Ta, uvc); Jn, Wn = top4(Wa); put('part_' + which, dict(name=mat, prims=[dict(V=Va[vi], N=Na[vi], T=Ti, UV=uv, COL=col[vi], J=Jn[vi], W=Wn[vi], mat=mat)], uvq=uvq, gone=gone, Va=Va, Na=Na, cola=col, img=img, low=(Va, Wa, np.vstack([m.Q, LQ])))); log(which, 'done', len(Ti), 'triangles', len(vi), 'vertices')
 
 

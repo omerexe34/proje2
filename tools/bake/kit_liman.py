@@ -2263,6 +2263,7 @@ def main():
     for names, w, h, opt in SETS:
         f = q.parts and os.path.join(q.parts, names[0] + ('_draft' if q.draft else '') + '.pickle'); new = not q.join and (not q.names or bool(set(q.names) & set(names)))
         if not new:
+            if f and not os.path.exists(f): f = f.replace('.pickle', '_draft.pickle')
             if f and os.path.exists(f): done.update({m.name: m for m in pickle.load(open(f, 'rb'))})
             continue
         t = time.time(); ms = [PROPS[n]().mesh() for n in names]; print(names[0], 'modelled', sum(len(m.tri) for m in ms), 'tris', round(time.time() - t, 1), 's', flush=True); kw = dict(n_sun=5 if q.draft else 10, n_sky=8 if q.draft else 20, rounded=True, eye=_eye(ms), **{**opt, 'weight': _left(opt.get('weight'))}); k = 2 if q.draft else 1

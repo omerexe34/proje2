@@ -1,8 +1,8 @@
 """Roofs, houses and landmarks of Galata / Beyoğlu at night. Baked with the light of the level 'istanbul'.
 
-    python tools/bake/kit_galata.py [names or groups …] [--draft] [--sheet folder] [--out file.glb]
-Groups: roofs, houses, props, far. Without names everything is built and written to assets/models/kit_galata.glb.
-Finished models are kept as pickles (--cache folder), so that `--pack` can write the GLB from separate runs.
+    python tools/bake/kit_galata.py [names …] [--draft] [--cache folder] [--out file.glb] [--pack]
+Names: a roof (roof_…), a house, a set of props (props_a, props_b) or a distant model. Without names everything is baked (about one hour on a
+busy machine). Finished models are kept as pickles in the cache folder; the GLB is always written from all that is there. --pack only writes it.
 
 Roof houses are RIDEABLE: origin at roof level, the bike rides along x at y = 0 on extras['top'], the front wall stands at y = FRONT and
 goes 13 m down. Nothing rises above the riding surface between y = -1.3 and extras['free'][1] (1.6 m or more, measured in the mesh).
@@ -1248,7 +1248,7 @@ def mural(name, seed=0, w=300, h=200):
     im = LT.canvas(w, h, '#3f8f93'); d = ImageDraw.Draw(im); cx = w * 0.78
     for i in range(18): a = math.radians(20 * i); d.polygon([(cx, h * 0.5), (cx + 400 * math.cos(a), h * 0.5 + 400 * math.sin(a)), (cx + 400 * math.cos(a + 0.17), h * 0.5 + 400 * math.sin(a + 0.17))], fill='#4b9ea0')
     d.ellipse((cx - 62, h * 0.5 - 62, cx + 62, h * 0.5 + 62), fill='#f1dfb4'); bt = lambda dx, f: d.polygon([(cx - 9 + dx, 34), (cx + 9 + dx, 34), (cx + 10 + dx, 70), (cx + 25 + dx, 98), (cx + 25 + dx, 172), (cx - 25 + dx, 172), (cx - 25 + dx, 98), (cx - 10 + dx, 70)], fill=f); bt(4, '#8a4a2c'); bt(0, '#d9692f'); d.rectangle((cx - 25, 112, cx + 25, 148), fill='#f6ecd2'); d.rectangle((cx - 11, 26, cx + 11, 36), fill='#c33d2e'); d.line((cx - 16, 100, cx - 16, 108), fill='#ffd9a0', width=4); LT.write(im, 'GAZOZ', (cx, 130), 22, '#b5402c')
-    LT.write(im, 'BUZ GİBİ', (w * 0.31, h * 0.30), 52, '#f6ecd2', 'BarlowCondensed-700i'); LT.write(im, 'GAZOZ', (w * 0.31, h * 0.60), 92, '#f3d27a', 'BarlowCondensed-800i', stroke=2, stroke_color='#a8412c', max_width=w * 0.56); LT.write(im, 'HER YUDUMDA SERİNLİK', (w * 0.31, h * 0.86), 21, '#f6ecd2', 'BarlowCondensed-600'); m = S.printed(name, LT.art(im), 0.75, 0.9, seed=seed); return m
+    LT.write(im, 'BUZ GİBİ', (w * 0.31, h * 0.30), 52, '#f6ecd2', 'BarlowCondensed-700i'); LT.write(im, 'GAZOZ', (w * 0.31, h * 0.60), 92, '#f3d27a', 'BarlowCondensed-800i', stroke=2, stroke_color='#a8412c', max_width=w * 0.56); LT.write(im, 'HER YUDUMDA SERİNLİK', (w * 0.31, h * 0.86), 21, '#f6ecd2', 'BarlowCondensed-600'); m = S.printed(name, LT.art(im), 0.40, 0.9, seed=seed); return m
 
 
 def roof_neon_10():
@@ -2189,21 +2189,16 @@ def stored(name, folder):
     o = Baked(); o.__dict__.update(pickle.load(open(p, 'rb'))); return o
 
 
-def ride_test(b_mesh, x, z_top):
-    """Height of the modelled surface under (x, y = 0), seen from above."""
-    sc = scene_of(b_mesh); p, t = sc.hit(np.array([[x, 0.0, z_top + 1.0]], np.float32), np.array([[0, 0, -1]], np.float32)); return z_top + 1.0 - float(t[0]) if p[0] >= 0 else None
-
-
 def every():
     return [*ROOFS, *HOUSES, *[n for s in SHARED.values() for n in s[0]], *FAR]
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--cache', default=CACHE); a.add_argument('--out', default=OUT); a.add_argument('--pack', action='store_true', help='only write the file from what is baked already'); q = a.parse_args(); os.makedirs(q.cache, exist_ok=True)
+    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--cache', default=CACHE); a.add_argument('--out', default=OUT); a.add_argument('--quality', type=int, default=86); a.add_argument('--pack', action='store_true', help='only write the file from what is baked already'); q = a.parse_args(); os.makedirs(q.cache, exist_ok=True)
     for n in ([] if q.pack else q.names or [*ROOFS, *HOUSES, *SHARED, *FAR]):
         t = time.time(); r = bake_roof(n, None, q.draft) if n in ROOFS else bake_house(n, None, q.draft) if n in HOUSES else bake_shared(n, q.draft) if n in SHARED else bake_far(n, q.draft)
         [store(d, q.cache) for d in (r if isinstance(r, list) else [r])]; print(n, 'done', round(time.time() - t, 1), 's', flush=True)
-    ms = [m for m in (stored(n, q.cache) for n in every()) if m is not None]; [m for m in ms]; save_kit(q.out + '.tmp', ms); os.replace(q.out + '.tmp', q.out); print('pixels %.1f million' % (sum({getattr(m, 'atlas', m.name): m.rgba.shape[0] * m.rgba.shape[1] for m in ms}.values()) / 1e6), flush=True)
+    ms = [m for m in (stored(n, q.cache) for n in every()) if m is not None]; save_kit(q.out, ms, q.quality); print('pixels %.1f million' % (sum({getattr(m, 'atlas', m.name): m.rgba.shape[0] * m.rgba.shape[1] for m in ms}.values()) / 1e6), flush=True)
 
 
 if __name__ == '__main__': main()

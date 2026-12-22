@@ -571,7 +571,7 @@ def stair_wall():
 
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
-SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 2048), 'arch_bridge_10': (2048, 1024)}
+SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 1024)}
 SETS = {'garden': ((1024, 1024), {n: G.PROPS[n] for n in ('olive_tree', 'pomegranate_tree', 'vine_pergola', 'stone_fountain')}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far})}
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
@@ -592,6 +592,12 @@ def weight(d):
     k = np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]; Z = d.V[d.tri][:, :, 2].mean(1); big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.where((d.fn[:, 0] > 0.8) & big, k * 0.6, k); k = np.where((d.fn[:, 0] < -0.8) & big, k * 1.9, k); k = np.where((d.fn[:, 2] > 0.8) & big & (Z > 3), k * 0.6, k); return np.where((Z < (-5.0 if d.extras.get('kind') == 'roof' else -0.15)) & big, k * 0.75, k)
 
 
+def calm(rgba):
+    """The paint mask without its fine noise, which would cost a third of the file and nobody sees."""
+    from scipy.ndimage import uniform_filter
+    p = 1 - rgba[..., 3]; on = (p > 0.04).astype(np.float32); q = np.where(on > 0, uniform_filter(p * on, 9) / np.maximum(uniform_filter(on, 9), 1e-3), 0); out = rgba.copy(); out[..., 3] = 1 - np.round(q * 16) / 16; return out
+
+
 def save_cache(folder, ms):
     """Finished bakes as small files (without their materials)."""
     os.makedirs(folder, exist_ok=True)
@@ -606,7 +612,7 @@ def load_cache(folder, names=None):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=80); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=12, n_sky=24); d = 2 if q.draft else 1; jobs = []
+    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=80); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=10, n_sky=18); d = 2 if q.draft else 1; jobs = []
     for n in q.names or [*BUILD, *SETS]:                                      # a member of a set stands for its whole set
         j = n if n in BUILD or n in SETS or q.solo else next(s for s, (_, m) in SETS.items() if n in m)
         if j not in jobs: jobs.append(j)
@@ -617,7 +623,9 @@ def main():
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r
         if q.cache: save_cache(q.cache, r)
         if q.sheet: [show([m], os.path.join(q.sheet, m.name + '.png'), places=[(0, 0, 0, 0, False, lin(q.tint) ** (1 / 2.2))], bg='#c9d3dc') for m in r]
-    if q.pack: done = load_cache(q.cache); save_kit(q.out, done, q.quality)
+    if q.pack: done = load_cache(q.cache)
+    for i in {id(m.rgba): m.rgba for m in done if not m.cut}.values(): i[...] = calm(i)
+    if q.pack: save_kit(q.out, done, q.quality)
     elif not q.cache and not q.draft and not q.names: save_kit(q.out, done, q.quality)
 
 

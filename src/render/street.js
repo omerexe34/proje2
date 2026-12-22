@@ -57,14 +57,14 @@ export class Street {
     const st = this.style, C = this.cell(ch.k), P = PAGE, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * CHUNK + 0.2) - ch.k * CHUNK) / CHUNK * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
       const sec = st.section(g.surf, (g.x0 + g.x1) / 2, g); if (!sec) continue; const { x0, y0, x1, y1, s0, s1 } = g, steep = Math.abs(x1 - x0) < 0.02, up = y1 > y0;
-      const S0 = su(s0), S1 = su(s1);
+      const S0 = su(s0), S1 = su(s1), lv = (l, z) => sv(l.yard ? -5.3 : z);                              // courts behind the houses borrow the light of the pavement
       for (const l of sec.lanes) {
         const h = l.h || 0, z0 = l.z0, z1 = l.z1, wall = steep ? (g.step ? sec.riser || l.tile : sec.wall) : l.tile, t = TILE[wall] || 2, p = this._part(ch, wall, !steep && l.feet, l.tint); let A, B, D, E;
         if (steep) { A = [-z0 / t, y0 / t]; B = [-z0 / t, y1 / t]; D = [-z1 / t, y1 / t]; E = [-z1 / t, y0 / t]; }
         else if (g.step && l.tile === (sec.stepTile || l.tile)) { const r = (g.i * 7919 % 97) % 8, o = (g.i * 131 % 61) / 61, f = up ? 1 : 0; A = [z0 / t + o, (r + f) / 8]; B = [z0 / t + o, (r + 1 - f) / 8]; D = [z1 / t + o, (r + 1 - f) / 8]; E = [z1 / t + o, (r + f) / 8]; }
         else { A = [s0 / t, -z0 / t]; B = [s1 / t, -z0 / t]; D = [s1 / t, -z1 / t]; E = [s0 / t, -z1 / t]; }
         // seen from above, counter-clockwise: front left, front right, back right, back left
-        this._quad(p, [[x0, y0 + h, z1], [x1, y1 + h, z1], [x1, y1 + h, z0], [x0, y0 + h, z0]], [E, D, B, A], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z0)], [S0, sv(z0)]]); void up;
+        this._quad(p, [[x0, y0 + h, z1], [x1, y1 + h, z1], [x1, y1 + h, z0], [x0, y0 + h, z0]], [E, D, B, A], [[S0, lv(l, z1)], [S1, lv(l, z1)], [S1, lv(l, z0)], [S0, lv(l, z0)]]); void up;
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
       }
       const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;

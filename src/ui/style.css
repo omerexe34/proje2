@@ -110,6 +110,6 @@ input[type=range] { width: 170px; height: 44px; accent-color: var(--red); backgr
   .touch .hud .speed { bottom: auto; top: calc(var(--padt) + 2px); font-size: 40px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55); }
   .pads .zone { top: 40%; } .pads .zl { width: 56%; } .pads .zr { width: 44%; } .swap .pads .zl { width: 56%; } .swap .pads .zr { width: 44%; }
   .pads .b2 { left: calc(var(--pad) + 4px + 102px * var(--ts, 1)); }
-  .menu h1 { font-size: 23vw; } .menu .acts { display: grid; grid-template-columns: 1fr 1fr auto; } .menu .acts .go { grid-column: 1 / -1; font-size: 38px; justify-content: center; min-height: 72px; } .menu .acts button { justify-content: center; } .trail { flex-basis: 60vw; }
+  .menu h1 { font-size: 23vw; } .menu .acts { display: grid; grid-template-columns: 1fr 1fr; } .hud .live.long { font-size: 8.6vw; white-space: normal; width: 94vw; } .menu .acts .go { grid-column: 1 / -1; font-size: 38px; justify-content: center; min-height: 72px; } .menu .acts button { justify-content: center; } .trail { flex-basis: 60vw; }
   .card .acts button { flex: 1 1 auto; justify-content: center; } .facts { grid-template-columns: repeat(2, 1fr); }
 }

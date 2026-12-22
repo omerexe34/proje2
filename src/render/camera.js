@@ -23,9 +23,9 @@ export class CameraRig {
   }
   // From behind and above, for upright phones: the rider in the lower third, the street ahead above
   _behind(dt, s, k, sp, h, asp) {
-    const Y = this.style.behind || {}, o = this.o, c = this.cam, slope = clamp(s.vy / Math.max(4, s.vx), -0.9, 0.5), z = s.z || 0; const want = s.crash ? 8.5 : s.finish ? 6.2 : (Y.dist ?? 8.2) + 1.8 * sp + 2.6 * h;
-    o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 79) - 8 * h, 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 19.5) + 2.5 * h - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
-    o.sl = damp(o.sl ?? slope, slope, 2.2 * k, dt); const ahead = (s.crash || s.finish ? 0.3 : s.menu ? 0.6 : Y.ahead ?? 2.6) + 1.3 * sp, tx = s.x + ahead, ty = s.y + (s.menu ? -0.75 : Y.up ?? 1.35) + ahead * o.sl * 0.8 - Math.max(0, s.height - 1.2) * 0.34;
+    const Y = this.style.behind || {}, o = this.o, c = this.cam, slope = clamp(s.vy / Math.max(4, s.vx), -0.9, 0.5), z = s.z || 0; const want = s.crash ? 8.5 : s.finish ? 6.2 : (Y.dist ?? 7.3) + 1.6 * sp + 2.6 * h;
+    o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 79) - 8 * h, 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 14.5) + 2.5 * h - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
+    o.sl = damp(o.sl ?? slope, slope, 2.2 * k, dt); const ahead = (s.crash || s.finish ? 0.3 : s.menu ? 0.6 : Y.ahead ?? 2.2) + 1.3 * sp, tx = s.x + ahead, ty = s.y + (s.menu ? -0.75 : Y.up ?? 0.95) + ahead * o.sl * 0.8 - Math.max(0, s.height - 1.2) * 0.34;
     if (this.first) { o.x = tx; o.y = ty; o.z = z - 0.42; } o.x = damp(o.x, tx, 11 * k, dt); if (Math.abs(tx - o.x) > 5) o.x = tx - 5 * Math.sign(tx - o.x); o.y = damp(o.y, ty, (s.air > 0.15 ? 5.5 : 8.5) * k, dt); o.z = damp(o.z ?? 0, z - (s.menu || s.finish ? 0 : 0.42) + (s.vz || 0) * 0.06, 9 * k, dt);
     const yaw = o.yaw * DEG, pitch = o.pitch * DEG - o.sl * 0.35, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = o.z + Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d; const g = s.floor ? s.floor(px) + 1.6 : -1e9; py = Math.max(py, g); c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y, o.z); this._finish(dt, s);
   }

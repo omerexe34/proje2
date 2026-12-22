@@ -367,7 +367,7 @@ class MB(B):
 
 
 def star_hole(x, z, r, n=8, k=0.72, turn=0.0): return [(x + (r if i % 2 == 0 else r * k) * math.cos(math.pi * i / n + turn), z + (r if i % 2 == 0 else r * k) * math.sin(math.pi * i / n + turn)) for i in range(2 * n)]
-def clover_hole(x, z, r, n=12): return [(x + r * (0.70 + 0.30 * abs(math.cos(2 * t)) ** 0.8) * math.cos(t), z + r * (0.70 + 0.30 * abs(math.cos(2 * t)) ** 0.8) * math.sin(t)) for t in (np.arange(n) + 0.0) * 2 * math.pi / n]
+def clover_hole(x, z, r, n=10): return [(x + r * (0.70 + 0.30 * abs(math.cos(2 * t)) ** 0.8) * math.cos(t), z + r * (0.70 + 0.30 * abs(math.cos(2 * t)) ** 0.8) * math.sin(t)) for t in (np.arange(n) + 0.0) * 2 * math.pi / n]
 def cross_hole(x, z, r, k=0.36): p = [(1, -k), (1, k), (k, k), (k, 1), (-k, 1), (-k, k), (-1, k), (-1, -k), (-k, -k), (-k, -1), (k, -1), (k, -k)]; return [(x + a * r, z + c * r) for a, c in p]
 def arch_hole(x, z, w, h, fn=pointed_arch): return [(x - w, z), (x + w, z)] + fn(x - w, x + w, z + h - w * 1.15, w * 1.15, 6)[::-1]
 
@@ -439,7 +439,7 @@ def bars(b, x0, x1, z0, z1, y, k, step_=0.13, rings=True):
     zs = (z0 + 0.10, z0 + (z1 - z0) * 0.5, z0 + (z1 - z0) * 0.5 + d, z1 - 0.12) if rings else (z0 + 0.10, (z0 + z1) / 2, z1 - 0.12)
     for z in zs: b.box(x0, x1, y - 0.012, y + 0.008, z - 0.010, z + 0.010, k.iron, 'blr')
     if rings:
-        for i in range(n): c = x0 + d * (i + .5); zc = z0 + (z1 - z0) * 0.5 + d / 2; b.sweep([(c + (d / 2 - 0.018) * math.cos(t), zc + (d / 2 - 0.018) * math.sin(t)) for t in np.arange(8) * math.pi / 4][::-1], [(-0.007, 0.004), (0.007, 0.004)], y, k.iron, closed=True)
+        for i in range(n): c = x0 + d * (i + .5); zc = z0 + (z1 - z0) * 0.5 + d / 2; b.sweep([(c + (d / 2 - 0.018) * math.cos(t), zc + (d / 2 - 0.018) * math.sin(t)) for t in np.arange(6) * math.pi / 3][::-1], [(-0.007, 0.004), (0.007, 0.004)], y, k.iron, closed=True)
 
 
 def sill(b, x0, x1, y, z, k, out=0.14, h=0.10, feet=True):
@@ -463,7 +463,7 @@ def frame_rect(b, x0, x1, z0, z1, y, k, pat='braid', w=0.22, out=0.05, lip=0.045
 
 def frame_arch(b, p, zs0, y, k, pat='rope', w=0.12, out=0.04, foot=True, **kw):
     """Carved moulding around an arched opening: up the left jamb, over the arch, down the right one."""
-    q = [(p[0][0], zs0)] + list(p) + [(p[-1][0], zs0)] if foot else list(p); mt = k.carve(pat, w) if pat else None; b.sweep(q, [(0, -0.02), (0, out), (0.03, out), (0.03, out * 0.4), (0.03 + w, out * 0.4), (0.03 + w, out + 0.02), (0.075 + w, out + 0.02), (0.10 + w, 0)], y, k.trim, mats=[None, None, None, mt, None, None, None]); return 0.10 + w
+    q = [(p[0][0], zs0)] + list(p) + [(p[-1][0], zs0)] if foot else list(p); mt = k.carve(pat, w) if pat else None; b.sweep(q, [(0, -0.02), (0, out), (0.03, out * 0.5), (0.03 + w, out * 0.5), (0.03 + w, out + 0.02), (0.10 + w, 0)], y, k.trim, mats=[None, None, mt, None, None]); return 0.10 + w
 
 
 def twin(b, x, z, w, h, y, k, fn=pointed_arch, frame='braid', top='star', fw=0.20, grille=False, sillout=0.16, hooded=True, closed=False, n=2, deep=0.17, m=None):
@@ -474,7 +474,7 @@ def twin(b, x, z, w, h, y, k, fn=pointed_arch, frame='braid', top='star', fw=0.2
         a = x + i * (ow + gap) + (0.02 if i == 0 else 0); c = x + i * (ow + gap) + ow - (0.02 if i == n - 1 else 0); hs.append((a, c, z, zt, rise, fn)); p = fn(a, c, zs, rise, nseg(c - a))
         if closed is True or (closed and i in closed): shutter_leaf(b, a, c, z, zs, yi + 0.10, k.shut, p)
         else: lights(b, a, c, z, zs, yi + deep, k, rise, fn, 2 if ow > 0.62 else 1)
-        b.sweep(p, [(0, 0.0), (0, 0.022), (0.045, 0.022), (0.06, 0)], yi, k.trim)
+        b.sweep(p, [(0, 0.022), (0.045, 0.022), (0.06, 0)], yi, k.trim)
         if i < n - 1: cx = c + gap / 2 + (0 if i < n - 1 else 0); b.pillar(cx, yi - 0.02, z, zs + 0.02, 0.055, k.smooth, 7); b.disc(cx, zr, r, yi, k.carve('rosette' if top == 'rosette' else 'star', r * 2, 0.022, 2.4), 12, 0.028); b.sweep([(cx + r * math.cos(t), zr + r * math.sin(t)) for t in -np.arange(12) * math.pi / 6], [(0, 0.028), (0.035, 0.0)], yi, k.trim, closed=True)
     b.awall(x, x + w, z, z + h, yi, hs, m or k.smooth, deep + 0.01, k.smooth); b.quad((x, yi, z), (x + w, yi, z), (x + w, yi + deep + 0.05, z), (x, yi + deep + 0.05, z), k.trim)
     if frame: q = frame_rect(b, x, x + w, z, z + h, y, k, frame, fw)
@@ -656,7 +656,7 @@ def wall_parapet(b, x0, x1, y, z, k, h=0.55, t=0.22, back=True):
 def quoins(b, x, y, z0, z1, k, side=1, step_=0.29 * 2):
     """Long and short corner stones, slightly raised."""
     n = int((z1 - z0) / 0.36); h = (z1 - z0) / n
-    for i in range(n): w = 0.46 if i % 2 else 0.28; a, c = (x, x + w) if side > 0 else (x - w, x); b.bevbox(a, c, y - 0.022, y, z0 + h * i + 0.006, z0 + h * (i + 1) - 0.006, k.trim, 0.012, 'bu')
+    for i in range(n): w = 0.46 if i % 2 else 0.28; a, c = (x, x + w) if side > 0 else (x - w, x); b.box(a, c, y - 0.022, y, z0 + h * i + 0.006, z0 + h * (i + 1) - 0.006, k.trim, 'bu')
 
 
 def corbels(b, x0, x1, y, z, k, out=0.7, n=3, h=0.62, w=0.26):
@@ -668,6 +668,16 @@ def corbels(b, x0, x1, y, z, k, out=0.7, n=3, h=0.62, w=0.26):
 
 
 # ==================================================================================================== what people put there
+def foliage(b, x, y, z, r, k, n=30, flower=None, squash=0.85, size=1.0):
+    """The leaf ball of houses.py with rounder, tilted blossoms (they are seen from close up here)."""
+    _foliage(b, x, y, z, r, k, n, None, squash, size)
+    for i in range(int(n * 0.42) if flower is not None else 0):
+        d = b.r.normal(size=3); d[1] = -abs(d[1]); d /= np.linalg.norm(d); c = np.array([x, y, z]) + d * r * np.array([1, 1, squash]) * 1.02; g = _unit(d + np.array([-0.25, -0.5, 0.25]) + b.r.normal(0, 0.25, 3)); u = _unit(np.cross((0, 0.2, 1.0), g)); v = np.cross(g, u); s = (0.028 + 0.012 * b.r.random()) * size; t0 = b.r.random() * 6; b.face([c + (u * math.cos(t) + v * math.sin(t)) * s * (1 if i_ % 2 else 0.86) for i_, t in enumerate(t0 + np.arange(5) * 1.2566)], k.flowers[flower])
+
+
+_foliage = H.foliage; H.foliage = foliage                              # only while this kit is built
+
+
 def tin_pot(b, x, y, z, k, seed=0, s=1.0, flower=0, color=None, n=20):
     """Olive-oil tin used as a flower pot."""
     m = paint(('#c9402f', '#2f7f63', '#e2b23a', '#3b78a8', '#d8d2c2')[seed % 5] if color is None else color, None, 0.35); w = 0.115 * s; h = 0.30 * s; b.bevbox(x - w, x + w, y - w, y + w, z, z + h, m, 0.008, 'ub'); b.box(x - w * 1.02, x + w * 1.02, y - w * 1.02, y + w, z + h - 0.02, z + h, k.tin, 'btu'); H.foliage(b, x, y, z + h + 0.13 * s, 0.20 * s, k, n, flower)
@@ -865,7 +875,7 @@ def room(b, x0, x1, y0, y1, z0, z1, k, holes=(), wall=None, floor=None, ceil=Non
     if side: b.quad((x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1), m); b.quad((x1, y1, z0), (x1, y0, z0), (x1, y0, z1), (x1, y1, z1), m)
 
 
-def dome(b, x, y, z, r, k, h=None, n=18, m=None, tip=True, drum=0.18):
+def dome(b, x, y, z, r, k, h=None, n=15, m=None, tip=True, drum=0.18):
     """Low stone dome on a ring."""
     m = m or k.roof; h = h or r * 0.62; b.lathe([(r * 1.06, 0), (r * 1.06, drum), (r * 0.99, drum + 0.03)] + [(r * 0.99 * math.cos(t), drum + 0.03 + h * math.sin(t)) for t in np.linspace(0.12, math.pi / 2, 7)], m, n, x, y, z)
     if tip: b.lathe([(0.10, 0), (0.05, 0.05), (0.09, 0.13), (0.06, 0.20), (0.012, 0.27), (0.0, 0.42)], k.smooth, 8, x, y, z + drum + h)
@@ -892,7 +902,7 @@ def ewer(b, x, y, z, k, s=1.0, m=None, rot=0, n=8):
     with b.at(x=x, y=y, z=z, rot=rot, scale=s): b.lathe([(0.060, 0), (0.030, 0.03), (0.075, 0.085), (0.085, 0.13), (0.058, 0.19), (0.026, 0.25), (0.025, 0.32), (0.044, 0.35), (0.028, 0.39), (0, 0.44)], m, n); b.tube([(0.07, 0, 0.12), (0.12, 0, 0.15), (0.13, 0, 0.24), (0.165, 0, 0.30)], [0.018, 0.014, 0.010, 0.008], m, 5); b.tube([(-0.03, 0, 0.335), (-0.10, 0, 0.32), (-0.12, 0, 0.23), (-0.078, 0, 0.14)], 0.008, m, 4)
 
 
-def kettle(b, x, y, z, k, r=0.16, m=None, n=10):
+def kettle(b, x, y, z, k, r=0.16, m=None, n=8):
     """Round pot with a wide rim (cauldron)."""
     b.lathe([(r * 0.6, 0.0), (r * 0.95, r * 0.35), (r * 1.0, r * 0.75), (r * 0.86, r * 1.05), (r * 1.02, r * 1.16), (r * 0.80, r * 1.10), (0, r * 0.90)], m or k.copper, n, x, y, z)
 
@@ -906,7 +916,7 @@ def soap_mat(color):
 def S_mul(c, k): h = c.lstrip('#'); return '#' + ''.join(f'{int(int(h[i:i + 2], 16) * k):02x}' for i in (0, 2, 4))
 
 
-def soap_tower(b, x, y, z, r, h, color, n=11):
+def soap_tower(b, x, y, z, r, h, color, n=8):
     """Soap bars stacked into a hollow cone to dry, the way soap makers do it."""
     m = soap_mat(color); st = 6; pr = []
     for i in range(st): t0, t1 = i / st, (i + 1) / st; q = lambda t: r * (1 - 0.72 * t ** 1.25); pr += [(q(t0), h * t0), (q(t0), h * t1), (q(t1), h * t1)]
