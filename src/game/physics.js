@@ -52,7 +52,7 @@ export class BikeSim {
     Object.assign(this, {
       time: 0, crank: 0, cad: 0, airTime: 0, groundTime: 1, grounded: true, wheelsDown: 2, contact: [true, true], lastTouch: [0, 0], charge: 0, jumpHeld: false, legs: RIDER_REST, shift: 0,
       crashed: false, spinAir: 0, airStart: null, manual: 0, noseManual: 0, surface: SURF[t.surfaceAt(x)].id, skid: 0, slip: [0, 0], load: [0, 0], impact: 0, landPred: null, hopCool: 0, boost: 0, tuck: 0,
-      maxAir: 0, coyote: 0, catch: 0, flip: null, autoPop: false, jumpHeldAir: false, trickBusy: 0, dead: false, wasDeck: false, accX: 0, accY: 0, stall: 0,
+      maxAir: 0, coyote: 0, catch: 0, flip: null, autoPop: false, jumpHeldAir: false, trickBusy: 0, dead: false, wasDeck: false, accX: 0, accY: 0, stall: 0, hopped: false, press: false, float: false,
     });
     this.events.length = 0;
   }
@@ -79,7 +79,7 @@ export class BikeSim {
     const v = Math.max(0, ch.vx * Math.cos(ch.a) + ch.vy * Math.sin(ch.a));
     // gravity and air drag (crouching and tucking helps)
     const drag = (0.0080 - 0.0016 * clamp01((RIDER_REST - this.legs) / 0.2)) / (S.topSpeed * S.topSpeed), sp = Math.hypot(ch.vx, ch.vy), d = 1 - Math.min(0.5, drag * sp * h);
-    for (const b of [ch, rd, rw, fw]) { b.vy -= G * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
+    const g = G + (this.press ? 34 : 0); for (const b of [ch, rd, rw, fw]) { b.vy -= g * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
     // drive: strong at low speed, fading out where the legs cannot keep up
     const vmax = 13.5 * S.topSpeed * (pedal > 1 ? 1.12 : 1), f = pedal * 330 * S.power * clamp01(1.12 - v / vmax);
     if (this.contact[0] || this.groundTime > 0) rw.w -= f * WHEEL_R * h * rw.ii; else rw.w -= Math.min(1, pedal) * 6 * h * (v < vmax ? 1 : 0);
@@ -115,7 +115,8 @@ export class BikeSim {
   // Attitude control: flips in the air, manual / nose press on the ground, plus the help the assist gives.
   _balance(h, lean) {
     const ch = this.ch, air = !this.contact[0] && !this.contact[1];
-    if (air) {
+    if (air && this.press) this._spin(clamp(wrapPi(this.track.slopeAngle(ch.x, true) - ch.a) * 8 - ch.w, -60 * h, 60 * h));
+    else if (air) {
       if (this.assist >= 1) { this._airEasy(h, lean); return; }
       const S = this.stats.spin * (1 + 0.28 * this.tuck);
       let target, rate;
@@ -313,10 +314,11 @@ export class BikeSim {
         const sl = this.track.lipAngle(ch.x), want = (this.assist >= 1 ? 2.45 + 1.65 * this.charge : 1.9 + 2.6 * this.charge) * Math.sqrt(this.stats.pop), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
         const vn = ((ch.vx * M_CH + this.rd.vx * M_RD) * -Math.sin(sl) + (ch.vy * M_CH + this.rd.vy * M_RD) * Math.cos(sl)) / (M_CH + M_RD), up = clamp(want - vn, want * 0.65, want * 1.5);
         for (const b of [ch, this.rd, this.rw, this.fw]) { b.vx += nx * up; b.vy += ny * up; }
-        this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; ev.push({ type: 'hop', power: this.charge, auto, x: ch.x });
+        this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; this.hopped = true; ev.push({ type: 'hop', power: this.charge, auto, x: ch.x });
       }
       this.charge = 0;
     } else if (!I.jump) this.charge = 0;
+    this.press = this._pressed();
     // ---- manual / nose manual timers
     const sl = this.track.slopeAngle(ch.x), rel = wrapPi(ch.a - sl);
     this.manual = this.contact[0] && !this.contact[1] && rel > 0.10 && spd > 2 && now - this.lastTouch[1] > 0.12 ? this.manual + dt : 0;
@@ -329,6 +331,11 @@ export class BikeSim {
       if (ch.y < this.track.killY(ch.x)) { this.crash('fall'); }
       this.stall = spd < 0.4 && Math.abs(rel) > 1.1 ? this.stall + dt : 0; if (this.stall > 0.6) this.crash('tip');
     }
+  }
+  // Without a jump the bike rolls down the stairs, step by step, instead of sailing over them from the first edge
+  _pressed() {
+    if (this.grounded && this.groundTime > 0.05) this.hopped = false; if (this.hopped || this.jumpHeld || this.float || this.crashed || !this.assist || Math.abs(this.input.lean) > 0.05 || this.contact[0] || this.contact[1] || this.airTime > 0.35) return false; const T = this.track, x = this.ch.x;
+    if (!T.features.some((f) => f.type === 'stairs' && x > f.x0 - 0.5 && x < f.x1 + 0.6)) return false; const [a, b] = this.wheels, gap = Math.min(a.y - T.topBelow(a.x, a.y), b.y - T.topBelow(b.x, b.y)) - WHEEL_R; return gap > 0.004 && gap < 0.5;
   }
   _scale(k) { for (const b of [this.ch, this.rd, this.rw, this.fw]) { b.vx *= k; } this.rw.w *= k; this.fw.w *= k; }
   crash(reason, info) { if (this.crashed) return; this.crashed = true; this.events.push({ type: 'crash', reason, info, speed: this.speed, x: this.ch.x, y: this.ch.y }); }

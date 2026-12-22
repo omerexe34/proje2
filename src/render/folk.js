@@ -31,7 +31,7 @@ function frame(q, u, n) { _c.crossVectors(u, n); return q.setFromRotationMatrix(
 function dress(mesh, u) {
   const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; heroShade(mesh); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _rough; varying float vRo; uniform vec3 uOff;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rough; varying float vRo; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.03 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.38;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;')); }, 'folk');
   // the shadow of the folk lies in the right half of the shadow map: the same light, moved aside
   const d = mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.xyz += uOff * 2.0;'); }, 'folkD');
@@ -214,7 +214,7 @@ class Dayi extends Person {
       for (const s of [L, R]) { const i = HA + s * 16, m = s ? 1 : -1, k = b; mix7(p, i, k, 0.165, 0.505, m * 0.175, 1, -0.6, 0.35, m); this.palm(p, s, 0.45, -0.80, -0.35, 0.80, 0.40, 0.25, b); p[i + 14] = lerp(p[i + 14], 0.25, b); } }
     if (c > 0) { p[HP] = -0.04 * c; p[SP] = 0.10 * c + 0.03 * Math.sin(t * 15) * c; p[SP + 1] = 0.14 * c; p[HD] = -0.04; p[BROW] = 1.1 * c; p[JAW] = 0.55 + 0.45 * Math.sin(t * 9); this.shake(p, R, t, c); this.akimbo(p, L, c); }
   }
-  akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.13; mix7(p, i, k, 0.06, h, m * 0.235, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
+  akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.13; mix7(p, i, k, 0.06, h, m * 0.246, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
   // Got him: both hands on the wheel or the jersey, heels in the ground, leaning back
   catch(p, t, v, dt, o) {
     const g = S01(0, 0.16, t), h = S01(0.16, 0.40, t), pull = Math.sin(t * 13) * 0.02 + Math.sin(t * 5) * 0.03; this.rest(p, 0.15); p[HX] = 0.10 * g * (1 - h) - 0.10 * h + pull; p[HX + 1] -= 0.05 * g + 0.10 * h; p[HP] = 0.40 * g * (1 - h) - 0.34 * h; p[SP] = 0.25 * g * (1 - h) - 0.10 * h + pull; p[HD] = -0.02 - 0.12 * h; p[JAW] = 1; p[BROW] = 1.3;
@@ -228,7 +228,7 @@ class Dayi extends Person {
 class Teyze extends Person {
   init() { super.init(); this.front = -2.30; this.noCap = 1; this.size = 1.05; this.root.scale.setScalar(this.size); }                 // without a yaw she looks at the rider who comes down the street
   enter(mode, o) { super.enter(mode, o); if (mode === 'idle') { this.has[0] = this.has[1] = 1; this.held = 1; this.pick = -1; } else if (mode === 'throw') { this.held = 1; this.has[1] = 1; this.pick = -1; } else { this.held = -1; this.has[1] = 0; } }
-  hipHand(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.12; mix7(p, i, k, 0.05, h, m * 0.255, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
+  hipHand(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.12; mix7(p, i, k, 0.05, h, m * 0.272, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
   // Her head follows the rider
   look(o) { const H = U.uHero.value, dx = H.x - o.x, dz = H.z - o.z; let a = Math.atan2(-dz, dx) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); return clamp(a, -1.1, 1.1) * clamp(2.2 - Math.abs(a) * 0.5, 0, 1); }
   // One hand on the hip, the slipper tapping in the other

@@ -83,6 +83,7 @@ export class Run {
   // A jump towards a wall, a roof or a bus beside the street is carried there when it can be reached (`aim`): that is a transfer.
   _slide(dt, ride) {
     const S = this.sim, T = this.track, v = Math.max(0, S.ch.vx), air = !S.grounded, x = ride ? this.ix : 0, foot = S.y - 0.55, W = T.lane(S.x + v * 0.12, undefined, true), here = T.sideAt(S.x, foot, this.z); let lo = W[0], hi = W[1];
+    S.float = Math.abs(x) > 0.25 && T.sides.some((d) => d !== here && (d.z - this.z) * x > 0.2 && d.x0 < S.x + 20 && d.x1 > S.x + 2);      // steering towards a wall or roof at the stairs: fly, do not roll
     if (here && here.z0 > EDGE) { lo = here.z0 + 0.1; hi = S.x > here.x1 - 4 ? lo + 0.35 : here.z1; /* towards the street at its end */ } else if (here) { lo = Math.min(lo, here.z0); hi = Math.max(hi, here.z1); }
     if (!air || S.airTime < 0.06) { this.aim = null; if (air && !here) hi = Math.min(hi, W[1]); }
     else { const n = this._reach(x, foot, here); if (n) { this.aim = n; this.aimT = this.clock; } else if (this.aim && this.clock - this.aimT > 0.15) this.aim = null; }

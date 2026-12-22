@@ -188,7 +188,7 @@ def f_front():
 
 
 @cached
-def g_front(tris=5800, h=.0019): return sculpt(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True, quad=1.7)
+def g_front(tris=5500, h=.0019): return sculpt(f_front(), (-.150, -.050, -.050), (.548, .640, .050), h, tris, sym=True, quad=1.7)
 
 
 # ======================================================================================================================
@@ -227,7 +227,7 @@ def f_swing():
 
 
 @cached
-def g_swing(tris=3700, h=.0017): return sculpt(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=1.7)
+def g_swing(tris=3500, h=.0017): return sculpt(f_swing(), (-.470, -.030, -.096), (-.010, .262, .096), h, tris, quad=1.7)
 
 
 # ======================================================================================================================
@@ -242,7 +242,7 @@ def f_link():
 
 
 @cached
-def g_link(tris=900): lo, hi = np.minimum(np.minimum(L1, L2), K) - .022, np.maximum(np.maximum(L1, L2), K) + .022; return sculpt(f_link(), (*lo, -.040), (*hi, .040), .0012, tris, sym=True, crease=24)
+def g_link(tris=800): lo, hi = np.minimum(np.minimum(L1, L2), K) - .022, np.maximum(np.maximum(L1, L2), K) + .022; return sculpt(f_link(), (*lo, -.040), (*hi, .040), .0012, tris, sym=True, crease=24)
 
 
 UK_Z = (.0274, .0362)
@@ -289,7 +289,7 @@ def g_shock_head():
     """Upper eye, head and the bridge to the can. Local frame: X = towards the can, Y = across, Z = down the shock."""
     cx, cz = .0462 + CAN[0], CAN[1]
     f = union(cyl((0, -.0126, 0), (0, .0126, 0), .0134, None, .0010), (cyl((0, 0, .0080), (0, 0, .0310), .0200, None, .0030), .006), (boxf((cx * .5, 0, .0205), (cx * .5, .0120, .0085), .004), .008), (cyl((cx, 0, cz - .0170), (cx, 0, cz + .0200), .0208, None, .0030), .007))
-    return B.shk(sculpt(f, (-.024, -.026, -.018), (.076, .026, cz + .026), .0011, 900))
+    return B.shk(sculpt(f, (-.024, -.026, -.018), (.076, .026, cz + .026), .0011, 740))
 
 
 # ======================================================================================================================
@@ -336,8 +336,8 @@ def g_ports():
 def g_swing_lines():
     """Shift cable and rear brake hose where they leave the swingarm."""
     M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H
-    sh = catm([(-.3585, .0060, .0740), (-.3680, .0050, .0860), (-.3840, .0030, .0945), (-.4150, -.0040, .0960), (-.4520, -.0060, .0990), (-.4720, -.0180, .0990), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 3)
-    br = catm([(-.2950, .1080, -.0610), (-.3030, .1130, -.0730), (-.3180, .1180, -.0800), (-.3420, .1110, -.0780), cal(.0640, .0068, -.0070), cal(.0510, .0065, -.0070)], 4); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
+    sh = catm([(-.3585, .0060, .0740), (-.3680, .0050, .0860), (-.3840, .0030, .0945), (-.4150, -.0040, .0960), (-.4520, -.0060, .0990), (-.4720, -.0180, .0990), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 2)
+    br = catm([(-.2950, .1080, -.0610), (-.3030, .1130, -.0730), (-.3180, .1180, -.0800), (-.3420, .1110, -.0780), cal(.0640, .0068, -.0070), cal(.0510, .0065, -.0070)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
     def port(path, f):
         d = f(path); i = int(np.argmax((d[:-1] < .0008) & (d[1:] >= .0008))); k = (.0008 - d[i]) / (d[i + 1] - d[i]); t = path[i + 1] - path[i]; n = grad(f, (path[i] + t * k)[None])[0]; return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, path[i] + t * k, n / np.linalg.norm(n) + .45 * t / np.linalg.norm(t), angle=40)
     return cat([sweep(sh, .0024, 6), port(sh, f_swing_side(True)), sweep(br, .0027, 6, caps=False), port(br, f_swing_side(False)), B.fitting(cal(.0410, .0065, -.0070), M3 @ np.array([1.0, 0, 0])), fer])
@@ -473,7 +473,7 @@ def livery(front, swing):
     log(f"  livery: front {res[0].tris}, swingarm {res[1].tris}, bare carbon {sum(len(Y) for Y in Xs)} tris (before the tiles {len(carb)})"); return res[0], res[1], unsoup(np.concatenate(Xs), np.concatenate(Us)), M_
 
 
-PATCH_C = (.1280, .0640, 2200)                        # one tile of twill, sixteen by eight repeats
+PATCH_C = (.1920, .0960, 1800)                        # one tile of twill, 24 by 12 repeats
 
 
 def art_carbon():

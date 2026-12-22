@@ -13,9 +13,9 @@ def mixc(a, b, t): return a + (np.asarray(b, F32) - a) * np.clip(t, 0, 1).astype
 
 SAND, SAND2, CREAM, DARK, BLACK = (lin(q) for q in ('#c08f56', '#96683a', '#e6d1ab', '#33261e', '#17110e'))
 LEGS = dict(F=[(.300, .105, .500), (.215, .112, .365), (.262, .106, .160), (.272, .106, .052), (.330, .106, .030)], B=[(-.315, .100, .510), (-.205, .128, .335), (-.395, .116, .195), (-.372, .114, .052), (-.314, .114, .030)])
-RAD = dict(F=[.082, .058, .041, .037], B=[.112, .066, .037, .037])
+RAD = dict(F=[.090, .066, .046, .041], B=[.122, .074, .041, .040])
 TAIL = [(-.425, 0, .585), (-.520, 0, .660), (-.560, 0, .775), (-.505, 0, .880), (-.395, 0, .905), (-.330, 0, .850)]
-HEAD, PITCH, HS = V(.490, 0, .800), 10.0, 1.15
+HEAD, PITCH, HS = V(.490, 0, .800), 10.0, 1.22
 
 
 class Dog:
@@ -47,8 +47,8 @@ class Dog:
         R = rot_axis(V(1, 0, 0), math.radians(-9)) @ rot_axis(V(0, 1, 0), math.radians(-12)); e = ellipsoid(q, (.004, .0900, .030), (.046, .0100, .064), R); e = smax(e, plane(q, (.0, 0, -.020), (.55, 0, -1)), .016); return smin(e, ellipsoid(q, (.010, .076, .080), (.036, .024, .013), rot_axis(V(1, 0, 0), math.radians(-28))), .018)
     def bodyf(s, P):
         q = P.copy(); y = np.abs(q[:, 1]); q[:, 1] = y
-        t = Sweep([(-.440, 0, .555), (-.375, 0, .560), (-.260, 0, .560), (-.120, 0, .565), (.020, 0, .550), (.150, 0, .530), (.260, 0, .535), (.345, 0, .560), (.390, 0, .580)], V(0, 0, 1), [(.050, .070, .055, .055, 2), (.105, .115, .112, .112, 2.1), (.122, .110, .130, .130, 2.2), (.114, .106, .134, .134, 2.2), (.124, .142, .152, .152, 2.2), (.154, .176, .164, .164, 2.2), (.152, .168, .150, .150, 2.1), (.110, .115, .105, .105, 2.1), (.060, .070, .06, .06, 2)], 48); d = t(P)
-        n = Sweep([(.250, 0, .580), (.360, 0, .655), (.450, 0, .740), (.520, 0, .810)], V(-.6, 0, .8), [(.110, .150, .130, .130, 2), (.108, .125, .122, .122, 2), (.092, .094, .104, .104, 2), (.062, .060, .078, .078, 2)], 40); d = smin(d, n(P), .05)
+        t = Sweep([(-.440, 0, .555), (-.375, 0, .560), (-.260, 0, .560), (-.120, 0, .565), (.020, 0, .550), (.150, 0, .530), (.260, 0, .535), (.345, 0, .560), (.390, 0, .580)], V(0, 0, 1), [(.050, .070, .058, .058, 2), (.110, .118, .124, .124, 2.1), (.130, .122, .148, .148, 2.2), (.126, .126, .154, .154, 2.2), (.136, .160, .172, .172, 2.2), (.166, .192, .184, .184, 2.2), (.164, .182, .168, .168, 2.1), (.118, .122, .116, .116, 2.1), (.062, .070, .064, .064, 2)], 48); d = t(P)
+        n = Sweep([(.250, 0, .580), (.360, 0, .655), (.450, 0, .740), (.520, 0, .810)], V(-.6, 0, .8), [(.122, .160, .146, .146, 2), (.124, .138, .140, .140, 2), (.106, .106, .120, .120, 2), (.070, .064, .086, .086, 2)], 40); d = smin(d, n(P), .05)
         for k, sh in (('F', .035), ('B', .05)):
             L, R = LEGS[k], RAD[k]; l = capsule(q, L[0], L[1], R[0], R[1]); l = smin(l, capsule(q, L[1], L[2], R[1] * .92, R[2]), .02); l = smin(l, capsule(q, L[2], L[3], R[2], R[3]), .012); a = V(*L[3]); pw = ellipsoid(q, a + V(.026, 0, -.014), (.066, .048, .036)); toes = np.full(len(P), 1., F32)
             for i, yy in enumerate((-.027, -.009, .009, .027)): toes = smin(toes, ellipsoid(q, a + V(.062 - .010 * abs(i - 1.5), yy, -.024), (.029, .0125, .021)), .003)
@@ -56,7 +56,7 @@ class Dog:
             if k == 'F': l = smin(l, ellipsoid(q, (.250, .100, .455), (.090, .058, .115)), .03)
             else: l = smin(l, ellipsoid(q, (-.300, .100, .420), (.100, .060, .130), rot_axis(V(0, 1, 0), math.radians(-24))), .03); l = smin(l, sphere(q, (-.412, .116, .200), .024), .012)
             d = smin(d, l, sh)
-        tl = Sweep(TAIL, V(0, 1, 0), [(.048, .048, .046, .046, 2), (.062, .062, .058, .058, 2), (.074, .074, .064, .064, 2), (.070, .070, .062, .062, 2), (.052, .052, .048, .048, 2), (.012, .012, .012, .012, 2)], 24); return smin(d, tl(P), .025)
+        tl = Sweep(TAIL, V(0, 1, 0), [(.048, .048, .046, .046, 2), (.054, .054, .050, .050, 2), (.062, .062, .055, .055, 2), (.060, .060, .054, .054, 2), (.046, .046, .043, .043, 2), (.012, .012, .012, .012, 2)], 24); return smin(d, tl(P), .025)
     # the lie of the hair: from the nose backwards, down the legs, along the tail
     def flow(s, P):
         x, y, z = P.T; f = np.stack([-np.ones(len(P)), 0 * y, -.30 + 0 * z], 1); leg = step(.42, .30, z)[:, None]; f = f * (1 - leg) + V(-.12, 0, -1) * leg; T = AR(TAIL); a = ((P[:, None] - (T[:-1] + T[1:])[None] / 2) ** 2).sum(-1); i = a.argmin(1); tl = (step(.115, .085, np.sqrt(a.min(1))) * step(-.40, -.46, x))[:, None]; f = f * (1 - tl) + nrmr(T[1:] - T[:-1])[i] * tl; nk = (step(.26, .40, x) * step(.60, .70, z))[:, None]; f = f * (1 - nk) + V(-.75, 0, -.65) * nk; return AR(nrmr(f))
@@ -70,7 +70,7 @@ class Dog:
         A, T = mesh(s.whole, V(-.68, -.24, -.01), V(.90, .24, 1.06), .0058); A, T = K.components(A, T); s.add('body', A, T, s.fur, 5000, s.skin(A, T), keep=.4 + .6 * step(-.05, .05, s.loc(A)[:, 0]))
     def fur(s, Q, X, N):
         P = AR(Q); q = s.loc(P); x, y, z = P.T; hx, hy, hz = q[:, 0], np.abs(q[:, 1]), q[:, 2]; st = s.hair(P, 210, 16); st2 = s.hair(P, 70, 9, 8); big = fbm(P, 7, 3, .55, 5) - .5; head = step(-.02, .04, hx) * (z > .60)
-        c = np.tile(SAND, (len(P), 1)); saddle = step(.60, .70, z + .10 * big) * step(-.62, -.40, x) * step(.42, .2, x); c = mixc(c, SAND2, .75 * saddle); belly = step(.47, .40, z + .08 * big) * step(-.36, -.2, x) * step(.36, .24, x) * (np.abs(y) < .11); front = step(.30, .37, x) * step(.62, .54, z); c = mixc(c, CREAM, np.maximum(belly, .75 * front)); c = mixc(c, CREAM, .80 * step(.30, .10, z + .10 * big)); c = mixc(c, CREAM, .6 * step(-.40, -.44, x) * step(.80, .70, z) * step(.52, .60, z) * (x > -.5)); c = mixc(c, DARK, .75 * step(.12, .02, np.linalg.norm(P - AR(TAIL[-1]), axis=1)))
+        c = np.tile(SAND, (len(P), 1)); saddle = step(.60, .70, z + .10 * big) * step(-.62, -.40, x) * step(.42, .2, x); c = mixc(c, SAND2, .75 * saddle); belly = step(.47, .40, z + .08 * big) * step(-.36, -.2, x) * step(.36, .24, x) * (np.abs(y) < .11); front = step(.30, .37, x) * step(.62, .54, z); c = mixc(c, CREAM, np.maximum(belly, .75 * front)); c = mixc(c, CREAM, .80 * step(.30, .10, z + .10 * big)); c = mixc(c, CREAM, .25 * step(-.40, -.44, x) * step(.80, .70, z) * step(.52, .60, z) * (x > -.5)); c = mixc(c, DARK, .75 * step(.12, .02, np.linalg.norm(P - AR(TAIL[-1]), axis=1)))
         qe = np.stack([hx, hy, hz], 1).astype(F32); c = mixc(c, DARK, .94 * step(.006, .001, s.earf(qe)) * step(.105, .080, hz) * (z > .6)); mask = step(.135, .185, hx + .05 * st2) * head; lower = step(.085, .15, hx) * step(-.005, -.03, hz) * head; c = mixc(c, DARK * .75, np.maximum(mask, lower) * .97); c = mixc(c, DARK, .60 * head * np.exp(-((hx - .150) / .030) ** 2 - ((hy - .042) / .022) ** 2 - ((hz - .054) / .020) ** 2)); c = mixc(c, SAND2, .40 * head * np.exp(-(hy / .010) ** 2) * step(.10, .14, hz + hx * .5) * (hx < .13)); c = mixc(c, CREAM, .30 * head * np.exp(-((hx - .118) / .012) ** 2 - ((hy - .034) / .014) ** 2) * (hz > .06))
         k = np.where(hx > .13, .35, 1.) * np.where(z < .06, .5, 1.); c = c * (1 + k * (1.15 * st + .55 * st2 + .25 * big))[:, None]; hgt = k * (.0030 * st + .0032 * st2); ro = np.full(len(P), .88, F32)
         nose = ellipsoid(AR(q), (.287, 0, .026), (.0185, .0250, .0185)) < .0008; c = np.where(nose[:, None], BLACK * .8, c); hole = np.hypot(np.hypot(hy - .0095, hz - .022), np.maximum(0, .296 - hx)) < .0065; c = np.where(hole[:, None], BLACK * .2, c); ro = np.where(nose, .28, ro)
