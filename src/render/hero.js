@@ -93,17 +93,17 @@ export class Hero {
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt);
     L.idle = k(L.idle, run.state === 'ready' ? 1 : 0, 6); L.cheer = k(L.cheer, run.state === 'finish' && run.finishT > 0.8 ? 1 : 0, 5); L.air = k(L.air, air ? 1 : 0, 9);
     const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.hand ? (run.free ? run.ix || 0 : (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0)) : 0, rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
-    const legs = s.jb.s; L.crouch = k(L.crouch, clamp((0.615 - legs) / 0.20, -1, 1.15), 30); L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
+    const legs = s.jb.s; L.crouch = k(L.crouch, this._legs(s, air, clamp((0.615 - legs) / 0.20, -1, 1.15), T, dt), 30); L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
     L.pedal = k(L.pedal, go ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
-    const spin = Math.abs(s.spinAir) > 0.9 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
+    const cur0 = !!T.cur, spin = Math.abs(s.spinAir) > 0.5 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
     // the bar turns into the curve; small corrections on top, more at low speed and in the rough
     const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 12);
-    S.crouch = L.crouch; S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = L.idle < 0.01 ? 0 : L.idle; S.cheer = L.cheer < 0.01 ? 0 : L.cheer; S.flip = L.flip; S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
+    S.crouch = L.crouch; S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = L.idle < 0.01 ? 0 : L.idle; S.cheer = L.cheer < 0.01 ? 0 : L.cheer; { const r = Math.abs(s.spinAir) % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(Math.min(r, TAU))); S.flip = L.flip * (1 - 0.8 * smooth01((r - 4.0) / 1.2)); S.tilt = this._tl = k(this._tl || 0, clamp(s.angle, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 9); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
     // the body lags behind hard accelerations of the bike, the head stays level
     const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
     // tricks
     const cur = T.cur && TRICKS[T.cur]; let yaw = 0; S.trick = null; S.e = S.u = 0;
-    if (cur) { const e = smooth01(T.e), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; if (T.cur === 'super' && T.seat > 0) { S.trick = 'seatgrab'; S.e = smooth01(T.seat); } if (T.cur === 'spin') yaw = uu * TAU; }
+    if (cur) { const e = smooth01(T.e), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; S.hold = e > 0.9 ? (S.hold || 0) + dt : e > 0.5 ? S.hold : 0; if (T.cur === 'super' && T.seat > 0) { S.trick = 'seatgrab'; S.e = smooth01(T.seat); } if (T.cur === 'spin') yaw = uu * TAU; }
     // place both on the trail
     const wv = run.hand ? 0.35 : 1, z = this.line(bb.x) * wv + run.z, turn = this.turn = k(this.turn || 0, clamp(run.vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn; L.z = z;
     // on the ground he leans into the curve; in the air the lean of the lip stays, the key held tips the bike further and the rear swings out, and just before the ground it stands up again
@@ -117,6 +117,16 @@ export class Hero {
     if (S.idle) { _a.set(0.02, -0.3, 0.30).applyQuaternion(this.root.quaternion).add(this.root.position); _a.y = run.track.topBelow(_a.x, _a.y + 0.5); S.ground = clamp(_a.sub(this.root.position).applyQuaternion(_q2.copy(this.root.quaternion).invert()).y, -0.36, -0.15); }
     const B = this.anim.solve(); applyBike(this.bike, B, { rear: clamp(s.jr.s + bz.r, 0, 0.2), front: clamp(s.jf.s + bz.f, 0, 0.2), brake: L.brake, rearSpin: -s.rw.a, frontSpin: -s.fw.a });
     this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
+  }
+  // Legs and arms as springs. In the air: they push off, let the bike come up in the middle of the flight and reach for the ground again;
+  // the landing pushes them together, as deep as it was hard, and they swing back up
+  _legs(s, air, c, T, dt) {
+    const o = this._lg || (this._lg = { q: 0, v: 0, vn: 0, air: false }), h = Math.min(dt, 0.05);
+    if (air) { const a = s.angle, t = s.airTime, tl = s.landPred ? s.landPred.t : 1, up = smooth01(t / 0.09) * (1 - smooth01((t - 0.14) / 0.26)), mid = smooth01((t - 0.18) / 0.3) * smooth01((tl - 0.34) / 0.3), down = smooth01(t / 0.3) * (1 - smooth01((tl - 0.05) / 0.36)); c = lerp(c, 0, 0.7) - (s.hopped ? 0.85 : 0.4) * up + 0.62 * mid - 0.72 * down; void a; void T; }
+    else if (o.air && o.vn > 1) o.v += Math.min(30, 3.1 * o.vn);
+    if (air) { const g = s.landPred ? s.landPred.angle : s.angle; o.vn = s.airTime > 0.2 ? Math.max(0, Math.sin(g) * s.ch.vx - Math.cos(g) * s.ch.vy) : 0; } o.air = air;
+    for (let i = 0; i < 3; i++) { o.v += (-130 * o.q - 15 * o.v) * h / 3; o.q += o.v * h / 3; } if (o.q > 1.5) { o.q = 1.5; o.v = Math.min(o.v, 0); }
+    return clamp(Math.max(c, -1) + o.q * (o.q > 0 ? 1 - 0.35 * clamp01(c) : 0.8), -1, 1.5);
   }
   _steps(T, x) { for (const f of T.features) if (f.type === 'stairs' && x > f.x0 - 1 && x < f.x1 + 0.6) return true; return false; }
   // Pedals only where somebody would: on the ground, not on stairs, not on the brakes, not crouched for a jump; without the player's push only below 11 m/s and not down a steep slope

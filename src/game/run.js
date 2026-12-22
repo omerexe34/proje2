@@ -15,6 +15,8 @@ import { clamp, clamp01 } from '../core/math.js';
 
 const NONE = Object.fromEntries(TRICK_KEYS.map((k) => [k, false]));
 const NOBODY = {};
+// What the bike does when it loses its rider: share of the speed kept, kick up (m/s), turn (rad/s, − = over the front wheel)
+const TUMBLE = { nose: [0.72, 2.0, -5.5], head: [0.75, 1.0, -3], wall: [-0.10, 1.2, -3], backwards: [0.92, 0.6, 2.5], default: [0.84, 0.8, -1.5] };
 const ASK = [...TRICK_KEYS, ...Object.keys(FLIP_KEYS)], POSE = 0.55, KEEP = 0.6;      // s: how long a pose stays out after a single tap, and how long a press waits for the take-off
 export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 
@@ -45,7 +47,7 @@ export class Run {
       for (const e of T.drain()) ev.push(e);
       if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.over = true; /* a fall in the run-out has no consequences */ this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
     } else if (this.state === 'crash') {
-      this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
+      this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); if (this.crashT > 0.1 && this.ragdoll.active) this._untangle(dt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right || ASK.some((k) => input[k]); if (!any) this.crashHeld = false;
       if (this.over) return;                                        // no lives left (endless ride)
       if (this.crashT > (this.assist >= 1 ? 1.35 : 2.4) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
@@ -146,10 +148,15 @@ export class Run {
   }
   _crash(e) {
     this.state = 'crash'; this.crashT = this.kick = 0; this.crashes++; this.crashHeld = true; this.crashX = this.sim.x; this.tricks.crash(); const S = this.sim, b = S.bb();
-    this.loose.start(b.x, b.y, S.angle, S.ch.vx, S.ch.vy, S.ch.w, this.crashes); this.loose.z = this.z; this.loose.vz += this.vz * 0.5; this.events.push({ ...e, needPose: true });
+    const [keep, up, turn] = TUMBLE[e.reason] || TUMBLE.default; this.why = e.reason; this.loose.start(b.x, b.y, S.angle, S.ch.vx * keep, S.ch.vy + up, S.ch.w * 0.6 + turn, this.crashes); this.loose.z = this.z; this.loose.vz += this.vz * 0.5; this.events.push({ ...e, needPose: true });
   }
   // The renderer hands over the rider's joint positions at the moment of the crash
-  startRagdoll(points, kick = 1) { const S = this.sim; this.ragdoll.start(points, S.rd.vx * 0.92, S.rd.vy * 0.8 + 0.6, clamp(S.ch.w, -8, 8) - 1.5, kick); }
+  startRagdoll(points, kick = 1) { const S = this.sim; const along = S.rd.vx * Math.tan(clamp(this.track.slopeAngle(S.x, true), -1, 1)); this.ragdoll.start(points, S.rd.vx, S.rd.vy < along && this.why !== 'fall' ? along + 0.25 * (S.rd.vy - along) : S.rd.vy, clamp(S.ch.w, -8, 8), kick, this.why); this.loose.vz = this.vz * 0.5 - this.ragdoll.side * 1.5; this.apart = this.loose.z > this.ragdoll.p[0].z + 0.05 ? 1 : this.loose.z < this.ragdoll.p[0].z - 0.05 ? -1 : -this.ragdoll.side; }
+  // Rider and bike do not come to rest inside each other: while they overlap they slide apart sideways
+  _untangle(dt) {
+    const K = this.loose, P = this.ragdoll.p, h = P[0], c = P[1], mx = (h.x + c.x) / 2, mz = (h.z + c.z) / 2, far = Math.abs(K.x - mx); if (far > 1.7 || (h.y + c.y) / 2 > K.y + 0.9) return; const gap = (K.z - mz) * this.apart, need = 1.05 * clamp((1.7 - far) / 0.6, 0, 1); if (gap >= need) return;
+    const d = Math.min(need - gap, 1) * Math.min(1, 5 * dt), room = 1.7 - K.z * this.apart, a = Math.min(d * 0.5, Math.max(0, room)), b = d - a; K.z += this.apart * a; for (const q of P) { q.z -= this.apart * b; q.oz -= this.apart * b; }
+  }
   // Easy: carry on just behind the obstacle. Otherwise: back to the last checkpoint.
   respawn() {
     const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; this.again = Math.abs(this.crashX - (this.againX ?? -99)) < 25 ? this.again + 1 : 1; this.againX = this.crashX;      // third fall at the same place: even experts go on behind it
