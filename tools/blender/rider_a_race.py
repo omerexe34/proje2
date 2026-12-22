@@ -57,7 +57,7 @@ def knit(c, mesh, plain=1.0, ink=0.0):
 
 
 def finish_top(c, L, h, slv):
-    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)); return L, h + knit(c, mesh, 1, ink), .82 - .20 * ink - .04 * (1 - mesh)
+    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)); return L, h + knit(c, mesh, 1, ink), .94 - .12 * ink - .03 * (1 - mesh)
 
 
 def factory(c):
@@ -80,7 +80,7 @@ def wind_jersey(c):
 def park(c):
     """Deniz: dark raglan shoulders and sleeves, one broad band round the ribs with a narrow dark one below it."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    rg = np.interp(t, [0, .06, .115, .19, .30, .385, .43, .50], [.520, .470, .400, .300, .300, .390, .450, .500]) - zz; L.put(1, body * cov(rg * .72, au)); L.put(1, slv * 1.0); L.put(2, body * band(zz, .200, .246, au)); L.put(1, body * band(zz, .174, .188, au)); figure(c, L, back, y, z, foot=-.036, H=.140)
+    rg = np.interp(t, [0, .06, .115, .19, .30, .385, .43, .50], [.520, .470, .400, .300, .300, .390, .450, .500]) - zz; L.put(1, body * cov(rg * .72, au)); L.put(1, slv * 1.0); L.put(2, body * band(zz, .200, .246, au)); L.put(1, body * band(zz, .174, .188, au)); figure(c, L, back, y, z, foot=-.018, H=.136)
     h, e = sew(c, np.zeros(c.n)); L.put(2, slv * band(e / s, .030, .046, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .452 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .280 * s, .0135 * s); return finish_top(c, L, h, slv)
 
 

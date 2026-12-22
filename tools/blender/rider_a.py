@@ -160,6 +160,14 @@ def bake_top():
     nk = list(tp.neckseam); S += [(nk[i], nk[(i + 1) % len(nk)]) for i in range(len(nk))]; cb = [T[i, tp.NH] for i in range(tt, tt + tp.NC + 1)]; S += list(zip(cb[:-1], cb[1:]))
     def design(c): c.b_cuff = R_.top['cuff'] * c.s; c.jseam = js; c.itop = tt; c.hemstep = float(np.linalg.norm(m.V[T[1, 0]] - m.V[T[0, 0]]) + np.linalg.norm(m.V[T[1, tp.NH]] - m.V[T[0, tp.NH]])) / 2 / c.s; return design_of(R_.top['kind'])(c)
     loops = [tp.hemloop, tp.neckloop, tp.cuffloop, mir[tp.cuffloop]]; cloth_part('top', loops, S, R_.tex, design, 'PAINT_Jersey'); layers('part_top', tp, R_.top)
+    if R_.top.get('race'): lining(tp)
+
+
+def lining(tp):
+    """Closes the jersey from inside: a dark cone from the inner edge of the hem up into the pelvis. Whoever looks into the shirt (superman from behind, tail in the air) sees dark cloth and never the street behind it."""
+    p = get('part_top'); q = p['prims'][0]; n = len(tp.m.V); c = len(tp.hemloop); i = np.arange(n + c, n + 2 * c); X = p['Va'][i]; W = p['low'][1][i]; J = joints(R_)[0]; tip = J['hips'] + V(-.01, 0, .035); X = np.vstack([X, tip]); w = np.zeros((1, W.shape[1])); w[0, BONES.index('hips')] = 1; W = np.vstack([W, w]); a = np.arange(c); T = np.stack([a, (a + 1) % c, np.full(c, c)], 1)
+    N = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if N[:, 2].mean() < 0 else T[:, ::-1]; N = vnormals(X, T); from_ = int(np.argmin(np.linalg.norm(q['V'] - X[0], axis=1))); jn, wn = top4(W); m = len(X); b0 = len(q['V']); col = np.tile(q['COL'][from_] * [.6, .6, .6, 0], (m, 1))
+    q.update(V=np.vstack([q['V'], X]), N=np.vstack([q['N'], N]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], np.tile(q['UV'][from_], (m, 1))]), COL=np.vstack([q['COL'], col]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn])); put('part_top', p); log('top lining', c)
 
 
 def design_of(kind):
@@ -198,7 +206,11 @@ def bake_trousers():
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
             from scipy.spatial import cKDTree
             nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.070 if R_.top.get('race') else .032 if not R_.fat else .058) - (.060 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030) if R_.top.get('race') else {}), far=lambda P: (.052 if R_.top.get('race') else .032 if not R_.fat else .058) - (.034 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        if R_.top.get('race'):                          # the cut edge inside the jersey can be seen from behind in a superman: no zigzag, an even line
+            P, gone = out; e = np.sort(np.concatenate([tr.m.Q[~gone][:, [i, (i + 1) % 4]] for i in range(4)]), 1); e, c_ = np.unique(e, axis=0, return_counts=True); e = e[(c_ == 1) & (P[e[:, 0], 2] > J['hips'][2] - .30)]; dg = np.bincount(e.ravel(), minlength=len(P))
+            for _ in range(10): mv = np.stack([np.bincount(e[:, 0], P[e[:, 1], a], len(P)) + np.bincount(e[:, 1], P[e[:, 0], a], len(P)) for a in range(3)], 1); P = np.where((dg > 0)[:, None], .5 * P + .5 * mv / np.maximum(dg, 1)[:, None], P)
+            out = P, gone
         if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
@@ -285,7 +297,7 @@ def sock_mesh(J, F, b, A2=14, zs=(.088, .100, .112, .124, .136, .148, .160, .176
     S = Shoe(); k = b.s * R_.foot; t2 = np.arange(A2) / A2 * 2 * np.pi; d = np.stack([np.cos(t2), np.sin(t2), 0 * t2], 1); a_ = nrm(J['shinL'] - J['footL']); f = shoe_place(J, 'L', k); lg = lambda P: b.legs(P.astype(F32)); zs = np.array(zs); R2 = []
     for z_ in zs:
         c1 = f(V(np.interp(z_, [.07, .11, .15, .20], [.052, .066, .076, .086]), 0, z_)[None])[0]; c2 = J['footL'] + a_ * (z_ - .101) / a_[2]; q = step(.112, .142, z_); c = c1 * (1 - q) + c2 * q; o = c[None].repeat(A2, 0); fi = lambda P: S.sock(((P - f(np.zeros((1, 3)))[0]) / k).astype(F32)) * k
-        r1 = np.linalg.norm(ray_hit(fi, o, d, .09) - c, axis=1); r2 = np.linalg.norm(ray_hit(lg, o, d, .09) - c, axis=1) + grow - (.0045 * step(.134, .160, z_) if len(zs) < 9 else 0); R2.append(c + d * (r1 * (1 - q) + r2 * q)[:, None])
+        r1 = np.linalg.norm(ray_hit(fi, o, d, .09) - c, axis=1) * (1 - (.20 * step(.098, .116, z_) if R_.limb < .86 else 0)); r2 = np.linalg.norm(ray_hit(lg, o, d, .09) - c, axis=1) + grow - (.0045 * step(.134, .160, z_) if len(zs) < 9 else 0); R2.append(c + d * (r1 * (1 - q) + r2 * q)[:, None])
     Y = np.concatenate(R2); T2 = tube(len(zs), A2); return Y, T2, vnormals(Y, T2), step(.106, .140, Y[:, 2] / k), np.repeat(np.arange(len(zs)), A2)
 
 

@@ -2290,9 +2290,9 @@ def art_stay():
 
 
 def art_can():
-    """Reservoir: a broken slash and a small volume scale."""
-    p = Art('can', '#26272a', .30); p.put([[(.0050, .0128), (.0360, .0128), (.0392, .0168)]], CREAM).put([bar4(.0420, .0148, .0040, .0040, .8)], CREAM); p.put([[(.0120, .0085), (.0330, .0085), (.0356, .0112)]], GREY)
-    for i in range(9): p.put([bar4(.0090 + i * .0042, .0046, .0005, .0032 if i % 4 == 0 else .0018, 0)], GREY)
+    """Reservoir: a broken slash and three wide ticks (a fine scale blurs into something that reads as lettering)."""
+    p = Art('can', '#26272a', .30); p.put([[(.0050, .0128), (.0360, .0128), (.0392, .0168)]], CREAM).put([bar4(.0420, .0148, .0040, .0040, .8)], CREAM)
+    p.put(ticks(.0330, .0070, .0030, .0040, .0050, 3, .8, .2), GREY)
     return p
 
 
