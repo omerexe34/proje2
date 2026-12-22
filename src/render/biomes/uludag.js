@@ -6,7 +6,7 @@ import { smoothstep, noise2, lerp, clamp01 } from '../../core/math.js';
 
 // open: 1 = the slope falls away on the right and shows the valley; glade: 1 = meadow with the forest standing back
 const PLAN = { yayla: [1, 1], orman: [0.1, 0], devrik: [0, 0], kovan: [0.5, 1], dere: [0.3, 0.3], eskiorman: [0, 0], teleferik: [1, 0.35], kulube: [0.5, 0.9], vadi: [1, 0.6] };
-const lanes = [{ z0: -4.62, z1: -3.6, h: 0.03, tile: 'trailedge', tint: '#f2f2ea' }, { z0: -3.6, z1: 1.2, tile: 'trail', feet: true }, { z0: 1.2, z1: 2.12, h: 0.02, tile: 'trailedge' }];
+const lanes = [{ z0: -4.62, z1: -3.6, tile: 'trailedge', tint: '#f2f2ea' }, { z0: -3.6, z1: 1.2, tile: 'trail', feet: true }, { z0: 1.2, z1: 2.12, tile: 'trailedge' }];
 const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0.02, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
@@ -40,7 +40,7 @@ export default {
 
     // --- plants. A loose grid with jitter: no two trees inside each other, the row along the trail always there in the forest ---
     const FIR = has('fir_a', 'fir_b', 'fir_c', 'fir_d'), YOUNG = has('fir_young_a', 'fir_young_b'), BUSH = has('shrub_a', 'shrub_b', 'blueberry', 'fern_patch'), GRASS = has('grass_patch_a', 'grass_patch_b'), FLOWERS = has('flowers_yellow', 'flowers_white', 'flowers_purple'), ROCK = has('rock_a', 'rock_b', 'rock_c', 'moss_stones'), GREEN = ['#ffffff', '#f2f6dc', '#e2ecd8', '#fffbe6'];
-    const X0 = T.x0 - 30, X1 = T.finishX + 190, tree = (x, z, k = 1) => { const n = r() < 0.05 && w.kits.has('beech') ? 'beech' : r() < 0.02 && w.kits.has('snag') ? 'snag' : pick(FIR), e = w.put(n, { x, z, dy: -0.15, rot: r() * 6.28, scale: (0.8 + 0.42 * r()) * k, tint: pick(GREEN), order: z < 0 ? 6 : 4 }); return e; };
+    const X0 = T.x0 - 30, X1 = T.finishX + 190, tree = (x, z, k = 1) => { const n = r() < 0.05 && w.kits.has('beech') ? 'beech' : r() < 0.02 && w.kits.has('snag') ? 'snag' : pick(FIR), e = w.put(n, { x, z, dy: -0.15, rot: (r() - 0.5) * 1.25, scale: (0.8 + 0.42 * r()) * k, tint: pick(GREEN), order: z < 0 ? 6 : 4 }); return e; };
     if (FIR.length) for (const [z0, dz, dx, side] of [[-7.6, 1.6, 5.6, 0], [-13, 2.4, 6.6, 0], [-19.5, 3, 7.6, 0], [-27, 4, 9, 0], [-37, 5, 11, 0], [6.8, 1.4, 7.0, 1], [13, 2.6, 8.4, 1], [21, 4, 10, 1], [32, 5, 13, 1], [46, 7, 17, 1]]) {
       const plain = Math.abs(z0) > 18; for (let x = X0; x < X1; x += dx) { const X = x + (r() - 0.5) * dx * 0.8, z = z0 + (r() - 0.5) * 2 * dz, [o, m] = at(X), d = Math.abs(z), keepOut = side ? Math.max(o * smoothstep(70, 30, d) * 1.05, m * smoothstep(20, 12, d)) : m * smoothstep(24, 15, d) * 1.1; if (r() < keepOut || !ok(X, z, 1.6)) continue; const e = tree(X, z, side && o > 0.5 ? 0.85 : 1); if (e && plain) e.plain = true; }
     }
