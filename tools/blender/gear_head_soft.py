@@ -125,6 +125,11 @@ def g_hafif():
     g.arm([(78.2, 73.5), (73, 81), (69, 89), (64, 96.8), (57.5, 102.8)], [(0, -8, 3), (10, -9, 10), (20, -23, 5), (34, -23, 4), (34, 23, 4), (20, 23, 5), (10, 9, 10), (0, 8, 3)], [(24.6, -20.6), (29.0, -20.6), (29.0, 20.6), (24.6, 20.6)], ARMS['goggles_hafif'], t=2.4, holes=[[(11.5, -1.5), (20, -12), (20, 12), (11.5, 1.5)]]); return g
 
 
+def snap_mid(m, start, tol=1.6):
+    """Closes a tube at the symmetry plane: its first ring (vertices from index start on, close to z = 0) is moved onto the plane."""
+    k = start + np.nonzero(np.abs(m.P[start:, 2]) < tol)[0]; m.P[k, 2] = 0; m.N[k, 2] = 0; m.N[k] = unit(m.N[k])
+
+
 def g_kalkan():
     """Shield glasses for open helmets: one wrapped lens, brow bar, temples with rubber tips, nose piece."""
     from scipy.interpolate import CubicSpline
@@ -133,7 +138,7 @@ def g_kalkan():
     U = g.luv(q0); strips(m, [(S.P(q0), S.N(q0), U), ring(ol, 0, -1.0, 90, U), (B.P(q0), -S.N(q0), U)], 'LENS', False, 'lens')
     # brow bar: runs along the upper edge and turns into the hinge
     k = int(np.argmax(o[:, 0] > 96.5)); top = o[:k]; L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S.P(top), axis=0), axis=1))]); s = np.linspace(0, L[-1], 12); q = np.stack([np.interp(s, L, top[:, i]) for i in (0, 1)], 1); P = S.P(q) + S.N(q) * -0.8; f = s / L[-1]; P[:, 1] -= 1.2; P[0, 2] = 0
-    c = np.vstack([P, [(74.5, 14.6, 78.0)]]); r = np.interp(np.arange(len(c)), [0, 7, 11, 12], [4.4, 3.8, 4.9, 4.0]); wire(m, c, r, 7, mat='GOG', uv=lambda l, a: np.stack([(TEMPLE[0] + 0 * a) + l * 2.6, TEMPLE[1] + 70 + 6 * np.cos(a)], 1) / A_, rn=np.interp(np.arange(len(c)), [0, 10, 11, 12], [2.7, 2.7, 2.0, 0.8]), up=(0, 1, 0), cap_ends=False)
+    c = np.vstack([P, [(74.5, 14.6, 78.0)]]); r = np.interp(np.arange(len(c)), [0, 7, 11, 12], [4.4, 3.8, 4.9, 4.0]); v0 = len(m.P); wire(m, c, r, 7, mat='GOG', uv=lambda l, a: np.stack([(TEMPLE[0] + 0 * a) + l * 2.6, TEMPLE[1] + 70 + 6 * np.cos(a)], 1) / A_, rn=np.interp(np.arange(len(c)), [0, 10, 11, 12], [2.7, 2.7, 2.0, 0.8]), up=(0, 1, 0), cap_ends=False); snap_mid(m, v0)
     # temples
     C = [(79.6, 14.9, 75.9), (66, 14.0, 83.8), (44, 12.8, 87.4), (22, 12, 88), (0, 10.5, 88), (-20, 7.5, 87), (-34, 0.5, 85.0), (-43, -10, 82), (-48, -21, 78.4)]; T, _ = hug(F_head, C, 6.2); T[0], T[1] = C[0], C[1]; T[2] = (T[2] + C[2]) / 2; L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(T, axis=0), axis=1))]); fT = CubicSpline(L, T); t = np.linspace(0, L[-1], 13); Q = fT(t); _, N = hug(F_head, Q, 6.2); N[0] = unit(np.array([.45, 0, .9])); N[1] = unit(N[1] + N[0]); w = np.interp(t / L[-1], [0, .12, .35, .6, 1], [13.0, 11.6, 9.0, 7.0, 8.4]); i = int(np.sum(t < L[-1] * .56))
     side = lambda A, N: unit(np.cross(np.gradient(A, axis=0), N)); W = side(Q, N); W *= np.sign(W[:, 1:2])
@@ -147,7 +152,7 @@ def g_kalkan():
     g.flip = (TEMPLE[0] / A_, (TEMPLE[0] + 384) / A_)
     # nose piece: rubber saddle behind the bridge with two pads
     e = o[::-1]; L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(e, axis=0), axis=1))]); a = np.array([0, 7, 14, 20]); q = np.stack([np.interp(a, L, e[:, i]) for i in (0, 1)], 1); P = S.P(q) - S.N(q) * 3.2; P[:, 1] += [1.6, 1.6, 1.2, .6]; P[0, 2] = 0
-    c = to_face(P[3:] + [[0, -4.5, -1.5]], np.array([[-1., 0, 0]]), 2.4)[0]; wire(m, np.vstack([P, c]), [2.0, 2.0, 2.0, 1.8, 1.4], 5, strip='rubber', rn=[1.3, 1.3, 1.3, 1.2, 1.2], up=(0, 1, 0), cap_ends=False)
+    c = to_face(P[3:] + [[0, -4.5, -1.5]], np.array([[-1., 0, 0]]), 2.4)[0]; v0 = len(m.P); wire(m, np.vstack([P, c]), [2.0, 2.0, 2.0, 1.8, 1.4], 5, strip='rubber', rn=[1.3, 1.3, 1.3, 1.2, 1.2], up=(0, 1, 0), cap_ends=False); snap_mid(m, v0)
     nz = unit(np.array([-.62, .05, -.78])); ay = unit(np.array([.28, 1, -.22])); ay = unit(ay - nz * (ay @ nz)); prism(m, c, np.cross(ay, nz), ay, capsule2d(17, 7.5)[:, ::-1] * [1, -1], 3.0, 1.0, strip='rubber', turn=50); return g
 
 

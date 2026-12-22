@@ -141,8 +141,15 @@ class Paint:
     def mask(self):
         return np.stack([self.down(k) for k in 'RGB'], -1)
 
+    def twill(self, mask, tow, depth=0.09, gloss=(0.20, 0.34), seed=3):
+        """Clear-coated 2x2 carbon twill inside mask (atlas array 0..1): tow width in px, relief in mm, gloss of warp and weft. Works on every paint colour."""
+        n = self.size; y, x = np.mgrid[0:n, 0:n] + 0.5; u, v = x / tow, y / tow; i, j = np.floor(u).astype(int), np.floor(v).astype(int); warp = ((i + j) % 4) < 2
+        t = np.where(warp, u - i - .5, v - j - .5); f = np.where(warp, ((v + i) % 4) / 2, (((u + j) % 4) - 2) / 2); fib = np.random.default_rng(seed).normal(size=(n, n)); fib = np.where(warp, ndi.gaussian_filter1d(fib, 5, axis=0), ndi.gaussian_filter1d(fib, 5, axis=1)); fib /= fib.std()
+        bulge = 1 - np.abs(2 * t) ** 2.2; m = np.clip(mask, 0, 1); self.h += (m * depth * bulge * (0.7 + 0.3 * np.sin(np.pi * np.clip(f, 0, 1)))).astype(np.float32)
+        r = np.asarray(self.ch['rough'].resize((n, n), Image.BOX), np.float32) / 255; r = r + (np.where(warp, *gloss) + 0.02 * fib - r) * m; self.ch['rough'] = Image.fromarray(np.clip(r * 255, 0, 255).astype(np.uint8)).resize((n * self.ss, n * self.ss), Image.NEAREST); self.occ = 1 - m * 0.30 * np.abs(2 * t) ** 3
+
     def orm(self, ao=None):
-        r = self.down('rough'); return np.stack([np.ones_like(r) if ao is None else ao, r, self.down('metal')], -1)
+        r = self.down('rough'); o = np.ones_like(r) if ao is None else ao; return np.stack([o * getattr(self, 'occ', 1.0), r, self.down('metal')], -1)
 
     def normal(self, mm_per_px, strength=1.0):
         return normal_map(self.h, mm_per_px, strength, wrap=False)

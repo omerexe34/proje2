@@ -15,8 +15,8 @@ export class CityWorld {
     this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/' }); this.placer = new Placer(this.scene); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
   }
   // Height of the street at x; in front of it everything drops away
-  H(x, z = 0) { const h = this.track.height(x); return z > 2.1 ? h - 9 : h; }
-  floor(x, z, y = Infinity) { let h = this.H(x, z); for (const d of this.track.decksAt(x)) if (Math.abs(z) <= d.halfWidth) { const v = this.track.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
+  H(x, z = 0) { const h = this.track.street(x); return z > 2.1 ? h - 9 : h; }
+  floor(x, z, y = Infinity) { let h = Math.abs(z) < 1.6 ? this.track.height(x) : this.H(x, z); for (const d of this.track.decksAt(x)) if (Math.abs(z) <= d.halfWidth) { const v = this.track.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
 
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
@@ -37,14 +37,16 @@ export class CityWorld {
   put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
     if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
   }
+  // Width of a house without cornices and sills, so that neighbours touch
+  span(name) { const m = this.kits.get(name); return m.wall ?? m.w + 2 * Math.min(0, m.x0 || -0.08); }
   // A closed row of houses between x0 and x1. list: names to use in turn (shuffled), tints: wall colours, z: line of the fronts
   row(x0, x1, { list, tints = [], z = -6, gap = 0, step = 0, fit = true } = {}) {
     let x = x0, last = null; const bag = [], T = []; const out = [], names = list.filter((n) => this.kits.has(n)); if (!names.length) return out;
     while (x < x1 - 2) {
       if (!bag.length) { bag.push(...names); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(this.r() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } if (bag.length > 1 && bag[bag.length - 1] === last) bag.unshift(bag.pop()); }
-      let k = bag.length - 1; if (fit) while (k >= 0 && x + this.kits.get(bag[k]).w > x1 + 0.4) k--; if (k < 0) { const s = [...names].sort((a, b) => this.kits.get(a).w - this.kits.get(b).w)[0]; if (x + this.kits.get(s).w > x1 + 0.4) break; bag.push(s); k = bag.length - 1; }
+      let k = bag.length - 1; if (fit) while (k >= 0 && x + this.span(bag[k]) > x1 + 0.4) k--; if (k < 0) { const s = [...names].sort((a, b) => this.span(a) - this.span(b))[0]; if (x + this.span(s) > x1 + 0.4) break; bag.push(s); k = bag.length - 1; }
       const n = bag.splice(k, 1)[0], m = this.kits.get(n); if (!T.length && tints.length) { T.push(...tints); for (let i = T.length - 1; i > 0; i--) { const j = Math.floor(this.r() * (i + 1)); [T[i], T[j]] = [T[j], T[i]]; } }
-      const dx = m.door ?? m.w * 0.5, e = this.put(n, { x: x - (m.x0 < -0.5 ? 0 : 0), y: this.H(x + dx, z) + step, z, tint: T.pop() || null, order: 6 }); if (e) out.push(e); last = n; x += m.w + gap;
+      const dx = m.door ?? m.w * 0.5, e = this.put(n, { x, y: this.H(x + dx, z) + step, z, tint: T.pop() || null, order: 6 }); if (e) out.push(e); last = n; x += this.span(n) + gap;
     } this.rowEnd = x; return out;
   }
   // The same small thing every `step` metres. f(x, i) → options or null
@@ -65,7 +67,7 @@ export class CityWorld {
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.x; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); U.uShadowM.value.copy(l.shadow.matrix); if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     const s = hero.run?.sim; if (s) { const f = U.uFeet.value; f.set(s.rw.x, s.rw.y - 0.35, s.fw.x, s.fw.y - 0.35); }
-    const base = this.track.height(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
+    const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
     cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
   }
   get sunDir() { return this.sun; }

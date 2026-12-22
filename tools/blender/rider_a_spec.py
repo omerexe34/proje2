@@ -14,6 +14,7 @@ class Rider:
     name: str = 'kaan'
     seed: int = 7
     tex: int = 2048                 # texture size of top and trousers
+    relief: float = 1.35            # how much the baked folds are exaggerated
     # --- build ---------------------------------------------------------------------------------------------------
     height: float = 1.82
     shoulder: float = 1.03          # shoulder joint distance, relative to the reference

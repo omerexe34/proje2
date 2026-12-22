@@ -23,9 +23,9 @@ def frames(pts, up=(0, 0, 1.0)):
     n = np.array(n); return c, lambda s: (lambda N, D: (N, np.cross(D, N)))(unit(np.stack([np.interp(s, g, n[:, k]) for k in range(3)], 1)), unit(c(s, 1))), L[-1]
 
 
-def lock(mesh, pts, w, t, uv, flat=(0, 0, 1.0), rings=(0, .3, .62, .85), sides=6, mat='PAINT'):
+def lock(mesh, pts, w, t, uv, flat=(0, 0, 1.0), rings=(0, .3, .62, .85), sides=6, mat='PAINT', root=1.0):
     """Carved strand of hair: flattened, pointed."""
-    c, fr, L = frames(pts, flat); f = lambda s, a: c(s) + fr(s)[0] * (np.cos(a) * w / 2 * np.sqrt(np.clip(1 - s ** 1.7, 0, 1)) * (0.75 + 0.5 * s * (1 - s) * 2))[:, None] + fr(s)[1] * (np.sin(a) * t / 2 * np.sqrt(np.clip(1 - s ** 2, 0, 1)))[:, None]
+    c, fr, L = frames(pts, flat); k = lambda s: root + (1 - root) * sstep(0, .3, s); f = lambda s, a: c(s) + fr(s)[0] * (k(s) * np.cos(a) * w / 2 * np.sqrt(np.clip(1 - s ** 1.7, 0, 1)) * (0.75 + 0.5 * s * (1 - s) * 2))[:, None] + fr(s)[1] * (k(s) * np.sin(a) * t / 2 * np.sqrt(np.clip(1 - s ** 2, 0, 1)))[:, None]
     sweep(mesh, f, rings, sides, mat, uv, tip=c(1.0), tag='lock')
 
 
@@ -68,9 +68,15 @@ def keci(quick=False):
     c, fr, L = frames([(20, 66, 70), (16, 104, 92), (-10, 146, 113), (-60, 175, 132), (-120, 172, 148), (-170, 138, 158), (-196, 88, 162), (-194, 44, 158)], (1.0, 0, 0)); nr = 10; ph = lambda s: nr * (s / 0.86) ** 0.86
     rad = lambda s: np.interp(s, [0, .1, .3, .55, .78, .93, 1], [26, 25.5, 23, 18.5, 12, 5.5, 1.2])
 
-    def horn(s, a):
+    def horn_(s, a):
         f = ph(s) % 1.0; saw = np.where(f < 0.3, f / 0.3, 1 - (f - 0.3) / 0.7) ** 1.0 * (s < 0.86); front = 0.5 + 0.5 * np.cos(a); r = rad(s) * (1 + saw * (0.05 + 0.17 * front ** 1.4) * np.clip((0.95 - s) * 4, 0, 1)); n, b = fr(s)
         return c(s) + n * (np.cos(a) * r * 1.14)[:, None] + b * (np.sin(a) * r * 0.86)[:, None]
+    s1 = 0.06; Td = unit(c(s1) - c(0.0))
+
+    def horn(s, a):                                        # the root ring is sheared so that it follows the shell 5 mm below the surface: no gap outside, nothing inside
+        P0 = horn_(np.zeros(len(a)), a); lo_, hi_ = np.full(len(a), -30.0), np.full(len(a), 40.0)
+        for _ in range(30): md = (lo_ + hi_) / 2; o = h.F(P0 + Td * md[:, None]) > -5.0; hi_ = np.where(o, md, hi_); lo_ = np.where(o, lo_, md)
+        return horn_(s, a) + Td * (lo_ * np.clip(1 - s / s1, 0, 1))[:, None]
     ss = sorted([0.0] + [((k + e) / nr) ** (1 / 0.86) * 0.86 for k in range(nr) for e in (0.02, 0.3, 0.62)][1:] + [0.88, 0.935, 0.975]); sweep(m, horn, ss, 8, 'PAINT', huv, tip=c(1.0)); print('  horn', len(m.F))
     # ---- ears: cupped leaves below the horns
     for side in (1, -1):
@@ -87,10 +93,10 @@ def keci(quick=False):
     # ---- fringe and goatee
     luv = lambda s, a: np.stack([884 + 6 + a * 120, 900 + 4 + s * 110], 1) / 1024
     def on(x, z, off): q_ = B.top([(x, abs(z))]) if abs(z) > 1e-6 else B.snap(B.top([(x, 1e-6)])); p_ = B.P(q_)[0] + B.N(q_)[0] * off; p_[2] = z; return p_
-    for z, x0_, x1_, w in ((15, 44, 122, 27), (31, 40, 114, 26), (47, 30, 101, 24)): lock(m, [on(x0_, z * .8, 0.5), on(x0_ + (x1_ - x0_) * .4, z * .92, 6), on(x0_ + (x1_ - x0_) * .75, z * 1.0, 8), on(x1_, z * 1.1, 11)], w, 11, luv, flat=(0, .2, 1), rings=(0, .3, .6, .84))
-    lock(h.mc, [on(30, 0, 0.5), on(64, 0, 8), on(98, 0, 10.5), on(125, 0, 14)], 30, 13, luv, sides=6)
-    lock(h.mc, [(144, -106, 0), (161, -136, 0), (166, -168, 0), (156, -200, 0)], 28, 20, luv, sides=8, rings=(0, .25, .5, .75, .9))
-    lock(m, [(136, -108, 13), (150, -134, 17), (152, -160, 17), (142, -182, 13)], 21, 15, luv)
+    for z, x0_, x1_, w in ((15, 44, 122, 27), (31, 40, 114, 26), (47, 30, 101, 24)): lock(m, [on(x0_ - 5, z * .8, -7), on(x0_ + (x1_ - x0_) * .17, z * .86, 3.5), on(x0_ + (x1_ - x0_) * .6, z * .97, 7), on(x1_, z * 1.1, 11)], w, 11, luv, flat=(0, .2, 1), rings=(0, .2, .55, .83), root=0.6)
+    lock(h.mc, [on(24, 0, -7), on(46, 0, 5), on(88, 0, 10), on(125, 0, 14)], 30, 13, luv, sides=6, rings=(0, .2, .55, .83), root=0.6)
+    lock(h.mc, [(169, -113, 0), (167, -138, 0), (168, -168, 0), (156, -200, 0)], 28, 20, luv, sides=8, rings=(0, .25, .5, .75, .9), root=0.55)
+    lock(m, [(166, -112, 11), (163, -134, 15), (161, -160, 17), (149, -183, 13)], 21, 15, luv, root=0.55)
     # ---- paint: 1 = horns, brow and nose, 2 = teeth, blaze and inner ears, 3 = gold
     rp = lambda pts, r=0: C(round_poly(pts, r, closed=False)); rng = np.random.default_rng(12)
 

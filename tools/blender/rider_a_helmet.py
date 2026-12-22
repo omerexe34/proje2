@@ -20,15 +20,15 @@ class FullFace:
     PORT = P2((.034, .044), (.058, .057), (.118, .071), (.30, .094), (.30, -.046), (.152, -.041), (.092, -.036), (.054, -.032), (.034, -.014), (.027, .020))
     WING = P2((.060, .074), (.040, .097), (-.020, .113), (-.090, .101), (-.180, .056), (-.180, .036), (-.118, .041), (-.050, .049), (.020, .052), (.045, .060))
     JAW = P2((.200, -.076), (.140, -.084), (.090, -.083), (.040, -.074), (-.004, -.052), (-.048, -.022), (-.074, -.016), (-.083, -.032), (-.050, -.074), (-.010, -.104), (.040, -.150), (.200, -.150))
-    CHEEK = P2((.121, -.0565), (.086, -.0500), (.062, -.0500), (.047, -.0560), (.060, -.0650), (.090, -.0700), (.122, -.0725), (.130, -.0660))
-    GILLS = [P2((-.006 - .021 * i, -.022 + .0085 * i), (-.013 - .021 * i, -.021 + .0085 * i), (-.034 - .021 * i, -.045 + .0085 * i), (-.032 - .021 * i, -.052 + .0085 * i), (-.024 - .021 * i, -.049 + .0085 * i)) for i in range(3)]
+    CHEEK = P2((.103, -.0560), (.080, -.0510), (.058, -.0510), (.043, -.0565), (.056, -.0640), (.082, -.0685), (.103, -.0695), (.111, -.0625))
+    GILLS = [P2(*[(-.0145 - .0195 * i + a, -.0720 + .0135 * i + b) for a, b in ((.0085, .0125), (.0035, .0150), (-.0075, .0020), (-.0115, -.0125), (-.0075, -.0145), (.0020, -.0030))]) for i in range(3)]
     SIDEVENT = P2((-.060, .066), (-.078, .077), (-.112, .070), (-.137, .056), (-.128, .051), (-.090, .055))
     # ---- outlines from above (x, |y|), from behind and from the front (|y|, z) ----
     CROWN = [P2((.052, .026), (.044, .037), (.006, .047), (-.012, .046), (-.006, .038), (.030, .025)), P2((-.004, .054), (-.018, .068), (-.058, .078), (-.074, .074), (-.062, .064), (-.024, .053)),
              P2((-.024, .026), (-.036, .037), (-.082, .042), (-.098, .037), (-.086, .028), (-.044, .023))]
     REAR = [P2((.020, -.024), (.052, -.018), (.072, -.022), (.066, -.034), (.046, -.040), (.018, -.040)), P2((.020, -.052), (.046, -.052), (.060, -.046), (.054, -.062), (.038, -.070), (.018, -.070))]
     MOUTH = P2((0, -.0600), (.026, -.0610), (.036, -.0680), (.031, -.0880), (.018, -.0960), (0, -.0965), (-.018, -.0960), (-.031, -.0880), (-.036, -.0680), (-.026, -.0610))
-    SLIT = P2((.047, -.0650), (.066, -.0575), (.075, -.0625), (.070, -.0760), (.054, -.0890), (.043, -.0860))
+    SLIT = P2((.0475, -.0640), (.0600, -.0585), (.0665, -.0625), (.0640, -.0740), (.0530, -.0870), (.0445, -.0850))
 
     def __init__(self):
         pts = np.array([(-.030, .092, -.066), (.030, .096, -.069), (.078, .087, -.072), (.115, .063, -.076), (.138, .031, -.079), (.1455, 0, -.080), (.138, -.031, -.079), (.115, -.063, -.076), (.078, -.087, -.072), (.030, -.096, -.069), (-.030, -.092, -.066)])
@@ -67,6 +67,19 @@ class FullFace:
         for o in self.GILLS + [self.CHEEK]: d = np.minimum(d, np.maximum(poly2(x, z, o), .050 - ay))
         d = np.minimum(d, np.maximum(poly2(x, z, self.SIDEVENT), .045 - ay)); d = np.minimum(d, np.maximum(poly2(y, z, self.MOUTH), .10 - x)); return np.minimum(d, np.maximum(poly2(ay, z, self.SLIT), .085 - x))
 
+    def openings(self):
+        """What is cut out of the outer skin: {name: (field, edge length)}."""
+        side = lambda o, ymin: (lambda P: np.maximum(poly2(P[:, 0], P[:, 2], o), ymin - np.abs(P[:, 1]))); out = dict(port=(lambda P: poly2(P[:, 0], P[:, 2], self.PORT), .0125))
+        out.update({f'crown{i}': (lambda P, o=o: np.maximum(poly2(P[:, 0], np.abs(P[:, 1]), o), .050 - P[:, 2]), .010) for i, o in enumerate(self.CROWN)}); out.update({f'rear{i}': (lambda P, o=o: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], o), P[:, 0] + .055), .010) for i, o in enumerate(self.REAR)})
+        out.update({f'gill{i}': (side(o, .050), .009) for i, o in enumerate(self.GILLS)}); out.update(cheek=(side(self.CHEEK, .050), .010), sidevent=(side(self.SIDEVENT, .045), .010), mouth=(lambda P: np.maximum(poly2(P[:, 1], P[:, 2], self.MOUTH), .10 - P[:, 0]), .010), slit=(lambda P: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], self.SLIT), .085 - P[:, 0]), .009)); return out
+
+    def creases(self):
+        """Character lines the mesh follows: (field, levels, where, edge length)."""
+        ridge = lambda P: np.abs(P[:, 1]) - (.0170 - .045 * np.clip(P[:, 0], 0, .2) + .03 * np.clip(-P[:, 0] - .04, 0, .1))
+        return [(lambda P: poly2(P[:, 0], P[:, 2], self.PORT), (.0085, .0115), lambda P: P[:, 0] > 0, .014), (lambda P: poly2(P[:, 0], P[:, 2], self.WING), (-.0024, .0024), lambda P: (np.abs(P[:, 1]) > .056) & (poly2(P[:, 0], P[:, 2], self.PORT) > .0150), .014),
+                (lambda P: poly2(P[:, 0], P[:, 2], self.JAW), (-.0022, .0022), lambda P: (np.abs(P[:, 1]) > .045) & (P[:, 2] > -.105), .014), (ridge, (-.0028, .0028), lambda P: (P[:, 2] > .055) & (P[:, 0] < .105), .016),
+                (lambda P: P[:, 2], (.0445, .0510), lambda P: (P[:, 0] < -.075) & (np.abs(P[:, 1]) < .092) & (poly2(P[:, 0], P[:, 2], self.WING) > .005), .014)]
+
     def rimz(self, P):
         """Signed height above the lower edge."""
         x, z = P[:, 0], P[:, 2]; return z - np.interp(x, [-.16, -.12, -.08, -.03, .03, .08, .13, .18], [-.078, -.090, -.104, -.119, -.126, -.127, -.121, -.110]).astype(F32)
@@ -76,6 +89,20 @@ class FullFace:
     def shell(self, P):
         v = self.volume(P); d = v - self.relief(P); d = smax(d, -(v + self.THICK), .0015)
         d = smax(d, -poly2(P[:, 0], P[:, 2], self.PORT), .0040); d = smax(d, -self.holes(P), .0026); return smax(d, -self.rimz(P), .0040)
+
+    def skin(self, P):
+        """The outer face alone, with rounded edges at every opening: what the normal map of the shell is taken from."""
+        d = self.volume(P) - self.relief(P); d = smax(d, -poly2(P[:, 0], P[:, 2], self.PORT), .0040); d = smax(d, -self.holes(P), .0026); return smax(d, -self.rimz(P), .0040)
+
+    def shell_mesh(self):
+        """Game meshes of the shell: outer skin (V, T, N), vent wells and edge trim (ready-made pieces with UV)."""
+        from rider_a_shell import Dome, Parts, well, wall, loops, border, unit
+        D = Dome(self.outer, (0, 0, -.010)); V, T, tag = D.build(self.openings(), self.creases(), (self.rimz, .013)); n0 = lambda P: unit(grad(self.volume, P.astype(F32), 2e-3)); W, E = Parts(), Parts(); S = T[tag == '']
+        for k in np.unique(tag):
+            if k not in ('', 'port'): well(W, V, T[tag == k], n0, .0130 if k == 'mouth' else .0090)
+        for L in loops(border(T[tag == 'port'])): wall(E, V, L, n0(V[L]), .0130)
+        for L in loops(border(T)): L = L[::-1]; wall(E, V, L, n0(V[L]), .0110)
+        u, i = np.unique(S, return_inverse=True); return dict(V=V[u], T=i.reshape(S.shape)), W.out(), E.out()
 
     # ---- peak ------------------------------------------------------------------------------------------------------------
     PW = np.array([(.046, .116), (.060, .1175), (.080, .112), (.120, .101), (.160, .088), (.190, .0755), (.202, .066), (.2085, .050), (.2115, .028), (.2125, 0)])
@@ -108,18 +135,12 @@ class FullFace:
 
     # ---- black inside: liner, face, neck roll ------------------------------------------------------------------------------
     def liner(self, P):
-        v = self.volume(P) + self.THICK - .0010; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
+        v = self.volume(P) + .0100; face = gell(P, (-.012, 0, -.012), .098, .11, .085, .125, .125, 2.2); port = poly2(P[:, 0], P[:, 2], self.PORT) + .0050
         d = smax(v, -np.maximum(port, -face), .004); d = smax(d, -(self.rimz(P) - .0030), .006)
-        d = smax(d, -np.maximum(poly2(P[:, 1], P[:, 2], self.MOUTH) - .0025, .146 - P[:, 0]), .003)                                                     # depth behind the mouth vent
+        d = smax(d, -np.maximum(np.minimum(self.holes(P) - .003, 9), -(self.volume(P) + .0165)), .002)                                                 # room for the vent wells
         roll = Sweep([(-.052, .066, -.110), (-.080, .036, -.100), (-.088, 0, -.097), (-.080, -.036, -.100), (-.052, -.066, -.110)], V(0, 0, -1), np.full((5, 4), .0145), 30)(P); return smin(d, roll, .010)
 
-    def grille(self, P):
-        """Honeycomb-like bars of the mouth vent."""
-        x, y, z = P.T; m = np.maximum(poly2(y, z, self.MOUTH) - .004, .12 - x); d = np.full(len(P), 1., F32); q = self.volume(P) + .0042                # just below the skin
-        for k in (-.0115, 0, .0115): d = np.minimum(d, np.sqrt(q ** 2 + (z + .0785 - k) ** 2) - .0019)
-        u = (y + .5 * (z + .0785)) / .0125; u = (u - np.round(u)) * .0125 * .9; d = np.minimum(d, np.sqrt(q ** 2 + u ** 2) - .0016); return np.maximum(d, m)
-
-    BOX = (V(-.180, -.145, -.150), V(.190, .145, .170)); PBOX = (V(.035, -.125, .030), V(.225, .125, .170)); SBOX = (V(.035, -.140, .040), V(.085, .140, .090)); GBOX = (V(.120, -.045, -.105), V(.165, .045, -.050))
+    BOX = (V(-.180, -.145, -.150), V(.190, .145, .170)); PBOX = (V(.035, -.125, .030), V(.225, .125, .170)); SBOX = (V(.035, -.140, .040), V(.085, .140, .090))
 
 
 class Goggles:

@@ -43,7 +43,7 @@ def wheel(b, x, y, r, w, m, style='cap', steer=0.0, rim=None, n=22, side=-1):
     f = 0.66 if style != 'small' else 0.58
     with b.at(x=x, y=y, z=r, rot=steer + (0 if side < 0 else 180)), b.at(rx=90):
         tyre(b, r, w, m.tyre, f, n); rm = rim or m.steel
-        if style == 'cap': turn(b, [(r * f, -0.014), (r * (f - 0.02), -0.002, m.chrome), (r * (f - 0.05), -0.006, m.chrome), (r * (f - 0.09), -0.026), (r * 0.47, -0.034), (r * 0.40, -0.020)], rm, n); turn(b, [(r * 0.40, -0.020), (r * 0.385, -0.008), (r * 0.30, 0.004), (r * 0.17, 0.010), (r * 0.15, 0.017), (0, 0.020)], m.chrome, n)
+        if style == 'cap': turn(b, [(r * f, -0.014), (r * (f - 0.02), -0.002, m.chrome), (r * (f - 0.06), -0.010, m.chrome), (r * 0.49, -0.034), (r * 0.40, -0.022)], rm, n); turn(b, [(r * 0.41, -0.022), (r * 0.33, 0.002), (r * 0.17, 0.012), (0, 0.018)], m.chrome, 16)
         elif style == 'steel':
             turn(b, [(r * f, -0.014), (r * (f - 0.03), -0.004), (r * (f - 0.06), -0.012), (r * (f - 0.12), -0.055), (r * 0.40, -0.062), (r * 0.30, -0.036), (r * 0.20, -0.030)], rm, n); turn(b, [(r * 0.20, -0.030), (r * 0.19, 0.012), (r * 0.14, 0.026), (0, 0.030)], m.grey, 12)
             for i in range(5): a = 2 * math.pi * i / 5 + 0.3; turn_at(b, r * 0.27 * math.cos(a), r * 0.27 * math.sin(a), -0.034, [(0.012, 0), (0.012, 0.014), (0, 0.016)], m.dull, 6)
@@ -122,6 +122,7 @@ def saloon(name='car_saloon', taxi=False, seed=21):
     # side trim, sills, handles
     bar(b, sh, 'f', [(x, 0.675) for x in np.linspace(-1.90, 1.90, 9)], 0.020, 0.008, m.chrome); bar(b, sh, 'f', [(x, 0.265) for x in (-0.90, -0.4, 0.1, 0.5, 0.82)], 0.030, 0.006, m.dull)
     for a in (0.08, 0.84): handle(b, sh, 'f', a, 0.79, m.chrome)
+    bar(b, sh, 't', [(x, 0.0) for x in (-1.90, -1.55, -1.2, -0.95)][::-1], 0.016, 0.010, m.chrome)
     floor(b, -1.8, 1.8, 0.50, 0.27, m)
     # greenhouse
     x0, x1, z0, z1 = -0.86, 1.30, 0.87, 1.400; xm = 0.17; gw = 0.735
@@ -171,3 +172,174 @@ def rack(b, m, house, z1, seed):
 
 
 def taxi(): return saloon('car_taxi', True, 22)
+
+
+# ---------------------------------------------------------------------------------------------------- tiny city car
+def citycar(name='car_city', seed=23):
+    """Tiny round city car of the sixties, 3.05 m: big round lamps, chrome whiskers, folding canvas roof, cream lower half."""
+    b = B(name, seed); m = M(); r = 0.250; xf, xr = -1.00, 0.98; L = 1.52; W = 0.68; zb = 0.86; z00 = 0.22
+
+    def tub(x, y, z):
+        e = smooth(abs(x), 0.95, L); s = 1 if x > 0 else -1; top = curve(x, (-L, 0.68), (-1.05, 0.775), (-0.65, 0.845), (0.4, 0.86), (1.0, 0.855), (L, 0.70)); side = curve(z, (z00, 0.90), (0.40, 0.985), (0.56, 1.0), (0.70, 0.985), (zb, 0.92)); y2 = y * side * (1 - 0.115 * abs(x / L) ** 3.2)
+        z2 = z if z < 0.42 else 0.42 + (z - 0.42) * (top - 0.42) / (zb - 0.42); z2 += 0.030 * (1 - (y / W) ** 2) * smooth(z, 0.72, 0.86) + 0.045 * e * (1 - smooth(z, z00, 0.40)); return (x + s * e * 0.10 * (1 - (y / W) ** 2) - s * e * 0.05 * smooth(z, 0.55, 0.86), y2, z2)
+    fa, ha = arch(xf, 0.265, 0.295, z00); ra, hr = arch(xr, 0.265, 0.295, z00, flat=0.52); d0, d1 = -0.62, 0.30
+    lines = dict(f=[[(d0, 0.95), (d0, 0.45), (d0 + 0.06, 0.32), (d1, 0.32), (d1, 0.95)]], t=[[(-1.36, -0.40), (-0.86, -0.50), (-0.86, 0.50), (-1.36, 0.40), (-1.36, -0.40)]], r=[[(-0.42, 0.80), (-0.40, 0.46), (0.40, 0.46), (0.42, 0.80)]], l=[[(-0.42, 0.40), (0.42, 0.40)]])
+    two = ('#e4dac6', lambda q, a, c, f: (f != 1) * step(c, 0.607, 0.601), 0.0); body = P.carpaint('citycar', '#efeae0', 1.0, two, lines, 0.45, 0.10, 0.18, seed, 0.18, 0.55)
+    sh = Shell(b, (-L, L), (-W, W), (z00, zb), 0.17, 0.14, 0.11, tub, xs=[-1.35, -1.18, -0.98, -0.78, -0.55, -0.25, 0.05, 0.3, 0.55, 0.78, 0.98, 1.18, 1.35], ny=6, zs=[z00, 0.31, 0.40, 0.50, 0.60, 0.68, 0.75])
+    sh.face('f', body, [ha, hr]); sh.face('t', body, only=[(-2, -0.5), (0.9, 2)]); sh.face('l', body); sh.face('r', body); sh.rounds(body, 'blbr'); arches(b, sh, (fa, ra), m, body, 0.014, 0.24); floor(b, -1.35, 1.35, 0.42, 0.25, m)
+    bar(b, sh, 'f', [(x, 0.604) for x in (-1.32, -1.0, -0.6, -0.2, 0.2, 0.6, 1.0, 1.32)], 0.020, 0.009, m.chrome); bar(b, sh, 'l', [(y, 0.604) for y in (-0.52, -0.26, 0, 0.26, 0.52)], 0.020, 0.009, m.chrome)
+    for y in (-0.42, 0.42): round_lamp(b, sh.mat('l', y, 0.690), 0.088, m, m.lamp); round_lamp(b, sh.mat('l', y * 1.05, 0.475), 0.032, m, m.amber, n=10); round_lamp(b, sh.mat('r', y * 1.12, 0.60), 0.048, m, m.red, n=12); round_lamp(b, sh.mat('r', y * 1.12, 0.49), 0.032, m, m.amber, n=10)
+    for z in (0.40, 0.435): bar(b, sh, 'l', [(-0.17, z), (0.17, z)], 0.016, 0.003, m.black, 0.0)
+    for end, ya in (('l', -1.16), ('r', 1.16)): sweep(b, sh.around(0.355, 0.045, ya, end, 3), rrect(-0.018, 0.018, -0.028, 0.028, 0.012, 1), m.chrome); [b.tube([np.array(sh.pt(end, y, 0.355, 0.055)) + np.array([0, 0, -0.055]), np.array(sh.pt(end, y, 0.355, 0.075)), np.array(sh.pt(end, y, 0.355, 0.055)) + np.array([0, 0, 0.065])], 0.016, m.chrome, 6, caps=True) for y in (-0.27, 0.27)]
+    plate_(b, sh.mat('r', 0, 0.60), m, 0.40, 0.09); plate_(b, sh.mat('l', 0, 0.475), m, 0.38, 0.085); handle(b, sh, 'f', 0.20, 0.76, m.chrome, 0.11); round_lamp(b, sh.mat('f', 1.18, 0.70), 0.028, m, m.chrome, n=10)
+    x0, x1, z0, z1 = -0.80, 1.26, 0.83, 1.355; xm = 0.24; gw = 0.605
+
+    def house(x, y, z):
+        t = (z - z0) / (z1 - z0); u = (x - xm) / (xm - x0) if x < xm else (x - xm) / (x1 - xm); k = 1 - (y / gw) ** 2; x2 = x - t * u * (0.40 if x < xm else 0.42) + (-0.06 if x < xm else 0.06) * k * abs(u) ** 4; return (x2, y * (1 - 0.13 * t - 0.05 * t * t), z + t * t * (0.035 * k + 0.030 * (1 - min(1, abs(u)) ** 2)))
+    gh = Shell(b, (x0, x1), (-gw, gw), (z0, z1), 0.13, 0.12, 0.09, house, xs=[x0 + 0.13, -0.40, -0.1, 0.24, 0.55, 0.85, x1 - 0.13], ny=6, zs=[z0, 0.95, 1.10, z1 - 0.09])
+    w1 = rpoly([(-0.56, 0.885), (0.235, 0.885), (0.235, 1.245), (-0.56, 1.245)], 0.045, 3); w2 = rpoly([(0.345, 0.885), (0.98, 0.885), (0.98, 1.235), (0.345, 1.235)], [0.045, 0.09, 0.12, 0.045], 3); ws = rrect(-0.46, 0.46, 0.900, 1.250, 0.075, 3); rw = rrect(-0.40, 0.40, 0.955, 1.225, 0.08, 2)
+    top = P.carpaint('citycar_top', '#efeae0', 1.0, None, dict(f=[[(0.29, 0.82), (0.29, 1.30)]]), 0.3, 0.06, 0.18, seed + 1); glass = P.cabin('citycar_glass', 0.54, 0.88, 1.33, seats=[(0.05, -0.50, -0.08, 1.06, 0.2), (0.05, 0.08, 0.50, 1.06, 0.2), (0.72, -0.5, 0.5, 1.02, 0.25)], wheel=(-0.30, -0.28, 0.95, 0.18), far=((-0.55, 0.22), (0.36, 0.95)), seat='#b5402e', ends=(-0.55, 1.05))
+    gh.face('f', top, [w1, w2]); gh.face('l', top, [ws]); gh.face('r', top, [rw]); gh.face('t', top); gh.rounds(top, 'blbr')
+    for q in (w1, w2): gh.window('f', q, glass, m.seal, 0.018, 0.012, 0.006, chrome=m.chrome)
+    gh.window('l', ws, glass, m.seal, 0.015, 0.014, 0.007, (5, 3), chrome=m.chrome); gh.window('r', rw, glass, m.seal, 0.015, 0.014, 0.007, (4, 3))
+    for y0, y1 in ((-0.06, -0.38), (0.34, 0.02)): b.tube([gh.pt('l', y0, 0.875, 0.02), gh.pt('l', (y0 + y1) / 2, 1.00, 0.020), gh.pt('l', y1, 1.09, 0.014)], 0.005, m.black, 4)
+    can = P.cloth('canvasroof', '#3a2d2a', soft=0, hem=True, wash=0.3); qx = (-0.22, 0.60)                                                            # canvas roof, folded back
+    rows = [[gh.pt('t', x, y, 0.012 + h) for x in np.linspace(*qx, 6)] for y, h in ((-0.40, -0.010), (-0.38, 0.004), (0, 0.006), (0.38, 0.004), (0.40, -0.010))]; P.skin(b, rows, can)
+    for i, x in enumerate((0.56, 0.64, 0.72)): b.tube([gh.pt('t', x, y, 0.028 + 0.008 * i) for y in (-0.41, -0.2, 0, 0.2, 0.41)], 0.030 + 0.004 * i, can, 7, caps=True)
+    with b.at(m=sh.mat('f', -0.56, 0.80)): b.tube([(0, 0.0, 0.02), (0.01, -0.05, 0.08), (0.0, -0.08, 0.11)], 0.006, m.chrome, 5); turn_at_y(b, 0.0, -0.10, 0.12, m, 0.048)
+    for x, st in ((xf, -10), (xr, 0)): wheel(b, x, -0.615, r, 0.14, m, 'cap', st, rimdisc('rim_city', '#efe6d2', 0))
+    b.extras = dict(kind='vehicle', wheels=[xf, xr], front='left'); return b
+
+
+# ---------------------------------------------------------------------------------------------------- delivery van
+def van(name='van_delivery', seed=24):
+    """Delivery van of a bakery, 4.3 m long and 1.97 m high; the ribbed steel roof can be ridden."""
+    b = B(name, seed); m = M(); r = 0.305; xf, xr = -1.32, 1.24; L = 2.12; W = 0.83; z0, z1 = 0.30, 1.94
+
+    def box(x, y, z):
+        e = smooth(abs(x), 1.5, L); s = 1 if x > 0 else -1; u = smooth(-x, 0.75, 2.0); t = smooth(z, 1.02, 1.94); tl = max(0.0, (z - 1.02) / 0.92); y2 = y * curve(z, (z0, 0.945), (0.55, 0.99), (0.85, 1.0), (1.05, 0.985), (1.94, 0.925)) * (1 - 0.05 * e)
+        return (x + s * e * 0.06 * (1 - (y / W) ** 2) + 0.42 * u * tl - 0.05 * (1 - u) * (1 if x > 1.5 else 0) * tl * e, y2, z + 0.035 * (1 - (y / W) ** 2) * smooth(z, 1.6, 1.94) + 0.05 * e * (1 - smooth(z, z0, 0.55)) - 0.02 * u * t)
+    fa, ha = arch(xf, 0.33, 0.355, z0); ra, hr = arch(xr, 0.33, 0.355, z0)
+    lines = dict(f=[[(-0.98, 1.80), (-0.98, 0.72), (-0.90, 0.62), (-0.72, 0.42), (-0.20, 0.42), (-0.20, 1.80), (-0.98, 1.80)], [(-0.12, 0.42), (-0.12, 1.80), (0.86, 1.80), (0.86, 0.42), (-0.12, 0.42)]], r=[[(0, 0.42), (0, 1.80)], [(-0.70, 0.42), (-0.70, 1.80), (0.70, 1.80), (0.70, 0.42), (-0.70, 0.42)]], l=[[(-0.62, 0.52), (0.62, 0.52)]])
+    rib = lambda q, a, c, f: [((f == 1) * step(np.min([np.abs(q.P[:, 1] - y) for y in np.arange(-0.60, 0.61, 0.15)], 0), 0.030, 0.012) * step(np.abs(a - 0.35), 1.60, 1.57) * 0.12, '#fffdf6', 0.05), ((f == 0) * step(np.abs(c - 1.03), 0.010, 0.004) * 0.5, '#5a564e', -0.006)]
+    im = canvas(1024, 380, (0, 0, 0, 0)); van_sign(im); two = ('#e6dcc9', lambda q, a, c, f: step(c, 1.028, 1.034) * (f != 1) + (f == 1), 0.0); body = P.carpaint('van', '#efeae0', 1.0, two, lines, 0.50, 0.16, 0.20, seed, 0.28, 0.80, extra=rib, decals=[('f', 0.0, 1.80, 1.07, 1.74, im)])
+    sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.16, 0.13, 0.10, box, xs=[-1.96, -1.66, -1.32, -0.98, -0.6, -0.2, 0.2, 0.6, 0.95, 1.24, 1.6, 1.96], ny=6, zs=[z0, 0.42, 0.55, 0.70, 0.86, 1.02, 1.28, 1.56, z1 - 0.10])
+    dw = rpoly([(-0.92, 1.09), (-0.27, 1.09), (-0.27, 1.70), (-0.92, 1.70)], 0.045, 3); qw = rpoly([(-1.62, 1.09), (-1.06, 1.09), (-1.06, 1.70), (-1.62, 1.70)], [0.05, 0.045, 0.045, 0.05], 3); ws = rrect(-0.655, 0.655, 1.06, 1.70, 0.09, 2); rws = [rrect(-0.60, -0.08, 1.12, 1.66, 0.06, 2), rrect(0.08, 0.60, 1.12, 1.66, 0.06, 2)]
+    sh.face('f', body, [ha, hr, dw, qw]); sh.face('l', body, [ws]); sh.face('r', body, rws); sh.face('t', body); sh.rounds(body, 'blbr'); arches(b, sh, (fa, ra), m, body, 0.014, 0.26); floor(b, -1.9, 1.9, 0.52, 0.33, m)
+    glass = P.cabin('van_glass', 0.74, 1.05, 1.85, seats=[(-0.42, -0.62, -0.10, 1.42, 0.12), (-0.42, 0.10, 0.62, 1.42, 0.12)], wheel=(-0.92, -0.34, 1.16, 0.20), far=((-1.6, -1.06), (-0.90, -0.30)), seat='#4a4038', ends=(-1.7, 9), tone='#1f2226'); sh.window('f', dw, glass, m.seal, 0.020, 0.014, 0.007); sh.window('f', qw, glass, m.seal, 0.020, 0.014, 0.007); sh.window('l', ws, glass, m.seal, 0.016, 0.018, 0.008, (5, 3), chrome=m.chrome); [sh.window('r', q, glass, m.seal, 0.016, 0.014, 0.007) for q in rws]; b.tube([sh.pt('f', -0.72, 1.09, -0.010), sh.pt('f', -0.72, 1.70, -0.010)], 0.008, m.seal, 5)
+    bar(b, sh, 'f', [(x, 1.03) for x in (0.92, 1.3, 1.92)], 0.030, 0.012, m.black)                                                                      # rail of the sliding door
+    for y in (-0.58, 0.58): round_lamp(b, sh.mat('l', y, 0.755), 0.092, m, m.lamp); round_lamp(b, sh.mat('l', y, 0.595), 0.034, m, m.amber, n=10); q = rrect(y * 1.09 - 0.05, y * 1.09 + 0.05, 0.62, 0.90, 0.02, 2); sh.ring('r', q, [(0.010, 0), (0.006, 0.014), (-0.003, 0.012)], m.chrome); sh.pane('r', q, -0.012, m.red)
+    for i in range(4): bar(b, sh, 'l', [(-0.36, 0.70 + 0.05 * i), (0, 0.70 + 0.05 * i), (0.36, 0.70 + 0.05 * i)], 0.022, 0.005, m.black)
+    bar(b, sh, 'l', [(y, 0.945) for y in (-0.62, -0.31, 0, 0.31, 0.62)], 0.022, 0.012, m.chrome)
+    cream = P.plain('van_bumper', '#dcd2be', 0.4, 0.5, 0.5, dirt=0.9)
+    for end, ya in (('l', -1.72), ('r', 1.72)): sweep(b, sh.around(0.44, 0.05, ya, end, 3), rrect(-0.022, 0.022, -0.062, 0.062, 0.018, 1), cream)
+    plate_(b, sh.mat('l', 0, 0.585), m); plate_(b, sh.mat('r', 0.36, 0.86), m, 0.42); handle(b, sh, 'f', -0.31, 0.98, m.chrome); handle(b, sh, 'f', -0.02, 0.98, m.chrome); handle(b, sh, 'r', 0.09, 1.0, m.chrome)
+    for y0, y1 in ((-0.08, -0.55), (0.52, 0.05)): b.tube([sh.pt('l', y0, 1.045, 0.024), sh.pt('l', (y0 + y1) / 2, 1.20, 0.024), sh.pt('l', y1, 1.31, 0.018)], 0.006, m.black, 4)
+    with b.at(m=sh.mat('f', -1.02, 1.12)): b.tube([(0, 0.01, 0.0), (-0.03, -0.11, 0.02), (-0.03, -0.12, 0.05)], 0.008, m.black, 5); b.tube([(0, 0.01, 0.34), (-0.03, -0.11, 0.30), (-0.03, -0.12, 0.26)], 0.008, m.black, 5); rbox(b, -0.055, -0.020, -0.19, -0.065, 0.02, 0.29, m.black, 0.014)
+    for x in (xf, xr): wheel(b, x, -0.755, r, 0.18, m, 'cap', 6 if x < 0 else 0, rimdisc('rim_van', '#e9e2d3', 0))
+    b.extras = dict(kind='vehicle', wheels=[xf, xr], front='left', top=sh.ridge(), surf='metal'); return b
+
+
+def van_sign(im):
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(im); w, h = im.size; red, brown, gold = '#a8322a', '#5a3216', '#d99a3a'; write(im, 'YOKUŞ FIRINI', (w * 0.64, h * 0.36), 150, red, 'BarlowCondensed-700', spacing=5, max_width=600); write(im, 'TAZE EKMEK  •  SİMİT  •  POĞAÇA', (w * 0.64, h * 0.72), 62, brown, 'BarlowCondensed-600', spacing=2, max_width=600)
+    d.line([(w * 0.36, h * 0.56), (w * 0.92, h * 0.56)], fill=gold, width=5)
+    cx, cy = w * 0.18, h * 0.55                                                # a loaf and ears of wheat
+    for i in range(7):
+        for s in (-1, 1): x, y = cx + s * (132 - i * 3), cy + 92 - i * 30; d.ellipse([x - 13, y - 21, x + 13, y + 21], fill=gold)
+    d.ellipse([cx - 100, cy - 66, cx + 100, cy + 66], fill='#c67f33'); d.ellipse([cx - 90, cy - 60, cx + 80, cy + 34], fill='#d99845')
+    for i in (-1, 0, 1): d.line([(cx + i * 52 - 20, cy + 26), (cx + i * 52 + 20, cy - 40)], fill='#7a4218', width=11)
+
+
+# ---------------------------------------------------------------------------------------------------- shared-taxi minibus
+def minibus(name='minibus', seed=25):
+    """Shared-ride minibus, 5.6 m long and 2.45 m high, with a route board over the windscreen, curtains and marker lamps. The roof can be ridden."""
+    b = B(name, seed); m = M(); r = 0.36; xf, xr = -1.78, 1.52; L = 2.78; W = 0.98; z0, z1 = 0.34, 2.42; bl = 1.28
+
+    def box(x, y, z):
+        e = smooth(abs(x), 2.1, L); s = 1 if x > 0 else -1; u = smooth(-x, 1.45, 2.6); tl = max(0.0, (z - bl) / (z1 - bl)); y2 = y * curve(z, (z0, 0.94), (0.62, 0.985), (0.95, 1.0), (1.25, 0.985), (z1, 0.915)) * (1 - 0.055 * e)
+        return (x + s * e * 0.09 * (1 - (y / W) ** 2) + 0.36 * u * tl - (0.07 * tl * e if x > 0 else 0), y2, z + 0.050 * (1 - (y / W) ** 2) * smooth(z, 2.0, z1) + 0.06 * e * (1 - smooth(z, z0, 0.65)))
+    fa, ha = arch(xf, 0.40, 0.42, z0); ra, hr = arch(xr, 0.40, 0.42, z0)
+    lines = dict(f=[[(-1.34, 2.16), (-1.34, 0.62), (-1.28, 0.52), (-0.62, 0.52), (-0.62, 2.16), (-1.34, 2.16)], [(2.02, 0.62), (2.36, 0.62), (2.36, 0.88), (2.02, 0.88), (2.02, 0.62)]], r=[[(-0.44, 0.52), (-0.44, 2.10), (0.44, 2.10), (0.44, 0.52)]], l=[[(-0.72, 0.60), (0.72, 0.60)], [(-0.55, 1.14), (0.55, 1.14)]], t=[[(-0.55, -0.32), (0.15, -0.32), (0.15, 0.32), (-0.55, 0.32), (-0.55, -0.32)], [(1.1, -0.32), (1.8, -0.32), (1.8, 0.32), (1.1, 0.32), (1.1, -0.32)]])
+    rib = lambda q, a, c, f: [((f == 1) * step(np.min([np.abs(q.P[:, 1] - y) for y in (-0.72, -0.60, -0.48, 0.48, 0.60, 0.72)], 0), 0.026, 0.010) * step(np.abs(a - 0.1), 2.2, 2.17) * 0.10, '#fffdf6', 0.05), ((f == 0) * step(np.abs(c - 0.70), 0.012, 0.004) * step(np.abs(a - 0.1), 9, 8) * 0.5, '#4c4a45', -0.006)]
+    def upper(q, a, c, f): return (f != 1) * step(c, 1.112, 1.118) + (f == 1)
+    def band(q, a, c, f): return (f != 1) * step(np.abs(c - 1.015), 0.034, 0.030)
+    im = canvas(900, 90, (0, 0, 0, 0)); write(im, 'YOKUŞ AŞAĞI  ·  ÇAY BAHÇESİ  ·  SAHİL', (450, 48), 74, '#7c2a22', 'BarlowCondensed-700i', spacing=3, max_width=860)
+    say = canvas(620, 90, (0, 0, 0, 0)); write(say, 'YAVAŞ GİT, ÇAY SICAK', (310, 46), 74, '#7c2a22', 'BarlowCondensed-700i', spacing=2, max_width=600)
+    body = P.carpaint('minibus', '#efeae0', 1.0, [('#e4dac6', upper, 0.0), ('#e4dac6', band, 0.0)], lines, 0.50, 0.20, 0.20, seed, 0.30, 0.95, extra=rib, decals=[('f', -0.50, 1.95, 1.135, 1.245, im), ('r', -0.70, 0.70, 2.07, 2.24, say)])
+    sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.24, 0.17, 0.16, box, xs=[-2.54, -2.2, -1.78, -1.38, -0.98, -0.56, 0.0, 0.55, 1.1, 1.52, 1.95, 2.25, 2.54], ny=6, zs=[z0, 0.52, 0.70, 0.88, 1.10, bl, 1.55, 1.85, 2.08, z1 - 0.16])
+    zz = (1.30, 2.06); X = [(-2.20, -1.46), (-1.30, -0.66), (-0.52, 0.18), (0.30, 1.00), (1.12, 1.82), (1.94, 2.40)]; wins = [rpoly([(a, zz[0]), (c, zz[0]), (c, zz[1]), (a, zz[1])], [0.08, 0.08, 0.10, 0.10], 3) for a, c in X]
+    ws = rrect(-0.76, 0.76, 1.27, 2.02, 0.12, 3); rw = rrect(-0.38, 0.38, 1.36, 2.02, 0.10, 3); rw2 = [rrect(s * 0.62 - 0.14, s * 0.62 + 0.14, 1.36, 2.02, 0.08, 2) for s in (-1, 1)]; sh.face('f', body, [ha, hr, *wins]); sh.face('l', body, [ws]); sh.face('r', body, [rw, *rw2]); sh.face('t', body); sh.rounds(body, 'blbr'); arches(b, sh, (fa, ra), m, body, 0.018, 0.30); floor(b, -2.5, 2.5, 0.60, 0.40, m)
+    glass = P.cabin('minibus_glass', 0.88, bl, 2.28, seats=[(-1.05, -0.66, -0.14, 1.72, 0.12)] + [(x, y0, y1, 1.70, 0.10) for x in (-0.12, 0.62, 1.36, 2.05) for y0, y1 in ((-0.72, -0.12), (0.12, 0.72))], wheel=(-1.62, -0.38, 1.36, 0.24), far=[(a, c) for a, c in X[1:]], seat='#3f5d74', ends=(-2.2, 2.55), lit=0.9)
+    for i, q in enumerate(wins): sh.window('f', q, glass, m.seal, 0.018, 0.020, 0.008)
+    sh.window('l', ws, glass, m.seal, 0.016, 0.022, 0.009, (6, 4), chrome=m.chrome); sh.window('r', rw, glass, m.seal, 0.016, 0.016, 0.008, (3, 3)); [sh.window('r', q, glass, m.seal, 0.016, 0.014, 0.008) for q in rw2]
+    for a, c in X[2:5]: b.tube([sh.pt('f', a + 0.02, 1.74, -0.008), sh.pt('f', c - 0.02, 1.74, -0.008)], 0.009, m.chrome, 5)                                       # sliding top panes
+    cur = P.cloth('curtain', '#8d3a33', '#d9b48a', 'band', soft=0)                                                                                                    # curtains tied to the pillars
+    for (a, c), s in ((X[2], 1), (X[3], 1), (X[4], 1), (X[5], 1)): P.skin(b, [[sh.pt('f', a + 0.030 + u * w, z, -0.012) for u in (0, 1)] for z, w in ((1.33, 0.075), (1.50, 0.050), (1.72, 0.085), (2.02, 0.15))], cur)
+    # route board, marker lamps, headlamps, grille
+    im = canvas(720, 110, '#15171c'); write(im, 'SAHİL - ÇARŞI - TEPE', (360, 58), 88, '#ffd35a', 'BarlowCondensed-600', spacing=4, max_width=680); rb = P.printed('routeboard', im, 0.1, 0.25, 0.7, 1.5 if P.night() else 0.25); q = rrect(-0.52, 0.52, 2.085, 2.225, 0.02, 1); sh.ring('l', q, [(0.024, 0.0), (0.018, 0.034), (-0.004, 0.030)], m.chrome); sh.pane('l', q, -0.027, rb, 0.5, (4, 1))
+    for y in (-0.70, 0.70): round_lamp(b, sh.mat('l', y, 2.155), 0.030, m, m.amber, n=10)
+    for y in (-0.66, 0.66): round_lamp(b, sh.mat('l', y, 0.90), 0.105, m, m.lamp); round_lamp(b, sh.mat('l', y * 0.99, 0.715), 0.040, m, m.amber, n=10); q = rrect(y * 1.13 - 0.055, y * 1.13 + 0.055, 0.74, 1.06, 0.02, 2); sh.ring('r', q, [(0.012, 0), (0.007, 0.016), (-0.003, 0.014)], m.chrome); sh.pane('r', q, -0.014, m.red)
+    gq = rrect(-0.44, 0.44, 0.74, 1.05, 0.05, 2); sh.ring('l', gq, [(0.020, 0.0), (0.014, 0.012), (-0.002, 0.010)], m.chrome); sh.pane('l', gq, -0.002, m.black, 0.5, (4, 2))
+    for i in range(5): bar(b, sh, 'l', [(-0.42, 0.785 + 0.055 * i), (0, 0.785 + 0.055 * i), (0.42, 0.785 + 0.055 * i)], 0.026, 0.012, m.chrome)
+    bar(b, sh, 'f', [(x, 1.115) for x in (-2.52, -2.0, -1.4, -0.7, 0.1, 0.9, 1.7, 2.52)], 0.026, 0.012, m.chrome); bar(b, sh, 'l', [(y, 1.115) for y in (-0.78, -0.4, 0, 0.4, 0.78)], 0.026, 0.012, m.chrome)
+    for end, ya in (('l', -2.22), ('r', 2.02)): sweep(b, sh.around(0.50, 0.06, ya, end, 3), rrect(-0.025, 0.025, -0.075, 0.075, 0.022, 1), m.chrome)
+    plate_(b, sh.mat('l', 0, 0.62), m); plate_(b, sh.mat('r', 0, 0.80), m); handle(b, sh, 'f', -0.70, 1.20, m.chrome, 0.15); handle(b, sh, 'r', -0.36, 1.20, m.chrome)
+    for y0, y1 in ((-0.12, -0.66), (0.62, 0.08)): b.tube([sh.pt('l', y0, 1.245, 0.03), sh.pt('l', (y0 + y1) / 2, 1.44, 0.030), sh.pt('l', y1, 1.58, 0.022)], 0.007, m.black, 4)
+    with b.at(m=sh.mat('f', -2.24, 1.60)): b.tube([(0, 0.02, 0.36), (-0.10, -0.14, 0.40), (-0.12, -0.17, 0.30), (-0.12, -0.17, -0.12), (-0.02, 0.0, -0.20)], 0.010, m.chrome, 5); rbox(b, -0.165, -0.105, -0.29, -0.13, -0.10, 0.27, m.black, 0.018)
+    for x in (xf, xr): wheel(b, x, -0.905, r, 0.20, m, 'steel', 6 if x < 0 else 0, rimdisc('rim_minibus', '#d9d2c2', 8, 0.42, 0.10))
+    b.extras = dict(kind='vehicle', wheels=[xf, xr], front='left', top=sh.ridge(), surf='metal'); return b
+
+
+# ---------------------------------------------------------------------------------------------------- old street tram
+def tram(name='tram_old', seed=26):
+    """Nostalgic single tram, 8.5 m, red and cream with gold lines and timber windows. The raised middle roof (z 3.35) can be ridden; the
+    trolley pole stands at the far edge of the roof."""
+    b = B(name, seed); m = M(); L = 4.05; W = 1.05; z0, z1 = 0.62, 3.02; bl = 1.52
+
+    def box(x, y, z):
+        s = 1 if x > 0 else -1; e = smooth(abs(x), 3.2, L); t = smooth(z, 2.5, z1); return (x + s * e * 0.24 * (1 - (y / W) ** 2) - s * e * 0.05 * smooth(z, 1.5, 2.9), y * curve(z, (z0, 0.90), (0.95, 0.965), (1.35, 1.0), (2.6, 1.0), (z1, 1.0)) * (1 - 0.10 * e), z + 0.07 * (1 - (y / W) ** 2) * t)
+    red, cream, gold = '#9c2a22', '#e4d8ba', '#c79a3e'
+    def paint(q, a, c, f): return (f != 1) * step(c, 1.462, 1.468)
+    def lines_(q, a, c, f):
+        g = np.zeros(q.n, np.float32); u = np.abs(a) if True else a
+        for zz in (0.80, 1.40): g = np.maximum(g, (f != 1) * step(np.abs(c - zz), 0.0075, 0.0045) * ((f != 0) | (u < 2.78)))
+        for xx in (2.78,): g = np.maximum(g, (f == 0) * step(np.abs(u - xx), 0.0075, 0.0045) * (c > 0.80) * (c < 1.40))
+        g = np.maximum(g, (f != 1) * step(np.abs(c - 2.66), 0.006, 0.003)); return [(g, gold, 0.0008), ((f != 1) * step(np.abs(c - 1.465), 0.010, 0.004) * 0.6, '#3a2a1c', -0.004)]
+    im = canvas(900, 150, (0, 0, 0, 0)); write(im, 'TEPE  –  SAHİL', (450, 80), 120, '#e0b659', 'BarlowCondensed-600', spacing=14, max_width=860); nr = canvas(200, 200, (0, 0, 0, 0)); write(nr, '7', (100, 104), 190, '#e0b659', 'BarlowCondensed-700')
+    vert = [[(x, 0.70), (x, 1.44)] for x in (-1.85, -0.62, 0.62, 1.85)]; dl = lambda s: [[(s * 2.90, 2.60), (s * 2.90, 0.70), (s * 3.62, 0.70), (s * 3.62, 2.60)], [(s * 3.26, 0.70), (s * 3.26, 2.60)]]
+    body = P.carpaint('tram', red, 0.0, [(cream, paint, 0.0)], dict(f=vert + dl(-1) + dl(1)), 0.35, 0.10, 0.20, seed, 0.62, 1.05, 0.0, extra=lines_, decals=[('f', -1.30, 1.30, 0.94, 1.27, im), ('l', -0.15, 0.15, 0.80, 1.10, nr)])
+    sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.42, 0.30, 0.24, box, xs=[-3.63, -3.26, -2.85, -2.4, -1.85, -1.24, -0.62, 0.0, 0.62, 1.24, 1.85, 2.4, 2.85, 3.26, 3.63], ny=6, zs=[z0, 0.80, 1.0, 1.24, 1.465, 1.7, 2.1, 2.5, z1 - 0.24], m=4)
+    wood = P.timber('tram_wood', '#8a5227', 0.05, 3, rough=0.40, knots=0.3); wn = [(-2.72 + 0.915 * i + 0.055, -2.72 + 0.915 * (i + 1) - 0.0) for i in range(6)]; wins = [rpoly([(a, 1.60), (c, 1.60), (c, 2.46), (a, 2.46)], [0.02, 0.02, 0.10, 0.10], 3) for a, c in wn]; dw = [P.dense(q, 0.40) for q in [rpoly([(s * 3.26 + d - 0.145, 1.02), (s * 3.26 + d + 0.145, 1.02), (s * 3.26 + d + 0.145, 2.46), (s * 3.26 + d - 0.145, 2.46)], [0.02, 0.02, 0.05, 0.05], 2) for s in (-1, 1) for d in (-0.18, 0.18)]]
+    ew = [rrect(-0.33, 0.33, 1.58, 2.46, 0.06, 2), rrect(-0.70, -0.41, 1.58, 2.46, 0.05, 2), rrect(0.41, 0.70, 1.58, 2.46, 0.05, 2)]; sh.face('f', body, [*wins, *dw]); sh.face('l', body, ew); sh.face('r', body, ew); canvas_ = P.plain('tramroof', '#8f9086', 0.75, 0.2, grain=0.3, vary=0.14, scale=1.6)
+    sh.face('t', canvas_); sh.rounds(body, 'blbr')
+    glass = P.cabin('tram_glass', 0.97, bl, 2.66, seats=[(x, y0, y1, 1.86, 0.06 * (1 if x < 0 else -1)) for x in (-2.4, -1.6, -0.75, 0.85, 1.7, 2.5) for y0, y1 in ((-0.86, -0.36), (0.36, 0.86))], far=wn, seat='#6d4424', tone='#2a211a', ends=(-3.7, 3.7), lit=1.3, eye=(-3.6, -13.5, 3.4), head=False)
+    for i, q in enumerate(wins): sh.window('f', q, glass, wood, 0.035, 0.030, 0.012); a, c = wn[i]; b.tube([sh.pt('f', a + 0.01, 2.20, -0.022), sh.pt('f', c - 0.01, 2.20, -0.022)], 0.014, wood, 5)
+    for q in dw: sh.window('f', q, glass, wood, 0.028, 0.020, 0.010)
+    for e in 'lr': [sh.window(e, q, glass, wood, 0.028, 0.026, 0.012, (2, 2) if j == 0 else None) for j, q in enumerate(ew)]
+    # raised middle roof with small panes: the riding surface
+    d0, d1 = -3.55, 3.55; dk = Shell(b, (d0, d1), (-0.62, 0.62), (2.98, 3.335), 0.30, 0.14, 0.055, lambda x, y, z: (x, y, z + 0.030 * (1 - (y / 0.62) ** 2) * smooth(z, 3.2, 3.33) - 0.20 * smooth(abs(x), 2.75, 3.55) ** 1.6 * smooth(z, 3.0, 3.33)), xs=[-3.25, -2.95, -2.65, -1.75, -0.875, 0.0, 0.875, 1.75, 2.65, 2.95, 3.25], ny=4, zs=[2.98, 3.13, 3.28], m=3); vb = P.plain('tramvent', cream, 0.45, 0.4, 0.4); pn = [rrect(-2.62 + 0.875 * i + 0.10, -2.62 + 0.875 * (i + 1) - 0.09, 3.085, 3.215, 0.02, 1) for i in range(6)]; dk.face('f', vb, pn); dk.face('l', vb); dk.face('r', vb); dk.face('t', canvas_); dk.rounds(canvas_, 'blbr')
+    vg = P.plain('ventglass', '#4d6a66', 0.12, 0.8, 1.0, emit=0.0 if not P.night() else 1.4); [(dk.ring('f', q, [(0.0, 0.001), (0.0, -0.02)], wood), dk.pane('f', q, 0.018, vg)) for q in pn]
+    for y in (-0.62, 0.62): b.tube([dk.pt('t', x, y * 0.86, 0.004) for x in (-3.2, -2.65, 0, 2.65, 3.2)], 0.012, vb, 4)
+    # ends: big lamp, route box, bumper, coupling, life guard
+    brass = P.shine('brass', '#a8792c', 0.22, 6.0, 0.4)
+    for e, sx in (('l', -1), ('r', 1)):
+        round_lamp(b, sh.mat(e, 0, 1.305), 0.115, m, m.lamp if not P.night() else P.lampglass('tramlamp', '#fff0cf', 5.0), bezel=brass, n=18); [round_lamp(b, sh.mat(e, y, 0.86), 0.045, m, m.red, bezel=brass, n=10) for y in (-0.52, 0.52)]
+        if P.night(): p = sh.pt(e, 0, 1.305, 0.25); b.light(*p, '#ffe9c0', 0.6, 0.06)
+        q = rrect(-0.40, 0.40, 2.545, 2.70, 0.02, 1); im = canvas(560, 108, '#17181c'); write(im, 'TEPE - SAHİL', (280, 57), 88, '#f5efe0', 'BarlowCondensed-600', spacing=6, max_width=520); rb = P.printed('tramroute', im, 0.1, 0.3, 0.6, 1.4 if P.night() else 0.1); sh.ring(e, q, [(0.026, 0.0), (0.020, 0.046), (-0.004, 0.042)], wood); sh.pane(e, q, -0.038, rb, 0.5, (4, 1))
+        fr = P.plain('tramframe', '#2b2a2c', 0.6, 0.4, dirt=0.9); sweep(b, sh.around(0.60, 0.05, sx * 3.3, e, 3), rrect(-0.04, 0.04, -0.07, 0.07, 0.02, 1), fr); c = np.array(sh.pt(e, 0, 0.60, 0.05)); rbox(b, min(c[0], c[0] + sx * 0.20), max(c[0], c[0] + sx * 0.20), -0.06, 0.06, 0.53, 0.63, fr, 0.015); turn_at(b, c[0] + sx * 0.17, 0, 0.62, [(0.03, 0), (0.03, 0.05), (0, 0.06)], m.dull, 8)
+        for s in (-1, 1): b.tube([(sx * 3.95, s * 0.80, 0.60), (sx * 4.10, s * 0.70, 0.30), (sx * 4.05, s * 0.60, 0.16)], 0.018, fr, 5)
+        for z in (0.17, 0.24, 0.31): b.tube([(sx * 4.06, -0.70, z), (sx * 4.12, 0, z), (sx * 4.06, 0.70, z)], 0.014, fr, 5)
+        for a in (2.90, 3.62): b.tube([sh.pt('f', sx * a, 1.05, 0.0), sh.pt('f', sx * a, 1.10, 0.05), sh.pt('f', sx * a, 1.85, 0.05), sh.pt('f', sx * a, 1.90, 0.0)], 0.012, brass, 6)
+        for i, z in enumerate((0.26, 0.46)): rbox(b, min(sx * 2.92, sx * 3.60), max(sx * 2.92, sx * 3.60), -W * 0.90 - 0.10 + i * 0.05, -0.70, z - 0.02, z + 0.02, P.timber('tramstep', '#7d6247', 0.6, 4), 0.006)
+        rbox(b, min(sx * 2.90, sx * 2.93), max(sx * 2.90, sx * 2.93), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004); rbox(b, min(sx * 3.59, sx * 3.62), max(sx * 3.59, sx * 3.62), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004)
+    # truck with two axles
+    rbox(b, -2.75, 2.75, -0.86, -0.76, 0.50, 0.64, fr, 0.012); rbox(b, -1.95, 1.95, -0.90, -0.80, 0.30, 0.42, fr, 0.014); floor(b, -3.6, 3.6, 0.80, 0.63, m)
+    for x in (-1.25, 1.25):
+        with b.at(x=x, y=-0.68, z=0.375, rx=90): turn(b, [(0.40, -0.13), (0.405, -0.03), (0.375, -0.012), (0.36, 0.0), (0.32, -0.004), (0.29, -0.05), (0.12, -0.06), (0.10, 0.02), (0, 0.03)], P.shine('tramwheel', '#5a5450', 0.4, 3.0, 0.9, rust=0.5), 24)
+        rbox(b, x - 0.11, x + 0.11, -0.97, -0.84, 0.27, 0.49, fr, 0.022)
+        for s in (-1, 1): [rbox(b, x + s * 0.14 + min(0, s * 0.34) * (1 - i * 0.16), x + s * 0.14 + max(0, s * 0.34) * (1 - i * 0.16), -0.91, -0.85, 0.455 - i * 0.022, 0.473 - i * 0.022, fr, 0.003, 'b') for i in range(4)]
+    b.tube([(-0.75, -0.86, 0.36), (0.75, -0.86, 0.36)], 0.10, P.plain('airtank', '#3a393b', 0.6, 0.4, dirt=0.9), 10, caps=True)
+    # trolley pole at the far edge of the roof
+    turn_at(b, 0.9, 0.99, 2.98, [(0.13, 0), (0.12, 0.06), (0.05, 0.10), (0.045, 0.24), (0, 0.26)], fr, 10); p0, p1 = np.array([0.9, 1.0, 3.20]), np.array([4.55, 1.05, 5.35]); b.tube([p0 + (p1 - p0) * t + np.array([0, 0, 0.10 * math.sin(math.pi * t)]) for t in np.linspace(0, 1, 7)], [0.034 - 0.018 * t for t in np.linspace(0, 1, 7)], fr, 6, caps=True); b.tube([p0 + np.array([-0.35, 0, -0.10]), p0 + np.array([0.5, 0, 0.18])], 0.028, m.dull, 6, caps=True); turn_at(b, 4.55, 1.05, 5.33, [(0.045, 0), (0.05, 0.03), (0.03, 0.045), (0.05, 0.06), (0.045, 0.09), (0, 0.09)], brass, 10); b.tube(P.rope((4.52, 1.05, 5.30), (4.24, 0.6, 2.2), 0.10, 8), 0.006, m.seal, 4)
+    b.extras = dict(kind='vehicle', wheels=[-1.25, 1.25], front='both', top=dk.ridge(75), surf='metal'); return b

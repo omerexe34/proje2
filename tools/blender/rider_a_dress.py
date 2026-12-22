@@ -87,16 +87,16 @@ def hem_height(x, y, hem):
     h = y[hem]; c = h.mean(0); n = np.linalg.svd(h - c)[2][2]; n = n if (y.mean(0) - c) @ n > 0 else -n; u = nrm_rows(np.cross(n, [[.3, 1, .2]]))[0]; v = np.cross(n, u); az = lambda p: np.arctan2((p - c) @ v, (p - c) @ u); a = az(h); o = np.argsort(a); return (x - c) @ n - np.interp(az(x), a[o], ((h - c) @ n)[o], period=2 * np.pi)
 
 
-def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, soft=(-.020, -.008), far=.030, log=None):
-    """Slips an inner layer X under the outer layer Y (both in the rest pose). Quads more than `far` inside the hem are never seen: they are reported for removal.
+def tuck(X, W, QX, Y, QY, WY, J, hem, gap=.0045, poses=RANGE, it=12, deep=.016, soft=(-.020, -.008), far=.030, most=.055, log=None):
+    """Slips an inner layer X under the outer layer Y (both in the rest pose). Quads more than `far` inside the hem (a number, or a function of the position) are never seen: they are reported for removal.
     All other samples above the hem have to stay `gap` below the innermost cloth that covers them, in every pose of the range. Returns the new vertices and the removable quads."""
-    X = X.copy(); hem = np.asarray(hem); S = spread(QX, len(X)); g = S.shape[0] // len(QX); Ty = tri(QY); X0 = X.copy(); left = []; hs = hem_height(S @ X, Y, hem); c = step(*soft, hs); gone = (hs > far).reshape(-1, g).all(1); c[np.repeat(gone, g)] = 0; St = S.T.tocsr()
+    X = X.copy(); hem = np.asarray(hem); S = spread(QX, len(X)); g = S.shape[0] // len(QX); Ty = tri(QY); X0 = X.copy(); left = []; hs = hem_height(S @ X, Y, hem); c = step(*soft, hs); gone = (hs > (far(S @ X) if callable(far) else far)).reshape(-1, g).all(1); c[np.repeat(gone, g)] = 0; St = S.T.tocsr()
     def at(M): x, y = lbs(X, W, M), lbs(Y, WY, M); return x, S @ x, nrm_rows(S @ quad_normals(x, QX)), y, NV.BVH(y, Ty)
     todo = [fk(J, q) for q in (STANCE_TOP, {}, *poses)]
     for k in range(it + 1):
         for M in todo:
             x, p, n, y, bvh = at(M); h, t, s = bvh.cast(p - n * deep, n, deep + gap); d = np.where((h >= 0) & (s < 0) & (t > .001), gap - (t - deep), 0) * c
             if k == it: left.append(int((d > gap + .0005).sum())); continue
-            v = d > 1e-5; w = np.asarray(St[:, v].sum(1)).ravel(); dx = (St[:, v] @ (n[v] * d[v, None])) / np.maximum(w, 1e-9)[:, None]; m = w > .02; q = unlbs(x[m] - dx[m], W[m], M) - X0[m]; X[m] = X0[m] + q * np.minimum(1, .035 / np.maximum(np.linalg.norm(q, axis=1), 1e-9))[:, None]
+            v = d > 1e-5; w = np.asarray(St[:, v].sum(1)).ravel(); dx = (St[:, v] @ (n[v] * d[v, None])) / np.maximum(w, 1e-9)[:, None]; m = w > .02; q = unlbs(x[m] - dx[m], W[m], M) - X0[m]; X[m] = X0[m] + q * np.minimum(1, most / np.maximum(np.linalg.norm(q, axis=1), 1e-9))[:, None]
     if log: log('tucked', int((c > 0).sum()), 'samples, moved up to', round(float(np.linalg.norm(X - X0, axis=1).max()) * 1000, 1), 'mm, still outside per pose', left)
     return X, gone

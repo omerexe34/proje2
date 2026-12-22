@@ -89,7 +89,12 @@ class Atlas:
 
     def texture(self, a, size=None):
         """(n,k) values 0..1 → PIL image with row 0 = top (v = 1)."""
-        a = np.asarray(a, np.float32); im = self.fill(self.image(a)); im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); return im.resize((size, size), Image.BOX) if size and size != self.size else im
+        a = np.asarray(a, np.float32); im = self.fill(self.image(a))
+        for k in range(im.shape[2] if im.ndim == 3 else 0):                                         # undefined values: copy the nearest defined one
+            m = np.isnan(im[..., k])
+            if m.all(): im[..., k] = 0
+            elif m.any(): i = distance_transform_edt(m, return_distances=False, return_indices=True); im[..., k] = im[i[0], i[1], k]
+        im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); return im.resize((size, size), Image.BOX) if size and size != self.size else im
 
     def normal_texture(self, n): return self.texture(self.tangent(n) * .5 + .5)
 

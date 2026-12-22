@@ -102,7 +102,7 @@ def enduro(quick=False):
     for reg in R.reg: h.fill('R', h.grow(reg['Q']), 0.6)
     h.fill('G', C(round_poly([(96, 34), (130, 36), (188, 52), (250, 51), (300, 36), (420, 44), (420, 30), (300, 25), (250, 42), (190, 44), (128, 24), (96, 20)], 0)), 0.3); P.cut('G', 'R')
     h.fill('G', C(round_poly([(-10, 57.5), (62, 55), (116, 45), (116, 42), (62, 52), (-10, 54.5)], 0)), 0.3)
-    h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, 0.6), 13.2, tf=h.patch_tf('txt'), stretch=1.04); P.mark('B', (0, 0), 10.5, 0, lambda p: h.tq(B.top(np.c_[p[:, 0] * 0 + 84 - p[:, 1], p[:, 0]])) if False else h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 73])), half=True)
+    h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, -2.6), 11.8, tf=h.patch_tf('txt'), stretch=1.04); P.mark('B', (0, 0), 10.5, 0, lambda p: h.tq(B.top(np.c_[p[:, 0] * 0 + 84 - p[:, 1], p[:, 0]])) if False else h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 73])), half=True)
     tp = lambda xz: pk(T.top(xz)); P.poly('R', pk(np.vstack([T.side(round_poly([(40, 40), (74, 62), (120, 90), (190, 112)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.poly('G', tp(round_poly([(166, 0), (160, 90), (166, 90), (172, 0)], 0)))
     P.mark('B', (0, 0), 11, 0, lambda p: pk(T.top(np.c_[146 - p[:, 1], p[:, 0]])), half=True)
     h.finish(not quick); return h

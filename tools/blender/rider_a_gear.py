@@ -11,9 +11,9 @@ from rider_a_sdf import *
 
 class Piece:
     """f: detailed field; low: field the mesh is made from (default f); h: cell of the isosurface; tris: target after the collapse; tone: vertex colour factor;
-    dens: relative texel density; reach: how far the detailed surface may lie from the mesh. Or a ready mesh: V, T, N and per-corner coordinates uvw."""
-    def __init__(self, name, f=None, box=None, h=.002, tris=500, low=None, keep=1, tone=1.0, dens=1.0, reach=.003, sym=False, smart=62, cull=True, V=None, T=None, N=None, seams=None, method='ANGLE_BASED', coord=None, dirs=None, small=.03, always=None):
-        self.dirs, self.small, self.always = dirs, small, always; self.name, self.f, self.box, self.h, self.tris, self.low, self.keep, self.tone, self.dens, self.reach, self.sym, self.smart, self.cull = name, f, box, h, tris, low or f, keep, tone, dens, reach, sym, smart, cull
+    dens: relative texel density; reach: how far the detailed surface may lie from the mesh. Or a ready mesh: V, T, N, with per-corner UV in metres (uvc) if it brings its own."""
+    def __init__(self, name, f=None, box=None, h=.002, tris=500, low=None, keep=1, tone=1.0, dens=1.0, reach=.003, sym=False, smart=62, cull=True, V=None, T=None, N=None, seams=None, method='ANGLE_BASED', coord=None, dirs=None, small=.03, always=None, uvc=None):
+        self.dirs, self.small, self.always, self.uvc = dirs, small, always, uvc; self.name, self.f, self.box, self.h, self.tris, self.low, self.keep, self.tone, self.dens, self.reach, self.sym, self.smart, self.cull = name, f, box, h, tris, low or f, keep, tone, dens, reach, sym, smart, cull
         self.V, self.T, self.N, self.seams, self.method, self.coord = V, T, N, seams, method, coord; self.given = V is not None
 
     def make(self):
@@ -90,10 +90,10 @@ class Gear:
         for v, t in [(p.Vh, p.Th) for p in pieces] + list(occluders): vs.append(v); ts.append(t + off); off += len(v)
         bvh = self.bvh = NV.BVH(np.vstack(vs), np.vstack(ts)); log(name, 'pieces', {p.name: len(p.T) for p in pieces}); Vs, Ts, Ns, uvs, pid, src, off = [], [], [], [], [], [], 0
         for k, p in enumerate(pieces):
-            see = visible(bvh, p.V, p.T) if p.cull else np.ones(len(p.T), bool); see = see | p.always(p.V[p.T].mean(1).astype(F32)) if p.always else see; T = p.T[see]; assert len(T), p.name + ' is completely hidden'; u, T = compact(p.V, T); V = p.V[u]; N = p.N[u] if p.N is not None else vnormals(p.V, p.T)[u]
+            see = visible(bvh, p.V, p.T) if p.cull else np.ones(len(p.T), bool); see = see | p.always(p.V[p.T].mean(1).astype(F32)) if p.always else see; T = p.T[see]; assert len(T), p.name + ' is completely hidden'; own = None if p.uvc is None else p.uvc[see]; u, T = compact(p.V, T); V = p.V[u]; N = p.N[u] if p.N is not None else vnormals(p.V, p.T)[u]
             back = {int(a): i for i, a in enumerate(u)}; sm = None if p.seams is None else [(back[a], back[b]) for a, b in p.seams if a in back and b in back]
             if p.dirs is not None: sm = charts(V, T, p.dirs, small=p.small)
-            uv = metric(V, T, BK.unwrap(V, T, sm, size, smart=None if sm is not None else p.smart, method=p.method, pack=False)) * p.dens; Vs.append(V); Ts.append(T + off); Ns.append(N); uvs.append(uv); pid.append(np.full(len(T), k)); src.append(u); off += len(V)
+            uv = metric(V, T, own if own is not None else BK.unwrap(V, T, sm, size, smart=None if sm is not None else p.smart, method=p.method, pack=False)) * p.dens; Vs.append(V); Ts.append(T + off); Ns.append(N); uvs.append(uv); pid.append(np.full(len(T), k)); src.append(u); off += len(V)
         self.pieces = pieces; self.V, self.T, self.N, self.pid = np.vstack(Vs), np.vstack(Ts), np.vstack(Ns), np.concatenate(pid); self.src = np.concatenate(src); self.vp = np.concatenate([np.full(len(v), k) for k, v in enumerate(Vs)])
         self.uv = BK.pack(self.V, self.T, np.concatenate(uvs), size, margin); log(name, 'after culling', {p.name: int((self.pid == k).sum()) for k, p in enumerate(pieces)}, 'charts', len(np.unique(BK.islands(self.T, self.uv))))
         at = self.at = BK.Atlas(size, self.V, self.T, self.N, self.uv); self.pt = self.pid[at.t]; self.P = at.P.copy(); self.Nh = at.N.copy(); d1, d2 = self.uv[:, 1] - self.uv[:, 0], self.uv[:, 2] - self.uv[:, 0]; over = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum() / 2 * size * size / len(at.t) - 1; log(name, 'texels', len(at.t), round(at.px * 1000, 3), 'mm, overlap', round(float(over) * 100, 1), '%')

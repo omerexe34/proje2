@@ -16,7 +16,7 @@
 //
 // Without sound (no Web Audio, blocked autoplay, missing files) every call is a harmless no-op.
 
-import { SFX, HIDDEN, GROUND } from './sfx.js';
+import { SFX, HIDDEN, GROUND, RISE } from './sfx.js';
 import { AMBIENCE } from './ambience.js';
 import { bake, RATE } from './bake.js';
 import { RideSynth, RIDE_PARAMS, SURFACES } from './rideSynth.js';
@@ -31,9 +31,9 @@ const TUNE = { menu: { root: 0, climb: PENTA }, uludag: { root: 2, climb: PENTA 
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const db = (d) => Math.pow(10, d / 20), clamp = (x, a, b) => (x < a ? a : x > b ? b : x), loud = (v) => Math.pow(clamp(+v || 0, 0, 1), 1.6), semi = (n) => Math.pow(2, n / 12);
-const TRIM = { master: db(2), music: db(1.5), ride: db(-8.8), sfx: 1, amb: db(8) };
+const TRIM = { master: db(2), music: db(1.5), ride: db(-9.8), sfx: 1, amb: db(8) };
 const CHANNELS = 26, SPARE = 14;                                      // one-shot voices; the spare ones let stolen voices fade out
-const GLIDE = 0.05, FLOW_HIT = 0.42;                                 // time constant of tempo changes; the moment in 'flow' where the chord strikes
+const GLIDE = 0.05;                                                  // time constant of tempo changes
 const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'gear', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
 
 export class AudioEngine {
@@ -42,7 +42,7 @@ export class AudioEngine {
   constructor({ base = 'assets/audio/', resolve = null, context = null, worklet = null, worker = true } = {}) {
     this.opt = { base, resolve, worklet, worker }; this.ctx = null; this.given = context; this.ready = false; this.vol = { master: 1, sfx: 1, music: 1 };
     this.want = null; this.fade = 1.5; this.token = 0; this.track = null; this.info = null; this.files = new Map(); this.fails = 0; this.cue = 0; this.intensity = 0; this.amb = null; this.ambWant = null; this.held = false; this.warned = new Set();
-    this.bank = new Map(); this.jobs = new Map(); this.jobId = 0; this.queue = []; this.busy = 0; this.worker = null; this.chan = []; this.last = new Map(); this.row = 0; this.rowT = -9;
+    this.bank = new Map(); this.jobs = new Map(); this.jobId = 0; this.queue = []; this.worker = null; this.chan = []; this.last = new Map(); this.row = 0; this.rowT = -9;
     this.q = new Float64Array(RIDE_PARAMS.length); this.sent = new Float64Array(RIDE_PARAMS.length).fill(NaN); this.beat = 0; this.grace = 0; this.surface = 'dirt'; this.sm = 0; this.smSent = 0; this.slowOn = false; this.crashV = null; this.avaSent = 0; this.trimNow = -1;
     try { if (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext || context)) this._idle(() => this._bakeAll()); } catch (e) { this._oops(e); }
   }
@@ -70,7 +70,7 @@ export class AudioEngine {
   _volumes() { this._to(this.master.gain, loud(this.vol.master) * TRIM.master, 0.03); this._to(this.sfxV.gain, loud(this.vol.sfx), 0.03); this._to(this.musV.gain, loud(this.vol.music) * TRIM.music, 0.03); }
 
   // ---- music -------------------------------------------------------------------------------------------------------------
-  setMusic(id, { fade = 1.5 } = {}) { id = id || null; if (id && !TRACKS.includes(id)) { this._warn('music:' + id, `no music called "${id}"`); return; } if (id === this.want) return; this.want = id; this.fade = Math.max(0.02, fade); if (this.ready) this._music(); }
+  setMusic(id, { fade = 1.5 } = {}) { id = id || null; if (id && !TRACKS.includes(id)) { this._warn('music:' + id, `no music called "${id}"`); return; } if (id === this.want && !(this.fails && !this.track)) return; this.fails = 0; this.want = id; this.fade = Math.max(0.02, fade); if (this.ready) this._music(); }
   setIntensity(v) { v = clamp(+v || 0, 0, 1); if (this.track && (v === this.intensity || (Math.abs(v - this.intensity) < 0.02 && v > 0 && v < 1))) return; this.intensity = v; if (this.track) try { this._mixStems(this.track, 0.45); } catch (e) { this._oops(e); } }
 
   _mixStems(t, tau) {
@@ -87,7 +87,7 @@ export class AudioEngine {
   async _file(name) { let d = this.files.get(name); if (!d) { const r = await fetch(this._url(name)); if (!r.ok) throw new Error(name + ' ' + r.status); d = name.endsWith('.json') ? await r.json() : await r.arrayBuffer(); this.files.set(name, d); } return d; }       // compressed files stay in memory (1.5 MB per track)
   async _load(id, tok) {
     this.info = await this._file('music.json'); const T = this.info.tracks[id]; if (!T) throw new Error('not in music.json');
-    const data = await Promise.all([this._file(T.a), this._file(T.b)]); if (tok !== this.token) return null;                      // do not decode what nobody wants any more
+    const data = await Promise.all([this._file(T.a), this._file(T.b)]); if (!this.given) await new Promise((r) => setTimeout(r, 60)); if (tok !== this.token) return null;                // do not decode what nobody wants any more
     const [a, b] = await Promise.all(data.map((d) => this._decode(d.slice(0)))); return { T, a, b };
   }
   _decode(data) { return new Promise((ok, no) => { const p = this.ctx.decodeAudioData(data, ok, no); if (p?.catch) p.catch(no); }); }
@@ -108,15 +108,15 @@ export class AudioEngine {
   // Where the track is (s) at time t: the tempo glides exponentially after every change, so it can be integrated exactly
   _pos(t) { const k = this.track, d = Math.max(0, t - k.t0); return k.p0 + k.r1 * d + (k.r0 - k.r1) * GLIDE * (1 - Math.exp(-d / GLIDE)); }
   _tempo(r, t) { const k = this.track, d = Math.max(0, t - k.t0), r0 = k.r1 + (k.r0 - k.r1) * Math.exp(-d / GLIDE); k.p0 = this._pos(t); k.r0 = r0; k.r1 = r; k.t0 = Math.max(t, k.t0); for (const { s } of k.src) s.playbackRate.setTargetAtTime(r, k.t0, GLIDE); }
-  // Time of the first beat that is at least `wait` seconds away (7/8 counts 2+2+3)
+  // Time of the first beat that is at least `wait` seconds away (7/8 counts 2+2+3, slow tracks in eighths)
   _beat(wait) {
-    const now = this.ctx.currentTime, k = this.track; if (!k) return 0; const T = k.T, bpb = T.beatsPerBar, u = 60 / T.bpm, bar = u * bpb, grid = bpb === 7 ? [0, 2, 4, 7] : null, p = this._pos(now + wait), b = Math.floor(p / bar) * bar, q = (p - b) / u;
-    const next = grid ? grid.find((g) => g >= q - 1e-6) : Math.ceil(q - 1e-6); return now + wait + (b + next * u - p) / this._rate();
+    const now = this.ctx.currentTime, k = this.track; if (!k) return 0; const T = k.T, bpb = T.beatsPerBar, u = 60 / T.bpm, bar = u * bpb, grid = bpb === 7 ? [0, 2, 4, 7] : null, half = u > 0.5 ? 2 : 1, p = this._pos(now + wait), b = Math.floor(p / bar) * bar, q = (p - b) / u;
+    const next = grid ? grid.find((g) => g >= q - 1e-6) : Math.ceil(q * half - 1e-6) / half; return now + wait + (b + next * u - p) / this._rate();
   }
   // Takes the track to the bar before its next climax, at the same place in the bar: the fill leads over, the beat goes on
   _toDrop() {
     const k = this.track, T = k?.T; this.cue = 0; if (!T?.drops?.length) return; const c = this.ctx, at = c.currentTime + 0.02, bar = 60 / T.bpm * T.beatsPerBar, p = this._pos(at) % T.length, b = p / bar; let to = -1, dist = 1e9;
-    for (const [first, last] of T.drops) { if (b >= first - 2 && b < last - 3) return; const d = (first - 2 - Math.floor(b) + T.bars) % T.bars; if (d < dist) { dist = d; to = first - 2; } }                     // it is there already
+    for (const [first, last] of T.drops) { if (b >= first - 2 && (last - b) * bar > 6) return; const d = (first - 2 - Math.floor(b) + T.bars) % T.bars; if (d < dist) { dist = d; to = first - 2; } }                     // it is there already
     for (const { s, x } of k.src) { x.gain.cancelScheduledValues(at); x.gain.setValueAtTime(1, at); x.gain.linearRampToValueAtTime(0, at + 0.05); s.stop(at + 0.08); s.onended = () => { s.disconnect(); s.buffer = null; x.disconnect(); }; }
     k.r0 = k.r1 = this._rate(); k.t0 = at; k.p0 = to * bar + p % bar; this._launch(k, at, k.p0, 0.03);
   }
@@ -161,8 +161,8 @@ export class AudioEngine {
     let rate = clamp(+pitch || 1, 0.25, 4);
     if (d.key) rate = this._tuned(name, rate, now) * this._rate(); else rate *= semi((Math.random() * 2 - 1) * (d.vary ?? 0.7)) * (1 - 0.32 * this.sm);
     let k = Math.floor(Math.random() * bufs.length); if (bufs.length > 1 && bufs[k] === d.was) k = (k + 1) % bufs.length; d.was = bufs[k];        // never the same take twice in a row
-    let wait = 0, skip = 0; if (name === 'flow' && this.track) { const hit = this._beat(0.24) - now; this.cue = now + hit; wait = Math.max(0, hit - FLOW_HIT); skip = Math.max(0, FLOW_HIT - hit); }        // strikes on the beat, together with the music
-    this._voice(name, bufs[k], rate, gain * (d.key || d.vary === 0 ? 1 : 0.9 + 0.2 * Math.random()), clamp(+pan || 0, -1, 1), d.rev, this.sfxIn, d.max, d.key ? rate / this._rate() : 0, wait, skip);
+    let wait = 0; if (name === 'flow') { wait = RISE; if (this.track) { this.cue = this._beat(0.22); wait = this.cue - now; } this._play('flowUp', gain, RISE / wait, pan, true); }        // the chord strikes on the beat, together with the music
+    this._voice(name, bufs[k], rate, gain * (d.key || d.vary === 0 ? 1 : 0.9 + 0.2 * Math.random()), clamp(+pan || 0, -1, 1), d.rev, this.sfxIn, d.max, d.key ? rate / this._rate() : 0, wait);
     if (d.duck && gain > 0.3) this._duck(d.duck); if (layer) return;
     if (d.with) this._play(d.with[0], gain * d.with[1], 1, pan, true);
     if (name === 'land' || name === 'landHard' || name === 'landPerfect') { const g = GROUND[this.surface]; if (g) this._play(g, gain * (name === 'landHard' ? 1.25 : 0.8), 1, pan, true); if (name === 'landHard' && (!g || g === 'onSnow')) this._play('spray', gain * 0.8, 0.85, pan, true); }
@@ -173,14 +173,14 @@ export class AudioEngine {
     if (name === 'gear') { this.row = now - this.rowT < 1.25 ? this.row + 1 : 0; this.rowT = now; return semi(T.root + P[Math.min(P.length - 1, n > 0 ? n : this.row)]); }        // pitch 2^(n/12) = the n-th in a row
     let best = 0; if (n) for (const o of [-12, 0, 12]) for (const p of [0, 3, 5, 7, 10]) if (Math.abs(p + o - n) < Math.abs(best - n)) best = p + o; return semi(T.root + best);
   }
-  _voice(name, buffer, rate, gain, pan, rev, bus, max = 3, tuned = 0, wait = 0, skip = 0) {
+  _voice(name, buffer, rate, gain, pan, rev, bus, max = 3, tuned = 0, wait = 0) {
     const c = this.ctx, now = c.currentTime; let v = null, same = 0, live = 0, oldest = null, old = null;
     for (const x of this.chan) { if (x.end <= now) { if (!v) v = x; } else if (!x.cut) { live++; if (x.name === name) { same++; if (!oldest || x.t < oldest.t) oldest = x; } if (!x.name.startsWith('amb') && (!old || x.t < old.t)) old = x; } }
     if (same >= max) this._cut(oldest, 0.03); else if (live >= CHANNELS && old) this._cut(old, 0.03);                     // stolen voices fade, the new one takes another channel
     if (!v) { if (this.chan.length >= CHANNELS + SPARE) return null; v = { g: c.createGain(), p: c.createStereoPanner ? c.createStereoPanner() : c.createGain(), s: c.createGain(), src: null, end: 0, t: 0, name: '' }; v.g.connect(v.p); v.p.connect(v.s); v.s.connect(this.revIn); this.chan.push(v); }
     if (v.src) v.src.disconnect(); if (v.bus !== bus) { if (v.bus) v.p.disconnect(v.bus); v.p.connect(bus); v.bus = bus; }
-    const s = c.createBufferSource(), at = now + wait, g = gain * (buffer.numberOfChannels === 1 && v.p.pan ? 1.414 : 1); s.buffer = buffer; s.playbackRate.value = rate; v.g.gain.cancelScheduledValues(0); v.g.gain.setValueAtTime(skip ? 0 : g, now); if (skip) v.g.gain.linearRampToValueAtTime(g, now + 0.04); if (v.p.pan) v.p.pan.setValueAtTime(pan, now); v.s.gain.setValueAtTime(rev ? db(rev) : 0, now); s.connect(v.g); s.start(at, skip * rate);
-    v.src = s; v.name = name; v.t = now; v.tuned = tuned; v.cut = false; v.end = at + (buffer.duration - skip * rate) / rate + 0.02; return v;
+    const s = c.createBufferSource(), at = now + wait, g = gain * (buffer.numberOfChannels === 1 && v.p.pan ? 1.414 : 1); s.buffer = buffer; s.playbackRate.value = rate; v.g.gain.cancelScheduledValues(0); v.g.gain.setValueAtTime(g, now); if (v.p.pan) v.p.pan.setValueAtTime(pan, now); v.s.gain.setValueAtTime(rev ? db(rev) : 0, now); s.connect(v.g); s.start(at);
+    v.src = s; v.name = name; v.t = now; v.tuned = tuned; v.cut = false; v.end = at + buffer.duration / rate + 0.02; return v;
   }
   _cut(v, fade) { const t = this.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 3); try { v.src.stop(t + fade * 1.5); } catch { /* it has ended */ } v.end = t + fade * 1.5; v.cut = true; }
 

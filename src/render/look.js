@@ -18,8 +18,10 @@ export class Look {
   apply() {
     const F = this.d.fog || {}; U.uExposure.value = this.exposure; disp(F.color || '#cfdde8', U.uFogC.value); disp(F.sun || F.color || '#f6e6cc', U.uFogSunC.value); U.uFogSun.value.copy(this.dir); this.fog = [F.density ?? 0.0022, F.falloff ?? 0.012, 0, F.max ?? 0.85]; U.uFogP.value.set(...this.fog); U.uFogQ.value.set(F.exp ?? 5, F.amount ?? 0.6, 0, 0);
     // display colour of a grey street in the shade, relative to the same street in the sun
-    const a = this.amb, c = this.sun, e = this.power * Math.max(0.15, this.dir.y) / Math.PI, g = 0.32, sh = toneJS(a.r * g * 0.75, a.g * g * 0.75, a.b * g * 0.75, this.exposure), li = toneJS((a.r * 0.85 + c.r * e) * g, (a.g * 0.85 + c.g * e) * g, (a.b * 0.85 + c.b * e) * g, this.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
+    const e = this.power * Math.max(0.15, this.dir.y) / Math.PI, g = 0.32, k = this.shade(), sh = toneJS(k[0] * g, k[1] * g, k[2] * g, this.exposure), c = this.sun, li = toneJS((k[0] + c.r * e) * g, (k[1] + c.g * e) * g, (k[2] + c.b * e) * g, this.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
   }
+  // Light that reaches an open street in the shade: sky, and sunshine thrown back by street and houses (the same in tools/bake/tiles.py)
+  shade() { const a = this.amb, c = this.sun, e = this.power * Math.max(0.15, this.dir.y) / Math.PI, w = this.wall, t = this.street; return ['r', 'g', 'b'].map((q) => a[q] * 0.72 + c[q] * e * (0.12 * w[q] + 0.10 * t[q])); }
   // Surroundings that light and reflect in rider and bike: sky, sunny street below, houses on both sides. → prefiltered texture
   env(renderer) {
     const C = (c) => ({ value: new THREE.Vector3(c.r, c.g, c.b) }), eSun = this.power * Math.max(0, this.dir.y) / Math.PI, ground = this.street.clone().multiply(this.sun.clone().multiplyScalar(eSun * 0.62).add(this.amb.clone().multiplyScalar(0.75))), op = this.wall.clone().multiply(this.amb.clone().multiplyScalar(0.55).add(this.sun.clone().multiplyScalar(eSun * 0.35)));

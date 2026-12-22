@@ -44,7 +44,7 @@ def dimples(x, y, p, r, depth):
 
 def race_jersey(c):
     """Tilted sash across chest and back, dark yoke, number and name on the back, wordmark on the chest, forearm mark."""
-    b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 1.4; x, y, z = c.x * s, c.y * s, c.z * s; body = c.is_('front', 'back'); front = c.is_('front'); back = c.is_('back'); col = c.is_('collar'); slv = c.is_('sleeve'); h = np.zeros(n); rough = np.full(n, .80)
+    b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 2.0; x, y, z = c.x * s, c.y * s, c.z * s; body = c.is_('front', 'back'); front = c.is_('front'); back = c.is_('back'); col = c.is_('collar'); slv = c.is_('sleeve'); h = np.zeros(n); rough = np.full(n, .80)
     tilt = .40; zb = (.318 + tilt * (y / s) - .10 * (x / s)) * s; dl = (z - zb) / math.sqrt(1 + tilt * tilt)                                                     # distance above the sash line, continuous round the body
     L.put(1, body * cov(-dl, aa)); L.put(2, body * band(dl, -.034, -.0035, aa)); L.put(3, body * band(dl, -.0455, -.0395, aa)); L.put(1, body * band(dl, -.052, -.0485, aa))
     # flank panel: dark mesh from the armpit down, narrowing to the waist
@@ -73,7 +73,7 @@ def race_jersey(c):
 
 
 def race_pants(c):
-    b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 1.4; J = b.J; L1 = np.linalg.norm(J['shinL'] - J['thighL']); L2 = np.linalg.norm(J['footL'] - J['shinL']); sl, an, ra = limb(b.leg, c.P, (1, 0, 0), .02 * L1); leg = c.is_('leg'); hip = ~leg; av = an * np.clip(ra, .035, .10); v = av / s; t = sl / s; z = c.z * s
+    b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 2.0; J = b.J; L1 = np.linalg.norm(J['shinL'] - J['thighL']); L2 = np.linalg.norm(J['footL'] - J['shinL']); sl, an, ra = limb(b.leg, c.P, (1, 0, 0), .02 * L1); leg = c.is_('leg'); hip = ~leg; av = an * np.clip(ra, .035, .10); v = av / s; t = sl / s; z = c.z * s
     L.w[:] = 0; L.w[:, 1] = 1                                                                      # dark base
     # outer thigh: long slash that starts at the hip, runs forward over the thigh and ends in front above the knee
     P = lambda *p: np.array(p, float); from_ = lambda poly, x=t, y=v: __import__('rider_a_native').poly(x, y, chaikin2(poly)) * s
@@ -106,7 +106,7 @@ def chaikin2(p):
 def race_gloves(H, at, P, part, X, dig, sf, side_back):
     """P: position in the open hand (hand space, metres), dig: 0-3 fingers, 4 thumb, 5 palm; sf: length along the digit; side_back: 1 on the back of the hand.
     Returns layers, height, roughness."""
-    n = len(P); L = Layers(n); aa = at.px * 1.4; x, y, z = P.T; L.w[:] = 0; L.w[:, 1] = 1; bk = side_back > .5; h = np.zeros(n); rough = np.full(n, .82); palm = dig == 5
+    n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; L.w[:] = 0; L.w[:, 1] = 1; bk = side_back > .5; h = np.zeros(n); rough = np.full(n, .82); palm = dig == 5
     # back of the hand: coloured wedge from the wrist to the knuckles, white line, goat
     from rider_a_native import poly
     A = poly(x, y, chaikin2(np.array([(-.004, -.024), (.030, -.030), (.074, -.040), (.090, -.030), (.080, -.006), (.082, .016), (.070, .038), (.030, .030), (-.004, .022)]))); L.put(0, palm * bk * cov(A, aa)); L.put(2, palm * bk * band(A, .0022, .0046, aa))
@@ -132,8 +132,8 @@ def race_gloves(H, at, P, part, X, dig, sf, side_back):
 # ---- hard gear: G is a rider_a_gear.Gear, H the shape object it was made from. Returns layers, height, roughness(, metalness) --------
 def race_fullface(H, G, number='07'):
     from rider_a_native import poly
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 1.5; x, y, z = P.T; ay = np.abs(y); h = np.zeros(n); shell, peak = G.on('shell'), G.on('peak'); out = H.volume(P) - H.relief(P)
-    skin = shell & (out > -.0011) & (np.einsum('ij,ij->i', G.at.N, G.Nh) > .2); w = poly(x, z, H.WING); j = poly(x, z, H.JAW); side = ay > .045; port = poly(x, z, H.PORT)
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; ay = np.abs(y); h = np.zeros(n); shell, peak = G.on('shell'), G.on('peak'); out = H.volume(P) - H.relief(P)
+    skin = shell; w = poly(x, z, H.WING); j = poly(x, z, H.JAW); side = ay > .045; port = poly(x, z, H.PORT)
     # cranium: base colour, broad centre stripe over the ridge, thin companions
     top = skin & (z > .0465) & ~(side & (w < .001)); r = ay - (.0245 - .045 * np.clip(x, 0, .2) + .05 * np.clip(-x - .02, 0, .14)); L.put(1, top * cov(r, aa)); L.put(2, top * band(r, .0030, .0068, aa)); L.put(3, top * band(r, .0092, .0106, aa))
     # wing: dark, white pinstripe inside, yellow hairline outside
@@ -148,17 +148,17 @@ def race_fullface(H, G, number='07'):
     # peak: centre panel that widens towards the tip, stripes, dark underside and edges
     zc = H.peak_height(x, ay); up = peak & (z - zc > .0006); r = ay - (.0135 - .035 * (x - .10)); pw = np.interp(x, H.PW[:7, 0], H.PW[:7, 1]); L.put(1, (peak & ~up) * 1.0); e = -poly(x, y, H.PEAK)
     b_ = r - .0035 - .20 * np.maximum(x - .135, 0); L.put(1, up * cov(b_, aa)); L.put(2, up * band(b_, .0022, .0056, aa)); L.put(1, up * cov(e - .0042, aa)); L.put(2, up * band(e, .0058, .0080, aa) * (x > .15))
-    t = text('KEÇİ'); H_ = .019; rr = (ay - .061); L.put(2, up * cov(t.sdf((-(y) * np.sign(1) + 0) / H_ * 0 + 9, 0 * y) * H_, aa) * 0)
-    L.put(1, (shell & ~skin) * 1.0); L.put(1, G.on('liner', 'grille', 'screw') * 1.0)
+    g = np.min([poly(x, z, o) for o in H.GILLS], 0); L.put(2, skin * side * band(g, .0026, .0042, aa))                                           # outlined ear slots
+    L.put(1, G.on('liner', 'wells', 'trim', 'under', 'screw') * 1.0)
     ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = L.w[:, 1]; q = np.where(peak, x, np.arctan2(y, x) * .12); v = np.where(peak, y, z); tw = ((np.floor((q + v) / .0032) + np.floor((q - v) / .0032)) % 2)                                   # carbon twill under the lacquer of the dark panels
-    rough = np.where(skin | up, .24 + .10 * tw * dark, .55); rough = np.where(G.on('liner'), .97, rough); rough = np.where(G.on('grille'), .6, rough); rough = np.where(G.on('screw'), .38, rough)
+    rough = np.where(skin | up, .24 + .10 * tw * dark, .55); rough = np.where(G.on('liner'), .97, rough); rough = np.where(G.on('wells', 'trim'), .8, rough); rough = np.where(G.on('screw'), .38, rough)
     h += (skin | up) * dark * .000035 * np.sin(TAU * (q + v) / .0032) * np.sin(TAU * (q - v) / .0032); lin = G.on('liner'); dm, _ = dimples(np.arctan2(y, x) * .1, z, .0062, .0014, .0007); h += lin * dm
     return L, h, rough, G.on('screw') * .85
 
 
 def race_goggles(g, G, strap_len, crew='DİK İNİŞ'):
     """Strap coordinates: metres along the strap from the left buckle round the back to the right one, and -1..1 across."""
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 1.5; h = np.zeros(n); fr, st = G.on('frame'), G.on('strap'); a, z, q = g.wrap(P); aa_ = np.abs(a); from rider_a_native import poly
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; h = np.zeros(n); fr, st = G.on('frame'), G.on('strap'); a, z, q = g.wrap(P); aa_ = np.abs(a); from rider_a_native import poly
     D = poly(a, z, g.LENS); L.put(2, fr * 1.0); L.put(1, fr * cov(q + .0068, .0008)); L.put(1, fr * cov(.0815 - aa_, aa)); L.put(3, fr * band(aa_, .0790, .0802, aa)); L.put(1, fr * cov(D - .0012, aa)); L.put(0, fr * band(aa_, .0560, .0660, aa) * (D > .0025) * (q > -.0068)); L.put(1, G.on('foam') * 1.0)
     dm, _ = dimples(a, z, .0046, .0010, .0003); h += G.on('foam') * dm; rough = np.where(fr, .42, .95)
     c = G.coord('strap', n); s, v = c[:, 0], c[:, 1]; w = .0205; e = (1 - np.abs(v)) * w; L.put(1, st * 1.0); L.put(0, st * cov(.0044 - e, aa) * cov(e - .0078, aa) * 1); L.put(2, st * band(e, .0088, .0098, aa))
@@ -170,7 +170,7 @@ def race_goggles(g, G, strap_len, crew='DİK İNİŞ'):
 
 def race_shoes(S, G):
     from rider_a_native import poly
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 1.5; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); lace = ev(S.laces, P) - ev(S.upper, P) < -.0002; tong = (ev(S.tongue, P) < .0012) & (z > .118); up = ~lace & ~tong
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); lace = ev(S.laces, P) - ev(S.upper, P) < -.0002; tong = (ev(S.tongue, P) < .0012) & (z > .118); up = ~lace & ~tong
     pan = poly(x, z, chaikin2(np.array([(.084, .034), (.120, .060), (.158, .080), (.178, .076), (.152, .056), (.146, .034)]))); sd = ay > .018; L.put(0, up * sd * cov(pan, aa)); L.put(2, up * sd * band(pan, -.0040, -.0016, aa))
     p2 = poly(x, z, chaikin2(np.array([(.060, .034), (.090, .058), (.118, .078), (.124, .074), (.100, .056), (.076, .034)]))); L.put(2, up * sd * cov(p2, aa)); toe = x - (.232 + 5.5 * y * y); heel = (.050 - x) + .35 * (z - .05); L.put(0, up * cov(-heel, aa) * band(z, 0, .089, aa)); L.put(2, up * band(heel, .0012, .0034, aa) * band(z, 0, .089, aa)); L.put(3, up * band(toe, .0016, .0032, aa) * (z > .034))
     g = goat(); H_ = .017; L.put(2, tong * (x < .13) * cov(g.sdf((y - .002) / H_, (z - .138) / H_) * H_, aa)); L.put(0, tong * 1.0 * cov(np.abs(y - .002) - .019, aa) * 0); L.put(2, lace * 1.0)

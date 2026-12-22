@@ -21,6 +21,7 @@ def visibility(m, cams, sc=None, step=0.45, parts=None):
     triangle's prop when several props lie side by side in one scene."""
     sc = sc or Scene(m.V, m.tri, np.zeros((len(m.tri), 3))); T = m.V[m.tri].astype(np.float32); pts, own = [], []
     n = np.clip(np.ceil(np.sqrt(m.area) / step).astype(int), 1, 9)
+    if step < 0.45: n = np.maximum(n, np.clip(np.ceil(np.linalg.norm(T - T[:, [1, 2, 0]], axis=2).max(1) / (3 * step)).astype(int), 1, 16))      # finer test asked for: long thin triangles get points by their length
     for k in np.unique(n):
         ids = np.nonzero(n == k)[0]; g = [((i + 1 / 3) / k, (j + 1 / 3) / k) for i in range(k) for j in range(k - i)] + [((i + 2 / 3) / k, (j + 2 / 3) / k) for i in range(k) for j in range(k - i - 1)] + [(.03, .03), (.94, .03), (.03, .94), (.48, .48), (.04, .48), (.48, .04)]
         for a, b in g: pts.append(T[ids, 0] * (1 - a - b) + T[ids, 1] * a + T[ids, 2] * b); own.append(ids)

@@ -106,6 +106,13 @@ def crust(cv, seed, wl, cover, fine=.35):
     t = np.quantile(a[::4, ::4], 1 - cover); return smooth(t - .04, t + .16, a), smooth(t - .1, t + 1.3, a)
 
 
+def wander(g, x, y, th, L, w, step, kink):
+    """A crack as a polyline (x, y, width factor): runs L metres in direction th with small kinks and some sharp ones, tapered at both ends."""
+    n = max(4, int(L / step)); P = [(x, y, w * .25)]; t0 = th
+    for i in range(n): th = t0 + (th - t0) * .5 + g.normal() * (kink * 3.2 if g.random() < .22 else kink); x += math.cos(th) * L / n; y += math.sin(th) * L / n; f = (i + 1) / n; P.append((x, y, w * min(1, 5 * f + .2) * (1 - f) ** .5 * g.uniform(.55, 1.25)))
+    return np.array(P)
+
+
 def rock(draft=False, compose=False):
     size = tk.LIB['rock'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 71); rot = -.30
     # big tilted blocks, flakes broken off them (large to small), then weathering: the edges crumble
@@ -118,13 +125,8 @@ def rock(draft=False, compose=False):
     u, v = cv.warp(.007, .12, 22, 2); h3, _, i3 = cv.facets(cv.jitter_points(48, 70, 6, .95), .14, .0030, .002, 6, u, v, 4, 1.5, 1.0, rot)
     H = cv.at(H, *cv.warp(.0060, .10, 35, 2)); H = cv.erode(H, 31, .13, .026, 14, soft=.006, keep=.3); H = cv.at(H + h3 * (.2 + .7 * zone), *cv.warp(.0022, .035, 36, 2)); H = cv.erode(H, 32, .045, .0065, 8, soft=.004, keep=.5)
     # joints: a few long cracks along the two directions, many short hairlines
-    g = np.random.default_rng(72); long_, hair = [], []
-    def run(a, b, th, L, w, step, kink, out):
-        n = max(4, int(L / step)); P = [(a, b, w * .25)]; t0 = th
-        for i in range(n): th = t0 + (th - t0) * .5 + g.normal() * (kink * 3.2 if g.random() < .22 else kink); a += math.cos(th) * L / n; b += math.sin(th) * L / n; f = (i + 1) / n; P.append((a, b, w * min(1, 5 * f + .2) * (1 - f) ** .5 * g.uniform(.55, 1.25)))
-        out.append(np.array(P))
-    for i in range(12): run(*(g.random(2) * size), (rot if g.random() < .6 else rot + math.pi / 2 * .92) + g.normal() * .16 + math.pi * (g.random() < .5), g.uniform(.6, 1.9), g.uniform(.5, 1), .05, .13, long_)
-    for i in range(90): run(*(g.random(2) * size), (rot if g.random() < .5 else rot + math.pi / 2 * .92) + g.normal() * .4 + math.pi * (g.random() < .5), g.uniform(.10, .55), g.uniform(.3, 1), .025, .16, hair)
+    g = np.random.default_rng(72); turn = lambda p, spread_: (rot if g.random() < p else rot + math.pi / 2 * .92) + g.normal() * spread_ + math.pi * (g.random() < .5)
+    long_ = [wander(g, *(g.random(2) * size), turn(.6, .16), g.uniform(.6, 1.9), g.uniform(.5, 1), .05, .13) for _ in range(12)]; hair = [wander(g, *(g.random(2) * size), turn(.5, .40), g.uniform(.10, .55), g.uniform(.3, 1), .025, .16) for _ in range(90)]
     D1, w1 = cv.polylines(long_, .022); D2, w2 = cv.polylines(hair, .008); n1 = cv.band(15, .02) * F(.0012)
     c1 = (1 - smooth(.0010, .0078, (D1 + n1) / np.maximum(w1, .1))) * smooth(0, .15, w1); c2 = (1 - smooth(.0004, .0030, (D2 + n1 * .4) / np.maximum(w2, .15))) * smooth(0, .2, w2); H = H - c1 * .020 - c2 * .0040
     # grain and pits of the stone
@@ -144,50 +146,54 @@ def rock(draft=False, compose=False):
 # ---------------------------------------------------------------- snow: wind-packed, with sastrugi; wind blows along +U
 def snow(draft=False, compose=False):
     size = tk.LIB['snow'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 81); rng = np.random.default_rng(81)
-    wx, wy = cv.band(1, .34, 2.0) * F(.024) + cv.band(2, .11) * F(.0040), cv.band(3, .34, 2.0) * F(.014) + cv.band(4, .11) * F(.0028)
 
-    def tongues(fx, fy, w, L, A, nose, seed, lo=.35):
-        """Sastrugi: overlapping tongues of hard snow with a crisp rounded nose against the wind and a long tail that melts away downwind."""
-        g = np.random.default_rng(seed); out = np.zeros((N, N), F); P = cv.jitter_points(fx, fy, seed, 1.0, brick=True) * size
-        for (a, b), k in zip(P, g.random((len(P), 5))):
-            ww, ll, aa = w * (.55 + .95 * k[0]), L * (.55 + .9 * k[1]), A * (lo + (1.25 - lo) * k[2] ** 1.5); th = (k[3] - .5) * .34; R = min(ll * 2.6, size * .49); ix, X, Y = cv.stamp(a + ll * 1.1, b, R)
-            X = X + F(ll * 1.1) + wx[ix]; Y = Y + wy[ix]; x, y = X * math.cos(th) + Y * math.sin(th), -X * math.sin(th) + Y * math.cos(th); q = y / ww; s_ = x - np.abs(q) ** 2.0 * ww * (1.7 + 1.7 * k[4])
-            h = aa * smooth(0, nose * (.6 + .8 * k[4]), s_) * np.exp(-np.maximum(s_, 0) / ll - (q * .60) ** 2); e = sat(np.minimum(R - np.abs(X - F(ll * 1.1)), R - np.abs(Y)) / (R * .25)); out[ix] = np.maximum(out[ix], h * e)
-        return out
-    zone = smooth(-1.0, .8, cv.spectral(6, 2.2, 3, 9, ax=1.5)); big = cv.blur(tongues(5, 11, .150, .56, .025, .105, 11, .50), .009) * (.35 + .65 * zone); mid = cv.blur(tongues(12, 25, .058, .24, .0080, .044, 12), .0045); fine = tongues(30, 56, .023, .075, .0024, .013, 13)
-    gate = smooth(-1.1, .9, cv.spectral(5, 2.4, 3, 14, ax=1.8)); streak = cv.spectral(7, 1.9, 9, 130, ax=5); g1 = cv.spectral(9, .6, 110, 330)
-    H = big + mid * (.35 + .75 * gate) + fine * (.25 + .85 * (1 - gate) + .3 * gate) + streak * .0007 + g1 * .00032 + cv.spectral(8, 3.0, 2, 8) * .008
-    k = 900; q = rng.random((k * 6, 2)); gx, _ = cv.grad(cv.blur(big + mid, .006)); w = np.maximum(gx, 0); w = w / np.percentile(w, 99); sel = w[((1 - q[:, 1]) * N).astype(int) % N, (q[:, 0] * N).astype(int) % N] + .04 > rng.random(len(q)); q = q[sel][:k]
-    for (a, b), r in zip(q * size, .0022 + .0075 * rng.random(len(q)) ** 3): ix, X, Y = cv.stamp(a - r * 1.5, b, r * 1.5); d = np.hypot(X, Y * 1.15) / r; H[ix] += np.sqrt(np.maximum(1 - d * d, 0)) * r * .7   # crumbs broken off the noses
-    ao = cv.ao(H, .16, 14, 10) * .5 + cv.ao(H, .03, 10, 6) * .5; cav = np.clip(cv.cavity(H, .035), -3, 3); hh = tk.ustd(big + mid)
-    t = cav * .42 + hh * .16 + streak * .10 + g1 * .15 + cv.spectral(10, 1.8, 12, 90) * .14; c = ramp(t, [(-2.4, '#d0ddec'), (-1.0, '#dee6f0'), (.2, '#e7ecf2'), (1.2, '#eef0f2'), (2.4, '#f3f3f2')]); c = mix(c, c * lin('#d2dff0') / lin('#eaeef2'), sat((1 - ao) * 1.6) * .75)
+    def slab(seed, lo, hi, ax, t0, tail, A):
+        """Wind-packed layer: the noise above the threshold, with a rim that is crisp in some places and melts into the snow in others, and a soft tail downwind (+x)."""
+        soft = .34 + 1.6 * smooth(-1.2, 1.1, cv.spectral(seed + 70, 2.4, 3, 12)); n = cv.spectral(seed, 2.3, lo, hi, ax=ax) + cv.spectral(seed + 50, 1.7, hi, hi * 6, ax=ax) * .15; m = smooth(0, 1, (n - t0) / soft); y = m[:, -1].copy(); T = np.zeros_like(m); f = F(np.exp(-size / N / tail))
+        for x in range(2 * N): i = x % N; y = np.maximum(m[:, i], y * f); T[:, i] = y
+        return np.maximum(m, cv.blur(T, .016) * .85) * A
+    lay = slab(11, 3, 12, 1.5, .25, .30, .0115) + slab(12, 6, 26, 1.7, .55, .14, .0065) + slab(13, 14, 60, 1.7, .95, .05, .0026)
+    lay = cv.erode(lay, 14, .040, .0010, steps=6, width=1.2, soft=.005, keep=.45)
+    # loose snow between the slabs: faint wind ripples in some places, soft lumps and grain everywhere
+    ph = cv.u * 34 * 2 * math.pi + cv.band(21, .45) * F(1.7) + cv.band(22, .16) * F(.60); r = (np.sin(ph) + .28 * np.sin(2 * ph + .9)) * smooth(.1, 1.7, cv.spectral(23, 2.2, 2, 10)) * smooth(.010, .002, lay)
+    lump = cv.spectral(7, 1.7, 22, 170, ax=1.5); g1 = cv.spectral(9, .5, 110, 340)
+    H = cv.spectral(8, 3.0, 2, 8, ax=1.3) * .0085 + lay + cv.blur(r, .004) * .0010 + lump * .00060 + g1 * .00030
+    k = 420; q = rng.random((k * 8, 2)); gx, _ = cv.grad(cv.blur(lay, .008)); w = np.maximum(gx, 0); w = w / np.percentile(w, 99); sel = w[((1 - q[:, 1]) * N).astype(int) % N, (q[:, 0] * N).astype(int) % N] + .03 > rng.random(len(q)); q = q[sel][:k]
+    for (a, b), r_ in zip(q * size, .0025 + .0080 * rng.random(len(q)) ** 3): ix, X, Y = cv.stamp(a - r_ * 2.5, b, r_ * 1.6); d = np.hypot(X, Y * 1.15) / r_; H[ix] += (1 - smooth(.35, 1.15, d)) * r_ * .55     # crumbs broken off the steps
+    ao = cv.ao(H, .16, 14, 10) * .5 + cv.ao(H, .03, 10, 6) * .5; cav = np.clip(cv.cavity(H, .035), -3, 3); hh = tk.ustd(lay)
+    t = cav * .34 + hh * .20 + lump * .08 + g1 * .15 + cv.spectral(10, 1.8, 10, 90, ax=2) * .16; c = ramp(t, [(-2.4, '#d2deec'), (-1.0, '#dfe7f0'), (.2, '#e8edf2'), (1.2, '#eef0f2'), (2.4, '#f3f3f2')]); c = mix(c, c * lin('#d2dff0') / lin('#eaeef2'), sat((1 - ao) * 1.6) * .70)
     # roughness: hard wind crust shines a little, loose snow does not, single crystals glint
     spark = np.kron(np.random.default_rng(5).random((512, 512)) > .985, np.ones((N // 512,) * 2)).astype(F)
-    rough = sat(.98 - .13 * smooth(-.2, 1.4, hh) - .05 * smooth(0, 2, streak) - spark * .60); tk.finish('snow', cv, H, c, rough, ao=ao, cavity=.30, sharpen=.15, evenness=(.08, .6), nstrength=.80)
+    rough = sat(.98 - .13 * smooth(-.2, 1.4, hh) - .05 * smooth(0, 2, lump) - spark * .34); tk.finish('snow', cv, H, c, rough, ao=ao, cavity=.30, sharpen=.15, evenness=(.08, .6), nstrength=.80)
 
 
 # ---------------------------------------------------------------- ice: old glacier ice, cracks at several depths
 def ice(draft=False, compose=False):
-    size = tk.LIB['ice'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 91); rng = np.random.default_rng(91)
-
-    def cracks(cells, seed, amp, sheet, thick, keep, ax=1.0, rot=0.0):
-        """Crack planes seen through the ice: a bright line plus a feathered veil on the side the plane leans to."""
-        u, v = cv.warp(amp, .8, seed, 1); u = u + cv.band(seed + 1, .07) * F(.0020 / size); v = v + cv.band(seed + 3, .07) * F(.0020 / size); pts = cv.jitter_points(*cells, seed + 2, .98); D, i, dx, dy = cv.cells(pts, u, v, 3, ax, 1.0, rot)
-        e = (D[..., 1] - D[..., 0]) * .5; r = np.random.default_rng(seed).random(len(pts)).astype(F); a, b = r[i[..., 0]], r[i[..., 1]]; key = np.random.default_rng(seed + 9).random((97, 97)).astype(F); on = key[(np.minimum(a, b) * 96.9).astype(int), (np.maximum(a, b) * 96.9).astype(int)]
-        vis = smooth(1 - keep, 1.12 - keep, on); hackle = .55 + .45 * np.tanh(cv.spectral(seed + 4, 1.3, 20, 260) * .9); width = sheet * (.3 + 1.5 * (on * 7 % 1)); third = smooth(0, sheet * .5, D[..., 2] - D[..., 1])
-        veil = np.where((a > b) ^ ((on * 13 % 1) > .5), np.exp(-(e / width) ** 1.2), 0) * vis * hackle * third; w = thick * (.45 + 1.1 * (on * 5 % 1)) * np.clip(1 + .45 * cv.band(seed + 5, .15), .3, 2); return (1 - smooth(w * .35, w, e)) * vis, veil
-    l1, v1 = cracks((4, 5), 10, .035, .085, .0092, .80, 1.35, .5); l2, v2 = cracks((9, 10), 20, .025, .055, .0046, .62, 1.3, -.5); l3, v3 = cracks((17, 19), 30, .018, .034, .0040, .5, 1.2, .2)
-    mid = cv.blur(np.maximum(l2 * .85, v2 * .8), .0014); deep = cv.blur(np.maximum(l3 * .8, v3 * .7), .0040)
-    cloud = tk.ustd(cv.fbm(4, 5, 41, .56, *cv.warp(.10, .8, 42))); fold = tk.ustd(np.sin(cv.spectral(43, 2.4, 3, 12, ax=2.6, rot=.5) * 3.0) + .5 * cv.spectral(44, 1.8, 9, 90, ax=5, rot=.5))
-    bub = np.zeros((N, N), F); field = tk.resize(cloud * .5 + cv.spectral(45, 2, 4, 20), 256)
-    for a, b, r in zip(rng.random(9000) * size, rng.random(9000) * size, .0016 + .0060 * rng.random(9000) ** 4):
-        if field[int((1 - b / size) * 256) % 256, int(a / size * 256) % 256] < rng.normal() * .5 + .5: continue
-        ix, X, Y = cv.stamp(a, b, r * 1.6); d = np.hypot(X, Y) / r; bub[ix] = np.maximum(bub[ix], (1 - smooth(.55, 1.05, d)) * (.45 + .55 * smooth(.2, .8, d)))
-    # surface: melt scallops, open cracks, wind scratches, a dusting of frost in the hollows and along the cracks
-    _, es, _ = cv.worley(cv.jitter_points(17, 17, 46, 1.0), *cv.warp(.02, .3, 47, 2)); scal = tk.ustd(cv.blur(np.sqrt(np.maximum(es, 0)), .010)); H = cv.spectral(48, 3, 2, 10) * .007 - scal * .0026 + cv.spectral(49, 2.2, 14, 90) * .0005; lines = []
-    for _ in range(210): a, b = rng.random(2) * size; th = .35 + rng.normal() * .35; L = rng.uniform(.05, .35); x = np.linspace(-.5, .5, 5) * L; lines.append(np.column_stack([a + x * math.cos(th) + rng.normal() * .004, b + x * math.sin(th) + x * x * rng.normal() * .4, np.sin(np.linspace(.15, 3.0, 5))]))
-    ds, ws = cv.polylines(lines, .004); scr = (1 - smooth(.0003, .0020, ds)) * ws; H = H - scr * .0005 - l1 * .0040 - cv.blur(l1, .004) * .003 - l2 * .0008
-    grain = cv.spectral(51, 1.7, 14, 260); hollow = tk.ustd(cv.blur(H, .006)); frost = smooth(.3, 2.9, grain * .62 - hollow * .75 + 4.4 * cv.blur(l1, .012) + cv.spectral(50, 1.6, 5, 24) * .50); H = H + frost * .0014 * (1 + .25 * cv.spectral(53, 1.0, 80, 400)); ao = cv.ao(H, .06, 12, 8)
-    t = cloud * .44 + fold * .42; c = ramp(t, [(-2.2, '#4a8bb1'), (-1.0, '#6da9c8'), (0, '#93c2d9'), (1.1, '#b5d7e5'), (2.3, '#d3e7ee')]); c = mix(c, lin('#a4d0e1'), sat(deep) * .55); c = mix(c, lin('#c9e2ec'), sat(mid) * .72); c = mix(c, lin('#d6e8ee'), bub * .6)
-    c = mix(c, lin('#e6f0f4'), sat(v1) * .72); c = mix(c, lin('#eef4f6'), l1 * .92); c = mix(c, lin('#e9f0f3'), frost * .72); c = mix(c, lin('#c4deea'), scr * .35)
-    rough = sat(.40 + .10 * smooth(-1, 1, cloud) + .50 * frost + .30 * scr + .30 * l1 + .05 * cv.spectral(52, 1.6, 10, 200)); tk.finish('ice', cv, H, c, rough, ao=ao, cavity=.25, sharpen=.15, evenness=(.09, .5))
+    size = tk.LIB['ice'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 91); g = np.random.default_rng(92); pi2 = 2 * math.pi
+    # cracks: a few long ones with branches, shorter ones between, many hairlines
+    big, mid, hair = [], [], []
+    for _ in range(9):
+        P = wander(g, *(g.random(2) * size), g.random() * pi2, g.uniform(1.0, 2.8), 1.0, .07, .09); big.append(P)
+        for j in g.integers(2, len(P) - 2, g.integers(1, 5)): th = math.atan2(*(P[j + 1] - P[j])[1::-1]) + g.choice((-1, 1)) * g.uniform(.35, 1.1); mid.append(wander(g, P[j, 0], P[j, 1], th, g.uniform(.15, .8), .8, .04, .12))
+    for _ in range(26): mid.append(wander(g, *(g.random(2) * size), g.random() * pi2, g.uniform(.15, .7), g.uniform(.4, .9), .04, .14))
+    for _ in range(210): hair.append(wander(g, *(g.random(2) * size), g.random() * pi2, g.uniform(.04, .26), g.uniform(.3, 1), .02, .18))
+    n1 = cv.band(5, .012) * F(.0004); line = lambda L, w: (lambda D, W: (1 - smooth(w * .35, w * 1.25, (D + n1) / np.maximum(W, .1))) * smooth(0, .15, W))(*cv.polylines(L, w * 4))
+    l1, l2, l3 = line(big, .0042), line(mid, .0028), line(hair, .0016)
+    # a crack is a sheet that goes down into the ice: seen from above it shows as a pale curtain beside the line
+    def curtain(l, deep, dx, dy, seed):
+        out = np.zeros_like(l); n = int(deep / size * N / 1.5); tear = smooth(-.9, 1.3, cv.spectral(seed, 1.8, 8, 160)); m = cv.blur(l, .0010)
+        for i in range(1, n + 1): f = i / n; out = np.maximum(out, np.roll(m, (int(round(-dy * i * 1.5)), int(round(dx * i * 1.5))), (0, 1)) * (1 - f) ** 1.3)
+        return out * tear
+    veil = np.maximum(curtain(l1, .120, .80, .60, 11), curtain(l2, .060, .80, .60, 12) * .75)
+    # large pieces of ice of different clarity, bounded by old healed fractures
+    u, v = cv.warp(.013, .5, 13, 2); p1 = cv.jitter_points(8, 8, 14, .98); _, e1, i1 = cv.worley(p1, u, v, 3, 1.6, 1.0, .5); block = cells_random(i1, 94, 64) - .5; heal = (1 - smooth(.001, .010, e1)) * smooth(-.6, 1.2, cv.spectral(17, 2.0, 3, 20))
+    # bubbles in milky clusters, clear dark windows in between
+    clear = cv.spectral(15, 2.2, 2, 24); bub, k = np.zeros((N, N), F), 2600; dens = np.exp(1.6 * cv.spectral(16, 2.0, 3, 30)); q, R, g2 = scatter_discs(cv, k, .0018, .0130, 3.6, 93, dens)
+    for (x0, y0), r in zip(q, R): ix, X, Y = cv.stamp(x0, y0, r * 1.6); d = np.hypot(X, Y) / r; bub[ix] = np.maximum(bub[ix], (1 - smooth(.72, 1.05, d)) * (.45 + .55 * smooth(.25, .95, d)) * g2.uniform(.25, .9))
+    # wind-blown snow that has frozen on, thin at the rim
+    a = cv.band(21, .60, 2.4, ax=1.8) * .6 + cv.spectral(22, 1.5, 6, 220, ax=2.2) * .75; dust = smooth(.90, 1.9, a + cv.spectral(23, .9, 60, 400) * .24); film = smooth(-.7, 1.6, a + cv.spectral(24, 1.4, 20, 300) * .3)
+    H = cv.spectral(1, 3.0, 2, 7) * .0050 + cv.spectral(2, 2.6, 7, 40) * .0009 + cv.spectral(3, 1.8, 30, 300) * .00012 - l1 * .0011 - l2 * .0005 + dust * (.0030 + cv.spectral(25, 1.6, 16, 200) * .0006)
+    ao = cv.ao(H, .08, 12, 8); tone = clear * .34 + block * 1.25 + cv.spectral(26, 1.5, 8, 260, ax=2.0) * .46
+    c = ramp(tone, [(-2.4, '#5d8ea6'), (-1.1, '#7dabc0'), (0, '#99c1d1'), (1.1, '#b2d1dd'), (2.4, '#cbe1e9')]); c = mix(c, c * (lin('#9dcbc9') / lin('#a6c9d6')), smooth(.2, 1.8, cv.spectral(27, 2.2, 2, 12)) * .45)
+    white = lin('#e9f2f6'); c = mix(c, white, film * .16 + heal * .34); c = mix(c, white, veil * .85); c = mix(c, white, bub * .60); c = mix(c, white, sat(l1 * .95 + l2 * .85 + l3 * .60)); c = mix(c, lin('#e6eef4') * np.exp(cv.spectral(28, 1.2, 20, 300) * .025)[..., None], dust * .92)
+    rough = sat(.46 + .10 * film + .42 * dust + .16 * sat(l1 + l2 + l3) + cv.spectral(29, 1.5, 12, 200) * .035); tk.finish('ice', cv, H, c, rough, ao=ao, cavity=.25, sharpen=.15, evenness=(.12, .5))

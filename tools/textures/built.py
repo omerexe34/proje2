@@ -101,53 +101,77 @@ def stonewall(draft=False, compose=False):
 
 # ---------------------------------------------------------------- planks: weathered boards along U
 def planks(draft=False, compose=False):
-    size = tk.LIB['planks'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 121); rng = np.random.default_rng(121); nb = 6
-    w = rng.uniform(.29, .37, nb); w = w / w.sum() * size; top_ = np.cumsum(w); seam = np.array([.75, 1.75, .25, 1.25, .75, 1.25]); joist = (.25, .75, 1.25, 1.75)
-    b = np.searchsorted(top_, cv.y[:, 0], 'left').clip(0, nb - 1)[:, None].repeat(N, 1); B = lambda a: np.asarray(a, F)[b]; yc = B(top_ - w / 2); x = (cv.x - B(seam)) % size; y = cv.y - yc; R = lambda k, a=0., c=1.: B(np.random.default_rng(k).uniform(a, c, nb))
-    u, v = cv.u - B(seam) / size + R(2), cv.v + R(3); fetch = lambda im: cv.at(im, u, v)
-    # growth rings: each board is a flat cut through its own trunk, bent around the knots
-    n1, n2 = fetch(cv.spectral(4, 2.6, 2, 14, ax=3)), fetch(cv.spectral(5, 2.2, 6, 60, ax=5)); Y = y + R(6, -.10, .10) + (x - 1) * R(7, -.035, .035); Z = R(8, .015, .10) + (x - R(9, .4, 1.6)) ** 2 * R(10, .01, .06); rad = np.hypot(Y + n1 * .0085, Z) + n2 * .0011
-    knot = np.zeros((N, N), F); kd = np.full((N, N), 9, F)
+    size = tk.LIB['planks'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 121); rng = np.random.default_rng(121); nb = 6; pi2 = 2 * math.pi
+    w = rng.uniform(.30, .365, nb); w = w / w.sum() * size; top_ = np.cumsum(w); mid = top_ - w / 2; b = np.searchsorted(top_, cv.y[:, 0], 'left').clip(0, nb - 1)[:, None].repeat(N, 1)
+    B = lambda a: np.asarray(a, F)[b]; R = lambda k, a=0., c=1.: B(np.random.default_rng(k).uniform(a, c, nb)); y = cv.y - B(mid); hb = B(w) / 2; fetch = lambda im: cv.at(im, cv.u + R(2), cv.v + R(3))          # every board looks at its own piece of the noise
+    # growth rings: a flat cut through a trunk whose heart lies under (cathedral arches) or beside (straight grain) the board; knots push the rings apart
+    n1, n2 = fetch(cv.spectral(4, 2.4, 2, 12, ax=3.0)), fetch(cv.spectral(5, 2.0, 8, 110, ax=7)); an = (cv.u - R(9)) * F(pi2); heart = B(np.array([.02, -.22, .05, .30, -.03, .13]))
+    Y = y + heart + n1 * .0080 + np.sin(an) * R(7, -.016, .016); Z = R(8, .020, .070) + (1 - np.cos(an)) * R(10, .008, .040); rad = np.hypot(Y, Z) + n2 * .0010; split = np.zeros((N, N), F); knot, kd, kq = np.zeros((N, N), F), np.full((N, N), 9, F), np.full((N, N), 9, F)
     for i in range(nb):
-        for _ in range(rng.integers(1, 4)):
-            kx, ky, r = rng.uniform(.15, 1.85), rng.uniform(-.34, .34) * w[i], rng.uniform(.009, .021); m = b == i; dx, dy = x - kx, y - ky; q = np.hypot(dx * .72, dy) + n2 * .0012; rad += np.where(m, r * 1.7 * np.exp(-(np.hypot(dx * .45, dy) / (r * 2.1)) ** 2) * np.sign(dy + 1e-9 + R(6, -.1, .1)), 0); kk = np.where(m, 1 - smooth(r * .92, r * 1.12, q), 0); knot = np.maximum(knot, kk); kd = np.where(kk > 0, q, kd)
-    ph = rad / R(11, .0062, .0098); fr = ph - np.floor(ph); late = smooth(.30, .88, fr) * (1 - smooth(.90, 1.0, fr)); kr = kd / .0030; late = mix(late, .55 + .45 * np.sin(kr * 6.283), knot)
-    fib = fetch(cv.spectral(12, 1.0, 40, 480, ax=16)); fib2 = fetch(cv.spectral(13, 1.4, 14, 200, ax=12)); end = np.minimum(x, size - x); seamg = smooth(.0006, .0030, end - .0012 + .0012 * n2)
-    chk = fetch(cv.spectral(14, 1.2, 14, 330, ax=34)); check = smooth(2.25, 3.0, chk + .95 * np.exp(-end / .09) + .30 * R(15) + .35 * n1) * seamg
-    # edges: slightly worn arrises, open gaps, a few splinters
-    hb = B(w) / 2; g = R(16, .0035, .0065); d = hb - np.abs(y) - g + fetch(cv.spectral(17, 2, 3, 40)) * .0009; d = d - smooth(1.4, 2.4, fetch(cv.spectral(18, 1.6, 8, 60, ax=4))) * .006; inside = smooth(-.0003, .0011, d) * seamg
-    H = dome(d, R(19, .005, .010)) * .0050 + (1 - (y / hb) ** 2) * R(20, -.0010, .0022) + R(21, -.0022, .0022) + y * R(22, -.012, .012) + late * .00062 + fib * .00016 + fib2 * .00022 - check * .0028 - knot * .0008 + knot * late * .0008; H = mix(np.full((N, N), -.020, F) + cv.spectral(23, 2, 8, 80) * .002, H, inside); H = np.minimum(H, H.max())
-    nail = np.zeros((N, N), F); rust = np.zeros((N, N), F)
+        for _ in range((1, 3, 1, 2, 3, 2)[i]):
+            kx, ky, r = rng.random() * size, rng.uniform(-.36, .36) * w[i], .006 + .017 * rng.random() ** 1.5; ix, X, Y2 = cv.stamp(kx, mid[i] + ky, .30); on = b[ix] == i; e = rng.uniform(.55, .95); q = np.hypot(X * e, Y2 + X * rng.uniform(-.2, .2)) + n2[ix] * .0011; side = np.sign(Y2 + 1e-9 + float(heart[ix].mean()) * .2)
+            rad[ix] += np.where(on, r * 1.55 * np.exp(-(np.hypot(X * e * .62, Y2) / (r * 2.2)) ** 2) * side, 0); kk = np.where(on, 1 - smooth(r * .90, r * 1.10, q), 0); knot[ix] = np.maximum(knot[ix], kk); kd[ix] = np.where(kk > 0, q, kd[ix]); kq[ix] = np.where(on, np.minimum(kq[ix], q / r), kq[ix])
+            for a_ in rng.uniform(0, pi2, rng.integers(0, 4)):          # knots split from the middle outwards
+                star = np.abs(Y2 * math.cos(a_) - X * math.sin(a_)) + (X * math.cos(a_) + Y2 * math.sin(a_) < 0) * 9.; split[ix] = np.maximum(split[ix], np.where(on, (1 - smooth(.0003, .0011, star + q * .06)) * (q < r * .95), 0))
+    ph = rad / R(11, .0046, .0082); fr = ph - np.floor(ph); late = smooth(.25, .90, fr) * (1 - smooth(.91, 1.0, fr)); late = late * np.clip(.75 + .35 * fetch(cv.spectral(28, 1.6, 3, 40, ax=6)), .1, 1.25); late = mix(late, .5 + .5 * np.sin(kd / .0024 * pi2), knot)
+    f1, f2, st = fetch(cv.spectral(12, .7, 70, 500, ax=30)), fetch(cv.spectral(13, 1.2, 16, 260, ax=20)), fetch(cv.spectral(25, 1.7, 5, 140, ax=9))
+    # drying cracks follow the grain: traced along the rings, thin, tapered at both ends
+    m = 1024; gx, gy = cv.grad(cv.blur(rad, .004)); gx, gy = tk.resize(gx, m), tk.resize(gy, m); bs = b[::N // m, ::N // m]; lines = []
     for i in range(nb):
-        for jx in joist:
-            for s in (-1, 1):
-                at_seam = abs(jx - seam[i]) < .01
-                for side in ((-1, 1) if at_seam else (0,)):
-                    a, c = jx + side * .032 + rng.normal() * .005, top_[i] - w[i] / 2 + s * w[i] * .29 + rng.normal() * .006; r = rng.uniform(.0044, .0056); ix, X, Y2 = cv.stamp(a, c, .07); q = np.hypot(X, Y2); hd = 1 - smooth(r * .86, r * 1.04, q); nail[ix] = np.maximum(nail[ix], hd); H[ix] = H[ix] - np.exp(-(q / (r * 1.9)) ** 2) * .0011 * (1 - hd) - hd * .0004 + hd * np.sqrt(np.maximum(1 - (q / r) ** 2, 0)) * .0009
-                    rust[ix] = np.maximum(rust[ix], np.exp(-(np.hypot(X * .30, Y2) / (r * 1.5)) ** 2) * rng.uniform(.35, 1))
+        for _ in range(int(rng.integers(9, 15))):
+            L = .04 + .62 * rng.random() ** 2.2; x0, y0 = rng.random() * size, mid[i] + rng.uniform(-.47, .47) * w[i]; h = rng.uniform(.0004, .0008) + .0009 * L * rng.random(); P, k, s_ = [], max(4, int(L / .012)), 0.0
+            for j in range(k + 1):
+                P.append((x0, y0, h * (math.sin(math.pi * (j + .3) / (k + .6)) ** .6))); r_, c_ = int((1 - y0 / size) * m) % m, int(x0 / size * m) % m
+                if bs[r_, c_] != i: break
+                s_ = .75 * s_ + .25 * float(np.clip(-gx[r_, c_] / (abs(gy[r_, c_]) + 1e-3) * np.sign(gy[r_, c_] + 1e-9), -.4, .4)); x0 += L / k; y0 += L / k * s_
+            if len(P) > 3: lines.append(np.array(P))
+    D, W = cv.polylines(lines, .006); D = D + f2 * .00014; check = np.maximum((1 - smooth(W * .55, W * 1.25 + .0003, D)) * (W > 0), split * .8)
+    # sawn edges, slightly worn, with narrow gaps; two boards are butted
+    g = R(16, .0018, .0030); d = hb - np.abs(y) - g + fetch(cv.spectral(17, 2, 6, 60)) * .0004 - smooth(1.7, 2.8, fetch(cv.spectral(18, 1.6, 10, 80, ax=5))) * .0045; seam = B(np.array([9, .62, 9, 9, 1.47, 9])); end = np.where(seam < 8, np.abs((cv.x - seam + size / 2) % size - size / 2), 9.).astype(F); d = np.minimum(d, end - .0016 + n2 * .0004); inside = smooth(-.0004, .0009, d)
+    H = dome(d, R(19, .004, .008)) * .0034 + (1 - (y / hb) ** 2) * R(20, -.0012, .0020) + R(21, -.0016, .0016) + y * R(22, -.010, .010) + late * .00060 + f1 * .00016 + f2 * .00030 + st * .00012 - check * .0030 - knot * .0006; H = mix(np.full((N, N), -.0085, F) + cv.spectral(23, 2, 8, 80) * .0006, H, inside)
+    nail, rust = np.zeros((N, N), F), np.zeros((N, N), F)
+    for i in range(nb):
+        xs = [.25, .75, 1.25, 1.75] if float(seam[int((1 - mid[i] / size) * N), 0]) > 8 else [float(seam[int((1 - mid[i] / size) * N), 0]) + q for q in (-.035, .035, .52, 1.0, 1.48)]
+        for jx in xs:
+            for s_ in (-1, 1):
+                a, c = (jx + rng.normal() * .006) % size, mid[i] + s_ * w[i] * .31 + rng.normal() * .007; r = rng.uniform(.0040, .0054); ix, X, Y2 = cv.stamp(a, c, .10); q = np.hypot(X, Y2); on = inside[ix]; hd = (1 - smooth(r * .84, r * 1.06, q)) * on; nail[ix] = np.maximum(nail[ix], hd); H[ix] = H[ix] - np.exp(-(q / (r * 1.8)) ** 2) * .0012 * (1 - hd) + hd * (.0006 + .0009 * np.sqrt(np.maximum(1 - (q / r) ** 2, 0)))
+                rust[ix] = np.maximum(rust[ix], np.exp(-(np.hypot(X * rng.uniform(.12, .30), Y2) / (r * 1.5)) ** 2) * rng.uniform(.3, 1))
     ao = cv.ao(H, .030, 14, 8) * .55 + cv.ao(H, .010, 8, 5) * .45
-    pal = ['#a5855e', '#937553', '#ae926c', '#8a7055', '#a18a6b', '#997e5f']; bc = np.array([lin(h) for h in pal])[np.random.default_rng(24).permutation(nb)].astype(F)[b]; c = bc * np.exp(fib * .07 + fib2 * .07 + n1 * .05)[..., None]; c = mix(c, c * (lin('#7a5436') / lin('#a9875c')), late * .62)
-    grey = smooth(-.9, 1.5, fetch(cv.spectral(25, 1.9, 3, 40, ax=3)) + R(26, -.7, .7)); g2 = lum3(c); c = mix(c, (g2 * 1.05)[..., None] * (lin('#a79c8b') / tk.lum(lin('#a79c8b')[None])[0]), .12 + grey * .55)
-    c = mix(c, lin('#5b3a24') * (.75 + .5 * late[..., None]), knot * .72); c = mix(c, lin('#33281e'), check * .80); c = mix(c, c * .70, smooth(.012, .0, d) * .45 + np.exp(-end / .010) * .3); c = mix(c, c * lin('#7a4526') / lin('#a08060'), rust * .55 * inside); c = mix(c, np.array([.060, .050, .044], F), nail * .85); c = mix(c, c * .80, smooth(.6, 2.0, cv.spectral(27, 1.9, 4, 40, ax=1.5)) * .5)
-    c = mix(lin('#2c2219'), c, inside); rough = sat(.92 + .06 * grey - .10 * late * (1 - grey) - .35 * nail + .04 * fib); tk.finish('planks', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.12, .5), hlo=2)
+    # colour: brown wood under a grey, streaky weather skin; every board has weathered differently
+    pal = ['#a58863', '#8f7558', '#ad9470', '#866f56', '#9d8564', '#977c5c']; c = np.array([lin(h) for h in pal])[np.random.default_rng(24).permutation(nb)].astype(F)[b] * np.exp(f1 * .12 + f2 * .11 + st * .08 + n1 * .04)[..., None]; c = mix(c, c * (lin('#6f4c31') / lin('#a58863')), late * .60)
+    grey = smooth(-1.1, 1.3, st * .55 + fetch(cv.spectral(29, 2.0, 2, 12, ax=2.5)) * .65 + R(26, -.9, .9)); l = lum3(c); c = mix(c, l[..., None] * (lin('#a59d90') / tk.lum(lin('#a59d90')[None])[0]) * 1.06, .10 + grey * .62)
+    halo = np.exp(-np.maximum(kq - 1, 0) * 1.1) * (1 - knot); c = mix(c, c * lin('#8a5a38') / lin('#a58863'), halo * .55); c = mix(c, ramp(kq + n2 * .05, [(0, '#5a3b25'), (.45, '#7d5637'), (.80, '#64422a'), (.93, '#2f1e13'), (1.1, '#3a2618')]) * (.78 + .45 * late[..., None]), knot * .88)
+    c = mix(c, lin('#2a2018'), check * .85); c = mix(c, c * .62, smooth(.010, .0, d) * .50 + np.exp(-end / .012) * .3); c = mix(c, c * lin('#744a30') / lin('#a08060'), rust * .60 * inside); c = mix(c, np.array([.055, .046, .040], F), nail * .85)
+    c = c * (1 - .20 * smooth(.5, 2.0, cv.spectral(27, 1.9, 3, 40, ax=1.6)))[..., None]; c = mix(lin('#2a2119'), c, inside); rough = sat(.92 + .07 * grey - .10 * late * (1 - grey) - .35 * nail + .03 * f1)
+    k = int(w[0] * .45 / size * N); H, c, rough, ao = (np.roll(q, k, 0) for q in (H, c, rough, ao)); tk.finish('planks', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.35, evenness=(.14, .45), hlo=.3)
 
 
 def lum3(c): return (c[..., 0] * .2126 + c[..., 1] * .7152 + c[..., 2] * .0722).astype(F)
 
 
-# ---------------------------------------------------------------- bark: old fir, V up
+# ---------------------------------------------------------------- bark: old fir or pine, V up
 def bark(draft=False, compose=False):
     size = tk.LIB['bark'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 131)
-    u, v = cv.warp(.016, .30, 1, 2); u = u + cv.band(2, .030, ay=2) * F(.0022 / size); v = v + cv.band(3, .030) * F(.0030 / size); p1 = cv.jitter_points(10, 5, 4, .90, brick=True); _, e1, i1 = cv.worley(p1, u, v, 4, 1.0, 2.3); r1 = np.random.default_rng(5).random(len(p1)).astype(F)[i1]
-    # plates are piles of thin scales: small tilted flakes stepping down towards the fissures
-    fw = np.clip(1 + .45 * cv.band(6, .12), .45, 2); e1 = e1 + cv.band(23, .035) * F(.0022); fis = smooth(.0165, .0015, e1 / fw); body = dome(e1 / fw - .0035, .032)
-    h2, e2, i2 = cv.facets(cv.jitter_points(26, 17, 7, 1.0), .22, .0016, .0011, 8, u, v, 4, 1.0, 1.5); h3, e3, i3 = cv.facets(cv.jitter_points(60, 46, 9, 1.0), .22, .0007, .0007, 10, u, v, 4, 1.1, 1.0); r2, r3 = np.random.default_rng(11).random(26 * 17).astype(F)[i2], np.random.default_rng(12).random(60 * 46).astype(F)[i3]
-    lev = body * 3.2 + (r2 - .5) * 1.5 + (r3 - .5) * .55 + cv.band(13, .05) * .22; lay = np.floor(lev) + smooth(0, .16, lev - np.floor(lev)); fibre = cv.spectral(14, 1.2, 30, 330, ay=7); cross = (1 - smooth(.0004, .0024, e2)) * smooth(-.2, .9, cv.spectral(15, 2, 4, 20))
-    H = body * .0085 + lay * .0017 + h2 * .8 + h3 * .8 * body + fibre * (.00045 + .0010 * fis) + cv.spectral(16, 1.5, 40, 400) * .00030 - cross * .0020 - fis ** 2 * .0060; ao = (cv.ao(H, .040, 14, 9) * .60 + cv.ao(H, .010, 10, 6) * .40) ** .8; cav = np.clip(cv.cavity(H, .010), -3, 3); edge = np.clip(cv.cavity(H, .0028), -3, 3)
-    tone = tk.ustd(lay) * .42 + (r2 - .5) * 1.1 + (r3 - .5) * .7 + fibre * .20 + edge * .28 + (r1 - .5) * .7 + cv.spectral(17, 1.7, 6, 120) * .25; c = ramp(tone, [(-2.6, '#3f2c20'), (-1.2, '#5a4333'), (0, '#775f4b'), (1.1, '#907a66'), (2.4, '#ab9988')])
-    c = mix(c, c * (lin('#8a5a3c') / lin('#775f4b')), sat(fis * 1.1 + smooth(.2, 1.4, (r3 - .5) * 2 + cv.band(18, .06) * .6) * .5) * .62); c = mix(c, c * (lin('#7d7770') / lin('#775f4b')), smooth(.1, 1.6, cv.spectral(19, 1.9, 3, 30) + tk.ustd(lay) * .5) * .55); c = mix(c, c * .62, fis ** 1.5 * .55 + cross * .35)
-    # grey-green lichen dust and small crusts on the weather side of the plates
-    lic = smooth(.7, 2.0, cv.spectral(20, 1.5, 5, 150) + tk.ustd(lay) * .35) * (1 - fis); c = mix(c, lin('#8f9a78') * np.exp(cv.spectral(21, 1, 60, 400) * .10)[..., None], lic * .55); rough = sat(.95 + .05 * fis - .05 * smooth(.5, 2, edge)); tk.finish('bark', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.12, .55), nstrength=.72)
+    # long vertical plates: deep, wide fissures where the border runs up the trunk, thin cracks where it runs across
+    u, v = cv.u + cv.spectral(1, 2.4, 4, 20, ay=2.0) * F(.0115 / size), cv.v + cv.spectral(2, 2.2, 3, 14) * F(.020 / size); p1 = cv.jitter_points(13, 3, 4, .95, brick=True); _, e1, i1 = cv.worley(p1, u, v, 5, 1.0, 4.4); r1 = cells(i1, 9, len(p1))
+    gx, gy = cv.grad(cv.blur(e1, .004)); up = np.abs(gx) / (np.hypot(gx, gy) + 1e-6); up = cv.blur(up, .006); wf = np.clip(1 + .50 * cv.band(7, .12, ay=2.5), .35, 2.0) * (.25 + 1.15 * smooth(.35, .85, up))
+    def lines(seed, lo, hi, ay):
+        """Distance to the lines where a stretched noise changes sign: splits that wander up the trunk."""
+        n = cv.spectral(seed, 2.0, lo, hi, ay=ay); gx, gy = cv.grad(n); g = np.hypot(gx, gy); return np.abs(n) / np.maximum(g, .45 * float(g.mean()))
+    e2 = lines(3, 12, 40, 5.0); d1 = e1 / np.maximum(wf, .12) + cv.band(23, .010, ay=2) * F(.0010); d2 = e2 / np.clip(1 + .7 * cv.band(8, .06), .25, 2.2); body = dome(d1 - .0040, .023); sub = dome(d2 - .0004, .0060)
+    # the plates are piles of thin scales: tilted flakes that step down towards the fissures
+    u3, v3 = cv.warp(.004, .04, 11, 2); h3, e3, i3 = cv.facets(cv.jitter_points(34, 26, 12, 1.0), .20, .0011, .0009, 13, u3, v3, 4, 1.0, 1.35); r3 = cells(i3, 14, 34 * 26); fibre = cv.spectral(15, 1.2, 24, 300, ay=8)
+    H = body * .0150 + (r1 - .5) * .0030 + sub * .0022 * (.35 + .65 * body) + h3 * (.35 + .65 * body) + cv.spectral(16, 2.4, 3, 30, ay=3) * .0014; H = cv.at(H, *cv.warp(.0010, .020, 17, 2)); H = cv.erode(H, 18, .020, .0026, 8, soft=.0010, keep=.4)
+    fis = smooth(.0075, .0010, H - float(np.quantile(H, .02))); H = H + fibre * (.00020 + .00055 * fis) + cv.spectral(20, 1.5, 40, 400) * .00022
+    ao = (cv.ao(H, .045, 14, 9) * .60 + cv.ao(H, .010, 10, 6) * .40) ** .85; cav = np.clip(cv.cavity(H, .012), -3, 3); edge = np.clip(cv.cavity(H, .0030), -3, 3)
+    # colour: grey-brown weathered faces, red-brown fresh breaks and flanks, dark fissures; a breath of grey-green lichen
+    tone = (r1 - .5) * .7 + (r3 - .5) * .8 + edge * .34 + cav * .25 + fibre * .22 + cv.spectral(21, 1.7, 4, 200, ay=2.5) * .50; c = ramp(tone, [(-2.6, '#46382f'), (-1.2, '#5f4e41'), (0, '#786656'), (1.1, '#92816f'), (2.5, '#b0a191')])
+    warm = sat(smooth(.7, 1.7, (r3 - .5) * 2.2 + cv.band(22, .08) * .55) * .5 + smooth(.90, .35, body) * .9); c = mix(c, c * (lin('#8a5c42') / lin('#83705f')), warm * .60); c = mix(c, c * (lin('#878683') / lin('#83705f')), smooth(.1, 1.6, cv.spectral(24, 1.9, 2, 30)) * .50 * (1 - warm))
+    c = mix(c, lin('#3a291f') * np.exp(fibre * .18)[..., None] * (1 - .45 * smooth(.0045, .0, d1))[..., None], fis * .85); lic = smooth(.7, 2.0, cv.spectral(25, 1.7, 3, 160) + edge * .20) * smooth(.4, .9, body); c = mix(c, lin('#a3a693') * np.exp(cv.spectral(26, 1, 60, 400) * .08)[..., None], lic * .42)
+    rough = sat(.95 + .05 * fis - .05 * smooth(.5, 2, edge)); tk.finish('bark', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.14, .55), nstrength=.85)
+
+
+def cells(ids, seed, m): return np.random.default_rng(seed).random(m).astype(F)[ids]
 
 
 # ---------------------------------------------------------------- rooftile: alaturka barrel tiles, V runs up the roof

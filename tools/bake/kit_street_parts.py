@@ -79,9 +79,27 @@ def tri2d(outline, holes, xs, ys, pad=0.45):
         for a, b in zip(q, np.roll(q, -1, 0)):
             if not len(g): break
             m = (a + b) / 2; L = np.linalg.norm(b - a); g = g[(np.linalg.norm(g - m, axis=1) > L * 0.56) & (segdist(g, a, b) > min(pad * hh, 0.6 * L + 0.004))]
-    P = np.concatenate([outline, *holes, g]); _, i = np.unique(np.round(P * 1e5).astype(np.int64), axis=0, return_index=True); P = P[np.sort(i)]; t = Delaunay(P).simplices; c = P[t].mean(1); k = inside(outline, c)
+    loops = [[tuple(p) for p in q] for q in (outline, *holes)]
+    for _ in range(6):                                                         # outline edges that the triangulation misses are halved until all of them exist
+        P = np.concatenate([np.array(l) for l in loops] + [g]); key = np.round(P * 1e5).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); Q = P[i]; t = Delaunay(Q).simplices; E = {(min(a, b), max(a, b)) for q in t for a, b in ((q[0], q[1]), (q[1], q[2]), (q[2], q[0]))}; o = 0; miss = False; new = []
+        for l in loops:
+            n = len(l); out = []
+            for k in range(n):
+                a, b = inv[o + k], inv[o + (k + 1) % n]; out.append(l[k])
+                if a != b and (min(a, b), max(a, b)) not in E: out.append(((l[k][0] + l[(k + 1) % n][0]) / 2, (l[k][1] + l[(k + 1) % n][1]) / 2)); miss = True
+            o += n; new.append(out)
+        if not miss: break
+        loops = new
+    P = Q; c = P[t].mean(1); k = inside(outline, c)
     for h in holes: k &= ~inside(h, c)
     t = t[k]; a, b, c = P[t[:, 0]], P[t[:, 1]], P[t[:, 2]]; ar = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]); t = np.where((ar < 0)[:, None], t[:, ::-1], t); return P, t[np.abs(ar) > 1e-9]
+
+
+def dense(P, most=0.35):
+    """Closed polygon with long edges divided (windows in curved sides follow the bend)."""
+    P = np.asarray(P, float); out = []
+    for a, b in zip(P, np.roll(P, -1, 0)): n = max(1, int(math.ceil(np.linalg.norm(b - a) / most - 1e-6))); out += [a + (b - a) * k / n for k in range(n)]
+    return np.array(out)
 
 
 # ---------------------------------------------------------------------------------------------------- solids
@@ -262,12 +280,17 @@ class Shell:
         if grid: Q, t = tri2d(P, [], np.linspace(lo[0], hi[0], grid[0] + 1)[1:-1], np.linspace(lo[1], hi[1], grid[1] + 1)[1:-1], 0.3)
         else: Q, t = P, [list(range(len(P)))]
         sid = s.b._sid()
-        for q in t: s.b.face([s.pt(f, *Q[i], -depth) for i in q], mat, [tuple((Q[i] - lo) / (hi - lo)) for i in q], rnd, f in 'lb', sid if grid else 0)
+        uv = (Q - lo) / (hi - lo); uv[:, 0] = 1 - uv[:, 0] if f in 'lb' else uv[:, 0]
+        for q in t: s.b.face([s.pt(f, *Q[i], -depth) for i in q], mat, [tuple(uv[i]) for i in q], rnd, f in 'lb', sid if grid else 0)
 
     def window(s, f, P, mat, seal, depth=0.028, lip=0.014, up=0.008, grid=None, rnd=0.5, chrome=None):
         """Pane, rubber seal and (chrome) frame in one go."""
         if chrome: s.ring(f, P, [(lip + 0.016, 0.0), (lip + 0.010, up + 0.003), (lip - 0.002, up)], chrome)
         s.ring(f, P, [(lip, up if chrome else 0.001), (0.0, up * 0.7), (-0.004, -depth)], seal); s.pane(f, offset(P, -0.003), depth, mat, rnd, grid)
+
+    def ridge(s, deg=50):
+        """Riding line over the roof at y = 0 (from left to right, exactly on mesh edges): the roof and the rounded edges down to `deg` degrees."""
+        (x0, x1), (z0, z1) = s.x, s.z; a = [t for t in np.linspace(0, math.pi / 2, s.m + 1) if math.degrees(math.pi / 2 - t) <= deg]; L = [s.warp(x0 + s.rx - s.rx * math.cos(t), 0.0, z1 - s.rz + s.rz * math.sin(t)) for t in a]; Rr = [s.warp(x1 - s.rx + s.rx * math.cos(t), 0.0, z1 - s.rz + s.rz * math.sin(t)) for t in a[::-1]]; mid = [s.warp(x, 0.0, z1) for x in s.xs[1:-1]]; assert abs(s.ys).min() < 1e-9, 'the roof needs a row of points at y = 0'; return [[round(float(p[0]), 4), round(float(p[2]), 4)] for p in L + mid + Rr]
 
     def around(s, z, out=0.0, ya=None, end='l', m=4, off=0.0):
         """Path at height z around one end of the vehicle, from the street side to the far side (bumpers)."""
@@ -289,10 +312,11 @@ def _lines(uv, lines, w=0.0035):
     return step(d, w * 1.5, w * 0.6), d
 
 
-def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0042, extra=None):
+def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5, rust=0.0, rough=0.20, seed=0, low=0.22, high=0.70, fade=0.25, gap=0.0042, extra=None, decals=()):
     """Lacquered sheet metal with panel gaps, dust that rises from the street, faded roof and rust at the edges. second: (colour, function (q,
-    a, c, face) → 0..1, tint) for two-tone paint and stripes; extra: function (q, a, c, face) → list of (mask, colour, relief)."""
-    base = C(color)
+    a, c, face) → 0..1, tint) for two-tone paint and stripes; extra: function (q, a, c, face) → list of (mask, colour, relief); decals: (face,
+    x0, x1, z0, z1, PIL picture) painted on the metal."""
+    base = C(color); pics = [(Shell.ID[d[0]] // 100, *d[1:5], art(d[5])) for d in decals]
 
     def f(q):
         s = seed * 41 + 9; fid = np.round(q.uv[:, 0] / 100).astype(int); a, v = q.uv[:, 0] - fid * 100, q.uv[:, 1]; big = q.fbm(1.1, 4, 0.6, s); mid = q.fbm(5, 4, 0.62, s + 1); fine = q.fbm(60, 3, 0.6, s + 2); c = np.broadcast_to(base, (q.n, 3)).astype(np.float32); pm = np.full(q.n, tint, np.float32); h = np.zeros(q.n, np.float32)
@@ -301,6 +325,9 @@ def carpaint(name, color='#efeae0', tint=1.0, second=None, lines=None, dust=0.5,
         c = sc(c, 0.97 + 0.06 * big); topf = step(q.NG[:, 2], 0.55, 0.95); c = mix(c, sat(c, 0.90, 1.05), fade * topf); ro = np.full(q.n, rough, np.float32) + 0.10 * topf * fade + 0.05 * (mid - .5)
         if extra:
             for k, col, rel in extra(q, a, v, fid): c = mix(c, C(col), k); pm = pm * (1 - k); h = h + rel * k
+        for fc, x0, x1, z0, z1, im in pics:
+            k = np.nonzero((fid == fc) & (a > x0) & (a < x1) & (v > z0) & (v < z1))[0]
+            if len(k): uu = (a[k] - x0) / (x1 - x0); t = sample(im, 1 - uu if fc in (2, 4) else uu, (v[k] - z0) / (z1 - z0), False, im.shape[1] / (x1 - x0) * 0.007); w = np.zeros(q.n, np.float32); w[k] = t[:, 3] * step(mid[k] * 0.7 + fine[k] * 0.3, 0.80, 0.66); pc = c.copy(); pc[k] = t[:, :3]; c = mix(c, pc, w); pm = pm * (1 - w)
         g, d = _lines(q.uv, lines, gap); near = step(d, 0.030, 0.004); c = sc(c, 1 - 0.22 * near); c = mix(c, C('#15161a'), g * 0.94); pm = pm * (1 - g); h = h - 0.004 * g; ro = ro + 0.5 * g
         if rust:
             t = q.fbm(7, 6, 0.66, s + 3) + q.edge * 0.10 + near * 0.05 + step(q.z, 0.75, 0.25) * 0.10 + q.ao * 0.05; t0 = 0.94 - 0.26 * rust; k = step(t, t0, t0 + 0.035); halo = step(t, t0 - 0.07, t0) * 0.7; rc = mix(C('#4e2715'), C('#9c5428'), step(fine, 0.35, 0.65)); c = mix(c, c * C('#c08a5c'), halo); c = mix(c, rc, k); pm = pm * (1 - k); ro = np.maximum(ro, k * 0.9); h = h + 0.0006 * k * fine
@@ -359,7 +386,7 @@ def lens(name, color='#dfe6ea', ribs=14, glow=0.0, dark=0.45):
     base = C(color)
 
     def f(q):
-        r = 0.5 + 0.5 * np.cos(q.P[:, 1] * 2 * math.pi * 40) if ribs else np.ones(q.n); k = step(q.fbm(6, 3, 0.6, 3), 0.3, 0.7); c = sc(np.broadcast_to(base, (q.n, 3)), (dark + (1 - dark) * r * (0.6 + 0.4 * k)) * (0.75 + 0.5 * np.clip(q.N[:, 2] + 0.3, 0, 1))); return dict(c=c, h=0.0012 * r, paint=0.0, rough=0.10, emit=np.broadcast_to(base * glow, (q.n, 3)) if glow else None)
+        r = 0.72 + 0.28 * np.cos(q.P[:, 1] * 2 * math.pi * 38) if ribs else np.ones(q.n); k = step(q.fbm(6, 3, 0.6, 3), 0.3, 0.7); c = sc(np.broadcast_to(base, (q.n, 3)), (dark + (1 - dark) * r * (0.6 + 0.4 * k)) * (0.75 + 0.5 * np.clip(q.N[:, 2] + 0.3, 0, 1))); return dict(c=c, h=0.0012 * r, paint=0.0, rough=0.10, emit=np.broadcast_to(base * glow, (q.n, 3)) if glow else None)
     return Mat(name, f, avg=base * 0.7, rough=0.1, spec=1.0, coat=1.0)
 
 
@@ -422,7 +449,7 @@ def crust(name='simit'):
     return Mat(name, f, avg='#a8692c', rough=0.5, spec=0.4)
 
 
-def cabin(name, W, belt, roof, seats=(), wheel=None, far=(), tone='#23272b', seat='#5b4a3c', front=None, lit=0.0, tint='#cfe0dc', eye=(-3.6, -12.5, 3.1), ends=None, clothes=False):
+def cabin(name, W, belt, roof, seats=(), wheel=None, far=(), tone='#23272b', seat='#5b4a3c', front=None, lit=0.0, tint='#cfe0dc', eye=(-3.6, -12.5, 3.1), ends=None, head=True):
     """Vehicle glass with a real inside: the view ray goes on behind the pane and meets seat backs, the steering wheel, the far wall and, through
     the far windows, the street behind. W: half width, belt and roof: heights; seats: (x, y0, y1, z top, lean) backs; wheel: (x, y, z, radius);
     far: windows of the far side (x0, x1); ends: x of the two ends of the cabin; lit: light inside (tram at night)."""
@@ -435,8 +462,54 @@ def cabin(name, W, belt, roof, seats=(), wheel=None, far=(), tone='#23272b', sea
         wall = mix(side * 0.7, side * 1.6, step(Z, belt - 0.5, roof)); c = sc(wall, 0.8 + 0.4 * n); c = np.where((Z > roof - 0.06)[:, None], C('#7f7a70') * 0.5, c)
         if lk is not None: g = lk.env(d.astype(np.float32)); wl = lk.wall * (lk.mid * lk.power * 0.5 + lk.sun * 0.10); see = np.where((d[:, 2] > -0.16)[:, None], wl * 0.85 + g * 0.15, lk.street * (lk.sun * 0.10 + lk.mid * 0.4)) * C(tint); k = (hole | out); em = np.where(k[:, None], sc(see, 0.55 + 0.35 * n), em); c = np.where(k[:, None], c * 0.4, c)
         for i, (sx, y0, y1, zt, lean) in enumerate(sorted(seats, key=lambda s: -s[1])):          # from far to near: upright backs, seen as thick rounded boards
-            sy = (y0 + y1) / 2; ts = (sy - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); x, z = q.P[:, 0] + d[:, 0] * ts, q.P[:, 2] + d[:, 2] * ts; u = x - sx - lean * (z - belt); th = 0.075 + 0.035 * step(z, zt, belt - 0.2); k = (np.abs(u) < th) & (z < zt - 0.8 * np.maximum(0, np.abs(u) - th + 0.05) ** 1.0) & (z < zt) & (ts > 0); hr = (np.abs(u) < 0.05) & (z < zt + 0.17) & (z > zt + 0.03); lgt = 0.55 + 0.9 * step(u, th, -th) * 0.6 + 0.5 * step(z, belt, zt); sg = sc(np.broadcast_to(C(seat), (q.n, 3)), lgt * (0.55 + 0.45 * (sy < 0))); c = np.where((k | hr)[:, None], sg, c); em = np.where((k | hr)[:, None], 0, em)
+            sy = (y0 + y1) / 2; ts = (sy - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); x, z = q.P[:, 0] + d[:, 0] * ts, q.P[:, 2] + d[:, 2] * ts; u = x - sx - lean * (z - belt); th = 0.075 + 0.035 * step(z, zt, belt - 0.2); k = (np.abs(u) < th) & (z < zt - 0.8 * np.maximum(0, np.abs(u) - th + 0.05) ** 1.0) & (z < zt) & (ts > 0); hr = (np.abs(u) < 0.05) & (z < zt + 0.17) & (z > zt + 0.03) & head; lgt = 0.55 + 0.9 * step(u, th, -th) * 0.6 + 0.5 * step(z, belt, zt); sg = sc(np.broadcast_to(C(seat), (q.n, 3)), lgt * (0.55 + 0.45 * (sy < 0))); c = np.where((k | hr)[:, None], sg, c); em = np.where((k | hr)[:, None], 0, em)
         if wheel is not None: wx, wy, wz, wr = wheel; ts = (wy - q.P[:, 1]) / np.maximum(d[:, 1], 1e-3); x, z = q.P[:, 0] + d[:, 0] * ts - wx, q.P[:, 2] + d[:, 2] * ts - wz; rr = np.hypot((x - 0.45 * z) / 0.42, z); k = (np.abs(rr - wr) < 0.022); c = np.where(k[:, None], C('#17181a'), c); em = np.where(k[:, None], 0, em)
         if lit and night(): em = em * 0.3 + sc(np.broadcast_to(C('#ffcf8a') * lit, (q.n, 3)), (0.35 + 0.9 * step(Z, belt - 0.2, roof)) * (0.8 + 0.4 * n)) * (c / (c.max() + 1e-3) * 0.7 + 0.3)
         dirt_ = step(q.uv[:, 1], 0.16, 0.0) * 0.5 + step(q.fbm(3, 4, 0.6, 9), 0.5, 0.75) * 0.25; c = mix(c, C('#9b8f7c') * 0.6, dirt_ * 0.35); return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.05, emit=em)
     return Mat(name, f, avg='#3a4249', rough=0.05, spec=0.6, coat=1.0)
+
+
+def ring(x, y, z, w, h, p=2.4, n=12):
+    """Cross-section (y, z) of a loft at x: a super-ellipse, w half width, h half height; from the top down the street side."""
+    t = np.arange(n) * 2 * math.pi / n; s, c = np.sin(t), np.cos(t); q = 2 / p; return [(x, y - w * math.copysign(abs(a) ** q, a), z + h * math.copysign(abs(k) ** q, k)) for a, k in zip(s, c)]
+
+
+def loft(b, rings, mat, caps=(True, True), uv=None):
+    """Closed skin through rings that follow each other to the right (+x); caps: flat ends."""
+    skin(b, rings, mat, True, uv)
+    if caps[0]: b.face(rings[0], mat, [(p[1], p[2]) for p in rings[0]])
+    if caps[1]: b.face(rings[-1][::-1], mat, [(p[1], p[2]) for p in rings[-1][::-1]])
+
+
+def rush(name='rush', color='#c9a765', n=13, seed=0):
+    """Seat woven from rush: four triangles of strands (uv 0..1)."""
+    base = C(color)
+
+    def f(q):
+        a, d = np.abs(q.uv[:, 0] - .5), np.abs(q.uv[:, 1] - .5); w = np.maximum(a, d) * 2 * n; k = np.floor(w); fr = w - k; side = (a > d) * 2 + (np.where(a > d, q.uv[:, 0], q.uv[:, 1]) > .5); r = rand(k.astype(int), side, seed=seed); s = np.sin(math.pi * fr) ** 0.6; g = q.fbm((40, 40, 40), 3, 0.6, seed); c = sc(mix(base * 0.7, base * 1.15, r), (0.35 + 0.70 * s) * (0.75 + 0.5 * g)); c = sc(c, 1 - 0.35 * step(np.abs(a - d) * n, 0.35, 0.0)); return dict(c=sc(c, 1 - 0.5 * step(q.ao, 0.1, 0.8)), h=0.004 * s, paint=0.0, rough=0.8)
+    return Mat(name, f, avg=base * 0.7, rough=0.8, spec=0.25)
+
+
+def basket(b, x, y, z, r0, r1, h, mat, n=14, rim=0.012, oval=1.0, inner=None):
+    """Woven basket with an inside; uv in metres for wicker()."""
+    k = np.arange(n + 1) * 2 * math.pi / n; L = 2 * math.pi * (r0 + r1) / 2; sid = b._sid(); m = 3
+    pt = lambda i, r, zz: (x + r * math.cos(k[i]), y + r * oval * math.sin(k[i]), zz)
+    for i in range(n):
+        for j in range(m): a, c = j / m, (j + 1) / m; ra, rc = r0 + (r1 - r0) * a ** 0.8, r0 + (r1 - r0) * c ** 0.8; b.face((pt(i, ra, z + h * a), pt(i + 1, ra, z + h * a), pt(i + 1, rc, z + h * c), pt(i, rc, z + h * c)), mat, ((L * i / n, h * a), (L * (i + 1) / n, h * a), (L * (i + 1) / n, h * c), (L * i / n, h * c)), 0.5, False, sid)
+        b.face((pt(i + 1, r1 * .97, z + h), pt(i, r1 * .97, z + h), pt(i, r0 + (r1 - r0) * .5, z + h * .45), pt(i + 1, r0 + (r1 - r0) * .5, z + h * .45)), inner or mat, ((0, h), (L / n, h), (L / n, 0), (0, 0)), 0.5, False, sid + 1)
+    b.tube([pt(i, r1, z + h) for i in range(n)], rim, mat, 5, closed=True)
+
+
+def glyph(im, kind, box, color, width_=8):
+    """Simple drawings for signs and posters (PIL): 'bike', 'cat', 'tulip', 'ferry', 'tea', 'sun', 'mountain', 'fish', 'note'. box: x0, y0, x1, y1."""
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(im); x0, y0, x1, y1 = box; w, h = x1 - x0, y1 - y0; X = lambda u: x0 + u * w; Y = lambda v: y0 + v * h; lw = max(2, int(width_)); E = lambda cx, cy, r, **k: d.ellipse([X(cx) - r * w, Y(cy) - r * w, X(cx) + r * w, Y(cy) + r * w], **k); Lx = lambda *p, **k: d.line([(X(a), Y(c)) for a, c in p], fill=k.get('fill', color), width=k.get('width', lw), joint='curve'); G = lambda *p, **k: d.polygon([(X(a), Y(c)) for a, c in p], fill=k.get('fill', color))
+    if kind == 'bike': E(0.22, 0.72, 0.20, outline=color, width=lw); E(0.78, 0.72, 0.20, outline=color, width=lw); Lx((0.22, 0.72), (0.40, 0.42), (0.66, 0.40), (0.48, 0.72), (0.22, 0.72)); Lx((0.48, 0.72), (0.38, 0.34)); Lx((0.30, 0.33), (0.46, 0.33)); Lx((0.78, 0.72), (0.63, 0.28), (0.72, 0.24))
+    elif kind == 'cat': G((0.18, 1.0), (0.22, 0.62), (0.30, 0.50), (0.26, 0.12), (0.40, 0.24), (0.58, 0.24), (0.72, 0.12), (0.70, 0.46), (0.80, 0.70), (0.84, 1.0)); E(0.40, 0.36, 0.035, fill='#f6efdc'); E(0.58, 0.36, 0.035, fill='#f6efdc')
+    elif kind == 'tulip': G((0.28, 0.10), (0.42, 0.24), (0.50, 0.04), (0.58, 0.24), (0.72, 0.10), (0.76, 0.40), (0.62, 0.58), (0.38, 0.58), (0.24, 0.40)); Lx((0.5, 0.56), (0.5, 1.0)); G((0.5, 0.95), (0.80, 0.55), (0.68, 0.90)); G((0.5, 0.95), (0.20, 0.60), (0.34, 0.92))
+    elif kind == 'ferry': G((0.04, 0.60), (0.96, 0.60), (0.86, 0.80), (0.14, 0.80)); G((0.18, 0.44), (0.80, 0.44), (0.80, 0.57), (0.18, 0.57)); G((0.30, 0.30), (0.66, 0.30), (0.66, 0.41), (0.30, 0.41)); G((0.44, 0.08), (0.54, 0.08), (0.54, 0.28), (0.44, 0.28)); [Lx((0.02 + 0.24 * i, 0.90), (0.10 + 0.24 * i, 0.86), (0.18 + 0.24 * i, 0.90), (0.26 + 0.24 * i, 0.86)) for i in range(3)]
+    elif kind == 'tea': G((0.32, 0.10), (0.68, 0.10), (0.60, 0.42), (0.66, 0.74), (0.34, 0.74), (0.40, 0.42)); d.ellipse([X(0.14), Y(0.74), X(0.86), Y(0.92)], fill=color)
+    elif kind == 'sun': E(0.5, 0.5, 0.24, fill=color); [Lx((0.5 + 0.32 * math.cos(a), 0.5 + 0.32 * math.sin(a)), (0.5 + 0.46 * math.cos(a), 0.5 + 0.46 * math.sin(a))) for a in np.arange(12) * math.pi / 6]
+    elif kind == 'mountain': G((0.0, 0.95), (0.34, 0.20), (0.52, 0.56), (0.66, 0.34), (1.0, 0.95)); G((0.34, 0.20), (0.24, 0.42), (0.32, 0.38), (0.37, 0.45), (0.43, 0.38), fill='#f6efdc')
+    elif kind == 'fish': d.ellipse([X(0.08), Y(0.30), X(0.74), Y(0.72)], fill=color); G((0.68, 0.51), (0.96, 0.26), (0.96, 0.76)); E(0.22, 0.46, 0.03, fill='#f6efdc')
+    elif kind == 'note': E(0.28, 0.80, 0.13, fill=color); E(0.74, 0.70, 0.13, fill=color); Lx((0.40, 0.80), (0.40, 0.20), (0.86, 0.10), (0.86, 0.70))

@@ -147,8 +147,9 @@ def paint(g, field, m, seed, moss=0.6, lichen=0.5, soil=0.35, height=1.0, occ=No
     P, N = g.P, g.N; ao = ray_ao(P, N, occ or [(P, g.F, 1.0)], dist=dist or 0.7 * m, samples=48, bias=0.012 * m, up=0.35, ground=ground); cv = curvature(field, P, m) if field else np.zeros(len(P)); x = P / m
     v = base * (0.36 + 0.68 * np.clip(ao * 1.12, 0, 1)) * (1 + 0.9 * np.clip(cv, 0, 0.30) + 1.6 * np.clip(cv, -0.25, 0)) * (1 + 0.10 * fbm(x * 2.6, 3, seed + 20)); C = v[:, None] * unit(np.array(tone))[None] * math.sqrt(3)
     if soil: w = (soil * smooth(0.22 * height, 0.0, P[:, 2] + 0.05 * height * noise(x * 4, seed + 21)))[:, None]; C = C * (1 - w) + C * w * np.array([0.80, 0.60, 0.42])
-    if lichen: w = lichen * smooth(0.10, 0.45, fbm(x * 4.5, 3, seed + 22) + 0.25 * N[:, 2] - 0.05); C = C * (1 - w[:, None]) + C * w[:, None] * np.array([1.12, 1.13, 0.92])
-    if moss: w = moss * smooth(0.30, 0.80, N[:, 2] + 0.55 * fbm(x * 2.4, 3, seed + 23) - 0.6 * np.clip(cv, 0, 0.3) + 0.25 * np.clip(-N[:, 1], -1, 0)); w = w[:, None]; C = C * (1 - w) + (0.10 + 0.95 * np.clip(ao, 0, 1) ** 1.25)[:, None] * np.array(mossc) * 1.05 * w
+    _, q = np.unique(np.round(P, 4), axis=0, return_inverse=True); q = q.ravel(); a = np.zeros((q.max() + 1, 3)); np.add.at(a, q, N); up = 0.25 * N[:, 2] + 0.75 * unit(a)[q][:, 2]    # moss creeps over edges
+    if lichen: w = lichen * smooth(0.10, 0.45, fbm(x * 4.5, 3, seed + 22) + 0.25 * up - 0.05); C = C * (1 - w[:, None]) + C * w[:, None] * np.array([1.12, 1.13, 0.92])
+    if moss: w = moss * smooth(0.24, 0.74, up + 0.55 * fbm(x * 2.4, 3, seed + 23) - 0.6 * np.clip(cv, 0, 0.3) + 0.25 * np.clip(-N[:, 1], -1, 0)); w = w[:, None]; C = C * (1 - w) + (0.10 + 0.95 * np.clip(ao, 0, 1) ** 1.25)[:, None] * np.array(mossc) * 1.05 * w
     g.C[:, :3] = np.clip(C, 0, 1); g.C[:, 3] = 0; return ao
 
 

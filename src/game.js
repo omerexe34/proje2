@@ -36,7 +36,7 @@ export class Game {
   async load(id, { menu = false } = {}) {
     this.state = 'loading'; this.ui.loading(id, 0); const { def, track, biome } = await loadLevel(id); this._drop(); const w = this.world = new (biome.kind === 'city' ? CityWorld : World)(this.stage, track, biome); this.def = def; this.track = track;
     await w.load((p) => this.ui.loading(id, p * 0.85)); const s = biome.sun || w.look?.d.sun, L = { dir: w.sun, color: s.color, intensity: s.intensity ?? s.power ?? 3, ambient: biome.fog?.color || w.look?.d.sky.mid || '#b8c8d4', ambientGain: 0.85 };
-    this.hero = await Hero.create(w, { rider: this.save.d.look.rider }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.warm(w.scene); this._bench();
+    this.hero = await Hero.create(w, { rider: this.save.d.look.rider }); await this.dress(); this.fx = new FX(w, L); this.pick = new Pickups(w, track); this.newRun(menu); this.ui.loading(id, 1); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); this.stage.warm(w.scene); this._bench();
     if (menu) this.menu(); else this.start();
   }
   // Picks a quality level that this device can draw at 60 pictures per second, before the player sees anything stutter

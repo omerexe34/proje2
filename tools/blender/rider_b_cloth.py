@@ -402,6 +402,33 @@ def tuck(under, over, deep=.013):
     under.X3 = X - N * (deep * s)[:, None]; return under
 
 
+def follow(over: Garment, under: Garment, sk, poses, sim, step=.2, log=True):
+    """Skin weights for the part of `over` that lies on `under`: per vertex the mix of its own weights, the pelvis, the lower spine and the
+    weights of the garment right below it that keeps the gap between the two closest to the draped one in all `poses`.
+    Both must be finished. → over, with new weights and rest shape."""
+    H = sk.J['hips'][2]; nb = over.W.shape[1]; n = len(over.pat); z = over.pat[:, 2] - H; arm = over.W[:, [BI[b + s] for b in ('upperArm', 'foreArm') for s in 'RL']].sum(1); sel = np.nonzero((z < WAIST + .05) & (arm < .02))[0]
+    A = lap_matrix(over.F1, n); own = np.zeros(n); own[sel] = 1; P1 = over.P1[sel]; one = lambda b: np.eye(nb)[BI[b]][None]
+    # weights of the lower garment under every vertex, smoothed so that neighbours never follow different legs
+    tr, ba = nv.BVH(under.P1, under.F1).closest(over.P1, .3)[:2]; low = (under.W[nv.tris_of(under.F1)[tr]] * ba[..., None]).sum(1)
+    for _ in range(10): low = .4 * low + .6 * (A @ low)
+    S = [over.W[sel], np.repeat(one('hips'), len(sel), 0), np.repeat(one('spine1'), len(sel), 0), low[sel]]; m = int(round(1 / step)); K = np.array([(m - a - b - c, a, b, c) for a in range(m + 1) for b in range(int(.6 * m) + 1) for c in range(m + 1) if a + b + c <= m]) / m
+    mix = lambda k: sum(np.reshape(q, (-1, 1)) * s for q, s in zip(k, S)); C = [(w, lbs_inverse(P1, w, sim)[0]) for w in (mix(k) for k in K)]; g0 = np.clip(nv.BVH(under.P1, under.F1).closest(P1, .2)[4], .004, .060); cost = np.zeros((len(K), len(sel))); before = []
+    for M in poses:
+        t = nv.BVH(lbs(under.rest, under.W, M), under.F1)
+        for k, (w, r) in enumerate(C):
+            sd = t.closest(lbs(r, w, M), .2)[4]; cost[k] += np.minimum((sd - g0) ** 2, .05 ** 2) + 5 * np.maximum(.0025 - sd, 0) ** 2
+            if k == 0: before.append(sd)
+    full = np.zeros((n, len(K))); full[sel] = cost.T
+    for _ in range(5): full = .5 * full + .5 * (A @ full)
+    q = np.zeros((n, 4)); q[:, 0] = 1; q[sel] = K[full[sel].argmin(1)]; fade = (1 - sstep(WAIST - .02, WAIST + .05, z)) * own; base = np.eye(4)[0]
+    for _ in range(8): q = np.where(own[:, None] > 0, .4 * q + .6 * (A @ q), base)
+    q = base + fade[:, None] * (q - base); out = copy.copy(over); out.W = over.W.copy(); out.W[sel] = top4(mix(q[sel].T))
+    out.rest, B = lbs_inverse(out.P1, out.W, sim); N = np.linalg.solve(B[:, :3, :3], out.N1[..., None])[..., 0]; out.N = N / np.linalg.norm(N, axis=1, keepdims=True)
+    if log:
+        after = [nv.BVH(lbs(under.rest, under.W, M), under.F1).closest(lbs(out.rest, out.W, M)[sel], .2)[4] for M in poses]; i = z[sel] < .02; f = lambda L: ' / '.join(f'{x * 1000:.0f}' for x in np.percentile(np.array(L)[:, i], (0, 2, 5, 50, 95, 100))); print(f'  hem gap over {len(poses)} poses, mm (min / 2 % / 5 % / median / 95 % / max): {f(before)}  →  {f(after)};  mean mix own/hips/spine/below {np.round(q[sel][i].mean(0), 2)}', flush=True)
+    return out
+
+
 def simulate(kind, st, body, col, sim, via=None, fabric=None, frames=(60, 26, 0), sub=20, under=None, log=True):
     """Cage → draped garment, simulated on L2 (15 000 points) and, if frames[2] > 0, refined on L3. under: a garment worn below; where the two overlap they share their skin weights, so that neither pushes through the other in any pose.
     via: a more extreme pose on the way; the creases it makes partly stay in the cloth."""

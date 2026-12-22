@@ -22,11 +22,14 @@ def write_wav(path, x, sr=SR):
 
 
 def encode(x, path):
-    """Loop buffer -> MP3 with lead-in and lead-out."""
+    """Loop buffer -> MP3 with lead-in and lead-out, always under MAX_KB: the encoder may overshoot its average, then it tries again with less."""
     kbps = int(min(KBPS, MAX_KB * 8 / (x.shape[1] / SR + PRE + POST))); p, q = smp(PRE), smp(POST); y = np.concatenate([x[:, -p:], x, x[:, :q]], -1).astype(np.float32)
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-threads', '1', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-af', f'aresample={RATE}:filter_size=64:cutoff=0.95', '-ar', str(RATE),
-                    '-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-abr', '1', '-joint_stereo', '1', '-compression_level', '0', '-cutoff', '15200', '-map_metadata', '-1', '-id3v2_version', '0', '-fflags', '+bitexact', '-flags:a', '+bitexact', path],
-                   input=y.T.tobytes(), check=True)
+    while True:
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-threads', '1', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-af', f'aresample={RATE}:filter_size=64:cutoff=0.95', '-ar', str(RATE),
+                        '-c:a', 'libmp3lame', '-b:a', f'{kbps}k', '-abr', '1', '-joint_stereo', '1', '-compression_level', '0', '-cutoff', '15200', '-map_metadata', '-1', '-id3v2_version', '0', '-fflags', '+bitexact', '-flags:a', '+bitexact', path],
+                       input=y.T.tobytes(), check=True)
+        if os.path.getsize(path) <= MAX_KB * 1000: return
+        kbps -= 1
 
 
 def decode(path, sr=SR):

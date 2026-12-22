@@ -47,7 +47,7 @@ def kaan():
 
 
 class Pipeline:
-    SRC = dict(glove=['rig', 'hands', 'mesh', 'bake'], body=['rig', 'body'], top=['rig', 'body', 'cloth', 'mesh', 'native'], bottom=['rig', 'body', 'cloth', 'mesh', 'native'])
+    SRC = dict(glove=['rig', 'hands', 'mesh', 'bake'], body=['rig', 'body'], top=['rig', 'body', 'cloth', 'mesh', 'native'], bottom=['rig', 'body', 'cloth', 'mesh', 'native'], fit=['rig', 'body', 'cloth', 'mesh', 'native'])
 
     def __init__(self, r: Rider, force=()):
         self.r, self.force, self.mem = r, set(force), {}; self.sk = Skeleton(r.build)
@@ -101,8 +101,9 @@ class Pipeline:
 
     def clothes(self):
         if 'clothes' not in self.mem:
-            from rider_b_cloth import tuck
-            top, bottom = self.garment('top'), self.garment('bottom'); tuck(bottom, top); self.mem['clothes'] = [g.finish(self.sim) for g in (top, bottom)]
+            from rider_b_cloth import tuck, follow
+            top, bottom = self.garment('top'), self.garment('bottom'); tuck(bottom, top); top.finish(self.sim); bottom.finish(self.sim)
+            self.mem['clothes'] = [self.cached('fit', lambda: follow(top, bottom, self.sk, [M for k, M in self.poses.items()], self.sim), self.r.top, self.r.bottom), bottom]
         return self.mem['clothes']
 
     def occlusion(self):

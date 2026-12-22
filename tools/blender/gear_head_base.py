@@ -231,7 +231,7 @@ class Helm:
     def retention(self, y=-40, dial=-58, x=-34):
         """Cradle of the fit system: band around the back of the head and the dial below the shell."""
         z = lambda x, y: math.sqrt(max(0.0, 1 - ((x + 10) / 100) ** 2 - ((y + 10) / 117.5) ** 2)) * 77.5 + 5
-        hug_strap(self.mi, F_head, [(x, y + 7, z(x, y + 7)), (x - 34, y + 1, z(x - 34, y + 1)), (-98, y - 8, 34), (-104, dial + 6, 0)], 4.0, 15, 2.2, 8, mid_end=True, strip='grain')
+        hug_strap(self.mi, F_head, [(x - 36, 2, z(x - 36, 2)), (x - 50, -22, z(x - 50, -22)), (-98, y - 8, 34), (-104, dial + 6, 0)], 4.0, 15, 2.2, 8, mid_end=True, strip='grain')
         p, n = hug(F_head, [(-104, dial, 0)], 5.0); prism(self.mc2, p[0] + n[0] * 1.0, (0, 0, 1), np.cross(n[0], (0, 0, 1)), round_poly([(-22, -13), (22, -13), (26, 6), (16, 20), (-16, 20), (-26, 6)], 7), 3.0, 0.8); knurled(self.mc2, p[0] + n[0] * 2.4, n[0], 13.0, 7.5, 12)
 
     def chin_strap(self, pts, w, ring_at=None, t=1.8, n=6, buckle=None):
@@ -248,10 +248,10 @@ class Helm:
                 s = (ring_at + g) * L[-1]; q, d = c(s), unit(c(s, 1)); w1 = unit(X - d * (d @ X)); nn = np.cross(w1, d); nn *= np.sign(nn @ [0, -1, 0.6]); dring(self.mc2, q + nn * (2.2 + k), w1, unit(d * math.cos(tilt) + nn * math.sin(tilt)), w + 7, 15, 1.7, 4)
 
     # ---- finish
-    def ao_chart(self, surf, px, lo, hi, step, occ, rays=56, dist=80.0, box=None, inv=None):
+    def ao_chart(self, surf, px, lo, hi, step, occ, rays=56, dist=80.0, box=None, inv=None, lift=0.8):
         """Ambient occlusion of a chart, sampled on the surface itself: px maps domain -> atlas pixels (axis-aligned), stored in self.ao."""
         gx, gy = np.arange(lo[0], hi[0] + step, step), np.arange(lo[1], hi[1] + step, step); G = np.stack(np.meshgrid(gx, gy, indexing='ij'), -1).reshape(-1, 2); keep = inv(G) if inv else np.ones(len(G), bool)
-        val = np.full(len(G), np.nan); val[keep] = point_ao(surf.P(G[keep]), surf.N(G[keep]), occ, rays, dist); V = val.reshape(len(gx), len(gy)); from scipy import ndimage as nd
+        val = np.full(len(G), np.nan); val[keep] = point_ao(surf.P(G[keep]), surf.N(G[keep]), occ, rays, dist, lift); V = val.reshape(len(gx), len(gy)); from scipy import ndimage as nd
         idx = nd.distance_transform_edt(np.isnan(V), return_distances=False, return_indices=True); V = V[tuple(idx)]; V = nd.gaussian_filter(V, 0.6)
         n = self.ao.shape[0]; yy, xx = np.mgrid[0:n, 0:n]; p0, p1 = px(np.array([[0., 0]]))[0], px(np.array([[1., 0], [0, 1.]])) ; A = np.stack([p1[0] - p0, p1[1] - p0], 1); q = (np.stack([xx.ravel() + .5, yy.ravel() + .5], 1) - p0) @ np.linalg.inv(A).T
         i = (q - [gx[0], gy[0]]) / step; m = np.all((i > -1.5) & (i < [len(gx) + .5, len(gy) + .5]), axis=1)
@@ -266,7 +266,7 @@ class Helm:
             from scipy import ndimage as nd
             dom = Domain(self.poly, []); thetas = lambda G: dom(G) & (np.hypot(G[:, 0], G[:, 1]) <= 90.0)
             gx, gy, V = self.ao_chart(self.R, self.tq, (-91, -66), (91, 91), 1.5, [O], inv=thetas, dist=dist)
-            for surf, px, lo, hi, step in self.charts: self.ao_chart(surf, px, lo, hi, step, [O], dist=dist, box=(lo, hi))
+            for surf, px, lo, hi, step in self.charts: self.ao_chart(surf, px, lo, hi, step, [O], dist=dist, box=(lo, hi), lift=2.4)
             for tag, out, ori, u, v, r, mid in self.patches:       # lettering islands take over the occlusion of their place
                 w = int(60 * r[2]); yy, xx = np.mgrid[max(0, int(r[1]) - w):min(1024, int(r[1]) + w), max(0, int(r[0]) - w):min(1024, int(r[0]) + w)]; k = self.patch_box.get(tag)
                 if k: s = (xx >= k[0]) & (xx < k[2]) & (yy >= k[1]) & (yy < k[3]); xx, yy = xx[s], yy[s]

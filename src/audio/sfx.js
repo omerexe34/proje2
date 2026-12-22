@@ -143,13 +143,16 @@ const trickBig = (sr, r) => { const L = buf(sr, 2.0), R = buf(sr, 2.0), sub = bu
   [12, 14, 19, 24, 26, 31].forEach((s, i) => bell(L, R, sr, s + (i > 3 ? 0 : 12), 0.10 + i * 0.055, 0.34, 0.7, 1.1, Math.sin(i * 2.1) * 0.7));
   for (const o of [L, R]) { burst(o, sr, r, { at: 0.03, dur: 0.9, type: 'hp', f: 4200, gain: 0.30, a: 0.002, t60: 0.8 }); burst(o, sr, r, { at: 0, dur: 0.14, f: 1400, q: 0.6, gain: 0.35, t60: 0.1 }); }
   return tailOff(wet(L, R, sr, 0.42, { t60: 1.5, damp: 6000, size: 1.2 }), sr, 0.3); };
-const flow = (sr, r) => { const L = buf(sr, 2.9), R = buf(sr, 2.9), t0 = 0.42, sub = buf(sr, 1.4);
-  for (const o of [L, R]) burst(o, sr, r, { dur: 0.5, f: curve([[0, 350], [0.42, 6500], [0.5, 7000]]), q: 1.0, gain: 0.8, env: curve([[0, 0], [0.3, 0.35], [0.42, 1], [0.5, 0]]) });
-  osc(L, sr, 'saw', curve([[0, note(-12)], [0.42, note(12)]]), curve([[0, 0], [0.4, 0.10], [0.44, 0]]), 0, 0.45); osc(R, sr, 'saw', curve([[0, note(-11.9)], [0.42, note(12.1)]]), curve([[0, 0], [0.4, 0.10], [0.44, 0]]), 0, 0.45);
-  thump(sub, sr, t0, 170, 73.4, 0.9, 1.0, 0.04); drive(sub, 1.5); add(L, sub, 0, 0.6); add(R, sub, 0, 0.6);
-  const gate = (t) => { const p = (t * 9.0) % 1; return 0.55 + 0.45 * Math.min(1, Math.min(p * 12, (1 - p) * 2.2)); };                       // pulsing chord: the world glows
-  saws(L, R, sr, [-12, 0, 7, 12, 14, 19], t0, 2.2, 1.0, { r, voices: 5, det: 0.16, q: 1.4, cut: (t) => 900 + 5200 * Math.exp(-1.7 * t) * (0.75 + 0.25 * Math.sin(TAU * 2.25 * t)), amp: (t) => Math.min(1, t / 0.006) * Math.exp(-1.35 * t) * gate(t) * clamp((2.2 - t) / 0.5, 0, 1) });
-  [24, 31, 26, 36, 31, 38, 36, 43].forEach((s, i) => bell(L, R, sr, s, t0 + 0.02 + i * 0.111, 0.36 * (1 - i * 0.07), 0.6, 1.2, i & 1 ? 0.6 : -0.6)); for (const o of [L, R]) burst(o, sr, r, { at: t0, dur: 1.3, type: 'hp', f: 5200, gain: 0.26, a: 0.002, t60: 1.2 });
+// The rush: air sucked in for RISE seconds, played faster or slower by the engine so that the chord strikes on the beat …
+export const RISE = 0.42;
+const flowUp = (sr, r) => { const [L, R] = duo(sr, 0.52); for (const o of [L, R]) { const k = r.range(0.95, 1.05);
+  burst(o, sr, r, { dur: 0.5, f: curve([[0, 350 * k], [RISE, 6200 * k], [0.5, 6800]]), q: 1.1, gain: 0.8, env: curve([[0, 0], [0.06, 0.16], [0.3, 0.42], [RISE, 1], [0.5, 0]]) }); burst(o, sr, r, { dur: 0.5, f: curve([[0, 160 * k], [RISE, 1300 * k], [0.5, 1400]]), q: 2.2, gain: 0.7, env: (t) => clamp(t / RISE, 0, 1) * clamp((0.5 - t) / 0.08, 0, 1) * (0.7 + 0.3 * Math.sin(TAU * (9 * t + 22 * t * t))) }); } return tailOff([L, R], sr, 0.03); };
+// … and the world glows: a pulsing chord over a deep drum
+const flow = (sr, r) => { const [L, R] = duo(sr, 2.5), sub = buf(sr, 1.4);
+  thump(sub, sr, 0, 170, 73.4, 0.9, 1.0, 0.04); drive(sub, 1.5); add(L, sub, 0, 0.6); add(R, sub, 0, 0.6); for (const o of [L, R]) burst(o, sr, r, { dur: 0.09, f: 1500, q: 0.5, gain: 0.9, t60: 0.06 });
+  const gate = (t) => { const p = (t * 9.0) % 1; return 0.55 + 0.45 * Math.min(1, Math.min(p * 12, (1 - p) * 2.2)); };
+  saws(L, R, sr, [-12, 0, 7, 12, 14, 19], 0, 2.2, 1.0, { r, voices: 5, det: 0.16, q: 1.4, cut: (t) => 900 + 5200 * Math.exp(-1.7 * t) * (0.75 + 0.25 * Math.sin(TAU * 2.25 * t)), amp: (t) => Math.min(1, t / 0.006) * Math.exp(-1.35 * t) * gate(t) * clamp((2.2 - t) / 0.5, 0, 1) });
+  [24, 31, 26, 36, 31, 38, 36, 43].forEach((s, i) => bell(L, R, sr, s, 0.02 + i * 0.111, 0.36 * (1 - i * 0.07), 0.6, 1.2, i & 1 ? 0.6 : -0.6)); for (const o of [L, R]) burst(o, sr, r, { at: 0, dur: 1.3, type: 'hp', f: 5200, gain: 0.26, a: 0.002, t60: 1.2 });
   return tailOff(wet(L, R, sr, 0.42, { t60: 1.8, damp: 6500, size: 1.3 }), sr, 0.4); };
 const finish = (sr, r) => { const L = buf(sr, 3.8), R = buf(sr, 3.8), low = buf(sr, 3.0), T = 0.145;
   const br = (s, at, dur, g) => saws(L, R, sr, s, at, dur, g, { r, voices: 5, det: 0.10, q: 0.9, cut: (t) => 600 + 4600 * Math.min(1, t / 0.035) * Math.exp(-(dur > 0.5 ? 1.2 : 3) * t), amp: (t) => Math.min(1, t / 0.012) * clamp((dur - t) / (dur > 0.5 ? 0.9 : 0.05), 0, 1) * (0.62 + 0.38 * Math.exp(-7 * t)) });
@@ -228,15 +231,16 @@ export const SFX = {
   crash: { fn: crash, n: 3, lv: -9.5, max: 2, rev: -14, duck: [-8, 0.5, 1.2] }, bail: { fn: bail, n: 5, lv: -14.5, max: 4, rev: -18 }, chain: { fn: chain, n: 3, lv: -21, max: 2, rev: -22 }, spray: { fn: spray, n: 3, lv: -20, max: 3, rev: -22 }, whoosh: { fn: whoosh, n: 3, lv: -20, max: 3, rev: -18 },
   onWood: { fn: onWood, n: 3, lv: -15.5, max: 2, rev: -16 }, onRock: { fn: onRock, n: 3, lv: -18, max: 2, rev: -16 }, onSnow: { fn: onSnow, n: 2, lv: -16, max: 2, rev: -22 }, onMetal: { fn: onMetal, n: 3, lv: -16, max: 2, rev: -14 },
   slowIn: { fn: slowIn, n: 2, lv: -23, max: 1, rev: -14, vary: 0.4 }, slowOut: { fn: slowOut, n: 2, lv: -24, max: 1, rev: -18, vary: 0.4 },
+  flowUp: { fn: flowUp, n: 1, lv: -17, max: 1, rev: -16, vary: 0 },
   gear: { fn: gear, n: 1, lv: -19, max: 5, key: true, rev: -18, vary: 0 }, trick: { fn: trick, n: 1, lv: -18.5, max: 3, key: true, rev: -16, vary: 0 }, combo: { fn: combo, n: 1, lv: -18, max: 2, key: true, rev: -16, vary: 0 }, trickBig: { fn: trickBig, n: 1, lv: -13, max: 2, key: true, rev: -14, duck: [-3.5, 0.25, 0.9], vary: 0 },
-  flow: { fn: flow, n: 1, lv: -13, max: 1, key: true, rev: -14, duck: [-4, 0.7, 1.2], vary: 0 }, checkpoint: { fn: checkpoint, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-2.5, 0.4, 0.8], vary: 0 }, finish: { fn: finish, n: 1, lv: -12, max: 1, key: true, rev: -12, duck: [-9, 2.4, 1.5], vary: 0 }, medal: { fn: medal, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-4, 1.0, 1.2], vary: 0 },
+  flow: { fn: flow, n: 1, lv: -13, max: 1, key: true, rev: -14, duck: [-3, 0.35, 0.7], vary: 0 }, checkpoint: { fn: checkpoint, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-2.5, 0.4, 0.8], vary: 0 }, finish: { fn: finish, n: 1, lv: -12, max: 1, key: true, rev: -12, duck: [-9, 2.4, 1.5], vary: 0 }, medal: { fn: medal, n: 1, lv: -15.5, max: 1, key: true, rev: -14, duck: [-4, 1.0, 1.2], vary: 0 },
   count: { fn: count, n: 1, lv: -18, max: 2, key: true, rev: -18, vary: 0 }, go: { fn: go, n: 1, lv: -15.5, max: 1, key: true, rev: -14, vary: 0 },
   ui: { fn: ui, n: 1, lv: -24, max: 3, key: true, vary: 0.15 }, uiBack: { fn: uiBack, n: 1, lv: -24, max: 2, key: true, vary: 0 }, uiDeny: { fn: uiDeny, n: 1, lv: -22, max: 1, vary: 0 }, uiBuy: { fn: uiBuy, n: 1, lv: -18, max: 1, key: true, vary: 0 },
   cheer: { fn: cheer, n: 3, lv: -18, max: 2, rev: -16 }, cowbell: { fn: cowbell, n: 2, lv: -20, max: 2, rev: -16 }, airhorn: { fn: airhorn, n: 1, lv: -18, max: 1, rev: -14 }, pot: { fn: pot, n: 3, lv: -14, max: 3, rev: -16 }, crate: { fn: crate, n: 3, lv: -13.5, max: 3, rev: -16 },
   bird: { fn: bird, n: 2, lv: -22, max: 2, rev: -18 }, balloon: { fn: balloon, n: 1, lv: -18, max: 2, rev: -14 }, ferry: { fn: ferry, n: 1, lv: -17, max: 1, rev: -12 }, meow: { fn: meow, n: 3, lv: -20, max: 2, rev: -18 }, simit: { fn: simit, n: 2, lv: -21, max: 1, rev: -16 },
   firework: { fn: firework, n: 2, lv: -15, max: 3, rev: -12 }, snowPoof: { fn: snowPoof, n: 2, lv: -14.5, max: 3, rev: -20 }, splash: { fn: splash, n: 3, lv: -16, max: 3, rev: -18 },
 };
-export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut'];      // building blocks that the engine adds by itself
+export const HIDDEN = ['landSoft', 'onWood', 'onRock', 'onSnow', 'onMetal', 'slowIn', 'slowOut', 'flowUp'];      // building blocks that the engine adds by itself
 export const GROUND = { wood: 'onWood', rock: 'onRock', cobble: 'onRock', tile: 'onRock', ice: 'onRock', snow: 'onSnow', metal: 'onMetal' };
 
 // Loudness of the loudest 60 ms, K-weighted: how loud a short sound feels

@@ -89,7 +89,7 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     ql = at.t < len(T); q = np.zeros(len(at.t), int); q[ql] = qi[at.t[ql]]; cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); st = np.zeros((len(at.t), 2)); st[ql] = np.einsum('nk,nkj->nj', at.b[ql], cs[ci[at.t[ql]]])
     P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); leg, r, c = rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1)
     part = m.part[q].astype(object); part[~ql] = 'lip'; ctx = Ctx(b, at, P0, part.astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); L, h, rough = design(ctx); log(which, 'design')
-    lp = ~ql; nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Nf, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); nh = at.bump(nh, h)
+    lp = ~ql; nh = at.N.copy(); nh[ql] = BK.unit(f.sample(Nf, q[ql], st[ql, 0], st[ql, 1])); h = np.where(lp, 0, h); nh = at.bump(BK.unit(at.N + R_.relief * (nh - at.N)), h)
     # occlusion from the simulated surfaces, per fine vertex
     O = [fine_rest(k)[2:3] + (get(k).f.Q,) for k in (('trousers', 'top') if which == 'trousers' else ('top',))]; vs, ts, off = [], [], 0          # the trousers' folds may reach through the top, so they do not shade it
     for x_, q_ in O: vs.append(x_); ts.append(tri(q_) + off); off += len(x_)
@@ -145,7 +145,7 @@ def bake_trousers():
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
     def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return K.race_pants(c)
     def cover(X, W, b, J):
-        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, log=log)
+        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: .032 - .020 * step(.015, .080, P[:, 0]), log=log)
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover)
 
 
@@ -193,8 +193,8 @@ def head_place(J, F): c = empties(R_, J, F)['headCenter'][1]; return lambda q: {
 def helmet(size=1024):
     from rider_a_helmet import FullFace; from rider_a_gear import Gear, Piece; import rider_a_kit as K
     J, E, F, b = base(); H = FullFace(); skull = mesh(lambda P: np.minimum(ellipsoid(P, (-.010, 0, -.010), (.096, .074, .112)), capsule(P, (-.012, 0, -.06), (-.05, 0, -.22), .052)), V(-.13, -.10, -.24), V(.12, .10, .13), .008)
-    pk = H.peak_mesh(); G = Gear([Piece('shell', H.shell, H.BOX, .0017, 6000, sym=True, reach=.0026, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1], reach=.0012, dirs=[(0, 0, 1), (0, 0, -1)], small=.06), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1),
-              Piece('liner', H.liner, H.BOX, .0034, 900, tone=.10, dens=.42, reach=.003, dirs=6, always=lambda P: (H.holes(P) < .009) & (H.volume(P) > -.012)), Piece('grille', H.grille, H.GBOX, .0011, 420, keep=1, tone=.10, dens=.5, reach=.0008, dirs=[(1, 0, 0), (-1, 0, 0)], small=.02)], size, [skull], log=log, name='helmet', aod=.045)
+    pk = H.peak_mesh(); Np = vnormals(*pk); up = Np[pk[1]][:, :, 2].mean(1) > -.5; skin, wells, trim = H.shell_mesh(); G = Gear([Piece('shell', H.skin, H.BOX, .0030, **skin, N=vnormals(skin['V'], skin['T']), reach=.0036, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012, cull=False), Piece('wells', **wells, tone=.22, dens=.32, cull=False), Piece('trim', **trim, tone=.55, dens=.32), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1][up], N=Np, reach=.0012, dirs=[(0, 0, 1)], small=.06), Piece('under', V=pk[0], T=pk[1][~up], N=Np, dens=.36, dirs=[(0, 0, -1)], small=.06), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1),
+              Piece('liner', H.liner, H.BOX, .0034, 900, tone=.10, dens=.30, reach=.003, dirs=6)], size, [skull], log=log, name='helmet', aod=.045)
     L, h, rough, metal = K.race_fullface(H, G, R_.number); q, _ = G.prim('PAINT_Helmet'); q = rigid(head_place(J, F)(q), {'head': 1}); put('part_helmet', dict(name='PAINT_Helmet', node='Helmet', prims=[q], img=G.images(L, h, rough, metal), nq=92)); log('helmet done', len(q['T']), 'triangles')
 
 

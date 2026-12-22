@@ -46,7 +46,7 @@ def shared():
 
 def paint_mat(slot, P, ao=None):
     mk = P.mask(); o = P.orm(ao); d = dict(name='PAINT_' + slot, map=Tex(mk, name=slot.lower() + '_mask'), orm=Tex(o, lossless=False, quality=90, name=slot.lower() + '_orm'), rough=1.0, metal=1.0, ao=ao is not None)
-    if np.abs(P.h).max() > 0: d['normal'] = Tex(P.normal(P.mm), lossless=False, quality=93, name=slot.lower() + '_normal')
+    if np.abs(P.h).max() > 0: d['normal'] = Tex(P.normal(P.mm), lossless=float(np.mean(P.h == 0)) > 0.4, quality=93, name=slot.lower() + '_normal')
     return d
 
 

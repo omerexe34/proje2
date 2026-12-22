@@ -26,7 +26,8 @@ def visor(h, XS, ZU, outline, tilt=6.0, piv=(46, 63), win=(), px=(12, 756), s=1.
     def F(p):
         dx, dy = p[..., 0] - px0, p[..., 1] - py0; x, u, z = px0 + dx * ca - dy * sa, py0 - y0 + dx * sa + dy * ca, np.abs(p[..., 2]); c = zu(x)
         d = poly_section(z, u, c, soft); n = np.stack([c[0][1] - c[1][1], c[1][0]]); n = n / np.hypot(*n); return smax(d, n[0] * -z + n[1] * (u - c[0][1]), 1.6)
-    T = Tunnel(F, y0, k, lo=(XS[0] - 30, -70), hi=(XS[-1] + 30, 220), step=0.7); q = lambda o: [(*(T.top([(o[1], o[2])]) if o[0] == 't' else T.side([(o[1], o[2])]))[0], o[3]) for o in [o]][0]
+    G = lambda p: smin(F(p), h.F(p) - (t + 1.0), 5.0)      # the wings ride on the shell with 1 mm of air, they never cut into it
+    T = Tunnel(G, y0, k, lo=(XS[0] - 30, -70), hi=(XS[-1] + 30, 220), step=0.7); q = lambda o: [(*(T.top([(o[1], o[2])]) if o[0] == 't' else T.side([(o[1], o[2])]))[0], o[3]) for o in [o]][0]
     out = round_poly([q(o) for o in outline], closed=False); lo, hi = out.min(0) - 2, out.max(0) + 2; lo[1] = 0; pk = h.rect(px[0], px[1], s, (lo[0], 0)); h.charts.append((T, pk, (lo[0], 0), tuple(hi), 4.0)); cr = []
     for i, wd in ridges:
         for e in (-.5, .5): cr.append(np.array([T.top([(x, interp(x, XS, ZU[i][0]) + e * wd)])[0] for x in np.linspace(XS[0] + 2, XS[-1] - 2, 9)]))
@@ -99,6 +100,8 @@ def yaris(quick=False):
     P.poly('R', pk(np.vstack([T.side(round_poly([(24, 62), (60, 68), (110, 92), (196, 124)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.cut('G', 'R')
     P.mark('G', (0, 0), 15, 0, lambda p: pk(T.top(np.c_[172 - p[:, 1], p[:, 0]])), half=True)
     h.mark('G', B.side([(-84, -66)]), 25, rough=1); P.text('G', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt'), val=60)
+    # clear-coated carbon twill wherever the shell keeps the main colour
+    yy, xx = np.mgrid[0:1024, 0:1024] + 0.5; rr = np.hypot(xx - h.CX, yy - h.CY) / h.K; P.mm = 2.36 / h.K; P.twill((1 - P.mask().max(-1)) ** 2 * (rr < 91.5), 5)
     h.finish(not quick)
     return h
 

@@ -108,5 +108,5 @@ class Layers:
     def __init__(self, n): self.w = np.zeros((n, 4), np.float32); self.w[:, 0] = 1
     def put(self, c, a): a = np.asarray(a, np.float32); self.w *= (1 - a)[:, None]; self.w[:, c] += a; return self
     def mask(self):
-        """RGB for paint.js, which mixes c0→c1 by R, then →c2 by G, then →c3 by B."""
-        w = self.w; b = w[:, 3]; g = w[:, 2] / np.maximum(1 - b, 1e-6); r = w[:, 1] / np.maximum((1 - b) * (1 - g), 1e-6); return np.clip(np.stack([r, g, b], 1), 0, 1)
+        """RGB for paint.js, which mixes c0→c1 by R, then →c2 by G, then →c3 by B. NaN = covered by a later layer, so any value will do."""
+        w = self.w; b = np.clip(w[:, 3], 0, 1); k = 1 - b; g = np.where(k > .02, w[:, 2] / np.maximum(k, .02), np.nan); q = w[:, 0] + w[:, 1]; r = np.where(q > .02, w[:, 1] / np.maximum(q, .02), np.nan); return np.clip(np.stack([r, g, b], 1), 0, 1)

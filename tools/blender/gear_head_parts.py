@@ -166,7 +166,7 @@ def bolt(mesh, p, n, r=5.5, h=2.4, segs=12, strip='metal', socket=0.5, col=None,
     lathe(m, p, n, [(r, -1.0, 0), (r, h - b, 0), (r - b, h, 90), (r * socket, h, 90)], segs, uv=uv, up=up)
     # hex socket: straight walls and a dark floor
     e1, e2, nn = frame_of(n, up); a6 = np.linspace(0, 2 * math.pi, 6, endpoint=False)
-    rim = np.asarray(p, float) + (e1[None] * np.cos(a6)[:, None] + e2[None] * np.sin(a6)[:, None]) * r * socket * 1.02 + nn * h; low = rim - nn * (h * 0.75)
+    rim = np.asarray(p, float) + (e1[None] * np.cos(a6)[:, None] + e2[None] * np.sin(a6)[:, None]) * r * socket * 1.02 + nn * h; low = rim - nn * (h * 0.52)
     for i in range(6):
         j = (i + 1) % 6; w = -unit(np.cross(nn, rim[j] - rim[i]) * -1); q = np.array([rim[i], rim[j], low[j], low[i]]); w = unit(np.asarray(p, float) + nn * h - (rim[i] + rim[j]) / 2)
         m.add(q, np.broadcast_to(w, (4, 3)), [(0, 1, 2), (0, 2, 3)], 'BLACK', bk('dark', np.array([0, 3, 3, 0.]), np.array([1, 1, 4, 4.])))

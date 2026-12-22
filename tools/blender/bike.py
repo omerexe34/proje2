@@ -66,11 +66,12 @@ T_HT0, T_HT1 = 0.587, 0.690                         # head tube from / to
 
 
 class Geo:
-    """V (n,3); F (m,3); N corner normals (m,3,3) or None; UV corner uvs (m,3,2) or None; C vertex tint (n,3), linear."""
+    """V (n,3); F (m,3); N corner normals (m,3,3) or None; UV corner uvs (m,3,2) or None; C vertex tint (n,3), linear;
+    keep (m,) True for faces that drop_hidden() must not touch."""
 
-    def __init__(s, V, F, N=None, UV=None, C=None):
+    def __init__(s, V, F, N=None, UV=None, C=None, keep=None):
         s.V = np.asarray(V, float).reshape(-1, 3); s.F = np.asarray(F, int).reshape(-1, 3)
-        s.N, s.UV, s.C = N, UV, C
+        s.N, s.UV, s.C, s.keep = N, UV, C, keep
 
     @property
     def tris(s): return len(s.F)
@@ -112,11 +113,12 @@ def cat(gs):
     off = np.cumsum([0] + [len(g.V) for g in gs])
     for g in gs:
         if g.N is None: g.normals()
-    uv = any(g.UV is not None for g in gs); col = any(g.C is not None for g in gs)
+    uv = any(g.UV is not None for g in gs); col = any(g.C is not None for g in gs); kp = any(g.keep is not None for g in gs)
     return Geo(np.concatenate([g.V for g in gs]), np.concatenate([g.F + o for g, o in zip(gs, off)]),
                np.concatenate([g.N for g in gs]),
                np.concatenate([g.UV if g.UV is not None else np.full((len(g.F), 3, 2), np.nan) for g in gs]) if uv else None,
-               np.concatenate([g.C if g.C is not None else np.ones((len(g.V), 3)) for g in gs]) if col else None)
+               np.concatenate([g.C if g.C is not None else np.ones((len(g.V), 3)) for g in gs]) if col else None,
+               np.concatenate([g.keep if g.keep is not None else np.zeros(len(g.F), bool) for g in gs]) if kp else None)
 
 
 def face_normals(V, F):
@@ -889,6 +891,59 @@ def g_frame_black():
 
 
 # ======================================================================================================================
+# Hardware atlas. Everything that is not paint shares one material, 'Parts' (base colour, roughness / metalness, normal map). A finish is a tiny
+# flat patch: a part gets its roughness and metalness from where its uvs point, not from a material of its own, which saves draw calls.
+# The other patches carry lettering and relief; art() further down draws them.
+# ======================================================================================================================
+FIN = {  # finish: (roughness, metalness)
+    'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1), 'Gold': (.20, .92)}
+
+
+ATLAS_N = 1024
+
+
+PATCH = {  # name: (width m, height m, pixels per metre)
+    **{f'tyre{i}': (2 * math.pi * .323 / 8, .038, 2500) for i in range(4)}, 'knob0': (.0215, .0124, 3800), 'knob1': (.0196, .0098, 3800), 'rotor': (2 * math.pi * .0898 / 8, .0225, 4500), 'link': (.0217, .0090, 6500),
+    'saddle': (.245, .147, 2100), 'can': (.0520, .0197, 4500), 'bar': (.0940, .0110, 4400), 'crank': (.0740, .0112, 4600), 'fender': (.0700, .0700, 2800)}
+
+
+ROT0, ROT1, ROT_T = .0785, .1010, .0009               # brake track: radii covered by the patch 'rotor', half thickness
+
+
+def pack_atlas(items, n, pad=4):
+    """Free-rectangle packing, tallest first. Returns the uniform scale that fits and {name: (x, y, w, h)} without the padding."""
+    k = 1.0
+    while True:
+        size = {a: (int(math.ceil(w * d * k)), int(math.ceil(h * d * k))) for a, (w, h, d) in items.items()}; size.update({'fin_' + f: (4, 4) for f in FIN}); free = [(0, 0, n, n)]; pos = {}
+        for a in sorted(size, key=lambda q: (-max(size[q]), -min(size[q]), q)):
+            w, h = size[a][0] + 2 * pad, size[a][1] + 2 * pad; best = min(((min(fw - w, fh - h), max(fw - w, fh - h), x, y) for x, y, fw, fh in free if fw >= w and fh >= h), default=None)
+            if best is None: break
+            x, y = best[2:]; pos[a] = (x + pad, y + pad, *size[a]); cut_ = []
+            for fx, fy, fw, fh in free:                                     # what is left of every free rectangle
+                if x >= fx + fw or x + w <= fx or y >= fy + fh or y + h <= fy: cut_.append((fx, fy, fw, fh)); continue
+                cut_ += [r for r in ((fx, fy, x - fx, fh), (x + w, fy, fx + fw - x - w, fh), (fx, fy, fw, y - fy), (fx, y + h, fw, fy + fh - y - h)) if r[2] > 0 and r[3] > 0]
+            free = [r for i, r in enumerate(cut_) if not any(i != j and r[0] >= q[0] and r[1] >= q[1] and r[0] + r[2] <= q[0] + q[2] and r[1] + r[3] <= q[1] + q[3] and (r != q or i > j) for j, q in enumerate(cut_))]
+        else: return k, pos
+        k *= .985
+
+
+ATLAS_K, ATLAS = pack_atlas(PATCH, ATLAS_N)
+
+
+def atlas_uv(name, u, v):
+    """u, v in 0..1 of a patch, v up."""
+    x, y, w, h = ATLAS[name]; return np.stack([(x + .5 + np.asarray(u) * (w - 1)) / ATLAS_N, (y + .5 + (1 - np.asarray(v)) * (h - 1)) / ATLAS_N], -1)
+
+
+def on_finish(g, fin):
+    """Gives every corner without uvs the finish."""
+    uv = np.full((len(g.F), 3, 2), np.nan) if g.UV is None else g.UV; g.UV = np.where(np.isnan(uv[..., :1]), atlas_uv('fin_' + fin, .5, .5), uv); return g
+
+
+TYRE_V0, TYRE_V1 = .3040, .3420                       # sidewall strips: from / to radius; four of them, each an eighth of a turn, used twice
+
+
+# ======================================================================================================================
 # Wheels (spin axis z, built around the origin, then moved to the axle)
 # ======================================================================================================================
 CASING = [(.3010, .0140), (.3065, .0180), (.3135, .0241), (.3225, .0284), (.3320, .0293), (.3410, .0262), (.3490, .0178), (.3532, 0)]
@@ -899,55 +954,57 @@ def prof_at(prof, z):
     q = np.array(prof); q = q[np.argsort(q[:, 1])]; return float(np.interp(z, q[:, 1], q[:, 0]))
 
 
-SEG = 48
-RUBBER = '#343536'
+SEG = 64
+RUBBER = '#313234'
 
 
 def ring_pt(r, z, a): return np.array([r * math.cos(a), r * math.sin(a), z])
 
 
 def g_casing():
-    """Tyre body; the sidewalls carry the lettering strips of the 'Rubber' atlas, each an eighth of a turn long."""
+    """Tyre body; the sidewalls carry the patches tyre0 to tyre3, each an eighth of a turn long."""
     pr = np.array([(r, -z) for r, z in CASING] + [(r, z) for r, z in CASING[-2::-1]]); a = -np.arange(SEG) / SEG * 2 * math.pi          # clockwise seen from the right
     Pt = np.stack([pr[:, None, 0] * np.cos(a), pr[:, None, 0] * np.sin(a), np.repeat(pr[:, 1:2], SEG, 1)], -1); g = grid(Pt, closed_v=True, angle=80)
     n, ar = face_normals(g.V, g.F); cen = g.V[g.F].mean(1); core = cen / np.linalg.norm(cen[:, :2], axis=1)[:, None] * .327; core[:, 2] = 0
     if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
     V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); th = np.mod(-np.arctan2(V[..., 1], V[..., 0]) / (2 * math.pi), 1) * 8; th = np.where((np.ptp(th, axis=1)[:, None] > 4) & (th < 4), th + 8, th)
-    q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1); u = np.where(cen[:, 2:3] < 0, 1 - u, u); H = 152 * TYRE_ROWS + 32          # mirrored on the left so that text stays readable
-    v = np.clip((r - TYRE_V0) / (TYRE_V1 - TYRE_V0), .004, .996); side = (r.max(1) < .3445) & (r.min(1) > .3005); uv = np.stack([u * .998 + .001, ((np.mod(q, TYRE_ROWS) + v) * 152) / H], -1); uv[~side] = np.nan
-    g.UV = uv; k = ~side; C = np.ones((len(V), 3)); C[k] = bkit.lin(RUBBER)
-    g.V, g.F, g.C = V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), np.repeat(C, 3, 0); return g
+    q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1); u = np.where(cen[:, 2:3] < 0, 1 - u, u)          # mirrored on the left so that text stays readable
+    v = np.clip((r - TYRE_V0) / (TYRE_V1 - TYRE_V0), 0, 1); side = (r.max(1) < .3445) & (r.min(1) > .3005); uv = np.full((len(V), 3, 2), np.nan)
+    for i in range(4): m = side & (q[:, 0] % 4 == i); uv[m] = atlas_uv(f'tyre{i}', u[m], v[m])
+    C = np.ones((len(V), 3)); C[~side] = bkit.lin('#2a2b2d')
+    g.V, g.F, g.C, g.UV = V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), np.repeat(C, 3, 0), uv; g.keep = np.ones(len(g.F), bool); return g
 
 
 def g_knobs():
-    """'Krampon Toros' tread: ramped centre pairs, one angled transition knob, tall side blocks."""
-    N = 32; du = 2 * math.pi / N; V, F = [], []
+    """'Krampon Toros' tread: ramped centre pairs, one angled transition knob, tall side blocks. The tops carry sipes (patches knob0, knob1)."""
+    N = 32; du = 2 * math.pi / N; V, F, UV = [], [], []; none = [(math.nan, math.nan)] * 3
     crown = [(r, abs(q)) for r, q in CROWN]; cas = [(r, z_) for r, z_ in CASING if r > .328]
-    def knob(phi, zc, w, l, yaw=0.0, ramp=0.0, drop=0.0, cut_=0.0):
+    def knob(phi, zc, w, l, yaw=0.0, ramp=0.0, drop=0.0, cut_=0.0, tex='knob0'):
         """zc, w, l in metres on the tread; ramp lowers the leading edge; drop lowers the knob; yaw in degrees."""
-        k = len(V); cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); top, base = [], []
+        k = len(V); cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); top, base = [], []; sg = 1 if zc >= 0 else -1
         for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
             x, z = a * l / 2, b * w / 2
-            if cut_ and b * (1 if zc >= 0 else -1) < 0: x *= 1 - cut_           # tapered towards the centre
+            if cut_ and b * sg < 0: x *= 1 - cut_                               # tapered towards the centre
             X, Z = cy * x - sy * z, sy * x + cy * z
             zt = np.clip(zc + Z, -.0318, .0318); rt = prof_at(crown, abs(zt)) - drop - (ramp if a > 0 else 0)
             top.append(ring_pt(rt, zt, -(phi + X / .358)))
             zb = np.clip(zc + Z * 1.10, -.0290, .0290); rb = prof_at(cas, abs(zb)) - .0014
             base.append(ring_pt(rb, zb, -(phi + X * 1.14 / .352)))
-        V.extend(top + base)
-        q = [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)]
-        for a, b, c, d in q: F.extend([(k + a, k + b, k + c), (k + a, k + c, k + d)])
+        V.extend(top + base); t = [tuple(atlas_uv(tex, (a + 1) / 2, (b * sg + 1) / 2)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for a, b, c, d in [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)]:
+            F.extend([(k + a, k + b, k + c), (k + a, k + c, k + d)]); UV.extend([[t[a], t[b], t[c]], [t[a], t[c], t[d]]] if b < 4 else [none, none])
     for i in range(N):
         o = i * du
         for sg in (-1, 1):
             knob(o + du * .00, sg * .0076, .0122, .0190, sg * 5, ramp=.0018)
             knob(o + du * .50, sg * .0070, .0104, .0215, -sg * 9, ramp=.0018)
-            knob(o + du * .26, sg * .0192, .0088, .0172, sg * 20, drop=.0005)
-            knob(o + du * .02, sg * .0284, .0096, .0196, 0, cut_=.22)
-            knob(o + du * .52, sg * .0287, .0090, .0176, 0)
-    V, F = np.array(V), np.array(F); n, _ = face_normals(V, F); cen = V[F].mean(1)
-    k0 = np.repeat(V.reshape(-1, 8, 3).mean(1), 10, 0); fl = np.einsum('ij,ij->i', n, cen - k0) < 0; F[fl] = F[fl][:, ::-1]
-    return Geo(V, F).normals(15)
+            knob(o + du * .26, sg * .0192, .0088, .0172, sg * 20, drop=.0005, tex='knob1')
+            knob(o + du * .02, sg * .0284, .0096, .0196, 0, cut_=.22, tex='knob1')
+            knob(o + du * .52, sg * .0287, .0090, .0176, 0, tex='knob1')
+    V, F, UV = np.array(V), np.array(F), np.array(UV); n, _ = face_normals(V, F); cen = V[F].mean(1)
+    k0 = np.repeat(V.reshape(-1, 8, 3).mean(1), 10, 0); fl = np.einsum('ij,ij->i', n, cen - k0) < 0; F[fl] = F[fl][:, ::-1]; UV[fl] = UV[fl][:, ::-1]
+    top = ~np.isnan(UV[:, 0, 0]); X = V[F]; C = np.where(top[:, None, None], 1.0, np.array(bkit.lin(RUBBER))[None, None]); g = Geo(X.reshape(-1, 3), np.arange(len(F) * 3).reshape(-1, 3), Geo(V, F).normals(15).N, UV)
+    g.C = np.broadcast_to(C, (len(F), 3, 3)).reshape(-1, 3).copy(); return g
 
 
 def g_rim():
@@ -978,44 +1035,51 @@ def spokes(zr, zl, rf=.0292):
     return cat(sp), cat(ni)
 
 
-def hub(prof): return lathe(prof, 18, angle=32)
+def hub(prof): return lathe(prof, 26, angle=30)
 
 
 def g_hub_f():
-    """110 x 20 front hub: rotor side at z < 0."""
-    return hub([(.0125, .0545), (.0168, .0540), (.0178, .0440), (.0322, .0425), (.0333, .0412), (.0333, .0386), (.0318, .0373), (.0200, .0310), (.0180, .0050), (.0190, -.0170), (.0225, -.0235),
-                (.0320, -.0250), (.0333, -.0262), (.0333, -.0290), (.0232, -.0310), (.0225, -.0390), (.0165, -.0400), (.0165, -.0540), (.0125, -.0545)])
+    """110 x 20 front hub: rotor side at z < 0. Straight barrel, thin spoke flanges."""
+    return hub([(.0125, .0545), (.0166, .0540), (.0176, .0530), (.0176, .0452), (.0322, .0422), (.0334, .0410), (.0334, .0386), (.0318, .0376), (.0214, .0330), (.0188, .0230), (.0188, -.0130), (.0222, -.0220),
+                (.0318, -.0250), (.0334, -.0262), (.0334, -.0288), (.0318, -.0300), (.0232, -.0322), (.0232, -.0390), (.0165, -.0400), (.0165, -.0540), (.0125, -.0545)])
 
 
 def g_hub_r():
     """157 x 12 rear hub: cassette body on the right."""
-    return hub([(.0085, .0780), (.0150, .0775), (.0165, .0740), (.0165, .0440), (.0325, .0350), (.0338, .0338), (.0338, .0302), (.0322, .0288), (.0235, .0230), (.0203, .0100), (.0203, -.0100),
-                (.0320, -.0365), (.0338, -.0380), (.0338, -.0410), (.0245, -.0440), (.0235, -.0610), (.0165, -.0622), (.0160, -.0775), (.0085, -.0780)])
+    return hub([(.0085, .0780), (.0150, .0775), (.0165, .0740), (.0165, .0440), (.0322, .0352), (.0339, .0338), (.0339, .0304), (.0322, .0290), (.0240, .0240), (.0210, .0120), (.0210, -.0180), (.0238, -.0290),
+                (.0322, -.0366), (.0339, -.0380), (.0339, -.0410), (.0322, -.0424), (.0245, -.0450), (.0235, -.0610), (.0165, -.0622), (.0160, -.0775), (.0085, -.0780)])
 
 
 def g_rotor():
-    """200 mm two-piece rotor around z = 0: wavy steel ring with slots on a milled carrier."""
-    a = np.linspace(0, 2 * math.pi, 64, endpoint=False); ro = .1000 - .0012 * (1 - np.cos(a * 16)); out = np.stack([ro * np.cos(a), ro * np.sin(a)], 1)
-    ai = np.linspace(0, 2 * math.pi, 32, endpoint=False); ri = .0820 + .0010 * np.cos(ai * 8); inn = np.stack([ri * np.cos(ai), ri * np.sin(ai)], 1)
-    holes = [inn]
-    for i in range(24):                                                     # slanted slots, two rows
-        t = i * 2 * math.pi / 24; r = .0882 if i % 2 else .0936; l = .0060 if i % 2 else .0046; w = .0019
-        c = np.array([r * math.cos(t), r * math.sin(t)]); e = np.array([-math.sin(t + .6), math.cos(t + .6)]); n = np.array([e[1], -e[0]])
-        holes.append(np.array([c + e * l + n * w * .4, c - e * l + n * w, c - e * l - n * w * .4, c + e * l - n * w]))
-    return plate(out, holes, -.0009, .0009, 0.0)
+    """200 mm two-piece rotor around z = 0: the wavy steel track. Its holes come from the alpha of the patch 'rotor', an eighth of a turn."""
+    n = 64; k = np.arange(n + 1); a = k * 2 * math.pi / n; ro = .0999 - .0009 * (1 - np.cos(a * 8)); ri = .0822 - .0022 * np.maximum(np.cos(a * 8), 0) ** 3; P2 = lambda r, z: np.stack([r * np.cos(a), r * np.sin(a), np.full(n + 1, z)], -1)
+    uf = np.repeat(np.arange(n) % 8, 2) / 8; vf = lambda r: (r - ROT0) / (ROT1 - ROT0); out = []
+    for z in (ROT_T, -ROT_T):                                               # faces
+        g = grid(np.stack([P2(ri, z), P2(ro, z)]), angle=20, flip=z < 0); X = g.V[g.F]; r = np.hypot(X[..., 0], X[..., 1]); q = np.mod(np.arctan2(X[..., 1], X[..., 0]) / (2 * math.pi) * 8 + 1e-7, 8); m = np.floor(np.sort(q, 1)[:, 1:2]); m = np.where(np.ptp(q, axis=1)[:, None] > 4, 7, np.floor(q.mean(1, keepdims=True)))
+        u = np.where(q < m - .5, q + 8, q) - m; g.UV = atlas_uv('rotor', np.clip(u, 0, 1), vf(r)); g.tint((1, 1, 1))
+        if (face_normals(g.V, g.F)[0][:, 2] * z < 0).mean() > .5: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]; g.UV = g.UV[:, ::-1].copy()
+        out.append(g)
+    solid = atlas_uv('fin_Brushed', .5, .5)
+    for r, s in ((ro, 1), (ri, -1)):                                        # rims
+        g = grid(np.stack([P2(r, -ROT_T), P2(r, ROT_T)]), angle=60); f, _ = face_normals(g.V, g.F); c = g.V[g.F].mean(1)
+        if ((f[:, :2] * c[:, :2]).sum(1) * s < 0).mean() > .5: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
+        g.UV = np.tile(solid, (len(g.F), 3, 1)); out.append(g.tint('#74777c'))
+    return cat(out)
 
 
 def g_rotor_carrier():
-    f = circ2((0, 0), .0265); parts_ = []
+    """Milled aluminium spider: slim swept arms."""
+    f = circ2((0, 0), .0262); parts_ = []
     for i in range(8):
-        t = i * math.pi / 4; q = lambda r, d: (r * math.cos(t + d), r * math.sin(t + d)); parts_.append((cap2(q(.0245, -.38), q(.0838, .10), .0044, .0038), .006))
-    o = outline(U2(f, *parts_), (-.095, -.095), (.095, .095), tol=.0007); return plate(o, [circle(.0170, 16)], -.0017, .0017, 0)
+        t = i * math.pi / 4; q = lambda r, d: (r * math.cos(t + d), r * math.sin(t + d)); parts_ += [(cap2(q(.0250, -.50), q(.0560, -.19), .0036, .0027), .005), (cap2(q(.0560, -.19), q(.0812, .0), .0027, .0034), .002)]
+    o = outline(U2(f, *parts_), (-.095, -.095), (.095, .095), tol=.0005); return plate(o, [circle(.0170, 16)], -.0016, .0016, 0)
 
 
 def g_rotor_bits():
     """Rivets and centre-lock ring."""
-    out = [lathe([(.0036, -.0024), (.0036, .0024), (0, .0026)], 6, (.0838 * math.cos(i * math.pi / 4 + .10), .0838 * math.sin(i * math.pi / 4 + .10), 0)) for i in range(8)]
-    return cat(out + [lathe([(.0225, -.0010), (.0225, -.0040), (.0205, -.0052), (.0150, -.0052)], 20)])
+    out = [lathe([(.0036, -.0022), (.0036, .0022), (.0026, .0027), (0, .0027)], 8, (.0812 * math.cos(i * math.pi / 4), .0812 * math.sin(i * math.pi / 4), 0)) for i in range(8)]
+    a = np.linspace(0, 2 * math.pi, 48, endpoint=False); r = .0222 - .0010 * (np.cos(a * 16) > 0); lock = plate(np.stack([r * np.cos(a), r * np.sin(a)], 1), [circle(.0150, 16)], -.0052, -.0014, .0006)
+    return cat(out + [lock])
 
 
 def cog(t, z, th, r0, back=False):
@@ -1281,7 +1345,7 @@ def g_plate_back():
 PITCH = .0127
 
 
-CHAIN_DARK = .42                                       # the inner links are darker by this factor (instance colour in the rig)
+CHAIN_DARK = .60                                      # the inner links are darker by this factor (instance colour in the rig)
 N_RING, N_COG, N_IDLER, N_JOCKEY = 34, 18, 18, 12
 rad = lambda n: n * PITCH / (2 * math.pi)
 DG = A + np.array([.0060, -.0670])                    # guide (upper) jockey centre
@@ -1329,18 +1393,19 @@ def solve_cage():
     return (lo + hi) / 2, n
 
 
-def link_geo(inner=False):
-    """One link along +x from roller to roller: two figure-eight plates and the roller. Odd links are scaled to .72 in z (inner plates)."""
-    r, w, L = .0045, .0027, PITCH; e = np.radians([126, 171, -171, -126])            # corners of the left end, from the top down
+def link_geo():
+    """One link along +x from roller to roller: two figure-eight plates (patch 'link': edge, pins) and the roller. Odd links are scaled to .72 in z (inner plates)."""
+    r, w, L = .0045, .0034, PITCH; e = np.radians([126, 171, -171, -126])            # corners of the left end, from the top down
     lf = [(r * math.cos(t), r * math.sin(t)) for t in e]; rt = [(L - x, y) for x, y in lf[::-1]]; o = np.array(lf + [(L / 2, -w)] + rt + [(L / 2, w)])   # counter-clockwise
-    k = len(o); V, F = [], []; long_ = [3, 4, 8, 9]                                 # edges that get a thickness: the long sides only
+    k = len(o); V, F, UV = [], [], []; uv = atlas_uv('link', (o[:, 0] + r) / (L + 2 * r), (o[:, 1] + r) / (2 * r)); s = atlas_uv('fin_Metal', .5, .5)
     for sg in (1, -1):
-        b = len(V); V += [(x, y, sg * .0034) for x, y in o] + [(x, y, sg * .0021) for x, y in o]
-        f = [(b, b + i, b + i + 1) for i in range(1, k - 1)] + [t for i in long_ for t in ((b + i, b + k + i, b + k + (i + 1) % k), (b + i, b + k + (i + 1) % k, b + (i + 1) % k))]
-        F += f if sg > 0 else [t[::-1] for t in f]
-    g = Geo(V, F).normals(30).tint('#c3c6ca'); a = np.arange(5) * 2 * math.pi / 5
-    R_ = np.stack([.0039 * np.cos(a), .0039 * np.sin(a)], 1); Vr = np.concatenate([np.c_[R_, np.full(5, .0024)], np.c_[R_, np.full(5, -.0024)]])
-    Fr = np.array([t for i in range(5) for t in ((i, i + 5, (i + 1) % 5 + 5), (i, (i + 1) % 5 + 5, (i + 1) % 5))]); return cat([g, Geo(Vr, Fr).normals(80).tint('#6a6d71')])
+        b = len(V); V += [(x, y, sg * .0034) for x, y in o] + [(x, y, sg * .0019) for x, y in o]
+        f = [(0, i, i + 1) for i in range(1, k - 1)]; e_ = [t for i, j in ((3, 5), (8, 0)) for t in ((i, k + i, k + j), (i, k + j, j))]       # thickness on the long sides only
+        for t, tx in [(q, True) for q in f] + [(q, False) for q in e_]:
+            t = t if sg > 0 else t[::-1]; F.append([b + q for q in t]); UV.append([uv[q] if tx else s for q in t])
+    n = len(F); g = Geo(V, F, None, np.array(UV)).normals(30); c = np.ones((len(V), 3)); g = Geo(g.V[g.F].reshape(-1, 3), np.arange(n * 3).reshape(-1, 3), g.N, g.UV, np.repeat(np.where(np.isclose(g.UV[:, :1, 0], s[0]), .30, 1.0), 9, 1).reshape(-1, 3))
+    a = np.arange(5) * 2 * math.pi / 5; R_ = np.stack([.0039 * np.cos(a), .0039 * np.sin(a)], 1); Vr = np.concatenate([np.c_[R_, np.full(5, .0022)], np.c_[R_, np.full(5, -.0022)]])
+    Fr = np.array([t for i in range(5) for t in ((i, i + 5, (i + 1) % 5 + 5), (i, (i + 1) % 5 + 5, (i + 1) % 5))]); return cat([g, on_finish(Geo(Vr, Fr).normals(80).tint('#7c7f84'), 'Metal')])
 
 
 def chain_instances():
@@ -1528,7 +1593,7 @@ def g_saddle():
         if nn[:, 0].mean() * (-1 if i == 0 else 1) < 0: F = F[:, ::-1]
         ends.append(Geo(V, F))
     g = Geo(np.concatenate([g.V] + [e.V for e in ends]), np.concatenate([g.F, ends[0].F + len(g.V), ends[1].F + len(g.V) + len(ends[0].V)])).normals(48)
-    X = g.V[g.F]; w, h = ATLAS['saddle'][4:]; n, _ = face_normals(g.V, g.F); top = n[:, 1] > .25; uv = atlas_uv('saddle', np.clip((X[..., 0] + .2775) / w, 0, 1), np.clip(.5 - X[..., 2] / h, 0, 1)); uv[~top] = np.nan
+    X = g.V[g.F]; w, h = PATCH['saddle'][:2]; n, _ = face_normals(g.V, g.F); top = n[:, 1] > .25; uv = atlas_uv('saddle', np.clip((X[..., 0] + .2775) / w, 0, 1), np.clip(.5 - X[..., 2] / h, 0, 1)); uv[~top] = np.nan
     C = np.where(top[:, None], 1.0, np.array(bkit.lin('#232427'))[None]); return Geo(X.reshape(-1, 3), np.arange(len(X) * 3).reshape(-1, 3), g.N, uv, np.repeat(C, 3, 0))
 
 
@@ -1964,39 +2029,13 @@ def rim_mask(w=1024, h=64):
     return M
 
 
-TYRE_ROWS, TYRE_V0, TYRE_V1 = 4, .3040, .3420         # four lettering strips, each an eighth of a turn, used twice around the wheel
-
-
-def tyre_image(w=1024, row=152, plain=32):
-    """Base colour of the rubber: sidewall strips (row 0 of a strip = inner edge) and a white patch for everything tinted by vertex colour."""
-    L, H = 2 * math.pi * .323 / 8, TYRE_V1 - TYRE_V0; X, Y = np.meshgrid((np.arange(w) + .5) / w * L, (np.arange(row) + .5) / row * H); rows = []; px = H / row
-    rub, let, dim = (np.array(bkit.lin(c)) for c in ('#36373a', '#b9bbbd', '#5b5d61'))
-    for i in range(TYRE_ROWS):
-        c = np.tile(rub, (row, w, 1)); put = lambda polys, col, a=1.0, holes=(): c.__iadd__((raster(polys, holes, 7000)(X, Y) * a)[..., None] * (col - c)); mv = lambda ps, x, y: [np.asarray(q) + [x, y] for q in ps]
-        for r0 in (.0035, .0275): c += (cover(np.abs(Y - r0) - .0004, px) * .8)[..., None] * (dim - c)                # moulding lines
-        k = np.sin(X / L * 2 * math.pi * 60) > .2; c += (cover(np.abs(Y - .0368) - .0011, px) * k * .55)[..., None] * (dim - c)
-        if i == 0: put(mv(text_polys('KRAMPON', .0132, 1.9, .2, 1.55)[0], .121, .0152), let)
-        elif i == 1:
-            put(mv(text_polys('29x2.5', .0068, 1.3, .2, 1.2)[0], .050, .0152), dim * 1.5); put(mv(text_polys('DH CASING', .0048, 1.2, .2, 1.2)[0], .112, .0184), dim * 1.5); put(mv(text_polys('1.6 - 2.2 BAR', .0038, 1.1, .2, 1.2)[0], .112, .0112), dim * 1.2)
-            put([[(.165, .0112), (.183, .0112), (.183, .0082), (.200, .0152), (.183, .0222), (.183, .0192), (.165, .0192)]], dim * 1.3)
-        elif i == 2: put(mv(text_polys('TOROS', .0132, 1.9, .2, 1.55)[0], .110, .0152), let); put([[(.180, .0086), (.189, .0190), (.1935, .0150), (.202, .0235), (.217, .0086)]], np.array(bkit.lin('#c9692f')))
-        else:
-            for q in np.arange(9): put([[(.050 + q * .017, .0130), (.054 + q * .017, .0130), (.062 + q * .017, .0250), (.058 + q * .017, .0250)]], dim)
-        rows.append(c)
-    rows.append(np.ones((plain, w, 3))); return np.concatenate(rows)
-
 
 def srgb(a): a = np.clip(a, 0, 1); return np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)
 
 
-def save_color(a, path, q=90):
+def save_color(a, path, q=90, alpha=None):
     from PIL import Image
-    Image.fromarray(np.round(srgb(a) * 255).astype(np.uint8)).save(path, quality=q, method=6); return path
-
-
-# atlas of the 'Black' material: name -> (column, row, width, height) in pixels, metres per patch
-ATLAS_W, ATLAS_H = 1024, 512
-ATLAS = {'saddle': (0, 0, 640, 384, .245, .147), 'can': (0, 388, 322, 122, .0520, .0197), 'bar': (644, 0, 376, 44, .0940, .0110), 'crank': (644, 48, 376, 48, .0740, .0094), 'fender': (644, 100, 256, 256, .0700, .0700), 'white': (1004, 492, 20, 20, 1, 1)}
+    a = srgb(a); a = a if alpha is None else np.concatenate([a, np.clip(alpha, 0, 1)[..., None]], -1); Image.fromarray(np.round(a * 255).astype(np.uint8)).save(path, quality=q, method=6); return path
 
 
 def plate_image(w=512, h=436):
@@ -2008,11 +2047,6 @@ def plate_image(w=512, h=436):
     c = 1 - .93 * a; return np.stack([c, c, c, a], -1)
 
 
-def atlas_uv(name, u, v):
-    """u, v in 0..1 of a patch, v up."""
-    x, y, w, h = ATLAS[name][:4]; return np.stack([(x + .5 + np.asarray(u) * (w - 1)) / ATLAS_W, (y + .5 + (1 - np.asarray(v)) * (h - 1)) / ATLAS_H], -1)
-
-
 def decal(name, fn, nu, nv, out):
     """Curved patch: fn(u, v) -> points (u, v in 0..1 arrays), out(points) -> rough outward directions."""
     U_, V_ = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1), indexing='ij'); X = fn(U_, V_); g = grid(X, uv=atlas_uv(name, U_, V_), angle=60); n, _ = face_normals(g.V, g.F)
@@ -2022,19 +2056,19 @@ def decal(name, fn, nu, nv, out):
 
 def d_can():
     """Reservoir label, once per side, reading along the can."""
-    c = np.array([.0462, 0, .0555]); r = .01962; w, h = ATLAS['can'][4:]; out = []
+    c = np.array([.0462, 0, .0555]); r = .01962; w, h = PATCH['can'][:2]; out = []
     for sg in (1, -1): out.append(shk(decal('can', lambda u, v: np.stack([c[0] + r * np.sin((v - .5) * h / r), sg * r * np.cos((v - .5) * h / r), c[2] + sg * (u - .5) * w], -1), 1, 5, lambda p: p * [0, 1.0, 0])))
     return cat(out)
 
 
 def d_crank():
-    w, h = ATLAS['crank'][4:]; z = lambda x: .0722 + .0086 * x / .165 + .0097 - .0020 * x / .165 - .0040 + .00025
+    w, h = PATCH['crank'][:2]; z = lambda x: .0722 + .0086 * x / .165 + .0097 - .0020 * x / .165 - .0040 + .00025
     g = decal('crank', lambda u, v: np.stack([.0500 + u * w, (v - .5) * h, z(.0500 + u * w)], -1), 1, 1, lambda p: np.tile([0, 0, 1.0], (len(p), 1))); return cat([g, g.copy().xf(np.diag([-1, 1, -1.0]))])
 
 
 def d_bar():
     """Lettering on the bar left and right of the stem, readable from the saddle."""
-    w, h = ATLAS['bar'][4:]; out = []
+    w, h = PATCH['bar'][:2]; out = []
     for sg in (1, -1):
         def fn(u, v):
             z = sg * (.1050) + (u - .5) * w; q = np.array([bar_at(k)[0] for k in z.ravel()]).reshape(*z.shape, 3); r = np.interp(np.abs(z), [.034, .100, .125], [.0175, .0122, .0111]) + .00025; a = math.radians(118) - (v - .5) * h / r
@@ -2044,28 +2078,112 @@ def d_bar():
 
 
 def d_fender():
-    w, h = ATLAS['fender'][4:]
+    w, h = PATCH['fender'][:2]
     def fn(u, v):
         z = (u - .5) * w; t = math.radians(104) - (v - .5) * h / .3745; wd = np.interp(np.degrees(t), [76, 80.8, 96, 111.2, 116], [.020, .037, .0425, .037, .022]); r = .3745 + .0006 - .0215 * (np.abs(z) / wd) ** 2.4
         return np.stack([.046 + r * np.cos(t), r * np.sin(t), z], -1)
     return fk(decal('fender', fn, 6, 5, lambda p: np.tile([0, 1.0, 0], (len(p), 1))))
 
 
-def black_image():
-    lin = lambda c: np.array(bkit.lin(c)); im = np.tile(lin(BLK), (ATLAS_H, ATLAS_W, 1)); x, y, w, h = ATLAS['white'][:4]; im[y:y + h, x:x + w] = 1; cream, orange, dim = lin('#e9e4d6'), lin('#ff5a1f'), lin('#6e7075')
-    def patch(name, base):
-        x, y, w, h, W, H = ATLAS[name]; X, Y = np.meshgrid((np.arange(w) + .5) / w * W, (h - np.arange(h) - .5) / h * H); c = np.tile(lin(base), (h, w, 1))
-        def put(polys, col, x0=0, y0=0, holes=()): c.__iadd__(raster([np.asarray(q) for q in polys], holes, 9000)(X - x0, Y - y0)[..., None] * (col - c))
-        def fin(): im[y:y + h, x:x + w] = c
-        return X, Y, c, put, fin
-    X, Y, c, put, fin = patch('saddle', '#2a2b2e'); v = np.abs(Y - .0735); px = .245 / 640                              # x = 0 at the tail
-    panel = np.interp(X, [0, .02, .055, .10, .145, .20, .235, .245], [.020, .034, .036, .024, .0135, .0105, .0085, .006]); c += (cover(np.abs(v - panel) - .0006, px) * .9)[..., None] * (dim * .55 - c)
-    dots = (np.hypot((X + .5 * .0045 * (np.floor(Y / .0045) % 2)) % .0045 - .00225, Y % .0045 - .00225) < .0008) & (v < panel - .003) & (X > .055) & (X < .215); c[dots] *= .35
-    c += (cover(np.maximum(panel - v + .0035, .0 - X), px) * cover(v - panel - .012, px) * 0)[..., None]; put([np.array([[-q[1], q[0]] for q in p_]) for p_ in word_polys(.0110, 1.7)], cream, .028, .0735); fin()
-    X, Y, c, put, fin = patch('can', '#26272a'); put(text_polys('YAYLA', .0080, 1.9, .22, 1.45)[0], cream, .0260, .0132); put(text_polys('COIL', .0044, 1.4, .22, 1.35)[0], orange, .0130, .0044); put(text_polys('225x75', .0036, 1.0, .22, 1.2)[0], dim * 1.4, .0375, .0044); fin()
-    X, Y, c, put, fin = patch('bar', BLK); put(word_polys(.0062, 1.9), cream, .0230, .0055); put(text_polys('SARP 800', .0046, 1.3, .22, 1.3)[0], orange, .0660, .0055); fin()
-    X, Y, c, put, fin = patch('crank', BLK); put(word_polys(.0062, 2.0), cream, .0270, .0047); put(text_polys('165', .0046, 1.2, .22, 1.3)[0], dim, .0620, .0047); fin()
-    X, Y, c, put, fin = patch('fender', BLK); g, eye = goat_polys(.0360); put(g, cream, .0350, .0420, eye); put(word_polys(.0085, 1.9), cream, .0350, .0140); fin(); return im
+
+# ---- the atlas pictures ------------------------------------------------------------------------------------------------
+class Art:
+    """One patch while it is being drawn. X to the right, Y up, both in metres; c linear colour, r roughness, m metalness, z height in metres."""
+
+    def __init__(s, name, base, rough, metal=0.0):
+        x, y, w, h = ATLAS[name]; s.name, (s.W, s.H, _) = name, PATCH[name]; s.X, s.Y = np.meshgrid((np.arange(w) + .5) / w * s.W, (h - np.arange(h) - .5) / h * s.H); s.px = s.W / w
+        s.c = np.tile(np.array(bkit.lin(base)), (h, w, 1)); s.r, s.m, s.z, s.a = np.full((h, w), float(rough)), np.full((h, w), float(metal)), np.zeros((h, w)), np.ones((h, w))
+
+    def ink(s, a, col=None, rough=None, metal=None, z=0.0):
+        """Coverage a: blends colour, roughness and metalness, adds height."""
+        a = np.asarray(a, float)
+        if col is not None: s.c += a[..., None] * ((np.array(bkit.lin(col)) if isinstance(col, str) else np.asarray(col, float)) - s.c)
+        if rough is not None: s.r += a * (rough - s.r)
+        if metal is not None: s.m += a * (metal - s.m)
+        s.z += a * z; return s
+
+    def mask(s, polys, x=0.0, y=0.0, holes=()): return raster([np.asarray(q, float) for q in polys], [np.asarray(q, float) for q in holes], 1.5 / s.px)(s.X - x, s.Y - y)
+
+    def put(s, polys, col=None, x=0.0, y=0.0, holes=(), **k): return s.ink(s.mask(polys, x, y, holes), col, **k)
+
+    def cov(s, d): return cover(d, s.px)                                   # signed distance (metres, negative inside) -> coverage
+
+
+def art_tyre(i):
+    """Sidewall strip i; Y = 0 at the rim."""
+    p = Art(f'tyre{i}', '#36373a', .84); let, dim, line = '#b9bbbd', '#5b5d61', '#4a4b4f'; X, Y = p.X, p.Y
+    for y in (.0035, .0275): p.ink(p.cov(np.abs(Y - y) - .0005), line, z=.0004)                                  # moulding lines
+    k = np.sin(X / p.W * 2 * math.pi * 60) > .2; p.ink(p.cov(np.abs(Y - .0368) - .0011) * k * .55, dim)
+    if i == 0: p.put(text_polys('KRAMPON', .0132, 1.9, .2, 1.55)[0], let, .121, .0152, z=.0003)
+    elif i == 1:
+        p.put(text_polys('29x2.5', .0068, 1.3, .2, 1.2)[0], '#808388', .050, .0152); p.put(text_polys('DH CASING', .0048, 1.2, .2, 1.2)[0], '#808388', .112, .0184); p.put(text_polys('1.6 - 2.2 BAR', .0038, 1.1, .2, 1.2)[0], '#6d7074', .112, .0112)
+        p.put([[(.165, .0112), (.183, .0112), (.183, .0082), (.200, .0152), (.183, .0222), (.183, .0192), (.165, .0192)]], '#74777b')
+    elif i == 2: p.put(text_polys('TOROS', .0132, 1.9, .2, 1.55)[0], let, .110, .0152, z=.0003); p.put([[(.180, .0086), (.189, .0190), (.1935, .0150), (.202, .0235), (.217, .0086)]], '#c9692f')
+    else:
+        for q in np.arange(9): p.put([[(.050 + q * .017, .0130), (.054 + q * .017, .0130), (.062 + q * .017, .0250), (.058 + q * .017, .0250)]], line, z=.0005)
+    return p
+
+
+def art_knob(i):
+    """Knob tops: X along the rolling direction, Y outwards. Worn edges, sipes."""
+    p = Art(f'knob{i}', '#3a3b3d', .86); X, Y = p.X, p.Y; e = np.minimum(np.minimum(X, p.W - X), np.minimum(Y, p.H - Y)); p.ink(np.clip(1 - e / .0011, 0, 1) * .55, '#515256', z=-.0003)
+    cuts = [np.abs(X - p.W * q) for q in (.36, .66)] if i == 0 else [np.maximum(np.abs(Y - p.H * .50), np.abs(X - p.W / 2) - p.W * .36)]
+    for d in cuts: p.ink(p.cov(d - .00055), '#141415', .95, z=-.0009)
+    return p
+
+
+def art_rotor():
+    """An eighth of the brake track; Y = radius - ROT0. Used steel with drilled holes in slanted rows."""
+    p = Art('rotor', '#8d9095', .34, 1.0); X, Y = p.X, p.Y; rng = np.random.default_rng(5); n = p.X.shape[0]; ring_ = np.interp(np.arange(n), np.arange(0, n, 1.7), rng.normal(0, 1, len(np.arange(0, n, 1.7))))[:, None]
+    p.c *= (1 + .10 * ring_)[..., None]; p.r += .05 * ring_; p.z += .00001 * ring_; p.ink(np.clip((.0052 - Y) / .0010, 0, 1), '#5a5d62', .46)                                                # turned shoulder outside the pads' reach
+    s = p.W / 4; d = np.full(X.shape, 9.0)
+    for y, r, off in ((.0074, .0017, .00), (.0118, .0020, .30), (.0166, .0020, .60), (.0074, .0017, .52), (.0126, .0015, .84), (.0172, .0015, 1.13)): q = np.mod(X - off * s + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(q, Y - y) - r)
+    p.ink(p.cov(d - .0004) * .5, '#3b3d41'); p.a = p.cov(-d); return p
+
+
+def art_link():
+    """Chain plate with its two pins; X = 0 at the left end."""
+    p = Art('link', '#8c8f95', .34, .95); X, Y = p.X - .0045, p.Y - .0045; L = PITCH; h = np.interp(X, [-.0045, 0, L / 2, L, L + .0045], [.0045, .0045, .0034, .0045, .0045]); e = np.minimum(h - np.abs(Y), np.minimum(np.where(X < 0, .0045 - np.hypot(X, Y), 9), np.where(X > L, .0045 - np.hypot(X - L, Y), 9)))
+    p.ink(np.clip(1 - e / .0007, 0, 1), '#c6c9cd', .24, z=-.0002)
+    for x in (0, L): d = np.hypot(X - x, Y); p.ink(p.cov(np.abs(d - .0023) - .0003), '#34363a', .5); p.ink(p.cov(d - .0019), '#b9bcc1', .22, z=.0002); p.ink(p.cov(d - .0008), '#6d7075')
+    return p
+
+
+CREAM, ORANGE, GREY = '#e9e4d6', '#ff5a1f', '#6e7075'
+
+
+def art_saddle():
+    p = Art('saddle', '#2a2b2e', .70); X, Y = p.X, p.Y; v = np.abs(Y - .0735)                                    # X = 0 at the tail
+    panel = np.interp(X, [0, .02, .055, .10, .145, .20, .235, .245], [.020, .034, .036, .024, .0135, .0105, .0085, .006]); p.ink(p.cov(np.abs(v - panel) - .0006) * .9, '#4b4d51')
+    p.ink((np.hypot((X + .5 * .0045 * (np.floor(Y / .0045) % 2)) % .0045 - .00225, Y % .0045 - .00225) < .0008) & (v < panel - .003) & (X > .055) & (X < .215), '#151516', z=-.0004)
+    return p.put([np.array([[-q[1], q[0]] for q in w]) for w in word_polys(.0110, 1.7)], CREAM, .028, .0735)
+
+
+def art_can():
+    p = Art('can', '#26272a', .30); p.put(text_polys('YAYLA', .0080, 1.9, .22, 1.45)[0], CREAM, .0260, .0132); p.put(text_polys('COIL', .0044, 1.4, .22, 1.35)[0], ORANGE, .0130, .0044)
+    return p.put(text_polys('225x75', .0036, 1.0, .22, 1.2)[0], '#8b8e94', .0375, .0044)
+
+
+def art_bar(): return Art('bar', BLK, .42).put(word_polys(.0062, 1.9), CREAM, .0230, .0055).put(text_polys('SARP 800', .0046, 1.3, .22, 1.3)[0], ORANGE, .0660, .0055)
+
+
+def art_crank(): return Art('crank', BLK, .42).put(word_polys(.0064, 2.0), CREAM, .0270, .0054).put(text_polys('165', .0046, 1.2, .22, 1.3)[0], GREY, .0620, .0054)
+
+
+def art_fender(): p = Art('fender', BLK, .50); g, eye = goat_polys(.0360); return p.put(g, CREAM, .0350, .0420, eye).put(word_polys(.0085, 1.9), CREAM, .0350, .0140)
+
+
+def parts_images():
+    """Base colour, glTF occlusion-roughness-metalness and normal map of the atlas, each (n, n, 3), the first one in linear light; and its alpha."""
+    n = ATLAS_N; base, orm, nor = np.tile(np.array(bkit.lin(BLK)), (n, n, 1)), np.tile([1.0, .5, 0.0], (n, n, 1)), np.tile([.5, .5, 1.0], (n, n, 1)); alpha = np.ones((n, n)); used = set()
+    def paste(name, c, r, m, z, px, a=None):
+        x, y, w, h = ATLAS[name]; gy, gx = np.gradient(z, px) if z.any() else (np.zeros_like(z), np.zeros_like(z)); k = np.sqrt(1 + gx * gx + gy * gy); nn = np.stack([.5 - .5 * gx / k, .5 + .5 * gy / k, .5 + .5 / k], -1); e = 4; s_ = slice(y - e, y + h + e), slice(x - e, x + w + e)
+        q = lambda a: np.pad(a, ((e, e), (e, e)) + ((0, 0),) * (a.ndim - 2), mode='edge'); base[s_] = q(c); orm[s_] = q(np.stack([np.ones_like(r), r, m], -1)); nor[s_] = q(nn); used.add(name)
+        if a is not None: alpha[s_] = q(a)
+    for f, (r, m) in FIN.items(): paste('fin_' + f, np.ones((4, 4, 3)), np.full((4, 4), r), np.full((4, 4), float(m)), np.zeros((4, 4)), 1)
+    for p in [*(art_tyre(i) for i in range(4)), art_knob(0), art_knob(1), art_rotor(), art_link(), art_saddle(), art_can(), art_bar(), art_crank(), art_fender()]: paste(p.name, np.clip(p.c, 0, 1), np.clip(p.r, .04, 1), np.clip(p.m, 0, 1), p.z, p.px, p.a)
+    if used != set(ATLAS): raise SystemExit(f'atlas patches without a picture: {set(ATLAS) - used}')
+    return base, orm, nor, alpha
 
 
 # ======================================================================================================================
@@ -2105,10 +2223,8 @@ MATS = {                                              # name: (base colour, roug
     'PAINT_Rim': ('#ffffff', .42, 0.0),
     'PAINT_Accent': ('#ffffff', .30, 0.85),
     'PAINT_Spring': ('#ffffff', .34, 0.0),
-    'Metal': ('#ffffff', .30, 1.0),
-    'Black': ('#ffffff', .50, 0.0),
-    'Rubber': ('#ffffff', .82, 0.0),
-    'Gold': ('#e2a94f', .16, 1.0),
+    'Parts': ('#ffffff', 1.0, 1.0),                   # hardware, everything named in FIN: roughness and metalness come from the atlas
+    'Rotor': ('#ffffff', 1.0, 1.0),                   # brake tracks: the same atlas, its alpha cuts the holes
     'Plate': ('#f2f2ee', .45, 0.0),
 }
 PARTS = {}
@@ -2149,10 +2265,13 @@ def p_shock():
 
 def wheel(node, c, hubg, zr, zl, rot_z):
     sp, ni = spokes(zr, zl)
-    yield node, 'Rubber', at(cat([g_casing(), g_knobs().tint(RUBBER)]), c)
+    yield node, 'Rubber', at(cat([g_casing(), g_knobs()]), c)
     yield node, 'PAINT_Rim', at(g_rim(), c)
     yield node, 'PAINT_Accent', at(hubg, c)
-    yield node, 'Metal', at(cat([sp.tint('#54565a'), ni.tint(ALU), g_rotor().move((0, 0, rot_z)).tint('#a9abad'), g_rotor_carrier().move((0, 0, rot_z)).tint('#1c1d20'), g_rotor_bits().move((0, 0, rot_z)).tint('#8d9094')]), c)
+    yield node, 'Metal', at(cat([sp.tint('#3f4145'), ni.tint(ALU)]), c)
+    yield node, 'Rotor', at(g_rotor().move((0, 0, rot_z)), c)
+    yield node, 'Satin', at(g_rotor_carrier().move((0, 0, rot_z)).tint('#1d1e21'), c)
+    yield node, 'Brushed', at(g_rotor_bits().move((0, 0, rot_z)).tint('#7d8085'), c)
 
 
 @part('wheels')
@@ -2227,9 +2346,12 @@ def p_cockpit():
 
 
 def assemble(names):
+    """All pieces, joined per node and material. Finishes (FIN) become the material 'Parts'."""
     bucket = {}
     for n in names:
-        for node, mat_, g in PARTS[n](): bucket.setdefault((node, mat_), []).append(g)
+        for node, mat_, g in PARTS[n]():
+            if mat_ in FIN: g, mat_ = on_finish(g, mat_), 'Parts'
+            bucket.setdefault((node, mat_), []).append(g)
     return {k: cat(v) for k, v in bucket.items()}
 
 
@@ -2253,19 +2375,23 @@ def frames(N):
     up = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1.0, 0]], [[1.0, 0, 0]]); X = np.cross(up, N); X /= np.linalg.norm(X, axis=1, keepdims=True); return X, np.cross(N, X)
 
 
-def drop_hidden(gs, n=22):
-    """Removes triangles from which no ray leaves the rigid group (bolt bottoms, tube ends inside other parts ...)."""
+BARY = np.array([(1, 1, 1), (.82, .06, .06), (.06, .82, .06), (.06, .06, .82), (.48, .48, .04), (.04, .48, .48), (.48, .04, .48)]); BARY /= BARY.sum(1, keepdims=True)
+
+
+def drop_hidden(gs):
+    """Per Geo the indices of the triangles from which a ray leaves the rigid group; the others (bolt bottoms, tube ends inside other parts ...)
+    can go. A quick look first, a thorough one (7 points x 90 rays) at whatever seems hidden, so that narrow gaps do not turn into holes."""
     from mathutils import Vector
-    tree = bvh_of(gs); D = fib_dirs(n); out = []
+    tree = bvh_of(gs); rc = tree.ray_cast; out = []
     for g in gs:
-        X = g.V[g.F]; c = X.mean(1); N, ar = face_normals(g.V, g.F); T_, B_ = frames(N); keep = np.zeros(len(g.F), bool); pts = np.stack([c, *(.82 * X[:, i] + .18 * c for i in range(3))], 1) + N[:, None] * 2e-4
-        dirs = (D[None, :, :1] * T_[:, None] + D[None, :, 1:2] * B_[:, None] + D[None, :, 2:] * N[:, None]); rc = tree.ray_cast
-        for i, (ps, ds) in enumerate(zip(pts.tolist(), dirs.tolist())):
-            for p in ps:
-                p = Vector(p)
-                if any(rc(p, d)[0] is None for d in ds): keep[i] = True; break
-        keep &= ar > 1e-12
-        out.append(Geo(g.V, g.F[keep], g.N[keep], None if g.UV is None else g.UV[keep], g.C if g.C is None or g.C.ndim == 2 else g.C[keep]))
+        X = g.V[g.F]; N, ar = face_normals(g.V, g.F); T_, B_ = frames(N); keep = np.zeros(len(g.F), bool) if g.keep is None else g.keep.copy()
+        for bary, n in ((BARY[:4], 22), (BARY, 90)):
+            D = fib_dirs(n); todo = np.flatnonzero(~keep & (ar > 1e-12)); pts = np.einsum('pk,mkj->mpj', bary, X[todo]) + N[todo][:, None] * 2e-4; dirs = D[None, :, :1] * T_[todo][:, None] + D[None, :, 1:2] * B_[todo][:, None] + D[None, :, 2:] * N[todo][:, None]
+            for i, ps, ds in zip(todo.tolist(), pts.tolist(), dirs.tolist()):
+                for p in ps:
+                    p = Vector(p)
+                    if any(rc(p, d)[0] is None for d in ds): keep[i] = True; break
+        out.append(np.flatnonzero(keep & (ar > 1e-12)))
     return out
 
 
@@ -2289,30 +2415,26 @@ def ao_corners(gs, occ, n=44, far=.10):
 
 
 def finish(bucket):
-    """Hidden faces and AO, cached as a whole."""
-    keys = sorted(bucket); h = hashlib.sha1(''.join(inspect.getsource(f) for f in (drop_hidden, ao_corners, finish)).encode())
-    for k in keys: h.update(repr(k).encode()); h.update(np.round(bucket[k].V, 7).tobytes()); h.update(bucket[k].F.tobytes())
-    path = os.path.join(CACHE, f'finish_{h.hexdigest()[:16]}.npz'); res = {}
-    if os.path.exists(path):
-        with np.load(path) as z: res = {k: z[k] for k in z}
-    out = {}
-    for node in dict.fromkeys(k[0] for k in keys):                          # 1. hidden faces, per rigid node
-        ks = [k for k in keys if k[0] == node]
-        if node in ('Hoses', 'Chain'): out.update({k: bucket[k] for k in ks}); continue
-        if f'F{ks[0]}' not in res:
-            for k, g in zip(ks, drop_hidden([bucket[k] for k in ks])):
-                full = {tuple(t): i for i, t in enumerate(bucket[k].F.tolist())}; res[f'F{k}'] = np.array([full[tuple(t)] for t in g.F.tolist()], int)
-            log(f'  hidden faces: {node} {sum(bucket[k].tris for k in ks)} -> {sum(len(res[f"F{k}"]) for k in ks)}')
-        for k in ks: g, i = bucket[k], res[f'F{k}']; out[k] = Geo(g.V, g.F[i], g.N[i], None if g.UV is None else g.UV[i], g.C)
-    for cl in CLUSTERS:                                                     # 2. occlusion, per group of neighbours
-        ks = [k for k in keys if k[0] in cl]
+    """Hidden faces per rigid node, then occlusion per group of neighbours. Every step is cached on its own geometry, so a change to one
+    part only costs its own groups, and --warm can stop between two steps."""
+    keys = sorted(bucket); out = {}
+    def step(tag, fns, ks, gs, make):
+        h = hashlib.sha1(''.join(inspect.getsource(f) for f in fns).encode())
+        for k, g in zip(ks, gs): h.update(repr(k).encode()); h.update(np.round(g.V, 7).tobytes()); h.update(g.F.tobytes()); h.update(b'' if g.keep is None else g.keep.tobytes())
+        path = os.path.join(CACHE, f'{tag}_{h.hexdigest()[:16]}.npz')
+        if not os.path.exists(path):
+            if DEADLINE[0] and time.time() - T0 > DEADLINE[0]: raise OutOfTime(f'{tag} {ks[0][0]}')
+            r = make(); os.makedirs(CACHE, exist_ok=True); np.savez(path + '.tmp.npz', *r); os.replace(path + '.tmp.npz', path); log(f'  {tag}: {", ".join(dict.fromkeys(k[0] for k in ks))}')
+        with np.load(path) as z: return [z[f'arr_{i}'] for i in range(len(ks))]
+    for node in dict.fromkeys(k[0] for k in keys):
+        ks = [k for k in keys if k[0] == node]; gs = [bucket[k] for k in ks]
+        if node in ('Hoses', 'Chain'): out.update(zip(ks, gs)); continue
+        for k, g, i in zip(ks, gs, step('hidden', (drop_hidden, fib_dirs), ks, gs, lambda: drop_hidden(gs))): out[k] = Geo(g.V, g.F[i], g.N[i], None if g.UV is None else g.UV[i], g.C)
+    for cl in CLUSTERS:
+        ks = [k for k in keys if k[0] in cl]; gs = [out[k] for k in ks]
         if not ks: continue
-        if f'A{ks[0]}' not in res:
-            for k, a in zip(ks, ao_corners([out[k] for k in ks], [out[k] for k in ks])): res[f'A{k}'] = a
-            log(f'  occlusion: {", ".join(cl)}')
-        for k in ks:
-            g = out[k]; a = np.clip(res[f'A{k}'], 0, 1); a = .27 + .73 * a ** 1.15; C = np.ones((len(g.F), 3, 3)) if g.C is None else g.C[g.F]; g.C = C * a[..., None]
-    if not os.path.exists(path): os.makedirs(CACHE, exist_ok=True); np.savez(path, **res)
+        for g, a in zip(gs, step('occlusion', (ao_corners, fib_dirs), ks, gs, lambda: [a.astype(np.float32) for a in ao_corners(gs, gs)])):
+            a = np.clip(a.astype(float), 0, 1); a = .27 + .73 * a ** 1.15; C = np.ones((len(g.F), 3, 3)) if g.C is None else g.C[g.F]; g.C = C * a[..., None]
     return out
 
 
@@ -2336,20 +2458,23 @@ def write_glb(path, bucket, tex, chain):
         if norm: d['normalized'] = True
         if mm: d['min'], d['max'] = a.min(0).tolist(), a.max(0).tolist()
         accs.append(d); return len(accs) - 1
-    images, textures, mats, mid = [], [], [], {}
+    images, textures, mats, mid, tid = [], [], [], {}, {}
     for m in MATS:
-        if not any(k[1] == m for k in bucket) and not (chain and m == 'Metal'): continue
-        c, r, k = MATS[m]; d = {'name': m, 'pbrMetallicRoughness': {'baseColorFactor': [*[round(float(v), 5) for v in bkit.lin(c)[:3]], 1], 'metallicFactor': k, 'roughnessFactor': r}}
-        if m in tex:
-            images.append({'mimeType': 'image/webp', 'name': m, 'bufferView': view(open(tex[m], 'rb').read())}); textures.append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(images) - 1}}}); d['pbrMetallicRoughness']['baseColorTexture'] = {'index': len(textures) - 1}
+        if not any(k[1] == m for k in bucket) and not (chain and m == 'Parts'): continue
+        c, r, k = MATS[m]; pbr = {'baseColorFactor': [*[round(float(v), 5) for v in bkit.lin(c)[:3]], 1], 'metallicFactor': k, 'roughnessFactor': r}; d = {'name': m, 'pbrMetallicRoughness': pbr}
+        for slot, file in tex.get(m, {}).items():
+            if file not in tid:
+                images.append({'mimeType': 'image/webp', 'name': os.path.basename(file)[:-5], 'bufferView': view(open(file, 'rb').read())}); textures.append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(images) - 1}}}); tid[file] = len(textures) - 1
+            (d if slot == 'normalTexture' else pbr)[slot] = {'index': tid[file]}
+        if m == 'Rotor': d.update(alphaMode='MASK', alphaCutoff=.5)
         mid[m] = len(mats); mats.append(d)
     def prim(g, m, o, R3):
-        P_ = ((g.V[g.F] - o) @ R3).reshape(-1, 3).astype(np.float32); N = (g.N @ R3).reshape(-1, 3); N = np.round(N, 3).astype(np.float32); C = np.ones((len(g.F), 3, 3)) if g.C is None else (g.C[g.F] if g.C.ndim == 2 else g.C); dark = m in ('Black', 'Metal', 'Rubber')
+        P_ = ((g.V[g.F] - o) @ R3).reshape(-1, 3).astype(np.float32); N = (g.N @ R3).reshape(-1, 3); N = np.round(N, 3).astype(np.float32); C = np.ones((len(g.F), 3, 3)) if g.C is None else (g.C[g.F] if g.C.ndim == 2 else g.C); dark = m == 'Parts'
         q = 65535 if dark else 255; C = np.round(np.clip(C.reshape(-1, 3), 0, 1) * q).astype(np.uint16 if dark else np.uint8); C = np.c_[C, np.full(len(C), q, C.dtype)]
         cols = [np.round(P_ / 1e-6).astype(np.int64), np.round(N * 1000).astype(np.int64), C.astype(np.int64)]; UV = None
         if m in tex:
             UV = g.UV.reshape(-1, 2) if g.UV is not None else np.full((len(P_), 2), np.nan); bad = np.isnan(UV[:, 0])
-            if bad.any(): UV = np.where(bad[:, None], WHITE_UV.get(m, (0, 0)), UV)
+            if bad.any(): raise SystemExit(f'{m}: {bad.sum()} corners without uvs')
             UV = np.round(UV * 65535).astype(np.uint16) if UV.min() >= 0 and UV.max() <= 1 else UV.astype(np.float32); cols.append(np.round(UV.astype(float) * (1 if UV.dtype == np.uint16 else 1e5)).astype(np.int64))
         _, first, inv = np.unique(np.concatenate(cols, 1), axis=0, return_index=True, return_inverse=True); order = np.argsort(first); rank = np.empty(len(order), int); rank[order] = np.arange(len(order)); first = first[order]; idx = rank[inv.ravel()]
         F = idx.reshape(-1, 3); F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; stat[0] += len(F); stat[1] += len(first)
@@ -2366,7 +2491,7 @@ def write_glb(path, bucket, tex, chain):
         ps = sorted((k_ for k_ in bucket if k_[0] == n), key=lambda q: list(MATS).index(q[1]))
         if ps: meshes.append({'name': n, 'primitives': [prim(bucket[q], q[1], np.array(o, float), R3) for q in ps]}); d['mesh'] = len(meshes) - 1; stat[2] += len(ps)
         if n == 'Chain' and chain:
-            link, T_, Rz, Sc, Cc = chain; one = len(link.F); meshes.append({'name': n, 'primitives': [prim(link, 'Metal', np.zeros(3), np.eye(3))]}); d['mesh'] = len(meshes) - 1; stat[2] += 1; stat[0] += one * (len(T_) - 1)
+            link, T_, Rz, Sc, Cc = chain; one = len(link.F); meshes.append({'name': n, 'primitives': [prim(link, 'Parts', np.zeros(3), np.eye(3))]}); d['mesh'] = len(meshes) - 1; stat[2] += 1; stat[0] += one * (len(T_) - 1)
             Rq = np.stack([0 * Rz, 0 * Rz, np.sin(Rz / 2), np.cos(Rz / 2)], 1); d['extensions'] = {'EXT_mesh_gpu_instancing': {'attributes': {'TRANSLATION': acc(T_.astype(np.float32)), 'ROTATION': acc(Rq.astype(np.float32)), 'SCALE': acc(Sc.astype(np.float32)), '_COLOR_0': acc(Cc.astype(np.float32))}}}
         ch = [names.index(c) for c in names if NODES[c][0] == n]
         if ch: d['children'] = ch
@@ -2382,8 +2507,6 @@ def write_glb(path, bucket, tex, chain):
     log(f'{path}: {os.path.getsize(path) / 1024:.0f} KB, {stat[0]} triangles, {stat[1]} vertices, {stat[2]} draw calls')
 
 
-WHITE_UV = {'Rubber': (.5, 1 - 16 / (152 * TYRE_ROWS + 32)), 'Black': tuple(atlas_uv('white', .5, .5))}     # plain texel of the colour atlases
-
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--parts', default=','.join(PARTS)); ap.add_argument('--out', default='assets/models/bike_dh.glb')
@@ -2394,24 +2517,24 @@ def main():
         if r: np.savez(a.quad[1], V=r[0], F=r[1])
         return
     if a.warm: DEADLINE[0] = a.warm
-    try: bucket = assemble(a.parts.split(','))
+    try:
+        bucket = assemble(a.parts.split(','))
+        if not a.fast: bucket = finish(bucket)
     except OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
-    tmp = os.path.join(CACHE, 'tex'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp')
-    if not a.fast: bucket = finish(bucket)
+    tmp = os.path.join(CACHE, 'tex'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC = 'baseColorTexture'
     kf = [('Frame', 'PAINT_Frame'), ('Swingarm', 'PAINT_Frame')]
-    if all(k in bucket for k in kf): (bucket[kf[0]], bucket[kf[1]]), M = frame_paint(*(bucket[k] for k in kf)); tex['PAINT_Frame'] = save_mask(M, f('frame'))
+    if all(k in bucket for k in kf): (bucket[kf[0]], bucket[kf[1]]), M = frame_paint(*(bucket[k] for k in kf)); tex['PAINT_Frame'] = {BC: save_mask(M, f('PAINT_Frame'))}
     k = ('ForkLower', 'PAINT_Fork')
-    if k in bucket: _, M = fork_paint([bucket[k]]); tex['PAINT_Fork'] = save_mask(M, f('fork'))
-    if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = save_mask(rim_mask(), f('rim'))
-    if any(k[1] == 'Rubber' for k in bucket): tex['Rubber'] = save_color(tyre_image(), f('tyre'), 86)
-    if any(k[1] == 'Black' for k in bucket): tex['Black'] = save_color(black_image(), f('black'), 90)
+    if k in bucket: _, M = fork_paint([bucket[k]]); tex['PAINT_Fork'] = {BC: save_mask(M, f('PAINT_Fork'))}
+    if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = {BC: save_mask(rim_mask(), f('PAINT_Rim'))}
+    base, orm, nor, alpha = parts_images(); tex['Parts'] = tex['Rotor'] = {BC: save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': save_mask(orm, f('Parts_orm')), 'normalTexture': save_mask(nor, f('Parts_normal'))}
     if any(k[1] == 'Plate' for k in bucket):
         from PIL import Image
-        Image.fromarray(np.round(plate_image() * 255).astype(np.uint8), 'RGBA').save(f('plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = f('plate')
+        Image.fromarray(np.round(plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}
     for k in sorted(bucket): print('   ', k, bucket[k].tris)
     write_glb(a.out, bucket, tex, chain_instances() if 'drivetrain' in a.parts else None)
-    print('    textures KB:', {k: os.path.getsize(v) // 1024 for k, v in tex.items()})
+    print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
 
 
 if __name__ == '__main__': main()

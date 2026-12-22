@@ -4,7 +4,7 @@
 //   AMBIENCE[id] = { bed(sr, r) -> [L, R], lv: loudness of the bed, gust: [depth 0..1, low-pass Hz calm, Hz strong], echo: reverb of the place,
 //                    events: [{ fn(sr, r) -> mono | [L, R], n: variants, every: [min, max] seconds, lv: loudness, wide: stereo spread, rev: dB }] }
 
-import { TAU, mtof, noise, filt, mul, shape, add, curve, fades, modal, osc, burst, wander, room, clamp } from './dsp.js';
+import { TAU, noise, filt, mul, shape, add, curve, fades, modal, osc, burst, wander, room, clamp } from './dsp.js';
 
 const buf = (sr, s) => new Float32Array(Math.ceil(sr * s));
 const LEN = 9, XF = 1.2;                                            // seconds of a bed and of its cross-fade
@@ -43,10 +43,10 @@ const gulls = (sr, r) => { const n = 3 + Math.floor(r() * 4), o = buf(sr, n * 0.
 const horn = (sr, r) => { const len = 2.4, x = buf(sr, 3.2), f = r.range(96, 124); for (const [k, g] of [[1, 1], [1.006, 0.8], [1.335, 0.7], [1.342, 0.5]]) osc(x, sr, 'saw', (t) => f * k * (1 - 0.05 * Math.exp(-t / 0.12)), (t) => 0.3 * g * Math.min(1, t / 0.25) * clamp((len - t) / 0.4, 0, 1), 0, len, r()); return far(x, sr, 620, 1.3, 3.2, 2.2); };
 const tram = (sr, r) => { const o = buf(sr, 1.8), f = r.range(1020, 1130); for (const at of [0, 0.24]) { modal(o, sr, [f, f * 2.01, f * 2.74, f * 4.1], [0.8, 0.4, 0.35, 0.15], [0.9, 0.5, 0.35, 0.15], at, 0.4); burst(o, sr, r, { at, dur: 0.008, f: 4000, gain: 0.15, t60: 0.005 }); } return far(o, sr, 3200, 0.8, 1.6); };
 const klakson = (sr, r) => { const o = buf(sr, 0.9), f = r.range(390, 460); for (const [at, len] of r() < 0.5 ? [[0, 0.12], [0.2, 0.3]] : [[0, 0.22]]) for (const k of [1, 1.24]) osc(o, sr, 'sqr', f * k, (t) => 0.3 * Math.min(1, t / 0.008) * clamp((len - t) / 0.03, 0, 1), at, len); return far(o, sr, 1500, 1.1, 1.7); };
-// Street musicians around the corner: a clarinet phrase in G minor with a frame drum, heard through the lanes
-const busker = (sr, r) => { const beat = 60 / 108, P = r.pick([[[62, 1], [67, 0.5], [69, 0.5], [70, 1], [69, 0.5], [67, 0.5], [66, 1], [67, 2]], [[74, 1.5], [72, 0.5], [70, 0.5], [69, 0.5], [70, 1], [67, 0.5], [66, 0.5], [67, 2]], [[67, 0.5], [70, 0.5], [74, 1.5], [75, 0.5], [74, 0.5], [72, 0.5], [70, 1], [69, 0.5], [66, 0.5], [67, 1.5]]]), o = buf(sr, 9 * beat + 0.6); let t = 0;
-  for (const [m, d] of P) { const len = d * beat, f = mtof(m), g = (u) => 0.5 * Math.min(1, u / 0.035) * clamp((len - u) / 0.05, 0, 1); for (const [k, a] of [[1, 1], [3, 0.42], [5, 0.16], [2, 0.05], [7, 0.06]]) osc(o, sr, 'sin', (u) => f * k * (1 + 0.007 * Math.sin(TAU * 5.4 * u) * Math.min(1, u / 0.3)), (u) => g(u) * a, t, len); t += len; }
-  for (let b = 0; b < 16; b++) { const at = b * beat / 2; if ('d.t.d.tt'[b % 8] === 'd') modal(o, sr, [96, 188, 290], [0.8, 0.3, 0.15], [0.25, 0.12, 0.08], at, 0.7); else if ('d.t.d.tt'[b % 8] === 't') burst(o, sr, r, { at, dur: 0.05, f: 1700, q: 1.2, gain: 0.4, t60: 0.03 }); } return far(o, sr, 1500, 1.2, 1.9, 1.4); };
+// A tea garden behind the wall: a spoon stirring in a small glass, two taps on the rim at the end
+const tea = (sr, r) => { const o = buf(sr, 2.8), f = r.range(2900, 3500), n = 6 + Math.floor(r() * 6), iv = r.range(0.125, 0.165); let t = 0;
+  const ting = (at, g, ring) => { const k = r.range(0.985, 1.015); modal(o, sr, [f * k, f * 1.013 * k, f * 1.52 * k, f * 2.31 * k, f * 3.4 * k], [0.8, 0.5, 0.4, 0.25, 0.12], [0.16 * ring, 0.15 * ring, 0.09, 0.05, 0.03], at, g * 0.4); burst(o, sr, r, { at, dur: 0.006, f: 6200, q: 0.8, gain: g * 0.16, t60: 0.004 }); };
+  for (let i = 0; i < n; i++) { ting(t, r.range(0.35, 0.8), 0.8); t += iv * r.range(0.88, 1.12); } ting(t + 0.1, 1, 2.2); ting(t + 0.27, 0.8, 2.4); return far(o, sr, 8000, 0.5, 1.1); };
 
 const place = (t60, damp, size, pre, echo = 0) => ({ t60, damp, size, pre, echo });
 export const AMBIENCE = {
@@ -54,7 +54,7 @@ export const AMBIENCE = {
   kapadokya: { bed: canyon, lv: -40, gust: [0.5, 900, 4200], echo: place(1.9, 2600, 1.8, 0.05, 0.27), events: [{ fn: burner, n: 3, every: [8, 21], lv: -35, wide: 0.8 }, { fn: dove, n: 2, every: [11, 28], lv: -39, wide: 0.7 }, { fn: lark, n: 2, every: [13, 32], lv: -43, wide: 0.9 }] },
   kackar: { bed: stream, lv: -38, gust: [0.22, 5000, 11000], echo: place(1.4, 2600, 1.4, 0.02), events: [{ fn: herd([900, 1130, 1380, 1650], 15, 4200, 0.8), n: 3, every: [6, 16], lv: -38, wide: 0.8 }, { fn: bleat, n: 3, every: [12, 30], lv: -40, wide: 0.8 }, { fn: thunder, n: 1, every: [45, 110], lv: -34, wide: 0.3 }] },
   erciyes: { bed: blizzard, lv: -36, gust: [0.7, 900, 6500], echo: place(2.2, 3600, 2.0, 0.045, 0.34), events: [{ fn: creak, n: 3, every: [9, 24], lv: -36, wide: 0.8 }, { fn: iceCrack, n: 3, every: [12, 34], lv: -34, wide: 0.7 }] },
-  istanbul: { bed: city, lv: -37, gust: [0.15, 2500, 5000], echo: place(1.1, 3000, 1.1, 0.018, 0.12), events: [{ fn: gulls, n: 3, every: [7, 19], lv: -37, wide: 0.9 }, { fn: horn, n: 2, every: [30, 75], lv: -34, wide: 0.6 }, { fn: tram, n: 1, every: [28, 70], lv: -40, wide: 0.8 }, { fn: klakson, n: 2, every: [14, 38], lv: -41, wide: 0.9 }, { fn: busker, n: 3, every: [24, 50], lv: -39, wide: 0.6 }] },
+  istanbul: { bed: city, lv: -37, gust: [0.15, 2500, 5000], echo: place(1.1, 3000, 1.1, 0.018, 0.12), events: [{ fn: gulls, n: 3, every: [7, 19], lv: -37, wide: 0.9 }, { fn: horn, n: 2, every: [30, 75], lv: -34, wide: 0.6 }, { fn: tram, n: 1, every: [28, 70], lv: -40, wide: 0.8 }, { fn: klakson, n: 2, every: [14, 38], lv: -41, wide: 0.9 }, { fn: tea, n: 3, every: [13, 34], lv: -41, wide: 0.9 }] },
 };
 AMBIENCE.menu = AMBIENCE.uludag;
 

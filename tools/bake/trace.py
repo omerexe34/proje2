@@ -81,7 +81,7 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
             amb = (look.hor * 0.35 + look.mid * 0.35) * look.power; inc[g] = sc.alb[p2[g]] * (E * (c2 * v2)[:, None] + amb * (0.30 + 0.25 * q2[:, 2:3]))
         rad += alb * inc
         if sc.emi is not None: rad += sc.emi[ph] * (~bs)[:, None]                # glowing faces: lit windows, signs
-        if sc.lights is not None: rad += alb * _own_lamps(sc, X, q, q, r, one=True)     # the model's own lamps, bounced once
+        if sc.lights is not None: rad += alb * np.minimum(_own_lamps(sc, X, q, q, r, one=True), 0.6)     # the model's own lamps, bounced once (limited: no bright specks)
         rad = np.minimum(rad, 6.0); L[h] += rad
         if G is not None: _toward(G, h, rad, d[h], N[h])
     k = max(1, n_sky); L /= k

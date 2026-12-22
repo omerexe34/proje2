@@ -7,10 +7,11 @@ const SECTION = {
   step: { lanes: [{ z0: -6.4, z1: 2.1, tile: 'step', feet: true }], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'step' },
 };
 export default {
-  id: 'balat', kind: 'city', look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['t1', 't2', 't3'], kitBase: 'tmp/kits/',
+  id: 'balat', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['t1', 't2', 't3'], kitBase: 'tmp/kits/',
   street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 },
+  skyArea: [-36, 84, -8, 52], far: [{ image: 'town.webp', z: -95, w: 240, h: 52, y: -14, tile: true, sink: 1 }],
   build(w) {
-    const T = w.track; let x = T.x0 + 2; while (x < T.finishX + 40) { const n = 20 + w.r() * 16; w.row(x, x + n, { list: ['house_a', 'house_b'], tints: PAINT }); x = w.rowEnd + (w.r() < 0.4 ? 7 : 0); }
+    const T = w.track; let x = T.x0 + 2; while (x < T.finishX + 40) { const n = 20 + w.r() * 16; w.row(x, x + n, { list: ['house_a', 'house_b'], tints: PAINT }); x = w.rowEnd + (w.r() < 0.6 ? 12 : 0); }
     w.every(T.x0 + 5, T.finishX + 30, 9.5, 'lamp', (q, i) => ({ z: -4.9, name: i % 3 === 1 ? 'pot' : 'lamp', dy: 0.13 })); w.every(T.x0 + 9, T.finishX + 30, 13, 'bench', () => ({ z: -5.5, dy: 0.13 }));
   },
 };
