@@ -90,7 +90,7 @@ class Helm:
         return f
 
     def patch(self, tag, outline, frame, rect, mid=False):
-        """Area with its own readable island (lettering). outline: dense polygon in q (open line if it crosses the centre); frame: (origin, u, v) in 3D;
+        """Area with its own readable island (small graphics). outline: dense polygon in q (open line if it crosses the centre); frame: (origin, u, v) in 3D;
         rect: (px x, px y of the island centre, px per mm)."""
         o, u, v = (np.asarray(t, float) for t in frame); u = unit(u); v = unit(v - u * (u @ v)); self.patches.append((tag, np.asarray(outline, float), o, u, v, rect, mid))
         self.flip[tag] = (2 * rect[0] / 1024, 0.0)
@@ -100,7 +100,7 @@ class Helm:
         r = next(p for p in self.patches if p[0] == tag)[5]; return lambda p: np.stack([r[0] + p[:, 0] * r[2], r[1] - p[:, 1] * r[2]], 1)
 
     def island(self, tag, chan=None, rough=None):
-        """Clears the atlas area of a lettering island (and fills it with one colour)."""
+        """Clears the atlas area of an island (and fills it with one colour)."""
         tag, out, o, u, v, r, mid = next(p for p in self.patches if p[0] == tag); X = self.R.P(out); d = X - o; p = np.stack([r[0] + d @ u * r[2], r[1] - d @ v * r[2]], 1); a, b = p.min(0) - 5, p.max(0) + 5
         if mid: a[0] = min(a[0], 2 * r[0] - b[0]); b[0] = max(b[0], 2 * r[0] - a[0])
         box = [a, (b[0], a[1]), b, (a[0], b[1])]; print('  island', tag, np.round(a), np.round(b)); self.patch_box[tag] = [int(t) for t in (*a, *b)]
@@ -133,7 +133,7 @@ class Helm:
     def close_shell(self, bottom, port=None, size=22.0, bend=None, extra=(), bead_s=2.0):
         """Trims the shell with the bottom edge and the port (Outline objects), all vents, rails and patches, and adds it to the mesh."""
         cr = ([port.q] if port is not None else []) + self.cross; rl, ts = mid_ends(self.R, self.R.rails() + [np.asarray(l) for l in self.lines] + list(extra)); pl = []
-        for tag, out, *_, mid in self.patches:             # borders of the lettering islands are mesh edges too
+        for tag, out, *_, mid in self.patches:             # borders of the islands are mesh edges too
             ol = Outline(self.R, out, not mid, hmax=size, turn=60, nmin=4, into=None); q = np.vstack([ol.q, ol.q[:1]]) if not mid else ol.q.copy()
             if mid: q[[0, -1]] = self.R.snap(q[[0, -1]]); (q,), t2 = mid_ends(self.R, [q]); ts += t2
             pl.append(q)
@@ -264,23 +264,6 @@ class Helm:
             if any(block[c][int(np.clip(y, 0, P.size * S - 1)), int(np.clip(x, 0, P.size * S - 1))] > 127 for c in cut): continue
             dr.ellipse([x - rad, y - rad, x + rad, y + rad], fill=255)
 
-    def label(self, tag, c=(0, 0), h=16.0, ink='G', paper=None):
-        """Warning label on a lettering island: triangle with exclamation mark, headline and lines of small print."""
-        P = self.paint; tf = self.patch_tf(tag); w = h * 1.9; x0, y0 = c[0] - w / 2, c[1] - h / 2; B_ = lambda a, b, u, v: np.array([(x0 + a * w, y0 + b * h), (x0 + u * w, y0 + b * h), (x0 + u * w, y0 + v * h), (x0 + a * w, y0 + v * h)])
-        P.poly(ink, B_(0, 0, 1, 1), 255, tf); P.poly(ink, B_(.02, .035, .98, .965), 0, tf); P.poly(ink, B_(.02, .70, .98, .965), 255, tf); P.text(ink, 'DİKKAT', (x0 + .60 * w, y0 + .815 * h), h * .14, tf=tf, val=0)
-        tr = lambda s, dy=0: np.array([(x0 + .17 * w - s, y0 + .74 * h + dy), (x0 + .17 * w + s, y0 + .74 * h + dy), (x0 + .17 * w, y0 + .74 * h + s * 1.7 + dy)]); P.poly(ink, tr(h * .115), 0, tf)
-        for i, u in enumerate((.93, .86, .90, .72, .88)): P.poly(ink, B_(.07, .57 - i * .115, u, .62 - i * .115), 255, tf)
-
-    def logo(self, tag, s, c, h, ink='G', kind='', stretch=1.0):
-        """Invented small makers' marks: name with a peak, a box or a bar."""
-        from gear_head_tex import text_polys
-        P = self.paint; tf = self.patch_tf(tag); w = text_polys(s, .18, .13)[1] * h * stretch; c = np.asarray(c, float)
-        if kind == 'box': P.poly(ink, c + np.array([(-w / 2 - .45 * h, -.85 * h), (w / 2 + .75 * h, -.85 * h), (w / 2 + .95 * h, .85 * h), (-w / 2 - .25 * h, .85 * h)]), 255, tf); P.text(ink, s, c, h, tf=tf, val=0, stretch=stretch); return
-        P.text(ink, s, c, h, tf=tf, stretch=stretch); x = c[0] - w / 2 - h * .95
-        if kind == 'peak': P.poly(ink, np.array([(x - .9 * h, -.5 * h), (x - .15 * h, .62 * h), (x + .18 * h, .1 * h), (x + .34 * h, .3 * h), (x + .75 * h, -.5 * h)]) + [0, c[1]], 255, tf)
-        if kind == 'bar': P.poly(ink, np.array([(-w / 2 - .1 * h, -.95 * h), (w / 2 + .1 * h, -.95 * h), (w / 2 + .14 * h, -.75 * h), (-w / 2 - .06 * h, -.75 * h)]) + c, 255, tf)
-
-    # ---- graphics: everything is drawn with points (s, y) of the unrolled shell (B.cyl) or any other view f
     def zone(self, chan, q, rough=None):
         """Fills a domain polygon with colour 0 ('-') or 1..3 ('R', 'G', 'B') and covers whatever was painted there before."""
         for c in 'RGB': self.fill(c, q, None, 255 if c == chan else 0)
@@ -325,7 +308,7 @@ class Helm:
             dom = Domain(self.poly, []); thetas = lambda G: dom(G) & (np.hypot(G[:, 0], G[:, 1]) <= 90.0)
             gx, gy, V = self.ao_chart(self.R, self.tq, (-91, -66), (91, 91), 1.5, [O], inv=thetas, dist=dist)
             for surf, px, lo, hi, step in self.charts: self.ao_chart(surf, px, lo, hi, step, [O], dist=dist, box=(lo, hi), lift=2.4)
-            for tag, out, ori, u, v, r, mid in self.patches:       # lettering islands take over the occlusion of their place
+            for tag, out, ori, u, v, r, mid in self.patches:       # islands take over the occlusion of their place
                 w = int(60 * r[2]); yy, xx = np.mgrid[max(0, int(r[1]) - w):min(1024, int(r[1]) + w), max(0, int(r[0]) - w):min(1024, int(r[0]) + w)]; k = self.patch_box.get(tag)
                 if k: s = (xx >= k[0]) & (xx < k[2]) & (yy >= k[1]) & (yy < k[3]); xx, yy = xx[s], yy[s]
                 X = ori + ((xx.ravel() + .5 - r[0]) / r[2])[:, None] * u - ((yy.ravel() + .5 - r[1]) / r[2])[:, None] * v; q = self.B.q(X); self.ao[yy.ravel(), xx.ravel()] = nd.map_coordinates(V, ((q - [gx[0], gy[0]]) / 1.5).T, order=1, mode='nearest')

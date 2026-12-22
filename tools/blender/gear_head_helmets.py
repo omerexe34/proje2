@@ -69,7 +69,7 @@ def retro(quick=False):
     h.vent(B.cyl(round_poly([(0, y1), (w / 2, y1, 2.6), (w / 2, y0, 2.6), (0, y0)], closed=False)), closed=False, into=(20, -40), depth=12, hmax=30, turn=48, draft=1.2, nmin=6)
     for s in (17, 34, 51): h.vent(B.cyl(round_poly([(s - w / 2, y1), (s + w / 2, y1), (s + w / 2, y0), (s - w / 2, y0)], 2.6)), depth=12, draft=1.2, turn=50, hmax=30)
     h.vent(B.rear(capsule2d(26, 8) + [34, 88]), depth=11, draft=1.5, turn=34, hmax=30)
-    h.close_shell(ob, op, size=20); print('  shell', h.shell_tris, 'half', len(m.F))
+    h.close_shell(ob, op, size=15); print('  shell', h.shell_tris, 'half', len(m.F))
     h.inside_full(ob, op, chin=((68, -84, 0), (86, 56, 84)))
     # ---- one-piece snap-on peak: flange that hugs the brow and an arched sheet, three press studs
     line = lambda z: 77 - 20 * (z / 92.0) ** 2             # height of the fold on the brow
@@ -77,8 +77,8 @@ def retro(quick=False):
     def Fp(p):
         x, y, z = p[..., 0], p[..., 1], np.abs(p[..., 2]); return (y - (line(z * interp(x, [110, 210], [1, .80])) + 0.075 * (x - 118) - 0.0011 * np.maximum(x - 118, 0) ** 2)) * 0.96
     T = Tunnel(Fp, 0, 1.4, lo=(20, -60), hi=(240, 140), step=1.0); h.T = T
-    out = round_poly(mix_q((T.top([(206, 0)]), 0), (T.top([(203, 34), (190, 71)]), (60, 20)), (T.top([(118, 90), (66, 97), (72, 84), (104, 44), (112, 0)]), (60, 7, 10, 30, 0))), closed=False)
-    pk = h.rect(12, 766, 1.7, (62, 0)); h.charts.append((T, pk, (62, 0), (208, 82), 4.0)); black = ('BLACK', lambda q: bk('grain', q[:, 0], 10 + 0 * q[:, 0]))
+    out = round_poly(mix_q((T.top([(226, 0)]), 0), (T.top([(222, 34), (206, 70)]), (60, 16)), (T.top([(118, 90), (66, 97), (72, 84), (102, 44), (107, 0)]), (60, 7, 10, 30, 0))), closed=False)
+    pk = h.rect(12, 766, 1.7, (62, 0)); h.charts.append((T, pk, (62, 0), (228, 82), 4.0)); black = ('BLACK', lambda q: bk('grain', q[:, 0], 10 + 0 * q[:, 0]))
     plate(m, T, out, 2.4, ('PAINT', pk.uv), black, closed=False, into=(150, 20), bevel=0.8, size=22, hmax=16, turn=24, bot_size=60, bend=30)
     S3 = Offset(B, 3.2); fl = B.cyl(round_poly([(0, 96), (20, 95, 9), (31, 82, 12), (72, 75, 40), (82, 88, 9), (104, 84, 9), (111, 66, 6), (90, 60, 40), (0, 71)], closed=False)); lo, hi = fl.min(0) - 2, fl.max(0) + 2
     fr = h.rect(330, 778, 3.3, (lo[0], lo[1])); h.charts.append((S3, fr, lo, hi, 2.0)); plate(h.ml, S3, fl, 2.6, ('PAINT', fr.uv), black, closed=False, into=B.cyl([(30, 74)])[0], bevel=0.8, size=22, hmax=14, turn=26, bot_size=60)
@@ -87,12 +87,13 @@ def retro(quick=False):
     P, C = h.paint, B.cyl; rp = lambda pts, r=0: C(round_poly(pts, r, closed=False)); low = [(-100, -30), (-90, -80), (-30, -105), (50, -105), (105, -70)]
     band = lambda a, b, s0=0, s1=408: np.vstack([rp([(s0, a), (s1, a)]), rp([(s1, b), (s0, b)])])
     h.fill('R', band(52, 28)); h.fill('G', band(68, 56)); h.fill('B', band(78, 72))
-    lane = lambda a, b: B.top([(x, a) for x in np.linspace(-131, 112, 60)] + [(x, b) for x in np.linspace(112, -131, 60)])          # racing stripes over the crown
+    lane = lambda a, b: B.top([(x, a) for x in np.linspace(-131, 99, 60)] + [(x, b) for x in np.linspace(99, -131, 60)])          # racing stripes over the crown
     h.fill('G', lane(0, 14)); h.fill('B', lane(17.5, 20))
     h.fill('R', np.vstack([rp([(0, -33), (408, -33)]), low])); h.fill('G', band(-31, -26)); h.fill('G', band(-117, -122)); h.fill('R', h.grow(grille), 0.3, 0)
-    h.blade('G', [(62, -56), (-30, -50), (-128, -62), (-30, -76), (52, -80)], None, B.side); h.blade('R', [(50, -61), (-30, -56), (-112, -62.5), (-30, -68), (44, -72)], None, B.side); h.blade('B', [(38, -64.5), (-30, -60), (-96, -62.6), (-30, -64), (36, -68)], None, B.side); h.mark('G', B.side([(66, -92)]), 8.0); h.clear()
-    P.poly('R', pk(np.array([(60, -5), (240, -5), (240, 100), (60, 100)]))); P.poly('R', fr(np.array([lo, (hi[0], lo[1]), hi, (lo[0], hi[1])])))
-    tp = lambda xz: pk(T.top(xz)); P.poly('R', tp(round_poly([(178, 0), (178, 90), (187, 90), (187, 0)], 0)), 0); P.poly('G', tp(round_poly([(192, 0), (192, 90), (215, 90), (215, 0)], 0)))
+    for s0, s1, w_, c in ((96, 116, 15, 'G'), (121, 137, 11, 'G'), (142, 154, 7, 'B'), (159, 168, 4.5, 'G')): h.blade(c, [(s0 + 62, -31), (s0 + 62 + w_, -31), (s0 + w_, -122), (s0, -122)], .12)          # raked bars on the jaw
+    h.mark('G', B.side([(-78, -66)]), 9.0); h.clear()
+    [P.poly(c, pk(np.array([(60, -5), (240, -5), (240, 100), (60, 100)])), v) for c, v in (('R', 255), ('G', 0), ('B', 0))]; P.poly('R', fr(np.array([lo, (hi[0], lo[1]), hi, (lo[0], hi[1])])))
+    tp = lambda xz: pk(T.top(xz)); P.poly('R', tp(round_poly([(166, 0), (152, 90), (161, 90), (175, 0)], 0)), 0); P.poly('G', tp(round_poly([(182, 0), (168, 90), (235, 90), (235, 0)], 0)))
     h.finish(not quick)
     return h
 

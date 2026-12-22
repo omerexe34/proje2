@@ -1,4 +1,4 @@
-"""Textures of the headgear kit: vector painter for the recolourable masks, own lettering and goat mark, shared tileable sheets.
+"""Textures of the headgear kit: vector painter for the recolourable masks, the small bolt mark, shared tileable sheets.
 Everything is drawn by code (numpy + PIL), nothing is loaded from files."""
 import math
 import numpy as np
@@ -11,85 +11,6 @@ RAD = math.pi / 180
 def srgb(v):
     v = np.clip(np.asarray(v, float), 0, 1)
     return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
-
-
-# ------------------------------------------------------------------------------------------------------------ own lettering
-S, C = 0.2, 0.09                                                          # stroke and corner cut (letter height = 1)
-
-
-def _letters():
-    s, c = S, C
-    def box(x0, y0, x1, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    w = 0.62
-    L = {
-        'E': (w, [[(0, 0), (w, 0), (w - .05, s), (s, s), (s, .4), (w - .1, .4), (w - .14, .6), (s, .6), (s, 1 - s), (w, 1 - s), (w - .05, 1), (c, 1), (0, 1 - c)]]),
-        'K': (.70, [box(0, 0, s, 1), [(s - .02, .40), (.44, 1), (.72, 1), (.40, .52), (.30, .40)], [(.25, .56), (.45, .62), (.74, 0), (.48, 0)]]),
-        'C': (w, [[(c, 0), (w, 0), (w - .05, s), (s + c * .5, s), (s, s + c * .5), (s, 1 - s - c * .5), (s + c * .5, 1 - s), (w, 1 - s), (w - .05, 1), (c, 1), (0, 1 - c), (0, c)]]),
-        'I': (s, [box(0, 0, s, 1)]),
-        'D': (.68, [[(0, 0), (.52, 0), (.68, .16), (.68, .84), (.52, 1), (0, 1), (0, 1 - s), (.44, 1 - s), (.48, 1 - s - .04), (.48, s + .04), (.44, s), (s, s), (s, 1 - s), (0, 1 - s)]]),
-        'N': (.70, [box(0, 0, s, 1), box(.50, 0, .70, 1), [(0, 1), (.22, 1), (.70, 0), (.48, 0)]]),
-        'S': (w, [[(0, 0), (w - c, 0), (w, c), (w, .6 - c), (w - c, .6), (s, .6), (s, 1 - s), (w, 1 - s), (w - .05, 1), (c, 1), (0, 1 - c), (0, .4 + c), (c, .4), (w - s, .4), (w - s, s), (0, s)]]),
-        'R': (.68, [box(0, 0, s, 1), [(0, 1), (.58, 1), (.68, .90), (.68, .46), (.58, .36), (s, .36), (s, .54), (.48, .54), (.48, 1 - s), (0, 1 - s)], [(.28, .40), (.50, .40), (.72, 0), (.49, 0)]]),
-        'A': (.74, [[(0, 0), (.27, 1), (.47, 1), (.74, 0), (.53, 0), (.37, .66), (.21, 0)], [(.14, .16), (.60, .16), (.56, .34), (.18, .34)]]),
-        'H': (.68, [box(0, 0, s, 1), box(.48, 0, .68, 1), box(s, .4, .48, .6)]),
-        'T': (.64, [box(0, 1 - s, .64, 1), box(.22, 0, .42, 1)]),
-        'O': (.68, None), 'U': (.68, [[(0, 1), (0, c), (c, 0), (.68 - c, 0), (.68, c), (.68, 1), (.48, 1), (.48, s), (s, s), (s, 1)]]),
-        'L': (.58, [[(0, 0), (.58, 0), (.53, s), (s, s), (s, 1), (0, 1)]]),
-        'M': (.86, [box(0, 0, s, 1), box(.66, 0, .86, 1), [(0, 1), (.21, 1), (.43, .52), (.65, 1), (.86, 1), (.50, .22), (.36, .22)]]),
-        'F': (w, [[(0, 0), (s, 0), (s, .38), (w - .1, .38), (w - .14, .58), (s, .58), (s, 1 - s), (w, 1 - s), (w - .05, 1), (c, 1), (0, 1 - c)]]),
-        'P': (.66, [box(0, 0, s, 1), [(0, 1), (.56, 1), (.66, .90), (.66, .44), (.56, .34), (s, .34), (s, .53), (.46, .53), (.46, 1 - s), (0, 1 - s)]]),
-        'G': (.66, [[(c, 0), (.66, 0), (.66, .56), (.34, .56), (.34, .38), (.47, .38), (.47, s), (s, s), (s, 1 - s), (.66, 1 - s), (.61, 1), (c, 1), (0, 1 - c), (0, c)]]),
-        'Y': (.74, [[(0, 1), (.22, 1), (.37, .64), (.52, 1), (.74, 1), (.47, .42), (.47, 0), (.27, 0), (.27, .42)]]),
-        'V': (.74, [[(0, 1), (.21, 1), (.37, .30), (.53, 1), (.74, 1), (.47, 0), (.27, 0)]]),
-        'Z': (w, [[(0, 0), (w, 0), (w - .05, s), (.27, s), (w, 1 - s), (w, 1), (0, 1), (.05, 1 - s), (.35, 1 - s), (0, s)]]),
-        ' ': (.30, []), '-': (.42, [box(.02, .4, .40, .6)]),
-        '1': (.36, [[(.16, 0), (.36, 0), (.36, 1), (.18, 1), (0, .84), (0, .66), (.16, .74)]]),
-        '3': (w, [[(0, 0), (w - c, 0), (w, c), (w, 1 - c), (w - c, 1), (0, 1), (0, 1 - s), (w - s, 1 - s), (w - s, .6), (.14, .6), (.14, .4), (w - s, .4), (w - s, s), (0, s)]]),
-        '4': (.68, [box(.42, 0, .62, 1), [(0, 1), (.2, 1), (.2, .44), (.68, .44), (.68, .24), (0, .24)]]),
-        '7': (.60, [[(0, 1), (.6, 1), (.6, .8), (.3, 0), (.08, 0), (.37, .8), (0, .8)]]),
-    }
-    L['O'] = L['0'] = (.68, [[(c, 0), (.68 - c, 0), (.68, c), (.68, 1 - c), (.68 - c, 1), (c, 1), (0, 1 - c), (0, .5), (s, .5), (s, 1 - s), (.48, 1 - s), (.48, s), (s, s), (s, .5), (0, .5), (0, c)]])
-    ced = lambda x: [(x - .02, .02), (x + .16, .02), (x + .15, -.08), (x + .20, -.13), (x + .13, -.27), (x - .10, -.27), (x - .10, -.16), (x + .01, -.16), (x - .02, -.08)]
-    L['Ç'] = (w, L['C'][1] + [ced(w * .5 - .06)]); L['Ş'] = (w, L['S'][1] + [ced(w * .5 - .06)]); L['İ'] = (s, L['I'][1] + [box(0, 1.10, s, 1.30)])
-    return L
-
-
-LETTERS = _letters()
-
-
-def text_polys(text, slant=0.18, gap=0.13):
-    """List of polygons (letter height 1, baseline y = 0, y up) and the total width."""
-    out, x = [], 0.0
-    for ch in text:
-        w, polys = LETTERS[ch]
-        for p in polys or []: out.append(np.array([(x + a + slant * b, b) for a, b in p]))
-        x += w + gap
-    return out, x - gap
-
-
-def _spl(pts, n=10, closed=False):
-    P = np.asarray(pts, float); m = len(P); out = []
-    for i in range(m if closed else m - 1):
-        p1, p2 = P[i], P[(i + 1) % m]; p0 = P[i - 1] if closed or i else 2 * p1 - p2; p3 = P[(i + 2) % m] if closed or i + 2 < m else 2 * p2 - p1
-        for t in np.linspace(0, 1, n, endpoint=False): out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
-    if not closed: out.append(P[-1])
-    return np.array(out)
-
-
-def goat_polys():
-    """The KEÇİ mark, a frontal goat head in [-1, 1]²: (filled polygons, cut-out polygons). Symmetric, so mirrored uv do not matter."""
-    outer = _spl([(.06, .26), (.10, .56), (.30, .88), (.62, 1.0), (.90, .84), (1.0, .52), (.90, .24)]); inner = _spl([(.90, .24), (.86, .50), (.74, .68), (.56, .70), (.42, .56), (.34, .24)])
-    horn = np.vstack([outer, inner[1:]]); fill, cut = [horn], []
-    for t0, t1 in ((.30, .28), (.42, .43), (.54, .58), (.66, .72)):             # ridges of the horn as thin cuts
-        a = outer[int(t0 * (len(outer) - 1))]; b = inner[int((1 - t1) * (len(inner) - 1))]; d = b - a; n = np.array([-d[1], d[0]]); n = n / np.linalg.norm(n) * .022
-        m = a + d * .62; cut.append(np.array([a - n, m - n * .4, m + n * .4, a + n]))
-    fill.append(np.array([(.30, .15), (.62, .20), (.88, .10), (.70, -.02), (.44, -.06), (.31, -.02)]))              # ear
-    face = [(0, .22), (.20, .20), (.27, .06), (.24, -.16), (.16, -.44), (.13, -.60), (.05, -.68), (0, -.68)]; fill.append(np.array(face + [(-x, y) for x, y in face[::-1]]))
-    cut.append(np.array([(.075, -.02), (.215, .075), (.205, -.015), (.115, -.075)]))                               # angry eye
-    cut.append(np.array([(.03, -.52), (.095, -.47), (.085, -.545), (.03, -.575)]))                                  # nostril
-    fill.append(np.array([(0, -.73), (.10, -.72), (.07, -.88), (0, -1.02)]))                                       # beard
-    m = lambda P: np.array([(-x, y) for x, y in P])
-    return fill + [m(p) for p in fill if not np.allclose(p[:, 0].min(), -p[:, 0].max())], cut + [m(p) for p in cut]
 
 
 BOLT = np.array([(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.12), (-.66, -.12)])          # the only mark: a steep line down a stair
@@ -128,13 +49,6 @@ class Paint:
         for ch, ink, gap in [(chan, 255, under)] + [(o, 0, 255) for o in over]:
             for p in fill: self.poly(ch, f(p), ink, tf)
             for p in cut: self.poly(ch, f(p), gap, tf)
-
-    def text(self, chan, s, c, h, ang=0.0, tf=None, slant=0.18, gap=0.13, val=255, stretch=1.0, align=0.5, over=''):
-        """Lettering of height h centred at c. over: channel of a higher colour that the letters are knocked out of."""
-        for o in over: self.text(o, s, c, h, ang, tf, slant, gap, 0, stretch, align)
-        polys, w = text_polys(s, slant, gap); a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
-        for p in polys: self.poly(chan, ((p - [w * align + slant / 2, 0.5]) * [h * stretch, h]) @ R.T + np.asarray(c, float), val, tf)
-        return w * h * stretch
 
     def cut(self, chan, other):
         """chan &= not other."""
