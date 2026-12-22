@@ -37,6 +37,7 @@ export class TrickSystem {
     if (held && !this.cur && !this.autoHold && this.air.any) { const k = least(['super', 'nohand', 'table']); if (k) { this.count[k] = (this.count[k] || 0) + 1; this.autoHold = k; } }
     if (!held) this.autoHold = null; if (this.autoHold) out[this.autoHold] = true; return out;
   }
+  // Chosen by hand: nothing is held in the air longer than the player holds it
   resetAir() { this.cur = null; this.e = 0; this.u = 0; this.queue = 0; this.air = { done: {}, pts: 0, hold: {} }; this.live = ''; this.yaw = 0; this.locked = false; }
 
   // buttons: {bar, whip, spin, super, nohand, table} booleans (held); pressed: the same, true only in the frame of the press

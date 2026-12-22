@@ -7,7 +7,7 @@ export const DEFAULTS = {
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
   owned: {},                                                         // 'slot/item' → true
   look: { rider: 'kaan', number: '61', bike: { paint: 'fabrika' }, riders: {} },   // riders: id → { slot: { item, color } }
-  set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'easy', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
+  set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'normal', ctl: 2, dist: 'mid', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 // Takes over a stored game. A value of the wrong kind is left out, so that a damaged save can never stop the game from starting.
@@ -16,7 +16,7 @@ const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Ob
 const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) sound(merge(this.d, JSON.parse(s))); } catch { this.d = clone(DEFAULTS); /* damaged */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); sound(merge(this.d, o)); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
   flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
   reset() { this.d = clone(DEFAULTS); this.flush(); }

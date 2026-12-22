@@ -18,6 +18,7 @@ export const U = {
   uHeroC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 1) },        // the same for models whose picture knows no sun: colour, share of the sun where the hero is
   uFeet: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },            // ground below the wheels (in a crash: below rider and bike), darkness
   uFeetK: { value: new THREE.Vector4(9, 42, 0, 0) },               // width of the soft contact shadow along x and z, darkness of the crisp one per wheel
+  uFolkK: { value: new THREE.Vector4(1, 0, 0, 0) }, uFolkS: { value: new THREE.Vector3() }, uFolkFeet: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },   // who runs after the rider (render/folk.js): width of the hero's half of the shadow map, on / off, way to the other half; ground below both feet and below a second figure
 };
 // '#rrggbb' → display colour as it is, without conversion
 export const disp = (hex, v = new THREE.Vector3()) => { const n = parseInt(hex.slice(1), 16); return v.set((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
@@ -44,21 +45,27 @@ vec4 fogOf( vec3 v ) {
 export const SHADOW_V = /* glsl */`
 uniform mat4 uShadowM; varying highp vec3 vSh, vP; vec3 shadowCoord( vec3 p ) { vP = p; return ( uShadowM * vec4( p, 1.0 ) ).xyz; }`;
 export const SHADOW_F = /* glsl */`
-uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC, uShade, uHeroC, uFeetK; uniform highp vec4 uFeet[ 2 ]; varying highp vec3 vSh, vP;
-float heroLit() {
-  if( vSh.x < 0.0 || vSh.x > 1.0 || vSh.y < 0.0 || vSh.y > 1.0 || vSh.z > 1.0 ) return 1.0;
+uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC, uShade, uHeroC, uFeetK; uniform highp vec4 uFeet[ 2 ], uFolkFeet[ 3 ]; uniform vec4 uFolkK; uniform highp vec3 uFolkS; varying highp vec3 vSh, vP;
+float shadeOf( highp vec3 p, float half2 ) {
+  if( p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0 ) return 1.0; highp vec3 q = vec3( p.x * uFolkK.x + half2, p.yz );
   #ifdef SOFT
-    float s = 0.0, o = 0.0036; s += texture( uShadowT, vSh + vec3( - o, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( 0.4 * o, - o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( o, 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( - 0.4 * o, o, 0.0 ) ); s *= 0.25;
+    float s = 0.0, o = 0.0036, k = o * uFolkK.x; s += texture( uShadowT, q + vec3( - k, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( 0.4 * k, - o, 0.0 ) ); s += texture( uShadowT, q + vec3( k, 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( - 0.4 * k, o, 0.0 ) ); s *= 0.25;
   #else
-    float s = texture( uShadowT, vSh );
+    float s = texture( uShadowT, q );
   #endif
-  vec2 e = abs( vSh.xy * 2.0 - 1.0 ); return mix( s, 1.0, smoothstep( 0.9, 1.0, max( e.x, e.y ) ) );
+  vec2 e = abs( p.xy * 2.0 - 1.0 ); return mix( s, 1.0, smoothstep( 0.9, 1.0, max( e.x, e.y ) ) );
+}
+float heroLit() { float s = shadeOf( vSh, 0.0 ); if( uFolkK.y > 0.5 ) s = min( s, shadeOf( vSh + uFolkS, 0.5 ) ); return s; }
+// the same for the feet of the folk
+float folkFeet() {
+  if( uFolkFeet[ 0 ].w + uFolkFeet[ 2 ].w == 0.0 ) return 1.0; highp vec3 a = vP - uFolkFeet[ 0 ].xyz, b = vP - uFolkFeet[ 1 ].xyz, c = vP - uFolkFeet[ 2 ].xyz; if( min( min( dot( a, a ), dot( b, b ) ), dot( c, c ) ) > 1.5 ) return 1.0; a *= a; b *= b; c *= c;
+  vec3 k = vec3( 34.0, 60.0, 70.0 ); return ( 1.0 - uFolkFeet[ 0 ].w * exp( - dot( a, k ) ) ) * ( 1.0 - uFolkFeet[ 1 ].w * exp( - dot( b, k ) ) ) * ( 1.0 - uFolkFeet[ 2 ].w * exp( - dot( c, vec3( 7.0, 30.0, 9.0 ) ) ) );
 }
 // Soft darkness below the bike and a small crisp line where the tyre presses on the ground
 float contact() {
-  highp vec3 a = vP - uFeet[ 0 ].xyz, b = vP - uFeet[ 1 ].xyz; if( min( dot( a, a ), dot( b, b ) ) > 4.0 ) return 1.0; a *= a; b *= b; vec3 k = vec3( uFeetK.x, 14.0, uFeetK.y );
+  highp vec3 a = vP - uFeet[ 0 ].xyz, b = vP - uFeet[ 1 ].xyz; float f = folkFeet(); if( min( dot( a, a ), dot( b, b ) ) > 4.0 ) return f; a *= a; b *= b; vec3 k = vec3( uFeetK.x, 14.0, uFeetK.y );
   float w = uFeet[ 0 ].w * exp( - dot( a, k ) ) + uFeet[ 1 ].w * exp( - dot( b, k ) ), t = uFeetK.z * exp( - dot( a, vec3( 130.0, 160.0, 760.0 ) ) ) + uFeetK.w * exp( - dot( b, vec3( 130.0, 160.0, 760.0 ) ) );
-  return ( 1.0 - min( w, 0.8 ) ) * ( 1.0 - min( t, 0.8 ) );
+  return f * ( 1.0 - min( w, 0.8 ) ) * ( 1.0 - min( t, 0.8 ) );
 }
 vec3 heroShadow( float sun ) { return mix( vec3( 1.0 ), uHeroC.rgb, ( 1.0 - heroLit() ) * uHeroC.a * sun ) * contact(); }`;
 

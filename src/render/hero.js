@@ -54,14 +54,20 @@ export function heroShade(root) {
           vec3 mh = normalize( directLight.direction + geometryViewDir ); outgoingLight += directLight.color * diffuseColor.rgb * ( 1.0 - smoothstep( 0.3, 0.6, roughnessFactor ) ) * 1.6 * pow( clamp( dot( normal, mh ), 0.0, 1.0 ), 300.0 );
           ${m.name === 'PAINT_Stanchion' ? `vec3 tx = dFdx( normal ) + dFdy( normal ), ax = normalize( cross( normal, tx ) + vec3( 1e-6 ) ); mh = normalize( mh - ax * dot( mh, ax ) ); float tv = clamp( dot( normal, geometryViewDir ), 0.0, 1.0 );   // a polished tube: one long line of sun, dark flanks
           outgoingLight = outgoingLight * ( 0.35 + 0.65 * smoothstep( 0.2, 0.75, tv ) ) + directLight.color * ( 0.25 + 0.75 * diffuseColor.rgb ) * 0.55 * pow( clamp( dot( normal, mh ), 0.0, 1.0 ), 140.0 ) * ao;` : ''}
+          ${m.name === 'PAINT_Accent' ? `vec3 tx = dFdx( normal ) + dFdy( normal ); if ( dot( tx, tx ) > 1e-8 ) { vec3 ax = normalize( cross( normal, tx ) + vec3( 1e-6 ) ); mh = normalize( mh - ax * dot( mh, ax ) ); float tv = clamp( dot( normal, geometryViewDir ), 0.0, 1.0 );   // anodised and turned: a soft line of light along every ring and barrel, darker flanks
+          outgoingLight = outgoingLight * ( 0.5 + 0.6 * smoothstep( 0.15, 0.85, tv ) ) + directLight.color * ( 0.22 + 0.78 * diffuseColor.rgb ) * ( 0.30 * pow( clamp( dot( normal, mh ), 0.0, 1.0 ), 40.0 ) + 0.35 * pow( clamp( dot( normal, mh ), 0.0, 1.0 ), 300.0 ) ) * ao; }` : ''}
           ${disc ? `if ( vDisc.w > 0.078 ) { vec3 t = normalize( vDisc.xyz ), up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; vec3 sk = normalize( up + geometryViewDir );      // ground in circles: two bright fans run across the braking surface, one of the sun and a wide one of the sky
             float a = dot( t, mh ), c = dot( t, sk ), ring = 0.88 + 0.12 * sin( vDisc.w * 9000.0 ); outgoingLight = outgoingLight * ( 0.75 + 0.9 * pow( max( 0.0, 1.0 - c * c ), 6.0 ) ) * ring + directLight.color * 0.42 * pow( max( 0.0, 1.0 - a * a ), 60.0 ) * ring; }` : ''}
         #endif
       }` : ''}
       { vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
         outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero' + coat + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : disc ? 'd' : 'm') : '') + (thread || '')); } });
+      #include <opaque_fragment>`); }, 'hero' + coat + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '')); } });
 }
+
+// How rough a surface feels in the suspension (smooth cobbles = 1)
+const ROUGH = { dirt: 1.1, grass: 0.8, rock: 1.3, wood: 0.3, sand: 0.5, snow: 0.4, ice: 0.1, cobble: 1, metal: 0.15, tile: 0.8, asphalt: 0.2, concrete: 0.25, stone: 0.4, water: 0.2 };
+const buzz = (p) => 0.62 * Math.sin(p) + 0.38 * Math.sin(p * 1.63 + 1.1) * Math.sin(p * 0.21);
 
 export class Hero {
   constructor(rig, bike) {
@@ -86,30 +92,49 @@ export class Hero {
     if (run.state === 'crash' && run.ragdoll.active) { this._crash(run, dt); return; } this.mode = 'ride';
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt);
     L.idle = k(L.idle, run.state === 'ready' ? 1 : 0, 6); L.cheer = k(L.cheer, run.state === 'finish' && run.finishT > 0.8 ? 1 : 0, 5); L.air = k(L.air, air ? 1 : 0, 9);
+    const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.steer ?? (run.hand && run.prev ? (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0) : 0), rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
     const legs = s.jb.s; L.crouch = k(L.crouch, clamp((0.615 - legs) / 0.20, -1, 1.15), 30); L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
-    L.pedal = k(L.pedal, s.cad > 0.5 && !air && run.state === 'ride' ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
+    L.pedal = k(L.pedal, go ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
     const spin = Math.abs(s.spinAir) > 0.9 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
-    // small steering corrections, more at low speed and in the rough
-    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17), 12);
-    S.crouch = L.crouch; S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = L.idle < 0.01 ? 0 : L.idle; S.cheer = L.cheer < 0.01 ? 0 : L.cheer; S.flip = L.flip; S.speed = v; S.crank = this._crank(s, L, air); S.air = L.air;
+    // the bar turns into the curve; small corrections on top, more at low speed and in the rough
+    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 12);
+    S.crouch = L.crouch; S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = L.idle < 0.01 ? 0 : L.idle; S.cheer = L.cheer < 0.01 ? 0 : L.cheer; S.flip = L.flip; S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
     // the body lags behind hard accelerations of the bike, the head stays level
-    const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.hipY = 0; S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
+    const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
     // tricks
     const cur = T.cur && TRICKS[T.cur]; let yaw = 0; S.trick = null; S.e = S.u = 0;
     if (cur) { const e = smooth01(T.e), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; if (T.cur === 'super' && T.seat > 0) { S.trick = 'seatgrab'; S.e = smooth01(T.seat); } if (T.cur === 'spin') yaw = uu * TAU; }
     // place both on the trail
-    const wv = run.hand ? 0.35 : 1, z = this.line(bb.x) * wv + run.z, turn = this.turn = k(this.turn || 0, clamp(run.vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn, rl = (this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt); this._vz = run.vz; this.roll = k(this.roll || 0, air ? 0 : clamp(rl * 0.020 + run.vz * 0.045, -0.42, 0.42), 9); L.z = z; this.pos.set(bb.x, bb.y, z);
+    const wv = run.hand ? 0.35 : 1, z = this.line(bb.x) * wv + run.z, turn = this.turn = k(this.turn || 0, clamp(run.vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn; L.z = z;
+    // on the ground he leans into the curve; in the air the lean of the lip stays, the key held tips the bike further and the rear swings out, and just before the ground it stands up again
+    const free = air && !cur && !s.flip ? clamp01(((s.landPred ? s.landPred.t : 1) - 0.06) / 0.25) * (1 - Math.abs(L.flip)) : 0; this.roll = k(this.roll || 0, air ? clamp(run.vz * 0.07 + dir * 0.18, -0.45, 0.45) * free : clamp(rl * 0.020 + run.vz * 0.045, -0.42, 0.42), air ? 5 + 9 * (1 - free) : 9); S.lateral = this.roll; S.whip = this.whip = k(this.whip || 0, -clamp(run.vz * 0.05 + dir * 0.16, -0.32, 0.32) * free, free ? 3.5 : 10); this.pos.set(bb.x, bb.y, z);
     // in a hard landing the wheels of the simulation sink into the ground for a moment: the picture lifts them out again
-    const sunk = (i) => { let p = 0; for (const c of s.con[i]) p = Math.max(p, (c.pen - 0.012) * c.ny); return s.contact[i] ? Math.min(p, 0.3) : 0; }, p0 = sunk(0), p1 = sunk(1), tilt = (p1 - p0) / 1.255; this.pos.y += p0 + 0.44 * tilt;
+    const sunk = (i) => { let p = 0; for (const c of s.con[i]) p = Math.max(p, (c.pen - 0.012) * c.ny); return s.contact[i] ? Math.min(p, 0.3) : 0; }, p0 = sunk(0), p1 = sunk(1), bz = this._buzz(s, v, steps, dt), tilt = (p1 - p0 + bz.r - bz.f) / 1.255; this.pos.y += p0 - bz.r + 0.44 * tilt; S.hipY = 0.8 * (bz.r * 0.65 + bz.f * 0.35);
     _q.setFromAxisAngle(Z, s.angle + tilt); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-(dz - turn) * 0.9 * clamp01(v / 12), -0.12, 0.12) + this.roll); _q.multiply(_q2);
     // spins turn about the point between the wheels, not about the bottom bracket
-    this.root.quaternion.copy(_q); this.root.position.copy(this.pos); if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
+    this.root.quaternion.copy(_q); this.root.position.copy(this.pos); { const h = 0.33 * (1 - L.air); this.root.position.z += h * Math.sin(this.roll); this.root.position.y -= h * (1 - Math.cos(this.roll)); }      // leans about the tyres
+    if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
     if (S.idle) { _a.set(0.02, -0.3, 0.30).applyQuaternion(this.root.quaternion).add(this.root.position); _a.y = run.track.topBelow(_a.x, _a.y + 0.5); S.ground = clamp(_a.sub(this.root.position).applyQuaternion(_q2.copy(this.root.quaternion).invert()).y, -0.36, -0.15); }
-    const B = this.anim.solve(); applyBike(this.bike, B, { rear: clamp(s.jr.s, 0, 0.2), front: clamp(s.jf.s, 0, 0.2), rearSpin: -s.rw.a, frontSpin: -s.fw.a });
+    const B = this.anim.solve(); applyBike(this.bike, B, { rear: clamp(s.jr.s + bz.r, 0, 0.2), front: clamp(s.jf.s + bz.f, 0, 0.2), brake: L.brake, rearSpin: -s.rw.a, frontSpin: -s.fw.a });
     this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
   }
-  _crank(s, L, air) {                                                // level pedals while coasting
-    const c = s.crank; if (s.cad > 0.4) { this._cr = c; this._off = 0; return c; } const a = this._cr ?? c, t = Math.round(a / Math.PI) * Math.PI; void air; void L; this._cr = lerp(a, t, 0.18); return this._cr;
+  _steps(T, x) { for (const f of T.features) if (f.type === 'stairs' && x > f.x0 - 1 && x < f.x1 + 0.6) return true; return false; }
+  // Pedals only where somebody would: on the ground, below 11 m/s, not on stairs, not on the brakes, not crouched for a jump, and not down a steep slope
+  _drive(run, air, steps, dt) {
+    const s = run.sim, I = s.input, on = this._go, ok = run.state === 'ride' && !air && !steps && s.groundTime > 0.15 && s.cad > 0.4 && !I.brake && !s.jumpHeld && (I.pedal > 1 || s.speed < (on ? 12 : 10.5)) && (s.speed < 5 || Math.sin(s.angle) > (on ? -0.2 : -0.15));
+    this._gt = ok ? (this._gt || 0) + dt : 0; return (this._go = ok && this._gt > 0.2);
+  }
+  // The angle of the cranks: runs with the cadence, otherwise swings to the nearest level position and stays there; the chain rests with it
+  _crank(s, go, dt) {
+    let c = this._cr ?? s.crank, w = this._cw || 0; const h = Math.min(dt, 0.05); if (go) { w = damp(w, s.cad, 9, h); c += w * h; this._lv = null; }
+    else { const t = this._lv ?? (this._lv = Math.round((c + w * 0.14) / Math.PI) * Math.PI), n = Math.ceil(h / 0.017) || 1; for (let i = 0; i < n; i++) { w += (90 * (t - c) - 19 * w) * h / n; c += w * h / n; } }
+    this._cw = w; return (this._cr = c);
+  }
+  // What the springs do between the big hits, for the eye only: the wheels stay on the ground, the bike trembles above them, and knees and elbows
+  // take most of it. The front wheel meets every bump first. Never faster than 10 Hz, or it would only flicker
+  _buzz(s, v, steps, dt) {
+    const o = this._bz || (this._bz = { p: 0, a: 0, r: 0, f: 0, cr: 0, cf: 0 }), w = TAU * clamp(v * 0.75, 3, steps ? 9 : 10); o.p += w * dt; o.a = damp(o.a, (steps ? 0.017 : 0.0065 * (ROUGH[s.surface] ?? 0.6)) * clamp01((v - 1.5) / 7), 10, dt); o.cr = damp(o.cr, s.contact[0] ? 1 : 0, 14, dt); o.cf = damp(o.cf, s.contact[1] ? 1 : 0, 14, dt);
+    o.f = o.a * o.cf * buzz(o.p); o.r = o.a * o.cr * buzz(o.p - w * 1.255 / Math.max(v, 4)); o.r = clamp(o.r, -s.jr.s, 0.2 - s.jr.s); o.f = clamp(o.f, -s.jf.s, 0.2 - s.jf.s); return o;
   }
   _wind(s, dt) { const w = this._w || (this._w = V()); w.set(-s.ch.vx * 2.2, -s.ch.vy * 1.2, 0); this.rig.updateTail(dt, w); }
 

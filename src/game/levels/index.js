@@ -1,10 +1,10 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each, `gold` points turn all three to gold; `need` = stars that unlock a trail.
 export const LEVELS = [
-  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 25000, time: 49.8, gold: 180000 } },
-  { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 75000, time: 47.5, gold: 200000 } },
-  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 95000, time: 44.5, gold: 200000 } },
-  { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 140000, time: 59.3, gold: 300000 } },
-  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 8, goals: { score: 100000, time: 44, gold: 210000 } },
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 25000, time: 53.5, gold: 130000 } },
+  { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 50000, time: 51, gold: 160000 } },
+  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 65000, time: 48, gold: 180000 } },
+  { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 100000, time: 63, gold: 260000 } },
+  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 8, goals: { score: 70000, time: 47, gold: 180000 } },
   { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün haritalar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 import { loadKitData } from '../kitdata.js';

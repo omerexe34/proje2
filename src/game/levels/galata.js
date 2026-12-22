@@ -1,4 +1,5 @@
 import { TrackBuilder } from '../track.js';
+import { wall, roof as dam } from './sides.js';
 
 // Galata at night: a short lane under the tower, then over the roofs. Tiles, tin, planks and neon, twice down to the street and up again,
 // and at the end the flight from the last roof to the waterfront.
@@ -26,7 +27,7 @@ export default function galata() {
     next('roof_dome_bath', 2.8, 1.6, { title: 'Hamamın Üstü', points: 600 }); b.gearArc(4, { v: 13, angle: 33, t0: 0.45, t1: 1.15 });
     planks('roof_tin_6'); gears(2, -4);
     down(1.0, 6, 'Sokağa Dalış', 500); });
-  zone('sokak', () => { b.go(8, -7).stairs(16, { h: 0.16, w: 0.42 }).gearLine(5, { from: -6, step: 1.4, h: 1.0 }).go(9, -7).smashable('crate', -5, 0, 3, 0.9, -0.8).go(10, -9).boost(4, 14).go(4, -7).kicker('kicker_wood_l', { title: 'Yüksek Kaldırım', points: 800 }).gearArc(6, { v: 13 }).go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('flipB').go(16, -15).go(12, -6); });
+  zone('sokak', () => { b.folk('teyze', { dx: 6 }).go(8, -7).hint('transfer', -4).stairs(16, { h: 0.16, w: 0.42 }).gearLine(5, { from: -6, step: 1.4, h: 1.0 }).go(9, -7); wall(b, 15.6); b.smashable('crate', -5, 0, 3, 0.9, -0.8).go(10, -9).boost(4, 14).go(4, -7).kicker('kicker_wood_l', { title: 'Yüksek Kaldırım', points: 800 }).gearArc(6, { v: 13 }).go(1.4, -3).stairs(15, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('flipB').go(16, -15).go(12, -6); dam(b, 'side_roof_12', { back: 13 }); });
   zone('neon', () => {
     b.checkpoint().go(12, -10).boost(5, 16).go(3, -2); first('roof_neon_10', 4.8); gears(4, -8);
     next('roof_step_9', 2.8, 1.8, { title: 'Neon Atlayışı', points: 700 }); b.gearArc(4, { v: 11 });
@@ -34,7 +35,7 @@ export default function galata() {
     hop('roof_dome_bath', 6.4, 1.6, 'Kubbe Üstünden', 900); gears(3, -6);
     planks('roof_terrace_7'); gears(3, -5);
     down(1.0, 7, 'Pasaja İniş', 600); });
-  zone('dalga', () => { b.go(8, -8).rollers(3, { h: 0.45, len: 8, angle: -8 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(10, -9).smashable('crate', -4, 0, 3, 0.9, 0.8).go(8, -7); });
+  zone('dalga', () => { b.go(8, -8).hunt('dayi', { len: 55 }).rollers(3, { h: 0.45, len: 8, angle: -8 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(10, -9).smashable('crate', -4, 0, 3, 0.9, 0.8).go(8, -7); });
   // the last roofs, faster, and the flight to the water
   zone('sahil', () => {
     b.checkpoint().go(12, -10).boost(5, 17).go(3, -2); first('roof_terrace_7', 4.6); gears(3, -5);

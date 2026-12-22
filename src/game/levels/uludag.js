@@ -13,7 +13,7 @@ export default function uludag() {
   zone('yayla', () => { b.go(10, -6).gearLine(6, { from: -1, step: 1.7, z: 0.9 }).natural(14, -8, { amp: 0.2 }).rollers(2, { h: 0.42, len: 8, angle: -8 }).go(7, -9);
     b.jump({ angle: 17, up: 3.4, gap: 5, drop: 0.6, table: true, land: -20, down: 9, out: -9, title: 'Günaydın', points: 200 }).gearArc(4, { v: 11 }).go(12, -9).checkpoint(); });
   // into the forest: roots, then the first real jump
-  zone('orman', () => { b.natural(18, -11, { amp: 0.28 }).gearLine(5, { from: -12, step: 2.0, z: -1.3 }).go(8, -10);
+  zone('orman', () => { b.hunt('kopek', { len: 60 }).natural(18, -11, { amp: 0.28 }).gearLine(5, { from: -12, step: 2.0, z: -1.3 }).go(8, -10);
     b.jump({ angle: 26, up: 5.2, gap: 8, drop: 1.8, table: true, land: -24, down: 15, out: -10, title: 'İlk Takla', points: 400 }).hintAir('flipB').gearArc(5, { v: 13 }).go(14, -11); });
   // the fallen giant: over the root plate onto the trunk, along it, down its thin end
   zone('devrik', () => { b.checkpoint().go(8, -9).boost(4, 13).go(4, -3).ledge(1.5).block('log_ride', { up: 1.5, top: [[0, 0], [12, 0]] }); b.gearLine(5, { from: -9.5, step: 1.8, h: 1.0 });
@@ -26,7 +26,7 @@ export default function uludag() {
     b.edge({ y: b.roof.y1, h: 3.4, gap: 6, title: 'Dere Köprüsü', points: 500 }).go(4, -10).go(15, -16).go(9, -9).boost(4, 14).go(3, -7);
     b.jump({ angle: 28, up: 5.6, gap: 9.5, drop: 2.2, depth: 1.6, land: -25, down: 16, out: -10, title: 'Dere Atlayışı', points: 700, name: 'dere' }).hintAir('flipF').gearArc(6, { v: 13.5 }).go(14, -11); });
   // old forest: waves, a wall of rock, dark and fast
-  zone('eskiorman', () => { b.checkpoint().rollers(3, { h: 0.5, len: 8, angle: -10 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(10, -10).smashable('crate', -4, 0, 2, 0.9, -1.6).edge({ h: 2.0, gap: 5, title: 'Kaya Düşüşü', points: 400 }).ledge(1.6).go(3, -14).go(13, -16).go(9, -9);
+  zone('eskiorman', () => { b.checkpoint().hunt('kopek', { len: 80 }).rollers(3, { h: 0.5, len: 8, angle: -10 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(10, -10).smashable('crate', -4, 0, 2, 0.9, -1.6).edge({ h: 2.0, gap: 5, title: 'Kaya Düşüşü', points: 400 }).ledge(1.6).go(3, -14).go(13, -16).go(9, -9);
     b.kicker('kicker_log_m', { top: K.mid, title: 'Kütük Rampa', points: 500 }).gearArc(5, { v: 12.5 }).go(7.5, -11).land().go(14, -14).go(9, -8); });
   // below the cable car: from granite slab to granite slab
   zone('teleferik', () => { b.checkpoint().go(10, -9).boost(5, 16).go(4, -3).ledge(2.6).block('rock_slab', { up: 2.6, top: [[0, 0], [9, 0]] }); b.gearLine(3, { from: -6.5, step: 1.8, h: 1.0 });

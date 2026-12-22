@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, DEG, noise1, smoothstep } from '../core/math.js';
 
+// How far behind the rider (settings)
+const DIST = { near: { dist: 4.9, pitch: 13, fov: 52, up: 1.05, ahead: 2.2 }, mid: { dist: 6.4, pitch: 17, fov: 50, up: 0.95, ahead: 2.6 }, far: { dist: 7.4, pitch: 25, fov: 50, up: 0.7, ahead: 3.4 } };
 export class CameraRig {
   constructor(cam) { this.cam = cam; this.style = {}; this.shake = 0; this.t = 0; this.mode = 'ride'; this.o = { x: 0, y: 0, vx: 0, vy: 0, dist: 11, yaw: 20, pitch: 0, fov: 40, roll: 0 }; this.first = true; this.kick = 0; }
   addShake(v) { this.shake = Math.min(1.4, this.shake + v); }
@@ -21,12 +23,12 @@ export class CameraRig {
     c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y + (this.lift || 0) * 0.35, 0);
     this._finish(dt, s);
   }
-  // From behind and above, for upright phones: the rider in the lower third, the street ahead above
+  // Exactly behind the rider and above, for upright phones: the rider in the middle of the lower half, the street ahead above
   _behind(dt, s, k, sp, h, asp) {
-    const Y = this.style.behind || {}, o = this.o, c = this.cam, slope = clamp(s.vy / Math.max(4, s.vx), -0.9, 0.5), z = s.z || 0; const want = s.crash ? 8.5 : s.finish ? 6.2 : (Y.dist ?? 7.3) + 1.6 * sp + 2.6 * h;
-    o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 79) - 8 * h, 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 14.5) + 2.5 * h - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
+    if (this._own !== this.style.behind || this._far !== this.far) { this._own = this.style.behind; this._far = this.far; this._Y = { ...(DIST[this.far] || DIST.mid), ...this._own }; } const Y = this._Y, o = this.o, c = this.cam, slope = clamp(s.vy / Math.max(4, s.vx), -0.9, 0.5), z = s.z || 0; const want = s.crash ? 8.5 : s.finish ? 6.2 : (Y.dist ?? 6.6) + 1.6 * sp + 2.6 * h;
+    o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 90), 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 17) + 2.5 * h - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
     o.sl = damp(o.sl ?? slope, slope, 2.2 * k, dt); const ahead = (s.crash || s.finish ? 0.3 : s.menu ? 0.6 : Y.ahead ?? 2.2) + 1.3 * sp, tx = s.x + ahead, ty = s.y + (s.menu ? -0.75 : Y.up ?? 0.95) + ahead * o.sl * 0.8 - Math.max(0, s.height - 1.2) * 0.34;
-    if (this.first) { o.x = tx; o.y = ty; o.z = z - 0.42; } o.x = damp(o.x, tx, 11 * k, dt); if (Math.abs(tx - o.x) > 5) o.x = tx - 5 * Math.sign(tx - o.x); o.y = damp(o.y, ty, (s.air > 0.15 ? 5.5 : 8.5) * k, dt); o.z = damp(o.z ?? 0, z - (s.menu || s.finish ? 0 : 0.42) + (s.vz || 0) * 0.06, 9 * k, dt);
+    if (this.first) { o.x = tx; o.y = ty; o.z = z; } o.x = damp(o.x, tx, 11 * k, dt); if (Math.abs(tx - o.x) > 5) o.x = tx - 5 * Math.sign(tx - o.x); o.y = damp(o.y, ty, (s.air > 0.15 ? 5.5 : 8.5) * k, dt); o.z = damp(o.z ?? 0, z + (s.vz || 0) * 0.05, 10 * k, dt);
     const yaw = o.yaw * DEG, pitch = o.pitch * DEG - o.sl * 0.35, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = o.z + Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d; const g = s.floor ? s.floor(px) + 1.6 : -1e9; this.low = this.first || !(this.low > g) ? g : damp(this.low, g, 4.5 * k, dt); py = Math.max(py, this.low); c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y, o.z); this._finish(dt, s);
   }
   _finish(dt, s) {
