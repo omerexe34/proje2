@@ -1,70 +1,51 @@
-// Uludağ: a glorious summer morning in the fir forest above Bursa. Dense corridors with sun between the trunks take turns with
-// clearings that open onto forested ridges, the snow-streaked summit and the plain. The zones of the level
-// (src/game/levels/uludag.js) decide where the forest closes, where the hillside falls away and where the scenery stands.
+// Uludağ: a clear summer morning in the fir forest above Bursa. The trail is cut into the hillside: forest above it on the left, on the
+// right the slope falls towards the plain. The zones of the level decide where the forest closes and where the view opens.
+// (Drawing: city.js; ground beside the trail: hill.js; light: looks.json)
+import { hill } from '../hill.js';
 import { smoothstep, noise2, lerp, clamp01 } from '../../core/math.js';
 
-// ---------------------------------------------------------------------------------------------- the lie of the land
-// view: 1 = the hillside falls away behind the trail and shows the valley; glade: 1 = meadow with the forest standing back
-const PLAN = {
-  yayla: { view: 1, glade: 0.6 }, orman: {}, kovan: { glade: 1 }, dere: { glade: 0.35 }, orman2: { deep: 1 },
-  teleferik: { view: 1, glade: 0.4 }, kulube: { glade: 1, view: 0.35 }, orman3: { deep: 1 }, final: { view: 1, glade: 0.5 },
-};
-const plans = new WeakMap(); let P = null;                      // P: plan of the trail that is being built (scatter masks have no other way to know)
-function planOf(track) {
-  if (plans.has(track)) return plans.get(track);
-  const n = Math.ceil(track.finishX + 160), x0 = -60, keys = ['view', 'glade', 'deep'], A = Object.fromEntries(keys.map((k) => [k, new Float32Array(n - x0)])), known = track.zones.some((z) => PLAN[z.name]);
-  const raw = (x, k) => {
-    if (!known) { const v = noise2(x / 95, 3.3, 12), g = noise2(x / 60, 8.8, 13); return k === 'view' ? smoothstep(0.15, 0.4, v) : k === 'glade' ? smoothstep(0.1, 0.4, g) : smoothstep(-0.1, -0.5, v); }
-    const Z = track.zones, z = Z.find((q) => x >= q.x0 && x < q.x1) || (x < Z[0].x0 ? Z[0] : Z[Z.length - 1]); return PLAN[z.name]?.[k] || 0;
-  };
-  for (const k of keys) { const R = new Float32Array(n - x0), r = 9; for (let i = 0; i < R.length; i++) R[i] = raw(i + x0, k); for (let i = 0; i < R.length; i++) { let s = 0, w = 0; for (let j = -r; j <= r; j++) { const q = i + j; if (q < 0 || q >= R.length) continue; const g = 1 - Math.abs(j) / (r + 1); s += R[q] * g; w += g; } A[k][i] = s / w; } }
-  const at = (a) => (x) => { const f = Math.max(0, Math.min(a.length - 1.001, x - x0)), i = f | 0; return a[i] + (a[i + 1] - a[i]) * (f - i); };
-  const p = { track, view: at(A.view), glade: at(A.glade), deep: at(A.deep), zone: (name) => track.zones.find((z) => z.name === name) };
-  plans.set(track, p); return p;
-}
-// Height above the trail line behind the trail
-function farShape(x, z, g) {
-  const p = P?.track === g.track ? P : (P = planOf(g.track)), d = -z, v = p.view(x), m = p.glade(x);
-  const bumps = 1.0 * smoothstep(2.5, 10, d) * noise2(x / 15, z / 13, 5), big = 3.6 * smoothstep(10, 45, d) * noise2(x / 47, z / 41, 6);
-  const forest = 0.15 * d + bumps + big, meadow = 0.03 * d + 0.16 * Math.max(0, d - 15) + 0.5 * bumps + 0.7 * big;
-  const valley = 0.35 * bumps - 0.011 * Math.max(0, d - 7.5) ** 1.68 + 0.5 * big * smoothstep(20, 60, d);
-  return lerp(lerp(forest, meadow, m), valley, v);
-}
-
-// ---------------------------------------------------------------------------------------------- plants
-const trees = (x, z) => { const v = P.view(x), m = P.glade(x), d = -z; return smoothstep(-0.8, 0.05, noise2(x / 21, z / 14, 31) + smoothstep(12, 24, d)) * (1 - v * (1 - 0.30 * smoothstep(26, 60, d))) * (1 - m * smoothstep(19, 14, d)); };
+// open: 1 = the slope falls away on the right and shows the valley; glade: 1 = meadow with the forest standing back
+const PLAN = { yayla: [1, 1], orman: [0.1, 0], devrik: [0, 0], kovan: [0.5, 1], dere: [0.3, 0.3], eskiorman: [0, 0], teleferik: [1, 0.35], kulube: [0.5, 0.9], vadi: [1, 0.6] };
+const lanes = [{ z0: -4.62, z1: -3.6, h: 0.03, tile: 'trailedge', tint: '#f2f2ea' }, { z0: -3.6, z1: 1.2, tile: 'trail', feet: true }, { z0: 1.2, z1: 2.12, h: 0.02, tile: 'trailedge' }];
+const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0.02, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
-  id: 'uludag', name: 'Uludağ', surface: 'dirt',
-  sun: { az: 62, el: 38, color: '#fff0d2', intensity: 6.6, soft: 1.6 },
-  ambient: 1.35, fill: { color: '#cfe2ff', intensity: 1.7, az: 165, el: 35 },
-  sky: { image: 'uludag.webp', area: [-45, 95, -6, 46.5], top: '#2f6fc4', mid: '#7fb4e6', low: '#dcebf2', below: '#7f9a78', glow: 0.35, glowExp: 40, gain: 1.15 },
-  fog: { color: '#bcd9ec', sun: '#fff2d6', density: 0.0016, falloff: 0.03, base: -6, sunExp: 5, sunAmount: 0.5, sunGain: 1.05 },
-  cookie: { kind: 'leaves', strength: 0.45, scale: 0.034, wind: 0.35 },
-  grade: { exposure: 1.62, sat: 1.16, contrast: 1.07, bloom: 0.7, shafts: 0.55, vignette: 0.18, gain: '#fffcf6', lift: '#010203' },
-  wind: { x: 1, z: 0.25, strength: 0.8 }, leaf: { translucency: 0.8 },
-  shape: { width: 1.6, smooth: 14, far: farShape, near: (x, z) => 0.12 + 0.30 * (z - 1.6) + 0.35 * noise2(x / 6, z / 5, 8) },
-  ground: {
-    layers: ['soil', 'forestfloor', 'grass', 'rock'], rough: [0.95, 1, 1, 0.95], tint: ['#e2c8a8', '#ffffff', '#f2ffcf', '#dfe2d8'], wetness: 0.4, macro: 0.30,
-    paint(c, o) {
-      const open = Math.max(P.view(c.x), P.glade(c.x)), trail = 1 - smoothstep(-0.25, 0.75 + 0.5 * c.n2, c.d), rocky = c.surf === 'rock' ? 1 : 0, steep = smoothstep(0.80, 0.60, c.ny + 0.06 * c.n2), moss = smoothstep(-0.1, 0.45, c.n1 + 0.35 * c.n2 + 0.9 * open);
-      o[0] = trail * (1 - rocky * 0.85); o[3] = trail * rocky * 0.9 + steep * (0.5 + 0.7 * trail) + 0.25 * rocky * (1 - trail); const rest = (1 - trail) * (1 - steep * 0.7); o[1] = rest * (1 - moss * 0.85); o[2] = rest * moss * 0.9;
-      const sh = lerp(lerp(0.80, 1, smoothstep(12, 0, -c.z)), 1, open), k = (1 + 0.10 * c.n1) * sh * (1 - 0.14 * trail * smoothstep(0.4, -0.9, c.d)); o[4] = k * 1.02; o[5] = k; o[6] = k * 0.96; o[7] = trail * smoothstep(0.1, 0.7, c.n1) * (1 - open);
-    },
+  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall'], kits: ['uludag'], reach: 150, near: 20,
+  street: { section: () => SECTION }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
+  smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump', 'crate'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
+  build(w) {
+    const T = w.track, r = () => w.r(), has = (...n) => n.filter((k) => w.kits.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones; w.placer.max = 90;
+    const plan = (x) => { let a = 0, b = 0, n = 0; for (let q = -12; q <= 12; q += 3) { const X = x + q, z = Z.find((v) => X >= v.x0 && X < v.x1) || (X < Z[0].x0 ? Z[0] : Z[Z.length - 1]), p = PLAN[z.name] || [0.3, 0.3], k = 13 - Math.abs(q); a += p[0] * k; b += p[1] * k; n += k; } return [a / n, b / n]; }, memo = new Map(), at = (x) => { const k = Math.round(x / 2); let v = memo.get(k); if (!v) memo.set(k, v = plan(k * 2)); return v; };
+    const bumps = (x, z) => noise2(x / 14, z / 12, 5), big = (x, z) => noise2(x / 46, z / 40, 6);
+    const g = hill(w, {
+      a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintB: '#f4f6e6', beyond: 240,
+      up: (x, d) => { const [, m] = at(x), k = smoothstep(1, 7, d); return lerp(0.55, 0.22, m) * smoothstep(0, 0.6, d + 0.25) + lerp(0.26, 0.09, m) * d + k * (0.9 * bumps(x, d) + smoothstep(10, 40, d) * 4 * big(x, d)) + 0.10 * Math.max(0, d - 20); },
+      down: (x, d) => { const [o] = at(x), k = smoothstep(1, 7, d); return 0.05 + lerp(0.13, 0.20, o) * d + o * 0.011 * Math.max(0, d - 5) ** 1.75 + k * (0.7 * bumps(x + 90, d) + smoothstep(12, 45, d) * 3 * big(x + 60, d)); },
+      mix: (x, z) => { const [o, m] = at(x), d = z < 0 ? -z - 4.6 : z - 2.1; return clamp01((z < 0 ? m : Math.max(o, m)) * 1.15 * smoothstep(46, 20, d) + 0.32 * noise2(x / 11, z / 9, 21) + 0.25 * smoothstep(1.6, 0, d)); },
+    });
+
+    // --- rideable things and buildings keep their surroundings free ---
+    const free = [], keep = (x0, x1, z0, z1) => free.push([x0, x1, z0, z1]), ok = (x, z, m = 0) => !free.some(([a, b, c, d]) => x > a - m && x < b + m && z > c - m && z < d + m), zone = (n) => Z.find((q) => q.name === n);
+    const near = (name, f, o) => { const q = zone(name), m = w.kits.get(o.model); if (!q || !m) return null; const x = lerp(q.x0, q.x1, f), e = w.put(o.model, { x, z: o.z, rot: o.rot || 0, dy: o.dy || 0, tint: o.tint || null, order: 5, scale: o.scale || 1 }), R = Math.max(m.w, m.d) * 0.55 + 1; keep(x - R, x + R, o.z - R, o.z + R); return e; };
+    near('yayla', 0.30, { model: 'hut_c', z: -13 }); near('yayla', 0.72, { model: 'spring_fountain', z: -6.6 }); near('yayla', 0.55, { model: 'picnic_table', z: -7.4 }); near('yayla', 0.86, { model: 'tent_a', z: -9.5 }); near('yayla', 0.93, { model: 'campfire', z: -7.6 }); near('yayla', 0.62, { model: 'hut_b', z: 13, rot: Math.PI });
+    near('kovan', 0.10, { model: 'beehives', z: -6.8 }); near('kovan', 0.24, { model: 'beehives', z: -8.4 }); near('kovan', 0.80, { model: 'hut_b', z: -12 }); near('kovan', 0.92, { model: 'woodpile', z: -7 });
+    near('dere', 0.62, { model: 'woodpile', z: -6.6 }); near('kulube', 0.18, { model: 'hut_a', z: -12 }); near('kulube', 0.10, { model: 'woodpile', z: -6.6 }); near('kulube', 0.36, { model: 'picnic_table', z: -7 }); near('kulube', 0.5, { model: 'hut_b', z: 12, rot: Math.PI }); near('kulube', 0.66, { model: 'spring_fountain', z: -6.8 }); near('vadi', 0.94, { model: 'cable_station', z: -15 });
+    // the cable car crosses the slope and then follows the trail
+    const c0 = zone('teleferik'); if (c0 && w.kits.has('cable_pylon')) { const zc = 15; for (let x = c0.x0 - 60; x < T.finishX + 90; x += 58) { w.put('cable_pylon', { x, z: zc, order: 5 }); keep(x - 4, x + 4, zc - 4, zc + 4); } }
+    w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) w.put('checkpoint_gate', { x: c.x, order: 2 });
+    for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') for (let i = 0; i < 3; i++) for (const z of [-4.75, 2.25]) w.put('tape_post', { x: f.lipX - 7.4 + i * 2.6, z, slope: 0 });
+    for (let i = 0; i < 9; i++) w.put('tape_post', { x: T.finishX + 1.5 + i * 2.6, z: -4.75 }); for (const [n, f] of [['yayla', 0.12], ['dere', 0.05], ['vadi', 0.1]]) near(n, f, { model: 'signpost_trail', z: -5.4 });
+    for (const n of ['yayla', 'kovan', 'kulube']) { const q = zone(n); for (let x = q.x0 + 3; x < q.x1 - 3; x += 2.62) if (ok(x, -9.9, 1)) { const e = w.put('fence_wood', { x, z: -9.9 }); if (e) e.plain = false; } }
+
+    // --- plants. A loose grid with jitter: no two trees inside each other, the row along the trail always there in the forest ---
+    const FIR = has('fir_a', 'fir_b', 'fir_c', 'fir_d'), YOUNG = has('fir_young_a', 'fir_young_b'), BUSH = has('shrub_a', 'shrub_b', 'blueberry', 'fern_patch'), GRASS = has('grass_patch_a', 'grass_patch_b'), FLOWERS = has('flowers_yellow', 'flowers_white', 'flowers_purple'), ROCK = has('rock_a', 'rock_b', 'rock_c', 'moss_stones'), GREEN = ['#ffffff', '#f2f6dc', '#e2ecd8', '#fffbe6'];
+    const X0 = T.x0 - 30, X1 = T.finishX + 190, tree = (x, z, k = 1) => { const n = r() < 0.05 && w.kits.has('beech') ? 'beech' : r() < 0.02 && w.kits.has('snag') ? 'snag' : pick(FIR), e = w.put(n, { x, z, dy: -0.15, rot: r() * 6.28, scale: (0.8 + 0.42 * r()) * k, tint: pick(GREEN), order: z < 0 ? 6 : 4 }); return e; };
+    if (FIR.length) for (const [z0, dz, dx, side] of [[-7.6, 1.6, 5.6, 0], [-13, 2.4, 6.6, 0], [-19.5, 3, 7.6, 0], [-27, 4, 9, 0], [-37, 5, 11, 0], [6.8, 1.4, 7.0, 1], [13, 2.6, 8.4, 1], [21, 4, 10, 1], [32, 5, 13, 1], [46, 7, 17, 1]]) {
+      const plain = Math.abs(z0) > 18; for (let x = X0; x < X1; x += dx) { const X = x + (r() - 0.5) * dx * 0.8, z = z0 + (r() - 0.5) * 2 * dz, [o, m] = at(X), d = Math.abs(z), keepOut = side ? Math.max(o * smoothstep(70, 30, d) * 1.05, m * smoothstep(20, 12, d)) : m * smoothstep(24, 15, d) * 1.1; if (r() < keepOut || !ok(X, z, 1.6)) continue; const e = tree(X, z, side && o > 0.5 ? 0.85 : 1); if (e && plain) e.plain = true; }
+    }
+    const strew = (names, dx, zs, f = () => 1, o = {}) => { if (!names.length) return; for (let x = X0; x < T.finishX + 90; x += dx) for (const [z0, z1] of zs) { const X = x + (r() - 0.5) * dx, z = lerp(z0, z1, r() ** 1.4), [op, m] = at(X); if (r() > f(op, m, z, X) || !ok(X, z)) continue; w.put(pick(names), { x: X, z, dy: o.dy || -0.03, rot: r() * 6.28, scale: (o.s || 0.8) + 0.5 * r(), tint: pick(GREEN), order: 4 }); } };
+    const L = [-4.75, -8.5], R = [2.35, 6.2];
+    strew(GRASS, 1.15, [L, R, [-4.7, -5.3], [2.2, 2.9]], (o, m) => 0.45 + 0.5 * Math.max(o, m)); strew(has('fern_patch'), 2.4, [L, R], (o, m) => 0.75 * (1 - m)); strew(BUSH, 4.6, [[-5.4, -13], [3.4, 11]], () => 0.7); strew(FLOWERS, 1.9, [[-4.9, -9.5], [2.5, 7]], (o, m) => 0.08 + 0.75 * Math.max(o * 0.8, m)); strew(YOUNG, 5.5, [[-5.8, -12], [3.6, 12]], (o, m) => 0.55 - 0.3 * m, { dy: -0.05 }); strew(ROCK, 5.2, [[-5.2, -10], [2.9, 9]], () => 0.6, { dy: -0.12, s: 0.6 }); strew(has('boulder_a', 'boulder_b'), 27, [[-8, -15], [6, 14]], () => 0.8, { dy: -0.4 }); strew(has('log_a', 'stump'), 19, [[-6, -11], [4, 9]], (o, m) => 0.8 - 0.5 * m);
+    g.shade();
   },
-  preload(world) { P = planOf(world.track); },
-  scatter: [
-    { kit: 'trees', props: [['fir_a', 3], ['fir_b', 3], ['fir_c', 2]], density: 0.042, z: [-85, -6.5], scale: [0.75, 1.25], sink: 0.15, quality: 'trees', tint: ['#ffffff', '#e6eecb'], vary: 0.25, mask: trees },
-    { kit: 'trees', props: ['fir_young'], density: 0.03, z: [-24, -3.8], scale: [0.5, 1.15], lod: [22], vary: 0.25, mask: (x, z) => smoothstep(0.0, 0.5, noise2(x / 9, z / 7, 32)) * (1 - 0.7 * Math.max(P.view(x), P.glade(x))) },
-    { kit: 'trees', props: ['snag_a'], density: 0.0014, z: [-40, -9], tilt: 0.18, mask: (x) => 1 - P.view(x) },
-    { kit: 'plants', props: [['fern_a', 1], ['fern_b', 1]], density: 1.1, z: [-15, -2.1], scale: [0.6, 1.3], lod: [], cast: false, quality: 'grass', vary: 0.3, mask: (x, z) => smoothstep(-0.25, 0.4, noise2(x / 5, z / 3.4, 33)) * (1 - 0.9 * Math.max(P.view(x), P.glade(x))) },
-    { kit: 'plants', props: [['grass_a', 2], ['grass_b', 2]], density: 5.0, z: [-9, -1.7], scale: [0.6, 1.25], lod: [], cast: false, quality: 'grass', align: 0.6, tint: ['#f0f8c8', '#c4d98e'], vary: 0.3, mask: (x, z) => clamp01(smoothstep(-0.4, 0.25, noise2(x / 3.7, z / 2.6, 34)) + 0.5 * Math.max(P.view(x), P.glade(x))) },
-    { kit: 'plants', props: [['grass_a', 2], ['grass_b', 2], ['fern_a', 1]], density: 3.4, z: [1.75, 5.2], scale: [0.55, 1.05], lod: [], cast: false, quality: 'grass', align: 0.6, tint: ['#f0f8c8', '#c4d98e'], vary: 0.3 },
-    { kit: 'plants', props: [['flowers_yellow', 2], ['flowers_white', 2], ['flowers_purple', 1]], density: 0.7, z: [-12, -1.9], lod: [], cast: false, quality: 'grass', mask: (x, z) => 0.12 + 0.88 * Math.max(P.view(x), P.glade(x)) * smoothstep(-0.1, 0.4, noise2(x / 6, z / 4, 35)) },
-    { kit: 'plants', props: ['shrub_a', 'shrub_b'], density: 0.05, z: [-20, -3.2], scale: [0.7, 1.4], lod: [], vary: 0.3 },
-    { kit: 'rocks', props: ['rock_a', 'rock_b', 'rock_c', 'rock_d', 'rock_e'], density: 0.08, z: [-14, -1.9], scale: [0.35, 1.2], bias: 2, tilt: 0.5, sink: 0.12, lod: [] },
-    { kit: 'rocks', props: ['rock_a', 'rock_c', 'rock_f'], density: 0.09, z: [1.9, 5], scale: [0.3, 0.8], bias: 2, tilt: 0.5, sink: 0.14, lod: [] },
-    { kit: 'rocks', props: ['boulder_a', 'boulder_b'], density: 0.0035, z: [-34, -7], scale: [0.5, 1.1], sink: 0.5, lod: [] },
-    { kit: 'rocks', props: ['log_a', 'log_b', 'stump_a'], density: 0.007, z: [-18, -3.8], lod: [], sink: 0.02, mask: (x) => 1 - 0.8 * P.view(x) },
-  ],
 };

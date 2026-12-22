@@ -1,0 +1,97 @@
+"""Mountain kit "uludag": fir forest, undergrowth, granite, rideable timber and stone, mountain huts, cable car, race dressing in timber
+→ assets/models/kit_uludag.glb
+
+    python tools/bake/kit_uludag.py                         # bakes every set (about 20 minutes) and writes the kit
+    python tools/bake/kit_uludag.py --sets firs,rocks       # only some sets; finished ones wait in the cache
+    python tools/bake/kit_uludag.py --export                # writes the kit from the cache          (then: node tools/kits.mjs)
+    python tools/bake/kit_uludag.py --view out.png          # the forest as the player sees it, from the cache
+Models: kit_uludag_green.py (plants), kit_uludag_rocks.py (stone), kit_uludag_wood.py (rideable things, race), kit_uludag_houses.py (huts, cable car)."""
+import argparse, os, pickle, sys, tempfile, time, traceback
+import numpy as np
+import bake as K
+import kit_uludag_green as G
+import surf as S
+from bake import bake, bake_many, save_kit, show
+from kit_street import Baked, slim
+from look import ROOT, Look
+from shape import B
+
+EYES = np.array([(-14., -4., 4.)], np.float32)                                  # reflections as seen from behind the rider
+
+
+def models():
+    import kit_uludag_houses as H
+    import kit_uludag_rocks as R
+    import kit_uludag_wood as W
+    return {**G.TREES, **G.LEAVES, **G.UNDER, **R.PROPS, **W.PROPS, **H.PROPS}
+
+
+# set: (width, height of the picture, models, WebP quality)
+SETS = {
+    'firs': (2048, 2048, list(G.TREES), 70),
+    'leaves': (1024, 1024, list(G.LEAVES), 70),
+    'under': (1536, 1536, list(G.UNDER), 72),
+    'rocks': (2048, 1024, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
+    'cliff': (1024, 1024, ['cliff_a'], 72),
+    'slab': (1024, 1024, ['rock_slab'], 74),
+    'log': (1024, 1024, ['log_ride'], 74),
+    'barn': (1024, 1536, ['barn_roof'], 74),
+    'bridge': (1024, 1024, ['bridge_log'], 74),
+    'kickers': (1024, 2048, ['kicker_log_s', 'kicker_log_m', 'kicker_log_l', 'landing_log'], 74),
+    'gates': (1024, 1536, ['start_gate', 'checkpoint_gate', 'finish_arch', 'tape_post', 'hay_bale'], 76),
+    'hut_a': (1024, 1536, ['hut_a'], 74),
+    'hut_b': (1024, 1024, ['hut_b'], 74),
+    'hut_c': (2048, 1536, ['hut_c'], 74),
+    'cable': (1024, 1536, ['cable_pylon', 'cable_cabin', 'cable_station'], 74),
+    'props': (1536, 1536, ['woodpile', 'beehives', 'fence_wood', 'signpost_trail', 'picnic_table', 'tent_a', 'campfire', 'spring_fountain'], 74),
+}
+
+
+def ground(kind='grass'):
+    """Sunny grass (or forest floor) under the plants: it shades and brightens them from below."""
+    g = B('gr'); g.quad((-9, -9, -.02), (9, -9, -.02), (9, 9, -.02), (-9, 9, -.02), S.flat('gr_' + kind, '#6f8a42' if kind == 'grass' else '#7a6a48'), .5); return g.mesh()
+
+
+def bake_set(key, look, scale=1.0, sun=9, sky=18):
+    w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); M = models() if key not in ('firs', 'leaves', 'under') else {**G.TREES, **G.LEAVES, **G.UNDER}
+    if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, G.G_TREES, ground('floor'), sun, sky, wood=.5)
+    if key == 'under': return G.bake_cards([M[n]() for n in names], look, w, h, G.G_UNDER, ground('grass'), sun, sky, wood=.8)
+    ms = [M[n]().mesh() for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True); kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
+    if key in ('rocks', 'props', 'kickers', 'gates', 'slab', 'log', 'bridge', 'cable'): cams = np.concatenate([cams, G.allround(box)])
+    gr = getattr(sys.modules.get('kit_uludag_wood'), 'GROUND', {}).get(key); return [bake(ms[0], look, w, h, cams=cams, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw)
+
+
+def folder(q): d = os.path.join(q.cache, 'draft' if q.draft else 'full'); os.makedirs(d, exist_ok=True); return d
+
+
+def load(q, sets=None):
+    done = []
+    for key in sets or SETS:
+        p = os.path.join(folder(q), key + '.pkl')
+        if not os.path.exists(p): continue
+        l = pickle.load(open(p, 'rb')); pic = l[0].rgba
+        for m in l: m.rgba = pic; m.atlas = f'uludag_{key}'; m.q = SETS[key][3]
+        done += l
+    return done
+
+
+def export(q):
+    done = load(q); import glb; old = glb.Glb.picture; ql = {m.atlas: m.q for m in done}; glb.Glb.picture = lambda s, k, a, quality=88: old(s, k, a, min(quality, ql.get(k, quality)))
+    out = q.out or os.path.join(ROOT, 'assets', 'models', 'kit_uludag.glb'); tmp = os.path.join(folder(q), 'kit.glb')
+    try: save_kit(tmp, done, q.quality)
+    finally: glb.Glb.picture = old
+    import shutil; shutil.copyfile(tmp, out + '.part'); os.replace(out + '.part', out); print('megapixels', sum(a[0] * a[1] for a in {m.atlas: m.rgba.shape for m in done}.values()) / 1e6)
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--view', default=''); ap.add_argument('--quality', type=int, default=88); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_uludag')); ap.add_argument('--out', default=''); q = ap.parse_args(); look = Look('uludag'); import kit_street_parts as P; P.Now.look = look; P.Now.lit = 0.0
+    if q.view: import kit_uludag_view as V; return V.main(load(q), q.view, look)
+    for key in ([] if q.export else q.sets.split(',') if q.sets else SETS):
+        t = time.time()
+        try: r = bake_set(key, look, .5 if q.draft else 1.0, *((4, 7) if q.draft else (9, 18)))
+        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); continue
+        p = os.path.join(folder(q), key); pickle.dump([slim(m) for m in r], open(p + '.tmp', 'wb'), protocol=4); os.replace(p + '.tmp', p + '.pkl'); print(f'set {key}: {time.time() - t:.0f} s', flush=True)
+    if q.export or not q.sets: export(q)
+
+
+if __name__ == '__main__': sys.modules['kit_uludag'] = sys.modules['__main__']; main()

@@ -40,7 +40,7 @@ export class Tiles {
   dispose() { for (const m of this.mats.values()) m.dispose(); for (const t of this.tex?.values() || []) t.dispose(); if (this.strip.value !== NEUTRAL) this.strip.value.dispose(); }
 }
 // Metres that one picture of a surface covers
-export const TILE = { cobble: 2, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2 };
+export const TILE = { cobble: 2, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, earthwall: 3 };
 
 // style.lanes[surface] = [{ z0, z1, h, tile, face }] from back to front; `face`: tile of the vertical side towards the camera
 export class Street {

@@ -28,7 +28,7 @@ class GB(Plant, MB):
 
 def twig_olive(seed):
     """Olive: stiff twigs with narrow leaves in pairs, silver when their undersides show. Card 0.40 x 0.40 m."""
-    s = Spray(0.40, 0.40, 400, seed); r = s.r; A = ('#8d9f6c', '#d0dbab')
+    s = Spray(0.40, 0.40, 400, seed); r = s.r; A = ('#6f8450', '#a9bb80')
     for ly, br in ((0, 0.62), (1, 1.05)):
         for k in range(6 if ly else 5):
             a0 = r.uniform(-68, 68); L = r.uniform(0.21, 0.32); t = math.radians(a0); pts = [np.array([r.uniform(-.04, .04), r.uniform(0.0, 0.08)])]; n = 7
@@ -36,7 +36,7 @@ def twig_olive(seed):
             s.twig(pts, 0.0026, 0.0012, '#9a947a')
             for i in range(1, n + 1):
                 d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1]))
-                for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(28, 62), r.uniform(0.060, 0.082), 'olive_broad', *(('#c4cdb4', '#dde3d0') if r.random() < 0.22 else A), br * r.uniform(0.95, 1.25), 1.0, 0.12, 0.01, vein=0.25)
+                for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(28, 62), r.uniform(0.060, 0.082), 'olive_broad', *(('#a9b898', '#c3cfae') if r.random() < 0.15 else A), br * r.uniform(0.85, 1.15), 1.0, 0.12, 0.01, vein=0.25)
             if ly and k % 2: i = r.integers(2, 6); s.dot(pts[i][0] + 0.012, pts[i][1] - 0.014, 0.011, '#5b6b2a', '#33253a', 1, 0.8)
     return s.done()
 

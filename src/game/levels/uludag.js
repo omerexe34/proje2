@@ -1,66 +1,43 @@
-import { TrackBuilder, DX } from '../track.js';
-import { smooth01, noise1 } from '../../core/math.js';
+import { TrackBuilder } from '../track.js';
+import { kickerLine } from '../kicker.js';
 
-// Uludağ: the first trail. Smooth, wide, friendly. It teaches jumping, flips and tricks one after the other and then lets go:
-// open pasture → fir corridor → glade with the bee-hives → stream and ladder line → old forest with the log ride → clearing
-// under the cable car → mountain hut and the log pile → one last dark corridor → "Büyük Göknar" with the whole valley below.
-// Every part is a zone; src/render/biomes/uludag.js opens and closes the forest and places its scenery by these names.
+// Uludağ: the mountain. From the high pasture through the fir forest down to the edge of the valley. Earth and timber instead of stone:
+// dirt jumps, a fallen giant fir, the flat roof of a barn, a log bridge over the stream and granite slabs below the cable car.
 export default function uludag() {
-  const b = new TrackBuilder({ seed: 11 });
-  const part = (name, fn) => { const x0 = b.x; fn(); b.zones.push({ name, x0, x1: b.x }); };
-  // The ground follows the deck built last from below: `depth` metres under it, flush where it begins and (out > 0) where it ends
-  const under = (depth, { into = 3, out = 3, bed = 0.10 } = {}) => {
-    const d = b.lastDeck, X0 = b.x, Y0 = b.y, m = d.ys.length - 1, X1 = d.x0 + m * DX, n = Math.ceil((X1 - X0) / 0.1);
-    for (let i = 1; i <= n; i++) {
-      const x = X0 + (X1 - X0) * i / n, f = Math.max(0, (x - d.x0) / DX), k = Math.min(m - 1, f | 0), y = x <= d.x0 ? Y0 : d.ys[k] + (d.ys[k + 1] - d.ys[k]) * Math.min(1, f - k), w = smooth01((x - X0) / into) * (out ? smooth01((X1 - x) / out) : 1);
-      b._push(x, y - 0.03 - w * (depth + bed * noise1(x / 2.3, 5)), 0.015);
-    }
-    b.a = d.lipAngle;
-  };
+  const b = new TrackBuilder({ seed: 11, surface: 'dirt', rough: 0.8, kits: ['uludag'] }); b.roughness(0.010);
+  const zone = (name, fn) => { const x0 = b.x; fn(); b.zones.push({ name, x0, x1: b.x }); }, K = { low: kickerLine(0.62, 17), mid: kickerLine(1.05, 25), big: kickerLine(1.5, 31) };
+  // the next block starts `gap` metres after the last one and `down` metres lower
+  const next = (model, len, gap, down, o = {}) => { const y = b.roof.y1; b.edge({ y, h: down, gap, title: o.title, points: o.points }).go(gap, o.angle ?? -8).block(model, { up: y - down - b.y, top: [[0, 0], [len, 0]] }); };
 
-  part('yayla', () => {
-    b.go(15, -8).gearLine(5, { from: -8 }).natural(24, -10, { amp: 0.22 }).rollers(2, { h: 0.42, len: 8 }).go(9, -9).hint('jump', -5);
-    b.jump({ angle: 18, up: 3.6, gap: 4, drop: 0.5, table: true, land: -20, down: 11, out: -9 }).gearArc(3, { v: 11 }).go(12, -10);
-  });
-  part('orman', () => {
-    b.rocks(9, -11, 0.08).natural(28, -12, { amp: 0.32 }).gearLine(4, { from: -20 }).checkpoint().go(10, -10);
-    b.jump({ angle: 28, up: 5.4, gap: 8, drop: 2.0, table: true, land: -25, down: 18, out: -10, title: 'İlk takla', points: 300 }).hintAir('flipB', 0.8).gearArc(5, { v: 13 }).go(14, -11);
-  });
-  part('kovan', () => {
-    b.natural(26, -12, { amp: 0.36 }).smashable('seftali', -9, 0, 3, 1.5).go(9, -10);
-    b.jump({ angle: 29, up: 5.6, gap: 9, drop: 2.2, table: true, land: -26, down: 18, out: -10 }).hintAir('trick', 0.8).gearArc(5, { v: 13.5 }).go(16, -11).checkpoint();
-  });
-  part('dere', () => {
-    b.go(7, -9).deck({ style: 'logbridge', z: 1.35 }, (d) => d.turn(1, 2.2).go(4.5).turn(-11, 2.6)); under(1.5, { into: 2.2, out: 2.2 });
-    b.natural(13, -11, { amp: 0.2 }).gearLine(4, { from: 3, step: 2.2 });
-    b.deck({ style: 'ladder', z: 1.15 }, (d) => d.turn(-1, 3).go(7).turn(-15, 3.5).go(3).turn(-2, 3.5).go(6).turn(5, 2.5).go(1.2)); under(1.75, { into: 3.2, out: 0 });
-    b.mark('lip', { angle: 5 }); b.a = -24; b.go(10, -24).go(15, -10);
-    b.jump({ angle: 29, up: 5.6, gap: 9.5, drop: 2.0, depth: 1.25, land: -26, down: 18, out: -10, title: 'Dere atlayışı', points: 500, name: 'dere' }).hintAir('flipF', 0.8).gearArc(5, { v: 13.5 }).go(18, -11).checkpoint();
-  });
-  part('orman2', () => {
-    b.rollers(3, { h: 0.55, len: 7.5 }).hint('crazy').go(9, -11);
-    b.deck({ style: 'bigfir', z: 0.95 }, (d) => d.turn(2, 2.2).go(1.4).turn(-7, 1.2).go(15, -7)); under(1.55, { into: 3.6, out: 0 });
-    b.feature('drop', 0, { kind: 'drop', h: 1.6, gap: 3 }); b.mark('lip', { angle: -7 }); const lx = b.x, ly = b.y; b.a = -26; b.go(13, -26).turn(-10, 4).end({ lipX: lx, lipY: ly }).gearArc(4, { v: 13, angle: -7, up: 2.4, t0: 0.05, t1: 1.0 });
-    b.natural(24, -12, { amp: 0.35 }).go(8, -10);
-    b.jump({ angle: 28, up: 5.4, gap: 8.5, drop: 1.8, table: true, land: -26, down: 18, out: -10 }).gearArc(5, { v: 13.5 }).go(15, -11);
-  });
-  part('teleferik', () => {
-    b.checkpoint().natural(18, -11, { amp: 0.3 }).go(9, -10);
-    b.jump({ angle: 30, up: 5.8, gap: 10.5, drop: 2.2, depth: 1.3, land: -27, down: 20, out: -9, title: 'Teleferik altı', points: 600 }).gearArc(6, { v: 14.5 }).go(18, -10);
-    b.rollers(3, { h: 0.6, len: 7.5 }).go(10, -11);
-    b.jump({ angle: 29, up: 5.6, gap: 10, drop: 2.0, table: true, land: -26, down: 19, out: -10 }).gearArc(5, { v: 14 }).go(16, -11);
-  });
-  part('kulube', () => {
-    b.natural(20, -10, { amp: 0.25 }).smashable('seftali', -10, 0, 4, 1.4).checkpoint().go(10, -9);
-    b.jump({ angle: 30, up: 5.6, gap: 9.5, drop: 2.0, depth: 1.2, land: -26, down: 19, out: -10, title: 'Kütük atlayışı', points: 700, name: 'kutuk' }).gearArc(5, { v: 14 }).go(16, -11);
-  });
-  part('orman3', () => {
-    b.rocks(9, -11, 0.09).natural(20, -12.5, { amp: 0.35 }).go(7, -10);
-    b.jump({ angle: 27, up: 5.2, gap: 8, drop: 1.8, table: true, land: -25, down: 16, out: -10 }).gearArc(4, { v: 13 }).go(12, -11);
-  });
-  part('final', () => {
-    b.checkpoint().go(20, -12.5).gearLine(4, { from: -14 });
-    b.jump({ angle: 33, up: 6.4, gap: 14, drop: 3.6, depth: 1.8, land: -28, down: 24, out: -8, title: 'Büyük Göknar', points: 1000, name: 'final' }).gearArc(7, { v: 16.5 }).go(26, -7);
-  });
-  return b.finish().build({ id: 'uludag' });
+  // high pasture beside the mountain hut: rolling start, a wave, the first table
+  zone('yayla', () => { b.go(10, -6).gearLine(6, { from: -1, step: 1.7, z: 0.9 }).natural(14, -8, { amp: 0.2 }).rollers(2, { h: 0.42, len: 8, angle: -8 }).go(7, -9);
+    b.jump({ angle: 17, up: 3.4, gap: 5, drop: 0.6, table: true, land: -20, down: 9, out: -9, title: 'Günaydın', points: 200 }).gearArc(4, { v: 11 }).go(12, -9).checkpoint(); });
+  // into the forest: roots, then the first real jump
+  zone('orman', () => { b.natural(18, -11, { amp: 0.28 }).gearLine(5, { from: -12, step: 2.0, z: -1.3 }).go(8, -10);
+    b.jump({ angle: 26, up: 5.2, gap: 8, drop: 1.8, table: true, land: -24, down: 15, out: -10, title: 'İlk Takla', points: 400 }).hintAir('flipB').gearArc(5, { v: 13 }).go(14, -11); });
+  // the fallen giant: over the root plate onto the trunk, along it, down its thin end
+  zone('devrik', () => { b.checkpoint().go(8, -9).boost(4, 13).go(4, -3).ledge(1.5).block('log_ride', { up: 1.5, top: [[0, 0], [12, 0]] }); b.gearLine(5, { from: -9.5, step: 1.8, h: 1.0 });
+    b.edge({ y: b.roof.y1, h: 2.5, gap: 5, title: 'Dev Göknar', points: 500 }).go(3, -12).go(15, -17).go(10, -9); });
+  // glade with the bee hives: ramp up onto the barn
+  zone('kovan', () => { b.natural(14, -8, { amp: 0.2 }).smashable('hay', -7, 0, 3, 1.2, 1.4).gearLine(5, { from: -9, step: 1.8, z: -1.0 }).go(8, -10).go(5, -6).kicker('kicker_log_l', { top: K.big, title: 'Ahır Transferi', points: 900 }).gearArc(5, { v: 11 }).go(3.4, -4).land({ dx: 1.5, y: b.y + 2.5 }).block('barn_roof', { top: [[0, 0], [9.4, 0]], up: 2.5 });
+    b.gearLine(4, { from: -7.5, step: 1.7, h: 1.0 }).edge({ y: b.roof.y1, h: 3.6, gap: 6.5, title: 'Ahırdan İniş', points: 500 }).go(4, -12).go(17, -17).go(12, -7).checkpoint(); });
+  // the stream: the bank falls away, the bridge carries on, behind it a leap over the ford
+  zone('dere', () => { b.go(8, -8).go(4, -2).ledge(2.8).block('bridge_log', { up: 2.8, top: [[0, 0], [10, 0]] }); b.gearLine(5, { from: -8.5, step: 1.7, h: 1.0 });
+    b.edge({ y: b.roof.y1, h: 3.4, gap: 6, title: 'Dere Köprüsü', points: 500 }).go(4, -10).go(15, -16).go(9, -9).boost(4, 14).go(3, -7);
+    b.jump({ angle: 28, up: 5.6, gap: 9.5, drop: 2.2, depth: 1.6, land: -25, down: 16, out: -10, title: 'Dere Atlayışı', points: 700, name: 'dere' }).hintAir('flipF').gearArc(6, { v: 13.5 }).go(14, -11); });
+  // old forest: waves, a wall of rock, dark and fast
+  zone('eskiorman', () => { b.checkpoint().rollers(3, { h: 0.5, len: 8, angle: -10 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(10, -10).smashable('crate', -4, 0, 2, 0.9, -1.6).edge({ h: 2.0, gap: 5, title: 'Kaya Düşüşü', points: 400 }).ledge(1.6).go(3, -14).go(13, -16).go(9, -9);
+    b.kicker('kicker_log_m', { top: K.mid, title: 'Kütük Rampa', points: 500 }).gearArc(5, { v: 12.5 }).go(7.5, -11).land().go(14, -14).go(9, -8); });
+  // below the cable car: from granite slab to granite slab
+  zone('teleferik', () => { b.checkpoint().go(10, -9).boost(5, 16).go(4, -3).ledge(2.6).block('rock_slab', { up: 2.6, top: [[0, 0], [9, 0]] }); b.gearLine(3, { from: -6.5, step: 1.8, h: 1.0 });
+    next('rock_slab', 9, 3.0, 1.5, { title: 'Granit', points: 500 }); b.gearLine(3, { from: -6.5, step: 1.8, h: 1.0 });
+    next('rock_slab', 9, 3.4, 1.9, { title: 'Teleferik Altı', points: 700 }); b.gearLine(3, { from: -6.5, step: 1.8, h: 1.0 });
+    b.edge({ y: b.roof.y1, h: b.roof.y1 - b.y + 1.0, gap: 7, title: 'Kayadan İniş', points: 600 }).go(4, -12).go(19, -18).go(12, -8); });
+  // the mountain hut: spectators, hay, two tables in rhythm
+  zone('kulube', () => { b.checkpoint().natural(14, -9, { amp: 0.2 }).smashable('hay', -6, 0, 4, 1.1, 1.2).gearLine(5, { from: -10, step: 1.8, z: -1.2 }).go(7, -9);
+    b.jump({ angle: 26, up: 5.0, gap: 8, drop: 1.6, table: true, land: -24, down: 11, out: -10, title: 'Bir', points: 400 }).gearArc(5, { v: 13 }).go(13, -10);
+    b.jump({ angle: 28, up: 5.4, gap: 9.5, drop: 2.0, table: true, land: -25, down: 15, out: -10, title: 'İki', points: 600 }).gearArc(5, { v: 13.5 }).go(14, -11); });
+  // the forest opens and the whole valley lies below
+  zone('vadi', () => { b.checkpoint().go(14, -11).gearLine(5, { from: -10, step: 1.8 }).boost(5, 16).go(5, -8).hint('trick', -4).kicker('kicker_log_l', { top: K.big, title: 'Vadi Uçuşu', points: 1200 }).gearArc(8, { v: 15 }).go(3, -4).ledge(2.6).go(6, -14).go(4, -16).land().go(30, -18).go(18, -7).smashable('hay', -7, 0, 3, 1.1).go(12, -3); });
+  return b.finish(46).build({ biome: 'uludag' });
 }
