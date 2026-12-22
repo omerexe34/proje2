@@ -19,7 +19,7 @@ export class Smash {
   }
   // City maps: the things are ordinary placed copies that are switched off when they break
   _city() {
-    const w = this.w, r = rng(w.track.seed * 7 + 3); for (const o of w.track.smash || []) { const d = this.look(o.kind), e = w.put(d.props[o.id % d.props.length], { x: o.x, y: o.y, z: r.range(-0.12, 0.12), rot: r.range(-0.5, 0.5), scale: d.scale || 1, order: 1 }); if (e) this.at.set(o.id, { e }); }
+    const w = this.w, r = rng(w.track.seed * 7 + 3); for (const o of w.track.smash || []) { const d = this.look(o.kind), e = w.put(d.props[o.id % d.props.length], { x: o.x, y: o.y, z: (o.z || 0) + r.range(-0.12, 0.12), rot: r.range(-0.5, 0.5), scale: d.scale || 1, order: 1 }); if (e) this.at.set(o.id, { e }); }
     w.placer.build(); w.on('smash', (e) => this.set(e.id, false)); w.on('restart', () => { for (const id of this.at.keys()) this.set(id, true); });
   }
   look(kind) { return { ...(KINDS[kind] || KINDS.crate), ...(this.w.biome.smash?.[kind] || {}) }; }

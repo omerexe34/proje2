@@ -107,7 +107,7 @@ export class Pickups {
     this.halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: uni, vertexShader: `varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; vec4 v = viewMatrix * vec4( instanceMatrix[3].xyz, 1.0 ); v.xy += position.xy; v.z -= 0.15; gl_Position = projectionMatrix * v; }`, fragmentShader: `varying vec2 vU; void main(){ float r = length( vU ), a = pow( max( 0.0, 1.0 - r ), 2.2 ); gl_FragColor = vec4( vec3( 1.0, 0.72, 0.22 ) * a * 0.42, 1.0 ); }` }), this.max); this.halo.frustumCulled = false; this.halo.renderOrder = 70; world.scene.add(this.mesh, this.halo);
   }
   update(dt, taken, camX) {
-    this.t += dt; const G = this.track.gears; let k = 0; for (let i = 0; i < G.length && k < this.max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; _mm.makeRotationY(0.55 * Math.sin(this.t * 1.9 + i * 0.55)); _mm.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), 0); this.mesh.setMatrixAt(k, _mm); this.halo.setMatrixAt(k++, _mm); }
+    this.t += dt; const G = this.track.gears; let k = 0; for (let i = 0; i < G.length && k < this.max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; _mm.makeRotationY((this.face || 0) + 0.55 * Math.sin(this.t * 1.9 + i * 0.55)); _mm.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), g.z || 0); this.mesh.setMatrixAt(k, _mm); this.halo.setMatrixAt(k++, _mm); }
     for (const m of [this.mesh, this.halo]) { m.count = k; m.instanceMatrix.needsUpdate = true; m.visible = k > 0; }
   }
 }

@@ -1,20 +1,21 @@
-// Player progress and settings, kept in localStorage (the game also works when storage is not available).
-const KEY = 'dik-inis-v1';
+// Player progress and settings, kept in localStorage, in the app also in the phone's own store (the game also works when storage is not available).
+import { store } from './platform.js';
+export const KEY = 'dik-inis-v1';
 export const DEFAULTS = {
-  v: 1, gears: 0, earned: 0, seenHelp: false, level: 'uludag',
+  v: 1, gears: 0, earned: 0, seenHelp: false, level: 'balat',
   taught: {},                                                        // tips the player has already followed
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
   owned: {},                                                         // 'slot/item' → true
   look: { rider: 'kaan', number: '61', bike: { paint: 'fabrika' }, riders: {} },   // riders: id → { slot: { item, color } }
-  set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'easy', shake: true, vibrate: true, touch: 'auto', touchSize: 1, swap: false },
+  set: { music: 0.7, sfx: 0.9, quality: 'auto', help: 'easy', shake: true, vibrate: true, touch: 'auto', view: 'auto', touchSize: 1, swap: false },
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const merge = (a, b) => { for (const k of Object.keys(b || {})) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else if (b[k] !== undefined) a[k] = b[k]; return a; };
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = localStorage.getItem(KEY); if (s) merge(this.d, JSON.parse(s)); } catch { /* private mode */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) merge(this.d, JSON.parse(s)); } catch { /* damaged */ } }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
-  flush() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* full or blocked */ } }
+  flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
   reset() { this.d = clone(DEFAULTS); this.flush(); }
   export() { return clone(this.d); }
   import(d) { this.d = merge(clone(DEFAULTS), d); this.write(); }

@@ -8,7 +8,7 @@ export default function balat() {
   const zone = (name, fn) => { const x0 = b.x; fn(); b.zones.push({ name, x0, x1: b.x }); }, K = { low: kickerLine(0.62, 17), mid: kickerLine(1.05, 25), big: kickerLine(1.5, 31), land: landingLine(1.0, 22) };
 
   // the square at the top: rolling start, first gears, a small ramp over a row of crates
-  zone('meydan', () => { b.go(9, -5).gearLine(6, { from: -2, step: 1.7 }).go(13, -7).hint('jump', -3).kicker('kicker_wood_s', { top: K.low, title: null }).gearArc(4, { v: 9.5 }).smashable('crate', 1.6, 0, 3, 0.8).go(5.4).land().go(12, -9).checkpoint(); });
+  zone('meydan', () => { b.go(9, -5).hint('steer', -3).gearLine(6, { from: -1, step: 1.7, z: 0.9 }).go(13, -7).hint('jump', -3).kicker('kicker_wood_s', { top: K.low, title: null }).gearArc(4, { v: 9.5 }).smashable('crate', 1.6, 0, 3, 0.8).go(5.4).land().go(12, -9).checkpoint(); });
   // first stairs, short and gentle, with a landing in between
   zone('merdiven', () => { b.go(5, -4).stairs(11, { h: 0.15, w: 0.44 }).gearLine(5, { from: -4.4, step: 1.3, h: 1.0 }).go(6, -3).stairs(16, { h: 0.16, w: 0.40 }).go(13, -6).smashable('pot', -5, 0, 1); });
   // a wall across the street: roll off its edge

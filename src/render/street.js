@@ -13,9 +13,9 @@ ${FOG_V}
 ${SHADOW_V}
 void main() { vUv = uv; vUs = uv2; vW = position; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform sampler2D tile, strip; uniform vec4 uFeet; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog; varying vec3 vW;
+uniform sampler2D tile, strip; uniform vec4 uFeet, uHero; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog; varying vec3 vW;
 ${SHADOW_F}
-float blob( vec2 p ) { vec3 d = vW - vec3( p, 0.0 ); return exp( - ( d.x * d.x * 9.0 + d.z * d.z * 42.0 + d.y * d.y * 14.0 ) ); }
+float blob( vec2 p ) { vec3 d = vW - vec3( p, uHero.z ); return exp( - ( d.x * d.x * 9.0 + d.z * d.z * 42.0 + d.y * d.y * 14.0 ) ); }
 void main() {
   vec4 t = texture2D( tile, vUv ), s = texture2D( strip, vUs ); vec3 hs = heroShadow( 1.0 ); float sun = s.a * clamp( ( hs.g - uShadowC.g ) / ( 1.0 - uShadowC.g ), 0.0, 1.0 );
   vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;

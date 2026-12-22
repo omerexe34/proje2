@@ -88,3 +88,16 @@ input[type=range] { width: 170px; height: 44px; accent-color: var(--red); backgr
 @media (max-width: 520px) { .goals { grid-template-columns: 1fr; } .goal { grid-template-columns: 40px 1fr; align-items: center; gap: 0 10px; } .goal .ic { grid-row: 1 / 3; } .hud .map { display: none; } .menu .acts button { flex: 1 1 auto; } .row { grid-template-columns: 1fr; } }
 @media (max-height: 430px) { .menu h1 { font-size: 60px; } .menu .top p { display: none; } .trail { min-height: 92px; flex-basis: 196px; padding: 8px 11px; } .trail svg.prof { height: 22px; } .trail strong { font-size: 24px; } .trail em { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .toast, .pts div, .count, .tip, .hud.crazy .mult, .hud.crazy .flow i, .goal.ok .ic { animation-duration: 0.01s, 0.01s; } .toast, .pts div, .count { animation: none; } }
+
+/* ---- upright screen: view from behind, buttons in the lowest quarter ---- */
+.pads .btn .ic + .ic { display: none; } .behind .pads:not(.air) .btn .ic:first-child:not(:last-child) { display: none; } .behind .pads:not(.air) .btn .ic + .ic { display: block; }
+@media (orientation: portrait) {
+  .hud .map { display: block; left: var(--pad); right: var(--padr); top: calc(var(--padt) + 100px); width: auto; height: 3px; transform: none; background: rgba(255, 255, 255, 0.35); border-radius: 2px; } .hud .map svg { display: none; } .hud .map i { top: 1.500px !important; }
+  .touch .hud .speed { left: 50%; bottom: calc(var(--padb) + 26px); font-size: 40px; } .pts { top: calc(var(--padt) + 122px); } .toast { top: 20%; font-size: min(64px, 14vw); } .toast.crazyt { font-size: 21vw; } .hud .live { top: 22%; font-size: 13vw; }
+  .touch .tip { top: calc(var(--padt) + 128px); font-size: 24px; }
+  .touch .hud .speed { bottom: auto; top: calc(var(--padt) + 2px); font-size: 40px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55); }
+  .pads .zone { top: 40%; } .pads .zl { width: 56%; } .pads .zr { width: 44%; } .swap .pads .zl { width: 56%; } .swap .pads .zr { width: 44%; }
+  .pads .b2 { left: calc(var(--pad) + 4px + 102px * var(--ts, 1)); }
+  .menu h1 { font-size: 23vw; } .menu .acts { display: grid; grid-template-columns: 1fr 1fr auto; } .menu .acts .go { grid-column: 1 / -1; font-size: 38px; justify-content: center; min-height: 72px; } .menu .acts button { justify-content: center; } .trail { flex-basis: 60vw; }
+  .card .acts button { flex: 1 1 auto; justify-content: center; } .facts { grid-template-columns: repeat(2, 1fr); }
+}

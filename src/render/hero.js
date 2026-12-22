@@ -58,8 +58,8 @@ export class Hero {
     const cur = T.cur && TRICKS[T.cur]; let yaw = 0; S.trick = null; S.e = S.u = 0;
     if (cur) { const e = smooth01(T.e), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; if (T.cur === 'super' && T.seat > 0) { S.trick = 'seatgrab'; S.e = smooth01(T.seat); } if (T.cur === 'spin') yaw = uu * TAU; }
     // place both on the trail
-    const z = this.line(bb.x), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)); L.z = z; this.pos.set(bb.x, bb.y, z);
-    _q.setFromAxisAngle(Z, s.angle); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-dz * 0.9 * clamp01(v / 12), -0.12, 0.12)); _q.multiply(_q2);
+    const wv = run.hand ? 0.35 : 1, z = this.line(bb.x) * wv + run.z, turn = this.turn = k(this.turn || 0, clamp(run.vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn, rl = (this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt); this._vz = run.vz; this.roll = k(this.roll || 0, air ? 0 : clamp(rl * 0.020 + run.vz * 0.045, -0.42, 0.42), 9); L.z = z; this.pos.set(bb.x, bb.y, z);
+    _q.setFromAxisAngle(Z, s.angle); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-(dz - turn) * 0.9 * clamp01(v / 12), -0.12, 0.12) + this.roll); _q.multiply(_q2);
     // spins turn about the point between the wheels, not about the bottom bracket
     this.root.quaternion.copy(_q); this.root.position.copy(this.pos); if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
     const B = this.anim.solve(); applyBike(this.bike, B, { rear: clamp(s.jr.s, 0, 0.2), front: clamp(s.jf.s, 0, 0.2), rearSpin: -s.rw.a, frontSpin: -s.fw.a });

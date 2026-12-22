@@ -9,6 +9,7 @@ import { Ragdoll, LooseBike } from './ragdoll.js';
 import { clamp, clamp01 } from '../core/math.js';
 
 const NONE = Object.fromEntries(TRICK_KEYS.map((k) => [k, false]));
+const NOBODY = {};
 export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 
 export class Run {
@@ -18,7 +19,7 @@ export class Run {
   }
   restart() {
     this.state = 'ready'; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.taken = new Set(); this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
-    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0;
+    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0;
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
@@ -29,7 +30,7 @@ export class Run {
     if (this.state === 'ride' || this.state === 'finish') {
       const ride = this.state === 'ride', held = { ...NONE }; if (ride) { this.time += dt; this._controls(dt, input, held); } else { this.finishT += dt; S.input.pedal = 0; S.input.lean = 0; S.input.jump = false; S.input.brake = this.finishT > 0.7 ? 0.75 : 0; }
       const cz = T.crazy > 0; S.stats.topSpeed = this.base.topSpeed * (cz ? 1.22 : 1); S.stats.power = this.base.power * (cz ? 1.5 : 1); S.stats.spin = this.base.spin * (cz ? 1.12 : 1);
-      if (ride) this._help(dt); S.step(dt);
+      if (ride) this._help(dt); this._steer(dt, ride ? input : NOBODY); S.step(dt);
       const pressed = {}; for (const k of TRICK_KEYS) { pressed[k] = held[k] && !this.prevHeld[k]; this.prevHeld[k] = !!held[k]; }
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
       for (const e of S.drain()) { if (e.type === 'land') { const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') this._crash(e); else ev.push(e); }
@@ -45,12 +46,19 @@ export class Run {
     const S = this.sim, T = this.tricks, air = !S.grounded, now = this.clock; if (this.wasGrounded && air) this.leftGround = now; this.wasGrounded = !air;
     for (const k of ['left', 'right']) if (I[k] && !this.prev[k]) this.pressT[k] = now;
     // a key that was already held long before take-off does not start a flip by accident
-    const fresh = (k) => I[k] && this.pressT[k] > this.leftGround - 0.32; let lean = 0;
-    if (air) lean = (fresh('right') ? 1 : 0) - (fresh('left') ? 1 : 0); else lean = I.left ? -1 : 0; if (I.lean) lean = clamp(I.lean, -1, 1);
-    S.input.lean = lean; S.input.brake = I.brake ? 1 : 0; S.input.pedal = I.brake ? 0 : I.right || T.crazy > 0 ? 1.7 : I.pedal === 0 ? 0 : 1;
+    const hand = this.hand, fresh = (k) => I[k] && this.pressT[k] > this.leftGround - (hand ? 0.02 : 0.32); let lean = 0;
+    if (air) lean = (fresh('right') ? 1 : 0) - (fresh('left') ? 1 : 0); else lean = I.left && !hand ? -1 : 0; if (I.lean) lean = clamp(I.lean, -1, 1);
+    S.input.lean = lean; S.input.brake = I.brake ? 1 : 0; S.input.pedal = I.brake ? 0 : (I.right && !hand) || T.crazy > 0 ? 1.7 : I.pedal === 0 ? 0 : 1;
     const press = I.action && !this.prev.action; if (press) this.airAction = air && S.airTime > 0.1 && !S.jumpHeld; if (!I.action) this.airAction = false; S.input.jump = !!I.action && !this.airAction;
     const a = T.auto(this.airAction, press && this.airAction); for (const k of TRICK_KEYS) held[k] = !!I[k] || a[k];
     this.prev.left = !!I.left; this.prev.right = !!I.right; this.prev.action = !!I.action;
+  }
+  // Sideways on the street. With `hand` (view from behind) left / right steer on the ground; otherwise the rider finds the gears alone.
+  // The lane narrows by itself in front of ramps and roofs, so steering can never spoil a jump.
+  _steer(dt, I) {
+    const S = this.sim, v = Math.max(0, S.ch.vx), L = this.track.lane(S.x + v * 0.12), G = this.track.gears, dir = this.hand && S.grounded ? (I.right ? 1 : 0) - (I.left ? 1 : 0) : 0, most = clamp(v * 0.42, 0.5, 4.6); let want = 0, rate = S.grounded ? 9 : 1.2;
+    if (dir) want = dir * most; else if (S.grounded || !this.hand) { let g = null; for (let i = this._gi || 0; i < G.length && G[i].x < S.x + 4 + v * 0.9; i++) if (G[i].x > S.x + 0.6 && !this.taken.has(G[i].id)) { g = G[i]; break; } const e = g ? (g.z || 0) - this.z : 0; if (g && (!this.hand || (this.assist >= 1 && Math.abs(e) < 0.9))) want = clamp(e * 2.6, -most, most) * (this.hand ? 0.6 : 1); }
+    this.vz += (want - this.vz) * (1 - Math.exp(-rate * dt)); const pull = this.z < L[0] ? L[0] - this.z : this.z > L[1] ? L[1] - this.z : 0; if (pull) { if (this.vz * pull < 0) this.vz *= Math.exp(-22 * dt); this.z += pull * (1 - Math.exp(-(7 + v * 0.25) * dt)); this.vz += pull * 9 * dt; } this.z += this.vz * dt;
   }
   // Invisible help: enough speed for the next gap, arrows on the ground, the rush
   _help(dt) {
@@ -65,14 +73,14 @@ export class Run {
   }
   _crash(e) {
     this.state = 'crash'; this.crashT = 0; this.crashes++; this.crashHeld = true; this.crashX = this.sim.x; this.tricks.crash(); const S = this.sim, b = S.bb();
-    this.loose.start(b.x, b.y, S.angle, S.ch.vx, S.ch.vy, S.ch.w, this.crashes); this.events.push({ ...e, needPose: true });
+    this.loose.start(b.x, b.y, S.angle, S.ch.vx, S.ch.vy, S.ch.w, this.crashes); this.loose.z = this.z; this.loose.vz += this.vz * 0.5; this.events.push({ ...e, needPose: true });
   }
   // The renderer hands over the rider's joint positions at the moment of the crash
   startRagdoll(points, kick = 1) { const S = this.sim; this.ragdoll.start(points, S.rd.vx * 0.92, S.rd.vy * 0.8 + 0.6, clamp(S.ch.w, -8, 8) - 1.5, kick); }
   // Easy: carry on just behind the obstacle. Otherwise: back to the last checkpoint.
   respawn() {
     const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; if (this.assist > 0) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; }
-    this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
+    this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.vz = 0; { const l = T.lane(x); this.z = clamp(this.z, l[0], l[1]); } this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
   }
   _stuck(dt) { const S = this.sim; if (S.x > this.stuckX + 1.5) { this.stuckX = S.x; this.stuckT = 0; } else if (Math.abs(S.x - this.stuckX) > 30) this.stuckX = S.x; else if ((this.stuckT += dt) > 3.2 && !S.input.brake) { this.crashX = S.x + 2; this.respawn(); this.stuckX = S.x; } }
   // The avalanche: keeps up the pressure but waits a little for slow riders (never catches a rider in easy mode who keeps moving)
@@ -89,10 +97,10 @@ export class Run {
   _pickups(dt) {
     const S = this.sim, G = this.track.gears, K = this.track.smash, bx = S.x, by = S.y + 0.35, cz = this.tricks.crazy > 0, rad = cz ? 5.5 : this.assist >= 1 ? 1.75 : 1.35; let lo = this._gi || 0; while (lo > 0 && G[lo - 1]?.x > bx - 7) lo--; while (lo < G.length && G[lo].x < bx - 7) lo++; this._gi = lo;
     for (let i = lo; i < G.length && G[i].x < bx + 7; i++) {
-      const g = G[i]; if (this.taken.has(g.id)) continue; const dx = g.x - bx, dy = g.y - by, d = Math.hypot(dx, dy); let m = this.magnet.get(g.id); if (d < rad && m === undefined) this.magnet.set(g.id, m = 0); if (m === undefined) continue;
-      m += dt * (cz ? 4.5 : 9); this.magnet.set(g.id, m); if (m < 1 && d > 0.9) continue; this.magnet.delete(g.id); this.taken.add(g.id); this.gearCombo = this.clock - this.lastGear < 1.2 ? this.gearCombo + 1 : 0; this.lastGear = this.clock; this.tricks.score += 50 * (cz ? 2 : 1); this.events.push({ type: 'gear', id: g.id, x: g.x, y: g.y, combo: this.gearCombo });
+      const g = G[i]; if (this.taken.has(g.id)) continue; const dx = g.x - bx, dy = g.y - by, d = Math.hypot(dx, dy, ((g.z || 0) - this.z) * 0.85); let m = this.magnet.get(g.id); if (d < rad && m === undefined) this.magnet.set(g.id, m = 0); if (m === undefined) continue;
+      m += dt * (cz ? 4.5 : 9); this.magnet.set(g.id, m); if (m < 1 && d > 0.9) continue; this.magnet.delete(g.id); this.taken.add(g.id); this.gearCombo = this.clock - this.lastGear < 1.2 ? this.gearCombo + 1 : 0; this.lastGear = this.clock; this.tricks.score += 50 * (cz ? 2 : 1); this.events.push({ type: 'gear', id: g.id, x: g.x, y: g.y, z: g.z || 0, combo: this.gearCombo });
     }
-    let sl = this._si || 0; while (sl < K.length && K[sl].x < bx - 3) sl++; this._si = sl; for (let i = sl; i < K.length && K[i].x < bx + 3; i++) { const o = K[i]; if (this.broken.has(o.id) || Math.abs(o.x - bx) > 1.0 || Math.abs(o.y + 0.35 - (S.y - 0.1)) > 1.15) continue; this.broken.add(o.id); this.tricks._gain(0.02); this.tricks.score += 100; this.events.push({ type: 'smash', kind: o.kind, x: o.x, y: o.y, id: o.id, speed: S.speed }); }
+    let sl = this._si || 0; while (sl < K.length && K[sl].x < bx - 3) sl++; this._si = sl; for (let i = sl; i < K.length && K[i].x < bx + 3; i++) { const o = K[i]; if (this.broken.has(o.id) || Math.abs(o.x - bx) > 1.0 || Math.abs((o.z || 0) - this.z) > 0.95 || Math.abs(o.y + 0.35 - (S.y - 0.1)) > 1.15) continue; this.broken.add(o.id); this.tricks._gain(0.02); this.tricks.score += 100; this.events.push({ type: 'smash', kind: o.kind, x: o.x, y: o.y, z: o.z || 0, id: o.id, speed: S.speed }); }
   }
   result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.taken.size, gearsTotal: this.track.gears.length, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, maxAir: Math.max(this.airBest || 0, this.sim.maxAir), gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.broken.size }; }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }

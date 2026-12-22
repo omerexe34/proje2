@@ -12,6 +12,7 @@ export const SURF = [
 ];
 export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 
+export const LANE = [-3.3, 1.15], NARROW = 0.3; const SIDES = [0, -2.2, 0.8, -1.4, -2.8, 0.4];
 export const DX = 0.2;                         // sample spacing of ground and decks
 
 export class Track {
@@ -37,6 +38,12 @@ export class Track {
   street(x) { const g = this.gs || this.hs, f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(g[i], g[i + 1], f - i); }
   deckHeight(d, x) { const f = (x - d.x0) / DX; if (f < 0 || f > d.ys.length - 1) return -Infinity; const i = Math.min(f | 0, d.ys.length - 2); return lerp(d.ys[i], d.ys[i + 1], f - i); }
   // Highest surface not above y (ground always counts)
+  // How far the rider may steer to the sides at x: [left, right] in z. Ramps, roofs and jumps pull the lane together, so nobody misses them.
+  lane(x, out = this._ln || (this._ln = [0, 0])) {
+    const W = this.width || LANE; let k = 0; for (const g of this._funnels()) { if (x < g.x0 - 13 || x > g.x1 + 7) continue; k = Math.max(k, x < g.x0 ? smooth01((x - g.x0 + 13) / 11) : x > g.x1 ? 1 - smooth01((x - g.x1) / 7) : 1); }
+    out[0] = lerp(W[0], -NARROW, k); out[1] = lerp(W[1], NARROW, k); return out;
+  }
+  _funnels() { return this._fu || (this._fu = [...this.features.filter((f) => f.lipX !== undefined && f.kind !== 'drop').map((f) => ({ x0: Math.min(f.x0 ?? f.lipX, f.lipX - 2.5), x1: f.lipX + 1.5 })), ...(this.objects || []).filter((o) => o.solid).map((o) => ({ x0: o.x - 6, x1: o.solid }))]); }
   topBelow(x, y = Infinity) { let h = this.height(x); for (const d of this.decksAt(x)) { const v = this.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
   top(x) { return this.topBelow(x, Infinity); }
   slopeAngle(x, onTop = false) { const e = 0.45; if (!onTop) { const y = this._lastY; void y; } const a = onTop ? this.top(x - e) : this.surfaceNear(x - e), b = onTop ? this.top(x + e) : this.surfaceNear(x + e); return Math.atan2(b - a, 2 * e); }
@@ -117,7 +124,7 @@ export class TrackBuilder {
   // Puts a rideable model on the street. The bike rides on it, or below it when it arrives from below. `slope` tilts it with the street.
   // solid: a block that cannot be ridden through (container, garage): its front is a wall.
   ride(model, { dx = 0, dy = 0, y = null, z = 0, half = 1.2, slope = 0, top = null, surf = null, tint = null, solid = false } = {}) {
-    const { T, S } = this._top(model, top), X = this.x + dx, Y = y ?? this.groundAt(X) + dy, id = SURF_ID[surf || S] ?? SURF_ID.wood, n = T.length, x1 = X + T[n - 1][0]; this.objects.push({ model, x: X, y: Y, z, slope, tint }); this.last = { x0: X + T[0][0], x1, y0: Y + T[0][1] + slope * T[0][0], y1: Y + T[n - 1][1] + slope * T[n - 1][0], angle: Math.atan2(T[n - 1][1] - T[n - 2][1] + slope * (T[n - 1][0] - T[n - 2][0]), T[n - 1][0] - T[n - 2][0]) / DEG };
+    const { T, S } = this._top(model, top), X = this.x + dx, Y = y ?? this.groundAt(X) + dy, id = SURF_ID[surf || S] ?? SURF_ID.wood, n = T.length, x1 = X + T[n - 1][0]; this.objects.push({ model, x: X, y: Y, z, slope, tint, solid: solid ? x1 : 0 }); this.last = { x0: X + T[0][0], x1, y0: Y + T[0][1] + slope * T[0][0], y1: Y + T[n - 1][1] + slope * T[n - 1][0], angle: Math.atan2(T[n - 1][1] - T[n - 2][1] + slope * (T[n - 1][0] - T[n - 2][0]), T[n - 1][0] - T[n - 2][0]) / DEG };
     const at = (x) => { let k = 0; while (k < n - 2 && T[k + 1][0] < x) k++; const [ax, ay] = T[k], [bx, by] = T[k + 1]; return Y + lerp(ay, by, clamp((x - ax) / (bx - ax || 1), 0, 1)) + slope * x; };
     if (solid) { this.solids.push({ x0: X + T[0][0], x1, at: (x) => at(x - X), surf: id }); return this; }
     const i0 = Math.ceil((X + T[0][0]) / DX - 1e-6), i1 = Math.floor(x1 / DX + 1e-6), ys = []; for (let i = i0; i <= i1; i++) ys.push(at(i * DX - X)); if (ys.length < 2) throw new Error(model + ' is too short to ride on'); const d = { x0: i0 * DX, ys, surf: id, style: 'model', thick: 0.1, halfWidth: half, lipAngle: this.last.angle }; this.decks.push(d); this.lastDeck = d; return this;
@@ -185,12 +192,13 @@ export class TrackBuilder {
   end(data = {}) { if (this._f) { Object.assign(this._f, { x1: this.x, y1: this.y }, data); this.features.push(this._f); this._f = null; } return this; }
   checkpoint() { this.checkpoints.push({ x: this.x }); return this; }
   // Gears to collect: along the ground (`h` above it) or on a jump arc (see `arc`)
-  gearLine(n, { from = 1, step = 1.8, h = 1.1 } = {}) { this._gq = this._gq || []; this._gq.push({ x: this.x + from, n, step, h }); return this; }
+  // z: side of the street; without it the lines change sides by themselves
+  gearLine(n, { from = 1, step = 1.8, h = 1.1, z = null } = {}) { this._gq = this._gq || []; this._gq.push({ x: this.x + from, n, step, h, z }); return this; }
   // Ballistic arc from the last lip at speed v: the pickups show the ideal line
   gearArc(n, { v = 13, t0 = 0.18, t1 = 0.85, dt, up = 1.0, angle } = {}) { const lips = this.marks.filter((m) => m.type === 'lip'), l = lips[lips.length - 1]; this._ga = this._ga || []; this._ga.push({ l, n, v, t0, t1, dt, up, angle: angle ?? l.angle }); return this; }
   gear(dx, dy) { this.gears.push({ x: this.x + dx, y: this.y + dy }); return this; }
   // Things to ride through (pots, crates, snowmen …) and arrows that push
-  smashable(kind, dx = 0, h = 0, n = 1, step = 0.9) { for (let i = 0; i < n; i++) this.smash.push({ kind, x: this.x + dx + i * step, h }); return this; }
+  smashable(kind, dx = 0, h = 0, n = 1, step = 0.9, z = 0) { for (let i = 0; i < n; i++) this.smash.push({ kind, x: this.x + dx + i * step, h, z }); return this; }
   boost(len = 5, v = 20) { this.boosts.push({ x0: this.x, x1: this.x + len, v }); return this.go(len); }
   // On-screen tip shown when the rider reaches this point (id is looked up by the user interface)
   hint(id, dx = 0) { this.hints.push({ id, x: this.x + dx }); return this; }
@@ -207,7 +215,7 @@ export class TrackBuilder {
     const gs = hs.slice(); for (const q of this.solids) for (let i = Math.ceil((q.x0 - x0) / DX - 1e-6); i <= Math.floor((q.x1 - x0) / DX + 1e-6); i++) if (i >= 0 && i <= n) { const h = q.at(x0 + i * DX); if (h > hs[i]) { hs[i] = h; sf[i] = q.surf; } }
     const t = new Track({ x0, hs, gs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, chases: this.chases, objects: this.objects, line: this._line(), gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
     t.smash = t.smash.map((o, id) => ({ ...o, id, y: t.top(o.x) + o.h }));
-    const g = [...this.gears]; for (const q of this._gq || []) for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step; g.push({ x, y: t.top(x) + q.h }); }
+    const g = [...this.gears]; (this._gq || []).forEach((q, j) => { const z = q.z ?? SIDES[j % SIDES.length]; for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step, l = t.lane(x); g.push({ x, y: t.top(x) + q.h, z: clamp(z, l[0], l[1]) }); } });
     for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }
     t.gears = g.filter((o) => o.x < t.finishX).sort((a, b) => a.x - b.x).map((o, id) => ({ ...o, id })); return t;
   }

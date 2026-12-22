@@ -8,6 +8,7 @@ export class CameraRig {
   // s: { x, y, vx, vy, speed, air (s), height (m above ground), ground (y under rider), flip, slowmo, crash, finish, track }
   update(dt, s, world) {
     const Y = this.style, o = this.o, c = this.cam, asp = c.aspect, portrait = asp < 1, sp = clamp(s.speed / 22, 0, 1.3), h = clamp(s.height / 9, 0, 1), k = this.first ? 1e3 : 1; this.t += dt;
+    if (Y.chase !== false && (this.view === 'behind')) { this._behind(dt, s, k, sp, h, asp); return; }
     // on narrow screens the view needs more distance to show what is coming
     const wide = clamp(1.78 / asp, 0.82, 2.1), fit = lerp(1, wide, 0.55), want = s.crash ? 9 : ((Y.dist ?? 9.2) + 3.1 * sp + 4.6 * h) * fit;
     o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, (s.finish ? 34 : s.crash ? 12 : 15 + 11 * sp - 5 * h), 1.6 * k, dt);
@@ -18,7 +19,18 @@ export class CameraRig {
     const yaw = o.yaw * DEG, pitch = ((Y.pitch ?? 9.5) + (portrait ? 1.5 : 0)) * DEG - slope * 0.10, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d;
     if (world) { const g = Math.max(world.H(px, pz), world.H(px + 1.5, pz - 1.5), world.H(px + 3, pz - 3.5) - 0.2) + 1.15; this.lift = damp(this.lift || 0, Math.max(0, g - py), 6 * k, dt); py = Math.max(py + this.lift, g - 0.3); }
     c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y + (this.lift || 0) * 0.35, 0);
-    this.shake = Math.max(0, this.shake - dt * 2.6 * (0.3 + this.shake)); const a = this.shake * this.shake, rough = s.grounded ? 0.0016 * s.speed / 14 * (s.rough || 1) : 0; if (a + rough > 1e-5) { const f = this.t * 23, m = this.reduce ? 0.25 : 1; c.rotateX((a * 0.030 + rough) * noise1(f, 1) * m); c.rotateY((a * 0.026 + rough) * noise1(f, 2) * m); c.rotateZ((a * 0.035 + rough * 0.6) * noise1(f, 3) * m); }
+    this._finish(dt, s);
+  }
+  // From behind and above, for upright phones: the rider in the lower third, the street ahead above
+  _behind(dt, s, k, sp, h, asp) {
+    const Y = this.style.behind || {}, o = this.o, c = this.cam, slope = clamp(s.vy / Math.max(4, s.vx), -0.9, 0.5), z = s.z || 0; const want = s.crash ? 8.5 : s.finish ? 6.2 : (Y.dist ?? 8.2) + 1.8 * sp + 2.6 * h;
+    o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 72) - 8 * h, 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 21) + 2.5 * h - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
+    o.sl = damp(o.sl ?? slope, slope, 2.2 * k, dt); const ahead = (s.crash || s.finish ? 0.3 : s.menu ? 0.6 : Y.ahead ?? 2.6) + 1.3 * sp, tx = s.x + ahead, ty = s.y + (s.menu ? -0.75 : Y.up ?? 1.35) + ahead * o.sl * 0.8 - Math.max(0, s.height - 1.2) * 0.34;
+    if (this.first) { o.x = tx; o.y = ty; o.z = z - 0.42; } o.x = damp(o.x, tx, 11 * k, dt); if (Math.abs(tx - o.x) > 5) o.x = tx - 5 * Math.sign(tx - o.x); o.y = damp(o.y, ty, (s.air > 0.15 ? 5.5 : 8.5) * k, dt); o.z = damp(o.z ?? 0, z - (s.menu || s.finish ? 0 : 0.42) + (s.vz || 0) * 0.06, 9 * k, dt);
+    const yaw = o.yaw * DEG, pitch = o.pitch * DEG - o.sl * 0.35, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = o.z + Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d; const g = s.floor ? s.floor(px) + 1.6 : -1e9; py = Math.max(py, g); c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y, o.z); this._finish(dt, s);
+  }
+  _finish(dt, s) {
+    const c = this.cam, o = this.o; this.shake = Math.max(0, this.shake - dt * 2.6 * (0.3 + this.shake)); const a = this.shake * this.shake, rough = s.grounded ? 0.0016 * s.speed / 14 * (s.rough || 1) : 0; if (a + rough > 1e-5) { const f = this.t * 23, m = this.reduce ? 0.25 : 1; c.rotateX((a * 0.030 + rough) * noise1(f, 1) * m); c.rotateY((a * 0.026 + rough) * noise1(f, 2) * m); c.rotateZ((a * 0.035 + rough * 0.6) * noise1(f, 3) * m); }
     if (Math.abs(c.fov - o.fov) > 0.01) { c.fov = o.fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); this.first = false;
   }
   snap() { this.first = true; this.lift = 0; }

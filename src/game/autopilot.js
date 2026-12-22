@@ -6,11 +6,11 @@ export class Autopilot {
   // skill 0 = just rides down, 1 = pops lips and does tricks whenever the flight is long enough
   constructor(run, { skill = 0, seed = 1, vmax = 99, style = 'mixed' } = {}) { this.run = run; this.skill = skill; this.r = rng(seed); this.vmax = vmax; this.style = style; this.plan = null; this.out = { left: false, right: false, action: false, brake: false, lean: 0 }; for (const k of TRICK_KEYS) this.out[k] = false; }
   think() {
-    const { run, out } = this, S = run.sim, T = run.track, v = S.speed; for (const k of TRICK_KEYS) out[k] = false; out.lean = 0;
+    const { run, out } = this, S = run.sim, T = run.track, v = S.speed; for (const k of TRICK_KEYS) out[k] = false; out.lean = 0; out.left = out.right = false;
     let vt = this.vmax; for (const f of T.features) if (f.vmax && S.x > f.x0 - 28 && S.x < (f.lipX ?? f.x0)) vt = Math.min(vt, f.vmax); let vn = 0; for (const f of T.features) if (f.vmin && S.x > f.x0 - 60 && S.x < (f.lipX ?? f.x0)) vn = Math.max(vn, f.vmin); void vn;
     out.brake = v > vt + 1; out.action = false;
     if (S.grounded) {
-      this.plan = null;
+      this.plan = null; if (run.hand) { const g = T.gears.find((q) => q.x > S.x + 1 && q.x < S.x + 5 + v && !run.taken.has(q.id)), e = g ? (g.z || 0) - run.z - run.vz * 0.15 : 0; out.right = e > 0.45; out.left = e < -0.45; }
       if (this.skill > 0) { const m = this.nextLip(S.x); if (m && m.x - S.x < v * 0.45 && m.x - S.x > v * 0.045) out.action = true; }
     } else if (this.skill > 0 && S.landPred) {
       const t = S.landPred.t + S.airTime;
