@@ -1,5 +1,5 @@
-"""Rider generator A, part 13: kit graphics. Own block letterforms (drawn here as strokes, no font files), a mountain-goat
-mark, and the paint masks. Masks are functions of garment coordinates, so prints follow the cloth wherever it folds.
+"""Rider generator A, part 13: kit graphics. Own block figures (drawn here as strokes, no font files), the small stepped bolt
+that is the only mark, screens (halftone, speed lines) and the paint masks. Masks are functions of garment coordinates, so prints follow the cloth wherever it folds.
 
 A design returns four coverage layers applied in order: base c0, then c1 (red), c2 (green), c3 (blue).
 """
@@ -9,28 +9,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-# ---- letterforms: strokes on a grid 7 units high; (points, closed). Corners are mitred, ends are cut square -----------------------
+# ---- figures for race numbers: strokes on a grid 7 units high; (points, closed). Corners are mitred, ends are cut square -----------------------
 W_ = 1.62                                                        # stroke weight
 G = {
-    'D': (4.6, [([(.8, .8), (.8, 6.2), (2.9, 6.2), (3.8, 5.3), (3.8, 1.7), (2.9, .8)], True)]),
-    'I': (1.6, [([(.8, 0), (.8, 7)], False)]),
-    'İ': (1.6, [([(.8, 0), (.8, 7)], False), ([(.8, 7.75), (.8, 9.1)], False)]),
-    'K': (4.7, [([(.8, 0), (.8, 7)], False), ([(4.35, 7), (2.05, 3.9), (.8, 3.05)], False), ([(1.95, 3.7), (4.45, 0)], False)]),
-    'N': (4.8, [([(.8, 0), (.8, 7)], False), ([(4.0, 0), (4.0, 7)], False), ([(.8, 6.6), (4.0, .4)], False)]),
-    'Ş': (4.5, [([(4.3, 6.2), (1.7, 6.2), (.8, 5.4), (.8, 4.4), (1.6, 3.6), (2.9, 3.4), (3.7, 2.7), (3.7, 1.6), (2.8, .8), (.2, .8)], False), ([(2.25, .2), (2.25, -.8), (1.5, -1.6)], False)]),
-    'S': (4.5, [([(4.3, 6.2), (1.7, 6.2), (.8, 5.4), (.8, 4.4), (1.6, 3.6), (2.9, 3.4), (3.7, 2.7), (3.7, 1.6), (2.8, .8), (.2, .8)], False)]),
-    'E': (4.0, [([(4.0, .8), (.8, .8), (.8, 6.2), (4.0, 6.2)], False), ([(.8, 3.5), (3.6, 3.5)], False)]),
-    'F': (3.9, [([(3.9, 6.2), (.8, 6.2), (.8, 0)], False), ([(.8, 3.4), (3.4, 3.4)], False)]),
-    'B': (4.6, [([(.8, .8), (.8, 6.2), (2.8, 6.2), (3.6, 5.5), (3.6, 4.3), (2.9, 3.6), (.8, 3.6)], False), ([(2.8, 3.6), (3.8, 2.8), (3.8, 1.6), (2.9, .8), (.8, .8)], False)]),
-    'Z': (4.4, [([(.2, 6.2), (3.9, 6.2), (.5, .8), (4.3, .8)], False)]),
-    'Ğ': (4.6, [([(3.7, 5.2), (3.7, 5.5), (2.9, 6.2), (1.7, 6.2), (.8, 5.3), (.8, 1.7), (1.7, .8), (3.8, .8), (3.8, 3.4), (2.4, 3.4)], False), ([(1.2, 8.7), (1.7, 7.9), (2.7, 7.9), (3.2, 8.7)], False)]),
-    'Ç': (4.4, [([(3.6, 4.9), (3.6, 5.6), (3.0, 6.2), (1.7, 6.2), (.8, 5.3), (.8, 1.7), (1.7, .8), (3.0, .8), (3.6, 1.4), (3.6, 2.1)], False), ([(2.5, .2), (2.5, -.8), (1.75, -1.6)], False)]),
-    'A': (4.9, [([(.55, 0), (2.05, 6.3), (2.85, 6.3), (4.35, 0)], False), ([(1.1, 1.75), (3.8, 1.75)], False)]),
-    'U': (4.6, [([(.8, 7), (.8, 1.7), (1.7, .8), (2.9, .8), (3.8, 1.7), (3.8, 7)], False)]),
-    'R': (4.6, [([(.8, 0), (.8, 6.2), (2.9, 6.2), (3.8, 5.4), (3.8, 3.9), (2.9, 3.1), (.8, 3.1)], False), ([(2.2, 3.0), (4.0, 0)], False)]),
-    'T': (4.4, [([(0, 6.2), (4.4, 6.2)], False), ([(2.2, 6.2), (2.2, 0)], False)]),
-    'L': (3.9, [([(.8, 7), (.8, .8), (3.9, .8)], False)]),
-    'M': (5.8, [([(.8, 0), (.8, 6.4), (2.9, 2.6), (5.0, 6.4), (5.0, 0)], False)]),
     '0': (4.6, [([(.8, 1.7), (.8, 5.3), (1.7, 6.2), (2.9, 6.2), (3.8, 5.3), (3.8, 1.7), (2.9, .8), (1.7, .8)], True)]),
     '1': (2.6, [([(0, 5.6), (1.8, 6.6), (1.8, 0)], False)]),
     '2': (4.5, [([(.3, 6.2), (2.9, 6.2), (3.7, 5.4), (3.7, 4.2), (.9, 1.5), (.9, .8), (4.4, .8)], False)]),
@@ -91,16 +72,19 @@ def text(s, slant=.22, gap=.95, weight=W_, space=2.6):
 
 
 @lru_cache(None)
-def goat():
-    """The Keçi mark: a goat's head seen from the front, drawn from two swept-back horns, ears and a long face."""
-    def horn(m):
-        a = np.linspace(0, 1, 26); cx, cy = .16, .50; ang = np.radians(118 - 215 * a); R = .30 + .17 * a; ox, oy = cx + .16 + R * np.cos(ang), cy + .16 + R * np.sin(ang) * .98; w = .105 * (1 - a) ** .75 + .004
-        C = np.stack([.055 + .60 * a ** .85 - .16 * a ** 3, .52 + .62 * np.sin(np.pi * .72 * a) - .46 * a ** 2.2], 1); T = np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); N = np.stack([-T[:, 1], T[:, 0]], 1); P = np.vstack([C + N * w[:, None], (C - N * w[:, None])[::-1]]); return [(m * x, y) for x, y in P]
-    face = [(-.155, .50), (.155, .50), (.185, .36), (.125, .10), (.075, -.09), (.0, -.13), (-.075, -.09), (-.125, .10), (-.185, .36)]
-    ear = lambda m: [(m * .17, .44), (m * .44, .38), (m * .33, .27), (m * .185, .34)]
-    beard = [(-.05, -.12), (.05, -.12), (.0, -.33)]
-    eye = lambda m: [(m * .055, .27), (m * .135, .33), (m * .115, .24)]
-    return Stamp([horn(1), horn(-1), face, ear(1), ear(-1), beard], (-.7, -.35, .7, 1.2), 300, [eye(1), eye(-1)])
+def bolt():
+    """The only mark: a steep line down a stair. Same polygon on every piece of equipment; height 1 = half of the mark, centre at 0, 0."""
+    return Stamp([[(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.12), (-.66, -.12)]], (-.7, -1, .7, 1), 260)
+
+
+def halftone(u, v, p, k):
+    """Dots on a turned grid of pitch p (same unit as u, v) that grow with k: 0 = nothing, 1 = closed area."""
+    c = p / math.sqrt(2); a, b = (u + v) / math.sqrt(2) / c, (u - v) / math.sqrt(2) / c; d = np.hypot(a - np.round(a), b - np.round(b)); r = np.clip(k, 0, 1) * .74; return np.clip((r - d) / .13 + .5, 0, 1) * (np.asarray(k) > .02)
+
+
+def speed(u, v, p, k, seed=3, cell=9.0):
+    """Speed lines: thin strokes along u, one every p, whose length and weight follow k (0..1); each has its own start."""
+    j = np.floor(v / p); r = np.sin(j * 12.9898 + seed * 78.233) * 43758.5453; r = r - np.floor(r); f = np.abs(v / p - j - .5); w = .5 * np.clip(k * 1.6 - .55 * r, 0, 1); return np.clip((w - f) / .10 + .5, 0, 1) * (w > .03)
 
 
 def cov(d, aa): return np.clip(.5 - d / aa, 0, 1)                 # signed distance (negative inside) → coverage, aa = width of the soft edge

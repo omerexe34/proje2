@@ -11,7 +11,7 @@ from rider_a_sdf import *
 CAST = dict(
     kaan=Rider(),
     defne=Rider(name='defne', seed=21, height=1.70, shoulder=.90, hip=1.06, chest=.90, waist=.84, muscle=.90, bust=.85, glute=1.07, limb=.89, hand=.92, foot=.93, relief=1.5, number='34',
-                top=dict(kind='mountain_jersey', sleeve=.46, ease=.062, hem=.070, collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='shorts', leg=.455, ease=.095, cuff=0, rows=(8, 21)),
+                top=dict(kind='wind_jersey', sleeve=.46, ease=.062, hem=.070, collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='shorts', leg=.455, ease=.095, cuff=0, rows=(8, 21)),
                 helmet='hafif', goggles='hafif', pads=True, braid=.42, arms='base', hair=(62, 38, 26)),
     baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.06, waist=1.05, muscle=1.22, fat=.45, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
                 top=dict(kind='flannel', sleeve=.60, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),
@@ -133,8 +133,16 @@ def body(G, size=1024):
     add(Piece('neck', V=X, T=T, N=vnormals(X, T), seams=seams, cull=False), neck_c, lambda P, W=Wn: fine(W))
     # -- forearms ------------------------------------------------------------------------------------------------------------------------
     L1 = np.linalg.norm(J['foreArmL'] - J['upperArmL']); L2 = np.linalg.norm(J['handL'] - J['foreArmL']); s0 = tp.cuff_s - (.045 if r.arms == 'base' else .050) * s; s1 = float((J['upperArmL'] - b.arm.C[0]) @ b.arm.T[0]) + L1 + L2 - .013 * s; sE = .10 * L1 + L1
-    ss = np.unique(np.concatenate([np.linspace(s0, sE - .05, 5), np.linspace(sE - .035, sE + .035, 5), np.linspace(sE + .055, s1, 7)])) if s0 < sE - .06 else np.linspace(s0, s1, 13); base_ = r.arms == 'base'; arm = lambda P: b.arms(np.array(P, F32))
-    def arm_f(P):
+    kh = s * r.hand / 1.04; Rh, oh = G.hand_frame(J, F, 'L', kh); Rh = np.linalg.inv(Rh).T; sc = s1 + .013 * s - .050 * kh       # frame of the hand; edge of the cuff of the glove
+    ss = np.unique(np.concatenate([np.linspace(s0, sE - .05, 5), np.linspace(sE - .035, sE + .035, 5), np.linspace(sE + .055, sc - .030, 4), [sc - .014, sc + .002, sc + .019 * kh]])) if s0 < sE - .06 else np.linspace(s0, s1, 13); base_ = r.arms == 'base'; arm = lambda P: b.arms(np.array(P, F32))
+    from rider_a_glove import cuff_fit; cf = cuff_fit(G, J, F, b, kh)
+    def wrist(P, d):
+        """The wrist narrows to the oval of the cuff, so that it goes into the glove and not through it."""
+        X_ = (np.asarray(P, float) - oh) @ Rh; x = X_[:, 0]; up = np.maximum(-.050 - x, 0) * .34; gap = .0016 + .0060 * step(-.046, -.030, x); u = [-.050, -.040, -.030, -.012]
+        ay, az = np.interp(x, u, [.0326, .0303, .0264, .0262]) + up - gap, np.interp(x, u, [.0244, .0226, .0208, .0203]) + up - gap; ay = ay * (1 + (np.where(X_[:, 1] < 0, *cf) - 1) * step(-.030, -.046, x)); e = np.hypot(X_[:, 1] / ay, X_[:, 2] / az).clip(1e-3); q = (np.hypot(X_[:, 1], X_[:, 2]) * (1 - 1 / e)) * kh
+        w = .004; h = np.clip(.5 + .5 * (q - d) / w, 0, 1); o = np.where(x > -.16, d * (1 - h) + q * h + w * h * (1 - h), d); return o
+    def arm_f(P): return wrist(P, arm_0(P))
+    def arm_0(P):
         d = arm(P); _, a, q, w = b.arm.local(np.array(P, F32)); t = a - sE; an = np.arctan2(w, q)
         d = d + .0075 * step(tp.cuff_s + .016, tp.cuff_s - .012, a)                                          # stays clear of the hem of the sleeve
         if base_: g = np.exp(-(t / .045) ** 2); return d - .0032 - (.0030 * g + .0010) * (1 - np.abs(np.sin(t * 175 + 1.1 * np.sin(an * 2 + 1) + noise(P, 40, 8)))) ** 2 - .0014 * noise(P, 70, 6)
@@ -144,7 +152,7 @@ def body(G, size=1024):
         _, a, q, w = b.arm.local(np.array(P, F32)); t = (a - sE) / s; an = np.arctan2(w, q)
         if not base_:
             c = skin_colour(r, P, .8 * np.exp(-(t / .03) ** 2) * step(-.2, -.8, np.cos(an))); h = .00018 * noise(P, 800, 2); ro = np.full(len(P), .58); e = (s1 - a) / s
-            if r.name == 'deniz': k = band(e, .020, .052); c = c * (1 - k[:, None]) + srgb(26, 28, 32) * k[:, None]; h = h + .0016 * k + .0003 * k * np.sin(a * 6283 / 3); ro = np.where(k > .5, .95, ro); q_ = band(e, .031, .041); c = c * (1 - q_[:, None]) + srgb(214, 62, 44) * q_[:, None]
+            if r.name == 'deniz': k = band(e, .043, .071); c = c * (1 - k[:, None]) + srgb(26, 28, 32) * k[:, None]; h = h + .0016 * k + .0003 * k * np.sin(a * 6283 / 3); ro = np.where(k > .5, .95, ro); q_ = band(e, .053, .062); c = c * (1 - q_[:, None]) + srgb(214, 62, 44) * q_[:, None]
             else:                                                                               # a plain two-band tattoo round the forearm
                 k = np.maximum(band(e, .118, .134), np.maximum(band(e, .108, .1105), band(e, .1415, .144))) * .72; c = c * (1 - k[:, None]) + srgb(38, 48, 58) * k[:, None]
             return c, h, ro
@@ -234,7 +242,7 @@ def braid_part(r, J, b, add, Piece, ALL, nb):
 # ---- knee guards -----------------------------------------------------------------------------------------------------------------------------------
 def pads(G, size=1024):
     """Elastic sleeve with a hard cup and a shin plate, as a mesh and material of its own (PAINT_Pads)."""
-    from rider_a_skin import BI, BONES as B0, leg_w; from rider_a_gear import Gear, Piece; from rider_a_art import Layers, cov, goat, band as bd; from rider_a_native import poly; from rider_a_mesh import top4
+    from rider_a_skin import BI, BONES as B0, leg_w; from rider_a_gear import Gear, Piece; from rider_a_art import Layers, cov, bolt, band as bd; from rider_a_kit import shape; from rider_a_native import poly; from rider_a_mesh import top4
     J, E, F, b = G.base(); s = b.s; tr = G.get('cut')[0]; kn, hp, an = J['shinL'], J['thighL'], J['footL']; f_ = b.leg_front; t_ = nrm(kn - hp); up = nrm(nrm(hp - kn) - nrm(an - kn)); up = nrm(up - f_ * (up @ f_)); si = np.cross(f_, up); sk = np.linalg.norm(kn - hp) - .02 * np.linalg.norm(kn - hp); leg = lambda P: b.leg(np.array(P, F32)); ys = lambda P: ((P - kn) @ si / s, (P - kn) @ up / s, (P - kn) @ f_)
     soft = lambda P: b.kneepad(np.array(P, F32), .9)
     def sleeve(P): d = smin(leg(P) - .0028, soft(P), .02); a = b.leg.local(np.array(P, F32))[1] - sk; back = step(.03, -.02, ys(P)[2]); return d - .0012 * back * np.exp(-(a / .05) ** 2) * np.sin(a * 420)
@@ -245,7 +253,7 @@ def pads(G, size=1024):
         return np.maximum(smax(d0 - r_, p, .004), -(q + .004))
     cup = lambda P, fine=True: np.minimum(plate_(P, KNEE, .0085, fine), plate_(P, SHIN, .0068, fine)); bx = (kn - .10, kn + .10); bx = (kn + V(-.11, -.08, -.19), kn + V(.11, .08, .11))
     A = Gear([Piece('sleeve', sleeve, bx, .004, V=X, T=T, N=vnormals(X, T), seams=sm, reach=.004, cull=False), Piece('cup', cup, bx, .0030, 700, low=lambda P: cup(P, False), reach=.003, keep=2, cull=True, dens=1.2, smart=66)], size, log=G.log, name='pads', aod=.03)
-    P = A.P; n = len(P); L = Layers(n); aa = A.at.px * 2; u, v, q = ys(P); on, sl = A.on('cup'), A.on('sleeve'); a = b.leg.local(P.astype(F32))[1] - sk; L.put(1, sl * 1.0); pk = poly(u.astype(F32), v.astype(F32), KNEE.astype(F32)); g = goat(); H = .034; L.put(1, on * cov(.0085 - np.abs(pk), aa / s) * (pk > -.012) * 0); L.put(2, on * cov(g.sdf(-u / H, (v - .004) / H) * H, aa)); L.put(2, on * bd(np.abs(u), .0195, .0225, aa) * (np.abs(v + .10) < .06) * (v < -.052)); L.put(3, sl * np.maximum(bd(a / s, -.114, -.108, aa), bd(a / s, .141, .147, aa)))
+    P = A.P; n = len(P); L = Layers(n); aa = A.at.px * 2; u, v, q = ys(P); on, sl = A.on('cup'), A.on('sleeve'); a = b.leg.local(P.astype(F32))[1] - sk; L.put(1, sl * 1.0); pk = poly(u.astype(F32), v.astype(F32), KNEE.astype(F32)); au = np.abs(u); L.put(1, on * cov(shape(au, v, (0, -.034), (.050, .036), (.050, .012), (.026, -.040), (0, -.040)) * s, aa)); L.put(2, on * cov(shape(au, v, (0, -.016), (.044, .050), (.034, .060), (0, .006)) * s, aa)); L.put(3, on * cov(shape(au, v, (0, .018), (.026, .058), (.023, .062), (0, .027)) * s, aa)); L.put(2, on * bd(np.abs(u), .0195, .0225, aa) * (np.abs(v + .10) < .06) * (v < -.052)); L.put(3, sl * np.maximum(bd(a / s, -.114, -.108, aa), bd(a / s, .141, .147, aa)))
     h = sl * (.0005 * np.sin(np.arctan2(u, q + .05) * 150) * np.maximum(step(-.092, -.096, a / s), step(.122, .126, a / s)) + .00012 * np.sin((P[:, 2] + P[:, 1]) * 6283 / 2.8) * np.sin((P[:, 2] - P[:, 1]) * 6283 / 2.8)); q_, vi = A.prim('PAINT_Pads'); vp = A.vp[vi]; W = np.zeros((len(q_['V']), len(B0))); W[:, BI['hips']] = 1; W = leg_w(q_['V'], J, W, b, b.leg.local(q_['V'].astype(F32))[1] + .02 * np.linalg.norm(kn - hp)); W[vp == 1] = np.eye(len(B0))[BI['shinL']]; o = {k: [] for k in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')}; off = 0
     for sg in (1, -1): jn, wn = top4(W if sg > 0 else mirror_w(W, B0)); [o[k].append(x) for k, x in (('V', q_['V'] * [1, sg, 1]), ('N', q_['N'] * [1, sg, 1]), ('T', (q_['T'] if sg > 0 else q_['T'][:, ::-1]) + off), ('UV', q_['UV']), ('COL', q_['COL']), ('J', jn), ('W', wn))]; off += len(W)
     q = {k: np.concatenate(x) for k, x in o.items()}; q['mat'] = 'PAINT_Pads'; G.put('part_pads', dict(name='PAINT_Pads', node='Pads', prims=[q], img=A.images(L, h, np.where(on, .42, .9)))); G.log('pads done', len(q['T']), 'triangles')

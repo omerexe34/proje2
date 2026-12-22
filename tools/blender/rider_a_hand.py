@@ -65,6 +65,8 @@ class Hand:
     # ---- template ----------------------------------------------------------------------------------------------------------
     ROWS = (-.064, -.050, -.036, -.022, -.008, .006, .020, .034, .048, .062, .077, .091)
     TH = 5                                                       # first row of the thumb hole
+    TIP = ((.0088, .86), (.0040, .6))                            # rings of a finger tip: distance from its end, relative radius
+    def tip(self, d): return next((r for q, r in self.TIP[::-1] if d < q + 1e-6), 1)
 
     def template(self):
         m = Quads(); X = self.ROWS; R = len(X); ring = []; angs = np.radians(-45 + 30 * np.arange(12)); web = []
@@ -88,9 +90,9 @@ class Hand:
         for f in range(4):
             c = 3 * f; root = [last[c + q] for q in range(4)] + list(mids[f + 1]) + [last[27 - c - 3 + q] for q in range(4)] + (list(mids[f][::-1]) if f else list(mids[0]))
             p, D, lat = self.chain(f, self.OPEN[f]); Rr = self.FING[f][2]; seg = np.linalg.norm(np.diff(p, axis=0), axis=1); s0 = xw[f] - self.FING[f][0][0]; tot = seg.sum(); s0 = .5 * (xw[f] + xw[f + 1]) - self.FING[f][0][0]
-            stops = np.concatenate([np.linspace(s0, seg[0], 4)[1:-1], [seg[0] - .0055, seg[0], seg[0] + .0055], [seg[0] + seg[1] * .55], [seg[0] + seg[1] - .0045, seg[0] + seg[1], seg[0] + seg[1] + .0045], [tot - .0088], [tot - .0040]]); prev = root
+            stops = np.concatenate([np.linspace(s0, seg[0], 4)[1:-1], [seg[0] - .0055, seg[0], seg[0] + .0055], [seg[0] + seg[1] * .55], [seg[0] + seg[1] - .0045, seg[0] + seg[1], seg[0] + seg[1] + .0045], [tot - q for q, _ in self.TIP]]); prev = root
             for k, s in enumerate(stops):
-                i = min(int(np.searchsorted(np.cumsum(seg), s, side='right')), 2); q = s - (np.cumsum(seg)[i - 1] if i else 0); c_ = p[i] + D[i] * q; up = np.cross(D[i], lat); r = np.interp(s, [0, seg[0], seg[0] + seg[1], tot], Rr) * (1 if s < tot - .009 else .86 if s < tot - .006 else .6)
+                i = min(int(np.searchsorted(np.cumsum(seg), s, side='right')), 2); q = s - (np.cumsum(seg)[i - 1] if i else 0); c_ = p[i] + D[i] * q; up = np.cross(D[i], lat); r = np.interp(s, [0, seg[0], seg[0] + seg[1], tot], Rr) * self.tip(tot - s)
                 cur = [m.add(c_ + (np.cos(a) * up + np.sin(a) * lat) * r, kind=1, dig=f, s=s, a=j) for j, a in enumerate(angs)]
                 for j in range(12): m.quad(prev[j], cur[j], cur[(j + 1) % 12], prev[(j + 1) % 12], 'f%d' % f)
                 prev = cur
@@ -101,9 +103,9 @@ class Hand:
         # thumb: the hole's boundary, walked so that the tube's normals point outwards
         a, b = self.TH, self.TH + 3; hole = [ring[i][0] for i in range(a, b)] + [ring[b][0], ring[b][29], ring[b][28]] + [ring[i][27] for i in range(b, a, -1)] + [ring[a][27], ring[a][28], ring[a][29]]
         J = self.THUMB_OPEN; T = np.array(J); seg = np.linalg.norm(np.diff(T, axis=0), axis=1); tot = seg.sum(); Lp = np.array([m.v[i] for i in hole]); prev = hole
-        stops = [.030, .040, seg[0] - .001, seg[0] + .006, seg[0] + seg[1] * .55, seg[0] + seg[1] - .005, seg[0] + seg[1], seg[0] + seg[1] + .005, tot - .0095, tot - .0042]; u0 = None
+        stops = [.030, .040, seg[0] - .001, seg[0] + .006, seg[0] + seg[1] * .55, seg[0] + seg[1] - .005, seg[0] + seg[1], seg[0] + seg[1] + .005, *(tot - q * 1.07 for q, _ in self.TIP)]; u0 = None
         for k, s in enumerate(stops):
-            i = min(int(np.searchsorted(np.cumsum(seg), s, side='right')), 2); q = s - (np.cumsum(seg)[i - 1] if i else 0); d = nrm(T[i + 1] - T[i]); c_ = T[i] + d * q; r = np.interp(s, [0, seg[0], seg[0] + seg[1], tot], self.THUMB_R) * (1 if s < tot - .01 else .88 if s < tot - .006 else .6)
+            i = min(int(np.searchsorted(np.cumsum(seg), s, side='right')), 2); q = s - (np.cumsum(seg)[i - 1] if i else 0); d = nrm(T[i + 1] - T[i]); c_ = T[i] + d * q; r = np.interp(s, [0, seg[0], seg[0] + seg[1], tot], self.THUMB_R) * self.tip((tot - s) / 1.07)
             u = nrm(V(0, 0, 1) - d * d[2]); w = np.cross(d, u)
             if u0 is None: dl = Lp - Lp.mean(0); an = np.unwrap(np.arctan2(dl @ w, dl @ u)); even = an.mean() + np.sign(an[-1] - an[0]) * (np.arange(12) - 5.5) * math.pi / 6; u0 = 1
             cur = [m.add(c_ + (np.cos(x) * u + np.sin(x) * w) * r, kind=1, dig=4, s=s, a=j) for j, x in enumerate(even)]
@@ -116,7 +118,7 @@ class Hand:
         self.m = M = QMesh(np.array(m.v), np.array(m.q), m.tag, np.array(m.part)); self.cuffloop = np.array(ring[0]); self.ring = ring
         # orientation check on the tubes
         N0 = np.cross(M.V[M.Q[:, 2]] - M.V[M.Q[:, 0]], M.V[M.Q[:, 3]] - M.V[M.Q[:, 1]]); C = M.V[M.Q].mean(1); g_ = grad(lambda P: self.solid(P, self.OPEN, J), C, 1e-3); self.badq = int((np.einsum('ij,ij->i', N0, g_) < 0).sum())
-        f = lambda P: self.solid(P, self.OPEN, J); relax(M, f, 50, None, [(self.cuffloop, True)], [(self.cuffloop, V(-.064, 0, 0), V(1, 0, 0))], w=.6, project=2, h=6e-4)
+        f = lambda P: self.solid(P, self.OPEN, J); relax(M, f, 50, None, [(self.cuffloop, True)], [(self.cuffloop, V(X[0], 0, 0), V(1, 0, 0))], w=.6, project=2, h=6e-4)
         return M
 
     # ---- finger rig ------------------------------------------------------------------------------------------------------------

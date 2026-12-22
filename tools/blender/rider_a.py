@@ -5,16 +5,17 @@
     $PY tools/blender/rider_a.py kaan                    # everything, about 5 minutes on two threads
     $PY tools/blender/rider_a.py defne body export       # only some stages, the rest comes from the cache
 
-Stages of Kaan: cut trousers top bake_top bake_trousers gloves shoes helmet goggles neck export.
-Stages of the others (rider_a_cast.py: who they are, face, hair, base layers, pads; rider_a_kit2.py: their clothes' prints):
-cut trousers top bake_top bake_trousers gloves shoes headgear body [pads] export. `headgear` copies helmet and goggles from assets/models/gear_head.glb.
+Stages of Kaan: cut trousers top bake_top bake_trousers gloves shoes neck export.
+Stages of the others (rider_a_cast.py: who they are, hair, base layers, pads; rider_a_kit2.py: their clothes' prints):
+cut trousers top bake_top bake_trousers gloves shoes headgear body [pads] export. The files hold no helmet, goggles or face: the game takes them from
+assets/models/gear_head.glb (src/render/headgear.js). `headgear` only fetches the helmet that shades beard, braid and collar while they are baked.
 Cache: $RIDER_A_CACHE, else <tmp>/rider_a_cache. Everything is seeded; the same code gives the same file.
 
 How it works: skeleton and build (rider_a_spec) → body as a signed distance field (rider_a_body) → garment patterns as quad
 scaffolds wrapped round it (rider_a_garment) → cloth simulation in a middle riding stance (rider_a_cloth, rider_a_dress)
 → back to the rest pose with the inverse skinning (rider_a_skin) → least-squares low-poly, UVs and analytic baking (rider_a_bake)
-with printed and sewn detail (rider_a_kit, rider_a_art). Helmet, goggles, shoes and hands are distance fields too
-(rider_a_helmet, rider_a_shoe, rider_a_hand). rider_a_glb writes the file. Another character = another `Rider` in rider_a_spec.
+with printed and sewn detail (rider_a_kit, rider_a_art). Shoes and hands are distance fields too (rider_a_shoe, rider_a_hand);
+rider_a_glove lays the moulded guards over the hand. rider_a_glb writes the file. Another character = another `Rider` in rider_a_spec.
 """
 import os, sys, time, pickle, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.environ.setdefault('OMP_NUM_THREADS', '2')
@@ -176,28 +177,8 @@ def hand_frame(J, F, S, k):
     f = F['hand' + S]; return np.stack([f[:, 0], -f[:, 2] if S == 'L' else f[:, 2], f[:, 1]], 1) * k, J['hand' + S]
 
 
-def gloves(size=1024):
-    from rider_a_hand import Hand; from rider_a_cloth import fit; import rider_a_kit as K, rider_a_native as NV
-    J, E, F, b = base(); k = b.s * R_.hand / 1.04; H = Hand(); m = H.template(); n = len(m.V); log('gloves', len(m.Q), 'quads, flipped', H.badq); Q = m.Q; f = Fine(Q, n, 2); poses = dict(fist=(H.FIST, H.THUMB_FIST, True), open=(H.RELAX, H.THUMB_OPEN, False)); low, hi = {}, {}
-    dig = m.key('dig').astype(int); df = np.rint(f.B @ np.eye(6)[dig]).argmax(1)
-    for nm, (a, t, g) in poses.items():
-        X = f.C @ H.pose(a, t, g); fn = lambda P: H.solid(P, a, t, grip=g)
-        for _ in range(2): d = ev(fn, X); gr = grad(fn, X, 4e-4); X = X - gr * np.clip(d / np.maximum((gr * gr).sum(1), .3), -.0012, .0012)[:, None]
-        X = X + .0; hi[nm] = (X, quad_normals(X, f.Q)); low[nm] = fit(f, m, X, .05, .4)
-    log('gloves posed'); T, qi, ci = m.tris(low['fist']); N1, N2 = (vnormals(low[k_], T) for k_ in ('fist', 'open')); uvq = BK.unwrap(m.V, Q, np.array(H.seams()), size, margin=5); log('gloves', len(np.unique(BK.islands(Q, uvq))), 'charts'); uvc = uvq[qi[:, None], ci]; at = BK.Atlas(size, low['fist'], T, N1, uvc)
-    q = qi[at.t]; cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); st = np.einsum('nk,nkj->nj', at.b, cs[ci[at.t]]); P0 = f.sample(f.C @ m.V, q, st[:, 0], st[:, 1]); part = m.part[q]; D = np.full(len(q), 5); D[part == 'th'] = 4
-    for i in range(4): D[part == 'f%d' % i] = i
-    sv = np.nan_to_num(m.key('s')); sf = np.zeros(len(q))
-    for i in range(4): p_, d_, _ = H.chain(i, H.OPEN[i]); L_ = H.FING[i][1]; o = D == i; X_ = P0[o]; c = [(X_ - p_[j]) @ d_[j] for j in range(3)]; sf[o] = np.where((X_ - p_[1]) @ nrm(d_[0] + d_[1]) < 0, c[0], np.where((X_ - p_[2]) @ nrm(d_[1] + d_[2]) < 0, L_[0] + c[1], L_[0] + L_[1] + c[2]))
-    isl = at.isl; Nz = f.sample(quad_normals(f.C @ m.V, f.Q), q, st[:, 0], st[:, 1])[:, 2]; bk = np.array([Nz[isl == i].mean() > 0 for i in range(isl.max() + 1)])[isl]
-    L, h, rough = K.race_gloves(H, at, P0, part, P0, D, sf, bk.astype(float)); Xf, Nf = hi['fist']; nh = at.bump(BK.unit(f.sample(Nf, q, st[:, 0], st[:, 1])), h); bvh = NV.BVH(Xf, tri(f.Q)); ao = smooth_f(f, bvh.ao(Xf, Nf, 48, .035, .0012), 2); aot = f.sample(ao, q, st[:, 0], st[:, 1]); log('gloves baked', round(float(ao.mean()), 2))
-    img = dict(mask=at.texture(L.mask()), normal=at.normal_texture(nh), orm=at.texture(np.stack([aot * np.clip(1 + np.minimum(h, 0) / .0012, .5, 1), rough, 0 * aot], 1), size // 2)); vi, uv, Ti = BK.split(low['fist'], T, uvc); acc = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W', 'oR', 'oRn', 'oL', 'oLn')}; off = 0
-    for S in 'RL':
-        R, o = hand_frame(J, F, S, k); Rn = R / k; toW = lambda X: X @ R.T + o; V1, V2 = toW(low['fist'])[vi], toW(low['open'])[vi]; n1, n2 = N1[vi] @ Rn.T, N2[vi] @ Rn.T; x = m.V[vi, 0]; fa = step(-.004, -.034, x); J_ = np.zeros((len(vi), 4), int); W_ = np.zeros((len(vi), 4)); J_[:, 0], J_[:, 1] = BI['hand' + S], BI['foreArm' + S]; W_[:, 0], W_[:, 1] = 1 - fa, fa
-        c = .42 + .58 * np.clip(ao[:n][vi], 0, 1) ** 1.1; acc['V'].append(V1); acc['N'].append(n1); acc['T'].append((Ti if np.linalg.det(Rn) > 0 else Ti[:, ::-1]) + off); acc['UV'].append(uv); acc['COL'].append(np.stack([c, c, c, 0 * c], 1)); acc['J'].append(J_); acc['W'].append(W_); z0 = np.zeros_like(V1)
-        for t in 'RL': acc['o' + t].append(V2 - V1 if t == S else z0); acc['o' + t + 'n'].append(n2 - n1 if t == S else z0)
-        off += len(vi)
-    a = {k_: np.concatenate(v) for k_, v in acc.items()}; put('part_gloves', dict(name='PAINT_Gloves', targets=('openR', 'openL'), prims=[dict(mat='PAINT_Gloves', M=dict(openR=(a['oR'], a['oRn']), openL=(a['oL'], a['oLn'])), **{k_: a[k_] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')})], img=img)); log('gloves done', len(a['T']), 'triangles')
+def gloves():
+    import rider_a_glove as GL; GL.build(sys.modules[__name__])
 
 
 # ---- hard gear --------------------------------------------------------------------------------------------------------------
@@ -209,24 +190,6 @@ def rigid(q, w):
 
 
 def head_place(J, F): c = empties(R_, J, F)['headCenter'][1]; return lambda q: {**q, 'V': q['V'] + c}
-
-
-def helmet(size=1024):
-    from rider_a_helmet import FullFace; from rider_a_gear import Gear, Piece; import rider_a_kit as K
-    J, E, F, b = base(); H = FullFace(); skull = mesh(lambda P: np.minimum(ellipsoid(P, (-.010, 0, -.010), (.096, .074, .112)), capsule(P, (-.012, 0, -.06), (-.05, 0, -.22), .052)), V(-.13, -.10, -.24), V(.12, .10, .13), .008)
-    pk = H.peak_mesh(); Np = vnormals(*pk); f = pk[0][pk[1]]; up = unit(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]))[:, 2] > .3; skin, wells, trim, inner = H.shell_mesh(); G = Gear([Piece('shell', H.skin, H.BOX, .0030, **skin, N=vnormals(skin['V'], skin['T']), reach=.0036, dirs=[(0, 0, 1), (0, 1, 0), (0, -1, 0), (1, 0, -.25), (-1, 0, .1)], small=.012, cull=False), Piece('wells', **wells, tone=.22, dens=.32, cull=False), Piece('trim', **trim, tone=.55, dens=.32, cull=False), Piece('liner', **inner, tone=.10, dens=.25, cull=False), Piece('peak', H.peak, H.PBOX, .0022, V=pk[0], T=pk[1][up], N=Np, reach=.0012, dirs=[(0, 0, 1)], small=.06, cull=False), Piece('under', V=pk[0], T=pk[1][~up], N=Np, dens=.40, dirs=[(0, 0, -1)], small=.06, cull=False), Piece('screw', H.screws, H.SBOX, .0012, 150, keep=2, reach=.0008, dens=.7, tone=.5, dirs=[(0, 1, 0), (0, -1, 0)], small=.1)], size, [skull], log=log, name='helmet', aod=.045)
-    L, h, rough, metal = K.race_fullface(H, G, R_.number); q, _ = G.prim('PAINT_Helmet'); q = rigid(head_place(J, F)(q), {'head': 1}); put('part_helmet', dict(name='PAINT_Helmet', node='Helmet', prims=[q], img=G.images(L, h, rough, metal), nq=92)); log('helmet done', len(q['T']), 'triangles')
-
-
-def goggles(size=1024):
-    from rider_a_helmet import FullFace, Goggles, strap, lens; from rider_a_gear import Gear, Piece; import rider_a_kit as K
-    J, E, F, b = base(); H = FullFace(); g = Goggles(); S, ang = strap(H, g, n=40, rows=5); r_, n_ = S.shape[:2]; out = np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1); W_ = np.concatenate([[S[0] - out * .0020 + [0, 0, .0012]], S, [S[-1] - out * .0020 - [0, 0, .0012]]]); r_ += 2
-    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S[r_ // 2 - 1], axis=0), axis=1))]); vv = np.concatenate([[-1.02], np.linspace(-1, 1, r_ - 2), [1.02]]); C = np.stack(np.broadcast_arrays(d[None], vv[:, None]), -1).reshape(-1, 2); I = np.arange(r_ * n_).reshape(r_, n_); Vs = W_.reshape(-1, 3)
-    T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3)]); seam_ = [(I[i, n_ // 2], I[i + 1, n_ // 2]) for i in range(r_ - 1)]
-    fr, bu, fo = g.meshes(); G = Gear([Piece('frame', **fr, dens=1.35, cull=False), Piece('buckle', **bu, cull=False), Piece('strap', V=Vs, T=T, N=vnormals(Vs, T), coord=C, seams=seam_), Piece('foam', **fo, tone=.12, dens=.4, cull=False)], size, [mesh(H.shell, *H.BOX, .0045), mesh(H.liner, *H.BOX, .006), lens(g)[:2]], log=log, name='goggles', aod=.03)
-    L, h, rough = K.race_goggles(g, G, d[-1]); q, _ = G.prim('PAINT_Goggles'); at = head_place(J, F); q = rigid(at(q), {'head': 1}); X, T, N, az = lens(g, 40, (0, .45, .80, .95, 1.0)); t = step(-.034, .052, az[:, 1])[:, None]
-    lo, mi, hi = V(1.0, .42, .10), V(.55, .12, .42), V(.05, .22, .70); c = np.where(t < .5, lo + (mi - lo) * t * 2, mi + (hi - mi) * (t * 2 - 1)); e = np.array([0, .45, .80, .95, 1.0]); c = c * .62; lq = rigid(at(dict(V=X, N=N, T=T, UV=None, COL=np.column_stack([c, 0 * t]), mat='M_Lens', opt=dict(rough=.07, metal=.95))), {'head': 1})
-    put('part_goggles', dict(name='PAINT_Goggles', node='Goggles', prims=[q], img=G.images(L, h, rough))); put('part_lens', dict(name='M_Lens', node='Lens', prims=[lq])); log('goggles done', len(q['T']) + len(T), 'triangles')
 
 
 def shoe_place(J, S, k):
@@ -300,7 +263,7 @@ def collar(p, q, J, F):
 
 def export(path=OUT):
     from rider_a_glb import GLB; from rider_a_cast import extra_bones
-    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_helmet', 'part_goggles', 'part_lens', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_helmet', 'part_goggles', 'part_lens', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
+    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
     for p in parts:
         pr = []
         for q in p['prims']:
@@ -325,7 +288,7 @@ def pads():
     import rider_a_cast as C; C.pads(sys.modules[__name__])
 
 
-STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', *(('helmet', 'goggles', 'neck') if WHO == 'kaan' else ('headgear', 'body', *(['pads'] if R_.pads else []))), 'export']
+STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', *(('neck',) if WHO == 'kaan' else ('headgear', 'body', *(['pads'] if R_.pads else []))), 'export']
 if __name__ == '__main__':
     import warnings; warnings.filterwarnings('ignore')
     for s in [a for a in sys.argv[1:] if a not in CAST] or STAGES: log('==', s); globals()[s]()

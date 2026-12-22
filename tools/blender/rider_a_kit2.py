@@ -23,25 +23,14 @@ def folds_top(c, h, amp=1.0, seed=0):
     h = h + body * amp * (.0022 * lo * wrinkle(z + .3 * np.abs(y), y, .032 * s, seed + 1) + .0017 * step(.05, .13, ay) * step(.45, .36, z / s) * step(.14, .24, z / s) * wrinkle(z * .8 + np.abs(y) * .9, y, .028 * s, seed + 2)); return h + slv * amp * .0018 * wrinkle(sa + .6 * av, av, .027 * s, seed + 3)
 
 
-def ridge(u, seed, n=(3, 7, 17), a=(1, .45, .18)):
-    """Jagged mountain line -1..1, periodic in u (radians)."""
-    g = np.random.default_rng(seed); o = 0
-    for k, w in zip(n, a): p = u * k / TAU + g.random(); q = np.abs((p % 1) * 2 - 1); o = o + w * (q * 2 - 1)
-    return o / sum(a)
-
-
-def mountain_jersey(c):
-    """Defne: ridges in the lower half all the way round, a sun with the number between the shoulder blades."""
-    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); u = np.arctan2(y, -x + .01 * s)
-    sun = np.hypot(y, z - .268 * s) - .098 * s; L.put(3, back * cov(sun, aa)); L.put(2, back * band(sun, .006, .0085, aa))
-    for k, (c_, z0, am, sd) in enumerate(((2, .222, .055, 11), (0, .205, .055, 11), (1, .150, .050, 23))):
-        r = z / s - (z0 + am * ridge(u, sd)); L.put(c_, body * cov(r * s, aa))
-        if k == 2: L.put(2, body * band(r, -.0125, -.0100, aa / s)); L.put(3, body * band(r, -.040, -.0375, aa / s) * .0)
-    r3 = z / s - (.070 + .040 * ridge(u, 37)); L.put(0, body * cov(r3 * s, aa) * .55)
-    w = text(c.number, slant=.12); H = .098 * s; d = w.sdf(-y / H + w.width / 2, (z - .222 * s) / H) * H; L.put(1, back * cov(d - .0065, aa)); L.put(2, back * cov(d, aa))
-    w = text('DEFNE'); H = .026 * s; L.put(1, back * cov(w.sdf(-y / H + w.width / 2, (z - .408 * s) / H) * H, aa)); w = text('DİK İNİŞ'); H = .036 * s; L.put(1, front * cov(w.sdf(y / H + w.width / 2, (z - .330 * s) / H) * H, aa))
-    h, e = sew_top(c, h); L.put(1, slv * cov(e - .034, aa)); L.put(3, slv * band(e, .039, .047, aa)); L.put(1, col * 1.0); L.put(2, slv * band(e, .051, .0535, aa)); ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1)
-    h = folds_top(c, h, .9, 40); dm, _ = dimples(c.u, c.v, .0056, .0012, .0004); h += dm * (body | slv) * L.w[:, 0] * .9 + .00005 * np.sin(TAU * (c.u + c.v) / .0027) * np.sin(TAU * (c.u - c.v) / .0027); return L, h, .84 - .24 * ink
+def wind_jersey(c):
+    """Defne: light and fast. Wings start low on the chest and climb to the spine, the dark lower back carries the number, streaks of wind on the shoulders."""
+    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz, vv = around(c), z / s, av / s
+    L.put(1, back * speed(t, zz + .16 * t, .0125, np.clip((zz - .285 + .30 * t) / .15, 0, 1))); L.put(1, body * cov(shape(t, zz, (.50, .255), (.50, .185), (.300, .176), (.150, .222), (-.02, .318), (-.02, .345), (.150, .262), (.300, .226)), au)); L.put(3, body * cov(shape(t, zz, (.50, .164), (.50, .134), (.300, .126), (.150, .168), (.030, .238), (.150, .186), (.300, .152)), au))
+    lo = zz - np.interp(t, [0, .060, .135, .260, .47], [.168, .146, .118, .034, -.004]); L.put(1, body * cov(lo, au)); L.put(2, body * band(lo, .0075, .0075 + .013 * step(.0, .16, t) * step(.47, .20, t) + .001, au)); K = shape(t, zz, (.50, .044), (.50, .034), (.300, -.012), (.200, .020), (.128, .088), (.210, .036), (.300, .004)); L.put(3, body * cov(K, au)); dark = np.clip(body * L.w[:, 1], 0, 1)
+    number(L, back, c.number, y, z - .004 * s, .098 * s, 1.30, aa, weight=1.62, gap=1.25); g = bolt(); H = .0125 * s; L.put(2, back * cov(g.sdf(-y / H, (z - .452 * s) / H) * H, aa)); H = .015 * s; L.put(1, front * cov(g.sdf((y - .070 * s) / H, (z - .392 * s) / H) * H, aa))
+    h, e = sew_top(c, h=np.zeros(c.n)); u_ = np.abs(vv - .010); q = e / s - (.062 - 1.05 * u_).clip(.022); L.put(1, slv * cov(shape(sa / s, vv, (-.10, .030), (.040, .036), (.225, .006), (.040, .004), (-.10, -.012)), au)); L.put(3, slv * cov(shape(sa / s, vv, (-.10, -.026), (.050, -.010), (.215, -.004), (.050, -.020), (-.10, -.040)), au)); L.put(1, slv * cov(q, au)); L.put(2, slv * band(q, .0065, .0135, au)); L.put(1, col * 1.0); ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1)
+    h = folds_top(c, h, .9, 40); dm, _ = dimples(c.u, c.v, .0056, .0012, .0004); h += dm * (body | slv) * (1 - ink) * (.45 + .55 * dark) + .00005 * np.sin(TAU * (c.u + c.v) / .0027) * np.sin(TAU * (c.u - c.v) / .0027); return L, h, .84 - .24 * ink
 
 
 def tartan(L, m, u, v, aa, P=.074):
@@ -63,11 +52,14 @@ def noise2(u, v, p): return np.sin(TAU * u / p + 2.1 * np.sin(TAU * v / p * .37)
 
 
 def tee(c):
-    """Deniz: oversized T-shirt, big goat print and the words round it on the back, small mark on the chest."""
-    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n)
-    zc = .305 * s; r = np.hypot(y, z - zc); L.put(2, back * cov(r - .100 * s, aa)); L.put(1, back * band(r / s, .088, .0915, aa / s)); g = goat(); H = .118 * s; L.put(1, back * cov(g.sdf(-y / H, (z - zc + .040 * s) / H) * H, aa)); w = text('KEÇİ'); H = .056 * s; d = w.sdf(-y / H + w.width / 2, (z - .130 * s) / H) * H; L.put(3, back * cov(d, aa)); L.put(2, back * band(z / s, .108, .115, aa / s) * (np.abs(y) < .085 * s))
-    g = goat(); H = .036 * s; L.put(3, front * cov(g.sdf((y - .075 * s) / H, (z - .375 * s) / H) * H, aa)); w = text('16'); H = .080 * s; L.put(2, front * cov(np.abs(w.sdf(y / H + w.width / 2, (z - .215 * s) / H) * H + .004) - .0022, aa))
-    h, e = sew_top(c, h); L.put(1, col * 1.0); L.put(3, slv * band(e, .034, .040, aa)); L.put(2, slv * band(e, .044, .056, aa)); h = folds_top(c, h, 1.35, 80); h += body * .0016 * step(.02, -.08, z / s) * wrinkle(y + x + .4 * z, z, .050 * s, 91); ink = np.clip(L.w[:, 1:].sum(1), 0, 1); h += .00006 * np.sin(TAU * c.u / .0016) * (1 - ink); return L, h, .92 - .22 * ink * (back | front)
+    """Deniz: oversized T-shirt. On the back a disc cut into slanting slices that slip against each other, and the number below it."""
+    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; h = np.zeros(c.n); t, zz, vv = around(c), z / s, av / s
+    # side: two blades that rise from the hem towards the front
+    L.put(1, body * cov(shape(t, zz, (.135, -.130), (.215, -.130), (.330, .070), (.445, .165), (.300, .090)), au)); L.put(2, body * cov(shape(t, zz, (.232, -.130), (.262, -.130), (.350, .040), (.460, .125), (.335, .045)), au)); L.put(3, body * cov(shape(t, zz, (.106, -.130), (.114, -.130), (.255, .085), (.395, .176), (.250, .092)), au))
+    yy = -y / s; zc = .318; R = .142; ca, sa_ = math.cos(math.radians(27)), math.sin(math.radians(27)); a, b_ = yy * ca + (zz - zc) * sa_, -yy * sa_ + (zz - zc) * ca; edges = np.array([-.20, -.078, -.018, .046, .20]); k = np.clip(np.searchsorted(edges, b_) - 1, 0, 3); sh = np.array([.026, -.026, .022, -.014])[k]; w_ = np.clip((a * np.where(k % 2, -1, 1) + R) / (2 * R), 0, 1); gap = np.minimum(np.where(k > 0, b_ - edges[k], 9), np.where(k < 3, edges[k + 1] - b_, 9)) - .0025 - .0085 * w_
+    D = np.maximum(np.hypot(a - sh, b_) - R, -gap); on = back * cov(D, au); L.put(2, on * (k != 1)); L.put(3, on * (k == 1)); L.put(1, on * halftone(a, b_, .0130, np.clip((-.020 - b_ + .35 * a) / .125, 0, .86)) * (k != 1)); L.put(1, on * (k == 1) * cov(np.abs(b_ + .048 - .10 * (a + .14)) - .0050 * w_, au)); L.put(1, on * (k == 3) * speed(a, b_, .0105, np.clip((.055 - a) / .26, 0, .62) * step(.125, .06, b_)))
+    L.put(3, back * cov(shape(yy, zz, (-.150, .118), (.165, .176), (.150, .182), (-.150, .132)), au)); number(L, back, c.number, y, z + .062 * s, .158 * s, 1.22, aa, weight=1.50, gap=1.15); g = bolt(); H = .017 * s; L.put(3, front * cov(g.sdf((y - .075 * s) / H, (z - .375 * s) / H) * H, aa))
+    h, e = sew_top(c, h); q = e / s - (.030 + .62 * (vv + .055)).clip(.020, .110); L.put(1, col * 1.0); L.put(1, slv * cov(q, au)); L.put(2, slv * band(q, .0065, .0180, au)); L.put(3, slv * band(q, .0240, .0270, au)); h = folds_top(c, h, 1.35, 80); h += body * .0016 * step(.02, -.08, zz) * wrinkle(y + x + .4 * z, z, .050 * s, 91); ink = np.clip(L.w[:, 1:].sum(1), 0, 1); h += .00006 * np.sin(TAU * c.u / .0016) * (1 - ink); return L, h, .92 - .22 * ink * (back | front)
 
 
 # ---- trousers -----------------------------------------------------------------------------------------------------------------------
@@ -87,8 +79,9 @@ def pocket_back(c, w=.052, top=-.030, deep=.105):
 def shorts(c):
     """Defne: baggy ride shorts with a stretch yoke, zip pocket and a coloured flash at the hem."""
     s, leg, bk, sl, an, ra, av, fr, iv, L1, L2, y, z, e = frame_p(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); out = np.abs(an) < 1.75
-    yk = z / s - (-.010 - .22 * np.abs(c.y)); L.put(1, bk * cov(-yk * s, aa)); L.put(2, bk * band(yk, -.006, -.002, aa / s)); from rider_a_native import poly
-    A = poly(e / s, av / s, chaikin2(np.array([(-.02, -.110), (.050, -.100), (.135, .000), (.155, .050), (.100, .055), (.030, -.010), (-.02, -.030)]))) * s; L.put(1, leg * out * cov(A, aa)); L.put(2, leg * out * band(A, .003, .008, aa)); L.put(3, leg * out * band(A, .012, .0142, aa)); L.put(3, leg * band(e, .0, .012, aa)); w = text('KEÇİ'); H = .034 * s; L.put(2, bk * cov(w.sdf(-y / H + w.width / 2, (z - .012 * s) / H) * H, aa))
+    ay = np.abs(c.y); au = aa / s; yk = z / s - np.interp(ay, [0, .028, .070, .16], [-.058, -.050, -.006, -.034]); L.put(1, bk * cov(-yk * s, aa)); L.put(2, bk * band(yk, -.0120, -.0045, au) * step(.026, .030, ay)); g = bolt(); H = .012 * s; L.put(2, bk * cov(g.sdf(-y / H, (z + .014 * s) / H) * H, aa)); ee, vv = e / s, av / s; bv = np.abs(iv) / s
+    A = shape(ee, vv, (-.02, -.120), (.040, -.108), (.250, .040), (.200, .046), (.090, -.004), (-.02, -.046)) * s; L.put(1, leg * out * cov(A, aa)); L.put(2, leg * out * cov(shape(ee, vv, (-.02, -.030), (.080, .008), (.215, .058), (.080, .026), (-.02, -.006)) * s, aa)); L.put(3, leg * out * cov(shape(ee, vv, (-.02, .008), (.080, .035), (.185, .066), (.080, .041), (-.02, .015)) * s, aa))
+    B = shape(ee, bv, (-.02, .034), (.045, .040), (.215, .012), (.045, .064), (-.02, .078)); L.put(1, leg * cov(B * s, aa)); L.put(3, leg * cov(shape(ee, bv, (-.02, .012), (.045, .019), (.150, .010), (.045, .027), (-.02, .023)) * s, aa)); L.put(1, leg * cov(e - .011, aa))
     h = seams_p(c, h, 1, .014); h += bk * seam(yk * s, y, row=2) * (np.abs(yk) < .02) + leg * out * seam(A, sl, w=.0008, depth=.00025, row=0); zp = np.maximum(np.abs(av - .030 * s) - .0035, np.abs(sl - .150 * s) - .055 * s); h += leg * out * (-.0009 * step(.0006, -.0006, zp) + .0006 * step(.0006, -.0006, zp + .0022) * np.sign(np.sin(sl * 6283 / 3))); L.put(1, leg * out * cov(zp, aa))
     h += leg * (.0024 * wrinkle(sl + .45 * av, av, .034 * s, 21) * step(.02, .10, sl / s) + .0012 * wrinkle(av + .3 * sl, sl, .040 * s, 22)); u, v = c.u, c.v; h += .00011 * (np.abs(np.sin(TAU * u / .0052)) ** 12 + np.abs(np.sin(TAU * v / .0052)) ** 12) + .00004 * np.sin(TAU * (u + v) / .0024); return L, h, .80 - .15 * np.clip(L.w[:, 2] + L.w[:, 3], 0, 1)
 
