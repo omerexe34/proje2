@@ -470,7 +470,7 @@ def livery(front, swing):
         for c in np.arange(o + W[ax], hi_, W[ax]): nxt = []; [nxt.extend(slice_soup(Y, Y[..., ax] - c)) for Y in Z]; Z = [Y for Y in nxt if len(Y)]
     Xs, Us = [], []
     for Y in Z: c = Y[..., :2].mean((0, 1)); i, j = math.floor((c[0] - x0) / W[0]), math.floor((c[1] - y0) / W[1]); Xs.append(Y); Us.append(B.atlas_uv('carbon', np.clip((Y[..., 0] - x0) / W[0] - i, 0, 1), np.clip((Y[..., 1] - y0) / W[1] - j, 0, 1)))
-    return res[0], res[1], unsoup(np.concatenate(Xs), np.concatenate(Us)), M_
+    log(f"  livery: front {res[0].tris}, swingarm {res[1].tris}, bare carbon {sum(len(Y) for Y in Xs)} tris (before the tiles {len(carb)})"); return res[0], res[1], unsoup(np.concatenate(Xs), np.concatenate(Us)), M_
 
 
 PATCH_C = (.1280, .0640, 2200)                        # one tile of twill, sixteen by eight repeats

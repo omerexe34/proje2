@@ -249,7 +249,7 @@ class Enduro(Yaris):
 
     def body(s, p):
         O = s.crown(s.back(s.base(p), p), p)
-        for h in s.V[2:]: O = s.around(O, p, h, 4.5, 2.8)
+        for h in (*s.V[2:], s.UP): O = s.around(O, p, h, 4.5, 2.8)
         return O
 
     def over(s, p): return s.cheek(smin(s.dome(p), s.chin(p), 26), p) - 3.0          # outer surface of the bar
@@ -294,6 +294,7 @@ class Retro(Shell):
     def body(s, p):
         x, y, z = p[:, 0], p[:, 1], np.abs(p[:, 2]); O = smin(s.dome(p), s.chin(p), 44); g = psd(p[:, :2], s.PORT); O = O - 3.4 * sstep(13, 10.5, g) * (x > 20)          # raised gasket around the eye opening
         O = carve(O, np.where(x > 90, psd(np.stack([z, y], 1), [(-20, -64), (49, -64, 6), (40, -112, 8), (-20, -112)]), 40), 4.0, .5, 1.6, 3); O = carve(O, np.where(z > 25, psd(p[:, :2], [(82, -63, 5), (128, -68, 5), (110, -107, 5), (66, -105, 5)]), 40), 3.0, .5, 1.6, 3)
+        O = carve(O, np.where(x < -30, psd(np.stack([z, y], 1), [(9, 92, 3), (52, 90, 5), (64, 46, 6), (9, 46, 3)]), 40), 3.4, .5, 1.2, 2.5)          # sunk panels of the louvres at the back
         return O - 2.2 * np.clip(1 - np.abs(y - s.line(x)) / 2.6, 0, 1) ** .5 * (g > 14)          # beading
 
     def line(s, x): return -44 - .10 * (x + 20) + .0004 * (x + 60) ** 2 * (x < -60)
