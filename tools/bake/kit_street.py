@@ -23,6 +23,7 @@ PROPS = {'car_saloon': A.saloon, 'car_taxi': A.taxi, 'car_city': A.citycar, 'van
          'container': T.container, 'trash_bags': T.trash_bags, 'letter_box': T.letter_box, 'hydrant': T.hydrant, 'cat_house': T.cat_house, 'cobbler_box': T.cobbler_box, 'broom_bucket': T.broom_bucket, 'gas_bottles': T.gas_bottles, 'ladder': T.ladder, 'parasol': T.parasol,
          'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS}
 EYES = np.array([(-14.0, -7.0, 4.0)], np.float32)                                # reflections as the upright view sees them: from behind the rider
+HALF = dict(van_delivery=0.5, minibus=0.5, tram_old=0.45, refuse_lorry=0.85)    # half the width of the flat strip on a rounded roof
 GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.wisteria_wall, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive, 'planter_cypress': G.planter_cypress}
 
 # set: (width, height of the picture, models). Order = order of baking: what the trails need comes first.
@@ -88,6 +89,7 @@ def main():
             pic = l[0].rgba
             for m in l: m.rgba = pic; m.atlas = f'street_{key}'
             done += l
+    for m in done: m.name in HALF and m.extras.update(half=HALF[m.name])
     if done: out = q.out or os.path.join(ROOT, 'assets', 'models', f'kit_street_{q.look}.glb'); save_kit(out + '.tmp', done); os.replace(out + '.tmp', out)
 
 
