@@ -57,27 +57,30 @@ def fine_rest(which):
     """High-poly garment, back in the rest pose: Drape, positions, normals."""
     import rider_a_dress as DR
     J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance))
-    if which == 'top' and R_.top.get('slack'): on = (D.f.C @ (np.nan_to_num(D.m.key('kind')) == 1).astype(float))[:, None]; Y = np.stack([smooth_f(D.f, X[:, k], 60) for k in range(3)], 1); X = X + (Y - X) * on; X = X + quad_normals(X, D.f.Q) * on * folds(D)[:, None]
+    if which == 'top' and folding(): on = (D.f.C @ (np.nan_to_num(D.m.key('kind')) == 1).astype(float))[:, None]; Y = np.stack([smooth_f(D.f, X[:, k], 60) for k in range(3)], 1); X = X + (Y - X) * on; X = X + quad_normals(X, D.f.Q) * on * folds(D)[:, None]
     return D, W, X, quad_normals(X, D.f.Q)
 
 
 def folds(D):
     import rider_a_dress as DR
-    return smooth_f(D.f, DR.arm_folds(base()[3], D.f.C @ D.m.V, R_.top['slack']), 4)
+    return smooth_f(D.f, DR.arm_folds(base()[3], D.f.C @ D.m.V, folding()), 4)
+
+
+def folding(): return R_.top.get('folds', R_.top.get('slack'))          # strength of the modelled folds on the sleeves, None = none
 
 
 def unit(a): return a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-20)
 def tri(Q): return np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
 
 
-def lips(V, N, Q, loops, t=.0022, depth=.012):
+def lips(V, N, Q, loops, t=.0022, depth=(.012,) * 9):
     """Folded edges: a rim and a strip inside the garment along each border loop. Returns extra vertices, their source vertex, quads and the row of each vertex."""
     nb = {}; [nb.setdefault(a, set()).update((b, d)) for q in Q for a, b, d in ((q[0], q[1], q[3]), (q[1], q[2], q[0]), (q[2], q[3], q[1]), (q[3], q[0], q[2]))]; dirs = {(q[i], q[(i + 1) % 4]) for q in Q for i in range(4)}; X, src, F, row = [], [], [], []
-    for L in loops:
+    for L, dp in zip(loops, depth):
         L = list(map(int, L)); s = set(L); n = len(L); k0 = len(V) + len(X); L = L if (L[0], L[1]) in dirs else L[::-1]
         for r in (1, 2):
             for v in L:
-                back = np.mean([V[w] - V[v] for w in nb[v] if w not in s] or [np.zeros(3)], 0); back = back / (np.linalg.norm(back) + 1e-9); X.append(V[v] - N[v] * t * (1 if r == 1 else 1.5) + back * (-.0004 if r == 1 else depth)); src.append(v); row.append(r)
+                back = np.mean([V[w] - V[v] for w in nb[v] if w not in s] or [np.zeros(3)], 0); back = back / (np.linalg.norm(back) + 1e-9); X.append(V[v] - N[v] * t * (1 if r == 1 else 1.5 if dp < .02 else 3.5) + back * (-.0004 if r == 1 else dp)); src.append(v); row.append(r)
         for i in range(n): j = (i + 1) % n; F += [(L[j], L[i], k0 + i, k0 + j), (k0 + j, k0 + i, k0 + n + i, k0 + n + j)]
     return np.array(X), np.array(src), np.array(F), np.array(row)
 
@@ -93,9 +96,9 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     J, E, F, b = base(); D, W, X, Nf = fine_rest(which); m = D.m; f = D.f; n = len(m.V); crisp = R_.top.get('crisp') if which == 'top' else None; slv = np.nan_to_num(m.key('kind')) == 1; V = D.coarse(X, smooth=np.where(slv, crisp, 6.0)) if crisp else D.coarse(X); log(which, 'fit', round(float(np.abs(f.B @ V - X).mean()) * 1000, 2), 'mm mean')
     gone = np.zeros(len(m.Q), bool)
     if cover: V, gone = cover(V, W, b, J); np.nan_to_num(V, copy=False); log(which, 'hidden quads dropped', int(gone.sum()))
-    N0 = quad_normals(V, m.Q); LX, src, LQ, row = lips(V, N0, m.Q, loops); Va = np.vstack([V, LX]); Wa = np.vstack([W, W[src]]); T, qi, ci = m.tris(V); TL = tri(LQ); Na = vnormals(Va, np.vstack([T, TL])); g_ = ~gone[qi]; T, qi, ci = T[g_], qi[g_], ci[g_]; Ta = np.vstack([T, TL])
+    N0 = quad_normals(V, m.Q); dp = (.012, .012, *[R_.top.get('inside', .012)] * 2) if which == 'top' else (.012,) * 9; LX, src, LQ, row = lips(V, N0, m.Q, loops, depth=dp); Va = np.vstack([V, LX]); Wa = np.vstack([W, W[src]]); T, qi, ci = m.tris(V); TL = tri(LQ); Na = vnormals(Va, np.vstack([T, TL])); g_ = ~gone[qi]; T, qi, ci = T[g_], qi[g_], ci[g_]; Ta = np.vstack([T, TL])
     # UVs are laid out on the smooth cut, not on the wrinkled result
-    V0 = np.vstack([m.V, lips(m.V, quad_normals(m.V, m.Q), m.Q, loops)[0]]); cutq = []; k = n
+    V0 = np.vstack([m.V, lips(m.V, quad_normals(m.V, m.Q), m.Q, loops, depth=dp)[0]]); cutq = []; k = n
     for L in loops: c = len(L); cutq += [(L[i], L[(i + 1) % c]) for i in range(c)] + [(k, k + c)]; q = LQ[(LQ == k).any(1)]; cutq += [(k, v) for v in np.unique(q) if v in set(map(int, L)) and any((k in e and v in e) for e in [set((x[i], x[(i + 1) % 4])) for x in q for i in range(4)])][:1]; k += 2 * c
     Fq = np.vstack([m.Q[~gone], LQ]); sc = np.ones(len(Fq)); ng = len(Fq) - len(LQ); sc[ng:] = .45; uvq = BK.unwrap(V0, Fq, np.array(list(seams) + cutq), size, margin=6, scale=sc); log(which, 'unwrapped', len(np.unique(BK.islands(Fq, uvq))), 'charts')
     new = np.cumsum(~gone) - 1; uvc = np.concatenate([uvq[new[qi][:, None], ci], np.concatenate([uvq[ng:][:, [0, 1, 2]], uvq[ng:][:, [0, 2, 3]]])]); at = BK.Atlas(size, Va, Ta, Na, uvc); log(which, 'atlas', len(at.t), 'texels', round(at.px * 1000, 2), 'mm')
@@ -115,7 +118,7 @@ def cloth_part(which, loops, seams, size, design, mat, cover=None):
     if crisp: hf = folds(D); aof = aof * (1 - .55 * fs * np.clip((smooth_f(f, hf, 40) - hf) / .0040, 0, 1))                              # dirt and shade in the valleys of the sleeve
     log(which, 'occlusion', round(float(aof.mean()), 2)); ao = np.where(ql, f.sample(aof, q, st[:, 0], st[:, 1]), .55); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0009, .55, 1)
     fr = lp & (at.corner(np.concatenate([np.zeros(n), row])[Ta]) > 1.05); ao = np.where(fr, .35, ao); mk = L.mask(); mk[lp] = design(None) if False else mk[lp]
-    if lp.any(): mk[lp] = [1, 0, 0]
+    if lp.any(): mk[lp] = [0, 0, 0] if which == 'top' and R_.top.get('inside') else [1, 0, 0]          # inside of the cloth: dark, or the main colour in its own shade
     img = dict(mask=at.texture(mk), normal=at.normal_texture(nh), orm=at.texture(np.stack([ao * groove, rough, 0 * ao], 1), size // 2))
     cv = np.concatenate([aof[:n], np.where(row == 1, .75, .35) * 1.0]); loose = looseness(b, V, which); col = np.stack([(.36 + .64 * np.clip(cv, 0, 1) ** 1.7) if which == 'top' else .55 + .45 * np.clip(cv, 0, 1) ** 1.5] * 3 + [np.concatenate([loose, loose[src]])], 1)
     vi, uv, Ti = BK.split(Va, Ta, uvc); Jn, Wn = top4(Wa); put('part_' + which, dict(name=mat, prims=[dict(V=Va[vi], N=Na[vi], T=Ti, UV=uv, COL=col[vi], J=Jn[vi], W=Wn[vi], mat=mat)], uvq=uvq, gone=gone, Va=Va, Na=Na, cola=col, img=img, low=(Va, Wa, np.vstack([m.Q, LQ])))); log(which, 'done', len(Ti), 'triangles', len(vi), 'vertices')
@@ -177,10 +180,15 @@ def bake_trousers():
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
     def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; import rider_a_kit2 as K2; return getattr(K2, R_.bottom['kind'])(c) if hasattr(K2, R_.bottom['kind']) else K.race_pants(c)
     def cover(X, W, b, J):
-        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .058) - (.020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q)
+        if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
+            from scipy.spatial import cKDTree
+            nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .058) - (.020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
         if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
             i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
             for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
+        if R_.name == 'baran': P = out[0]; z = P[:, 2] - J['hips'][2]; P[:, 0] += .014 * step(-.130, -.096, z) * step(-.016, -.040, z) * step(.125, .055, np.abs(P[:, 1])) * step(-.03, -.10, P[:, 0])          # the seat of the trousers stays under the hem of the shirt when he crouches
         return out
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 

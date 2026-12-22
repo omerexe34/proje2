@@ -204,15 +204,14 @@ class Sculpt:
         if real: self.pits.append((thin(ccw(off(P, .25)), 40, 58), thin(ccw(off(P, -wall - .1)), 40, 58)))
 
     def grid(self, zone, pu, pv, a, b, floor, keep=(), warp=None, slant=.35, code=2, wall=(1.6, 1.6, 5.0), fade=24.0, small=.34, real=0.0, deep=1.0, rim=1.0, dv=0.0, lean=0.0, shade=.62):
-        """Moulded lattice: staggered long six-sided openings (half width a, half height b) that shrink towards the rim of the zone. wall: width of the side walls, the
+        """Moulded lattice: staggered long six-sided openings (half width a, half height b), sheared by slant into a shallow chevron, that shrink towards the rim of the zone. wall: width of the side walls, the
         upper and the lower wall (wide = slanted, catches the light); floor: height of the lining; real: from this size on the openings are cut into the mesh too."""
         zone = ccw(zone); lo, hi = zone.min(0), zone.max(0); vm = (lo[1] + hi[1]) / 2; n = 0; warp = warp or (lambda v: 1.0); D = self.sd(zone); Z = [ccw(z) for z in keep]
         for j in range(-40, 41):
             v = vm + dv + j * pv / 2
-            if not lo[1] < v < hi[1]: continue
-            for i in range(-40, 41):
+            for i in range(-1, 41):
                 if (i + j) % 2: continue
-                w = warp(v); c = np.array([i * pu * w, v])
+                w = warp(v); c = np.array([i * pu * w, v - slant * i * pu * w])
                 if c[0] < -1e-6 or not inside(zone, c[None])[0]: continue
                 e = poly_dist(zone, c[None])[0]
                 for z in Z: e = min(e, -poly_dist(z, c[None])[0] if inside(z, c[None])[0] else poly_dist(z, c[None])[0])
@@ -250,12 +249,14 @@ class Sculpt:
     def grain(self, c, mm=.02, seed=8, sig=1.0): z = np.tile(noise((512, 512), sig, seed), (1 + self.H.shape[0] // 512, 1 + self.H.shape[1] // 512))[:self.H.shape[0], :self.H.shape[1]]; self.H += (mm * z * c).astype(np.float32)
 
     # ---- mesh
-    def low(self, tol=.7, size=40.0, more=60, gap=7.0, hole_size=0):
-        """Triangles that follow the crease loops; further points where the relief leaves the triangles."""
+    def low(self, tol=.7, size=40.0, more=60, gap=7.0, fine=None):
+        """Triangles that follow the crease loops; further points where the relief leaves the triangles. fine: (v, mm) = closer points above v, where the body itself is round."""
         n = self.SS * self.k; O = off(self.out, -.5); O = thin(O, 40, 24); Q = clip0(O)[0] if self.mirror and O[:, 0].min() < 0 else O; self.Q0 = Q; ln = []
         ln += [x for P in self.lines for x in (clip0(P, False) if self.mirror else [P])]; pit = []
         for a, b in self.pits: pit += [x for p in (a, b) for x in (clip0(p) if self.mirror else [np.vstack([p, p[:1]])])]
-        ins = lambda q: inside(Q, q); ln = [y for x in ln for y in self.cut(x, Q)]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); fix = np.vstack([Q, *ln, *pit]) if ln or pit else Q; X = X[ins(X) & (poly_dist(Q, X) > 9) & (cKDTree(fix).query(X)[0] > size * .36)]
+        ins = lambda q: inside(Q, q); ln = [y for x in ln for y in self.cut(x, Q)]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); near = np.full(len(X), size)
+        if fine: a = fine[1]; Y = np.array([(lo[0] + (i + .5 * (j % 2)) * a, fine[0] + (j + .5) * a * .866) for j in range(int((hi[1] - fine[0]) / a / .866) + 1) for i in range(int((hi[0] - lo[0]) / a) + 1)]); X = np.vstack([X[X[:, 1] < fine[0] - a * .4], Y]); near = np.where(X[:, 1] < fine[0], size, a)
+        fix = np.vstack([Q, *ln, *pit]) if ln or pit else Q; X = X[ins(X) & (poly_dist(Q, X) > 9) & (cKDTree(fix).query(X)[0] > near * .36)]
         G = ndi.gaussian_filter(self.H + self.E, .5 * n)[::int(n) or 1, ::int(n) or 1]; gu, gv = self.u[::int(n)], self.v[::int(n)]
         for it in range(more):
             P, F = self.cdt(Q, [*ln, *pit], X); h = self.high(P)

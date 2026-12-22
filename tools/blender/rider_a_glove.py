@@ -18,17 +18,17 @@ MM = .001
 
 class RaceHand(Hand):
     """The hand inside a padded glove: fuller fingers than the plain hand, knuckles that stand out in the fist, more rows where the glove has edges."""
-    FING = [((.0920, -.0325, .0030), (.0465, .0275, .0245), (.0127, .0126, .0121, .0107), -8.0),
-            ((.0965, -.0099, .0055), (.0500, .0310, .0262), (.0128, .0127, .0122, .0109), -2.0),
-            ((.0930, .0127, .0042), (.0470, .0290, .0255), (.0126, .0124, .0119, .0106), 5.0),
-            ((.0850, .0345, .0020), (.0395, .0235, .0228), (.0119, .0114, .0110, .0099), 13.0)]
+    FING = [((.0920, -.0325, .0030), (.0465, .0275, .0245), (.0128, .0129, .0126, .0117), -8.0),
+            ((.0965, -.0099, .0055), (.0500, .0310, .0262), (.0129, .0130, .0127, .0119), -2.0),
+            ((.0930, .0127, .0042), (.0470, .0290, .0255), (.0127, .0127, .0124, .0116), 5.0),
+            ((.0850, .0345, .0020), (.0395, .0235, .0228), (.0120, .0118, .0115, .0108), 13.0)]
     YB, XW = (-.0448, -.0212, .0014, .0236, .0465), (.107, .1125, .1145, .1105, .0990)
-    THUMB_R = (.0172, .0142, .0130, .0106)
+    THUMB_R = (.0174, .0148, .0139, .0118)
     ROWS = (-.0480, -.0420, -.0350, -.0270, -.0166, -.0140, -.005, .005, .016, .027, .038, .0455, .0482, .062, .076, .0905); TH = 7
     TIP = ((.0112, .985), (.0068, .93), (.0033, .74), (.0010, .42))
     FIST = [(30, 45, 34), (69, 97, 52), (58, 98, 47), (41, 100, 34)]                             # each phalanx lies against the grip and is pressed flat by some millimetres
     PAIR = (11, 12)                                              # the rows on both sides of the panel's rear edge
-    def stops(self, s0, seg, tot): a, b = seg[0], seg[0] + seg[1]; return np.concatenate([np.linspace(s0, a - .0100, 2 if a < .042 else 3), a + np.array([-.0050, 0, .0050]), [a + .0050 + (seg[1] - .0098) * .5], b + np.array([-.0048, 0, .0048]), [tot - q for q, _ in self.TIP]])
+    def stops(self, s0, seg, tot): a, b = seg[0], seg[0] + seg[1]; return np.concatenate([np.linspace(s0, a - .0100, 2 if a < .042 else 3), a + np.array([-.0060, -.0021, .0021, .0060]), [a + .0050 + (seg[1] - .0098) * .5], b + np.array([-.0048, 0, .0048]), [tot - q for q, _ in self.TIP]])
     CUFF = (4, 5)                                                # and of the cuff's front edge
 
     def finger(self, P, f, ang, grow=0.):
@@ -70,9 +70,10 @@ class RaceHand(Hand):
 
 def panel_x(y): return .0452 + .0030 * np.exp(-((y - .004) / .030) ** 2) - .06 * (y - .004)      # rear edge of the moulded panel: a slight arch, further back on the outer side
 def cuff_x(y): return -.0140 + .05 * y                            # front edge of the neoprene cuff
+def lap(c, y): return c + .0150 - .24 * y                          # edge of the cuff's upper layer: runs aslant, further back on the thumb side
 def scallop_x(H, y):
     """Front edge of the panel: one bow over the root of every finger, a cusp above every web."""
-    yb, xw = np.array(H.YB), np.array(H.XW); w = np.interp(y, yb, xw); i = np.clip(np.searchsorted(yb, y) - 1, 0, 3); t = np.clip((y - yb[i]) / (yb[i + 1] - yb[i]), 0, 1); return w - .0135 + .0085 * np.sqrt(np.maximum(1 - (2 * t - 1) ** 2, 0) + 1e-6)
+    yb, xw = np.array(H.YB), np.array(H.XW); w = np.interp(y, yb, xw); i = np.clip(np.searchsorted(yb, y) - 1, 0, 3); t = np.clip((y - yb[i]) / (yb[i + 1] - yb[i]), 0, 1); return w - .0108 + .0052 * np.maximum(1 - (2 * t - 1) ** 2, 0) ** .75
 
 
 class Where:
@@ -103,9 +104,9 @@ def thread(d, along, off, p=.0030, h=.00028):
 def knuckles(H, w):
     """The pads on the panel: one shield over the index knuckle, one broad cushion over the other three. Distance to the nearest (negative inside) and the valleys of the broad one (0..1)."""
     x, y = w.P[:, 0], w.P[:, 1]; best = np.full(w.n, 1.0); val = np.zeros(w.n); yb = H.YB; x0 = panel_x(y) + .0056; sl = lambda i: math.tan(math.radians(H.FING[i][3] * .8)); mid = lambda i: (yb[i] + yb[i + 1]) / 2 + (.0010, 0, 0, -.0012)[i]
-    c = mid(0); x1 = scallop_x(H, np.array([c]))[0] - .0036; u = np.clip((x - x1 + .0190) / .0194, 0, 1); best = np.maximum(np.maximum(np.abs(y - c - (x - H.FING[0][0][0]) * sl(0)) - .0099 * np.sqrt(np.maximum(1 - u ** 2.4, 0)), x0 - x), x - x1)
-    ya, yb_ = mid(1) - .0102 + (x - .095) * sl(1), mid(3) + .0094 + (x - .085) * sl(3); q = np.stack([ya - y, y - yb_, x - scallop_x(H, y) + .0040, x0 - x]); d = -np.log(np.exp(-np.clip(-q, -.02, .05) / .0012).sum(0)) * -.0012; best = np.minimum(best, d)
-    for i in (2, 3): ym = (mid(i - 1) + mid(i)) / 2 + (x - H.FING[i][0][0]) * (sl(i - 1) + sl(i)) / 2; val = np.maximum(val, np.exp(-((y - ym) / .0024) ** 2) * step(.056, .080, x))
+    c = mid(0); x1 = scallop_x(H, np.array([c]))[0] - .0052; u = np.clip((x - x1 + .0190) / .0194, 0, 1); best = np.maximum(np.maximum(np.abs(y - c - (x - H.FING[0][0][0]) * sl(0)) - .0099 * np.sqrt(np.maximum(1 - u ** 2.4, 0)), x0 - x), x - x1)
+    ya, yb_ = mid(1) - .0102 + (x - .095) * sl(1), mid(3) + .0094 + (x - .085) * sl(3); q = np.stack([ya - y, y - yb_, x - scallop_x(H, y) + .0056, x0 - .0030 - x]); d = -np.log(np.exp(-np.clip(-q, -.02, .05) / .0012).sum(0)) * -.0012; best = np.minimum(best, d)
+    for i in (2, 3): ym = (mid(i - 1) + mid(i)) / 2 + (x - H.FING[i][0][0]) * (sl(i - 1) + sl(i)) / 2; val = np.maximum(val, np.exp(-((y - ym) / .0052) ** 2) * step(.056, .080, x))
     return best, val
 
 
@@ -113,7 +114,7 @@ def pads(H, w):
     """The raised pad on the back of a finger: long and shallow, it narrows towards the first joint; a hint of a second one follows. Distances to both."""
     d, d2 = np.full(w.n, 1.0), np.full(w.n, 1.0)
     for i, (b, L, R, sp) in enumerate(H.FING):
-        o = w.D == i; a0, a1 = .0165, L[0] - .0050; b0, b1 = L[0] + .0066, L[0] + L[1] - .0040; hw = R[1] * (.90 - .22 * np.clip((w.s - a0) / (a1 - a0), 0, 1)); d = np.where(o, rbox(w.s - (a0 + a1) / 2, w.v, (a1 - a0) / 2, hw, .0040), d); d2 = np.where(o, rbox(w.s - (b0 + b1) / 2, w.v, (b1 - b0) / 2, R[1] * .66, .0050), d2)
+        o = w.D == i; a0, a1 = .0165, L[0] - .0050; b0, b1 = L[0] + .0066, L[0] + L[1] - .0040; hw = R[1] * (.70 - .10 * np.clip((w.s - a0) / (a1 - a0), 0, 1)); d = np.where(o, rbox(w.s - (a0 + a1) / 2, w.v, (a1 - a0) / 2, hw, .0030), d); d2 = np.where(o, rbox(w.s - (b0 + b1) / 2, w.v, (b1 - b0) / 2, R[1] * .60, .0030), d2)
     return d, d2
 
 
@@ -121,15 +122,15 @@ def relief(w):
     """Everything that is thick enough to see from the side (metres above the hand): the panel and its shields, finger pads, cuff, folds at the joints."""
     H, x, y, D, bk = w.H, w.P[:, 0], w.P[:, 1], w.D, w.bk; h = np.zeros(w.n); palm = D == 5; top = palm & bk; fin = D < 4
     # neoprene cuff: two layers, the edge of the upper one runs aslant round the wrist
-    c = x - cuff_x(y); h += palm * lift(c, 1.5 * MM, .0014); up = c + .0125 - .10 * y; h += palm * lift(up, .55 * MM, .0010)
+    c = x - cuff_x(y); h += palm * lift(c, 1.7 * MM, .0014); up = lap(c, y); h += palm * lift(up, .95 * MM, .0010)
     # panel
-    A = np.maximum(panel_x(y) - x, x - scallop_x(H, y)); w.A = np.where(top, A, 1.0); h += top * (lift(panel_x(y) - x, 1.75 * MM, .0016) * step(.0011, -.0011, x - scallop_x(H, y))); k, val = knuckles(H, w); w.K = np.where(top, k, 1.0); w.val = top * val * (k < 0); h += top * (dome(k, 1.15 * MM, .0052) - val * step(0, -.004, k) * .40 * MM)
-    q, q2 = pads(H, w); w.Q = np.where(fin, q, 1.0); h += fin * (dome(q, .80 * MM, .0050) + lift(q2, .30 * MM, .0040))
+    A = np.maximum(panel_x(y) - x, x - scallop_x(H, y)); w.A = np.where(top, A, 1.0); h += top * (lift(panel_x(y) - x, 1.75 * MM, .0016) * step(.0011, -.0011, x - scallop_x(H, y))); k, val = knuckles(H, w); w.K = np.where(top, k, 1.0); w.val = top * val * (k < 0); h += top * (dome(k, 1.05 * MM, .0034) + val * step(0, -.005, k) * 1.5 * MM)
+    q, q2 = pads(H, w); w.Q = np.where(fin, np.minimum(q, q2), 1.0); h += fin * (dome(q, .55 * MM, .0028) + dome(q2, .34 * MM, .0030))
     # folds: bellows over the joints, deep creases inside
     for f, (b, L, R, sp) in enumerate(H.FING):
         o = D == f
         for j, r_ in ((L[0], 1.0), (L[0] + L[1], .8)):
-            t = w.s - j; ba = np.cos(np.clip(w.a, -1.6, 1.6)); h += o * np.maximum(ba, 0) * r_ * (.20 * MM * np.exp(-(t / .0030) ** 2) * np.cos(TAU * t / .0046 + .5 * np.sin(w.a * 2 + f)) - .18 * MM * np.exp(-(t / .0042) ** 2)); h -= o * np.maximum(-np.cos(w.a), 0) * r_ * .9 * MM * (np.exp(-((t + .0018) / .0010) ** 2) + .7 * np.exp(-((t - .0022) / .0010) ** 2))
+            t = w.s - j; ba = np.cos(np.clip(w.a, -1.6, 1.6)); h += o * np.maximum(ba, 0) * r_ * (.17 * MM * np.exp(-(t / .0042) ** 2) * np.cos(TAU * t / .0050 + 1.3 * np.sin(w.a * 1.4 + 2 * f + j * 90) + f) - .16 * MM * np.exp(-(t / .0036) ** 2)); h -= o * np.maximum(-np.cos(w.a), 0) * r_ * .9 * MM * (np.exp(-((t + .0018) / .0010) ** 2) + .7 * np.exp(-((t - .0022) / .0010) ** 2))
     return h
 
 
@@ -147,17 +148,17 @@ def paint_glove(w, px):
     H, P, D, bk, e = w.H, w.P, w.D, w.bk, w.e; x, y, z = P.T; n = w.n; L = Layers(n); aa = px * 1.5; h = np.zeros(n); rough = np.full(n, .86); palm = D == 5; top = palm & bk; fin = D < 4; th = D == 4; L.w[:] = 0; L.w[:, 1] = 1; A, K, Q = w.A, w.K, w.Q
     # panel: rubbery skin over foam; its rear edge is a rolled lip, the front one is sewn down twice
     pan = top * cov(A, aa); L.put(0, top * cov(panel_x(y) - .0009 - x, aa)); back = panel_x(y) - x; sc = x - scallop_x(H, y); al = y + .3 * x
-    h += top * (rut(back - .0009, .0007, .45 * MM) + .40 * MM * np.exp(-((back + .0019) / .0011) ** 2) + rut(back + .0040, .0005, .30 * MM)); h += top * (back < 0) * (rut(sc, .0008, .55 * MM) + thread(-sc, al, .0021) + thread(-sc, al + .0015, .0036) + .3 * MM * np.exp(-((sc - .0016) / .0010) ** 2))
-    h += top * (rut(K - .0004, .0006, .55 * MM) + rut(K + .0026, .00045, .14 * MM) * (K < 0)); rough = np.where(pan > .5, .74, rough); rough = np.where(top & (K < 0), .66, rough)
+    h += top * (rut(back - .0009, .0007, .45 * MM) + .40 * MM * np.exp(-((back + .0019) / .0011) ** 2)); h += top * (back < 0) * (rut(sc, .0008, .55 * MM) + thread(-sc, al, .0021) + thread(-sc, al + .0015, .0036) + .3 * MM * np.exp(-((sc - .0016) / .0010) ** 2))
+    h += top * (rut(K - .0004, .0006, .55 * MM) + rut(K + .0026, .00045, .14 * MM) * (K < 0)); rough = np.where(pan > .5, .70, rough); rough = np.where(top & (K < 0), .60, rough)
     # fingers: bright all round except for the strip inside, which is palm leather with a piped edge
     ad = np.abs(w.a); r = w.r; strip = (ad - math.radians(133)) * r; tipd = np.zeros(n)
     for f, (b, Ls, R, sp) in enumerate(H.FING): o = D == f; tipd[o] = sum(Ls) - w.s[o]
     strip = np.minimum(strip, tipd - .0026); leaf = fin * cov(-strip, aa); L.put(0, fin); L.put(1, leaf); h += fin * (.50 * MM * np.exp(-((strip + .0006) / .0009) ** 2) + rut(strip - .0006, .0006, .40 * MM) + thread(strip, w.s, .0022, .0026, .2 * MM)); rough = np.where(fin, np.where(strip > 0, .72, .86), rough)
-    h += fin * bk * (rut(Q - .0002, .0007, .26 * MM) + thread(-Q, w.s + w.v, .0016, .0028, .16 * MM) * (Q < 0))
+    h += fin * bk * (rut(Q - .0003, .0007, .24 * MM * np.where(w.s < .046, 1, .40)))
     # grip bars on the first two fingers: short, curved, longer towards the tip, a full cap at the end
     for f in (0, 1):
         Ls = H.FING[f][1]; tot = sum(Ls); vv = (math.pi - ad) * r; q = tot - w.s + 50 * vv * vv; q = q - np.sign(w.a) * vv * .16; on = (D == f) * cov(.0011 - strip, aa); g = np.zeros(n)
-        for a_, b_, wd in ((-.01, .0170, 1), (.0209, .0282, 1), (.0320, .0375, .96), (.0411, .0450, .88)): g = np.maximum(g, cov(np.maximum(np.maximum(a_ - q, q - b_), vv - r * math.radians(50) * wd), aa))
+        for a_, b_, wd in ((-.01, .0180, 1), (.0204, .0296, 1), (.0318, .0390, .94), (.0410, .0458, .80)): g = np.maximum(g, cov(np.maximum(np.maximum(a_ - q, q - b_), vv - r * math.radians(50) * wd), aa))
         g = g * on; L.put(3, g); h += .32 * MM * g; rough = np.where(g > .5, .45, rough)
     # thumb: stretch cloth on its back, a tough overlay on the side of the grip
     ov = ~bk & (th | (palm & (y < -.014) & (x > .010))); h += th * ~bk * cloth(x + y, x - y, .0032, .05 * MM)
@@ -167,12 +168,12 @@ def paint_glove(w, px):
     # the sewn edges between back and palm
     dg = fin | palm | th; al = np.where(palm, x, w.s); h += dg * (x > -.012) * (rut(e, .0009, .75 * MM) + .34 * MM * np.exp(-((e - .0018) / .0009) ** 2) + thread(e, al, .0033, .0028, .22 * MM))
     # cuff: smooth neoprene, bound edges
-    c = x - cuff_x(y); cf = palm & (c < 0); up = c + .0125 - .10 * y; ang = np.arctan2(y, z + .001) * .028; h += palm * (rut(c - .0010, .0008, .40 * MM) + thread(-c, ang, .0026, .0028, .24 * MM) + rut(up - .0006, .0006, .30 * MM) + thread(-up, ang, .0020, .0028, .24 * MM)); rough = np.where(cf, .78, rough); L.put(2, palm * band(up, -.0008, .0010, aa) * 0)
+    c = x - cuff_x(y); cf = palm & (c < 0); up = lap(c, y); ang = np.arctan2(y, z + .001) * .028; h += palm * (rut(c - .0010, .0008, .40 * MM) + thread(-c, ang, .0026, .0028, .24 * MM) + rut(up - .0006, .0006, .30 * MM) + thread(-up, ang, .0020, .0028, .24 * MM)); h += cf * (up < 0) * .10 * MM * np.sin(TAU * up / .0026); rough = np.where(cf, .82, rough); L.put(0, cf * .015); L.put(2, palm * band(up, -.0008, .0010, aa) * 0)
     h += (palm & (x < -.0500)) * 0
     # dark cloth: fine knit; the mark, small and raised
-    knit = (top & (back > 0) & (c > 0)) | (th & bk); h += knit * (cloth(x + .3 * y, y, .0026, .022 * MM) + .16 * MM * soft(P * [1.6, .7, .7], .016, 2)); m = bolt(); Hh = .0074; q = m.sdf(-(y - .003) / Hh, (x - .0155) / Hh) * Hh; g = top * cov(q, aa); L.put(0, g); h += top * dome(q, .55 * MM, .0009); rough = np.where(g > .5, .5, rough)
+    knit = (top & (back > 0) & (c > 0)) | (th & bk); h += knit * (cloth(x + .3 * y, y, .0024, .05 * MM) + .42 * MM * soft(P * [1.7, .6, .6], .015, 2)); m = bolt(); Hh = .0074; q = m.sdf(-(y - .003) / Hh, (x - .0155) / Hh) * Hh; g = top * cov(q, aa); L.put(0, g); h += top * dome(q, .55 * MM, .0009); rough = np.where(g > .5, .5, rough)
     # nothing on a worn glove is quite even
-    knb = (fin & (strip < 0)) | (pan > .5); h += knb * cloth(np.where(fin, w.s, x), np.where(fin, w.v, y), .0018, .045 * MM); L.put(1, knb * np.clip(.030 + .030 * soft(P, .0030, 8) + .025 * soft(P, .019, 9), 0, .1)); h += .10 * MM * soft(P, .011, 1) * (dg & (K > 0)) + (fin & bk & (Q > 0)) * .10 * MM * soft(P * [.6, 1.6, 1], .007, 3); return L, h, rough
+    knb = (fin & (strip < 0)) | (pan > .5); h += (knb & ~(pan > .5)) * cloth(np.where(fin, w.s, x), np.where(fin, w.v, y), .0019, .06 * MM); L.put(1, knb * np.clip(.030 + .030 * soft(P, .0030, 8) + .025 * soft(P, .019, 9), 0, .1)); h += .10 * MM * soft(P, .011, 1) * (dg & (K > 0)) + (fin & bk & (Q > 0)) * .16 * MM * soft(P * [1.4, .8, 1], .008, 3); return L, h, rough
 
 
 # ---- parts laid over the wrist ---------------------------------------------------------------------------------------------------------
@@ -205,22 +206,22 @@ def look(G, a, b):
     k, m = G.shape[:2]; y = np.clip(b * (k - 1), 0, k - 1.001); x = np.clip((a + 1) / 2 * (m - 1), 0, m - 1.001); i, j = y.astype(int), x.astype(int); u, v = (y - i)[:, None], (x - j)[:, None]; return (G[i, j] * (1 - v) + G[i, j + 1] * v) * (1 - u) + (G[i + 1, j] * (1 - v) + G[i + 1, j + 1] * v) * u
 
 
-S0, S1, SX, SW = math.radians(-152), math.radians(14), -.0345, .0112      # the strap: from the palm round the thumb side to the back of the wrist; its middle line and half width
+S0, S1, SX, SW = math.radians(-158), math.radians(28), -.0395, .0108      # the strap: from the palm round the thumb side to the back of the wrist; its middle line and half width
 
 
 def plates(H, ang, thumb, grip):
-    cf = Cuff(lambda X: H.solid(X, ang, thumb, grip=grip)); base = 2.0 * MM          # the cuff itself stands this far above the hand
-    def strap_h(a, b): e = np.interp(np.abs(a), [0, .80, .93, 1], [1.7, 1.7, 1.35, -.6]) * MM; g = np.interp(b, [0, .02, .06, .80, .84, .97, .99, 1], [-.5, .7, 1, 1, 1.35, 1.35, .9, -.5]); return base + np.where(g < 0, -.6 * MM, e * np.where(e > 0, g, 1))
-    end = lambda b: np.interp(b, [0, .80, .90, .96, 1], [1, 1, .94, .80, .62])
-    strap = Plate('strap', cf, lambda a, b: (S0 + (S1 - S0) * b, SX + a * SW * end(b) + .0060 * step(.35, 1, b)), strap_h, [-1, -.84, .84, 1], [0, .05, .16, .28, .40, .52, .64, .75, .82, .90, .97, 1], 1.0)
-    rx, rh = lambda a: np.interp(a, [-1, -.40, -.18, .08, .32, 1], [-.0360, -.0528, -.0548, -.0550, -.0536, -.0430]), lambda a: np.interp(a, [-1, -.40, -.18, .08, .32, 1], [-2.0, -1.9, -1.1, 1.4, 2.75, 1.65]) * MM
-    rim = Plate('rim', cf, lambda a, b: (b * TAU, rx(a) + .0045 * np.sin(b * TAU) * step(1.2, -.2, a)), lambda a, b: rh(a), [-1, -.40, -.18, .08, .32, 1], np.linspace(0, 1, 25), .55, wrap=True); return [strap, rim]
+    cf = Cuff(lambda X: H.solid(X, ang, thumb, grip=grip)); base = 2.7 * MM          # the cuff itself stands this far above the hand
+    def strap_h(a, b): e = np.interp(np.abs(a), [0, .80, .93, 1], [1.7, 1.7, 1.35, -.6]) * MM; g = np.interp(b, [0, .02, .06, .73, .76, .97, .99, 1], [-.5, .7, 1, 1, 1.30, 1.30, .9, -.5]); return base + np.where(g < 0, -.6 * MM, e * np.where(e > 0, g, 1))
+    end = lambda b: np.interp(b, [0, .45, .74, .93, .98, 1], [1, 1, .80, .60, .50, .38])
+    strap = Plate('strap', cf, lambda a, b: (S0 + (S1 - S0) * b, SX + a * SW * end(b) + .0150 * step(.30, 1.05, b)), strap_h, [-1, -.84, .84, 1], [0, .05, .16, .28, .40, .50, .60, .69, .76, .86, .96, 1], 1.0)
+    rx, rh = lambda a: np.interp(a, [-1, -.40, -.18, .08, .32, 1], [-.0360, -.0560, -.0582, -.0584, -.0570, -.0440]), lambda a: np.interp(a, [-1, -.40, -.18, .08, .32, 1], [-2.0, -1.9, -1.1, 1.4, 2.75, 1.65]) * MM
+    rim = Plate('rim', cf, lambda a, b: (b * TAU, rx(a) + .0075 * np.sin(b * TAU) * step(1.2, -.1, a)), lambda a, b: rh(a), [-1, -.40, -.18, .08, .32, 1], np.linspace(0, 1, 25), .55, wrap=True); return [strap, rim]
 
 
 def paint_plate(kind, a, b, n):
     L = Layers(n); L.w[:] = 0; h = np.zeros(n); rough = np.full(n, .8)
     if kind == 'strap':
-        L.w[:, 1] = 1; L.put(2, (b > .835) * 1.0); x, y = a * SW, b * .078; ed = (1 - np.abs(a)) * SW; rough[:] = .62; h += thread(ed, y, .0026, .0030, .26 * MM) + rut(b * .078 - .0640, .0006, .35 * MM); tab = b > .835; h += tab * (np.abs(a) < .72) * .35 * MM * step(-.3, .3, np.sin(TAU * y / .0026)); h += .03 * MM * np.sin(x * 4200) * np.sin(y * 4200)
+        L.w[:, 1] = 1; L.put(2, (b > .745) * 1.0); x, y = a * SW, b * .078; ed = (1 - np.abs(a)) * SW * .8; rough[:] = .62; h += thread(ed, y, .0026, .0030, .26 * MM) + rut(b * .078 - .0581, .0006, .35 * MM); tab = b > .745; h += tab * (np.abs(a) < .72) * .35 * MM * step(-.3, .3, np.sin(TAU * y / .0026)); h += .03 * MM * np.sin(x * 4200) * np.sin(y * 4200)
     else: L.w[:, 1] = 1; h += rut((a - .62) * .008, .0006, .3 * MM); h += .07 * MM * np.sin(b * TAU * 70) * (a < 0)
     return L, h, rough
 
@@ -253,7 +254,7 @@ def denser(m, f, H):
     return np.vstack([T0[plain], T]), np.concatenate([q0[plain], qi]), np.concatenate([C[c0[plain]], st]), np.concatenate([np.arange(n), fine]), np.unique(key)
 
 
-BLACK = .30                                                       # palm leather: the dark colour of the glove, darker still
+BLACK = .20                                                       # palm leather: the dark colour of the glove, darker still
 
 
 def build(G, size=1024):
@@ -289,14 +290,14 @@ def build(G, size=1024):
     cr = np.clip(-hs / (.45 * MM), 0, 1) * .22 + np.clip(.92 - aot, 0, 1) * .30; LL = Layers(NN); LL.w = mask; LL.w = np.column_stack([mask[:, 0] * (1 - cr), mask[:, 1] + mask[:, 0] * cr, mask[:, 2:]]); groove = np.clip(1 + np.minimum(hs, 0) / .0010, .40, 1); img = dict(mask=at.texture(LL.mask()), normal=at.normal_texture(nh), orm=at.texture(np.stack([aot * groove, rough, 0 * aot], 1), size // 2)); vi, uv, Ti = BK.split(VV['fist'], T, uvc); acc = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W', 'oR', 'oRn', 'oL', 'oLn')}; off = 0
     # vertex colours: soft shade, and the palm leather as a darker tone of the second colour. A corner belongs to the chart it lies on, so back and palm part cleanly
     cq = np.zeros(len(vi), int); cq[Ti.ravel()] = np.repeat(qi, 3); vb = vi < ng; MV = np.vstack([m.V, XF[fi[n:]]]); wv = Where(H, MV[vi[vb]], pd[cq[vb]], isb[cq[vb]]); relief(wv); lea = np.zeros(vb.sum()); ad = np.abs(wv.a); xv, yv = wv.P[:, 0], wv.P[:, 1]
-    lea = np.where((wv.D == 5) & ~wv.bk, step(-.0145, -.0120, xv - .05 * yv), 0); lea = np.where((wv.D < 4) & ~wv.bk, np.where((ad > 2.2) | (wv.s < .013), 1, 0), lea); lea = np.where(wv.D == 4, np.where(wv.bk, .85 * step(.006, .026, wv.s), 1), lea); prn = (wv.D < 2) & (wv.s > np.where(wv.D == 0, sum(H.FING[0][1]), sum(H.FING[1][1])) - .0500); lea = np.where(prn, 0, lea)
+    lea = np.where((wv.D == 5) & ~wv.bk, step(-.0145, -.0120, xv - .05 * yv), 0); lea = np.where((wv.D < 4) & ~wv.bk, np.where((ad > 2.2) | (wv.s < .013), 1, 0), lea); lea = np.where(wv.D == 4, np.where(wv.bk, .85 * step(.006, .026, wv.s), 1), lea); prn = (wv.D < 2) & (wv.s > np.where(wv.D == 0, sum(H.FING[0][1]), sum(H.FING[1][1])) - .0480); lea = np.where(prn, 0, lea)
     col = np.full(len(vi), .95); col[vb] = (.46 + .54 * np.clip(ao[vi[vb]], 0, 1) ** 1.1) * (1 - (1 - BLACK) * lea) * np.where((wv.D == 5) & (xv > -.0130 + .05 * yv) | (wv.D == 4), .70, 1); x = np.concatenate([MV[:, 0], VV['fist'][ng:, 0]])[vi]
     if (G.R_.top.get('sleeve') or 0) > .9:                              # a long sleeve ends right behind the strap: the end of the cuff lies under it
         cf = cuff_fit(G, J, F, b, k)
         for V_ in VV.values(): V_[:, 1] = take_in(V_[:, 1], V_[:, 0], cf); V_[:, 1:] *= 1 - .24 * step(-.0400, -.0500, V_[:, :1])
     else:
         cf = cuff_fit(G, J, F, b, k)
-        for V_ in VV.values(): V_[:, 1] = np.where(V_[:, 0] < -.028, take_in(V_[:, 1], V_[:, 0], cf), V_[:, 1])
+        for V_ in VV.values(): V_[:, 1] = np.where(V_[:, 0] < -.028, take_in(V_[:, 1], V_[:, 0], cf), V_[:, 1]); V_[:, 1:] *= 1 + .07 * step(-.050, -.064, V_[:, :1])     # the hem opens a little over the bare arm
     for S_ in 'RL':
         R, o = G.hand_frame(J, F, S_, k); Rn = R / k; toW = lambda X: X @ R.T + o; V1, V2 = toW(VV['fist'])[vi], toW(VV['open'])[vi]; n1, n2 = N['fist'][vi] @ Rn.T, N['open'][vi] @ Rn.T; fa = step(-.004, -.034, x); J_ = np.zeros((len(vi), 4), int); W_ = np.zeros((len(vi), 4)); J_[:, 0], J_[:, 1] = G.BI['hand' + S_], G.BI['foreArm' + S_]; W_[:, 0], W_[:, 1] = 1 - fa, fa
         acc['V'].append(V1); acc['N'].append(n1); acc['T'].append((Ti if np.linalg.det(Rn) > 0 else Ti[:, ::-1]) + off); acc['UV'].append(uv); acc['COL'].append(np.stack([col, col, col, 0 * col], 1)); acc['J'].append(J_); acc['W'].append(W_); z0 = np.zeros_like(V1)

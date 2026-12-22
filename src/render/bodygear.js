@@ -48,13 +48,29 @@ function join(list, material, skeleton, name) {
   const o = new THREE.SkinnedMesh(G, material); o.name = name; o.bind(skeleton, new THREE.Matrix4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
 }
 
+// The shirt under a chest protector goes along with the protector: its vertices take over the bone weights of the plate above them (fading out around its
+// edge), so no fold can come through the plates in any pose
+function follow(o, vest, names, fixed) {
+  const A = o.geometry.attributes, P = A.position, N = A.normal, J = A.skinIndex, W = A.skinWeight, at = names.map((n) => o.skeleton.bones.findIndex((b) => b.name === n)), I = new Uint8Array(P.count * 4), S = new Uint8Array(P.count * 4), C = 0.055, NEAR = 0.034, grid = new Map(), T = [], a = V(), b = V(), c = V(), n = V(), p = V(), key = (x, y, z) => (Math.floor(x / C) + 512) * 1048576 + (Math.floor(y / C) + 512) * 1024 + Math.floor(z / C) + 512;
+  for (const { g } of vest) { const Q = g.attributes, X = g.index.array; for (let i = 0; i < X.length; i += 3) { a.fromBufferAttribute(Q.position, X[i]); b.fromBufferAttribute(Q.position, X[i + 1]); c.fromBufferAttribute(Q.position, X[i + 2]); n.fromBufferAttribute(Q.normal, X[i]).add(p.fromBufferAttribute(Q.normal, X[i + 1])).add(p.fromBufferAttribute(Q.normal, X[i + 2])).normalize(); const k = Math.min(6, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.014)));
+    for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { const f = [1 - (u + v) / k, u / k, v / k]; p.copy(a).multiplyScalar(f[0]).addScaledVector(b, f[1]).addScaledVector(c, f[2]); const j = T.push([p.x, p.y, p.z, n.x, n.y, n.z, X[i], X[i + 1], X[i + 2], f, Q]) - 1, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
+  for (let i = 0; i < P.count; i++) { const w = new Float32Array(o.skeleton.bones.length); let sum = 0, near = 9; for (let k = 0; k < 4; k++) w[J.getComponent(i, k)] += W.getComponent(i, k); p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
+    if (!fixed(i)) { const m = new Float32Array(w.length);
+      for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) for (const j of grid.get(key(p.x + q * C, p.y + r * C, p.z + s * C)) || []) { const t = T[j]; if (t[3] * n.x + t[4] * n.y + t[5] * n.z < 0.35) continue; const x = p.x - t[0], y = p.y - t[1], z = p.z - t[2], d = x * t[3] + y * t[4] + z * t[5], l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > NEAR || d > 0.036 || d < -0.05) continue;
+        near = Math.min(near, l); const g = Math.exp(-l * l / 1e-4); sum += g; for (let c = 0; c < 3; c++) for (let k = 0; k < 4; k++) { const e = at[t[10].skinIndex.getComponent(t[6 + c], k)]; if (e >= 0) m[e] += g * t[9][c] * t[10].skinWeight.getComponent(t[6 + c], k); } }
+      if (sum > 0) { const f = Math.min(1, Math.max(0, (NEAR - near) / 0.022)), g = f * f * (3 - 2 * f); for (let k = 0; k < w.length; k++) w[k] += (m[k] / sum - w[k]) * g; } }
+    let left = 255, all = 0; const best = []; for (let k = 0; k < 4; k++) { let e = 0; for (let j = 1; j < w.length; j++) if (w[j] > w[e]) e = j; best.push([e, w[e]]); all += w[e]; w[e] = -1; }
+    for (let k = 3; k >= 0; k--) { const v = k ? Math.round(Math.max(0, best[k][1]) / all * 255) : left; left -= v; I[i * 4 + k] = best[k][0]; S[i * 4 + k] = v; } }
+  return [I, S];
+}
+
 // Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
 // its own copy of the positions, the undo functions are returned). Behind the knee the trousers fold when the leg bends, so they go deeper there
 const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.006, Pants: 0.006, Body: 0.011 }, LAYERS = Object.keys(ROOM);
-const PRESSED = new Map(); function press(rig, list, what) {
+const PRESSED = new Map(); function press(rig, list, what, vest = [], names = []) {
   // Worn before: the clothes are laid out as last time, without calculating (another colour, trying things on and off)
   const cloth = []; rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) cloth.push(o); }); const mark = `${what}|${cloth.map((o) => o.geometry.uuid).join()}`, known = PRESSED.get(mark), memo = new Map();
-  const put = (o, B) => { const old = o.geometry, G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.userData = old.userData; G.setDrawRange(old.drawRange.start, old.drawRange.count); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; G.setAttribute('position', new THREE.BufferAttribute(B, 3)); memo.set(o.name, B); o.geometry = G; return () => { if (o.geometry === G) o.geometry = old; G.dispose(); }; };
+  const put = (o, B) => { const old = o.geometry, G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.userData = old.userData; G.setDrawRange(old.drawRange.start, old.drawRange.count); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; G.setAttribute('position', new THREE.BufferAttribute(B, 3)); if (B.skin) { G.setAttribute('skinIndex', new THREE.BufferAttribute(B.skin[0], 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(B.skin[1], 4, true)); } memo.set(o.name, B); o.geometry = G; return () => { if (o.geometry === G) o.geometry = old; G.dispose(); }; };
   if (known) { PRESSED.delete(mark); PRESSED.set(mark, known); return cloth.filter((o) => known.has(o.name)).map((o) => put(o, known.get(o.name))); }
   PRESSED.set(mark, memo); if (PRESSED.size > 10) PRESSED.delete(PRESSED.keys().next().value);
   const grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
@@ -78,7 +94,7 @@ const PRESSED = new Map(); function press(rig, list, what) {
       for (let q = -wide; q <= wide; q++) for (let r = -wide; r <= wide; r++) for (let s = -wide; s <= wide; s++) for (const e of moved.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)) || []) { const f = Math.min(1, 1.6 - Math.hypot(p.x - e[0], p.y - e[1], p.z - e[2]) / 0.028 / wide) * (wide > 1 ? 1.4 : 1); if (f <= 0) continue; const l = f * f * (e[3] ** 2 + e[4] ** 2 + e[5] ** 2); if (l > best) { best = l; at = e; by = f; } }
       if (at) { if (wide > 1) by = Math.max(by, Math.min(by, 1) * 0.026 / Math.hypot(at[3], at[4], at[5])); D[u * 3] = at[3] * by; D[u * 3 + 1] = at[4] * by; D[u * 3 + 2] = at[5] * by; } }
     for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last) continue; last = u; const x = D[u * 3], y = D[u * 3 + 1], z = D[u * 3 + 2]; if (x * x + y * y + z * z < 1e-7) continue; p.fromBufferAttribute(A, i); const h = key(p.x, p.y, p.z); (moved.get(h) || moved.set(h, []).get(h)).push([p.x, p.y, p.z, x, y, z]); }
-    const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } undo.push(put(o, B)); }
+    const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } if (o.name === 'Jersey' && vest.length) B.skin = follow(o, vest, names, fixed); undo.push(put(o, B)); }
   return undo;
 }
 
@@ -116,7 +132,7 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
   if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
-  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...press(rig, [...big, ...small, ...black], want.map((w) => w[0]).join()));
+  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...press(rig, [...big, ...small, ...black], want.map((w) => w[0]).join(), chest ? [...big, ...black.slice(0, 1)] : [], kit.userData.bones));
   back.push(guardTail(rig, [...shirt, ...big, ...(neck ? small.filter((e) => e.slot === 0) : [])]) || (() => {}));
   hero._bodyGear = () => { holder.removeFromParent(); for (const o of out) { o.geometry.dispose(); setTimeout(() => o.material.dispose(), 1500); /* later: the next gear takes over the finished shaders */ } skeleton.dispose(); for (const h of Object.values(J.half)) h.removeFromParent(); back.forEach((f) => f()); }; return holder;
 }

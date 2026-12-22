@@ -178,14 +178,14 @@ def _raster(Q, F, n):
     return T, B
 
 
-def unwrap(P, F, CN, size=1024, pad=3, scale=None):
+def unwrap(P, F, CN, size=1024, pad=3):
     """Charts and packing (xatlas); hard edges become seams. -> positions, normals, uv, faces, texels per mm"""
     import xatlas
-    V = np.concatenate([P[F].reshape(-1, 3), CN.reshape(-1, 3)], 1); _, first, inv = np.unique(np.round(V * [1e3] * 3 + [0] * 3 if False else np.c_[V[:, :3] * 1e3, V[:, 3:] * 200]).astype(np.int64), axis=0, return_index=True, return_inverse=True); V = V[first]; G = inv.reshape(-1, 3)
-    A = xatlas.Atlas(); X = V[:, :3] if scale is None else V[:, :3]; A.add_mesh(X.astype(np.float32), G.astype(np.uint32), V[:, 3:].astype(np.float32)); co = xatlas.ChartOptions(); co.normal_seam_weight = 2000.0; co.normal_deviation_weight = 1.2; co.roundness_weight = .02; co.straightness_weight = 4.0; co.max_iterations = 4; co.max_cost = 3.2
+    V = np.concatenate([P[F].reshape(-1, 3), CN.reshape(-1, 3)], 1); _, first, inv = np.unique(np.round(np.c_[V[:, :3] * 1e3, V[:, 3:] * 200]).astype(np.int64), axis=0, return_index=True, return_inverse=True); V = V[first]; G = inv.reshape(-1, 3)
+    A = xatlas.Atlas(); A.add_mesh(V[:, :3].astype(np.float32), G.astype(np.uint32), V[:, 3:].astype(np.float32)); co = xatlas.ChartOptions(); co.normal_seam_weight = 2000.0; co.normal_deviation_weight = 1.2; co.roundness_weight = .02; co.straightness_weight = 4.0; co.max_iterations = 4; co.max_cost = 3.2
     po = xatlas.PackOptions(); po.padding = pad; po.bilinear = True; po.rotate_charts = True; po.bruteForce = True; lo, hi = .6, 6.0; best = None
     for _ in range(9):                                      # largest scale that still fits one square page
-        m = (lo + hi) / 2; po.texels_per_unit = m; po.resolution = size; A.generate(co, po) if best is None and _ == 0 else A.generate(co, po)
+        m = (lo + hi) / 2; po.texels_per_unit = m; po.resolution = size; A.generate(co, po)
         if A.atlas_count == 1 and A.width <= size and A.height <= size: best = m; lo = m; r = A.get_mesh(0)[0:3], (A.width, A.height)
         else: hi = m
         if hi - lo < .04: break

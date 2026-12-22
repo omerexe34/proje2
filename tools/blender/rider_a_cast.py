@@ -14,7 +14,7 @@ CAST = dict(
                 top=dict(kind='wind_jersey', sleeve=.46, ease=.062, hem=.070, collar=.018, cuff=0, srows=16, spinepad=0), bottom=dict(kind='shorts', leg=.455, ease=.095, cuff=0, rows=(8, 21)),
                 helmet='hafif', goggles='hafif', pads=True, braid=.42, arms='base', hair=(62, 38, 26)),
     baran=Rider(name='baran', seed=33, height=1.90, shoulder=1.10, hip=1.06, chest=1.06, waist=1.05, muscle=1.22, fat=.45, glute=1.04, limb=1.10, hand=1.10, foot=1.06, relief=1.55, number='53',
-                top=dict(kind='flannel', sleeve=.60, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),
+                top=dict(kind='flannel', sleeve=.60, folds=1.15, crisp=.12, inside=.022, ease=.070, hem=.115, collar=.022, cuff=0, srows=19, spinepad=0, lossy=True, roll=(.0012, .0085, .0095, .0060), flap=(.0165, .0150, .0130, .0120), flap_up=(-.006, -.002, .003, .008)),
                 bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.060, rows=(8, 37), kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
                 helmet='enduro', goggles='retro', arms='skin', face='beard', skin=(205, 154, 124), hair=(60, 36, 22)),
     deniz=Rider(name='deniz', seed=45, height=1.66, shoulder=.91, hip=.92, chest=.88, waist=.88, muscle=.62, glute=.94, limb=.83, hand=.94, foot=1.0, relief=1.5, number='16',

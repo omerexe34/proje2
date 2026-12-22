@@ -1,6 +1,7 @@
-// Downhill bike rig: drives every joint of assets/models/bike_dh.glb from a handful of numbers (contract, section 4).
+// Downhill bike rig: drives every joint of a bike file (assets/models/bike_dh.glb, bike_v.glb) from a handful of numbers (contract, section 4).
 //   const bike = new BikeRig(gltf.scene.clone(true)); scene.add(bike.root); bike.set({ rear: 0.08, front: 0.05, crank: a });
-// Pivots, chain and hose data come from the extras that tools/blender/bike.py writes into the GLB, so model and rig cannot drift apart.
+// Pivots, chain and hose data come from the extras that tools/blender/bike.py and bike_v.py write into the GLB, so model and rig cannot drift apart.
+// extras.rig.kind picks the rear suspension: none = one high pivot with link and rocker (bike_dh), 'vpp' = swingarm on two short links (bike_v).
 // set() allocates nothing and skips every part whose inputs did not change.
 import * as THREE from 'three';
 import { applyPaint } from './paint.js';
@@ -52,7 +53,7 @@ function smear() {
 
 export class BikeRig {
   constructor(scene) {
-    let bike = null; scene.traverse((o) => { if (o.userData.rig) bike = o; }); if (!bike) throw new Error('BikeRig: not a bike made by tools/blender/bike.py'); const G = bike.userData.rig;
+    let bike = null; scene.traverse((o) => { if (o.userData.rig) bike = o; }); if (!bike) throw new Error('BikeRig: not a bike made by tools/blender/bike.py or bike_v.py'); const G = bike.userData.rig;
     const n = (this.nodes = {}); bike.traverse((o) => { if (o.name && !n[o.name]) n[o.name] = o; });
     // root › Bike (frame and everything on it, turns with `whip`) + Steer (bar, fork, front wheel) + Hoses (bridge between the two)
     this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
@@ -113,59 +114,81 @@ export class BikeRig {
     if (q.D.visible && !q.air) { q.air = true; this.root.traverse((m) => { if (m.material === q.D) m.castShadow = false; }); }      // light passes between the spokes
   }
 
-  // Four-bar rear end: swingarm P-A carries the link pin T; link T-S turns the rocker about R; rocker end U squeezes the shock against M.
+  // --- rear suspension -------------------------------------------------------------------------------------------------
+  // arm: pose of the swingarm in the frame. Its pivot rests at (px, py), is now at (x, y), and the arm has turned by th.
   _initLinkage() {
-    const { P, T, S, R, U, M, A } = this.G, k = (this.k = {}), at = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-    k.L = d(P, A); k.a0 = PI - Math.asin((A[1] - P[1]) / k.L); k.r2 = d(R, S) ** 2; k.l2 = d(T, S) ** 2; k.aS = at(R, S); k.aL = at(T, S); k.aU = at(U, M);
-    k.side = Math.sign((T[0] - R[0]) * (S[1] - R[1]) - (T[1] - R[1]) * (S[0] - R[0])); k.s0 = this.G.spring[0]; k.s1 = d(U, M) - this.G.spring[1]; k.len = d(U, M) - k.s0 - k.s1;
+    const G = this.G, k = (this.k = {}), at = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]); this.vpp = G.kind === 'vpp'; const [px, py] = this.vpp ? G.L2 : G.P, [top, low] = this.vpp ? [G.M, G.K] : [G.U, G.M];
+    this.arm = { px, py, x: px, y: py, th: 0 }; k.aU = at(top, low); k.s0 = G.spring[0]; k.s1 = d(top, low) - G.spring[1]; k.len = d(top, low) - k.s0 - k.s1;
+    if (this.vpp) this._initVpp(at, d); else { const { P, T, S, R, A } = G; k.L = d(P, A); k.a0 = PI - Math.asin((A[1] - P[1]) / k.L); k.r2 = d(R, S) ** 2; k.l2 = d(T, S) ** 2; k.aS = at(R, S); k.aL = at(T, S); k.side = Math.sign((T[0] - R[0]) * (S[1] - R[1]) - (T[1] - R[1]) * (S[0] - R[0])); }
+  }
+  // Pose of the swingarm when the rear axle has risen by `rear`
+  _arm(rear) {
+    const { P, A } = this.G, k = this.k, q = this.arm; if (this.vpp) this._vppAt(this._vppAngle(rear)); else q.th = PI - Math.asin((A[1] + rear - P[1]) / k.L) - k.a0; this.sw = q.th; return q;
   }
   _rear(rear) {
-    const { P, T, R, U, M, A } = this.G, k = this.k, n = this.nodes, th = (this.sw = PI - Math.asin((A[1] + rear - P[1]) / k.L) - k.a0), c = Math.cos(th), s = Math.sin(th);
-    const tx = P[0] + c * (T[0] - P[0]) - s * (T[1] - P[1]), ty = P[1] + s * (T[0] - P[0]) + c * (T[1] - P[1]);
-    const dx = tx - R[0], dy = ty - R[1], d = Math.hypot(dx, dy), a = (d * d + k.r2 - k.l2) / (2 * d), h = k.side * Math.sqrt(Math.max(0, k.r2 - a * a));
-    const sx = (a * dx - h * dy) / d, sy = (a * dy + h * dx) / d, ro = wrap(Math.atan2(sy, sx) - k.aS), cr = Math.cos(ro), sr = Math.sin(ro);
-    const ux = R[0] + cr * (U[0] - R[0]) - sr * (U[1] - R[1]), uy = R[1] + sr * (U[0] - R[0]) + cr * (U[1] - R[1]), sh = wrap(Math.atan2(M[1] - uy, M[0] - ux) - k.aU);
-    n.Swingarm.rotation.z = th; n.Rocker.rotation.z = ro; n.Link.position.set(tx, ty, 0); n.Link.rotation.z = wrap(Math.atan2(R[1] + sy - ty, R[0] + sx - tx) - k.aL);
-    n.ShockBody.position.set(ux, uy, 0); n.ShockBody.rotation.z = n.ShockShaft.rotation.z = sh; this.shock = Math.hypot(M[0] - ux, M[1] - uy); n.ShockSpring.scale.y = (this.shock - k.s0 - k.s1) / k.len;
-    this.anchors.rearAxle.position.set(P[0] + c * (A[0] - P[0]) - s * (A[1] - P[1]), P[1] + s * (A[0] - P[0]) + c * (A[1] - P[1]), 0);
+    const G = this.G, { A } = G, k = this.k, n = this.nodes, q = this._arm(rear), c = Math.cos(q.th), s = Math.sin(q.th), at = (x, y) => (_v.set(q.x + c * (x - q.px) - s * (y - q.py), q.y + s * (x - q.px) + c * (y - q.py), 0), _v); let tx, ty, bx, by;
+    if (this.vpp) { n.Link.rotation.z = k.a; n.Rocker.rotation.z = k.up; n.ShockShaft.position.set(k.kx, k.ky, 0); [tx, ty] = G.M; bx = k.kx; by = k.ky; }      // links about their frame pivots, shock from the frame to the lower link
+    else {                                                                 // swingarm P-A carries the link pin T; link T-S turns the rocker about R; rocker end U squeezes the shock against M
+      const { T, R, U, M } = G, { x, y } = at(T[0], T[1]), dx = x - R[0], dy = y - R[1], d = Math.hypot(dx, dy), a = (d * d + k.r2 - k.l2) / (2 * d), h = k.side * Math.sqrt(Math.max(0, k.r2 - a * a));
+      const sx = (a * dx - h * dy) / d, sy = (a * dy + h * dx) / d, ro = wrap(Math.atan2(sy, sx) - k.aS), cr = Math.cos(ro), sr = Math.sin(ro); tx = R[0] + cr * (U[0] - R[0]) - sr * (U[1] - R[1]); ty = R[1] + sr * (U[0] - R[0]) + cr * (U[1] - R[1]); bx = M[0]; by = M[1];
+      n.Rocker.rotation.z = ro; n.Link.position.set(x, y, 0); n.Link.rotation.z = wrap(Math.atan2(R[1] + sy - y, R[0] + sx - x) - k.aL);
+    }
+    n.Swingarm.position.set(q.x, q.y, 0); n.Swingarm.rotation.z = q.th; const sh = wrap(Math.atan2(by - ty, bx - tx) - k.aU); this.shock = Math.hypot(bx - tx, by - ty);
+    n.ShockBody.position.set(tx, ty, 0); n.ShockBody.rotation.z = n.ShockShaft.rotation.z = sh; n.ShockSpring.scale.y = (this.shock - k.s0 - k.s1) / k.len; this.anchors.rearAxle.position.copy(at(A[0], A[1]));
+  }
+  // Virtual pivot: lower link L1-L2 (it also carries the eye K of the shock), upper link U1-U2, the swingarm between L2 and U2. The angle of the lower link
+  // is the free one; which angle lifts the axle by `rear` is looked up in a table and made exact with a few secant steps.
+  _initVpp(at, d) {
+    const { L1, L2, U1, U2, A } = this.G, k = this.k, K = (k.n = 40); k.d2 = d(L2, U2) ** 2; k.u2 = d(U1, U2) ** 2; k.aD = at(L2, U2); k.aUp = at(U1, U2); k.side = Math.sign((U1[0] - L2[0]) * (U2[1] - L2[1]) - (U1[1] - L2[1]) * (U2[0] - L2[0])); k.tab = new Float64Array(K + 1);
+    let a = 0, y = 0; const step = -0.0025; for (let i = 1; i <= K; i++) { const want = (0.2 * i) / K; for (let j = 0; j < 4000 && y < want; j++) { a += step; const z = this._vppAt(a) - A[1]; if (!(z > y)) throw new Error('BikeRig: rear suspension locks up'); if (z >= want) { k.tab[i] = a - (step * (z - want)) / (z - y); } y = z; } if (!k.tab[i]) k.tab[i] = a; }
+  }
+  // Lower link turned by a (radians, negative = upwards at the back): sets arm and links, returns the height of the axle
+  _vppAt(a) {
+    const { L1, L2, U1, K, A } = this.G, k = this.k, q = this.arm, c = Math.cos(a), s = Math.sin(a), x = L1[0] + c * (L2[0] - L1[0]) - s * (L2[1] - L1[1]), y = L1[1] + s * (L2[0] - L1[0]) + c * (L2[1] - L1[1]);
+    const dx = U1[0] - x, dy = U1[1] - y, d = Math.hypot(dx, dy), e = (d * d + k.d2 - k.u2) / (2 * d), h = k.side * Math.sqrt(Math.max(0, k.d2 - e * e)), ux = x + (e * dx - h * dy) / d, uy = y + (e * dy + h * dx) / d;
+    q.x = x; q.y = y; q.th = wrap(Math.atan2(uy - y, ux - x) - k.aD); k.a = a; k.up = wrap(Math.atan2(uy - U1[1], ux - U1[0]) - k.aUp); k.kx = L1[0] + c * (K[0] - L1[0]) - s * (K[1] - L1[1]); k.ky = L1[1] + s * (K[0] - L1[0]) + c * (K[1] - L1[1]);
+    return y + Math.sin(q.th) * (A[0] - L2[0]) + Math.cos(q.th) * (A[1] - L2[1]);
+  }
+  _vppAngle(rear) {
+    const k = this.k, want = this.G.A[1] + rear, f = (rear / 0.2) * k.n, i = Math.min(k.n - 1, Math.floor(f)); let a = k.tab[i] + (k.tab[i + 1] - k.tab[i]) * (f - i), b = a - 1e-4, ya = this._vppAt(a) - want; if (Math.abs(ya) < 1e-9) return a;
+    for (let j = 0; j < 6; j++) { const yb = this._vppAt(b) - want; if (Math.abs(yb) < 1e-9 || yb === ya) return b; const t = b - (yb * (b - a)) / (yb - ya); a = b; ya = yb; b = t; } return b;
   }
 
   // --- chain ---------------------------------------------------------------------------------------------------------
-  // Closed belt round chainring › tension jockey › guide jockey › cog › idler. The derailleur cage swings so that the length never changes.
+  // Closed belt round chainring › tension jockey › guide jockey › cog (› idler, if the bike has one). The derailleur cage swings so that the length never changes.
   _initChain() {
-    const C = this.G.chain, r = (t) => (t * C.pitch) / TAU, c = (this.c = { r: [r(C.ring), r(C.jockey), r(C.jockey), r(C.cog), r(C.idler)], s: [1, 1, -1, 1, 1], x: new Float64Array(5), y: new Float64Array(5), a0: new Float64Array(5), len: new Float64Array(10), px: new Float64Array(5), py: new Float64Array(5), qx: new Float64Array(5), qy: new Float64Array(5), out: new Float64Array(5) });
-    const K = (this.K = 40), rest = C.cage[1], goal = C.links * C.pitch, f = (t) => this._path(this._th(t.rear), t.cage) - goal; for (const q of ['cage', 'cog', 'idl', 'jt', 'jg']) c[q] = new Float64Array(K + 1);
-    this._path(0, rest); c.off = mod((c.a0[0] - 3 * PI / C.ring) * c.r[0], 2 * C.pitch);
+    const C = this.G.chain, r = (t) => (t * C.pitch) / TAU, n = (this.cn = C.idler ? 5 : 4), c = (this.c = { r: [r(C.ring), r(C.jockey), r(C.jockey), r(C.cog), r(C.idler || 1)], s: [1, 1, -1, 1, 1], x: new Float64Array(5), y: new Float64Array(5), a0: new Float64Array(5), len: new Float64Array(10), px: new Float64Array(5), py: new Float64Array(5), qx: new Float64Array(5), qy: new Float64Array(5), out: new Float64Array(5) });
+    const K = (this.K = 40), rest = C.cage[1], goal = C.links * C.pitch, f = (t) => this._path(t.cage) - goal; for (const q of ['cage', 'cog', 'idl', 'jt', 'jg']) c[q] = new Float64Array(K + 1);
+    this._arm(0); this._path(rest); c.off = mod((c.a0[0] - 3 * PI / C.ring) * c.r[0], 2 * C.pitch);
     for (let i = 0, a = rest; i <= K; i++) {                                // cage angle and tooth phases over the travel
-      const rear = (0.2 * i) / K; for (let j = 0; j < 30; j++) { const e = f({ rear, cage: a }), g = (f({ rear, cage: a + 1e-5 }) - e) / 1e-5, d = Math.max(-0.1, Math.min(0.1, -e / g)); a += d; if (Math.abs(d) < 1e-9) break; }
-      c.cage[i] = a; this._path(this._th(rear), a);
+      this._arm((0.2 * i) / K); for (let j = 0; j < 30; j++) { const e = f({ cage: a }), g = (f({ cage: a + 1e-5 }) - e) / 1e-5, d = Math.max(-0.1, Math.min(0.1, -e / g)); a += d; if (Math.abs(d) < 1e-9) break; }
+      c.cage[i] = a; this._path(a);
       const phase = (k, t, prev) => { let s = 0; for (let j = 0; j < 2 * k; j++) s += c.len[j]; const p = TAU / t, u = mod((s + c.len[2 * k] / 2 - c.off) / C.pitch, 1), z = c.a0[k] + c.s[k] * ((u - 0.5) * p - c.len[2 * k] / 2 / c.r[k]); return i ? z - p * Math.round((z - prev) / p) : z - p * Math.round(z / p); };
-      c.cog[i] = phase(3, C.cog, c.cog[i - 1]); c.idl[i] = phase(4, C.idler, c.idl[i - 1]); c.jt[i] = phase(1, C.jockey, c.jt[i - 1]); c.jg[i] = phase(2, C.jockey, c.jg[i - 1]);
+      c.cog[i] = phase(3, C.cog, c.cog[i - 1]); if (n > 4) c.idl[i] = phase(4, C.idler, c.idl[i - 1]); c.jt[i] = phase(1, C.jockey, c.jt[i - 1]); c.jg[i] = phase(2, C.jockey, c.jg[i - 1]);
     }
     const m = this.nodes.Chain; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.teeth = C.ring;
   }
-  _th(rear) { const { A, P } = this.G, k = this.k; return PI - Math.asin((A[1] + rear - P[1]) / k.L) - k.a0; }
-  // Tangents and arcs of the belt for swingarm angle th and cage angle cage; returns its length.
-  _path(th, cage) {
-    const { P, A, chain: C } = this.G, c = this.c, { x, y, r, s, len } = c, co = Math.cos(th), si = Math.sin(th), gx = C.guide[0] - P[0], gy = C.guide[1] - P[1], ax = A[0] - P[0], ay = A[1] - P[1];
-    x[0] = y[0] = 0; x[2] = P[0] + co * gx - si * gy; y[2] = P[1] + si * gx + co * gy; x[1] = x[2] + C.cage[0] * Math.cos(cage); y[1] = y[2] + C.cage[0] * Math.sin(cage); x[3] = P[0] + co * ax - si * ay; y[3] = P[1] + si * ax + co * ay; x[4] = P[0]; y[4] = P[1];
-    for (let i = 0; i < 5; i++) {
-      const j = (i + 1) % 5, dx = x[j] - x[i], dy = y[j] - y[i], t = Math.atan2(dy, dx) + Math.asin((s[j] * r[j] - s[i] * r[i]) / Math.hypot(dx, dy)), nx = Math.sin(t), ny = -Math.cos(t);
+  // Tangents and arcs of the belt for the present pose of the swingarm and cage angle cage; returns its length.
+  _path(cage) {
+    const { P, A, chain: C } = this.G, c = this.c, { x, y, r, s, len } = c, q = this.arm, n = this.cn, co = Math.cos(q.th), si = Math.sin(q.th), gx = C.guide[0] - q.px, gy = C.guide[1] - q.py, ax = A[0] - q.px, ay = A[1] - q.py;
+    x[0] = y[0] = 0; x[2] = q.x + co * gx - si * gy; y[2] = q.y + si * gx + co * gy; x[1] = x[2] + C.cage[0] * Math.cos(cage); y[1] = y[2] + C.cage[0] * Math.sin(cage); x[3] = q.x + co * ax - si * ay; y[3] = q.y + si * ax + co * ay; if (n > 4) { x[4] = P[0]; y[4] = P[1]; }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, dx = x[j] - x[i], dy = y[j] - y[i], t = Math.atan2(dy, dx) + Math.asin((s[j] * r[j] - s[i] * r[i]) / Math.hypot(dx, dy)), nx = Math.sin(t), ny = -Math.cos(t);
       c.px[i] = x[i] - s[i] * r[i] * nx; c.py[i] = y[i] - s[i] * r[i] * ny; c.qx[i] = x[j] - s[j] * r[j] * nx; c.qy[i] = y[j] - s[j] * r[j] * ny;
       c.out[i] = Math.atan2(-s[i] * ny, -s[i] * nx); c.a0[j] = Math.atan2(-s[j] * ny, -s[j] * nx); len[2 * i + 1] = Math.hypot(c.qx[i] - c.px[i], c.qy[i] - c.py[i]);
     }
-    let L = 0; for (let i = 0; i < 5; i++) { len[2 * i] = mod((c.a0[i] - c.out[i]) * s[i], TAU) * r[i]; L += len[2 * i] + len[2 * i + 1]; }
+    let L = 0; for (let i = 0; i < n; i++) { len[2 * i] = mod((c.a0[i] - c.out[i]) * s[i], TAU) * r[i]; L += len[2 * i] + len[2 * i + 1]; }
     return L;
   }
   _chain(rear, crank) {
     const C = this.G.chain, c = this.c, n = this.nodes, K = this.K, f = (rear / 0.2) * K, i0 = Math.min(K - 1, Math.floor(f)), u = f - i0, mix = (a) => a[i0] + (a[i0 + 1] - a[i0]) * u;
-    const cage = mix(c.cage), L = this._path(this.sw, cage), M = n.Chain.instanceMatrix, m = M.array, N = C.links, zs = C.inner[0];
+    const cage = mix(c.cage), L = this._path(cage), M = n.Chain.instanceMatrix, m = M.array, N = C.links, zs = C.inner[0];
     const roll = crank * C.ring, tilt = cage - C.cage[1]; n.JockeyT.rotation.z = mix(c.jt) - roll / C.jockey - tilt; n.JockeyG.rotation.z = mix(c.jg) + roll / C.jockey - tilt;
-    n.DerCage.rotation.z = tilt - this.sw; n.Cassette.rotation.z = mix(c.cog) - roll / C.cog - this.sw; n.Idler.rotation.z = mix(c.idl) - roll / C.idler;
+    n.DerCage.rotation.z = tilt - this.sw; n.Cassette.rotation.z = mix(c.cog) - roll / C.cog - this.sw; if (n.Idler) n.Idler.rotation.z = mix(c.idl) - roll / C.idler;
     // walk along the belt; links alternate, so the offset only has to run over two pitches
-    let s = mod(c.off + (crank / TAU) * C.ring * C.pitch, 2 * C.pitch), g = 0, base = 0, X = 0, Y = 0; const step = L / N;
+    let s = mod(c.off + (crank / TAU) * C.ring * C.pitch, 2 * C.pitch), g = 0, base = 0, X = 0, Y = 0; const step = L / N, last = 2 * this.cn - 1;
     for (let i = 0; i <= N; i++, s += step) {
-      let q = s; if (q >= L) q -= L; if (q < base) { g = 0; base = 0; } while (g < 9 && q > base + c.len[g]) base += c.len[g++];
+      let q = s; if (q >= L) q -= L; if (q < base) { g = 0; base = 0; } while (g < last && q > base + c.len[g]) base += c.len[g++];
       const e = g >> 1, t = q - base; let px, py;
       if (g & 1) { const v = t / c.len[g]; px = c.px[e] + (c.qx[e] - c.px[e]) * v; py = c.py[e] + (c.qy[e] - c.py[e]) * v; } else { const a = c.a0[e] - (c.s[e] * t) / c.r[e]; px = c.x[e] + c.r[e] * Math.cos(a); py = c.y[e] + c.r[e] * Math.sin(a); }
       if (i) { const o = (i - 1) * 16, dx = px - X, dy = py - Y, d = 1 / Math.hypot(dx, dy); m[o] = dx * d; m[o + 1] = dy * d; m[o + 4] = -dy * d; m[o + 5] = dx * d; m[o + 10] = i & 1 ? 1 : zs; m[o + 12] = X; m[o + 13] = Y; m[o + 14] = C.z; }

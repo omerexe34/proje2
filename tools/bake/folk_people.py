@@ -137,9 +137,12 @@ class Figure3(Person):
     def world(s, P): return np.asarray(P, float)
     def move(s, V_, arm=None): return None
     HEAD = Head
-    def garment(s, kind, cut, col, floor=.16, **k):
+    def garment(s, kind, cut, col, floor=.16, front=0, **k):
         n = len(s.parts); s._cut = cut; Person.garment(s, kind, cut, col, **k)
-        for p in s.parts[n:]: p.floor = floor
+        for p in s.parts[n:]:
+            p.floor = floor
+            if front:                                                                      # under an open cardigan only the strip that shows: the rest cannot come through
+                m = (p.V[:, 0] > .015) & (np.abs(p.V[:, 1]) < front * s.k); T = p.T[m[p.T].all(1)]; u, j = np.unique(T, return_inverse=True); c = lambda a: np.asarray(a)[u] if a is not None and np.ndim(a) and len(a) == len(m) else a; p.V, p.T, p.W, p.keep = c(p.V), j.reshape(-1, 3), c(p.W), c(p.keep); p.Q = {q: c(a) for q, a in p.Q.items()} if isinstance(p.Q, dict) else c(p.Q)
 
     def bones(s):
         J, r = s.J, Rig(); par = dict(K.PARENT); order = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'] + [n + S for S in 'LR' for n in ('clav', 'upperArm', 'foreArm', 'hand')] + [n + S for S in 'LR' for n in ('thigh', 'shin', 'foot', 'toe')]
@@ -317,7 +320,7 @@ setattr(W, 'shalvar', shalvar)
 TEYZE = dict(build=Build(height=1.58, **{**CA.WOMAN, 'waist': 1.16, 'chest': 1.10, 'hip': 1.22, 'neck': 1.0, 'limb': 1.08, 'hand': 1.12, 'bust': 1.05}, fat=.75, stoop=4), short=(.88, -.055),
              face=Face(woman=1, age=.55, skin='#d6a07e', hair='#8a8078', style='none', hat='scarf', hatc=('#ddd0b6', '#c8344c', '#2f7f86', '#d9822f'), full=1.4, nose=1.12, open=.45, smile=.7, seed=9, size=1.32), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#d8cdb8', '#c98a8a'), slipper=('#2a9a94', '#17615f', '#8fd0c4'),
              wear=[dict(kind='trousers', cut=dict(ease=.040, leg=((0, .158), (.5, .172), (1, .165), (1.5, .150), (1.88, .080), (2, .070)), cuff=1.90, waist=.13), col=('shalvar', {}), tris=1500, floor=.38, long=1.08, around=1.06, soft=4e-6, pins='waist', dens=.95),
-                   dict(kind='top', cut=dict(ease=.026, hem_=-.07, cuff=.40, sleeve=((0, .075), (1, .066), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .150, .140, .190), (.1, .158, .132, .182), (.3, .152, .118, .160), (.45, .103, .100, .142)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.05, end=.12)), tris=260, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
+                   dict(kind='top', cut=dict(ease=.026, hem_=-.07, cuff=.40, sleeve=((0, .075), (1, .066), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .150, .140, .190), (.1, .158, .132, .182), (.3, .152, .118, .160), (.45, .103, .100, .142)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.05, end=.12)), front=.130, tris=230, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
                    dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.80, sleeve=((0, .092), (1, .080), (1.6, .072), (2, .055)), neck=(.530, .26, .088, .084), body=[(-.2, .175, .165, .222), (0, .190, .155, .212), (.1, .195, .145, .205), (.3, .180, .134, .188), (.45, .125, .118, .165)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('knit', dict(color='#a03c50', kind='cable', open_=True, hem=-.170, end=.50)), tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
              tris=dict(head=1250, hat=900, hand=460, leg=230, slipper=330))
 

@@ -19,7 +19,7 @@ def main(name, fast=False):
             if q.name not in ('stool', 'glass'): q.V = q.V + up
         for n in rig.names:
             if n not in ('stool', 'glass'): rig.at[n] = rig.at[n] + up
-        extras['ground'] = round(float(min(q.V[:, 2].min() for q in parts)), 4); opt = dict(tris=8600, size=1024, limit=(205000, 150000), weight=P.detail)
+        extras['ground'] = round(float(min(q.V[:, 2].min() for q in parts)), 4); far = name == 'teyze'; opt = dict(tris=8600, size=1024, normal_size=512 if far else None, limit=(205000, 60000 if far else 150000), weight=P.detail)     # Teyze is never close
     return FK.finish('folk_' + name, parts, rig, os.path.join(OUT, f'folk_{name}.glb'), extras=extras, say=lambda *a: print(*a, flush=True), **opt)
 
 

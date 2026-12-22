@@ -229,16 +229,11 @@ def paint_goggles():
     for side, sg in (('R', 1), ('L', -1)):                 # the design is drawn in unrolled coordinates X (seen from outside, 0 = back centre, + = right side of the head)
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
         box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -22, 22), 200, tf)
-        for s2 in (1, -1):                                 # front halves in the second colour, three slashes that lead into them, a long tapering blade towards the frame
+        for s2 in (1, -1):                                 # calm band: front halves in the second colour, a narrow gap and one accent bar in front of them
             if not ok(60 * s2): continue
-            sl = lambda a_, b_, v0=-23, v1=23, k_=.62, s2=s2: np.array([(a_ + k_ * v0, v0), (b_ + k_ * v0, v0), (b_ + k_ * v1, v1), (a_ + k_ * v1, v1)]) * [s2, 1]; pl = lambda pts, s2=s2: np.array(pts, float) * [s2, 1]
-            P.poly('R', sl(104, 400), 255, tf); [P.poly('G', sl(u, u + w_), 255, tf) for u, w_ in ((86, 11), (70, 7.5), (58, 4.5), (49, 2.4))]; P.poly('B', sl(107.5, 109.7), 255, tf)
-            P.poly('G', pl([(132, 11), (340, 2.4), (340, -2.4), (146, -4)]), 255, tf); P.poly('B', pl([(154, -8.5), (330, -5.6), (330, -7), (150, -13)]), 255, tf); P.poly('rough', pl([(132, 11), (340, 2.4), (340, -2.4), (146, -4)]), 80, tf)
-        P.poly('R', box(x0, x1, 19.6, 23), 255, tf); P.poly('R', box(x0, x1, -23, -19.6), 255, tf)
-        for X in np.arange(-34, 35, 3.4):                  # silicone grip dots around the mark
-            for Y in np.arange(-13.6, 14, 3.4):
-                if 11 < abs(X) < 40 - .6 * abs(Y) and ok(X): c_ = tf(np.array([[X, Y]]))[0]; P.poly('G', c_ + 1.7 * np.array([(math.cos(t), math.sin(t)) for t in np.linspace(0, 6.283, 9)[:-1]]), 255); P.poly('rough', c_ + 1.7 * np.array([(math.cos(t), math.sin(t)) for t in np.linspace(0, 6.283, 9)[:-1]]), 70)
-        P.mark('B', (0, 0), 11.5, 0, tf); P.mark('rough', (0, 0), 11.5, 0, tf, under=200)
+            sl = lambda a_, b_, v0=-23, v1=23, k_=.62, s2=s2: np.array([(a_ + k_ * v0, v0), (b_ + k_ * v0, v0), (b_ + k_ * v1, v1), (a_ + k_ * v1, v1)]) * [s2, 1]; P.poly('R', sl(104, 400), 255, tf); P.poly('G', sl(94, 101), 255, tf)
+        P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges
+        P.mark('B', (0, 0), 9, 0, tf); P.mark('rough', (0, 0), 9, 0, tf, under=200)
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)
     P.h[20:264, 324:560] = (0.42 * w * np.sin(s[i] * 2 * math.pi / 6.4)).reshape(244, 236)
