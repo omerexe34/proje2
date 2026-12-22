@@ -9,7 +9,7 @@ import { loadGLB } from '../core/assets.js';
 import { applyPaint } from './paint.js';
 import { heroShade } from './hero.js';
 
-const DARK = ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'], IVORY = '#ece9df', SLEEVE = ['#1d2024', '#1d2024', '#2a2e33', '#2a2e33'], SLOTS = ['Neck', 'Knee', 'Elbow', 'Pack'], GARMENT = /^(Jersey|Pants|Body|Pads)$/;
+const DARK = ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'], IVORY = '#ece9df', SLEEVE = ['#1d2024', '#1d2024', '#2a2e33', '#2a2e33'], SLOTS = ['Neck', 'Knee', 'Elbow', 'Pack'];
 const V = () => new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
 
 // A joint half way between the two bones of a bent limb: it turns half as far as the lower bone, so cups stay on the kneecap and do not shrink
@@ -48,14 +48,15 @@ function join(list, material, skeleton, name) {
 
 // Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
 // its own copy of the positions, the undo functions are returned)
-const CELL = 0.03, ROOM = { Jersey: 0.006, Pants: 0.012, Pads: 0.012, Body: 0.017 };
+const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.012, Pants: 0.012, Body: 0.017 }, LAYERS = Object.keys(ROOM);
 function press(rig, list) {
   const grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
   for (const { g } of list) { const P = g.attributes.position, N = g.attributes.normal, I = g.index.array;                // samples: corners and centres of the outward faces
     for (let i = 0; i < I.length; i += 3) { a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]); c.fromBufferAttribute(P, I[i + 2]); n.fromBufferAttribute(N, I[i]).add(p.fromBufferAttribute(N, I[i + 1])).add(p.fromBufferAttribute(N, I[i + 2])).normalize(); const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), k = Math.min(5, Math.ceil(L / 0.012));
       for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
-  const undo = [], key3 = (x, y, z) => Math.round(x * 5e3) * 1e9 + Math.round(y * 5e3) * 4e4 + Math.round(z * 5e3);
-  rig.root.traverse((o) => { if (!o.isSkinnedMesh || !GARMENT.test(o.name) || !o.visible) return; const room = ROOM[o.name], over = o.name === 'Pads' ? 0.032 : 0.022, old = o.geometry, A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(); let hit = false;
+  const undo = [], moved = new Map(), garments = [], key3 = (x, y, z) => Math.round(x * 5e3) * 1e9 + Math.round(y * 5e3) * 4e4 + Math.round(z * 5e3);
+  rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) garments.push(o); });
+  for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { const room = ROOM[o.name], over = o.name === 'Pads' ? 0.032 : 0.022, old = o.geometry, A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(); let hit = false;
     for (let i = 0; i < A.count; i++) { const k = key3(A.getX(i), A.getY(i), A.getZ(i)); let j = seen.get(k); if (j === undefined) seen.set(k, j = seen.size); id[i] = j; }        // vertices that share a place move together
     const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m);
     for (let i = 0; i < A.count; i++) { const u = id[i]; if (done[u]) continue; done[u] = 1; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); let need = 0, dx = 0, dy = 0, dz = 0;
@@ -63,12 +64,16 @@ function press(rig, list) {
         const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < 0.5) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > 0.013 || d > over || d + room <= 0) continue;
         const w = 1 - l / 0.013, e = (d + room) * Math.min(1, w * 2.2); if (e > need) need = e; dx += nx * w; dy += ny * w; dz += nz * w; } }
       const f = need / (Math.hypot(dx, dy, dz) || 1); if (need > 0) { hit = true; D[u * 3] = dx * f; D[u * 3 + 1] = dy * f; D[u * 3 + 2] = dz * f; } }
-    if (!hit) return; const I = old.index.array;
+    if (!hit && !moved.size) continue; const I = old.index.array;
     for (let r = 0; r < 3; r++) { const S = new Float32Array(m * 3), W = new Uint16Array(m); for (let i = 0; i < I.length; i += 3) for (let c = 0; c < 3; c++) { const u = id[I[i + c]], w = id[I[i + (c + 1) % 3]]; for (let q = 0; q < 3; q++) { S[u * 3 + q] += D[w * 3 + q]; S[w * 3 + q] += D[u * 3 + q]; } W[u]++; W[w]++; }
       for (let u = 0; u < m; u++) { const k = 1 / (W[u] || 1), x = S[u * 3] * k, y = S[u * 3 + 1] * k, z = S[u * 3 + 2] * k; if (x * x + y * y + z * z > D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2) { D[u * 3] = x; D[u * 3 + 1] = y; D[u * 3 + 2] = z; } } }      // soft transition around the gear
+    for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last || !moved.size) continue; last = u; p.fromBufferAttribute(A, i); let best = 0.026 ** 2, at = null;      // what lies under a pressed layer goes down with it
+      for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) for (const e of moved.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)) || []) { const l = (p.x - e[0]) ** 2 + (p.y - e[1]) ** 2 + (p.z - e[2]) ** 2; if (l < best) { best = l; at = e; } }
+      if (at && at[3] ** 2 + at[4] ** 2 + at[5] ** 2 > D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2) { D[u * 3] = at[3]; D[u * 3 + 1] = at[4]; D[u * 3 + 2] = at[5]; } }
+    for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last) continue; last = u; const x = D[u * 3], y = D[u * 3 + 1], z = D[u * 3 + 2]; if (x * x + y * y + z * z < 1e-7) continue; p.fromBufferAttribute(A, i); const h = key(p.x, p.y, p.z); (moved.get(h) || moved.set(h, []).get(h)).push([p.x, p.y, p.z, x, y, z]); }
     const G = new THREE.BufferGeometry(), B = new Float32Array(A.count * 3); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative;
     for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } G.setAttribute('position', new THREE.BufferAttribute(B, 3));
-    o.geometry = G; undo.push(() => { if (o.geometry === G) o.geometry = old; G.dispose(); }); });
+    o.geometry = G; undo.push(() => { if (o.geometry === G) o.geometry = old; G.dispose(); }); }
   return undo;
 }
 
@@ -77,7 +82,9 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
   hero._bodyGear?.(); hero._bodyGear = null; if (!kit) return null;
   // a rider whose own knee guards are part of the leg keeps them as a dark sleeve, pressed flat under the new ones
-  if (knee) rig.root.traverse((o) => { if (o.isMesh && o.name === 'Pads' && o.material.name === 'PAINT_Pads') applyPaint(o.material, SLEEVE); });
+  const back = [];
+  if (knee) rig.root.traverse((o) => { if (!o.isMesh || o.name !== 'Pads' || o.material.name !== 'PAINT_Pads') return; const u = applyPaint(o.material).userData.paint, was = SLEEVE.map((_, i) => u['c' + i].value.clone()), dark = new THREE.Color(SLEEVE[0]);
+    applyPaint(o.material, SLEEVE); back.push(() => { if (u.c0.value.equals(dark)) applyPaint(o.material, was); }); });
 
   const big = [], small = [], black = [], src = {}, take = (item, slot) => { const n = `${item}__${rider}`, o = kit.getObjectByName(n) || kit.getObjectByName(`${item}__kaan`); if (!o) { console.warn('bodygear: no ' + n); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0) }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   if (chest) take('chest_' + chest, -1); if (neck) take(`neck_${neck}${chest ? '_over' : ''}`, 0); for (const s of ['R', 'L']) { if (knee) take(`knee_${knee}_${s}`, 1); if (elbow) take(`elbow_${elbow}_${s}`, 2); } if (pack) take('pack_' + pack, 3);
@@ -85,6 +92,6 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
   if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
-  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); const back = press(rig, [...big, ...small, ...black]);
+  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...press(rig, [...big, ...small, ...black]));
   hero._bodyGear = () => { holder.removeFromParent(); for (const o of out) { o.geometry.dispose(); o.material.dispose(); } skeleton.dispose(); for (const h of Object.values(J.half)) h.removeFromParent(); back.forEach((f) => f()); }; return holder;
 }

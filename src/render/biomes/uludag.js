@@ -12,7 +12,7 @@ const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge
 export default {
   id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall'], kits: ['uludag', 'street_uludag'], reach: 150, near: 20,
   street: { section: () => SECTION }, wind: { x: 1, z: 0.3, strength: 0.8 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
-  smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump', 'crate'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
+  smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
   build(w) {
     const T = w.track, r = () => w.r(), has = (...n) => n.filter((k) => w.kits.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones; w.placer.max = 90;
     w.kits.cards(w.kits.like('fir_', 'beech', 'snag')); for (const n of w.kits.like('fern', 'grass_patch', 'flowers', 'moss', 'blueberry', 'shrub')) w.kits.get(n).until = /flowers|shrub/.test(n) ? 80 : 58;     // metres; small plants further away are lost in the ground
