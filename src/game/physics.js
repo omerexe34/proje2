@@ -63,7 +63,7 @@ export class BikeSim {
   step(dt) {
     dt = Math.min(dt, 1 / 20); if (dt <= 0) return;
     const vx0 = this.ch.vx, vy0 = this.ch.vy, n = Math.ceil(dt / SUB), h = dt / n;
-    this._predict();
+    this._predict(); if (this.assist >= 1 && !this.crashed && this.airTime > 0.1) this._ledge(dt);
     for (let i = 0; i < n; i++) this._sub(h);
     this.accX = (this.ch.vx - vx0) / dt; this.accY = (this.ch.vy - vy0) / dt;
     this._state(dt);
@@ -146,6 +146,8 @@ export class BikeSim {
         if (this.speed > 3) this._spin(clamp(w - ch.w, -90 * (1 - tired * 0.95) * h, 14 * h));
       }
       if (this.catch > 0) { this.catch -= h; this._spin(clamp(-rel * 7 - ch.w, -60 * h, 60 * h)); }
+      // riding or landing over an edge: the nose may drop, but it does not dive
+      if (this.assist >= 1 && lean < 0.05 && ch.w < -2 && rel < 0.35) this._spin(Math.min(-2 - ch.w, 110 * h));
       if (this.assist > 0 && !this.contact[1] && rel > 0.75) this._spin(-8 * h * this.assist);
       if (this.assist > 0 && !this.contact[0] && rel < -0.55) this._spin(8 * h * this.assist);
     }
@@ -225,6 +227,22 @@ export class BikeSim {
     }
   }
 
+  // Easy mode: whoever would miss the edge of a roof or a step by a hand's breadth is carried over it, gently and unseen
+  _ledge(dt) {
+    const ch = this.ch, T = this.track, cap = ch.y + 0.5; const tilt = Math.sin(ch.a); if (ch.vx < 4 || Math.cos(ch.a) < 0.6 || this.flip || Math.abs(this.input.lean) > 0.3) return; let h0 = T.topBelow(ch.x + 0.6, cap);
+    for (let d = 0.8; d < ch.vx * 0.55 + 0.8; d += 0.2) {
+      const h1 = T.topBelow(ch.x + d, cap), rise = h1 - h0; h0 = h1; if (rise < 0.3) continue;
+      const t = Math.max(0.05, (d - 0.75) / ch.vx), miss = h1 + 0.76 + 0.6 * Math.abs(tilt) - (ch.y + ch.vy * t - G * t * t / 2); if (miss <= 0 || miss > 1.15) return;
+      const dv = Math.min(2 * miss / t, 60 * dt); for (const b of [ch, this.rd, this.rw, this.fw]) b.vy += dv; return;
+    }
+  }
+
+  // … and whoever still touches it with the wheel just below the top is set on it and only loses speed
+  _climb(b) {
+    if (this.assist < 1 || this.crashed || Math.cos(this.ch.a) < 0.5) return false; const top = this.track.topBelow(b.x + WHEEL_R + 0.25, this.ch.y + 0.6), up = top + WHEEL_R + 0.03 - b.y; if (up > 0.62 || up < 0) return false;
+    const v = this.preV; for (const q of [this.ch, this.rd, this.rw, this.fw]) { q.y += up; q.vx = v.vx * 0.82; q.vy = Math.max(v.vy * 0.2, 1.2); } this.ch.w *= 0.3; for (const j of this.joints) j.js = j.jn = j.jl = j.jh = 0; for (const c of this.con) c.length = 0; return true;
+  }
+
   // Ballistic look-ahead: where and on what slope will we land?
   _predict() {
     const ch = this.ch; this.landPred = null;
@@ -268,7 +286,7 @@ export class BikeSim {
       }
       this.groundTime += dt; this.airTime = 0; this.spinAir = 0; this.flip = null; this.airStart = null; this.tuck = 0;
       // wall / obstacle hit
-      for (let i = 0; i < 2; i++) for (const o of this.con[i]) if (o.nx < -0.80 && o.fx < -0.7 && this.preV && this.preV.vx > 6.5 && o.jn * 480 > 9000) this.crash('wall');
+      for (let i = 0; i < 2; i++) for (const o of this.con[i]) if (o.nx < -0.80 && o.fx < -0.7 && this.preV && this.preV.vx > 6.5 && o.jn * 480 > 9000 && !this._climb(this.wheels[i])) this.crash('wall');
     } else {
       if (this.airTime === 0) { this.airStart = { x: ch.x, y: ch.y, speed: spd, angle: ch.a, time: now }; this.takeoff = true; if (this.jumpHeld && this.assist > 0 && this.charge > 0.2) this.autoPop = true; }
       this.airTime += dt; this.spinAir += ch.w * dt; if (this.airTime > 0.22 && this.takeoff) { this.takeoff = false; ev.push({ type: 'air', speed: spd, ...this.airStart }); }
@@ -285,7 +303,7 @@ export class BikeSim {
       const auto = this.autoPop; this.autoPop = false; this.jumpHeld = false;
       if (this.airTime < 0.13 && this.hopCool <= 0 && (!I.jump || auto)) {
         // jump velocity counts from the ground up, whatever the rider's body was doing at that moment
-        const sl = this.track.slopeAngle(ch.x), want = (2.45 + 1.65 * this.charge) * Math.sqrt(this.stats.pop), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
+        const sl = this.track.lipAngle(ch.x), want = (2.45 + 1.65 * this.charge) * Math.sqrt(this.stats.pop), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
         const vn = ((ch.vx * M_CH + this.rd.vx * M_RD) * -Math.sin(sl) + (ch.vy * M_CH + this.rd.vy * M_RD) * Math.cos(sl)) / (M_CH + M_RD), up = clamp(want - vn, want * 0.65, want * 1.5);
         for (const b of [ch, this.rd, this.rw, this.fw]) { b.vx += nx * up; b.vy += ny * up; }
         this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; ev.push({ type: 'hop', power: this.charge });

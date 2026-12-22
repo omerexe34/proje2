@@ -46,7 +46,12 @@ export class Track {
   _funnels() { return this._fu || (this._fu = [...this.features.filter((f) => f.lipX !== undefined && f.kind !== 'drop').map((f) => ({ x0: Math.min(f.x0 ?? f.lipX, f.lipX - 2.5), x1: f.lipX + 1.5 })), ...(this.objects || []).filter((o) => o.ride).map((o) => ({ x0: o.ride[0] - (o.solid ? 6 : 2), x1: o.ride[1] }))]); }
   topBelow(x, y = Infinity) { let h = this.height(x); for (const d of this.decksAt(x)) { const v = this.deckHeight(d, x); if (v > h && v <= y) h = v; } return h; }
   top(x) { return this.topBelow(x, Infinity); }
-  slopeAngle(x, onTop = false) { const e = 0.45; if (!onTop) { const y = this._lastY; void y; } const a = onTop ? this.top(x - e) : this.surfaceNear(x - e), b = onTop ? this.top(x + e) : this.surfaceNear(x + e); return Math.atan2(b - a, 2 * e); }
+  // Mean slope at x, also across an edge: a jump from there goes forward
+  lipAngle(x) { return Math.atan2(this.surfaceNear(x + 0.45) - this.surfaceNear(x - 0.45), 0.9); }
+  // Slope at x. Next to an edge (a step, the end of a roof) only the flatter side counts, otherwise a bike there would be turned nose down.
+  slopeAngle(x, onTop = false) {
+    const e = 0.45, H = (q) => (onTop ? this.top(q) : this.surfaceNear(q)), m = H(x), f = H(x + e) - m, r = m - H(x - e); if (Math.abs(f - r) > 0.7) return Math.atan2(Math.abs(f) < Math.abs(r) ? f : r, e); return Math.atan2(f + r, 2 * e);
+  }
   surfaceNear(x) { return this.topBelow(x, (this.refY ?? Infinity) + 0.5); }
   surfaceAt(x) { return this.sf[clamp(Math.round((x - this.x0) / DX), 0, this.n - 1)]; }
   killY(x) { return this.height(x) - 6; }
