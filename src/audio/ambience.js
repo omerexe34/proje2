@@ -5,6 +5,7 @@
 //                    events: [{ fn(sr, r) -> mono | [L, R], n: variants, every: [min, max] seconds, lv: loudness, wide: stereo spread, rev: dB }] }
 
 import { TAU, noise, filt, mul, shape, add, curve, fades, modal, osc, burst, wander, room, clamp } from './dsp.js';
+import { SFX } from './sfx.js';
 
 const buf = (sr, s) => new Float32Array(Math.ceil(sr * s));
 const LEN = 9, XF = 1.2;                                            // seconds of a bed and of its cross-fade
@@ -23,6 +24,9 @@ const blizzard = bedOf((n, sr, r, c) => { const x = layer(n, sr, r, 'bp', 420, 0
   const h = layer(n, sr, r, 'bp', (t) => 780 + 210 * Math.sin(t * 0.8 + c * 1.3) + 90 * Math.sin(t * 2.1), 14, 2.2), g = layer(n, sr, r, 'bp', (t) => 1240 + 260 * Math.sin(t * 0.6 + 2 + c), 18, 1.5); for (let i = 0; i < n; i++) x[i] = x[i] * (1 + 0.5 * w[i]) + h[i] * Math.max(0, 0.15 + w[i]) + g[i] * Math.max(0, v[i] - 0.1); return x; });
 const city = bedOf((n, sr, r) => { const x = layer(n, sr, r, 'lp', 160, 0.8, 1.7); add(x, layer(n, sr, r, 'bp', 480, 0.5, 0.36)); add(x, layer(n, sr, r, 'bp', 1900, 0.4, 0.10));
   const m = wander(n, sr, 0.5, r), s = layer(n, sr, r, 'bp', 1050, 0.6, 0.5), b = wander(n, sr, 4.5, r); for (let i = 0; i < n; i++) x[i] = x[i] * (1 + 0.25 * m[i]) + s[i] * (Math.max(0, m[i] - 0.3) * 0.9 + 0.05 * Math.max(0, 0.5 + b[i])); return x; });         // hum, passing cars, murmur
+const lane = bedOf((n, sr, r) => { const x = layer(n, sr, r, 'lp', 190, 0.7, 1.0); add(x, layer(n, sr, r, 'bp', 700, 0.4, 0.42)); add(x, layer(n, sr, r, 'bp', 3000, 0.5, 0.12));
+  const m = wander(n, sr, 0.45, r), b = wander(n, sr, 4.2, r), c = wander(n, sr, 5.6, r), v = layer(n, sr, r, 'bp', 480, 1.6, 0.8), u = layer(n, sr, r, 'bp', 1350, 2.2, 0.35), w = layer(n, sr, r, 'bp', 4300, 0.5, 0.16);
+  for (let i = 0; i < n; i++) x[i] = x[i] * (1 + 0.2 * m[i]) + (v[i] + u[i] * Math.max(0, 0.4 + c[i])) * Math.max(0, 0.35 + b[i]) * Math.max(0, 0.5 + m[i]) * 0.8 + w[i] * Math.max(0, 0.3 - m[i]); return x; });       // a street in the morning: people talking somewhere, leaves in a courtyard
 
 // ---- events ------------------------------------------------------------------------------------------------------------------
 const whistle = (o, sr, at, f, len, g, harm = 0) => { osc(o, sr, 'sin', f, (t) => g * Math.sin(Math.PI * clamp(t / len, 0, 1)) ** 0.7, at, len); if (harm) osc(o, sr, 'sin', typeof f === 'function' ? (t) => 2 * f(t) : 2 * f, (t) => g * harm * Math.sin(Math.PI * clamp(t / len, 0, 1)), at, len); };
@@ -48,6 +52,17 @@ const tea = (sr, r) => { const o = buf(sr, 2.8), f = r.range(2900, 3500), n = 6 
   const ting = (at, g, ring) => { const k = r.range(0.985, 1.015); modal(o, sr, [f * k, f * 1.013 * k, f * 1.52 * k, f * 2.31 * k, f * 3.4 * k], [0.8, 0.5, 0.4, 0.25, 0.12], [0.16 * ring, 0.15 * ring, 0.09, 0.05, 0.03], at, g * 0.4); burst(o, sr, r, { at, dur: 0.006, f: 6200, q: 0.8, gain: g * 0.16, t60: 0.004 }); };
   for (let i = 0; i < n; i++) { ting(t, r.range(0.35, 0.8), 0.8); t += iv * r.range(0.88, 1.12); } ting(t + 0.1, 1, 2.2); ting(t + 0.27, 0.8, 2.4); return far(o, sr, 8000, 0.5, 1.1); };
 
+// The old quarter by day: sparrows, two men at a backgammon board, children with a ball, a moped, a cat
+const sparrows = (sr, r) => { const o = buf(sr, 2.7); for (let b = 0; b < 3; b++) { const f = r.range(3100, 3900); let t = r.range(0, 0.5); while (t < 2.1) { const len = r.range(0.05, 0.1), up = r.range(1.15, 1.45), dn = r.range(0.72, 0.9); whistle(o, sr, t, (u) => { const k = u / len; return f * (k < 0.35 ? 1 + (up - 1) * k / 0.35 : up + (dn - up) * (k - 0.35) / 0.65); }, len, r.range(0.25, 0.6), 0.14); t += len + r.range(0.09, 0.42); } } return far(o, sr, 8500, 0.45, 1.1); };
+const tavla = (sr, r) => { const o = buf(sr, 2.6), tok = (at, f, g) => { modal(o, sr, [f, f * 1.57, f * 2.36, f * 3.7], [0.7, 0.6, 0.4, 0.2], [0.05, 0.035, 0.024, 0.014], at, g * 0.5); burst(o, sr, r, { at, dur: 0.006, f: 3600, q: 0.7, gain: 0.35 * g, t60: 0.004 }); };
+  for (let d = 0; d < 2; d++) { let t = r.range(0, 0.04), iv = r.range(0.075, 0.1), g = 0.7; while (iv > 0.012) { tok(t, r.range(900, 1500), g * r.range(0.6, 1)); t += iv; iv *= 0.78; g *= 0.83; } }
+  const t1 = r.range(0.95, 1.3); tok(t1, r.range(420, 520), 1.3); if (r() < 0.7) tok(t1 + r.range(0.22, 0.4), r.range(430, 560), 1.0); return far(o, sr, 5200, 0.5, 0.9); };
+const ball = (sr, r) => { const o = buf(sr, 3.2), hit = (at, f, g, hard) => { osc(o, sr, 'sin', (t) => f * (0.62 + 0.6 * Math.exp(-t / 0.02)), (t) => 0.8 * g * Math.min(1, t / 0.002) * Math.exp(-26 * t), at, 0.24); modal(o, sr, [f * 2.1, f * 3.3, f * 4.9], [0.4, 0.3, 0.15], [0.06, 0.045, 0.03], at, 0.5 * g); burst(o, sr, r, { at, dur: 0.04, f: 900 + 900 * hard, q: 0.6, gain: 0.7 * g * hard, t60: 0.022 }); };
+  hit(0, 128, 1, 1); let t = r.range(0.32, 0.6); hit(t, 104, 0.8, 0.6); let iv = r.range(0.42, 0.56), g = 0.55; for (let i = 0; i < 5; i++) { t += iv; hit(t, 118, g, 0.4); iv *= 0.74; g *= 0.66; } return far(o, sr, 2600, 1.1, 1.3, 1.2); };
+const moped = (sr, r) => { const len = r.range(3.4, 4.6), o = buf(sr, len + 0.3), f = r.range(78, 104), w = wander(o.length, sr, 9, r), m = r.range(0.45, 0.55) * len; osc(o, sr, 'saw', (t) => f * (1 + 0.1 * Math.sin(Math.PI * t / len)) * (1 - 0.05 * Math.tanh((t - m) * 2.4)), (t) => Math.exp(-(((t - m) / (0.23 * len)) ** 2)), 0, len);
+  for (let i = 0; i < o.length; i++) o[i] *= 1 + 0.5 * w[i]; filt(o, 'peak', 430, 1.1, sr, 7); return far(o, sr, 1300, 0.9, 1.5, 1.3); };
+const cat = (sr, r) => { const [a, b] = SFX.meow.fn(sr, r), o = buf(sr, a.length / sr + 0.1); add(o, a, 0, 0.5); add(o, b, 0, 0.5); return far(o, sr, 3400, 0.8, 1.1); };
+
 const place = (t60, damp, size, pre, echo = 0) => ({ t60, damp, size, pre, echo });
 export const AMBIENCE = {
   uludag: { bed: forest, lv: -40, gust: [0.45, 2600, 9000], echo: place(0.9, 3200, 1.0, 0.012), events: [{ fn: tit, n: 2, every: [7, 18], lv: -39, wide: 0.9 }, { fn: finch, n: 2, every: [9, 24], lv: -41, wide: 0.9 }, { fn: cuckoo, n: 1, every: [28, 70], lv: -39, wide: 0.6 }, { fn: woodpecker, n: 1, every: [30, 80], lv: -39, wide: 0.7 }, { fn: herd([430, 520, 610], 9, 1900, 1), n: 2, every: [14, 34], lv: -39, wide: 0.7 }] },
@@ -56,6 +71,7 @@ export const AMBIENCE = {
   erciyes: { bed: blizzard, lv: -36, gust: [0.7, 900, 6500], echo: place(2.2, 3600, 2.0, 0.045, 0.34), events: [{ fn: creak, n: 3, every: [9, 24], lv: -36, wide: 0.8 }, { fn: iceCrack, n: 3, every: [12, 34], lv: -34, wide: 0.7 }] },
   istanbul: { bed: city, lv: -37, gust: [0.15, 2500, 5000], echo: place(1.1, 3000, 1.1, 0.018, 0.12), events: [{ fn: gulls, n: 3, every: [7, 19], lv: -37, wide: 0.9 }, { fn: horn, n: 2, every: [30, 75], lv: -34, wide: 0.6 }, { fn: tram, n: 1, every: [28, 70], lv: -40, wide: 0.8 }, { fn: klakson, n: 2, every: [14, 38], lv: -41, wide: 0.9 }, { fn: tea, n: 3, every: [13, 34], lv: -41, wide: 0.9 }] },
 };
+AMBIENCE.balat = { bed: lane, lv: -39, gust: [0.25, 3200, 9000], echo: place(0.8, 3600, 0.9, 0.012), events: [{ fn: sparrows, n: 3, every: [5, 13], lv: -40, wide: 0.9 }, { fn: ball, n: 3, every: [14, 36], lv: -40, wide: 0.8 }, { fn: tavla, n: 3, every: [12, 30], lv: -41, wide: 0.9 }, { fn: tea, n: 2, every: [15, 38], lv: -42, wide: 0.9 }, { fn: gulls, n: 2, every: [16, 40], lv: -40, wide: 0.9 }, { fn: moped, n: 2, every: [22, 55], lv: -39, wide: 0.6 }, { fn: cat, n: 2, every: [26, 70], lv: -41, wide: 0.8 }, { fn: horn, n: 1, every: [45, 110], lv: -37, wide: 0.5 }] };
 AMBIENCE.menu = AMBIENCE.uludag;
 
 // Impulse response of a place, for the reverb that all one-shots share

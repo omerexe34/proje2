@@ -70,8 +70,8 @@ class FullFace:
     def openings(self):
         """What is cut out of the outer skin: {name: (field, edge length)}."""
         side = lambda o, ymin: (lambda P: np.maximum(poly2(P[:, 0], P[:, 2], o), ymin - np.abs(P[:, 1]))); out = dict(port=(lambda P: poly2(P[:, 0], P[:, 2], self.PORT), .0125))
-        out.update({f'crown{i}': (lambda P, o=o: np.maximum(poly2(P[:, 0], np.abs(P[:, 1]), o), .050 - P[:, 2]), .010) for i, o in enumerate(self.CROWN)}); out.update({f'rear{i}': (lambda P, o=o: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], o), P[:, 0] + .055), .010) for i, o in enumerate(self.REAR)})
-        out.update({f'gill{i}': (side(o, .050), .009) for i, o in enumerate(self.GILLS)}); out.update(cheek=(side(self.CHEEK, .050), .010), sidevent=(side(self.SIDEVENT, .045), .010), mouth=(lambda P: np.maximum(poly2(P[:, 1], P[:, 2], self.MOUTH), .10 - P[:, 0]), .010), slit=(lambda P: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], self.SLIT), .085 - P[:, 0]), .009)); return out
+        out.update({f'crown{i}': (lambda P, o=o: np.maximum(poly2(P[:, 0], np.abs(P[:, 1]), o), .050 - P[:, 2]), .013) for i, o in enumerate(self.CROWN)}); out.update({f'rear{i}': (lambda P, o=o: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], o), P[:, 0] + .055), .013) for i, o in enumerate(self.REAR)})
+        out.update({f'gill{i}': (side(o, .050), .013) for i, o in enumerate(self.GILLS)}); out.update(cheek=(side(self.CHEEK, .050), .013), sidevent=(side(self.SIDEVENT, .045), .013), mouth=(lambda P: np.maximum(poly2(P[:, 1], P[:, 2], self.MOUTH), .10 - P[:, 0]), .013), slit=(lambda P: np.maximum(poly2(np.abs(P[:, 1]), P[:, 2], self.SLIT), .085 - P[:, 0]), .013)); return out
 
     def creases(self):
         """Character lines the mesh follows: (field, levels, where, edge length)."""
@@ -82,7 +82,7 @@ class FullFace:
 
     def rimz(self, P):
         """Signed height above the lower edge."""
-        x, z = P[:, 0], P[:, 2]; return z - np.interp(x, [-.16, -.12, -.08, -.03, .03, .08, .13, .18], [-.078, -.090, -.104, -.119, -.126, -.127, -.121, -.110]).astype(F32)
+        x, z = P[:, 0], P[:, 2]; return z - np.interp(x, [-.16, -.12, -.08, -.03, .03, .08, .13, .18], [-.078, -.090, -.104, -.119, -.126, -.127, -.140, -.140]).astype(F32)
 
     def outer(self, P): return self.volume(P) - self.relief(P)
 

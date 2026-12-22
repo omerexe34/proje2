@@ -1,0 +1,9 @@
+First version.
+
+• Four city maps: Balat, Mardin, the harbour and Galata at night
+• One mountain map: Uludağ
+• Endless mode
+• Four riders and a garage
+• Three-button riding, three difficulty settings
+
+If something goes wrong, write to the e-mail address on the store page.

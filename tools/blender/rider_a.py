@@ -200,7 +200,7 @@ def helmet(size=1024):
 
 def goggles(size=1024):
     from rider_a_helmet import FullFace, Goggles, strap, lens; from rider_a_gear import Gear, Piece; import rider_a_kit as K
-    J, E, F, b = base(); H = FullFace(); g = Goggles(); S, ang = strap(H, g, n=46, rows=5); r_, n_ = S.shape[:2]; out = np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1); W_ = np.concatenate([[S[0] - out * .0020 + [0, 0, .0012]], S, [S[-1] - out * .0020 - [0, 0, .0012]]]); r_ += 2
+    J, E, F, b = base(); H = FullFace(); g = Goggles(); S, ang = strap(H, g, n=40, rows=5); r_, n_ = S.shape[:2]; out = np.stack([np.cos(ang), np.sin(ang), 0 * ang], 1); W_ = np.concatenate([[S[0] - out * .0020 + [0, 0, .0012]], S, [S[-1] - out * .0020 - [0, 0, .0012]]]); r_ += 2
     d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S[r_ // 2 - 1], axis=0), axis=1))]); vv = np.concatenate([[-1.02], np.linspace(-1, 1, r_ - 2), [1.02]]); C = np.stack(np.broadcast_arrays(d[None], vv[:, None]), -1).reshape(-1, 2); I = np.arange(r_ * n_).reshape(r_, n_); Vs = W_.reshape(-1, 3)
     T = np.concatenate([np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:]], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 3)]); seam_ = [(I[i, n_ // 2], I[i + 1, n_ // 2]) for i in range(r_ - 1)]
     fr, bu, fo = g.meshes(); G = Gear([Piece('frame', **fr, dens=1.35, cull=False), Piece('buckle', **bu, cull=False), Piece('strap', V=Vs, T=T, N=vnormals(Vs, T), coord=C, seams=seam_), Piece('foam', **fo, tone=.12, dens=.4, cull=False)], size, [mesh(H.shell, *H.BOX, .0045), mesh(H.liner, *H.BOX, .006), lens(g)[:2]], log=log, name='goggles', aod=.03)
@@ -217,8 +217,8 @@ def shoe_place(J, S, k):
 def shoes(size=1024):
     from rider_a_shoe import Shoe, BALL; from rider_a_gear import Gear, Piece; import rider_a_kit as K
     J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); body = lambda P: np.minimum(S.upper(P), S.laces(P)); low = lambda P: np.minimum(S.low(P) + .0004, S.laces(P))
-    G = Gear([Piece('upper', body, S.BOX, .0017, 1000, low=low, reach=.0034, dirs=[(0, 1, .1), (0, -1, .1), (.5, 0, 1), (-1, 0, .1), (0, 0, -1)])], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
-    B = Gear([Piece('sole', S.sole, S.BOX, .0017, 560, low=lambda P: S.sole(P, False), reach=.0042, dirs=[(0, 0, -1), (0, 1, .05), (0, -1, .05), (0, 0, 1)])], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.47, .235, .085); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
+    up, tongue, sole = S.meshes(); up_f = lambda P: np.minimum(smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035), S.laces(P)); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
+    B = Gear([Piece('sole', S.sole, S.BOX, .0030, **sole, reach=.0050, cull=False)], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.47, .235, .085); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
     for q_, mat in ((q, 'PAINT_Shoes'), (r, 'M_Rubber')):
         a = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')}; off = 0
         for s_ in 'RL':
@@ -238,9 +238,10 @@ def neck():
     tp = get('cut')[1]; Y, WY, QY = get('part_top')['low']; n = len(tp.m.V); Y, WY, QY = Y[:n], WY[:n], QY[:len(tp.m.Q)]; Ny = quad_normals(Y, QY); half = lambda i: [tp.T[i, j] for j in range(tp.NH + 1)]; loop = lambda i: np.array(half(i) + [tp.m.mir[v] for v in half(i)[-2:0:-1]]); V_, W_ = [], []; t = np.arange(A) * 2 * tp.NH / A; f0 = t.astype(int); f = (t - f0)[:, None]
     for i, d in ((-3, .0060), (-2, .0055), (-1, .0050), (0, .0040)): r = loop(tp.rows[2] + i); mix = lambda q: q[r][f0] * (1 - f) + q[r][(f0 + 1) % len(r)] * f; V_.append(mix(Y - Ny * d)); W_.append(mix(WY))
     ns = len(V_)
+    r = loop(tp.rows[2] + 1); q = Y[r] - [np.interp(.53, [.51, .545], [-.014, -.010]) * s, 0, 0]; o = np.argsort(np.arctan2(q[:, 1], q[:, 0])); z0 = np.interp((th + np.pi) % (2 * np.pi) - np.pi, np.arctan2(q[:, 1], q[:, 0])[o], q[o, 2], period=2 * np.pi)      # the rings start at the slanted collar and level out towards the head
     for k in range(K_):
-        t = k / (K_ - 1); v = .512 + .156 * t; ax = V(np.interp(v, [.44, .51, .545, .60, .69], [-.008, -.014, -.010, .008, .030]) * s, 0, h + v * s); X = ray_hit(b.trunk, ax[None].repeat(A, 0), cs, .16); r = np.linalg.norm(X - ax, axis=1)
-        f_ = np.sin(6.283 * (3.7 * t + .10 * np.sin(th + ph[0]) + .07 * np.sin(2 * th + ph[1]))) * .0021 + .0008 * np.sin(6.283 * 7 * t + 2 * th + ph[2]); V_.append(ax + cs * (r + .0045 + f_)[:, None])
+        t = k / (K_ - 1); v = (z0 + (h + .668 * s - z0) * t - h) / s; ax = np.column_stack([np.interp(v, [.44, .51, .545, .60, .69], [-.008, -.014, -.010, .008, .030]) * s, 0 * v, h + v * s]); X = ray_hit(b.trunk, ax, cs, .16); r = np.linalg.norm(X - ax, axis=1)
+        f_ = np.sin(6.283 * (3.7 * t + .10 * np.sin(th + ph[0]) + .07 * np.sin(2 * th + ph[1]))) * .0021 + .0008 * np.sin(6.283 * 7 * t + 2 * th + ph[2]); V_.append(ax + cs * (r + (.0030 + f_ + .0015) * step(0, .25, t) + .0002)[:, None])
     X = np.concatenate(V_); T = tube(K_ + ns, A); W = np.zeros((len(X), len(BONES))); z = X[:, 2] + .25 * (X[:, 0] - J['neck'][0]); u1 = step(J['neck'][2] - .045 * s, J['neck'][2] + .035 * s, z); u2 = step(J['head'][2] - .045 * s, J['head'][2] + .030 * s, z); W[:, BI['chest']] = 1 - u1; W[:, BI['neck']] = u1 * (1 - u2); W[:, BI['head']] = u1 * u2; W[:ns * A] = np.concatenate(W_)
     ink = V(.017, .018, .021); Vs, Ts, Ws, Ns, Cs = [X], [T], [W], [vnormals(X, T)], [np.tile(ink, (len(X), 1))]; off = len(X); S = Shoe(); k = b.s * R_.foot; A2 = 14; t2 = np.arange(A2) / A2 * 2 * np.pi; d = np.stack([np.cos(t2), np.sin(t2), 0 * t2], 1); a_ = nrm(J['shinL'] - J['footL'])
     f = shoe_place(J, 'L', k); lg = lambda P: b.legs(P.astype(F32)); zs = np.array([.088, .100, .112, .124, .136, .148, .160, .176]); R2 = []                                # sock: shoe-shaped below, leg-shaped above, always inside the trousers

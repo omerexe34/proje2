@@ -64,11 +64,12 @@ class Goggle:
             u = (self.uv(self.ol.qoff(s)) if col is None else sw(col, len(self.ol))) if mat == 'GOG' else loopuv(self.ol, strip or 'rubber', v) if mat == 'BLACK' else self.ol.uv(v, 1 / 40, 1 / 40); loops.append(ring(self.ol, s, n, a, u))
         strips(t, loops, mat, False); t.C *= c; self.m.merge(t)
 
-    def foam(self, s0, n0, bulge=2.0, steps=(0.0, 0.5, 1.0), inner=9.0, rim=False):
-        """Foam from the back of the frame to the face in layers, dark inside with the back of the lens."""
+    def foam(self, s0, n0, bulge=2.0, steps=(0.0, 0.5, 1.0), inner=9.0, rim=False, lip=0.0):
+        """Foam from the back of the frame to the face in layers, dark inside with the back of the lens.
+        lip: distance from s0 out to the edge of the frame, where the foam starts (no gap that lets light through into the shadow map)."""
         ol = self.ol; A = ol.at(s0, n0); D = -ol.N; A[ol.mid, 2] = 0; E = to_face(A, D); E[ol.mid, 2] = 0; L = np.linalg.norm(E - A, axis=1); loops = []; out = -ol.S; z = ol.mid
         for t in steps:
-            P = A + (E - A) * t + out * bulge * math.sin(math.pi * min(t * 0.9 + .05, 1)); P[z, 2] = 0; N = out + ol.N * (0.4 if t < .3 else -0.3 if t > .7 else 0); N[z, 2] = 0; U, e = ol.uv(L.mean() * t, 1 / 40, 1 / 40); loops.append((P, unit(N), U, e))
+            P = A + (E - A) * t + out * (bulge * math.sin(math.pi * min(t * 0.9 + .05, 1)) if t else lip); P[z, 2] = 0; N = out + ol.N * (0.4 if t < .3 else -0.3 if t > .7 else 0); N[z, 2] = 0; U, e = ol.uv(L.mean() * t, 1 / 40, 1 / 40); loops.append((P, unit(N), U, e))
         for i in range(len(loops) - 1): t = Mesh(); strips(t, loops[i:i + 2], 'FOAM', False); t.C *= 0.72 if i % 2 else 1.1; self.m.merge(t)
         a = ol.at(inner * .55, n0 * .35); a[z, 2] = 0; n_ = np.array(ol.S); n_[z, 2] = 0; n_ = unit(n_); I = to_face(ol.at(inner * .8, n0), D, 0.0); I[z, 2] = 0
         t = Mesh(); strips(t, [(loops[-1][0], unit(-ol.N + ol.S * .5), loops[-1][2]), (I, unit(n_ - ol.N * .6), loops[-1][2] + [0, .2]), (a, n_, loops[0][2] + [0, .5])] if rim else [(loops[-1][0], unit(n_ - ol.N * .5), loops[-1][2]), (a, n_, loops[0][2] + [0, .5])], 'FOAM', False); t.C *= 0.5; self.m.merge(t)
@@ -107,21 +108,21 @@ LINE = dict(                                               # lens outlines (arc 
 def g_yaris():
     """Wide race goggle: cylindrical lens that covers the frame, outriggers."""
     g = Goggle('goggles_yaris', lambda p: np.hypot(p[..., 0] - 26 + 0.05 * p[..., 1], p[..., 2]) - 100); g.outline(hmax=14, turn=16); g.lens()
-    g.wall([(1.0, -1.2, 10), (-1.6, -2.4, 48), (-1.8, -6.8, 92)]); g.wall([(-0.7, -6.8, 80), (-0.7, -12.4, 90)], 'BLACK', strip='mesh', v0=12); g.wall([(-0.9, -12.4, 25), (-2.7, -16.4, 90)]); g.foam(-1.7, -16.4, 1.8)
+    g.wall([(1.0, -1.2, 10), (-1.6, -2.4, 48), (-1.8, -6.8, 92)]); g.wall([(-1.8, -6.8, 100), (-0.8, -12.4, 100)], 'BLACK', strip='mesh', v0=12); g.wall([(-0.8, -12.4, 25), (-2.7, -16.4, 90)]); g.foam(-1.7, -16.4, 1.8, lip=1.0)
     g.arm([(76.5, 76.8), (72.5, 83), (69, 90), (64, 97), (57.5, 103)], [(0, -11, 4), (8, -10, 10), (17, -23.4, 6), (31.5, -23.4, 4), (31.5, 23.4, 4), (17, 23.4, 6), (8, 10, 10), (0, 11, 4)], [(21.4, -20.6), (26.2, -20.6), (26.2, 20.6), (21.4, 20.6)], ARMS['goggles_yaris'], bolt_at=(8.6, 0, 3.6)); return g
 
 
 def g_retro():
     """Old-school goggle: chunky ribbed frame, flatter recessed lens, thick foam in three layers."""
     g = Goggle('goggles_retro', lambda p: se2(p[..., 0] - 20, p[..., 2], 104, 91, 2.6)); g.outline(hmax=14.5, turn=17.5); g.lens(depth=3.4, size=50, lip=1.0)
-    g.wall([(0.2, -4.4, -80), (-0.8, 0.6, -45), (-6.2, 1.9, 12), (-11.0, -3.0, 70), (-11.2, -9.6, 95)]); g.wall([(-9.9, -9.6, 80), (-9.9, -13.8, 90)], 'BLACK', strip='mesh', v0=12); g.wall([(-10.1, -13.8, 25), (-11.7, -17.4, 90)]); g.foam(-10.6, -17.4, 3.2, steps=(0.0, .36, .68, 1.0))
+    g.wall([(0.2, -4.4, -80), (-0.8, 0.6, -45), (-6.2, 1.9, 12), (-11.0, -3.0, 70), (-11.2, -9.6, 95)]); g.wall([(-11.2, -9.6, 105), (-9.9, -13.8, 105)], 'BLACK', strip='mesh', v0=12); g.wall([(-9.9, -13.8, 25), (-11.7, -17.4, 90)]); g.foam(-10.6, -17.4, 3.2, steps=(0.0, .36, .68, 1.0), lip=1.1)
     g.arm([(83, 69), (77.5, 77), (71.5, 87), (64.5, 96.5), (57.5, 102.8)], [(0, -13, 4), (14, -14, 14), (26, -23.4, 5), (40.5, -23.4, 4), (40.5, 23.4, 4), (26, 23.4, 5), (14, 14, 14), (0, 13, 4)], [(29.6, -20.6), (36.0, -20.6), (36.0, 20.6), (29.6, 20.6)], ARMS['goggles_retro'], t=2.6); return g
 
 
 def g_hafif():
     """Slim goggle: toric lens, thin rim, light skeleton outriggers."""
     g = Goggle('goggles_hafif', lambda p: np.hypot(p[..., 0] - 28 + p[..., 1] ** 2 / 300, p[..., 2]) - 95); g.outline(hmax=15, turn=18.5); g.lens(depth=0.5, size=44)
-    g.wall([(0.4, -1.6, -70), (-0.8, 0.5, 0), (-2.7, -2.0, 80), (-2.7, -7.6, 95)]); g.wall([(-1.5, -7.6, 80), (-1.5, -10.6, 90)], 'BLACK', strip='mesh', v0=14); g.wall([(-1.7, -10.6, 25), (-3.0, -12.8, 90)]); g.foam(-2.0, -12.8, 1.6)
+    g.wall([(0.4, -1.6, -70), (-0.8, 0.5, 0), (-2.7, -2.0, 80), (-2.7, -7.6, 95)]); g.wall([(-2.7, -7.6, 108), (-1.6, -10.6, 108)], 'BLACK', strip='mesh', v0=14); g.wall([(-1.6, -10.6, 25), (-3.0, -12.8, 90)]); g.foam(-2.0, -12.8, 1.6, lip=1.0)
     g.arm([(78.2, 73.5), (73, 81), (69, 89), (64, 96.8), (57.5, 102.8)], [(0, -8, 3), (10, -9, 10), (20, -23, 5), (34, -23, 4), (34, 23, 4), (20, 23, 5), (10, 9, 10), (0, 8, 3)], [(24.6, -20.6), (29.0, -20.6), (29.0, 20.6), (24.6, 20.6)], ARMS['goggles_hafif'], t=2.4, holes=[[(11.5, -1.5), (20, -12), (20, 12), (11.5, 1.5)]]); return g
 
 

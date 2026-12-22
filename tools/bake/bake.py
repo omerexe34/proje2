@@ -77,14 +77,15 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
     finally: numba.set_num_threads(min(3, numba.config.NUMBA_NUM_THREADS))
 
 
-def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, verbose=True):
+def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, verbose=True):
     """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle.
-    relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower)."""
+    relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower).
+    rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces."""
     t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
     # light
-    sun, amb, ao, back, *G = light(sc, look, q.P, q.N, q.NG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
+    lP, lNG = rounded_faces(d, q.t, q.b, q.P, q.N, q.NG) if rounded else (q.P, q.NG); sun, amb, ao, back, *G = light(sc, look, lP, q.N, lNG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
     if w.any(): p, tf = sc.hit(q.P[w] + q.NG[w] * 0.05, np.broadcast_to(np.array((0, 0, 1), np.float32), (int(w.sum()), 3))); up[w] = np.where(p >= 0, tf, 99)
     edge = _edges(sc, q, seed); bad = back > 0.30; ok = np.zeros(W * H, bool); ok[q.ix[~bad]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None], edge[:, None], *G])); isl = q.image(q.isl.astype(np.float32), -1); PI, NI = q.image(q.P), q.image(q.N); px = float(np.median(q.px))
     if n_sky and sc.lights is not None: img = despeckle(img, ok, isl)          # lamps of the model: no bright specks
@@ -95,12 +96,12 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     if local: q.P = q.P - d.off[q.t].astype(np.float32)
     s = _parallel_surface(q, d.mats, ao, edge, up);
     if local: q.P = q.P + d.off[q.t].astype(np.float32)
-    bm = np.array([x.bump for x in d.mats], np.float32)[q.mat]; n = q.bump(s['h'] * bm, bump); L = look.dir.astype(np.float32); cs = np.clip((n * L).sum(1), 0, None) * step01((q.NG * L).sum(1), -0.02, 0.06); tilt = np.clip(1 + 0.45 * (n[:, 2] - q.N[:, 2]) - 0.35 * (1 - np.clip((n * q.N).sum(1), 0, 1)), 0.4, 1.4); rgb = s['c'] * (look.sun / math.pi * (cs * sun)[:, None] + amb * (tilt[:, None] if not G else _relief(f[:, 5:14], n, q.N))); soft = np.array([x.soft for x in d.mats], np.float32)[q.mat]
+    bm = np.array([x.bump for x in d.mats], np.float32)[q.mat]; n = q.bump(s['h'] * bm, bump); L = look.dir.astype(np.float32); cs = np.clip((n * L).sum(1), 0, None) * step01((lNG * L).sum(1), -0.02, 0.06); tilt = np.clip(1 + 0.45 * (n[:, 2] - q.N[:, 2]) - 0.35 * (1 - np.clip((n * q.N).sum(1), 0, 1)), 0.4, 1.4); rgb = s['c'] * (look.sun / math.pi * (cs * sun)[:, None] + amb * (tilt[:, None] if not G else _relief(f[:, 5:14], n, q.N))); soft = np.array([x.soft for x in d.mats], np.float32)[q.mat]
     if soft.any():                                                             # sun shining through leaves and cloth
         k = np.nonzero(soft > 0)[0]; bk = np.clip(-(q.NG[k] @ L), 0, 1); th = sc.shade(q.P[k] - q.NG[k] * EPS * 2, np.broadcast_to(L, (len(k), 3))); rgb[k] += s['c'][k] * look.sun / math.pi * (bk * th * soft[k] * 1.3)[:, None]
     ts = time.time(); spec = np.array([x.spec for x in d.mats], np.float32)[q.mat]; coat = np.array([x.coat for x in d.mats], np.float32)[q.mat]; k = np.nonzero((s['rough'] < 0.62) | (coat > 0))[0]
     if len(k) and gloss:
-        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, q.P[k], n[k], q.NG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo)
+        ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, lP[k], n[k], lNG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo)
         if sc.emi is not None: z, zk = np.zeros((W * H, 3), np.float32), np.zeros(W * H, bool); z[q.ix[k]] = g; zk[q.ix[k]] = True; g = despeckle(z.reshape(H, W, 3), zk.reshape(H, W), isl).reshape(-1, 3)[q.ix[k]]          # glowing faces: no bright specks
         boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections
     rgb += s['emit']; t.append(time.time()); cut = np.array([x.cut for x in d.mats])[q.mat]
@@ -201,3 +202,13 @@ def _bil(im, p):
 def show(ms, path, eye=(-3.4, -16.5, 6.4), at=(2.6, 0, 5.2), fov=42, size=(720, 900), bg='#a9c8ea', places=None, aa=3):
     from PIL import Image
     o, _ = shoot(ms, View(eye, at, fov, size), aa, bg, None, places); Image.fromarray((np.clip(o[..., :3], 0, 1) * 255).astype(np.uint8)).save(path); print('picture', path, flush=True)
+
+
+def rounded_faces(m, t, b, P, N, NG):
+    """Points of flat faces that stand for a round shape (smooth corner normals, bulging outwards) → points on that round shape and the
+    normals to test light directions with. (After J. Hanika, "Hacking the shadow terminator".) t, b: triangle and corner weights per point."""
+    T = m.V[m.tri]; cn = m.cn; c = T.mean(1); bulge = np.einsum('ijk,ijk->i', c[:, None] - T, cn) / 3; k = (bulge < -1e-5)[t]; P2, NG2 = P.copy(), NG.copy()
+    if not k.any(): return P, NG
+    q, w = P[k], b[k]; o = np.zeros_like(q)
+    for j in range(3): nj = cn[t[k], j].astype(np.float32); h = np.minimum(0, ((q - T[t[k], j]) * nj).sum(1)); o -= (w[:, j] * h)[:, None] * nj
+    P2[k] = q + o; NG2[k] = N[k]; return P2.astype(np.float32), NG2.astype(np.float32)

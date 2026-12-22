@@ -1,14 +1,14 @@
 // Viewer hook that shows shared T_<name> materials on game-like shapes, one little diorama per texture:
-//   a strip of rolling ground, a wall, a 1.3 m ball, a block and a ramp, all UV-mapped in metres.
+//   a strip of rolling ground, a wall, a 1.3 m ball, a block, a ramp and a tree trunk, all UV-mapped in metres.
 // Usage (one `cams` entry per picture = textures × views; the names in `cams` are ignored):
 //   node tools/shot.mjs "dev/viewer.html?hook=dev/texture_check.js&tex=soil,grass&view=game,close&cams=a,a,a,a&cols=2&env=day" out.png --wait window.__ready
-// view: game (riding camera, 9 m), close (1.6 m), far (22 m), graze (low, along the ground), wall (straight at the wall, 5 m), ball (3 m), top
+// view: game (riding camera, 9 m), close (1.6 m), far (22 m), graze (low, along the ground), wall (straight at the wall, 5 m), ball (3 m), trunk (5 m), top
 // tint=rrggbb   uv=1 also draws the untextured colour chart; tools/textures/check.py builds these URLs for the whole set.
 import { MaterialLib, LIB } from '../src/render/materials.js';
 
 const VIEWS = {   // camera position and target relative to the diorama, metres
   game: [[-2.2, 2.9, 9.0], [0, .6, 0], 38], close: [[-.9, .95, 2.6], [.1, .25, .6], 40], far: [[-6, 6, 21], [0, .8, -2], 34],
-  graze: [[-5.2, .75, 2.6], [1.2, .3, -.2], 40], wall: [[-.4, 1.5, 3.4], [-.4, 1.35, -2.2], 40], ball: [[1.0, 1.35, 3.4], [2.1, .75, .1], 38], top: [[0, 7.5, 1.2], [0, 0, 1.1], 40],
+  graze: [[-5.2, .75, 2.6], [1.2, .3, -.2], 40], wall: [[-.4, 1.5, 3.4], [-.4, 1.35, -2.2], 40], ball: [[1.0, 1.35, 3.4], [2.1, .75, .1], 38], trunk: [[-5.4, 1.9, 5.2], [-3.6, 1.5, 0], 38], top: [[0, 7.5, 1.2], [0, 0, 1.1], 40],
 };
 
 function grid(THREE, nx, nz, f, uvf) {
@@ -36,6 +36,8 @@ export default async function check({ THREE, scene, root, views, q }) {
     add(box(4.2, 2.6, .4), -.4, h(-.4, -2.4) + 1.1, -2.4); add(box(.9, .9, .9), -1.7, h(-1.7, .2) + .36, .2, .5);
     const r = add(box(1.9, .12, 1.1), .35, h(.35, .3) + .32, .5); r.rotation.z = .3;
     const ball = new THREE.SphereGeometry(.65, 64, 40), bu = ball.attributes.uv; for (let i = 0; i < bu.count; i++) bu.setXY(i, bu.getX(i) * 4, bu.getY(i) * 2); add(ball, 2.1, h(2.1, 0) + .6, 0);
+    // tree trunk: 1.4 m around = one tile of bark, V up
+    const tr = new THREE.CylinderGeometry(.19, .25, 4.2, 40, 12), tu = tr.attributes.uv; for (let i = 0; i < tu.count; i++) tu.setXY(i, tu.getX(i), tu.getY(i) * 4.2 / 1.4); add(tr, -3.6, h(-3.6, 0) + 1.9, 0);
     if (k % 4 === 0 || true) { const l = sun.clone(); l.target = new THREE.Object3D(); l.target.position.set(k * STEP, 0, 0); l.position.set(k * STEP, 0, 0).addScaledVector(dir, 30); l.castShadow = true;
       Object.assign(l.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 60 }); l.shadow.mapSize.set(2048, 2048); l.shadow.normalBias = .02; l.shadow.bias = -.0004; l.shadow.camera.updateProjectionMatrix(); l.userData.k = k; scene.add(l, l.target); }
   });

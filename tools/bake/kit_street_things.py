@@ -354,22 +354,22 @@ def price(b, x, y, z, text, name, rot=0, w=0.15, h=0.10):
     with b.at(x=x, y=y, z=z, rot=rot, rx=-10): b.box(-0.006, 0.006, 0.002, 0.008, -0.10, 0.01, P.plain('stick', '#c9a878', 0.8), 'bu'); P.plate(b, -w / 2, w / 2, 0, h, 0, m, 0.003)
 
 
-FRUIT = dict(orange=('#e8860f', '#f2a024', 0.45), lemon=('#e9c424', '#f2d64a', 0.4), tomato=('#c2210f', '#dd4320', 0.18), aubergine=('#2c1838', '#3f2350', 0.16), pepper=('#3f7a1f', '#79a52c', 0.25), potato=('#b48c56', '#c9a56c', 0.8), onion=('#b0662a', '#cf8a42', 0.4), apple=('#a81c1c', '#d8c03a', 0.25), fig=('#3d2440', '#5a3a4e', 0.6), quince=('#d9b52c', '#e6c84a', 0.6), melon=('#2f5a28', '#5d8a3c', 0.35))
+FRUIT = dict(orange=('#e8860f', '#f2a024', 0.45), lemon=('#e9c424', '#f2d64a', 0.4), tomato=('#b0160a', '#cf3a16', 0.34), aubergine=('#2c1838', '#3f2350', 0.24), pepper=('#3f7a1f', '#79a52c', 0.25), potato=('#b48c56', '#c9a56c', 0.8), onion=('#b0662a', '#cf8a42', 0.4), apple=('#a01414', '#d0b83a', 0.34), fig=('#3d2440', '#5a3a4e', 0.6), quince=('#d9b52c', '#e6c84a', 0.6), melon=('#2f5a28', '#5d8a3c', 0.35))
 
 
-def fr(k): a, c, r = FRUIT[k]; return P.fruit('fr_' + k, a, c, r, stem={'orange': '#6b7a2a', 'tomato': '#3f6a24', 'lemon': '#8a9a34', 'quince': '#6a5426', 'apple': '#5a3a1e'}.get(k), coat=0.6 if k in ('tomato', 'aubergine', 'pepper', 'apple') else 0.0)
+def fr(k): a, c, r = FRUIT[k]; return P.fruit('fr_' + k, a, c, r, stem={'orange': '#6b7a2a', 'tomato': '#3f6a24', 'lemon': '#8a9a34', 'quince': '#6a5426', 'apple': '#5a3a1e'}.get(k), coat=0.0)
 
 
 def fruit_crate(kind, name, seed, r, label, col, n=7, m=3, sq=1.0, leaves=0):
     b = B(name, seed); s = Set(); im = canvas(400, 200, '#f1e6c8'); d = P_draw(im); d.rectangle([0, 0, 400, 200], fill=col); d.ellipse([20, 20, 180, 180], fill='#f6e9c6'); d.ellipse([44, 44, 156, 156], fill=FRUIT[kind][0]); d.polygon([(100, 44), (128, 22), (150, 34), (118, 52)], fill='#4e7a2c'); write(im, label, (288, 72), 74, '#fbf3dc', 'BarlowCondensed-800i', max_width=200); write(im, 'BİRİNCİ', (288, 126), 46, '#fbf3dc', max_width=200); write(im, 'KALİTE', (288, 164), 40, '#fbf3dc', max_width=200); lab = P.printed('label_' + kind, im, 0.25, 0.45)
     with b.at(rot=float(b.r.uniform(-6, 6))):
         crate(b, -0.27, 0.27, -0.18, 0.18, 0, 0.20, s.crate, True, label=lab); heap(b, -0.255, 0.255, -0.165, 0.165, 0.165, r, [fr(kind)], 0.050, n, m, sq); lf = S.leaf('fruitleaf', '#41661f', '#7fa03a')
-        for i in range(leaves): leaf_(b, (b.r.uniform(-.2, .2), b.r.uniform(-.14, .08), 0.235 + b.r.uniform(0, .03)), (b.r.uniform(-1, 1), b.r.uniform(-1, .2), 0.35), 0.075, 0.034, lf)
+        for i in range(leaves): leaf_(b, (b.r.uniform(-.2, .2), b.r.uniform(-.14, .08), 0.205 + b.r.uniform(0, .02)), (b.r.uniform(-1, 1), b.r.uniform(-1, .2), 0.22), 0.085, 0.038, lf)
     b.extras = dict(kind='prop'); return b
 
 
 def crate_orange(name='crate_orange', seed=41): return fruit_crate('orange', name, seed, 0.042, 'PORTAKAL', '#2d6a4a', leaves=7)
-def crate_tomato(name='crate_tomato', seed=42): return fruit_crate('tomato', name, seed, 0.038, 'DOMATES', '#a8261e', sq=0.84, leaves=3)
+def crate_tomato(name='crate_tomato', seed=42): return fruit_crate('tomato', name, seed, 0.038, 'DOMATES', '#a8261e', sq=0.84, leaves=0)
 def crate_lemon(name='crate_lemon', seed=43): return fruit_crate('lemon', name, seed, 0.035, 'LİMON', '#1f5a80', sq=0.9, leaves=8)
 
 
@@ -599,3 +599,442 @@ def notice_board(name='notice_board', seed=51):
     for i in range(17): x = -0.935 + 0.1168 * i; b.tube([(x, -0.345, 2.104), (x, -0.30, 2.126)], 0.030, s.terra, 6, caps=True)
     for x in (-0.97, 0.955): b.face([(x, -0.32, 2.09), (x, 0.32, 2.09), (x, 0, 2.27)][::1 if x > 0 else -1], g)
     b.extras = dict(kind='prop'); return b
+
+
+# ---------------------------------------------------------------------------------------------------- rubbish, post, fire
+def container(name='container', seed=52):
+    """Rubbish container on castors, 1.4 m wide: ribbed steel with a round lid. The paint can be tinted."""
+    b = B(name, seed); s = Set(); lines = dict(f=[[(x, 0.30), (x, 1.02)] for x in (-0.46, 0.46)] + [[(-0.40, 0.55), (0.40, 0.55)]], l=[[(y, 0.30), (y, 1.02)] for y in (-0.2, 0.2)], r=[[(y, 0.30), (y, 1.02)] for y in (-0.2, 0.2)]); im = canvas(700, 200, (0, 0, 0, 0)); write(im, 'TEMİZ SOKAK', (350, 66), 110, '#f4f1e6', 'BarlowCondensed-700', spacing=8, max_width=680); write(im, 'MAHALLE 26', (350, 150), 66, '#f4f1e6', 'BarlowCondensed-600', spacing=10, max_width=560)
+    k = P.carpaint('container', '#efeae0', 1.0, None, lines, 0.75, 0.55, 0.42, seed, 0.18, 0.75, 0.35, 0.006, decals=[('f', -0.42, 0.42, 0.60, 0.86, im)]); sh = P.Shell(b, (-0.62, 0.62), (-0.44, 0.44), (0.24, 1.12), 0.07, 0.07, 0.03, lambda x, y, z: (x * (0.90 + 0.10 * (z - 0.24) / 0.88), y * (0.86 + 0.14 * (z - 0.24) / 0.88), z), nx=4, ny=2, zs=[0.24, 0.5, 0.8, 1.09], m=2); sh.face('f', k); sh.face('l', k); sh.face('r', k); sh.rounds(k, 'blbr')
+    for z, o in ((1.085, 0.030), (0.36, 0.012)):
+        path = [(-0.66 * (0.90 + 0.10 * (z - .24) / .88), 0.44, z), *[(p[0], p[1], z) for p in ((-0.655, -0.36), (-0.60, -0.435), (0.60, -0.435), (0.655, -0.36))], (0.66, 0.44, z)] if z > 1 else [(-0.565, 0.38, z), (-0.565, -0.31, z), (-0.51, -0.385, z), (0.51, -0.385, z), (0.565, -0.31, z), (0.565, 0.38, z)]; sweep(b, path, [(-0.006, -0.028), (o, -0.028), (o + 0.006, 0.0), (o, 0.028), (-0.006, 0.028)], k)
+    for x in (-0.52, 0.52): b.prism([(x - 0.026, 0.40), (x + 0.026, 0.40), (x + 0.026, 1.05), (x - 0.026, 1.05)], -0.462, -0.40, k, caps='near')
+    sid = b._sid(); n = 9; rows = [[(x, -0.465 * math.cos(math.pi * i / n), 1.115 + 0.30 * math.sin(math.pi * i / n) ** 0.85) for x in (-0.68, -0.34, 0.0, 0.34, 0.68)] for i in range(n + 1)]; skin(b, rows, k, uv=(1.36, 1.2))
+    for x in (-0.68, 0.68): b.face([(x, r[0][1], r[0][2]) for r in rows][::-1 if x > 0 else 1], k)
+    lid = lambda a, o: (-(0.465 + o) * math.cos(a), 1.115 + (0.30 + o) * max(0.0, math.sin(a)) ** 0.85)
+    for x in (-0.45, 0.45):                                                    # pressed ribs over the lid
+        R_ = [[(x - 0.034, *lid(a, 0.0005)), (x - 0.020, *lid(a, 0.016)), (x + 0.020, *lid(a, 0.016)), (x + 0.034, *lid(a, 0.0005))] for a in np.linspace(0.02, math.pi - 0.02, 10)]; skin(b, R_, k)
+    for x in (-0.28, 0.28): b.tube([(x - 0.07, -0.462, 1.20), (x - 0.07, -0.500, 1.205), (x + 0.07, -0.500, 1.205), (x + 0.07, -0.462, 1.20)], 0.009, s.steel, 5)
+    for x, sx in ((-0.655, -1), (0.655, 1)): b.tube([(x, 0, 1.02), (x + sx * 0.085, 0, 1.02)], 0.026, s.steel, 9, caps=True); b.tube([(x + sx * 0.06, 0, 1.02), (x + sx * 0.075, 0, 1.02)], 0.042, s.steel, 9, caps=True)
+    rb = P.rubber('castor', '#26272a', 0, 0.5)
+    for x in (-0.44, 0.44):
+        for y in (-0.27, 0.27):
+            with b.at(x=x, y=y, z=0, rot=(20 if x < 0 else -35)): rbox(b, -0.035, 0.035, -0.035, 0.035, 0.21, 0.245, s.steel, 0.006); [b.box(-0.022, 0.022, yy - 0.003, yy + 0.003, 0.08, 0.215, s.steel) for yy in (-0.032, 0.032)]; (lambda: None)()
+            with b.at(x=x, y=y, z=0.092, rot=(20 if x < 0 else -35)), b.at(rx=90, z=0, y=0.024): turn(b, [(0.045, 0.0), (0.086, 0.002), (0.092, 0.010), (0.092, 0.038), (0.086, 0.046), (0.045, 0.048), (0.0, 0.048)], rb, 12)
+    b.extras = dict(kind='prop'); return b
+
+
+def bagskin(name, color):
+    """Thin plastic of rubbish bags: tight wrinkles that run to the knot, soft shine."""
+    base = C(color)
+    def f(q): a = np.arctan2(q.N[:, 1], q.N[:, 0]); w = q.fbm((9, 9, 3.2), 5, 0.62, 3, ridged=True); fi = q.fbm((26, 26, 9), 3, 0.6, 5, ridged=True); c = sc(np.broadcast_to(base, (q.n, 3)), 0.65 + 0.7 * w); del a; d = step(q.NG[:, 2], 0.4, 1.0) * 0.12; return dict(c=mix(c, C('#9a8d78'), d), h=0.016 * w + 0.005 * fi, paint=0.0, rough=0.30 + 0.15 * fi)
+    return Mat(name, f, avg=base, rough=0.3, spec=0.55)
+
+
+def bag(b, x, y, z, r, h, m, seed, tie):
+    b.blob(x, y, z + h * 0.46, r, r * 0.92, h * 0.50, m, seed, 0.32, 11, 7); k = 8; zt = z + h * 0.93; rows = [[(x + rr * math.cos(TAU * i / k + seed) * (1 + 0.25 * math.sin(i * 2.3 + seed)), y + rr * math.sin(TAU * i / k + seed) * (1 + 0.25 * math.cos(i * 1.7)), zt + hh + 0.012 * math.sin(i * 3.1) * (hh > 0.05)) for i in range(k)] for rr, hh in ((r * 0.34, -0.03), (0.026, 0.028), (0.022, 0.045), (0.060, 0.10), (0.085, 0.125))]; skin(b, rows, m, True); b.tube([(x + 0.027 * math.cos(a), y + 0.027 * math.sin(a), zt + 0.036) for a in np.arange(7) * TAU / 7], 0.006, tie, 4, closed=True)
+
+
+def trash_bags(name='trash_bags', seed=53):
+    """Knotted rubbish bags and a cardboard box, 1.35 m wide."""
+    b = B(name, seed); s = Set(); bl, bu = bagskin('bag_black', '#1b1c20'), bagskin('bag_blue', '#1f4f8a'); tie = P.plain('bagtie', '#d8a52c', 0.5, 0.3)
+    bag(b, -0.42, 0.06, 0, 0.27, 0.52, bl, 1, tie); bag(b, 0.04, 0.10, 0, 0.29, 0.58, bl, 2, tie); bag(b, -0.18, -0.24, 0, 0.23, 0.42, bu, 5, tie); bag(b, -0.16, 0.10, 0.38, 0.22, 0.36, bl, 7, tie)
+    cb = cardboard('cardboard'); rn = 0.4
+    with b.at(x=0.46, y=-0.06, rot=-14):
+        w, d, h = 0.21, 0.16, 0.30; b.box(-w, w, -d, d, 0, h, cb, 'tu'); b.quad((-w + .004, d - .004, h - .15), (-w + .004, -d + .004, h - .15), (-w + .004, -d + .004, h), (-w + .004, d - .004, h), cb) if False else None; b.quad((w - .004, -d + .004, .02), (w - .004, d - .004, .02), (w - .004, d - .004, h), (w - .004, -d + .004, h), cb) if False else None; b.quad((-w, d - .003, 0.02), (w, d - .003, 0.02), (w, d - .003, h), (-w, d - .003, h), cb); b.quad((w - .003, d, .02), (w - .003, -d, .02), (w - .003, -d, h), (w - .003, d, h), cb)
+        for P0 in (((-w, -d, h), (w, -d, h), (w - .02, -d - 0.115, h - 0.055), (-w + .02, -d - 0.115, h - 0.055)), ((w, -d, h), (w, d, h), (w + 0.12, d - .02, h + 0.02), (w + 0.12, -d + .02, h + 0.02)), ((-w, d, h), (-w, -d, h), (-w - 0.09, -d + .02, h - 0.10), (-w - 0.09, d - .02, h - 0.10)), ((-w, d, h), (w, d, h), (w - .02, d + 0.03, h + 0.13), (-w + .02, d + 0.03, h + 0.13))):
+            b.face(P0, cb, None, rn); b.face([tuple(np.array(p) - np.array([0, 0, 0.004])) for p in P0], cb, None, rn, True)
+        b.quad((-w + .01, -d + .01, 0.10), (w - .01, -d + .01, 0.10), (w - .01, d - .01, 0.10), (-w + .01, d - .01, 0.10), s.dark)
+    for i, (x, y, a) in enumerate(((0.20, -0.30, 25), (0.32, -0.36, -50))):
+        with b.at(x=x, y=y, z=0.033, rot=a, ry=90): turn(b, [(0.0, -0.058), (0.027, -0.058), (0.033, -0.050), (0.033, 0.050), (0.028, 0.058), (0, 0.056)], s.red if i else s.zinc, 10)
+    b.extras = dict(kind='prop'); return b
+
+
+def cardboard(name, color='#b98f5e'):
+    base = C(color)
+    def f(q): n = q.fbm(4, 4, 0.6, 3); r = 0.5 + 0.5 * np.sin(q.u * TAU / 0.007); c = sc(np.broadcast_to(base, (q.n, 3)), (0.80 + 0.34 * n) * (0.96 + 0.06 * r)); t = step(np.abs(q.u - 0.0), 0.028, 0.026) * 0.5; c = mix(c, C('#d9bf8e'), t * 0.0); k = step(q.z, 0.09, 0.0); c = mix(c, c * 0.6, k * n); return dict(c=sc(c, 1 - 0.5 * step(q.ao, 0.1, 0.8)), h=0.0003 * r, paint=0.0, rough=0.9)
+    return Mat(name, f, avg=base * 0.9, rough=0.9, spec=0.1)
+
+
+def letter_box(name='letter_box', seed=54):
+    """Yellow pillar box for letters, 1.42 m."""
+    b = B(name, seed); s = Set(); im = canvas(400, 400, (0, 0, 0, 0)); d = P_draw(im); write(im, 'POSTA', (200, 66), 128, '#23252b', 'BarlowCondensed-700', spacing=10, max_width=380); d.rectangle([120, 158, 280, 266], outline='#23252b', width=11); d.line([(122, 162), (200, 222), (278, 162)], fill='#23252b', width=11); write(im, 'şehir içi  ·  şehir dışı', (200, 330), 44, '#23252b', 'BarlowCondensed-600', max_width=370)
+    y = P.carpaint('postbox', '#e8ad14', 0.0, None, dict(f=[[(-0.155, 0.40), (0.155, 0.40), (0.155, 0.92), (-0.155, 0.92), (-0.155, 0.40)]]), 0.45, 0.35, 0.24, seed, 0.15, 0.6, 0.3, 0.004, decals=[('f', -0.15, 0.15, 0.56, 0.86, im)]); sh = P.Shell(b, (-0.215, 0.215), (-0.185, 0.185), (0.17, 1.40), 0.055, 0.055, 0.13, lambda x, y_, z: (x, y_, z + 0.035 * (1 - (x / 0.215) ** 2) * (z > 1.2)), nx=3, ny=2, zs=[0.17, 0.5, 0.95, 1.27], m=3); slot = rrect(-0.135, 0.135, 1.115, 1.150, 0.008, 1); sh.face('f', y, [slot]); sh.face('l', y); sh.face('r', y); sh.face('t', y); sh.rounds(y, 'blbr'); sh.ring('f', slot, [(0.012, 0.0), (0.009, 0.010), (0.0, 0.009), (0.0, -0.03)], s.steel); sh.pane('f', slot, 0.03, s.dark); b.sheet(lambda u, v: (-0.16 + 0.32 * u, -0.185 - 0.050 * (1 - v) ** 0.8 - 0.004, 1.160 + 0.030 * v), 1, 3, y)
+    b.box(-0.16, 0.16, -0.236, -0.186, 1.158, 1.163, y, 'b'); rbox(b, -0.225, 0.225, -0.195, 0.195, 0.145, 0.185, s.dark, 0.012); rbox(b, -0.19, 0.19, -0.16, 0.16, 0.0, 0.15, s.dark, 0.01); tm = canvas(300, 200, '#f3efe2'); write(tm, 'KUTU AÇILIŞ', (150, 46), 46, '#23252b', max_width=270); write(tm, '09.00   17.00', (150, 120), 62, '#b3261e', max_width=270); sh.pane('f', rrect(-0.10, 0.10, 0.965, 1.075, 0.004, 1), -0.004, P.printed('posttimes', tm, 0.25, 0.4, 0.4)); turn_at_y(b, 0.120, -0.187, 0.66, [(0.013, 0), (0.013, 0.006), (0, 0.008)], s.steel, 9); b.extras = dict(kind='prop'); return b
+
+
+def turn_at_y(b, x, y, z, prof, m, n=8):
+    """Turned part whose axis points to the street."""
+    with b.at(x=x, y=y, z=z, rx=90): turn(b, prof, m, n)
+
+
+def hydrant(name='hydrant', seed=55):
+    """Fire hydrant, 0.86 m."""
+    b = B(name, seed); s = Set(); r = hyd('hydrant_red', '#a3160f'); w = hyd('hydrant_white', '#c9c0aa'); turn(b, [(0.17, 0.0), (0.17, 0.028), (0.105, 0.036), (0.100, 0.10), (0.125, 0.105), (0.125, 0.135), (0.095, 0.145), (0.092, 0.52), (0.118, 0.54), (0.118, 0.575), (0.130, 0.58, w), (0.130, 0.615, w), (0.118, 0.625), (0.108, 0.68), (0.080, 0.735), (0.040, 0.765), (0.030, 0.775)], r, 14); turn(b, [(0.034, 0.77), (0.034, 0.815), (0.022, 0.83), (0, 0.832)], w, 5, sharp=True)
+    for i in range(8): a = TAU * (i + .5) / 8; turn_at(b, 0.143 * math.cos(a), 0.143 * math.sin(a), 0.028, [(0.013, 0), (0.013, 0.016), (0, 0.018)], s.steel, 6) if math.sin(a) < 0.5 else None; rbox(b, 0.121 * math.cos(a) - 0.011, 0.121 * math.cos(a) + 0.011, 0.121 * math.sin(a) - 0.011, 0.121 * math.sin(a) + 0.011, 0.530, 0.640, s.steel, 0.003) if i % 2 == 0 and math.sin(a) < 0.6 else None
+    for sx in (-1, 1):
+        with b.at(x=sx * 0.085, z=0.44, ry=90 * sx): turn(b, [(0.050, 0), (0.050, 0.035), (0.062, 0.038), (0.062, 0.055, w), (0.054, 0.075, w), (0.022, 0.085, w), (0.020, 0.105, w), (0, 0.107, w)], r, 10)
+    turn_at_y(b, 0, -0.085, 0.40, [(0.060, 0), (0.060, 0.030), (0.080, 0.032), (0.080, 0.046), (0.070, 0.050, w), (0.070, 0.066, w), (0.052, 0.080, w), (0.030, 0.084, w)], r, 14); turn_at_y(b, 0, -0.165, 0.40, [(0.026, 0), (0.026, 0.030), (0.020, 0.036), (0, 0.037)], r, 5); [turn_at_y(b, 0.062 * math.cos(a), -0.128, 0.40 + 0.062 * math.sin(a), [(0.010, 0), (0.010, 0.012), (0, 0.014)], s.steel, 6) for a in np.arange(6) * TAU / 6 + 0.5]; b.tube([(-0.17, -0.02, 0.41), (-0.155, -0.07, 0.33), (-0.10, -0.11, 0.29), (-0.05, -0.12, 0.33), (-0.03, -0.13, 0.36)], 0.006, s.steel, 4); b.extras = dict(kind='prop'); return b
+
+
+def hyd(name, color):
+    m = castiron(name, color); m.coat = 0.3; return m
+
+
+# ---------------------------------------------------------------------------------------------------- cats
+def fur(name, a, stripe, belly='#f3ead8', st=1.0):
+    A, D, W = C(a), C(stripe), C(belly)
+
+    def f(q):
+        n = q.fbm(16, 3, 0.6, 2); fi = q.fbm((60, 60, 160), 3, 0.6, 4); w = np.sin(q.x * 62 + q.z * 34 + n * 5); k = step(w, 0.25, 0.75) * st; c = mix(A, D, k * 0.8); u = q.uv[:, 1]; c = mix(c, W, step(u, 1.5, 1.6)); c = sc(c, 0.72 + 0.55 * fi); return dict(c=sc(c, 1 - 0.4 * step(q.ao, 0.15, 0.9)), h=fi * 0.002, paint=0.0, rough=0.9)
+    return Mat(name, f, avg=A * 0.85, rough=0.9, spec=0.15)
+
+
+def cat(b, x, y, z, rot, m, pose='sit', k=1.0):
+    """A street cat. Local axes: it looks to −x. pose: 'sit' or 'loaf' (lying with folded paws)."""
+    dk, pk, ey = P.plain('catdark', '#241c18', 0.6, 0.3), P.plain('catnose', '#d98f86', 0.6, 0.2), P.plain('cateye', '#b7c24a', 0.1, 0.8, 1.0)
+
+    def ell(sec, n=9, white=0.0):
+        rows = [[(cx + w * math.cos(TAU * i / n) * (1.0), d * math.sin(TAU * i / n), h) for i in range(n)] for cx, w, d, h in sec]; skin(b, rows, m, True, (1, 1)); b.face(rows[-1], m)
+    with b.at(x=x, y=y, z=z, rot=rot, scale=k):
+        if pose == 'sit':
+            ell([(0.045, 0.135, 0.095, 0.0), (0.045, 0.145, 0.105, 0.05), (0.030, 0.120, 0.095, 0.12), (-0.005, 0.085, 0.078, 0.20), (-0.030, 0.058, 0.060, 0.27), (-0.040, 0.045, 0.046, 0.31)]); hx, hz = -0.062, 0.345
+            for sy in (-1, 1): b.tube([(-0.060, sy * 0.035, 0.20), (-0.085, sy * 0.036, 0.08), (-0.090, sy * 0.036, 0.018), (-0.118, sy * 0.036, 0.012)], [0.030, 0.020, 0.018, 0.016], m, 6, caps=True); b.tube([(0.05, sy * 0.085, 0.07), (-0.02, sy * 0.105, 0.035), (-0.06, sy * 0.100, 0.018)], [0.05, 0.035, 0.018], m, 6, caps=True)
+            b.tube(spline([(0.17, 0.0, 0.03), (0.19, -0.09, 0.022), (0.10, -0.150, 0.020), (0.0, -0.155, 0.020), (-0.06, -0.150, 0.022)], 2), [0.022, 0.022, 0.022, 0.021, 0.021, 0.020, 0.019, 0.016, 0.010], m, 6, caps=True)
+        else:
+            rows = [P.ring(*r, 2.2, 9) for r in ((-0.15, 0, 0.065, 0.045, 0.045), (-0.11, 0, 0.075, 0.072, 0.070), (0.0, 0, 0.082, 0.090, 0.082), (0.10, 0, 0.080, 0.095, 0.080), (0.17, 0, 0.060, 0.070, 0.058), (0.20, 0, 0.045, 0.030, 0.030))]; P.loft(b, rows, m); hx, hz = -0.165, 0.155; b.tube(spline([(0.18, 0.02, 0.03), (0.17, -0.10, 0.02), (0.06, -0.130, 0.018), (-0.04, -0.125, 0.018)], 2), [0.02, 0.02, 0.02, 0.019, 0.018, 0.015, 0.010], m, 6, caps=True)
+            for sy in (-1, 1): b.tube([(-0.12, sy * 0.045, 0.03), (-0.185, sy * 0.030, 0.018)], [0.026, 0.017], m, 6, caps=True)
+        with b.at(x=hx, z=hz):
+            rows = [P.ring(*r, 2.0, 9) for r in ((-0.068, 0, -0.018, 0.016, 0.013), (-0.052, 0, -0.014, 0.034, 0.028), (-0.025, 0, 0.0, 0.052, 0.045), (0.010, 0, 0.004, 0.054, 0.048), (0.045, 0, 0.0, 0.034, 0.032))]; P.loft(b, rows, m)
+            for sy in (-1, 1): b.face([(-0.010, sy * 0.050, 0.030), (0.012, sy * 0.012, 0.045), (-0.004, sy * 0.042, 0.088)][::sy], m); b.face([(0.012, sy * 0.012, 0.045), (0.022, sy * 0.050, 0.026), (-0.004, sy * 0.042, 0.088)][::sy], m); b.face([(0.022, sy * 0.050, 0.026), (-0.010, sy * 0.050, 0.030), (-0.004, sy * 0.042, 0.088)][::sy], m); spheroid(b, -0.0475, sy * 0.021, 0.006, 0.0085, ey, 6, 2, 1.0, False); spheroid(b, -0.0545, sy * 0.021, 0.006, 0.0042, dk, 5, 2, 1.6, False)
+            spheroid(b, -0.068, 0, -0.010, 0.007, pk, 5, 2, 0.8, False)
+
+
+def bowl(b, x, y, z, r, m, fill): turn_at(b, x, y, z, [(r * 0.80, 0), (r, r * 0.42), (r * 0.95, r * 0.46), (r * 0.80, r * 0.26, fill), (0, r * 0.27, fill)], m, 12)
+
+
+def cat_house(name='cat_house', seed=56):
+    """Wooden shelter for street cats with two bowls and two cats, 1.35 m wide."""
+    b = B(name, seed); s = Set(); wd = P.timber('cathouse', '#a5794a', 0.35, 20); bl = P.timber('cathouse_blue', '#8a6a45', 0.3, 21, 0.0, '#3f7f96', 0.35); x0, x1, y0, y1 = -0.10, 0.52, -0.23, 0.23
+    for x in (x0 + 0.04, x1 - 0.04):
+        for y in (y0 + 0.04, y1 - 0.04): b.box(x - 0.022, x + 0.022, y - 0.022, y + 0.022, 0, 0.07, wd)
+    b.box(x0, x1, y0 + 0.03, y1, 0.07, 0.09, wd); hole = [(0.21 + 0.105 * math.cos(a), 0.225 + 0.115 * math.sin(a)) for a in np.linspace(0, math.pi, 9)] + [(0.105, 0.125), (0.315, 0.125)]; Q, t = P.tri2d([(x0, 0.09), (x1, 0.09), (x1, 0.42), (x0, 0.42)], [hole], [], [])
+    for i in range(3): z0 = 0.09 + 0.11 * i; z1 = z0 + 0.107; [b.quad((x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1), bl) for _ in (0,)]
+    for q in t: b.face([(Q[i][0], y0, Q[i][1]) for i in q], bl, [(Q[i][0], Q[i][1]) for i in q], 0.3)
+    hh = np.array(hole); [b.quad((hh[(i + 1) % len(hh)][0], y0, hh[(i + 1) % len(hh)][1]), (hh[i][0], y0, hh[i][1]), (hh[i][0], y0 + 0.02, hh[i][1]), (hh[(i + 1) % len(hh)][0], y0 + 0.02, hh[(i + 1) % len(hh)][1]), wd) for i in range(len(hh))]; b.quad((x0, y0 + 0.021, 0.09), (x1, y0 + 0.021, 0.09), (x1, y0 + 0.021, 0.42), (x0, y0 + 0.021, 0.42), P.plain('hole', '#15120f', 0.95, 0.05)) if False else None
+    b.box(x0 + 0.01, x1 - 0.01, y1 - 0.03, y1 - 0.01, 0.09, 0.42, P.plain('cathole', '#241d17', 0.95, 0.05), 'blrtu'); cu = P.cloth('catcushion', '#b5402e', '#ead9b4', 'check', 6, soft=0); cushion(b, 0.21, 0.02, 0.09, 0.42, 0.34, 0.06, cu, 3)
+    felt = P.plain('rooffelt', '#5b3a34', 0.95, 0.1, grain=0.4, vary=0.15); zr = 0.62
+    for sg in (-1, 1): p, q = (0.21, sg * 0.32, 0.40), (0.21, 0.0, zr); b.face([(x0 - 0.06, sg * 0.31, 0.405), (x1 + 0.06, sg * 0.31, 0.405), (x1 + 0.06, 0, zr), (x0 - 0.06, 0, zr)][::1 if sg < 0 else -1], felt); b.quad((x0 - 0.06, sg * 0.31, 0.385), (x1 + 0.06, sg * 0.31, 0.385), (x1 + 0.06, sg * 0.31, 0.405), (x0 - 0.06, sg * 0.31, 0.405), wd)
+    for x in (x0, x1): b.face([(x, y0, 0.40), (x, y1, 0.40), (x, 0, zr - 0.025)][::1 if x > 0.2 else -1], bl)
+    b.box(x0 - 0.06, x0 - 0.045, -0.31, 0.31, 0.38, 0.40, wd); im = canvas(420, 120, '#f3e6c2'); write(im, 'KEDİ EVİ', (246, 64), 84, '#5a3a1e', 'BarlowCondensed-700', spacing=4, max_width=300); glyph(im, 'cat', (18, 12, 92, 112), '#5a3a1e'); P.plate(b, 0.04, 0.38, 0.365, 0.455, -0.335, P.printed('catsign', im, 0.2, 0.7), 0.012, wd)
+    bowl(b, -0.24, -0.26, 0, 0.075, s.zinc, P.plain('water', '#8fb0b8', 0.04, 0.8, 1.0)); bowl(b, -0.42, -0.22, 0, 0.070, s.red, P.plain('kibble', '#8a5a30', 0.9, 0.1, grain=0.8, vary=0.4, scale=60))
+    cat(b, -0.42, 0.02, 0, 38, fur('fur_orange', '#d08a45', '#9a5320'), 'sit', 1.15); cat(b, 0.27, -0.02, zr - 0.020, 165, fur('fur_grey', '#8d8a84', '#3f3d3b'), 'loaf', 1.1) if False else None
+    with b.at(x=0.30, y=-0.12, z=0.545, rx=34): cat(b, 0, 0, 0, 8, fur('fur_grey', '#8d8a84', '#3f3d3b'), 'loaf', 1.05)
+    b.extras = dict(kind='prop'); return b
+
+
+# ---------------------------------------------------------------------------------------------------- work of the street
+def embossed(name='embossed', color='#b9852c'):
+    """Beaten brass sheet with rosettes and borders (uv in metres)."""
+    base = C(color)
+
+    def f(q):
+        p = 0.075; u, v = q.u / p, q.v / p; fu, fv = (u % 1) - .5, (v % 1) - .5; r = np.hypot(fu, fv); a = np.arctan2(fv, fu); pet = 0.30 + 0.10 * np.cos(a * 8); h = step(r, pet, pet - 0.06) * 0.6 + step(r, 0.10, 0.05) * 0.5 + step(np.abs(r - 0.44), 0.03, 0.01) * 0.6; dots = step(np.hypot(((u * 4) % 1) - .5, ((v * 4) % 1) - .5), 0.30, 0.18) * step(r, 0.47, 0.52); h = h + dots * 0.5; n = q.fbm(12, 4, 0.6, 3); c = sc(np.broadcast_to(base, (q.n, 3)), (0.45 + 0.45 * h) * (0.8 + 0.4 * n)); k = step(q.ao, 0.1, 0.8); return dict(c=sc(c, 1 - 0.5 * k), h=0.004 * h, paint=0.0, rough=0.26 + 0.3 * k)
+    return Mat(name, f, avg=base * 0.8, rough=0.26, spec=2.6)
+
+
+def shoe(b, x, y, z, rot, m, sole, lace=None):
+    """Lace-up shoe, 0.29 m long, toe to −x."""
+    with b.at(x=x, y=y, z=z, rot=rot):
+        rows = [P.ring(*r, p, 10) for *r, p in ((-0.155, 0, 0.034, 0.016, 0.010, 2.2), (-0.142, 0, 0.038, 0.034, 0.019, 2.4), (-0.105, 0, 0.041, 0.044, 0.024, 2.6), (-0.060, 0, 0.048, 0.042, 0.031, 2.4), (-0.025, 0, 0.060, 0.036, 0.043, 2.2), (0.005, 0, 0.071, 0.033, 0.054, 2.2), (0.060, 0, 0.074, 0.032, 0.056, 2.4), (0.108, 0, 0.070, 0.032, 0.054, 2.4), (0.128, 0, 0.060, 0.022, 0.040, 2.2))]; P.loft(b, rows, m)
+        for z0, z1, x0, x1, w in ((0.010, 0.022, -0.158, 0.050, 0.042), (0.0, 0.022, 0.050, 0.134, 0.036)): rbox(b, x0, x1, -w, w, z0, z1, sole, 0.004)
+        b.face([(0.060 + 0.052 * math.cos(a), 0.024 * math.sin(a), 0.1305) for a in np.arange(8) * TAU / 8], P.plain('shoelining', '#2a1c14', 0.9, 0.1)); lc = lace or P.plain('shoelace', '#1a1412', 0.8, 0.2)
+        for i in range(4): u = -0.052 + 0.016 * i; zz = 0.074 + 0.0125 * i; b.tube([(u + 0.004, -0.024, zz), (u, 0.0, zz + 0.012), (u + 0.004, 0.024, zz)], 0.0028, lc, 4)
+
+
+def cobbler_box(name='cobbler_box', seed=57):
+    """Brass box of the shoe shiner with bottles, brushes, a low stool and a pair of shoes, 1.25 m wide."""
+    b = B(name, seed); s = Set(); em = embossed(); wd = s.walnut; x0, x1, y0, y1 = -0.02, 0.56, -0.15, 0.17
+    rbox(b, x0 - 0.02, x1 + 0.02, y0 - 0.02, y1 + 0.02, 0.0, 0.035, wd, 0.008, 'u'); b.box(x0, x1, y0, y1, 0.035, 0.27, em, 'ut'); rbox(b, x0 - 0.02, x1 + 0.02, y0 - 0.02, y1 + 0.02, 0.27, 0.292, wd, 0.007)
+    for x in (x0 + 0.01, x1 - 0.01): turn_at(b, x, y0 + 0.005, 0.035, [(0.013, 0), (0.017, 0.02), (0.009, 0.05), (0.012, 0.12), (0.009, 0.19), (0.017, 0.215), (0.013, 0.235)], s.brass, 7)
+    b.box(x0, x1, 0.02, y1, 0.292, 0.36, em, 'ub'); rbox(b, x0 - 0.01, x1 + 0.01, 0.01, y1 + 0.01, 0.36, 0.375, wd, 0.005); cols = ['#5a1f12', '#1c1a1c', '#8a4a1e', '#c98a2a', '#6b2a3a', '#23415c', '#3c2414', '#b5642a']
+    for i, c in enumerate(cols):                                                # bottles of dye with brass caps
+        x = x0 + 0.055 + i * 0.067; turn_at(b, x, 0.085, 0.375, [(0.024, 0), (0.026, 0.012), (0.026, 0.058), (0.012, 0.074), (0.012, 0.082), (0.017, 0.084, s.brass), (0.017, 0.100, s.brass), (0.007, 0.112, s.brass), (0.010, 0.124, s.brass), (0, 0.134, s.brass)], P.plain(f'dye{i}', c, 0.08, 0.7, 1.0, vary=0.1, dirt=0.1), 8)
+    b.tube([(x0 + 0.01, 0.045, 0.42), (x1 - 0.01, 0.045, 0.42)], 0.005, s.brass, 5); [b.tube([(x, 0.045, 0.375), (x, 0.045, 0.43)], 0.006, s.brass, 5) for x in (x0 + 0.01, x1 - 0.01)]
+    turn_at(b, 0.27, -0.065, 0.292, [(0.030, 0), (0.016, 0.02), (0.014, 0.055), (0.026, 0.075)], s.brass, 9); q = [(0.27 + 0.045 * math.cos(a) * (1.0 if math.sin(a) < 0 else 0.85), -0.065 + 0.115 * math.sin(a), 0) for a in np.arange(12) * TAU / 12]; b.prism([(p[0], p[1]) for p in q], 0.367, 0.385, s.brass, 'z')
+    br = P.plain('bristle', '#2a211b', 0.95, 0.1, grain=0.8)
+    for x, y, a in ((0.09, -0.08, 12), (0.45, -0.075, -20)):
+        with b.at(x=x, y=y, z=0.292, rot=a): b.box(-0.075, 0.075, -0.022, 0.022, 0, 0.026, br); rbox(b, -0.080, 0.080, -0.026, 0.026, 0.026, 0.046, wd, 0.008)
+    for i, c in enumerate(('#1c1a1c', '#7a3a1a')): turn_at(b, 0.17 + 0.21 * i, -0.115, 0.292, [(0.032, 0), (0.032, 0.016), (0.030, 0.018, P.plain(f'polish{i}', c, 0.2, 0.6, 0.6)), (0, 0.018, P.plain(f'polish{i}', c, 0.2, 0.6, 0.6))], s.zinc, 10)
+    lt, so = P.plain('shoeleather', '#3a150b', 0.22, 0.55, 0.45, vary=0.2), P.plain('shoesole', '#231a15', 0.7, 0.3); shoe(b, -0.16, -0.20, 0, 28, lt, so); shoe(b, -0.13, -0.08, 0, 14, lt, so)
+    with b.at(x=-0.45, y=0.02, rot=8): stool(b, s, 0.27, 0.29)
+    with b.at(x=0.52, y=-0.165, z=0.292): P.cloth2(b, lambda u, v: (-0.10 + 0.13 * u, -0.006 - 0.012 * math.sin(u * 8) * (1 - v), -0.15 * (1 - v)), 5, 3, P.cloth('shinecloth', '#c9a03a', '#8a3a2a', 'thin', 4, soft=0))
+    b.extras = dict(kind='prop'); return b
+
+
+def broom_bucket(name='broom_bucket', seed=58):
+    """Broom of twigs, zinc bucket with a floor cloth, dustpan; the broom leans on a wall at y = 0.32."""
+    b = B(name, seed); s = Set(); st = straw(); p, q = np.array([-0.30, -0.04, 0.02]), np.array([-0.16, 0.29, 1.32]); d = (q - p) / np.linalg.norm(q - p); b.tube([p + d * 0.42, q], [0.013, 0.011], s.oak, 7, caps=True); M4, _ = P.frame(p, q, (0, -1, 0)); R = np.eye(4); R[:3, 0], R[:3, 1], R[:3, 2] = (0, 1, 0), (0, 0, 1), (1, 0, 0)
+    with b.at(m=M4 @ R):
+        k = 14; rows = [[(w * math.cos(TAU * i / k) * (1 + 0.05 * math.sin(i * 5.1)), t * math.sin(TAU * i / k), h + 0.022 * math.sin(i * 2.7) * (h < 0.02)) for i in range(k)] for w, t, h in ((0.155, 0.040, 0.0), (0.130, 0.042, 0.16), (0.070, 0.036, 0.32), (0.034, 0.030, 0.42), (0.020, 0.020, 0.50), (0.014, 0.014, 0.52))]; skin(b, rows, st, True, (1.0, 0.52)); [b.tube([(w * math.cos(a), t * math.sin(a), h) for a in np.arange(10) * TAU / 10], 0.005, P.plain('twine', '#a5402a', 0.8, 0.1), 4, closed=True) for w, t, h in ((0.052, 0.035, 0.365), (0.040, 0.033, 0.40), (0.032, 0.030, 0.43))]; b.face(rows[0][::-1], st)
+    x, y, r, h = 0.16, -0.06, 0.150, 0.265; turn_at(b, x, y, 0, [(r * 0.72, 0), (r * 0.74, 0.012), (r * 0.72, 0.016), (r * 0.97, h - 0.012), (r * 1.04, h - 0.010), (r * 1.04, h), (r * 0.95, h), (r * 0.88, h * 0.70), (0, h * 0.70, P.plain('soapwater', '#9fb0ae', 0.05, 0.7, 1.0))], s.zinc, 16); b.tube([(x - r, y, h - 0.02), (x - r * 0.95, y - 0.06, h + 0.05 - 0.12), (x - 0.02, y - r * 1.16, h - 0.115), (x + r * 0.95, y - 0.06, h - 0.07), (x + r, y, h - 0.02)], 0.0055, s.steel, 5); rg = P.cloth('floorcloth', '#a8b0a4', '#c8574a', 'thin', 5, soft=0)
+    P.cloth2(b, lambda u, v: (x + 0.03 + 0.17 * u, y - r * 0.55 - 0.115 * math.sin(math.pi * min(v, 0.5)) - 0.01 * math.sin(u * 9), h + 0.012 - 0.20 * max(0.0, v - 0.35) - 0.02 * abs(u - .5) + 0.0), 5, 5, rg)
+    g = P.plain('dustpan', '#2f7a5a', 0.45, 0.4, 0.2)
+    with b.at(x=0.44, y=0.06, rot=-24): b.face([(-0.12, -0.14, 0.004), (0.12, -0.14, 0.004), (0.10, 0.08, 0.030), (-0.10, 0.08, 0.030)], g); b.quad((-0.10, 0.08, 0.03), (0.10, 0.08, 0.03), (0.09, 0.09, 0.085), (-0.09, 0.09, 0.085), g); b.quad((-0.12, -0.14, 0.004), (-0.10, 0.08, 0.03), (-0.09, 0.09, 0.085), (-0.115, -0.05, 0.04), g); b.quad((0.10, 0.08, 0.03), (0.12, -0.14, 0.004), (0.115, -0.05, 0.04), (0.09, 0.09, 0.085), g); b.quad((-0.10, 0.08, 0.03), (-0.12, -0.14, 0.004), (-0.115, -0.05, 0.04), (-0.09, 0.09, 0.085), g); b.tube([(0, 0.09, 0.07), (0, 0.14, 0.11), (0, 0.27, 0.13)], [0.014, 0.012, 0.014], g, 7, caps=True)
+    b.extras = dict(kind='prop', lean=0.32); return b
+
+
+def straw(name='straw', color='#c2a05a'):
+    base = C(color)
+    def f(q): u = q.uv[:, 0]; k = np.floor(u * 110 + 1.5 * q.fbm(5, 2, 0.5, 1)); r = rand(k.astype(int), seed=2); g = q.fbm((60, 60, 6), 3, 0.6, 3); c = sc(mix(base * 0.42, base * 1.25, r), 0.7 + 0.6 * g); return dict(c=sc(c, 1 - 0.5 * step(q.ao, 0.1, 0.8)), h=0.004 * r, paint=0.0, rough=0.9)
+    return Mat(name, f, avg=base * 0.75, rough=0.9, spec=0.15)
+
+
+def gas_bottles(name='gas_bottles', seed=59):
+    """Three gas bottles on a steel tray with a chain, 1.05 m wide. Paint can be tinted."""
+    b = B(name, seed); s = Set(); g = P.carpaint('gasbottle', '#efeae0', 1.0, None, None, 0.55, 0.45, 0.34, seed, 0.05, 0.35, 0.3); y = P.carpaint('gasbottle2', '#e6a21c', 0.0, None, None, 0.55, 0.45, 0.34, seed + 1, 0.05, 0.35, 0.3)
+    b.box(-0.54, 0.54, -0.19, 0.19, 0.0, 0.03, s.black, 'u')
+    for x, m, a in ((-0.34, g, 0), (0.0, y, 40), (0.34, g, 75)):
+        with b.at(x=x, z=0.03, rot=a):
+            turn(b, [(0.125, 0.0), (0.128, 0.045), (0.120, 0.050), (0.148, 0.075), (0.156, 0.11), (0.156, 0.29), (0.158, 0.295), (0.158, 0.305), (0.156, 0.31), (0.156, 0.44), (0.140, 0.500), (0.095, 0.545), (0.040, 0.560)], m, 16); turn(b, [(0.030, 0.555), (0.030, 0.585), (0.018, 0.590), (0.016, 0.625), (0, 0.63)], s.brass, 8); turn(b, [(0.098, 0.535), (0.104, 0.655)], m, 14, 25, 335); turn(b, [(0.100, 0.655), (0.094, 0.535)], m, 14, 25, 335); turn(b, [(0.104, 0.655), (0.107, 0.662), (0.103, 0.667), (0.099, 0.660)], m, 14, 25, 335)
+            with b.at(z=0.60, ry=90): turn(b, [(0.010, 0.0), (0.010, 0.035), (0.026, 0.037), (0.026, 0.048), (0, 0.05)], s.brass, 8)
+    b.tube([(-0.53, -0.10, 0.36), (-0.34, -0.172, 0.33), (-0.17, -0.13, 0.31), (0.0, -0.172, 0.33), (0.17, -0.13, 0.30), (0.34, -0.172, 0.33), (0.53, -0.10, 0.36)], 0.008, chain(), 4); b.extras = dict(kind='prop'); return b
+
+
+def chain(name='chain'):
+    def f(q): a = (q.x / 0.026) % 1; k = 0.35 + 0.65 * np.abs(np.sin(a * math.pi)); return dict(c=sc(np.broadcast_to(C('#6d6f71'), (q.n, 3)), k), h=0.002 * k, paint=0.0, rough=0.4)
+    return Mat(name, f, avg='#55585a', rough=0.4, spec=1.5)
+
+
+def ladder(name='ladder', seed=60):
+    """Wooden ladder (3 m) with paint pots; it leans on a wall at y = 0.55."""
+    b = B(name, seed); s = Set(); p, q = np.array([0, -0.30, 0.0]), np.array([0, 0.50, 2.95]); f = lambda x, t: (x * (1 - 0.18 * t), p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t)
+    for sx in (-1, 1): beam(b, f(sx * 0.25, 0), f(sx * 0.25, 1), 0.030, 0.068, s.old, (0, -1, 0.27), 0.006)
+    for i in range(10): t = 0.07 + i * 0.095; b.tube([f(-0.262, t), f(0.262, t)], 0.017, s.oak, 7, caps=True)
+    for t in (0.10, 0.90): b.tube([np.array(f(-0.27, t)) + (0, 0.0, -0.05), np.array(f(0.27, t)) + (0, 0.0, -0.05)], 0.005, s.steel, 4)
+    pc = [P.plain('paint_blue', '#2f7fa5', 0.10, 0.6, 1.0), P.plain('paint_ochre', '#d8962c', 0.10, 0.6, 1.0)]
+    for i, (x, y, r) in enumerate(((0.40, -0.32, 0.095), (0.60, -0.20, 0.080))): turn_at(b, x, y, 0, [(r, 0), (r, 0.018), (r * 0.97, 0.022), (r * 0.97, 0.17), (r, 0.174), (r, 0.186), (r * 0.90, 0.186), (r * 0.90, 0.150, pc[i]), (0, 0.150, pc[i])], s.zinc, 14); [b.face([(x + r * 0.975 * math.cos(a), y + r * 0.975 * math.sin(a), 0.180) for a in (t - .16, t + .16)] + [(x + r * 0.99 * math.cos(t + .07), y + r * 0.99 * math.sin(t + .07), zz), (x + r * 0.99 * math.cos(t - .08), y + r * 0.99 * math.sin(t - .08), zz)], pc[i], None, 0.5, True) for t, zz in ((-1.9, 0.07), (-1.35, 0.11))]
+    b.tube([(0.31, -0.32, 0.192), (0.44, -0.34, 0.194)], 0.009, s.oak, 6, caps=True); b.box(0.44, 0.50, -0.365, -0.315, 0.186, 0.204, P.plain('brushhair', '#c9a878', 0.9, 0.1)); b.extras = dict(kind='prop', lean=0.55); return b
+
+
+def canopy(name, under=False, n=8, soft=0.5):
+    """Parasol canvas: every second panel can be tinted, the others stay cream; seams over the ribs, piping along the scallops. u = panel, v = 0 rim … 1 top, below 0 the valance."""
+    W = C('#efe8d8' if not under else '#cfc6b4')
+
+    def f(q):
+        u, v = q.uv[:, 0], q.uv[:, 1]; w = u % 1; k = (np.floor(u).astype(int) % 2 == 0).astype(np.float32); n1 = q.fbm((3, 3, 2.0), 4, 0.6, 1); fi = q.fbm(170, 2, 0.5, 2); e = np.minimum(w, 1 - w) * np.maximum(v, 0.12) * 1.05; seam = step(e, 0.020, 0.012); st_ = step(np.abs(e - 0.030), 0.0045, 0.002); fold = np.sin(w * math.pi) ** 0.5
+        c = sc(np.broadcast_to(W, (q.n, 3)), (0.90 + 0.14 * n1) * (0.96 + 0.08 * fi) * (0.90 + 0.12 * fold)); pa = 1.02 * k; c = sc(c, (1 - 0.28 * seam) * (1 - 0.18 * st_)); rim = step(np.abs(v - 0.0), 0.014, 0.008); c = sc(c, 1 - 0.25 * rim); pip = step(q.uv[:, 1], -0.112, -0.118) * (v < -0.02); c = mix(c, C('#f3ecdc'), pip); pa = pa * (1 - pip); dust = step(n1 + 0.4 * v, 0.55, 1.0) * 0.25; c = mix(c, c * 0.86 * C('#e9dcc4'), dust)
+        return dict(c=c, h=0.010 * n1 + 0.002 * seam + fi * 0.0003, paint=np.clip(pa, 0, 1), rough=0.92)
+    return Mat(name, f, avg=W * 0.75, rough=0.92, spec=0.08, soft=soft)
+
+
+def parasol(name='parasol', seed=61):
+    """Big garden parasol, 2.8 m across, 2.65 m high. Every second panel of the canvas can be tinted."""
+    b = B(name, seed); s = Set(); cv, cv2 = canopy('parasolcloth'), canopy('parasolunder', True); wd = s.oak; b.tube([(0, 0, 0.12), (0, 0, 2.62)], 0.025, wd, 10); turn_at(b, 0, 0, 2.60, [(0.020, 0), (0.034, 0.02), (0.030, 0.05), (0.012, 0.075), (0, 0.082)], s.brass, 9)
+    st = S.concrete('parasolbase', '#a39c90'); turn(b, [(0.30, 0.0), (0.30, 0.055), (0.275, 0.075), (0.06, 0.085), (0.05, 0.22), (0.032, 0.225)], st, 18); n = 8; R0 = 1.40; zc, ze = 2.60, 2.12
+
+    def P3(t, r): a = TAU * t / n; i = math.floor(t); f = t - i; k = 1 - 0.045 * (4 * f * (1 - f)) * r; h = zc - (zc - ze) * r ** 1.18 - 0.060 * (4 * f * (1 - f)) * math.sin(math.pi * r) ** 0.8; ap = math.cos(math.pi / n) / math.cos((f - .5) * TAU / n); return (R0 * r * k * math.cos(a) * ap, R0 * r * k * math.sin(a) * ap, h)
+    rs = [0.02, 0.35, 0.68, 1.0]
+    for d, mt, fl in ((0.0, cv, False), (-0.010, cv2, True)):
+        sid = b._sid()
+        for i in range(n):
+            for j in range(3):
+                for a, e in ((0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0)): t0, t1 = i + a, i + e; q = [P3(t0, rs[j + 1]), P3(t1, rs[j + 1]), P3(t1, rs[j]), P3(t0, rs[j])]; b.face([(p[0], p[1], p[2] + d) for p in q], mt, [(t0, 1 - rs[j + 1]), (t1, 1 - rs[j + 1]), (t1 - 1e-4, 1 - rs[j]), (t0, 1 - rs[j])], 0.5, fl, sid)
+    with b.moving(wind=lambda p: 0.30 * max(0.0, (ze - p[2]) / 0.2)):
+        for i in range(n):
+            for h2 in range(3):                                               # three scallops per panel, each cut from four pieces
+                for a, e, za, ze_ in ((0.0, 0.18, 0.105, 0.142), (0.18, 0.5, 0.142, 0.165), (0.5, 0.82, 0.165, 0.142), (0.82, 1.0, 0.142, 0.105)):
+                    t0, t1 = i + (h2 + a) / 3, i + (h2 + e) / 3; p, q = np.array(P3(t0, 1.0)), np.array(P3(t1 - 1e-6, 1.0))
+                    for o, mt, fl in ((1.0, cv, False), (0.995, cv2, True)): A, D = p * (o, o, 1), q * (o, o, 1); b.face([A - (0, 0, za), D - (0, 0, ze_), D, A], mt, [(t0, -0.125), (t1 - 1e-4, -0.125), (t1 - 1e-4, 0.0), (t0, 0.0)], 0.5, fl)
+    for i in range(n): a = TAU * i / n; e = P3(i, 0.985); b.tube([(0.03 * math.cos(a), 0.03 * math.sin(a), 2.555), (e[0], e[1], e[2] - 0.022)], 0.009, wd, 4); g_ = np.array(P3(i, 0.50)) - (0, 0, 0.03); b.tube([(0.03 * math.cos(a), 0.03 * math.sin(a), 1.95), g_], 0.008, wd, 4)
+    turn_at(b, 0, 0, 1.92, [(0.026, 0), (0.045, 0.01), (0.045, 0.05), (0.026, 0.06)], s.brass, 9); b.extras = dict(kind='prop'); return b
+
+
+# ---------------------------------------------------------------------------------------------------- bicycles and the porter's cart
+def bike_wheel(b, x, z, r, s, rim, n=26, spokes=18, w=0.034):
+    """Bicycle wheel in the plane y = 0."""
+    ty = P.rubber('biketyre', '#26262a', 0, 0.45)
+    with b.at(x=x, z=z, rx=90):
+        turn(b, [(r - 0.026, -w * 0.40), (r - 0.008, -w * 0.5), (r, 0.0), (r - 0.008, w * 0.5), (r - 0.026, w * 0.40)], ty, n); turn(b, [(r - 0.024, w * 0.38), (r - 0.044, w * 0.30), (r - 0.044, -w * 0.30), (r - 0.024, -w * 0.38)], rim, n); turn(b, [(0.018, -0.045), (0.020, -0.02), (0.014, 0.0), (0.020, 0.02), (0.018, 0.045), (0.006, 0.055), (0, 0.055)], s.steel, 8)
+        for i in range(spokes):
+            a = TAU * i / spokes; e = a + (0.55 if i % 2 else -0.55); h = 0.022 * (1 if i % 4 < 2 else -1); p, q = np.array([0.019 * math.cos(e), 0.019 * math.sin(e), h]), np.array([(r - 0.042) * math.cos(a), (r - 0.042) * math.sin(a), 0]); d = (q - p) / np.linalg.norm(q - p); sd = np.array([-d[1], d[0], 0]) * 0.0017; b.quad(p - sd, p + sd, q + sd, q - sd, s.steel)
+
+
+def bicycle(name, seed, color, style):
+    """Old town bicycle leaning back against a wall (y = 0.30); it looks to the left."""
+    b = B(name, seed); s = Set(); fr = P.carpaint('bikeframe_' + style, color, 0.0, None, None, 0.25, 0.25, 0.20, seed, 0.1, 0.5, 0.0); fr.dens = 1.6; r = 0.335; xf, xr = -0.545, 0.515; m = s.steel; T_ = lambda P_, q, k=6: b.tube(P_, q, fr, k); cream = P.plain('bikecream', '#ece2c8', 0.3, 0.5, 0.6); blk = P.plain('bikeblack', '#232326', 0.45, 0.4)
+    with b.at(rx=-9):
+        rim = m if style == 'city' else P.shine('rimdark', '#55585a', 0.35, 4, 0.7, rust=0.3)
+        for x in (xf, xr): bike_wheel(b, x, r, r, s, rim)
+        bb, st, sb = np.array([0.075, 0, 0.285]), np.array([0.235, 0, 0.80]), np.array([0.215, 0, 0.735]); hd0, hd1 = np.array([-0.375, 0, 0.66]), np.array([-0.335, 0, 0.845])
+        if style == 'city': T_(spline([hd0 + (0.01, 0, 0.03), (-0.20, 0, 0.42), (-0.02, 0, 0.31), bb], 3), 0.0165); T_(spline([hd1 + (0, 0, -0.03), (-0.17, 0, 0.60), (0.04, 0, 0.47), (0.145, 0, 0.50)], 3), 0.0145)
+        else: T_([hd0 + (0.01, 0, 0.02), bb], 0.016); T_([hd1 + (0.0, 0, -0.03), sb + (0, 0, 0.02)], 0.0145)
+        T_([bb, sb + (0.012, 0, 0.04)], 0.0155); b.tube([sb, (0.255, 0, 0.90)], 0.0125, m, 6); T_([hd0, hd1], 0.019, 8)
+        for sy in (-1, 1): y = sy * 0.055; T_([bb + (0, sy * 0.03, 0), (0.25, y, 0.31), (xr, y, r)], [0.012, 0.011, 0.009], 5); T_([sb + (0, sy * 0.02, 0), (xr, y, r)], 0.008, 5); b.tube([hd0 + (-0.004, sy * 0.045, -0.005), (-0.415, sy * 0.050, 0.50), (-0.480, sy * 0.048, 0.38), (xf, sy * 0.048, r)], [0.0135, 0.012, 0.010, 0.008], fr if style == 'city' else blk, 6)
+        b.tube([hd1, (-0.318, 0, 0.93)], 0.012, m, 6); hb = [(-0.215, sy_, z) for sy_, z in ((0, 0),)]; hy = 0.27; H = [(-0.12, -hy, 0.985), (-0.24, -hy + 0.005, 0.995), (-0.345, -0.16, 0.955), (-0.335, 0, 0.93), (-0.345, 0.16, 0.955), (-0.24, hy - 0.005, 0.995), (-0.12, hy, 0.985)]; b.tube(spline(H, 2), 0.0105, m, 6); [b.tube([(-0.115, y, 0.985), (-0.225, y, 0.993)], 0.016, s.walnut if style == 'city' else blk, 7, caps=True) for y in (-hy, hy)]; del hb
+        # saddle, mudguards, chain case, cranks, stand, carrier
+        sd = P.plain('saddle', '#7a3f1f' if style == 'city' else '#2b211c', 0.45, 0.5, 0.3, vary=0.2); rows = [P.ring(x, 0, 0.945 + dz, w, h, 2.4, 8) for x, dz, w, h in ((0.105, 0.004, 0.012, 0.012), (0.15, 0.006, 0.026, 0.018), (0.24, 0.004, 0.055, 0.024), (0.33, 0.014, 0.098, 0.030), (0.375, 0.020, 0.085, 0.022))]; P.loft(b, rows, sd); [b.tube([(0.33, y, 0.925), (0.32, y, 0.895), (0.255, y * 0.4, 0.895)], 0.006, m, 4) for y in (-0.055, 0.055)]
+        for x, a0, a1 in ((xf, 5, 150), (xr, -5, 175)):
+            k = np.radians(np.linspace(a0, a1, 11)); g = r + 0.022; sweep(b, [(x + g * math.cos(a) * (1 if x > 0 else -1) * (1), 0, r + g * math.sin(a)) for a in k], [(-0.026, -0.006), (0.0, 0.004), (0.026, -0.006), (0.024, -0.010), (0.0, 0.0), (-0.024, -0.010)], fr if style == 'city' else blk, up=(0, 0, 1)) if False else arc_guard(b, x, r, g, k if x > 0 else math.pi - k[::-1], cream if style == 'city' else blk)
+        cc = [(0.075 + 0.082 * math.cos(a), 0.285 + 0.082 * math.sin(a)) for a in np.linspace(math.radians(95), math.radians(275), 9)] + [(xr + 0.035 * math.cos(a), r + 0.035 * math.sin(a)) for a in np.linspace(math.radians(-85), math.radians(90), 6)]; b.prism(cc, -0.060, -0.040, cream if style == 'city' else blk, caps='near')
+        for sg, y in ((-1, -0.078), (1, 0.07)): a = math.radians(-38); c, q = math.cos(a) * sg, math.sin(a) * sg; e = np.array([0.075 - 0.165 * c, y, 0.285 - 0.165 * q]); b.tube([(0.075, y, 0.285), e], 0.009, m, 5, caps=True); rbox(b, e[0] - 0.045, e[0] + 0.045, e[1] - (0.09 if sg < 0 else -0.01), e[1] + (0.09 if sg > 0 else -0.01), e[2] - 0.012, e[2] + 0.012, blk, 0.004)
+        b.tube([(0.10, 0, 0.25), (0.16, -0.14, 0.02)], 0.008, m, 5, caps=True); y0 = 0.735
+        for y in (-0.065, 0.0, 0.065): b.tube([(0.30, y, y0), (0.74, y, y0)], 0.006, m, 5, caps=True)
+        for x in (0.32, 0.50, 0.70): b.tube([(x, -0.065, y0), (x, 0.065, y0)], 0.005, m, 4)
+        for y in (-0.062, 0.062): b.tube([(0.66, y, y0), (xr + 0.01, y, r)], 0.005, m, 4)
+        b.tube([(-0.405, 0, 0.78), (-0.425, 0, 0.78)], 0.012, m, 6); lamp = P.lens('bikelamp', '#eef0ea')
+        with b.at(x=-0.415, z=0.79, ry=-90): turn(b, [(0.018, -0.05), (0.040, -0.02), (0.046, 0.018), (0.043, 0.024), (0.038, 0.020, lamp), (0, 0.028, lamp)], m, 10)
+        with b.at(x=0.80, z=0.62, ry=90): turn(b, [(0.022, 0), (0.022, 0.014), (0, 0.020)], P.lens('bikerear', '#b3161a', dark=0.62), 8)
+        if style == 'city':                                                    # wicker basket with bread and flowers
+            wk = P.wicker('bikebasket', '#b98a4e', 0.018); P.basket(b, -0.50, 0, 0.80, 0.105, 0.145, 0.20, wk, 12, 0.011, 1.15, P.plain('basketdark', '#5a3f22', 0.9, 0.1)); b.tube([(-0.36, -0.05, 0.93), (-0.36, 0.05, 0.93)], 0.012, s.walnut, 5); lf = S.leaf('cutleaf', '#3f6a24', '#86a845', soft=0.35); br = P.fruit('bread', '#c98a3e', '#a8652a', 0.55, spots=0.3, spot='#e8c890')
+            for dx, dy, t in ((0.05, 0.02, 0.18), (0.075, -0.03, 0.08)): b.tube([(-0.52 + dx, dy, 0.86), (-0.51 + dx + t * 0.3, dy + 0.02, 1.05), (-0.49 + dx + t * 0.6, dy + 0.03, 1.17)], [0.028, 0.030, 0.014], br, 7, caps=True)
+            bouquet(b, -0.545, -0.045, 0.93, 0.065, 0.17, ['gerbera', 'daisy', 'rose_pink'], 9, 0.027, lf, (-0.10, -0.25))
+        else:                                                                  # crate with bread rings, pump, bell
+            crate(b, 0.33, 0.76, -0.17, 0.17, 0.745, 0.17, s.crate, True, 0.008, 2); sm = P.crust()
+            for i in range(9): simit_ring(b, 0.40 + 0.038 * i, 0.0, 0.905, s, sm, 74, 90 + b.r.uniform(-8, 8))
+            b.tube([(-0.30, -0.028, 0.60), (-0.02, -0.022, 0.375)], 0.010, m, 6, caps=True); b.tube([(0.30, -0.18, 0.93), (0.55, -0.19, 0.935), (0.79, -0.18, 0.93)], 0.007, s.rope, 4)
+        turn_at(b, -0.27, -0.13, 0.985, [(0.022, 0), (0.024, 0.008), (0.016, 0.020), (0, 0.025)], m, 8)
+        for sy in (-1, 1): b.tube([(-0.20, sy * 0.24, 0.975), (-0.33, sy * 0.13, 0.90), (-0.40, sy * 0.03, 0.74)], 0.004, blk, 3)
+    b.extras = dict(kind='prop', lean=0.30); return b
+
+
+def arc_guard(b, x, r, g, k, m, w=0.027):
+    """Mudguard over a wheel."""
+    sid = b._sid(); P_ = [[(x + (g - e) * math.cos(a), y, r + (g - e) * math.sin(a)) for y, e in ((-w, 0.010), (-w * 0.5, 0.001), (0, -0.003), (w * 0.5, 0.001), (w, 0.010))] for a in k]
+    for i in range(len(P_) - 1):
+        for j in range(4): A, B2, C2, D = P_[i][j], P_[i][j + 1], P_[i + 1][j + 1], P_[i + 1][j]; b.face((A, B2, C2, D), m, None, 0.5, False, sid)
+        b.quad(P_[i + 1][0], P_[i][0], tuple(np.array(P_[i][0]) + (0, 0.001, 0) - (math.cos(k[i]) * .006, 0, math.sin(k[i]) * .006)), tuple(np.array(P_[i + 1][0]) + (0, .001, 0) - (math.cos(k[i + 1]) * .006, 0, math.sin(k[i + 1]) * .006)), m)
+
+
+def bicycle_city(name='bicycle_city', seed=62): return bicycle(name, seed, '#2f8f8c', 'city')
+def bicycle_old(name='bicycle_old', seed=63): return bicycle(name, seed, '#23262b', 'old')
+
+
+def sackcloth(name='sack', color='#b89a68'):
+    base = C(color)
+    def f(q): a, c_ = np.sin(q.u * TAU / 0.011), np.sin(q.v * TAU / 0.011); w = 0.5 + 0.25 * a + 0.25 * c_; n = q.fbm(5, 4, 0.6, 3); c = sc(np.broadcast_to(base, (q.n, 3)), (0.62 + 0.40 * w) * (0.75 + 0.45 * n)); return dict(c=sc(c, 1 - 0.55 * step(q.ao, 0.1, 0.8)), h=0.0015 * w + 0.012 * n, paint=0.0, rough=0.95)
+    return Mat(name, f, avg=base * 0.8, rough=0.95, spec=0.05)
+
+
+def hand_cart(name='hand_cart', seed=64):
+    """Two-wheeled porter's cart with sacks, a crate of onions and a copper jug, 2.3 m long."""
+    b = B(name, seed); s = Set(); wd = P.timber('cartwood', '#9a6f42', 0.5, 22); x0, x1, y0, y1, z = -0.72, 0.80, -0.38, 0.38, 0.60
+    for y in (-0.30, 0.30): beam(b, (-1.30, y * 0.92, 0.66), (-0.72, y, z - 0.035), 0.05, 0.05, wd, skip=''); beam(b, (-0.74, y, z - 0.035), (x1, y, z - 0.035), 0.05, 0.06, wd)
+    b.tube([(-1.24, -0.30, 0.655), (-1.24, 0.30, 0.655)], 0.018, s.oak, 7, caps=True)
+    for i in range(6): yy = y0 + i * 0.1275; rbox(b, x0, x1, yy, yy + 0.122, z, z + 0.022, wd, 0.004)
+    for x in (x0 + 0.05, x1 - 0.05): rbox(b, x - 0.03, x + 0.03, y0 - 0.01, y1 + 0.01, z - 0.03, z, wd, 0.004, '', 'y')
+    rbox(b, x1 - 0.03, x1, y0, y1, z + 0.022, z + 0.30, wd, 0.004, '', 'y'); [rbox(b, x1 - 0.045, x1 + 0.005, y - 0.025, y + 0.025, z, z + 0.36, wd, 0.005, '', 'z') for y in (y0 + 0.03, y1 - 0.03)]; [beam(b, (-0.56, y, 0.0), (-0.56, y, z - 0.03), 0.045, 0.045, wd, (0, 1, 0)) for y in (y0 + 0.05, y1 - 0.05)]
+    for y in (y0 - 0.055, y1 + 0.055): spoked(b, 0.22, y, 0.36, 0.36, s, P.timber('wheelwood', '#8a6036', 0.45, 23), P.shine('ironband', '#4b4a4a', 0.4, 4.0, 0.7, rust=0.5), 24, 12, 0.05, s.black, True)
+    b.tube([(0.22, y0 - 0.05, 0.36), (0.22, y1 + 0.05, 0.36)], 0.022, s.black, 7); [beam(b, (0.22, y, 0.36), (0.22, y, z - 0.06), 0.06, 0.07, wd, (0, 1, 0)) for y in (y0 + 0.09, y1 - 0.09)]
+    sk, sk2 = sackcloth(), sackcloth('sack_pale', '#d2c4a0'); tie = s.rope
+    for x, y, zz, r, h, m, sd in ((0.50, -0.08, z + 0.02, 0.24, 0.58, sk, 3), (0.06, 0.10, z + 0.02, 0.23, 0.54, sk2, 4)): sack(b, x, y, zz, r, h, m, sd, tie)
+    with b.at(x=0.33, y=-0.13, z=z + 0.50, ry=78, rot=6): sack(b, 0, 0, -0.30, 0.20, 0.60, sk, 8, tie)
+    crate(b, -0.62, -0.20, -0.32, -0.02, z + 0.022, 0.17, s.crate, True, 0.008, 2); heap(b, -0.60, -0.22, -0.30, -0.04, z + 0.16, 0.036, [fr('onion')], 0.04, 7, 2, 0.9); turn_at(b, -0.42, 0.18, z + 0.022, [(0.085, 0), (0.110, 0.03), (0.125, 0.10), (0.105, 0.19), (0.055, 0.25), (0.045, 0.30), (0.065, 0.335), (0.058, 0.335), (0.04, 0.29)], P.shine('copper', '#b45f30', 0.28, 1.8, 0.5), 14); b.tube([(-0.36, 0.17, z + 0.345), (-0.27, 0.16, z + 0.32), (-0.29, 0.16, z + 0.20), (-0.33, 0.17, z + 0.16)], 0.009, P.shine('copper', '#b45f30', 0.28, 1.8, 0.5), 5)
+    b.tube([(0.0, y0 - 0.01, z - 0.01), (0.02, y0 + 0.05, z + 0.25), (0.05, -0.05, z + 0.60), (0.05, 0.22, z + 0.58), (0.05, y1, z)], 0.008, s.rope, 4); b.tube([(0.62, y0 - 0.01, z - 0.01), (0.60, -0.26, z + 0.35), (0.55, -0.05, z + 0.73), (0.5, 0.15, z + 0.55), (0.5, y1, z)], 0.008, s.rope, 4); b.extras = dict(kind='prop'); return b
+
+
+def sack(b, x, y, z, r, h, m, seed, tie):
+    """Full sack, tied at the top."""
+    q = np.random.default_rng(seed); k = 12; ph = q.uniform(0, 6.28, 3); prof = ((0.80, 0.0), (1.02, 0.10), (1.05, 0.34), (0.98, 0.62), (0.72, 0.84), (0.20, 0.93), (0.17, 0.955), (0.36, 1.03), (0.40, 1.06)); rows = [[(x + r * w * math.cos(TAU * i / k) * (1 + 0.06 * math.sin(2 * TAU * i / k + ph[0] + 3 * t) + (0.10 * math.sin(i * 2.1 + ph[1]) if t > 0.9 else 0)), y + r * w * 0.86 * math.sin(TAU * i / k) * (1 + 0.06 * math.sin(3 * TAU * i / k + ph[1])), z + h * t + (0.02 * math.sin(i * 1.9) if t > 1 else 0)) for i in range(k)] for w, t in prof]; skin(b, rows, m, True); b.tube([(x + r * 0.19 * math.cos(a), y + r * 0.17 * math.sin(a), z + h * 0.945) for a in np.arange(8) * TAU / 8], 0.008, tie, 4, closed=True)
+
+
+# ---------------------------------------------------------------------------------------------------- things that hang across the street
+def piece(b, outline, m, hang, t=0.006, wave=0.05, seed=0, grid=(6, 7), scale=1.0, back=None):
+    """Garment cut from cloth: outline (x, z) with z ≤ 0 below the line; hang(x) → point on the line; it swings and folds more towards the hem."""
+    Q = np.asarray(outline, float) * scale; lo, hi = Q.min(0), Q.max(0); V, T = P.tri2d(Q, [], np.linspace(lo[0], hi[0], grid[0] + 1)[1:-1], np.linspace(lo[1], hi[1], grid[1] + 1)[1:-1], 0.35); W = hi - lo; dep = lambda p: min(1.0, -p[1] / max(0.3, W[1])); ph = seed * 1.7
+
+    def at_(p, o):
+        d = dep(p); L = hang(p[0]); f = wave * (0.35 + d) * math.sin(p[0] * 13 / scale + ph + d * 1.5) + 0.05 * d * d * math.sin(ph * 2.3); return (L[0], L[1] + f + o, L[2] + p[1] - 0.012 * d * math.cos(p[0] * 13 + ph))
+    for o, mm, fl in ((-t / 2, m, False), (t / 2, back or m, True)):
+        sid = b._sid()
+        for q in T: b.face([at_(V[i], o) for i in q], mm, [tuple((V[i] - lo) / W) for i in q], 0.5, fl, sid)
+
+
+def cut(kind):
+    """Garment patterns: half outlines mirrored where the garment is symmetric (x, z)."""
+    mir = lambda h: h + [(-x, z) for x, z in h[::-1]]
+    return dict(tee=mir([(-0.07, -0.035), (-0.16, 0.0), (-0.23, -0.02), (-0.38, -0.17), (-0.29, -0.27), (-0.215, -0.20), (-0.225, -0.66)]), shirt=mir([(-0.05, -0.02), (-0.13, 0.0), (-0.22, -0.02), (-0.36, -0.50), (-0.27, -0.54), (-0.20, -0.24), (-0.21, -0.72)]), trousers=[(-0.19, 0.0), (0.19, 0.0), (0.225, -0.50), (0.215, -1.0), (0.055, -1.0), (0.0, -0.34), (-0.055, -1.0), (-0.215, -1.0), (-0.225, -0.50)][::-1], towel=[(-0.24, 0), (-0.24, -0.85), (0.24, -0.85), (0.24, 0)], sheet=[(-0.70, 0), (-0.70, -1.30), (0.70, -1.30), (0.70, 0)], pillow=[(-0.30, 0), (-0.30, -0.48), (0.30, -0.48), (0.30, 0)], dress=mir([(-0.05, -0.05), (-0.09, 0.0), (-0.15, 0.0), (-0.17, -0.16), (-0.125, -0.38), (-0.33, -0.98)]), sock=[(-0.045, 0), (-0.045, -0.24), (-0.14, -0.30), (-0.14, -0.37), (0.01, -0.36), (0.045, -0.26), (0.045, 0)], shorts=[(-0.18, 0.0), (0.18, 0.0), (0.225, -0.38), (0.045, -0.40), (0.0, -0.22), (-0.045, -0.40), (-0.225, -0.38)][::-1])[kind]
+
+
+def washing(b, L, items, s, sag, seed, z=0.0, y=0.0, line=None):
+    """Garments on a line of length L; items: (cut, material, scale) or a number (gap)."""
+    ln = line or P.plain('washline', '#d8d3c4', 0.7, 0.2); f = lambda x: (x, y, z - sag * (1 - (2 * x / L) ** 2)); b.tube([f(x) for x in np.linspace(-L / 2, L / 2, 15)], 0.006, ln, 4); w = lambda it: 0.0 if not isinstance(it, tuple) else np.ptp(np.array(cut(it[0]))[:, 0]) * (it[2] if len(it) > 2 else 1.0) if it[0] != 'tee' and it[0] != 'shirt' else 0.62 * (it[2] if len(it) > 2 else 1.0); tot = sum(w(i) if isinstance(i, tuple) else i for i in items); gap = (L * 0.93 - tot) / max(1, len(items) - 1); x = -L * 0.465; peg = P.plain('peg', '#c9a066', 0.8, 0.2); peg2 = P.plain('peg_red', '#c2452f', 0.5, 0.3); k = 0
+    for it in items:
+        if not isinstance(it, tuple): x += it; continue
+        ww = w(it); cx = x + ww / 2; k += 1; sc_ = it[2] if len(it) > 2 else 1.0; o = np.array(cut(it[0])) * sc_; top = o[o[:, 1] > -0.03]; px0, px1 = top[:, 0].min() + 0.02, top[:, 0].max() - 0.02
+        with b.moving(wind=lambda p, x0=cx: float(np.clip((f(p[0])[2] - p[2]) / 0.9, 0, 1)) * 0.75): piece(b, cut(it[0]), it[1], lambda u, c=cx: f(c + u), 0.006, 0.030, seed + k, (max(3, int(ww / 0.13)), 6 if it[0] in ('sheet', 'towel', 'trousers', 'dress') else 4), sc_, it[3] if len(it) > 3 else None)
+        for u in ([px0, px1] if ww < 1.0 else [px0, 0.0, px1]): p = f(cx + u); b.box(p[0] - 0.006, p[0] + 0.006, p[1] - 0.012, p[1] + 0.012, p[2] - 0.045, p[2] + 0.022, peg if k % 2 else peg2)
+        x += ww + gap
+
+
+def pulley(b, x, y, z, s, side):
+    with b.at(x=x, y=y, z=z, rx=90): turn(b, [(0.0, -0.02), (0.050, -0.018), (0.040, 0.0), (0.050, 0.018), (0.0, 0.02)], s.steel, 10)
+    b.tube([(x, y, z), (x + side * 0.12, y, z + 0.015)], 0.010, s.steel, 5, caps=True)
+
+
+def cloths():
+    c = P.cloth; return dict(white=c('lw', '#f3f0e8'), blue=c('lb', '#4f7fb0', wash=0.5), red=c('lr', '#c2402f'), jean=c('lj', '#3b5474', wash=0.6), mint=c('lm', '#9cc2ae'), yellow=c('ly', '#e6b440'), stripe=c('ls', '#e9e5da', '#5b83ad', 'stripe', 8), navy=c('ln', '#27364f', '#e9e4d6', 'thin', 7, along='v'), dots=c('ld', '#c9483c', '#f4ead6', 'dots', 8), check=c('lc', '#e9e4d2', '#7da07a', 'check', 7), floral=c('lf', '#f0dfd0', '#c4607a', 'floral', 9, seed=4), towel=c('lt', '#e58c5a', '#f3e6cc', 'band'), towel2=c('lt2', '#5f9fa6', '#f3e6cc', 'band'), lilac=c('ll', '#a58ab8'), khaki=c('lk', '#a8966c', wash=0.4))
+
+
+def laundry_6(name='laundry_6', seed=65):
+    """Washing line between two houses, 6 m wide (fixing points at x = ±3, z = 0)."""
+    b = B(name, seed); s = Set(); c = cloths(); washing(b, 5.8, [('tee', c['white']), ('tee', c['red'], 0.72), ('trousers', c['jean']), ('towel', c['towel']), ('sock', c['yellow']), ('sock', c['yellow']), ('sheet', c['stripe'], 0.95), ('dress', c['floral']), ('tee', c['navy'])], s, 0.30, 1); [pulley(b, sx * 2.9, 0, 0, s, sx) for sx in (-1, 1)]; b.extras = dict(kind='hang', span=6.0); return b
+
+
+def laundry_9(name='laundry_9', seed=66):
+    """Two washing lines, 9 m wide (fixing points at x = ±4.5, z = 0 and 0.0)."""
+    b = B(name, seed); s = Set(); c = cloths(); washing(b, 8.8, [('pillow', c['check']), ('sheet', c['white']), ('shirt', c['blue']), ('shorts', c['khaki']), ('towel', c['towel2']), ('towel', c['yellow'], 0.8), ('tee', c['dots'], 0.75), ('dress', c['lilac'], 1.05), ('sheet', c['floral'], 0.9), ('trousers', c['jean'], 0.95), ('sock', c['red']), ('sock', c['red']), ('shirt', c['mint'])], s, 0.42, 5); [pulley(b, sx * 4.4, 0, 0, s, sx) for sx in (-1, 1)]; b.extras = dict(kind='hang', span=9.0); return b
+
+
+RACE = ['#c4301f', '#f4f1e6', '#1f3f6e', '#f0a21f', '#f4f1e6', '#1f7f86']
+
+
+def bunting_race(name='bunting_race', seed=67):
+    """String of pennants in the race colours, 6 m wide."""
+    b = B(name, seed); L = 6.0; sag = 0.38; f = lambda x: np.array((x, 0, -sag * (1 - (2 * x / L) ** 2))); b.tube([f(x) for x in np.linspace(-L / 2, L / 2, 17)], 0.006, P.plain('buntstring', '#e9e4d6', 0.7, 0.2), 4); n = 17; w = 0.27; ms = [P.cloth(f'pennant{i}', c, soft=0.45, hem=False) for i, c in enumerate(RACE)]; ck = P.cloth('pennant_check', '#23252b', '#f4f1e6', 'chess', 5, soft=0.45, hem=False)
+    with b.moving(wind=lambda p: float(np.clip((f(p[0])[2] - p[2]) / 0.36, 0, 1)) * 0.9):
+        for i in range(n):
+            x = -L / 2 + L * (i + 0.5) / n; m = ck if i % 6 == 4 else ms[i % 6]; a, c = f(x - w / 2), f(x + w / 2); h = 0.36; y = 0.035 * math.sin(i * 2.1); g = lambda u, v: a + (c - a) * u * 1.0 + np.array([0, 0, 0]) if v == 1 else None
+            def pt(u, v): t = 1 - v; e = a + (c - a) * (0.5 + (u - 0.5) * (1 - t)); return (e[0], e[1] + y * t * t + 0.018 * math.sin(t * 4 + i), e[2] - h * t)
+            for o, fl in ((-0.002, False), (0.002, True)):
+                sid = b._sid()
+                for v0, v1 in ((0.0, 0.34), (0.34, 0.68), (0.68, 1.0)): q = [pt(0, v0), pt(1, v0), pt(1, v1), pt(0, v1)] if v0 else [pt(0.5, 0), pt(1, v1), pt(0, v1)]; t = [(0.5 - v0 / 2, v0), (0.5 + v0 / 2, v0), (0.5 + v1 / 2, v1), (0.5 - v1 / 2, v1)] if v0 else [(0.5, 0), (0.5 + v1 / 2, v1), (0.5 - v1 / 2, v1)]; b.face([(p[0], p[1] + o, p[2]) for p in q], m, t, 0.5, fl, sid)
+    b.extras = dict(kind='hang', span=6.0); return b
+
+
+def garland_flags(name='garland_flags', seed=68):
+    """Garland of small square race flags and light bulbs, 6 m wide; the bulbs glow at night."""
+    b = B(name, seed); s = Set(); L = 6.0; sag = 0.46; f = lambda x: np.array((x, 0, -sag * (1 - (2 * x / L) ** 2))); b.tube([f(x) for x in np.linspace(-L / 2, L / 2, 17)], 0.008, s.dark, 4); ims = []
+    for i, (bg, fg, k) in enumerate((('#c4301f', '#fdf3dc', 'bike'), ('#1f3f6e', '#fdf3dc', 'mountain'), ('#f0a21f', '#23252b', 'tea'), ('#1f7f86', '#fdf3dc', 'ferry'))): im = canvas(256, 256, bg); d = P_draw(im); d.rectangle([14, 14, 241, 241], outline=fg, width=6); glyph(im, k, (48, 48, 208, 208), fg, 11); m = P.printed('flag_' + k, im, 0.08, 0.9); m.soft = 0.45; ims.append(m)
+    ck = P.cloth('flagcheck', '#23252b', '#f4f1e6', 'chess', 6, soft=0.45, hem=False); ims.insert(2, ck); n = 11; w = 0.30; bc = ['#ffcf7a', '#ff9a5a', '#ffe2a8']
+    with b.moving(wind=lambda p: float(np.clip((f(p[0])[2] - p[2]) / 0.32, 0, 1)) * 0.8):
+        for i in range(n): x = -L / 2 + L * (i + 0.5) / n; a, c = f(x - w / 2), f(x + w / 2); y = 0.03 * math.sin(i * 1.9); P.cloth2(b, lambda u, v: a + (c - a) * u + np.array([0, y * (1 - v) + 0.016 * math.sin(u * 6 + (1 - v) * 3 + i) * (1 - v), -0.012 - 0.31 * (1 - v)]), 3, 3, ims[i % len(ims)])
+    for i in range(12):
+        x = -L / 2 + L * (i + 0.04 + 0.92 * 0) / 12 + 0.25; p = f(-L / 2 + L * i / 11 * 0.999); k = 0.985
+        if i in (0, 11): continue
+        turn_at(b, p[0], p[1], p[2] - 0.052, [(0.010, 0.02), (0.014, 0.022), (0.014, 0.055)], s.dark, 6); turn_at(b, p[0], p[1], p[2] - 0.125, [(0.0, 0.0), (0.026, 0.012), (0.036, 0.036), (0.026, 0.062), (0.012, 0.078)], P.lampglass('bulb%d' % (i % 3), bc[i % 3], 7.0, '#f2ead8'), 8)
+        if P.night(): b.light(p[0], p[1], p[2] - 0.09, bc[i % 3], 0.30, 0.03)
+    b.extras = dict(kind='hang', span=6.0); return b
+
+
+def sparrow(b, x, y, z, rot, k=1.0):
+    br, be, gr = P.fruit('sparrow', '#8a5c38', '#6d4a30', 0.9, spots=0.8, spot='#3a281c'), P.plain('sparrowbelly', '#cdbfa6', 0.9, 0.1), P.plain('sparrowbeak', '#3a3230', 0.5, 0.3)
+    with b.at(x=x, y=y, z=z, rot=rot, scale=k):
+        rows = [P.ring(*r, 2.0, 7) for r in ((-0.052, 0, 0.055, 0.008, 0.008), (-0.030, 0, 0.044, 0.026, 0.026), (0.0, 0, 0.032, 0.030, 0.030), (0.035, 0, 0.026, 0.020, 0.018), (0.060, 0, 0.026, 0.008, 0.006))]; P.loft(b, rows, br); spheroid(b, -0.048, 0, 0.070, 0.022, br, 7, 3, 1.0, False); b.face([(-0.072, 0, 0.068), (-0.062, -0.007, 0.071), (-0.062, 0.007, 0.071)], gr); b.tube([(-0.067, 0, 0.070), (-0.080, 0, 0.067)], [0.006, 0.001], gr, 4); b.quad((0.055, -0.010, 0.026), (0.115, -0.012, 0.016), (0.115, 0.012, 0.016), (0.055, 0.010, 0.026), br); b.quad((0.055, 0.010, 0.022), (0.115, 0.012, 0.012), (0.115, -0.012, 0.012), (0.055, -0.010, 0.022), br); spheroid(b, -0.018, 0, 0.022, 0.024, be, 6, 2, 0.9, False)
+
+
+def cables_street(name='cables_street', seed=69):
+    """Bundle of cables across the street, 6 m wide, with a joint box, sparrows and a pair of old shoes."""
+    b = B(name, seed); s = Set(); L = 6.0; dk = P.plain('cableblack', '#1d1e20', 0.7, 0.2); gy = P.plain('cablegrey', '#6a6c6c', 0.7, 0.2); main = lambda x, sag=0.42: np.array((x, 0, -sag * (1 - (2 * x / L) ** 2)))
+    for k, (sag, y, z, r, m) in enumerate(((0.42, 0.0, 0.0, 0.017, dk), (0.40, 0.035, 0.035, 0.010, gy), (0.50, -0.03, 0.02, 0.009, dk), (0.62, 0.05, 0.03, 0.007, dk), (0.30, 0.02, 0.10, 0.008, gy))): b.tube([(x, y + 0.02 * math.sin(x * 2 + k), z - sag * (1 - (2 * x / L) ** 2)) for x in np.linspace(-L / 2, L / 2, 15)], r, m, 5 if r > 0.012 else 4)
+    b.tube([(main(x)[0], 0.026 * math.cos(x * 26), main(x)[2] + 0.026 * math.sin(x * 26)) for x in np.linspace(-L / 2 + 0.1, -0.4, 60)], 0.0035, gy, 3); p = main(0.55); rbox(b, 0.40, 0.72, -0.045, 0.045, p[2] - 0.075, p[2] + 0.055, s.dark, 0.014); [turn_at_y(b, x, -0.045, p[2] - 0.01, [(0.008, 0), (0.007, 0.005), (0, 0.006)], s.steel, 6) for x in (0.43, 0.69)]; b.tube([(0.56, 0, p[2] - 0.07), (0.54, 0.0, p[2] - 0.22), (0.62, 0.01, p[2] - 0.30), (0.74, 0, p[2] - 0.18), (0.86, 0.0, main(0.86)[2])], 0.007, dk, 4)
+    for sx in (-1, 1):
+        x = sx * (L / 2 - 0.05)
+        with b.at(x=x, z=0.0, ry=90 * sx): turn(b, [(0.012, -0.22), (0.030, -0.20), (0.022, -0.17), (0.034, -0.14), (0.022, -0.11), (0.034, -0.08), (0.014, -0.05)], s.china, 9)
+        b.tube([(x - sx * 0.05, 0, 0), (x + sx * 0.05, 0, 0)], 0.012, s.steel, 6, caps=True)
+    for x, r, k in ((-1.45, 20, 1.15), (-1.28, 200, 1.05), (-0.98, 10, 1.1), (1.62, 160, 1.12), (1.80, -15, 1.0)): q = main(x); sparrow(b, q[0], q[1], q[2] + 0.008, r, k)
+    x = 2.15; q = np.array((x, 0.05, 0.03 - 0.62 * (1 - (2 * x / L) ** 2))); lace = P.plain('lace', '#e9e4d6', 0.8, 0.1); cn = P.plain('sneaker', '#c2402f', 0.8, 0.2, vary=0.2); wh = P.plain('sneakersole', '#efeade', 0.5, 0.3)
+    for i, (dx, dz) in enumerate(((-0.05, -0.34), (0.06, -0.42))):
+        e = q + np.array((dx, -0.02, dz)); b.tube([q + (0.004 * i, 0, 0.006), e + (0, 0, 0.0)], 0.0035, lace, 3)
+        with b.at(x=e[0], y=e[1], z=e[2], ry=70 - 12 * i, rot=25 * i): shoe(b, -0.06, 0, -0.13, 0, cn, wh)
+    b.extras = dict(kind='hang', span=6.0); return b

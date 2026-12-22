@@ -9,6 +9,7 @@ export const SURFACES = ['dirt', 'grass', 'rock', 'wood', 'sand', 'snow', 'ice',
 // steps: depth of a stair tread in metres while the bike rides down stairs, else 0.
 // 'tick' has to change with every update: when it stands still for 0.4 s (no more updates) the synth fades out by itself.
 export const RIDE_PARAMS = ['speed', 'grounded', 'wheels', 'surface', 'pedaling', 'braking', 'skid', 'compression', 'airTime', 'paused', 'slowmo', 'avalanche', 'tick', 'steps'];
+const MOST = [45, 1, 2, 99, 1, 1, 1, 1.5, 10, 1, 1, 1, 1e9, 1.5];                    // largest value of each; NaN and negative numbers count as 0
 
 // Columns of the surface table: LV overall level, RL RF rumble level and pitch, ML MF MQ middle noise band, HL HF high noise
 // band, GR GF GT GL loose grains (per metre, pitch, ring time in ms, level), KN tread buzz, BD BF BT BL regular bumps (spacing in
@@ -71,7 +72,7 @@ export class RideSynth {
   process(L, R, n) { for (let at = 0; at < n; at += 128) this.block(L, R, at, Math.min(128, n - at)); }
 
   block(L, R, at, n) {
-    const p = this.in, sr = this.sr, dt = this.dt = n / sr, c = this.c, lf = this.lfo;
+    const p = this.in, sr = this.sr, dt = this.dt = n / sr, c = this.c, lf = this.lfo; for (let i = 0; i < p.length; i++) if (!(p[i] >= 0)) p[i] = 0; else if (p[i] > MOST[i]) p[i] = MOST[i];
     // ---------------------------------------------------------------- control values, smoothed
     if (p[12] !== this.tick) { this.tick = p[12]; this.stale = 0; } else this.stale += dt;
     const paused = p[9] > 0.5 || this.stale > 0.4, onGround = p[1] > 0.5, V = Math.min(45, Math.max(0, p[0]));

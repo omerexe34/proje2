@@ -1,6 +1,7 @@
 """Shared scaffolding of the helmets: head shape, paint atlas, shell assembly, interior, trims, straps."""
 from gear_head_parts import *
 from gear_head_tex import Paint
+from PIL import Image
 
 # The head everybody wears the gear on (contract: skull 200 x 155 x 235 mm, centre 10 mm below and behind the origin, neck radius 60 mm).
 SKULL_C, SKULL_R = np.array([-10.0, -10, 0]), np.array([100.0, 117.5, 77.5])
@@ -141,11 +142,23 @@ class Helm:
         box = [a, (b[0], a[1]), b, (a[0], b[1])]; print('  island', tag, np.round(a), np.round(b)); self.patch_box[tag] = [int(t) for t in (*a, *b)]
         for c in 'RGB': self.paint.poly(c, box, 255 if c == chan else 0)
         self.paint.poly('metal', box, 0)
-        if rough is not None: self.paint.poly('rough', box, int(rough * 255))
+        self.paint.poly('rough', box, int((self.rough if rough is None else rough) * 255))
+
+    def seam(self, w=2):
+        """Mirrors the finished paint w px across every symmetry line of the atlas (rim of the shell disc, centre lines of the peak charts): filtering cannot draw a hairline there."""
+        P, s = self.paint, self.paint.ss; n = P.size * s; x, y = ((np.arange(n, dtype=np.float32) + .5) / s - c for c in (self.CX, self.CY)); r = np.hypot(x[None], y[:, None]); j, i = np.nonzero((r > 90 * self.K) & (r < 93.5 * self.K)); f = 180 * self.K / r[j, i] - 1
+        js, is_ = (np.clip(((t[k] * f + c) * s).astype(int), 0, n - 1) for t, k, c in ((y, j, self.CY), (x, i, self.CX))); rows = []
+        for _, px, lo, hi, _ in self.charts:
+            if abs(lo[1]) < 1e-6: a, b, c = px(np.array([lo, (hi[0], 0.), (lo[0], 1.)], float)); rows.append((int(abs(c[1] - a[1]) < 1e-6), *(np.round(np.array([a, b]) * s).astype(int))))
+        for k in P.ch:
+            a = np.array(P.ch[k]); a[j, i] = a[js, is_]
+            for turn, p, q in rows:
+                v = a.T if turn else a; (u0, v0), (u1, _) = (p[::-1], q[::-1]) if turn else (p, q); v[v0 - w * s:v0, max(0, u0 - 2 * s):u1 + 2 * s] = v[v0:v0 + w * s, max(0, u0 - 2 * s):u1 + 2 * s][::-1]
+            P.ch[k] = Image.fromarray(a)
 
     def clear(self, lim=95.0):
         """Wipes all paint outside the shell's disc in the atlas (call after the shell graphics, before peaks and other charts)."""
-        n = self.paint.size * self.paint.ss; yy, xx = np.mgrid[0:n, 0:n]; k = np.hypot(xx / self.paint.ss - self.CX, yy / self.paint.ss - self.CY) > lim * self.K; from PIL import Image
+        n = self.paint.size * self.paint.ss; yy, xx = np.mgrid[0:n, 0:n]; k = np.hypot(xx / self.paint.ss - self.CX, yy / self.paint.ss - self.CY) > lim * self.K
         for c, v in (('R', 0), ('G', 0), ('B', 0), ('rough', int(self.rough * 255)), ('metal', 0)): a = np.array(self.paint.ch[c]); a[k] = v; self.paint.ch[c] = Image.fromarray(a)
 
     def close_shell(self, bottom, port=None, size=22.0, bend=None, extra=(), bead_s=2.0):
@@ -260,7 +273,7 @@ class Helm:
 
     def finish(self, ao=True, rays=64, dist=70.0, floor=0.12, gamma=1.0):
         """Mirrors the half, bakes ambient occlusion (texture for the painted outside, vertex colours for everything else)."""
-        full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
+        self.seam(); full = lambda h: Mesh().merge(h).merge(h.mirrored(self.flip)).clean()
         o, i = self.m.clean().orient(), self.mi.clean().orient(); O, I = full(o).merge(self.mc.clean().orient()), full(i).merge(self.mc2.clean().orient()); self.ao = np.ones((1024, 1024), np.float32); Li = full(self.ml.clean().orient()) if len(self.ml.F) else None
         if ao:
             from scipy import ndimage as nd

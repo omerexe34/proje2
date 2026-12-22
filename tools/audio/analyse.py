@@ -17,7 +17,7 @@ nn = lambda m: f'{PC[m % 12]}{m // 12 - 1}'
 
 def harmony(meta, strong=None, verbose=True):
     """Semitone clashes between bass, chords and melody on strong beats. Returns the list of flagged spots."""
-    log = meta['log']; bpb = meta['bpb']; n = int(meta['bars'] * bpb); strong = strong or ([0, 2, 4] if bpb == 7 else range(int(bpb))); out = []
+    log = meta['log']; bpb = meta['bpb']; n = int(meta['bars'] * bpb); strong = strong or ([0, 2, 4] if bpb == 7 else [0, 2, 4, 6] if bpb == 9 else range(int(bpb))); out = []
     ev = [(t, t + d, m, r, c) for c, r, t, d, m, v in log if r in ('bass', 'chord', 'lead', 'counter') and v > .2]
     for bar in range(int(meta['bars'])):
         for s in strong:
@@ -94,7 +94,7 @@ def report(name, a, b, meta, chans, outdir, tag=''):
     for l, x in (('a', a), ('b', b), ('a+b', m)): loop_check(x, l)
     c, p, ref = balance(m); print('  balance vs reference (dB): ' + ' '.join(f'{int(f)}:{q - r:+.0f}' for f, q, r in zip(c, p, ref)))
     if meta:
-        grid_check(b, meta['spb'], 'b', .5 if meta['bpb'] == 7 else .25)
+        grid_check(b, meta['spb'], 'b', .5 if meta['bpb'] in (7, 9) else .25)
         harmony(meta)
         if chans is not None:
             for k in sorted({c for c, r, *_ in meta['log'] if r in ('lead', 'counter')}):

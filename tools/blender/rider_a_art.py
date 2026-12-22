@@ -7,7 +7,7 @@ import math
 from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt, map_coordinates
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 # ---- letterforms: strokes on a grid 7 units high; (points, closed). Corners are mitred, ends are cut square -----------------------
 W_ = 1.62                                                        # stroke weight
@@ -60,11 +60,11 @@ def _clip(p, y, sg):
 
 class Stamp:
     """A shape in its own coordinates (height 1 = cap height, x from 0 to .width) that can be sampled as a signed distance."""
-    def __init__(self, polys, box, res=96, holes=()):
+    def __init__(self, polys, box, res=300, holes=()):
         x0, y0, x1, y1 = box; pad = .35; self.o = (x0 - pad, y0 - pad); W, H = int((x1 - x0 + 2 * pad) * res), int((y1 - y0 + 2 * pad) * res); im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
         for col, S in ((255, polys), (0, holes)):
             for p in S: d.polygon([((x - self.o[0]) * res, (y - self.o[1]) * res) for x, y in p], fill=col)
-        a = np.asarray(im) > 127; self.d = ((distance_transform_edt(~a) - distance_transform_edt(a)) / res).astype(np.float32); self.res = res; self.width, self.height = x1 - x0, y1 - y0
+        a = np.asarray(im) > 127; self.d = gaussian_filter((distance_transform_edt(~a) - distance_transform_edt(a)) / res, 1.5).astype(np.float32); self.res = res; self.width, self.height = x1 - x0, y1 - y0
 
     def sdf(self, x, y):
         X, Y = (np.asarray(x) - self.o[0]) * self.res - .5, (np.asarray(y) - self.o[1]) * self.res - .5; out = np.full(np.shape(X), 1.0, np.float32); m = (X > 0) & (Y > 0) & (X < self.d.shape[1] - 1) & (Y < self.d.shape[0] - 1)
@@ -96,7 +96,7 @@ def goat():
     ear = lambda m: [(m * .17, .44), (m * .44, .38), (m * .33, .27), (m * .185, .34)]
     beard = [(-.05, -.12), (.05, -.12), (.0, -.33)]
     eye = lambda m: [(m * .055, .27), (m * .135, .33), (m * .115, .24)]
-    return Stamp([horn(1), horn(-1), face, ear(1), ear(-1), beard], (-.7, -.35, .7, 1.2), 128, [eye(1), eye(-1)])
+    return Stamp([horn(1), horn(-1), face, ear(1), ear(-1), beard], (-.7, -.35, .7, 1.2), 300, [eye(1), eye(-1)])
 
 
 def cov(d, aa): return np.clip(.5 - d / aa, 0, 1)                 # signed distance (negative inside) → coverage, aa = width of the soft edge

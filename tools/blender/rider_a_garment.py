@@ -51,12 +51,16 @@ class Top:
         th = np.pi * np.arange(NH + 1) / NH; cs = np.stack([np.cos(th), np.sin(th)], 1)
         def ring(z, fn=trunk, x0=-.004): O = np.stack([np.full(NH + 1, x0 * s), 0 * th, z * np.ones(NH + 1)], 1); return ray_hit(fn, O, np.stack([cs[:, 0], cs[:, 1], 0 * th], 1))
         zh = np.interp(step(0, 1, th / np.pi), [0, .5, 1], hem); low = [ring(zh + (pit - zh) * i / i0) for i in range(i0 + 1)]
-        zy = np.interp(th / np.pi, [0, .3, .5, .7, 1], np.array([.440, .460, .485, .480, .475])) * s + hz; yoke = ring(zy, lambda P: trunk(P)); sh = np.abs(np.arange(NH + 1) - C) <= A
-        x = np.linspace(.050, -.075, 2 * A + 1); yoke[sh] = np.stack([x * s, np.full(2 * A + 1, .168 * s * b.r.shoulder), np.full(2 * A + 1, hz + .505 * s)], 1)
         # neck: an ellipse round the neck axis, dropped along that axis onto the shoulders; the collar band climbs back up from there
         ax_ = nrm(V(.30, 0, 1)); O_ = V(-.012 * s, 0, hz + .530 * s); ux = nrm(V(1, 0, 0) - ax_ * ax_[0]); w_ = o.get('neck_w', 1.0); nk_ = self.NC = 3 if o['collar'] else 0; skin = lambda P: b.torso(fold(P))
         oval = lambda f_, b_, y_: (np.where(cs[:, 0] > 0, f_, b_) * cs[:, 0])[:, None] * ux * s + (y_ * cs[:, 1])[:, None] * V(0, 1, 0) * s
         R0, R1 = oval((.074 + o.get('scoop', 0)) * w_, .080 * w_, .083 * w_), oval(.0665, .0680, .0680); neck = ray_hit(lambda P: skin(P) - .007 * s, O_ + R0 - ax_ * .14 * s, np.repeat(ax_[None], NH + 1, 0), .28 * s); h_ = (neck - O_) @ ax_; band = []
+        for j in range(C + 1, NH + 1):                                                                # the rays graze the upper back: where they slip past the nape, look for the neck at the height of the neighbour
+            if h_[j] < h_[j - 1] - .004 * s: h_[j] = h_[j - 1] - .0015 * s; q = O_ + ax_ * h_[j]; neck[j] = ray_hit(lambda P: skin(P) - .007 * s, q[None], nrm(ux * cs[j, 0] + V(0, 1, 0) * cs[j, 1])[None], .14 * s)[0]
+        h_ = np.where(np.arange(NH + 1) > C, np.convolve(np.pad(h_, 2, mode='reflect'), [.1, .2, .4, .2, .1], 'valid'), h_)
+        R0 = neck - O_ - h_[:, None] * ax_
+        zy = np.interp(th / np.pi, [0, .3, .5, .7, 1], np.array([.440, .460, .485, .480, .475])) * s + hz; zy = np.where(th > np.pi / 2, np.minimum(zy, neck[:, 2] - .058 * s), zy); yoke = ring(zy, lambda P: trunk(P)); sh = np.abs(np.arange(NH + 1) - C) <= A          # yoke row: always well below the collar seam
+        x = np.linspace(.050, -.075, 2 * A + 1); yoke[sh] = np.stack([x * s, np.full(2 * A + 1, .168 * s * b.r.shoulder), np.full(2 * A + 1, hz + .505 * s)], 1)
         for k in range(1, nk_ + 1):
             q = O_ + ax_ * (h_ + o['collar'] * s * k / 3)[:, None] + R0 + (R1 - R0) * (k / 3) ** .8; rd = q - O_ - ((q - O_) @ ax_)[:, None] * ax_; rd /= np.linalg.norm(rd, axis=1, keepdims=True)
             for _ in range(8): q = q + rd * np.maximum(.0055 * s - ev(skin, q), 0)[:, None]

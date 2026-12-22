@@ -2,6 +2,7 @@
 as its own piece (own outline, tilt, colour) on a numpy height field."""
 import math
 import numpy as np
+from scipy import ndimage as ndi
 import texkit as tk
 from texkit import Canvas, F, lin, mix, smooth, sat, norm01, ramp
 from mineral import prof1d, look, flakes, crust
@@ -42,6 +43,11 @@ def rows(rng, size, heights, wmin, wmax, gap, jitter, lean=.0):
     return quads
 
 
+def roll(part, *maps):
+    """Moves the pattern up by a part of the tile, so that the picture ends inside a course or board and not in a joint."""
+    k = int(round(part * maps[0].shape[0])); return [np.roll(m, k, 0) for m in maps]
+
+
 def dome(d, r):
     """Rounded edge profile: 0 at the outline, 1 from r metres inwards (quarter circle)."""
     t = np.clip(d / r, 0, 1); return np.sqrt(np.maximum(1 - (1 - t) ** 2, 0)).astype(F)
@@ -70,7 +76,7 @@ def cobble(draft=False, compose=False):
     js = ramp(rg * 1.5 - .6 + cv.spectral(25, 1.6, 8, 90) * .5, [(-1.4, '#4a4136'), (0, '#665b4c'), (1.4, '#8a7e6c')]) * (.60 + .40 * sat(eg / .002))[..., None]
     c = mix(js, c, inside * smooth(-.0005, .0040, H - sand)); c = mix(c, ramp(cv.spectral(26, 1.4, 20, 200), [(-2, '#3c4226'), (0, '#535a34'), (2, '#717749')]), moss * .82)
     dust = smooth(.0085, .0015, H - sand) * inside * (.35 + .35 * sat(.5 + .4 * cv.spectral(38, 1.8, 6, 60))); c = mix(c, lin('#6e6456'), dust); wet = smooth(-.4, 1.1, cv.spectral(27, 2.2, 3, 12))
-    rough = mix(np.full((N, N), 1.0, F), .84 - .26 * worn - .08 * worn * wet + .04 * g2, inside * (1 - dust)); tk.finish('cobble', cv, H, c, sat(rough), ao=ao, cavity=.75, sharpen=.2, evenness=(.10, .6))
+    rough = mix(np.full((N, N), 1.0, F), .84 - .26 * worn - .08 * worn * wet + .04 * g2, inside * (1 - dust)); H, c, rough, ao = roll(h[0] * .5 / size, H, c, rough, ao); tk.finish('cobble', cv, H, c, sat(rough), ao=ao, cavity=.75, sharpen=.2, evenness=(.10, .6))
 
 
 # ---------------------------------------------------------------- stonewall: rough masonry in lime mortar, V up
@@ -96,14 +102,14 @@ def stonewall(draft=False, compose=False):
         k += 1; ix, X, Y = cv.stamp(a, b, rr * 1.7); th = rng.random() * 3.14; x, y = X * math.cos(th) + Y * math.sin(th), -X * math.sin(th) + Y * math.cos(th); e = rng.uniform(1.0, 1.7); q = (np.abs(x / e) ** 2.6 + np.abs(y) ** 2.6) ** (1 / 2.6) * math.sqrt(e) / rr; z = np.sqrt(np.maximum(1 - q ** 2.5, 0)) * rr * .55; m = z > ch[ix]; ch[ix] = np.where(m, z, ch[ix]); cid[ix] = np.where(m, k, cid[ix])
     H = np.where(d > 0, np.maximum(top, mort * .8), mort); H = mix(mort, H, inside); base = mort + ch * (d < .001); H = np.maximum(H, base); cm = smooth(.0004, .002, ch) * (H <= base + 1e-6)
     ao = cv.ao(H, .10, 14, 9) * .6 + cv.ao(H, .025, 10, 6) * .4; cav = np.clip(cv.cavity(H, .02), -3, 3); st = inside * smooth(-.0005, .003, H - mort)
-    c = P.color(30, ['#b0a591', '#a89d8a', '#b8ad98', '#a19785', '#aea189', '#bdb29d', '#9c9385', '#aca08d', '#b1a48b'], .045); odd = r(31); c = mix(c, P.color(35, ['#928a7f', '#c0b5a0', '#a89780'], .04), (odd < .16).astype(F)); edge = np.clip(cv.cavity(H, .007), -3, 3)
+    c = P.color(30, ['#b0a591', '#a89d8a', '#b8ad98', '#a19785', '#aea189', '#bdb29d', '#9c9385', '#aca08d', '#b1a48b'], .045); odd = r(31); c = mix(c, P.color(35, ['#928a7f', '#c0b5a0', '#a89780'], .04), (odd < .16).astype(F)); l = lum3(c); c = c * ((l / l.mean()) ** F(-.45))[..., None]; edge = np.clip(cv.cavity(H, .007), -3, 3)          # stones close in brightness: single pale ones would draw a pattern over the wall
     tone = cv.spectral(32, 1.8, 8, 300) * .075 + cav * .050 + edge * .035 + cv.spectral(33, .8, 100, 400) * .045; c = c * np.exp(tone)[..., None]; c = mix(c, c * (lin('#c4b295') / lin('#a99f8d')), sat(fresh * .55 + smooth(.4, 2, edge) * .25)); hue = cv.spectral(34, 1.9, 5, 160) + r(36, -.55, .55)
     c = mix(c, c * (lin('#b79a72') / lin('#a89c88')), smooth(.3, 2.4, hue) * .42); c = mix(c, c * (lin('#9a9a92') / lin('#a89c88')), smooth(.3, 2.4, -hue) * .40); c = mix(c, c * .72, sat(pits) * .55)
     m = ramp(cv.spectral(36, 1.5, 12, 300) + .5 * cav, [(-2.2, '#827769'), (-.4, '#9f9484'), (1.6, '#bab0a0')]); c = mix(m, c, st); cc = np.array([lin(h) for h in ('#9d907c', '#857b6e', '#b5a78f', '#957b6a', '#8c8a84')])[cid % 5]; c = mix(c, cc * np.exp(tone * .6)[..., None], cm * .9)
     # damp and lichen
     damp = smooth(.5, 2.1, cv.spectral(37, 1.9, 2, 60, ay=1.8)); c = mix(c, c * np.array([.70, .70, .67], F), damp * .45); L1, k1 = crust(cv, 60, .075, .10); L2, k2 = crust(cv, 64, .030, .045); L3, k3 = crust(cv, 68, .022, .012); on = st * smooth(-1.2, .8, cv.spectral(39, 2, 3, 12))
     c = mix(c, ramp(k1, [(0, '#8e8a7b'), (1, '#6f6c61')]), L1 * on * .55); c = mix(c, ramp(k2, [(0, '#a9ab98'), (1, '#c3c4b3')]), L2 * on * .70); c = mix(c, ramp(k3, [(0, '#a8874a'), (1, '#c09c58')]), L3 * on * .60)
-    rough = sat(.93 + .07 * (1 - st) - .06 * smooth(.5, 2, cav)); tk.finish('stonewall', cv, H, c, rough, ao=ao, cavity=.62, sharpen=.2, evenness=(.10, .6))
+    rough = sat(.93 + .07 * (1 - st) - .06 * smooth(.5, 2, cav)); H, c, rough, ao = roll(h[0] * .5 / size, H, c, rough, ao); tk.finish('stonewall', cv, H, c, rough, ao=ao, cavity=.62, sharpen=.2, evenness=(.10, .6))
 
 
 # ---------------------------------------------------------------- planks: weathered boards along U
@@ -149,8 +155,8 @@ def planks(draft=False, compose=False):
     grey = smooth(-1.1, 1.3, st * .55 + fetch(cv.spectral(29, 2.0, 2, 12, ax=2.5)) * .65 + R(26, -.9, .9)); l = lum3(c); c = mix(c, l[..., None] * (lin('#a59d90') / tk.lum(lin('#a59d90')[None])[0]) * 1.06, .10 + grey * .62)
     halo = np.exp(-np.maximum(kq - 1, 0) * 1.1) * (1 - knot); c = mix(c, c * lin('#8a5a38') / lin('#a58863'), halo * .55); c = mix(c, ramp(kq + n2 * .05, [(0, '#5a3b25'), (.45, '#7d5637'), (.80, '#64422a'), (.93, '#2f1e13'), (1.1, '#3a2618')]) * (.78 + .45 * late[..., None]), knot * .88)
     c = mix(c, lin('#2a2018'), check * .85); c = mix(c, c * .62, smooth(.010, .0, d) * .50 + np.exp(-end / .012) * .3); c = mix(c, c * lin('#744a30') / lin('#a08060'), rust * .60 * inside); c = mix(c, np.array([.055, .046, .040], F), nail * .85)
-    c = c * (1 - .20 * smooth(.5, 2.0, cv.spectral(27, 1.9, 3, 40, ax=1.6)))[..., None]; c = mix(lin('#2a2119'), c, inside); rough = sat(.92 + .07 * grey - .10 * late * (1 - grey) - .35 * nail + .03 * f1)
-    k = int(w[0] * .45 / size * N); H, c, rough, ao = (np.roll(q, k, 0) for q in (H, c, rough, ao)); tk.finish('planks', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.35, evenness=(.14, .45), hlo=.3)
+    c = c * (1 - .16 * smooth(.4, 2.2, cv.spectral(27, 1.7, 3, 90, ax=6) * .85 + st * .40))[..., None]; c = mix(lin('#2a2119'), c, inside); rough = sat(.92 + .07 * grey - .10 * late * (1 - grey) - .35 * nail + .03 * f1)
+    H, c, rough, ao = roll(w[0] * .45 / size, H, c, rough, ao); tk.finish('planks', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.35, evenness=(.14, .45), hlo=1.8)
 
 
 def lum3(c): return (c[..., 0] * .2126 + c[..., 1] * .7152 + c[..., 2] * .0722).astype(F)
@@ -160,12 +166,12 @@ def lum3(c): return (c[..., 0] * .2126 + c[..., 1] * .7152 + c[..., 2] * .0722).
 def bark(draft=False, compose=False):
     size = tk.LIB['bark'][0]; N = 1024 if draft else 2048; cv = Canvas(N, size, 131)
     # long vertical plates: deep, wide fissures where the border runs up the trunk, thin cracks where it runs across
-    u, v = cv.u + cv.spectral(1, 2.4, 4, 20, ay=2.0) * F(.0115 / size), cv.v + cv.spectral(2, 2.2, 3, 14) * F(.020 / size); p1 = cv.jitter_points(13, 3, 4, .95, brick=True); _, e1, i1 = cv.worley(p1, u, v, 5, 1.0, 4.4); r1 = cells(i1, 9, len(p1))
-    gx, gy = cv.grad(cv.blur(e1, .004)); up = np.abs(gx) / (np.hypot(gx, gy) + 1e-6); up = cv.blur(up, .006); wf = np.clip(1 + .50 * cv.band(7, .12, ay=2.5), .35, 2.0) * (.25 + 1.15 * smooth(.35, .85, up))
+    u, v = cv.u + cv.spectral(1, 2.4, 4, 20, ay=2.0) * F(.0115 / size), cv.v + cv.spectral(2, 2.2, 3, 14) * F(.020 / size); p1 = cv.jitter_points(13, 3, 4, .85, brick=True); _, e1, i1 = cv.worley(p1, u, v, 5, 1.0, 4.4); r1 = cells(i1, 9, len(p1)); big = ndi.maximum(e1, i1, np.arange(len(p1))).astype(F)[i1]          # half width of the plate, so that small ones are not swallowed
+    gx, gy = cv.grad(cv.blur(e1, .004)); up = np.abs(gx) / (np.hypot(gx, gy) + 1e-6); up = cv.blur(up, .006); wf = np.clip(1 + .50 * cv.band(7, .12, ay=2.5), .35, 2.0) * (.25 + 1.15 * smooth(.35, .85, up)) * smooth(.004, .026, big)
     def lines(seed, lo, hi, ay):
         """Distance to the lines where a stretched noise changes sign: splits that wander up the trunk."""
         n = cv.spectral(seed, 2.0, lo, hi, ay=ay); gx, gy = cv.grad(n); g = np.hypot(gx, gy); return np.abs(n) / np.maximum(g, .45 * float(g.mean()))
-    e2 = lines(3, 12, 40, 5.0); d1 = e1 / np.maximum(wf, .12) + cv.band(23, .010, ay=2) * F(.0010); d2 = e2 / np.clip(1 + .7 * cv.band(8, .06), .25, 2.2); body = dome(d1 - .0040, .023); sub = dome(d2 - .0004, .0060)
+    e2 = lines(3, 12, 40, 5.0); d1 = e1 / np.maximum(wf, .12) + cv.band(23, .010, ay=2) * F(.0010); d2 = e2 / np.clip(1 + .7 * cv.band(8, .06), .25, 2.2); t = np.clip((d1 - .0012) / .026, 0, 1); body = (.45 * t + .55 * np.sqrt(np.maximum(1 - (1 - t) ** 2, 0))) * smooth(0, .10, t); sub = dome(d2 - .0004, .0060)
     # the plates are piles of thin scales: tilted flakes that step down towards the fissures
     u3, v3 = cv.warp(.004, .04, 11, 2); h3, e3, i3 = cv.facets(cv.jitter_points(34, 26, 12, 1.0), .20, .0011, .0009, 13, u3, v3, 4, 1.0, 1.35); r3 = cells(i3, 14, 34 * 26); fibre = cv.spectral(15, 1.2, 24, 300, ay=8)
     H = body * .0150 + (r1 - .5) * .0030 + sub * .0022 * (.35 + .65 * body) + h3 * (.35 + .65 * body) + cv.spectral(16, 2.4, 3, 30, ay=3) * .0014; H = cv.at(H, *cv.warp(.0010, .020, 17, 2)); H = cv.erode(H, 18, .020, .0026, 8, soft=.0010, keep=.4)
@@ -173,8 +179,8 @@ def bark(draft=False, compose=False):
     ao = (cv.ao(H, .045, 14, 9) * .60 + cv.ao(H, .010, 10, 6) * .40) ** .85; cav = np.clip(cv.cavity(H, .012), -3, 3); edge = np.clip(cv.cavity(H, .0030), -3, 3)
     # colour: grey-brown weathered faces, red-brown fresh breaks and flanks, dark fissures; a breath of grey-green lichen
     tone = (r1 - .5) * .7 + (r3 - .5) * .8 + edge * .34 + cav * .25 + fibre * .22 + cv.spectral(21, 1.7, 4, 200, ay=2.5) * .50; c = ramp(tone, [(-2.6, '#46382f'), (-1.2, '#5f4e41'), (0, '#786656'), (1.1, '#92816f'), (2.5, '#b0a191')])
-    warm = sat(smooth(.7, 1.7, (r3 - .5) * 2.2 + cv.band(22, .08) * .55) * .5 + smooth(.90, .35, body) * .9); c = mix(c, c * (lin('#8a5c42') / lin('#83705f')), warm * .60); c = mix(c, c * (lin('#878683') / lin('#83705f')), smooth(.1, 1.6, cv.spectral(24, 1.9, 2, 30)) * .50 * (1 - warm))
-    c = mix(c, lin('#3a291f') * np.exp(fibre * .18)[..., None] * (1 - .45 * smooth(.0045, .0, d1))[..., None], fis * .85); lic = smooth(.7, 2.0, cv.spectral(25, 1.7, 3, 160) + edge * .20) * smooth(.4, .9, body); c = mix(c, lin('#a3a693') * np.exp(cv.spectral(26, 1, 60, 400) * .08)[..., None], lic * .42)
+    warm = sat(smooth(.7, 1.7, (r3 - .5) * 2.2 + cv.band(22, .08) * .55) * .5 + smooth(.95, .40, body) * .9); c = mix(c, c * (lin('#8a5c42') / lin('#83705f')), warm * .60); c = mix(c, c * (lin('#878683') / lin('#83705f')), smooth(.1, 1.6, cv.spectral(24, 1.9, 2, 30)) * .50 * (1 - warm))
+    c = mix(c, c * .62, smooth(.70, .20, body) * .8); c = mix(c, lin('#443125') * np.exp(fibre * .20)[..., None], fis * .80); lic = smooth(.7, 2.0, cv.spectral(25, 1.7, 3, 160) + edge * .20) * smooth(.4, .9, body); c = mix(c, lin('#a3a693') * np.exp(cv.spectral(26, 1, 60, 400) * .08)[..., None], lic * .42)
     rough = sat(.95 + .05 * fis - .05 * smooth(.5, 2, edge)); tk.finish('bark', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.14, .55), nstrength=.85)
 
 
@@ -208,8 +214,8 @@ def rooftile(draft=False, compose=False):
     L1, k1 = crust(cv, 60, .060, .10); L2, k2 = crust(cv, 64, .028, .060); L3, k3 = crust(cv, 68, .020, .012); on = smooth(-1.3, .9, cv.spectral(18, 2, 3, 12)) * (.35 + .65 * crown); fz = np.exp(cv.spectral(23, 1.0, 60, 400) * .08)[..., None]
     c = mix(c, ramp(k1, [(0, '#8b7a69'), (1, '#6c645a')]) * fz, L1 * on * .50); c = mix(c, ramp(k2, [(0, '#a7a48f'), (1, '#c4c2ae')]) * fz, L2 * on * .70); c = mix(c, ramp(k3, [(0, '#b08a45'), (1, '#c8a25a')]) * fz, L3 * on * .70)
     ms = smooth(1.15, 2.85, cv.spectral(19, 1.9, 6, 200) * .85 + (1 - ao) * 3.2 - .95 * kind - .25 * crown + .2); H = H + cv.blur(ms, .0016) * .0030 * (1 + .16 * cv.spectral(20, 1.2, 60, 380)); c = mix(c, ramp(cv.spectral(21, 1.3, 30, 300), [(-2, '#44452a'), (0, '#5b5d38'), (2, '#777a4e')]), ms * .78); c = mix(c, lin('#a08670'), .12)
-    rough = sat(.93 + .05 * (1 - kind) - .10 * smooth(0, 1.6, drag) * kind + .05 * ms); k = int(round(.42 * pl / size * N)); H, c, rough, ao = (np.roll(q, k, 0) for q in (H, c, rough, ao))          # the picture ends inside a course, not on the shadow line of a lip
-    tk.finish('rooftile', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.14, .5))
+    rough = sat(.93 + .05 * (1 - kind) - .10 * smooth(0, 1.6, drag) * kind + .05 * ms); H, c, rough, ao = roll(.42 / Rn, H, c, rough, ao)
+    tk.finish('rooftile', cv, H, c, rough, ao=ao, cavity=.60, sharpen=.2, evenness=(.14, .5, .8))
 
 
 # ---------------------------------------------------------------- plaster: near-white lime render, tintable, V up

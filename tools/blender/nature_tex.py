@@ -56,8 +56,8 @@ def plen(P): return float(np.linalg.norm(np.diff(np.asarray(P, float), axis=0), 
 class Conifer:
     """Flat fir spray: axis -> laterals -> twigs, all clad in needles. +X out along the bough, +Z towards the viewer."""
 
-    def __init__(self, seed, needle=0.036, width=0.0056, density=760, dark='#1f4229', light='#7a9e4e', wood='#6b5238', young=0.14, spread=1.0):
-        self.r = np.random.default_rng(seed); self.s = Soup(); self.paths = []; self.needle, self.width, self.density = needle, width, density
+    def __init__(self, seed, needle=0.036, width=0.0056, density=760, dark='#1f4229', light='#7a9e4e', wood='#6b5238', young=0.14, spread=1.0, open=52):
+        self.r = np.random.default_rng(seed); self.s = Soup(); self.paths = []; self.needle, self.width, self.density, self.open = needle, width, density, open
         self.dark, self.light, self.wood, self.young, self.spread = hexlin(dark), hexlin(light), hexlin(wood), young, spread
 
     def needles(self, P, start=0.0, size=1.0, fresh=1.0, up=(0, 0, 1)):
@@ -68,7 +68,7 @@ class Conifer:
         end = np.clip((L - s) / (self.needle * 1.1), 0, 1)                    # needles close up around the bud
         up = np.asarray(up, float); S = unit(np.cross(T, up)); Up = np.cross(S, T)
         phi = np.where(r.random(n) < 0.55, r.choice([-1, 1], n) * r.normal(1.2, 0.35, n), r.normal(0, 0.75, n)) * self.spread   # combed to the sides, the rest on top
-        a = np.radians(r.normal(52, 9, n)) * (0.35 + 0.65 * end)
+        a = np.radians(r.normal(self.open, 9, n)) * (0.35 + 0.65 * end)
         R = np.cos(phi)[:, None] * Up + np.sin(phi)[:, None] * S
         D = unit(np.cos(a)[:, None] * T + np.sin(a)[:, None] * R + r.normal(0, 0.07, (n, 3)))
         l = self.needle * size * r.normal(1, 0.12, n) * (0.72 + 0.28 * end)
@@ -118,29 +118,51 @@ class Conifer:
             s += close * r.uniform(0.8, 1.2) * (1.35 if deep else 1.0)
 
 
-def snow_on(c, amount=0.40, r0=0.012, r1=0.030, seed=3, rime=0.35, res=0.0035):
-    """Snow lying on the twigs of a Conifer as one soft height field, and rime on the needles next to it.
-    amount: share of the twig length covered."""
+    def shoots(self, P, half, year=0.22, step=0.046, angle=55, peak=0.16, power=0.85, rough=0.20, weak=0.52, lift=0.05, fresh=1.0, wood=0.0034, sub=0.080, bare=0.0, tail=0.04):
+        """Side twigs of a fir spray the way it grows: at the end of every `year` a pair of strong twigs that branch again,
+        weaker ones in between. The uneven rim with its gaps is what makes the picture read as a fir from 20 m."""
+        r = self.r; L = plen(P); up = np.array([0, 0, 1.0]); stick(self.s, P, wood, wood * 0.35, self.wood * r.uniform(0.85, 1.1), 5); self.needles(P, max(bare, 0.01) * L, 1.0, fresh)
+        s = max(L * bare, 0.02) + r.uniform(0, step * 0.6); node = r.uniform(0.35, 0.75) * year
+        while s < L - 0.028:
+            t = s / L; env = half * np.interp(t, [0, peak, 1], [0.55, 1, 0]) ** power + tail; strong = s >= node
+            if strong: node += year * r.uniform(0.85, 1.15) * (1.05 - 0.35 * t)
+            for sd in (-1, 1):
+                l = env * (r.uniform(1 - rough, 1 + rough * 0.6) if strong else weak * r.uniform(0.6, 1.35))
+                if not strong and r.random() < 0.10: continue
+                q, T = along(P, np.array([np.clip(s + r.normal(0, step * 0.16), 0, L * 0.99)])); T = T[0]; S = np.cross(up, T) * sd; a = math.radians(angle - 12 * t + r.normal(0, 5) - (5 if strong else 0))
+                d = unit(T * math.cos(a) + S * math.sin(a) + up * r.normal(lift, 0.09)); C = self.curve(q[0], d, l, unit(T + S * 0.25), n=6, wob=0.06, lift=r.normal(0, 0.05))
+                if l > 0.13:                                                # twiglets
+                    stick(self.s, C, 0.0018, 0.0009, self.wood * r.uniform(0.8, 1.1), 3); u = 0.045 + r.uniform(0, 0.02)
+                    while u < l - 0.035:
+                        for e in (-1, 1):
+                            l2 = min(sub, 0.55 * (l - u)) * r.uniform(0.65, 1.2) + 0.012; q2, T2 = along(C, np.array([u + r.normal(0, 0.006)])); T2 = T2[0]; S2 = np.cross(up, T2) * e; b = math.radians(r.normal(52, 6)); self.needles(self.curve(q2[0], unit(T2 * math.cos(b) + S2 * math.sin(b) + up * r.normal(0.03, 0.12)), l2, T2, n=4), 0.0, 0.94, fresh)
+                        u += step * r.uniform(0.85, 1.25) * 1.12
+                self.needles(C, 0.0, 0.97, fresh)
+            s += step * r.uniform(0.8, 1.2)
+
+
+def snow_on(c, amount=0.62, r0=0.014, r1=0.034, seed=3, rime=0.30, res=0.0032, reach=0.55, thick=0.020):
+    """Snow lying on a Conifer: one soft height field that follows the twigs, broad near the axis and torn at the rim, where the
+    green tips stick out; rime on the needles next to it. amount: share of the twig length covered; reach: how far out it lies."""
     from scipy.ndimage import gaussian_filter as gf, distance_transform_edt as edt
-    r = np.random.default_rng(seed); B, R = [], []; th = np.quantile(noise(np.random.default_rng(1).uniform(0, 40, (4000, 3))), 1 - amount)
+    r = np.random.default_rng(seed); B, R = [], []; Y = max(np.abs(np.concatenate(c.paths)[:, 1]).max(), 0.05)
     for P in c.paths:
-        L = plen(P); s = np.arange(0.0, L, 0.006); q, T = along(P, s); k = noise(q * [11, 11, 3] + 7.3, seed) + 0.40 * noise(q * 35, seed + 1); on = k > th; q, k = q[on], k[on]
-        if len(q): B.append(q); R.append((r0 + (r1 - r0) * np.clip((k - th) * 2.2, 0, 1)) * (1.2 if L > 0.45 else 1.0))
+        L = plen(P); s = np.arange(0.0, L, 0.005); q, T = along(P, s); far = np.abs(q[:, 1]) / Y; k = noise(q * [9, 9, 3] + 7.3, seed) * 0.55 + 0.30 * noise(q * 30, seed + 1) + (reach - far) * 0.9 + (0.25 if L > 0.45 else 0) - 0.55 * smooth(0.55, 1.0, s / L) * (L < 0.45); on = k > 0.45 - amount; q, k = q[on], k[on]
+        if len(q): B.append(q); R.append((r0 + (r1 - r0) * np.clip((k - 0.45 + amount) * 1.3, 0, 1)) * (1.25 if L > 0.45 else 1.0))
     B, R = np.concatenate(B), np.concatenate(R); lo, hi = B[:, :2].min(0) - 0.08, B[:, :2].max(0) + 0.08; n = np.ceil((hi - lo) / res).astype(int); H = np.full(n, -9.0)
     for (x, y, z), q in zip(B, R):
         m = int(q / res) + 1; i, j = int((x - lo[0]) / res), int((y - lo[1]) / res); I, J = np.mgrid[i - m:i + m + 1, j - m:j + m + 1]; d2 = ((I + 0.5) * res + lo[0] - x) ** 2 + ((J + 0.5) * res + lo[1] - y) ** 2
         h = np.where(d2 < q * q, z + 0.010 + np.sqrt(np.maximum(q * q - d2, 0)) * 0.7, -9.0); s_ = H[i - m:i + m + 1, j - m:j + m + 1]; np.maximum(s_, h, out=s_)
-    M = gf((H > -1).astype(float), 1.6) > 0.5; w = gf(M.astype(float), 2.5) + 1e-6; h = gf(np.where(M & (H > -1), H, 0) * M, 2.5) / w; e = edt(M) * res
-    X, Y = np.meshgrid((np.arange(n[0]) + 0.5) * res + lo[0], (np.arange(n[1]) + 0.5) * res + lo[1], indexing='ij'); q3 = np.stack([X, Y, np.zeros_like(X)], -1)
-    h = h + 0.012 * np.sqrt(np.clip(e / 0.022, 0, 1)) - 0.012 + 0.004 * noise(q3 * 40, 5); V = np.stack([X, Y, h], -1).reshape(-1, 3); F = grid_faces(n[0], n[1]); F = F[M.ravel()[F].all(1)][:, :]
+    M = gf((H > -1).astype(float), 2.2) > 0.48; w = gf((M & (H > -1)).astype(float), 3.0) + 1e-4; h = gf(np.where(M & (H > -1), np.clip(H, -0.05, 0.09), 0.0), 3.0) / w; e = edt(M) * res; h = np.where(M, np.clip(h, -0.05, 0.09), 0)
+    X, Y_ = np.meshgrid((np.arange(n[0]) + 0.5) * res + lo[0], (np.arange(n[1]) + 0.5) * res + lo[1], indexing='ij'); q3 = np.stack([X, Y_, np.zeros_like(X)], -1)
+    h = h + thick * np.sqrt(np.clip(e / 0.045, 0, 1)) - thick * 0.5 + 0.006 * noise(q3 * 22, 5) + 0.003 * noise(q3 * 55, 6); V = np.stack([X, Y_, h], -1).reshape(-1, 3); F = grid_faces(n[0], n[1]); F = F[M.ravel()[F].all(1)][:, :]
     used = np.unique(F); mp = np.full(len(V), -1); mp[used] = np.arange(len(used)); F = mp[F]; V = V[used]
-    t = M.T                                                                # rime: needles near the snow turn white
-    D = edt(~M) * res
+    D = edt(~M) * res                                                     # rime: needles near the snow turn white
     for i, (v, cc) in enumerate(zip(c.s.V, c.s.C)):
         if len(v) % 5: continue
-        tip = v.reshape(-1, 5, 3)[:, 4, :2]; ij = np.clip(((tip - lo) / res).astype(int), 0, n - 1); d = D[ij[:, 0], ij[:, 1]]; w = np.clip(1 - d / 0.03, 0, 1) * rime + (r.random(len(tip)) < 0.06) * 0.4; w = np.repeat(w, 5)[:, None]
+        tip = v.reshape(-1, 5, 3)[:, 4, :2]; ij = np.clip(((tip - lo) / res).astype(int), 0, n - 1); d = D[ij[:, 0], ij[:, 1]]; w = np.clip(1 - d / 0.025, 0, 1) * rime + (r.random(len(tip)) < 0.05) * 0.4; w = np.repeat(w, 5)[:, None]
         c.s.C[i] = cc * (1 - w) + hexlin('#dfe7ef') * w
-    c.s.smooth = fast_mesh('snow', V, F, colors=np.tile(hexlin('#e9eef5'), (len(V), 1)), smooth_shade=True, material=flat_material()) if len(F) else None
+    if len(F): fast_mesh('snow', V, F, colors=np.tile(hexlin('#eef2f7'), (len(V), 1)), smooth_shade=True, material=flat_material())
     return c
 
 
@@ -151,56 +173,78 @@ def sprite(rect, px, **kw):
     return deco
 
 
-def _snowy(seed, amount=0.40, **kw):
-    c = Conifer(seed, dark='#22432b', light='#5f8445'); c.spray(_axis(2.62), kw.pop('half', 0.74), **kw); return snow_on(c, amount).s
-
-
 def _axis(L, sag=0.02): return smooth_path([(0, 0, 0), (L * 0.33, 0, sag), (L * 0.67, 0, sag * 0.6), (L, 0, -sag)], 24)
 
 
-@sprite((0, -0.72, 2.70, 0.72), (1024, 546))
-def fir_bough_a():
-    c = Conifer(11); c.spray(_axis(2.62), 0.78)
-    return c.s
+FIR = dict(needle=0.0215, width=0.0032, density=1350, dark='#25452a', light='#7c9f4e', wood='#6f5840', young=0.045, open=44)
+SNOWFIR = dict(FIR, dark='#27432f', light='#648550')
+FAN, SPINE = (0, -0.32, 1.12, 0.32), (0, -0.24, 2.40, 0.24)
 
 
-@sprite((0, -0.72, 2.70, 0.72), (1024, 546))
-def fir_bough_b():
-    c = Conifer(29); c.spray(_axis(2.62), 0.66, layer=0.03, peak=0.40, rough=0.28, angle=52, strong=0.35)
-    return c.s
+def _fan(seed, bend=0.0, look=FIR, **kw):
+    """A side spray, 1.08 m long: what hangs left and right of a bough."""
+    c = Conifer(seed, **look); c.shoots(smooth_path([(0, 0, 0), (0.36, 0.012 * bend, 0.02), (0.72, -0.020 * bend, 0.012), (1.08, 0.03 * bend, -0.015)], 22), **{**dict(half=0.40), **kw}); return c
 
 
-@sprite((0, -0.42, 2.0, 0.16), (1024, 297))
-def fir_side():                                                           # the bough seen from its side: twigs hang from the axis
-    c = Conifer(41); c.spray(_axis(1.94, 0.04), 0.62, layer=0.05, node=0.20, droop=-0.75, wood=0.010)
-    c.s.V = [np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1) for v in c.s.V]
-    return c.s
+def _spine(seed, look=FIR):
+    """The middle of a bough: bare wood near the trunk, short twigs, a full tip."""
+    c = Conifer(seed, **look); c.shoots(_axis(2.34, 0.02), half=0.235, year=0.30, step=0.046, angle=58, peak=0.62, power=0.65, weak=0.66, wood=0.0095, bare=0.09, sub=0.07); return c
 
 
-@sprite((0, -0.36, 1.05, 0.36), (512, 351))
-def fir_sprig():
-    c = Conifer(53); c.spray(_axis(1.0, 0.01), 0.40, bare=0.03, node=0.20, wood=0.006, layer=0.015, peak=0.34, twig=0.13, close=0.07)
-    return c.s
+FANS = {'a': (101, 1.0, {}), 'b': (109, -1.4, dict(half=0.36, peak=0.30, rough=0.28, year=0.27)), 'c': (127, 1.8, dict(half=0.41, peak=0.10, rough=0.24, weak=0.45, angle=54, year=0.21)), 'd': (131, -0.6, dict(half=0.31, peak=0.36, weak=0.62, angle=50))}
 
 
-@sprite((0, -0.72, 2.70, 0.72), (1024, 546))
-def snow_bough_a(): return _snowy(11, 0.40)
+@sprite(FAN, (560, 320))
+def fir_fan_a(): return _fan(*FANS['a'][:2], **FANS['a'][2]).s
 
 
-@sprite((0, -0.72, 2.70, 0.72), (1024, 546))
-def snow_bough_b(): return _snowy(29, 0.36, half=0.66, layer=0.03, peak=0.40, rough=0.28, angle=52, strong=0.35)
+@sprite(FAN, (560, 320))
+def fir_fan_b(): return _fan(*FANS['b'][:2], **FANS['b'][2]).s
 
 
-@sprite((0, -0.42, 2.0, 0.16), (1024, 297))
-def snow_side():
-    c = Conifer(41, dark='#22432b', light='#5f8445'); c.spray(_axis(1.94, 0.04), 0.62, layer=0.05, node=0.20, droop=-0.75, wood=0.010); snow_on(c, 0.34)
-    c.s.V = [np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1) for v in c.s.V]; c.s.smooth.rotation_euler = (-math.pi / 2, 0, 0)
-    return c.s
+@sprite(FAN, (560, 320))
+def fir_fan_c(): return _fan(*FANS['c'][:2], **FANS['c'][2]).s
 
 
-@sprite((0, -0.36, 1.05, 0.36), (512, 351))
-def snow_sprig():
-    c = Conifer(53, dark='#22432b', light='#5f8445'); c.spray(_axis(1.0, 0.01), 0.40, bare=0.03, node=0.20, wood=0.006, layer=0.015, peak=0.34, twig=0.13, close=0.07); return snow_on(c, 0.40, 0.012, 0.026).s
+@sprite(FAN, (560, 320))
+def fir_fan_d(): return _fan(*FANS['d'][:2], **FANS['d'][2]).s
+
+
+@sprite(SPINE, (1024, 205))
+def fir_spine(): return _spine(149).s
+
+
+@sprite((0, -0.25, 1.0, 0.25), (460, 230))
+def fir_top():                                                            # the leader: upright shoots in whorls
+    c = Conifer(163, **FIR); c.shoots(smooth_path([(0, 0, 0), (0.5, 0.006, 0), (0.98, 0, 0)], 20), half=0.20, year=0.27, step=0.075, angle=50, peak=0.06, power=0.9, weak=0.34, wood=0.006, sub=0.05); return c.s
+
+
+def _snow(k, amount): return snow_on(_fan(*FANS[k][:2], look=SNOWFIR, **FANS[k][2]), amount, seed=3 + ord(k)).s
+
+
+@sprite(FAN, (560, 320))
+def snow_fan_a(): return _snow('a', 0.62)
+
+
+@sprite(FAN, (560, 320))
+def snow_fan_b(): return _snow('b', 0.70)
+
+
+@sprite(FAN, (560, 320))
+def snow_fan_c(): return _snow('c', 0.58)
+
+
+@sprite(FAN, (560, 320))
+def snow_fan_d(): return _snow('d', 0.74)
+
+
+@sprite(SPINE, (1024, 205))
+def snow_spine(): return snow_on(_spine(149, SNOWFIR), 0.72, 0.016, 0.040, reach=0.7).s
+
+
+@sprite((0, -0.25, 1.0, 0.25), (460, 230))
+def snow_top():
+    c = Conifer(163, **SNOWFIR); c.shoots(smooth_path([(0, 0, 0), (0.5, 0.006, 0), (0.98, 0, 0)], 20), half=0.20, year=0.27, step=0.075, angle=50, peak=0.06, power=0.9, weak=0.34, wood=0.006, sub=0.05); return snow_on(c, 0.45, 0.010, 0.024).s
 
 
 @sprite((0, -0.20, 1.80, 0.20), (900, 200))
@@ -379,33 +423,36 @@ def stalks(so, r, n, h, spread, lean, col, wd=0.0026, sag=0.25):
     return out
 
 
-def sward(seed, n=150, W=0.34, h=(0.14, 0.38), w=0.0135, lean=0.20, sag=0.8, dark='#3a5a22', mid='#6b8f36', tip='#94ae4e', dry=0.06, straw=('#a8955a', '#c9b97e'), tall=0.12, fold=0.35):
-    """A strip of meadow: blades of uneven height rooted along the whole width. The ones behind are darker and stand higher in
-    the picture, as seen from slightly above, so that the foot of a card is a soft edge and not a ruled line."""
-    r = np.random.default_rng(seed); so = Soup(); x = np.sort(r.uniform(-1, 1, n)) + r.normal(0, 0.01, n); z = r.uniform(-1, 1, n); env = (0.74 + 0.16 * np.sin(x * 4.3 + seed) + 0.12 * np.sin(x * 9.1 + seed * 2.3)) * (1 - 0.42 * np.abs(x) ** 3); L = r.uniform(h[0], h[1], n) * env * np.where(r.random(n) < tall, 1.32, 1.0)
-    a = x * lean * 1.1 + r.normal(0, lean, n); B = np.column_stack([x * W * (1 - 0.10 * (0.5 - 0.5 * z)), -0.012 + 0.055 * (0.5 - 0.5 * z) * r.uniform(0.6, 1.2, n) + 0.035 * np.abs(x) ** 2.5, z * 0.05]); D = np.column_stack([np.sin(a), np.cos(a), r.normal(0, 0.22, n)]); c0, c1 = tones(r, n, dark, mid, 0.10), tones(r, n, mid, tip, 0.12); k = r.random(n) < dry; q = tones(r, n, *straw); c0[k], c1[k] = q[k] * 0.8, q[k]
-    sh = (0.50 + 0.55 * (z * 0.5 + 0.5) ** 0.8)[:, None]; grass_blades(so, r, B, D, L, w * r.uniform(0.65, 1.25, n), c0 * sh, c1 * sh, sag=np.abs(r.normal(sag, 0.4, n)), fold=fold); return so, r
+def meadow(seed, n=330, W=0.37, h=(0.10, 0.36), w=0.0072, tufts=9, sag=0.85, dark='#4b6529', mid='#7d9a41', tip='#b0bd68', cool='#6f9350', dry=0.10, straw=('#b9a468', '#d6c691'), fan=1.0, low=0.30, tall=0.10):
+    """A strip of meadow, seen a little from above: tufts of fine blades that fan out and bend over. Those behind are darker and
+    stand higher in the picture; a dense layer of short ones hides all feet, so the card ends in a soft, uneven edge."""
+    r = np.random.default_rng(seed); so = Soup(); xc = (np.arange(tufts) + 0.5) / tufts * 2 - 1 + r.normal(0, 0.35 / tufts, tufts); zc = r.permutation(np.linspace(-1, 1, tufts)); hc = r.uniform(0.72, 1.12, tufts) * (1.04 - 0.45 * np.abs(xc) ** 2.2); lc = xc * 0.16 + r.normal(0, 0.10, tufts)
+    k = r.integers(0, tufts, n); short = r.random(n) < low; u = r.normal(0, 1, n); x = xc[k] * W * 0.93 + u * np.where(short, 0.045, 0.020); z = np.clip(zc[k] + r.normal(0, 0.22, n), -1, 1); back = 0.5 - 0.5 * z
+    L = (h[0] + (h[1] - h[0]) * r.beta(2.0, 1.9, n)) * hc[k] * np.where(r.random(n) < tall, 1.30, 1.0); L = np.where(short, r.uniform(0.045, 0.11, n) * (1.1 - 0.4 * np.abs(x / W)), L); a = lc[k] + u * 0.20 * fan + r.normal(0, 0.15, n) * fan
+    B = np.column_stack([x, -0.014 + 0.050 * back * r.uniform(0.5, 1.2, n) + 0.030 * np.abs(x / W) ** 2.5, z * 0.05]); D = np.column_stack([np.sin(a), np.cos(a), r.normal(0, 0.20, n)])
+    c0, c1 = tones(r, n, dark, mid, 0.09), tones(r, n, mid, tip, 0.11); q = r.random(n) < 0.30; c1[q] = tones(r, int(q.sum()), cool, mid, 0.10); q = r.random(n) < dry; t = tones(r, n, *straw); c0[q] = c0[q] * 0.5 + t[q] * 0.4; c1[q] = t[q]
+    sh = (0.42 + 0.62 * (1 - back) ** 0.8) * np.where(short, 0.80, 1.0); sh = sh[:, None]; grass_blades(so, r, B, D, L, w * r.uniform(0.55, 1.30, n) * np.where(short, 0.9, 1.0), c0 * sh * 0.80, c1 * sh, sag=np.abs(r.normal(sag, 0.35, n)) * np.clip(L / h[1] * 1.5, 0.4, 1.4), n=9, fold=0.30, twist=0.6); return so, r
 
 
 @sprite((-0.42, -0.01, 0.42, 0.50), (680, 413))
-def grass_a(): return sward(3, 150)[0]
+def grass_a(): return meadow(3)[0]
 
 
 @sprite((-0.40, -0.01, 0.40, 0.60), (640, 488))
 def grass_b():
-    so, r = sward(8, 125, 0.32, (0.14, 0.36), 0.0105, 0.22, 0.75, dark='#3d5c26', mid='#70903e', tip='#9db45c', dry=0.12)
-    for P in stalks(so, r, 9, (0.36, 0.60), 0.24, 0.26, ('#7f8f4a', '#a3a566'), wd=0.0030, sag=0.55): ear(so, r, P, 0.68, 0.0075, 0.021, 0.0062, '#97905a', '#bdb27c', angle=18)
+    so, r = meadow(8, 270, 0.34, (0.10, 0.32), 0.0066, 8, 0.80, dark='#526c2e', mid='#84a048', tip='#b9c474', dry=0.14)
+    for P in stalks(so, r, 13, (0.32, 0.60), 0.27, 0.24, ('#8b9550', '#b3b072'), wd=0.0024, sag=0.6): ear(so, r, P, r.uniform(0.66, 0.76), 0.0065, 0.018, 0.0056, '#a0955c', '#c9bd86', angle=17)
     return so
 
 
 @sprite((-0.42, -0.01, 0.42, 0.50), (680, 413))
-def grass_dry_a(): return sward(15, 150, 0.34, (0.12, 0.38), 0.0115, 0.30, 1.1, dark='#7a6434', mid='#b2945a', tip='#d8c28a', dry=0.14, straw=('#85874a', '#aeaa68'))[0]
+def grass_dry_a(): return meadow(15, 330, 0.37, (0.09, 0.36), 0.0068, 9, 1.15, dark='#7c6838', mid='#b79a60', tip='#dfcb96', cool='#8f8d52', dry=0.25, straw=('#c9b37a', '#e3d3a2'), fan=1.25)[0]
 
 
 @sprite((-0.40, -0.01, 0.40, 0.64), (640, 520))
 def grass_dry_b():
-    so, r = sward(22, 115, 0.30, (0.12, 0.33), 0.0095, 0.26, 0.95, dark='#7d683a', mid='#b2965e', tip='#d6c592', dry=0.15, straw=('#83824a', '#aca66c'))
-    for P in stalks(so, r, 11, (0.40, 0.62), 0.22, 0.26, ('#b0955a', '#cdb67e'), wd=0.0030, sag=0.5): ear(so, r, P, 0.74, 0.0080, 0.022, 0.0070, '#bb9c60', '#dfca94', angle=17, awn=0.055)
+    so, r = meadow(22, 250, 0.33, (0.09, 0.30), 0.0060, 8, 0.95, dark='#7e6a3c', mid='#b69a62', tip='#dccb9a', cool='#8c8a50', dry=0.25, straw=('#c9b37a', '#e3d3a2'), fan=1.15)
+    for P in stalks(so, r, 14, (0.36, 0.62), 0.25, 0.26, ('#b89d62', '#d3bd86'), wd=0.0024, sag=0.55): ear(so, r, P, r.uniform(0.70, 0.80), 0.0072, 0.020, 0.0062, '#bf9f63', '#e2cf9c', angle=17, awn=0.050)
     return so
 
 
@@ -500,43 +547,45 @@ def thistle_a():
 PINNULE = leaf_shape([(0, 0.17), (0.2, 0.23), (0.6, 0.21), (0.88, 0.11), (1, 0.0)], nu=8, nv=5, fold=0.20, curl=0.10, petiole=0.0, veins=4, vein=0.10, tooth=0.10)
 
 
-def frond(seed, L=0.95, W=0.175, pairs=27, dark='#33601f', light='#7fa83e', gap=0.0105, stalk=0.06, rough=0.05, wide=1.0, peak=0.30, leaf=0.024):
-    """Twice-pinnate fern frond along +X."""
-    r = np.random.default_rng(seed); so = Soup(); up = np.array([0, 0, 1.0]); A = smooth_path([(0, 0, 0), (L * 0.4, 0.006, 0.01), (L * 0.8, -0.004, 0.005), (L, 0.0, 0)], 40); stick(so, A, 0.0038, 0.0010, hexlin('#8a8f4a'), 6)
+def frond(seed, L=0.95, W=0.150, pairs=29, dark='#2f5a22', light='#85ab48', gap=0.0088, stalk=0.07, rough=0.07, wide=1.0, peak=0.36, leaf=0.0185, taper=1.0):
+    """Twice-pinnate fern frond along +X: tapering pinnae that touch and partly cover each other, darker towards the rib."""
+    r = np.random.default_rng(seed); so = Soup(); up = np.array([0, 0, 1.0]); A = smooth_path([(0, 0, 0), (L * 0.4, 0.008, 0.01), (L * 0.8, -0.006, 0.005), (L, 0.004, 0)], 40); stick(so, A, 0.0040, 0.0010, hexlin('#8d8a4a'), 6)
     for i in range(pairs):
-        t = i / (pairs - 1); s = L * (stalk + (0.985 - stalk) * (1 - (1 - t) ** 1.25)); q, T = along(A, np.array([s])); T = T[0]; k = np.interp(t, [0, peak * 0.5, peak, 0.6, 0.85, 1], [0.62, 0.90, 1.0, 0.80, 0.40, 0.05])
+        t = i / (pairs - 1); s = L * (stalk + (0.985 - stalk) * (1 - (1 - t) ** 1.18)); q, T = along(A, np.array([s])); T = T[0]; k = np.interp(t, [0, peak * 0.5, peak, 0.62, 0.86, 1], [0.50, 0.88, 1.0, 0.78, 0.36, 0.05])
         for sd in (-1, 1):
-            tone = r.uniform(0.84, 1.12); l = W * k * r.uniform(1 - rough, 1 + rough) + 0.006; a = math.radians(np.interp(t, [0, 0.5, 1], [84, 70, 42]) + r.normal(0, 2.5)); S = np.array([-T[1], T[0], 0]) * sd; d = unit(T * math.cos(a) + S * math.sin(a) + up * r.normal(0, 0.05)); P = [q[0] + T * (0.004 * sd)]
-            for j in range(10): P.append(P[-1] + unit(d + T * 0.45 * (j / 10) ** 1.5) * l / 10)
-            P = np.array(P); stick(so, P, 0.0014, 0.0005, hexlin('#7f9148'), 4); s2 = np.arange(gap * 0.4, l * 0.985, gap); B, D = along(P, s2); m = len(s2)
+            tone = r.uniform(0.82, 1.14); l = W * k * r.uniform(1 - rough, 1 + rough) + 0.006; a = math.radians(np.interp(t, [0, 0.5, 1], [88, 72, 44]) + r.normal(0, 4)); S = np.array([-T[1], T[0], 0]) * sd; z = r.normal(0, 0.09); d = unit(T * math.cos(a) + S * math.sin(a) + up * z); P = [q[0] + T * (0.006 * sd)]; c_ = r.uniform(0.25, 0.65)
+            for j in range(10): P.append(P[-1] + unit(d + T * c_ * (j / 10) ** 1.5 - up * 0.25 * (j / 10) ** 2) * l / 10)
+            P = np.array(P); stick(so, P, 0.0013, 0.0005, hexlin('#83934a'), 4); s2 = np.arange(gap * 0.4, l * 0.985, gap); B, D = along(P, s2); m = len(s2)
             if not m: continue
-            u = s2 / l; pl = np.interp(u, [0, 0.12, 0.45, 0.8, 1], [0.85, 1, 0.92, 0.55, 0.22]) * min(leaf, 0.17 * l + 0.004)
-            for e in (-1, 1): S2 = np.cross(up, D) * e; c = tones(r, m, dark, light, var=0.09) * (0.66 + 0.50 * u[:, None]) * tone; put_leaves(so, PINNULE, B, unit(D * 0.42 + S2 * 0.95 + up * r.normal(0, 0.10, (m, 1))), unit(up + r.normal(0, 0.18, (m, 3))), pl * r.uniform(0.92, 1.08, m), c, wide=wide)
+            u = s2 / l; pl = np.interp(u, [0, 0.10, 0.35, 0.75, 1], [0.92, 1, 0.90, 0.52, 0.16]) * min(leaf, 0.19 * l + 0.004)
+            for e in (-1, 1): S2 = np.cross(up, D) * e; c = tones(r, m, dark, light, var=0.10) * (0.58 + 0.62 * u[:, None]) * tone * (0.88 + 0.22 * t); put_leaves(so, PINNULE, B, unit(D * 0.45 + S2 * 0.95 + up * r.normal(0, 0.14, (m, 1))), unit(up + r.normal(0, 0.24, (m, 3))), pl * r.uniform(0.88, 1.10, m), c, wide=wide)
     return so
 
 
-@sprite((0, -0.195, 0.98, 0.195), (900, 358))
-def fern_a(): return frond(2, pairs=21, dark='#2f581f', light='#749b40', leaf=0.0225, gap=0.0100)
+@sprite((0, -0.170, 0.98, 0.170), (900, 312))
+def fern_a(): return frond(2)
 
 
-@sprite((0, -0.150, 0.84, 0.150), (760, 271))
-def fern_b(): return frond(5, L=0.82, W=0.135, pairs=19, dark='#416527', light='#8dab4c', gap=0.0110, stalk=0.10, rough=0.10, wide=0.95, peak=0.42, leaf=0.0200)
+@sprite((0, -0.135, 0.84, 0.135), (760, 244))
+def fern_b(): return frond(5, L=0.82, W=0.122, pairs=25, dark='#41682a', light='#97b557', gap=0.0092, stalk=0.12, rough=0.12, wide=0.95, peak=0.48, leaf=0.0170)
 
 
 HAZEL = dict(outline=[(0, 0.06), (0.06, 0.24), (0.25, 0.37), (0.55, 0.42), (0.80, 0.28), (0.94, 0.07), (1, 0)], wave=0.08, waves=7, veins=7, fold=0.22, petiole=0.10, tooth=0.05)
 
 
-@sprite((-0.06, -0.36, 0.72, 0.36), (548, 506))
-def hazel_a():
-    c = Twig(8, leaf_shape(**HAZEL), '#7a6a56'); r = c.r; G = ('#40682a', '#82a544'); A = c.branch((-0.02, 0, 0), 0.0, 0.64, bend=0.08, n=14, wob=0.06); stick(c.s, A, 0.005, 0.0018, c.wood); c.leaves(A, 0.050, 0.105, G, start=0.1, flat=0.30); k = 1
-    for t in np.linspace(0.04, 0.84, 11):
-        k = -k; q, T = along(A, np.array([t * plen(A)])); L = 0.34 * (1 - t) ** 0.5 * r.uniform(0.8, 1.12) + 0.06; B = c.branch(q[0], math.atan2(T[0][1], T[0][0]) + k * math.radians(r.normal(56 - 14 * t, 7)), L, bend=-k * r.uniform(0.1, 0.5), z=r.normal(0, 0.25)); stick(c.s, B, 0.0026, 0.0012, c.wood, 4); c.leaves(B, 0.046, 0.100, G, start=0.12, flat=0.35)
+@sprite((-0.02, -0.36, 0.76, 0.36), (548, 506))
+def hazel_a():                                                            # young beech and hazel of the forest edge
+    c = Twig(8, leaf_shape(**HAZEL), '#6f5f4c'); r = c.r; G = ('#365b26', '#7f9f47'); A = c.branch((-0.02, 0, 0), 0.0, 0.70, bend=0.10, n=14, wob=0.06); stick(c.s, A, 0.0048, 0.0016, c.wood); c.leaves(A, 0.034, 0.066, G, start=0.12, flat=0.40); k = 1
+    for t in np.linspace(0.05, 0.90, 13):
+        k = -k; q, T = along(A, np.array([t * plen(A)])); L = 0.37 * (1 - t) ** 0.55 * r.uniform(0.72, 1.18) + 0.05; B = c.branch(q[0], math.atan2(T[0][1], T[0][0]) + k * math.radians(r.normal(54 - 14 * t, 9)), L, bend=-k * r.uniform(0.0, 0.5), z=r.normal(0, 0.28)); stick(c.s, B, 0.0024, 0.0010, c.wood, 4); c.leaves(B, 0.031, 0.062, G, start=0.10, flat=0.45)
+        if L > 0.2:
+            for u in (0.35, 0.65): kk = r.choice([-1, 1]); q2, T2 = along(B, np.array([u * L])); C = c.branch(q2[0], math.atan2(T2[0][1], T2[0][0]) + kk * r.uniform(0.6, 1.0), L * 0.40, z=r.normal(0, 0.3)); stick(c.s, C, 0.0016, 0.0008, c.wood, 3); c.leaves(C, 0.031, 0.056, G, start=0.2, flat=0.5)
     return c.s
 
 
 @sprite((0, -0.22, 0.62, 0.22), (460, 326))
 def juniper_a():                                                          # creeping mountain juniper
-    c = Conifer(77, needle=0.0165, width=0.0040, density=1250, dark='#35594a', light='#93b184', wood='#7d5b40', young=0.05, spread=1.4); c.spray(_axis(0.60, 0.01), 0.26, bare=0.0, node=0.085, angle=46, wood=0.004, layer=0.03, peak=0.34, rough=0.25, strong=0.2, twig=0.10, close=0.048); return c.s
+    c = Conifer(77, needle=0.0125, width=0.0030, density=1700, dark='#27483a', light='#6f9468', wood='#7d5b40', young=0.035, spread=1.35, open=46); c.shoots(_axis(0.60, 0.01), half=0.235, year=0.10, step=0.030, angle=46, peak=0.22, power=0.8, rough=0.30, weak=0.62, wood=0.004, sub=0.055, lift=0.08); return c.s
 
 
 @sprite((-0.01, -0.32, 0.68, 0.32), (500, 464))
@@ -605,10 +654,10 @@ def make(name, samples=None, ss=2):
 # ----------------------------------------------------------------------------------------------------------------- atlases
 # name: ((width, height), { sprite: (x, y, w, h) in pixels, y down })
 ATLAS = {
-    'LEAF_fir': ((1024, 1024), {'fir_bough_a': (0, 0, 1024, 384), 'fir_bough_b': (0, 388, 1024, 356), 'fir_side': (0, 748, 636, 180),
-                                'fir_sprig': (640, 748, 384, 276), 'fir_dead': (0, 932, 636, 92)}),
-    'LEAF_firsnow': ((1024, 1024), {'snow_bough_a': (0, 0, 1024, 384), 'snow_bough_b': (0, 388, 1024, 356), 'snow_side': (0, 748, 636, 180),
-                                    'snow_sprig': (640, 748, 384, 276), 'fir_dead': (0, 932, 636, 92)}),
+    'LEAF_fir': ((1024, 1024), {'fir_fan_a': (0, 0, 510, 291), 'fir_fan_b': (514, 0, 510, 291), 'fir_fan_c': (0, 295, 510, 291), 'fir_fan_d': (514, 295, 510, 291), 'fir_spine': (0, 590, 1024, 205),
+                                'fir_dead': (0, 799, 640, 92), 'fir_top': (644, 799, 380, 190)}),
+    'LEAF_firsnow': ((1024, 1024), {'snow_fan_a': (0, 0, 510, 291), 'snow_fan_b': (514, 0, 510, 291), 'snow_fan_c': (0, 295, 510, 291), 'snow_fan_d': (514, 295, 510, 291), 'snow_spine': (0, 590, 1024, 205),
+                                    'fir_dead': (0, 799, 640, 92), 'snow_top': (644, 799, 380, 190)}),
     'LEAF_broad': ((1024, 1024), {'beech_a': (0, 0, 508, 508), 'beech_b': (512, 0, 512, 508), 'poplar_a': (0, 512, 560, 300), 'olive_a': (564, 512, 460, 440),
                                   'cypress_a': (0, 816, 560, 208)}),
     'LEAF_grass': ((1024, 1024), {'grass_a': (508, 308), 'grass_dry_a': (508, 308), 'grass_b': (508, 387), 'grass_dry_b': (508, 413), 'reeds_a': (1024, 176)}),
@@ -669,7 +718,7 @@ def grade(a, gain=(1, 1, 1), sat=1.0, clarity=0.0, radius=5, open_=0.0, open_rad
     a[..., :3] = c * np.array(gain); return a
 
 
-GRADE = {'LEAF_shrub': dict(clarity=0.40, radius=5), 'LEAF_grass': dict(clarity=0.30, radius=4), 'LEAF_flower': dict(clarity=0.20, radius=4), 'LEAF_firsnow': dict(gain=(1.05, 1.05, 1.05), clarity=0.25, radius=6, open_=0.5), 'LEAF_broad': dict(gain=(1.15, 1.12, 1.1), clarity=0.35, radius=6, open_=0.3), 'LEAF_fir': dict(gain=(1.22, 1.26, 1.28), clarity=0.55, radius=6, open_=0.5)}
+GRADE = {'LEAF_shrub': dict(clarity=0.40, radius=5), 'LEAF_grass': dict(clarity=0.30, radius=4), 'LEAF_flower': dict(clarity=0.20, radius=4), 'LEAF_firsnow': dict(gain=(1.05, 1.05, 1.05), clarity=0.10, radius=6, open_=0.4), 'LEAF_broad': dict(gain=(1.15, 1.12, 1.1), clarity=0.35, radius=6, open_=0.3), 'LEAF_fir': dict(gain=(1.12, 1.10, 1.14), clarity=0.15, radius=6, open_=0.4)}
 QUALITY = {}
 
 

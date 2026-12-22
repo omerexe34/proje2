@@ -364,4 +364,4 @@ def build(names):
 
 if __name__ == '__main__':
     props, img = build([a for a in sys.argv[1:] if a[0] != '-'] or ALL)
-    write_glb(os.path.join(ROOT, 'tmp', 'nature', 'rocks.glb'), props, img)
+    write_glb(os.path.join(TRY, 'rocks.glb'), props, img)

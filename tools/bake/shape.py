@@ -122,7 +122,7 @@ class B:
         for j in range(nv):
             for i in range(nu):
                 q = (P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]); t = [((i + a) / nu * uvs[0], (j + b) / nv * uvs[1]) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]; s.face(q, mat, t, 0.5, False, sid)
-                if two_sided: s.face(q, mat, t, 0.5, True, sid + 1)
+                if two_sided: s.face((q[0], q[3], q[2], q[1]), mat, (t[0], t[3], t[2], t[1]), 0.5, False, sid + 1)      # same diagonal as the front, so that the two sides never cut through each other
 
     def _sid(s): s._n = getattr(s, '_n', 0) + 2; return s._n
 

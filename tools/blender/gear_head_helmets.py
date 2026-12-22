@@ -99,7 +99,7 @@ def yaris(quick=False):
     tp = lambda xz: pk(T.top(xz)); P.poly('G', tp(round_poly([(36, 0), (36, 16), (110, 18), (214, 34), (222, 0)], 0))); P.poly('R', tp(round_poly([(36, 0), (36, 12), (110, 13.5), (214, 28), (222, 0)], 0)))
     P.poly('R', pk(np.vstack([T.side(round_poly([(24, 62), (60, 68), (110, 92), (196, 124)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.cut('G', 'R')
     P.mark('G', (0, 0), 15, 0, lambda p: pk(T.top(np.c_[172 - p[:, 1], p[:, 0]])), half=True)
-    h.mark('G', B.side([(-84, -66)]), 25, rough=1); P.text('G', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt'), val=60)
+    h.mark('G', B.side([(-66, -69)]), 22.5, rough=1); P.text('G', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt')); P.text('rough', 'KEÇİ', (0, -0.5), 20, tf=h.patch_tf('txt'), val=60)
     # clear-coated carbon twill wherever the shell keeps the main colour
     yy, xx = np.mgrid[0:1024, 0:1024] + 0.5; rr = np.hypot(xx - h.CX, yy - h.CY) / h.K; P.mm = 2.36 / h.K; P.twill((1 - P.mask().max(-1)) ** 2 * (rr < 91.5), 5)
     h.finish(not quick)

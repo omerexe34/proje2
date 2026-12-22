@@ -393,15 +393,6 @@ def untangle(X, ref, F, limit=48.0, rounds=6, it=10, keep=None):
     return X
 
 
-def tuck(under, over, deep=.013):
-    """Draws the hidden part of the inner garment in, so that it can never show through the outer one. Works on the draped high-poly."""
-    X, F, O = under.X3, under.F3, over.X3; N = vertex_normals(X, F); tree = nv.BVH(O, over.F3); _, tr, _ = tree.rays(X + N * .0005, N, .05); inside = tree.closest(X, .05)[4]; covered = ((tr >= 0) | (inside < .001)).astype(float)
-    k = over.cage.k; ring = [k['t', i % NT, 0] for i in range(NT + 1)]; e = over.edges(ring); P1 = O[[a for a, _ in e]]; P1 = np.concatenate([P1 * (1 - t) + np.roll(P1, -1, 0) * t for t in (0, .25, .5, .75)]); d = cKDTree(P1).query(X)[0]
-    A = lap_matrix(F, len(X)); s = covered * sstep(.018, .060, d)
-    for _ in range(12): s = np.minimum(A @ s, covered + .3 * s)
-    under.X3 = X - N * (deep * s)[:, None]; return under
-
-
 def simulate(kind, st, body, col, sim, via=None, fabric=None, frames=(60, 26, 0), sub=20, under=None, log=True):
     """Cage → draped garment, simulated on L2 (15 000 points) and, if frames[2] > 0, refined on L3. under: a garment worn below; where the two overlap they share their skin weights, so that neither pushes through the other in any pose.
     via: a more extreme pose on the way; the creases it makes partly stay in the cloth."""

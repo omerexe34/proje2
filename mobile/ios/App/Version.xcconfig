@@ -1,0 +1,4 @@
+// Written by mobile/build.mjs from mobile/app.json, changes made here are lost
+PRODUCT_BUNDLE_IDENTIFIER = com.dikinis.oyun
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1

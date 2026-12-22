@@ -13,7 +13,7 @@ from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from bake import ROOT, Look, bake, bake_many, eyes, lin, save_kit, show
-from shape import B, Mesh, arch_pts, ears
+from shape import B, Mesh, arch_pts, ears, pointed_arch
 from noise import cells, courses, rand, step
 from surf import C, mix, sat, sc, weather
 import houses as H, surf as S, lettering as LT, kit_balat as KB
@@ -144,8 +144,8 @@ def pavers(name, size=0.32, pal=('#b17a62', '#ba8670', '#a87059', '#c0917c', '#a
 
     def f(q):
         s = seed * 41 + 7; n = q.fbm(9, 4, 0.62, s + 1); big = q.fbm(0.42, 4, 0.6, s + 2); fi = q.fbm(55, 2, 0.5, s + 3); w = (q.fbm(1.7, 2, 0.5, s) - 0.5) * 0.022
-        if kind == 'hex': d, i, j, fx, fy = _hex(q.x + w, q.y + w, size); d = d - 0.005; r = rand(i, j, seed=s)
-        else: d, r, (fx, fy), row = courses(q.x + w, q.y + w, size, size if kind == 'square' else size / 2, 0.011, 0, 0.0 if kind == 'square' else 0.5, s); fx, fy = fx - 0.5, fy - 0.5
+        if kind == 'hex': d, i, j, fx, fy = _hex(q.u + w, q.v + w, size); d = d - 0.005; r = rand(i, j, seed=s)
+        else: d, r, (fx, fy), row = courses(q.u + w, q.v + w, size, size if kind == 'square' else size / 2, 0.011, 0, 0.0 if kind == 'square' else 0.5, s); fx, fy = fx - 0.5, fy - 0.5
         k = (r * 99991).astype(int); r2, r3, r4 = rand(k, seed=s + 1), rand(k, seed=s + 2), rand(k, seed=s + 3); m = step(d, -0.001, 0.004); c = P[(r * len(P) * 0.999).astype(int)]; c = sc(c, (0.84 + 0.24 * r2) * (0.76 + 0.48 * n)); c = np.where((r3 > 0.95)[:, None], mix(c, C('#c9b196'), 0.45), c); c = sc(c, 0.78 + 0.44 * step(big, 0.25, 0.75)); st = step(q.fbm(1.1, 5, 0.65, s + 5), 0.56, 0.68); c = sc(c, 1 - 0.38 * st); lm = step(q.fbm(1.9, 5, 0.66, s + 6), 0.60, 0.72) * lime; c = mix(c, C('#cfc4b4'), lm * 0.6)
         crack = step(np.abs(fx * (r2 - 0.3) + fy * (r3 - 0.5) - 0.1), 0.012, 0.004) * (r4 > 0.90); jc = sc(C(joint), 0.55 + 0.6 * n); green = step(q.fbm(2.3, 5, 0.65, s + 8) + q.ao * 0.15, 0.52, 0.64) * moss; jc = mix(jc, C('#4c5a2c'), green); c = mix(jc, c, m); c = sc(c, 1 - 0.6 * crack); c = sc(c, 1 - 0.45 * step(q.ao, 0.15, 0.9))
         h = m * (0.006 + laid * 0.014 * (fx * (r2 - 0.5) + fy * (r4 - 0.5)) + 0.0025 * r) + step(d, 0.0, 0.014) * 0.003 + n * 0.0015 - 0.004 * crack; return dict(c=c, h=h, paint=0.0, rough=rough)
@@ -175,6 +175,11 @@ def sheetmetal(name, color='#8d979c', seed=0, seam=0.0, rust=0.25, patina=0.5, u
     return S.Mat(name, f, avg=base * 0.85, rough=gloss, spec=0.55)
 
 
+def shine(name, color, e, glow=0.0, rough=0.3):
+    """Glowing glass: shows its own light only, lamps close to it do not wash it out. glow: radiance it sends to its neighbours."""
+    c = lin(color); m = S.Mat(name, lambda q: dict(c=np.repeat(c[None] * 0.05, q.n, 0), h=np.zeros(q.n, np.float32), paint=0.0, rough=rough, emit=np.repeat(c[None] * e, q.n, 0)), avg=c * 0.3, rough=rough, spec=0.6); m.glow = c * glow if glow else None; return m
+
+
 def leafmass(name, a, b, size=0.06, flowers=None, share=0.0, seed=0):
     """Dense foliage as the surface of a lumpy body: every cell is a leaf (or a blossom), dark gaps between them."""
     A, B2 = C(a), C(b); F = None if not flowers else np.array([lin(x) for x in flowers])
@@ -195,7 +200,7 @@ class RK(NightKit):
     """Materials shared by the roofs (plus those of the house below)."""
     eye = (2.5, -14, 3.0)
     def __init__(k, seed, wall='#efe9dd', trim='#f3ede0', **q):
-        NightKit.eye = RK.eye; super().__init__(seed, wall, trim, **{'lit': 0.5, **q}); n = f'r{seed}_'; k.n = n; k.pave = pavers(n + 'pave', seed=seed); k.cope = S.stone(n + 'cope', 'smooth', ('#b9ae9a', '#cdc2ac'), seed=seed + 1, moss=0.35, dirt=0.5); k.kerb = S.stone(n + 'kerb', 'smooth', ('#c4baa6', '#d8cdb8'), seed=seed + 2, moss=0.15, dirt=0.4); k.para = S.plaster(n + 'para', '#e9e2d4', 0.55, 'brick', seed + 5, tint=False); k.zinc2 = sheetmetal(n + 'zinc', seed=seed); k.wood = S.wood(n + 'wood', '#8a6440', 'v', 0, 0.5, seed); k.woodh = S.wood(n + 'woodh', '#8a6440', 'u', 0, 0.5, seed + 1); k.bulb = S.flat('bulb', '#ffdca4', emit=2.6, dirt=0); k.glow = S.flat('lampglow', '#ffc987', emit=1.35, dirt=0); k.glow.glow = lin('#ffd197') * 1.2; k.soil = S.flat('soil', '#3d2f24', 0.95); k.cable = S.flat('cable', '#1c1c1f', 0.6, dirt=0)
+        NightKit.eye = type(k).eye; super().__init__(seed, wall, trim, **{'lit': 0.5, **q}); n = f'r{seed}_'; k.n = n; k.pave = pavers(n + 'pave', seed=seed); k.cope = S.stone(n + 'cope', 'smooth', ('#b9ae9a', '#cdc2ac'), seed=seed + 1, moss=0.35, dirt=0.5); k.kerb = S.stone(n + 'kerb', 'smooth', ('#c4baa6', '#d8cdb8'), seed=seed + 2, moss=0.15, dirt=0.4); k.para = S.plaster(n + 'para', '#e9e2d4', 0.55, 'brick', seed + 5, tint=False); k.zinc2 = sheetmetal(n + 'zinc', seed=seed); k.wood = S.wood(n + 'wood', '#8a6440', 'v', 0, 0.5, seed); k.woodh = S.wood(n + 'woodh', '#8a6440', 'u', 0, 0.5, seed + 1); k.bulb = shine('bulb', '#ffd596', 2.4); k.glow = shine('lampglow', '#ffbe70', 1.35, 1.0); k.soil = S.flat('soil', '#3d2f24', 0.95); k.cable = S.flat('cable', '#1c1c1f', 0.6, dirt=0); k.dish_ = S.flat('dish', '#d8d5cc', 0.42, 0.08, spec=0.5, dirt=0.4)
         k.vine = S.leaf('vine', '#4f6d2e', '#8fa044', 5); k.olive = S.leaf('olive', '#6d7d5a', '#a3ad86', 6); k.lemon = S.leaf('lemon', '#3d6a2c', '#6f9a3c', 7); k.ivy = S.leaf('ivy', '#2f5230', '#5c7f3c', 8); k.boug = S.leaf('boug', '#4c6b35', '#7f9a48', 9, flowers=['#c94487', '#d9689f', '#b03a76'], share=0.62)
         for m, a in ((k.vine, ('#466129', '#849544', 0.085)), (k.olive, ('#66755a', '#9ba684', 0.050)), (k.lemon, ('#365f28', '#64903a', 0.065)), (k.ivy, ('#2c4c2d', '#567838', 0.065)), (k.boug, ('#456230', '#728f44', 0.055, ('#bf4a86', '#cf6d9f', '#a53f74'), 0.42)), (k.leafs[0], ('#456b2e', '#789a40', 0.06)), (k.leafs[1], ('#385f34', '#6d914c', 0.06))): m.mass = leafmass(m.name + '_m', a[0], a[1], a[2], *a[3:], seed=len(m.name))
 
@@ -568,7 +573,7 @@ def roof_terrace_7():
     with b.at(x=x0, y=BACK - 0.1, rot=-90): b.wall(0, BACK - 0.1 - y0, 0, h, 0, [], k.para)
     b.box(5.0, 5.05, y0 - 0.03, y0 + 0.02, 0, 2.05, k.trim, 'b'); b.box(5.93, 5.98, y0 - 0.03, y0 + 0.02, 0, 2.05, k.trim, 'b'); b.box(5.0, 5.98, y0 - 0.03, y0 + 0.02, 2.0, 2.06, k.trim, 'b')
     rise = 0.52; tl = clay('r71_roof', lambda q: (q.x, q.y * 1.03), seed=71); b.quad((x0 - 0.18, y0 - 0.32, h - 0.02), (x1 + 0.18, y0 - 0.32, h - 0.02), (x1 + 0.18, BACK, h + rise), (x0 - 0.18, BACK, h + rise), tl); H.eave_tiles(b, x0 - 0.18, x1 + 0.18, y0 - 0.34, h - 0.03, k, slope=14); b.box(x0 - 0.18, x1 + 0.18, y0 - 0.30, y0, h - 0.12, h - 0.03, k.woodh, 'b'); b.face([(x0 - 0.18, BACK, h + rise), (x0 - 0.18, BACK, h - 0.12), (x0 - 0.18, y0 - 0.32, h - 0.12), (x0 - 0.18, y0 - 0.32, h - 0.02)], k.trim)
-    H.dish(b, 6.35, 3.9, h + 0.28, k, 0.40); b.tube([(5.1, 4.6, h + 0.3), (5.1, 4.6, h + 1.75)], 0.018, k.zinc, 5)
+    sat_dish(b, 6.35, 3.9, h + 0.28, k, 0.42, -28); b.tube([(5.1, 4.6, h + 0.3), (5.1, 4.6, h + 1.75)], 0.018, k.zinc, 5)
     for i, z in enumerate((1.05, 1.25, 1.45, 1.65)): b.tube([(5.1 - 0.42 + i * 0.06, 4.6, h + z), (5.1 + 0.42 - i * 0.06, 4.6, h + z)], 0.009, k.zinc, 3)
     tree_pot(b, 4.42, 1.62, 0, k, 0.95, 'lemon'); tree_pot(b, 6.42, 1.75, 0, k, 1.0, 'olive'); tin(b, 6.05, 1.38, 0, k); tin(b, 6.30, 1.30, 0, k, 0.9, 2); tin(b, 4.72, 2.35, 0, k, 1.0, 0); jar(b, 0.52, 1.55, 0, k.terra, 0.95, 1); H.foliage(b, 0.52, 1.55, 0.72, 0.26, k, 30, 1); tin(b, 0.45, 2.0, 0, k, 0.9, 3)
     bulbs(b, (4.15, 1.98, 2.36), (4.95, 2.72, 2.20), 3, k, 0.10); return done(b, [[0, 0], [w, 0]], 'tile')
@@ -576,16 +581,21 @@ def roof_terrace_7():
 
 def cat(b, x, y, z, m, rot=0, s=1.0, pose='sit', ear=None):
     """A street cat, looking along +x. pose: sit or lie."""
+    eye = S.flat('cat_eye', '#1d1712', 0.4, dirt=0); L = 0.034
     with b.at(x=x, y=y, z=z, rot=rot, scale=s):
         if pose == 'sit':
-            b.blob(-0.03, 0, 0.115, 0.125, 0.095, 0.120, m, 3, 0.05, 8, 5); b.blob(0.035, 0, 0.215, 0.070, 0.066, 0.125, m, 4, 0.05, 7, 5); hx, hz = 0.075, 0.365
-            for sy in (-1, 1): b.tube([(0.075, 0.032 * sy, 0.18), (0.092, 0.034 * sy, 0.06), (0.105, 0.034 * sy, 0.0)], [0.026, 0.020, 0.022], m, 5)
-            b.tube([(-0.12, 0.03, 0.05), (-0.17, 0.10, 0.02), (-0.10, 0.17, 0.018), (0.02, 0.17, 0.02)], [0.024, 0.022, 0.020, 0.012], m, 5, caps=True)
+            b.tube([(-0.115, 0, 0.030), (-0.095, 0, 0.085), (-0.050, 0, 0.165), (0.000, 0, 0.235), (0.038, 0, 0.290), (0.066, 0, 0.330)], [0.050, 0.098, 0.102, 0.084, 0.066, 0.052], m, 9, caps=True); hx, hz = 0.092, 0.368
+            for q in (-1, 1): b.blob(-0.030, 0.062 * q, 0.062, 0.092, 0.046, 0.068, m, 3, 0.03, 7, 4); b.tube([(0.030, 0.034 * q, 0.200), (0.066, 0.036 * q, 0.100), (0.072, 0.036 * q, 0.015)], [0.040, 0.026, 0.021], m, 6); b.blob(0.088, 0.036 * q, 0.014, 0.034, 0.021, 0.016, m, 4, 0, 6, 3)
+            b.tube([(-0.130, 0.02, 0.028), (-0.170, 0.075, 0.024), (-0.130, 0.140, 0.022), (-0.030, 0.155, 0.020), (0.050, 0.130, 0.020)], [0.024, 0.023, 0.021, 0.019, 0.011], m, 6, caps=True)
         else:
-            b.blob(-0.02, 0, 0.075, 0.20, 0.10, 0.080, m, 3, 0.05, 9, 5); hx, hz = 0.20, 0.135; b.tube([(-0.20, 0, 0.05), (-0.27, -0.06, 0.03), (-0.20, -0.14, 0.02), (-0.06, -0.16, 0.02)], [0.024, 0.022, 0.018, 0.012], m, 5, caps=True)
-            for sy in (-1, 1): b.tube([(0.10, 0.045 * sy, 0.03), (0.24, 0.045 * sy, 0.02)], 0.020, m, 5, caps=True)
-        b.blob(hx, 0, hz, 0.072, 0.062, 0.058, m, 5, 0.03, 8, 6); b.blob(hx + 0.052, 0, hz - 0.018, 0.028, 0.030, 0.022, m, 6, 0.02, 6, 4)
-        for sy in (-1, 1): e = np.array([(hx + 0.012, 0.018 * sy, hz + 0.042), (hx - 0.008, 0.058 * sy, hz + 0.028), (hx - 0.004, 0.046 * sy, hz + 0.105)]); c = e.mean(0) - np.array([0.03, 0, 0.0]); [b.face(t, ear or m, flip=np.dot(np.cross(t[1] - t[0], t[2] - t[0]), t.mean(0) - c) < 0) for t in (e, np.array([e[0], e[2], c]), np.array([e[1], e[2], c]))]
+            b.tube([(-0.205, 0, 0.045), (-0.185, 0, 0.070), (-0.110, 0, 0.088), (0.000, 0, 0.088), (0.090, 0, 0.092), (0.150, 0, 0.115), (0.190, 0, 0.140)], [0.040, 0.076, 0.094, 0.090, 0.080, 0.062, 0.048], m, 9, caps=True); hx, hz = 0.212, 0.172
+            for q in (-1, 1): b.blob(-0.115, 0.066 * q, 0.056, 0.082, 0.040, 0.056, m, 3, 0.03, 7, 4); b.tube([(0.080, 0.050 * q, 0.030), (0.200, 0.046 * q, 0.022), (0.245, 0.042 * q, 0.018)], [0.026, 0.022, 0.017], m, 5, caps=True)
+            b.tube([(-0.215, 0.0, 0.040), (-0.265, -0.060, 0.026), (-0.205, -0.135, 0.022), (-0.080, -0.150, 0.020), (0.000, -0.130, 0.020)], [0.024, 0.023, 0.021, 0.018, 0.010], m, 6, caps=True)
+        b.blob(hx, 0, hz, 0.058, 0.060, 0.053, m, 5, 0.0, 9, 6); b.blob(hx + 0.044, 0, hz - 0.018, 0.026, 0.030, 0.021, m, 6, 0.0, 7, 4)
+        for q in (-1, 1):
+            E = np.array([(hx + 0.006, 0.014 * q, hz + 0.044), (hx - 0.004, 0.058 * q, hz + 0.022), (hx - 0.012, 0.050 * q, hz + 0.098)]); c = E.mean(0) + np.array([-0.030, 0, -0.006])
+            for t in (E, np.array([E[0], E[2], c]), np.array([E[1], E[2], c])): b.face(t, ear or m, flip=np.dot(np.cross(t[1] - t[0], t[2] - t[0]), t.mean(0) - (E.mean(0) + c) / 2) < 0)
+            b.face([(hx + 0.0555, 0.030 * q, hz + 0.014), (hx + 0.0560, 0.014 * q, hz + 0.008), (hx + 0.0545, 0.024 * q, hz + 0.020)], eye, flip=q > 0)
 
 
 def big_chimney(b, x, y, z, w, d, h, k, pots=3, m=None, cap='pots'):
@@ -775,6 +785,17 @@ class _with:
     def __init__(s, k, glass): s.__dict__.update(k.__dict__); s.glass = glass
 
 
+def sat_dish(b, x, y, z, k, r=0.42, az=-35, tilt=24, m=None):
+    """Satellite dish with a real bowl, a rim, the arm with the receiver and a bent wall tube. (x, y, z): foot; az: 0 = towards the camera."""
+    m = m or k.dish_; d = 0.17 * r / 0.42; Z = z + r * 1.05
+    b.tube([(x, y + 0.10, z), (x, y + 0.10, Z - 0.02)], 0.022, k.zinc, 5); b.lathe([(0.07, 0), (0.07, 0.015), (0.03, 0.03)], k.zinc, 6, x, y + 0.10, z)
+    with b.at(x=x, y=y + 0.10, z=Z, rot=az):
+        with b.at(y=-0.05, rx=-tilt):
+            with b.at(rx=90): b.lathe([(r, d), (r * 0.80, d * 0.60), (r * 0.52, d * 0.24), (r * 0.24, d * 0.05), (0, 0)], m, 16); b.lathe([(0, -0.014), (r * 0.24, d * 0.05 - 0.014), (r * 0.52, d * 0.24 - 0.014), (r * 0.80, d * 0.60 - 0.014), (r * 1.012, d - 0.012), (r * 1.012, d + 0.004), (r, d)], m, 16)
+            f = r * 0.98; b.tube([(0, -0.01, -r * 0.93), (0, -f * 0.62, -r * 0.62), (0, -f, -r * 0.10)], 0.012, k.zinc, 4); b.box(-0.035, 0.035, -f - 0.05, -f + 0.05, -r * 0.10 - 0.03, -r * 0.10 + 0.05, k.white); b.lathe([(0.032, 0), (0.036, 0.05), (0, 0.055)], k.white, 7, 0, -f + 0.03, -r * 0.08)
+        b.box(-0.05, 0.05, -0.05, 0.03, -0.09, 0.07, k.zinc)
+
+
 def antenna(b, x, y, z, k, h=1.8, n=5, w=0.46, rot=20):
     """TV aerial: mast with a comb of rods."""
     b.tube([(x, y, z), (x, y, z + h)], 0.018, k.zinc, 4)
@@ -831,7 +852,7 @@ def roof_gable_8():
     b.quad((0, BACK, -0.12), (x0, BACK, -0.12), (x0, F, -0.12), (0, F, -0.12), k.soffit); b.tube([(-0.03, F - 0.08, -0.10), (-0.03, BACK, -0.10)], 0.065, k.zinc, 6); b.tube([(-0.03, F + 0.10, -0.12), (0.14, F + 0.10, -0.42), (x0 - 0.06, F + 0.10, -0.62), (x0 - 0.06, F + 0.10, DOWN)], 0.045, k.zinc, 6)
     # behind the riding line
     dg = night_glass('r83_attic', 1.0, 8, k.eye, sill=0.9, h=1.0, w=0.9); dormer(b, 1.95, 1.75, zl, 1.30, 1.00, k, rt, dg, rn=0.33); dormer(b, 6.15, 2.30, zl, 1.30, 1.00, k, rt, dg, rn=0.127)
-    big_chimney(b, 4.55, 3.55, zl(4.55) - 0.25, 0.95, 0.60, 1.55, k, 3, m=br); big_chimney(b, 0.75, 4.35, zl(0.4), 0.62, 0.55, 1.35, k, 2, cap='hood'); antenna(b, 5.55, 4.1, zl(5.55) - 0.1, k, 2.3); H.dish(b, 3.55, 4.25, 1.45, k, 0.42)
+    big_chimney(b, 4.55, 3.55, zl(4.55) - 0.25, 0.95, 0.60, 1.55, k, 3, m=br); big_chimney(b, 0.75, 4.35, zl(0.4), 0.62, 0.55, 1.35, k, 2, cap='hood'); antenna(b, 5.55, 4.1, zl(5.55) - 0.1, k, 2.3); sat_dish(b, 3.55, 4.25, 1.45, k, 0.44, -40)
     cat(b, 3.92, 1.75, 1.69, S.flat('cat_grey', '#5d5f66', 0.9, vary=0.2, dirt=0), 195, 1.1); return done(b, [[0, 0], [4, 1.70], [8, 0]], 'tile')
 
 
@@ -905,8 +926,769 @@ def _painting(seed=1, w=120, h=96):
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(0.7)), np.float32) / 255; a = np.clip(a * (0.9 + 0.2 * r.random((h, w, 1))), 0, 1); return np.dstack([lin(a), np.ones((h, w))]).astype(np.float32)
 
 
-ROOFS = {'roof_terrace_7': (roof_terrace_7, 1024, 2048), 'roof_terrace_11': (roof_terrace_11, 1024, 2048), 'roof_gable_8': (roof_gable_8, 1024, 2048), 'roof_step_9': (roof_step_9, 1024, 2048)}
-HOUSES, SHARED, FAR = {}, {}, {}
+def almas(name, seed=0, stones=('#b8ab93', '#cbbda3', '#a89a83', '#d2c6ae'), a='#a4614a', b='#83463a', mortar='#b7a993', tint=0.0, dirt=0.55, period=0.47):
+    """Old Ottoman masonry: a row of cut stone with upright bricks in between, then three rows of flat bricks, and so on."""
+    pal = np.array([lin(x) for x in stones]); hs, hb = 0.27, (period - 0.27) / 3
+
+    def f(q):
+        s = seed * 19 + 3; n = q.fbm(6, 4, 0.62, s); fine = q.fbm(36, 3, 0.6, s + 1); v = q.v + (q.fbm(1.7, 3, 0.6, s + 2) - 0.5) * 0.030; u = q.u + (q.fbm(1.9, 3, 0.6, s + 5) - 0.5) * 0.030; k = np.floor(v / period); t = v - k * period; st = t < hs
+        L = 0.44; g = u / L + rand(k, seed=s); j = np.floor(g); fr = (g - j) * L; up = fr < 0.060; r = rand(j, k, seed=s + 3); d1 = np.minimum(np.where(up, np.minimum(fr, 0.060 - fr), np.minimum(fr - 0.060, L - fr)), np.minimum(t, hs - t))
+        tb = np.maximum(t - hs, 0); row = np.floor(tb / hb); g2 = u / 0.25 + row * 0.5 + rand(k, seed=s + 7); j2 = np.floor(g2); fr2 = (g2 - j2) * 0.25; r2 = rand(j2, row + 5 * k, seed=s + 9); d2 = np.minimum(np.minimum(fr2, 0.25 - fr2), np.minimum(tb - row * hb, (row + 1) * hb - tb))
+        d = np.where(st, d1, d2); m = step(d, 0.001, 0.007); bc = mix(C(a), C(b), np.where(st, r, r2) * 0.9 + (n - 0.5)); sc_ = pal[(r * len(pal) * 0.999).astype(int)]; c = np.where((st & ~up)[:, None], sc_, bc); c = sc(c, 0.74 + 0.52 * n); c = mix(sc(C(mortar), 0.62 + 0.5 * n), c, m); h = m * np.where(st & ~up, 0.012 + 0.006 * r, 0.008) + n * 0.006 + fine * 0.001
+        c, dd = weather(q, c, dirt, 0.5, s, '#6b5d4c', '#857868', '#6f6456'); c = mix(c, sat(c, 0.85, 1.3), q.edge * 0.4); return dict(c=c, h=h, paint=tint, rough=0.9)
+    return S.Mat(name, f, avg=(pal.mean(0) + C(a)) * 0.45, rough=0.9, spec=0.25)
+
+
+def pointed_wall(b, x0, x1, z0, z1, y, xa, xb, za, zs, rise, mat, reveal, depth=0.24, n=12, band=None, bw=0.20):
+    """Wall field with one tall pointed opening from za up to the springing line zs and `rise` above it. band: material of the arch stones."""
+    P = pointed_arch(xa, xb, zs, rise, n); m = len(P) // 2; xm = (xa + xb) / 2; q = lambda a, c, e, f: b.quad((a, y, e), (c, y, e), (c, y, f), (a, y, f), mat)
+    if x0 < xa: q(x0, xa, z0, zs)
+    if xb < x1: q(xb, x1, z0, zs)
+    if za > z0: q(xa, xb, z0, za); b.quad((xa, y, za), (xb, y, za), (xb, y + depth, za), (xa, y + depth, za), reveal)
+    b.face([(x0, y, zs)] + [(p[0], y, p[1]) for p in P[:m + 1]] + [(xm, y, z1), (x0, y, z1)], mat); b.face([(xm, y, z1)] + [(p[0], y, p[1]) for p in P[m:]] + [(x1, y, zs), (x1, y, z1)], mat)
+    b.quad((xa, y, za), (xa, y + depth, za), (xa, y + depth, zs), (xa, y, zs), reveal); b.quad((xb, y + depth, za), (xb, y, za), (xb, y, zs), (xb, y + depth, zs), reveal); sid = b._sid()
+    for (a, c), (e, f) in zip(P, P[1:]): b.quad((a, y + depth, c), (e, y + depth, f), (e, y, f), (a, y, c), reveal, smooth=sid)
+    if band:
+        Q_ = pointed_arch(xa - bw, xb + bw, zs, rise + bw * 1.15, n); o = 0.03; r = b.r
+        for i, ((a, c), (e, f), (a1, c1), (e1, f1)) in enumerate(zip(P, P[1:], Q_, Q_[1:])): b.face([(a, y - o, c), (e, y - o, f), (e1, y - o, f1), (a1, y - o, c1)], band[i % 2], rnd=r.random()); b.quad((a1, y - o, c1), (e1, y - o, f1), (e1, y, f1), (a1, y, c1), band[i % 2])
+    return P
+
+
+def revzen(name, seed=0, w=72, h=108):
+    """Window of round glass discs in white plaster, lit from inside: a symmetrical pattern of amber, ruby, green and blue."""
+    k = 4; W0, H0 = w * k, h * k; yy, xx = np.mgrid[0:H0, 0:W0].astype(np.float32); im = np.zeros((H0, W0, 3), np.float32); im[:] = lin('#b9ac94') * 0.05; g = 12 * k; P = [lin(x) for x in ('#ffb657', '#ffc676', '#e2562c', '#3f9f86', '#3f74b4', '#ffd79a')]; mid = W0 / 2
+
+    def disc(cx, cy, r, c, e=0.80):
+        nonlocal im
+        d = np.hypot(xx - cx, yy - cy) / r; t = np.clip((1 - d) * r / k / 0.8, 0, 1)[..., None]; im = im * (1 - t) + c * e * (0.50 + 0.62 * np.exp(-(d * 1.5) ** 2)[..., None] - 0.18 * (np.abs(d - 0.62) < 0.10)[..., None]) * t
+    for j in range(-1, int(H0 / (g * 0.87)) + 2):
+        for i in range(-5, 6): cx = mid + (i + 0.5 * (j % 2)) * g; n = abs(i + 0.5 * (j % 2)); q = (int(n * 2) + 2 * (j % 6) + seed) % 9; disc(cx, j * g * 0.87 + g * 0.55, g * 0.40, P[2 if q == 4 else 3 if q == 7 else 4 if q == 1 else (int(n * 2) + j) % 2])
+    for cy in (H0 * 0.34, H0 * 0.74):                                          # rosettes
+        d = np.hypot(xx - mid, yy - cy); t = np.clip((g * 1.45 - d) / k, 0, 1)[..., None]; im = im * (1 - t) + lin('#b9ac94') * 0.05 * t; disc(mid, cy, g * 0.46, P[5], 0.95)
+        for i in range(8): a = math.pi * i / 4; disc(mid + g * 0.98 * math.cos(a), cy + g * 0.98 * math.sin(a), g * 0.33, P[(2, 0, 4, 0)[(i + seed) % 4]])
+    a = im.reshape(h, k, w, k, 3).mean((1, 3)); return S.printed(name, np.dstack([a, np.ones((h, w))]).astype(np.float32), 0.0, 0.4, emit=1.0)
+
+
+def cini(name, seed=0, w=160, h=80):
+    """Lunette of painted tiles: cobalt, turquoise and tomato red flowers on white."""
+    from PIL import Image, ImageDraw
+    k = 3; im = Image.new('RGB', (w * k, h * k), (228, 232, 226)); d = ImageDraw.Draw(im); co, tu, re_ = (32, 66, 134), (54, 146, 150), (186, 66, 44); X = lambda x, y: ((0.5 + x) * w * k, (1 - y) * h * k)
+
+    def leaf(x, y, a, L, f, wd=0.30): c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a)); q = [(x + (L * t * c - o * L * wd * math.sin(math.pi * t) * s_) / 2, y + L * t * s_ + o * L * wd * math.sin(math.pi * t) * c) for o in (1, -1) for t in ((0, .25, .5, .75, 1) if o > 0 else (1, .75, .5, .25, 0))]; d.polygon([X(*p) for p in q], fill=f)
+    def flower(x, y, r, f, m, n=8): [leaf(x, y, 360 * i / n + 11, r, f, 0.34) for i in range(n)]; a, b_ = X(x, y); q = r * 0.34 * h * k; d.ellipse((a - q, b_ - q, a + q, b_ + q), fill=m)
+    for sg in (-1, 1):
+        pts = [(sg * (0.05 + 0.40 * t), 0.16 + 0.30 * math.sin(3.6 * t) + 0.10 * t) for t in np.linspace(0, 1, 40)]; d.line([X(*q) for q in pts], fill=co, width=2 * k)
+        for i in range(4, 40, 4): x, y = pts[i]; leaf(x, y, 90 + sg * 30 - 5 * i, 0.24, tu if i % 8 else co); leaf(x, y, -70 - sg * 20 + 3 * i, 0.20, co if i % 8 else tu)
+        flower(sg * 0.21, 0.52, 0.20, co, re_); flower(sg * 0.36, 0.30, 0.16, tu, re_); flower(sg * 0.10, 0.22, 0.13, re_, (240, 240, 232)); flower(sg * 0.10, 0.86, 0.09, tu, re_, 6)
+    flower(0, 0.55, 0.30, co, (236, 238, 230), 12); flower(0, 0.55, 0.17, re_, tu, 6)
+    for i in range(1, 5): x = w * k * i / 5; d.line((x, 0, x, h * k), fill=(150, 160, 158), width=1)
+    d.line((0, h * k / 2, w * k, h * k / 2), fill=(150, 160, 158), width=1); d.rectangle((0, h * k - 5 * k, w * k, h * k), fill=co); a = np.asarray(im.resize((w, h), Image.LANCZOS), np.float32) / 255; m = S.printed(name, np.dstack([lin(a), np.ones((h, w))]).astype(np.float32), 0.25, 0.28); m.detail = 1.5; return m
+
+
+def dome(b, x, y, z, r, k, n=20, rise=0.72, eyes_=((1, 74), (6, 50), (10, 24)), drum=0.34, sides=8, lantern_=False, power=0.16, seed=0, s=1.0):
+    """Lead dome of a bath house with thick round glasses that glow from inside. eyes_: (number, elevation in degrees) per ring."""
+    H_ = r * rise; ld = sheetmetal(f'{k.n}lead{seed}', '#7f8890', seed, uv=lambda q: (np.arctan2(q.y - y, q.x - x) * r, q.z), seam=2 * math.pi * r / max(8, round(2 * math.pi * r / 0.52)), rust=0.0, patina=0.8, gloss=0.50); R0 = r * 1.07
+    b.lathe([(R0, 0), (R0, drum), (R0 + 0.07, drum + 0.03), (R0 + 0.07, drum + 0.09), (r, drum + 0.15)], k.drum, sides, x, y, z, 360 / sides / 2, 360 + 360 / sides / 2)
+    pr = [(r * math.cos(t), z * 0 + drum + 0.12 + H_ * math.sin(t)) for t in np.radians(np.linspace(0, 90, 8 if r > 1.2 else 6))]
+    if lantern_: pr = [p for p in pr if p[0] > 0.44] + [(0.44, drum + 0.12 + H_ * math.sin(math.acos(0.44 / r)))]
+    b.lathe(pr, ld, n, x, y, z); gl = [shine(f'eye{i}', c, e, 0.9) for i, (c, e) in enumerate((('#ffb354', 1.05), ('#ffc678', 1.10), ('#b9d07a', 0.80)))]
+    gc = shine('eyecore', '#ffd899', 1.9, 1.2)
+    j = 0
+    for cnt, el in eyes_:
+        for i in range(cnt):
+            a = 360 * (i + (0.5 if el < 40 else 0)) / cnt - 90; e = math.radians(el); ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a)); p = (x + r * math.cos(e) * ca, y + r * math.cos(e) * sa, z + drum + 0.12 + H_ * math.sin(e)); nn = np.array([math.cos(e) * ca / r, math.cos(e) * sa / r, math.sin(e) / H_]); nn /= np.linalg.norm(nn); j += 1
+            if sa > 0.55 and el < 60: continue                                  # behind the dome, never seen
+            tilt = math.degrees(math.acos(nn[2]))
+            with b.at(x=p[0], y=p[1], z=p[2], rot=a, ry=tilt, scale=s): b.lathe([(0.105, -0.02), (0.125, 0.030), (0.092, 0.042)], ld, 8); g_ = gl[(j * 7 + seed) % 3 if (j * 5 + seed) % 4 == 0 else 0]; b.lathe([(0.092, 0.034), (0.074, 0.076), (0.042, 0.098)], g_, 8); b.lathe([(0.042, 0.098), (0, 0.106)], gc, 8)
+            q = np.array(p) + nn * 0.17 * s; b.light(*q, '#ffc67c', power * s, 0.05)
+            if el > 30 or sa < 0: glows(b, *(np.array(p) + nn * 0.09 * s), round(0.17 * s, 2), '#ffcb80')
+    top = z + drum + 0.12 + H_
+    if lantern_:                                                               # little glazed turret on top
+        zt = z + drum + 0.10 + H_ * math.sin(math.acos(0.44 / r)); b.lathe([(0.46, -0.02), (0.46, 0.12), (0.40, 0.14)], k.drum, 8, x, y, zt, 22.5, 382.5); b.lathe([(0.36, 0.13), (0.36, 0.56)], k.glow, 8, x, y, zt, 22.5, 382.5)
+        for i in range(8): a = math.radians(22.5 + 45 * i); b.tube([(x + 0.385 * math.cos(a), y + 0.385 * math.sin(a), zt + 0.12), (x + 0.385 * math.cos(a), y + 0.385 * math.sin(a), zt + 0.57)], 0.035, k.drum, 4)
+        b.lathe([(0.47, 0.55), (0.48, 0.60), (0.40, 0.68), (0.27, 0.84), (0.10, 0.94), (0.05, 0.96), (0.045, 1.02), (0.075, 1.07), (0.045, 1.13), (0, 1.20)], ld, 12, x, y, zt); b.light(x, y - 0.60, zt + 0.36, '#ffc67c', 1.1, 0.25); glows(b, x, y - 0.30, zt + 0.36, 0.55, '#ffcb80')
+    return top
+
+
+def ivy_wall(b, path, y, k, m=None, n=18, width=0.42, loose=4):
+    """Ivy that climbs a wall along the points path (x, z): overlapping flat masses, loose leaves and two stems."""
+    m = m or k.ivy; r = b.r; T = np.linspace(0, 1, len(path)); at = lambda t: (float(np.interp(t, T, [p[0] for p in path])), float(np.interp(t, T, [p[1] for p in path])))
+    for o in (-0.04, 0.05): b.tube([(at(t)[0] + o + 0.05 * math.sin(t * 17 + o * 40), y - 0.02, at(t)[1]) for t in np.linspace(0, 1, 12)], 0.018, k.woodh, 4)
+    with b.moving(wind=0.10):
+        for i in range(n):
+            t = (i + 0.5) / n; x, z = at(t); q = 0.20 + 0.20 * r.random() ** 1.5 + 0.06 * math.sin(t * 9); x += width * 0.8 * (r.random() - 0.5); b.blob(x, y - 0.015, z, q, 0.075, q * 1.25, m.mass, int(r.integers(9999)), 0.8, 8, 5)
+            for j in range(loose): a = r.uniform(0, 6.28); d = q * r.uniform(0.75, 1.30); _loose(b, np.array([x + d * math.cos(a), y - 0.04 - 0.05 * r.random(), min(z + d * 1.25 * math.sin(a), path[0][1] + 0.1)]), 0.055 + 0.03 * r.random(), m, r, (0, -1, 0.35), 0.4, 0.75)
+
+
+def roof_dome_bath():
+    """Old bath house: brick and stone in stripes, pointed blind arches; on the flat roof lead domes whose glass eyes glow, towels drying."""
+    b = B('roof_dome_bath', 66); k = RK(66, '#e9dfcb', '#d9cdb6', under='rubble', wood='#4f3a2a'); w, F = 10.0, FRONT; k.trim = S.stone('r66_trim', 'smooth', ('#c9bda6', '#dacfb9'), seed=66, dirt=0.5, chip=0.8); k.drum = S.stone('r66_drum', 'ashlar', ('#b3a790', '#c6baa3', '#a59983'), '#8f8470', 0.42, 0.24, 0.010, 0.55, 0.25, 66); al = almas('r66_alm', 66); far = almas('r66_alm2', 66, period=0.62); fl = pavers('r66_floor', 0.62, ('#a39b8c', '#b0a898', '#968f81', '#aba293', '#9d9586'), '#6f675b', 66, 'square', 0.55, 1.0, 0.55, 0.85); vou = (S.stone('r66_v1', 'smooth', ('#cfc3ab', '#ded3bd'), seed=5, dirt=0.4), S.brick('r66_v2', '#a4614a', '#8a4d3c', seed=6, w=0.24, h=0.066))
+    b.quad((0, -1.30, 0), (w, -1.30, 0), (w, BACK - 0.2, 0), (0, BACK - 0.2, 0), fl, 0.5); edge_strip(b, 0, w, -1.30, 1.10, 0, k.zinc2); slabs(b, -0.10, w + 0.10, F - 0.30, -1.30, -0.045, 0.055, k.kerb, 1.05, 0.02)
+    for j, (z, o) in enumerate(((-0.145, 0.20), (-0.285, 0.10))):              # saw-tooth cornice of bricks set at an angle
+        n = 52; d = w / n; b.box(-0.02, w + 0.02, F - o - 0.02, F, z + 0.075, z + 0.105 if j else z + 0.12, k.trim, 'b')
+        for i in range(n): x = i * d + (d / 2 if j else 0); b.quad((x, F - o + 0.085, z), (x + d / 2, F - o, z), (x + d / 2, F - o, z + 0.08), (x, F - o + 0.085, z + 0.08), vou[1], 0.5); b.quad((x + d / 2, F - o, z), (x + d, F - o + 0.085, z), (x + d, F - o + 0.085, z + 0.08), (x + d / 2, F - o, z + 0.08), vou[1], 0.5)
+        b.quad((0, F - o + 0.086, z), (w, F - o + 0.086, z), (w, F - o + 0.086, z + 0.08), (0, F - o + 0.086, z + 0.08), k.trim)
+    b.box(-0.01, w + 0.01, F - 0.05, F, -0.345, -0.285, k.trim, 'bt'); X = [(0, 3.40), (3.40, 6.60), (6.60, w)]; Dn = 0.26
+    for i, (a, c) in enumerate(X):                                             # three tall blind arches with windows
+        m = (a + c) / 2; ha = 1.22; pointed_wall(b, a, c, -6.35, -0.34, F + 0.0012 * i, m - ha, m + ha, -6.05, -2.55, 1.62, al, k.trim, Dn, 12, vou, 0.21); y = F + Dn; hs = []
+        z0, zt, hw = -2.98, -1.95, 0.52; P = pointed_arch(m - hw, m + hw, zt, 0.62, 8); b.face([(m - hw, y - 0.03, z0), (m + hw, y - 0.03, z0)] + [(p[0], y - 0.03, p[1]) for p in P[::-1]], revzen(f'r66_rev{i}', i + 1), [(0, 0), (1, 0)] + [((p[0] - m + hw) / (2 * hw), (p[1] - z0) / 1.65) for p in P[::-1]]); Q_ = pointed_arch(m - hw - 0.13, m + hw + 0.13, zt, 0.80, 8); o = y - 0.07
+        for (p, q, p1, q1) in zip(P, P[1:], Q_, Q_[1:]): b.quad((p[0], o, p[1]), (q[0], o, q[1]), (q1[0], o, q1[1]), (p1[0], o, p1[1]), k.trim); b.quad((p1[0], o, p1[1]), (q1[0], o, q1[1]), (q1[0], y, q1[1]), (p1[0], y, p1[1]), k.trim); b.quad((q[0], o, q[1]), (p[0], o, p[1]), (p[0], y, p[1]), (q[0], y, q[1]), k.trim)
+        for x in (m - hw - 0.13, m + hw): b.box(x, x + 0.13, o, y, z0, zt, k.trim, 'btu')
+        b.bevbox(m - hw - 0.20, m + hw + 0.20, y - 0.13, y, z0 - 0.10, z0, k.trim, 0.012, 'b'); hs.append(H.sash_window(b, m - 0.56, -5.72, 1.12, 1.62, y, k, hood='none', grille=True, frame=0.15, depth=0.16)); T_ = pointed_arch(m - 0.62, m + 0.62, -3.98, 0.50, 8); b.face([(p[0], y - 0.012, p[1]) for p in T_[::-1]], cini('r66_cini'), [((p[0] - m + 0.62) / 1.24, (p[1] + 3.98) / 0.52) for p in T_[::-1]]); b.box(m - 0.75, m + 0.75, y - 0.05, y, -4.06, -3.97, k.trim, 'b')
+        b.wall(m - ha, m + ha, -6.05, -0.90, y, hs, al, 0.16, k.trim)
+    for x in (0.0, w - 0.34):
+        for j in range(14): zz = -0.40 - 0.42 * j; q = 0.50 if j % 2 else 0.34; a = x if x < 1 else w - q; b.box(a, a + q, F - 0.025, F, zz - 0.40, zz, k.trim, 'btu' if j % 3 else 'b')
+    b.cornice(0, w, F, -6.42, [(0, 0), (0.06, 0.03), (0.06, 0.12), (0.10, 0.16), (0.10, 0.22), (0, 0.24)], k.trim); hs = []
+    for i, x in enumerate((1.7, 5.0, 8.3)): hs.append(H.sash_window(b, x - 0.40, -8.55, 0.80, 1.15, F, k, hood='none', grille=True, frame=0.12))
+    b.wall(0, w, -9.75, -6.35, F + 0.002, hs, far, 0.18, k.trim); b.cornice(0, w, F, -9.86, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0, 0.16)], k.trim)
+    for i, (a, c) in enumerate(X):
+        m = (a + c) / 2; ha = 1.12; P = pointed_wall(b, a, c, DOWN, -9.75, F + 0.004 + 0.0012 * i, m - ha, m + ha, DOWN + 0.02, -11.55, 1.10, far, k.trim, 0.40, 10, vou, 0.19); y = F + 0.34; gl = night_glass('r66_shop', 1.0, 12, k.eye, w=2.2, h=2.6, sill=0.05, shop=True, power=1.7)
+        if i == 1: H.door(b, m - 0.62, DOWN + 0.16, 1.24, 2.05, y - 0.05, k, lamp=False, steps=1); b.quad((m - ha, y + 0.04, DOWN), (m + ha, y + 0.04, DOWN), (m + ha, y + 0.04, -10.2), (m - ha, y + 0.04, -10.2), far)
+        else: b.face([(m - ha, y, DOWN), (m + ha, y, DOWN)] + [(p[0], y, p[1]) for p in P[::-1]], gl, [(0, 0), (1, 0)] + [((p[0] - m + ha) / (2 * ha), (p[1] - DOWN) / 2.6) for p in P[::-1]], 0.21 + 0.33 * i); b.box(m - ha, m + ha, y - 0.07, y, DOWN, DOWN + 0.6, k.door, 'b'); b.box(m - ha, m + ha, y - 0.06, y, -11.60, -11.52, k.door, 'b'); [b.box(m + q - 0.03, m + q + 0.03, y - 0.06, y, DOWN + 0.6, -11.55, k.door, 'btu') for q in (-0.38, 0.38)]
+    street_lamp(b, 3.40, F, -9.5, k); side_walls(b, w, k, [], m=far, top=-0.02); ivy_wall(b, [(9.30, -0.62), (9.55, -1.8), (9.35, -3.2), (9.62, -4.6), (9.45, -6.4), (9.70, -8.4), (9.60, -10.2), (9.75, -12.9)], F, k, n=21)
+    with left_wall(b): b.tube([(5.6, -0.07, -0.2), (5.6, -0.07, DOWN)], 0.055, k.zinc, 6)
+    # on the roof
+    b.box(0, w, BACK - 0.24, BACK, -0.05, 0.42, al, 'bu'); slabs(b, -0.05, w + 0.05, BACK - 0.30, BACK + 0.03, 0.42, 0.49, k.cope); [(b.box(x, x + 0.24, 1.15, BACK - 0.24, -0.05, 0.36, al, 'bu'), slabs_y(b, x - 0.04, x + 0.28, 1.11, BACK - 0.30, 0.36, 0.43, k.cope)) for x in (0.0, w - 0.24)]
+    dome(b, 4.95, 3.02, 0, 1.72, k, 24, 0.70, ((8, 47), (13, 20)), 0.42, 8, True, 0.20, 0); dome(b, 1.62, 2.55, 0, 0.98, k, 18, 0.72, ((1, 88), (6, 54), (9, 22)), 0.30, 8, False, 0.14, 1, 0.82); dome(b, 0.78, 4.20, 0, 0.50, k, 12, 0.75, ((1, 88), (5, 34)), 0.22, 8, False, 0.13, 2, 0.72); dome(b, 2.95, 4.15, 0, 0.55, k, 12, 0.75, ((1, 88), (5, 34)), 0.22, 8, False, 0.13, 3, 0.74); dome(b, 7.55, 4.10, 0, 0.60, k, 12, 0.75, ((1, 88), (6, 36)), 0.24, 8, False, 0.13, 4, 0.76)
+    big_chimney(b, 9.15, 4.05, 0, 0.92, 0.80, 2.55, k, 0, m=almas('r66_chim', 67), cap='hood'); P1, P2 = (7.15, 2.05), (9.55, 2.05)
+    for x, y in (P1, P2): pole(b, x, y, 0, 2.05, k, 0.026); b.box(x - 0.02, x + 0.02, y - 0.35, y + 0.35, 1.98, 2.02, k.iron)
+    pes = [S.cloth('pes_red', '#b8443a', '#efe4d2', 'stripe', 12), S.cloth('pes_blue', '#3f6f92', '#ece6d8', 'stripe', 10), S.cloth('pes_check', '#c9544a', '#f1e9da', 'check', 9), S.cloth('pes_teal', '#4d8a80', '#efe8da', 'stripe', 9)]
+    with b.moving(wind=lambda p: 0.7 * min(1.0, max(0.0, 1.92 - p[2]))):
+        for (y, off) in ((1.75, 0), (2.35, 1)):
+            b.tube([(P1[0] + (P2[0] - P1[0]) * t / 8, y, 2.0 - 0.05 * 4 * (t / 8) * (1 - t / 8)) for t in range(9)], 0.006, k.white, 3)
+            for i in range(3 if off == 0 else 2): x = P1[0] + 0.12 + 0.40 * off + i * 0.78; h = 0.92 + 0.10 * ((i * 5 + off) % 3); _cloth2(b, lambda u, v: (x + 0.66 * u, y + 0.045 * math.sin(u * 7 + i * 2) * (1 - v) + 0.02 * math.sin(v * 6), 1.965 - h * (1 - v)), 6, 5, pes[(i + 2 * off) % 4]); b.box(x, x + 0.66, y - 0.012, y + 0.012, 1.955, 1.975, pes[(i + 2 * off) % 4], 'bu')
+    cu = S.metal('copper', '#b06a3c', 0.05, 3, gloss=0.35, bare=True)
+    for x, y, q in ((6.92, 1.42, 1.0), (7.22, 1.30, 0.8)): b.lathe([(0, 0), (0.13 * q, 0), (0.17 * q, 0.10 * q), (0.15 * q, 0.22 * q), (0.17 * q, 0.25 * q), (0.14 * q, 0.24 * q), (0, 0.10 * q)], cu, 10, x, y, 0)
+    H.foliage(b, 0.45, 1.42, 0.56, 0.24, k, 26, 1); jar(b, 0.45, 1.42, 0, k.terra, 0.85, 0); cat(b, 3.05, 1.55, 0, S.flat('cat_white', '#cfc8bc', 0.9, vary=0.25, dirt=0.1), 190, 1.1, 'lie'); lantern(b, 9.55, 1.72, 1.52, k, 1.1, 1.2, 0.10); return done(b, [[0, 0], [w, 0]], 'concrete')
+
+
+_ttf = {}
+def outline(ch, h, font='Barlow-600', steps=4):
+    """Contours of one letter as (x, z) points in metres (h = height of the capitals) and its advance width."""
+    from fontTools.ttLib import TTFont
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.pens.basePen import decomposeQuadraticSegment
+    path = next(f for f in LT._files(font) if LT._has(f, ch))
+    if path not in _ttf: _ttf[path] = TTFont(path)
+    t = _ttf[path]; gs = t.getGlyphSet(); g = t.getBestCmap()[ord(ch)]; pen = DecomposingRecordingPen(gs); gs[g].draw(pen); k = h / (getattr(t['OS/2'], 'sCapHeight', 0) or 700); out = []; cur = []
+    for op, a in pen.value:
+        if op == 'moveTo': cur = [a[0]]
+        elif op == 'lineTo': cur.append(a[0])
+        elif op == 'qCurveTo':
+            for c, e in decomposeQuadraticSegment(a): p0 = cur[-1]; cur += [((1 - u) ** 2 * p0[0] + 2 * u * (1 - u) * c[0] + u * u * e[0], (1 - u) ** 2 * p0[1] + 2 * u * (1 - u) * c[1] + u * u * e[1]) for u in (np.arange(steps) + 1) / steps]
+        elif op == 'curveTo': p0 = cur[-1]; c, d, e = a; cur += [tuple((1 - u) ** 3 * p0[i] + 3 * u * (1 - u) ** 2 * c[i] + 3 * u * u * (1 - u) * d[i] + u ** 3 * e[i] for i in (0, 1)) for u in (np.arange(steps) + 1) / steps]
+        elif op in ('closePath', 'endPath') and cur:
+            q = [cur[0]]
+            for v in cur[1:]:
+                if math.hypot(v[0] - q[-1][0], v[1] - q[-1][1]) > 1e-3: q.append(v)
+            if len(q) > 1 and math.hypot(q[0][0] - q[-1][0], q[0][1] - q[-1][1]) < 1e-3: q.pop()
+            out.append(np.array(q, float) * k); cur = []
+    return out, gs[g].width * k
+
+
+def _area(p): x, y = p[:, 0], p[:, 1]; return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+def _inside(p, q):
+    c = False
+    for (x0, y0), (x1, y1) in zip(q, np.roll(q, -1, 0)):
+        if (y0 > p[1]) != (y1 > p[1]) and p[0] < (x1 - x0) * (p[1] - y0) / (y1 - y0) + x0: c = not c
+    return c
+
+
+def solid_parts(cs):
+    """Contours → polygons without holes (each hole is joined to its outline by a hair-thin slit), counter-clockwise."""
+    big = max(cs, key=lambda p: abs(_area(p))); sg = np.sign(_area(big)); outs = [p if _area(p) > 0 else p[::-1] for p in cs if np.sign(_area(p)) == sg]; holes = [p if _area(p) < 0 else p[::-1] for p in cs if np.sign(_area(p)) != sg]; cr = lambda a, c, d: (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]); res = []
+    for o in outs:
+        for h in [h for h in holes if _inside(h[0], o)]:
+            best = None
+            for i in range(len(o)):
+                for j in range(len(h)):
+                    L = math.hypot(*(o[i] - h[j]))
+                    if best is not None and L >= best[0]: continue
+                    if any(cr(o[i], h[j], u) * cr(o[i], h[j], v) < -1e-12 and cr(u, v, o[i]) * cr(u, v, h[j]) < -1e-12 for q in (o, h) for u, v in zip(q, np.roll(q, -1, 0))): continue
+                    best = (L, i, j)
+            _, i, j = best; d = h[j] - o[i]; e = np.array([d[1], -d[0]]) / (np.hypot(*d) + 1e-9) * 3e-4; o = np.vstack([o[:i + 1], h[j:], h[:j], (h[j] + e)[None], (o[i] + e)[None], o[i + 1:]])
+        res.append(o)
+    return res, outs + holes
+
+
+def neon_picture(cs, W_, H_, tube, core, face, px=96, off=0.055, sig=0.013, gain=1.0):
+    """Face of a channel letter: enamelled sheet with a glass tube running along the outline. cs: contours inside a W_ × H_ metre field."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as nd
+    k = 2; w, h = int(W_ * px) * k, int(H_ * px) * k; big = max(cs, key=lambda p: abs(_area(p))); sg = np.sign(_area(big)); im = Image.new('L', (w, h), 0); d = ImageDraw.Draw(im)
+    for p in sorted(cs, key=lambda p: -abs(_area(p))): d.polygon([(x * px * k, h - z * px * k) for x, z in p], fill=255 if np.sign(_area(p)) == sg else 0)
+    D = nd.distance_transform_edt(np.asarray(im) > 127) / (px * k); a = np.exp(-((D - off) / sig) ** 2); ha = np.exp(-np.abs(D - off) / 0.045); pic = lin(face)[None, None] * 0.30 + lin(tube) * (0.95 * gain * ha)[..., None] + lin(core) * (1.9 * gain * a)[..., None]; pic = pic.reshape(h // k, k, w // k, k, 3).mean((1, 3)); return np.dstack([pic, np.ones(pic.shape[:2])]).astype(np.float32)
+
+
+def letters(b, text, x, z, h, y, k, side, tube='#ff2f1e', core='#ffb9a2', face='#a01c12', font='Barlow-600', gap=0.12, depth=0.16, name='neon', fit=None, halo=0.8, off=0.055, gain=1.0, sig=0.013):
+    """Free-standing neon letters (front in the plane y, lower left corner at x, z). fit: total width, sets the gaps. Returns the width."""
+    G_ = [outline(c, h, font) for c in text if c != ' ']; wd = [max(q[:, 0].max() for q in c) - min(q[:, 0].min() for q in c) for c, _ in G_]
+    if fit: gap = (fit - sum(wd)) / max(1, len(wd) - 1)
+    pos, cs = 0.0, []
+    for (c, _), w in zip(G_, wd): lo = min(q[:, 0].min() for q in c); cs.append([q + np.array([pos - lo, 0]) for q in c]); pos += w + gap
+    W_ = pos - gap; m0 = 0.02; zl = min(q[:, 1].min() for c in cs for q in c) - m0; zh = max(q[:, 1].max() for c in cs for q in c) + m0; H_ = zh - zl; A = [[q - np.array([-m0, zl]) for q in c] for c in cs]; pic = neon_picture([q for c in A for q in c], W_ + 2 * m0, H_, tube, core, face, off=off, gain=gain, sig=sig)
+    mat = shine(name, tube, 1.0, 0.55); mat.f = (lambda q: dict(c=(t := S.sample(pic, q.uv[:, 0], q.uv[:, 1], False, 1.0)[:, :3]) * 0.10, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.35, emit=t)); mat.detail = 1.9
+    for c in cs:
+        parts, con = solid_parts(c)
+        for q in parts:
+            P3 = np.column_stack([q[:, 0], np.zeros(len(q)), q[:, 1]])
+            for t in ears(P3): b.face([(x + q[i, 0], y, z + q[i, 1]) for i in t], mat, [((q[i, 0] + m0) / (W_ + 2 * m0), (q[i, 1] - zl) / H_) for i in t], 0.5)
+        for q in con:
+            for (a0, c0), (a1, c1) in zip(q, np.roll(q, -1, 0)): b.quad((x + a1, y, z + c1), (x + a0, y, z + c0), (x + a0, y + depth, z + c0), (x + a1, y + depth, z + c1), side)
+        if halo: xs = np.concatenate([q[:, 0] for q in c]); glows(b, x + (xs.min() + xs.max()) / 2, y - 0.05, z + h / 2, round(halo * h, 2), tube)
+    return W_
+
+
+def roofdeck(name, color='#8d8b86', seed=0, px=2.5, py=2.1, wet=0.5):
+    """Flat concrete roof: cast panels with tarred joints, repairs, water marks and puddles that mirror the lights."""
+    base = C(color)
+
+    def f(q):
+        s = seed * 11 + 2; big = q.fbm(0.5, 4, 0.6, s); mid = q.fbm(2.6, 5, 0.62, s + 1); fine = q.fbm(42, 3, 0.6, s + 2); c = sc(mix(base * 0.82, base * 1.12, step(big, 0.3, 0.7)), (0.80 + 0.40 * mid) * (0.94 + 0.12 * fine)); a, e = q.x / px, (q.y + 1.3) / py; c = sc(c, 0.90 + 0.20 * rand(np.floor(a), np.floor(e), seed=s)); d = np.minimum(np.abs(a - np.round(a)) * px, np.abs(e - np.round(e)) * py) + (mid - 0.5) * 0.02; tar = step(d, 0.034, 0.020); h = mid * 0.004 + fine * 0.0008
+        r1 = rand(np.floor(q.x / 1.7), np.floor(q.y / 1.3), seed=s + 4); fx, fy = (q.x / 1.7) % 1, (q.y / 1.3) % 1; pt = (r1 > 0.86) * step(np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) + (mid - 0.5) * 0.05, 0.14, 0.16); c = mix(c, sc(C('#4a4a4c'), 0.8 + 0.5 * fine), np.maximum(tar * 0.9, pt * 0.85)); h += tar * 0.004 + pt * 0.003
+        c, _ = weather(q, c, 0.5, 0.0, s, '#5f594f'); w = q.fbm(0.62, 4, 0.55, s + 7) + 0.03 * tar; pud = step(w, 0.60 - 0.10 * wet, 0.63 - 0.10 * wet); damp = step(w, 0.52 - 0.10 * wet, 0.61 - 0.10 * wet); c = sc(c, (1 - 0.30 * damp) * (1 - 0.38 * pud)); return dict(c=c, h=h * (1 - pud), paint=0.0, rough=mix(mix(np.full(q.n, 0.88, np.float32), 0.42, damp), 0.07, pud))
+    return S.Mat(name, f, avg=base * 0.8, rough=0.8, spec=0.55)
+
+
+def _screen():
+    """Pierced concrete blocks (1960s): quarter circles and a cross bar. 1 high, 2 wide."""
+    def dr(d, X, W):
+        for i in range(8):
+            for j in range(4):
+                x, y = i * 0.25, j * 0.25; p, q = X(x, y + 0.25), X(x + 0.25, y); t = int(W(0.028)); d.rectangle((*p, *q), outline=255, width=t); c = X(x + (0.25 if (i + j) % 2 else 0), y + (0.25 if j % 2 else 0)); R = W(0.19); r = W(0.14); d.arc((c[0] - R, c[1] - R, c[0] + R, c[1] + R), 0, 360, fill=255, width=int(R - r))
+                d.rectangle((X(x, y)[0], 0, X(x, y)[0] + 1, 1), fill=0)
+    return _strokes(144, 72, dr, 0.4)
+
+
+def mural(name, seed=0, w=300, h=200):
+    """Faded soda advert painted on a fire wall."""
+    from PIL import ImageDraw
+    im = LT.canvas(w, h, '#3f8f93'); d = ImageDraw.Draw(im); cx = w * 0.78
+    for i in range(18): a = math.radians(20 * i); d.polygon([(cx, h * 0.5), (cx + 400 * math.cos(a), h * 0.5 + 400 * math.sin(a)), (cx + 400 * math.cos(a + 0.17), h * 0.5 + 400 * math.sin(a + 0.17))], fill='#4b9ea0')
+    d.ellipse((cx - 62, h * 0.5 - 62, cx + 62, h * 0.5 + 62), fill='#f1dfb4'); bt = lambda dx, f: d.polygon([(cx - 9 + dx, 34), (cx + 9 + dx, 34), (cx + 10 + dx, 70), (cx + 25 + dx, 98), (cx + 25 + dx, 172), (cx - 25 + dx, 172), (cx - 25 + dx, 98), (cx - 10 + dx, 70)], fill=f); bt(4, '#8a4a2c'); bt(0, '#d9692f'); d.rectangle((cx - 25, 112, cx + 25, 148), fill='#f6ecd2'); d.rectangle((cx - 11, 26, cx + 11, 36), fill='#c33d2e'); d.line((cx - 16, 100, cx - 16, 108), fill='#ffd9a0', width=4); LT.write(im, 'GAZOZ', (cx, 130), 22, '#b5402c')
+    LT.write(im, 'BUZ GİBİ', (w * 0.31, h * 0.30), 52, '#f6ecd2', 'BarlowCondensed-700i'); LT.write(im, 'GAZOZ', (w * 0.31, h * 0.60), 92, '#f3d27a', 'BarlowCondensed-800i', stroke=2, stroke_color='#a8412c', max_width=w * 0.56); LT.write(im, 'HER YUDUMDA SERİNLİK', (w * 0.31, h * 0.86), 21, '#f6ecd2', 'BarlowCondensed-600'); m = S.printed(name, LT.art(im), 0.75, 0.9, seed=seed); return m
+
+
+def roof_neon_10():
+    """Block of flats of the 1960s with a cinema below; on the wet concrete roof the steel frame of its neon sign."""
+    b = B('roof_neon_10', 105); k = RK(105, '#eeebe2', '#e6e2d8', wood='#5a6a6e', under='rubble', lit=0.6); w, F = 10.0, FRONT; steel = S.metal('r105_steel', '#5b656a', 0.45, 105, gloss=0.5); red = S.metal('r105_red', '#7a241c', 0.25, 106, gloss=0.45); cy = S.metal('r105_cyan', '#1f5f68', 0.2, 107, gloss=0.45); con = S.concrete('r105_con', '#a9a59b', 0, 0, 0.55, 105, tint=0.0); k.wall = S.plaster('r105_wall', '#eeebe2', 0.5, 'rubble', 105, tint=True, peel=0.3); deck = roofdeck('r105_deck', seed=105); k.glass = night_glass('r105_glass', 0.6, 105, k.eye, w=2.24, h=2.6, sill=0.0)
+    b.quad((0, -1.30, 0), (w, -1.30, 0), (w, BACK - 0.2, 0), (0, BACK - 0.2, 0), deck, 0.5); edge_strip(b, 0, w, -1.30, 1.10, 0, k.zinc2); b.bevbox(-0.04, w + 0.04, F - 0.12, -1.30, -0.10, 0.055, k.zinc2, 0.02, 'u'); b.box(-0.03, w + 0.03, F - 0.09, F + 0.05, -0.58, -0.10, k.wall, 'bt')
+    # front: a grid of loggias with coloured sides
+    cols = [S.plaster(f'r105_c{i}', c, 0.35, 'rubble', 7 + i, tint=False, peel=0.3) for i, c in enumerate(('#d8a43a', '#35688f', '#b8492f', '#5c8d72', '#e2dccb'))]; mos = [pavers(f'r105_m{i}', 0.05, pal, '#c9c4b6', 20 + i, 'square', 0.1, 0.4, 0.1, 0.4) for i, pal in enumerate((('#5fa3a8', '#7ab6b6', '#4b8d96', '#a5cdc8', '#3f7f8c'), ('#d9c79c', '#e6d9b6', '#c9b27c', '#efe6cc', '#d2bd8a')))]; scr = carved('r105_scr', _screen(), '#ded9cc', 0.12, 105, '#25231f'); X = [0, 2.5, 5.0, 7.5, 10.0]; zs = (-0.58, -3.55, -6.55, -9.55); D_ = 0.95
+    for j in range(3):
+        for i in range(4):
+            x, z0, z1 = X[i], zs[j + 1], zs[j]; xa, xb, za, zb = x + 0.13, x + 2.37, z0 + 0.24, z1 - (0.10 if j else 0.02); y = F + D_; b.wall(x, x + 2.5, z0, z1, F + 0.0015 * j, [(xa, xb, za, zb, 0)], k.wall, D_, cols[(i * 2 + j * 3) % 5]); rn = float(b.r.random())
+            b.quad((xa, y, za), (xb, y, za), (xb, y, zb), (xa, y, zb), k.glass, rn); ym = y - 0.06; m = xa + (0.82 if (i + j) % 2 else 1.42)
+            for q0, q1, r0, r1, sk in ((xa, xa + 0.05, za, zb, 'bltu'), (xb - 0.05, xb, za, zb, 'brtu'), (m - 0.03, m + 0.03, za, zb, 'btu'), ((m + xb) / 2 - 0.02, (m + xb) / 2 + 0.02, za + 0.85, zb, 'btu'), (xa, xb, zb - 0.06, zb, 'btlr'), (xa, xb, zb - 0.50, zb - 0.45, 'blr')): b.box(q0, q1, ym, y, r0, r1, k.sash, sk)
+            b.box(m + 0.03, xb - 0.05, ym + 0.01, y, za, za + 0.85, cols[4], 'blr'); kind = (i + 2 * j) % 3; f = F + 0.02
+            if kind == 0: b.box(xa, xb, f, f + 0.10, za, za + 0.86, mos[(i + j) % 2], 'blru'); b.box(xa, xb, f - 0.03, f + 0.13, za + 0.86, za + 0.93, k.trim, 'blr')
+            elif kind == 1: [ornament(b, xa + (xb - xa) * q / 2 + 0.01, xa + (xb - xa) * (q + 1) / 2 - 0.01, za, za + 0.86, f, scr) for q in (0, 1)]; b.box(xa, xb, f - 0.03, f + 0.13, za + 0.86, za + 0.93, k.trim, 'blr')
+            else: iron_rail(b, (xa, f), (xb, f), za, k, 0.95, 0.135, False)
+            if j < 2:
+                q = b.r.random()
+                if (i + j) % 3 == 0: H.foliage(b, xa + 0.32, f + 0.35, za + 1.02, 0.26, k, 20, int(q * 2.9)); H.foliage(b, xa + 0.62, f + 0.30, za + 0.95, 0.20, k, 14)
+                elif (i + j) % 3 == 1: washing(b, (xa + 0.1, f + 0.35, zb - 0.25), (xb - 0.1, f + 0.35, zb - 0.25), k, ('towel', 'shirt', 'socks'), int(q * 99), 0.03)
+                else: chair(b, xb - 0.45, f + 0.50, za, 150, k.door); H.pot_plant(b, xa + 0.30, f + 0.35, za, k, 1.5)
+    # cinema at street level
+    b.wall(0, w, DOWN, zs[3], F + 0.006, [(0.5, 9.5, DOWN, -9.95, 0)], k.wall, 0.8, con); y = F + 0.8; gl = night_glass('r105_foyer', 1.0, 5, k.eye, w=3.0, h=3.0, sill=0.0, shop=True, power=1.8); [b.quad((a, y, DOWN), (a + 3, y, DOWN), (a + 3, y, -9.95), (a, y, -9.95), gl, 0.2 + 0.31 * i) for i, a in enumerate((0.5, 3.5, 6.5))]; [b.box(a - 0.04, a + 0.04, y - 0.07, y, DOWN, -9.95, steel, 'btu') for a in np.linspace(0.54, 9.46, 10)]
+    cb = sign('r105_marq', 'BU GECE:  AY IŞIĞI', 512, 70, '#fbf0d2', '#33241c', 'BarlowCondensed-700', emit=0.42, age=0.0, size=0.74); b.box(0.7, 9.3, F - 1.25, F, -10.55, -10.03, k.wall, 'bf'); ornament(b, 0.7, 9.3, -10.55, -10.03, F - 1.25, cb); b.light(1.0, F - 0.7, -10.9, '#ffc27a', 9.0, 0.15, to=(9.0, F - 0.7, -10.9))
+    side_walls(b, w, k, [], cut=(-5.2, -9.0))
+    with left_wall(b): ornament(b, 0.55, 5.85, -4.65, -1.10, -0.004, mural('r105_mural', 3)); b.tube([(6.15, -0.06, -0.4), (6.15, -0.06, DOWN)], 0.05, k.zinc, 6); H.ac_unit(b, 1.0, 0, -6.2, k); H.sash_window(b, 3.2, -6.9, 0.7, 0.9, -0.02, k, hood='none', frame=0.06)
+    # the sign
+    yl = 2.62; z0 = 0.98; h = 1.30; xs = 1.55; fit = 6.45; letters(b, 'SİNEMA', xs, z0, h, yl, k, red, fit=fit, name='r105_neon', halo=0.75, off=0.058); letters(b, 'ÇATI', xs + 0.02, 2.80, 0.46, yl + 0.02, k, cy, '#22b4e6', '#bff4ff', '#0f4a58', 'BarlowCondensed-700', name='r105_neon2', fit=1.45, halo=0.7, off=0.060, depth=0.10, gain=0.62, sig=0.012)
+    for x in (1.25, 3.05, 4.85, 6.65, 8.30): b.box(x - 0.04, x + 0.04, yl + 0.20, yl + 0.28, 0.0, 3.08, steel, 'bu'); b.tube([(x, yl + 0.26, 2.35), (x, yl + 1.42, 0.05)], 0.030, steel, 5); b.tube([(x, yl + 0.26, 1.15), (x, yl + 0.85, 1.19)], 0.018, steel, 4); b.bevbox(x - 0.17, x + 0.17, yl + 0.06, yl + 0.42, 0, 0.16, con, 0.02, 'b'); b.bevbox(x - 0.15, x + 0.15, yl + 1.28, yl + 1.58, 0, 0.12, con, 0.02, 'b')
+    for z in (0.62, 0.90, 2.40, 2.72, 3.05): b.box(1.10, 8.45, yl + 0.16, yl + 0.21, z - 0.025, z + 0.025, steel, 'b')
+    for x0, x1 in ((1.25, 3.05), (6.65, 8.30)): b.tube([(x0, yl + 0.24, 0.62), (x1, yl + 0.24, 2.40)], 0.014, steel, 4); b.tube([(x0, yl + 0.24, 2.40), (x1, yl + 0.24, 0.62)], 0.014, steel, 4)
+    b.light(xs + 0.1, yl - 0.32, 1.60, '#ff3a26', 7.5, 0.22, to=(xs + fit - 0.1, yl - 0.32, 1.60)); b.light(xs, yl - 0.25, 3.0, '#45d3ff', 0.9, 0.10, to=(xs + 1.7, yl - 0.25, 3.0))
+    # arrow with running lights: over the word and down, "this way"
+    ar = S.metal('r105_arrow', '#d6962a', 0.25, 108, gloss=0.4); cxa, R_, zt = 8.30, 0.72, 3.02; path = [(4.35, zt)] + [(4.35 + (cxa - 4.35) * i / 4, zt) for i in range(1, 5)] + [(cxa + R_ * math.sin(t), zt - R_ + R_ * math.cos(t)) for t in np.radians((18, 36, 54, 72, 90))] + [(cxa + R_, 1.70)]; hw = 0.115; nr = []
+    for i, p in enumerate(path): a = path[max(0, i - 1)]; c = path[min(len(path) - 1, i + 1)]; d = np.array([c[0] - a[0], c[1] - a[1]]); d /= np.hypot(*d); nr.append(np.array([-d[1], d[0]]))
+    up = [np.array(p) + n * hw for p, n in zip(path, nr)]; lo = [np.array(p) - n * hw for p, n in zip(path, nr)]; ya, yb = yl - 0.02, yl + 0.10
+    for i in range(len(path) - 1): u0, u1, l0, l1 = up[i], up[i + 1], lo[i], lo[i + 1]; b.quad((l0[0], ya, l0[1]), (l1[0], ya, l1[1]), (u1[0], ya, u1[1]), (u0[0], ya, u0[1]), ar); b.quad((u0[0], ya, u0[1]), (u1[0], ya, u1[1]), (u1[0], yb, u1[1]), (u0[0], yb, u0[1]), ar); b.quad((l1[0], ya, l1[1]), (l0[0], ya, l0[1]), (l0[0], yb, l0[1]), (l1[0], yb, l1[1]), ar)
+    xc = cxa + R_; b.quad((4.35, yb, zt - hw), (4.35, ya, zt - hw), (4.35, ya, zt + hw), (4.35, yb, zt + hw), ar); b.prism([(xc, 1.02), (xc + 0.42, 1.72), (xc - 0.42, 1.72)], ya, yb, ar, caps='near'); n = 27; S_ = np.concatenate([[0], np.cumsum([math.dist(p, q) for p, q in zip(path, path[1:])])]); pts = [(float(np.interp(t, S_, [p[0] for p in path])), float(np.interp(t, S_, [p[1] for p in path]))) for t in np.linspace(0.12, S_[-1] - 0.02, n)] + [(xc, 1.18), (xc - 0.15, 1.40), (xc + 0.15, 1.40), (xc - 0.28, 1.61), (xc + 0.28, 1.61), (xc, 1.55)]
+    for i, (x, z) in enumerate(pts):
+        with b.at(x=x, y=ya, z=z, rx=90): b.lathe([(0.040, 0.0), (0.036, 0.045), (0, 0.075)], k.bulb, 5)
+        if i % 4 == 1: glows(b, x, ya - 0.06, z, 0.20, '#ffd596')
+    b.light(4.6, yl - 0.18, zt - 0.02, '#ffcd8a', 2.0, 0.08, to=(cxa, yl - 0.18, zt - 0.02)); b.light(xc, yl - 0.22, 2.3, '#ffcd8a', 0.8, 0.08, to=(xc, yl - 0.18, 1.2)); b.box(xc - 0.03, xc + 0.03, yl + 0.12, yl + 0.18, 0, 2.3, steel, 'bu')
+    for x in (2.2, 5.6): b.bevbox(x, x + 0.42, yl + 0.22, yl + 0.42, 0.30, 0.56, k.grey, 0.015, ''); b.tube([(x + 0.2, yl + 0.32, 0.3), (x + 0.25, yl + 0.32, 0.03), (x + 1.3, yl + 0.36, 0.03)], 0.014, k.cable, 4)
+    # behind it: lift house, air conditioning, vents, railing
+    x0, x1, y0, hh = 7.05, 9.70, 3.75, 2.45; b.wall(x0, x1, 0, hh, y0, [(7.35, 8.15, 0.02, 1.98, 0), (8.60, 9.35, 1.25, 1.85, 0)], con, 0.14, con); b.box(7.35, 8.15, y0 + 0.08, y0 + 0.13, 0.02, 1.98, k.door, 'b'); [b.box(7.45, 8.05, y0 + 0.055, y0 + 0.08, 0.35 + 0.09 * i, 0.39 + 0.09 * i, k.door, 'b') for i in range(6)]; b.quad((8.60, y0 + 0.10, 1.25), (9.35, y0 + 0.10, 1.25), (9.35, y0 + 0.10, 1.85), (8.60, y0 + 0.10, 1.85), night_glass('r105_lift', 1.0, 3, k.eye, sill=1.2, h=0.6, w=0.75, shop=True), 0.3); b.box(x0 - 0.08, x1 + 0.08, y0 - 0.12, BACK, hh, hh + 0.12, con, 'b')
+    with b.at(x=x0, y=BACK - 0.05, rot=-90): b.wall(0, BACK - 0.05 - y0, 0, hh, 0, [], con)
+    b.lathe([(0.05, 0), (0.09, 0.03), (0.07, 0.12), (0, 0.14)], k.glow, 8, 7.75, y0 - 0.08, 2.10); b.light(7.75, y0 - 0.25, 2.05, '#ffd9a0', 0.8, 0.08); glows(b, 7.75, y0 - 0.12, 2.16, 0.28)
+    for x, y in ((0.55, 3.75), (1.65, 3.95)): b.bevbox(x, x + 0.92, y, y + 0.72, 0.10, 0.98, k.white, 0.02, 'b'); b.lathe([(0.34, 0.98), (0.34, 1.03), (0.29, 1.03), (0.29, 0.99), (0, 0.99)], k.dark, 14, x + 0.46, y + 0.36, 0); [b.box(x + 0.06, x + 0.86, y - 0.012, y, 0.20 + 0.11 * i, 0.25 + 0.11 * i, k.grey, 'b') for i in range(6)]; b.box(x + 0.06, x + 0.86, y + 0.05, y + 0.12, 0, 0.10, steel)
+    for x, y, r in ((3.35, 4.35, 0.20), (3.95, 4.05, 0.15), (6.35, 4.45, 0.22)): b.lathe([(r * 0.62, 0), (r * 0.62, 0.45), (r, 0.47), (r * 1.05, 0.55), (r * 0.6, 0.68), (0, 0.72)], k.zinc, 10, x, y, 0)
+    b.box(0, w, BACK - 0.22, BACK, -0.05, 0.30, con, 'bu'); [b.box(x, x + 0.16, 1.15, BACK - 0.22, -0.05, 0.30, con, 'bu') for x in (0.0, w - 0.16)]
+    for (p, q) in (((0.08, 1.25), (0.08, BACK - 0.10)), ((0.08, BACK - 0.10), (w - 0.08, BACK - 0.10)), ((w - 0.08, BACK - 0.10), (w - 0.08, 1.25))):
+        n = max(1, round(math.dist(p, q) / 1.6)); [b.tube([(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, 0.28), (p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, 1.05)], 0.018, steel, 4) for i in range(n + 1)]; [b.tube([(*p, z), (*q, z)], 0.016, steel, 4) for z in (0.68, 1.05)]
+    antenna(b, 7.5, 4.4, hh + 0.1, k, 1.9, rot=30); tin(b, 0.60, 1.42, 0, k, 1.0, 1); tin(b, 0.95, 1.35, 0, k, 0.9, 4); return done(b, [[0, 0], [w, 0]], 'concrete', (0.85, 0.55))
+
+
+def tinsheet(name, seed=0, lx=2.05, ly=0.96, dx=0.0):
+    """Patchwork of old corrugated sheets (the waves are geometry): bare, rusty and painted ones, laps, nails with rust runs. Runs along x."""
+    pal = np.array([lin(x) for x in ('#a3a49f', '#94958f', '#b2b2ab', '#a8a79f', '#8b8379', '#9c9d97', '#6f8f88', '#97695a', '#bab8b0', '#8f908b')])
+
+    def f(q):
+        s = seed * 31 + 9; j = np.floor((q.y + 0.31) / ly); off = rand(j, seed=s) * 0.9; a = (q.x + dx) / lx + off; i = np.floor(a); r, r2, r3 = rand(i, j, seed=s + 1), rand(i, j, seed=s + 2), rand(i, j, seed=s + 3); fx = (a - i) * lx; fy = q.y + 0.31 - j * ly; n = q.fbm(5, 5, 0.65, s + 4); big = q.fbm(0.9, 4, 0.6, s + 5); fi = q.fbm(60, 2, 0.5, s + 6); run = q.fbm((0.5, 8, 8), 4, 0.62, s + 7); c = pal[(r * len(pal) * 0.999).astype(int)]; painted = np.isin((r * len(pal) * 0.999).astype(int), (6, 7)); c = sc(c, (0.80 + 0.30 * r2) * (0.80 + 0.36 * n) * (0.94 + 0.12 * fi)); c = mix(c, sat(c, 0.6, 1.25), step(big, 0.52, 0.74) * 0.5)
+        e = np.minimum(lx - fx, np.minimum(fy, ly - fy) * 1.4); t = 0.55 * n + 0.45 * run + 0.22 * step(e, 0.16, 0.0) + 0.16 * r3 * r3 + q.ao * 0.06; t0 = 0.70 - 0.05 * painted; k = step(t, t0, t0 + 0.07); halo = step(t, t0 - 0.10, t0 + 0.02); rc = mix(C('#4f2714'), C('#a2572a'), step(0.5 * fi + 0.5 * n, 0.34, 0.66)); c = mix(c, c * C('#c08a5e'), halo * 0.6); c = mix(c, rc, k * 0.92)
+        lap = step(fx, 0.030, 0.0) + 0.6 * step(np.minimum(fy, ly - fy), 0.012, 0.0); c = sc(c, 1 - 0.55 * np.clip(lap, 0, 1)); nx, ny = (q.x + 0.35) % 0.70 - 0.35, (q.y + 0.24) % 0.48 - 0.24; d = np.hypot(nx, ny); nail = step(d, 0.020, 0.012); streak = step(np.abs(ny), 0.018, 0.004) * step(nx, 0.0, 0.02) * step(nx, 0.30, 0.02) * step(n, 0.35, 0.55); c = mix(c, rc, streak * 0.55); c = mix(c, C('#2c2a29'), nail * 0.8); c, _ = weather(q, c, 0.4, 0.0, s); return dict(c=c, h=fi * 0.0004 + nail * 0.004 - lap * 0.002, paint=0.0, rough=mix(np.full(q.n, 0.46, np.float32), 0.92, np.maximum(k, halo * 0.4)))
+    return S.Mat(name, f, avg=pal.mean(0) * 0.85, rough=0.5, spec=0.55)
+
+
+def corrugated(b, x0, z0, x1, z1, y0, y1, m, pitch=0.18, depth=0.045, seg=4):
+    """Corrugated sheet with waves along x; a crest runs exactly along y = 0 from (x0, z0) to (x1, z1)."""
+    n0, n1 = math.floor(y0 / pitch * seg), math.ceil(y1 / pitch * seg); sid = b._sid(); g = [(i * pitch / seg, -depth * (0.5 - 0.5 * math.cos(2 * math.pi * i / seg))) for i in range(n0, n1 + 1)]
+    for (a, da), (c, dc) in zip(g, g[1:]): b.quad((x0, a, z0 + da), (x1, a, z1 + da), (x1, c, z1 + dc), (x0, c, z0 + dc), m, 0.5, sid)
+    return g
+
+
+def pigeon(b, x, y, z, rot=0, kind=0, s=1.0):
+    """Pigeon standing at (x, y, z), looking along +x."""
+    a, c = (('#8a94a1', '#4d5866'), ('#d6d0c5', '#aaa398'), ('#7d6153', '#51403a'))[kind % 3]; m, d = S.flat(f'pig{kind % 3}', a, 0.85, 0.22, dirt=0), S.flat(f'pigd{kind % 3}', c, 0.8, 0.1, dirt=0)
+    with b.at(x=x, y=y, z=z, rot=rot, scale=s):
+        with b.at(z=0.120, ry=-16): b.blob(0, 0, 0, 0.125, 0.064, 0.066, m, 3 + kind, 0.02, 8, 5); b.face([(-0.10, 0.030, 0.020), (-0.215, 0.036, 0.006), (-0.215, -0.036, 0.006), (-0.10, -0.030, 0.020)], d); [b.face([(0.055, 0.060 * q, 0.030), (-0.03, 0.066 * q, 0.036), (-0.165, 0.028 * q, 0.012), (-0.05, 0.068 * q, -0.022)], d, flip=q > 0) for q in (-1, 1)]
+        b.tube([(0.080, 0, 0.140), (0.108, 0, 0.205)], [0.046, 0.030], d, 6); b.blob(0.115, 0, 0.222, 0.034, 0.029, 0.031, d, 5, 0.02, 6, 4); b.face([(0.143, 0.009, 0.224), (0.143, -0.009, 0.224), (0.176, 0, 0.212)], S.flat('beak', '#c9b9a4', 0.6), flip=False); [b.tube([(0.01, 0.022 * q, 0.07), (0.015, 0.022 * q, 0.0)], 0.006, S.flat('pfoot', '#b0584c', 0.7), 3) for q in (-1, 1)]
+
+
+def pigeon_loft(b, x, y, z, k, w=1.75, d=1.05, h=1.42, birds=True, power=0.9):
+    """Pigeon house of boards: slatted front, two rows of nest holes, landing board, tin roof. (x, y): front left corner."""
+    bl, wt = S.paintwood('loft_blue', '#3f7d92', 'v', 0.11, 0.6, 31, tint=0.0), S.paintwood('loft_white', '#e6dfd0', 'v', 0.0, 0.55, 32, tint=0.0); x1, y1, zb = x + w, y + d, z + 0.34; tn = tinsheet('loft_tin', 33, 1.3, 0.9)
+    for px in (x + 0.03, x1 - 0.09):
+        for py in (y + 0.03, y1 - 0.09): b.box(px, px + 0.06, py, py + 0.06, z - 0.12, zb, k.wood, 'tu')
+    b.box(x, x1, y, y1, zb, zb + 0.05, k.woodh, 'b'); xs = x + w * 0.52; b.quad((x, y1 - 0.02, zb), (x1, y1 - 0.02, zb), (x1, y1 - 0.02, z + h + 0.1), (x, y1 - 0.02, z + h + 0.1), k.woodh)
+    with b.at(x=x, y=y1, rot=-90): b.quad((0, 0, zb), (d, 0, zb), (d, 0, z + h - 0.02), (0, 0, z + h + 0.16), bl)
+    with b.at(x=x1, y=y, rot=90): b.quad((0, 0, zb), (d, 0, zb), (d, 0, z + h + 0.16), (0, 0, z + h - 0.02), bl)
+    b.quad((xs, y + 0.02, zb), (xs, y1, zb), (xs, y1, z + h + 0.1), (xs, y + 0.02, z + h), k.woodh)
+    for i in range(int((xs - x) / 0.085)): a = x + 0.05 + i * 0.085; b.quad((a, y, zb + 0.05), (a + 0.022, y, zb + 0.05), (a + 0.022, y, z + h - 0.05), (a, y, z + h - 0.05), wt)              # slats, perches, lamp behind
+    for zz, yy in ((zb + 0.36, y + 0.35), (zb + 0.68, y + 0.62)): b.tube([(x + 0.02, yy, zz), (xs, yy, zz)], 0.016, k.woodh, 4)
+    b.box(x, xs + 0.02, y - 0.015, y + 0.03, z + h - 0.10, z + h - 0.02, bl, 'b'); b.box(x, xs + 0.02, y - 0.015, y + 0.03, zb + 0.02, zb + 0.12, bl, 'b'); b.box(x, x + 0.06, y - 0.015, y + 0.03, zb, z + h - 0.02, bl, 'b'); ho = []
+    for r in range(2):
+        for i in range(2): a = xs + 0.10 + i * (x1 - xs - 0.12) / 2; ho.append((a, a + 0.24, zb + 0.12 + 0.47 * r, zb + 0.44 + 0.47 * r, 0.12))
+    b.wall(xs, x1, zb + 0.05, z + h - 0.02, y, ho, wt, 0.08, bl); b.quad((xs, y + 0.08, zb), (x1, y + 0.08, zb), (x1, y + 0.08, z + h), (xs, y + 0.08, z + h), k.dark)
+    for r in range(2): b.bevbox(xs, x1 + 0.04, y - 0.18, y, zb + 0.05 + 0.47 * r, zb + 0.09 + 0.47 * r, bl, 0.008, 'b')
+    n = 11; q = [(y - 0.16 + (d + 0.26) * i / (2 * n), 0.018 * (i % 2)) for i in range(2 * n + 1)]; rz = lambda yy: z + h + 0.02 + 0.17 * (yy - y) / d
+    for (a, da), (c, dc) in zip(q, q[1:]): b.quad((x - 0.10, a, rz(a) - da), (x1 + 0.10, a, rz(a) - da), (x1 + 0.10, c, rz(c) - dc), (x - 0.10, c, rz(c) - dc), tn, 0.5)
+    b.box(x - 0.10, x1 + 0.10, y - 0.17, y - 0.14, rz(y) - 0.08, rz(y) - 0.02, k.woodh, 'bt'); b.light((x + xs) / 2, y + 0.45, z + h - 0.25, '#ffc27a', power, 0.05); b.lathe([(0, -0.05), (0.035, -0.02), (0, 0.03)], k.bulb, 6, (x + xs) / 2, y + 0.45, z + h - 0.20)
+    if birds: pigeon(b, x + 0.35, y + 0.35, zb + 0.375, 20, 1); pigeon(b, x + 0.68, y + 0.62, zb + 0.695, 200, 0); pigeon(b, xs + 0.24, y - 0.09, zb + 0.09, -70, 0); pigeon(b, x1 - 0.22, y - 0.09, zb + 0.56, -100, 2); pigeon(b, x + 0.55, y + 0.30, rz(y + 0.30), 160, 0); pigeon(b, x + 0.95, y + 0.12, rz(y + 0.12), 15, 1)
+
+
+def tyre(b, x, y, z, m, s=1.0, tilt=0.0):
+    with b.at(x=x, y=y, z=z, ry=tilt, scale=s): b.lathe([(0.19, 0.045), (0.27, 0.0), (0.325, 0.03), (0.335, 0.08), (0.325, 0.135), (0.27, 0.165), (0.19, 0.125), (0.19, 0.045)], m, 16)
+
+
+def stove_pipe(b, x, y, z, k, h=1.5, r=0.075):
+    """Tin chimney with an elbow, a cap and a wire stay."""
+    ru = S.metal('pipe', '#6d7376', 0.75, 41, gloss=0.55, bare=True); b.tube([(x, y, z - 0.1), (x, y, z + h * 0.45), (x + 0.10, y, z + h * 0.52), (x + 0.10, y, z + h)], r, ru, 10); b.lathe([(r * 2.3, 0), (r * 2.35, 0.02), (r * 0.9, 0.14), (0, 0.17)], ru, 10, x + 0.10, y, z + h + 0.09)
+    for i in range(3): a = 2.1 * i; b.box(x + 0.10 + r * math.cos(a) - 0.006, x + 0.10 + r * math.cos(a) + 0.006, y + r * math.sin(a) - 0.006, y + r * math.sin(a) + 0.006, z + h - 0.02, z + h + 0.11, ru)
+    for zz in (0.36, 0.80): b.lathe([(r + 0.010, 0), (r + 0.016, 0.015), (r + 0.010, 0.03)], ru, 10, x + (0.10 if zz > 0.5 else 0), y, z + h * zz)
+
+
+def roof_tin_6():
+    """Weathered timber house under a patched tin roof that falls gently to the right; pigeons, an attic window and too many antennas."""
+    b = B('roof_tin_6', 61); k = RK(61, '#eae5d8', '#e9e1cf', wood='#4d3d33', under='rubble'); w, F = 6.0, FRONT; sl = -0.075; zl = lambda x: sl * x; k.trim = S.paintwood('r61_trim', '#e9e0cc', 'v', 0, 0.42, 61, tint=0.0); k.wall = S.paintwood('r61_wall', '#ebe6da', 'u', 0.155, 0.40, 62, tint=1.0, lap=True); k.plain = S.paintwood('r61_side', '#cdc5b5', 'u', 0.19, 0.70, 63, tint=0.7, lap=True); gray = S.wood('r61_gray', '#7f7668', 'u', 0, 0.9, 64); base = S.stone('r61_base', 'rubble', ('#a89d8b', '#8e8474', '#bcb19d', '#7e7668'), size=0.36, seed=61, dirt=0.6); tn = tinsheet('r61_tin', 61)
+    corrugated(b, -0.14, zl(-0.14), w + 0.14, zl(w + 0.14), -1.60, BACK - 0.02, tn); Q_ = lambda x, y, d: (x, y, zl(x) - d)
+    b.quad(Q_(-0.14, -1.655, 0.20), Q_(w + 0.14, -1.655, 0.20), Q_(w + 0.14, -1.655, -0.010), Q_(-0.14, -1.655, -0.010), gray); b.quad(Q_(-0.14, -1.655, -0.010), Q_(w + 0.14, -1.655, -0.010), Q_(w + 0.14, -1.60, -0.010), Q_(-0.14, -1.60, -0.010), gray); b.quad(Q_(-0.12, F + 0.1, 0.20), Q_(w + 0.12, F + 0.1, 0.20), Q_(w + 0.12, -1.655, 0.20), Q_(-0.12, -1.655, 0.20), k.soffit)
+    for x, fl in ((-0.12, True), (w + 0.12, False)): b.face([Q_(x, -1.655, 0.20), Q_(x, BACK, 0.20), Q_(x, BACK, 0.0), Q_(x, -1.655, 0.0)], gray, flip=fl)
+    n = 21; d = (w + 0.2) / n                                                  # carved board under the eaves
+    for i in range(n): a = -0.10 + i * d; b.face([Q_(a, -1.662, 0.24), (a + d * 0.18, -1.662, zl(a) - 0.33), (a + d * 0.5, -1.662, zl(a + d / 2) - 0.39), (a + d * 0.82, -1.662, zl(a + d) - 0.33), Q_(a + d, -1.662, 0.24), Q_(a + d, -1.662, 0.17), Q_(a, -1.662, 0.17)], k.trim, rnd=0.5)
+    # timber front: a two-storey bay on struts, sash windows, stone base
+    zs = (-0.86, -3.70, -6.55, -9.35, DOWN); hs = [[], [], [], []]; x0, x1 = 0.10, w - 0.10; b.face([(x0, F, -0.86), (x1, F, -0.86), Q_(x1, F, 0.18), Q_(x0, F, 0.18)], k.wall, rnd=0.5)
+    H.cumba(b, 1.55, 4.45, zs[2] - 0.05, -0.74, k, 0.72, 2, 3, y=F, hood='flat', roof=False, flowers=True); b.quad((1.55, F, -0.74), (4.45, F, -0.74), Q_(4.45, F, 0.18), Q_(1.55, F, 0.18), k.wall)
+    b.box(1.45, 4.55, F - 0.82, F, -0.80, -0.70, k.trim, 'b'); b.quad((1.42, F - 0.86, -0.705), (4.58, F - 0.86, -0.705), (4.58, F, -0.60), (1.42, F, -0.60), k.zinc)
+    for i in range(3):
+        for x in (0.42, 4.93): hs[i].append(H.sash_window(b, x, zs[i + 1] + 0.80, 0.68, 1.55, F, k, hood='flat', shutters=k.door if i != 1 else None, open_=0.4 if x > 2 and i == 0 else 0))
+    hs[2].append(H.sash_window(b, 2.55, zs[3] + 0.75, 0.90, 1.55, F, k, hood='flat', shutters=k.door)); hs[3] += [H.door(b, 1.0, DOWN + 0.3, 1.15, 2.35, F, k, lamp=False), H.sash_window(b, 3.4, DOWN + 1.2, 0.8, 1.1, F, k, hood='none', grille=True), H.sash_window(b, 4.75, DOWN + 1.2, 0.8, 1.1, F, k, hood='none', grille=True)]
+    for i in range(4): floor_wall(b, x0, x1, zs[i + 1], zs[i], hs[i], base if i == 3 else k.wall, k.trim, i, 0.14)
+    for i in range(1, 4): b.box(x0, x1, F - 0.035, F, zs[i] - 0.10, zs[i] + 0.10, k.trim, 'bt'); b.box(x0, x1, F - 0.06, F, zs[i] + 0.10, zs[i] + 0.13, k.trim, 'b')
+    for x in (x0, x1 - 0.16): b.box(x, x + 0.16, F - 0.030, F, zs[3], -0.40, k.trim, 'btu')
+    street_lamp(b, 2.75, F, -9.55, k, 4.2)
+    with b.at(x=x0):
+        with left_wall(b): sh = [H.sash_window(b, 4.4, -3.0, 0.75, 1.4, 0, k, hood='flat', frame=0.09), H.sash_window(b, 1.7, -3.0, 0.75, 1.4, 0, k, hood='flat', frame=0.09, shutters=k.door), H.sash_window(b, 4.4, -7.5, 0.75, 1.4, 0, k, hood='flat', frame=0.09)]; b.quad((0, 0, -0.55), (BACK - F, 0, -0.55), (BACK - F, 0, -0.10), (0, 0, -0.10), k.plain); b.tube([(5.95, -0.07, -0.3), (5.95, -0.07, DOWN)], 0.045, k.zinc, 6)
+        side_walls(b, w - 0.2, k, sh, top=-0.55)
+    # on the sheets
+    at_ = lambda x: zl(x); pigeon_loft(b, 3.55, 2.55, at_(4.4), k); at_ic = night_glass('r61_attic', 1.0, 11, k.eye, sill=0.9, h=0.95, w=0.9); dormer(b, 1.28, 2.35, zl, 1.36, 0.98, k, tinsheet('r61_dorm', 65, 1.6, 1.2), at_ic, wall=S.paintwood('r61_dw', '#d9d0bd', 'u', 0.15, 0.48, 66, tint=0.0, lap=True), rise=0.36, rn=0.271)
+    stove_pipe(b, 2.55, 3.30, at_(2.55), k, 1.75); rb = S.flat('rubber', '#26262a', 0.85, 0.2, dirt=0.6); tyre(b, 2.62, 1.75, at_(2.62) + 0.01, rb, 1.0, 4); tyre(b, 5.45, 1.50, at_(5.45) + 0.01, rb, 0.92, 4); tyre(b, 2.68, 1.79, at_(2.68) + 0.17, rb, 0.85, 7); br = S.brick('r61_loose', '#a8644c', '#8a4d3b', seed=9, w=0.4, h=0.2)
+    for x, y, r in ((0.35, 1.55, 12), (0.52, 1.62, -20), (3.15, 2.25, 40), (5.75, 2.9, 5), (3.42, 1.42, -8)):
+        with b.at(x=x, y=y, z=at_(x), rot=r): b.bevbox(-0.11, 0.11, -0.055, 0.055, 0, 0.072, br, 0.008)
+    with b.at(x=2.05, y=4.55, z=at_(2.05), ry=6, rx=-3): antenna(b, 0, 0, 0, k, 2.6, 6, 0.50, 25)
+    antenna(b, 5.75, 4.4, at_(5.7), k, 1.9, 4, 0.40, 160)
+    with b.moving(wind=lambda p: 0.7 * min(1.0, max(0.0, 1.45 - p[2]))): washing(b, (2.02, 3.0, 1.22), (3.50, 3.0, 1.26), k, ('towel', 'shirt'), 12, 0.05)
+    cat(b, 3.28, 1.50, at_(3.28), S.flat('cat_grey', '#a39c92', 0.9, vary=0.25, dirt=0), 12, 1.1); tin(b, 0.42, 2.05, at_(0.42), k, 0.95, 0); bb = S.flat('barrel', '#2d6a9c', 0.45, 0.15, spec=0.6); b.box(5.42, 5.98, 3.55, 4.11, at_(5.7) - 0.1, at_(5.7) + 0.12, gray, 'u'); b.lathe([(0.27, 0), (0.29, 0.05), (0.29, 0.27), (0.305, 0.29), (0.29, 0.31), (0.29, 0.55), (0.305, 0.57), (0.29, 0.59), (0.28, 0.84), (0.25, 0.86), (0.25, 0.84), (0, 0.84)], bb, 14, 5.70, 3.83, at_(5.7) + 0.12); return done(b, [[0, 0], [w, round(zl(w), 3)]], 'metal', (0.65, 0.45))
+
+
+# ---------------------------------------------------------------------------------------------------- 2. houses in the background
+class GK(SK):
+    """The stone kit for houses that stand on the street (origin: left front corner at street level)."""
+    eye = (1.5, -16, 7.0)
+
+
+BANDS = [(0, 0), (0.05, 0.03), (0.07, 0.10), (0.03, 0.15), (0, 0.17)]
+
+
+def stone_bay(b, x0, x1, zs, y, k, out=0.72, wins=2, hoods=('pediment', 'cornice', 'none'), ww=0.92, archs=(0.0, 0.0, 0.16), bh=0.86):
+    """Closed stone bay over several storeys (zs: floor levels) on carved brackets, with narrow windows in its sides."""
+    f = y - out; n = len(zs) - 1; gap = (x1 - x0 - wins * ww) / (wins + 1); T = k.trim
+    for i in range(n):
+        a, c = zs[i], zs[i + 1]; zb, h = a + 0.95, c - a - 1.60; X = [x0 + gap + j * (ww + gap) for j in range(wins)]; yi = f + 0.0015 * i
+        ho = [french(b, x, zb, ww, h, f, k, arch=archs[i % len(archs)], hood=hoods[i % len(hoods)], kick=0, sill=True, consoles=False, frame=0.11, transom=0.42) for x in X]; b.wall(x0, x1, a, c, yi, ho, k.wall, 0.22, T)
+        for x in X: ornament(b, x + 0.02, x + ww - 0.02, a + 0.34, a + 0.76, f - 0.004, k.scroll)
+        for x, yy, r in ((x1, f, 90), (x0, y, -90)):
+            with b.at(x=x, y=yy, rot=r): s = (0.17, out - 0.17, zb, zb + h, 0); H.pane(b, *s[:4], 0.10, k, 0.04, 3, 1); b.wall(0, out, a, c, 0, [s], k.wall, 0.14, T); b.bevbox(0.10, out - 0.10, -0.07, 0.02, zb - 0.07, zb, T, 0.01, 'b'); b.box(0.09, out - 0.09, -0.04, 0.0, zb + h, zb + h + 0.10, T, 'b')
+        if i: b.cornice(x0, x1, f, a - 0.10, BANDS, T)
+    for x in (x0, x1 - 0.17): b.box(x, x + 0.17, f - 0.032, f, zs[0] + 0.10, zs[-1] - 0.1, T, 'btu')
+    b.cornice(x0, x1, f, zs[0] - 0.10, [(-0.10, -0.14), (0.0, -0.10), (0.06, -0.05), (0.06, 0.03), (0.02, 0.10), (0, 0.14)], T); b.quad((x0, y, zs[0] - 0.10), (x1, y, zs[0] - 0.10), (x1, f, zs[0] - 0.10), (x0, f, zs[0] - 0.10), k.soffit)
+    m = 3 if x1 - x0 > 2.4 else 2
+    for i in range(m): console(b, x0 + 0.20 + (x1 - x0 - 0.40) * i / (m - 1), y, zs[0] - 0.10, T, 0.26, bh, out * 0.93)
+    b.cornice(x0, x1, f, zs[-1] - 0.24, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.16, 0.14), (0.18, 0.20), (0.18, 0.24)], T); return f
+
+
+def shop_niche(b, x0, x1, z0, h, y, k, back, name=None, arch=0.0, depth=1.05, stall=0.52, door=1, power=1.2, wood=None, goods=None, bars=3, color='#ffc98a'):
+    """Shop window of 1900: panelled base, glazing bars, glazed door, and behind it a real lit room one step deep with goods in it.
+    back: material of the rear wall. goods(b, x0, x1, z, y): puts things on the window floor. Returns the hole for the wall."""
+    wd = wood or k.door; z1 = z0 + h; zs = z1 - arch; e = y + 0.16; dw = 0.92; dx = (x1 - dw if door > 0 else x0) if door else None; w0, w1 = (x0, dx) if door > 0 else (dx + dw, x1) if door else (x0, x1); zt = zs - 0.52; Yb = y + depth
+    ornament(b, x0, x1, z0 + 0.02, z1, Yb, back)                                               # room
+    for x, fl in ((x0, True), (x1, False)): b.face([(x, e + 0.05, z0), (x, Yb, z0), (x, Yb, zs), (x, e + 0.05, zs)][::-1], k.inner, flip=fl)
+    b.quad((x0, Yb, z1 - 0.02), (x1, Yb, z1 - 0.02), (x1, e, z1 - 0.02), (x0, e, z1 - 0.02), k.inner); b.quad((w0, e + 0.05, z0 + stall), (w1, e + 0.05, z0 + stall), (w1, Yb, z0 + stall), (w0, Yb, z0 + stall), k.woodh); b.quad((x0, e, z0 + 0.03), (x1, e, z0 + 0.03), (x1, Yb, z0 + 0.03), (x0, Yb, z0 + 0.03), k.woodh)
+    b.box(w0, w1, e, e + 0.06, z0 + 0.02, z0 + stall, wd, 'b'); n = max(1, round((w1 - w0) / 0.75)); [H.panel(b, w0 + (w1 - w0) * i / n + 0.07, w0 + (w1 - w0) * (i + 1) / n - 0.07, z0 + 0.10, z0 + stall - 0.08, e, wd) for i in range(n)]
+    for i in range(bars + 1): x = w0 + (w1 - w0 - 0.06) * i / bars; b.box(x, x + 0.06, e, e + 0.06, z0 + stall, zs, wd, 'btu')
+    b.box(x0, x1, e - 0.02, e + 0.07, zt, zt + 0.09, wd, 'blr'); b.box(x0, x1, e, e + 0.06, zs - 0.06, zs, wd, 'blr'); q = max(4, round((x1 - x0) / 0.36)); [b.box(x0 + (x1 - x0) * i / q - 0.012, x0 + (x1 - x0) * i / q + 0.012, e + 0.02, e + 0.05, zt + 0.09, zs, wd, 'btu') for i in range(1, q)]
+    if arch: p = arch_pts(x0, x1, zs, arch); b.tube([(q_[0], e + 0.03, q_[1] - 0.025) for q_ in p], 0.035, wd, 5); xm = (x0 + x1) / 2; [b.tube([(xm, e + 0.03, zs), (p[j][0], e + 0.03, p[j][1])], 0.018, wd, 4) for j in (len(p) // 5, 2 * len(p) // 5, 3 * len(p) // 5, 4 * len(p) // 5)]
+    if door:
+        a, c = dx + 0.03, dx + dw - 0.03; b.box(a, c, e + 0.06, e + 0.11, z0 + 0.03, z0 + 0.78, wd, 'b'); H.panel(b, a + 0.12, c - 0.12, z0 + 0.14, z0 + 0.68, e + 0.06, wd); [b.box(u, u + 0.10, e + 0.06, e + 0.11, z0 + 0.78, zt, wd, 'btu') for u in (a, c - 0.10)]; b.box(a, c, e + 0.06, e + 0.11, zt - 0.10, zt, wd, 'blr'); b.tube([(a + 0.05, e + 0.02, z0 + 0.95), (a + 0.05, e + 0.02, z0 + 1.30)], 0.013, k.brass, 5); b.bevbox(dx - 0.05, dx + dw + 0.05, y - 0.26, y + 0.12, z0 - 0.14, z0 + 0.01, k.step, 0.015, 'b')
+    if goods: goods(b, w0 + 0.08, w1 - 0.08, z0 + stall, (e + Yb) / 2 + 0.02)
+    m = max(1, round((x1 - x0) / 1.5))
+    for i in range(m): x = x0 + (x1 - x0) * (i + 0.5) / m; b.light(x, e + 0.28, zs - 0.16, color, power, 0.10)
+    if name:
+        zb = z1 + 0.10; b.box(x0 - 0.10, x1 + 0.10, y - 0.08, y, zb, zb + 0.52, wd, 'b'); b.cornice(x0 - 0.10, x1 + 0.10, y - 0.08, zb + 0.52, [(0, 0), (0.04, 0.03), (0.09, 0.06), (0.10, 0.10), (0, 0.12)], wd); ornament(b, x0 - 0.02, x1 + 0.02, zb + 0.06, zb + 0.46, y - 0.082, name); m = 2 if x1 - x0 < 3 else 3
+        for i in range(m): x = x0 + (x1 - x0) * (i + 0.5) / m; b.tube([(x, y - 0.10, zb + 0.62), (x, y - 0.40, zb + 0.78), (x, y - 0.50, zb + 0.68)], 0.012, k.iron, 4); b.lathe([(0.085, -0.07), (0.035, 0.03), (0, 0.04)], k.iron, 7, x, y - 0.50, zb + 0.68); b.light(x, y - 0.47, zb + 0.56, '#ffd296', 0.55, 0.06); glows(b, x, y - 0.50, zb + 0.60, 0.18)
+    return (x0, x1, z0, z1, arch)
+
+
+def lamp_goods(b, x0, x1, z, y, n=11, top=2.2, seed=3):
+    """Lamps for sale: coloured mosaic globes and brass lanterns that hang at different heights, all lit."""
+    r = np.random.default_rng(seed); br = S.metal('avize_brass', '#a07a35', 0.1, 3, bare=True, gloss=0.3); C_ = ('#ff8a3c', '#ffd27a', '#3fb6c8', '#e8483a', '#ffe2ae', '#5aa64e', '#4f7fe0', '#ffb347')
+    for i in range(n):
+        x = x0 + (x1 - x0) * (i + 0.5) / n; h = 0.42 + 1.36 * ((i * 5 + 2) % 7) / 6; q = 0.085 + 0.055 * r.random(); yy = y + (0.24 if i % 2 else -0.12); zz = z + h; c = C_[(i * 3) % 8]; m = mosaic_glass(f'avize{(i * 3) % 8}', c, (i * 3) % 8)
+        b.lathe([(0, -q), (q * 0.62, -q * 0.78), (q, 0), (q * 0.72, q * 0.70), (q * 0.35, q * 0.95)], m, 8, x, yy, zz); b.lathe([(q * 0.40, q * 0.90), (q * 0.42, q * 1.08), (q * 0.12, q * 1.45), (0, q * 1.5)], br, 6, x, yy, zz); b.lathe([(0, -q * 1.3), (q * 0.16, -q * 1.12), (q * 0.25, -q * 0.95)], br, 5, x, yy, zz); b.tube([(x, yy, zz + q * 1.4), (x, yy, z + top)], 0.006, br, 3)
+        if i % 2 == 0: b.light(x, yy, zz, c, 0.30, 0.1)
+    for i in range(3): x = x0 + (x1 - x0) * (0.18 + 0.32 * i); b.lathe([(0.075, 0), (0.08, 0.015), (0.02, 0.05), (0.016, 0.17), (0.03, 0.20)], br, 8, x, y - 0.08, z); b.lathe([(0.10, 0.20), (0.075, 0.27), (0.045, 0.33)], mosaic_glass(f'avize{i + 1}', C_[i + 1], i + 1), 8, x, y - 0.08, z)
+
+
+def mosaic_glass(name, color, seed=0):
+    """Glowing globe covered with little coloured glass pieces, set in plaster: dark joints, bright beads."""
+    c = lin(color); alt = lin(('#fff1cf', '#ffcf6a', '#e2f2ff', '#ffb070')[seed % 4])
+
+    def f(q):
+        u, v = q.uv[:, 0] * 14, q.uv[:, 1] * 6; i, j = np.floor(u + 0.5 * (np.floor(v) % 2)), np.floor(v); fu, fv = u + 0.5 * (j % 2) - i, v - j; e = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)); k = step(e, 0.07, 0.17); pick = rand(i, j, seed=seed + 5) > 0.62; col = np.where(pick[:, None], alt, c); br_ = 0.55 + 0.6 * rand(i, j, seed=seed + 6)
+        return dict(c=np.tile(np.asarray(c * 0.10, np.float32), (q.n, 1)), h=k * 0.002, paint=0.0, rough=0.25, emit=sc(col, (0.08 + 0.92 * k) * br_ * 0.95))
+    m = S.Mat(name, f, avg=c * 0.3, rough=0.25, spec=0.6); m.glow = c * 0.6; return m
+
+
+def saz_picture(w=300, h=170, seed=2):
+    """Back wall of an instrument maker: long-necked lutes, violins and drums on hooks."""
+    from PIL import Image, ImageDraw, ImageFilter
+    r = np.random.default_rng(seed); k = 4; W, HH = w * k, h * k; im = Image.new('RGB', (W, HH), '#7a5230'); d = ImageDraw.Draw(im)
+    for i in range(24): d.rectangle((W * i / 24, 0, W * (i + 1) / 24, HH), fill=tuple(int(v * r.uniform(0.85, 1.12)) for v in (126, 86, 52)))
+    x = 0.035
+    while x < 0.97:
+        t = r.integers(3); s = HH * 0.92 * r.uniform(0.82, 1.0); cx = W * x; y1 = HH * 0.97 - (HH * 0.92 - s) * r.random(); y0 = y1 - s; body = ['#c98a45', '#b5662e', '#dba862', '#8f4a24'][r.integers(4)]
+        if t < 2:
+            bw, bh = s * (0.115 if t == 0 else 0.10), s * 0.36
+            if t == 0: d.polygon([(cx - 3.2 * k * .5, y0 + s * 0.06), (cx + 3.2 * k * .5, y0 + s * 0.06), (cx + bw * 0.30, y1 - bh * 0.92), (cx - bw * 0.30, y1 - bh * 0.92)], fill='#4a2c18'); d.ellipse((cx - bw, y1 - bh * 0.86, cx + bw, y1), fill=body); d.polygon([(cx - bw * 0.93, y1 - bh * 0.52), (cx + bw * 0.93, y1 - bh * 0.52), (cx + 4, y1 - bh * 1.12), (cx - 4, y1 - bh * 1.12)], fill=body); d.ellipse((cx - bw * .2, y1 - bh * .55, cx + bw * .2, y1 - bh * .55 + bw * .4), fill='#2c1a10')
+            else: q = s * 0.56; y0 = y1 - q; d.rectangle((cx - k * 1.4, y0, cx + k * 1.4, y1 - q * 0.5), fill='#2c1c12'); d.ellipse((cx - q * .15, y1 - q * .60, cx + q * .15, y1 - q * .28), fill=body); d.ellipse((cx - q * .19, y1 - q * .36, cx + q * .19, y1), fill=body); d.rectangle((cx - q * .11, y1 - q * .42, cx + q * .11, y1 - q * .24), fill=body); d.line((cx, y1 - q * .52, cx, y1 - q * .1), fill='#2c1c12', width=k)
+            for o in (-1, 0, 1): d.line((cx + o * k * 0.6, y0 + s * 0.05, cx + o * k * 0.6, y1 - bh * 0.15), fill='#e9ddc0', width=max(1, k // 3))
+            x += bw * 2.5 / W + 0.012
+        else: q = s * 0.13; y = HH * r.uniform(0.22, 0.75); d.ellipse((cx - q, y - q, cx + q, y + q), fill='#7d3b20'); d.ellipse((cx - q * .86, y - q * .86, cx + q * .86, y + q * .86), fill='#efe3c8'); x += q * 2.4 / W + 0.012
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(k * 0.4)).resize((w, h), Image.LANCZOS), np.float32) / 255; a = np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4); return np.dstack([a, np.ones((h, w))]).astype(np.float32)
+
+
+def cake_goods(b, x0, x1, z, y, seed=4):
+    """Pastry shop: cake stands of different height, layered cakes, trays of baklava."""
+    r = np.random.default_rng(seed); n = max(3, round((x1 - x0) / 0.42)); wh = S.flat('porcelain', '#f3efe6', 0.25, dirt=0, spec=0.6)
+    for i in range(n):
+        x = x0 + (x1 - x0) * (i + 0.5) / n; hh = (0.10, 0.34, 0.20)[i % 3]; yy = y + (0.16 if i % 2 else -0.14); b.lathe([(0.075, 0), (0.02, 0.02), (0.018, hh - 0.02), (0.175, hh), (0.18, hh + 0.015), (0, hh + 0.015)], wh, 9, x, yy, z)
+        c = ('#6b3a22', '#f0dcc0', '#c9466a', '#e6b85e', '#8a2f3f')[(i * 2 + 1) % 5]; t = ('#f7ead6', '#7a3f24', '#fbeef0', '#a5562c', '#f7e6d8')[(i * 2 + 1) % 5]; b.lathe([(0.135, 0), (0.137, 0.045), (0.135, 0.09)], S.flat(f'cake{(i * 2 + 1) % 5}', c, 0.6, dirt=0), 10, x, yy, z + hh + 0.015); b.lathe([(0.135, 0.09), (0.125, 0.105), (0, 0.108)], S.flat(f'icing{(i * 2 + 1) % 5}', t, 0.5, dirt=0), 10, x, yy, z + hh + 0.015); [b.blob(x + 0.085 * math.cos(a), yy + 0.085 * math.sin(a), z + hh + 0.135, 0.020, 0.020, 0.018, S.flat('kiraz', '#a3182a', 0.25, dirt=0, spec=0.8), 1, 0, 5, 3) for a in np.arange(5) * 1.2566]
+
+
+def slate(name, seed=0): return pavers(name, 0.24, ('#59626e', '#656e79', '#4d5661', '#70777f', '#5c6069'), '#33383f', seed, 'brick', 0.25, 1.0, 0.18, 0.55)
+
+
+def party_wall(b, x0, x1, pts, k, m=None, cope=True):
+    """Fire wall at the side of a roof: pts = outline over the wall top as (y, z), from the street to the back."""
+    m = m or k.plain; lo = pts[0][1] - 0.4; p = [(pts[0][0], lo)] + pts + [(pts[-1][0], lo)]
+    for x, fl in ((x0, True), (x1, False)): b.face([(x, *q) for q in p][::-1], m, flip=not fl)
+    b.quad((x0, pts[0][0], lo), (x1, pts[0][0], lo), (x1, *pts[0]), (x0, *pts[0]), m)
+    for (ya, za), (yb, zb) in zip(pts, pts[1:]): b.quad((x0 - 0.03, ya, za), (x1 + 0.03, ya, za), (x1 + 0.03, yb, zb), (x0 - 0.03, yb, zb), k.cope if cope else m); [b.face([(x, ya, za - 0.07), (x, yb, zb - 0.07), (x, yb, zb), (x, ya, za)], k.cope, flip=f_) for x, f_ in ((x1 + 0.03, False), (x0 - 0.03, True))]
+
+
+def blade_sign(b, x, y, z, k, text, h=2.6, w=0.62, bg='#7a1f1c', fg='#ffe9c0', name='blade', emit=0.8, out=0.35):
+    """Upright sign that stands out from the front, readable from both sides."""
+    im = LT.canvas(int(w * 160), int(h * 160), bg); n = len(text); d = LT.ImageDraw.Draw(im); W_, H_ = im.size; d.rounded_rectangle((7, 7, W_ - 8, H_ - 8), 14, outline=fg, width=4)
+    for i, ch in enumerate(text): LT.write(im, ch, (W_ / 2, H_ * (0.075 + 0.85 * (i + 0.5) / n)), int(H_ * 0.78 / n), fg, 'BarlowCondensed-700')
+    m = S.printed(name, LT.art(im), 0.1, 0.4, emit); m.glow = lin(bg) * 0.25 + lin(fg) * 0.08; m.detail = 1.5; ed = S.metal('blade_edge', '#3a3d40', 0.35, 4)
+    with b.at(x=x, y=y - out, rot=-90): ornament(b, -w, 0, z, z + h, -0.06, m)
+    with b.at(x=x, y=y - out - w, rot=90): ornament(b, 0, w, z, z + h, -0.06, m)
+    b.box(x - 0.06, x + 0.06, y - out - w - 0.012, y - out - w, z - 0.02, z + h + 0.02, ed, ''); b.box(x - 0.06, x + 0.06, y - out, y - out + 0.012, z - 0.02, z + h + 0.02, ed, ''); b.box(x - 0.062, x + 0.062, y - out - w, y - out, z + h, z + h + 0.03, ed); b.box(x - 0.062, x + 0.062, y - out - w, y - out, z - 0.03, z, ed)
+    for zz in (z + 0.3, z + h - 0.3): b.tube([(x, y - out, zz), (x, y, zz)], 0.018, k.iron, 4)
+    b.light(x - 0.30, y - out - w / 2, z + h / 2, fg, 0.7, 0.4); b.light(x + 0.30, y - out - w / 2, z + h / 2, fg, 0.7, 0.4)
+
+
+def house_body(b, w, zs, k, hs, mats, deep=KB.DEEP, base=KB.BASE, sh=(), depth=0.24, side=None):
+    """Front storey by storey (zs: levels from the street up, hs: holes, mats: walls), side walls in three pieces."""
+    for i in range(len(zs) - 1): b.wall(0, w, zs[i] if i else base, zs[i + 1], 0.0015 * i, hs[i], mats[min(i, len(mats) - 1)], depth, k.trim)
+    cut = [base, zs[1], zs[len(zs) // 2 + 1], zs[-1]]
+    for i in range(3):
+        with b.at(x=0.0015 * i, y=deep, rot=-90): b.wall(0, deep, cut[i], cut[i + 1], 0, [h for h in sh if cut[i] <= h[2] < cut[i + 1]], side or k.plain, 0.16, k.trim)
+        with b.at(x=w - 0.0015 * i, y=0, rot=90): b.wall(0, deep, cut[i], cut[i + 1], 0, [], side or k.plain, 0.16, k.trim)
+
+
+def left_side(b, deep=KB.DEEP): return b.at(y=deep, rot=-90)
+
+
+def house_end(b, door, floors, share=(0.62, 0.48), kind='house', split=4.0):
+    b.extras.update(kind=kind, door=door, floors=floors); same_rooms(b); return light_up(b, lambda x, y, z: share[0] if z > split else share[1])
+
+
+def house_a_night():
+    NightKit.eye = GK.eye
+    with night_houses(): b = KB.house_a(lit=0.5)
+    b.name = 'house_a_night'; b.light(5.36, -0.42, 2.35, '#ffc68a', 1.6, 0.08); glows(b, 5.36, -0.36, 2.3, 0.2); return house_end(b, 4.5, 3, (0.55, 0.5))
+
+
+def house_b_night():
+    NightKit.eye = GK.eye
+    with night_houses(): b = KB.house_b(lit=0.5)
+    b.name = 'house_b_night'; [b.light(x, -0.55, 2.55, '#ffc68a', 1.1, 0.10) for x in (1.3, 3.3)]; return house_end(b, 3.8, 4, (0.6, 1.0), split=3.2)
+
+
+def galata_a():
+    """Limestone apartment house with a three-storey bay; lamp shop with coloured mosaic lamps in the window."""
+    b = B('galata_a', 201); k = GK(201, '#ece3d0', '#e8decb', '#51302a'); w = 7.4; zs = (0, 4.45, 7.95, 11.35, 14.60, 17.45); hs = [[] for _ in range(5)]; k.inner = S.paintwood('g201_in', '#8a5a34', 'v', 0.12, 0.2, 5, tint=0.0); T = k.trim
+    hs[0].append(shop_niche(b, 0.55, 4.55, 0.16, 3.15, 0, k, k.inner, sign('g201_sign', 'LÂLE AVİZE', 700, 82, '#2a1c17', '#f1cf8c', 'Barlow-600', spacing=14, border='#a07a3c', emit=0.10), 0.62, 1.15, 0.50, 1, 0.8, goods=lambda b, a, c, z, y: lamp_goods(b, a, c, z, y, 13, 2.55)))
+    hs[0].append(H.door(b, 5.38, 0.30, 1.22, 3.25, 0, k, arch=0.50, lamp=False)); lantern(b, 6.02, -0.52, 3.62, k, 1.3, 2.0, 0.55); b.tube([(6.02, 0, 4.58), (6.02, -0.52, 4.55)], 0.016, k.iron, 4)
+    stone_bay(b, 2.15, 5.25, (4.74, 7.95, 11.35, 14.37), 0, k, 0.76, 2, ('arc', 'cornice', 'none'), bh=0.50); xs = (0.62, 5.86)
+    for x in xs:
+        hs[1].append(french(b, x, zs[1] + 0.27, 0.92, 2.45, 0, k, hood='pediment', consoles=True)); balcony(b, x - 0.38, x + 1.30, zs[1] + 0.27, 0, k, 0.56, 'iron', 2)
+        hs[2].append(french(b, x, zs[2] + 0.74, 0.92, 1.88, 0, k, hood='cornice', kick=0, sill=True)); hs[3].append(french(b, x, zs[3] + 0.14, 0.92, 2.30, 0, k, arch=0.16, hood='none')); balcony(b, x - 0.38, x + 1.30, zs[3] + 0.14, 0, k, 0.50, 'iron', 2)
+        hs[4].append(french(b, x, zs[4] + 0.62, 0.86, 1.52, 0, k, arch=0.14, hood='none', kick=0, sill=True, transom=0.1)); ornament(b, x - 0.10, x + 1.02, zs[2] + 0.22, zs[2] + 0.58, -0.004, k.swag)
+    for x in (2.55, 3.95): hs[4].append(french(b, x, zs[4] + 0.02, 0.90, 2.15, 0, k, arch=0.16, hood='none'))
+    balcony(b, 2.15, 5.25, zs[4] - 0.02, 0, k, 0.76, 'stone', 0); [H.pot_plant(b, x, -0.52, zs[4], k, 0.85, i) for i, x in enumerate((2.45, 4.95))]
+    for i in (1, 2, 3, 4): b.cornice(0, w, 0, zs[i] - 0.12, BANDS, T)
+    sh = []
+    with left_side(b): sh = [H.sash_window(b, 5.2, zs[1] + 1.0, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 2.6, zs[2] + 0.9, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 5.2, zs[3] + 0.9, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 2.6, zs[4] + 0.7, 0.8, 1.4, 0, k, hood='none', frame=0.08)]; H.ac_unit(b, 3.9, 0, zs[3] + 0.7, k)
+    house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh)
+    for x in (0.0, w - 0.34): b.box(x, x + 0.34, -0.045, 0, zs[1] + 0.05, zs[5] - 0.70, k.rust, 'btu')
+    main_cornice(b, 0, w, 0, zs[5] + 0.06, k, 0.66, 0.42, 0.92, k.cart); z = zs[5] + 0.06; b.box(0, w, 0.0, 0.26, z, z + 0.22, T, 'bu'); n = 7                    # attic balustrade, urns, chimneys
+    for i in range(n): a = 0.24 + (w - 0.48) * i / n; ornament(b, a + 0.06, a + (w - 0.48) / n - 0.06, z + 0.22, z + 0.80, 0.03, k.bal); b.box(a - 0.065, a + 0.065, 0.0, 0.20, z + 0.22, z + 0.80, T, 'btu')
+    b.bevbox(-0.03, w + 0.03, -0.04, 0.30, z + 0.80, z + 0.92, T, 0.02, 'b')
+    for i, x in enumerate((0.22, 0.24 + (w - 0.48) * 2 / n, 0.24 + (w - 0.48) * 5 / n, w - 0.22)): b.box(x - 0.16, x + 0.16, -0.02, 0.26, z + 0.20, z + 0.96, T, 'bu'); b.lathe([(0.10, 0), (0.05, 0.05), (0.17, 0.24), (0.18, 0.32), (0.13, 0.34), (0, 0.34)], T, 8, x, 0.12, z + 0.94); b.lathe([(0.06, 0.34), (0.10, 0.42), (0.03, 0.54), (0, 0.60)], T, 6, x, 0.12, z + 0.94)
+    b.quad((0, 0.26, z + 0.1), (w, 0.26, z + 0.1), (w, KB.DEEP, z + 0.1), (0, KB.DEEP, z + 0.1), k.zinc2); big_chimney(b, 1.25, 4.4, z + 0.1, 1.3, 0.7, 2.0, k, 4); big_chimney(b, 6.3, 5.2, z + 0.1, 1.0, 0.7, 1.7, k, 3); antenna(b, 3.6, 3.6, z + 0.1, k, 2.6, 6, 0.5, 30); sat_dish(b, 5.0, 2.2, z + 1.0, k, 0.44, -30); b.tube([(5.0, 2.2, z + 0.1), (5.0, 2.2, z + 1.3)], 0.03, k.zinc, 5); return house_end(b, 6.0, 5)
+
+
+def passage(b, x0, x1, z0, h, y, k, depth=6.4, arch=1.1, end='#ffdca0'):
+    """Vaulted arcade through a house: shop windows left and right, lanterns under the vault, a round-arched glass door at the end. Returns the hole."""
+    zs = z0 + h - arch; w = x1 - x0; fl = pavers('pas_floor', 0.42, ('#cfc4ad', '#4a4744', '#d6ccb7', '#55504b'), '#8d8474', 7, 'square', 0.0, 1.0, 0.1, 0.3); wl = S.plaster('pas_wall', '#e4d3b0', 0.25, 'brick', 31, tint=False); wd = S.paintwood('pas_wood', '#3e5a4c', 'v', 0, 0.3, 32, tint=0.0); gl = night_glass('pas_glass', 1.0, 33, (-6, -9, 2.5), w=1.6, h=2.0, sill=0.5, shop=True, power=1.5); Yb = y + depth; p = arch_pts(x0, x1, zs, arch); sid = b._sid()
+    b.quad((x0, y, z0), (x1, y, z0), (x1, Yb, z0), (x0, Yb, z0), fl)
+    for a, c in zip(p, p[1:]): b.quad((a[0], y, a[1]), (a[0], Yb, a[1]), (c[0], Yb, c[1]), (c[0], y, c[1]), wl, smooth=sid)
+    ribs = [y + 0.10, y + depth * 0.36, y + depth * 0.68]
+    for yy in ribs[1:]:
+        q = arch_pts(x0 + 0.14, x1 - 0.14, zs, arch - 0.14)
+        for (a, c), (d, e) in zip(zip(p, p[1:]), zip(q, q[1:])): b.quad((d[0], yy, d[1]), (e[0], yy, e[1]), (c[0], yy, c[1]), (a[0], yy, a[1]), k.trim)
+        for a, c in ((x0, x0 + 0.14), (x1 - 0.14, x1)): b.box(a, c, yy, yy + 0.22, z0, zs, k.trim, 'btu')
+    for sd in (0, 1):                                                                # left wall (faces right), right wall (faces left)
+        with b.at(x=x1 if sd else x0, y=Yb if sd else y, rot=-90 if sd else 90):
+            at_ = (lambda q, ln: depth - q - ln) if sd else (lambda q, ln: q); ho = []
+            for q in (0.45, 2.65, 4.70): a = at_(q, 1.6); ho.append((a, a + 1.6, z0 + 0.55, z0 + 2.45, 0)); b.quad((a, 0.10, z0 + 0.55), (a + 1.6, 0.10, z0 + 0.55), (a + 1.6, 0.10, z0 + 2.45), (a, 0.10, z0 + 2.45), gl, 0.13 + q * 0.19 + 0.4 * sd); [b.box(u, u + 0.06, 0.04, 0.10, z0 + 0.55, z0 + 2.45, wd, 'btu') for u in (a, a + 0.77, a + 1.54)]; b.box(a - 0.06, a + 1.66, -0.05, 0.02, z0 + 2.45, z0 + 2.75, wd, 'b'); b.box(a - 0.06, a + 1.66, -0.04, 0.0, z0, z0 + 0.55, wd, 'bu')
+            b.wall(0, depth, z0, zs, 0, ho, wl, 0.10, wd)
+    b.wall(x0, x1, z0, zs, Yb, [(x0 + 0.5, x1 - 0.5, z0, zs - 0.35, 0)], wl, 0.12, k.trim); g = [(q[0], q[1]) for q in p]; b.face([(q[0], Yb, q[1]) for q in g], S.glass('pas_end', 'mixed', 1.0, 3, warm=end), [((q[0] - x0) / w, 0.6) for q in g], flip=True); b.quad((x0 + 0.5, Yb + 0.10, z0), (x1 - 0.5, Yb + 0.10, z0), (x1 - 0.5, Yb + 0.10, zs - 0.35), (x0 + 0.5, Yb + 0.10, zs - 0.35), gl, 0.77)
+    for i, yy in enumerate((y + 0.95, y + 3.1, y + 5.2)): lantern(b, (x0 + x1) / 2, yy, z0 + h - 1.15, k, 1.25, 2.2, 0.72)
+    for sd, q, t, c in ((0, 2.35, 'KİTAP', '#2f5d50'), (1, 2.35, 'SAAT', '#7a3328')):
+        x = x1 if sd else x0; s_ = -1 if sd else 1; m = sign('pas_' + t, t, 160, 60, c, '#f3e3bd', emit=0.35, size=0.66); xa, xb = sorted((x + s_ * 0.06, x + s_ * 0.66)); b.box(xa, xb, y + q, y + q + 0.04, z0 + 2.15, z0 + 2.40, k.iron, 'b'); ornament(b, xa + 0.015, xb - 0.015, z0 + 2.165, z0 + 2.385, y + q - 0.002, m)
+    return (x0, x1, z0, z0 + h, arch)
+
+
+def galata_b():
+    """Wide stone house with an arcade through its middle, pilasters over two storeys and a slate mansard roof with lit dormers."""
+    b = B('galata_b', 202); k = GK(202, '#e9dfcc', '#ebe2d0', '#2f4a44'); w = 9.6; zs = (0, 4.75, 8.35, 11.75, 14.75); hs = [[] for _ in range(4)]; ax = (1.20, 3.00, 4.80, 6.60, 8.40); T = k.trim; k.inner = S.plaster('g202_in', '#e2cfa8', 0.2, 'brick', 6, tint=False)
+    hs[0].append(passage(b, 3.55, 6.05, 0.06, 4.05, 0, k)); bk = S.printed('g202_books', book_picture(), 0.0, 0.5, emit=0.55); bk.glow = lin('#ffcf8a') * 0.16
+    hs[0].append(shop_niche(b, 0.55, 2.85, 0.16, 3.05, 0, k, bk, sign('g202_sign', 'MARTI SAHAF', 460, 92, '#20352f', '#f0dcae', 'Barlow-600', spacing=8, border='#b08a4a', emit=0.10), 0.0, 0.95, 0.50, 1, 1.0, goods=book_goods, bars=2))
+    sh_ = S.metal('g202_kepenk', '#8d9693', 0.35, 9, ribs=0.085, rib_depth=0.012, along='u', gloss=0.5); hs[0].append((6.75, 9.05, 0.12, 3.20, 0)); b.quad((6.75, 0.16, 0.12), (9.05, 0.16, 0.12), (9.05, 0.16, 2.78), (6.75, 0.16, 2.78), graffiti('g202_graf', sh_)); b.box(6.75, 9.05, 0.06, 0.24, 2.78, 3.20, k.zinc, 'blr'); b.box(6.65, 9.15, -0.07, 0, 3.30, 3.82, k.door, 'b'); ornament(b, 6.72, 9.08, 3.36, 3.76, -0.072, sign('g202_sign2', 'TELLİ SAZ EVİ', 460, 78, '#6a2a22', '#f2ddb0', 'Barlow-600', spacing=4, border='#c99d4f', emit=0.02, age=0.5))
+    for x in (3.20, 6.40): b.box(x - 0.24, x + 0.24, -0.10, 0, KB.BASE, 3.05, T, 'b'); b.cornice(x - 0.24, x + 0.24, -0.10, 3.05, [(0, 0), (0.05, 0.03), (0.05, 0.10), (0, 0.13)], T)
+    nm = sign('g202_pas', 'YELKOVAN PASAJI', 720, 70, '#1f2a33', '#f7d995', 'Barlow-600', spacing=16, emit=0.55); b.box(3.30, 6.30, -0.13, 0, 4.12, 4.52, k.iron, 'b'); ornament(b, 3.34, 6.26, 4.16, 4.48, -0.132, nm); b.light(4.8, -0.75, 4.1, '#ffd092', 0.9, 0.4); [lantern(b, x, -0.52, 3.15, k, 1.15, 1.7, 0.30) for x in (3.20, 6.40)]; [b.tube([(x, 0, 3.86), (x, -0.52, 3.84)], 0.014, k.iron, 4) for x in (3.20, 6.40)]
+    for i, x in enumerate(ax): hs[1].append(french(b, x - 0.50, zs[1] + 0.16, 1.0, 2.52, 0, k, hood='arc' if i == 2 else 'pediment' if i % 2 == 0 else 'cornice', consoles=True))
+    balcony(b, ax[1] - 0.80, ax[3] + 0.80, zs[1] + 0.16, 0, k, 0.78, 'stone', 4); [balcony(b, x - 0.76, x + 0.76, zs[1] + 0.16, 0, k, 0.50, 'iron', 2) for x in (ax[0], ax[4])]
+    for i, x in enumerate(ax): hs[2].append(french(b, x - 0.48, zs[2] + 0.80, 0.96, 1.95, 0, k, hood='cornice', kick=0, sill=True, consoles=i in (1, 3))); ornament(b, x - 0.46, x + 0.46, zs[2] + 0.28, zs[2] + 0.62, -0.004, k.scroll)
+    for x in ax: hs[3].append(french(b, x - 0.46, zs[3] + 0.55, 0.92, 1.70, 0, k, arch=0.46, hood='none', kick=0, sill=True, transom=0.1))
+    for x in (0.10, 2.10, 7.50, 9.14): pilaster(b, x - (0.0 if x < 9 else 0.0), x + 0.36, zs[2] - 0.02, zs[3] + 2.55, 0, k, 0.08, 3)
+    for i in (1, 2, 3): b.cornice(0, w, 0, zs[i] - 0.12, BANDS, T)
+    with left_side(b): sh = [H.sash_window(b, 5.2, zs[1] + 1.0, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 2.4, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 5.2, zs[3] + 0.6, 0.85, 1.5, 0, k, hood='none', frame=0.08)]
+    house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh); z = zs[4] + 0.10; main_cornice(b, 0, w, 0, z, k, 0.68, 0.44, 0.80, k.cart); b.quad((0, 0, z), (w, 0, z), (w, 0.40, z), (0, 0.40, z), k.zinc2)
+    sl, hh, run = slate('g202_slate', 9), 2.55, 0.80; y0 = 0.34; b.quad((0.24, y0, z), (w - 0.24, y0, z), (w - 0.24, y0 + run, z + hh), (0.24, y0 + run, z + hh), sl); b.box(0.24, w - 0.24, y0 + run - 0.10, y0 + run + 0.12, z + hh - 0.05, z + hh + 0.13, k.zinc, 'b'); b.quad((0.24, y0 + run, z + hh + 0.06), (w - 0.24, y0 + run, z + hh + 0.06), (w - 0.24, KB.DEEP, z + hh + 0.5), (0.24, KB.DEEP, z + hh + 0.5), k.zinc2)
+    for x in (0.0, w - 0.28): party_wall(b, x, x + 0.28, [(0.10, z + 0.35), (0.55, z + 0.85), (y0 + run - 0.05, z + hh + 0.30), (KB.DEEP, z + hh + 0.75)], k)
+    dg = night_glass('g202_dorm', 1.0, 12, GK.eye, sill=0.8, h=1.2, w=0.9)
+    for i, x in enumerate((ax[0] + 0.55, ax[2], ax[4] - 0.55)): dormer(b, x, y0 + 0.02, lambda q: z + 0.02, 1.34, 1.72, k, k.zinc2, dg, wall=T, rise=0.36, rn=(0.32, 0.61, 0.17)[i], back=y0 + run + 0.4)
+    big_chimney(b, 0.45, 3.0, z + hh + 0.3, 0.62, 1.7, 1.7, k, 2); big_chimney(b, 9.15, 2.7, z + hh + 0.3, 0.62, 1.9, 1.5, k, 2); antenna(b, 6.9, 2.4, z + hh, k, 2.7, 6, 0.5, 20); blade_sign(b, 9.26, 0, 8.65, k, 'OTEL', 2.7, 0.62, '#1f3f6b', '#ffeabf', 'g202_otel'); return house_end(b, 4.8, 5)
+
+
+def book_picture(seed=5, w=300, h=200):
+    """Bookshelves from floor to ceiling."""
+    r = np.random.default_rng(seed); im = np.zeros((h, w, 3)); im[:] = lin('#4d2e19'); P = [lin(x) for x in ('#8a3b2a', '#c79a55', '#35566b', '#d9cdb2', '#5c6b3f', '#7a4a6a', '#2f3e4c', '#b86a3a', '#e6dcc4')]; n = 6
+    for i in range(n):
+        y1 = int(h * (i + 1) / n) - 3; y0 = int(h * i / n) + 2; im[y0:y1] = lin('#3a2414') * np.linspace(0.5, 1.1, y1 - y0)[:, None, None]; x = 3
+        while x < w - 7:
+            bw = int(r.integers(3, 7)); bh = int((y1 - y0) * r.uniform(0.62, 0.92)); c = P[r.integers(len(P))] * r.uniform(0.7, 1.15); im[y1 - bh:y1, x:x + bw] = c; im[y1 - bh:y1, x] = c * 0.5
+            if r.random() < 0.6: q = y1 - int(bh * r.uniform(0.6, 0.85)); im[q:q + 2, x + 1:x + bw - 1] = lin('#e8d7a8')
+            x += bw + (int(r.integers(6, 16)) if r.random() < 0.05 else 0)
+        im[y1:y1 + 4] = lin('#7a4d2a') * np.linspace(1.2, 0.4, len(im[y1:y1 + 4]))[:, None, None]
+        if i % 2 == 0: a = int(w * 0.48); im[y0 - 2:y1 + 3, a:a + 5] = lin('#6b4224')
+    return np.dstack([im, np.ones((h, w))]).astype(np.float32)
+
+
+def book_goods(b, x0, x1, z, y, seed=6):
+    r = np.random.default_rng(seed); n = max(2, round((x1 - x0) / 0.34))
+    for i in range(n):
+        x = x0 + (x1 - x0) * (i + 0.5) / n; h = 0.0
+        for j in range(int(r.integers(2, 6))):
+            t = 0.03 + 0.03 * r.random(); m = S.flat(f'kitap{(i + j * 3) % 5}', ('#7d352a', '#c2954e', '#33546b', '#d8ccb0', '#56663c')[(i + j * 3) % 5], 0.7, dirt=0)
+            with b.at(x=x, y=y - 0.08 + 0.1 * (i % 2), z=z + h, rot=float(r.uniform(-25, 25))): b.box(-0.12, 0.12, -0.085, 0.085, 0, t, m, 'b')
+            h += t
+    with b.at(x=x0 + 0.24, y=y + 0.22, z=z, rx=-14): b.box(-0.15, 0.15, -0.015, 0.015, 0, 0.42, S.flat('kitap_ac', '#e9dfc8', 0.8, dirt=0), 'b')
+
+
+def graffiti(name, base, seed=3):
+    """Paint marks on a rolling shutter: an invented wave tag and a cat."""
+    from PIL import Image, ImageDraw, ImageFilter
+    W_, H_ = 460, 520; im = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); d = ImageDraw.Draw(im); c1, c2, c3 = (64, 176, 190, 235), (240, 226, 190, 240), (30, 34, 44, 250)
+    for q, (c, wd) in enumerate(((c3, 46), (c1, 32), (c2, 9))): d.line([(40 + t * 3.8, 300 + 70 * math.sin(t * 0.095) - t * 0.45) for t in range(0, 101)], fill=c, width=wd, joint='curve'); d.line([(60 + t * 3.5, 390 + 38 * math.sin(t * 0.13 + 1) - t * 0.3) for t in range(0, 101)], fill=c, width=max(5, wd // 2), joint='curve')
+    d.ellipse((300, 96, 392, 190), fill=c3); d.polygon([(306, 130), (304, 70), (346, 104)], fill=c3); d.polygon([(388, 130), (392, 70), (350, 104)], fill=c3); d.ellipse((322, 128, 340, 146), fill=(255, 214, 90, 255)); d.ellipse((354, 128, 372, 146), fill=(255, 214, 90, 255)); a = np.asarray(im.filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255; a = np.dstack([np.where(a[..., :3] < 0.04045, a[..., :3] / 12.92, ((a[..., :3] + 0.055) / 1.055) ** 2.4), a[..., 3]]).astype(np.float32)
+
+    def f(q): r = base.f(q); t = S.sample(a, q.uv[:, 0], q.uv[:, 1], False, 1.0); k = np.clip(t[:, 3] * (0.75 + 0.35 * q.fbm(6, 4, 0.6, seed)), 0, 1) * 0.9; r['c'] = mix(np.asarray(r['c'], np.float32), t[:, :3] * 0.85, k); return r
+    return S.Mat(name, f, avg=base.avg, rough=0.6, spec=0.4)
+
+
+def whip_rail(b, x0, x1, y, z, k, out=0.6, h=0.95, n=5):
+    """Art nouveau balcony: slab with rounded corners and an iron railing whose bars bend like stems."""
+    T = k.trim; f = y - out; c = 0.28; pl = [(x0, y), (x0, f + c), (x0 + c * 0.3, f + c * 0.3), (x0 + c, f), (x1 - c, f), (x1 - c * 0.3, f + c * 0.3), (x1, f + c), (x1, y)]; sid = b._sid()
+    b.face([(*p, z) for p in pl], T, flip=False); b.face([(*p, z - 0.13) for p in pl], k.soffit, flip=True)
+    for p, q in zip(pl, pl[1:]): b.quad((*p, z - 0.13), (*q, z - 0.13), (*q, z), (*p, z), T, smooth=sid)
+    in_ = [(x0 + 0.05, y), (x0 + 0.05, f + c), (x0 + c * 0.3 + 0.03, f + c * 0.3 + 0.03), (x0 + c, f + 0.05), (x1 - c, f + 0.05), (x1 - c * 0.3 - 0.03, f + c * 0.3 + 0.03), (x1 - 0.05, f + c), (x1 - 0.05, y)]; b.tube([(*p, z + h) for p in in_], 0.022, k.iron, 5); b.tube([(*p, z + 0.09) for p in in_], 0.012, k.iron, 4); L = x1 - x0 - 2 * c; yy = f + 0.05; r = 0.011
+    def strip(pts):
+        for (xa, za), (xb, zb) in zip(pts, pts[1:]): d = math.hypot(xb - xa, zb - za) or 1; nx, nz = -(zb - za) / d * r, (xb - xa) / d * r; b.quad((xa - nx, yy, za - nz), (xb - nx, yy, zb - nz), (xb + nx, yy, zb + nz), (xa + nx, yy, za + nz), k.iron)
+    for i in range(n):
+        a = x0 + c + L * i / n; w = L / n
+        for sg, xa in ((1, a), (-1, a + w)):
+            strip([(xa + sg * w * u, z + 0.09 + (h - 0.09) * v) for u, v in ((0.05, 0), (0.05, 0.30), (0.16, 0.55), (0.42, 0.72), (0.50, 0.88), (0.40, 1.0))]); strip([(xa + sg * w * (0.30 + 0.14 * math.cos(t)), z + 0.36 + w * 0.14 * math.sin(t)) for t in np.linspace(-2.6, 2.4, 7)])
+        strip([(a, z + 0.09), (a, z + h)])
+    strip([(x0 + c + L, z + 0.09), (x0 + c + L, z + h)])
+    for x, sg in ((x0 + 0.05, 1), (x1 - 0.05, -1)): [b.tube([(x, y - q, z + 0.09), (x, y - q, z + h)], 0.009, k.iron, 3) for q in (0.12, 0.26)]
+    for x in (x0 + 0.30, x1 - 0.30): console(b, x, y, z - 0.12, T, 0.18, 0.44, out * 0.8)
+
+
+def galata_c():
+    """Art nouveau house: painted plaster, a round corner bay with a little scaled dome, bent iron railings, pastry shop."""
+    b = B('galata_c', 203); k = GK(203, '#f1ebde', '#ece2cd', '#5b3a25'); k.wall = S.plaster('g203_wall', '#f0e9db', 0.42, 'brick', 203, tint=True, peel=0.4); w = 6.8; zs = (0, 4.35, 7.75, 11.05, 14.20, 16.75); hs = [[] for _ in range(5)]; T = k.trim; k.inner = S.paintwood('g203_in', '#e8d6b4', 'v', 0.12, 0.2, 5, tint=0.0); xc, R0 = 1.75, 1.22                                      # bay: half a twelve-sided tower
+    bar = S.printed('g203_shelf', shelf_picture(8), 0.0, 0.5, emit=0.75); bar.glow = lin('#ffd9a0') * 0.25; hs[0].append(shop_niche(b, 0.50, 4.30, 0.16, 3.15, 0, k, bar, sign('g203_sign', 'KANDİL PASTANESİ', 720, 84, '#f3e6cf', '#7a2f3a', 'Barlow-600', spacing=6, border='#b9804e', emit=0.22), 0.55, 1.05, 0.55, -1, 1.1, wood=S.paintwood('g203_shop', '#7a3f4c', 'v', 0, 0.3, 8, tint=0.0), goods=cake_goods)); H.awn(b, 0.35, 4.45, -0.10, 3.18, S.cloth('aw_pasta', '#b5566a', '#f6ecd8', 'stripe', 11), k, out=1.05, drop=0.42, valance=0.18)
+    hs[0].append(H.door(b, 5.12, 0.30, 1.16, 3.05, 0, k, arch=0.58, lamp=False)); ornament(b, 4.92, 6.48, 3.55, 4.02, -0.004, k.cart); lantern(b, 5.70, -0.50, 3.45, k, 1.25, 1.9, 0.42); b.tube([(5.70, 0, 4.24), (5.70, -0.50, 4.24)], 0.014, k.iron, 4)
+    n = 12; P = lambda i, r=R0: (xc - r * math.cos(math.pi * i / 6), -r * math.sin(math.pi * i / 6)); zb = (4.70, 7.75, 11.05, 14.05); sid = b._sid()                                             # six faces, three of them with windows
+    for f_ in range(3):
+        a, c = zb[f_], zb[f_ + 1]
+        for i in range(6):
+            p, q = P(i), P(i + 1); L = math.hypot(q[0] - p[0], q[1] - p[1])
+            with b.at(x=p[0], y=p[1], rot=math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))):
+                ho = []
+                if i in (1, 2, 3, 4): ho = [(0.085, L - 0.085, a + 0.92, c - 0.58, 0)]; H.pane(b, 0.085, L - 0.085, a + 0.92, c - 0.58, 0.09, k, 0.04, 2, 1, rnd=0.137 + 0.21 * f_ + 0.0 * i); ornament(b, 0.05, L - 0.05, a + 0.28, a + 0.76, -0.006, k.swag if f_ % 2 else k.scroll)
+                b.wall(0, L, a, c, 0, ho, k.wall, 0.12, T); b.box(0.0, L, -0.05, 0.02, a + 0.80, a + 0.90, T, 'blr'); b.box(0, L, -0.035, 0.02, c - 0.56, c - 0.42, T, 'blr')
+        ring = lambda r0, z0, r1, z1, m=T: [b.quad((*P(i, r0), z0), (*P(i + 1, r0), z0), (*P(i + 1, r1), z1), (*P(i, r1), z1), m, smooth=sid) for i in range(6)]
+        ring(R0, a - 0.02, R0 + 0.07, a + 0.03); ring(R0 + 0.07, a + 0.03, R0 + 0.07, a + 0.11); ring(R0 + 0.07, a + 0.11, R0, a + 0.15)
+    corb = [(0.18, -1.05), (0.34, -0.86), (0.42, -0.62), (0.70, -0.40), (0.98, -0.24), (1.16, -0.10), (1.22, 0.0)]
+    for (r0, z0), (r1, z1) in zip(corb, corb[1:]): ring(r0, zb[0] + z0, r1, zb[0] + z1)
+    zt = zb[3]; [ring(R0 + r0, zt + z0, R0 + r1, zt + z1) for (r0, z0), (r1, z1) in zip(((0, -0.10), (0.05, -0.06), (0.08, 0.04), (0.20, 0.12), (0.22, 0.24), (0.02, 0.30)), ((0.05, -0.06), (0.08, 0.04), (0.20, 0.12), (0.22, 0.24), (0.02, 0.30), (0.02, 0.31)))]
+    # turret with a lit ring of windows and a dome of scales
+    zz, r1 = zt + 0.30, 1.02; yo = -0.12
+    for i in range(12):
+        p, q = [(xc - r1 * math.cos(math.pi * j / 6), yo - r1 * math.sin(math.pi * j / 6)) for j in (i, i + 1)]; L = math.hypot(q[0] - p[0], q[1] - p[1])
+        with b.at(x=p[0], y=p[1], rot=math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))):
+            win = i in (1, 2, 3, 4); ho = [(0.09, L - 0.09, zz + 0.50, zz + 1.72, 0)] if win else []
+            if win: H.pane(b, 0.09, L - 0.09, zz + 0.50, zz + 1.72, 0.06, k, 0.035, 2, 1, rnd=0.771)
+            b.wall(0, L, zz, zz + 2.05, 0, ho, k.wall, 0.08, T); b.box(0, L, -0.04, 0.02, zz + 1.76, zz + 1.86, T, 'blr'); b.box(0, L, -0.04, 0.02, zz + 0.38, zz + 0.47, T, 'blr')
+    sc_ = scales('g203_scale', 6); zd = zz + 2.05; b.lathe([(r1 + 0.02, 0), (r1 + 0.20, 0.08), (r1 + 0.22, 0.16), (r1 + 0.08, 0.20)], T, 16, xc, yo, zd - 0.02); b.lathe([(r1 + 0.10, 0.18), (r1 + 0.12, 0.42), (r1 * 0.98, 0.80), (r1 * 0.72, 1.18), (r1 * 0.42, 1.48), (0.20, 1.70), (0.12, 1.95)], sc_, 16, xc, yo, zd); b.lathe([(0.13, 1.92), (0.17, 2.0), (0.10, 2.06), (0.05, 2.14), (0.10, 2.25), (0.10, 2.32), (0.03, 2.42), (0.022, 2.95), (0, 3.05)], k.brass, 8, xc, yo, zd)
+    # right side: wide windows with curved balconies
+    x = 4.95; W2 = 1.34
+    for i, (h, ar, kick) in enumerate(((2.55, 0.62, 0.3), (2.40, 0.0, 0.3), (2.35, 0.62, 0.3))): hs[i + 1].append(french(b, x - W2 / 2, zs[i + 1] + 0.16, W2, h, 0, k, arch=ar, hood='none' if ar else 'cornice', cols=2, consoles=False, kick=kick)); whip_rail(b, x - 1.12, x + 1.12, 0, zs[i + 1] + 0.16, k, 0.66 - 0.06 * i, 0.94, 5)
+    for i in (1, 3): ornament(b, x - 0.50, x + 0.50, zs[i] + 2.86, zs[i] + 3.12, -0.055, k.swag)
+    for xx in (3.75, 4.65, 5.55): hs[4].append(french(b, xx - 0.32, zs[4] + 0.52, 0.64, 1.45, 0, k, arch=0.32, hood='none', kick=0, sill=True, frame=0.10, transom=0.1, key=False))
+    for xx in (0.60,): hs[4].append(french(b, xx - 0.28, zs[4] + 0.52, 0.56, 1.40, 0, k, arch=0.28, hood='none', kick=0, sill=True, frame=0.10, transom=0.1, key=False))
+    for i in (1, 2, 3, 4): b.cornice(0, w, 0, zs[i] - 0.12, BANDS, T)
+    b.quad((3.05, -0.012, zs[4] - 0.62), (w - 0.35, -0.012, zs[4] - 0.62), (w - 0.35, -0.012, zs[4] - 0.18), (3.05, -0.012, zs[4] - 0.18), tile_band('g203_tiles'))
+    with left_side(b): sh = [H.sash_window(b, 5.0, zs[1] + 1.0, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 2.4, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 4.6, zs[3] + 0.8, 0.85, 1.5, 0, k, hood='none', frame=0.08)]
+    house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh); z = zs[5]
+    for xx in (3.10, w - 0.30): b.box(xx, xx + 0.30, -0.05, 0, zs[1] + 0.05, z - 0.10, T, 'btu')
+    top = [(0.0, z + 0.35), (2.9, z + 0.35), (3.2, z + 0.62), (3.7, z + 0.82), (4.25, z + 1.12), (4.95, z + 1.26), (5.65, z + 1.12), (6.2, z + 0.82), (6.5, z + 0.62), (w, z + 0.62)]                # wavy gable
+    b.face([(0, 0, z), (w, 0, z)] + [(p, 0, q) for p, q in top[::-1]], k.wall); b.cornice(0, w, 0, z - 0.08, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.20, 0.15), (0.22, 0.22), (0.22, 0.28), (0, 0.32)], T)
+    for (xa, za), (xb, zb_) in zip(top, top[1:]): b.quad((xa, -0.07, za - 0.02), (xb, -0.07, zb_ - 0.02), (xb, -0.07, zb_ + 0.10), (xa, -0.07, za + 0.10), T); b.quad((xa, -0.07, za + 0.10), (xb, -0.07, zb_ + 0.10), (xb, 0.24, zb_ + 0.10), (xa, 0.24, za + 0.10), T); b.quad((xb, 0.24, zb_ - 0.6), (xa, 0.24, za - 0.6), (xa, 0.24, za + 0.10), (xb, 0.24, zb_ + 0.10), k.plain); b.quad((xa, 0.0, za - 0.02), (xb, 0.0, zb_ - 0.02), (xb, -0.07, zb_ - 0.02), (xa, -0.07, za - 0.02), T)
+    ornament(b, x - 0.62, x + 0.62, z + 0.36, z + 0.92, -0.006, k.cart); b.quad((0, 0.24, z + 0.1), (w, 0.24, z + 0.1), (w, KB.DEEP, z + 0.1), (0, KB.DEEP, z + 0.1), k.zinc2); big_chimney(b, 3.9, 5.4, z + 0.1, 1.25, 0.7, 2.3, k, 4); antenna(b, 5.9, 3.2, z + 0.1, k, 2.9, 5, 0.46, 15); sat_dish(b, 4.75, 2.4, z + 1.35, k, 0.42, -45); b.tube([(4.75, 2.4, z), (4.75, 2.4, z + 1.55)], 0.03, k.zinc, 5); return house_end(b, 5.7, 5)
+
+
+def scales(name, seed=0, a='#4f7f7a', b_='#7fa39a'):
+    """Copper dome covered with round scales, green with age."""
+    A, B_ = C(a), C(b_)
+
+    def f(q):
+        u, v = q.uv[:, 0] * 26, q.uv[:, 1] * 13; j = np.floor(v); i = np.floor(u + 0.5 * (j % 2)); fu, fv = u + 0.5 * (j % 2) - i - 0.5, v - j; d = np.hypot(fu * 1.15, 1 - fv); e = step(d, 0.62, 0.52) * 0 + step(np.abs(d - 0.60), 0.0, 0.10); r = rand(i, j, seed=seed); n = q.fbm(4, 4, 0.6, seed); c = mix(A, B_, np.clip(0.35 * r + 0.75 * n, 0, 1)); c = sc(c, (0.55 + 0.45 * e) * (0.80 + 0.35 * (1 - fv))); c = mix(c, C('#5a4030'), step(n + 0.2 * r, 0.40, 0.25) * 0.6); return dict(c=c, h=e * 0.006 + (1 - fv) * 0.008, paint=0.0, rough=0.55)
+    return S.Mat(name, f, avg=A, rough=0.55, spec=0.45)
+
+
+def tile_band(name, seed=1):
+    """Glazed frieze: white and blue tulips on turquoise."""
+    from PIL import Image, ImageDraw, ImageFilter
+    k = 3; W_, H_ = 640 * k, 88 * k; im = Image.new('RGB', (W_, H_), '#2f7f8c'); d = ImageDraw.Draw(im); n = 9; d.rectangle((0, 0, W_, 7 * k), fill='#e8dfc6'); d.rectangle((0, H_ - 7 * k, W_, H_), fill='#e8dfc6')
+    for i in range(n):
+        x = W_ * (i + 0.5) / n; y = H_ * 0.80
+        for s, c in ((1.0, '#f1ead6'), (0.62, '#b9423a' if i % 2 else '#1f3f7a')): d.polygon([(x, y - 48 * k * s), (x + 15 * k * s, y - 30 * k * s), (x + 11 * k * s, y - 8 * k * s), (x, y), (x - 11 * k * s, y - 8 * k * s), (x - 15 * k * s, y - 30 * k * s)], fill=c)
+        for sg in (-1, 1): d.arc((x + sg * 24 * k - 17 * k, y - 34 * k, x + sg * 24 * k + 17 * k, y + 6 * k), 180 if sg < 0 else 270, 270 if sg < 0 else 360, fill='#f1ead6', width=3 * k); d.ellipse((x + sg * 34 * k - 4 * k, y - 20 * k, x + sg * 34 * k + 4 * k, y - 12 * k), fill='#e0b45a')
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(k * 0.4)).resize((640, 88), Image.LANCZOS), np.float32) / 255; a = np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4); m = S.printed(name, np.dstack([a, np.ones(a.shape[:2])]).astype(np.float32), 0.3, 0.2); m.coat = 0.6; m.detail = 1.3; return m
+
+
+def galata_d():
+    """Narrow brick workshop house: wide lit studio windows under flat arches, instrument maker below, a small roof garden."""
+    b = B('galata_d', 204); k = GK(204, '#ded3bf', '#e4d9c4', '#28434a'); br = S.brick('g204_brick', '#a9614a', '#8a4836', '#b9ab95', seed=204, dirt=0.55, tint=0.0); w = 5.4; zs = (0, 4.15, 7.45, 10.65, 13.75); hs = [[] for _ in range(4)]; T = k.trim; k.inner = S.paintwood('g204_in', '#a06a3a', 'v', 0.12, 0.2, 5, tint=0.0); k.plain = S.plaster('g204_side', '#d6cbb8', 0.75, 'brick', 9, tint=False)
+    sz = S.printed('g204_saz', saz_picture(), 0.0, 0.5, emit=0.34); sz.glow = lin('#ffcf8a') * 0.10; hs[0].append(shop_niche(b, 0.45, 3.65, 0.16, 2.95, 0, k, sz, sign('g204_sign', 'NEFES MÜZİK', 620, 88, '#23383d', '#f0d59a', 'Barlow-600', spacing=10, border='#a9854a', emit=0.12), 0.0, 1.0, 0.45, 1, 1.25, goods=drum_goods)); hs[0].append(H.door(b, 4.12, 0.30, 0.94, 2.70, 0, k, arch=0.0, lamp=True)); b.light(5.30, -0.42, 2.45, '#ffc68a', 1.2, 0.08)
+    for i in range(1, 4):
+        z = zs[i] + (0.12 if i == 1 else 0.72); h = 2.45 if i == 1 else 1.80; X = ((0.50, 1.95), (2.95, 1.95)) if i != 1 else ((0.50, 1.95), (2.95, 1.95))
+        for x, ww in X: hs[i].append(studio_window(b, x, z, ww, h, 0, k, 0.22))
+    balcony(b, 0.28, 5.12, zs[1] + 0.12, 0, k, 0.60, 'iron', 4)
+    for i in (1, 2, 3): b.cornice(0, w, 0, zs[i] - 0.14, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.06, 0.18), (0.10, 0.20), (0.10, 0.25), (0, 0.28)], T)
+    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 2.2, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='none', frame=0.08), H.sash_window(b, 4.9, zs[3] + 0.7, 0.85, 1.5, 0, k, hood='none', frame=0.08)]; b.tube([(6.6, -0.07, zs[4] - 0.2), (6.6, -0.07, 0)], 0.05, k.zinc, 6)
+    house_body(b, w, zs, k, hs, (k.rust, br), sh=sh); z = zs[4]
+    for x in (0.0, 2.55, w - 0.30): b.box(x, x + 0.30, -0.06, 0, zs[1] + 0.14, z - 0.10, br, 'btu')
+    for i in range(int(w / 0.30)): x = 0.03 + i * 0.30; b.box(x, x + 0.17, -0.10, 0, z - 0.34, z - 0.10, br, 'btu')
+    b.cornice(0, w, 0, z - 0.10, [(0.0, 0), (0.12, 0.02), (0.14, 0.10), (0.24, 0.16), (0.26, 0.24), (0, 0.27)], T); b.box(0, w, 0, 0.24, z + 0.1, z + 0.72, br, 'bu'); slabs(b, -0.05, w + 0.05, -0.05, 0.29, z + 0.72, z + 0.80, k.cope); b.quad((0, 0.24, z + 0.02), (w, 0.24, z + 0.02), (w, KB.DEEP, z + 0.02), (0, KB.DEEP, z + 0.02), k.pave)
+    pergola(b, 0.5, 3.2, 1.0, 3.2, z, k, 2.45, 2, 5); bulbs(b, (0.45, 0.92, z + 2.5), (3.25, 0.92, z + 2.5), 8, k, 0.18, 0.5); tree_pot(b, 4.0, 0.75, z, k, 1.25, 'olive'); tree_pot(b, 4.85, 0.85, z, k, 1.1, 'cypress')
+    with b.moving(wind=lambda p: 0.8 * min(1.0, max(0.0, (z + 1.9 - p[2]) / 0.9))): washing(b, (3.3, 1.9, z + 1.95), (5.2, 2.1, z + 1.98), k, ('sheet', 'shirt', 'towel'), 21, 0.06)
+    pole(b, 5.2, 2.1, z, 2.1, k); big_chimney(b, 1.2, 5.6, z, 1.1, 0.7, 2.5, k, 3, br); antenna(b, 3.7, 4.6, z, k, 3.0, 6, 0.5, 25); return house_end(b, 4.6, 4)
+
+
+def studio_window(b, x, z, w, h, y, k, arch=0.22):
+    """Wide workshop window under a flat arch: three parts, iron bars, stone sill and stone key blocks. Returns the hole."""
+    e = y + 0.14; x1, z1 = x + w, z + h; rn = float(b.r.random()); T = k.trim; zs = z1 - arch; p = arch_pts(x, x1, zs, arch); g = e + 0.03; b.face([(x, g, z), (x1, g, z)] + [(q[0], g, q[1]) for q in p[::-1]], k.glass, [(0, 0), (1, 0)] + [((q[0] - x) / w, (q[1] - z) / h) for q in p[::-1]], rn); m = k.sash
+    for i in range(4): a = x + (w - 0.055) * i / 3; b.box(a, a + 0.055, e, g + 0.01, z, zs + (0.0 if i in (0, 3) else arch * 0.86), m, 'btu')
+    for zz in (z, z + (zs - z) * 0.72, zs - 0.05): b.box(x, x1, e - 0.004, g + 0.01, zz, zz + 0.05, m, 'blr')
+    for i in range(3): a = x + w * (i + 0.5) / 3; b.box(a - 0.010, a + 0.010, e + 0.01, g + 0.01, z + 0.05, zs, m, 'btu')
+    b.box(x + 0.04, x1 - 0.04, e + 0.008, g + 0.01, z + (zs - z) * 0.36, z + (zs - z) * 0.36 + 0.022, m, 'blrt'); q = arch_pts(x - 0.14, x1 + 0.14, zs, arch + 0.20); o = 0.045
+    for i in range(len(p) - 1): A0, A1, C0, C1 = p[i], p[i + 1], q[i], q[i + 1]; b.quad((A0[0], y - o, A0[1]), (A1[0], y - o, A1[1]), (C1[0], y - o, C1[1]), (C0[0], y - o, C0[1]), T); b.quad((C0[0], y - o, C0[1]), (C1[0], y - o, C1[1]), (C1[0], y, C1[1]), (C0[0], y, C0[1]), T); b.quad((A0[0], y, A0[1]), (A1[0], y, A1[1]), (A1[0], y - o, A1[1]), (A0[0], y - o, A0[1]), T)
+    c = (x + x1) / 2; b.prism([(c - 0.09, z1 - 0.03), (c + 0.09, z1 - 0.03), (c + 0.13, z1 + 0.27), (c - 0.13, z1 + 0.27)], y - 0.09, y, T, caps='near'); b.bevbox(x - 0.12, x1 + 0.12, y - 0.11, y + 0.03, z - 0.10, z, T, 0.014, 'b'); return (x, x1, z, z1, arch)
+
+
+def drum_goods(b, x0, x1, z, y):
+    """Hand drums, a violin case and a gramophone in the window of the instrument maker."""
+    sk, wd, br = S.flat('deri', '#eadfc6', 0.7, dirt=0), S.wood('darb', '#8a4a26', 'v', 0, 0.2, 3), S.metal('gram_brass', '#b98f45', 0.1, 3, bare=True, gloss=0.25)
+    for i, t in enumerate((0.10, 0.27, 0.86)): x = x0 + (x1 - x0) * t; s = 0.9 + 0.25 * (i % 2); b.lathe([(0.11 * s, 0), (0.075 * s, 0.12 * s), (0.07 * s, 0.20 * s), (0.14 * s, 0.34 * s), (0.145 * s, 0.40 * s)], wd if i % 2 else br, 10, x, y + 0.05 * (i % 2), z); b.lathe([(0.145 * s, 0.40 * s), (0, 0.405 * s)], sk, 10, x, y + 0.05 * (i % 2), z)
+    x = x0 + (x1 - x0) * 0.58; b.bevbox(x - 0.17, x + 0.17, y - 0.16, y + 0.16, z, z + 0.16, wd, 0.015, 'b'); b.lathe([(0.13, 0.165), (0.13, 0.175), (0, 0.176)], S.flat('plak', '#1a1a1c', 0.3, dirt=0, spec=0.8), 14, x, y, z); b.tube([(x + 0.12, y + 0.10, z + 0.16), (x + 0.15, y + 0.12, z + 0.36), (x + 0.06, y + 0.06, z + 0.44)], [0.018, 0.022, 0.030], br, 6)
+    with b.at(x=x + 0.06, y=y + 0.06, z=z + 0.44, ry=-38, rx=38): b.lathe([(0.03, 0), (0.06, 0.12), (0.12, 0.22), (0.22, 0.28), (0.235, 0.275), (0.20, 0.265), (0.11, 0.20), (0.05, 0.10), (0.0, 0.05)], br, 12)
+
+
+ROOFS = {'roof_terrace_7': (roof_terrace_7, 1024, 2048), 'roof_terrace_11': (roof_terrace_11, 1024, 2048), 'roof_gable_8': (roof_gable_8, 1024, 2048), 'roof_step_9': (roof_step_9, 1024, 2048), 'roof_dome_bath': (roof_dome_bath, 1024, 2048), 'roof_neon_10': (roof_neon_10, 1024, 2048), 'roof_tin_6': (roof_tin_6, 1024, 2048)}
+HOUSES = {'house_a_night': (house_a_night, 1024, 1024), 'house_b_night': (house_b_night, 1024, 1024), 'galata_a': (galata_a, 1024, 2048), 'galata_b': (galata_b, 1024, 2048), 'galata_c': (galata_c, 1024, 2048), 'galata_d': (galata_d, 1024, 2048)}
+SHARED, FAR = {}, {}
 
 
 def roof_weight(d):
@@ -917,3 +1699,13 @@ def roof_weight(d):
 def bake_roof(name, look=None, draft=False):
     f, W, HH = ROOFS[name]; m = f().mesh(); look = look or RoofLook(); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
     return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=eyes(m, low=-1.5, high=12), eye=np.array([(cx - 4, -13.5, 3), (cx + 2, -13.5, 3)]), weight=roof_weight, low=1.0, relief=True, gloss=4 if draft else 10)
+
+
+def house_weight(d):
+    """Detail: windows, carving and signs before side walls; the left wall is seen more often than the right one."""
+    big = np.bincount(d.poly, d.area)[d.poly] > 0.8; k = np.ones(len(d.tri)); k = np.where((d.fn[:, 0] > 0.8) & big, 0.45, k); k = np.where((d.fn[:, 0] < -0.8) & big, 0.7, k); k = np.where((d.fn[:, 2] > 0.6) & big, 0.45, k); z = d.V[d.tri][:, :, 2].mean(1); k = np.where(z < -0.1, k * 0.35, k); return k * np.array([getattr(m, 'detail', 1.0) for m in d.mats])[d.mat]
+
+
+def bake_house(name, look=None, draft=False):
+    f, W, HH = HOUSES[name]; m = f().mesh(); look = look or Look('istanbul'); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
+    return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=eyes(m, low=1.2, high=20), eye=np.array([(cx - 4, -15, 6), (cx + 2, -15, 9)]), weight=house_weight, low=1.0, relief=True, gloss=4 if draft else 10)

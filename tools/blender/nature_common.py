@@ -9,6 +9,8 @@ import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WORK = os.environ.get('NATURE_WORK') or os.path.join(ROOT, 'tmp', 'nature_cache')   # intermediate pictures (cache)
 MODELS = os.path.join(ROOT, 'assets', 'models')
+TRY = os.environ.get('NATURE_TRY') or os.path.join(ROOT, 'tmp', 'nature')          # single props while tuning (nature_trees.py fir_a …)
+DRAFT = bool(os.environ.get('NATURE_DRAFT'))                                         # fewer rays for a quick look
 
 
 # ---------------------------------------------------------------------------------------------------------------- colour
@@ -368,7 +370,7 @@ def ray_ao(points, normals, occluders, dist=3.0, samples=40, bias=0.03, seed=5, 
     import bpy                                    # makes mathutils importable
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    rng = np.random.default_rng(seed); D = unit(rng.normal(size=(samples, 3)))
+    samples = 8 if DRAFT else samples; rng = np.random.default_rng(seed); D = unit(rng.normal(size=(samples, 3)))
     trees = [(BVHTree.FromPolygons([Vector(v) for v in V], [tuple(map(int, f)) for f in F]), op) for V, F, op in occluders if len(F)]
     out = np.ones(len(points)); Dv = [Vector(d) for d in D]
     for i, (p, n) in enumerate(zip(points, normals)):

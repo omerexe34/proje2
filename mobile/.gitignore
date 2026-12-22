@@ -1,0 +1,13 @@
+# Made by build.mjs
+/www/
+
+# Keys never go into the repository
+*.jks
+*.keystore
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+keystore.properties
+
+.DS_Store

@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.dont_write_bytecode = Tru
 from dsp import *
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..')); OUT = os.path.join(ROOT, 'assets', 'audio')
-TRACKS = ['menu', 'uludag', 'kapadokya', 'kackar', 'erciyes', 'istanbul']
+TRACKS = ['menu', 'balat', 'uludag', 'kapadokya', 'kackar', 'erciyes', 'istanbul']
 PRE, POST = 0.5, 0.5                     # seconds of wrapped material before and after the loop
 RATE, KBPS, MAX_KB = 32000, 86, 785       # 32 kHz spends the few bits below 15 kHz, where they are audible; files stay under 800 kB
 

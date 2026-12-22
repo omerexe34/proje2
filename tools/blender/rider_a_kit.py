@@ -54,8 +54,8 @@ def race_jersey(c):
     L.put(1, dk * cov(cut, aa)); L.put(2, dk * band(cut, .0045, .030, aa)); L.put(3, dk * band(cut, .0355, .0415, aa)); L.put(1, dk * band(cut, .0445, .048, aa))
     end = L1 + L2 - sa; cu = end - (.074 + .022 * np.sin(an)) * s; L.put(1, dk * cov(cu, aa)); L.put(2, dk * band(cu, .0035, .0085, aa))
     w = text('KEÇİ'); H = .034 * s; a0 = L1 + .040 * s; xs = np.where(c.sg < 0, sa - a0, a0 + w.width * H - sa) / H; v = av + .004; L.put(2, dk * cov(w.sdf(xs, v / H + .5) * H, aa))
-    # chest: wordmark parallel to the sash
-    th = math.atan(tilt); q = (y * math.cos(th) + (z - .418 * s) * math.sin(th)); r = -y * math.sin(th) + (z - .418 * s) * math.cos(th); w = text('DİK İNİŞ'); H = .047 * s; L.put(2, front * cov(w.sdf(-(-q) / H * 1 + w.width / 2, r / H + .5) * H, aa) * 0); L.put(2, front * cov(w.sdf(q / H + w.width / 2, r / H + .5) * H, aa))
+    # chest: wordmark parallel to the sash, high enough to be seen from above
+    th = math.atan(tilt); q = (y * math.cos(th) + (z - .432 * s) * math.sin(th)); r = -y * math.sin(th) + (z - .432 * s) * math.cos(th); w = text('DİK İNİŞ'); H = .044 * s; L.put(2, front * cov(w.sdf(q / H + w.width / 2, r / H + .5) * H, aa))
     # back: number with outline, name above
     w = text(c.number, slant=.12); H = .150 * s; d = w.sdf(-y / H + w.width / 2, (z - .175 * s) / H) * H; L.put(1, back * cov(d - .0085, aa)); L.put(2, back * cov(d, aa)); L.put(3, back * band(d, -.0062, -.0042, aa))
     if c.name: w = text(c.name.upper()); H = .030 * s; L.put(2, back * cov(w.sdf(-y / H + w.width / 2, (z - .425 * s) / H) * H, aa))
@@ -137,7 +137,7 @@ def race_fullface(H, G, number='07'):
     # wing: dark, white pinstripe inside, yellow hairline outside
     L.put(1, skin * (ay > .028) * cov(w, aa)); L.put(2, skin * (ay > .028) * band(w, -.0052, -.0024, aa)); L.put(3, skin * (ay > .028) * band(w, .0030, .0044, aa))
     # cranium: broad centre stripe over the ridge with thin companions, running over the ends of the wings
-    top = skin & (z > .0465); r = ay - (.0245 - .045 * np.clip(x, 0, .2) + .05 * np.clip(-x - .02, 0, .14)); L.put(0, top * cov(r - .0128, aa)); L.put(1, top * cov(r, aa)); L.put(2, top * band(r, .0030, .0068, aa)); L.put(3, top * band(r, .0092, .0106, aa))
+    top = skin & (z > np.where(x < 0, .0405, .0465)); r = ay - (.0245 - .045 * np.clip(x, 0, .2) + .05 * np.clip(-x - .02, 0, .14)); L.put(0, top * cov(r - .0128, aa)); L.put(1, top * cov(r, aa)); L.put(2, top * band(r, .0030, .0068, aa)); L.put(3, top * band(r, .0092, .0106, aa))
     # jaw blade on the sides, dark centre block on the chin
     tr = ay - (.042 + .22 * np.maximum(-.050 - z, 0)); front = skin & (x > .09) & (z < 0); jw = skin & ~(front & (tr < .0052)); L.put(1, jw * cov(j, aa)); L.put(2, jw * band(j, -.0062, -.0030, aa)); L.put(3, jw * band(j, .0026, .0040, aa))
     L.put(1, front * cov(tr, aa)); L.put(2, front * band(tr, .0016, .0044, aa) * (z < -.050)); L.put(1, skin * cov(port - .0085, aa))                 # … and the lip round the eye port
@@ -170,7 +170,7 @@ def race_goggles(g, G, strap_len, crew='DİK İNİŞ'):
 
 def race_shoes(S, G):
     from rider_a_native import poly
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); lace = ev(S.laces, P) - ev(S.upper, P) < -.0002; tong = (ev(S.tongue, P) < .0012) & (z > .118); up = ~lace & ~tong
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); tong = G.on('tongue'); lace = ~tong & (ev(S.laces, P) - ev(S.outer, P) < -.0002); up = ~lace & ~tong
     pan = poly(x, z, chaikin2(np.array([(.084, .034), (.120, .060), (.158, .080), (.178, .076), (.152, .056), (.146, .034)]))); sd = ay > .018; L.put(0, up * sd * cov(pan, aa)); L.put(2, up * sd * band(pan, -.0040, -.0016, aa))
     p2 = poly(x, z, chaikin2(np.array([(.060, .034), (.090, .058), (.118, .078), (.124, .074), (.100, .056), (.076, .034)]))); L.put(2, up * sd * cov(p2, aa)); toe = x - (.232 + 5.5 * y * y); heel = (.050 - x) + .35 * (z - .05); L.put(0, up * cov(-heel, aa) * band(z, 0, .089, aa)); L.put(2, up * band(heel, .0012, .0034, aa) * band(z, 0, .089, aa)); L.put(3, up * band(toe, .0016, .0032, aa) * (z > .034))
     g = goat(); H_ = .017; L.put(2, tong * (x < .13) * cov(g.sdf((y - .002) / H_, (z - .138) / H_) * H_, aa)); L.put(0, tong * 1.0 * cov(np.abs(y - .002) - .019, aa) * 0); L.put(2, lace * 1.0)

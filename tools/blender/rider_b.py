@@ -101,10 +101,9 @@ class Pipeline:
 
     def clothes(self):
         if 'clothes' not in self.mem:
-            from rider_b_cloth import tuck
-            from rider_b_fit import fit
-            top, bottom = self.garment('top'), self.garment('bottom'); tuck(bottom, top); top.finish(self.sim); bottom.finish(self.sim)
-            self.mem['clothes'] = [self.cached('fit', lambda: fit(top, bottom, self.sk, self.poses.values(), self.sim), self.r.top, self.r.bottom), bottom]
+            from rider_b_fit import tuck, fit
+            top, bottom = self.garment('top'), self.garment('bottom'); tuck(bottom, top, self.sk, self.sim); top.finish(self.sim); bottom.finish(self.sim)
+            self.mem['clothes'] = list(self.cached('fit', lambda: fit(top, bottom, self.sk, self.poses, self.sim), self.r.top, self.r.bottom))
         return self.mem['clothes']
 
     def occlusion(self):
@@ -127,7 +126,7 @@ class Pipeline:
         for m in mods: h.update(open(os.path.join(HERE, f'rider_b_{m}.py'), 'rb').read())
         return h.hexdigest()
 
-    USES = dict(PAINT_Jersey=('rig', 'body', 'cloth', 'fit', 'design', 'bake'), PAINT_Pants=('rig', 'body', 'cloth', 'design', 'bake'), PAINT_Gloves=('rig', 'hands', 'bake'), PAINT_Shoes=('rig', 'shoes', 'bake'), PAINT_Helmet=('rig', 'helmet', 'bake'), PAINT_Goggles=('rig', 'helmet', 'bake'))
+    USES = dict(PAINT_Jersey=('rig', 'body', 'cloth', 'fit', 'design', 'bake'), PAINT_Pants=('rig', 'body', 'cloth', 'fit', 'design', 'bake'), PAINT_Gloves=('rig', 'hands', 'bake'), PAINT_Shoes=('rig', 'shoes', 'bake'), PAINT_Helmet=('rig', 'helmet', 'bake'), PAINT_Goggles=('rig', 'helmet', 'bake'))
 
     def rest_bvh(self):
         if 'bvh' not in self.mem:

@@ -13,7 +13,7 @@ class Atlas:
     """Where the sprites sit in an atlas, with their outlines, so cards can be cut to the shape of the picture."""
 
     def __init__(self, name):
-        self.name = name; self.size, self.place = tex.ATLAS[name]; self.out = {}
+        self.name = name; self.size, self.place = tex.ATLAS[name]; self.out = {}; self.hulls = {}
         for k, (x, y, w, h) in self.place.items():
             a = tex.load(k)[..., 3] > 0.35; H, W = a.shape; f, rect, px, kw = tex.SPRITES[k]; ax = (rect[3] - 0) / (rect[3] - rect[1])
             rows = np.arange(H)[:, None]; mid = ax * H                                 # row of the axis (y = 0)
@@ -32,6 +32,16 @@ class Atlas:
             a = us[i - 1] if i else u; b = us[i + 1] if i + 1 < len(us) else u
             lo, hi = int(((a + u) / 2) * n), int(np.ceil(((b + u) / 2) * n)); r.append(o[max(lo, 0):max(hi, lo + 1) + 1].max() if hi > lo or lo < n else 0)
         return np.array(r)
+
+
+    def hull(self, k):
+        """The tightest trapezium around the picture: half widths (fractions of the sprite height) (up at u=0, up at u=1, down at 0, down at 1)."""
+        if k not in self.hulls:
+            r = []
+            for side in (1, 2):
+                o = self.out[k][side]; u = (np.arange(len(o)) + 0.5) / len(o); o = np.where(u < 0.06, np.minimum(o, 0.05), o); a = np.linspace(0.02, o.max() + 0.02, 40); b = np.maximum((o[None] - a[:, None] * (1 - u[None])) / u[None], 0.02).max(1); i = int((a + b).argmin()); r += [a[i], b[i]]
+            ax = self.out[k][3]; self.hulls[k] = (min(r[0], ax), min(r[1], ax), min(r[2], 1 - ax), min(r[3], 1 - ax))
+        return self.hulls[k]
 
 
 def fold_strip(A, key, P, N, scale, rows, fold, mirror=False, key2=None, u0=0.0, u1=1.0, puff=0.75, dip=None):
@@ -76,9 +86,29 @@ def curtain(A, key, P, scale, rows, side=None, mirror=False):
     return Geo(V, grid_faces(len(P), 2), UV, N)
 
 
+def spray_card(A, key, p, g, n, L, wide=1.0, mirror=False, bend=0.0, rows=2):
+    """A flat side spray: the picture lies along g with its upper side towards n. bend: how far the tip hangs down (share of L)."""
+    rect = A.out[key][0]; H = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * wide; ax = 1 - A.out[key][3]; a0, a1, b0, b1 = A.hull(key); g = unit(g); n = unit(n - g * (n @ g)); s = np.cross(n, g); m = -1 if mirror else 1
+    V, UV, NN = [], [], []
+    for i in range(rows):
+        u = i / (rows - 1); c = p + g * L * u - n * bend * L * u * u; t = a0 + (a1 - a0) * u; d = b0 + (b1 - b0) * u
+        V += [c + s * t * H * m, c - s * d * H * m]; UV += [A.uv(key, u, ax + t), A.uv(key, u, ax - d)]; NN += [n + g * bend * u * 1.6] * 2
+    return Geo(np.array(V), grid_faces(rows, 2), np.array(UV), np.array(NN))
+
+
+def spine_card(A, key, P, N, scale, mirror=False, u1=1.0):
+    """The strip in the middle of a bough: follows its path P, faces N."""
+    n = len(P); us = np.linspace(0, u1, n); ax = 1 - A.out[key][3]; up, dn = (np.minimum(np.maximum(A.extent(key, us, k), 0.03) * 1.03, (1 - ax, ax)[k]) for k in (0, 1)); T = unit(np.gradient(P, axis=0)); S = unit(np.cross(N, T)); m = -1 if mirror else 1
+    V = np.stack([P + S * (up * scale * m)[:, None], P - S * (dn * scale * m)[:, None]], 1).reshape(-1, 3); UV = np.stack([A.uv(key, us, ax + up), A.uv(key, us, ax - dn)], 1).reshape(-1, 2)
+    return Geo(V, grid_faces(n, 2), UV, np.repeat(N, 2, 0))
+
+
 # ------------------------------------------------------------------------------------------------------------------- firs
 class Fir:
-    def __init__(s, seed, H=16.0, R=3.0, base=2.0, whorl=0.46, n=5.6, r0=0.24, lean=0.15, ragged=0.18, droop=1.0, width=1.0, dead=9, taper=0.88, snow=0.0, fill=1.0, tint=(1, 1, 1)):
+    """Trunk with whorls of boughs. A bough is a narrow strip (its wood and short twigs) that carries flat side sprays; every
+    spray hangs and turns a little differently, so the crown has real depth and its rim is made of finger-thin twigs."""
+
+    def __init__(s, seed, H=16.0, R=3.0, base=2.0, whorl=0.60, n=5.0, r0=0.24, lean=0.15, ragged=0.20, droop=1.0, dead=9, taper=0.86, snow=0.0, fill=1.0, size=1.0, tint=(1, 1, 1)):
         s.__dict__.update(locals()); s.r = np.random.default_rng(seed); r = s.r
         z = np.linspace(0, 1, 12) ** 1.15; w = np.cumsum(r.normal(0, 1, (12, 2)), 0); w = (w - w[0]) / 12
         s.axis = smooth_path(np.column_stack([w[:, 0] * lean * 2, w[:, 1] * lean * 2, z * H]), 60)
@@ -91,37 +121,34 @@ class Fir:
         t = h / s.H; return s.r0 * (np.clip(1 - t, 0, 1) ** 1.05 * 0.97 + 0.03) + s.r0 * 0.55 * math.exp(-h / 0.28)
 
     def envelope(s, t, a):
-        """Crown radius at relative crown height t (0 = lowest boughs) in direction a."""
-        belly = 0.72 + 0.28 * smooth(0, 0.16, t)
-        lob = 1 + s.ragged * (0.6 * math.sin(a + s.az[0] + t * 3) + 0.5 * math.sin(2 * a + s.az[1] - t * 9) + 0.5 * math.sin(3 * a + s.az[2] + t * 17))
-        return s.R * belly * max(1 - t, 0.0) ** s.taper * lob + 0.16
+        """Crown radius at relative crown height t (0 = lowest boughs) in direction a: a little lopsided, with weak and strong storeys."""
+        belly = 0.74 + 0.26 * smooth(0, 0.14, t)
+        lob = 1 + s.ragged * (0.6 * math.sin(a + s.az[0] + t * 3) + 0.4 * math.sin(2 * a + s.az[1] - t * 9) + 0.4 * math.sin(3 * a + s.az[2] + t * 17) + 0.45 * math.sin(t * 31 + s.az[3]))
+        return s.R * belly * max(1 - t, 0.0) ** s.taper * lob + 0.20
 
     def plan(s):
         """List of boughs: height, azimuth, length, start and end elevation, crown height t, class."""
-        r, B = s.r, []; h = s.base; ph = r.uniform(0, 6.28)
-        while h < s.H - 0.35:
-            t = (h - s.base) / (s.H - s.base); n = max(4, round(s.n * (1.08 - 0.25 * t) + r.uniform(-0.6, 0.6))); ph += 2.399 + r.normal(0, 0.2)
+        r, B = s.r, []; h = s.base; ph = r.uniform(0, 6.28); E = lambda t, v: math.radians(np.interp(t, [0, 0.15, 0.5, 0.8, 1], v))
+        while h < s.H - 0.45:
+            t = (h - s.base) / (s.H - s.base); n = max(4, round(s.n * (1.08 - 0.22 * t) + r.uniform(-0.6, 0.6))); ph += 2.399 + r.normal(0, 0.2)
             for i in range(n):
-                a = ph + 2 * math.pi * (i + r.normal(0, 0.10)) / n; L = s.envelope(t, a) * r.uniform(1 - s.ragged, 1 + s.ragged * 0.7)
-                if r.random() < 0.05: L *= 0.55
-                e0 = math.radians(np.interp(t, [0, 0.15, 0.55, 0.85, 1], [-14, 0, 18, 42, 62]) + r.normal(0, 7))
-                e1 = math.radians(np.interp(t, [0, 0.15, 0.55, 0.85, 1], [-48, -40, -20, 16, 50]) * s.droop + r.normal(0, 8))
-                B.append(dict(h=h + r.normal(0, 0.12) * (1 - t), a=a, L=L, e0=e0 - s.snow * 0.20 * (1 - t * 0.6), e1=e1 - s.snow * (0.10 + 0.16 * math.sin(math.pi * min(t * 1.4, 1))) * (1 - t * 0.5), t=t, k='main', sw=r.normal(0, 0.28)))
-            step = s.whorl * (0.55 + 0.55 * (1 - t) ** 0.7) * r.uniform(0.85, 1.15)
-            if t < 0.93:                                                   # weaker boughs between the whorls
-                for i in range((2 if t < 0.75 else 1) if s.base > 0.8 or r.random() < 0.6 else 0):   # shaded inner boughs that hang close to the trunk
-                    B.append(dict(h=h + step * r.uniform(0, 1), a=r.uniform(0, 6.28), L=min(max(s.envelope(t, 0) * 0.62, 0.35), 1.5), e0=math.radians(r.uniform(-25, 0)), e1=math.radians(r.uniform(-80, -55)), t=t, k='core', sw=0))
-                for i in range(int(round(n * (0.35 + 0.35 * t) * s.fill))):
-                    a = r.uniform(0, 6.28); L = s.envelope(t, a) * r.uniform(0.45, 0.78)
-                    e0 = math.radians(np.interp(t, [0, 0.6, 1], [0, 18, 60]) + r.normal(0, 9)); e1 = math.radians(np.interp(t, [0, 0.6, 1], [-42, -22, 40]) + r.normal(0, 10))
-                    B.append(dict(h=h + step * r.uniform(0.3, 0.7), a=a, L=L, e0=e0, e1=e1, t=t, k='fill', sw=r.normal(0, 0.35)))
+                a = ph + 2 * math.pi * (i + r.normal(0, 0.12)) / n; L = s.envelope(t, a) * r.uniform(1 - s.ragged, 1 + s.ragged * 0.6)
+                if r.random() < 0.07: L *= r.uniform(0.45, 0.7)                 # a broken or shaded one
+                e0 = E(t, [-8, 2, 14, 34, 58]) + r.normal(0, 0.10) - s.snow * 0.20 * (1 - t * 0.6); e1 = E(t, [-30, -25, -12, 12, 48]) * s.droop + r.normal(0, 0.12) - s.snow * (0.10 + 0.16 * math.sin(math.pi * min(t * 1.4, 1))) * (1 - t * 0.5)
+                B.append(dict(h=h + r.normal(0, 0.10) * (1 - t), a=a, L=L, e0=e0, e1=e1, t=t, k='main', sw=r.normal(0, 0.25)))
+            step = s.whorl * (0.50 + 0.55 * (1 - t) ** 0.7) * r.uniform(0.85, 1.15)
+            if t < 0.94:
+                for i in range(3 if t < 0.55 else 2):                      # shaded inner twigs that close the crown around the trunk
+                    B.append(dict(h=h + step * r.uniform(0, 1), a=ph + i * 2.1 + r.normal(0, 0.4), L=min(max(s.envelope(t, 0) * 0.62, 0.45), 1.45), e0=0, e1=0, t=t, k='core', sw=0))
+                for i in range(int(round(n * (0.45 + 0.35 * t) * s.fill))):       # weaker boughs between the whorls
+                    a = r.uniform(0, 6.28); L = s.envelope(t, a) * r.uniform(0.45, 0.80); B.append(dict(h=h + step * r.uniform(0.25, 0.75), a=a, L=L, e0=E(t, [-4, 2, 12, 30, 58]) + r.normal(0, 0.16), e1=E(t, [-32, -26, -14, 10, 45]) + r.normal(0, 0.18), t=t, k='fill', sw=r.normal(0, 0.35)))
             h += step
         return B
 
     def path(s, b, n):
-        """Bough axis: leaves the trunk at e0, droops to e1, the very tip lifts a little."""
+        """Bough axis: leaves the trunk at e0, sinks to e1, the tip lifts again."""
         o = s.at(b['h']); d = np.array([math.cos(b['a']), math.sin(b['a']), 0]); q = np.linspace(0, 1, 25)
-        e = b['e0'] + (b['e1'] - b['e0']) * smooth(0.05, 0.85, q) + math.radians(16) * smooth(0.80, 1.0, q) * (1 - b['t'])
+        e = b['e0'] + (b['e1'] - b['e0']) * smooth(0.05, 0.75, q) + math.radians(24) * smooth(0.70, 1.0, q) * (1 - b['t']) * (b['k'] != 'core')
         st = np.diff(q, prepend=0) * b['L']; swirl = b.get('sw', 0) * q
         dirs = np.outer(np.cos(e), d) + np.outer(np.sin(e), UP); dirs += np.outer(swirl, np.cross(UP, d)); P = o + np.cumsum(dirs * st[:, None], 0)
         P = np.vstack([np.interp(np.linspace(0, 1, n), q, P[:, k]) for k in range(3)]).T
@@ -133,14 +160,6 @@ class Fir:
         P = np.array([s.at(max(x, 0)) + [0, 0, min(x, 0)] for x in h]); R = [s.radius(max(x, 0)) for x in h]; ph = s.az[3]
         wob = lambda k, a: 1 + (0.26 * np.cos(a * 4 + ph) + 0.16 * np.cos(a * 3 - ph)) * math.exp(-max(h[k], 0) / 0.30) if h[k] < 1.5 else np.ones_like(a)
         g = tube(P, R, sides, wobble=wob, sway=0.10 * (np.clip(h, 0, None) / s.H) ** 2); return g
-
-    def crown_top(s):
-        """Leader and the small upright shoots around it."""
-        r = s.r; a = r.uniform(0, 6)
-        B = [dict(h=s.H - 0.85, a=a + k * 1.57, L=1.15, e0=math.radians(88), e1=math.radians(89.5), t=1, k='top', sw=0, w=0.34) for k in (0, 1)]
-        for i in range(9):
-            q = i / 9; B.append(dict(h=s.H - 0.25 - 0.85 * q, a=i * 2.4 + r.normal(0, 0.2), L=0.24 + 0.26 * q, e0=math.radians(r.uniform(38, 52)), e1=math.radians(r.uniform(45, 62)), t=1, k='top', sw=0, w=0.8))
-        return B
 
     def dead_wood(s, A, r):
         """Bare, lichen-grown branch stubs below the living crown."""
@@ -154,90 +173,75 @@ class Fir:
             g = Geo(V, grid_faces(3, 2), np.array(UV), np.tile(unit(d * 0.5 + UP * 0.6), (6, 1))); g.C[:, 3] = np.repeat([0, 0.05, 0.2], 2); out.append(g)
         return out
 
-    def shade(s, g, b, bend=0.55):
-        """Normals of a bough: its own rounded shape mixed with the outward direction of the whole crown; sway weights."""
-        rel = g.P - np.array([s.at(z) for z in np.clip(g.P[:, 2], 0, s.H)]); rad = np.linalg.norm(rel[:, :2], axis=1)
-        out = unit(np.column_stack([rel[:, 0], rel[:, 1], np.full(len(rel), 0.55 * max(b['L'], 0.6))])); g.N = unit(g.N * (1 - bend) + out * bend)
-        g.C[:, 3] = np.clip(0.10 * (g.P[:, 2] / s.H) ** 2 + 0.75 * np.clip(rad / max(b['L'], 0.5), 0, 1.15) ** 1.6, 0, 1)
-        return g
+    def shade(s, g, b, bend=0.58):
+        """Normals of a card: its own one mixed with the outward direction of the whole crown; sway weights."""
+        rel = g.P - np.array([s.at(z) for z in np.clip(g.P[:, 2], 0, s.H)]); rad = np.linalg.norm(rel[:, :2], axis=1); R = max(s.envelope(b['t'], b['a']), 0.5)
+        out = unit(np.column_stack([rel[:, 0], rel[:, 1], np.full(len(rel), 0.50 * max(b['L'], 0.6))])); g.N = unit(g.N * (1 - bend) + out * bend)
+        g.C[:, 3] = np.clip(0.10 * (g.P[:, 2] / s.H) ** 2 + 0.75 * np.clip(rad / R, 0, 1.15) ** 1.6, 0, 1); return g.orient()
 
 
 def sprites(f):
-    """Names of the bough pictures for this tree: green or snowed in."""
-    return ('LEAF_firsnow', ('snow_bough_a', 'snow_bough_b'), 'snow_sprig', 'snow_side') if f.snow else ('LEAF_fir', ('fir_bough_a', 'fir_bough_b'), 'fir_sprig', 'fir_side')
+    """Atlas and names of the pictures for this tree: green or snowed in."""
+    k = 'snow' if f.snow else 'fir'; return 'LEAF_firsnow' if f.snow else 'LEAF_fir', [f'{k}_fan_{c}' for c in 'abcd'], f'{k}_spine', f'{k}_top'
+
+
+def fir_sprays(f, r):
+    """Every card of the crown as numbers: (bough, kind, ...). Both models are built from this list, the far one from a part of it."""
+    out = []; small = f.H < 7
+    for b in f.boughs:
+        L = b['L']; P, N, d = f.path(b, 25); T = unit(np.gradient(P, axis=0)); q = np.linspace(0, 1, 25); at = lambda M, u: np.array([np.interp(u, q, M[:, k]) for k in range(3)]); lat = dict(b=b)
+        if b['k'] == 'core':
+            side = np.cross(UP, d) * r.choice([-1, 1]); g = unit(side * r.uniform(0.5, 1.1) - UP * r.uniform(0.45, 1.0) + d * r.uniform(0.15, 0.45)); out.append(dict(b=b, k='core', p=f.at(b['h']) + d * L * r.uniform(0.16, 0.34) - g * L * 0.40, g=g, n=unit(d + UP * 0.35 + r.normal(0, 0.15, 3)), L=L * 1.1, w=1.35, i=int(r.integers(4)), m=bool(r.integers(2)))); continue
+        long = L > (1.05 if not small else 0.75)
+        if long: out.append(dict(b=b, k='spine', L=L, roll=r.uniform(0.15, 0.50) * r.choice([-1, 1]), m=bool(r.integers(2)), w=r.uniform(1.0, 1.25)))
+        else: out.append(dict(b=b, k='tip', p=P[1], g=unit(P[-1] - P[1] + UP * 0.02), n=unit(N[12] + np.cross(UP, d) * r.uniform(0.25, 0.75) * r.choice([-1, 1])), L=L * 1.02, w=r.uniform(1.0, 1.25), i=int(r.integers(4)), m=bool(r.integers(2)), bend=0.0))
+        if not long and L < (0.62 if not small else 0.34): continue
+        step = (0.31 + 0.035 * L) * f.size if not small else 0.17; u = (0.20 if b['k'] == 'main' else 0.26) + r.uniform(0, 0.06); sd = 1 if r.random() < 0.5 else -1
+        while u < 0.93:
+            env = np.interp(u, [0.12, 0.34, 0.62, 0.86, 1], [0.72, 1.0, 0.86, 0.52, 0.30])
+            for side in (sd, -sd):
+                v = min(u + (0 if side == sd else 0.45 * step / L) + r.normal(0, 0.012), 0.96); l = min(0.48 * L, 1.05 if not small else 0.62) * env * r.uniform(0.80, 1.18) + 0.12; p, t, n = at(P, v), unit(at(T, v)), unit(at(N, v)); S = np.cross(n, t) * side; a = math.radians(62 - 24 * v + r.normal(0, 6))
+                hang = np.interp(b['t'], [0, 0.5, 0.9], [0.56, 0.46, 0.16]) * r.uniform(0.45, 1.5); g = unit(t * math.cos(a) + S * math.sin(a) - UP * hang); m = unit(n + S * hang * 0.8 + r.normal(0, 0.20, 3)); out.append(dict(b=b, k='side', p=p - g * 0.03, g=g, n=m, L=l, w=r.uniform(1.10, 1.40), i=int(r.integers(4)), m=side < 0, v=v))
+            u += step / L * r.uniform(0.85, 1.15)
+    H = f.H; o = lambda h: f.at(h); a = r.uniform(0, 6); top = dict(h=H, a=0.0, L=0.7, t=1.0, k='top')
+    for k in (0, 1): out.append(dict(b=top, k='top', p=o(H - 0.92 * (0.62 if small else 1)), g=UP + r.normal(0, 0.03, 3), n=np.array([math.cos(a + k * 1.57), math.sin(a + k * 1.57), 0.0]), L=1.12 * (0.62 if small else 1), w=1.0, m=False))
+    for i in range(10):
+        c = i / 10; e = a + i * 2.4 + r.normal(0, 0.2); d = np.array([math.cos(e), math.sin(e), 0]); el = math.radians(r.uniform(42, 60) - 14 * c); s_ = 0.62 if small else 1.0; out.append(dict(b=dict(top, a=e), k='tip', p=o(H - (0.30 + 0.62 * c) * s_), g=d * math.cos(el) + UP * math.sin(el), n=UP * math.cos(el) - d * math.sin(el), L=(0.30 + 0.30 * c) * s_, w=1.15, i=int(r.integers(4)), m=bool(r.integers(2))))
+    return out
+
+
+def fir_cards(f, A, sprays, rows=None, grow=1.0):
+    """Cards of the listed sprays -> [(Geo, bough)]"""
+    mat, fans, spine, top = sprites(f); out = []; rect = A.out[spine][0]
+    for q in sprays:
+        b = q['b']
+        if q['k'] == 'spine':
+            L = b['L']; n = rows or (4 if L > 2.2 else 3 if L > 1.3 else 2); P, N, d = f.path(b, n); T = unit(np.gradient(P, axis=0)); N = unit(N * math.cos(q['roll']) + np.cross(T, N) * math.sin(q['roll'])); g = spine_card(A, spine, P, N, L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * q['w'] * (1.0 if L > 1.6 else 1.25) * grow ** 1.4, q['m'])
+        else: g = spray_card(A, top if q['k'] == 'top' else fans[q['i']], q['p'], q['g'], q['n'], q['L'] * (grow if q['k'] == 'side' else 1 + (grow - 1) * 0.4), q['w'], q['m'])
+        out.append((f.shade(g, b), b))
+    return out
 
 
 def fir_lod0(name, f, A):
-    r = np.random.default_rng(f.seed + 1000); p = Prop(name); p.add('T_bark', f.trunk(sides=8 if f.H > 7 else 6)); leaves, snow = [], []; mat, two, sprig, side = sprites(f)
-    small = f.H < 7
-    for b in f.boughs + f.crown_top():
-        L, core = b['L'], b['k'] == 'core'; big = L > (1.35 if not small else 0.95); key = two[r.integers(2)] if big or core and not small else sprig
-        k2 = two[r.integers(2)] if key != sprig else key; rect = A.out[key][0]
-        n = 3 if core else 5 if L > 2.3 else 4 if L > 1.4 else 3 if L > (0.75 if not small else 0.55) else 2; n = min(n, 3 if L < 2.2 else 4) if f.snow else n; P, N, d = f.path(b, n)
-        if n > 2 and not f.snow: P[1:-1] += N[1:-1] * r.normal(0, 0.022 * L, (n - 2, 1)) + np.cross(UP, d) * r.normal(0, 0.025 * L, (n - 2, 1))
-        wide = f.width * r.uniform(0.95, 1.2) * b.get('w', 1) * (1.5 if core else 1.10 if big else 1.25) * (1 + 0.35 * f.snow * smooth(0.5, 0.9, b['t']) * (b['k'] != 'top')); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * wide
-        fo = np.interp(np.linspace(0, 1, n), [0, 0.5, 1], [0.32, 0.62, 0.42]) * (0.4 if core else 1) + r.normal(0, 0.06)
-        N = unit(N + np.cross(unit(np.gradient(P, axis=0)), N) * r.normal(0, 0.16))
-        parts = [fold_strip(A, key, P, N, hgt, n, fo, mirror=bool(r.integers(2)), key2=k2)]
-        if b['k'] == 'main' and L > (1.0 if not small else 0.8) and not (f.snow and L < 1.8):
-            Q, _, _ = f.path(b, 4 if L > 2.3 and not f.snow else 3); rs = A.out[side][0]
-            parts.append(curtain(A, side, Q - UP * 0.02, L / (rs[2] - rs[0]) * (rs[3] - rs[1]) * 1.15, 4))
-        for g in parts: leaves.append((f.shade(g, b), b))
-        if f.snow and not core: snow.append(pillow(f, b, L * (0.165 if L > 1.2 else 0.20) * wide, r))
-    for g in f.dead_wood(A, r): leaves.append((g, dict(L=9.0)))
-    p.add(mat, merge([g for g, _ in leaves])); p.add('T_snow', merge(snow)); bake_tree(p, f, r, [(len(g.P), b) for g, b in leaves], mat)
-    return p
+    r = np.random.default_rng(f.seed + 1000); p = Prop(name); p.add('T_bark', f.trunk(sides=8 if f.H > 7 else 6)); mat = sprites(f)[0]; f.sprays = fir_sprays(f, r); leaves = fir_cards(f, A, f.sprays); snow = []
+    if f.snow: snow = [pillow(f, q['b'], q['b']['L'] * (0.165 if q['b']['L'] > 1.2 else 0.20), r) for q in f.sprays if q['k'] == 'spine']
+    for g in f.dead_wood(A, r): leaves.append((g, dict(L=9.0, t=0, a=0)))
+    p.add(mat, merge([g for g, _ in leaves])); p.add('T_snow', merge(snow)); bake_tree(p, f, r, [(len(g.P), b) for g, b in leaves], mat); return p
 
 
-def pillow_grid(L, lod):
-    """Rows and columns of the snow cushion for a bough of length L; None where the painted snow is enough."""
-    if lod: return (4, 3) if L > 1.5 else (3, 3) if L > 0.8 else None
-    return (6, 5) if L > 2.35 else (5, 4) if L > 1.35 else (4, 3) if L > 0.72 else None
-
-
-def pillow_tris(L, lod): g = pillow_grid(L, lod); return (g[0] - 1) * (g[1] - 1) * 2 if g else 0
-
-
-def pillow(f, b, w, r, lod=0):
-    """Snow cushion that rides on a bough: lumpy, thick over the axis, blunt at the tip, its rim tucked in between the twigs."""
-    L = b['L']; g = pillow_grid(L, lod)
-    if not g: return None
-    rows, cols = g; P, N, d = f.path(b, 25); q = np.linspace(0, 1, 25); end = r.uniform(0.84, 0.95); t = np.linspace(0.10, end, rows) + np.concatenate([[0], r.normal(0, 0.02, rows - 2), [0]])
-    At = lambda M: np.column_stack([np.interp(t, q, M[:, k]) for k in range(3)]); P, N = At(P), unit(At(N)); T = unit(np.gradient(P, axis=0)); S = unit(np.cross(N, T)); u = (t - t[0]) / (t[-1] - t[0])
-    x = {5: np.array([-1, -0.66, 0, 0.66, 1]), 4: np.array([-1, -0.42, 0.42, 1]), 3: np.array([-1, 0, 1])}[cols]; prof = {5: np.array([-0.45, 0.66, 1.0, 0.66, -0.45]), 4: np.array([-0.45, 0.92, 0.92, -0.45]), 3: np.array([-0.40, 1.0, -0.40])}[cols]
-    lump = np.where(np.arange(rows) % 2 == r.integers(2), 1.12, 0.88) if rows > 4 else np.ones(rows)
-    wd = w * np.interp(u, [0, 0.2, 0.45, 0.8, 1], [0.50, 0.86, 1.0, 0.86, 0.46]) * lump * r.uniform(0.9, 1.1, rows); th = (0.075 + 0.052 * min(L, 2.6)) * np.interp(u, [0, 0.2, 0.55, 0.85, 1], [0.45, 0.95, 1.10, 0.95, 0.30]) * lump * r.uniform(0.88, 1.12, rows)
-    fo = np.interp(t, [0, 0.5, 1], [0.28, 0.50, 0.40]); V = []; top = unit(N * 0.45 + UP * 0.55)
-    for i in range(rows):
-        for j in range(cols):
-            e = x[j] * wd[i] * r.uniform(0.90, 1.10); V.append(P[i] + S[i] * e * math.cos(fo[i]) - N[i] * abs(e) * math.sin(fo[i]) + top[i] * th[i] * prof[j] + T[i] * (r.normal(0, 0.03) - 0.05 * abs(x[j]) * L * (i == rows - 1)))
-    V = np.array(V); V[:cols] -= N[0] * th[0] * 0.8; V[-cols:] -= N[-1] * th[-1] * 0.9 - T[-1] * 0.02
-    G = V.reshape(rows, cols, 3); du = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))]); dv = np.concatenate([np.zeros((rows, 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1); dv -= dv[:, -1:] / 2
-    F = grid_faces(rows, cols); g = Geo(V, F, np.stack([np.repeat(du[:, None], cols, 1), dv], -1) + r.uniform(0, 3, 2))
-    if (g.N @ UP).mean() < 0: g.F = g.F[:, ::-1]; g.N = -g.N
-    g.N = unit(g.N + UP * 0.12); rad = np.linalg.norm(V[:, :2] - f.at(b['h'])[:2], axis=1); g.C[:, 3] = np.clip(0.10 * (V[:, 2] / f.H) ** 2 + 0.75 * np.clip(rad / max(L, 0.5), 0, 1.15) ** 1.6, 0, 1)
-    return g
-
-
-def fir_lod1(name, f, A, base):
-    """Same boughs on two- or three-row cards; vertex colours are taken from the near model."""
-    r = np.random.default_rng(f.seed + 2000); p = Prop(name + '_lod1'); p.add('T_bark', f.trunk(6 if f.H > 7 else 4, 7 if f.H > 7 else 5)); leaves, snow = [], []; mat, two, sprig, side = sprites(f)
-    rows = lambda b: 3 if b['L'] > 2.0 and b['k'] == 'main' and not f.snow else 2
-    cost = lambda B: sum((rows(b) - 1) * 4 + (pillow_tris(b['L'], 1) if f.snow and b['k'] == 'main' else 0) for b in B)
-    mains = sorted((b for b in f.boughs if b['k'] == 'main'), key=lambda b: (b['h'], b['a'])); fill = [b for b in f.boughs if b['k'] == 'fill' and b['t'] > 0.25]
-    core = [b for b in f.boughs if b['k'] == 'core'][::2]; top = f.crown_top()[:6]
-    room = 1080 - p.tris - cost(core + top); pool = mains + fill; share = min(1.0, room / cost(pool)); acc = 0.5; pick = []
-    for b in pool:                                                        # thin out evenly over the height
-        acc += share
-        if acc >= 1: acc -= 1; pick.append(b)
-    k = 1 / share
-    for b in pick + core + top:
-        L = b['L']; key = two[r.integers(2)] if L > (1.2 if f.H > 7 else 0.9) else sprig; rect = A.out[key][0]; n = rows(b)
-        P, N, d = f.path(b, n); hgt = L / (rect[2] - rect[0]) * (rect[3] - rect[1]) * 1.25 * b.get('w', k ** 0.7)
-        fo = np.interp(np.linspace(0, 1, n), [0, 0.5, 1], [0.45, 0.78, 0.6]) * (0.5 if b['k'] == 'core' else 1)
-        g = fold_strip(A, key, P, N, hgt, n, fo, mirror=bool(r.integers(2))); leaves.append((f.shade(g, b), b))
-        if f.snow and b['k'] == 'main': snow.append(pillow(f, b, L * 0.21 * k ** 0.6, r, 1))
-    p.add(mat, merge([g for g, _ in leaves])); p.add('T_snow', merge(snow)); transfer(p, base); return p
+def fir_lod1(name, f, A, base, budget=1080):
+    """The same boughs from one to three large sprays each: the end of the bough and its two halves, which hang down like a roof."""
+    r = np.random.default_rng(f.seed + 2000); p = Prop(name + '_lod1'); p.add('T_bark', f.trunk(6 if f.H > 7 else 4, 7 if f.H > 7 else 5)); mat = sprites(f)[0]; mains = [b for b in f.boughs if b['k'] == 'main']; k = 1.0 if f.H > 7 else 0.36
+    if f.snow: p.add('T_snow', merge([pillow(f, b, b['L'] * 0.21, r, 1) for b in mains]))
+    top = [q for q in f.sprays if q['k'] == 'top' or q['b']['k'] == 'top'][:7]; core = [q for q in f.sprays if q['k'] == 'core'][::2]; two = lambda b: b['L'] > 0.85 * k; need = lambda: len(top) + len(core) + sum(3 if two(b) else 1 for b in mains) - (budget - p.tris) // 2; out = []
+    while need() > 0: mains.pop(int(np.argmin([b['L'] + 0.35 * r.random() for b in mains])))
+    more = [b for b in f.boughs if b['k'] == 'fill' and b['t'] > 0.2][:max(0, -need())]
+    for b in mains + more:
+        P, N, d = f.path(b, 25); T = unit(np.gradient(P, axis=0)); L = b['L']; pick = lambda: dict(b=b, i=int(r.integers(4)), m=bool(r.integers(2)), w=r.uniform(1.15, 1.45)); full = b['k'] == 'main' and two(b); j = 8 if full else 1
+        out.append(dict(pick(), k='tip', p=P[j], g=unit(P[-1] - P[j]), n=unit(N[14] + np.cross(UP, d) * r.uniform(0.45, 0.95) * r.choice([-1, 1])), L=L * (0.80 if full else 1.05)))
+        if full:
+            for sd in (-1, 1): S = np.cross(N[7], T[7]) * sd; a = math.radians(r.uniform(38, 54)); h = np.interp(b['t'], [0, 0.5, 0.9], [0.55, 0.50, 0.25]) * r.uniform(0.7, 1.3); out.append(dict(pick(), k='side', p=P[4], g=unit(T[7] * math.cos(a) + S * math.sin(a) - UP * h * 0.8), n=unit(N[7] + S * h), L=0.74 * L * r.uniform(0.85, 1.1), m=sd < 0))
+    leaves = fir_cards(f, A, out, 2) + fir_cards(f, A, top + core, 2, 1.2); p.add(mat, merge([g for g, _ in leaves])); transfer(p, base); print(f'  {name}: {len(f.sprays)} sprays, far model {len(leaves)} cards'); return p
 
 
 def transfer(p, base):
@@ -250,22 +254,20 @@ def transfer(p, base):
 
 # --------------------------------------------------------------------------------------------------------------- impostors
 IMP = os.path.join(WORK, 'impostors')
-IMP_PX = 37.0                                                            # pixels per metre in the impostor atlas
+IMP_PX = 40.0                                                            # pixels per metre in the impostor atlas
+IMP_SIZE = (2048, 1280)
 
 
 def shoot(base, name, atlas_pngs, scale=1.0):
-    """Two flat pictures (from the front, from the right) of a finished prop -> WORK/impostors/<name>_<k>.npy + frame in metres."""
+    """A flat picture (from the front) of a finished prop -> WORK/impostors/<name>.npy + frame in metres."""
     import bpy, bkit
-    lo, hi = base.bounds(); R = max(abs(lo[:2]).max(), abs(hi[:2]).max()) * 1.01; z0, z1 = 0.0, hi[2] + 0.05; os.makedirs(IMP, exist_ok=True)
-    w, h = [int(round(x * IMP_PX * scale / 4)) * 4 for x in (2 * R, z1 - z0)]; out = []
-    for k, a in enumerate((0.0, math.pi / 2)):
-        bkit.reset(); M = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]]) @ rot((0, 0, 1), -a)      # front of the tree towards +Z
-        for m, g in base.parts.items():
-            n = (g.N * UP).sum(1); b = 0.24 if kind(name) == 'broad' else 0.48; c = g.C[:, :3] * (1 - b + b * np.clip(n, -1, 1))[:, None]          # light from above, no left or right
-            fast_mesh(m, g.P @ M.T, g.F, colors=c, uv=g.UV, material=flat_tex_material(m, atlas_pngs.get(m)))
-        px = render_sprite((-R, z0, R, z1), (w, h), samples=12, ss=2); np.save(os.path.join(IMP, f'{name}_{k}.npy'), unpremultiply(px).astype(np.float32)); out.append(px)
-    json.dump(dict(R=R, z0=z0, z1=z1, w=w, h=h), open(os.path.join(IMP, name + '.json'), 'w'))
-    save_png(os.path.join(IMP, name + '.png'), np.hstack([on_bg(unpremultiply(x)) for x in out]))
+    lo, hi = base.bounds(); R = max(-lo[0], hi[0]) * 1.01; z0, z1 = 0.0, hi[2] + 0.05; os.makedirs(IMP, exist_ok=True)
+    w, h = [int(round(x * IMP_PX * scale / 4)) * 4 for x in (2 * R, z1 - z0)]; bkit.reset(); M = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])      # front of the tree towards +Z
+    for m, g in base.parts.items():
+        n = (g.N * UP).sum(1); b = 0.24 if kind(name) == 'broad' else 0.40; c = g.C[:, :3] * (1 - b + b * np.clip(n, -1, 1))[:, None]          # light from above, no left or right
+        fast_mesh(m, g.P @ M.T, g.F, colors=c, uv=g.UV, material=flat_tex_material(m, atlas_pngs.get(m)))
+    px = render_sprite((-R, z0, R, z1), (w, h), samples=12, ss=2); np.save(os.path.join(IMP, f'{name}.npy'), unpremultiply(px).astype(np.float32))
+    json.dump(dict(R=R, z0=z0, z1=z1, w=w, h=h), open(os.path.join(IMP, name + '.json'), 'w')); save_png(os.path.join(IMP, name + '.png'), on_bg(unpremultiply(px)))
 
 
 def flat_tex_material(name, png):
@@ -284,48 +286,48 @@ def flat_tex_material(name, png):
     return m
 
 
-def impostor_layout(names, size=2048, pad=6):
-    """Shelf packing of all pictures, tallest first: { sprite: (x, y, w, h) }."""
+def impostor_layout(names, size=IMP_SIZE, pad=6):
+    """Shelf packing of all pictures, tallest first: { name: (x, y, w, h) }."""
     it = []
-    for n in names:
-        d = json.load(open(os.path.join(IMP, n + '.json'))); it += [(d['h'], d['w'], f'{n}_{k}') for k in (0, 1)]
-    it.sort(key=lambda q: (-q[0], q[2])); x = y = row = 0; out = {}
-    for h, w, k in it:
-        if x + w > size: x, y, row = 0, y + row + pad, 0
-        out[k] = (x, y, w, h); x += w + pad; row = max(row, h)
-    if y + row > size: raise ValueError(f'impostor atlas overflow: {y + row}')
-    print(f'impostor atlas: {y + row} of {size} rows used'); return out
+    for n in names: d = json.load(open(os.path.join(IMP, n + '.json'))); it.append((d['h'], d['w'], n))
+    it.sort(key=lambda q: (-q[0], q[2])); x = y = row = 0; out = {}; todo = it
+    while todo:                                                            # fill every shelf with what still fits
+        i = next((i for i, (h, w, k) in enumerate(todo) if x + w <= size[0]), None)
+        if i is None: x, y, row = 0, y + row + pad, 0; continue
+        h, w, k = todo.pop(i); out[k] = (x, y, w, h); x += w + pad; row = max(row, h)
+    if y + row > size[1]: raise ValueError(f'impostor atlas overflow: {y + row}')
+    print(f'impostor atlas: {y + row} of {size[1]} rows used'); return out
 
 
-PUNCH = {'fir': 1.1, 'snow': 0.40, 'broad': 0.80, 'snag': 0.5}                  # contrast and brightness that make the pictures match the near models at 60 m
-DIM = {'fir': 0.66, 'snow': 0.74, 'broad': 0.66, 'snag': 0.80}
+PUNCH = {'fir': 0.9, 'snow': 0.40, 'broad': 0.80, 'snag': 0.5}                  # contrast and colour that make the pictures match the near models at 60 m (measured in the game's light)
+DIM = {'fir': (0.66, 0.66, 0.66), 'snow': (0.74, 0.74, 0.74), 'broad': (0.66, 0.66, 0.66), 'snag': (0.80, 0.80, 0.80)}
 
 
 def kind(name): return 'snow' if 'snow' in name else 'fir' if name.startswith('fir') else 'snag' if name.startswith('snag') else 'broad'
 
 
-def impostor_image(place, size=2048):
-    out = np.zeros((size, size, 4))
+def impostor_image(place, size=IMP_SIZE):
+    out = np.zeros((size[1], size[0], 4)); r = np.random.default_rng(4)
     for k, (x, y, w, h) in place.items():
         a = np.load(os.path.join(IMP, k + '.npy')).astype(float); w_ = a[..., 3]; l = (a[..., :3] * [0.2126, 0.7152, 0.0722]).sum(-1) + 1e-3
-        punch = PUNCH[kind(k)]
-        m = np.exp((np.log(l) * w_).sum() / w_.sum()); a[..., :3] *= (np.clip(l / m, 0.1, 4)[..., None]) ** punch        # the contrast that sun and shadow give the near model
+        m = np.exp((np.log(l) * w_).sum() / w_.sum()); a[..., :3] *= (np.clip(l / m, 0.1, 4)[..., None]) ** PUNCH[kind(k)]        # the contrast that sun and shadow give the near model
         if kind(k) == 'snow': d = np.clip(1.15 - l / m, 0, 1)[..., None]; a[..., :3] *= 1 + d * (np.array([0.62, 0.86, 1.22]) - 1)                     # blue shadows on snow
-        a = bleed(a); a[..., 3] = np.clip((a[..., 3] - 0.15) / 0.45, 0, 1); out[y:y + h, x:x + w] = a
+        a = bleed(a); a[..., 3] = np.clip((a[..., 3] - 0.15) / 0.45, 0, 1); e = 5; f = np.arange(e)[:, None] / e; a[h - e:, :, 3] *= np.where(np.abs(np.arange(w)[None] - w / 2) > w * 0.06, r.random((e, w)) > f * 0.9, 1)       # lowest twigs end in a ragged line, not in a ruled one
+        out[y:y + h, x:x + w] = a
     return bleed(out)
 
 
-def lod2(name, place, size=2048, quads=3):
-    """Crossed quads. The normals lean up and sideways in the plane of each quad: soft volume, the same from both sides."""
-    d = json.load(open(os.path.join(IMP, name + '.json'))); R, z0, z1 = d['R'], d['z0'], d['z1']; G = []; dim = DIM[kind(name)]
-    for q in range(quads):
-        a = math.pi * q / quads; k = q % 2; x, y, w, h = place[f'{name}_{k}']; s = np.array([math.cos(a), math.sin(a), 0]); us = (0.0, 1.0)
-        if q == 2: us = (1.0, 0.0)
-        V, U, N = [], [], []
-        for z, v in ((z0, 0.0), (z1, 1.0)):
-            for e, u in zip((-1, 1), us):
-                V.append(s * e * R + UP * z); U.append([(x + 0.5 + u * (w - 1)) / size, 1 - (y + 0.5 + (1 - v) * (h - 1)) / size]); N.append(unit(s * e * 0.75 + UP * (0.45 + 0.35 * v)))
-        g = Geo(V, [[0, 1, 3], [0, 3, 2]], U, N); g.C[:] = [dim, dim, dim, 0]; g.C[2:, 3] = 0.12; G.append(g)
+def lod2(name, place, size=IMP_SIZE, planes=3):
+    """Three crossed planes with the same picture, so nothing jumps where they meet. Each plane is a pair of quads 5 cm apart that
+    face away from each other: whatever the camera sees is a front side with a proper normal."""
+    d = json.load(open(os.path.join(IMP, name + '.json'))); R, z0, z1 = d['R'], d['z0'], d['z1']; G = []; dim = DIM[kind(name)]; x, y, w, h = place[name]
+    for q in range(planes):
+        a = math.pi * q / planes; s = np.array([math.cos(a), math.sin(a), 0]); f = np.array([math.sin(a), -math.cos(a), 0])
+        for sd in (1, -1):
+            V, U, N = [], [], []
+            for z, v in ((z0, 0.0), (z1, 1.0)):
+                for e, u in ((-1, 0.0), (1, 1.0)): V.append(s * e * R + UP * z + f * sd * 0.025); U.append([(x + 0.5 + u * (w - 1)) / size[0], 1 - (y + 0.5 + (1 - v) * (h - 1)) / size[1]]); N.append(unit(s * e * 0.62 + UP * (0.55 + 0.30 * v) + f * sd * 0.22))
+            g = Geo(V, [[0, 1, 3], [0, 3, 2]], U, N); g.C[:] = [*dim, 0]; g.C[2:, 3] = 0.12; G.append(g.orient())
     return Prop(name + '_lod2').add('LEAF_impostor', merge(G))
 
 
@@ -346,11 +348,11 @@ def bake_tree(p, f, r, groups, mat='LEAF_fir', lo=0.34):
 
 FIRS = {
     'fir_a': dict(seed=3, H=16.5, R=3.1, base=2.1, r0=0.25),
-    'fir_b': dict(seed=8, H=19.0, R=3.2, base=3.0, r0=0.29, ragged=0.22),
-    'fir_c': dict(seed=21, H=13.5, R=2.7, base=1.3, r0=0.21, whorl=0.42),
-    'fir_young': dict(seed=33, H=4.3, R=1.28, base=0.22, r0=0.050, whorl=0.25, n=6.0, lean=0.05, dead=0, taper=0.95, tint=(1.0, 1.0, 0.9), width=1.1),
-    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.9, r0=0.25, whorl=0.66, n=4.7, dead=5, snow=1.0, fill=0.42, width=1.12),
-    'fir_snow_b': dict(seed=14, H=12.5, R=2.7, base=1.1, r0=0.20, whorl=0.60, n=5.0, dead=3, snow=1.0, fill=0.6, width=1.12),
+    'fir_b': dict(seed=8, H=19.0, R=3.2, base=3.0, r0=0.29, ragged=0.24, whorl=0.66, tint=(0.93, 0.97, 1.03)),
+    'fir_c': dict(seed=21, H=13.5, R=2.7, base=1.3, r0=0.21, whorl=0.55, tint=(1.05, 1.0, 0.92)),
+    'fir_young': dict(seed=33, H=4.3, R=1.28, base=0.22, r0=0.050, whorl=0.30, n=5.5, lean=0.05, dead=0, taper=0.95, tint=(1.03, 1.0, 0.90)),
+    'fir_snow_a': dict(seed=5, H=16.0, R=3.0, base=1.9, r0=0.25, whorl=0.66, n=4.7, dead=5, snow=1.0, fill=0.42),
+    'fir_snow_b': dict(seed=14, H=12.5, R=2.7, base=1.1, r0=0.20, whorl=0.60, n=5.0, dead=3, snow=1.0, fill=0.6),
 }
 
 
@@ -642,4 +644,4 @@ def build(names):
 
 if __name__ == '__main__':
     props, img = build([a for a in sys.argv[1:] if a[0] != '-'] or ALL)
-    write_glb(os.path.join(ROOT, 'tmp', 'nature', 'trees.glb'), props, img)
+    write_glb(os.path.join(TRY, 'trees.glb'), props, img)

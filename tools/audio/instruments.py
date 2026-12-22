@@ -90,6 +90,27 @@ def nylon(m, dur, vel=.7, r=None, ring=.5):
     return y * (.2 + .8 * vel)
 
 
+def kanun(m, dur, vel=.7, r=None, ring=.45):
+    """Turkish zither: three strings per note, plucked close to the bridge with a plectrum on the finger."""
+    r = r or rng('kanun', m); f = mtof(m); n = smp(dur + ring)
+    y = pad_sum([(smp(i * .0013 * r.random()), ks(f * 2 ** ((c + r.normal(0, .5)) / 1200), dur + ring, t60=1.5 * (440 / f) ** .5, damp=1.4, pos=.075 + .025 * r.random(), slope=.88, cut=2600 + 4600 * vel, noise=.16, r=r, mute=(dur + ring * .55, .3))) for i, c in enumerate((-1.8, .2, 2.1))])[:n]
+    pk = filt(r.standard_normal(smp(.008)), ('bp', 4300, .8)) * expdec(smp(.008), .006); y = fade(y / 4.2, .0006, .05); mixin(y, pk, 0, .4 * vel)
+    return y * (.25 + .75 * vel)
+
+
+# ================================================================== free reeds
+def accordion(ms, dur, vel=.7, r=None, rel=.045, cents=10, swell=0.0):
+    """Accordion chord: three reeds per key (true, sharp, flat), pressure of the bellows, the click of the buttons. Stereo."""
+    r = r or rng('acc', *ms); n = smp(dur + rel); t = np.arange(n) / SR; y = np.zeros((2, n))
+    for i, m in enumerate(ms):
+        for c, g, p in ((0, 1, 0), (cents, .75, .5), (-.8 * cents, .6, -.5)):
+            f = mtof(m) * 2 ** ((c + r.normal(0, .7)) / 1200); p0 = r.random(); y += pan(osc('pulse.23', f, n, p0, 9000) * .55 + osc('saw', f, n, p0, 9000) * .45, np.clip(p + (i - 1) * .12, -1, 1)) * g
+    g = np.minimum(1, t / .013) ** 1.3 * np.clip((dur + rel - t) / rel, 0, 1) * (1 + swell * np.clip(t / max(dur, .1), 0, 1)) * (1 + .03 * smooth_noise(n, 6, r))
+    y = filt(y * g, ('hp', 175), ('peak', 480, .9, 1.5), ('peak', 1350, 1.0, 3), ('peak', 2900, .9, 3.5), ('lp', 6800, .7))
+    k = filt(r.standard_normal((2, 420)), ('bp', 1700, .7)) * expdec(420, .007); mixin(y, k, 0, .22)
+    return y * (.2 + .8 * vel) / math.sqrt(len(ms)) * .42
+
+
 # ================================================================== electric guitar and bass
 def guitar_string(m, dur, vel, r, palm=False, ring=.08, cents=0.0):
     f = mtof(m) * 2 ** (cents / 1200)

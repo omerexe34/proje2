@@ -160,7 +160,7 @@ def soil(draft=False, compose=False):
     c = ramp(tone, [(-2.6, '#44321f'), (-1.2, '#614934'), (.0, '#7d6148'), (1.2, '#977a5d'), (2.6, '#b19474')]); hue = cv.spectral(38, 2.2, 2, 20)
     c = mix(c, c * (lin('#8a6040') / lin('#7e6349')), smooth(.1, 2.0, hue) * .34); c = mix(c, c * (lin('#7a6750') / lin('#7e6349')), smooth(.2, 2.0, -hue) * .34); c = mix(c, lin('#3a2a1f'), sat(crack) * .6)
     dirt = sat(1 - is_soil - st - nd); col = o['col'] * (1 - .75 * dirt / np.maximum(1 - is_soil, .02))[..., None] + c * (is_soil + .75 * dirt)[..., None]
-    rough = sat(.90 + .10 * worn - st * .14 + crack * .05); tk.finish('soil', cv, h, col, rough, normal=nm, ao=ao, cavity=.62, sharpen=.2, evenness=(.10, .6))
+    rough = sat(.90 + .10 * worn - st * .14 + crack * .05); tk.finish('soil', cv, h, col, rough, normal=nm, ao=ao, cavity=.62, sharpen=.2, evenness=(.10, .6, .85))
 
 
 def prism(path, radii):
@@ -277,8 +277,9 @@ def grass(draft=False, compose=False):
     o = cached('grass', compose, build); is_soil, dry, blade, clv = sat(o['aux'][..., 0]), *(sat(o['mask'][..., i]) for i in range(3)); h = cv.blur(o['h'], .0012)
     ao = (.30 + .70 * sat(cv.blur(o['ao'], .0018) * .6 + cv.ao(h, .06, 12, 7) * .4)) ** .8
     col = o['col'] + ramp(cv.spectral(30, 1.8, 10, 300), [(-2, '#2c2415'), (0, '#3d321e'), (2, '#54452b')]) * is_soil[..., None]
-    # light passes through real blades, so whole clumps must not shade like solid bumps: keep the blades, drop most of the clump slope
-    nm = o['nor']; nm = tk.nrm(mix(nm, tk.nrm(cv.blur(nm, .0035)), .4)); wide = cv.blur(nm, .022); nm = nm - np.concatenate([wide[..., :2] * .78, wide[..., 2:] * 0], -1)
+    # keep the slopes of the single blades; the wide slopes come from the height map instead: the blades of a clump rise outwards like a
+    # fountain, so their mean slope points inwards and a clump would be lit like a dent once the blades blur together (from about 4 m)
+    nm = o['nor']; nm = tk.nrm(mix(nm, tk.nrm(cv.blur(nm, .0035)), .4)); env = cv.normal(cv.blur(o['h'], .016)); wide = cv.blur(nm, .016); nm = np.concatenate([nm[..., :2] - wide[..., :2] + env[..., :2] * .50, nm[..., 2:]], -1)
     rough = sat(.84 + .12 * (1 - ao) + .08 * dry - .05 * clv); tk.finish('grass', cv, h, col, rough, normal=tk.flatten(tk.nrm(nm), .52), ao=ao, cavity=.76, sharpen=.15, hlo=1.5, hhi=98.5, evenness=(.026, .72))
 
 
@@ -313,7 +314,7 @@ def tuffsoil(draft=False, compose=False):
     tone = (crust - .6) * .42 + sheet * .18 + edge * .24 + cav * .26 + grain * (.12 + .38 * worn) + cv.spectral(30, 1.8, 6, 200) * .36 + cv.spectral(37, 2.2, 2, 9) * .34
     c = ramp(tone, [(-2.4, '#a58b6b'), (-1.1, '#bfa582'), (0, '#d4bd9b'), (1.1, '#e2cfb2'), (2.4, '#eee1cb')]); hue = cv.spectral(38, 2.2, 2, 24); c = mix(c, c * (lin('#d9b697') / lin('#d6bf9e')), smooth(.2, 2.0, hue) * .50); c = mix(c, c * (lin('#d8c092') / lin('#d6bf9e')), smooth(.2, 2.0, -hue) * .45)
     c = mix(c, lin('#957a5c'), sat(crack) * .6); dirt = sat(1 - is_soil - st); col = o['col'] * (1 - .8 * dirt / np.maximum(1 - is_soil, .02))[..., None] + c * (is_soil + .8 * dirt)[..., None]
-    rough = sat(.93 + .06 * worn - .08 * st + .02 * cav); tk.finish('tuffsoil', cv, h, col, rough, normal=nm, ao=ao, cavity=.55, sharpen=.2, evenness=(.10, .6))
+    rough = sat(.93 + .06 * worn - .08 * st + .02 * cav); tk.finish('tuffsoil', cv, h, col, rough, normal=nm, ao=ao, cavity=.55, sharpen=.2, evenness=(.10, .6, .85))
 
 
 # ---------------------------------------------------------------- gravel: angular scree
@@ -349,6 +350,6 @@ def gravel(draft=False, compose=False):
     o = cached('gravel', compose, build); is_soil = sat(o['aux'][..., 0]); h = cv.blur(o['h'], .0008); _, eg, idg = cv.worley(cv.jitter_points(300, 300, 33, 1.0), k=2); g1 = np.random.default_rng(5).normal(size=300 * 300).astype(F)[idg]; dome = smooth(0, .004, eg)
     detail = dome * (.0016 + .0006 * g1) * is_soil; h = h + detail; ao = sat(cv.blur(o['ao'], .0016) * .55 + .45 * cv.ao(h, .05, 12, 8)); nm = tk.nrm(tk.blend_normals(o['nor'], cv.normal(detail)))
     col = o['col'] + (lin('#6e6456') * np.exp(g1 * .28 + .2 * cv.spectral(29, 1.6, 20, 300))[..., None] * (.45 + .55 * dome[..., None])) * is_soil[..., None]
-    # dust in the low places, a little lichen and rust on some faces
-    low = smooth(.2, -1.6, cv.cavity(h, .05)); col = mix(col, lin('#8d7f6b') * (.7 + .3 * ao[..., None]), low * .45); lic = smooth(1.35, 2.2, cv.spectral(30, 1.5, 12, 200) * .75 + .8 * cv.spectral(31, 2, 5, 14)) * smooth(.55, .8, ao); col = mix(col, lin('#a9ab86'), lic * .5)
+    # dust in the low places, a little grey lichen on some faces
+    low = smooth(.2, -1.6, cv.cavity(h, .05)); col = mix(col, lin('#8d7f6b') * (.7 + .3 * ao[..., None]), low * .52); lic = smooth(1.35, 2.2, cv.spectral(30, 1.5, 12, 200) * .75 + .8 * cv.spectral(31, 2, 5, 14)) * smooth(.55, .8, ao); col = mix(col, lin('#a39e90'), lic * .35); col = col * (np.maximum(tk.lum(col), .01) / .19)[..., None] ** F(-.17)          # calmer: pale stones next to black gaps flicker at a distance
     rough = sat(.90 + .10 * (1 - ao)); tk.finish('gravel', cv, h, col, rough, normal=tk.flatten(nm, .85), ao=ao ** .85, cavity=.62, sharpen=.2)

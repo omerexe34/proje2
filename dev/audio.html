@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Sound board: play every one-shot, ride with sliders, switch music and ambience.
+<!-- Sound board: play every one-shot, ride with sliders, switch music and ambience. 'flow' takes the music to its next climax, the slider
+     'slowmo' slows it down, 'steps' is the depth of a stair tread in metres.
      Headless use (window.audioTest, see the end of the script), each call returns base64 Int16 stereo at 48 kHz, scale 16384 = 1.0:
        node tools/shot.mjs dev/audio.html --wait window.__ready --eval "audioTest.shot('land', 0)"
        node tools/shot.mjs dev/audio.html --wait window.__ready --eval "audioTest.ride({ dur: 10, music: 'uludag' })" -->
@@ -12,13 +13,14 @@ label{display:grid;grid-template-columns:110px 1fr 52px;gap:10px;align-items:cen
 <h1>Sound board</h1><p id="state">Click anything to start the sound.</p><canvas id="cv" width="1400" height="220"></canvas>
 <div class="c"><div><h2>Music</h2><div class="g" id="mus"></div><h2>Ambience</h2><div class="g" id="amb"></div><h2>Mixer</h2><div id="mix"></div></div>
 <div><h2>Riding (switch it on, then move the sliders)</h2><div class="g" id="tog"></div><div id="ride"></div><h2>Ground</h2><div class="g" id="surf"></div></div></div>
-<h2>One-shots</h2><div class="g" id="sfx"></div>
+<h2>One-shots</h2><div class="g" id="sfx"></div><h2>Layers that the engine adds by itself</h2><div class="g" id="hid"></div>
 <script type="module">
 import { AudioEngine, SOUNDS, TRACKS } from '../src/audio/audio.js';
 import { SURFACES } from '../src/audio/rideSynth.js';
 import { AMBIENCE } from '../src/audio/ambience.js';
+import { HIDDEN } from '../src/audio/sfx.js';
 const $ = (id) => document.getElementById(id), base = '../assets/audio/', q = new URLSearchParams(location.search);
-const s = { speed: 0, grounded: true, wheelsDown: 2, surface: 'dirt', pedaling: false, braking: 0, skid: 0, compression: 0.25, airTime: 0, paused: true, slowmo: 0, avalanche: 0 };
+const s = { speed: 0, grounded: true, wheelsDown: 2, surface: 'dirt', pedaling: false, braking: 0, skid: 0, compression: 0.25, airTime: 0, paused: true, slowmo: 0, avalanche: 0, steps: 0 };
 let audio = null, an = null; const vol = { master: 1, sfx: 0.9, music: 0.7 };
 const start = async () => { audio = audio || new AudioEngine({ base, worklet: q.has('main') ? false : null, worker: !q.has('noworker') }); audio.setVolumes(vol); const ok = await audio.unlock(); if (ok && !an) { an = audio.ctx.createAnalyser(); an.fftSize = 2048; audio.lim.connect(an); } $('state').textContent = ok ? `Running at ${audio.ctx.sampleRate} Hz` : 'The browser has not allowed sound yet.'; return audio; };
 const btn = (box, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => fn(b); $(box).append(b); return b; }, one = (b) => { for (const x of b.parentNode.children) x.classList.toggle('on', x === b); };
@@ -28,10 +30,10 @@ btn('amb', 'off', async (b) => { one(b); (await start()).setAmbience(null); }); 
 slider('mix', 'intensity', 0, 1, 0, (v) => audio?.setIntensity(v)); for (const k of ['master', 'sfx', 'music']) slider('mix', k, 0, 1, vol[k], (v) => { vol[k] = v; audio?.setVolumes(vol); });
 btn('mix', 'pause mode', (b) => { if (!audio) return; b.classList.toggle('on'); if (b.classList.contains('on')) audio.suspend(); else audio.resume(); });
 btn('tog', 'riding', async (b) => { await start(); s.paused = !s.paused; b.classList.toggle('on', !s.paused); }); btn('tog', 'in the air', (b) => { s.grounded = !s.grounded; s.wheelsDown = s.grounded ? 2 : 0; s.airTime = 0; b.classList.toggle('on', !s.grounded); }); btn('tog', 'pedalling', (b) => { s.pedaling = !s.pedaling; b.classList.toggle('on', s.pedaling); }); btn('tog', 'one wheel', (b) => { s.wheelsDown = s.wheelsDown === 1 ? 2 : 1; b.classList.toggle('on', s.wheelsDown === 1); });
-for (const [k, m] of [['speed', 28], ['braking', 1], ['skid', 1], ['compression', 1], ['slowmo', 1], ['avalanche', 1]]) slider('ride', k, 0, m, s[k], (v) => { s[k] = v; });
-for (const n of SURFACES) btn('surf', n, (b) => { one(b); s.surface = n; }); $('surf').children[0].classList.add('on'); for (const n of SOUNDS) btn('sfx', n, async () => (await start()).play(n));
-const g = $('cv').getContext('2d'), wave = new Float32Array(2048), spec = new Uint8Array(1024); let last = performance.now();
-const frame = (t) => { requestAnimationFrame(frame); const dt = Math.min(0.1, (t - last) / 1000); last = t; if (!audio) return; if (!s.grounded) s.airTime += dt; audio.update(dt, { ...s, speed: s.speed * (1 + 1e-4 * Math.sin(t)) }); if (!an) return;        // the speed always moves a little: after 'crash' the engine keeps the ride silent until it changes
+for (const [k, m] of [['speed', 28], ['braking', 1], ['skid', 1], ['compression', 1], ['slowmo', 1], ['avalanche', 1], ['steps', 0.8]]) slider('ride', k, 0, m, s[k], (v) => { s[k] = v; });
+for (const n of SURFACES) btn('surf', n, (b) => { one(b); s.surface = n; }); $('surf').children[0].classList.add('on'); for (const n of SOUNDS) btn('sfx', n, async () => (await start()).play(n)); for (const n of HIDDEN) btn('hid', n, async () => (await start())._play(n, 1, 1, 0, true));
+const g = $('cv').getContext('2d'), wave = new Float32Array(2048), spec = new Uint8Array(1024); let last = performance.now(), shown = 0;
+const frame = (t) => { requestAnimationFrame(frame); const dt = Math.min(0.1, (t - last) / 1000); last = t; if (!audio) return; if (!s.grounded) s.airTime += dt; audio.update(dt, { ...s, speed: s.speed * (1 + 1e-4 * Math.sin(t)) }); if (!an) return; if ((shown = (shown + 1) % 12) === 0) { const k = audio.track, T = k?.T, b = T ? audio._pos(audio.ctx.currentTime) % T.length / (60 / T.bpm * T.beatsPerBar) : 0; $('state').textContent = `Running at ${audio.ctx.sampleRate} Hz` + (T ? `, ${k.id}: bar ${Math.floor(b) + 1} of ${T.bars}${T.drops?.some(([a, z]) => b >= a - 1 && b < z) ? ', climax' : ''}` : ''); }        // the speed always moves a little: after 'crash' the engine keeps the ride silent until it changes
   g.clearRect(0, 0, 1400, 220); an.getFloatTimeDomainData(wave); an.getByteFrequencyData(spec); g.fillStyle = '#ffb23e55'; for (let i = 0; i < 280; i++) { const f = Math.floor(2 * Math.pow(450, i / 280)); g.fillRect(i * 5, 220 - spec[f] * 0.8, 4, 220); } g.strokeStyle = '#8fc7ff'; g.beginPath(); for (let i = 0; i < 1400; i++) g.lineTo(i, 110 - wave[Math.floor(i * 1.4)] * 100); g.stroke(); };
 requestAnimationFrame(frame);
 
@@ -43,7 +45,7 @@ async function offline(dur, setup, step, opt = {}) {                 // runs the
   for (let i = 0; i < 600; i++) { await sleep(50); if (!e.jobs.size && !e.queue.length && e.bank.size && (!e.want || e.track) && (opt.noRide || e.node || e.synth)) break; }
   if (e.track) { for (const x of e.track.src) void x; } for (let k = 1; k < dur * 60; k++) ctx.suspend(k / 60).then(() => { try { if (k % 15 === 0) e._tick(); step?.(e, k / 60, 1 / 60); } finally { ctx.resume(); } }); step?.(e, 0, 1 / 60); return ctx.startRendering();
 }
-const st = () => ({ speed: 0, grounded: true, wheelsDown: 2, surface: 'dirt', pedaling: false, braking: 0, skid: 0, compression: 0.25, airTime: 0, paused: false, slowmo: 0, avalanche: 0 });
+const st = () => ({ speed: 0, grounded: true, wheelsDown: 2, surface: 'dirt', pedaling: false, braking: 0, skid: 0, compression: 0.25, airTime: 0, paused: false, slowmo: 0, avalanche: 0, steps: 0 });
 window.audioTest = {
   sounds: SOUNDS, tracks: TRACKS,
   async shot(name, dur = 4, o = {}) { let done = 0; return pack(await offline(dur, (e) => e.setAmbience(o.place || null), (e, t) => { if (!done && t > 0.05) { done = 1; if (o.surface) e.surface = o.surface; if (o.music) e.want = o.music; e.play(name, o); } }, { noRide: true })); },

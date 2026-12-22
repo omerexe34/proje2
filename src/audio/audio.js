@@ -23,17 +23,19 @@ import { bake, RATE } from './bake.js';
 import { RideSynth, RIDE_PARAMS, SURFACES } from './rideSynth.js';
 
 export const SOUNDS = Object.keys(SFX).filter((n) => !HIDDEN.includes(n));
-export const TRACKS = ['menu', 'uludag', 'kapadokya', 'kackar', 'erciyes', 'istanbul'];
+export const TRACKS = ['menu', 'balat', 'uludag', 'kapadokya', 'kackar', 'erciyes', 'istanbul'];
 
 // Rewards are written on D. root: semitones to the note of each track that carries a fifth and a ninth inside its scale;
-// climb: the steps that collected gears take, in the mode of the track
-const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
-const TUNE = { menu: { root: 0, climb: PENTA }, uludag: { root: 2, climb: PENTA }, kapadokya: { root: 5, climb: [-5, -4, -1, 0, 2, 3, 5, 7, 8, 11, 12, 14, 15, 17] }, kackar: { root: -5, climb: PENTA }, erciyes: { root: -3, climb: PENTA }, istanbul: { root: 5, climb: [0, 3, 5, 7, 10, 12, 15, 17, 19] } };
+// climb: the steps that collected gears take, in the mode of the track; steps: where a reward may be moved to (its fifth and
+// ninth have to stay in the scale)
+const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24], STEPS = [0, 3, 5, 7, 10];
+const TUNE = { menu: { root: 0, climb: PENTA }, balat: { root: 5, climb: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21], steps: [0, 2, 5, 7, 9] }, uludag: { root: 2, climb: PENTA }, kapadokya: { root: 5, climb: [-5, -4, -1, 0, 2, 3, 5, 7, 8, 11, 12, 14, 15, 17], steps: [0, 5, 7] }, kackar: { root: -5, climb: PENTA }, erciyes: { root: -3, climb: PENTA }, istanbul: { root: 5, climb: [0, 3, 5, 7, 10, 12, 15, 17, 19] } };
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const db = (d) => Math.pow(10, d / 20), clamp = (x, a, b) => (x < a ? a : x > b ? b : x), loud = (v) => Math.pow(clamp(+v || 0, 0, 1), 1.6), semi = (n) => Math.pow(2, n / 12);
 const TRIM = { master: db(2), music: db(1.5), ride: db(-9.8), sfx: 1, amb: db(8) };
 const CHANNELS = 26, SPARE = 14;                                      // one-shot voices; the spare ones let stolen voices fade out
+const SPARE_PLACE = 'balat';                                         // for maps that have no music or ambience of their own yet
 const GLIDE = 0.05;                                                  // time constant of tempo changes
 const FIRST = ['ui', 'uiBack', 'uiDeny', 'count', 'go', 'jump', 'preload', 'land', 'landSoft', 'onDirt', 'onRoad', 'gear', 'whoosh', 'landHard', 'landPerfect', 'trick', 'crash', 'bail', 'checkpoint'];     // baked first
 
@@ -71,7 +73,7 @@ export class AudioEngine {
   _volumes() { this._to(this.master.gain, loud(this.vol.master) * TRIM.master, 0.03); this._to(this.sfxV.gain, loud(this.vol.sfx), 0.03); this._to(this.musV.gain, loud(this.vol.music) * TRIM.music, 0.03); }
 
   // ---- music -------------------------------------------------------------------------------------------------------------
-  setMusic(id, { fade = 1.5 } = {}) { id = id || null; if (id && !TRACKS.includes(id)) { this._warn('music:' + id, `no music called "${id}"`); return; } if (id === this.want && !(this.fails && !this.track)) return; this.fails = 0; this.want = id; this.fade = Math.max(0.02, fade); if (this.ready) this._music(); }
+  setMusic(id, { fade = 1.5 } = {}) { id = id || null; if (id && !TRACKS.includes(id)) { this._warn('music:' + id, `no music called "${id}", using ${SPARE_PLACE}`); id = SPARE_PLACE; } if (id === this.want && !(this.fails && !this.track)) return; this.fails = 0; this.want = id; this.fade = Math.max(0.02, fade); if (this.ready) this._music(); }
   setIntensity(v) { v = clamp(+v || 0, 0, 1); if (this.track && (v === this.intensity || (Math.abs(v - this.intensity) < 0.02 && v > 0 && v < 1))) return; this.intensity = v; if (this.track) try { this._mixStems(this.track, 0.45); } catch (e) { this._oops(e); } }
 
   _mixStems(t, tau) {
@@ -79,7 +81,7 @@ export class AudioEngine {
     this._to(t.gb.gain, b, tau); this._to(t.ga.gain, 1.06 - 0.06 * u, tau); this._to(t.tone.frequency, f > 0.8 ? 20000 : 6500 * Math.pow(20000 / 6500, Math.pow(u, 0.8)), tau);
   }
   async _music() {
-    const id = this.want, tok = ++this.token, fade = this.fade; clearTimeout(this.retry); if (!id) { this._stopTrack(fade); return; }
+    const id = this.want, tok = ++this.token, fade = this.fade; clearTimeout(this.retry); if (!id) { this._stopTrack(fade); return; } if (this.track?.id === id) return;             // it is still playing
     let t = null; try { t = await this._load(id, tok); } catch (e) { this._warn('load:' + id, `music "${id}" could not be loaded (${e.message || e})`); }
     if (tok !== this.token) return;                                  // something else was asked for in the meantime
     try { this._stopTrack(fade); if (t) { this.fails = 0; this._startTrack(id, t, fade); } else if (!this.given && this.fails < 6) this.retry = setTimeout(() => { if (tok === this.token) this._music(); }, 2000 * Math.pow(2, this.fails++)); } catch (e) { this._oops(e); }       // the network may come back
@@ -109,9 +111,9 @@ export class AudioEngine {
   // Where the track is (s) at time t: the tempo glides exponentially after every change, so it can be integrated exactly
   _pos(t) { const k = this.track, d = Math.max(0, t - k.t0); return k.p0 + k.r1 * d + (k.r0 - k.r1) * GLIDE * (1 - Math.exp(-d / GLIDE)); }
   _tempo(r, t) { const k = this.track, d = Math.max(0, t - k.t0), r0 = k.r1 + (k.r0 - k.r1) * Math.exp(-d / GLIDE); k.p0 = this._pos(t); k.r0 = r0; k.r1 = r; k.t0 = Math.max(t, k.t0); for (const { s } of k.src) s.playbackRate.setTargetAtTime(r, k.t0, GLIDE); }
-  // Time of the first beat that is at least `wait` seconds away (7/8 counts 2+2+3, slow tracks in eighths)
+  // Time of the first beat that is at least `wait` seconds away (7/8 counts 2+2+3, 9/8 2+2+2+3, slow tracks in eighths)
   _beat(wait) {
-    const now = this.ctx.currentTime, k = this.track; if (!k) return 0; const T = k.T, bpb = T.beatsPerBar, u = 60 / T.bpm, bar = u * bpb, grid = bpb === 7 ? [0, 2, 4, 7] : null, half = u > 0.5 ? 2 : 1, p = this._pos(now + wait), b = Math.floor(p / bar) * bar, q = (p - b) / u;
+    const now = this.ctx.currentTime, k = this.track; if (!k) return 0; const T = k.T, bpb = T.beatsPerBar, u = 60 / T.bpm, bar = u * bpb, grid = bpb === 7 ? [0, 2, 4, 7] : bpb === 9 ? [0, 2, 4, 6, 9] : null, half = u > 0.5 ? 2 : 1, p = this._pos(now + wait), b = Math.floor(p / bar) * bar, q = (p - b) / u;
     const next = grid ? grid.find((g) => g >= q - 1e-6) : Math.ceil(q * half - 1e-6) / half; return now + wait + (b + next * u - p) / this._rate();
   }
   // Takes the track to the bar before its next climax, at the same place in the bar: the fill leads over, the beat goes on
@@ -172,7 +174,7 @@ export class AudioEngine {
   _tuned(name, rate, now) {
     const T = TUNE[this.want] || TUNE.menu, n = Math.round(12 * Math.log2(rate)), P = T.climb;
     if (name === 'gear') { this.row = now - this.rowT < 1.25 ? this.row + 1 : 0; this.rowT = now; return semi(T.root + P[Math.min(P.length - 1, n > 0 ? n : this.row)]); }        // pitch 2^(n/12) = the n-th in a row
-    let best = 0; if (n) for (const o of [-12, 0, 12]) for (const p of [0, 3, 5, 7, 10]) if (Math.abs(p + o - n) < Math.abs(best - n)) best = p + o; return semi(T.root + best);
+    let best = 0; if (n) for (const o of [-12, 0, 12]) for (const p of T.steps || STEPS) if (Math.abs(p + o - n) < Math.abs(best - n)) best = p + o; return semi(T.root + best);
   }
   _voice(name, buffer, rate, gain, pan, rev, bus, max = 3, tuned = 0, wait = 0) {
     const c = this.ctx, now = c.currentTime; let v = null, same = 0, live = 0, oldest = null, old = null;
@@ -186,7 +188,7 @@ export class AudioEngine {
   _cut(v, fade) { const t = this.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 3); try { v.src.stop(t + fade * 1.5); } catch { /* it has ended */ } v.end = t + fade * 1.5; v.cut = true; }
 
   // ---- ambience ----------------------------------------------------------------------------------------------------------
-  setAmbience(id) { id = has(AMBIENCE, id || '') ? id : (id && this._warn('amb:' + id, `no ambience called "${id}"`), null); if (id === this.ambWant) return; this.ambWant = id; if (this.ready) this._ambience(); }
+  setAmbience(id) { id = id || null; if (id && !has(AMBIENCE, id)) { this._warn('amb:' + id, `no ambience called "${id}", using ${SPARE_PLACE}`); id = SPARE_PLACE; } if (id === this.ambWant) return; this.ambWant = id; if (this.ready) this._ambience(); }
   _ambience() {
     const id = this.ambWant, c = this.ctx, old = this.amb; this.amb = null; if (old) { old.g.gain.setTargetAtTime(0, c.currentTime, 0.5); for (const n of old.nodes) n.stop(c.currentTime + 2.5); }
     this.queue = this.queue.filter((j) => j.kind === 'sfx'); if (!id) return; const A = AMBIENCE[id], amb = this.amb = { id, A, g: c.createGain(), nodes: [], ev: A.events.map((e, i) => ({ e, i, bufs: [], next: 0 })) };

@@ -2,7 +2,7 @@
 Everything is drawn by code (numpy + PIL), nothing is loaded from files."""
 import math
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 
 RAD = math.pi / 180
@@ -117,16 +117,18 @@ class Paint:
         if im.size != (n, n): im = im.resize((n, n), Image.BICUBIC)
         self.ch[chan] = Image.fromarray(np.maximum(np.asarray(self.ch[chan]), np.asarray(im)))
 
-    def mark(self, chan, c, size, ang=0.0, tf=None, squash=1.0, under=0, half=False):
-        """Goat mark, centre c, half height `size`. half: only the right half (for charts that are mirrored at the centre line)."""
+    def mark(self, chan, c, size, ang=0.0, tf=None, squash=1.0, under=0, half=False, over=''):
+        """Goat mark, centre c, half height `size`. half: only the right half (for charts that are mirrored at the centre line). over: channel of a higher colour that the mark is knocked out of."""
         fill, cut = goat_polys()
         if half: fill, cut = ([np.c_[np.maximum(p[:, 0], 0), p[:, 1]] for p in ps if p[:, 0].max() > 1e-6] for ps in (fill, cut))
         a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); f = lambda p: (np.asarray(p) * [squash, 1] * size) @ R.T + np.asarray(c, float)
-        for p in fill: self.poly(chan, f(p), 255, tf)
-        for p in cut: self.poly(chan, f(p), under, tf)
+        for ch, ink, gap in [(chan, 255, under)] + [(o, 0, 255) for o in over]:
+            for p in fill: self.poly(ch, f(p), ink, tf)
+            for p in cut: self.poly(ch, f(p), gap, tf)
 
-    def text(self, chan, s, c, h, ang=0.0, tf=None, slant=0.18, gap=0.13, val=255, stretch=1.0, align=0.5):
-        """Lettering of height h centred at c."""
+    def text(self, chan, s, c, h, ang=0.0, tf=None, slant=0.18, gap=0.13, val=255, stretch=1.0, align=0.5, over=''):
+        """Lettering of height h centred at c. over: channel of a higher colour that the letters are knocked out of."""
+        for o in over: self.text(o, s, c, h, ang, tf, slant, gap, 0, stretch, align)
         polys, w = text_polys(s, slant, gap); a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
         for p in polys: self.poly(chan, ((p - [w * align + slant / 2, 0.5]) * [h * stretch, h]) @ R.T + np.asarray(c, float), val, tf)
         return w * h * stretch
@@ -135,11 +137,12 @@ class Paint:
         """chan &= not other."""
         a, b = np.asarray(self.ch[chan], np.int16), np.asarray(self.ch[other], np.int16); self.ch[chan] = Image.fromarray(np.clip(a - b, 0, 255).astype(np.uint8))
 
-    def down(self, k):
-        return np.asarray(self.ch[k].resize((self.size, self.size), Image.BOX), np.float32) / 255
+    def down(self, k, soft=0.0):
+        im = self.ch[k].filter(ImageFilter.GaussianBlur(soft * self.ss)) if soft else self.ch[k]
+        return np.asarray(im.resize((self.size, self.size), Image.BOX), np.float32) / 255
 
     def mask(self):
-        return np.stack([self.down(k) for k in 'RGB'], -1)
+        return np.stack([self.down(k, 0.5) for k in 'RGB'], -1)      # half a texel of blur: edges stay straight when magnified
 
     def twill(self, mask, tow, depth=0.09, gloss=(0.20, 0.34), seed=3):
         """Clear-coated 2x2 carbon twill inside mask (atlas array 0..1): tow width in px, relief in mm, gloss of warp and weft. Works on every paint colour."""

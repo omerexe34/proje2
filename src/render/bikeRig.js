@@ -46,6 +46,7 @@ export class BikeRig {
     if (rear !== L.rear || crank !== L.crank) this._chain(rear, crank);
     n.Crank.rotation.z = -crank; n.PedalR.rotation.z = crank + pedalR; n.PedalL.rotation.z = crank + pedalL;
     n.RearWheel.rotation.z = -rearSpin - this.sw; n.FrontWheel.rotation.z = -frontSpin;
+    if (whip !== L.whip || steer !== L.steer) { const x = Math.min(1, Math.max(0, (Math.abs(wrap(steer - whip)) - 0.8) / 0.55)); n.NumberPlate.rotation.z = 1.66 * x * x * (3 - 2 * x); }      // folds up over the bar before it meets the frame
     if (whip !== L.whip) { _w.setFromAxisAngle(this.axis, whip); this.bike.quaternion.copy(_w); this.bike.position.copy(this.head).applyQuaternion(_w).negate().add(this.head); }
     if (steer !== L.steer) n.Steer.quaternion.setFromAxisAngle(this.axis, steer);
     if (front !== L.front) n.ForkLower.position.copy(this.low0).addScaledVector(this.axis, front);
@@ -74,13 +75,13 @@ export class BikeRig {
   // Closed belt round chainring › tension jockey › guide jockey › cog › idler. The derailleur cage swings so that the length never changes.
   _initChain() {
     const C = this.G.chain, r = (t) => (t * C.pitch) / TAU, c = (this.c = { r: [r(C.ring), r(C.jockey), r(C.jockey), r(C.cog), r(C.idler)], s: [1, 1, -1, 1, 1], x: new Float64Array(5), y: new Float64Array(5), a0: new Float64Array(5), len: new Float64Array(10), px: new Float64Array(5), py: new Float64Array(5), qx: new Float64Array(5), qy: new Float64Array(5), out: new Float64Array(5) });
-    const K = (this.K = 40), rest = C.cage[1], goal = C.links * C.pitch, f = (t) => this._path(this._th(t.rear), t.cage) - goal; c.cage = new Float64Array(K + 1); c.cog = new Float64Array(K + 1); c.idl = new Float64Array(K + 1);
+    const K = (this.K = 40), rest = C.cage[1], goal = C.links * C.pitch, f = (t) => this._path(this._th(t.rear), t.cage) - goal; for (const q of ['cage', 'cog', 'idl', 'jt', 'jg']) c[q] = new Float64Array(K + 1);
     this._path(0, rest); c.off = mod((c.a0[0] - 3 * PI / C.ring) * c.r[0], 2 * C.pitch);
     for (let i = 0, a = rest; i <= K; i++) {                                // cage angle and tooth phases over the travel
       const rear = (0.2 * i) / K; for (let j = 0; j < 30; j++) { const e = f({ rear, cage: a }), g = (f({ rear, cage: a + 1e-5 }) - e) / 1e-5, d = Math.max(-0.1, Math.min(0.1, -e / g)); a += d; if (Math.abs(d) < 1e-9) break; }
       c.cage[i] = a; this._path(this._th(rear), a);
-      const phase = (k, t, prev) => { let s = 0; for (let j = 0; j < 2 * k; j++) s += c.len[j]; const p = TAU / t, u = mod((s + c.len[2 * k] / 2 - c.off) / C.pitch, 1), z = c.a0[k] - c.len[2 * k] / 2 / c.r[k] + (u - 0.5) * p; return i ? prev + z - prev - p * Math.round((z - prev) / p) : z - p * Math.round(z / p); };
-      c.cog[i] = phase(3, C.cog, c.cog[i - 1]); c.idl[i] = phase(4, C.idler, c.idl[i - 1]);
+      const phase = (k, t, prev) => { let s = 0; for (let j = 0; j < 2 * k; j++) s += c.len[j]; const p = TAU / t, u = mod((s + c.len[2 * k] / 2 - c.off) / C.pitch, 1), z = c.a0[k] + c.s[k] * ((u - 0.5) * p - c.len[2 * k] / 2 / c.r[k]); return i ? z - p * Math.round((z - prev) / p) : z - p * Math.round(z / p); };
+      c.cog[i] = phase(3, C.cog, c.cog[i - 1]); c.idl[i] = phase(4, C.idler, c.idl[i - 1]); c.jt[i] = phase(1, C.jockey, c.jt[i - 1]); c.jg[i] = phase(2, C.jockey, c.jg[i - 1]);
     }
     const m = this.nodes.Chain; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.teeth = C.ring;
   }
@@ -100,7 +101,8 @@ export class BikeRig {
   _chain(rear, crank) {
     const C = this.G.chain, c = this.c, n = this.nodes, K = this.K, f = (rear / 0.2) * K, i0 = Math.min(K - 1, Math.floor(f)), u = f - i0, mix = (a) => a[i0] + (a[i0 + 1] - a[i0]) * u;
     const cage = mix(c.cage), L = this._path(this.sw, cage), M = n.Chain.instanceMatrix, m = M.array, N = C.links, zs = C.inner[0];
-    n.DerCage.rotation.z = cage - this.sw - C.cage[1]; n.Cassette.rotation.z = mix(c.cog) - (crank * C.ring) / C.cog - this.sw; n.Idler.rotation.z = mix(c.idl) - (crank * C.ring) / C.idler;
+    const roll = crank * C.ring, tilt = cage - C.cage[1]; n.JockeyT.rotation.z = mix(c.jt) - roll / C.jockey - tilt; n.JockeyG.rotation.z = mix(c.jg) + roll / C.jockey - tilt;
+    n.DerCage.rotation.z = tilt - this.sw; n.Cassette.rotation.z = mix(c.cog) - roll / C.cog - this.sw; n.Idler.rotation.z = mix(c.idl) - roll / C.idler;
     // walk along the belt; links alternate, so the offset only has to run over two pitches
     let s = mod(c.off + (crank / TAU) * C.ring * C.pitch, 2 * C.pitch), g = 0, base = 0, X = 0, Y = 0; const step = L / N;
     for (let i = 0; i <= N; i++, s += step) {
@@ -116,7 +118,7 @@ export class BikeRig {
   // --- hoses ---------------------------------------------------------------------------------------------------------
   // Bezier hoses between bar, fork and frame. In a barspin or tailwhip the frame ends let go and rest on the fork crown.
   _initHoses() {
-    const H = (this.H = this.G.hoses.map((h) => ({ ...h, p: h.p.map((q) => new THREE.Vector3(...q).sub(this.head)) }))), n = (this.hn = 15), k = (this.hk = 5), nv = H.length * n * k, src = this.nodes.Hoses.geometry, g = new THREE.BufferGeometry(), idx = [];
+    const H = (this.H = this.G.hoses.map((h) => ({ ...h, p: h.p.map((q) => new THREE.Vector3(...q).sub(this.head)) }))), n = (this.hn = 20), k = (this.hk = 6), nv = H.length * n * k, src = this.nodes.Hoses.geometry, g = new THREE.BufferGeometry(), idx = [];
     this.rest = this.G.rest.map((q) => new THREE.Vector3(...q).sub(this.head)); this.hp = [0, 1, 2, 3].map(() => new THREE.Vector3());
     for (let h = 0; h < H.length; h++) for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) { const o = (h * n + i) * k, a = o + j, b = o + ((j + 1) % k), c = a + k, d = b + k; idx.push(a, b, d, a, d, c); }
     g.setIndex(idx); for (const [name, size] of [['position', 3], ['normal', 3]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(nv * size), size).setUsage(THREE.DynamicDrawUsage));
@@ -148,7 +150,7 @@ export class BikeRig {
   // --- looks ---------------------------------------------------------------------------------------------------------
   // Every rig owns its materials, so two bikes can wear different colours. Colours that were applied before are kept.
   _own(m) {
-    if (this.mats.has(m)) return this.mats.get(m); const c = m.clone(), p = m.userData.paint; c.userData = {}; this.mats.set(m, c); if (c.map) c.map.anisotropy = 4;
+    if (this.mats.has(m)) return this.mats.get(m); const c = m.clone(), p = m.userData.paint; c.userData = {}; this.mats.set(m, c); for (const t of [c.map, c.normalMap, c.roughnessMap]) if (t) t.anisotropy = 4;
     if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]));
     return c;
   }

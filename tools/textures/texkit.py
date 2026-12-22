@@ -25,8 +25,9 @@ LIB = dict(soil=(2.0, 1.0), forestfloor=(2.5, 1.0), grass=(2.5, 1.0), tuffsoil=(
 
 # WebP quality of the colour, normal and AO/roughness/height maps, and a low-pass (sigma in pixels) for the normals; chosen so that
 # the whole set stays under 9 MB. Grain at the size of one pixel only costs bytes (WebP halves the chroma anyway) and shimmers in motion.
-Q = dict(default=(85, 87, 80, .40), soil=(84, 85, 80, .50), stonewall=(85, 85, 80, .50), bark=(85, 85, 80, .50), gravel=(83, 85, 80, .50),
-         forestfloor=(82, 86, 80, .35), grass=(82, 86, 80, .35), snow=(90, 91, 88, .30), ice=(88, 91, 86, .30), metal=(90, 92, 88, .25), plaster=(88, 88, 88, .40), tuffrock=(85, 87, 93, .40))
+Q = dict(default=(85, 85, 80, .45), soil=(84, 85, 80, .50), stonewall=(84, 82, 80, .50), bark=(85, 84, 80, .50), gravel=(83, 83, 80, .50),
+         forestfloor=(82, 86, 80, .35), grass=(82, 86, 80, .35), snow=(90, 91, 88, .30), ice=(88, 90, 86, .30), metal=(90, 92, 88, .25),
+         plaster=(88, 84, 86, .45), rooftile=(85, 84, 80, .45), cobble=(85, 87, 80, .40), planks=(89, 89, 84, .35), tuffrock=(85, 85, 90, .45))
 
 
 # ---------------------------------------------------------------- small maths

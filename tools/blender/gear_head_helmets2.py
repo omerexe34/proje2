@@ -65,7 +65,7 @@ def hafif(quick=False):
     h.fill('G', C(round_poly([(158, 17), (236, 18.5), (330, 21), (430, 19), (430, -9), (352, -12), (322, 2), (262, -9), (186, -13), (214, 1), (163, 6)], 0)), 0.42)
     h.fill('B', C(round_poly([(166, 3), (207, -2.5), (178, -14.5), (262, -11.5), (320, -1.0), (350, -14.0), (430, -11.5), (430, -14), (347, -16.0), (318, -4), (263, -14), (166, -17), (196, -4)], 0)), 0.42)
     h.clear(); P.poly('R', [(888, 766), (1020, 766), (1020, 818), (888, 818)]); P.poly('rough', [(888, 766), (1020, 766), (1020, 818), (888, 818)], 225); h.island('txt'); P.text('B', 'KEÇİ', (0, 0), 21, tf=h.patch_tf('txt'), stretch=1.1)
-    tp = lambda xz: pk(T.top(xz)); P.poly('G', tp(round_poly([(150, 0), (160, 90), (190, 90), (190, 0)], 0))); P.mark('B', (0, 0), 9.5, 0, lambda p: pk(T.top(np.c_[160 - p[:, 1], p[:, 0]])), half=True)
+    tp = lambda xz: pk(T.top(xz)); P.poly('G', tp(round_poly([(150, 0), (160, 90), (190, 90), (190, 0)], 0))); P.mark('R', (0, 0), 9.5, 0, lambda p: pk(T.top(np.c_[160 - p[:, 1], p[:, 0]])), half=True, over='G')
     h.finish(not quick); h.ao *= (1 - 0.55 * cell); return h
 
 
@@ -102,7 +102,7 @@ def enduro(quick=False):
     for reg in R.reg: h.fill('R', h.grow(reg['Q']), 0.6)
     h.fill('G', C(round_poly([(96, 34), (130, 36), (188, 52), (250, 51), (300, 36), (420, 44), (420, 30), (300, 25), (250, 42), (190, 44), (128, 24), (96, 20)], 0)), 0.3); P.cut('G', 'R')
     h.fill('G', C(round_poly([(-10, 57.5), (62, 55), (116, 45), (116, 42), (62, 52), (-10, 54.5)], 0)), 0.3)
-    h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, -2.6), 11.8, tf=h.patch_tf('txt'), stretch=1.04); P.mark('B', (0, 0), 10.5, 0, lambda p: h.tq(B.top(np.c_[p[:, 0] * 0 + 84 - p[:, 1], p[:, 0]])) if False else h.tq(B.front(np.c_[p[:, 0], p[:, 1] + 73])), half=True)
+    h.clear(); h.island('txt'); P.text('B', 'DİK İNİŞ', (0, -2.6), 11.8, tf=h.patch_tf('txt'), stretch=1.04);
     tp = lambda xz: pk(T.top(xz)); P.poly('R', pk(np.vstack([T.side(round_poly([(40, 40), (74, 62), (120, 90), (190, 112)], 0, closed=False)), [(222, 140), (100, 200), (20, 200)]]))); P.poly('G', tp(round_poly([(166, 0), (160, 90), (166, 90), (172, 0)], 0)))
     P.mark('B', (0, 0), 11, 0, lambda p: pk(T.top(np.c_[146 - p[:, 1], p[:, 0]])), half=True)
     h.finish(not quick); return h
@@ -126,9 +126,9 @@ def pist(quick=False):
     rr = lambda cx, cy, w, hh, r, a=0: (lambda q: np.stack([cx + q[:, 0] * math.cos(a) - q[:, 1] * math.sin(a), cy + q[:, 0] * math.sin(a) + q[:, 1] * math.cos(a)], 1))(round_poly([(-w / 2, -hh / 2), (w / 2, -hh / 2), (w / 2, hh / 2), (-w / 2, hh / 2)], r))
     cir = lambda cx, cy, r: np.array([(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 65)[:-1]])
     st = lambda q, c, ro=0.22: (P.poly(c, q, 255, tf), P.poly('rough', q, int(ro * 255), tf))
-    st(cir(-18, 1, 20), 'B'); st(cir(-18, 1, 18.4), 'R'); P.poly('B', cir(-18, 1, 18.4), 0, tf); P.mark('G', (-18, 0.5), 13.5, 0, tf)
-    a = 7 * RAD; st(rr(22, 4, 34, 13.5, 3, a), 'B'); st(rr(22, 4, 32, 11.5, 2.2, a), 'G'); P.poly('B', rr(22, 4, 32, 11.5, 2.2, a), 0, tf); P.text('B', 'KEÇİ', (22, 4), 7.6, 7, tf)
-    st(rr(20, -12.5, 25, 8.5, 1.6, -5 * RAD), 'B'); P.text('B', 'DİK 34', (20, -12.5), 5.4, -5, tf, val=0)
+    st(cir(-18.5, -1.2, 18.8), 'B'); st(cir(-18.5, -1.2, 17.3), 'R'); P.poly('B', cir(-18.5, -1.2, 17.3), 0, tf); P.mark('G', (-18.5, -1.7), 12.7, 0, tf)
+    a = 7 * RAD; st(rr(21, 4.4, 34, 13.5, 3, a), 'B'); st(rr(21, 4.4, 32, 11.5, 2.2, a), 'G'); P.poly('B', rr(21, 4.4, 32, 11.5, 2.2, a), 0, tf); P.text('R', 'KEÇİ', (21, 4.4), 6.9, 7, tf, over='G', stretch=1.12)
+    st(rr(16, -11.2, 23, 8, 1.5, -5 * RAD), 'B'); P.text('B', 'DİK 34', (16, -11.75), 4.5, -5, tf, val=0, stretch=1.12)
     h.fill('R', C(round_poly([(-10, 57), (70, 55, 80), (134, 44, 50), (178, 22, 40), (222, 10, 50), (256, 4, 40), (290, -22, 50), (340, -31, 60), (420, -32), (420, -28.5), (340, -27.5, 60), (290, -18.5, 50), (256, 7.5, 40), (222, 13.5, 50), (178, 25.5, 40), (134, 47.5, 50), (70, 58.5, 80), (-10, 60.5)], 0)), 0.4)
     h.finish(not quick); return h
 

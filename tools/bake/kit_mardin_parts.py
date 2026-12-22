@@ -211,18 +211,47 @@ def cliffstone(name, seed=0, age=0.6, period=0.0, tint=1.0, size=0.95, course=0.
 EYE0 = np.array((-1.5, -13.0, 4.5), np.float32)
 
 
-def shiny(name, color, base=None, rough=0.25, hammer=0.0, tarnish=0.35, seed=0):
-    """Copper, brass, tinned copper: mirrors the evening sky, the street and the sun in its own colour; brown skin in the hollows."""
+def shiny(name, color, base=None, rough=0.25, hammer=0.0, tarnish=0.35, seed=0, art=None):
+    """Copper, brass, tinned copper: mirrors the evening sky, the street and the sun in its own colour; brown skin in the hollows.
+    art: function of the sample set → normal offset (n, 3), dark grooves 0..1."""
     T_ = C(color); D = C(base) if base else T_ * 0.35
 
     def f(q):
         n = q.N.astype(np.float32); s = seed * 31 + 5; w = np.stack([q.fbm(16, 2, 0.5, s + k) - 0.5 for k in range(3)], 1) * 0.16
         if hammer: f1, _, _, _ = cells(q.P, 0.030, 0.9, s + 9); w = w + np.stack([q.fbm(38, 1, 0.5, s + 3 + k) - 0.5 for k in range(3)], 1) * hammer; w = w * (1.0 + step(f1, 0.016, 0.004)[:, None])
-        n = n + w; n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; v = q.P - EYE0; v /= np.linalg.norm(v, axis=1, keepdims=True); r = v - 2 * (v * n).sum(1)[:, None] * n; e = np.zeros((q.n, 3), np.float32); g = np.random.default_rng(3)
+        n = n + w; dk = 0.0
+        if art: dn, dk = art(q); n = n + dn
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; v = q.P - EYE0; v /= np.linalg.norm(v, axis=1, keepdims=True); r = v - 2 * (v * n).sum(1)[:, None] * n; e = np.zeros((q.n, 3), np.float32); g = np.random.default_rng(3)
         for k in range(5): d = r + g.normal(0, rough * 0.8, 3).astype(np.float32); d /= np.linalg.norm(d, axis=1, keepdims=True); dim = 0.30 + 0.95 * step(d[:, 2], 0.05, 0.75) + 0.55 * step(d[:, 2], -0.15, -0.8); e += sc(LOOK.env(d.astype(np.float32)), dim) / 5
-        roof = np.where(q.up < 90, 0.45, 1.0); vis = np.clip(1 - 0.85 * q.ao, 0, 1) * roof; hot = np.clip((r * SUN).sum(1), 0, 1) ** (2.2 / rough ** 2) * (q.ao < 0.35) * (q.up > 90); t = np.clip(step(q.fbm(5, 4, 0.62, s + 7), 0.45, 0.75) * tarnish + step(q.ao, 0.3, 0.9) * 0.5, 0, 0.8); tone_ = T_[None] * (1 - 0.65 * t[:, None])
+        free = (q.up > 90) | (q.up < 0.14); roof = np.where(free, 1.0, 0.45); vis = np.clip(1 - 0.85 * q.ao, 0, 1) * roof; hot = np.clip((r * SUN).sum(1), 0, 1) ** (2.2 / rough ** 2) * (q.ao < 0.5) * free; t = np.clip(step(q.fbm(5, 4, 0.62, s + 7), 0.45, 0.75) * tarnish + step(q.ao, 0.3, 0.9) * 0.5 + dk, 0, 0.88); tone_ = T_[None] * (1 - 0.65 * t[:, None])
         return dict(c=sc(D[None] * np.ones((q.n, 3), np.float32), 1 - 0.4 * t), h=np.zeros(q.n, np.float32), rough=0.8, emit=(tone_ * (sc(e, vis) + LOOK.sun[None] * (0.55 * hot)[:, None])).astype(np.float32))
     return Mat(name, f, avg=T_ * 0.6, rough=0.8, spec=0.2)
+
+
+def engraving(q):
+    """Chased ornament of a round tray (uv −1..1 over the disc): star in the middle, ring of petals, plaited band, line rings; slightly hollow."""
+    def h(X, Z):
+        p = np.hypot(X, Z); t = np.arctan2(Z, X); o = sum(bump_(p - a, 0.016) for a in (0.31, 0.35, 0.63, 0.67, 0.90)); s8 = p * (1 + 0.30 * np.abs(((t * 8 / (2 * math.pi)) % 1) - 0.5) * 2); o = np.maximum(o, np.where(p < 0.30, np.maximum(bump_(s8 - 0.26, 0.035), 0.8 * step(s8, 0.17, 0.12)), 0)); a = np.abs(((t * 12 / (2 * math.pi)) % 1) - 0.5) * 2; r = (p - 0.37) / 0.24; pet = (0.92 - a) - 0.9 * np.clip(r, 0, 1) ** 1.7
+        o = np.maximum(o, np.where((p > 0.36) & (p < 0.62), np.maximum(bump_(pet, 0.16), 0.75 * step(pet, 0.28, 0.40)), 0)); w = 0.075 * np.sin(t * 14); return np.maximum(o, np.where((p > 0.67) & (p < 0.90), np.maximum(bump_(p - 0.785 - w, 0.030), bump_(p - 0.785 + w, 0.030)), 0))
+    X, Z = q.uv[:, 0], q.uv[:, 1]; e = 0.012; h0 = h(X, Z); gx, gz = (h(X + e, Z) - h0) / e, (h(X, Z + e) - h0) / e; ex = np.array([[1, 0, 0]], np.float32); ez = np.where(np.abs(q.NG[:, 2:3]) > 0.7, np.array([[0, 1, 0]], np.float32), np.array([[0, 0, 1]], np.float32)); p = np.hypot(X, Z); return (-(0.030 * gx + 0.36 * X)[:, None] * ex - (0.030 * gz + 0.36 * Z)[:, None] * ez).astype(np.float32), ((1 - np.clip(h0, 0, 1)) * 0.42 * step(p, 0.92, 0.88)).astype(np.float32)
+
+
+def terracotta(name, color='#b97a52', seed=0, wave=False):
+    """Fired clay from the wheel: turning lines, smoky patches, pale lime near the ground. wave: band with a scratched wavy line."""
+    A = C(color); lime = C('#e2cfb2'); smoke = C('#6b4632')
+
+    def f(q):
+        s = seed * 13 + 7; n = q.fbm(4.0, 4, 0.6, s); fine = q.fbm(42, 3, 0.6, s + 1); tl = np.sin(q.z * 390 + (q.fbm(3, 2, 0.5, s + 2) - 0.5) * 9) * 0.5 + 0.5; c = sc(A, (0.80 + 0.42 * n) * (0.90 + 0.20 * fine) * (0.95 + 0.08 * tl)); fire = step(q.fbm(1.7, 3, 0.6, s + 3), 0.54, 0.74) * 0.50; c = mix(c, sc(smoke, 0.8 + 0.5 * n), fire); b = step(q.z + (q.fbm(6, 3, 0.6, s + 4) - 0.5) * 0.5, 0.36, 0.05) * 0.42 + step(q.fbm(9, 4, 0.65, s + 5), 0.60, 0.72) * 0.30; c = mix(c, lime, b); h = tl * 0.0010 + fine * 0.0008
+        if wave: u, v = q.uv[:, 0], q.uv[:, 1]; d = np.abs(v - 0.5 - 0.26 * np.sin(u * 2 * math.pi)); g = step(d, 0.13, 0.06); c = sc(c, 1 - 0.50 * g); h = h - 0.004 * g
+        c = sc(c, 1 - 0.35 * step(q.ao, 0.3, 0.9)); c = mix(c, c * 1.25, q.edge * 0.5); return dict(c=c, h=h, rough=0.88)
+    return Mat(name, f, avg=A * 0.85, rough=0.88, spec=0.2)
+
+
+CLAY = {}
+def clay(color='#b97a52', wave=False):
+    key = 'clay' + ('w' if wave else '') + color.lstrip('#')
+    if key not in CLAY: CLAY[key] = terracotta(key, color, len(CLAY), wave)
+    return CLAY[key]
 
 
 def leafmass(name, cols, size=0.055, seed=0, dark=0.62):
@@ -304,21 +333,21 @@ class MB(B):
             else: outer = [b, a]
             pts = inner + outer; k = len(inner); uv = [(j / (k - 1), 0) for j in range(k)] + [(1, 1), (0, 1)] if len(outer) == 2 else [(j / (k - 1), 0) for j in range(k)] + [(1, 1), (0.5, 1), (0, 1)]; s.face([(p[0], y - o, p[1]) for p in pts], mat, uv)
             if side:
-                for p, q in zip(outer[:-1], outer[1:]): s.face(((q[0], y - o, q[1]), (p[0], y - o, p[1]), (p[0], y + .01, p[1]), (q[0], y + .01, q[1])), mat, ((0.5, 0), (0.5, 0), (0.5, 1), (0.5, 1)))
+                for p, q in zip(outer[:-1], outer[1:]) if o > 0.045 else (): s.face(((q[0], y - o, q[1]), (p[0], y - o, p[1]), (p[0], y + .01, p[1]), (q[0], y + .01, q[1])), mat, ((0.5, 0), (0.5, 0), (0.5, 1), (0.5, 1)))
                 for p, q in zip(inner[:-1], inner[1:]): s.face(((p[0], y + .01, p[1]), (q[0], y + .01, q[1]), (q[0], y - o, q[1]), (p[0], y - o, p[1])), mat, ((0.5, 0), (0.5, 0), (0.5, 1), (0.5, 1)))
         s.face([(Q[0][0], y - out, Q[0][1]), (Q[0][0], y + .01, Q[0][1]), (Q[0][0] - w, y + .01, Q[0][1]), (Q[0][0] - w, y - out, Q[0][1])], mat); s.face([(Q[-1][0], y - out, Q[-1][1]), (Q[-1][0] + w, y - out, Q[-1][1]), (Q[-1][0] + w, y + .01, Q[-1][1]), (Q[-1][0], y + .01, Q[-1][1])], mat)
 
     def pierce(s, x0, x1, z0, z1, y, hole, t, mat, back=False, front=None):
-        """Rectangular plate with one star-shaped opening (points counter-clockwise from the street)."""
-        c = np.mean(hole, 0); m = len(hole); R = [(x1, z0), (x1, z1), (x0, z1), (x0, z0)]; ang = lambda p: math.atan2(p[1] - c[1], p[0] - c[0]); A = [ang(p) for p in hole]
-
-        def edge(a):
-            dx, dz = math.cos(a), math.sin(a); k = min(((x1 - c[0]) / dx if dx > 1e-9 else (x0 - c[0]) / dx if dx < -1e-9 else 1e9), ((z1 - c[1]) / dz if dz > 1e-9 else (z0 - c[1]) / dz if dz < -1e-9 else 1e9)); return (c[0] + dx * k, c[1] + dz * k)
-        for i in range(m):
-            j = (i + 1) % m; a0, a1 = A[i], A[j]; a1 = a1 + 2 * math.pi if a1 < a0 - 1e-9 else a1; cs = [r for r in R if a0 + 1e-6 < (ang(r) - a0) % (2 * math.pi) + a0 < a1 - 1e-6]; cs.sort(key=lambda r: (ang(r) - a0) % (2 * math.pi)); pts = [hole[j], hole[i], edge(a0), *cs, edge(a1)]
-            s.face([(p[0], y, p[1]) for p in pts], front or mat, [(0.5, 0), (0.5, 0)] + [(0.5, 1)] * (len(pts) - 2), 0.4)
-            if back: s.face([(p[0], y + t, p[1]) for p in pts[::-1]], mat, rnd=0.4)
-            s.quad((hole[i][0], y, hole[i][1]), (hole[j][0], y, hole[j][1]), (hole[j][0], y + t, hole[j][1]), (hole[i][0], y + t, hole[i][1]), mat, 0.4)
+        """Rectangular plate with one star-shaped opening (points counter-clockwise from the street): one triangle per edge of the opening
+        and one per side of the plate. uv v: 0 at the opening, 1 at the edge of the plate."""
+        c = np.mean(hole, 0); m = len(hole); R = [(x1, z0), (x1, z1), (x0, z1), (x0, z0)]; A = [math.atan2(p[1] - c[1], p[0] - c[0]) for p in hole]; near = lambda a: min(range(m), key=lambda i: (abs((A[i] - a + math.pi) % (2 * math.pi) - math.pi), i)); pv = [near(a) for a in (0, math.pi / 2, math.pi, -math.pi / 2)]; T3 = []
+        for q in range(4):                                                    # side q: from corner q to corner q + 1, seen from the pivot of that side
+            a, b = R[q], R[(q + 1) % 4]; T3.append(((hole[pv[q]], 0), (a, 1), (b, 1))); i = pv[q]
+            while i != pv[(q + 1) % 4]: j = (i + 1) % m; T3.append(((hole[j], 0), (hole[i], 0), (b, 1))); i = j
+        for tri in T3:
+            s.face([(p[0], y, p[1]) for p, _ in tri], front or mat, [(0.5, v) for _, v in tri], 0.4)
+            if back: s.face([(p[0], y + t, p[1]) for p, _ in tri[::-1]], mat, rnd=0.4)
+        for i in range(m): j = (i + 1) % m; s.quad((hole[i][0], y, hole[i][1]), (hole[j][0], y, hole[j][1]), (hole[j][0], y + t, hole[j][1]), (hole[i][0], y + t, hole[i][1]), mat, 0.4)
 
     def slab(s, x0, x1, y0, y1, z0, z1, mat, c=0.02, skip='b'): s.bevbox(x0, x1, y0, y1, z0, z1, mat, c, skip)
 
@@ -334,6 +363,7 @@ def arch_hole(x, z, w, h, fn=pointed_arch): return [(x - w, z), (x + w, z)] + fn
 
 
 METAL = {'copper': shiny('copper', '#d99a78', '#6a3a24', 0.22, 0.10), 'brass': shiny('brass', '#d9b878', '#6b5024', 0.22, 0.08, 0.30, 1), 'tin': shiny('tin', '#c9ccc9', '#55585a', 0.35, 0.05, 0.3, 2)}
+ETCHED = {'copper': shiny('copper_e', '#d99a78', '#6a3a24', 0.20, 0.05, 0.25, 0, engraving), 'brass': shiny('brass_e', '#d9b878', '#6b5024', 0.20, 0.04, 0.22, 1, engraving), 'tin': shiny('tin_e', '#c9ccc9', '#55585a', 0.30, 0.03, 0.25, 2, engraving)}
 
 
 # ==================================================================================================== materials of one building
@@ -344,7 +374,7 @@ class K(H.Kit):
         super().__init__(seed, age=age, wood=door, lit=lit); n = f'm{seed}_'; main, trim = {'honey': (HONEY, PALE), 'pale': (PALE, PALE), 'old': (OLD, HONEY)}[tone]; k.pal = main; k.tpal = trim
         k.wall = ashlar(n + 'wall', seed, size, course, age, main); k.side = ashlar(n + 'side', seed + 50, size, course, age + 0.1, main, wear=0.45); k.plain = k.side; k.trim = hewn(n + 'trim', seed, age * 0.8, trim); k.stone = k.trim; k.smooth = hewn(n + 'smooth', seed + 1, age * 0.6, trim, joints=False, vary=0.10); k.step = hewn(n + 'step', seed + 2, age + 0.1, main, joints=False); k.big = ashlar(n + 'big', seed + 9, 0.86, 0.47, age + 0.2, BLOCK, 0.018, rough_=1.8, wear=0.55)
         k.groove = grooved(n + 'groove', seed, age * 0.7, trim); k.roof = screed(n + 'roof', seed, age=age); k.flag = screed(n + 'flag', seed, age=age, slabs=0.62); k.doorc = S.metal(n + 'doorm', door, 0.30, seed, gloss=0.55) if iron_door else S.paintwood(n + 'doorw', door, 'v', 0.0, 0.34, seed + 1, tint=0.0); k.door = k.doorc; k.sash = S.paintwood(n + 'sash', sash, 'v', 0, 0.30, seed + 2, tint=0.0); k.shut = S.paintwood(n + 'shut', shut or door, 'v', 0.0, 0.42, seed + 3, tint=0.0)
-        k.glass = S.glass(n + 'glass', lit=lit, seed=seed, tone_='#2b2a2c', warm='#e8974a'); k.black = S.flat('mblack', '#1c1916', 0.9, dirt=0); k.copper = METAL['copper']; k.brass = METAL['brass']; k.tin = METAL['tin']; k.rope = S.flat('rope', '#a58a60', 0.9); k.beam = S.wood('mbeam', '#94704c', 'u', 0, 0.5, seed); k.pole = S.wood('mpole', '#97744f', 'v', 0, 0.5, seed); k.clay = S.flat('clay', '#b97a52', 0.85, vary=0.14); k.seed = seed; k._c = {}
+        k.glass = S.glass(n + 'glass', lit=lit, seed=seed, tone_='#2b2a2c', warm='#e8974a'); k.black = S.flat('mblack', '#1c1916', 0.9, dirt=0); k.copper = METAL['copper']; k.brass = METAL['brass']; k.tin = METAL['tin']; k.rope = S.flat('rope', '#a58a60', 0.9); k.beam = S.wood('mbeam', '#94704c', 'u', 0, 0.5, seed); k.pole = S.wood('mpole', '#97744f', 'v', 0, 0.5, seed); k.clay = clay(); k.seed = seed; k._c = {}
 
     def carve(k, pat, h, depth=None, dens=1.7):
         key = f'm{k.seed}_{pat}_{int(h * 100)}'
@@ -436,7 +466,7 @@ def twin(b, x, z, w, h, y, k, fn=pointed_arch, frame='braid', top='star', fw=0.2
         else: lights(b, a, c, z, zs, yi + deep, k, rise, fn, 2 if ow > 0.62 else 1)
         b.sweep(p, [(0, 0.0), (0, 0.022), (0.045, 0.022), (0.06, 0)], yi, k.trim)
         if i < n - 1: cx = c + gap / 2 + (0 if i < n - 1 else 0); b.pillar(cx, yi - 0.02, z, zs + 0.02, 0.055, k.smooth, 7); b.disc(cx, zr, r, yi, k.carve('rosette' if top == 'rosette' else 'star', r * 2, 0.022, 2.4), 12, 0.028); b.sweep([(cx + r * math.cos(t), zr + r * math.sin(t)) for t in -np.arange(12) * math.pi / 6], [(0, 0.028), (0.035, 0.0)], yi, k.trim, closed=True)
-    b.awall(x, x + w, z, z + h, yi, hs, m or k.smooth, deep + 0.01, k.smooth)
+    b.awall(x, x + w, z, z + h, yi, hs, m or k.smooth, deep + 0.01, k.smooth); b.quad((x, yi, z), (x + w, yi, z), (x + w, yi + deep + 0.05, z), (x, yi + deep + 0.05, z), k.trim)
     if frame: q = frame_rect(b, x, x + w, z, z + h, y, k, frame, fw)
     else: q = 0.10; b.sweep([(x, z), (x, z + h), (x + w, z + h), (x + w, z)], [(0, 0), (0, 0.035), (0.06, 0.035), (0.10, 0)], y, k.trim)
     if hooded: hood(b, x - q, x + w + q, y, z + h + q - 0.02, k)
@@ -637,12 +667,13 @@ def clay_pot(b, x, y, z, k, s=1.0, flower=None, n=24):
     b.lathe([(0.095 * s, 0.0), (0.135 * s, 0.205 * s), (0.155 * s, 0.21 * s), (0.152 * s, 0.255 * s), (0.0, 0.225 * s)], k.clay, 9, x, y, z); H.foliage(b, x, y, z + 0.37 * s, 0.25 * s, k, int(n * s), flower)
 
 
-def jar(b, x, y, z, k, h=1.0, n=11, handles=True, m=None, rx=0, rot=0, fine=False):
+def jar(b, x, y, z, k, h=1.0, n=11, handles=True, col='#b97a52', rx=0, rot=0, fine=False):
     """Big storage jar with two ears and a wavy band."""
-    m = m or k.clay; r = h * 0.33
+    m = clay(col); r = h * 0.33
     with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
-        b.lathe([(r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.95, h * 0.66), (r * 0.70, h * 0.80), (r * 0.46, h * 0.885), (r * 0.47, h * 0.94), (r * 0.58, h * 0.985), (r * 0.42, h), (r * 0.36, h * 0.93), (0, h * 0.90)], m, n)
-        for t in (0.60, 0.665) if fine else (0.64,): b.lathe([(r * 0.985, h * t - h * 0.012), (r * 1.03, h * t), (r * 0.965, h * t + h * 0.012)], m, n)
+        if fine: b.lathe([(r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], clay(col, True), n)
+        b.lathe(([(r * 0.935, h * 0.68)] if fine else [(r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.95, h * 0.66)]) + [(r * 0.70, h * 0.80), (r * 0.46, h * 0.885), (r * 0.47, h * 0.94), (r * 0.58, h * 0.985), (r * 0.42, h), (r * 0.36, h * 0.93), (0, h * 0.90)], m, n)
+        for t in (0.585, 0.68) if fine else (0.64,): b.lathe([(r * 0.985, h * t - h * 0.012), (r * 1.03, h * t), (r * 0.965, h * t + h * 0.012)], m, n)
         if handles:
             for sd in (-1, 1): b.tube([(sd * r * 0.92, 0, h * 0.68), (sd * r * 1.12, 0, h * 0.76), (sd * r * 0.95, 0, h * 0.86), (sd * r * 0.52, 0, h * 0.90)], h * 0.026, m, 5)
 
@@ -690,13 +721,29 @@ VMASS = leafmass('vmass', ('#4f6f28', '#6b8a34', '#86a140', '#5d7a2c', '#9aa948'
 BOUG = [S.leaf('boug_a', '#c22a72', '#e0579b', 6), S.leaf('boug_b', '#a81f63', '#d4418a', 7), S.leaf('boug_c', '#5b7f38', '#86a04c', 8)]
 
 
-def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35), mass=0, mr=(0.24, 0.11, 0.17), mm=None):
-    """Grapevine along a line: twisted stem, leaves around it (from the share `start` of its length on), hanging bunches."""
+def _unit(v): return v / (np.linalg.norm(v) + 1e-9)
+
+
+def _wave(x, scale, r):
+    """Soft random curve 0..1 along x."""
+    k = r.random(int(np.max(x) / scale) + 4); t = np.asarray(x) / scale; i = np.floor(t).astype(int); f = t - i; f = f * f * (3 - 2 * f); return k[i] * (1 - f) + k[i + 1] * f
+
+
+def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35), mass=0, mr=(0.24, 0.11, 0.17), mm=None, rib=0.0, out=(0, -1, 0)):
+    """Climbing plant along a line: twisted stem, leaves around it (from the share `start` of its length on), hanging bunches.
+    rib: half width of a dense body of leaves that lies on the wall (out = direction away from the wall); mass, mr: lumps instead (pergolas)."""
     r = np.random.default_rng(seed); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t * L[-1], L, P[:, i]) for i in range(3)]); T = np.linspace(0, 1, max(4, len(pts) * 2)); mats = mats or VLEAF
     if stem: b.tube([at(t) + r.normal(0, 0.012, 3) for t in T], [r0 * (1 - 0.6 * t) for t in T], k.pole, 5)
     for i in range(mass): c = at(start + (1 - start) * (i + 0.2 + 0.6 * r.random()) / mass) + r.normal(0, spread_ * 0.35, 3) * np.array([1, 0.15, 0.8]); g = 0.75 + 0.5 * r.random(); b.blob(c[0], c[1] + 0.02, c[2], mr[0] * g, mr[1] * g, mr[2] * g, mm or VMASS, int(r.integers(1000)), 0.45, 7, 5)
+    if rib:
+        o = np.asarray(out, float); nv = max(4, int(L[-1] * (1 - start) / 0.17)); g = np.linspace(0, 1, nv + 1); ends = np.clip(np.minimum(g, 1 - g) / 0.07, 0.12, 1) ** 0.6; hw = [rib * ends * (0.50 + 0.75 * _wave(g * L[-1], 0.55, r)) for _ in range(2)]; dp = 0.5 * rib * (0.75 + 0.5 * _wave(g * L[-1], 0.4, r)) * ends; J = r.uniform(-1, 1, (nv + 1, 7)); side = lambda t: _unit(np.cross(_unit(at(min(1, t + 0.02)) - at(max(0, t - 0.02))), o))
+
+        def body(u, v): j = int(round(v * nv)); i = int(round(u * 6)); x = 2 * u - 1; t = start + (1 - start) * v; w = hw[0 if x < 0 else 1][j]; return tuple(at(t) + side(t) * (x * w * (1 + 0.16 * J[j, i])) + o * (dp[j] * (1 - x * x) ** 0.6 * (1 + 0.35 * J[j, i]) + 0.012) + np.array([0, 0, 0.03 * J[j, 6 - i]]))
+        b.sheet(body, 6, nv, mm or VMASS)
     with b.moving(wind=wind):
-        for i in range(n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
+        for i in range(n if rib else 0):
+            v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * x * w + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
+        for i in range(0 if rib else n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
         for i in range(grapes): c = at(start + (1 - start) * (0.15 + 0.85 * r.random())) + np.array([r.normal(0, spread_ * 0.6), -0.12 - 0.1 * r.random(), -0.12 - 0.16 * r.random()]); bunch(b, c, 0.85 + 0.4 * r.random(), GRAPE[int(r.random() < 0.4)], r)
 
 
@@ -757,9 +804,12 @@ def hang_lamp(b, x, y, z, k, color='#ffb14a', s=1.0, drop=0.5, power=1.2, n=8, m
     if power: b.light(x, y, Z - 0.22 * s, color, power, 0.06)
 
 
+LINEN = [('#f1ece0', '#c9d6de', 'band', 6), ('#e8e2d3', '#e8e2d3', 'plain', 1), ('#7f9fb8', '#e9e4d8', 'stripe', 7), ('#b85c4a', '#efe4cd', 'band', 5), ('#efe9dc', '#a9583f', 'stripe', 12), ('#d9b25a', '#f0e6cf', 'band', 4), ('#5f8f8a', '#e8e0cf', 'dots', 9), ('#f3efe6', '#7d8f5d', 'stripe', 10)]
+
+
 def laundry(b, p, q, k, seed=0, wind=0.35):
-    zt = max(p[2], q[2])
-    with b.moving(wind=lambda c: wind * np.clip((zt - c[2] - 0.1) / 0.9, 0, 1)): H.laundry(b, p, q, k, seed)
+    zt = max(p[2], q[2]); r = np.random.default_rng(seed); CL = [BL.setdefault(f'linen{i}', S.cloth(f'linen{i}', *c)) for i, c in enumerate(LINEN)]; CL = [CL[i] for i in r.permutation(len(CL))]
+    with b.moving(wind=lambda c: wind * np.clip((zt - c[2] - 0.1) / 0.9, 0, 1)): H.laundry(b, p, q, k, seed, CL)
 
 
 def cat(b, x, y, z, rot=0, color='#c98a4a'):
@@ -785,7 +835,8 @@ def stairs(b, x0, x1, y0, y1, z0, z1, n, k, up='right', m=None, base=None, nose=
     w = base or k.wall; prof = [(x0, g), (x1, g)] + ([(x1, z1 - dz)] + [p for i in range(n - 1, 0, -1) for p in ((x0 + dx * i, z0 + dz * i), (x0 + dx * i, z0 + dz * (i - 1)))] if up == 'right' else [p for i in range(1, n) for p in ((x1 - dx * i, z0 + dz * (i - 1)), (x1 - dx * i, z0 + dz * i))] + [(x0, z1 - dz)]); q = []
     for p in prof:
         if not q or abs(p[0] - q[-1][0]) + abs(p[1] - q[-1][1]) > 1e-6: q.append(p)
-    b.face([(p[0], y0, p[1]) for p in q], w)
+    if g < z0 - 0.2: q = [(p[0], max(p[1], z0)) for p in q]; b.quad((x0, y0, g), (x1, y0, g), (x1, y0, z0), (x0, y0, z0), w)      # the part below the street is a face of its own
+    q = [p for i, p in enumerate(q) if abs(p[0] - q[i - 1][0]) + abs(p[1] - q[i - 1][1]) > 1e-6]; b.face([(p[0], y0, p[1]) for p in q], w)
 
 
 def rail_iron(b, P, k, h=0.92, step_=0.24, knob=True):
@@ -800,7 +851,7 @@ def rail_iron(b, P, k, h=0.92, step_=0.24, knob=True):
 # ==================================================================================================== rooms, domes, inscriptions, goods
 def room(b, x0, x1, y0, y1, z0, z1, k, holes=(), wall=None, floor=None, ceil=None, side=True, depth=0.20):
     """Inside of a niche, arcade or shop seen through its opening: back wall (with openings), side walls, floor, ceiling."""
-    m = wall or k.wall; b.awall(x0, x1, z0, z1, y1, list(holes), m, depth, k.smooth); b.quad((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), floor or k.flag); b.quad((x0, y1, z1), (x1, y1, z1), (x1, y0, z1), (x0, y0, z1), ceil or m)
+    m = wall or k.wall; b.awall(x0, x1, z0, z1, y1, list(holes), m, depth, k.smooth); ye = y1 + (depth if any(h[2] <= z0 + 1e-6 for h in holes) else 0); b.quad((x0, y0, z0), (x1, y0, z0), (x1, ye, z0), (x0, ye, z0), floor or k.flag); b.quad((x0, y1, z1), (x1, y1, z1), (x1, y0, z1), (x0, y0, z1), ceil or m)
     if side: b.quad((x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1), m); b.quad((x1, y1, z0), (x1, y0, z0), (x1, y0, z1), (x1, y1, z1), m)
 
 
@@ -821,8 +872,8 @@ def letters(b, x0, x1, z0, z1, y, text, k, size=0.62, color='#5e4a30', bg=None, 
 
 def tray(b, x, y, z, r, k, m=None, n=14, tilt=90, rot=0):
     """Hammered round tray; tilt 90 = hanging with its face to the street, 0 = lying."""
-    m = m or k.copper
-    with b.at(x=x, y=y, z=z, rot=rot, rx=tilt): b.lathe([(r, 0.0), (r * 0.99, 0.034), (r * 0.86, 0.008), (r * 0.60, 0.007), (r * 0.54, 0.016), (r * 0.48, 0.007), (0, 0.012)], m, n)
+    m = m or k.copper; e = ETCHED[m.name]; A = 2 * np.pi * np.arange(n) / n
+    with b.at(x=x, y=y, z=z, rot=rot, rx=tilt): b.lathe([(r, 0.0), (r * 0.99, 0.034), (r * 0.90, 0.009)], m, n); b.face([(r * 0.90 * math.cos(a), r * 0.90 * math.sin(a), 0.009) for a in A], e, [(math.cos(a), math.sin(a)) for a in A])
 
 
 def ewer(b, x, y, z, k, s=1.0, m=None, rot=0, n=8):
@@ -891,3 +942,48 @@ def turkish_flag(b, x, y, z, k, h=1.0, pole=3.2):
     for i in range(10): t = math.pi + i * math.pi / 5; r = R if i % 2 == 0 else R * 0.381966; p.append((c + r * math.cos(t), g / 2 + r * math.sin(t)))
     d.polygon(p, fill='white'); a = np.asarray(im.resize((300, 200), Image.LANCZOS), np.float32) / 255; m = S.printed('flagtr', np.dstack([lin(a), np.ones(a.shape[:2], np.float32)]), 0.05, 0.8, lod=1.5); m.soft = 0.25; m.dens = 1.4; b.tube([(x, y, z), (x, y, z + pole)], [0.035, 0.025], k.tin, 7); b.lathe([(0.03, 0), (0.05, 0.03), (0.05, 0.06), (0, 0.10)], k.brass, 8, x, y, z + pole); zt = z + pole - 0.12; w = 1.5 * h
     with b.moving(wind=lambda P: 0.9 * np.clip((P[0] - x) / w, 0, 1)): b.sheet(lambda u, v: (x + 0.03 + w * u * 0.97, y - 0.02 + 0.16 * u * math.sin(u * 7.5 + v * 1.1), zt - h * (1 - v) - 0.10 * u * u - 0.03 * math.sin(u * 7 + 1) * u), 14, 5, m)
+
+
+# ==================================================================================================== used by several models
+def copper_goods(b, x, y, z, k, seed=0, w=1.5):
+    """Table with copper pots, ewers and trays standing up."""
+    r = np.random.default_rng(seed); b.slab(x - w / 2, x + w / 2, y - 0.32, y + 0.32, z + 0.62, z + 0.68, k.beam, 0.01, 'b')
+    for a in (-w / 2 + 0.08, w / 2 - 0.08):
+        for c in (-0.26, 0.26): b.box(x + a - 0.03, x + a + 0.03, y + c - 0.03, y + c + 0.03, z, z + 0.62, k.beam, 'tu')
+    b.box(x - w / 2 + 0.05, x + w / 2 - 0.05, y - 0.28, y + 0.28, z + 0.18, z + 0.21, k.beam, 'b'); zt = z + 0.68; n = max(3, int(w / 0.30))
+    for i in range(n): X = x - w / 2 + w * (i + .5) / n; (ewer if i % 2 else kettle)(b, X, y - 0.10 + 0.05 * r.random(), zt, k, *((0.85 + 0.35 * r.random(),) if i % 2 else (0.11 + 0.04 * r.random(),)), m=(k.copper, k.brass, k.copper, k.tin)[int(r.integers(4))])
+    for i in range(3): tray(b, x - w / 2 + 0.25 + (w - 0.5) * i / 2, y + 0.20, zt + 0.20, 0.20 + 0.02 * (i % 2), k, (k.copper, k.brass)[i % 2], 12, 72)
+    for i in range(2): kettle(b, x - w * 0.22 + w * 0.44 * i, y - 0.02, z + 0.21, k, 0.17 + 0.03 * i)
+
+
+def wall_fountain(b, x, z, w, h, y, k):
+    """Street fountain in a pointed niche: carved slab with a brass spout, basin, a cup on a chain. → hole"""
+    rise = w * 0.60; zs = z + h - rise; p = pointed_arch(x, x + w, zs, rise, nseg(w)); d = 0.34; e = y + d; frame_arch(b, p, z, y, k, 'star', 0.15, 0.05); b.awall(x, x + w, z, z + h, e, [], k.wall); c = x + w / 2; b.band(x + 0.10, x + w - 0.10, z + 1.55, z + 1.85, e - 0.012, k.carve('vine', 0.30)); round_win(b, c, z + 2.12, 0.20, e, k, 'star'); b.slab(x + 0.16, x + w - 0.16, e - 0.05, e, z + 0.72, z + 1.45, k.trim, 0.02); b.disc(c, z + 1.10, 0.20, e - 0.05, k.carve('rosette', 0.40, 0.03, 2.2), 14, 0.004)
+    b.tube([(c, e - 0.05, z + 1.02), (c, e - 0.17, z + 1.02), (c, e - 0.19, z + 0.98)], [0.026, 0.022, 0.020], k.brass, 7); b.lathe([(0.012, 0), (0.024, 0.02), (0.008, 0.05), (0, 0.06)], k.brass, 6, c, e - 0.10, z + 1.04); wt = BL.setdefault('water', S.flat('water', '#6f98a0', 0.08, 0.1, spec=1.6, dirt=0)); b.tube([(c, e - 0.195, z + 0.98), (c, e - 0.20, z + 0.40)], [0.010, 0.014], BL.setdefault('spray', S.flat('spray', '#dfeef2', 0.2, 0.1, dirt=0, emit=0.25)), 5)
+    ya = y - 0.42; b.slab(x - 0.02, x + w + 0.02, ya, y + 0.02, z, z + 0.46, k.trim, 0.03, 'b'); b.box(x + 0.12, x + w - 0.12, ya + 0.12, y - 0.02, z + 0.462, z + 0.463, wt, 'fblru'); b.sweep([(x + 0.09, z + 0.12), (x + 0.09, z + 0.36), (x + w - 0.09, z + 0.36), (x + w - 0.09, z + 0.12)], [(-0.02, 0), (-0.02, 0.012), (0.012, 0.012), (0.012, 0)], ya, k.trim, closed=True); return (x, x + w, z, z + h, rise, pointed_arch, d)
+
+
+CAPER = [S.leaf('caper_a', '#5f7f4a', '#9db56a', 11, dead=0.02), S.leaf('caper_b', '#77935a', '#b9c784', 12, dead=0.03)]
+CMASS = leafmass('cmass', ('#54733f', '#6d8a4c', '#88a45e', '#4a6638', '#9bb06c'), 0.075, 4)
+PETAL = S.flat('caperflower', '#f6ecec', 0.6, 0.05, dirt=0); STAMEN = S.flat('stamen', '#b58ac2', 0.6, dirt=0)
+
+
+def caper(b, x, z, s=1.0, seed=0, y=0.0):
+    """Caper bush growing out of a joint: round leaves on hanging twigs, white flowers with violet threads."""
+    r = np.random.default_rng(seed); n = int(5 + 3 * s); b.blob(x, y - 0.05, z - 0.03, 0.17 * s, 0.12 * s, 0.13 * s, CMASS, seed, 0.35, 8, 5)
+    with b.moving(wind=0.12):
+        for i in range(n):
+            a = -math.pi / 2 + (i - (n - 1) / 2) * (2.5 / n) + r.normal(0, 0.1); L = s * r.uniform(0.32, 0.62); P = [np.array((x + math.cos(a) * L * t * 0.9, y - 0.06 - (0.24 * t - 0.16 * t * t) * s, z + 0.05 * s + math.sin(a) * L * t * 0.45 - 0.55 * L * t * t)) for t in np.linspace(0, 1, 5)]; b.tube(P[1:], [0.007, 0.006, 0.005, 0.003], k_twig, 3)
+            for t in np.linspace(0.25, 1, int(5 + 3 * s)): c = np.array([np.interp(t, np.linspace(0, 1, 5), [p[q] for p in P]) for q in range(3)]) + r.normal(0, 0.018, 3); vine_leaf(b, c + np.array([0, -0.02, 0]), (r.normal(0, 0.8), -0.5, r.normal(-0.2, 0.5)), 0.082 * (0.8 + 0.4 * r.random()), CAPER[int(r.random() < 0.4)])
+            if r.random() < 0.42:
+                c = P[int(r.integers(2, 5))] + np.array([0, -0.05, 0.02]); w = 0.042
+                for q in range(4): t = q * math.pi / 2 + 0.4; u = np.array([math.cos(t), 0, math.sin(t)]); v = np.array([-math.sin(t), 0, math.cos(t)]); b.face((c, c + (u * 0.7 - v * 0.45) * w * 1.3 + (0, -0.012, 0), c + u * w * 1.5 + (0, -0.006, 0), c + (u * 0.7 + v * 0.45) * w * 1.3 + (0, -0.012, 0)), PETAL)
+                b.blob(c[0], c[1] - 0.016, c[2], 0.012, 0.012, 0.012, STAMEN, 1, 0.2, 5, 4)
+
+
+k_twig = S.flat('twig', '#7a6a4a', 0.9, 0.15)
+
+
+def fruit(b, x, y, z, r, k):
+    """Pomegranate with its little crown."""
+    m = BL.setdefault('nar', S.flat('nar', '#b8352a', 0.4, 0.30, dirt=0.1, spec=0.5)); b.lathe([(0, -r), (r * 0.72, -r * 0.70), (r, -r * 0.05), (r * 0.78, r * 0.62), (r * 0.25, r * 0.95)], m, 8, x, y, z); b.tube([(x, y, z + r * 0.9), (x, y, z + r * 1.7)], 0.006, k_twig, 3); [b.face(((x + 0.3 * r * math.cos(t), y + 0.3 * r * math.sin(t), z - r * 0.92), (x + 0.3 * r * math.cos(t + 1), y + 0.3 * r * math.sin(t + 1), z - r * 0.92), (x + 0.45 * r * math.cos(t + .5), y + 0.45 * r * math.sin(t + .5), z - r * 1.35))[::-1], m) for t in np.arange(5) * 1.2566]

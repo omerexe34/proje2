@@ -1,0 +1,31 @@
+{
+  "name": "dik-inis-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dik İniş: Android ve iOS uygulaması (Capacitor)",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "android": "node build.mjs && cap sync android",
+    "ios": "node build.mjs && cap sync ios",
+    "sync": "node build.mjs && cap sync",
+    "test": "node ../tools/mobile/check.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/preferences": "9.0.3",
+    "@capacitor/share": "9.0.3",
+    "@capacitor/splash-screen": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "esbuild": "0.28.2"
+  }
+}

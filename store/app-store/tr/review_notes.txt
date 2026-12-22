@@ -1,0 +1,33 @@
+(Bu dosya, en-US/review_notes.txt metninin Türkçesidir. Apple'a İngilizce olanı yapıştır. Not alanı tektir.)
+
+Dik İniş eksiksiz, kendi içinde tamamlanmış bir oyundur.
+
+NEDİR
+Yandan görünen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
+
+HESAP YOK
+Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz ulaşılır.
+
+ÇEVRİMDIŞI
+Bütün kod, modeller, dokular, sesler ve müzik uygulamanın içindedir. Oyun kod ya da içerik indirmez, web sayfası yüklemez. Uçak modunda denenebilir. Görüntü, sistemin web görünümünde (WKWebView) WebGL ile o anda çizilir.
+
+NASIL OYNANIR (yatay ekran, üç dokunmatik düğme)
+1. İlk parkur için "Sür" düğmesine dokun. Bisiklet kendi pedal çevirir.
+2. Sağdaki "ZIPLA": basılı tut, rampanın ucunda bırak. Havada aynı düğmenin adı "HAREKET" olur ve hareket yapar.
+3. Soldaki geri oku: havada geri takla, yerde tek teker.
+4. Soldaki ileri oku: havada ileri takla, yerde hızlı pedal.
+Düşen sürücü biraz sonra yeniden bisikletin üstündedir.
+
+AÇILAN ŞEYLER
+Her parkurda üç hedef vardır (puan, süre, dişliler); her biri bir yıldız verir. Yıldızlar yeni parkurları, dişliler garajdaki kask, giysi ve boyaları açar.
+[YAZ: İnceleyenin bütün haritaları hemen görebileceği bir yol varsa buraya yaz. Yoksa bu satırı sil.]
+
+SATIN ALMA, REKLAM, VERİ YOK
+Uygulama içi satın alma, reklam, analiz aracı ve veri toplayan üçüncü taraf kodu yoktur. Dişliler satın alınamaz. İlerleme yalnız cihazda saklanır.
+
+İÇERİK
+Sürücü düşebilir. Düşmeler kan ve yaralanma göstermez, sürücü yeniden kalkar.
+
+Arayüz Türkçedir. Ayarlar "Ayarlar", yardım "Nasıl oynanır" altındadır.
+
+İletişim: [E-POSTA]

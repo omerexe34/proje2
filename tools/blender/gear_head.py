@@ -38,9 +38,9 @@ def shared():
     """Materials used by several items: the black trim sheet, padding, foam, all goggles and straps, all lenses."""
     s = cached('sheets', tx, lambda: dict(black=tx.black_sheet(), pad=tx.pad_sheet(), foam=tx.foam_sheet())); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k); f3 = lambda v: np.repeat(v[..., None], 3, -1)
     g = cached('sheets_soft', soft, lambda: (soft.paint_goggles(), soft.lens_sheet()))
-    return dict(BLACK=dict(name='M_Black', map=q(s['black'][0], quality=88), normal=q(s['black'][1], quality=90), orm=q(s['black'][2], quality=88), rough=1.0, metal=1.0),
-                PAD=dict(name='M_Pad', map=q(s['pad'][0], quality=82), normal=q(s['pad'][1], quality=84), orm=q(s['pad'][2], quality=80), rough=1.0, metal=1.0, nscale=0.8),
-                FOAM=dict(name='M_Foam', color=(0.045, 0.046, 0.05), map=q(f3(s['foam'][0]), quality=80), normal=q(s['foam'][1], quality=84), orm=q(s['foam'][2], quality=80), rough=1.0, metal=1.0),
+    return dict(BLACK=dict(name='M_Black', map=q(s['black'][0], name='black_color', quality=88), normal=q(s['black'][1], name='black_normal', quality=90), orm=q(s['black'][2], name='black_orm', quality=88), rough=1.0, metal=1.0),
+                PAD=dict(name='M_Pad', map=q(s['pad'][0], name='pad_color', quality=82), normal=q(s['pad'][1], name='pad_normal', quality=84), orm=q(s['pad'][2], name='pad_orm', quality=80), rough=1.0, metal=1.0, nscale=0.8),
+                FOAM=dict(name='M_Foam', color=(0.045, 0.046, 0.05), map=q(f3(s['foam'][0]), name='foam_color', quality=80), normal=q(s['foam'][1], name='foam_normal', quality=84), orm=q(s['foam'][2], name='foam_orm', quality=80), rough=1.0, metal=1.0),
                 GOG=paint_mat('Goggles', g[0]), LENS=dict(name='M_Lens', map=Tex(g[1], lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))
 
 
