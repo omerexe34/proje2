@@ -50,4 +50,32 @@ export class Layers {
   }
   dispose() { for (const { o } of this.items) { o.material.uniforms.map.value.dispose(); o.material.dispose(); o.geometry.dispose(); } }
 }
+
+// The middle distance (60 m … 1.5 km): copies of baked models that share one picture, merged into one mesh that stays put. One draw call, real parallax,
+// its own haze (H: most, distance in metres) that meets the haze of the painted sky. mirror: the same things seen in the water at that height, a second call.
+const FAR_VS = `attribute vec3 tint; varying vec2 vUv; varying vec3 vTint; varying vec4 vF; uniform vec2 H; uniform vec3 uFogC, uFogSun, uFogSunC; uniform vec4 uFogQ;
+  void main(){ vec3 p = position; vec3 v = p - cameraPosition; float d = length( v ), f = H.x * ( 1.0 - exp( - d / H.y ) ); vUv = uv; vTint = tint; vF = vec4( mix( uFogC, uFogSunC, pow( max( dot( v / d, uFogSun ), 0.0 ), uFogQ.x ) * uFogQ.y ) * f, f );
+  #ifdef MIRROR
+    p.y = 2.0 * MIRROR - p.y; vF.w = MIRROR - p.y;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`, FAR_FS = `varying vec2 vUv; varying vec3 vTint; varying vec4 vF; uniform sampler2D map; uniform vec3 deep;
+  void main(){ vec4 t = texture2D( map, vUv ); vec3 c = t.rgb * mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 2.0, 0.0, 1.0 ) );
+  #ifdef MIRROR
+    if( vF.w < 0.0 ) discard; gl_FragColor = vec4( mix( deep, c, 0.55 ), 0.62 * exp( - vF.w / 22.0 ) );
+  #else
+    gl_FragColor = vec4( c * ( 1.0 - vF.a ) + vF.rgb, 1.0 );
+  #endif
+  }`;
+export class Distant {
+  // items: { name, x, y, z, rot, tint: [r, g, b], wet: seen in the water, only: (x, z) of the model → keep that corner }. fill: flat pieces { p: [[x, z] × 4], y } in the colour of the ground of `ground`
+  constructor(kits, items, { haze = [0.42, 420], mirror = null, deep = [0.16, 0.42, 0.50], fill = [], ground = '' } = {}) {
+    const P = [], T = [], C = [], I = [], W = []; let map = null; this.group = new THREE.Group(); this.group.name = 'Distant'; this.meshes = [];
+    for (const e of items) { const m = kits.get(e.name); if (!m) continue; const g = m.parts[0].geometry, a = g.attributes.position.array, u = g.attributes.uv.array, J = g.index.array, n = P.length / 3, c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), t = e.tint || [1, 1, 1]; map = m.parts[0].material.uniforms.map.value; for (let i = 0; i < a.length; i += 3) { P.push(e.x + c * a[i] + s * a[i + 2], e.y + a[i + 1], e.z - s * a[i] + c * a[i + 2]); C.push(...t); } for (const v of u) T.push(v); for (const i of J) { I.push(n + i); if (e.wet) W.push(n + i); } }
+    const G = kits.get(ground)?.parts[0].geometry; if (G) { const a = G.attributes.position.array, J = G.index.array; let k = 0, best = 0; for (let i = 0; i < J.length; i += 3) { const [q, r, s] = [J[i] * 3, J[i + 1] * 3, J[i + 2] * 3], A = Math.abs((a[r] - a[q]) * (a[s + 2] - a[q + 2]) - (a[s] - a[q]) * (a[r + 2] - a[q + 2])); if (A > best && Math.abs(a[q + 1]) + Math.abs(a[r + 1]) + Math.abs(a[s + 1]) < 0.3) { best = A; k = i; } } const w = [0, 1].map((j) => (G.attributes.uv.array[J[k] * 2 + j] + G.attributes.uv.array[J[k + 1] * 2 + j] + G.attributes.uv.array[J[k + 2] * 2 + j]) / 3); for (const f of fill) { const n = P.length / 3; for (const [x, z] of f.p) { P.push(x, f.y, z); T.push(...w); C.push(1, 1, 1); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
+    if (!map) return; const pos = new THREE.Float32BufferAttribute(P, 3), uv = new THREE.BufferAttribute(new Uint16Array(T), 2, true), tint = new THREE.BufferAttribute(Uint8Array.from(C, (v) => Math.min(255, v * 255)), 3, true), un = { ...U, map: { value: map }, H: { value: new THREE.Vector2(...haze) }, deep: { value: new THREE.Vector3(...deep) } };
+    for (const wet of mirror !== null && W.length ? [false, true] : [false]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('tint', tint); g.setIndex(wet ? W : I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: FAR_VS, fragmentShader: FAR_FS, defines: wet ? { MIRROR: mirror.toFixed(3) } : {}, uniforms: un, side: wet ? THREE.BackSide : THREE.FrontSide, transparent: wet, fog: false, toneMapped: false })); m.name = wet ? 'DistantMirror' : 'Distant'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = wet ? 55 : 20; this.group.add(m); this.meshes.push(m); }
+    this.tris = I.length / 3;
+  }
+  dispose() { for (const m of this.meshes) { m.geometry.dispose(); m.material.dispose(); } }
+}
 void FOG_V;

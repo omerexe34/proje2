@@ -1,20 +1,23 @@
 """Light of a whole map on its street: sun with soft shadows of houses, lamps and trees, sky, light thrown back by coloured walls, dirt.
 Input: tmp/level_<id>.json/.bin from tools/level.mjs. Output: assets/levels/<id>/strip.webp and light.json.
 
-    python tools/bake/level.py balat [--draft] [--show picture.png]
+    python tools/bake/level.py balat [--draft] [--show picture.png] [--out folder]
 The game shows   tile × strip × 2   (tile: surface in full sun, see tiles.py), so 128 means "as in the open"; alpha = share of the sun that
-arrives (the shadow of the rider only darkens what is in the sun)."""
+arrives (the shadow of the rider only darkens what is in the sun).
+Night maps (looks with `lamps`): the tiles were lit by lamps already, so alpha is 1 everywhere and the strip alone makes pools and dark gaps.
+`wet` in looks.json: rain on the street, which mirrors lamps, windows and neon signs towards a rider who comes down the street."""
 import json, math, os, sys, time
 import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from look import ROOT, Look, tone, untone  # noqa: E402
+from look import ROOT, Look, lin, tone, untone  # noqa: E402
 from tiles import WALLS  # noqa: E402
-from trace import Scene, light  # noqa: E402
+from trace import Scene, light, reflect  # noqa: E402
 import noise  # noqa: E402,F401
 
 W, H = 2048, 4096
+GLOW, BULB, TOP = 40.0, 3.0, 16.0                                                    # light of what kits list in `glow`, per radius^1.5: coloured tubes, warm bulbs; most that one group gives
 
 
 def load(name):
@@ -33,7 +36,9 @@ def tile_info(look, name, tint):
     im = np.asarray(Image.open(os.path.join(ROOT, 'assets', 'tiles', look.name, name + '.webp')).convert('RGB').resize((64, 64)), np.float32).reshape(-1, 3).mean(0) / 255; wall = name in WALLS; L = look.dir; n = np.array((0, -1.0, 0) if wall else (0, 0, 1.0)); amb = (look.zen * .30 + look.mid * .45 + look.hor * .25) * look.power * (.62 if wall else .86) * .92
     if look.lamps: s = look.lamps[1] * (.16 if wall else .20) * (.70 if wall else .84)
     else: s = look.sun * max(0.0, float(n @ L))
-    full = s / math.pi + amb; alb = np.clip(untone(im, look.exposure) / full, .01, .9) * np.asarray(tint, np.float32); return alb.astype(np.float32), im * np.asarray(tint, np.float32), full
+    full = s / math.pi + amb; wet = look.d.get('wet', {})
+    if name in wet.get('tiles', ()): return (im / im.mean() * wet.get('albedo', .11) * np.asarray(tint, np.float32)).astype(np.float32), im * np.asarray(tint, np.float32), full      # wet stone: its picture has no light in it (tiles.rain)
+    alb = np.clip(untone(im, look.exposure) / full, .01, .9) * np.asarray(tint, np.float32); return alb.astype(np.float32), im * np.asarray(tint, np.float32), full
 
 
 def main():
@@ -52,10 +57,15 @@ def main():
         models.append([np.concatenate(x) for x in (V, C, S, R)])
     for it in d['items']:
         if it['flat']: continue
-        V, C, S, R = models[it['m']]; M = np.array(it['M'], np.float32).reshape(3, 4); v = V @ M[:, :3].T + M[:, 3]; c = C * (1 + (np.array(it['tint'] or (1, 1, 1), np.float32) - 1) * R[:, None]); TV.append(build(d, v)); TA.append(np.zeros((len(v), 3), np.float32)); TE.append(untone(np.clip(c, 0, 1), look.exposure)); TS.append(S.astype(np.float32))
+        V, C, S, R = models[it['m']]; M = np.array(it['M'], np.float32).reshape(3, 4); v = V @ M[:, :3].T + M[:, 3]; c = C * (1 + (np.array(it['tint'] or (1, 1, 1), np.float32) - 1) * R[:, None]); TV.append(build(d, v)); TA.append(np.zeros((len(v), 3), np.float32)); TE.append(untone(np.clip(c, 0, 1), look.exposure) * (look.d.get('wet', {}).get('neon', 1.0) if d['models'][it['m']]['name'].startswith('neon_') else 1.0)); TS.append(S.astype(np.float32))
     T = np.concatenate(TV).astype(np.float32); sc = Scene(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3), np.concatenate(TA), np.concatenate(TS)); sc.emi = np.concatenate(TE).astype(np.float32); print(f'{len(T)} triangles ({n_street} street), {time.time() - t0:.0f} s', flush=True)
     if look.lamps:                                                             # night: the lamps that stand on this map
-        L = [(np.array(it['M'], np.float32).reshape(3, 4), d['models'][it['m']]['light']) for it in d['items'] if d['models'][it['m']].get('light')]; pos = [M[:, :3] @ np.array(l[:3], np.float32) + M[:, 3] for M, q in L for l in (q if isinstance(q[0], list) else [q])]; look.lamps = (build(d, np.array(pos, np.float32)), look.lamps[1]) if pos else None
+        L = [(np.array(it['M'], np.float32).reshape(3, 4), d['models'][it['m']]['light']) for it in d['items'] if d['models'][it['m']].get('light')]; pos = [M[:, :3] @ np.array(l[:3], np.float32) + M[:, 3] for M, q in L for l in (q if isinstance(q[0], list) else [q])]; col = [look.lamps[1]] * len(pos)
+        G = [(M[:, :3] @ np.array((q[0], q[2], -q[1]), np.float32) + M[:, 3], (k := lin(q[4])) * (GLOW if k.min() < .2 * k.max() else BULB) * min(q[3], 1.2) ** 1.5) for it in d['items'] if not it['flat'] for M in [np.array(it['M'], np.float32).reshape(3, 4)] for q in d['models'][it['m']].get('glow') or ()]; near = {}
+        for p, c in G:
+            if p[2] > -12: near.setdefault(tuple(np.round(p / 1.6).astype(int)), []).append((p, c))
+        for g in near.values(): w = np.array([c.max() for _, c in g]); pos.append((np.array([p for p, _ in g]) * w[:, None]).sum(0) / w.sum()); c = np.sum([c for _, c in g], 0); col.append(c * min(1, TOP / c.max()))          # bulbs of one string count as one lamp
+        look.lamps = (build(d, np.array(pos, np.float32)), look.lamps[1]) if pos else None; look.cols = np.array(col, np.float32); print(len(pos), 'lamps', flush=True)
     # ------------------------------------------------------------------ texels of the strip
     k = 2 if draft else 1; w, h = W // k, H // k; own = np.full((h, w), -1, np.int32); PX = np.zeros((h, w, 3), np.float32); NX = np.zeros((h, w, 3), np.float32); K = np.concatenate([q[0] for q in quads]); PQ = np.concatenate([q[1] for q in quads]); SQ = np.concatenate([q[2] for q in quads]); area = np.linalg.norm(np.cross(PQ[:, 1] - PQ[:, 0], PQ[:, 3] - PQ[:, 0]), axis=1)
     for i in np.argsort(area):                                                 # quads are upright rectangles on the strip: corners 0 front left, 1 front right, 2 back right, 3 back left
@@ -74,16 +84,38 @@ def main():
             m = (grp == q).astype(np.float32); den = nd.gaussian_filter(m, s) + 1e-6
             for c in range(img.shape[2]): out[..., c] += np.where(grp == q, nd.gaussian_filter(img[..., c] * m, s) / den, 0)
         return out
-    amb = soft(amb, .9); ao = soft(ao[..., None], .7); fill = nd.distance_transform_edt(grp < 0, return_distances=False, return_indices=True); amb, ao = amb[fill[0], fill[1]], ao[fill[0], fill[1]]; up = lambda im: np.stack([nd.map_coordinates(im[..., c], [(iy + .5) / g - .5, (ix + .5) / g - .5], order=1, mode='nearest') for c in range(im.shape[2])], 1); amb, ao = up(amb), up(ao)[:, 0]
+    wet = look.d.get('wet'); gl = np.zeros_like(amb)
+    if wet: gl[cu] = shine(sc, look, wet, P2, N2, 12 if draft else 48); gl = soft(gl, .8); print(f'wet {time.time() - t0:.0f} s', flush=True)
+    amb = soft(amb, .9); ao = soft(ao[..., None], .7); fill = nd.distance_transform_edt(grp < 0, return_distances=False, return_indices=True); amb, ao = amb[fill[0], fill[1]], ao[fill[0], fill[1]]; up = lambda im: np.stack([nd.map_coordinates(im[..., c], [(iy + .5) / g - .5, (ix + .5) / g - .5], order=1, mode='nearest') for c in range(im.shape[2])], 1); gl = up(gl[fill[0], fill[1]]); amb, ao = up(amb), up(ao)[:, 0]
     # ------------------------------------------------------------------ what the game would show without this file, and what it should show
     kinds = sorted(tiles.values(), key=lambda q: q[0]); alb = np.stack([q[1] for q in kinds])[own[iy, ix]]; pic = np.stack([q[2] for q in kinds])[own[iy, ix]]; cs = np.clip(N @ look.dir.astype(np.float32), 0, 1); sh, e = shade_of(look), look.sun * max(.15, look.dir[2]) / math.pi; uS = tone((sh * .32)[None], look.exposure)[0] / tone(((sh + e) * .32)[None], look.exposure)[0]
-    dirt = grime(P, N, ao, d); L = amb + look.sun / math.pi * (cs * sun)[:, None]; want = tone(alb * dirt * L, look.exposure); s = np.clip(sun * np.clip(cs / max(.1, float(look.dir[2])), 0, 1), 0, 1) if False else sun; have = pic * (uS + (1 - uS) * s[:, None]); ratio = np.clip(want / np.maximum(have, .02), 0, 1.99)
-    out = np.zeros((h, w, 4), np.float32); out[iy, ix, :3] = ratio * .5; out[iy, ix, 3] = s; f = nd.distance_transform_edt(~use, return_distances=False, return_indices=True); near = nd.binary_dilation(use, iterations=6); out = np.where(near[..., None], out[f[0], f[1]], np.array([.5, .5, .5, 1], np.float32)); od = os.path.join(ROOT, 'assets', 'levels', name); os.makedirs(od, exist_ok=True); im = Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(od, 'strip.webp'); im.save(p, 'WEBP', quality=82, method=4, alpha_quality=70, exact=True)
+    dirt = grime(P, N, ao, d); L = amb + look.sun / math.pi * (cs * sun)[:, None]; want = tone(alb * dirt * L + gl * np.sqrt(dirt), look.exposure); s = np.ones_like(sun) if look.lamps else sun; have = pic * (uS + (1 - uS) * s[:, None]); ratio = want / np.maximum(have, .02)
+    over = (ratio > 1.99).mean(0) * 100
+    if look.lamps: ratio /= np.maximum(1, ratio.max(1, keepdims=True) / 1.98)   # too bright: keep the hue
+    print('clipped R G B %.2f %.2f %.2f %%, light p5 p50 p95 %s' % (*over, np.round(np.percentile(ratio.mean(1), (5, 50, 95)), 2)), flush=True); ratio = np.clip(ratio, 0, 1.99)
+    if over.max() > 2: raise SystemExit('more than 2 % of the strip is cut off: the light of this look does not fit its tiles')
+    out = np.zeros((h, w, 4), np.float32); out[iy, ix, :3] = ratio * .5; out[iy, ix, 3] = s; f = nd.distance_transform_edt(~use, return_distances=False, return_indices=True); near = nd.binary_dilation(use, iterations=6); out = np.where(near[..., None], out[f[0], f[1]], np.array([.5, .5, .5, 1], np.float32)); od = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'levels', name); os.makedirs(od, exist_ok=True); im = Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(od, 'strip.webp'); im.save(p, 'WEBP', quality=82, method=4, alpha_quality=70, exact=True)
     # ------------------------------------------------------------------ sun on the rider along the trail
     tops = np.array(d['tops'], np.float32); x = d['x0'] + np.arange(len(tops)) * .25; vis = np.zeros(len(x), np.float32); H2 = (0.5, 0.9, 1.4)
     for hh in H2: q = np.column_stack([x, np.zeros(len(x)), tops + hh]).astype(np.float32); vis += light(sc, look, q, np.tile(look.dir.astype(np.float32), (len(q), 1)), np.tile(look.dir.astype(np.float32), (len(q), 1)), 8, 0, np.full(len(q), .2))[0] / len(H2)
     vis = nd.gaussian_filter1d(vis, 1.0); json.dump(dict(x0=d['x0'], dx=.25, sun=[round(float(v), 2) for v in vis]), open(os.path.join(od, 'light.json'), 'w'), separators=(',', ':')); print(f'{p}: {os.path.getsize(p) // 1024} KB, shade colour {np.round(uS, 2)}, {time.time() - t0:.0f} s', flush=True)
+    if '--out' not in a: from edge import edge; edge(name)                       # light that the hillside takes over from the trail
     if '--show' in a: im.convert('RGB').resize((1024, 2048)).save(a[a.index('--show') + 1])
+
+
+def shine(sc, look, wet, P, N, n):
+    """Light that wet paving mirrors to a rider who comes down the street (eyes 7–17 m before each point, 4 m up). Damp stones blur it into long
+    streaks, puddles in the hollows and along the kerb show it sharp. → radiance (n, 3)"""
+    floor = N[:, 2] > .5; o = np.zeros((len(P), 3), np.float32); p, nn = P[floor], N[floor]; x, y = p[:, 0], p[:, 1]; q = _n(x * .21, y * .55, 6) + .35 * _n(x * 1.3, y * 1.9, 7); k = np.clip((q - wet.get('dry', .55)) / .30, 0, 1); k = np.maximum(k * k * (3 - 2 * k), .8 * np.exp(-((y - 4.15) / .30) ** 2) * np.clip(.5 + q, 0, 1)); rough = (.40 - .24 * k).astype(np.float32)
+    m = nn + np.column_stack([_n(x * 3.1, y * 3.1, 8), _n(x * 3.1, y * 3.1, 9), np.zeros(len(p))]) * (.020 * (1 - .8 * k))[:, None]; m /= np.linalg.norm(m, axis=1, keepdims=True); m = m.astype(np.float32); off = np.column_stack([x, np.zeros(len(p)), p[:, 2]]).astype(np.float32); E = np.array([(-7, 0, 4.0), (-11, 0, 4.0), (-17, 0, 4.0)], np.float32); g = reflect(sc, look, p, m, nn, E, rough, n, off=off); F = np.zeros(len(p), np.float32); g2 = np.zeros_like(g); pos, col = look.lamps[0], look.cols; a2 = np.maximum(rough, .22) ** 4
+    for e in E:                                                                # the lamps themselves: too small for the rays above
+        v = off + e - p; v /= np.linalg.norm(v, axis=1, keepdims=True); f = .02 + .98 * (1 - np.clip((v * m).sum(1), 0, 1)) ** 5; F += f / len(E); vz = np.maximum((v * m).sum(1), .15)
+        for j in range(len(pos)):
+            i = np.nonzero((np.abs(pos[j, 0] - x) < 34) & (pos[j, 0] > x - 3))[0]
+            if not len(i): continue
+            l = pos[j] - p[i]; D = np.linalg.norm(l, axis=1); l /= D[:, None]; hv = l + v[i]; hv /= np.linalg.norm(hv, axis=1, keepdims=True); c = np.clip((hv * m[i]).sum(1), 0, 1); w = a2[i] / (math.pi * (c * c * (a2[i] - 1) + 1) ** 2) * f[i] / (4 * vz[i] + .5) / (D * D + 1.5) * ((l * nn[i]).sum(1) > 0); b = w > 2e-4; i, l, D, w = i[b], l[b], D[b], w[b]
+            if len(i): t = sc.sc.run((p[i] + nn[i] * 2e-3).astype(np.float32), l.astype(np.float32), output=1); w = w * ((t['primID'] < 0) | (t['tfar'] > D - .3)); g2[i] += (w / len(E))[:, None] * col[j]
+    o[floor] = (np.minimum(g, 5) * F[:, None] + g2) * wet.get('gain', 1.0) * (.75 + .5 * k)[:, None]; return o
 
 
 def grime(P, N, ao, d):

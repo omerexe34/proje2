@@ -167,7 +167,11 @@ def bake_trousers():
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
     def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; import rider_a_kit2 as K2; return getattr(K2, R_.bottom['kind'])(c) if hasattr(K2, R_.bottom['kind']) else K.race_pants(c)
     def cover(X, W, b, J):
-        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); return DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .016) - (.020 if not R_.fat else .006) * step(.015, .080, P[:, 0]), log=log)
+        lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q); out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, far=lambda P: (.032 if not R_.fat else .058) - (.020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
+            i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
+            for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
+        return out
     cloth_part('trousers', [tr.cuffloop, mir[tr.cuffloop]], S, R_.tex, design, 'PAINT_Pants', cover); layers('part_trousers', tr, R_.bottom)
 
 
@@ -199,9 +203,9 @@ def shoe_place(J, S, k):
 
 def shoes(size=1024):
     from rider_a_shoe import Shoe, BALL; from rider_a_gear import Gear, Piece; import rider_a_kit as K
-    J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); body = lambda P: np.minimum(S.upper(P), S.laces(P)); low = lambda P: np.minimum(S.low(P) + .0004, S.laces(P))
-    up, tongue, sole = S.meshes(); up_f = lambda P: np.minimum(smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035), S.laces(P)); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
-    B = Gear([Piece('sole', S.sole, S.BOX, .0030, **sole, reach=.0050, cull=False)], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.47, .235, .085); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
+    J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); low = lambda P: S.low(P) + .0004
+    up, tongue, sole = S.meshes(); up_f = lambda P: smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False), Piece('laces', **S.lacing(), cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = K.race_shoes(S, G); q, _ = G.prim('PAINT_Shoes')
+    B = Gear([Piece('sole', S.sole, S.BOX, .0030, **sole, reach=.0050, cull=False)], 512, [mesh(low, *S.BOX, .003)], log=log, name='sole', aod=.02); r, _ = B.prim('M_Rubber'); gum = V(.62, .47, .30); r['COL'][:, :3] *= gum; r['opt'] = dict(rough=1.0, metal=0.0); im = B.images(None, None, .82); parts = []
     for q_, mat in ((q, 'PAINT_Shoes'), (r, 'M_Rubber')):
         a = {k_: [] for k_ in ('V', 'N', 'T', 'UV', 'COL', 'J', 'W')}; off = 0
         for s_ in 'RL':
@@ -246,7 +250,7 @@ def sock_mesh(J, F, b, A2=14, zs=(.088, .100, .112, .124, .136, .148, .160, .176
     S = Shoe(); k = b.s * R_.foot; t2 = np.arange(A2) / A2 * 2 * np.pi; d = np.stack([np.cos(t2), np.sin(t2), 0 * t2], 1); a_ = nrm(J['shinL'] - J['footL']); f = shoe_place(J, 'L', k); lg = lambda P: b.legs(P.astype(F32)); zs = np.array(zs); R2 = []
     for z_ in zs:
         c1 = f(V(np.interp(z_, [.07, .11, .15, .20], [.052, .066, .076, .086]), 0, z_)[None])[0]; c2 = J['footL'] + a_ * (z_ - .101) / a_[2]; q = step(.112, .142, z_); c = c1 * (1 - q) + c2 * q; o = c[None].repeat(A2, 0); fi = lambda P: S.sock(((P - f(np.zeros((1, 3)))[0]) / k).astype(F32)) * k
-        r1 = np.linalg.norm(ray_hit(fi, o, d, .09) - c, axis=1); r2 = np.linalg.norm(ray_hit(lg, o, d, .09) - c, axis=1) + grow; R2.append(c + d * (r1 * (1 - q) + r2 * q)[:, None])
+        r1 = np.linalg.norm(ray_hit(fi, o, d, .09) - c, axis=1); r2 = np.linalg.norm(ray_hit(lg, o, d, .09) - c, axis=1) + grow - (.0045 * step(.134, .160, z_) if len(zs) < 9 else 0); R2.append(c + d * (r1 * (1 - q) + r2 * q)[:, None])
     Y = np.concatenate(R2); T2 = tube(len(zs), A2); return Y, T2, vnormals(Y, T2), step(.106, .140, Y[:, 2] / k), np.repeat(np.arange(len(zs)), A2)
 
 

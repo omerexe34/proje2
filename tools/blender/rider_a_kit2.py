@@ -48,17 +48,17 @@ def flannel(c):
     h += .00006 * noise2(c.u, c.v, .0017) + .00007 * np.sin(TAU * (c.u + c.v) / .0024); return L, h, np.full(c.n, .93)
 
 
-def noise2(u, v, p): return np.sin(TAU * u / p + 2.1 * np.sin(TAU * v / p * .37)) * np.sin(TAU * v / p * 1.13 + 1.7 * np.sin(TAU * u / p * .41))
-
-
 def tee(c):
-    """Deniz: oversized T-shirt. On the back a disc cut into slanting slices that slip against each other, and the number below it."""
+    """Deniz: loose T-shirt. Dark shoulders; on the back a disc cut into slanting slices that slip against each other and the number below it, the same on the chest, with a band of blades round the ribs that joins them."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; h = np.zeros(c.n); t, zz, vv = around(c), z / s, av / s
-    # side: two blades that rise from the hem towards the front
+    # side: two blades that rise from the hem to the chest
     L.put(1, body * cov(shape(t, zz, (.135, -.130), (.215, -.130), (.330, .070), (.445, .165), (.300, .090)), au)); L.put(2, body * cov(shape(t, zz, (.232, -.130), (.262, -.130), (.350, .040), (.460, .125), (.335, .045)), au)); L.put(3, body * cov(shape(t, zz, (.106, -.130), (.114, -.130), (.255, .085), (.395, .176), (.250, .092)), au))
-    yy = -y / s; zc = .318; R = .142; ca, sa_ = math.cos(math.radians(27)), math.sin(math.radians(27)); a, b_ = yy * ca + (zz - zc) * sa_, -yy * sa_ + (zz - zc) * ca; edges = np.array([-.20, -.078, -.018, .046, .20]); k = np.clip(np.searchsorted(edges, b_) - 1, 0, 3); sh = np.array([.026, -.026, .022, -.014])[k]; w_ = np.clip((a * np.where(k % 2, -1, 1) + R) / (2 * R), 0, 1); gap = np.minimum(np.where(k > 0, b_ - edges[k], 9), np.where(k < 3, edges[k + 1] - b_, 9)) - .0025 - .0085 * w_
-    D = np.maximum(np.hypot(a - sh, b_) - R, -gap); on = back * cov(D, au); L.put(2, on * (k != 1)); L.put(3, on * (k == 1)); L.put(1, on * halftone(a, b_, .0130, np.clip((-.020 - b_ + .35 * a) / .125, 0, .86)) * (k != 1)); L.put(1, on * (k == 1) * cov(np.abs(b_ + .048 - .10 * (a + .14)) - .0050 * w_, au)); L.put(1, on * (k == 3) * speed(a, b_, .0105, np.clip((.055 - a) / .26, 0, .62) * step(.125, .06, b_)))
-    L.put(3, back * cov(shape(yy, zz, (-.150, .118), (.165, .176), (.150, .182), (-.150, .132)), au)); number(L, back, c.number, y, z + .062 * s, .158 * s, 1.22, aa, weight=1.50, gap=1.15); g = bolt(); H = .017 * s; L.put(3, front * cov(g.sdf((y - .075 * s) / H, (z - .375 * s) / H) * H, aa))
+    ye = np.interp(t, [0, .10, .24, .36, .50], [.490, .452, .418, .446, .430]); yk = zz - ye; L.put(1, body * cov(-yk, au)); L.put(2, body * band(yk, -.0165, -.0060, au)); L.put(3, body * band(yk, -.0245, -.0215, au))                  # shoulders
+    ca, sa_ = math.cos(math.radians(27)), math.sin(math.radians(27))
+    for on_, yy, zc, R in ((back, -y / s, .318, .142), (front, y / s, .300, .112)):
+        q_ = R / .142; a, b_ = (yy * ca + (zz - zc) * sa_) / q_, (-yy * sa_ + (zz - zc) * ca) / q_; ao = au / q_; edges = np.array([-.20, -.078, -.018, .046, .20]); k = np.clip(np.searchsorted(edges, b_) - 1, 0, 3); sh = np.array([.026, -.026, .022, -.014])[k]; w_ = np.clip((a * np.where(k % 2, -1, 1) + .142) / .284, 0, 1); gap = np.minimum(np.where(k > 0, b_ - edges[k], 9), np.where(k < 3, edges[k + 1] - b_, 9)) - .0025 - .0085 * w_
+        D = np.maximum(np.hypot(a - sh, b_) - .142, -gap); L.put(0, on_ * cov(D - .012, ao)); on = on_ * cov(D, ao); L.put(2, on * (k != 1)); L.put(3, on * (k == 1)); L.put(1, on * halftone(a, b_, .0130 / q_ if q_ < 1 else .0130, np.clip((-.020 - b_ + .35 * a) / .125, 0, .86)) * (k != 1)); L.put(1, on * (k == 1) * cov(np.abs(b_ + .048 - .10 * (a + .14)) - .0050 * w_, ao)); L.put(1, on * (k == 3) * speed(a, b_, .0105 / q_, np.clip((.055 - a) / .26, 0, .62) * step(.125, .06, b_)))
+    yy = -y / s; L.put(3, back * cov(shape(yy, zz, (-.150, .118), (.165, .176), (.150, .182), (-.150, .132)), au)); number(L, back, c.number, y, z + .052 * s, .150 * s, 1.22, aa, weight=1.50, gap=1.15); number(L, front, c.number, -y, z - .062 * s, .092 * s, 1.22, aa, weight=1.50, gap=1.15)
     h, e = sew_top(c, h); q = e / s - (.030 + .62 * (vv + .055)).clip(.020, .110); L.put(1, col * 1.0); L.put(1, slv * cov(q, au)); L.put(2, slv * band(q, .0065, .0180, au)); L.put(3, slv * band(q, .0240, .0270, au)); h = folds_top(c, h, 1.35, 80); h += body * .0016 * step(.02, -.08, zz) * wrinkle(y + x + .4 * z, z, .050 * s, 91); ink = np.clip(L.w[:, 1:].sum(1), 0, 1); h += .00006 * np.sin(TAU * c.u / .0016) * (1 - ink); return L, h, .92 - .22 * ink * (back | front)
 
 
@@ -80,10 +80,11 @@ def shorts(c):
     """Defne: baggy ride shorts with a stretch yoke, zip pocket and a coloured flash at the hem."""
     s, leg, bk, sl, an, ra, av, fr, iv, L1, L2, y, z, e = frame_p(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); out = np.abs(an) < 1.75
     ay = np.abs(c.y); au = aa / s; yk = z / s - np.interp(ay, [0, .028, .070, .16], [-.058, -.050, -.006, -.034]); L.put(1, bk * cov(-yk * s, aa)); L.put(2, bk * band(yk, -.0120, -.0045, au) * step(.026, .030, ay)); g = bolt(); H = .012 * s; L.put(2, bk * cov(g.sdf(-y / H, (z + .014 * s) / H) * H, aa)); ee, vv = e / s, av / s; bv = np.abs(iv) / s
-    A = shape(ee, vv, (-.02, -.120), (.040, -.108), (.250, .040), (.200, .046), (.090, -.004), (-.02, -.046)) * s; L.put(1, leg * out * cov(A, aa)); L.put(2, leg * out * cov(shape(ee, vv, (-.02, -.030), (.080, .008), (.215, .058), (.080, .026), (-.02, -.006)) * s, aa)); L.put(3, leg * out * cov(shape(ee, vv, (-.02, .008), (.080, .035), (.185, .066), (.080, .041), (-.02, .015)) * s, aa))
-    B = shape(ee, bv, (-.02, .034), (.045, .040), (.215, .012), (.045, .064), (-.02, .078)); L.put(1, leg * cov(B * s, aa)); L.put(3, leg * cov(shape(ee, bv, (-.02, .012), (.045, .019), (.150, .010), (.045, .027), (-.02, .023)) * s, aa)); L.put(1, leg * cov(e - .011, aa))
+    A = shape(ee, vv, (-.02, -.120), (.040, -.108), (.250, .040), (.200, .046), (.090, -.004), (-.02, -.046)) * s; L.put(1, leg * out * cov(A, aa)); L.put(2, leg * out * cov(shape(ee, vv, (-.02, -.030), (.080, .008), (.215, .058), (.080, .026), (-.02, -.006)) * s, aa));
+    L.put(0, leg * out * (A < -.004) * halftone(ee, vv, .0125, np.clip((ee - .055) / .16, 0, .78)))                                       # the blade dissolves upwards into the cloth
+    B = shape(ee, bv, (-.02, .034), (.045, .040), (.215, .012), (.045, .064), (-.02, .078)); L.put(1, leg * cov(B * s, aa)); L.put(2, leg * band(ee, .0150, .0205, au)); L.put(3, leg * out * (np.abs(vv + .012) < .034) * band(ee, .0265, .0300, au)); L.put(1, leg * cov(e - .011, aa))   # colour runs round the hem, not along the folds
     h = seams_p(c, h, 1, .014); h += bk * seam(yk * s, y, row=2) * (np.abs(yk) < .02) + leg * out * seam(A, sl, w=.0008, depth=.00025, row=0); zp = np.maximum(np.abs(av - .030 * s) - .0035, np.abs(sl - .150 * s) - .055 * s); h += leg * out * (-.0009 * step(.0006, -.0006, zp) + .0006 * step(.0006, -.0006, zp + .0022) * np.sign(np.sin(sl * 6283 / 3))); L.put(1, leg * out * cov(zp, aa))
-    h += leg * (.0024 * wrinkle(sl + .45 * av, av, .034 * s, 21) * step(.02, .10, sl / s) + .0012 * wrinkle(av + .3 * sl, sl, .040 * s, 22)); u, v = c.u, c.v; h += .00011 * (np.abs(np.sin(TAU * u / .0052)) ** 12 + np.abs(np.sin(TAU * v / .0052)) ** 12) + .00004 * np.sin(TAU * (u + v) / .0024); return L, h, .80 - .15 * np.clip(L.w[:, 2] + L.w[:, 3], 0, 1)
+    h += leg * (.0024 * wrinkle(sl + .45 * av, av, .034 * s, 21) * step(.02, .10, sl / s) + .0012 * wrinkle(av + .3 * sl, sl, .040 * s, 22)); u, v = c.u, c.v; p_ = max(.0056, 5 * c.px); rs = np.maximum(np.abs(np.sin(TAU * u / p_ / 2)) ** 10, np.abs(np.sin(TAU * v / p_ / 2)) ** 10); h += .00016 * rs + .00006 * noise2(u, v, .007); return L, h, .84 - .10 * np.clip(L.w[:, 2] + L.w[:, 3], 0, 1) - .10 * rs             # ripstop
 
 
 def canvas(c):

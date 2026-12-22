@@ -2,13 +2,13 @@
   "balat": {
     "sun": { "az": 122, "el": 42, "color": "#ffeccb", "power": 5.2, "size": 1.0 },
     "sky": { "zenith": "#3a78c9", "mid": "#86b4e4", "horizon": "#dbe7f0", "power": 1.0, "glow": 0.5, "clouds": 0.55, "cloud": "#ffffff" },
-    "street": "#a79c8c", "opposite": "#c0ac90", "exposure": 0.88,
+    "street": "#a79c8c", "opposite": "#c0ac90", "exposure": 0.88, "shade": [0.69, 0.72, 0.79],
     "fog": { "color": "#cfdde8", "sun": "#f6e6cc", "density": 0.0022, "falloff": 0.012, "max": 0.85 }
   },
   "mardin": {
     "sun": { "az": 120, "el": 25, "color": "#ffca90", "power": 7.4, "size": 1.2 },
     "sky": { "zenith": "#336bc2", "mid": "#7ba3dc", "horizon": "#f2d9b6", "power": 0.95, "glow": 0.8, "clouds": 0.25, "cloud": "#ffe6c4" },
-    "street": "#a99c88", "opposite": "#94918f", "exposure": 0.88,
+    "street": "#a99c88", "opposite": "#94918f", "exposure": 0.88, "shade": [0.86, 0.87, 0.90],
     "fog": { "color": "#e8d0ac", "sun": "#ffd894", "density": 0.0030, "falloff": 0.010, "max": 0.88 }
   },
   "liman": {
@@ -22,12 +22,13 @@
     "sky": { "zenith": "#0a1638", "mid": "#1c336c", "horizon": "#3b4678", "power": 0.34, "glow": 0.35, "clouds": 0.4, "cloud": "#4c5478" },
     "street": "#66636a", "opposite": "#5c5a68", "exposure": 1.7,
     "lamps": { "every": 11, "x": 2.5, "y": 3.4, "z": 4.2, "color": "#ffc68a", "power": 10 }, "lit": 0.5,
+    "wet": { "tiles": ["cobble", "darkslab", "darkstep", "kerb"], "bright": 1.5, "albedo": 0.065, "gain": 1.1, "dry": 0.52, "neon": 9 },
     "fog": { "color": "#303a68", "sun": "#5d5880", "density": 0.0030, "falloff": 0.016, "max": 0.80 }
   },
   "uludag": {
     "sun": { "az": 216, "el": 41, "color": "#ffefd2", "power": 5.7, "size": 1.0 },
     "sky": { "zenith": "#1f5cb4", "mid": "#5f9fe0", "horizon": "#cfe3f3", "power": 1.08, "glow": 0.4, "clouds": 0.45, "cloud": "#ffffff" },
-    "street": "#8d8a60", "opposite": "#7f9a6c", "exposure": 0.88,
+    "street": "#8d8a60", "opposite": "#7f9a6c", "exposure": 0.88, "shade": [0.82, 0.84, 0.90],
     "fog": { "color": "#b4d0ea", "sun": "#dbe6ea", "density": 0.0014, "falloff": 0.012, "max": 0.72 }
   }
 }

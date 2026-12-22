@@ -18,7 +18,7 @@ CAST = dict(
                 bottom=dict(kind='canvas', leg=1.0, ease=.066, cuff=0, gap=.060, rows=(8, 37), kneepad=.7, roll=(.0012, .0075, .0085, .0060)),
                 helmet='enduro', goggles='retro', arms='skin', face='beard', skin=(205, 154, 124), hair=(60, 36, 22)),
     deniz=Rider(name='deniz', seed=45, height=1.66, shoulder=.91, hip=.92, chest=.88, waist=.88, muscle=.62, glute=.94, limb=.83, hand=.94, foot=1.0, relief=1.5, number='16',
-                top=dict(kind='tee', sleeve=.44, ease=.105, hem=.135, collar=.016, cuff=0, srows=16, spinepad=0), bottom=dict(kind='jeans', leg=1.0, ease=.034, cuff=.022, gap=.050),
+                top=dict(kind='tee', sleeve=.44, ease=.074, hem=(.066, .040, .098), flare=.45, collar=.016, cuff=0, srows=16, spinepad=0), bottom=dict(kind='jeans', leg=1.0, lossy=True, ease=.034, cuff=.022, gap=.050),
                 helmet='pist', goggles='kalkan', arms='skin', face='gaiter', skin=(188, 134, 100), hair=(40, 28, 22)),
 )
 srgb = lambda *c: np.array(c, float) / 255
@@ -168,7 +168,7 @@ def body(G, size=1024):
     def sock_w(P, a=sh): W = np.zeros((len(P), nb)); W[:, ALL.index('footL')] = 1 - a; W[:, ALL.index('shinL')] = a; return W
     add(Piece('sock', V=Y, T=T2, N=Ny, seams=[(i * n2, (i + 1) * n2) for i in range(len(Y) // n2 - 1)], cull=False), sock_c, sock_w, True)
     # -- soles -----------------------------------------------------------------------------------------------------------------------------------
-    S = Shoe(); from rider_a_shoe import BALL; k = s * r.foot; f = G.shoe_place(J, 'L', k); o = f(np.zeros((1, 3)))[0]; so = S.meshes()[2]; inv = lambda P: ((P - o) / k).astype(F32); X = f(so['V']); gum = dict(defne=srgb(232, 228, 216), baran=srgb(58, 44, 34), deniz=srgb(196, 132, 74)).get(r.name)
+    S = Shoe(); from rider_a_shoe import BALL; k = s * r.foot; f = G.shoe_place(J, 'L', k); o = f(np.zeros((1, 3)))[0]; so = S.meshes()[2]; inv = lambda P: ((P - o) / k).astype(F32); X = f(so['V']); gum = dict(defne=srgb(232, 228, 216), baran=srgb(214, 196, 164), deniz=srgb(196, 132, 74)).get(r.name)
     def sole_c(P, N, g): return tone(gum, .05 * noise(P, 60, 2) - .10 * (P[:, 2] < .006)), 0 * P[:, 0], .85
     def sole_w(P): W = np.zeros((len(P), nb)); t = step(BALL - .004, BALL + .040, inv(P)[:, 0]); W[:, ALL.index('footL')] = 1 - t; W[:, ALL.index('toeL')] = t; return W
     add(Piece('sole', lambda P: S.sole(inv(P)) * k, (X.min(0) - .004, X.max(0) + .004), .0035, V=X, T=so['T'], N=so['N'], uvc=so['uvc'] * k, reach=.005, dens=.8, cull=False), sole_c, sole_w, True)

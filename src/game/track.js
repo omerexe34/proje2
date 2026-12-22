@@ -6,9 +6,9 @@ import { kitFacts } from './kitdata.js';
 // mu: tyre grip, roll: rolling resistance, dust: particle style
 export const SURF = [
   { id: 'dirt', mu: 1.05, roll: 0.016, dust: 'dirt' }, { id: 'grass', mu: 0.85, roll: 0.034, dust: 'grass' }, { id: 'rock', mu: 1.05, roll: 0.017, dust: 'stone' },
-  { id: 'wood', mu: 0.92, roll: 0.011, dust: 'none' }, { id: 'sand', mu: 0.74, roll: 0.036, dust: 'sand' }, { id: 'snow', mu: 0.56, roll: 0.026, dust: 'snow' },
-  { id: 'ice', mu: 0.22, roll: 0.006, dust: 'ice' }, { id: 'cobble', mu: 0.92, roll: 0.017, dust: 'none' }, { id: 'metal', mu: 0.70, roll: 0.009, dust: 'spark' }, { id: 'tile', mu: 0.82, roll: 0.018, dust: 'tile' },
-  { id: 'asphalt', mu: 1.05, roll: 0.012, dust: 'none' }, { id: 'concrete', mu: 1.0, roll: 0.012, dust: 'none' }, { id: 'stone', mu: 0.98, roll: 0.014, dust: 'none' }, { id: 'water', mu: 0.5, roll: 0.2, dust: 'none' },
+  { id: 'wood', mu: 0.92, roll: 0.011, dust: 'wood' }, { id: 'sand', mu: 0.74, roll: 0.036, dust: 'sand' }, { id: 'snow', mu: 0.56, roll: 0.026, dust: 'snow' },
+  { id: 'ice', mu: 0.22, roll: 0.006, dust: 'ice' }, { id: 'cobble', mu: 0.92, roll: 0.017, dust: 'street' }, { id: 'metal', mu: 0.70, roll: 0.009, dust: 'spark' }, { id: 'tile', mu: 0.82, roll: 0.018, dust: 'tile' },
+  { id: 'asphalt', mu: 1.05, roll: 0.012, dust: 'street' }, { id: 'concrete', mu: 1.0, roll: 0.012, dust: 'street' }, { id: 'stone', mu: 0.98, roll: 0.014, dust: 'lime' }, { id: 'water', mu: 0.5, roll: 0.2, dust: 'none' },
 ];
 export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 

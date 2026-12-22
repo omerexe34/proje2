@@ -8,24 +8,27 @@ import { U, FOG_V, SHADOW_V, SHADOW_F } from './globals.js';
 import { smoothstep, noise2, lerp, clamp01 } from '../core/math.js';
 
 const VS = /* glsl */`
-attribute vec3 vl; varying vec3 vLt; varying vec2 vUv; varying vec4 vFog; varying vec3 vW;
+attribute vec4 vl; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
 ${FOG_V}
 ${SHADOW_V}
-void main() { vUv = uv; vLt = vl; vW = position; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
+void main() { vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform sampler2D ta, tb; uniform vec2 uS; uniform vec3 uTA, uTB; varying vec3 vLt; varying vec2 vUv; varying vec4 vFog; varying vec3 vW;
+uniform sampler2D ta, tb; uniform vec2 uS; uniform vec3 uTA, uTB, uRA, uRB; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
 ${SHADOW_F}
 void main() {
-  vec4 a = texture2D( ta, vUv * uS.x ), b = texture2D( tb, vUv * uS.y ); float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= uTA; b.rgb *= uTB;
+  vec4 a = texture2D( ta, vUv * uS.x ), b = texture2D( tb, vUv * uS.y ); float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
   // the same picture once more, much larger and turned, breaks up the repetition
-  float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; vec4 t = mix( a, b, w ); t.rgb *= 0.78 + 0.44 * big;
-  vec3 hs = heroShadow( 1.0 ); float sun = vLt.x * clamp( ( hs.g - uShadowC.g ) / ( 1.0 - uShadowC.g ), 0.0, 1.0 );
-  vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z;
+  float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; vec4 t = mix( a, b, w ); t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
+  // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)
+  float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 );
+  float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
+  vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', sizeA = 4, sizeB = 4, sizeBank = 3, beyond = 170 } = {}) {
+// rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, beyond = 170 } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + 60)) - 0.13 * Math.max(0, x - T.finishX - 60);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // far from the trail the hill follows the trail only roughly
@@ -34,31 +37,40 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
   const H = (x, z) => { if (z >= zl && z <= zr) return S(x); const left = z < zl, d = left ? zl - z : z - zr, w = smoothstep(0.5, 13, d); return lerp(at(left ? hi : lo, x), at(mid, x), w) + (left ? up(x, d) : -down(x, d)); };
   world.H = (x, z = 0) => H(x, z);
 
-  const group = new THREE.Group(); group.name = 'Hill'; const col = (h) => { const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };
-  const mat = (A, B, sa, sb, ca, cb) => new THREE.ShaderMaterial({ name: 'hill_' + A, vertexShader: VS, fragmentShader: FS, defines: world.q.soft ? { SOFT: 1 } : {}, uniforms: { ...U, ta: { value: world.tiles.texture(A) }, tb: { value: world.tiles.texture(B) }, uS: { value: new THREE.Vector2(1 / sa, 1 / sb) }, uTA: { value: col(ca) }, uTB: { value: col(cb) } }, fog: false, toneMapped: false });
-  const ground = mat(a, b, sizeA, sizeB, tintA, tintB), wall = bank && mat(bank, bank, sizeBank, sizeBank, '#ffffff', '#ffffff'); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
-  const meshes = [], per = Math.round(part / step), add = (P, T2, L, I, m, xa, xb) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T2, 2)); g.setAttribute('vl', new THREE.Float32BufferAttribute(L, 3)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.name = m.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; o.userData = { xa, xb }; group.add(o); meshes.push(o); };
+  const group = new THREE.Group(), V3 = (...v) => new THREE.Vector3(...v); group.name = 'Hill'; const col = (h) => { const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };
+  const mat = (A, B, sa, sb, ca, cb, ra, rb) => new THREE.ShaderMaterial({ name: 'hill_' + A, vertexShader: VS, fragmentShader: FS, defines: world.q.soft ? { SOFT: 1 } : {}, uniforms: { ...U, ta: { value: world.tiles.texture(A) }, tb: { value: world.tiles.texture(B) }, uS: { value: new THREE.Vector2(1 / sa, 1 / sb) }, uTA: { value: col(ca) }, uTB: { value: col(cb) }, uRA: { value: ra ? V3(...ra) : col(ca) }, uRB: { value: rb ? V3(...rb) : col(cb) } }, fog: false, toneMapped: false });
+  const ground = mat(a, b, sizeA, sizeB, tintA, tintB, rimA, rimB), wall = bank && mat(bank, bank, sizeBank, sizeBank, '#ffffff', '#ffffff'); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
+  const meshes = [], per = Math.round(part / step), add = (P, T2, L, I, m, xa, xb) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T2, 2)); g.setAttribute('vl', new THREE.Float32BufferAttribute(L, 4)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.name = m.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; o.userData = { xa, xb }; group.add(o); meshes.push(o); };
   for (let i0 = 0; i0 < nx; i0 += per) {
-    const i1 = Math.min(nx, i0 + per), P = [], V = [], L = [], I = [];
+    const i1 = Math.min(nx, i0 + per), P = [], V = [], L = [], I = [], N = i1 - i0;
     for (const left of [true, false]) {
-      const D = left ? UP : DOWN, base = P.length / 3, n = D.length;
-      for (let i = i0; i <= i1; i++) for (let j = 0; j < n; j++) { const x = x0 + i * step, d = D[j], z = left ? zl - d : zr + d, y = H(x, left ? Math.min(z, zl - 1e-4) : Math.max(z, zr + 1e-4)); P.push(x, y, z); V.push(x, -z); L.push(1, mix(x, z), 1); }
-      for (let i = 0; i < i1 - i0; i++) for (let j = 0; j < n - 1; j++) { const q = base + i * n + j, r = q + n; if (left) I.push(q, r, q + 1, r, r + 1, q + 1); else I.push(q, q + 1, r, r, q + 1, r + 1); }
+      const D = left ? UP : DOWN, base = P.length / 3, n = D.length, tri = (a, b, c) => (left ? I.push(a, b, c) : I.push(a, c, b));
+      // the first three rows have a corner at every half step as well: the shade of the trail goes on there
+      const mid = P.length / 3 + (N + 1) * n, at2 = (i, j) => (i & 1 ? mid + (i >> 1) * 3 + j : base + (i >> 1) * n + j), corner = (x, j) => { const d = D[j], z = left ? zl - d : zr + d, y = H(x, left ? Math.min(z, zl - 1e-4) : Math.max(z, zr + 1e-4)); P.push(x, y, z); V.push(x, -z); L.push(1, mix(x, z), 1, 0); };
+      for (let i = i0; i <= i1; i++) for (let j = 0; j < n; j++) corner(x0 + i * step, j); for (let i = i0; i < i1; i++) for (let j = 0; j < 3; j++) corner(x0 + (i + 0.5) * step, j);
+      for (let i = 0; i < 2 * N; i++) for (let j = 0; j < 2; j++) { const q = at2(i, j), r = at2(i + 1, j); tri(q, r, q + 1); tri(r, r + 1, q + 1); }
+      for (let i = 0; i < N; i++) { const q = base + i * n + 2, r = q + n, h = mid + i * 3 + 2; tri(q, h, q + 1); tri(h, r + 1, q + 1); tri(h, r, r + 1); }
+      for (let i = 0; i < N; i++) for (let j = 3; j < n - 1; j++) { const q = base + i * n + j, r = q + n; tri(q, r, q + 1); tri(r, r + 1, q + 1); }
     }
     add(P, V, L, I, ground, x0 + i0 * step, x0 + i1 * step);
   }
   if (wall) {                                                          // the bank follows the trail exactly, step by step where it drops
     const P = [], V = [], L = [], I = [], X = []; for (let i = 0; i <= nx; i++) X.push(x0 + i * step); const line = T.line; if (line) for (let i = 0; i <= line.n; i++) X.push(line.x[i]); X.sort((p, q) => p - q);
-    let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 1, 0, 1); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
+    let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 0, 1, 0, 1, 0); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
     add(P, V, L, I, wall, -1e9, 1e9);
   }
   world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const m of meshes) m.visible = m.userData.xb > x - 14 && m.userData.xa < x + (w.biome.reach || 130) + 90; });
 
-  // Shade: every corner looks towards the sun; trees are cones, everything else that is high enough is a box
-  const shade = ({ trees = /^(fir|beech|snag)/, soft = 0.35, floor = 0.0 } = {}) => {
+  // Shade: every corner looks towards the sun; trees are cones, everything else that is high enough is a box. At the border it takes over the
+  // finished light of the trail (light.json `edge`, tools/bake/edge.py) and lets go of it within two metres; small plants get the light of their place
+  const shade = ({ trees = /^(fir|beech|snag)/, plants = /^(fern|grass|flowers|blueberry|shrub|moss)/, soft = 0.35, floor = 0.0 } = {}) => {
     const s = world.sun, sx = s.x / s.y, sz = s.z / s.y, bins = new Map(); for (const [M, L] of world.placer.lists) { if (M.h < 1.6) continue; const tree = trees.test(M.name); for (const e of L) { const h = M.h * e.scale, o = { x: e.x, z: e.z, y: e.y, h, r: (tree ? Math.max(M.w, M.d) * 0.5 : Math.max(M.w, M.d) * 0.45) * e.scale, tree }; const lo2 = Math.min(o.x, o.x - sx * h) - o.r, hi2 = Math.max(o.x, o.x - sx * h) + o.r; for (let k = Math.floor(lo2 / 8); k <= Math.floor(hi2 / 8); k++) { let l = bins.get(k); if (!l) bins.set(k, l = []); l.push(o); } } }
     const lit = (x, y, z) => { let v = 1, ao = 1; for (const o of bins.get(Math.floor(x / 8)) || []) { const dx = o.x - x, dz = o.z - z, t = (dx * sx + dz * sz) / (sx * sx + sz * sz), q = Math.hypot(dx, dz); if (q < o.r * 1.5) ao = Math.min(ao, 0.62 + 0.38 * q / (o.r * 1.5)); if (t < 0) continue; const hy = y + t - o.y; if (hy < 0 || hy > o.h) continue; const w = Math.hypot(dx - t * sx, dz - t * sz), r = o.tree ? o.r * (1.05 - hy / o.h) : o.r; v *= 1 - smoothstep(r + soft, r - soft, w) * (o.tree ? 0.92 : 1); } return [Math.max(floor, v), ao]; };
-    for (const m of meshes) { const p = m.geometry.attributes.position, c = m.geometry.attributes.vl; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), [v, ao] = lit(x, y + 0.1, z), n = noise2(x / 1.7, z / 1.7, 71); c.setX(i, clamp01(v < 0.98 ? v + 0.35 * Math.max(0, n) : v)); c.setZ(i, c.getZ(i) * ao * (1 + 0.08 * noise2(x / 9, z / 9, 72))); } c.needsUpdate = true; }
+    const E = world.shine?.edge, rim = (x, z, m = 1) => {                // [share of the border light, sun, light], the mean over 2m + 1 places of 0.25 m
+      const d = z < 0 ? zl - z : z - zr, k = E && d < 1.9 ? 1 - smoothstep(0, 1.9, Math.max(0, d)) : 0; if (!k) return [0, 1, 1]; const A = z < 0 ? E.l : E.r, f = Math.round((x - E.x0) / E.dx), n = A.length / 2 - 1; let s = 0, l = 0; for (let i = -m; i <= m; i++) { const q = 2 * Math.min(n, Math.max(0, f + i)); s += A[q]; l += A[q + 1]; } return f < 0 || f > n ? [0, 1, 1] : [k, s / (200 * m + 100), l / (200 * m + 100)];
+    };
+    if (plants) for (const [M, L] of world.placer.lists) if (M.h < 1.6 && plants.test(M.name)) for (const e of L) { const [k, s] = rim(e.x, e.z, 3), v = lit(e.x, e.y + 0.2, e.z); e.sun = smoothstep(0.05, 0.55, lerp(v[0], s, k)); }
+    for (const m of meshes) { const p = m.geometry.attributes.position, c = m.geometry.attributes.vl; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), [v, ao] = lit(x, y + 0.1, z), n = noise2(x / 1.7, z / 1.7, 71), [k, s, l] = m.material === wall ? [0, 1, 1] : rim(x, z); c.setX(i, lerp(clamp01(v < 0.98 ? v + 0.35 * Math.max(0, n) : v), s, k)); c.setZ(i, lerp(c.getZ(i) * ao * (1 + 0.08 * noise2(x / 9, z / 9, 72)), l, k)); c.setW(i, k); } c.needsUpdate = true; }
   };
   return { group, H, shade };
 }

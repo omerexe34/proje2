@@ -30,6 +30,7 @@ class Top:
         b = self.b; s = b.s; r = b.r; e = self.ease / .055; T = b.torso_table; k = lambda z, c: float(np.interp(z, T[:, 0], T[:, c])) / s
         rows = []
         for z, f, bk, w in ((-.16, .042, .070, .045), (-.08, .042, .070, .045), (0, .037, .064, .040), (.06, .027, .053, .035), (.12, .019, .039, .031), (.19, .019, .033, .030), (.26, .017, .027, .025), (.33, .015, .023, .021), (.39, .014, .019, .018), (.44, .012, .017, .016), (.50, .01, .012, .012)):
+            fl = 1 - (1 - self.o.get('flare', 1)) * min(max(-z, 0) / .10, 1); f, bk, w = f * fl, bk * fl, w * fl                                                                  # flare < 1: the hem hangs instead of standing out like a bell
             x = float(np.interp(z, T[:, 0], T[:, 1])); rows.append((x * s, 0, b.h[2] + z * s, (k(max(z, -.05), 2) + f * e) * s, (k(max(z, -.05), 3) + bk * e) * s, *[(k(max(z, -.05), 4) + w * e) * s] * 2, 2.3))
         rows = np.array(rows)
         if r.fat:                                                                               # a belly is wider than the table says: measure it, so that the shirt is cut to fit round it
@@ -152,7 +153,9 @@ class Trousers:
             prev = cur
         self.m = M = m.mirrored(); self.T = T; self.cuffloop = np.array(prev); w = [T[0, j] for j in range(NH + 1)]; self.waistloop = np.array(w + [M.mir[v] for v in w[-2:0:-1]])
         self.strip = np.array([T[np_, NH]] + strip + [T[np_, 0]])
-        c, U, W = self._axis(a1); ta = np.cross(U, W); pl = [(self.cuffloop, c, ta), (M.mir[self.cuffloop], c * [1, -1, 1], ta * [1, -1, 1]), (self.waistloop, V(0, 0, top), V(-.12, 0, 1))]
+        c, U, W = self._axis(a1); ta = np.cross(U, W)
+        if o['leg'] >= 1: ta = ta * -np.sign(ta[2]); c = c + ta * .009 * s; ta = nrm(ta + V(.17, 0, 0))                                                                                    # long trousers: the cuff is cut 2 cm longer behind, over the collar of the shoe
+        pl = [(self.cuffloop, c, ta), (M.mir[self.cuffloop], c * [1, -1, 1], ta * [1, -1, 1]), (self.waistloop, V(0, 0, top), V(-.12, 0, 1))]
         g = lambda P: f(P); loops = [(self.cuffloop, True), (M.mir[self.cuffloop], True), (self.waistloop, True)]
         relax(M, g, 60, None, loops, pl); relax(M, g, 80, None, loops, pl, w=.8, project=1)
 

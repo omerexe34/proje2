@@ -90,7 +90,7 @@ def enduro(quick=False):
     V(B.side(round_poly([(66, 58, 3), (32, 70, 4), (18, 55, 4), (52, 51, 3)])), **k); V(B.side(round_poly([(19, 73, 4), (-26, 78, 4), (-42, 57, 4), (5, 55, 4)])), **k); V(B.side(round_poly([(-40, 78, 4), (-84, 70.5, 4), (-101, 49, 4), (-55, 56.5, 4)])), **k)
     V(B.rear(round_poly([(8, 24, 3), (8, -2, 3), (38, -2, 5), (56, 22, 5)])), **k); V(B.rear(round_poly([(8, -11, 3), (8, -26, 3), (40, -25, 5), (52, -10, 5)])), **{**k, 'depth': 11})
     h.close_shell(ob, None, size=36); print('  shell', h.shell_tris, 'half', len(m.F))
-    h.inside_open(ob, size=44); h.y_straps((50, 34), (-66, -2), (-2, -60)); h.retention(y=-40, dial=-64); print('  inside', len(h.mi.F))
+    h.inside_open(ob, size=44); h.y_straps((46, 64), (-66, -2), (-2, -60), rim=ob); h.retention(y=-40, dial=-64); print('  inside', len(h.mi.F))
     # ---- adjustable peak
     XS = [50, 90, 130, 190]; ZU = [([0] * 4, [66, 69, 72, 74]), ([41, 38, 33, 27], [58, 62, 68, 71]), ([86, 78, 65, 50], [39, 45, 55, 64]), ([110, 104, 91, 72], [9, 14, 27, 46]), ([118, 113, 100, 80], [-30, -30, -18, 6])]
     T, pk = H().visor(h, XS, ZU, [('t', 180, 0, 0), ('t', 188, 12, 5), ('t', 183, 38, 7), ('t', 162, 65, 7), ('s', 122, 87, 40), ('s', 90, 66, 60), ('s', 70, 50, 10), ('s', 58, 53, 8), ('s', 64, 70, 14), ('t', 84, 64, 14), ('t', 98, 34, 14), ('t', 94, 0, 0)], tilt=3, piv=(66, 56),
@@ -122,7 +122,7 @@ def pist(quick=False):
     for c, a, b in (((78, 27), 12.5, 10.5), ((30, 52), 15, 10.5), ((-36, 55), 15, 10.5), ((-88, 32), 12.5, 10.5)): V(B.top(el(c, a, b)), **k)
     V(B.rear(el((28, 45), 13, 10)), **{**k, 'depth': 13}); t = np.linspace(math.pi / 2, -math.pi / 2, 25); V(B.top(np.c_[-4 + 17 * np.sin(t), 11 * np.cos(t)]), closed=False, into=B.top([(-4, 50)])[0], **k)
     h.close_shell(ob, None, size=18); print('  shell', h.shell_tris, 'half', len(m.F))
-    h.inside_open(ob, size=44); h.y_straps((44, 30), (-64, -4), (-2, -60)); print('  inside', len(h.mi.F))
+    h.inside_open(ob, size=44); h.y_straps((40, 64), (-64, -4), (-2, -60), rim=ob); print('  inside', len(h.mi.F))
     # ---- paint: 1 = dark back panel, arrow over the crown (band: straight in the chart, a V on the shell) and rim line, 2 = slashes, 3 = keylines
     P, C = h.paint, B.cyl; b, z = h.blade, h.zone; Q_, K_ = .24, .56
     band = lambda z0, z1: B.top(np.array([(112, z0), (-128, z0), (-128, z1), (112, z1)], float)); z('R', band(0, 12.5), .3); z('G', band(14.0, 17.0), .3)

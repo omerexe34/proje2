@@ -14,7 +14,10 @@ export const U = {
   uFogQ: { value: new THREE.Vector4(6, 0.7, 0, 0) },               // sun glow exponent, sun glow amount
   uHero: { value: new THREE.Vector4(0, 0, 0, 0) },                 // rider position, speed (grass bends away)
   uShadowT: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 0) },   // shadow of rider and bike: colour of the shade, strength
-  uFeet: { value: new THREE.Vector4(0, -99, 0, -99) },             // where the wheels touch: x, y rear, x, y front (soft contact shadow)
+  uShade: { value: new THREE.Vector4(1, 1, 1, 0) },                // what the shadow of the hero takes away beyond uShadowC, as baked shade does; w = 1: at night, when there is no sun to take away
+  uHeroC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 1) },        // the same for models whose picture knows no sun: colour, share of the sun where the hero is
+  uFeet: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },            // ground below the wheels (in a crash: below rider and bike), darkness
+  uFeetK: { value: new THREE.Vector4(9, 42, 0, 0) },               // width of the soft contact shadow along x and z, darkness of the crisp one per wheel
 };
 // '#rrggbb' → display colour as it is, without conversion
 export const disp = (hex, v = new THREE.Vector3()) => { const n = parseInt(hex.slice(1), 16); return v.set((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
@@ -36,21 +39,28 @@ vec4 fogOf( vec3 v ) {
   float f = ( 1.0 - exp( - a * d * ( abs( t ) > 1e-3 ? ( 1.0 - exp( - t ) ) / t : 1.0 ) ) ) * uFogP.w;
   float s = max( dot( v / max( d, 1e-3 ), uFogSun ), 0.0 ); return vec4( mix( uFogC, uFogSunC, pow( s, uFogQ.x ) * uFogQ.y ) * f, f );
 }`;
-// Shadow of the hero on scenery that has no light of its own. Vertex: vSh = shadowCoord( world position ); fragment: c *= heroShadow( vSh )
+// Shadow of the hero on scenery that has no light of its own. Vertex: vSh = shadowCoord( world position ); fragment: c *= heroShadow( sun )
+// or, where the share of the sun is known per pixel, heroLit() (1 = no shadow) and contact() (dark spots where the wheels touch) by themselves
 export const SHADOW_V = /* glsl */`
-uniform mat4 uShadowM; varying vec3 vSh; vec3 shadowCoord( vec3 p ) { return ( uShadowM * vec4( p, 1.0 ) ).xyz; }`;
+uniform mat4 uShadowM; varying highp vec3 vSh, vP; vec3 shadowCoord( vec3 p ) { vP = p; return ( uShadowM * vec4( p, 1.0 ) ).xyz; }`;
 export const SHADOW_F = /* glsl */`
-uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC; varying vec3 vSh;
-vec3 heroShadow( float sun ) {
-  if( vSh.x < 0.0 || vSh.x > 1.0 || vSh.y < 0.0 || vSh.y > 1.0 || vSh.z > 1.0 ) return vec3( 1.0 );
+uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC, uShade, uHeroC, uFeetK; uniform highp vec4 uFeet[ 2 ]; varying highp vec3 vSh, vP;
+float heroLit() {
+  if( vSh.x < 0.0 || vSh.x > 1.0 || vSh.y < 0.0 || vSh.y > 1.0 || vSh.z > 1.0 ) return 1.0;
   #ifdef SOFT
     float s = 0.0, o = 0.0036; s += texture( uShadowT, vSh + vec3( - o, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( 0.4 * o, - o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( o, 0.4 * o, 0.0 ) ); s += texture( uShadowT, vSh + vec3( - 0.4 * o, o, 0.0 ) ); s *= 0.25;
   #else
     float s = texture( uShadowT, vSh );
   #endif
-  vec2 e = abs( vSh.xy * 2.0 - 1.0 ); s = mix( s, 1.0, smoothstep( 0.9, 1.0, max( e.x, e.y ) ) );
-  return mix( vec3( 1.0 ), uShadowC.rgb, ( 1.0 - s ) * uShadowC.a * sun );
-}`;
+  vec2 e = abs( vSh.xy * 2.0 - 1.0 ); return mix( s, 1.0, smoothstep( 0.9, 1.0, max( e.x, e.y ) ) );
+}
+// Soft darkness below the bike and a small crisp line where the tyre presses on the ground
+float contact() {
+  highp vec3 a = vP - uFeet[ 0 ].xyz, b = vP - uFeet[ 1 ].xyz; if( min( dot( a, a ), dot( b, b ) ) > 4.0 ) return 1.0; a *= a; b *= b; vec3 k = vec3( uFeetK.x, 14.0, uFeetK.y );
+  float w = uFeet[ 0 ].w * exp( - dot( a, k ) ) + uFeet[ 1 ].w * exp( - dot( b, k ) ), t = uFeetK.z * exp( - dot( a, vec3( 130.0, 160.0, 760.0 ) ) ) + uFeetK.w * exp( - dot( b, vec3( 130.0, 160.0, 760.0 ) ) );
+  return ( 1.0 - min( w, 0.8 ) ) * ( 1.0 - min( t, 0.8 ) );
+}
+vec3 heroShadow( float sun ) { return mix( vec3( 1.0 ), uHeroC.rgb, ( 1.0 - heroLit() ) * uHeroC.a * sun ) * contact(); }`;
 
 const C = THREE.ShaderChunk;
 C.colorspace_pars_fragment += TONE;

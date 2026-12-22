@@ -43,18 +43,21 @@ class Shoe:
         """Outside of the upper with collar padding, toe cap, heel counter, eyestays and side support."""
         x, y, z = P.T; d = self.last(P); top = self.topline(x) - z; ay = np.abs(y)
         col = bump(top, .009, .0075) * step(.108, .092, x) * .0032; h = col                                                          # padded collar
-        toe = x - (.232 + 5.5 * y * y); h = h + .0014 * step(-.0009, .0009, toe) * step(.085, .070, z)                                 # toe cap
+        toe = x - (.232 + 5.5 * y * y); h = h + .0010 * step(-.0009, .0009, toe) * step(.085, .070, z)                                 # toe cap
+        bp = self.bumper(P); h = h + .0016 * step(.0007, -.0007, bp) + .0011 * step(-.0016, -.0026, bp) * step(-.35, .35, np.sin(np.arctan2(y, x - .205) * 2 * math.pi / .105))   # rubber bumper with ribs
+        an = self.ankle(x, z); h = h + step(.008, .014, ay) * (.0015 * step(.0008, -.0008, an) - .0010 * step(-.0032, -.0040, an) * step(-.0062, -.0054, an))                                 # moulded ankle guard
         heel = (.050 - x) + .35 * (z - .05); h = h + .0013 * step(-.0009, .0009, heel) * step(.092, .086, z)                             # heel counter
         lace = self.lace_zone(P); h = h + .0016 * step(-.0009, .0009, lace - .0165) * step(.0290, .0272, lace) * step(.222, .214, x) * step(.060, .066, z)   # eyestay
         tong = np.minimum(.0165 - lace, .5); h = h - .0016 * step(-.001, .002, tong) * step(.222, .212, x) * step(.055, .062, z)
-        for k in range(self.BARS): c = self.row(5 * k / (self.BARS - 1)); r = np.sqrt((x - c[0]) ** 2 + (z - c[1]) ** 2 * .3); h = h - .0016 * step(.0030, .0016, np.sqrt(r ** 2 + (np.abs(lace) - .0225) ** 2))   # eyelets
+        r = self.eyelets(P); h = h + .0011 * step(.0044, .0034, r) - .0034 * step(.0024, .0014, r)                                      # metal rings and their holes
         pan = poly2(x, z, chaikin(np.array([(.090, .034), (.128, .062), (.160, .078), (.176, .074), (.150, .056), (.140, .034)]), 2)); h = h + .0012 * step(.0008, -.0008, pan) * step(.012, .02, ay)      # side support
         return d - h
 
+    A, B, HL = V(.128, .002, .112), V(.101, .002, .146), .026                                                                     # tongue: its line on the instep and half its length; the cuff of the trousers covers the end
     def tongue(self, P):
         """Padded tongue standing up behind the laces."""
-        a, b = V(.128, .002, .112), V(.098, .002, .163); t = nrm(b - a); R = np.stack([t, V(0, 1, 0), np.cross(t, V(0, 1, 0))], 1); q = (P - ((a + b) / 2).astype(F32)) @ R.astype(F32); bend = 9.0 * q[:, 1] ** 2
-        return extrude(box(np.stack([q[:, 0], q[:, 1], 0 * q[:, 0]], 1), (0, 0, 0), (.031, .0285, 1), .014), q[:, 2] - bend if R[0, 2] < 0 else q[:, 2] + bend, .0052, .0045)
+        a, b = self.A, self.B; t = nrm(b - a); R = np.stack([t, V(0, 1, 0), np.cross(t, V(0, 1, 0))], 1); q = (P - ((a + b) / 2).astype(F32)) @ R.astype(F32); bend = 9.0 * q[:, 1] ** 2
+        return extrude(box(np.stack([q[:, 0], q[:, 1], 0 * q[:, 0]], 1), (0, 0, 0), (self.HL, .0285, 1), .012), q[:, 2] - bend if R[0, 2] < 0 else q[:, 2] + bend, .0052, .0045)
 
     def lace_zone(self, P):
         """Distance across the instep from the centre line of the laces."""
@@ -63,13 +66,41 @@ class Shoe:
     def row(self, k):
         t = k / 5; return (.207 - .085 * t, .0755 + .046 * t ** 1.05)
 
-    BARS = 7
-    def laces(self, P):
-        """Straight-bar lacing: flat bars over the tongue, their ends diving into the eyestays."""
-        x, y, z = P.T; d = np.full(len(P), 1., F32); v = self.last(P); yy = y - .002; W = .0205; t = nrm(V(.0142, 0, -.0077))
-        for k in range(self.BARS):
-            c = self.row(5 * k / (self.BARS - 1)); q = (x - c[0]) * t[0] + (z - c[1]) * t[2] + .0012 * np.cos(yy / W * 1.5); d = np.minimum(d, box(np.stack([q, yy, v - .0026 + 1.5 * np.maximum(np.abs(yy) - .0160, 0)], 1), (0, 0, 0), (.0037, W, .0019), .0014))
-        c = self.row(5); return np.maximum(d, np.maximum(c[0] - .010 - x, z - c[1] - .012))
+    def bumper(self, P):
+        """Rubber round the toe: distance (negative inside)."""
+        x, y, z = P.T; return np.maximum(z - (.0585 - 5.0 * y * y), (.236 + 3.0 * y * y) - x) * .8
+
+    def ankle(self, x, z): return poly2(x, z, chaikin(np.array([(.034, .066), (.076, .060), (.094, .076), (.090, .094), (.062, .092), (.040, .096)]), 2))
+
+    ROWS = 6
+    def eyelets(self, P):
+        """Distance to the nearest eyelet, two columns of six."""
+        x, y, z = P.T; d = np.full(len(P), 1., F32); lace = self.lace_zone(P)
+        for k in range(self.ROWS): c = self.row(k); d = np.minimum(d, np.sqrt((x - c[0]) ** 2 + (z - c[1]) ** 2 + (lace - .0225) ** 2))
+        return d
+
+    def lacing(self):
+        """Laces as geometry: a bar at the toe, five crossings, a bow with two loops and two ends. Domed ribbons that hug the shoe, so they need no underside."""
+        from rider_a_shell import Parts, unit; from rider_a_garment import ray_hit
+        n = nrm(V(.046, 0, .085)); P = Parts(); f = lambda Q: np.minimum(self.skin(Q), self.tongue(Q))
+        def at(u, v):
+            """Point and normal on the shoe: u metres up the instep from the first row, v to the little toe."""
+            u, v = np.asarray(u, float), np.asarray(v, float); k = np.interp(u, self.U, np.arange(6.)); c = np.stack([np.interp(k, np.arange(6.), [self.row(i)[j] for i in range(6)]) for j in (0, 1)], 1); O = np.column_stack([c[:, 0], .002 + 0 * v, c[:, 1]]) - n * .030; T_ = np.column_stack([c[:, 0], .002 + v, c[:, 1]]); lean = np.clip(np.abs(v) - .012, 0, None)[:, None] * n * .55; D = unit(T_ - lean - O)
+            X = ray_hit(f, O, D, .10); g = grad(f, X.astype(F32), 8e-4); return X, unit(g)
+        def ribbon(u, v, w, lift, hgt=.0021):
+            X, N = at(u, v); X = X + N * np.asarray(lift, float)[:, None]; d = np.gradient(X, axis=0); S = unit(np.cross(N, d)); m = len(X); w = np.broadcast_to(w, m)[:, None]; h = np.broadcast_to(hgt, m)[:, None]; R = np.stack([X - S * w / 2 - N * .0006, X + N * h, X + S * w / 2 - N * .0006], 1); I = np.arange(m * 3).reshape(m, 3); q = lambda a, b, c, e: np.concatenate([np.stack([a, b, c], -1), np.stack([a, c, e], -1)]); T_ = np.concatenate([q(I[:-1, j], I[1:, j], I[1:, j + 1], I[:-1, j + 1]) for j in (0, 1)])
+            V_ = R.reshape(-1, 3); a = V_[T_]; T_ = T_ if np.sum(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * N[T_[:, 0] // 3]) > 0 else T_[:, ::-1]; Nn = np.stack([unit(N * .55 - S * .85), N, unit(N * .55 + S * .85)], 1).reshape(-1, 3)
+            L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]); P.add(V_, T_, Nn, np.stack([np.repeat(L, 3), np.tile([-1.15, 0, 1.15], m) * np.repeat(w[:, 0], 3) / 2], 1))
+        self.U = np.concatenate([[0], np.cumsum([np.hypot(self.row(i + 1)[0] - self.row(i)[0], self.row(i + 1)[1] - self.row(i)[1]) for i in range(5)])]); s = np.linspace(-1, 1, 6); e = .0222; dive = lambda s_, top: top - .0016 * step(.80, 1.0, np.abs(s_))
+        ribbon(self.U[0] + 0 * s, s * e, .0066, dive(s, 0 * s))
+        for k in range(5):
+            for g in (1, -1): over = .0017 * step(.62, .10, np.abs(s)) * (g == (1 if k % 2 else -1)); ribbon(self.U[k] + (self.U[k + 1] - self.U[k]) * (s + 1) / 2, g * s * e, .0066, dive(s, over))
+        u5 = self.U[5]; a = np.linspace(0, 1, 11)
+        for g in (1, -1):
+            th = a * 2 * math.pi; r = .0325 * np.sin(th / 2); wd = np.sin(th) * .0088; ribbon(u5 - .0010 - r * .42 + wd * .9, g * (.0025 + r * .90 + wd * .38), .0050, .0022 + .0018 * np.sin(a * math.pi))                                  # loops lie to both sides
+            b_ = np.linspace(0, 1, 5); ribbon(u5 - .002 - .034 * b_, g * (.003 + .0135 * b_ ** .8), .0050, .0020 + .0012 * np.sin(b_ * math.pi))                                                                   # the two ends point to the toe
+        ribbon(u5 + np.linspace(.0062, -.0062, 4), np.zeros(4), .0098, [.0012, .0030, .0030, .0012], .0026)                                                                                              # knot
+        return P.out()
 
     def low(self, P):
         """The upper without its fine relief: what the game mesh is made from."""
@@ -78,6 +109,7 @@ class Shoe:
     def sole(self, P, detail=True):
         x, y, z = P.T; o = poly2(x, y, self.SOLE); b, t = self.bottom(x), self.foxing(x); m = (b + t) / 2; hh = (t - b) / 2; u = (z - m) / hh
         o = o - .0022 * (1 - np.clip(u, -1, 1) ** 2) + .0010 * step(-.25, -.45, u) * step(-.75, -.55, u)                                   # bulging side wall with a recessed line
+        o = o + .0009 * step(-.15, .15, np.sin((x + 1.15 * np.abs(y)) * 2 * math.pi / .0062)) * step(.05, .18, u) * step(.80, .66, u) if detail else o             # ribbed band above the line
         d = extrude(o, z - m, hh, .0028); lug = np.minimum(self.tread(x, y), -(poly2(x, y, self.SOLE) + .0075)); d = np.maximum(d, -np.maximum(z - (b + .0034), -lug)) if detail else d                       # tread
         return d
 
@@ -94,7 +126,7 @@ class Shoe:
         """Smooth outside of the upper, running on past the collar."""
         return self.last(P) - .0012 - bump(self.topline(P[:, 0]) - P[:, 2], .009, .0075) * step(.108, .092, P[:, 0]) * .0032
 
-    def meshes(self, n=38, rows=9):
+    def meshes(self, n=42, rows=10):
         """Upper (edge loops from the sole line up to the collar and over it), tongue, sole wall and tread, all sharing the same columns."""
         from rider_a_shell import Parts, unit; from rider_a_garment import ray_hit
         d = resample_c(self.SOLE, n); o = np.column_stack([d, np.zeros(len(d))]); i0 = int(np.argmin(np.hypot(o[:, 0], o[:, 1]))); o = np.roll(o, -i0, 0)              # columns: start at the heel, denser in the bends
@@ -112,7 +144,7 @@ class Shoe:
         co = np.array([.060, .001, 0]); inn = unit((co - E) * [1, 1, 0]); G = np.concatenate([lo[None], G, (E + inn * .0045 + [0, 0, .0004])[None], (E + inn * .0060 - [0, 0, .020])[None]]); k = len(G); V_ = G.reshape(-1, 3); I = np.arange(k * n).reshape(k, n); N_ = np.roll(I, -1, 1)
         quad = lambda A, B, C_, D: np.concatenate([np.stack([A, B, C_], -1).reshape(-1, 3), np.stack([A, C_, D], -1).reshape(-1, 3)]); T = quad(I[:-1], N_[:-1], N_[1:], I[1:]); upper = dict(V=V_, T=T, N=vnormals(V_, T), seams=[(int(I[i, 0]), int(I[i + 1, 0])) for i in range(k - 1)])
         # tongue: a padded, slightly arched pad
-        a_, b_ = V(.128, .002, .112), V(.098, .002, .163); t_ = nrm(b_ - a_); y_ = V(0, 1, 0); n_ = np.cross(y_, t_); n_ = n_ if n_[0] > 0 else -n_; mid = (a_ + b_) / 2; q = resample_c(chaikin(np.array([(-.031, -.022), (-.031, .022), (.024, .0285), (.031, .018), (.031, -.018), (.024, -.0285)]), 2), 20)
+        a_, b_, hl = self.A, self.B, self.HL; t_ = nrm(b_ - a_); y_ = V(0, 1, 0); n_ = np.cross(y_, t_); n_ = n_ if n_[0] > 0 else -n_; mid = (a_ + b_) / 2; q = resample_c(chaikin(np.array([(-hl, -.022), (-hl, .022), (hl - .007, .0285), (hl, .018), (hl, -.018), (hl - .007, -.0285)]), 2), 20)
         ring = lambda k_, h: mid + np.outer(q[:, 0] * k_, t_) + np.outer(q[:, 1] * k_, y_) + np.outer(h - 9.0 * (q[:, 1] * k_) ** 2, n_); m = 20; P = Parts()
         for hh, s in ((((1, -.0004), (.99, .0034), (.80, .0052)), 1), (((1, -.0004), (.97, -.0040), (.80, -.0052)), -1)):
             X = np.concatenate([np.concatenate([ring(k_, h), ring(k_, h)[:1]]) for k_, h in hh] + [(mid + n_ * hh[-1][1])[None]]); I = np.arange(3 * (m + 1)).reshape(3, m + 1); T = np.concatenate([quad(I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]), np.stack([I[2, :-1], I[2, 1:], np.full(m, 3 * (m + 1))], 1)]); f = X[T]; T = T if np.sum(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]) @ n_) * s > 0 else T[:, ::-1]

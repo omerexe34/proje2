@@ -2,12 +2,14 @@
 // machines add glow, sun shafts and speed blur. All colours are finished display colours (see globals.js).
 import * as THREE from 'three';
 import { U } from './globals.js';
+import { Pictures } from './pictures.js';
 import { clamp } from '../core/math.js';
 
-// px: most pixels of a picture · dpr: most device pixels per CSS pixel · post: glow and blur · lod: how much decoration
+// px: most pixels of a picture · dpr: most device pixels per CSS pixel · post: glow and blur · lod: how much decoration · grass, trees: share of the small plants and of
+// the trees away from the trail · pics: longest side of the pictures [packed (render/pictures.js), where the device cannot pack]
 export const QUALITY = {
-  low:    { px: 0.62e6, dpr: 1.5, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2, lod: 0.5, tex: 512,  grass: 0.35, trees: 0.6, samples: 4 },
-  medium: { px: 1.30e6, dpr: 2,   shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4, lod: 0.8, tex: 1024, grass: 0.7, trees: 0.85, samples: 4 },
+  low:    { px: 0.62e6, dpr: 1.5, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2, lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
+  medium: { px: 1.30e6, dpr: 2,   shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4, lod: 0.8, tex: 1024, grass: 0.8, trees: 1, samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], strip: [4096, 2048] } },
   high:   { px: 4.20e6, dpr: 2,   shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 5, aniso: 8, lod: 1,   tex: 1024, grass: 1, trees: 1, samples: 4 },
 };
 
@@ -19,7 +21,7 @@ export class Stage {
   constructor(canvas, quality = 'high') {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.setClearColor(0x000000, 1); r.setPixelRatio(1);
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000);
+    this.pics = new Pictures(r); this.camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); this.stale = true; addEventListener('resize', () => { this.stale = true; }); if (globalThis.ResizeObserver) new ResizeObserver(() => { this.stale = true; }).observe(canvas);
     this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2)));
     this.quad.frustumCulled = false; this.fs = new THREE.Scene(); this.fs.add(this.quad); this.fc = new THREE.OrthographicCamera();
     this.scale = 1; this.auto = true;
@@ -55,7 +57,7 @@ export class Stage {
   setQuality(q) { this.quality = QUALITY[q] ? q : 'high'; this.q = QUALITY[this.quality]; this.scale = 1; this.resize(true); }
 
   resize(force) {
-    const c = this.renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, q = this.q, dpr = Math.min(devicePixelRatio || 1, q.dpr, Math.sqrt(q.px / Math.max(1, w * h))) * this.scale;
+    this.stale = false; this.was = this.scale; const c = this.renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, q = this.q, dpr = Math.min(devicePixelRatio || 1, q.dpr, Math.sqrt(q.px / Math.max(1, w * h))) * this.scale;
     const W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); if (!force && W === this.W && H === this.H) return;
     this.W = W; this.H = H; this.cssW = w; this.cssH = h; this.renderer.setSize(W, H, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     for (const t of [this.rt, ...(this.mips || []), this.rtS]) t?.dispose(); this.rt = this.rtS = null; this.mips = []; if (!q.post) return;
@@ -68,7 +70,7 @@ export class Stage {
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
-    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); this.resize(); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
+    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale || this.scale !== this.was) this.resize(); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (!this.rt) {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004 || (F.vignette > 0 && this.quality !== 'low')) { const u = this.mVeil.uniforms; u.vig.value = this.quality === 'low' ? 0 : F.vignette; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); u.asp.value = asp; r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
       this._adapt(dt); return;
@@ -81,10 +83,19 @@ export class Stage {
     const u = this.mOut.uniforms; u.t.value = this.rt.texture; u.b.value = M[0].texture; u.sh.value = this.rtS.texture; u.bloom.value = F.bloom * 0.5; u.shafts.value = sh; u.speed.value = F.speed; u.sat.value = F.sat; u.contrast.value = F.contrast; u.vig.value = F.vignette; u.slowmo.value = F.slowmo; u.flash.value = F.flash; u.fade.value = F.fade; u.dim.value = F.dim; u.time.value = U.uTime.value % 10; u.asp.value = asp; this._run(this.mOut, null);
     this._adapt(dt);
   }
-  // Uploads and compiles everything a scene needs, so that nothing has to be prepared while riding
-  warm(scene) {
-    const r = this.renderer, seen = new Set(), hidden = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) { for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']) if (m[k]?.isTexture) seen.add(m[k]); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture && !u.value.isDepthTexture && !u.value.isRenderTargetTexture) seen.add(u.value); } });
-    for (const t of seen) if (t.image && (t.image.width || t.image.data || t.isCompressedTexture)) r.initTexture(t); r.compile(scene, this.camera); for (const o of hidden) o.visible = false; return seen.size;
+  // Brings pictures of one kind (see QUALITY.pics) to the graphics chip, in the size and format that fits the quality level. near: rider and bike fill the screen (garage)
+  put(kind, what, opt) { const q = this.q, packs = this.pics.ready(), m = this.pics.soft ? null : q.pics?.[kind === 'hero' && this.near ? 'near' : kind]; return this.pics.put(what, { max: m?.[packs ? 0 : 1] ?? 4096, plain: !packs, ...opt }); }
+  // Shaders of everything below o, a few at a time so that the loading bar keeps moving; the driver may build them on other cores meanwhile. on(share), stop() → true: a newer map is loading
+  async compile(o, scene, { on, stop = () => false } = {}) {
+    const r = this.renderer, seen = new Set(), L = [], wait = async () => { r.setRenderTarget(null); await new Promise((ok) => (document.hidden ? setTimeout(ok, 0) : requestAnimationFrame(() => ok()))); return stop(); }; let t = performance.now();
+    o.traverse((q) => { if (!q.isMesh && !q.isPoints) return; let n = false; for (const m of [].concat(q.material)) { const k = `${m.uuid}${q.isSkinnedMesh ? 's' : ''}${q.isInstancedMesh ? 'i' : ''}`; if (!seen.has(k)) { seen.add(k); n = true; } } if (n) L.push(q); });
+    for (const [i, q] of L.entries()) { r.setRenderTarget(this.rt); r.compile(q, this.camera, scene); if (performance.now() - t > 8) { on?.((i + 1) / L.length * 0.6); if (await wait()) return false; t = performance.now(); } }
+    const P = new Set(L.flatMap((q) => [].concat(q.material).map((m) => r.properties.get(m).currentProgram)).filter(Boolean)), n = P.size; for (const t0 = performance.now(); performance.now() - t0 < 8000;) { for (const p of P) if (p.isReady()) P.delete(p); if (!P.size) break; on?.(1 - 0.4 * P.size / n); if (await wait()) return false; } r.setRenderTarget(null); return true;
+  }
+  // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
+  prime(scene, sun = null) {
+    const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash; scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
+    F.flash = Math.max(flash, 0.01); this.render(scene, 0, sun); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
   }
 
   // Dynamic resolution: lowers the picture size when frames take too long, raises it again carefully. When even the smallest

@@ -129,6 +129,16 @@ SETS = {
 }
 
 
+def rain(t, look, wet, wall, bump=2.4):
+    """Rain on stone at night: dark cool granite with a film of water. The picture is neutral and bright (the strip of the map brings colour and
+    darkness), and it glitters where the bumps of the stones face the lamps further down the street."""
+    from scipy.ndimage import gaussian_filter as blur
+    c = t.c; g = c @ np.array([.3, .59, .11], F); c = mix(np.repeat(g[..., None], 3, 2), c, .55); m = float(g.mean()); c = c * np.array([.95, 1.0, 1.07], F); c = c * ((g / m) ** .3)[..., None]; up = t.n[..., 1] if wall else t.n[..., 2]; film = np.stack([blur(t.n[..., i], 5, mode='wrap') * .75 + blur(t.n[..., i], 1.5, mode='wrap') * .25 for i in range(3)], -1)
+    n = film * np.array([bump, bump, 1.0], F); n = n / np.linalg.norm(n, axis=-1, keepdims=True); s = np.zeros(c.shape[:2], F); hollow = np.clip((blur(t.ao, 2, mode='wrap') - .35) / .45, 0, 1)
+    for x, y, k, w in ((-.16, .04, 30, .60), (-.34, .12, 22, .50), (-.48, -.08, 70, 1.1), (.10, .16, 60, .30)): h = np.array([x, y, 1.0], F); h /= np.linalg.norm(h); s += w * np.clip(n @ h, 0, 1) ** k
+    a = c / m * .060 * ((t.ao * (.45 + .55 * up)) * (.5 + .5 * hollow))[..., None]; sun = a + (s * (.03 + .97 * hollow) * (g / m) ** .5 * .105)[..., None] * np.array([.97, 1.0, 1.04], F); return tone(sun * wet.get('bright', 1.0), 1.0), tone(a, 1.0)
+
+
 def light(t, look, wall):
     """→ (display colour in the sun, display colour in the shade)"""
     d = np.array([look.dir[0], look.dir[2], -look.dir[1]] if wall else look.dir, np.float32); n = t.n; amb0 = look.zen * .30 + look.mid * .45 + look.hor * .25; amb0 = amb0 * look.power * (0.62 if wall else 0.86); up = n[..., 1] if wall else n[..., 2]
@@ -143,10 +153,11 @@ def light(t, look, wall):
 def main():
     a = sys.argv[1:]
     if a[0] == 'uludag': import kit_uludag_tiles; MAKE.update(kit_uludag_tiles.MAKE); WALLS.update(('rockface', 'earthwall')); SETS['uludag'] = list(kit_uludag_tiles.MAKE)
-    look = Look(a[0]); names = a[1:] or SETS[a[0]]; out = os.path.join(ROOT, 'assets', 'tiles', a[0]); os.makedirs(out, exist_ok=True); info = {}
+    out = a.pop(a.index('--out') + 1) if '--out' in a else None; a = [v for v in a if v != '--out']; look = Look(a[0]); names = a[1:] or SETS[a[0]]; out = out or os.path.join(ROOT, 'assets', 'tiles', a[0]); os.makedirs(out, exist_ok=True); info = {}
     for n in names:
-        t = MAKE[n](); wall = n in WALLS; sun, shade = light(t, look, wall); ls, lh = sun.mean(-1), shade.mean(-1); r = lh / np.maximum(ls, .02); k = r.mean(); al = np.clip(.5 * r / k, .12, 1); im = np.dstack([sun, al]); im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(out, n + '.webp'); im.save(p, 'WEBP', quality=76, method=5, alpha_quality=50)
+        t = MAKE[n](); wall = n in WALLS; wet = look.d.get('wet', {}); sun, shade = rain(t, look, wet, wall, 2.4 if n == 'cobble' else 1.1) if n in wet.get('tiles', ()) else light(t, look, wall); ls, lh = sun.mean(-1), shade.mean(-1); r = lh / np.maximum(ls, .02); k = r.mean(); al = np.clip(.5 * r / k, .12, 1); im = np.dstack([sun, al]); im = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(out, n + '.webp'); im.save(p, 'WEBP', quality=76, method=5, alpha_quality=50)
         print(f'{a[0]}/{n}: {t.size} m, sun {np.round(sun.reshape(-1, 3).mean(0), 2)}, shade ratio {k:.2f} {np.round(shade.reshape(-1, 3).mean(0) / sun.reshape(-1, 3).mean(0), 2)}, {os.path.getsize(p) // 1024} KB', flush=True)
+    if a[0] == 'uludag' and 'trailedge' in names: kit_uludag_tiles.seam(out)
 
 
 if __name__ == '__main__': main()

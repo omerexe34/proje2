@@ -1,7 +1,7 @@
 """Ground and rock surfaces of the mountain look (uludag) for tiles.py: trail, forestfloor, meadow, rockface, earthwall, planks, trailedge.
 The basic structure comes from our own textures in assets/textures, laid twice (one copy turned by 90 degrees) and mixed along a noise so that
 no repeat shows; on top stones, needles, leaves, flowers, tyre tracks and roots are drawn one by one."""
-import math
+import math, os
 import numpy as np
 from PIL import Image, ImageDraw
 import texkit as tk
@@ -151,6 +151,13 @@ def trailedge(seed=961):
     right one (z 1.2 … 2.12) v 0.70 … 0.47. So: trail for v 0.66 … 0.92, ragged borders at 0.60 and 0.98, short grass for the rest."""
     from tiles import done
     cv = Canvas(N, 4.0, seed); c, h = src(cv, 'soil', 11); c = tint(c, '#8c6a4a', .5); mid = cv.band(22, .35); w = cv.band(23, .7) * .012 + cv.band(24, .16) * .014 + cv.band(25, .05) * .007; vv = (cv.v - .3) % 1 + .3; t = .5 + 2.4 * (np.maximum(.605 - vv, vv - .975) + w); g = smooth(.38, .60, t); c = c * (1 + .08 * mid)[..., None]; c = mix(c, tint(c, '#6a5236', .4), (smooth(.15, .45, t) * .6)[..., None]); H = h * .004 + mid * .004 + smooth(.25, .6, t) * .05; H, c = stones(cv, H, c, 520, .010, .040, GREY, 41, .5, 1 - smooth(.45, .6, t)); H, c = stones(cv, H, c, 110, .035, .085, GREY, 42, .5, np.exp(-((t - .42) / .10) ** 2), .35); dr = Draw(cv); needles(cv, dr, 3600, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), where=(1 - g) * (.3 + .7 * smooth(.05, .35, t))); H, c = dr.put(H, c, .003); un = lin('#74883f') * (1 + .15 * cv.band(26, .03))[..., None]; c = mix(c, un, (smooth(.50, .64, t) * .9)[..., None]); dr = turf(cv, 52, 1.0, g); flowers_on(cv, dr, 260, 54, smooth(.6, .8, t)); H, c = dr.put(H, c, .012); return done(cv, H, c, even=(.16, .2))
+
+
+def seam(folder):
+    """The two pictures meet at v 0.70 and 0.90 (z 1.2 and -3.6): between these lines the border picture becomes the trail itself, and within
+    0.25 m outside of them it changes over along a ragged line. Works on the finished files, so colour and shade agree to the last digit."""
+    a, b = [np.asarray(Image.open(os.path.join(folder, n + '.webp')).convert('RGBA'), F) for n in ('trail', 'trailedge')]; n = a.shape[0]; cv = Canvas(n, 4.0, 977); v = (1 - (np.arange(n, dtype=F) + .5) / n)[:, None]; d = np.maximum(.70 - v, v - .90) * 4
+    k = 1 - smooth(.0, .24, d + smooth(0, .05, d) * (cv.band(1, .12) * .05 + cv.band(2, .035) * .035)); k = np.where(d <= 0, 1, k)[..., None]; im = Image.fromarray(np.clip(a * k + b * (1 - k) + .5, 0, 255).astype(np.uint8), 'RGBA'); p = os.path.join(folder, 'trailedge.webp'); im.save(p, 'WEBP', quality=80, method=5, alpha_quality=60); print(f'uludag/trailedge: joined to trail, {os.path.getsize(p) // 1024} KB', flush=True)
 
 
 MAKE = {f.__name__: f for f in (trail, forestfloor, meadow, rockface, earthwall, planks, trailedge)}

@@ -933,7 +933,7 @@ def g_frame_black():
 # The other patches carry graphics and relief; art() further down draws them.
 # ======================================================================================================================
 FIN = {  # finish: (roughness, metalness)
-    'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1), 'Gold': (.24, .72)}
+    'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1)}
 
 
 ATLAS_N = 1024
@@ -1690,6 +1690,11 @@ def g_saddle():
     UV = np.concatenate([g.UV, np.full((k, 3, 2), np.nan)]); C = np.where(np.isnan(UV[:, :1, 0]), np.array(bkit.lin('#1b1c1e'))[None], 1.0); X = g2.V[g2.F]; return Geo(X.reshape(-1, 3), np.arange(len(X) * 3).reshape(-1, 3), g2.N, UV, np.repeat(C, 3, 0))
 
 
+def g_saddle_trim():
+    """Coloured edge round the tail of the saddle, where the camera behind the rider looks."""
+    r = [(x_, y_ - .0225 * k_, w_ + .0006) for x_, y_, w_, k_ in SAD[:7]]; c = [(x_, y_, -z) for x_, y_, z in r[::-1]] + [(r[0][0] - .0012, r[0][1], 0)] + [(x_, y_, z) for x_, y_, z in r]; return sweep(catm(c, 1), .0036, 6, caps=True)
+
+
 def g_saddle_rails():
     out = []
     for sg in (-1, 1):
@@ -1945,6 +1950,7 @@ def livery_swing(st, S, h, px, x, y):
     if st.name.startswith('ss'):
         d = -below(S, h, [(.075, -.060), (.120, -.0065), (.108, -.0010), (.330, .0195), (.420, .060)]); over(M, 2, cover(d - .0045, px)); over(M, 1, cover(d, px))
         put(3, [(.100, .0050), (.235, .0120), (.122, .0005)])
+        H = np.interp(S, st.L, st.H); e = np.maximum(H * .72 - h, np.maximum(.050 - S, S - st.L[-1] + .030)); over(M, 2, cover(e, px)); over(M, 1, cover(np.maximum(e, np.minimum(np.abs(S - .086), np.abs(S - .098)) - .0032), px))      # back of the stay in the accent colour: it faces the camera
     else:
         d = below(S, h, [(.085, .060), (.140, .0070), (.128, .0010), (.400, -.0290), (.470, -.060)]); over(M, 2, cover(d - .0048, px)); over(M, 1, cover(d, px))
         put(3, [(.098, -.0060), (.235, -.0105), (.126, .0008)])
@@ -2295,6 +2301,7 @@ MATS = {                                              # name: (base colour, roug
     'PAINT_Rim': ('#ffffff', .42, 0.0),
     'PAINT_Accent': ('#ffffff', .30, 0.85),
     'PAINT_Spring': ('#ffffff', .34, 0.0),
+    'PAINT_Stanchion': ('#ffffff', .16, 1.0),         # polished fork tubes, coloured by the paint of the bike
     'Parts': ('#ffffff', 1.0, 1.0),                   # hardware, everything named in FIN: roughness and metalness come from the atlas
     'Rotor': ('#ffffff', 1.0, 1.0),                   # brake tracks: the same atlas, its alpha cuts the holes
     'Plate': ('#f2f2ee', .45, 0.0),
@@ -2380,6 +2387,7 @@ def p_drive():
 @part('saddle')
 def p_saddle():
     yield 'Frame', 'Black', cat([g_saddle(), g_saddle_clamp().tint(BLK)])
+    yield 'Frame', 'PAINT_Accent', g_saddle_trim()
     yield 'Frame', 'Metal', g_collar_bolt()
     yield 'Frame', 'Metal', g_saddle_rails().tint(TI)
 
@@ -2411,7 +2419,7 @@ def p_fork():
     yield 'ForkLower', 'Metal', g_lowers_metal().tint(DARK)
     yield 'ForkUpper', 'Satin', g_crowns().tint(BLK)
     yield 'ForkUpper', 'Rubber', g_bumpers().tint('#232426')
-    yield 'ForkUpper', 'Gold', g_stanchions().tint('#eeb14a')
+    yield 'ForkUpper', 'PAINT_Stanchion', g_stanchions()
     yield 'ForkUpper', 'Metal', g_crown_bolts()
     yield 'ForkUpper', 'PAINT_Accent', g_fork_accent()
 

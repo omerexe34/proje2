@@ -87,6 +87,7 @@ def speed(u, v, p, k, seed=3, cell=9.0):
     j = np.floor(v / p); r = np.sin(j * 12.9898 + seed * 78.233) * 43758.5453; r = r - np.floor(r); f = np.abs(v / p - j - .5); w = .5 * np.clip(k * 1.6 - .55 * r, 0, 1); return np.clip((w - f) / .10 + .5, 0, 1) * (w > .03)
 
 
+def noise2(u, v, p): a, b = 2 * math.pi * u / p, 2 * math.pi * v / p; return np.sin(a + 2.1 * np.sin(b * .37)) * np.sin(b * 1.13 + 1.7 * np.sin(a * .41))   # soft patches of size p, -1 … 1
 def cov(d, aa): return np.clip(.5 - d / aa, 0, 1)                 # signed distance (negative inside) → coverage, aa = width of the soft edge
 def band(x, a, b, aa): return np.clip((x - a) / aa + .5, 0, 1) * np.clip((b - x) / aa + .5, 0, 1)
 

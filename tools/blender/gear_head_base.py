@@ -199,8 +199,12 @@ class Helm:
             pad(self.mi, In, S.top(round_poly([(46, 0), (42, 13, 8), (-70, 13, 8), (-74, 0)], closed=False)), 5.5, 7, closed=False, into=S.top([(0, 4)])[0], **k)
         return In
 
-    def y_straps(self, front, rear, div, w=15.0, buckle=0.62, low=None):
-        """Chin straps of an open helmet: Y with divider below the ear, buckle under the jaw on the right side."""
+    def y_straps(self, front, rear, div, w=15.0, buckle=0.62, low=None, rim=None):
+        """Chin straps of an open helmet: Y with divider below the ear, buckle under the jaw on the right side. rim: outline of the shell's edge; both
+        legs must end at least 8 mm above it, inside the shell, or the cut end is seen on the skin."""
+        if rim is not None:
+            X = rim.X[np.argsort(rim.X[:, 0])]
+            for a in (front, rear): up = a[1] - np.interp(a[0], X[:, 0], X[:, 1]); print(f'  strap end {a}: {up:.0f} mm above the rim'); assert up > 8, 'the strap ends in the open'
         z = lambda x, y: math.sqrt(max(0.0, 1 - ((x + 10) / 100) ** 2 - ((y + 10) / 117.5) ** 2)) * 77.5 + 5; M = self.mi; g = lambda *pts: [(x, y, z(x, y)) for x, y in pts]
         lerp = lambda a, b, t, bow=0: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + bow)
         for a, o in ((front, 1.2), (rear, 13.0)): hug_strap(M, F_strap, g(a, lerp(a, div, .35), lerp(a, div, .7), div), (o, 1.2), w, 1.4, 6)          # the rear leg passes over the temple tip of glasses

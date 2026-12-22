@@ -12,7 +12,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
-    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err }); this.placer = new Placer(this.scene); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
+    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err }); this.placer = new Placer(this.scene, stage.q); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
   }
   // Height of the street at x; in front of it everything drops away
   H(x, z = 0) { const h = this.track.street(x); return z > 2.1 ? h - 9 : h; }
@@ -21,11 +21,17 @@ export class CityWorld {
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
     const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.id}/`;
-    for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
-    this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
+    this.tiles = new Tiles(this.stage, B.look, this.base + 'tiles/'); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
+    for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
     this.sky = new SkyDome(L, sky, B.skyArea); this.street = new Street(this, B.street); this.scene.add(this.street.group, this.sky.mesh, this.far.group); if (strip) this.tiles.setStrip(strip); this._light();
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
-    B.build?.(this); this._park(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); onProgress(1);
+    B.build?.(this); if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
+    this._park(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
+  }
+  // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
+  async pictures(on) {
+    const { stage: S, tiles: T, far, sky } = this, set = { strip: [T.strip.value], sky: [sky.picture], tile: [...T.tex?.values() || []], far: far.items.map((i) => i.o.material.uniforms.map.value) }, own = new Set(Object.values(set).flat()); set.kit = [...S.pics.find([...this.scene.children.filter((o) => o.name !== 'Hero'), ...this.kits.sources || []], true).keys()].filter((t) => !own.has(t));
+    const n = Object.values(set).reduce((a, L) => a + L.length, 0); let k = 0; for (const kind in set) { const m = set[kind].length; await S.put(kind, set[kind], { stop: () => this.disposed, on: (p) => on?.((k + p * m) / n) }); k += m; }
   }
   on(type, fn) { const h = this.handlers || (this.handlers = {}); (h[type] || (h[type] = [])).push(fn); return this; }
   emit(type, data = {}) { for (const f of this.handlers?.[type] || []) f(data, this); }
@@ -77,9 +83,14 @@ export class CityWorld {
     } this.rowEnd = x; return out;
   }
   // Rows of houses below the street on the camera's side, facing the valley: roofs and backs. Hidden in the side view, where they would stand in front.
-  lower(rows, { list, tints = [] } = {}) {
+  lower(rows, { list, tints = [], ground = [], green = [], yard = [] } = {}) {
     const T = this.track, names = list.filter((n) => this.kits.has(n)); if (!names.length) return;
-    rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5; while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const e = this.put(n, { x: x + wide, y: base + down - m.h + 1.5 + this.r() * 1.6, z: z - (m.d || 9), rot: Math.PI, tint: tints.length ? tints[Math.floor(this.r() * tints.length)] : null, order: 7 }); if (e) { e.low = true; e.noshade = true; } x += wide + (this.r() < 0.3 ? 3 + this.r() * 5 : 0.1); } });
+    rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5, i = 0; const trees = green.filter((n) => this.kits.has(n)); while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const e = this.put(n, { x: x + wide, y: base + down - m.h + 1.5 + this.r() * 1.6, z: z - (m.d || 9), rot: Math.PI, tint: tints.length ? tints[Math.floor(this.r() * tints.length)] : null, order: 7 }); if (e) { e.low = true; e.noshade = true; } const gap = this.r() < 0.3 ? 3 + this.r() * 5 : 0.1;
+      // a tree in each gap: no view through to the end of the ground
+      for (let q = 1, m = trees.length && gap > 1 ? Math.round(gap / 3.4) : 0; q <= m; q++) { const u = x + wide + gap * (q - 0.5) / m, t = this.put(trees[i++ % trees.length], { x: u, y: T.street(u) + ground[k], z: z - 4.5 - (i % 3) * 1.3, scale: 0.8 + (i * 7 % 5) * 0.08, rot: i * 2.4, order: 7 }); if (t) t.low = t.noshade = true; }
+      x += wide + gap; } });
+    // the strip of ground at the foot of the wall: trees and things of the people who live there. Own numbers: the light bake counts on the order of r()
+    const r = rng(T.seed * 17 + 3), L = [green, yard].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && L[1].length) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0, l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); if (e) e.low = e.noshade = true; }
   }
   // The same small thing every `step` metres. f(x, i) → options or null
   every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
@@ -90,22 +101,42 @@ export class CityWorld {
     this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; U.uShadowT.value = null;
   }
   atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
+  // Open ground beside the street ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
+  _yards() { const end = this.cam.position.x + (this.biome.yards || 1e6); for (const p of this._open || (this._open = [...this.street.parts.values()].filter((q) => q.open && q.mesh))) { const n = p.P.length / 12; let i = Math.min(p.end ?? n, n); while (i > 0 && p.P[i * 12 - 12] > end) i--; while (i < n && p.P[i * 12] <= end) i++; p.end = i; p.mesh.geometry.setDrawRange(0, i * 6); } }
   // How far the full models reach: less on weak phones
   _near() { this.placer.near = (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[this.stage.q.lod] || this.biome.near || 26; }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
-  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
-  xr = (z) => { const c = this.cam; if (this._back) return [c.position.x - 60, c.position.x + 60]; const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); return [c.position.x + d * this._ta, this._tb === null ? far : Math.min(far, c.position.x + d * this._tb)]; };
+  xr = (z, o) => { const c = this.cam; if (this._back) { o[0] = c.position.x - 60; o[1] = c.position.x + 60; return o; } const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); o[0] = c.position.x + d * this._ta; o[1] = this._tb === null ? far : Math.min(far, c.position.x + d * this._tb); return o; };
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
-    this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; for (const e of this._arch || (this._arch = this.placer.all('finish_arch'))) { const d = e.x - cam.position.x; e.on = !(this.placer.low && d < 5 && d > -3); }     // the leg of the arch would fill the picture when the camera follows through it
-    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr);
+    this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; const low = this.placer.low, cx = cam.position.x;
+    for (const e of this._arch || (this._arch = this.placer.all('finish_arch'))) { const d = e.x - cx; e.on = !(low && d < 5 && d > -3); }     // the leg of the arch would fill the picture when the camera follows through it
+    // posts on the right edge of the road (lamps, poles of the cables): gone for the moment in which the camera behind the rider passes them
+    for (const e of this._posts || (this._posts = [...this.placer.lists].flatMap(([m, L]) => (m.name === 'lamp_double' ? L.filter((q) => q.z > 1) : m.name.endsWith('_cross') ? L : [])))) { const d = e.x - cx; e.on = !(low && d < 3 && d > -1); }
+    // the right leg of a gate covers the whole rider, but only while he rides on the right edge
+    for (const e of this._gates || (this._gates = ['checkpoint_gate', 'start_gate'].flatMap((n) => this.placer.all(n)))) { const d = e.x - cx; e.on = !(low && d < 3.7 && d > -1 && cam.position.z > 1.75); }
+    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr); this._yards();
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.x; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); U.uShadowM.value.copy(l.shadow.matrix); if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
-    const s = hero.run?.sim; if (s) { const f = U.uFeet.value; f.set(s.rw.x, s.rw.y - 0.35, s.fw.x, s.fw.y - 0.35); }
+    U.uHeroC.value.w = this.look.night ? 1 : sun; this._feet(hero);
     const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy);
     if (this.crowdAt(hero.x)) this.excite = Math.max(this.excite || 0, 0.9); cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
+  }
+  // Lowest point of a tyre (0 rear, 1 front) as it is drawn: in the plane of the wheel, towards the ground → v; returns the height of the ground there
+  foot(bike, i, v) {
+    const T = this.track, o = i ? bike.anchors.frontAxle : bike.anchors.rearAxle, m = o.matrixWorld.elements, l = Math.hypot(m[8], m[9], m[10]) || 1, ax = m[8] / l, ay = m[9] / l, az = m[10] / l; v.setFromMatrixPosition(o.matrixWorld);
+    let s = (T.topBelow(v.x + 0.15, v.y) - T.topBelow(v.x - 0.15, v.y)) / 0.3; if (Math.abs(s) > 1.5) s = 0; const n = 1 / Math.hypot(1, s), d = (ay - s * ax) * n, x = -s * n - d * ax, y = n - d * ay, z = -d * az, k = 0.36 / Math.max(0.2, Math.hypot(x, y, z)); v.x -= x * k; v.y -= y * k; v.z -= z * k; return T.topBelow(v.x, v.y + 0.3);
+  }
+  // Contact shadows: on the ground below both wheels, wider and fainter the higher the bike flies, crisp only while a tyre presses down. In a crash
+  // rider and bike lie apart: then one large soft spot below each of them
+  _feet(hero) {
+    const run = hero.run, A = hero.bike?.anchors, F = U.uFeet.value, K = U.uFeetK.value, T = this.track, v = this._fv || (this._fv = V()); if (!run || !A) return; const L = run.loose;
+    if (run.state === 'crash' && L.active) { F[0].set(hero.x, 0, hero.z, 0.62); F[1].set(L.x, 0, L.z, 0.5); for (const [i, y] of [[0, hero.y], [1, L.y]]) { const f = F[i], h = Math.max(0, y - (f.y = T.topBelow(f.x, y + 0.5)) - 0.25); f.w /= 1 + 2.5 * h * h; } K.set(5, 9, 0, 0); return; }
+    let up = 0; for (let i = 0; i < 2; i++) { const g = this.foot(hero.bike, i, v), h = Math.max(0, v.y - g); up = Math.max(up, h); F[i].set(v.x, g, v.z, (this.look.night ? 0.8 / (1 + 0.35 * h) : 0.55 / (1 + 0.5 * h)) * clamp((7 - h) * 0.5, 0, 1)); K.setComponent(2 + i, 0.62 * clamp(1 - h / 0.05, 0, 1)); }
+    const w = 1 / (1 + 0.7 * up) ** 2; K.x = 9 * w; K.y = 34 * w;
   }
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
   sunAt(x) { const S = this.shine; if (!S) return 1; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return lerp(S.sun[i], S.sun[i + 1], f - i); }

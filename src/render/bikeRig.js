@@ -4,6 +4,7 @@
 // set() allocates nothing and skips every part whose inputs did not change.
 import * as THREE from 'three';
 import { applyPaint } from './paint.js';
+import { patch } from './globals.js';
 
 const PI = Math.PI, TAU = PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), mod = (a, m) => ((a % m) + m) % m;
 const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _v = new THREE.Vector3();
@@ -19,8 +20,35 @@ export const LIVERIES = {
 };
 const slots = (s) => {                                                    // completes a scheme
   const F = s.Frame || s['*']; if (!F) return s; const [a, b, c, d] = F, A = s.Accent || [c];
-  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#17191c', a, c, d], Accent: A, Spring: s.Spring || A, Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
+  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#17191c', a, c, d], Accent: A, Spring: s.Spring || A, Stanchion: s.Stanchion || ['#dca044'], Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
 };
+
+// The given triangles of a geometry with only the corners they need
+function part(g, I) {
+  const map = new Map(), J = I.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, k = map.size); return k; }), r = new THREE.BufferGeometry(); for (const k in g.attributes) { const a = g.attributes[k], n = a.itemSize, A = new (a.array.constructor)(map.size * n), b = new THREE.BufferAttribute(A, n, a.normalized); for (const [i, j] of map) for (let c = 0; c < n; c++) b.setComponent(j, c, a.getComponent(i, c)); r.setAttribute(k, b); } r.setIndex(J); return r;
+}
+// Two shallow cones from the hub flanges (z = hi, lo) to the rim, and a skin right over the knobs of the tyre; about 700 triangles
+const SKIN = [[0.3425, -0.0330], [0.3528, -0.0292], [0.3582, -0.0200], [0.3606, -0.0085], [0.3606, 0.0085], [0.3582, 0.0200], [0.3528, 0.0292], [0.3425, 0.0330]];
+function wheelDisc(hi, lo) {
+  const P = [], N = [], T = [], I = [], add = (prof, seg, v0, v1) => {
+    const b = P.length / 3, m = prof.length; for (let i = 0; i <= seg; i++) for (let j = 0; j < m; j++) { const a = -i / seg * TAU, [r0, z] = prof[j], r = r0 / Math.cos(Math.PI / seg), p = prof[Math.max(0, j - 1)], q = prof[Math.min(m - 1, j + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), nr = (q[1] - p[1]) / l, nz = -(q[0] - p[0]) / l; P.push(r * Math.cos(a), r * Math.sin(a), z); N.push(nr * Math.cos(a), nr * Math.sin(a), nz); T.push(i / seg, v0 + (v1 - v0) * j / (m - 1)); }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < m - 1; j++) { const q = b + i * m + j; I.push(q, q + 1, q + m, q + 1, q + m + 1, q + m); }
+  };
+  add([[0.284, 0.003], [0.15, hi * 0.52], [0.034, hi]], 32, 0.49, 0.01); add([[0.034, lo], [0.15, lo * 0.52], [0.284, -0.003]], 32, 0.01, 0.49); add(SKIN, 48, 0.51, 0.99);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); return g;
+}
+// Its picture, u around the wheel. Lower half: spokes, dense at the hub (v 0), thin at the rim (0.5); upper half: tread from side to side
+let smearT = null;
+function smear() {
+  if (smearT) return smearT; const W = 512, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), h = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }, wave = (x, n, k) => { let s = 0; for (let j = 1; j <= n; j++) s += Math.sin(x * TAU * Math.round(3 + 40 * h(j + k)) + 9 * h(j + k + 50)); return s / Math.sqrt(n); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4, u = x / W, low = y < H / 2, v = low ? (y + 0.5) / (H / 2) : (y + 0.5 - H / 2) / (H / 2); let r, a;
+    if (low) { const R = 0.034 + 0.25 * v; a = Math.min(0.6, 0.028 / R) * (1 + 0.42 * wave(u, 6, 3)); r = 74 + 22 * wave(u, 5, 9); }
+    else { const z = Math.abs(v * 2 - 1), lane = z < 0.04 ? 0 : z < 0.42 ? 1 : z < 0.47 ? 0.15 : z < 0.72 ? 0.72 : z < 0.77 ? 0.2 : 0.95; r = 26 + 26 * lane + 5 * wave(u, 6, 20 + Math.floor(z * 7)); a = 0.8 * Math.min(1, (1 - z) * 9); }
+    im.data[o] = r; im.data[o + 1] = r + 1; im.data[o + 2] = r + 4; im.data[o + 3] = 255 * Math.max(0, Math.min(1, a));
+  }
+  g.putImageData(im, 0, 0); const t = smearT = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 
 export class BikeRig {
   constructor(scene) {
@@ -30,6 +58,7 @@ export class BikeRig {
     this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
     this.axis = new THREE.Vector3(...G.SU, 0).normalize(); this.head = new THREE.Vector3(...G.HT, 0); this.mats = new Map();
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => this._own(m)) : this._own(o.material); } });
+    this._spin();
     const at = (name, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Object3D(); o.name = name; o.position.set(x, y, z); parent.add(o); return o; };
     this.anchors = {
       gripR: n.gripR, gripL: n.gripL, saddle: n.saddle, plate: n.plate, pedalR: at('topR', n.PedalR, 0, 0.010), pedalL: at('topL', n.PedalL, 0, 0.010),
@@ -45,13 +74,42 @@ export class BikeRig {
     if (rear !== L.rear) this._rear(rear);
     if (rear !== L.rear || crank !== L.crank) this._chain(rear, crank);
     n.Crank.rotation.z = -crank; n.PedalR.rotation.z = crank + pedalR; n.PedalL.rotation.z = crank + pedalL;
-    n.RearWheel.rotation.z = -rearSpin - this.sw; n.FrontWheel.rotation.z = -frontSpin;
+    n.RearWheel.rotation.z = -rearSpin - this.sw; n.FrontWheel.rotation.z = -frontSpin; if (this.spin) this._blur(rearSpin, frontSpin);
     if (whip !== L.whip || steer !== L.steer) { const x = Math.min(1, Math.max(0, (Math.abs(wrap(steer - whip)) - 0.8) / 0.55)); n.NumberPlate.rotation.z = 1.66 * x * x * (3 - 2 * x); }      // folds up over the bar before it meets the frame
     if (whip !== L.whip) { _w.setFromAxisAngle(this.axis, whip); this.bike.quaternion.copy(_w); this.bike.position.copy(this.head).applyQuaternion(_w).negate().add(this.head); }
     if (steer !== L.steer) n.Steer.quaternion.setFromAxisAngle(this.axis, steer);
     if (front !== L.front) n.ForkLower.position.copy(this.low0).addScaledVector(this.axis, front);
     if (whip !== L.whip || steer !== L.steer || front !== L.front) this._hoses(steer, whip, front);
     L.rear = rear; L.crank = crank; L.front = front; L.steer = steer; L.whip = whip;
+  }
+
+  // --- turning wheels --------------------------------------------------------------------------------------------------
+  // A fast wheel turns up to 40 degrees from picture to picture: spokes would flicker. They get a material of their own that fades out, and a thin
+  // disc of smeared spokes and a sleeve of smeared knobs over the tread fade in; the stripes of the rim run together in the shader.
+  _spin() {
+    const n = this.nodes, parts = [...this.mats.values()].find((m) => m.name === 'Parts'), v = _v, m4 = new THREE.Matrix4(); if (!parts || !n.RearWheel || !n.FrontWheel || typeof document === 'undefined') return;
+    const S = parts.clone(); S.name = 'Spokes'; S.transparent = true; const D = new THREE.MeshStandardMaterial({ name: 'SpinDisc', map: smear(), transparent: true, depthWrite: false, roughness: 0.75, metalness: 0 }), uk = { value: 0 }; let found = 0;
+    for (const w of [n.RearWheel, n.FrontWheel]) {
+      w.updateMatrixWorld(true); let hi = 0, lo = 0; const list = []; w.traverse((o) => { if (o.isMesh && o.material === parts) list.push(o); });
+      for (const o of list) {
+        const g = o.geometry, P = g.attributes.position, I = g.index, N = I ? I.count : P.count, X = new Float32Array(P.count * 3), a = [], b = []; m4.copy(w.matrixWorld).invert().multiply(o.matrixWorld); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); X[i * 3] = v.x; X[i * 3 + 1] = v.y; X[i * 3 + 2] = v.z; }
+        for (let t = 0; t < N; t += 3) {                                      // spokes: the only triangles longer than 15 cm; nipples: right below the rim
+          const q = [0, 1, 2].map((j) => (I ? I.getX(t + j) : t + j)), e = q.map((i, j) => { const k = q[(j + 1) % 3]; return Math.hypot(X[i * 3] - X[k * 3], X[i * 3 + 1] - X[k * 3 + 1], X[i * 3 + 2] - X[k * 3 + 2]); }), R = q.map((i) => Math.hypot(X[i * 3], X[i * 3 + 1]));
+          const long = Math.max(...e) > 0.15, on = long || (Math.min(...R) > 0.262 && Math.max(...R) < 0.29 && q.every((i) => Math.abs(X[i * 3 + 2]) < 0.012)); (on ? b : a).push(...q); if (long) for (const i of q) { hi = Math.max(hi, X[i * 3 + 2]); lo = Math.min(lo, X[i * 3 + 2]); }
+        }
+        if (!b.length) continue; found++; o.geometry = part(g, a); const c = new THREE.Mesh(part(g, b), S); c.name = w.name + 'Spokes'; c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); if (o === w) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); w.add(c); } else o.parent.add(c);
+      }
+      const d = new THREE.Mesh(wheelDisc(hi || 0.034, lo || -0.034), D); d.name = 'Spin' + w.name; d.position.copy(w.position); w.parent.add(d); n[d.name] = d;
+    }
+    for (const m of this.mats.values()) if (m.name === 'PAINT_Rim' && m.map) patch(m, (s) => { s.uniforms.uSpin = uk; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSpin;').replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = vec3( 0.0 );
+          if( uSpin > 0.01 ){ for( int i = 0; i < 6; i ++ ) paintMask += texture2D( map, vMapUv + vec2( ( float( i ) - 2.5 ) / 6.0 * uSpin, 0.0 ), uSpin * 2.0 ).rgb; paintMask /= 6.0; } else paintMask = texture2D( map, vMapUv ).rgb;`); }, 'rimspin');
+    this.mats.set(S, S); this.mats.set(D, D); S.userData = {}; D.visible = false; this.spin = found ? { S, D, uk, k: 0, rear: 0 } : null;
+  }
+  // How much smears depends on the turn between two pictures, so slow motion shows the spokes again
+  _blur(rear, front) {
+    const q = this.spin, n = this.nodes, d = Math.abs(rear - q.rear), x = d > 3 ? q.k : Math.min(1, Math.max(0, (d - 0.14) / 0.24)); q.rear = rear; q.k += (x * x * (3 - 2 * x) - q.k) * 0.3; if (q.k < 0.004) q.k = 0; const k = q.k, o = Math.min(1, Math.max(0, (0.95 - k) / 0.6));
+    q.S.opacity = o; q.S.visible = o > 0.02; q.D.opacity = k; q.D.visible = k > 0.02; q.uk.value = k; n.SpinRearWheel.rotation.z = -rear * 0.15 - this.sw; n.SpinFrontWheel.rotation.z = -front * 0.15;
+    if (q.D.visible && !q.air) { q.air = true; this.root.traverse((m) => { if (m.material === q.D) m.castShadow = false; }); }      // light passes between the spokes
   }
 
   // Four-bar rear end: swingarm P-A carries the link pin T; link T-S turns the rocker about R; rocker end U squeezes the shock against M.

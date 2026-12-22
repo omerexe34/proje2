@@ -35,6 +35,7 @@ export class BikeSim {
     // rider / bike character: 1 = standard
     this.stats = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...(opts.stats || {}) };
     this.assist = opts.assist ?? 1;            // 0 = simulation, 1 = full help with balance in the air
+    this.hard = opts.hard || 0;                // 0 … 5: later trails of the endless ride forgive less at the landing, the controls stay the same
     this.events = [];
     this.reset(opts.x ?? track.startX ?? 2, opts.speed ?? 0);
   }
@@ -161,7 +162,7 @@ export class BikeSim {
     let target, rate;
     if (F) {
       let r = turn(F.dir); if (r > F.left + 2.5) r -= TAU; else if (r < F.left - 2.5) r += TAU; F.done += F.left - r; F.left = r;
-      if (r < 0.10 || (F.done < 0.7 && Math.abs(lean) < 0.05 && this.airTime > 0.3)) { this.flip = null; target = 0; rate = 30; }
+      if (r < 0.10) { this.flip = null; target = 0; rate = 30; }
       else { target = F.dir * clamp(r / Math.max(0.06, tl - 0.10), Math.min(5.8 * S, 1.2 + r * 7), 9.6 * S); rate = 34 * S; }
     } else {
       const tip = Math.abs(lean) > 0.3 ? -lean * 0.34 * clamp01((tl - 0.12) / 0.3) : 0, e = wrapPi(goal + tip - ch.a); target = clamp(e * (tl < 0.55 ? 6.5 : 3.2), -7, 7); rate = 30;
@@ -274,10 +275,10 @@ export class BikeSim {
         const slope = Math.atan2(-nx, ny), a = wrapPi(ch.a - slope), pv = this.preV || ch, vn = -(pv.vx * nx + pv.vy * ny);
         const L = { type: 'land', air: wasAir, angle: a, vn: Math.max(0, vn), slope, speed: spd, x: ch.x, from: this.airStart, dist: this.airStart ? ch.x - this.airStart.x : 0, drop: this.airStart ? this.airStart.y - ch.y : 0, rot: this.spinAir, surface: this.surface };
         // easy mode forgives crooked landings and unfinished tricks (they only cost style), full simulation does not
-        const easy = this.assist >= 1, lim = lerp(48, 88, this.assist) * DEG * (0.85 + 0.15 * this.stats.tough);
+        const easy = this.assist >= 1, lim = (lerp(48, 88, this.assist) - 8 * this.hard * this.assist) * DEG * (0.85 + 0.15 * this.stats.tough);
         if (Math.abs(a) > lim) this.crash(a > 0 ? 'backwards' : 'nose', L);
-        else if (this.trickBusy > (easy ? 1 : 0)) this.crash('trick', L);
-        else if (vn > (easy ? 21 : 14.5) * this.stats.tough) this.crash('hard', L);
+        else if (this.trickBusy > (easy && this.hard < 2 ? 1 : 0)) this.crash('trick', L);
+        else if (vn > (easy ? 21 - this.hard : 14.5) * this.stats.tough) this.crash('hard', L);
         else {
           const q = Math.abs(a) / DEG; L.grade = this.trickBusy > 0 ? 'sketchy' : q < (easy ? 14 : 11) && vn < (easy ? 11 : 9) ? 'perfect' : q < (easy ? 32 : 27) ? 'good' : 'sketchy';
           if (L.grade === 'sketchy') { this._scale(0.88); if (easy) { this.catch = 0.35; } } else if (L.grade === 'perfect') this._scale(1.035);
@@ -306,7 +307,7 @@ export class BikeSim {
         const sl = this.track.lipAngle(ch.x), want = (2.45 + 1.65 * this.charge) * Math.sqrt(this.stats.pop), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
         const vn = ((ch.vx * M_CH + this.rd.vx * M_RD) * -Math.sin(sl) + (ch.vy * M_CH + this.rd.vy * M_RD) * Math.cos(sl)) / (M_CH + M_RD), up = clamp(want - vn, want * 0.65, want * 1.5);
         for (const b of [ch, this.rd, this.rw, this.fw]) { b.vx += nx * up; b.vy += ny * up; }
-        this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; ev.push({ type: 'hop', power: this.charge });
+        this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; ev.push({ type: 'hop', power: this.charge, auto, x: ch.x });
       }
       this.charge = 0;
     } else if (!I.jump) this.charge = 0;

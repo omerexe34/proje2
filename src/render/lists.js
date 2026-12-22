@@ -1,0 +1,29 @@
+// Rider and bike have up to 100,000 triangles for the garage. While riding they are a hand high on the screen, and their shadow is a small picture. So every
+// mesh gets two more index lists behind its own one: `ride` (nothing moves by more than 2.5 mm) and `shadow` (small parts left out, 9 mm). The points stay
+// the same, so bones, folds and paint fit all three. Without the helper (very old browsers) everything stays as it is.
+//   await lists(root); show(root, 'full' | 'ride')
+import * as THREE from 'three';
+import { simplifier, breath } from './kits.js';
+
+const NONE = THREE.Object3D.prototype.onBeforeShadow, range = (g, n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); };
+export function show(root, name) { root.traverse((o) => { if (!o.isMesh || !o.geometry?.userData.lists) return; o.userData.list = name; range(o.geometry, name); }); }
+
+// Connected pieces: → piece of every point and the size of every piece. at: points that share a place (and a bone)
+function pieces(I, p, k) {
+  const at = new Int32Array(k), seen = new Map(); for (let i = 0; i < k; i++) { const h = Math.round(p[i * 3] * 2e4) * 1e10 + Math.round(p[i * 3 + 1] * 2e4) * 3e5 + Math.round(p[i * 3 + 2] * 2e4), q = seen.get(h); if (q === undefined) { seen.set(h, i); at[i] = i; } else at[i] = q; }
+  const find = (i) => { while (at[i] !== i) i = at[i] = at[at[i]]; return i; }; for (let j = 0; j < I.length; j += 3) { const a = find(I[j]), b = find(I[j + 1]), c = find(I[j + 2]); at[b] = a; at[find(c)] = find(a); }
+  const box = new Map(), id = new Int32Array(k); for (const i of I) { const r = (id[i] = find(i)); let b = box.get(r); if (!b) box.set(r, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let c = 0; c < 3; c++) { const v = p[i * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; } }
+  return { id, size: new Map([...box].map(([r, b]) => [r, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2])])) };
+}
+export async function lists(root, { ride = 0.0025, shadow = 0.009, small = 0.05 } = {}) {
+  const S = await simplifier(); if (!S) return; S.useExperimentalFeatures = true; const jobs = []; root.traverse((o) => { const g = o.geometry; if (o.isMesh && !o.isInstancedMesh && g?.index && g.index.count >= 300 && g.attributes.normal && g.groups.length < 2 && !g.userData.lists && g.attributes.position.usage !== THREE.DynamicDrawUsage) jobs.push(o); });
+  for (const o of jobs) {
+    await breath();
+    const g = o.geometry; if (g.userData.lists) continue; const X = g.index.array, I = new Uint32Array(X), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, B = o.name.startsWith('weld_') && g.attributes.skinIndex, k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5);
+    for (let i = 0; i < k; i++) { p[i * 3] = P.getX(i); p[i * 3 + 1] = P.getY(i); p[i * 3 + 2] = P.getZ(i) + (B ? B.getX(i) * 8 : 0); a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); if (U) { a[i * 5 + 3] = U.getX(i); a[i * 5 + 4] = U.getY(i); } }      // parts of the bike lie in their own places: 8 m apart
+    let [R] = S.simplifyWithAttributes(I, p, 3, a, 5, [0.002, 0.002, 0.002, 0.05, 0.05], null, 0, ride, ['ErrorAbsolute', 'Permissive']); if (R.length > I.length * 0.9) R = I;
+    const Q = pieces(R, p, k), big = []; for (let j = 0; j < R.length; j += 3) if (Q.size.get(Q.id[R[j]]) > small) big.push(R[j], R[j + 1], R[j + 2]); const [D] = big.length ? S.simplify(new Uint32Array(big), p, 3, 0, shadow, ['ErrorAbsolute', 'Permissive', 'Prune']) : [[]];
+    const r0 = R === I ? 0 : I.length, d0 = r0 + R.length, all = new X.constructor(d0 + D.length); all.set(X); if (r0) all.set(R, r0); all.set(D, d0); const G = new THREE.BufferGeometry(); for (const n in g.attributes) G.setAttribute(n, g.attributes[n]); G.morphAttributes = g.morphAttributes; G.morphTargetsRelative = g.morphTargetsRelative; G.setIndex(new THREE.BufferAttribute(all, 1));
+    G.userData = { ...g.userData, lists: { full: [0, I.length], ride: [r0, R.length], shadow: [d0, D.length] } }; o.geometry = G; o.userData.own = true; range(G, 'full'); if (D.length < 300 && !/Stanchion/.test(o.name)) o.castShadow = false; /* brake discs, spokes, soles: they lie inside the shadow of the big parts */ if (o.onBeforeShadow === NONE) { o.onBeforeShadow = () => range(o.geometry, 'shadow'); o.onAfterShadow = () => range(o.geometry, o.userData.list || 'full'); }
+  }
+}

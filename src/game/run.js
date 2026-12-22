@@ -13,13 +13,13 @@ const NOBODY = {};
 export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 
 export class Run {
-  constructor(track, { stats, assist = EASY, startSpeed = 0 } = {}) {
-    this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist }); this.tricks = new TrickSystem(this.sim); this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
+  constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0 } = {}) {
+    this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
     this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
     this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.taken = new Set(); this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
-    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0;
+    this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.late = this.kick = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0;
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
@@ -33,7 +33,7 @@ export class Run {
       if (ride) this._help(dt); this._steer(dt, ride ? input : NOBODY); S.step(dt);
       const pressed = {}; for (const k of TRICK_KEYS) { pressed[k] = held[k] && !this.prevHeld[k]; this.prevHeld[k] = !!held[k]; }
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
-      for (const e of S.drain()) { if (e.type === 'land') { const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') this._crash(e); else ev.push(e); }
+      for (const e of S.drain()) { if (e.type === 'land') { if (this.kick) { this._push(this.kick * clamp01((17 - S.speed) / 4)); this.kick = 0; } const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); } else if (e.type === 'crash') this._crash(e); else { if (e.type === 'hop') this._hop(e); ev.push(e); } }
       for (const e of T.drain()) ev.push(e);
       if (this.state === 'ride') { this._pickups(dt); this._checkpoints(); this._chase(dt); this._stuck(dt); if (S.x >= this.track.finishX) { this.state = 'finish'; this.over = true; /* a fall in the run-out has no consequences */ this.finishT = 0; ev.push({ type: 'finish', result: this.result() }); } }
     } else if (this.state === 'crash') {
@@ -52,6 +52,7 @@ export class Run {
     S.input.lean = lean; S.input.brake = I.brake ? 1 : 0; S.input.pedal = I.brake ? 0 : (I.right && !hand) || T.crazy > 0 ? 1.7 : I.pedal === 0 ? 0 : 1;
     const press = I.action && !this.prev.action; if (press) this.airAction = air && S.airTime > 0.1 && !S.jumpHeld; if (!I.action) this.airAction = false; S.input.jump = !!I.action && !this.airAction;
     const a = T.auto(this.airAction, press && this.airAction); for (const k of TRICK_KEYS) held[k] = !!I[k] || a[k];
+    if (!I.action && this.prev.action && now < this.late) this._timed();
     this.prev.left = !!I.left; this.prev.right = !!I.right; this.prev.action = !!I.action;
   }
   // Sideways on the street. With `hand` (view from behind) left / right steer on the ground; otherwise the rider finds the gears alone.
@@ -69,11 +70,15 @@ export class Run {
     if (S.grounded) for (const b of this.track.boosts) if (x > b.x0 && x < b.x1) { if (!this.boosting) this.events.push({ type: 'boost', x }); this.boosting = 0.5; if (v < b.v) this._push(26 * dt); }
   }
   _push(dv) { const S = this.sim, v = Math.max(0.5, S.speed), ux = S.ch.vx / v, uy = S.ch.vy / v; for (const b of [S.ch, S.rd, S.rw, S.fw]) { b.vx += ux * dv; b.vy += uy * dv; } S.rw.w -= dv / 0.36; S.fw.w -= dv / 0.36; }
+  // Whoever crouches in time and lets go right at the edge of a ramp gets points, a push and some flow. Letting go a moment too late (the bike
+  // has popped by itself then) counts too; only holding on does not. The push comes at the landing: in the air it would carry past the gears, and whoever is very fast already gets none.
+  _hop(e) { const w = 0.12 * Math.max(4, this.sim.speed), m = e.power > 0.6 && this.track.marks.find((q) => q.type === 'lip' && Math.abs(q.x - e.x) < w && q.x !== this.lipX); this.late = 0; if (!m) return; this.lipX = m.x; if (e.auto) this.late = this.clock + 0.12; else this._timed(); }
+  _timed() { this.late = 0; this.kick = 1.5; this.tricks.bonus('Tam zamanında', 150, true); }
   _gap(L) {                                                         // named gaps pay a bonus the first time they are cleared
     for (const f of this.track.features) if (f.title && !this.gapsDone.has(f) && L.from && L.from.x <= f.lipX + 1.5 && L.x >= (f.clearX ?? f.lipX + (f.gap || 0) * 0.92)) { this.gapsDone.add(f); this.tricks.bonus(f.title, f.points || 500); }
   }
   _crash(e) {
-    this.state = 'crash'; this.crashT = 0; this.crashes++; this.crashHeld = true; this.crashX = this.sim.x; this.tricks.crash(); const S = this.sim, b = S.bb();
+    this.state = 'crash'; this.crashT = this.kick = 0; this.crashes++; this.crashHeld = true; this.crashX = this.sim.x; this.tricks.crash(); const S = this.sim, b = S.bb();
     this.loose.start(b.x, b.y, S.angle, S.ch.vx, S.ch.vy, S.ch.w, this.crashes); this.loose.z = this.z; this.loose.vz += this.vz * 0.5; this.events.push({ ...e, needPose: true });
   }
   // The renderer hands over the rider's joint positions at the moment of the crash
@@ -107,4 +112,3 @@ export class Run {
   result() { const s = this.tricks.stats; return { time: this.time, score: this.tricks.score, gears: this.taken.size, gearsTotal: this.track.gears.length, crashes: this.crashes, maxSpeed: this.maxSpeed, ...s, maxAir: Math.max(this.airBest || 0, this.sim.maxAir), gaps: this.gapsDone.size, gapsTotal: this.track.features.filter((f) => f.title).length, smashed: this.broken.size }; }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }
 }
-void clamp01;

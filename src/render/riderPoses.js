@@ -20,6 +20,7 @@ export function newState() {
     trick: null, e: 0, u: 0,             // trick pose id, extension 0..1, progress 0..1 for spinning tricks
     flip: 0,                             // -1 front flip … +1 back flip (head leads, body tucks)
     idle: 0, cheer: 0, time: 0,
+    ground: -0.350,                      // height of the ground under the standing foot (bike space; the suspension sags)
   };
 }
 
@@ -172,16 +173,17 @@ export class RiderAnimator {
     return B;
   }
 
-  // Standing astride the bike, right foot on the ground (menu, start line)
+  // Standing astride the bike, right foot on the ground (menu, start line). The length of the leg sets the height of the hips: tall riders stand
+  // behind and above the saddle, short ones step forward over the frame, and the sole is on the ground for everyone
   _idleBase(w) {
-    const { P, S, B } = this, br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
+    const { P, S, B, rig } = this, R = rig.rest, hy = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.980 * rig.dim.leg) ** 2 - 0.016), hx = clamp(-0.17 + (0.645 - hy) * 0.9, -0.225, -0.10), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
     B.crank = lerp(B.crank, -0.55, w); B.roll += 0.085 * w; B.steer += (0.10 + 0.04 * sw) * w;
-    P.hips.set(lerp(P.hips.x, -0.17, w), lerp(P.hips.y, 0.635 + 0.004 * br, w), 0.055 * w + 0.008 * sw);
+    P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.004 * br, w), 0.055 * w + 0.008 * sw);
     P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll += (0.05 + 0.02 * sw) * w; P.torsoYaw += (-0.10 + 0.04 * sw) * w;
     P.headPitch = lerp(P.headPitch, 0.10 + 0.03 * Math.sin(S.time * 0.8), w); P.headYaw += (-0.30 + 0.28 * Math.sin(S.time * 0.37)) * w; P.elbowR.lerp(_v.set(-0.7, -0.1, 0.8), w); P.elbowL.lerp(_v.set(-0.7, -0.1, -0.8), w);
   }
   _idleLimbs(w) {
-    const { P } = this; P.footR.pos.lerp(_v.set(0.02, -0.350, 0.30), w); P.footR.rot.slerp(rot(0, -0.25, 0, _q), w); P.kneeR.lerp(_v.set(1, 0.1, 0.35), w);
+    const { P } = this; P.footR.pos.lerp(_v.set(0.02, this.S.ground, 0.30), w); P.footR.rot.slerp(rot(0, -0.25, 0, _q), w); P.kneeR.lerp(_v.set(1, 0.1, 0.35), w);
   }
   _cheer(w) {
     const { P, S } = this, b = Math.abs(Math.sin(S.time * 5)) * 0.10;

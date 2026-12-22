@@ -8,19 +8,19 @@ export const CHUNK = 40, PAGE = { w: 2048, h: 4096, cols: 2, cw: 1024, ch: 336, 
 const NEUTRAL = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })();
 
 const VS = /* glsl */`
-attribute vec2 uv2; varying vec2 vUv, vUs; varying vec4 vFog; varying vec3 vW;
+attribute vec2 uv2; varying vec2 vUv, vUs; varying vec4 vFog;
 ${FOG_V}
 ${SHADOW_V}
-void main() { vUv = uv; vUs = uv2; vW = position; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
+void main() { vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform sampler2D tile, strip; uniform vec4 uFeet, uHero; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog; varying vec3 vW;
+uniform sampler2D tile, strip; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog;
 ${SHADOW_F}
-float blob( vec2 p ) { vec3 d = vW - vec3( p, uHero.z ); return exp( - ( d.x * d.x * 9.0 + d.z * d.z * 42.0 + d.y * d.y * 14.0 ) ); }
 void main() {
-  vec4 t = texture2D( tile, vUv ), s = texture2D( strip, vUs ); vec3 hs = heroShadow( 1.0 ); float sun = s.a * clamp( ( hs.g - uShadowC.g ) / ( 1.0 - uShadowC.g ), 0.0, 1.0 );
+  vec4 t = texture2D( tile, vUv ), s = texture2D( strip, vUs ); float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
+  c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) );
   #ifdef FEET
-    c *= 1.0 - 0.55 * min( 1.0, blob( uFeet.xy ) + blob( uFeet.zw ) );
+    c *= contact();
   #endif
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;

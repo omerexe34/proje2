@@ -23,7 +23,8 @@ RANGE = [ATTACK,
          {**ATTACK, 'upperArm': (50, -20, 33), 'foreArm': (0, -61, -61), 'hand': (2, 13, 56), 'thigh': (5, -95, 28), 'shin': (-7, 60, 2), 'foot': (5, -28, -26)},                                  # crouch
          {'hips': (0, 28, 0), 'spine1': (0, 4, 0), 'spine2': (0, 4, 0), 'chest': (0, 3, 0), 'neck': (0, -12, 0), 'head': (0, -15, 0), 'clav': (-5, 0, -11), 'upperArm': (27, 1, -42), 'foreArm': (0, 17, 17), 'hand': (2, -10, 8), 'thigh': (0, -20, 10), 'shin': (0, 8, 0), 'foot': (-2, -12, -10)},
          {'hips': (0, 86, 0), 'spine1': (0, -2, 0), 'spine2': (0, -1, 0), 'chest': (0, -1, 0), 'neck': (0, -22, 0), 'head': (0, -27, 0), 'clav': (18, -1, -21), 'upperArm': (19, -47, 32), 'foreArm': (0, -40, -40), 'hand': (4, 30, 23), 'thigh': (5, 17, 11), 'shin': (0, -2, 0), 'foot': (-6, -23, -11)},      # superman
-         {'hips': (0, 64, 0), 'spine1': (0, 4, 0), 'spine2': (0, 4, 0), 'chest': (0, 3, 0), 'neck': (0, -28, 0), 'head': (0, -34, 0), 'clav': (-5, -1, 5), 'upperArm': (9, 67, 4), 'foreArm': (0, 20, 20), 'hand': (0, 0, 0), 'thigh': (5, -108, 4), 'shin': (-5, 50, 2), 'foot': (0, -25, -2)}]                    # tuck
+         {'hips': (0, 64, 0), 'spine1': (0, 4, 0), 'spine2': (0, 4, 0), 'chest': (0, 3, 0), 'neck': (0, -28, 0), 'head': (0, -34, 0), 'clav': (-5, -1, 5), 'upperArm': (9, 67, 4), 'foreArm': (0, 20, 20), 'hand': (0, 0, 0), 'thigh': (5, -108, 4), 'shin': (-5, 50, 2), 'foot': (0, -25, -2)},                    # tuck
+         {'hips': (0, 88, 0), 'neck': (0, -10, 0), 'head': (0, -10, 0), 'upperArm': (30, 10, -30), 'foreArm': (0, 12, 12), 'thigh': (6, 4, 6), 'shin': (0, 10, 0), 'foot': (0, 20, 0)}]                    # flat on the ground
 
 
 def fk(J, local, scale=1.0):

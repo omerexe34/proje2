@@ -20,8 +20,8 @@ const OWN = /^(Helmet|HelmetTrim|Goggles|Lens)$/;
 // Prints stay crisp close up: where the camera is nearer than one texel per pixel, the soft edges of the mask are steepened.
 // The alpha channel of the mask is no transparency but the weave of bare carbon: its bright tows lift dark paint and shade light paint.
 function crisp(m) {
-  if (!m.map) return; const prev = m.onBeforeCompile, key = m.customProgramCacheKey() + '|crisp', w = m.map.image?.width || 1024, h = m.map.image?.height || w;
-  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( ${w.toFixed(1)}, ${h.toFixed(1)} ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`)
+  if (!m.map) return; const prev = m.onBeforeCompile, key = m.customProgramCacheKey() + '|crisp';
+  m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = texture2D( map, vMapUv ).rgb; { vec2 tx = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) ); paintMask = clamp( ( paintMask - 0.5 ) * clamp( 2.4 / max( tx.x, tx.y ), 1.0, 6.0 ) + 0.5, 0.0, 1.0 ); }`)
     .replace( 'diffuseColor.rgb *= paintCol;', `{ float w = clamp( ( 1.0 - texture2D( map, vMapUv ).a ) / 0.6, 0.0, 1.0 ); paintCol = mix( paintCol, paintCol * 0.62 + 0.032, w ); } diffuseColor.rgb *= paintCol;` ); };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
@@ -43,21 +43,23 @@ function face(parts, material, rig, off, open) {
 }
 
 export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, base = 'assets/') {
-  const rig = hero.rig, turn = hero._gearTurn = (hero._gearTurn || 0) + 1, kit = helmet && (await loadGLB(`${base}models/gear_head.glb`)).scene;
+  const rig = hero.rig, turn = hero._gearTurn = (hero._gearTurn || 0) + 1, S = hero.world?.stage?.pics && hero.world.stage, kit = helmet && (await loadGLB(`${base}models/gear_head.glb`, !!S)).scene;
+  const who = SKIN[rider] ? rider : SKIN[rig.scene?.userData.rider] ? rig.scene.userData.rider : 'kaan', open = OPEN.includes(helmet), names = ['helmet_' + helmet], skin = (open ? ['face_', 'ears_'] : ['face_']).map((n) => n + who); if (goggles) names.push(...(goggles === 'kalkan' ? ['glasses_kalkan'] : ['goggles_' + goggles, 'strap_' + helmet]));
+  if (kit && S) await S.put('hero', [...names, ...skin].map((n) => kit.getObjectByName(n)));       // the pictures of what is worn, before anything is taken off
   if (hero._gearTurn !== turn) return null;                          // another call came in while the file was loading
-  hero._gear?.forEach((o) => { o.removeFromParent(); o.traverse((m) => { if (m.isMesh) { m.material.dispose(); if (m.userData.own) m.geometry.dispose(); } }); }); hero._gear = null;
+  hero._gear?.forEach((o) => { o.removeFromParent(); o.traverse((m) => { if (m.isMesh) { setTimeout(() => m.material.dispose(), 1500); /* later: the new gear takes over the finished shaders */ if (m.userData.own) m.geometry.dispose(); } }); }); hero._gear = null;
   rig.root.traverse((o) => { if (o.isMesh && OWN.test(o.name)) o.visible = !kit; }); if (!kit) return null;
 
   const mats = new Map(), item = (n) => {                            // kit items share geometry; every rider has materials of his own
     const s = kit.getObjectByName(n); if (!s) { console.warn('headgear: no ' + n); return new THREE.Group(); }
     const o = s.clone(true); o.traverse((m) => { if (!m.isMesh) return; if (!mats.has(m.material)) { const c = m.material.clone(); c.userData = {}; mats.set(m.material, c); } m.material = mats.get(m.material); }); return o;
   };
-  const holder = new THREE.Group(), names = ['helmet_' + helmet]; holder.name = 'Headgear'; if (goggles) names.push(...(goggles === 'kalkan' ? ['glasses_kalkan'] : ['goggles_' + goggles, 'strap_' + helmet]));
+  const holder = new THREE.Group(); holder.name = 'Headgear';
   for (const n of names) holder.add(item(n)); const before = new Set(); holder.traverse((m) => m.isMesh && before.add(m.geometry));
   weld(holder); holder.traverse((m) => { if (m.isMesh && !before.has(m.geometry)) m.userData.own = true; });      // one draw call per material
   const off = rig.off.headCenter, R = rig.rest; holder.position.copy(off.p); holder.quaternion.copy(R.head.q).invert(); rig.bones[off.bone].add(holder); const all = [holder];
 
-  const who = SKIN[rider] ? rider : SKIN[rig.scene?.userData.rider] ? rig.scene.userData.rider : 'kaan', open = OPEN.includes(helmet), parts = []; for (const n of open ? ['face_', 'ears_'] : ['face_']) { const o = item(n + who); o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh) { m.matrix.copy(m.matrixWorld); parts.push(m); } }); }
+  const parts = []; for (const n of skin) { const o = item(n); o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh) { m.matrix.copy(m.matrixWorld); parts.push(m); } }); }
   if (parts.length) { const f = face(parts, parts[0].material, rig, off, open); rig.root.add(f); all.push(f); }
   for (const o of all) { o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); heroShade(o); }
   for (const m of mats.values()) if (m.name.startsWith('PAINT_')) { const f = m.name === 'PAINT_Face'; let c = f ? SKIN[who] : colors[m.name.slice(6)] || colors.Helmet; if (helmet === 'karbon' && m.name === 'PAINT_Helmet' && c) c = [c[0], '#' + new THREE.Color(c[1]).lerp(COAL, 0.93).getHexString(), c[2], c[3]]; applyPaint(m, c); if (!f) crisp(m); }

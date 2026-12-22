@@ -102,12 +102,15 @@ def race_pants(c):
     b, s, n, px = c.b, c.s, c.n, c.px; L = Layers(n); aa = px * 2.0; J = b.J; L1 = np.linalg.norm(J['shinL'] - J['thighL']); L2 = np.linalg.norm(J['footL'] - J['shinL']); sl, an, ra = limb(b.leg, c.P, (1, 0, 0), .02 * L1); leg = c.is_('leg'); hip = ~leg; av = an * np.clip(ra, .035, .10); v = av / s; t = sl / s; z = c.z * s
     L.w[:] = 0; L.w[:, 1] = 1                                                                      # dark base
     out = np.abs(an) < 2.3; au = aa / s; A = shape(t, v, (-.10, -.080), (.060, -.074), (.355, .062), (.300, .074), (.200, .058), (.020, -.004), (-.10, -.030)) * s; L.put(0, out * cov(A, aa))                          # outer thigh: a blade from the hip that ends in front above the knee
-    fd = np.clip((t - .02) / .25, 0, 1); L.put(1, out * (A < -.004) * speed(t, v - .46 * t, .0105, .20 + .8 * fd)); A2 = shape(t, v, (-.10, .000), (.030, .022), (.335, .094), (.030, .040), (-.10, .030)) * s; L.put(2, out * cov(A2, aa)); A3 = shape(t, v, (-.10, .046), (.030, .055), (.300, .104), (.030, .0605), (-.10, .052)) * s; L.put(3, out * cov(A3, aa))
+    fd = np.clip((t - .02) / .25, 0, 1); L.put(1, out * (A < -.004) * speed(t, v - .46 * t, .0105, .20 + .8 * fd)); A2 = shape(t, v, (-.10, .000), (.030, .022), (.335, .094), (.030, .040), (-.10, .030)) * s; L.put(2, out * cov(A2, aa)); dash = np.abs(t / .0135 - np.round(t / .0135)) < .30; L.put(0, out * cov(np.maximum(A2 + .0046 * s, np.maximum(.175 - t, t - .262) * s), aa) * dash)      # one bold stripe, cut into a ladder near its end
     B = shape(t, v, (.500, -.052), (.575, -.062), (.850, .036), (.790, .040), (.620, .016), (.515, -.012)) * s; L.put(0, out * cov(B, aa)); L.put(2, out * cov(shape(t, v, (.520, .000), (.620, .030), (.840, .052), (.620, .040), (.525, .016)) * s, aa))                  # shin: the same again, smaller
     # what the camera behind sees: yoke with a stepped edge, a pair of blades down the back of the thigh, a spear on the calf
-    y_ = c.y * s; ay = np.abs(c.y); yk = z / s - np.interp(ay, [0, .030, .075, .16], [-.052, -.046, -.004, -.030]); bk_ = c.is_('back'); L.put(0, bk_ * cov(-yk * s, aa)); L.put(2, bk_ * band(yk, -.0120, -.0040, au) * step(.030, .034, ay)); L.put(3, bk_ * band(yk, -.0185, -.0160, au) * step(.030, .034, ay)); g = bolt(); H = .012 * s; L.put(2, bk_ * cov(g.sdf(-y_ / H, (z + .012 * s) / H) * H, aa))
-    iv = (an + 1.5 * math.pi) % TAU - math.pi; bv = iv * np.clip(ra, .03, .10) / s; ob = bv * np.where(c.sg > 0, 1, 1); tk_ = (sl - L1) / s; cf = leg * (tk_ > .05); C_ = shape(tk_, bv, (.085, -.040), (.165, -.052), (.375, .000), (.165, .052), (.085, .040), (.055, .000)); L.put(0, cf * cov(C_ * s, aa)); C2 = shape(tk_, bv, (.128, -.020), (.185, -.029), (.330, .000), (.185, .029), (.128, .020), (.104, .000)); L.put(1, cf * cov(C2 * s, aa)); L.put(2, cf * cov(shape(tk_, bv, (.168, -.0095), (.205, -.0135), (.300, .000), (.205, .0135), (.168, .0095), (.146, .000)) * s, aa)); L.put(3, cf * band(C_, .0050, .0072, au) * (tk_ > .135))
-    th_ = leg * (tk_ < -.09) * (sl > .015 * s); D_ = shape(sl / s, np.abs(bv), (.010, .062), (.070, .070), (.300, .018), (.070, .046), (.010, .044)); L.put(0, th_ * cov(D_ * s, aa)); L.put(2, th_ * cov(shape(sl / s, np.abs(bv), (.010, .036), (.080, .037), (.245, .016), (.080, .030), (.010, .031)) * s, aa))
+    y_ = c.y * s; ay = np.abs(c.y); yk = z / s - np.interp(ay, [0, .030, .075, .16], [-.052, -.046, -.004, -.030]); bk_ = c.is_('back'); L.put(0, bk_ * cov(-yk * s, aa)); L.put(2, bk_ * band(yk, -.0120, -.0040, au) * step(.030, .034, ay)); g = bolt(); H = .012 * s; L.put(2, bk_ * cov(g.sdf(-y_ / H, (z + .012 * s) / H) * H, aa))
+    # nothing light runs along the folds: a broad dark panel with a fading screen on the thigh, chevrons across the calf
+    iv = (an + 1.5 * math.pi) % TAU - math.pi; bv = iv * np.clip(ra, .03, .10) / s; ob = np.abs(bv); tk_ = (sl - L1) / s; cf = leg * (tk_ > .05)
+    C_ = shape(tk_, bv, (.085, -.040), (.165, -.052), (.375, .000), (.165, .052), (.085, .040), (.055, .000)); L.put(0, cf * cov(C_ * s, aa)); ch = tk_ - .55 * ob; i_ = np.round((ch - .110) / .030).clip(0, 4)
+    L.put(2, cf * cov(np.maximum(np.abs(ch - .110 - .030 * i_) - (.0072 - .0013 * i_), C_ + .0085) * s, aa)); L.put(3, cf * (i_ == 0) * cov(np.maximum(np.abs(ch - .110) - .0072, C_ + .0085) * s, aa))
+    th_ = leg * (tk_ < -.09) * (sl > .015 * s); D_ = shape(sl / s, ob, (.010, .070), (.070, .078), (.300, .024), (.255, .006), (.070, .020), (.010, .030)); L.put(0, th_ * cov(D_ * s, aa)); L.put(1, th_ * (D_ < -.002) * halftone(sl / s, ob, .0125, np.clip((sl / s - .10) / .17, 0, .80)))
     ink = L.w[:, 2] + L.w[:, 3]; h = np.zeros(n)
     # ---- sewing ----
     kn = sl - L1; fr = np.cos(an - math.pi / 2)                                                      # 1 at the front of the leg, -1 behind
@@ -120,8 +123,8 @@ def race_pants(c):
     h += leg * seam((an) * np.clip(ra, .03, .1) + .040 * s, sl, row=1) * (np.abs(an) < 1.5) * step(L1 - .13, L1 - .15, sl) + leg * seam((np.abs(np.abs(an) - math.pi)) * np.clip(ra, .03, .1), sl, row=1)
     end = L1 + L2 - .012 * s - sl; cb = c.b_cuff; h += leg * (step(cb + .001, cb - .001, end) * ribs(c.j, 36 / 84, .0005) + seam(end - cb, c.j * .007, row=2, both=False)); h += seam(np.abs(A), sl + av, w=.0008, depth=.00025, row=0) * out
     te = sl - L1; h += leg * (.0024 * np.exp(-((te + .004 * s) / (.060 * s)) ** 2) * step(.3, -.4, fr) * wrinkle(sl, av, .022 * s, 11) + .0021 * step(.20 * s, .32 * s, te) * wrinkle(sl + .35 * av, av, .024 * s, 12) + .0013 * step(.12 * s, .03 * s, sl) * step(.2, -.4, fr) * wrinkle(sl * .8 + av * .6, av, .030 * s, 13)); h += c.is_('back') * seam(yk * s, y_, row=2) * (np.abs(yk) < .02)
-    u, vv = c.u, c.v; tw = .00006 * np.sin(TAU * (u + vv) / .0030); h += tw * (1 - rr) * (1 - .8 * ink) + .0001 * np.clip(ink, 0, 1); q = out * cov(A + .004, .002) * (1 - ink); dm, _ = dimples(u, vv, .0062, .0013, .0004); h += dm * q * step(.02, .06, sl)
-    return L, h, .80 - .22 * np.clip(ink, 0, 1) + .06 * rr
+    u, vv = c.u, c.v; tp_ = max(.0042, 4 * px); tw = np.sin(TAU * (u + vv) / tp_) + .5 * noise2(u, vv, .009); h += .00011 * tw * (1 - rr) * (1 - .4 * ink) + .0001 * np.clip(ink, 0, 1); q = out * cov(A + .004, .002) * (1 - ink); dm, _ = dimples(u, vv, .0062, .0013, .0004); h += dm * q * step(.02, .06, sl)
+    return L, h, .84 - .12 * np.clip(ink, 0, 1) + .06 * rr + .035 * tw * (1 - rr)                     # stretch twill: matt, its ribs seen in relief and in gloss
 
 
 def chaikin2(p):
@@ -131,10 +134,14 @@ def chaikin2(p):
 
 def race_shoes(S, G):
     from rider_a_native import poly
-    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); tong = G.on('tongue'); lace = ~tong & (ev(S.laces, P) - ev(S.outer, P) < -.0002); up = ~lace & ~tong
-    pan = poly(x, z, chaikin2(np.array([(.084, .034), (.120, .060), (.158, .080), (.178, .076), (.152, .056), (.146, .034)]))); sd = ay > .018; L.put(0, up * sd * cov(pan, aa)); L.put(2, up * sd * band(pan, -.0040, -.0016, aa))
-    p2 = poly(x, z, chaikin2(np.array([(.060, .034), (.090, .058), (.118, .078), (.124, .074), (.100, .056), (.076, .034)]))); L.put(2, up * sd * cov(p2, aa)); toe = x - (.232 + 5.5 * y * y); heel = (.050 - x) + .35 * (z - .05); L.put(0, up * cov(-heel, aa) * band(z, 0, .089, aa)); L.put(2, up * band(heel, .0012, .0034, aa) * band(z, 0, .089, aa)); L.put(3, up * band(toe, .0016, .0032, aa) * (z > .034))
-    g = bolt(); H_ = .0085; L.put(2, tong * (x < .13) * cov(g.sdf((y - .002) / H_, (z - .143) / H_) * H_, aa)); L.put(0, tong * 1.0 * cov(np.abs(y - .002) - .019, aa) * 0); L.put(2, lace * 1.0)
-    for d in (toe, -heel, pan): h += up * seam(d + .0022, y + z + x, w=.0006, depth=.0002, off=0, stitch=.0024, row=1)
-    dm, _ = dimples(x, np.where(np.abs(G.Nh[:, 2]) > .6, y, z), .0050, .0011, .00045); vent = up & (toe < -.004) & (x > .182) & (z > .040); h += vent * dm + lace * .00022 * np.sin(TAU * (y + (x + z) * .6) / .0022); L.put(1, 0 * x)
-    ink = L.w[:, 2] + L.w[:, 0]; h += (up | tong) * .00005 * np.sin(TAU * (x + z) / .0021) * np.sin(TAU * (y - z) / .0021); return L, h, np.where(lace, .9, np.where(ink > .5, .55, np.where(toe > 0, .5, .72)))
+    P, at = G.P, G.at; n = len(P); L = Layers(n); aa = at.px * 2.0; x, y, z = P.T; h = np.zeros(n); L.w[:] = 0; L.w[:, 1] = 1; ay = np.abs(y); tong = G.on('tongue'); lace = G.on('laces'); up = ~lace & ~tong; sd = ay > .018
+    pan = poly(x, z, chaikin2(np.array([(.084, .034), (.120, .060), (.158, .080), (.178, .076), (.152, .056), (.146, .034)]))); L.put(0, up * sd * cov(pan, aa)); L.put(2, up * sd * band(pan, -.0040, -.0016, aa))
+    p2 = poly(x, z, chaikin2(np.array([(.060, .034), (.090, .058), (.118, .078), (.124, .074), (.100, .056), (.076, .034)]))); L.put(2, up * sd * cov(p2, aa)); toe = x - (.232 + 5.5 * y * y); heel = (.050 - x) + .35 * (z - .05); L.put(0, up * cov(-heel, aa) * band(z, 0, .089, aa)); L.put(2, up * band(heel, .0012, .0034, aa) * band(z, 0, .089, aa))
+    an = ev(lambda Q: S.ankle(Q[:, 0], Q[:, 2]), P); gd = up & (ay > .011); L.put(1, gd * cov(an, aa)); L.put(3, gd * band(an, -.0062, -.0042, aa))                                                    # ankle guard with a coloured groove
+    bp = ev(S.bumper, P); L.put(0, up * cov(-toe, aa) * (z > .034)); L.put(1, up * cov(bp, aa)); L.put(3, up * band(toe, -.0012, .0008, aa) * cov(-bp, aa) * (z > .034)); L.put(2, up * band(bp, .0008, .0026, aa))      # toe cap in the first colour over a dark rubber bumper
+    ey = ev(S.eyelets, P); L.put(3, up * cov(ey - .0040, aa)); L.put(1, up * cov(ey - .0020, aa))                                                                                                              # eyelets
+    g = bolt(); H_ = .0085; L.put(2, tong * (x < .125) * cov(g.sdf((y - .002) / H_, (z - .137) / H_) * H_, aa)); L.put(2, lace * 1.0)
+    for d in (toe, -heel, pan): h += up * (bp > .001) * seam(d + .0022, y + z + x, w=.0006, depth=.0002, off=0, stitch=.0024, row=1)
+    dm, _ = dimples(x, np.where(np.abs(G.Nh[:, 2]) > .6, y, z), .0050, .0011, .00045); vent = up & (toe < -.004) & (x > .182) & (z > .040) & (ey > .006) & (bp > .002); h += vent * dm
+    h += lace * .00022 * np.sin(TAU * (y + (x + z) * .6) / .0022)
+    ink = L.w[:, 2] + L.w[:, 0]; h += (up | tong) * (bp > 0) * .00005 * np.sin(TAU * (x + z) / .0021) * np.sin(TAU * (y - z) / .0021); return L, h, np.where(lace, .9, np.where(up & (bp < 0), .62, np.where(up & (ey < .004), .30, np.where(ink > .5, .55, .72))))

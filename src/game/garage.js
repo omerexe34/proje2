@@ -38,6 +38,8 @@ export const BIKE_PAINT = [
   S('mor', 'Mor', '#5b2ea6', '#1a1030', '#ffb52e', '#fff6e2'), S('kum', 'Kum', '#c9a26b', '#2b2a24', '#d1452b', '#f7efdf'), S('limon', 'Limon', '#f2d21b', '#14171a', '#e8402a', '#f4f4f0'), S('yayla', 'Yayla', '#1f7a4d', '#0f2a22', '#f4c430', '#f4f4f0'),
   S('seker', 'Şeker', '#ee5fa0', '#3a1230', '#5cc3e8', '#ffffff'), S('bogaz', 'Boğaz', '#1d62b0', '#0b2440', '#ff8a2a', '#f4f4f0'),
 ];
+// Bare metal of the fork tubes and, for some paints, a coloured rim
+export const BIKE_TRIM = { fabrika: ['#dca044'], kirmizi: ['#dca044'], gece: ['#4a4e55'], kar: ['#c4cad0'], mor: ['#8a5ad6', '#5b2ea6'], kum: ['#8f6238'], limon: ['#4a4e55', '#f2d21b'], yayla: ['#4a4e55'], seker: ['#9a6fd8', '#ee5fa0'], bogaz: ['#c4cad0', '#1d62b0'] };
 // The tabs of the garage; `body`: is the model file with protectors there?
 export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, ...SLOTS.filter((s) => body || !s.body), { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT }];
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
@@ -50,6 +52,6 @@ export const DEFAULT_LOOK = {
   baran: { helmet: ['enduro', 'kum'], goggles: ['retro', 'kum'], jersey: ['a', 'kirazli'], pants: ['a', 'kum'], gloves: ['a', 'kum'], shoes: ['a', 'kum'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
   deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'bogaz'], gloves: ['a', 'gece'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
-// → { slot: [item, colour] | null } for a rider, with the player's choices applied
-export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}) }; }
+// → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
+export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }
 export const isFree = (rider, slot, item) => DEFAULT_LOOK[rider]?.[slot]?.[0] === item;

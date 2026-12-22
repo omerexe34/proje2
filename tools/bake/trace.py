@@ -87,8 +87,9 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
     k = max(1, n_sky); L /= k
     if G is not None: G /= k
     if look.lamps:                                                             # street lamps: direct light with shadows
-        pos, col = look.lamps
-        for q in pos:
+        pos, col = look.lamps; cols = getattr(look, 'cols', None)              # cols: a colour for each lamp
+        for j_, q in enumerate(pos):
+            if cols is not None: col = cols[j_]
             v = q - o + r.normal(0, 0.05, (m, 3)).astype(np.float32); D = np.linalg.norm(v, axis=1); v /= D[:, None]; c = np.clip((v * N).sum(1), 0, 1) * ((v * NG).sum(1) > 0) / (math.pi * (D * D + 0.4)); f = np.nonzero(c > 1e-4)[0]
             hit = sc.sc.run((o[f]).astype(np.float32), v[f].astype(np.float32), output=1) if len(f) else None
             if hit is None: continue

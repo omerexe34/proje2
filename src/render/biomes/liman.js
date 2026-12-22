@@ -1,29 +1,51 @@
 // Harbour: asphalt roads above the port, containers, sheds, cranes and the sea, clear noon light. (Drawing: city.js; light: looks.json)
 import { sea } from '../sea.js';
+import { Distant } from '../skyline.js';
 const BOX = ['#2f6f9e', '#b5452f', '#e6e1d2', '#4c7d5a', '#d9a53a', '#7a8791', '#c9643a', '#28506e'], SHED = ['#e3ded0', '#9fb9c4', '#d8b48a', '#b9c9b2', '#cf9a86'];
-const YARD = { z0: -34, z1: -6.4, h: 0.0, tile: 'concrete', yard: true }, LOW = { z0: 2.1, z1: 46, h: -4.4, tile: 'concrete', yard: true, tint: '#dcdcd8' };
-const lanes = (tile, low = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'concrete' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet: true }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...(low ? [LOW] : [])];
+const YARD = { z0: -34, z1: -6.4, h: 0.0, tile: 'concrete', yard: true }, LOW = { z0: 2, z1: 46, h: -4.4, tile: 'concrete', yard: true, tint: '#c9c8c2' }, LINE = [[3.55, 3.68], [3.86, 3.99], [7.35, 7.5]].map(([z0, z1]) => ({ z0, z1, h: -4.385, tile: 'kerb', yard: true, tint: '#e0a51e' }));     // the lower yard and its painted lanes
+const lanes = (tile, low = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'concrete' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet: true }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...(low ? [LOW, ...LINE] : [])];
 const front = { tile: 'quay', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 4.5 }, deep = { ...front, deep: 24 };
-const SEC = { asphalt: { lanes: lanes('asphalt'), front, wall: 'quay', riser: 'kerb' }, concrete: { lanes: lanes('concrete', false), front: deep, wall: 'quay', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }, LOW], front: { ...front, edge: 0.17, h: 0 }, wall: 'quay', riser: 'kerb', stepTile: 'step' } };
-let quay = 1e9;
+const SEC = { asphalt: { lanes: lanes('asphalt'), front, wall: 'quay', riser: 'kerb' }, concrete: { lanes: lanes('concrete', false), front: deep, wall: 'quay', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }, LOW, ...LINE], front: { ...front, edge: 0.17, h: 0 }, wall: 'quay', riser: 'kerb', stepTile: 'step' } };
+let quay = 1e9; const STEEL = ['#e0702c', '#3b78ad', '#dba62e'], GANTRY = [100, 186, 283, 398, 474];      // cranes across the road, where nobody flies high
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+// The container terminal at the foot of the hill and, behind the bay, the quay with cranes and ships: everything stands where it belongs, so it grows on the way down
+function terminal(w, water, T) {
+  const L = [], put = (name, x, y, z, rot = 0, tint = null, wet = false) => L.push({ name, x, y, z, rot, tint: tint && rgb(tint), wet }), yard = ['yard_a', 'yard_b', 'yard_a', 'yard_c', 'yard_b'], y0 = T.street(T.finishX + 60) - 0.12, end = T.finishX + 62, fill = [];
+  for (let k = 1; k <= 7; k++) for (let j = 0; j < 4; j++) { const x = end - 80 * k, z = -34 - 60 * j; if (x + 80 > 1.6 * -z) put(yard[(k * 2 + j * 3) % 5], x, y0, z); }
+  const a = 0.307, c = Math.cos(a), s = Math.sin(a), qx = end + 85, qz = -262, y1 = water + 3.2, at = (u, v) => [qx + c * u + s * v, qz + s * u - c * v]; // u along the quay, v inland
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const [x, z] = at(i * 80, j * 60); put(j ? yard[(i * 3 + j * 2) % 5] : 'apron', x, y1, z, -a, null, !j); }
+  [52, 118, 184, 330, 396, 520, 586, 652].forEach((u, i) => { const [x, z] = at(u, 0); put('sts', x, y1, z, -a, STEEL[[0, 0, 1, 2, 2, 1, 0, 1][i]], true); });
+  for (const [n, u, t] of [['ship', 14, '#33597d'], ['bulker', 292, '#3f6b55'], ['ship', 486, '#8b3a30']]) { const [x, z] = at(u, n === 'ship' ? -18.5 : -15.5); put(n, x, water, z, -a, t, true); }
+  put('bulker', 890, water, -22, -1.0, '#44525e', true); for (const [x, z, r, t] of [[684, -66, -0.4, '#d8d3c5'], [742, -150, -0.9, '#c8542f'], [716, -14, 0.2, '#3b78ad'], [812, -96, -0.6, '#e4e0d4']]) put('launch', x, water, z, r, t, true);
+  fill.push({ y: y0 - 0.25, p: [[end - 640, -420], [end - 640, -34], [end, -34], [end, -420]] }, { y: y1 - 0.3, p: [[end - 40, -700], [end - 40, -240], at(3, 0), at(3, 420)] });
+  const D = new Distant(w.kits, L, { mirror: water, fill, ground: 'apron' }); w.scene.add(D.group); w.distant = D;
+}
 export default {
-  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['crowd_liman', 'liman', 'street_liman'],
+  id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['crowd_liman', 'liman', 'street_liman', 'port'],
   street: { section: (surf, x, g) => (surf === 'water' ? null : g.step ? SEC.step : surf === 'concrete' && x > quay ? SEC.concrete : surf === 'concrete' ? { ...SEC.asphalt, lanes: lanes('concrete') } : SEC.asphalt) }, wind: { x: 1, z: 0.4, strength: 1 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; },
+  dispose(w) { w.distant?.dispose(); },
   smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#2f6f9e', '#b5452f', '#d9a53a'], sound: 'crate' } },
   build(w) {
     const T = w.track, r = () => w.r(), pick = (a) => a[Math.floor(r() * a.length)], any = (...n) => n.filter((k) => w.kits.has(k)), roofs = (T.objects || []).filter((o) => o.solid || o.model === 'container_ramp'), on = (q) => roofs.some((o) => q > o.x - 9 && q < (o.solid || o.x + 6) + 6), basin = (T.marks.find((q) => q.type === 'sea') || { x: 1e9 }).x, wet = (q, l = 0) => q + l > basin - 3 && q < basin + 12;
-    sea(w, { x0: T.x0 - 60, x1: T.finishX + 420, z0: 2.05, z1: 460, y: this.water }); sea(w, { x0: basin - 1, x1: basin + 10.5, z0: -60, z1: 2.06, y: this.water });
+    sea(w, { x0: T.x0 - 60, x1: T.finishX + 700, z0: -340, z1: 460, y: this.water }); terminal(w, this.water, T);
     // behind the road: sheds, silos, tanks and stacks of containers, further back the cranes
     let x = T.x0 + 2; const big = ['warehouse_a', 'warehouse_b', 'harbour_office', 'silos', 'warehouse_b', 'tank_oil', 'tank_gas', 'warehouse_a']; let k = 0;
     const stack = (sx, z, high, o = {}) => { const y = o.y ?? w.H(sx, -8), c = pick(BOX), long = r() < 0.6; for (let h = 0; h < high; h++) w.put(long ? 'container_40' : pick(['container_20', 'container_20b']), { x: sx + (r() - 0.5) * 0.3, y: y + h * 2.59, z, tint: h && r() < 0.35 ? c : pick(BOX), order: 6, ...o, y0: 0 }); return long ? 13.2 : 7.2; };
     while (x < T.finishX + 60) {
-      if (wet(x, 22)) { x += 3; continue; } if (r() < 0.5) { const n = big[k++ % big.length], m = w.kits.get(n); if (!m) continue; const e = w.put(n, { x: x + (m.box.min.x < -1.5 ? m.w / 2 : 0), z: m.box.min.x < -1.5 ? -6.6 - m.d / 2 : -6.6, tint: pick(SHED), order: 6 }); void e; x += m.w + 1.5; }
+      if (wet(x, 22)) { x += 3; continue; } { const g = GANTRY.find((q) => x > q - 24 && x < q + 5.4); if (g) { if (x < g - 5.4 - 8) { x += stack(x + 6.6, -8.4, 1 + Math.floor(r() * 3)) + 0.6; continue; } x = g + 5.4; continue; } } if (r() < 0.5) { const n = big[k++ % big.length], m = w.kits.get(n); if (!m) continue; const e = w.put(n, { x: x + (m.box.min.x < -1.5 ? m.w / 2 : 0), z: m.box.min.x < -1.5 ? -6.6 - m.d / 2 : -6.6, tint: pick(SHED), order: 6 }); void e; x += m.w + 1.5; }
       else { const n = 1 + Math.floor(r() * 3); let wide = 0; for (let q = 0; q < 3; q++) { const l = stack(x + 6.6, -8.4 - q * 2.9, Math.min(4, n + (q ? Math.floor(r() * 3) : 0))); wide = Math.max(wide, l); } x += wide + 1.2; }
     }
-    for (let q = T.x0 + 20; q < T.finishX + 160; q += 62) w.put(pick(['crane_portal', 'crane_tower']), { x: q, z: -40, tint: null, order: 7 });
+    for (let q = T.x0 + 20; q < T.finishX + 160; q += 62) w.put(pick(['crane_portal', 'crane_tower']), { x: q, z: -28.5, tint: pick(STEEL), order: 7 }); GANTRY.forEach((q, i) => w.put('gantry', { x: q, y: T.street(q), tint: STEEL[i % 3], order: 7 }));
     // the yard on the right, one level lower: only seen from behind
-    for (let q = T.x0 + 8; q < basin - 22; q += 14.5) for (const [z, m] of [[9, 2], [12.2, 3], [21, 3], [24.2, 4], [33, 4]]) { if (r() < 0.22) continue; const y = Math.min(T.street(q - 6), T.street(q + 7)) - 4.4, high = 1 + Math.floor(r() * m); for (let h = 0; h < high; h++) { const e = w.put('container_40', { x: q, y: y + h * 2.59, z, tint: pick(BOX), order: 7 }); if (e) { e.low = true; e.noshade = true; } } }
+    const low = (e) => { if (e) e.low = e.noshade = true; return e; }; w.placer.max = Math.max(w.placer.max || 40, 80);
+    for (let q = T.x0 + 8; q < basin - 22; q += 14.5) for (const [z, m] of [[9.4, 2], [12.2, 3], [24.2, 4]]) { if (r() < 0.22) continue; const y = Math.min(T.street(q - 6), T.street(q + 7)) - 4.4, high = 1 + Math.floor(r() * m); for (let h = 0; h < high; h++) low(w.put('container_40', { x: q, y: y + h * 2.59, z, tint: pick(BOX), order: 7 })); }
+    // at the foot of the wall, where the rider looks down on it: lorries, short stacks, forklifts and goods along the painted lane, standing on the slope
+    const yard = any('barrels', 'cable_drum', 'pallet_stack', 'forklift'), lie = (n, x, z, dy = 0, o = {}) => { const m = w.kits.get(n); if (!m) return null; const h = m.w / 2; return low(w.put(n, { x, y: T.street(x) - 4.4 + dy, z, slope: (T.street(x + h) - T.street(x - h)) / m.w, order: 7, ...o })); }; let n0 = '';
+    for (let q = T.x0 + 6, i = 0; q < basin - 14; i++) {
+      const leg = GANTRY.find((g) => q > g - 11.5 && q < g + 5); if (leg) { q = leg + 5.2; continue; } const k = i % 4;
+      if (k === 1) { lie('flatbed_truck', q + 5.5, 5.5, 0, { tint: pick(BOX) }); q += 12.5; } else if (k === 3) { const n = r() < 0.5 ? 2 : 1; for (let h = 0; h < n; h++) lie('container_20', q + 3.2, 5.6, h * 2.59, { tint: pick(BOX) }); q += 7.4; } else { for (let g = 0; g < 3; g++) { const n = pick(yard.filter((v) => v !== n0)); n0 = n; lie(n, q + 0.8, 4.7 + r() * 1.1, 0, { rot: n === 'forklift' ? (r() - 0.5) * 0.6 : 0 }); q += (w.kits.get(n).w || 1) + 0.8 + r(); } }
+    }
     for (const [n, dx, z] of [['ship_bow', 70, 38], ['tug', -14, 13], ['boat_a', 8, 9], ['boat_b', 30, 8], ['boat_c', 48, 14], ['boat_a', 84, 10], ['tug', 120, 20], ['boat_b', 104, 9]]) { const e = w.put(n, { x: basin + dx, y: this.water, z, order: 7 }); if (e) { e.low = true; e.noshade = true; } }
     // race dressing
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x) && !wet(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }

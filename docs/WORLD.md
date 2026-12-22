@@ -36,3 +36,5 @@ At most 120 draw calls and 300 000 triangles at every place (`drawInfo` in `tool
 ## Looking at it
 
 `node tools/ride.mjs level=<id> size=440x956 q=medium at=60,170,330 finish=1 out=tmp/x_` rides in the real game and takes pictures. No area may be empty, floating, repeated or flickering, and the next obstacle must be clear at a glance.
+
+The cards of the main menu show one picture per trail: `node tools/cards.mjs` takes them in the real game and writes `assets/ui/maps.webp` (order of `LEVELS`, last the endless ride). Run it again when a map looks different or `LEVELS` changes.
