@@ -8,6 +8,17 @@ def sym(half, r=4.0):
     h = [tuple(p) if len(p) > 2 else (*p, r) for p in half]; left = [(-a, b, c) for a, b, c in h[::-1] if abs(a) > 1e-6]; return ccw(round_poly(h + left, r))
 
 
+def side_(p, s, r=4.0):
+    """Outline with corner radii, on the right (s = 1) or mirrored to the left (-1)."""
+    return ccw(flip(round_poly(p, r), s))
+
+
+def vent(a, b, w0, w1=None, s=1, c=.3):
+    """Sharp-edged slot between two points: 4 corners, the outer lower one cut off."""
+    a, b = np.asarray(a, float), np.asarray(b, float); w1 = w0 if w1 is None else w1; d = b - a; l = np.linalg.norm(d); d = d / l; n = np.array([-d[1], d[0]]); k = w1 * c
+    return ccw(flip([a - n * w0 / 2 + d * w0 * c, b - n * w1 / 2 - d * k, b - n * (w1 / 2 - k), b + n * w1 / 2, a + n * w0 / 2, a - n * (w0 / 2 - w0 * c)], s))
+
+
 def flip(q, s):
     q = np.asarray(q, float) * [s, 1]; return q
 
@@ -23,20 +34,20 @@ class Item:
     def part(self, *a, **k): p = Part(*a, **k); self.parts.append(p); return p
 
     # ---- soft panel: spacer fabric or foam with bound, stitched rim
-    def panel(self, chart, side, out, h=5.0, base=-6.0, rim=1, fabric='airmesh', code='k', size=58.0, bind=9.0, prof=None, hmax=40, turn=40, sh=None, k=1.0, **kw):
+    def panel(self, chart, side, out, h=5.0, base=-6.0, rim=1, fabric='airmesh', code='k', size=58.0, bind=9.0, prof=None, hmax=40, turn=40, sh=None, k=1.0, extra=(), **kw):
         A = self.A; im = A.fill(chart, grown(out, 5), code, 0.85); A.clear(im); getattr(A, fabric)(im) if fabric else None; q = thin(ccw(out), 5, 12)
         if bind: b = A.line(chart, q, bind, rim, 0.0, 0.8, True); self.clear(b); A.knit(b, 1.3, 0.10); A.stitch(chart, inset(q, bind / 2 - 1.2), 'k' if rim != 'k' else 1)
         o, pts = thin(ccw(out), hmax, turn), None
         if (sh or self.sh) == 'torso' and side != 'ang':           # shoulder straps: short edges and a row of points in the middle, so that they bend round
-            n = np.roll(o, -1, 0); o = np.vstack([a + (b - a) * np.linspace(0, 1, (int(np.linalg.norm(b - a) / 15) if min(a[1], b[1]) > 478 and abs(a[0] - b[0]) < 95 else 0) + 2)[:-1, None] for a, b in zip(o, n)])
-            pts = [(s * (x + d), y) for s in (1, -1) for x, y in ((130, 479), (148, 486), (166, 493), (184, 500), (201, 507)) for d in (-14, 5)]
+            n = np.roll(o, -1, 0); o = np.vstack([a + (b - a) * np.linspace(0, 1, (int(np.linalg.norm(b - a) / 22) if min(a[1], b[1]) > 478 and abs(a[0] - b[0]) < 95 else 0) + 2)[:-1, None] for a, b in zip(o, n)])
+            pts = [(s * (x + d), y) for s in (1, -1) for x, y in ((130, 479), (148, 486), (166, 493), (184, 500), (201, 507)) for d in (-14, 5)] + [(s * x, y) for x, y in extra for s in ((1, -1) if x else (1,))]
         p = self.part(sh or self.sh, side, **kw); plate(p, o, h, base, size=size, uv=A.uv(chart), prof=prof or [(4.5, 0.0), (0.0, 3.6)], pts=pts, raw=True); p.K *= k; return p
 
     def clear(self, im): self.A.clear(im)
 
     # ---- hard plate: painted plastic with groove, screws, vents
-    def plate(self, chart, side, out, h, code=0, base=0.0, holes=(), slots=(), rough=0.36, groove=5.0, bevel=2.2, size=46.0, lines=(), rigid=0.6, wear=26, seed=1, sh=None, hmax=36, turn=38, tex='grain', prof=None, uv=None, shade=True, copies=1, pts=None, **kw):
-        """out: outline or list of outlines that share one design (then `uv` places them)."""
+    def plate(self, chart, side, out, h, code=0, base=0.0, holes=(), slots=(), rough=0.36, groove=5.0, bevel=2.2, size=46.0, lines=(), rigid=0.6, wear=26, seed=1, sh=None, hmax=36, turn=38, tex='grain', prof=None, uv=None, shade=True, fields=(), pts=None, **kw):
+        """fields: moulded steps [(outline, mm, chamfer)] in the mesh; finer relief is painted with A.field afterwards."""
         A = self.A; g = grown(out, 1.4)
         if shade: A.shade(chart, [out])
         im = A.fill(chart, g, code, rough); self.clear(im)
@@ -45,7 +56,7 @@ class Item:
         if wear: A.wear(chart, g, seed, wear)
         for q in slots: self.slot(chart, q)
         for q in holes: self.floor(chart, q)
-        p = self.part(sh or self.sh, side, rigid=rigid, **kw); plate(p, out, h, base, bevel, holes, lines, size, hmax, turn, uv or A.uv(chart), prof, pts=pts); return p
+        p = self.part(sh or self.sh, side, rigid=rigid, **kw); plate(p, out, h, base, bevel, holes, lines, size, hmax, turn, uv or A.uv(chart), prof, pts=pts, fields=fields); return p
 
     def slot(self, chart, q, code='k', deep=2.6):
         """Painted recess (vent that is too small for real walls)."""
@@ -53,7 +64,7 @@ class Item:
 
     def floor(self, chart, q):
         """What is seen through a real vent: shaded spacer fabric."""
-        A = self.A; im = A.fill(chart, inset(thin(ccw(q), 4, 15), 0.9), 'k', 0.9); self.clear(im); A.airmesh(im, 4.0, 0.8, 0.45); o, a = A.loc(im, 1); A.occ[o] *= 1 - 0.40 * a
+        A = self.A; im = A.fill(chart, inset(ccw(q) if len(q) < 8 else thin(ccw(q), 4, 15), 0.9), 'k', 0.9); self.clear(im); A.airmesh(im, 4.0, 0.8, 0.45); o, a = A.loc(im, 1); A.occ[o] *= 1 - 0.40 * a
 
     # ---- straps
     def web(self, side, path, w, h, n=8, t=1.8, buckle_at=None, bang=0.0, sh=None, rigid=0.0, ends=True, weights=None, bw=None, small=False):

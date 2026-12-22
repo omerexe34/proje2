@@ -1,11 +1,14 @@
 """Paint atlas of the body gear: like gear_head_tex.Paint, but any size, with charts in millimetres, fixed dark fabric (alpha 0) and steel (metal channel)."""
 import io, math
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 from gear_head_geo import poly_dist  # noqa: F401
 from gear_head_glb import Tex
-from gear_head_tex import RAD, Paint, cells, goat_polys, noise, normal_map, sm, text_polys
+from gear_head_tex import RAD, Paint, noise, normal_map, sm
+
+
+MARK = np.array([(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.12), (-.66, -.12)])        # the only mark: a bolt that runs down one stair
 
 
 class TexA(Tex):
@@ -85,16 +88,42 @@ class Atlas(Paint):
         if seat: self.lift(self.img(name, [p], width=2.2, closed=False), -0.35, 0.8)
         seg = [g(np.array([i, i + .5, i + dash / step]) * l[-1] / n) for i in range(n)]; im = self.img(name, seg, width=w, closed=False); self.put(im, code, 0.8); self.lift(im, 0.45, 0.4)
 
-    def logo(self, name, c, size, code=3, mm=0.5, ang=0.0, rough=0.35, squash=1.0):
-        fill, cut = goat_polys(); a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); f = lambda p: (np.asarray(p) * [squash, 1] * size) @ R.T + np.asarray(c, float); im = self.img(name, [f(p) for p in fill], [f(p) for p in cut])
+    def mark(self, name, c, size, code=3, mm=0.6, ang=0.0, rough=0.35):
+        """The small stepped bolt."""
+        a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); im = self.img(name, [(MARK * size) @ R.T + np.asarray(c, float)])
         if code is not None: self.put(im, code, rough)
-        if mm: self.lift(im, mm, 0.6)
+        if mm: self.raised(im, mm, 0.7)
+        return im
 
-    def word(self, name, s, c, h, code=3, mm=0.4, ang=0.0, rough=0.35, stretch=1.0, slant=0.18, flip=False):
-        polys, w = text_polys(s, slant); a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); im = self.img(name, [((p - [w * .5 + slant / 2, 0.5]) * [h * stretch, h]) @ R.T + np.asarray(c, float) for p in polys])
+    # ---- graphics and moulded relief
+    def cut(self, im, name, polys, minus=()):
+        """Coverage image limited to polygons (and kept off others)."""
+        im = ImageChops.multiply(im, self.img(name, polys))
+        return ImageChops.multiply(im, ImageChops.invert(self.img(name, list(minus)))) if len(minus) else im
+
+    def raised(self, im, mm, w=2.0):
+        """Raised (mm > 0) or sunk field with a straight, crisp chamfer of width w on the inner side of its outline."""
+        q, a = self.loc(im, 4); d = ndi.distance_transform_edt(a > .5) - .5 * (a > .5); self.h[q] += mm * ndi.gaussian_filter(np.clip(d / self.s / w, 0, 1), .55); return im
+
+    def field(self, name, poly, mm, w=2.0, code=None, rough=None, clip=None, minus=(), shade=0.0):
+        """Moulded field of a shell: chamfered step, optionally with its own colour; shade darkens the floor of a sunk one."""
+        im = self.img(name, [poly]); im = self.cut(im, name, clip, minus) if clip is not None else im
         if code is not None: self.put(im, code, rough)
-        if mm: self.lift(im, mm, 0.6)
-        return w * h * stretch
+        if shade: o, a = self.loc(im, 1); self.occ[o] *= 1 - shade * a
+        return self.raised(im, mm, w)
+
+    def dots(self, name, box, d0, d1, code, pitch=4.2, big=1.0, clip=None, minus=(), rough=None, ang=30.0):
+        """Halftone that fades from d0 (full) to d1 (nothing); box: polygon that holds it."""
+        box = np.asarray(box, float); lo, hi = box.min(0), box.max(0); c = (lo + hi) / 2; n = int(np.ptp(box, axis=0).max() / pitch * .9) + 2; a = ang * RAD; R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); i, j = np.meshgrid(np.arange(-n, n + 1), np.arange(-n, n + 1)); P = np.c_[(i + .5 * (j % 2)).ravel(), j.ravel() * .866] * pitch @ R.T + c
+        P = P[np.all((P > lo - 3) & (P < hi + 3), 1)]; d0, d1 = np.asarray(d0, float), np.asarray(d1, float); t = np.clip((P - d0) @ (d1 - d0) / ((d1 - d0) @ (d1 - d0)), 0, 1); r = pitch * .60 * big * np.sqrt(1 - t); six = np.stack([np.cos(np.arange(10) * math.pi / 5), np.sin(np.arange(10) * math.pi / 5)], 1)
+        im = self.cut(self.img(name, [p + six * q for p, q in zip(P, r) if q > .35]), name, [box] if clip is None else clip, minus); im = self.cut(im, name, [box]); self.put(im, code, rough); return im
+
+    def bands(self, name, a, b, ws, code, clip=None, minus=(), rough=None, mm=0.0):
+        """Tapering parallel slashes: a, b = one long edge (start, end); ws = [(offset at a, width at a, offset at b, width at b)], offsets to the left of a -> b."""
+        a, b = np.asarray(a, float), np.asarray(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); P = [np.array([a + n * o0, b + n * o1, b + n * (o1 + w1), a + n * (o0 + w0)]) for o0, w0, o1, w1 in ws]; im = self.img(name, P); im = self.cut(im, name, clip, minus) if clip is not None else im
+        if code is not None: self.put(im, code, rough)
+        if mm: self.raised(im, mm, .8)
+        return im
 
     # ---- materials inside a coverage image
     def _grid(self, q): return np.mgrid[q].astype(np.float32) + 0.5

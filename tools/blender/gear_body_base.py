@@ -206,6 +206,21 @@ def inset(Q, s):
 WEAR = ["kaan"]                                                              # rider whose clothes give the weights of the webbing
 
 
+def on_shirt(q, side):
+    """Skin weights for webbing: exactly those of the shirt triangle below every point, on the rider named by WEAR (wide shirts follow the arm below the armpit)."""
+    r = WEAR[0]; R = rider(r); p = R.parts['Jersey']
+    if r not in SHIRT: arm = sum(p['W'].get(b, 0) for b in ('foreArmR', 'foreArmL', 'handR', 'handL')); F = p['F'][(arm[p['F']] < .05).all(1)] if np.ndim(arm) else p['F']; SHIRT[r] = F, BVHTree.FromPolygons([Vector(x) for x in p['P']], [tuple(map(int, f)) for f in F])
+    F, tree = SHIRT[r]; X, _ = shell('torso', r).at(q, 4.0, side); W = np.zeros((len(X), len(BONES)))
+    for i, x in enumerate(X):
+        c, _, k, _ = tree.find_nearest(Vector(x)); f = F[k]; A = p['P'][f]; b = np.clip(np.linalg.lstsq(np.vstack([A.T, np.full(3, 1e3)]), np.r_[np.array(c), 1e3], rcond=None)[0], 0, 1); b /= b.sum()
+        for n, w in p['W'].items():
+            if n in BI: W[i, BI[n]] = w[f] @ b
+    return W / np.maximum(W.sum(1, keepdims=True), 1e-6)
+
+
+SHIRT = {}
+
+
 class Part:
     """Triangles in the shell space of one body part. rigid: 0 = bends like the cloth ... 1 = the whole part moves with the weights of its centre."""
     def __init__(self, sh, side='front', mat='PAINT', rigid=0.0, weights=None, ao=1.0, centre=None):
@@ -255,9 +270,36 @@ def tri(Q, holes=(), lines=(), size=28.0, pts=None):
     f = f[k]; d1, d2 = P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]; a = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; f[a < 0] = f[a < 0][:, ::-1]; return P, f[np.abs(a) > 1e-4]
 
 
-def plate(p, out, h, base=0.0, bevel=2.0, holes=(), lines=(), size=28.0, hmax=24.0, turn=26.0, uv=None, prof=None, hole_prof=None, wall_k=0.75, pts=None, raw=False, unfold=0.0):
-    """unfold: how far the walls spread outwards in the texture (1 = true to scale). Plate with rounded rim and walls down to `base`, optionally with holes. h: height or function(q). prof: [(inset, drop below the top)] from the top rim to the edge."""
-    out = ccw(out) if raw else thin(ccw(out), hmax, turn); hl = [thin(ccw(x), 60, 80, 4)[::-1] for x in holes]; hf = h if callable(h) else (lambda q: np.full(len(q), float(h))); prof = prof or [(bevel, 0.0), (0.0, bevel)]; hp = hole_prof or prof
+def crossings(Q, L):
+    """Closed outline Q -> [(edge, place on it)] where the lines L cross it."""
+    A, B = Q, np.roll(Q, -1, 0); o = set()
+    for l in L:
+        l = np.asarray(l, float)
+        for c, d in zip(l[:-1], l[1:]):
+            r, s = B - A, d - c; k = r[:, 0] * s[1] - r[:, 1] * s[0]; k = np.where(np.abs(k) < 1e-9, 1e-9, k); w = c - A; t, u = (w[:, 0] * s[1] - w[:, 1] * s[0]) / k, (w[:, 0] * r[:, 1] - w[:, 1] * r[:, 0]) / k
+            o |= {(int(i), round(float(t[i]), 4)) for i in np.where((t > .02) & (t < .98) & (u >= 0) & (u <= 1))[0]}
+    return sorted(o)
+
+
+def bossed(h, fields):
+    """Height function with raised (or sunk) fields [(closed outline, millimetres, chamfer width)] -> (function, crease lines)."""
+    F = [(ccw(o), mm, w) for o, mm, w in fields]; g = h if callable(h) else (lambda q: np.full(len(q), float(h)))
+    def f(q):
+        z = np.array(g(q), float)
+        for o, mm, w in F: z = z + mm * np.where(inside(o, q), np.clip(poly_dist(o, q) / w, 0, 1), 0)
+        return z
+    return f, [np.vstack([x, x[:1]]) for o, _, w in F for x in (o, inset(o, w))]
+
+
+def plate(p, out, h, base=0.0, bevel=2.0, holes=(), lines=(), size=28.0, hmax=24.0, turn=26.0, uv=None, prof=None, hole_prof=None, wall_k=0.75, pts=None, raw=False, unfold=0.0, fields=()):
+    """unfold: how far the walls spread outwards in the texture (1 = true to scale). Plate with rounded rim and walls down to `base`, optionally with holes. h: height or function(q). prof: [(inset, drop below the top)] from the top rim to the edge.
+    fields: moulded steps of the surface, see bossed(); they may run out over the rim."""
+    out = ccw(out) if raw else thin(ccw(out), hmax, turn)
+    if len(fields):
+        h, L = bossed(h, fields); lines = [*lines, *L]; X = crossings(inset(out, (prof or [(bevel, 0)])[0][0]), L); o = []
+        for i in range(len(out)): o.append(out[i]); o += [out[i] + (out[(i + 1) % len(out)] - out[i]) * t for j, t in X if j == i]
+        out = np.array(o)
+    hl = [(ccw(x) if len(x) < 8 else thin(ccw(x), 60, 80, 4))[::-1] for x in holes]; hf = h if callable(h) else (lambda q: np.full(len(q), float(h))); prof = prof or [(bevel, 0.0), (0.0, bevel)]; hp = hole_prof or prof
     top = inset(out, prof[0][0]); ht = [inset(x, hp[0][0]) for x in hl]; P, F = tri(top, [x[::-1] for x in ht], lines, size, pts); g = (p.G.max() + 1) if len(p.G) else 0; p.add(P, hf(P), uv(P), F, g)
     for L, pr in [(out, prof)] + [(x, hp) for x in hl]:
         n = len(L); R = [(inset(L, a), d) for a, d in pr]; hs = [hf(R[0][0]) - d for _, d in R] + [np.full(n, float(base))]; qs = [r[0] for r in R] + [L - (inset(L, 1.0) - L) * 0.6]; Q = np.vstack(qs); H = np.concatenate(hs); m = len(qs); f = []
