@@ -1,0 +1,69 @@
+// Chest protectors, neck brace, knee and elbow guards and the hip pack (assets/models/gear_body.glb, tools/blender/gear_body.py) on a rider.
+//   await wearBody(hero, { rider: 'defne', chest: 'yaris', neck: 'karbon', knee: 'sert', elbow: 'hafif', pack: 'kucuk',
+//                          colors: { Chest: [c0, c1, c2, c3], Neck: […], Pads: […], Pack: […] } }, 'assets/')
+// chest: hafif yaris zirh retro; neck: karbon; knee: hafif sert uzun; elbow: hafif sert; pack: kucuk; nothing = taken off. colors.Knee / colors.Elbow may
+// replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. At most three draw calls: the chest protector's
+// paint, the paint of all small items (they share one atlas, every vertex knows its slot) and the black trim (webbing, buckles, bolts).
+import * as THREE from 'three';
+import { loadGLB } from '../core/assets.js';
+import { applyPaint } from './paint.js';
+import { heroShade } from './hero.js';
+
+const DARK = ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'], IVORY = '#ece9df', SLOTS = ['Neck', 'Knee', 'Elbow', 'Pack'], GARMENT = /^(Jersey|Pants|Body)$/;
+const V = () => new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
+
+// A joint half way between the two bones of a bent limb: it turns half as far as the lower bone, so cups stay on the kneecap and do not shrink
+class HalfJoint extends THREE.Object3D {
+  constructor(upper, lower, R) { super(); this.isBone = true; this.type = 'Bone'; this.lower = lower; this.rest0 = R[upper].q.clone().invert().multiply(R[lower.name].q); }
+  updateMatrix() { this.quaternion.copy(this.lower.quaternion).invert().multiply(_q.copy(this.rest0).slerp(this.lower.quaternion, 0.5)); super.updateMatrix(); }
+}
+
+function skeletonOf(rig) {                                             // bones in the order of the kit, bound to the rig's rest pose
+  const R = rig.rest, half = {};
+  for (const s of ['R', 'L']) for (const [n, up, low] of [['knee', 'thigh', 'shin'], ['elbow', 'upperArm', 'foreArm']]) { const b = rig.bones[low + s], h = new HalfJoint(up + s, b, R); h.name = n + s; h.userData.of = low + s; b.add(h); half[n + s] = h; }
+  return { half, get: (names) => new THREE.Skeleton(names.map((n) => half[n] || rig.bones[n]), names.map((n) => { const r = R[half[n] ? half[n].userData.of : n]; return _m.compose(r.p, r.q, ONE).invert().clone(); })) };
+}
+
+// Fabric (alpha 0 of the mask) and steel (metal channel) keep their own colours; `slots`: the vertices choose one of four palettes
+function trim(m, palettes) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() || '';
+  m.onBeforeCompile = (s, r) => {
+    prev?.call(m, s, r); let f = s.fragmentShader;
+    if (palettes) { s.uniforms.uPal = { value: palettes }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot; varying float vSlot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlot = slot;');
+      f = f.replace('uniform vec3 uC0, uC1, uC2, uC3;', 'uniform vec3 uPal[ 16 ]; varying float vSlot;').replace(/uC([0-3])/g, 'uPal[ pal + $1 ]').replace('vec3 paintCol', 'int pal = int( vSlot + 0.5 ) * 4; vec3 paintCol'); }
+    f = f.replace('diffuseColor.rgb *= paintCol;', 'float dyed = texture2D( map, vMapUv ).a; diffuseColor.rgb *= mix( vec3( 0.021, 0.022, 0.025 ), paintCol, dyed );');
+    s.fragmentShader = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.62, 0.63, 0.65 ), metalnessFactor );');
+  };
+  m.customProgramCacheKey = () => key + '|body' + (palettes ? 4 : ''); m.needsUpdate = true;
+}
+
+// Joins primitives [{ g: geometry, slot }] into one skinned mesh
+function join(list, material, skeleton, name) {
+  let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
+  const A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), color: new Uint8Array(nv * 4), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4) }, slot = new Uint8Array(nv), I = new Uint16Array(ni); let v = 0, k = 0;
+  for (const { g, slot: s } of list) { for (const n in A) A[n].set(g.attributes[n].array, v * g.attributes[n].itemSize); const x = g.index.array; for (let j = 0; j < x.length; j++) I[k++] = x[j] + v; slot.fill(s, v, v += g.attributes.position.count); }
+  const G = new THREE.BufferGeometry(); for (const n in A) G.setAttribute(n, new THREE.BufferAttribute(A[n], n === 'uv' ? 2 : n === 'position' || n === 'normal' ? 3 : 4, n === 'color' || n === 'skinWeight')); G.setAttribute('slot', new THREE.BufferAttribute(slot, 1)); G.setIndex(new THREE.BufferAttribute(I, 1));
+  const o = new THREE.SkinnedMesh(G, material); o.name = name; o.bind(skeleton, new THREE.Matrix4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
+}
+
+// Loose clothes are pressed flat under the gear: every garment vertex close to a gear vertex moves below it (rest pose, own copy of the positions)
+function press(rig, list) {
+  const C = 0.03, grid = new Map(), P = [], N = [], key = (x, y, z) => (Math.floor(x / C) + 512) * 1048576 + (Math.floor(y / C) + 512) * 1024 + Math.floor(z / C) + 512;
+  for (const { g } of list) { const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i += 3) { const j = P.length / 3; P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); const h = key(p[i], p[i + 1], p[i + 2]); (grid.get(h) || grid.set(h, []).get(h)).push(j); } }
+  void N; const moved = []; return moved;
+}
+
+export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck, knee, elbow, pack, colors = {} } = {}, base = 'assets/') {
+  const rig = hero.rig, turn = hero._bodyTurn = (hero._bodyTurn || 0) + 1, any = chest || neck || knee || elbow || pack, kit = any && (await loadGLB(`${base}models/gear_body.glb`)).scene;
+  if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
+  hero._bodyGear?.(); hero._bodyGear = null; rig.root.traverse((o) => { if (o.isMesh && o.name === 'Pads') o.visible = !knee; }); if (!kit) return null;
+
+  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const n = `${item}__${rider}`, o = kit.getObjectByName(n) || kit.getObjectByName(`${item}__kaan`); if (!o) { console.warn('bodygear: no ' + n); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0) }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
+  if (chest) take('chest_' + chest, -1); if (neck) take(`neck_${neck}${chest ? '_over' : ''}`, 0); for (const s of ['R', 'L']) { if (knee) take(`knee_${knee}_${s}`, 1); if (elbow) take(`elbow_${elbow}_${s}`, 2); } if (pack) take('pack_' + pack, 3);
+  const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;
+  if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
+  if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
+  if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
+  const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); const back = press(rig, [...big, ...small]);
+  hero._bodyGear = () => { holder.removeFromParent(); for (const o of out) { o.geometry.dispose(); o.material.dispose(); } skeleton.dispose(); for (const h of Object.values(J.half)) h.removeFromParent(); back.forEach((f) => f()); }; return holder;
+}

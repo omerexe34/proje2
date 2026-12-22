@@ -41,7 +41,10 @@ jobs:
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" "$APP"
           xcrun simctl launch "$ID" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
-          sleep 60; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iphone.png"
+          sleep 90; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/iphone.png"
+          # a small copy in the log, so that it can be seen without downloading anything
+          sips -Z 900 -s format jpeg -s formatOptions 60 "$RUNNER_TEMP/iphone.png" --out "$RUNNER_TEMP/small.jpg" >/dev/null && echo "PICTURE $(base64 -i "$RUNNER_TEMP/small.jpg" | tr -d '\n')"
+          xcrun simctl spawn "$ID" log show --last 3m --style compact --predicate 'process == "App" AND (messageType == error OR subsystem CONTAINS "capacitor" OR eventMessage CONTAINS "⚡")' 2>/dev/null | tail -40 || true
         continue-on-error: true
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
