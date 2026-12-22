@@ -8,21 +8,21 @@ import { U, FOG_V, SHADOW_V, SHADOW_F } from './globals.js';
 import { smoothstep, noise2, lerp, clamp01 } from '../core/math.js';
 
 const VS = /* glsl */`
-attribute vec4 vl; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
+attribute vec4 vl; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 ${FOG_V}
 ${SHADOW_V}
 void main() { vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform sampler2D ta, tb; uniform vec2 uS; uniform vec3 uTA, uTB, uRA, uRB; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
+uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 ${SHADOW_F}
 void main() {
-  vec4 a = texture2D( ta, vUv * uS.x, - 0.35 ), b = texture2D( tb, vUv * uS.y, - 0.35 ); float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
+  mediump vec4 a = texture2D( ta, vUv * uS.x, - 0.35 ), b = texture2D( tb, vUv * uS.y, - 0.35 ); mediump float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
   // the same picture once more, much larger and turned, breaks up the repetition
-  float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; vec4 t = mix( a, b, w ); t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
+  mediump float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; mediump vec4 t = mix( a, b, w ); t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
   // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)
-  float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 );
-  float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
-  vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
+  mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 );
+  mediump float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
+  mediump vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];

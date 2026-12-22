@@ -13,7 +13,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures'))
 import texkit as tk
-from texkit import Canvas, F, lin, mix, ramp, sat, smooth
+from texkit import Canvas, F, mix, sat, smooth
 from built import Pieces, dome, rows
 from look import Look, ROOT, tone
 from PIL import Image

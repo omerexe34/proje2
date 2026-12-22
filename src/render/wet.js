@@ -15,64 +15,68 @@ const Q = 4, W = PAGE.w / Q, H = PAGE.h / Q, CW = PAGE.cw / Q, CH = PAGE.ch / Q,
 export const WET_V = /* glsl */`
 attribute vec4 aWet; varying highp vec4 vWet;`;
 // WET 1: weak phones, no further texture. 2: map + picture of the surroundings. 3: the clouds of the sky picture as well.
-// All colours are display colours; light is added in squares of them, which is close enough to real light
+// All colours are display colours; light is added in squares of them, which is close enough to real light. Colours and shares are worked out in half precision
+// (twice as fast on the chip of a phone), places, directions and angles in full
 export const WET_F = /* glsl */`
-uniform highp float uTime; uniform vec4 uRel, uWetK, uGlitC; uniform vec3 uSkyC[ 3 ], uGlit, uMudC; uniform float uRough, uLamp; varying highp vec4 vWet;
+uniform highp float uTime; uniform vec4 uRel, uWetK, uGlitC; uniform vec3 uSkyC[ 3 ], uGlit, uMudC; uniform float uRough, uLamp, uPolish; varying highp vec4 vWet;
 #if WET > 1
-  uniform sampler2D uWet, uMir; uniform highp vec4 uMirX, uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
+  uniform mediump sampler2D uWet, uMir; uniform highp vec4 uMirX, uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
   // What stands beside the street, mirrored: the ray r (unit length) from p meets the plane of the house fronts; there the unrolled picture is read (tools/probes.mjs),
   // coarser the further away and the rougher the water. ahead: fall of the street in front of p. stone: damp, rough stone instead of water, which smears every lamp and
   // every front into a long column (rows of their own in the picture). Colours × alpha, alpha: 0 = sky
-  vec4 fronts( highp vec3 p, vec3 r, float ahead, float dist, float rough, bool stone ) {
+  mediump vec4 fronts( highp vec3 p, highp vec3 r, float ahead, float dist, float rough, bool stone ) {
     bool left = r.z < 0.0; highp vec4 S = left ? uMirL : uMirR; highp float dz = max( abs( S.x - p.z ), 0.4 ), t = min( dz / max( abs( r.z ), rough ), 140.0 ), y = ( r.y - ahead * r.x ) * t;
     highp float u = clamp( ( p.x + r.x * t - uMirX.x ) * uMirX.y, 0.0, uMirX.z - 0.0001 ), row = floor( u ), v = clamp( ( y - uMirV.z ) * uMirV.w, 0.0, 1.0 );
-    vec4 m = textureLod( uMir, vec2( uMirV.x + ( u - row ) * uMirV.y, stone ? uMirG.x - ( left ? row : row + uMirX.z ) * uMirG.y : 1.0 - S.y - row * S.z - S.w * ( 1.0 - v ) ),
+    mediump vec4 m = textureLod( uMir, vec2( uMirV.x + ( u - row ) * uMirV.y, stone ? uMirG.x - ( left ? row : row + uMirX.z ) * uMirG.y : 1.0 - S.y - row * S.z - S.w * ( 1.0 - v ) ),
       stone ? min( log2( 1.0 + uMirG.w * t * t / dz ), 4.0 ) : log2( 1.0 + ( dist + t ) * max( S.w * 0.030, 0.0025 * t / dz ) + rough * 100.0 ) );
-    if( stone ) { m *= smoothstep( 15.0, 4.0, y ); m.rgb *= uMirG.z; } float h = 1.0 - exp( - uFogP.x * 1.4 * float( t ) ); m.rgb = mix( m.rgb, uFogC * m.a, h ); return m * smoothstep( 130.0, 70.0, float( t ) );
+    if( stone ) { m *= smoothstep( 15.0, 4.0, y ); m.rgb *= uMirG.z; } mediump float h = 1.0 - exp( - uFogP.x * 1.4 * float( t ) ); m.rgb = mix( m.rgb, uFogC * m.a, h ); return m * smoothstep( 130.0, 70.0, float( t ) );
   }
 #endif
 #if WET > 2
-  uniform sampler2D uSky; uniform highp vec4 uSkyA; uniform float uSkyA2;
+  uniform mediump sampler2D uSky; uniform highp vec4 uSkyA; uniform float uSkyA2;
 #endif
-// The sky without a texture: distance and haze, the light rim above it, then upwards to the blue
-vec3 skyOf( vec3 r ) {
-  float e = max( r.y, 0.0 ), q = clamp( ( e - 0.1 ) * 1.5, 0.0, 1.0 ); vec3 c = mix( uSkyC[ 1 ], uSkyC[ 2 ], q * ( 2.0 - q ) );
+// The sky without a texture: distance and haze, the light rim above it, then upwards to the blue. pool: open water (0: only damp)
+mediump vec3 skyOf( highp vec3 r, mediump float pool ) {
+  highp float e = max( r.y, 0.0 ); mediump float q = clamp( ( e - 0.1 ) * 1.5, 0.0, 1.0 ); mediump vec3 c = mix( uSkyC[ 1 ], uSkyC[ 2 ], q * ( 2.0 - q ) );
   #if WET > 2
     float az = atan( r.x, - r.z ); az += az < - 2.27 ? 6.2831853 : 0.0; vec2 uv = vec2( ( az - uSkyA.x ) / ( uSkyA.y - uSkyA.x ), ( asin( min( e, 1.0 ) ) - uSkyA.z ) / ( uSkyA.w - uSkyA.z ) );
     c = textureLod( uSky, vec2( 1.0 - abs( 1.0 - mod( uv.x, 2.0 ) ), clamp( uv.y, 0.001, 0.999 ) ), 0.0 ).rgb; c = max( mix( vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), c, uSkyA2 ), 0.0 );
   #elif WET > 1
-    // soft clouds, wider apart the higher one looks
-    vec2 a = r.xz / ( e + 0.28 ); c = mix( c, uSkyC[ 1 ] * 1.05, uMirX.w * smoothstep( - 0.25, 0.75, sin( a.x * 4.0 + 1.4 * sin( a.y * 6.0 ) ) * sin( a.y * 5.0 + 1.6 * sin( a.x * 3.0 + 2.0 ) + 1.0 ) ) );
+    // soft clouds, wider apart the higher one looks. Only water shows them, damp stone has their mean light (and is much cheaper without the sines)
+    mediump float k = 0.33; if( pool > 0.01 ) { vec2 a = r.xz / ( e + 0.28 ); k = mix( k, smoothstep( - 0.25, 0.75, sin( a.x * 4.0 + 1.4 * sin( a.y * 6.0 ) ) * sin( a.y * 5.0 + 1.6 * sin( a.x * 3.0 + 2.0 ) + 1.0 ) ), min( pool * 5.0, 1.0 ) ); }
+    c = mix( c, uSkyC[ 1 ] * 1.05, uMirX.w * k );
   #endif
   c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.04, uGlitC.w + 0.04, e ) ); return c;
 }
 // c: the lit ground, t: its picture (alpha: shade), sun: share of the sun here without the shadow of the hero, lit: 0 in that shadow
-vec3 wetGround( vec3 c, vec4 t, vec2 us, float sun, float lit ) {
+mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump float sun, mediump float lit ) {
   if( vWet.x < 0.02 ) return c;
   #if WET > 1
-    vec4 g = texture2D( uWet, us );
+    mediump vec4 g = texture2D( uWet, us );
   #else
-    vec4 g = vec4( vWet.w, vWet.x * 2.0 - 1.0, uWetK.x, 0.0 );
+    mediump vec4 g = vec4( vWet.w, vWet.x * 2.0 - 1.0, uWetK.x, uPolish * exp( - 0.35 * ( vP.z + 0.9 ) * ( vP.z + 0.9 ) ) );
   #endif
   // relief: joints are dark in the shade, the tops of the stones are not. The water fills the hollows first (uRough: how much of the relief really is one)
-  float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = ( g.r - 0.5 ) * 6.0 - h * uRough;
+  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = ( g.r - 0.5 ) * 6.0 - h * uRough;
   highp vec3 v = vP - cameraPosition; float dist = length( v ); v /= dist; highp vec2 p = mod( vP.xz, 50.265482 );      // the numbers in the sines are eighths, so every pattern goes on where p starts again
   vec3 n = vec3( - vWet.y, 1.0, 0.0 );
   #ifdef MUD
     // mud: soaked earth, dark and shining. Tyres have left their tracks in it, each with its own way (d: distance from the middle of a track, q: how deep it is here)
-    float mud = smoothstep( 0.30, 0.62, g.g - h * 0.12 ), rut = 0.0;
+    mediump float mud = smoothstep( 0.30, 0.62, g.g - h * 0.12 ), rut = 0.0;
     if( mud > 0.01 ) {
       vec4 d = vP.z - vec4( - 2.15, - 1.25, - 0.45, 0.35 ) - vec4( 0.35, 0.28, 0.42, 0.25 ) * sin( p.x * vec4( 0.375, 0.5, 0.25, 0.625 ) + vec4( 0.0, 1.7, 3.1, 4.4 ) ) - 0.07 * sin( p.x * vec4( 1.5, 1.125, 1.875, 1.25 ) + vec4( 2.0, 0.4, 5.0, 1.1 ) );
       vec4 q = exp( - d * d * 500.0 ) * ( 0.6 + 0.4 * sin( p.x * vec4( 0.875, 0.625, 0.75, 1.0 ) + vec4( 1.0, 3.0, 5.0, 0.0 ) ) ), k = sin( p.x * 96.0 + abs( d ) * 80.0 ); rut = min( dot( q, vec4( 1.0 ) ), 1.0 );
-      n.xz -= mud * vec2( dot( k * q, vec4( 0.30 ) ) / ( 1.0 + dist * dist * 0.008 ), dot( d * q, vec4( 26.0 ) ) ); deep += mud * ( rut * 1.6 - 1.2 );
+      n.xz -= mud * vec2( dot( k * q, vec4( 0.30 ) ) / ( 1.0 + dist * dist * 0.008 ), dot( d * q, vec4( 26.0 ) ) ); 
+      // the water has washed the grain of the dry earth away: its edge runs smoothly here
+      deep += mud * ( rut * 1.6 - 1.2 + 0.75 * h * uRough + 0.30 * sin( p.x * 6.5 + 2.0 * sin( p.y * 5.25 ) ) * sin( p.y * 8.5 + 1.75 * sin( p.x * 4.75 ) ) );
     }
   #else
-    const float mud = 0.0;
+    const mediump float mud = 0.0;
   #endif
-  float pool = smoothstep( - 0.05, 0.25 + dist * 0.012, deep ), damp = max( smoothstep( - 2.3, - 0.4, deep ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
+  mediump float pool = smoothstep( - 0.05, 0.50 - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( - 2.3, - 0.4, deep ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
   if( gloss < 0.01 ) return c;
   // wet stone: darker and stronger in colour, darker still below the water
-  float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - 0.45 * pool ); vec4 wv = vec4( 0.0 );
+  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - 0.45 * pool ); highp vec4 wv = vec4( 0.0 );
   #ifdef MUD
     if( mud > 0.01 && pool < 0.99 ) {
       // lumps of many sizes: their slopes, not their heights. The smaller ones are pushed about by the larger ones
@@ -95,24 +99,24 @@ vec3 wetGround( vec3 c, vec4 t, vec2 us, float sun, float lit ) {
     f = 0.10 + 0.90 * f;
   #endif
   vec3 r = v + 2.0 * cs * n; r.y = max( r.y, 0.005 );
-  vec3 m = skyOf( r ); float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
+  mediump vec3 m = skyOf( r, pool ); mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
   #if WET > 1
-    bool stone = pool < 0.5 && mud < 0.5; vec4 q = fronts( vP, r, vWet.z, dist, stone ? 0.025 : mix( 0.08, 0.001, pool ), stone ); float b = max( q.r, max( q.g, q.b ) ); b = stone ? 0.0 : b * b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
+    bool stone = pool < 0.5 && mud < 0.5; mediump vec4 q = fronts( vP, r, vWet.z, dist, stone ? 0.025 : mix( 0.08, 0.004, pool ), stone ); mediump float b = max( q.r, max( q.g, q.b ) ); b = stone ? 0.0 : b * b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
     m = mix( m, dot( m, vec3( 0.3, 0.5, 0.2 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.75 * mud * ( 1.0 - pool ) );
     #ifdef OIL
       // a film of oil on some puddles: its thickness decides the colour, and it lies in long bands that drift a little
-      if( g.g * pool > 0.02 ) { float o = 2.2 * g.g + 0.35 * sin( p.x * 0.875 + 1.6 * sin( p.y * 1.125 + uTime * 0.06 ) ) + 0.22 * sin( p.y * 3.5 - 1.3 * sin( p.x * 1.625 + uTime * 0.09 ) ) + n.x * 9.0; m *= mix( vec3( 1.0 ), 0.60 + 0.62 * cos( 6.2832 * ( o * vec3( 1.0, 1.18, 1.42 ) + vec3( 0.0, 0.08, 0.20 ) ) ), 0.62 * smoothstep( 0.05, 0.35, g.g ) * pool ); }
+      if( g.g * pool > 0.02 ) { float o = 1.3 * g.g + 0.30 * sin( p.x * 0.875 + 1.6 * sin( p.y * 1.125 + uTime * 0.06 ) ) + 0.16 * sin( p.y * 3.5 - 1.3 * sin( p.x * 1.625 + uTime * 0.09 ) ); m *= 1.0 + 0.26 * smoothstep( 0.05, 0.40, g.g ) * pool * smoothstep( 34.0, 10.0, dist ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
     // rider and bike, seen from below: a soft dark shape
     if( pool > 0.01 ) { const vec3 R = 1.0 / vec3( 0.80, 0.86, 0.34 ); vec3 a = ( vP - uHero.xyz - vec3( 0.0, 0.80, 0.0 ) ) * R, d = r * R; float k = dot( a, d ); if( k < 0.0 ) m *= mix( 0.22, 1.0, smoothstep( 0.55, 1.25, dot( a, a ) - k * k / dot( d, d ) ) ); }
   #endif
-  vec3 o = mix( w * w, m * m, f * mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), 0.80, mud ), 1.0, pool ) );
+  mediump vec3 o = mix( w * w, m * m, f * mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), 0.80, mud ), 1.0, pool ) );
   // the sun: a bright streak, sparks around it where small waves throw it back, a dull glare on damp stones, brighter on their edges that face it
-  float on = sun * lit * uGlit.y; if( on > 0.01 ) {
-    vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs );
+  mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
+    vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs );
     if( pool * path * low > 0.02 ) {
       vec4 k = sin( vec4( dot( p, vec2( 53.0, 19.0 ) ), dot( p, vec2( - 41.0, 37.0 ) ), dot( p, vec2( 23.0, 61.0 ) ), dot( p, vec2( 71.0, - 29.0 ) ) ) + wv.wzxy * 1.8 + uTime * vec4( 4.7, - 3.9, 5.3, - 6.1 ) ); float top = 4.4 - 2.9 * path * path * low;
-      o += uGlitC.rgb * on * pool * low * ( mix( smoothstep( top, top + 0.6, k.x + k.y + k.z + k.w ) * 1.6, path * 0.35, smoothstep( 14.0, 32.0, dist ) ) + 0.8 * exp2( az * 1700.0 / ( 1.0 + dist * 0.06 ) ) + uGlitC.rgb * uGlitC.rgb * 0.14 * path );
+      o += uGlitC.rgb * on * pool * low * ( mix( smoothstep( top, top + 0.6, k.x + k.y + k.z + k.w ) * 1.6, path * 0.35, smoothstep( 14.0, 32.0, dist ) ) + 0.6 * exp2( az * 1700.0 / ( 1.0 + dist * 0.02 ) ) + uGlitC.rgb * uGlitC.rgb * 0.11 * path );
     }
     o += uGlitC.rgb * on * ( 1.0 - pool ) * exp2( az * 45.0 ) * ( damp * clamp( 0.5 + 0.6 * h, 0.0, 1.0 ) * ( 0.06 + 0.35 * uRough * smoothstep( uRel.w, uRel.z, t.a ) ) + g.a * uGlitC.rgb * clamp( 0.55 + 0.5 * h, 0.0, 1.0 ) * 1.6 * smoothstep( 0.80, 0.25, cs ) );
   }
@@ -152,8 +156,8 @@ export class Wet {
   _rough(name) { return 1.1 * clamp((1 / (1.5 * this._relief(name)[1]) - 0.03) / 0.042, 0.15, 1); }
   _shared() {
     const c = this.cfg, col = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }, S = c.sky || this.d?.sky || ['#c4ccd4', '#d5e2ec', '#7fb0dc'], v4 = (...a) => ({ value: new THREE.Vector4(...a) }), g = c.glit || [1, '#fff0d0'];
-    const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 } });
-    const more = u.uSkyA2.value = c.vivid ?? 1.6; S.forEach((h, i) => { const q = col(h), l = 0.3 * q[0] + 0.55 * q[1] + 0.15 * q[2]; u.uSkyC.value[i].set(...q.map((v) => Math.max(0, l + (v - l) * more))); }); this.glit = g[0]; u.uGlitC.value.set(...col(g[1]), this.d?.rim ?? 0.05); u.uWetK.value.set(c.damp ?? 0.6, ...(c.dark || [0.60, 0.585, 0.57])); u.uMudC.value.set(...col(c.mudColor || '#4a3524')); u.uLamp.value = c.lamps || 0;
+    const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 } });
+    const more = u.uSkyA2.value = c.vivid ?? 1.6; S.forEach((h, i) => { const q = col(h), l = 0.3 * q[0] + 0.55 * q[1] + 0.15 * q[2]; u.uSkyC.value[i].set(...q.map((v) => Math.max(0, l + (v - l) * more))); }); this.glit = g[0]; u.uGlitC.value.set(...col(g[1]), this.d?.rim ?? 0.05); u.uWetK.value.set(c.damp ?? 0.6, ...(c.dark || [0.60, 0.585, 0.57])); u.uMudC.value.set(...col(c.mudColor || '#4a3524')); u.uLamp.value = c.lamps || 0; u.uPolish.value = 0.8 * (c.polish || 0);
     const m = this.mirror && this.d.mirror; if (m) { const { width: w, height: h } = this.mirror.image, side = (i, y) => [m.z[i], (y + m.py[i]) / h, m.rh[i] / h, (m.rh[i] - 2 * m.py[i]) / h]; u.uMirX.value.set(m.x0, 1 / m.len, m.rows, c.clouds ?? 0.6); u.uMirL.value.set(...side(0, 0)); u.uMirR.value.set(...side(1, m.rows * m.rh[0])); u.uMirV.value.set(m.pad / w, 1 - 2 * m.pad / w, m.y[0], 1 / (m.y[1] - m.y[0])); u.uMirG.value.set(1 - m.glow[0] / h, m.glow[1] / h, m.k, 0.03 * w / m.len); }
     const sky = this.world.sky; if (sky?.picture) { u.uSky.value = sky.picture; u.uSkyA.value.set(...(this.world.biome?.skyArea || [-100, 100, -6, 64]).map((v) => v * DEG)); } return u;
   }
@@ -211,9 +215,11 @@ export class Wet {
   // Ground at a place: water 0..1 (standing water), mud 0..1, damp 0..1. y (may be left out): height of whoever asks; on a roof, a ramp or a plank above
   // the street there is nothing of it. The same object is returned every time.
   at(x, z, y) {
-    OUT.water = OUT.mud = OUT.damp = 0; const T = this.world.track, S = this.S; if (!S || z < PAGE.back || z > PAGE.front) return OUT; if (y !== undefined ? y > T.street(x) + 0.35 : Math.abs(z) < 1.6 && (T.height(x) > T.street(x) + 0.12 || T.decksAt(x).some((d) => !d.side && x >= d.x0 && x <= d.x1))) return OUT;
+    OUT.water = OUT.mud = OUT.damp = 0; const T = this.world.track, S = this.S; if (!S || z < PAGE.back || z > PAGE.front) return OUT; if (y !== undefined ? y > T.street(x) + 0.35 : Math.abs(z) < 1.6 && this._covered(T, x)) return OUT;
     const l = this._read(x, z, 0); OUT.water = smoothstep(0.46, 0.62, l); OUT.mud = this.cfg.mud ? this._read(x, z, 1) : 0; OUT.damp = clamp01(Math.max(smoothstep(0.34, 0.68, this._read(x, z, 2)), smoothstep(0.15, 0.45, l))); return OUT;
   }
+  // A ramp or a plank over the middle of the street?
+  _covered(T, x) { if (T.height(x) > T.street(x) + 0.12) return true; const L = T.decksAt(x); for (let i = 0; i < L.length; i++) if (!L[i].side && x >= L[i].x0 && x <= L[i].x1) return true; return false; }
   // One channel of the map at a place, between the pixels, 0..1
   _read(x, z, n) {
     const S = this.S, f = clamp((x - this.x0) / DX, 0, S.length - 1.001), i = f | 0, s = lerp(S[i], S[i + 1], f - i), k = Math.floor(s / CHUNK), u = (k % PAGE.cols) * CW + (PAGE.pad + (s / CHUNK - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;

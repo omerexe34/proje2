@@ -37,7 +37,7 @@ def tile_info(look, name, tint):
     if look.lamps: s = look.lamps[1] * (.16 if wall else .20) * (.70 if wall else .84)
     else: s = look.sun * max(0.0, float(n @ L))
     full = s / math.pi + amb; wet = look.d.get('wet', {})
-    if name in wet.get('tiles', ()): return (im / im.mean() * wet.get('albedo', .11) * np.asarray(tint, np.float32)).astype(np.float32), im * np.asarray(tint, np.float32), full      # wet stone: its picture has no light in it (tiles.rain)
+    if name in wet.get('tiles', ()): return (im / im.mean() * wet.get('albedo', .11) * np.asarray(tint, np.float32)).astype(np.float32), im * np.asarray(tint, np.float32), full      # wet stone: its picture has no light in it (floors.rainlight)
     alb = np.clip(untone(im, look.exposure) / full, .01, .9) * np.asarray(tint, np.float32); return alb.astype(np.float32), im * np.asarray(tint, np.float32), full
 
 

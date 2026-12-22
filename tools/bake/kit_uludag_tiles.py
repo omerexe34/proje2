@@ -1,7 +1,7 @@
 """Ground and rock surfaces of the mountain look (uludag) for tiles.py: trail, trailedge, forestfloor, meadow, earthwall.
 The basic structure comes from our own textures in assets/textures, laid twice (one copy turned by 90 degrees) and mixed along a noise so that
 no repeat shows; on top stones, needles, leaves, flowers, tyre tracks and roots are drawn one by one."""
-import math, os
+import math
 import numpy as np
 from PIL import Image, ImageDraw
 import texkit as tk
@@ -56,7 +56,8 @@ def stones(cv, H, c, n, r0, r1, pal, seed, sink=.45, where=None, moss=0.):
     return H, c
 
 
-STONE = ('#93826a', '#a39074', '#7d6e5b', '#b09c7e', '#8a765c', '#9c8364', '#75675a')          # warm: they carry the dust of the soil
+GREY = ('#9a958b', '#aaa498', '#837f78', '#b8b0a0', '#8f8574', '#a08a70')
+STONE = ('#93826a', '#a39074', '#7d6e5b', '#b09c7e', '#8a765c', '#9c8364', '#75675a', '#c2b092', '#cdbd9f', '#665a4c')          # warm: they carry the dust of the soil
 
 
 def needles(cv, dr, n, seed, cols, L=(.018, .034), w=.0011, where=None, pairs=True):
@@ -76,8 +77,8 @@ def dirt(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, tone_='#8c6a4a'):
     for n, lo, hi, up in ((300000, .0016, .0034, .5), (60000, .0030, .0070, .55), (6500, .0065, .0150, .6)):                                              # clods in the colour of the soil
         n = int(n * max(.05, float(where.mean())) * 1.6); x, y = points(g, size, n, where, cv); r = lo + (hi - lo) * g.random(n) ** 2; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * (1 - up), r, seed + n, sides=7, steep=1.7, tilt=.8, flat=.62); q = np.concatenate([[1.0], np.exp(g.normal(size=n) * .16 - .02)]).astype(F); c = c * q[T][..., None]
     pal = np.array([lin(v) for v in STONE])
-    for n, lo, hi, sink in ((26000, .0016, .0040, .62), (6200, .0040, .0100, .62), (900, .0100, .0230, .66), (90, .022, .042, .72)):                      # stones
-        n = int(n * gravel); x, y = points(g, size, n, np.maximum(.30 * soft + .25, where), cv); r = lo + (hi - lo) * g.random(n) ** 1.8; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * sink, r, seed + n + 1, sides=5, steep=1.9, tilt=.8, flat=.85, oval=(.6, 1), rag=.45); on = T > 0; q = np.concatenate([[[1, 1, 1]], pal[g.integers(len(pal), size=n)] * np.exp(g.normal(size=(n, 1)) * .13)]).astype(F); c = np.where(on[..., None], q[T] * np.exp(a * F(.05) + b * F(.06))[..., None], c); H = H + on * (a * F(.00020) + cv.band(seed + 8, .012) * F(.0004))
+    for n, lo, hi, sink in ((30000, .0016, .0040, .52), (9000, .0040, .0100, .50), (1000, .0100, .0230, .60), (90, .022, .042, .70)):                      # stones
+        n = int(n * gravel); x, y = points(g, size, n, np.maximum(.30 * soft + .25, where), cv); r = lo + (hi - lo) * g.random(n) ** 1.8; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * sink, r, seed + n + 1, sides=4, steep=2.2, tilt=.9, flat=.85, oval=(.58, 1), rag=.55); on = T > 0; q = np.concatenate([[[1, 1, 1]], pal[g.integers(len(pal), size=n)] * np.exp(g.normal(size=(n, 1)) * .15)]).astype(F); c = np.where(on[..., None], q[T] * np.exp(a * F(.05) + b * F(.06))[..., None], c); H = H + on * (a * F(.00020) + cv.band(seed + 8, .012) * F(.0004))
     return H, c
 
 
@@ -88,13 +89,17 @@ def rocks(cv, H, c, n, r0, r1, seed, where, sink=.55):
     cs = mix(k[W] * np.exp(a * F(.07) + b * F(.08) + cv.band(seed + 6, .02) * F(.08))[..., None], lin('#5f7234') * np.exp(b * F(.2) + a * F(.12))[..., None], tuft * F(.9)); return H + on * (a * F(.0004) + tuft * F(.0022)), np.where(on[..., None], cs, c)
 
 
-def pressed(cv, seed, depth=.006):
-    """Tyre tracks along u: a few nearly straight lines that run on from picture to picture → (how hard pressed 0..1, height)."""
-    r = np.random.default_rng(seed); y = cv.y; u = cv.u; wear = smooth(-1.9, .9, cv.band(seed + 5, .5, ax=3.0) + .25 * cv.band(seed + 6, .06)); M = np.zeros_like(u); H = np.zeros_like(u); rag = cv.band(seed + 7, .009) * F(.09) + cv.band(seed + 8, .030) * F(.13); crisp = sat(.55 + .5 * cv.band(seed + 9, .06))          # crumbled edges, half worn steps
+def prints(cv, seed, depth=.0036):
+    """Tyre tracks along u: a few nearly straight bands that run on from picture to picture → (how hard pressed 0..1, prints of the knobs 0..1, height). A flat groove with soft
+    shoulders (a steep edge would only show as a dark line) and the knobs of the tread: two in the middle, two at the sides, row by row."""
+    r = np.random.default_rng(seed); y = cv.y; u = cv.u; wear = smooth(-1.0, .7, cv.band(seed + 5, .45, ax=2.5) + .25 * cv.band(seed + 6, .06)); M = np.zeros_like(u); K = np.zeros_like(u); H = np.zeros_like(u); rag = cv.band(seed + 7, .008) * F(.018) + cv.band(seed + 8, .040) * F(.05); crisp = smooth(-1.1, .5, cv.band(seed + 9, .16) + .3 * cv.band(seed + 10, .015)); box = lambda v, w, e: smooth(w + e, w - e, np.abs(v))
     for y0 in (.62, 1.18, 1.60, 1.86, 2.13, 2.52, 3.16):
-        yc = y0 + r.uniform(.015, .035) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)); w = r.uniform(.022, .030); d = (y - yc) / F(w) + rag; k = r.uniform(.4, 1.) * wear; m = smooth(1.42, .72, np.abs(d)) * k; rim = np.exp(-((np.abs(d) - 1.45) / .30) ** 2) * k; row = np.floor(d * 2.2 + 8); knob = smooth(.16, .30, np.abs(((u * 100 + row * .5) % 1) - .5)) * smooth(.10, .22, np.abs(((d * 2.2) % 1) - .5) * -1 + .5)          # the knobs of the tread leave small steps
-        M = np.maximum(M, m); H = H - m * F(depth) * (F(.62) + F(.38) * (knob * crisp + (1 - crisp) * F(.7))) + rim * F(depth * .4)
-    return M.astype(F), H.astype(F)
+        yc = y0 + r.uniform(.015, .035) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)) + .004 * np.sin(2 * np.pi * 5 * u + r.uniform(0, 6.28)); w = r.uniform(.025, .030); d = (y - yc) / F(w) + rag; k = r.uniform(.5, 1.) * wear; e = np.abs(d); m = smooth(1.55, .45, e) * k; n = int(r.integers(140, 160)); f = u * n + rag * F(1.2); a, b = (f % 1) - F(.5), ((f + F(.5)) % 1) - F(.5)
+        knob = np.maximum(box(e - F(.28), .15, .05) * box(a, .20, .06), box(e - F(.80), .15, .05) * box(b, .24, .06)) * crisp * k; M = np.maximum(M, m); K = np.maximum(K, knob); H = H - m * F(depth) - knob * F(.0052) + np.exp(-((e - 1.7) / .45) ** 2) * k * F(depth * .12)
+    return M.astype(F), K.astype(F), H.astype(F)
+
+
+def pressed(cv, seed, depth=.0036): M, _, H = prints(cv, seed, depth); return M, H          # the tracks without their prints apart
 
 
 def litter(cv, H, c, dr, lift=.003):
@@ -103,7 +108,7 @@ def litter(cv, H, c, dr, lift=.003):
 
 
 def trail(seed=901):
-    cv = Canvas(FINE, 4.0, seed); M, T = pressed(cv, 31); big = cv.band(21, 1.3); packed = smooth(1.9, .5, np.abs(cv.y - 2.0) + .12 * big); loose = sat(.18 + .85 * (1 - packed) + .35 * smooth(.3, 1.6, cv.band(22, .35) + .5 * cv.band(23, .08))); H, c = dirt(cv, 41, loose, M * .9, .8, T); c = c * (1 - F(.10) * M)[..., None]
+    cv = Canvas(FINE, 4.0, seed); M, P, T = prints(cv, 31); big = cv.band(21, 1.3); packed = smooth(1.9, .5, np.abs(cv.y - 2.0) + .12 * big); loose = sat(.18 + .85 * (1 - packed) + .35 * smooth(.3, 1.6, cv.band(22, .35) + .5 * cv.band(23, .08))); H, c = dirt(cv, 41, loose, M * .9, .8, T); c = mix(c, c.reshape(-1, 3).mean(0) * F(1.12), (M * F(.55))[..., None]) * (1 - F(.42) * sat(P * F(1.5)))[..., None]
     dr = Draw(cv); needles(cv, dr, 3600, 51, ('#a8743c', '#8a5a2e', '#c0955a', '#6f7a3a'), (.016, .032), .0009, where=.25 + .75 * (1 - packed)); r = np.random.default_rng(52); [dr.leaf(*(r.random(2) * 4), r.uniform(0, 6.28), r.uniform(.022, .038), .009, lin(('#b98a45', '#8f7a3a', '#9c5f30')[r.integers(3)])) for _ in range(40)]; H, c = litter(cv, H, c, dr); return Ground(cv, H, c, reach=.04)
 
 

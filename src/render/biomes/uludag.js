@@ -10,7 +10,7 @@ const lanes = [{ z0: -4.62, z1: -3.6, tile: 'trailedge' }, { z0: -3.6, z1: 1.2, 
 const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0.02, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
-  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
+  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
   street: { section: () => SECTION }, wind: { x: 1, z: 0.3, strength: 0.8 }, wet: { share: 0.075, damp: 0.12, mud: 5, kerb: false, long: 1.4, glit: [0, '#ffffff'], seed: 5 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
   smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
   build(w) {

@@ -22,7 +22,7 @@ export class Look {
     // below the rider: in daylight the shade of the street, a little deeper where baked shade is deeper too (`shade`, measured in pictures); at night the soft shadow of many lamps
     const q = this.d.shade || (this.night ? [0.55, 0.56, 0.62] : [1, 1, 1]), C = U.uShadowC.value, n = this.night ? 1 : 0; U.uShade.value.set(...q, n); U.uHeroC.value.set(q[0] * (n || C.x), q[1] * (n || C.y), q[2] * (n || C.z), 1);
   }
-  // Light that reaches an open street in the shade: sky, and sunshine thrown back by street and houses (the same in tools/bake/tiles.py)
+  // Light that reaches an open street in the shade: sky, and sunshine thrown back by street and houses (the same in tools/bake/floors.py)
   shade() { const a = this.amb, c = this.sun, e = this.power * Math.max(0.15, this.dir.y) / Math.PI, w = this.wall, t = this.street; return ['r', 'g', 'b'].map((q) => a[q] * 0.72 + c[q] * e * (0.12 * w[q] + 0.10 * t[q])); }
   // Surroundings that light and reflect in rider and bike: sky, sunny street below, houses on both sides. → prefiltered texture
   env(renderer) {

@@ -17,7 +17,7 @@ export class SkyDome {
   constructor(look, picture = null, area = [-100, 100, -6, 64]) {
     const v = (c) => ({ value: new THREE.Vector3(c.r, c.g, c.b) }); this.picture = picture;
     this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false, defines: picture ? { PIC: 1 } : {},
-      uniforms: { ...U, map: { value: picture || WHITE }, area: { value: new THREE.Vector4(...area.map((q) => q * DEG)) }, zen: v(look.zen), mid: v(look.mid), hor: v(look.hor), sc: v(look.sun.clone().multiplyScalar(look.power)), sd: { value: look.dir }, gl: { value: look.glow } },
+      uniforms: { ...U, map: { value: picture || WHITE }, zen: v(look.zen), mid: v(look.mid), hor: v(look.hor), sc: v(look.sun.clone().multiplyScalar(look.power)), sd: { value: look.dir }, gl: { value: look.glow } },
       vertexShader: 'varying vec3 vD; varying vec2 vUv; void main(){ vD = position; vUv = uv; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = p.xyww; gl_Position.z = p.w * 0.99999; }',
       fragmentShader: `varying vec3 vD; varying vec2 vUv; uniform sampler2D map; uniform vec3 zen, mid, hor, sc, sd, uFogC; uniform float gl;
         void main(){

@@ -46,7 +46,7 @@ export class Particles {
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false, defines: {},
       vertexShader: `attribute vec4 iP, iC, iS; varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; varying float vG; uniform vec3 uSun; ${FOG_V}
         void main(){ vec4 mvPosition = viewMatrix * vec4( iP.xyz, 1.0 ); float c = cos( iS.x ), s = sin( iS.x ); vec2 q = position.xy; vL = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * 2.0; q.x *= iS.y; q = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * iP.w; mvPosition.xy += q;
-          vec2 u = position.xy + 0.5; float k = iS.z; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.25, iS.w ); vC = iC; vC.a *= k > 11.5 ? smoothstep( 1.4, 4.2, - mvPosition.z ) : mix( smoothstep( 2.5, 7.0, - mvPosition.z ), 1.0, iS.w ); gl_Position = projectionMatrix * mvPosition; vec3 v = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; vFog = fogOf( v ); vN = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; vG = max( dot( normalize( v ), uSun ), 0.0 ); vG *= vG; if( k < 11.5 ) vC.rgb *= 1.0 + 0.5 * vG * vG * vG; }`,
+          vec2 u = position.xy + 0.5; float k = iS.z; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.25, iS.w ); vC = iC; vC.a *= k > 11.5 ? smoothstep( 1.4, 4.2, - mvPosition.z ) : mix( smoothstep( 2.5, 7.0, - mvPosition.z ), 1.0, iS.w ); gl_Position = projectionMatrix * mvPosition; vec3 v = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; vFog = fogOf( v ); vN = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; vG = max( dot( normalize( v ), uSun ), 0.0 ); vG *= vG; if( k < 11.5 ) vC.rgb *= 1.0 + 0.5 * vG * vG * vG; if( vC.a < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
       fragmentShader: `varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; varying float vG; uniform sampler2D map; uniform vec3 uSunC, uAmb;
         void main(){ vec4 t = texture2D( map, vT.xy ); float a = t.a * vC.a; if( a < 0.004 ) discard; vec3 c = vC.rgb;
           if( vT.y < 0.25 ){ float o = smoothstep( 0.6, 1.0, vT.z ), g = smoothstep( 0.45 + 0.25 * o, 1.0, t.r ) * ( 1.0 - 0.62 * o ), k = 1.0 - vFog.a; c = toDisplay( c * ( uAmb * ( 0.42 + 0.7 * t.r ) + uSunC * ( 0.05 + ( 0.16 + 0.1 * o ) * t.r ) ) ); vec3 h = toDisplay( mix( 0.35 + 0.65 * vC.rgb, vec3( 0.46, 0.44, 0.42 ), o ) * ( uAmb * 0.8 + uSunC * ( 0.34 + ( 2.6 - 1.8 * o ) * vG ) ) );      // water: the body half clear, the glints on top; against the sun they flash. o: muddy, a dark body with softer lights
@@ -169,6 +169,9 @@ export const DUST = {
   spark: { puff: [C('#777777')], clod: [C('#ffb040')], amount: 0, track: [0.5, 0.5, 0.5], trackA: 0.08, hard: true, spark: true }, tile: { puff: [C('#c98a6a'), C('#b0705a')], clod: [C('#a4502e'), C('#c0673e')], amount: 0.5, clodP: 0.12, track: [0.55, 0.48, 0.44], trackA: 0.12, hard: true }, none: { puff: [C('#b9ad9a')], clod: [C('#b08a5c')], amount: 0.15, clodP: 0, track: [0.5, 0.5, 0.5], trackA: 0 },
 };
 import { SURF } from '../game/track.js';
+// Water and mud in the air: one description per kind, filled in anew for every piece (the pool only copies the numbers)
+const DROP = { g: 9.8, drag: 0.7, k: 12, align: true, shutter: 0.017, fin: 0.01 }, SHEET = { g: 6.5, drag: 1.4, k: 13, align: true, fin: 0.04 }, FLOCK = { g: 8.5, drag: 0.9, k: 14, fin: 0.04 }, HAZE = { g: 1.2, drag: 2.6, fin: 0.12 }, FLAP = { g: 7.5, drag: 1.2, k: 13, align: true, glow: 1, fin: 0.03 }, LUMP = { g: 9.8, drag: 0.25, floor: true, fin: 0.01 };
+const at = (o, x, y, z, vx, vy, vz, c, a) => { o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.c = c; o.a = a; return o; };
 const styleOf = (id) => DUST[SURF.find((s) => s.id === id)?.dust] || DUST.none;
 
 export class FX {
@@ -187,25 +190,28 @@ export class FX {
   onSteps(x) { return this.steps.some((q) => x > q[0] - 0.1 && x < q[1] + 0.1); }
   // Continuous spray from the wheels
   ride(sim, hero, dt) {
-    const v = sim.speed, dir = { x: -Math.cos(sim.angle), y: -Math.sin(sim.angle) }, W = [[sim.rw, 0], [sim.fw, 1]], sk = sim.skid || 0; this.x = sim.x; this.quiet -= dt; let water = 0, mud = 0, damp = 0;
-    for (const [w, i] of W) {
-      const on = sim.contact[i], surf = SURF[this.world.track.surfaceAt(w.x)].id, L = this.look(sim.surface && on ? sim.surface : surf), f = this.foot, g = this.world.foot(hero.bike, i, f), y = on ? g : f.y, z = f.z, st = this.steps.length > 0 && this.onSteps(f.x), G = this.ground(f.x, z, y, this.g[i]), T = this.tyre[i], way = v * dt;
+    const v = sim.speed, back = -Math.cos(sim.angle), sk = sim.skid || 0; this.x = sim.x; this.hero = hero; let water = 0, mud = 0, damp = 0;
+    for (let i = 0; i < 2; i++) {
+      const w = i ? sim.fw : sim.rw, on = sim.contact[i], surf = SURF[this.world.track.surfaceAt(w.x)].id, L = this.look(sim.surface && on ? sim.surface : surf), f = this.foot, g = this.world.foot(hero.bike, i, f), y = on ? g : f.y, z = f.z, st = this.steps.length > 0 && this.onSteps(f.x), G = this.ground(f.x, z, y, this.g[i]), T = this.tyre[i], way = v * dt;
       if (on) { T.wet = G.water > T.wet ? G.water : T.wet * Math.exp(-way / 5.5); T.mud = G.mud > T.mud ? G.mud : T.mud * Math.exp(-way / 9); } const print = Math.max(T.wet, T.mud) * (1 - G.water);
       (i ? this.tf : this.tr).put(f.x, y, z, on && !st ? clamp01(Math.max(((L.trackA || 0) * (i ? 0.8 : 1) + sk * (L.hard ? 0.7 : 0.45)) * (1 - G.water), print * 0.85)) : 0, undefined, print); if (!on) { T.in = false; continue; }
       const wet = clamp01(Math.max(G.water * 2, G.mud * 1.6, G.damp * 1.5 - 0.15)); water = Math.max(water, G.water); mud = Math.max(mud, G.mud); damp = Math.max(damp, G.damp); if (dt > 0 && v > 1.5 && wet > 0.05) this.spray(i, f.x, y, z, sim, G, dt);
-      const deep = Math.max(G.water, G.mud) > 0.3; if (deep && !T.in && this.quiet <= 0 && v > 2) { this.quiet = 0.14; this.on?.(G.water > G.mud ? 'puddle' : 'squelch', clamp01(0.2 + v / 18) * (i ? 1 : 0.8)); } T.in = deep;
+      const deep = Math.max(G.water, G.mud) > 0.3; if (deep && !T.in && this.quiet <= 0 && v > 2) { this.quiet = 0.14; this.on?.(G.water > G.mud ? 'puddle' : 'squelch', clamp01(0.14 + v / 26) * (i ? 1 : 0.75)); } T.in = deep;
       if (L.spark && sk > 0.1 && dt > 0) this.sparks(w.x, y + 0.03, z, 2, v); if (L.amount <= 0 || wet > 0.95) continue;
       const rate = Math.min(L.hard ? 25 : 40, ((v > 5 ? (v - 5) * 1.5 : 0) + (L.hard && sim.input.brake ? v * 1.2 : 0) + (st ? v * 1.5 : 0) + sk * 55) * L.amount) * (i ? 0.35 : 1) * (1 - wet); this.acc += rate * dt;
-      while (this.acc > 1) { this.acc -= 1; const c = R.pick(L.puff), q = R(); this.p.add({ x: w.x - 0.18 + R.range(-0.1, 0.1), y: y + 0.06, z: z + R.range(-0.12, 0.12), vx: v * 0.28 * -dir.x * 0.5 + R.range(-0.5, 0.5), vy: R.range(0.3, 1.1) + sk, vz: R.range(-0.5, 0.6), s0: 0.16, s1: R.range(0.7, 1.5) * (L.hard ? 0.62 : 1) * (1 + sk * 0.6), life: R.range(0.5, 1.2) * (L.hard ? 0.8 : 1), a: L.hard ? 0.34 + 0.2 * sk : 0.30 * (0.6 + 0.4 * sk), drag: 2.2, k: R.int(0, 3), c, vr: R.range(-1, 1) }); if (q < (L.clodP ?? 0.42)) this.clod(w.x - 0.25, y + 0.05, z, dir.x * v * R.range(0.05, 0.3) + v * 0.45, R.range(1.2, 3.6) + v * 0.06, L); }
+      while (this.acc > 1) { this.acc -= 1; const c = R.pick(L.puff), q = R(); this.p.add({ x: w.x - 0.18 + R.range(-0.1, 0.1), y: y + 0.06, z: z + R.range(-0.12, 0.12), vx: v * 0.28 * -back * 0.5 + R.range(-0.5, 0.5), vy: R.range(0.3, 1.1) + sk, vz: R.range(-0.5, 0.6), s0: 0.16, s1: R.range(0.7, 1.5) * (L.hard ? 0.62 : 1) * (1 + sk * 0.6), life: R.range(0.5, 1.2) * (L.hard ? 0.8 : 1), a: L.hard ? 0.34 + 0.2 * sk : 0.30 * (0.6 + 0.4 * sk), drag: 2.2, k: R.int(0, 3), c, vr: R.range(-1, 1) }); if (q < (L.clodP ?? 0.42)) this.clod(w.x - 0.25, y + 0.05, z, back * v * R.range(0.05, 0.3) + v * 0.45, R.range(1.2, 3.6) + v * 0.06, L); }
     }
     hero.soil?.(dt, v, water, mud, damp, this.earth ? 1 : 0.22);
   }
   // A drop of water: drawn out by its flight, flashes against the sun
-  drop(x, y, z, vx, vy, vz, size, c, a = 0.9, dense = this.dense) { this.p.add({ x, y, z, vx, vy, vz, s0: size, s1: size * 0.8, life: R.range(0.26, 0.6), g: 9.8, drag: 0.7, k: 12, align: true, shutter: 0.017, c, a, glow: dense, fin: 0.01 }); }
+  drop(x, y, z, vx, vy, vz, size, c, a = 0.9, dense = this.dense) { const o = at(DROP, x, y, z, vx, vy, vz, c, a); o.s0 = size; o.s1 = size * 0.8; o.life = R.range(0.26, 0.6); o.glow = dense; this.p.add(o); }
   // A piece of the sheet that a tyre presses out of a puddle: opens like a fan and tears
-  sheet(x, y, z, vx, vy, vz, s1, c, a) { this.p.add({ x, y, z, vx, vy, vz, s0: s1 * 0.3, s1, life: R.range(0.22, 0.38), g: 6.5, drag: 1.4, k: 13, align: true, flip: R() < 0.5, c, a, glow: this.dense, fin: 0.04 }); }
-  flock(x, y, z, vx, vy, vz, s1, c, a) { this.p.add({ x, y, z, vx, vy, vz, s0: s1 * 0.35, s1, life: R.range(0.28, 0.5), g: 8.5, drag: 0.9, k: 14, vr: R.range(-2, 2), c, a, glow: this.dense, fin: 0.04 }); }
-  haze(x, y, z, vx, vy, vz, s1, a) { this.p.add({ x, y, z, vx, vy, vz, s0: s1 * 0.3, s1, life: R.range(0.35, 0.75), g: 1.2, drag: 2.6, k: R.int(0, 3), vr: R.range(-1, 1), c: this.mist, a, fin: 0.12 }); }
+  sheet(x, y, z, vx, vy, vz, s1, c, a) { const o = at(SHEET, x, y, z, vx, vy, vz, c, a); o.s0 = s1 * 0.3; o.s1 = s1; o.life = R.range(0.22, 0.38); o.flip = R() < 0.5; o.glow = this.dense; this.p.add(o); }
+  flock(x, y, z, vx, vy, vz, s1, c, a) { const o = at(FLOCK, x, y, z, vx, vy, vz, c, a); o.s0 = s1 * 0.35; o.s1 = s1; o.life = R.range(0.28, 0.5); o.vr = R.range(-2, 2); o.glow = this.dense; this.p.add(o); }
+  haze(x, y, z, vx, vy, vz, s1, a) { const o = at(HAZE, x, y, z, vx, vy, vz, this.mist, a); o.s0 = s1 * 0.3; o.s1 = s1; o.life = R.range(0.35, 0.75); o.k = R.int(0, 3); o.vr = R.range(-1, 1); this.p.add(o); }
+  // Soft mud: flaps that tear like a sheet of water, but dark and dense, and lumps that roll on where they fall
+  flap(x, y, z, vx, vy, vz, s0, s1) { const o = at(FLAP, x, y, z, vx, vy, vz, R.pick(this.mudC), 1); o.s0 = s0; o.s1 = s1; o.life = R.range(0.2, 0.38); o.flip = R() < 0.5; this.p.add(o); }
+  lump(x, y, z, vx, vy, vz, size, life) { const o = at(LUMP, x, y, z, vx, vy, vz, R.pick(this.mudC), 1); o.s0 = size; o.life = life; o.k = R.int(8, 11); o.vr = R.range(-12, 12); this.p.add(o); }
   // What a rolling wheel throws up (i: 0 rear, 1 front). Standing water leaves the tyre sideways and low, as a sheet on both sides; the rear wheel lifts a
   // thin tail behind it. Mud flies as clods and heavy drops. Everything stays below the saddle or beside the rider: he and the way ahead are always free
   spray(i, x, y, z, sim, G, dt) {
@@ -220,8 +226,8 @@ export class FX {
     if (!i) for (let n = many(w * (24 + 90 * s) + G.damp * (1 - w) * (1 - m) * 46 * s * s); n > 0; n--) { const thin = w < 0.1; this.drop(x - 0.12, y0 + R.range(0, 0.14), z + R.range(-0.035, 0.035), ux * R.range(0.3, 0.75), uy * 0.6 + R.range(0.8, 3.3) * (0.35 + 0.65 * s) * (thin ? 0.6 : 1), R.gauss() * 0.3, R.range(0.008, thin ? 0.015 : 0.028), R.pick(B), thin ? 0.5 : 0.85); }
     if (m > 0.05) {
       const k = 0.4 + 0.75 * s, fly = () => ux * (i ? R.range(0.55, 1.15) : R.range(0.15, 0.7)), M = this.mudC;
-      for (let n = many(m * (18 + 58 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.p.add({ x: x + R.range(-0.1, 0.1), y: y0 + 0.03, z: z + q * 0.07, vx: ux * R.range(0.4, 0.9), vy: uy * 0.6 + R.range(0.6, 2.0) * k, vz: q * R.range(0.7, 2.4) * k, s0: 0.10, s1: R.range(0.20, 0.52) * (0.6 + 0.5 * s), life: R.range(0.2, 0.36), g: 7.5, drag: 1.2, k: 13, align: true, flip: R() < 0.5, c: R.pick(M), a: 1, glow: 1, fin: 0.03 }); }      // flaps of soft mud
-      for (let n = many(m * (24 + 110 * s)); n > 0; n--) this.p.add({ x: x - 0.05, y: y0, z: z + R.range(-0.05, 0.05), vx: fly(), vy: uy * 0.6 + R.range(0.7, 3.9) * k, vz: R.gauss() * 1.2 * k, s0: R.range(0.018, 0.044) * (R() < 0.2 ? 1.9 : 1), life: R.range(0.45, 0.9), g: 9.8, drag: 0.25, k: R.int(8, 11), c: R.pick(M), vr: R.range(-12, 12), a: 1, fin: 0.01, floor: true });
+      for (let n = many(m * (18 + 58 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.flap(x + R.range(-0.1, 0.1), y0 + 0.03, z + q * 0.07, ux * R.range(0.4, 0.9), uy * 0.6 + R.range(0.6, 2.0) * k, q * R.range(0.7, 2.4) * k, 0.10, R.range(0.20, 0.52) * (0.6 + 0.5 * s)); }
+      for (let n = many(m * (24 + 110 * s)); n > 0; n--) this.lump(x - 0.05, y0, z + R.range(-0.05, 0.05), fly(), uy * 0.6 + R.range(0.7, 3.9) * k, R.gauss() * 1.2 * k, R.range(0.018, 0.044) * (R() < 0.2 ? 1.9 : 1), R.range(0.45, 0.9));
       for (let n = many(m * (30 + 120 * s)); n > 0; n--) this.drop(x - 0.05, y0, z + R.range(-0.05, 0.05), fly(), uy * 0.6 + R.range(0.6, 3.6) * k, R.gauss() * 1.3 * k, R.range(0.012, 0.034), R.pick(M), 1, 1);
     }
   }
@@ -234,8 +240,8 @@ export class FX {
       for (let n = Math.round(w * (8 + 9 * power)); n > 0; n--) { const a = R() * TAU, q = R.range(1, 3.4) * k; this.flock(x, y + 0.08, z, Math.cos(a) * q * 0.7 + vx * 0.5, R.range(1, 2.9) * k, Math.sin(a) * q, R.range(0.3, 0.6) * k, R.pick(W), 0.85); }
       for (let n = Math.round(w * 5 * power + 1); n > 0; n--) this.haze(x + R.range(-0.3, 0.3), y + 0.12, z, vx * 0.4, R.range(0.4, 1), R.range(-1.6, 1.6), R.range(0.7, 1.2), 0.11);
     }
-    if (m > 0.05) for (let n = Math.round(m * (36 + 46 * power)); n > 0; n--) { const a = R() * TAU, q = R.range(0.6, 3.4) * k, c = R.pick(this.mudC), sx = Math.cos(a) * q * 0.7 + vx * R.range(0.3, 0.75), sy = R.range(0.8, 3.6) * k, sz = Math.sin(a) * q; if (n % 3 === 0) this.drop(x, y + 0.05, z, sx, sy, sz, R.range(0.014, 0.04), c, 1, 1); else if (n % 3 === 1) this.p.add({ x: x + Math.cos(a) * 0.15, y: y + 0.06, z: z + Math.sin(a) * 0.1, vx: sx, vy: sy * 0.6, vz: sz, s0: 0.1, s1: R.range(0.22, 0.55) * k, life: R.range(0.22, 0.4), g: 7.5, drag: 1.2, k: 13, align: true, flip: R() < 0.5, c, a: 1, glow: 1, fin: 0.03 }); else this.p.add({ x, y: y + 0.05, z, vx: sx, vy: sy, vz: sz, s0: R.range(0.018, 0.055), life: R.range(0.5, 1), g: 9.8, drag: 0.2, k: R.int(8, 11), c, vr: R.range(-12, 12), a: 1, fin: 0.01, floor: true }); }
-    this.quiet = 0.2; this.on?.(w > m ? 'splash' : 'squelch', clamp01(0.45 + 0.4 * power));
+    if (m > 0.05) for (let n = Math.round(m * (36 + 46 * power)); n > 0; n--) { const a = R() * TAU, q = R.range(0.6, 3.4) * k, sx = Math.cos(a) * q * 0.7 + vx * R.range(0.3, 0.75), sy = R.range(0.8, 3.6) * k, sz = Math.sin(a) * q; if (n % 3 === 0) this.drop(x, y + 0.05, z, sx, sy, sz, R.range(0.014, 0.04), R.pick(this.mudC), 1, 1); else if (n % 3 === 1) this.flap(x + Math.cos(a) * 0.15, y + 0.06, z + Math.sin(a) * 0.1, sx, sy * 0.6, sz, 0.1, R.range(0.22, 0.55) * k); else this.lump(x, y + 0.05, z, sx, sy, sz, R.range(0.018, 0.055), R.range(0.5, 1)); }
+    if (this.quiet <= 0) this.on?.(w > m ? 'splash' : 'squelch', clamp01(0.35 + 0.35 * power)); this.quiet = 0.2; this.hero?.splat?.(w, m, power);
   }
   clod(x, y, z, vx, vy, L, s = 1) { this.p.add({ x, y, z: z + R.range(-0.08, 0.08), vx, vy, vz: R.range(-0.9, 1.1), s0: R.range(0.02, 0.055) * s, life: R.range(0.5, 1.1), g: 10, drag: 0.15, k: R.int(8, 11), c: R.pick(L.clod), vr: R.range(-9, 9), floor: true, a: 1, fin: 0.01 }); }
   // All bursts together share a stock of 20 puffs that fills up again in a second, so a tumbling rider is never lost in his own dust;
@@ -251,7 +257,7 @@ export class FX {
   pickup(x, y, z = 0) { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, c = Math.cos(a); this.p.add({ x: x + 0.25, y, z, vx: 3 + c * 1.4, vy: Math.sin(a) * 2.7, vz: c * 2.7, s0: 0.10, s1: 0.015, k: 7, c: GOLD, glow: true, life: 0.42, drag: 3.2, fin: 0.01 }); } this.p.add({ x: x + 0.3, y, z, s0: 0.25, s1: 0.95, k: 7, c: GOLD, glow: true, a: 0.16, life: 0.24, fin: 0.01 }); }
   confetti(x, y, z, n = 60, dir = 0) { for (let i = 0; i < n; i++) { const a = Math.PI / 2 + dir + R.range(-0.5, 0.5), s = R.range(4, 11); this.p.add({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: R.range(-2.5, 2.5), s0: R.range(0.06, 0.11), life: R.range(1.6, 3.2), g: 5.2, drag: 1.4, k: 5, stretch: 0.8, c: R.pick(CONF), vr: R.range(-12, 12), fin: 0.01 }); } }
   bits(x, y, z, color, n = 18, power = 1) { const cs = [].concat(color).map((c) => new THREE.Color(c)); for (let i = 0; i < n; i++) this.p.add({ x: x + R.range(-0.2, 0.2), y: y + R.range(-0.1, 0.4), z: z + R.range(-0.2, 0.2), vx: R.range(-1, 5) * power, vy: R.range(1, 5) * power, vz: R.range(-2.5, 3), s0: R.range(0.05, 0.15), life: R.range(0.8, 1.6), g: 10, k: 4, c: R.pick(cs), vr: R.range(-12, 12), floor: true, fin: 0.01 }); }
-  update(dt, cam) { this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); }
+  update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); }
   reset() { this.p.clear(); this.tr.clear(); this.tf.clear(); for (const t of this.tyre) { t.wet = t.mud = 0; t.in = false; } }
 }
 const SPARK = new THREE.Color(8, 3.6, 1.0), GOLD = new THREE.Color(3.2, 1.7, 0.35), CONF = ['#ff4b1f', '#ffd23f', '#1fa37a', '#2f6fde', '#f4f4f0', '#e0357a'].map(C);

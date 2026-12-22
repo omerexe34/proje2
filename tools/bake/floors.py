@@ -3,7 +3,7 @@
 import math
 import numpy as np
 import texkit as tk
-from texkit import Canvas, F, lin, mix, ramp, sat, smooth
+from texkit import Canvas, F, lin, mix, sat, smooth
 from built import Pieces, dome, rows
 from relief import at, bite, crack, crystals, grain, points, sky, spread, strew, sun
 
@@ -65,17 +65,20 @@ def face(cv, seed, kind, worn, a, b, dense=1.0):
     if kind != 'lime':
         f, micro = granite(cv, seed + 2, .62); hole = pocks(cv, seed + 3, int(1000 * area * dense), .0010, .0050, .55, power=3); return f, micro * (1.6 - worn) + a * F(.00016) * (1.5 - worn) + b * F(.00007), hole
     # dense limestone: cloudy bands, a net of fine seams, grain, shell, pores that rain has opened, and the scratches of centuries
-    hole = np.maximum(pocks(cv, seed + 3, int(700 * area), .0010, .0060, .6, smooth(-1.6, 1.2, cv.band(30, .22)), 4), pocks(cv, seed + 4, int(5200 * area), .0008, .0021, .7, smooth(-.2, 1.7, cv.band(35, .13)) + .06)); A, B = fossils(cv, seed + 7, int(260 * area))
+    hole = np.maximum(pocks(cv, seed + 3, int(700 * area), .0010, .0060, .6, smooth(-1.6, 1.2, cv.band(30, .22)), 4), pocks(cv, seed + 4, int(8500 * area), .0008, .0022, .75, smooth(-.4, 1.6, cv.band(35, .13)) + .08)); A, B = fossils(cv, seed + 7, int(260 * area))
     u, v = grain(cv, 6, .006, .022, .6), grain(cv, 7, .010, .040, .6); seam_ = np.exp(-(u / .16) ** 2) * smooth(.0, 1.3, cv.band(36, .10)); vein = np.exp(-(v / .07) ** 2) * smooth(.5, 1.6, cv.band(31, .16)); D, w = cv.polylines(lines(g, cv.size, int(5 * area), (.04, .30), (.0003, .0006), .10, 0), .006); scratch = smooth(.0010, 0, D - w) * smooth(-.5, 1, cv.band(37, .05))
-    f = np.exp(cv.spectral(33, 2.0, 6, 200, ay=2.4, rot=.5) * F(.050) + a * F(.030) + b * F(.042) + u * F(.020))[..., None]; light = lin('#f1e2c4') / lin('#cdb48c'); f = f * mix(np.ones(3, F), light, sat(vein * .42 + A * .42 + scratch * .22)); f = f * mix(np.ones(3, F), np.array([.74, .62, .48], F), sat(seam_ * .34 + B * .5 + smooth(.9, 2.2, cv.spectral(32, 1.8, 4, 160)) * .32))
-    return f, a * F(.00009) + b * F(.00006) - seam_ * F(.00020) - scratch * F(.00012) + cv.band(38, .03) * F(.00016), hole
+    f = np.exp(cv.spectral(33, 2.0, 6, 200, ay=2.4, rot=.5) * F(.055) + a * F(.044) + b * F(.072) + u * F(.030))[..., None]; light = lin('#f1e2c4') / lin('#cdb48c'); f = f * mix(np.ones(3, F), light, sat(vein * .52 + A * .50 + scratch * .36)); f = f * mix(np.ones(3, F), np.array([.74, .62, .48], F), sat(seam_ * .46 + B * .6 + smooth(.9, 2.2, cv.spectral(32, 1.8, 4, 160)) * .32))
+    return f, a * F(.00014) + b * F(.00010) - seam_ * F(.00026) - scratch * F(.00012) + cv.band(38, .03) * F(.00016), hole
 
 
 def paving(seed, size=3.0, heights=(.42, .36, .46, .40, .38, .52, .46), wmin=.45, wmax=.95, palette=('#a8a294', '#b3ac9c', '#9c978b', '#bdb5a4', '#a39a89', '#aea899'), gap=.009, jitter=.004, moss=.35, joint='#5d5446', kind='granite', polish=.4, soft=.0045, chips=9, cracks=5):
     """Slabs of worn stone in courses along the street. kind: granite (speckled, rough) or lime (dense, polished by feet, with veins and shell)."""
     cv = Canvas(N, size, seed); g = np.random.default_rng(seed); h = np.array(heights); quads = rows(g, size, h / h.sum() * size, wmin, wmax, gap, jitter, .01); a = grain(cv, 1, .003, .009); b = grain(cv, 2, .0014, .0035)
     P = Pieces(cv, quads, .010, cv.band(2, .07) * F(.0012) + cv.band(3, .018) * F(.0006) + a * F(.0003) - F(.0055), .03); d = P.d; r = lambda k, lo=0., hi=1.: P.rand(k, lo, hi); R = r(4, soft * .7, soft * 1.5); bow = cv.band(7, .34) * F(.0011) + cv.band(8, .11) * F(.0005); worn = smooth(-.9, 1.1, cv.band(24, .5) + .5 * r(25, -1, 1))
-    f, micro, hole = face(cv, seed, kind, worn, a, b); top = (dome(d, R) - 1) * R * .8 + (P.lx * r(10, -1, 1) + P.ly * r(11, -1, 1)) * F(.006) + r(12, -.0022, .0022) + bow + micro; H = top.astype(F); bite(cv, H, quads, seed + 1, chips, (.003, .026)); chip = sat((top - H) / .0012); H -= hole
+    f, micro, hole = face(cv, seed, kind, worn, a, b)
+    if kind == 'lime':                                                          # where feet have not worn them away: the strokes of the chisel, in another direction on every stone
+        w = r(41, -.8, .8) + (r(42) > .5) * F(1.57); q = (P.lx * np.cos(w) + P.ly * np.sin(w)) * F(2 * math.pi / .013) + cv.band(43, .05) * F(1.3); w = smooth(-.1, .95, np.sin(q)) * smooth(.66, .20, worn + F(.22) * cv.band(44, .08)) * smooth(-.9, .7, cv.band(45, .025)); micro = micro - w * F(.00042); f = f * np.exp(-w * F(.06))[..., None]
+    top = (dome(d, R) - 1) * R * .8 + (P.lx * r(10, -1, 1) + P.ly * r(11, -1, 1)) * F(.006) + r(12, -.0022, .0022) + bow + micro; H = top.astype(F); bite(cv, H, quads, seed + 1, chips, (.003, .026)); chip = sat((top - H) / .0012); H -= hole
     D, w = cv.polylines(lines(g, size, cracks, (.18, .7), (.0008, .0018), .4), .02); cr = smooth(cv.px, -cv.px * .5, D + a * F(.0005) + b * F(.0004) - w * smooth(-1.2, .8, cv.band(34, .08))) * (d > .002); H -= cr * F(.003); c = P.color(20, palette, .05) * f * np.exp(cv.spectral(22, 1.6, 5, 120) * F(.055) + cv.band(23, .30) * F(.03) + a * F(.02))[..., None]
     c = mix(c, c * 1.12, chip * .5); c = mix(c, c * np.array([.55, .50, .43], F), sat(sat(hole / .0012) * .7 + cr * .8)); c = c * (.93 + .14 * worn)[..., None]; dirt = smooth(.030, .002, d + a * F(.0016) + cv.band(26, .05) * F(.006)) * .55 + smooth(.5, 2.2, cv.spectral(27, 2.0, 3, 90)) * .40; c = mix(c, c * mix(np.ones(3, F), lin(joint) / lin(joint).max(), .55) * .66, sat(dirt) * .75)
     for _ in range(int(9 * size)): q = g.uniform(.006, .014); ix, X, Y = cv.stamp(*(g.random(2) * size), q * 1.7); e = smooth(1.1, .85, np.hypot(X, Y) / q + cv.band(29, .012)[ix] * .16); c[ix] = mix(c[ix], np.array([.055, .052, .05], F) * g.uniform(1.0, 2.6), e * .42)          # trodden chewing gum

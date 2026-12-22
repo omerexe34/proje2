@@ -46,3 +46,17 @@ The cards of the main menu show one picture per trail: `node tools/cards.mjs` ta
 * `pave: { model: [tile, height] }` in a biome lays the crisp stones of a street tile on the walked surface of a model at that height (Mardin's terraces).
 * Pictures are packed on the device to ETC2 while loading (`src/render/pictures.js`); software graphics need `?pack=1` to test it. `node tools/mem.mjs all q=medium leak=1` measures memory, triangles and draw calls.
 
+## Size of the picture, order and speed
+
+* Levels `low, medium, high, ultra`: `QUALITY` in `src/render/stage.js`. Each one draws every pixel of the screen, up to its limit `px`. When the chip is late the picture gets smaller in small steps, and larger again after a long calm time (`src/render/pace.js`). The buffers stay as they are, only the used part of them changes: new ones would stop the ride for a moment, so they are made only before a ride (`Stage.calm`).
+* Automatic: `Game._tune` measures behind the loading screen and takes the best level that still has enough pixels (`keep`). It remembers what this device can do (`fits`).
+* Order of drawing (`renderOrder`), from near to far so that hidden things cost nothing: rider and people 0, things close by 0.5–1.1, gears and marks 1, street 2, hillside 3, other solid things 4–10, cut-outs 30–36, sky 50, sun 51, sea and far pictures 55–69, lamps 70, veil of the sun and dark edges 90. The placer sets 0.5, 4–10 and 30–36 by itself.
+* Leaves and grass are cards with holes, the most expensive thing in a forest. `node tools/trim.mjs [kit_uludag …]` pulls their corners in towards what is painted (`assets/models/trim.bin`). Run it again after every change of a kit that has them, otherwise its cards stay rectangles.
+* Far copies that share a picture are drawn in one call (`Placer._pool`). Kits with few different pictures are the cheapest.
+* `src/render/sun.js`: the sun in the sky, and a warm veil when riding towards it, only where the trail is in the sun. `flare` in a biome sets its strength (0: none).
+
+## Wet ground (`src/render/wet.js`)
+
+* `wet` in a biome: `share` (part of the riding surface under water, at most 0.25), `damp`, `mud` (patches per 100 m), `polish` (sheen of dry stone), `oil`, `long` (stretched puddles), `lamps`, `glit: [strength, colour]` of the sun on the water. Without the block the ground stays dry. Where water lies follows from the trail; steps, ramps and wood stay free. `world.wet.at(x, z)` tells tyres and splashes what is there.
+* What the water mirrors is one picture per trail: `node tools/probes.mjs <id>` looks at the surroundings from the ground in the real game and writes `mirror.webp` and `wet.json` into `assets/levels/<id>/`. Run it again when houses or the trail change; after new ground tiles `python tools/bake/mirror.py <id> --numbers` is enough. Without them puddles mirror only the sky.
+* Texture reads per ground pixel: two more on `medium` (map and mirror), three on `high` (the sky as well), none on `low`.

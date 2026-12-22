@@ -9,7 +9,7 @@ export { CHUNK, PAGE };
 const NEUTRAL = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })();
 
 const VS = /* glsl */`
-attribute vec2 uv2; varying vec2 vUv, vUs; varying vec4 vFog;
+attribute vec2 uv2; varying vec2 vUv, vUs; varying mediump vec4 vFog;
 ${FOG_V}
 ${SHADOW_V}
 #ifdef WET
@@ -21,15 +21,15 @@ void main() {
   #endif
   vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform sampler2D tile, strip; uniform vec3 uTint; varying vec2 vUv, vUs; varying vec4 vFog;
+uniform mediump sampler2D tile, strip; uniform vec3 uTint; varying vec2 vUv, vUs; varying mediump vec4 vFog;
 ${SHADOW_F}
 #ifdef WET
 ${WET_F}
 #endif
 void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
-  vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); float lit = heroLit(), sun = s.a * max( lit, uShade.w );
-  vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
+  mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
+  mediump vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) );
   #ifdef WET
     c = wetGround( c, t, vUs, s.a, lit );

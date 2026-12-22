@@ -2,8 +2,10 @@
 // fronts a camera lies on the ground some metres before them and looks at them in the direction in which rain water shows them to the rider; what it sees in
 // one narrow slit is one column of the picture. So the shader (src/render/wet.js) finds every house with one look: cross the mirrored ray with the plane of the
 // fronts, read there. Left side of the street in the upper rows, right side below; where the sky is, the picture is transparent (colours × alpha).
+// Four low rows at the bottom hold the same fronts smeared from top to bottom: the long columns of light that lamps and house fronts draw on damp, rough stones.
 //   node tools/probes.mjs balat [slit=0.24] [keep=1: also tmp/mirror_<id>.png] [part=0/2 …: only some rows, for slow computers; the last one writes the picture]
-// → assets/levels/<id>/mirror.webp and wet.json (tools/bake/mirror.py adds the relief of the ground and the colours of the sky)
+// → assets/levels/<id>/mirror.webp and wet.json (tools/bake/mirror.py packs the rows and adds the relief of the ground and the colours of the sky). Run it again when
+// houses, trees or the trail change; after new pictures of the ground alone `python tools/bake/mirror.py <id> --numbers` is enough
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import fs from 'node:fs'; import { spawnSync } from 'node:child_process';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), [id, ...rest] = process.argv.slice(2), a = Object.fromEntries(rest.map((v) => v.split('=')));
 // z: planes of the fronts left and right, y: from how far below the street up to where (metres), rh: height of a row left and right (pixels, two rows each)

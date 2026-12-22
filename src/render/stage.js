@@ -8,7 +8,7 @@ import { clamp } from '../core/math.js';
 
 // px: most pixels of a picture (phones: every pixel of their screen, up to 1440 x 3120; never more than the screen has), least: fewest when the chip is slow (between them the size
 // follows the chip, see render/pace.js), keep: with fewer than that the automatic choice takes the level below · dpr: most pixels per CSS pixel · post: glow and blur · lod: how much
-// decoration · tex: size of the ground pictures · grass, trees: share of the small plants and of the trees away from the trail · pics: longest side of the pictures [packed
+// decoration · tex: size of the pictures of far trees · grass, trees: share of the small plants and of the trees away from the trail · pics: longest side of the pictures [packed
 // (render/pictures.js), where the device cannot pack]
 export const QUALITY = {
   low:    { px: 1.30e6, least: 0.38e6, keep: 0,      dpr: 2, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2,  lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
@@ -76,7 +76,7 @@ export class Stage {
     if (!force && key === this.key) return; this.key = key; this.full = [fw, fh]; this.buf = [aw, ah]; this.out = q.post ? [fw, fh] : [aw, ah]; this.least = Math.min(1, Math.sqrt(q.least / (fw * fh))); this.renderer.setSize(...this.out, false); this.camera.aspect = b[0] / b[1]; this.camera.updateProjectionMatrix();
     for (const t of [this.rt, ...(this.mips || []), this.rtS]) t?.dispose(); this.rt = this.rtS = null; this.mips = []; if (q.post) {
       const o = { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false };
-      this.rt = new THREE.WebGLRenderTarget(aw, ah, { ...o, depthBuffer: true, samples: q.samples });
+      this.rt = new THREE.WebGLRenderTarget(aw, ah, { ...o, depthBuffer: true, resolveDepthBuffer: false, samples: q.samples });
       for (let i = 0, a = aw, b = ah; i < q.bloom; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, o)); }
       this.rtS = new THREE.WebGLRenderTarget(Math.max(2, aw >> 2), Math.max(2, ah >> 2), o);
     } this.size();
@@ -91,21 +91,26 @@ export class Stage {
   // A calm moment (a ride begins): when the picture has stayed much smaller than the buffers, they are made anew to fit: less memory, less to clear. Larger again in the same way
   calm() { const s = this.pace.scale, to = s > 0.8 ? 1 : Math.min(1, s * 1.15); if (this.auto && (to < this.room * 0.9 || (this.room < 1 && s > this.room * 0.97))) { this.room = to; this.resize(true); } this.pace.max = this.room; }
 
+  // Of a finished picture only the colours are needed. The chip of a phone works in small tiles: told in time, it does not carry depth and the four samples of every pixel out to the
+  // memory (40 to 80 MB per picture at the full size of a phone)
+  _forget() { const r = this.renderer, g = r.getContext(), f = this.rt && r.properties.get(this.rt).__webglMultisampledFramebuffer; if (f) { r.state.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.invalidateFramebuffer(g.READ_FRAMEBUFFER, this._own || (this._own = [g.COLOR_ATTACHMENT0, g.DEPTH_ATTACHMENT])); r.state.bindFramebuffer(g.READ_FRAMEBUFFER, null); } }
+  _shown() { const g = this.renderer.getContext(); g.invalidateFramebuffer(g.FRAMEBUFFER, this._deep || (this._deep = [g.DEPTH])); }
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
     const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (!this.rt) {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004) { const u = this.mVeil.uniforms; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
-      this._adapt(dt); return;
+      this._shown(); this._adapt(dt); return;
     }
+    this._forget();
     this.mPre.uniforms.t.value = this.rt.texture; this.mPre.uniforms.thr.value = F.threshold; this._run(this.mPre, M[0]);
     for (let i = 1; i < M.length; i++) { this.mDown.uniforms.t.value = M[i - 1].texture; this.mDown.uniforms.px.value.set(1 / M[i - 1].width, 1 / M[i - 1].height); this._run(this.mDown, M[i]); }
     let sh = 0; const s = this._sun || (this._sun = new THREE.Vector3()), f = this._fwd || (this._fwd = new THREE.Vector3());
     if (sunDir && F.shafts > 0) { s.copy(sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera); this.camera.getWorldDirection(f); const vis = clamp((sunDir.dot(f) - 0.2) / 0.4, 0, 1); if (vis > 0) { sh = F.shafts * vis; const u = this.mShaft.uniforms; u.t.value = M[Math.min(1, M.length - 1)].texture; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.asp.value = asp; this._run(this.mShaft, this.rtS); } }
     r.autoClear = false; for (let i = M.length - 1; i > 0; i--) { this.mUp.uniforms.t.value = M[i].texture; this.mUp.uniforms.px.value.set(1 / M[i].width, 1 / M[i].height); this.mUp.uniforms.k.value = 0.9; this._run(this.mUp, M[i - 1]); } r.autoClear = auto;
     const u = this.mOut.uniforms; u.t.value = this.rt.texture; u.b.value = M[0].texture; u.sh.value = this.rtS.texture; u.bloom.value = F.bloom * 0.5; u.shafts.value = sh; u.speed.value = F.speed; u.sat.value = F.sat; u.contrast.value = F.contrast; u.vig.value = F.vignette; u.slowmo.value = F.slowmo; u.flash.value = F.flash; u.fade.value = F.fade; u.dim.value = F.dim; u.time.value = U.uTime.value % 10; u.asp.value = asp; this._run(this.mOut, null);
-    this._adapt(dt);
+    this._shown(); this._adapt(dt);
   }
   // The picture as it is now, as a still that covers the canvas while something is being prepared
   still(scene, sun) { try { const v = this.renderer.domElement, c = document.createElement('canvas'), [w, h] = this.rt ? this.out : [this.W, this.H], k = Math.min(1, 1600 / Math.max(w, h)); this.render(scene, 0, sun); c.width = w * k; c.height = h * k; c.getContext('2d').drawImage(v, 0, v.height - h, w, h, 0, 0, c.width, c.height); c.className = 'still'; v.after(c); return c; } catch { return null; } }

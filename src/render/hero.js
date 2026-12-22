@@ -118,6 +118,9 @@ export class Hero {
     D.wet = clamp01(D.wet + (1 - D.wet) * (water * 0.2 + mud * 0.012) * way - dt * (0.02 + 0.03 * D.wet)); D.dry = clamp01(D.dry + dt * (1 - 0.75 * D.wet) / 17 - D.dry * mud * 0.10 * way); SOIL.uSoil.value.set(D.mud, D.wet, D.dry, D.tyre);
   }
 
+  // Something heavy fell into the wet right beside him: a lot at once
+  splat(water, mud, power) { const D = this.dirt, k = Math.min(1.5, power); if (!D || this.spotless) return; D.mud += (1.06 - D.mud) * mud * 0.08 * k; D.tyre += Math.max(0, 1.15 - D.tyre) * mud * 0.4; D.wet += (1 - D.wet) * Math.min(1, (water * 0.35 + mud * 0.1) * k); SOIL.uSoil.value.set(D.mud, D.wet, D.dry, D.tyre); }
+
   // Lateral line on the trail: a slow weave gives the side view some depth
   line(x) { return 0.16 * noise1(x / 11, 91) + 0.05 * noise1(x / 3.7, 92); }
 

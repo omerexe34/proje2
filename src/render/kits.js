@@ -39,7 +39,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
 }`;
 const FS = /* glsl */`
-uniform sampler2D map; uniform vec4 uMix; varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
+// (colours are worked out in half precision: twice as fast on the chip of a phone, and more than a screen can show)
+uniform mediump sampler2D map; uniform mediump vec4 uMix; varying vec2 vUv; varying mediump vec4 vFog; varying mediump vec3 vTint;
 #ifdef GRAIN
   uniform sampler2D uGrain; varying highp vec4 vGrain;
   #ifdef PAVE
@@ -50,7 +51,7 @@ uniform sampler2D map; uniform vec4 uMix; varying vec2 vUv; varying vec4 vFog; v
 ${SHADOW_F}
 #endif
 void main() {
-  vec4 t = texture2D( map, vUv ); float a = 1.0;
+  mediump vec4 t = texture2D( map, vUv ); mediump float a = 1.0;
   #ifdef BOX
     #ifdef A2C
       a = clamp( ( t.a - 0.4 ) / max( fwidth( t.a ), 1e-4 ) + 0.5, 0.0, 1.0 ); if( a < 0.02 ) discard;
@@ -106,9 +107,10 @@ export function bakedMaterial(map, { cut = false, move = false, shadow = true, s
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
 let simp = null; export const simplifier = () => simp || (simp = import('three/addons/libs/meshopt_simplifier.module.js').then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier.supported ? m.MeshoptSimplifier : null; }).catch(() => null));
-function simpler(S, g, err, uvw = 1.5) {
+// err: how far (m) a wall may move, keep: share of the triangles that stay in any case (thin things like a lamp post would be gone otherwise)
+function simpler(S, g, err, uvw = 1.5, keep = 0) {
   const I = g.index.array, P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length < 900) return null; const n = P.length / 3, uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = U.array[i] / 65535;
-  const [J] = S.simplifyWithAttributes(new Uint32Array(I), P, 3, uv, 2, [uvw, uvw], null, 0, err, ['ErrorAbsolute', 'Prune']); if (J.length > I.length * 0.8) return null; const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(J) : J, 1)); return r;
+  const [J] = S.simplifyWithAttributes(new Uint32Array(I), P, 3, uv, 2, [uvw, uvw], null, Math.round(I.length * keep / 3) * 3, err, ['ErrorAbsolute', 'Prune']); if (!J.length || J.length > I.length * 0.8) return null; const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(J) : J, 1)); return r;
 }
 
 // After 10 ms of work the page gets a moment: the loading bar moves and touches are answered
@@ -124,10 +126,10 @@ export class Kits {
       const geo = pull(plain(o), trim, trim?.head[`kit_${name}`]?.[at]), id = root(o, g.scene); let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     }
-    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.top || M.surf || M.lip) continue; /* what is ridden on must not lose its boards */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, q.lod <= 0.5 ? Math.max(0.8, Math.min(1.5, M.h * 0.12)) : q.post ? Math.max(0.35, Math.min(0.5, M.h * 0.055)) : Math.max(0.55, Math.min(0.9, M.h * 0.08)), 0.22), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, this.err), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.top || M.surf || M.lip) continue; /* what is ridden on must not lose its boards */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, q.lod <= 0.5 ? 0.4 : q.post ? 0.12 : 0.15, 0.22, q.lod <= 0.5 ? 0.1 : q.post ? 0.3 : 0.2), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
-  // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): 4 triangles instead of 2000. `at`: from how far on (× near)
+  // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): a dozen triangles instead of 2000. `at`: from how far on (× near)
   cards(names, at = 1.5) {
     const L = names.map((n) => this.models.get(n)).filter(Boolean), R = this.stage.renderer; if (!L.length) return; const cw = this.stage.q.tex > 600 ? 256 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 2 / cols), W = cols * cw, H = rows * ch, big = Math.max(...L.map((M) => M.h));
     const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
@@ -136,7 +138,8 @@ export class Kits {
       const b = M.box, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.min(0, b.min.y), y1 = b.max.y * 1.01, P = [], U = [], I = [], S = []; shots.push({ M, S });
       for (const [k, d] of [[0, -1], [1, 1]]) {                       // 0: seen from behind (−X), 1: from the right side (+Z)
         const c = (i * 2 + k) % cols, w = Math.floor((i * 2 + k) / cols), v = P.length / 3; S.push({ at: k ? [0, 0, d] : [d, 0, 0], box: [-hw, hw, y0, y1], c, w });
-        const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H; for (const [a, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const q = a * hw; P.push(...(k ? [q, y ? y1 : y0, 0] : [0, y ? y1 : y0, q])); U.push(a < 0 ? u0 : u1, y ? v1 : v0); } I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H, E = outline(M, k ? 0 : 2, [-hw, hw, y0, y1]);      // (cut out along the tree, not a rectangle: half the surface)
+        for (const [q, y] of E) { P.push(...(k ? [q, y, 0] : [0, y, q])); U.push(u0 + (u1 - u0) * (q + hw) / (2 * hw), v0 + (v1 - v0) * (y - y0) / (y1 - y0)); } for (let j = 2; j < E.length; j++) I.push(v, v + j - 1, v + j);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); g.setIndex(I); M.far = M.far || M.parts; M.mini = [{ geometry: g, material }]; M.card = at;
     });
@@ -178,6 +181,16 @@ export class Kits {
   release() { for (const f of this.files || []) dropGLB(f); this.files = []; }
   dispose() { this.rtCards?.dispose(); this.rtBoxes?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
 }
+// The shape of a model seen along X (axis 2) or Z (axis 0): around all its points, with at most `max` corners, within the limits
+function outline(M, axis, [x0, x1, y0, y1], max = 7) {
+  const L = [], turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), half = () => { const h = []; for (const p of L) { while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  // (of thousands of points only the outermost ones of 64 slices, one above the other)
+  const R = []; for (const { geometry: g } of M.parts) { const A = g.attributes.position.array, k = 64 / (y1 - y0); for (let i = 0; i < A.length; i += 3) { const q = A[i + axis], y = A[i + 1], n = Math.max(0, Math.min(63, Math.floor((y - y0) * k))), r = R[n] || (R[n] = [q, q, y, y]); if (q < r[0]) r[0] = q; if (q > r[1]) r[1] = q; if (y < r[2]) r[2] = y; if (y > r[3]) r[3] = y; } } for (const r of R) if (r) L.push([r[0], r[2]], [r[0], r[3]], [r[1], r[2]], [r[1], r[3]]);
+  L.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const H = half(); L.reverse(); H.push(...half());
+  // too many corners: the side goes whose neighbours, made longer, meet with the least extra surface
+  while (H.length > max) { let least = 1e9, at = -1, to = null; const n = H.length; for (let i = 0; i < n; i++) { const p = H[(i + n - 1) % n], a = H[i], b = H[(i + 1) % n], q = H[(i + 2) % n], d = (a[0] - p[0]) * (b[1] - q[1]) - (a[1] - p[1]) * (b[0] - q[0]), t = ((q[0] - p[0]) * (b[1] - q[1]) - (q[1] - p[1]) * (b[0] - q[0])) / d, m = [p[0] + (a[0] - p[0]) * t, p[1] + (a[1] - p[1]) * t]; if (!(t >= 1) || m[0] < x0 || m[0] > x1 || m[1] < y0 || m[1] > y1) continue; const s = Math.abs(turn(a, m, b)); if (s < least) { least = s; at = i; to = m; } } if (at < 0) break; H[at] = to; H.splice((at + 1) % n, 1); }
+  return H;
+}
 // Where the main walls and the roof of a house stand: the depth with the most surface that faces that way
 function faces(M) {
   const H = { x0: new Map(), x1: new Map(), z1: new Map(), y1: new Map() }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), put = (m, d, w) => { const k = Math.round(d * 5); m.set(k, (m.get(k) || 0) + w); }, top = (m, d) => { let k = null, v = 0; for (const [q, w] of m) if (w > v) { v = w; k = q; } return k === null ? d : k / 5; };
@@ -211,21 +224,36 @@ export class Placer {
     let lo = 1e9, hi = -1e9; for (const px of [b.min.x, b.max.x]) for (const pz of [b.min.z, b.max.z]) { const q = c * px + s * pz + x; lo = Math.min(lo, q); hi = Math.max(hi, q); } e.x0 = lo; e.x1 = hi; e.zc = z + (-s * (b.min.x + b.max.x) + c * (b.min.z + b.max.z)) / 2; e.zr = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * scale / 2; e.k = this.r(); L.push(e); this.n++; return e;
   }
   build() {
-    for (const [model, L] of this.lists) { const big = model.card || model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > (this.q.post === false && L.length > 20 ? 2200 : 4500); /* phones: also smaller things that stand everywhere */ for (const far of big ? (model.boxed ? [0, 1, 2, 3] : model.mini ? [0, 1, 2] : [0, 1]) : [null]) { if (!L.length) continue; L.sort((a, b) => a.x0 - b.x0); const max = Math.min(L.length, this.max || 40), order = L[0].order;
+    // solid things that are no houses (people, benches, barriers …): from some way off they are drawn together with the others that use the same picture
+    const pools = new Map(), pool = (model, far, L) => { const p = (far === 3 ? model.boxed : far === 2 ? model.mini : model.far || model.parts)[0]; let q = pools.get(p.material); if (!q) pools.set(p.material, q = { far, L: [] }); for (const e of L) { e.shape = p.geometry; e.lod = far; q.L.push(e); } }, share = new Map(), solid = (m) => m.parts.length === 1 && !m.card && !m.boxed && m.kind !== 'house' && !['CUT', 'GRAIN'].some((k) => m.parts[0].material.defines[k]), many = (m) => solid(m) && share.get(m.parts[0].material) > 2;
+    for (const [m, L] of this.lists) if (L.length && solid(m)) share.set(m.parts[0].material, (share.get(m.parts[0].material) || 0) + 1);
+    for (const [model, L] of this.lists) { const big = model.card || model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > (this.q.post === false && L.length > 20 ? 2200 : 4500); /* phones: also smaller things that stand everywhere */ if (!L.length) continue; model.small = !big && many(model);
+      for (const far of big ? (model.boxed ? [0, 1, 2, 3] : model.mini ? [0, 1, 2] : [0, 1]) : model.small ? [0, 4] : [null]) { L.sort((a, b) => a.x0 - b.x0); if (far > 2 || (far === 2 && (model.card || many(model)))) { pool(model, far, L); continue; } const max = Math.min(L.length, this.max || 40), order = L[0].order;
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
-    return this;
+    for (const [material, { far, L }] of pools) this.batches.push(this._pool(material, far, L)); return this;
   }
+  // Their points lie ready in one list, where they stand; to draw what is in view, one call with a new list of triangles is enough
+  _pool(material, far, L) {
+    const packs = new Map(), pack = (g) => { let p = packs.get(g); if (!p) { const I = g.index.array, to = new Map(), J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { let v = to.get(I[i]); if (v === undefined) to.set(I[i], v = to.size); J[i] = v; } packs.set(g, p = { J, from: [...to.keys()] }); } return p; };
+    L.sort((a, b) => a.x0 - b.x0); let n = 0, m = 0; for (const e of L) { e.pack = pack(e.shape); e.first = n; n += e.pack.from.length; m += e.pack.J.length; }
+    const g = new THREE.InstancedBufferGeometry(), S = L[0].shape.attributes, at = {}; for (const k in S) { at[k] = new S[k].array.constructor(n * S[k].itemSize); g.setAttribute(k, new THREE.BufferAttribute(at[k], S[k].itemSize, S[k].normalized)); } const T = new Float32Array(n * 4); g.setAttribute('iT', new THREE.BufferAttribute(T, 4)); [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]].forEach((v, i) => g.setAttribute('i' + 'ABC'[i], new THREE.InstancedBufferAttribute(new Float32Array(v), 4)));
+    for (const e of L) { const F = e.pack.from, A = e.shape.attributes, M = e.m, X = A.position.array, P = at.position, o = this._tint(e); for (let i = 0; i < F.length; i++) { const v = e.first + i, q = F[i] * 3, x = X[q], y = X[q + 1], z = X[q + 2]; for (let r = 0; r < 3; r++) P[v * 3 + r] = M[r * 4] * x + M[r * 4 + 1] * y + M[r * 4 + 2] * z + M[r * 4 + 3]; for (const k in at) if (k !== 'position') { const c = S[k].itemSize; for (let j = 0; j < c; j++) at[k][v * c + j] = A[k].array[F[i] * c + j]; } T.set(o, v * 4); } }
+    const I = new THREE.BufferAttribute(new (n < 65536 ? Uint16Array : Uint32Array)(m), 1); I.setUsage(THREE.DynamicDrawUsage); g.setIndex(I); g.instanceCount = 1; g.setDrawRange(0, 0); const o = new THREE.Mesh(g, material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.visible = false; o.name = 'far'; this.scene.add(o);
+    return { model: L[0].model, far, L, meshes: [o], pool: I, max: L.length, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 };
+  }
+  // Colour, and two values in one: a random number that belongs to this copy, how much sun it gets (see VS)
+  _tint(e) { const t = e.tint, o = this._t || (this._t = [1, 1, 1, 0]); o[0] = t ? t[0] : 1; o[1] = t ? t[1] : 1; o[2] = t ? t[2] : 1; o[3] = e.sun === undefined ? e.k : e.k * 0.999 + Math.round((1 - e.sun) * 16); return o; }
   // Every place where a model stands
   all(name) { for (const [m, L] of this.lists) if (m.name === name) return L; return []; }
-  // 0 close, 1 a little simpler, 2 far away
-  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
+  // 0 close, 1 a little simpler, 2 far away, 3 a box, 4 together with others
+  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; if (m.small) return back || d > this.near * 1.5 ? 4 : 0; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m) { const q = this.q; return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
   // Drawn from near to far, because the chip leaves out what lies behind something that is there already: what stands on the street close by, then street and open ground (renderOrder 2 and 3), then
   // everything else, after all solid things the cut-outs, last the sky (50). In steps of distance: within one step things of the same material follow each other
   _order(B, n) {
-    const c = this.eye, b = B.model.box, V = B.vis; let d = 1e9, e = V[0]; if (!c) return; for (let i = 0; i < n && i < 5; i++) { const q = V[i], x = Math.max(0, q.x0 - c.x, c.x - q.x1), y = Math.max(0, q.y + b.min.y * q.scale - c.y, c.y - q.y - b.max.y * q.scale), z = Math.max(0, Math.abs(c.z - q.zc) - q.zr), k = x * x + y * y + z * z; if (k < d) { d = k; e = q; } }
+    const c = this.eye, V = B.vis; let d = 1e9, e = V[0]; if (!c) return; for (let i = 0; i < n && i < 5; i++) { const q = V[i], b = q.model.box, x = Math.max(0, q.x0 - c.x, c.x - q.x1), y = Math.max(0, q.y + b.min.y * q.scale - c.y, c.y - q.y - b.max.y * q.scale), z = Math.max(0, Math.abs(c.z - q.zc) - q.zr), k = x * x + y * y + z * z; if (k < d) { d = k; e = q; } }
     const s = d < 36 ? 0 : d < 144 ? 1 : d < 400 ? 2 : d < 1000 ? 3 : d < 2500 ? 4 : d < 6400 ? 5 : 6, o = d < 676 && !e.low && e.zc < 2.2 ? 0.5 + s * 0.1 : 4 + s; for (const m of B.meshes) m.renderOrder = m.material.defines.CUT ? 30 + s : o;
   }
   // xr(z, out) → visible range [x0, x1] at that depth
@@ -233,10 +261,11 @@ export class Placer {
     const p = this.a, q = this.b; for (const B of this.batches) {
       const keep = this._keep(B.model), tree = B.model.kind === 'tree'; let key = 0, n = 0; const V = B.vis || (B.vis = []), L = B.L; const zmin = B.zmin ?? (B.zmin = Math.min(...L.map((e) => e.zc - e.zr))), zmax = B.zmax ?? (B.zmax = Math.max(...L.map((e) => e.zc + e.zr))), a = xr(zmin, p), b = xr(zmax, q), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]);
       let i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
-      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || ((e.low || e.front) && !this.low) || (e.k > keep && (!tree || Math.abs(e.z) > 7))) continue; if (B.far !== null && this._lod(e, B.model) !== B.far) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (B.model.until && e.x0 - this.x > B.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
+      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || ((e.low || e.front) && !this.low) || (e.k > keep && (!tree || Math.abs(e.z) > 7))) continue; if (B.far !== null && this._lod(e, e.model) !== (B.pool ? e.lod : B.far)) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.model.until && e.x0 - this.x > e.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
       if (n === B.max && L.length > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${B.model.name} in view, raise placer.max`); }
       if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
-      for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } const T = B.at[3].array, t = e.tint; T[o] = t ? t[0] : 1; T[o + 1] = t ? t[1] : 1; T[o + 2] = t ? t[2] : 1; T[o + 3] = e.sun === undefined ? e.k : e.k * 0.999 + Math.round((1 - e.sun) * 16); }
+      if (B.pool) { const A = B.pool.array, o = B.meshes[0]; let k = 0; for (let j = 0; j < n; j++) { const e = V[j], J = e.pack.J, v = e.first; for (let i = 0; i < J.length; i++) A[k++] = J[i] + v; } B.pool.clearUpdateRanges(); B.pool.addUpdateRange(0, k); B.pool.needsUpdate = true; o.geometry.setDrawRange(0, k); o.visible = k > 0; continue; }
+      for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } B.at[3].array.set(this._tint(e), o); }
       for (const a of B.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
     }
   }
