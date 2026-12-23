@@ -182,7 +182,7 @@ export class Hero {
     // spins turn about the point between the wheels, not about the bottom bracket
     this.root.quaternion.copy(_q); this.root.position.copy(this.pos); this.root.position.x += sa * sp.low; this.root.position.y -= ca * sp.low; { const h = 0.33 * (1 - L.air); this.root.position.z += h * Math.sin(this.roll); this.root.position.y -= h * (1 - Math.cos(this.roll)); }      // leans about the tyres
     if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
-    if (S.idle) { _a.set(0.02, -0.3, -0.30).applyQuaternion(this.root.quaternion).add(this.root.position); _a.y = run.track.topBelow(_a.x, _a.y + 0.5); S.ground = clamp(_a.sub(this.root.position).applyQuaternion(_q2.copy(this.root.quaternion).invert()).y, -0.36, -0.15); }
+    if (S.idle) { _a.set(0.02, -0.3, -0.30).applyQuaternion(this.root.quaternion).add(this.root.position); _a.y = run.track.topBelow(_a.x, _a.y + 0.5); const g = clamp(_a.sub(this.root.position).applyQuaternion(_q2.copy(this.root.quaternion).invert()).y, -0.36, -0.15); S.ground = run.state === 'ready' || !(dt > 0) ? g : damp(S.ground, g, 12, dt); }      // (over an edge while he still rolls: the foot follows, the hips do not jump)
     const B = this.anim.solve(dt), O = this._out; O.rear = sp.rear; O.front = sp.front; O.brake = L.brake; O.rearSpin = -s.rw.a; O.frontSpin = -s.fw.a; applyBike(this.bike, B, O);
     this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
   }
