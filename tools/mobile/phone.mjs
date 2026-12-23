@@ -1,17 +1,17 @@
 // Tries the app on an Android phone: a virtual one (GitHub Actions) or a real one on the USB cable (developer options → USB debugging).
-//   node tools/mobile/phone.mjs <app.apk or -> [out=tmp/phone] [maps=balat,fener] [sec=25] [blind=1: only start it and take pictures (version for the shop)]
+//   node tools/mobile/phone.mjs <app.apk or -> [out=tmp/phone] [maps=balat,fener] [sec=25] [quality=low: for a virtual phone, which has no graphics chip] [limit=40 minutes] [blind=1: only start it and take pictures (version for the shop)]
 //   → pictures, log.txt. Exit code 1: something went wrong
 // Needs `adb`. The test version (.apk) lets us look into its page; the version from the shop does not.
 import { execFileSync, spawnSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const [apk, ...rest] = process.argv.slice(2), a = Object.fromEntries(rest.map((v) => v.split('='))), out = a.out || 'tmp/phone', app = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../mobile/app.json'), 'utf8')).id;
 const MAIN = `${app}/com.dikinis.oyun.MainActivity`; fs.mkdirSync(out, { recursive: true }); const lines = [], bad = [], say = (...t) => { const s = t.join(' '); console.log(s); lines.push(s); }, wrong = (t) => { bad.push(t); say('WRONG:', t); }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const adb = (...t) => execFileSync('adb', t, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }), sh = (...t) => adb('shell', ...t), pic = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }); fs.writeFileSync(path.join(out, n + '.png'), r.stdout); };
+const adb = (...t) => execFileSync('adb', t, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 120000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] }), sh = (...t) => adb('shell', ...t), pic = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 90000, killSignal: 'SIGKILL' }); if (r.stdout?.length) fs.writeFileSync(path.join(out, n + '.png'), r.stdout); };
 const end = () => { try { fs.writeFileSync(path.join(out, 'system.txt'), adb('logcat', '-d', '-v', 'time').split('\n').filter((l) => /chromium|Capacitor|AndroidRuntime|lowmemorykiller|ActivityManager.*(ANR|died|crash)|DEBUG/i.test(l)).slice(-400).join('\n')); } catch { /* no phone */ } say(bad.length ? `${bad.length} things went wrong` : 'all well'); fs.writeFileSync(path.join(out, 'log.txt'), lines.join('\n') + '\n'); process.exit(bad.length ? 1 : 0); };
-process.on('uncaughtException', (e) => { wrong(e.stack || e.message); end(); });
+process.on('uncaughtException', (e) => { wrong(e.stack || e.message); end(); }); setTimeout(() => { wrong('the time is up'); end(); }, (+a.limit || 40) * 60000).unref();
 
 // ---- the page inside the app ------------------------------------------------------------------------------------------------
 let ws = null, n = 0; const wait = new Map();
-const call = (method, params = {}) => new Promise((ok, no) => { const id = ++n; wait.set(id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (wait.delete(id)) no(new Error(method + ': no answer')); }, 900000); });
+const call = (method, params = {}) => new Promise((ok, no) => { const id = ++n; wait.set(id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (wait.delete(id)) no(new Error(`${method}: no answer (${(params.expression || '').slice(0, 80)})`)); }, 600000); });
 const ev = async (expression) => { const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
 async function look() {
   for (let i = 0; i < 90; i++) { const s = sh('cat', '/proc/net/unix').match(/webview_devtools_remote_(\d+)/); if (s) { try { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${s[1]}`); const l = await (await fetch('http://127.0.0.1:9333/json')).json(), p = l.find((q) => q.type === 'page' && q.webSocketDebuggerUrl); if (p) { ws = new WebSocket(p.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; }); break; } } catch { /* not yet */ } } await sleep(1000); }
@@ -26,6 +26,7 @@ say(sh('getprop', 'ro.product.model').trim(), 'Android', sh('getprop', 'ro.build
 if (apk && apk !== '-') say('install', adb('install', '-r', '-g', apk).trim().split('\n').pop()); adb('logcat', '-c'); say(sh('am', 'start', '-W', '-n', MAIN).match(/TotalTime: \d+/)?.[0] || 'started'); await sleep(2500); pic('0_start');
 if (a.blind) { for (const i of [1, 2, 3]) { await sleep(40000); pic('blind_' + i); say(memory()); } if (!sh('pidof', app).trim()) wrong('the app is not running any more'); end(); }
 await look();
+if (a.quality) { await call('Page.enable'); await call('Page.addScriptToEvaluateOnNewDocument', { source: `try { const k = 'dik-inis-v1', d = JSON.parse(localStorage.getItem(k) || '{}'); d.set = { ...d.set, quality: ${JSON.stringify(a.quality)} }; localStorage.setItem(k, JSON.stringify(d)); } catch { /* no storage */ }` }); await call('Page.reload'); say('quality', a.quality); await sleep(3000); }
 await until('first screen', 'window.__game?.state === "menu"', 600); await sleep(4000); pic('1_menu'); say(memory()); say('picture:', await ev('(() => { const s = __game.stage; return `${s.quality} ${s.W}x${s.H} of ${innerWidth}x${innerHeight}@${devicePixelRatio}, ${s.gl?.getParameter?.(s.gl.VERSION) || ""}`; })()'));
 for (const id of (a.maps || 'balat').split(',')) {
   await ev(`(() => { __game.save.d.modes && (__game.ways.choose('free')); __game.play(${JSON.stringify(id)}); })()`); if (!(await until(`${id} opens`, '["count", "ride", "trouble"].includes(__game.state) && __game.state', 600))) continue;
