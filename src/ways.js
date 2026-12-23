@@ -69,7 +69,7 @@ export class Ways {
       case 'record': ui.toast(`Yeni rekor!<small>${num(e.metres)} m geçildi</small>`, 'perfect', 1900); sfx('medal'); sfx('cheer', { gain: 0.6 }); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, -1.6, 50, 0); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, 1.6, 50, 0); buzz('crazy'); return;
       case 'pass': if (g.time - (said.pass || -9) < 2) return; said.pass = g.time; ui.toast(e.ahead ? 'Öne geçtin!' : `${M.foe.name} önde!`, e.ahead ? 'perfect' : 'sketchy', 1100); sfx(e.ahead ? 'flow' : 'whoosh', { gain: 0.8 }); return;
       case 'foeDone': ui.toast(`${M.foe.name} finişte!<small>Yine de bitir</small>`, 'sketchy', 1500); return;
-      case 'caught': ui.toast('Yakalandın!<small>Bisiklet artık dayıda</small>', 'crash', 2000); sfx('dayiHey'); buzz('crash'); g.rig.addShake(0.5); void z; return;
+      case 'caught': sfx('dayiHey'); buzz('crash'); g.rig.addShake(0.35); void z; return;
     }
   }
   // The move from the end of one round to the beginning of the next: whatever follows the rider with a delay moves along
@@ -77,7 +77,7 @@ export class Ways {
 
   // ---- the end -------------------------------------------------------------------------------------------------------------
   // over: the ride has ended without a finish line, and the picture has had its moment
-  get over() { const M = this.mode, R = this.g.run; return !!M?.over && (M.caught ? R.sim.speed < 2 || (M.wait = (M.wait || 0) + 1) > 80 : R.crashT > 1.0); }
+  get over() { const M = this.mode, R = this.g.run; return !!M?.over && (M.caught ? M.C?.t > 3.9 : R.crashT > 1.0); }
   // Settles the ride: gears, record, what the last screen shows
   finish(r) {
     const g = this.g, M = this.mode, id = g.def.id; r = M.end(r); const D = M.id === 'day' ? M.o.day : null, old = D ? { score: D.best } : this.best(id, M.id), rec = M.record(r); g.save.keep(M.id, id, rec); let earn = r.gears; if (PAY[M.id]) earn += Math.floor(r.metres / PAY[M.id]); if (D) { M.news = r.score > D.best; r.prize = this.goals.daily(r, D, D.day); } if (M.id === 'duel' && r.win) { const w = WIN[this.S.foe] || 40; earn += M.news ? w : Math.round(w / 5); if (M.news && this.S.foe < 2) { r.next = this.S.foe + 1; } }

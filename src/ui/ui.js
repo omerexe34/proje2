@@ -38,7 +38,7 @@ const FREE = {
 let first = false;                                                    // the very first ride: one thing after the other, the way up the wall comes later
 export const hintOf = (id, free) => (first && id === 'transfer' ? undefined : free && FREE[id] ? { ...HINTS[id], ...FREE[id] } : HINTS[id]);
 const SHOUT = {
-  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!'] },
+  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!'] },
   teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?'], miss: ['Terliğimi geri getir!'] }, kopek: {},
 };
 
@@ -48,7 +48,7 @@ export class UI {
   // Nobody has seen a finish line yet: such a player gets the first tips and is spared everything else
   get rookie() { return !Object.keys(this.s.best).length; }
   async init() {
-    const g = this.g, on = () => { if (!this.touch) this._setTouch(true); }, skip = () => { if (g.state === 'finish' && g.finishT > 0.8) g.finishT = 9; };      // (a tap behind the finish line brings the last screen at once)
+    const g = this.g, on = () => { if (!this.touch) this._setTouch(true); }, skip = () => g.hurry();
     this._setTouch(); g.input.listen('press', () => { if (g.input.kind === 'touch') on(); skip(); }); addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') on(); skip(); }, true); addEventListener('keydown', () => { if (this.touch && this.s.set.touch !== 'on') this._setTouch(false); }, true); addEventListener('resize', () => this._setTouch(this.touch));
   }
   _setTouch(v = null) { const S = this.s.set, m = S.touch, r = this.root; this.touch = m === 'on' ? true : m === 'off' ? false : v ?? matchMedia('(pointer: coarse)').matches; r.classList.toggle('touch', this.touch); r.classList.toggle('swap', !!S.swap); this.ts = (S.touchSize || 1) * (Math.min(innerWidth, innerHeight) >= 700 ? 1.25 : 1); r.style.setProperty('--ts', this.ts); if (this.g.rig && calmly()) this.g.rig.reduce = true; }
@@ -96,6 +96,8 @@ export class UI {
     flip('cz', this.h, 'crazy', cz); put('state', e.state, cz ? 'Deli Mod' : d.manual > 0.3 ? `Tek teker ${dec(d.manual)} sn` : W === 'last' && d.mark ? `Rekor ${num(d.mark)} m` : ''); this.way.draw(d);
     const pr = Math.round(d.progress * 500) / 5; if (L.pr !== pr) { L.pr = pr; e.done.style.clipPath = `inset(-10px ${100 - pr}% -10px -10px)`; this._dot(e.dot, pr); }
     { const gh = d.ghost == null ? null : Math.round(clamp(d.ghost, 0, 1) * 500) / 5; if (L.gh !== gh) { L.gh = gh; e.ghost.hidden = gh === null; if (gh !== null) this._dot(e.ghost, gh); } }
+    // (the dayı has him: no more buttons and messages, only the two of them)
+    { const halt = !!g.run?.halt; if (L.halt !== halt) { L.halt = halt; if (halt) { this.pads.classList.remove('on'); this._releasePads(); this._noTip(); this._quiet(); this.news.length = 0; } this.h.classList.toggle('halt', halt); } }
     const lv = d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { if (this.big && !this.big.crazy) this._quiet(); e.live.innerHTML = `${esc(lv)}<small></small>`; } L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
     flip('low', e.live, 'low', !!d.low); flip('lo', this.h, 'lo', !!(lv && d.low)); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
@@ -148,7 +150,7 @@ export class UI {
   // The three stars of the trail and what they want. open: only while one of them is missing
   aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
   // What the neighbours have to say, in a bubble over their heads (place(x, y): from the game, every frame)
-  shout(kind, what) { const L = SHOUT[kind]?.[what]; if (!L) return; this.say?.remove(); const n = this.say = el(`<div class="say">${pick(L)}</div>`); this.over.append(n); this.sayW = n.offsetWidth; clearTimeout(this._sayT); this._sayT = setTimeout(() => { n.remove(); if (this.say === n) this.say = null; }, 1700); }
+  shout(kind, what) { const L = SHOUT[kind]?.[what]; if (!L) return; this.say?.remove(); const n = this.say = el(`<div class="say">${pick(L)}</div>`); this.over.append(n); this.sayW = n.offsetWidth; clearTimeout(this._sayT); this._sayT = setTimeout(() => { n.remove(); if (this.say === n) this.say = null; }, what === 'take' ? 3200 : 1700); }
   place(x, y) { if (this.say) this.say.style.transform = `translate(-50%, -100%) translate(${Math.round(x)}px, ${Math.round(y)}px)`; }
   // A goal has been reached in the middle of the ride
   goal(q) { this.news.push(`${lineIcon('check')}<span>${esc(q.text)}</span><b>${icon('gear')}+${q.pay}</b>`); }

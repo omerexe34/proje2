@@ -27,7 +27,7 @@ export function newState() {
     tuck: 0, tilt: 0,                    // knees to the chest in the middle of a flip; slope of the bike (rad, + = nose up): the body stays more upright than the frame
     hold: 0,                             // seconds a held pose is fully out
     flip: 0,                             // -1 front flip … +1 back flip (head leads, body tucks)
-    idle: 0, cheer: 0, time: 0,
+    idle: 0, cheer: 0, sad: 0, time: 0,
     ground: -0.350,                      // height of the ground under the standing foot (bike space; the suspension sags)
   };
 }
@@ -174,7 +174,7 @@ export class RiderAnimator {
     const kn = 0.24 + dn * 0.34; P.kneeR.set(1, 0.3, kn); P.kneeL.set(1, 0.3, -kn);
     // in a curve the bike leans more than the body: head level, outer elbow up, inner knee open
     if (S.lateral) { const l = S.lateral, a = Math.abs(l), r = l > 0; P.hips.z -= 0.16 * l; P.torsoRoll -= 0.35 * l; P.headRoll -= 0.75 * l; P.headYaw -= 0.5 * l; (r ? P.elbowL : P.elbowR).y += a * 0.45; (r ? P.elbowR : P.elbowL).y -= a * 0.35; (r ? P.kneeR : P.kneeL).z += Math.sign(l) * a * 0.7; }
-    P.elbowR.normalize(); P.elbowL.normalize(); P.kneeR.normalize(); P.kneeL.normalize(); this._seat(); if (S.idle) this._idleBase(S.idle);
+    P.elbowR.normalize(); P.elbowL.normalize(); P.kneeR.normalize(); P.kneeL.normalize(); this._seat(); if (S.idle) this._idleBase(S.idle); if (S.sad) this._sad(S.sad);
     // ---- the bike under him, then hands and feet on it, then what the trick does with them ---------------------
     if (T) T.bike(B, S, k, S.e, S.u);
     this._carry(dt, 0); B.quat.copy(rot(B.pitch, B.yaw, B.roll, _q2)); B.pos.set(B.dx, B.dy, B.dz);
@@ -228,6 +228,10 @@ export class RiderAnimator {
     P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.004 * br, w), -0.055 * w - 0.008 * sw * w);
     P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll -= (0.05 + 0.02 * sw) * w; P.torsoYaw += (0.10 - 0.04 * sw) * w;
     P.headPitch = lerp(P.headPitch, 0.10 + 0.03 * Math.sin(S.time * 0.8), w); P.headYaw += (0.30 - 0.28 * Math.sin(S.time * 0.37)) * w; this.k.pole(P.elbowR, -0.7, -0.1, 0.8, w); this.k.pole(P.elbowL, -0.7, -0.1, -0.8, w);
+  }
+  // The bike is gone: shoulders and head fall, then he slowly shakes his head
+  _sad(w) {
+    const { P, S } = this, n = Math.sin(S.time * 2.6); P.headPitch = lerp(P.headPitch, 0.92, w); P.headYaw = lerp(P.headYaw, 0.24 * n, w); P.headRoll += 0.05 * n * w; P.chestPitch += 0.20 * w; P.hipPitch += 0.06 * w; P.torsoYaw *= 1 - 0.7 * w; P.shoulderReach = lerp(P.shoulderReach, 0.75, w);
   }
   // On the way to its pedal the foot goes up and round it, not through it
   _idleLimbs(w) {

@@ -72,6 +72,7 @@ kbd { font: 700 0.84em/1 var(--cond); background: #fff; color: var(--ink); borde
 .hud .vs { right: var(--padr); top: calc(var(--padt) + 108px); display: flex; align-items: baseline; gap: 6px; white-space: nowrap; font: 700 21px/1 var(--cond); text-shadow: 0 0 2px rgba(16, 20, 23, 0.95), 0 0 7px rgba(16, 20, 23, 0.9); } .hud .vs b { font: italic 800 32px/1 var(--cond); font-variant-numeric: tabular-nums; }
 
 /* ---- touch buttons ---- */
+.hud.halt .live, .hud.halt .pts, .hud.halt .wy { display: none; }
 .pads { position: absolute; inset: 0; display: none; --u: calc(1px * var(--ts, 1)); } .touch .pads.on { display: block; }
 .pads .zone { position: absolute; bottom: 0; top: 36%; touch-action: none; pointer-events: auto; } .pads .zr { right: 0; top: auto; height: calc(var(--padb) + 46px + 247 * var(--u)); width: calc(var(--padr) + 136 * var(--u)); } .pads .zl { left: 0; width: calc(100% - var(--padr) - 136 * var(--u)); }
 .pads .btn { position: absolute; bottom: calc(var(--padb) + 10px); width: calc(80 * var(--u)); height: calc(80 * var(--u)); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.72); background: rgba(16, 20, 23, 0.3); display: grid; place-content: center; justify-items: center; font: 700 17px/1 var(--cond); transition: scale 0.08s, background 0.08s; } .pads .btn .ic { width: 40px; height: 40px; }

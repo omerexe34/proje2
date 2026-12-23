@@ -43,7 +43,7 @@ export class Run {
     if (this.state === 'ride' || this.state === 'finish') {
       const ride = this.state === 'ride', held = { ...NONE }; if (ride) { this.time += dt; this._controls(dt, input, held); } else { this.finishT += dt; S.input.pedal = 0; S.input.lean = 0; S.input.jump = false; S.input.brake = this.finishT > 0.7 ? 0.75 : 0; }
       const cz = T.crazy > 0; S.stats.topSpeed = this.base.topSpeed * (cz ? 1.22 : 1); S.stats.power = this.base.power * (cz ? 1.5 : 1); S.stats.spin = this.base.spin * (cz ? 1.12 : 1);
-      if (ride) this._help(dt); if (this.free && this.hand) this._slide(dt, ride); else this._steer(dt, ride ? input : NOBODY); this.track.rz = this.z; S.step(dt);
+      if (ride && !this.halt) this._help(dt); if (this.free && this.hand) this._slide(dt, ride); else this._steer(dt, ride ? input : NOBODY); this.track.rz = this.z; S.step(dt);
       const pressed = {}; for (const k of TRICK_KEYS) { pressed[k] = held[k] && !this.prevHeld[k]; this.prevHeld[k] = !!held[k]; }
       T.update(dt, held, pressed); this.maxSpeed = Math.max(this.maxSpeed, S.speed);
       for (const e of S.drain()) { if (e.type === 'land') { if (this.kick) { this._push(this.kick * clamp01((17 - S.speed) / 4)); this.kick = 0; } const r = T.land(e); ev.push({ ...e, scored: r }); this._gap(e); this._transfer(e); } else if (e.type === 'crash') this._crash(e); else { if (e.type === 'hop') { this.jumped = true; this._hop(e); } else if (e.type === 'air') { this.from = this.track.sideAt(e.x, e.y - 0.55, this.z); this.fromX = e.x; } ev.push(e); } }
