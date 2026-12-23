@@ -10,16 +10,16 @@ TAU = 2 * math.pi
 
 
 # ---------------------------------------------------------------------------------------------------- materials
-def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0, lichen=1.0):
+def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0, lichen=1.0, soft=.035, mossy=('#3f5a22', '#7d9040'), where=None):
     """Weathered grey granite: speckled, cracked, with pale and ochre lichen; moss on everything that looks up; earth stains near the ground.
-    path: function (q) → 0..1 where tyres have polished the stone and kept the moss away."""
+    path: function (q) → 0..1 where tyres have polished the stone and kept the moss away. soft: how gently the moss ends, mossy: its dark and its light green, where: function (q) → more (+) or less (−) of it."""
     A, B2, D = (C(x) for x in c)
 
     def f(q):
         s = seed * 17 + 3; w = np.stack([q.fbm(1.3, 3, .6, s + k) for k in (1, 2, 3)], 1) - .5; X = q.P + w * .55; big = q.fbm(.8, 4, .6, s + 4); mid = q.fbm(3.4, 5, .62, s + 5); fine = q.fbm(17, 4, .62, s + 6); _, e0, r0, _ = cells(X * (1, 1, 1.5), .95, .95, s + 7); _, e1, r1, _ = cells(X * (1, 1, 1.3) + 5, .36, .95, s + 8); gr = q.fbm(75, 2, .6, s + 9)
         cr = np.maximum(step(e0, .014, .003) * step(mid, .40, .60), .40 * step(e1, .008, .002) * step(big, .52, .66)) * crack; c = mix(mix(A, B2, step(mid * .6 + r0 * .4, .25, .7)), D, step(big, .5, .8) * .7); c = sc(c, (.70 + .46 * mid) * (.80 + .40 * fine) * (.86 + .28 * gr) * (.90 + .2 * r1)); c = mix(c, C('#b08f6c'), step(q.fbm(1.9, 5, .6, s + 10), .58, .78) * .38)
         li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .67, .74); c = mix(c, C('#c3c7b2'), li * .55 * lichen); oc = step(q.fbm(7.5, 6, .66, s + 12), .72, .77); c = mix(c, C('#b58c3c'), oc * .5 * lichen); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
-        up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + .46 * up + .10 * q.ao + .16 * cr, .97 - .30 * moss, 1.04 - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C('#3f5a22'), C('#7d9040'), step(q.fbm(9, 4, .6, s + 15), .3, .75)); c = mix(c, sc(mc, .50 + .72 * fine), ms); c = mix(c, sc(np.broadcast_to(C('#a39e90'), (q.n, 3)), .62 + .55 * fine), pt * .55)
+        up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + .46 * up + .10 * q.ao + .16 * cr + (0 if where is None else where(q)), 1.005 - soft - .30 * moss, 1.005 + soft - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C(mossy[0]), C(mossy[1]), step(q.fbm(9, 4, .6, s + 15), .3, .75)); c = mix(c, sc(mc, .50 + .72 * fine), ms); c = mix(c, sc(np.broadcast_to(C('#a39e90'), (q.n, 3)), .62 + .55 * fine), pt * .55)
         lo = step(q.z + (mid - .5) * .5, .42, .02) * soil * (1 - .5 * ms); c = mix(c, sc(np.broadcast_to(C('#6e553a'), (q.n, 3)), .6 + .8 * fine), lo * .8); c = mix(c, c * 1.35 + .01, q.edge * .45 * (1 - ms)); c = sc(c, 1 - .55 * step(q.ao, .1, .9)); h = .055 * mid + .016 * fine + .02 * r1 * step(e1, 0, .05) - .030 * cr + .012 * ms * (.5 + fine) + .002 * gr; return dict(c=c, h=h * (1 - .6 * pt), paint=tint, rough=.9)
     return Mat(name, f, avg=(A + B2) * .45, rough=.9, spec=.2)
 
@@ -128,7 +128,7 @@ def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .
 def rock_slab():
     """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
     Its left end is a broken wall of rock that the rider sees first."""
-    b = B('rock_slab', 81); L, hw = 9.0, 1.5; m = granite('slabrock', moss=.34, seed=8, soil=.0, path=slab_path, c=('#7d807c', '#94968f', '#aca99d')); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.55, seed=9, soil=.0)
+    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); m = granite('slabrock', moss=.30, seed=8, soil=.0, path=slab_path, c=('#7b7d79', '#92938c', '#a9a59a'), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive)
     # top: a flat field with an uneven outline
     n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
     for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)
