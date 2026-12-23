@@ -45,13 +45,13 @@ export class Hazards {
   }
   // A new set for round `lap` (0 = the first): more of them, closer together, more often two side by side
   deal(lap, from = 45) {
-    const T = this.run.track, r = this.r, hard = clamp(lap / 4, 0, 1), room = 46 - 22 * hard, want = Math.min(this.most, 3 + 3 * lap), S = this.spots.filter((x) => x > (lap ? 26 : from)); this.list = []; this.gears = []; this.version++; this.landX = -99;
+    const T = this.run.track, r = this.r, hard = clamp(lap / 4, 0, 1), room = 46 - 22 * hard, want = Math.min(this.most, 3 + 3 * lap), S = this.spots.filter((x) => x > (lap ? 26 : from)); this.list = []; this.gears = []; this.version++; this.landX = -99; this.twice = false;
     // the places are spread over the whole round: cut into as many pieces as there are things, one in each
     let last = -99; const n = Math.min(want, S.length); for (let i = 0; i < n; i++) { const a = Math.floor(i * S.length / n), b = Math.max(a + 1, Math.floor((i + 1) * S.length / n)), c = S.slice(a, b).filter((x) => x - last > room); if (!c.length) continue; const x = c[Math.floor(r() * c.length)]; last = x; this._set(x, hard, lap, i); if (lap > 2 && r() < 0.1 + 0.12 * lap) this._gate(x); }
     this.list.sort((a, b) => a.x - b.x); this.next = 0; return this;
   }
   _set(x, hard, lap, i) {
-    const r = this.r, P = this.place, k = r(); if (this.withRoll && lap + (i > 0) > 0 && k < 0.16 + 0.10 * hard) { this._roll(lap < 2 ? 'melon' : P.roll[Math.floor(r() * P.roll.length)], x); return; }      // (what is new in which round is read under the arch: Last.fresh)
+    const r = this.r, P = this.place, k = r(); if (this.withRoll && lap + (i > 0) > 0 && k < 0.16 + 0.10 * hard) { this._roll(lap < 2 ? 'melon' : P.roll[Math.floor(r() * P.roll.length)], x); return; }      // (barrels from the third round on)
     if (k < 0.55 && lap > 0 && this.calm.has(x)) { this._put(P.low[Math.floor(r() * P.low.length)], x, (L0 + L1) / 2 - 0.1); return; }
     if (this.withSoft && k > (lap ? 0.9 : 0.82)) { const n = P.soft[Math.floor(r() * P.soft.length)]; if (n === 'cone') { const s = r() < 0.5 ? 1 : -1; for (let q = 0; q < 5; q++) this._put(n, x + q * 1.5, (L0 + L1) / 2 + s * (0.9 - q * 0.45)); } else this._put(n, x, L0 + 0.8 + r() * 2.6); return; }
     const a = P.hard[Math.floor(r() * P.hard.length)], A = HAZARDS[a].half; if (r() < 0.12 + 0.5 * hard) { const b = P.hard[Math.floor(r() * P.hard.length)], B = HAZARDS[b].half, free = L1 - L0 - 2 * A - 2 * B; if (free >= WAY) { const g = r() < 0.4 ? 0 : r() < 0.5 ? 1 : 2; /* gap in the middle, left, right */ const za = g === 1 ? L0 + free + A : L0 + A, zb = g === 2 ? za + A + B : L1 - B; this._put(a, x, za); this._put(b, x + 0.3, zb); this._way(x, g === 0 ? (za + A + zb - B) / 2 : g === 1 ? L0 + free / 2 : L1 - free / 2); return; } }
@@ -59,7 +59,7 @@ export class Hazards {
   }
   // From the fourth round on: a second thing twelve metres behind the first, on the other side
   _gate(x) {
-    const a = this.list[this.list.length - 1], q = this.spots.find((s) => s > x + 11 && s < x + 15); if (!q || !a || a.K.roll || a.K.low || a.K.soft || Math.abs(a.x - x) > 0.1) return; const P = this.place, n = P.hard[Math.floor(this.r() * P.hard.length)], A = HAZARDS[n].half, left = a.z < (L0 + L1) / 2, z = left ? L1 - A - 0.1 : L0 + A + 0.1; this._put(n, q, z); this._way(q, left ? (L0 + z - A) / 2 : (z + A + L1) / 2);
+    const a = this.list[this.list.length - 1], q = this.spots.find((s) => s > x + 11 && s < x + 15); if (!q || !a || a.K.roll || a.K.low || a.K.soft || Math.abs(a.x - x) > 0.1) return; const P = this.place, n = P.hard[Math.floor(this.r() * P.hard.length)], A = HAZARDS[n].half, left = a.z < (L0 + L1) / 2, z = left ? L1 - A - 0.1 : L0 + A + 0.1; this._put(n, q, z); this.twice = true; this._way(q, left ? (L0 + z - A) / 2 : (z + A + L1) / 2);
   }
   _put(kind, x, z) { const K = HAZARDS[kind], T = this.run.track; this.list.push({ id: this.id++, kind, x, z: clamp(z, L0 + K.half - 0.15, L1 - K.half + 0.15), y: T.street(x), a: 0, yaw: K.low || K.roll ? 0 : (this.r() - 0.5) * 0.24, on: true, K }); }
   // Gears that show the free side
