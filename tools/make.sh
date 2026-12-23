@@ -63,6 +63,7 @@ case $what in
   horizon) node tools/try/horizon.mjs $id "$@";;          # horizon balat,fener n=8 plates=1: sky and far world as the rider and the mirror see them
   models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
+  one) node tools/try/one.mjs $id out=tmp/made/one "$@";;      # one v,t,dh,c [quality=low] [ride=balat] [garage=bike@-60]: is the bike in one piece (src/render/bikeOne.js) the same as its parts drawn one by one
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
