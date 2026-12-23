@@ -40,14 +40,15 @@ export default {
     signs(w, row); w.closing(x, { list: HS, tints: WL, trees: ['tree_plane', 'tree_fig'], wall: 'side_wall_9', up: 1.1 });
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: HS, tints: WL, z: -27, step: 2 })) e.plain = true; for (let q = T.x0 - 10, k = 0; q < T.finishX + 130; q += 46, k++) w.put(k % 2 ? 'city_far_b' : 'city_far_a', { x: q, z: -46, dy: -4, order: 7 });
     if (far) w.put('tower_galata', { x: T.startX + 74, z: -34, dy: -2, order: 7 }); w.put('mosque_far', { x: T.finishX + 120, z: -96, dy: -16, order: 8 });
-    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['cafe_set', 'bicycle_city'], green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
+    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['cafe_set', 'bench_iron'], green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => on(q) || free.some(([a, b]) => q > a && q < b);
+    const post = (q) => { const d = (((q - T.x0 - 5) % 13) + 13) % 13; return d < 0.8 || d > 12.2; }, cars = w.bays(['car_taxi', 'car_saloon', 'car_city', 'car_taxi', 'car_saloon'], { step: 36, busy: (q) => busy(q) || post(q) });      // between the lamps
     const small = any('cafe_set', 'bench_iron', 'scooter', 'bicycle_city', 'letter_box', 'hydrant', 'chestnut_cart', 'simit_cart', 'notice_board', 'trash_bags', 'cat_house', 'book_boxes', 'moped_crate', 'flower_stand', 'bicycle_old'); let last = '';
-    for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.6 + r() * 4) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
-    w.parked(['car_taxi', 'car_city', 'moped_crate', 'car_saloon'], { step: 32, busy }); w.across(['bulbs_cross', 'garland_cross', 'laundry_cross'], { step: 34, busy });
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.6 + r() * 4) { if (busy(q) || cars(q, 1)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
+    w.across(['bulbs_cross', 'garland_cross', 'laundry_cross'], { step: 34, busy });
     w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => (on(q, 1) ? null : { z: -4.95, dy: 0.13 }));
     w.every(T.x0 + 11.5, T.finishX + 40, 26, 'lamp_double', (q) => (on(q, 1) || free.some(([a, b]) => q > a + 5 && q < b - 3) ? null : { z: 2.45, y: w.H(q, 0), order: 1 }));     // on the outer edge of the wall and far apart: never between camera and rider for long
     // strings of bulbs along the lane, on arms in the walls (both ends on a house, never in the canopy of the picture house), half way between two lamps
