@@ -33,16 +33,19 @@ def wind_jersey(c):
     h = folds_top(c, h, .9, 40); dm, _ = dimples(c.u, c.v, .0056, .0012, .0004); h += dm * (body | slv) * (1 - ink) * (.45 + .55 * dark) + .00005 * np.sin(TAU * (c.u + c.v) / .0027) * np.sin(TAU * (c.u - c.v) / .0027); return L, h, .84 - .24 * ink
 
 
-def tartan(L, m, u, v, aa, P=.074):
-    """Woven check: each colour has a warp and a weft share, so crossings are full and single bands are half as deep."""
-    U, W = u / P % 1, v / P % 1; bn = lambda q: band(q, .06, .46, aa / P); fine = lambda q: band(q, .235, .285, aa / P); L.put(1, m * np.clip(.50 * bn(U) + .50 * bn(W) - .04 * bn(U) * bn(W), 0, 1)); L.put(0, m * .55 * np.maximum(fine(U), fine(W))); hl = lambda q: band(q, .705, .745, aa / P); L.put(3, m * .62 * np.maximum(hl(U), hl(W))); hw = lambda q: band(q, .80, .815, aa / P) + band(q, .635, .650, aa / P); L.put(2, m * .30 * np.clip(hw(U) + hw(W), 0, 1)); L.put(1, m * band(U, 0, 1.01, .01) * .07 * (np.floor((u + v) / .0021) % 2))
+def tartan(L, m, u, v, aa, P=.104, tw=.0034):
+    """Real check cloth: the same row of coloured threads runs lengthwise (across u) and crosswise (across v). In a twill every place shows both threads in turn, in fine slanting lines: pure colour where two
+    equal bands cross, half and half elsewhere. c0 = ground, c1 = broad band, c3 = dark lines that frame it, c2 = one bright line."""
+    def threads(t):
+        x = t / P % 1; b = lambda a, e: band(x, a, e, aa / P); c3 = np.clip(b(.030, .062) + b(.098, .112) + b(.308, .322) + b(.358, .390), 0, 1); c1 = np.clip(.60 * b(.030, .390) - c3, 0, 1); c2 = b(.655, .690) + b(.720, .755); c1 = np.clip(c1 + .40 * (b(.570, .590) + b(.820, .840)), 0, 1); return np.stack([np.clip(1 - c1 - c2 - c3, 0, 1), c1, c2, c3], 1)
+    s = np.sin(TAU * (u + v) / tw); k = (.5 + .34 * np.clip(s * 2.2, -1, 1) + .05 * noise2(u, v, .0061))[:, None]; w = threads(u) * k + threads(v) * (1 - k); L.w[:] = np.where(np.asarray(m, bool)[:, None], w, L.w)
 
 
 def flannel(c):
     """Baran: brushed tartan shirt with a yoke, box pleat, button placket and chest pockets."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); w_ = (c.j - 15) * .0158 * s * np.where(c.P[:, 1] >= 0, 1, -1); lat = np.where(np.abs(c.j - 15) > 6, y + np.sign(y) * .004, w_ + np.sign(y) * .15 * s); zz = z + .012 * s * (np.abs(y) / s / .15) ** 2
     yk = z / s - (.392 - .10 * np.abs(y) / s); yoke = back & (yk > 0); tartan(L, body & ~yoke, lat + .018, zz + .008, aa); tartan(L, yoke, (lat + zz) * .7071, (lat - zz) * .7071, aa); tartan(L, slv, av + .02, sa, aa); tartan(L, col, c.j * .0085 * s, c.i * .0075 * s, aa)
-    h, e = sew_top(c, h, hem=.012, sleeve_end=False); h = folds_top(c, h, 1.15, 60); h += back * seam(yk * s, y, row=2) * (np.abs(yk) < .02) + .0009 * yoke; pl = np.abs(y) - .016 * s; h += back * ~yoke * .0011 * step(.0010, -.0010, pl) * step(-.02, .02, z / s) - back * ~yoke * .0010 * np.exp(-(pl / .0014) ** 2)
+    h, e = sew_top(c, h, hem=.012, sleeve_end=False); h += back * seam(yk * s, y, row=2) * (np.abs(yk) < .02) + .0009 * yoke; pl = np.abs(y) - .016 * s; h += back * ~yoke * .0011 * step(.0010, -.0010, pl) * step(-.02, .02, z / s) - back * ~yoke * .0010 * np.exp(-(pl / .0014) ** 2)
     pk = np.abs(y) - .0145; h += front * (.0010 * step(.0008, -.0008, pk) + seam(pk + .0035, z, row=1, both=False) * (np.abs(pk) < .008)); bz = (z / .082) % 1 - .5; bt = np.hypot(y, bz * .082) - .0052; L.put(2, front * cov(bt, aa)); h += front * .0013 * step(.0006, -.0006, bt)
     px_, pz = np.abs(y) - .078 * s, z - .335 * s; pc = np.maximum(np.abs(px_) - .042 * s, np.maximum(pz - .040 * s, -pz - .046 * s + .30 * np.maximum(.020 * s - np.abs(px_ - 0), 0) * 0)); fl = np.maximum(np.maximum(np.abs(px_) - .043 * s, pz - .042 * s), .016 * s - pz - .012 * s * (1 - np.abs(px_) / (.043 * s))); h += front * (.0009 * step(.0006, -.0006, pc) + seam(pc + .0022, z + y, row=1, both=False) * (np.abs(pc) < .008) + .0011 * step(.0006, -.0006, fl)); b2 = np.hypot(px_, pz - .012 * s) - .0045; L.put(2, front * cov(b2, aa))
     h += .00006 * noise2(c.u, c.v, .0017) + .00007 * np.sin(TAU * (c.u + c.v) / .0024); return L, h, np.full(c.n, .93)

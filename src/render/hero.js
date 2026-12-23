@@ -28,7 +28,7 @@ const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.9, PAINT_Rim: 0.8,
 // Tubes, rims and the ridges of a helmet carry a line of sun along them, not only a point (what is bright around the sun mirrors there, too)
 const TUBE = /^PAINT_(Frame|Fork|Rim|Helmet)$/;
 // Cloth, leather and rubber: the edge light follows the shape and not every fold, and takes the colour of the cloth; otherwise dark trousers look like wet vinyl
-const CLOTH = /^(PAINT_(Jersey|Pants|Gloves|Shoes)|M_Body|M_Black)$/, WEAVE = { PAINT_Jersey: 0.7, PAINT_Pants: 1 };
+const CLOTH = /^(PAINT_(Jersey|Pants|Gloves|Shoes)|M_Body|M_Arms|M_Black)$/, WEAVE = { PAINT_Jersey: 0.7, PAINT_Pants: 1 };
 // Bare metal: a second, sharper look at the surroundings with bright sky and dark horizon, and a small sun
 const METAL = /^(Parts|Rotor|PAINT_Stanchion|PAINT_Accent)$/;
 // Threads of the cloth (UV = metres / 1.4): twill, uneven yarn and soft patches, each fading out before it gets finer than a pixel

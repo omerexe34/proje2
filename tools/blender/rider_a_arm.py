@@ -1,0 +1,134 @@
+"""Rider generator A, part 17b: the arms, a part of their own (node `Arms`, material M_Arms). Baran's bare forearms, Deniz' bare arms from the middle of the upper arm on, Defne's tight base layer.
+
+Shape: the arm of a real person of that age and build (tools/human, public domain), laid on our skeleton: elbow point, ulna, muscles below the elbow and the bones of the wrist sit where they belong. At the
+sleeve it slips under the cloth, at the wrist into the cuff of the glove (measured on the glove of the finished file, so run this stage again after new gloves).
+Picture: painted in the coordinates of the arm (across = angle round the bone, up = way along it, metres), so it has no seam: fine pores, creases on the elbow, veins, hairs that lie the way they grow, tan.
+"""
+import os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter
+from scipy.spatial import cKDTree
+import rider_a_native as NV
+from rider_a_sdf import *
+from rider_a_spec import *
+from rider_a_skin import BI, BONES, arm_w
+from rider_a_garment import arm_s
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.environ.get('HUMAN_DIR', os.path.join(HERE, '..', 'human')))
+WHO = dict(kaan=dict(sex='m', age=24, muscle=.70, weight=.50, height=1.80), baran=dict(sex='m', age=33, muscle=.86, weight=.66, height=1.90), deniz=dict(sex='m', age=19, muscle=.56, weight=.36, height=1.70), defne=dict(sex='f', age=24, muscle=.62, weight=.42, height=1.70))
+TRI = dict(baran=1500, deniz=2000, defne=2000); TAU = 2 * np.pi
+unit = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-20)
+srgb = lambda *c: np.array(c, float) / 255
+
+
+def person(name, J, sub=2):
+    """The left arm of that person on our bones, in our rest pose: points, quads, share of the forearm."""
+    import human as H
+    h = H.Human(**WHO[name]); m = h.mesh('arm_l', sub); P = H.zup(m.v); S, E, W = (H.zup(h.joint(k)) for k in ('l-shoulder', 'l-elbow', 'l-hand')); d = H.data(); f = m.weights()[:, [i for i, b in enumerate(d['bones']) if b.endswith('.L') and b.startswith(('lowerarm', 'wrist', 'metacarpal', 'finger'))]].sum(1); S1, E1, W1 = J['upperArmL'], J['foreArmL'], J['handL']
+    def frame(a, b, c, up): x = unit(b - a if up else c - b); n = unit(np.cross(b - a, c - b)); return np.stack([x, np.cross(n, x), n], 1)
+    out = []
+    for up in (True, False): A, B = frame(S, E, W, up), frame(S1, E1, W1, up); k = np.linalg.norm(E1 - S1) / np.linalg.norm(E - S) if up else np.linalg.norm(W1 - E1) / np.linalg.norm(W - E); out.append(E1 + ((P - E) @ A) * [k, 1, 1] @ B.T)
+    return out[0] * (1 - f[:, None]) + out[1] * f[:, None], m.f, f
+
+
+def radius_map(b, X, T, lo, hi, n=48, dz=.004, far=.09, how=np.maximum):
+    """Outermost (or innermost) surface of a mesh round the arm: function (angle, way) → radius; no surface there: 9 (or 0)."""
+    s = np.arange(0, 1, .2); w = np.array([(1 - x - y, x, y) for x in s for y in s if x + y <= 1]); Q = np.einsum('kc,tcj->tkj', w, X[T]).reshape(-1, 3); Q = Q[Q[:, 1] > .10]; dd, a, q, v = b.arm.local(Q.astype(F32)); r = np.hypot(q, v); on = (a > lo) & (a < hi) & (r < far); a, r, ph = a[on], r[on], np.arctan2(v, q)[on]; K = int((hi - lo) / dz) + 1; none = 0. if how is np.maximum else 9.; M = np.full((n, K), none); how.at(M, (((ph / TAU) % 1 * n).astype(int) % n, ((a - lo) / dz).astype(int)), r); return M, (lambda ph_, a_: M[((np.asarray(ph_) / TAU) % 1 * n).astype(int) % n, np.clip(((np.asarray(a_) - lo) / dz).astype(int), 0, K - 1)])
+
+
+def glove(g):
+    """The left glove of the finished file (rest pose, our axes)."""
+    from rider_a_glb import load, arrays
+    q = arrays(load(os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb')), 'Gloves'); return q['V'], q['T']
+
+
+class Paint:
+    """Texels of the arm: angle, way along the arm, place in space, distance across in metres."""
+    def __init__(s, b, V, T, a0, a1, W, H):
+        s.W, s.H, s.a0, s.a1 = W, H, a0, a1; ph = (np.arange(W) + .5) / W * TAU; a = a0 + (np.arange(H) + .5) / H * (a1 - a0); s.ph, s.a = np.meshgrid(ph, a); ax = b.arm; x = np.clip(s.a[:, 0] / (ax.s[1] - ax.s[0]), 0, len(ax.C) - 1.001); i = x.astype(int); f = (x - i)[:, None]; L = lambda A: A[i] * (1 - f) + A[i + 1] * f; C, U, Q = L(ax.C), unit(L(ax.U)), unit(L(ax.W)); D = np.cos(s.ph)[..., None] * U[:, None] + np.sin(s.ph)[..., None] * Q[:, None]; O = np.repeat(C[:, None], W, 1)
+        bv = NV.BVH(V, T); h, t, _ = bv.cast(O.reshape(-1, 3), D.reshape(-1, 3), .12); t = np.where(h >= 0, t, np.nan).reshape(H, W); bad = np.isnan(t)
+        if bad.any(): from scipy.ndimage import distance_transform_edt; k = distance_transform_edt(bad, return_distances=False, return_indices=True); t = t[k[0], k[1]]
+        s.r = gaussian_filter(t, (H * .004 / (a1 - a0), W * .012), mode=('nearest', 'wrap')); s.P = (O + D * s.r[..., None]).reshape(-1, 3); s.rm = s.r.mean(1, keepdims=True)
+    def noise(s, f, seed=0): from rider_a_cast import noise; return noise(s.P, f, seed).reshape(s.H, s.W)
+    def normal(s, h):
+        """Tangent space normals of a height field (metres)."""
+        du = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * TAU / s.W * np.maximum(s.r, .012)); dv = np.gradient(h, (s.a1 - s.a0) / s.H, axis=0); n = unit(np.stack([-du, -dv, np.ones_like(h)], 2)); return n * .5 + .5
+    def lines(s, L, w, ss=2):
+        """Coverage of drawn lines; L: lists of (angle, way); w in metres."""
+        im = Image.new('L', (s.W * ss, s.H * ss), 0); d = ImageDraw.Draw(im); kx, ky = s.W * ss / TAU, s.H * ss / (s.a1 - s.a0); wd = max(1, int(round(w * ky)))
+        for q in L:
+            p = np.array(q); x0 = p[:, 0] - np.floor(p[0, 0] / TAU) * TAU
+            for off in (-TAU, 0, TAU): d.line([((x + off) * kx, (y - s.a0) * ky) for x, y in zip(x0, p[:, 1])], fill=255, width=wd, joint='curve')
+        return np.asarray(im.resize((s.W, s.H), Image.BOX), np.float32) / 255
+
+
+def curve(q, n=60):
+    """Smooth line through points (Catmull-Rom)."""
+    q = np.array(q, float); q = np.vstack([2 * q[0] - q[1], q, 2 * q[-1] - q[-2]]); t = np.linspace(0, len(q) - 3 - 1e-6, n); i = t.astype(int); f = (t - i)[:, None]; a, b, c, d = q[i], q[i + 1], q[i + 2], q[i + 3]; return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
+
+
+def skin(g, p, E, Wr, back, sleeve, cuff):
+    """Colour (sRGB), height (m), roughness of bare skin. E, Wr: way of elbow and wrist; back: angle of the back of the wrist; sleeve, cuff: where cloth and glove begin."""
+    r = g.R_; hard = r.name == 'baran'; base = srgb(*r.skin); rng = np.random.default_rng(r.seed); a, ph = p.a, p.ph; te = (a - E); wrap = lambda x: (x + np.pi) % TAU - np.pi; pt = np.abs(wrap(ph - np.pi)); tw = np.clip(te / (Wr - E), 0, 1); dors = back * tw + np.pi * (1 - tw) + 0; away = wrap(ph - dors)          # away: angle from the back of the arm (elbow point above, back of the hand below)
+    out = .5 + .5 * np.cos(away); c = np.ones((p.H, p.W, 3)) * base; mul = lambda k, v: c.__imul__(1 + (np.asarray(v) - 1) * np.asarray(k)[..., None])
+    mul(out, [.93, .90, .875]); mul(1 - out, [1.045, 1.055, 1.065])                                                  # sun on the outside, paler inside
+    mul(step(sleeve + .030, sleeve - .012, a) * .9, [1.075, 1.11, 1.14])                                              # under the sleeve the sun never comes
+    m1, m2, m3 = p.noise(26, 3), p.noise(85, 4), p.noise(320, 5); mul(.5 + .5 * m1, [1.01, .965, .955]); mul(np.clip(m2, 0, 1), [.985, .955, .95]); c *= (1 + .012 * m3)[..., None]
+    eb = np.exp(-(te / .030) ** 2) * step(1.25, .35, pt); mul(eb, [.96, .845, .82])                                    # elbow: redder, a little darker
+    h = np.zeros((p.H, p.W)); u = wrap(ph - np.pi) * p.rm; h += eb * .00042 * np.sin(TAU * (te + .16 * np.abs(u) + .0012 * m2) / .0058) * step(.032, .014, np.abs(te + .006)); h += -.00022 * eb * np.clip(p.noise(300, 8), 0, 1)
+    pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
+    # veins: thumb side up to the crook, back of the forearm, two that join them; soft ridges with a trace of blue
+    q = -1 if wrap(back - np.pi) > 0 else 1; at = lambda t, o: (float(back * t + np.pi * (1 - t)) + o, E + t * (Wr - E)); V_ = [curve([at(1.02, .55 * q), at(.84, .72 * q), at(.66, .60 * q), at(.48, .92 * q), at(.28, 1.25 * q), at(.10, 1.75 * q)]), curve([at(1.02, -.35 * q), at(.86, -.10 * q), at(.70, -.30 * q), at(.55, -.05 * q), at(.38, -.42 * q), at(.22, -.70 * q)]), curve([at(.70, -.30 * q), at(.62, .05 * q), at(.55, .42 * q), at(.48, .92 * q)]), curve([at(.90, -1.30 * q), at(.72, -1.55 * q), at(.50, -1.35 * q), at(.30, -1.75 * q)]), curve([at(.38, -.42 * q), at(.33, -.10 * q), at(.24, .25 * q)])]
+    X = np.stack([ph * p.rm, a], 2).reshape(-1, 2); pts, wd = [], []
+    for L, w in zip(V_, (1.0, .9, .7, .8, .6)):
+        rm = np.interp(L[:, 1], p.a[:, 0], p.rm[:, 0])
+        for off in (-TAU, 0, TAU): pts.append(np.column_stack([(L[:, 0] % TAU + off) * rm if np.ptp(L[:, 0] % TAU) < 3 else (L[:, 0] + off) * rm, L[:, 1]])); wd.append(w * step(0, .12, np.linspace(0, 1, len(L))) * step(1, .85, np.linspace(0, 1, len(L))))
+    kd = cKDTree(np.concatenate(pts)); dv, iv = kd.query(X, distance_upper_bound=.012); wd = np.concatenate(wd + [np.zeros(1)]); dv = np.where(np.isfinite(dv), dv, 1).reshape(p.H, p.W); w = wd[np.minimum(iv, len(wd) - 1)].reshape(p.H, p.W) * (.75 + .25 * m2); k = (.95 if hard else .55); vein = w * np.exp(-(dv / .0021) ** 2); h += k * .00072 * vein; mul(np.clip(.85 * k * w * np.exp(-(dv / .0024) ** 2), 0, 1), [.90, .965, .985])
+    # tendons and bones of the wrist
+    dw = (Wr - a); h += .00050 * np.exp(-((away - .05) / .10) ** 2) * step(.085, .035, dw) + .00040 * np.exp(-((away + .42 * q) / .09) ** 2) * step(.075, .030, dw)
+    for y in (.012, .021): h -= .00035 * np.exp(-((dw - y - .003 * np.sin(3 * ph)) / .0009) ** 2) * step(-.2, -.7, np.cos(away))
+    # hair: grows towards the hand and round to the side of the little finger
+    n = 5200 if hard else 1500; H_ = []
+    y0 = max(p.a0, E - .02); A_ = y0 + rng.random(n * 2) * (Wr + .01 - y0); O_ = rng.normal(0, .85, n * 2); keep = rng.random(n * 2) < np.exp(-(O_ / 1.25) ** 2) * step(E - .03, E + .05, A_) * 1.0; T_ = np.clip((A_ - E) / (Wr - E), 0, 1); B_ = back * T_ + np.pi * (1 - T_)
+    for ai, oi, bi in zip(A_[keep], O_[keep], B_[keep]): ln = rng.uniform(.006, .013) * (1 if hard else .7); sw = (-.55 * q + rng.normal(0, .22) - .25 * oi); t = np.linspace(0, 1, 5); H_.append(np.column_stack([bi + oi + (sw * ln * (t + .35 * t * t)) / .038, ai + ln * t]))
+    hr = np.clip(p.lines(H_, .00016), 0, 1); hc = srgb(*r.hair) * (.85 if hard else 1.1); ha = (hr * (.46 if hard else .20))[..., None]; c = c * (1 - ha) + hc * ha; h += .00003 * hr
+    for _ in range(9 if hard else 6):                                                                            # a few moles and freckles
+        o, y, s_ = rng.uniform(0, TAU), rng.uniform(p.a0, p.a1), rng.uniform(.0005, .0011); d = np.hypot(wrap(ph - o) * p.rm, a - y); mul(.42 * step(s_ * 1.6, s_ * .5, d), [.66, .52, .45])
+    ro = .565 + .035 * np.clip(m2, -1, 1) - .03 * out + .10 * eb + .05 * hr
+    if hard:                                                                                                        # two plain bands, years old: the ink has spread a little and the skin shows through
+        e = (cuff - a) + .0009 * m2; soft = lambda x, y: step(x - .0011, x + .0011, e) * step(y + .0011, y - .0011, e); k = np.maximum(soft(.092, .107), np.maximum(soft(.0820, .0845), soft(.1145, .1170))) * (.56 + .10 * m2 + .04 * m3); ink = srgb(52, 66, 76); c = c * (1 - k[..., None]) + ink * k[..., None] * (1 - .35 * ha)
+    return np.clip(c, 0, 1), h, ro
+
+
+def layer(g, p, E, Wr, back, sleeve, cuff):
+    """Defne's base layer: fine lengthwise rib, two warm bands below the elbow, a flat seam along the arm, a cuff in deeper rib."""
+    a, ph = p.a, p.ph; te = a - E; s = g.base()[3].s; b0 = srgb(41, 46, 52); c = np.ones((p.H, p.W, 3)) * b0; m = p.noise(60, 4); c *= (1 + .05 * m + .03 * p.noise(500, 5))[..., None]; rib = np.cos(ph * 96); h = .00010 * rib; bd = lambda x, y: step(x - .0005, x + .0005, te / s) * step(y + .0005, y - .0005, te / s)
+    k = np.maximum(bd(.066, .092), bd(.101, .1055)); c = c * (1 - k[..., None]) + srgb(222, 96, 80) * k[..., None]; c *= (1 + .045 * rib)[..., None]; cu = step(cuff - .036, cuff - .034, a); h += cu * (.0004 + .00016 * np.cos(ph * 64)) - .0004 * np.exp(-((a - cuff + .035) / .0008) ** 2)
+    sm = ((ph - back - 1.9 + np.pi) % TAU - np.pi) * p.rm; h += -.00030 * np.exp(-(sm / .0007) ** 2) + .00026 * np.exp(-((np.abs(sm) - .0024) / .0009) ** 2) * (.55 + .45 * np.sign(np.sin(a * TAU / .0026)))
+    crook = step(1.9, .5, np.abs((ph + np.pi) % TAU - np.pi))
+    for y, w, o in ((-.030, .0052, .5), (-.016, .0045, -.4), (-.003, .0042, .2), (.011, .0044, -.3), (.027, .0052, .5), (.043, .006, -.5)): d = te - y - .010 * o * np.sin(ph) - .012 * np.sign(y + .003) * (1 - crook) ** 2; h += .00115 * crook * (np.exp(-(d / w) ** 2) - .5 * np.exp(-((np.abs(d) - 1.7 * w) / w) ** 2))
+    return np.clip(c, 0, 1), h, np.full((p.H, p.W), .86) - .05 * k
+
+
+def build(g, size=1024):
+    """Stage `arms`."""
+    from rider_a_top import simplify; from rider_a_mesh import quad_normals, top4; r = g.R_; log = g.log; J, _, F, b = g.base(); s = b.s; name = r.name; cloth = r.arms == 'base'; X, Q, f = person(name, J); L1, L2 = np.linalg.norm(J['foreArmL'] - J['upperArmL']), np.linalg.norm(J['handL'] - J['foreArmL']); j0 = float((J['upperArmL'] - b.arm.C[0]) @ b.arm.T[0]); E, Wr = j0 + L1, j0 + L1 + L2; hem = g.get('cut')[1].cuff_s
+    G_, GT = glove(g); Rh, oh = g.hand_frame(J, F, 'L', s * r.hand / 1.04); _, a, q, w = b.arm.local(X.astype(F32)); r_ = np.hypot(q, w); ph = np.arctan2(w, q); zb = oh + Rh[:, 2] / np.linalg.norm(Rh[:, 2]) * .02; _, _, q1, w1 = b.arm.local(zb[None].astype(F32)); back = float(np.arctan2(w1, q1)[0]) % TAU
+    M, rg = radius_map(b, G_, GT, Wr - .14, Wr + .02); prof = np.where(M > 0, M, 0).max(0); ed = np.where((M > .012).mean(0) > .5)[0]; cuff = Wr - .14 + ed[0] * .004; Mi = np.stack([np.max([np.roll(M, k, 0) for k in (-1, 0, 1)], 0)], 0)[0]; log('arm: elbow', round(E, 3), 'wrist', round(Wr, 3), 'glove from', round(cuff, 3), 'sleeve to', round(hem, 3), 'back of the wrist', round(np.degrees(back)), 'radius elbow / middle / wrist mm', [round(float(np.percentile(r_[np.abs(a - y) < .006], 90)) * 1000, 1) for y in (E + .03, (E + Wr) / 2, Wr - .02)])
+    a0, a1 = hem - .055, cuff + .030; N = quad_normals(X, Q); X = X + N * (.0016 if cloth else 0)
+    # into the glove: the wrist narrows over a hand's breadth to 3 mm below the outside of its cuff
+    lim = lambda ph_, a_: np.minimum(np.min([rg(ph_ + d, np.maximum(a_, cuff + .002)) + 9 * (rg(ph_ + d, np.maximum(a_, cuff + .002)) == 0) for d in (-.13, 0, .13)], 0), rg(ph_, cuff + .006) + 9 * (rg(ph_, cuff + .006) == 0)) - .0032
+    _, a, q, w = b.arm.local(X.astype(F32)); r_ = np.hypot(q, w); ph = np.arctan2(w, q); l = lim(ph, a) + np.maximum(cuff - a, 0) * .30; near = a > cuff - .060; t = np.where(near & (a < Wr + .03), np.minimum(r_, l), r_); k = t / np.maximum(r_, 1e-6)
+    # under the sleeve: always a little inside the cloth
+    fine = g.get('fine_top'); tri = lambda q_: np.concatenate([q_[:, [0, 1, 2]], q_[:, [0, 2, 3]]]); _, rs = radius_map(b, fine['X'], tri(fine['Q']), max(a0 - .03, .02), hem + .02, n=36, dz=.006, far=.12, how=np.minimum); u = a < hem + .045; k = np.where(u, np.minimum(k, np.maximum(rs(ph, np.minimum(a, hem - .007)) - .0060 * step(hem - .008, hem - .034, a) - .0024 + np.maximum(a - hem - .002, 0) * .34, .012) / np.maximum(r_, 1e-6)), k)
+    A_ = b.arm; x = np.clip(a / (A_.s[1] - A_.s[0]), 0, len(A_.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; C = A_.C[i] * (1 - ft) + A_.C[i + 1] * ft; X = C + (X - C) * np.clip(k, .3, 1)[:, None]; from rider_a_top import smoother; sm = smoother(Q, len(X)); X = np.where(((a > cuff - .07) | (a < hem + .05))[:, None], sm(X, 3), X)
+    keep = ((a[Q] > a0) & (a[Q] < a1)).all(1); Q = Q[keep]; ids, Q = np.unique(Q, return_inverse=True); Q = Q.reshape(-1, 4); X, f, a = X[ids], f[ids], a[ids]; N = quad_normals(X, Q)
+    if cloth: N0 = N; X = X + N * (.0010 * np.sin(a * 175 + 1.1) * np.exp(-((a - E) / .06) ** 2))[:, None]; N = quad_normals(X, Q)
+    W0 = np.zeros((len(X), len(BONES))); W0[:, BI['chest']] = 1; W0 = arm_w(X, J, W0, a - .10 * L1, np.ones(len(X))); k0 = W0[:, BI['foreArmL']] / np.maximum(W0[:, BI['foreArmL']] + W0[:, BI['upperArmL']], 1e-6); mix = step(hem - .006, hem + .040, a); kf = k0 * (1 - mix) + f * mix; Ws = np.zeros((len(X), len(BONES))); Ws[:, BI['upperArmL']], Ws[:, BI['foreArmL']] = 1 - kf, kf
+    # picture
+    T = tri(Q); p = Paint(b, X, T, a0, a1, size, size); c, h, ro = (layer if cloth else skin)(g, p, E, Wr, back, hem, cuff); ao = (1 - .50 * step(hem + .030, hem - .004, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); nm = p.normal(h); log('arm painted', round((a1 - a0) / size * 1000, 2), 'x', round(float(p.rm.mean()) * TAU / size * 1000, 2), 'mm per texel')
+    # fewer triangles, picture coordinates (an angle may run past the edge: the picture repeats sideways)
+    Ts, note = simplify(X, np.column_stack([N * .0035, kf[:, None] * .02]), T, TRI[name], .0035); us = np.unique(Ts); new = np.full(len(X), -1); new[us] = np.arange(len(us)); Ts = new[Ts]; X, N, Ws, a = X[us], N[us], Ws[us], a[us]; _, al, q, w = b.arm.local(X.astype(F32)); U = np.arctan2(w, q) / TAU % 1; Uc = U[Ts]; Uc = Uc - np.round(Uc - Uc[:, :1]); Uc -= np.floor(Uc.mean(1, keepdims=True)); Vc = ((al - a0) / (a1 - a0))[Ts]; from rider_a_bake import split; vi, uv, Ti = split(X, Ts, np.stack([Uc, Vc], 2)); log('arm', note, len(vi), 'points')
+    im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); col = (1 - .55 * step(hem + .012, hem - .012, al)) * (1 - .4 * step(cuff - .008, cuff + .004, al)); col = np.column_stack([col] * 3 + [0 * col]); jn, wn = top4(Ws); V, Nn = X[vi], N[vi]; sw = {BI[k + 'L']: BI[k + 'R'] for k in ('upperArm', 'foreArm')}; jr = np.vectorize(lambda x: sw.get(x, x))(jn); n = len(vi)
+    prim = dict(V=np.vstack([V, V * [1, -1, 1]]), N=np.vstack([Nn, Nn * [1, -1, 1]]), T=np.vstack([Ti, Ti[:, ::-1] + n]), UV=np.vstack([uv, uv]), COL=np.vstack([col[vi]] * 2), J=np.vstack([jn[vi], jr[vi]]), W=np.vstack([wn[vi]] * 2), mat='M_Arms'); g.put('part_arms', dict(name='M_Arms', node='Arms', prims=[prim], img=dict(mask=im(c), normal=im(nm), orm=im(np.stack([ao, ro, 0 * ro], 2)).resize((size // 2, size // 2), Image.BOX)), nq=82)); log('arms done', len(prim['T']), 'triangles')
