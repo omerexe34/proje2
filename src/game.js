@@ -96,7 +96,8 @@ export class Game {
     while (few(b) && by(-1)) { d.fell = this.level; if (!(await this._turn(by(-1)))) return; b = go(); }
     // up while there is plenty of time left; a level that has already been too much gets another chance only with much more of it
     for (let n; (n = by(1)) && !this.weak && n !== this.hot && b.chip < P.T * { medium: 0.25, high: 0.4, ultra: 0.5 }[n] * (d.fell === n ? 0.6 : 1) && b.all < P.T * 0.65;) { const was = this.level; if (!(await this._turn(n))) return; b = go(); if (few(b)) { d.fell = n; if (await this._turn(was)) go(); break; } }
-    if (!this.hot) d.fits = this.level; this.save.write();
+    // (twice in a row the phone gave up while loading, so this time it is the lowest level: once that is no verdict about the phone. When it happens again, it stays there)
+    if (!this.hot) { if (this.weak && !d.frail && (navigator.deviceMemory || 8) > 3) { d.frail = 1; if (STEPS.indexOf(d.fits) > STEPS.indexOf('medium')) d.fits = 'medium'; } else d.fits = this.level; } this.save.write();
   }
   // Another level: its shaders are built in peace, behind the loading screen or a still picture. false: something newer has come in between
   async _turn(n) {
