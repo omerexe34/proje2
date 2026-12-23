@@ -67,7 +67,10 @@ case $what in
   slow) node tools/try/slow.mjs $id "$@";;      # slow karakoy medium chase: which things still go three.js's own long way
   prof) node tools/try/prof.mjs $id "$@";;      # prof balat medium 1800 [chase]: which functions take the time of the page while riding
   cost) node tools/try/cost.mjs $id "$@";;      # cost balat 60,300 medium [group=regex]: what the page saves when a group of things is not drawn
+  lists) node tools/try/lists.mjs $id "$@";;      # lists karakoy 60 medium chase: how often the list of what is drawn is made anew while riding, and by whom
+  names) node tools/try/names.mjs $id "$@";;      # names balat 60 medium chase: how many commands go to the chip per picture, and which numbers
   same) node tools/try/same.mjs $id "$@";;
+  plain) node tools/try/plain.mjs $id "$1" "$2" "${3:--}" "${4:--}" tmp/made/plain;;      # plain balat medium 60,300 chase defne: shaders whose common numbers lie in one block against the shaders as they are written (way, rider: - = none)
   simple) if [ "$1" = check ]; then      # simple balat | simple balat medium,low riders|helmets|bikes: simplified versions worked out beforehand; then at home: node tools/simple.mjs join <folder>. simple balat check: how much faster a trail is loaded with them
       node tools/simple.mjs part $id medium; (cd /opt/node-tools && npm i --silent meshoptimizer > /dev/null); node tools/simple.mjs join tmp/made; for k in 1 2 3; do node tools/simple.mjs check $id; mv assets/models/simple.bin tmp/simple.bin; node tools/simple.mjs check $id; mv tmp/simple.bin assets/models/simple.bin; done
     else node tools/simple.mjs part $id "$@"; fi;;

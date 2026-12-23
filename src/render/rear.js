@@ -10,7 +10,7 @@ export class Rear {
   constructor(stage, world) {
     this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;
     this.rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, resolveDepthBuffer: false, generateMipmaps: false, internalFormat: 'RGBA8' }); this.fit();
-    this.cam = new THREE.PerspectiveCamera(34, w / h, 0.35, 5000); this.at = new THREE.Vector3(); this.to = new THREE.Vector3(); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.flat = new THREE.OrthographicCamera();
+    this.cam = new THREE.PerspectiveCamera(34, w / h, 0.35, 5000); this.at = new THREE.Vector3(); this.to = new THREE.Vector3(); this.scene = new THREE.Scene(); this.scene.userData.flat = true; this.scene.matrixWorldAutoUpdate = false; this.flat = new THREE.OrthographicCamera();
     this.m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false, uniforms: { t: { value: this.rt.texture }, at: { value: new THREE.Vector4() }, hsize: { value: new THREE.Vector2(74, 42) }, px: { value: 0.4 }, hot: { value: 0 }, ink: { value: INK }, go: { value: GO } },
       vertexShader: 'uniform vec4 at; uniform vec2 hsize; varying vec2 vP; void main() { vP = position.xy * ( hsize + 1.5 ); gl_Position = vec4( at.xy + vP * at.zw, 0.0, 1.0 ); }',
       fragmentShader: `uniform sampler2D t; uniform vec2 hsize; uniform float px, hot; uniform vec3 ink, go; varying vec2 vP;
