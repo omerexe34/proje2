@@ -110,7 +110,10 @@ export class UI {
     // (the middle belongs to one: a new trick takes it from the call before, a call that comes later keeps it)
     { const raw = d.live || ''; if (L.raw !== raw) { L.raw = raw; if (raw && this.big && !(this.big.crazy && now - this.big.t < 900)) this._quiet(); } }
     const lv = this.big ? '' : d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { this._word(); e.live.innerHTML = `${esc(lv)}<small></small>`; } L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
-    flip('low', e.live, 'low', !!d.low); flip('lo', this.h, 'lo', !!(lv && d.low)); flip('free', this.root, 'free', !!g.run?.free);
+    // nothing that is written stands on his helmet or trunk: a word in the middle that he reaches with them hangs from the left edge beside him from then on, as long as it lasts
+    this.at = d; if (!lv) { L.side = false; L.of = ''; } else if (!L.side) { const k = d.livePts ? lv + '+' : lv, fresh = L.of !== k; if (fresh) { L.of = k; L.box = this._box(e.live, L.box); } L.side = this._hit(L.box, 6, fresh); }
+    { const B = this.big; if (B && !B.side && this._hit(B, 2)) this._aside(B); }
+    flip('low', e.live, 'low', !!L.side); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
     { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told || this.say) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud' && !e.pts.firstChild && this._calm(1.2, false)) { this.flag = { html: this.news[0], t: now }; this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
       if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && !first && d.flow > 0.5 && d.air === 0 && !T.crazy && !this.say && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride' && this._calm(3.4)) this.hint('crazy'); }
@@ -126,12 +129,17 @@ export class UI {
     const F = this.flag, t = performance.now(); if (tip && this.tip) this._noTip(); this._hush(); clearTimeout(this._nextT); clearTimeout(this._slipT); this.slip = this.flag = null;
     if (F && t < (this.flagT || 0) && t - F.t < 1200) this.news.unshift(F.html); this.flagT = 0; if (this.e.pts.firstChild) this.e.pts.replaceChildren();
   }
-  // The middle: the trick, an escape, a fall. Its size comes from the number of its letters, nothing is measured
+  // Where a word in the middle ends, and how far it reaches to both sides
+  _box(n, B = {}) { B.end = n.offsetTop + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
+  // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
+  _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
+  _aside(B) { B.side = true; B.n.classList.add('low'); }
+  // The middle: the trick, an escape, a fall. Its size comes from the number of its letters
   toast(html, cls = '', ms = 1350) {
     const was = cls === 'crash' || cls === 'crazyt' ? '' : this._unread(); this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
     if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; if (was) { let q = t.querySelector('small'); if (!q) t.append(q = document.createElement('small')); q.insertAdjacentHTML('beforeend', was); ms += 400; t.style.animationDuration = ms + 'ms'; if (this.just) this.just.n = t; }
     if (this.tip && !this.tip.ok && this.g.teach?.id === this.tip.id) this.g.teach = null; this._word();
-    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
+    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); if (this._hit(this._box(t, this.big), 2, true)) this._aside(this.big); return t;
   }
   // Points in the middle that nobody could have read yet (a trick, and at once the escape or the rush that came with it): their name and number, for the second line of the next call
   _unread() { const B = this.big, p = B && !B.crash && !B.crazy && performance.now() - B.t < 650 && B.n.querySelector('small')?.firstChild?.data?.match(/\+[\d.]+/); return p ? `<i>${esc(B.key)} ${p[0]}</i>` : ''; }
