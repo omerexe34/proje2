@@ -86,10 +86,16 @@ def foot(b, x0, x1, y0, y1, z):
     b.quad((x0, y1, z), (x1, y1, z), (x1, y0, z), (x0, y0, z), S.flat('foot', '#6b6157', .95), .5)
 
 
-def under(b, z, y1=1e9):
+def under(b, z, y1=1e9, y0=-1e9):
     """`foot` under everything of the model that stands on height z."""
-    V = np.array(b.v); V = V[abs(V[:, 2] - z) < .02]
+    V = np.array(b.v); V = V[(abs(V[:, 2] - z) < .02) & (V[:, 1] > y0 - .02)]
     if len(V): M, b.M = b.M, np.eye(4); foot(b, V[:, 0].min(), V[:, 0].max(), V[:, 1].min(), min(y1, V[:, 1].max()), z); b.M = M
+
+
+def standing(f, z, y0):
+    """The model of `f` with the underside of its walls."""
+    def g(*a, **k): b = f(*a, **k); under(b, z, y0=y0); return b
+    return g
 
 
 def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hood='cornice', roof=True, *a, **kw):

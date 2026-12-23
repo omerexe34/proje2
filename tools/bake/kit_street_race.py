@@ -117,27 +117,29 @@ def planks(b, line, mat, hw=1.2, w=0.142, gap=0.006, th=0.036, jit=0.022):
     for (x0, z0), (x1, z1) in zip(line[:-1], line[1:]):
         L = math.hypot(x1 - x0, z1 - z0); n = max(1, round(L / w)); M4, _ = P.frame((x0, 0, z0), (x1, 0, z1))
         with b.at(m=M4):
-            for i in range(n): a, e = L * i / n, L * (i + 1) / n; g = gap * (0.6 + 0.8 * b.r.random()) / 2; rbox(b, a + g, e - g, -hw - jit * b.r.random(), hw + jit * b.r.random(), -th, 0, mat, 0.005, 'u', 'y')
+            for i in range(n):
+                a, e = L * i / n, L * (i + 1) / n; g = gap * (0.6 + 0.8 * b.r.random()) / 2; ya, yc = -hw - jit * b.r.random(), hw + jit * b.r.random(); rbox(b, a + g, e - g, ya, yc, -th, 0, mat, 0.005, 'u', 'y')
+                b.face([(a + g, yc, -th), (e - g, yc, -th), (e - g, ya, -th), (a + g, ya, -th)], mat, [(yc - ya, 0), (yc - ya, w), (0, w), (0, 0)], b.rn[-1])      # seen from below after the jump and in the mirror
 
 
 def rimboard(b, line, y, mat, h=0.15, t=0.036, off=0.040, side=-1):
     """Board under the edge of the deck, cut to the curve (seen from the front)."""
     lo = [(x, z - off - h) for x, z in line]; lo = [(x, max(z, -0.02)) for x, z in lo]; hi = [(x, z - off) for x, z in line]; k = [i for i in range(len(line)) if hi[i][1] > lo[i][1] + 0.004]; k = ([k[0] - 1] if k and k[0] else []) + k; A = [lo[i] for i in k]; H = [(hi[i][0], max(hi[i][1], lo[i][1])) for i in k]; sid = b._sid(); s = 0.0
     for i in range(len(A) - 1):
-        L = math.hypot(H[i + 1][0] - H[i][0], H[i + 1][1] - H[i][1]); f = y - t / 2; b.face([(A[i][0], f, A[i][1]), (A[i + 1][0], f, A[i + 1][1]), (H[i + 1][0], f, H[i + 1][1]), (H[i][0], f, H[i][1])], mat, [(s, 0), (s + L, 0), (s + L, h), (s, h)], 0.37, False, sid); b.face([(A[i][0], y + t / 2, A[i][1]), (A[i + 1][0], y + t / 2, A[i + 1][1]), (A[i + 1][0], f, A[i + 1][1]), (A[i][0], f, A[i][1])], mat, [(s, 0), (s + L, 0), (s + L, t), (s, t)], 0.37); s += L
+        L = math.hypot(H[i + 1][0] - H[i][0], H[i + 1][1] - H[i][1]); f = y - t / 2; b.face([(A[i][0], f, A[i][1]), (A[i + 1][0], f, A[i + 1][1]), (H[i + 1][0], f, H[i + 1][1]), (H[i][0], f, H[i][1])], mat, [(s, 0), (s + L, 0), (s + L, h), (s, h)], 0.37, False, sid); b.face([(A[i][0], y + t / 2, A[i][1]), (A[i + 1][0], y + t / 2, A[i + 1][1]), (A[i + 1][0], f, A[i + 1][1]), (A[i][0], f, A[i][1])], mat, [(s, 0), (s + L, 0), (s + L, t), (s, t)], 0.37); f = y + t / 2; b.face([(A[i + 1][0], f, A[i + 1][1]), (A[i][0], f, A[i][1]), (H[i][0], f, H[i][1]), (H[i + 1][0], f, H[i + 1][1])], mat, [(s + L, 0), (s, 0), (s, h), (s + L, h)], 0.37, False, sid + 1); s += L
     e = len(A) - 1; b.quad((A[e][0], y - t / 2, A[e][1]), (A[e][0], y + t / 2, A[e][1]), (H[e][0], y + t / 2, H[e][1]), (H[e][0], y - t / 2, H[e][1]), mat)
 
 
 def truss(b, line, xs, y, wd, m, s=0.07, brace=True, low=0.0, cross=()):
     """Posts, sill and braces under a deck at depth y."""
-    z = lambda x: at(line, x) - 0.055; rbox(b, xs[0] - 0.12, xs[-1] + s / 2 + 0.02, y - s * 0.6, y + s * 0.6, low - 0.02, low + 0.055, m, 0.006, 'ub')
+    z = lambda x: at(line, x) - 0.055; rbox(b, xs[0] - 0.12, xs[-1] + s / 2 + 0.02, y - s * 0.6, y + s * 0.6, low - 0.02, low + 0.055, m, 0.006, 'u'); b.face([(xs[0] - 0.12, y + s * 0.6, low - 0.02), (xs[-1] + s / 2 + 0.02, y + s * 0.6, low - 0.02), (xs[-1] + s / 2 + 0.02, y - s * 0.6, low - 0.02), (xs[0] - 0.12, y - s * 0.6, low - 0.02)], m, [(0, s), (xs[-1], s), (xs[-1], 0), (0, 0)], b.rn[-1])
     for i, x in enumerate(xs):
         if z(x) > low + 0.10: rbox(b, x - s / 2, x + s / 2, y - s / 2, y + s / 2, low + 0.05, z(x), m, 0.006, 'ut', 'z')
     if brace:
         for i in range(len(xs) - 1):
             a, c = xs[i], xs[i + 1]; za, zc = z(a), z(c)
             if za - low < 0.34: continue
-            if i in cross: beam(b, (a, y - 0.052, low + 0.10), (c, y - 0.052, zc - 0.10), 0.030, 0.075, wd.dark, r=0.004, skip='b')
+            if i in cross: beam(b, (a, y - 0.052, low + 0.10), (c, y - 0.052, zc - 0.10), 0.030, 0.075, wd.dark, r=0.004)
             beam(b, (a, y - 0.052 - 0.030 * (i in cross), za - 0.08), (c, y - 0.052 - 0.030 * (i in cross), low + 0.12), 0.028, 0.075, m, r=0.004)
 
 
@@ -147,7 +149,7 @@ def bolts(b, pts, y, m, r=0.013):
 
 
 def sandbag(b, x, y, z, rot, m, s=1.0, seed=0):
-    with b.at(x=x, y=y, z=z, rot=rot): b.blob(0, 0, 0.075 * s, 0.27 * s, 0.165 * s, 0.085 * s, m, seed, 0.16, 9, 5); b.tube([(0.24 * s, 0, 0.08 * s), (0.33 * s, 0.02, 0.10 * s)], [0.028, 0.045], m, 5)
+    with b.at(x=x, y=y, z=z, rot=rot): b.blob(0, 0, 0.075 * s, 0.27 * s, 0.165 * s, 0.085 * s, m, seed, 0.16, 9, 5); b.tube([(0.24 * s, 0, 0.08 * s), (0.33 * s, 0.02, 0.10 * s)], [0.028, 0.045], m, 5); P.lid(b, 5, m)
 
 
 def panel(b, x0, x1, z0, z1, y, m, wd, t=0.012, r=0.0, frame=None):
@@ -176,7 +178,7 @@ def bale(b, x, y, z, rot, wd, L=0.95, W_=0.46, H=0.36, seed=0):
         n = 6; g = np.linspace(-L / 2, L / 2, n + 1); sec = [(-W_ / 2, 0.02), (-W_ / 2 - 0.004, H * 0.5), (-W_ / 2 + 0.03, H - 0.02), (0, H + 0.012), (W_ / 2 - 0.03, H - 0.02), (W_ / 2, H * 0.5), (W_ / 2, 0.02)]; rows = []
         tie = [-L * 0.2, L * 0.2]
         for x_ in sorted([*np.linspace(-L / 2, L / 2, 5), *tie]): k = 0.93 if any(abs(x_ - t) < 1e-6 for t in tie) else 1.0; k = 0.965 if abs(abs(x_) - L / 2) < 1e-6 else k; rows.append([(x_ + e() * (abs(x_) > L * 0.4), yy * k + e(), zz * (k if zz > 0.1 else 1) + e() * (zz > 0.1)) for yy, zz in sec])
-        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True)
+        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True); [b.face((p[-1], q[-1], q[0], p[0]), wd.straw, ((p[-1][0], W_), (q[-1][0], W_), (q[0][0], 0), (p[0][0], 0)), 0.5) for p, q in zip(rows[:-1], rows[1:])]
         for t in tie: b.tube([(t, yy * 0.96 + math.copysign(0.004, yy), zz * 0.955 + 0.006) for yy, zz in sec], 0.005, wd.twine, 4)
         for i in range(34):                                                    # loose stalks that stick out of the edges
             x = r.uniform(-L / 2, L / 2); e_ = int(r.integers(4)); o = [np.array([x, -W_ / 2 + 0.03, H - 0.03]), np.array([-L / 2 + 0.01, r.uniform(-W_ / 2, W_ / 2), H - 0.03]), np.array([-L / 2 + 0.01, -W_ / 2 + 0.01, r.uniform(0.02, H)]), np.array([x, -W_ / 2 + 0.01, r.uniform(0.02, H * 0.6)])][e_]
@@ -194,13 +196,13 @@ def kicker(name, h, angle, col, col2, seed, label):
     for y, tr in ((-hw + 0.085, True), (0.0, False), (hw - 0.085, True)): truss(b, line, xs, y, wd, wd.frame, 0.075, tr and y < 0, cross=(n - 2,) if y < 0 and not big else ())
     for x in xs[1:]: rbox(b, x - 0.045, x + 0.045, -hw + 0.05, hw - 0.05, at(line, x) - 0.19 - 0.05 * (x == xs[-1]), at(line, x) - 0.055, wd.dark, 0.006, 'fb', 'y')
     beam(b, (XL - 0.03, -hw + 0.12, 0.08), (XL - 0.03, hw - 0.12, at(line, XL) - 0.24), 0.03, 0.09, wd.frame, r=0.004); beam(b, (XL - 0.065, hw - 0.12, 0.08), (XL - 0.065, -hw + 0.12, at(line, XL) - 0.24), 0.03, 0.09, wd.dark, r=0.004)
-    b.quad((XL * 0.16, hw - 0.14, 0.0), (XL - 0.1, hw - 0.14, 0.0), (XL - 0.1, hw - 0.14, h - 0.16), (XL * 0.16, hw - 0.14, at(line, XL * 0.16) - 0.04), wd.tar)          # boards at the far side: no light from behind
+    under = [(XL * 0.16, 0.0), (XL - 0.1, 0.0)] + [(x, max(0.004, at(line, x) - 0.05)) for x in np.linspace(XL - 0.1, XL * 0.16, 10)]; b.face([(x, hw - 0.14, z) for x, z in under], wd.tar); b.face([(x, hw - 0.13, z) for x, z in under[::-1]], wd.dark, under[::-1], 0.5)      # boards at the far side, cut along the deck: no light from behind
     lo = [(x, z) for x, z in line if x < x0 + 0.01] + [(x0, at(line, x0))]                          # the low wedge is boarded
     for i in range(14):
         xa = XL * 0.13 + i * 0.125
         if xa + 0.12 > x0 - 0.05: break
         zt = min(at(line, xa), at(line, xa + 0.118)) - 0.045
-        if zt > 0.03: rbox(b, xa, xa + 0.118, -hw + 0.03, -hw + 0.055, -0.02, zt, cream if i % 2 else paint, 0.004, 'ub', 'z')
+        if zt > 0.03: rbox(b, xa, xa + 0.118, -hw + 0.03, -hw + 0.055, -0.02, zt, cream if i % 2 else paint, 0.004, 'ub', 'z'); y_ = -hw + 0.055; b.face([(xa + 0.118, y_, -0.02), (xa, y_, -0.02), (xa, y_, zt), (xa + 0.118, y_, zt)], wd.dark, [(0, 0), (0, 0.118), (zt, 0.118), (zt, 0)], b.rn[-1])
     # banner or stencilled boards on the high part
     if big:
         band = 0.34 if h < 1.3 else 0.46; xa = next(x for x in np.linspace(XL * 0.3, XL, 200) if at(line, x) - 0.235 - band > 0.13); xc = XL - 0.13; n_ = 12; mt = vinyl(name + '_banner', title(1400, int(1400 * band / ((xc - xa) * 1.05)), col, 'DİK İNİŞ', col2, sub=label)); y = -hw - 0.022; X = np.linspace(xa, xc, n_ + 1); lean = lambda x: math.atan2(at(line, x + 0.02) - at(line, x - 0.02), 0.04)
@@ -213,7 +215,7 @@ def kicker(name, h, angle, col, col2, seed, label):
         xa, xc = xs[1] + 0.02, XL - 0.05
         for j in range(3):
             z0 = 0.075 + j * 0.118; x_ = next((x for x in np.linspace(xa, xc, 40) if at(line, x) - 0.20 > z0 + 0.10), None)
-            if x_ is not None and xc - x_ > 0.3: rbox(b, x_, xc, -hw + 0.015, -hw + 0.040, z0, z0 + 0.108, bz, 0.004, 'b')
+            if x_ is not None and xc - x_ > 0.3: rbox(b, x_, xc, -hw + 0.015, -hw + 0.040, z0, z0 + 0.108, bz, 0.004)
     bolts(b, [(x, at(line, x) - 0.12) for x in xs[1:]], -hw - 0.006, wd.dull)
     for x, y, r, i in ((xs[-1] - 0.25, -hw + 0.02, 6, 1), (xs[-2] + 0.05, -hw + 0.05, -8, 2)) if big else (): sandbag(b, x, y, 0.05, r, wd.sack, 0.95, i)
     fl = P.cloth(name + '_flag', col, CREAM, 'plain', soft=0.35); pennant(b, XL - 0.10, hw + 0.10, h - 0.55, 1.75, fl, wd.dull, wd)
@@ -476,6 +478,7 @@ def garage_roof(name='garage_roof', seed=109):
     st = P.rubber('gstack', '#2a2b2e', 24, 0.6); cols = (None, CREAM, None)
     for j, (y, k) in enumerate(((-0.98, 3), (-0.36, 4), (0.26, 3), (0.88, 2))):
         for i in range(k): m__ = st if (i + j) % 2 else P.plain('tyre_red', '#b5301f', 0.7, 0.3, dirt=0.7); b.lathe([(0.17, 0.0), (0.27, 0.0), (0.302, 0.035), (0.302, 0.135), (0.27, 0.17), (0.17, 0.17), (0.155, 0.09)], m__, 16, x0 - 0.34 + 0.02 * math.sin(i * 5 + j), y, g0 - 0.02 + i * 0.172)
+    _garage_end(b, L, yf, yr, zb, wall, conc, trim, zi, white, wd)
     # things on the roof behind the line
     rbox(b, 0.02, L, yr - 0.12, yr, 0, 0.42, wall, 0.012, 'ub'); rbox(b, 0.0, L, yr - 0.16, yr + 0.03, 0.42, 0.475, conc, 0.01, 'ub'); tank = P.plain('gtank', '#dfe3e2', 0.45, 0.4, 0.2, vary=0.06, dirt=0.6); ty = 2.05
     with b.at(x=6.9, y=ty, z=0.0): [rbox(b, x - 0.04, x + 0.04, y - 0.04, y + 0.04, 0, 0.42, wd.dull, 0.005, 'ut', 'z') for x in (-0.62, 0.62) for y in (-0.36, 0.30)]; rbox(b, -0.70, 0.70, -0.42, -0.34, 0.40, 0.46, wd.dull, 0.005); rbox(b, -0.70, 0.70, 0.26, 0.34, 0.40, 0.46, wd.dull, 0.005)
@@ -484,6 +487,22 @@ def garage_roof(name='garage_roof', seed=109):
     with b.at(x=4.35, y=2.0, rot=-28): _chair(b, wd)
     from houses import Kit, pot_plant
     b.extras = dict(kind='roof', top=[[0.0, 0.0], [L, 0.0]], surf='concrete', street=-2.3, half=1.3); return b
+
+
+def _garage_end(b, L, yf, yr, zb, wall, conc, trim, zi, white, wd):
+    """The end wall at the far end of the roof: the rider drops past it and has it in the mirror. Plaster, a barred window, a vent, the downpipe."""
+    with P.apart(b, 1091):
+        w = (0.18, 1.30, -1.62, -0.72)                                          # the window: along y, z
+        with b.at(x=L, y=0, rot=90):                                            # local x runs along the street's y, the outside is -y
+            b.wall(yf + 0.10, yr, zb, -0.17, 0, [w], wall, 0.13); pg = S.glass('gar_glass', 'dark', 0.0, 3); b.quad((w[0], 0.11, w[2]), (w[1], 0.11, w[2]), (w[1], 0.11, w[3]), (w[0], 0.11, w[3]), pg)
+            for x0, x1, z0, z1 in ((w[0], w[0] + 0.06, w[2], w[3]), (w[1] - 0.06, w[1], w[2], w[3]), ((w[0] + w[1]) / 2 - 0.03, (w[0] + w[1]) / 2 + 0.03, w[2], w[3])): rbox(b, x0, x1, 0.06, 0.11, z0, z1, white, 0.006, 'bu', 'z')
+            for z in (w[2], w[3] - 0.06): rbox(b, w[0] + 0.06, w[1] - 0.06, 0.065, 0.11, z, z + 0.06, white, 0.006, 'blr')
+            rbox(b, w[0] - 0.08, w[1] + 0.08, -0.07, 0.10, w[2] - 0.06, w[2], conc, 0.012, 'b'); rbox(b, w[0] - 0.12, w[1] + 0.12, -0.022, 0.01, w[3], w[3] + 0.14, conc, 0.010, 'b')
+            for i in range(6): x = w[0] + 0.10 + (w[1] - w[0] - 0.20) * i / 5; b.tube([(x, 0.0, w[2]), (x, 0.0, w[3])], 0.009, wd.dull, 5)
+            for z in (w[2] + 0.22, w[3] - 0.22): b.box(w[0], w[1], -0.012, -0.002, z - 0.014, z + 0.014, wd.dull, 'b')
+            x = yf + 0.62; rbox(b, x - 0.17, x + 0.17, -0.020, 0.0, -1.02, -0.72, trim, 0.008, 'b'); [b.quad((x - 0.14, -0.022, z), (x + 0.14, -0.022, z), (x + 0.14, -0.040, z + 0.030), (x - 0.14, -0.040, z + 0.030), trim) for z in np.linspace(-0.98, -0.80, 5)]
+            b.tube([(yr - 0.17, -0.06, -0.10), (yr - 0.17, -0.06, zb + 1)], 0.045, zi, 9); [b.box(yr - 0.23, yr - 0.11, -0.115, 0.0, z, z + 0.025, zi, 'b') for z in (-0.7, -1.7, -2.7)]
+        rbox(b, L - 0.012, L + 0.10, yf - 0.09, yr, -0.17, -0.002, trim, 0.012, 'l', 'y')
 
 
 def _chipped(f, wall):
@@ -575,7 +594,8 @@ def tyre_wall(name='tyre_wall', seed=120):
     """Wall of painted tyres, 2.5 m long, held together by two lashing straps with ratchets."""
     b = B(name, seed); st = P.rubber('tw_black', '#2a2b2e', 24, 0.5); rd, wh = tyrepaint('tw_red', RED), tyrepaint('tw_white', CREAM); belt = P.plain('tw_belt', INK, 0.75, 0.2, vary=0.15, dirt=0.7); wd = W()
     for j in range(4):
-        for i in range(4): m = (rd, wh)[(i + j) % 2] if i != 1 else tyrepaint('tw_dark', '#34363a'); b.lathe([(0.165, 0.004), (0.262, 0.002), (0.302, 0.035), (0.310, 0.086), (0.302, 0.138), (0.262, 0.171), (0.165, 0.169), (0.152, 0.110)], m, 16, -0.945 + 0.63 * j + b.r.uniform(-.015, .015), b.r.uniform(-.02, .02), i * 0.173)
+        for i in range(4): m = (rd, wh)[(i + j) % 2] if i != 1 else tyrepaint('tw_dark', '#34363a'); x_, y_ = -0.945 + 0.63 * j + b.r.uniform(-.015, .015), b.r.uniform(-.02, .02); b.lathe([(0.165, 0.004), (0.262, 0.002), (0.302, 0.035), (0.310, 0.086), (0.302, 0.138), (0.262, 0.171), (0.165, 0.169), (0.152, 0.110)], m, 16, x_, y_, i * 0.173)
+        with P.apart(b, 1200 + j): b.lathe([(0.152, 0.110), (0.165, 0.004)], m, 16, x_, y_, 3 * 0.173); b.lathe([(0.140, 3 * 0.173 + 0.004), (0.140, 0.0)], st, 9, -0.945 + 0.63 * j, 0, 0)      # one looks down into them
     arc = [(-0.945 - 0.330 * math.sin(a), -0.330 * math.cos(a)) for a in np.linspace(1.9, 0, 8)]; path = arc + [(-0.315, -0.334), (0.315, -0.334)] + [(-x, y) for x, y in arc[::-1]]
     for z in (0.262, 0.608): skin(b, [[(x, y, z - 0.024) for x, y in path], [(x * 1.002, y * 1.002, z + 0.024) for x, y in path]], belt, uv=(2.5, 0.05)); rbox(b, -0.05, 0.05, -0.375, -0.330, z - 0.034, z + 0.034, wd.dull, 0.008, 'b'); b.tube([(-0.035, -0.375, z + 0.02), (0.045, -0.385, z + 0.03)], 0.010, wd.dull, 6, caps=True)
     del st; b.extras = dict(kind='prop'); return b

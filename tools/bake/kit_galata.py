@@ -12,6 +12,7 @@ import argparse, copy, math, os, pickle, sys, time
 from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
+import bake as BK
 from bake import ROOT, Look, bake, bake_many, eyes, lin, save_kit, scene_of, show
 from shape import B, Mesh, arch_pts, ears, pointed_arch
 from noise import cells, courses, rand, step
@@ -621,7 +622,7 @@ def flat_roof(b, w, k, floor, back=REAR - 0.2, kerb=True, cornice=True):
 
 def done(b, top, surf, lit=(0.72, 0.45)):
     """Riding line and the share of lit windows (top storey, below)."""
-    b.extras.update(kind='roof', top=top, surf=surf); BB.under(b, DOWN, REAR); same_rooms(b); return light_up(b, lambda x, y, z: 1.0 if y > 0 and z > 0 else lit[0] if z > -3.8 else lit[1])
+    b.extras.update(kind='roof', top=top, surf=surf); BB.under(b, DOWN, REAR, FRONT); same_rooms(b); return light_up(b, lambda x, y, z: 1.0 if y > 0 and z > 0 else lit[0] if z > -3.8 else lit[1])
 
 
 def roof_terrace_7():
@@ -1600,7 +1601,7 @@ def chimney_breast(b, x0, x1, z0, z1, k, m, d=0.34, pots=3):
     """Chimney that stands out from a side wall and rises above the roof (axes of `left_side`; the wall is at y = 0)."""
     c = (x0 + x1) / 2; w = x1 - x0
     for i, q in enumerate((0.34, 0.62, 0.86)): b.box(c - w * q / 2, c + w * q / 2, -d * q, 0, z0 - 0.54 + 0.18 * i, z0 - 0.36 + 0.18 * i, k.trim, '')
-    b.box(x0, x1, -d, 0, z0, z1 - 0.10, m, 'bu'); b.box(x0, x1, 0, 0.34, z1 - 2.2, z1 - 0.10, m, 'btu'); b.bevbox(x0 - 0.07, x1 + 0.07, -d - 0.07, 0.41, z1 - 0.10, z1 + 0.06, k.trim, 0.02); b.box(x0 - 0.04, x1 + 0.04, -d - 0.04, 0.38, z1 - 0.55, z1 - 0.45, k.trim, '')
+    b.box(x0, x1, -d, 0, z0, z1 - 0.10, m, 'bu'); b.box(x0, x1, 0, 0.34, z1 - 2.2, z1 - 0.10, m, 'btu'); b.quad((x1, 0.34, z1 - 2.2), (x0, 0.34, z1 - 2.2), (x0, 0.34, z1 - 0.10), (x1, 0.34, z1 - 0.10), m, 0.5); b.bevbox(x0 - 0.07, x1 + 0.07, -d - 0.07, 0.41, z1 - 0.10, z1 + 0.06, k.trim, 0.02); b.box(x0 - 0.04, x1 + 0.04, -d - 0.04, 0.38, z1 - 0.55, z1 - 0.45, k.trim, '')
     for i in range(pots): b.lathe([(0.12, 0), (0.095, 0.10), (0.085, 0.42), (0.11, 0.46), (0.11, 0.52), (0.07, 0.52)], k.terra, 8, x0 + w * (i + 0.5) / pots, 0.02, z1 + 0.06)
 
 
@@ -1612,7 +1613,7 @@ def side_balcony(b, x, z, k, w=1.0, h=2.25, out=0.72, awn=None):
 
 
 def house_end(b, door, floors, share=(0.80, 0.74), kind='house', split=4.0):
-    b.extras.update(kind=kind, door=door, floors=floors); BB.under(b, KB.BASE); same_rooms(b); return light_up(b, lambda x, y, z: 1.35 if -0.52 < y < -0.22 and z > split else share[0] if z > split else share[1])
+    b.extras.update(kind=kind, door=door, floors=floors); BB.under(b, KB.BASE, y0=0); same_rooms(b); return light_up(b, lambda x, y, z: 1.35 if -0.52 < y < -0.22 and z > split else share[0] if z > split else share[1])
 
 
 def house_a_night():
@@ -1957,7 +1958,7 @@ def galata_g():
     for i, (a, c) in enumerate(((0.42, 1.62), (7.38, 8.58))):
         b.box(a - 0.09, c + 0.09, -0.10, 0, 0.72, 2.90, br, 'b'); m = S.printed(f'g207_post{i}', LT.art(poster_art(i)), 0.05, 0.35, emit=0.42); m.detail = 1.7; m.glow = lin('#ffcf9a') * 0.10; ornament(b, a, c, 0.81, 2.57 + 0.24, -0.104, m); arm_lamps(b, a, c, 2.98, -0.05, k, 1, 1.6)
     # canopy
-    f = -0.78; za, zc = 3.62, 4.22; b.box(0.25, w - 0.25, f, 0, za, zc, red, 'bf'); cb = sign('g207_marq', 'BU GECE: SON DURAK · MAVİ GECE', 1240, 76, '#fdf0cf', '#3a2018', 'BarlowCondensed-700', emit=0.55, age=0.0, size=0.70); cb.glow = lin('#ffe6b4') * 0.3; ornament(b, 0.35, w - 0.35, za + 0.06, zc - 0.06, f - 0.004, cb); b.face([(0.25, f, za), (w - 0.25, f, za), (w - 0.25, f, zc), (0.25, f, zc)], red, rnd=0.5); [b.box(0.25, w - 0.25, f - 0.03, f, z_, z_ + 0.06, br, 'b') for z_ in (za, zc - 0.06)]
+    f = -0.78; za, zc = 3.62, 4.22; b.box(0.25, w - 0.25, f, 0, za, zc, red, 'bf'); cb = sign('g207_marq', 'BU GECE: SON DURAK · MAVİ GECE', 1240, 76, '#fdf0cf', '#3a2018', 'BarlowCondensed-700', emit=0.55, age=0.0, size=0.70); cb.glow = lin('#ffe6b4') * 0.3; ornament(b, 0.35, w - 0.35, za + 0.06, zc - 0.06, f - 0.004, cb); [b.face([(u, f, za), (v, f, za), (v, f, zc), (u, f, zc)], red, rnd=0.5) for u, v in ((0.25, 0.37), (w - 0.37, w - 0.25))]; [b.box(0.25, w - 0.25, f - 0.03, f, z_, z_ + 0.06, br, 'b') for z_ in (za, zc - 0.06)]
     with b.at(x=0.25, y=0, rot=-90): m = sign('g207_marq2', 'SİNEMA', 104, 80, '#fdf0cf', '#a3271c', 'BarlowCondensed-800i', emit=0.55, age=0.0, size=0.58); ornament(b, 0.04, 0.74, za + 0.06, zc - 0.06, -0.006, m); [b.box(0, 0.78, -0.03, 0, z_, z_ + 0.06, br, 'b') for z_ in (za, zc - 0.06)]
     for i in range(20):
         with b.at(x=0.45 + (w - 0.9) * i / 19, y=f - 0.03, z=zc + 0.045): b.lathe([(0.030, 0), (0.028, 0.03), (0, 0.055)], k.bulb, 5)
@@ -2202,7 +2203,9 @@ def prop_weight(d):
 def bake_shared(name, draft=False):
     """A set of props in one picture. A roof surface below each keeps the street lamps away and gives the light that bounces off a roof."""
     fs, W, HH = SHARED[name]; ms = [f().mesh() for f in fs.values()]; k = 2 if draft else 1; g = B('ground', 1); g.quad((-20, -7, -0.004), (40 * len(ms) + 20, -7, -0.004), (40 * len(ms) + 20, 6, -0.004), (-20, 6, -0.004), S.flat('roof_below', '#8a7266', 0.9)); [print(f'  {m.name}: {len(m.tri)} tris', flush=True) for m in ms]
-    return bake_many(ms, RoofLook(), W // k, HH // k, extra=[g.mesh()], n_sun=6 if draft else 12, n_sky=8 if draft else 24, eye=np.array([(-6, -11, 3.2), (1, -12, 3.2)]), weight=prop_weight, low=1.0, relief=True, gloss=4 if draft else 10)
+    see = BK.seen_from; BK.seen_from = lambda m, ids, cams, sc, **q: see(m, ids, cams, scene_of(m), **q)      # the roof gives light from below but hides no underside: the plank bridge spans a lane
+    try: return bake_many(ms, RoofLook(), W // k, HH // k, extra=[g.mesh()], n_sun=6 if draft else 12, n_sky=8 if draft else 24, eye=np.array([(-6, -11, 3.2), (1, -12, 3.2)]), weight=prop_weight, low=1.0, relief=True, gloss=4 if draft else 10)
+    finally: BK.seen_from = see
 
 
 # ---------------------------------------------------------------------------------------------------- 2b. signs that hang over the street

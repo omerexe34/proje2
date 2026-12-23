@@ -3,6 +3,7 @@ lamps, vine pergola; a madrasa and the town on its hill for the distance. Materi
 Props stand on z = 0, centre at the origin, front to −y."""
 import math
 import numpy as np
+import backs as BB
 from kit_mardin_parts import *  # noqa: F401,F403
 from kit_mardin_parts import HONEY, OLD, PALE, courses, patina, rand  # noqa: F401
 from kit_mardin_parts import (BL, BLOCK, BMASS, BOUG, C, GRAPE, H, HONEY, K, MB, METAL, Mat, OLD, PALE, S, VLEAF, VMASS, _unit, arch_pts, ashlar, block_sides, bunch, cells, clay_pot, copper_goods, crown, cushion,
@@ -76,6 +77,7 @@ def stone_fountain():
     for x in (-w + 0.13, w - 0.13): b.lathe([(0.085, 0.14), (0.092, 0.18), (0.066, 0.23), (0.058, 0.27), (0.054, 1.82), (0.070, 1.84), (0.058, 1.87), (0.092, 1.97), (0.095, 2.02)], k.smooth, 9, x, -d - 0.045); b.slab(x - 0.11, x + 0.11, -d - 0.15, -d, 2.02, 2.09, k.trim, 0.012, 'b')
     b.band(-w + 0.06, w - 0.06, 2.25, 2.45, -d - 0.004, k.carve('vine', 0.20)); zc = crown(b, -w, w, -d, h, k, 'palm', 0.18, 0.16, right=False); b.quad((-w - 0.02, -d - 0.02, zc), (w + 0.02, -d - 0.02, zc), (w + 0.02, d, zc), (-w - 0.02, d, zc), k.trim)
     with b.at(x=-w, y=d, rot=-90): crown(b, 0, 2 * d, 0, h, k, 'palm', 0.18, 0.16, left=False)
+    with BB.own(b, 41), b.at(x=w, y=-d, rot=90): crown(b, 0, 2 * d, 0, h, k, 'palm', 0.18, 0.16, right=False)
     P = [(-0.66, 0), (0.66, 0), (0.60, 0.10), (0.44, 0.13), (0.36, 0.26), (0.20, 0.31), (0.12, 0.44), (0, 0.54), (-0.12, 0.44), (-0.20, 0.31), (-0.36, 0.26), (-0.44, 0.13), (-0.60, 0.10)]; b.prism([(x, zc + z) for x, z in P], -d - 0.02, -d + 0.14, k.smooth); b.disc(0, zc + 0.20, 0.135, -d - 0.02, k.carve('rosette', 0.27, 0.022, 2.4), 14, 0.006)
     for x in (-w + 0.02, w - 0.02): b.slab(x - 0.09, x + 0.09, -d - 0.06, -d + 0.12, zc, zc + 0.16, k.trim, 0.015, ''); b.lathe([(0.055, 0), (0.095, 0.07), (0.085, 0.14), (0.03, 0.22), (0, 0.27)], k.smooth, 8, x, -d + 0.03, zc + 0.16)
     ewer(b, 0.80, -d - 0.02, 0.14, k, 0.95, k.copper, 200); pigeon(b, -0.52, -d - 0.40, 0.60, 30, 0.95, True); pigeon(b, 0.28, -d - 0.41, 0.60, 160, 0.9, False); tuft(b, -0.92, -d - 0.12, 0.0, k, 1.1, 9, 5); tuft(b, 1.05, -d - 0.10, 0.0, k, 0.9, 7, 6); b.extras = dict(kind='fountain'); return b
@@ -87,7 +89,7 @@ def clay_jars():
     b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark = '#d0a67a', '#a2603f'
     jar(b, -0.42, 0.20, 0, k, 1.18, 18, True, '#b97a52', 0, 12, True); jar(b, 0.34, 0.30, 0, k, 0.98, 16, True, pale, 0, -20, True); jar(b, 0.98, 0.05, 0, k, 0.84, 16, True, dark, 0, 30, True); jar(b, 0.12, -0.30, 0, k, 0.52, 11, True, pale, 0, 70); jar(b, 0.62, -0.42, 0, k, 0.40, 10, False)
     with b.at(x=-1.12, y=-0.10, z=0.215, rot=28, ry=-97): jar(b, 0, 0, -0.35, k, 0.72, 12, True, dark, 0, 0)
-    c = (-1.50, -0.30, 0.17); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
+    c = (-1.50, -0.30, 0.17); bo = BB.both(b); bo.__enter__(); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); bo.__exit__(None, None, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
 
 
 def carpet_rail():
@@ -237,7 +239,7 @@ def hanging_lamps():
 
 def lamp_string():
     """Seven lanterns on a rope over the lane, 6 m wide; hooks at z = 0 (hang it between two walls)."""
-    b = MB('lamp_string', 71); k = K(71); L = 6.0; pt = lambda t: (-L / 2 + L * t, 0.0, -0.42 * 4 * t * (1 - t)); b.tube([pt(i / 18) for i in range(19)], 0.010, k.rope, 4); [b.lathe([(0.05, -0.02), (0.05, 0.02), (0, 0.03)], k.iron, 6, s * L / 2) for s in (-1, 1)]
+    b = MB('lamp_string', 71); k = K(71); L = 6.0; pt = lambda t: (-L / 2 + L * t, 0.0, -0.42 * 4 * t * (1 - t)); b.tube([pt(i / 18) for i in range(19)], 0.010, k.rope, 4); [b.lathe([(0, -0.02), (0.05, -0.02), (0.05, 0.02), (0, 0.03)], k.iron, 6, s * L / 2) for s in (-1, 1)]
     with b.moving(wind=lambda p: 0.10 * np.clip(-(p[2] + 0.45) / 0.5, 0, 1)):
         for i in range(7): x, y, z = pt((i + 0.5) / 7); hang_lamp(b, x, y, z, k, mosaic(LAMPS[(i * 3) % 7]), 1.15 + 0.25 * (i % 2), 0.10 + 0.12 * (i % 3), 0.9, 9, (k.copper, k.brass)[i % 2])
     b.extras = dict(kind='hanging', wall=L); return b
@@ -259,7 +261,7 @@ def far_wall(name, seed=0, pal=HONEY, lit=0.22, floor=3.1, bay=2.3):
 def far_house(b, x, y, z, w, d, h, m, k, r, deep=6.0, roof='flat'):
     """One stacked house: front and left side with windows, roof parapet, sometimes a room, dome, tank or washing on the roof."""
     t = r.random(); b.face([(x, y, z), (x + w, y, z), (x + w, y, z + h), (x, y, z + h)], m, [(0.2, 0), (0.2 + w, 0), (0.2 + w, h), (0.2, h)], t); b.face([(x, y + d, z), (x, y, z), (x, y, z + h), (x, y + d, z + h)], m, [(0.3, 0), (0.3 + d, 0), (0.3 + d, h), (0.3, h)], t); b.quad((x + w, y, z), (x + w, y + d, z), (x + w, y + d, z + h), (x + w, y, z + h), k.wall, t)
-    b.quad((x, y, z - deep), (x + w, y, z - deep), (x + w, y, z), (x, y, z), k.wall, t); b.quad((x, y + d, z - deep), (x, y, z - deep), (x, y, z), (x, y + d, z), k.wall, t); b.quad((x, y, z + h), (x + w, y, z + h), (x + w, y + d, z + h), (x, y + d, z + h), k.roof, t)
+    b.quad((x, y + d, z - deep), (x + w, y + d, z - deep), (x + w, y, z - deep), (x, y, z - deep), k.wall, t); b.quad((x + w, y, z - deep), (x + w, y + d, z - deep), (x + w, y + d, z), (x + w, y, z), k.wall, t); b.quad((x, y, z - deep), (x + w, y, z - deep), (x + w, y, z), (x, y, z), k.wall, t); b.quad((x, y + d, z - deep), (x, y, z - deep), (x, y, z), (x, y + d, z), k.wall, t); b.quad((x, y, z + h), (x + w, y, z + h), (x + w, y + d, z + h), (x, y + d, z + h), k.roof, t)
     b.box(x - 0.14, x + w + 0.14, y - 0.18, y + 0.24, z + h - 0.22, z + h + 0.52, k.trim, 'b'); b.box(x - 0.14, x + 0.22, y + 0.24, y + d, z + h - 0.22, z + h + 0.52, k.trim, 'bf')
 
 
