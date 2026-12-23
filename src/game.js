@@ -5,7 +5,7 @@ import { CameraRig } from './render/camera.js';
 import { Hero } from './render/hero.js';
 import { FX, Pickups } from './render/fx.js';
 import { Input } from './core/input.js';
-import { Save } from './core/save.js';
+import { Save, KEY } from './core/save.js';
 import { platform, store } from './core/platform.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
@@ -53,9 +53,12 @@ export class Game {
     // the graphics chip has forgotten everything (long time in the background, or its driver fell over): stop, and go on at the same place as soon as it is back
     cv.addEventListener('webglcontextlost', () => this._lost()); cv.addEventListener('webglcontextrestored', () => this._again());
     // away: another app or a phone call is in front. A trail that is ready only now waits behind the pause screen (start())
-    platform.onPause((why) => { if (why === 'away' || why === 'call') this.away = true; }); platform.onResume(() => (this.away = false)); addEventListener('pagehide', () => this.save.flush()); I.listen('hidden', () => this.save.flush());
+    platform.onPause((why) => { if (why === 'away' || why === 'call') this.away = true; }); platform.onResume(() => (this.away = false)); addEventListener('pagehide', () => this.save.leave()); I.listen('hidden', () => this.save.leave());
+    // a browser with the game in two tabs: what the other one has saved is taken over as soon as this one is looked at again
+    if (!platform.native) { document.addEventListener('visibilitychange', () => document.hidden || this._other()); addEventListener('storage', (e) => e.key === KEY && !RIDING.has(this.state) && this._other()); }
     platform.onBack(() => this.back()); platform.onPause(() => { this.pause(); this.save.flush(); this._note(); this.audio?.ctx?.suspend().catch(() => {}); }); platform.onResume(() => this.audio?.ctx?.resume().catch(() => {}));
   }
+  _other() { if (!this.save.again()) return; this._opened(); const n = this.ui.name; if ((this.state === 'menu' && (n === 'menu' || n === 'goals')) || (this.state === 'garage' && n === 'garage')) this.ui.show(n); }
   // Upright screen: from behind and above, with steering. Wide screen: from the side.
   _view() { const S = this.save.d.set.view, v = S === 'side' || S === 'behind' ? S : innerHeight > innerWidth ? 'behind' : 'side'; if (this.rig.view !== v) { this.rig.view = v; this.rig.snap(); if (this.run) this.run.hand = !this.demo && v === 'behind'; } this.uiRoot.classList.toggle('behind', v === 'behind'); }
   // Back button of the phone: closes what is open, stops the ride, and leaves the game only from the main menu

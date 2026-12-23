@@ -2,8 +2,9 @@
 import { icon, lineIcon } from './icons.js';
 import { BIKES, bikeOf } from '../game/garage.js';
 import { BARS } from '../game/market.js';
+import { dots } from '../core/math.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = (n) => n.toLocaleString('tr-TR');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = dots;
 // A spot on the button in the menu: there is a bike the player can pay for, and has not seen it since
 const best = (g) => Math.max(0, ...BIKES.filter((b) => !g.market.owns(b.id) && g.market.price(b.id) <= g.save.d.gears).map((b) => g.market.price(b.id)));
 export const shopBadge = (g) => (best(g) > (g.save.d.taught.shop || 0) ? '<i class="spot"></i>' : ''), shopSeen = (g) => { g.save.d.taught.shop = best(g); };

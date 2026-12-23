@@ -23,11 +23,17 @@ const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Ob
 const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; for (const [k, b] of Object.entries(d.modes.best)) if (kind(b) !== 'object') delete d.modes.best[k]; for (const [k, u] of Object.entries(d.bikes.up)) if (!Array.isArray(u)) delete d.bikes.up[k]; if (!Array.isArray(d.bikes.tried.ids)) d.bikes.tried = { day: '', ids: [] }; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); heal(sound(merge(this.d, o)), DEFAULTS, o); if (!o.bikes) this._first(o); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); heal(sound(merge(this.d, o)), DEFAULTS, o); if (!o.bikes) this._first(o); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } this.text = JSON.stringify(this.d); }
   // A game from before the shop: the two bikes that were free then stay the player's, and so does the one that was ridden
   _first(o) { this.d.bikes.own = ['dh', 'v']; if (!o.look?.bike?.model) this.d.look.bike.model = 'v'; }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
-  flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
+  flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, (this.text = JSON.stringify(this.d))); }
+  // The page goes away: only what has not been written yet (a second tab with the game may have a newer save by now, and this old one must not wipe it out)
+  leave() { if (JSON.stringify(this.d) !== this.text) this.flush(); }
+  // Back in this tab: what another one has written in the meantime is taken over. → true: there was something newer
+  again() {
+    try { const s = store.get(KEY); if (!s || s === this.text) return false; const o = JSON.parse(s); if (!(o.at > (this.d.at || 0))) return false; clearTimeout(this._t); this.d = heal(sound(merge(clone(DEFAULTS), o)), DEFAULTS, o); this.text = JSON.stringify(this.d); return true; } catch { return false; /* damaged: this one is better */ }
+  }
   reset() { this.d = clone(DEFAULTS); this.flush(); }
   export() { return clone(this.d); }
   import(d) { this.d = heal(sound(merge(clone(DEFAULTS), d)), DEFAULTS, d); this.write(); }

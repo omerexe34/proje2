@@ -7,10 +7,10 @@ import { goalsBadge, goalsPay, goalsScreen, goalsWon, taskAims } from './goals.j
 import { WayHud, wayBest, wayList, wayPause, wayPick, wayResults } from './ways.js';
 import { platform } from '../core/platform.js';
 import { LIVES, NEED } from '../game/tour.js';
-import { clamp } from '../core/math.js';
+import { clamp, dots } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), dec = (n) => n.toFixed(1).replace('.', ',');
+const num = dots, dec = (n) => n.toFixed(1).replace('.', ',');
 export const clockText = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${dec(s)}`; };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -308,7 +308,7 @@ export class UI {
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
-    const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`, lineIcon('goals'));
+    const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`);
     const L = LEVELS.filter((l) => l.ready && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
   }
   // The big number runs up to what was reached
