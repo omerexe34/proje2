@@ -79,6 +79,7 @@ case $what in
   contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
   limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
   tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
+  bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
