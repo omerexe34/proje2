@@ -61,6 +61,7 @@ case $what in
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   logic) node tools/try/logic.mjs $id "$@";;
+  stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;

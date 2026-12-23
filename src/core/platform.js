@@ -45,10 +45,12 @@ export const platform = {
 // iOS may empty localStorage when the phone runs out of space, and only the phone's own store moves to a new phone with the system's
 // backup. So everything is written twice, and restore() brings the newer copy back before the game reads it (`at` = time of writing).
 const age = (s) => { try { return s ? JSON.parse(s).at || 1 : 0; } catch { return 0; } };
+// kept: what localStorage did not take (full or blocked). The game goes on with it, and a copy brought back from the phone's store is not lost
+const kept = {};
 export const store = {
-  get(key) { try { return localStorage.getItem(key); } catch { return null; /* private mode */ } },
-  set(key, text) { try { localStorage.setItem(key, text); } catch { /* full or blocked */ } call('Preferences', 'set', { key, value: text }); },
-  async restore(key) { const copy = (await Promise.race([call('Preferences', 'get', { key }), new Promise((r) => setTimeout(r, 2500))]))?.value; if (age(copy) > age(this.get(key))) try { localStorage.setItem(key, copy); } catch { /* blocked */ } },
+  get(key) { if (key in kept) return kept[key]; try { return localStorage.getItem(key); } catch { return null; /* private mode */ } },
+  set(key, text) { try { localStorage.setItem(key, text); delete kept[key]; } catch { kept[key] = text; } call('Preferences', 'set', { key, value: text }); },
+  async restore(key) { const copy = (await Promise.race([call('Preferences', 'get', { key }), new Promise((r) => setTimeout(r, 2500))]))?.value; if (age(copy) > age(this.get(key))) try { localStorage.setItem(key, copy); } catch { kept[key] = copy; } },
 };
 
 if (native) {

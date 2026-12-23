@@ -189,12 +189,15 @@ export class UI {
 
   // ---- screens -------------------------------------------------------------------------------------------------------------
   show(name, data) {
+    this.born = performance.now();
     this.name = this.root.dataset.scr = name; this.shut(); this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this._noTip(); } if (name === 'menu' || name === 'results') { this._quiet(); this._hush(); clearTimeout(this._nextT); this.slip = this.just = null; this.cnt = null; this.over.replaceChildren(); this.e.pts.replaceChildren(); this.news.length = 0; this.last = { f24: this.last.f24 }; }
     if (ride) { const R = this.g.run; this.last.shown = R.tricks.score; this.last.full = this.last.top = undefined; if (!R.time) { this.fresh = first = this.rookie && this.s.set.help !== 'expert'; this.news.length = 0; } return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.ready?.(); if (!this.touch) this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
   }
   refresh() { this._setTouch(); }
   back() { const n = this.name; if (this.shut()) return; if (n === 'privacy' || n === 'info') this.show('settings'); else if (n === 'garage') this.g.leaveGarage(); else if (n === 'goals') this.show('menu'); else if (n === 'help' && this.sub) { this.sub = false; this.show('settings'); } else if (n === 'settings' || n === 'help') this.show(this.from || 'menu'); else if (n === 'results') this.g.quit(); else if (n === 'trouble') this.scr.querySelector('[data-a=menu]')?.click(); }
-  _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
+  // (whoever taps twice behind the finish line means the ride, not the button of the last screen that has come up under his thumb: it listens a moment later)
+  _early(e) { return e.isTrusted && this.name === 'results' && performance.now() - this.born < 450; }
+  _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || this._early(e)) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
   // A sheet over the screen that is open. shut(): closes it again → true: there was one (back button of the phone)
   sheet(title, html, map, cls = '') {
     this.shut(); const v = el('<div class="veil"></div>'), n = this._on(el(`<div class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${title.split('<')[0]}" tabindex="-1"><h2>${title}</h2>${html}</div>`), map), was = document.activeElement; v.addEventListener('click', () => { this.g.sfx('uiBack'); this.shut(); }); this.root.append(v, n); this.open = [v, n, was]; if (this.scr) this.scr.inert = true;
