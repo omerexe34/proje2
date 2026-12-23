@@ -163,10 +163,11 @@ def slim(d, m, keep, sc):
         k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
+    kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat]); E = E * kn          # (round things right beside the rider: a net closer to the fine model)
     E = np.minimum(E, np.maximum(.8 * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:
-        seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen, E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
+        seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen & (kn == 1), E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
     S.dec |= kd == 3
     if S.floor is not None: lim = S.floor(d); low = np.full(nc, 9.0); np.minimum.at(low, c, lim); E = np.minimum(E, low)
     L = np.clip(np.searchsorted(STEPS, E, 'right') - 1, 0, len(STEPS) - 1); u, inv = np.unique(d.w, return_inverse=True); W = inv.reshape(-1, 3); rep = np.zeros(len(u), np.int64); rep[W.reshape(-1)] = d.tri.reshape(-1); lv = L[c]; use = [k for k in range(len(STEPS)) if (lv == k).any()]

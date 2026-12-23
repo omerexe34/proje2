@@ -34,6 +34,12 @@ def loft(b, sec, mat, n=12, v0=0.0, v1=1.0, cap0=True, cap1=True, up=(0, 0, 1)):
         for a in range(n) if on else (): c = (a + 1) % n; q = (R[i][c], R[i][a], P[i]) if i == 0 else (R[i][a], R[i][c], P[i]); b.face(q, mat, ((a / n, V[i]),) * 3, 0.5, False, sid)
 
 
+def finer(sec, k=4):
+    """The same way of sections with k - 1 more between each two, all on one smooth curve."""
+    from scipy.interpolate import PchipInterpolator
+    Q = np.array(sec, float); t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q[:, :3], axis=0), axis=1) + 1e-4)]); T = np.concatenate([np.linspace(a, c, k, endpoint=False) for a, c in zip(t[:-1], t[1:])] + [t[-1:]]); return [tuple(r) for r in PchipInterpolator(t, Q)(T)]
+
+
 def gnarled(b, path, rad, mat, n=11, nv=9, lobes=0.20, twist=1.6, seed=0):
     """Old stem: its outline has a few strands that wind around the axis."""
     r = np.random.default_rng(seed); ph = r.uniform(0, 6.28, 3); P = np.array(path, float); T = np.linspace(0, 1, len(P)); at = lambda t: np.array([np.interp(t, T, P[:, i]) for i in range(3)])
@@ -86,11 +92,31 @@ def stone_fountain():
 
 # ==================================================================================================== goods
 def clay_jars():
-    """Big storage jars; one lies on its side and has become a flower bed."""
-    b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark = '#d0a67a', '#a2603f'
-    jar(b, -0.42, 0.20, 0, k, 1.18, 18, True, '#b97a52', 0, 12, True); jar(b, 0.34, 0.30, 0, k, 0.98, 16, True, pale, 0, -20, True); jar(b, 0.98, 0.05, 0, k, 0.84, 16, True, dark, 0, 30, True); jar(b, 0.12, -0.30, 0, k, 0.52, 11, True, pale, 0, 70); jar(b, 0.62, -0.42, 0, k, 0.40, 10, False)
-    with b.at(x=-1.12, y=-0.10, z=0.215, rot=28, ry=-97): jar(b, 0, 0, -0.35, k, 0.72, 12, True, dark, 0, 0)
-    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
+    """What a potter has put down at the kerb: a tall storage jar with a wooden lid, a pale one with a broken lip, a wide pot, a water jug in a wreath of straw, and one that lies on its side in its packing straw."""
+    b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark, red = '#d0a67a', '#a2603f', '#b97a52'; wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3)
+    jar(b, -0.46, 0.18, 0, k, 1.18, None, True, red, 0, 40, True, 'kup', [], 3, wd); jar(b, 0.42, 0.30, 0, k, 0.90, None, True, pale, 0, -35, True, 'kup', [(200, 17, 0.036), (262, 9, 0.02)], 4); jar(b, 1.02, 0.02, 0, k, 0.58, None, True, dark, 0, 20, True, 'genis', [(230, 14, 0.026)], 5)
+    straw(b, 0.10, -0.34, 0, 0.24, 0.21, 0.055, 1, 16, 0.10); jar(b, 0.10, -0.34, 0.012, k, 0.60, None, True, pale, 0, 215, True, 'testi', [(190, 20, 0.02)], 6)
+    with b.at(x=-1.10, y=-0.10, z=0.226, rot=24, ry=-96): jar(b, 0, 0, -0.34, k, 0.72, None, True, dark, 0, 35, True, 'kup', [(20, 26, 0.055), (95, 12, 0.028)], 7)
+    straw(b, -1.52, -0.30, 0, 0.21, 0.24, 0.07, 2, 22); tuft(b, 0.72, 0.16, 0, k, 1.0, 8, 7); tuft(b, -0.82, 0.14, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
+
+
+def _one(name, seed):
+    """One place of the row of jars on the road: at most 0.95 m long, for they stand 1.1 m apart (smash: … props, in the units of the model)."""
+    b = MB(name, seed); b.extras = dict(kind='prop'); return b, K(66, 'old')
+
+
+def jar_tall(): b, k = _one('jar_tall', 81); jar(b, 0, 0, 0, k, 1.12, None, True, '#b97a52', 0, 55, True, 'kup', [(215, 18, 0.04)], 11); straw(b, -0.02, -0.02, 0, 0.36, 0.33, 0.06, 3, 14, 0.17); return b
+def jar_jug(): b, k = _one('jar_jug', 82); straw(b, 0, 0, 0, 0.33, 0.29, 0.07, 4, 18, 0.13); jar(b, 0, 0, 0.014, k, 0.82, None, True, '#d0a67a', 0, 200, True, 'testi', [(150, 22, 0.024)], 12); return b
+def jar_wide(): b, k = _one('jar_wide', 83); jar(b, 0, 0, 0, k, 0.74, None, True, '#a2603f', 0, 65, True, 'genis', [(195, 15, 0.034), (300, 9, 0.02)], 13); return b
+
+
+def jar_lying():
+    b, k = _one('jar_lying', 84)
+    with b.at(x=0.06, y=0.02, z=0.256, rot=18, ry=-96): jar(b, 0, 0, -0.40, k, 0.86, None, True, '#c08a5e', 0, 40, True, 'kup', [(15, 28, 0.065), (100, 12, 0.03)], 14)
+    straw(b, -0.36, -0.13, 0, 0.23, 0.29, 0.075, 5, 22); return b
+
+
+def jar_pair(): b, k = _one('jar_pair', 85); jar(b, 0.17, 0.10, 0, k, 0.66, None, True, '#b97a52', 0, 120, True, 'kup', [(240, 14, 0.026)], 15); jar(b, -0.20, -0.12, 0, k, 0.50, None, True, '#a2603f', 0, 240, True, 'testi', None, 16); straw(b, -0.02, -0.02, 0, 0.40, 0.30, 0.045, 6, 14); return b
 
 
 def carpet_rail():
@@ -176,10 +202,10 @@ def donkey():
     def hp(t, u, g=1.0): T_ = [s[0] for s in hs]; c = [np.interp(t, T_, [s[i] for s in H_]) for i in range(5)]; a = 2 * math.pi * u; return np.array(c[:3]) + e1 * c[3] * g * math.cos(a) - upv * c[4] * g * math.sin(a)      # point on the head: t along it, u round it (0.25 underside, 0.5 street side, 0.75 forehead)
     ey = [hp(0.30, u, 1.0) for u in (0.585, 0.915)]; coat = fur('donkeyfur', ey); dk = S.flat('donkeydark', '#3a2f29', 0.9, 0.15, dirt=0); horn = S.flat('hoof', '#4a4038', 0.6, 0.25); inn = S.flat('earin', '#d8bfa8', 0.9, 0.12, dirt=0)
     with b.at(rot=0):
-        loft(b, body, coat, 14, 0.0, 0.999); loft(b, [(-0.30, 0, 0.965, 0.130, 0.215), (-0.44, -0.005, 1.085, 0.108, 0.180), (-0.58, -0.020, 1.215, 0.090, 0.150), (-0.70, -0.038, 1.330, 0.080, 0.122), (-0.79, -0.050, 1.415, 0.070, 0.098)], coat, 12, 1.0, 1.999, False, True); loft(b, H_, coat, 14, 2.0, 2.999)
+        loft(b, finer(body), coat, 32, 0.0, 0.999); loft(b, finer([(-0.24, 0, 0.925, 0.150, 0.225), (-0.32, 0, 0.985, 0.132, 0.212), (-0.44, -0.005, 1.085, 0.108, 0.180), (-0.58, -0.020, 1.215, 0.090, 0.150), (-0.70, -0.038, 1.330, 0.080, 0.122), (-0.79, -0.050, 1.415, 0.070, 0.098)]), coat, 28, 1.0, 1.999, False, True); loft(b, finer(H_), coat, 30, 2.0, 2.999)
         for x, y, P in ((-0.40, -0.115, [(-0.38, 0.93, 0.085, 0.170), (-0.395, 0.74, 0.074, 0.110), (-0.41, 0.58, 0.054, 0.066), (-0.405, 0.42, 0.041, 0.047), (-0.41, 0.36, 0.036, 0.041), (-0.41, 0.24, 0.029, 0.033), (-0.41, 0.13, 0.034, 0.039), (-0.43, 0.065, 0.034, 0.038)]), (-0.40, 0.115, [(-0.38, 0.93, 0.085, 0.170), (-0.435, 0.68, 0.066, 0.092), (-0.48, 0.43, 0.041, 0.047), (-0.485, 0.36, 0.036, 0.041), (-0.485, 0.22, 0.029, 0.033), (-0.485, 0.13, 0.034, 0.039), (-0.505, 0.065, 0.034, 0.038)]),
                         (0.48, -0.115, [(0.42, 0.92, 0.085, 0.180), (0.45, 0.74, 0.080, 0.140), (0.475, 0.60, 0.058, 0.090), (0.525, 0.48, 0.042, 0.058), (0.545, 0.41, 0.037, 0.048), (0.525, 0.28, 0.030, 0.035), (0.505, 0.14, 0.035, 0.040), (0.480, 0.065, 0.034, 0.039)]), (0.48, 0.115, [(0.42, 0.92, 0.085, 0.180), (0.40, 0.74, 0.080, 0.140), (0.41, 0.60, 0.058, 0.090), (0.455, 0.48, 0.042, 0.058), (0.470, 0.41, 0.037, 0.048), (0.440, 0.28, 0.030, 0.035), (0.415, 0.14, 0.035, 0.040), (0.390, 0.065, 0.034, 0.039)])):
-            loft(b, [(X, y, z, w, h) for X, z, w, h in P], coat, 9, 3.0, 3.999, False, False, up=(1, 0, 0)); X = P[-1][0]; loft(b, [(X, y, 0.070, 0.038, 0.043), (X - 0.012, y, 0.035, 0.045, 0.052), (X - 0.022, y, 0.0, 0.050, 0.060)], horn, 9, up=(1, 0, 0), cap1=False)
+            loft(b, finer([(X, y, z, w, h) for X, z, w, h in P], 3), coat, 20, 3.0, 3.999, False, False, up=(1, 0, 0)); X = P[-1][0]; loft(b, [(X, y, 0.070, 0.038, 0.043), (X - 0.012, y, 0.035, 0.045, 0.052), (X - 0.022, y, 0.0, 0.050, 0.060)], horn, 16, up=(1, 0, 0), cap1=False)
         # ears, mane, tail
         for sg, lean, tip in ((-1, 0.42, 0.05), (1, 0.30, -0.02)):             # e1 points away from the street
             o = A + e1 * 0.052 * sg + upv * 0.035 - d * 0.01; ax = _unit(np.array([0, 0, 1.0]) + e1 * sg * lean - d * (0.18 + tip)); fw = _unit(d * (1, 1, 0) + e1 * sg * 0.25); sd = _unit(np.cross(fw, ax)); fw = np.cross(ax, sd); L = 0.285
@@ -330,4 +356,4 @@ def madrasa_far():
     b.extras = dict(kind='far', wall=30.0); return b
 
 
-PROPS = dict(donkey=donkey, stone_fountain=stone_fountain, clay_jars=clay_jars, carpet_rail=carpet_rail, copper_stand=copper_stand, tea_table=tea_table, hanging_lamps=hanging_lamps, lamp_string=lamp_string)
+PROPS = dict(donkey=donkey, stone_fountain=stone_fountain, clay_jars=clay_jars, jar_tall=jar_tall, jar_jug=jar_jug, jar_wide=jar_wide, jar_lying=jar_lying, jar_pair=jar_pair, carpet_rail=carpet_rail, copper_stand=copper_stand, tea_table=tea_table, hanging_lamps=hanging_lamps, lamp_string=lamp_string)
