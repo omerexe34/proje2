@@ -24,7 +24,7 @@ const JOKE = ['Kask işe yaradı!', 'Yıldızları gördün mü?', 'Eller gidona
 // The buttons for the air: name and trick, in the order of the grid
 const MOVES = [['flipb', 'Geri takla'], ['flipf', 'İleri takla'], ['super', 'Superman'], ['whip', 'Tailwhip'], ['spin', '360'], ['nohand', 'No-Hander']];
 // One of these stands under the name while a map is loading, one after the other
-const TIPS = ['Zıplamak için basılı tut, rampanın ucunda bırak.', 'Hareketi yere değmeden bitir, yoksa düşersin.', 'Hareket yaptıkça Deli Mod dolar. Dolunca puanlar ×8 olur.', 'Merdivende sola git: duvara, sağa git: çatıya çıkarsın.', 'Dişlilerin çoğunu topla: hedef üstte yazar.', 'Dayı peşindeyse fren yok, hızlan!', 'Rampadan önce bir hareketi basılı tut: uçta onunla zıplarsın.', 'İki teker aynı anda yere değerse hızlanırsın.'];
+const TIPS = ['Zıplamak için basılı tut, rampanın ucunda bırak.', 'Hareketi yere değmeden bitir, yoksa düşersin.', 'Hareket yap, Deli Mod’u doldur: puanlar ×8 olur.', 'Merdivende sola gidersen duvara, sağa gidersen çatıya çıkarsın.', 'Dişlilerin hepsi şart değil: kaç tane lazım, üstte yazar.', 'Dayı peşindeyse fren yok, hızlan!', 'Rampadan önce bir hareketi basılı tut: uçta onunla zıplarsın.', 'İki teker aynı anda yere değerse hızlanırsın.'];
 // What to press, right where it is pressed (at: l the left thumb, r the jump button, m the tricks). then: what comes after it, while the button is held
 export const HINTS = {
   steer: { at: 'l', key: ['left', 'right'], text: 'Sağa sola git,|dişlileri topla', keys: '← →' }, jump: { at: 'r', key: 'action', text: 'Basılı tut', then: 'Rampanın|ucunda bırak', keys: 'Boşluk' }, flipB: { at: 'l', air: true, key: 'left', text: 'Havada bas:|geri takla', keys: '←' }, flipF: { at: 'l', air: true, key: 'right', text: 'Havada bas:|ileri takla', keys: '→' },
@@ -38,8 +38,8 @@ const FREE = {
 let first = false;                                                    // the very first ride: one thing after the other, the way up the wall comes later
 export const hintOf = (id, free) => (first && id === 'transfer' ? undefined : free && FREE[id] ? { ...HINTS[id], ...FREE[id] } : HINTS[id]);
 const SHOUT = {
-  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!'] },
-  teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?'], miss: ['Terliğimi geri getir!'] }, kopek: {},
+  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!', 'Nasıl nişan ama!', 'Bir tane daha var!'] },
+  teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?', 'Terlik şaşmaz!'], miss: ['Terliğimi geri getir!'] }, kopek: {},
 };
 // Nobody says the same thing twice before everything has been said
 const DECK = {}, lineOf = (kind, what) => { const L = SHOUT[kind]?.[what], k = kind + what; if (!L) return ''; if (!DECK[k]?.length) { DECK[k] = L.slice().sort(() => Math.random() - 0.5); if (L.length > 1 && DECK[k].at(-1) === DECK[k + 1]) DECK[k].reverse(); } return (DECK[k + 1] = DECK[k].pop()); };
@@ -115,9 +115,12 @@ export class UI {
   // ---- what is said while riding: every kind of message has one place, and only one of each stands there ----
   // The middle: the trick, an escape, a fall. Its size comes from the number of its letters, nothing is measured
   toast(html, cls = '', ms = 1350) {
-    this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
-    if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; this.over.append(t); this.big = { n: t, key, crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
+    const was = cls === 'crash' || cls === 'crazyt' ? '' : this._unread(); this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
+    if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; if (was) { let q = t.querySelector('small'); if (!q) t.append(q = document.createElement('small')); q.insertAdjacentHTML('beforeend', was); ms += 400; t.style.animationDuration = ms + 'ms'; if (this.just) this.just.n = t; }
+    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
   }
+  // Points in the middle that nobody could have read yet (a trick, and at once the escape or the rush that came with it): their name and number, for the second line of the next call
+  _unread() { const B = this.big, p = B && !B.crash && !B.crazy && performance.now() - B.t < 650 && B.n.querySelector('small')?.firstChild?.data?.match(/\+[\d.]+/); return p ? `<i>${esc(B.key)} ${p[0]}</i>` : ''; }
   _quiet() { clearTimeout(this._bigT); this.big?.n.remove(); this.big = null; }
   // The left edge: what is paid, one line; a white pennant for what has been won
   // key: the same once more (×3, ×4) only changes its number. Everything stands long enough to be read: what comes sooner waits, and only the last of them
@@ -136,7 +139,7 @@ export class UI {
   bonus(e) {
     const T = this.s.taught, B = this.big, name = (e.name || 'Kırdın').replace(/!$/, ''); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
-    if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); s.textContent = '+' + num(e.points); return; }
+    if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); if (s.firstChild?.nodeType === 3) s.firstChild.data = '+' + num(e.points); else s.prepend('+' + num(e.points)); return; }
     const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
     // (one crate is no news, a row of them is)
     const P = this._paid(name, e.points); if (e.smash && P.n < 3) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, name);
@@ -144,7 +147,8 @@ export class UI {
   _ring() { this.e.b3.classList.add('hit'); clearTimeout(this._ringT); this._ringT = setTimeout(() => this.e.b3.classList.remove('hit'), 420); }
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
-  crazy(on) { if (on) this.toast('<span>DELİ MOD</span><small>Puanlar ×8, dişliler sana uçuyor</small>', 'crazyt', 1700); }
+  // (who has read three times what it does sees the trick that has brought it)
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
