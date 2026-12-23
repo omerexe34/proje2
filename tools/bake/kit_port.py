@@ -274,7 +274,8 @@ def gantry():
     b.quad((-L / 2, yc + 1.2, zb), (L / 2, yc + 1.2, zb), (L / 2, yc - 1.2, zb), (-L / 2, yc - 1.2, zb), dk); [b.box(x - .06, x + .06, yc - 1.16, yc + 1.16, zb - .02, zb + .10, wh, 't') for x in np.arange(-2.7, 2.8, .6)]; [b.box(-L / 2, L / 2, yc + s * 1.16 - .05, yc + s * 1.16 + .05, zb - .04, zb + .10, k.side, 't') for s in (-1, 1)]
     for y in (-3.4, 3.2, 8.0): b.box(-2.75, -2.45, y - .30, y + .30, zg - .34, zg - .04, dk, ''); b.quad((-2.76, y + .24, zg - .32), (-2.76, y - .24, zg - .32), (-2.76, y - .24, zg - .08), (-2.76, y + .24, zg - .08), K.M.lamp)
     b.lathe([(.12, 0), (.12, .22), (0, .27)], S.flat('l_redlamp', '#d8291f', .3, spec=.9, emit=.4), 8, -2.3, y0 + .3, zg + 1.64)
-    with K.own(b, 90):                                                        # the feet from the road side of the right row and from behind the left one
+    with K.own(b, 90):                                                        # the feet from the road side of the right row and from behind the left one; right side and back of the cabin
+        b.quad((x1, a0, z0 + .7), (x1, a1, z0 + .7), (x1, a1, z1), (x1, a0, z1), gl); b.quad((x1, a1, z0 + .7), (x0, a1, z0 + .7), (x0, a1, z1), (x1, a1, z1), wh); [b.box(x1 - .05, x1 + .03, a - .05, a + .05, z0 + .7, z1, mn, 'btu') for a in (a0 + .05, (a0 + a1) / 2, a1 - .05)]
         for y, z0 in ((yl, 0.0), (yr, -4.4)):
             for sx in (-1, 1): x = sx * X; b.quad((x + .75, y + .75, z0 - 2.0), (x - .75, y + .75, z0 - 2.0), (x - .75, y + .75, z0 + .79), (x + .75, y + .75, z0 + .79), con, .5); b.quad((x + .75, y + .75, z0 + .79), (x - .75, y + .75, z0 + .79), (x - .69, y + .75, z0 + .85), (x + .69, y + .75, z0 + .85), con, .5)
     b.extras.update(kind='far'); return b
