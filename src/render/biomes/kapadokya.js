@@ -25,7 +25,7 @@ const c3 = (h) => new THREE.Color(h);
 export default {
   id: 'kapadokya', kind: 'city', look: 'kapadokya', surface: 'dirt', cam: { pitch: 5, up: 1.75, dist: 8.8 }, reach: 150, near: 22, see: 1000, skyArea: [-36, 150, -28, 52, [[60, 0.37], [110, 0.84]], [[-10, 0.16], [20, 0.75]]],
   tiles: ['trail', 'trailedge', 'rockfloor', 'slab', 'forestfloor', 'meadow', 'earthwall', 'step', 'planks'], kits: ['crowd_mardin', 'kapadokya', 'kapadokya_things', 'street_mardin'],
-  street: { section: (surf, x, g) => { if (g.step) return SECTION.step; if (x > cave[0] && x < cave[1]) return SECTION.cave; for (const f of floors) if (x >= f[0] && x < f[1]) return SECTION[f[2]]; return SECTION.ash; } }, pave: { balloon_stage_10: ['planks', 0] },
+  street: { section: (surf, x, g) => { if (g.step) return SECTION.step; if (x > cave[0] && x < cave[1]) return SECTION.cave; for (const f of floors) if (x >= f[0] && x < f[1]) return SECTION[f[2]]; return SECTION.ash; } }, pave: { balloon_stage_10: ['planks', 0], tuff_terrace_12: ['slab', 0], tuff_terrace_8: ['slab', 0] },
   wind: { x: 1, z: 0.3, strength: 0.45 }, grade: { bloom: 0.42 }, weather: { kind: 'motes', count: 300, color: '#ffd9a0', size: 0.022, wind: [0.35, 0.05, 0.1], fall: 0.05, box: [30, 11, 13], opacity: 0.55, turbulence: 0.7 },
   wet: { share: 0.010, damp: 0.06, polish: 0.3, clouds: 0.5, kerb: false, long: 1.3, seed: 5 },          // the last puddles of the night, no more
   dust: { dirt: { puff: [c3('#efd9b8'), c3('#dcb996'), c3('#f6e8d0')], clod: [c3('#d9b994'), c3('#b98d6a'), c3('#eedcc0')] } },
