@@ -248,9 +248,9 @@ def solids(nm, quick=False):
     for n, (tris, h) in D.items(): t = time.time(); hi[n] = fl.dense(many(ns[n]), h * (1.5 if quick else 1.0), lo=(0, -62), hi=(140, 62), wide=112.0); print('   ', nm, n, len(hi[n][2]), '%.1f s' % (time.time() - t), flush=True)
     jobs = []; H, T = head(); see = Rays([(P, F) for P, _, F in hi.values()] + [(H, T)])
     for n, (P, N, F) in hi.items():
-        v = Helmet.sky(see, P, N, 40) > .004; v[F[v[F].any(1)].ravel()] = True; k = v[F].any(1); u, v = np.unique(F[k], return_inverse=True); P, N, F = P[u], N[u], v.reshape(-1, 3)          # what nobody can see goes first
+        v = Helmet.sky(see, P, N, 40) > .004; v[F[v[F].any(1)].ravel()] = True; v |= P[:, 2] < 3.5; k = v[F].any(1); u, v = np.unique(F[k], return_inverse=True); P, N, F = P[u], N[u], v.reshape(-1, 3)          # what nobody can see goes first, but never at the seam in the middle: its edge would slip aside there and leave a notch
         s, y, d = coords(nm, P); w = np.ones(len(P))
-        if n == 'foam': k = P[:, 0] < _skin(P) - 3.0; keep = ~k[F].all(1); u, v = np.unique(F[keep], return_inverse=True); P, N, F, w = P[u], N[u], v.reshape(-1, 3), w[u]          # what lies in the head
+        if n == 'foam': k = (P[:, 0] < _skin(P) - 3.0) & (P[:, 2] > 3.5); keep = ~k[F].all(1); u, v = np.unique(F[keep], return_inverse=True); P, N, F, w = P[u], N[u], v.reshape(-1, 3), w[u]          # what lies in the head
         if n == 'rim': w = np.where(d < -8.5, .5, 1.0)
         jobs.append(dict(P=P, N=N, F=F, W=w, tris=int(D[n][0] * (.6 if quick else 1)), nw=.6 if n in ('rim', 'arm', 'guard', 'nose') else .4, err=9.0))
     lo = dict(zip(hi, fl.light(jobs))); return {n: crisp(many(ns[n]), p, f) for n, (p, _, f) in lo.items()}, hi
