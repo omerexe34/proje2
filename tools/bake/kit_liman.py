@@ -38,14 +38,6 @@ def own(b, seed):
     finally: b.r = r
 
 
-def lining(b, f, nu, nv, m, d=0.0):
-    """The other side of b.sheet(f, nu, nv, …): same cells and the same diagonals, so the two sides never cut through each other; d: metres behind it."""
-    sid = b._sid(); P = [[np.array(f(i / nu, j / nv), float) for i in range(nu + 1)] for j in range(nv + 1)]
-    for j in range(nv):
-        for i in range(nu):
-            q = (P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]); n = np.cross(q[2] - q[0], q[3] - q[1]); L = np.linalg.norm(n); o = -n / L * d if d and L > 1e-9 else np.zeros(3); t = [((i + a) / nu, (j + c) / nv) for a, c in ((0, 0), (1, 0), (1, 1), (0, 1))]; b.face((q[0] + o, q[3] + o, q[2] + o, q[1] + o), m, (t[0], t[3], t[2], t[1]), .5, False, sid)
-
-
 # ==================================================================================================== materials
 def runs(q, a, A, seed=0):
     """Streaks that run down from points A = [(a, z, length, width, strength), …]; a: position along the wall per sample. → streak, spot at the source"""
@@ -1946,7 +1938,7 @@ def fishboat(name, seed, title, base, bands, trim, style):
             for i in range(2): xa, xb = x0 + (x1 - x0) * i / 2, x0 + (x1 - x0) * (i + 1) / 2; b.quad((xb, w - .01, z1), (xa, w - .01, z1), (xa, w - .01, z2), (xb, w - .01, z2), gl)
             for x in (x0, (x0 + x1) / 2, x1): b.box(x - .035, x + .035, w - .03, w + .012, z1, z2, wh, 'ftu')
         elif style == 1:                                                      # awning from below, its valances from the other side
-            with b.moving(wind=.12): lining(b, f_, 4, 5, aw, .006); b.sheet(lambda u, v: (-.3 - 2.3 * u, .88, 1.90 + .12 * v), 9, 1, aw); lining(b, lambda u, v: (-2.6 + 2.3 * u, -.88, 1.90 + .12 * v), 9, 1, aw, .006); lining(b, lambda u, v: (-2.6, .88 - 1.76 * u, 1.90 + (.12 + .20 * math.sin(math.pi * u)) * v), 6, 1, aw, .006)
+            with b.moving(wind=.12): b.quad((-2.59, .87, 1.965), (-.31, .87, 1.965), (-.31, -.87, 1.965), (-2.59, -.87, 1.965), aw); b.sheet(lambda u, v: (-.3, -.88 + 1.76 * u, 1.965 + (.055 + .20 * math.sin(math.pi * u)) * v), 6, 1, aw); b.sheet(lambda u, v: (-.3 - 2.3 * u, .88, 1.90 + .12 * v), 9, 1, aw); a_, c_, d_, e_, z_, y_ = -2.585, -.31, -.865, .865, 1.90, 1.97; b.quad((a_, e_, z_), (c_, e_, z_), (c_, e_, y_), (a_, e_, y_), aw); b.quad((c_, d_, z_), (a_, d_, z_), (a_, d_, y_), (c_, d_, y_), aw); b.quad((a_, d_, z_), (a_, e_, z_), (a_, e_, y_), (a_, d_, y_), aw)
         else: [b.quad((x + .13, w + .003, z), (x - .13, w + .003, z), (x - .13, w + .003, z + .22), (x + .13, w + .003, z + .22), gl) for x, z in ((.80, .77), (1.32, .77))]
     b.extras.update(kind='boat', water=0.0); return b
 
@@ -2196,7 +2188,7 @@ def ship_bow():
             for z in L_: b.box(xa, xb, Y[0], Y[2], z - .06, z, M.plank, 'flrtu')
             for x in (xa, xb): [b.box(x - .25, x + .25, y - .25, y + .25, 0, .08, tb, 'flrtu') for y in Y]
             for u, z, dx in ((.62, 5.2, 3.3), (.78, 5.6, 3.4)): p = h.at(s_, u, z); b.box(p[0] + s_ * dx - .4, p[0] + s_ * dx + .4, p[1] - 1.95, p[1] - 1.25, 0, .14, tb, 'flrtu')
-            for k0, k1, y0_, y1_ in ((2, 4, Y[1], Y[2]), (4, 7, Y[1], Y[2]), (0, 1, Y[0], Y[1])): za, zb = L_[k0], L_[k1]; lining(b, lambda u, v, za=za, zb=zb, y0_=y0_, y1_=y1_: (xo + s_ * .10 * math.sin(math.pi * u) * math.sin(math.pi * v * (k1 - k0)) ** 2, (y1_ + (y0_ - y1_) * u) if s_ < 0 else (y0_ + (y1_ - y0_) * u), za + (zb - za) * v), 3, 4, ns, .012)
+            for k0, k1, y0_, y1_ in ((2, 4, Y[1], Y[2]), (4, 7, Y[1], Y[2]), (0, 1, Y[0], Y[1])): za, zb = L_[k0], L_[k1]; ya, yb = (y0_, y1_) if s_ < 0 else (y1_, y0_); x_ = xo - s_ * .035; b.quad((x_, ya, za), (x_, yb, za), (x_, yb, zb), (x_, ya, zb), ns, .5)      # (flat and well behind the sagging sheet: simplified for the distance, the two must not cut through each other)
         with b.at(-15.37, 0, 0, rot=-90): b.quad((-18.75 + 3.2, -.02, 6.6), (-18.75 + 1.3, -.02, 6.6), (-18.75 + 1.3, -.02, 7.6), (-18.75 + 3.2, -.02, 7.6), M.grey)
     b.extras.update(kind='large'); return b
 
