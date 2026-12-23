@@ -42,7 +42,7 @@ export class Ways {
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { await bring('render/playset.js'); const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
-    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
+    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } if (g.folk) { g.folk.dispose(); w.folkShadow?.(true); /* (those who go take the shadows of people with them) */ } g.folk = f; }
     if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; await bring('render/foe.js'); const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
