@@ -295,7 +295,8 @@ export class Game {
     this._tr = { run, T: this.demo || this.tour || this.ways.mode ? null : new Trace(this.track, this.save.d.trace[this.def.id]) }; return this._tr.T;
   }
   // A tap or a key behind the finish line, or while the dayı scolds: the last screen at once. Not in the first moment: the thumb may still be busy with the last jump
-  hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 1.4) C.t = 9; }
+  hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 0.5) C.skip = true; }      // (not at once: whoever was just about to jump did not mean it; `_skipped` carries it out)
+  _skipped() { const C = this.ways.mode?.C; if (C?.skip && C.t > 1.4 && C.t < 9) C.t = 9; }
   finish(r) {
     this.half = null; if (this.ways.mode) return this.ways.finish(r);
     const goals = r ? this.ways.goals.finish(r, this.ways.id, this.def.id) : { done: [], level: null }; this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; if (r) T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
@@ -329,6 +330,7 @@ export class Game {
     const G = st === 'ride' || st === 'finish' ? this._trace() : null; this.hud.ghost = G?.best ? clamp((G.where(run.time) - this.track.startX) / (this.track.finishX - this.track.startX), 0, 1) : null;
     if (st === 'ride' || st === 'count' || st === 'finish') { this.ui.hud(this._hud()); this._bubble(); }
     if (this.tour?.done && st === 'ride' && run.crashT > 1.2) { this.state = 'finish'; this.finishT = 1.4; }
+    this._skipped();
     if (st === 'ride' && this.ways.over) { this.ways.finish(run.result()); this.state = 'finish'; this.finishT = run.halt ? 2.7 : 1.8; }
     if (st === 'finish' && !this.demo) this._party(dt);
     if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6 && this.tour && !this.tour.done) { this._onward(); return; } if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
