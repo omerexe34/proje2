@@ -42,13 +42,18 @@ def fade(who, P):
     return np.ones(len(P))
 
 
+def _ear(r, m):
+    from scipy.spatial import cKDTree
+    return cKDTree(r.P[m['ears'] > .6]).query(r.P)[0].astype(F32)
+
+
 def paint(Q, who, r, c, hg, ro, m, rng):
     """Roots, short hair and beard on the skin. c linear colour, hg height mm, ro roughness, one value per picture point."""
     from rider_face import WHO, hairline
-    w = WHO[who]; P = r.P; hc = Q.lin(w['hair']); e = hairline(who, P, m['hair_edge']); free = 1 - step(.25, .6, m['ears']); f = fade(who, P).astype(F32); B = (step(-5, 9, e) * free * step(596, 612, P[:, 1])).astype(F32); low = step(690, 668, P[:, 1]) * step(30, 0, P[:, 2]); B = B * (1 - low * (1 - step(-2, 26, e)) * .8)
+    w = WHO[who]; P = r.P; hc = Q.lin(w['hair']); e = hairline(who, P, m['hair_edge']); free = 1 - step(.25, .6, m['ears']); f = fade(who, P).astype(F32); near = _ear(r, m); B = (step(-8, 3, e) * free * step(596, 612, P[:, 1])).astype(F32); low = step(690, 668, P[:, 1]) * step(30, 0, P[:, 2]); B = B * (1 - low * (1 - step(-2, 26, e)) * .8)
     long_ = np.linalg.norm(r.du, axis=1) / np.maximum(np.linalg.norm(r.dv, axis=1), 1e-9); even = step(4., 2.4, np.maximum(long_, 1 / np.maximum(long_, 1e-9)))[r.t].astype(F32)      # at the pole of the picture single hairs would be drawn as long scratches
     s = B * np.clip(.40 + .56 * f + f * .10 * (1 - even), 0, .93); c = c * (1 - s[:, None]) + (c * .10 + hc * .80) * s[:, None]; ro = ro * (1 - .7 * B) + .56 * .7 * B
-    p, i = Q.scatter(r, even * (B * .97 + .03 * step(-9, -2, e) * free * step(700, 740, P[:, 1])) * (.55 + .45 * f), 125, rng); n = len(p); long = {'kaan': 4., 'baran': 8., 'defne': 11., 'deniz': 8.}[who]; j = np.stack([Q.fbm(p, .09, 2, seed=w['seed'] + 96 + k) - .5 for k in range(3)], 1) * (.35 if who == 'defne' else .8); tone = rng.uniform(.55, 1.55, n) * (.75 + .5 * Q.fbm(p, .12, 2, seed=w['seed'] + 99))
+    p, i = Q.scatter(r, even * (B * (.97 + .55 * step(12, 2, np.minimum(e, near))) + .03 * step(-9, -2, e) * free * step(700, 740, P[:, 1])) * (.55 + .45 * f), 125, rng); n = len(p); long = {'kaan': 4., 'baran': 8., 'defne': 11., 'deniz': 8.}[who]; j = np.stack([Q.fbm(p, .09, 2, seed=w['seed'] + 96 + k) - .5 for k in range(3)], 1) * (.35 if who == 'defne' else .8); tone = rng.uniform(.55, 1.55, n) * (.75 + .5 * Q.fbm(p, .12, 2, seed=w['seed'] + 99))
     a, v, hh = Q.strokes(r, p, lambda x, N: nrm(flow(who, x, N) + j), rng.uniform(.6, 1.2, n) * (1.2 + long * f[i] ** 1.5), rng.uniform(.14, .25, n), rng.uniform(.55, .9, n), tone, 5); c = Q._over(c, a, np.clip(hc * v[:, None], 0, .8)); hg = hg + hh * .55
     if who == 'baran':
         b = beard_mask(P, m['ears'], r.at(r.m.at(K.fields()['ring_mouth'])).astype(F32)).astype(F32) * (1 - m['lips']); s = step(0, .85, b) * .84; c = c * (1 - s[:, None]) + (c * .12 + hc * .85) * s[:, None]; ro = ro * (1 - .6 * b) + .6 * .6 * b
@@ -100,6 +105,15 @@ def inside(who, P, more=0.):
     r = raster('head', 512); m = r.masks()[0] if not hasattr(r, '_m') else r._m; r._m = m; from scipy.spatial import cKDTree; e = hairline(who, r.P, m['hair_edge']); return e, m
 
 
+def edge(who, P):
+    """How far (mm) points lie inside the hair: from the hairline and from the ear, whichever is nearer."""
+    from paint import raster
+    from scipy.spatial import cKDTree
+    r = raster('head', 512); e, m = inside(who, None)
+    if not hasattr(r, '_near'): r._near = cKDTree(r.P), cKDTree(r.P[m['ears'] > .6])
+    return np.minimum(e[r._near[0].query(P)[1]], r._near[1].query(P)[0] * 1.1 - 6)
+
+
 def region(who, lo=0., hi=8.):
     from paint import raster
     e, m = inside(who, None); free = 1 - step(.2, .5, m['ears']); return lambda P: step(lo, hi, e) * free
@@ -115,7 +129,7 @@ def locks(who, many=1):
     dense = many > 1; M = lambda n, loose=1.: int(n * many) if dense else int(n * loose); rise = 1. if dense else 1.12
     rng = np.random.default_rng(31); way = lambda j=0.: (lambda x, N: flow(who, x, N)); full, worn = [], []; reg = region(who); U = rng.uniform
     def lay(p, L, lift, width, steps=6, jit=.35, wave=None, cells=LOCK, bright=(.72, 1.25), root=.5, roll=.35, w=None, stiff=.55):
-        n = len(p); j = rng.normal(0, jit, (n, 3)); A, B = run(p, lambda x, N: nrm((w or (lambda a, b: flow(who, a, b)))(x, N) + j), L, steps, rng, stiff); return strips(A, B, lift * rise, width, rng.choice(cells, n), rng, wave, roll, U(*bright, n), root)
+        n = len(p); j = rng.normal(0, jit, (n, 3)); front = step(88, 104, p[:, 2]); lift = lift if dense or w is not None else .6 + (lift - .6) * np.maximum(front, .25 + .75 * step(4, 24, edge(who, p)))[:, None]; A, B = run(p, lambda x, N: nrm((w or (lambda a, b: flow(who, a, b)))(x, N) + j), L, steps, rng, stiff); return strips(A, B, lift * rise, width, rng.choice(cells, n), rng, wave, roll, U(*bright, n), root)
     t = lambda k: np.linspace(0, 1, k + 1)[None]
     if who == 'kaan':
         top = lambda P: reg(P) * step(772, 792, P[:, 1]) ; side = lambda P: reg(P) * step(712, 735, P[:, 1]) * step(800, 780, P[:, 1])
@@ -132,7 +146,7 @@ def locks(who, many=1):
         p = spread(who, M(60, 1.2), lambda P: reg(P) * step(26, 10, inside(who, P)[0]) * step(770, 790, P[:, 1]) * step(60, 95, P[:, 2]), rng); n = len(p); full.append(lay(p, U(46, 66, n), 1 + (U(10, 17, n))[:, None] * np.sin(t(6) * 2.1) ** .6, U(7, 10, n), 6, .18, (U(.4, 2, n), U(.2, 1, n), U(.5, 1, n)), bright=(.8, 1.35), root=.55, roll=.35))
         side = side if dense else (lambda P: reg(P) * step(742, 762, P[:, 1]) * step(800, 776, P[:, 1])); p = spread(who, M(230, .28), side, rng); n = len(p); f = step(700, 790, p[:, 1]); full.append(lay(p, 14 + 16 * f, .8 + (3 + 6 * f)[:, None] * np.sin(t(4) * 1.9) ** .7, U(6, 9, n), 4, .24, bright=(.7, 1.2), root=.55, roll=.22))
     elif who == 'deniz':
-        any_ = lambda P: reg(P) * step(700, 722, P[:, 1])
+        any_ = lambda P: reg(P) * step(700, 722, P[:, 1]) * (1 if dense else 1 - step(764, 752, P[:, 1]) * step(4, 14, P[:, 2]))
         for layer, (n, hi, b) in enumerate(((190, .50, (.55, .95)), (200, .85, (.75, 1.2)), (150, 1.15, (.85, 1.45)))):
             if not dense and layer == 0: continue
             p = spread(who, M(n, .8), any_, rng); n = len(p); y = step(705, 800, p[:, 1]); fr = step(80, 118, p[:, 2]); L = (30 + 30 * y - 6 * fr) * (1 if dense else 1 - .20 * step(50, 104, p[:, 2])) * U(.75, 1.15, n); h = (9 + 12 * y) * hi * U(.75, 1.15, n) * (1 if dense else .88); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(9) * 1.95) ** .7, U(8.5, 13, n), 9, .42, (U(1.2, 2.8, n), U(.7, 1.9, n), U(.8, 1.6, n)), bright=b, root=.42, roll=.55, stiff=.72))
@@ -221,9 +235,10 @@ def mass(who, S=1024, many=6):
     from scipy.spatial import cKDTree
     hc = lin(WHO[who]['hair']); L = locks(who, many)['full']; at = picture(who, 1024); at = np.concatenate([lin(at[..., :3]), at[..., 3:]], 2).astype(F32); n = S * 2; mm = n / (2 * WIDE * 97)
     z, out = np.zeros((n, n), F32), np.zeros((n, n, 4), F32); _press((flat(L['foot'] + L['off']) * n).astype(float), L['h'].astype(float), (L['uv'] * (at.shape[1], at.shape[0])).astype(float), L['c'].astype(float), L['F'].astype(np.int64), at, z, out)
-    r = raster('head', 512); e, m = inside(who, None); ok = m['ears'] < .3; k = 256; g = (np.arange(k) + .5) / k; gx, gy = np.meshgrid(g, g); _, i = cKDTree(flat(r.P[ok])).query(np.stack([gx.ravel(), gy.ravel()], 1)); E = np.kron(e[ok][i].reshape(k, k), np.ones((n // k, n // k))); E = nd.gaussian_filter(E, n / k * .8)
+    r = raster('head', 512); e, m = inside(who, None); ok = m['ears'] < .3; k = 256; g = (np.arange(k) + .5) / k; gx, gy = np.meshgrid(g, g); _, i = cKDTree(flat(r.P[ok])).query(np.stack([gx.ravel(), gy.ravel()], 1)); E = np.kron(e[ok][i].reshape(k, k), np.ones((n // k, n // k))); E = nd.gaussian_filter(E, n / k * .8); D = np.kron((cKDTree(r.P[m['ears'] > .6]).query(r.P[ok][i])[0] * 1.1 - 6).reshape(k, k), np.ones((n // k, n // k))); E = np.minimum(E, nd.gaussian_filter(D, n / k * .8))
     H_ = nd.gaussian_filter(z, 2.2 * mm); deep = step(.2, 4.5, nd.gaussian_filter(z, 1.6 * mm) - z) * .75 + step(.5, 6., nd.gaussian_filter(z, 5 * mm) - z) * .35; col = np.where(out[..., 3:] > 0, out[..., :3], hc * .42) * (1 - .62 * np.clip(deep, 0, 1))[..., None]; full = step(.50, .86, nd.gaussian_filter(out[..., 3], 2.6 * mm)); al = np.maximum(out[..., 3] * step(-14, -2, E), step(3, 10, E) * full)      # closed only where locks lie: shaved sides keep the short hair painted on the skin
+    lu = out[..., :3].mean(2); q = lu - nd.gaussian_filter(lu, .9 * mm); q = np.clip(.5 + .42 * q / np.maximum(np.sqrt(nd.gaussian_filter(q * q, 3 * mm)), 1e-5), 0, 1); e0 = -5 + 10 * q; al = al * step(e0 - 1.2, e0 + 1.6, E)      # the last ten millimetres get thinner strand by strand, no paper edge
     col = nd.gaussian_filter(col, (.5, .5, 0)); sm = lambda a: a.reshape(S, 2, S, 2, -1).mean((1, 3)); A = sm(al); im = np.concatenate([srgb(np.clip(sm(col * np.maximum(al, .02)[..., None]) / np.maximum(sm(np.maximum(al, .02)), 1e-3), 0, 1)), A], 2)
     f = H.part('head', 1); c = f.canon * 1000; N = H.normals(c, f.f); F = np.concatenate([f.f[:, [0, 1, 2]], f.f[:, [0, 2, 3]]]); mk = K.masks(f); ev = hairline(who, c, mk['hair_edge']); ok = (ev > -7) & (mk['ears'] < .35) & (c[:, 1] > 655); F = F[ok[F].all(1)]; ids, F = np.unique(F, return_inverse=True); F = F.reshape(-1, 3); c, N, ev = c[ids], N[ids], ev[ids]
-    q = flat(c) * n; h = .45 + .84 * nd.map_coordinates(H_, [q[:, 1] - .5, q[:, 0] - .5], order=1) * step(-4, 9, ev); X = c + N * h[:, None]
+    q = flat(c) * n; h = .45 + .84 * nd.map_coordinates(H_, [q[:, 1] - .5, q[:, 0] - .5], order=1) * step(-3, 13, edge(who, c)); X = c + N * h[:, None]
     print('   mass', who, len(L['foot']) // 12, 'locks', len(c), 'points', len(F), 'triangles, height', h.mean().round(1), h.max().round(1)); return dict(foot=c, off=N * h[:, None], n=H.normals(X, F), uv=flat(X), c=np.ones(len(c)), F=F, t=flow(who, c, N), h=h), im
