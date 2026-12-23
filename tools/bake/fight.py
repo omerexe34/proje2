@@ -16,6 +16,12 @@ def overlaps(T, near=.0004, n=24000, seed=1):
     return np.concatenate(at), w, N, np.concatenate(na), np.concatenate(nb)
 
 
+def eyes(seen, m, T):
+    """The real places of the camera round a model, in its own axes (seen.json). A model that is not in the file (new, or it only turns up in one of the games): places all round it, at the height of the eyes"""
+    if m in seen: return np.asarray(seen[m], float)
+    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); c, r = (lo + hi) / 2, np.linalg.norm(hi - lo) / 2; return np.array([[c[0] + (r + d) * np.cos(a), c[1] + (r + d) * np.sin(a), z] for a in np.arange(0, 6.28, .39) for d in (3, 8) for z in (lo[2] + 2.6, hi[2] + 3.5)])
+
+
 def main():
     o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; only = set(filter(None, o.get('models', '').split(','))); near, least = float(o.get('near', .4)) / 1000, float(o.get('min', 20))
     for p in sorted(glob.glob(os.path.join(ROOT, 'assets/models/kit_*.glb'))):
@@ -23,12 +29,12 @@ def main():
         if names and k not in names: continue
         t = time.time(); L = []; m_ = 0
         for m, parts in read(p).items():
-            if m not in seen or only and m not in only: continue
+            if only and m not in only: continue
             T = np.concatenate([q[0] for q in parts if not q[1]] or [np.zeros((0, 3, 3))]); m_ += 1                 # (leaves that are cut out are left alone)
             if not len(T): continue
             x, w, N, a, b = overlaps(T, near)
             if not len(x): continue
-            E = np.asarray(seen[m], float); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; vis = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a = x[vis], a[vis]; cm = len(x) * w * 1e4 / 2
+            E = eyes(seen, m, T); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; vis = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a = x[vis], a[vis]; cm = len(x) * w * 1e4 / 2
             if cm >= least: h = np.unique(np.round(N[a] * 2) / 2, axis=0, return_counts=True); n = h[0][h[1].argmax()]; q = x[(np.round(N[a] * 2) / 2 == n).all(1)]; L.append((cm, m, n, np.median(q, 0), np.ptp(q, 0)))
         L.sort(key=lambda e: -e[0]); print(f'{k}: {len(L)} of {m_} models with faces in one plane, {time.time() - t:.0f} s', flush=True)
         for cm, m, n, at, size in L[:int(o.get('top', 12))]: print(f'   {m}: {cm:.0f} cm², most looks {n.tolist()}, around {np.round(at, 2).tolist()}, spread {np.round(size, 2).tolist()}', flush=True)
