@@ -175,9 +175,11 @@ def arm_w(sd):
     return f
 
 
-def cup_strap(S, I, x, y, k, v, w=22):
-    """Elastic band round the upper arm that holds a shoulder cup; one chart for both arms."""
-    U = 2 * float(np.interp(v, np.arange(-190, 372, 5.0), Shell.table['arm'][0]['quarter'])) - 40; r = Relief(S, 'back', (-3, U / 2 + 4, v - w / 2 - 4, v + w / 2 + 4), (x, y), k, 1, 1, 'armR', True); o = half([(0, v + w / 2, 0), (U / 2, v + w / 2, 0), (U / 2, v - w / 2, 0), (0, v - w / 2, 0)], .5); r.body(o, None, 2.2, .9, .8, 'k', thin_=2.0); q = (slice(0, None), slice(0, None)); r.weave(q, r.cov(r.dist), r.U, r.V - v, w, 2.3, .05, (w / 2 - 5.5, 1.6, 2)); r.mesh(tol=.7, size=30, edge=(16, 30)); return r
+# The lower part of a shoulder cup lies deep below a wide sleeve (Defne, Deniz): where it pressed the sleeve in, the dent ran on towards the elbow and the arm came through in dark spots.
+# So that part leaves the clothes alone. There is no elastic band round the arm any more either: it lay below every sleeve and only its corners came out, as dark spikes
+def easy(parts, v):
+    for p in parts: p.soft = p.Q[:, 1] < v
+    return parts
 
 
 def zirh():
@@ -206,8 +208,8 @@ def zirh():
         for C in gills(np.array([(9, 46), (38, 46), (54, 4), (44, -24), (9, -37)], float), 19.0, 10.0, .52, -44, least=15): c.opening(C * [sg, 1], lambda u, v: g(u, v) - 11, 2.4, .9, 4.5, 'net', 2, .62)
     l = Relief(S, 'front', (-76, 76, -58, 38), (x0, 2 + 170 * k), k, 1, 1, 'armR', False); ol = P0([(-62, 28, 12), (62, 28, 12), (67, -10, 14), (53, -33, 12), (0, -49, 12), (-53, -33, 12), (-67, -10, 14)]); l.body(off(ol, 3.4), None, dome(8.5, 7), 3.0, .88, 's', under=(-2.0, 6.0)); l.tape(5.0, a=.12); gl = lambda u, v: 13.5 - 7 * (u / 74) ** 2 - .05 * v; framed(l, off(ol, -2.5), gl, 7.0, 1.4); pl = P0([(-34, -8, 6), (34, -8, 6), (28, -22, 6), (0, -31, 6), (-28, -22, 6)]); l.plate(pl, lambda u, v: gl(u, v) + 1.6, 1.4, 1.2, 5, 1, GLOSS)
     for x in (-52, 52): l.screw((x, -4), 3.4)
-    P = [('arm' + d, 'front', s, 94 * s) for d, s in (('R', 1), ('L', -1))]; c.lean = l.lean = True; c.use(); l.use(); c.mesh(tol=.7, size=40, edge=(18, 22)); l.mesh(tol=.7, size=46, edge=(20, 24)); [setattr(p, 'cast', True) for p in c.bake(I, places=[(*q, 284, arm_w(q[0][-1])) for q in P], name='cup')]; l.bake(I, places=[(*q, 236, arm_w(q[0][-1])) for q in P], name='lame'); print('   cup', c.tris, 'lame', l.tris)
-    t = cup_strap(S, I, x0, 2 + 326 * k, k, 214); t.bake(I, places=[('arm' + d, 'front', 1, (94 + 2 * Q90(214)) * s, 0, 'upperArm' + d) for d, s in (('R', 1), ('L', -1))], name='arm strap'); return S, dict(chest_zirh=(I, 'Chest'))
+    P = [('arm' + d, 'front', s, 94 * s) for d, s in (('R', 1), ('L', -1))]; c.lean = l.lean = True; c.use(); l.use(); c.mesh(tol=.7, size=40, edge=(18, 22)); l.mesh(tol=.7, size=46, edge=(20, 24)); [setattr(p, 'cast', True) for p in easy(c.bake(I, places=[(*q, 284, arm_w(q[0][-1])) for q in P], name='cup'), 278)]; easy(l.bake(I, places=[(*q, 236, arm_w(q[0][-1])) for q in P], name='lame'), 240); print('   cup', c.tris, 'lame', l.tris)
+    return S, dict(chest_zirh=(I, 'Chest'))
 
 
 Q90 = lambda v: float(quarter(v, 'arm'))
@@ -236,7 +238,7 @@ def retro():
     x0 = 470 * k; o = P0([(-66, 38, 30), (-34, 74, 34), (34, 74, 34), (66, 38, 30), (70, -10, 36), (50, -66, 30), (0, -84, 36), (-50, -66, 30), (-70, -10, 36)]); c = Relief(S, 'front', (-80, 80, -94, 84), (x0, 2), k * .84, 1, 1, 'armR', False); c.tint = (0, 1, 0); c.body(off(o, 3.6), None, 6.0, 2.6, .88, 'k', under=(-2.0, 6.0)); c.tape(4.5); g = lambda u, v: 20 - 13 * (u / 74) ** 2 - 7 * sstep(20, 80, np.abs(v)); c.plate(off(o, -1), g, 3.4, 3.2, 6.0, 0, .20, round_=True, hmax=24, turn=16); q = c.win(o, 3); d = c.sd(off(o, -1), q=q); z = 1.6 * np.clip(np.minimum((-d - 1.5) / 1.6, (9.5 + d) / 2.6), 0, 1) * (d < 0); c.H[q] += z; c.E[q] -= z
     i = P0([(-40, 38, 24), (40, 38, 24), (44, -10, 26), (0, -56, 20), (-44, -10, 26)]); c.step(i, 4.0, 5.0, None, None, True); c.paint(c.cov(c.sd(off(i, -7))), 1, .22); c.groove(off(i, -7), 1.1, -.8, True); c.groove(off(i, -11.5), 1.6, -.25, True, .3, None, 3, .3)
     for x in ((-47, 46), (47, 46)): c.screw(x, 4.6)
-    c.lean = True; c.use(); c.mesh(tol=.7, size=40, edge=(18, 20)); [setattr(p, 'cast', True) for p in c.bake(I, places=[('arm' + d, 'front', s, 94 * s, 268, arm_w(d)) for d, s in (('R', 1), ('L', -1))], name='shield')]; t = cup_strap(S, I, x0, 2 + 326 * k, k, 214); t.bake(I, places=[('arm' + d, 'front', 1, (94 + 2 * Q90(214)) * s, 0, 'upperArm' + d) for d, s in (('R', 1), ('L', -1))], name='arm strap'); print('   shield', c.tris, 'arm strap', t.tris); return S, dict(chest_retro=(I, 'Chest'))
+    c.lean = True; c.use(); c.mesh(tol=.7, size=40, edge=(18, 20)); [setattr(p, 'cast', True) for p in easy(c.bake(I, places=[('arm' + d, 'front', s, 94 * s, 268, arm_w(d)) for d, s in (('R', 1), ('L', -1))], name='shield'), 248)]; print('   shield', c.tris); return S, dict(chest_retro=(I, 'Chest'))
 
 
 ALL = dict(chest_hafif=hafif, chest_yaris=yaris, chest_zirh=zirh, chest_retro=retro)
