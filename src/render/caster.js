@@ -7,10 +7,11 @@ const ONE = new THREE.Matrix4(), _v = new THREE.Vector3(), keyOf = (o) => `${o.g
 // Everything of rider and bike that throws a shadow. A part that is hidden does not; nor does the disc of the smeared spokes (bikeRig.js): light passes between them
 function parts(o, disc, out = []) { for (const c of o.children) if (c.visible && !c.userData.cast) { if (c.isMesh && c.castShadow && c.material !== disc && c.geometry.attributes.position?.count) out.push(c); parts(c, disc, out); } return out; }
 
-export function uncast(hero) { for (const o of hero.cast?.all || []) { o.removeFromParent(); o.geometry.dispose(); } hero.cast?.skeleton.dispose(); hero.cast = null; }
+const own = (hero) => Object.prototype.hasOwnProperty.call(hero, 'cast');      // (the stand-in that brings another bike, hero.js other(), only borrows the shadow of the real one)
+export function uncast(hero) { if (!own(hero)) return; for (const o of hero.cast?.all || []) { o.removeFromParent(); o.geometry.dispose(); } hero.cast?.skeleton.dispose(); hero.cast = null; }
 // Has to be called whenever a ride begins; does nothing when he still wears the same
 export function cast(hero) {
-  const L = parts(hero.group, hero.bike?.spin?.D), key = L.map(keyOf).join(); if (hero.cast?.key === key) return; uncast(hero); if (!L.length) return;
+  const L = parts(hero.group, hero.bike?.spin?.D), key = L.map(keyOf).join(); if (hero.cast?.key === key && hero.cast.all.every((o) => o.parent === hero.group)) return; uncast(hero); if (!L.length) return;
   const bones = [], inverses = [], known = new Map(), kinds = new Map(), bone = (b, m, k) => { let i = known.get(k); if (i === undefined) { known.set(k, i = bones.push(b) - 1); inverses.push(m); } return i; };
   for (const o of L) {
     const g = o.geometry, X = g.index, r = g.userData.lists?.shadow || [0, X ? X.count : g.attributes.position.count], m = Array.isArray(o.material) ? o.material[0] : o.material, side = m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side];

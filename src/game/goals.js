@@ -88,8 +88,10 @@ export class Goals {
   // The ride is over: goals that are reached are paid, new ones take their place
   finish(r, way = this.way, level = this.map) {
     const S = this.S; if (way === 'race' || way === 'day') { if (!r.crashes) this._add('clean'); this._max('score', r.score); } if (way === 'duel' && r.win) this._add('duel'); if (r.metres > 120 || way === 'race') { S.maps = (S.maps || []).filter((m) => m !== level); S.maps.push(level); if (S.maps.length > 12) S.maps.shift(); this._max('maps', S.maps.length); } this.watch({ maxSpeed: r.maxSpeed || 0, tricks: { stats: r }, metres: r.metres || 0 });
-    const from = this.level.level, done = [], left = []; for (const g of S.on) { const P = byKind(g.k), h = this._have(g, P); if (g.done || h >= P.n[g.t]) { done.push({ text: P.text(P.n[g.t]), pay: PAY[g.t] }); S.xp += XP[g.t]; S.done++; S.old = [...(S.old || []), g.k].slice(-9); this.save.earn(PAY[g.t]); if (g.k === 'maps') S.maps = []; } else { g.h = P.once ? 0 : h; g.r = (g.r || 0) + 1; if (g.r < 14) left.push(g); else S.old = [...(S.old || []), g.k].slice(-9); /* too hard for now: another one */ } }
-    S.xp += Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = this._gift(l) || gift; this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null };
+    // a start that went wrong and was tried again after a few metres is no ride: it brings no experience, and no goal is given up for it
+    const short = r.metres < 120;
+    const from = this.level.level, done = [], left = []; for (const g of S.on) { const P = byKind(g.k), h = this._have(g, P); if (g.done || h >= P.n[g.t]) { done.push({ text: P.text(P.n[g.t]), pay: PAY[g.t] }); S.xp += XP[g.t]; S.done++; S.old = [...(S.old || []), g.k].slice(-9); this.save.earn(PAY[g.t]); if (g.k === 'maps') S.maps = []; } else { g.h = P.once ? 0 : h; if (!short) g.r = (g.r || 0) + 1; if (!(g.r >= 14)) left.push(g); else S.old = [...(S.old || []), g.k].slice(-9); /* too hard for now: another one */ } }
+    S.xp += short ? 0 : Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = this._gift(l) || gift; this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null };
   }
   // The player wants another goal (after three rides without success): one that is not harder
   swap(k) { const S = this.S, i = S.on.findIndex((g) => g.k === k), g = S.on[i]; if (!g || (g.r || 0) < 3) return false; S.on.splice(i, 1); S.old = [...(S.old || []), k].slice(-9); this._fill(); const n = S.on.pop(); n.t = Math.min(n.t, g.t); S.on.splice(i, 0, n); this.save.write(); return true; }
@@ -98,7 +100,8 @@ export class Goals {
   // ---- every day -----------------------------------------------------------------------------------------------------------
   get D() { return this.save.d.day; }
   // The present that waits today, or null
-  present(day = dayOf()) { const D = this.D; return D.got === day ? null : { n: PRESENTS[D.n % 7], at: D.n % 7 }; }
+  // (days that lie behind the last present bring none: setting the clock to and fro would empty the bank. Was the clock wrong by days when it was taken, it counts as the one of today)
+  present(day = dayOf()) { const D = this.D; if (D.got > day && Date.parse(D.got) - Date.parse(day) > 1.5 * 864e5) D.got = day; return D.got >= day ? null : { n: PRESENTS[D.n % 7], at: D.n % 7 }; }
   take(day = dayOf()) { const p = this.present(day), D = this.D; if (!p) return 0; D.got = day; D.n++; this.save.earn(p.n); return p.n; }
   trail(list, day = dayOf()) { const t = trailOf(day, list), { name, line } = RULES.find((r) => r.id === t.rule); return { ...t, name, line, done: this.D.trail === day, best: this.D.on === day ? this.D.best : 0 }; }
   // The trail of the day has been finished. → gears for it (once a day)

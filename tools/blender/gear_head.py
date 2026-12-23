@@ -21,7 +21,7 @@ import gear_head_shells as shells
 import gear_head_face as faces
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-CACHE = os.environ.get('GEAR_CACHE', '/tmp/claude-0/s/937855865124/scratchpad/gear_head/cache')
+CACHE = os.environ.get('GEAR_CACHE', os.path.join('tmp', 'gear_head', 'cache'))
 OUT, TMP = os.environ.get('GEAR_OUT', os.path.join(ROOT, 'assets/models/gear_head.glb')), os.path.join(ROOT, 'tmp/gear_head')
 FACES = ['face_' + w for w in faces.WHO]
 HELMETS = list(shells.ALL)

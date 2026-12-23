@@ -8,6 +8,7 @@ import { Goals } from './game/goals.js';
 
 const WILD = new Set(['uludag', 'kapadokya', 'karadeniz']), PAY = { last: 25, chase: 22, free: 60 };      // metres that bring one gear on top of those picked up
 const num = (n) => Math.round(n).toLocaleString('tr-TR'), said = {}, STOP = { brake: true };
+const AWAY = 40, KEYS = ['left', 'right', 'up', 'brake', 'action', 'bar', 'whip', 'spin', 'super', 'nohand', 'table', 'flipb', 'flipf'];
 const WIN = [40, 70, 120];                                          // gears for the first victory over each rival; later ones bring a fifth
 export class Ways {
   constructor(game) { this.g = game; this.mode = null; this.set = this.foe = null; this.goals = new Goals(game.save); this.look = 0; }
@@ -50,6 +51,11 @@ export class Ways {
   drop() { this.set?.dispose(); this.foe?.dispose(); this.set = this.foe = null; }
 
   // ---- while riding --------------------------------------------------------------------------------------------------------
+  // What the player does. In the ways without an end the ride would go on all night when nobody touches anything any more, and the gears would come by themselves: after AWAY seconds it waits
+  seen(I, dt) {
+    if (!this.mode?.loop || this.g.state !== 'ride') { this.idle = 0; return I; } let k = (I.x || 0) * 3 + (I.y || 0) * 7; for (let i = 0; i < KEYS.length; i++) if (I[KEYS[i]]) k += 16 << i;
+    if (k !== this._did) { this._did = k; this.idle = 0; } else if ((this.idle += dt) > AWAY) { this.idle = 0; this.g.pause(); } return I;
+  }
   update(dt) { this.mode?.update(dt); if ((this.look -= dt) < 0) { this.look = 0.3; if (!this.g.demo && this.g.state === 'ride') this._goal(this.goals.watch(this.g.run)); } }
   on(e) { this.mode?.on(e); this._goal(this.goals.on(e, this.g.run)); }
   _goal(q) { if (!q) return; const g = this.g; g.ui.goal(q); g.sfx('medal', { gain: 0.8 }); if (g.mobile && g.save.d.set.vibrate) platform.haptic('land', 0.8); }
@@ -87,7 +93,10 @@ export class Ways {
   }
   // Leaving or starting again in the middle: gears and record count all the same. → true: there is something to show
   settle() { const g = this.g, M = this.mode, r = g.run; if (this.paid || g.demo || !r || r.state === 'ready') return false; if (!M) { if (g.state !== 'results' && g.state !== 'finish') this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id); this.paid = true; return false; } if (!M.loop) { this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id); if (r.got) g.save.earn(r.got); this.paid = true; return false; } if (r.metres < 60 && !r.got) return false; this.finish(r.result()); return r.metres >= 150; }
-  // The app goes to the background: such a ride cannot be taken up again later, but its record is kept. → true: there is such a ride
-  note() { const g = this.g, M = this.mode; if (!M || g.demo) return false; if (M.loop && !this.paid) g.save.keep(M.id, g.def.id, { ...M.record(M.end(g.run.result())), runs: this.best(g.def.id, M.id)?.runs || 0 }); return true; }
+  // The app goes to the background: such a ride cannot be taken up again later, but its record is kept. → gears that leaving now would bring (see settle())
+  note() {
+    const g = this.g, M = this.mode, r = g.run; if (!M || g.demo || this.paid || r.state === 'ready') return 0; if (!M.loop) return r.got; const e = M.end(r.result());
+    g.save.keep(M.id, g.def.id, { ...M.record(e), runs: this.best(g.def.id, M.id)?.runs || 0 }); g.save.flush(); return e.gears + Math.floor(e.metres / PAY[M.id]);
+  }
 }
 export { MODES, levelById };
