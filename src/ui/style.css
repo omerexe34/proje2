@@ -35,6 +35,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 .hud { position: absolute; inset: 0; font-family: var(--cond); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 200px; background: linear-gradient(rgba(16, 20, 23, 0.66), rgba(16, 20, 23, 0.4) 50%, transparent); }
 .hud > * { position: absolute; }
+/* a layer of its own for each corner: a new number repaints a few square centimetres and not the whole screen (only where nothing in it is fixed to the screen) */
+.touch .hud > * { will-change: transform; }
 .hud .tl { left: var(--pad); top: var(--padt); } .hud .l1, .hud .l2 { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; } .hud .l2 { gap: 12px; margin-top: 7px; font: 700 21px/1 var(--cond); }
 .hud .score { font: italic 800 48px/0.9 var(--cond); font-variant-numeric: tabular-nums; } .hud .mult { font: 600 17px/1 var(--cond); } .hud .mult.x { font: italic 800 26px/1 var(--cond); }
 .hud .flow { position: relative; width: 190px; height: 7px; margin-top: 9px; background: rgba(255, 255, 255, 0.3); overflow: hidden; border-radius: 1px; } .hud .flow i { position: absolute; inset: 0; transform-origin: left; background: #fff; transform: scaleX(0); }

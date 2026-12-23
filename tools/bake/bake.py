@@ -89,6 +89,8 @@ def real():
 def probe(m, parts):
     """BAKE_SEEN=probe: nothing is baked. Says which models are open already as they were built (no face stands there at all), seen from the real places of the camera; those need more walls."""
     from through import holes
+    from shut import shut
+    m, _, _, _ = shut(m, real(), parts); parts = parts if parts is None else m.off
     names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); cut = np.array([bool(x.cut) for x in m.mats])[m.mat]; T = m.V[m.tri]
     for i, n in enumerate(names or [m.name]):
         ids = np.nonzero(part == i)[0]
@@ -118,11 +120,20 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round); 'all': every face those of an eye in front of it (things
     that one drives around and sees in the mirror as well). indoor: the cameras stand inside the model (tunnel)."""
     if os.environ.get('BAKE_SEEN') == 'probe': return probe(m, parts)
+    import shut as SH; shutters = fine = lid = None
+    if not indoor:
+        m, shutters, fine, lid = SH.shut(m, real(), parts)                          # faces that a real camera sees from behind get a back
+        if shutters is not None and parts is not None: parts = m.off
     t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = really_seen(m, visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor), sc, parts, min_vis); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
-    unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
+    wt = weight(d) if weight else None
+    if shutters is not None: k = d.poly >= shutters; wt = np.ones(len(d.tri)) if wt is None else np.array(wt, float); wt[k] *= fine[d.poly[k] - shutters]
+    unwrap(d, W, H, vis, weight=wt, low=low); q = Texels(d); t.append(time.time())
     # light
-    lP, lNG = rounded_faces(d, q.t, q.b, q.P, q.N, q.NG) if rounded else (q.P, q.NG); sun, amb, ao, back, *G = light(sc, look, lP, q.N, lNG, n_sun, n_sky, q.px, near, seed); up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
+    lP, lNG = rounded_faces(d, q.t, q.b, q.P, q.N, q.NG) if rounded else (q.P, q.NG); sun, amb, ao, back, *G = light(sc, look, lP, q.N, lNG, n_sun, n_sky, q.px, near, seed)
+    if shutters is not None and (k := d.poly[q.t] >= shutters).any():          # inside of a house every wall has two sides: dark, instead of the sky through its open backs
+        for a, b_ in zip((sun, amb, ao, back, *G), light(scene_of(m, [*extra, lid]), look, lP[k], q.N[k], lNG[k], n_sun, n_sky, q.px[k], near, seed + 7)): a[k] = b_
+    up = np.full(len(q.P), 99, np.float32); w = np.abs(q.NG[:, 2]) < 0.5
     if w.any(): p, tf = sc.hit(q.P[w] + q.NG[w] * 0.05, np.broadcast_to(np.array((0, 0, 1), np.float32), (int(w.sum()), 3))); up[w] = np.where(p >= 0, tf, 99)
     edge = _edges(sc, q, seed); bad = back > 0.30; ok = np.zeros(W * H, bool); ok[q.ix[~bad]] = True; ok = ok.reshape(H, W); img = q.image(np.column_stack([amb, ao[:, None], edge[:, None], *G])); isl = q.image(q.isl.astype(np.float32), -1); PI, NI = q.image(q.P), q.image(q.N); px = float(np.median(q.px))
     if n_sky and sc.lights is not None: img = despeckle(img, ok, isl)          # lamps of the model: no bright specks
@@ -154,7 +165,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
 def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
     """Several small props in ONE picture (they share a material, so the game can draw them together). ms: meshes standing at the
     origin. → list of baked meshes. They do not shade each other."""
-    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); j.names = [m.name for m in ms]; j.lights = [(tuple(np.add(l[0], o)), tuple(np.add(l[1], o)), *l[2:]) for m, o in zip(ms, off) for l in getattr(m, 'lights', ())]; lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
+    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); j.names = [m.name for m in ms]; j.kinds = [m.extras.get('kind') for m in ms]; j.lights = [(tuple(np.add(l[0], o)), tuple(np.add(l[1], o)), *l[2:]) for m, o in zip(ms, off) for l in getattr(m, 'lights', ())]; lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
     for i, m in enumerate(ms):
         k = d.part == i
         if not k.any(): raise RuntimeError(f'{m.name}: nothing visible')
