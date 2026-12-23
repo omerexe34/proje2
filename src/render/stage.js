@@ -107,7 +107,7 @@ export class Stage {
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
-    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); this.rear?.look(r, scene); r.setRenderTarget(this.rt); r.clear(); this.quick.begin(this.camera, scene); r.render(scene, this.camera); this.quick.end(); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
+    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); this.quick.picture++; if (this.stale) this.resize(); this.rear?.look(r, scene); r.setRenderTarget(this.rt); r.clear(); this.quick.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (!this.rt) {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004) { const u = this.mVeil.uniforms; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
       this.rear?.draw(r, this.css, this.W / this.css[0]); this._shown(); this._adapt(dt); return;
