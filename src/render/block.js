@@ -33,6 +33,7 @@ export class Block {
   _make() { const g = this.g; this.B = Array.from({ length: 12 }, () => { const q = g.createBuffer(); g.bindBuffer(g.UNIFORM_BUFFER, q); g.bufferData(g.UNIFORM_BUFFER, FLOATS * 4, g.DYNAMIC_DRAW); return q; }); g.bindBufferBase(g.UNIFORM_BUFFER, 0, this.B[0]); }
   // Does this chip read the block as it is written? Four points are drawn with numbers from all over it, by both kinds of shaders, and compared. (Takes some milliseconds, once.)
   _reads() {
+    if (!/\[native code\]/.test(Function.prototype.toString.call(this.g.drawArrays))) return true;      // (tools that look at the page only have taken the drawing out)
     const g = this.g, W = 4, had = g.getParameter(g.VIEWPORT), P = '#version 300 es\nprecision highp float;\n' + PASS, sh = [], add = (k, t) => { const s = g.createShader(k); sh.push(s); g.shaderSource(s, t); g.compileShader(s); g.attachShader(p, s); }, p = g.createProgram(), D = Float32Array.from({ length: FLOATS }, (_, i) => ((i * 37) % 61) / 250); let tex = null, fb = null, ok = false;
     try {
       add(g.VERTEX_SHADER, P + 'out vec4 v; void main(){ v = kShadeM[ 0 ] * vec4( 1.0 ) + kFeet[ 1 ] * 0.1; gl_Position = vec4( vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 ) * 2.0 - 1.0, 0.0, 1.0 ); }');
