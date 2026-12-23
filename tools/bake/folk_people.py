@@ -72,7 +72,7 @@ def pullunder(hz, k, a='#6e4527', b='#e3d2a8', c_='#a8452a', d_='#33482f', hem=-
         u = az * .175; v = np.where(z > z0, z0 + np.hypot(np.maximum(z - z0, 0), np.clip(np.abs(xo) - np.abs(x_), 0, None) * up), z); n = len(P); e = Q['edge'] / k; g = fbm(P, 90, 2, .5, 3); big = fbm(P, 6, 3, .55, 5); st = .0088; sw = .0098; i, j = np.round(u / sw), np.round(v / st); uu, vv = i * sw, j * st             # the pattern changes from stitch to stitch
         w, h_ = .1222, .172; s, t = np.abs(((uu / w) % 1) - .5) * 2, np.abs(((vv / h_) % 1) - .5) * 2; m = s + t; s2, t2 = np.abs((((uu + w / 2) / w) % 1) - .5) * 2, np.abs((((vv + h_ / 2) / h_) % 1) - .5) * 2; m2 = s2 + t2
         c = np.tile(A, (n, 1)); c = np.where((m < .80)[:, None], B, c); c = np.where((m < .56)[:, None], Cc, c); c = np.where((m < .20)[:, None], B, c); c = np.where((m2 < .62)[:, None], D, c); c = np.where((m2 < .30)[:, None], B * .92, c)
-        rib = np.maximum(step(.034, .030, e), step(hem + .062, hem + .056, z)); c = mixc(c, A * .82, rib); low = z < hem + .062; arm_ = np.abs(y_) > .112; an = np.arctan2(z - .40, x_ + .005) * .115; al = np.where(z > .50, np.arctan2(y_, x_ + .03) * .085, z * 1.12); rr = .5 + .5 * np.cos(np.where(low, az * .175, np.where(arm_, an, al)) * 2 * math.pi / .0098)
+        rib = np.maximum(step(.0170, .0145, e), step(hem + .062, hem + .056, z)); c = mixc(c, A * .82, rib); low = z < hem + .062; arm_ = np.abs(y_) > .112; an = np.arctan2(z - .40, x_ + .005) * .115; al = np.where(z > .50, np.arctan2(y_, x_ + .03) * .085, z * 1.12); rr = .5 + .5 * np.cos(np.where(low, az * .175, np.where(arm_, an, al)) * 2 * math.pi / .0098)
         x, y = u / sw - i, v / st - j; leg = np.exp(-(((np.abs(x) - .24) + .30 * (y - .1)) / .16) ** 2); vst = leg * (1 - .35 * np.abs(2 * y)); hgt = np.where(rib > .5, rr, vst); c = c * np.where(rib > .5, .84 + .26 * hgt, .60 + .55 * hgt)[:, None] * (.86 + .22 * g + .22 * (big - .5))[:, None]; return np.clip(c, .004, .85), hgt * np.where(rib > .5, .0015, .0019) + g * .0004, np.full(n, .93, F32)
     return f
 
@@ -302,7 +302,7 @@ DAYI = dict(build=Build(height=1.66, shoulder=1.08, hip=1.10, chest=1.14, waist=
             # who he is under his cap (tools/human): strong nose with a hump, heavy brows, bags and laughing lines, three days without a shave
             human=dict(sex='m', age=62, muscle=.45, weight=.74, height=1.66, look=dict(nose_hump=.55, nose_scale_horiz=.45, nose_scale_vert=.25, nose_volume=.45, nose_point_width=.3, cheek_volume=.45, head_fat=.30, head_square=.15, chin_width=.25, ear_scale=.45, ear_wing=.25, ear_lobe=.3, eye_bag=.35, eye_scale=.48, mouth_laugh_lines_out=.5, neck_double=.3), mood={'smile': .62, 'eyebrows-up': .32}),
             skin=dict(tone='#cf9c78', hair='#b3aea4', beard=.27, beard_color='#c2bdb4', brows=dict(thick=1.5, density=1.2), scalp=1., wrinkles=.50, red=1.95, blotch=.65, seed=4, shade=.12), iris='#5f4326', locks='#b9b4aa', head=1.12, hand=1.10, arm=1.10, sleeve=.06,
-            skin_tris=dict(head=3700, arm=1650))
+            skin_tris=dict(head=3700, arm=1750))
 def cardigan(hz, k, soft=.42, **a):
     """The knitting of the crowd with a quieter relief: seen from close by it looked like creased leather."""
     f = W.knit(hz, k, **a)
@@ -397,7 +397,7 @@ TEYZE = dict(build=Build(height=1.55, **{**CA.WOMAN, 'shoulder': .94, 'waist': 1
              tris=dict(hat=1750, leg=210, slipper=380),
              human=dict(sex='f', age=58, muscle=.35, weight=.80, height=1.55, look=dict(cheek_volume=.85, head_fat=.75, head_round=.65, nose_scale_horiz=.25, nose_volume=.25, eye_scale=.45, mouth_scale_horiz=.1, mouth_angles_up=.2, neck_double=.35, eye_bag=.15), mood={'smile': .60, 'eyebrows-up': .15}),
              soften=.55, skin=dict(tone='#dcae8c', hair='#6b5546', brows=dict(thick=.85, density=1.2), scalp=1., wrinkles=.38, red=2.0, blotch=.30, lips=1.15, seed=6, shade=.05), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.08, arm=1.10, sleeve=.50,
-             skin_tris=dict(head=3700, arm=1450))
+             skin_tris=dict(head=3700, arm=1750), wrist=.13)
 
 
 class Teyze(Figure3):
