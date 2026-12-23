@@ -11,7 +11,7 @@ export const BIKE = {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = V(), _w = V();
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = V(), _w = V(), _foot = V();
 export const IDLE = -0.55;                                    // angle of the cranks while he waits: right pedal in front and up
 const SIDES = [{ hand: 'handR', foot: 'footR', elbow: 'elbowR', knee: 'kneeR', open: 'openR', sg: 1 }, { hand: 'handL', foot: 'footL', elbow: 'elbowL', knee: 'kneeL', open: 'openL', sg: -1 }];
 
@@ -35,7 +35,12 @@ export function newState() {
 // Slow at first, fast in the middle, caught a moment before the end: how something thrown goes round (0 … 1)
 // Comes and goes within t of the way at both ends
 const bell = (u, t) => smooth(u / t) * (1 - smooth((u - 1 + t) / t));
-const throwIt = (u) => { const t = clamp((u - 0.10) / 0.80, 0, 1); return lerp(t, t * t * (3 - 2 * t), 0.6); };
+// A way from 0 to 1 with an even middle: gathers speed over the part a of the time and gives it away over the part b, without a corner anywhere
+export const glide = (t, a, b) => { t = clamp(t, 0, 1); const n = 1 - (a + b) / 2, r = (s) => s * s * s * (1 - s / 2); return (t < a ? a * r(t / a) : t > 1 - b ? 1 - a / 2 - b / 2 - b * r((1 - t) / b) : t - a / 2) / n; };
+// A whole turn: a little back first, then round, evenly in the middle, and into the hands (or under the feet)
+const throwIt = (u) => Math.PI * 2 * glide((u - 0.09) / 0.85, 0.30, 0.40) - 0.18 * there(u, 0, 0.30);
+// There and back within the time from a to b (0 … 1 … 0), at rest at both ends: winding up, giving way
+const there = (u, a, b) => { const s = Math.sin(clamp((u - a) / (b - a), 0, 1) * Math.PI); return s * s; };
 
 // Trick poses. `e` = how far into the pose (0..1), `u` = progress of a full rotation (0..1). bike: articulation of the bike under the rider; body: what the rider does.
 // P (rider pose), B (bike articulation), s (state) and k (helpers). At e = 0 (u = 0 and 1) nothing may be left of the pose: it has to grow out of the ride and end in it.
@@ -61,17 +66,19 @@ export const TRICK_POSES = {
     bike(B, s, k, e) { const b = smooth((e - 0.35) / 0.65); B.pitch += (0.34 + 0.05 * k.wave(4, 3.7)) * b; },
     body(P, B, s, k, e) {
       const a = smooth(e / 0.55), b = smooth((e - 0.35) / 0.65), m = Math.max(a, b);
-      k.hips(lerp(-0.30, -0.56, b), lerp(0.92, 1.06, b), m); k.pitch(lerp(0.9, 1.50, b), lerp(1.05, 1.40, b), m); P.headPitch = lerp(P.headPitch, 0.55, b); P.shoulderReach = lerp(P.shoulderReach, 0.75, b); P.torsoYaw += 0.05 * k.wave(5, 2.7) * b;
-      for (const L of SIDES) {
-        const sg = L.sg, kick = 0.13 * Math.sin(Math.min(1, s.hold / 0.34) * Math.PI) + 0.045 * k.wave(sg * 2, 5.5);
-        k.foot(L, lerp(-0.42, -1.40, b), lerp(0.34, 1.08, b) + kick * b, lerp(0.30, 0.17 + 0.03 * k.wave(sg, 3.1), b) * sg, a, lerp(-0.5, -1.35, b)); k.pole(P[L.knee], 0.25, -1, 0.25 * sg, b); k.pole(P[L.elbow], -0.4, -0.2, sg, b);
+      const sh = k.short; k.hips(lerp(-0.30 + 0.5 * sh, -0.57 + 0.97 * sh, b), lerp(0.92 - 0.2 * sh, 1.06 - 0.36 * sh, b), m);      // (who has shorter arms hangs nearer to the bar)
+      k.pitch(lerp(0.9, 1.50, b), lerp(1.05, 1.40, b), m); P.headPitch = lerp(P.headPitch, 0.55, b); P.shoulderReach = lerp(P.shoulderReach, 0.75, b);
+      const side = (-0.17 + 0.35 * sh) * b; P.hips.z += side; P.torsoYaw += (0.17 + 0.05 * k.wave(5, 2.7)) * b; P.hipYaw += 0.10 * b; P.torsoRoll -= 0.10 * b; P.headYaw -= 0.10 * b; B.roll += 0.16 * b;      // the legs trail to one side and the bike is pushed to the other: from behind one sees how long he makes himself
+      k.legs(); for (const L of SIDES) {
+        const sg = L.sg, kick = 0.15 * Math.sin(Math.min(1, s.hold / 0.34) * Math.PI) + 0.05 * k.wave(sg * 2, 5.5);
+        k.leg(L, lerp(0.30, 1.58, b) + kick * b, lerp(1.55, 2.86, b), lerp(0.25 * sg, (0.10 + 0.03 * k.wave(sg, 3.1)) * sg - 0.24, b), a, lerp(-0.5, -1.35, b), 0.16 * b); k.pole(P[L.elbow], -0.4, -0.2, sg, b);
       }
       if (s.seat > 0) { const w = s.seat * a, g = k.bikePoint(_w.set(-0.19, 0.515, -0.085), B); k.hand(SIDES[1], g.x, g.y, g.z, w, 0.2, 0.1, -0.6, 0.10); P.openL *= 1 - 0.75 * smooth(w * 2 - 1); k.pole(P.elbowL, -0.3, 1, -0.6, w); }
     },
   },
   // barspin: knees pinch the saddle, hands throw the bar, wait just above it and catch it
   barspin: {
-    bike(B, s, k, e, u) { B.bar += throwIt(u) * Math.PI * 2 - 0.34 * Math.sin(Math.min(1, u / 0.24) * Math.PI) + 0.12 * Math.sin(clamp((u - 0.88) / 0.12, 0, 1) * Math.PI); },
+    bike(B, s, k, e, u) { B.bar += throwIt(u); },
     body(P, B, s, k, e, u) {
       const b = bell(u, 0.32), off = smooth((u - 0.04) / 0.24) * (1 - smooth((u - 0.78) / 0.20)); k.hips(-0.19, 0.70, b); k.pitch(0.54, 0.62, b); P.headPitch = lerp(P.headPitch, 0.46, b); P.torsoYaw += 0.16 * Math.sin(u * Math.PI * 2) * b;
       for (const L of SIDES) { const sg = L.sg; k.air(L, 0.56 + 0.07 * Math.sin(u * 6.3 + sg), -0.40 + 0.08 * Math.sin(u * Math.PI + sg * 0.6), 0.64 + 0.12 * Math.sin(u * Math.PI), off, 0.3, 0, 0, 0, 0.03); k.pole(P[L.elbow], -0.6, -0.2, sg, off); k.pole(P[L.knee], 1, 0.2, 0.02 * sg, b); }
@@ -79,12 +86,12 @@ export const TRICK_POSES = {
   },
   // tailwhip: the frame flies around the head tube while the rider hangs on to the bar
   tailwhip: {
-    bike(B, s, k, e, u) { B.whip += throwIt(u) * Math.PI * 2 - 0.30 * Math.sin(Math.min(1, u / 0.22) * Math.PI); },
+    bike(B, s, k, e, u) { B.whip += throwIt(u); },
     body(P, B, s, k, e, u) {                 // the frame swings to the right and comes back from the left: heels up behind him, and the frame passes below
       const out = smooth((u - 0.03) / 0.20) * (1 - smooth((u - 0.80) / 0.20)), a = Math.sin(u * Math.PI * 2);
       k.hips(-0.17, 0.93, out); k.pitch(1.00, 1.10, out); P.hips.z -= 0.05 * a; P.torsoRoll += 0.10 * a; P.hipRoll += 0.10 * a; P.hipYaw -= 0.16 * a; P.headPitch = lerp(P.headPitch, 0.40, out); P.headYaw -= 0.22 * a;
       for (const L of SIDES) {               // off the pedals one after the other, and the right foot is back on them first
-        const sg = L.sg, w = smooth((u - (sg > 0 ? 0.045 : 0.06)) / 0.20) * (1 - smooth((u - (sg > 0 ? 0.755 : 0.78)) / 0.205));
+        const sg = L.sg, w = smooth((u - (sg > 0 ? 0.02 : 0.035)) / 0.25) * (1 - smooth((u - (sg > 0 ? 0.74 : 0.76)) / 0.235));
         k.foot(L, -0.52 + 0.04 * Math.sin(u * 9 + sg), 0.50 + 0.03 * Math.cos(u * 8 + sg), 0.165 * sg - 0.03 * a, w, -1.05, 0.10 * sg); k.pole(P[L.knee], 1, -0.30, 0.34 * sg, w);
       }
     },
@@ -93,7 +100,7 @@ export const TRICK_POSES = {
   tabletop: {
     bike(B, s, k, e) { B.roll -= 1.049 * e; B.yaw += 0.407 * e; B.pitch += 0.068 * e; B.bar += 0.283 * e; B.dx -= 0.003 * e; B.dy += 0.139 * e; B.dz += 0.038 * e; B.crank -= 0.449 * e; },
     body(P, B, s, k, e) {
-      k.hips(-0.317, 0.692, e); P.hips.z = lerp(P.hips.z, 0.003, e); k.pitch(0.564, 0.84, e); P.torsoRoll -= 0.443 * e; P.torsoYaw -= 0.093 * e; P.hipRoll -= 0.558 * e; P.hipYaw += 0.03 * e; P.headPitch = lerp(P.headPitch, 0.214, e); P.headYaw -= 0.199 * e; P.headRoll -= 0.042 * e;
+      k.hips(-0.317, 0.692, e); P.hips.z = lerp(P.hips.z, 0.003, e); k.pitch(0.564, 0.84, e); P.torsoRoll -= 0.443 * e; P.torsoYaw -= 0.093 * e; P.hipRoll -= 0.558 * e; P.hipYaw += 0.03 * e; P.headPitch = lerp(P.headPitch, 0.214, e); P.headYaw -= 0.199 * e; P.headRoll -= 0.34 * e; /* (the head makes room for the upper arm) */
       k.pole(P.kneeR, 1, 0.519, 0.576, e); k.pole(P.kneeL, 1, -0.127, -0.639, e); k.pole(P.elbowR, -0.4, 0.502, 0.879, e); k.pole(P.elbowL, -0.4, 0.225, -1.119, e);
     },
   },
@@ -122,6 +129,7 @@ export class RiderAnimator {
     this.last = null; this.fresh = true; for (const n of ['now', 'was', 'way', 'far', 'vel']) this[n] = new Float64Array(NN);
     const P = this.P, self = this;
     this.k = {
+      short: Math.max(0, 1.144 - rig.dim.arm - rig.dim.torso),      // by how much arms and back are shorter than those of the tallest rider
       hips(x, y, w) { P.hips.x = lerp(P.hips.x, x, w); P.hips.y = lerp(P.hips.y, y, w); },
       pitch(h, c, w) { P.hipPitch = lerp(P.hipPitch, h, w); P.chestPitch = lerp(P.chestPitch, c, w); },
       pole(v, x, y, z, w) { v.lerp(_v.set(x, y, z).normalize(), w).normalize(); },
@@ -132,6 +140,13 @@ export class RiderAnimator {
         if (w <= 0) return; const D = self.rig.dim, a = (P.hipPitch + P.chestPitch) / 2, n = D.arm, H = P[L.hand]; self.k.hand(L, P.hips.x + D.torso * Math.sin(a) + x * n, P.hips.y + D.torso * Math.cos(a) + y * n, z * n * L.sg + P.hips.z, w, ext, dev, twist, arc); H.pos.z += L.sg * out * Math.sin(Math.min(1, w) * Math.PI);
       },
       foot(L, x, y, z, w, pitch = 0, yaw = 0, roll = 0) { const F = P[L.foot]; if (w <= 0) return; F.pos.lerp(_v.set(x, y, z), w); F.rot.slerp(rot(pitch, yaw, roll, _q), w); F.up *= 1 - w; F.hold *= 1 - smooth(w * 3); },
+      // A leg in the air as the joints feel it: th = the way from hip to ankle, seen from straight down to the back, kn = how far the knee is open (3.14 = straight), out = sideways part of the way.
+      // Knees open and close evenly like this; a foot that is led along a line lets the knee shoot out just when the leg gets straight. Call legs() once before it
+      legs() { self.rig._torso(P); },
+      leg(L, th, kn, out, w, pitch = 0, yaw = 0) {
+        if (w <= 0) return; const F = P[L.foot], R = self.rig, r = L.sg > 0, thigh = r ? 'thighR' : 'thighL', a = R.rest[thigh].len, b = R.rest[r ? 'shinR' : 'shinL'].len; R._child('hips', thigh); rot(pitch, yaw, 0, _q3); R._end(r ? 'soleR' : 'soleL', _w.set(0, 0, 0), _q3, _foot);
+        _v.set(-Math.sin(th), -Math.cos(th), out).normalize().multiplyScalar(Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(kn))).add(R.wp[thigh]).sub(_foot); F.pos.lerp(_v, w); F.rot.slerp(_q3, w); F.up *= 1 - w; F.hold *= 1 - smooth(w * 3); self.k.pole(P[L.knee], Math.cos(th), -Math.sin(th), 0.25 * L.sg, w);
+      },
       bikePoint(v, B) { return v.sub(B.pivot).applyQuaternion(B.quat).add(B.pivot).add(B.pos); },
       wave(n, f) { const t = self.S.time * f + n * 2.1; return 0.7 * Math.sin(t) + 0.3 * Math.sin(t * 1.7 + n); },
     };
@@ -156,12 +171,14 @@ export class RiderAnimator {
     // ---- base stance ------------------------------------------------------------------------------------------
     const c = S.crouch, up = Math.max(0, -c), dn = Math.max(0, c), lb = Math.max(0, -S.lean), lf = Math.max(0, S.lean);
     let hx = -0.205, hy = 0.775, hp = 0.74, cp = 1.02;
-    hx += dn * -0.075 + up * 0.10; hy += dn * -0.122 + up * 0.115; hp += dn * 0.14 - up * 0.26; cp += dn * 0.16 - up * 0.34;
+    hx += dn * -0.075 + up * 0.13; hy += dn * -0.122 + up * 0.105; hp += dn * 0.14 - up * 0.20; cp += dn * 0.16 - up * 0.22;
     hx += lb * -0.24 + lf * 0.20; hy += lb * -0.085 + lf * 0.045; hp += lb * 0.10 + lf * 0.02; cp += lb * 0.02 + lf * -0.02;
     // on a steep slope and in the air the bike tips under him: hips over the high end, back not as steep as the frame
     if (S.tilt) { const d = Math.max(0, -S.tilt), n = Math.max(0, S.tilt); hx += -d * 0.26 + n * 0.12; hy += -d * 0.04; hp -= d * 0.30 - n * 0.18; cp -= d * 0.62 - n * 0.20; }
     // in the middle of a flip the knees come up to the chest and the arms pull the bar in
     if (S.tuck) { const t = S.tuck; hx += 0.05 * t; hy -= 0.155 * t; hp += 0.16 * t; cp += 0.20 * t; }
+    // on the brakes he sinks back behind the saddle and holds against the bar
+    if (S.brake) { const b = S.brake * clamp(S.speed / 7, 0, 1); hx -= 0.125 * b; hy -= 0.060 * b; hp += 0.05 * b; cp -= 0.03 * b; }
     // pedalling: hips up and forward, body rocks
     const pd = S.pedal, ph = Math.sin(S.crank), ph2 = Math.sin(S.crank * 2 + 0.6);
     hx += pd * 0.075; hy += pd * (0.055 + 0.018 * ph2); hp -= pd * 0.05; cp += pd * 0.02;

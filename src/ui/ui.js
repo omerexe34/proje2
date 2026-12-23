@@ -209,6 +209,8 @@ export class UI {
   // From the game: the tip has been followed, or its time is up
   clearHint() { const t = this.tip; if (!t || t.ok) return; if ((this.s.taught[t.id] || 0) <= t.had && this.g.flipTip !== t.id) { this._noTip(); return; } if (t.H.then && this.g.input.is('action')) { t.then = true; t.n.lastElementChild.innerHTML = this._lines(t.H.then); t.n.querySelector('kbd')?.remove(); return; } this._followed(); }
   _followed() { const t = this.tip; t.then = false; t.ok = true; this._still(); t.n.querySelector('kbd')?.remove(); t.n.prepend(el(lineIcon('check'))); clearTimeout(this._tipT); this._tipT = setTimeout(() => this._noTip(), Math.max(700, 1500 - performance.now() + t.t)); }
+  // The stick rings while a hand is at the saddle: push on now
+  urge(on) { this.pads.querySelector('.stick')?.classList.toggle('want', on); }
   // What the tip was about has worked: it says so itself
   _answer(html) { const t = this.tip; if (!t.ok) this._followed(); t.n.lastElementChild.innerHTML = html; clearTimeout(this._tipT); this._tipT = setTimeout(() => this._noTip(), 1150); }
   _still() { for (const b of this.pads.querySelectorAll('.want')) b.classList.remove('want'); }
@@ -298,7 +300,7 @@ export class UI {
     return this.page('', `<h2>Nasıl oynanır</h2><div class="keys">${rows.map(([k, d]) => `${k}<div>${d}</div>`).join('')}</div><p class="know">Hareket yaptıkça ${t ? 'ZIPLA’nın çevresindeki halka' : 'üstteki çubuk'} dolar. Dolunca Deli Mod: puanlar ×8, dişliler sana uçar.</p><p class="know">Her parkurda üç yıldız var: puan, süre, dişli. Yıldızlar yeni parkur açar.</p>`, '<button class="go" data-a="back" data-first>Anladım</button>', { back: () => this.back() });
   }
   _settings() {
-    const S = this.s.set, g = this.g, HELP = { easy: 'Oyun pedal çevirir, taklan yarım kalmaz.', normal: 'Her şey sende, inişte biraz yardım var.', expert: 'Bisiklet kendi düzelmez, her iniş sana kalır.' };
+    const S = this.s.set, g = this.g, HELP = { easy: 'Pedalı oyun çevirir, takla yarım kalmaz. Puan yarım.', normal: 'Her şey sende, inişte biraz yardım var.', expert: 'Bisiklet kendi düzelmez, her iniş sana kalır.' };
     const seg = (k, t, o, small = '') => `<div class="row"><div id="s-${k}">${t}${small}</div><div class="seg seg-${k}" role="group" aria-labelledby="s-${k}">${o.map(([v, n]) => { const on = String(S[k]) === String(v); return `<button data-a="set:${k}=${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>`; }).join('')}</div></div>`;
     // one of two: the whole row is the button
     const two = (k, t, a = 'Açık', b = 'Kapalı') => `<button class="row side" role="switch" aria-checked="${!!S[k]}" data-a="set:${k}=${!S[k]}" data-w="${a},${b}"><span>${t}</span><b class="${S[k] || a !== 'Açık' ? 'on' : ''}">${S[k] ? a : b}</b></button>`, range = (id, k, t) => `<label class="row side" for="${id}"><span>${t}</span><input id="${id}" type="range" min="0" max="1" step="0.05" value="${S[k]}" style="--v:${S[k]}" data-k="${k}"></label>`;
