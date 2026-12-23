@@ -48,6 +48,14 @@ One picture, white type on it, a single colour.
 * While riding nothing asks the page for its layout, and numbers are written only when they change (`ui.sayW`, `src/ui/ui.js`): one such question costs more than drawing the whole display.
 * Pictures of the menu: `node tools/heroes.mjs` takes them in the real game (`assets/ui/hero/`). Icon, start picture and store pictures: `tools/mobile/*.mjs`.
 
+## What is kept, and what happens at bad moments
+
+* Everything that comes from the store goes through `heal()` (`src/game/heal.js`): numbers that are none, names that do not exist, settings out of range. A new field in the save gets its line there. `save.earn()` takes no number that is none.
+* `save.d.open` lists the trails that have been open once: they stay open, even when `need` goes up in a later version.
+* The app is closed in the background (`_note()`, `_noted()`, `_goOn()` in `src/game.js`): a race goes on for one hour, the tour for twelve, also when it was between two trails. The other ways end, but their gears and records count. Every payment happens once.
+* A trail that is ready while another app or a call is in front waits behind the pause screen (`away`). In the ways without an end the ride stops when nobody has touched anything for 40 seconds (`Ways.seen()`), or it would earn gears all night.
+* `node tools/try/logic.mjs` plays the real game without a page in about a minute: every way on every trail, twenty rounds, the tour through all trails, old and broken saves, interruptions, rewards. `node tools/try/stops.mjs` does the bad moments in the real page. Both end with 1 when something is wrong; run the first after every change of the rules.
+
 ## Never stop while riding
 
 * No new buffers, textures or shaders after the countdown. `Stage.calm()` says whether something large may be done now.
