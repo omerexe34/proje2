@@ -19,9 +19,9 @@ export default {
     const plan = (x) => { let a = 0, b = 0, n = 0; for (let q = -12; q <= 12; q += 3) { const X = x + q, z = Z.find((v) => X >= v.x0 && X < v.x1) || (X < Z[0].x0 ? Z[0] : Z[Z.length - 1]), p = PL[z.name] || [0.3, 0.3], k = 13 - Math.abs(q); a += p[0] * k; b += p[1] * k; n += k; } return [a / n, b / n]; }, memo = new Map(), at = (x) => { const k = Math.round(x / 2); let v = memo.get(k); if (!v) memo.set(k, v = plan(k * 2)); return v; };
     const bumps = (x, z) => noise2(x / 14, z / 12, 5), big = (x, z) => noise2(x / 46, z / 40, 6);
     const g = hill(w, {
-      a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintA: A.floor || '#ffffff', tintB: A.meadow || '#f4f6e6', rimA: A.rimA || [0.94, 1.12, 1.0], rimB: A.rimB || [1.03, 1.03, 1.07], beyond: 240,
+      a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintA: A.floor || '#ffffff', tintB: A.meadow || '#f4f6e6', rimA: A.rimA || [0.94, 1.12, 1.0], rimB: A.rimB || [1.03, 1.03, 1.07], beyond: 240, patch: A.patch || [[1.16, 1.04, 0.80], [0.86, 0.99, 0.98]],
       up: (x, d) => { const [, m] = at(x), k = smoothstep(1, 7, d); return lerp(0.55, 0.22, m) * smoothstep(0, 0.6, d + 0.25) + lerp(0.26, 0.09, m) * d + k * (0.9 * bumps(x, d) + smoothstep(10, 40, d) * 4 * big(x, d)) + 0.10 * Math.max(0, d - 20); },
-      down: (x, d) => { const [o] = at(x), k = smoothstep(1, 7, d); return 0.05 + lerp(0.13, 0.20, o) * d + o * 0.011 * Math.max(0, d - 5) ** 1.75 + k * (0.7 * bumps(x + 90, d) + smoothstep(12, 45, d) * 3 * big(x + 60, d)); },
+      down: (x, d) => { const [o] = at(x), k = smoothstep(1, 7, d); return 0.015 + lerp(0.13, 0.20, o) * d + o * 0.011 * Math.max(0, d - 5) ** 1.75 + k * (0.7 * bumps(x + 90, d) + smoothstep(12, 45, d) * 3 * big(x + 60, d)); },
       mix: (x, z) => { const [o, m] = at(x), d = z < 0 ? -z - 4.6 : z - 2.1; return clamp01((z < 0 ? m : Math.max(o, m)) * 1.15 * smoothstep(46, 20, d) + 0.32 * noise2(x / 11, z / 9, 21) + 0.25 * smoothstep(1.6, 0, d)); },
     });
 
@@ -51,6 +51,10 @@ export default {
     const L = [-4.75, -8.5], R = [2.35, 6.2];
     strew(GRASS, 1.3, [[-3.7, -4.5], [1.35, 2.1]], (o, m) => 0.5 + 0.3 * m, { s: 0.45, tint: A.grass }); strew(GRASS, 1.15, [L, R, [-4.7, -5.3], [2.2, 2.9]], (o, m) => 0.45 + 0.5 * Math.max(o, m), { tint: A.grass }); strew(has('fern_patch'), 2.4, [L, R], (o, m) => 0.75 * (1 - m), { tint: A.bush }); strew(BUSH, 4.6, [[-5.4, -13], [3.4, 11]], () => 0.7, { tint: A.bush }); strew(FLOWERS, 1.9, [[-4.9, -9.5], [2.5, 7]], (o, m) => 0.08 + 0.75 * Math.max(o * 0.8, m)); strew(YOUNG, 5.5, [[-5.8, -12], [3.6, 12]], (o, m) => 0.55 - 0.3 * m, { dy: -0.05 }); strew(ROCK, 5.2, [[-5.2, -10], [2.9, 9]], () => 0.6, { dy: -0.12, s: 0.6 }); strew(has('boulder_a', 'boulder_b'), 27, [[-8, -15], [6, 14]], () => 0.8, { dy: -0.4 }); strew(has('log_a', 'stump'), 19, [[-6, -11], [4, 9]], (o, m) => 0.8 - 0.5 * m);
     { const q = rng(1414); for (let x = X0; x < T.finishX + 90; x += 0.62) for (const [z0, z1] of [[1.9, 2.4], [-4.4, -4.9]]) { const X = x + (q() - 0.5) * 0.62, z = lerp(z0, z1, q()), n = GRASS[GRASS.length - 1]; if (n && q() < 0.5 && ok(X, z)) w.put(n, { x: X, z, dy: -0.03, rot: q() * 6.28, scale: 0.34 + 0.34 * q(), tint: A.grass ? A.grass[Math.floor(q() * A.grass.length)] : null, order: 4 }); } }      // tufts right on the border; numbers of their own, so that everything else stays where the light was computed
+    // the open meadow towards the valley: islands of flowers and tall tufts out to 40 m, a stone here and there (again with numbers of their own)
+    if (GRASS.length && FLOWERS.length) { const q = rng(2718), any = (a) => a[Math.floor(q() * a.length)]; for (let x = X0; x < T.finishX + 90; x += 1.7) for (const [z0, z1] of [[6.5, 12], [11, 21], [19, 36]]) {
+      const X = x + (q() - 0.5) * 1.7, z = lerp(z0, z1, q()), [o, m] = at(X), c = noise2(X / 8, z / 6, 44), k = q(), u = q(), t = q(), h = q(); if (k > Math.max(o, m) * (0.10 + 0.75 * smoothstep(-0.05, 0.4, c)) || !ok(X, z, 0.6)) continue;
+      const n = u < 0.04 && w.kits.has('moss_stones') ? 'moss_stones' : c > 0.12 && u < 0.6 ? FLOWERS[Math.floor((noise2(X / 30, z / 30, 45) * 0.5 + 0.5) * FLOWERS.length) % FLOWERS.length] : any(GRASS); w.put(n, { x: X, z, dy: -0.03, rot: t * 6.28, scale: 1 + 0.8 * h, tint: any(/^grass/.test(n) ? A.grass || GREEN : GREEN), order: 4 }); } }
     g.shade();
     for (const [m, L] of w.placer.lists) if (m.h > 0.9) for (const e of L) if (e.z > 3) e.front = true;                      // would stand between the rider and the camera that looks from the side
   },

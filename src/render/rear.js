@@ -69,7 +69,8 @@ export class Rear {
     const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o); if (open) own.push(...this._hills(x));
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
-    try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
+    const peek = U.uPeekD.value; U.uPeekD.value = 0; try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
+      U.uPeekD.value = peek;
       scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; p.mesh.visible = p.shown; }
       if (open) this.hills.forEach((h, i) => { const G = h.geometry.drawRange, k = this.held; h.visible = k[i * 3] > 0; G.start = k[i * 3 + 1]; G.count = k[i * 3 + 2]; });
     }

@@ -18,6 +18,7 @@ export const U = {
   uShade: { value: new THREE.Vector4(1, 1, 1, 0) },                // what the shadow of the hero takes away beyond uShadowC, as baked shade does; w = 1: at night, when there is no sun to take away
   uHeroC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 1) },        // the same for models whose picture knows no sun: colour, share of the sun where the hero is
   uFeet: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },            // ground below the wheels (in a crash: below rider and bike), darkness
+  uPeek: { value: new THREE.Vector4(0, 0, 1, 1) }, uPeekD: { value: 0 },      // where the rider is on the screen, one over his size there, and how far away: what comes between him and the camera gets a soft window (kits.js, PEEK)
   uFeetK: { value: new THREE.Vector4(9, 42, 0, 0) },               // width of the soft contact shadow along x and z, darkness of the crisp one per wheel
   uFolkK: { value: new THREE.Vector4(1, 0, 0, 0) }, uFolkS: { value: new THREE.Vector3() }, uFolkFeet: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },   // who runs after the rider (render/folk.js): width of the hero's half of the shadow map, on / off, way to the other half; ground below both feet and below a second figure
 };
