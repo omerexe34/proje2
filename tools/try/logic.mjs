@@ -7,6 +7,7 @@ import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.
 import { trailOf, dayOf, Goals, POOL } from '../../src/game/goals.js';
 import { TASKS } from '../../src/game/tasks.js';
 import { TRAIL_PAINT } from '../../src/game/garage.js';
+import { SEEN } from '../../src/game/hazards.js';
 import { Tour } from '../../src/game/tour.js';
 
 const ALL = ['list', 'hints', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2).map((a) => (a === '-' ? undefined : a)), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
@@ -173,9 +174,12 @@ await part('tour', async () => {
 // ---- twenty rounds, faster and faster; a fall does not end them here -------------------------------------------------------------
 await part('laps', async () => {
   for (const id of only ? trails() : ['balat', 'karadeniz']) {
-    const g = await game({ save: FULL() }); await go(g, 'last', id); const M = g.ways.mode, on = M.on, r = g.run; M.on = function (e) { on.call(this, e); this.over = this.run.over = false; }; const t = [], falls = []; let c = r.clock, f = 0, was = r.state, back = -9, soon = 0; const s = ride(g, 2400, { stop: () => { if (r.state !== was) { was = r.state; if (was === 'ride') back = r.clock; else if (was === 'crash' && r.clock - back < 1.5 && M.hazards.list.some((o) => o.hit && o.K.hard && Math.abs(o.x - r.sim.x) < 3)) soon++; } if (r.lap > t.length) { t.push(r.clock - c); falls.push(r.crashes - f); c = r.clock; f = r.crashes; } return r.lap >= 20; } });
+    const g = await game({ save: FULL() }); await go(g, 'last', id); const M = g.ways.mode, on = M.on, r = g.run; M.on = function (e) { on.call(this, e); this.over = this.run.over = false; }; const t = [], falls = []; let c = r.clock, f = 0, was = r.state, back = -9, soon = 0, tick = 0; const many = {};
+    // (no more of a kind in sight than can be drawn)
+    const sight = () => { const n = {}; for (const o of M.hazards.list) if (o.on && o.x > r.sim.x - 8 && o.x < r.sim.x + 115) n[o.kind] = (n[o.kind] || 0) + 1; for (const k in n) many[k] = Math.max(many[k] || 0, n[k]); };
+    const s = ride(g, 2400, { stop: () => { if (tick++ % 10 === 0) sight(); if (r.state !== was) { was = r.state; if (was === 'ride') back = r.clock; else if (was === 'crash' && r.clock - back < 1.5 && M.hazards.list.some((o) => o.hit && o.K.hard && Math.abs(o.x - r.sim.x) < 3)) soon++; } if (r.lap > t.length) { t.push(r.clock - c); falls.push(r.crashes - f); c = r.clock; f = r.crashes; } return r.lap >= 20; } });
     is(soon, 0, `${id}: put back right in front of something that throws him down again`);
-    is(r.lap, 20, `${id}: rounds in ${s.toFixed(0)} s, he is at ${r.sim.x.toFixed(0)} m (${r.state})`); ok(Number.isFinite(r.sim.y) && Math.abs(r.sim.y) < 5e3, `${id}: height after twenty rounds ${r.sim.y}`); ok(r.got > 500 && r.got < 6000, `${id}: gears of twenty rounds ${r.got}`); ok(r.events.length < 50 && M.hazards.list.length < 60, `${id}: something piles up`); if (t.length > 2) ok(Math.max(...t) < 6 * Math.min(...t), `${id}: a round takes ${Math.max(...t).toFixed(0)} s`); g.pause(); g.quit(); is(g.state, 'results', `${id}: leaving after twenty rounds`); finite(g.results, id); clean(g, `${id}, twenty rounds`); console.log(`       ${id.padEnd(10)}rounds ${t.map((x) => x.toFixed(0)).join(' ')} s, falls ${falls.join(' ')}`);
+    is(r.lap, 20, `${id}: rounds in ${s.toFixed(0)} s, he is at ${r.sim.x.toFixed(0)} m (${r.state})`); ok(Number.isFinite(r.sim.y) && Math.abs(r.sim.y) < 5e3, `${id}: height after twenty rounds ${r.sim.y}`); ok(r.got > 500 && r.got < 6000, `${id}: gears of twenty rounds ${r.got}`); ok(r.events.length < 50 && M.hazards.list.length < 120, `${id}: something piles up: ${r.events.length} events, ${M.hazards.list.length} things`); for (const k in many) ok(many[k] <= SEEN(k), `${id}: ${many[k]} of ${k} in sight, ${SEEN(k)} can be drawn`); if (t.length > 2) ok(Math.max(...t) < 6 * Math.min(...t), `${id}: a round takes ${Math.max(...t).toFixed(0)} s`); g.pause(); g.quit(); is(g.state, 'results', `${id}: leaving after twenty rounds`); finite(g.results, id); clean(g, `${id}, twenty rounds`); console.log(`       ${id.padEnd(10)}rounds ${t.map((x) => x.toFixed(0)).join(' ')} s, falls ${falls.join(' ')}`);
   }
 });
 

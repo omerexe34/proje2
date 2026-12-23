@@ -21,6 +21,8 @@ export const HAZARDS = {
   barrel: { len: 0.6, half: 0.45, h: 0.6, hard: true, roll: true, r: 0.3, v: 6.5, bits: 'metal' },
   melon: { len: 0.4, half: 0.2, h: 0.38, treat: true, roll: true, r: 0.19, v: 8, bits: 'melon' },
 };
+// So many of a kind are drawn at once (render/playset.js): three loads of melons may roll along with the rider, four rows of cones stand in sight
+export const SEEN = (kind) => (kind === 'melon' ? 28 : kind === 'cone' ? 20 : 10);
 // What fits where
 const TOWN = ['barrier', 'crates', 'sofa', 'simit_cart', 'melon_cart'], WILD = ['barrier', 'hay', 'rock', 'crates'];
 export const PLACES = {
