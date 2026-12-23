@@ -70,7 +70,7 @@ export class Rear {
   // Every picture. who: { x, y, z } or null; x, z: the rider
   aim(dt, who, x, z) {
     this.k = damp(this.k, who && this.box ? 1 : 0, who ? 9 : 6, dt); const was = this.on; this.on = this.k > 0.01 && !!this.list; if (!who || !this.on) { if (!this.on) this.fresh = false; return; } if (!was) this.fresh = false;
-    const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < 5.5 ? 1 : 0, 8, dt);
+    const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < (who.mode === 'ride' ? 5.5 : 3) ? 1 : 0, 8, dt);
     // (over a log, a table or a roof: never inside of it)
     const y = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6), T.street((cx + who.x) / 2)) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), up = (dog ? 0.55 : 1.05) - 0.075 * far;      // (he stands a little above the middle: below him lies the label)
     A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); B.set(who.x, was ? lerp(B.y, who.y + up, k) : who.y + up, was ? lerp(B.z, who.z, k) : who.z);
