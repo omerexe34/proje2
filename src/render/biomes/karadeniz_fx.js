@@ -42,19 +42,19 @@ void main() {
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;
 
-// Collects triangles in stretches along the trail: one mesh per stretch, drawn only while it is near
+// Collects triangles in stretches along the trail: one mesh per stretch, drawn only while it is near. fine: up to this many metres the finer of two forms is shown (lv 1: finer, 2: coarser, 0: one form for both)
 export class Heap {
-  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240 } = {}) { Object.assign(this, { world, material, order, part, name, reach }); this.L = new Map(); this.tris = 0; }
-  bin(x) { const k = Math.floor(x / this.part); let b = this.L.get(k); if (!b) this.L.set(k, b = { P: [], T: [], C: [], I: [], xa: 1e9, xb: -1e9 }); return b; }
+  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240, fine = 0 } = {}) { Object.assign(this, { world, material, order, part, name, reach, fine }); this.L = new Map(); this.tris = 0; }
+  bin(x, lv = 0) { const k = Math.floor(x / this.part), key = k * 4 + lv; let b = this.L.get(key); if (!b) this.L.set(key, b = { lv, at: k * this.part, P: [], T: [], C: [], I: [], xa: 1e9, xb: -1e9 }); return b; }
   // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners
-  grid(ni, nj, at, x = null) {
-    const G = []; let xm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); } const b = this.bin(x ?? xm), n = b.P.length / 3;
+  grid(ni, nj, at, x = null, lv = 0) {
+    const G = []; let xm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); } const b = this.bin(x ?? xm, lv), n = b.P.length / 3;
     for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); }
     for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
   }
   build() {
-    this.meshes = []; for (const b of this.L.values()) { if (!b.I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.T, 2)); g.setAttribute('lt', new THREE.Float32BufferAttribute(b.C, 4)); g.setIndex(b.I); const m = new THREE.Mesh(g, this.material); m.name = this.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = this.order; this.world.scene.add(m); this.meshes.push([m, b.xa, b.xb]); this.tris += b.I.length / 3; }
-    this.L.clear(); this.world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const [m, a, b] of this.meshes) m.visible = b > x - 6 && a < x + this.reach; }); return this;
+    this.meshes = []; for (const b of this.L.values()) { if (!b.I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.T, 2)); g.setAttribute('lt', new THREE.Float32BufferAttribute(b.C, 4)); g.setIndex(b.I); const m = new THREE.Mesh(g, this.material); m.name = this.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = this.order; this.world.scene.add(m); this.meshes.push([m, b.xa, b.xb, b.lv, b.at]); this.tris += b.I.length / 3; }
+    this.L.clear(); this.world.addUpdater((dt, w) => { const x = w.cam.position.x, back = w._back ? 70 : 6; for (const [m, a, b, lv, at] of this.meshes) m.visible = b > x - back && a < x + this.reach && (!lv || (at < x + this.fine) === (lv === 1)); }); return this;
   }
 }
 export function solid(world, a, b, sa, sb) {
@@ -80,15 +80,16 @@ export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16,
   }); return heap;
 }
 
-// A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion, trimmed round. ground(x, z) for the feet
-export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lightOf = null } = {}) {
+// A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion with a flat, bumpy top, trimmed at the sides. ground(x, z) for the feet
+export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0 } = {}) {
   const n = pts.length; if (n < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[n - 1];
   heap.grid(n, k, (i, j) => {
-    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, s = S[i], f = j / (k - 1) * 2 - 1, end = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / 0.9)) ** 2)), bush = 0.5 + 0.5 * Math.sin(s * 5.6 + 1.7 * noise2(s / 2.1, seed, 3)), lump = noise2(s / 1.3, f * 1.3 + seed * 3.1, 5), big = noise2(s / 5.5, seed * 1.7, 6);
-    const th = f * 1.62, R = (0.86 + 0.09 * bush + 0.10 * lump + 0.10 * big) * (0.35 + 0.65 * end), c = Math.cos(th), sn = Math.sin(th), foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.72 * R, x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.6 ? ground(x, z) : p[1], y = foot ? Math.min(g, p[1]) - 0.12 : lerp(p[1], g, 0.35) + h * Math.max(0.05, c) ** 0.62 * R;
-    const N = V3(nx * sn, Math.max(0.05, c) * 1.15, nz * sn).normalize(), q = N.dot(sun), crown = smoothstep(0.15, 0.95, c), li = lightOf ? lightOf(x, z) : 1;
-    return [x, y, z, s, f * 0.95, smoothstep(0.0, 0.5, q) * smoothstep(-0.05, 0.5, c) * li, clamp01(age + 0.35 * big + 0.25 * lump + 0.25 * (crown - 0.6)), foot ? 0.22 : (0.46 + 0.62 * crown) * (0.90 + 0.12 * bush + 0.08 * lump)];
-  });
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, s = S[i], f = j / (k - 1) * 2 - 1, end = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / 1.1)) ** 2)), X = p[0] + 31 * seed;
+    const lump = noise2(X / 1.15, f * 1.2 + seed * 3.1, 5), big = noise2(X / 4.6, seed * 1.7, 6), gap = smoothstep(0.52, 0.80, noise2(X / 0.95, seed * 2.3, 9)), R = (0.93 + 0.10 * lump + 0.09 * big - 0.16 * gap) * (0.30 + 0.70 * end), th = f * 1.62, c = Math.cos(th), sn = Math.sin(th);
+    const foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.62 * (0.94 + 0.06 * R), x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.5 ? ground(x, z) : p[1], y = foot ? Math.min(g, p[1]) - 0.15 : lerp(p[1], g, 0.55) + h * Math.max(0.05, c) ** 0.48 * R;
+    const N = V3(nx * sn, Math.max(0.05, c) * 1.25, nz * sn).normalize(), q = N.dot(sun), crown = smoothstep(0.10, 0.80, c);
+    return [x, y, z, s, f * 0.95, smoothstep(-0.05, 0.45, q) * smoothstep(-0.05, 0.45, c), clamp01(age + 0.35 * big + 0.22 * lump + 0.30 * (crown - 0.6)), foot ? 0.16 : (0.36 + 0.72 * crown) * (0.96 + 0.09 * lump - 0.18 * gap)];
+  }, null, lv);
 }
 
 // ---- water -------------------------------------------------------------------------------------------------------------------------
@@ -97,31 +98,35 @@ attribute vec4 st; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varyin
 ${FOG_V}
 void main() { vUv = uv; vSt = st; vP = position; vFog = fogOf( position - cameraPosition ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 // uv.x: metres across, uv.y: how long the water has been on its way, in seconds: where it runs fast the pattern stretches by itself.
-// st: place across -1 … 1, foam, light, clear edges (1: the water ends in a soft wet line)
+// st: place across -1 … 1, foam, light, clear edges (1: the water ends in a soft wet line). The bed of round stones is part of the picture: nothing has to be mixed with what lies below
 const STREAM_F = /* glsl */`
-uniform sampler2D map; uniform float uTime; uniform vec3 uDeep, uShallow, uSkyLow, uSkyHigh; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
+uniform sampler2D map, bed; uniform float uTime; uniform vec3 uDeep, uSkyLow, uSkyHigh; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
 void main() {
-  highp float t = vUv.y - uTime; float n = texture2D( map, vUv.xy * vec2( 0.11, 0.05 ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.115 + n * 0.10, fract( t * 0.125 ) ) ), b = texture2D( map, vec2( vUv.x * 0.27 - n * 0.16 + 0.37, fract( t * 0.25 ) ) );
-  float s = a.g * 0.58 + b.g * 0.42, side = abs( vSt.x ), rim = smoothstep( 0.55, 1.0, side + ( a.r - 0.5 ) * 0.30 ), foam = vSt.y + 0.18 * rim, w = smoothstep( 0.86 - 0.62 * foam, 1.16 - 0.62 * foam, s * 0.72 + b.b * 0.34 + 0.16 * rim );
-  highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * 0.42, 0.0, 1.0 ), f = 1.0 - up; f = 0.06 + 0.86 * f * f * f * f;
-  vec3 c = mix( uDeep, uShallow, clamp( rim * 0.8 + 0.55 * ( b.r - 0.4 ) + 0.4 * foam, 0.0, 1.0 ) ); c = mix( c, mix( uSkyLow, uSkyHigh, up ), f * ( 1.0 - 0.5 * foam ) ); c = mix( c, vec3( 0.92, 0.955, 0.95 ) * ( 0.80 + 0.24 * b.a ), w * 0.94 ) * vSt.z;
-  float e = mix( 1.0, smoothstep( 1.0, 0.86, side + ( b.r - 0.5 ) * 0.24 ), vSt.w );
+  highp float t = vUv.y - uTime; float n = texture2D( map, vUv.xy * vec2( 0.11, 0.05 ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.10 + n * 0.10, fract( t * 0.125 ) ) ), b = texture2D( map, vec2( vUv.x * 0.24 - n * 0.16 + 0.37, fract( t * 0.25 ) ) );
+  float rip = a.r * 0.55 + b.r * 0.45 - 0.5, s = a.g * 0.55 + b.g * 0.45, side = abs( vSt.x ), deep = 1.0 - smoothstep( 0.25, 0.95, side + rip * 0.4 );
+  vec3 st = texture2D( bed, vP.xz * 0.38 + vec2( rip, - rip ) * 0.05 ).rgb, c = st * mix( vec3( 0.80, 0.84, 0.74 ), uDeep * 1.9, deep * 0.9 );
+  highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * 0.30 + rip * 0.25, 0.0, 1.0 ), f = 1.0 - up; f = 0.05 + 0.80 * f * f * f;
+  c = mix( c, mix( uSkyLow, uSkyHigh, clamp( up * 1.6, 0.0, 1.0 ) ), clamp( f, 0.0, 0.85 ) );
+  // white where it breaks: long threads along the current, closed only where it falls
+  float foam = vSt.y + 0.10 * smoothstep( 0.6, 1.0, side ), w = smoothstep( 0.92 - 0.66 * foam, 1.22 - 0.60 * foam, s * 0.80 + 0.26 * b.a + 0.30 * rip ); c = mix( c, vec3( 0.93, 0.96, 0.955 ) * ( 0.82 + 0.20 * b.a ), w * 0.95 );
+  float g = smoothstep( 0.60, 0.95, s + rip ) * ( 1.0 - w ); c += g * 0.16 * f; c *= vSt.z;
+  float e = mix( 1.0, smoothstep( 1.0, 0.80, side + ( b.r - 0.5 ) * 0.34 ), vSt.w );
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, e );
 }`;
 // Falling water. st: place across -1 … 1, how closed the sheet is, light, how much it has turned into spray (0 at the lip … 1 at the foot)
 const FALL_F = /* glsl */`
 uniform sampler2D map; uniform float uTime; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
 void main() {
-  highp float t = vUv.y - uTime; float n = texture2D( map, vec2( vUv.x * 0.05, fract( t * 0.0625 ) ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.085 + n * 0.05, fract( t * 0.375 ) ) ), b = texture2D( map, vec2( vUv.x * 0.21 + 0.37 - n * 0.08, fract( t * 0.625 ) ) );
-  float s = a.g * 0.56 + b.g * 0.44, e = 1.0 - vSt.x * vSt.x, body = s + 0.62 * vSt.y - 0.42 + 0.30 * e, al = smoothstep( 0.34, 0.74, body ) * smoothstep( 0.0, 0.34, e + ( a.r - 0.5 ) * 0.5 );
-  float white = smoothstep( 0.30, 0.86, s + 0.22 * vSt.w + 0.10 * ( b.a - 0.5 ) ); vec3 c = mix( vec3( 0.50, 0.63, 0.66 ), vec3( 0.955, 0.98, 0.975 ), white ) * vSt.z;
-  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al * mix( 0.96, 0.80, vSt.w ) );
+  highp float t = vUv.y - uTime; float n = texture2D( map, vec2( vUv.x * 0.05, fract( t * 0.0625 ) ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.080 + n * 0.05, fract( t * 0.375 ) ) ), b = texture2D( map, vec2( vUv.x * 0.21 + 0.37 - n * 0.08, fract( t * 0.625 ) ) );
+  float rag = texture2D( map, vec2( vUv.x * 0.05 + 0.6, vP.y * 0.045 ) ).r - 0.5, x = abs( vSt.x ) + rag * 0.55, s = a.g * 0.54 + b.g * 0.46, e = 1.0 - smoothstep( 0.35, 1.0, x ), body = s + 0.55 * vSt.y - 0.62 + 0.55 * e, al = smoothstep( 0.22, 0.72, body ) * smoothstep( 1.0, 0.72, abs( vSt.x ) );
+  float white = smoothstep( 0.22, 0.80, s + 0.24 * vSt.w + 0.18 * e + 0.10 * ( b.a - 0.5 ) ); vec3 c = mix( vec3( 0.54, 0.66, 0.68 ), vec3( 0.965, 0.985, 0.98 ), white ) * vSt.z;
+  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al * mix( 0.95, 0.70, vSt.w ) );
 }`;
 const ribbonGeo = (R) => { const P = [], T = [], C = [], I = []; for (const { ni, nj, at } of R) { const n = P.length / 3; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); P.push(p[0], p[1], p[2]); T.push(p[3], p[4]); C.push(p[5], p[6], p[7], p[8]); } for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; I.push(q, q + 1, q + nj, q + nj, q + 1, q + nj + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('st', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); let a = 1e9, b = -1e9; for (let i = 0; i < P.length; i += 3) { a = Math.min(a, P[i]); b = Math.max(b, P[i]); } return [g, a, b]; };
 export class Water {
-  constructor(world, { deep = '#33504a', shallow = '#7c9484', low = '#cfdcde', high = '#8fb0c0' } = {}) {
+  constructor(world, { deep = '#3f6158', low = '#dbe6e6', high = '#86a9b4' } = {}) {
     this.world = world; this.tris = 0; const c = (h) => { const n = parseInt(h.slice(1), 16); return { value: V3((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }; }, map = { value: noise() }, o = { vertexShader: WATER_V, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false };
-    this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, uDeep: c(deep), uShallow: c(shallow), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
+    this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, bed: { value: world.tiles.texture('bed') }, uDeep: c(deep), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
     world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const [m, a, b] of this.items) m.visible = b > x - 4 && a < x + 210; });
   }
   _add(R, material, order) { const [g, a, b] = ribbonGeo(R), m = new THREE.Mesh(g, material); m.name = material.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; this.world.scene.add(m); this.items.push([m, a, b]); this.tris += g.index.count / 3; return m; }
@@ -135,16 +140,20 @@ export class Water {
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]), T = Math.sqrt(2 * h / g + (v0 / g) ** 2) - v0 / g; return this._add([{ ni, nj, at: (i, j) => {
       const q = i / (ni - 1), y = h * q ** 1.15, t = (Math.sqrt(v0 * v0 + 2 * g * y) - v0) / g, f = j / (nj - 1) * 2 - 1, k = (f + 1) / 2, o = out * Math.sqrt(t / T) + (steps ? steps(y, f) : 0), s = 1 + (wide - 1) * q, m = 0.5 + (k - 0.5) * s; return [lerp(a[0], b[0], m) + n[0] * o, lerp(a[1], b[1], k) - y, lerp(a[2], b[2], m) + n[1] * o, f * len / 2 * s, t, f, close, light, smoothstep(0.35, 1, q)]; } }], this.fall, order);
   }
+  // A sheet between four corners [x, y, z] (top left, top right, bottom right, bottom left), a little hollow like water that slides over ledges
+  sheet(tl, tr, br, bl, { close = 0.8, light = 1, ni = 12, nj = 7, order = 63, bow = 0.25, n = [-1, 0], g = 9.8, v0 = 2.2 } = {}) {
+    const h = (tl[1] + tr[1] - br[1] - bl[1]) / 2, len = Math.hypot(tr[0] - tl[0], tr[2] - tl[2]); return this._add([{ ni, nj, at: (i, j) => { const q = i / (ni - 1), f = j / (nj - 1), P = (k) => lerp(lerp(tl[k], tr[k], f), lerp(bl[k], br[k], f), q), o = bow * Math.sin(q * 9.4) * (0.4 + 0.6 * q), t = (Math.sqrt(v0 * v0 + 2 * g * h * q) - v0) / g; return [P(0) + n[0] * o, P(1), P(2) + n[1] * o, (f - 0.5) * len, t, f * 2 - 1, close, light, q]; } }], this.fall, order);
+  }
 }
 
 // ---- mist and spray ---------------------------------------------------------------------------------------------------------------------
 // Soft pictures that face the camera. a: place, b: width, height, density, phase, c: way it drifts during a life (x, y, z), length of a life in seconds (0: always there)
 const PUFF_V = /* glsl */`
-attribute vec4 a, b, c; uniform float uTime; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
+attribute vec4 a, b, c; uniform float uTime; uniform vec3 uShift; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
 ${FOG_V}
 void main() {
-  float k = b.w, age = c.w > 0.0 ? fract( uTime / c.w + k ) : 0.5, grow = c.w > 0.0 ? 0.55 + 0.75 * age : 1.0; vec3 p = a.xyz + c.xyz * age; vec3 v = p - cameraPosition; vec2 h = normalize( v.xz ); vec2 q = position.xy; p += vec3( - h.y, 0.0, h.x ) * q.x * b.x * grow; p.y += q.y * b.y * grow; float d = length( v );
-  vUv = q * 2.0; vTex = ( q * vec2( b.x, b.y ) ) * a.w + vec2( k * 7.3 - uTime * ( c.w > 0.0 ? 0.02 : 0.008 ), k * 3.1 - ( c.w > 0.0 ? age * 0.5 : 0.0 ) );
+  float k = b.w, age = c.w > 0.0 ? fract( uTime / c.w + k ) : 0.5, grow = c.w > 0.0 ? 0.55 + 0.75 * age : 1.0; vec3 p = a.xyz + uShift + c.xyz * age; vec3 v = p - cameraPosition; vec2 h = normalize( v.xz ); vec2 q = position.xy; p += vec3( - h.y, 0.0, h.x ) * q.x * b.x * grow; p.y += q.y * b.y * grow; float d = length( v );
+  vUv = q * 2.0; vTex = ( q * vec2( b.x, b.y ) ) * a.w + vec2( k * 7.3 + uShift.x * a.w * 0.5 - uTime * ( c.w > 0.0 ? 0.02 : 0.008 ), k * 3.1 - ( c.w > 0.0 ? age * 0.5 : 0.0 ) );
   vec4 f = fogOf( v ); vK = vec4( b.z * ( c.w > 0.0 ? sin( 3.1416 * age ) : 1.0 ) * smoothstep( NEAR, d ) * ( 1.0 - 0.75 * f.a ), d, f.a, 0.0 ); vRay = p - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
 }`.replace('smoothstep( NEAR, d )', 'smoothstep( NEAR0, NEAR1, d )');
 const PUFF_F = /* glsl */`
@@ -159,12 +168,25 @@ void main() {
 }`;
 export class Puffs {
   // items: { x, y, z, w, h, a (density), k (phase), tex (repeats per metre), way: [x, y, z], life }
-  constructor(world, items, { color = '#e6eeef', bow = 0, near = [8, 26], order = 66, reach = 420, name = 'mist' } = {}) {
-    this.items = items.sort((p, q) => p.x - q.x); const n = items.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4); items.forEach((p, i) => { A.set([p.x, p.y, p.z, p.tex ?? 0.03], i * 4); B.set([p.w, p.h, p.a ?? 0.5, p.k ?? hash2(i, 77)], i * 4); C.set([...(p.way || [0, 0, 0]), p.life || 0], i * 4); });
+  constructor(world, items, { color = '#e6eeef', bow = 0, near = [8, 26], order = 66, reach = 420, name = 'mist', follow = null } = {}) {
+    const shift = V3(); this.items = items.sort((p, q) => p.x - q.x); const n = items.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4); items.forEach((p, i) => { A.set([p.x, p.y, p.z, p.tex ?? 0.03], i * 4); B.set([p.w, p.h, p.a ?? 0.5, p.k ?? hash2(i, 77)], i * 4); C.set([...(p.way || [0, 0, 0]), p.life || 0], i * 4); });
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.at = [['a', A], ['b', B], ['c', C]].map(([k, v]) => { const t = new THREE.InstancedBufferAttribute(new Float32Array(v.length), 4); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); return [t, v]; });
-    const h = parseInt(color.slice(1), 16), m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: PUFF_V, fragmentShader: PUFF_F, defines: { NEAR0: near[0].toFixed(1), NEAR1: near[1].toFixed(1), ...(bow ? { BOW: bow.toFixed(2) } : {}) }, uniforms: { ...U, map: { value: noise() }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+    const h = parseInt(color.slice(1), 16), m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: PUFF_V, fragmentShader: PUFF_F, defines: { NEAR0: near[0].toFixed(1), NEAR1: near[1].toFixed(1), ...(bow ? { BOW: bow.toFixed(2) } : {}) }, uniforms: { ...U, map: { value: noise() }, uShift: { value: shift }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+    // follow(x of the camera) → height: the whole bank of mist keeps its distance to the rider. The places are meant from the camera then
+    if (follow) { for (const [t, v] of this.at) { for (let i = n - 1, o = 0; i >= 0; i--, o++) t.array.set(v.subarray(i * 4, i * 4 + 4), o * 4); t.needsUpdate = true; } g.instanceCount = n; world.addUpdater((dt, w) => { const x = w.cam.position.x; shift.set(x, follow(x), 0); m.visible = !w._back; }); return; }
     // from far to near, only what lies ahead
     let key = -1; world.addUpdater((dt, w) => { const x = w.cam.position.x; let i0 = 0, i1 = n; while (i0 < n && this.items[i0].x < x + near[0] * 0.8) i0++; while (i1 > i0 && this.items[i1 - 1].x > x + reach) i1--; const q = i0 * 1000 + i1; m.visible = i1 > i0; if (q === key) return; key = q; for (const [t, v] of this.at) { for (let i = i1 - 1, o = 0; i >= i0; i--, o++) t.array.set(v.subarray(i * 4, i * 4 + 4), o * 4); t.needsUpdate = true; } g.instanceCount = i1 - i0; });
+  }
+}
+
+// ---- light between the trees ------------------------------------------------------------------------------------------------------------
+// Shafts of the sun in the damp air: strips that lie along the light and turn towards the camera. items: { x, y, z (where a shaft meets the ground), r: half its width, l: length, a: strength }
+export class Shafts {
+  constructor(world, items, { color = '#fff0c8', order = 67, reach = 90, near = [5, 16] } = {}) {
+    const P = [], A = [], K = [], I = [], s = world.sun, h = parseInt(color.slice(1), 16); let a = 1e9, b = -1e9; items.sort((p, q) => q.x - p.x).forEach((p, i) => { const n = P.length / 3; for (const t of [0, 1]) for (const f of [-1, 1]) { P.push(p.x + s.x * p.l * t, p.y + s.y * p.l * t, p.z + s.z * p.l * t); A.push(f, t, p.r, p.a); K.push(i * 0.37 % 1); } I.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); a = Math.min(a, p.x); b = Math.max(b, p.x); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 1)); g.setIndex(I);
+    const m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'shafts', vertexShader: `attribute vec4 a; attribute float k; uniform vec3 uSun; uniform float uTime; varying vec3 vK; varying vec2 vT; void main() { vec3 v = position - cameraPosition; vec3 n = normalize( cross( uSun, v ) ); vec3 p = position + n * a.x * a.z * ( 1.0 + 0.5 * a.y ); float d = length( v ); vK = vec3( a.x, a.y, a.w * smoothstep( ${near[0].toFixed(1)}, ${near[1].toFixed(1)}, d ) * ( 1.0 - smoothstep( ${(reach * 0.6).toFixed(1)}, ${reach.toFixed(1)}, d ) ) * ( 0.75 + 0.25 * sin( uTime * 0.6 + k * 40.0 ) ) ); vT = vec2( k * 5.0 + a.x * 0.10, a.y * 0.5 + uTime * 0.01 ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
+      fragmentShader: 'uniform sampler2D map; uniform vec3 uCol; varying vec3 vK; varying vec2 vT; void main() { float e = 1.0 - vK.x * vK.x; float n = texture2D( map, vT ).r; gl_FragColor = vec4( uCol * e * e * smoothstep( 0.0, 0.25, vK.y ) * ( 1.0 - smoothstep( 0.45, 1.0, vK.y ) ) * ( 0.45 + 0.9 * n ) * vK.z, 0.0 ); }', uniforms: { ...U, map: { value: noise() }, uSun: { value: s }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })); m.name = 'shafts'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m); world.addUpdater((dt, w) => { const x = w.cam.position.x; m.visible = b > x && a < x + reach && !w._back; });
   }
 }
 
