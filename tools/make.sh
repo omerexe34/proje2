@@ -42,5 +42,6 @@ case $what in
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   flaws) node tools/try/flaws.mjs $id "$@";;
+  raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
   *) echo "unknown: $what"; exit 2;;
 esac

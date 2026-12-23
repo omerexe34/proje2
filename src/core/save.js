@@ -5,6 +5,7 @@ export const DEFAULTS = {
   v: 1, gears: 0, earned: 0, seenHelp: false, level: 'balat',
   taught: {},                                                        // tips the player has already followed
   best: {},                                                          // levelId → { score, time, gears, stars, trick }
+  trace: {},                                                         // levelId → the fastest run as a thin trace (game/trace.js)
   owned: {},                                                         // 'slot/item' → true
   modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true, moon: false }, best: {} },   // ways to play; best: 'last/balat' → record of that way on that trail
   goals: { on: [], old: [], maps: [], done: 0, xp: 0 },              // game/goals.js: the three goals (k: kind, t: how hard, h: how far), finished ones, experience
