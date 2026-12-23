@@ -73,4 +73,4 @@ Yeni parkur yapmak için: [docs/CITY.md](docs/CITY.md) ve [docs/WORLD.md](docs/W
 
 ## Kaynaklar
 
-Modeller, yüzeyler, sesler ve müzik bu depodaki kodla üretildi. Başkalarından alınanlar: three.js (MIT), meshoptimizer (MIT), Capacitor (MIT), Barlow yazı tipi (OFL).
+Modeller, yüzeyler, sesler ve müzik bu depodaki kodla üretildi. Başkalarından alınanlar: three.js (MIT), meshoptimizer (MIT), Capacitor (MIT), Barlow yazı tipi (OFL). İnsanların anatomisi (yüz, el, ayak) MakeHuman projesinin kamu malı temel modeline dayanır (CC0 1.0): [tools/human](tools/human/README.md).
