@@ -105,7 +105,7 @@ STYLES = dict(
     balat=dict(kind='wall', stone=('#d3c7ac', '#c3b496', '#dccfb4', '#b5a586'), brick=('#b8643f', '#8d4731'), inside=('#c3b496', '#a99a7d', '#d0c2a4'), vault=('#a9583a', '#80432f'), panel='tile', seed=11),
     istanbul=dict(kind='wall', stone=('#aba291', '#978d7c', '#b9b09f', '#847b6c'), brick=('#8f4a33', '#6c3526'), inside=('#a39a88', '#8b826f', '#b3a996'), vault=('#8a4a34', '#66372a'), panel='tile', seed=12),
     mardin=dict(kind='wall', stone=('#dcb67e', '#cfa66b', '#e6c592', '#c59a5e'), brick=None, inside=('#d9b680', '#c9a167', '#e3c48f'), vault=None, panel='star', seed=13),
-    liman=dict(kind='concrete', seed=14), uludag=dict(kind='rock', seed=15, moss=0.30, timber='#7d6a54'), karadeniz=dict(kind='rock', seed=16, moss=0.62, timber='#6f5c48'))
+    liman=dict(kind='concrete', seed=14), uludag=dict(kind='rock', seed=15, moss=0.30, timber='#7d6a54'), karadeniz=dict(kind='rock', seed=16, moss=0.62, timber='#6f5c48'), kapadokya=dict(kind='tuff', seed=17))
 
 
 def lantern(b, x, y, z, glow, iron, look, arm=0.5, on=True):
@@ -331,8 +331,10 @@ def cams(kind):
 
 
 def build(look, scale=1.0, sun=6, sky=14):
-    st = dict(STYLES[look.name]); P.Now.look = look; P.Now.lit = look.lit; m = dict(wall=wall_mouth, concrete=concrete_mouth, rock=rock_mouth)[st['kind']](st, look).mesh(); v = vault(st, look).mesh(); g = B('gr'); g.quad((-30, -14, -.003), (0, -14, -.003), (0, 14, -.003), (-30, 14, -.003), S.asphalt('gr', look.d['street'], cracks=0.2), 0.5)
-    kw = dict(n_sun=sun, n_sky=sky, gloss=4, rounded=True, relief=P.night(), indoor=True); W, H = (2048, 1536) if st['kind'] != 'rock' else (2048, 1280)
+    st = dict(STYLES[look.name]); P.Now.look = look; P.Now.lit = look.lit; tuff = st['kind'] == 'tuff'
+    if tuff: import kit_gate_tuff as T
+    m = (T.mouth if tuff else dict(wall=wall_mouth, concrete=concrete_mouth, rock=rock_mouth)[st['kind']])(st, look).mesh(); v = (T.ring if tuff else vault)(st, look).mesh(); g = B('gr'); g.quad((-30, -14, -.003), (0, -14, -.003), (0, 14, -.003), (-30, 14, -.003), S.asphalt('gr', look.d['street'], cracks=0.2), 0.5)
+    kw = dict(n_sun=sun, n_sky=sky, gloss=4, rounded=True, relief=P.night() or tuff, indoor=True); W, H = (2048, 1536) if st['kind'] != 'rock' else (2048, 1280)
     a = bake(m, look, int(W * scale), int(H * scale), extra=[g.mesh(), moved(v, DEEP), moved(v, DEEP + RING), end(DEEP + 2 * RING)], cams=cams('mouth'), eye=np.array([(-9.0, 1.1, 3.4)], np.float32), low=0.35, **kw)
     c = bake(v, look, int(1024 * scale), int(1024 * scale), extra=[moved(v, RING), moved(v, -RING), end(-RING), end(2 * RING)], cams=cams('vault'), eye=np.array([(-6.0, 1.1, 3.0)], np.float32), low=0.8, **{**kw, 'n_sun': 1, 'n_sky': sky + 6}); return [a, c]
 

@@ -262,7 +262,7 @@ def signboard(name, text, w, h, fg=CREAM, bg=None, icon='mountain', sub=None, ch
     if icon: glyph(im, icon, (int(x), int(H * .20), int(x + s), int(H * .78)), fg)
     write(im, text, (x + s * 1.2 + n / 2, H * (.50 if not sub else .41)), int(H * (.72 if not sub else .56)), fg, 'BarlowCondensed-700i', spacing=6, max_width=n)
     if icon and not checker:
-        for q, tx in ((.135, 'DİK İNİŞ'), (.865, 'ULUDAĞ')): write(im, tx, (W * q, H * .50), int(H * .40), CREAM, 'BarlowCondensed-600', spacing=6, max_width=W * .20)
+        for q, tx in ((.135, 'DİK İNİŞ'), (.865, 'HAYDİ!')): write(im, tx, (W * q, H * .50), int(H * .40), CREAM, 'BarlowCondensed-600', spacing=6, max_width=W * .20)
     if sub: write(im, sub, (W / 2, H * .82), int(H * .17), CREAM, 'BarlowCondensed-600', spacing=8, max_width=W * .6)
     return im
 
