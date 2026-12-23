@@ -120,6 +120,23 @@ class Fine:
         return tri, np.column_stack([1 - uv[:, 0] - uv[:, 1], uv[:, 0], uv[:, 1]]).astype(np.float32)
 
 
+def look_into_mouths(F, P, own_part, px, tri, b):
+    """The mouth is a picture on the closed face: here each texel looks at it straight from the front, and the first thing that is met counts (lip, teeth, tongue, darkness), by majority of nine
+    looks. Along the slanted normals of the closing piece neighbours met a tooth and a gap by turns: jagged white and black specks, as if half of the teeth were missing."""
+    for o, (k, i, p, b0) in enumerate(F.parts):
+        m = getattr(p, 'mouth', None)
+        if m is None: continue
+        C, f, L = m; sd = np.cross((0, 0, 1), f); sd /= np.linalg.norm(sd); up = np.cross(f, sd); rw = np.abs((L - C) @ sd).max() + .003; rh = np.abs((L - C) @ up).max() + .004; z = np.nonzero(own_part == o)[0]; d = P[z] - (C + (F.V[b0] - p.V[0])); z = z[(((d @ sd) / rw) ** 2 + ((d @ up) / rh) ** 2 < 1) & (np.abs(d @ f) < .03)]; n = len(z)
+        if not n: continue
+        TR, TT, UV = np.full((9, n), -1), np.full((9, n), 9.0), np.zeros((9, n, 2)); D = np.tile(-f, (n, 1)).astype(np.float32)
+        for q in range(9):
+            O = (P[z] + f * .022 + (sd * (q % 3 - 1) + up * (q // 3 - 1)) * (np.minimum(px[z], .012) * .36)[:, None]).astype(np.float32); far = np.zeros(n, np.float32); left = np.arange(n)
+            for _ in range(6):                                                     # past a moustache, hair or fingers in front
+                r = F.look_up.sc.run(O[left] + D[left] * far[left][:, None], D[left], output=1); h = r['primID'] >= 0; left = left[h]; t = r['tfar'][h] + far[left]; pr = r['primID'][h].astype(int); near = t < .075; w = near & (F.own[pr] == o); j = left[w]; TR[q, j] = pr[w]; TT[q, j] = t[w]; UV[q, j, 0] = r['u'][h][w]; UV[q, j, 1] = r['v'][h][w]; go = near & ~w; far[left[go]] = t[go] + 1e-4; left = left[go]
+                if not len(left): break
+        kind = np.where(TR >= 0, np.rint(np.asarray(p.Q['kind'])[np.maximum(F.T[np.maximum(TR, 0)][..., 0] - b0, 0) % len(p.V)]).astype(int), -1); win = np.stack([(kind == v).sum(0) for v in range(5)]).argmax(0); c = np.where((TR >= 0) & (kind == win), TT, 99.0); q = c.argmin(0); j = np.nonzero(c.min(0) < 9)[0]; u, v = UV[q[j], j, 0], UV[q[j], j, 1]; tri[z[j]] = TR[q[j], j]; b[z[j]] = np.column_stack([1 - u - v, u, v])
+
+
 def bake_people(ms, look, W=2048, H=1024, n_sun=9, n_sky=28, turned=False, layout=None, margin=2, gap=9.0, verbose=True, both=True):
     """Bakes people that stand alone (they do not shade each other; groups are one mesh). turned: everybody stands the other way round (facing into the picture).
     layout: keep the texture coordinates of an earlier bake. → list of baked meshes, picture"""
@@ -128,7 +145,7 @@ def bake_people(ms, look, W=2048, H=1024, n_sun=9, n_sky=28, turned=False, layou
         j = Mesh.join([BK._shift(m, o) for m, o in zip(ms, off)], 'people'); w = _weight_dirs(j, both) * np.concatenate([np.array([p.dens for p in m.parts])[m.rnd.astype(int)] for m in ms]) * (.55 + .45 * np.clip(np.concatenate([m.vis for m in ms]) * 4, 0, 1)); unwrap(j, W, H, None, margin=margin, weight=w, angle=66, max_density=900, crumbs=(14, 75)); layout = j
     j = layout; q = Texels(j); own = np.empty(len(j.tri), int); base = 0; pn = 0
     for k, m in enumerate(ms): i = np.nonzero(j.part == k)[0]; own[i] = pn + j.rnd[i].astype(int); pn += len(m.parts)
-    s_ = 40.0; ground = np.array([(-s_, -s_, -.006), (len(ms) * gap + s_, -s_, -.006), (len(ms) * gap + s_, s_, -.006), (-s_, s_, -.006)]), np.array([(0, 1, 2), (0, 2, 3)]); F = Fine(ms, off, ground, look); t1 = time.time(); tri, b = F.find(q.P, q.N, q.NG, own[q.t]); X = np.einsum('ij,ijk->ik', b, F.V[F.T[tri]]).astype(np.float32); Nf = np.einsum('ij,ijk->ik', b, F.N[F.T[tri]]); Nf /= np.linalg.norm(Nf, axis=1, keepdims=True) + 1e-12; NG = F.look_up.N[tri]; fl = (NG * q.NG).sum(1) < -.2; NG = np.where(fl[:, None], -NG, NG); Nf = np.where(fl[:, None], -Nf, Nf); Nf = np.where(((Nf * NG).sum(1) < .05)[:, None], NG, Nf).astype(np.float32)
+    s_ = 40.0; ground = np.array([(-s_, -s_, -.006), (len(ms) * gap + s_, -s_, -.006), (len(ms) * gap + s_, s_, -.006), (-s_, s_, -.006)]), np.array([(0, 1, 2), (0, 2, 3)]); F = Fine(ms, off, ground, look); t1 = time.time(); tri, b = F.find(q.P, q.N, q.NG, own[q.t]); look_into_mouths(F, q.P, own[q.t], q.px, tri, b); X = np.einsum('ij,ijk->ik', b, F.V[F.T[tri]]).astype(np.float32); Nf = np.einsum('ij,ijk->ik', b, F.N[F.T[tri]]); Nf /= np.linalg.norm(Nf, axis=1, keepdims=True) + 1e-12; NG = F.look_up.N[tri]; fl = (NG * q.NG).sum(1) < -.2; NG = np.where(fl[:, None], -NG, NG); Nf = np.where(fl[:, None], -Nf, Nf); Nf = np.where(((Nf * NG).sum(1) < .05)[:, None], NG, Nf).astype(np.float32)
     # colour and relief
     c, h, ro = np.zeros((len(X), 3), np.float32), np.zeros(len(X), np.float32), np.zeros(len(X), np.float32); po = F.own[tri]; em = np.zeros(len(X), np.float32)
     for k, i, p, b0 in F.parts:
