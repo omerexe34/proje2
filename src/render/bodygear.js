@@ -71,6 +71,16 @@ function follow(o, vest, names, fixed) {
 // Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
 // its own copy of the positions, the undo functions are returned). Behind the knee the trousers fold when the leg bends, so they go deeper there
 const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.006, Pants: 0.006, Body: 0.011 }, LAYERS = Object.keys(ROOM);
+// An arm has long triangles: where its sleeve was pressed flat (short sleeves below a shoulder cup and its strap) the skin would come through beside the pressed place. There the arm gets
+// thinner than the lowest cloth around it, seen from the bone
+function sleeves(rig, A, D, id, cloth, fixed) {
+  const R = rig.rest, ax = V(), p = V(), STEP = 0.014; for (const s of 'LR') for (const [m, n] of [['upperArm', 'foreArm'], ['foreArm', 'hand']]) {
+    const a = R?.[m + s]?.p, b = R?.[n + s]?.p; if (!a || !b) continue; ax.copy(b).sub(a); const len = ax.length(), bins = new Map(), done = new Set(); ax.divideScalar(len);
+    for (let i = 0; i < cloth.length; i += 3) { p.set(cloth[i], cloth[i + 1], cloth[i + 2]).sub(a); const t = p.dot(ax); if (t < 0.01 || t > len + 0.03) continue; const r = p.addScaledVector(ax, -t).length(); if (r > 0.13 || r < 0.005) continue; const k = Math.floor(t / STEP); (bins.get(k) || bins.set(k, []).get(k)).push(t, r, p.x / r, p.y / r, p.z / r); }
+    for (let i = 0; i < A.count; i++) { const u = id[i]; if (done.has(u)) continue; done.add(u); if (fixed(i)) continue; p.set(A.getX(i) - D[u * 3], A.getY(i) - D[u * 3 + 1], A.getZ(i) - D[u * 3 + 2]).sub(a); const t = p.dot(ax); if (t < 0 || t > len + 0.02) continue; const r = p.addScaledVector(ax, -t).length(); if (r > 0.09 || r < 0.015) continue; p.divideScalar(r); let low = 9;
+      for (let j = Math.floor(t / STEP) - 2, e = j + 4; j <= e; j++) { const L = bins.get(j); if (L) for (let h = 0; h < L.length; h += 5) if (L[h + 1] < low && Math.abs(L[h] - t) < 0.028 && p.x * L[h + 2] + p.y * L[h + 3] + p.z * L[h + 4] > 0.64) low = L[h + 1]; }
+      if (low > r + 0.002) continue; const d = r - Math.max(0.014, low - 0.007); if (d > 0) { D[u * 3] += p.x * d; D[u * 3 + 1] += p.y * d; D[u * 3 + 2] += p.z * d; } } }
+}
 const PRESSED = new Map(); function press(rig, list, what, vest = [], names = []) {
   // Worn before: the clothes are laid out as last time, without calculating (another colour, trying things on and off)
   const cloth = []; rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) cloth.push(o); }); const mark = `${what}|${cloth.map((o) => o.geometry.uuid).join()}`, known = PRESSED.get(mark), memo = new Map();
@@ -104,6 +114,7 @@ const PRESSED = new Map(); function press(rig, list, what, vest = [], names = []
     for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last || !moved.size) continue; last = u; if (fixed(i)) continue; p.fromBufferAttribute(A, i); let best = D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2, at = null, by = 0;      // what lies under a pressed layer goes down with it
       for (let q = -wide; q <= wide; q++) for (let r = -wide; r <= wide; r++) for (let s = -wide; s <= wide; s++) for (const e of moved.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)) || []) { const f = Math.min(1, 1.6 - Math.hypot(p.x - e[0], p.y - e[1], p.z - e[2]) / 0.028 / wide) * (wide > 1 ? 1.4 : 1); if (f <= 0) continue; const l = f * f * (e[3] ** 2 + e[4] ** 2 + e[5] ** 2); if (l > best) { best = l; at = e; by = f; } }
       if (at) { if (wide > 1) by = Math.max(by, Math.min(by, 1) * 0.026 / Math.hypot(at[3], at[4], at[5])); D[u * 3] = at[3] * by; D[u * 3 + 1] = at[4] * by; D[u * 3 + 2] = at[5] * by; } }
+    if (o.name === 'Body' && memo.has('Jersey')) sleeves(rig, A, D, id, memo.get('Jersey'), fixed);
     for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last) continue; last = u; const x = D[u * 3], y = D[u * 3 + 1], z = D[u * 3 + 2]; if (x * x + y * y + z * z < 1e-7) continue; p.fromBufferAttribute(A, i); const h = key(p.x, p.y, p.z); (moved.get(h) || moved.set(h, []).get(h)).push([p.x, p.y, p.z, x, y, z]); }
     const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } if (o.name === 'Jersey' && vest.length) B.skin = follow(o, vest, names, fixed); undo.push(put(o, B)); }
   return undo;

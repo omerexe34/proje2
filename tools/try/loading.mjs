@@ -1,0 +1,26 @@
+// Where does the page stand still while it LOADS? As long as one piece of work is going on, no picture appears and no finger is answered: the turning wheel stops, and the player thinks that the
+// game hangs. Prints the longest pieces of the first loading, of the start of a ride and of the change to another trail, and whose work they were.
+//   node tools/try/loading.mjs <trail> [quality] [slower: 4] [second trail]
+import { createRequire } from 'node:module'; import { startServer } from '../serve.mjs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
+const [map = 'balat', q = 'medium', slow = '4', next = map === 'galata' ? 'balat' : 'galata'] = process.argv.slice(2); setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 900000);
+const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(400000); p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.addInitScript((s) => {
+  localStorage.setItem('dik-inis-v1', JSON.stringify(s)); window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) __long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
+  // Nothing is drawn (there is no graphics chip here, one picture would take a second), but everything is made and sent
+  const P = WebGL2RenderingContext.prototype; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) P[n] = () => {};
+  // What the first picture (stage.prime) still has to build by itself: shaders that nobody has asked for before
+  const T = setInterval(() => { const S = window.__game?.stage; if (!S || S.__p) return; S.__p = true; clearInterval(T); const o = S.prime; S.prime = function (...a) { const I = this.renderer.info, n = I.programs.length, g = I.memory.geometries, t = performance.now(); o.apply(this, a); const L = I.programs.slice(n).map((p) => `${p.name || p.type} ${p.cacheKey.length}`); __prime.push(`first picture: ${Math.round(performance.now() - t)} ms, ${L.length} new shaders of ${I.programs.length}${L.length ? ` (${L.join(', ').slice(0, 300)})` : ''}, ${I.memory.geometries - g} new models`); }; }, 5); window.__prime = [];
+}, { level: map, best: {}, modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true }, best: {} }, set: { quality: q, ctl: 2 }, taught: Object.fromEntries(['steer', 'jump', 'flipB', 'flipF', 'trick', 'crazy', 'fast', 'brake', 'transfer', 'manual', 'dayi'].map((k) => [k, 9])) });
+const cdp = await p.context().newCDPSession(p), brief = (u) => u.replace(/^https?:\/\/[^/]+\//, '').split('?')[0]; await cdp.send('Performance.enable'); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: +slow });
+async function part(name, go, ready) {
+  await cdp.send('Profiler.start'); await go(); await p.waitForFunction(ready); await p.waitForTimeout(1200); const [now, L, first] = await p.evaluate(() => [performance.now(), window.__long.splice(0), window.__prime?.splice(0) || []]), M = (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'Timestamp').value * 1000 - now, { profile: P } = await cdp.send('Profiler.stop');
+  const at = new Map(P.nodes.map((n) => [n.id, n])), up = new Map(); for (const n of P.nodes) for (const c of n.children || []) up.set(c, n.id); const T = []; let t = P.startTime; P.samples.forEach((id, i) => { t += P.timeDeltas[i]; T.push([t / 1000 - M, id, (P.timeDeltas[i + 1] || 0) / 1000]); });
+  const key = (n) => { const f = n.callFrame; return `${f.functionName || '(nameless)'}${f.url ? ` ${brief(f.url)}:${f.lineNumber + 1}` : ''}`; }; L.sort((a, b) => b[1] - a[1]); console.log(`\n${name}: ${L.length} pieces of more than 50 ms, ${Math.round(L.reduce((s, e) => s + e[1], 0))} ms together${first.map((t) => '\n  ' + t).join('')}`);
+  for (const [s, d] of L.slice(0, 7)) {
+    const own = new Map(), all = new Map(); for (const [t, id, ms] of T) if (t >= s && t < s + d) { const k = key(at.get(id)); if (/^\((idle|root)\)/.test(k)) continue; own.set(k, (own.get(k) || 0) + ms); const seen = new Set(); for (let u = id; u; u = up.get(u)) { const k = key(at.get(u)); if (/^\(root|^\(anon/.test(k) || seen.has(k)) continue; seen.add(k); all.set(k, (all.get(k) || 0) + ms); } }
+    const top = (M, n) => [...M].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${Math.round(v)}`).join(' | '); console.log(`  ${Math.round(d)} ms at ${Math.round(s)}: ${top(all, 5)}\n        by itself: ${top(own, 4)}`);
+  }
+}
+await part(`first loading (${map}, ${q}, ${slow} times slower)`, () => p.goto(`http://127.0.0.1:${port}/index.html?level=${map}`), 'window.__game?.state==="menu"');
+await part('start of a ride', () => p.evaluate(() => { const g = __game; g.unlocked = () => true; g.play(g.def.id); }), '["count","ride"].includes(__game.state)');
+await part(`change to ${next}`, () => p.evaluate((m) => { __game.play(m); }, next), `__game.def.id==="${next}"&&["count","ride"].includes(__game.state)`); await b.close(); process.exit(0);

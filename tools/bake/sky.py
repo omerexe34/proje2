@@ -99,30 +99,56 @@ def directions(w, h, jx=.5, jy=.5):
     a = np.radians(A0 + (np.arange(w) + jx) / w * (A1 - A0)); e = np.radians(E1 - (np.arange(h) + jy) / h * (E1 - E0)); a, e = np.meshgrid(a, e); return np.stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)], -1).astype(np.float32)
 
 
-# height, thickness, cover, size, density of the clouds and high thin clouds of every look
+# the air of every look. heap: clouds with a shape (see `heaps`); without it a layer of noise clouds: height, thickness, cover, size, density. high: thin high clouds (fire: their own light, colour and strength)
 SKY = {
-    'balat': dict(cov=.49, h=(1100, 2700), S=6400, k=.030, off=(900, 5200), high=.35, seed=3), 'mardin': dict(cov=.36, h=(2300, 3300), S=6200, k=.022, off=(2200, 800), high=.75, seed=5),
-    'liman': dict(cov=.52, h=(1000, 2600), S=6600, k=.032, off=(3000, 9000), high=.3, seed=7), 'uludag': dict(cov=.46, h=(1500, 2900), S=6400, k=.030, off=(400, 7100), high=.5, seed=9), 'istanbul': dict(cov=.42, h=(1200, 2200), S=6200, k=.026, off=(5200, 3100), high=.3, seed=11),
+    'balat': dict(heap=dict(seed=3, spot=3, n=8., size=(420., 1300.), base=1150., tall=(.55, 1.1), kinds=9), high=.4, seed=3), 'mardin': dict(heap=dict(seed=5, spot=5, n=5., size=(300., 900.), base=1900., tall=(.28, .55), kinds=9, near=8000.), high=.85, seed=5),
+    'liman': dict(heap=dict(seed=7, spot=4, n=9., size=(480., 1500.), base=1050., tall=(.55, 1.05), kinds=9), high=.4, seed=4, cov=.52, h=(1000, 2600), S=6600, k=.032, off=(3000, 9000)), 'uludag': dict(heap=dict(seed=9, spot=7, n=7., size=(380., 1200.), base=1400., tall=(.55, 1.1), kinds=9), high=.6, seed=7),
+    'istanbul': dict(heap=dict(seed=11, spot=5, n=5., size=(900., 2600.), base=1500., tall=(.22, .40), kinds=9, near=7000., k=20.), high=.35, seed=5),
 }
+
+
+def air(look): return {**SKY[look.base], **look.d.get('air', {})}
+
+
+def heaps(c, f, L, rng):
+    """Cumulus clouds with a shape (cumulus.py). c: seed (shapes), spot (another number: the same clouds in other places), n (clouds in 100 km²), size (half width from…to), base (height), tall and lobes of the shapes, lit (azimuth and height of their light if it is not the sun's)."""
+    import cumulus as C
+    if 'lit' in c: a, e = np.radians(c['lit']); L = np.array((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)), np.float32)
+    n = 128; T = _worley(n, 8, c['seed'] + 40) * .56 + _worley(n, 16, c['seed'] + 41) * .28 + _worley(n, 32, c['seed'] + 42) * .16; r = np.random.default_rng(c['seed']); kinds = [(c['tall'][0] + (c['tall'][1] - c['tall'][0]) * r.random(), int(r.integers(*c.get('lobes', (4, 10))))) for _ in range(c.get('kinds', 10))]
+    G = C.shapes(T, L, c['seed'], kinds); r = np.random.default_rng(c.get('spot', c['seed'])); I = C.place(r, c['n'], c['size'], c['base'], kinds, near=c.get('near', 2600.), far=c.get('far', 42000.)); return C.walk(G, T, I, f, L.astype(np.float64), rng.random(len(f)).astype(np.float64), c.get('k', 34.))
 
 
 def paint(look, d, size, seed=1, steps=56):
     """Radiance of the sky picture (h, w, 3)."""
-    w, h = size; rng = np.random.default_rng(seed); dirs = directions(w, h); f = dirs.reshape(-1, 3).copy(); base = look.sky(np.column_stack([f[:, :2], np.maximum(f[:, 2], .004)])); L = look.dir.astype(np.float32); B, D = volumes(d['seed']); o = march(B, D, f, L, *map(float, d['h']), d['cov'], float(d['S']), float(d['off'][0]), float(d['off'][1]), d['k'], steps, rng.random(len(f)).astype(np.float32), 42000.0)
+    w, h = size; rng = np.random.default_rng(seed); dirs = directions(w, h); f = dirs.reshape(-1, 3).copy(); base = look.sky(np.column_stack([f[:, :2], np.maximum(f[:, 2], .004)])); L = look.dir.astype(np.float32); B, D = volumes(d['seed'])
+    if d.get('heap'): o = heaps(d['heap'], f, L, rng)
+    else: o = march(B, D, f, L, *map(float, d['h']), d['cov'], float(d['S']), float(d['off'][0]), float(d['off'][1]), d['k'], steps, rng.random(len(f)).astype(np.float32), 42000.0)
     if 'cloud' in look.d['sky']: tint = lin(look.d['sky']['cloud'])
     else: tint = np.ones(3, np.float32)
     # thin high clouds: streaks drawn out by the wind
-    t = 8200 / np.maximum(f[:, 2], .03); u, v = f[:, 0] * t, f[:, 1] * t; hi = _streaks(B, u, v) * d['high'] * np.clip((f[:, 2] - .03) / .16, 0, 1); g = np.clip(f @ L, 0, 1)[:, None]; hic = (look.sun * (.20 + .5 * g ** 8) + look.mid * look.power * .5) * tint; c = base * (1 - hi[:, None]) + hic * hi[:, None]
-    sun = look.sun * tint * .92; amb = (look.mid * .55 + look.zen * .45) * look.power * .72; low = look.street * look.sun * max(.1, look.dir[2]) / math.pi * .55 + look.hor * look.power * .30; cl = sun * o[:, 0:1] + amb * o[:, 1:2] + low * o[:, 2:3] * .55; far = np.exp(-(o[:, 4:5] / 26000) ** 1.4); haze = look.hor * look.power * (1 + .25 * look.glow * g ** 3); a = 1 - o[:, 3:4]; c = c * o[:, 3:4] + (cl * far + haze * a * (1 - far))
+    t = 8200 / np.maximum(f[:, 2], .03); u, v = f[:, 0] * t, f[:, 1] * t; hi = _streaks(u, v, 60 + d['seed']) * d['high'] * np.clip((f[:, 2] - .03) / .16, 0, 1); g = np.clip(f @ L, 0, 1)[:, None]; hic = lin(d['fire'][0]) * d['fire'][1] if d.get('fire') else (look.sun * (.20 + .5 * g ** 8) + look.mid * look.power * .5) * tint; c = base * (1 - hi[:, None]) + hic * hi[:, None]
+    sun = look.sun * tint * .92; amb = (look.mid * .55 + look.zen * .45) * look.power * .72; low = look.street * look.sun * max(.1, look.dir[2]) / math.pi * .55 + look.hor * look.power * .30; cl = sun * o[:, 0:1] + amb * o[:, 1:2] + low * o[:, 2:3] * .42; far = np.exp(-(o[:, 4:5] / 26000) ** 1.4); haze = look.hor * look.power * (1 + .25 * look.glow * g ** 3); a = 1 - o[:, 3:4]; c = c * o[:, 3:4] + (cl * far + haze * a * (1 - far))
     # haze towards the horizon, and what lies below it
     k = np.exp(-np.maximum(f[:, 2:3], 0) / .055) * .75; c = c * (1 - k) + haze * k; return c.reshape(h, w, 3)
 
 
+@nb.njit(cache=True)
+def _soft(x, y, s):
+    """Smooth noise of the plane, about -.7 … .7."""
+    i, j = math.floor(x), math.floor(y); fx, fy = x - i, y - j; u, v = fx * fx * fx * (fx * (fx * 6 - 15) + 10), fy * fy * fy * (fy * (fy * 6 - 15) + 10); r = 0.0
+    for p in range(2):
+        for q in range(2): h = _hash(int(i) + p, int(j) + q, 7, s) / 4294967295.0 * 6.2831853; r += (u if p else 1 - u) * (v if q else 1 - v) * (math.cos(h) * (fx - p) + math.sin(h) * (fy - q))
+    return r
+
+
 @nb.njit(parallel=True, cache=True)
-def _streaks(B, u, v):
+def _streaks(u, v, seed):
+    """Cirrus: combed fibres in patches, a little bent. u, v: metres in the plane of the ice clouds."""
     o = np.zeros(len(u), np.float32)
     for i in nb.prange(len(u)):
-        x, y = u[i] / 38000, v[i] / 38000; a, b = x * .94 + y * .34, -x * .34 + y * .94; w = _tex(B, a * .7, b * .7, .71) - .5; q = _tex(B, a * .55 + w * .22, b * 2.3 + w * .35, .22) * .6 + _tex(B, a * 1.6 + w * .3, b * 7.0 + w * .6, .55) * .28 + _tex(B, a * 4, b * 19, .83) * .12; m = _tex(B, a * .23 + .4, b * .3, .5); o[i] = max(0.0, min(1.0, (q - .50 + (m - .5) * .5) * 2.6)) ** 1.2
+        x, y = u[i] / 1000, v[i] / 1000; a, b = x * .90 + y * .44, -x * .44 + y * .90; b += 2.6 * _soft(a / 17, b / 23, seed) + .7 * _soft(a / 6, b / 9, seed + 1); m = _soft(a / 21 + 3.1, b / 9.5, seed + 2) + .5 * _soft(a / 9, b / 4.6 + 1.7, seed + 3) + .06
+        if m <= 0: continue
+        f = _soft(a / 11, b / 1.5, seed + 4) + .62 * _soft(a / 6.3, b / .62, seed + 5) + .36 * _soft(a / 3.6, b / .27, seed + 6) + .2 * _soft(a / 2.1, b / .12, seed + 7); o[i] = min(1.0, m * 2.6) ** 1.3 * max(0.0, min(1.0, .42 + f * .95)) ** 1.5
     return o
 
 
@@ -138,9 +164,9 @@ def main():
 
 
 def main_(name, draft, o):
-    t = time.time(); look = Look(name); k = 4 if draft else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, {**SKY[look.base], **look.d.get('air', {})}, (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
+    t = time.time(); look = Look(name); d = air(look); k = 4 if draft else 1 if d.get('heap') else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, d, (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
     from scipy import ndimage as nd
-    s = .8; img = np.stack([nd.gaussian_filter(img[..., c], s) for c in range(3)], -1); im = Image.fromarray((tone(img, look.exposure) * 255 + .5).astype(np.uint8))
+    s = .8 if k > 1 else .5; img = np.stack([nd.gaussian_filter(img[..., c], s) for c in range(3)], -1); im = Image.fromarray((tone(img, look.exposure) * 255 + .5).astype(np.uint8))
     im = im.resize(SIZE, Image.BICUBIC); p = np.asarray(im, np.float32) / 255
     if look.lamps: p = stars(look, p.copy(), SIZE)
     p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); os.makedirs(os.path.dirname(os.path.abspath(o)), exist_ok=True)

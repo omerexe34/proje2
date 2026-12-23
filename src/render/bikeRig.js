@@ -55,7 +55,7 @@ function wheelDisc(hi, lo) {
 // Its picture, u around the wheel. Lower half: spokes, dense at the hub (v 0), thin at the rim (0.5); upper half: tread from side to side
 let smearT = null;
 function smear() {
-  if (smearT) return smearT; const W = 512, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), h = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }, wave = (x, n, k) => { let s = 0; for (let j = 1; j <= n; j++) s += Math.sin(x * TAU * Math.round(3 + 40 * h(j + k)) + 9 * h(j + k + 50)); return s / Math.sqrt(n); };
+  if (smearT) return smearT; const W = 512, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), h = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }, known = new Map(), wave = (x, n, k) => { const q = k * 1024 + Math.round(x * W); let s = known.get(q); if (s !== undefined) return s; s = 0; for (let j = 1; j <= n; j++) s += Math.sin(x * TAU * Math.round(3 + 40 * h(j + k)) + 9 * h(j + k + 50)); known.set(q, s /= Math.sqrt(n)); return s; };      // (the same all the way down a column: worked out once)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, u = x / W, low = y < H / 2, v = low ? (y + 0.5) / (H / 2) : (y + 0.5 - H / 2) / (H / 2); let r, a;
     if (low) { const R = 0.034 + 0.25 * v; a = Math.min(0.6, 0.028 / R) * (1 + 0.42 * wave(u, 6, 3)); r = 74 + 22 * wave(u, 5, 9); }

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { U } from './globals.js';
 import { SHINE, mirrorCube } from './shine.js';
 import { show } from './lists.js';
+import { breath } from './kits.js';
 import { loadGLB, dropGLB, decode } from '../core/assets.js';
 import { damp, clamp } from '../core/math.js';
 
@@ -43,9 +44,10 @@ void main() {
 }`;
 
 export class Showroom {
-  static async load(stage) {
-    const g = await loadGLB(FILE, true), R = stage.renderer; try {
-      const r = new Showroom(stage, g.scene); r.pic.userData.shrink = true; await Promise.all([r.pic, r.pano].map(async (t) => { t.image = await decode(t, stage.q.lod > 0.5 ? 0 : 1100); t.needsUpdate = true; })); r._around(); R.initTexture(r.pic); for (const t of [r.pic, r.pano]) { t.image?.close?.(); t.source.file = null; } await stage.compile(r.scene, r.scene); return r;
+  // wanted() → false: a ride has begun in the meantime. Then everything stops at once: what is left of the work would come right into the first seconds of it
+  static async load(stage, wanted = () => true) {
+    const g = await loadGLB(FILE, true), R = stage.renderer; let r = null; const on = async () => { await breath(); if (r && !wanted()) { for (const t of [r.pic, r.pano]) t.image?.close?.(); r.dispose(); r = null; } return !!r; }; try {
+      if (!wanted()) return null; r = new Showroom(stage, g.scene); r.pic.userData.shrink = true; await Promise.all([r.pic, r.pano].map(async (t) => { t.image = await decode(t, stage.q.lod > 0.5 ? 0 : 1100); t.needsUpdate = true; })); if (!(await on())) return null; r._around(); if (!(await on())) return null; R.initTexture(r.pic); for (const t of [r.pic, r.pano]) { t.image?.close?.(); t.source.file = null; } await stage.compile(r.scene, r.scene, { stop: () => !wanted() }); return (await on()) ? r : null;
     } finally { dropGLB(FILE); }
   }
 

@@ -70,6 +70,7 @@ case $what in
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   paint) node tools/try/paint.mjs $id "$@";;
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
+  loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
