@@ -3,6 +3,7 @@
 // trail itself gets its finer light from the strip like every street (street.js). Few triangles, no light at run time.
 //   const g = hill(world, { a: 'forestfloor', b: 'meadow', bank: 'earthwall', up: (x, d) => …, down: (x, d) => …, mix: (x, z) => 0..1, tint })
 //   … place trees with world.put (world.H now knows the hill) …; g.shade()
+// The ground of the hillside also grows into the outer lanes of the trail (`rim`: their surface, `rimWide`: metres; Street.rim)
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, MOOD, moody } from './globals.js';
 import { smoothstep, noise2, lerp, clamp01 } from '../core/math.js';
@@ -29,7 +30,7 @@ void main() {
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
 // rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, beyond = 170 } = {}) {
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, beyond = 170, rim: outer = 'trailedge', rimWide = 0.9 } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + 60)) - 0.13 * Math.max(0, x - T.finishX - 60);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // far from the trail the hill follows the trail only roughly
@@ -60,6 +61,7 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
     let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 0, 1, 0, 1, 0); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
     add(P, V, L, I, wall, -1e9, 1e9);
   }
+  { const G = ground.uniforms; world.street?.rim(outer, (x, z) => [clamp01(mix(x, z < 0 ? zl : zr)), clamp01(1 - (z < 0 ? z - zl : zr - z) / rimWide)], { ta: G.ta, tb: G.tb, uS: G.uS, uRA: G.uRA, uRB: G.uRB }); }
   world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const m of meshes) m.visible = m.userData.xb > x - 14 && m.userData.xa < x + (w.biome.reach || 130) + 90; });
 
   // Shade: every corner looks towards the sun; trees are cones, everything else that is high enough is a box. At the border it takes over the

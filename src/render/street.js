@@ -15,9 +15,15 @@ ${SHADOW_V}
 #ifdef WET
 ${WET_V}
 #endif
+#ifdef RIM
+  attribute vec2 aRim; varying vec4 vRim;
+#endif
 void main() {
   #ifdef WET
     vWet = aWet;
+  #endif
+  #ifdef RIM
+    vRim = vec4( position.x, - position.z, aRim );
   #endif
   vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
@@ -27,11 +33,19 @@ ${MOOD}
 #ifdef WET
 ${WET_F}
 #endif
+#ifdef RIM
+  uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uRA, uRB; varying vec4 vRim;
+#endif
 void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
   mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   #ifdef TURF
     t.rgb *= mix( vec3( 1.0 ), uTurf, smoothstep( -0.03, 0.05, t.g - t.r ) );      // the green share of the border: as dry as the grass beside it
+  #endif
+  #ifdef RIM
+    // the ground of the hillside (hill.js, the same pictures at the same place) grows into the border: no straight line along the trail
+    mediump vec4 ga = texture2D( ta, vRim.xy * uS.x, - 0.35 ), gb = texture2D( tb, vRim.xy * uS.y, - 0.35 ); mediump float gw = smoothstep( -0.22, 0.22, vRim.z - 0.5 + ( gb.a - ga.a ) * 0.5 );
+    ga.rgb *= uRA; gb.rgb *= uRB; ga = mix( ga, gb, gw ); t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + 0.13 * sin( vRim.x * 2.1 + 1.9 * sin( vRim.x * 0.83 ) ) ) );
   #endif
   mediump vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
@@ -98,6 +112,10 @@ export class Street {
   // One mesh per surface for the whole map: a street has few triangles, draw calls are what costs time on a phone
   _meshes() {
     for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
+  }
+  // The ground of the hillside grows into the outer lanes `tile`. side(x, z) → [weight of its second picture, share of the hillside], 0..1; u: uniforms ta, tb, uS, uRA, uRB
+  rim(tile, side, u) {
+    for (const p of this.parts.values()) { if (p.tile !== tile || !p.mesh) continue; const g = p.mesh.geometry, P = g.attributes.position, A = new Uint8Array(P.count * 4), m = p.mesh.material; for (let i = 0; i < P.count; i++) { const [w, k] = side(P.getX(i), P.getZ(i)); A[4 * i] = Math.round(255 * w); A[4 * i + 1] = Math.round(255 * k); } g.setAttribute('aRim', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(A, 4), 2, 0, true)); if (!m.defines.RIM) { m.defines.RIM = 1; Object.assign(m.uniforms, u); m.needsUpdate = true; } }
   }
   dispose() { this.group.traverse((o) => o.geometry?.dispose()); }
 }

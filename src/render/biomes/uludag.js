@@ -7,7 +7,7 @@ import { smoothstep, noise2, lerp, clamp01, rng } from '../../core/math.js';
 // open: 1 = the slope falls away on the right and shows the valley; glade: 1 = meadow with the forest standing back
 const PLAN = { yayla: [1, 1], orman: [0.1, 0], devrik: [0, 0], kovan: [0.5, 1], dere: [0.3, 0.3], eskiorman: [0, 0], teleferik: [1, 0.35], kulube: [0.5, 0.9], vadi: [1, 0.6] };
 const lanes = [{ z0: -4.62, z1: -3.6, tile: 'trailedge' }, { z0: -3.6, z1: 1.2, tile: 'trail', feet: true }, { z0: 1.2, z1: 2.12, tile: 'trailedge' }];
-const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0.02, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
+const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
   id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
