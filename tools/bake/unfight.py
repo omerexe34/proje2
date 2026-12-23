@@ -1,7 +1,8 @@
 """Doubled faces no longer flicker: where two faces of a finished kit lie in one plane, look the same way and show different pictures (flicker.py), the smaller patch is lifted by a millimetre, so that it always lies on top.
 Only positions change, in place: lists, pictures, sizes and the numbers of all points stay, so skin.bin and trim.bin still fit (simple.bin has to be made again).
   python tools/bake/unfight.py kit_liman [kit_…] [models=a,b] [min=6: smallest weight, area in cm² × difference] [lift=1.0 mm] [n=60000] [out=folder] [dry=1]"""
-import io, json, os, struct, sys, time
+import io, json, multiprocessing, os, struct, sys, time
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1'); os.environ.setdefault('OMP_NUM_THREADS', '1')          # (one model per core)
 import numpy as np
 from PIL import Image
 from fight import eyes, overlaps
@@ -95,19 +96,26 @@ def lift(F, name, parts, seen, least, step, n, seed=1):
     return s.sum(), done
 
 
+def work(m):
+    """All rounds for one model, on a core of its own → what to say, patches lifted, the new lists of positions"""
+    F, parts, seen, least, step, n = JOB[0], JOB[1][m], *JOB[2:]; tell = []; sum_ = 0
+    for turn in range(4):
+        s, d = lift(F, m, parts, seen, least, step, n, turn + 1); tell.append(f'{s:.0f}' + (f' ({d})' if d else '')); sum_ += d
+        if not d: break
+    return m, tell, sum_, [(p[1], np.array(F.raw(p[1])[0])) for p in parts] if sum_ else []
+
+
 def main():
-    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; only = set(filter(None, o.get('models', '').split(','))); least, step, n = float(o.get('min', 6)), float(o.get('lift', 1.0)), int(o.get('n', 60000))
+    global JOB
+    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; only = set(filter(None, o.get('models', '').split(',')))
     for k in names:
-        path = os.path.join(ROOT, 'assets/models', k + '.glb'); F = File(path); t0 = time.time(); any_ = 0
-        for m, parts in F.models().items():
-            if only and m not in only: continue
-            tell = []
-            for turn in range(4):
-                s, d = lift(F, m, parts, seen, least, step, n, turn + 1); tell.append(f'{s:.0f}' + (f' ({d})' if d else '')); any_ += d
-                if not d: break
-            if len(tell) > 1: print(f'  {m}: weight {" → ".join(tell)}', flush=True)
-        out = os.path.join(o.get('out', os.path.dirname(path)), k + '.glb')
-        if any_ and not o.get('dry'): F.save(out)
+        path = os.path.join(ROOT, 'assets/models', k + '.glb'); F = File(path); t0 = time.time(); any_ = 0; M = F.models(); JOB = (F, M, seen, float(o.get('min', 6)), float(o.get('lift', 1.0)), int(o.get('n', 60000)))
+        with multiprocessing.get_context('fork').Pool(int(o.get('cores', os.cpu_count()))) as P:
+            for m, tell, d, L in P.imap_unordered(work, [m for m in M if not only or m in only]):
+                any_ += d
+                for i, r in L: F.raw(i)[0][:] = r
+                if len(tell) > 1: print(f'  {m}: weight {" → ".join(tell)}', flush=True)
+        if any_ and not o.get('dry'): F.save(os.path.join(o.get('out', os.path.dirname(path)), k + '.glb'))
         print(f'{k}: {any_} patches lifted, {time.time() - t0:.0f} s', flush=True)
 
 
