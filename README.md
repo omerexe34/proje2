@@ -2,7 +2,7 @@
 
 Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, iPhone ve tarayıcıda çalışır, internet istemez.
 
-- **On parkur:** Balat, Mardin, Fener, Liman, Uludağ, Midyat, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece ve yağmur; sokak, merdiven, dam, liman ve dağ.
+- **On iki parkur:** Balat, Mardin, Fener, Liman, Kapadokya, Uludağ, Midyat, Karadeniz, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece, sis ve yağmur; sokak, merdiven, dam, liman, vadi, çay bahçesi ve dağ.
 - **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayıdan Kaç, Düello, Türkiye Turu.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
 - **Bisikletler:** arka amortisörlü, çift tablalı maşalı dört downhill bisikleti, hepsinin adı uydurma. **Boran**: alüminyum, yüksek pivot. **Yaman**: tam karbon yarış gövdesi. **Zıpkın**: uzun, düz çizgili karbon. **Fişek**: karbon ön, ham metal arka.
@@ -23,7 +23,7 @@ Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 
 **Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
 
-Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler ekranın üstündeki çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+Ayarlarda **Kolay** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler ZIPLA düğmesinin çevresindeki halkayı doldurur; dolunca **Deli Mod** açılır, puanlar sekize katlanır.
 
 ## Oynama biçimleri
 
@@ -48,6 +48,10 @@ node tools/serve.mjs
 ```
 
 Çıkan adresi tarayıcıda aç. Kurulum adımı yoktur.
+
+## Oyun takılırsa
+
+Ayarlar → **Oyun bilgisi**: hangi görüntünün nerede ve neden geciktiği yazar. **Hepsini kopyala** ile alıp gönderebilirsin. Oyun kendiliğinden hiçbir yere bilgi yollamaz.
 
 ## Telefona kurma ve mağazaya koyma
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { U, FOG_V } from './globals.js';
 import { Hero } from './hero.js';
 import { show } from './lists.js';
+import { uncast } from './caster.js';
 import { BIKE_PAINT, BIKES, RIDERS } from '../game/garage.js';
 import { clamp, clamp01, lerp, smooth01 } from '../core/math.js';
 
@@ -12,7 +13,7 @@ export class Foe {
   static async create(world, rider, look = {}) {
     const f = new Foe(world), mine = BIKE_PAINT.findIndex((p) => p.id === look?.paint), paint = BIKE_PAINT[(Math.max(0, mine) + 3 + RIDERS.findIndex((r) => r.id === rider)) % BIKE_PAINT.length].id, model = BIKES.find((b) => b.id !== look?.model)?.id || BIKES[0].id;
     f.save = { d: { look: { rider, number: '', bike: { ...look, model, paint }, riders: {} } }, tryOn: null }; const h = f.hero = await Hero.create(world, { rider, bike: model }); h.detail = 'ride'; h.group.name = 'Foe'; h.setVisible(false);
-    const { dress } = await import('./gear.js'); await dress(h, f.save); show(h.group, 'ride'); h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; }); return f;      // (the shadow map holds only the player; under him lies a soft shadow)
+    const { dress } = await import('./gear.js'); await dress(h, f.save); show(h.group, 'ride'); uncast(h); h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; }); return f;      // (the shadow map holds only the player; under him lies a soft shadow)
   }
   constructor(world) {
     this.w = world; const m = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader: FOG_V + 'attribute float dark; varying vec2 vU; varying float vF; void main(){ vU = uv * 2.0 - 1.0; vec4 w = instanceMatrix * vec4( position, 1.0 ); vF = dark * ( 1.0 - fogOf( w.xyz - cameraPosition ).a ); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec2 vU; varying float vF; void main(){ float d = length( vU ); gl_FragColor = vec4( 0.05, 0.06, 0.10, exp( - 3.4 * d * d ) * smoothstep( 1.0, 0.7, d ) * vF ); }' });

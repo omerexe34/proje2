@@ -1,6 +1,6 @@
 """BORAN, the park and race bike of welded aluminium with a high pivot and an idler -> assets/models/bike_dh.glb
 
-    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
+    PY=python3      # 3.13 with tools/bake/requirements.txt
     $PY tools/blender/bike_dh.py                     # everything; --fast, --warm, --parts and --out as in bike.py
     $PY tools/blender/bike_dh.py --kin               # table of the rear suspension
     $PY tools/blender/bike_dh.py --check             # do parts touch anywhere in the travel?

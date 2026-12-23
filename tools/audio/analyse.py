@@ -107,7 +107,7 @@ def report(name, a, b, meta, chans, outdir, tag=''):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('tracks', nargs='+'); ap.add_argument('--wav', default='/tmp/claude-0/s/937855865124/scratchpad/audio/wav'); ap.add_argument('--mp3', action='store_true')
+    ap = argparse.ArgumentParser(); ap.add_argument('tracks', nargs='+'); ap.add_argument('--wav', default='tmp/audio/wav'); ap.add_argument('--mp3', action='store_true')
     o = ap.parse_args()
     from scipy.io import wavfile
     for n in o.tracks:
