@@ -66,7 +66,7 @@ export class Game {
   // A newer call wins; when a file does not arrive, the player can try again or go back to the map that worked last.
   async load(id, opt = {}) {
     this.asked = [id, opt]; this.busy++; const n = (this._ln = (this._ln || 0) + 1), old = () => n !== this._ln, D = this.diary, name = levelById(id)?.name || id; D.load(name); D.at(`${name}, yükleme`); store.set(BUSY, String((+store.get(BUSY) || 0) + 1));
-    try { await this._load(id, opt, old); if (!old()) this.good = id; } catch (e) { if (old()) return; console.error(e); D.wrong(e); this.state = 'trouble'; this._drop()(); this.def = null; this.audio?.resume?.(); this.ui.show('trouble', { retry: () => this.load(id, opt), menu: this.good && this.good !== id ? () => this._giveUp() : null }); } finally { this.busy--; this._sweep(); if (!old()) { store.set(BUSY, ''); D.loaded(this); } }
+    try { await this._load(id, opt, old); if (!old()) this.good = id; } catch (e) { if (old()) return; console.error(e); D.wrong(e); this.state = 'trouble'; this._drop()(); this.def = null; this.audio?.resume?.(); this.ui.show('trouble', { retry: () => this.load(id, opt), menu: (this.good || 'balat') !== id ? () => this._giveUp() : null }); } finally { this.busy--; this._sweep(); if (!old()) { store.set(BUSY, ''); D.loaded(this); } }
   }
   async _load(id, { menu = false, note = '', then, held = null } = {}, old) {
     this._noRoom(); this.state = 'loading'; this.stage.near = false; if (this.late) this._level(this.late); this.ui.loading(id, 0); if (note) { const p = this.ui.scr?.querySelector('p'); if (p) p.textContent = note; } const { def, track, biome } = await loadLevel(id); if (old()) return; const sound = this.heard.then(() => this.audio?.load(def.music || biome.id, biome.id, !!track.hunts?.length)); this.save.tryOn = null; const stay = this.hero?.sig === this._sig() && this.hero, past = this._drop(stay); const w = this.world = new CityWorld(this.stage, track, biome); this.def = def; this.track = track;
@@ -155,18 +155,19 @@ export class Game {
   }
   _noted() {
     let N = null; try { N = JSON.parse(store.get(NOTE) || 'null'); } catch { /* damaged */ } if (!N || typeof N !== 'object') return null; this.noted = true;
-    if (N.id && levelById(N.id)?.ready && Math.abs(Date.now() - N.at) < (!platform.native ? (N.lost ? 12e4 : 0) : N.tour ? 432e5 : 36e5)) return N;
+    if (N.id && levelById(N.id)?.ready && Math.abs(Date.now() - N.at) < (!platform.native ? (N.lost ? 12e4 : 0) : N.tour ? 432e5 : 36e5) && !(+store.get(BUSY) >= 2)) return N;      // (twice in a row the phone has given up while it was loading: not a third time)
     // too long ago (a ride one hour, the tour twelve), or a way to play that ends when it is left: the gears are paid, once
     const n = Math.min(9999, Math.floor(Number(N.pay ?? (N.got || 0) + (N.tour?.sum?.gears || 0)))); if (n > 0) { this.save.earn(n); this.save.flush(); } store.set(NOTE, ''); return null;
   }
   _reopen(N) { try { this._goOn(N); } catch (e) { console.warn('ride: ' + e.message); /* damaged */ this.tour = null; store.set(NOTE, ''); this.newRun(true); this.menu(); } }
   _goOn(N) {
-    this.tour = N.tour?.lives > 0 ? Object.assign(new Tour(N.id), N.tour) : null; if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); r.crashX = N.x - 3; r.respawn(); this._hold(r);
+    const T = this.tour = N.tour?.lives > 0 ? Object.assign(new Tour(N.id), N.tour) : null; if (T) { const n = T.maps.length; T.shift = ((T.maps.indexOf(N.id) - T.stage) % n + n) % n; /* (a new version may have more trails) */ }
+    if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); r.crashX = N.x - 3; r.respawn(); this._hold(r);
   }
   // The next trail does not come (no file, no memory) and the player would rather leave: what the tour has brought so far counts
   _giveUp() {
     const T = this.tour; let res = null; if (T && !T.done && T.stage) { T.done = true; this.finish(null); res = this.results; } this.tour = null;
-    this.load(this.good, { menu: true, then: res ? () => { this.menu(); this.tour = T; this.results = res; this.state = 'results'; this.ui.show('results', res); } : undefined });
+    this.load(this.good || 'balat', { menu: true, then: res ? () => { this.menu(); this.tour = T; this.results = res; this.state = 'results'; this.ui.show('results', res); } : undefined });
   }
 
   // ---- flow --------------------------------------------------------------------------------------------------------------
@@ -190,7 +191,7 @@ export class Game {
   rewind() { if (this.state !== 'ride' || !this.ways.mode?.rewind) return; this.ways.mode.rewind(); this.sfx('whoosh', { pitch: 0.7 }); }
   // (once 60 has been the right rhythm for this phone, it stays; changed only when nobody rides)
   _rate() { platform.rate((this.at60 ||= this.stage.pace.sixty) ? 60 : 0); }
-  start() { this._noRoom(); this._rate(); this.audio?.resume?.(); this.state = 'count'; this.diary.at(`${this.def.name}, ${this.ways.id}`); this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) this.pause(); }
+  start() { this._noRoom(); this._rate(); this.audio?.resume?.(); this.state = 'count'; this.diary.at(`${this.def.name}, ${this.ways.id}`); this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) { this.pause(); this._note(); } }
   // Leaving the endless ride before the lives are gone still pays score, gears and record
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; this._unnote(); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
   restart() { if (this._endTour() || (this.state === 'results' && this._tried(() => this.restart()))) return; this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();

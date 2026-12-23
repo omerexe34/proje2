@@ -24,7 +24,7 @@ const JOKE = ['Kask işe yaradı!', 'Yıldızları gördün mü?', 'Eller gidona
 // The buttons for the air: name and trick, in the order of the grid
 const MOVES = [['flipb', 'Geri takla'], ['flipf', 'İleri takla'], ['super', 'Superman'], ['whip', 'Tailwhip'], ['spin', '360'], ['nohand', 'No-Hander']];
 // One of these stands under the name while a map is loading, one after the other
-const TIPS = ['Zıplamak için basılı tut, rampanın ucunda bırak.', 'Hareketi yere değmeden bitir, yoksa düşersin.', 'Hareket yaptıkça Deli Mod dolar. Dolunca puanlar ×8 olur.', 'Merdivende sola git: duvara, sağa git: çatıya çıkarsın.', 'Dişlilerin çoğunu topla: hedef üstte yazar.', 'Dayı peşindeyse fren yok, hızlan!', 'Rampadan önce bir hareketi basılı tut: uçta onunla zıplarsın.', 'İki teker aynı anda yere değerse hızlanırsın.'];
+const TIPS = ['Zıplamak için basılı tut, rampanın ucunda bırak.', 'Hareketi yere değmeden bitir, yoksa düşersin.', 'Hareket yap, Deli Mod’u doldur: puanlar ×8 olur.', 'Merdivende sola gidersen duvara, sağa gidersen çatıya çıkarsın.', 'Dişlilerin hepsi şart değil: kaç tane lazım, üstte yazar.', 'Dayı peşindeyse fren yok, hızlan!', 'Rampadan önce bir hareketi basılı tut: uçta onunla zıplarsın.', 'İki teker aynı anda yere değerse hızlanırsın.'];
 // What to press, right where it is pressed (at: l the left thumb, r the jump button, m the tricks). then: what comes after it, while the button is held
 export const HINTS = {
   steer: { at: 'l', key: ['left', 'right'], text: 'Sağa sola git,|dişlileri topla', keys: '← →' }, jump: { at: 'r', key: 'action', text: 'Basılı tut', then: 'Rampanın|ucunda bırak', keys: 'Boşluk' }, flipB: { at: 'l', air: true, key: 'left', text: 'Havada bas:|geri takla', keys: '←' }, flipF: { at: 'l', air: true, key: 'right', text: 'Havada bas:|ileri takla', keys: '→' },
@@ -38,8 +38,8 @@ const FREE = {
 let first = false;                                                    // the very first ride: one thing after the other, the way up the wall comes later
 export const hintOf = (id, free) => (first && id === 'transfer' ? undefined : free && FREE[id] ? { ...HINTS[id], ...FREE[id] } : HINTS[id]);
 const SHOUT = {
-  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!'] },
-  teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?'], miss: ['Terliğimi geri getir!'] }, kopek: {},
+  dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!', 'Nasıl nişan ama!', 'Bir tane daha var!'] },
+  teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?', 'Terlik şaşmaz!'], miss: ['Terliğimi geri getir!'] }, kopek: {},
 };
 // Nobody says the same thing twice before everything has been said
 const DECK = {}, lineOf = (kind, what) => { const L = SHOUT[kind]?.[what], k = kind + what; if (!L) return ''; if (!DECK[k]?.length) { DECK[k] = L.slice().sort(() => Math.random() - 0.5); if (L.length > 1 && DECK[k].at(-1) === DECK[k + 1]) DECK[k].reverse(); } return (DECK[k + 1] = DECK[k].pop()); };
@@ -117,9 +117,12 @@ export class UI {
   // ---- what is said while riding: every kind of message has one place, and only one of each stands there ----
   // The middle: the trick, an escape, a fall. Its size comes from the number of its letters, nothing is measured
   toast(html, cls = '', ms = 1350) {
-    this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
-    if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; this.over.append(t); this.big = { n: t, key, crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
+    const was = cls === 'crash' || cls === 'crazyt' ? '' : this._unread(); this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
+    if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; if (was) { let q = t.querySelector('small'); if (!q) t.append(q = document.createElement('small')); q.insertAdjacentHTML('beforeend', was); ms += 400; t.style.animationDuration = ms + 'ms'; if (this.just) this.just.n = t; }
+    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
   }
+  // Points in the middle that nobody could have read yet (a trick, and at once the escape or the rush that came with it): their name and number, for the second line of the next call
+  _unread() { const B = this.big, p = B && !B.crash && !B.crazy && performance.now() - B.t < 650 && B.n.querySelector('small')?.firstChild?.data?.match(/\+[\d.]+/); return p ? `<i>${esc(B.key)} ${p[0]}</i>` : ''; }
   _quiet() { clearTimeout(this._bigT); this.big?.n.remove(); this.big = null; }
   // The left edge: what is paid, one line; a white pennant for what has been won
   // key: the same once more (×3, ×4) only changes its number. Everything stands long enough to be read: what comes sooner waits, and only the last of them
@@ -138,7 +141,7 @@ export class UI {
   bonus(e) {
     const T = this.s.taught, B = this.big, name = (e.name || 'Kırdın').replace(/!$/, ''); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
-    if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); s.textContent = '+' + num(e.points); return; }
+    if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); if (s.firstChild?.nodeType === 3) s.firstChild.data = '+' + num(e.points); else s.prepend('+' + num(e.points)); return; }
     const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
     // (one crate is no news, a row of them is)
     const P = this._paid(name, e.points); if (e.smash && P.n < 3) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, name);
@@ -146,7 +149,8 @@ export class UI {
   _ring() { this.e.b3.classList.add('hit'); clearTimeout(this._ringT); this._ringT = setTimeout(() => this.e.b3.classList.remove('hit'), 420); }
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
-  crazy(on) { if (on) this.toast('<span>DELİ MOD</span><small>Puanlar ×8, dişliler sana uçuyor</small>', 'crazyt', 1700); }
+  // (who has read three times what it does sees the trick that has brought it)
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
@@ -191,12 +195,15 @@ export class UI {
 
   // ---- screens -------------------------------------------------------------------------------------------------------------
   show(name, data) {
+    this.born = performance.now();
     this.name = this.root.dataset.scr = name; this.shut(); this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this._noTip(); } if (name === 'menu' || name === 'results') { this._quiet(); this._hush(); clearTimeout(this._nextT); this.slip = this.just = null; this.cnt = null; this.over.replaceChildren(); this.e.pts.replaceChildren(); this.news.length = 0; this.last = { f24: this.last.f24 }; }
     if (ride) { const R = this.g.run; this.last.shown = R.tricks.score; this.last.full = this.last.top = undefined; if (!R.time) { this.fresh = first = this.rookie && this.s.set.help !== 'expert'; this.news.length = 0; } return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.ready?.(); if (!this.touch) this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
   }
   refresh() { this._setTouch(); }
   back() { const n = this.name; if (this.shut()) return; if (n === 'privacy' || n === 'info') this.show('settings'); else if (n === 'garage') this.g.leaveGarage(); else if (n === 'goals') this.show('menu'); else if (n === 'help' && this.sub) { this.sub = false; this.show('settings'); } else if (n === 'settings' || n === 'help') this.show(this.from || 'menu'); else if (n === 'results') this.g.quit(); else if (n === 'trouble') this.scr.querySelector('[data-a=menu]')?.click(); }
-  _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
+  // (whoever taps twice behind the finish line means the ride, not the button of the last screen that has come up under his thumb: it listens a moment later)
+  _early(e) { return e.isTrusted && this.name === 'results' && performance.now() - this.born < 450; }
+  _on(root, map) { root.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || this._early(e)) return; const [a, v] = b.dataset.a.split(':'); this.g.sfx(a === 'back' ? 'uiBack' : 'ui'); map[a]?.(v, b, e); }); return root; }
   // A sheet over the screen that is open. shut(): closes it again → true: there was one (back button of the phone)
   sheet(title, html, map, cls = '') {
     this.shut(); const v = el('<div class="veil"></div>'), n = this._on(el(`<div class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${title.split('<')[0]}" tabindex="-1"><h2>${title}</h2>${html}</div>`), map), was = document.activeElement; v.addEventListener('click', () => { this.g.sfx('uiBack'); this.shut(); }); this.root.append(v, n); this.open = [v, n, was]; if (this.scr) this.scr.inert = true;
@@ -241,7 +248,7 @@ export class UI {
     return this._on(n, { pick: (id, b) => { if (b.classList.contains('on')) { play(); return; } choose(id); to(b); }, play, settings: () => { this.from = 'menu'; this.show('settings'); }, goals: () => this.show('goals'), garage: () => g.garage(), full: () => g.fullscreen(),
       foe: (i) => { W.S.foe = +i; g.save.write(); draw(); }, opt: (k) => { W.S.opt[k] = !W.S.opt[k]; g.save.write(); draw(); },
       // every trail at once: a strip of its picture, its stars, what it still wants; the chosen one shows more
-      all: () => { const s = g.save.stars(), nx = fresh ? null : this.nextFor(''), at = sel().id; this.sheet(`Parkurlar<small>${s} / ${list().length * 3} yıldız</small>`, `<div class="strips">${list().map((l) => { const open = W.open(l), on = l.id === at, need = l.need - s; return `<button data-a="spot:${l.id}" class="${on ? 'on' : ''}${open ? '' : ' shut'}" style="background-image:url(${stripOf(l.id, on)})"${on ? ' aria-current="true"' : ''}><span><b>${esc(l.name)}</b><small>${esc(l.place)}${l === nx ? '<i class="spot"></i>Sıradaki' : ''}</small></span>${open ? this._stars(l.id) : `<span class="wants">${need} yıldız daha${lineIcon('lock')}</span>`}${on ? `<svg class="ln" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${l.path || ''}"/></svg>` : ''}</button>`; }).join('')}</div>`, { spot: (id) => { this.shut(); choose(id); to(row.querySelector(`[data-a="pick:${id}"]`), false); } }); },
+      all: () => { const s = g.save.stars(), nx = fresh ? null : this.nextFor(''), at = sel().id; this.sheet(`Parkurlar<small>${s} / ${list().length * 3} yıldız</small>`, `<div class="strips">${list().map((l) => { const open = W.open(l), on = l.id === at, need = l.need - s; return `<button data-a="spot:${l.id}" class="${on ? 'on' : ''}${open ? '' : ' shut'}" style="background-image:url(${stripOf(l.id, on)})"${on ? ' aria-current="true"' : ''}><span><b>${esc(l.name)}</b><small>${esc(l.place)}${l === nx ? '<i class="spot"></i>Sıradaki' : ''}</small></span>${!open ? `<span class="wants">${need} yıldız daha${lineIcon('lock')}</span>` : fresh || g.save.best(l.id) ? this._stars(l.id) : '<span class="wants">Yeni</span>'}${on ? `<svg class="ln" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${l.path || ''}"/></svg>` : ''}</button>`; }).join('')}</div>`, { spot: (id) => { this.shut(); choose(id); to(row.querySelector(`[data-a="pick:${id}"]`), false); } }); },
       ways: () => this.sheet('Nasıl süreceksin?', wayList(W, sel().id, g.save.stars()), { way: (id) => { W.choose(id); this.shut(); fill(); } }, 'broad') });
   }
   _goals() { return goalsScreen(this); }
@@ -293,7 +300,7 @@ export class UI {
   // ---- the last screen: above what was done, below what it brought, one button for what comes next ----
   // The one line about it, the most important first: a new trail, the bike that was tried, a new piece of equipment, a new rank, or what is nearest
   _toNext({ def, r, unlocked, goals }) {
-    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; if (unlocked?.length) return line(`${unlocked.length > 1 ? 'Yeni parkurlar açıldı' : 'Yeni parkur açıldı'}: ${esc(unlocked.map((l) => l.name).join(', '))}`); const T = tried(g); if (T) return T; if (won) return line(won);
+    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; if (unlocked?.length) return line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`); const T = tried(g); if (T) return T; if (won) return line(won);
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
@@ -304,9 +311,11 @@ export class UI {
   // The page itself, for the race and for the other ways (ui/ways.js). o: { where, big, did: [lines], flag, say: words for a friend, stars, pay, next, go: button, side: buttons below }
   won(o, map) {
     const g = this.g, can = o.say && (platform.native || !!navigator.share), side = [['re', 'undo', 'Tekrar sür'], ['garage', 'bike', 'Garaj'], ['quit', 'left', 'Menü']].filter(([a]) => (a === 're' ? o.again : a !== 'garage' || g.hasGarage));
-    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
+    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : ''}${/[gjpqyçş]/.test(o.big) ? ' tail' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
       `${o.go}<div class="nav">${side.map(([a, i, t]) => `<button data-a="${a}">${lineIcon(i)}${t}</button>`).join('')}</div>`, { re: () => g.restart(), quit: () => g.quit(), garage: () => g.garage(), share: () => platform.share(`Dik İniş: ${o.say} Geçebilir misin?`), ...map });
   }
+  // The button of the next ride: the hill it goes down is its upper edge, as on the first screen
+  rideButton(a, text, L) { return `<button class="go${L?.path ? ' hill' : ''}" data-a="${a}" data-first>${L?.path ? this._hill(L.path) : ''}<span>${text}</span></button>`; }
   _results(R) {
     if (R.way) return wayResults(this, R);
     const g = this.g, { def, r, stars, news, earn, unlocked, was } = R, G = def.goals, S = g.save.best(def.id)?.stars || stars, need = Math.ceil(r.gearsTotal * 0.9), d = was ? r.time - was : 0;
@@ -316,6 +325,6 @@ export class UI {
     const nx = def.endless ? null : unlocked[0] || this.nextFor(def.id), on = nx && nx.id !== def.id && S.some(Boolean), flag = news.first ? (def.endless ? '' : 'Parkur tamam') : G.gold && r.score >= G.gold && news.score ? 'Altın derece' : news.score ? 'Yeni rekor' : '';
     const n = this.won({ where: esc(def.name), big: num(r.score), flag, say: news.score && !news.first ? `${def.name} parkurunda ${num(r.score)} puan yaptım.` : '', stars: html, pay: goalsPay(R.goals, earn, this.s.gears), next: this._toNext(R), again: on,
       did: def.endless ? [`${r.stages} parkur<small>${clockText(r.time)}</small>`] : [`${clockText(r.time)}${was ? `<small>${Math.abs(d) < 0.05 ? 'En iyi sürenle aynı' : d < 0 ? `En iyi sürenden ${dec(-d)} sn hızlı` : `${dec(d)} sn geride`}</small>` : ''}`, `${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`],
-      go: on ? `<button class="go" data-a="next" data-first>Sıradaki: ${esc(nx.name)}</button>` : '<button class="go" data-a="re" data-first>Tekrar sür</button>' }, { next: () => { g.save.trial = null; g.play(nx.id); } }); this.count(n, r.score); return n;
+      go: on ? this.rideButton('next', `Sıradaki: ${esc(nx.name)}`, nx) : this.rideButton('re', 'Tekrar sür', def) }, { next: () => { g.save.trial = null; g.play(nx.id); } }); this.count(n, r.score); return n;
   }
 }
