@@ -11,6 +11,7 @@ Stages of Kaan: cut trousers top bake_top bake_trousers gloves shoes neck export
 Stages of the others (rider_a_cast.py: who they are, hair, base layers, pads; rider_a_race.py: race jerseys, race trousers and shoes; rider_a_kit2.py: Baran's shirt and trousers):
 cut trousers top bake_top bake_trousers gloves shoes headgear body [pads] export. The files hold no helmet, goggles or face: the game takes them from
 assets/models/gear_head.glb (src/render/headgear.js). `headgear` only fetches the helmet that shades beard, braid and collar while they are baked.
+After `export` or `swap` always run tools/blender/rider_a_round.py <name> (one second, needs no cache): it makes the neck opening round and marks the collar for the game.
 Cache: $RIDER_A_CACHE, else <tmp>/rider_a_cache. Everything is seeded; the same code gives the same file.
 
 How it works: skeleton and build (rider_a_spec) → body as a signed distance field (rider_a_body) → garment patterns as quad
