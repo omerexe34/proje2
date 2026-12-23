@@ -99,7 +99,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       n.xz -= mud * ( 1.0 - 0.6 * rut ) * vec2( dot( a, ax * vec4( 0.0088, 0.0070, 0.0053, 0.0050 ) ) + dot( e, bx * vec4( 0.0033, 0.0027, 0.0023, 0.0021 ) ) * fine, dot( a, az * vec4( 0.0088, 0.0070, 0.0053, 0.0050 ) ) + dot( e, bz * vec4( 0.0033, 0.0027, 0.0023, 0.0021 ) ) * fine );
     }
     // light of the place without the earth: what is left when the picture is divided out
-    w = mix( w, uMudC * ( l / max( tone, 0.08 ) ) * mix( 1.0 + 0.14 * h - 0.25 * rut, 1.45, pool ), max( mud, pool * smoothstep( 0.05, 0.3, g.g ) ) );
+    w = mix( w, uMudC * ( l / max( tone, 0.08 ) ) * mix( 1.0 + 0.14 * h - 0.25 * rut, MUDPOOL, pool ), max( mud, pool * smoothstep( 0.05, 0.3, g.g ) ) );
   #endif
   if( pool > 0.01 ) {
     n = mix( n, vec3( - vWet.y, 1.0, 0.0 ), pool ); wv.xy = sin( vec2( dot( p, vec2( 5.25, 3.125 ) ), dot( p, vec2( - 6.75, 9.875 ) ) ) + uTime * vec2( 1.3, - 1.9 ) + 1.3 * sin( p.yx * vec2( 2.375, 1.625 ) + uTime * 0.5 ) ); wv.zw = sin( vec2( dot( p, vec2( 19.75, - 7.125 ) ), dot( p, vec2( 8.875, - 27.75 ) ) ) + uTime * vec2( 3.1, - 3.8 ) + 2.2 * wv.yx );
@@ -111,7 +111,11 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   // what is mirrored: clear in the water, dull on damp and on polished stones
   n = normalize( n ); float cs = max( - dot( v, n ), 0.02 ), f = 1.0 - cs; f *= f * f * sqrt( f );
   #ifdef MUD
-    f = ( 0.10 + 0.90 * f * f ) * mix( 0.75, 0.62, mud );      // muddy water shows its own brown first
+    #ifdef CLEAR
+      f = ( 0.14 + 0.86 * sqrt( f * sqrt( f ) ) ) * mix( 1.0, 0.85, mud );      // after the rain: brown at the bottom, but the sky lies on it
+    #else
+      f = ( 0.10 + 0.90 * f * f ) * mix( 0.75, 0.62, mud );      // muddy water shows its own brown first
+    #endif
   #else
     f = 0.10 + 0.90 * f;
   #endif
@@ -156,6 +160,7 @@ class Share { constructor() { this.h = new Uint32Array(1024); this.n = 0; } add(
 
 export class Wet {
   // cfg (from the biome): share: part of the riding surface under water, damp: part of it that is damp, mud: number of mud patches per 100 m,
+  // clear: muddy puddles mirror the sky like clean ones (after the rain) instead of showing mostly their brown,
   // polish: how much a dry stone shines in the middle of the lane, oil: how much oil floats on some puddles, lamps: how much brighter than white the lights of the night are, clouds: how cloudy the mirrored sky is, vivid: how much stronger its colours are than in the picture of the sky, long: stretches the puddles along the street, seed
   constructor(world, cfg = {}) {
     const t0 = performance.now(), T = world.track; this.world = world; this.cfg = cfg; this.data = new Uint8Array(W * H * 4); this.x0 = T.x0; if (T.line) { this._lengths(T); this._ground(T); this._field(T); }
@@ -167,7 +172,7 @@ export class Wet {
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
   // Another quality level (also right after loading): weak phones neither read nor keep the pictures
   level(q, mats) { const u = this.U, low = this.mode(q) < 2; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
-  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1 } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
+  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.95' : '1.45', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
   // … and how deep it is: light and dark on asphalt or concrete are stains, not hollows

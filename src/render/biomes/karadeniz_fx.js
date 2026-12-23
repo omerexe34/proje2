@@ -26,7 +26,8 @@ export function along(world, name, material, order, L, { back = 6, behind = 6, r
   const g = new THREE.BufferGeometry(), n = L.reduce((s, p) => s + p.I.length, 0), I = new Uint32Array(n), R = []; let o = 0, v = 0; const names = Object.keys(L[0].at); for (const p of L) { for (let i = 0; i < p.I.length; i++) I[o + i] = p.I[i] + v; R.push([p.a, p.b, o, p.I.length]); o += p.I.length; const [d, s] = p.at[names[0]]; v += d.length / s; }
   for (const k of names) { const s = L[0].at[k][1], D = new Float32Array(L.reduce((q, p) => q + p.at[k][0].length, 0)); let c = 0; for (const p of L) { D.set(p.at[k][0], c); c += p.at[k][0].length; } g.setAttribute(k, new THREE.BufferAttribute(D, s)); } g.setIndex(new THREE.BufferAttribute(I, 1));
   const m = new THREE.Mesh(g, material); m.name = name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; (group || world.scene).add(m);
-  world.addUpdater((dt, w) => { const x = w.cam.position.x, b = w._back ? behind : back; let i = 0, j = R.length; while (i < j && R[i][1] < x - b) i++; if (from !== null) while (i < j && by[i] < x + from) i++; while (j > i && (by ? by[j - 1] >= x + reach && from === null : R[j - 1][0] > x + reach)) j--; if (by && from !== null) while (j > i && R[j - 1][0] > x + reach) j--; m.visible = j > i; if (m.visible) g.setDrawRange(R[i][2], R[j - 1][2] + R[j - 1][3] - R[i][2]); }); return m;
+  world.addUpdater((dt, w) => { const x = w.cam.position.x, b = w._back ? behind : back; let i = 0, j = R.length; while (i < j && R[i][1] < x - b) i++; if (from !== null) while (i < j && by[i] < x + from) i++; while (j > i && (by ? by[j - 1] >= x + reach && from === null : R[j - 1][0] > x + reach)) j--; if (by && from !== null) while (j > i && R[j - 1][0] > x + reach) j--; m.visible = j > i; if (m.visible) g.setDrawRange(R[i][2], R[j - 1][2] + R[j - 1][3] - R[i][2]); });
+  m.userData.reach = (a, b) => { let i = 0, j = R.length; while (i < j && R[i][1] < a) i++; while (j > i && R[j - 1][0] > b) j--; return j > i ? [R[i][2], R[j - 1][2] + R[j - 1][3] - R[i][2]] : [0, 0]; }; return m;
 }
 
 // ---- solid things of our own: rock and tea --------------------------------------------------------------------------------------
@@ -44,29 +45,36 @@ void main() {
   #ifdef TEA
     // seen from further away the leaves melt into one: large light and dark spots keep the rows alive
     float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; t.rgb *= ( 0.80 + 0.40 * big ) * mix( vec3( 0.86, 0.94, 0.92 ), vec3( 1.20, 1.08, 0.86 ), vLt.y );
+  #elif defined( FADE )
+    // paved ground: where the weight grows the stones sink one by one into the grass below
+    float al = smoothstep( - 0.16, 0.16, 0.5 - vLt.y + ( t.a - 0.5 ) * 0.7 );
   #else
     vec4 b = texture2D( tb, vUv * uS.y, - 0.35 ); t = mix( t, b, smoothstep( - 0.2, 0.2, vLt.y - 0.5 + ( b.a - t.a ) * 0.5 ) );
   #endif
   float lit = heroLit(); vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), vLt.x * lit ) * vLt.z * contact();
-  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
+  #ifdef FADE
+    gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al );
+  #else
+    gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
+  #endif
 }`;
 
 // Collects triangles in stretches along the trail: one mesh per stretch, drawn only while it is near. fine: up to this many metres the finer of two forms is shown (lv 1: finer, 2: coarser, 0: one form for both)
 export class Heap {
-  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240, fine = 0 } = {}) { Object.assign(this, { world, material, order, part, name, reach, fine }); this.L = new Map(); this.tris = 0; }
+  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240, fine = 0, fade = false } = {}) { Object.assign(this, { world, material, order, part, name, reach, fine, fade }); this.L = new Map(); this.tris = 0; }
   bin(x, lv = 0) { const k = Math.floor(x / this.part), key = k * 4 + lv; let b = this.L.get(key); if (!b) this.L.set(key, b = { lv, at: k * this.part, P: [], T: [], C: [], I: [], xa: 1e9, xb: -1e9 }); return b; }
   // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners
   grid(ni, nj, at, x = null, lv = 0) {
     const G = []; let xm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); } const b = this.bin(x ?? xm, lv), n = b.P.length / 3;
     for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); }
-    for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
+    const none = (k) => this.fade && G[k][6] > 0.985; for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k; if (none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
   }
   build() {
-    for (const lv of [0, 1, 2]) { const L = [...this.L.values()].filter((b) => b.lv === lv && b.I.length).sort((p, q) => p.at - q.at); if (!L.length) continue; for (const b of L) this.tris += b.I.length / 3; const near = lv === 1, far = lv === 2; along(this.world, this.name, this.material, this.order, L.map((b) => ({ a: b.xa, b: b.xb, I: b.I, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })), { back: 6, behind: 70, reach: this.reach, ...(near && { reach: this.fine, by: L.map((b) => b.at) }), ...(far && { from: this.fine, by: L.map((b) => b.at) }) }); } this.L.clear(); return this;
+    for (const lv of [0, 1, 2]) { const L = [...this.L.values()].filter((b) => b.lv === lv && b.I.length).sort((p, q) => p.at - q.at); if (!L.length) continue; for (const b of L) this.tris += b.I.length / 3; const near = lv === 1, far = lv === 2, m = along(this.world, this.name, this.material, this.order, L.map((b) => ({ a: b.xa, b: b.xb, I: b.I, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })), { back: 6, behind: 70, reach: this.reach, ...(near && { reach: this.fine, by: L.map((b) => b.at) }), ...(far && { from: this.fine, by: L.map((b) => b.at) }) }); if (far) m.userData.span = m.userData.reach; /* what the mirror shows */ } this.L.clear(); return this;
   }
 }
-export function solid(world, a, b, sa, sb) {
-  const tea = !b, m = new THREE.ShaderMaterial({ name: 'karadeniz_' + a, vertexShader: SOLID_V, fragmentShader: SOLID_F, defines: { ...(tea ? { TEA: 1 } : {}), ...(world.q.soft ? { SOFT: 1 } : {}) }, uniforms: { ...U, ta: { value: world.tiles.texture(a) }, tb: { value: world.tiles.texture(b || a) }, uS: { value: new THREE.Vector2(1 / sa, 1 / (sb || sa)) } }, side: THREE.DoubleSide, fog: false, toneMapped: false }); world.tiles.mats.set('karadeniz_' + a, m); return m;
+export function solid(world, a, b, sa, sb, { fade = false } = {}) {
+  const tea = !b && !fade, m = new THREE.ShaderMaterial({ name: 'karadeniz_' + a, vertexShader: SOLID_V, fragmentShader: SOLID_F, ...(fade ? { transparent: true, depthWrite: false } : {}), defines: { ...(tea ? { TEA: 1 } : fade ? { FADE: 1 } : {}), ...(world.q.soft ? { SOFT: 1 } : {}) }, uniforms: { ...U, ta: { value: world.tiles.texture(a) }, tb: { value: world.tiles.texture(b || a) }, uS: { value: new THREE.Vector2(1 / sa, 1 / (sb || sa)) } }, side: THREE.DoubleSide, fog: false, toneMapped: false }); world.tiles.mats.set('karadeniz_' + a, m); return m;
 }
 
 // Broken rock: cells with a plane of their own each. → height in metres at (u, v)
@@ -92,6 +100,19 @@ export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16,
   }); return heap;
 }
 
+// A wall of dry stones along points [[x, z] …], its foot in the ground. h: how high above the ground (or level(x, z): the height of its top), w: how thick, moss: how much grows on its top
+export function wall(heap, path, { ground, h = 0.7, level = null, w = 0.44, seed = 1, moss = 0.6, step = 0.7 } = {}) {
+  const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], n = Math.max(3, Math.round(len / step) + 1), sun = heap.world.sun; if (len < 0.8) return;
+  const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])); return [lerp(path[k - 1][0], path[k][0], f), lerp(path[k - 1][1], path[k][1], f)]; };
+  // side (-1 … 1 across the wall), share of the height, normal: across, up
+  const RING = [[-1.10, 0, -1, 0.05], [-1, 0.45, -1, 0.08], [-0.94, 0.94, -0.8, 0.5], [-0.42, 1.04, -0.15, 1], [0.42, 1.04, 0.15, 1], [0.94, 0.94, 0.8, 0.5], [1, 0.45, 1, 0.08], [1.10, 0, 1, 0.05]], N = V3();
+  heap.grid(n, RING.length, (i, j) => {
+    const s = len * i / (n - 1), [x, z] = pos(s), a = pos(Math.max(0, s - 0.5)), b = pos(Math.min(len, s + 0.5)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, end = i === 0 || i === n - 1 ? 0.25 : 1, [sd, up, na, nu] = RING[j], jag = noise2(s / 0.55 + seed * 9, j * 0.7, 31), o = sd * w / 2 * end * (1 + 0.10 * jag), X = x + nx * o, Z = z + nz * o, g = ground(X, Z), top = level ? level(x, z) : ground(x, z) + h, y = up ? lerp(g, top + 0.05 * jag + 0.05 * noise2(s / 2.1, seed, 33), up) : Math.min(g, top - 0.1) - 0.25;
+    N.set(nx * na, nu, nz * na).normalize(); const d = N.dot(sun), across = [0, 0.4, 0.85, 1.05, 1.4, 1.6, 2.05, 2.45][j] * Math.max(0.6, h);
+    return [X, y, Z, s + 0.37 * seed, across, smoothstep(-0.05, 0.5, d), clamp01((up > 0.9 ? 0.10 + moss * 0.34 : 0.02 + 0.16 * moss * up) + 0.50 * noise2(s / 1.9, seed * 2.1, 35)), (0.92 + 0.46 * clamp01(d)) * (up < 0.1 ? 0.5 : 1) * (0.96 + 0.10 * jag)];
+  }); return heap;
+}
+
 // A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion with a flat, bumpy top, trimmed at the sides. ground(x, z) for the feet
 export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0 } = {}) {
   const n = pts.length; if (n < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[n - 1];
@@ -110,19 +131,21 @@ attribute vec4 st; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varyin
 ${FOG_V}
 void main() { vUv = uv; vSt = st; vP = position; vFog = fogOf( position - cameraPosition ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 // uv.x: metres across, uv.y: how long the water has been on its way, in seconds: where it runs fast the pattern stretches by itself.
-// st: place across -1 … 1, foam, light, clear edges (1: the water ends in a soft wet line). The bed of round stones is part of the picture: nothing has to be mixed with what lies below
+// st: place across -1 … 1, foam, light, clear edges (1: the water ends in a soft wet line, up to 2: and it is shallow, one sees the stones). The bed of round stones is part of the picture: nothing has to be mixed with what lies below
 const STREAM_F = /* glsl */`
 uniform sampler2D map, bed; uniform float uTime; uniform vec3 uDeep, uSkyLow, uSkyHigh; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
 void main() {
   highp float t = vUv.y - uTime; float n = texture2D( map, vUv.xy * vec2( 0.11, 0.05 ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.10 + n * 0.10, fract( t * 0.125 ) ) ), b = texture2D( map, vec2( vUv.x * 0.24 - n * 0.16 + 0.37, fract( t * 0.25 ) ) );
-  float rip = a.r * 0.55 + b.r * 0.45 - 0.5, s = a.g * 0.55 + b.g * 0.45, side = abs( vSt.x ), deep = 1.0 - smoothstep( 0.25, 0.95, side + rip * 0.4 );
-  vec3 st = texture2D( bed, vP.xz * 0.38 + vec2( rip, - rip ) * 0.05 ).rgb, c = st * mix( vec3( 0.80, 0.84, 0.74 ), uDeep * 1.9, deep * 0.9 );
-  highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * 0.30 + rip * 0.25, 0.0, 1.0 ), f = 1.0 - up; f = 0.05 + 0.80 * f * f * f;
+  float rip = a.r * 0.55 + b.r * 0.45 - 0.5, s = a.g * 0.55 + b.g * 0.45, side = abs( vSt.x ), flat_ = clamp( vSt.w - 1.0, 0.0, 1.0 ), deep = ( 1.0 - smoothstep( 0.25, 0.95, side + rip * 0.4 ) ) * ( 1.0 - 0.72 * flat_ );
+  vec3 st = texture2D( bed, vP.xz * 0.38 + vec2( rip, - rip ) * 0.05 ).rgb, c = st * mix( mix( vec3( 0.80, 0.84, 0.74 ), vec3( 0.84, 0.90, 0.80 ), flat_ ), uDeep * 1.9, deep * 0.9 );
+  // light that the ripples gather on the bottom: a bright, moving net
+  c *= 1.0 + flat_ * 0.20 * smoothstep( 0.35, 0.95, texture2D( map, vP.xz * vec2( 0.13, 0.17 ) + vec2( rip, a.a - 0.5 ) * 0.16 + vec2( - uTime * 0.021, uTime * 0.034 ) ).b );
+  highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * ( 0.30 + 0.35 * flat_ ) + rip * ( 0.25 + 0.55 * flat_ ), 0.0, 1.0 ), f = 1.0 - up; f = 0.05 + 0.80 * f * f * mix( f, 1.0, 0.6 * flat_ );
   c = mix( c, mix( uSkyLow, uSkyHigh, clamp( up * 1.6, 0.0, 1.0 ) ), clamp( f, 0.0, 0.85 ) );
   // white where it breaks: long threads along the current, closed only where it falls
   float foam = vSt.y + 0.10 * smoothstep( 0.6, 1.0, side ), w = smoothstep( 0.92 - 0.66 * foam, 1.22 - 0.60 * foam, s * 0.80 + 0.26 * b.a + 0.30 * rip ); c = mix( c, vec3( 0.93, 0.96, 0.955 ) * ( 0.82 + 0.20 * b.a ), w * 0.95 );
   float g = smoothstep( 0.60, 0.95, s + rip ) * ( 1.0 - w ); c += g * 0.16 * f; c *= vSt.z;
-  float e = mix( 1.0, smoothstep( 1.0, 0.80, side + ( b.r - 0.5 ) * 0.34 ), vSt.w );
+  float e = mix( 1.0, smoothstep( 1.0, 0.80, side + ( b.r - 0.5 ) * 0.34 ), min( vSt.w, 1.0 ) );
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, e );
 }`;
 // Falling water. st: place across -1 … 1, how closed the sheet is, light, how much it has turned into spray (0 at the lip … 1 at the foot)
@@ -145,7 +168,7 @@ export class Water {
   // A stream along points { x, y, z, w (width), v (metres per second), foam, light }. level: 0 = all corners across as high as the middle
   run(pts, { nj = 5, edge = 1, order = 61, u0 = 0 } = {}) {
     let t = 0; const n = pts.length, L = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; if (i) t += Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) / (0.5 * (p.v + a.v)); return { ...p, t, nx: -dz / l, nz: dx / l }; });
-    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2; return [p.x + p.nx * o, p.y - 0.05 * f * f, p.z + p.nz * o, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge]; } }], this.stream, order);
+    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2; return [p.x + p.nx * o, p.y - 0.05 * f * f, p.z + p.nz * o, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge + (p.flat ?? 0)]; } }], this.stream, order);
   }
   // A sheet that falls from the line a → b ([x, y, z] of its ends) for h metres, thrown forward by `out` along the direction n = [x, z]
   drop(a, b, h, { n = [-1, 0], out = 1.6, v0 = 2.0, g = 9.8, close = 0.8, light = 1, wide = 1.12, ni = 14, nj = 9, order = 63, steps = null } = {}) {
@@ -206,6 +229,28 @@ export class Shafts {
     const m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'shafts', vertexShader: `attribute vec4 a; attribute float k; uniform vec3 uSun; uniform float uTime; varying vec3 vK; varying vec2 vT; void main() { vec3 v = position - cameraPosition; vec3 n = normalize( cross( uSun, v ) ); vec3 p = position + n * a.x * a.z * ( 1.0 + 0.5 * a.y ); float d = length( v ); vK = vec3( a.x, a.y, a.w * smoothstep( ${near[0].toFixed(1)}, ${near[1].toFixed(1)}, d ) * ( 1.0 - smoothstep( ${(reach * 0.6).toFixed(1)}, ${reach.toFixed(1)}, d ) ) * ( 0.75 + 0.25 * sin( uTime * 0.6 + k * 40.0 ) ) ); vT = vec2( k * 5.0 + a.x * 0.10, a.y * 0.5 + uTime * 0.01 ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
       fragmentShader: 'uniform sampler2D map; uniform vec3 uCol; varying vec3 vK; varying vec2 vT; void main() { float e = 1.0 - vK.x * vK.x; float n = texture2D( map, vT ).r; gl_FragColor = vec4( uCol * e * e * smoothstep( 0.0, 0.25, vK.y ) * ( 1.0 - smoothstep( 0.45, 1.0, vK.y ) ) * ( 0.45 + 0.9 * n ) * vK.z, 0.0 ); }', uniforms: { ...U, map: { value: noise() }, uSun: { value: s }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })); m.name = 'shafts'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m); world.addUpdater((dt, w) => { const x = w.cam.position.x; m.visible = b > x && a < x + reach && !w._back; });
   }
+}
+
+// ---- birds and butterflies: one picture of two wings, everything else is done where the corners are worked out ---------------------------------------
+// items: { x, y, z (middle of the circle), r (its radius), v (metres per second, negative: the other way round), size (wing to wing), kind (0: glides … 1: flutters), color, k (phase) }
+const BIRD_V = /* glsl */`
+attribute vec4 a, b; attribute vec3 c; uniform float uTime; varying vec3 vC; varying vec4 vFog;
+${FOG_V}
+void main() {
+  float r = max( a.w, 0.2 ), t = b.x / r * uTime + b.y * 6.283, k = b.w, ph = b.y * 47.0, way = sign( b.x );
+  vec3 o = a.xyz + vec3( cos( t ) * r + k * 0.7 * sin( uTime * 1.9 + ph ), 0.10 * r * sin( t * 2.0 + ph ) + k * ( 0.5 * sin( uTime * 2.3 + ph * 1.7 ) + 0.12 * sin( uTime * 9.0 + ph ) ), sin( t ) * r * 0.7 + k * 0.7 * sin( uTime * 1.3 + ph * 2.0 ) );
+  vec2 f = normalize( vec2( - sin( t ), 0.7 * cos( t ) ) * way ), s = vec2( - f.y, f.x );
+  float beat = mix( smoothstep( 0.1, 0.7, sin( uTime * 0.55 + ph ) ), 1.0, max( k, b.z < 0.6 ? 0.75 : 0.0 ) ), wing = mix( 0.20, 0.05, k ) + beat * mix( 0.50, 1.15, k ) * sin( uTime * mix( b.z < 0.6 ? 26.0 : 7.5, 21.0, k ) + ph ), q = abs( position.z );
+  vec3 p = vec3( position.x, position.y + wing * q * ( 0.5 + 0.5 * q ), position.z * ( 1.0 - 0.22 * wing * wing * q ) ) * b.z * 0.5; float roll = - way * 0.42 * ( 1.0 - k ); p.yz = vec2( p.y * cos( roll ) - p.z * sin( roll ), p.y * sin( roll ) + p.z * cos( roll ) );
+  vec3 w = o + vec3( f.x * p.x + s.x * p.z, p.y, f.y * p.x + s.y * p.z ); vC = c * ( 0.72 + 0.34 * clamp( 0.5 + wing * sign( position.z ) * 0.5, 0.0, 1.0 ) + 0.10 * position.y ); vFog = fogOf( w - cameraPosition ); gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
+}`;
+export function flock(world, items, { reach = 170, order = 41 } = {}) {
+  if (!items.length) return null; const n = items.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3); items.sort((p, q) => p.x - q.x).forEach((p, i) => { const h = parseInt(p.color.slice(1), 16); A.set([p.x, p.y, p.z, p.r], i * 4); B.set([p.v, p.k ?? hash2(i, 91), p.size, p.kind], i * 4); C.set([(h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255], i * 3); });
+  // body, tail, and on each side a wing of two pieces, swept back
+  const P = [0.62, 0.02, 0, 0.1, 0.09, 0.07, 0.1, 0.09, -0.07, -0.42, 0.02, 0, -0.78, 0.01, 0.16, -0.78, 0.01, -0.16, 0.1, -0.05, 0], I = [0, 1, 2, 1, 3, 2, 0, 6, 1, 0, 2, 6, 6, 3, 1, 6, 2, 3, 3, 4, 5]; for (const s of [1, -1]) { const o = P.length / 3; P.push(0.30, 0.03, 0.04 * s, -0.22, 0.03, 0.04 * s, 0.34, 0.03, 0.48 * s, -0.14, 0.03, 0.46 * s, 0.02, 0.03, 1.0 * s); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4); }
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); for (const [k, v, s] of [['a', A, 4], ['b', B, 4], ['c', C, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, s)); g.instanceCount = n;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'birds', vertexShader: BIRD_V, fragmentShader: 'varying vec3 vC; varying vec4 vFog; void main() { gl_FragColor = vec4( vC * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 ); }', uniforms: { ...U }, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.name = 'birds'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+  world.addUpdater((dt, w) => { const x = w.cam.position.x; m.visible = !w._back && items.some((p) => p.x + p.r > x && p.x - p.r < x + reach); }); return m;
 }
 
 // ---- ropes, and things that move ----------------------------------------------------------------------------------------------------------
