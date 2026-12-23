@@ -56,6 +56,8 @@ case $what in
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   ride) node tools/try/ride.mjs $id "$@";;
+  rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
+  kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed
   feel) node tools/try/feel.mjs tmp/made/feel_${id}_$1 $id "$@";;      # feel balat race t0.5,x404:3:4,land*-0.2:8:4 medium 1 crash=62: how a ride feels, in numbers and series of pictures
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
   horizon) node tools/try/horizon.mjs $id "$@";;          # horizon balat,fener n=8 plates=1: sky and far world as the rider and the mirror see them
