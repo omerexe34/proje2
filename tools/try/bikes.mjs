@@ -14,6 +14,7 @@ await p.addInitScript(({ bk, q }) => localStorage.setItem('dik-inis-v1', JSON.st
 await p.goto(`http://127.0.0.1:${port}/index.html?level=${off(O.ride) ? 'balat' : O.ride}`); await p.waitForFunction('window.__game?.state==="menu"', null, { timeout: 200000 }); console.log('menu', at());
 await p.evaluate(() => { const g = __game; g.stage.auto = false; g.frame = () => {}; window.R0 = g.stage.render; g.calm = (n) => { const S = g.stage, q = g.room; S.render = () => {}; if (q) q.render = () => {}; for (let i = 0; i < n; i++) g.tick(1 / 60, 1 / 60); S.render = R0; if (q) delete q.render; }; });
 const info = (n) => p.evaluate((n) => { const g = __game, i = g.stage.renderer.info; let k = 0, t = 0; g.hero.group.traverseVisible((o) => { if (o.isMesh) { k++; t += Math.min(o.geometry.index?.count || 0, o.geometry.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : 1); } }); return `${n} calls ${i.render.calls} triangles ${i.render.triangles} rider and bike ${k} meshes ${Math.round(t)} triangles, textures ${i.memory.textures}`; }, n).then(console.log);
+const { writeFileSync } = await import('node:fs'), shot = async ({ path }) => { const u = await p.evaluate(() => { const g = __game, c = g.stage.renderer.domElement; g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); return c.toDataURL('image/png'); }); writeFileSync(path, Buffer.from(u.split(',')[1], 'base64')); };
 const V = { back: { a: 180, d: 7, up: 2.4, y: 0.8, fov: 42 }, near: { a: 168, d: 3.6, up: 1.1, y: 0.62, fov: 30 }, side: { a: -90, d: 3.6, up: 0.6, y: 0.62, fov: 30 }, left: { a: 90, d: 3.6, up: 0.6, y: 0.62, fov: 30 }, front: { a: -35, d: 3.6, up: 0.7, y: 0.62, fov: 30 }, tail: { a: 172, d: 2.3, up: 0.45, y: 0.42, fov: 30 } };
 // Rides on until the bike is well in the air ('air') or until the shock is deepest after a real jump ('land').
 const until = (when) => {
@@ -30,7 +31,7 @@ if (!off(O.garage)) {
     for (const t of O.garage.split(',')) {
       const [view, angle, zoom] = t.split('@');
       await p.evaluate(async ({ view, angle, zoom }) => { const g = __game, q = g.room; document.querySelector('[data-a="tab:bike"]')?.click(); document.querySelector(`[data-a="view:${view}"]`)?.click(); await new Promise((r) => setTimeout(r, 40)); g.calm(2); const put = () => { if (!angle) return; g.ga.turn = null; g.ga.a = +angle; g.ga.spin = 0; g.ga.v = 0; }; put(); if (zoom) g.ga.zoom = +zoom; g.calm(150); put(); g.calm(1); g.uiRoot.style.visibility = 'hidden'; if (q) { q.fresh(); for (const o of q.parts) o.visible = false; for (let i = 0; i < 9; i++) q._under(g.stage.renderer); for (const o of q.parts) o.visible = true; } g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, { view, angle, zoom });
-      await p.screenshot({ path: `${out}_${bk.replace(':', '-')}_${t.replaceAll('@', '-')}.png` });
+      await shot({ path: `${out}_${bk.replace(':', '-')}_${t.replaceAll('@', '-')}.png` });
     }
     console.log(bk, at());
   }
@@ -47,7 +48,7 @@ if (!off(O.ride)) {
     first = false;
     for (const when of (O.when || '-').split(',')) {
       if (when !== '-') console.log(bk, when, await p.evaluate(until, when));
-      for (const v of ['game', ...O.views.split(',')]) { await p.evaluate((w) => { window.VIEW = w || null; const g = __game; g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, V[v]); await p.screenshot({ path: `${out}_${O.ride}_${bk.replace(':', '-')}${when === '-' ? '' : '-' + when}_${v}.png` }); }
+      for (const v of ['game', ...O.views.split(',')]) { await p.evaluate((w) => { window.VIEW = w || null; const g = __game; g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, V[v]); await shot({ path: `${out}_${O.ride}_${bk.replace(':', '-')}${when === '-' ? '' : '-' + when}_${v}.png` }); }
     }
     console.log(bk, at());
   }
