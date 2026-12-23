@@ -42,6 +42,10 @@ case $what in
       kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d --out $f; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
       street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
+  # crowd uludag [only=person_a,person_c size=512] [see=person_a,person_a_r] [ride=90,end+0.8]: spectators → assets/models/kit_crowd_<look>.glb, then pictures of them in the game
+  crowd) a=(); s=; x=; for k in "$@"; do case $k in see=*) s=${k#see=};; ride=*) x=${k#ride=};; *) a+=("$k");; esac; done; $BAKE_PY -W ignore tools/bake/kit_crowd.py $id "${a[@]}"; mkdir -p tmp/made/crowd; cp assets/models/kit_crowd_$id.glb tmp/made/crowd/; cp -r tmp/crowd/drape tmp/made/crowd/ 2>/dev/null || true
+    [ -n "$s" ] && node tools/try/models.mjs $id only=$s; [ -n "$x" ] && node tools/try/ride.mjs $id $x; true;;
+  people) $BAKE_PY -W ignore tools/bake/kit_crowd_photo.py tmp/made/people $id;;      # people a,b,crowd_c: photographs of spectators as they are modelled, before they are made light and baked
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
