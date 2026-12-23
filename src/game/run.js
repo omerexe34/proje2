@@ -143,10 +143,11 @@ export class Run {
   }
   _push(dv) { const S = this.sim, v = Math.max(0.5, S.speed), ux = S.ch.vx / v, uy = S.ch.vy / v; for (const b of [S.ch, S.rd, S.rw, S.fw]) { b.vx += ux * dv; b.vy += uy * dv; } S.rw.w -= dv / 0.36; S.fw.w -= dv / 0.36; }
   // A landing that is caught carries its speed on. After a long flight the tyres sink into the ground for a moment and would catch on every little edge of it: that took up to half of the speed, right after the best
-  // moment of a trail. And the bike stays down: tyres, springs and legs swallow the blow, it does not hop on like a ball (who jumps again or brakes is let go at once)
+  // moment of a trail. And the bike stays down: tyres, springs and legs swallow the blow, it does not hop on like a ball (who jumps again is let go at once)
   _down(e) { const V = this.v0, a = e.slope; if (e.grade === 'sketchy' || e.air < 0.6) return; this.downT = 0.4; this.downV = (V.vx * Math.cos(a) + V.vy * Math.sin(a)) * (e.grade === 'perfect' ? 0.98 : 0.92); this.downN = e.vn; }
   _carry(dt) {
-    const S = this.sim; if (!(this.downT > 0) || S.crashed || S.input.brake) return; this.downT -= dt; const a = this.track.slopeAngle(S.x, true), c = Math.cos(a), s = Math.sin(a), D = S.drift(this._dr || (this._dr = {})), v = D.vx * c + D.vy * s, up = D.vy * c - D.vx * s;
+    const S = this.sim, brake = S.input.brake; if (!(this.downT > 0)) return; this.downT -= dt; if (S.crashed || this.halt || (this.downT < 0.25 && S.airTime > 0.03 && S.airTime + (S.landPred?.t ?? 0) > 0.36)) { this.downT = 0; return; } if (brake) this.downV = Math.max(0, this.downV - 10 * brake * dt);      // (the brake takes from it what a brake takes, so nothing pushes when it is let go; whoever flies again is let go for good)
+    const a = this.track.slopeAngle(S.x, true), c = Math.cos(a), s = Math.sin(a), D = S.drift(this._dr || (this._dr = {})), v = D.vx * c + D.vy * s, up = D.vy * c - D.vx * s;
     const dv = clamp(this.downV - v, 0, 60 * dt), dn = this.downN > 7 && up > 0.7 ? (0.7 - up) * (1 - Math.exp(-16 * dt)) : 0; if (!dv && !dn) return; for (const b of S.all) { b.vx += c * dv - s * dn; b.vy += s * dv + c * dn; } S.rw.w -= dv / 0.36; S.fw.w -= dv / 0.36;
   }
   // Whoever crouches in time and lets go right at the edge of a ramp gets points, a push and some flow. Letting go a moment too late (the bike
