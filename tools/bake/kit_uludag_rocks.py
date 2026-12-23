@@ -10,7 +10,7 @@ TAU = 2 * math.pi
 
 
 # ---------------------------------------------------------------------------------------------------- materials
-def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0):
+def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0, lichen=1.0):
     """Weathered grey granite: speckled, cracked, with pale and ochre lichen; moss on everything that looks up; earth stains near the ground.
     path: function (q) → 0..1 where tyres have polished the stone and kept the moss away."""
     A, B2, D = (C(x) for x in c)
@@ -18,7 +18,7 @@ def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095')
     def f(q):
         s = seed * 17 + 3; w = np.stack([q.fbm(1.3, 3, .6, s + k) for k in (1, 2, 3)], 1) - .5; X = q.P + w * .55; big = q.fbm(.8, 4, .6, s + 4); mid = q.fbm(3.4, 5, .62, s + 5); fine = q.fbm(17, 4, .62, s + 6); _, e0, r0, _ = cells(X * (1, 1, 1.5), .95, .95, s + 7); _, e1, r1, _ = cells(X * (1, 1, 1.3) + 5, .36, .95, s + 8); gr = q.fbm(75, 2, .6, s + 9)
         cr = np.maximum(step(e0, .014, .003) * step(mid, .40, .60), .40 * step(e1, .008, .002) * step(big, .52, .66)) * crack; c = mix(mix(A, B2, step(mid * .6 + r0 * .4, .25, .7)), D, step(big, .5, .8) * .7); c = sc(c, (.70 + .46 * mid) * (.80 + .40 * fine) * (.86 + .28 * gr) * (.90 + .2 * r1)); c = mix(c, C('#b08f6c'), step(q.fbm(1.9, 5, .6, s + 10), .58, .78) * .38)
-        li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .67, .74); c = mix(c, C('#c3c7b2'), li * .55); oc = step(q.fbm(7.5, 6, .66, s + 12), .72, .77); c = mix(c, C('#b58c3c'), oc * .5); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
+        li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .67, .74); c = mix(c, C('#c3c7b2'), li * .55 * lichen); oc = step(q.fbm(7.5, 6, .66, s + 12), .72, .77); c = mix(c, C('#b58c3c'), oc * .5 * lichen); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
         up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + .46 * up + .10 * q.ao + .16 * cr, .97 - .30 * moss, 1.04 - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C('#3f5a22'), C('#7d9040'), step(q.fbm(9, 4, .6, s + 15), .3, .75)); c = mix(c, sc(mc, .50 + .72 * fine), ms); c = mix(c, sc(np.broadcast_to(C('#a39e90'), (q.n, 3)), .62 + .55 * fine), pt * .55)
         lo = step(q.z + (mid - .5) * .5, .42, .02) * soil * (1 - .5 * ms); c = mix(c, sc(np.broadcast_to(C('#6e553a'), (q.n, 3)), .6 + .8 * fine), lo * .8); c = mix(c, c * 1.35 + .01, q.edge * .45 * (1 - ms)); c = sc(c, 1 - .55 * step(q.ao, .1, .9)); h = .055 * mid + .016 * fine + .02 * r1 * step(e1, 0, .05) - .030 * cr + .012 * ms * (.5 + fine) + .002 * gr; return dict(c=c, h=h * (1 - .6 * pt), paint=tint, rough=.9)
     return Mat(name, f, avg=(A + B2) * .45, rough=.9, spec=.2)

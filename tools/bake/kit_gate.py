@@ -227,7 +227,7 @@ def rough(seed, k=0.30):
 def rock_mouth(st, look):
     """Mountain: a hole in the grey rock, shored with logs; moss, ferns, roots, a signpost."""
     import kit_uludag_rocks as K
-    b = B('mouth', st['seed']); sd = st['seed']; rk = K.granite('gate_rock', moss=st['moss'], soil=0.45, seed=sd); inn = K.granite('gate_inn', c=('#5f6162', '#75756f', '#88857a'), moss=st['moss'] * 0.35, soil=0.5, seed=sd + 1); wd = P.timber('gate_log', st['timber'], 0.7, sd, knots=1.4); iron = S.metal('gate_iron', '#2b2a29', 0.3, 3, gloss=0.3); q = np.random.default_rng(sd); X = lambda y: 10 - y
+    b = B('mouth', st['seed']); sd = st['seed']; rk = K.granite('gate_rock', moss=st['moss'], soil=0.45, seed=sd); inn = K.granite('gate_inn', lichen=0.10, c=('#5f6162', '#75756f', '#88857a'), moss=st['moss'] * 0.35, soil=0.5, seed=sd + 1); wd = P.timber('gate_log', st['timber'], 0.7, sd, knots=1.4); iron = S.metal('gate_iron', '#2b2a29', 0.3, 3, gloss=0.3); q = np.random.default_rng(sd); X = lambda y: 10 - y
     mv = rough(sd); arc = [mv((0.0, y, z)) for y, z in outline()[0][::-1]]; arc = [(X(y), z) for _, y, z in arc]; xc, nj, nk = X(YC), len(arc), 13
     with b.at(rot=-90, y=10):
         O = []

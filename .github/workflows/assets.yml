@@ -1,5 +1,5 @@
 # Heavy computing for the game on GitHub's machines, one machine for each piece: skies, light of the trails, tunnels, pictures (tools/make.sh).
-# Only started by hand. Results: make-<piece>.zip in the draft release "deneme"; unpack them in the root of the repository.
+# Only started by hand. Results: make-0.zip, make-1.zip … in the draft release "deneme", the piece is named in job.txt; unpack them in the root of the repository.
 name: Assets
 on:
   workflow_dispatch:
@@ -35,10 +35,10 @@ jobs:
           pip install -q -r tools/bake/requirements.txt
           sudo mkdir -p /opt/node-tools && sudo chown "$USER" /opt/node-tools && cd /opt/node-tools && npm init -y > /dev/null && npm i --silent playwright@1.63.0 && npx playwright install --with-deps chromium 2>&1 | tail -3
       - name: Compute
-        run: bash tools/make.sh $JOB
+        run: set -o pipefail; bash tools/make.sh $JOB 2>&1 | tee "$RUNNER_TEMP/log.txt"
       - name: Result
         if: ${{ !cancelled() }}
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env: { GH_TOKEN: '${{ github.token }}', N: 'make-${{ strategy.job-index }}' }
         run: |
-          N=make-$(echo "$JOB" | tr -c 'a-zA-Z0-9\n' '-' | cut -c1-70); (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
-          [ ! -s "$RUNNER_TEMP/list" ] || { zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"; gh release upload deneme "$RUNNER_TEMP/$N.zip" --clobber; }
+          mkdir -p tmp/made; echo "$JOB" > job.txt; cp "$RUNNER_TEMP/log.txt" tmp/made/log.txt || true; (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
+          zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"; gh release upload deneme "$RUNNER_TEMP/$N.zip" --clobber

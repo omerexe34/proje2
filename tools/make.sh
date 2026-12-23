@@ -6,7 +6,7 @@
 #   trail <trail> x1,x2   sky, light, mirror, pictures of the menu, pictures of a ride
 #   gate <look>, play <look>      tunnel, obstacles                  → assets/models/kit_gate_<look>.glb, kit_play_<look>.glb
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
-#   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear: see tools/try/)
+#   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, frames, pools: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
@@ -22,5 +22,8 @@ case $what in
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
+  clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
+  frames) node tools/try/frames.mjs $id "$@";;
+  pools) node tools/try/pools.mjs $id "$@";;
   *) echo "unknown: $what"; exit 2;;
 esac
