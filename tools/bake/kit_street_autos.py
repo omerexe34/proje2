@@ -263,7 +263,7 @@ def disc(b, r, z, mat, n=16):
 
 def van_sign(im):
     from PIL import ImageDraw
-    d = ImageDraw.Draw(im); w, h = im.size; red, brown, gold = '#a8322a', '#5a3216', '#d99a3a'; write(im, 'YOKUŞ FIRINI', (w * 0.64, h * 0.36), 150, red, 'BarlowCondensed-700', spacing=5, max_width=600); write(im, 'TAZE EKMEK  •  SİMİT  •  POĞAÇA', (w * 0.64, h * 0.72), 62, brown, 'BarlowCondensed-600', spacing=2, max_width=600)
+    d = ImageDraw.Draw(im); w, h = im.size; red, brown, gold = '#a8322a', '#5a3216', '#d99a3a'; write(im, 'TAZE EKMEK', (w * 0.64, h * 0.36), 150, red, 'BarlowCondensed-700', spacing=5, max_width=600); write(im, 'SİMİT  •  POĞAÇA  •  BÖREK', (w * 0.64, h * 0.72), 62, brown, 'BarlowCondensed-600', spacing=2, max_width=600)
     d.line([(w * 0.36, h * 0.56), (w * 0.92, h * 0.56)], fill=gold, width=5)
     cx, cy = w * 0.18, h * 0.55                                                # a loaf and ears of wheat
     for i in range(7):

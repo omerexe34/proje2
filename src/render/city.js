@@ -15,6 +15,11 @@ import { QUALITY } from './stage.js';
 import { DEG, clamp, damp, lerp, rng } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+// Things at the kerb: further off they are drawn together with all others that share their picture (kits.js, Placer.build), instead of each kind in a step of its own
+const KERB = ['lamp_double', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'hydrant', 'letter_box', 'notice_board', 'trash_bags', 'cat_house', 'gas_bottles', 'cobbler_box', 'broom_bucket', 'chestnut_cart', 'book_boxes', 'hand_cart', 'bicycle_city', 'bicycle_old', 'scooter', 'moped_crate', 'car_saloon', 'car_taxi', 'car_city', 'crate_orange', 'crate_tomato', 'crate_lemon', 'veg_stack', 'simit_cart', 'flower_stand'];
+// Paint of things that no map gives a colour: every car, scooter, bench has its own (chosen by its place, so it never changes)
+const HUES = { car_saloon: ['#b5342c', '#7fa3b8', '#e6dcc0', '#5f7f63', '#d9a13c', '#f2efe6', '#39506b', '#8a9a9c'], car_city: ['#7fb7b4', '#e9dfc4', '#c4483a', '#9db879', '#f0ede4', '#e0b04a'], van_delivery: ['#f2efe6', '#a9c4bd', '#e6d3a2'], pickup_loaded: ['#7d9cad', '#c9b68c', '#b5483a', '#7f957a'], minibus: ['#f0ece0', '#a7c0cc', '#e3c27a'], scooter: ['#a8cfc8', '#e9dfc4', '#c23b30', '#f0ede4', '#8fa9bd'], bench_blue: ['#4f8fa8', '#6a9a78', '#d8c79c'] };
+
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
@@ -50,12 +55,12 @@ export class CityWorld {
   // y: height above the street (or `abs` for a height in the world); names may be a list to choose from
   put(name, { x = 0, y, dy = 0, z = 0, tint = null, order = 4, ...o } = {}) {
     if (Array.isArray(name)) { name = name.filter((n) => this.kits.has(n)); name = name[Math.floor(this.r() * name.length)]; } const m = name && this.kits.get(name); if (!m) return null; if (z > 1.3 && z < 6 && name.includes('lamp') && this.track.sides.some((d) => d.z0 > 2 && x > d.x0 - 13 && x < d.x1 + 1)) return null;      // the way through the air to a roof stays free
-    const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
+    tint = tint ?? HUES[name]?.[Math.floor(this._some(Math.round(x * 7)) * HUES[name].length)] ?? null; const t = typeof tint === 'string' ? hex(tint) : tint; return this.placer.add(m, { x, y: (y ?? this.H(x, z)) + dy, z, tint: t, order: z < -5 ? 6 : z > 2 ? 0 : order, ...o });
   }
   // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
   // no back, because the camera never sees it.
   parked(...a) { (this._cars = this._cars || []).push(a); }
-  _park() { for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); }
+  _park() { for (const n of KERB) { const M = this.kits.get(n); if (M) M.kerb = true; } for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); }
   // People who watch, from x0 to x1, between whatever stands there already. near: on the right of the trail (they look the other way). thin: gaps in metres
   crowd(x0, x1, { z = -5.42, dy = 0.13, near = false, thin = 0.25 } = {}) { (this._rows = this._rows || []).push([x0, x1, z, dy, near, thin]); }
   _crowdRow(x0, x1, z, dy, near, thin) {
@@ -76,6 +81,17 @@ export class CityWorld {
   _parkRow(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
     const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; if (!names.length) return;
     for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); const n = l[Math.floor(r() * l.length)] || names[0], q = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6].map((d) => x + d).find((q) => ![-3, 0, 3].some((d) => busy(q + d)) && this._free(this.kits.get(n), q, z)); if (q === undefined) continue; last = n; this.put(n, { x: q, z, dy: 0.1, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 }); }
+  }
+  // Bays for parked cars, taken before the small things are put down: about every `step` metres one car of the list, in its order, where the street is free and nobody watches the race.
+  // → (x, margin) => does a car stand here?
+  bays(list, { step = 34, first = 17, busy = () => false, z = -5.0 } = {}) {
+    const T = this.track, names = list.filter((n) => this.kits.has(n)), taken = [], full = (q) => busy(q) || this._rows?.some(([a, b]) => q > a - 1 && q < b + 1); let k = 3;
+    for (let x = T.x0 + first; names.length && x < T.finishX - 4; x += step * (0.75 + 0.5 * this._some(k)), k += 2) {
+      const n = names[taken.length % names.length], m = this.kits.get(n), h = m.w / 2 + 0.4;
+      const q = [0, 2, -2, 4, -4, 6, -6, 8, 10, 12].map((d) => x + d).find((q) => ![-1, -0.5, 0, 0.5, 1].some((d) => full(q + d * h)) && this._free(m, q, z, 0.35)); if (q === undefined) continue;
+      taken.push([q - h, q + h]); this.put(n, { x: q, z, dy: 0.1, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 });
+    }
+    return (x, m = 0) => taken.some(([a, b]) => x > a - m && x < b + m);
   }
   // Washing, garlands and flags from house to house, high above the street
   across(list, { step = 30, busy = () => false } = {}) { const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; for (let x = T.x0 + 30; names.length && x < T.finishX; x += step * (1 + 0.9 * r())) if (![-3, 0, 3].some((d) => busy(x + d))) { const l = names.filter((n) => n !== last); last = l[Math.floor(r() * l.length)] || names[0]; this.put(last, { x, z: 0 }); } }

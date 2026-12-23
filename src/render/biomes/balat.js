@@ -22,7 +22,7 @@ export default {
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = e.flat = true;
     w.closing(x, { list: FR, tints: PT, trees: ['tree_plane', 'tree_fig'], wall: 'stair_wall' });
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
-    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
+    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['bench_blue', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
     // race dressing
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' && f.kind !== 'drop') continue; const u = f.lipX - (f.kind === 'gap' ? 6.5 : 5); w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); if (f.gap > 5) w.put(any('hay_stack', 'tyre_wall'), { x: f.x1 + 3.5, z: -4.9, dy: 0.13 }); }
@@ -32,9 +32,10 @@ export default {
     const clear = (q, m = 0) => !free.some(([a, b]) => q > a - m && q < b + m), pick = (list, last) => { const l = list.filter((n) => n !== last); return l[Math.floor(r() * l.length)]; };
     // where somebody runs behind the rider the mirror is on and needs the drawing calls: only two kinds of things at the kerb
     let calm = 0; const chased = (q) => (T.hunts || []).some((h) => q > h.x - 5 && q < h.x1 + 50);
+    const cars = w.bays(['car_saloon', 'car_city', 'car_taxi', 'van_delivery', 'car_saloon', 'pickup_loaded', 'car_city', 'minibus'], { step: 40, busy: (q) => !clear(q) || chased(q) });
     const small = any('bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'planter_geranium', 'planter_lavender', 'planter_olive', 'scooter', 'cat_house', 'veg_stack', 'simit_cart', 'chestnut_cart', 'bicycle_city', 'bicycle_old', 'flower_stand', 'book_boxes', 'cobbler_box', 'moped_crate', 'broom_bucket', 'gas_bottles', 'trash_bags', 'notice_board'); let last = '';
-    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q)) continue; last = pick(small, last); w.put(chased(q) ? any('bench_iron', 'planter_lavender')[++calm % 2] : last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
-    w.parked(['car_city', 'car_saloon', 'car_taxi', 'minibus', 'pickup_loaded', 'van_delivery'], { busy: (q) => !clear(q) }); w.across(['laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross'], { busy: (q) => !clear(q) });
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q) || cars(q, 0.9)) continue; last = pick(small, last); w.put(chased(q) ? any('bench_iron', 'planter_lavender')[++calm % 2] : last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
+    w.across(['laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross'], { busy: (q) => !clear(q) });
     // the edge of the street above the lower quarter
     w.brink(['edge_rail', 'edge_wall', 'edge_green', 'edge_box']);
   },

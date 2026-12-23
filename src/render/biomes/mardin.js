@@ -21,9 +21,10 @@ export default {
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
     const free = []; for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 6, (f.x1 ?? f.lipX) + 4]); const busy = (q) => on(q) || free.some(([a, b]) => q > a && q < b);
+    const cars = w.bays(['car_saloon', 'pickup_loaded', 'van_delivery'], { step: 62, first: 30, busy: (q) => busy(q) || Math.abs(((q - T.x0 - 5) % 19) - 0) < 1 || (q - T.x0 - 5) % 19 > 18 });
     const small = any('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'vine_pergola', 'stone_fountain', 'pomegranate_tree', 'clay_jars', 'olive_tree', 'planter_olive', 'bicycle_old', 'cat_house', 'veg_stack', 'cafe_set', 'planter_geranium', 'hand_cart', 'book_boxes', 'scooter', 'flower_stand'); let last = '';
-    for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.4 + r() * 4.2) { if (busy(q)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.3, dy: 0.13 }); }
-    w.parked(['car_saloon', 'van_delivery', 'pickup_loaded', 'minibus'], { step: 46, busy }); w.across(['laundry_cross', 'garland_cross', 'bunting_cross'], { step: 44, busy });
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.4 + r() * 4.2) { if (busy(q) || cars(q, 1)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.3, dy: 0.13 }); }
+    w.across(['laundry_cross', 'garland_cross', 'bunting_cross'], { step: 44, busy });
     w.every(T.x0 + 5, T.finishX + 40, 19, 'hanging_lamps', (q) => (on(q) ? null : { z: -4.9, dy: 0.13 })); for (let q = T.x0 + 26; q < T.finishX; q += 34 + r() * 22) if (!on(q)) for (let k = 0; k < 2; k++) w.put('lamp_string', { x: q + k * 6, z: -3.4, dy: 4.4 });
   },
 };
