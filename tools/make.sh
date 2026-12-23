@@ -47,6 +47,7 @@ case $what in
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   ride) node tools/try/ride.mjs $id "$@";;
+  feel) node tools/try/feel.mjs tmp/made/feel_${id}_$1 $id "$@";;      # feel balat race t0.5,x404:3:4,land*-0.2:8:4 medium 1 crash=62: how a ride feels, in numbers and series of pictures
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
   models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
@@ -66,6 +67,9 @@ case $what in
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
+  paint) node tools/try/paint.mjs $id "$@";;
+  trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
+  limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folk) node tools/try/folk.mjs tmp/made/folk_$id "$@";;                      # folk a measure [trail=balat]; folk a look dayi:run:1.2:60:8:2.1_teyze:idle:1:20:5:0.6:head: dayı, teyze and the dog in numbers and close up
