@@ -128,7 +128,7 @@ export class RiderRig {
   // The collar bone follows the hand a little: shoulders shrug and reach
   _shoulder(p, L) {
     const { rest: R, wq, wp } = this; this._child('chest', L.clav); _q.copy(wq.chest).multiply(_q2.copy(R.chest.q).invert());
-    _d.copy(R[L.clav].dir).applyQuaternion(_q); _e.copy(p[L.hand].pos).sub(wp[L.clav]).normalize(); _d.addScaledVector(_e, p.shoulderReach).normalize(); _f.set(0, 1, 0).applyQuaternion(_q);
+    _d.copy(R[L.clav].dir).applyQuaternion(_q); _e.copy(p[L.hand].pos).sub(wp[L.clav]).normalize(); if (p[L.hand].free) { _e.copy(p[L.hand].at).sub(wp[L.clav]).normalize(); _d.addScaledVector(_e, 1.5).normalize(); } else _d.addScaledVector(_e, p.shoulderReach).normalize(); _f.set(0, 1, 0).applyQuaternion(_q);
     this._aim(L.clav, _d, _f, wq[L.clav]); this._child(L.clav, L.upperArm);
   }
 
@@ -305,9 +305,9 @@ function rotTorso(q, pitch, roll, yaw) { return q.setFromEuler(_e1.set(roll, yaw
 export function rot(pitchUp = 0, yaw = 0, roll = 0, q = new THREE.Quaternion()) { return q.setFromEuler(_e1.set(roll, yaw, pitchUp, 'YZX')); }
 
 // hold: 1 = the hand is bound to the bar (axis: along the bar to the right, fwd: where the knuckles point), the foot to the pedal; 0 = it hangs free from the forearm,
-// bent by ext (up), dev (towards the thumb) and twist. A foot always has the orientation rot and stands up above pos; tip (result) = how far the heel had to come up
+// bent by ext (up), dev (towards the thumb) and twist. free: in a fall, the shoulder goes to at as far as the collar bone can. A foot always has the orientation rot and stands up above pos; tip (result) = how far the heel had to come up
 export function newPose() {
-  const h = () => ({ pos: V(), rot: new THREE.Quaternion(), free: false, hold: 1, axis: V().set(0, 0, 1), fwd: V().set(1, 0, 0), ext: 0, dev: 0, twist: 0, up: 0, tip: 0 });
+  const h = () => ({ pos: V(), rot: new THREE.Quaternion(), free: false, hold: 1, at: V(), axis: V().set(0, 0, 1), fwd: V().set(1, 0, 0), ext: 0, dev: 0, twist: 0, up: 0, tip: 0 });
   return {
     hips: V().set(-0.2, 0.74, 0), hipPitch: 0.6, chestPitch: 0.9, torsoRoll: 0, torsoYaw: 0, hipRoll: 0, hipYaw: 0, headPitch: 0.1, headYaw: 0, headRoll: 0, clear: 1,
     handR: h(), handL: h(), footR: h(), footL: h(), shoulderReach: 0.25,

@@ -91,6 +91,10 @@ ${SHADOW_F}
 void main() {
   #ifdef PEEK
     // a banner or a washing line between the camera and the rider: a soft window around him, wider the nearer it comes, and right in front of the lens it is gone
+    #if PEEK > 1
+      // what hangs over the whole street (gates, arches, washing lines) would still cover the way ahead: once the rider has passed below it, all of it dissolves, before the camera gets there
+      if( smoothstep( 0.0, 2.4, uPeekD + 0.35 - vScr.z ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
+    #endif
     if( vScr.z < uPeekD ) { highp vec2 q = ( vScr.xy / max( vScr.z, 0.01 ) - uPeek.xy ) * uPeek.zw; highp float k = clamp( ( vScr.z - 0.9 ) / max( uPeekD - 0.9, 0.1 ), 0.0, 1.0 ), e = dot( q, q ) * k * k;
       if( e < 1.0 && 1.0 - smoothstep( 0.55, 1.0, e ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   #endif
@@ -161,7 +165,7 @@ let GRAIN = null; function grainOf() {
 }
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false, peek = false } = {}) {
-  const defines = {}; if (peek) defines.PEEK = 1; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const defines = {}; if (peek) defines.PEEK = +peek; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
   const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut || box /* over the roof of a far house one looks at the inside of its parapet, and into the mirror from behind */ ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
@@ -179,14 +183,14 @@ const fine = (M) => /^(roof|bridge)$/.test(M.kind) && !/^container|_far/.test(M.
 // After 10 ms of work the page gets a moment: the loading bar moves and touches are answered
 let busy = 0; export const breath = async () => { if (performance.now() - busy < 10) return; await new Promise((r) => setTimeout(r)); busy = performance.now(); };
 // What hangs over the street or stands so close to it that it comes between the camera and the rider
-const OVER = /^(checkpoint_gate|start_gate|finish_arch|lamp_|bulbs_|gantry)|_cross$/;
+const OVER = /^(checkpoint_gate|start_gate|finish_arch|lamp_|bulbs_|gantry)|_cross$/, WHOLE = /^(checkpoint_gate|start_gate|finish_arch)|_cross$/;      // (WHOLE: these dissolve as a whole)
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
   constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; }
   async load(name) {
     let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, trim = await trims(); g.scene.updateMatrixWorld(true);
     for (const { o, key: at } of partsOf(g.scene)) {
-      await breath(); const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, top = (() => { const u = root(o, g.scene).userData; return !cut && !!(u.top || u.surf || u.lip || /^(roof|ramp|ride|bridge)$/.test(u.kind)); })(), peek = OVER.test(root(o, g.scene).name), key = src.uuid + (move ? 'm' : '') + (top ? 'g' : '') + (peek ? 'p' : '');
+      await breath(); const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, top = (() => { const u = root(o, g.scene).userData; return !cut && !!(u.top || u.surf || u.lip || /^(roof|ramp|ride|bridge)$/.test(u.kind)); })(), peek = WHOLE.test(root(o, g.scene).name) ? 2 : OVER.test(root(o, g.scene).name) ? 1 : 0, key = src.uuid + (move ? 'm' : '') + (top ? 'g' : '') + (peek ? 'p' + peek : '');
       if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name], grain: top, peek, pave: this.pave?.(root(o, g.scene).name) })); }
       const geo = pull(plain(o), trim, trim?.head[`kit_${name}`]?.[at]), id = root(o, g.scene); let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });

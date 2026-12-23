@@ -863,7 +863,7 @@ def dormer(b, x, y, zb, w, h, k, tiles, glass, wall=None, rise=0.42, rn=None, ba
     H.pane(b, wa, wc, w0, w1, y + 0.07, _with(k, glass), rows=2, cols=2, rnd=rn); b.bevbox(wa - 0.07, wc + 0.07, y - 0.09, y + 0.02, w0 - 0.06, w0, k.trim, 0.01, 'b'); b.box(wa - 0.07, wa, y - 0.03, y, w0, w1 + 0.07, k.trim, 'bu'); b.box(wc, wc + 0.07, y - 0.03, y, w0, w1 + 0.07, k.trim, 'bu'); b.box(wa, wc, y - 0.03, y, w1, w1 + 0.07, k.trim, 'blr')
     for q, fl in ((a, True), (c, False)): b.face([(q, y, lo(q)), (q, back, lo(q)), (q, back, z + h), (q, y, z + h)], m, flip=fl)
     o, f = 0.16, 0.24; s = rise / (w / 2); ze = z + h - o * s
-    b.quad((a - o, y - f, ze), (x, y - f, z + h + rise), (x, back, z + h + rise), (a - o, back, ze), tiles); b.quad((x, y - f, z + h + rise), (c + o, y - f, ze), (c + o, back, ze), (x, back, z + h + rise), tiles); stepped(b, [(a - o, ze), (x, z + h + rise), (c + o, ze)], y - f, y, k.trim, 0.0, 0.10); b.tube([(x, y - f - 0.01, z + h + rise - 0.02), (x, back, z + h + rise - 0.02)], 0.065, k.ridge, 6)
+    b.quad((a - o, y - f, ze), (x, y - f, z + h + rise), (x, back, z + h + rise), (a - o, back, ze), tiles); b.quad((x, y - f, z + h + rise), (c + o, y - f, ze), (c + o, back, ze), (x, back, z + h + rise), tiles); stepped(b, [(a - o, ze), (x, z + h + rise), (c + o, ze)], y - f, y, k.trim, 0.006, 0.10); b.tube([(x, y - f - 0.01, z + h + rise - 0.02), (x, back, z + h + rise - 0.02)], 0.065, k.ridge, 6)
     b.light(x, y - 0.25, w0 + 0.45, '#ffc986', 0.35, 0.25)
 
 
