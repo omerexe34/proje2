@@ -2,7 +2,8 @@
   python tools/bake/unseen.py assets/models/kit_liman.glb [out=other.glb] models=container_40,flatbed_truck [from=around] [as=flatbed_low] [px=0.7] [pins=0.03,0.04,0.13] [dry=1]
 from: around = from all sides, 2.5 to 30 m away, 0.5 to 11 m above the foot of the model (for boxes that are stacked: from 6 m below as well, `around=-6`); low = things on the lower yard, which the rider passes above
 and to the left (their back, looking ahead and in the mirror). A triangle stays when a ray from any of those eyes reaches it where it is at least `px` points large.  as: the result is added as another model with the same picture.
-pins: loose pieces up to that size (smallest, middle, longest side) go as well."""
+pins: loose pieces up to that size (smallest, middle, longest side) go as well.
+twice=1: instead of all that, takes out faces that lie wholly on other faces of the same plane (posts of a container were there twice): the graphics chip cannot tell which one is in front, the strip flickers (job flicker)."""
 import copy, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,7 +42,7 @@ def main():
         d = J['nodes'][i]
         if 'mesh' not in d or d['name'] not in only: continue
         M = J['meshes'][d['mesh']]; V = [metres(J, D, d, p) for p in M['primitives']]; I = [raw(J, D, p['indices']).reshape(-1, 3).astype(np.int64) for p in M['primitives']]; off = np.r_[0, np.cumsum([len(v) for v in V])]; P = np.concatenate(V); T = np.concatenate([q + w for q, w in zip(I, off)])
-        ok = seen(P, T, eyes(o.get('from', 'around'), P.min(0), P.max(0), down), float(o.get('px', .7)))
+        ok = single(P, T) if o.get('twice') else seen(P, T, eyes(o.get('from', 'around'), P.min(0), P.max(0), down), float(o.get('px', .7)))
         if o.get('pins'): ok &= ~tiny(P, T, [float(v) for v in o['pins'].split(',')])
         print(f"{d['name']}{' → ' + name if name else ''}: {len(T)} → {ok.sum()} triangles")
         if o.get('dry'): continue
@@ -52,6 +53,19 @@ def main():
             if len(M['primitives']) == 1: m = bars(v, t); t = np.concatenate([t[~m], t[m]]); d.setdefault('extras', {})['bars'] = int(m.sum())
             new[id(p)] = t
     if not o.get('dry'): write(J, D, new, o.get('out', path))
+
+
+def single(P, T, near=.0004, slack=.001):
+    """False for faces that are covered altogether by other faces of the same plane which look the same way; the larger ones stay."""
+    Q = P[T]; n = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); A = np.linalg.norm(n, axis=1) / 2; N = n / (2 * A[:, None] + 1e-15); D = (N * Q[:, 0]).sum(1); ok = A > 1e-8; g = np.array([(i, j) for i in range(13) for j in range(13 - i)]) / 12
+    for i in np.argsort(A):
+        if not ok[i]: continue
+        x = Q[i, 0] + g[:, :1] * (Q[i, 1] - Q[i, 0]) + g[:, 1:] * (Q[i, 2] - Q[i, 0]); j = np.nonzero(ok & (np.abs(N @ x[len(x) // 2] - D) < near * 4) & (N @ N[i] > .9995))[0]; j = j[j != i]
+        if not len(j): continue
+        inside = np.abs(x @ N[j].T - D[j]) < near
+        for k in range(3): e = Q[j, (k + 1) % 3] - Q[j, k]; w = np.cross(N[j], e / (np.linalg.norm(e, axis=1)[:, None] + 1e-12)); inside &= x @ w.T - (w * Q[j, k]).sum(1) > -slack
+        ok[i] = not inside.any(1).all()
+    return ok | (A <= 1e-8)
 
 
 def tiny(P, T, most):
