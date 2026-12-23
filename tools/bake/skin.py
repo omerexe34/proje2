@@ -142,13 +142,17 @@ def keep(m, parts):
 
 
 def build(kits):
-    here = os.path.dirname(os.path.abspath(__file__)); bad = []
-    for k in kits:
-        t = time.time(); c = os.path.join(WORK, 'cache', k); os.makedirs(c, exist_ok=True); a = PROGRAMS[k]; cmd = [sys.executable, '-W', 'ignore', os.path.join(here, a[0]), *[c if x == '@' else x for x in a[1:]], '--out', os.path.join(c, 'kit.glb')]
-        r = subprocess.run(cmd, cwd=ROOT, env={**os.environ, 'BAKE_SEEN': 'skin', 'SKIN_KIT': k}, capture_output=True, text=True); n = len([f for f in os.listdir(os.path.join(WORK, k))]) if os.path.isdir(os.path.join(WORK, k)) else 0; subprocess.run(['rm', '-rf', c]); err = [l for l in (r.stdout + r.stderr).split('\n') if re.search(r'Error|FAILED|Traceback', l)]
-        print(f'{k}: {n} models, {time.time() - t:.0f} s' + (f'; {len(err)} errors: {err[:3]}' if err else ''), flush=True); bad += [k] * (n == 0)
-        if os.environ.get('GITHUB_ACTIONS'): os.makedirs(os.path.join(ROOT, 'tmp', 'made'), exist_ok=True); subprocess.run(['tar', '-C', WORK, '-cf', os.path.join(ROOT, 'tmp', 'made', f'skin_{k}.tar'), k])          # what comes back from the machine
-    return bad
+    """Runs the generators, two or three at the same time (SKIN_JOBS=…). A set that fails costs only its own models"""
+    from concurrent.futures import ThreadPoolExecutor
+    here = os.path.dirname(os.path.abspath(__file__)); hub = bool(os.environ.get('GITHUB_ACTIONS'))
+
+    def one(k):
+        t = time.time(); c = os.path.join(WORK, 'cache', k); d = os.path.join(WORK, k); os.makedirs(c, exist_ok=True); a = PROGRAMS[k]; cmd = [sys.executable, '-W', 'ignore', os.path.join(here, a[0]), *[c if x == '@' else x for x in a[1:]], '--out', os.path.join(c, 'kit.glb')]
+        r = subprocess.run(cmd, cwd=ROOT, env={**os.environ, 'BAKE_SEEN': 'skin', 'SKIN_KIT': k}, capture_output=True, text=True); n = len([f for f in os.listdir(d) if os.path.getmtime(os.path.join(d, f)) > t - 2]) if os.path.isdir(d) else 0; subprocess.run(['rm', '-rf', c])
+        err = [l for l in (r.stdout + r.stderr).split('\n') if re.search(r'Error|FAILED', l) and 'kit.glb' not in l]          # (kit.glb: there is no finished kit to put together, nothing was baked)
+        print(f'{k}: {n} models, {time.time() - t:.0f} s' + (f'; {err[:3]}' if err else ''), flush=True); return n
+    with ThreadPoolExecutor(int(os.environ.get('SKIN_JOBS', 3 if hub else 1))) as E: n = list(E.map(one, sorted(kits, key=lambda k: k not in ('kit_kapadokya_things', 'kit_karadeniz_green'))))
+    return n
 
 
 # ---------------------------------------------------------------------------------------------------- 2. the finished models
@@ -225,7 +229,7 @@ def match(T, src):
 
 def join(kits):
     tab = table(); lost = {}; old = {}; data = {}; D0 = np.zeros((0, 2), np.uint16)
-    if os.path.exists(OUT) and set(kits) != set(PROGRAMS):
+    if os.path.exists(OUT):
         b = open(OUT, 'rb').read(); n = struct.unpack('<I', b[:4])[0]; old = json.loads(b[4:4 + n]); D0 = np.frombuffer(b[4 + n:], np.uint16).reshape(-1, 2)
     head = {}; runs = []; at = 0; new = KINDS.index('concrete')
     for kit in PROGRAMS:

@@ -3,11 +3,11 @@
 
     python tools/blender/rider_a_graft.py <from.glb> <into.glb> Pants,Shoes [out.glb]        # default: writes into <into.glb>
 
-A part that brings its own soles and socks (Shoes) takes the old ones out of `Soles` and `Body`.
+A part that brings its own soles and socks (Shoes) takes the old ones out of `Soles` and `Body`; the arms (Arms) take theirs out of `Body`.
 """
 import copy, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rider_a_glb import load, tidy
+from rider_a_glb import bare, load, tidy
 
 
 def graft(a, g, names):
@@ -31,6 +31,7 @@ def graft(a, g, names):
         else: k['meshes'][at] = m
     if 'Shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
     if {'Shoes', 'Pants'} & set(names): import rider_a_sneaker as SN; print('socks were outside the trousers by mm', SN.tuck(g))
+    if 'Arms' in names: bare(g)
     used = sorted({p['material'] for m in k['meshes'] for p in m['primitives']}); k['materials'] = [k['materials'][i] for i in used]
     for m in k['meshes']:
         for p in m['primitives']: p['material'] = used.index(p['material'])

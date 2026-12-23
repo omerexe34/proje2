@@ -189,9 +189,9 @@ export class Game {
   _away() { this.run.sim.reset(this.track.startX + 7, 5); }
   // Trails that can be ridden, for the trail of the day
   trails() { return LEVELS.filter((l) => l.ready && !l.endless).map((l) => l.id); }
-  play(id = this.ways.fixed || this.save.d.level) {
-    this.away = false;
-    if (this.state === 'results' && this._tried(() => this.play(id))) return;
+  play(id = this.ways.fixed || this.save.d.level, again) {
+    if (!again) this.away = false;                                     // (again: later than the tap, the phone may have been put away in between)
+    if (this.state === 'results' && this._tried(() => this.play(id, true))) return;
     if (!this.ways.fixed && !levelById(id)?.endless) this.save.d.level = id; this.save.write(); this.tour = null; if (levelById(id)?.endless || this.ways.pick.id === 'tour') { this.tour = new Tour(levelById(id)?.endless ? this.def?.id : id); id = this.tour.map; } this._ride(id);
   }
   // A trail that waits for its stars cannot be ridden from the workshop or the goals either: then it is the next one that is open
@@ -212,7 +212,7 @@ export class Game {
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; this._unnote(); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
   restart(again) { if (!again) this.away = false; if (this._endTour()) return; if (this.save.trial && this.state !== 'results') { this.ways.settle(); this._keep(); } if (this._tried(() => this.restart(true))) return;      // (a test ride is one ride: whoever starts again does so on his own bike. The phone may have been put away while that one was coming)
     this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
-    if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id); return; }      // (midnight has passed: another trail or another rule today)
+    if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id, true); return; }      // (midnight has passed: another trail or another rule today)
     this.newRun(); this.start(); this.count = 1.2; }      // (start() has shown the right screen: the ride, or the pause when somebody else has the sound)
   pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
@@ -257,7 +257,7 @@ export class Game {
     const h = await Hero.create(w, { bike: bikeOf(this.save), rider }); h.setVisible(false); h.sig = await put(h, dress); if (!here()) { h.dispose(this.hero); return; }
     const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); h.clean(true); h.update(this.run, 0.016); if (this.room?.on) this.room.take(h); this._bare(); old.dispose(h);
   }
-  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryBike) { this.save.tryBike = this.save.tryOn = null; await this.changeRider(); } else if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } if (this.room?.on) { await this._fade(1, 0.14); this.room.leave(this.world); } this.state = 'menu'; this._bare(); /* (a phone that got too slow in the workshop: the lower level now, while the screen is dark) */ if (this.late) await this._turn(this.late).catch((e) => console.warn(e.message)); else this._fit(true); if (play) this.play(this._may()); else this.quit(); this._fade(0, 0.3); } finally { this._leaving = false; } }
+  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; if (play) this.away = false; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryBike) { this.save.tryBike = this.save.tryOn = null; await this.changeRider(); } else if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } if (this.room?.on) { await this._fade(1, 0.14); this.room.leave(this.world); } this.state = 'menu'; this._bare(); /* (a phone that got too slow in the workshop: the lower level now, while the screen is dark) */ if (this.late) await this._turn(this.late).catch((e) => console.warn(e.message)); else this._fit(true); if (play) this.play(this._may(), true); else this.quit(); this._fade(0, 0.3); } finally { this._leaving = false; } }
   // Angle of the stand: to the side that belongs to the chosen part, then slowly from side to side; a push with the finger runs out
   _spin(dt) {
     const G = this.ga; if (G.hold) { G.turn = null; G.spin = 0; G.rest = 0; } else { if (G.turn != null) { const e = ((G.turn - G.a) % 360 + 540) % 360 - 180; G.a += e * (1 - Math.exp(-4 * dt)); if (Math.abs(e) < 0.5) G.turn = null; } else if (G.spin) { G.spin += dt; G.a -= (this.room?.on ? 11 * Math.min(1, (G.spin - 1) * 0.5) : 9 * Math.cos((G.spin - 1) * 0.4)) * dt; } else if (G.tab === 'bike' && G.view === 'bike' && (G.rest = (G.rest || 0) + dt) > 4) G.spin = 1; G.a += G.v * dt; G.v *= Math.exp(-3 * dt); }
@@ -323,7 +323,7 @@ export class Game {
     if (this.ways.sorry && st === 'ride' && run.time > 1) this._sorry();      // (after the large word of the start)
     if (st === 'count') { const c = Math.ceil(this.count / 0.8); this.count -= dt; const n = Math.ceil(this.count / 0.8); if (n !== c && n > 0) { this.ui.countdown?.(n); this.sfx('count'); } if (this.count <= 0) { this.state = 'ride'; run.go(); this.ui.countdown?.(0); this.sfx('go'); this.rig.kick(0.9); } }
     // slow motion on very big airs and on the last trick before a landing, never for long
-    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && S.airTime + S.landPred.t > 2.3 && run.tricks.air.any; this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
+    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && (S.airTime + S.landPred.t > 2.3 ? run.tricks.air.any || this._great(S) : S.airTime + S.landPred.t > 1.1 && this._great(S)); this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
     if (this._of !== run) { this._of = run; this.hang = this._bi = 0; this._bt = this._ct = -9; } if (st === 'count') this.world.close ||= closeBy(this.world, this.track);      // (nothing is left over from the ride before)
     // and the top of every long flight (and the moment under the finish arch) is held a little: time runs slower while the bike neither climbs nor falls, and is back long before the wheels touch
     const top = st === 'finish' && run.state === 'finish' && this.finishT < 0.8 && !this.demo ? 1 : st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.25 && S.landPred.t > 0.5 && S.airTime + S.landPred.t > 1.4 ? 1 - clamp(Math.abs(S.ch.vy) / 5, 0, 1) : 0; this.hang = damp(this.hang || 0, top, top > this.hang ? 9 : 6, dt);
@@ -351,6 +351,8 @@ export class Game {
     return clamp((R.rush - 0.35) * 1.8 + 0.35 * R.mad + 0.3 * R.pulse, 0, 1) * (R.reduce ? 0.35 : 0.85);
   }
   // The workshop: nothing of the map moves or is drawn
+  // Every trail has one great jump, the one that pays most (the last of them): time slows down there for everybody, with a trick or without
+  _great(S) { const T = this.track; if (T.great === undefined) { T.great = null; for (const f of T.features) if (f.title && f.lipX !== undefined && (f.points || 500) >= (T.great?.points || 500)) T.great = f; } const x = S.airStart?.x; return !!T.great && x > T.great.lipX - 3 && x < T.great.lipX + 2.5; }
   _shown(dt, raw) { const run = this.run, S = run.sim; run.update(dt, this.input.poll()); run.drain(); this.hero.update(run, dt); this._spin(dt); this._roll(dt); this.room.update(dt, this.ga, this._free()); this.room.render(raw); this.audio?.update?.(dt, { speed: 0, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: false, braking: false, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0); }
   // First-time tips: the world goes a little slower until the right button is pressed (never so slow that it looks like a hang)
   _teach(dt) {
