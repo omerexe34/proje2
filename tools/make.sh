@@ -67,6 +67,7 @@ case $what in
   stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
+  hour) node tools/try/hour.mjs tmp/made/hour_$id $id "$@";;           # hour 412x915 [parts=start,ways,tour,test,pages,caught] [notch=59,34]: all screens of the first hour, what is cut off, too small, on top of each other
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   paint) node tools/try/paint.mjs $id "$@";;
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
