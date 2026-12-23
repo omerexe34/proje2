@@ -7,6 +7,7 @@ import { breath } from './kits.js';
 import { READY, RIDERS, SLOTS, bikeScheme, colorById, lookOf, paintById } from '../game/garage.js';
 
 const own = (o) => (Array.isArray(o.material) ? o.material : [o.material]);
+const rgb = (c) => { const n = parseInt((Array.isArray(c) ? c[0] : c).slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 // What the rider wears, as text
 const wearing = (save) => JSON.stringify([save.d.look.rider, lookOf(save)]);
 export const dressed = (hero, save) => hero.worn === wearing(save);
@@ -17,6 +18,7 @@ export async function dress(hero, save, base = 'assets/') {
   const worn = wearing(save), turn = (hero._turn = (hero._turn || 0) + 1), done = async () => { await finish(hero); if (hero._turn === turn) hero.worn = worn; }; if (hero.worn === worn) return paintBike(hero, save); hero.worn = null;
   try { await lists(hero.rig.root); } catch (e) { console.warn('lists: ' + e.message); }      // before the gear presses the clothes flat: otherwise the flat shape would stay when the gear comes off
   const look = lookOf(save), paint = {}; for (const s of SLOTS) { const v = look[s.id]; if (v) paint[s.paint] = colorById(v[1]).c; } paint.Shoes = paint.Shoes || paint.Gloves || colorById('gece').c; paint.HelmetTrim = paint.Helmet;
+  hero.tones = Object.fromEntries(['jersey', 'gloves', 'helmet', 'pants'].map((k) => [k, rgb(paint[k[0].toUpperCase() + k.slice(1)] || colorById('gece').c)]));      // for his picture in the water (render/wet.js)
   hero.rig.root.traverse((o) => { if (o.isMesh) for (const m of own(o)) if (m.name.startsWith('PAINT_')) applyPaint(m, paint[m.name.slice(6)] || colorById('gece').c); });
   hero.bike.setPaint?.(bikeScheme(paintById(save.d.look.bike?.paint))); hero.bike.setNumber?.(RIDERS.find((r) => r.id === save.d.look.rider)?.number || '07');
   try { const { wear } = await import('./headgear.js'); await wear(hero, { helmet: look.helmet?.[0], goggles: look.goggles?.[0], colors: { Helmet: paint.Helmet, Goggles: paint.Goggles } }, base); } catch (e) { console.warn('headgear: ' + e.message); }
