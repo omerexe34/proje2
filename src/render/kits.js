@@ -156,7 +156,7 @@ void main() {
       if( abs( vGrain.w - ( PAVE ) ) < 0.08 && n.y > n.x + n.z ) { vec3 m = texture2D( uPave, at / 3.0, 12.0 ).rgb; t.rgb = texture2D( uPave, at / 3.0 ).rgb * texture2D( map, vUv, 4.0 ).rgb / max( m, vec3( 0.05 ) ); }
     #endif
     #ifdef SKIN
-      t.rgb *= 1.0 + ( 0.36 * texture2D( uGrain, at * 0.8 ).r - 0.18 ) * ( 1.0 - fine ) * min( vSkinK.x * 6.0, 1.0 );          // (further off, where the fine structure is not there yet; nothing on glass)
+      if( fine < 1.0 ) t.rgb *= 1.0 + ( 0.36 * texture2D( uGrain, at * 0.8 ).r - 0.18 ) * ( 1.0 - fine ) * min( vSkinK.x * 6.0, 1.0 );          // (further off, where the fine structure is not there yet; nothing on glass)
     #else
       t.rgb *= 0.82 + 0.36 * texture2D( uGrain, at * 0.8 ).r;
     #endif

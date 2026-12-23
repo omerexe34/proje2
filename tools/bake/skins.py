@@ -52,11 +52,16 @@ def strokes(cv, seed, n, L, w, angle, wobble, group=1, gap=.006):
 
 
 # ---------------------------------------------------------------- the layers: → (height in metres, colour factor)
+def cloud(cv, seed):
+    """Uneven tone without relief, as lime wash and limestone have it: clouds of all sizes from 6 to 45 mm, everywhere alike. (Noise of one size only looks like leather, patches are found again 1.28 m further on.)"""
+    return sum(cv.band(seed * 10 + i, w) * F(k) for i, (w, k) in enumerate(((.006, .50), (.010, .55), (.017, .62), (.028, .62), (.045, .50))))
+
+
 def plaster(cv):
     """Lime render: fine sand, long flat strokes of the trowel that are only just to be felt, pinholes. (Nothing that one would find again 1.28 m further on)"""
-    a, b, f = grain(cv, 1, .003, .007), grain(cv, 2, .0024, .0045), cv.band(3, .0032); area = M * M; h1, _, _ = cv.facets(cv.jitter_points(9, 13, 3, .95), .006, .0002, .012, 4, *cv.warp(.012, .10, 5), ax=1.7); rough = smooth(-1.0, 1.4, cv.band(9, .11))
-    tr = strokes(cv, 15, 90, (.16, .34), (.0030, .0070), .35, .9, 1); hole = pocks(cv, 12, int(1300 * area), .0010, .0028, .6, power=3); H = h1 * F(.35) - tr * F(.00028) + a * F(.00001) + (b + f) * F(.00004) * (F(.4) + rough) - hole
-    return H, np.exp((b * F(.035) + f * F(.03)) * (F(.4) + rough) + cv.band(13, .02) * F(.012)) * (1 - F(.10) * sat(hole / .001))
+    a, b, f = grain(cv, 1, .003, .007), grain(cv, 2, .0024, .0045), cv.band(3, .0032); area = M * M; rough = smooth(-1.6, 1.6, cv.band(9, .07))
+    tr = strokes(cv, 15, 60, (.07, .20), (.0030, .0070), .35, 1.6, 1); hole = pocks(cv, 12, int(1300 * area), .0010, .0028, .6, power=3); H = -tr * F(.00016) + a * F(.00001) + (b + f) * F(.00004) * (F(.4) + rough) - hole
+    return H, np.exp((b * F(.035) + f * F(.03)) * (F(.4) + rough) + cloud(cv, 13) * F(.017)) * (1 - F(.10) * sat(hole / .001))
 
 
 def cut(cv):
@@ -64,7 +69,7 @@ def cut(cv):
     g = np.random.default_rng(2); area = M * M; a, b = grain(cv, 1, .0026, .006), grain(cv, 2, .0024, .0042); m = strokes(cv, 4, 210, (.06, .17), (.0011, .0020), 1.02, .10, 1); m2 = strokes(cv, 5, 120, (.04, .11), (.0010, .0016), .72, .16, 1)
     fine = pocks(cv, 6, int(2300 * area), .0014, .0040, .42, smooth(-1.3, 1.3, cv.band(7, .20)) * F(.5) + F(.5), 2.6); dust = pocks(cv, 8, int(5600 * area), .0009, .0016, .45); pit = pocks(cv, 15, int(60 * area), .0032, .0052, .40, power=2.); hole = np.maximum(np.maximum(fine, dust), pit); A, B = fossils(cv, 10, int(120 * area))
     H = cv.band(11, .035) * F(.00006) + a * F(.00005) + b * F(.00006) - (m + m2) * F(.00095) - hole
-    c = np.exp(a * F(.040) + b * F(.055) + cv.band(12, .012) * F(.025)) * (1 + A * F(.12)) * (1 - B * F(.12)) * (1 - F(.16) * sat(hole / .0012)); return H, c
+    c = np.exp(a * F(.040) + b * F(.055) + cloud(cv, 12) * F(.022)) * (1 + A * F(.12)) * (1 - B * F(.12)) * (1 - F(.16) * sat(hole / .0012)); return H, c
 
 
 def rubble(cv):
@@ -78,9 +83,9 @@ def rubble(cv):
 
 def tuff(cv):
     """Soft ash stone: sandy, full of round holes, with grains of pale pumice and dark lava standing in it."""
-    g = np.random.default_rng(4); area = M * M; a, b = grain(cv, 1, .003, .012), grain(cv, 2, .0024, .006); H = cv.band(3, .05) * F(.0010) + cv.band(4, .022) * F(.00028) + a * F(.00012) + b * F(.00010); H = H.astype(F); W = np.zeros((N, N), np.int32); k = 1900; x, y = spread(g, M, k); r = .0016 + .0085 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .55, r, 5, sides=7, flat=.85, steep=1.7, tilt=.5, oval=(.6, 1))
+    g = np.random.default_rng(4); area = M * M; a, b = grain(cv, 1, .003, .012), grain(cv, 2, .0024, .006); H = cv.band(3, .05) * F(.0005) + cv.band(4, .022) * F(.00024) + a * F(.00012) + b * F(.00010); H = H.astype(F); W = np.zeros((N, N), np.int32); k = 1900; x, y = spread(g, M, k); r = .0016 + .0085 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .55, r, 5, sides=7, flat=.85, steep=1.7, tilt=.5, oval=(.6, 1))
     tone = np.where(g.random(int(W.max()) + 1) < .62, g.uniform(1.06, 1.24, int(W.max()) + 1), g.uniform(.58, .84, int(W.max()) + 1)).astype(F)[W]; st = (W > 0).astype(F)
-    hole = np.zeros((N, N), F); k = 1500; x, y = points(g, M, k, smooth(-1.1, 1.3, cv.band(6, .14)), cv); r = .0014 + .0110 * g.random(k) ** 4; bn = cv.band(7, .008)
+    hole = np.zeros((N, N), F); k = 1500; x, y = points(g, M, k, smooth(-1.1, 1.3, cv.band(6, .14)), cv); r = .0014 + .0080 * g.random(k) ** 4; bn = cv.band(7, .008)
     for i in range(k): ix, X, Y = cv.stamp(x[i], y[i], r[i] * 1.5); q = np.hypot(X, Y * g.uniform(1, 1.5)) / r[i] + bn[ix] * F(.13); hole[ix] = np.maximum(hole[ix], smooth(1.10, .25, q) * F(r[i] * .60))
     H = H - hole; m = strokes(cv, 8, 90, (.05, .12), (.0035, .0060), 1.15, .22, 1) * smooth(.1, 1.1, cv.band(9, .20)); H -= m * F(.0011); c = np.where(st > 0, tone, 1) * np.exp(a * F(.05) + b * F(.05)) * (1 - F(.16) * sat(hole / .004)); return H, c
 
