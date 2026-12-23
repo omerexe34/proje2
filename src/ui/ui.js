@@ -309,9 +309,11 @@ export class UI {
   // The page itself, for the race and for the other ways (ui/ways.js). o: { where, big, did: [lines], flag, say: words for a friend, stars, pay, next, go: button, side: buttons below }
   won(o, map) {
     const g = this.g, can = o.say && (platform.native || !!navigator.share), side = [['re', 'undo', 'Tekrar sür'], ['garage', 'bike', 'Garaj'], ['quit', 'left', 'Menü']].filter(([a]) => (a === 're' ? o.again : a !== 'garage' || g.hasGarage));
-    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
+    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : ''}${/[gjpqyçş]/.test(o.big) ? ' tail' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
       `${o.go}<div class="nav">${side.map(([a, i, t]) => `<button data-a="${a}">${lineIcon(i)}${t}</button>`).join('')}</div>`, { re: () => g.restart(), quit: () => g.quit(), garage: () => g.garage(), share: () => platform.share(`Dik İniş: ${o.say} Geçebilir misin?`), ...map });
   }
+  // The button of the next ride: the hill it goes down is its upper edge, as on the first screen
+  rideButton(a, text, L) { return `<button class="go${L?.path ? ' hill' : ''}" data-a="${a}" data-first>${L?.path ? this._hill(L.path) : ''}<span>${text}</span></button>`; }
   _results(R) {
     if (R.way) return wayResults(this, R);
     const g = this.g, { def, r, stars, news, earn, unlocked, was } = R, G = def.goals, S = g.save.best(def.id)?.stars || stars, need = Math.ceil(r.gearsTotal * 0.9), d = was ? r.time - was : 0;
@@ -321,6 +323,6 @@ export class UI {
     const nx = def.endless ? null : unlocked[0] || this.nextFor(def.id), on = nx && nx.id !== def.id && S.some(Boolean), flag = news.first ? (def.endless ? '' : 'Parkur tamam') : G.gold && r.score >= G.gold && news.score ? 'Altın derece' : news.score ? 'Yeni rekor' : '';
     const n = this.won({ where: esc(def.name), big: num(r.score), flag, say: news.score && !news.first ? `${def.name} parkurunda ${num(r.score)} puan yaptım.` : '', stars: html, pay: goalsPay(R.goals, earn, this.s.gears), next: this._toNext(R), again: on,
       did: def.endless ? [`${r.stages} parkur<small>${clockText(r.time)}</small>`] : [`${clockText(r.time)}${was ? `<small>${Math.abs(d) < 0.05 ? 'En iyi sürenle aynı' : d < 0 ? `En iyi sürenden ${dec(-d)} sn hızlı` : `${dec(d)} sn geride`}</small>` : ''}`, `${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`],
-      go: on ? `<button class="go" data-a="next" data-first>Sıradaki: ${esc(nx.name)}</button>` : '<button class="go" data-a="re" data-first>Tekrar sür</button>' }, { next: () => { g.save.trial = null; g.play(nx.id); } }); this.count(n, r.score); return n;
+      go: on ? this.rideButton('next', `Sıradaki: ${esc(nx.name)}`, nx) : this.rideButton('re', 'Tekrar sür', def) }, { next: () => { g.save.trial = null; g.play(nx.id); } }); this.count(n, r.score); return n;
   }
 }
