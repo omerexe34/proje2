@@ -10,7 +10,7 @@
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
 #   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
-#   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory: see tools/try/)
+#   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory, story: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
@@ -38,5 +38,6 @@ case $what in
   trim) node tools/trim.mjs $([ $id = all ] || echo $id "$@");;
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
+  story) node tools/try/story.mjs $id "$@";;
   *) echo "unknown: $what"; exit 2;;
 esac
