@@ -18,6 +18,8 @@ What a ride is about, what is kept, and how the screens look. The trails themsel
 
 * **A trail without an end**: behind the finish lies a tunnel, before the start its other half. In the dark the rider is moved from one to the other (`track.loop`, event `lap`), so a round never stops and nothing has to be loaded.
 * **In the way** (`src/game/hazards.js`): barriers, crates, carts, logs to jump over, melons and barrels that roll. They are dealt anew for every round, only on calm ground, always with a gap of at least 1.5 m, and a line of gears leads through it.
+* When the dayı gets him, he takes the bike and drives off on his moped (`run.halt`, `Chase._stand()`, camera `_caught()`). A tap shortens this scene and the finish: `hurry()` in `src/game.js` is the only place that does it.
+* **Against oneself**: the best ride of every trail is kept as a line of times (`save.d.trace`), at every gate the display shows how far ahead or behind one is.
 * A new way: an entry in `MODES`, a class with `begin, on, update, hud, end, record`, an icon in `src/ui/icons.js`, its last screen in `src/ui/ways.js`.
 * `node` tests need no browser: a `Run` with an `Autopilot`; the good rider and the one who only rolls must both get round.
 
@@ -32,6 +34,7 @@ Three goals at a time out of `POOL`, each in three sizes; a finished one is repl
 ## Garage and shop (`src/game/market.js`, `src/core/shop.js`)
 
 * Bikes: `STATS` (speed, jump, grip, tough), prices in gears in `SHOP`, five steps of tuning each. `run.base` gets the numbers when a ride begins.
+* Every bike has one talent of its own (`GIFT`): pulls gears from further away, turns faster in the air, longer Deli Mod.
 * Real money is prepared but switched off: `PRODUCTS` names the products, `provider()` finds the store of the phone. How to switch it on: `docs/mobil/SATIS.md`. Without a store no price is shown.
 * What is bought is never lost: `again()` asks the store at every start, a payment that waits is written down.
 
@@ -49,4 +52,5 @@ One picture, white type on it, a single colour.
 
 * No new buffers, textures or shaders after the countdown. `Stage.calm()` says whether something large may be done now.
 * Lists of the town are fixed when it is built (`Placer._pool`): the picture only moves the range that is drawn. Something that changes sends a few hundred bytes, never a whole list.
+* `src/core/diary.js` writes down every picture that came late on the player's phone, with the place and the reason, and sends nothing anywhere. The player finds it under Ayarlar, Oyun bilgisi, and can copy it.
 * No objects are made in the step of the physics or in the loops of the drawing code: `lean.js` replaces the parts of three.js that do.
