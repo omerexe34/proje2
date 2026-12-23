@@ -44,7 +44,7 @@ void main() {
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
 // rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */ } = {}) {
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */, land = null /* (x, z) → height, instead of up and down */ } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + 60)) - 0.13 * Math.max(0, x - T.finishX - 60);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // on the valley side the grass meets the trail at its own height (lower it would hide its roots behind the edge of the trail). Only where the trail drops between two corners
@@ -53,7 +53,7 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
   // far from the trail the hill follows the trail only roughly
   for (let i = 0, r = Math.round(16 / step); i <= nx; i++) { let s = 0, w = 0; for (let j = -r; j <= r; j++) { const q = i + j, k = 1 - Math.abs(j) / (r + 1), y = q < 0 ? raw[0] - q * 0 : q > nx ? raw[nx] - (q - nx) * step * 0.13 : raw[q]; s += y * k; w += k; } mid[i] = s / w; }
   const at = (A, x) => { const f = Math.max(0, Math.min(nx - 0.001, (x - x0) / step)), i = f | 0; return A[i] + (A[i + 1] - A[i]) * (f - i); };
-  const H = (x, z) => { if (z >= zl && z <= zr) return S(x); const left = z < zl, d = left ? zl - z : z - zr, w = smoothstep(0.5, 13, d); return lerp(at(left ? hi : lo, x), at(mid, x), w) + (left ? up(x, d) : -down(x, d)); };
+  const H = (x, z) => { if (z >= zl && z <= zr) return S(x); if (land) return land(x, z); const left = z < zl, d = left ? zl - z : z - zr, w = smoothstep(0.5, 13, d); return lerp(at(left ? hi : lo, x), at(mid, x), w) + (left ? up(x, d) : -down(x, d)); };
   world.H = (x, z = 0) => H(x, z);
 
   const group = new THREE.Group(), V3 = (...v) => new THREE.Vector3(...v); group.name = 'Hill'; const col = (h) => { if (Array.isArray(h)) return V3(...h); const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };

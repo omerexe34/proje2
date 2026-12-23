@@ -14,6 +14,7 @@ import { Tour, LIVES } from './game/tour.js';
 import { Ways } from './ways.js';
 import { Market } from './game/market.js';
 import { Trace } from './game/trace.js';
+import { Diary } from './core/diary.js';
 import { READY, RIDERS } from './game/garage.js';
 import { Folk } from './render/folk.js';
 import { Rear } from './render/rear.js';
@@ -27,7 +28,7 @@ const HELP = { easy: EASY, normal: NORMAL, expert: EXPERT };
 const TURNS = { bar: 1.2, whip: 0.85, spin: 0.95 }, BREAKS = { hay_bale: 'hay', stump: 'log', barrel: 'barrel' }, LOOSE = new Set(['dirt', 'grass', 'sand', 'snow']);      // for the ears: tricks in which something turns (and how high it sings), things that do not break like a crate, ground a fallen bike ploughs through
 
 export class Game {
-  constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.hud = {}; this.audio = null; this.hasGarage = true; this.busy = 0; this.riders = READY.riders; this.bodyKit = READY.body; }
+  constructor(canvas, uiRoot) { this.canvas = canvas; this.save = new Save(); this.input = new Input(); this.state = 'boot'; this.scale = 1; this.time = 0; this.uiRoot = uiRoot; this.slow = 0; this.hud = {}; this.audio = null; this.hasGarage = true; this.busy = 0; this.riders = READY.riders; this.bodyKit = READY.body; this.diary = new Diary(); }
 
   async boot() {
     this.ways = new Ways(this); this.market = new Market(this.save);
@@ -207,7 +208,7 @@ export class Game {
   next() { const n = nextOf(this.def.id); if (n && this.unlocked(n)) { this.save.trial = null; this.play(n.id); } else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0) || !!this.save.best(l.id); }
   // Everything back to the first day: progress, rider and settings
-  async wipe() { this.save.reset(); this.save.flush(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true }); }
+  async wipe() { this.save.reset(); this.save.flush(); this.diary.clear(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true }); }
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   // The endless ride goes on with the next trail
   _onward() { const T = this.tour; T.next(); this.load(T.map); }
@@ -235,7 +236,8 @@ export class Game {
   frame = (now) => {
     requestAnimationFrame(this.frame); platform.keepAwake(RIDING.has(this.state)); if (!this.stage.pace.beat(now)) return; const raw = Math.min(0.1, (now - this.last) / 1000); this.last = now; if (!this.world || this.state === 'loading' || this.state === 'boot' || this.state === 'trouble' || this.stopped) { return; } this.time += raw;
     if (this.late && !RIDING.has(this.state) && this.state !== 'finish' && this.state !== 'garage') this._level(this.late).catch((e) => console.warn(e.message));
-    try { this.tick(Math.min(raw, 1 / 20), raw); } catch (e) { if (!this.failed) { this.failed = true; console.error(e); } }
+    const riding = RIDING.has(this.state) && !this.demo, t0 = performance.now(); try { this.tick(Math.min(raw, 1 / 20), raw); } catch (e) { if (!this.failed) { this.failed = true; console.error(e); } }
+    this.diary.picture(riding, now, now + performance.now() - t0, this.stage.renderer.info, this);
   };
   tick(dt, raw = dt) {
     const run = this.run, st = this.state; this._fading(raw); if (st === 'garage' && this.room?.on) { this._shown(dt, raw); return; } if (st === 'pause') { if (this.still-- > 0 && !this.stage.stale) return; this.still = 20; this.stage.render(this.world.scene, 0, this.world.sun); return; }      // nothing moves: a few pictures per second are enough, the phone cools down
@@ -284,7 +286,7 @@ export class Game {
   }
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (kind, p) => { if (!demo && this.save.d.set.vibrate && this.mobile) platform.haptic(kind, p); };
-    let hop = false, down = false; for (const e of run.drain()) { this.world.emit(e.type, e); if (!demo) this.ways.on(e); switch (e.type) {
+    let hop = false, down = false; for (const e of run.drain()) { this.world.emit(e.type, e); if (!demo) { this.ways.on(e); this.diary.note(e.type, this.last); } switch (e.type) {
       case 'preload': sfx('preload'); break; case 'hop': sfx('jump', { gain: 0.5 + 0.5 * e.power }); hop = true; break;
       case 'air': fx.burst(e.x - 0.3, this.track.topBelow(e.x, e.y + 0.5), z, S.surface, 0.45, S.ch.vx); break;
       case 'trickStart': sfx(TURNS[e.id] ? 'trickSpin' : 'trickBody', { pitch: TURNS[e.id] || 1 }); break; case 'trickDone': sfx('grab'); sfx('trick', { pitch: 1 + 0.08 * Math.min(6, e.n) }); break;
