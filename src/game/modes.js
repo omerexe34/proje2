@@ -64,6 +64,11 @@ export class Day extends Endless {
 
 // One life. The metres count; a flag stands where the last record ended
 export class Last extends Endless {
+  // One thing in the first round only bursts and does not end the ride: the hand has to find the brake first
+  _deal() { return { luck: 1 }; }
+  // Every round is clearly faster than the one before, and brings something new (hazards.js deals it)
+  speed(lap) { return 1 + 0.5 * (1 - Math.exp(-lap / 3)); }
+  fresh(lap) { return ['', 'Daha hızlı! Kütükten atla', 'Daha hızlı! Varil geliyor', 'Daha hızlı! Yol daralıyor'][lap] || 'Daha hızlı!'; }
   begin(run) { super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
   on(e) { super.on(e); if (e.type === 'crash' && !this.over) { this.over = true; this.run.over = true; } }
   update(dt) { super.update(dt); if (this.mark && !this.passed && this.run.metres > this.mark) { this.passed = true; this.run.events.push({ type: 'record', metres: this.mark, x: this.run.sim.x }); } }
@@ -75,23 +80,29 @@ export class Last extends Endless {
 }
 
 // The dayı has got himself a moped. Everything that goes well takes the rider further away from him, every fall and every stop brings him nearer
-const FAR = 45, LATE = 1.1;                                          // metres he falls back at most; m/s he gains with every minute after the first
+// FAR: metres he falls back at most. BASE, LATE: m/s at the start, and what he gains with every minute. PULL: … and with every metre beyond REST (far behind he hurries, close behind he saves the engine).
+// GAS: every so many seconds he opens the throttle and comes close to everybody, then the old engine coughs and he falls back: the distance breathes. LAZY: seconds without a push on the pedals until he sees that somebody is tired
+const FAR = 45, BASE = 12.4, LATE = 1.4, PULL = 0.1, REST = 16, GAS = 26, LAZY = 5;
 export class Chase extends Endless {
   _deal() { return { most: 9, soft: true }; }
-  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
+  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.lazy = 0; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
   on(e) {
     super.on(e); if (this.caught) { const C = this.C; if (e.type === 'lap' && C) { C.x0 += e.dx; C.x1 += e.dx; this.H.x += e.dx; } return; } const p = this.gap; switch (e.type) {
-      case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500, 0.5, 7); break;
+      case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500 / this.run.tricks.worth, 0.5, 7); break;
       case 'hazard': if (e.what === 'treat') this.gap += 1; else if (e.what === 'near') this.gap += 1.5; break; case 'crash': this.falls++; break;
     }
     this.gap = Math.min(FAR, this.gap); if (this.gap - p >= 1) this.won = (this.won || 0) + this.gap - p;
   }
-  // How fast he drives: at first slower than anybody who keeps rolling, after some minutes faster than the trail alone carries, and faster still from minute to minute:
-  // somebody who is very good is caught after about four minutes as well (measured with tools/economy.mjs), so that there is a record to beat
-  get drive() { return 10.8 + 4.6 * (1 - Math.exp(-this.clock / 150)) + LATE * Math.max(0, this.clock - 60) / 60; }
+  // How fast he drives. A rider is worth about 12 m/s to him when he only rolls, 15 to 17 with gears, tricks and pedals (tools/try/fair.mjs), so everybody can stay ahead for some minutes and nobody for ever
+  get tired() { return clamp((this.lazy - LAZY) * 0.16, 0, 4); }
+  get drive() {
+    const g = this.gap, tired = this.tired, u = (this.clock + GAS - 17) % GAS, gas = u < 6 ? 4.5 * clamp((g - 5) / 9, 0, 1) : u < 11 ? -1.8 : 0; return BASE - 2.4 * Math.exp(-this.clock / 14) + LATE * this.clock / 60 + PULL * (g - REST) * (g < REST ? Math.max(0, 1 - tired) : 1) + gas + tired;      // (the engine is cold at first)
+  }
   update(dt) {
-    super.update(dt); const R = this.run, S = R.sim; if (this.caught) return this._stand(dt); if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; this.clock += dt; this.v += (this.drive - this.v) * Math.min(1, dt * 0.7); const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0;
-    this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
+    super.update(dt); const R = this.run, S = R.sim; if (this.caught) return this._stand(dt); if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; const u0 = (this.clock + GAS - 17) % GAS; this.clock += dt; if ((this.clock + GAS - 17) % GAS < u0) this.say = 0; const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0; this.lazy = S.input.pedal > 1 || !S.grounded || R.state !== 'ride' || R.tricks.crazy > 0 || (!R.free && !(R.idle > 1)) ? (S.input.pedal > 1 || R.state !== 'ride' || !R.free ? 0 : this.lazy) : this.lazy + dt;
+    this.v += ((R.state === 'crash' ? 8 : this.drive) - this.v) * Math.min(1, dt * (R.state === 'crash' ? 3 : 0.9));      // (whoever has fallen gets a moment: he slows down to have a look)
+   
+    this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 && this.tired < 1 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
     if ((this.say -= dt) < 0 && this.gap < 16) { this.say = 3.2 + (this.clock * 7 % 2); R.events.push({ type: 'folk', what: this.gap < 7 ? 'near' : 'shout', kind: 'dayi', moped: true, x: S.x - 2, y: S.y, z: R.z - 1.4 }); }
     if (this.gap <= 0 || this.near > 2.6) { this.gap = Math.max(0, this.gap); this.over = this.caught = true; R.over = true; R.events.push({ type: 'caught', x: S.x, y: S.y, z: R.z }); }
     this._place(dt);
@@ -104,18 +115,18 @@ export class Chase extends Endless {
   // He has him: past the bike on its free side and across in front of it, one foot on the ground (folk.js `scold`). The bike brakes meanwhile, its rider puts a foot down and hangs his head.
   // Who is still flying lands first; who has fallen is waited for until he lies still, then the moped stops behind him
   _stand(dt) {
-    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 : !S.grounded)) return this._place(dt);
+    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 || (lies && R.ragdoll.speed > 2.5) : !S.grounded)) return this._place(dt);
     if (!C) {
       const v = down ? 0 : Math.max(0, S.ch.vx), stop = clamp(v / 10, 0.45, 1.25), z = zr, side = h.z > z + 0.2 ? 1 : -1, end = K.x + v * stop / 2, cam = z > -0.9 ? -1 : 1, things = [...(T.bars || []), ...(this._ways() || []), ...T.sides.filter((d) => d.z1 < 0).map((d) => ({ x0: d.x0, x1: d.x1, z0: -9, z1: d.z1 + 0.08 }))];
       const free = (x, q, l = 1.05, w = 0.42) => !things.some((b) => x > b.x0 - l && x < b.x1 + l && q > b.z0 - w && q < b.z1 + w), way = (x, q, w) => { for (let p = h.x + 0.8; p < x - 0.5; p += 0.6) if (!free(p, q)) return false; return free(x, q, 1.05, w); };
       // Where he stops: across in front of the wheel, a little to the side where the street leaves room for the camera; if something stands there, beside the rider; if he cannot get past or the rider lies on the ground, behind him,
-      // further back when there is a ramp. look: from where the camera sees it (camera.js `_caught`)
+      // further back when there is a ramp
       const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null;
-      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2, look: { d: 5.6, x: 1.05, y: 0.52, z: 0.04, pitch: 9, side: cam > 0 ? clamp(1.95 - z, 0.7, 2.6) : -clamp(z + 3.2, 0.7, 2.6) } };
-      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7, look: { d: 6.4, x: 0.5, y: 0.6, z: side * 0.7, pitch: 11, side: -side * 0.25 } };
-      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34, look: Math.abs(zz - z) > 1.3 ? { d: 9.4 + d * 0.7, x: -0.7 - d * 0.5, y: 0.7, z: (zz - z) / 2, pitch: 21, side: 0.2 } : { d: 7.2 + d * 0.7, x: -0.4 - d * 0.5, y: 0.75, z: (zz - z) * 0.5, pitch: 14, side: (z - zz) * 0.35 } }; }
-      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2, look: { d: 7.2 + clamp(K.x - h.x - 1.7, 0, 6) * 0.7, x: -0.4 - clamp(K.x - h.x - 1.7, 0, 6) * 0.5, y: 0.75, z: 0, pitch: 14, side: 0.3 } };
-      R.halt = P.look; C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; this.since = 0;
+      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2 };
+      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7 };
+      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34 }; }
+      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2 };
+      C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; R.halt = { C, end, down }; this.since = 0;      // (for the camera: camera.js `_caught`)
     }
     C.t += dt; if (!down && (S.grounded || S.airTime < 0.3)) { const want = C.v * clamp(1 - C.t / C.stop, 0, 1); if (S.ch.vx > want + 0.05) R._push(Math.max(-40 * dt, want - S.ch.vx)); }
     if (!C.near && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
@@ -128,7 +139,7 @@ export class Chase extends Endless {
   }
   // What he has to steer around besides the ramps: everything that was put in the way and stands beside a free lane
   _ways() { const H = this.hazards; if (!H) return undefined; if (this._wv !== H.version || this._wl !== H.list) { this._wv = H.version; this._wl = H.list; this._w = H.list.filter((o) => !o.K.roll && !o.K.low).map((o) => ({ x0: o.x - o.K.len / 2, x1: o.x + o.K.len / 2, z0: o.z - o.K.half, z1: o.z + o.K.half })); } return this._w; }
-  hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; }
+  hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; h.push = this.tired > 0.1 && !this.caught; }
   end(r) { this.news = !this.best || Math.floor(r.metres) > this.best.metres; return { ...r, caught: this.caught }; }
   record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), runs: (b.runs || 0) + 1 }; }
 }

@@ -95,8 +95,21 @@ def march(B, D, dirs, sd, h0, h1, cov, S, ox, oy, k_ext, steps, jit, far):
     return O
 
 
+# A picture can keep more of its pixels for the part a trail looks at: [(angle, share of the picture up to there), …] for azimuth and elevation (from below), the same numbers as in skyArea.
+# On a ride the sky is seen between azimuth 74 and 106 and between -18 and +15 degrees (measured on all trails), a phone shows about 35 points per degree there.
+AM, EM = [], []
+ROUND = [(-50., .078), (-20., .10), (30., .198), (70., .374), (110., .813), (150., .95)], [(-20., .04), (15., .69)]      # maps painted all around: skyArea [-130, 230, -28, 52, …]. The picture meets its own beginning behind the rider's right shoulder
+
+
+def place(v, a, b, m): return np.interp(v, [a, *[q for q, _ in m], b], [0, *[t for _, t in m], 1])
+def angle(t, a, b, m): return np.interp(t, [0, *[t for _, t in m], 1], [a, *[q for q, _ in m], b])
+def spot(d, w, h):
+    """Directions (n, 3) → place in the picture, in points (x, y)."""
+    a = np.degrees(np.arctan2(d[:, 0], d[:, 1])); a = np.where(a < -90, a + 360, a); e = np.degrees(np.arcsin(np.clip(d[:, 2], -1, 1))); return place(a, A0, A1, AM) * w, (1 - place(e, E0, E1, EM)) * h
+
+
 def directions(w, h, jx=.5, jy=.5):
-    a = np.radians(A0 + (np.arange(w) + jx) / w * (A1 - A0)); e = np.radians(E1 - (np.arange(h) + jy) / h * (E1 - E0)); a, e = np.meshgrid(a, e); return np.stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)], -1).astype(np.float32)
+    a = np.radians(angle((np.arange(w) + jx) / w, A0, A1, AM)); e = np.radians(angle(1 - (np.arange(h) + jy) / h, E0, E1, EM)); a, e = np.meshgrid(a, e); return np.stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)], -1).astype(np.float32)
 
 
 # the air of every look. heap: clouds with a shape (see `heaps`); without it a layer of noise clouds: height, thickness, cover, size, density. high: thin high clouds (fire: their own light, colour and strength)
@@ -154,7 +167,7 @@ def _streaks(u, v, seed):
 
 def stars(look, img, size):
     """Night: a few hundred faint stars and the moon's glow."""
-    w, h = size; rng = np.random.default_rng(4); n = 900; e = np.arcsin(rng.random(n)) * 180 / math.pi; a = rng.uniform(A0, A1, n); x = ((a - A0) / (A1 - A0) * w).astype(int); y = ((E1 - e) / (E1 - E0) * h).astype(int); k = (y >= 0) & (y < h - 1) & (x < w - 1) & (e > 7); m = rng.random(n) ** 5 * .5 + .03
+    w, h = size; rng = np.random.default_rng(4); n = 900; e = np.arcsin(rng.random(n)) * 180 / math.pi; a = rng.uniform(A0, A1, n); x = (place(a, A0, A1, AM) * w).astype(int); y = ((1 - place(e, E0, E1, EM)) * h).astype(int); k = (y >= 0) & (y < h - 1) & (x < w - 1) & (e > 7); m = rng.random(n) ** 5 * .5 + .03
     for i in np.nonzero(k)[0]: img[y[i], x[i]] += m[i] * np.array((.85, .92, 1.0)) * min(1, (e[i] - 7) / 14)
     return img
 
