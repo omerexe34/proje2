@@ -1,8 +1,8 @@
 """Makes the finished models of a kit lighter where nobody comes near: fronts of roofs that hang over the valley, backs, upper floors, what stands behind something else. The pictures stay as they are.
-  python tools/bake/lighter.py assets/models/kit_galata.glb [out=other.glb] [models=a,b] [near=17] [finest=0.004] [most=0.08] [points=1.4] [dry=1]
+  python tools/bake/lighter.py assets/models/kit_galata.glb [out=other.glb] [models=a,b] [near=17] [finest=0.004] [most=0.03] [points=1.4] [dry=1]
 How large is every triangle ever seen while the full model is drawn (from `near` metres ahead on; further off the page uses simpler shapes of its own)? The camera rides past houses (street at y < 0) and over
 roofs (extras['top']); upright and held across. A point may move by `points` points of the finest screen, from there where it is seen largest: `finest` metres right beside the way, `most` where nobody looks. But never by more than a
-third of the way to the next surface before or behind it: the unseen back of a towel came through its front, and posts lost their backs (seen in the mirror).
+third of the way to the next surface before or behind it: the unseen back of a towel came through its front, and posts lost their backs (seen in the mirror). With most=0.08 a wall is missing in 1 of 100 looks, with 0.03 in 1 of 2000 (gaps.py counts it).
 Bars (railings, glazing bars, posts, cables up to 8 cm) are put at the end of the list of triangles, extras['bars'] says how many: the page's own simpler shapes for afar leave them as they are (kits.js),
 for a bar has no thickness to give away; without that every railing was gone from 14 m on and sprang into view."""
 import json, os, struct, subprocess, sys, tempfile, time
@@ -88,7 +88,7 @@ def bars(P, T, thick=0.08, long=0.25):
 
 
 def main():
-    named = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); path = next(a for a in sys.argv[1:] if '=' not in a); out = named.get('out', path); only = [v for v in named.get('models', '').split(',') if v]; near = float(named.get('near', 17)); fine = float(named.get('finest', 0.004)); most = float(named.get('most', 0.08))
+    named = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); path = next(a for a in sys.argv[1:] if '=' not in a); out = named.get('out', path); only = [v for v in named.get('models', '').split(',') if v]; near = float(named.get('near', 17)); fine = float(named.get('finest', 0.004)); most = float(named.get('most', 0.03))
     J, D = read(path); jobs, data, at, todo, held = [], [], 0, [], {}; t0 = time.time()
 
     def put(a):
