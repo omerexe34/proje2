@@ -167,9 +167,10 @@ export class UI {
   // The three stars of the trail and what they want. open: only while one of them is missing
   aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
   // What the neighbours have to say, in a bubble over their heads (place(x, y): from the game, every frame)
-  // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, and what the dayı mutters while he runs comes only after a pause
+  // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, not even to say goodbye; what the dayı mutters while he runs comes only after a pause,
+  // and who has just said something does not call after the slipper as well (only the warning before a slipper cuts off the sentence before it)
   shout(kind, what) {
-    const t = performance.now(), end = what === 'take' || what === 'caught' || what === 'escape' || what === 'miss', idle = kind === 'dayi' && what === 'shout'; if (!end && (this.tip || this.big || t < (this.flagT || 0) || (idle && t < (this.sayEnd || 0) + 2400))) return; const s = lineOf(kind, what); if (!s) return;
+    const t = performance.now(), end = what === 'take' || what === 'caught', rest = kind === 'dayi' && what === 'shout' ? 2400 : what === 'miss' ? 600 : -1e9; if (!end && (this.tip || this.big || t < (this.flagT || 0) || t < (this.sayEnd || 0) + rest)) return; const s = lineOf(kind, what); if (!s) return;
     this._hush(); const n = this.say = el(`<div class="say">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
   }
   _hush() { clearTimeout(this._sayT); this.say?.remove(); this.say = null; }
