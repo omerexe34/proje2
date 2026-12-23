@@ -323,7 +323,7 @@ export class Game {
     if (this.ways.sorry && st === 'ride' && run.time > 1) this._sorry();      // (after the large word of the start)
     if (st === 'count') { const c = Math.ceil(this.count / 0.8); this.count -= dt; const n = Math.ceil(this.count / 0.8); if (n !== c && n > 0) { this.ui.countdown?.(n); this.sfx('count'); } if (this.count <= 0) { this.state = 'ride'; run.go(); this.ui.countdown?.(0); this.sfx('go'); this.rig.kick(0.9); } }
     // slow motion on very big airs and on the last trick before a landing, never for long
-    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && S.airTime + S.landPred.t > 2.3 && run.tricks.air.any; this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
+    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && (S.airTime + S.landPred.t > 2.3 ? run.tricks.air.any || this._great(S) : S.airTime + S.landPred.t > 1.1 && this._great(S)); this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
     if (this._of !== run) { this._of = run; this.hang = this._bi = 0; this._bt = this._ct = -9; } if (st === 'count') this.world.close ||= closeBy(this.world, this.track);      // (nothing is left over from the ride before)
     // and the top of every long flight (and the moment under the finish arch) is held a little: time runs slower while the bike neither climbs nor falls, and is back long before the wheels touch
     const top = st === 'finish' && run.state === 'finish' && this.finishT < 0.8 && !this.demo ? 1 : st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.25 && S.landPred.t > 0.5 && S.airTime + S.landPred.t > 1.4 ? 1 - clamp(Math.abs(S.ch.vy) / 5, 0, 1) : 0; this.hang = damp(this.hang || 0, top, top > this.hang ? 9 : 6, dt);
@@ -351,6 +351,8 @@ export class Game {
     return clamp((R.rush - 0.35) * 1.8 + 0.35 * R.mad + 0.3 * R.pulse, 0, 1) * (R.reduce ? 0.35 : 0.85);
   }
   // The workshop: nothing of the map moves or is drawn
+  // Every trail has one great jump, the one that pays most (the last of them): time slows down there for everybody, with a trick or without
+  _great(S) { const T = this.track; if (T.great === undefined) { T.great = null; for (const f of T.features) if (f.title && f.lipX !== undefined && (f.points || 500) >= (T.great?.points || 500)) T.great = f; } const x = S.airStart?.x; return !!T.great && x > T.great.lipX - 3 && x < T.great.lipX + 2.5; }
   _shown(dt, raw) { const run = this.run, S = run.sim; run.update(dt, this.input.poll()); run.drain(); this.hero.update(run, dt); this._spin(dt); this._roll(dt); this.room.update(dt, this.ga, this._free()); this.room.render(raw); this.audio?.update?.(dt, { speed: 0, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: false, braking: false, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0); }
   // First-time tips: the world goes a little slower until the right button is pressed (never so slow that it looks like a hang)
   _teach(dt) {
