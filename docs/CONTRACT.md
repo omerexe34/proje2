@@ -127,6 +127,9 @@ export class BikeRig {
   `seat` (child of `hips`): underside of the pelvis, `headCenter` (child of `head`): centre of the helmet.
 * Skinned meshes: at most 4 influences, smooth weights at shoulders, elbows, hips, knees, spine. Rigid gear (helmet, goggles, pads) may be skinned 100 % to one bone.
 * `src/render/riderRig.js` (IK and poses, owned by the main thread) drives the bones; `dev/pose.js` is a viewer hook that shows the rider in riding poses.
+* **Contacts are measured, not judged by eye.** `node tools/try/contact.mjs riders=kaan bikes=dh,v what=tricks,ride,crash,finish,caught` plays the real game without drawing and lists where hands leave the grips, feet the pedals, clothes go into the bike, a limb into the ground, a joint jumps from one picture to the next (`trace=0.03 kind=elbow_L` shows its way picture by picture). Run it after every change of rider, bike, pose or rig: hands and feet must stay within 1.5 cm. Large "jump" numbers of a fast but round movement (start of a barspin, feet back from superman) are no fault.
+  `node tools/try/folk.mjs <out> measure` does the same for dayı, teyze and the dog (feet that slide, joints that jump); `… look "dayi:run:1.2:60:8:2.1"` takes close-ups. `tools/try/close.mjs` photographs a rider in the garage from very near, with any gear (`wear=helmet:retro,chest:zirh`), `tools/try/foe.mjs` the rival right before the lens. All four are jobs for GitHub's machines too (`tools/make.sh`).
+* `tools/blender/rider_a_round.py` runs over the finished rider models after `rider_a.py`: rounder neck opening, undershirt and scarf. In a fall `hero.js` keeps elbows and knees from flipping (`_bend`) and shoes, fists and helmet out of the ground (`_tips`, `_nod`).
 
 ## 6. Kits (`assets/models/kit_<name>.glb`)
 
