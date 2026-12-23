@@ -31,7 +31,7 @@ case $what in
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
-    sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,race,straw lights,plants,market,corner,cycles,cross cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
+    sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,race,straw lights,plants,market,corner,cycles,cross goods,cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
     if [ $id = uludag ]; then sets tools/bake/kit_uludag.py firs,slab,kickers,hut_b leaves,rocks,log,bridge,gates,hut_a under,cliff,barn,hut_c,cable,props; $BAKE_PY -W ignore tools/bake/kit_uludag.py --cache tmp/kit --export; fi;;
   # (always with --out: without the name of a set these programs would write over the finished kit in assets/models)
   kit) f=tmp/made/part_${id}_$1.glb; d=tmp/kit/$id; a=$(IFS=,; echo "$*"); case $id in
@@ -64,7 +64,13 @@ case $what in
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  slow) node tools/try/slow.mjs $id "$@";;      # slow karakoy medium chase: which things still go three.js's own long way
+  prof) node tools/try/prof.mjs $id "$@";;      # prof balat medium 1800 [chase]: which functions take the time of the page while riding
+  cost) node tools/try/cost.mjs $id "$@";;      # cost balat 60,300 medium [group=regex]: what the page saves when a group of things is not drawn
   same) node tools/try/same.mjs $id "$@";;
+  simple) if [ "$1" = check ]; then      # simple balat | simple balat medium,low riders|helmets|bikes: simplified versions worked out beforehand; then at home: node tools/simple.mjs join <folder>. simple balat check: how much faster a trail is loaded with them
+      node tools/simple.mjs part $id medium; (cd /opt/node-tools && npm i --silent meshoptimizer > /dev/null); node tools/simple.mjs join tmp/made; for k in 1 2 3; do node tools/simple.mjs check $id; mv assets/models/simple.bin tmp/simple.bin; node tools/simple.mjs check $id; mv tmp/simple.bin assets/models/simple.bin; done
+    else node tools/simple.mjs part $id "$@"; fi;;
   still) node tools/try/still.mjs $id "$@";;      # still balat defne chase 1500: is every part of rider and folk where it belongs in every picture
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
@@ -74,6 +80,8 @@ case $what in
   skin) $BAKE_PY -W ignore tools/bake/skin.py $id "$@";;      # skin all: build + join; skin build balat …: only the faces; skin join: only the file
   pools) node tools/try/pools.mjs $id "$@";;
   peaks) for t in ${id//,/ }; do node tools/try/peaks.mjs $t "$@"; done;;      # peaks uludag,liman medium race: how many pictures of a ride are over the limits, where, and by what
+  lighter) $BAKE_PY -W ignore tools/bake/lighter.py assets/models/kit_$id.glb "$@";;      # lighter galata out=tmp/made/x.glb: finished houses and roofs with fewer triangles where nobody comes near, pictures unchanged
+  worth) node tools/try/worth.mjs $id "$@";;                 # worth karakoy 242,181: for every draw call of the main picture its triangles, and how many points of the picture change without it
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   logic) node tools/try/logic.mjs $id "$@";;
@@ -105,6 +113,8 @@ case $what in
   bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; bike=*) m=${a#bike=};; *) r+=("$a");; esac; done
     [ -z "$l" ] || for k in ${m//,/ }; do node tools/try/close.mjs tmp/made/look_$k kaan "$(echo "$l" | tr '_' ' ')" size=640x640 bike=$k "${r[@]}"; done; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
+  # frames dh,c: builds bike files, then all pictures by which they are judged: from the side, the joints close up, workshop, ride
+  frame) bash tools/blender/bikes.sh $id; for k in ${id//,/ }; do [ $k = parts ] || node tools/try/side.mjs tmp/made/side $k 0 0:0.06,0.44,0.62,1.00:1100 0:-0.47,0.01,0.26,0.74:1100 180:-0.30,0.18,0.26,0.74:1100 "$@"; done; node tools/try/bikes.mjs tmp/made/bikes ${id#parts,} garage=bike@-60,rear@-138@3,fork@-58@2 ride=balat views=back,near;;
   face) $BAKE_PY -W ignore tools/human/rider_face.py $id "$@";;      # face make kaan,defne [size=2048]: head, hair and pictures of a rider → assets/models/face_<rider>.glb; face look all: a sheet without the game (tools/human/rider_face.py)
   people) $BAKE_PY -W ignore tools/human/people.py $id "$@";;      # people m24,f23,m32,m62,f58,hands [S=1024]: the sheet by which the makers of heads and hands are judged (tools/human)
   heads) $BAKE_PY tools/human/rider_face_body.py && node tools/try/heads.mjs tmp/made/heads "$id" "$@";;      # heads high kaan,defne: menu, garage, helmet on and off, ride

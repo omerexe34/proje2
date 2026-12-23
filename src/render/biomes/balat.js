@@ -1,5 +1,5 @@
 // Balat: steep streets with coloured houses, late morning sun. (Drawing: city.js; light: looks.json)
-const PAINT = ['#f2c9b0', '#e8a08c', '#f1d58f', '#bcd6c2', '#9fc3d6', '#e6e0d2', '#d9b6c6', '#c9d38f', '#f0b578', '#b9c6e2'];
+const PAINT = ['#e9a97f', '#d97b66', '#edc068', '#8fbfa6', '#6fa9c9', '#efe2c6', '#c98ba6', '#b5c172', '#e8955a', '#8fa3d1'];
 const FRONT = ['house_a', 'house_b', 'house_c', 'house_d', 'house_e', 'house_f', 'house_g', 'cafe', 'antiques', 'barber'], BACK = ['house_a', 'house_d', 'house_e', 'house_g'];
 const LOW = ['low_a', 'low_d', 'low_e', 'low_g'];      // the lower quarter: small houses made to be looked down on (as wide as those of BACK, in the same order: the light on the ground was baked for these places)
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'slab', yard: true, tint: '#d8d0c0' };
@@ -18,8 +18,8 @@ export default {
   build(w) {
     const { paint: PT = PAINT, front: FR = FRONT } = w.biome.alt || {}, T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2;
     // houses in rows with gaps, where the view opens and side walls show
-    while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
-    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = true;
+    while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.fence(w.rowEnd, w.rowEnd + gap, ['garden_wall_a'], { tints: PT }); if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = e.flat = true;
     w.closing(x, { list: FR, tints: PT, trees: ['tree_plane', 'tree_fig'], wall: 'stair_wall' });
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
@@ -30,8 +30,12 @@ export default {
     // street furniture: lamps in a steady rhythm, everything else loosely in between
     const free = []; w.every(T.x0 + 5, T.finishX + 40, 15, 'lamp_double', () => ({ z: -4.95, dy: 0.13 })); for (const f of T.features) if (f.type === 'stairs' || f.kind) free.push([(f.x0 ?? f.lipX) - 7, (f.x1 ?? f.lipX) + 5]);
     const clear = (q, m = 0) => !free.some(([a, b]) => q > a - m && q < b + m), pick = (list, last) => { const l = list.filter((n) => n !== last); return l[Math.floor(r() * l.length)]; };
+    // where somebody runs behind the rider the mirror is on and needs the drawing calls: only two kinds of things at the kerb
+    let calm = 0; const chased = (q) => (T.hunts || []).some((h) => q > h.x - 5 && q < h.x1 + 50);
     const small = any('bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'planter_geranium', 'planter_lavender', 'planter_olive', 'scooter', 'cat_house', 'veg_stack', 'simit_cart', 'chestnut_cart', 'bicycle_city', 'bicycle_old', 'flower_stand', 'book_boxes', 'cobbler_box', 'moped_crate', 'broom_bucket', 'gas_bottles', 'trash_bags', 'notice_board'); let last = '';
-    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q)) continue; last = pick(small, last); w.put(last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
+    for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q)) continue; last = pick(small, last); w.put(chased(q) ? any('bench_iron', 'planter_lavender')[++calm % 2] : last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
     w.parked(['car_city', 'car_saloon', 'car_taxi', 'minibus', 'pickup_loaded', 'van_delivery'], { busy: (q) => !clear(q) }); w.across(['laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross'], { busy: (q) => !clear(q) });
+    // the edge of the street above the lower quarter
+    w.brink(['edge_rail', 'edge_wall', 'edge_green', 'edge_box']);
   },
 };

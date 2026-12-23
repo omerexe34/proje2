@@ -29,7 +29,7 @@ export function applyPaint(material, colors, fin) {
           vec3 paintCol = uC0;${hard ? ' vec4 paintFin = uF0;' : ''}
           #ifdef USE_MAP
             vec3 paintMask = texture2D( map, vMapUv ).rgb;
-${hard ? `            { vec2 q = vMapUv * vec2( textureSize( map, 0 ) ); float near = 1.0 - smoothstep( 0.5, 1.2, max( length( dFdx( q ) ), length( dFdy( q ) ) ) ); paintMask = mix( paintMask, clamp( ( paintMask - 0.5 ) / max( fwidth( paintMask ), vec3( 0.03 ) ) + 0.5, 0.0, 1.0 ), near ); }      // close up: edges of letters and stripes one pixel wide, however large the picture is drawn
+${hard ? `            { vec2 q = vMapUv * vec2( textureSize( map, 0 ) ); float near = 1.0 - smoothstep( 0.5, 1.2, max( length( dFdx( q ) ), length( dFdy( q ) ) ) ); vec3 steep = fwidth( paintMask ); paintMask = mix( paintMask, clamp( ( paintMask - 0.5 ) / max( steep, vec3( 0.03 ) ) + 0.5, 0.0, 1.0 ), near * smoothstep( 0.008, 0.024, steep ) ); }      // close up: edges of letters and stripes one pixel wide, however large the picture is drawn; what runs slowly from one colour into the other stays soft
 ` : ''}            paintCol = mix( paintCol, uC1, paintMask.r );
             paintCol = mix( paintCol, uC2, paintMask.g );
             paintCol = mix( paintCol, uC3, paintMask.b );${hard ? `
