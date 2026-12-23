@@ -41,7 +41,7 @@ function hairShade(m) {
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Hair`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-    hairT = normalize( vFlow + vec3( 1e-6 ) );`); }, 'hair2');
+    hairT = normalize( vFlow + vec3( 1e-6 ) ); material.specularColor = vec3( 0.006 ) + 0.45 * diffuseColor.rgb;      // hair does not mirror the bright room: that made dark hair grey`); }, 'hair2');
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();

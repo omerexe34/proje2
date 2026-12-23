@@ -17,19 +17,19 @@ nrm, step = K.nrm, K.step
 WHO = dict(
     kaan=dict(sex='m', age=24, muscle=.60, weight=.34, height=1.80, mood={'smile': .47, 'closed': -.10, 'eye-slit': .03}, crook=.30,
               look=dict(mouth_angles_up=.48, head_rectangular=.30, head_oval=.30, chin_width=.05, chin_prominent=.35, chin_height=.10, cheek_bones=.40, cheek_volume=-.30, nose_scale_horiz=-.35, nose_point_width=-.25, nose_scale_vert=.05, nose_hump=.10, nose_scale_depth=-.20, eye_scale=1.35, forehead_scale_vert=-.35, eyebrows_trans_forward=-.30, mouth_scale_horiz=.20, mouth_lowerlip_volume=.10, ear_wing=-.35, ear_scale=-.10),
-              tone='#d3a685', red=.90, lips=.28, lip_color='#b27563', lashline=.70, beard=.32, seed=3, moles=2, hair='#17100b', eye=('#33200f', '#6a4224'), hairline=dict(up=-7, corner=1),
+              tone='#d3a685', red=.90, lips=.28, lip_color='#b27563', lashline=.70, beard=.32, seed=3, moles=2, hair='#17100b', eye=('#33200f', '#6a4224'), hairline=dict(up=-9, corner=0),
               brow=([(12, 742.4), (22, 743.6), (32, 744.2), (42, 744.1), (49, 743.0), (54.5, 740.9)], [2.6, 3.8, 4.1, 3.6, 2.6, 1.2]), brow_tone=1.35),
     defne=dict(sex='f', age=22, muscle=.42, weight=.38, height=1.70, mood={'smile': .46, 'closed': -.10, 'eye-slit': .03},
                look=dict(mouth_angles_up=.48, head_oval=.55, head_invertedtriangular=.30, head_scale_horiz=-.12, chin_triangle=.30, chin_width=-.40, chin_height=-.25, cheek_bones=.45, cheek_volume=.05, nose_scale_horiz=-.35, nose_scale_vert=-.20, nose_volume=-.15, nose_point_up=.20, nose_point_width=-.10, nose_scale_depth=-.55, eye_scale=1.35, eye_corner2_up=.35, eyebrows_trans_forward=-.30, mouth_upperlip_volume=.10, mouth_lowerlip_volume=.08, mouth_cupidsbow=.25, mouth_scale_horiz=.12, mouth_trans_forward=-.25, forehead_scale_vert=-.35, ear_scale=-.40, ear_wing=-.45, neck_scale_horiz=-.15),
                tone='#e0b097', red=1.05, lips=.62, lip_color='#bd6a62', beard=0., seed=5, moles=1, freckles=.90, hair='#3b2417', eye=('#2e2212', '#70502a'), lashline=1.0, hairline=dict(up=-6, corner=-1),
-               brow=([(13, 743.6), (22, 745.1), (32, 746.0), (42, 746.1), (49, 744.9), (54.5, 742.4)], [2.0, 2.9, 3.1, 2.6, 1.9, .9]), brow_tone=1.25, brow_many=1.7),
+               brow=([(13.5, 744.8), (22, 745.9), (32, 746.6), (42, 746.4), (49, 745.0), (55, 742.2)], [1.5, 2.4, 2.6, 2.2, 1.6, .7]), brow_tone=1.55, brow_many=1.35, brow_base=.62),
     baran=dict(sex='m', age=31, muscle=.72, weight=.62, height=1.90, mood={'smile': .50, 'closed': -.08, 'eye-slit': .03},
                look=dict(mouth_angles_up=.48, head_square=.45, head_scale_horiz=.20, head_fat=.15, chin_width=.50, chin_prominent=.10, cheek_volume=.30, cheek_bones=.10, nose_scale_horiz=.20, nose_volume=.25, nose_hump=.35, nose_scale_vert=.15, eye_scale=.90, eye_trans_out=.10, eyebrows_trans_forward=-.20, mouth_scale_horiz=.30, mouth_lowerlip_volume=.20, ear_scale=.20, neck_scale_horiz=.30),
                tone='#c28e69', red=1.10, lips=.36, lip_color='#ab6e5a', lashline=.65, beard=.10, seed=7, moles=1, hair='#2a1a11', eye=('#33200f', '#62401f'), hairline=dict(up=0, corner=5),
                brow=([(11.5, 742.0), (21, 743.1), (31, 743.7), (41, 743.6), (50, 742.1), (56, 739.7)], [3.2, 4.6, 4.8, 4.2, 3.1, 1.5]), brow_tone=1.2),
     deniz=dict(sex='m', age=19, muscle=.40, weight=.30, height=1.66, mood={'smile': .43, 'closed': -.10, 'eye-slit': .03},
                look=dict(mouth_angles_up=.48, head_diamond=.35, head_oval=.30, head_invertedtriangular=.40, chin_width=-.35, chin_triangle=.20, chin_prominent=.10, cheek_bones=.60, cheek_volume=.05, nose_scale_horiz=-.05, nose_scale_vert=-.10, nose_point_up=.20, nose_volume=.05, nose_scale_depth=-.30, eye_scale=1.4, eye_trans_out=.20, eye_corner2_up=.10, eyebrows_trans_forward=-.30, mouth_scale_horiz=.15, mouth_lowerlip_volume=.40, mouth_upperlip_volume=.20, ear_wing=.35, ear_scale=.05),
-               tone='#b98c66', red=.80, lips=.30, lip_color='#a0684f', lashline=.70, beard=.10, seed=9, moles=2, hair='#1a110b', eye=('#272c24', '#5f6446'), hairline=dict(up=-5, corner=-1),
+               tone='#b98c66', red=.80, lips=.30, lip_color='#a0684f', lashline=.70, beard=.10, seed=9, moles=2, hair='#2b1a0f', eye=('#272c24', '#5f6446'), hairline=dict(up=-13, corner=-3),
                brow=([(12.5, 743.0), (21, 744.3), (31, 745.0), (41, 744.9), (48, 743.7), (54, 741.5)], [2.2, 3.3, 3.5, 3.0, 2.1, 1.0]), brow_tone=1.4),
 )
 NAMES = list(WHO)
@@ -49,7 +49,7 @@ def curve(pts, half, n=160):
 def brows(Q, r, c, hg, ro, w, rng):
     """Brows of single hairs: they stand up near the nose, then lie down along the line; soft at the root, no drawn tail."""
     q, t, th, g = curve(*w['brow']); P = r.P; hc = np.clip(Q.lin(w['hair']) * w['brow_tone'], 0, .3); ax = np.stack([np.abs(P[:, 0]), P[:, 1]], 1); i = np.nonzero((P[:, 2] > 90) & (P[:, 1] > 725) & (P[:, 1] < 765) & (ax[:, 0] < 70))[0]; d, j = cKDTree(q).query(ax[i])
-    s = step(1.35, .0, d / th[j]) * step(.0, .38, t[j]) * step(1.0, .66, t[j]) * .44; c[i] = c[i] * (1 - s[:, None]) + (c[i] * .30 + hc * .55) * s[:, None]
+    s = step(1.35, .0, d / th[j]) * step(.0, .38, t[j]) * step(1.0, .66, t[j]) * .44 * w.get('brow_base', 1.); c[i] = c[i] * (1 - s[:, None]) + (c[i] * .30 + hc * .55) * s[:, None]
     nn = np.stack([-g[:, 1], g[:, 0]], 1); n = int(980 * w.get('brow_many', 1.) * (.45 + .13 * max(w['brow'][1])))
     for side in (1, -1):
         u = np.clip(rng.beta(1.12, 1.15, n), 0, .995); o = np.clip(rng.normal(0, .47, n), -1, 1); k = (u * (len(t) - 1)).astype(int); a = q[k] + nn[k] * (o * th[k])[:, None] + rng.normal(0, .25, (n, 2)); z = K.surface_z(np.clip(a[:, 0], 0, 60), a[:, 1]) if False else 141 - .012 * a[:, 0] ** 2 + 4

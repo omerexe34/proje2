@@ -161,8 +161,8 @@ class Person:
         s.add('head', V_, T, Q, HU.face_colour(f.skin, f.hair, **pk), t.get('head', 1000), dens=3.0, shell=shell, jac=jac)
         if f.hat != 'scarf':
             c = HA.colour(f.hair, grey=hs.pop('grey', 0), tips=hs.pop('tips', 0), seed=f.seed); r = HA.hair(s.R, wall=s.wall(), hat=f.hat, **hs)
-            if r: s.add('hair', *r, c, t.get('hair', 700 if hs['style'] in ('long', 'pony', 'curly', 'afro') else 520), dens=1.9)
-            if f.beard >= .7 or f.moust: s.add('beard', *HA.beard(s.R, f.seed, moust=True, chin=f.beard >= .7, **d.get('beard', {})), c, t.get('beard', 260 if f.beard >= .7 else 80), dens=2.3)
+            if r: s.add('hair', *r, c, t.get('hair', 1050 if hs['style'] in ('long', 'pony', 'bob', 'bun') else 800), dens=1.9, shell=r.shell)
+            if f.beard >= .7 or f.moust: r = HA.beard(s.R, f.seed, moust=True, chin=f.beard >= .7, **d.get('beard', {})); s.add('beard', *r, c, t.get('beard', 260 if f.beard >= .7 else 80), dens=2.3, shell=r.shell)
         if f.hat: s.hat()
         if f.glasses: s.glasses(f.glasses)
         for S, m in (('L', 1), ('R', -1)):

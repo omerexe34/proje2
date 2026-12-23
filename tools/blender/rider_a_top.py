@@ -145,6 +145,15 @@ def stiff(X, Q, loop, deep, turns):
         Y = o + (Y - o) * (np.linalg.norm(P - o, axis=1).mean() / np.linalg.norm(Y - o, axis=1).mean()); X[ring] = P + (Y - P) * w
 
 
+def snug(X, Q, loop, k, deep=.05, far=.15):
+    """A rolled sleeve is folded tighter than it was cut: its rings shrink by k towards the place where they lie on the arm (above). Works on X itself."""
+    L, q, c = loop; C, _ = columns(Q, q, c, 90); d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[C], axis=0), axis=2).mean(1))])
+    for r, ring in enumerate(C):
+        w = 1 - step(deep, far, d[r])
+        if w <= 0: break
+        P = X[ring]; top = P[P[:, 2] >= np.percentile(P[:, 2], 94)].mean(0); X[ring] = top + (P - top) * (1 - k * w)
+
+
 def wrist_cuff(g, X, f, P0, loop, M, deep=.034, room=.0024):
     """The knitted cuff of a long sleeve: a round, close tube that lies over the cuff of the glove (measured on the glove of the finished file, at rest and with the hand on the bar); above it the wide sleeve gathers. Works on X itself."""
     from scipy.ndimage import gaussian_filter, maximum_filter; import rider_a_arm as RA; from rider_a_glb import load, arrays
@@ -164,14 +173,15 @@ def wrist_cuff(g, X, f, P0, loop, M, deep=.034, room=.0024):
 
 
 # how far the front may stand off the cut, millimetres, at these heights above the hip joints: the chest protectors were built for a front that lies there
-CHEST = (-.10, 0, .08, .16, .24, .32, .40); STAND = dict(kaan=(33, 25, 30, 36, 30, 14, -1), defne=(28, 17, 15, 30, 27, 4, -7), baran=(48, 30, 18, 17, 12, -2, -4), deniz=(36, 25, 28, 33, 26, 16, 1))
+CHEST = (-.10, 0, .08, .16, .24, .32, .40); STAND = dict(kaan=(33, 25, 30, 36, 30, 14, -1), defne=(28, 17, 15, 30, 27, 4, -7), baran=(48, 30, 18, 17, 12, -2, -4), deniz=(36, 25, 28, 33, 26, 16, 1)); SIDE = (6, 8, 14, 16, 18, 6, 0)          # SIDE: so much less before the armpits, where the plates end
 
 
 def front_fit(X, f, P0, torso, b, name, sm, folds=.5):
     """In the riding pose the front hangs far below the chest; it would keep that belly when the rider sits up and come through the protector. So its large shape goes back to the cut, the folds stay, `folds` as high. Works on X itself."""
     from scipy.spatial import cKDTree
-    s = b.s; I = np.where(torso)[0]; N0 = quad_normals(P0, f.Q)[I]; n = cKDTree(P0[I]).query(X)[1]; o = ((X - P0[I][n]) * N0[n]).sum(1); q = P0[I][n]; a = np.abs(np.arctan2(q[:, 1], -(q[:, 0] / s + .012) * s)); z = (q[:, 2] - b.h[2]) / s; lim = np.interp(z, CHEST, np.array(STAND[name]) / 1000)
-    big = sm(o, 60); fine_ = np.clip(o - big, -.012, .012); over = big - (lim - .005); to = np.where(over > 0, lim - .005 + .010 * (1 - np.exp(-np.maximum(over, 0) / .020)), big) + fine_ * np.where(over > 0, folds + (1 - folds) * np.exp(-np.maximum(over, 0) / .015), 1); w = step(1.10, 1.75, a) * torso.astype(float)
+    s = b.s; I = np.where(torso)[0]; N0 = quad_normals(P0, f.Q)[I]; n = cKDTree(P0[I]).query(X)[1]; o = ((X - P0[I][n]) * N0[n]).sum(1); q = P0[I][n]; a = np.abs(np.arctan2(q[:, 1], -(q[:, 0] / s + .012) * s)); z = (q[:, 2] - b.h[2]) / s; lim = (np.interp(z, CHEST, STAND[name]) - np.interp(z, CHEST, SIDE) * step(2.5, 1.9, a)) / 1000; plate = step(.02, .08, z) * step(.38, .32, z) * step(1.2, 1.6, a)
+    T_ = torso.astype(float); soft = lambda k: sm(o * T_, k) / np.maximum(sm(T_, k), 1e-6); up = step(.18, .26, z) * step(1.25, 1.65, a); big = soft(60); big = big + (soft(320) - big) * up; fine_ = np.clip(o - big, -.012, .012) * (1 - .5 * plate) * (1 - .7 * up);          # up: the calm part between the straps, under the collar
+    over = big - (lim - .005); to = np.where(over > 0, lim - .005 + .010 * (1 - np.exp(-np.maximum(over, 0) / .020)), big) + fine_ * np.where(over > 0, folds + (1 - folds) * np.exp(-np.maximum(over, 0) / .015), 1); w = step(1.0, 1.5, a) * torso.astype(float)
     d = sm(((to - o) * w)[:, None] * N0[n], 4); X += d; return float(np.abs(d).max() * 1000)
 
 
@@ -218,7 +228,9 @@ def bake(g, want=15000, size=None, draft=False):
     for L in B0:
         w = own(L)
         if w == 0: stiff(Xp, f.Q, L, .016, 10)
-        elif w > 1: stiff(Xp, f.Q, L, (roll or .020) * 1.05, 90 if roll else 40 if o['sleeve'] < .9 else 24)
+        elif w > 1:
+            stiff(Xp, f.Q, L, (roll or .020) * 1.05, 90 if roll else 40 if o['sleeve'] < .9 else 24)
+            if o.get('snug'): snug(Xp, f.Q, L, o['snug'])
     X = unlbs(Xp, Wf, M)
     log('front laid back by up to mm', round(front_fit(X, f, f.C @ m.V, (f.C @ (kind == 0).astype(float)) > .6, b, R_.name, sm), 1)); Xp = lbs(X, Wf, M)
     if o['sleeve'] > .9: log('cuff over the glove, points pushed out', [wrist_cuff(g, X, f, f.C @ m.V, L, M) for L in B0 if own(L) > 1]); Xp = lbs(X, Wf, M)

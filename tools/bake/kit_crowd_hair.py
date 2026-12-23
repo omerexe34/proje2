@@ -56,6 +56,10 @@ def grow(P, N, L, steps, flow, sk, lift, r, rng, noise_=.25, gravity=0.0, wall=N
     return X
 
 
+class Hair(tuple):
+    """(V, T, Q) of the fine hair; .shell = (V, T, None): the same hair as one calm surface, from which the light mesh is made (the locks are a picture on it)."""
+
+
 def surface(X, rad, sk, wide=2.0, h=.0026, base=None, bmask=None, blur=.45, box=None, nrm_=None):
     """Joins locks X (n, m, 3) with radii rad (n, m) and a thin base layer (thickness per point of the skin) to one surface → V, T, Q"""
     n, m = X.shape[:2]; A, B = X[:, :-1].reshape(-1, 3), X[:, 1:].reshape(-1, 3); ra, rb = rad[:, :-1].ravel(), rad[:, 1:].ravel(); M = (A + B) / 2; _, i = sk.t.query(M); e = un(B - A); N = sk.N[i] if nrm_ is None else nrm_(M, sk.N[i]); N = un(N - e * (N * e).sum(1)[:, None])
@@ -64,9 +68,10 @@ def surface(X, rad, sk, wide=2.0, h=.0026, base=None, bmask=None, blur=.45, box=
         g = np.stack(np.meshgrid(*[np.arange(k) for k in s], indexing='ij'), -1).reshape(-1, 3); G = lo + g * h; q, j = sk.t.query(G, distance_upper_bound=.022); ok = np.isfinite(q); ok[ok] = bmask[j[ok]]; d = np.full(len(G), .03); d[ok] = ((G[ok] - sk.V[j[ok]]) * sk.N[j[ok]]).sum(1) - base[j[ok]]; D = np.minimum(D, d.reshape(s))
     if blur: D = nd.gaussian_filter(D, blur)
     vv, T, _, _ = measure.marching_cubes(np.pad(D, 1, constant_values=.03), 0.0, spacing=(h, h, h)); vv = vv + lo - h; T = T[:, ::-1] if _inward(vv, T) else T
+    E = nd.gaussian_filter(D, 2.1) - .0006; sv, st, _, _ = measure.marching_cubes(np.pad(E, 1, constant_values=.03), 0.0, spacing=(h, h, h)); sv = sv + lo - h; st = st[:, ::-1] if _inward(sv, st) else st
     # which lock, how far along, where across
     k = np.clip(np.round((vv - lo) / h).astype(int), 0, s - 1); g = I[k[:, 0], k[:, 1], k[:, 2]]; e = B[g] - A[g]; t = np.clip(((vv - A[g]) * e).sum(1) / np.maximum((e * e).sum(1), 1e-14), 0, 1); o = vv - A[g] - e * t[:, None]; bi = np.cross(un(e), N[g]); w = (o * bi).sum(1); rr = ra[g] + (rb[g] - ra[g]) * t; lk = g // (m - 1); rn = np.random.default_rng(3).random(n)
-    return vv, T, dict(P=vv, id=rn[lk], t=(g % (m - 1) + t) / (m - 1), x=np.clip(w / np.maximum(rr * wide, 1e-4), -1.2, 1.2))
+    r = Hair((vv, T, dict(P=vv, id=rn[lk], t=(g % (m - 1) + t) / (m - 1), x=np.clip(w / np.maximum(rr * wide, 1e-4), -1.2, 1.2)))); r.shell = (sv, st, None); return r
 
 
 def _inward(V_, T): a, b, c = V_[T[:, 0]], V_[T[:, 1]], V_[T[:, 2]]; return (np.cross(a, b) * c).sum() < 0 if False else ((np.cross(b - a, c - a) * (a - V_.mean(0))).sum() < 0)
