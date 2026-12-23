@@ -707,21 +707,27 @@ def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wi
     rib: half width of a dense body of leaves that lies on the wall (out = direction away from the wall); mass, mr: lumps instead (pergolas)."""
     r = np.random.default_rng(seed); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t * L[-1], L, P[:, i]) for i in range(3)]); T = np.linspace(0, 1, max(4, len(pts) * 2)); mats = mats or VLEAF
     if stem: b.tube([at(t) + r.normal(0, 0.012, 3) for t in T], [r0 * (1 - 0.6 * t) for t in T], k.pole, 5)
-    for i in range(mass): c = at(start + (1 - start) * (i + 0.2 + 0.6 * r.random()) / mass) + r.normal(0, spread_ * 0.35, 3) * np.array([1, 0.15, 0.8]); g = 0.75 + 0.5 * r.random(); b.blob(c[0], c[1] + 0.02, c[2], mr[0] * g, mr[1] * g, mr[2] * g, mm or VMASS, int(r.integers(1000)), 0.45, 7, 5)
+    for i in range(mass): c = at(start + (1 - start) * (i + 0.2 + 0.6 * r.random()) / mass) + r.normal(0, spread_ * 0.35, 3) * np.array([1, 0.15, 0.8]); g = 0.75 + 0.5 * r.random(); sd = int(r.integers(1000)); b.blob(c[0], c[1] + 0.02, c[2], mr[0] * g, mr[1] * g, mr[2] * g, lush(mm or VMASS), sd, 0.45, 7, 5); HULL.on and b.blob(c[0], c[1] - 0.01, c[2], mr[0] * g * 1.18, mr[1] * g * 1.3, mr[2] * g * 1.18, life_body(0.12, 0.25, 1.2), sd, 0.45, 6, 4)
+    real = (lambda q: q if i % 4 == 0 else lush(q)) if HULL.on and (rib or mass) else (lambda q: q); n = int(n * 1.5) if HULL.on and (rib or mass) else n; size = size * 0.92 if HULL.on and (rib or mass) else size
     if rib:
         o = np.asarray(out, float); nv = max(4, int(L[-1] * (1 - start) / 0.17)); g = np.linspace(0, 1, nv + 1); ends = np.clip(np.minimum(g, 1 - g) / 0.07, 0.12, 1) ** 0.6; hw = [rib * ends * (0.30 + 1.15 * _wave(g * L[-1], 0.48, r)) for _ in range(2)]; wob = rib * 1.1 * ends * (_wave(g * L[-1], 0.8, np.random.default_rng(seed + 77)) - 0.5); dp = 0.5 * rib * (0.75 + 0.5 * _wave(g * L[-1], 0.4, r)) * ends; J = r.uniform(-1, 1, (nv + 1, 7)); side = lambda t: _unit(np.cross(_unit(at(min(1, t + 0.02)) - at(max(0, t - 0.02))), o))
 
         def body(u, v): j = int(round(v * nv)); i = int(round(u * 6)); x = 2 * u - 1; t = start + (1 - start) * v; w = hw[0 if x < 0 else 1][j]; return tuple(at(t) + side(t) * (x * w * (1 + 0.16 * J[j, i]) + wob[j]) + o * (dp[j] * (1 - x * x) ** 0.6 * (1 + 0.35 * J[j, i]) + 0.012) + np.array([0, 0, 0.03 * J[j, 6 - i]]))
-        with BB.both(b): b.sheet(body, 6, nv, mm or VMASS)
+        with BB.both(b): b.sheet(body, 6, nv, lush(mm or VMASS))
+        if HULL.on:                                                        # in the net a coarser body that lies on the wall; it shows what lies on and under it
+            nn = max(3, int(round(nv * 0.55))); sid = b._sid(); X = [[tuple(np.array(body(u, j / nn)) + (o * 0.045 if 0 < u < 1 else -o * 0.02 + side(start + (1 - start) * j / nn) * (0.05 if u else -0.05))) for u in (0, 0.25, 0.5, 0.75, 1)] for j in range(nn + 1)]; up = float(np.cross(np.array(X[1][2]) - np.array(X[0][2]), np.array(X[0][3]) - np.array(X[0][1])) @ o) > 0
+            for j in range(nn):
+                for i in range(4): q = (X[j][i], X[j][i + 1], X[j + 1][i + 1], X[j + 1][i]); b.quad(*(q[::-1] if up else q), life_body(0.12, 0.30, 1.2), smooth=sid)
     with b.moving(wind=wind):
         for i in range(n if rib else 0):
-            v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * (x * w + float(np.interp(v, g, wob))) + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
-        for i in range(0 if rib else n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
+            v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * (x * w + float(np.interp(v, g, wob))) + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), real(mats[int(r.choice(len(mats), p=share))]))
+        for i in range(0 if rib else n): c = at(start + (1 - start) * r.random()) + r.normal(0, spread_, 3) * np.array([1, 0.55, 0.55]) + np.array([0, -0.05, 0.03]); vine_leaf(b, c, (r.normal(0, 0.8), -0.3 - 0.5 * r.random(), -hang - 0.6 * r.random()), size * (0.75 + 0.6 * r.random()), real(mats[int(r.choice(len(mats), p=share))]))
         for i in range(grapes): c = at(start + (1 - start) * (0.15 + 0.85 * r.random())) + np.array([r.normal(0, spread_ * 0.6), -0.12 - 0.1 * r.random(), -0.12 - 0.16 * r.random()]); bunch(b, c, 0.85 + 0.4 * r.random(), GRAPE[int(r.random() < 0.4)], r)
 
 
 def bunch(b, c, s, m, r):
     """Bunch of grapes from a few round lumps."""
+    if HULL.on: return grapes(b, np.asarray(c, float), s, m, r)
     for z, w, n in ((0, 0.055, 5), (-0.075, 0.045, 5), (-0.14, 0.028, 4)): b.lathe([(0, -0.045 * s), (w * s, -0.025 * s), (w * 1.12 * s, 0.008 * s), (w * 0.6 * s, 0.042 * s), (0, 0.05 * s)], m, n, c[0] + r.normal(0, 0.006), c[1], c[2] + z * s)
 
 
