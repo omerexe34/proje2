@@ -45,6 +45,8 @@ One picture, white type on it, a single colour.
 * `--ink` asphalt, white, and one orange-red (`--go`). It is only for the one thing to press next, for progress, earned stars, something new, and danger in the mirror. What is chosen is white with dark type.
 * No boxes around entries: a line between them. Sheets come from below, their upper edge falls to the right like a trail. The thin line under a name is the real profile of that trail.
 * The main button always lies at the bottom, under the thumb. Everything that is pressed is at least 44 px high, no type below 13 px.
+* The button for the next ride, on the first and on the last screen, carries the hill it goes down as its upper edge (`ui.rideButton()`).
+* While riding one voice speaks at a time. A landing is one message: the trick, below it the name of the jump. What loses its place within 0.65 s becomes the second line of the next call, so that nothing won flashes by unread. Neighbours never talk into a tip or a call and say nothing twice before everything has been said; a pennant waits until it is quiet. `node tools/try/first.mjs <out>` rides the first three rides of a newcomer, lists every message with its time and takes its picture: stay below 35 in the first ride.
 * While riding nothing asks the page for its layout, and numbers are written only when they change (`ui.sayW`, `src/ui/ui.js`): one such question costs more than drawing the whole display.
 * Pictures of the menu: `node tools/heroes.mjs` takes them in the real game (`assets/ui/hero/`). Icon, start picture and store pictures: `tools/mobile/*.mjs`.
 

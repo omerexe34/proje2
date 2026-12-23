@@ -9,9 +9,9 @@ const EVEN = 4;                                                      // with thi
 // base: speed, jump, grip, toughness as the bike is sold · dear: how much its tuning costs
 export const SHOP = {
   dh: { price: 0, base: [4, 4, 4, 5], dear: 0.7 },
-  v: { price: 900, base: [6, 4, 6, 5], dear: 1 },
-  t: { price: 2200, base: [5, 7, 5, 6], dear: 1.2 },
-  c: { price: 4000, base: [7, 6, 7, 6], dear: 1.5 },
+  v: { price: 1500, base: [6, 4, 6, 5], dear: 1 },
+  t: { price: 4500, base: [5, 7, 5, 6], dear: 1.2 },
+  c: { price: 9000, base: [7, 6, 7, 6], dear: 1.5 },
 };
 const COST = [60, 120, 220, 380, 600], ten = (n) => Math.round(n / 10) * 10;
 // What one part of a bar brings (good robot riders on ten trails: a full bar of speed saves 1 to 2 seconds and nobody falls more often; from 1.16 on the longest jumps are overshot, so nothing goes beyond MOST)

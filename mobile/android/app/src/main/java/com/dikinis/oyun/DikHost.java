@@ -75,6 +75,21 @@ public class DikHost extends Plugin {
         });
     }
 
+    // How many pictures per second the screen shall show; 0: as the phone likes. A game that draws 60 on a screen of 90 or 120 would show them unevenly
+    @PluginMethod
+    public void rate(PluginCall call) {
+        float hz = call.getFloat("hz", 0f);
+        getActivity().runOnUiThread(() -> {
+            Window window = getActivity().getWindow();
+            WindowManager.LayoutParams now = window.getAttributes();
+            if (now.preferredRefreshRate != hz) {
+                now.preferredRefreshRate = hz;
+                window.setAttributes(now);
+            }
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void music(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));

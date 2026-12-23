@@ -72,13 +72,22 @@ class Figure {
   // Its own range over the shared points: two of a kind may wear different lists, and the shadow takes the lightest one
   lists() { const m = this.mesh, a = m.geometry, g = m.geometry = new THREE.BufferGeometry(); for (const n in a.attributes) g.setAttribute(n, a.attributes[n]); g.setIndex(a.index); g.userData = a.userData; g.boundingSphere = a.boundingSphere; const to = (n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); }; to(m.userData.list = 'full'); m.onBeforeShadow = () => to('shadow'); m.onAfterShadow = () => to(m.userData.list); }
   // Height of the ground at x: the street and its stairs, never the walls the rider may be on; standing people keep their pavement or door step
-  floor(T, x, o) { return this.id === 'hunter' ? Math.max(T.street(x), o.y - lerp(0.45, 0.10, o.up || 0)) : T.street(x) + o.y - T.street(o.x); }                    // no foot reaches down over an edge, and in a leap the legs stay below the body
+  floor(T, x, o) {
+    if (this.id !== 'hunter') return T.street(x) + o.y - T.street(o.x); const g = T.street(x), d = o.y - g, m = lerp(0.45, 0.10, o.up || 0); if (d <= m) return g;
+    return o.y - lerp(m, Math.min(m, 0.06), S01(m, m + 0.5, d));                    // no foot reaches down over the edge of a wall: it goes out level and the hips with it, and in a leap the legs stay below the body
+  }
   // Damped spring: follows `to`, is pushed by `push`
   spring(n, to, push, hz, damping, dt) { const s = this.springs[n] || (this.springs[n] = [to, 0]), w = TAU * hz; let k = Math.min(6, Math.ceil(dt * 120)); const h = Math.min(dt, 0.05) / k; while (k-- > 0) { s[1] += (-(s[0] - to) * w * w - 2 * damping * w * s[1] + push) * h; s[0] += s[1] * h; } return s[0]; }
   // Two bones from a to a wanted place, the joint towards `pole`
   reach(o, to, pole) {
     const a = this.P[o.a], d = _a.copy(to).sub(a); let D = d.length(); const m = (o.l1 + o.l2) * 0.9985; if (D > m) { d.multiplyScalar(m / D); D = m; } D = Math.max(D, Math.abs(o.l1 - o.l2) + 0.03); d.normalize(); const k = _b.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(), x = (o.l1 * o.l1 - o.l2 * o.l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, o.l1 * o.l1 - x * x));
     const n = _d.crossVectors(k, d); this.P[o.b].copy(a).addScaledVector(d, x).addScaledVector(k, h); this.P[o.c].copy(a).addScaledVector(d, D); frame(this.G[o.a], _e.copy(this.P[o.b]).sub(a).normalize(), n).multiply(o.i1); frame(this.G[o.b], _e.copy(this.P[o.c]).sub(this.P[o.b]).normalize(), n).multiply(o.i2);
+  }
+  // An elbow swings round the arm no faster than a shoulder can turn. Where the hand passes near the direction in which the elbow is to point, that side flips over from one picture to the next: the joint then
+  // goes round the arm instead of through it, and the less clearly the side is said, the slower. to: where the hand goes; pole is changed; o.k: where the elbow pointed last
+  steady(o, to, pole, dt) {
+    const d = _a.copy(to).sub(this.P[o.a]).normalize(), w = _b.copy(pole).normalize(); w.addScaledVector(d, -w.dot(d)); const h = w.length(), k = o.k || (o.k = V()); if (h < 1e-4) { if (k.lengthSq() > 0.5) pole.copy(k); return; } w.divideScalar(h);
+    k.addScaledVector(d, -k.dot(d)); if (!(dt > 0) || dt > 0.05 || o.fresh !== this.root.visible || k.lengthSq() < 1e-3) k.copy(w); else { k.normalize(); const a = Math.acos(clamp(k.dot(w), -1, 1)), by = Math.min(a, (5 + 17 * S01(0.12, 0.6, h)) * dt); if (a > 1e-4) { _c.crossVectors(k, w); if (_c.lengthSq() < 1e-8) _c.copy(d); k.applyAxisAngle(_c.normalize(), by); } } o.fresh = this.root.visible; pole.copy(k);
   }
   // The heel comes up to the seat at the most, and the knee points to the front of the leg however high the foot swings behind (a fixed direction would flip over there)
   fold(o, to, pole) {
@@ -200,7 +209,7 @@ class Person extends Figure {
     // arms
     for (let s = 0; s < 2; s++) {
       const c = 'LR'[s], i = HA + s * 16, m = s ? 1 : -1, A = this.limb['A' + c], w = p[i + 3]; const up = clamp(p[i + 1] + 0.1, 0, 0.4) * (1 - w); G['clav' + c].copy(G.chest).multiply(turn(_q, 0, -m * 0.2 * clamp(p[i], -0.3, 0.4) * (1 - w) * -1, -m * (up * 1.1 + p[SH + s] * 4))); this.place('clav' + c); this.place(A.a); G[A.a].copy(G.chest);
-      const to = _c.set(p[i], p[i + 1], p[i + 2]).applyQuaternion(G.chest).add(P[A.a]); to.lerp(_d.set(p[i], p[i + 1], p[i + 2]), w); const pole = _e.set(p[i + 4], p[i + 5], p[i + 6]).applyQuaternion(G.chest); this.reach(A, this.hold.copy(to), this.propV.copy(pole));
+      const to = _c.set(p[i], p[i + 1], p[i + 2]).applyQuaternion(G.chest).add(P[A.a]); to.lerp(_d.set(p[i], p[i + 1], p[i + 2]), w); const pole = _e.set(p[i + 4], p[i + 5], p[i + 6]).applyQuaternion(G.chest); this.hold.copy(to); this.steady(A, this.hold, this.propV.copy(pole), fresh ? 0 : dt); this.reach(A, this.hold, this.propV);
       const h = G['hand' + c], k = p[i + 7]; h.copy(G[A.b]); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); }
       const f = p[i + 14], ax = _a.copy(this.grip[c][0]).cross(this.grip[c][1]).normalize().applyQuaternion(h); _q.setFromAxisAngle(ax, -(f * 1.45 - 0.18)); G['fin' + c].copy(_q).multiply(h); this.place('fin' + c); _q.setFromAxisAngle(ax, -(f * 2.9 - 0.25)); G['tip' + c].copy(_q).multiply(h); this.place('tip' + c); _b.copy(this.grip[c][0]).applyQuaternion(h); _q.setFromAxisAngle(_b, -m * 0.75 * f); G['thumb' + c].copy(_q).multiply(h); this.place('thumb' + c);
     }

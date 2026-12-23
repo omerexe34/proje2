@@ -132,11 +132,12 @@ export class Stage {
   }
   // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
   prime(scene, sun = null) {
-    const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash, out = [], empty = [], bare = [];
-    // (what lies outside of the first view, and copies of which there is none yet: the slipper that will be thrown later. The chip finishes a shader only when it is drawn with)
-    scene.traverse((o) => { if (o.isInstancedMesh && o.count === 0 && o.instanceMatrix.count) { o.count = 1; empty.push(o); } if (o.frustumCulled && (o.isMesh || o.isPoints)) { o.frustumCulled = false; out.push(o); } const R = o.isMesh && o.geometry.drawRange; if (R && R.count === 0) { R.count = 3; bare.push(R); } });
+    const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash, out = [], empty = [], bare = [], off = [];
+    // (what lies outside of the first view, copies of which there is none yet: the slipper that will be thrown later, and materials that are switched off: the disc of a wheel that turns fast.
+    // The chip finishes a shader only when it is drawn with)
+    scene.traverse((o) => { if (o.isInstancedMesh && o.count === 0 && o.instanceMatrix.count) { o.count = 1; empty.push(o); } if (o.frustumCulled && (o.isMesh || o.isPoints)) { o.frustumCulled = false; out.push(o); } const R = o.isMesh && o.geometry.drawRange; if (R && R.count === 0) { R.count = 3; bare.push(R); } if (o.isMesh) for (const m of [].concat(o.material)) if (m.visible === false) { m.visible = true; off.push(m); } });
     scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
-    F.flash = Math.max(flash, 0.01); this.rear?.prime(true); this.render(scene, 0, sun); this.rear?.prime(false); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; for (const o of empty) o.count = 0; for (const R of bare) R.count = 0; for (const o of out) o.frustumCulled = true; r.setRenderTarget(null);
+    F.flash = Math.max(flash, 0.01); this.rear?.prime(true); this.render(scene, 0, sun); this.rear?.prime(false); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; for (const o of empty) o.count = 0; for (const R of bare) R.count = 0; for (const m of off) m.visible = false; for (const o of out) o.frustumCulled = true; r.setRenderTarget(null);
   }
 
   // The size follows the chip (render/pace.js). When even the smallest one is too much, onSlow() is asked for a lower level
