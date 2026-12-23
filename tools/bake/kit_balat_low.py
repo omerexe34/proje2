@@ -1,6 +1,6 @@
 """The lower quarter of Balat and Fener: four small old houses below the street, made to be looked down on from the camera behind the rider. Roofs of single tiles, what lives on them, and the end wall
 that looks at him. They stand unturned: x runs with the street, the street lies at y = D, the valley at y = 0 (nobody ever sees that side). They share one picture and are plain solid geometry
-(kind 'low'), so the game draws them together. h = height of the ridge: city.js hangs them by it.
+(kind 'low'), so the game draws them together. ridge = height of the ridge: city.js hangs them by it.
 
     python tools/bake/kit_balat.py low_a --draft --sheet folder --out file.glb          (always all four: one picture)
 """
@@ -23,7 +23,7 @@ def start(name, seed, wall, trim, age, **kw): b = KB.B(name, seed); k = KB.Kit(s
 
 
 def finish(b, w, h):
-    b.anim = [(0., 0., 0.)] * len(b.anim); b.extras = dict(kind='low', wall=w, h=round(h, 2)); BB.foot(b, 0, w, 0, D, 0); return b      # (nothing moves: one part, one draw call for all of them)
+    b.anim = [(0., 0., 0.)] * len(b.anim); b.extras = dict(kind='low', wall=w, ridge=round(h, 2)); BB.foot(b, 0, w, 0, D, 0); return b      # (nothing moves: one part, one draw call for all of them)
 
 
 def end(b, y1=D): return b.at(y=y1, rot=-90)                                     # the end wall at x = 0, which looks at the rider: x from the street side (0) to the valley
@@ -223,7 +223,7 @@ def eyes(h=6.4):
 
 def weight(d):
     """Room in the picture for what the camera looks at: roofs, things on them, the end wall at x = 0; hardly any for the far sides and for what stands in the ground."""
-    c = d.V[d.tri].mean(1); n = d.fn; w = np.array([min(1.4, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat] * np.interp(c[:, 2], (1.2, 2.6, 3.4, 4.4), (.12, .55, .85, 1.0)); w = np.where(n[:, 0] > .75, w * .42, w); w = np.where(n[:, 1] < -.75, w * .22, w); w = np.where((n[:, 1] < -.2) & (n[:, 2] > .5), w * .55, w); w = np.where(n[:, 2] < -.7, w * .2, w); return w
+    c = d.V[d.tri].mean(1); n = d.fn; w = np.array([min(1.4, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat] * np.interp(c[:, 2], (1.4, 2.6, 3.4, 4.4), (.06, .50, .85, 1.0)); w = np.where(n[:, 0] > .75, w * .28, w); w = np.where(n[:, 1] < -.75, w * .22, w); w = np.where((n[:, 1] < -.2) & (n[:, 2] > .5), w * .55, w); w = np.where(n[:, 2] < -.7, w * .2, w); return w
 
 
 def bake_set(look, draft=False, names=NAMES, size=None):
@@ -238,4 +238,4 @@ def bake_set(look, draft=False, names=NAMES, size=None):
 if __name__ == '__main__':                                             # writes the places of the camera into tools/bake/seen.json, for the tests through, fight and flicker
     import os, re
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seen.json'); L = [x for x in open(p).read().split('\n') if not re.match(r'"(%s)":' % '|'.join(NAMES), x)]; T = lambda v: format(round(float(v), 1), 'g')
-    new = ['"%s":[%s],' % (n, ','.join('[%s]' % ','.join(T(v) for v in e) for e in eyes(globals()[n]().extras['h']))) for n in NAMES]; at = next((i for i, x in enumerate(L) if i and re.match(r'"([^"]+)":', x) and re.match(r'"([^"]+)":', x)[1] > 'low_g'), 1); L[at:at] = new; open(p, 'w').write('\n'.join(L))
+    new = ['"%s":[%s],' % (n, ','.join('[%s]' % ','.join(T(v) for v in e) for e in eyes(globals()[n]().extras['ridge']))) for n in NAMES]; at = next((i for i, x in enumerate(L) if i and re.match(r'"([^"]+)":', x) and re.match(r'"([^"]+)":', x)[1] > 'low_g'), 1); L[at:at] = new; open(p, 'w').write('\n'.join(L))
