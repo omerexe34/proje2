@@ -708,6 +708,7 @@ def main():
     for i in {id(m.rgba): m.rgba for m in done if not m.cut}.values(): i[...] = calm(i)
     for m in done:
         if m.name in SPAN: w, h, dp, x0 = SPAN[m.name]; m.box = (np.array([x0, 0.0, 0.0]), np.array([x0 + w, dp, h]))
+        if m.name == 'clay_jars': m.anim = None          # (its few blades of grass stand still: only so the page draws the jars together with the other goods)
     if q.pack: save_kit(q.out, done, q.quality)
     elif not q.cache and not q.draft and not q.names: save_kit(q.out, done, q.quality)
 
