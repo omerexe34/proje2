@@ -31,6 +31,7 @@ import { CHASE } from './chase.js';
 import { RideSynth, RIDE_PARAMS, SURFACES } from './rideSynth.js';
 
 export const SOUNDS = Object.keys(SFX).filter((n) => !HIDDEN.includes(n));
+const FORD = RIDE_PARAMS.indexOf('water');
 export const TRACKS = ['menu', 'balat', 'uludag', 'kapadokya', 'kackar', 'erciyes', 'istanbul'];
 
 // Rewards are written on D. root: semitones to the note of each track that carries a fifth and a ninth inside its scale;
@@ -160,9 +161,9 @@ export class AudioEngine {
 
   // ---- riding ------------------------------------------------------------------------------------------------------------
   update(dt, s) {
-    if (!s) return; this.surface = s.surface || 'dirt'; if (!this.ready) return;
+    if (!s) return; const ford = s.surface === 'water'; this.surface = ford ? 'rock' : s.surface || 'dirt'; if (!this.ready) return;      // through a stream: over the stones of its bed, with water around the tyres
     try {
-      const q = this.q; q[0] = +s.speed || 0; q[1] = s.grounded ? 1 : 0; q[2] = s.wheelsDown === undefined ? q[1] * 2 : +s.wheelsDown || 0; const i = SURFACES.indexOf(this.surface); q[3] = i < 0 ? 0 : i; if (i < 0) this._warn('surface:' + this.surface, `no surface called "${this.surface}", using dirt`); q[4] = s.pedaling ? 1 : 0; q[5] = clamp(+s.braking || 0, 0, 1); q[6] = clamp(+s.skid || 0, 0, 1); q[7] = clamp(+s.compression || 0, 0, 1.5); q[8] = +s.airTime || 0; q[10] = clamp(+s.slowmo || 0, 0, 1); q[11] = clamp(+s.avalanche || 0, 0, 1); q[12] = this.beat = (this.beat + 1) % 65536; for (let k = 13; k < q.length; k++) q[k] = +s[RIDE_PARAMS[k]] || 0;
+      const q = this.q; q[0] = +s.speed || 0; q[1] = s.grounded ? 1 : 0; q[2] = s.wheelsDown === undefined ? q[1] * 2 : +s.wheelsDown || 0; const i = SURFACES.indexOf(this.surface); q[3] = i < 0 ? 0 : i; if (i < 0) this._warn('surface:' + this.surface, `no surface called "${this.surface}", using dirt`); q[4] = s.pedaling ? 1 : 0; q[5] = clamp(+s.braking || 0, 0, 1); q[6] = clamp(+s.skid || 0, 0, 1); q[7] = clamp(+s.compression || 0, 0, 1.5); q[8] = +s.airTime || 0; q[10] = clamp(+s.slowmo || 0, 0, 1); q[11] = clamp(+s.avalanche || 0, 0, 1); q[12] = this.beat = (this.beat + 1) % 65536; for (let k = 13; k < q.length; k++) q[k] = +s[RIDE_PARAMS[k]] || 0; if (ford) q[FORD] = Math.max(q[FORD], 0.85);
       let mute = s.paused || this.held; if (this.crashV !== null) { if (this.crashV !== this.crashV) this.crashV = q[0]; if (q[0] === this.crashV) mute = true; else this.crashV = null; }     // after a crash the rider is a rag doll and the bike state stands still
       q[9] = mute ? 1 : 0; this.sm = q[10];
       if (this.synth) for (let k = 0; k < q.length; k++) this.synth.in[k] = q[k]; else if (this.params) for (let k = 0; k < q.length; k++) if (q[k] !== this.sent[k]) { this.params[k].value = q[k]; this.sent[k] = q[k]; }
