@@ -35,7 +35,7 @@ SETS = {
     'juniper': (512, 512, ['shrub_b'], 74),
     'rocks': (2048, 1024, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
     'cliff': (1536, 1024, ['cliff_a'], 72),
-    'slab': (1024, 1024, ['rock_slab'], 74),
+    'slab': (2048, 1024, ['rock_slab'], 74),
     'log': (1536, 1024, ['log_ride'], 74),
     'barn': (1024, 1536, ['barn_roof'], 74),
     'bridge': (1024, 1024, ['bridge_log'], 74),

@@ -19,7 +19,7 @@ export class Look {
   }
   // Shared uniforms: exposure, haze, colour of the shade
   apply() {
-    const F = this.d.fog || {}; U.uExposure.value = this.exposure; disp(F.color || '#cfdde8', U.uFogC.value); disp(F.sun || F.color || '#f6e6cc', U.uFogSunC.value); U.uFogSun.value.copy(this.dir); this.fog = [F.density ?? 0.0022, F.falloff ?? 0.012, 0, F.max ?? 0.85]; U.uFogP.value.set(...this.fog); U.uFogQ.value.set(F.exp ?? 5, F.amount ?? 0.6, 0, 0);
+    const F = this.d.fog || {}; U.uExposure.value = this.exposure; U.uEarth.value = this.d.earth ?? 0; disp(F.color || '#cfdde8', U.uFogC.value); disp(F.sun || F.color || '#f6e6cc', U.uFogSunC.value); U.uFogSun.value.copy(this.dir); this.fog = [F.density ?? 0.0022, F.falloff ?? 0.012, 0, F.max ?? 0.85]; U.uFogP.value.set(...this.fog); U.uFogQ.value.set(F.exp ?? 5, F.amount ?? 0.6, 0, 0);
     const M = this.d.mood; moody.on = !!M; if (M) { U.uMoodA.value.set(...M.dark, M.color ?? 1); U.uMoodB.value.set(...M.light); } moody.leaf = !!this.d.dry; U.uDry.value.set(...(this.d.dry || [1, 1, 1])); moody.turf = !!this.d.turf; U.uTurf.value.set(...(this.d.turf || [1, 1, 1]));
     // display colour of a grey street in the shade, relative to the same street in the sun
     const S = this.scene, e = S.power * Math.max(0.15, S.dir.y) / Math.PI, g = 0.32, k = S.shade(), sh = toneJS(k[0] * g, k[1] * g, k[2] * g, S.exposure), c = S.sun, li = toneJS((k[0] + c.r * e) * g, (k[1] + c.g * e) * g, (k[2] + c.b * e) * g, S.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
