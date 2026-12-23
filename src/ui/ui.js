@@ -173,8 +173,8 @@ export class UI {
   countdown(n) {
     this.cnt?.remove(); const g = this.g, T = g.tour, c = this.cnt = el(`<div class="count">${n || 'Sür!'}</div>`); this.over.append(c); setTimeout(() => { c.remove(); if (this.cnt === c) this.cnt = null; }, 760);
     // before the start: a newcomer learns the stick, everybody else sees what the trail still has to give
-    if (g.state === 'count' && !g.run.time && n) { if (this.fresh && g.run.hand && !this.s.taught.steer) this.hint('steer'); else if (!T && !this.fresh && !this.e.pts.firstChild) this.e.pts.innerHTML = this.aims(3); }
-    if (!n) { setTimeout(() => { for (const q of this.e.pts.querySelectorAll('.aims')) q.remove(); if (T && !g.run.crashes && g.run.time < 2 && this.name === 'hud') this.toast(`${T.stage + 1}. parkur<small>${T.stage ? 'Daha hızlı, daha zor' : `Düşme, her parkurda ${NEED} hareket yap`}</small>`, '', 1700); }, 780); }
+    if (g.state === 'count' && !g.run.time && n) { if (this.fresh && g.run.hand && !this.s.taught.steer) this.hint('steer'); else if (!T && !this.fresh && !this.e.pts.firstChild) { this.e.pts.innerHTML = this.aims(3); this.h.classList.toggle('aim', !!this.e.pts.firstChild); } }
+    if (!n) { setTimeout(() => { this.h.classList.remove('aim'); for (const q of this.e.pts.querySelectorAll('.aims')) q.remove(); if (T && !g.run.crashes && g.run.time < 2 && this.name === 'hud') this.toast(`${T.stage + 1}. parkur<small>${T.stage ? 'Daha hızlı, daha zor' : `Düşme, her parkurda ${NEED} hareket yap`}</small>`, '', 1700); }, 780); }
   }
   // The three stars of the trail and what they want. open: only while one of them is missing
   // Side by side in one line, as long as one of them is missing
