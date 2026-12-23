@@ -66,6 +66,6 @@ export function wayResults(ui, R) {
   else if (way === 'day') { const D = R.day; did = `${esc(D.name)}: ${esc(D.line)}`; if (r.prize && !flag) flag = 'Bugünkü tamam'; if (!r.prize) note = news.score ? `Önceki en iyi puanın ${num(old.score)}` : `Bugünkü en iyi puanına ${num(Math.max(10, old.score - r.score))} puan kaldı`; say = `Günün Parkuru’nda ${num(r.score)} puan yaptım.`; }
   else did = `${num(r.metres)} m sürdün`;
   const n = ui.won({ cls: ` way-${way}`, where: `${esc(d.name)}, ${esc(def.name)}`, big, did: [did, `${far || way === 'free' ? '' : `${clock(r.time)}, `}${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`], flag, say: rec ? say : '', pay: goalsPay(R.goals, earn, g.save.d.gears, r.prize), again: !!more,
-    next: tried(g) || (goalsWon(R.goals) || note ? `<div class="nx"><span>${goalsWon(R.goals) || note}</span></div>` : ''), go: more ? `<button class="go" data-a="foe" data-first>Sıradaki: ${esc(more)}</button>` : '<button class="go" data-a="re" data-first>Tekrar sür</button>' }, { foe: () => { g.ways.S.foe = r.next; g.save.write(); g.play(def.id); } });
+    next: tried(g) || (goalsWon(R.goals) || note ? `<div class="nx"><span>${goalsWon(R.goals) || note}</span></div>` : ''), go: more ? ui.rideButton('foe', `Sıradaki: ${esc(more)}`, def) : ui.rideButton('re', 'Tekrar sür', def) }, { foe: () => { g.ways.S.foe = r.next; g.save.write(); g.play(def.id); } });
   if (!duel) ui.count(n, far ? r.metres : r.score, far ? ' m' : ''); return n;
 }

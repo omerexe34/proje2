@@ -1,14 +1,14 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each, `gold` points turn all three to gold; `need` = stars that unlock a trail.
 // `map`: the region whose models and tiles a trail uses (default: its own id). Second trails show the same region at another place and another hour (render/biomes/<biome>.js).
 export const LEVELS = [
-  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 40000, time: 53, gold: 140000 } },
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç’e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 40000, time: 53, gold: 140000 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 75000, time: 46.9, gold: 155000 } },
   { id: 'fener', name: 'Fener', place: 'İstanbul', line: 'Gün batımında dolmuşların çatısından', biome: 'fener', map: 'balat', music: 'istanbul', level: 2, need: 3, goals: { score: 120000, time: 57.8, gold: 220000 } },
   { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere atla', biome: 'liman', music: 'erciyes', level: 3, need: 5, goals: { score: 95000, time: 44.5, gold: 160000 } },
-  { id: 'kapadokya', name: 'Kapadokya', place: 'Nevşehir', line: 'Balonların arasından vadiye', biome: 'kapadokya', music: 'kapadokya', level: 2, need: 7, goals: { score: 100000, time: 66.8, gold: 175000 }, soon: true },
+  { id: 'kapadokya', name: 'Kapadokya', place: 'Nevşehir', line: 'Balonların arasından vadiye', biome: 'kapadokya', music: 'kapadokya', level: 2, need: 7, goals: { score: 100000, time: 66.8, gold: 175000 } },
   { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 10, goals: { score: 150000, time: 60.3, gold: 245000 } },
   { id: 'midyat', name: 'Midyat', place: 'Mardin', line: 'Sabah sisinde beş dam, iki kemer', biome: 'midyat', map: 'mardin', music: 'balat', level: 3, need: 13, goals: { score: 135000, time: 59, gold: 260000 } },
-  { id: 'karadeniz', name: 'Karadeniz', place: 'Rize', line: 'Çay bahçelerinden dereye', biome: 'karadeniz', music: 'kackar', level: 3, need: 16, goals: { score: 150000, time: 71.7, gold: 285000 }, soon: true },
+  { id: 'karadeniz', name: 'Karadeniz', place: 'Rize', line: 'Çay bahçelerinden dereye', biome: 'karadeniz', music: 'kackar', level: 3, need: 16, goals: { score: 150000, time: 71.7, gold: 285000 } },
   { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 19, goals: { score: 85000, time: 43.8, gold: 175000 } },
   { id: 'tersane', name: 'Tersane', place: 'Kocaeli', line: 'Yağmurda borulardan dubaya', biome: 'tersane', map: 'liman', music: 'kapadokya', level: 4, need: 22, goals: { score: 130000, time: 56.4, gold: 215000 } },
   { id: 'sarialan', name: 'Sarıalan', place: 'Bursa', line: 'Sonbaharda dört atlayış, tek ritim', biome: 'sarialan', map: 'uludag', music: 'uludag', level: 4, need: 26, goals: { score: 155000, time: 60.8, gold: 250000 } },
