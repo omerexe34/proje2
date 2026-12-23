@@ -33,7 +33,7 @@ def models():
 SETS = {
     'firs': (2048, 2048, list(T.TREES), 70),
     'leaves': (1536, 1536, list(T.LEAVES), 70),
-    'under': (1536, 1536, list(U.UNDER), 72),
+    'under': (1536, 1536, [n for n in U.UNDER if n != 'shrub_b'], 72),          # (the juniper has a picture of its own)
     'juniper': (512, 512, ['shrub_b'], 74),
     'rocks': (2048, 2048, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
     'cliff': (1536, 1024, ['cliff_a'], 72),
