@@ -51,11 +51,21 @@ function taper(src) {
 }
 
 // ---------------------------------------------------------------------------------------------------- material
+// Skin (third number of _rough): light creeps round the edge of the lit side, red the furthest, and the shaded side stays warm; the inside of the mouth (fourth number
+// below 1) gets neither sky nor gleam
+const SKIN = `
+  if ( vSk.x > 0.0 ) {
+    #if NUM_DIR_LIGHTS > 0
+      float ln = dot( geometryNormal, directLight.direction ); vec3 wr = vSk.x * vec3( 0.46, 0.27, 0.20 );
+      reflectedLight.directDiffuse += ( clamp( ( ln + wr ) / ( 1.0 + wr ), 0.0, 1.0 ) - clamp( ln, 0.0, 1.0 ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+    #endif
+  }
+`;
 function dress(mesh, u) {
   const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(CAST); mesh.frustumCulled = false; heroShade(mesh, false); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rough; varying float vRo; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.06 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.55;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;')); }, 'folk');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _rough; varying float vRo; varying vec2 vSk; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.06 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x; vSk = _rough.zw;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ] += directionalShadowMatrix[ 0 ] * vec4( shadowWorldNormal * ( 0.008 + 0.022 * _rough.z ), 0.0 ); vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; varying vec2 vSk; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.55;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;') + SKIN).replace('* uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb )', '* uRimP.x * mix( 0.45 * ( 0.04 + 0.96 * diffuseColor.rgb ), 0.25 + 0.75 * diffuseColor.rgb, vSk.x )').replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * vSk.x * vec3( 0.36, 0.16, 0.06 ); outgoingLight = mix( totalDiffuse * vec3( 0.70, 0.52, 0.38 ), outgoingLight, vSk.y );\n#include <opaque_fragment>'); }, 'folk');
   // the shadow of the folk lies in the right half of the shadow map: the same light, moved aside
   const d = mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.xyz += uOff * 2.0;'); }, 'folkD');
   return m;
@@ -70,7 +80,7 @@ class Figure {
     this.root.matrixAutoUpdate = true; this.init();
   }
   // Its own range over the shared points: two of a kind may wear different lists, and the shadow takes the lightest one
-  lists() { const m = this.mesh, a = m.geometry, g = m.geometry = new THREE.BufferGeometry(); for (const n in a.attributes) g.setAttribute(n, a.attributes[n]); g.setIndex(a.index); g.userData = a.userData; g.boundingSphere = a.boundingSphere; const to = (n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); }; to(m.userData.list = 'full'); m.onBeforeShadow = () => to('shadow'); m.onAfterShadow = () => to(m.userData.list); }
+  lists() { const m = this.mesh, a = m.geometry, g = m.geometry = new THREE.BufferGeometry(); for (const n in a.attributes) g.setAttribute(n, a.attributes[n]); g.setIndex(a.index); g.morphAttributes = a.morphAttributes; g.morphTargetsRelative = a.morphTargetsRelative; g.userData = a.userData; g.boundingSphere = a.boundingSphere; const to = (n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); }; to(m.userData.list = 'full'); m.onBeforeShadow = () => to('shadow'); m.onAfterShadow = () => to(m.userData.list); }
   // Height of the ground at x: the street and its stairs, never the walls the rider may be on; standing people keep their pavement or door step
   floor(T, x, o) {
     if (this.id !== 'hunter') return T.street(x) + o.y - T.street(o.x); const g = T.street(x), d = o.y - g, m = lerp(0.45, 0.10, o.up || 0); if (d <= m) return g;
@@ -128,7 +138,7 @@ class Figure {
 
 // ---------------------------------------------------------------------------------------------------- people
 // The pose: places in metres in the figure's space (+X forwards, +Y up, +Z right), angles in radians. Side L comes first, R at +12 / +16.
-const HX = 0, HP = 3, SP = 6, HD = 9, FT = 12, HA = 24, JAW = 56, BROW = 57, SQ = 58, SH = 59, BELLY = 61, N = 64;      // FT: x y z pitch yaw toe · HA: x y z space, pole x y z, turn, finger dir x y z, back dir x y z, fist, –
+const HX = 0, HP = 3, SP = 6, HD = 9, FT = 12, HA = 24, JAW = 56, BROW = 57, SQ = 58, SH = 59, BELLY = 61, GLAD = 64, N = 65;      // GLAD: 0 … 1, how much of what the mouth does is laughter · FT: x y z pitch yaw toe · HA: x y z space, pole x y z, turn, finger dir x y z, back dir x y z, fist, –
 const L = 0, R = 1;
 class Person extends Figure {
   init() {
@@ -138,6 +148,7 @@ class Person extends Figure {
       o.i1 = frame(Q(), u1.normalize(), n).invert(); o.i2 = frame(Q(), u2.normalize(), n).invert(); this.limb[(m ? 'A' : 'F') + s] = o;
     }
     const g = this.x.grip; this.grip = {}; for (const s of 'LR') this.grip[s] = [V(...g[s][0]), V(...g[s][2])]; this.gripI = {}; for (const s of 'LR') this.gripI[s] = frame(Q(), this.grip[s][0], this.grip[s][1]).invert();
+    this.eyes = { x: 0, y: 0, tx: 0, ty: 0, next: 0, lid: 9, wink: 1 + 2 * Math.random() }; [this.mimic, this.fists] = [['shout', 'laugh', 'frown', 'lift', 'blink'], ['gripL', 'gripR']].map((a) => a.map((n) => this.mesh.morphTargetDictionary?.[n] ?? -1));
     this.sole = this._sole(); this.step = 0; this.sp = 0; this.lift(2); this.free = {}; for (const n of ['hips', 'slipL', 'slipR', 'stool', 'glass', 'belly', 'chest', 'clavL', 'clavR']) if (this.bone[n]) this.free[n] = 1;
     this.has = [1, 1]; this.held = -1; this.root.scale.setScalar(this.size = 1.06); this.ground = [0, 0]; this.min = [0, 0]; this.wrist = [Q(), Q()]; this.hold = V(); this.stoolAt = new THREE.Matrix4(); this.prop = V(); this.propV = V();
   }
@@ -208,13 +219,16 @@ class Person extends Figure {
     let cap; const by = clamp(this.spring('belly', 0, -ay * 0.55, 3.4, 0.16, dt), -0.045, 0.045); cap = clamp(this.spring('cap', 0, -ay * 0.5, 5, 0.25, dt), -0.02, 0.022) + (this.capUp || 0) * 1; if (this.noCap) cap = 0;
     G.belly.copy(G.spine1).multiply(turn(_q, -by * 2.6 + p[BELLY], 0, p[HP + 1] * -0.25)); this.place('belly'); P.belly.y += by; P.belly.x += Math.abs(by) * 0.2; this.askew = damp(this.askew || 0, this.slid || 0, 18, dt); this.slid = 0; G.cap.copy(G.head).multiply(turn(_q, -cap * 4 + 0.10 * this.askew, 0.25 * this.askew, 0.20 * this.askew)); this.place('cap'); if (this.free.cap === undefined) this.free.cap = 1; P.cap.addScaledVector(_v.set(0, 1, 0).applyQuaternion(G.head), Math.max(0, cap)); G.jaw.copy(G.head).multiply(turn(_q, 0.20 * p[JAW] - 0.10, 0, 0)); this.place('jaw');
     for (let s = 0; s < 2; s++) { const n = 'brow' + 'LR'[s]; G[n].copy(G.head).multiply(turn(_q, 0, 0, (s ? -1 : 1) * 0.16 * p[BROW])); this.place(n); P[n].y -= 0.006 * p[BROW]; this.free[n] = 1; }
+    this.face(p, dt);
     if (this.bone.cloth) { const wind = -clamp(v * 0.055, 0, 0.5), f = v > 1 ? Math.sin(this.time * 17) * 0.10 : 0, a = this.spring('cloth', wind + f, -ay * 0.10, 2.2, 0.22, dt), b = this.spring('cloth2', a * 1.25 + f * 1.6, 0, 3.0, 0.2, dt), sw = p[HP + 1] * 0.6; turn(G.cloth, -a * -1, sw, 0); this.place('cloth'); turn(G.cloth2, b, sw * 1.4, 0); this.place('cloth2'); }
     // arms
     for (let s = 0; s < 2; s++) {
       const c = 'LR'[s], i = HA + s * 16, m = s ? 1 : -1, A = this.limb['A' + c], w = p[i + 3]; const up = clamp(p[i + 1] + 0.1, 0, 0.4) * (1 - w); G['clav' + c].copy(G.chest).multiply(turn(_q, 0, -m * 0.2 * clamp(p[i], -0.3, 0.4) * (1 - w) * -1, -m * (up * 1.1 + p[SH + s] * 4))); this.place('clav' + c); this.place(A.a); G[A.a].copy(G.chest);
       const to = _c.set(p[i], p[i + 1], p[i + 2]).applyQuaternion(G.chest).add(P[A.a]); to.lerp(_d.set(p[i], p[i + 1], p[i + 2]), w); const pole = _e.set(p[i + 4], p[i + 5], p[i + 6]).applyQuaternion(G.chest); this.hold.copy(to); this.steady(A, this.hold, this.propV.copy(pole), fresh ? 0 : dt); this.reach(A, this.hold, this.propV);
       const h = G['hand' + c], k = p[i + 7]; h.copy(G[A.b]); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); }
-      const f = p[i + 14], ax = _a.copy(this.grip[c][0]).cross(this.grip[c][1]).normalize().applyQuaternion(h); _q.setFromAxisAngle(ax, -(f * 1.45 - 0.18)); G['fin' + c].copy(_q).multiply(h); this.place('fin' + c); _q.setFromAxisAngle(ax, -(f * 2.9 - 0.25)); G['tip' + c].copy(_q).multiply(h); this.place('tip' + c); _b.copy(this.grip[c][0]).applyQuaternion(h); _q.setFromAxisAngle(_b, -m * 0.75 * f); G['thumb' + c].copy(_q).multiply(h); this.place('thumb' + c);
+      // Fingers: two bones close them half way, then the shape of a real fist takes over
+      const F = this.fists[s], fist = F < 0 ? 0 : S01(0.30, 0.72, p[i + 14]), e = 1 - fist; if (F >= 0) this.mesh.morphTargetInfluences[F] = fist;
+      const f = p[i + 14], ax = _a.copy(this.grip[c][0]).cross(this.grip[c][1]).normalize().applyQuaternion(h); _q.setFromAxisAngle(ax, -(f * 1.45 - 0.18) * e); G['fin' + c].copy(_q).multiply(h); this.place('fin' + c); _q.setFromAxisAngle(ax, -(f * 2.9 - 0.25) * e); G['tip' + c].copy(_q).multiply(h); this.place('tip' + c); _b.copy(this.grip[c][0]).applyQuaternion(h); _q.setFromAxisAngle(_b, -m * 0.75 * f * e); G['thumb' + c].copy(_q).multiply(h); this.place('thumb' + c);
     }
     // legs
     for (let s = 0; s < 2; s++) {
@@ -224,6 +238,15 @@ class Person extends Figure {
       const wx = o.x + (P['foot' + c].x * cy + P['foot' + c].z * sy + 0.05) * sc, wz = o.z + (P['foot' + c].z * cy - P['foot' + c].x * sy) * sc, hgt = Math.max(0, (P['foot' + c].y - F[s] - this.ank) * sc); this.feet[s].set(wx, o.y + F[s] * sc, wz); this.dark[s] = 0.62 / (1 + 14 * hgt);
     }
     this.props(p, o, dt, yaw); this.root.position.set(o.x, o.y + gy, o.z); if (o.mode === 'ride') this.root.rotation.set(o.lean || 0, yaw, o.pitch || 0, 'YZX'); else this.root.rotation.set(0, yaw, (this.tilt || 0) * lk, 'YZX'); this.write(); this.focus.set(P.spine1.x, P.spine1.y * 0.9, P.spine1.z).multiplyScalar(sc).applyAxisAngle(_v.set(0, 1, 0), yaw).add(this.root.position); this.root.updateMatrixWorld(true);
+  }
+  // The face: five faces lie in the file (shout, laugh, frown, brows up, lids closed) and are mixed from what mouth and brows do. Nobody stares: the eyes jump to something else now and then
+  // and hold it while the head goes on, and the lids fall for a blink
+  face(p, dt) {
+    const E = this.eyes, F = this.mimic, I = this.mesh.morphTargetInfluences, G = this.G, T = this.time, j = clamp(p[JAW], 0, 1), g = clamp(p[GLAD], 0, 1), b = p[BROW], dn = clamp(b, 0, 1.3) * 0.8 * (1 - 0.6 * g);
+    if (T > E.next || E.next > T + 4) { E.next = T + 0.5 + 1.9 * Math.random(); E.tx = (Math.random() - 0.5) * (Math.random() < 0.25 ? 0.44 : 0.12); E.ty = (Math.random() - 0.5) * 0.18; if (Math.random() < 0.3) E.wink = 0; }
+    E.wink -= dt; if (E.wink <= 0) { E.wink = 1.8 + 3 * Math.random(); E.lid = 0; } E.lid += dt; const lid = E.lid < 0.06 ? E.lid / 0.06 : Math.max(0, 1 - (E.lid - 0.06) / 0.12), k = dt > 0 ? 1 - Math.exp(-45 * dt) : 1; E.x += (E.tx - E.x) * k; E.y += (E.ty - E.y) * k;
+    if (G.eyeL) { turn(_q, E.y, E.x, 0); G.eyeL.copy(G.head).multiply(_q); G.eyeR.copy(G.eyeL); this.place('eyeL'); this.place('eyeR'); }
+    if (!I || F[0] < 0) return; I[F[0]] = j * (1 - g); I[F[1]] = g * (0.40 + 0.60 * j); I[F[2]] = dn; I[F[3]] = clamp(-b, 0, 1) + 0.30 * j * (1 - Math.min(1, dn)); I[F[4]] = lid * (1 - 0.35 * g);
   }
   // Slipper in the hand, stool and tea glass
   props(p, o, dt, yaw) {
@@ -248,7 +271,7 @@ class Dayi extends Person {
     const T = this.time, b = Math.sin(T * 1.6), c = frac(T / 7.5), sip = hill(0.50, 0.60, 0.70, 0.80, c), look = Math.sin(T * 0.55) * 0.35 + 0.18 * Math.sin(T * 1.3), tap = Math.max(0, Math.sin(T * 7)) * hill(0.02, 0.06, 0.34, 0.40, c);
     p.fill(0); this.stool = 1; this.gone = 0; this.ground[0] = this.ground[1] = 1; this.set(p, HX, 0.0, 0.49 + 0.002 * b, 0); this.set(p, HP, -0.10, 0, 0); this.set(p, SP, 0.14 + 0.012 * b - 0.10 * sip, 0.06 * look, 0); this.set(p, HD, 0.02 - 0.22 * sip, look * (1 - sip), 0.04 * Math.sin(T * 0.7)); this.foot(p, L, 0.36, this.ank, 0.17, 0, 0.30); this.foot(p, R, 0.33, this.ank + 0.02 * tap, 0.18, -0.28 * tap, 0.30); p[63] = 0.30;
     this.hand(p, L, 0.27, 0.565, 0.20, 1, -0.8, 0.1, 0.9, 0.22); this.palm(p, L, 0.75, -0.62, 0.05, 0.62, 0.78, 0.1, 0.9);
-    const y = lerp(0.74, 0.985, sip), x = lerp(0.36, 0.265, sip), z = lerp(0.12, 0.10, sip); this.hand(p, R, x, y, z, 1, -0.4, -0.5, 0.9, 0.72); this.palm(p, R, 0.55, 0.10 + 0.25 * sip, -0.82, 0.8, 0.0, 0.55, 1); p[HA + 16 + 15] = sip; p[SQ] = 0.004 * b; p[JAW] = 0.35; p[BROW] = -0.3 * sip;
+    const y = lerp(0.74, 0.985, sip), x = lerp(0.36, 0.265, sip), z = lerp(0.12, 0.10, sip); this.hand(p, R, x, y, z, 1, -0.4, -0.5, 0.9, 0.72); this.palm(p, R, 0.55, 0.10 + 0.25 * sip, -0.82, 0.8, 0.0, 0.55, 1); p[HA + 16 + 15] = sip; const ha = hill(0.84, 0.88, 0.95, 1.0, c); p[SQ] = 0.004 * b + 0.005 * ha * Math.sin(T * 21); p[GLAD] = (0.45 + 0.55 * ha) * (1 - sip); p[JAW] = 0.75 * ha * (0.7 + 0.3 * Math.sin(T * 21)); p[HD] -= 0.10 * ha; p[BROW] = -0.3 * sip - 0.4 * ha;
   }
   // Sees the rider: jumps off the stool, both arms up, lands and shakes his fist
   start(p, t, v) {
@@ -292,10 +315,11 @@ class Dayi extends Person {
       for (const s of [L, R]) { const i = HA + s * 16, m = s ? 1 : -1, k = b; mix7(p, i, k, 0.178, 0.475, m * 0.192, 1, -0.6, 0.35, m); this.palm(p, s, 0.50, -0.78, -0.38, 0.72, 0.62, 0.10, b); p[i + 14] = lerp(p[i + 14], 0.25, b); } }
     if (c > 0) { p[HP] = -0.04 * c; p[SP] = 0.10 * c + 0.03 * Math.sin(t * 15) * c; p[SP + 1] = 0.14 * c; p[HD] = -0.04; p[BROW] = 1.1 * c; p[JAW] = 0.55 + 0.45 * Math.sin(t * 9); this.shake(p, R, t, c); this.akimbo(p, L, c); }
   }
+
   akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.13; mix7(p, i, k, 0.06, h, m * 0.246, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
   // Got him: both hands on the wheel or the jersey, heels in the ground, leaning back
   catch(p, t, v, dt, o) {
-    const g = S01(0, 0.16, t), h = S01(0.16, 0.40, t), T = Math.sin(t * 12.5), tug = h * T, pull = 0.035 * h * T + 0.02 * Math.sin(t * 5); this.rest(p, 0.15); p[HX] = 0.10 * g * (1 - h) - 0.10 * h + pull; p[HX + 1] -= 0.05 * g + 0.10 * h; p[HP] = 0.40 * g * (1 - h) - 0.34 * h; p[HP] -= 0.07 * tug; p[SP] = 0.25 * g * (1 - h) + 0.02 * h - 0.10 * tug; p[SP + 1] = 0.16 * h * Math.sin(t * 6.2); p[HX + 1] -= 0.018 * tug; p[HD] = -0.02 - 0.10 * h + 0.10 * tug; p[HD + 1] = -0.2 * h * Math.sin(t * 6.2); p[JAW] = 1; p[BROW] = 1.3;
+    const g = S01(0, 0.16, t), h = S01(0.16, 0.40, t), T = Math.sin(t * 12.5), tug = h * T, pull = 0.035 * h * T + 0.02 * Math.sin(t * 5); this.rest(p, 0.15); p[HX] = 0.10 * g * (1 - h) - 0.10 * h + pull; p[HX + 1] -= 0.05 * g + 0.10 * h; p[HP] = 0.40 * g * (1 - h) - 0.34 * h; p[HP] -= 0.07 * tug; p[SP] = 0.25 * g * (1 - h) + 0.02 * h - 0.10 * tug; p[SP + 1] = 0.16 * h * Math.sin(t * 6.2); p[HX + 1] -= 0.018 * tug; p[HD] = -0.02 - 0.10 * h + 0.10 * tug; p[HD + 1] = -0.2 * h * Math.sin(t * 6.2); const joy = S01(1.1, 1.6, t) * (0.70 + 0.30 * Math.sin(t * 2.1)); p[JAW] = 1 - 0.35 * joy * (0.5 + 0.5 * Math.sin(t * 19)); p[GLAD] = joy; p[BROW] = lerp(1.3, -0.3, joy);      // first he scolds, then he cannot help laughing
     for (const s of [L, R]) { const m = s ? 1 : -1; this.foot(p, s, lerp(s ? 0.30 : -0.25, s ? 0.36 : 0.22, h) + 0.02 * Math.sin(t * 19 + s * 2), this.ank + 0.02 * h, 0.16, -0.38 * h, 0.16); const i = HA + s * 16; if (o.gx !== undefined) this.hand(p, s, (o.gx - o.x) / this.size, (o.gy - o.y) / this.size, 0.08 + m * (o.gz - o.z) / this.size, 1, -0.4, -1, 0.7, 1); else this.hand(p, s, lerp(0.40, 0.44, g), lerp(0.05, -0.04 - 0.05 * h, g), -0.06, 0, -0.3, -0.9, 0.6, S01(0.05, 0.2, t)); }
     this.ground[0] = this.ground[1] = 1;
   }
@@ -305,7 +329,7 @@ class Dayi extends Person {
   ride(p, t, v, dt, o) {
     const M = MOPED, k = 1 / this.size, vy = this.oy === undefined || dt <= 0 ? 0 : clamp((o.y - this.oy) / dt, -9, 9), ay = this.oy === undefined || dt <= 0 ? 0 : clamp((vy - (this.ov || 0)) / dt, -90, 90); this.oy = o.y; this.ov = vy; const seat = clamp(this.spring('seat', 0, -ay * 0.26, 2.6, 0.36, dt), -0.045, 0.065), T = this.time, near = clamp(1 - ((o.gap ?? 20) - 2) / 9, 0, 1), tip = this.tip = this.tip === undefined || dt <= 0 ? clamp(o.pitch || 0, -0.6, 0.4) : damp(this.tip, clamp(o.pitch || 0, -0.6, 0.4), 7, dt), st = clamp((o.steer || 0) * 0.16, -0.35, 0.35), hum = 0.0025 * Math.sin(T * 61);
     p.fill(0); this.lying = false; this.flat = true; this.stool = 0; this.gone = 1; this.held = -1; this.has[0] = this.has[1] = 1; this.ground[0] = this.ground[1] = 1;
-    this.set(p, HX, M.seat[0] * k, (M.seat[1] + 0.085) * k + seat + hum, 0); this.set(p, HP, -0.02, 0, 0); this.set(p, SP, 0.40 + 0.16 * near + seat * 1.4 + 0.55 * tip, -st * 0.5, 0.10 * st); this.set(p, HD, -0.02 + 0.08 * near + 0.03 * Math.sin(T * 2.3) + 0.75 * tip, 0.10 * Math.sin(T * 0.9) * (1 - near), -0.25 * st); p[SQ] = seat * 0.25; p[JAW] = 0.35 + (0.3 + 0.35 * near) * Math.max(0, Math.sin(T * 8.5)); p[BROW] = 1.0 + 0.3 * near; p[SH] = p[SH + 1] = 0.012 + seat * 0.2; p[BELLY] = 0.10;
+    this.set(p, HX, M.seat[0] * k, (M.seat[1] + 0.085) * k + seat + hum, 0); this.set(p, HP, -0.02, 0, 0); this.set(p, SP, 0.40 + 0.16 * near + seat * 1.4 + 0.55 * tip, -st * 0.5, 0.10 * st); this.set(p, HD, -0.02 + 0.08 * near + 0.03 * Math.sin(T * 2.3) + 0.75 * tip, 0.10 * Math.sin(T * 0.9) * (1 - near), -0.25 * st); p[SQ] = seat * 0.25; p[JAW] = 0.35 * near + (0.3 + 0.35 * near) * Math.max(0, Math.sin(T * 8.5)); p[GLAD] = 0.55 * (1 - near); p[BROW] = 1.0 + 0.3 * near; p[SH] = p[SH + 1] = 0.012 + seat * 0.2; p[BELLY] = 0.10;
     _q.setFromAxisAngle(AXLE, -st); for (const s of [L, R]) { const m = s ? 1 : -1, w = _a.copy(FIST.w), a = _b.copy(FIST.a), b = _c.copy(FIST.b); w.z *= m; a.z *= m; b.z *= m; w.applyQuaternion(_q); a.applyQuaternion(_q); b.applyQuaternion(_q); this.foot(p, s, (M.peg[0] - 0.05) * k, M.peg[1] * k + this.ank, M.peg[2] * k, 0.02, 0.14); this.hand(p, s, (M.head[0] + w.x) * k, (M.head[1] + w.y) * k, m * w.z * k, 1, -0.60, -0.75, 0.30, 0.76); this.palm(p, s, a.x, a.y, m * a.z, b.x, b.y, m * b.z, 1); } p[63] = 0.42;
     const c = frac(t / 3.6), up = near * hill(0.42, 0.50, 0.80, 0.90, c); if (up > 0) { const i = HA + 16; this.shake(p, R, t, up, 1.05, 0.30); p[i + 7] = lerp(p[i + 7], 0, up); p[SP + 1] += 0.16 * up; p[JAW] = lerp(p[JAW], 1, up); }
     if (o.halt > 0) this.scold(p, o.halt, o);
