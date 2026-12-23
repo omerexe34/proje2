@@ -30,14 +30,14 @@ def grassblade(p, x, ang, L, w, c0, c1, bend, br, z, y=0.):
     return P
 
 
-GREENS = [('#3f6829', '#90b050'), ('#4b762f', '#a3bb5c'), ('#38602a', '#7c9d47'), ('#6d863e', '#bfc276'), ('#507a3a', '#b2c668')]
+GREENS = [('#56812f', '#a2c257'), ('#648f36', '#b4cb62'), ('#4c7830', '#90b24d'), ('#849a45', '#cccb7a'), ('#66913f', '#c0d26c')]
 
 
 def turf(seed, W=.62, H=.42, px=330, herbs=False):
     """Dense turf: short blades below, longer ones above them; herbs: leaves of plantain and clover in between."""
     p = Half(W, H, px, seed); r = p.r
-    for lay, (n, br, lo, hi) in enumerate(((26, .50, .35, .62), (24, .76, .42, .80), (17, 1.0, .50, .96))):
-        for i in range(n): x = np.clip(W / 2 + r.normal(0, W * .155), .03, W - .03); a = np.clip((x - W / 2) / W * 105 + r.normal(0, 14), -60, 60); c0, c1 = (rgb(c) for c in GREENS[r.choice(5, p=(.30, .28, .24, .06, .12))]); grassblade(p, x, a, H * r.uniform(lo, hi) * (1 - .30 * abs(x - W / 2) / W * 2), r.uniform(.0028, .0050), c0, c1, a * r.uniform(.2, .9) + r.normal(0, 14), br * r.uniform(.84, 1.14), 50 + 60 * lay)
+    for lay, (n, br, lo, hi) in enumerate(((34, .64, .38, .66), (30, .84, .46, .84), (22, 1.04, .54, .97))):
+        for i in range(n): x = np.clip(W / 2 + r.normal(0, W * .185), .03, W - .03); a = np.clip((x - W / 2) / W * 95 + r.normal(0, 14), -60, 60); c0, c1 = (rgb(c) for c in GREENS[r.choice(5, p=(.30, .28, .24, .06, .12))]); grassblade(p, x, a, H * r.uniform(lo, hi) * (1 - .30 * abs(x - W / 2) / W * 2), r.uniform(.0036, .0064), c0, c1, a * r.uniform(.2, .9) + r.normal(0, 14), br * r.uniform(.84, 1.14), 50 + 60 * lay)
         if herbs and lay:
             for i in range(5):                                                   # plantain
                 x = W / 2 + r.normal(0, W * .16); leafy(p, np.array([x, r.uniform(.0, .03)]), np.clip((x - W / 2) / W * 150 + r.normal(0, 16), -70, 70), H * r.uniform(.34, .52), br * r.uniform(.85, 1.05), 90 + 60 * lay, ('#4a7a30', '#5f8f38', '#78a344'), .17)
@@ -53,10 +53,10 @@ def ears(seed, W=.40, H=.72, px=330):
     p = Half(W, H, px, seed); r = p.r; kind = seed % 3
     for i in range(9): x = W / 2 + r.normal(0, W * .10); a = (x - W / 2) / W * 70 + r.normal(0, 13); c0, c1 = (rgb(c) for c in GREENS[int(r.integers(5))]); grassblade(p, x, a, H * r.uniform(.36, .66), r.uniform(.0026, .0040), c0, c1, a * .8 + r.normal(0, 16), r.uniform(.66, .95), 70)
     p.lay(.4, .010)
-    for i in range(7):
-        x = W / 2 + r.normal(0, W * .11); a = np.clip((x - W / 2) / W * 60 + r.normal(0, 8), -26, 26); L = H * r.uniform(.70, .95); b = r.uniform(.86, 1.12); P = grassblade(p, x, a, L, .0014, rgb('#7f9a48'), rgb('#c2b678'), a * .5 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#cdbd82', '#b59f78', '#c3a57e')[kind]) * b
+    for i in range(6):
+        x = W / 2 + r.normal(0, W * .11); a = np.clip((x - W / 2) / W * 60 + r.normal(0, 8), -26, 26); L = H * r.uniform(.70, .95); b = r.uniform(.86, 1.12); P = grassblade(p, x, a, L, .0014, rgb('#7f9a48'), rgb('#c2b678'), a * .5 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#c2ab62', '#ab8f5c', '#b99560')[kind]) * b
         if kind == 0:
-            for j in range(12): q = P[6] - d * j * .0090; sg = 1 if j % 2 else -1; p.line(q, q + u * sg * (.007 + .0011 * j) + d * .011 - (0, .0004 * j), .0033, hc * r.uniform(.85, 1.12), 210)
+            for j in range(12): q = P[6] - d * j * .0090; sg = 1 if j % 2 else -1; p.line(q, q + u * sg * (.007 + .0011 * j) + d * .011 - (0, .0004 * j), .0046, hc * r.uniform(.85, 1.12), 210)
         elif kind == 1:
             for j in range(7): q = P[6] - d * j * .0125; sg = 1 if j % 2 else -1; e = q + u * sg * (.004 + .0020 * j) + d * .005; [p.line(e + r.normal(0, .0035, 2), e + r.normal(0, .0035, 2) + d * .009, .0040, hc * r.uniform(.8, 1.15), 215) for _ in range(5)]
         else:
@@ -66,7 +66,7 @@ def ears(seed, W=.40, H=.72, px=330):
 
 def bilberry(seed, W=.34, H=.34, px=400):
     """Sprigs of blueberry: green angular stems, small pointed leaves, some of them red, ripe berries with their pale bloom hanging below them."""
-    p = Half(W, H, px, seed); r = p.r; L_ = ('#3f6f2c', '#56883a', '#6f9f40', '#8fb14c'); red = ('#8a3a26', '#a85a2c', '#7d5a2e')
+    p = Half(W, H, px, seed); r = p.r; L_ = ('#4f8234', '#679b43', '#82b14b', '#a2c257'); red = ('#8a3a26', '#a85a2c', '#7d5a2e')
     for lay, (n, br) in enumerate(((7, .50), (6, .78), (5, 1.0))):
         B_ = []
         for k in range(n):
@@ -102,6 +102,33 @@ turfs = lambda: pics('turf', lambda: [turf(820), turf(821, herbs=True), turf(822
 stalks = lambda: pics('ears', lambda: [ears(830 + i) for i in range(3)], soft=.7, rough=.75, spec=.08)
 
 
+def straight(f):
+    """The same plant with straight cards, two triangles each instead of four: a bend of a few centimetres is not seen from the saddle, and hundreds of them stand along the trail."""
+    def g():
+        old, tw = Q.Plant.card, Q.twigs; Q.Plant.card = lambda s, *a, **k: old(s, *a, **{**k, 'seg': 1}); Q.twigs = lambda n, P, **k: tw(n, [np.concatenate([np.minimum(q[..., :3] * 1.14, .95), q[..., 3:]], -1) for q in P], **k)      # (a straight card catches a little less light)
+        try: return f()
+        finally: Q.Plant.card, Q.twigs = old, tw
+    g.__name__ = f.__name__; return g
+
+
+def arch(b, p, yaw, L, W, m, group, el, segs, out, wind):
+    """Arched frond in one row of faces (strip() has two, with a fold between them). el: its slope at the base, in the middle, at the tip."""
+    a = math.radians(yaw); h = np.array([math.cos(a), math.sin(a), 0.]); side = np.array([math.sin(a), -math.cos(a), 0.]); c = [np.asarray(p, float)]; k = int(b.r.integers(m.n)); f0 = len(b.f); rn = float(b.r.random()); sid = b._sid(); old = b._an; b._an = (wind, 0, 0)
+    for i in range(segs): t = math.radians(np.interp((i + .5) / segs, (0, .5, 1), el)); c.append(c[-1] + (h * math.cos(t) + np.array([0, 0, math.sin(t)])) * L / segs)
+    for i in range(segs): b.face((c[i] - side * W / 2, c[i] + side * W / 2, c[i + 1] + side * W / 2, c[i + 1] - side * W / 2), m, ((2 * k, i / segs), (2 * k + 1, i / segs), (2 * k + 1, (i + 1) / segs), (2 * k, (i + 1) / segs)), rn, False, sid)
+    b._an = old; o = np.asarray(out, float); b.cards.append(dict(f0=f0, f1=len(b.f), out=o / np.linalg.norm(o), group=group, keep=1.0, k=k, size=(W, L)))
+
+
+@straight
+def fern_patch():
+    """Five ferns, each a funnel of arched fronds, some young ones upright in their middle."""
+    b = Tree('fern_patch', 81); r = b.r; m = pics('frond', lambda: [G.frond(810 + i) for i in range(5)], soft=.6, rough=.65, spec=.15)
+    for x, y, s_, n in ((0, 0, 1.1, 9), (.62, .28, .92, 7), (-.55, .34, .95, 7), (.25, -.55, .85, 6), (-.48, -.42, .78, 6)):
+        y0 = r.uniform(0, 360)
+        for i in range(n): young = i % 4 == 3; L = .95 * s_ * r.uniform(.82, 1.08) * (.80 if young else 1); y_ = y0 + 360 * (i + r.uniform(-.2, .2)) / n; e = r.uniform(70, 80) if young else r.uniform(48, 68); arch(b, (x, y, -.02), y_, L, L * .42, m, 'fern', (e, 44 if young else 14, 4 if young else -30), 3, (math.cos(math.radians(y_)) * .5, math.sin(math.radians(y_)) * .5, 1.), W_(.5))
+    b.extras = dict(kind='plant'); return b
+
+
 def patch(b, n, R, w, h, tall, th, wind, lean=.5):
     """Turf: upright tufts, between them others that lie almost flat and close the ground when one looks down on it; above it single tall stalks."""
     r = b.r; m, e = turfs(), stalks()
@@ -110,7 +137,11 @@ def patch(b, n, R, w, h, tall, th, wind, lean=.5):
     for i in range(tall): x, y = spot(r, R * .82); a = r.uniform(0, TAU); d = np.array([x / R * .30 + r.normal(0, .12), y / R * .30 + r.normal(0, .12), 1.0]); k = r.uniform(.72, 1.12); b.card((x, y, -.03), d, (math.cos(a), math.sin(a), .1), .40 * k, th * k, e, 'tall', out=(d[0] * .4, d[1] * .4, 1.0), bend=.10, wind=wind)
 
 
+@straight
 def grass_patch_a(): b = Tree('grass_patch_a', 82); patch(b, 54, .86, .64, .43, 16, .68, W_(.9)); b.extras = dict(kind='plant'); return b
+
+
+@straight
 def grass_patch_b(): b = Tree('grass_patch_b', 83); patch(b, 34, .56, .52, .32, 5, .50, W_(1.2), .6); b.extras = dict(kind='plant'); return b
 
 
@@ -128,29 +159,31 @@ def shrub_b():
     b = Tree('shrub_b', 88); r = b.r; m = pics('juniper', lambda: [half_bough(880 + i, .56, .135, 560, JUNIPER, .040, .020, .028, None, .34, .034, .6) for i in range(4)], soft=.4, rough=.8, spec=.08)
     for x, y, q, h, n in ((0, 0, .56, .30, 13), (.58, .20, .42, .23, 10), (-.54, -.16, .43, .24, 10)):
         y0 = r.uniform(0, 360)
-        for lay, (u, z, L, el, k) in enumerate(((.36, .10, 1.0, (4, 2, 26), n), (.20, .50, .88, (16, 8, 34), n - 1), (.06, .85, .70, (34, 26, 48), n - 4))):
-            for i in range(k): a_ = y0 + 31 * lay + 360 * (i + r.uniform(-.28, .28)) / k; a = math.radians(a_); c = np.array([math.cos(a), math.sin(a)]); L_ = q * L * r.uniform(.82, 1.14); b.bough((x + c[0] * q * u, y + c[1] * q * u, h * z * r.uniform(.85, 1.15)), a_, L_, L_ * .27, m, 'jun', tuple(e + r.normal(0, 6) for e in el), 2 if lay < 2 else 1, (6, 16), W_(.10), r.normal(0, 16), 0, r.normal(0, 26), .9)
+        for lay, (u, z, L, el, k) in enumerate(((.36, .10, 1.0, (4, 9, 26), n), (.20, .50, .88, (16, 17, 34), n - 1), (.06, .85, .70, (34, 30, 48), n - 4))):
+            for i in range(k): a_ = y0 + 31 * lay + 360 * (i + r.uniform(-.28, .28)) / k; a = math.radians(a_); c = np.array([math.cos(a), math.sin(a)]); L_ = q * L * r.uniform(.82, 1.14); b.bough((x + c[0] * q * u, y + c[1] * q * u, h * z * r.uniform(.85, 1.15)), a_, L_, L_ * .27, m, 'jun', tuple(e + r.normal(0, 6) for e in el), 1, (6, 16), W_(.10), r.normal(0, 16), 0, r.normal(0, 26), .9)
     b.extras = dict(kind='plant'); return b
 
 
+@straight
 def blueberry():
     b = Tree('blueberry', 89); r = b.r; m = pics('bilberry', lambda: [bilberry(890 + i) for i in range(4)], soft=.55, rough=.6, spec=.18)
     for i in range(94): x, y = spot(r, .84); q = math.hypot(x, y) / .84; a = r.uniform(0, TAU); flat = i % 4 == 0; k = r.uniform(.86, 1.22) * (1.08 - .30 * q); l = r.uniform(.8, 1.4) if flat else r.uniform(.15, .5); b.card((x, y, .13 * (1 - q * q) - .02), (x * .6 + math.cos(a) * l, y * .6 + math.sin(a) * l, 1.0), (-math.cos(a) + .3 * math.sin(a), -math.sin(a), 1.2) if flat else (math.cos(a + 1.5), math.sin(a + 1.5), .5), .36 * k, .36 * k, m, 'bil', out=(x * .6, y * .6, 1.), bend=.12, wind=W_(.3))
     b.extras = dict(kind='plant'); return b
 
 
+@straight
 def moss_stones():
     """A few stones under thick moss, fern and grass between them."""
     from kit_uludag_stone import gneiss, layered, shard
-    b = Tree('moss_stones', 90); r = b.r; m = gneiss('mossrock', 3, 1.05, beds=.13, joint=.34, soil=.5); m.dens = .75
-    for i, (x, y, rx, ry, h, n) in enumerate(((0, .02, .48, .40, .58, 2), (.64, .16, .30, .25, .38, 1), (-.54, .26, .34, .28, .42, 1), (.26, -.42, .23, .19, .28, 1))): layered(b, x, y, -.16, rx, ry, h, m, 905 + i, n, 47 * i, .14, .92, 6 if i < 2 else 5, .022 if i < 2 else .016)
-    for i, (x, y, q) in enumerate(((-.42, -.38, .15), (.86, -.22, .13), (-.80, -.06, .10))): shard(b, x, y, -.02, q, m, 950 + i, .7, 60 * i)
+    b = Tree('moss_stones', 90); r = b.r; m = gneiss('mossrock', 3, .92, beds=.15, joint=.42, soil=.5, pad=.020); m.dens = 1.1
+    for i, (x, y, rx, ry, h, n) in enumerate(((0, .02, .50, .42, .60, 2), (.62, .14, .31, .27, .40, 1), (-.55, .24, .35, .30, .44, 1), (.27, -.42, .24, .20, .28, 1))): layered(b, x, y, -.16, rx, ry, h, m, 905 + i, n, 47 * i, .10, .74, 6, .042 if i < 1 else .034)
+    for i, (x, y, q) in enumerate(((-.42, -.38, .15), (.86, -.22, .13))): shard(b, x, y, -.02, q, m, 950 + i, .7, 60 * i)
     gm = turfs(); fm = pics('frond', lambda: [G.frond(810 + i) for i in range(5)], soft=.6, rough=.65, spec=.15)
     for x, y in ((.36, .14), (-.24, .36), (-.12, -.36), (.62, -.16), (-.74, .04), (.06, .46)):
         for a in (r.uniform(0, 3.1),): b.card((x, y, -.02), (x * .5, y * .5, 1), (math.cos(a), math.sin(a), .3), .44, .30, gm, 'grass', out=(x, y, 1.), bend=.14, wind=W_(.9)); b.card((x, y, -.02), (x * .5, y * .5, 1), (-math.sin(a), math.cos(a), .3), .40, .27, gm, 'grass', out=(x, y, 1.), bend=.14, wind=W_(.9))
-    for i in range(7): y_ = 51 * i + 20 + r.normal(0, 9); b.strip((-.34, -.20, 0), y_, .56 * r.uniform(.85, 1.1), .24, fm, 'fern', (62, 16, -30), 16, 3, (0, 0, 1.), W_(.5))
+    for i in range(7): y_ = 51 * i + 20 + r.normal(0, 9); arch(b, (-.34, -.20, 0), y_, .56 * r.uniform(.85, 1.1), .24, fm, 'fern', (62, 16, -30), 2, (0, 0, 1.), W_(.5))
     b.extras = dict(kind='rock'); return b
 
 
-UNDER = dict(G.UNDER, grass_patch_a=grass_patch_a, grass_patch_b=grass_patch_b, shrub_a=shrub_a, shrub_b=shrub_b, blueberry=blueberry, moss_stones=moss_stones)
+UNDER = dict({k: straight(f) for k, f in G.UNDER.items()}, fern_patch=fern_patch, grass_patch_a=grass_patch_a, grass_patch_b=grass_patch_b, shrub_a=shrub_a, shrub_b=shrub_b, blueberry=blueberry, moss_stones=moss_stones)
 GROUPS = dict(G.G_UNDER, grass=14, tall=6, hz=14, jun=16, bil=10)

@@ -61,7 +61,7 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
   const ground = mat(a, b, sizeA, sizeB, tintA, tintB, rimA, rimB), wall = bank && mat(bank, bank, sizeBank, sizeBank, tintBank, tintBank); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
   const meshes = [], per = Math.round(part / step), add = (P, T2, L, I, m, xa, xb) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T2, 2)); g.setAttribute('vl', new THREE.Float32BufferAttribute(L, 4)); if (patch) { const A = new Float32Array(P.length / 3); for (let i = 0; i < A.length; i++) { const x = P[i * 3], z = P[i * 3 + 2]; A[i] = clamp01(0.5 + 0.75 * noise2(x / 9, z / 7, 31) + 0.45 * noise2(x / 27, z / 21, 32)); } g.setAttribute('vp', new THREE.BufferAttribute(A, 1)); } g.setIndex(I); const o = new THREE.Mesh(g, m); o.name = m.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; o.userData = { xa, xb }; group.add(o); meshes.push(o); };
   for (let i0 = 0; i0 < nx; i0 += per) {
-    const i1 = Math.min(nx, i0 + per), P = [], V = [], L = [], I = [], N = i1 - i0;
+    const i1 = Math.min(nx, i0 + per), P = [], V = [], L = [], I = [], N = i1 - i0, thin = [[2, []], [4, []]];
     for (const left of [true, false]) {
       const D = left ? UP : DOWN, base = P.length / 3, n = D.length, tri = (a, b, c) => (left ? I.push(a, b, c) : I.push(a, c, b));
       // the first three rows have a corner at every half step as well: the shade of the trail goes on there
@@ -70,19 +70,25 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
       for (let i = 0; i < 2 * N; i++) for (let j = 0; j < 2; j++) { const q = at2(i, j), r = at2(i + 1, j); tri(q, r, q + 1); tri(r, r + 1, q + 1); }
       for (let i = 0; i < N; i++) { const q = base + i * n + 2, r = q + n, h = mid + i * 3 + 2; tri(q, h, q + 1); tri(h, r + 1, q + 1); tri(h, r, r + 1); }
       for (let i = 0; i < N; i++) for (let j = 3; j < n - 1; j++) { const q = base + i * n + j, r = q + n; tri(q, r, q + 1); tri(r, r + 1, q + 1); }
+      // for the distance: every second and every fourth row across, all corners along them, so that no crack opens where two versions meet
+      if (whole) for (const [k, C] of thin) for (let i = 0; i < N; i += k) for (let j = 0; j < n - 1; j++) { const q = base + i * n + j, r = base + Math.min(N, i + k) * n + j; if (left) C.push(q, r, q + 1, r, r + 1, q + 1); else C.push(q, q + 1, r, r, q + 1, r + 1); }
     }
-    add(P, V, L, I, ground, x0 + i0 * step, x0 + i1 * step);
+    add(P, V, L, I, ground, x0 + i0 * step, x0 + i1 * step); meshes[meshes.length - 1].userData.thin = thin;
   }
   if (whole) {
-    const A = {}, n = meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), J = []; let k = 0; for (const key in meshes[0].geometry.attributes) A[key] = new Float32Array(n * meshes[0].geometry.attributes[key].itemSize); const R = [];
-    for (const m of meshes) { const g = m.geometry; for (const key in A) A[key].set(g.attributes[key].array, k * g.attributes[key].itemSize); const from = J.length; for (const i of g.index.array) J.push(i + k); R.push([m.userData.xa, m.userData.xb, from, J.length]); k += g.attributes.position.count; group.remove(m); g.dispose(); }
+    // One object, one call. Its triangles lie ready in the order in which the camera sees them, once for every stretch it can stand in: this one and the next in full, the third with half of the
+    // rows, those behind it (100 m away) with a quarter. The mirror takes all of them with half of the rows
+    const A = {}, n = meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), J = [], K = Math.ceil(((world.biome.reach || 130) + 104) / part) + 1; let k = 0; for (const key in meshes[0].geometry.attributes) A[key] = new Float32Array(n * meshes[0].geometry.attributes[key].itemSize); const R = [];
+    for (const m of meshes) { const g = m.geometry; for (const key in A) A[key].set(g.attributes[key].array, k * g.attributes[key].itemSize); const off = k, own = (I) => Array.from(I, (i) => i + off); R.push({ xa: m.userData.xa, xb: m.userData.xb, L: [own(g.index.array), own(m.userData.thin[0][1]), own(m.userData.thin[1][1])], m0: 0, m1: 0, at: 0, to: [] }); k += g.attributes.position.count; group.remove(m); g.dispose(); }
+    const put = (I) => { for (const i of I) J.push(i); return J.length; }; for (const r of R) { r.m0 = J.length; r.m1 = put(r.L[1]); } R.forEach((r, i) => { r.at = J.length; for (let q = 0; q < K && i + q < R.length; q++) r.to.push(put(R[i + q].L[q < 2 ? 0 : q < 3 ? 1 : 2])); }); for (const r of R) r.L = null;
     const g = new THREE.BufferGeometry(); for (const key in A) g.setAttribute(key, new THREE.BufferAttribute(A[key], A[key].length / n)); g.setIndex(J); const o = new THREE.Mesh(g, ground); o.name = ground.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; meshes.length = 0; meshes.push(o); group.add(o);
-    const out = [0, 0]; o.userData.span = (a, b) => { let i = 0, j = R.length; while (i < j && R[i][1] <= a) i++; while (j > i && R[j - 1][0] >= b) j--; out[0] = i < j ? R[i][2] : 0; out[1] = i < j ? R[j - 1][3] - R[i][2] : 0; return out; };
+    const out = [0, 0]; o.userData.span = (a, b) => { let i = 0, j = R.length; while (i < j && R[i].xb <= a) i++; while (j > i && R[j - 1].xa >= b) j--; if (i >= j) { out[0] = out[1] = 0; return out; } const r = R[i]; if (b - a < 100) { out[0] = r.m0; out[1] = R[j - 1].m1 - r.m0; } else { out[0] = r.at; out[1] = r.to[Math.min(j - i, r.to.length) - 1] - r.at; } return out; };
   }
   if (wall) {                                                          // the bank follows the trail exactly, step by step where it drops
     const P = [], V = [], L = [], I = [], X = []; for (let i = 0; i <= nx; i++) X.push(x0 + i * step); const line = T.line; if (line) for (let i = 0; i <= line.n; i++) X.push(line.x[i]); X.sort((p, q) => p - q);
-    let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 0, 1, 0, 1, 0); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
-    add(P, V, L, I, wall, -1e9, 1e9);
+    const at = []; let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; at.push(x); const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 0, 1, 0, 1, 0); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
+    add(P, V, L, I, wall, -1e9, 1e9); const find = (x) => { let a = 0, b = at.length - 1; while (a < b) { const m = (a + b) >> 1; if (at[m] < x) a = m + 1; else b = m; } return a; }, out = [0, 0];
+    meshes[meshes.length - 1].userData.span = (a, b) => { const i = Math.max(0, find(b - a < 100 ? a : a - 60) - 1), j = find(b); out[0] = i * 6; out[1] = (j - i) * 6; return out; };      // (a camera that looks around still sees 60 m of it)
   }
   { const G = ground.uniforms; world.street?.rim(outer, (x, z) => [clamp01(mix(x, z < 0 ? zl : zr)), clamp01(1 - (z < 0 ? z - zl : zr - z) / rimWide)], { ta: G.ta, tb: G.tb, uS: G.uS, uRA: G.uRA, uRB: G.uRB }); }
   world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x, far = x + (w.biome.reach || 130) + 90; for (const m of meshes) { const u = m.userData; if (u.span) { const r = u.span(x - 14, far); m.visible = r[1] > 0; m.geometry.setDrawRange(r[0], r[1]); } else m.visible = u.xb > x - 14 && u.xa < far; } });
