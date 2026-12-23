@@ -390,7 +390,7 @@ def closed_shutters(b, x, z, w, h, y, k, m, frame=0.09, sill=True, gap=0.0):
 def pvc(b, x, z, w, h, y, k, blind=0.0, frame=0.07, m=None, split=0.36):
     """Modern plastic window with a fanlight; blind: share covered by a roller blind."""
     m = m or k.white; e = y + .07; s = .055; b.box(x, x + w, e, e + .05, z, z + h, m, 'fb'); r = float(b.r.random())
-    for a, c, d, t in ((x, x + w, z, z + s), (x, x + w, z + h - s, z + h), (x, x + s, z + s, z + h - s), (x + w - s, x + w, z + s, z + h - s), (x + w * split - s / 2, x + w * split + s / 2, z + s, z + h - s)): b.box(a, c, e - .03, e + .02, d, t, m, 'b')
+    for a, c, d, t in ((x, x + w, z, z + s), (x, x + w, z + h - s, z + h), (x, x + s, z + s, z + h - s), (x + w - s, x + w, z + s, z + h - s), (x + w * split - s / 2, x + w * split + s / 2, z + s, z + h - s))[:5 if split < .95 else 4]: b.box(a, c, e - .03, e + .02, d, t, m, 'b')          # (split .98: a single leaf; its post would lie in the frame)
     b.quad((x + s, e, z + s), (x + w - s, e, z + s), (x + w - s, e, z + h - s), (x + s, e, z + h - s), k.glass, r)
     if blind: b.box(x, x + w, e - .10, e - .03, z + h - .16, z + h, m, 'b'); b.quad((x + .02, e - .045, z + h * (1 - blind)), (x + w - .02, e - .045, z + h * (1 - blind)), (x + w - .02, e - .045, z + h - .16), (x + .02, e - .045, z + h - .16), k.rollo)
     if frame: b.box(x - .10, x + w + .10, y - .09, y, z - .06, z, k.marble, 'b')

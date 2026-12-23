@@ -18,13 +18,13 @@ function signs(w, houses) {
   const o = new THREE.Mesh(g, mat); o.name = 'Signs'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 6; w.addStatic(o); const X = L.map((e) => e.x);      // only those between the camera and the haze
   w.addUpdater(() => { const x = w.cam.position.x; let a = 0, b = X.length; while (a < b && X[a] < x - 30) a++; while (b > a && X[b - 1] > x + 130) b--; const i = a ? ends[a - 1] : 0; g.setDrawRange(i, (b ? ends[b - 1] : 0) - i); o.visible = b > a; });
 }
-const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'darkslab', yard: true, tint: '#2c2e40' };
-const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'darkslab', yard: true, tint: '#2c2e40' }));   // gardens and courts of the lower quarter, below the wall
+const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#2c2e40' };
+const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#2c2e40' }));   // gardens and courts of the lower quarter, below the wall
 const lanes = (tile) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'darkslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet: true }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...GROUND];
 const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SEC = { lane: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'darkstep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'darkstep' } };
 export default {
-  id: 'galata', kind: 'city', yards: 130, deep: 320, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'],
+  id: 'galata', kind: 'city', yards: 130, deep: 320, near: 17, err: 0.12, boxAt: 46, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'],
   // floors of the roofs, sharp under the wheels (tools/bake/roof_tiles.py): the baked picture below gives only light and stains; 4 cm under the surface, so that the kerb stones stay out of it
   pave: { roof_terrace_7: ['terracotta', -0.04], roof_terrace_11: ['tomettes', -0.04], roof_dome_bath: ['darkslab', -0.04], roof_neon_10: ['felt', -0.04], roof_step_9: ['terracotta', -0.07] }, kits: ['crowd_galata', 'galata', 'street_istanbul'],
   street: { section: (surf, x, g) => (g.step ? SEC.step : SEC.lane) }, wind: { x: 1, z: 0.3, strength: 0.5 }, rain: { at: [[0, 0.5], [45, 0.62], [105, 0.82], [160, 0.58], [215, 0.85], [285, 0.52], [350, 0.8], [405, 0.6], [470, 0.85], [560, 0.5]], flash: 24, side: 0.4 }, wet: { share: 0.18, damp: 0.85, lamps: 1.2, clouds: 0.15, vivid: 1.15, glit: [0.18, '#cdd6ff'], seed: 4 }, grade: { bloom: 0.6, threshold: 0.8, vignette: 0.25 }, skyArea: [-36, 124, -28, 52],
@@ -38,9 +38,9 @@ export default {
     let x = T.x0 + 2, film = x - 120; while (x < T.finishX + 44) { const over = on(x + 4, 2), n = over ? 9 : 20 + r() * 16; let e = x + 7; while (e < x + n && on(e + 4, 2) === over) e += 3; const cine = !over && x - film > 170 && w.kits.has(CINEMA) ? w.row(x, x + 9.4, { list: [CINEMA], tints: ['#fff3dc'], z: -6 }) : []; if (cine.length) { film = x; x = w.rowEnd; e = Math.max(e, x + 7); row.push(...cine); }
       const from = x, to = Math.max(e, x + 7); while (x < to - 2 && house(to, over)); x = Math.max(x, from + 5) + (r() < 0.25 ? 1.6 : 0); }
     signs(w, row); w.closing(x, { list: HS, tints: WL, trees: ['tree_plane', 'tree_fig'], wall: 'side_wall_9', up: 1.1 });
-    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: HS, tints: WL, z: -27, step: 2 })) e.plain = true; for (let q = T.x0 - 10, k = 0; q < T.finishX + 130; q += 46, k++) w.put(k % 2 ? 'city_far_b' : 'city_far_a', { x: q, z: -46, dy: -4, order: 7 });
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: HS, tints: WL, z: -27, step: 2 })) e.plain = e.flat = true;
     if (far) w.put('tower_galata', { x: T.startX + 74, z: -34, dy: -2, order: 7 }); w.put('mosque_far', { x: T.finishX + 120, z: -96, dy: -16, order: 8 });
-    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['cafe_set', 'bench_iron'], green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
+    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: false, green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
@@ -54,6 +54,8 @@ export default {
     // strings of bulbs along the lane, on arms in the walls (both ends on a house, never in the canopy of the picture house), half way between two lamps
     const wall = (q) => row.some((h) => h.z === -6 && h.model.name !== CINEMA && q > h.x + 0.25 && q < h.x + w.span(h.model.name) - 0.25);
     for (let q = T.x0 + 22; q < T.finishX; q += 30 + r() * 18) { const u = [0, 13, -13].map((d) => T.x0 + 11.5 + Math.round((q - T.x0 - 11.5) / 13) * 13 + d).find((v) => !on(v, 9) && wall(v - 3) && wall(v + 3) && !w.placer.all('bulbs_wall').some((e) => Math.abs(e.x - v) < 14)); if (u !== undefined) w.put('bulbs_wall', { x: u, z: -6, dy: 4.35, slope: (w.H(u + 3, -6) - w.H(u - 3, -6)) / 6 }); }
+    // small things are left out where they would be less than about eleven points high (metres from the camera), and all of them are drawn together (light)
+    for (const [n, d] of [['hydrant', 50], ['cat_house', 55], ['trash_bags', 55], ['bench_iron', 62], ['book_boxes', 65], ['cafe_set', 70], ['bicycle_', 70], ['letter_box', 75], ['scooter', 75], ['moped_crate', 80], ['flower_stand', 90], ['notice_board', 95], ['chestnut_cart', 105], ['simit_cart', 105], ['crate_', 60], ['bulbs_wall', 105]]) for (const k of w.kits.like(n)) Object.assign(w.kits.get(k), { until: d, light: true });
     halos(w);
   },
 };

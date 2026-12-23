@@ -38,7 +38,7 @@ export class Balloons {
   // The same material with less haze and, if wanted, darker (dim: red, green, blue)
   _clear(m, k, dim = null, melt = null) {
     let a = this.airs.find((q) => q.k === k); if (!a) this.airs.push(a = { k, v: { value: new THREE.Vector4() } });
-    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines, ...(dim && { DIM: `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )` }), ...(melt && { MELT: `vec2( ${melt.map((q) => q.toFixed(3)).join(', ')} )` }) }, uniforms: { ...m.uniforms, uFogP: a.v }, userData: { own: { uFogP: a.v } }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent || !!melt, depthWrite: m.depthWrite });
+    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines, OWN_AIR: 1, ...(dim && { DIM: `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )` }), ...(melt && { MELT: `vec2( ${melt.map((q) => q.toFixed(3)).join(', ')} )` }) }, uniforms: { ...m.uniforms, uFogP: a.v }, userData: { own: { uFogP: a.v } }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent || !!melt, depthWrite: m.depthWrite });
   }
   // The flame of the burner and the light it throws into the cloth: two small additive pictures per balloon, one draw call, only while one burns
   _flames() {

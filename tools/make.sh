@@ -63,13 +63,19 @@ case $what in
   horizon) node tools/try/horizon.mjs $id "$@";;          # horizon balat,fener n=8 plates=1: sky and far world as the rider and the mirror see them
   models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
+  one) node tools/try/one.mjs $id out=tmp/made/one "$@";;      # one v,t,dh,c [quality=low] [ride=balat] [garage=bike@-60]: is the bike in one piece (src/render/bikeOne.js) the same as its parts drawn one by one
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  joined) $BAKE_PY tools/bake/one_picture.py assets/models/kit_$id.glb; node tools/kits.mjs; bash tools/make.sh "$@";;      # joined street_balat peaks balat medium race: a kit with its pictures put together (tools/bake/one_picture.py) in any other job, before anything is pushed
+  bump) node tools/try/bump.mjs $id;;      # bump balat,fener: what pokes into the parked cars, and what keeps more of them away
   slow) node tools/try/slow.mjs $id "$@";;      # slow karakoy medium chase: which things still go three.js's own long way
   prof) node tools/try/prof.mjs $id "$@";;      # prof balat medium 1800 [chase]: which functions take the time of the page while riding
   cost) node tools/try/cost.mjs $id "$@";;      # cost balat 60,300 medium [group=regex]: what the page saves when a group of things is not drawn
+  lists) node tools/try/lists.mjs $id "$@";;      # lists karakoy 60 medium chase: how often the list of what is drawn is made anew while riding, and by whom
+  names) node tools/try/names.mjs $id "$@";;      # names balat 60 medium chase: how many commands go to the chip per picture, and which numbers
   same) node tools/try/same.mjs $id "$@";;
+  plain) node tools/try/plain.mjs $id "$1" "$2" "${3:--}" "${4:--}" tmp/made/plain;;      # plain balat medium 60,300 chase defne: shaders whose common numbers lie in one block against the shaders as they are written (way, rider: - = none)
   simple) if [ "$1" = check ]; then      # simple balat | simple balat medium,low riders|helmets|bikes: simplified versions worked out beforehand; then at home: node tools/simple.mjs join <folder>. simple balat check: how much faster a trail is loaded with them
       node tools/simple.mjs part $id medium; (cd /opt/node-tools && npm i --silent meshoptimizer > /dev/null); node tools/simple.mjs join tmp/made; for k in 1 2 3; do node tools/simple.mjs check $id; mv assets/models/simple.bin tmp/simple.bin; node tools/simple.mjs check $id; mv tmp/simple.bin assets/models/simple.bin; done
     else node tools/simple.mjs part $id "$@"; fi;;
@@ -115,6 +121,7 @@ case $what in
   bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; bike=*) m=${a#bike=};; *) r+=("$a");; esac; done
     [ -z "$l" ] || for k in ${m//,/ }; do node tools/try/close.mjs tmp/made/look_$k kaan "$(echo "$l" | tr '_' ' ')" size=640x640 bike=$k "${r[@]}"; done; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
+  side) node tools/try/side.mjs tmp/made/side "$id" "$@";;      # side v,t,dh,c 0 -60 0:0.06,0.44,0.62,1.00:1100: bikes alone on white, like a photo in a catalogue
   # frames dh,c: builds bike files, then all pictures by which they are judged: from the side, the joints close up, workshop, ride
   frame) bash tools/blender/bikes.sh $id; for k in ${id//,/ }; do [ $k = parts ] || node tools/try/side.mjs tmp/made/side $k 0 0:0.06,0.44,0.62,1.00:1100 0:-0.47,0.01,0.26,0.74:1100 180:-0.30,0.18,0.26,0.74:1100 "$@"; done; node tools/try/bikes.mjs tmp/made/bikes ${id#parts,} garage=bike@-60,rear@-138@3,fork@-58@2 ride=balat views=back,near;;
   face) $BAKE_PY -W ignore tools/human/rider_face.py $id "$@";;      # face make kaan,defne [size=2048]: head, hair and pictures of a rider → assets/models/face_<rider>.glb; face look all: a sheet without the game (tools/human/rider_face.py)
