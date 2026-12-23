@@ -35,6 +35,8 @@ export class Hunt {
     else if (h.mode === 'start') { if (h.t > 0.45 && d > 1) { this._go(h, 'run'); h.v = Math.min(v, 8); } }              // on his feet, fist up; he runs only when the bike is past him: he always comes from behind
     else if (h.mode === 'run' || h.mode === 'throw') {
       h.time += dt; const near = this._lead(h, dt, v, down, S); want = clamp(vr + (d - near) * (R.free ? 2.2 : 1.5), 0, v < 5 ? 9 : R.free ? 17 : 15); if (d > 26) h.x = x - 26;
+      // the ride is over: he comes up to whoever lies there, catches his breath, and that is it (he shouted for ever, and the music of the chase went on over the last screen)
+      if (R.over && (!down || d < near + 0.5 || (h.late = (h.late || 0) + dt) > 2.5)) { h.reach = h.wait = 0; this._go(h, 'stop'); return; }
       if (h.mode === 'throw' && h.t > 1.1) this._go(h, 'run'); if ((h.shout -= dt) < 0 && !h.reach) { h.shout = 2.6 + (h.time * 7 % 1.4); this.say('shout', at); }
       if (h.kind === 'dayi' && !h.reach && (h.shot -= dt) < 0 && !down && d < 12 && v > 4) { h.shot = 3.4; this._go(h, 'throw'); h.wait = HAND; }
       if (h.wait > 0 && (h.wait -= dt) <= 0) this._throw(h.kind, h.x + 0.4, h.y + 1.6, h.z, FLY, true);

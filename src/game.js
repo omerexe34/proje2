@@ -11,6 +11,7 @@ import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, nextOf, scanLevels, starsFor } from './game/levels/index.js';
 import { Tour, LIVES } from './game/tour.js';
+import { both } from './game/goals.js';
 import { Ways } from './ways.js';
 import { Market } from './game/market.js';
 import { Trace } from './game/trace.js';
@@ -156,12 +157,12 @@ export class Game {
   _unnote() { if (platform.native || this.noted) { this.noted = false; store.set(NOTE, ''); } }
   // (in a browser only when the graphics chip is gone and the page may have to start anew)
   _note(lost = false) {
-    if (!platform.native && !lost) return; this.noted = true; const r = this.run, T = this.tour && !this.tour.done ? this.tour : null, t = r?.tricks, at = Date.now(), tour = T && { shift: T.shift, lives: T.lives, stage: T.stage, score: T.score, sum: T.sum, goals: T.goals, level: T.level };
+    if (!platform.native && !lost) return; this.noted = true; const r = this.run, T = this.tour && !this.tour.done ? this.tour : null, t = r?.tricks, at = Date.now(), tour = T && { shift: T.shift, lives: T.lives, stage: T.stage, score: T.score, sum: T.sum, goals: T.goals, level: T.level, paint: T.paint };
     // Between two trails of the tour, or in the count of the next one: it goes on with that trail
     if (T && (this.state === 'finish' || this.state === 'loading' || this.state === 'trouble' || (this.state === 'pause' && r?.state === 'ready'))) { tour.stage += this.state === 'finish' ? 1 : 0; store.set(NOTE, tour.stage ? JSON.stringify({ at, lost, id: T.maps[(tour.stage + T.shift) % T.maps.length], tour }) : ''); return; }
     // The other ways to play cannot be taken up again; what was collected is paid at the next start (_noted)
     const here = this.state === 'pause' && !this.demo, pay = here && this.ways.mode ? this.ways.note() : 0; if (!here || this.ways.mode || r.over || r.state === 'ready') { store.set(NOTE, pay > 0 ? JSON.stringify({ at, pay, on: this.def.id, goals: this.ways.goals.now, m: this.ways.mode?.far ?? r.metres }) : ''); return; }
-    store.set(NOTE, JSON.stringify({ at, lost, got: r.got, id: this.def.id, goals: this.ways.goals.now, m: r.metres, x: r.state === 'crash' ? r.crashX : r.sim.x, run: { time: r.time, cp: r.cp, crashes: r.crashes, maxSpeed: r.maxSpeed, splits: r.splits, hintI: r.hintI, airBest: Math.max(r.airBest || 0, r.sim.maxAir) }, sets: { taken: [...r.taken], broken: [...r.broken] }, gaps: [...r.gapsDone].map((f) => r.track.features.indexOf(f)), tricks: { score: t.score, flow: t.flow, count: t.count, used: t.used, stats: t.stats }, tour }));
+    store.set(NOTE, JSON.stringify({ at, lost, got: r.got, id: this.def.id, goals: this.ways.goals.now, m: r.metres, x: r.state === 'crash' ? r.crashX : r.sim.x, trace: this._tr?.run === r && this._tr.T ? this._tr.T.t.map((t) => Math.round(t * 100)) : null, run: { time: r.time, cp: r.cp, crashes: r.crashes, maxSpeed: r.maxSpeed, splits: r.splits, hintI: r.hintI, airBest: Math.max(r.airBest || 0, r.sim.maxAir) }, sets: { taken: [...r.taken], broken: [...r.broken] }, gaps: [...r.gapsDone].map((f) => r.track.features.indexOf(f)), tricks: { score: t.score, flow: t.flow, count: t.count, used: t.used, stats: t.stats }, tour }));
   }
   _noted() {
     let N = null; try { N = JSON.parse(store.get(NOTE) || 'null'); } catch { /* damaged */ } if (!N || typeof N !== 'object') return null; this.noted = true;
@@ -173,7 +174,7 @@ export class Game {
   _reopen(N) { try { this._goOn(N); } catch (e) { console.warn('ride: ' + e.message); /* damaged */ this.tour = null; store.set(NOTE, ''); this.newRun(true); this.menu(); } }
   _goOn(N) {
     const T = this.tour = N.tour?.lives > 0 ? Object.assign(new Tour(N.id), N.tour) : null; if (T) { const n = T.maps.length; T.shift = ((T.maps.indexOf(N.id) - T.stage) % n + n) % n; /* (a new version may have more trails) */ }
-    if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); if (N.goals && typeof N.goals === 'object') this.ways.goals.back(N.goals); r.crashX = N.x - 3; r.respawn(); this._hold(r);
+    if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); if (N.goals && typeof N.goals === 'object') this.ways.goals.back(N.goals); r.crashX = N.x - 3; r.respawn(); { const Q = T ? null : this._trace(); if (Q) { if (Array.isArray(N.trace)) Q.t = N.trace.map((t) => t / 100); else this._tr.T = null; /* (nobody knows how it began: no best run is made of this) */ } } this._hold(r);
   }
   // The next trail does not come (no file, no memory) and the player would rather leave: what the tour has brought so far counts
   _giveUp() {
@@ -210,17 +211,19 @@ export class Game {
   restart() { if (this._endTour()) return; if (this.save.trial && this.state !== 'results') { this.ways.settle(); this._keep(); } if (this._tried(() => this.restart())) return;      // (a test ride is one ride: whoever starts again does so on his own bike)
     this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
     if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id); return; }      // (midnight has passed: another trail or another rule today)
-    this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
+    this.newRun(); this.start(); this.count = 1.2; if (this.state === 'count') this.ui.show('hud'); }      // (somebody else has the sound or the screen: then start() waits behind the pause screen)
   pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
-  resume() { if (this.state !== 'pause') return; this._unnote(); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
+  resume() { if (this.state !== 'pause') return; this.away = false; /* (whoever presses it is here) */ this._unnote(); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
+  // Free riding goes on from a gate of the trail. (When the pause came before the start he rides already now: no second count, in which the bike would run off by itself)
+  from(x) { const M = this.ways.mode; if (this.state === 'pause' && M?.back) { M.back(x); this.before = 'ride'; } this.resume(); }
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
   _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.part(r.got); }
   // The first metres of a trail pay only once until it has been ridden to its end: starting again and again is no way to get rich. (`half`: what was paid for rides that were left)
   part(n) { const P = this.half?.id === this.def.id ? this.half : (this.half = { id: this.def.id, n: 0 }), more = n - P.n; if (more > 0) { P.n = n; this.save.earn(more); } return Math.max(0, more); }
-  quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle(true)) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
   // From the pause of a test ride straight back to that bike in the shop
-  shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
+  shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); const T = this.tour; if (T && !T.done) { T.done = true; this.finish(this.run.result()); this.ways.unsaid = this.results.goals; } this.ways.settle(); this._keep(); this.tour = null; this.audio?.resume?.(); this.garage(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider is shown in the workshop (render/showroom.js); without its file he stands at the start of the map. The stand turns with the finger, the camera goes to the part that is being chosen
   garage() {
@@ -278,7 +281,7 @@ export class Game {
   unlocked(l) { return this.save.stars() >= (l.need || 0) || !!this.save.best(l.id) || this.save.d.open.includes(l.id); }
   // Everything back to the first day: progress, rider and settings
   async wipe() {
-    const V = this.save; V.trial = V.tryBike = V.tryOn = null; V.reset(); this.ways.goals._fill(); this._opened(); this.market.restore().catch(() => {});      // (a bike that was paid with money comes back)
+    const V = this.save; V.trial = V.tryBike = V.tryOn = null; V.reset(); this.half = this.ways.unsaid = null; this.ways.goals.begin(); this.ways.goals._fill(); this._opened(); this.market.restore().catch(() => {});      // (a bike that was paid with money comes back)
     this.save.flush(); this.diary.clear(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true });
   }
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'help' && this.run && !this.demo) this.run.wish = HELP[v] ?? EASY; if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
@@ -298,11 +301,11 @@ export class Game {
   hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 0.5) C.skip = true; }      // (not at once: whoever was just about to jump did not mean it; `_skipped` carries it out)
   _skipped() { const C = this.ways.mode?.C; if (C?.skip && C.t > 1.4 && C.t < 9) C.t = 9; }
   finish(r) {
-    this.half = null; if (this.ways.mode) return this.ways.finish(r);
-    const goals = r ? this.ways.goals.finish(r, this.ways.id, this.def.id) : { done: [], level: null }; this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; if (r) T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
+    this.half = this.results = null; if (this.ways.mode) return this.ways.finish(r);
+    let goals = this.ways.news(r ? this.ways.goals.finish(r, this.ways.id, this.def.id) : undefined); this.ways.paid = true; if (this.tour) { const T = this.tour; goals = both({ done: T.goals || [], level: T.level, paint: T.paint }, goals); T.goals = goals.done; T.level = goals.level; T.paint = goals.paint; if (r) T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
     const was = this.save.best(def.id)?.time || 0, trace = this._trace()?.pack();      // (the time to beat, before it is overwritten)
-    const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
-    this._opened(); this.results.was = was; if (trace && (news.time || !this._tr.T.best)) { this.save.d.trace[def.id] = trace; this.save.write(); }
+    const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && !l.endless && this.unlocked(l) && !had.has(l.id)) };
+    this._opened(); this.results.was = was; if (news.time) { if (trace) this.save.d.trace[def.id] = trace; else delete this.save.d.trace[def.id]; this.save.write(); }      // (only the best run rides along: checkpoints and last screen speak of the same ride)
   }
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------
@@ -313,7 +316,7 @@ export class Game {
     this.diary.picture(riding, now, now + performance.now() - t0, this.stage.renderer.info, this);
   };
   tick(dt, raw = dt) {
-    const run = this.run, st = this.state; this._fading(raw); if (st === 'garage' && this.room?.on) { this._shown(dt, raw); return; } if (st === 'pause') { if (this.still-- > 0 && !this.stage.stale) return; this.still = 20; this.stage.render(this.world.scene, 0, this.world.sun); return; }      // nothing moves: a few pictures per second are enough, the phone cools down
+    const run = this.run, st = this.state; this._fading(raw); if (st === 'garage' && this.room?.on) { this._shown(dt, raw); return; } const left = st === 'results' && !run.over && !this.demo; if (left) this._rest(dt, run); if (st === 'pause' || left) { if (this.still-- > 0 && !this.stage.stale) return; this.still = 20; this.stage.render(this.world.scene, 0, this.world.sun); return; }      // nothing moves: a few pictures per second are enough, the phone cools down
     if (st === 'back') { const c = Math.ceil(this.count / 0.4); this.count -= dt; const n = Math.ceil(this.count / 0.4); if (n !== c) { this.ui.countdown(Math.max(0, n)); this.sfx(n > 0 ? 'count' : 'go'); } if (this.count <= 0) { this.state = 'ride'; this.audio?.resume?.(); } this.stage.render(this.world.scene, 0, this.world.sun); return; }
     if (this.ways.sorry && st === 'ride' && run.time > 1) this._sorry();      // (after the large word of the start)
     if (st === 'count') { const c = Math.ceil(this.count / 0.8); this.count -= dt; const n = Math.ceil(this.count / 0.8); if (n !== c && n > 0) { this.ui.countdown?.(n); this.sfx('count'); } if (this.count <= 0) { this.state = 'ride'; run.go(); this.ui.countdown?.(0); this.sfx('go'); this.rig.kick(0.9); } }
@@ -335,6 +338,10 @@ export class Game {
     if (st === 'finish' && !this.demo) this._party(dt);
     if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6 && this.tour && !this.tour.done) { this._onward(); return; } if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
     if (this.demo && (run.state === 'finish')) this.newRun(true), this.run.go(), this._away(), this.rig.snap();
+  }
+  // The ride was ended in the pause and the last screen is open: the bike stays where it was. Nothing more is ridden, collected, paid or said; tyres, chase and mirror fall silent
+  _rest(dt, run) {
+    this._look(dt, run); if (this._chOn) this.audio?.setChase?.(this._chOn = 0); this.audio?.update?.(dt, { speed: 0, grounded: true, wheelsDown: 2, surface: run.sim.surface, pedaling: false, braking: 0, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0);
   }
   // How much of the wind is seen. It costs one drawing call: on phones, where the picture already has as many as they like, there is none
   _wind() {
