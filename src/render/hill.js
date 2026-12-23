@@ -21,7 +21,7 @@ void main() {
   #endif
   vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
+uniform mediump sampler2D ta, tb; uniform mediump float uEarth; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 #ifdef PATCH
   uniform mediump vec3 uPA, uPB; varying mediump float vPa;
 #endif
@@ -36,7 +36,7 @@ void main() {
     t.rgb *= mix( mix( uPA, uPB, smoothstep( 0.1, 0.9, vPa + ( t.a - 0.5 ) * 3.0 ) ), vec3( 1.0 ), vLt.w );
   #endif
   // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)
-  mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 );
+  mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 * ( 1.0 - uEarth ) );
   mediump float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
   mediump vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
   gl_FragColor = vec4( mood( c ) * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );

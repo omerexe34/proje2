@@ -1,6 +1,7 @@
 // Balat: steep streets with coloured houses, late morning sun. (Drawing: city.js; light: looks.json)
 const PAINT = ['#f2c9b0', '#e8a08c', '#f1d58f', '#bcd6c2', '#9fc3d6', '#e6e0d2', '#d9b6c6', '#c9d38f', '#f0b578', '#b9c6e2'];
 const FRONT = ['house_a', 'house_b', 'house_c', 'house_d', 'house_e', 'house_f', 'house_g', 'cafe', 'antiques', 'barber'], BACK = ['house_a', 'house_d', 'house_e', 'house_g'];
+const LOW = ['low_a', 'low_d', 'low_e', 'low_g'];      // the lower quarter: small houses made to be looked down on (as wide as those of BACK, in the same order: the light on the ground was baked for these places)
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'slab', yard: true, tint: '#d8d0c0' };
 const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'slab', yard: true, tint: '#d8d0c0' }));   // gardens and courts of the lower quarter, below the wall
 const lanes = (lane, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'slab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile: lane, feet }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...GROUND];
@@ -20,7 +21,7 @@ export default {
     while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = true;
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
-    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: BACK, tints: PT });
+    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
     // race dressing
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' && f.kind !== 'drop') continue; const u = f.lipX - (f.kind === 'gap' ? 6.5 : 5); w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); if (f.gap > 5) w.put(any('hay_stack', 'tyre_wall'), { x: f.x1 + 3.5, z: -4.9, dy: 0.13 }); }
