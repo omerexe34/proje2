@@ -36,7 +36,7 @@ def behind(m, real, parts=None, least=4.0, hole=12.0):
     names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); cut = np.array([bool(x.cut) for x in m.mats])[m.mat]; pick = np.zeros(len(m.tri), bool)
     for i, n in enumerate(names or [m.name]):
         ids = np.nonzero((part == i) & ~cut)[0]
-        if n not in real or not len(ids): continue
+        if n not in real or not len(ids) or kinds[i] == 'gate': continue          # (the camera flies through a gate; the game lets it fade then)
         T = m.V[m.tri[ids]] - (0 if parts is None else np.asarray(parts[ids[0]], float)); fn = m.fn[ids]; lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); N = len(T); ground = [[(lo[0] - .1, lo[1] - .1, z), (hi[0] + .1, lo[1] - .1, z), (hi[0] + .1, hi[1] + .1, z), (lo[0] - .1, hi[1] + .1, z)] if z != -.02 else [(lo[0], lo[1], z), (hi[0], lo[1], z), (hi[0], hi[1], z), (lo[0], hi[1], z)] for z in (() if kinds[i] in HANGS or kinds[i] in RIDDEN and lo[2] > -1.5 else (lo[2] - .004, lo[2] + .05) if kinds[i] in RIDDEN else (lo[2] - .004, lo[2] + .05, -.02) if lo[2] < -.1 else (lo[2] - .002,))]; lids = np.asarray(getattr(m, 'lids', ()), float).reshape(-1, 3, 3); sc = _scene(np.concatenate([T, lids, *[[np.array(q)[[0, 1, 2]], np.array(q)[[0, 2, 3]]] for q in ground]])); P, own = np.unique(m.poly[ids], return_inverse=True); most = np.zeros(len(P)); dist = np.full(len(P), 1e9); poly = np.bincount(own, m.area[ids]); free = np.zeros(len(P), bool); E = np.asarray(real[n], float)
         for e in E:
             d, one, inside = _rays(e, lo, hi)
