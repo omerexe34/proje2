@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': .5, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.7, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': 1.3}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': .5, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': 1.3}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
@@ -104,19 +104,19 @@ def mates(m, comp, kd, near=.018):
 
 
 def thin(m, sc, comp, ids, most=.12):
-    """How thick is every piece? (a quarter of its surface is thinner than that; nothing on the other side: 1 m)"""
+    """How thick is every piece? (a seventh of its surface is thinner than that; nothing on the other side: 1 m)"""
     nc = int(comp.max()) + 1; P, own = points(m.V[m.tri[ids]], m.area[ids], .15, 5); own = ids[own]; G = m.fn[own].astype(np.float32); P = P.astype(np.float32) + G * 1e-3; act = np.arange(len(P)); L = np.zeros(len(P), np.float32); th = np.full(len(P), 1.0); o = P.copy()
     for _ in range(8):
         p, t = sc.hit(o[act], -G[act]); t = np.where(p >= 0, t, 1e9).astype(np.float32); ok = (p >= 0) & (p < len(m.tri)) & (L[act] + t < most); act, p, t = act[ok], p[ok], t[ok]
         if not len(act): break
         L[act] += t; good = (comp[p] == comp[own[act]]) & ((m.fn[p] * G[act]).sum(1) < -.3); th[act[good]] = L[act[good]]; act = act[~good]; L[act] += 2e-4; o[act] = P[act] - G[act] * L[act][:, None]
         if not len(act): break
-    w = m.area[own] / np.bincount(own, minlength=len(m.tri))[own]; c = comp[own]; o = np.lexsort((th, c)); cs = np.cumsum(w[o]); tot = np.bincount(c, w, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; i = np.nonzero(cs - start >= .25 * tot[c[o]])[0]; u, f = np.unique(c[o][i], return_index=True); out = np.ones(nc); out[u] = th[o][i][f]; return out
+    w = m.area[own] / np.bincount(own, minlength=len(m.tri))[own]; c = comp[own]; o = np.lexsort((th, c)); cs = np.cumsum(w[o]); tot = np.bincount(c, w, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; i = np.nonzero(cs - start >= .15 * tot[c[o]])[0]; u, f = np.unique(c[o][i], return_index=True); out = np.ones(nc); out[u] = th[o][i][f]; return out
 
 
 def covered(T, fn, A, ct):
-    """Faces that lie in the plane of a larger piece and all inside it (doubled floors, a slab on a slab): nobody sees which of the two is drawn → bool"""
-    big = np.nonzero(A > .008)[0]; out = np.zeros(len(T), bool); size = np.bincount(ct, A)[ct]; W = np.array([(.92, .04, .04), (.04, .92, .04), (.04, .04, .92), (1 / 3, 1 / 3, 1 / 3)]); d = (fn[big] * T[big, 0]).sum(1); rank = np.empty(len(T)); rank[np.lexsort((np.arange(len(T)), ct, size))] = np.arange(len(T)); B = T[big]; e = [(B[:, (k + 1) % 3] - B[:, k]) for k in range(3)]; inw = [np.cross(fn[big], x) / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-12) for x in e]
+    """Faces that lie in the plane of larger ones and all inside them (doubled floors, a slab on a slab): nobody sees which of the two is drawn → bool"""
+    big = np.nonzero(A > .008)[0]; out = np.zeros(len(T), bool); size = np.bincount(ct, A)[ct]; W = np.array([(.92, .04, .04), (.04, .92, .04), (.04, .04, .92), (1 / 3, 1 / 3, 1 / 3)]); d = (fn[big] * T[big, 0]).sum(1); rank = np.empty(len(T)); rank[np.lexsort((np.arange(len(T)), ct, size, np.round(np.log(np.maximum(A, 1e-9)) * 25)))] = np.arange(len(T)); B = T[big]; e = [(B[:, (k + 1) % 3] - B[:, k]) for k in range(3)]; inw = [np.cross(fn[big], x) / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-12) for x in e]
     for a in range(0, len(big), 600):
         i = big[a:a + 600]; P = np.einsum('kj,njl->nkl', W, T[i]); ok = np.zeros((len(i), 4), bool); same = (fn[i] @ fn[big].T > .9995) & (np.abs((T[i, 0] @ fn[big].T) - d) < 1e-3) & (rank[big][None] > rank[i][:, None]); x, y = np.nonzero(same)
         if not len(x): continue
@@ -138,19 +138,10 @@ def follow(m, comp, mate, lead, seen, T, src, ct, V, ids):
     for t in np.nonzero(np.isin(ct, list(heads)))[0]:
         js = {int(comp[j]): j for j in of.get(int(src[t]), ())}; p = V[T[t]]; mid = p.mean(0); rad = np.linalg.norm(p - mid, axis=1).max()
         for B in heads[int(ct[t])]:
-            if B not in js:
-                if cnt_equal(comp, B, int(ct[t])): js[B] = lone[B][0]
-                else: continue
-            j = js[B]; d_, i = tree.query([*mid, B * 1000.0])
+            d_, i = tree.query([*mid, B * 1000.0]); j = js.get(B, lone[B][0])
             if d_ > rad + size[g[i]] + .02: continue
             th = -m.fn[int(src[t])] * .003; out.append((j, t, np.array([p[k] + (q if q is not None and q @ q > 1e-6 else th) for k in (2, 1, 0) for q in (move.get((int(ids[T[t, k]]), B)),)]), B))
     return out
-
-
-def cnt_equal(comp, B, A, _c={}):
-    k = id(comp)
-    if k not in _c: _c.clear(); _c[k] = np.bincount(comp)
-    return _c[k][A] <= _c[k][B] * 1.05
 
 
 def nearest(m, comp, P, c):
@@ -172,7 +163,7 @@ def slim(d, m, keep, sc):
         k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
-    E = np.minimum(E, np.maximum(.5 * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
+    E = np.minimum(E, np.maximum(.8 * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:
         seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen, E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
@@ -183,12 +174,12 @@ def slim(d, m, keep, sc):
     V = d.V[rep]; a, b, g = (V[T[:, k]] for k in range(3)); fn = np.cross(b - a, g - a); A = np.linalg.norm(fn, axis=1); ok = A > 1e-9; T, err, ct, A = T[ok], err[ok], ct[ok], A[ok] / 2; fn = fn[ok] / (2 * A[:, None])
     src, _ = look_up(m, comp, sc, V[T].mean(1), fn, ct, 1.6 * err + .006); lost = np.nonzero(src < 0)[0]
     if len(lost): src[lost] = nearest(m, comp, V[T[lost]].mean(1), ct[lost])[0]
-    k = ~covered(V[T], fn, A, ct); T, err, ct, A, fn, src = T[k], err[k], ct[k], A[k], fn[k], src[k]
     second = follow(m, comp, mate, lead, seen0, T, src, ct, V, u); T = rep[T]
     if second:
         j, t, q, B = (np.array(x) for x in zip(*second)); n = len(d.V); d.V = np.concatenate([d.V, q.reshape(-1, 3)]); an = T[t][:, ::-1].reshape(-1)
         if d.anim is not None: d.anim = np.concatenate([d.anim, d.anim[an]])
         T = np.concatenate([T, n + np.arange(len(t) * 3).reshape(-1, 3)]); A = np.concatenate([A, A[t]]); fn = np.concatenate([fn, -fn[t]]); err = np.concatenate([err, err[t]]); src = np.concatenate([src, j]); ct = np.concatenate([ct, B]); print(f'  {m.name}: {len(t)} triangles are second sides', flush=True)
+    k = ~covered(d.V[T], fn, A, ct); T, err, ct, A, fn, src = T[k], err[k], ct[k], A[k], fn[k], src[k]; print(f'  {m.name}: {int((~k).sum())} triangles lay inside of others', flush=True)
     d.tri = T; d.area = A; d.fn = fn; [setattr(d, k, getattr(m, k)[src]) for k in ('poly', 'mat', 'rnd', 'smooth', 'uv')]; [setattr(d, k, getattr(m, k)[src]) for k in ('part', 'off') if getattr(m, k, None) is not None]; d.weld(); d.piece = ct; d.err = err; d.src = src
     print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{STEPS[k] * 1000:.0f} mm {int((lv == k).sum())}→{len(x)}' for x, k in zip(r, use)) + ')', flush=True); return src
 
