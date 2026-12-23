@@ -1,5 +1,6 @@
 // Player progress and settings, kept in localStorage, in the app also in the phone's own store (the game also works when storage is not available).
 import { store } from './platform.js';
+import { heal } from '../game/heal.js';
 export const KEY = 'dik-inis-v1';
 export const DEFAULTS = {
   v: 1, gears: 0, earned: 0, seenHelp: false, level: 'balat',
@@ -9,6 +10,7 @@ export const DEFAULTS = {
   owned: {},                                                         // 'slot/item' → true
   modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true, moon: false }, best: {} },   // ways to play; best: 'last/balat' → record of that way on that trail
   goals: { on: [], old: [], maps: [], done: 0, xp: 0 },              // game/goals.js: the three goals (k: kind, t: how hard, h: how far), finished ones, experience
+  open: [],                                                          // trails that have been open once: they stay open
   day: { got: '', n: 0, trail: '', on: '', best: 0 },                // last present, presents so far, trail of the day: finished on, best score of
   bikes: { own: ['dh'], up: {}, paid: [], tried: { day: '', ids: [] } },                        // game/market.js: bikes of the player, tuning (id → steps of the four stats), payments, test rides of the day
   look: { rider: 'kaan', number: '61', bike: { paint: 'kirmizi' }, riders: {} },   // riders: id → { slot: { item, color } }
@@ -21,18 +23,19 @@ const merge = (a, b) => { if (kind(b) !== 'object') return a; for (const k of Ob
 const sound = (d) => { for (const [k, b] of Object.entries(d.best)) if (kind(b) !== 'object' || !Array.isArray(b.stars)) delete d.best[k]; for (const [k, r] of Object.entries(d.look.riders)) if (kind(r) !== 'object') delete d.look.riders[k]; else if (r.helmet?.[0] === 'keci') r.helmet[0] = 'karbon'; for (const [k, b] of Object.entries(d.modes.best)) if (kind(b) !== 'object') delete d.modes.best[k]; for (const [k, u] of Object.entries(d.bikes.up)) if (!Array.isArray(u)) delete d.bikes.up[k]; if (!Array.isArray(d.bikes.tried.ids)) d.bikes.tried = { day: '', ids: [] }; if (d.owned['helmet/keci']) { delete d.owned['helmet/keci']; d.owned['helmet/karbon'] = true; } return d; };   // (a helmet of the first versions was replaced)
 
 export class Save {
-  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); sound(merge(this.d, o)); if (!o.bikes) this._first(o); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
+  constructor() { this.d = clone(DEFAULTS); try { const s = store.get(KEY); if (s) { const o = JSON.parse(s); heal(sound(merge(this.d, o)), DEFAULTS, o); if (!o.bikes) this._first(o); if (!(o.set?.ctl >= 2)) { this.d.set.help = o.set?.help === 'expert' ? 'expert' : 'normal'; this.d.set.ctl = 2; this.d.taught = {}; /* the controls changed: everybody starts with the new ones and their tips */ } } } catch { this.d = clone(DEFAULTS); /* damaged */ } }
   // A game from before the shop: the two bikes that were free then stay the player's, and so does the one that was ridden
   _first(o) { this.d.bikes.own = ['dh', 'v']; if (!o.look?.bike?.model) this.d.look.bike.model = 'v'; }
   write() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 200); }
   flush() { clearTimeout(this._t); this.d.at = Date.now(); store.set(KEY, JSON.stringify(this.d)); }
   reset() { this.d = clone(DEFAULTS); this.flush(); }
   export() { return clone(this.d); }
-  import(d) { this.d = sound(merge(clone(DEFAULTS), d)); this.write(); }
+  import(d) { this.d = heal(sound(merge(clone(DEFAULTS), d)), DEFAULTS, d); this.write(); }
 
   get gears() { return this.d.gears; }
-  pay(n) { if (this.d.gears < n) return false; this.d.gears -= n; this.write(); return true; }
-  earn(n) { this.d.gears += n; this.d.earned += n; this.write(); }
+  pay(n) { if (!(n >= 0) || this.d.gears < n) return false; this.d.gears -= n; this.write(); return true; }
+  // (never a number that is none: it would eat up the purse)
+  earn(n) { if (!(n > 0) || !isFinite(n)) return; this.d.gears += n; this.d.earned += n; this.write(); }
   owns(slot, item, price = 0) { return !price || !!this.d.owned[`${slot}/${item}`]; }
   own(slot, item) { this.d.owned[`${slot}/${item}`] = true; this.write(); }
   best(level) { return this.d.best[level] || null; }

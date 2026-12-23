@@ -14,6 +14,7 @@
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
 #   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
+#   logic all             the whole game without a page: every way on every trail, saves, interruptions, rewards; ends with 1 when something is wrong (tools/try/logic.mjs)
 #   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory, story, flaws: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
@@ -60,10 +61,13 @@ case $what in
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
+  logic) node tools/try/logic.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   flaws) node tools/try/flaws.mjs $id "$@";;
+  contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
+  close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/

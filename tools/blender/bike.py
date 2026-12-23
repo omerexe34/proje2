@@ -1,6 +1,6 @@
 """The hero downhill bike -> assets/models/bike_dh.glb
 
-    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
+    PY=python3      # 3.13 with tools/bake/requirements.txt
     $PY tools/blender/bike.py                 # everything (1 to 4 min from scratch, about 25 s when the part cache is warm)
     $PY tools/blender/bike.py --parts frame,swingarm --out tmp/bike/x.glb     # only some parts, for previews
     $PY tools/blender/bike.py --warm 50       # fill the part cache for at most ~50 s, then stop (repeat until "cache warm")

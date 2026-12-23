@@ -57,7 +57,8 @@ export class Track {
     return z;
   }
   // Gears that count for the star: those beside the street are extra
-  get total() { return this._n ||= this.gears.reduce((n, g) => n + (g.side ? 0 : 1), 0); }
+  // (own: the gears of the trail while a way of playing has put others in their place, see modes.js)
+  get total() { return this._n ||= (this.own || this.gears).reduce((n, g) => n + (g.side ? 0 : 1), 0); }
   // The deck beside the riding line that is under (x, y, z), if there is one
   sideAt(x, y, z) { if (this.plain) return null; for (const d of this.sides) if (x >= d.x0 - 0.2 && x <= d.x1 + 0.2 && z >= (d.zl ?? d.z0) - 0.1 && z <= d.z1 + 0.1 && Math.abs(this.deckHeight(d, clamp(x, d.x0, d.x1)) - y) < 0.45) return d; return null; }
   // How far the rider may steer to the sides at x: [left, right] in z. Ramps, roofs and jumps pull the lane together, so nobody misses them.
