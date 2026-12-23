@@ -20,6 +20,15 @@ export function noise() {
   NOISE = new THREE.DataTexture(D, n, n, THREE.RGBAFormat); NOISE.wrapS = NOISE.wrapT = THREE.RepeatWrapping; NOISE.minFilter = THREE.LinearMipmapLinearFilter; NOISE.magFilter = THREE.LinearFilter; NOISE.generateMipmaps = true; NOISE.anisotropy = 4; NOISE.name = 'flow'; NOISE.needsUpdate = true; return NOISE;
 }
 
+// Things that lie along the trail in many pieces, all in one mesh: of its long list of triangles only the stretch from the first to the last piece in sight is drawn. One drawing call
+// L: { a, b (metres along the trail), I, at: { name: [numbers, how many each] } }, sorted. by, from, reach: pieces whose place `by` lies between camera + from and camera + reach
+export function along(world, name, material, order, L, { back = 6, behind = 6, reach = 200, from = null, by = null, group = null } = {}) {
+  const g = new THREE.BufferGeometry(), n = L.reduce((s, p) => s + p.I.length, 0), I = new Uint32Array(n), R = []; let o = 0, v = 0; const names = Object.keys(L[0].at); for (const p of L) { for (let i = 0; i < p.I.length; i++) I[o + i] = p.I[i] + v; R.push([p.a, p.b, o, p.I.length]); o += p.I.length; const [d, s] = p.at[names[0]]; v += d.length / s; }
+  for (const k of names) { const s = L[0].at[k][1], D = new Float32Array(L.reduce((q, p) => q + p.at[k][0].length, 0)); let c = 0; for (const p of L) { D.set(p.at[k][0], c); c += p.at[k][0].length; } g.setAttribute(k, new THREE.BufferAttribute(D, s)); } g.setIndex(new THREE.BufferAttribute(I, 1));
+  const m = new THREE.Mesh(g, material); m.name = name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; (group || world.scene).add(m);
+  world.addUpdater((dt, w) => { const x = w.cam.position.x, b = w._back ? behind : back; let i = 0, j = R.length; while (i < j && R[i][1] < x - b) i++; if (from !== null) while (i < j && by[i] < x + from) i++; while (j > i && (by ? by[j - 1] >= x + reach && from === null : R[j - 1][0] > x + reach)) j--; if (by && from !== null) while (j > i && R[j - 1][0] > x + reach) j--; m.visible = j > i; if (m.visible) g.setDrawRange(R[i][2], R[j - 1][2] + R[j - 1][3] - R[i][2]); }); return m;
+}
+
 // ---- solid things of our own: rock and tea --------------------------------------------------------------------------------------
 // lt: share of the sun, weight of the second picture (tea: age of the leaves), brightness, not used
 const SOLID_V = /* glsl */`
@@ -53,8 +62,7 @@ export class Heap {
     for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
   }
   build() {
-    this.meshes = []; for (const b of this.L.values()) { if (!b.I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.T, 2)); g.setAttribute('lt', new THREE.Float32BufferAttribute(b.C, 4)); g.setIndex(b.I); const m = new THREE.Mesh(g, this.material); m.name = this.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = this.order; this.world.scene.add(m); this.meshes.push([m, b.xa, b.xb, b.lv, b.at]); this.tris += b.I.length / 3; }
-    this.L.clear(); this.world.addUpdater((dt, w) => { const x = w.cam.position.x, back = w._back ? 70 : 6; for (const [m, a, b, lv, at] of this.meshes) m.visible = b > x - back && a < x + this.reach && (!lv || (at < x + this.fine) === (lv === 1)); }); return this;
+    for (const lv of [0, 1, 2]) { const L = [...this.L.values()].filter((b) => b.lv === lv && b.I.length).sort((p, q) => p.at - q.at); if (!L.length) continue; for (const b of L) this.tris += b.I.length / 3; const near = lv === 1, far = lv === 2; along(this.world, this.name, this.material, this.order, L.map((b) => ({ a: b.xa, b: b.xb, I: b.I, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })), { back: 6, behind: 70, reach: this.reach, ...(near && { reach: this.fine, by: L.map((b) => b.at) }), ...(far && { from: this.fine, by: L.map((b) => b.at) }) }); } this.L.clear(); return this;
   }
 }
 export function solid(world, a, b, sa, sb) {
@@ -66,17 +74,21 @@ const cellOf = (u, v, seed) => { const i = Math.floor(u), j = Math.floor(v); let
 export const crag = (u, v, seed = 1) => { const f = (k, s, t, o) => { const [p, q, r, x, y] = cellOf(u / k + s * 0.37, v / k * 1.25, seed + s); return (t * ((p - 0.5) * x + (q - 0.5) * y) + (r - 0.5)) * o; }; return f(3.4, 0, 1.5, 1.7) + f(1.35, 5, 1.6, 0.62); };
 
 // A wall of rock along a path [[x, z] …] on the ground; what is seen lies on its right hand when walking along it. y0, y1: (x, z, s) → foot and top.
-// back: how far the top leans back for every metre of height
-export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0 } = {}) {
+// back: how far the top leans back for every metre of height, cap: metres of moss and grass that lie on the top behind the edge, sill(x, z): the height where they end (the ground there)
+export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0, cap = 1.4, sill = null, lift = null } = {}) {
   const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], ni = Math.max(2, Math.round(len / du) + 1), sun = heap.world.sun;
   const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])), a = path[k - 1], b = path[k]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; }, dir = (s) => { const a = pos(Math.max(0, s - 1.6)), b = pos(Math.min(len, s + 1.6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
   const col = []; let hmax = 0; for (let i = 0; i < ni; i++) { const s = len * i / (ni - 1), [x, z] = pos(s), [nx, nz] = dir(s), a = y0(x, z, s), b = Math.max(a + 0.4, y1(x, z, s)); hmax = Math.max(hmax, b - a); col.push([s, x, z, nx, nz, a, b]); }
-  const nj = Math.max(3, Math.round(hmax / dv) + 2), P = [], D = []; for (const [s, x, z, nx, nz, a, b] of col) for (let j = 0; j < nj; j++) { const f = Math.min(1, j / (nj - 2)), y = lerp(a, b, f), k = rough * crag(s, y, seed) * smoothstep(0, 0.10, f + 0.02) * (soft ? smoothstep(1, 1 - soft, f) : 1), o = k - back * (y - a) - (j === nj - 1 ? 1.4 : 0); P.push([x + nx * o, j === nj - 1 ? b + 0.05 : y, z + nz * o]); D.push(k); }
+  const nf = Math.max(3, Math.round(hmax / dv) + 1), nj = nf + 3, P = [], D = [], R = []; for (const [s, x, z, nx, nz, a, b] of col) {
+    let way = a, last = null; for (let j = 0; j < nj; j++) {
+      const f = Math.min(1, j / (nf - 1)), c = j < nf ? 0 : [0.22, 0.6, 1][j - nf] * cap, y = lerp(a, b, f), k = rough * crag(s, y, seed) * smoothstep(0, 0.10, f + 0.02) * (soft ? smoothstep(1, 1 - soft, f) : 1), o = k * (c ? 1 - c / cap : 1) - back * (y - a) - c, X = x + nx * o, Z = z + nz * o;
+      const q = [X, c ? (j === nj - 1 ? (sill ? sill(X, Z) : b + 0.05) : lerp(b, sill ? sill(x + nx * (-back * (b - a) - cap), z + nz * (-back * (b - a) - cap)) : b, c / cap) + (0.10 + 0.13 * noise2(s / 1.3, c * 2, seed + 4)) * (lift ? lift(x, z) : 1)) : y, Z]; if (c) way += Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]); else way = y + 0.25 * k; last = q; P.push(q); D.push(k); R.push(way);
+    } }
   const at = (i, j) => P[clamp(i, 0, ni - 1) * nj + clamp(j, 0, nj - 1)], A = V3(), B = V3(), N = V3();
   heap.grid(ni, nj, (i, j) => {
-    const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), [s, , , nx, nz, y0_] = col[i]; A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(d[0] - c[0], d[1] - c[1], d[2] - c[2]); N.crossVectors(B, A).normalize(); if (N.x * nx + N.z * nz < 0 && Math.abs(N.y) < 0.95) N.negate(); if (N.y < 0 && j > nj - 3) N.negate();
-    const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, ao = clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h), wet = dark ? dark(p[0], p[1], p[2], s) : 0;
-    return [p[0], p[1], p[2], s + 0.3 * p[1], p[1] + 0.25 * o, smoothstep(-0.10, 0.45, l), j === nj - 1 ? 1 : g * 0.9 + 0.05, (0.62 + 0.62 * clamp01(l)) * ao * bright * (1 - 0.45 * wet)];
+    const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), [s, , , nx, nz, y0_] = col[i]; A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(d[0] - c[0], d[1] - c[1], d[2] - c[2]); N.crossVectors(B, A).normalize(); if (N.x * nx + N.z * nz < 0 && Math.abs(N.y) < 0.95) N.negate(); if (N.y < 0 && j >= nf - 1) N.negate();
+    const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, top = j >= nf, ao = top ? 1 : clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = top ? 1 : smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h) * 0.9 + 0.05, wet = dark ? dark(p[0], p[1], p[2], s) : 0;
+    return [p[0], p[1], p[2], s + 0.3 * Math.min(p[1], col[i][6]), R[i * nj + j], smoothstep(-0.10, 0.45, l), g, (0.62 + 0.62 * clamp01(l)) * ao * lerp(bright, 0.92, smoothstep(0.35, 0.75, g)) * (1 - 0.45 * wet)];
   }); return heap;
 }
 
@@ -122,14 +134,14 @@ void main() {
   float white = smoothstep( 0.22, 0.80, s + 0.24 * vSt.w + 0.18 * e + 0.10 * ( b.a - 0.5 ) ); vec3 c = mix( vec3( 0.54, 0.66, 0.68 ), vec3( 0.965, 0.985, 0.98 ), white ) * vSt.z;
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al * mix( 0.95, 0.70, vSt.w ) );
 }`;
-const ribbonGeo = (R) => { const P = [], T = [], C = [], I = []; for (const { ni, nj, at } of R) { const n = P.length / 3; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); P.push(p[0], p[1], p[2]); T.push(p[3], p[4]); C.push(p[5], p[6], p[7], p[8]); } for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; I.push(q, q + 1, q + nj, q + nj, q + 1, q + nj + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('st', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); let a = 1e9, b = -1e9; for (let i = 0; i < P.length; i += 3) { a = Math.min(a, P[i]); b = Math.max(b, P[i]); } return [g, a, b]; };
+const ribbon = (R) => { const P = [], T = [], C = [], I = []; for (const { ni, nj, at } of R) { const n = P.length / 3; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); P.push(p[0], p[1], p[2]); T.push(p[3], p[4]); C.push(p[5], p[6], p[7], p[8]); } for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; I.push(q, q + 1, q + nj, q + nj, q + 1, q + nj + 1); } } let a = 1e9, b = -1e9; for (let i = 0; i < P.length; i += 3) { a = Math.min(a, P[i]); b = Math.max(b, P[i]); } return { a, b, I, at: { position: [P, 3], uv: [T, 2], st: [C, 4] } }; };
 export class Water {
   constructor(world, { deep = '#3f6158', low = '#dbe6e6', high = '#86a9b4' } = {}) {
     this.world = world; this.tris = 0; const c = (h) => { const n = parseInt(h.slice(1), 16); return { value: V3((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }; }, map = { value: noise() }, o = { vertexShader: WATER_V, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false };
     this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, bed: { value: world.tiles.texture('bed') }, uDeep: c(deep), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
-    world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const [m, a, b] of this.items) m.visible = b > x - 4 && a < x + 210; });
   }
-  _add(R, material, order) { const [g, a, b] = ribbonGeo(R), m = new THREE.Mesh(g, material); m.name = material.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; this.world.scene.add(m); this.items.push([m, a, b]); this.tris += g.index.count / 3; return m; }
+  _add(R, material, order) { const p = ribbon(R); this.items.push([material, order, p]); this.tris += p.I.length / 3; }
+  build() { const M = new Map(); for (const [m, o, p] of this.items) { const k = m.name + o; if (!M.has(k)) M.set(k, [m, o, []]); M.get(k)[2].push(p); } for (const [m, o, L] of M.values()) along(this.world, m.name, m, o, L.sort((p, q) => p.a - q.a), { back: 4, behind: 60, reach: 210 }); this.items = []; return this; }
   // A stream along points { x, y, z, w (width), v (metres per second), foam, light }. level: 0 = all corners across as high as the middle
   run(pts, { nj = 5, edge = 1, order = 61, u0 = 0 } = {}) {
     let t = 0; const n = pts.length, L = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; if (i) t += Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) / (0.5 * (p.v + a.v)); return { ...p, t, nx: -dz / l, nz: dx / l }; });
@@ -139,6 +151,12 @@ export class Water {
   drop(a, b, h, { n = [-1, 0], out = 1.6, v0 = 2.0, g = 9.8, close = 0.8, light = 1, wide = 1.12, ni = 14, nj = 9, order = 63, steps = null } = {}) {
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]), T = Math.sqrt(2 * h / g + (v0 / g) ** 2) - v0 / g; return this._add([{ ni, nj, at: (i, j) => {
       const q = i / (ni - 1), y = h * q ** 1.15, t = (Math.sqrt(v0 * v0 + 2 * g * y) - v0) / g, f = j / (nj - 1) * 2 - 1, k = (f + 1) / 2, o = out * Math.sqrt(t / T) + (steps ? steps(y, f) : 0), s = 1 + (wide - 1) * q, m = 0.5 + (k - 0.5) * s; return [lerp(a[0], b[0], m) + n[0] * o, lerp(a[1], b[1], k) - y, lerp(a[2], b[2], m) + n[1] * o, f * len / 2 * s, t, f, close, light, smoothstep(0.35, 1, q)]; } }], this.fall, order);
+  }
+  // A veil: water that leaves its lip at p = [x, y, z] towards n = [x, z] and falls h metres, w0 wide at the top, w1 at the foot, in one hollow, slightly bent body. nose: [height share, metres it is thrown out there]: a ledge it hits
+  veil(p, { n = [-1, 0], h, w0 = 2, w1 = 4, v0 = 1.8, out = 1, seed = 1, close = 0.85, light = 1, bow = 0.10, nose = null, lean = 0, fine = 1, ni = 22, nj = 9, order = 62, g = 9.8 } = {}) {
+    const l = Math.hypot(...n), nx = n[0] / l, nz = n[1] / l, ax = -nz, az = nx; return this._add([{ ni, nj, at: (i, j) => {
+      const q = i / (ni - 1), y = h * q ** 1.12, t = (Math.sqrt(v0 * v0 + 2 * g * y) - v0) / g, f = j / (nj - 1) * 2 - 1, wide = lerp(w0, w1, smoothstep(0, 1, q) * 0.55 + q * 0.45) * (1 + 0.10 * Math.sin(q * 9 + seed * 2.1)), s = f * wide / 2 + lean * q + 0.10 * wide * noise2(q * 3.1, f * 1.4 + seed * 5, 17) * q, kick = nose ? nose[1] * smoothstep(nose[0] - 0.03, nose[0] + 0.05, q) * (1 - 0.35 * Math.abs(f)) : 0, o = out * v0 * t * 0.62 + kick + bow * wide * (1 - f * f) * (0.35 + 0.65 * q);
+      return [p[0] + nx * o + ax * s, p[1] - y, p[2] + nz * o + az * s, s * fine + seed * 3.7, t, f, close, light, smoothstep(0.45, 1, q)]; } }], this.fall, order);
   }
   // A sheet between four corners [x, y, z] (top left, top right, bottom right, bottom left), a little hollow like water that slides over ledges
   sheet(tl, tr, br, bl, { close = 0.8, light = 1, ni = 12, nj = 7, order = 63, bow = 0.25, n = [-1, 0], g = 9.8, v0 = 2.2 } = {}) {
