@@ -21,13 +21,17 @@ Detail: `near` (metres with full models, default 26), `err` (metres of allowed e
 
 `prepare(track)` runs before the street is built, `build(world)` places things: `world.put(name, { x, z, y, dy, rot, slope, tint, order })`, `world.row(x0, x1, { list, tints, z, step })` a closed row of houses, `world.lower(rows, { list })` the quarter below on the right, `world.every(x0, x1, step, name, f)`. On a placed thing `e.plain = true` never uses the full model, `e.low = true` is drawn only for the camera behind the rider.
 
-Extra parts: `src/render/sea.js` (water), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card).
+Extra parts: `src/render/sea.js` (water), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card), `balloons.js` (what hangs in the air and goes along with the rider, a flock that flies up, mist in the hollows, sunbeams).
+
+`skyArea: [az0, az1, el0, el1, marksAz, marksEl]`: the part of the sky the picture covers, in degrees (90 = straight ahead behind the rider). The two lists are optional: `[[60, 0.45]]` = up to 60 degrees lie the first 45 % of the picture. So the part a trail looks at gets most of the pixels; the painter must use the same numbers (`AM`, `EM` in `tools/bake/kapadokya_sky.py`). Marks at multiples of 5 degrees.
 
 Place by the features of the track (`features`, `checkpoints`, `finishX`), never by fixed numbers.
 
 ## Light
 
 `node tools/level.mjs <id>` bakes sun, shadows and bounced light into `assets/levels/<id>/strip.webp` and `light.json`, about one minute. Run it again whenever the track or the placement changes. `node tools/kits.mjs` after every change of a kit.
+
+A file `tools/bake/<id>_ground.py` with `paint(P, N, tile, d, look)` paints tracks, ruts, cracks and layers of the lane into this light, for every point of the lane one colour factor and one factor for the sun: detail that never repeats, for no cost in the game (see Kapadokya).
 
 ## The same region at another place and hour (second trails)
 
@@ -37,7 +41,7 @@ Fener, Midyat, Tersane, Sarıalan and Karaköy use the models and tiles of Balat
 * `src/render/looks.json`: `of` = the look the models were baked in. The variant has its own sky, fog, sun direction, clouds (`air`), light of the street bake (`set`), and `mood { dark, light, color }`: everything that is baked is tinted by it in the shader, dark parts by `dark`, bright ones by `light`, `color` is the saturation. The models keep the shadows they were baked with, so a tint can make morning, haze, rain, evening or dusk out of a day, but never a night.
 * `src/render/biomes/<id>.js`: `{ ...base, lv, look, wet, grade, alt }`. `lv` = folder in `assets/levels/`; `alt` holds what the base biome builds differently (colours of the houses, order of the fronts, share of beeches, huts, cranes). The base biome reads it as `w.biome.alt` and must look exactly as before without it.
 * Far world: a function of the same name in `tools/bake/far.py` (Sarıalan: `kit_uludag_sky.py sarialan`), then `tools/level.mjs` and `tools/probes.mjs` as for every trail.
-* A trail may be 960 m long at most, measured along the street (light strip and wet map hold 24 pieces of 40 m).
+* Light strip and wet map hold 24 pieces of 40 m, measured along the street (steps, 30 m before the start and 68 m after the finish count). Longer trails stretch the pieces by themselves; up to about 930 m of trail (1060 m of street) nothing of it can be seen.
 
 ## Limits
 

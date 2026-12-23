@@ -17,10 +17,11 @@ export function eyeLine(T, up = 3.1, wide = 14) {
 //   at, d, az, el   seen from the trail at x = at: d metres away, az degrees to the right of the trail, el degrees above the eye (middle of the envelope); zz: this far to the right of the trail instead of az
 //   x, y, z         a fixed place (y: underside of the basket)
 // follow: 0 stays where it is … 1 moves along like the sky; rise: metres higher per metre of trail; side: the same to the right; fire: 0 never, 1 often;
-// flash: the burner roars when the camera passes this x; from, to: stretch of the trail where it is shown; still: stands on the ground (far rocks are drawn the same way)
+// flash: the burner roars when the camera passes this x; from, to: stretch of the trail where it is shown; still: stands on the ground (far rocks are drawn the same way);
+// haze: a landmark that shall stand out of the morning air gets only this share of it (counts for all copies of the model)
 export class Balloons {
   constructor(w, list, { near = 62, seed = 7 } = {}) {
-    this.w = w; this.near = near; this.eye = eyeLine(w.track); this.all = []; this.sets = []; const r = this.r = rng(seed), by = new Map();
+    this.w = w; this.near = near; this.eye = eyeLine(w.track); this.all = []; this.sets = []; this.airs = []; const r = this.r = rng(seed), by = new Map();
     for (const o of list) {
       const m = w.kits.get(o.model); if (!m) continue; const s = o.scale || 1, b = { follow: 0, rise: 0, side: 0, fire: 0.5, from: -1e9, to: 1e9, ...o, m, scale: s, ph: r() * 6.28, rot: (o.rot || 0) * DEG, next: 1.5 + r() * 8, on: 0, len: 1 };
       if (o.at !== undefined) { const c = o.at - 8.6, k = o.d * Math.cos(o.el * DEG); b.cx = c; b.cy = this.eye(c); b.x = c + k * Math.cos(o.az * DEG); b.z = o.zz ?? k * Math.sin(o.az * DEG); b.y = b.cy + o.d * Math.sin(o.el * DEG) - HIGH * s; } else { b.cx = o.x - 60; b.cy = 0; }
@@ -28,10 +29,15 @@ export class Balloons {
     }
     for (const [m, L] of by) for (const far of m.far ? [0, 1] : [null]) {
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; });
-      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
+      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const o = new THREE.Mesh(g, L[0].haze ? this._clear(p.material, L[0].haze) : p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
       this.sets.push({ L, far, at, meshes });
     }
     if (this.all.some((b) => !b.still)) this._flames(); w.addUpdater((dt) => this.update(dt));
+  }
+  // The same material with less haze
+  _clear(m, k) {
+    let a = this.airs.find((q) => q.k === k); if (!a) this.airs.push(a = { k, v: { value: new THREE.Vector4() } });
+    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines }, uniforms: { ...m.uniforms, uFogP: a.v }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite });
   }
   // The flame of the burner and the light it throws into the cloth: two small additive pictures per balloon, one draw call, only while one burns
   _flames() {
@@ -52,6 +58,7 @@ export class Balloons {
       const dx = b.X - c.x, dy = b.Y + HIGH - c.y, dz = b.Z - c.z; b.dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
       b.seen = c.x >= b.from && c.x < b.to && dx > -16 && b.dist < far && (low || b.Z < -14);       // from the side: nothing between the camera and the rider
     }
+    for (const a of this.airs) { a.v.value.copy(U.uFogP.value); a.v.value.x *= a.k; }
     for (const S of this.sets) {
       let n = 0; const [A, B, C, T] = S.at.map((a) => a.array);
       for (const b of S.L) {

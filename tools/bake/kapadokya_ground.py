@@ -43,6 +43,8 @@ def paint(P, N, tile, d, look):
     here = kind[np.clip((x - X[0]).astype(int), 0, len(X) - 1)]; inside = np.minimum(y + F(1.2), F(3.6) - y) + F(.13) * nz(x * 1.1, y * 1.1, 61) + F(.05) * nz(x * 4.3, y * 4.3, 62)
     for v, name, ratio in ((1, 'rockfloor', (.874, .825, .740)), (2, 'slab', (.888, .832, .748))):
         a = np.array(ratio, F); on = (tile == name) & floor; k = smooth(.62, -.05, inside) * on; col *= 1 + (a - 1) * (k * F(.95))[:, None]; on = (tile == 'trailedge') & (here == v) & floor; k = smooth(-.55, .05, inside) * on; col *= 1 + (1 / a - 1) * (k * F(.40))[:, None]
+    # ---- the last two hands before the hillside: less trodden, as dark as the slope beyond
+    rag = F(.12) * nz(x * 1.3, y * 1.3, 63) + F(.05) * nz(x * 5, y * 5, 64); out = np.maximum(smooth(-1.50, -2.10, y + rag), smooth(4.00, 4.60, y + rag)) * ((tile == 'trailedge') & floor); col *= 1 - out[:, None] * np.array([.14, .155, .16], F)
     # ---- height: everything that is not level gets a dark and a bright side
     soil = np.where(stone, F(.10), np.where(np.isin(tile, ('step',)), F(.25), F(1))) * floor; wave = lambda a, b: noise(a * .70, b * .95, 31) * F(.0120) + noise(a * 1.9, b * 2.4, 32) * F(.0052) + noise(a * .22, b * .30, 33) * F(.020) + noise(a * 5.2, b * 6.0, 34) * F(.0012)
     ruts = along(lambda v: v[0]); wander = [(lambda a, c=c, p=p: c + .11 * np.sin(a / 17.3 + p) + .07 * np.sin(a / 7.1 + 2 * p)) for c, p in ((.12, .4), (1.60, .9))]; fade = np.clip(F(.72) + F(.6) * nz(x * .045, x * 0, 35), 0, 1) * ruts
