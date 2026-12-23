@@ -1,7 +1,8 @@
 // The bike shop: what every bike can do, what it costs, how far it has been improved, which ones belong to the player. Pure logic; kept in save.d.bikes.
 // Bikes cost gears. They can be sold for real money as well: PRODUCTS are the articles as they are entered in the Play Console and in App Store Connect, and a
 // provider (src/core/shop.js) does the talking with the store. Without a provider nothing of that is seen anywhere; docs/mobil/SATIS.md says how to switch it on.
-//   provider: { products(ids) → [{ id, price: '₺149,99' }], buy(id) → { id, transaction } | null (thought better of it), owned() → [{ id, transaction }] }
+//   provider: { products(ids) → [{ id, price: '₺149,99' }], buy(id) → { id, transaction } | { id, pending } | null (thought better of it), owned() → [{ id, transaction }],
+//               refresh(): asks the store afresh, tidy(): what has to be done at every start }
 export const STATS = [{ id: 'speed', name: 'Hız' }, { id: 'jump', name: 'Zıplama' }, { id: 'grip', name: 'Tutuş' }, { id: 'tough', name: 'Sağlamlık' }];
 export const BARS = 12, STEPS = 5;                                   // a bar has 12 parts, 5 of them can be added by tuning
 const EVEN = 4;                                                      // with this many parts a bike rides as the trails were made for
@@ -45,7 +46,7 @@ export class Market {
 
   // ---- real money ----------------------------------------------------------------------------------------------------------
   // The store is there: what do things cost, and has something been bought that is not in this save (a new phone, a purchase that was cut off)?
-  async connect(provider) { this.provider = null; if (!provider) return false; const L = await provider.products(PRODUCTS.map((p) => p.id)); this.prices = Object.fromEntries(L.filter((p) => p.price).map((p) => [p.id, p.price])); if (!Object.keys(this.prices).length) return false; this.provider = provider; await this.restore(); return true; }
+  async connect(provider) { this.provider = null; if (!provider) return false; const L = await provider.products(PRODUCTS.map((p) => p.id)); this.prices = Object.fromEntries(L.filter((p) => p.price).map((p) => [p.id, p.price])); if (!Object.keys(this.prices).length) return false; this.provider = provider; await provider.tidy?.().catch?.(() => {}); await this.restore(); return true; }
   // Price of a bike in the money of the player, or '' when it is not sold for money
   money(id) { const p = PRODUCTS.find((q) => q.bike === id); return this.provider && p ? this.prices[p.id] || '' : ''; }
   // → 'done', 'no' (the player has changed their mind), 'wait' (paid later, for example by a parent) or 'error'
@@ -53,6 +54,8 @@ export class Market {
     const p = PRODUCTS.find((q) => q.bike === id); if (!this.money(id) || this.busy) return 'error'; this.busy = true;
     try { const r = await this.provider.buy(p.id); if (!r) return 'no'; if (r.pending) return 'wait'; return this._grant(r) || this.owns(id) ? 'done' : 'error'; } catch (e) { console.warn('shop: ' + (e?.message || e)); return 'error'; } finally { this.busy = false; }
   }
+  // The button for it: asks the store afresh. → number of bikes that came back, or -1 when the store cannot be reached
+  async again() { if (!this.provider || this.busy) return -1; this.busy = true; try { await this.provider.refresh?.(); return await this.restore(); } catch (e) { console.warn('shop: ' + (e?.message || e)); return -1; } finally { this.busy = false; } }
   // Everything this player has ever paid for. → number of bikes that came back
   async restore() { if (!this.provider) return 0; let n = 0; for (const r of await this.provider.owned()) if (this._grant(r)) n++; return n; }
   // Hands over what has been paid, once for every payment

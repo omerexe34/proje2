@@ -81,4 +81,4 @@ node store/kontrol.mjs --yayin
 
 hatasız bitmeli. Uçak modunda, bir eski ve bir yeni telefonda her haritayı bir kez sür; arama gelince ve kulaklık çıkınca oyunun durduğuna bak.
 
-Kuralların kaynakları ve yaklaşan tarihler: [KURALLAR.md](KURALLAR.md).
+Bisikletleri gerçek parayla satmak istersen: [SATIS.md](SATIS.md). Kuralların kaynakları ve yaklaşan tarihler: [KURALLAR.md](KURALLAR.md).
