@@ -9,7 +9,7 @@ const SEC = { asphalt: { lanes: lanes('asphalt'), front, wall: 'quay', riser: 'k
 let quay = 1e9; const STEEL = ['#e0702c', '#3b78ad', '#dba62e'], CRANES = [100, 186, 283, 398, 474];      // cranes across the road, where nobody flies high (another trail names its own: track.gantry)
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // The container terminal at the foot of the hill and, behind the bay, the quay with cranes and ships: everything stands where it belongs, so it grows on the way down
-function terminal(w, water, T) {
+export function port(water, T) {
   const L = [], put = (name, x, y, z, rot = 0, tint = null, wet = false) => L.push({ name, x, y, z, rot, tint: tint && rgb(tint), wet }), yard = ['yard_a', 'yard_b', 'yard_a', 'yard_c', 'yard_b'], y0 = T.street(T.finishX + 60) - 0.12, end = T.finishX + 62, fill = [];
   for (let k = 1; k <= 7; k++) for (let j = 0; j < 4; j++) { const x = end - 80 * k, z = -34 - 60 * j; if (x + 80 > 1.6 * -z) put(yard[(k * 2 + j * 3) % 5], x, y0, z); }
   const a = 0.307, c = Math.cos(a), s = Math.sin(a), qx = end + 85, qz = -262, y1 = water + 3.2, at = (u, v) => [qx + c * u + s * v, qz + s * u - c * v]; // u along the quay, v inland
@@ -18,7 +18,22 @@ function terminal(w, water, T) {
   for (const [n, u, t] of [['ship', 14, '#33597d'], ['bulker', 292, '#3f6b55'], ['ship', 486, '#8b3a30']]) { const [x, z] = at(u, n === 'ship' ? -18.5 : -15.5); put(n, x, water, z, -a, t, true); }
   put('bulker', 890, water, -22, -1.0, '#44525e', true); for (const [x, z, r, t] of [[684, -66, -0.4, '#d8d3c5'], [742, -150, -0.9, '#c8542f'], [716, -14, 0.2, '#3b78ad'], [812, -96, -0.6, '#e4e0d4']]) put('launch', x, water, z, r, t, true);
   fill.push({ y: y0 - 0.25, p: [[end - 640, -420], [end - 640, -34], [end, -34], [end, -420]] }, { y: y1 - 0.3, p: [[end - 40, -700], [end - 40, -240], at(3, 0), at(3, 420)] });
-  const D = new Distant(w.kits, L, { mirror: water, fill, ground: 'apron' }); w.scene.add(D.group); w.distant = D;
+  return { L, fill };
+}
+// More than half of the port is never seen from the trail: backs of stacks, faces behind other stacks. The kit carries one bit for every triangle of every copy (extras of `apron`, made by tools/bake/far_seen.py);
+// it counts only for the very trail and models it was worked out for, otherwise everything is drawn as before
+export const portKey = (n, water, T) => [n, T.finishX, water, T.street(T.finishX + 60)].map((v) => v.toFixed(1)).join('/');
+function terminal(w, water, T) {
+  const { L, fill } = port(water, T), K = w.kits, own = new Map(), geo = (e) => K.get(e.name)?.parts[0].geometry, n = L.reduce((n, e) => n + (geo(e)?.index.count || 0) / 3, 0), S = K.get('apron')?.seen?.[portKey(n, water, T)];
+  if (S) {
+    const bits = Uint8Array.from(atob(S), (c) => c.charCodeAt(0)); let at = 0;
+    L.forEach((e, k) => {
+      const g = geo(e); if (!g) return; const { position: P, uv: U } = g.attributes, J = g.index.array, to = new Map(), I = [], p = [], u = [];
+      for (let t = 0; t < J.length; t++) { if (!(bits[at >> 3] >> (at & 7) & 1)) t += 2; else { for (let i = 0; i < 3; i++) { const v = J[t + i]; let j = to.get(v); if (j === undefined) { to.set(v, j = to.size); p.push(P.array[v * 3], P.array[v * 3 + 1], P.array[v * 3 + 2]); u.push(U.array[v * 2], U.array[v * 2 + 1]); } I.push(j); } t += 2; } at++; }
+      own.set(e.name + '#' + k, { parts: [{ geometry: { attributes: { position: { array: p }, uv: { array: u } }, index: { array: I } }, material: K.get(e.name).parts[0].material }] }); e.name += '#' + k;
+    });
+  }
+  const D = new Distant({ get: (k) => own.get(k) || K.get(k) }, L, { mirror: water, fill, ground: 'apron' }); w.scene.add(D.group); w.distant = D;
 }
 export default {
   id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step'], kits: ['crowd_liman', 'liman', 'street_liman', 'port'],
@@ -44,7 +59,7 @@ export default {
     const yard = any('barrels', 'cable_drum', 'pallet_stack', 'forklift'), lie = (n, x, z, dy = 0, o = {}) => { const m = w.kits.get(n); if (!m) return null; const h = m.w / 2; return low(w.put(n, { x, y: T.street(x) - 4.4 + dy, z, slope: (T.street(x + h) - T.street(x - h)) / m.w, order: 7, ...o })); }; let n0 = '';
     for (let q = T.x0 + 6, i = 0; q < basin - 14; i++) {
       const leg = GANTRY.find((g) => q > g - 11.5 && q < g + 5); if (leg) { q = leg + 5.2; continue; } const k = i % 4;
-      if (k === 1) { lie('flatbed_truck', q + 5.5, 5.5, 0, { tint: pick(BX) }); q += 12.5; } else if (k === 3) { const n = r() < 0.5 ? 2 : 1; for (let h = 0; h < n; h++) lie('container_20', q + 3.2, 5.6, h * 2.59, { tint: pick(BX) }); q += 7.4; } else { for (let g = 0; g < 3; g++) { const n = pick(yard.filter((v) => v !== n0)); n0 = n; lie(n, q + 0.8, 4.7 + r() * 1.1, 0, { rot: n === 'forklift' ? (r() - 0.5) * 0.6 : 0 }); q += (w.kits.get(n).w || 1) + 0.8 + r(); } }
+      if (k === 1) { lie(w.kits.has('flatbed_low') ? 'flatbed_low' /* the same lorry without what nobody sees from up here */ : 'flatbed_truck', q + 5.5, 5.5, 0, { tint: pick(BX) }); q += 12.5; } else if (k === 3) { const n = r() < 0.5 ? 2 : 1; for (let h = 0; h < n; h++) lie('container_20', q + 3.2, 5.6, h * 2.59, { tint: pick(BX) }); q += 7.4; } else { for (let g = 0; g < 3; g++) { const n = pick(yard.filter((v) => v !== n0)); n0 = n; lie(n, q + 0.8, 4.7 + r() * 1.1, 0, { rot: n === 'forklift' ? (r() - 0.5) * 0.6 : 0 }); q += (w.kits.get(n).w || 1) + 0.8 + r(); } }
     }
     for (const [n, dx, z] of [['ship_bow', 70, 38], ['tug', -14, 13], ['boat_a', 8, 9], ['boat_b', 30, 8], ['boat_c', 48, 14], ['boat_a', 84, 10], ['tug', 120, 20], ['boat_b', 104, 9]]) { const e = w.put(n, { x: basin + dx, y: this.water, z, order: 7 }); if (e) { e.low = true; e.noshade = true; } }
     // race dressing
