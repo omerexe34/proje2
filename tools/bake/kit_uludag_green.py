@@ -196,12 +196,12 @@ def twig_small(seed, G=('#4a7a30', '#93bd50'), leaf=.05, berries=None, tips=None
 
 
 # ==================================================================================================== materials
-def bark_fir(name='bark_fir', c='#8d8274', d='#5a4c40', moss=.5, scale=1.0, lying=False):
-    """Grey fir bark: plates with long cracks, pale lichen, moss at the foot. lying: the trunk lies along x."""
+def bark_fir(name='bark_fir', c='#8d8274', d='#5a4c40', moss=.5, scale=1.0, lying=False, green=None):
+    """Grey fir bark: plates with long cracks, pale lichen, moss at the foot. lying: the trunk lies along x. green: colour of the moss."""
     A, D = C(c), C(d)
 
     def f(q):
-        w = q.fbm(5, 3, .6, 1) - .5; X = (np.column_stack([q.P[:, 0] * .34, q.P[:, 1] - w * .05, q.P[:, 2] + w * .05]) if lying else np.column_stack([q.P[:, 0] + w * .05, q.P[:, 1] - w * .05, q.P[:, 2] * .34])).astype(np.float32); _, e, r, _ = cells(X, .070 * scale, .95, 7); _, e2, r2, _ = cells(X, .030 * scale, .95, 8); n = q.fbm(26, 4, .6, 4); big = q.fbm(1.4, 4, .6, 5); k = step(e, 0, .012 * scale); c = mix(D * .62, mix(A * .82, A * 1.12, r), k); c = sc(c, (.74 + .5 * n) * (.94 + .1 * r2) * (1 - .22 * step(e2, .005, 0))); li = step(q.fbm(6.5, 5, .65, 9) + big * .25, .72, .82); c = mix(c, C('#a9b196'), li * .55); low = step(q.z, 1.3, .0); ms = step(q.fbm(3.2, 5, .62, 6) + (.40 * np.clip(q.N[:, 2], -.6, 1) + .03 if lying else .28 * low + .10 * (q.N[:, 1] > 0)), .72, .86) * moss; c = mix(c, sc(np.broadcast_to(C('#5c7236') if lying else C('#64803a'), (q.n, 3)), .6 + .8 * n), ms); return dict(c=sc(c, 1 - .5 * step(q.ao, .15, .95)), h=.010 * k * (0.5 + r) + .004 * n + .006 * ms, paint=0., rough=.9)
+        w = q.fbm(5, 3, .6, 1) - .5; X = (np.column_stack([q.P[:, 0] * .34, q.P[:, 1] - w * .05, q.P[:, 2] + w * .05]) if lying else np.column_stack([q.P[:, 0] + w * .05, q.P[:, 1] - w * .05, q.P[:, 2] * .34])).astype(np.float32); _, e, r, _ = cells(X, .070 * scale, .95, 7); _, e2, r2, _ = cells(X, .030 * scale, .95, 8); n = q.fbm(26, 4, .6, 4); big = q.fbm(1.4, 4, .6, 5); k = step(e, 0, .012 * scale); c = mix(D * .62, mix(A * .82, A * 1.12, r), k); c = sc(c, (.74 + .5 * n) * (.94 + .1 * r2) * (1 - .22 * step(e2, .005, 0))); li = step(q.fbm(6.5, 5, .65, 9) + big * .25, .72, .82); c = mix(c, C('#a9b196'), li * .55); low = step(q.z, 1.3, .0); ms = step(q.fbm(3.2, 5, .62, 6) + (.40 * np.clip(q.N[:, 2], -.6, 1) + .03 if lying else .28 * low + .10 * (q.N[:, 1] > 0)), .72, .86) * moss; c = mix(c, sc(np.broadcast_to(C(green or ('#5c7236' if lying else '#64803a')), (q.n, 3)), .6 + .8 * n), ms); return dict(c=sc(c, 1 - .5 * step(q.ao, .15, .95)), h=.010 * k * (0.5 + r) + .004 * n + .006 * ms, paint=0., rough=.9)
     return Mat(name, f, avg=(A + D) / 2, rough=.9, spec=.1)
 
 

@@ -135,7 +135,9 @@ def hewn(name='hewn', L=12.0, hw=.6):
     A, D = C('#c49a66'), C('#8a623c')
 
     def f(q):
-        w = q.fbm((.5, 1.6, 1), 3, .6, 1) - .5; g = fbm(np.column_stack([q.x * .55, (q.y + w * .25) * 17, q.x * 0]).astype(np.float32), 1, 4, .62, 2); fi = fbm(np.column_stack([q.x * 4, q.y * 150, q.x * 0]).astype(np.float32), 1, 2, .5, 3); sx = (q.x + q.y * .28 + w * .5) / .21; sc_ = np.abs((sx % 1) - .5) * 2; k = np.floor(sx); from noise import rand; r = rand(k, np.floor((q.y + w * .3) / .42), seed=4); crk = step(np.abs(q.y - .10 * np.sin(q.x * 1.3) - .05 * w - .05), .012, .003) * step(q.fbm((1.1, 1, 1), 3, .6, 5), .38, .5) + step(np.abs(q.y + .30 - .06 * np.sin(q.x * 2.1 + 1)), .008, .002) * step(q.fbm((.9, 1, 1), 3, .6, 6), .5, .6); c = mix(D, A, np.clip(g * 1.25 - .05, 0, 1)); c = sc(c, (.80 + .30 * fi) * (.80 + .36 * r) * (.80 + .24 * step(sc_, .05, .9))); kn = step(np.hypot((q.x % 1.7) - .8, q.y - .32 * np.sin(np.floor(q.x / 1.7) * 2.3)), .085, .04); c = mix(c, C('#5a3a22'), kn * .75); c = mix(c, C('#a59b8a') * .95, step(q.fbm(1.2, 4, .6, 7), .42, .72) * .42); tr = step(np.abs(q.y - .03 * np.sin(q.x)), .30, .10); c = mix(c, C('#dcc096') * (.8), tr * .28); c = mix(c, C('#4a3626'), np.clip(crk, 0, 1) * .85); e = step(np.abs(q.y) + (q.fbm(3, 5, .62, 8) - .5) * .5, hw - .14, hw + .02); c = mix(c, sc(np.broadcast_to(C('#647f36'), (q.n, 3)), .55 + .8 * q.fbm(22, 3, .6, 9)), e * .8); d = np.zeros(q.n, np.float32)
+        w = q.fbm((.5, 1.6, 1), 3, .6, 1) - .5; g = fbm(np.column_stack([q.x * .55, (q.y + w * .25) * 17, q.x * 0]).astype(np.float32), 1, 4, .62, 2); fi = fbm(np.column_stack([q.x * 4, q.y * 150, q.x * 0]).astype(np.float32), 1, 2, .5, 3); sx = (q.x + q.y * .28 + w * .5) / .21; sc_ = np.abs((sx % 1) - .5) * 2; k = np.floor(sx); from noise import rand; r = rand(k, np.floor((q.y + w * .3) / .42), seed=4); crk = np.zeros(q.n, np.float32)
+        for y0, sl, a, e_, wd in ((-.31, .012, .5, 4.4, .0085), (.16, -.010, 2.1, 7.4, .010), (-.07, .008, 6.2, 11.3, .0085), (.33, .006, 8.1, 11.7, .007), (-.42, -.006, 5.0, 8.2, .006), (.40, -.008, .9, 3.2, .006)): t_ = np.clip((q.x - a) / (e_ - a), 0, 1); tp = np.sqrt(np.maximum(4 * t_ * (1 - t_), 0)) * wd * (.55 + .9 * q.fbm((2.3, 1, 1), 2, .5, 41)); crk = np.maximum(crk, step(np.abs(q.y - y0 - sl * (q.x - a) - .030 * (q.fbm((1.6, .1, .1), 3, .55, 42) - .5)), tp, tp * .3) * (tp > .0012))      # drying cracks run with the grain, straight and open in their middle
+        c = mix(D, A, np.clip(g * 1.25 - .05, 0, 1)); c = sc(c, (.80 + .30 * fi) * (.80 + .36 * r) * (.80 + .24 * step(sc_, .05, .9))); kn = step(np.hypot((q.x % 1.7) - .8, q.y - .32 * np.sin(np.floor(q.x / 1.7) * 2.3)), .085, .04); c = mix(c, C('#5a3a22'), kn * .75); c = mix(c, C('#a59b8a') * .95, step(q.fbm(1.2, 4, .6, 7), .42, .72) * .42); tr = step(np.abs(q.y - .03 * np.sin(q.x)), .30, .10); c = mix(c, C('#dcc096') * (.8), tr * .28); c = mix(c, C('#4a3626'), np.clip(crk, 0, 1) * .85); e = step(np.abs(q.y) + (q.fbm(3, 5, .62, 8) - .5) * .5, hw - .14, hw + .02); c = mix(c, sc(np.broadcast_to(C('#76763a'), (q.n, 3)), .55 + .8 * q.fbm(22, 3, .6, 9)), e * .8); d = np.zeros(q.n, np.float32)
         d = np.maximum(d, tyres(q, 0, L)); c = mix(c, C('#4b3a2a'), d * .45); return dict(c=c, h=.006 * g - .012 * np.clip(crk, 0, 1) + .006 * sc_ ** 2 + .001 * fi + .008 * e, paint=0., rough=.82)
     return Mat(name, f, avg=A * .8, rough=.82, spec=.15)
 
@@ -150,14 +152,15 @@ def rootearth():
 def log_ride():
     """Fallen giant fir, 12 m: upper side hewn flat (z = 0, y -0.6 … 0.6), bark sides, roots at the left end, resting on earth and rocks (to z = -4.5)."""
     from kit_uludag_green import bark_fir
-    b = B('log_ride', 141); t = T(); L = 12.0; hw = .6; Rr = .87; n = 16; m = 14; hz = hewn(); a0 = math.asin(hw / Rr); rows = []
+    b = B('log_ride', 141); t = T(); bk = bark_fir('bark_giant', '#94816b', '#54463a', .82, 1.3, True, '#79753a'); rk = granite('logrock', moss=.50, seed=12, soil=.3, c=('#7d7567', '#958b7a', '#aaa08b'), mossy=('#56552a', '#87803f'), crack=.6, detail=.4);      # (olive moss and warm stone: on the side without sun only the blue sky lights them, and clean green turns to emerald there)
+    L = 12.0; hw = .6; Rr = .87; n = 16; m = 14; hz = hewn(); a0 = math.asin(hw / Rr); rows = []
     for i in range(m + 1):
         x = L * i / m; R_ = Rr * (1 + .32 * max(0, 1 - x / 1.6) ** 2 - .035 * i / m); zc = -math.sqrt(max(.01, (Rr * (1 - .035 * i / m)) ** 2 - hw ** 2)); ang = [a0 + (TAU - 2 * a0) * k / n for k in range(n + 1)]; row = []
         for k, a in enumerate(ang): wob = (1 + .035 * math.sin(3 * a + x * .7) + .03 * math.sin(5 * a + x * 1.9)) if 0 < k < n else 1.0; y, z = -math.sin(a) * R_ * wob, zc + math.cos(a) * R_ * wob; (y, z) = ((-hw - .02 * math.sin(x * 3), 0.0) if k == 0 else (hw + .02 * math.sin(x * 2.3 + 1), 0.0) if k == n else (y, min(z, -.012))); row.append((x + (.05 * math.sin(k * 2.1) if i == m else 0), y, z))
         rows.append(row)
     sid = b._sid()
     for i in range(m):
-        for k in range(n): b.face((rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]), t.bark, None, .4, True, sid)
+        for k in range(n): b.face((rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]), bk, None, .4, True, sid)
         x0, x1 = rows[i], rows[i + 1]; b.quad((L * i / m, x0[0][1], 0), (L * (i + 1) / m, x1[0][1], 0), (L * (i + 1) / m, x1[n][1], 0), (L * i / m, x0[n][1], 0), hz, .5)
     e = [(L, p[1], p[2]) for p in rows[m]]; c = np.array([L, 0, -.6]); b.face([(p[0], p[1], p[2]) for p in e][::-1], t.end, [(p[1], p[2] + .6) for p in e][::-1], .5, True); del c
     root = bark_fir('rootbark', '#7d6248', '#46342a', .12, .8); r = b.r                                       # root plate: roots growing out of the trunk, earth between them, open above the riding line
@@ -171,25 +174,37 @@ def log_ride():
     for i in range(24):
         a = math.radians((34, 48, 62, 298, 312, 326)[i] if i < 6 else r.uniform(40, 320)); d = np.array([0, -math.sin(a), math.cos(a)]); t_ = np.array([0, math.cos(a), math.sin(a)]); q = r.uniform(1.25, 1.75); w = r.uniform(-.25, .25); c0 = np.array([.02, 0, cz]); path = spline([c0 + d * .30, c0 + d * .70 + t_ * w * .3 - (.17, 0, 0), c0 + d * 1.10 + t_ * w * .7 - (.13, 0, 0), c0 + d * q + t_ * w * 1.5 + (r.uniform(-.20, .25), 0, 0)], 2); path[:, 2] = [lim(p[1], p[2]) for p in path]; R0 = r.uniform(.055, .13); b.tube(path, np.linspace(R0, .012, len(path)), root, 5)
         if i % 2: p = path[len(path) * 2 // 3]; e = p + d * .32 + t_ * r.choice([-1, 1]) * .28 + (r.uniform(-.1, .1), 0, 0); e[2] = lim(e[1], e[2]); m_ = (p + e) / 2 + d * .05; m_[2] = lim(m_[1], m_[2]); b.tube([p, m_, e], [R0 * .45, R0 * .3, .008], root, 4)
-    ea = t.earth; xs = np.linspace(-.6, L + .7, 15); sid = b._sid(); prof = [(-2.35, -4.6), (-1.75, -3.0), (-1.25, -1.95), (-.72, -1.30), (0, -1.15), (.72, -1.30), (1.25, -1.9), (1.75, -3.0), (2.3, -4.6)]; G = [[(x + .12 * math.sin(j * 3 + i), y * (1 + .10 * math.sin(i * 1.9 + j)), z - .12 - .20 * math.sin(i * 1.3 + j * .8) * (z > -4) - (.5 if i in (0, 14) and z > -4 else 0)) for j, (y, z) in enumerate(prof)] for i, x in enumerate(xs)]
+    ea = earth('logearth', 3, .8); xs = np.linspace(-.6, L + .7, 15); sid = b._sid(); prof = [(-2.35, -4.6), (-1.75, -3.0), (-1.25, -1.95), (-.72, -1.30), (0, -1.15), (.72, -1.30), (1.25, -1.9), (1.75, -3.0), (2.3, -4.6)]; G = [[(x + .12 * math.sin(j * 3 + i), y * (1 + .10 * math.sin(i * 1.9 + j)), z - .12 - .20 * math.sin(i * 1.3 + j * .8) * (z > -4) - (.5 if i in (0, 14) and z > -4 else 0)) for j, (y, z) in enumerate(prof)] for i, x in enumerate(xs)]
     for i in range(14):
         for j in range(8): b.face((G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]), ea, None, .5, False, sid)
     for i in (0, 14): b.face(G[i], ea, None, .5, i == 14)
     b.quad((-.6, 2.2, -4.7), (L + .7, 2.2, -4.7), (L + .7, -2.2, -4.7), (-.6, -2.2, -4.7), ea, .5)
-    for i, (x, y, z, q) in enumerate(((.7, -1.25, -1.6, .45), (2.6, -1.05, -1.45, .34), (4.4, -1.35, -1.75, .55), (6.6, -1.05, -1.5, .33), (8.5, -1.3, -1.7, .5), (10.6, -1.1, -1.55, .4), (-.6, -1.0, -2.0, .5), (-.7, .7, -2.0, .55), (3.4, 1.2, -1.6, .45), (8.0, 1.25, -1.7, .5))): rockform(b, x, y, z, q, q * .85, q * .75, t.rock, 1410 + i, 1, 10, .12, low=-9)
-    for i, (x, a, l) in enumerate(((2.2, 1.35, .55), (4.9, 1.9, .40), (7.3, 1.25, .75), (9.6, 1.6, .5), (3.5, -1.5, .5), (8.3, -1.3, .6))): y, z = -math.sin(a) * .82, -.63 + math.cos(a) * .82; tubes(b, (x, y, z), (x + .18, y - math.sin(a) * l, z + math.cos(a) * l + .1), .085, .05, t.bark, t.end, 7, 2, .03)
+    for i, (x, y, z, q) in enumerate(((.7, -1.25, -1.6, .45), (2.6, -1.05, -1.45, .34), (4.4, -1.35, -1.75, .55), (6.6, -1.05, -1.5, .33), (8.5, -1.3, -1.7, .5), (10.6, -1.1, -1.55, .4), (-.6, -1.0, -2.0, .5), (-.7, .7, -2.0, .55), (3.4, 1.2, -1.6, .45), (8.0, 1.25, -1.7, .5))): rockform(b, x, y, z, q, q * .85, q * .75, rk, 1410 + i, 1, 10, .12, low=-9)
+    for i, (x, a, l) in enumerate(((2.2, 1.35, .55), (4.9, 1.9, .40), (7.3, 1.25, .75), (9.6, 1.6, .5), (3.5, -1.5, .5), (8.3, -1.3, .6))): y, z = -math.sin(a) * .82, -.63 + math.cos(a) * .82; tubes(b, (x, y, z), (x + .18, y - math.sin(a) * l, z + math.cos(a) * l + .1), .085, .05, bk, t.end, 7, 2, .03)
     fu = S.flat('fungus', '#dcae66', .7, .15)
     for i in range(16): x = r.uniform(1, 11); a = r.uniform(1.0, 2.0) * r.choice([-1, 1], p=[.3, .7]); q = r.uniform(.06, .13); y, z = -math.sin(a) * .86, -.63 + math.cos(a) * .86; b.lathe([(q * .5, -.02), (q, .0), (q * .8, .022), (0, .03)], fu, 7, x, y, z)
     blades(b, t.grass, [(0, -1.3, -1.75), (L, -1.3, -1.75)], 110, .34, 7); blades(b, t.grass, [(0, 1.3, -1.75), (L, 1.3, -1.75)], 60, .34, 8, (0, .5, 0)); b.extras = dict(kind='roof', top=[[0., 0.], [L, 0.]], surf='wood', half=.6, body=1.5); return b
 
 
 def sod(name='sod', half=1.2):
-    """Grass roof with the worn boards of the riding strip showing in the middle."""
-    base = P.timber(name + '_wood', '#a08058', .6, 31)
+    """Grass roof: turf of single blades, clover and flowers; in the middle it is worn away down to the planks on which one rides."""
+    import copy
+    from noise import cells, rand
+    base = P.timber(name + '_wood', '#a08058', .6, 31); W1, L1 = .235, 2.6
 
     def f(q):
-        r = base.f(q); n = q.fbm(5.5, 5, .62, 1); w = q.fbm(1.1, 4, .6, 2); fi = q.fbm((60, 60, 20), 3, .6, 3); fl = q.fbm(34, 2, .5, 4); d = np.abs(q.y) - (.95 + (n - .5) * .9 + (w - .5) * .5); k = step(d, -.08, .06); g = mix(mix(C('#47692a'), C('#84a046'), fi), C('#a9a458'), step(w, .5, .75) * .4); g = sc(g, .62 + .75 * n); g = np.where((fl > .80)[:, None] & (n > .45)[:, None], C('#f4d84a'), g); tr = step(np.abs(q.y), .55, .2); c = mix(sc(r['c'], 1 + .15 * tr), g, k); ty = tyres(q, 0, 9.4); c = mix(c, C('#4b3a2a'), ty * .4 * (1 - k)); return dict(c=c, h=r['h'] * (1 - k) + k * (.012 + .018 * fi), paint=0., rough=.9)
-    return Mat(name, f, avg='#7a8a4a', rough=.9, spec=.1)
+        # planks along the ride, joints and nails
+        i = np.floor(q.y / W1); v = q.y - i * W1; sx = q.x / L1 + (i % 3) * .37; j = np.floor(sx); u = (sx - j) * L1; o = copy.copy(q); o.uv = np.column_stack([u, v]).astype(np.float32); o.rnd = rand(i.astype(int) * 7 + 90, j.astype(int) + 5, seed=9).astype(np.float32); r = base.f(o); jo = np.maximum(step(np.minimum(v, W1 - v), .0085, .0025), step(np.minimum(u, L1 - u), .007, .002)); na = step(np.hypot(np.minimum(u, L1 - u) - .06, np.minimum(v, W1 - v) - .045), .009, .004); ro = step(np.minimum(v, W1 - v), .030, .008)
+        tr = step(np.abs(q.y), .62, .2); wood = sc(r['c'], (1 + .18 * tr) * (1 - .22 * ro)); wood = mix(wood, C('#2f241a'), np.maximum(jo * .88, na * .7))
+        # turf: blades lie in all directions, lighter at their tips; darker tufts, dry spots
+        n = q.fbm(5.5, 5, .62, 1); w = q.fbm(1.1, 4, .6, 2); way = q.fbm(7.5, 3, .6, 6); tilt = lambda a: np.column_stack([q.x * math.cos(a) + q.y * math.sin(a), q.y * math.cos(a) - q.x * math.sin(a), q.z]).astype(np.float32); bl = np.where(way > .5, q.fbm((130, 24, 24), 3, .6, 3, P=tilt(.5)), q.fbm((24, 130, 24), 3, .6, 4, P=tilt(.25))); tu = q.fbm(13, 4, .6, 5); lift = np.clip(.62 * bl + .55 * tu - .10, 0, 1); g = mix(C('#27401a'), C('#5f8433'), step(lift, .22, .58)); g = mix(g, C('#9db653'), step(lift, .56, .80)); g = mix(g, C('#b0a558') * .9, step(w + .3 * (tu - .5), .56, .74) * .5); g = sc(g, .72 + .52 * n)
+        _, ed, k2, _ = cells(q.P.astype(np.float32), .034, .95, 11); cl = step(q.fbm(2.3, 3, .55, 12), .55, .62) * step(ed, .002, .010); g = mix(g, sc(mix(C('#3f6d2a'), C('#79a544'), k2), .8 + .4 * bl), cl * .75)      # clover
+        f1, _, k1, _ = cells(q.P.astype(np.float32), .115, .95, 13); on = (k1 > .70) * step(q.fbm(1.6, 3, .55, 14), .44, .54); hue = (k1 * 17.3) % 1; fl = step(f1, .017, .010) * on; g = mix(g, np.where((hue < .5)[:, None], C('#f6f2e4'), np.where((hue < .85)[:, None], C('#f2cb3a'), C('#a67bd0'))), fl); g = mix(g, C('#e0a020'), step(f1, .007, .004) * on * (hue < .5))
+        # the worn edge: blades hang over the planks, a shadow under them, earth and moss on the wood
+        d = np.abs(q.y) - (.98 + (n - .5) * .62 + (w - .5) * .55 + (bl - .5) * .34 + (tu - .5) * .30); k = step(d, -.012, .012); sh = step(d, -.13, .0) * (1 - k); so = step(d + .4 * (q.fbm(9, 4, .6, 8) - .5), -.30, -.06) * (1 - k); wood = mix(wood, sc(np.broadcast_to(C('#5d4a30'), (q.n, 3)), .5 + .9 * tu), so * .72); wood = mix(wood, C('#66803a') * .8, step(q.fbm(16, 4, .62, 9), .60, .72) * step(d, -.60, -.10) * (1 - k) * .75); wood = sc(wood, 1 - .52 * sh)
+        ty = tyres(q, 0, 9.4) * (1 - k); wood = mix(wood, C('#4b3a2a'), ty * .4)
+        return dict(c=mix(wood, g, k), h=((r['h'] - .010 * jo) * (1 - k) + k * (.020 + .030 * lift + .010 * fl)).astype(np.float32), paint=0., rough=.9)
+    m = Mat(name, f, avg='#7a8a4a', rough=.9, spec=.1); m.dens = 1.5; return m
 
 
 def barn_roof():
