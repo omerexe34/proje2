@@ -9,7 +9,7 @@ const some = (v, most = MOST) => (typeof v === 'number' && v > 0 ? Math.min(most
 const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v), words = (L, most) => (Array.isArray(L) ? [...new Set(L.filter((s) => typeof s === 'string' && s))].slice(-most) : []);
 const VALUES = { quality: ['auto', 'low', 'medium', 'high', 'ultra'], help: ['easy', 'normal', 'expert'], dist: ['near', 'mid', 'far'], touch: ['auto', 'on', 'off'], view: ['auto', 'behind', 'side'] }, REACH = { music: [0, 1], sfx: [0, 1], touchSize: [0.6, 1.6] };
 // Trails that asked for fewer stars in an earlier version: who had them open keeps them open
-const ONCE = { galata: 8 };
+const ONCE = { mardin: 1, liman: 3, uludag: 5, galata: 8 };
 
 // d: the stored game, already of the right shape (kinds of values, see merge() in core/save.js); base: a new game; old: as it was stored
 export function heal(d, base, old = {}) {

@@ -35,7 +35,8 @@ export class NoUI {
   shut() { const o = this.open; this.open = null; return !!o; } back() { return UI.prototype.back.call(this); }
   toast(t) { this.said.push(t); } goal(q) { this.said.push('goal ' + q.text); } finished(r) { if (!r && !this.g.tour) this.bad ||= 'finish without a result'; }
 }
-for (const k of ['refresh', 'countdown', 'hint', 'clearHint', 'respawned', 'shout', 'place', 'landed', 'crashed', 'bonus', 'gear', 'crazy', 'checkpoint', 'quality', 'init']) NoUI.prototype[k] = () => {};
+// (whatever else the real screens can do does nothing here; something they cannot do is a fault here as well)
+NoUI.prototype.nextFor = UI.prototype.nextFor; for (const k of Object.getOwnPropertyNames(UI.prototype)) if (!(k in NoUI.prototype) && !Object.getOwnPropertyDescriptor(UI.prototype, k).get) NoUI.prototype[k] = () => {};
 const noStage = () => ({ fx: { flash: 0, fade: 0, dim: 0, speed: 0, slowmo: 0 }, camera: new T.PerspectiveCamera(42, 412 / 915, 0.3, 6000), css: [412, 915], out: [412, 915], full: [412, 915], q: { grass: 1, keep: 0 }, quality: 'medium', pace: { beat: () => true, scale: 1, D: 16, T: 16 }, pics: { sweep() {}, has: () => true }, rear: null, stale: false, near: false,
   renderer: { info: { memory: {}, programs: [], render: {} }, renderLists: { dispose() {} } }, render() {}, resize() {}, calm() {}, prime() {}, setQuality() {}, still: () => null, put: async () => {}, bench: () => ({ px: 1e6, chip: 1, all: 1 }), async compile(o, s, { stop = () => false } = {}) { await nap(); return !stop(); } });
 
