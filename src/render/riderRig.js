@@ -272,6 +272,7 @@ export class RiderRig {
       }
       _b.copy(t.p).sub(prev); const d = _b.length() || 1e-6; t.p.copy(prev).addScaledVector(_b, t.r.len / d);
       _e.copy(t.p).sub(hc); if (_e.lengthSq() < 0.0225) t.p.copy(hc).addScaledVector(_e.normalize(), 0.15);
+      if (this.floor) t.p.y = Math.max(t.p.y, this.floor(t.p.x, t.p.y) + 0.02);      // in a fall the braid lies on the ground
     }
     // Every piece goes on from the one before it by the shortest way: no twist, a braid that points straight back is not wrung
     head.getWorldQuaternion(_qa); _qb.copy(this.rest.head.q).invert().premultiply(_qa);
