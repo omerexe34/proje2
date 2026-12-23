@@ -45,6 +45,10 @@ case $what in
       kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d --out $f; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
       street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
+  # crowd uludag [only=person_a,person_c size=512] [see=person_a,person_a_r] [ride=90,end+0.8]: spectators → assets/models/kit_crowd_<look>.glb, then pictures of them in the game
+  crowd) a=(); s=; x=; for k in "$@"; do case $k in see=*) s=${k#see=};; ride=*) x=${k#ride=};; *) a+=("$k");; esac; done; $BAKE_PY -W ignore tools/bake/kit_crowd.py $id "${a[@]}"; mkdir -p tmp/made/crowd; cp assets/models/kit_crowd_$id.glb tmp/made/crowd/; cp -r tmp/crowd/drape tmp/made/crowd/ 2>/dev/null || true
+    [ -n "$s" ] && node tools/try/models.mjs $id only=$s; [ -n "$x" ] && node tools/try/ride.mjs $id $x; true;;
+  people) $BAKE_PY -W ignore tools/bake/kit_crowd_photo.py tmp/made/people $id;;      # people a,b,crowd_c: photographs of spectators as they are modelled, before they are made light and baked
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
@@ -104,7 +108,7 @@ case $what in
   headshot) $BAKE_PY -W ignore tools/human/rider_face.py make $id && $BAKE_PY tools/human/rider_face_body.py && node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # headshot kaan head:-28:4:0.36 bare=1 quality=high: makes the head anew and photographs it in the game
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
-  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; [ -z "$1" ] || bash tools/make.sh close "$@";;
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; R=; A=(); for a in "$@"; do case $a in ride=*) R=${a#ride=};; *) A+=("$a");; esac; done; [ -z "$A" ] || bash tools/make.sh close "${A[@]}"; [ -z "$R" ] || bash tools/make.sh ride ${R%%:*} ${R#*:} medium 2;;      # … ride=balat:60,150: with pictures of a ride
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   pair) node tools/try/pair.mjs $id "$@";;                    # pair mardin 60+110: the same pictures without and with the fine structure close by
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there

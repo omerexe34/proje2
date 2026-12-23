@@ -77,9 +77,11 @@ export class Goals {
   // The three goals as they are shown
   get list() { return this.S.on.map((g) => { const P = byKind(g.k), n = P.n[g.t], have = Math.min(n, this._have(g, P)); return { k: g.k, text: P.text(n), n, have, unit: P.unit || '', share: clamp(have / n, 0, 1), pay: PAY[g.t], done: have >= n || !!g.done, way: P.way || '', swap: !g.done && (g.r || 0) >= 3 }; }); }
   _have(g, P) { const v = this.now[g.k] || 0; return P.once ? Math.max(g.h || 0, v) : P.best ? Math.max(g.h || 0, v) : (g.h || 0) + v; }
+  // (on "Kolay" the game keeps the rider on the street: no goal sends him to a wall or a roof)
+  _can(k) { return !(k.startsWith('transfer') && this.save.d.set?.help === 'easy'); }
   _fill() {
-    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) { S.on = FIRST.map(([k, t]) => ({ k, t, h: 0 })); return; }
-    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
+    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && this._can(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) S.on = FIRST.filter(([k]) => this._can(k)).map(([k, t]) => ({ k, t, h: 0 }));
+    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && this._can(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
   }
 
   // ---- one ride ------------------------------------------------------------------------------------------------------------
