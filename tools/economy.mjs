@@ -27,7 +27,7 @@ const TRAILS = LEVELS.filter((l) => l.ready && !l.endless), MAKE = {}; for (cons
 // ---- hands -----------------------------------------------------------------------------------------------------------------
 // s: 0 (first time) … 1 (knows it by heart). aim: what this ride is for: 'time', 'score', 'gears' or 'mixed'
 export class Hands extends Autopilot {
-  constructor(run, { s = 0.5, seed = 1, aim = 'mixed', wish = null } = {}) { super(run, { skill: 1, seed, style: aim !== 'time' && rng(seed + 99)() < 0.25 + 0.5 * s ? 'transfer' : 'mixed' }); this.s = s; this.aim = aim; this.lag = Math.round((0.24 - 0.15 * s) * 60); this.line = []; this.push = true; this.pushT = 0; this.off = 0; this.offT = 0; this.J = null; this.G = null; this.wish = wish; this.wake = 0.35 + 0.5 * (1 - s); this.heed = 0.6 + 0.4 * s; if (wish?.up) this.style = 'transfer'; else if (wish) this.style = 'mixed'; }
+  constructor(run, { s = 0.5, seed = 1, aim = 'mixed', wish = null } = {}) { super(run, { skill: 1, seed, style: aim !== 'time' && rng(seed + 99)() < 0.25 + 0.5 * s ? 'transfer' : 'mixed' }); this.s = s; this.aim = aim; this.lag = Math.round((0.24 - 0.15 * s) * 60); this.line = []; this.push = true; this.pushT = 0; this.off = 0; this.offT = 0; this.J = null; this.G = null; this.wish = wish; this.wake = 99; this.slow = 0.35 + 0.5 * (1 - s); this.heed = 0.6 + 0.4 * s; if (wish?.up) this.style = 'transfer'; else if (wish) this.style = 'mixed'; }
   free() {
     const { run, r, s, aim } = this, S = run.sim, T = run.track, v = S.speed, p = this.plan, o = super.free(); if (S.grounded) {
       // the jump: seen or not, let go a little too early or too late
@@ -49,7 +49,7 @@ export class Hands extends Autopilot {
     if (!S.grounded && this.plan?.slip) o.y = S.airTime < this.plan.till ? this.plan.slip : 0;
     if (!S.grounded && this.plan?.bad) { const left = Math.PI * 2 - Math.abs(S.spinAir); o.y = left > this.plan.bad ? this.plan.flip : 0; }
     // the warning of somebody who runs behind him is seen or not, and always a little late
-    const near = run.hunter?.reach || 0; if (near && !this.near) this.sees = r.chance(this.heed); this.near = near; if (near > this.wake && this.sees && S.grounded) o.y = 1;
+    const near = run.hunter?.reach || 0; if (near && !this.near) this.sees = r.chance(this.heed); this.near = near; if (near > this.slow && this.sees) o.y = 1;
     // steering is late by as much as eyes and thumb need
     this.line.push(o.x); o.x = this.line.length > this.lag ? this.line.shift() : 0; return o;
   }

@@ -410,10 +410,10 @@ def block(b, x0, x1, y0, y1, z0, z1, k, holes=(), left=(), right=True, wall=None
     m = wall or k.wall; sd = side or k.side; b.awall(x0, x1, z0, z1, y0, list(holes), m, depth, k.smooth); D = y1 - y0
     with b.at(x=x0, y=y1, rot=-90): b.awall(0, D, z0, z1, 0, [(D - h[1], D - h[0], *h[2:]) for h in left], sd, 0.30, k.smooth)
     if right:
-        with b.at(x=x1, y=y0, rot=90): b.awall(0, D, z0, z1, 0, [], sd)
+        with b.at(x=x1, y=y0, rot=90): b.awall(0, D, z0, z1, 0, [] if right is True else list(right), sd, 0.30, k.smooth)      # right: list of openings, x from the street to the back
     if back:
         with b.at(x=x1, y=y1, rot=180): b.awall(0, x1 - x0, z0, z1, 0, [], sd)
-    if roof: b.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), k.roof)
+    if roof: b.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), k.roof if roof is True else roof)      # roof: True or a material of its own (roofing)
 
 
 def block_sides(b, x0, x1, y0, y1, z0, z1, k, left=(), right=True, side=None):
@@ -640,17 +640,19 @@ def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=Tru
     b.cornice(x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); BB.returns(b, x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
 
 
-def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=False, m=None, finial=True):
+def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=False, m=None, finial=True, fine=False):
     """Stone lace parapet: foot, pierced panels, coping, posts with rounded heads. Stands on z, front in the plane y."""
     m = m or k.smooth; b.box(x0, x1, y - 0.02, y + t + 0.02, z, z + 0.12, k.trim, 'ub'); L = x1 - x0; n = max(1, int(round(L / posts))); pw = 0.24; zt = z + h - 0.12; za = z + 0.12; hh = zt - za
     for i in range(n + 1):
-        x = x0 + (L - pw) * i / n; b.slab(x, x + pw, y - 0.045, y + t + 0.045, z + 0.0, z + h + 0.04, k.trim, 0.02); b.lathe([(0.065, 0), (0.10, 0.09), (0.085, 0.17), (0.0, 0.25)], k.smooth, 6, x + pw / 2, y + t / 2, z + h + 0.03) if finial else None
+        x = x0 + (L - pw) * i / n; b.slab(x, x + pw, y - 0.045, y + t + 0.045, z + 0.0, z + h + 0.04, k.trim, 0.02); knob(b, x + pw / 2, y + t / 2, z + h + 0.03, k.smooth, 1.0, 11 if fine else 7) if finial else None
         if i == n: break
         a, c = x + pw, x0 + (L - pw) * (i + 1) / n; q = {'clover': 0.92, 'star': 0.86, 'star8': 1.0, 'cross': 0.92, 'arch': 0.52, 'round': 0.92}[kind] * hh; cn = max(1, int(round((c - a) / q))); cw = (c - a) / cn
         for j in range(cn):
             u0 = a + cw * j; cx = u0 + cw / 2; cz = za + hh / 2; r = min(cw, hh) * 0.43; hole = clover_hole(cx, cz, r) if kind == 'clover' else star_hole(cx, cz, r * 1.12, 4, 0.50, 0.0) if kind == 'star' else star_hole(cx, cz, r, 8, 0.74, math.pi / 8) if kind == 'star8' else cross_hole(cx, cz, r) if kind == 'cross' else arch_hole(cx, za + 0.05, cw * 0.31, hh - 0.11) if kind == 'arch' else [(cx + r * math.cos(s_), cz + r * math.sin(s_)) for s_ in np.arange(12) * math.pi / 6]
             b.pierce(u0, u0 + cw, za, zt, y, hole, t, m, back, k.groove)
-    b.slab(x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.025, ''); return z + h
+    if fine: coping(b, x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k)
+    else: b.slab(x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.025, '')
+    return z + h
 
 
 def wall_parapet(b, x0, x1, y, z, k, h=0.55, t=0.22, back=True):
@@ -674,39 +676,6 @@ def corbels(b, x0, x1, y, z, k, out=0.7, n=3, h=0.62, w=0.26):
 
 
 # ==================================================================================================== what people put there
-def foliage(b, x, y, z, r, k, n=30, flower=None, squash=0.85, size=1.0):
-    """The leaf ball of houses.py with rounder, tilted blossoms (they are seen from close up here)."""
-    _foliage(b, x, y, z, r, k, n, None, squash, size)
-    for i in range(int(n * 0.42) if flower is not None else 0):
-        d = b.r.normal(size=3); d[1] = -abs(d[1]); d /= np.linalg.norm(d); c = np.array([x, y, z]) + d * r * np.array([1, 1, squash]) * 1.02; g = _unit(d + np.array([-0.25, -0.5, 0.25]) + b.r.normal(0, 0.25, 3)); u = _unit(np.cross((0, 0.2, 1.0), g)); v = np.cross(g, u); s = (0.028 + 0.012 * b.r.random()) * size; t0 = b.r.random() * 6; b.face([c + (u * math.cos(t) + v * math.sin(t)) * s * (1 if i_ % 2 else 0.86) for i_, t in enumerate(t0 + np.arange(5) * 1.2566)], k.flowers[flower])
-
-
-_foliage = H.foliage; H.foliage = foliage                              # only while this kit is built
-
-
-SOIL = S.flat('soil_top', '#4a3526', 0.95)
-
-
-def tin_pot(b, x, y, z, k, seed=0, s=1.0, flower=0, color=None, n=20):
-    """Olive-oil tin used as a flower pot."""
-    m = paint(('#c9402f', '#2f7f63', '#e2b23a', '#3b78a8', '#d8d2c2')[seed % 5] if color is None else color, None, 0.35); w = 0.115 * s; h = 0.30 * s; b.bevbox(x - w, x + w, y - w, y + w, z, z + h, m, 0.008, 'ub'); b.box(x - w * 1.02, x + w * 1.02, y - w * 1.02, y + w, z + h - 0.02, z + h, k.tin, 'btu'); b.quad((x - w, y - w, z + h - 0.03), (x + w, y - w, z + h - 0.03), (x + w, y + w, z + h - 0.03), (x - w, y + w, z + h - 0.03), SOIL, 0.5); H.foliage(b, x, y, z + h + 0.13 * s, 0.20 * s, k, n, flower)
-
-
-def clay_pot(b, x, y, z, k, s=1.0, flower=None, n=24):
-    b.lathe([(0.095 * s, 0.0), (0.135 * s, 0.205 * s), (0.155 * s, 0.21 * s), (0.152 * s, 0.255 * s), (0.0, 0.225 * s)], k.clay, 9, x, y, z); H.foliage(b, x, y, z + 0.37 * s, 0.25 * s, k, int(n * s), flower)
-
-
-def jar(b, x, y, z, k, h=1.0, n=11, handles=True, col='#b97a52', rx=0, rot=0, fine=False):
-    """Big storage jar with two ears and a wavy band."""
-    m = clay(col); r = h * 0.33
-    with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
-        if fine: b.lathe([(0, 0), (r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], clay(col, True), n)
-        b.lathe(([(r * 0.935, h * 0.68)] if fine else [(0, 0), (r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.95, h * 0.66)]) + [(r * 0.70, h * 0.80), (r * 0.46, h * 0.885), (r * 0.47, h * 0.94), (r * 0.58, h * 0.985), (r * 0.42, h), (r * 0.36, h * 0.93), (0, h * 0.90)], m, n)
-        for t in (0.585, 0.68) if fine else (0.64,): b.lathe([(r * 0.985, h * t - h * 0.012), (r * 1.03, h * t), (r * 0.965, h * t + h * 0.012)], m, n)
-        if handles:
-            for sd in (-1, 1): b.tube([(sd * r * 0.92, 0, h * 0.68), (sd * r * 1.12, 0, h * 0.76), (sd * r * 0.95, 0, h * 0.86), (sd * r * 0.52, 0, h * 0.90)], h * 0.026, m, 5)
-
-
 def kilim_art(seed, w=96, h=168):
     """Woven rug of our own drawing: borders, rows of stepped diamonds, hooks and combs. → linear RGBA"""
     r = np.random.default_rng(seed); sets = (('#8f2d22', '#1f2f4a', '#d9b36a', '#efe3c8', '#3f6b52'), ('#233f5f', '#a63a2a', '#e6c88c', '#f1e8d4', '#7a4d2c'), ('#b5532d', '#3a2620', '#e9cf9a', '#f3ead6', '#2f6470'), ('#5a2230', '#c98a35', '#efe0bf', '#27424a', '#a8472f'), ('#2f5a4c', '#b8402f', '#ecd9ac', '#1f2a33', '#d69a45')); P = np.array([lin(c) for c in sets[seed % len(sets)]]); x = np.abs(np.arange(w) - (w - 1) / 2); y = np.arange(h); X, Y = np.meshgrid(x, y); a = np.zeros((h, w), int); bx = w / 2 - X - 0.5; by = np.minimum(Y, h - 1 - Y); e = np.minimum(bx, by); n = 3 + seed % 2; ph = (h - 36) / n; yy = (Y - 18) % ph - ph / 2; q = lambda v, s_: np.floor(v / s_) * s_
@@ -720,35 +689,7 @@ def kilim(seed):
     return KL[seed]
 
 
-def hang_rug(b, x0, x1, y, z, k, seed=0, drop=1.3, over=0.35, thick=0.14, n=6, sway=0.0, fringe=True):
-    """Rug laid over a rail or wall at height z (rail centre y): long side to the street, short side behind."""
-    m = kilim(seed); w = x1 - x0; r = np.random.default_rng(seed); ph = r.uniform(0, 6)
-
-    def f(u, v):
-        s_ = (1 - v) * (drop + over + 0.20) - over; bulge = 0.028 * math.sin(u * 7 + ph) * np.clip(s_ / drop, 0, 1)
-        if s_ < 0: return (x0 + w * u, y + thick + 0.02, z + s_)
-        if s_ < 0.20: t = s_ / 0.20 * math.pi; return (x0 + w * u, y + math.cos(t) * thick, z + math.sin(t) * 0.05)
-        return (x0 + w * u + 0.015 * math.sin(s_ * 3), y - thick - 0.012 + bulge, z - (s_ - 0.20))
-    with b.moving(wind=(lambda p: sway * np.clip((z - p[2]) / drop, 0, 1)) if sway else 0.0):
-        b.sheet(f, n, 12, m)
-        if thick < 0.10:                                                        # on a thin rail one sees the back of the cloth: a coarser sheet 2 cm behind it
-            def g(u, v): p = f(1 - u, v); s_ = (1 - v) * (drop + over + 0.20) - over; c = 1 if s_ < 0 else math.cos(min(s_, 0.20) / 0.20 * math.pi); return (p[0], p[1] - 0.02 * c, p[2] - (0.02 if 0 < s_ < 0.20 else 0))
-            with BB.own(b, 43): b.sheet(g, 3, 8, m)
-        if fringe:
-            for i in range(int(w / 0.05)): a = x0 + 0.02 + 0.05 * i; yb = f((a - x0) / w, 0.0)[1]; b.quad((a, yb, z - drop - 0.07), (a + 0.022, yb, z - drop - 0.07), (a + 0.024, yb, z - drop + 0.004), (a - 0.002, yb, z - drop + 0.004), k.rope)
-
-
 GRAPE = [S.flat('grape_a', '#5a2f55', 0.35, 0.25, dirt=0), S.flat('grape_b', '#8fa04a', 0.35, 0.2, dirt=0)]
-VLEAF = [S.leaf('vine_a', '#5a7d2c', '#a3b84a', 4), S.leaf('vine_b', '#6f8a30', '#c2b04a', 5, dead=0.12)]
-
-
-def vine_leaf(b, c, d, size, m):
-    """Broad leaf (a kite) hanging at c, tip towards d, face more or less to the camera."""
-    r = b.r; d = np.asarray(d, float); d /= np.linalg.norm(d) + 1e-9; n = np.array([-0.25 + 0.9 * (r.random() - 0.5), -0.70, 0.45 + 0.7 * (r.random() - 0.5)]); n = n - d * (n @ d); n /= np.linalg.norm(n) + 1e-9; u = np.cross(d, n); c = np.asarray(c, float); p = [c, c + (u * 0.52 + d * 0.38) * size, c + d * size - n * 0.03, c + (-u * 0.52 + d * 0.38) * size]; t = [(0.5, 0), (1, 0.4), (0.5, 1), (0, 0.4)]
-    if np.cross(p[1] - p[0], p[2] - p[0]) @ n < 0: p, t = p[::-1], t[::-1]
-    b.face(p, m, t)
-
-
 VMASS = leafmass('vmass', ('#4f6f28', '#6b8a34', '#86a140', '#5d7a2c', '#9aa948'), 0.10, 1); BMASS = leafmass('bmass', ('#b3246a', '#c93a80', '#a01d5c', '#5b7f38', '#d85a9a', '#b92c70'), 0.065, 2)
 BOUG = [S.leaf('boug_a', '#c22a72', '#e0579b', 6), S.leaf('boug_b', '#a81f63', '#d4418a', 7), S.leaf('boug_c', '#5b7f38', '#86a04c', 8)]
 
@@ -782,17 +723,6 @@ def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wi
 def bunch(b, c, s, m, r):
     """Bunch of grapes from a few round lumps."""
     for z, w, n in ((0, 0.055, 5), (-0.075, 0.045, 5), (-0.14, 0.028, 4)): b.lathe([(0, -0.045 * s), (w * s, -0.025 * s), (w * 1.12 * s, 0.008 * s), (w * 0.6 * s, 0.042 * s), (0, 0.05 * s)], m, n, c[0] + r.normal(0, 0.006), c[1], c[2] + z * s)
-
-
-def pigeon(b, x, y, z, rot=0, s=1.0, white=True, fine=False):
-    """Dove sitting: body, head, tail; about 25 cm long. Looks along +x before turning."""
-    m = BL.setdefault('dove_w', S.flat('dove_w', '#efece6', 0.7, 0.05, dirt=0.1)) if white else BL.setdefault('dove_g', S.flat('dove_g', '#8d95a3', 0.6, 0.12, dirt=0.1)); q = BL.setdefault('dove_t', S.flat('dove_t', '#5a6070', 0.6, dirt=0)) if not white else m; o = BL.setdefault('dove_b', S.flat('dove_b', '#d98a6a', 0.6, dirt=0))
-    with b.at(x=x, y=y, z=z, rot=rot, scale=s):
-        R = [(-0.115, 0.098, 0.018), (-0.06, 0.092, 0.050), (0.01, 0.095, 0.062), (0.065, 0.118, 0.046), (0.088, 0.158, 0.026)] if fine else [(-0.115, 0.098, 0.018), (-0.03, 0.092, 0.060), (0.062, 0.118, 0.047), (0.088, 0.158, 0.026)]; n = 8 if fine else 5; sid = b._sid(); rings = [[(cx, r * math.cos(2 * math.pi * j / n + 0.3), cz + r * 1.05 * math.sin(2 * math.pi * j / n + 0.3)) for j in range(n)] for cx, cz, r in R]
-        for i in range(len(rings) - 1):
-            for j in range(n): e = (j + 1) % n; b.quad(rings[i][j], rings[i][e], rings[i + 1][e], rings[i + 1][j], m, smooth=sid)
-        b.lathe([(0, -0.03), (0.029, -0.010), (0.027, 0.016), (0, 0.032)] if not fine else [(0, -0.03), (0.026, -0.018), (0.031, 0.004), (0.022, 0.025), (0, 0.032)], m, 5 if not fine else 8, 0.098, 0, 0.178); b.face(((0.124, -0.008, 0.178), (0.150, 0, 0.170), (0.124, 0.008, 0.178)), o); b.box(-0.225, -0.10, -0.028, 0.028, 0.086, 0.096, q, 'ur')
-        for sd in (-1, 1): p = [(-0.15, sd * 0.040, 0.100), (0.02, sd * 0.066, 0.075), (0.055, sd * 0.052, 0.115), (-0.02, sd * 0.060, 0.135)]; b.face(p if sd < 0 else p[::-1], q); b.box(0.006, 0.018, sd * 0.02 - 0.006, sd * 0.02 + 0.006, 0, 0.045, o, 'tub')
 
 
 def dish_tv(b, x, y, z, k, r=0.40, az=-35): BB.dish(b, x, y, z, k, r, az)
@@ -908,12 +838,6 @@ def room(b, x0, x1, y0, y1, z0, z1, k, holes=(), wall=None, floor=None, ceil=Non
     """Inside of a niche, arcade or shop seen through its opening: back wall (with openings), side walls, floor, ceiling."""
     m = wall or k.wall; b.awall(x0, x1, z0, z1, y1, list(holes), m, depth, k.smooth); ye = y1 + (depth if any(h[2] <= z0 + 1e-6 for h in holes) else 0); b.quad((x0, y0, z0), (x1, y0, z0), (x1, ye, z0), (x0, ye, z0), floor or k.flag); b.quad((x0, y1, z1), (x1, y1, z1), (x1, y0, z1), (x0, y0, z1), ceil or m)
     if side: b.quad((x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1), m); b.quad((x1, y1, z0), (x1, y0, z0), (x1, y0, z1), (x1, y1, z1), m)
-
-
-def dome(b, x, y, z, r, k, h=None, n=15, m=None, tip=True, drum=0.18):
-    """Low stone dome on a ring."""
-    m = m or k.roof; h = h or r * 0.62; b.lathe([(r * 1.06, 0), (r * 1.06, drum), (r * 0.99, drum + 0.03)] + [(r * 0.99 * math.cos(t), drum + 0.03 + h * math.sin(t)) for t in np.linspace(0.12, math.pi / 2, 7)], m, n, x, y, z)
-    if tip: b.lathe([(0.10, 0), (0.05, 0.05), (0.09, 0.13), (0.06, 0.20), (0.012, 0.27), (0.0, 0.42)], k.smooth, 8, x, y, z + drum + h)
 
 
 def letters(b, x0, x1, z0, z1, y, text, k, size=0.62, color='#5e4a30', bg=None, font='BarlowCondensed-700', frame=True, name=None):
@@ -1033,3 +957,7 @@ k_twig = S.flat('twig', '#7a6a4a', 0.9, 0.15)
 def fruit(b, x, y, z, r, k):
     """Pomegranate with its little crown."""
     m = BL.setdefault('nar', S.flat('nar', '#b8352a', 0.4, 0.30, dirt=0.1, spec=0.5)); b.lathe([(0, -r), (r * 0.72, -r * 0.70), (r, -r * 0.05), (r * 0.78, r * 0.62), (r * 0.25, r * 0.95)], m, 8, x, y, z); b.tube([(x, y, z + r * 0.9), (x, y, z + r * 1.7)], 0.006, k_twig, 3); [b.face(((x + 0.3 * r * math.cos(t), y + 0.3 * r * math.sin(t), z - r * 0.92), (x + 0.3 * r * math.cos(t + 1), y + 0.3 * r * math.sin(t + 1), z - r * 0.92), (x + 0.45 * r * math.cos(t + .5), y + 0.45 * r * math.sin(t + .5), z - r * 1.35))[::-1], m) for t in np.arange(5) * 1.2566]
+
+
+from kit_mardin_life import *  # noqa: E402,F401,F403      # plants, tins, pots, jars, doves, rugs, vine leaves, stone heads, roof life (that module looks things up here when it builds)
+H.foliage = foliage  # noqa: F405                                      # houses.py plants with it too: only while this kit is built
