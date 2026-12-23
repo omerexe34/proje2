@@ -23,8 +23,10 @@ Detail: `near` (metres with full models, default 26), `err` (metres of allowed e
 
 Extra parts: `src/render/sea.js` (water), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card), `balloons.js` (what hangs in the air and goes along with the rider, a flock that flies up, mist in the hollows, sunbeams).
 
+* `hill()`: `land: (x, z) => height` replaces its own hillside (Karadeniz: valley floor below the bridges), `patch: [[r, g, b dry], [r, g, b lush]]` large patches of colour in a meadow. Low plants and stones lean with the slope by themselves.
+* A biome that strews something new gives it a random generator of its own (`rng(1818)`), otherwise everything after it moves and the baked light no longer fits.
 * `hill()`: `rimA`, `rimB` bring the hillside to the colour of the lane at its border, `tintBank` the earth bank, `part` = length of its pieces in metres (longer = fewer draw calls). `hill.shade({ trees, plants, middle })` lays soft shadows of the placed things on the hillside; `middle: true` = from the middle of a model instead of its origin (rocks and houses have it at their front left corner).
-* `new Balloons(world, list, { haze })`, `rays(world, list)` (sunbeams, only visible up to 80 m), `Flock`: see the notes in the file. `tools/bake/kapadokya_sky.py` paints the same balloons into the sky.
+* `new Balloons(world, list, { haze })` (on one entry: `haze` = share of the mist it gets, `dim: [r, g, b]` darker, `follow`, `still` for a rock on the horizon), `rays(world, list)` (sunbeams, only visible up to 80 m), `Flock`: see the notes in the file. `tools/bake/kapadokya_sky.py` paints the same balloons into the sky.
 * Draw calls: `world.kits.get(name).until = metres` (small things end there), `.unseen = true` (left out of the rear mirror).
 * Long shadows across the lane: what stands on the side of the sun is part of the light bake. A chimney whose top shall fall into the middle of the lane is set by its peak, not by its origin (`caster` in `biomes/kapadokya.js`); the light has to be baked again afterwards.
 
@@ -61,6 +63,10 @@ The first screen, the loading screen and the list of trails show one picture per
 ## Distance and close-up (`src/render/kits.js`)
 
 * A house has four versions: full, simpler, simplest (still whole: error 0.28 m, a coarser one tears walls and drops window panes) and, from 60 m on (back rows from 26 m), a **box** with four pictures of itself, taken once while loading (`Kits.boxes`). Far trees are crossed pictures (`Kits.cards`).
+* The box of a house keeps its pitched roof when the full model has one (`pitch()`): otherwise a street in the distance looks like a row of crates.
+* **Soft window** (`PEEK`): gates, lamps, washing lines and whatever else hangs over the street (`OVER` in `kits.js`) become transparent in dots where they stand between the camera and the rider.
+* The game draws no back sides, and the bakery leaves out what nobody sees. `node tools/seen.mjs <id>` lets a robot ride and notes from where every model is really seen (`tools/bake/seen.json`, read by `bake()`): run it again when a trail or its placement changes.
+  `python tools/bake/through.py kit_x` lists models one can look through, `python tools/bake/graft.py kit.glb part.glb` puts single new models into a finished kit, `node tools/try/flaws.mjs <id> 6` rides and marks every place where a back side shows.
 * Everything that is ridden on (`top`, `surf`, `lip` or kind roof/ramp/ride/bridge) gets sharper edges and a fine grain in the shader, because its baked picture is seen from close up.
 * `pave: { model: [tile, height] }` in a biome lays the crisp stones of a street tile on the walked surface of a model at that height (Mardin's terraces).
 * Pictures are packed on the device to ETC2 while loading (`src/render/pictures.js`); software graphics need `?pack=1` to test it. `node tools/mem.mjs all q=medium leak=1` measures memory, triangles and draw calls.
@@ -77,6 +83,7 @@ The first screen, the loading screen and the list of trails show one picture per
 ## Wet ground (`src/render/wet.js`)
 
 * `wet` in a biome: `share` (part of the riding surface under water, at most 0.25), `damp`, `mud` (patches per 100 m), `polish` (sheen of dry stone), `oil`, `long` (stretched puddles), `lamps`, `glit: [strength, colour]` of the sun on the water. Without the block the ground stays dry. Where water lies follows from the trail; steps, ramps and wood stay free. `world.wet.at(x, z)` tells tyres and splashes what is there.
+* `clear: true`: puddles between grass show the clouds sharply and the grass itself does not shine (Karadeniz).
 * What the water mirrors is one picture per trail: `node tools/probes.mjs <id>` looks at the surroundings from the ground in the real game and writes `mirror.webp` and `wet.json` into `assets/levels/<id>/`. Run it again when houses or the trail change; after new ground tiles `python tools/bake/mirror.py <id> --numbers` is enough. Without them puddles mirror only the sky.
 * Texture reads per ground pixel: two more on `medium` (map and mirror), three on `high` (the sky as well), none on `low`.
 
