@@ -32,7 +32,7 @@ export class Stage {
     this.pics = new Pictures(r); this.camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); this.stale = true; addEventListener('resize', () => { this.stale = true; });
     if (globalThis.ResizeObserver) { const o = new ResizeObserver((L) => { const e = L[L.length - 1], d = e.devicePixelContentBoxSize?.[0]; this.box = [e.contentRect.width, e.contentRect.height, d?.inlineSize, d?.blockSize]; this.stale = true; }); try { o.observe(canvas, { box: 'device-pixel-content-box' }); } catch { o.observe(canvas); /* Safari does not know that one */ } }
     this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2)));
-    this.quad.frustumCulled = false; this.fs = new THREE.Scene(); this.fs.add(this.quad); this.fc = new THREE.OrthographicCamera();
+    this.quad.frustumCulled = false; this.fs = new THREE.Scene(); this.fs.userData.flat = true; this.fs.add(this.quad); this.fc = new THREE.OrthographicCamera();
     this.pace = new Pace(); this.room = 1; this.auto = true; this.clock = new ChipClock(r.getContext(), (ms) => this.pace.chip(ms));
     this.fx = { bloom: 0.5, threshold: 0.86, shafts: 0, speed: 0, sat: 1, contrast: 1, vignette: 0.22, slowmo: 0, flash: 0, fade: 0, dim: 0 };
     this.quick = new Quick(this.renderer); this._mats(); this.setQuality(quality);

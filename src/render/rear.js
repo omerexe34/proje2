@@ -10,7 +10,7 @@ export class Rear {
   constructor(stage, world) {
     this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;
     this.rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, resolveDepthBuffer: false, generateMipmaps: false, internalFormat: 'RGBA8' }); this.fit();
-    this.cam = new THREE.PerspectiveCamera(34, w / h, 0.35, 5000); this.at = new THREE.Vector3(); this.to = new THREE.Vector3(); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.flat = new THREE.OrthographicCamera();
+    this.cam = new THREE.PerspectiveCamera(34, w / h, 0.35, 5000); this.at = new THREE.Vector3(); this.to = new THREE.Vector3(); this.scene = new THREE.Scene(); this.scene.userData.flat = true; this.scene.matrixWorldAutoUpdate = false; this.flat = new THREE.OrthographicCamera();
     this.m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false, uniforms: { t: { value: this.rt.texture }, at: { value: new THREE.Vector4() }, hsize: { value: new THREE.Vector2(74, 42) }, px: { value: 0.4 }, hot: { value: 0 }, ink: { value: INK }, go: { value: GO } },
       vertexShader: 'uniform vec4 at; uniform vec2 hsize; varying vec2 vP; void main() { vP = position.xy * ( hsize + 1.5 ); gl_Position = vec4( at.xy + vP * at.zw, 0.0, 1.0 ); }',
       fragmentShader: `uniform sampler2D t; uniform vec2 hsize; uniform float px, hot; uniform vec3 ink, go; varying vec2 vP;
@@ -28,7 +28,7 @@ export class Rear {
   // folk: render/folk.js; more: other things that move (the moped); dark: { k(x), meshes } the tunnel
   bring(folk, more = [], tunnel = null) {
     this.folk = folk;
-    const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
+    const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool && B.far !== 5); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
     this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo();
     // the hillside: its stretches (hill.js), or one mesh that knows its triangles between two places (userData.span)
     this.hills = []; w.scene.traverse((o) => { if (o.isMesh && (o.userData.span || (o.userData.xa !== undefined && o.parent?.name === 'Hill'))) this.hills.push(o); }); this.held = new Float64Array(this.hills.length * 3); return this;
@@ -80,7 +80,7 @@ export class Rear {
   look(r, scene, force = false) {
     if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = this.all || dark < 0.98;      // (behind the loading screen everything, even where the ride begins in a tunnel)
      c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
-    for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); this._least(G); B.meshes[0].visible = open && G.count > 0; }
+    for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - (B.rear ||= reach(B)) - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); this._least(G); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; this._least(G); p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
     const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) this._rows(x, own); if (open) own.push(...this._hills(x));
     const auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
@@ -105,6 +105,8 @@ export class Rear {
   }
   dispose() { for (const R of this.solo || []) for (const s of R.S) for (const o of s.o) { const g = o.geometry; for (const k in g.attributes) if (!ROW.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } this.solo = null; this.rt.dispose(); this.m.dispose(); this.quad.geometry.dispose(); this.on = false; this.list = null; }
 }
+// How far back a list of things that lie together is shown: houses, trees and people all the way, crates, bins and bicycles only as far as they are more than a few points high in this small picture (like _solo)
+const reach = (B) => { let far = 0; for (const { model: m } of B.L) { const b = m.box; far = Math.max(far, BIG.has(m.kind) || m.card ? FAR : /^(tree|crowd|plant)$/.test(m.kind) ? 60 : Math.min(60, Math.max(10, 10 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)))); if (far === FAR) break; } return far; };
 const whole = (L) => { for (let i = 0; i < L.length; i++) if (!L[i].on || L[i].off) return false; return true; };
 // First place in a rising list whose value is above v
 function first(S, v) { let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m] > v) b = m; else a = m + 1; } return a; }
