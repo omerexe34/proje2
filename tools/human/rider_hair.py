@@ -37,8 +37,8 @@ def beard_mask(P, ears, ring, seed=7):
 def fade(who, P):
     """How much hair there is on the skin: 1 = full, .3 = shaved short."""
     X, Y, Z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    if who == 'kaan': return np.clip(.30 + .75 * step(700, 785, Y + 10 * step(40, 0, Z)), 0, 1)
-    if who == 'baran': return np.clip(.55 + .5 * step(690, 760, Y), 0, 1)
+    if who == 'kaan': return np.clip(.55 + .50 * step(690, 770, Y + 10 * step(40, 0, Z)), 0, 1)
+    if who == 'baran': return np.clip(.75 + .3 * step(690, 750, Y), 0, 1)
     return np.ones(len(P))
 
 
@@ -47,11 +47,11 @@ def paint(Q, who, r, c, hg, ro, m, rng):
     from rider_face import WHO, hairline
     w = WHO[who]; P = r.P; hc = Q.lin(w['hair']); e = hairline(who, P, m['hair_edge']); free = 1 - step(.25, .6, m['ears']); f = fade(who, P).astype(F32); B = (step(-5, 9, e) * free * step(596, 612, P[:, 1])).astype(F32); low = step(690, 668, P[:, 1]) * step(30, 0, P[:, 2]); B = B * (1 - low * (1 - step(-2, 26, e)) * .8)
     long_ = np.linalg.norm(r.du, axis=1) / np.maximum(np.linalg.norm(r.dv, axis=1), 1e-9); even = step(4., 2.4, np.maximum(long_, 1 / np.maximum(long_, 1e-9)))[r.t].astype(F32)      # at the pole of the picture single hairs would be drawn as long scratches
-    s = B * (.18 + .52 * f) + B * f * .25 * (1 - even); c = c * (1 - s[:, None]) + (c * .22 + hc * .60) * s[:, None]; ro = ro * (1 - .7 * B) + .56 * .7 * B
+    s = B * np.clip(.40 + .56 * f + f * .10 * (1 - even), 0, .93); c = c * (1 - s[:, None]) + (c * .10 + hc * .80) * s[:, None]; ro = ro * (1 - .7 * B) + .56 * .7 * B
     p, i = Q.scatter(r, even * (B * .97 + .03 * step(-9, -2, e) * free * step(700, 740, P[:, 1])) * (.55 + .45 * f), 125, rng); n = len(p); long = {'kaan': 4., 'baran': 8., 'defne': 11., 'deniz': 8.}[who]; j = np.stack([Q.fbm(p, .09, 2, seed=w['seed'] + 96 + k) - .5 for k in range(3)], 1) * (.35 if who == 'defne' else .8); tone = rng.uniform(.55, 1.55, n) * (.75 + .5 * Q.fbm(p, .12, 2, seed=w['seed'] + 99))
     a, v, hh = Q.strokes(r, p, lambda x, N: nrm(flow(who, x, N) + j), rng.uniform(.6, 1.2, n) * (1.2 + long * f[i] ** 1.5), rng.uniform(.14, .25, n), rng.uniform(.55, .9, n), tone, 5); c = Q._over(c, a, np.clip(hc * v[:, None], 0, .8)); hg = hg + hh * .55
     if who == 'baran':
-        b = beard_mask(P, m['ears'], r.at(r.m.at(K.fields()['ring_mouth'])).astype(F32)).astype(F32) * (1 - m['lips']); s = b * .58; c = c * (1 - s[:, None]) + (c * .30 + hc * .55) * s[:, None]; ro = ro * (1 - .6 * b) + .6 * .6 * b
+        b = beard_mask(P, m['ears'], r.at(r.m.at(K.fields()['ring_mouth'])).astype(F32)).astype(F32) * (1 - m['lips']); s = step(0, .85, b) * .84; c = c * (1 - s[:, None]) + (c * .12 + hc * .85) * s[:, None]; ro = ro * (1 - .6 * b) + .6 * .6 * b
         for q, (dens, L, wd) in enumerate(((70, 5.5, .24), (55, 7., .22), (30, 7.5, .20))):
             p, _ = Q.scatter(r, step(.05, .75, b), dens, rng); n = len(p); j = np.stack([Q.fbm(p, .16, 2, seed=90 + q + k) - .5 for k in range(3)], 1) * 1.5; cl = Q.fbm(p, .2, 2, seed=80 + q)
             a, v, hh = Q.strokes(r, p, lambda x, N, j=j: nrm(Q._flow(x, N) + j), L * rng.uniform(.6, 1.25, n), wd * rng.uniform(.7, 1.2, n), .72, rng.uniform(.55, 1.6, n) * (.75 + .3 * q) * (.6 + .9 * cl), 6); c = Q._over(c, a, np.clip(hc * 1.15 * v[:, None], 0, .8)); hg = hg + hh * .9
@@ -74,10 +74,10 @@ def strips(A, B, lift, width, cell, rng, wave=None, roll=.35, bright=None, root=
     """Locks (feet A, normals B) → strips: lift (n, k) mm above the skin, width (n,) mm, cell (n,) column of the picture, wave = (mm sideways, mm up, turns, mm up at the root)."""
     n, k = A.shape[:2]; t = np.linspace(0, 1, k); P = A + B * lift[:, :, None]; T = np.gradient(P, axis=1); T = T / np.maximum(np.linalg.norm(T, axis=2, keepdims=True), 1e-6); a = (rng.normal(0, roll, n))[:, None, None]; up = B - (B * T).sum(2, keepdims=True) * T; up /= np.maximum(np.linalg.norm(up, axis=2, keepdims=True), 1e-6); W = np.cross(T, up)
     if wave is not None: amp, high, turns = wave; ph = rng.uniform(0, 2 * np.pi, n)[:, None] + t[None] * 2 * np.pi * turns[:, None]; g = (t ** .7)[None]; P = P + W * (np.sin(ph) * amp[:, None] * g)[:, :, None] + up * (np.cos(ph) * high[:, None] * g)[:, :, None]; T = np.gradient(P, axis=1); T = T / np.maximum(np.linalg.norm(T, axis=2, keepdims=True), 1e-6); up = B - (B * T).sum(2, keepdims=True) * T; up /= np.maximum(np.linalg.norm(up, axis=2, keepdims=True), 1e-6); W = np.cross(T, up)
-    W2 = W * np.cos(a) + up * np.sin(a); hw = (width[:, None] / 2 * np.interp(t, [0, .15, .7, 1], [.8, 1, 1, .62])[None])[:, :, None]; V = np.stack([P - W2 * hw, P + W2 * hw], 2); foot = np.repeat(A[:, :, None], 2, 2); nn = nrm((up + .45 * np.stack([-W2, W2], 2).transpose(0, 2, 1, 3) * 1. if False else np.repeat(up[:, :, None], 2, 2) + .55 * np.stack([-W2, W2], 2)).reshape(-1, 3))
+    W2 = W * np.cos(a) + up * np.sin(a); hw = (width[:, None] / 2 * np.interp(t, [0, .15, .6, .85, 1], [.8, 1, .88, .50, .08])[None])[:, :, None]; V = np.stack([P - W2 * hw, P + W2 * hw], 2); foot = np.repeat(A[:, :, None], 2, 2); nn = nrm((up + .45 * np.stack([-W2, W2], 2).transpose(0, 2, 1, 3) * 1. if False else np.repeat(up[:, :, None], 2, 2) + .55 * np.stack([-W2, W2], 2)).reshape(-1, 3))
     u0, v0, u1, v1 = np.array(CELL, float)[cell].T; flip = rng.random(n) < .5; ua, ub = np.where(flip, u1, u0), np.where(flip, u0, u1); uv = np.stack([np.stack([np.repeat(ua[:, None], k, 1), v0[:, None] + (v1 - v0)[:, None] * t[None]], 2), np.stack([np.repeat(ub[:, None], k, 1), v0[:, None] + (v1 - v0)[:, None] * t[None]], 2)], 2)
     b = np.ones(n) if bright is None else bright; col = np.repeat((b[:, None] * (root + (1 - root) * step(0, .55, t))[None])[:, :, None], 2, 2); q = np.arange(n * k * 2).reshape(n, k, 2); a_, b_, c_, d_ = q[:, :-1, 0], q[:, :-1, 1], q[:, 1:, 0], q[:, 1:, 1]; F = np.stack([a_, b_, d_, a_, d_, c_], 3 if False else -1).reshape(-1, 3)
-    return dict(foot=foot.reshape(-1, 3), off=(V - foot).reshape(-1, 3), n=nn, uv=uv.reshape(-1, 2), c=col.reshape(-1), F=F)
+    return dict(foot=foot.reshape(-1, 3), off=(V - foot).reshape(-1, 3), n=nn, uv=uv.reshape(-1, 2), c=col.reshape(-1), F=F, t=np.repeat(T[:, :, None], 2, 2).reshape(-1, 3), h=((V - foot) * np.repeat(B[:, :, None], 2, 2)).sum(3).reshape(-1))
 
 
 def join(*L):
@@ -110,41 +110,44 @@ CELL = [(i / 8 + .004, .004, (i + 1) / 8 - .004, .996) for i in range(6)] + [(.7
 LASH_UP, LASH_LOW = (.752, .004, .998, .245), (.752, .255, .998, .496)
 
 
-def locks(who):
-    """→ dict(full, worn): strips of the rider in the coordinates of the average person."""
+def locks(who, many=1):
+    """→ dict(full, worn): strips of the rider in the coordinates of the average person. many > 1: that many times more locks, for the picture of the closed mass (mass)"""
+    dense = many > 1; M = lambda n, loose=1.: int(n * many) if dense else int(n * loose); rise = 1. if dense else 1.12
     rng = np.random.default_rng(31); way = lambda j=0.: (lambda x, N: flow(who, x, N)); full, worn = [], []; reg = region(who); U = rng.uniform
     def lay(p, L, lift, width, steps=6, jit=.35, wave=None, cells=LOCK, bright=(.72, 1.25), root=.5, roll=.35, w=None, stiff=.55):
-        n = len(p); j = rng.normal(0, jit, (n, 3)); A, B = run(p, lambda x, N: nrm((w or (lambda a, b: flow(who, a, b)))(x, N) + j), L, steps, rng, stiff); return strips(A, B, lift, width, rng.choice(cells, n), rng, wave, roll, U(*bright, n), root)
+        n = len(p); j = rng.normal(0, jit, (n, 3)); A, B = run(p, lambda x, N: nrm((w or (lambda a, b: flow(who, a, b)))(x, N) + j), L, steps, rng, stiff); return strips(A, B, lift * rise, width, rng.choice(cells, n), rng, wave, roll, U(*bright, n), root)
     t = lambda k: np.linspace(0, 1, k + 1)[None]
     if who == 'kaan':
         top = lambda P: reg(P) * step(772, 792, P[:, 1]) ; side = lambda P: reg(P) * step(712, 735, P[:, 1]) * step(800, 780, P[:, 1])
         for layer, (n, hi) in enumerate(((210, .55), (230, 1.))):
-            p = spread(who, n, top, rng); n = len(p); z = step(10, 118, p[:, 2]); L = (24 + 20 * z) * U(.8, 1.2, n); h = (7 + 19 * z ** 1.3) * hi * U(.75, 1.2, n); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(5) * 1.75) ** .9, U(6.5, 10, n), 5, .42, (U(0, 1.4, n), U(0, 1.4, n), U(.3, .8, n)), bright=(.62, 1.05) if layer == 0 else (.8, 1.4), root=.42, roll=.45))
-        p = spread(who, 70, lambda P: reg(P) * step(26, 10, inside(who, P)[0]) * step(780, 796, P[:, 1]) * step(70, 100, P[:, 2]), rng); n = len(p); full.append(lay(p, U(34, 46, n), 1 + (U(17, 29, n))[:, None] * np.sin(t(5) * 1.5) ** .8, U(6, 9, n), 5, .30, (U(0, 2, n), U(0, 1, n), U(.3, .7, n)), bright=(.8, 1.4), root=.55, roll=.5))
-        p = spread(who, 190, side, rng); n = len(p); f = step(715, 785, p[:, 1]); full.append(lay(p, 7 + 13 * f, .5 + (1.5 + 5 * f)[:, None] * t(3) ** .8, U(5, 7.5, n), 3, .30, bright=(.7, 1.15), root=.6, roll=.25))
+            if not dense and layer == 0: continue
+            p = spread(who, M(n, 1.1), top, rng); n = len(p); z = step(10, 118, p[:, 2]); L = (24 + 20 * z) * U(.8, 1.2, n); h = (7 + 19 * z ** 1.3) * hi * U(.75, 1.2, n); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(5) * 1.75) ** .9, U(6.5, 10, n), 5, .42, (U(0, 1.4, n), U(0, 1.4, n), U(.3, .8, n)), bright=(.62, 1.05) if layer == 0 else (.8, 1.4), root=.42, roll=.45))
+        p = spread(who, M(70, 1.1), lambda P: reg(P) * step(26, 10, inside(who, P)[0]) * step(780, 796, P[:, 1]) * step(70, 100, P[:, 2]), rng); n = len(p); full.append(lay(p, U(24, 34, n), 1 + (U(13, 21, n))[:, None] * np.sin(t(5) * 1.7) ** .8, U(9, 14, n), 5, .22, (U(0, 1, n), U(0, .6, n), U(.3, .7, n)), bright=(.8, 1.4), root=.55, roll=.5))
+        side = side if dense else (lambda P: reg(P) * step(752, 772, P[:, 1]) * step(800, 780, P[:, 1])); p = spread(who, M(260, .30), side, rng); n = len(p); f = step(715, 785, p[:, 1]); full.append(lay(p, 9 + 15 * f, .5 + (1.2 + 5.3 * f)[:, None] * t(3) ** .8, U(5, 7.5, n), 3, .30, bright=(.7, 1.15), root=.6, roll=.25))
     elif who == 'baran':
         top = lambda P: reg(P) * step(770, 790, P[:, 1]); side = lambda P: reg(P) * step(690, 715, P[:, 1]) * step(800, 776, P[:, 1])
         for layer, (n, hi) in enumerate(((190, .55), (210, 1.))):
-            p = spread(who, n, top, rng); n = len(p); z = step(0, 110, p[:, 2]); L = (40 + 26 * z) * U(.8, 1.2, n); h = (8 + 9 * z) * hi * U(.75, 1.2, n); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(6) * 2.2) ** .75, U(8, 12, n), 6, .22, (U(.5, 2.4, n), U(.3, 1.4, n), U(.6, 1.2, n)), bright=(.62, 1.05) if layer == 0 else (.8, 1.35), root=.45, roll=.30))
-        p = spread(who, 60, lambda P: reg(P) * step(26, 10, inside(who, P)[0]) * step(770, 790, P[:, 1]) * step(60, 95, P[:, 2]), rng); n = len(p); full.append(lay(p, U(46, 66, n), 1 + (U(10, 17, n))[:, None] * np.sin(t(6) * 2.1) ** .6, U(7, 10, n), 6, .18, (U(.4, 2, n), U(.2, 1, n), U(.5, 1, n)), bright=(.8, 1.35), root=.55, roll=.35))
-        p = spread(who, 210, side, rng); n = len(p); f = step(700, 790, p[:, 1]); full.append(lay(p, 14 + 16 * f, .8 + (3 + 6 * f)[:, None] * np.sin(t(4) * 1.9) ** .7, U(6, 9, n), 4, .24, bright=(.7, 1.2), root=.55, roll=.22))
-        p = spread(who, 70, lambda P: reg(P) * step(666, 676, P[:, 1]) * step(716, 700, P[:, 1]) * step(20, 0, P[:, 2]), rng); n = len(p); worn.append(lay(p, U(12, 20, n), .6 + U(1.5, 4, n)[:, None] * t(3), U(5, 8, n), 3, .25, bright=(.7, 1.1), root=.6))
+            if not dense and layer == 0: continue
+            p = spread(who, M(n), top, rng); n = len(p); z = step(0, 110, p[:, 2]); L = (40 + 26 * z) * U(.8, 1.2, n); h = (8 + 9 * z) * hi * U(.75, 1.2, n); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(6) * 2.2) ** .75, U(8, 12, n), 6, .22, (U(.5, 2.4, n), U(.3, 1.4, n), U(.6, 1.2, n)), bright=(.62, 1.05) if layer == 0 else (.8, 1.35), root=.45, roll=.30))
+        p = spread(who, M(60, 1.2), lambda P: reg(P) * step(26, 10, inside(who, P)[0]) * step(770, 790, P[:, 1]) * step(60, 95, P[:, 2]), rng); n = len(p); full.append(lay(p, U(46, 66, n), 1 + (U(10, 17, n))[:, None] * np.sin(t(6) * 2.1) ** .6, U(7, 10, n), 6, .18, (U(.4, 2, n), U(.2, 1, n), U(.5, 1, n)), bright=(.8, 1.35), root=.55, roll=.35))
+        side = side if dense else (lambda P: reg(P) * step(742, 762, P[:, 1]) * step(800, 776, P[:, 1])); p = spread(who, M(230, .28), side, rng); n = len(p); f = step(700, 790, p[:, 1]); full.append(lay(p, 14 + 16 * f, .8 + (3 + 6 * f)[:, None] * np.sin(t(4) * 1.9) ** .7, U(6, 9, n), 4, .24, bright=(.7, 1.2), root=.55, roll=.22))
     elif who == 'deniz':
         any_ = lambda P: reg(P) * step(700, 722, P[:, 1])
         for layer, (n, hi, b) in enumerate(((190, .50, (.55, .95)), (200, .85, (.75, 1.2)), (150, 1.15, (.85, 1.45)))):
-            p = spread(who, n, any_, rng); n = len(p); y = step(705, 800, p[:, 1]); fr = step(80, 118, p[:, 2]); L = (30 + 30 * y - 6 * fr) * U(.75, 1.2, n); h = (9 + 13 * y) * hi * U(.75, 1.25, n); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(9) * 1.95) ** .7, U(6.5, 10, n), 9, .50, (U(2.0, 4.6, n), U(1.6, 3.8, n), U(.9, 1.9, n)), bright=b, root=.42, roll=.55, stiff=.72))
-        p = spread(who, 80, lambda P: reg(P) * step(664, 674, P[:, 1]) * step(716, 700, P[:, 1]) * step(28, 6, P[:, 2]), rng); n = len(p); worn.append(lay(p, U(20, 34, n), .6 + U(3, 9, n)[:, None] * t(6) ** .8, U(5, 8, n), 6, .45, (U(1.4, 3.2, n), U(1, 2.6, n), U(.8, 1.5, n)), bright=(.7, 1.3), root=.55))
-        p = spread(who, 16, lambda P: reg(P) * step(715, 725, P[:, 1]) * step(752, 742, P[:, 1]) * step(66, 74, P[:, 2]), rng); n = len(p); worn.append(lay(p, U(14, 22, n), .6 + U(2, 5, n)[:, None] * t(5), U(4, 6, n), 5, .35, (U(1, 2.4, n), U(.8, 2, n), U(.7, 1.2, n)), bright=(.75, 1.2), root=.6, w=lambda x, N: np.tile([0., -1., .05], (len(x), 1))))
+            if not dense and layer == 0: continue
+            p = spread(who, M(n, .8), any_, rng); n = len(p); y = step(705, 800, p[:, 1]); fr = step(80, 118, p[:, 2]); L = (30 + 30 * y - 6 * fr) * (1 if dense else 1 - .34 * step(50, 104, p[:, 2])) * U(.75, 1.15, n); h = (9 + 12 * y) * hi * U(.75, 1.15, n) * (1 if dense else .88); full.append(lay(p, L, 1 + h[:, None] * np.sin(t(9) * 1.95) ** .7, U(8.5, 13, n), 9, .42, (U(1.2, 2.8, n), U(.7, 1.9, n), U(.8, 1.6, n)), bright=b, root=.42, roll=.55, stiff=.72))
+        p = spread(who, 54, lambda P: reg(P) * step(670, 680, P[:, 1]) * step(716, 700, P[:, 1]) * step(20, 0, P[:, 2]), rng); n = len(p); worn.append(lay(p, U(13, 21, n), .6 + U(1.5, 4, n)[:, None] * t(6) ** .8, U(9, 13, n), 6, .24, (U(.4, 1.2, n), U(.3, .9, n), U(.6, 1.1, n)), bright=(.7, 1.3), root=.55))
     else:
         for layer, (n, hi, b) in enumerate(((200, .45, (.62, 1.0)), (230, 1., (.8, 1.35)))):
-            p = spread(who, n, lambda P: reg(P) * step(694, 712, P[:, 1]), rng); n = len(p); d = np.linalg.norm(p - NAPE, axis=1); L = np.minimum(d * 1.15, 120) * U(.75, 1.0, n); h = (3 + 7 * step(700, 800, p[:, 1])) * hi * U(.7, 1.2, n); full.append(lay(p, L, .8 + h[:, None] * np.sin(t(8) * 2.9 + .12) ** .6 if False else .8 + h[:, None] * np.clip(np.sin(np.minimum(t(8) * 2.4 + .15, 2.6)), .15, 1) ** .7, U(9, 14, n), 8, .12, (U(0, 1.5, n), U(0, .8, n), U(.3, .9, n)), bright=b, root=.62, roll=.18, stiff=.4))
-        front = lambda P: reg(P) * step(20, 8, inside(who, P)[0]) * step(730, 750, P[:, 1]) * step(56, 70, P[:, 2]); p = spread(who, 90, front, rng); n = len(p); full.append(lay(p, U(70, 105, n), .7 + U(3, 7, n)[:, None] * np.sin(t(8) * 2.5 + .2) ** .7, U(7, 11, n), 8, .10, (U(0, 1.6, n), U(0, .8, n), U(.3, .9, n)), bright=(.8, 1.4), root=.7, roll=.2, stiff=.4))
-        p = spread(who, 110, lambda P: reg(P) * step(664, 674, P[:, 1]) * step(712, 700, P[:, 1]) * step(48, 30, P[:, 2]), rng); n = len(p); d = np.linalg.norm(p - NAPE, axis=1); worn.append(lay(p, np.clip(d * .95, 8, 80), .8 + U(2, 5, n)[:, None] * np.sin(t(5) * 2.4 + .2), U(6, 10, n), 5, .10, bright=(.75, 1.25), root=.7, roll=.15, stiff=.3))
+            if not dense and layer == 0: continue
+            p = spread(who, M(n, .7), lambda P: reg(P) * step(694, 712, P[:, 1]), rng); n = len(p); d = np.linalg.norm(p - NAPE, axis=1); L = np.minimum(d * 1.15, 120) * U(.75, 1.0, n); h = (3 + 7 * step(700, 800, p[:, 1])) * hi * U(.7, 1.2, n); full.append(lay(p, L, .8 + h[:, None] * np.sin(t(8) * 2.9 + .12) ** .6 if False else .8 + h[:, None] * np.clip(np.sin(np.minimum(t(8) * 2.4 + .15, 2.6)), .15, 1) ** .7, U(9, 14, n), 8, .12, (U(0, 1.5, n), U(0, .8, n), U(.3, .9, n)), bright=b, root=.62, roll=.18, stiff=.4))
+        front = lambda P: reg(P) * step(20, 8, inside(who, P)[0]) * step(730, 750, P[:, 1]) * step(56, 70, P[:, 2]); p = spread(who, M(90), front, rng); n = len(p); full.append(lay(p, U(70, 105, n), .7 + U(3, 7, n)[:, None] * np.sin(t(8) * 2.5 + .2) ** .7, U(7, 11, n), 8, .10, (U(0, 1.6, n), U(0, .8, n), U(.3, .9, n)), bright=(.8, 1.4), root=.7, roll=.2, stiff=.4))
+        p = spread(who, 110, lambda P: reg(P) * step(664, 674, P[:, 1]) * step(712, 700, P[:, 1]) * step(24, 8, P[:, 2]), rng); n = len(p); d = np.linalg.norm(p - NAPE, axis=1); worn.append(lay(p, np.clip(d * .95, 8, 80), .8 + U(2, 5, n)[:, None] * np.sin(t(5) * 2.4 + .2), U(6, 10, n), 5, .10, bright=(.75, 1.25), root=.7, roll=.15, stiff=.3))
         q = np.array([[s * x, y, z] for s in (1, -1) for x, y, z in ((61, 748, 88), (64, 741, 80), (66, 735, 74))], float); n = len(q); worn.append(lay(q, U(44, 74, n), 1 + U(4, 9, n)[:, None] * np.sin(t(8) * 2.6), U(3.0, 4.6, n), 8, .10, (U(2, 4.5, n), U(1, 2.5, n), U(.6, 1.1, n)), cells=[WISP], bright=(.9, 1.4), root=.8, w=lambda x, N: np.stack([np.zeros(len(x)), -np.ones(len(x)), .30 * step(735, 700, x[:, 1])], 1)))      # fine locks before the ears
-    if who == 'baran':
+    if who == 'baran' and not dense:
         from paint import raster, _flow
         r = raster('head', 512); _, m = inside(who, None); b = beard_mask(r.P, m['ears'], r.at(r.m.at(K.fields()['ring_mouth']))) * (1 - m['lips']); p = spread(who, 760, lambda P: step(.35, .9, b), rng); n = len(p); under = step(640, 618, p[:, 1]); lip = step(664, 668, p[:, 1]) * step(30, 22, np.abs(p[:, 0]))
-        worn.append(lay(p, (8.5 + 4 * under - 2.5 * lip) * U(.75, 1.25, n), .3 + ((1.6 + 2.4 * under - .4 * lip) * U(.6, 1.4, n))[:, None] * t(2), U(4, 6.5, n) - lip, 2, .40, cells=[BEARD, BEARD + 1], bright=(.65, 1.55), root=.7, roll=.4, w=_flow))
+        worn.append(lay(p, (8.5 + 4 * under - 2.5 * lip) * U(.75, 1.25, n), .3 + ((1.6 + 2.4 * under - .4 * lip) * U(.6, 1.4, n))[:, None] * t(2), U(4, 6.5, n) - lip, 2, .40, cells=[BEARD, BEARD + 1], bright=(.6, 1.15), root=.8, roll=.4, w=_flow))
     return dict(full=join(*full) if full else None, worn=join(*worn) if worn else None)
 
 
@@ -159,7 +162,7 @@ def _line(cov, col, X, W, y0, y1, b, a):
             if k > .01: e = (x + .5 - c) / (r + .5); cov[y, x] = 1 - (1 - cov[y, x]) * (1 - k); col[y, x] = col[y, x] * (1 - k) + b * (1 - .35 * e * e) * k
 
 
-def lock(w, h, n, rng, tip=.5, wide=2.2, short=.70, wave=.03, spreadx=.44, start=.03):
+def lock(w, h, n, rng, tip=.5, wide=2.2, short=.70, wave=.03, spreadx=.44, start=.13):
     cov, col = np.zeros((h, w)), np.full((h, w), .6); t = np.arange(h) / h; order = np.argsort(rng.random(n))
     for i in order:
         x0 = .5 + rng.uniform(-1, 1) * spreadx; xc = .5 + rng.normal(0, .10) + (x0 - .5) * (1 - tip); e = rng.uniform(short, .995); s = rng.uniform(0, start); u = np.clip((t - s) / (e - s), 0, 1); x = x0 + (xc - x0) * u ** 1.7 + wave * np.sin(u * rng.uniform(2, 5) + rng.uniform(0, 6)) * u + rng.normal(0, .004) * np.sin(u * 14); r = wide * rng.uniform(.6, 1.15) * (1 - .75 * u ** 2.2)
@@ -174,7 +177,54 @@ def picture(who, S=1024):
     q = 2; rng = np.random.default_rng(WHO[who]['seed'] + 50); W, Hh = S * q, S * q // 2; A, B = np.zeros((Hh, W)), np.full((Hh, W), .7); c = W // 8; m = c // 16
     for i, (n, tip, wide, short, wave, sp) in enumerate(((62, .35, 2.6, .80, .02, .45), (56, .60, 2.5, .74, .03, .44), (46, .75, 2.4, .68, .04, .42), (40, .85, 2.3, .62, .05, .40), (50, .50, 2.4, .60, .06, .43), (11, .70, 1.5, .60, .07, .30))): a, b = lock(c - 2 * m, Hh, n, rng, tip, wide, short, wave, sp); A[:, i * c + m:(i + 1) * c - m] = a; B[:, i * c + m:(i + 1) * c - m] = b
     for i in (6, 7): a, b = lock(c - 2 * m, Hh // 2, 26, rng, .35, 2.5, .50, .05, .42, .18); A[Hh // 2:, i * c + m:(i + 1) * c - m] = a; B[Hh // 2:, i * c + m:(i + 1) * c - m] = b
-    A, B = (x.reshape(Hh // q, q, S, q).mean((1, 3)) for x in (A, B)); hc = lin(WHO[who]['hair']); im = np.zeros((Hh // q, S, 4), F32); k = B[..., None]; warm = np.array([1.10, 1.0, .88], F32); im[..., :3] = np.clip(hc * k * 1.25 * (1 + (warm - 1) * np.clip(k - .8, 0, 1)), 0, 1); im[..., 3] = np.clip(A * 1.15, 0, 1)
+    A, B = (x.reshape(Hh // q, q, S, q).mean((1, 3)) for x in (A, B)); hc = lin(WHO[who]['hair']); im = np.zeros((Hh // q, S, 4), F32); k = B[..., None]; warm = np.array([1.10, 1.0, .88], F32); im[..., :3] = np.clip(hc * k * 1.08 * (1 + (warm - 1) * np.clip(k - .8, 0, 1)), 0, 1); im[..., 3] = np.clip(A * 1.15, 0, 1)
     f = S // 4
     for up, y0 in ((True, 0), (False, S // 8)): l = lash(f, up, '#120c09', seed=4, density=1.25 if who == 'defne' else 1., length=1.); l = l[:S // 8] if l.shape[0] >= S // 8 else np.pad(l, ((0, S // 8 - l.shape[0]), (0, 0), (0, 0))); im[y0:y0 + S // 8, S - f:, :3] = lin(l[..., :3]); im[y0:y0 + S // 8, S - f:, 3] = np.clip(l[..., 3] * (1.3 if up else .8), 0, 1)
     im[..., :3] = srgb(im[..., :3]); return im
+
+
+# ==================================================================================================== the closed mass below the single locks
+AXIS, MID, WIDE = nrm(np.array([[0., .876, -.482]]))[0], np.array([0., 745., 35.]), 1.80
+
+
+def flat(p):
+    """Point → place on the picture of the mass (0 … 1): seen from the middle of the skull, the crown in the middle, equal areas, so that there is no pole."""
+    d = nrm(np.asarray(p, float) - MID); r = np.sqrt(np.maximum(2 * (1 - d @ AXIS), 0)); q = np.stack([d[:, 0], d @ np.cross(AXIS, (1., 0, 0))], 1); q = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-6) * r[:, None]; return .5 + q / (2 * WIDE)
+
+
+@nb.njit(cache=True)
+def _press(Q, H, U, C, F, A, z, out):
+    """Prints strips on the picture; what lies higher over the skin covers what is below it."""
+    S = z.shape[0]; ah, aw = A.shape[:2]
+    for f in range(len(F)):
+        a, b, c = F[f]; x0, y0, x1, y1, x2, y2 = Q[a, 0], Q[a, 1], Q[b, 0], Q[b, 1], Q[c, 0], Q[c, 1]; ar = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(ar) < 1e-3: continue
+        lx, hx, ly, hy = min(x0, x1, x2), max(x0, x1, x2), min(y0, y1, y2), max(y0, y1, y2)
+        if hx - lx > S / 4 or hy - ly > S / 4: continue
+        for y in range(max(int(ly), 0), min(int(hy) + 2, S)):
+            for x in range(max(int(lx), 0), min(int(hx) + 2, S)):
+                px, py = x + .5, y + .5; w1 = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) / ar; w2 = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) / ar; w0 = 1 - w1 - w2
+                if w0 < -1e-4 or w1 < -1e-4 or w2 < -1e-4: continue
+                h = w0 * H[a] + w1 * H[b] + w2 * H[c]
+                if h <= z[y, x]: continue
+                u = int(w0 * U[a, 0] + w1 * U[b, 0] + w2 * U[c, 0]); v = int(w0 * U[a, 1] + w1 * U[b, 1] + w2 * U[c, 1]); u = min(max(u, 0), aw - 1); v = min(max(v, 0), ah - 1)
+                if A[v, u, 3] < .5: continue
+                z[y, x] = h; k = w0 * C[a] + w1 * C[b] + w2 * C[c]
+                for i in range(3): out[y, x, i] = A[v, u, i] * k
+                out[y, x, 3] = 1
+
+
+def mass(who, S=1024, many=6):
+    """Hundreds of locks pressed on one closed shell over the skull: thick hair without gaps. → strips-like dict and its picture (S, S, 4)"""
+    from paint import raster, lin, srgb
+    from rider_face import WHO, hairline
+    from scipy import ndimage as nd
+    from scipy.spatial import cKDTree
+    hc = lin(WHO[who]['hair']); L = locks(who, many)['full']; at = picture(who, 1024); at = np.concatenate([lin(at[..., :3]), at[..., 3:]], 2).astype(F32); n = S * 2; mm = n / (2 * WIDE * 97)
+    z, out = np.zeros((n, n), F32), np.zeros((n, n, 4), F32); _press((flat(L['foot'] + L['off']) * n).astype(float), L['h'].astype(float), (L['uv'] * (at.shape[1], at.shape[0])).astype(float), L['c'].astype(float), L['F'].astype(np.int64), at, z, out)
+    r = raster('head', 512); e, m = inside(who, None); ok = m['ears'] < .3; k = 256; g = (np.arange(k) + .5) / k; gx, gy = np.meshgrid(g, g); _, i = cKDTree(flat(r.P[ok])).query(np.stack([gx.ravel(), gy.ravel()], 1)); E = np.kron(e[ok][i].reshape(k, k), np.ones((n // k, n // k))); E = nd.gaussian_filter(E, n / k * .8)
+    H_ = nd.gaussian_filter(z, 2.2 * mm); deep = step(.2, 4.5, nd.gaussian_filter(z, 1.6 * mm) - z) * .75 + step(.5, 6., nd.gaussian_filter(z, 5 * mm) - z) * .35; col = np.where(out[..., 3:] > 0, out[..., :3], hc * .42) * (1 - .62 * np.clip(deep, 0, 1))[..., None]; full = step(.50, .86, nd.gaussian_filter(out[..., 3], 2.6 * mm)); al = np.maximum(out[..., 3] * step(-14, -2, E), step(3, 10, E) * full)      # closed only where locks lie: shaved sides keep the short hair painted on the skin
+    col = nd.gaussian_filter(col, (.5, .5, 0)); sm = lambda a: a.reshape(S, 2, S, 2, -1).mean((1, 3)); A = sm(al); im = np.concatenate([srgb(np.clip(sm(col * np.maximum(al, .02)[..., None]) / np.maximum(sm(np.maximum(al, .02)), 1e-3), 0, 1)), A], 2)
+    f = H.part('head', 1); c = f.canon * 1000; N = H.normals(c, f.f); F = np.concatenate([f.f[:, [0, 1, 2]], f.f[:, [0, 2, 3]]]); mk = K.masks(f); ev = hairline(who, c, mk['hair_edge']); ok = (ev > -7) & (mk['ears'] < .35) & (c[:, 1] > 655); F = F[ok[F].all(1)]; ids, F = np.unique(F, return_inverse=True); F = F.reshape(-1, 3); c, N, ev = c[ids], N[ids], ev[ids]
+    q = flat(c) * n; h = .45 + .84 * nd.map_coordinates(H_, [q[:, 1] - .5, q[:, 0] - .5], order=1) * step(-4, 9, ev); X = c + N * h[:, None]
+    print('   mass', who, len(L['foot']) // 12, 'locks', len(c), 'points', len(F), 'triangles, height', h.mean().round(1), h.max().round(1)); return dict(foot=c, off=N * h[:, None], n=H.normals(X, F), uv=flat(X), c=np.ones(len(c)), F=F, t=flow(who, c, N), h=h), im
