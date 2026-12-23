@@ -106,11 +106,12 @@ export class RiderRig {
     this.dt = dt; this._torso(p); this._prop(p);
     // Where arms and legs were too short the body has given way (_near). When a hand lets go it does not fall back in one picture: it starts from where it had given way to and swings home
     const G = this.gave, hx = p.hips.x, hy = p.hips.y, hz = p.hips.z; G.multiplyScalar(dt < 0 ? 0 : Math.exp(-13 * dt)); if (G.lengthSq() > 1e-8) { p.hips.add(G); for (const n of CHAIN) this.wp[n].add(G); }
-    for (let i = 0; i < 6 && this._near(p, !i); i++); G.set(p.hips.x - hx, p.hips.y - hy, p.hips.z - hz);
+    this.held = false; for (let i = 0; i < (this.held ? 3 : 6) && this._near(p, !i, i); i++); G.set(p.hips.x - hx, p.hips.y - hy, p.hips.z - hz);
     for (const L of SIDES) {
       const H = p[L.hand], F = p[L.foot]; this._shoulder(p, L); if (H.free) this._loose(L.upperArm, L.foreArm, L.hand, H.pos, p[L.elbow], L.sg); else this._arm(p, L);
       this._child('hips', L.thigh); if (F.free) this._loose(L.thigh, L.shin, L.foot, F.pos, p[L.knee], L.sg); else this._leg(p, L);
       this._child(L.foot, L.toe); this.wq[L.toe].copy(this.wq[L.foot]).multiply(_q.copy(this.rest[L.foot].q).invert()).multiply(this.rest[L.toe].q);
+      if (F.bend) { this.wq[L.toe].premultiply(_q.setFromAxisAngle(_z.set(0, 0, 1).applyQuaternion(F.rot), F.bend)); F.bend = 0; }      // heel up: the toes stay flat on the ground
     }
     this._write();
     for (const m of this.morphs) for (const L of SIDES) { const i = m.morphTargetDictionary[L.open], j = m.morphTargetDictionary[L.pull]; if (i !== undefined) m.morphTargetInfluences[i] = p[L.open]; if (j !== undefined) m.morphTargetInfluences[j] = p[L.pull] * p[L.hand].hold;
@@ -149,13 +150,15 @@ export class RiderRig {
     const h = this.dt, up = this.up = h < 0 ? to : this.up + (to - this.up) * (1 - Math.exp(-15 * h)), d = to - up; if (Math.abs(d) > 1e-4) { p.hipPitch += d; p.chestPitch += d; this._torso(p); }
   }
   // Hands that hold the bar and feet that stand on the pedals stay where they are: where arms or legs are too short (or folded too far) the body gives way
-  _near(p, first) {
+  _near(p, first, turn) {
     const { wp, wq, dim: D } = this; let moved = false;
     for (const L of SIDES) {
       const H = p[L.hand], F = p[L.foot];
       if (H.hold > 0.01 && !H.free) { this._shoulder(p, L); _g.copy(H.pos).sub(wp[L.upperArm]).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a); moved = this._pull(p, wp[L.upperArm], _a, D.arm * ARM[0], this._most(L.sg > 0 ? 0 : 1, wp[L.upperArm], _a, D.arm * ARM[1], first), H.hold ** 3) || moved; }
       if (F.hold > 0.01 && !F.free) { this._child('hips', L.thigh); this._end(L.sole, F.pos, F.rot, _a).add(_c.set(0, F.up, 0).applyQuaternion(F.rot)); moved = this._pull(p, wp[L.thigh], _a, D.leg * LEG[0], this._most(L.sg > 0 ? 2 : 3, wp[L.thigh], _a, D.leg * LEG[1], first), F.hold) || moved; }
     }
+    // the seat above saddle and rear tyre (riderPoses.js `_seat`): the body goes up as a whole
+    if (this.limit) { const h = p.hips; _c.copy(h); this.limit(); _c.subVectors(h, _c); if (_c.lengthSq() > 1e-7) { this.held = true; for (const n of CHAIN) wp[n].add(_c); if (turn < 1 && _c.lengthSq() > 1e-5) moved = true; } }
     // and the chin stays above stem and number plate, however low the chest comes
     if (p.clear > 0) {
       const o = this.off.headCenter, q = _q.copy(wq.head).multiply(_q2.copy(this.rest.head.q).invert()), C = _a.copy(o.p).applyQuaternion(wq.head).add(wp.head), X = _x.set(1, 0, 0).applyQuaternion(q), Y = _y.set(0, 1, 0).applyQuaternion(q);

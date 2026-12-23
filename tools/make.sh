@@ -55,6 +55,7 @@ case $what in
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
+  jump) node tools/try/jump.mjs $id "$@";;             # jump fener 284,454 [n=5] [way=long] [only=side_wall]: the first pictures after the camera has jumped, one by one
   ride) node tools/try/ride.mjs $id "$@";;
   rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
   kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed

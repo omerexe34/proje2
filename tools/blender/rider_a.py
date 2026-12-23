@@ -397,6 +397,10 @@ def arms():
     import rider_a_arm as A; A.build(sys.modules[__name__])
 
 
+def skin_again():
+    import rider_a_arm as A; A.repaint(sys.modules[__name__])
+
+
 STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', *(('neck',) if WHO == 'kaan' else ('headgear', 'body', *(['pads'] if R_.pads else []))), 'export']
 if __name__ == '__main__':
     import warnings; warnings.filterwarnings('ignore')
