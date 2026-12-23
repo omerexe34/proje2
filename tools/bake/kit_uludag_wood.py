@@ -41,14 +41,16 @@ def tubes(b, p, q, r0, r1, m, en=None, n=8, k=1, bend=0.0, caps=(True, True)):
 
 
 def splits(b, line, mat, en, hw=1.2, w=.165, jit=.05, gap=.007):
-    """Deck of split logs: flat side up, exactly on the riding line, round side down."""
-    un = P.plain('mt_under', '#3d2e22', .9, .1); u = [(x, z - .062) for x, z in line]; [b.quad((x0, -hw + .02, z0), (x1, -hw + .02, z1), (x1, hw - .02, z1), (x0, hw - .02, z0), un) for (x0, z0), (x1, z1) in zip(u[:-1], u[1:])]
-    for (x0, z0), (x1, z1) in zip(line[:-1], line[1:]):
+    """Deck of split logs: flat side up, exactly on the riding line, round side with its bark down."""
+    ub = P.timber('splitbark', '#6a5440', .55, 17); ub.dens = .4
+    un = P.plain('mt_under', '#3d2e22', .9, .1); u = [(x, z - .062) for x, z in line]; [b.quad((x0, -hw + .02, z0), (x1, -hw + .02, z1), (x1, hw - .02, z1), (x0, hw - .02, z0), un) for (x0, z0), (x1, z1) in zip(u[:-1], u[1:])]; [b.quad((x0, hw - .02, z0 - .002), (x1, hw - .02, z1 - .002), (x1, -hw + .02, z1 - .002), (x0, -hw + .02, z0 - .002), un, .5) for (x0, z0), (x1, z1) in zip(u[:-1], u[1:])]
+    for g, ((x0, z0), (x1, z1)) in enumerate(zip(line[:-1], line[1:])):
         L = math.hypot(x1 - x0, z1 - z0); n = max(1, round(L / w)); M4, _ = P.frame((x0, 0, z0), (x1, 0, z1))
         with b.at(m=M4):
             for i in range(n):
                 a, e = L * i / n + gap / 2, L * (i + 1) / n - gap / 2; c, h = (a + e) / 2, (e - a) / 2; y0, y1 = -hw - jit * b.r.random(), hw + jit * b.r.random(); q = .012; rn = float(b.r.random()); o = rn * 40; pr = [(a + q, 0.), (a, -q), (a + .008, -.045), (c - h * .55, -.085), (c + h * .55, -.085), (e - .008, -.045), (e, -q), (e - q, 0.)]; b.face(((a + q, y0, 0), (e - q, y0, 0), (e - q, y1, 0), (a + q, y1, 0)), mat, ((o, 0), (o, 2 * h), (o + 2 * hw, 2 * h), (o + 2 * hw, 0)), rn)
-                for j in range(len(pr) - 1): (u0, v0), (u1, v1) = pr[j], pr[j + 1]; j in (2, 3, 4) or b.face(((u1, y0, v1), (u0, y0, v0), (u0, y1, v0), (u1, y1, v1)), mat, ((o, .1), (o, .13), (o + 2 * hw, .13), (o + 2 * hw, .1)), rn, True)
+                rim = (g, i) in ((0, 0), (len(line) - 2, n - 1)); sd = pr if rim else pr[:3] + [(a + .008, -.085), (e - .008, -.085)] + pr[5:]      # between two logs a flat underside does
+                for j in range(len(pr) - 1): (u0, v0), (u1, v1) = sd[j], sd[j + 1]; (rim or j not in (2, 4)) and b.face(((u1, y0, v1), (u0, y0, v0), (u0, y1, v0), (u1, y1, v1)), ub if j in (2, 3, 4) else mat, ((o, .1), (o, .13), (o + 2 * hw, .13), (o + 2 * hw, .1)), rn)
                 b.face([(u, y0, v) for u, v in pr[::-1]], en, [(u - c, v) for u, v in pr[::-1]], rn, True) if en else None; b.face([(u, y1, v) for u, v in pr], en, [(u - c, v) for u, v in pr], rn, True)
 
 
@@ -63,7 +65,10 @@ def crib(b, line, t, XL, ys=(-1.06, 1.06), d=.25, x0=0.0, low=0.0, cross=True, f
         if cross and k % 2 == 0:
             for x in np.arange(a + .35, e - .15, 1.15): x = x + r.uniform(-.1, .1); tubes(b, (x, ys[0] - .24 - .06 * r.random(), z + d * .47), (x, ys[1] + .22, z + d * .47), .075, .07, t.dark, t.end, 7)
         k += 1
-    if earthfill: b.quad((x0 + .1, ys[0] + .05, low - .1), (XL - .04, ys[0] + .05, low - .1), (XL - .04, ys[0] + .05, top_z(XL) - .02), (x0 + .1, ys[0] + .05, top_z(x0 + .1) - .01), t.earth); b.quad((XL - .1, ys[1] - .05, low - .1), (x0 + .1, ys[1] - .05, low - .1), (x0 + .1, ys[1] - .05, top_z(x0 + .1) - .01), (XL - .1, ys[1] - .05, top_z(XL) - .02), t.earth)
+    if earthfill:                                                                # cut along the deck: one straight edge would stand up through a hollow deck
+        for y, sg, e in ((ys[0] + .05, 1, XL - .04), (ys[1] - .05, -1, XL - .1)):
+            rn = float(b.r.random()); X = np.linspace(x0 + .1, e, 9); zt = [max(low - .09, top_z(x) - (.006 if 0 < i < 8 else .012)) for i, x in enumerate(X)]
+            for i in range(8): q = [(X[i], y, low - .1), (X[i + 1], y, low - .1), (X[i + 1], y, zt[i + 1]), (X[i], y, zt[i])]; b.face(q[::sg], t.earth, None, rn)
     if front:
         j = 0
         while low + d * .5 + j * d * .95 + d * .5 < top_z(XL): z = low + d * .5 + j * d * .95; tubes(b, (XL - .10, ys[0] - .10, z), (XL - .10, ys[1] + .10, z), d * .48, d * .45, t.pole, t.end, 8); j += 1
@@ -157,7 +162,7 @@ def log_ride():
     ea = t.earth; xs = np.linspace(-.6, L + .7, 15); sid = b._sid(); prof = [(-2.35, -4.6), (-1.75, -3.0), (-1.25, -1.95), (-.72, -1.30), (0, -1.15), (.72, -1.30), (1.25, -1.9), (1.75, -3.0), (2.3, -4.6)]; G = [[(x + .12 * math.sin(j * 3 + i), y * (1 + .10 * math.sin(i * 1.9 + j)), z - .12 - .20 * math.sin(i * 1.3 + j * .8) * (z > -4) - (.5 if i in (0, 14) and z > -4 else 0)) for j, (y, z) in enumerate(prof)] for i, x in enumerate(xs)]
     for i in range(14):
         for j in range(8): b.face((G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]), ea, None, .5, False, sid)
-    for i in (0, 14): b.face(G[i], ea, None, .5, i == 0)
+    for i in (0, 14): b.face(G[i], ea, None, .5, i == 14)
     for i, (x, y, z, q) in enumerate(((.7, -1.25, -1.6, .45), (2.6, -1.05, -1.45, .34), (4.4, -1.35, -1.75, .55), (6.6, -1.05, -1.5, .33), (8.5, -1.3, -1.7, .5), (10.6, -1.1, -1.55, .4), (-.6, -1.0, -2.0, .5), (-.7, .7, -2.0, .55), (3.4, 1.2, -1.6, .45), (8.0, 1.25, -1.7, .5))): rockform(b, x, y, z, q, q * .85, q * .75, t.rock, 1410 + i, 1, 10, .12, low=-9)
     for i, (x, a, l) in enumerate(((2.2, 1.35, .55), (4.9, 1.9, .40), (7.3, 1.25, .75), (9.6, 1.6, .5), (3.5, -1.5, .5), (8.3, -1.3, .6))): y, z = -math.sin(a) * .82, -.63 + math.cos(a) * .82; tubes(b, (x, y, z), (x + .18, y - math.sin(a) * l, z + math.cos(a) * l + .1), .085, .05, t.bark, t.end, 7, 2, .03)
     fu = S.flat('fungus', '#dcae66', .7, .15)
@@ -184,7 +189,7 @@ def barn_roof():
     zt = -.30; zm = -1.45                                                       # walls: stone foot, log beam, boards
     for i in range(int((y1 - y0) / .62) + 1): y = y0 + .18 + i * .62; tubes(b, (-.30, y, -.36), (.4, y, -.36), .085, .085, t.pole, t.end, 9, caps=(True, False))
     for i in range(int(L / .72) + 1): x = .22 + i * .72; x < L and tubes(b, (x, y0 - .24, -.36), (x, y0 + .3, -.36), .08, .08, t.pole, t.end, 8, caps=(True, False))
-    b.quad((0, y1, -5), (0, y0, -5), (0, y0, zm), (0, y1, zm), st); b.quad((0, y0, -5), (L, y0, -5), (L, y0, zm), (0, y0, zm), st); b.quad((L, y0, -5), (L, y1, -5), (L, y1, zt), (L, y0, zt), wd); b.quad((L, y1, -5), (0, y1, -5), (0, y1, zt), (L, y1, zt), wd)
+    b.quad((0, y1, -5), (0, y0, -5), (0, y0, zm), (0, y1, zm), st); b.quad((0, y0, -5), (L, y0, -5), (L, y0, zm), (0, y0, zm), st); b.quad((L, y0, -5), (L, y1, -5), (L, y1, zm), (L, y0, zm), st); b.quad((L, y0, zm), (L, y1, zm), (L, y1, zt), (L, y0, zt), wd, .5); b.quad((L, y1, -5), (0, y1, -5), (0, y1, zt), (L, y1, zt), wd)
     beam(b, (.03, y1 + .05, zm), (.03, y0 - .05, zm), .20, .18, t.beam); beam(b, (-.05, y0 + .03, zm), (L, y0 + .03, zm), .20, .18, t.beam); b.quad((0, y0, zt), (L, y0, zt), (L, y1, zt), (0, y1, zt), t.dark)
 
     def boards(o, u, x0, x1, z0, z1, holes=()):                                 # upright boards with cover strips on a wall
@@ -210,6 +215,16 @@ def barn_roof():
         can = P.shine('milkcan', '#8b9094', .32, 5, .5, rust=.2); [b.lathe([(.15, 0), (.16, .03), (.16, .38), (.09, .50), (.09, .58), (.115, .60), (.115, .64), (0, .66)], can, 12, x, -.32, zs) for x in (.42, .82)]
         bl = _wd(); bale(b, 1.02, -1.0, zs, 14, bl, seed=71); bale(b, .55, -.95, zs + .37, -8, bl, seed=72); bale(b, .1, -1.0, zs, 4, bl, seed=73)
     win = S.glass('barnglass', seed=4)
+    with P.apart(b, 1511):                                                       # right end: log beam, boards, hay door; soffit behind the edge boards
+        beam(b, (L - .03, y0 - .05, zm), (L - .03, y1 + .05, zm), .20, .18, t.beam)
+        with b.at(x=L, y=0, rot=90):
+            n = 14
+            for i in range(n): a, e = y0 + W_ * i / n, y0 + W_ * (i + 1) / n; (.05 < (a + e) / 2 < 1.65) or b.box(a + .004, e - .004, -.028 - .010 * (i % 2), .0, zm + .09, zt, wd, 'bu')
+            b.quad((.05, -.004, zm + .09), (1.65, -.004, zm + .09), (1.65, -.004, zt), (.05, -.004, zt), t.dark, .5)
+            for i in range(6): a = .10 + 1.5 * i / 6; b.box(a + .004, a + .246, -.030, -.004, zm + .13, zt - .10, red, 'b')
+            for z in (zm + .26, zt - .32): b.box(.12, 1.58, -.055, -.030, z, z + .11, lt, 'b')
+            for a, e, z0, z1 in ((-.02, .10, zm + .09, zt), (1.60, 1.72, zm + .09, zt), (.10, 1.60, zt - .10, zt)): b.box(a, e, -.065, .0, z0, z1, t.beam, 'b')
+        for a, e, c, d in ((0, L, y0 - .21, y0 + .35), (0, L, y1 - .35, y1 + .21), (-.01, .35, y0, y1), (L - .35, L + .01, y0, y1)): b.quad((a, d, -.255), (e, d, -.255), (e, c, -.255), (a, c, -.255), t.dark, .5)
     for a in (2.0, 5.6):                                                         # hatches on the front
         b.quad((a, y0 + .05, zm + .16), (a + .9, y0 + .05, zm + .16), (a + .9, y0 + .05, zt - .1), (a, y0 + .05, zt - .1), win); [rbox(b, x, x + .07, y0 - .05, y0 + .05, zm + .09, zt - .02, lt, .006, 'b', 'z') for x in (a - .05, a + .415, a + .88)]; [rbox(b, a - .08, a + .98, y0 - .07, y0 + .05, z, z + .07, lt, .006, 'b') for z in (zm + .10, zt - .10)]
     fx = 7.4                                                                     # firewood along the front, cart wheel
@@ -274,13 +289,14 @@ def shingles(b, x0, x1, z, m, d=.34, rise=.20, t=.028, n=None):
         for k in range(2):
             for i in range(n): a = x0 + (x1 - x0) * i / n; e = x0 + (x1 - x0) * (i + 1) / n; f0, f1 = k * .46, k * .46 + .56 + r.uniform(-.03, .03); y0, z0 = s * d * f0, z + rise * (1 - f0) + .012 * (1 - k); y1, z1 = s * d * f1, z + rise * (1 - f1) + .012 * (1 - k) + .012; q = ((a + .006, y1, z1), (e - .006, y1, z1), (e - .006, y0, z0), (a + .006, y0, z0)); rn = float(r.random()); b.face(q, m, ((0, 0), (0, .16), (.2, .16), (.2, 0)), rn, s > 0); b.face(((a + .006, y1, z1 - t), (e - .006, y1, z1 - t), (e - .006, y1, z1), (a + .006, y1, z1)), m, ((0, 0), (.16, 0), (.16, .02), (0, .02)), rn, s > 0)
     b.box(x0 - .02, x1 + .02, -.03, .03, z + rise - .01, z + rise + .045, m)
+    for s in (-1, 1): q = [(x0 + .01, s * d * 1.02, z - .026), (x1 - .01, s * d * 1.02, z - .026), (x1 - .01, 0, z + rise - .02), (x0 + .01, 0, z + rise - .02)]; b.face(q[::-1] if s < 0 else q, m, ((0, 0), (0, .3), (.3, .3), (.3, 0)), .3)      # its underside
 
 
 def roofed(b, x0, x1, z, name, seed, d=.36, rise=.20):
     """Shingled roof over a gate: two slopes with thickness."""
     from kit_uludag_houses import shingle
     m = shingle(name + '_roof', '#8f7454', seed, .15, .20, .35); w = P.timber(name + '_eave', '#6f4f33', .4, seed)
-    for s in (-1, 1): q = [(x0, s * d, z), (x1, s * d, z), (x1, 0, z + rise), (x0, 0, z + rise)]; uv = [(0, 0), (x1 - x0, 0), (x1 - x0, .42), (0, .42)]; b.face(q if s < 0 else q[::-1], m, uv if s < 0 else uv[::-1], .5); e = [(x0, s * d, z - .045), (x1, s * d, z - .045), (x1, s * d, z), (x0, s * d, z)]; b.face(e if s < 0 else e[::-1], w, None, .5); u = [(p[0], p[1], p[2] - .045) for p in q]; b.face(u[::-1] if s < 0 else u, w, None, .5); g = [(x0, s * d, z - .045), (x0, s * d, z), (x0, 0, z + rise), (x0, 0, z + rise - .045)]; b.face(g if s > 0 else g[::-1], w, None, .5)
+    for s in (-1, 1): q = [(x0, s * d, z), (x1, s * d, z), (x1, 0, z + rise), (x0, 0, z + rise)]; uv = [(0, 0), (x1 - x0, 0), (x1 - x0, .42), (0, .42)]; b.face(q if s < 0 else q[::-1], m, uv if s < 0 else uv[::-1], .5); e = [(x0, s * d, z - .045), (x1, s * d, z - .045), (x1, s * d, z), (x0, s * d, z)]; b.face(e if s < 0 else e[::-1], w, None, .5); u = [(p[0], p[1], p[2] - .045) for p in q]; b.face(u[::-1] if s < 0 else u, w, None, .5); g = [(x0, s * d, z - .045), (x0, s * d, z), (x0, 0, z + rise), (x0, 0, z + rise - .045)]; b.face(g[::-1] if s > 0 else g, w, None, .5); g = [(x1, *p[1:]) for p in g]; b.face(g if s > 0 else g[::-1], w, None, .5)
     tubes(b, (x0 - .03, 0, z + rise + .01), (x1 + .03, 0, z + rise + .01), .045, .045, w, None, 6)
 
 
@@ -303,7 +319,7 @@ def loggate(name, seed, im_text, col, H=3.75, band=.78, icon='mountain', checker
         roofed(b, -half - .34, half + .34, H + band + .13, name, seed)
         for i in range(8):                                                       # little flags on a rope under the beam
             x = -half + .9 + i * (2 * half - 1.8) / 7; z = H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6)); ma = P.cloth(f'{name}_b{i % 3}', (RED, CREAM, INK)[i % 3], CREAM, 'plain', soft=.35, hem=False)
-            with b.moving(wind=lambda p, z=z: max(0., (z - p[2]) * 1.4)): b.face(((x + .13, -.02, z), (x - .13, -.02, z), (x, -.03, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5); b.face(((x - .13, -.024, z), (x + .13, -.024, z), (x, -.034, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5)
+            with b.moving(wind=lambda p, z=z: max(0., (z - p[2]) * 1.4)): b.face(((x + .13, -.024, z), (x - .13, -.024, z), (x, -.034, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5); b.face(((x - .13, -.02, z), (x + .13, -.02, z), (x, -.03, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5)
         b.tube([(x, -.022, H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6))) for x in np.linspace(-half + .3, half - .3, 12)], .008, t.rope, 4)
         for s in (-1, 1): blades(b, t.grass, [(s * half - .45, -.35, 0), (s * half + .45, -.35, 0)], 16, .28, seed + s); blades(b, t.grass, [(s * half - .45, .35, 0), (s * half + .45, .35, 0)], 12, .28, seed + s + 3)
     b.extras = dict(kind='gate', posts=[NEAR, FAR], clear=round(H - .2, 2)); return b

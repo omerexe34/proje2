@@ -146,6 +146,9 @@ def slab(b, p, z0, z1, r, mat, rnd=None):
     for (A, za), (D, zb) in zip(R[:-1], R[1:]):
         for i in range(n): j = (i + 1) % n; b.face(((*A[i], za), (*A[j], za), (*D[j], zb), (*D[i], zb)), mat, None, rn, False, sid)
     b.face([(*q, z1) for q in R[-1][0]], mat, None, rn, False, sid)
+    for i in range(n):                                                         # the part that sticks out over the stairs, seen from below
+        q, k = p[i], p[(i + 1) % n]
+        if q[1] < -.66 and k[1] < -.66 and k[0] - q[0] > 1e-4: b.face(((q[0], q[1], z0), (q[0], -.655, z0), (k[0], -.655, z0), (k[0], k[1], z0)), mat, None, rn, False, 0)
 
 
 def plan(r, x0, x1, y0, y1, gap=0.016, skew=(0, 0), wob=0.012, corner=0.035, chips=()):
@@ -199,7 +202,7 @@ def spout(b, x, z, y, m, g, out=0.24, w=0.12):
 def shelf(b, x0, x1, z, y, mat, out=0.13, h=0.09, n=2):
     """A little ledge on corbels."""
     rbox(b, x0, x1, y - out, y + .03, z - h, z, mat, .016, 'b')
-    for i in range(n): x = x0 + (x1 - x0) * (i + .5) / n; b.prism([(y + .03, z - h - .15), (y + .03, z - h), (y - out * .72, z - h), (y - out * .45, z - h - .09), (y - .012, z - h - .15)][::-1], x - .05, x + .05, mat, 'x')
+    for i in range(n): x = x0 + (x1 - x0) * (i + .5) / n; b.prism([(y + .03, z - h - .15), (y + .03, z - h), (y - out * .72, z - h), (y - out * .45, z - h - .09), (y - .012, z - h - .15)], x - .05, x + .05, mat, 'x')
 
 
 def sprig(b, x, z, y, g, n=16, s=1.0, flower=None, share=0.0, leaf=None):
@@ -212,15 +215,17 @@ def sprig(b, x, z, y, g, n=16, s=1.0, flower=None, share=0.0, leaf=None):
 
 def weeds(b, x0, x1, y, z, g, n, h=.17):
     """Grass in a joint of the riding surface or along its edge."""
-    for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); b.face((p - u, p + u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1)))
+    for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); o = np.cross(-2 * u, np.array((d, e, q)) - u); o = o / np.linalg.norm(o) * .0015; b.face((p - u - o, p + u - o, p + (d, e, q) - o), g.grass, ((0, 0), (1, 0), (.5, 1)))
 
 
-def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=()):
+def body(b, L, joint, back, y=-0.66, z1=-0.17, holes=(), end=.03):
     """The core behind the stones: joints of the side of the stairs, the start, the far side and the end. holes: (xa, xb, za, zb) for niches."""
-    X = np.linspace(0, L, 4); [b.quad((u, y, l), (v, y, l), (v, y, t), (u, y, t), joint, .5) for p, q in zip(X[:-1], X[1:]) for u, v, l, t in around((p, q, DOWN, z1), holes, .001)]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L - .03, y, DOWN), (L - .03, -y, DOWN), (L - .03, -y, z1), (L - .03, y, z1), joint, .5); b.quad((L, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L, -y, z1), back, .5); b.quad((0.02, -.72, -.020), (L - .02, -.72, -.020), (L - .02, .72, -.020), (0.02, .72, -.020), joint, .5)
+    X = np.linspace(0, L, 4); [b.quad((u, y, l), (v, y, l), (v, y, t), (u, y, t), joint, .5) for p, q in zip(X[:-1], X[1:]) for u, v, l, t in around((p, q, DOWN, z1), holes, .001)]; b.quad((0, -y, DOWN), (0, y, DOWN), (0, y, z1), (0, -y, z1), back, .5); b.quad((L - .03, y, DOWN), (L - .03, -y, DOWN), (L - .03, -y, z1), (L - .03, y, z1), joint, .5); b.quad((L - end, -y, DOWN), (0, -y, DOWN), (0, -y, z1), (L - end, -y, z1), back, .5); b.quad((0, -y, DOWN), (L - end, -y, DOWN), (L - end, y, DOWN), (0, y, DOWN), back, .5); b.quad((0.02, -.72, -.020), (L - .02, -.72, -.020), (L - .02, .72, -.020), (0.02, .72, -.020), joint, .5)
 
 
-def finish(b, L, surf='concrete', **kw): b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.mats = [KB.as_(m, f'{m.name}_{int(L)}') if m.name.startswith('sw_') else m for m in b.mats]; b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
+def finish(b, L, surf='concrete', **kw):
+    P.backs(b, ('sw_fern', 'sw_ivy*', 'sw_val', 'sw_pink', 'sw_white', 'sw_yellow', 'sw_bell', 'caper_*', 'petal*'), .001)      # leaves: seen from below, from the stairs and in the mirror
+    b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.mats = [KB.as_(m, f'{m.name}_{int(L)}') if m.name.startswith('sw_') else m for m in b.mats]; b.extras = dict(kind='wall', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=0.75, body=5.0, **kw); return b
 
 
 # ---------------------------------------------------------------------------------------------------- old Istanbul (day and night)
@@ -299,7 +304,7 @@ def mardin(name, L, seed):
     rows = [(-.43 - .29 * (i + 1), -.43 - .29 * i) for i in range(10)]; body(b, L, jm, back, holes=[(5.45, 6.35, -1.98, -.74)] if nine else ()); wq = quoins(b, rows, L, -.66, 1, m, (.36, .66), .024, (.66, .38), .010); kw = dict(hide=lowest); x1 = lambda i: L - wq[i]
     # a carved band under the cap stones
     for u, v in ((0, L / 3), (L / 3, L * 2 / 3), (L * 2 / 3, L)): b.face(((u, -.685, -.385), (v, -.685, -.385), (v, -.685, -.235), (u, -.685, -.235)), carve, ((u, 0), (v, 0), (v, 1), (u, 1)), 0.0)
-    b.face(((L + .025, -.685, -.385), (L + .025, .66, -.385), (L + .025, .66, -.235), (L + .025, -.685, -.235)), carve, ((0, 0), (1.345, 0), (1.345, 1), (0, 1)), 0.0); moulding(b, L, -.445, [(.0, 0), (.040, .022), (.040, .046), (.025, .060)], m2); moulding(b, L, -.235, [(.025, 0), (.050, .018), (.070, .040), (.070, .060)], m2)
+    b.face(((L + .025, -.685, -.385), (L + .025, .66, -.385), (L + .025, .66, -.235), (L + .025, -.685, -.235)), carve, ((0, 0), (1.345, 0), (1.345, 1), (0, 1)), 0.0); b.face(((L, -.685, -.385), (L + .025, -.685, -.385), (L + .025, -.685, -.235), (L, -.685, -.235)), carve, ((L, 0), (L + .025, 0), (L + .025, 1), (L, 1)), 0.0); b.quad((L - .03, -.73, -.176), (L + .07, -.73, -.176), (L + .07, .66, -.176), (L - .03, .66, -.176), m2, .5); moulding(b, L, -.445, [(.0, 0), (.040, .022), (.040, .046), (.025, .060)], m2); moulding(b, L, -.235, [(.025, 0), (.050, .018), (.070, .040), (.070, .060)], m2)
     if nine:
         xa, xb = 5.45, 6.35; niche = (xa - .16, xb + .16, -1.98, -.72); blocks(b, rows, lambda i: 0, x1, -.66, m, holes=[niche, (4.42, 4.68, -.86, -.62)], **kw); dove(b, xa, xb, -1.98, -1.18, .45, m, m2, g)
         caps(b, [0, 1.06, 2.18, 3.10, 4.22, 5.20, 6.28, 7.18, 8.12, 9.0], cap, two=(4,), chips={3: (1,), 7: (0,)}, r=.022, corner=.022); cramps(b, (3.10, 6.28), g)
@@ -360,7 +365,7 @@ def liman(name, L, seed):
     import kit_liman as KL
     nine = L > 7; b = B(name, seed); g = G(); J = [0, 2.25, 4.5, 6.75, 9.0] if nine else [0, 1.95, 4.0, 6.0]; wet = [(5.55, -.78, .16, 3.0)] if nine else [(4.72, -.78, .15, 2.4)]; rs = [(4.05, -.70, .06, 1.0), (7.3, -1.0, .12, 1.4)] if nine else [(2.35, -.70, .06, 1.0), (4.95, -.5, .10, 1.3)]
     m = castin('sw_cast', 3, '#a5a299', .145, wet=wet, rust=rs, spall=((3.35, -1.22, .23),) if nine else ((4.55, -1.70, .20),)); pil = castin('sw_pil', 4, '#afaca3'); top = castin('sw_cap', 5, '#84827a', 0, 1.0, spall=((6.05, -.44, .11),) if nine else ((3.10, .40, .10),), puddle=((5.35, .10, .34),) if nine else ((4.7, -.05, .30),), repair=((3.95, .12, .52, .38),) if nine else ((3.5, -.12, .42, .44),)); cap = warning(top, 'sw_capp', L, arrows((1.15, 2.00, 2.85) if nine else (1.0, 1.8, 2.6), '#dc8c10', .62, .40, x1=L, rub=.42)); steel = S.metal('sw_angle', '#6d7276', .55, 6, gloss=.42, bare=True); back = S.concrete('sw_back', '#8f8c84', .15, seed=3); tar = S.flat('sw_tar', '#2a2927', .9)
-    y = -.66; body(b, L, tar, back, y + .02); r = b.r
+    y = -.66; body(b, L, tar, back, y + .02, end=0); r = b.r
     for i, (u, v) in enumerate(zip(J[:-1], J[1:])):                              # bays: a sunk panel with the marks of the boards between ribs
         a, c = u + (.0 if i == 0 else .13), v - .13; X = np.linspace(a, c, 4); [b.quad((p, y, DOWN), (q_, y, DOWN), (q_, y, -.26), (p, y, -.26), m, .5) for p, q_ in zip(X[:-1], X[1:])]
         for x in np.linspace(a + .30, c - .30, 3):

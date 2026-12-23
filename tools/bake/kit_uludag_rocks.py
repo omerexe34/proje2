@@ -61,17 +61,18 @@ def chunk(b, x, y, z, rx, ry, rz, mat, seed=0, planes=11, rot=0.0, low=-.6):
     for s, e in zip(H.simplices, H.equations): g.setdefault(tuple(np.round(e[:3], 3)), set()).update(s.tolist())
     for nn, ids in g.items():
         nn = np.array(nn); ids = np.array(sorted(ids)); c = W[ids].mean(0); u = W[ids[0]] - c; u = u - nn * (u @ nn); u /= np.linalg.norm(u) + 1e-9; v = np.cross(nn, u); o = np.argsort(np.arctan2((W[ids] - c) @ v, (W[ids] - c) @ u)); F = W[ids[o]]
-        if F[:, 2].max() < low or nn[2] < -.55: continue
+        if F[:, 2].max() < low or (nn[2] < -.55 and low > -5): continue      # low -9: closed all round (slopes, valley)
         b.face([tuple(p) for p in F], mat, None, rn)
 
 
-def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, flat=None, rot=0.0, low=-.6):
+def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, flat=None, rot=0.0, low=-.6, foot=None):
     """Broken block: a ball cut by random planes, slightly worn, with an uneven skin. flat: extra planes ((nx, ny, nz), distance 0..1).
-    Faces below z = low (metres) are left out."""
+    Faces below z = low (metres) are left out; foot: cut off flat at this height instead (closed all round, for slopes and the valley)."""
     if sub <= 1: return chunk(b, x, y, z, rx, ry, rz, mat, seed, planes, rot, low)
     r = np.random.default_rng(seed); D, F = ico(sub); N = r.normal(0, 1, (planes, 3)); N /= np.linalg.norm(N, axis=1, keepdims=True); h = r.uniform(.66, .96, planes)
     if flat: N = np.concatenate([N, [np.array(n) / np.linalg.norm(n) for n, _ in flat]]); h = np.concatenate([h, [q for _, q in flat]])
     c = D @ N.T; t = np.where(c > .08, h / np.maximum(c, .08), 9.0); t = np.minimum(t, 1.12); k = 60.0; R = -np.log(np.exp(-k * t).sum(1) + math.exp(-k * 1.10)) / k; P = D * R[:, None]; q = fbm((P * 1.7 + seed).astype(np.float32), 1, 4, .55, seed) - .5; P = P * (1 + rough * 2.0 * q[:, None]); a = math.radians(rot); P = P * (rx, ry, rz); P = np.column_stack([P[:, 0] * math.cos(a) - P[:, 1] * math.sin(a) + x, P[:, 0] * math.sin(a) + P[:, 1] * math.cos(a) + y, P[:, 2] + z]); sid = b._sid(); rn = float(r.random())
+    if foot is not None: low = -99.; P[:, 2] = np.maximum(P[:, 2], foot)
     for f in F:
         if P[f, 2].max() < low: continue
         b.face([P[i] for i in f], mat, None, rn, False, sid)
@@ -79,17 +80,17 @@ def rockform(b, x, y, z, rx, ry, rz, mat, seed=0, sub=3, planes=16, rough=.10, f
 
 
 # ==================================================================================================== models
-def rock(name, seed, r3, planes=15, sub=3, moss=.45, n=1):
-    b = B(name, seed); m = granite('granite', moss=moss); rx, ry, rz = r3; rockform(b, 0, 0, rz * .34, rx, ry, rz * 1.15, m, seed, sub, planes, .10, rot=seed * 40, low=-.35)
-    for i in range(n): a = b.r.uniform(0, TAU); q = b.r.uniform(.22, .38) * min(rx, ry); rockform(b, math.cos(a) * rx * .95, math.sin(a) * ry * .95, q * .3, q, q * .8, q * .7, m, seed + 7 * i + 1, 1, 9, .12, low=-.3)
+def rock(name, seed, r3, planes=15, sub=3, moss=.45, n=1, foot=-.5):
+    b = B(name, seed); m = granite('granite', moss=moss); rx, ry, rz = r3; rockform(b, 0, 0, rz * .34, rx, ry, rz * 1.15, m, seed, sub, planes, .10, rot=seed * 40, foot=foot)
+    for i in range(n): a = b.r.uniform(0, TAU); q = b.r.uniform(.22, .38) * min(rx, ry); rockform(b, math.cos(a) * rx * .95, math.sin(a) * ry * .95, q * .3, q, q * .8, q * .7, m, seed + 7 * i + 1, 1, 9, .12, low=-9.)
     b.extras = dict(kind='rock'); return b
 
 
-def rock_a(): return rock('rock_a', 11, (.75, .62, .50), sub=2, n=2)
-def rock_b(): return rock('rock_b', 24, (.95, .55, .80), sub=2, n=1, moss=.6)
-def rock_c(): return rock('rock_c', 33, (.62, .85, .38), sub=2, n=3, moss=.8)
-def boulder_a(): return rock('boulder_a', 45, (1.65, 1.40, 1.45), 18, 3, .55, 3)
-def boulder_b(): return rock('boulder_b', 58, (2.05, 1.50, 1.10), 18, 3, .75, 3)
+def rock_a(): return rock('rock_a', 11, (.75, .62, .50), sub=2, n=2, foot=-.44)
+def rock_b(): return rock('rock_b', 24, (.95, .55, .80), sub=2, n=1, moss=.6, foot=-.596)
+def rock_c(): return rock('rock_c', 33, (.62, .85, .38), sub=2, n=3, moss=.8, foot=-.32)
+def boulder_a(): return rock('boulder_a', 45, (1.65, 1.40, 1.45), 18, 3, .55, 3, -.49)
+def boulder_b(): return rock('boulder_b', 58, (2.05, 1.50, 1.10), 18, 3, .75, 3, -.478)
 
 
 def blades(b, m, pts, n, h=.22, seed=0, lean=(0, -.5, 0)):
@@ -131,9 +132,9 @@ def rock_slab():
     # top: a flat field with an uneven outline
     n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
     for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)
-    b.face([f[-1], *[(L + .02 + .05 * math.sin(3 * y), y, 0.) for y in (-.7, 0, .7)], k[-1]], m, None, .4); b.face([k[0], *[(-.02 - .05 * math.sin(3 * y + 1), y, 0.) for y in (.9, .3, -.3, -.9)], f[0]], m, None, .4)
+    b.face([f[-1], *[(max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.) for y in (-.7, 0, .7)], k[-1]], m, None, .4); b.face([k[0], *[(min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.) for y in (.9, .3, -.3, -.9)], f[0]], m, None, .4)
     # rounded rim, then the broken sides in steps
-    ring = [np.array(p) for p in f] + [np.array((L + .02 + .05 * math.sin(3 * y), y, 0.)) for y in (-.7, 0, .7)] + [np.array(p) for p in k[::-1]] + [np.array((-.02 - .05 * math.sin(3 * y + 1), y, 0.)) for y in (.9, .3, -.3, -.9)]; R = np.array(ring); cx = np.clip(R[:, 0], 1.5, L - 1.5); D = np.column_stack([R[:, 0] - cx, R[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); M = len(R); rows = [R]
+    ring = [np.array(p) for p in f] + [np.array((max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.)) for y in (-.7, 0, .7)] + [np.array(p) for p in k[::-1]] + [np.array((min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.)) for y in (.9, .3, -.3, -.9)]; R = np.array(ring); cx = np.clip(R[:, 0], 1.5, L - 1.5); D = np.column_stack([R[:, 0] - cx, R[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); M = len(R); rows = [R]
     Z = [(-.05, .06), (-.16, .10), (-.55, .13), (-1.0, .02), (-1.12, .24), (-1.7, .30), (-2.05, .22), (-2.2, .50), (-3.0, .62), (-4.0, .8), (-5.0, .95)]
     s = np.cumsum(np.concatenate([[0], np.linalg.norm(np.diff(R[:, :2], axis=0), axis=1)])); q1 = [round(v / 1.15) for v in s]; cr = np.random.default_rng(5)
     off = {(j, c): cr.uniform(-.16, .16) for j in range(len(Z)) for c in range(60)}
@@ -186,7 +187,7 @@ def stump():
     sid = b._sid()
     for j in range(4):
         for i in range(n): c = (i + 1) % n; b.quad(rows[j][i], rows[j][c], rows[j + 1][c], rows[j + 1][i], bk, .4, sid)
-    b.face(rows[4], en, [(p[0], p[1]) for p in rows[4]]); m = granite('stumpmoss', moss=1.0, seed=4); [rockform(b, x, y, .02, q, q * .8, q * .5, m, 920 + i, 1, 8, .15) for i, (x, y, q) in enumerate(((.55, -.32, .16), (-.60, -.15, .20), (.25, .58, .17)))]; b.extras = dict(kind='prop'); return b
+    b.face(rows[0][::-1], bk, None, .4); b.face(rows[4], en, [(p[0], p[1]) for p in rows[4]]); m = granite('stumpmoss', moss=1.0, seed=4); [rockform(b, x, y, .02, q, q * .8, q * .5, m, 920 + i, 1, 8, .15) for i, (x, y, q) in enumerate(((.55, -.32, .16), (-.60, -.15, .20), (.25, .58, .17)))]; b.extras = dict(kind='prop'); return b
 
 
 PROPS = dict(rock_a=rock_a, rock_b=rock_b, rock_c=rock_c, boulder_a=boulder_a, boulder_b=boulder_b, cliff_a=cliff_a, rock_slab=rock_slab, log_a=log_a, stump=stump)
