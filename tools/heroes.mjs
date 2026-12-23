@@ -1,6 +1,7 @@
 // The large pictures of the trails for the first screen and the loading screen, taken in the real game: upright for phones, wide for everything else.
 //   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails: a piece of the wide one, without the rider)
-//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= bike= paint= w=360 h=720 shape=wide]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
+//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= cx= cy= rider= bike= paint= w=360 h=720 shape=wide]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
+//   … title=1 writes the name of the game over it, dpr=2 doubles the size, out=<file> says where the picture goes (tools/mobile/feature.mjs)
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import { KIT } from './team.mjs'; import fs from 'node:fs';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), a = Object.fromEntries(process.argv.slice(2).map((v) => v.split('=')));
 // x: metres; air: height of the wheels above the ground; trick (several with a plus: flipb+super), hold: what the rider does and for how many sixtieths; yaw (0 = from the front, 90 = from the valley side, 180 = from behind), pitch, dist, fov: the camera;
@@ -17,10 +18,11 @@ const HERO = {
 const { server, port } = await startServer(0), b = await chromium.launch(), list = a.try ? [a.try] : Object.keys(HERO).filter((k) => !a.only || a.only.split(',').includes(k)); let bad = 0;
 const nums = (s) => String(s).split(',').map(Number);
 for (const id of list) {
-  const base = { ...D, ...HERO[id], ...(a.shape ? { ...D[a.shape], ...HERO[id]?.[a.shape] } : {}) }, W = +(a.w || (a.shape ? SHAPE[a.shape][0] : a.try ? 360 : 540)), H = +(a.h || (a.shape ? SHAPE[a.shape][1] : a.try ? 720 : 1080)), p = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: a.try ? 1 : 2 })).newPage(); p.setDefaultTimeout(180000);
+  const base = { ...D, ...HERO[id], ...(a.shape ? { ...D[a.shape], ...HERO[id]?.[a.shape] } : {}) }, W = +(a.w || (a.shape ? SHAPE[a.shape][0] : a.try ? 360 : 540)), H = +(a.h || (a.shape ? SHAPE[a.shape][1] : a.try ? 720 : 1080)), p = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(a.dpr || (a.try ? 1 : 2)) })).newPage(); p.setDefaultTimeout(180000);
   p.on('pageerror', (e) => { bad++; console.log('ERROR', id, e.message); }); for (const k of ['air', 'dist', 'pitch', 'hold', 'fov', 'cx', 'cy']) if (a[k]) base[k] = +a[k]; for (const k of ['trick', 'rider', 'bike', 'paint']) if (a[k]) base[k] = a[k];
   await p.addInitScript(([rider, q, riders, bike]) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { rider, riders, bike }, set: { quality: q, view: 'behind' } })), [base.rider, a.q || (a.try ? 'high' : 'ultra'), KIT, { model: base.bike, paint: base.paint }]);
   await p.goto(`http://127.0.0.1:${port}/index.html?level=${id}`); await p.waitForFunction('window.__game?.state === "menu"', null, { timeout: 160000 }); await p.evaluate(() => { const g = __game; g.stage.auto = false; g.frame = () => {}; document.getElementById('ui').style.display = 'none'; });
+  if (a.title) await p.evaluate(async () => { const t = document.createElement('div'); t.innerHTML = 'Dik<br>İniş'; t.style.cssText = "position:fixed;left:5.6vw;top:50%;transform:translateY(-52%);font:italic 800 35vh/1.02 'Barlow Condensed';color:#fff;text-shadow:0 .4vh 4vh rgba(16,20,23,.45);z-index:99"; document.body.append(t); await document.fonts.load("italic 800 100px 'Barlow Condensed'", 'Dikİnş'); });
   const take = (o) => p.evaluate((o) => {
     const g = __game, T = g.track, q = Math.PI / 180, W = innerWidth, H = innerHeight; g.newRun(true); g.demo = null; g.run.hand = g.run.free = true; g.run.go(); const S = g.run.sim, B = [S.ch, S.rd, S.rw, S.fw], idle = { x: 0, y: 0 }; S.reset(Math.max(T.startX, o.x - 11), 12); for (let k = 0; k < 24; k++) { g.run.update(1 / 60, idle); g.hero.update(g.run, 1 / 60); }
     // off the ground: lifted a little, thrown up, and the trick runs for as long as it was asked for
@@ -28,7 +30,7 @@ for (const id of list) {
     g.run.drain?.(); g.fx.reset(); const c = g.stage.camera, P = g.hero.pos, r = Math.cos(o.pitch * q) * o.dist; c.fov = o.fov; c.up.set(0, 1, 0); c.position.set(P.x + Math.cos(o.yaw * q) * r, Math.max(P.y + Math.sin(o.pitch * q) * o.dist, T.top(P.x + Math.cos(o.yaw * q) * r) + 0.35), P.z + Math.sin(o.yaw * q) * r); c.lookAt(P.x, P.y + 0.1, P.z); c.aspect = W / H; c.setViewOffset(W, H, (0.5 - o.cx) * W, (0.5 - o.cy) * H, W, H); c.updateMatrixWorld();
     g.pick.hide = true; for (let k = 0; k < 4; k++) { g.pick.update(0.016, g.run.taken, c.position.x); g.world.update(0.016, c, g._heroInfo()); g.folk?.update(0.016, g.run, c); g.stage.render(g.world.scene, 0.016, g.world.sun); } c.clearViewOffset(); return `x ${P.x.toFixed(0)}, ${(P.y - T.top(P.x)).toFixed(1)} m, ${g.run.tricks.cur || '-'}`;
   }, o);
-  if (a.try) { fs.mkdirSync('tmp/hero', { recursive: true }); for (const x of nums(a.at || base.x)) for (const yaw of nums(a.yaw || base.yaw)) { const s = await take({ ...base, x, yaw }); await p.screenshot({ path: `tmp/hero/${id}_${x}_${yaw}.png` }); console.log(id, x, yaw, s); } }
+  if (a.try) { fs.mkdirSync('tmp/hero', { recursive: true }); for (const x of nums(a.at || base.x)) for (const yaw of nums(a.yaw || base.yaw)) { const s = await take({ ...base, x, yaw }); await p.screenshot({ path: a.out || `tmp/hero/${id}_${x}_${yaw}.png` }); console.log(id, x, yaw, s); } }
   else for (const s of a.shape ? [a.shape] : Object.keys(SHAPE)) {
     if (s) { await p.setViewportSize({ width: SHAPE[s][0], height: SHAPE[s][1] }); await p.waitForTimeout(300); } await take(s ? { ...base, ...D[s], ...base[s] } : base); const png = (await p.screenshot()).toString('base64');
     for (const [name, cut] of s ? [['_w'], ['_s', CUT[id] || [0, 0.6, 1]]] : [['']]) {
