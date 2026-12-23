@@ -8,7 +8,7 @@
 "house_f":{"w":5.4,"h":16.21,"d":8.16,"x0":-0.1,"kind":"house","wall":5.2,"door":4.1,"floors":4,"mural":"left"},
 "house_g":{"w":5.71,"h":14.99,"d":8.06,"x0":-0.75,"kind":"house","wall":4.6,"door":1.21,"floors":4},
 "cafe":{"w":8.04,"h":9.64,"d":8.83,"x0":-0.47,"kind":"house","wall":7.4,"door":0.6,"floors":2,"shop":[0.46,5.95]},
-"antiques":{"w":5.27,"h":8.44,"d":8.95,"x0":-0.47,"kind":"house","wall":4.4,"door":0.4,"floors":2,"shop":[0.3,3.18]},
+"antiques":{"w":5.27,"h":8.44,"d":8.9,"x0":-0.47,"kind":"house","wall":4.4,"door":0.4,"floors":2,"shop":[0.3,3.18]},
 "barber":{"w":4.68,"h":12.33,"d":8.75,"x0":-0.47,"kind":"house","wall":3.9,"door":0.4,"floors":3,"shop":[0.3,2.66]},
 "corner":{"w":10.4,"h":17.36,"d":8.13,"x0":-0.97,"kind":"house","wall":9,"door":0.86,"floors":4,"shop":[2.2199999999999998,6.779999999999999],"corner":"left"},
 "garage":{"w":8.5,"h":6.93,"d":9.34,"x0":-0.29,"kind":"house","wall":7.6,"door":0.6,"floors":1,"shop":[4.1,7.1],"mural":"left"},

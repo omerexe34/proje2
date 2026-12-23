@@ -207,14 +207,17 @@ export class Game {
   start() { this._noRoom(); this._rate(); this.audio?.resume?.(); this.state = 'count'; this.diary.at(`${this.def.name}, ${this.ways.id}`); this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) { this.pause(); this._note(); } }
   // Leaving the endless ride before the lives are gone still pays score, gears and record
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; this._unnote(); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
-  restart() { if (this._endTour() || (this.state === 'results' && this._tried(() => this.restart()))) return; this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
+  restart() { if (this._endTour()) return; if (this.save.trial && this.state !== 'results') { this.ways.settle(); this._keep(); } if (this._tried(() => this.restart())) return;      // (a test ride is one ride: whoever starts again does so on his own bike)
+    this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
     if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id); return; }      // (midnight has passed: another trail or another rule today)
     this.newRun(); this.start(); this.count = 1.2; this.ui.show('hud'); }
   pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
   resume() { if (this.state !== 'pause') return; this._unnote(); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
-  _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.save.earn(r.got); }
+  _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.part(r.got); }
+  // The first metres of a trail pay only once until it has been ridden to its end: starting again and again is no way to get rich. (`half`: what was paid for rides that were left)
+  part(n) { const P = this.half?.id === this.def.id ? this.half : (this.half = { id: this.def.id, n: 0 }), more = n - P.n; if (more > 0) { P.n = n; this.save.earn(more); } return Math.max(0, more); }
   quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
   // From the pause of a test ride straight back to that bike in the shop
   shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
@@ -292,9 +295,10 @@ export class Game {
     this._tr = { run, T: this.demo || this.tour || this.ways.mode ? null : new Trace(this.track, this.save.d.trace[this.def.id]) }; return this._tr.T;
   }
   // A tap or a key behind the finish line, or while the dayı scolds: the last screen at once. Not in the first moment: the thumb may still be busy with the last jump
-  hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 1.4) C.t = 9; }
+  hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 0.5) C.skip = true; }      // (not at once: whoever was just about to jump did not mean it; `_skipped` carries it out)
+  _skipped() { const C = this.ways.mode?.C; if (C?.skip && C.t > 1.4 && C.t < 9) C.t = 9; }
   finish(r) {
-    if (this.ways.mode) return this.ways.finish(r);
+    this.half = null; if (this.ways.mode) return this.ways.finish(r);
     const goals = r ? this.ways.goals.finish(r, this.ways.id, this.def.id) : { done: [], level: null }; this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; if (r) T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
     const was = this.save.best(def.id)?.time || 0, trace = this._trace()?.pack();      // (the time to beat, before it is overwritten)
     const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
@@ -326,6 +330,7 @@ export class Game {
     const G = st === 'ride' || st === 'finish' ? this._trace() : null; this.hud.ghost = G?.best ? clamp((G.where(run.time) - this.track.startX) / (this.track.finishX - this.track.startX), 0, 1) : null;
     if (st === 'ride' || st === 'count' || st === 'finish') { this.ui.hud(this._hud()); this._bubble(); }
     if (this.tour?.done && st === 'ride' && run.crashT > 1.2) { this.state = 'finish'; this.finishT = 1.4; }
+    this._skipped();
     if (st === 'ride' && this.ways.over) { this.ways.finish(run.result()); this.state = 'finish'; this.finishT = run.halt ? 2.7 : 1.8; }
     if (st === 'finish' && !this.demo) this._party(dt);
     if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6 && this.tour && !this.tour.done) { this._onward(); return; } if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
@@ -355,9 +360,15 @@ export class Game {
 
   // The neighbours: what is heard (from the side where they are in the picture), read and felt
   _folkSays(e, sfx, ui, buzz) {
-    const F = { dayi: { start: 'dayiHey', near: 'dayiHey', shout: 'dayiGrumble', throw: 'terlikThrow', caught: 'dayiHey', take: 'dayiGrumble', escape: 'dayiYell' }, teyze: { shout: 'teyzeShout', throw: 'terlikThrow' }, kopek: { start: 'bark', shout: 'bark', caught: 'bark', escape: 'pant' } }[e.kind]?.[e.what] || { hit: 'terlikHit', miss: 'terlikMiss' }[e.what];
+    const F = { dayi: { start: 'dayiHey', near: 'dayiHey', shout: 'dayiGrumble', throw: 'terlikThrow', caught: 'dayiHey', take: 'dayiGrumble', slip: 'dayiYell', escape: 'dayiYell' }, teyze: { shout: 'teyzeShout', throw: 'terlikThrow' }, kopek: { start: 'bark', shout: 'bark', near: 'bark', caught: 'bark', slip: 'pant', escape: 'pant' } }[e.kind]?.[e.what] || { hit: 'terlikHit', miss: 'terlikMiss' }[e.what];
     const M = this.stage.camera.matrixWorld.elements, x = e.x - M[12], y = e.y - M[13], z = e.z - M[14], pan = 0.8 * (x * M[0] + y * M[1] + z * M[2]) / Math.max(3, Math.hypot(x, y, z)); if (F) sfx(F, { pan }); if (e.moped) sfx('moped', { pan, gain: e.what === 'near' ? 1 : 0.6 });
-    if (!['hit', 'escape', 'caught'].includes(e.what)) ui.shout(e.kind, e.what); /* (these three are said in the call itself) */ this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(`Yakalandın!<small>${e.lost ? `${e.lost} dişli gitti` : 'Hızlan!'}</small>`, 'crash', 1400); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? `Dayıdan kaçtın!${ui.quote('dayi', 'escape')}` : 'Köpekten kaçtın!', 'perfect', e.kind === 'dayi' ? 1900 : 1500);
+    if (!e.moped && (e.what === 'near' || e.what === 'slip')) { this._grab(e, sfx, ui, buzz); return; } if (e.what === 'caught') ui.urge?.(false);
+    if (!['hit', 'escape', 'caught'].includes(e.what)) ui.shout(e.kind, e.what); /* (these three are said in the call itself) */ this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(e.kind === 'dayi' ? `Yakalandın!<small>${e.lost ? `Çay parası: ${e.lost} dişli` : 'Hızlan!'}</small>` : `Paçanı kaptı!<small>${e.lost ? `${e.lost} dişli düştü` : 'Hızlan!'}</small>`, 'crash', 1500); this.rig.addShake(0.5); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? `Dayıdan kaçtın!${ui.quote('dayi', 'escape')}` : 'Köpekten kaçtın!', 'perfect', e.kind === 'dayi' ? 1900 : 1500);
+  }
+  // His hand is at the saddle: about a second to get away, by pushing on, a jump or a swerve. on: it begins; otherwise it is over
+  _grab(e, sfx, ui, buzz) {
+    const T = this.save.d.taught; if (e.what === 'near') { T.near = (T.near || 0) + 1; ui.toast(`Kaç!${T.near < 6 ? '<small>Hızlan ya da zıpla</small>' : ''}`, 'sketchy', 1150); ui.urge?.(true); buzz('land', 1); return; }
+    ui.urge?.(false); ui.toast('Son anda!', 'perfect', 1000); sfx('whoosh', { gain: 0.9, pitch: 1.2 }); buzz('land', 0.7); this.rig.kick(0.7);
   }
   _bubble() {
     const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const [W, H] = this.stage.css, half = this.ui.sayW / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, W < H ? Math.max(H * 0.38, Math.min(336, H * 0.53)) : H * (this.run.hunter ? 0.6 : 0.38), H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
