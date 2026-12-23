@@ -57,7 +57,7 @@ def knit(c, mesh, plain=1.0, ink=0.0):
 
 
 def finish_top(c, L, h, slv):
-    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)); return L, h + knit(c, mesh, 1, ink), .94 - .12 * ink - .03 * (1 - mesh)
+    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)) * (1 - (1 - np.clip(slv, 0, 1)) * step(.265, .300, around(c)) * step(.06, .12, c.z)); return L, h + knit(c, mesh, 1, ink), .94 - .12 * ink - .03 * (1 - mesh)
 
 
 def factory(c):
