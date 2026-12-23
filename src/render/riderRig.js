@@ -12,7 +12,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // Keeps x between lo and hi and gives way from m before the end, so that nothing runs into a stop
 const soft = (x, lo, hi, m) => (x > hi - m ? hi - m * Math.exp((hi - m - x) / m) : x < lo + m ? lo + m * Math.exp((x - lo - m) / m) : x);
 // The names of both sides, put together once and not in every picture
-const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open'].map((n) => [n, n + s])]));
+const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open', 'pull'].map((n) => [n, n + s])]));
 // What a body can do (radians, parts of the length of the limb): arms and legs that hold on never lock out and never fold up completely
 const ARM = [0.33, 0.972, 0.57], LEG = [0.42, 0.985], WRIST = [-0.14, 0.62], SIDEWAYS = [-0.66, 0.24], ANKLE = [-0.70, 0.47];
 const GIVE = 0.022, STAY = 0.10, QUICK = 150;              // … · seconds for which the other side has to be the better one before an elbow goes there · how fast it can start to swing (rad/s²)
@@ -113,7 +113,7 @@ export class RiderRig {
       this._child(L.foot, L.toe); this.wq[L.toe].copy(this.wq[L.foot]).multiply(_q.copy(this.rest[L.foot].q).invert()).multiply(this.rest[L.toe].q);
     }
     this._write();
-    for (const m of this.morphs) for (const L of SIDES) { const i = m.morphTargetDictionary[L.open]; if (i !== undefined) m.morphTargetInfluences[i] = p[L.open]; }
+    for (const m of this.morphs) for (const L of SIDES) { const i = m.morphTargetDictionary[L.open], j = m.morphTargetDictionary[L.pull]; if (i !== undefined) m.morphTargetInfluences[i] = p[L.open]; if (j !== undefined) m.morphTargetInfluences[j] = p[L.pull] * p[L.hand].hold; }      // (pull: the finger on the brake lever, for gloves that have it)
   }
 
   // Hips position and a spine that bends from the pitch of the hips to the pitch of the chest (0 = upright, + = leaning forward)
@@ -312,7 +312,7 @@ export function newPose() {
     hips: V().set(-0.2, 0.74, 0), hipPitch: 0.6, chestPitch: 0.9, torsoRoll: 0, torsoYaw: 0, hipRoll: 0, hipYaw: 0, headPitch: 0.1, headYaw: 0, headRoll: 0, clear: 1,
     handR: h(), handL: h(), footR: h(), footL: h(), shoulderReach: 0.25,
     elbowR: V().set(-0.4, 0.35, 1), elbowL: V().set(-0.4, 0.35, -1), kneeR: V().set(1, 0.3, 0.35), kneeL: V().set(1, 0.3, -0.35),
-    openR: 0, openL: 0,
+    openR: 0, openL: 0, pullR: 0, pullL: 0,
   };
 }
 export { clamp };

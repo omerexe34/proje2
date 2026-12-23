@@ -64,6 +64,11 @@ export class Day extends Endless {
 
 // One life. The metres count; a flag stands where the last record ended
 export class Last extends Endless {
+  // One thing in the first round only bursts and does not end the ride: the hand has to find the brake first
+  _deal() { return { luck: 1 }; }
+  // Every round is clearly faster than the one before, and brings something new (hazards.js deals it)
+  speed(lap) { return 1 + 0.5 * (1 - Math.exp(-lap / 3)); }
+  fresh(lap) { return ['', 'Daha hızlı! Kütükten atla', 'Daha hızlı! Varil geliyor', 'Daha hızlı! Yol daralıyor'][lap] || 'Daha hızlı!'; }
   begin(run) { super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
   on(e) { super.on(e); if (e.type === 'crash' && !this.over) { this.over = true; this.run.over = true; } }
   update(dt) { super.update(dt); if (this.mark && !this.passed && this.run.metres > this.mark) { this.passed = true; this.run.events.push({ type: 'record', metres: this.mark, x: this.run.sim.x }); } }
@@ -75,23 +80,29 @@ export class Last extends Endless {
 }
 
 // The dayı has got himself a moped. Everything that goes well takes the rider further away from him, every fall and every stop brings him nearer
-const FAR = 45, LATE = 1.1;                                          // metres he falls back at most; m/s he gains with every minute after the first
+// FAR: metres he falls back at most. BASE, LATE: m/s at the start, and what he gains with every minute. PULL: … and with every metre beyond REST (far behind he hurries, close behind he saves the engine).
+// GAS: every so many seconds he opens the throttle and comes close to everybody, then the old engine coughs and he falls back: the distance breathes. LAZY: seconds without a push on the pedals until he sees that somebody is tired
+const FAR = 45, BASE = 12.4, LATE = 1.4, PULL = 0.1, REST = 16, GAS = 26, LAZY = 5;
 export class Chase extends Endless {
   _deal() { return { most: 9, soft: true }; }
-  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
+  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.lazy = 0; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
   on(e) {
     super.on(e); if (this.caught) { const C = this.C; if (e.type === 'lap' && C) { C.x0 += e.dx; C.x1 += e.dx; this.H.x += e.dx; } return; } const p = this.gap; switch (e.type) {
-      case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500, 0.5, 7); break;
+      case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500 / this.run.tricks.worth, 0.5, 7); break;
       case 'hazard': if (e.what === 'treat') this.gap += 1; else if (e.what === 'near') this.gap += 1.5; break; case 'crash': this.falls++; break;
     }
     this.gap = Math.min(FAR, this.gap); if (this.gap - p >= 1) this.won = (this.won || 0) + this.gap - p;
   }
-  // How fast he drives: at first slower than anybody who keeps rolling, after some minutes faster than the trail alone carries, and faster still from minute to minute:
-  // somebody who is very good is caught after about four minutes as well (measured with tools/economy.mjs), so that there is a record to beat
-  get drive() { return 10.8 + 4.6 * (1 - Math.exp(-this.clock / 150)) + LATE * Math.max(0, this.clock - 60) / 60; }
+  // How fast he drives. A rider is worth about 12 m/s to him when he only rolls, 15 to 17 with gears, tricks and pedals (tools/try/fair.mjs), so everybody can stay ahead for some minutes and nobody for ever
+  get tired() { return clamp((this.lazy - LAZY) * 0.16, 0, 4); }
+  get drive() {
+    const g = this.gap, tired = this.tired, u = (this.clock + GAS - 17) % GAS, gas = u < 6 ? 4.5 * clamp((g - 5) / 9, 0, 1) : u < 11 ? -1.8 : 0; return BASE - 2.4 * Math.exp(-this.clock / 14) + LATE * this.clock / 60 + PULL * (g - REST) * (g < REST ? Math.max(0, 1 - tired) : 1) + gas + tired;      // (the engine is cold at first)
+  }
   update(dt) {
-    super.update(dt); const R = this.run, S = R.sim; if (this.caught) return this._stand(dt); if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; this.clock += dt; this.v += (this.drive - this.v) * Math.min(1, dt * 0.7); const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0;
-    this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
+    super.update(dt); const R = this.run, S = R.sim; if (this.caught) return this._stand(dt); if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; const u0 = (this.clock + GAS - 17) % GAS; this.clock += dt; if ((this.clock + GAS - 17) % GAS < u0) this.say = 0; const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0; this.lazy = S.input.pedal > 1 || !S.grounded || R.state !== 'ride' || R.tricks.crazy > 0 || (!R.free && !(R.idle > 1)) ? (S.input.pedal > 1 || R.state !== 'ride' || !R.free ? 0 : this.lazy) : this.lazy + dt;
+    this.v += ((R.state === 'crash' ? 8 : this.drive) - this.v) * Math.min(1, dt * (R.state === 'crash' ? 3 : 0.9));      // (whoever has fallen gets a moment: he slows down to have a look)
+   
+    this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 && this.tired < 1 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
     if ((this.say -= dt) < 0 && this.gap < 16) { this.say = 3.2 + (this.clock * 7 % 2); R.events.push({ type: 'folk', what: this.gap < 7 ? 'near' : 'shout', kind: 'dayi', moped: true, x: S.x - 2, y: S.y, z: R.z - 1.4 }); }
     if (this.gap <= 0 || this.near > 2.6) { this.gap = Math.max(0, this.gap); this.over = this.caught = true; R.over = true; R.events.push({ type: 'caught', x: S.x, y: S.y, z: R.z }); }
     this._place(dt);
@@ -104,31 +115,34 @@ export class Chase extends Endless {
   // He has him: past the bike on its free side and across in front of it, one foot on the ground (folk.js `scold`). The bike brakes meanwhile, its rider puts a foot down and hangs his head.
   // Who is still flying lands first; who has fallen is waited for until he lies still, then the moped stops behind him
   _stand(dt) {
-    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 : !S.grounded)) return this._place(dt);
+    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 || (lies && R.ragdoll.speed > 1.6) : !S.grounded)) return this._place(dt);
     if (!C) {
       const v = down ? 0 : Math.max(0, S.ch.vx), stop = clamp(v / 10, 0.45, 1.25), z = zr, side = h.z > z + 0.2 ? 1 : -1, end = K.x + v * stop / 2, cam = z > -0.9 ? -1 : 1, things = [...(T.bars || []), ...(this._ways() || []), ...T.sides.filter((d) => d.z1 < 0).map((d) => ({ x0: d.x0, x1: d.x1, z0: -9, z1: d.z1 + 0.08 }))];
       const free = (x, q, l = 1.05, w = 0.42) => !things.some((b) => x > b.x0 - l && x < b.x1 + l && q > b.z0 - w && q < b.z1 + w), way = (x, q, w) => { for (let p = h.x + 0.8; p < x - 0.5; p += 0.6) if (!free(p, q)) return false; return free(x, q, 1.05, w); };
       // Where he stops: across in front of the wheel, a little to the side where the street leaves room for the camera; if something stands there, beside the rider; if he cannot get past or the rider lies on the ground, behind him,
-      // further back when there is a ramp. look: from where the camera sees it (camera.js `_caught`)
-      const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null;
-      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2, look: { d: 5.6, x: 1.05, y: 0.52, z: 0.04, pitch: 9, side: cam > 0 ? clamp(1.95 - z, 0.7, 2.6) : -clamp(z + 3.2, 0.7, 2.6) } };
-      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7, look: { d: 6.4, x: 0.5, y: 0.6, z: side * 0.7, pitch: 11, side: -side * 0.25 } };
-      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34, look: Math.abs(zz - z) > 1.3 ? { d: 9.4 + d * 0.7, x: -0.7 - d * 0.5, y: 0.7, z: (zz - z) / 2, pitch: 21, side: 0.2 } : { d: 7.2 + d * 0.7, x: -0.4 - d * 0.5, y: 0.75, z: (zz - z) * 0.5, pitch: 14, side: (z - zz) * 0.35 } }; }
-      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2, look: { d: 7.2 + clamp(K.x - h.x - 1.7, 0, 6) * 0.7, x: -0.4 - clamp(K.x - h.x - 1.7, 0, 6) * 0.5, y: 0.75, z: 0, pitch: 14, side: 0.3 } };
-      R.halt = P.look; C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; this.since = 0;
+      // further back when there is a ramp
+      const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null, bk = back;
+      // Who has fallen lies there with his bike: round both of them, and across in front of him, so that he looks at him (and at us) while he scolds. Both boxes reach as far as they may still slide
+      if (lies) { const J = R.ragdoll.p, B = R.loose, sl = R.ragdoll.speed * 0.5; let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9; for (const j of J) { ax = Math.min(ax, j.x); bx = Math.max(bx, j.x); az = Math.min(az, j.z); bz = Math.max(bz, j.z); } bx += 0.1 + sl; ax -= 0.1; if (B?.active) things.push({ x0: B.x - 0.9 + Math.min(0, B.vx * 0.4), x1: B.x + 0.9 + Math.max(0, B.vx * 0.4), z0: B.z - 0.8 + Math.min(0, B.vz * 0.4), z1: B.z + 0.8 + Math.max(0, B.vz * 0.4) });
+        for (const q of h.x < ax - 1.6 ? [side, -side] : [side]) { const l = q > 0 ? bz + 0.76 : az - 0.76, zz = l - q * 0.25; if (P || l > 2.0 || l < -3.25) continue; for (let d = 0.85; d < 2.7 && !P; d += 0.35) if (way(bx + d, l, 0.45) && free(bx + d, zz, 0.75, 0.95)) P = { x: bx + d, z: zz, yaw: q * 1.15, lane: l, q }; } bk = Math.min(back, ax - 1.1); }
+      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2 };
+      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7 };
+      for (let d = 0; !P && d < 9 && bk - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(bk - d, zz, 0.6)) P = { near: true, x: bk - d, z: zz, yaw: Math.sign(q) * 0.34 }; }
+      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2 };
+      C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, P.q ? 1.35 : 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, lane: P.lane, vz: 0, said: false }; if (P.q) C.side = P.q; R.halt = { C, end, down }; this.since = 0;      // (for the camera: camera.js `_caught`)
     }
     C.t += dt; if (!down && (S.grounded || S.airTime < 0.3)) { const want = C.v * clamp(1 - C.t / C.stop, 0, 1); if (S.ch.vx > want + 0.05) R._push(Math.max(-40 * dt, want - S.ch.vx)); }
-    if (!C.near && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
+    if (!C.near && !down && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
     const u = clamp(C.t / C.T, 0, 1), u2 = u * u, u3 = u2 * u, x = C.x0 + (u3 - 2 * u2 + u) * Math.min(C.v0 * C.T, 2.8 * (C.x1 - C.x0)) + (3 * u2 - 2 * u3) * (C.x1 - C.x0), z0 = zr, rel = x - K.x, e = (a, b, q) => { const t = clamp((q - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    const by = C.near ? C.z1 : clamp(z0 + C.side * 1.2, -3.3, 2.05), pass = lerp(C.z0, by, e(0, 0.26, C.t)), z = lerp(pass, C.z1, Math.max(e(1.0, 2.3, rel), e(0.8, 1, u))), vx = dt > 0 ? Math.max(0, (x - h.x) / dt) : 0, vz = dt > 0 ? (z - h.z) / dt : 0; C.vz += (vz - C.vz) * Math.min(1, dt * 12);
-    const turn = e(0.5, 1, u), yaw = lerp(-Math.atan2(C.vz, Math.max(vx, 2.5)), C.yaw, turn); h.yaw = u < 1 ? (h.yaw || 0) + (yaw - (h.yaw || 0)) * Math.min(1, dt * 14) : h.yaw + (yaw - h.yaw) * Math.min(1, dt * 5); h.x = x; h.z = z; h.v = vx; h.t += dt; h.spin = (h.spin || 0) + vx * dt / 0.28; h.gap = 0;
+    const by = C.near ? C.z1 : C.lane ?? clamp(z0 + C.side * 1.2, -3.3, 2.05), pass = lerp(C.z0, by, e(0, 0.26, C.t)), z = lerp(pass, C.z1, Math.max(e(1.0, 2.3, rel), e(0.8, 1, u))), vx = dt > 0 ? Math.max(0, (x - h.x) / dt) : 0, vz = dt > 0 ? (z - h.z) / dt : 0; C.vz += (vz - C.vz) * Math.min(1, dt * 12);
+    const turn = e(C.lane === undefined ? 0.5 : 0.74, 1, u), yaw = lerp(-Math.atan2(C.vz, Math.max(vx, 2.5)), C.yaw, turn); h.yaw = u < 1 ? (h.yaw || 0) + (yaw - (h.yaw || 0)) * Math.min(1, dt * 14) : h.yaw + (yaw - h.yaw) * Math.min(1, dt * 5); h.x = x; h.z = z; h.v = vx; h.t += dt; h.spin = (h.spin || 0) + vx * dt / 0.28; h.gap = 0;
     const c = Math.cos(h.yaw), y0 = T.street(x - 0.5 * c), y1 = T.street(x + 0.64 * c), y = y0 + (y1 - y0) * 0.44; h.y = Math.max(y, h.y - (4 + (h.y - y) * 8) * dt); h.pitch = h.slope = (h.slope || 0) + (Math.atan2(y1 - y0, 1.14) - (h.slope || 0)) * Math.min(1, dt * 12);
     const k = h.halt = e(C.T - 0.22, C.T + 0.28, C.t); h.steer = lerp(C.vz, -C.yaw * 1.4, turn); h.lean = lerp(clamp(C.vz * 0.13, -0.4, 0.4), (h.look ?? -C.yaw) < 0 ? 0.07 : -0.07, turn); h.step = clamp(T.street(x - 0.42 * Math.abs(Math.sin(h.yaw))) - h.y, -0.3, 0.3); if (k > 0) { h.since = this.since += dt; let a = Math.atan2(-(z0 - z), K.x - x) - h.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); h.look = a; }
     if (!C.said && C.t > C.T - 0.1) { C.said = true; R.events.push({ type: 'folk', what: 'take', kind: 'dayi', moped: true, x, y: h.y, z }); } R.hunt.h = h;
   }
   // What he has to steer around besides the ramps: everything that was put in the way and stands beside a free lane
   _ways() { const H = this.hazards; if (!H) return undefined; if (this._wv !== H.version || this._wl !== H.list) { this._wv = H.version; this._wl = H.list; this._w = H.list.filter((o) => !o.K.roll && !o.K.low).map((o) => ({ x0: o.x - o.K.len / 2, x1: o.x + o.K.len / 2, z0: o.z - o.K.half, z1: o.z + o.K.half })); } return this._w; }
-  hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; }
+  hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; h.push = this.tired > 0.1 && !this.caught; }
   end(r) { this.news = !this.best || Math.floor(r.metres) > this.best.metres; return { ...r, caught: this.caught }; }
   record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), runs: (b.runs || 0) + 1 }; }
 }
