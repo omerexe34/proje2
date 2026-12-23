@@ -1,7 +1,8 @@
 """Makes the finished models of a kit lighter where nobody comes near: fronts of roofs that hang over the valley, backs, upper floors, what stands behind something else. The pictures stay as they are.
   python tools/bake/lighter.py assets/models/kit_galata.glb [out=other.glb] [models=a,b] [near=17] [finest=0.004] [most=0.08] [points=1.4] [dry=1]
 How large is every triangle ever seen while the full model is drawn (from `near` metres ahead on; further off the page uses simpler shapes of its own)? The camera rides past houses (street at y < 0) and over
-roofs (extras['top']); upright and held across. A point may move by `points` points of the finest screen, from there where it is seen largest: `finest` metres right beside the way, `most` where nobody looks.
+roofs (extras['top']); upright and held across. A point may move by `points` points of the finest screen, from there where it is seen largest: `finest` metres right beside the way, `most` where nobody looks. But never by more than a
+third of the way to the next surface before or behind it: the unseen back of a towel came through its front, and posts lost their backs (seen in the mirror).
 Bars (railings, glazing bars, posts, cables up to 8 cm) are put at the end of the list of triangles, extras['bars'] says how many: the page's own simpler shapes for afar leave them as they are (kits.js),
 for a bar has no thickness to give away; without that every railing was gone from 14 m on and sprang into view."""
 import json, os, struct, subprocess, sys, tempfile, time
@@ -49,6 +50,16 @@ def sizes(P, I, solid, eyes, per=0.05):
     out = np.zeros(len(T)); np.maximum.at(out, t, best); return out
 
 
+def room(P, T, solid, part=0.35):
+    """How far may every triangle move before it comes through the next surface (behind it: how thick is the thing, before it: how wide is the gap)?"""
+    import embreex.mesh_construction as mc, embreex.rtcore_scene as rs
+    Q = P[T]; n = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-15; sc = rs.EmbreeScene(); mc.TriangleMesh(sc, Q[solid].astype(np.float32)); far = np.full(len(T), 1e9)
+    for w in ((1 / 3, 1 / 3, 1 / 3), (.9, .05, .05), (.05, .9, .05), (.05, .05, .9)):
+        p = np.einsum('nij,i->nj', Q, np.array(w))
+        for d in (n, -n): h = sc.run((p + d * 5e-4).astype(np.float32), d.astype(np.float32), output=1); far = np.where(h['primID'] >= 0, np.minimum(far, h['tfar'] + 5e-4), far)
+    return far * part
+
+
 def small(same, T, P, m, k):
     """Little pieces that hang together with nothing else (leaves, screws, cups) and are smaller than the way their points may move: they are left out."""
     f = np.arange(same.max() + 1); t = same[T]
@@ -92,8 +103,7 @@ def main():
         s = sizes(P, T, solid, cameras(P.min(0), P.max(0), roof, near)); tol = np.clip(float(named.get('points', 1.4)) / np.maximum(s, 1e-6), fine, most)
         # points at the same place move together: the finest of them counts
         _, same = np.unique(np.round(P * 5000).astype(np.int64), axis=0, return_inverse=True); same = same.ravel(); m = np.full(same.max() + 1, most); np.minimum.at(m, same[T.ravel()], np.repeat(tol, 3))
-        tv = m[same]
-        crumbs = small(same, T, P, m, 1.5) & solid; T_ = np.cumsum(np.r_[0, [len(q) for q in I]])
+        crumbs = small(same, T, P, m, 1.5) & solid; np.minimum.at(m, same[T.ravel()], np.repeat(np.maximum(room(P, T, solid), fine), 3)); tv = m[same]; T_ = np.cumsum(np.r_[0, [len(q) for q in I]])
         print(f'{name}: {len(T)} triangles, never near {100 * np.mean(s == 0):.0f} %, over 1 cm {100 * np.mean(tol > 0.01):.0f} %, crumbs {crumbs.sum()}', flush=True)
         for p, v, q, o, c, g in zip(prims, V, I, off, cut, T_):
             if c: continue
