@@ -112,6 +112,8 @@ export class Goals {
   // The aim of this week and the tasks of a trail, as rows like those of `list`
   get week() { const W = this._week(), A = WEEKS[W.w % WEEKS.length], have = W.done ? A.n : Math.min(A.n, A.k === 'km' ? Math.floor(W.km * 10) / 10 : W.h.length); return { k: 'week', text: A.text, n: A.n, have, unit: A.unit || '', share: have / A.n, pay: WEEK_PAY, done: W.done, way: '', swap: false }; }
   own(id) { const bits = (this.S.own?.[id] || 0) | (this.map === id ? this.T.got : 0); return (TASKS[id] || []).map((t, i) => { const done = !!(bits >> i & 1); return { k: 'own', text: t.text, n: 1, have: done ? 1 : 0, unit: '', share: done ? 1 : 0, pay: TASK_PAY, done, way: t.way || '', swap: false }; }); }
+  // The first of them that is still to be done, or null
+  next(id) { return this.own(id).find((t) => !t.done) || null; }
   // Whose three tasks are done: the paint of that trail belongs to the player
   full(id) { return this.S.own?.[id] === FULL; }
   // The player wants another goal (after three rides without success): one that is not harder
