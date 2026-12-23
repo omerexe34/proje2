@@ -96,7 +96,7 @@ class Anatomy:
             for k, p in s.faces().items():
                 D = s.head_at(m.at(p)) - P
                 if np.abs(D).max() > 2e-4: mo[k] = (D, n(P + D) - N0)
-        if back: c = P.mean(0); o = np.sign((N0 * (c - P)).sum()) or 1.; front = P[:, 0].max(); P = P - N0 * o * back * step(front - .004, front - .016, P[:, 0])[:, None]      # the bag of the mouth keeps clear of the teeth
+        if back: c = P.mean(0); o = np.sign((N0 * (c - P)).sum()) or 1.; P = P - N0 * o * back * step(-.004, -.012, s.fine_head()[3](P))[:, None]      # the bag of the mouth keeps clear of the teeth
         return Skin(name, P, N0, F, m.uv[U], W, tile, rough, mo)
     def skins(s, r, tris, hide=None, cut=.0):
         """hide(points) → yes where the hat covers the head. cut: share of the forearm that lies in the sleeve. tris: {head, arm}"""
@@ -110,18 +110,19 @@ class Anatomy:
         return out
 
     # ---------------------------------------------------------------------------------------------- hair in locks
-    def strands(s, r, name, roots, way, length, width, rise, seed=0, n=5, curl=0., droop=0., bulge=(.45, -.45), pick=(0, 8), kinds=8, rough=.60, bone='head'):
+    def strands(s, r, name, roots, way, length, width, rise, seed=0, n=5, curl=0., droop=0., bulge=(.45, -.45), pick=(0, 8), kinds=8, rough=.60, bone='head', lift=None):
         """Thin flat locks that run out to a point. Their normals are those of the whole tuft (the skin below, turned up at the root and down at the tip, a little round and a little
         different from lock to lock): many of them side by side read as hair and not as leaves. pick: which of the strips in the picture (0 dark … 7 light)."""
+        # lift: {face: (forwards, left, up) in mm} that the tips do by themselves
         rng = np.random.default_rng(seed); roots = np.asarray(roots, float); st = MK.stick(roots * .001); P0 = s.head_at(st.at(s.p)); D = {k: s.head_at(st.at(p)) - P0 for k, p in s.faces().items()}; Pf, Nf, _, dist = s.fine_head(); tr = cKDTree(Pf); k = len(P0); mm = .001 * s.g
-        L, Wd = (np.broadcast_to(np.asarray(a, float), k) * mm for a in (length, width)); ri = np.asarray(rise, float) * mm; lift = rng.uniform(.8, 1.2, k); N0 = nrm(Nf[tr.query(P0, k=60)[1]].mean(1)); d = nrm(np.array([way(p, q, rng) for p, q in zip(roots, N0)], float)); C = [P0 - N0 * .8 * mm]; x = P0.copy()
-        for j in range(1, n): x = x + d * (L / (n - 1))[:, None]; d = nrm(d + V(0, 0, -droop) + rng.normal(0, curl, (k, 3))); nn = nrm(Nf[tr.query(x, k=12)[1]].mean(1)); x = x + nn * np.maximum(ri[j] * lift - dist(x), 0)[:, None]; C.append(x.copy())
+        L, Wd = (np.broadcast_to(np.asarray(a, float), k) * mm for a in (length, width)); ri = np.asarray(rise, float) * mm; high = rng.uniform(.8, 1.2, k); N0 = nrm(Nf[tr.query(P0, k=60)[1]].mean(1)); d = nrm(np.array([way(p, q, rng) for p, q in zip(roots, N0)], float)); C = [P0 - N0 * .8 * mm]; x = P0.copy()
+        for j in range(1, n): x = x + d * (L / (n - 1))[:, None]; d = nrm(d + V(0, 0, -droop) + rng.normal(0, curl, (k, 3))); nn = nrm(Nf[tr.query(x, k=12)[1]].mean(1)); x = x + nn * np.maximum(ri[j] * high - dist(x), 0)[:, None]; C.append(x.copy())
         C = np.stack(C, 1); t = nrm(np.gradient(C, axis=1)); nn = nrm(Nf[tr.query(C.reshape(-1, 3), k=12)[1]].mean(1)).reshape(k, n, 3); side = nrm(np.cross(t, nn)); up = np.cross(side, t); a = rng.normal(0, .28, (k, 1, 1)); side = side * np.cos(a) + up * np.sin(a); v = np.linspace(0, 1, n); wp = (Wd / 2)[:, None] * np.interp(v, [0, .3, .7, 1], [.6, 1, .72, 0])
         B = N0[:, None] + V(0, 0, 1) * np.interp(v, [0, 1], bulge)[None, :, None] + rng.normal(0, .10, (k, 1, 3)); X, N, uv = [], [], []; u0 = rng.integers(*pick, size=k) / kinds
         for j in range(n):
             for e in ((0,) if j == n - 1 else (-1, 1)): X.append(C[:, j] + side[:, j] * (e * wp[:, j])[:, None]); N.append(nrm(B[:, j] + side[:, j] * e * .34)); uv.append(np.stack([u0 + (.5 + .42 * e) / kinds, np.full(k, 1 - j / (n - 1) * .98 - .01)], 1))
         X, N, uv = (np.stack(a, 1) for a in (X, N, uv)); m = X.shape[1]; T = np.array([q for j in range(n - 2) for q in ((2 * j, 2 * j + 1, 2 * j + 3), (2 * j, 2 * j + 3, 2 * j + 2))] + [(2 * n - 4, 2 * n - 3, 2 * n - 2)]); f = np.cross(X[:, T[:, 1]] - X[:, T[:, 0]], X[:, T[:, 2]] - X[:, T[:, 0]]); flip = (f * N[:, T[:, 0]]).sum((1, 2)) < 0; TT = np.where(flip[:, None, None], T[None, :, ::-1], T[None]); uvc = np.take_along_axis(uv[:, None], TT[..., None].repeat(2, -1).reshape(k, 1, -1, 2), 2).reshape(-1, 3, 2); TT = (TT + (np.arange(k) * m)[:, None, None]).reshape(-1, 3)
-        X, N = X.reshape(-1, 3), N.reshape(-1, 3); mo = {q: (np.repeat(a, m, 0), np.zeros_like(X)) for q, a in D.items() if np.abs(a).max() > 2e-4}; return Skin(name, X, N, TT, uvc, r.one(len(X), bone), 'hair', rough, mo)
+        X, N = X.reshape(-1, 3), N.reshape(-1, 3); vv = np.array([j / (n - 1) for j in range(n) for _ in range(1 if j == n - 1 else 2)]) ** 1.3; tip = lambda q: V(*(lift or {}).get(q, (0, 0, 0))) * mm * vv[None, :, None]; mo = {q: ((a[:, None] + tip(q) + 0 * vv[None, :, None]).reshape(-1, 3), np.zeros_like(X)) for q, a in D.items() if np.abs(a).max() > 2e-4}; return Skin(name, X, N, TT, uvc, r.one(len(X), bone), 'hair', rough, mo)
 
     def moustache(s, r, count=(44, 66, 66, 58), length=25, width=(6.2, 3.5, 3.1, 2.7), seed=3, bushy=1.0):
         """A big moustache: roots between nose and lip, combed outwards and down, in four layers from dark to light; it hides the upper lip, not the mouth."""
@@ -129,7 +130,7 @@ class Anatomy:
         for q, c in enumerate(count):
             u = np.linspace(-1, 1, c) + rng.normal(0, .012, c); x = np.sign(u) * np.abs(u) ** .95 * (31 - 1.8 * q); a = np.abs(x); y = np.interp(a, [0, 8, 16, 24, 32], [675, 675.5, 673.5, 669.5, 664.0]) + np.array([-3.0, -1.0, .6, 1.8])[q] + rng.normal(0, .7, c); z = np.array([MK.surface_z(float(p), float(e)) for p, e in zip(x, y)])
             def way(p, n, g, q=q): sx = np.sign(p[0]) or 1.; f = min(abs(p[0]) / 26, 1); w = .11 * math.sin(p[0] * .8 + q * 2.1); return V(.40 - .22 * f + .08 * q, sx * (.42 + .82 * f + w + g.normal(0, .05)), -.70 + .27 * f + .5 * w * sx + g.normal(0, .05))
-            L = (length + np.interp(a, [0, 14, 31], [-8.0, .5, 5])) * rng.uniform(.80, 1.12, c) * (1 - .06 * q); out.append(s.strands(r, f'moustache{q}', np.stack([x, y, z], 1), way, L, width[q] * rng.uniform(.8, 1.2, c), (np.array([0, 2.3, 3.2, 3.1, 1.7]) + np.array([0, 1.2, 1.7, 1.5, .9]) * q) * bushy, seed + 10 + q, droop=.09, curl=.035, bulge=(.62, -.42), pick=((0, 3), (1, 6), (2, 8), (4, 8))[q]))
+            L = (length + np.interp(a, [0, 14, 31], [-8.0, .5, 5])) * rng.uniform(.80, 1.12, c) * (1 - .06 * q); out.append(s.strands(r, f'moustache{q}', np.stack([x, y, z], 1), way, L, width[q] * rng.uniform(.8, 1.2, c), (np.array([0, 2.3, 3.2, 3.1, 1.7]) + np.array([0, 1.2, 1.7, 1.5, .9]) * q) * bushy, seed + 10 + q, droop=.09, curl=.035, bulge=(.62, -.42), pick=((0, 3), (1, 6), (2, 8), (4, 8))[q], lift=dict(shout=(4., 0, 9.5), laugh=(2.5, 0, 5.5))))
         return out
     def brows(s, r, count=60, length=10.5, width=1.8, seed=5, rise=(0, 1.0, 1.7, 1.8), thick=1.0, pick=(2, 8)):
         """Bushy brows over the painted ones: thin hairs that lie with them and stand up a little."""
@@ -137,6 +138,6 @@ class Anatomy:
         for m in (1, -1):
             for (x, y), (a, b) in zip(q, d): roots.append((m * x, y, MK.surface_z(float(m * x), float(y)))); ways.append(V(.34, m * (a + .35), b * .9 + .10))
         roots, ways = np.array(roots), np.array(ways); at = {tuple(p): w for p, w in zip(roots.tolist(), ways)}; tt = np.concatenate([t, t]); return [s.strands(r, 'brows', roots, lambda p, n, g: at[tuple(np.asarray(p).tolist())] + g.normal(0, .07, 3), length * rng.uniform(.7, 1.25, len(roots)) * np.interp(tt, [0, .2, .75, 1], [.75, 1, 1.05, .8]), width * rng.uniform(.8, 1.2, len(roots)), rise, seed + 1, n=4, curl=.05, bulge=(.30, -.10), pick=pick)]
-    def rim(s, r, ang, y, length, width, seed=8, rise=(0, .9, 1.4, 1.4, .8), way=None, name='hair', jit=3.0, pick=(1, 8)):
+    def rim(s, r, ang, y, length, width, seed=8, rise=(0, .9, 1.4, 1.4, .8), way=None, name='hair', jit=3.0, pick=(2, 8), n=5):
         """Locks that start on a line round the head (angle 0 = front, 90 = left ear, 180 = back; height y in mm) and hang down close to it."""
-        rng = np.random.default_rng(seed); a = np.asarray(ang, float) + rng.normal(0, 1.2, len(ang)); yy = np.broadcast_to(y, len(a)) + rng.normal(0, jit, len(a)); roots = np.array([MK.ray(p, q) for p, q in zip(a, yy)]); f = way or (lambda p, n, g: V(-.30, 0, -1) + g.normal(0, .10, 3) - n * n[2] * .2); return [s.strands(r, name, roots, f, length * rng.uniform(.7, 1.2, len(a)), width * rng.uniform(.8, 1.25, len(a)), rise, seed + 1, droop=.22, curl=.03, bulge=(.10, -.10), pick=pick)]
+        rng = np.random.default_rng(seed); a = np.asarray(ang, float) + rng.normal(0, 1.2, len(ang)); yy = np.broadcast_to(y, len(a)) + rng.normal(0, jit, len(a)); roots = np.array([MK.ray(p, q) for p, q in zip(a, yy)]); f = way or (lambda p, n, g: V(-.30, 0, -1) + g.normal(0, .10, 3) - n * n[2] * .2); return [s.strands(r, name, roots, f, length * rng.uniform(.7, 1.2, len(a)), width * rng.uniform(.8, 1.25, len(a)), rise, seed + 1, n=n, droop=.22, curl=.03, bulge=(.10, -.10), pick=pick)]
