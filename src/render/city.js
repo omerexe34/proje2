@@ -2,7 +2,7 @@
 // their shadow are lit while playing.
 import * as THREE from 'three';
 import { U } from './globals.js';
-import { Look, loadLooks } from './look.js';
+import { Look, loadLooks, dirFrom } from './look.js';
 import { StreetMirror } from './shine.js';
 import { Kits, Placer, breath, cheer } from './kits.js';
 import { CAST } from './caster.js';
@@ -27,6 +27,7 @@ export class CityWorld {
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
     const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.lv || B.id}/`; this.rain = B.rain ? new Rain(this, B.rain) : null; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
+    { const s = (await loadLooks())[L.base].sun; this.kits.sun = dirFrom(s.az, s.el); }      // (the light in the baked pictures: that of the map they were made for)
     this.tiles = new Tiles(this.stage, L.base, this.base + 'tiles/', this.wet); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
     for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs); const go = async () => { await breath(); return !this.disposed; };      // (go: a moment for the page between two pieces of work; false: another map has been chosen)
     this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); if (!(await go())) return; this.street = new Street(this, B.street); if (!(await go())) return; this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light(); if (!(await go())) return;
@@ -125,11 +126,11 @@ export class CityWorld {
   // Only the stretch of street in view is handed to the chip. Open ground beside it ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
   _yards() {
     const c = this.cam.position.x, o = this._ya || (this._ya = [0, 0]), l = Math.min(this.xr(-5.6, o)[0], this.xr(2.1, o)[0]) - 4, far = c + 400, end = Math.min(far, c + (this.biome.yards || 1e6));
-    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = Math.min(p.end ?? n, n), j = Math.min(p.from ?? 0, n); while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
+    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = p.end < n ? p.end : n, j = p.from < n ? p.from : p.from === undefined ? 0 : n; while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
   }
   // How far the full models reach: less on weak phones
   _nearOf(q) { return (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[q.lod] || this.biome.near || 26; }
-  _near() { this.placer.near = this._nearOf(this.stage.q); }
+  _near() { this.placer.near = this._nearOf(this.stage.q); this.placer.skin(this.stage.q.lod > 0.5); }
   // From medium to low a hot phone goes in the middle of a ride: what the far scenery needs for it lies ready (the other steps wait for the next stop, or change nothing in those lists)
   _spare() { const q = this.stage.q === QUALITY.medium ? QUALITY.low : null; this.placer.spare(q, q && this._nearOf(q)); }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
