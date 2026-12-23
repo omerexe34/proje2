@@ -1,6 +1,7 @@
 # Builds the Android app. Result: under "Artifacts" of the run.
 #   dik-inis-deneme.apk    to try on a phone, install by hand
 #   dik-inis-play.aab      for Google Play; only signed when the four secrets below exist (see docs/mobil/YAYINLAMA.md)
+# Started by hand (Run workflow) it also tries both on a virtual phone; pictures and log: telefon.zip in the draft release.
 name: Android
 on:
   workflow_dispatch:
@@ -64,3 +65,40 @@ jobs:
         run: |
           gh release view deneme >/dev/null 2>&1 || gh release create deneme --draft --target "$GITHUB_SHA" --title "Deneme" --notes "Telefonda denemek için"
           gh release upload deneme out/dik-inis-deneme.apk --clobber
+  phone:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    permissions:
+      contents: write
+      actions: read
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: The version just built
+        run: gh run download "$GITHUB_RUN_ID" -n dik-inis-android -D out && ls -la out
+      - name: Virtual phone
+        run: |
+          sudo chmod 666 /dev/kvm; export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          IMG='system-images;android-35;google_apis;x86_64'; (yes || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
+          echo no | avdmanager create avd -n deneme -k "$IMG" --force; AVD=$(find ~ -maxdepth 6 -name config.ini -path '*deneme.avd*' 2>/dev/null | head -1); printf 'hw.lcd.width=720\nhw.lcd.height=1560\nhw.lcd.density=320\nhw.ramSize=6144\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$AVD"
+          nohup emulator -avd deneme -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > emulator.log 2>&1 &
+          timeout 900 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed; adb devices
+      - name: The test version
+        run: node tools/mobile/phone.mjs out/dik-inis-deneme.apk out=telefon/deneme maps=balat sec=45
+      - name: The bundle for the shop, installed the way Google Play does it
+        if: ${{ !cancelled() }}
+        run: |
+          gh release download -R google/bundletool -p 'bundletool-all-*.jar' -O bundletool.jar
+          java -jar bundletool.jar build-apks --bundle=out/dik-inis-play.aab --output=play.apks --connected-device --adb="$ANDROID_HOME/platform-tools/adb"
+          java -jar bundletool.jar get-size total --apks=play.apks; unzip -l play.apks
+          adb uninstall "$(node -p 'require("./mobile/app.json").id')" || true; java -jar bundletool.jar install-apks --apks=play.apks --adb="$ANDROID_HOME/platform-tools/adb"
+          node tools/mobile/phone.mjs - blind=1 out=telefon/play
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: cp emulator.log telefon/ || true; (cd telefon && zip -qr ../telefon.zip .) && gh release upload deneme telefon.zip --clobber
