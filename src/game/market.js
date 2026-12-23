@@ -14,8 +14,15 @@ export const SHOP = {
   c: { price: 4000, base: [7, 6, 7, 6], dear: 1.5 },
 };
 const COST = [60, 120, 220, 380, 600], ten = (n) => Math.round(n / 10) * 10;
-// What one part of a bar brings
-const PART = { speed: { topSpeed: 0.010, power: 0.016 }, jump: { pop: 0.015, spin: 0.010 }, grip: { grip: 0.020 }, tough: { tough: 0.030 } };
+// What one part of a bar brings (good robot riders on ten trails: a full bar of speed saves 1 to 2 seconds and nobody falls more often; from 1.16 on the longest jumps are overshot, so nothing goes beyond MOST)
+const PART = { speed: { topSpeed: 0.015, power: 0.032 }, jump: { pop: 0.024, spin: 0.014 }, grip: { grip: 0.030 }, tough: { tough: 0.045 } }, MOST = { topSpeed: 1.16, power: 1.34, pop: 1.28, spin: 1.34, grip: 1.36, tough: 1.6 };
+// What only this bike can do: reach = how far away it pulls the gears, spin = how fast it turns in the air, rush = how long the Deli Mod lasts
+export const GIFT = {
+  dh: { line: 'İlk bisikletin, her yola gelir', does: {} },
+  v: { line: 'Dişlileri uzaktan çeker', does: { reach: 1.9 } },
+  t: { line: 'Takla ve 360 daha hızlı döner', does: { spin: 1.15 } },
+  c: { line: 'Deli Mod 9 değil, 14 saniye sürer', does: { rush: 14 / 9 } },
+};
 
 export const PRODUCTS = [{ id: 'bike_yaman', bike: 'v' }, { id: 'bike_zipkin', bike: 't' }, { id: 'bike_fisek', bike: 'c' }];
 
@@ -37,7 +44,13 @@ export class Market {
   // [{ id, name, base, up, next }] for the bars
   bars(id) { const B = SHOP[id] || SHOP.dh; return STATS.map((s, i) => ({ ...s, base: B.base[i], up: this.level(id, s.id), next: this.cost(id, s.id) })); }
   // The talents of the rider (game/garage.js) on this bike, as the ride wants them
-  stats(rider, id) { const r = { ...rider }; for (const b of this.bars(id)) for (const [k, v] of Object.entries(PART[b.id])) r[k] = (r[k] || 1) * (1 + v * (b.base + b.up - EVEN)); return r; }
+  stats(rider, id) {
+    const r = { ...rider }; for (const b of this.bars(id)) for (const [k, v] of Object.entries(PART[b.id])) r[k] = (r[k] || 1) * (1 + v * (b.base + b.up - EVEN));
+    for (const [k, v] of Object.entries(GIFT[id]?.does || {})) r[k] = (r[k] || 1) * v; for (const [k, v] of Object.entries(MOST)) if (r[k] > v) r[k] = v; return r;
+  }
+  // What only this bike can do, in one line; how much better or worse its bars are than those of another one: [{ id, name, more }]
+  gift(id) { return GIFT[id]?.line || ''; }
+  against(id, mine) { const A = this.bars(id), B = this.bars(mine); return A.map((a, i) => ({ id: a.id, name: a.name, more: a.base + a.up - B[i].base - B[i].up })).filter((d) => d.more); }
 
   // ---- one ride to try it --------------------------------------------------------------------------------------------------
   _day() { const t = this.now(); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; }
