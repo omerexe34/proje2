@@ -97,6 +97,7 @@ class Shell:
         """Grid coordinates (angle index, height index) of design points."""
         T, vs = Shell.table[self.key]; q = np.asarray(q, float); j = (q[:, 1] - vs[0]) / (vs[1] - vs[0])
         if side == 'ang': return q[:, 0] / 360 * self.NB, j                           # u in degrees from the front
+        if isinstance(side, tuple): return q[:, 0] / side[1] / 360 * self.NB, j        # ('turn', mm per degree): u in mm on a sleeve of the same width everywhere, so that both ends meet behind
         i = ndi.map_coordinates(T[side], [(q[:, 0] + 620) / 4.0, j], order=1, mode='nearest'); return i, j
 
     def at(self, q, h=0.0, side='front'):
@@ -236,7 +237,7 @@ class Part:
 
     def solve(self, rider_name):
         """Positions and face-weighted normals on a rider."""
-        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); key = np.round(np.c_[self.Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); Q = self.Q.copy(); w = getattr(self, 'wrap', None); Q[:, 0] = np.where(np.abs(Q[:, 0]) > w - .05, w, Q[:, 0]) if w and w is not True else Q[:, 0]; key = np.round(np.c_[Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
         N = np.zeros((inv.max() + 1, 3))
         for k in range(3): np.add.at(N, inv[f[:, k]], fn)
         return P, unit(N)[inv]
