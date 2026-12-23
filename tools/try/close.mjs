@@ -1,5 +1,5 @@
 // Rider and bike from very near, in the light of the workshop: seams, straps, neck, hands on the bar, feet on the pedals, in any pose.
-//   node tools/try/close.mjs <out> "kaan,defne" "head:-30:8:0.5 chest:180:20:0.7 …" [bike=dh] [pose=idle] [quality=medium] [size=520x520] [dpr=1] [wear=helmet:retro:gece,chest:…] [paint=…]
+//   node tools/try/close.mjs <out> "kaan,defne" "head:-30:8:0.5 chest:180:20:0.7 …" [bike=dh] [pose=idle] [quality=medium] [size=520x520] [dpr=1] [wear=helmet:retro:gece,chest:…] [each=…] [paint=…]
 //   a view: bone[+x,y,z metres, forward up right]:angle round him (0 from the front, -90 his right side, 90 his left, 180 from behind):angle above (degrees):height of the picture in metres
 //   bare=1: without helmet and goggles, as where the rider is chosen; mood=blink:1,joy:1,effort:1; gaze=0: he looks straight ahead and not into the lens
 //   pose: idle, or a name from POSE_PRESETS (render/riderPoses.js); several with commas. → <out>_<rider>_<pose>_<n>.png
@@ -17,5 +17,10 @@ await p.evaluate(async ([mood, gaze]) => {
     { const f = H.face; if (f) { f.look(gaze ? c.position : null); f.t = 99; f.blink = 0; for (let i = 0; i < 30; i++) f.update(1 / 30, 0, 0, 0); for (const [i, n] of ['blink', 'joy', 'effort'].entries()) { const k = mood.match(new RegExp(n + ':([0-9.]+)')); if (k) f.moods[i] = +k[1]; } } }
     for (const m of R.parts) m.material.visible = el > -1; R.fresh(); for (let i = 0; i < 6; i++) R.render(0); };
 }, [mood, gaze]);
-for (const r of who.split(',')) { await p.evaluate(async (r) => { const g = __game; if (g.save.d.look.rider !== r) { g.save.d.look.rider = r; await g.changeRider(); } }, r); for (const ps of poses) { await p.evaluate((n) => pose(n), ps); let i = 0; for (const v of views.split(/\s+/).filter(Boolean)) { await p.evaluate((v) => shoot(v), v); await p.screenshot({ path: `${out}_${r}_${ps}_${i}.png` }); i++; } console.log(r, ps, i); } }
+// one outfit after the other in the same page: each=helmet:yaris:kutup+goggles:yaris:kutup,helmet:retro:gece+goggles: … → <out>_<rider>_<pose>_<outfit>_<n>.png
+const each = named('each', '').split(',');
+for (const r of who.split(',')) for (const [k, fit] of each.entries()) {
+  await p.evaluate(async ([r, fit]) => { const g = __game; if (g.save.d.look.rider !== r) { g.save.d.look.rider = r; await g.changeRider(); } if (fit) { const L = (g.save.d.look.riders[r] ||= {}); for (const v of fit.split('+')) { const [s, i, c] = v.split(':'); L[s] = i ? [i, c || 'gece'] : null; } await g.dress(); } }, [r, fit]);
+  for (const ps of poses) { await p.evaluate((n) => pose(n), ps); let i = 0; for (const v of views.split(/\s+/).filter(Boolean)) { await p.evaluate((v) => shoot(v), v); await p.screenshot({ path: `${out}_${r}_${ps}${fit ? '_' + k : ''}_${i}.png` }); i++; } console.log(r, ps, fit, i); }
+}
 await b.close(); process.exit(0);

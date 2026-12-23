@@ -131,6 +131,8 @@ export class UI {
   }
   // Where a word in the middle ends, and how far it reaches to both sides
   _box(n, B = {}) { B.from = n.offsetTop; B.end = B.from + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
+  // The mirror opens or closes: the words have another place now
+  moved() { this.last.of = ''; if (this.big) this._box(this.big.n, this.big); }
   // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
   _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
   _aside(B) { B.side = true; B.n.classList.add('low'); this._box(B.n, B); }

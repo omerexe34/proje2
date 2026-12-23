@@ -8,11 +8,28 @@ as constraints, so every vertex sits exactly on the designed surface and carries
 loops with their own normals. Result: few triangles, crisp but soft edges and perfectly clean reflections.
 """
 import math
-import bpy  # noqa: F401  (makes mathutils importable)
 import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-from mathutils.geometry import delaunay_2d_cdt
+try:
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import delaunay_2d_cdt
+except ImportError:                                            # a machine without Blender: enough for the helmets of gear_head_make.py
+    Vector, BVHTree = tuple, None
+
+    def delaunay_2d_cdt(V, E, F, kind, eps, ids):
+        """Cuts one closed outline (points in order) into triangles, ear by ear."""
+        Q = [tuple(v) for v in V]; n = len(Q); side = lambda a, b, c: (Q[b][0] - Q[a][0]) * (Q[c][1] - Q[a][1]) - (Q[b][1] - Q[a][1]) * (Q[c][0] - Q[a][0]); L = list(range(n)); T = []
+        if sum(Q[i][0] * Q[(i + 1) % n][1] - Q[(i + 1) % n][0] * Q[i][1] for i in range(n)) < 0: L.reverse()
+        while len(L) > 3:
+            best = None
+            for k in range(len(L)):
+                a, b, c = L[k - 1], L[k], L[(k + 1) % len(L)]; s = side(a, b, c)
+                if s <= 0 or any(side(a, b, p) >= 0 and side(b, c, p) >= 0 and side(c, a, p) >= 0 for p in L if p not in (a, b, c)): continue
+                q = s / max((Q[c][0] - Q[a][0]) ** 2 + (Q[c][1] - Q[a][1]) ** 2, 1e-12)          # fat ears first
+                if best is None or q > best[0]: best = q, k
+            k = best[1] if best else 0; T.append((L[k - 1], L[k], L[(k + 1) % len(L)])); L.pop(k)
+        T.append(tuple(L)); return Q, E, T, [[i] for i in range(n)], [], []
 from scipy.spatial import Delaunay, cKDTree
 
 RAD = math.pi / 180

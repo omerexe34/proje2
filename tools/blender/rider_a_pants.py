@@ -80,7 +80,7 @@ class Chart:
 
     def holes(s, d, pitch=.0066, r=.0014, col=1, ang=0.0):
         """Laser-cut holes inside an outline; towards its edge they get smaller."""
-        X, Y = s.x * np.cos(ang) + s.t * np.sin(ang), s.t * np.cos(ang) - s.x * np.sin(ang); ph = pitch * .866; k = np.round(Y / ph); o = pitch / 2 * (k % 2); i = np.round((X - o) / pitch); q = np.hypot(X - o - i * pitch, Y - k * ph); rr = r * np.clip(-d / (pitch * 2.2), 0, 1) ** .6; a = np.clip((rr - q) / s.aa + .5, 0, 1) * (d < -r) * s.leg; s.L.put(col, a * .95); s.h -= .0007 * a; s.rough += .12 * a
+        X, Y = s.x * np.cos(ang) + s.t * np.sin(ang), s.t * np.cos(ang) - s.x * np.sin(ang); ph = pitch * .866; k = np.round(Y / ph); o = pitch / 2 * (k % 2); i = np.round((X - o) / pitch); q = np.hypot(X - o - i * pitch, Y - k * ph); rr = r * np.clip(-d / (pitch * 1.8), .45, 1); a = np.clip((rr - q) / (s.aa * .6) + .5, 0, 1) * (d < -r) * s.leg; s.L.put(col, a * .95); s.h += s.leg * (d < -r) * (.00035 * np.exp(-((q - rr - .0007) / .0006) ** 2) - .0009 * a); s.rough += .12 * a
 
 
 def cuff(C, wide, col=1, tab=2):
@@ -133,14 +133,14 @@ def kaan(c):
     b1 = C.shape([(.066, .060), (.076, .120), (.066, .200), (.040, .285), (.018, .340), (.010, .352), (.012, .330), (.028, .260), (.042, .180), (.052, .110), (.060, .070)], 3); C.fill(b1, 2, .0006, .58); b2 = C.shape([(.040, .105), (.044, .130), (.028, .215), (.006, .295), (.001, .300), (.003, .285), (.018, .215), (.032, .140), (.036, .115)], 3); C.fill(b2, 3, .0005, .58)
     d1 = C.shape([(.120, -.60), (.092, -.60), (.080, -.36), (.066, -.24), (.057, -.165), (.053, -.128), (.0515, -.120), (.0525, -.130), (.066, -.150), (.084, -.24), (.104, -.36)], 3); C.fill(d1, 2, .0006, .58)
     for i in range(5): C.fill(np.hypot(C.x - (.0505 - .0016 * i), C.kn + .104 - .0105 * i) - (.0032 - .00042 * i), 2, .0004, .58)
-    C.holes(C.shape([(-.018, .130), (.020, .140), (.012, .230), (-.010, .290), (-.018, .220)], 3), .0068, .0015, 1); C.holes(C.shape([(.090, -.330), (.034, -.150), (.012, -.120), (.030, -.200), (.066, -.300)], 3), .0068, .0015, 1); leg_seams(C); knee(C); pocket(C, .108, -.265); cuff(C, .036); mark_at(C, .070, .036, .0105); return finish(C)
+    C.holes(C.shape([(-.018, .130), (.020, .140), (.012, .230), (-.010, .290), (-.018, .220)], 3), .0092, .0021, 1); C.holes(C.shape([(.090, -.330), (.034, -.150), (.012, -.120), (.030, -.200), (.066, -.300)], 3), .0092, .0021, 1); leg_seams(C); knee(C); pocket(C, .108, -.265); cuff(C, .036); mark_at(C, .070, .036, .0105); return finish(C)
 
 
 def defne(c):
     """Slim cut: one long S from the outer hip across the back of the thigh to the inside of the knee and out again over the calf, a fine line follows it."""
     C = Chart(c); p = C.shape([(-.32, -.62), (.115, -.62), (.090, -.40), (.052, -.27), (.006, -.170), (-.034, -.085), (-.044, 0), (-.030, .075), (.002, .150), (.024, .215), (.028, .280), (.022, .52), (-.32, .52)], 4); p = np.maximum(p, (-2.45 - C.a) * C.R); C.fill(p, 1); back_waist(C); C.fill(np.abs(p - .0068) - .0017, 2, .0004, .58, on=C.leg & (C.a > -1.9)); C.fill(np.abs(p - .0128) - .0007, 3, .0003, .58, on=C.leg & (C.a > -1.9) & (C.kn > .06)); C.sew(p + .0022, C.sl, 2, None); stretch(C, p, step(-.105, -.085, C.kn) * step(.075, .055, C.kn))
     for i in range(3): x = .094 - .013 * i - (C.kn + .30) * .10; C.fill(np.maximum(np.abs(C.x - x) - (.0026 - .0005 * i), np.abs(C.kn + .36 + .022 * i) - .215 + .0 * i), 2 if i == 0 else 1, .0004, .58)
-    C.holes(C.shape([(.064, .085), (.080, .110), (.074, .200), (.052, .285), (.044, .200), (.034, .150)], 3), .0062, .0014, 1); leg_seams(C); knee(C); pocket(C, .112, -.245, .100); cuff(C, .036); mark_at(C, .066, .040, .0095); return finish(C)
+    C.holes(C.shape([(.064, .085), (.080, .110), (.074, .200), (.052, .285), (.044, .200), (.034, .150)], 3), .0088, .0020, 1); leg_seams(C); knee(C); pocket(C, .112, -.245, .100); cuff(C, .036); mark_at(C, .066, .040, .0095); return finish(C)
 
 
 def deniz(c):
@@ -149,7 +149,7 @@ def deniz(c):
     for lo, hi, col in ((-.0300, -.0130, 2), (-.0440, -.0375, 3)): C.fill(np.maximum(np.maximum(q - hi, lo - q) * .92, np.maximum(C.a - 2.2, -.62 - C.a) * C.R), col, .0006, .58)
     i = C.shape([(-.30, -.20), (-.090, -.20), (-.062, -.10), (-.056, 0), (-.060, .10), (-.30, .10)], 3); i = np.maximum(i, (-2.4 - C.a) * C.R); C.fill(i, 1); C.sew(i + .0022, C.sl, 1, None); stretch(C, i, step(-.10, -.08, C.kn) * step(.08, .06, C.kn))
     d = np.maximum(np.abs(C.x - .112) - .046, np.abs(C.kn + .215) - .066); d = np.where(d > -.012, C.shape([(.066, -.281), (.158, -.281), (.158, -.149), (.066, -.149)], 2), d); C.h += C.leg * .0016 * step(.0008, -.0008, d); C.sew(d + .0022, C.x + C.sl, 2, 2); fl = np.maximum(np.abs(C.x - .112) - .0475, np.abs(C.kn + .262) - .021); C.h += C.leg * .0010 * step(.0008, -.0008, fl); C.sew(fl + .0022, C.x + C.sl, 1, 2); C.fill(np.maximum(np.abs(C.x - .112) - .0055, np.abs(C.kn + .241) - .009), 2, .0008, .6)
-    C.holes(C.shape([(-.022, .200), (.040, .175), (.050, .230), (.030, .290), (-.018, .290)], 3), .0070, .0016, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
+    C.holes(C.shape([(-.022, .200), (.040, .175), (.050, .230), (.030, .290), (-.018, .290)], 3), .0092, .0021, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
 
 
 def baran(c):
