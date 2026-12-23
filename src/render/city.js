@@ -11,6 +11,7 @@ import { Wet } from './wet.js';
 import { Rain } from './rain.js';
 import { SkyDome, Layers, loadPicture } from './skyline.js';
 import { Sun } from './sun.js';
+import { QUALITY } from './stage.js';
 import { DEG, clamp, damp, lerp, rng } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -31,8 +32,8 @@ export class CityWorld {
     this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); if (!(await go())) return; this.street = new Street(this, B.street); if (!(await go())) return; this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light(); if (!(await go())) return;
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
     if (!(await go())) return; B.build?.(this); if (!(await go())) return;
-    if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
-    if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
+    if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => (m.kind === 'house' || m.allround) && m.far));      // phones: trees further than 50 m are pictures of themselves
+    if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); this._spare(); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
   async pictures(on) {
@@ -115,9 +116,12 @@ export class CityWorld {
     for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = Math.min(p.end ?? n, n), j = Math.min(p.from ?? 0, n); while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
   }
   // How far the full models reach: less on weak phones
-  _near() { this.placer.near = (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[this.stage.q.lod] || this.biome.near || 26; }
+  _nearOf(q) { return (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[q.lod] || this.biome.near || 26; }
+  _near() { this.placer.near = this._nearOf(this.stage.q); }
+  // From medium to low a hot phone goes in the middle of a ride: what the far scenery needs for it lies ready (the other steps wait for the next stop, or change nothing in those lists)
+  _spare() { const q = this.stage.q === QUALITY.medium ? QUALITY.low : null; this.placer.spare(q, q && this._nearOf(q)); }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
-  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.rain?.quality(q); this.placer.q = q; this.placer.calm = calm; this.placer.dirty(); if ((this.softLate = calm)) return; this._shade(); this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.rain?.quality(q); this.placer.q = q; this.placer.calm = calm; this.placer.dirty(); if ((this.softLate = calm)) return; this._spare(); this._shade(); this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
   // A second window beside that of the hero in the shadow map, for the folk (render/folk.js). To be called while the level loads: the map is made anew
   // The picture of the shadows, in the size of the level: a new buffer, so never while somebody rides
   _shade() { const q = this.stage.q, s = this.light?.shadow; if (!s) return; s.mapSize.set(q.shadow * (this.wide || 1), q.shadow); s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = null; U.uShadowT.value = null; }
@@ -131,7 +135,7 @@ export class CityWorld {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
     this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; this.placer.eye = cam.position;
     // gates, washing lines and posts between the camera and the rider: he is seen through a soft window in them (kits.js, PEEK)
-    { const Q = this._pk || (this._pk = V()), P = U.uPeek.value, f = cam.projectionMatrix.elements; Q.set(hero.x, hero.y + 0.4, hero.z || 0).applyMatrix4(cam.matrixWorldInverse); const d = -Q.z; U.uPeekD.value = Math.max(0, d - 0.75); if (d > 0.5) P.set(Q.x * f[0] / d - f[8], Q.y * f[5] / d - f[9], d / (f[0] * 0.75), d / (f[5] * 1.2)); }
+    { const Q = this._pk || (this._pk = V()), P = U.uPeek.value, f = cam.projectionMatrix.elements; Q.set(hero.x, hero.y + 0.4, hero.z || 0).applyMatrix4(cam.matrixWorldInverse); const d = -Q.z; U.uPeekD.value = Math.max(0, d - 0.75 - (hero.hold || 0) /* from high above him, before the start, the gate is nearer to the camera than he is, although it still lies ahead of him */); if (d > 0.5) P.set(Q.x * f[0] / d - f[8], Q.y * f[5] / d - f[9], d / (f[0] * 0.75), d / (f[5] * 1.2)); }
     U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.sight(this.placer); this._yards(); this.wet?.update(cam);
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.y; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); { const M = U.uShadowM.value.copy(l.shadow.matrix).elements; if (this.wide === 2) for (let i = 0; i < 16; i += 4) M[i] *= 2; } if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;

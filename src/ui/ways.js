@@ -43,20 +43,24 @@ export class WayHud {
   place() { const r = this.glass.getBoundingClientRect(); return r.width ? [r.left, r.top, r.width, r.height] : null; }
   draw(d) {
     const L = this.last, e = this.e, u = this.ui.e, put = (k, n, v) => this.ui.put(L, k, n, v), w = d.way || '';
-    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; this.vs.hidden = this.dot2.hidden = w !== 'duel'; this.back.hidden = w !== 'free'; L.who = undefined; L.gap = L.fa = L.score = L.time = null; }
+    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; this.vs.hidden = this.dot2.hidden = w !== 'duel'; L.who = undefined; L.gap = L.fa = L.score = L.time = null; }
+    { const on = w === 'free' && d.metres > 12; if (L.back !== on) { L.back = on; this.back.hidden = !on; } }      // (before the start there is nothing to go back to)
     if (w === 'last' || w === 'chase') { put('score', u.score, num(d.metres) + ' m'); put('time', u.time, `${d.lap}. tur`); }
     else if (w === 'free') put('time', u.time, `${num(d.metres)} m`);
     // somebody comes from behind: who, and how far away
-    const who = w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; L.gap = null; this.n.hidden = !who; this.ui.h.classList.toggle('rear', !!who); }
-    if (who) { const g = Math.round(w === 'chase' ? d.gap : d.whoGap); if (L.gap !== g) { L.gap = g; put('txt', e.who, g < 1 ? 'Ensende!' : `${WHO[who] || 'Dayı'} ${g} m`); const hot = g < 6; if (L.hot !== hot) { L.hot = hot; this.n.classList.toggle('hot', hot); } } }
+    // (not yet while it counts down: that is the time for the aims of the ride)
+    const who = this.ui.g.state === 'count' ? '' : w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; L.gap = null; this.n.hidden = !who; this.ui.h.classList.toggle('rear', !!who); }
+    if (who) { const g = Math.round(w === 'chase' ? d.gap : d.whoGap); if (L.gap !== g) { L.gap = g; put('txt', e.who, g < 1 ? 'Ensende!' : `${WHO[who] || 'Dayı'} ${g} m`); const hot = g < (w === 'chase' ? 6 : 2); if (L.hot !== hot) { L.hot = hot; this.n.classList.toggle('hot', hot); } } }
     if (w === 'duel') { const a = Math.abs(d.lead), near = a < 1; put('by', e.by, near ? '' : `${Math.round(a)} m`); put('vt', e.vt, near ? 'Yan yana' : d.lead > 0 ? 'öndesin' : 'geridesin'); const f = Math.round(Math.min(1, d.foeAt) * 200) / 2; if (L.fa !== f) { L.fa = f; this.ui._dot(this.dot2, f); } }
   }
 }
 
+// Gears and best trick in one line (two tricks have long names: then only they stand there)
+export const bestLine = (r) => `${r.gears} dişli${r.bestTrickName ? `, ${r.bestTrickName.length > 14 ? '' : 'en iyi hareket '}${esc(r.bestTrickName)}` : ''}`;
 // In the pause: how far it has gone; free riding can go on from every gate of the trail
 export function wayPause(W) {
   const M = W.mode, R = W.g.run, T = W.g.track; if (!M) return ''; if (M.id === 'last' || M.id === 'chase') return `<p class="wpos"><b>${num(R.metres)} m</b>${M.best?.metres ? `<small>Rekorun ${num(M.best.metres)} m</small>` : ''}</p>`; if (M.id !== 'free') return '';
-  return `<p>Hangi ara noktadan devam?</p><div class="wto"><button data-a="to:${T.startX}">Baştan</button>${T.checkpoints.map((c, i) => `<button data-a="to:${c.x.toFixed(1)}">${i + 1}</button>`).join('')}</div>`;
+  return `<p>Hangi ara noktadan devam?</p><div class="wto">${T.checkpoints.map((c, i) => `<button data-a="to:${c.x.toFixed(1)}">${i + 1}</button>`).join('')}</div>`;
 }
 
 // ---- the end ---------------------------------------------------------------------------------------------------------------
@@ -66,7 +70,7 @@ export function wayResults(ui, R) {
   else if (far) { big = `${num(r.metres)} m`; const was = old?.metres || 0; did = r.caught ? 'Dayı bisikleti aldı' : `${r.laps + 1}. turda bitti`; if (was) note = news.score ? `Eski rekorun ${num(was)} m` : `Rekora ${num(Math.max(1, was - r.metres))} m kaldı`; say = `${d.name} modunda ${num(r.metres)} metre gittim.`; }
   else if (way === 'day') { const D = R.day; did = `${esc(D.name)}: ${esc(D.line)}`; if (r.prize && !flag) flag = 'Bugünkü tamam'; if (!r.prize) note = news.score ? `Önceki en iyi puanın ${num(old.score)}` : `Bugünkü en iyi puanına ${num(Math.max(10, old.score - r.score))} puan kaldı`; say = `Günün Parkuru’nda ${num(r.score)} puan yaptım.`; }
   else did = `${num(r.metres)} m sürdün`;
-  const n = ui.won({ cls: ` way-${way}`, where: `${esc(d.name)}, ${esc(def.name)}`, big, did: [did, `${far || way === 'free' ? '' : `${clock(r.time)}, `}${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`], flag, say: rec ? say : '', pay: goalsPay(R.goals, earn, g.save.d.gears, r.prize), again: !!more,
+  const n = ui.won({ cls: ` way-${way}`, where: `${esc(d.name)}, ${esc(def.name)}`, big, did: [did, `${far || way === 'free' ? '' : `${clock(r.time)}, `}${bestLine(r)}`], flag, say: rec ? say : '', pay: goalsPay(R.goals, earn, g.save.d.gears, r.prize), again: !!more,
     next: tried(g) || (goalsWon(R.goals) || note ? `<div class="nx"><span>${goalsWon(R.goals) || note}</span></div>` : ''), go: more ? ui.rideButton('foe', `Sıradaki: ${esc(more)}`, def) : ui.rideButton('re', 'Tekrar sür', def) }, { foe: () => { g.ways.S.foe = r.next; g.save.write(); g.play(def.id); } });
   if (!duel) ui.count(n, far ? r.metres : r.score, far ? ' m' : ''); return n;
 }

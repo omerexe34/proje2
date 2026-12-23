@@ -37,19 +37,31 @@ export class Rear {
   // somebody comes from behind for the first time: one triangle is enough
   _least(G) { if (this.all && !(G.count > 0)) { G.start = 0; G.count = 3; } }
   // What has no simpler shape for afar is not in those lists (a terrace, a bridge, a row of shops, grass and flowers): one object for the pieces that stand side by side, which never changes
-  // either. All pieces of a model lie in one list in the chip. Small things are only seen close by: a tuft of grass that stands 15 m away is two pixels high in this small picture
+  // either. All pieces of a model lie in one list in the chip. Small things are only seen close by: a tuft of grass that stands 15 m away is two pixels high in this small picture.
+  // What stands in a row is one call: the first stretch in view draws the following ones as well, they lie right behind it in the list of the chip (see _rows)
   _solo() {
     if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
     for (const [m, A] of P.lists) {
-      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
-      L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); });
+      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = A.filter((e) => m.kind !== 'plant' || A.length < 40 || e.k < 0.55 /* half of the grass does in a picture as wide as two fingers */).sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
+      L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); }); const row = { model: m, far, S: [], wide: 0 }; S.push(row);
       for (let i = 0; i < L.length;) {
-        let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1);
-        for (const p of m.far || m.parts) {
+        let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1); const s = { o: [], n: j - i, x0: L[i].x0, x1, L: L.slice(i, j) }; row.S.push(s); row.wide = Math.max(row.wide, x1 - s.x0);
+        for (const p of (big && m.mini) || m.far || m.parts) {                  // (large things in their simplest shape: this picture shows them as small as the big one does 35 m further on)
           const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ROW.forEach((k, r) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(at, 4, i * 16 + r * 4))); g.instanceCount = j - i;
-          const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ o, far, x0: L[i].x0, x1, L: L.slice(i, j), model: m });
+          const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; s.o.push(o);
         }
         i = j;
+      }
+    }
+  }
+  // What of it is in view between x - far and x + 1. Behind the loading screen (all) every object by itself
+  _rows(x, own) {
+    for (const R of this.solo) {
+      const S = R.S, a = x - R.far; if (this.all) { for (const s of S) for (const o of s.o) { o.geometry.instanceCount = s.n; own.push(o); } continue; }
+      let i = 0, k = S.length; { const v = a - R.wide; while (i < k) { const m = (i + k) >> 1; if (S[m].x0 < v) i = m + 1; else k = m; } }
+      for (let on = null, n = 0; ; i++) {
+        const s = i < S.length && S[i].x0 < x + 1 ? S[i] : null, ok = s && s.x1 > a && whole(s.L); if (ok) { if (!on) { on = s; n = 0; } n += s.n; }
+        else if (on) { for (const o of on.o) { o.geometry.instanceCount = n; own.push(o); } on = null; } if (!s) break;
       }
     }
   }
@@ -58,7 +70,7 @@ export class Rear {
   // Every picture. who: { x, y, z } or null; x, z: the rider
   aim(dt, who, x, z) {
     this.k = damp(this.k, who && this.box ? 1 : 0, who ? 9 : 6, dt); const was = this.on; this.on = this.k > 0.01 && !!this.list; if (!who || !this.on) { if (!this.on) this.fresh = false; return; } if (!was) this.fresh = false;
-    const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < 5.5 ? 1 : 0, 8, dt);
+    const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < (who.mode === 'ride' ? 5.5 : 3) ? 1 : 0, 8, dt);
     // (over a log, a table or a roof: never inside of it)
     const y = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6), T.street((cx + who.x) / 2)) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), up = (dog ? 0.55 : 1.05) - 0.075 * far;      // (he stands a little above the middle: below him lies the label)
     A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); B.set(who.x, was ? lerp(B.y, who.y + up, k) : who.y + up, was ? lerp(B.z, who.z, k) : who.z);
@@ -69,7 +81,7 @@ export class Rear {
      c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); this._least(G); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; this._least(G); p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
-    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o); if (open) own.push(...this._hills(x));
+    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) this._rows(x, own); if (open) own.push(...this._hills(x));
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
     const peek = U.uPeekD.value; U.uPeekD.value = 0; try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
@@ -83,9 +95,9 @@ export class Rear {
     if (!this.on || !this.box) return; const [x, y, w, h] = this.box, u = this.m.uniforms, k = smooth01(this.k), [W, H] = css; u.hsize.value.set(w / 2, h / 2); u.px.value = 0.75 / dpr; u.hot.value = this.hot; u.at.value.set((x + w / 2) / W * 2 - 1, 1 - (y + h / 2 - (1 - k) * (y + h + 6)) / H * 2, 2 / W, 2 / H);
     const auto = r.autoClear; r.autoClear = false; r.render(this.scene, this.flat); r.autoClear = auto;
   }
-  dispose() { for (const { o } of this.solo || []) { const g = o.geometry; for (const k in g.attributes) if (!ROW.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } this.solo = null; this.rt.dispose(); this.m.dispose(); this.quad.geometry.dispose(); this.on = false; this.list = null; }
+  dispose() { for (const R of this.solo || []) for (const s of R.S) for (const o of s.o) { const g = o.geometry; for (const k in g.attributes) if (!ROW.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } this.solo = null; this.rt.dispose(); this.m.dispose(); this.quad.geometry.dispose(); this.on = false; this.list = null; }
 }
-const there = (e) => e.on && !e.off;
+const whole = (L) => { for (let i = 0; i < L.length; i++) if (!L[i].on || L[i].off) return false; return true; };
 // First place in a rising list whose value is above v
 function first(S, v) { let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m] > v) b = m; else a = m + 1; } return a; }
 // The same for the plates of the street (12 numbers each, the first is their x)

@@ -1,7 +1,7 @@
 // The rider and the bike on screen: turns the simulation into a full-body performance (stance, suspension, tricks, crash).
 import * as THREE from 'three';
 import { RiderRig, newPose } from './riderRig.js';
-import { IDLE, RiderAnimator, applyBike, newState } from './riderPoses.js';
+import { IDLE, RiderAnimator, applyBike, glide, newState } from './riderPoses.js';
 import { Springs } from './springs.js';
 import { TRICKS } from '../game/tricks.js';
 import { WHEEL_R } from '../game/physics.js';
@@ -13,11 +13,14 @@ import { bikeShade } from './shine.js';
 import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), Y = V(0, 1, 0);
-const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _a = V(), _b = V(), _c = V(), _m = new THREE.Matrix4();
-const _d = V(), _e = V(), _v = V();
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _a = V(), _b = V(), _c = V(), _m = new THREE.Matrix4();
+const _d = V(), _e = V(), _v = V(), _f = V();
 // Joints of the crash simulation ↔ bones
 const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', elR: 'foreArmR', haR: 'handR', shL: 'upperArmL', elL: 'foreArmL', haL: 'handL', hiR: 'thighR', knR: 'shinR', anR: 'footR', hiL: 'thighL', knL: 'shinL', anL: 'footL' };
 
+const SIDE2 = ['R', 'L'];
+// Follows a wish that jumps (a finger, a landing) without a jump of its own: gathers speed and loses it again. rate: twice that of damp() for the same delay
+const ease2 = (o, k, kv, to, rate, dt) => { if (!(dt > 0)) return o[k]; const x = o[k] - to, j = (o[kv] + x * rate) * dt, e = Math.exp(-rate * dt); o[kv] = (o[kv] - j * rate) * e; return (o[k] = to + (x + j) * e); };
 // Fill and rim light that keep the hero readable in front of any scenery
 export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) }, uFold: { value: new THREE.Vector2(5, 1) } };
 // Clear varnish over the paint of hard things: a sharp reflection of sky and houses and a small bright sun on top. Soft cloth has none.
@@ -110,8 +113,8 @@ const part = (a) => a - TAU * Math.round(a / TAU);
 
 export class Hero {
   constructor(rig, bike) {
-    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.name = 'Hero'; this.group.add(this.root, this.bikeHolder); this._outline();
-    this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0; this.sp = new Springs(); this._in = { brake: 0, pedal: 0, crank: 0, buzzR: 0, buzzF: 0 }; this._out = { rear: 0, front: 0, brake: 0, rearSpin: 0, frontSpin: 0 };
+    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.name = 'Hero'; this.group.add(this.root, this.bikeHolder); this._outline(); this._up = 0; this._sh = { R: V(), L: V() };
+    this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0, tilt: 0, tiltV: 0, leanV: 0, pedalV: 0, brakeV: 0, steerV: 0, roll: 0, rollV: 0, whip: 0, whipV: 0, low: 0, lowV: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0; this.sp = new Springs(); this._in = { brake: 0, pedal: 0, crank: 0, buzzR: 0, buzzF: 0 }; this._out = { rear: 0, front: 0, brake: 0, rearSpin: 0, frontSpin: 0 };
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); bikeShade(bike.root, { low, light: heroLight }); heroShade(this.group);
   }
   // Loads rider and bike
@@ -156,25 +159,25 @@ export class Hero {
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt), fell = run.state === 'crash';      // the moment of a fall: the game has already forgotten trick, spin and flip, the figure falls out of exactly the pose it had
     if (run.state === 'ready') { L.idle = 1; this._cr = IDLE; this._cw = 0; this._lv = null; } else L.idle = clamp01(L.idle + ((run.halt || run.state === 'finish') && !air && !fell && v < 1.4 ? dt : -dt) / 0.55); L.sad = clamp01((L.sad || 0) + (run.halt && !air && v < 1.8 ? dt : -dt) / 0.8); L.cheer = clamp01(L.cheer + (run.state === 'finish' && run.finishT > 0.8 ? dt : -dt) / 0.55); L.air = k(L.air, air ? 1 : 0, 9);
     const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.hand ? (run.free ? run.ix || 0 : (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0)) : 0, rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
-    L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
-    L.pedal = k(L.pedal, go ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
+    ease2(L, 'lean', 'leanV', air ? s.input.lean * 0.55 : s.input.lean, 18, dt);
+    ease2(L, 'pedal', 'pedalV', go ? clamp01(1.25 - v / 16) : 0, 14, dt); ease2(L, 'brake', 'brakeV', s.input.brake && !air ? 1 : 0, 20, dt);
     const cur0 = !!T.cur, spin = Math.abs(s.spinAir) > 0.5 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
     // the bar turns into the curve; small corrections on top, more at low speed and in the rough
-    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 12);
-    S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = smooth01(L.idle); S.sad = smooth01(L.sad); S.cheer = smooth01(L.cheer); if (!fell) { const q = this._turned = air ? Math.abs(s.spinAir) : this._turned || 0, r = q % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(r)); S.flip = L.flip * (1 - 0.8 * Math.max(smooth01((r - 4.0) / 1.2), q > TAU ? 1 - smooth01(r / 1.2) : 0)); /* (on the ground the turn just made still counts, and a second one goes on from the first) */ S.tilt = this._tl = k(this._tl || 0, clamp(s.angle, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 9); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
+    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); ease2(L, 'steer', 'steerV', air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 24, dt);
+    S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = smooth01(L.idle); S.sad = smooth01(L.sad); S.cheer = smooth01(L.cheer); if (!fell) { const q = this._turned = air ? Math.abs(s.spinAir) : this._turned || 0, r = q % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(r)); S.flip = L.flip * (1 - 0.8 * Math.max(smooth01((r - 4.0) / 1.2), q > TAU ? 1 - smooth01(r / 1.2) : 0)); /* (on the ground the turn just made still counts, and a second one goes on from the first) */ S.tilt = ease2(L, 'tilt', 'tiltV', clamp(s.angle, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 18, dt); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
     // the body lags behind hard accelerations of the bike, the head stays level
     const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
     // tricks
-    const cur = T.cur && TRICKS[T.cur]; let yaw = fell ? this._yaw || 0 : 0; if (!fell) { S.trick = null; S.e = S.u = 0; if (!cur && this._rd) this._rd.id = null; }
-    if (cur) { const e = this._round(smooth01(T.e), T.cur, dt), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; S.hold = e > 0.9 ? (S.hold || 0) + dt : e > 0.5 ? S.hold : 0; S.seat = T.cur === 'super' ? smooth01(T.seat || 0) : 0; if (T.cur === 'spin') yaw = uu * TAU; } this._yaw = yaw;
+    const cur = T.cur && TRICKS[T.cur]; let yaw = fell ? this._yaw || 0 : 0; if (!fell) { S.trick = null; S.e = S.u = 0; }
+    const q = fell ? null : this._flow(T, dt); if (q) { const c = TRICKS[q.id]; S.trick = c.pose; if (c.kind === 'hold') { S.e = q.x; S.hold = q.x > 0.9 ? (S.hold || 0) + dt : q.x > 0.5 ? S.hold : 0; S.seat = smooth01(q.seat); } else { S.u = q.x; S.e = 1; S.hold = S.seat = 0; if (q.id === 'spin') yaw = glide(q.x, 0.30, 0.34) * TAU; } } this._yaw = yaw;
     // place both on the trail
     const wv = run.hand ? 0.35 : 1, gl = this._glide(run, dt), vz = run.vz + gl.v + (this.asideV || 0), z = this.line(bb.x) * wv + run.z + (this.aside || 0) + gl.o, turn = this.turn = k(this.turn || 0, clamp(vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn; L.z = z;
     // on the ground he leans into the curve; in the air the lean of the lip stays, the key held tips the bike further and the rear swings out, and just before the ground it stands up again
-    const free = air && !cur && !s.flip ? clamp01(((s.landPred ? s.landPred.t : 1) - 0.06) / 0.25) * (1 - Math.abs(L.flip)) : 0; this.roll = k(this.roll || 0, air ? clamp(vz * 0.07 + dir * 0.18, -0.45, 0.45) * free : clamp(rl * 0.020 + vz * 0.045, -0.42, 0.42), air ? 5 + 9 * (1 - free) : 9); S.lateral = this.roll; S.whip = this.whip = k(this.whip || 0, -clamp(vz * 0.05 + dir * 0.16, -0.32, 0.32) * free, free ? 3.5 : 10); this.pos.set(bb.x, bb.y, z);
+    const free = air && !cur && !s.flip ? clamp01(((s.landPred ? s.landPred.t : 1) - 0.06) / 0.25) * (1 - Math.abs(L.flip)) : 0; S.lateral = this.roll = ease2(L, 'roll', 'rollV', air ? clamp(vz * 0.07 + dir * 0.18, -0.45, 0.45) * free : clamp(rl * 0.020 + vz * 0.045, -0.42, 0.42), air ? 10 + 18 * (1 - free) : 18, dt); S.whip = this.whip = ease2(L, 'whip', 'whipV', -clamp(vz * 0.05 + dir * 0.16, -0.32, 0.32) * free, free ? 7 : 20, dt); this.pos.set(bb.x, bb.y, z);
     // springs for the eye (springs.js): the wheels stay on the ground, the frame sinks between them, the body follows. In a hard landing the wheels of the simulation sink
     // into the ground for a moment: the picture lifts them out again, but for the finger's breadth by which the tyre is pressed flat
     const bz = this._buzz(s, v, steps, dt), I = this._in; I.brake = L.brake; I.pedal = L.pedal; I.crank = S.crank; I.buzzR = bz.r; I.buzzF = bz.f; const sp = this.sp.update(run, I, dt), h0 = this._p0 || 0, h1 = this._p1 || 0, most = fell ? 0 : 6 * dt, p0 = this._p0 = h0 + clamp(this._deep(s, 0, sp.flat) - h0, -most, most), p1 = this._p1 = h1 + clamp(this._deep(s, 1, sp.flat) - h1, -most, most) /* (a wheel that is inside the edge of a roof for one picture does not throw the bike up) */, lift = (p1 - p0) / 1.255, tilt = lift + sp.tilt; this.pos.y += p0 + 0.44 * lift;
-    S.crouch = L.crouch = soften(this._low = k(this._low || 0, this._want(s, air, sp.load), 13), sp.legs); S.arms = clamp(sp.legs - sp.arms, -0.10, 0.12); S.rear = sp.rear; S.hipY = 0.8 * (bz.r * 0.65 + bz.f * 0.35);
+    S.crouch = L.crouch = soften(ease2(L, 'low', 'lowV', this._want(s, air, sp.load), 26, dt), sp.legs); S.arms = clamp(sp.legs - sp.arms, -0.10, 0.12); S.rear = sp.rear; S.hipY = 0.8 * (bz.r * 0.65 + bz.f * 0.35);
     _q.setFromAxisAngle(Z, s.angle + tilt); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-(dz - turn) * 0.9 * clamp01(v / 12), -0.12, 0.12) + this.roll); _q.multiply(_q2);
     // spins turn about the point between the wheels, not about the bottom bracket
     this.root.quaternion.copy(_q); this.root.position.copy(this.pos); this.root.position.x += sa * sp.low; this.root.position.y -= ca * sp.low; { const h = 0.33 * (1 - L.air); this.root.position.z += h * Math.sin(this.roll); this.root.position.y -= h * (1 - Math.cos(this.roll)); }      // leans about the tyres
@@ -192,7 +195,7 @@ export class Hero {
   // How far a wheel has to be lifted out of the ground
   _deep(s, i, flat) { let p = 0; const L = s.con[i]; for (let k = 0; k < L.length; k++) p = Math.max(p, (L[k].pen - 0.012 - 0.013 * flat) * L[k].ny); return s.contact[i] ? Math.min(p, 0.3) : 0; }
   // Another run or back on the bike after a crash: nothing of what was before is carried over
-  _fresh() { const L = this.look; this.sp.reset(); this.anim.fresh = true; this._low = this.roll = this.whip = this.turn = this._tl = 0; this._vz = this._gl = undefined; L.cheer = L.sad = L.flip = L.air = L.pedal = L.brake = L.lean = L.steer = 0; }
+  _fresh() { const L = this.look; this.sp.reset(); if (this._tk) this._tk.id = null; this.anim.fresh = true; this.roll = this.whip = this.turn = L.tilt = L.tiltV = L.leanV = L.pedalV = L.brakeV = L.steerV = L.roll = L.rollV = L.whip = L.whipV = L.low = L.lowV = 0; this._vz = this._gl = undefined; L.cheer = L.sad = L.flip = L.air = L.pedal = L.brake = L.lean = L.steer = 0; }
   _steps(T, x) { for (const f of T.features) if (f.type === 'stairs' && x > f.x0 - 1 && x < f.x1 + 0.6) return true; return false; }
   // Pedals only where somebody would: on the ground, not on stairs, not on the brakes, not crouched for a jump; without the player's push only below 11 m/s and not down a steep slope
   _drive(run, air, steps, dt) {
@@ -217,17 +220,48 @@ export class Hero {
   joints() { this.group.updateMatrixWorld(true); for (const [j, b] of Object.entries(BONES)) { const p = this.pts[j] || (this.pts[j] = V()); p.setFromMatrixPosition(this.rig.bones[b].matrixWorld); } return this.pts; }
 
   _crash(run, dt) {
-    const R = run.ragdoll, P = (n) => R.p[IDX[n]], p = this.pose, rig = this.rig, first = this.mode !== 'crash'; if (first) { this.mode = 'crash'; this.hand = 1; this._keep(); } this.down = true;
+    const R = run.ragdoll, P = (n) => R.p[IDX[n]], p = this.pose, rig = this.rig, first = this.mode !== 'crash'; if (first) { this.mode = 'crash'; this.hand = 1; this._keep(); R.dress(this.thick); } this.down = true;
     // torso frame: up = hips → chest, right = left shoulder → right shoulder
-    const h = P('hips'), c = P('chest'); _b.set(c.x - h.x, c.y - h.y, c.z - h.z).normalize(); _c.set(P('shR').x - P('shL').x + (P('hiR').x - P('hiL').x) * 0.6, P('shR').y - P('shL').y + (P('hiR').y - P('hiL').y) * 0.6, P('shR').z - P('shL').z + (P('hiR').z - P('hiL').z) * 0.6); _c.addScaledVector(_b, -_c.dot(_b)); if (_c.lengthSq() < 1e-6) _c.set(0, 0, 1); _c.normalize(); _a.crossVectors(_b, _c); _m.makeBasis(_a, _b, _c); this.root.quaternion.setFromRotationMatrix(_m); this.root.position.set(h.x, h.y, h.z);
-    const inv = _q2.copy(this.root.quaternion).invert(), L = (n, o) => o.set(P(n).x - h.x, P(n).y - h.y, P(n).z - h.z).applyQuaternion(inv);
-    p.hips.set(0, 0, 0); p.hipPitch = p.chestPitch = 0.12; p.torsoRoll = p.torsoYaw = 0; L('head', _a); L('chest', _b); _a.sub(_b).normalize(); p.headPitch = clamp(Math.atan2(_a.x, _a.y) - 0.1, -0.8, 1.0); p.headYaw = 0; p.headRoll = clamp(_a.z, -0.5, 0.5); p.shoulderReach = 0.3; const open = (this.hand = damp(this.hand, 0.7, 3, dt)); if (first) { p.openR = this.anim.P.openR; p.openL = this.anim.P.openL; } p.openR = damp(p.openR, open, 18, dt); p.openL = damp(p.openL, open, 18, dt);
+    const h = P('hips'), c = P('chest'); _b.set(c.x - h.x, c.y - h.y, c.z - h.z).normalize(); _c.set(P('shR').x - P('shL').x + (P('hiR').x - P('hiL').x) * 0.6, P('shR').y - P('shL').y + (P('hiR').y - P('hiL').y) * 0.6, P('shR').z - P('shL').z + (P('hiR').z - P('hiL').z) * 0.6); _c.addScaledVector(_b, -_c.dot(_b)); if (_c.lengthSq() < 1e-6) _c.set(0, 0, 1); _c.normalize(); _a.crossVectors(_b, _c); _m.makeBasis(_a, _b, _c); this.root.quaternion.setFromRotationMatrix(_m); if (first) this._up = 0; const inv = _q4.copy(this.root.quaternion).invert(); let up = this._up; this.root.position.set(h.x, h.y + up, h.z);
+    const L = (n, o) => o.set(P(n).x - h.x, P(n).y - h.y - up, P(n).z - h.z).applyQuaternion(inv);
+    p.hips.set(0, 0, 0); p.hipPitch = p.chestPitch = 0.12; L('shR', p.handR.at); L('shL', p.handL.at); _a.copy(p.handR.at).sub(p.handL.at); p.torsoYaw = clamp(Math.atan2(_a.x, _a.z), -0.6, 0.6); p.torsoRoll = clamp(-Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.45, 0.45); L('hiR', _a); L('hiL', _b); _a.sub(_b); p.hipYaw = clamp(Math.atan2(_a.x, _a.z), -0.6, 0.6) - p.torsoYaw * 0.3; p.hipRoll = clamp(-Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.45, 0.45) - p.torsoRoll * 0.4;      // the twist between shoulders and hips
+    L('head', _a); L('chest', _b); _a.sub(_b).normalize(); p.headPitch = clamp(Math.atan2(_a.x, _a.y) - 0.1, -0.8, 1.0); p.headYaw = 0; p.headRoll = clamp(_a.z, -0.5, 0.5); p.shoulderReach = 0.3; const open = (this.hand = damp(this.hand, 0.7, 3, dt)); if (first) { p.openR = this.anim.P.openR; p.openL = this.anim.P.openL; } p.openR = damp(p.openR, open, 18, dt); p.openL = damp(p.openL, open, 18, dt);
     for (const s of ['R', 'L']) { const H = p['hand' + s], F = p['foot' + s], el = p['elbow' + s], kn = p['knee' + s]; L('ha' + s, H.pos); L('an' + s, F.pos); H.free = F.free = true;
       L('sh' + s, _a); el.copy(L('el' + s, _b)).sub(_a.add(H.pos).multiplyScalar(0.5)); if (el.lengthSq() < 1e-4) el.set(-1, 0, s === 'R' ? 1 : -1); L('hi' + s, _a); kn.copy(L('kn' + s, _b)).sub(_a.add(F.pos).multiplyScalar(0.5)); if (kn.lengthSq() < 1e-4) kn.set(1, 0, 0);
-      this._bend('e' + s, P('sh' + s), P('el' + s), P('ha' + s), dt, first, el, inv); this._bend('k' + s, P('hi' + s), P('kn' + s), P('an' + s), dt, first, kn, inv); }
-    rig.apply(p); for (const s of ['R', 'L']) p['hand' + s].free = p['foot' + s].free = false; this._ease(first, dt);
+      const sh = this._sh[s]; if (!first) _f.copy(sh).applyQuaternion(this.root.quaternion).add(this.root.position); this._bend('e' + s, first ? P('sh' + s) : _f, P('el' + s), P('ha' + s), dt, first, el, inv); this._bend('k' + s, P('hi' + s), P('kn' + s), P('an' + s), dt, first, kn, inv); }
+    rig.apply(p); this._ease(first, dt);
+    // What still lies in the ground between hips and chest lifts the whole body by the little that is missing, and lets it down again gently
+    if (this._body && !first) {
+      this.group.updateMatrixWorld(true); const d = this._under(run.track, this._body), to = clamp(up + d, 0, 0.12), was = up; up = this._up = damp(up, to, to > up ? 26 : 5, dt);
+      if (Math.abs(up - was) > 1e-4) { this.root.position.y = h.y + up; _a.set(0, was - up, 0).applyQuaternion(inv); for (const s of SIDE2) { p['hand' + s].pos.add(_a); p['foot' + s].pos.add(_a); } rig.apply(p); this._ease(false, 0); }
+    }
+    for (const s of SIDE2) p['hand' + s].free = p['foot' + s].free = false;
     this.pos.set(h.x, h.y, h.z); this._loose(run, dt, first); this._tips(run.track, dt, first);
+    for (const s of SIDE2) this._sh[s].setFromMatrixPosition(rig.bones['upperArm' + s].matrixWorld).sub(this.root.position).applyQuaternion(inv);
+    { const o = rig.anchor.headCenter, q = P('head'); if (o) { _a.setFromMatrixPosition(o.matrixWorld); R.hat.x = _a.x - q.x; R.hat.y = _a.y - q.y; R.hat.z = _a.z - q.z; } }
     if (first && this._on !== run.track) { const T = this._on = run.track; this._floor = (x, y) => T.topBelow(x, y + 0.4); } this.rig.floor = this._floor; this.rig.updateTail(dt, null); this.rig.floor = null;
+  }
+  // How deep the outermost points of a part of the body (girth) are in the ground; negative: how much room there is
+  _under(T, list) {
+    let deep = -0.3; for (const o of list) {
+      const e = o.b.matrixWorld.elements, P = o.p; let low = 1e9, k = 0; for (let i = 0; i < P.length; i += 3) { const y = e[1] * P[i] + e[5] * P[i + 1] + e[9] * P[i + 2]; if (y < low) { low = y; k = i; } }
+      const x = e[0] * P[k] + e[4] * P[k + 1] + e[8] * P[k + 2] + e[12], y = low + e[13], d = T.topBelow(x, y + 0.42) - y; if (d < 0.42 && d > deep) deep = d;
+    } return deep - 0.006;
+  }
+  // What of the dressed rider reaches furthest out in 26 directions, in the space of the bone that carries it: for the simulation of a fall (how thick he is around every joint) and for the look at it
+  // (trunk, shoes, fists, helmet). Done after dressing: a fall has no time for it
+  girth() {
+    const PART = { hips: 'hips', spine1: 'spine1', spine2: 'spine2', chest: 'chest', clavR: 'clavR', clavL: 'clavL', thighR: 'thighR', kneeR: 'shinR', footR: 'footR', toeR: 'footR', footL: 'footL', toeL: 'footL', handR: 'handR', handL: 'handL' }, D = [], B = {}, v = V(), M = new Map(), N = this.rig.bones;
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const l = Math.hypot(x, y, z); if (l) D.push([x / l, y / l, z / l]); } this.rig.root.updateMatrixWorld(true);
+    this.rig.root.traverse((o) => { if (!o.isSkinnedMesh || !o.visible || !o.geometry.attributes.skinIndex) return; const A = o.geometry.attributes, S = o.skeleton, n = A.position.count, step = n > 6000 ? 7 : n > 1500 ? 4 : 2; M.clear();
+      for (let i = 0; i < n; i += step) {
+        let k = 0; for (let q = 1; q < 4; q++) if (A.skinWeight.getComponent(i, q) > A.skinWeight.getComponent(i, k)) k = q; const j = A.skinIndex.getComponent(i, k); let m = M.get(j);
+        if (m === undefined) { const b = S.bones[j], t = PART[b.name] || (/^(helmet|goggles)/.test(b.name) || b.name === 'head' ? 'head' : ''), to = t && N[t]; m = to ? { to: B[t] || (B[t] = { b: to, m: D.map(() => [-1e9, 0, 0, 0]) }), x: new THREE.Matrix4().copy(to.matrixWorld).invert().multiply(b.matrixWorld).multiply(S.boneInverses[j]) } : null; M.set(j, m); }
+        if (!m) continue; v.fromBufferAttribute(A.position, i).applyMatrix4(m.x); for (let q = 0; q < D.length; q++) { const e = D[q], w = e[0] * v.x + e[1] * v.y + e[2] * v.z, t = m.to.m[q]; if (w > t[0]) { t[0] = w; t[1] = v.x; t[2] = v.y; t[3] = v.z; } }
+      } });
+    if (!B.hips || !B.chest) return; this._body = ['hips', 'spine1', 'spine2', 'chest', 'clavR', 'clavL'].filter((n) => B[n]).map((n) => ({ b: B[n].b, p: new Float32Array(B[n].m.flatMap((m) => m.slice(1))) }));
+    this._out3 = {}; for (const n of ['footR', 'footL', 'handR', 'handL', 'head']) if (B[n]) this._out3[n] = B[n].m.map((m) => V().set(m[1], m[2], m[3])); this._ends = null;
+    const far = (n, x, y, z) => (B[n] ? B[n].m[D.findIndex((d) => d[0] === x && d[1] === y && d[2] === z)][0] : 0), round = (n) => (far(n, -1, 0, 0) + far(n, 1, 0, 0) + (far(n, 0, 0, 1) + far(n, 0, 0, -1)) / 2) / 3; this.thick = { hips: round('hips'), chest: round('chest') + 0.01, hi: far('thighR', 0, 0, 1), kn: far('shinR', 1, 0, 0), an: far('footR', 0, -1, 0) };
   }
   // Which way an elbow or a knee points. In a limb that is nearly straight the simulation says it with a few millimetres, and that turns from picture to picture: the straighter the limb,
   // the slower the joint follows, and it goes round the limb instead of through it. a, m, e: the three joints in the world; the answer is in `out`, in the space of the torso (inv)
@@ -239,27 +273,30 @@ export class Hero {
   }
   // In the simulation a leg ends at the ankle and an arm at the wrist. What reaches further, the shoe and the fist, would go into the ground: there they bend up at the joint, and swing back when they are free
   _tips(T, dt, first) {
-    const R = this.rig, L = this._ends || (this._ends = this._reach()), e = 1 - Math.exp(-30 * dt); this._nod(T, e, first);
+    const R = this.rig, L = this._ends || (this._ends = this._reach()); this._nod(T, dt, first);
     for (const o of L) {
-      if (first) o.c.identity(); const b = R.bones[o.bone]; _a.setFromMatrixPosition(b.matrixWorld); b.getWorldQuaternion(_q); _q2.identity();
+      if (first) o.c.identity(); const b = R.bones[o.bone]; _a.setFromMatrixPosition(b.matrixWorld); b.getWorldQuaternion(_q); _q2.identity(); const s = clamp((T.topBelow(_a.x + 0.12, _a.y + 0.3) - T.topBelow(_a.x - 0.12, _a.y + 0.3)) / 0.24, -1, 1);
       for (let k = 0; k < 4; k++) {
-        _b.copy(o.p[k % o.p.length]).applyQuaternion(_q).applyQuaternion(_q2); const x = _a.x + _b.x, y = _a.y + _b.y, l = _b.length(), deep = T.topBelow(x, y + 0.4) + 0.004 - y; if (deep <= 0 || deep > 0.4) continue;
-        _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) continue; const by = Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)); _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(by, 0, 1.2)));
+        this._lowest(o.p, _q3.copy(_q2).multiply(_q), s, _b); const x = _a.x + _b.x, y = _a.y + _b.y, l = _b.length(), deep = T.topBelow(x, y + 0.4) + 0.004 - y; if (deep <= 0 || deep > 0.4) break;
+        _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) break; const by = Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)); _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(by, 0, 1.2)));
       }
-      o.c.slerp(_q2, first ? 0 : e); if (Math.abs(o.c.w) > 0.99999) continue; b.parent.getWorldQuaternion(_q3).invert(); b.quaternion.copy(_q3.multiply(o.c).multiply(_q)); b.updateMatrixWorld(true);
+      o.c.slerp(_q2, first ? 0 : 1 - Math.exp(-(Math.abs(_q2.w) < Math.abs(o.c.w) ? 55 : 18) * dt)); if (Math.abs(o.c.w) > 0.99999) continue; b.parent.getWorldQuaternion(_q3).invert(); b.quaternion.copy(_q3.multiply(o.c).multiply(_q)); b.updateMatrixWorld(true);
     }
   }
+  // The point of an outline that lies deepest in a ground of slope s, turned by q
+  _lowest(P, q, s, out) { let low = 1e9; for (let i = 0; i < P.length; i++) { _v.copy(P[i]).applyQuaternion(q); const y = _v.y - s * _v.x; if (y < low) { low = y; out.copy(_v); } } }
   // The helmet as well: where it would go into the ground the neck gives way. The place of the simulated head is that of a ball, the shown one follows the body and may lie a hand's breadth lower
-  _nod(T, e, first) {
-    const R = this.rig, n = R.bones.neck, o = R.anchor.headCenter, c = this._neck || (this._neck = new THREE.Quaternion()); if (!o) return; if (first) c.identity(); _a.setFromMatrixPosition(n.matrixWorld); const H = _d.setFromMatrixPosition(o.matrixWorld).sub(_a), l = H.length(); _q2.identity();
+  _nod(T, dt, first) {
+    const R = this.rig, n = R.bones.neck, o = R.anchor.headCenter, c = this._neck || (this._neck = new THREE.Quaternion()), hat = this._out3?.head, hb = R.bones.head; if (!o) return; if (first) c.identity(); _a.setFromMatrixPosition(n.matrixWorld); const H = _d.setFromMatrixPosition(hat ? hb.matrixWorld : o.matrixWorld).sub(_a); _q2.identity(); if (hat) hb.getWorldQuaternion(_q);
     for (let k = 0; k < 3; k++) {
-      _b.copy(H).applyQuaternion(_q2); const x = _a.x + _b.x, y = _a.y + _b.y, deep = T.topBelow(x, y + 0.45) + 0.165 - y; if (deep < 0.002 || deep > 0.5) break; _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) break;
-      _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)), 0, 0.5)));
+      let r = 0.165; _b.copy(H).applyQuaternion(_q2); if (hat) { this._lowest(hat, _q3.copy(_q2).multiply(_q), 0, _e); _b.add(_e); r = 0.004; } const x = _a.x + _b.x, y = _a.y + _b.y, l = _b.length(), deep = T.topBelow(x, y + 0.45) + r - y; if (deep < 0.002 || deep > 0.5) break; _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) break;
+      _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)), 0, 0.4)));
     }
-    c.slerp(_q2, first ? 0 : e); if (Math.abs(c.w) > 0.99999) return; n.getWorldQuaternion(_q); n.parent.getWorldQuaternion(_q3).invert(); n.quaternion.copy(_q3.multiply(c).multiply(_q)); n.updateMatrixWorld(true);
+    c.slerp(_q2, first ? 0 : 1 - Math.exp(-(Math.abs(_q2.w) < Math.abs(c.w) ? 55 : 14) * dt)); if (Math.abs(c.w) > 0.99999) return; n.getWorldQuaternion(_q); n.parent.getWorldQuaternion(_q3).invert(); n.quaternion.copy(_q3.multiply(c).multiply(_q)); n.updateMatrixWorld(true);
   }
   // The furthest points of shoes (tip, heel) and fists as seen from the joint; c: how far they are bent now
   _reach() {
+    const G = this._out3; if (G?.footR && G.handR) return ['footR', 'handR', 'footL', 'handL'].map((n) => ({ bone: n, c: new THREE.Quaternion(), p: G[n] }));
     const R = this.rig.rest, A = this.rig.off, o = []; for (const s of ['R', 'L']) { const f = R['foot' + s], h = f.p.y, q = f.q.clone().invert(), k = h / 0.102, z = R['toe' + s].p.z - f.p.z; o.push({ bone: 'foot' + s, c: new THREE.Quaternion(), p: [[0.215, -0.90], [-0.07, -0.98]].map(([x, y]) => V().set(x * k, y * h, z).applyQuaternion(q)) }, { bone: 'hand' + s, c: new THREE.Quaternion(), p: [A['grip' + s].p.clone().multiplyScalar(1.75)] }); } return o;
   }
   // The first picture of a fall is the last one of the ride: what the simulation would show differently in any joint is taken along and dies away within a quarter of a second
@@ -269,11 +306,16 @@ export class Hero {
     const x = run.sim.x, q = this._gl || (this._gl = { x, z: run.z, o: 0, v: 0 }), d = run.z - q.z, h = dt || 1 / 60, p = d - run.vz * h, m = 1.8 * h; if (Math.abs(x - q.x) > 2 || Math.abs(d) > 1.2) q.o = q.v = 0; else if (d) q.o -= p - clamp(p, -m, m);
     q.x = x; q.z = run.z; if (q.o || q.v) { const j = q.v + 26 * q.o, e = Math.exp(-26 * dt); q.o = (q.o + j * dt) * e; q.v = (q.v - 26 * j * dt) * e; if (Math.abs(q.o) < 1e-3 && Math.abs(q.v) < 1e-2) q.o = q.v = 0; } return q;
   }
-  // A pose that is called back half way turns round like something that has weight, in a small arc and not from one picture to the next; it still comes home in time
-  _round(e, id, dt) {
-    const q = this._rd || (this._rd = { id: null, e: 0, w: 0, x: 0, v: 0 }); if (q.id !== id) { q.id = id; q.w = q.x = q.v = 0; q.e = e; return e; }
-    if (dt > 0) { const w = (e - q.e) / dt; if (w * q.w < 0) q.v += q.w - w; if (w) q.w = w; q.e = e; if (q.x || q.v) { const j = q.v + q.x * 40, k = Math.exp(-40 * dt); q.x = k * (q.x + j * dt); q.v = k * (q.v - j * 40 * dt); if (Math.abs(q.x) < 1e-3 && Math.abs(q.v) < 1e-2) q.x = q.v = 0; } }
-    return clamp01(e + q.x);
+  // The trick as the eye sees it. The numbers of the game run in straight lines with corners: out, back, faster when it gets late, gone at the moment of the landing. The figure follows them like
+  // something that has weight: a pose swings out and back a finger's breadth of time later, wherever it was called back, and is home before the wheels are down; a spin that the landing cuts off goes on
+  // to its end (or back, when it had hardly begun) instead of being there from one picture to the next. → { id, x: 0 … 1, seat } or null
+  _flow(T, dt) {
+    const q = this._tk || (this._tk = { id: null, x: 0, v: 0, u: 0, seat: 0, seatV: 0 }), on = T.cur, h = Math.min(dt, 0.05); if (on && on !== q.id) { q.id = on; q.x = q.v = q.u = q.seat = q.seatV = 0; } if (!q.id) return null;
+    const c = TRICKS[q.id], live = on === q.id; if (h <= 0) return q;
+    if (c.kind === 'hold') { const w = 44, d = q.x - (live ? T.e : 0), j = (q.v + d * w) * h, k = Math.exp(-w * h); q.x = clamp01(q.x - d + (d + j) * k); q.v = (q.v - j * w) * k; ease2(q, 'seat', 'seatV', live && q.id === 'super' ? T.seat || 0 : 0, 24, h); if (!live && q.x < 0.004) q.id = null; }
+    else if (live) { let u = T.u; if (u < q.u - 0.5) { q.x -= 1; q.u -= 1; } const w = 14, r = (u - q.u) / h, d = q.x - q.u, j = (q.v - r + d * w) * h, k = Math.exp(-w * h); q.x = u + (d + j) * k; q.v = r + (q.v - r - j * w) * k; q.u = u; }
+    else { const to = q.x > 0.36 ? 1 : 0, left = to - q.x, most = 1.5 / c.time; q.v = damp(q.v, clamp(left * 16, -most, most), 24, h); q.x += q.v * h; if (Math.abs(to - q.x) < 0.012) q.id = null; }
+    return q.id ? q : null;
   }
   _keep() { const K = this._was || (this._was = this.rig.order.map(() => new THREE.Quaternion())); this.rig.order.forEach((o, i) => { if (o.up) K[i].copy(o.b.quaternion); else o.b.getWorldQuaternion(K[i]); }); }
   _ease(first, dt) {

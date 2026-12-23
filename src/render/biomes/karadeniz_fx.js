@@ -141,7 +141,7 @@ void main() {
   // light that the ripples gather on the bottom: a bright, moving net
   c *= 1.0 + flat_ * 0.20 * smoothstep( 0.35, 0.95, texture2D( map, vP.xz * vec2( 0.13, 0.17 ) + vec2( rip, a.a - 0.5 ) * 0.16 + vec2( - uTime * 0.021, uTime * 0.034 ) ).b );
   highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * ( 0.30 + 0.35 * flat_ ) + rip * ( 0.25 + 0.55 * flat_ ), 0.0, 1.0 ), f = 1.0 - up; f = 0.05 + 0.80 * f * f * mix( f, 1.0, 0.6 * flat_ );
-  c = mix( c, mix( uSkyLow, uSkyHigh, clamp( up * 1.6, 0.0, 1.0 ) ), clamp( f, 0.0, 0.85 ) );
+  c = mix( c, mix( uSkyLow, uSkyHigh, clamp( up * 1.6, 0.0, 1.0 ) ), clamp( f, 0.0, 0.74 ) );
   // white where it breaks: long threads along the current, closed only where it falls
   float foam = vSt.y + 0.10 * smoothstep( 0.6, 1.0, side ), w = smoothstep( 0.92 - 0.66 * foam, 1.22 - 0.60 * foam, s * 0.80 + 0.26 * b.a + 0.30 * rip ); c = mix( c, vec3( 0.93, 0.96, 0.955 ) * ( 0.82 + 0.20 * b.a ), w * 0.95 );
   float g = smoothstep( 0.60, 0.95, s + rip ) * ( 1.0 - w ); c += g * 0.16 * f; c *= vSt.z;
@@ -152,14 +152,16 @@ void main() {
 const FALL_F = /* glsl */`
 uniform sampler2D map; uniform float uTime; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
 void main() {
-  highp float t = vUv.y - uTime; float n = texture2D( map, vec2( vUv.x * 0.05, fract( t * 0.0625 ) ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.080 + n * 0.05, fract( t * 0.375 ) ) ), b = texture2D( map, vec2( vUv.x * 0.21 + 0.37 - n * 0.08, fract( t * 0.625 ) ) );
-  float rag = texture2D( map, vec2( vUv.x * 0.05 + 0.6, vP.y * 0.045 ) ).r - 0.5, x = abs( vSt.x ) + rag * 0.55, s = a.g * 0.54 + b.g * 0.46, e = 1.0 - smoothstep( 0.35, 1.0, x ), body = s + 0.55 * vSt.y - 0.62 + 0.55 * e, al = smoothstep( 0.22, 0.72, body ) * smoothstep( 1.0, 0.72, abs( vSt.x ) );
+  highp float t = vUv.y - uTime; float n = texture2D( map, vec2( vUv.x * 0.05, fract( t * 0.0625 ) ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.080 + n * 0.07, fract( t * 0.8125 ) ) ), b = texture2D( map, vec2( vUv.x * 0.21 + 0.37 - n * 0.12, fract( t * 1.5625 ) ) );      // (water falls in clumps: a pattern that is drawn out over the whole height looks like a barcode)
+  float rag = texture2D( map, vec2( vUv.x * 0.05 + 0.6, vP.y * 0.045 ) ).r - 0.5, x = abs( vSt.x ) + rag * 0.55, s = a.g * 0.54 + b.g * 0.46, e = 1.0 - smoothstep( 0.35, 1.0, x ), body = s + 0.55 * vSt.y - 0.62 + 0.55 * e, al = smoothstep( 0.20, 0.78, body ) * smoothstep( 1.0, 0.60, abs( vSt.x ) + rag * 0.30 );
+  // thin threads seep out of the rock instead of starting with a straight cut, and at its foot every fall breaks up into spray, each thread at another height
+  al *= mix( smoothstep( 0.02, 0.45, vUv.y + rag * 0.40 + 0.25 * ( s - 0.5 ) ), 1.0, smoothstep( 0.46, 0.58, vSt.y ) ) * ( 1.0 - 0.92 * smoothstep( 0.72, 1.0, vSt.w + rag * 0.35 + 0.45 * ( s - 0.5 ) ) );
   float white = smoothstep( 0.22, 0.80, s + 0.24 * vSt.w + 0.18 * e + 0.10 * ( b.a - 0.5 ) ); vec3 c = mix( vec3( 0.54, 0.66, 0.68 ), vec3( 0.965, 0.985, 0.98 ), white ) * vSt.z;
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al * mix( 0.95, 0.70, vSt.w ) );
 }`;
 const ribbon = (R) => { const P = [], T = [], C = [], I = []; for (const { ni, nj, at } of R) { const n = P.length / 3; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); P.push(p[0], p[1], p[2]); T.push(p[3], p[4]); C.push(p[5], p[6], p[7], p[8]); } for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; I.push(q, q + 1, q + nj, q + nj, q + 1, q + nj + 1); } } let a = 1e9, b = -1e9; for (let i = 0; i < P.length; i += 3) { a = Math.min(a, P[i]); b = Math.max(b, P[i]); } return { a, b, I, at: { position: [P, 3], uv: [T, 2], st: [C, 4] } }; };
 export class Water {
-  constructor(world, { deep = '#3f6158', low = '#dbe6e6', high = '#86a9b4' } = {}) {
+  constructor(world, { deep = '#3f6158', low = '#aebfb8' /* flat over the water one sees the wooded slopes in it, not the white sky */, high = '#86a9b4' } = {}) {
     this.world = world; this.tris = 0; const c = (h) => { const n = parseInt(h.slice(1), 16); return { value: V3((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }; }, map = { value: noise() }, o = { vertexShader: WATER_V, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false };
     this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, bed: { value: world.tiles.texture('bed') }, uDeep: c(deep), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
   }

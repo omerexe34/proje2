@@ -36,4 +36,14 @@ await say('no goodbye into a call', false, () => { __ui.toast('Tailwhip', 'perfe
 await say('she calls after her slipper', 'Terliğimi', () => __ui.shout('teyze', 'miss'));
 await say('but not right after another sentence', 'Saks', () => { do { clean(); __ui.shout('teyze', 'shout'); } while (!__ui.say.textContent.startsWith('Saks')); __ui.shout('teyze', 'miss'); });
 await say('he has the bike: always heard', true, () => { __ui.toast('Tailwhip', 'perfect', 1300); __ui.shout('dayi', 'take'); });
+
+// ---- one message on the whole screen, whatever comes after whatever (`_word` in src/ui/ui.js) ----------------------------------
+const both = await p.evaluate(async () => {
+  const U = __ui, wait = (ms) => new Promise((r) => setTimeout(r, ms)), on = () => [...document.querySelectorAll('.over > :not(.count), .pts > *')].map((n) => n.className.split(' ')[0]), out = [];
+  const ALL = { landing: () => U.landed({ scored: { points: 1200, tricks: 1, name: 'Barspin' }, grade: 'perfect' }), escape: () => U.toast('Köpekten kaçtın!', 'perfect', 1500), grab: () => U.toast('Kaç!<small>Hızlan ya da zıpla</small>', 'sketchy', 1150), rush: () => U.crazy(true), fall: () => U.crashed({ reason: 'head' }), tip: () => U.hint('jump'), followed: () => { if (U.hint('trick')) U._followed(); }, timed: () => U.bonus({ name: 'Tam zamanında', points: 150, timed: true }), neighbour: () => U.shout('dayi', 'throw'), take: () => U.shout('dayi', 'take'), edge: () => U.bonus({ name: 'Dam', points: 300 }), jump: () => U.landed({ air: 2, scored: { points: 700, name: 'Uçuş' } }) };
+  for (const [a, f] of Object.entries(ALL)) for (const [b, h] of Object.entries(ALL)) { clean(); if (U.tip) U._noTip(); U.slip = null; U.s.taught = {}; f(); await wait(b === 'edge' ? 30 : 8); h(); let l = on(); if (l.length > 1) out.push(`${a} + ${b}: ${l}`); if (b === 'edge') { await wait(950); l = on(); if (l.length > 1) out.push(`${a} + ${b} later: ${l}`); } }
+  clean(); if (U.tip) U._noTip(); clearTimeout(U._nextT); return out;
+});
+ok('one message at a time, every kind after every other', !both.length, both.join(' | '));
+const clock = await p.evaluate(async () => { const { clockText } = await import('/src/ui/ui.js'); return [9.96, 10, 52.96, 53, 59.96, 60].map(clockText).join(' '); }); ok('the clock at full seconds', clock === '0:09,9 0:10,0 0:52,9 0:53,0 0:59,9 1:00,0', clock);
 console.log(bad ? `${bad} PROBLEMS` : 'all right'); await b.close(); process.exit(bad ? 1 : 0);

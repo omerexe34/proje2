@@ -18,7 +18,13 @@ ${WET_V}
 #ifdef RIM
   attribute vec2 aRim; varying vec4 vRim;
 #endif
+#ifdef TINTS
+  attribute vec3 aTint; varying mediump vec3 vTint;
+#endif
 void main() {
+  #ifdef TINTS
+    vTint = aTint;
+  #endif
   #ifdef WET
     vWet = aWet;
   #endif
@@ -27,7 +33,7 @@ void main() {
   #endif
   vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform mediump sampler2D tile, strip; uniform vec3 uTint; uniform mediump vec3 uTurf; varying vec2 vUv, vUs; varying mediump vec4 vFog;
+uniform mediump sampler2D tile, strip; uniform mediump float uEarth; uniform vec3 uTint; uniform mediump vec3 uTurf; varying vec2 vUv, vUs; varying mediump vec4 vFog;
 ${SHADOW_F}
 ${MOOD}
 #ifdef WET
@@ -35,6 +41,12 @@ ${WET_F}
 #endif
 #ifdef RIM
   uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uRA, uRB; varying vec4 vRim;
+#endif
+#ifdef TINTS
+  varying mediump vec3 vTint;
+  #define TINT vTint
+#else
+  #define TINT uTint
 #endif
 void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
@@ -47,6 +59,7 @@ void main() {
       s = mix( s, 0.25 * ( textureLod( strip, vec2( u.x, vUs.y ), fine ) + textureLod( strip, vec2( u.y, vUs.y ), fine ) + textureLod( strip, vec2( u.z, vUs.y ), fine ) + textureLod( strip, vec2( u.w, vUs.y ), fine ) ), smoothstep( 0.4, 0.9, vRim.w ) );
     }
   #endif
+  s.rgb = mix( s.rgb, dot( s.rgb, vec3( 0.30, 0.55, 0.15 ) ) * vec3( 1.12, 1.02, 0.90 ), uEarth * ( 1.0 - s.a ) );
   mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   #ifdef TURF
     t.rgb *= mix( vec3( 1.0 ), uTurf, smoothstep( -0.03, 0.05, t.g - t.r ) );      // the green share of the border: as dry as the grass beside it
@@ -56,7 +69,7 @@ void main() {
     mediump vec4 ga = texture2D( ta, vRim.xy * uS.x, - 0.35 ), gb = texture2D( tb, vRim.xy * uS.y, - 0.35 ); mediump float gw = smoothstep( -0.22, 0.22, vRim.z - 0.5 + ( gb.a - ga.a ) * 0.5 );
     ga.rgb *= uRA; gb.rgb *= uRB; ga = mix( ga, gb, gw ); t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + 0.13 * sin( vRim.x * 2.1 + 1.9 * sin( vRim.x * 0.83 ) ) ) );
   #endif
-  mediump vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
+  mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
   #ifdef WET
     c = wetGround( c, t, vUs, s.a, lit );
@@ -69,8 +82,9 @@ void main() {
 
 export class Tiles {
   constructor(stage, look, base = 'assets/tiles/', wet = null) { this.stage = stage; this.wet = wet; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
+  // tint: one colour, or '*': every point brings its own (aTint)
   get(name, feet = false, tint = '#ffffff', open = false) {
-    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
+    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (tint === '*') { d.TINTS = 1; tint = '#ffffff'; } if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
     const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) }, ...wet }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
   }
   texture(name) {
@@ -95,9 +109,10 @@ export class Street {
   }
   // Place of a chunk on the light strip
   cell(k) { const P = PAGE, col = k % P.cols, row = Math.floor(k / P.cols); return { u: col * P.cw + P.pad, v: row * P.ch + P.pad }; }
-  _part(ch, tile, feet, tint, open = false) { const k = `${tile}|${feet ? 1 : 0}|${tint || '#ffffff'}|${open ? 1 : 0}`; let p = ch.parts.get(k); if (!p) ch.parts.set(k, p = { tile, feet, tint, open, P: [], T: [], S: [], I: [], W: [] }); return p; }
+  // (yellow lines, grey yards and pale kerbs beside the street are one part: their colour lies in the points, C)
+  _part(ch, tile, feet, tint, open = false) { const k = `${tile}|${feet ? 1 : 0}|${open ? '*' : tint || '#ffffff'}|${open ? 1 : 0}`; let p = ch.parts.get(k); if (!p) ch.parts.set(k, p = { tile, feet, open, P: [], T: [], S: [], I: [], W: [], C: [], tints: new Set() }); p.tint = tint || '#ffffff'; p.tints.add(p.tint); return p; }
   // flat: 1 open ground, where water may stand (render/wet.js), 2 the tread of a step
-  _quad(p, v, uv, us, flat = 0) { const n = p.P.length / 3, w = flat && !p.open ? this.world.wet : null; for (let i = 0; i < 4; i++) { p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); if (w) w.corner(p.W, v[i][0], v[i][2], flat > 1); else p.W.push(0, 0, 0, 0); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+  _quad(p, v, uv, us, flat = 0) { const n = p.P.length / 3, w = flat && !p.open ? this.world.wet : null, c = parseInt(p.tint.slice(1), 16); for (let i = 0; i < 4; i++) { p.C.push(c >> 16, c >> 8 & 255, c & 255, 255); p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); if (w) w.corner(p.W, v[i][0], v[i][2], flat > 1); else p.W.push(0, 0, 0, 0); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   _build(ch) {
     const st = this.style, C = this.cell(ch.k), P = PAGE, L = this.chunk, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * L + 0.2) - ch.k * L) / L * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
@@ -120,7 +135,7 @@ export class Street {
   }
   // One mesh per surface for the whole map: a street has few triangles, draw calls are what costs time on a phone
   _meshes() {
-    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
+    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); const many = p.tints.size > 1; if (many) g.setAttribute('aTint', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(Uint8Array.from(p.C), 4), 3, 0, true)); p.C = null; g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, many ? '*' : p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
   }
   // The ground of the hillside grows into the outer lanes `tile`. side(x, z) → [weight of its second picture, share of the hillside], 0..1; u: uniforms ta, tb, uS, uRA, uRB
   rim(tile, side, u) {
