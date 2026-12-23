@@ -43,12 +43,8 @@ case $what in
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   flaws) node tools/try/flaws.mjs $id "$@";;
-<<<<<<< Updated upstream
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
-||||||| Stash base
-=======
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
->>>>>>> Stashed changes
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
   *) echo "unknown: $what"; exit 2;;
 esac
