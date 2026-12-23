@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE, MOOD, moody } from './globals.js';
 import { loadGLB, dropGLB } from '../core/assets.js';
-import { rng } from '../core/math.js';
+import { rng, lerp, clamp01 } from '../core/math.js';
 
 const VS = /* glsl */`
 #ifdef MOVE
@@ -213,12 +213,15 @@ export class Kits {
   boxes(L, at = 60) {
     if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
     const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = []; this._late(rt, shots, cw, ch, 0x000000, L); L.forEach((M, i) => {
-      const b = M.box, F = faces(M), P = [], UV = [], I = [], S = []; shots.push({ M, S }); let n = i * 4;
+      const b = M.box, F = faces(M), R = pitch(M, F), P = [], UV = [], I = [], S = []; shots.push({ M, S }); let n = i * 4;
       // each side: from where, limits [left, right, bottom, top] in that view, corner (left/right, bottom/top) → point
       for (const [at, box, q] of [
         [[-1, 0, 0], [b.min.z, b.max.z, b.min.y, b.max.y], (h, v) => [F.x0, v, h]], [[1, 0, 0], [-b.max.z, -b.min.z, b.min.y, b.max.y], (h, v) => [F.x1, v, -h]],
         [[0, 0, 1], [b.min.x, b.max.x, b.min.y, b.max.y], (h, v) => [h, v, F.z1]], [[0, 1, 0], [b.min.x, b.max.x, -b.max.z, -b.min.z], (h, v) => [h, F.y1, -v]]]) {
-        const c = n % cols, w = Math.floor(n / cols), v = P.length / 3; n++; S.push({ at, box, c, w }); const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H; for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(...q(box[x], box[2 + y])); UV.push(x ? u1 : u0, y ? v1 : v0); } I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        const c = n % cols, w = Math.floor(n / cols); n++; S.push({ at, box, c, w }); const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H; const side = S.length - 1, quad = (x0, x1, y0, y1, f) => { const v = P.length / 3; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { P.push(...f(lerp(box[0], box[1], x), lerp(box[2], box[3], y))); UV.push(lerp(u0, u1, x), lerp(v0, v1, y)); } I.push(v, v + 1, v + 2, v, v + 2, v + 3); };
+        // a pitched roof: the picture from above lies on two slopes, and the walls below them end at the eaves
+        if (R && side === 3) { for (let k = 0; k < 2; k++) { const [a, ya] = R.at[k], [c, yc] = R.at[k + 1]; if (c - a < 0.02) continue; const y = (t) => lerp(ya, yc, (t - a) / (c - a)); if (R.x) quad((a - box[0]) / (box[1] - box[0]), (c - box[0]) / (box[1] - box[0]), 0, 1, (h, v) => [h, y(h), -v]); else quad(0, 1, (-c - box[2]) / (box[3] - box[2]), (-a - box[2]) / (box[3] - box[2]), (h, v) => [h, y(-v), -v]); } continue; }
+        quad(0, 1, 0, R ? clamp01(((R.wall[side] ?? 1e9) - box[2]) / (box[3] - box[2])) : 1, q);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(UV), 2)); g.setIndex(I); M.boxed = [{ geometry: g, material }]; M.boxAt = at;
     });
@@ -247,6 +250,20 @@ function faces(M) {
   const H = { x0: new Map(), x1: new Map(), z1: new Map(), y1: new Map() }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), put = (m, d, w) => { const k = Math.round(d * 5); m.set(k, (m.get(k) || 0) + w); }, top = (m, d) => { let k = null, v = 0; for (const [q, w] of m) if (w > v) { v = w; k = q; } return k === null ? d : k / 5; };
   for (const p of M.parts) { if (p.material.defines.CUT) continue; const I = p.geometry.index.array, A = p.geometry.attributes.position; for (let i = 0; i < I.length; i += 3) { a.fromBufferAttribute(A, I[i]); b.fromBufferAttribute(A, I[i + 1]).sub(a); c.fromBufferAttribute(A, I[i + 2]).sub(a); b.cross(c); const s = b.length(); if (!s) continue; if (b.x < -0.8 * s) put(H.x0, a.x, s); else if (b.x > 0.8 * s) put(H.x1, a.x, s); else if (b.z > 0.8 * s) put(H.z1, a.z, s); else if (b.y > 0.6 * s) put(H.y1, a.y, s); } }
   const B = M.box; return { x0: top(H.x0, B.min.x), x1: top(H.x1, B.max.x), z1: top(H.z1, B.max.z), y1: top(H.y1, B.max.y) };
+}
+// The roof of a house seen from its side: { x: does it slope along x (else along z), at: [[place, height] at one end, at the ridge, at the other end], wall: how high the pictures of the walls below the eaves go }.
+// null: flat enough for one level sheet
+function pitch(M, F) {
+  const N = 20, B = M.box, H = new Float32Array(N * N).fill(-1e9), G = new Uint8Array(N * N) /* 1: level there */, sx = (B.max.x - B.min.x) / N, sz = (B.max.z - B.min.z) / N, [a, b, c, n, m] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), rim = [-1e9, -1e9, -1e9], cell = (v, lo, s) => Math.max(0, Math.min(N - 1, Math.floor((v - lo) / s)));
+  for (const p of M.mini || M.far || M.parts) { if (p.material.defines.CUT || !p.geometry.index) continue; const I = p.geometry.index.array, A = p.geometry.attributes.position; for (let i = 0; i < I.length; i += 3) {
+    a.fromBufferAttribute(A, I[i]); b.fromBufferAttribute(A, I[i + 1]); c.fromBufferAttribute(A, I[i + 2]); n.subVectors(b, a).cross(m.subVectors(c, a)); const s = n.length(), y1 = Math.max(a.y, b.y, c.y); if (!s) continue;
+    if (n.x < -0.8 * s && Math.abs(a.x - F.x0) < 0.6) rim[0] = Math.max(rim[0], y1); else if (n.x > 0.8 * s && Math.abs(a.x - F.x1) < 0.6) rim[1] = Math.max(rim[1], y1); else if (n.z > 0.8 * s && Math.abs(a.z - F.z1) < 0.6) rim[2] = Math.max(rim[2], y1); if (n.y < 0.25 * s) continue;
+    const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-6) continue;
+    for (let i0 = cell(Math.min(a.x, b.x, c.x), B.min.x, sx), i1 = cell(Math.max(a.x, b.x, c.x), B.min.x, sx), j1 = cell(Math.max(a.z, b.z, c.z), B.min.z, sz), j = cell(Math.min(a.z, b.z, c.z), B.min.z, sz); j <= j1; j++) for (let q = i0; q <= i1; q++) { const x = B.min.x + (q + 0.5) * sx, z = B.min.z + (j + 0.5) * sz, u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; const h = u * a.y + v * b.y + (1 - u - v) * c.y; if (u >= 0 && v >= 0 && u + v <= 1 && h > H[j * N + q]) { H[j * N + q] = h; G[j * N + q] = +(n.y > 0.975 * s); } } } }
+  { let on = 0, flat = 0; for (let i = 0; i < N * N; i++) if (H[i] > -1e8) { on++; flat += G[i]; } if (flat > 0.35 * on) return null; }          // a terrace with an umbrella is no pitched roof
+  const fit = (x) => { const P = []; for (let q = 0; q < N; q++) { const L = []; for (let r = 0; r < N; r++) { const h = H[x ? r * N + q : q * N + r]; if (h > -1e8) L.push(h); } P.push(L.length > N / 4 ? L.sort((u, v) => u - v)[L.length >> 1] : -1e9); }
+    const on = P.map((v, q) => q).filter((q) => P[q] > -1e8); if (on.length < N / 2) return null; const q0 = on[0], q1 = on[on.length - 1], top = Math.max(...P), R = on.filter((q) => P[q] > top - 0.12), lo = x ? B.min.x : B.min.z, s = x ? sx : sz; return { x, rise: top - (P[q0] + P[q1]) / 2, at: [[lo + q0 * s, P[q0]], [lo + ((R[0] + R[R.length - 1]) / 2 + 0.5) * s, top], [lo + (q1 + 1) * s, P[q1]]] }; };
+  const [u, v] = [fit(false), fit(true)], R = !u || (v && v.rise > u.rise) ? v : u; if (!R || R.rise < 0.5) return null; R.wall = R.x ? [Math.max(R.at[0][1], rim[0]) + 0.05, Math.max(R.at[2][1], rim[1]) + 0.05] : [undefined, undefined, Math.max(R.at[2][1], rim[2]) + 0.05]; return R;
 }
 const root = (o, scene) => { while (o.parent && o.parent !== scene) o = o.parent; return o; };
 // All meshes of a file; key: model/number, as in trim.bin

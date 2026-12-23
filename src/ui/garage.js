@@ -28,7 +28,7 @@ export function garageScreen(ui) {
     q('.acts').innerHTML = it ? `<button data-a="off">Vazgeç</button>${buyFor(it.price, d.gears, 'buy', 'Satın al ')}` : '<button class="go" data-a="play">Sür</button>';
   };
   const see = (id = 'bike') => { for (const b of n.querySelectorAll('.gview button')) b.classList.toggle('on', b.dataset.a === 'view:' + id); };
-  const colors = (list, cur, slot) => `<div class="gsw ${slot === 'bike' ? 'all' : ''}">${list.map((c) => swatch(c, c.id === cur, slot)).join('')}</div>`;
+  const colors = (list, cur, slot, wide = slot === 'bike' ? 'all' : '') => `<div class="gsw ${wide}">${list.map((c) => swatch(c, c.id === cur, slot)).join('')}</div>`;
   const paint = () => {
     const m = groupOf(tab); ui.gtab = tab; if (m.id === 'wear') ui.gslot = tab; foot(); q('.purse b').textContent = num(d.gears); g.garageFocus(isBike() && tab !== 'hub' ? 'bike' : tab); q('.gview').hidden = !isBike() || tab === 'hub' || !g.garageView; see(g.ga?.view);
     for (const b of n.querySelectorAll('.gmain button')) b.classList.toggle('on', b.dataset.a === 'main:' + m.id); q('.gtabs').innerHTML = m.subs.map((s) => `<button class="${s.id === tab ? 'on' : ''}" data-a="tab:${s.id}">${esc(s.name)}</button>`).join('');
@@ -36,7 +36,7 @@ export function garageScreen(ui) {
     if (tab === 'bike') { body.innerHTML = shop.models(shot); return; } if (tab === 'tune') { body.innerHTML = shop.tuning(); return; } if (tab === 'paint') { body.innerHTML = `<p class="gline">${esc(G.BIKE_PAINT.find((c) => c.id === d.look.bike.paint)?.name || '')}</p>${colors(G.BIKE_PAINT, d.look.bike.paint, 'bike')}`; return; }
     const t = T.find((s) => s.id === tab), hub = tab === 'hub', cur = hub ? [G.HUB_SOUNDS[G.hubOf(save)].id] : look()[tab], items = t.items || [];
     const card = (it) => { const on = cur?.[0] === it.id, own = hub || has(tab, it), pic = shot(tab, it.id); return `<button class="gitem ${pic ? 'pic' : ''} ${on ? 'on' : ''} ${own ? '' : 'buy'}" data-a="item:${it.id}" aria-pressed="${on}">${pic}<strong>${esc(it.name)}</strong>${pic ? '' : `<em>${esc(it.line || '')}</em>`}${own ? `<span>${hub ? (on ? 'Takılı, dinle' : 'Dinle') : on ? 'Takılı' : 'Tak'}</span>` : `<span>${icon('gear')}${num(it.price)}</span>`}</button>`; };
-    body.innerHTML = `${items.length > 1 || t.optional ? `<div class="gitems">${t.optional ? `<button class="gitem ${cur ? '' : 'on'}" data-a="item:"><strong>Yok</strong><span>${cur ? 'Çıkar' : 'Takılı değil'}</span></button>` : ''}${items.map(card).join('')}</div>` : ''}${cur && !hub ? colors(t.colors || COLORS, cur[1], tab) : ''}`;
+    body.innerHTML = `${items.length > 1 || t.optional ? `<div class="gitems">${t.optional ? `<button class="gitem ${cur ? '' : 'on'}" data-a="item:"><strong>Yok</strong><span>${cur ? 'Çıkar' : 'Takılı değil'}</span></button>` : ''}${items.map(card).join('')}</div>` : ''}${cur && !hub ? (items.length > 1 || t.optional ? colors(t.colors || COLORS, cur[1], tab) : `<p class="gline">${esc((t.colors || COLORS).find((c) => c.id === cur[1])?.name || '')}</p>${colors(t.colors || COLORS, cur[1], tab, 'all seven')}`) : ''}`;
   };
   // the chosen card is always in sight; the row stays where the finger left it as long as that is the case
   const draw = () => {
