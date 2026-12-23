@@ -4,16 +4,16 @@ import * as THREE from 'three';
 import { U } from './globals.js';
 import { Pictures } from './pictures.js';
 import { Pace } from './pace.js';
-import { lean } from './lean.js';
+import { lean, common } from './lean.js';
 import { clamp } from '../core/math.js';
 
-// px: most pixels of a picture (phones: every pixel of their screen, up to 1440 x 3120; never more than the screen has), least: fewest when the chip is slow (between them the size
+// px: most pixels of a picture (phones: every pixel of their screen, up to 1080 x 2640; never more than the screen has), least: fewest when the chip is slow (between them the size
 // follows the chip, see render/pace.js), keep: with fewer than that the automatic choice takes the level below · dpr: most pixels per CSS pixel · post: glow and blur · lod: how much
 // decoration · tex: size of the pictures of far trees · grass, trees: share of the small plants and of the trees away from the trail · pics: longest side of the pictures [packed
 // (render/pictures.js), where the device cannot pack]
 export const QUALITY = {
   low:    { px: 1.30e6, least: 0.38e6, keep: 0,      dpr: 2, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2,  lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
-  medium: { px: 4.60e6, least: 0.55e6, keep: 1.10e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 8,  box: 224, lod: 0.8, tex: 1024, grass: 0.8, trees: 1,   samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], tile: [4096, 1024], strip: [4096, 2048] } },
+  medium: { px: 2.90e6, least: 0.50e6, keep: 0.75e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4,  box: 224, lod: 0.8, skin: false, tex: 1024, grass: 0.8, trees: 1,   samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], tile: [4096, 1024], strip: [4096, 2048] } },
   high:   { px: 6.20e6, least: 0.65e6, keep: 3.00e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 5, aniso: 8,  lod: 1,   tex: 1024, grass: 1,   trees: 1,   samples: 4 },
   ultra:  { px: 8.30e6, least: 1.20e6, keep: 4.00e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 6, aniso: 16, lod: 1,   tex: 2048, grass: 1,   trees: 1,   samples: 4 },
 };
@@ -69,7 +69,7 @@ export class Stage {
   // Another level. keep: while riding, with as many pixels as before and in the same buffers (new ones would stop the picture for a moment); they are made at the next calm moment
   setQuality(q, keep = false) {
     this.quality = QUALITY[q] ? q : 'high'; const Q = this.q = QUALITY[this.quality]; this.kept = keep && !!this.full; this.ebb = false; this.glow = 1;
-    if (this.kept) { const n = this.full[0] * this.full[1], top = Math.min(this.room, Math.sqrt(Q.px / n)); this.least = Math.min(1, Math.sqrt(Q.least / n)); this.pace.start({ min: this.least, scale: Math.min(top, Math.sqrt(this.W * this.H / n)) }); this.pace.max = top; }
+    if (this.kept) { const n = this.full[0] * this.full[1], top = Math.min(this.room, Math.sqrt(Q.px / n)); this.least = Math.min(1, Math.sqrt(Q.least / n)); this.pace.start({ min: this.least, scale: Math.min(top, Math.sqrt(this.W * this.H / n)), slow: this.pace.slow }); this.pace.max = top; }
     else { this.room = 1; this.resize(true); this.pace.start({ min: this.least }); } this.size();
   }
   // A level without glow is wanted but would need other shaders, which have to wait for the next stop: meanwhile the glow fades away, its passes are left out, and the picture may get as small as there
@@ -97,7 +97,7 @@ export class Stage {
     else { r.setViewport(0, 0, W, H); if (W < aw || H < ah) to = `scale(${W < aw ? aw / (W - 1) : 1},${H < ah ? ah / (H - 1) : 1})`; } if (to !== this.to) c.style.transform = this.to = to;
   }
   // A calm moment (a ride begins): when the picture has stayed much smaller than the buffers, they are made anew to fit: less memory, less to clear. Larger again in the same way
-  calm() { if (this.kept) { const n = this.W * this.H; this.kept = false; this.room = 1; this.resize(true); this.pace.start({ min: this.least, scale: Math.min(1, Math.sqrt(n / (this.full[0] * this.full[1]))) }); this.size(); } const s = this.pace.scale, to = s > 0.8 ? 1 : Math.min(1, s * 1.15); if (this.auto && (to < this.room * 0.9 || (this.room < 1 && s > this.room * 0.97))) { this.room = to; this.resize(true); } this.pace.max = this.room; }
+  calm() { if (this.kept) { const n = this.W * this.H; this.kept = false; this.room = 1; this.resize(true); this.pace.start({ min: this.least, scale: Math.min(1, Math.sqrt(n / (this.full[0] * this.full[1]))), slow: this.pace.slow }); this.size(); } const s = this.pace.scale, to = s > 0.8 ? 1 : Math.min(1, s * 1.15); if (this.auto && (to < this.room * 0.9 || (this.room < 1 && s > this.room * 0.97))) { this.room = to; this.resize(true); } this.pace.max = this.room; }
 
   // Of a finished picture only the colours are needed. The chip of a phone works in small tiles: told in time, it does not carry depth and the four samples of every pixel out to the
   // memory (40 to 80 MB per picture at the full size of a phone)
@@ -135,7 +135,7 @@ export class Stage {
     // Middle and size of every model: three.js wants them for the order of drawing and works them out in the first picture, thousands of points of people and trees all at once
     if (scene?.isScene) scene.updateMatrixWorld(); const S = []; o.traverse((q) => { if ((q.isMesh || q.isPoints) && q.geometry.attributes.position) S.push(q); });
     for (const q of S) { if (q.boundingSphere === null) q.computeBoundingSphere(); else if (q.boundingSphere === undefined && q.geometry.boundingSphere === null) q.geometry.computeBoundingSphere(); else continue; if (performance.now() - t > 10) { if (await wait()) return false; t = performance.now(); } }
-    lean(r); r.setRenderTarget(null); return true;
+    lean(r); common(r, scene || o); r.setRenderTarget(null); return true;
   }
   // three.js would ask for three reports about every shader and wait for each of them (its switch checkShaderErrors): only one that has failed is asked, and onWrong() is told
   _whole(p) {

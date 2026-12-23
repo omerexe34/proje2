@@ -39,10 +39,14 @@ export class Game {
   async _stage() { for (let i = 0; ; i++) try { return new Stage(this.canvas, this.level); } catch (e) { if (i > 3) throw e; console.warn(e.message); await new Promise((r) => setTimeout(r, 900)); } }
   async boot() {
     this.ways = new Ways(this); this.market = new Market(this.save);
-    const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.weak = weak(); this.level = this._begin(); this.stage = await this._stage(); this.stage.onSlow = () => this._lower(); this.stage.onWrong = (t) => this.diary.wrong(t); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake; this.rig.far = S.dist; this._view();
+    const S = this.save.d.set, mobile = matchMedia('(pointer: coarse)').matches; this.mobile = mobile; this.weak = weak(); this.level = this._begin(); if (mobile) platform.rate(60);      // (a phone with a faster screen shows 60 as well: even pictures, and it stays cool)
+    this.stage = await this._stage(); this.stage.pace.cool = mobile; this.stage.onSlow = () => this._lower(); this.stage.onWrong = (t) => this.diary.wrong(t); this.rig = new CameraRig(this.stage.camera); this.rig.reduce = !S.shake; this.rig.far = S.dist; this._view();
     this.ui = new UI(this.uiRoot, this); await this.ui.init?.(); await scanLevels(); this._opened(); this._start(); this.heard = this._audio(); this._bind(); this.last = performance.now(); requestAnimationFrame(this.frame); const N = this._noted(); if (N) { await this.load(N.id, { menu: true, then: () => this._reopen(N) }); document.getElementById('boot')?.remove(); this._shop(); return; }
-    const id = new URLSearchParams(location.search).get('level') || this.save.d.level; await this.load(!levelById(id) || levelById(id).endless ? 'balat' : id, { menu: true }); document.getElementById('boot')?.remove(); this._shop();
+    const want = new URLSearchParams(location.search).get('level'), id = want || this.save.d.level; if (this.flat && !want) this.menu(); else await this.load(!levelById(id) || levelById(id).endless ? 'balat' : id, { menu: true }); document.getElementById('boot')?.remove(); this._shop();
   }
+  // Phones: the menu is a picture. Nothing is drawn, moved or made ready behind it, so it is there at once, answers every finger and leaves the phone cool; trail and workshop are fetched
+  // when they are wanted. Strong machines show the trail itself, with somebody riding down
+  get flat() { return this.mobile || this.weak || this.level === 'low'; }
   // The shop of the phone, when the app has been built with it (docs/mobil/SATIS.md): prices, and what has been paid for before
   async _shop() { try { const { provider } = await import('./core/shop.js'); if (await this.market.connect(await provider())) this.ui.refresh?.(); } catch (e) { console.warn('shop: ' + e.message); } }
   async _audio() { try { const { AudioEngine } = await import('./audio/audio.js'); const a = new AudioEngine({ base: 'assets/audio/', lean: this.weak }), S = this.save.d.set; a.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); this.audio = a; platform.music(S.music > 0); const un = () => { a.unlock().then(() => a.setMusic(this.state === 'menu' ? 'menu' : this.def?.music)).catch(() => {}); removeEventListener('pointerdown', un); removeEventListener('keydown', un); }; addEventListener('pointerdown', un); addEventListener('keydown', un); if (platform.native) un(); } catch (e) { console.warn('no sound: ' + e.message); } }
@@ -84,18 +88,19 @@ export class Game {
     const hero = stay || await Hero.create(w, { bike: bikeOf(this.save), rider: READY.riders.includes(this.save.d.look.rider) ? this.save.d.look.rider : (this.save.d.look.rider = 'kaan') }); if (old()) { hero.dispose(); past(); return; } this.hero = hero; hero.detail = this._detail(); if (stay) { w.scene.add(hero.group); hero.world = w; hero.mode = 'ride'; show(hero.group, hero.detail); } else await this.dress(); if (old()) { past(); return; } await this._folk(w, track); if ((!menu || held) && !old()) await this.ways.prepare(w, old); if (old()) { past(); return; } this.ui.loading(id, 0.85);
     await breath(); if (old()) { past(); return; }      // (as long as one piece of work goes on the loading bar stands still)
     this.fx = new FX(w, L); this.pick = new Pickups(w, track); this._rear(); this.newRun(menu); this.rig.style = biome.cam || {}; this.rig.snap(); this._camera(0); w.update(0.016, this.stage.camera, this._heroInfo()); if (!(await this.stage.compile(w.scene, w.scene, { stop: old, on: (k) => this.ui.loading(id, 0.85 + 0.13 * k) }))) { past(); return; }
-    await breath(); if (old()) { past(); return; } this.stage.prime(w.scene, w.sun); this.ui.loading(id, 1); past(); w.kits.release(); await breath(); if (old()) return; await this._tune(); await this._fits; if (!menu) await Promise.race([sound, new Promise((r) => setTimeout(r, 3000))]); if (old()) return;      // a ride starts with its music and the sounds of its place: nothing of them is left to be made on the way
+    await breath(); if (old()) { past(); return; } this.stage.prime(w.scene, w.sun); this.ui.loading(id, 1); past(); w.kits.release(); await breath(); if (old()) return; await this._tune(); await this._fits; this.stage.calm(); if (!menu) await Promise.race([sound, new Promise((r) => setTimeout(r, 3000))]); if (old()) return;      // a ride starts with its music and the sounds of its place: nothing of them is left to be made on the way
     if (then) then(); else if (menu) this.menu(); else this.start();
   }
   // The level to begin with: the one chosen by hand, or what this device could do the last time
-  _begin() { const d = this.save.d, q = d.set.quality; return q !== 'auto' && QUALITY[q] ? q : this.weak ? 'low' : QUALITY[d.fits] ? d.fits : this.mobile ? 'medium' : 'high'; }
+  _begin() { const d = this.save.d, q = d.set.quality; return q !== 'auto' && QUALITY[q] ? q : this.weak ? 'low' : QUALITY[d.fits] && !(this.mobile && STEPS.indexOf(d.fits) > 1) ? d.fits : this.mobile ? 'medium' : 'high'; }
   // Finds out what this device can draw without stuttering, before the player sees anything: the size of the picture and, in automatic mode, the best level. Every pixel of the screen
   // comes first, then glow, finer filters and larger pictures
   async _tune() {
     if (this.benched) return; this.benched = true; const T = this.stage, P = T.pace, d = this.save.d, L = this.benchLog = [], go = () => { const b = T.bench(this.world.scene, this.world.sun); L.push([this.level, b]); return b; }, few = (b) => b.px < Math.min(T.q.keep, 0.86 * T.full[0] * T.full[1]), by = (k) => STEPS[STEPS.indexOf(this.level) + k]; let b = go(); if (d.set.quality !== 'auto') return;
     while (few(b) && by(-1)) { d.fell = this.level; if (!(await this._turn(by(-1)))) return; b = go(); }
     // up while there is plenty of time left; a level that has already been too much gets another chance only with much more of it
-    for (let n; (n = by(1)) && !this.weak && n !== this.hot && b.chip < P.T * { medium: 0.25, high: 0.4, ultra: 0.5 }[n] * (d.fell === n ? 0.6 : 1) && b.all < P.T * 0.65;) { const was = this.level; if (!(await this._turn(n))) return; b = go(); if (few(b)) { d.fell = n; if (await this._turn(was)) go(); break; } }
+    // (a phone never goes above medium by itself: glow and fine structures are hardly seen on a small screen, but make it hot. Whoever wants them can choose them)
+    for (let n; (n = by(1)) && !this.weak && n !== this.hot && !(this.mobile && n !== 'medium') && b.chip < P.T * { medium: 0.35, high: 0.4, ultra: 0.5 }[n] * (d.fell === n ? 0.6 : 1) && b.all < P.T * 0.65;) { const was = this.level; if (!(await this._turn(n))) return; b = go(); if (few(b)) { d.fell = n; if (await this._turn(was)) go(); break; } }
     // (twice in a row the phone gave up while loading, so this time it is the lowest level: once that is no verdict about the phone. When it happens again, it stays there)
     if (!this.hot) { if (this.weak && !d.frail && (navigator.deviceMemory || 8) > 3) { d.frail = 1; if (STEPS.indexOf(d.fits) > STEPS.indexOf('medium')) d.fits = 'medium'; } else d.fits = this.level; } this.save.write();
   }
@@ -107,7 +112,7 @@ export class Game {
   // The same with the map in view (settings, or a phone that has become hot): meanwhile the last picture stands still
   async _level(n) {
     const S = this.stage, w = this.world, k = (this._lq = (this._lq || 0) + 1); this.benched = false; this.late = ''; if (!w || this.state === 'loading') { this.level = n; S.setQuality(n); this.stopped = false; return; }
-    const pic = S.still(w.scene, w.sun); this.stopped = true; this.ui.quality?.(true); try { if (await this._turn(n) && this.state !== 'loading') await this._tune(); } finally { pic?.remove(); if (k === this._lq) { this.stopped = false; this.still = 0; this.ui.quality?.(); } }
+    const pic = this._seen ? null : S.still(w.scene, w.sun); this.stopped = true; this.ui.quality?.(true); try { if (await this._turn(n) && this.state !== 'loading') await this._tune(); } finally { pic?.remove(); if (k === this._lq) { this.stopped = false; this.still = 0; this.ui.quality?.(); } }
   }
   // Pictures come late although they are small already (a hot phone): the level below. While riding only what costs no waiting, new shaders are built at the next stop (see frame())
   _lower() {
@@ -189,7 +194,10 @@ export class Game {
   }
 
   // ---- flow --------------------------------------------------------------------------------------------------------------
-  menu() { this.state = 'menu'; this.diary.at('menü'); if (!this.demo) this.newRun(true); this.run.go(); this._away(); this.ui.show('menu'); this.audio?.setMusic('menu'); this.rig.snap(); clearTimeout(this._roomT); this._roomT = setTimeout(() => { if (this.state === 'menu' && !this.busy) this._atelier(); }, 1500); }
+  menu() {
+    this.state = 'menu'; this.diary.at('menü'); clearTimeout(this._roomT); if (this.world) { if (!this.demo) this.newRun(true); this.run.go(); this._away(); this.rig.snap(); } this.ui.show('menu'); this.audio?.setMusic('menu');
+    if (!this.flat) this._roomT = setTimeout(() => { if (this.state === 'menu' && !this.busy) this._atelier(); }, 1500);
+  }
   // The rider of the menu is already rolling, clear of the posts of the start gate
   _away() { this.run.sim.reset(this.track.startX + 7, 5); }
   // Trails that can be ridden, for the trail of the day
@@ -210,9 +218,7 @@ export class Game {
   _sorry() { const s = this.ways.sorry; this.ways.sorry = ''; if (s && !this.ways.mode) this.ui.toast(`${s} açılamadı<small>Şimdilik yarış</small>`, '', 2600); }
   // Free riding: back to before the last jump
   rewind() { if (this.state !== 'ride' || !this.ways.mode?.rewind) return; this.ways.mode.rewind(); this.sfx('whoosh', { pitch: 0.7 }); }
-  // (once 60 has been the right rhythm for this phone, it stays; changed only when nobody rides)
-  _rate() { platform.rate((this.at60 ||= this.stage.pace.sixty) ? 60 : 0); }
-  start() { this._noRoom(); this._rate(); this.audio?.resume?.(); this.state = 'count'; this.diary.at(`${this.def.name}, ${this.ways.id}`); this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) { this.pause(); this._note(); } }
+  start() { this._noRoom(); this.audio?.resume?.(); this.state = 'count'; this.diary.at(`${this.def.name}, ${this.ways.id}`); this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) { this.pause(); this._note(); } }
   // Leaving the endless ride before the lives are gone still pays score, gears and record
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; this._unnote(); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
   restart(again) { if (!again) this.away = false; if (this._endTour()) return; if (this.save.trial && this.state !== 'results') { this.ways.settle(); this._keep(); } if (this._tried(() => this.restart(true))) return;      // (a test ride is one ride: whoever starts again does so on his own bike. The phone may have been put away while that one was coming)
@@ -234,8 +240,9 @@ export class Game {
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider is shown in the workshop (render/showroom.js); without its file he stands at the start of the map. The stand turns with the finger, the camera goes to the part that is being chosen
   garage() {
+    if (!this.world) { this.load(this._may(), { menu: true, note: 'Garaj açılıyor', then: () => this.garage() }); return; }
     if (this.save.trial) { this.save.tryBike = this.save.trial; this.save.trial = null; this.ui.gtab = 'bike'; } this.newRun(true); this.demo = null; this.run.hand = true; this.run.sim.reset(this.track.startX + 9, 0); this.state = 'garage'; this.diary.at('garaj'); const G = this.ga = { a: -38, d: 5.3, v: 0, F: SHOT.rider, tab: '', T: null, zoom: 1, lift: 0, free: null }; this.fx.reset(); this.ui.show('garage'); this.rig.snap(); this._fit(true); this.audio?.prepare('hub0', 'hub1', 'hub2');
-    this._fade(1, 0.16).then(() => this._atelier()).then(() => this.room?.enter(() => (this.ga === G && this.state === 'garage' ? this.hero : null))).catch((e) => console.warn(e.message)).then(() => this._fade(0, 0.32));
+    const wait = this.room ? null : this.ui.waits?.('Garaj hazırlanıyor'); this._fade(1, 0.16).then(() => this._atelier()).then(() => this.room?.enter(() => (this.ga === G && this.state === 'garage' ? this.hero : null))).catch((e) => console.warn(e.message)).then(() => { wait?.remove(); return this._fade(0, 0.32); });
   }
   // Fetched in peace while the menu is up, and gone again before a ride begins
   _atelier() { if (this.room) return Promise.resolve(); if (this._roomWait) return this._roomWait; const k = (this._rk = (this._rk || 0) + 1); return (this._roomWait = bring('render/showroom.js').then(() => import('./render/showroom.js')).then((m) => m.Showroom.load(this.stage, () => k === this._rk)).then((r) => { if (k !== this._rk || !r) { r?.dispose(); return; } this.room = r; const h = this.hero, still = () => this.room === r && this.hero === h && this.state === 'menu' && !this.busy; if (h && still()) r.warm(h, still).catch((e) => console.warn(e.message)); }).catch((e) => console.warn('showroom: ' + e.message)).finally(() => { if (k === this._rk) this._roomWait = null; })); }
@@ -319,12 +326,16 @@ export class Game {
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------
   frame = (now) => {
-    requestAnimationFrame(this.frame); platform.keepAwake(RIDING.has(this.state)); if (!this.stage.pace.beat(now)) return; const raw = Math.min(0.1, (now - this.last) / 1000); this.last = now; if (!this.world || this.state === 'loading' || this.state === 'boot' || this.state === 'trouble' || this.stopped || this.gone) { this.diary.wait(now); return; } this.time += raw;
+    requestAnimationFrame(this.frame); platform.keepAwake(RIDING.has(this.state)); if (!this.stage.pace.beat(now)) return; this._see(); const raw = Math.min(0.1, (now - this.last) / 1000); this.last = now; if (!this.world || this.state === 'loading' || this.state === 'boot' || this.state === 'trouble' || this.stopped || this.gone) { this.diary.wait(now); return; } this.time += raw;
     if (this.late && !RIDING.has(this.state) && this.state !== 'finish' && this.state !== 'garage') this._level(this.late).catch((e) => console.warn(e.message));
-    const riding = (RIDING.has(this.state) || this.state === 'finish') && !this.demo, t0 = performance.now(); try { this.tick(Math.min(raw, 1 / 20), raw); } catch (e) { this.diary.wrong(e); if (!this.failed) { this.failed = true; console.error(e); } }
+    const riding = (RIDING.has(this.state) || this.state === 'finish') && !this.demo, t0 = performance.now(); try { this.tick(Math.min(raw, 1 / 20), raw); } catch (e) { this.diary.wrong(e); if (!this.failed) { this.failed = true; console.error(e); } } if (riding) this.stage.pace.busy(performance.now() - t0);
     this.diary.picture(riding, now, now + performance.now() - t0, this.stage.renderer.info, this);
   };
+  // A canvas nobody can see is not handed to the screen either
+  _see() { const v = this.flat && (this.state === 'menu' || this.state === 'loading' || this.state === 'boot' || this.state === 'trouble') ? 'hidden' : ''; if (v !== this._seen) { this._seen = v; this.canvas.style.visibility = v; } }
+  _hush(dt) { this.audio?.update?.(dt, HUSH); this.audio?.setIntensity?.(0); }
   tick(dt, raw = dt) {
+    if (this.state === 'menu' && this.flat) { this._fading(raw); if ((this._mute = (this._mute || 0) + 1) % 6 === 0) this._hush(dt * 6); return; }
     const run = this.run, st = this.state; this._fading(raw); if (st === 'garage' && this.room?.on) { this._shown(dt, raw); return; } const left = st === 'results' && !run.over && !this.demo; if (left) this._rest(dt, run); if (st === 'pause' || left) { if (this.still-- > 0 && !this.stage.stale) return; this.still = 20; this.stage.render(this.world.scene, 0, this.world.sun); return; }      // nothing moves: a few pictures per second are enough, the phone cools down
     if (st === 'back') { const c = Math.ceil(this.count / 0.4); this.count -= dt; const n = Math.ceil(this.count / 0.4); if (n !== c) { this.ui.countdown(Math.max(0, n)); this.sfx(n > 0 ? 'count' : 'go'); } if (this.count <= 0) { this.state = 'ride'; this.audio?.resume?.(); } this.stage.render(this.world.scene, 0, this.world.sun); return; }
     if (this.ways.sorry && st === 'ride' && run.time > 1) this._sorry();      // (after the large word of the start)
@@ -465,5 +476,6 @@ const CROWN = ['headCenter', 0.19, 'chest', 0.20, 'hips', 0.17];      // helmet 
 const RIDING = new Set(['ride', 'count', 'back']);
 // Counts loads that never ended. Two in a row: the phone probably closed the game because of too little memory, so it starts with the light pictures
 const NOTE = 'dik-inis-ride', BUSY = 'dik-inis-busy', weak = () => +store.get(BUSY) >= 2 || (navigator.deviceMemory || 8) <= 3;
+const HUSH = { speed: 0, grounded: true, wheelsDown: 2, surface: 'stone', pedaling: false, braking: 0, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 };      // a bike that stands still
 const NOUI = new Proxy({}, { get: () => () => {} });
 void levelById;

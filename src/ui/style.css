@@ -109,7 +109,7 @@ kbd { font: 700 0.84em/1 var(--cond); background: #fff; color: var(--ink); borde
 .pads.air .moves i.no { color: rgba(16, 20, 23, 0.36); } .pads .moves i.on { background: var(--go); color: var(--ink); } .moves i:nth-child(1) { border-radius: 10px 0 0; } .moves i:nth-child(2) { border-radius: 0 10px 0 0; } .moves i:nth-child(5) { border-radius: 0 0 0 10px; } .moves i:nth-child(6) { border-radius: 0 0 10px; }
 
 /* ---- the first screen: the picture of the chosen trail, its name, and the hill as the button ---- */
-.scr { position: absolute; inset: 0; animation: fade 0.2s both; }
+.scr { position: absolute; inset: 0; animation: fade 0.2s both; } .waits { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font: 600 21px/1.2 var(--cond); color: var(--dim); animation: fade 0.3s 0.3s both; }
 .home { display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: calc(var(--padt) + 6px) var(--padr) var(--padb) var(--pad); touch-action: pan-y; } .home > * { position: relative; }
 .hero { position: absolute !important; inset: 0; overflow: hidden; } .hero i { position: absolute; inset: 0; background-size: cover; background-position: 50% 30%; opacity: 0; transition: opacity 0.35s; } .hero i.on { opacity: 1; } .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(16, 20, 23, 0.55), transparent 20%); }
 /* the shade hangs on the type, however high that is */ .home .bottom { isolation: isolate; } .home .bottom::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--pad)); width: 100vw; top: -96px; bottom: calc(-1 * var(--padb)); background: linear-gradient(transparent, rgba(16, 20, 23, 0.5) 96px, rgba(16, 20, 23, 0.88) 66%); }
