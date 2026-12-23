@@ -116,18 +116,8 @@ def chimney(b, k, x, y, z0, z1, w=.62):
     b.box(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z0, z1, k.stone, 'du'); rbox(b, x - w / 2 - .07, x + w / 2 + .07, y - w / 2 - .07, y + w / 2 + .07, z1, z1 + .12, k.quoin, .02); [b.box(x + a - .05, x + a + .05, y + c - .05, y + c + .05, z1 + .12, z1 + .34, k.stone, 'du') for a in (-w * .4, w * .4) for c in (-w * .4, w * .4)]; rbox(b, x - w / 2 - .10, x + w / 2 + .10, y - w / 2 - .10, y + w / 2 + .10, z1 + .34, z1 + .42, k.quoin, .02)
 
 
-def firewood(b, k, x0, x1, z0, z1, y=0., d=.42, seed=0):
-    """Stack of split logs against a wall."""
-    r = np.random.default_rng(seed); z = z0 + .08; j = 0
-    b.quad((x0, y - d + .10, z0), (x1, y - d + .10, z0), (x1, y - d + .10, z1 - .05), (x0, y - d + .10, z1 - .05), k.dark)
-    while z < z1:
-        x = x0 + (.085 if j % 2 else .0) + .08
-        while x < x1 - .05:
-            q = r.uniform(.078, .105); a = r.uniform(0, TAU); n = 5 if r.random() < .7 else 6; e = r.uniform(-.05, .03); P_ = [(x + q * math.cos(a + TAU * i / n) * 1.05, y - d + e, z + q * math.sin(a + TAU * i / n)) for i in range(n)]; b.face(P_, k.t.end, [((p[0] - x) * 1.5 + .05, (p[2] - z) * 1.5) for p in P_]); P2 = [(p[0], p[1] + .14, p[2]) for p in P_]
-            for i in range(n):
-                if P_[i][2] + P_[(i + 1) % n][2] > 2 * z - .02: b.face((P_[i], P_[(i + 1) % n], P2[(i + 1) % n], P2[i])[::-1], k.t.bark)
-            x += .186
-        z += .166; j += 1
+def firewood(b, k, *a, **kw):
+    from kit_uludag_camp import firewood as f; f(b, k, *a, **kw)
 
 
 def balcony(b, k, x0, x1, z, d=1.15, flowers=True, posts=True):
@@ -279,18 +269,6 @@ def cable_station():
 
 
 # ==================================================================================================== things
-def woodpile():
-    """Free-standing stack of firewood between posts, 2.4 m, with a small board roof."""
-    b = B('woodpile', 221); k = H(221); firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=1)
-    with b.at(rot=180): firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=2)
-    b.quad((-1.1, -.09, 1.12), (1.1, -.09, 1.12), (1.1, .09, 1.12), (-1.1, .09, 1.12), k.dark, .5); b.quad((-1.1, .21, .02), (1.1, .21, .02), (1.1, -.21, .02), (-1.1, -.21, .02), k.dark, .5); b.quad((-1.1, -.21, .024), (1.1, -.21, .024), (1.1, .21, .024), (-1.1, .21, .024), k.dark, .5)
-    for s in (-1, 1): b.quad((-1.1 * s, .068 * s, 1.0), (1.1 * s, .068 * s, 1.0), (1.1 * s, .068 * s, 1.15), (-1.1 * s, .068 * s, 1.15), k.dark, .5)      # inner ends of the top row
-    for s in (-1, 1): b.box(s * 1.12 - .02, s * 1.12 + .02, -.24, .24, 0, 1.1, k.t.bark); [tubes(b, (s * 1.2, y, -.25), (s * 1.2, y, 1.42 if y < 0 else 1.60), .055, .05, k.t.pole, k.t.end, 7) for y in (-.26, .26)]
-    for s in (-1, 1): beam(b, (s * 1.2, -.50, 1.42), (s * 1.2, .52, 1.73), .07, .08, k.trim)
-    for i in range(4): y = -.50 + i * .25; z = 1.46 + (y + .5) * .30; rbox(b, -1.42, 1.42, y, y + .27, z + .02 * (i % 2), z + .035 + .02 * (i % 2), k.board, .006)
-    b.extras = dict(kind='prop'); return b
-
-
 def beehives():
     """Five painted hives on a beam, 3.3 m."""
     b = B('beehives', 222); t = T(); tn = P.shine('hive_tin', '#b9bfc2', .35, 5, .4, rust=.15); [tubes(b, (-1.7, y, .22), (1.7, y, .22), .07, .065, t.pole, t.end, 8) for y in (-.2, .2)]; [rockform(b, x, y, .06, .17, .15, .14, t.rock, 2220 + i, 1, 8, .12, low=-.2) for i, (x, y) in enumerate(((-1.4, -.2), (-1.4, .2), (0, -.2), (0, .2), (1.4, -.2), (1.4, .2)))]
@@ -339,21 +317,6 @@ def tent_a():
     b.tube([(-1.02, 0, .07), (.55, .1, .09)], .16, P.cloth('sleepbag', '#2f7a72', CREAM, 'plain', soft=.4), 9, True); [rockform(b, x, y, .03, .10, .09, .08, t.rock, 2260 + i, 1, 7, .12, low=-.2) for i, (x, y) in enumerate(((-1.35, -1.12), (1.3, -1.12), (0, -1.15)))]; b.extras = dict(kind='prop'); return b
 
 
-def campfire():
-    """Ring of stones with charred logs, embers, a tripod with kettle and two sitting logs."""
-    b = B('campfire', 227); t = T(); ash = S.flat('ash', '#5a544c', .95, .3); em = S.flat('ember', '#ff7a2a', .8, .4, emit=1.6); ch = S.flat('charred', '#2b2623', .9, .3); b.face([(.42 * math.cos(a), .42 * math.sin(a), .04) for a in np.arange(12) * TAU / 12], ash); [rockform(b, .52 * math.cos(a), .50 * math.sin(a), .06, .13 + .02 * math.sin(i * 3), .12, .11, t.rock, 2270 + i, 1, 8, .12, low=-.1) for i, a in enumerate(np.arange(11) * TAU / 11)]
-    for a in np.arange(6) * TAU / 6 + .3: tubes(b, (.36 * math.cos(a), .36 * math.sin(a), .07), (.03 * math.cos(a), .03 * math.sin(a), .26), .042, .036, ch, None, 6)
-    b.blob(0, 0, .09, .16, .15, .06, em, 3, .5, 9, 5); fl = S.flat('flame', '#ffb13a', .8, .3, emit=2.2)
-    for i in range(7): a = i * TAU / 7; q = .06 + .05 * (i % 2); b.face(((q * math.cos(a) - .05, q * math.sin(a), .12), (q * math.cos(a) + .05, q * math.sin(a), .12), (q * .4 * math.cos(a), q * .4 * math.sin(a), .36 + .10 * (i % 3))), fl); b.face(((q * math.cos(a) + .05, q * math.sin(a), .12), (q * math.cos(a) - .05, q * math.sin(a), .12), (q * .4 * math.cos(a), q * .4 * math.sin(a), .36 + .10 * (i % 3))), fl)
-    b.light(0, 0, .35, '#ff9a4a', .5)
-    for a in (.4, 2.5, 4.6): tubes(b, (.72 * math.cos(a), .72 * math.sin(a), -.03), (-.06 * math.cos(a), -.06 * math.sin(a), 1.32), .026, .022, t.pole, t.end, 6)
-    b.tube([(0, 0, 1.24), (0, 0, .82)], .008, t.iron, 4); b.lathe([(.05, 0), (.12, .03), (.13, .10), (.08, .18), (.03, .20), (0, .22)], t.iron, 10, 0, 0, .58); b.tube([(-.10, 0, .74), (0, 0, .85), (.10, 0, .74)], .009, t.iron, 4)
-    from kit_uludag_rocks import trunk_x
-    with b.at(y=1.05, rot=6): trunk_x(b, -.7, .7, 0, .17, .19, .17, t.bark, t.end, 5, 9, 3)
-    with b.at(x=1.15, y=-.1, rot=84): trunk_x(b, -.55, .55, 0, .16, .18, .165, t.bark, t.end, 6, 9, 3)
-    b.extras = dict(kind='prop'); return b
-
-
 def spring_fountain():
     """Village fountain: stone back with an arch, spout, long trough hewn from a trunk's length of stone. 2.6 m."""
     b = B('spring_fountain', 228); t = T(); st = S.stone('foun', 'ashlar', ('#b7b0a0', '#a39c8d', '#c8c1b0', '#958f82'), '#8a806e', .52, .30, moss=.5, seed=8); sm = granite_smooth(); wt = Mat('water', lambda q: dict(c=.9 * mix(np.broadcast_to(C('#2f5a58'), (q.n, 3)), C('#8fc0c4'), step(q.fbm((3, 9, 1), 4, .6, 3), .4, .75)), h=.004 * q.fbm(16, 3, .5, 4), paint=0., rough=.05), avg='#3d6a68', rough=.05, spec=.6, coat=1.0)
@@ -370,4 +333,5 @@ def granite_smooth():
     return granite('hewn_stone', moss=.25, seed=21, soil=.1, crack=.2, c=('#a5a49c', '#b6b3a8', '#c9c5b6'))
 
 
-PROPS = dict(hut_a=hut_a, hut_b=hut_b, hut_c=hut_c, cable_pylon=cable_pylon, cable_cabin=cable_cabin, cable_station=cable_station, woodpile=woodpile, beehives=beehives, fence_wood=fence_wood, signpost_trail=signpost_trail, picnic_table=picnic_table, tent_a=tent_a, campfire=campfire, spring_fountain=spring_fountain)
+import kit_uludag_camp as W  # noqa: E402      (firewood, wood stack, fireplace)
+PROPS = dict(hut_a=hut_a, hut_b=hut_b, hut_c=hut_c, cable_pylon=cable_pylon, cable_cabin=cable_cabin, cable_station=cable_station, woodpile=W.woodpile, beehives=beehives, fence_wood=fence_wood, signpost_trail=signpost_trail, picnic_table=picnic_table, tent_a=tent_a, campfire=W.campfire, spring_fountain=spring_fountain)

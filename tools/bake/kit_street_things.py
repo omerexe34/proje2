@@ -482,7 +482,7 @@ def flower_stand(name='flower_stand', seed=46):
     sets = [(-0.63, -0.32, 0.12, ['tulip_red', 'tulip_yellow'], 10, 0.032), (-0.21, -0.32, 0.12, ['daisy'], 10, 0.029), (0.22, -0.32, 0.12, ['rose_pink', 'rose_white'], 10, 0.036), (0.63, -0.32, 0.12, ['gerbera'], 8, 0.036), (-0.42, -0.02, 0.36, ['rose_red'], 9, 0.037), (0.02, -0.02, 0.36, ['corn', 'daisy'], 11, 0.028), (0.45, -0.02, 0.36, ['carn', 'rose_white'], 10, 0.035), (-0.62, 0.28, 0.62, ['lilac'], 10, 0.035), (-0.17, 0.28, 0.62, ['tulip_yellow'], 9, 0.034), (0.28, 0.28, 0.62, ['rose_white', 'rose_pink'], 9, 0.037), (0.66, 0.28, 0.62, ['tulip_red'], 9, 0.033)]
     for i, (x, y, z, k, n, r) in enumerate(sets): bucket(b, x, y, z, 0.105, 0.20, bu[i % 3]); bouquet(b, x, y, z + 0.15, 0.115, 0.27, k, n, r, lf)
     im = canvas(520, 190, '#2b2d2a'); d = P_draw(im); d.rectangle([8, 8, 511, 181], outline='#b08a54', width=12); write(im, 'ÇİÇEKLER', (260, 72), 96, '#f3efe2', 'BarlowCondensed-700i', spacing=4, max_width=470); write(im, 'demeti 50 TL', (260, 142), 52, '#f2c545', 'BarlowCondensed-600', max_width=440); m = P.printed('flowersign', im, 0.2, 0.8)
-    with b.at(x=0.0, y=0.45, z=1.02): b.box(-0.24, -0.215, 0.0, 0.02, -0.50, 0.02, gr); b.box(0.215, 0.24, 0.0, 0.02, -0.50, 0.02, gr); P.plate(b, -0.33, 0.33, 0.0, 0.24, -0.006, m, 0.015, gr)
+    with b.at(x=0.0, y=0.45, z=1.13): b.box(-0.24, -0.215, 0.0, 0.02, -0.61, 0.02, gr); b.box(0.215, 0.24, 0.0, 0.02, -0.61, 0.02, gr); P.plate(b, -0.33, 0.33, 0.0, 0.24, -0.006, m, 0.015, gr)
     b.extras = dict(kind='prop'); return b
 
 

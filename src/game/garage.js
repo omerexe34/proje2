@@ -43,28 +43,28 @@ export const bikeOf = (save) => { const id = save.tryBike || save.trial || save.
 // The sound of the free hub, a matter of taste among riders. The place in the list is the kind of hub in audio/rideSynth.js
 export const HUB_SOUNDS = [{ id: 'tok', name: 'Cırcır', line: 'Kalın, tok tıkırtı', price: 0 }, { id: 'ari', name: 'Arı', line: 'İnce, arı gibi vızıltı', price: 0 }, { id: 'sessiz', name: 'Sessiz', line: 'Kulağını dayarsan duyulur', price: 0 }];
 export const hubOf = (save) => Math.max(0, HUB_SOUNDS.findIndex((h) => h.id === save.d.look.bike?.hub));
-// Bike paint: [frame, second, accent, lettering] and the finish of each (FINISH in src/render/shine.js); fork, rim, springs, bare metal and fork tubes as they
-// go with it
+// Bike paint: [frame, second, accent, lettering] and the finish of each (FINISH in src/render/shine.js); fork, rim (black, block on either side of the valve,
+// maker's mark at the valve, thin ring), tyre (lettering, side wall), springs, bare metal and fork tubes as they go with it
 const P = (id, name, c, f, more) => ({ id, name, c, f, ...more });
 const GOLD = '#d9a24a', SMOKE = '#3a3d42', STEEL = '#c9ced4';
 export const BIKE_PAINT = [
   P('fabrika', 'Karbon Kor', ['#1d1e21', '#ff3a12', '#f3f1ea', '#f7f4ec'], ['karbon', 'parlak', 'parlak', 'parlak'], { fork: ['#0b0c0e', '#ff3a12', '#f3f1ea', '#f7f4ec'], accent: '#ff3a12', spring: '#ff3a12', tube: GOLD }),
   P('kirmizi', 'Vişne', ['#b3061a', '#0c0c0f', '#e0b25c', '#fff4e0'], ['seker', 'parlak', 'saten_metal', 'parlak'], { fork: ['#0c0c0f', '#b3061a', '#e0b25c', '#fff4e0'], accent: '#dba44a', spring: '#b3061a', tube: GOLD }),
   P('gece', 'Gece', ['#1a1d23', '#08090b', '#d2ff1f', '#d2ff1f'], ['saten_metal', 'parlak', 'parlak', 'parlak'], { fork: ['#0a0b0d', '#1a1d23', '#d2ff1f', '#d2ff1f'], forkFin: ['saten'], accent: '#d2ff1f', spring: '#0d0e11', tube: SMOKE }),
-  P('kar', 'Kar', ['#f1f3f4', '#343b43', '#ff2f55', '#ff2f55'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#f1f3f4', '#343b43', '#ff2f55', '#ff2f55'], forkFin: ['sedef', 'metalik', 'parlak', 'parlak'], rim: ['#121316', '#f1f3f4', '#ff2f55', '#f1f3f4'], accent: '#ff2f55', spring: '#ff2f55', tube: STEEL }),
+  P('kar', 'Kar', ['#f1f3f4', '#343b43', '#ff2f55', '#ff2f55'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#f1f3f4', '#343b43', '#ff2f55', '#ff2f55'], forkFin: ['sedef', 'metalik', 'parlak', 'parlak'], rim: ['#121316', '#121316', '#ff2f55', '#f1f3f4'], accent: '#ff2f55', spring: '#ff2f55', tube: STEEL }),
   P('mor', 'Mor Dağ', ['#4c1691', '#120722', '#ff9428', '#f5e6ff'], ['metalik', 'parlak', 'parlak', 'parlak'], { fork: ['#120722', '#4c1691', '#ff9428', '#f5e6ff'], accent: '#ff9428', spring: '#ff9428', tube: '#8f5fd8' }),
   P('kum', 'Kum', ['#a2957c', '#16161a', '#f3ead8', '#d8401a'], ['mat', 'saten', 'mat', 'parlak'], { fork: ['#16161a', '#a2957c', '#f3ead8', '#d8401a'], forkFin: ['saten', 'mat', 'mat', 'parlak'], accent: '#8a5a2e', spring: '#16161a', tube: '#8f6238' }),
-  P('limon', 'Limon', ['#e9f500', '#17181b', '#f6f6f2', '#f6f6f2'], ['parlak', 'karbon', 'parlak', 'parlak'], { fork: ['#0d0e10', '#e9f500', '#f6f6f2', '#f6f6f2'], rim: ['#101113', '#e9f500', '#f6f6f2', '#e9f500'], accent: '#2a2c30', spring: '#e9f500', tube: SMOKE }),
+  P('limon', 'Limon', ['#e9f500', '#17181b', '#f6f6f2', '#f6f6f2'], ['parlak', 'karbon', 'parlak', 'parlak'], { fork: ['#0d0e10', '#e9f500', '#f6f6f2', '#f6f6f2'], rim: ['#101113', '#101113', '#101113', '#e9f500'], accent: '#2a2c30', spring: '#e9f500', tube: SMOKE }),
   P('yayla', 'Yayla', ['#0c4a34', '#f0e4c8', '#c08d45', '#f8efd8'], ['metalik', 'parlak', 'saten_metal', 'parlak'], { fork: ['#0b0c0e', '#f0e4c8', '#0c4a34', '#f8efd8'], accent: '#c08d45', spring: '#f0e4c8', tube: GOLD }),
   P('seker', 'Lokum', ['#ff4d9d', '#1b1246', '#2fe0d6', '#ffffff'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#1b1246', '#ff4d9d', '#2fe0d6', '#ffffff'], accent: '#2fe0d6', spring: '#ff4d9d', tube: '#9a6fd8' }),
   P('bogaz', 'Boğaz', ['#1c5fe0', '#050d1f', '#ff7d1c', '#ffffff'], ['krom', 'parlak', 'parlak', 'parlak'], { fork: ['#050d1f', '#1c5fe0', '#ff7d1c', '#ffffff'], accent: '#ff7d1c', spring: '#ff7d1c', tube: STEEL }),
 ];
 // What a bike wears when it leaves the factory. Every bike has a colour of its own, so that nobody takes one for another; no other bike can get it
 export const FACTORY = [
-  P('f-v', 'Zeytin', ['#4d5326', '#0b0c0d', '#e8f21c', '#e8f21c'], ['parlak', 'saten', 'parlak', 'parlak'], { fork: ['#0c0d0f', '#0c0d0f', '#8d9299', '#b9bec4'], rim: ['#0c0d0e', '#0c0d0e', '#d8141c', '#e8f21c'], accent: '#17191c', spring: '#101113', tube: GOLD }),
-  P('f-t', 'Turkuaz', ['#10bcc8', '#0b0d0f', '#0d1416', '#0d1416'], ['parlak', 'parlak', 'saten', 'parlak'], { fork: ['#0b0c0e', '#0b0c0e', '#c98f3c', '#d9dde1'], rim: ['#0d0e10', '#70767d', '#70767d', '#f2f3f4'], accent: '#1a1c1f', spring: '#0d0e10', tube: GOLD }),
-  P('f-dh', 'Ham alüminyum', ['#b9bec3', '#121417', '#d3202a', '#121417'], ['saten_metal', 'saten', 'parlak', 'parlak'], { fork: ['#15171a', '#d3202a', '#c9ced4', '#f2f3f4'], rim: ['#17191c', '#c9ced4', '#d3202a', '#f2f3f4'], accent: '#d3202a', spring: '#d3202a', tube: SMOKE }),
-  P('f-c', 'Kor', ['#f26a12', '#141518', '#ffffff', '#ffffff'], ['parlak', 'karbon', 'parlak', 'parlak'], { fork: ['#ffffff', '#f26a12', '#141518', '#141518'], rim: ['#121316', '#f26a12', '#ffffff', '#ffffff'], accent: '#f26a12', spring: '#ffffff', tube: STEEL }),
+  P('f-v', 'Zeytin', ['#4d5326', '#0b0c0d', '#e8f21c', '#e8f21c'], ['parlak', 'saten', 'parlak', 'parlak'], { fork: ['#0c0d0f', '#0c0d0f', '#c9963c', '#8d9299'], rim: ['#0c0d0e', '#0c0d0e', '#d8141c', '#0c0d0e'], tyre: ['#efe01a'], accent: '#17191c', spring: '#101113', tube: GOLD }),
+  P('f-t', 'Turkuaz', ['#10bcc8', '#0b0d0f', '#0d1416', '#0d1416'], ['parlak', 'parlak', 'saten', 'parlak'], { fork: ['#0b0c0e', '#0b0c0e', '#c98f3c', '#d9dde1'], rim: ['#0d0e10', '#70767d', '#0d0e10', '#0d0e10'], tyre: ['#f2f3f4'], accent: '#1a1c1f', spring: '#0d0e10', tube: GOLD }),
+  P('f-dh', 'Ham alüminyum', ['#a9aeb4', '#a2a7ad', '#d0161f', '#15171a'], ['fircali', 'fircali', 'saten', 'saten'], { fork: ['#c3c7cc', '#121417', '#121417', '#121417'], forkFin: ['saten_metal', 'saten', 'saten', 'saten'], rim: ['#c3c7cc', '#c3c7cc', '#c3c7cc', '#c3c7cc'], rimFin: ['saten_metal'], tyre: ['#1d1a17', '#a17d55'], accent: '#d3202a', spring: '#d3202a', tube: '#191a1d' }),
+  P('f-c', 'Kor', ['#f7690f', '#141518', '#ffffff', '#ffffff'], ['metalik', 'karbon', 'parlak', 'parlak'], { fork: ['#f3f4f5', '#f26a12', '#f26a12', '#141518'], rim: ['#101113', '#101113', '#101113', '#f26a12'], tyre: ['#f3f4f5'], accent: '#f26a12', spring: '#ffffff', tube: STEEL }),
 ];
 // The paint of a trail, for whoever has done its three tasks (tasks.js): colours that belong to the place
 export const TRAIL_PAINT = [
@@ -85,7 +85,7 @@ export const paintById = (id) => FACTORY.find((p) => p.id === id) || BIKE_PAINT.
 // The paint of a bike: its factory's until the player paints it, and every bike keeps its own (`paint` = one for whatever is ridden: tools and the rival)
 export const paintOf = (save, id = bikeOf(save)) => { const b = save.d.look.bike; return b?.paint || b?.paints?.[id] || BIKES.find((o) => o.id === id)?.paint || FACTORY[0].id; };
 // The paint as the bike wants it (setPaint in src/render/bikeRig.js)
-export const bikeScheme = (p) => ({ Frame: p.c, Fork: p.fork, Rim: p.rim || ['#101113', p.c[0], p.c[2], p.c[3]], Accent: [p.accent], Spring: [p.spring], Stanchion: [p.tube], fin: { Frame: p.f, Fork: p.forkFin || ['parlak'], Rim: ['saten', 'parlak', 'parlak', 'parlak'], Spring: ['parlak'] } });
+export const bikeScheme = (p) => ({ Frame: p.c, Fork: p.fork, Rim: p.rim || ['#101113', '#101113', p.c[2], '#101113'], Tyre: p.tyre || [p.fork[3]], Accent: [p.accent], Spring: [p.spring], Stanchion: [p.tube], fin: { Frame: p.f, Fork: p.forkFin || ['parlak'], Rim: p.rimFin || ['saten', 'parlak', 'parlak', 'parlak'], Spring: ['parlak'] } });
 // The tabs of the garage; `body`: is the model file with protectors there?
 export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }, { id: 'hub', name: 'Teker sesi', colors: [], items: HUB_SOUNDS }, ...SLOTS.filter((s) => body || !s.body)];
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
