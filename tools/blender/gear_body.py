@@ -41,8 +41,14 @@ def solve(item, slot, quick, riders):
         for r in riders:                                   # sleeves are closed behind: same normals on both sides of the seam
             for p, (P, N) in zip(ps, S[r]):
                 if getattr(p, 'wrap', False) or p.side == 'ang': i, j = np.where(p.Q[:, 0] < -179.9)[0], np.where(p.Q[:, 0] > 179.9)[0]; (N.__setitem__(i, unit(N[i] + N[j])), N.__setitem__(j, N[i])) if len(i) == len(j) and len(i) else None
+        pair = {}
+        for r in sorted(riders, key=lambda r: r != 'kaan'):  # front and back of a shoulder strap meet in one row of points: same place, same normal (who belongs to whom: measured on Kaan)
+            h = [(P, N, np.nonzero(p.meet)[0]) for p, (P, N) in zip(ps, S[r]) if getattr(p, 'meet', None) is not None]
+            for n, ((P, N, i), (P2, N2, j)) in enumerate(zip(h[::2], h[1::2])):
+                if n not in pair: c = np.linalg.norm(P[i][:, None] - P2[j][None], axis=2) + 2 * (1 - N[i] @ N2[j].T); a, b = c.argmin(1), c.argmin(0); x, y = (np.linalg.norm(P[i] - P2[j][a], axis=1) < 4.6), (np.linalg.norm(P2[j] - P[i][b], axis=1) < 4.6); pair[n] = i[x], j[a[x]], j[y], i[b[y]]; print('   shoulder: points of both halves', len(i), len(j), 'without a partner', int((~x).sum()), int((~y).sum()))
+                i, i2, j, j2 = pair[n]; p0, n0, p1, n1 = (P[i] + P2[i2]) / 2, unit(N[i] + N2[i2]), (P2[j] + P[j2]) / 2, unit(N2[j] + N[j2]); P[i], N[i], P2[j], N2[j] = p0, n0, p1, n1
         face = []                                          # does a point belong to a surface that looks away from the body? walls of vents and edges must not push the clothes (bodygear.js, press)
-        for p, (P, N) in zip(ps, S['kaan']): f = p.F; _, M = shell(p.sh, 'kaan').at(p.Q, p.H, p.side); fn = unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])); ok = (fn * unit(M[f].sum(1))).sum(1) > .55; v = np.zeros(len(p.Q), bool); v[f[ok]] = True; face.append(v)
+        for p, (P, N) in zip(ps, S['kaan']): f = p.F; _, M = shell(p.sh, 'kaan').at(p.Q, p.H, p.side); fn = unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])); ok = (fn * unit(M[f].sum(1))).sum(1) > .55; v = np.zeros(len(p.Q), bool); v[f[ok]] = True; face.append(v & ~getattr(p, 'soft', np.zeros(len(v), bool)))
         own = {}
         if slot.startswith('Chest'):                       # straps and panels lie on the shirt: every rider's own cloth weights
             for r in riders: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))

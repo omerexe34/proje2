@@ -175,7 +175,9 @@ class Sheet:
     """The finished maps of one item (or of all small ones); charts are written into it by Relief.bake."""
     def __init__(self, w=2048, h=2048):
         self.W, self.H = w, h; self.mask = np.zeros((h, w, 4), np.float32); self.n = np.zeros((h, w, 3), np.float32) + [.5, .5, 1]; self.o = np.zeros((h, w, 3), np.float32) + [1, .7, 0]; self.used = np.zeros((h, w), bool)
-        for i, c in enumerate(([0, 0, 1, 1], [0, 0, 0, 1])): self.mask[16 * i:16 * i + 14, w - 14:] = c; self.o[16 * i:16 * i + 14, w - 14:] = [1, .30, 0]          # two plain patches for emblems: colour 3 and colour 0
+        [self.patch(i, c, r) for i, (c, r) in enumerate((([0, 0, 1, 1], .30), ([0, 0, 0, 1], .30)))]          # two plain patches for emblems: colour 3 and colour 0
+
+    def patch(self, i, c, rough): w = self.W; self.mask[16 * i:16 * i + 14, w - 14:] = c; self.o[16 * i:16 * i + 14, w - 14:] = [1, rough, 0]
 
     def maps(self): q = np.array([31, 31, 31, 47.0]); return np.round(np.clip(self.mask, 0, 1) * q) / q, self.n, self.o          # few steps: half the file
 
@@ -222,6 +224,9 @@ class Relief:
     def along(self, P, pad, q=None):
         q = q or self.win(P, pad); U, V = self.u[q[0]].astype(float), self.v[q[1]].astype(float); return (q, *_line(U, V, np.asarray(P, np.float64), np.ones((len(U), len(V)), bool)))
 
+    lean = False                                                               # one ring less under the rim, where only the shirt sees it
+    strap = None                                                               # Strap of gear_body_strap.py: the way of the shoulder strap on this half
+
     def cov(self, d): return np.clip(.5 - d / self.px, 0, 1)
 
     # ---- paint
@@ -236,7 +241,7 @@ class Relief:
         if rough is not None: R = self.R[q]; R += (rough - R) * c
 
     # ---- loops for the triangles
-    def loop(self, P, hmax=26, turn=20, soft=False): P = thin(ccw(P), hmax, turn); self.lines.append(np.vstack([P, P[:1]])); self.soft.append(soft)
+    def loop(self, P, hmax=26, turn=20, soft=False): P = (self.strap.thin if self.strap else thin)(ccw(P), hmax, turn); self.lines.append(np.vstack([P, P[:1]])); self.soft.append(soft)
 
     def hide(self, P):
         """Loops and openings below a new layer are no longer needed."""
@@ -252,13 +257,13 @@ class Relief:
     # ---- layers
     def body(self, out, dom=None, h=9.0, r=4.5, rough=.86, code='s', under=(-6.0, 10.0), thin_=0.0):
         """The soft foam of a vest: flat, with a round roll along its edge that turns under. dom: where the triangles end when the foam runs on (over the shoulder). thin_: a strap of this thickness instead, open below."""
-        self.out = out if dom is None else dom; self.full = out; q = self.win(out, 24); d = self.sd(out, q=q); s = np.clip(-d, 0, r); top = h(self.U[q], self.V[q]) if callable(h) else h; self.H[q] = top - (r - np.sqrt(np.maximum(r * r - (r - s) ** 2, 0))); self.dist = np.full(self.H.shape, 99, np.float32); self.dist[q] = d; self.R[:] = rough; self.paint(np.ones_like(self.H), code)
+        self.out = out if dom is None else dom; self.full = out; q = self.win(out, 24); d = self.sd(out, q=q); d = self.strap.edge(q, d) if self.strap else d; s = np.clip(-d, 0, r); top = h(self.U[q], self.V[q]) if callable(h) else h; top = top + self.strap.dome(q) if self.strap else top; self.H[q] = top - (r - np.sqrt(np.maximum(r * r - (r - s) ** 2, 0))); self.dist = np.full(self.H.shape, 99, np.float32); self.dist[q] = d; self.R[:] = rough; self.paint(np.ones_like(self.H), code)
         for x in (1.0,) if thin_ else (1.0, .30): self.loop(off(out, -r * x), 30, 16, soft=True)
         self.rim = dict(r=r, base=under[0], unfold=under[1], thin=thin_); return self
 
     def tape(self, w=7.0, code='k', rough=.82, mm=.55, thread=2, step=4.4, rib=1.5, a=0.0):
         """Binding tape sewn round the edge: fine cross ribs, a seam near its inner border. It goes on over the unfolded underside of the rim."""
-        o = thin(ccw(self.full), 3, 5); q = self.win(o, 12); D, T, _ = _line(self.u[q[0]].astype(float), self.v[q[1]].astype(float), np.vstack([o, o[:1]]).astype(np.float64), np.abs(self.dist[q] + w * .5) < w * .5 + 11.6); d = self.dist[q]; e = -d - w; m = np.clip(-e / .5, 0, 1) * (d < 11); c = self.cov(e + .1) * (d < 11.5); H = self.H[q]
+        o = thin(ccw(self.full), 3, 5); q = self.win(o, 12); D, T, _ = _line(self.u[q[0]].astype(float), self.v[q[1]].astype(float), np.vstack([o, o[:1]]).astype(np.float64), np.abs(self.dist[q] + w * .5) < w * .5 + 11.6); T = np.where(sstep(*self.strap.blend, self.strap.T[q]) * (np.abs(self.strap.S[q]) < 50) > .5, self.strap.T[q], T) if self.strap else T; d = self.dist[q]; e = -d - w; m = np.clip(-e / .5, 0, 1) * (d < 11); c = self.cov(e + .1) * (d < 11.5); H = self.H[q]
         rb = .5 + .5 * np.cos(2 * math.pi * T / rib); z = mm * m + .10 * m * rb; H += z; self.E[q] -= z; self.paint(c, code, rough, q); self.O[q] *= 1 - .22 * c * (1 - rb); O = self.O[q]; O *= 1 - .35 * np.clip(1 - np.abs(e) / .8, 0, 1); self.A[q] += a * c * rb; self.seam(q, np.abs(-d - w + 1.7), T, m, step, thread)
 
     def seam(self, q, d, t, m, step=4.4, code=2, w=.62, deep=.28):
@@ -364,7 +369,7 @@ class Relief:
     def emblem(self, M, c, size, mm=.8, code=3):
         """The small bolt as a raised part of its own: it is the same way round on both halves."""
         P = thin(ccw(round_poly(np.asarray(M) * size + np.asarray(c, float), .5)), 60, 60); top = float(np.median(self.look(np.abs(P))))
-        n = [max(1, int(np.ceil(np.linalg.norm(b - a) / 2.5))) for a, b in zip(P, np.roll(P, -1, 0))]; P = np.vstack([a + (b - a) * (np.arange(k) / k)[:, None] for a, b, k in zip(P, np.roll(P, -1, 0), n)])        # short edges: it follows the bend of every rider, otherwise the ground comes through it
+        n = [max(1, int(np.ceil(np.linalg.norm(b - a) / 4.5))) for a, b in zip(P, np.roll(P, -1, 0))]; P = np.vstack([a + (b - a) * (np.arange(k) / k)[:, None] for a, b, k in zip(P, np.roll(P, -1, 0), n)])        # short edges: it follows the bend of every rider, otherwise the ground comes through it
         self.marks.append((P, top, mm, code))
 
     def use(self, amount=.22, seed=5):
@@ -376,11 +381,11 @@ class Relief:
 
     def mesh(self, tol=.60, size=34.0, rounds=16, gap=4.5, edge=(24, 17), wall=None, trace=False):
         """Triangles along the loops, closer where the shape bent round the rider leaves them. wall(p): no rim there (inner ends)."""
-        O = thin(ccw(self.out), *edge) if edge else ccw(self.out); Q = clip0(O)[0] if self.mirror and O[:, 0].min() < 0 else O; self.Q0 = Q; ln, sf = [], []
+        st_ = self.strap; O = (st_.thin if st_ else thin)(ccw(self.out), *edge) if edge else ccw(self.out); Q = clip0(O)[0] if self.mirror and O[:, 0].min() < 0 else O; Q, row = st_.close(Q) if st_ else (Q, None); self.Q0 = Q; ln, sf = [], []
         for P, s in zip(self.lines, self.soft):
             for x in (clip0(P, False) if self.mirror else [P]):
                 for y in self.cut(x, Q): ln.append(y); sf.append(s)
-        pit = [x for a, b in self.pits for p in (a, b) for x in (clip0(p) if self.mirror and p[:, 0].min() < 0 else [np.vstack([p, p[:1]])])]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); fix = np.vstack([Q, *ln, *pit]); X = X[inside(Q, X) & (poly_dist(Q, X) > 7) & (cKDTree(fix).query(X)[0] > size * .36)]
+        pit = [x for a, b in self.pits for p in (a, b) for x in (clip0(p) if self.mirror and p[:, 0].min() < 0 else [np.vstack([p, p[:1]])])]; lo, hi = Q.min(0), Q.max(0); X = np.array([(lo[0] + (i + .5 * (j % 2)) * size, lo[1] + (j + .5) * size * .866) for j in range(int((hi[1] - lo[1]) / size / .866) + 1) for i in range(int((hi[0] - lo[0]) / size) + 1)]); fix = np.vstack([Q, *ln, *pit]); X = X[inside(Q, X) & (poly_dist(Q, X) > 7) & (cKDTree(fix).query(X)[0] > size * .36)]; X = np.vstack([X[st_.of(X)[:, 0] < st_.sewn - 8], st_.inner()]) if st_ else X
         st = 6; G = ndi.uniform_filter(self.H + self.E, 3); gu, gv = self.u[st // 2::st].astype(float), self.v[st // 2::st].astype(float); G = G[st // 2::st, st // 2::st]; gg = np.stack(np.meshgrid(gu, gv, indexing='ij'), -1).reshape(-1, 2); ok = inside(Q, gg); X3 = np.zeros((len(gg), 3)); N3 = np.zeros((len(gg), 3)); sh = shell(self.sh, 'kaan'); X3[ok], N3[ok] = sh.at(gg[ok], G.reshape(-1)[ok], self.side)
         for it in range(rounds):
             P, F = self.cdt(Q, [*ln, *pit], X); h = self.high(P)
@@ -402,10 +407,11 @@ class Relief:
         if any(sf): soft |= cKDTree(np.vstack([x for x, s in zip(ln, sf) if s])).query(P)[0] < .01
         self.kind = np.zeros(len(F), int)
         if self.rim:
-            q = ccw(self.Q0); n = len(q); e = [i for i in range(n) if not (self.mirror and q[i][0] < 1e-6 and q[(i + 1) % n][0] < 1e-6) and not (wall and wall(q[i]) and wall(q[(i + 1) % n]))]; top = self.high(q); r, base, un = self.rim['r'], self.rim['base'], self.rim['unfold']; idx = cKDTree(P).query(q)[1]; soft[idx] = True; nx = inset(q, 1.0) - q; nx[:, 0] = np.where(np.abs(q[:, 0]) < 1e-6, 0, nx[:, 0]); R = [idx]; add3, addc = [], []
+            q = ccw(self.Q0); n = len(q); e = [i for i in range(n) if not (self.mirror and q[i][0] < 1e-6 and q[(i + 1) % n][0] < 1e-6) and not (wall and wall(q[i]) and wall(q[(i + 1) % n])) and not (row is not None and row[0] <= i < row[-1])]; top = self.high(q); r, base, un = self.rim['r'], self.rim['base'], self.rim['unfold']; idx = cKDTree(P).query(q)[1]; soft[idx] = True; nx = inset(q, 1.0) - q; nx[:, 0] = np.where(np.abs(q[:, 0]) < 1e-6, 0, nx[:, 0]); nx = nx if row is None else np.vstack([nx[:row[0]], unit(q[row[1]] - q[row[0]]), nx[row[1:-1]], unit(q[row[-2]] - q[row[-1]]), nx[row[-1] + 1:]]); R = [idx]; add3, addc = [], []
             th = self.rim['thin']
-            for i_, h_, u_ in ((.1, top - th * .45, .9), (.5, top - th, 1.8), (3.0, top - th, 4.0)) if th else ((r * .22, top - r * .75, r * .9), (r * .9, np.minimum(top - r * 1.6, 1.0), r * 1.9), (r * 1.3, np.full(n, base), un)): R.append(len(T3) + sum(len(x) for x in add3) + np.arange(n)); add3.append(np.c_[q + nx * i_, h_]); addc.append(q - nx * u_)
-            T3 = np.vstack([T3, *add3]); ch = np.vstack([ch, *addc]); soft = np.r_[soft, np.ones(3 * n, bool)]; f = []
+            rings = ((.1, top - th * .45, .9), (.5, top - th, 1.8), (3.0, top - th, 4.0)) if th else ((r * .22, top - r * .75, r * .9), (r * .9, np.minimum(top - r * 1.6, 1.0), r * 1.9), (r * 1.3, np.full(n, base), un)); rings = rings if not self.lean else rings[:2] if th else (rings[0], (r * 1.15, np.full(n, base), un))
+            for i_, h_, u_ in rings: R.append(len(T3) + sum(len(x) for x in add3) + np.arange(n)); add3.append(np.c_[q + nx * i_, h_]); addc.append(q - nx * u_)
+            T3 = np.vstack([T3, *add3]); ch = np.vstack([ch, *addc]); soft = np.r_[soft, np.ones(len(rings) * n, bool)]; f = []
             for a_, b_ in zip(R[:-1], R[1:]):
                 for i in e: j = (i + 1) % n; f += [(a_[i], b_[i], a_[j]), (a_[j], b_[i], b_[j])]
             F = np.vstack([F, f]); self.kind = np.r_[self.kind, np.ones(len(f), int)]; u, k = np.unique(F, return_inverse=True); T3, ch, soft, F = T3[u], ch[u], soft[u], k.reshape(-1, 3)
@@ -477,6 +483,6 @@ class Relief:
         if self.mirror: c = np.abs(P[:, 0]) > 1e-6; m = np.arange(len(P)); m[c] = len(P) + np.arange(c.sum()); P, U, G, F = np.vstack([P, P[c] * [-1, 1, 1]]), np.vstack([U, U[c]]), np.r_[G, G[c]], np.vstack([F, m[F][:, ::-1]])
         G = G if not getattr(self, 'seam_u', 0) else np.where(np.abs(P[:, 0]) > self.seam_u - .05, 0, G)
         for sh, side, sg, du, dv, w in places or [(self.sh, self.side, 1, 0, 0, weights)]:
-            p = item.part(sh, side, rigid=rigid, weights=w); p.baked = True; p.wrap = getattr(self, 'seam_u', None); o = p.add(P[:, :2] * [sg, 1] + [du, dv], P[:, 2], U, F if sg > 0 else F[:, ::-1], 0); p.G[o:] = G; out.append(p)
-            for M, h, mm, code in self.marks: m = item.part(sh, side, rigid=rigid, weights=w); m.baked = True; plate(m, M + [du, dv], h + mm + .4, h - 1.2, .45, size=3.0, raw=True, uv=lambda q, code=code: np.tile([1 - 7 / self.S.W, (7 if code == 3 else 23) / self.S.H], (len(q), 1))); out.append(m)
+            p = item.part(sh, side, rigid=rigid, weights=w); p.baked = True; p.wrap = getattr(self, 'seam_u', None); p.meet = self.strap.meets(P) if self.strap else None; o = p.add(P[:, :2] * [sg, 1] + [du, dv], P[:, 2], U, F if sg > 0 else F[:, ::-1], 0); p.G[o:] = G; out.append(p)
+            for M, h, mm, code in self.marks: m = item.part(sh, side, rigid=rigid, weights=w); m.baked = True; plate(m, M + [du, dv], h + mm + .4, h - 1.2, .45, size=6.5, raw=True, uv=lambda q, code=code: np.tile([1 - 7 / self.S.W, (7 if code == 3 else 23) / self.S.H], (len(q), 1))); out.append(m)
         return out
