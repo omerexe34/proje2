@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { U, FOG_V } from './globals.js';
 import { Placer } from './kits.js';
 import { HAZARDS, SEEN } from '../game/hazards.js';
-import { MOPED } from './folk.js';
+import { MOPED, lighter } from './folk.js';
 import { clamp, smooth01 } from '../core/math.js';
 
 const RING = 4.6, DEEP = 9.2, Z0 = -4.6, Z1 = 2.4, HIGH = 6.2, MID = (Z0 + Z1) / 2;
@@ -27,7 +27,7 @@ export class Playset {
   async _load() {
     const w = this.w, K = w.kits, look = w.look.base; w.biome.pave = { ...w.biome.pave, ...this._floors() };
     for (const k of [`gate_${look}`, `play_${look}`]) if (!(await K.load(k))) { K.failed = null; throw new Error('kit ' + k); }
-    this._tunnel(); this._things(); this._flag(); this._moped(); this.placer.build(); this._hide(); w.kits.release(); await w.pictures(); this.show(null);
+    this._tunnel(); this._things(); this._flag(); await this._moped(); this.placer.build(); this._hide(); w.kits.release(); await w.pictures(); this.show(null);
   }
   // The floor of the tunnel shows the stones of the street before it
   _floors() { const s = this.w.biome.street, l = s?.section?.(this.w.track.sf?.[0], 1, {})?.lanes?.find((q) => q.feet) || s?.section?.('street', 1, {})?.lanes?.find((q) => q.feet); return l ? { mouth: [l.tile, 0.02], vault: [l.tile, 0.02] } : {}; }
@@ -72,7 +72,7 @@ export class Playset {
   }
 
   // The dayı's moped: frame, fork (turns about the steering head), two wheels. He himself is drawn by folk.js at the same place
-  _moped() { this.mop = ['moped', 'moped_fork', 'moped_wheel'].map((n) => new Batch(this.group, this.model(n), n === 'moped_wheel' ? 2 : 1)); }
+  async _moped() { this.mop = ['moped', 'moped_fork', 'moped_wheel'].map((n) => new Batch(this.group, this.model(n), n === 'moped_wheel' ? 2 : 1)); for (const B of this.mop) for (const m of B.meshes) await lighter(m, this.w, 0.008); /* for the mirror */ }
   _drive(h) {
     const [B, F, W] = this.mop, M = MOPED; B.n = F.n = W.n = 0; if (h?.mode === 'ride') {
       const st = -clamp(h.steer * 0.16, -0.35, 0.35), R = _m2.compose(_p.set(h.x, h.y, h.z), _q.setFromEuler(_e.set(h.lean || 0, h.yaw || 0, h.pitch || 0)), _s.set(1, 1, 1)); B.at4(R); const ax = _p.set(-Math.sin(M.rake), Math.cos(M.rake), 0).normalize(); _q.setFromAxisAngle(ax, st); _m3.makeRotationFromQuaternion(_q); _m3.setPosition(M.head[0], M.head[1], 0); F.at4(_m4.multiplyMatrices(R, _m3));
