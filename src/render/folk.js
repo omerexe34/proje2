@@ -72,7 +72,10 @@ class Figure {
   // Its own range over the shared points: two of a kind may wear different lists, and the shadow takes the lightest one
   lists() { const m = this.mesh, a = m.geometry, g = m.geometry = new THREE.BufferGeometry(); for (const n in a.attributes) g.setAttribute(n, a.attributes[n]); g.setIndex(a.index); g.userData = a.userData; g.boundingSphere = a.boundingSphere; const to = (n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); }; to(m.userData.list = 'full'); m.onBeforeShadow = () => to('shadow'); m.onAfterShadow = () => to(m.userData.list); }
   // Height of the ground at x: the street and its stairs, never the walls the rider may be on; standing people keep their pavement or door step
-  floor(T, x, o) { return this.id === 'hunter' ? Math.max(T.street(x), o.y - lerp(0.45, 0.10, o.up || 0)) : T.street(x) + o.y - T.street(o.x); }                    // no foot reaches down over an edge, and in a leap the legs stay below the body
+  floor(T, x, o) {
+    if (this.id !== 'hunter') return T.street(x) + o.y - T.street(o.x); const g = T.street(x), d = o.y - g, m = lerp(0.45, 0.10, o.up || 0); if (d <= m) return g;
+    return o.y - lerp(m, Math.min(m, 0.06), S01(m, m + 0.5, d));                    // no foot reaches down over the edge of a wall: it goes out level and the hips with it, and in a leap the legs stay below the body
+  }
   // Damped spring: follows `to`, is pushed by `push`
   spring(n, to, push, hz, damping, dt) { const s = this.springs[n] || (this.springs[n] = [to, 0]), w = TAU * hz; let k = Math.min(6, Math.ceil(dt * 120)); const h = Math.min(dt, 0.05) / k; while (k-- > 0) { s[1] += (-(s[0] - to) * w * w - 2 * damping * w * s[1] + push) * h; s[0] += s[1] * h; } return s[0]; }
   // Two bones from a to a wanted place, the joint towards `pole`

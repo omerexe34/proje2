@@ -62,7 +62,7 @@ export function trailOf(day, list) { const h = hash(day), L = list[h % list.leng
 // ---- every week ------------------------------------------------------------------------------------------------------------
 // One larger aim from Monday to Sunday, the same for everybody: each asks for something else than the same ride again. Nothing is lost when it stays open, on Monday the next one is there
 export const WEEKS = [
-  { k: 'ways', n: 5, text: 'Bu hafta 5 farklı biçimde sür' }, { k: 'km', n: 25, unit: ' km', text: 'Bu hafta 25 km yol git' }, { k: 'trails', n: 6, text: 'Bu hafta 6 farklı parkurda sür' }, { k: 'days', n: 3, text: 'Bu hafta 3 gün Günün Parkuru’nu bitir' },
+  { k: 'ways', n: 5, text: 'Bu hafta 5 farklı biçimde sür' }, { k: 'km', n: 25, unit: ' km', text: 'Bu hafta 25 km sür' }, { k: 'trails', n: 6, text: 'Bu hafta 6 farklı parkurda sür' }, { k: 'days', n: 3, text: 'Bu hafta 3 gün Günün Parkuru’nu bitir' },
 ], WEEK_PAY = 250, WEEK_XP = 400;
 export const weekOf = (day) => { const [y, m, d] = day.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) / 864e5 + 3) / 7); };
 

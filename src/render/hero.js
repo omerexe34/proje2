@@ -13,6 +13,7 @@ import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), Y = V(0, 1, 0);
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _a = V(), _b = V(), _c = V(), _m = new THREE.Matrix4();
+const _d = V(), _e = V(), _v = V();
 // Joints of the crash simulation ↔ bones
 const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', elR: 'foreArmR', haR: 'handR', shL: 'upperArmL', elL: 'foreArmL', haL: 'handL', hiR: 'thighR', knR: 'shinR', anR: 'footR', hiL: 'thighL', knL: 'shinL', anL: 'footL' };
 
@@ -220,9 +221,44 @@ export class Hero {
     const inv = _q2.copy(this.root.quaternion).invert(), L = (n, o) => o.set(P(n).x - h.x, P(n).y - h.y, P(n).z - h.z).applyQuaternion(inv);
     p.hips.set(0, 0, 0); p.hipPitch = p.chestPitch = 0.12; p.torsoRoll = p.torsoYaw = 0; L('head', _a); L('chest', _b); _a.sub(_b).normalize(); p.headPitch = clamp(Math.atan2(_a.x, _a.y) - 0.1, -0.8, 1.0); p.headYaw = 0; p.headRoll = clamp(_a.z, -0.5, 0.5); p.shoulderReach = 0.3; const open = (this.hand = damp(this.hand, 0.7, 3, dt)); if (first) { p.openR = this.anim.P.openR; p.openL = this.anim.P.openL; } p.openR = damp(p.openR, open, 18, dt); p.openL = damp(p.openL, open, 18, dt);
     for (const s of ['R', 'L']) { const H = p['hand' + s], F = p['foot' + s], el = p['elbow' + s], kn = p['knee' + s]; L('ha' + s, H.pos); L('an' + s, F.pos); H.free = F.free = true;
-      L('sh' + s, _a); el.copy(L('el' + s, _b)).sub(_a.add(H.pos).multiplyScalar(0.5)); if (el.lengthSq() < 1e-4) el.set(-1, 0, s === 'R' ? 1 : -1); L('hi' + s, _a); kn.copy(L('kn' + s, _b)).sub(_a.add(F.pos).multiplyScalar(0.5)); if (kn.lengthSq() < 1e-4) kn.set(1, 0, 0); }
+      L('sh' + s, _a); el.copy(L('el' + s, _b)).sub(_a.add(H.pos).multiplyScalar(0.5)); if (el.lengthSq() < 1e-4) el.set(-1, 0, s === 'R' ? 1 : -1); L('hi' + s, _a); kn.copy(L('kn' + s, _b)).sub(_a.add(F.pos).multiplyScalar(0.5)); if (kn.lengthSq() < 1e-4) kn.set(1, 0, 0);
+      this._bend('e' + s, P('sh' + s), P('el' + s), P('ha' + s), dt, first, el, inv); this._bend('k' + s, P('hi' + s), P('kn' + s), P('an' + s), dt, first, kn, inv); }
     rig.apply(p); for (const s of ['R', 'L']) p['hand' + s].free = p['foot' + s].free = false; this._ease(first, dt);
-    this.pos.set(h.x, h.y, h.z); this._loose(run, dt, first); this.rig.updateTail(dt, null);
+    this.pos.set(h.x, h.y, h.z); this._loose(run, dt, first); this._tips(run.track, dt, first);
+    if (first && this._on !== run.track) { const T = this._on = run.track; this._floor = (x, y) => T.topBelow(x, y + 0.4); } this.rig.floor = this._floor; this.rig.updateTail(dt, null); this.rig.floor = null;
+  }
+  // Which way an elbow or a knee points. In a limb that is nearly straight the simulation says it with a few millimetres, and that turns from picture to picture: the straighter the limb,
+  // the slower the joint follows, and it goes round the limb instead of through it. a, m, e: the three joints in the world; the answer is in `out`, in the space of the torso (inv)
+  _bend(k, a, m, e, dt, first, out, inv) {
+    const o = (this.bends ||= {})[k] || (this.bends[k] = V()), d = _d.set(e.x - a.x, e.y - a.y, e.z - a.z).normalize(), w = _e.set(m.x - a.x, m.y - a.y, m.z - a.z); w.addScaledVector(d, -w.dot(d)); const h = w.length(); if (h < 1e-5) w.copy(o); else w.divideScalar(h);
+    if (first || o.lengthSq() < 0.5) o.copy(w); else {
+      o.addScaledVector(d, -o.dot(d)); if (o.lengthSq() < 1e-4) o.copy(w); o.normalize(); const c = clamp(o.dot(w), -1, 1), to = Math.acos(c), by = Math.min(to, (1.5 + 24 * smooth01((h - 0.015) / 0.085)) * dt); if (to > 1e-4) { _v.crossVectors(o, w); if (_v.lengthSq() < 1e-8) _v.copy(d); o.applyQuaternion(_q3.setFromAxisAngle(_v.normalize(), by)); }
+    } out.copy(o).applyQuaternion(inv);
+  }
+  // In the simulation a leg ends at the ankle and an arm at the wrist. What reaches further, the shoe and the fist, would go into the ground: there they bend up at the joint, and swing back when they are free
+  _tips(T, dt, first) {
+    const R = this.rig, L = this._ends || (this._ends = this._reach()), e = 1 - Math.exp(-30 * dt); this._nod(T, e, first);
+    for (const o of L) {
+      if (first) o.c.identity(); const b = R.bones[o.bone]; _a.setFromMatrixPosition(b.matrixWorld); b.getWorldQuaternion(_q); _q2.identity();
+      for (let k = 0; k < 4; k++) {
+        _b.copy(o.p[k % o.p.length]).applyQuaternion(_q).applyQuaternion(_q2); const x = _a.x + _b.x, y = _a.y + _b.y, l = _b.length(), deep = T.topBelow(x, y + 0.4) + 0.004 - y; if (deep <= 0 || deep > 0.4) continue;
+        _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) continue; const by = Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)); _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(by, 0, 1.2)));
+      }
+      o.c.slerp(_q2, first ? 0 : e); if (Math.abs(o.c.w) > 0.99999) continue; b.parent.getWorldQuaternion(_q3).invert(); b.quaternion.copy(_q3.multiply(o.c).multiply(_q)); b.updateMatrixWorld(true);
+    }
+  }
+  // The helmet as well: where it would go into the ground the neck gives way. The place of the simulated head is that of a ball, the shown one follows the body and may lie a hand's breadth lower
+  _nod(T, e, first) {
+    const R = this.rig, n = R.bones.neck, o = R.anchor.headCenter, c = this._neck || (this._neck = new THREE.Quaternion()); if (!o) return; if (first) c.identity(); _a.setFromMatrixPosition(n.matrixWorld); const H = _d.setFromMatrixPosition(o.matrixWorld).sub(_a), l = H.length(); _q2.identity();
+    for (let k = 0; k < 3; k++) {
+      _b.copy(H).applyQuaternion(_q2); const x = _a.x + _b.x, y = _a.y + _b.y, deep = T.topBelow(x, y + 0.45) + 0.165 - y; if (deep < 0.002 || deep > 0.5) break; _c.crossVectors(_b, Y); if (_c.lengthSq() < 1e-6) break;
+      _q2.premultiply(_q3.setFromAxisAngle(_c.normalize(), clamp(Math.asin(clamp((_b.y + deep) / l, -1, 0.97)) - Math.asin(clamp(_b.y / l, -1, 1)), 0, 0.5)));
+    }
+    c.slerp(_q2, first ? 0 : e); if (Math.abs(c.w) > 0.99999) return; n.getWorldQuaternion(_q); n.parent.getWorldQuaternion(_q3).invert(); n.quaternion.copy(_q3.multiply(c).multiply(_q)); n.updateMatrixWorld(true);
+  }
+  // The furthest points of shoes (tip, heel) and fists as seen from the joint; c: how far they are bent now
+  _reach() {
+    const R = this.rig.rest, A = this.rig.off, o = []; for (const s of ['R', 'L']) { const f = R['foot' + s], h = f.p.y, q = f.q.clone().invert(), k = h / 0.102, z = R['toe' + s].p.z - f.p.z; o.push({ bone: 'foot' + s, c: new THREE.Quaternion(), p: [[0.215, -0.90], [-0.07, -0.98]].map(([x, y]) => V().set(x * k, y * h, z).applyQuaternion(q)) }, { bone: 'hand' + s, c: new THREE.Quaternion(), p: [A['grip' + s].p.clone().multiplyScalar(1.75)] }); } return o;
   }
   // The first picture of a fall is the last one of the ride: what the simulation would show differently in any joint is taken along and dies away within a quarter of a second
   // Where a roof ends the game takes him over to the lane beside it within a few pictures. For the eye he sets off gently and glides there: what the game moves him

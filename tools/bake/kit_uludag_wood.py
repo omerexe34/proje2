@@ -341,7 +341,7 @@ def tape_post():
     [b.tube([(x + .05 * math.cos(a), .05 * math.sin(a), z) for a in np.linspace(0, TAU, 8)[:-1]], .008, t.rope, 4, closed=True) for z in (.90, .52)]; blades(b, t.grass, [(x - .15, 0, 0), (x + .15, 0, 0)], 10, .24, 3); b.extras = dict(kind='fence', span=2.6); return b
 
 
-def hay_bale(): b = B('hay_bale', 182); bale(b, 0, 0, 0, 0, _wd(), 1.05, .5, .42, 5); b.extras = dict(kind='prop'); return b
+def hay_bale(): b = B('hay_bale', 182); bale(b, 0, 0, 0, 0, _wd(), 1.05, .5, .42, 5, 70); b.extras = dict(kind='prop'); return b
 
 
 PROPS = dict(kicker_log_s=kicker_log_s, kicker_log_m=kicker_log_m, kicker_log_l=kicker_log_l, landing_log=landing_log, log_ride=log_ride, barn_roof=barn_roof, bridge_log=bridge_log, start_gate=start_gate, checkpoint_gate=checkpoint_gate, finish_arch=finish_arch, tape_post=tape_post, hay_bale=hay_bale)

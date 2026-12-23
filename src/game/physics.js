@@ -34,7 +34,7 @@ export class BikeSim {
     this.input = { pedal: 0, brake: 0, lean: 0, jump: false, flip: 0, pump: false };
     // rider / bike character: 1 = standard
     this.stats = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...(opts.stats || {}) };
-    this.assist = opts.assist ?? 1;            // 1 = the bike flips, jumps and levels by itself (Yardımlı), 0.6 = the player does all of it, landings forgive (Bende), 0 = no help (Usta)
+    this.assist = opts.assist ?? 1;            // 1 = the bike flips, jumps and levels by itself (Kolay), 0.6 = the player does all of it, landings forgive (Normal), 0 = no help (Uzman)
     this.soft = this.assist >= 0.5; this.aimZ = null;      // aimZ: where the rider is going sideways during a transfer
     this.hard = opts.hard || 0;                // 0 … 5: later trails of the endless ride forgive less at the landing, the controls stay the same
     this.events = [];
