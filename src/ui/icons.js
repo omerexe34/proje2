@@ -14,6 +14,7 @@ const P = {
 };
 // The tricks, as little line drawings (rider, bike or the way things turn)
 const T = {
+  flipb: '<path d="M20.3 8.3A9.2 9.2 0 0 0 3.2 14M.8 10.800l2.400 3.500 3.500-2.200"/><circle cx="13" cy="19.200" r="2.400" class="f"/><path d="M13 15.300v-4.300M13 11L9.400 8.300M13 11l3.600-2.700"/>', flipf: '<path d="M3.7 8.3A9.2 9.2 0 0 1 20.8 14M23.200 10.800l-2.400 3.500-3.500-2.200"/><circle cx="11" cy="19.200" r="2.400" class="f"/><path d="M11 15.300v-4.300M11 11l3.600-2.700M11 11L7.400 8.300"/>',
   super: '<circle cx="20" cy="6.500" r="2.300" class="f"/><path d="M17 8.500L8 11l-6-.5M8 11l-5 3M17 8.500l2 6.500"/><path d="M15.500 16h7"/>', whip: '<circle cx="18" cy="17.500" r="3.400"/><path d="M18 17.500L16.500 8h3M16.500 10L8 7.500"/><circle cx="6" cy="6.500" r="3.400"/><path d="M4.500 13.500c.8 3.500 3 5.600 6.500 6.300M8.600 17.300l2.600 2.500-3.200 1.900"/>',
   spin: '<circle cx="12" cy="4" r="2.300" class="f"/><path d="M12 7.500V21M7.500 11.500c-3.300.6-5.500 1.800-5.500 3.200C2 16.800 6.500 18 12 18s10-1.200 10-3.300c0-1.400-2.200-2.600-5.500-3.200M19.500 9.200l-3.200 2.300 2.800 2.600"/>', nohand: '<circle cx="12" cy="7" r="2.400" class="f"/><path d="M12 11v5l-4 5M12 16l4 5M4 3l3 7 5 2 5-2 3-7"/>',
   // the interface: everything that is pressed or read is drawn with the same line; solid are only the things one collects (gear, star, heart)
@@ -24,8 +25,8 @@ const T = {
   flag: '<path d="M5 22V3M5 4h13l-2.800 4.300L18 12.600H5"/>', loop: '<path d="M7 8.300a3.700 3.700 0 1 0 0 7.400c3.300 0 6.700-7.400 10-7.400a3.700 3.700 0 1 1 0 7.400c-3.300 0-6.700-7.400-10-7.400z"/>',
   skull: '<path d="M12 2.800a8.200 8.200 0 0 0-8.200 8.200c0 2.700 1.300 4.700 3.200 5.900V21h10v-4.100c1.900-1.200 3.200-3.200 3.200-5.900A8.200 8.200 0 0 0 12 2.800zM10.300 21v-2.600M13.700 21v-2.600"/><circle cx="8.800" cy="11.300" r="1.900" class="f"/><circle cx="15.200" cy="11.300" r="1.900" class="f"/>',
   moped: '<circle cx="5.300" cy="17.300" r="3.100"/><circle cx="18.700" cy="17.300" r="3.100"/><path d="M8.400 17.300h5c0-3 1.500-4.900 3.400-5.300L15.300 5.300h-2.600M18.700 14.200l-1.900-2.200M3.800 12.300h6.400l2.200 5M4.200 9.600h5.200"/>',
-  duel: '<path d="M3.500 5.500L10 12l-6.500 6.500M20.500 5.500L14 12l6.500 6.500"/>', map: '<path d="M12 21.300S5.300 15.500 5.300 10a6.700 6.700 0 0 1 13.400 0c0 5.500-6.700 11.300-6.700 11.300z"/><circle cx="12" cy="10" r="2.400" class="f"/>',
+  duel: '<path d="M2 12l7 2 13 7.5"/><circle cx="7" cy="7" r="3.2" class="f"/><circle cx="16.5" cy="11.5" r="3.2"/>', map: '<path d="M12 21.300S5.300 15.500 5.300 10a6.700 6.700 0 0 1 13.400 0c0 5.500-6.700 11.300-6.700 11.300z"/><circle cx="12" cy="10" r="2.400" class="f"/>',
 };
-export const trickIcon = (k) => T[k] ? `<svg class="ic line" viewBox="0 0 24 24" aria-hidden="true">${T[k]}</svg>` : icon(k === 'flipb' ? 'back' : 'front');
 export const lineIcon = (k, cls = '') => `<svg class="ic line ${cls}" viewBox="0 0 24 24" aria-hidden="true">${T[k] || ''}</svg>`;
+export const trickIcon = (k) => lineIcon(k);
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${P[n]}"/></svg>`;

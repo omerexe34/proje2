@@ -51,7 +51,7 @@ export class Hunt {
       const s = this.shots[i]; s.t += dt; const k = s.t / s.T; s.a += dt * 17;
       if (k < 1) { const y1 = R.track.street(S.x) + 1.35; s.x = S.x + s.x0 * (1 - k); s.y = s.y0 + (y1 - s.y0) * k + Math.sin(k * Math.PI) * 0.7; s.z = s.z0 + (s.z1 - s.z0) * k; if (k > 0.35) s.warned = true; continue; }
       if (!s.over) { s.over = true; const at = { kind: s.by, x: s.x, y: s.y, z: s.z }; s.vx = s.behind ? S.speed + 3 : -3; s.vy = 1;
-        if (R.state === 'ride') { const off = Math.abs(s.z1 - R.z) > STEP || S.y - R.track.street(S.x) > 1.9; if (off) { R.tricks.bonus('Terlik ıska', 200); this.say('miss', at); } else { S._scale(0.8); R.tricks.flow *= 0.7; s.vx = S.speed * 0.4; s.vy = 3.5; this.say('hit', at); } } }
+        if (R.state === 'ride') { const off = Math.abs(s.z1 - R.z) > STEP || S.y - R.track.street(S.x) > 1.9; if (off) { R.tricks.bonus('Terlikten kaçtın', 200); this.say('miss', at); } else { S._scale(0.8); R.tricks.flow *= 0.7; s.vx = S.speed * 0.4; s.vy = 3.5; this.say('hit', at); } } }
       s.x += s.vx * dt; s.vy -= 10 * dt; s.y += s.vy * dt; const g = R.track.street(s.x) + 0.05; if (s.y < g) { s.y = g; s.vy *= -0.3; s.vx *= 0.6; s.a = Math.round(s.a / Math.PI) * Math.PI; } if (s.t > s.T + 1.6) this.shots.splice(i, 1);
     }
   }

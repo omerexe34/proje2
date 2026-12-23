@@ -1,11 +1,13 @@
 // The large pictures of the trails for the first screen and the loading screen, taken in the real game: upright for phones, wide for everything else.
-//   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails)
-//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= bike= paint= w=360 h=720 shape=wide|strip]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
+//   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails: a piece of the wide one, without the rider)
+//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= bike= paint= w=360 h=720 shape=wide]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import { KIT } from './team.mjs'; import fs from 'node:fs';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), a = Object.fromEntries(process.argv.slice(2).map((v) => v.split('=')));
 // x: metres; air: height of the wheels above the ground; trick (several with a plus: flipb+super), hold: what the rider does and for how many sixtieths; yaw (0 = from the front, 90 = from the valley side, 180 = from behind), pitch, dist, fov: the camera;
-// cx, cy: where the rider is on the picture. `wide` and `strip` override what is different there. The writing covers the lower half of the upright one, the left half of the wide one and the left third of the strip.
-const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', bike: 'v', paint: 'fabrika', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
+// cx, cy: where the rider is on the picture. `wide` overrides what is different there. The writing covers the lower half of the upright one, the left half of the wide one and the left third of the strip.
+const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', bike: 'v', paint: 'fabrika', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 } }, SHAPE = { '': [540, 1080], wide: [960, 540] };
+// The strip: from the left, from the top, how wide (parts of the wide picture). A strip this flat would cut a rider in two, so it shows only the place
+const CUT = { balat: [0.115, 0.624, 0.827], fener: [0, 0.336, 0.583], galata: [0, 0.597, 0.996], karakoy: [0.07, 0.628, 0.93], liman: [0, 0.593, 0.996], mardin: [0, 0.611, 0.963], midyat: [0, 0.611, 0.958], sarialan: [0, 0.354, 0.585], tersane: [0.082, 0.248, 0.478], uludag: [0, 0.088, 0.62] };
 const HERO = {
   balat: { x: 430, yaw: 150, trick: 'super', hold: 34 }, mardin: { x: 260, yaw: 240, trick: 'nohand', hold: 30, rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'super', hold: 36, rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'flipb', hold: 26, rider: 'baran', bike: 'c' },
   uludag: { x: 330, yaw: 205, trick: 'table', hold: 30, rider: 'deniz', bike: 'dh' }, midyat: { x: 283, yaw: 155, trick: 'super', hold: 34, rider: 'baran' }, galata: { x: 520, yaw: 155, trick: 'flipb+nohand', hold: 30, bike: 't' }, tersane: { x: 455, yaw: 155, trick: 'whip', bike: 'dh' },
@@ -28,8 +30,10 @@ for (const id of list) {
   if (a.try) { fs.mkdirSync('tmp/hero', { recursive: true }); for (const x of nums(a.at || base.x)) for (const yaw of nums(a.yaw || base.yaw)) { const s = await take({ ...base, x, yaw }); await p.screenshot({ path: `tmp/hero/${id}_${x}_${yaw}.png` }); console.log(id, x, yaw, s); } }
   else for (const s of a.shape ? [a.shape] : Object.keys(SHAPE)) {
     if (s) { await p.setViewportSize({ width: SHAPE[s][0], height: SHAPE[s][1] }); await p.waitForTimeout(300); } await take(s ? { ...base, ...D[s], ...base[s] } : base); const png = (await p.screenshot()).toString('base64');
-    const url = await p.evaluate(async (s) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/webp', 0.78); }, png);
-    const f = Buffer.from(url.split(',')[1], 'base64'), out = `assets/ui/hero/${id}${s ? '_' + s[0] : ''}.webp`; fs.mkdirSync('assets/ui/hero', { recursive: true }); fs.writeFileSync(out, f); console.log(out, (f.length / 1024).toFixed(0), 'KB');
+    for (const [name, cut] of s ? [['_w'], ['_s', CUT[id] || [0, 0.6, 1]]] : [['']]) {
+      const url = await p.evaluate(async ([s, k]) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const w = k ? k[2] * i.width : i.width, h = k ? w * 190 / 840 : i.height, c = document.createElement('canvas'); c.width = k ? 840 : w; c.height = k ? 190 : h; const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(i, k ? k[0] * i.width : 0, k ? Math.min(k[1] * i.height, i.height - h) : 0, w, h, 0, 0, c.width, c.height); return c.toDataURL('image/webp', 0.78); }, [png, cut]);
+      const f = Buffer.from(url.split(',')[1], 'base64'), out = `assets/ui/hero/${id}${name}.webp`; fs.mkdirSync('assets/ui/hero', { recursive: true }); fs.writeFileSync(out, f); console.log(out, (f.length / 1024).toFixed(0), 'KB');
+    }
   }
   await p.context().close();
 }

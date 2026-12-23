@@ -19,11 +19,13 @@ export class Ways {
   // The trail of the day: { level, rule, name, line, pay, done, best }; fixed: this way of playing says which trail it is
   get day() { return this.goals.trail(this.g.trails()); }
   get fixed() { return this.pick.id === 'day' ? this.day.level : ''; }
+  // The rider one meets in the duel: every rival is somebody else, and never the player's own
+  rivalOf(i = this.S.foe) { const L = RIDERS.filter((r) => r.id !== this.g.save.d.look.rider && this.g.riders.includes(r.id)); return L[i % L.length] || RIDERS[0]; }
   best(id, way = this.S.pick) { return this.g.save.mode(way, id); }
 
   // The ride that is about to begin, or null
   make(demo = false) {
-    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(mapOf(g.def.id)), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, day: d.id === 'day' ? this.day : null }); return this.mode;
+    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(mapOf(g.def.id)), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, who: this.rivalOf().name, day: d.id === 'day' ? this.day : null }); return this.mode;
   }
   begin(run) { const M = this.mode; M?.begin(run); this.set?.show(M?.loop || M?.hazards ? run : null, M); this.foe?.show(M?.rival || null); this.paid = false; if (!this.g.demo) this.goals.begin(this.id, this.g.def?.id); }
   // Name of the way that is being ridden
@@ -31,12 +33,12 @@ export class Ways {
 
   // ---- what a way needs besides the trail: the tunnel and the things in the way, the rival, the dayı on his moped. Fetched when it is first wanted, gone with the map
   get _things() { const d = this.pick; return !!d.loop || (d.id === 'day' && this.day.rule === 'busy'); }
-  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && !this.foe) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
+  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this.rivalOf().id) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
     if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
-    if (d.id === 'duel' && !this.foe) { const { Foe } = await import('./render/foe.js'), L = g.save.d.look, others = RIDERS.filter((r) => r.id !== L.rider && g.riders.includes(r.id)), who = others[this.S.foe % others.length] || RIDERS[0]; const f = await Foe.create(w, who.id, L.bike); if (old()) { f.dispose(); return; } this.foe = f; }
+    if (d.id === 'duel' && this.foe?.who !== this.rivalOf().id) { this.foe?.dispose(); this.foe = null; const { Foe } = await import('./render/foe.js'), who = this.rivalOf().id, f = await Foe.create(w, who, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
   async fetch() {

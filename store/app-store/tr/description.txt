@@ -5,14 +5,14 @@ Dik İniş, telefonu dik tutarak oynanan üç boyutlu bir downhill ve freeride b
 KONTROL SENDE
 • Sol başparmak: yön, hızlı pedal ve fren. Havada geri ve ileri takla.
 • Sağ başparmak: basılı tut, bırakınca zıpla. Havada her hareketin kendi düğmesi var, tek dokunuş yeter.
-• Merdivende yana kır: duvarın üstüne ya da dama transfer at.
+• Merdivende yana kır: duvarın üstüne ya da çatıya çık.
 Yardımlı ayarda oyun pedal çevirir ve taklayı senin için bitirir. Usta ayarında yardım yok.
 
 12 PARKUR
 • Balat: merdivenli sokaklardan Haliç'e.
 • Mardin: taş konakların arasından ovaya.
 • Fener: gün batımında dolmuşların çatısından.
-• Liman: konteynerden konteynere transfer.
+• Liman: konteynerden konteynere atla.
 • Kapadokya: peribacalarının arasından, balonların altından.
 • Uludağ: göknar ormanında uzun bir dağ inişi.
 • Midyat: sabah sisinde damdan dama.
@@ -26,7 +26,7 @@ YEDİ OYNAMA BİÇİMİ
 • Yarış: puan, süre ve dişliler. Her parkurda üç yıldız.
 • Serbest: süre yok, bitiş yok, bütün parkurlar açık.
 • Ölene Kadar: tek can. Yol bitmez, hız hep artar.
-• Dayı Kaçışı: Dayı mobiletle peşinde.
+• Dayıdan Kaç: Dayı mobiletle peşinde.
 • Düello: rakibinden önce aşağıda ol.
 • Günün Parkuru: her gün başka bir parkur, başka bir kural.
 • Türkiye Turu: üç can, bütün parkurlar art arda.
