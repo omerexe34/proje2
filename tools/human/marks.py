@@ -17,7 +17,7 @@ MID = dict(crown=881, hair_mid=983, brow_mid=227, nose_root=132, nose_bridge=291
 SIDE = dict(mouth=527, eye_out=1090, eye_in=1104, lid_up=1081, lid_low=1095, ear_top=10478, ear_lobe=10795, ear_front=10822, ear_back=10484, ear_hole=10827)
 # on the average person, millimetres: x outwards, y, z (put onto the skin with stick())
 FREE = dict(jaw=(54, 645, 62), cheekbone=(56, 706, 107), cheek=(42, 696, 125), temple=(66, 752, 92), wing=(17.6, 686, 146), nostril=(7.5, 681, 152), nape=(0, 640, -12), bag=(31, 716, 140))
-BROW = [(10.5, 743.5), (16, 747.2), (22, 749.8), (28, 751.6), (34, 752.6), (40, 752.2), (46, 749.6), (51.5, 745.2), (56, 740.2)]                       # middle line of the eyebrow, x and y
+BROW = [(9.0, 741.2), (15, 742.6), (22, 744.0), (29, 745.2), (36, 745.9), (43, 745.6), (49, 744.1), (54, 741.7), (58.5, 738.3)]                       # middle line of the eyebrow of a man, x and y: low and rather straight
 HAIR = [(0, 806.5), (12, 807.2), (24, 806), (35, 801), (44, 792), (50, 779), (56, 764), (62, 751), (66.5, 738), (69, 716), (72.5, 704), (76, 722), (80, 741), (90, 746), (99, 741), (104, 716), (109, 690), (118, 672), (135, 663), (158, 660), (180, 659)]      # hair line: angle round the head (0 = front, 90 = ear, 180 = back), height
 
 
@@ -79,6 +79,17 @@ def _rays():
 
 def _shoot(o, d): s, _ = _rays(); r = s.run(np.array([o], np.float32), np.array([d], np.float32), output=1); return float(r['tfar'][0]) if r['primID'][0] >= 0 else np.nan
 def surface_z(x, y): return 400 - _shoot((x, y, 400), (0, 0, -1))
+def front(x, y):
+    """Points of the average face seen from the front at x, y (arrays, millimetres) → (n, 3)."""
+    s, _ = _rays(); o = np.stack([x, y, np.full(len(x), 400.)], 1).astype(np.float32); t = s.run(o, np.tile(np.array([0, 0, -1], np.float32), (len(o), 1)), output=1); z = 400. - t['tfar']; return np.stack([x, y, np.where(t['primID'] >= 0, z, 100.)], 1)
+@functools.lru_cache(None)
+def _hair_tree():
+    a = np.linspace(0, 180, 900); q = np.stack([a * 1.4, PchipInterpolator(*np.array(HAIR, float).T)(a)], 1); return cKDTree(q)
+def hair_edge(c):
+    """How far inside the hair line a point of the average head lies, millimetres (negative = on the face)."""
+    ang = np.clip(np.degrees(np.arctan2(np.abs(c[:, 0]), c[:, 2] - 45)), 0, 180); yb = PchipInterpolator(*np.array(HAIR, float).T)(ang); d = np.full(len(c), 45.); i = np.nonzero((np.abs(c[:, 1] - yb) < 90) & (c[:, 1] > 540))[0]
+    if len(i): d[i] = np.minimum(_hair_tree().query(np.stack([ang[i] * 1.4, c[i, 1]], 1), distance_upper_bound=45)[0], 45.)
+    return d * np.sign(c[:, 1] - yb)
 def ray(ang, y):
     """Point of the average head in direction `ang` degrees round the axis of the head (0 = front, + = person's left) at height y, millimetres."""
     a = np.radians(ang); d = np.array([np.sin(a), 0, np.cos(a)]); o = np.array([0, y, 45.]); t = _shoot(o + d * 400, -d); return o + d * (400 - t)
@@ -127,14 +138,15 @@ def masks(m, canon=None):
 def masks_at(c, a):
     """c (n, 3) millimetres on the average person, a = fields() at these points (the painter calls it for every picture point)."""
     x, X, Y, Z = c[:, 0], np.abs(c[:, 0]), c[:, 1], c[:, 2]; g = lambda X0, Y0, Z0, r: np.exp(-((X - X0) ** 2 + (Y - Y0) ** 2 + (Z - Z0) ** 2) / r ** 2); w = {}; head = Y > 540
-    lipy = 661.5 - .0 * X; w['lips'] = step(.40, .62, a['src_lips']) * head; w['lip_upper'] = w['lips'] * step(-.6, .6, Y - lipy); w['lip_lower'] = w['lips'] - w['lip_upper']; r = a['ring_eye']; w['lids'] = step(11.5, 6, r) * head; up = step(-2, 2, Y - 728 - .02 * (X - 31)); w['lid_up'] = w['lids'] * up; w['lid_low'] = w['lids'] * (1 - up); w['lid_edge'] = step(4.2, 2.6, r) * head; w['lash_line'] = np.exp(-((r - 3.6) / .9) ** 2) * head; w['under_eye'] = step(5.5, 8, r) * step(14, 10.5, r) * step(730, 722, Y) * step(14, 20, X) * step(52, 44, X) * head
+    lipy = 661.5 - .0 * X; rm = a['ring_mouth']; w['lips'] = step(8.1, 6.5, rm) * head; w['lip_upper'] = w['lips'] * step(-.6, .6, Y - lipy); w['lip_lower'] = w['lips'] - w['lip_upper']; r = a['ring_eye']; w['lids'] = step(11.5, 6, r) * head; up = step(-2, 2, Y - 728 - .02 * (X - 31)); w['lid_up'] = w['lids'] * up; w['lid_low'] = w['lids'] * (1 - up); w['lid_edge'] = step(4.2, 2.6, r) * head; w['lash_line'] = np.exp(-((r - 3.6) / .9) ** 2) * head; w['under_eye'] = step(5.5, 8, r) * step(14, 10.5, r) * step(730, 722, Y) * step(14, 20, X) * step(52, 44, X) * head
     t = np.linspace(0, 1, 120); q = _brow()(t); front = Z > 95; d = np.full(len(c), 99.); k = np.zeros(len(c), int); i = np.nonzero(front & (Y > 725) & (Y < 775) & (X < 70))[0]
     if len(i): D, j = cKDTree(q).query(np.stack([X[i], Y[i]], 1)); d[i], k[i] = D, j
-    th = np.interp(t[k], [0, .12, .35, .65, .85, 1], [3.2, 4.3, 4.4, 3.8, 2.6, 1.2]); w['brows'] = step(1.15, .75, d / th); w['brow_along'] = t[k]
-    ang = np.degrees(np.arctan2(X, Z - 45)); yb = PchipInterpolator(*np.array(HAIR, float).T)(np.clip(ang, 0, 180)); w['scalp'] = step(-3, 5, Y - yb) * head * (1 - step(.25, .6, a['src_ears'])); w['hair_edge'] = (Y - yb)
+    th = np.interp(t[k], [0, .12, .35, .65, .85, 1], [2.8, 3.9, 4.1, 3.5, 2.4, 1.1]); w['brows'] = step(1.25, .65, d / th); w['brow_along'] = t[k]
+    w['hair_edge'] = hair_edge(c); w['scalp'] = step(-3, 6, w['hair_edge']) * head * (1 - step(.25, .6, a['src_ears']))
     # beard: below a line from the side hair over the cheek to the moustache, down to the throat
-    side = np.interp(X, [0, 14, 20, 26, 34, 44, 54, 62, 67, 72, 80], [678, 678.5, 680, 676.5, 672, 676, 685, 695, 706, 716, 720]); low = np.interp(Z, [20, 45, 62, 80, 100, 130], [650, 640, 628, 614, 606, 600]); nose = step(.4, -1.2, Y - (677.5 + .012 * X ** 2)) ; b = step(3.5, -3.5, Y - side) * step(-6, 6, Y - low) * step(38, 56, Z) * (1 - step(.08, .4, a['src_ears'])) * head * step(3, 7.2, a['ring_mouth']); b *= np.where((X < 16) & (Y > 668), nose, 1); w['beard'] = b * (1 - w['lips']); w['moustache'] = w['beard'] * step(662, 665, Y) * step(36, 26, X) * front; w['chin_tuft'] = np.exp(-((X / 9) ** 4)) * step(622, 630, Y) * step(653, 648, Y) * front * (1 - w['lips'])
-    w['cheeks'] = np.maximum(g(43, 699, 126, 19), .75 * g(35, 688, 136, 12)); w['nose'] = np.maximum(g(0, 692, 165, 12), .8 * g(15, 687, 150, 9)); w['nose_bridge'] = np.exp(-(X / 9) ** 2) * step(690, 712, Y) * step(740, 725, Y) * front; w['ears'] = a['src_ears'] * head; w['chin'] = g(0, 634, 150, 16); w['forehead'] = step(752, 768, Y) * (1 - w['scalp']) * step(60, 92, Z) * head; w['temples'] = g(64, 748, 92, 18); w['neck'] = step(625, 598, Y - .28 * (90 - Z)) * head; w['nostrils'] = np.maximum(g(7.5, 684.5, 151, 5.2) * step(.2, -.6, Y - (683.8 - .10 * np.abs(X - 7.5))), 0) ; w['folds'] = np.exp(-((X - np.interp(Y, [640, 655, 668, 680, 690], [35, 32, 28.5, 24, 19.5])) / 2.2) ** 2) * step(645, 655, Y) * step(694, 686, Y) * front
+    side = np.interp(X, [0, 14, 20, 26, 34, 44, 54, 62, 67, 72, 80], [678, 678.5, 680, 676.5, 672, 677, 687, 698, 709, 719, 724]); low = np.interp(Z, [20, 45, 62, 80, 100, 130], [650, 640, 628, 614, 606, 600]); nose = step(.6, -1.6, Y - (677.5 + .012 * X ** 2)); so = np.interp(X, [18, 40], [0, 1])       # so: the beard fades out towards the cheek
+    b = step(3.5 + 8 * so, -3.5 - 17 * so, Y - side) ** (1 + .35 * so) * step(-12, 20, Y - low) * step(34, 52, Z) * (1 - step(.35, .75, a['src_ears'])) * head * step(4.5, 9., rm); b *= np.where((X < 16) & (Y > 668), nose, 1); w['beard'] = b * (1 - w['lips']); w['moustache'] = w['beard'] * step(662, 665, Y) * step(36, 26, X) * front; w['chin_tuft'] = np.exp(-((X / 9) ** 4)) * step(622, 630, Y) * step(653, 648, Y) * front * (1 - w['lips'])
+    w['cheeks'] = np.maximum(g(43, 700, 126, 24), .75 * g(35, 689, 136, 16)); w['nose'] = np.maximum(g(0, 692, 165, 12), .8 * g(15, 687, 150, 9)); w['nose_bridge'] = np.exp(-(X / 9) ** 2) * step(690, 712, Y) * step(740, 725, Y) * front; w['ears'] = a['src_ears'] * head; w['chin'] = g(0, 634, 150, 16); w['forehead'] = step(752, 768, Y) * (1 - w['scalp']) * step(60, 92, Z) * head; w['temples'] = g(64, 748, 92, 18); w['neck'] = step(625, 598, Y - .28 * (90 - Z)) * head; w['nostrils'] = np.maximum(g(7.5, 684.5, 151, 5.2) * step(.2, -.6, Y - (683.8 - .10 * np.abs(X - 7.5))), 0) ; w['folds'] = np.exp(-((X - np.interp(Y, [640, 655, 668, 680, 690], [35, 32, 28.5, 24, 19.5])) / 2.2) ** 2) * step(645, 655, Y) * step(694, 686, Y) * front
     hand = Y < 500; w['nails'] = np.maximum(a['src_fingernails'], a['src_toenails']); w['palm'] = np.clip(a['palm'], 0, 1); return w
 
 

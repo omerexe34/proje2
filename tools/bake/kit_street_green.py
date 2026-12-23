@@ -256,9 +256,16 @@ def cards_of(b, m):
     return ci
 
 
-def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, ground=None, gap=44.0, n_sun=10, n_sky=24, quality=1.0, verbose=True, wall=None, **kw):
+def around(m, n=14):
+    """Places of a camera all around a plant, below, beside and above it."""
+    lo, hi = m.V.min(0), m.V.max(0); c = (lo + hi) / 2; R_ = np.linalg.norm(hi - lo); return np.array([(c[0] + R_ * k * math.cos(TAU * (i + j * .5) / n), c[1] + R_ * k * math.sin(TAU * (i + j * .5) / n), lo[2] + z) for j, (k, z) in enumerate(((1.6, 0.6), (1.8, 0.5 * (hi[2] - lo[2])), (1.6, 1.6 * (hi[2] - lo[2])))) for i in range(n)], np.float32)
+
+
+def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, ground=None, gap=44.0, n_sun=10, n_sky=24, quality=1.0, verbose=True, wall=None, bare=False, dense=None, **kw):
     """plants: builders (Plant). groups: {name of a card group: number of pictures}. budget: triangles per plant (or a dictionary by name).
-    ground, wall: lists of meshes (or None) that stand around each plant and shade it (they are not baked)."""
+    ground, wall: lists of meshes (or None) that stand around each plant and shade it (they are not baked).
+    dense: {group: factor} more pixels per metre for some cards; materials of the wood may have their own factor `dens`.
+    bare: the wood keeps every face that shows from any side, also between the leaves (the level turns trees round)."""
     groups = groups or {}; n = len(plants); full = []; info = []
     for i, b in enumerate(plants): m = b.mesh(); ci = cards_of(b, m); full.append(m); info.append(ci)
     # which cards the camera sees: rays from the camera lose 45 % at every card they pass
@@ -273,7 +280,7 @@ def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, g
                     if not len(live): break
                     o[live] += d[live] * (t[:, None] + 0.004); left[live] -= t + 0.004
                 np.add.at(see, own, tr * np.abs((d * m.fn[cards]).sum(1)))
-        area = np.bincount(own, m.area[cards], nc); see = see / (3 * len(E)) / np.maximum(1, np.bincount(own, minlength=nc)) * np.sqrt(area / area.mean()) * np.array([c['keep'] for c in b.cards]); rest = m.tri[ci < 0]; vis = K.visibility(m, eyes(m), sc_); solid = (ci < 0) & (vis > 0); bd = (budget.get(m.name, 2400) if isinstance(budget, dict) else budget) - solid.sum(); order = np.argsort(-see); tc = np.bincount(own, minlength=nc); cum = np.cumsum(tc[order]); on = np.zeros(nc, bool); on[order[(cum <= bd) & (see[order] > 1e-4)]] = True; keep.append((on, solid, see)); del rest
+        area = np.bincount(own, m.area[cards], nc); see = see / (3 * len(E)) / np.maximum(1, np.bincount(own, minlength=nc)) * np.sqrt(area / area.mean()) * np.array([c['keep'] for c in b.cards]); rest = m.tri[ci < 0]; vis = K.visibility(m, around(m) if bare else eyes(m), Scene(m.V, rest, np.zeros((len(rest), 3))) if bare and len(rest) else sc_); solid = (ci < 0) & (vis > 0); bd = (budget.get(m.name, 2400) if isinstance(budget, dict) else budget) - solid.sum(); order = np.argsort(-see); tc = np.bincount(own, minlength=nc); cum = np.cumsum(tc[order]); on = np.zeros(nc, bool); on[order[(cum <= bd) & (see[order] > 1e-4)]] = True; keep.append((on, solid, see)); del rest
         if verbose: print(f'{m.name}: {solid.sum()} solid triangles, {on.sum()} of {nc} cards', flush=True)
     # light on every card that stays
     ex = [q for l in (ground, wall) if l for q in l if q is not None]; P_, N_, G_, own, plant, W_ = [], [], [], [], [], []
@@ -293,8 +300,9 @@ def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, g
         for j in order: s_ = D[:, j] - 0.02 * see[ids] / see[ids].max(); s_[tk] = 1e9; tk.append(int(s_.argmin()))
         tk = np.array(tk); c2 = X[tk]; D = ((X[:, None] - c2[None]) ** 2).sum(2) + r.uniform(0, 0.10, (len(ids), k)); rep[ids] = ids[tk[D.argmin(1)]]; rep[ids[tk]] = ids[tk]; reps += list(ids[tk])
     # bake the wood and one card of every group; all other cards stand around them
-    solid = np.concatenate([k[1] for k in keep]); isrep = np.zeros(len(on), bool); isrep[reps] = True; km = solid | ((gid >= 0) & isrep[np.maximum(gid, 0)]); bm = object.__new__(Mesh); bm.__dict__.update(allm.__dict__); bm.keep(km); others = object.__new__(Mesh); others.__dict__.update(allm.__dict__); others.keep(~km & (gid >= 0)); others.lights = []; bm.off = np.array(shift)[part[km]]; bm.name = plants[0].name + '_set' if n > 1 else plants[0].name
-    old = K.visibility; K.visibility = lambda m, *a, **k: np.ones(len(m.tri), np.float32); rare = np.bincount(rep[rep >= 0], minlength=len(on)); wt = np.where(gid[km] >= 0, 1.0, kw.pop('wood', 0.62)); bg = gid[km]
+    solid = np.concatenate([k[1] for k in keep]); isrep = np.zeros(len(on), bool); isrep[reps] = True; km = solid | ((gid >= 0) & isrep[np.maximum(gid, 0)]); bm = object.__new__(Mesh); bm.__dict__.update(allm.__dict__); bm.keep(km); others = object.__new__(Mesh); others.__dict__.update(allm.__dict__); others.keep(~km & (gid >= 0)); others.lights = []; bm.off = np.array(shift)[part[km]]; bm.name = plants[0].name + '_set' if n > 1 or bare else plants[0].name
+    old = K.visibility; K.visibility = lambda m, *a, **k: np.ones(len(m.tri), np.float32); rare = np.bincount(rep[rep >= 0], minlength=len(on)); wt = np.where(gid[km] >= 0, 1.0, kw.pop('wood', 0.62)) * np.array([getattr(x, 'dens', 1.0) for x in allm.mats])[allm.mat[km]]; bg = gid[km]
+    if dense: wt = np.where(bg >= 0, np.array([dense.get(g, 1.0) for g in cg])[np.maximum(bg, 0)], wt)
     try: d = K.bake(bm, look, size, height, extra=[others, *ex], cull=False, weight=lambda q: wt, n_sun=n_sun, n_sky=n_sky, local=True, verbose=verbose, rounded=True, **kw)
     finally: K.visibility = old
     corner = {}                                                                # place in the picture of every corner of the baked cards

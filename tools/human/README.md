@@ -4,11 +4,12 @@ Heads, faces, ears, necks, arms, hands, knees, feet, eyes, teeth, tongue and las
 
 ```python
 import sys; sys.path.insert(0, 'tools/human')
-import human as H, marks, preview          # paint.py (skin, eyes, lashes, teeth) follows within the hour
+import human as H, marks, paint, preview
 
 h = H.Human('m', 24, muscle=.6, weight=.45, height=1.80, look=dict(nose_hump=.2, chin_width=.3))      # 'm' / 'f', age in years, height in metres
 m = h.mesh('head', 1)                 # head with neck and ears, subdivided once (Catmull-Clark): m.v points in metres, m.f quads, m.uv + m.fuv, m.normals()
 v, n, uv, tri, src = m.split()        # what a .glb wants: one point per corner of the UV map
+s = paint.skin(h, 'head', 2048, tone='#d2a283', hair='#2a1c13', beard=.2)      # s['color'] sRGB 0 … 1, s['height'] millimetres, s['rough']
 ```
 
 **Axes.** x = to the person's left, y = up, z = forward, metres, soles on y = 0. `H.zup(v)` turns points or directions into the axes of Blender, tools/bake and tools/blender (x forward, y left, z up); `H.game(v)` into the axes of the game (x forward, y up, z right). Both are pure turns, the order of the corners stays right.
@@ -29,6 +30,31 @@ v, n, uv, tri, src = m.split()        # what a .glb wants: one point per corner 
 
 **Masks.** `w = marks.masks(m)`: 0 … 1 per point: lips, lid_up, lid_low, lash_line, brows, beard, moustache, scalp, cheeks, nose, nostrils, ears, forehead, temples, neck, folds, under_eye, nails, palm, …
 
-**Pictures.** `preview.sheet([[dict(things=[dict(mesh=m, color='#c99a7e')], yaw=35, at=k['nose_tip'], span=.3)]], 'tmp/x.jpg')`: own ray tracer, some seconds per head.
+**Painting.** `paint.skin(h, part, size, …)` paints the UV map of a part: `head`, `face`, `neck`, `ear_l`, `hand_l`, `forearm_l`, `arm_l`, `leg_l`, `foot_l` (one picture serves both hands: the right one is the mirror image). It gives `color` (sRGB 0 … 1), `height` (millimetres), `rough`, and `mask('beard')` … as pictures. Everything is measured in millimetres on the average person, so pores, wrinkles and hairs have their real size on everybody and there are no seams.
+
+| parameter | what it does |
+| --- | --- |
+| `tone` | colour of the skin, `'#d2a283'` or fair, light, olive, tan, brown, dark |
+| `red` | rosy cheeks, nose, ears, knuckles: 1 healthy, 1.4 after a wild ride |
+| `lips` | how much redder and darker than the skin: 1 natural (women by themselves a little more), 0 like the skin, 1.6 lipstick; `lip_color='#a8484a'` for a colour of your own; the border is soft |
+| `hair` | colour of the brows, also of beard, scalp and the hair on the arms; `beard_color` for another beard |
+| `brows` | `dict(thick=1, height=0, arch=1, density=1, length=1)` or False: thick 1 = 8 mm, a man's; women get .68 by themselves; height in mm up or down; arch 1 = rather straight, women 2.4, every 1 lifts the outer third by 1 mm |
+| `beard` | 0 none, .15 shaved this morning, .4 three days, .7 short, 1 full beard; None = by sex and age; thins out towards cheek and throat, turns grey with age |
+| `scalp` | 0 … 1 short hair painted on the head (1 under real hair), it thins out over 2 cm towards an irregular hair line; `hair_line` = mm further up, `temples` = mm receding at the sides (None = by sex and age) |
+| `freckles`, `spots`, `moles`, `veins`, `wrinkles`, `pores`, `blotch`, `arm_hair`, `makeup` | how much of it; spots, veins and wrinkles come with age by themselves |
+| `shade` | darker nostrils, ears and line of the mouth (.75) |
+| `seed` | another number = other blotches, moles and hairs |
+
+```python
+s = paint.skin(h, 'head', 1024, tone='#dcae90', hair='#3a2417', scalp=1, brows=dict(thick=.7, height=1, arch=2.5), lips=1.1)
+n = paint.normal_map('head', s['height'])                       # for a .glb (green = up); strength=1.5 for more
+e = paint.eye(512, iris='#4b3120', age=h.age)                   # one picture for both eyes (parts eyes, eye_l, eye_r); green '#5d6240', blue '#5f7486'; shade = shadow of the lid, ring = dark outer ring, glint=.8 paints a reflection for flat light
+l = paint.lash(256, True, '#120d0a')                            # colour and opacity for lash_up_l, lash_up_r; False: lash_low_*
+t = paint.teeth(512); f = paint.flesh(h, 'mouth', 256)          # dict(color, height, rough); flesh also for 'tongue' and 'sockets'
+```
+
+Eyes and lids: the iris has 11.8 mm as in life; in the calm face the upper lid covers its top 1 to 2 mm. More awake: `look=dict(eye_height2=.3)`, tired or squinting: `mood=dict(squint=.3)`.
+
+**Pictures.** `preview.sheet([[dict(things=[dict(mesh=m, color='#c99a7e')], yaw=35, at=k['nose_tip'], span=.3)]], 'tmp/x.jpg')`: own ray tracer, some seconds per head; a picture with a fourth channel is cut out by it (lashes, hair cards). `bash tools/make.sh people m24,f23,m32,m62,f58,hands` makes the sheet by which all this is judged (`people.py`: also an example of how to put a whole painted head together).
 
 Longer work always through the queue: `bash tmp/ekip/slot.sh $BAKE_PY my_script.py`. `build.py` makes `human.npz` anew from the raw data (only needed when the choice of data changes).

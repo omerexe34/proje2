@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clamp01, damp, lerp, smooth01 } from '../core/math.js';
 import { U } from './globals.js';
 
-const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
+const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'low', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
 export class Rear {
   constructor(stage, world) {
     this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;
@@ -27,6 +27,7 @@ export class Rear {
   place(box) { this.box = box; }
   // folk: render/folk.js; more: other things that move (the moped); dark: { k(x), meshes } the tunnel
   bring(folk, more = [], tunnel = null) {
+    this.folk = folk;
     const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
     this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo();
     // the hillside: its stretches (hill.js), or one mesh that knows its triangles between two places (userData.span)
@@ -42,11 +43,11 @@ export class Rear {
   _solo() {
     if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
     for (const [m, A] of P.lists) {
-      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
+      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = A.filter((e) => m.kind !== 'plant' || A.length < 40 || e.k < 0.55 /* half of the grass does in a picture as wide as two fingers */).sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
       L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); }); const row = { model: m, far, S: [], wide: 0 }; S.push(row);
       for (let i = 0; i < L.length;) {
         let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1); const s = { o: [], n: j - i, x0: L[i].x0, x1, L: L.slice(i, j) }; row.S.push(s); row.wide = Math.max(row.wide, x1 - s.x0);
-        for (const p of m.far || m.parts) {
+        for (const p of (big && m.mini) || m.far || m.parts) {                  // (large things in their simplest shape: this picture shows them as small as the big one does 35 m further on)
           const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ROW.forEach((k, r) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(at, 4, i * 16 + r * 4))); g.instanceCount = j - i;
           const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; s.o.push(o);
         }
@@ -84,11 +85,18 @@ export class Rear {
     const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) this._rows(x, own); if (open) own.push(...this._hills(x));
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
+    this._ahead(x + 1.5);
     const peek = U.uPeekD.value; U.uPeekD.value = 0; try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
-      U.uPeekD.value = peek;
+      U.uPeekD.value = peek; for (const o of this.hid) o.visible = true;
       scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; p.mesh.visible = p.shown; }
       if (open) this.hills.forEach((h, i) => { const G = h.geometry.drawRange, k = this.held; h.visible = k[i * 3] > 0; G.start = k[i * 3 + 1]; G.count = k[i * 3 + 2]; });
     }
+  }
+  // Who stands ahead of the rider, and slippers that fly there, cannot be in a picture that looks back: they were worked out for nothing, up to 7 500 triangles each. Shown again after this picture
+  _ahead(v) {
+    const H = this.hid || (this.hid = []), F = this.folk; H.length = 0; if (!F || this.all) return;
+    for (const k in F.pool) for (const o of F.pool[k]) if (o.root.visible && o.root.position.x > v) { o.root.visible = false; H.push(o.root); }
+    for (const k in F.shots) { const o = F.shots[k], M = o.instanceMatrix.array; let on = !o.visible; for (let i = 0; i < o.count && !on; i++) on = M[i * 16 + 12] <= v; if (!on) { o.visible = false; H.push(o); } }
   }
   // After it. css: size of the picture in CSS pixels
   draw(r, css, dpr) {

@@ -19,7 +19,7 @@ export const POOL = [
   { k: 'gears', once: true, n: [40, 70, 95], text: (n) => `Bir sürüşte ${n} dişli topla` },
   { k: 'smash', n: [5, 15, 35], text: (n) => `${n} kasa ya da saksı kır` },
   { k: 'transfer', n: [2, 7, 16], text: (n) => `${n} kez duvara ya da çatıya çık` },
-  { k: 'transfer1', once: true, n: [2, 3, 4], text: (n) => `Bir sürüşte ${n} kez duvara ya da çatıya çık` },
+  { k: 'transfer1', once: true, n: [1, 2, 3], text: (n) => (n < 2 ? 'Bir sürüşte duvara ya da çatıya çık' : `Bir sürüşte ${n} kez duvara ya da çatıya çık`) },
   { k: 'clean', n: [1, 2, 4], text: (n) => (n > 1 ? `${n} yarışı hiç düşmeden bitir` : 'Bir yarışı hiç düşmeden bitir') },
   { k: 'speed', best: true, n: [68, 74, 78], unit: ' km/sa', text: (n) => `${n} km/sa hıza çık` },
   { k: 'crazy', n: [1, 4, 10], text: (n) => (n > 1 ? `Deli Mod’u ${n} kez aç` : 'Deli Mod’u aç') },
@@ -66,6 +66,10 @@ export const WEEKS = [
 ], WEEK_PAY = 250, WEEK_XP = 400;
 export const weekOf = (day) => { const [y, m, d] = day.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) / 864e5 + 3) / 7); };
 
+// What several rides have brought, told on one last screen: goals and presents together, from the first level to the last one, every paint (ids with a comma between them)
+const sum = (a, b) => (a && b ? { gears: (a.gears || 0) + (b.gears || 0), item: b.item || a.item } : a || b || null);
+export const both = (A, B) => ({ done: [...A.done, ...B.done], level: A.level && B.level ? { ...B.level, from: A.level.from, gift: sum(A.level.gift, B.level.gift) } : B.level || A.level || null, paint: [A.paint, B.paint].filter(Boolean).join() });
+
 export class Goals {
   constructor(save) { this.save = save; this.now = {}; this.way = 'race'; this.T = new TrailTasks(); this.wait = []; this._fill(); }
   get S() { return this.save.d.goals; }
@@ -73,9 +77,11 @@ export class Goals {
   // The three goals as they are shown
   get list() { return this.S.on.map((g) => { const P = byKind(g.k), n = P.n[g.t], have = Math.min(n, this._have(g, P)); return { k: g.k, text: P.text(n), n, have, unit: P.unit || '', share: clamp(have / n, 0, 1), pay: PAY[g.t], done: have >= n || !!g.done, way: P.way || '', swap: !g.done && (g.r || 0) >= 3 }; }); }
   _have(g, P) { const v = this.now[g.k] || 0; return P.once ? Math.max(g.h || 0, v) : P.best ? Math.max(g.h || 0, v) : (g.h || 0) + v; }
+  // (on "Kolay" the game keeps the rider on the street: no goal sends him to a wall or a roof)
+  _can(k) { return !(k.startsWith('transfer') && this.save.d.set?.help === 'easy'); }
   _fill() {
-    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) { S.on = FIRST.map(([k, t]) => ({ k, t, h: 0 })); return; }
-    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
+    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && this._can(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) S.on = FIRST.filter(([k]) => this._can(k)).map(([k, t]) => ({ k, t, h: 0 }));
+    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && this._can(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
   }
 
   // ---- one ride ------------------------------------------------------------------------------------------------------------
@@ -116,9 +122,9 @@ export class Goals {
     // the tasks of this trail and the aim of the week
     const O = (S.own ||= {}), W = this._week(), A = WEEKS[W.w % WEEKS.length]; let paint = '';
     const due = { ...S.due, [level]: (S.due?.[level] || 0) | this.T.finish(r, way) }; delete S.due;
-    for (const id in due) { const had = O[id] || 0, all = had | due[id]; if (all === had || !TASKS[id]) continue; TASKS[id].forEach((t, i) => { if ((all & ~had) >> i & 1) { done.push({ text: t.text, pay: TASK_PAY }); S.xp += TASK_XP; this.save.earn(TASK_PAY); } }); O[id] = all; if (all === FULL) paint = id; }
+    for (const id in due) { const had = O[id] || 0, all = had | due[id]; if (all === had || !TASKS[id]) continue; TASKS[id].forEach((t, i) => { if ((all & ~had) >> i & 1) { done.push({ text: t.text, pay: TASK_PAY }); S.xp += TASK_XP; this.save.earn(TASK_PAY); } }); O[id] = all; if (all === FULL) paint = [paint, id].filter(Boolean).join(); }
     if (!W.done) { const add = (v) => { if (!W.h.includes(v)) W.h.push(v); }; W.km += (r.metres || 0) / 1000; if (way !== 'left') { if (A.k === 'ways') add(way); else if (A.k === 'trails') add(level); else if (A.k === 'days' && way === 'day') add(dayOf()); } if ((A.k === 'km' ? W.km : W.h.length) >= A.n) { W.done = true; done.push({ text: A.text, pay: WEEK_PAY }); S.xp += WEEK_XP; this.save.earn(WEEK_PAY); } }
-    S.xp += short ? 0 : Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = this._gift(l) || gift; this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null, paint };
+    S.xp += short ? 0 : Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = sum(gift, this._gift(l)); this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null, paint };
   }
   _week(w = weekOf(dayOf())) { const S = this.S; if (S.week?.w !== w) S.week = { w, h: [], km: 0, done: false }; return S.week; }
   // The aim of this week and the tasks of a trail, as rows like those of `list`

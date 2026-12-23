@@ -33,6 +33,7 @@ from rider_a_cast import CAST
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); WHO = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in CAST else 'kaan'; OUT = os.path.join(os.environ.get('RIDER_A_OUT') or os.path.join(ROOT, 'assets', 'models'), f'rider_{WHO}.glb')
 CACHE = os.path.join(os.environ.get('RIDER_A_CACHE', os.path.join(tempfile.gettempdir(), 'rider_a_cache'))); T0 = time.time(); R_ = CAST[WHO]
+import rider_a_pants as PN; R_.bottom.update(PN.SPEC[WHO])          # trousers: rings and their spacing
 def log(*a): print(f'{time.time() - T0:6.1f}s', *a, flush=True)
 def put(k, v): os.makedirs(CACHE, exist_ok=True); pickle.dump(v, open(os.path.join(CACHE, f'{R_.name}_{k}.pkl'), 'wb'), 4); return v
 def get(k): return pickle.load(open(os.path.join(CACHE, f'{R_.name}_{k}.pkl'), 'rb'))
@@ -41,8 +42,10 @@ def base(): J, E, F = joints(R_); return J, E, F, Body(R_, J, F)
 
 # ---- clothes ----------------------------------------------------------------------------------------------------------------
 def cut():
-    from rider_a_garment import Top, Trousers, weights_top, weights_trousers
-    J, E, F, b = base(); tr = Trousers(b, R_.bottom); log('trousers', len(tr.m.Q), 'quads'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); Wt = weights_trousers(tr); put('cut', (tr, tp, Wt, weights_top(tp, tr, Wt)))
+    from rider_a_garment import Top, Trousers, weights_trousers
+    J, E, F, b = base(); tr = Trousers(b, R_.bottom); log('trousers', len(tr.m.Q), 'quads'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); Wt = weights_trousers(tr)
+    import rider_a_top as TP
+    put('cut', (tr, tp, Wt, TP.weights(tp)))
 
 
 def trousers():
@@ -51,8 +54,15 @@ def trousers():
 
 
 def top():
-    import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', DR.top(b, F, tp, Wj, get('trousers'), Wt, bends=(DR.UPRIGHT if R_.fat else STANCE_TOP,), log=log))
+    import rider_a_top as TP
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', TP.drape(R_, b, F, tp, Wj, get('trousers'), Wt, log))
+
+
+def recut():
+    """A new cut of the top alone; the trousers in the cache stay as they are."""
+    from rider_a_garment import Top
+    import rider_a_top as TP
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); put('cut', (tr, tp, Wt, TP.weights(tp)))
 
 
 def fine_rest(which):
@@ -67,6 +77,7 @@ def fine_rest(which):
 
 def loose_folds(which, D):
     import rider_a_dress as DR
+    if which == 'trousers': return smooth_f(D.f, PN.leg_folds(base()[3], D.f.C @ D.m.V, seed=R_.seed), 3)
     return smooth_f(D.f, (DR.body_tension if which == 'top' else DR.leg_tension)(base()[3], D.f.C @ D.m.V, seed=R_.seed), 5)
 
 
@@ -154,6 +165,11 @@ def looseness(b, V, which):
 
 
 def bake_top():
+    import rider_a_top as TP
+    TP.bake(sys.modules[__name__], draft='--draft' in sys.argv)
+
+
+def bake_top_1():
     import rider_a_kit as K
     tr, tp, Wt, Wj = get('cut'); m = tp.m; C, A = tp.SIDE, tp.A; i0, i1, tt = tp.rows; T = tp.T; mir = m.mir; S = []
     side = [T[i, C] for i in range(0, i0 + 1)] ; S += list(zip(side[:-1], side[1:])); sh = [T[i, C] for i in range(i1, tt + 1)]; S += list(zip(sh[:-1], sh[1:])); ah = tp.armhole; S += [(ah[i], ah[(i + 1) % len(ah)]) for i in range(len(ah))]
@@ -201,7 +217,7 @@ def bake_trousers():
     kk, a = m.key('k'), m.key('a'); col = {(int(k_), int(a_)): v for v, (k_, a_, sd) in enumerate(zip(np.nan_to_num(kk, nan=-1), np.nan_to_num(a, nan=-1), m.side)) if k_ > 0 and sd >= 0}; K_ = int(np.nanmax(kk)); lo = NH // 2; cl = tr.crotchloop; inn = NH + 3
     for c0 in (lo, inn): line = [cl[c0]] + [col[k_, c0] for k_ in range(1, K_ + 1)]; S += list(zip(line[:-1], line[1:]))
     st = tr.strip; S += [(st[i], st[i + 1]) for i in range(len(st) - 1)]; S += [(mir[p], mir[q]) for p, q in S]
-    def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return design_of(R_.bottom['kind'])(c)
+    def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return PN.DESIGN[WHO](c)
     def cover(X, W, b, J):
         lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q)
         if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
@@ -253,7 +269,12 @@ def shoe_place(J, S, k):
     o = J['foot' + S] - V(.074, 0, .101) * k; o[2] = 0; m = 1 if S == 'L' else -1; return lambda X: X * [k, k * m, k] + o
 
 
-def shoes(size=1024):
+def shoes(size=int(os.environ.get('SHOE_SIZE', 2048))):
+    """Shoes with their soles and the socks, one mesh and one draw call (rider_a_sneaker.py)."""
+    import rider_a_sneaker as SN; put('part_shoes', SN.build(sys.modules[__name__], WHO, size, log))
+
+
+def shoes_old(size=1024):
     from rider_a_shoe import Shoe, BALL; from rider_a_gear import Gear, Piece; import rider_a_kit as K
     J, E, F, b = base(); S = Shoe(); k = b.s * R_.foot; plug = mesh(lambda P: np.minimum(S.sock(P), 9), V(0, -.06, .06), V(.14, .06, .22), .004); low = lambda P: S.low(P) + .0004
     up, tongue, sole = S.meshes(); up_f = lambda P: smax(S.outer(P), -(S.topline(P[:, 0]) - P[:, 2]), .0035); G = Gear([Piece('upper', up_f, S.BOX, .0030, **up, reach=.0060, cull=False), Piece('tongue', **tongue, cull=False), Piece('laces', **S.lacing(), cull=False)], size, [plug, mesh(S.sole, *S.BOX, .003)], log=log, name='shoes', aod=.03); L, h, rough = design_of('ride_shoes')(S, G); q, _ = G.prim('PAINT_Shoes')
@@ -312,6 +333,7 @@ def collar(p, q, J, F):
     but leaves everything alone whose first bone is the head, so shoulder straps do not dent the collar."""
     from scipy.spatial import cKDTree
     if p is None or q['mat'] not in ('PAINT_Jersey', 'M_Body', 'M_Black') or p['name'] in ('part_soles', 'soles'): return None
+    if p.get('marked'): return None          # done while baking (rider_a_top.py)
     if q['mat'] == 'PAINT_Jersey':
         tp = get('cut')[1]; t = tp.rows[2]; X = p['low'][0][:len(tp.m.V)]; k = np.zeros(len(X), bool); r = [tp.T[i, j] for i in range(t + 1, t + tp.NC + 1) for j in range(tp.NH + 1)]; k[r] = True; k[[tp.m.mir[v] for v in r]] = True; return k[cKDTree(X).query(q['V'])[1]]
     X = gaiter_mesh(J, F, base()[3], folds=1.0 if R_.face == 'gaiter' else 0.0, up=(.016 if WHO == 'kaan' else .046 if R_.face == 'gaiter' else .014))[0]; k = cKDTree(X).query(q['V'])[0] < .0004; return k if k.any() else None
@@ -339,13 +361,16 @@ def export(path=OUT):
 
 def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
     """Exchanges only some parts (env PARTS, comma separated: top, trousers, shoes, soles, neck, body, pads, gloves) in the finished file; all others stay as they are, byte for byte."""
-    from rider_a_glb import load, exchange, tidy
+    from rider_a_glb import bare, load, insert, tidy
     J, E, F = joints(R_); g = load(os.path.join(ROOT, 'assets', 'models', f'rider_{WHO}.glb')); nq = 84 if WHO == 'kaan' else 74
     for k in names:
         p = get('part_' + k); q = dict(p['prims'][0]); stay = collar(p, q, J, F); im = p.get('img') or q.get('img') or {}
         if stay is not None: q.update(front(q, stay))
-        how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', nq)), orm=dict(quality=80))
-        exchange(g, p.get('node', p['name'].replace('PAINT_', '')), [q], {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
+        how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', 70 if k == 'trousers' else nq)), orm=dict(quality=80))
+        insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
+        if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
+    if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
+    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g))
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 
@@ -361,7 +386,11 @@ def pads():
     import rider_a_cast as C; C.pads(sys.modules[__name__])
 
 
+def arms():
+    import rider_a_arm as A; A.build(sys.modules[__name__])
+
+
 STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', *(('neck',) if WHO == 'kaan' else ('headgear', 'body', *(['pads'] if R_.pads else []))), 'export']
 if __name__ == '__main__':
     import warnings; warnings.filterwarnings('ignore')
-    for s in [a for a in sys.argv[1:] if a not in CAST] or STAGES: log('==', s); globals()[s]()
+    for s in [a for a in sys.argv[1:] if a not in CAST and a[0] != '-'] or STAGES: log('==', s); globals()[s]()

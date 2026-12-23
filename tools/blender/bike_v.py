@@ -473,7 +473,7 @@ def design(tag, ink):
         a = np.where(R, .330 - q, q - .205); ink.text(1, a, .0265 - r, 'KARBON GÖVDE  200 MM', .0062, .20)
         X = np.where(R, x - .0565, .0565 - x); ink.put(2, ink.poly(X / .036, (y - .1130) / .036, SIGN) * .036)                                    # the sign above the bottom bracket
         for i, t in enumerate(('KARGI   HALKA', 'TIRTIK   ZAPT')):           # who builds the parts, on the end of the top tube
-            b = strokes(t, .0056, sx=1.0)[1]; ink.text(2, np.where(R, STACK + b / 2 - q, q - STACK + b / 2), .0168 + i * .0092 - r, t, .0056, .20)
+            b = strokes(t, .0066, sx=1.0)[1]; ink.text(2, np.where(R, STACK + b / 2 - q, q - STACK + b / 2), .0174 + i * .0104 - r, t, .0066, .20)
     elif np.abs(z).mean() < .02:                                             # back of the seat tube, seen from behind: arrows
         h = (MT[0] - x) * MD[0] + (MT[1] - y) * MD[1]; f = ((x - MT[0]) * MN[0] + (y - MT[1]) * MN[1] < -.010) & (h > .02) & (h < .13)
         for i in range(3): ink.put(2, np.abs(h - .040 - i * .0125 + np.abs(z) * .75) - .0024, f * 1.0)
@@ -514,6 +514,7 @@ def p_frame():
     yield 'Frame', 'PAINT_Frame', g['Frame']
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    yield 'Frame', 'Black', B.post_print(MT, MD, .0130)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), collar(HOSE[0], (-.78, .59, -.20)).tint('#18191b')])
     yield 'Frame', 'Satin', g_chips().tint('#2b2c2f')
 

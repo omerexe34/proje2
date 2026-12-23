@@ -18,6 +18,7 @@ Python for everything here: 3.13 with the packages of `tools/bake/requirements.t
 | `kit_balat.py` | the example: two finished houses, `main(PROPS, look, out)` for the command line |
 | `kit_play.py` | what the rides without an end need on every map: the things in the way (sizes in `src/game/hazards.js`), the record flag, the moped in three pieces. `--look <look>` → `kit_play_<look>.glb` |
 | `kit_gate.py` | the tunnel that joins the end of a trail with its beginning, in the building style of the place: `mouth` (front and the first 9.2 m) and `vault` (4.6 m). `--look <look>` → `kit_gate_<look>.glb` |
+| `skins.py`, `skin.py` | the fine structure that the game lays over all scenery near the camera: see "Close to the camera" below |
 
 Try it: `python tools/bake/kit_balat.py house_a --draft --sheet tmp/city` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
 
@@ -62,6 +63,21 @@ be fixed before you hand it over: large empty surfaces; elements without thickne
 identical windows; parts that float or do not touch; stretched or blurry texture; noise that looks like noise instead of dirt, wear or material;
 colours too saturated or everything the same brightness; silhouettes that are plain boxes. Look at every model in a picture, close up and from game
 distance, compare with photographs you remember of the real thing, and iterate until you would put it on the store page.
+
+## Close to the camera: the fine structure
+
+A baked picture holds 40 to 100 points per metre, a phone shows up to 300 there. The missing part is laid over it in the game (`src/render/skin.js`, `SKIN` in `src/render/kits.js`), nothing of it is baked:
+
+* `tools/bake/skins.py` draws one small repeating picture for each of 14 kinds of material (plaster, cut stone, rubble, tuff, brick and tile, wood, painted wood, paint on metal, rust, concrete, cloth, bark,
+  earth, dense leaves): 1.28 m wide, 400 points per metre, only the difference from its surroundings, light from the upper right → `assets/tiles/skin.webp`. `--sheet out.jpg` shows them side by side.
+* `tools/bake/skin.py` says for every triangle of every finished model which of them lies on it, how strongly, and how the grain of wood, cloth and bark runs → `assets/models/skin.bin` (0.8 MB for all kits).
+  It runs the generators without baking (they know the maker of every face: `surf.plaster`, `mardin_parts.ashlar` …) and looks for the same faces in the .glb. **`TABLE` in that file: which maker is which kind.
+  A new maker goes in there** (or into `NOTHING`: glass, signs, water, fruit, skin); until then the name of the material decides, and `skin.py` lists it at the end.
+* **After every change of a kit: `bash tools/make.sh skin all`** (about 15 minutes; `skin all kit_balat kit_street_balat` does only these; `skin join` only writes the file again from the faces in `tmp/skin`). On GitHub: workflow "Assets",
+  `skin all kit_galata …`. A model that is newer than the file still gets a weak neutral grain on everything, nothing breaks.
+* In the game the models nearer than about 40 m (medium) have it. How much is seen depends on the size of a point of the screen: the structure comes in where one point covers less than four of its own, so nothing sparkles in the distance and a
+  phone that draws fewer points gets less of it. The baked picture itself gets clearer edges close by, and joints and borders follow the structure instead of being blurred. Off on low quality.
+  `node tools/try/pair.mjs mardin "60 110" time=12` takes the same picture without and with it, times both and measures how much sparkles; `node tools/try/frames.mjs balat medium race 3 noskin` is a ride without it.
 
 ## Working together
 
