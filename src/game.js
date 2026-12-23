@@ -174,7 +174,7 @@ export class Game {
   async _ride(id) { if (this.def?.id === id && this.world) { if (this.ways.missing && !(await this.ways.fetch())) return; this.newRun(); this.start(); } else this.load(id); }
   // Free riding: back to before the last jump
   rewind() { if (this.state !== 'ride' || !this.ways.mode?.rewind) return; this.ways.mode.rewind(); this.sfx('whoosh', { pitch: 0.7 }); }
-  start() { this._noRoom(); this.audio?.resume?.(); this.state = 'count'; this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) this.pause(); }
+  start() { this._noRoom(); this.audio?.resume?.(); this.state = 'count'; this.count = 2.4; this.ui.show('hud'); this.ui.countdown?.(3); this.rig.snap(); this.audio?.setMusic(this.def.music || this.world.biome.id); this.audio?.setAmbience?.(this.world.biome.id); if (this.away || document.hidden) { this.pause(); this._note(); } }
   // Leaving the endless ride before the lives are gone still pays score, gears and record
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; if (platform.native) store.set(NOTE, ''); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
   restart() { if (this._endTour() || (this.state === 'results' && this._tried(() => this.restart()))) return; this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
