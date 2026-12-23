@@ -39,7 +39,7 @@ SETS = {
     'cliff': (1536, 1024, ['cliff_a'], 72),
     'slab': (2048, 1024, ['rock_slab'], 74),
     'log': (1536, 1024, ['log_ride'], 74),
-    'barn': (1024, 1536, ['barn_roof'], 74),
+    'barn': (1536, 1536, ['barn_roof'], 74),
     'bridge': (1024, 1024, ['bridge_log'], 74),
     'kickers': (1024, 2048, ['kicker_log_s', 'kicker_log_m', 'kicker_log_l', 'landing_log'], 74),
     'gates': (2048, 1536, ['start_gate', 'checkpoint_gate', 'finish_arch', 'tape_post', 'hay_bale'], 76),

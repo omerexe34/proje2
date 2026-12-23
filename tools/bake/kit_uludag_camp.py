@@ -40,22 +40,26 @@ def embers():
 
 
 def scorch():
-    """Trodden, scorched ground around the stones; its edge is ragged (cut-out)."""
-    def f(q): r = np.hypot(q.P[:, 0], q.P[:, 1]); n = q.fbm(6, 5, .62, 3); f_ = q.fbm(40, 3, .6, 4); c = mix(C('#3a2f27'), C('#7c6347'), step(r + .3 * (n - .5), .62, .95)); return dict(c=sc(c, .6 + .7 * f_), h=.01 * n, paint=0., rough=.95, a=(r + .55 * (n - .5) + .10 * (f_ - .5) < 1.0).astype(np.float32))
-    m = Mat('scorch', f, avg=C('#5c4a39'), rough=.95, spec=.05, cut=True); m.keep = True; return m
+    """Trodden, scorched ground around the stones, darker towards the fire."""
+    def f(q): r = np.hypot(q.P[:, 0], q.P[:, 1]); n = q.fbm(6, 5, .62, 3); f_ = q.fbm(40, 3, .6, 4); g = q.fbm(2.6, 4, .6, 5); c = mix(C('#352b25'), C('#7a6448'), step(r + .34 * (n - .5), .58, .98)); c = mix(c, sc(np.broadcast_to(C('#6d8040'), (q.n, 3)), .5 + .8 * f_), step(r + .5 * (g - .5) + .2 * (f_ - .5), 1.08, 1.22) * .85); return dict(c=sc(c, .6 + .7 * f_), h=.012 * n + .004 * f_, paint=0., rough=.95)
+    return Mat('scorch', f, avg=C('#5c4a39'), rough=.95, spec=.05)
 
 
-def flame_picture(seed, W=.30, H=.42, px=360):
-    """Tongues of fire: nearly white at their root, orange, red at the tips."""
-    r = np.random.default_rng(seed); ny, nx = int(H * px), int(W * px); y, x = np.mgrid[0:ny, 0:nx]; x = (x + .5) / px - W / 2; y = H - (y + .5) / px; F = np.full((ny, nx), -1.); top = np.zeros((ny, nx))
-    for i in range(6): x0 = r.normal(0, W * .13); h = H * r.uniform(.45, .97) * (1 - 1.7 * abs(x0) / W); w0 = W * r.uniform(.085, .15); ph, am = r.uniform(0, 6.28), W * r.uniform(.03, .08); t = np.clip(y / h, 0, 1.2); cx = x0 * (1 - .5 * t) + am * np.sin(t * 4.2 + ph) * t; w = w0 * np.clip(1 - t, 0, 1) ** .72 * (.55 + 1.1 * np.clip(t, 0, .35)); d = np.where(t < 1, 1 - np.abs(x - cx) / np.maximum(w, 1e-4), -1); top = np.where(d > F, t, top); F = np.maximum(F, d)
-    k = np.clip(F * .62 + (1 - top) * .52, 0, 1)[..., None]; R = [(0., '#c22c08'), (.30, '#f2600f'), (.55, '#ff9a22'), (.78, '#ffd05a'), (1., '#fff3c4')]; c = np.zeros((ny, nx, 3), np.float32)
-    for (a, ca), (b, cb) in zip(R, R[1:]): m = (k >= a) & (k <= b); u = (k - a) / (b - a); c = np.where(m, C(ca) * (1 - u) + C(cb) * u, c)
-    return np.dstack([c, (F > .0).astype(np.float32), np.zeros((ny, nx))]).astype(np.float32)
+def flat_mound(b, m, seed, n=20):
+    """Low mound with an uneven rim that dips into the meadow, whatever its slope is."""
+    r = np.random.default_rng(seed); ph = r.uniform(0, 6.28, 3); R = [1.20 + .07 * math.sin(3 * a + ph[0]) + .05 * math.sin(5 * a + ph[1]) + .03 * math.sin(8 * a + ph[2]) for a in np.arange(n) * TAU / n]; ring = lambda k, z: [(q * k * math.cos(a), q * k * math.sin(a), z) for q, a in zip(R, np.arange(n) * TAU / n)]; sid = b._sid(); A, B_, D = ring(.62, .030), ring(.86, .012), ring(1., -.13)
+    b.face(A, m, None, .5, False, sid)
+    for P_, Q_ in ((A, B_), (B_, D)): [b.face((P_[i], Q_[i], Q_[(i + 1) % n], P_[(i + 1) % n]), m, None, .5, False, sid) for i in range(n)]
 
 
 def fire():
-    m = Q.twigs('flames', [flame_picture(60 + i) for i in range(4)], soft=0., rough=.9, spec=0.); f = m.f; m.f = lambda q: (lambda o: {**o, 'emit': o['c'] * 2.1, 'c': o['c'] * .1})(f(q)); m.glow = np.array([1.6, .62, .14], np.float32); return m
+    """Tongues of fire, solid (a cut-out would make the whole picture of the set one with holes): nearly white at their root, orange, red at the tips."""
+    R = [(0., '#fff0b8'), (.22, '#ffd05a'), (.48, '#ff9a22'), (.76, '#f2600f'), (1., '#c8300a')]
+    def f(q):
+        k = np.clip((q.P[:, 2] - .06) / .40 + .34 * (q.fbm((13, 13, 5), 3, .6, 7) - .5), 0, 1)[:, None]; c = np.zeros((q.n, 3), np.float32)
+        for (a, ca), (e, ce) in zip(R, R[1:]): c = np.where((k >= a) & (k <= e), C(ca) * (e - k) / (e - a) + C(ce) * (k - a) / (e - a), c)
+        return dict(c=c * .1, h=np.zeros(q.n, np.float32), paint=0., rough=.9, emit=c * 1.5)
+    m = Mat('flames', f, avg=C('#ff9a22') * .2, rough=.9, spec=0.); m.glow = np.array([1.6, .62, .14], np.float32); return m
 
 
 # ==================================================================================================== firewood
@@ -107,13 +111,14 @@ def campfire():
     from kit_uludag_stone import bark, gneiss, layered
     from kit_uludag_wood import T, tubes
     b = Tree('campfire', 227); r = np.random.default_rng(227); t = T(); st = sooty(gneiss('firestone', 6, .25, beds=.2, soil=.4)); bu = burnt(); bk = bark('bark_seat', True, .35); en = rings('seat_end', '#c39a66', '#8a6340')
-    b.face([(1.12 * math.cos(a), 1.12 * math.sin(a), .012) for a in np.arange(14) * TAU / 14], scorch()); b.face([(.45 * math.cos(a), .45 * math.sin(a), .045) for a in np.arange(12) * TAU / 12], embers())
+    flat_mound(b, scorch(), 5); b.face([(.45 * math.cos(a), .45 * math.sin(a), .045) for a in np.arange(12) * TAU / 12], embers())
     for i in range(10): a = TAU * (i + r.uniform(-.12, .12)) / 10; q = r.uniform(.115, .150); R = .53 + r.uniform(-.02, .03); layered(b, R * math.cos(a), R * math.sin(a), -.05, q, q * .84, r.uniform(.17, .23), st, 2270 + i, 1, math.degrees(a) + 90, .1, .92, 6, .016)
     for i, (a, L, z) in enumerate(((.35, .60, .10), (1.62, .50, .12), (2.75, .62, .10), (4.05, .54, .13), (5.25, .58, .11))): a += r.normal(0, .08); d = np.array([math.cos(a), math.sin(a), 0]); tubes(b, d * L + (0, 0, z), d * .035 + (0, 0, z + .10 + .03 * (i % 2)), .046, .034, bu, bu, 7, 3, .02)
     for i in range(5): a = r.uniform(0, TAU); q = r.uniform(.05, .20); d = np.array([math.cos(a + 1.4), math.sin(a + 1.4), .15]); c = np.array([q * math.cos(a), q * math.sin(a), .075]); tubes(b, c - d * .07, c + d * .07, .020, .017, bu, bu, 5)
     fm = fire()
-    for i in range(9):
-        a = i * 2.4 + r.normal(0, .3); q = .035 + .016 * i; h = (.42 - .020 * i) * r.uniform(.84, 1.1); f_ = r.uniform(0, 3.14); b.card((q * math.cos(a), q * math.sin(a), .07), (.12 * math.cos(a), .12 * math.sin(a), 1), (math.cos(f_), math.sin(f_), 0), .27 * h / .40, h, fm, 'flame', out=(0, 0, 1.), bend=.06, wind=lambda p: 1.0 * max(0., p[2] - .10))
+    for i in range(8):
+        a = i * 2.4 + r.normal(0, .3); q = .03 + .021 * i; h = (.44 - .026 * i) * r.uniform(.84, 1.1); w = .050 * (h / .40) ** .7; ph = r.uniform(0, 6.28); u = np.array([math.cos(a + 1.3), math.sin(a + 1.3), 0]); path = [np.array([q * math.cos(a), q * math.sin(a), .06]) + (0, 0, h * t) + u * .040 * math.sin(4.4 * t + ph) * t - np.array([math.cos(a), math.sin(a), 0]) * .30 * q * t for t in (0, .20, .45, .72, 1.)]
+        with b.moving(wind=lambda p: 1.0 * max(0., p[2] - .10)): b.tube(path, [w * .75, w, w * .74, w * .40, .002], fm, 5)
     b.light(0, 0, .35, '#ff9a4a', .5)
     for a in (.4, 2.5, 4.6): tubes(b, (.74 * math.cos(a), .74 * math.sin(a), -.05), (-.05 * math.cos(a), -.05 * math.sin(a), 1.32), .024, .019, t.pole, t.end, 6)
     b.tube([(.05, 0, 1.20), (-.04, .04, 1.17), (-.03, -.05, 1.21), (.05, 0, 1.19)], .012, t.rope, 4); b.tube([(0, 0, 1.22), (0, 0, .83)], .006, t.iron, 4)                                  # rope around the poles, chain with hook

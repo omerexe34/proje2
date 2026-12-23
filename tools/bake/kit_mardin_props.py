@@ -6,6 +6,7 @@ import numpy as np
 import backs as BB
 from kit_mardin_parts import *  # noqa: F401,F403
 from kit_mardin_parts import HONEY, OLD, PALE, courses, patina, rand  # noqa: F401
+import kit_mardin_parts as KP
 from kit_mardin_parts import (BL, BLOCK, BMASS, BOUG, C, GRAPE, H, HONEY, K, MB, METAL, Mat, OLD, PALE, S, VLEAF, VMASS, _unit, arch_pts, ashlar, block_sides, bunch, cells, clay_pot, copper_goods, crown, cushion,
                               ewer, fbm, frame_rect, fruit, hang_lamp, hang_rug, hewn, jar, k_twig, kettle, kilim, lace, leafmass, mix, mosaic, nseg, paint, pigeon, pointed_arch, rand, sat, sc, step, string, tray, vine_leaf, wall_fountain)
 
@@ -89,7 +90,7 @@ def clay_jars():
     b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark = '#d0a67a', '#a2603f'
     jar(b, -0.42, 0.20, 0, k, 1.18, 18, True, '#b97a52', 0, 12, True); jar(b, 0.34, 0.30, 0, k, 0.98, 16, True, pale, 0, -20, True); jar(b, 0.98, 0.05, 0, k, 0.84, 16, True, dark, 0, 30, True); jar(b, 0.12, -0.30, 0, k, 0.52, 11, True, pale, 0, 70); jar(b, 0.62, -0.42, 0, k, 0.40, 10, False)
     with b.at(x=-1.12, y=-0.10, z=0.215, rot=28, ry=-97): jar(b, 0, 0, -0.35, k, 0.72, 12, True, dark, 0, 0)
-    c = (-1.50, -0.30, 0.17); bo = BB.both(b); bo.__enter__(); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); bo.__exit__(None, None, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
+    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
 
 
 def carpet_rail():

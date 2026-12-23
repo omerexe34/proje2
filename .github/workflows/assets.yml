@@ -1,5 +1,5 @@
 # Heavy computing for the game on GitHub's machines, one machine for each piece: skies, light of the trails, tunnels, pictures (tools/make.sh).
-# Only started by hand. Results: <tag>-0.zip, <tag>-1.zip … in the draft release "deneme2", the piece is named in job.txt; unpack them in the root of the repository.
+# Only started by hand. Results: <tag>-0.zip, <tag>-1.zip … in the draft release "deneme3" (when it is full "deneme4" …), the piece is named in job.txt; unpack them in the root of the repository.
 # patch: changed text files that are not pushed yet, as base64 of a .tar.xz (up to 60 000 letters), so that something can be tried without a commit.
 name: Assets
 run-name: Assets ${{ inputs.tag }}
@@ -50,6 +50,8 @@ jobs:
         run: |
           mkdir -p tmp/made; echo "$JOB" > job.txt; cp "$RUNNER_TEMP/log.txt" tmp/made/log.txt || true; (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
           zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"
-          # a release takes 1000 files at most: the first one ("deneme") is nearly full, the results go to a second one. Only the first piece of a run makes it when it is missing
-          gh release view deneme2 > /dev/null 2>&1 || [ "$I" != 0 ] || gh release create deneme2 --draft --target "$GITHUB_SHA" --title "Deneme 2" --notes "Ara dosyalar: silinebilir"
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do gh release upload deneme2 "$RUNNER_TEMP/$N.zip" --clobber && break; sleep 15; done
+          # a release takes 1000 files at most: when one is full the next one is used (the first two are). Only the first piece of a run makes one that is missing
+          for R in deneme3 deneme4 deneme5 deneme6 deneme7; do
+            gh release view $R > /dev/null 2>&1 || [ "$I" != 0 ] || gh release create $R --draft --target "$GITHUB_SHA" --title "Deneme ${R#deneme}" --notes "Ara dosyalar: silinebilir" || true
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do gh release upload $R "$RUNNER_TEMP/$N.zip" --clobber 2> "$RUNNER_TEMP/up.txt" && break 2; cat "$RUNNER_TEMP/up.txt"; ! grep -qi 'file_count\|limited to 1000' "$RUNNER_TEMP/up.txt" || break; sleep 15; done
+          done
