@@ -24,7 +24,7 @@ const ease2 = (o, k, kv, to, rate, dt) => { if (!(dt > 0)) return o[k]; const x 
 // Fill and rim light that keep the hero readable in front of any scenery
 export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) }, uFold: { value: new THREE.Vector2(5, 1) } };
 // Clear varnish over the paint of hard things: a sharp reflection of sky and houses and a small bright sun on top. Soft cloth has none.
-const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.9, PAINT_Rim: 0.8, PAINT_Chest: 0.55, PAINT_Goggles: 0.35, M_Lens: 0.9 };
+const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.9, PAINT_Rim: 0.8, PAINT_Chest: 0.55, PAINT_Goggles: 0.35 };
 // Tubes, rims and the ridges of a helmet carry a line of sun along them, not only a point (what is bright around the sun mirrors there, too)
 const TUBE = /^PAINT_(Frame|Fork|Rim|Helmet)$/;
 // Cloth, leather and rubber: the edge light follows the shape and not every fold, and takes the colour of the cloth; otherwise dark trousers look like wet vinyl
@@ -37,16 +37,31 @@ const weave = (k) => `{ vec2 w = vMapUv * 1400.0; float px = max( length( dFdx( 
   float d = ${k.toFixed(2)} * ( 0.10 * t * a + 0.17 * y * b ); diffuseColor.rgb *= 1.0 + d; }`;
 // Lowest place of a picture on a part and 1 / its height
 const spanOf = (g) => { const a = g.attributes.uv; let lo = 9, hi = -9; for (let i = 0; a && i < a.count; i++) { const v = a.getY(i); if (v < lo) lo = v; if (v > hi) hi = v; } return new THREE.Vector2(a ? lo : 0, a ? 1 / Math.max(1e-3, hi - lo) : 1); };
+// Lens of the goggles: a tinted glass with a mirror coating, blended over what is really behind it (eyes, foam): straight on one looks in, along the surface it mirrors the
+// surroundings, and the colour of the coating moves with the angle. Picture: red = coating, green = print, blue = bright edge. uLensP: mirror and see-through straight on
+const GLASS = /* glsl */`{ vec3 v = geometryViewDir, cn = nonPerturbedNormal, up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float t = ( vMapUv.y - uLens.x ) * uLens.y, clean = 1.0;
+        #ifdef SOIL
+          cn = normalize( mix( cn, normal, step( 0.02, soilB ) ) ); clean = 1.0 - soilC;
+        #endif
+        float e = 1.0 - clamp( dot( cn, v ), 0.0, 1.0 ), e3 = e * e * e, R = uLensP.x * ( 0.35 + 0.65 * glass.r ); vec3 tint = mix( mix( uLensA, uLensB, smoothstep( 0.0, 0.42, e + 0.30 * ( t - 0.35 ) ) ), uLensC, smoothstep( 0.35, 0.80, e ) ), lit = tint * 0.02;
+        #ifdef USE_ENVMAP
+          vec3 rf = getIBLRadiance( v, normalize( cn + up * ( 0.40 - 0.70 * t ) ), 0.035 ); rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g );      // bent up and down as well, so that sky, horizon and ground all show in it
+          lit += rf * mix( tint * R * 1.8 + 0.04, vec3( 1.0 ), 0.75 * e3 ) + ( 0.10 + 0.5 * rf ) * glass.b;
+        #endif
+        #if NUM_DIR_LIGHTS > 0
+          vec3 ch = normalize( directLight.direction + v ); float nh = clamp( dot( cn, ch ), 0.0, 1.0 ); lit += directLight.color * ( 1.4 * pow( nh, 1600.0 ) + 0.09 * ( 0.3 + R ) * pow( nh, 90.0 ) );      // the sun, small and hard, in its glow
+        #endif
+        float shut = 1.0 - uLensP.y * ( 1.0 - 0.9 * smoothstep( 0.10, 0.85, e ) ); lit = mix( lit, vec3( 0.55 ) + 0.4 * lit, 0.8 * glass.g ); shut = max( shut, max( 0.8 * glass.g, 0.7 * glass.b ) );
+        outgoingLight = mix( outgoingLight, lit, clean ); diffuseColor.a = mix( 1.0, shut, clean ); }`;
 // dirty: also with mud and water on it (mud.js)
 let low = false;
 export function heroShade(root, dirty = true) {
   root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', lens = m.name === 'M_Lens', tube = TUBE.test(m.name), soft1 = m.name === 'PAINT_Helmet' || m.name === 'PAINT_Goggles', gloss = m.name === 'PAINT_Helmet' ? '0.55' : '0.22', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.85);             // folds a little softer: their shaded sides drew grey lines
-    const span = lens ? spanOf(o.geometry) : null; patch(m, (s) => { Object.assign(s.uniforms, heroLight); if (lens) s.uniforms.uLens = { value: span };
+    const span = lens ? spanOf(o.geometry) : null, G = m.userData.glass || ['#ff7a3a', '#ffc46a', '#ffd9a0', 0.3, 0.4]; if (lens) { m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } patch(m, (s) => { Object.assign(s.uniforms, heroLight); if (lens) Object.assign(s.uniforms, { uLens: { value: span }, uLensA: { value: new THREE.Color(G[0]) }, uLensB: { value: new THREE.Color(G[1]) }, uLensC: { value: new THREE.Color(G[2]) }, uLensP: { value: new THREE.Vector2(G[3], G[4]) } });
       if (m.name === 'PAINT_Pants') s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.018 * smoothstep( 0.66, 0.74, position.y ) * smoothstep( -0.03, 0.03, position.x ); gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;');      // the front of the waistband lies 18 mm deeper in the depth buffer: folds that rub through the shirt stay under it (not the cuffs: the socks would show through)
       if (disc) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vDisc;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvec3 around = vec3( - position.y, position.x, 0.0 );\n#ifdef USE_SKINNING\n  around = ( skinMatrix * vec4( around, 0.0 ) ).xyz;\n#endif\nvDisc = vec4( normalMatrix * around, length( position.xy ) );'); }
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP; uniform vec2 uFold;' + (lens ? '\nuniform vec2 uLens;' : '') + (disc ? '\nvarying vec4 vDisc;' : '') + (thread ? '\nvec2 threadHash( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }' : '')).replace('#include <roughnessmap_fragment>', (thread ? weave(thread) : '') + '\n#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', `
-      ${coat ? `{ vec3 cn = nonPerturbedNormal;${lens ? `
-        cn = normalize( cn + ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz * ( 0.75 - ( vMapUv.y - uLens.x ) * uLens.y * 1.1 ) );      // bent up and down as well, so that sky, horizon and ground all show in it` : ''}
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP; uniform vec2 uFold;' + (lens ? '\nuniform vec2 uLens, uLensP; uniform vec3 uLensA, uLensB, uLensC;' : '') + (disc ? '\nvarying vec4 vDisc;' : '') + (thread ? '\nvec2 threadHash( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }' : '')).replace('#include <roughnessmap_fragment>', (thread ? weave(thread) : lens ? 'vec3 glass = diffuseColor.rgb; diffuseColor.rgb = vec3( 0.02 );' : '') + '\n#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', `
+      ${lens ? GLASS : coat ? `{ vec3 cn = nonPerturbedNormal;
         #ifdef SOIL
           cn = normalize( mix( cn, normal, step( 0.02, soilB ) ) );
         #endif
@@ -60,10 +75,10 @@ export function heroShade(root, dirty = true) {
         #endif
         #ifdef USE_ENVMAP
           vec3 rf = getIBLRadiance( geometryViewDir, cn, ${m.name === 'PAINT_Chest' ? '0.30' : soft1 ? '0.04 + fine' : '0.04'} ); ${m.name === 'PAINT_Chest' ? 'rf *= min( 1.0, 3.2 / max( rf.g, 0.01 ) ); /* moulded plastic is satin: below bright lamps the straps looked like foil */ ' : ''}rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g );
-          ${lens ? `outgoingLight = mix( outgoingLight, diffuseColor.rgb * 0.08 + rf * mix( diffuseColor.rgb * 1.7, vec3( 1.0 ), 0.10 + 0.5 * pow( 1.0 - cv, 3.0 ) ), min( kk * 1.15, 1.0 ) );      // a mirror in the colours of the lens: sky, houses and street are to be seen in it` : `float lm = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); outgoingLight = outgoingLight * ( 1.0 - k ) / ( 1.0 + ${gloss} * kk * lm ) + rf * k * ao;      // the paint itself stays below full white, so that the sun on it still shows`}
+          float lm = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); outgoingLight = outgoingLight * ( 1.0 - k ) / ( 1.0 + ${gloss} * kk * lm ) + rf * k * ao;      // the paint itself stays below full white, so the sun on it still shows
         #endif
         #if NUM_DIR_LIGHTS > 0
-          vec3 ch = normalize( directLight.direction + geometryViewDir ); float nh = clamp( dot( cn, ch ), 0.0, 1.0 ); outgoingLight += directLight.color * kk * ( ${lens ? '1.6 * pow( nh, 1600.0 ) + 0.10 * pow( nh, 90.0 )' : m.name === 'PAINT_Helmet' ? '1.3 * ( 1.0 - 0.85 * smoothstep( 0.05, 0.4, fine ) ) * pow( nh, 700.0 ) + 0.08 * pow( nh, 60.0 ) + 0.07 * pow( nh, 12.0 )' : '1.3 * pow( nh, 700.0 ) + 0.025 * pow( nh, 60.0 )'} );      // the sun, small and hard, in its glow
+          vec3 ch = normalize( directLight.direction + geometryViewDir ); float nh = clamp( dot( cn, ch ), 0.0, 1.0 ); outgoingLight += directLight.color * kk * ( ${m.name === 'PAINT_Helmet' ? '1.3 * ( 1.0 - 0.85 * smoothstep( 0.05, 0.4, fine ) ) * pow( nh, 700.0 ) + 0.08 * pow( nh, 60.0 ) + 0.07 * pow( nh, 12.0 )' : '1.3 * pow( nh, 700.0 ) + 0.025 * pow( nh, 60.0 )'} );      // the sun, small and hard, in its glow
           ${tube ? `vec3 tx = dFdx( cn ) + dFdy( cn ), dp = dFdx( vViewPosition ) + dFdy( vViewPosition ), ax = normalize( cross( cn, tx ) + vec3( 1e-6 ) ), h2 = ch - ax * dot( ch, ax ); float hl = length( h2 );
           outgoingLight += directLight.color * kk * smoothstep( 7.0, 20.0, sqrt( dot( tx, tx ) / max( dot( dp, dp ), 1e-12 ) ) ) * 0.34 * pow( hl, 12.0 ) * pow( clamp( dot( cn, h2 ) / max( hl, 1e-3 ), 0.0, 1.0 ), 420.0 );` : ''}
         #endif
@@ -91,9 +106,9 @@ export function heroShade(root, dirty = true) {
           outgoingLight *= mix( 1.0, ambientOcclusion, uFold.y );
         #endif
       }` : ''}
-      { vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
-        outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '') + (m.name === 'PAINT_Pants' ? 'p' : ''));
+      ${lens ? '' : `{ vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
+        outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }`}
+      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'g' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '') + (m.name === 'PAINT_Pants' ? 'p' : ''));
     if (dirty) soilShade(m, { cloth, own: /^(Parts|Spokes|SpinDisc|Rotor|M_Rubber|M_Black|PAINT_Shoes)$/.test(m.name), low }); } });
 }
 
@@ -156,7 +171,7 @@ export class Hero {
   // Eyes, lids and mouth (face.js): into the turn while riding, strain when he pedals, brakes or falls, joy at the finish and after a trick; in the workshop he looks at the camera
   _mien(run, dt) { const L = this.look, f = this.face, ride = run.state === 'ride', s = run.sim, happy = run.tricks?.cur ? 0.5 : 0; f.update(dt, clamp((this.turn || 0) * 2.4, -1, 1), run.state === 'crash' ? 1 : ride ? clamp01(0.12 + 0.45 * L.pedal + 0.4 * L.brake + (s.speed > 13 ? 0.2 : 0)) : 0, Math.max(L.cheer || 0, happy)); }
   update(run, dt) {
-    if (this.face) this._mien(run, dt);
+    if (this.face) { const cam = this.world?.stage?.camera; if (cam) this.face.peek(cam.position); this._mien(run, dt); }
     const s = run.sim, L = this.look, S = this.S, T = run.tricks; this.time += dt; S.time = this.time;
     if (run.state === 'crash' && run.ragdoll.active) { this._crash(run, dt); return; } if (this.was !== run || this.down) { this.was = run; this.down = false; this._fresh(); } this.mode = 'ride';
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt), fell = run.state === 'crash';      // the moment of a fall: the game has already forgotten trick, spin and flip, the figure falls out of exactly the pose it had
