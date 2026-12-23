@@ -17,6 +17,8 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)], calmly = () => matc
 // The large picture of a trail (tools/heroes.mjs): upright for phones, wide for everything else
 export const heroOf = (id) => `./assets/ui/hero/${id}${innerHeight > innerWidth ? '' : '_w'}.webp`, stripOf = (id, wide) => `./assets/ui/hero/${id}_${wide ? 'w' : 's'}.webp`;
 
+// The jumps of a row are called after their place in it: spoken as one counts them, or nobody understands "Bir +400"
+const COUNTED = { Bir: 'Bir…', İki: '… iki …', Üç: '… üç!' }, said = (name) => COUNTED[name] || name;
 const GRADE = { perfect: 'Kusursuz! ', sketchy: 'Zor toparladın! ' };
 // A fall: what happened, and what helps the next time. Who has read the advice twice gets a joke instead
 const OUCH = { head: ['Kafa üstü!', 'Taklaya rampanın ucunda başla'], body: ['Yere kapaklandın!', 'Taklaya rampanın ucunda başla'], nose: ['Burun üstü!', 'İki teker birden yere değsin'], backwards: ['Sırtüstü!', 'Fazla döndün, daha erken bırak'], trick: ['Hareket yarım kaldı!', 'Yere yaklaşınca yeni harekete başlama'], hard: ['Çok sert indin!', 'Rampaya biraz yavaş gir'], wall: ['Tosladın!', 'Yanından geç ya da üstünden zıpla'], fall: ['Aşağı uçtun!', 'Boşluktan önce hızlan'], avalanche: ['Çığ yuttu!', 'Yavaşlama, hep hızlan'], default: ['Devrildin!', 'Hızını kesme'] };
@@ -143,13 +145,13 @@ export class UI {
   _paid(name, pts) { const t = performance.now(), P = this.pay?.name === name && t - this.pay.t < 1400 ? this.pay : (this.pay = { name, n: 0, sum: 0 }); P.n++; P.sum += pts; P.t = t; return P; }
   _star(i, text) { if (!this.g.save.best(this.g.def.id)?.stars[i]) this.news.push(`${icon('star')}<span>${text}</span>`); }
   // just: what this landing has brought a moment ago. The name of the jump joins it, so that a landing is one message and not two
-  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { t: performance.now(), n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade) }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(s.name)}</span><b>+${num(s.points)}</b>`); } }
+  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { t: performance.now(), n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade) }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(said(s.name))}</span><b>+${num(s.points)}</b>`); } }
   crashed(e, lives) {
     const T = this.s.taught, k = 'fall:' + e.reason, [head, help] = OUCH[e.reason] || OUCH.default; let sub = help; if (lives > 0) sub = `${lives} can kaldı`; else if ((T[k] || 0) >= 2) sub = pick(JOKE); this._noTip(); if (lives === 0) { this.toast('Yolun sonu!', 'crash'); return; }
     T[k] = (T[k] || 0) + 1; T.fall = (T.fall || 0) + 1; this.g.save.write(); this.toast(`${head}<small>${sub}${T.fall < 3 ? `<br>${this.touch ? 'Dokun' : 'Boşluğa bas'}, devam et` : ''}</small>`, 'crash', 2300);
   }
   bonus(e) {
-    const T = this.s.taught, B = this.big, name = (e.name || 'Kırdın').replace(/!$/, ''); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; if (this.tip?.id === 'jump') { this._answer(`Tam zamanında<br>+${num(e.points)}`); return; } }
+    const T = this.s.taught, B = this.big, name = said((e.name || 'Kırdın').replace(/!$/, '')); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; if (this.tip?.id === 'jump') { this._answer(`Tam zamanında<br>+${num(e.points)}`); return; } }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
     if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); if (s.firstChild?.nodeType === 3) s.firstChild.data = '+' + num(e.points); else s.prepend('+' + num(e.points)); return; }
     const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
@@ -326,7 +328,9 @@ export class UI {
   // ---- the last screen: above what was done, below what it brought, one button for what comes next ----
   // The one line about it, the most important first: a new trail, the bike that was tried, a new piece of equipment, a new rank, or what is nearest
   _toNext({ def, r, unlocked, goals }) {
-    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; if (unlocked?.length) return line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`); const T = tried(g); if (T) return T; if (won) return line(won);
+    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; 
+    // (what is new is never swallowed by something else that is new: at most two lines)
+    { const L = [unlocked?.length ? line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`) : '', tried(g), won ? line(won) : ''].filter(Boolean); if (L.length) return L.slice(0, 2).join(''); }
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
