@@ -22,7 +22,7 @@ AREA = (40.0, 140.0, -15.0, 35.0); K.A0, K.A1, K.E0, K.E1 = AREA
 SIZE = (4096, 2048); EYE = 640.0
 CELL, NX, NY = 7.0, 2304, 2304                                                  # the land: 16 km × 16 km, cells of 7 m
 X0, Y0 = -600.0, -8064.0
-CLOUDS = dict(cov=.52, h=(1100, 3600), S=7000, k=.036, off=(7200, 1200), high=.5, seed=21)
+CLOUDS = dict(heap=dict(seed=21, spot=4, n=8., size=(600., 1900.), base=1250., tall=(.5, .95), kinds=9, k=26.), high=.5, seed=4)
 JIT = dict(cache=True, fastmath=True)
 
 # ------------------------------------------------------------------------------------------------ the land
@@ -289,39 +289,9 @@ def mx(a, b, t): return a + (b - a) * np.asarray(t)[:, None]
 def spots(P): return fbm(np.column_stack([P[:, 0] * .8 + 1900, P[:, 1] + 300, 0 * P[:, 0]]).astype(np.float32) / np.float32(1250), 1.0, 4, .5, 57)      # where the sun comes through the clouds
 
 
-@nb.njit(**JIT)
-def _dens(B, D, x, y, z, c, fine):
-    h0, h1, cov, S, ox, oy = c[0], c[1], c[2], c[3], c[4], c[5]; h = (z - h0) / (h1 - h0)
-    if h <= 0 or h >= 1: return 0.
-    u, v = (x + ox) / S, (y + oy) / S; w = (h1 - h0) / S; k = cov + .55 * (_tex(B, u * .21 + .3, v * .21, .37) - .5); top = min(1., h / .10) * max(0., 1 - max(0., (h - .25) / .75)) ** .55; d = _tex(B, u, v, h * w + .13) * top - (1 - k)
-    if d <= 0: return 0.
-    if fine: e = _tex(D, u * 5.1, v * 5.1, h * w * 5.1) * .52 + _tex(D, u * 13.7 + .2, v * 13.7, h * w * 13.7) * .30 + _tex(D, u * 34 + .6, v * 34, h * w * 34 + .4) * .18; d -= (1 - e) * .42 * (1 - .30 * h) * max(0., 1 - d * 1.5)
-    return max(0., d) * (.45 + .9 * h)
-
-
-@nb.njit(parallel=True, **JIT)
-def _march(B, D, dirs, sd, c, k_ext, steps, jit, far):
-    n = len(dirs); O = np.zeros((n, 5), np.float32)
-    for i in nb.prange(n):
-        dx, dy, dz = dirs[i]
-        if dz < .008: O[i, 3] = 1; continue
-        t0 = c[0] / dz; t1 = min(c[1] / dz, t0 + 11000); T = 1.; su = am = gr = dist = w = 0.; st = (t1 - t0) / steps; t = t0 + st * jit[i]; mu = dx * sd[0] + dy * sd[1] + dz * sd[2]; ph = .62 * (1 - .55 ** 2) / (1 + .55 ** 2 - 2 * .55 * mu) ** 1.5 + .38 * (1 - .15 ** 2) / (1 + .15 ** 2 + 2 * .15 * mu) ** 1.5
-        for _ in range(steps):
-            if t > far: break
-            x, y, z = dx * t, dy * t, dz * t; d = _dens(B, D, x, y, z, c, True)
-            if d > 0:
-                od = 0.; q = 50.; l = 0.
-                for j in range(7): l += q; od += _dens(B, D, x + sd[0] * l, y + sd[1] * l, z + sd[2] * l, c, j < 3) * q; q *= 1.6
-                od *= k_ext; a = 1 - math.exp(-d * k_ext * st); lt = math.exp(-od) * .80 + math.exp(-od * .18) * .20; pw = 1 - .55 * math.exp(-d * k_ext * 120); h = (z - c[0]) / (c[1] - c[0]); su += T * a * lt * pw * ph; am += T * a * (.35 + .65 * h); gr += T * a * (1 - h) ** 2; dist += T * a * t; w += T * a; T *= 1 - a
-                if T < .01: break
-            t += st
-        O[i, 0], O[i, 1], O[i, 2], O[i, 3], O[i, 4] = su, am, gr, T, dist / max(w, 1e-6)
-    return O
-
-
-def clouds(look, d, w, h, steps, seed=1):
-    f = K.directions(w, h).reshape(-1, 3); base = look.sky(np.column_stack([f[:, :2], np.maximum(f[:, 2], .004)])); L = look.dir.astype(np.float32); B, D = K.volumes(d['seed']); c = np.array([*d['h'], d['cov'], d['S'], *d['off']], np.float64); o = _march(B, D, f, L, c, d['k'], steps, np.random.default_rng(seed).random(len(f)).astype(np.float32), 42000.)
-    t = 8200 / np.maximum(f[:, 2], .03); hi = K._streaks(B, f[:, 0] * t, f[:, 1] * t) * d['high'] * np.clip((f[:, 2] - .03) / .16, 0, 1); g = np.clip(f @ L, 0, 1)[:, None]; hic = look.sun * (.20 + .5 * g ** 8) + look.mid * look.power * .5; col = base * (1 - hi[:, None]) + hic * hi[:, None]
+def clouds(look, d, w, h, seed=1):
+    f = K.directions(w, h).reshape(-1, 3); base = look.sky(np.column_stack([f[:, :2], np.maximum(f[:, 2], .004)])); L = look.dir.astype(np.float32); o = K.heaps(d['heap'], f, L, np.random.default_rng(seed))
+    t = 8200 / np.maximum(f[:, 2], .03); hi = K._streaks(f[:, 0] * t, f[:, 1] * t, 60 + d['seed']) * d['high'] * np.clip((f[:, 2] - .03) / .16, 0, 1); g = np.clip(f @ L, 0, 1)[:, None]; hic = look.sun * (.20 + .5 * g ** 8) + look.mid * look.power * .5; col = base * (1 - hi[:, None]) + hic * hi[:, None]
     amb = (look.mid * .50 + look.zen * .50) * look.power * .62; low = look.street * look.sun * .10 + look.hor * look.power * .26; cl = look.sun * 1.12 * o[:, 0:1] + amb * o[:, 1:2] + low * o[:, 2:3] * .5; far = np.exp(-(o[:, 4:5] / 27000) ** 1.4); haze = look.hor * look.power; a = 1 - o[:, 3:4]; col = col * o[:, 3:4] + cl * far + haze * a * (1 - far); k = np.exp(-np.maximum(f[:, 2:3], 0) / .050) * .60; return (col * (1 - k) + haze * k).reshape(h, w, 3)
 
 
@@ -377,7 +347,7 @@ def main():
     a = sys.argv[1:]; opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d; global SIZE
     if '--crop' in a: K.A0, K.A1, K.E0, K.E1 = map(float, opt('--crop').split(',')); pd = SIZE[0] / (AREA[1] - AREA[0]); SIZE = (int((K.A1 - K.A0) * pd) // 8 * 8, int((K.E1 - K.E0) * pd) // 8 * 8)
     out = opt('--out', os.path.join(ROOT, 'assets', 'sky', 'karadeniz.webp')); q = int(opt('--small', 1)); ss = int(opt('--ss', 2)); t = time.time(); look = Look('karadeniz'); look.zen, look.mid = lin('#4d83b6'), lin('#97bcd4'); W, H = SIZE[0] // q, SIZE[1] // q
-    img = clouds(look, CLOUDS, W, H, int(opt('--steps', 110))); print(f'clouds {time.time() - t:.0f} s', flush=True); img = np.stack([nd.gaussian_filter(img[..., c], .6) for c in range(3)], -1).astype(np.float32)
+    img = clouds(look, CLOUDS, W, H); print(f'clouds {time.time() - t:.0f} s', flush=True); img = np.stack([nd.gaussian_filter(img[..., c], .6) for c in range(3)], -1).astype(np.float32)
     Z = Country(opt('--land')); print(f'country {time.time() - t:.0f} s', flush=True); y0 = max(0, int((K.E1 - 22.) / (K.E1 - K.E0) * H)); J = [(.5, .5)] if ss == 1 else [((i + .5) / ss, ((i * 5 + 2) % (2 * ss) + 1) / (2 * ss) % 1) for i in range(ss)]; acc = 0
     for i, (jx, jy) in enumerate(J):
         c, al, tr, white = landscape(look, W, H, y0, Z, jx, jy, 3 + i); f = img[y0:].reshape(-1, 3); f = np.where(al[:, None] > 0, c, f).reshape(-1, W, 3); tr = nd.gaussian_filter(tr.reshape(-1, W), 1.4 / q + .3)[..., None]; white = white.reshape(-1, W, 3); white = np.stack([nd.gaussian_filter(white[..., j], 3 / q + .3) for j in range(3)], -1); acc = acc + tone(f * tr + white * (1 - tr), look.exposure) / len(J)

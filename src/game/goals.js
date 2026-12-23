@@ -32,7 +32,7 @@ export const POOL = [
   { k: 'chase', way: 'chase', best: true, n: [600, 1400, 2600], unit: ' m', text: (n) => `Dayıdan Kaç’ta ${N(n)} m git` },
   { k: 'duel', way: 'duel', n: [1, 3, 6], text: (n) => (n > 1 ? `${n} düello kazan` : 'Bir düello kazan') },
   { k: 'near', way: 'last', n: [2, 5, 12], text: (n) => `${n} engeli kıl payı geç` },
-  { k: 'maps', n: [2, 3, 5], text: (n) => `${n} farklı parkurda sür` },
+  { k: 'maps', best: true, n: [2, 3, 5], text: (n) => `${n} farklı parkurda sür` },
 ];
 const byKind = (k) => POOL.find((g) => g.k === k), PAY = [40, 80, 150], XP = [100, 180, 300];
 const FIRST = [['flip1', 0], ['gears', 0], ['transfer', 0]];         // the three of a new player: jump, collect, leave the street
@@ -82,6 +82,14 @@ export class Goals {
   begin(way = 'race', level = '') { this.now = {}; this.way = way || 'race'; this.map = level; this.told = new Set(); this.won = []; this.wait.length = 0; this.T.begin(level, this.way, (this.S.own?.[level] || 0) | (this.S.due?.[level] || 0)); }
   // A task is done: written down at once, for the phone may close the game before the ride is over. It is paid at the end of this ride, or of the next one
   _due(t) { if (!t) return; this.wait.push(t); const D = (this.S.due ||= {}); D[this.map] = (D[this.map] || 0) | this.T.got; this.save.write(); }
+  // The phone had closed the game in the middle of a ride. g: `now` of that ride. It goes on …
+  back(g) { for (const k in g) if (byKind(k) && g[k] > 0 && Number.isFinite(g[k])) this.now[k] = g[k]; this.fresh = true; }
+  // … or it ended there: what it has brought is kept, and is paid and shown at the end of the next ride (nobody would see a new level at the start of the game)
+  late(g, level, metres) {
+    const S = this.S, m = metres > 0 && metres < 1e5 ? metres : 0; this.begin('left', level); this.back(g); if (m > 120) { S.maps = [...(S.maps || []).filter((k) => k !== level), level].slice(-12); this._max('maps', S.maps.length); }
+    for (const q of S.on) { const P = byKind(q.k), h = this._have(q, P); if (h >= P.n[q.t]) q.done = true; else if (!P.once) q.h = h; }
+    if (m >= 120) { S.late = (S.late || 0) + Math.round(12 + Math.min(120, m / 25)); this._week().km += m / 1000; } this.now = {}; this.save.write();
+  }
   // (a goal and a task of the trail in the same moment: one after the other)
   on(e, run) { this._due(this.T.on(e, run)); return this._on(e, run) || this.wait.shift() || null; }
   watch(run) { this._due(this.T.watch(run)); return this._watch(run) || this.wait.shift() || null; }
@@ -104,6 +112,7 @@ export class Goals {
     // a start that went wrong and was tried again after a few metres is no ride: it brings no experience, and no goal is given up for it
     const short = r.metres < 120;
     const from = this.level.level, done = [], left = []; for (const g of S.on) { const P = byKind(g.k), h = this._have(g, P); if (g.done || h >= P.n[g.t]) { done.push({ text: P.text(P.n[g.t]), pay: PAY[g.t] }); S.xp += XP[g.t]; S.done++; S.old = [...(S.old || []), g.k].slice(-9); this.save.earn(PAY[g.t]); if (g.k === 'maps') S.maps = []; } else { g.h = P.once ? 0 : h; if (!short) g.r = (g.r || 0) + 1; if (!(g.r >= 14)) left.push(g); else S.old = [...(S.old || []), g.k].slice(-9); /* too hard for now: another one */ } }
+    S.xp += S.late || 0; delete S.late;
     // the tasks of this trail and the aim of the week
     const O = (S.own ||= {}), W = this._week(), A = WEEKS[W.w % WEEKS.length]; let paint = '';
     const due = { ...S.due, [level]: (S.due?.[level] || 0) | this.T.finish(r, way) }; delete S.due;
