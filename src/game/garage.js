@@ -59,7 +59,22 @@ export const BIKE_PAINT = [
   P('seker', 'Lokum', ['#ff4d9d', '#1b1246', '#2fe0d6', '#ffffff'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#1b1246', '#ff4d9d', '#2fe0d6', '#ffffff'], accent: '#2fe0d6', spring: '#ff4d9d', tube: '#9a6fd8' }),
   P('bogaz', 'Boğaz', ['#1c5fe0', '#050d1f', '#ff7d1c', '#ffffff'], ['krom', 'parlak', 'parlak', 'parlak'], { fork: ['#050d1f', '#1c5fe0', '#ff7d1c', '#ffffff'], accent: '#ff7d1c', spring: '#ff7d1c', tube: STEEL }),
 ];
-export const paintById = (id) => BIKE_PAINT.find((p) => p.id === id) || BIKE_PAINT[0];
+// The paint of a trail, for whoever has done its three tasks (tasks.js): colours that belong to the place
+export const TRAIL_PAINT = [
+  P('balat', 'Cumba', ['#1f8f86', '#14211f', '#f0b24a', '#fff2d6'], ['parlak', 'saten', 'parlak', 'parlak'], { fork: ['#14211f', '#1f8f86', '#f0b24a', '#fff2d6'], accent: '#f0b24a', spring: '#f0b24a', tube: GOLD }),
+  P('mardin', 'Taş Ev', ['#d8b06a', '#3a2718', '#8f3f1f', '#fff3d9'], ['mat', 'saten', 'mat', 'parlak'], { fork: ['#3a2718', '#d8b06a', '#8f3f1f', '#fff3d9'], forkFin: ['saten', 'mat', 'mat', 'parlak'], accent: '#8f3f1f', spring: '#d8b06a', tube: GOLD }),
+  P('fener', 'Tramvay', ['#efe2c2', '#8f1d1a', '#c9a24a', '#2a1512'], ['parlak', 'parlak', 'saten_metal', 'parlak'], { fork: ['#8f1d1a', '#efe2c2', '#c9a24a', '#efe2c2'], accent: '#c9a24a', spring: '#8f1d1a', tube: GOLD }),
+  P('liman', 'Konteyner', ['#c8531c', '#1d3440', '#f2c23a', '#fff4e2'], ['mat', 'mat', 'parlak', 'parlak'], { fork: ['#1d3440', '#c8531c', '#f2c23a', '#fff4e2'], forkFin: ['mat'], accent: '#f2c23a', spring: '#f2c23a', tube: STEEL }),
+  P('kapadokya', 'Balon', ['#f39a2d', '#7a1f4d', '#f6e3b8', '#ffffff'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#7a1f4d', '#f39a2d', '#f6e3b8', '#ffffff'], accent: '#f6e3b8', spring: '#f39a2d', tube: GOLD }),
+  P('uludag', 'Buz', ['#bfe3ee', '#15313d', '#ff6a2b', '#15313d'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#15313d', '#bfe3ee', '#ff6a2b', '#bfe3ee'], accent: '#ff6a2b', spring: '#ff6a2b', tube: STEEL }),
+  P('midyat', 'Telkari', ['#d3d7db', '#2b2e33', '#b08a45', '#2b2e33'], ['krom', 'saten_metal', 'saten_metal', 'parlak'], { fork: ['#2b2e33', '#d3d7db', '#b08a45', '#d3d7db'], accent: '#b08a45', spring: '#d3d7db', tube: STEEL }),
+  P('karadeniz', 'Çay', ['#2f6b34', '#8e2a12', '#f0e3bf', '#f0e3bf'], ['metalik', 'seker', 'parlak', 'parlak'], { fork: ['#8e2a12', '#2f6b34', '#f0e3bf', '#f0e3bf'], accent: '#f0e3bf', spring: '#8e2a12', tube: GOLD }),
+  P('galata', 'Neon', ['#140a24', '#ff2fa0', '#21e0ff', '#21e0ff'], ['parlak', 'parlak', 'parlak', 'parlak'], { fork: ['#140a24', '#ff2fa0', '#21e0ff', '#21e0ff'], accent: '#21e0ff', spring: '#ff2fa0', tube: '#8f5fd8' }),
+  P('tersane', 'Pas', ['#7a3f22', '#23272b', '#ffb21a', '#f6ead6'], ['mat', 'saten', 'parlak', 'parlak'], { fork: ['#23272b', '#7a3f22', '#ffb21a', '#f6ead6'], forkFin: ['saten', 'mat', 'parlak', 'parlak'], accent: '#ffb21a', spring: '#ffb21a', tube: '#8f6238' }),
+  P('sarialan', 'Sarıçam', ['#f0b90b', '#2a2016', '#f7f1dc', '#2a2016'], ['metalik', 'karbon', 'parlak', 'parlak'], { fork: ['#2a2016', '#f0b90b', '#f7f1dc', '#f7f1dc'], accent: '#f7f1dc', spring: '#f0b90b', tube: SMOKE }),
+  P('karakoy', 'Vapur', ['#f5f1e4', '#12161c', '#f2b51d', '#12161c'], ['parlak', 'parlak', 'parlak', 'parlak'], { fork: ['#12161c', '#f5f1e4', '#f2b51d', '#f5f1e4'], accent: '#f2b51d', spring: '#f2b51d', tube: STEEL }),
+].map((p) => ({ ...p, id: 'p-' + p.id, trail: p.id }));
+export const paintById = (id) => BIKE_PAINT.find((p) => p.id === id) || TRAIL_PAINT.find((p) => p.id === id) || BIKE_PAINT[0];
 // The paint as the bike wants it (setPaint in src/render/bikeRig.js)
 export const bikeScheme = (p) => ({ Frame: p.c, Fork: p.fork, Rim: p.rim || ['#101113', p.c[0], p.c[2], p.c[3]], Accent: [p.accent], Spring: [p.spring], Stanchion: [p.tube], fin: { Frame: p.f, Fork: p.forkFin || ['parlak'], Rim: ['saten', 'parlak', 'parlak', 'parlak'], Spring: ['parlak'] } });
 // The tabs of the garage; `body`: is the model file with protectors there?
