@@ -53,20 +53,18 @@ def strokes(cv, seed, n, L, w, angle, wobble, group=1, gap=.006):
 
 # ---------------------------------------------------------------- the layers: → (height in metres, colour factor)
 def plaster(cv):
-    """Lime render: sand in the skin, flat strokes of the trowel with an edge here and there, pinholes, a few hair cracks."""
-    g = np.random.default_rng(1); a, b = grain(cv, 1, .003, .010), grain(cv, 2, .0024, .005); area = M * M
-    h1, e, _ = cv.facets(cv.jitter_points(9, 13, 3, .95), .022, .0012, .008, 4, *cv.warp(.012, .10, 5), ax=1.7); h2, _, _ = cv.facets(cv.jitter_points(17, 15, 6, .95), .030, .0008, .005, 7, *cv.warp(.008, .06, 8), ax=.7)
-    rough = smooth(-.7, 1.3, cv.band(9, .09)); H = h1 + h2 + cv.band(14, .022) * F(.00022) + a * F(.00016) * (.6 + rough) + b * F(.00007); W = np.zeros((N, N), np.int32); k = 52000; x, y = spread(g, M, k); r = g.uniform(.0011, .0024, k); H = H.astype(F); strew(cv, H, W, x, y, at(cv, H, x, y) - r * np.where(at(cv, rough, x, y) > g.random(k) * .9, .62, 1.05), r, 11, sides=6, flat=.95, steep=2.4, tilt=.3, oval=(.7, 1))
-    H -= pocks(cv, 12, int(900 * area), .0012, .0042, .8, power=3); D, w = cv.polylines(lines(g, M, 7, (.03, .09), (.0003, .0006), .24, .3), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0016)
-    tone = np.exp(g.normal(size=int(W.max()) + 1).astype(F) * .10)[W]; c = np.where(W > 0, tone, 1) * np.exp(cv.band(13, .03) * F(.035) + b * F(.03)); return H, c * (1 - F(.42) * cr)
+    """Lime render: fine sand, long flat strokes of the trowel that are only just to be felt, pinholes. (Nothing that one would find again 1.28 m further on)"""
+    a, b, f = grain(cv, 1, .003, .007), grain(cv, 2, .0024, .0045), cv.band(3, .0032); area = M * M; h1, _, _ = cv.facets(cv.jitter_points(9, 13, 3, .95), .006, .0002, .012, 4, *cv.warp(.012, .10, 5), ax=1.7); rough = smooth(-1.0, 1.4, cv.band(9, .11))
+    tr = strokes(cv, 15, 90, (.16, .34), (.0030, .0070), .35, .9, 1); hole = pocks(cv, 12, int(1300 * area), .0010, .0028, .6, power=3); H = h1 * F(.35) - tr * F(.00028) + a * F(.00001) + (b + f) * F(.00004) * (F(.4) + rough) - hole
+    return H, np.exp((b * F(.035) + f * F(.03)) * (F(.4) + rough) + cv.band(13, .02) * F(.012)) * (1 - F(.10) * sat(hole / .001))
 
 
 def cut(cv):
-    """Limestone from the chisel: slanting tooth marks in patches, pores that the rain has opened, shell, fine grain."""
-    g = np.random.default_rng(2); area = M * M; a, b = grain(cv, 1, .003, .009), grain(cv, 2, .0024, .0046); patch = smooth(-.5, .9, cv.band(3, .16)); m = strokes(cv, 4, 900, (.026, .060), (.0024, .0036), 1.02, .13, 3, .0074) * (.25 + .75 * patch); m2 = strokes(cv, 5, 700, (.012, .035), (.0020, .0036), 1.9, .40, 1) * (1 - patch)
-    hole = np.maximum(pocks(cv, 6, int(520 * area), .0012, .0085, .42, smooth(-.6, 1.6, cv.band(7, .12)), 3.0), pocks(cv, 8, int(5200 * area), .0010, .0019, .5, smooth(-.4, 1.5, cv.band(9, .07)) + .10)); A, B = fossils(cv, 10, int(170 * area)); q = cv.band(11, .035); H = q * F(.00060) + cv.band(13, .016) * F(.00022) + a * F(.00018) + b * F(.00009) - m * F(.00115) - m2 * F(.00085) - hole
-    D, w = cv.polylines(lines(g, M, 6, (.03, .08), (.0003, .0006), .30, .3), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0016)
-    c = np.exp(a * F(.045) + b * F(.055) + cv.band(12, .022) * F(.045)) * (1 + A * F(.16)) * (1 - B * F(.22)) * (1 - F(.14) * sat(hole / .0014)) * (1 - F(.30) * cr); return H, c
+    """Dressed limestone: an even face full of small pores (3 to 8 mm), some long marks of the chisel, a few pits, specks of shell. No waves: they look like the skin of an orange."""
+    g = np.random.default_rng(2); area = M * M; a, b = grain(cv, 1, .0026, .006), grain(cv, 2, .0024, .0042); m = strokes(cv, 4, 210, (.06, .17), (.0011, .0020), 1.02, .10, 1); m2 = strokes(cv, 5, 120, (.04, .11), (.0010, .0016), .72, .16, 1)
+    fine = pocks(cv, 6, int(2300 * area), .0014, .0040, .42, smooth(-1.3, 1.3, cv.band(7, .20)) * F(.5) + F(.5), 2.6); dust = pocks(cv, 8, int(5600 * area), .0009, .0016, .45); pit = pocks(cv, 15, int(60 * area), .0032, .0052, .40, power=2.); hole = np.maximum(np.maximum(fine, dust), pit); A, B = fossils(cv, 10, int(120 * area))
+    H = cv.band(11, .035) * F(.00006) + a * F(.00005) + b * F(.00006) - (m + m2) * F(.00095) - hole
+    c = np.exp(a * F(.040) + b * F(.055) + cv.band(12, .012) * F(.025)) * (1 + A * F(.12)) * (1 - B * F(.12)) * (1 - F(.16) * sat(hole / .0012)); return H, c
 
 
 def rubble(cv):
@@ -80,7 +78,7 @@ def rubble(cv):
 
 def tuff(cv):
     """Soft ash stone: sandy, full of round holes, with grains of pale pumice and dark lava standing in it."""
-    g = np.random.default_rng(4); area = M * M; a, b = grain(cv, 1, .003, .012), grain(cv, 2, .0024, .006); H = cv.band(3, .05) * F(.0015) + cv.band(4, .022) * F(.0008) + a * F(.00030) + b * F(.00010); H = H.astype(F); W = np.zeros((N, N), np.int32); k = 1900; x, y = spread(g, M, k); r = .0016 + .0085 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .55, r, 5, sides=7, flat=.85, steep=1.7, tilt=.5, oval=(.6, 1))
+    g = np.random.default_rng(4); area = M * M; a, b = grain(cv, 1, .003, .012), grain(cv, 2, .0024, .006); H = cv.band(3, .05) * F(.0010) + cv.band(4, .022) * F(.00028) + a * F(.00012) + b * F(.00010); H = H.astype(F); W = np.zeros((N, N), np.int32); k = 1900; x, y = spread(g, M, k); r = .0016 + .0085 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .55, r, 5, sides=7, flat=.85, steep=1.7, tilt=.5, oval=(.6, 1))
     tone = np.where(g.random(int(W.max()) + 1) < .62, g.uniform(1.06, 1.24, int(W.max()) + 1), g.uniform(.58, .84, int(W.max()) + 1)).astype(F)[W]; st = (W > 0).astype(F)
     hole = np.zeros((N, N), F); k = 1500; x, y = points(g, M, k, smooth(-1.1, 1.3, cv.band(6, .14)), cv); r = .0014 + .0110 * g.random(k) ** 4; bn = cv.band(7, .008)
     for i in range(k): ix, X, Y = cv.stamp(x[i], y[i], r[i] * 1.5); q = np.hypot(X, Y * g.uniform(1, 1.5)) / r[i] + bn[ix] * F(.13); hole[ix] = np.maximum(hole[ix], smooth(1.10, .25, q) * F(r[i] * .60))
@@ -89,9 +87,9 @@ def tuff(cv):
 
 def brick(cv):
     """Fired clay: sand on the skin, drag marks along the piece, small pits, burnt spots."""
-    g = np.random.default_rng(5); area = M * M; a, b = grain(cv, 1, .003, .009), grain(cv, 2, .0024, .005); dr = grain(cv, 3, .0024, .0075, ax=11); H = (dr * F(.00020) * (.5 + smooth(-1, 1, cv.band(4, .06))) + a * F(.00024) + b * F(.00011) + cv.band(5, .03) * F(.0005)).astype(F); W = np.zeros((N, N), np.int32); k = 21000; x, y = spread(g, M, k); r = .0010 + .0022 * g.random(k) ** 3; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .62, r, 6, sides=6, flat=.9, steep=2.4, tilt=.4)
-    hole = pocks(cv, 7, int(1900 * area), .0012, .0062, .55, smooth(-.9, 1.4, cv.band(8, .09)) + .06, 3.2); H -= hole; D, w = cv.polylines(lines(g, M, 22, (.02, .09), (.0004, .0010), .35, .5), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0016)
-    tone = np.exp(g.normal(size=int(W.max()) + 1).astype(F) * .17)[W]; burnt = smooth(1.1, 2.2, cv.band(9, .02)); c = np.where(W > 0, tone, 1) * np.exp(a * F(.05) + b * F(.05) + dr * F(.03)) * (1 - F(.28) * burnt) * (1 - F(.18) * sat(hole / .0014)) * (1 - F(.30) * cr); return H, c
+    g = np.random.default_rng(5); area = M * M; a, b = grain(cv, 1, .003, .009), grain(cv, 2, .0024, .005); dr = grain(cv, 3, .0024, .0075, ax=11); H = (dr * F(.00020) * (.5 + smooth(-1, 1, cv.band(4, .06))) + a * F(.00009) + b * F(.00010) + cv.band(5, .03) * F(.00012)).astype(F); W = np.zeros((N, N), np.int32); k = 21000; x, y = spread(g, M, k); r = .0010 + .0022 * g.random(k) ** 3; strew(cv, H, W, x, y, at(cv, H, x, y) - r * .62, r, 6, sides=6, flat=.9, steep=2.4, tilt=.4)
+    hole = pocks(cv, 7, int(1900 * area), .0012, .0062, .55, smooth(-.9, 1.4, cv.band(8, .09)) + .06, 3.2); H -= hole; D, w = cv.polylines(lines(g, M, 22, (.02, .09), (.0004, .0010), .35, .5), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0005)
+    tone = np.exp(g.normal(size=int(W.max()) + 1).astype(F) * .17)[W]; burnt = smooth(1.1, 2.2, cv.band(9, .02)); c = np.where(W > 0, tone, 1) * np.exp(a * F(.05) + b * F(.05) + dr * F(.03)) * (1 - F(.28) * burnt) * (1 - F(.18) * sat(hole / .0014)) * (1 - F(.08) * cr); return H, c
 
 
 def _fibres(cv, seed, rings=.0095, wild=.0065):
@@ -134,9 +132,9 @@ def rust(cv):
 
 def concrete(cv):
     """Concrete: skin of cement with sand below it, pores of air, small pebbles where it has worn, hair cracks."""
-    g = np.random.default_rng(10); area = M * M; a, b = grain(cv, 1, .003, .010), grain(cv, 2, .0024, .005); worn = smooth(.55, .95, cv.band(3, .07) + .45 * cv.band(4, .02)); H = (cv.band(5, .05) * F(.00065) + cv.band(12, .018) * F(.00020) + a * F(.00014) + b * F(.00007) - worn * F(.0008)).astype(F); W = np.zeros((N, N), np.int32); k = 30000; x, y = spread(g, M, k); r = .0011 + .0036 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * np.where(at(cv, worn, x, y) > .5, .55, .93), r, 6, sides=7, flat=.9, steep=2.6, tilt=.2, oval=(.65, 1))
-    hole = np.maximum(pocks(cv, 7, int(800 * area), .0011, .0060, .6, smooth(-1, 1.3, cv.band(8, .15)), 3.4), pocks(cv, 9, int(3600 * area), .0010, .0018, .6)); H -= hole; D, w = cv.polylines(lines(g, M, 6, (.04, .12), (.0003, .0007), .26, .4), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0020)
-    tone = np.exp(g.normal(size=int(W.max()) + 1).astype(F) * .16)[W]; c = np.where(W > 0, tone, 1) * np.exp(a * F(.032) + b * F(.040) + cv.band(11, .025) * F(.03)) * (1 - F(.20) * sat(hole / .0012)) * (1 - F(.35) * cr); return H, c
+    g = np.random.default_rng(10); area = M * M; a, b = grain(cv, 1, .003, .010), grain(cv, 2, .0024, .005); worn = smooth(.55, .95, cv.band(3, .07) + .45 * cv.band(4, .02)); H = (cv.band(5, .05) * F(.00030) + cv.band(12, .018) * F(.00005) + a * F(.00005) + b * F(.00007) - worn * F(.0008)).astype(F); W = np.zeros((N, N), np.int32); k = 30000; x, y = spread(g, M, k); r = .0011 + .0036 * g.random(k) ** 2.6; strew(cv, H, W, x, y, at(cv, H, x, y) - r * np.where(at(cv, worn, x, y) > .5, .55, .93), r, 6, sides=7, flat=.9, steep=2.6, tilt=.2, oval=(.65, 1))
+    hole = np.maximum(pocks(cv, 7, int(800 * area), .0011, .0060, .6, smooth(-1, 1.3, cv.band(8, .15)), 3.4), pocks(cv, 9, int(3600 * area), .0010, .0018, .6)); H -= hole; D, w = cv.polylines(lines(g, M, 6, (.04, .12), (.0003, .0007), .26, .4), .01); cr = smooth(cv.px, -cv.px * .4, D - w); H -= cr * F(.0005)
+    tone = np.exp(g.normal(size=int(W.max()) + 1).astype(F) * .16)[W]; c = np.where(W > 0, tone, 1) * np.exp(a * F(.032) + b * F(.040) + cv.band(11, .025) * F(.03)) * (1 - F(.20) * sat(hole / .0012)) * (1 - F(.08) * cr); return H, c
 
 
 def cloth(cv):
@@ -167,7 +165,7 @@ def leaf(cv):
 
 
 # class → (function, spread of the finished layer, how far around it is levelled in m, strength of the ambient light)
-LAYERS = dict(plaster=(plaster, .155, .06), cut=(cut, .165, .06), rubble=(rubble, .23, .08), tuff=(tuff, .20, .07), brick=(brick, .18, .05), wood=(wood, .20, .04), paintwood=(paintwood, .145, .04), paint=(paint, .080, .04), rust=(rust, .20, .05), concrete=(concrete, .165, .06), cloth=(cloth, .12, .035), bark=(bark, .27, .07), earth=(earth, .22, .06), leaf=(leaf, .24, .05))
+LAYERS = dict(plaster=(plaster, .11, .06), cut=(cut, .12, .06), rubble=(rubble, .23, .08), tuff=(tuff, .20, .07), brick=(brick, .18, .05), wood=(wood, .20, .04), paintwood=(paintwood, .11, .04), paint=(paint, .080, .04), rust=(rust, .20, .05), concrete=(concrete, .165, .06), cloth=(cloth, .12, .035), bark=(bark, .27, .07), earth=(earth, .22, .06), leaf=(leaf, .24, .05))
 RANGE = .75                                                                  # value 0 … 255 means −RANGE … +RANGE
 
 
