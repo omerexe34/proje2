@@ -37,6 +37,10 @@ def _ring(x, y, z, w, h, p=2.4, n=12): return P_ring(x, y, z, w, h, p, n * 2)
 def _wheel(b, x, z, r, s, rim, n=26, spokes=18, w=0.034): return T_wheel(b, x, z, r, s, rim, 40, spokes, w)
 def _spoked(b, x, y, z, r, s, rim=None, tyre_=None, n=24, spokes=14, w=0.045, hub=None, flat=False): return T_spoked(b, x, y, z, r, s, rim, tyre_, 40, spokes, w, hub, flat)
 T_wheel, T_spoked = T.bike_wheel, T.spoked
+def _scroll(b, path, r0, r1, m, turns=1.25, side=1, ax=(1, 0), rad=0.09, n=11, nn=4): T_scroll(b, path, r0, r1, m, turns, side, ax, rad, 9, 3)
+def _simit(b, x, y, z, s, m, tilt=0.0, rot=0.0, R=0.062, r=0.0165, n=8):
+    with b.at(x=x, y=y, z=z, rot=rot, rx=tilt): _tube(b, [(R * math.cos(a), R * math.sin(a), 0.004 * math.sin(a * 5)) for a in np.arange(n) * TAU / n], r, m, 3, closed=True)
+T_scroll, T_simit = T.scroll, T.simit_ring
 
 
 def cushion(b, x, y, z, w, d, h, m, n=5):
@@ -48,7 +52,7 @@ def cushion(b, x, y, z, w, d, h, m, n=5):
 @contextmanager
 def fine():
     """Builders called in here: turned parts, bars, wheels and lofts get as many corners as their size asks for."""
-    swap = [(turn, _turn), (P_loft, _loft), (P_ring, _ring), (T_wheel, _wheel), (T_spoked, _spoked), (T.cushion, cushion), (T.cat, cat)]; keep = []
+    swap = [(turn, _turn), (P_loft, _loft), (P_ring, _ring), (T_wheel, _wheel), (T_spoked, _spoked), (T_scroll, _scroll), (T_simit, _simit), (T.cushion, cushion), (T.cat, cat)]; keep = []
     for mod in (A, X, T, P):
         for n, v in list(vars(mod).items()):
             for o, q in swap:
@@ -80,9 +84,8 @@ def wrap(b, outline, levels, mat, rnd=None, top=None):
 
 
 # ---------------------------------------------------------------------------------------------------- fruit
-SHAPE = dict(orange=[(0, -.95), (.40, -.90), (.76, -.65), (.97, -.22), (1.0, .06), (.90, .46), (.64, .77), (.34, .93), (.12, .955), (0, .92)],
-             tomato=[(0, -.80), (.46, -.76), (.83, -.52), (1.0, -.08), (.99, .20), (.82, .52), (.50, .67), (.22, .64), (.07, .55), (0, .53)],
-             lemon=[(0, -1.28), (.11, -1.22), (.19, -1.08), (.48, -.86), (.82, -.42), (.92, .04), (.82, .48), (.52, .86), (.24, 1.04), (.13, 1.15), (0, 1.19)])
+# few corners, set regularly (eight around): rounder than a fine fruit with corners taken out
+SHAPE = dict(orange=[(0, -.95), (.64, -.79), (1.01, -.26), (1.0, .24), (.63, .78), (0, .93)], tomato=[(0, -.80), (.66, -.70), (1.04, -.18), (1.0, .26), (.58, .67), (0, .55)], lemon=[(0, -1.28), (.24, -1.04), (.78, -.55), (.97, .06), (.66, .74), (.22, 1.05), (0, 1.19)])
 LONG = {k: sum(math.hypot(b_[0] - a_[0], b_[1] - a_[1]) for a_, b_ in zip(v[:-1], v[1:])) for k, v in SHAPE.items()}
 
 
@@ -97,19 +100,19 @@ def peel(name, a, b_, kind='orange'):
         else:
             f1, *_ = cells(q.P, .0052, .8, 3); po = step(f1, .0020, .0008); c = sc(c, 1 - .10 * po); h = h - .00035 * po; e = np.minimum(d, L - d if kind == 'lemon' else 9.0); c = mix(c, C('#7d8a34' if kind == 'orange' else '#a8b43a'), step(e, .22, .08) * .55); c = mix(c, C('#5a5a2a'), step(d, .09, .05)); ro = np.full(q.n, .36 if kind == 'orange' else .30, np.float32)
         return dict(c=sc(c, 1 - .42 * step(q.ao, .2, .95)), h=h, paint=0.0, rough=ro)
-    return S.Mat(name, f, avg=(A_ + B_) * .45, rough=.3, spec=.5, coat=.10 if kind == 'tomato' else 0.0)
+    m = S.Mat(name, f, avg=(A_ + B_) * .45, rough=.3, spec=.30 if kind == 'orange' else .42, coat=.06 if kind == 'tomato' else 0.0); m.firm = 3.0; return m
 
 
-PEEL = dict(orange=('#e47a08', '#f2a01e'), tomato=('#b3140a', '#cf2c12'), lemon=('#e8bf18', '#f4d83e'))
+PEEL = dict(orange=('#dc6602', '#ee860c'), tomato=('#a50d05', '#c2220c'), lemon=('#e8bf18', '#f4d83e'))
 def skins(kind): return peel('peel_' + kind, *PEEL[kind], kind)
 
 
-def piece(b, kind, x, y, z, r, m, tilt=25, n=12):
+def piece(b, kind, x, y, z, r, m, tilt=25, n=8):
     q = b.r.uniform; lie = kind == 'lemon'; th, a = (q(62, 104), q(0, 360)) if lie else (abs(q(-tilt, tilt)) * 1.4, q(0, 360))
     with b.at(x=x, y=y, z=z, rot=a), b.at(ry=th, scale=r * q(.93, 1.07)): turn(b, SHAPE[kind], m, n)
 
 
-def pile(b, kind, x0, x1, y0, y1, z, r, m=None, second=.62, n=12):
+def pile(b, kind, x0, x1, y0, y1, z, r, m=None, second=.62, n=8):
     """Fruit poured into a box: a packed layer that ends at height z, and a loose heap on it."""
     m = m or skins(kind); q = b.r.uniform; w, d = x1 - x0, y1 - y0; ny = max(2, int((d - .2 * r) / (r * 1.74))); nx = max(2, int((w + .3 * r) / (r * 2.03)))
     for j in range(ny):
@@ -132,15 +135,14 @@ def label(kind, text, col, fg='#fdf5df'):
 
 def crate(b, x0, x1, y0, y1, z, h, m, lab=None, gaps=3, t=.009):
     """Fruit box of thin sawn boards: corner posts inside, boards with gaps, staples, a paper label."""
-    hh = (h - .012 * (gaps - 1)) / gaps; st = P.shine('staple', '#8d8f92', .3, 4.0, .3); st.dens = 1.5
+    hh = (h - .012 * (gaps - 1)) / gaps
     for i in range(gaps):
         z0 = z + i * (hh + .012) + float(b.r.uniform(-.0015, .0015)); z1 = z0 + hh; e = float(b.r.uniform(-.004, .004))
-        for y, s in ((y0, -1), (y1, 1)): rbox(b, x0 + e - .004, x1 + e + .004, *((y, y + t) if s < 0 else (y - t, y)), z0, z1, m, .0022)
-        for x, s in ((x0, -1), (x1, 1)): rbox(b, *((x, x + t) if s < 0 else (x - t, x)), y0 + t, y1 - t, z0, z1, m, .0022, 'fb', 'y')
-        for x in (x0 + .020, x1 - .020): rbox(b, x - .0012, x + .0012, y0 - .0012, y0 + .001, (z0 + z1) / 2 - .008, (z0 + z1) / 2 + .008, st, .0005, 'b')
+        for y, s in ((y0, -1), (y1, 1)): b.box(x0 + e - .004, x1 + e + .004, *((y, y + t) if s < 0 else (y - t, y)), z0, z1, m)
+        for x, s in ((x0, -1), (x1, 1)): b.box(*((x, x + t) if s < 0 else (x - t, x)), y0 + t, y1 - t, z0, z1, m, 'fb')
     for x in (x0 + t, x1 - t - .024):
         for y in (y0 + t, y1 - t - .024): rbox(b, x, x + .024, y, y + .024, z, z + h + .024, m, .002, 'u', 'z')
-    n = 5; w = (y1 - y0 - .02) / n; [rbox(b, x0 + .002, x1 - .002, y0 + .01 + w * i + .003, y0 + .01 + w * (i + 1) - .003, z + .001, z + .009, m, .001) for i in range(n)]
+    n = 5; w = (y1 - y0 - .02) / n; [b.box(x0 + .002, x1 - .002, y0 + .01 + w * i + .003, y0 + .01 + w * (i + 1) - .003, z + .001, z + .009, m) for i in range(n)]
     if lab:
         a, c = (x1 - x0) * .27, h * .37; x, zc = (x0 + x1) / 2 + .008, z + h * .5; b.quad((x - a, y0 - .0022, zc - c), (x + a, y0 - .0022, zc - c), (x + a, y0 - .0022, zc + c), (x - a, y0 - .0022, zc + c), lab, .5); c2 = min(c, (y1 - y0) * .42 / 2.29 * 1.0); ym = (y0 + y1) / 2; a2 = c2 * 2.29; b.quad((x0 - .0022, ym + a2, zc - c2), (x0 - .0022, ym - a2, zc - c2), (x0 - .0022, ym - a2, zc + c2), (x0 - .0022, ym + a2, zc + c2), lab, .4)
 
@@ -148,14 +150,14 @@ def crate(b, x0, x1, y0, y1, z, h, m, lab=None, gaps=3, t=.009):
 def fruit_box(kind, name, seed, r, text, col, leaves):
     b = B(name, seed); wd = P.timber('cratewood2', '#c9a26c', .22, 3, knots=.5, rough=.75); wd.dens = 1.25
     with b.at(rot=float(b.r.uniform(-6, 6))):
-        crate(b, -.27, .27, -.18, .18, 0, .20, wd, label(kind, text, col)); pile(b, kind, -.255, .255, -.166, .166, .188, r); lf = S.leaf('fruitleaf2', '#2f5a1c', '#6f9436')
-        for i in range(leaves): T.leaf_(b, (b.r.uniform(-.2, .2), b.r.uniform(-.12, .06), .235 + b.r.uniform(0, .02)), (b.r.uniform(-1, 1), b.r.uniform(-1, .2), .22), .080, .036, lf)
+        crate(b, -.27, .27, -.18, .18, 0, .20, wd, label(kind, text, col)); pile(b, kind, -.255, .255, -.166, .166, .188, r); lf = S.leaf('fruitleaf2', '#24481a', '#47702a')
+        for i in range(leaves): T.leaf_(b, (b.r.uniform(-.2, .2), b.r.uniform(-.12, .06), .235 + b.r.uniform(0, .02)), (b.r.uniform(-1, 1), b.r.uniform(-1, .2), .05), .072, .034, lf)
     b.extras = dict(kind='prop'); return b
 
 
-def crate_orange(name='crate_orange', seed=41): return fruit_box('orange', name, seed, .041, 'PORTAKAL', '#1f5a3c', 6)
-def crate_tomato(name='crate_tomato', seed=42): return fruit_box('tomato', name, seed, .037, 'DOMATES', '#9c1c18', 0)
-def crate_lemon(name='crate_lemon', seed=43): return fruit_box('lemon', name, seed, .031, 'LİMON', '#174f78', 7)
+def crate_orange(name='crate_orange', seed=41): return fruit_box('orange', name, seed, .041, 'PORTAKAL', '#1f5a3c', 3)
+def crate_tomato(name='crate_tomato', seed=42): return fruit_box('tomato', name, seed, .041, 'DOMATES', '#9c1c18', 0)
+def crate_lemon(name='crate_lemon', seed=43): return fruit_box('lemon', name, seed, .038, 'LİMON', '#174f78', 3)
 
 
 # ---------------------------------------------------------------------------------------------------- market
@@ -184,6 +186,14 @@ def greens(name='lettuce', a='#5f8f28', b_='#b7d06a'):
     return S.Mat(name, f, avg=(A_ + B_) * .4, rough=.42, spec=.35, soft=.25)
 
 
+def eggplant():
+    """Skin of an aubergine: nearly black violet, a green calyx with points at the thick end of the stem. uv: metres along the profile."""
+    A_, B_ = C('#1a0d24'), C('#321a40')
+
+    def f(q): u, d = q.uv[:, 0], q.uv[:, 1]; n = q.fbm(14, 3, .6, 2); c = mix(A_, B_, .7 * n); k = step(d, .172 - .022 * np.abs(np.cos(math.pi * 2.5 * u)), .180 - .022 * np.abs(np.cos(math.pi * 2.5 * u))); c = mix(c, sc(np.broadcast_to(C('#54752f'), (q.n, 3)), .75 + .5 * n), k); return dict(c=sc(c, 1 - .4 * step(q.ao, .2, .95)), h=.0015 * k, paint=0.0, rough=np.where(k > .5, .7, .14))
+    return S.Mat('aubergine3', f, avg='#24122e', rough=.14, spec=.5, coat=.3)
+
+
 def lettuce(b, x, y, z, r, m, n=20, k=7):
     """Head of curly lettuce: a ball whose surface is thrown into frills."""
     s = float(b.r.uniform(0, 50)); rows = []; th = np.linspace(-.55, math.pi / 2, k + 1)
@@ -201,13 +211,13 @@ def tag(b, x, y, z, text, name, rot=0, w=.17, h=.115):
 def veg_stack(name='veg_stack', seed=44):
     """Market crates with tomatoes, lettuces, aubergines, green peppers and price cards, 1.6 m wide."""
     b = B(name, seed); tub(b, -.78, -.32, -.18, .18, 0, .225, '#1c1e22', 'black'); tub(b, -.785, -.325, -.185, .175, .228, .215, '#1d5a38', 'green'); tub(b, -.26, .235, -.185, .19, 0, .215, '#8e1f1a', 'red'); tub(b, .30, .78, -.18, .18, 0, .225, '#1c1e22', 'black'); tub(b, .295, .775, -.175, .185, .228, .225, '#1d5a38', 'green'); tub(b, .305, .785, -.18, .18, .456, .215, '#8e1f1a', 'red')
-    pile(b, 'tomato', -.765, -.345, -.165, .155, .432, .036, None, .55, 10); tag(b, -.44, -.13, .555, ('DOMATES', '35 TL'), 'tomato', -8); g = greens()
+    pile(b, 'tomato', -.765, -.345, -.165, .155, .428, .043, None, .40, 7); tag(b, -.44, -.13, .555, ('DOMATES', '35 TL'), 'tomato', -8); g = greens()
     for x, y, r in ((-.165, -.085, .098), (-.005, -.095, .094), (.145, -.080, .098), (-.095, .075, .10), (.075, .080, .098)): lettuce(b, x, y, .212, r, g)
-    tag(b, .135, -.165, .315, ('MARUL', '15 TL'), 'lettuce', 6); au = P.fruit('aubergine2', '#1d0f28', '#2c1838', .13, coat=.5); pe = P.plain('calyx', '#4b6b2a', .6, .3); gp = P.fruit('pepper2', '#5f8f22', '#86ac34', .24, coat=.25)
+    tag(b, .135, -.165, .315, ('MARUL', '15 TL'), 'lettuce', 6); au = eggplant(); gp = P.fruit('pepper2', '#5f8f22', '#86ac34', .24, coat=.25)
     for i in range(14):
         j = i // 8; x = .345 + .056 * (i % 8) + .03 * j; y = -.055 + .02 * j + b.r.uniform(-.02, .02)
         if x > .76: continue
-        with b.at(x=x, y=y, z=.655 + .036 * j + .006 * math.sin(i * 2.1), rot=90 + b.r.uniform(-9, 9), ry=90 + b.r.uniform(-4, 4)): turn(b, [(0, -.118), (.020, -.112), (.032, -.085), (.036, -.045), (.032, .015), (.023, .060), (.019, .078), (.024, .080, pe), (.008, .094, pe), (.005, .124, pe), (0, .125, pe)], au, 10)
+        with b.at(x=x, y=y, z=.655 + .036 * j + .006 * math.sin(i * 2.1), rot=90 + b.r.uniform(-9, 9), ry=90 + b.r.uniform(-4, 4)): turn(b, [(0, -.118), (.020, -.112), (.032, -.085), (.036, -.045), (.032, .015), (.023, .060), (.021, .080), (.008, .094), (.005, .124), (0, .125)], au, 10)
     for i in range(11): x = .35 + .040 * i; y = .115 + b.r.uniform(-.015, .015); _tube(b, spline([(x - .012, y - .085, .672), (x + b.r.uniform(-.015, .015), y - .02, .688), (x + .004, y + .055, .676)], 3), [.003, .009, .013, .016, .017, .016, .012], gp, 8, True)
     tag(b, .42, -.15, .735, ('PATLICAN', '30 TL'), 'aubergine', 10); b.extras = dict(kind='prop'); return b
 
@@ -268,28 +278,28 @@ def cat(b, x, y, z, rot, m, pose='sit', k=1.0):
 # ---------------------------------------------------------------------------------------------------- iron and tin
 def hydrant(name='hydrant', seed=55):
     """Fire hydrant, 0.83 m: flange with bolts, ribbed barrel, domed bonnet with its nut, a large outlet to the street and one on each side, caps on chains."""
-    b = B(name, seed); red = K.paint('hydrant_red', '#b5150f', 0.0, None, None, None, .55, .17, seed, .30, rust=.35); al = P.shine('hyd_alu', '#8f9294', .30, 4.0, .7); st = P.shine('hyd_bolt', '#5d6062', .4, 3.0, .6, rust=.4); ch = P.shine('hyd_chain', '#6f7274', .35, 4.0, .5)
-    turn(b, [(.165, 0), (.172, .004), (.172, .030), (.165, .036), (.118, .037), (.106, .046), (.098, .062)], red, 32); turn(b, [(.098, .062), (.096, .235), (.104, .243), (.128, .247), (.132, .252), (.132, .268), (.126, .273), (.106, .277), (.099, .288), (.097, .30)], red, 32); turn(b, [(.097, .30), (.095, .565), (.100, .575), (.124, .581), (.128, .586), (.128, .606), (.123, .612), (.112, .616), (.110, .628), (.107, .660), (.095, .700), (.072, .733), (.045, .752), (.030, .757), (.030, .770), (.024, .774)], red, 32); turn(b, [(.026, .772), (.023, .824), (.017, .831), (0, .831)], al, 5, smooth=False)
+    b = B(name, seed); red = K.paint('hydrant_red', '#b5150f', 0.0, None, None, None, .22, .17, seed, .16, rust=.30); al = P.shine('hyd_alu', '#8f9294', .30, 4.0, .7); st = P.shine('hyd_bolt', '#5d6062', .4, 3.0, .6, rust=.4); ch = P.shine('hyd_chain', '#6f7274', .35, 4.0, .5)
+    turn(b, [(.172, 0), (.172, .030), (.165, .036), (.118, .037), (.098, .062), (.096, .235), (.128, .247), (.132, .268), (.106, .277), (.097, .30), (.095, .565), (.124, .581), (.128, .606), (.112, .616), (.110, .640), (.096, .698), (.070, .734), (.030, .757), (.024, .774)], red, 20); turn(b, [(.026, .772), (.023, .824), (0, .831)], al, 5, smooth=False)
     for i in range(8):
-        a = TAU * (i + .5) / 8; c, q = math.cos(a), math.sin(a); T.turn_at(b, .142 * c, .142 * q, .036, [(.0145, 0), (.0145, .010), (.009, .013), (0, .014)], st, 6); T.turn_at(b, .1165 * c, .1165 * q, .271, [(.009, 0), (.009, .008), (0, .010)], st, 6); T.turn_at(b, .1125 * c, .1125 * q, .611, [(.009, 0), (.009, .008), (0, .010)], st, 6)
-        with b.at(rot=45 * i): P.skin(b, [[(r - (.012 if s else 0), s * w, z) for s, w in ((-1, .008), (0, 0), (1, .008))] for r, z in ((.117, .624), (.114, .660), (.102, .702), (.079, .738), (.050, .760))][::1], red, flip=True)
+        a = TAU * (i + .5) / 8; c, q = math.cos(a), math.sin(a); T.turn_at(b, .142 * c, .142 * q, .036, [(.0145, 0), (.0145, .010), (0, .014)], st, 6); T.turn_at(b, .1165 * c, .1165 * q, .271, [(.009, 0), (.009, .008), (0, .010)], st, 5); T.turn_at(b, .1125 * c, .1125 * q, .611, [(.009, 0), (.009, .008), (0, .010)], st, 5)
+        with b.at(rot=45 * i): P.skin(b, [[(r - (.020 if s else 0), s * .010, z) for s in (-1, 0, 1)] for r, z in ((.121, .612), (.119, .645), (.105, .702), (.079, .740), (.034, .768))], red, flip=True)
     for rot, r, L in ((0, .058, .050), (90, .044, .055), (-90, .044, .055)):
-        with b.at(rot=rot, z=.468), b.at(rx=90): turn(b, [(r + .014, .080), (r + .010, .104), (r + .010, .098 + L * .35)], red, 26); turn(b, [(r + .010, .098 + L * .35), (r + .022, .100 + L * .36), (r + .022, .100 + L * .62), (r + .012, .100 + L * .68), (r + .010, .100 + L), (r * .72, .100 + L + .014), (.018, .100 + L + .018)], al, 26); turn(b, [(.019, .100 + L + .016), (.017, .100 + L + .042), (0, .100 + L + .043)], al, 5, smooth=False); [b.box(-.006, .006, -.006, .006, 0, 0, al) for _ in ()]
-    for s in (-1, 1): L = [(s * .165, -.03, .43), (s * .14, -.085, .375), (s * .085, -.125, .365), (s * .035, -.150, .40)]; p = spline(L, 5); [_link(b, p[i], p[i + 1], ch, i) for i in range(len(p) - 1)]
+        with b.at(rot=rot, z=.468), b.at(rx=90): turn(b, [(r + .010, .080), (r + .010, .098 + L * .35)], red, 16); turn(b, [(r + .010, .098 + L * .35), (r + .022, .100 + L * .40), (r + .020, .100 + L * .66), (r + .008, .100 + L), (r * .66, .100 + L + .014), (.016, .100 + L + .018)], al, 16); turn(b, [(.019, .100 + L + .016), (.017, .100 + L + .042), (0, .100 + L + .043)], al, 5, smooth=False)
+    for s in (-1, 1): L = [(s * .165, -.03, .43), (s * .14, -.085, .375), (s * .085, -.125, .365), (s * .035, -.150, .40)]; p = spline(L, 3); [_link(b, p[i], p[i + 1], ch, i, .0032, .0085) for i in range(len(p) - 1)]
     b.extras = dict(kind='prop'); return b
 
 
 def _link(b, p, q, m, i, r=.0026, w=.0075):
     """One link of a chain from p to q."""
     M4, L = P.frame(p, q)
-    with b.at(m=M4), b.at(x=L / 2, rx=90 * (i % 2) + 20): e = L * .5 + .004; _tube(b, [(-e + w * .6, -w, 0), (e - w * .6, -w, 0), (e, 0, 0), (e - w * .6, w, 0), (-e + w * .6, w, 0), (-e, 0, 0)], r, m, 5, closed=True)
+    with b.at(m=M4), b.at(x=L / 2, rx=90 * (i % 2) + 20): e = L * .5 + .004; _tube(b, [(-e * .15, -w, 0), (e, 0, 0), (e * .15, w, 0), (-e, 0, 0)], r, m, 3, closed=True)
 
 
 def letter_box(name='letter_box', seed=54):
     """Yellow pillar box, 1.43 m: rounded sheet steel on a black plinth, a hooded slot, a door with hinges and lock, times of collection."""
     b = B(name, seed); O = rrect(-.205, .205, -.185, .185, .060, 5); pic = canvas(760, 900, (0, 0, 0, 0)); d = T.P_draw(pic); ink = '#17191d'; write(pic, 'POSTA', (380, 150), 270, ink, 'BarlowCondensed-700', spacing=10, max_width=700); d.rounded_rectangle([130, 330, 630, 660], 26, outline=ink, width=26); d.line([(142, 350), (380, 540), (618, 350)], fill=ink, width=26, joint='curve'); write(pic, 'HER GÜN TOPLANIR', (380, 780), 92, ink, 'BarlowCondensed-700', spacing=4, max_width=700)
     side = canvas(1300, 300, (0, 0, 0, 0)); write(side, 'POSTA', (650, 160), 330, ink, 'BarlowCondensed-700', spacing=30, max_width=1240); side = side.rotate(90, expand=True); u1 = .145 + math.pi / 2 * .060 + .125; door = [(-.150, .30), (.150, .30), (.150, .985), (-.150, .985), (-.150, .30)]
-    m = K.paint('postyellow', '#f2b40a', 0.0, None, dict(f=[door]), None, .50, .16, seed, .45, extra=None, decals=[('f', -.128, .128, .600, .900, pic), ('f', -u1 - .055, -u1 + .055, .56, 1.04, side), ('f', u1 - .055, u1 + .055, .56, 1.04, side)], rust=.22); m.dens = 1.5; bk = K.K().black; al = P.shine('post_steel', '#8f9296', .16, 5.0, .4)
+    m = K.paint('postyellow', '#f2b40a', 0.0, None, dict(f=[door]), None, .50, .16, seed, .45, extra=None, decals=[('f', -.128, .128, .600, .900, pic), ('f', -u1 - .055, -u1 + .055, .56, 1.04, side), ('f', u1 - .055, u1 + .055, .56, 1.04, side)], rust=.08); m.dens = 1.5; bk = K.K().black; al = P.shine('post_steel', '#8f9296', .16, 5.0, .4)
     wrap(b, O, [(-.004, 0), (.012, .004), (.012, .100), (.004, .112), (-.004, .114)], bk); wrap(b, O, [(-.006, .112), (.0, .118), (.0, 1.215), (.006, 1.222), (.010, 1.232), (.010, 1.252), (.004, 1.262), (-.004, 1.300), (-.022, 1.345), (-.052, 1.382), (-.092, 1.408), (-.130, 1.418)], m, top=m)
     dk = P.plain('slot', '#08080a', .95, .05); q = rrect(-.125, .125, 1.075, 1.118, .012, 3); y = -.185; b.face([(p[0], y - .0012, p[1]) for p in q], dk); sweep(b, [(p[0], y, p[1]) for p in q], [(-.004, -.010), (.010, -.010), (.010, .002), (-.004, .004)], al, closed=True, up=(0, -1, 0)); P.skin(b, [[(x, y + yy, z) for x in np.linspace(-.140, .140, 5)] for yy, z in ((-.074, 1.112), (-.078, 1.118), (-.060, 1.134), (.0, 1.152))], m); P.skin(b, [[(x, y + yy, z) for x in np.linspace(-.140, .140, 5)] for yy, z in ((-.074, 1.110), (.0, 1.142))][::-1], m)
     [b.face([(x, y - .074, 1.111), (x, y - .078, 1.118), (x, y - .060, 1.134), (x, y, 1.152), (x, y, 1.142)][::1 if x > 0 else -1], m) for x in (-.140, .140)]
@@ -330,19 +340,21 @@ def trash_bags(name='trash_bags', seed=53):
 
 def gas_bottles(name='gas_bottles', seed=59):
     """Three gas bottles on a pallet with a chain in front, 1.05 m wide: rolled shoulders, foot ring, collar with grips, brass valve, a warning label."""
-    b = B(name, seed); wd = P.timber('pallet', '#a08558', .55, 9, knots=.8); st = P.shine('gas_chain', '#7b7e80', .35, 4.0, .5, rust=.3); br = P.shine('gasbrass', '#a9802f', .24, 3.4, .4)
+    b = B(name, seed); wd = P.timber('pallet', '#a08558', .55, 9, knots=.8); br = P.shine('gasbrass', '#a9802f', .24, 3.4, .4)
     for y in (-.155, 0, .155): rbox(b, -.54, .54, y - .035, y + .035, 0, .030, wd, .004)
     for i in range(7): x = -.49 + .163 * i; rbox(b, x - .055, x + .055, -.19, .19, .030, .048, wd, .003, along='y')
     im = canvas(520, 420, '#f6f3ea'); d = T.P_draw(im); d.rectangle([10, 10, 509, 409], outline='#17191d', width=10); d.polygon([(130, 36), (232, 210), (28, 210)], fill='#f2c418', outline='#17191d'); d.line([(130, 36), (232, 210), (28, 210), (130, 36)], fill='#17191d', width=12); d.polygon([(130, 92), (156, 150), (142, 188), (116, 188), (104, 150)], fill='#c2281e'); write(im, 'DİKKAT', (372, 92), 104, '#c2281e', 'BarlowCondensed-700', max_width=250); write(im, 'TÜP GAZ', (372, 178), 72, '#17191d', 'BarlowCondensed-700', max_width=250); [d.line([(40, y), (480, y)], fill='#8c8f94', width=8) for y in (266, 300, 334, 368)]; lab = P.printed('gaslabel', im, .08, .35, .5); lab.dens = 2.4
     for i, (x, col, tn, a) in enumerate(((-.345, '#d9d6cc', 1.0, 10), (0, '#e8a412', 0.0, 40), (.345, '#2b5d86', 0.0, -15))):
         m = K.paint(f'gas2_{i}', col, tn, [('#efe9da', lambda q, a_, c, f: step(np.abs(c - .405), .024, .022) * (q.uv[:, 0] < 9), 0.0)], None, None, .55, .20, seed + i, .28, rust=.42)
         with b.at(x=x, z=.048, rot=a):
-            turn(b, [(.112, 0), (.118, .003), (.121, .030), (.118, .046), (.128, .058), (.146, .078), (.155, .108), (.1565, .150), (.1565, .262), (.159, .268), (.159, .276), (.1565, .282), (.1565, .420), (.153, .462), (.141, .500), (.119, .530), (.086, .549), (.046, .557)], m, 34); turn(b, [(.034, .553), (.034, .580), (.022, .586), (.019, .622), (.012, .628), (0, .628)], br, 14); turn(b, [(.099, .541), (.101, .566)], m, 34); turn(b, [(.097, .566), (.095, .541)], m, 34)
-            for a0 in (18, 108, 198, 288): turn(b, [(.101, .560), (.103, .635)], m, 6, a0, a0 + 42); turn(b, [(.099, .635), (.097, .560)], m, 6, a0, a0 + 42)
-            turn(b, [(.095, .632), (.103, .630), (.109, .640), (.110, .655), (.105, .667), (.098, .664), (.094, .650), (.095, .632)], m, 34)
-            with b.at(z=.603, ry=90): turn(b, [(.010, 0), (.010, .034), (.027, .036), (.027, .047), (.022, .050), (0, .050)], br, 16)
+            turn(b, [(.116, 0), (.121, .030), (.119, .046), (.144, .076), (.1565, .125), (.1565, .420), (.150, .470), (.128, .522), (.090, .549), (.046, .557)], m, 22); turn(b, [(.034, .553), (.034, .580), (.022, .586), (.019, .622), (0, .628)], br, 9); turn(b, [(.099, .541), (.101, .566)], m, 22); turn(b, [(.097, .566), (.095, .541)], m, 22)
+            for a0 in (18, 108, 198, 288): turn(b, [(.101, .560), (.103, .635)], m, 3, a0, a0 + 42); turn(b, [(.099, .635), (.097, .560)], m, 3, a0, a0 + 42)
+            turn(b, [(.095, .632), (.107, .634), (.110, .652), (.102, .667), (.094, .652), (.095, .632)], m, 22)
+            with b.at(z=.603, ry=90): turn(b, [(.010, 0), (.010, .034), (.027, .036), (.027, .047), (0, .050)], br, 10)
         with b.at(x=x): b.sheet(lambda u, v: (.1585 * math.sin((u - .5) * .92), -.1585 * math.cos((u - .5) * .92), .262 + .098 * v), 6, 1, lab)
-    p = spline([(-.53, -.10, .36), (-.345, -.170, .335), (-.17, -.125, .310), (0, -.170, .335), (.17, -.125, .305), (.345, -.170, .335), (.53, -.10, .36)], 8); [_link(b, p[i], p[i + 1], st, i, .0030, .0085) for i in range(len(p) - 1)]; b.extras = dict(kind='prop'); return b
+    we = P.plain('gasstrap', '#c2461c', .7, .2, vary=.2, dirt=.3); al = P.shine('gasbuckle', '#8f9296', .25, 4.0, .4); R = .1595; path = [(-.548, .155), (-.546, .02)] + [(x + R * math.sin(math.radians(t)), -R * math.cos(math.radians(t))) for x in (-.345, 0, .345) for t in ((-88, -58, -29, 0, 26) if x < 0 else (-26, 0, 26) if x == 0 else (-26, 0, 29, 58, 88))] + [(.546, .02), (.548, .155)]; o = np.array(path); t = np.gradient(o, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); q = np.column_stack([t[:, 1], -t[:, 0]]); P.skin(b, [[(x + a * n_[0], y + a * n_[1], .325 + h) for (x, y), n_ in zip(o, q)] for a, h in ((0, -.021), (.0035, -.0195), (.0035, .0195), (0, .021))], we)
+    with b.at(x=.115, y=-.157): rbox(b, -.034, .034, -.016, .004, .296, .354, al, .005, 'b'); rbox(b, -.026, .026, -.028, -.014, .330, .346, al, .004, 'b')
+    b.extras = dict(kind='prop'); return b
 
 
 # ---------------------------------------------------------------------------------------------------- all of them
