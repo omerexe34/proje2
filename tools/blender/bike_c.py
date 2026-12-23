@@ -115,17 +115,17 @@ def atlas(whole):
 
 
 def art_brush():
-    """Brushed aluminium: fine streaks along u, a pattern that repeats every half picture."""
+    """Polished aluminium: the last fine streaks along u, a pattern that repeats every half picture."""
     from scipy.ndimage import gaussian_filter
-    p = B.Art('brush', '#ffffff', .40, 1.0); W, H = BR; h, w = int(H / 2 / p.px), int(W / 2 / p.px); r = np.random.default_rng(7); n = lambda a, b: (lambda q: q / q.std())(gaussian_filter(r.standard_normal((h, w)), (a, b), mode='wrap')); t = lambda q: q[(p.Y / (H / 2) * h).astype(int) % h, (p.X / (W / 2) * w).astype(int) % w]
-    fine, wide = t(n(.45, .011 / p.px)), t(n(1.6, .020 / p.px)); p.c *= np.clip(.965 + .014 * fine + .010 * wide, 0, 1)[..., None]; p.r = np.clip(.36 + .030 * fine + .020 * wide, .2, .6); p.z = 5.0e-6 * fine; return p
+    p = B.Art('brush', '#ffffff', .18, 1.0); W, H = BR; h, w = int(H / 2 / p.px), int(W / 2 / p.px); r = np.random.default_rng(7); n = lambda a, b: (lambda q: q / q.std())(gaussian_filter(r.standard_normal((h, w)), (a, b), mode='wrap')); t = lambda q: q[(p.Y / (H / 2) * h).astype(int) % h, (p.X / (W / 2) * w).astype(int) % w]
+    fine, wide = t(n(.45, .011 / p.px)), t(n(1.6, .020 / p.px)); p.c *= np.clip(.965 + .014 * fine + .010 * wide, 0, 1)[..., None]; p.r = np.clip(.17 + .016 * fine + .014 * wide, .10, .4); p.z = 1.6e-6 * fine; return p
 
 
 def art_blast():
     """Forged and glass blasted aluminium: a fine even grain, a pattern that repeats every half picture."""
     from scipy.ndimage import gaussian_filter
-    p = B.Art('blast', '#ffffff', .46, 1.0); W, H = BL; h, w = int(H / 2 / p.px), int(W / 2 / p.px); r = np.random.default_rng(3); n = lambda a: (lambda q: q / q.std())(gaussian_filter(r.standard_normal((h, w)), a, mode='wrap')); t = lambda q: q[(p.Y / (H / 2) * h).astype(int) % h, (p.X / (W / 2) * w).astype(int) % w]
-    fine, wide = t(n(.55)), t(n(9)); p.c *= np.clip(.97 + .010 * fine + .008 * wide, 0, 1)[..., None]; p.r = np.clip(.45 + .014 * fine + .012 * wide, .2, .7); p.z = 1.2e-6 * fine; return p
+    p = B.Art('blast', '#ffffff', .31, 1.0); W, H = BL; h, w = int(H / 2 / p.px), int(W / 2 / p.px); r = np.random.default_rng(3); n = lambda a: (lambda q: q / q.std())(gaussian_filter(r.standard_normal((h, w)), a, mode='wrap')); t = lambda q: q[(p.Y / (H / 2) * h).astype(int) % h, (p.X / (W / 2) * w).astype(int) % w]
+    fine, wide = t(n(.55)), t(n(9)); p.c *= np.clip(.97 + .010 * fine + .008 * wide, 0, 1)[..., None]; p.r = np.clip(.31 + .012 * fine + .012 * wide, .2, .7); p.z = 1.2e-6 * fine; return p
 
 
 GL, GW, G_TIP = .3802, .0525, (.034, .010)           # the guard of the down tube laid flat: length, width; how far its corners stay behind the point in front and at the bottom bracket
@@ -388,24 +388,6 @@ ROCKET = [[(0, 1.0), (.10, .86), (.17, .66), (.19, .40), (.15, .12), (-.15, .12)
 FLAME = [[(-.12, .05), (.12, .05), (.15, -.10), (.07, -.06), (.05, -.30), (0, -.16), (-.06, -.36), (-.07, -.08), (-.15, -.12)]]
 
 
-_BLOCK = {}
-
-
-def block_depth(P, dx, dy, grow, rim, r, st=.00016):
-    """Depth of block letters P: swept along (-dx, -dy), a rim round letters (grow) and sweep (rim), and notches narrower than 2 r closed, so that no slivers stay in them. Polygons of its outline."""
-    key = (len(P), round(float(np.concatenate(P).sum()), 6), dx, dy, grow, rim, r)
-    if key not in _BLOCK: _BLOCK[key] = _block_depth(P, dx, dy, grow, rim, r, st)
-    return _BLOCK[key]
-
-
-def _block_depth(P, dx, dy, grow, rim, r, st):
-    from scipy.ndimage import distance_transform_edt as edt, gaussian_filter, map_coordinates
-    from skimage.measure import find_contours, approximate_polygon
-    Q_ = np.concatenate(P); lo, hi = Q_.min(0) - .012, Q_.max(0) + .008; X, Y = np.meshgrid(np.arange(lo[0], hi[0], st), np.arange(lo[1], hi[1], st), indexing='ij'); d = FK._poly_sd(X.ravel(), Y.ravel(), Q_, np.r_[0, np.cumsum([len(q) for q in P])].astype(np.int64)).reshape(X.shape).astype(float); I, J = np.indices(X.shape).astype(float)
-    b = np.minimum.reduce([d - grow] + [map_coordinates(d, [I + dx * t / st, J + dy * t / st], order=1, mode='nearest') - rim for t in np.linspace(.04, 1, 25)]); m = b < 0; m |= edt(edt(~m) * st < r) * st > r; f = gaussian_filter((edt(~m) - edt(m)) * st, 1.5)
-    return [c for c in (approximate_polygon(q[:-1], .35) * st + lo for q in find_contours(f, 0)) if len(c) > 3]
-
-
 def word(text, h, gap=.115, slant=.17, sx=1.0):
     """A word in the fat letters -> (polygons, width); stands on 0, h high. The spark on the I stays round however wide the letters are."""
     P, x = [], 0.0
@@ -416,74 +398,23 @@ def word(text, h, gap=.115, slant=.17, sx=1.0):
     return P, (x - gap + slant) * h
 
 
-def shards(s0, back, rows, lo, hi, n=8):
-    """A field from s0 to back between lo and hi whose front end breaks into blades: rows (height where the blade ends, tip along, tip across)."""
-    P = [(s0, lo), (back, lo)]; w = lo
-    for e, ts, tw in rows: k = np.linspace(0, 1, n)[1:, None]; a, t, b = np.array([back, w]), np.array([ts, tw]), np.array([back, e]); m1, m2 = (a + t) / 2 + [0, (tw - w) * .22], (t + b) / 2 + [0, (tw - e) * -.10]; P += [*((1 - k) ** 2 * a + 2 * k * (1 - k) * m1 + k * k * t), *((1 - k) ** 2 * t + 2 * k * (1 - k) * m2 + k * k * b)]; w = e
-    return np.array([tuple(q) for q in P] + [(s0, hi)])
-
-
 def needle(a, b, w, fat=.38):
     """A spark that flies from a to b: thin at both ends, w wide."""
     a, b = np.array(a, float), np.array(b, float); d = b - a; n = np.array([-d[1], d[0]]) / np.linalg.norm(d); t = np.linspace(0, 1, 13); h = w / 2 * np.where(t < fat, np.sin(np.minimum(t / fat, 1) * math.pi / 2) ** .8, np.clip(np.cos(np.clip((t - fat) / (1 - fat), 0, 1) * math.pi / 2), 0, 1) ** 1.25); X = a + d * t[:, None]; return np.vstack([X + n * h[:, None], (X - n * h[:, None])[-2:0:-1]])
 
 
+def fade(q):
+    """How much of the second colour covers the first one: none at the head, all of it towards the rear end and the bottom bracket."""
+    t = np.clip((q[:, 0] * .80 + q[:, 1] * .60 - .085) / .43, 0, 1); return 1 - (t * t * (3 - 2 * t)) ** 1.15
+
+
 def design(tag, ink):
-    """s, w: along the down tube from the bottom bracket and across it; ts, us: along top tube and seat tube."""
-    if tag == 'stay': return stay_art(ink)
-    f = Front.get(); q = np.c_[ink.x, ink.y]; R = {n: f.tube(n, q) for n in ('dt', 'tt', 'st')}; side = np.where(ink.z >= 0, 1.0, -1.0); L = f.t['dt'].L; s, w = L - R['dt'][0], R['dt'][1]; ts, tw = f.t['tt'].L - R['tt'][0], R['tt'][1]; us, uw = R['st'][0], R['st'][1]; near = {n: np.abs(R[n][1]) - R[n][4] + np.maximum(R[n][2], 0) for n in R}; mm = 1e-3; far = 1.0
-    ondt = (np.abs(w) < .047) & (R['dt'][2] < .004); isst = (near['st'] < near['tt']) & (near['st'] < near['dt'] + .006); istt = (near['tt'] < near['dt']) & (near['tt'] < near['st']); on = lambda k, d: np.where(k, d, far)
-    # the blast: it fills the lower down tube and breaks into blades towards the head tube, a small one goes up the seat tube
-    D = on(ondt, ink.poly(s, w, [shards(-.10, .520, [(-.0150, .690, -.0255), (.0050, .618, -.0050), (.0225, .722, .0135), (.060, .640, .0460)], -.06, .06)])); D = np.minimum(D, on(isst | (np.hypot(*(q - np.array([.05, .10])).T) < .05), ink.poly(us, uw, [shards(-.10, .082, [(-.0060, .190, -.0135), (.0060, .262, .0000), (.050, .200, .0300)], -.05, .05)]))); D = np.where((q[:, 0] < .036) & (q[:, 1] < .130), -.01, D); ink.put(1, D)
-    for k, u, v, rows in ((ondt, s, w, [(2, .470, -.0150, .735, -.0140, 4.2), (2, .500, .0050, .742, .0052, 3.4), (2, .480, .0240, .690, .0262, 3.6), (3, .560, -.0290, .742, -.0262, 2.0), (3, .600, .0135, .752, .0185, 1.8)]), (isst, us, uw, [(2, .060, -.0062, .250, -.0066, 3.0), (2, .070, .0070, .225, .0085, 2.6)])):
-        for c, a0, a1, b0, b1, t in rows: ink.put(c, on(k, ink.poly(u, v, [needle((a0, a1), (b0, b1), t * mm)])))
-    # the bang: blades and needles in all directions, behind the chainring on the right
-    c, h = [], []
-    for i, (a, r1, w_) in enumerate(((-2, .108, 6.0), (24, .118, 7.0), (45, .150, 8.5), (66, .134, 7.5), (84, .118, 7.0), (106, .128, 6.5), (128, .104, 6.0), (150, .100, 6.0), (174, .096, 6.0), (204, .092, 6.0), (232, .100, 6.5), (262, .104, 6.5), (292, .098, 6.5), (322, .110, 6.5), (344, .102, 6.0))): d = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))]); c.append(needle(d * .026, d * r1, w_ * mm, .30)); d = np.array([math.cos(math.radians(a + 10.5)), math.sin(math.radians(a + 10.5))]); h.append(needle(d * .034, d * (r1 + (.022 if i % 2 else -.006)), 2.1 * mm, .35))
-    k = (np.hypot(ink.x, ink.y) < .175) & (s < .172); ink.put(0, on(k, ink.poly(ink.x, ink.y, c))); ink.put(2, on(k, ink.poly(ink.x, ink.y, h)))
-    # the name, both sides, never mirrored
-    h = .0545; P, W = word('FİŞEK', h, gap=.165, sx=1.20); c = .348; u = np.where(side > 0, s - (c - W / 2), (c + W / 2) - s); v = w + .0312; k = np.abs(w) < .041; d = on(k, ink.poly(u, v, P)); body = on(k, ink.poly(u, v, block_depth(P, 5.4 * mm, 4.4 * mm, 2.0 * mm, .7 * mm, 1.4 * mm))); ink.put(2, body - 1.3 * mm); ink.put(0, body); ink.put(3, d)      # letters, their depth in the colour of the frame, a thin line round everything
-    # sparks that fly ahead
-    for a, b, r, c in ((.742, -.0070, .0070, 3), (.700, .0245, .0052, 2), (.664, -.0100, .0042, 3), (.648, .0120, .0036, 2)): ink.put(c, on(ondt, ink.poly(s, w, [np.array(burst((a, b), r * .24, r, 4, .35))])))
-    # top tube: small print on the sides, sparks along its back
-    n = np.abs(tw) < .0125; S = np.where(side > 0, ts - .110, .270 - ts); a, wa = word('FİŞEK', .0118, sx=1.1); d = on(istt & n, ink.poly(S, tw + .0052, a)); ink.put(1, d - 1.0 * mm); ink.put(3, d); S2 = np.where(side > 0, ts - .388, .444 - ts)      # with a thin line in colour 2, so it can be read on every paint
-    for c, t in ((1, 1.7 * mm), (3, 0)): ink.text(c, S - wa - .008, tw + .0040, '200 DH', .0086, .13 + t / .0086, istt & n, slant=.16); ink.text(c, S2, tw + .0035, 'KARBON', .0074, .13 + t / .0074, istt & n, slant=.16)
-    top = istt & (tw > .008) & (np.abs(ink.z) < .020)
-    for c, a0, a1, b0, b1, t in ((1, .050, 0, .470, 0, 13.0), (2, .080, .0072, .400, .0066, 2.8), (2, .110, -.0072, .350, -.0066, 2.8), (3, .150, 0, .560, 0, 2.2)): ink.put(c, on(top, ink.poly(ts, ink.z, [needle((a0, a1), (b0, b1), t * mm)])))
-    # head tube: the rocket
-    r = q - S0; t, hw = r @ SU, r @ SF; k = (hw > 0) & (np.abs(t - .640) < .05); g = lambda ps: [np.array(p) * .044 for p in ps]; ink.put(3, on(k, ink.poly(ink.z, t - .620, g(ROCKET)))); ink.put(2, on(k, ink.poly(ink.z, t - .620, g(FLAME)))); ink.put(0, on(k, np.hypot(ink.z, t - .6480) - .0036))
-
-
-SK_F, SK_B = (.048, .030), .2262                       # the paint on the seat stay: where it begins at the lower and at the upper edge, where it breaks into flames
-
-
-def unroll(u, a, l):
-    """Place round the seat stay: 0 at the lower edge of the outer face, up to its upper corner, round it and across the upper face. a, l: metres up and out from the middle."""
-    h, w, r = SS.v(u).T; H, W = h - r, w - r; c = np.arctan2(np.maximum(l - W, 0), np.maximum(a - H, 1e-9)); return np.where(a < H, a + H, np.where(l < W, 2 * H + r * math.pi / 2 + W - l, 2 * H + r * (math.pi / 2 - c)))
-
-
-def stay_art(ink):
-    """The rear carries the colours on: a flame that trails from the rocker towards the axle, with the name."""
-    mm = 1e-3; side = np.where(ink.z >= 0, 1.0, -1.0); q = np.c_[ink.x, ink.y, np.abs(ink.z)]; U = np.linspace(0, SS.L, 1200); i = cKDTree(SS.c(U)).query(q)[1]; X, T, up, b = SS.frame(U[i]); d = q - X; u = U[i] + (d * T).sum(1); up = up * np.where(up[:, 1:2] > 0, 1, -1); a = (d * up).sum(1); t = unroll(u, a, (d * b).sum(1)) / mm; ink.put(1, np.full(len(u), -1.0)); f = u - SK_F[0] + (SK_F[0] - SK_F[1]) * np.clip(t / 35, 0, 1)
-    for c, u0, t0, u1, t1, w in ((0, .040, 30.6, .300, 29.6, 6.0), (2, .036, 26.2, .286, 25.0, 2.6), (0, .056, 2.0, .280, 3.2, 3.4), (2, .110, 4.8, .262, 5.6, 1.6), (3, .150, 31.0, .262, 30.4, 1.6)): ink.put(c, ink.poly(u, t * mm, [needle((u0, t0 * mm), (u1, t1 * mm), w * mm, .22)]))
-    ink.put(2, np.abs(f - .0052) - 1.3 * mm); h = .0142; P, W = word('FİŞEK', h, gap=.165, sx=1.30); x, y = W / 2 - (u - .132) * side, a + h / 2 - .0004; o = t < 24; on = lambda d: np.where(o, d, 1.0); d = on(ink.poly(x, y, P)); body = np.minimum.reduce([d - .8 * mm] + [on(ink.poly(x + 1.7 * mm * k, y + 1.3 * mm * k, P)) - .35 * mm for k in (.33, .66, 1)]); ink.put(0, body); ink.put(3, d)
-
-
-def stay_skin():
-    """Paint on the outer and the upper face of the right seat stay, its lower end cut into flames -> (Geo, uv in metres)."""
-    from mathutils.geometry import delaunay_2d_cdt
-    from mathutils import Vector
-    um = .13; h, w, r = SS.v(np.array([um]))[0]; H, W = h - r, w - r; tk = np.r_[0, H, 2 * H, 2 * H + r * math.pi / 4, 2 * H + r * math.pi / 2, 2 * H + r * math.pi / 2 + W, 2 * H + r * math.pi / 2 + 2 * W]; Y = tk[-1]
-    O = shards(0, SK_B, [(.0078, .286, .0036), (.0166, .262, .0124), (.0262, .310, .0216), (Y, .282, .0312)], 0, Y, 5); O[0, 0], O[-1, 0] = SK_F; rows = [q for q in SS.u if SK_F[1] < q < .31]; V = [*O]; E = [(i, (i + 1) % len(O)) for i in range(len(O))]
-    for a, b in [((0, y), (SS.L, y)) for y in tk[1:-1]] + [((q, -.001), (q, Y + .001)) for q in rows]: E.append((len(V), len(V) + 1)); V += [np.array(a), np.array(b)]
-    v, _, F, _, _, _ = delaunay_2d_cdt([Vector(q) for q in (np.array(V) * 50).tolist()], E, [], 0, 1e-6); P = np.array([tuple(q) for q in v]) / 50; F = np.array(F, int); F = F[FK.inside(O, P[F].mean(1))]; k = np.unique(F); F = np.searchsorted(k, F); P = P[k]
-    c = np.interp(P[:, 1], tk, np.arange(7)); i = np.minimum(c.astype(int), 5); f = (c - i)[:, None]; n = np.array([5, 4, 3, 2, 1, 0, 15]); e = (P[:, 1] > 1e-6) & (P[:, 1] < Y - 1e-6); G, N = SS.ring(P[:, 0]); j = np.arange(len(P)); X = G[j, n[i]] * (1 - f) + G[j, n[i + 1]] * f; N = unit(N[j, n[i]] * (1 - f) + N[j, n[i + 1]] * f); g = facing(X + N * (.00020 * e)[:, None], F, N)
-    return g, P[g.F]
-
-
-def bare(g):
-    """The tube of the seat stay without the faces that lie under the paint."""
-    n, m = len(SS.u), 17; i, j = g.F // m, g.F % m; a, b = np.nonzero(SS.u > max(SK_F))[0][0], np.nonzero(SS.u <= SK_B)[0][-1]; k = ((i >= a) & (i <= b)).all(1) & ((j <= 5).all(1) | (j >= 15).all(1)); return Geo(g.V, g.F[~k], g.N[~k], g.UV[~k], g.C)
+    """The first colour runs into the second one, the name lies on both, plain, in the fourth. s, w: along the down tube from the bottom bracket and across it; ts, tw: the same for the top tube."""
+    f = Front.get(); q = np.c_[ink.x, ink.y]; R = {n: f.tube(n, q) for n in ('dt', 'tt', 'st')}; side = np.where(ink.z >= 0, 1.0, -1.0); L = f.t['dt'].L; s, w = L - R['dt'][0], R['dt'][1]; ts, tw = f.t['tt'].L - R['tt'][0], R['tt'][1]; near = {n: np.abs(R[n][1]) - R[n][4] + np.maximum(R[n][2], 0) for n in R}
+    istt = (near['tt'] < near['dt']) & (near['tt'] < near['st']); on = lambda k, d: np.where(k, d, 1.0); M = ink.M; M[:] = 0; M[:, 0] = np.round(fade(q) * 255) / 255
+    h = .0545; P, W = word('FİŞEK', h, gap=.165, sx=1.20); c = .352; u = np.where(side > 0, s - (c - W / 2), (c + W / 2) - s); ink.put(3, on(np.abs(w) < .041, ink.poly(u, w + .0312, P)))      # on both sides, never mirrored
+    a = 'KARBON'; b = FK.strokes(a, .0078)[1]; ink.text(3, np.where(side > 0, ts - .392, .392 + b - ts), tw - .0036, a, .0078, .22, istt & (np.abs(tw) < .0125), slant=.16)
+    r = q - S0; t, hw = r @ SU, r @ SF; k = (hw > 0) & (np.abs(t - .640) < .05); g = lambda ps: [np.array(p) * .044 for p in ps]; ink.put(3, on(k, ink.poly(ink.z, t - .620, g(ROCKET + FLAME)))); ink.put(0, on(k, np.hypot(ink.z, t - .6480) - .0036))      # head tube: the rocket
 
 
 def painted():
@@ -501,8 +432,6 @@ def painted_(size=2048):
             if k == 'side': c.side('Frame', q, lines, 'side'); continue
             m = np.floor(w[..., 0].min(1) / .46).astype(int)
             for i in np.unique(m): j = m == i; c.add('Frame', Geo(q.V, q.F[j], q.N[j]), w[j], 'rim', .9)
-    g, uv = stay_skin()
-    for q in (g, g.mirror_z()): c.add('Swingarm', q, uv if q is g else uv[:, ::-1], 'stay', .95)
     return c.finish(design)
 
 
@@ -582,7 +511,7 @@ def part(f, z0, z1, cham=.0012, d=(1.0, 0.0), **k): return brush(FK.milled(FK.bl
 def boss(p, r, z0, z1, c=.0007, n=24): return brush(lathe([(r - c, z0), (r, z0 + c), (r, z1 - c), (r - c, z1), (0, z1)], n, (*p, 0), angle=30), art='blast')
 
 
-ALU_, FORGED = '#c4c7cc', '#aeb2b8'                   # brushed tubes, blasted plates
+ALU_, FORGED = '#d3d7dc', '#b9bec5'                   # polished tubes, plates with a satin skin
 CS, SS = Loft(CS_ROWS, 1), Loft(SS_ROWS, 2)
 P_AT = lambda rows, i: (np.array(rows[i][:2]), rows[i][2])
 
@@ -640,7 +569,7 @@ def g_seat_eye():
     p, z = P_AT(SS_ROWS, 0); e = unit(p - U2_); f = also(U2(circ2(U2_, .0156), (cap2(U2_ + e * .006, p + e * .01, .0132, .0134), .010)), half(p + e * .0010, e)); return cat([part(f, SE_Z[0] + .0014, SE_Z[1], .0012, e), boss(U2_, .0136, SE_Z[0], SE_Z[0] + .0024)])
 
 
-def g_seat_stays(): r = cat([bare(SS.geo()), g_drop(), g_seat_eye(), seam(SS, .0030), seam(SS, SS.L - .0030, -1)]); return cat([r, r.mirror_z(), g_brake_mount()])
+def g_seat_stays(): r = cat([SS.geo(), g_drop(), g_seat_eye(), seam(SS, .0030), seam(SS, SS.L - .0030, -1)]); return cat([r, r.mirror_z(), g_brake_mount()])
 
 
 # ======================================================================================================================
@@ -717,9 +646,20 @@ def g_frame_accent():
     return cat([col, *ears, *[lathe(r, 22, (*S0, 0), (*SU, 0), angle=30) for r in (lo, hi)]])
 
 
+@cached
+def g_head_floor():
+    """Closes the head from below: the skin ends there in one level round the cup, and beside the crown one could look into it."""
+    X = np.concatenate([g.V[g.F].reshape(-1, 3) for g, _, _ in Front.get().mesh()]); X = np.concatenate([X, X * [1, 1, -1]]); u, i = np.unique(np.round(X / 2e-5).astype(np.int64), axis=0, return_inverse=True); P_ = u * 2e-5; E = {}
+    for t in i.reshape(-1, 3).tolist():
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            if a != b: E[min(a, b), max(a, b)] = E.get((min(a, b), max(a, b)), 0) + 1
+    r = P_[:, :2] - S0; near = (np.abs(r @ SU - B.T_HT0) < .025) & (np.linalg.norm(r - SU * B.T_HT0, axis=1) < .060); L = np.array([e for e, k in E.items() if k % 2 and near[e[0]] and near[e[1]]]); c = np.r_[S0 + SU * (B.T_HT0 + .0004), 0]
+    V = np.stack([P_[L[:, 0]], P_[L[:, 1]], np.tile(c, (len(L), 1))], 1); n, a = face_normals(V.reshape(-1, 3), np.arange(3 * len(L)).reshape(-1, 3)); f = n @ np.r_[-SU, 0] < 0; V[f] = V[f][:, ::-1]; return Geo(V.reshape(-1, 3), np.arange(3 * len(L)).reshape(-1, 3), np.tile(np.r_[-SU, 0], (len(L), 3, 1)))
+
+
 def g_frame_black():
-    """Cups of the bottom bracket, seat post."""
-    cups = pair(lathe([(.0236, .0396), (.0244, .0404), (.0244, .0438), (.0214, .0478), (.0150, .0480)], 20)); L = float(np.linalg.norm(CL - MT)); return cat([cups, lathe([(.0155, -.002), (.0155, L - .017), (.0140, L - .012)], 18, (*MT, 0), (*MD, 0))])
+    """Cups of the bottom bracket, seat post, the floor of the head."""
+    cups = pair(lathe([(.0236, .0396), (.0244, .0404), (.0244, .0438), (.0214, .0478), (.0150, .0480)], 20)); L = float(np.linalg.norm(CL - MT)); return cat([cups, g_head_floor(), lathe([(.0155, -.002), (.0155, L - .017), (.0140, L - .012)], 18, (*MT, 0), (*MD, 0))])
 
 
 @cached
@@ -769,7 +709,7 @@ def p_frame():
     for n, g in painted()[0].items(): yield n, 'PAINT_Frame', g
     yield 'Frame', 'Brushed', cat([g_inserts(), g_mount()])
     yield 'Frame', 'Metal', g_frame_metal()
-    yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    yield 'Frame', 'Ano', g_frame_accent().tint('#1d1e21')
     yield 'Frame', 'Black', B.post_print(MT, MD, .0130)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), FK.collar(HOSE[0], (-.99, 0, -.15)).tint('#18191b')])
 
@@ -783,7 +723,7 @@ def p_linkage():
     yield 'Link', 'Brushed', g_chain_stays()
     yield 'Link', 'Metal', g_link_metal()
     yield 'Link', 'Black', g_bow().tint('#18191b')
-    g = g_rocker(); n, _ = face_normals(g.V, g.F); k = (np.abs(n[:, 2]) > .30) & (np.abs(n[:, 2]) < .97); yield 'Rocker', 'PAINT_Accent', Geo(g.V, g.F[~k], g.N[~k]); yield 'Rocker', 'Metal', Geo(g.V, g.F[k], g.N[k]).tint('#d9dbdf')
+    g = g_rocker(); n, _ = face_normals(g.V, g.F); k = (np.abs(n[:, 2]) > .30) & (np.abs(n[:, 2]) < .97); yield 'Rocker', 'Brushed', brush(Geo(g.V, g.F[~k], g.N[~k]), unit(K - U2_), art='blast'); yield 'Rocker', 'Metal', Geo(g.V, g.F[k], g.N[k]).tint('#d9dbdf')
     yield 'Rocker', 'Metal', g_rocker_metal()
 
 
