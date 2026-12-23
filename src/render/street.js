@@ -33,7 +33,7 @@ void main() {
   #endif
   vUv = uv; vUs = uv2; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform mediump sampler2D tile, strip; uniform vec3 uTint; uniform mediump vec3 uTurf; varying vec2 vUv, vUs; varying mediump vec4 vFog;
+uniform mediump sampler2D tile, strip; uniform mediump float uEarth; uniform vec3 uTint; uniform mediump vec3 uTurf; varying vec2 vUv, vUs; varying mediump vec4 vFog;
 ${SHADOW_F}
 ${MOOD}
 #ifdef WET
@@ -59,6 +59,7 @@ void main() {
       s = mix( s, 0.25 * ( textureLod( strip, vec2( u.x, vUs.y ), fine ) + textureLod( strip, vec2( u.y, vUs.y ), fine ) + textureLod( strip, vec2( u.z, vUs.y ), fine ) + textureLod( strip, vec2( u.w, vUs.y ), fine ) ), smoothstep( 0.4, 0.9, vRim.w ) );
     }
   #endif
+  s.rgb = mix( s.rgb, dot( s.rgb, vec3( 0.30, 0.55, 0.15 ) ) * vec3( 1.12, 1.02, 0.90 ), uEarth * ( 1.0 - s.a ) );
   mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   #ifdef TURF
     t.rgb *= mix( vec3( 1.0 ), uTurf, smoothstep( -0.03, 0.05, t.g - t.r ) );      // the green share of the border: as dry as the grass beside it
