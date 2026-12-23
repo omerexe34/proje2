@@ -178,7 +178,7 @@ function simpler(S, g, err, uvw = 1.5, keep = 0, joins = false) {
 }
 
 // What is ridden on lies in the middle of the picture: at 7 cm the eaves, the edge of a sheet and the top of a gutter board were gone (5 % of a roof), one saw into it from 10 to 20 m away
-const fine = (M) => /^(roof|bridge)$/.test(M.kind) && !/^container|_far/.test(M.name);          // (not the containers: a port full of them would cost 70 000 triangles)
+const fine = (M) => /^(roof|bridge|low)$/.test(M.kind) && !/^container|_far/.test(M.name);          // (not the containers: a port full of them would cost 70 000 triangles)
 // Steel boxes that stand about by the hundred: from further off they are boxes with their own pictures on all sides, like the houses (see boxes())
 const BOX = /^container_\d/;
 
