@@ -56,6 +56,7 @@ case $what in
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  peaks) for t in $id "$@"; do node tools/try/peaks.mjs $t places=2 list=14 every=40; done;;      # peaks balat fener mardin: the most expensive places of a ride, trail after trail
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
   shots) node tools/shots.mjs;;
