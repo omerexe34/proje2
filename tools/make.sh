@@ -50,6 +50,7 @@ case $what in
   ride) node tools/try/ride.mjs $id "$@";;
   feel) node tools/try/feel.mjs tmp/made/feel_${id}_$1 $id "$@";;      # feel balat race t0.5,x404:3:4,land*-0.2:8:4 medium 1 crash=62: how a ride feels, in numbers and series of pictures
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
+  horizon) node tools/try/horizon.mjs $id "$@";;          # horizon balat,fener n=8 plates=1: sky and far world as the rider and the mirror see them
   models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
