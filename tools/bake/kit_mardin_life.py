@@ -63,12 +63,17 @@ VLEAF = [foil('vinea', '#4b7226', '#9ab347', 'palm', 15, 0.03), foil('vineb', '#
 
 
 class HULL: on = False                                                  # kit_mardin.main() switches it on: the net of the game gets simple bodies, all single leaves stay in its picture (kit_mardin_slim.py)
-def lush(m):
-    """The same material for faces that are only in the fine model."""
+def lush(m, kind='fine'):
+    """The same material for faces that are only in the fine model (kind 'decal': painted on what lies below)."""
     if not HULL.on: return m
-    q = m.__dict__.get('_lush')
-    if q is None: q = copy.copy(m); q.name = m.name + '~'; q.only = 'fine'; m._lush = q
+    q = m.__dict__.get('_' + kind)
+    if q is None: q = copy.copy(m); q.name = m.name + ('~' if kind == 'fine' else '~~'); q.only = kind; m.__dict__['_' + kind] = q
     return q
+
+
+def leafy(b):
+    """Backs for leaves. With bodies in the net only those need one that have no body behind them."""
+    return BB.leafy(b) if not HULL.on else (BB._backs(b, 0, .002, (), {m.name for m in b.mats if m.name.startswith(('caper', 'fl_c'))}), b)[1]
 
 
 def body(out, deep, dens=1.3):
@@ -173,7 +178,7 @@ def jar(b, x, y, z, k, h=1.0, n=None, handles=True, col='#b97a52', rx=0, rot=0, 
             return
         b.lathe([(0, 0), (r * 0.44, 0), (r * 0.47, h * 0.025), (r * 0.62, h * 0.12), (r * 0.86, h * 0.29), (r * 0.985, h * 0.43), (r * 1.0, h * 0.53), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], KP.clay(col, True), n)
         b.lathe([(r * 0.935, h * 0.68), (r * 0.84, h * 0.75), (r * 0.62, h * 0.835), (r * 0.46, h * 0.885), (r * 0.455, h * 0.925), (r * 0.56, h * 0.965), (r * 0.575, h * 0.985), (r * 0.52, h), (r * 0.42, h * 0.985), (r * 0.37, h * 0.92)], m, n); b.lathe([(r * 0.37, h * 0.92), (0, h * 0.86)], KP.BL.setdefault('jarin', S.flat('jarin', '#4a2c1c', 0.95, dirt=0)), n)
-        for t in (0.583, 0.682): q = r * (0.988 if t < 0.6 else 0.932); b.lathe([(q, h * t - h * 0.012), (q + r * 0.045, h * t - h * 0.004), (q + r * 0.045, h * t + h * 0.006), (q - r * 0.006, h * t + h * 0.014)], m, n)
+        for t in (0.583, 0.682): q = r * (0.988 if t < 0.6 else 0.932); b.lathe([(q, h * t - h * 0.012), (q + r * 0.045, h * t - h * 0.004), (q + r * 0.045, h * t + h * 0.006), (q - r * 0.006, h * t + h * 0.014)], lush(m, 'decal'), n)
         if handles:
             for sd in (-1, 1): b.tube([(sd * r * 0.90, 0, h * 0.665), (sd * r * 1.10, 0, h * 0.715), (sd * r * 1.13, 0, h * 0.80), (sd * r * 0.92, 0, h * 0.875), (sd * r * 0.50, 0, h * 0.905)], [h * 0.034, h * 0.028, h * 0.026, h * 0.027, h * 0.032], m, 6)
 
@@ -199,20 +204,28 @@ _SPINE = np.array([(-0.112, 0.100, 0.010, 0.016), (-0.075, 0.100, 0.028, 0.036),
 
 def pigeon(b, x, y, z, rot=0, s=1.0, white=True, fine=False):
     """Standing dove, 30 cm with its tail: body and neck in one form, folded wings, tail, beak, eyes, pink feet. Looks along +x before turning. white: False = grey with two bars."""
-    kind = 0 if white else 1 + (int(abs(x * 31) * 10) % 3 == 0); n = 9 if fine else 6; pink = KP.BL.setdefault('dove_b', S.flat('dove_b', '#c9705c', 0.6, dirt=0)); dark = KP.BL.setdefault('dove_e', S.flat('dove_e', '#1c1512', 0.25, dirt=0, spec=0.8)); hrn = KP.BL.setdefault('dove_h', S.flat('dove_h', '#c9a58c' if white else '#5d5250', 0.5, dirt=0)); G = _SPINE if fine else _SPINE[[0, 2, 3, 5, 7, 8]]
+    kind = 0 if white else 1 + (int(abs(x * 31) * 10) % 3 == 0); near = fine; fine = fine or HULL.on; n = 9 if fine else 6; pink = KP.BL.setdefault('dove_b', S.flat('dove_b', '#c9705c', 0.6, dirt=0)); dark = KP.BL.setdefault('dove_e', S.flat('dove_e', '#1c1512', 0.25, dirt=0, spec=0.8)); hrn = KP.BL.setdefault('dove_h', S.flat('dove_h', '#c9a58c' if white else '#5d5250', 0.5, dirt=0)); G = _SPINE if fine else _SPINE[[0, 2, 3, 5, 7, 8]]
+    if HULL.on:                                                            # one plain form in the net: tail, belly, breast, neck, head, beak
+        nn = 6 if near else 4; sid = b._sid(); net = body(0.02, 0.07, 1.5); L = [(-0.207, 0.087, 0.006, 0.031), (-0.095, 0.100, 0.024, 0.036), (0.010, 0.102, 0.050, 0.061), (0.066, 0.128, 0.043, 0.047), (0.090, 0.180, 0.023, 0.025), (0.106, 0.208, 0.020, 0.020)]; L = L if near else [L[0], L[2], L[3], L[5]]
+        with b.at(x=x, y=y, z=z, rot=rot, scale=s):
+            Q = [[(px_ - (0.6 * h if 0 < i_ < len(L) - 1 and px_ > 0.05 else 0) * math.sin(a), w * math.cos(a), pz + h * math.sin(a)) for a in np.arange(nn) * 2 * math.pi / nn + (0 if near else math.pi / 4)] for i_, (px_, pz, h, w) in enumerate(L)]
+            for i in range(len(L) - 1):
+                for j in range(nn): e = (j + 1) % nn; b.face((Q[i][j], Q[i][e], Q[i + 1][e], Q[i + 1][j]), net, None, 0.5, False, sid)
+            for j in range(nn): b.face((Q[-1][j], Q[-1][(j + 1) % nn], (0.140, 0, 0.193)), net, None, 0.5, False, sid)
+            b.face([Q[0][j] for j in range(nn)][::-1], net, None, 0.5, False, sid)
     with b.at(x=x, y=y, z=z, rot=rot, scale=s):
-        m = _dove(kind, 'b'); sid = b._sid(); P = G[:, :2]; T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); U = np.linspace(0, 1, len(G)) if fine else np.array([0, 0.25, 0.375, 0.62, 0.88, 1.0]); R = [[(p[0] - t[1] * h * math.sin(a), w * math.cos(a), p[1] + t[0] * h * math.sin(a)) for a in np.arange(n) * 2 * math.pi / n + 0.2] for p, t, (h, w) in zip(P, T, G[:, 2:])]
+        hrn, dark = lush(hrn), lush(dark); m = lush(_dove(kind, 'b')); sid = b._sid(); P = G[:, :2]; T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); U = np.linspace(0, 1, len(G)) if fine else np.array([0, 0.25, 0.375, 0.62, 0.88, 1.0]); R = [[(p[0] - t[1] * h * math.sin(a), w * math.cos(a), p[1] + t[0] * h * math.sin(a)) for a in np.arange(n) * 2 * math.pi / n + 0.2] for p, t, (h, w) in zip(P, T, G[:, 2:])]
         for i in range(len(G) - 1):
             for j in range(n): e = (j + 1) % n; b.face((R[i][j], R[i][e], R[i + 1][e], R[i + 1][j]), m, ((U[i], j / n), (U[i], (j + 1) / n), (U[i + 1], (j + 1) / n), (U[i + 1], j / n)), 0.5, False, sid)
         b.face([R[-1][j] for j in range(n)], m, [(1, 0.5)] * n, 0.5, False, sid)
         for t in range(4): a, c = [(math.cos(q) * 0.0065, math.sin(q) * 0.006) for q in (t * 1.5708, (t + 1) * 1.5708)]; b.face(((0.117, a[0], 0.198 + a[1]), (0.117, c[0], 0.198 + c[1]), (0.143, 0, 0.190)), hrn, smooth=sid + 1)
-        w_ = _dove(kind, 'w'); tl = _dove(kind, 't')
+        w_ = lush(_dove(kind, 'w')); tl = lush(_dove(kind, 't'))
         for sd in (-1, 1):
             b.face([(0.103 + 0.0052 * math.cos(q), sd * 0.0222, 0.203 + 0.0052 * math.sin(q)) for q in np.arange(5 if fine else 3) * (1.2566 if fine else 2.094)][::-sd], dark)
             up = ((0.056, 0.026, 0.150), (0.000, 0.030, 0.1385), (-0.070, 0.021, 0.1235), (-0.158, 0.009, 0.108)); lo = ((0.052, 0.046, 0.098), (0.004, 0.047, 0.075), (-0.060, 0.038, 0.084), (-0.158, 0.011, 0.103)); mi = ((0.062, 0.0465, 0.126), (0.002, 0.0585, 0.110), (-0.066, 0.046, 0.107), (-0.160, 0.016, 0.106)); ws = b._sid()
             for A, D in ((lo, mi), (mi, up)) if fine else ((lo, up),):
                 for i in range(3): q = [(A[i][0], sd * A[i][1], A[i][2]), (A[i + 1][0], sd * A[i + 1][1], A[i + 1][2]), (D[i + 1][0], sd * D[i + 1][1], D[i + 1][2]), (D[i][0], sd * D[i][1], D[i][2])]; v0 = 0 if A is lo else 0.5; v1 = v0 + (0.5 if fine else 1.0); t = [(i / 3, v0), ((i + 1) / 3, v0), ((i + 1) / 3, v1), (i / 3, v1)]; b.face(q if sd > 0 else q[::-1], w_, t if sd > 0 else t[::-1], 0.5, False, ws)
-            g = sd * 0.019; b.tube([(0.010, g, 0.062), (0.020, g, 0.002)], 0.0052, pink, 3) if fine else b.quad((0.004, g, 0.062), (0.018, g - 0.007, 0.0), (0.018, g + 0.007, 0.0), (0.012, g, 0.062), pink); fine and b.face(((0.012, g - 0.004, 0.003), (0.052, g - 0.013, 0.003), (0.034, g, 0.003), (0.052, g + 0.013, 0.003), (0.012, g + 0.004, 0.003)), pink)
+            g = sd * 0.019; b.tube([(0.010, g, 0.062), (0.020, g, 0.002)], 0.0052, pink, 3) if near else b.quad((0.004, g, 0.062), (0.018, g - 0.007, 0.0), (0.018, g + 0.007, 0.0), (0.012, g, 0.062), pink); near and b.face(((0.012, g - 0.004, 0.003), (0.052, g - 0.013, 0.003), (0.034, g, 0.003), (0.052, g + 0.013, 0.003), (0.012, g + 0.004, 0.003)), pink)
         b.face(((-0.205, -0.030, 0.090), (-0.090, -0.016, 0.108), (-0.090, 0.016, 0.108), (-0.205, 0.030, 0.090)), tl, ((1, 0), (0, 0.3), (0, 0.7), (1, 1))); b.face(((-0.205, 0.030, 0.084), (-0.090, 0.016, 0.090), (-0.090, -0.016, 0.090), (-0.205, -0.030, 0.084)), tl, ((1, 1), (0, 0.7), (0, 0.3), (1, 0))); b.quad((-0.205, 0.030, 0.084), (-0.205, -0.030, 0.084), (-0.205, -0.030, 0.090), (-0.205, 0.030, 0.090), tl)
         for sd in (-1, 1): q = ((-0.205, sd * 0.030, 0.084), (-0.090, sd * 0.016, 0.090), (-0.090, sd * 0.016, 0.108), (-0.205, sd * 0.030, 0.090)); b.face(q if sd < 0 else q[::-1], tl, ((1, 0), (0, 0), (0, 0), (1, 0)))
 
@@ -236,7 +249,8 @@ def hang_rug(b, x0, x1, y, z, k, seed=0, drop=1.3, over=0.35, thick=0.14, n=None
             for j in range(N): a, c = f(u, S_[j]), f(u, S_[j + 1]); a2, c2 = f(u, S_[j], 0.013), f(u, S_[j + 1], 0.013); b.face((c2, c, a, a2), hem, rnd=0.5, flip=fl)
         if thick < 0.10:                                                        # on a thin rail one sees the back of the cloth
             with BB.own(b, 43):
-                for j in range(N): b.face((f(1, S_[j + 1], 0.014), f(0, S_[j + 1], 0.014), f(0, S_[j], 0.014), f(1, S_[j], 0.014)), m, ((1, 1 - S_[j + 1] / tot), (0, 1 - S_[j + 1] / tot), (0, 1 - S_[j] / tot), (1, 1 - S_[j] / tot)), 0.5)
+                for j in range(N):
+                    for i in range(n): u0, u1, va, vb = i / n, (i + 1) / n, 1 - S_[j] / tot, 1 - S_[j + 1] / tot; b.face((f(u1, S_[j + 1], 0.013), f(u0, S_[j + 1], 0.013), f(u0, S_[j], 0.013), f(u1, S_[j], 0.013)), m, ((u1, vb), (u0, vb), (u0, va), (u1, va)), 0.5, False, sid + 7)
         if fringe:
             for i in range(int(w / 0.042)): u = (0.02 + 0.042 * i) / w; q = f(min(u, 1), tot); dx = 0.006 * math.sin(i * 2.4); b.face(((q[0] - 0.005 + dx, q[1] - 0.006, q[2] - 0.075), (q[0] + 0.011 + dx, q[1] - 0.006, q[2] - 0.075), (q[0] + 0.013, q[1], q[2] + 0.004), (q[0] - 0.003, q[1], q[2] + 0.004)), k.rope)
 

@@ -11,12 +11,12 @@ hook(weight) puts all this into bake.bake(); it works only while S.on.
 import os, subprocess, tempfile
 import numpy as np
 import atlas as AT, bake as BK
-from kit_mardin_need import F, need, points
+from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 6.0; MORE = {'clay_jars': 1.9, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': 1.3}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': .5, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': 1.3}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
-class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .10; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
+class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
 
 
 def pieces(m):
@@ -88,6 +88,62 @@ def uncover(m, seen, sc, comp, kd, dec, reach=.065):
     P, own = points(m.V[m.tri[hid]], m.area[hid], .10); own = hid[own]; G = m.fn[own].astype(np.float32); p, t = sc.hit(P.astype(np.float32) + G * 1e-3, G); ok = (p >= 0) & (p < len(m.tri)) & (t < reach); ok[ok] = dec[comp[p[ok]]] | (kd[p[ok]] == 3); return np.unique(own[ok])
 
 
+def mates(m, comp, kd, near=.018):
+    """Thin things have two sides (cloth, an awning, the inner side of a wall): → per triangle the one that lies turned round right behind it (-1: none), per piece the larger piece it follows (-1: none).
+    Only the leading side is made lighter, the other one follows it corner by corner: they never cross."""
+    from scipy.spatial import cKDTree
+    C = m.V[m.tri].mean(1); n = len(C); nc = int(comp.max()) + 1; dist, J = cKDTree(C).query(C, k=min(8, n), distance_upper_bound=near); mate = np.full(n, -1); best = np.full(n, 1e9); lead = np.full(nc, -1)
+    for a in range(J.shape[1]): i = np.nonzero(J[:, a] < n)[0]; j = J[i, a]; g = (comp[i] != comp[j]) & (kd[i] == kd[j]) & ((m.fn[i] * m.fn[j]).sum(1) < -.9) & (np.abs(m.area[i] - m.area[j]) < .3 * m.area[i]) & (dist[i, a] < best[i]); mate[i[g]] = j[g]; best[i[g]] = dist[i[g], a]
+    i = np.nonzero(mate >= 0)[0]
+    if not len(i): return mate, lead
+    key, inv = np.unique(comp[i].astype(np.int64) * nc + comp[mate[i]], return_inverse=True); w = np.bincount(inv, m.area[i]); tot = np.bincount(comp, m.area, nc); cnt = np.bincount(comp, minlength=nc)
+    for q in np.argsort(w):
+        B, A = divmod(int(key[q]), nc)
+        if w[q] > .9 * tot[B] and (cnt[A], -A) > (cnt[B], -B): lead[B] = A
+    bad = (lead >= 0) & (lead[np.maximum(lead, 0)] >= 0); lead[bad] = -1; return mate, lead
+
+
+def thin(m, sc, comp, ids, most=.12):
+    """How thick is every piece? (a seventh of its surface is thinner than that; nothing on the other side: 1 m)"""
+    nc = int(comp.max()) + 1; P, own = points(m.V[m.tri[ids]], m.area[ids], .15, 5); own = ids[own]; G = m.fn[own].astype(np.float32); P = P.astype(np.float32) + G * 1e-3; act = np.arange(len(P)); L = np.zeros(len(P), np.float32); th = np.full(len(P), 1.0); o = P.copy()
+    for _ in range(8):
+        p, t = sc.hit(o[act], -G[act]); t = np.where(p >= 0, t, 1e9).astype(np.float32); ok = (p >= 0) & (p < len(m.tri)) & (L[act] + t < most); act, p, t = act[ok], p[ok], t[ok]
+        if not len(act): break
+        L[act] += t; good = (comp[p] == comp[own[act]]) & ((m.fn[p] * G[act]).sum(1) < -.3); th[act[good]] = L[act[good]]; act = act[~good]; L[act] += 2e-4; o[act] = P[act] - G[act] * L[act][:, None]
+        if not len(act): break
+    w = m.area[own] / np.bincount(own, minlength=len(m.tri))[own]; c = comp[own]; o = np.lexsort((th, c)); cs = np.cumsum(w[o]); tot = np.bincount(c, w, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; i = np.nonzero(cs - start >= .15 * tot[c[o]])[0]; u, f = np.unique(c[o][i], return_index=True); out = np.ones(nc); out[u] = th[o][i][f]; return out
+
+
+def covered(T, fn, A, ct):
+    """Faces that lie in the plane of larger ones and all inside them (doubled floors, a slab on a slab): nobody sees which of the two is drawn → bool"""
+    big = np.nonzero(A > .008)[0]; out = np.zeros(len(T), bool); size = np.bincount(ct, A)[ct]; W = np.array([(.92, .04, .04), (.04, .92, .04), (.04, .04, .92), (1 / 3, 1 / 3, 1 / 3)]); d = (fn[big] * T[big, 0]).sum(1); rank = np.empty(len(T)); rank[np.lexsort((np.arange(len(T)), ct, size, np.round(np.log(np.maximum(A, 1e-9)) * 25)))] = np.arange(len(T)); B = T[big]; e = [(B[:, (k + 1) % 3] - B[:, k]) for k in range(3)]; inw = [np.cross(fn[big], x) / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-12) for x in e]
+    for a in range(0, len(big), 600):
+        i = big[a:a + 600]; P = np.einsum('kj,njl->nkl', W, T[i]); ok = np.zeros((len(i), 4), bool); same = (fn[i] @ fn[big].T > .9995) & (np.abs((T[i, 0] @ fn[big].T) - d) < 1e-3) & (rank[big][None] > rank[i][:, None]); x, y = np.nonzero(same)
+        if not len(x): continue
+        for k in range(4): g = np.min([((P[x, k] - B[y, q]) * inw[q][y]).sum(1) for q in range(3)], 0) > -1e-3; ok[x[g], k] = True
+        out[i[ok.all(1)]] = True
+    return out
+
+
+def follow(m, comp, mate, lead, seen, T, src, ct, V, ids):
+    """The second sides for the net T (corners V, piece ct, looked up on src): → triangles of m they stand for, number of the net's triangle, corners (n, 3, 3), piece"""
+    from scipy.spatial import cKDTree
+    f = np.nonzero((lead[comp] >= 0) & (mate >= 0))[0]; f = f[lead[comp[f]] == comp[mate[f]]]; alive = np.zeros(len(lead), bool); alive[comp[f[seen[f]]]] = True; f = f[alive[comp[f]]]
+    if not len(f) or not len(T): return None
+    of = {}; [of.setdefault(int(a), []).append(int(j)) for a, j in zip(mate[f], f)]; move = {}; PA, PB = m.V[m.tri[mate[f]]], m.V[m.tri[f]]; near = np.linalg.norm(PA[:, :, None] - PB[:, None], axis=-1).argmin(2)
+    for r, (a, j) in enumerate(zip(mate[f], f)):
+        for k in range(3): move.setdefault((int(m.w[a, k]), int(comp[j])), PB[r, near[r, k]] - PA[r, k])
+    g = f[seen[f]]; tree = cKDTree(np.column_stack([m.V[m.tri[g]].mean(1), comp[g] * 1000.0])); size = np.sqrt(m.area); out = []
+    lone = {}; [lone.setdefault(int(comp[j]), (int(j), int(mate[j]))) for j in f]; heads = {}; [heads.setdefault(int(lead[B]), []).append(B) for B in lone]
+    for t in np.nonzero(np.isin(ct, list(heads)))[0]:
+        js = {int(comp[j]): j for j in of.get(int(src[t]), ())}; p = V[T[t]]; mid = p.mean(0); rad = np.linalg.norm(p - mid, axis=1).max()
+        for B in heads[int(ct[t])]:
+            d_, i = tree.query([*mid, B * 1000.0]); j = js.get(B, lone[B][0])
+            if d_ > rad + size[g[i]] + .02: continue
+            th = -m.fn[int(src[t])] * .003; out.append((j, t, np.array([p[k] + (q if q is not None and q @ q > 1e-6 else th) for k in (2, 1, 0) for q in (move.get((int(ids[T[t, k]]), B)),)]), B))
+    return out
+
+
 def nearest(m, comp, P, c):
     """The nearest point of the same piece → triangle, position"""
     from scipy.spatial import cKDTree
@@ -101,11 +157,14 @@ def refill(d, m, keep):
 
 def slim(d, m, keep, sc):
     """Changes the mesh d (the seen part of m: its triangles keep) into its light net."""
-    comp = S.comp = pieces(m); kd = S.kd = kinds(m); n0 = len(d.tri); k = kd[keep] % 2 == 0; keep = keep[k]; d.keep(k); c = comp[keep]; N = np.maximum(need(d) * 100, 1.0); e = S.px / N; nc = int(comp.max()) + 1; nm = getattr(d, 'names', None) or [m.name]; e = e * np.array([MORE.get(x, 1.0) for x in nm])[d.part if len(nm) > 1 else np.zeros(len(d.tri), int)]
+    comp = S.comp = pieces(m); kd = S.kd = kinds(m); n0 = len(d.tri); k = kd[keep] % 2 == 0; keep = keep[k]; d.keep(k); c = comp[keep]; N = np.clip(need(d) * 100, 1.0, CLOSE); e = (S.px if m.extras.get('kind') in ('roof', 'bridge', 'ramp') else S.px * 1.3) / N; nc = int(comp.max()) + 1; nm = getattr(d, 'names', None) or [m.name]; e = e * np.array([MORE.get(x, 1.0) for x in nm])[d.part if len(nm) > 1 else np.zeros(len(d.tri), int)]
+    mate, lead = mates(m, comp, kd); seen0 = np.zeros(len(m.tri), bool); seen0[keep] = True; has = np.zeros(nc, bool); has[c] = True; lead[(lead >= 0) & ~has[np.maximum(lead, 0)] & ~has] = -1; fo = lead >= 0; j = np.nonzero(seen0 & fo[comp])[0]; j = j[mate[j] >= 0]; more = np.setdiff1d(mate[j], keep)          # the second sides wait
+    if fo.any():
+        k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
-    E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
-    E[np.unique(comp[kd == 2])] = STEPS[0]; S.dec = np.zeros(len(m.tri), bool)
+    E = np.minimum(E, np.maximum(.8 * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
+    S.dec = np.zeros(len(m.tri), bool)
     if S.flat:
         seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen, E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
     S.dec |= kd == 3
@@ -115,8 +174,23 @@ def slim(d, m, keep, sc):
     V = d.V[rep]; a, b, g = (V[T[:, k]] for k in range(3)); fn = np.cross(b - a, g - a); A = np.linalg.norm(fn, axis=1); ok = A > 1e-9; T, err, ct, A = T[ok], err[ok], ct[ok], A[ok] / 2; fn = fn[ok] / (2 * A[:, None])
     src, _ = look_up(m, comp, sc, V[T].mean(1), fn, ct, 1.6 * err + .006); lost = np.nonzero(src < 0)[0]
     if len(lost): src[lost] = nearest(m, comp, V[T[lost]].mean(1), ct[lost])[0]
-    d.tri = rep[T]; d.area = A; d.fn = fn; [setattr(d, k, getattr(m, k)[src]) for k in ('poly', 'mat', 'rnd', 'smooth', 'uv')]; [setattr(d, k, getattr(m, k)[src]) for k in ('part', 'off') if getattr(m, k, None) is not None]; d.weld(); d.piece = ct; d.err = err; d.src = src
+    second = follow(m, comp, mate, lead, seen0, T, src, ct, V, u); T = rep[T]
+    if second:
+        j, t, q, B = (np.array(x) for x in zip(*second)); n = len(d.V); d.V = np.concatenate([d.V, q.reshape(-1, 3)]); an = T[t][:, ::-1].reshape(-1)
+        if d.anim is not None: d.anim = np.concatenate([d.anim, d.anim[an]])
+        T = np.concatenate([T, n + np.arange(len(t) * 3).reshape(-1, 3)]); A = np.concatenate([A, A[t]]); fn = np.concatenate([fn, -fn[t]]); err = np.concatenate([err, err[t]]); src = np.concatenate([src, j]); ct = np.concatenate([ct, B]); print(f'  {m.name}: {len(t)} triangles are second sides', flush=True)
+    k = ~covered(d.V[T], fn, A, ct); T, err, ct, A, fn, src = T[k], err[k], ct[k], A[k], fn[k], src[k]; print(f'  {m.name}: {int((~k).sum())} triangles lay inside of others', flush=True)
+    d.tri = T; d.area = A; d.fn = fn; [setattr(d, k, getattr(m, k)[src]) for k in ('poly', 'mat', 'rnd', 'smooth', 'uv')]; [setattr(d, k, getattr(m, k)[src]) for k in ('part', 'off') if getattr(m, k, None) is not None]; d.weld(); d.piece = ct; d.err = err; d.src = src
     print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{STEPS[k] * 1000:.0f} mm {int((lv == k).sum())}→{len(x)}' for x, k in zip(r, use)) + ')', flush=True); return src
+
+
+def in_front(m):
+    """Triangles with any real camera on their front side."""
+    nm = getattr(m, 'names', None) or [m.name]; part = m.part if len(nm) > 1 else np.zeros(len(m.tri), int); C = m.V[m.tri].mean(1); out = np.zeros(len(m.tri), bool)
+    for i, n in enumerate(nm):
+        j = np.nonzero(part == i)[0]; E = eyes_of(n) + (np.asarray(m.off[j[0]], np.float32) if len(j) and getattr(m, 'off', None) is not None else 0.0)
+        for e in E if len(j) else (): v = e - C[j]; out[j] |= ((v * m.fn[j]).sum(1) > .02) & ((v * v).sum(1) < 900)
+    return out
 
 
 def look_in(m, sc, P, G, out, deep, kd):
@@ -159,7 +233,9 @@ def hook(weight):
 
     def really_seen(m, vis, sc, parts, min_vis):
         v = seen(m, vis, sc, parts, min_vis)
-        if S.on: k = kinds(m); v = np.where((k == 2) & (m.fn[:, 2] > -.75), np.maximum(v, .6), v); S.m, S.keep, S.sc = m, np.nonzero(v > min_vis)[0], sc
+        if S.on and (kinds(m) == 2).any():                                   # what shows beside the body of a plant once its leaves are gone (the mouth of a jar, a stalk)
+            k = kinds(m); q = object.__new__(type(m)); q.__dict__.update(m.__dict__); q.V = np.array(m.V, float); q.V[np.unique(m.tri[k == 1])] = (0, 0, -5e3); v = np.where(k == 0, np.maximum(v, seen(m, v, scene(q, ()), parts, min_vis)), v)
+        if S.on: k = kinds(m); v = np.where((k == 2) & ((m.fn[:, 2] > -.75) | in_front(m)), np.maximum(v, .6), v); S.m, S.keep, S.sc = m, np.nonzero(v > min_vis)[0], sc
         return v
 
     def unwrap(d, W, H, vis=None, weight=None, low=.5, **k):

@@ -265,7 +265,7 @@ def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, g
     """plants: builders (Plant). groups: {name of a card group: number of pictures}. budget: triangles per plant (or a dictionary by name).
     ground, wall: lists of meshes (or None) that stand around each plant and shade it (they are not baked).
     dense: {group: factor} more pixels per metre for some cards; materials of the wood may have their own factor `dens`.
-    bare: the wood keeps every face that shows from any side, also between the leaves (the level turns trees round)."""
+    bare: the wood keeps every face that shows from any side, also between the leaves (the level turns trees round); True or the names of the plants."""
     groups = groups or {}; n = len(plants); full = []; info = []
     for i, b in enumerate(plants): m = b.mesh(); ci = cards_of(b, m); full.append(m); info.append(ci)
     # which cards the camera sees: rays from the camera lose 45 % at every card they pass
@@ -280,7 +280,7 @@ def bake_green(plants, look, size=1024, height=None, groups=None, budget=2400, g
                     if not len(live): break
                     o[live] += d[live] * (t[:, None] + 0.004); left[live] -= t + 0.004
                 np.add.at(see, own, tr * np.abs((d * m.fn[cards]).sum(1)))
-        area = np.bincount(own, m.area[cards], nc); see = see / (3 * len(E)) / np.maximum(1, np.bincount(own, minlength=nc)) * np.sqrt(area / area.mean()) * np.array([c['keep'] for c in b.cards]); rest = m.tri[ci < 0]; vis = K.visibility(m, around(m) if bare else eyes(m), Scene(m.V, rest, np.zeros((len(rest), 3))) if bare and len(rest) else sc_); solid = (ci < 0) & (vis > 0); bd = (budget.get(m.name, 2400) if isinstance(budget, dict) else budget) - solid.sum(); order = np.argsort(-see); tc = np.bincount(own, minlength=nc); cum = np.cumsum(tc[order]); on = np.zeros(nc, bool); on[order[(cum <= bd) & (see[order] > 1e-4)]] = True; keep.append((on, solid, see)); del rest
+        area = np.bincount(own, m.area[cards], nc); see = see / (3 * len(E)) / np.maximum(1, np.bincount(own, minlength=nc)) * np.sqrt(area / area.mean()) * np.array([c['keep'] for c in b.cards]); rest = m.tri[ci < 0]; free = bare is True or bool(bare) and m.name in bare; vis = K.visibility(m, around(m) if free else eyes(m), Scene(m.V, rest, np.zeros((len(rest), 3))) if free and len(rest) else sc_); solid = (ci < 0) & (vis > 0); bd = (budget.get(m.name, 2400) if isinstance(budget, dict) else budget) - solid.sum(); order = np.argsort(-see); tc = np.bincount(own, minlength=nc); cum = np.cumsum(tc[order]); on = np.zeros(nc, bool); on[order[(cum <= bd) & (see[order] > 1e-4)]] = True; keep.append((on, solid, see)); del rest
         if verbose: print(f'{m.name}: {solid.sum()} solid triangles, {on.sum()} of {nc} cards', flush=True)
     # light on every card that stays
     ex = [q for l in (ground, wall) if l for q in l if q is not None]; P_, N_, G_, own, plant, W_ = [], [], [], [], [], []
@@ -451,13 +451,13 @@ def oil_tin(name, bg, fg, title, sub):
 
 
 def planter_geranium(name='planter_geranium', seed=84):
-    """Three old olive oil tins full of geraniums on a painted bench, 1.15 m wide."""
+    """Three old olive oil tins full of geraniums on a painted bench, 1.15 m wide. The print says what is in them, never a name: made-up names turned out to be real brands."""
     b = Plant(name, seed); r = b.r; sl = soil(); wd = P.timber('benchwood', '#5f8f8a', 0.7, 31); lf = twigs('twig_geranium', [twig_geranium(seed * 10 + i) for i in range(6)]); um = twigs('umbel', [umbel(1, '#b5121f', '#e2382c'), umbel(2, '#b5121f', '#e2382c'), umbel(3, '#c43a6a', '#ee8fae'), umbel(4, '#c43a6a', '#ee8fae'), umbel(5, '#e6e0d6', '#f7f3ea')], rough=0.7, spec=0.12)
     rbox(b, -0.60, 0.60, -0.17, 0.17, 0.235, 0.270, wd, 0.006, along='x')
     for x in (-0.48, 0.48): rbox(b, x - 0.02, x + 0.02, -0.15, 0.15, 0.0, 0.235, wd, 0.005, '', 'z')
     rbox(b, -0.46, 0.46, -0.012, 0.012, 0.11, 0.165, wd, 0.004)
     side = {}
-    for i, (x, w, h, bg, fg, ti, su, cols, sd) in enumerate(((-0.385, 0.215, 0.255, '#c9a22c', '#5a1a12', 'Körfez', 'ZEYTİNYAĞI', (0, 1), 1), (-0.02, 0.225, 0.29, '#a3221c', '#f3e2b0', 'Bağyolu', 'NATÜREL SIZMA', (2, 3), 2), (0.365, 0.205, 0.235, '#2c5a44', '#f0dda2', 'Yamaç', 'ZEYTİNYAĞI', (0, 1, 4), 3))):
+    for i, (x, w, h, bg, fg, ti, su, cols, sd) in enumerate(((-0.385, 0.215, 0.255, '#c9a22c', '#5a1a12', 'Zeytinyağı', 'RİVİERA', (0, 1), 1), (-0.02, 0.225, 0.29, '#a3221c', '#f3e2b0', 'Zeytinyağı', 'NATÜREL SIZMA', (2, 3), 2), (0.365, 0.205, 0.235, '#2c5a44', '#f0dda2', 'Zeytinyağı', 'YEMEKLİK', (0, 1, 4), 3))):
         z = 0.270; m = oil_tin('tin%d' % i, bg, fg, ti, su); tin = side.setdefault(i, P.shine('tinside%d' % i, bg, 0.42, 1.2, 0.8, rust=0.7)); rz = P.shine('tinrim', '#8f8a7c', 0.4, 4, 0.8, rust=0.9)
         with b.at(x=x, z=z, rot=r.uniform(-7, 7)):
             d = 0.10; b.quad((-w / 2, -d, 0), (w / 2, -d, 0), (w / 2, -d, h), (-w / 2, -d, h), m); b.box(-w / 2, w / 2, -d, d, 0, h, tin, 'ftu'); b.quad((-w / 2, -d, h - .03), (w / 2, -d, h - .03), (w / 2, d, h - .03), (-w / 2, d, h - .03), sl)

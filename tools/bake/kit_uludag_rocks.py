@@ -10,7 +10,7 @@ TAU = 2 * math.pi
 
 
 # ---------------------------------------------------------------------------------------------------- materials
-def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0, lichen=1.0, soft=.035, mossy=('#3f5a22', '#7d9040'), where=None, detail=0.0):
+def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095'), soil=.6, wet=0.0, path=None, tint=0.0, crack=1.0, lichen=1.0, soft=.035, mossy=('#3f5a22', '#7d9040'), where=None, detail=0.0, net=1.0):
     """Weathered grey granite: speckled, cracked, with pale and ochre lichen; moss on everything that looks up; earth stains near the ground.
     path: function (q) → 0..1 where tyres have polished the stone and kept the moss away. soft: how gently the moss ends, mossy: its dark and its light green, where: function (q) → more (+) or less (−) of it. detail: chips, specks and cushions of moss
     as large as one can see them from the saddle (0: none)."""
@@ -21,7 +21,7 @@ def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095')
         cr = np.maximum(step(e0, .014, .003) * step(mid, .40, .60), .40 * step(e1, .008, .002) * step(big, .52, .66)) * crack; c = mix(mix(A, B2, step(mid * .6 + r0 * .4, .25, .7)), D, step(big, .5, .8) * .7); c = sc(c, (.70 + .46 * mid) * (.80 + .40 * fine) * (.86 + .28 * gr) * (.90 + .2 * r1)); c = mix(c, C('#b08f6c'), step(q.fbm(1.9, 5, .6, s + 10), .58, .78) * .38)
         li = step(q.fbm(5.5, 6, .68, s + 11) + .10 * big, .67, .74); c = mix(c, C('#c3c7b2'), li * .55 * lichen); oc = step(q.fbm(7.5, 6, .66, s + 12), .72, .77); c = mix(c, C('#b58c3c'), oc * .5 * lichen); dk = step(q.fbm((6, 6, .8), 4, .6, s + 13), .56, .78) * (1 - np.abs(q.NG[:, 2])); c = sc(c, 1 - .38 * dk); c = mix(c, c * .22, cr)
         if detail:
-            _, e2, r2, _ = cells(X * (1, 1, 1.2) + 9, .13, .95, s + 21); sp = q.fbm(40, 2, .5, s + 22); c = sc(c, 1 + detail * (.42 * (r2 - .5) + .30 * (mid - .5))); c = sc(c, 1 - detail * .50 * step(e2, .009, .001) * step(mid, .46, .58)); c = mix(c, C('#cfcbbd'), step(sp, .60, .68) * .42 * detail); c = sc(c, 1 - detail * .38 * step(sp, .40, .33)); c = mix(c, C('#5a5246'), step(q.fbm((3, 3, 1.1), 5, .62, s + 25), .56, .70) * .30 * detail)
+            _, e2, r2, _ = cells(X * (1, 1, 1.2) + 9, .13, .95, s + 21); sp = q.fbm(40, 2, .5, s + 22); c = sc(c, 1 + detail * (.42 * (r2 - .5) + .30 * (mid - .5))); c = sc(c, 1 - detail * net * .50 * step(e2, .009, .001) * step(mid, .46, .58)); c = mix(c, C('#cfcbbd'), step(sp, .60, .68) * .42 * detail); c = sc(c, 1 - detail * .38 * step(sp, .40, .33)); c = mix(c, C('#5a5246'), step(q.fbm((3, 3, 1.1), 5, .62, s + 25), .56, .70) * .30 * detail)
         up = np.clip(q.N[:, 2], -.2, 1); ms = step(q.fbm(2.3, 6, .64, s + 14) + (.16 * detail * (q.fbm(12, 3, .62, s + 24) - .5) if detail else 0) + .46 * up + .10 * q.ao + .16 * cr + (0 if where is None else where(q)), 1.005 - soft - .30 * moss, 1.005 + soft - .30 * moss) * (moss > 0); pt = np.zeros(q.n, np.float32) if path is None else path(q); ms = ms * (1 - pt); mc = mix(C(mossy[0]), C(mossy[1]), step(q.fbm(9, 4, .6, s + 15), .3, .75)); cu = 1
         if detail: _, e3, r3, _ = cells((q.P + w * .03).astype(np.float32), .05, .9, s + 23); cu = 1 + detail * ((.62 + .55 * step(e3, 0, .016)) * (.78 + .44 * r3) - 1)          # moss grows in cushions
         c = mix(c, sc(mc, (.50 + .72 * fine) * cu), ms); c = mix(c, sc(np.broadcast_to(C('#a39e90'), (q.n, 3)), .62 + .55 * fine), pt * .55)
@@ -29,12 +29,12 @@ def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095')
     return Mat(name, f, avg=(A + B2) * .45, rough=.9, spec=.2)
 
 
-def earth(name='earth', seed=0, grass=1.0, c='#6a543e', gz=.55):
+def earth(name='earth', seed=0, grass=1.0, c='#6a543e', gz=.55, green=('#456826', '#8aa048')):
     """Earth bank: soil with small stones and roots, green above."""
     A = C(c)
 
     def f(q):
-        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .84); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#6f6c65'), C('#9a9384'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C('#456826'), C('#8aa048'), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
+        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .84); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#6f6c65'), C('#9a9384'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C(green[0]), C(green[1]), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
     return Mat(name, f, avg=A * .8, rough=.95, spec=.05)
 
 
@@ -156,29 +156,34 @@ def cliff_a():
 def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .30) * step(q.fbm((1.6, 5, 5), 4, .6, 77), .30, .55) * (q.NG[:, 2] > .8)
 
 
-def slabrock(**k):
-    """Granite that ice has ground flat: a few long joints that run all the way through, shallow shells that have burst off, each a little lighter along its rim.
-    No net of short cracks: from the saddle that looked like worms on crumpled paper."""
-    g = granite('slabrock', seed=8, soil=.0, c=('#66645d', '#7d7a70', '#958e80'), crack=.0, lichen=.8, detail=.55, **k); f0 = g.f
+def slabrock(name='slabrock', **k):
+    """Granite that ice has ground flat: a few joints that run all the way through, wide and full of earth and moss in one place, a hair's breadth in the next,
+    with chipped edges; shallow shells that have burst off, scratches of the ice, veins of quartz, hollows in which rain stands. No net of short
+    cracks and no lines of equal width: from the saddle that looked like drawn with a pen."""
+    g = granite(name, seed=8, soil=.0, c=('#6b675e', '#837e72', '#9c9484'), crack=.0, lichen=.7, detail=.55, net=0., **k); f0 = g.f
 
     def f(q):
-        o = f0(q); c, h = o['c'], o['h']; n1 = q.fbm(1.1, 4, .55, 811) - .5; n2 = q.fbm(6.5, 3, .6, 812) - .5; top = step(q.NG[:, 2], .5, .8)
-        along = [np.abs(q.y - y0 - s * q.x - .16 * n1 - .03 * n2) + 9 * ((q.x < a) | (q.x > e)) for y0, s, a, e in ((-.62, .035, 2.35, 9.5), (.80, -.05, -.5, 5.2))]
-        across = [np.abs(q.x - x0 - s * q.y - .22 * n1 - .03 * n2) + 9 * ((q.y < a) | (q.y > e)) for x0, s, a, e in ((2.35, .25, -1.9, .70), (5.15, -.18, -.45, 1.9), (7.40, .12, -1.9, 1.9))]
-        j = np.minimum.reduce(along + across); jo = step(j, .017, .005) * top; rim = step(j, .075, .02) * top * (1 - jo)
-        F = q.fbm(.62, 3, .5, 813) * 8 + .25 * n2; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); fresh = step(e, .11, .02) * top
-        c = sc(c, .90 + .19 * tone); c = mix(c, c * 1.24, fresh * .55); c = mix(c, c * 1.14, rim * .6); c = mix(c, c * .26, jo); return {**o, 'c': c, 'h': h + .010 * lay * top - .030 * jo}
-    return Mat('slabrock', f, avg=(C('#66645d') + C('#7d7a70')) * .45, rough=.9, spec=.2)
+        o = f0(q); c, h = o['c'], o['h']; n1 = q.fbm(1.1, 4, .55, 811) - .5; n2 = q.fbm(6.5, 3, .6, 812) - .5; n3 = q.fbm(24, 3, .62, 814) - .5; fi = q.fbm(60, 2, .6, 815); top = step(q.NG[:, 2], .5, .8)
+        along = [np.abs(q.y - y0 - s * q.x - .30 * n1 - .07 * n2 - .022 * n3) + 9 * ((q.x < a) | (q.x > e)) for y0, s, a, e in ((-.70, .035, 2.35, 9.5), (.86, -.05, -.5, 5.2))]
+        across = [np.abs(q.x - x0 - s * q.y - .38 * n1 - .09 * n2 - .022 * n3) + 9 * ((q.y < a) | (q.y > e)) for x0, s, a, e in ((2.35, .25, -1.9, .70), (5.15, -.18, -.45, 1.9), (7.40, .12, -1.9, 1.9))]
+        j = np.minimum.reduce(along + across); op = step(q.fbm(1.5, 3, .6, 816), .46, .72); wd = .0025 + .024 * op; jo = step(j, wd + .004, wd - .001) * top; chip = step(j - .055 * step(q.fbm(9, 3, .6, 817), .50, .70), wd + .010, wd - .002) * top * (1 - jo); rim = step(j, .11, .02) * top * (1 - jo)
+        F = q.fbm(.55, 3, .5, 813) * 5 + .22 * n2; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); tone = tone + (.5 + .5 * np.sin((lay + 1) * 12.9898) - tone) * step(e, .90, 1.0); fresh = step(e, .22, .0) * step(e, .0, .05) * top; soft = lay + step(e, .0, .45)      # (the shells fall off gently: a sharp step would draw a dark line around each of them)
+        c = sc(c, (.90 + .20 * tone) * (.90 + .20 * q.fbm((.7, 42, 42), 3, .6, 818))); c = mix(c, c * 1.20, fresh * .4)
+        v = np.minimum(np.abs(q.y + .25 - .42 * (q.x - 3.4) - .5 * n1 - .10 * n2) + 9 * ((q.x < 1.4) | (q.x > 6.1)), np.abs(q.y - .30 + .30 * (q.x - 7.6) - .5 * n1 - .10 * n2) + 9 * (q.x < 5.4)); ve = step(v, .034 * (.35 + .9 * q.fbm(1.9, 3, .6, 819)), .004) * top; c = mix(c, sc(np.broadcast_to(C('#c9c2b0'), (q.n, 3)), .66 + .5 * fi), ve * .34)
+        f1, _, k1, _ = cells(q.P.astype(np.float32) + .02 * n3[:, None], .62, .9, 820); pit = step(f1, .10 + .10 * k1, .05 + .06 * k1) * (k1 > .62) * top; c = mix(c, c * .58, pit * .7)
+        c = mix(c, c * 1.12, rim * step(q.fbm(5, 3, .6, 821), .40, .62) * .8); c = mix(c, c * 1.34, chip * .55); fill = sc(mix(C('#4a3a29'), C('#515f2c'), step(q.fbm(3.4, 4, .6, 822), .46, .60)), .40 + .80 * fi); c = mix(c, mix(c * .30, fill, step(op, .10, .45)), jo)
+        return {**o, 'c': c, 'h': h * (1 - .62 * top) + .010 * soft * top - .022 * jo - .006 * chip - .010 * pit + .004 * ve}
+    m = Mat(name, f, avg=(C('#6b675e') + C('#837e72')) * .45, rough=.9, spec=.2); return m
 
 
 def rock_slab():
     """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
     Its left end is a broken wall of rock that the rider sees first."""
-    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); m = slabrock(moss=.30, path=lambda q: .6 * slab_path(q), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive, c=('#66645d', '#7d7a70', '#958e80'), crack=.35, detail=.5)
+    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); kw = dict(moss=.30, path=lambda q: .6 * slab_path(q), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); m = slabrock(**kw); mt = slabrock('slabtop', **kw); mt.dens = 1.5; r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive, c=('#66645d', '#7d7a70', '#958e80'), crack=.35, detail=.5)
     # top: a flat field with an uneven outline
     n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
-    for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)
-    b.face([f[-1], *[(max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.) for y in (-.7, 0, .7)], k[-1]], m, None, .4); b.face([k[0], *[(min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.) for y in (.9, .3, -.3, -.9)], f[0]], m, None, .4)
+    for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], mt, .4)
+    b.face([f[-1], *[(max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.) for y in (-.7, 0, .7)], k[-1]], mt, None, .4); b.face([k[0], *[(min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.) for y in (.9, .3, -.3, -.9)], f[0]], mt, None, .4)
     # rounded rim, then the broken sides in steps
     ring = [np.array(p) for p in f] + [np.array((max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.)) for y in (-.7, 0, .7)] + [np.array(p) for p in k[::-1]] + [np.array((min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.)) for y in (.9, .3, -.3, -.9)]; R = np.array(ring); cx = np.clip(R[:, 0], 1.5, L - 1.5); D = np.column_stack([R[:, 0] - cx, R[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); M = len(R); rows = [R]
     Z = [(-.05, .06), (-.16, .10), (-.55, .13), (-1.0, .02), (-1.12, .24), (-1.7, .30), (-2.05, .22), (-2.2, .50), (-3.0, .62), (-4.0, .8), (-5.0, .95)]

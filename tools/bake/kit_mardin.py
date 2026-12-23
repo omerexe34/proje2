@@ -616,7 +616,7 @@ def garden_wall():
         for i in range(int((c - a) * 2.2)): u, z = r.uniform(a + 0.2, c - 0.5), r.uniform(0.75, h - 0.5); b.bevbox(u, u + r.uniform(0.24, 0.44), -r.uniform(0.010, 0.030), 0.01, z, z + r.uniform(0.16, 0.26), k.trim if i % 2 else k.smooth, 0.016, 'b')
     b.quad((0, 0.32, BASE), (0, 0, BASE), (0, 0, h - 0.1), (0, 0.32, h - 0.1), k.wall); b.quad((L, 0, BASE), (L, 0.32, BASE), (L, 0.32, h - 0.1), (L, 0, h - 0.1), k.wall); lantern(b, 2.86, -0.10, 2.35, k, 0.9); b.box(-0.0, x0, -0.05, 0, BASE, -0.30, k.big, 'blr'); b.box(x1, L, -0.05, 0, BASE, -0.30, k.big, 'blr'); caper(b, 5.45, h - 0.10, 0.75, 46); [G.tuft(b, x, 0.12, h + 0.02, k, 1.1, 8, 60 + i) for i, x in enumerate((0.45, 1.93, 5.55))]
     vine(b, [(1.95, 0.35, 1.8), (1.75, 0.10, 2.5), (1.15, -0.10, 2.35), (0.95, -0.14, 1.55)], k, 170, size=0.10, r0=0.03, seed=15, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.36, mm=BMASS); clay_pot(b, 5.45, -0.30, 0, k, 1.25, 0); jar(b, 2.30, -0.34, 0, k, 0.9)
-    b.extras = dict(kind='wall', wall=L, door=3.78); return b
+    b.extras = dict(kind='wall', wall=L, door=3.78, light=True); return b
 
 
 def stair_wall():
@@ -625,7 +625,7 @@ def stair_wall():
     for i in range(n):
         a, c, z = float(i), float(i + 1), h - dz * i; b.awall(a, c, z - 6.0, z - 0.12, 0.0, [], k.wall); b.quad((c, 0, z - dz - 0.12), (c, t, z - dz - 0.12), (c, t, z - 0.12), (c, 0, z - 0.12), k.wall); b.slab(a + 0.10, c + 0.05, -0.07, t + 0.05, z - 0.12, z, k.trim, 0.025, ''); b.slab(a - 0.0, a + 0.24, -0.05, t + 0.03, z - 0.55, z + 0.10, k.trim, 0.02, 'u'); b.lathe([(0.065, 0), (0.10, 0.09), (0.085, 0.17), (0.0, 0.25)], k.smooth, 7, a + 0.12, t / 2, z + 0.10)
         b.sweep([(a + 0.34, z - 0.62), (a + 0.34, z - 0.24), (c - 0.10, z - 0.24), (c - 0.10, z - 0.62)], [(-0.02, 0), (-0.02, 0.012), (0.012, 0.018), (0.03, 0)], 0.0, k.trim, closed=True); b.face([(a + 0.36, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.26), (a + 0.36, -0.004, z - 0.26)], k.carve(('star', 'vine', 'palm')[i % 3], 0.34), ((0, 0), (0.52, 0), (0.52, 1), (0, 1)), 0.0)
-    b.quad((0, t, h - 6), (0, 0, h - 6), (0, 0, h - 0.12), (0, t, h - 0.12), k.wall); caper(b, 2.55, h - dz * 2 - 0.80, 0.9, 16); caper(b, 4.70, h - dz * 4 - 0.75, 0.75, 17); clay_pot(b, 3.60, t / 2, h - dz * 3, k, 0.9, 0); tin_pot(b, 0.70, t / 2, h, k, 3, 0.85, 1); cat(b, 5.55, t / 2, h - dz * 5, -80); b.extras = dict(kind='wall', wall=6.0, slope=-0.42); return b
+    b.quad((0, t, h - 6), (0, 0, h - 6), (0, 0, h - 0.12), (0, t, h - 0.12), k.wall); caper(b, 2.55, h - dz * 2 - 0.80, 0.9, 16); caper(b, 4.70, h - dz * 4 - 0.75, 0.75, 17); clay_pot(b, 3.60, t / 2, h - dz * 3, k, 0.9, 0); tin_pot(b, 0.70, t / 2, h, k, 3, 0.85, 1); cat(b, 5.55, t / 2, h - dz * 5, -80); b.extras = dict(kind='wall', wall=6.0, slope=-0.42, light=True); return b
 
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
@@ -633,7 +633,7 @@ SIZE = {'stone_ramp': (2048, 1024), 'house_terrace': (1024, 2048), 'house_iwan':
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
-BUILD = {n: (lambda f: lambda *a, **k: BB.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
+BUILD = {n: (lambda f: lambda *a, **k: KP.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
@@ -686,6 +686,10 @@ def load_cache(folder, names=None):
     return out
 
 
+# Width, height, depth and left end that the rows of houses along the street go by: as they were when the trails were laid out, whatever small thing sticks out further today
+SPAN = {'house_twin': (7.57, 10.3, 7.21, -0.68), 'house_stair': (8.74, 10.25, 8.09, -0.68), 'copper_stand': (2.85, 1.98, 1.1, -1.42), 'tea_table': (2.09, 0.64, 1.81, -1.05), 'donkey': (1.83, 1.75, 0.63, -1.05), 'hanging_lamps': (2.33, 2.5, 0.69, -1.17), 'lamp_string': (6.1, 0.03, 0.32, -3.05), 'house_terrace': (10.09, 11.51, 8.86, -0.68), 'house_iwan': (10.06, 10.85, 9.09, -0.77), 'school': (15.62, 11.82, 9.59, -0.71), 'shops': (12.9, 6.85, 7.99, -0.66), 'house_blue': (7.23, 12.7, 8.17, -0.94), 'pigeon_house': (6.54, 10.31, 7.01, -0.5), 'house_round': (8.17, 11.95, 7.61, -0.68), 'house_tall': (8.71, 14.13, 8.7, -0.77), 'terrace_8': (8.94, 4.5, 7.68, -0.68), 'terrace_12': (12.94, 4.45, 7.45, -0.68), 'arch_bridge_10': (10.9, 6.48, 6.14, -0.64), 'stone_ramp': (4.14, 1.51, 3.17, -2.12), 'clay_jars': (3, 1.25, 1.18, -1.73), 'carpet_rail': (4.58, 1.5, 0.67, -2.48), 'garden_wall': (6, 3.67, 1.06, 0), 'stair_wall': (6.05, 1.58, 0.69, 0), 'stone_fountain': (2.48, 3.74, 1.35, -1.24)}
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=74); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=10, n_sky=18); d = 2 if q.draft else 1; jobs = []
     for n in q.names or [*BUILD, *SETS]:                                      # a member of a set stands for its whole set
@@ -702,6 +706,8 @@ def main():
         if q.sheet: [show([m], os.path.join(q.sheet, m.name + '.png'), places=[(0, 0, 0, 0, False, lin(q.tint) ** (1 / 2.2))], bg='#c9d3dc') for m in r]
     if q.pack: done = load_cache(q.cache)
     for i in {id(m.rgba): m.rgba for m in done if not m.cut}.values(): i[...] = calm(i)
+    for m in done:
+        if m.name in SPAN: w, h, dp, x0 = SPAN[m.name]; m.box = (np.array([x0, 0.0, 0.0]), np.array([x0 + w, dp, h]))
     if q.pack: save_kit(q.out, done, q.quality)
     elif not q.cache and not q.draft and not q.names: save_kit(q.out, done, q.quality)
 

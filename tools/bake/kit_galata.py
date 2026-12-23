@@ -102,7 +102,7 @@ def shutterpaint(name, color, seed=0):
     A = C(color)
 
     def f(q):
-        s = seed * 17 + 3; big = q.fbm(0.9, 3, 0.6, s); st = q.fbm((9.0, 9.0, 0.7), 3, 0.6, s + 4); c = sc(A, (0.86 + 0.26 * big + 0.12 * (st - 0.5)) * (0.96 + 0.08 * q.rnd)); c = mix(c, sc(mix(A, C('#d8d2c4'), 0.5), 1.0), 0.10 * step(st, 0.55, 0.8)); c = sc(c, 1 - 0.45 * step(q.ao, 0.25, 0.8)); c, _ = weather(q, c, 0.18, 0.3, s); return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.5)
+        s = seed * 17 + 3; big = q.fbm(0.9, 3, 0.6, s); st = q.fbm((9.0, 9.0, 0.7), 3, 0.6, s + 4); c = sc(A, (0.86 + 0.26 * big + 0.12 * (st - 0.5)) * (0.96 + 0.08 * q.rnd)); c = mix(c, mix(A, C('#d8d2c4'), 0.5), 0.10 * step(st, 0.55, 0.8)); c = sc(c, 1 - 0.45 * step(q.ao, 0.25, 0.8)); c, _ = weather(q, c, 0.18, 0.3, s); return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.5)
     m = S.Mat(name, f, avg=A * 0.92, rough=0.5, spec=0.35); m.detail = 2.2; return m
 
 

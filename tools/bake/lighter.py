@@ -1,7 +1,9 @@
 """Makes the finished models of a kit lighter where nobody comes near: fronts of roofs that hang over the valley, backs, upper floors, what stands behind something else. The pictures stay as they are.
   python tools/bake/lighter.py assets/models/kit_galata.glb [out=other.glb] [models=a,b] [near=17] [finest=0.004] [most=0.08] [points=1.4] [dry=1]
 How large is every triangle ever seen while the full model is drawn (from `near` metres ahead on; further off the page uses simpler shapes of its own)? The camera rides past houses (street at y < 0) and over
-roofs (extras['top']); upright and held across. A point may move by `points` points of the finest screen, from there where it is seen largest: `finest` metres right beside the way, `most` where nobody looks."""
+roofs (extras['top']); upright and held across. A point may move by `points` points of the finest screen, from there where it is seen largest: `finest` metres right beside the way, `most` where nobody looks.
+Bars (railings, glazing bars, posts, cables up to 8 cm) are put at the end of the list of triangles, extras['bars'] says how many: the page's own simpler shapes for afar leave them as they are (kits.js),
+for a bar has no thickness to give away; without that every railing was gone from 14 m on and sprang into view."""
 import json, os, struct, subprocess, sys, tempfile, time
 import numpy as np
 
@@ -61,9 +63,22 @@ def small(same, T, P, m, k):
     return (np.linalg.norm(hi - lo, axis=1) < k * tol)[c]
 
 
+def bars(P, T, thick=0.08, long=0.25):
+    """Which triangles belong to a piece that is thin in two directions?"""
+    _, same = np.unique(np.round(P * 2000).astype(np.int64), axis=0, return_inverse=True); t = same.ravel()[T]; f = np.arange(t.max() + 1)
+    while True:
+        r = f[t]; lo = r.min(1); old = f.copy()
+        for i in range(3): np.minimum.at(f, r[:, i], lo)
+        f[:] = f[f]
+        if np.array_equal(old, f): break
+    c = f[t[:, 0]]; lo = np.full((len(f), 3), 1e9); hi = -lo
+    for i in range(3): np.minimum.at(lo, c, P[T[:, i]]); np.maximum.at(hi, c, P[T[:, i]])
+    e = np.sort(hi - lo, 1)[c]; return (e[:, 1] <= thick) & (e[:, 2] >= long)
+
+
 def main():
     named = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); path = next(a for a in sys.argv[1:] if '=' not in a); out = named.get('out', path); only = [v for v in named.get('models', '').split(',') if v]; near = float(named.get('near', 17)); fine = float(named.get('finest', 0.004)); most = float(named.get('most', 0.08))
-    J, D = read(path); jobs, data, at, todo = [], [], 0, []; t0 = time.time()
+    J, D = read(path); jobs, data, at, todo, held = [], [], 0, [], {}; t0 = time.time()
 
     def put(a):
         nonlocal at; a = np.ascontiguousarray(a); data.append(a.tobytes()); o = at; at += len(data[-1]) // 4; return o
@@ -84,13 +99,16 @@ def main():
             if c: continue
             was = len(q); q = q[~crumbs[g:g + was]]
             uv = raw(J, D, p['attributes']['TEXCOORD_0']).astype(np.float32) / 65535.0; steps = [e for e in (0.004, 0.007, 0.012, 0.020, 0.032, 0.050, 0.080) if fine <= e <= most]
-            jobs.append(dict(n=len(v), t=len(q), p=put(v.astype(np.float32)), uv=put(uv), i=put(q.astype(np.uint32)), tol=put(tv[o:o + len(v)].astype(np.float32)), steps=steps, uvw=1.5)); todo.append((name, p, was))
+            jobs.append(dict(n=len(v), t=len(q), p=put(v.astype(np.float32)), uv=put(uv), i=put(q.astype(np.uint32)), tol=put(tv[o:o + len(v)].astype(np.float32)), steps=steps, uvw=1.5)); todo.append((name, p, was)); held[id(p)] = (d, v, len(prims))
     with tempfile.TemporaryDirectory() as tmp:
         f = [os.path.join(tmp, n) for n in ('jobs.json', 'data.bin', 'out.bin')]; json.dump(jobs, open(f[0], 'w')); open(f[1], 'wb').write(b''.join(data)); n = json.loads(subprocess.run(['node', os.path.join(HERE, 'lighter.mjs'), *f], check=True, capture_output=True, text=True).stdout); R = np.fromfile(f[2], np.uint32)
     new = {}; o = 0; rows = {}
     for (name, p, was), k in zip(todo, n): new[id(p)] = R[o:o + k * 3].reshape(-1, 3); o += k * 3; r = rows.setdefault(name, [0, 0]); r[0] += was; r[1] += k
-    for name, (a, b) in rows.items(): print(f'  {name}: {a} → {b} triangles ({100 * b / a - 100:.0f} %)')
-    print(f'{sum(a for a, b in rows.values())} → {sum(b for a, b in rows.values())} triangles, {time.time() - t0:.0f} s')
+    for name, p, was in todo:
+        d, v, k = held[id(p)]; t = new[id(p)]
+        if k == 1 and len(t): m = bars(v, t.astype(np.int64)); new[id(p)] = np.concatenate([t[~m], t[m]]); d.setdefault('extras', {})['bars'] = int(m.sum()); rows[name].append(int(m.sum()))
+    for name, (a, b, *k) in rows.items(): print(f'  {name}: {a} → {b} triangles ({100 * b / a - 100:.0f} %), bars {sum(k)}')
+    print(f'{sum(r[0] for r in rows.values())} → {sum(r[1] for r in rows.values())} triangles, {time.time() - t0:.0f} s')
     if named.get('dry'): return
     write(J, D, new, out)
 

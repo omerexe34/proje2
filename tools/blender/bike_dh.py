@@ -8,9 +8,10 @@
 Fork, wheels, drivetrain, brakes, bar, saddle, the atlas and the writer come from bike.py, the way of modelling from frame_kit.py. The pivots are the ones of
 bike.py: the arm turns about P high above the bottom bracket, the chain runs over the idler on P; the link T-S turns the rocker about R, which presses the shock U-M.
 
-Frame      Hydroformed tubes with flat faces, lofted (Tube) and simply run into each other; where they meet lies a weld of single scales (bead()). The junction of
-           seat tube, down tube and main pivot is one milled block, the head tube a turned part, gussets behind the head tube and at the mast.
-Swingarm   A milled yoke on either side carries main pivot and link; box-section stays, a bridge in front of the tyre, milled dropouts, all welded.
+Frame      Straight round tubes, simply run into each other; where they meet lies a weld of single scales (scales()), and the metal beside it is darker from the heat. The
+           junction of seat tube, down tube and main pivot is one milled block, the head tube a turned part, drilled gussets behind the head tube and at the mast.
+Swingarm   A milled yoke on either side carries main pivot and link; round-sided stays, a bridge in front of the tyre, milled dropouts, all welded.
+Livery     Bare brushed aluminium (finish `fircali` in src/render/shine.js), the name dark and plain. The stays wear the second colour of a paint.
 """
 import os, sys, math, argparse
 for _k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMBA_NUM_THREADS'): os.environ.setdefault(_k, '2')
@@ -52,13 +53,21 @@ SHIFT = v2(.0112, 0); SA = v2(-.1315, .3960) + SHIFT; SD = unit(P + SHIFT - SA);
 TA, TB = HT(.6545), SP(.050); TD = unit(TB - TA); TN = left(TD) if left(TD)[1] > 0 else -left(TD); TP = lambda s, h=0.: TA + TD * s + TN * h; TL = float(np.linalg.norm(TB - TA))      # top tube: s backwards
 
 
-def t_down(): return Tube([(-.0040, -.0040, 0, (.0270, .0300, .0350, .0350, .011, .013, .001, .001, .0006)), (.0520, .0330, 0, (.0290, .0325, .0350, .0355, .010, .013, .001, .001, .0006)), (*DP(0), 0, (.0315, .0335, .0335, .0350, .0095, .013, .001, .001, .0008)), (*DP(.10), 0, (.0325, .0335, .0310, .0340, .0090, .013, .001, .0012, .0010)), (*DP(.25), 0, (.0330, .0335, .0275, .0325, .0085, .013, .001, .0012, .0012)), (*DP(.42), 0, (.0345, .0345, .0250, .0300, .0085, .013, .001, .0012, .0012)), (*DP(.468), 0, (.0355, .0330, .0243, .0284, .0088, .013, .001, .0012, .0012)), (*DP(.514), 0, (.0364, .0268, .0238, .0270, .0090, .013, .001, .001, .0010)), (*DP(.562), 0, (.0374, .0184, .0234, .0260, .0090, .0120, .001, .001, .0010)), (*DP(DL), 0, (.0380, .0162, .0232, .0255, .0090, .0110, .001, .001, .0010))], n=(2, 2, 1, 1, 1, 1, 2, 2, 1))
+ROUND = lambda r: (r, r, r, r, r * .985, r * .985, 0, 0, 0)
+OVAL = lambda h, w: (h, h, w, w, w * .985, w * .985, 0, 0, 0)          # pressed narrower where a tube is wider than what it stands on
+RD, RT, RS = (.0296, .0312), (.0228, .0170), .0190                      # radius: down tube at the bracket / before the head, top tube at the head / at the seat, seat tube
+rtt = lambda s: RT[0] + (RT[1] - RT[0]) * np.clip(s / TL, 0, 1)
 
 
-def t_top(): return Tube([(*TP(0), 0, (.0270, .0300, .0228, .0205, .0085, .0100, .001, .001, .0008)), (*TP(.06), 0, (.0250, .0285, .0226, .0200, .0080, .0100, .001, .001, .0008)), (*TP(.22), 0, (.0205, .0225, .0215, .0190, .0070, .0095, .001, .001, .0008)), (*TP(.42), 0, (.0180, .0195, .0200, .0180, .0065, .0090, .001, .001, .0008)), (*TP(TL - .07), 0, (.0170, .0185, .0185, .0172, .0065, .0090, .001, .001, .0008)), (*TP(TL), 0, (.0168, .0182, .0178, .0168, .0065, .0090, .001, .001, .0008))], n=2)
+def t_down():
+    r = lambda s: RD[0] + (RD[1] - RD[0]) * s / DL; q = lambda s: (*DP(s), 0, ROUND(r(s))); e = lambda d, h, w: (*DP(DL - d), 0, OVAL(h, w))
+    return Tube([(-.0040, -.0060, 0, ROUND(.0262)), (.0300, .0080, 0, ROUND(.0282)), *(q(s) for s in (-.062, -.036, 0, .11, .25, .40)), e(.125, .0313, .0311), e(.078, .0322, .0286), e(.056, .0328, .0268), e(.044, .0330, .0262), e(.034, .0331, .0259), e(0, .0331, .0256)], n=(2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2))
 
 
-def t_seat(): c = lambda r: (r, r, r, r, r * .985, r * .985, 0, 0, 0); return Tube([(*SP(0), 0, c(.0186)), (*SP(.045), 0, c(.0187)), (*SP(.085), 0, (.0192, .0192, .0190, .0190, .0150, .0150, .0002, .0002, .0002)), (*SP(.125), 0, (.0200, .0210, .0212, .0212, .0100, .0100, .0008, .0008, .0008)), (*SP(.170), 0, (.0196, .0225, .0232, .0232, .0090, .0090, .0008, .0008, .0008)), (*SP(.232), 0, (.0205, .0235, .0240, .0240, .0090, .0090, .0008, .0008, .0008))], n=2)      # flat in front: the spring of the shock passes 2 mm away
+def t_top(): return Tube([(*TP(s), 0, ROUND(float(rtt(s)))) for s in (0, .034, .044, .058, .085, .32, TL - .062, TL - .040, TL - .029, TL - .020, TL)], n=1)
+
+
+def t_seat(): return Tube([(*SP(s), 0, ROUND(RS)) for s in (0, .024, .031, .070, .078, .100, .165, .184, .193, .232)], n=1)
 
 
 def head():
@@ -98,14 +107,14 @@ def ear_outline(): return blob([circ2(M, .0140), (cap2(M + v2(-.006, -.006), DP(
 def g_ears(): return pair(milled(ear_outline(), .0136, .0224, .0014))
 
 
-C_HT = cross_ = None
+C_HT = None
 
 
 def x2(p, d, q, e): m = np.array([d, -e]).T; return p + d * np.linalg.solve(m, q - p)[0]
 
 
-C_HT = x2(TP(.05, -.0285), unit(TP(.12, -.0262) - TP(.05, -.0285)), DP(DL - .09, .0355), unit(DP(DL - .02, .0372) - DP(DL - .09, .0355)))                    # where the lower face of the top tube meets the upper face of the down tube
-C_ST = x2(TP(TL - .06, .0170), TD, SP(.02, .0187), SD)                      # and the upper face of the top tube the seat tube
+C_HT = x2(TP(.06, -rtt(.06)), TD, DP(DL - .09, .0318), DD)             # where the lower side of the top tube meets the upper side of the down tube
+C_ST = x2(TP(TL - .02, rtt(TL - .02)), TD, SP(.02, RS), SD)            # and the upper side of the top tube the seat tube
 
 
 def web(c, a, b, na, nb, pull, n=15):
@@ -113,10 +122,13 @@ def web(c, a, b, na, nb, pull, n=15):
     a, b = a - na * .0030, b - nb * .0030; k = c + unit((a + b) / 2 - c) * pull; t = np.linspace(-1, 1, n)[:, None]; t = .5 + .5 * np.sign(t) * np.abs(t) ** 1.5; return ccw(np.vstack([[c - unit((a + b) / 2 - c) * .006], (1 - t) ** 2 * a + 2 * t * (1 - t) * k + t * t * b]))
 
 
+HOLES = (.0400, .0056), (.0610, .0088), (.0860, .0124)                  # drilled into the gusset: distance from its corner, radius
+
+
 def g_gussets():
-    """Plates behind the head tube and at the mast, hollowed out on both sides."""
-    o = web(C_HT, C_HT + TD * .118, C_HT - DD * .118, -TN, DN, .018); q = [C_HT + unit(TD - DD) * d + left(unit(TD - DD)) * h for d, h in ((.022, 0), (.060, -.0098), (.0575, 0), (.060, .0098))]; pk = blob([(lambda x, y: poly2(ccw(q))(x, y) - .0024, 0)], tol=.0003); g = milled(o, -.0056, .0056, .0014, pockets=[(pk, .0022)], back_pockets=[(pk, .0022)])
-    return cat([g, milled(web(C_ST, C_ST - TD * .066, C_ST - SD * .027, TN, SN, .010, 9), -.0050, .0050, .0010)])
+    """Plate behind the head tube with three drilled holes, plate at the mast with one."""
+    b = unit(TD - DD); g = milled(web(C_HT, C_HT + TD * .152, C_HT - DD * .152, -TN, DN, .058, 19), -.0056, .0056, .0014, holes=[circle(r, n) + C_HT + b * d for (d, r), n in zip(HOLES, (12, 14, 18))], hc=.0012)
+    e = unit(-TD - SD); return cat([g, milled(web(C_ST, C_ST - TD * .078, C_ST - SD * .034, TN, SN, .022, 11), -.0050, .0050, .0012, holes=[circle(.0052, 12) + C_ST + e * .0175], hc=.0010)])
 
 
 # ======================================================================================================================
@@ -128,7 +140,7 @@ YK_Z = (.0372, .0470)                                 # milled yoke, from / to
 BRG = (17.4, .3836)
 
 
-def stay(rows, r, n=2, k=2): return Tube([(x, y, z, (h, h, w, w, r, r, .0005, .0005, .0005)) for x, y, z, h, w in rows], n=n, k=k)
+def stay(rows, r=None, n=2, k=2): return Tube([(x, y, z, (h, h, w, w, r or w * .97, r or w * .97, .0004, .0004, .0003)) for x, y, z, h, w in rows], n=n, k=k)      # without r: half round above and below
 
 
 def arc(th, r): a = math.radians(th); return np.array([A[0] + r * math.cos(a), A[1] + r * math.sin(a)])
@@ -192,13 +204,40 @@ def seam(o, d, solid, far=.2):
 def run(p0, p1, z, n=40): t = np.linspace(0, 1, n)[:, None]; q = np.asarray(p0) * (1 - t) + np.asarray(p1) * t; return np.c_[q, np.full(n, z)]
 
 
-def plate_weld(p0, p1, away, z, solid, w=.0040, pitch=.0041, lift=.004):
-    """Weld at the foot of a plate that stands on a tube: from p0 to p1 (side view, inside the tube), away: direction out of the tube, z: face of the plate."""
+def scales(P, tb, nt, solid, w=.0052, wb=None, h=.0013, pitch=.0042, closed=True, seg=2, lean=.0006, tilt=(.20, .45), shade=.62):
+    """Weld along the curve P: tb direction back along the tube, nt its normal, solid: what it is welded to. One flat row of faces per scale; the normals make it round and lay each scale a little over the
+    one before, the colour is darker where it comes out from under it. Soft enough to be a calm satin band from afar and ripples close by. An open weld runs out at both ends. w: leg on the tube (one number or one for each point), wb: on the other part, h: how high it stands."""
+    wb = wb or np.max(w); most = np.max(w); (P, tb, nt, w), L = resample(P, pitch, closed, (tb, nt, np.zeros((len(P), 1)) + np.reshape(w, (-1, 1)))); tb, nt = unit(tb), unit(nt); n = len(P); h = h * np.clip(w / most, .25, 1); T = unit(along(P, np.arange(n) * L / n if closed else np.linspace(0, L, n), closed, L)); fin = np.ones((n, 1))
+    if not closed: fin[[0, -1]] = .30; fin[[1, -2]] = np.maximum(fin[[1, -2]] * .86, .30)
+    a = P + tb * w * fin; a = a - nt * .0004; q, qn = solid.near(P - tb * wb * .2 + nt * .001); out = unit(nt - tb * (nt * tb).sum(1, keepdims=True)); e = unit(out - qn * (out * qn).sum(1, keepdims=True)); b, bn = solid.near(P + e * wb * fin); b = b - bn * .0004; X, N = [], []
+    for t in np.linspace(0, 1, seg + 1): o = unit(nt * (1 - t) + bn * t); k = 4 * t * (1 - t); X.append(a * (1 - t) + b * t + o * h * k * fin + T * lean * k); N.append(unit(o + unit(b - a) * (2 * t - 1) * 1.15))
+    m = seg + 1; V = np.stack(X, 1).reshape(-1, 3); N = np.stack(N, 1); F, NN, C = [], [], []; edge = lambda j: .62 if j in (0, seg) else 1.0; f = lambda i, j: (i % n) * m + j; r = lambda j: .30 + .70 * 4 * (j / seg) * (1 - j / seg)
+    for i in range(n if closed else n - 1):
+        u = (i + 1) % n
+        for j in range(seg):
+            c = [f(i, j), f(u, j), f(u, j + 1), f(i, j + 1)]; ns = [unit(N[i, j] - T[i] * tilt[0] * r(j)), unit(N[u, j] + T[u] * tilt[1] * r(j)), unit(N[u, j + 1] + T[u] * tilt[1] * r(j + 1)), unit(N[i, j + 1] - T[i] * tilt[0] * r(j + 1))]; g = [shade * edge(j), edge(j), edge(j + 1), shade * edge(j + 1)]
+            for q3 in ((0, 1, 2), (0, 2, 3)): F.append([c[q] for q in q3]); NN.append([ns[q] for q in q3]); C.append([[g[q]] * 3 for q in q3])
+    F, NN, C = np.array(F), np.array(NN), np.array(C); fn, _ = face_normals(V, F); fl = (fn * NN.mean(1)).sum(1) < 0; F[fl], NN[fl], C[fl] = F[fl][:, ::-1], NN[fl][:, ::-1], C[fl][:, ::-1]; return Geo(V[F].reshape(-1, 3), np.arange(3 * len(F)).reshape(-1, 3), NN, None, C.reshape(-1, 3))
+
+
+def plate_weld(p0, p1, away, z, solid, w=.0040, pitch=.0041, lift=.004, plate=None):
+    """Weld at the foot of a plate that stands on a tube: from p0 to p1 (side view, inside the tube), away: direction out of the tube, z: face of the plate. plate: where it is lower than the leg of the weld, the weld is too."""
     out = []
     for sg in (1, -1):
         o = run(np.asarray(p0) + away * lift, np.asarray(p1) + away * lift, sg * (z + .0002)); h, _ = seam(o + np.r_[away, 0] * .03, np.r_[-away, 0], solid)
-        if len(h) > 3: out.append(bead(h, np.tile(np.r_[away, 0], (len(h), 1)), np.tile([0, 0, float(sg)], (len(h), 1)), solid, w=w, h=.0012, pitch=pitch, closed=False, seg=2))
+        leg = w
+        if plate is not None and len(h) > 3: u = np.r_[away, 0]; o = h * [1, 1, 0] + u * .080; q, d = plate.ray(o, np.tile(-u, (len(h), 1)), .080); tall = np.nan_to_num(.080 - d, nan=0.0); k = tall > .0020; h = h[k]; leg = np.minimum(w, tall[k] * .80)
+        if len(h) > 3: out.append(scales(h, np.tile(np.r_[away, 0], (len(h), 1)), np.tile([0, 0, float(sg)], (len(h), 1)), solid, w=leg, wb=w, h=.0012, pitch=pitch, closed=False))
     return out
+
+
+def dim(g, k=.74): g.C = g.C * k; return g              # a weld is duller than the brushed tube beside it
+
+
+def heat(g, lines, reach=.013, deep=.42):
+    """Beside a weld the bare metal is darker."""
+    from scipy.spatial import cKDTree
+    d, _ = cKDTree(np.vstack(lines)).query(g.V); k = 1 - deep * np.exp(-(d / reach) ** 2); g.C = np.repeat(k[:, None], 3, 1) * [1, .985, .955]
 
 
 class Frame:
@@ -208,18 +247,21 @@ class Frame:
     @classmethod
     def front(c, seg=2):
         if c._f is None:
-            dt, tt, st = t_down(), t_top(), t_seat(); g = dict(dt=dt.geo(), tt=tt.geo(), st=st.geo(), ht=head(), block=g_block(), shell=g_shell(), ears=g_ears(), gus=g_gussets()); sol = {k: Solid(v) for k, v in g.items()}; W = []; add = lambda tube, k, end, **q: W.append(bead(*meet(tube, sol[k], end), sol[k], seg=seg, **q))
-            add(dt, 'ht', 1, w=.0058, wb=.0056, h=.0015, pitch=.0043); add(tt, 'ht', 1 if np.linalg.norm(tt.X[-1][:2] - TA) < .05 else 0, w=.0054, wb=.0052, h=.0014, pitch=.0043); add(tt, 'st', 0 if np.linalg.norm(tt.X[0][:2] - TB) < .05 else 1, w=.0048, h=.0013); add(st, 'block', 1, w=.0050, wb=.0030, h=.0014)
-            a = DN; W += plate_weld(DP(-.060, .015), DP(.018, .015), a, BLK_Z, sol['dt']); W += plate_weld(DP(-.012, .015), DP(.026, .015), a, .0224, sol['dt'], w=.0036); c1 = C_HT
-            W += plate_weld(c1 + TD * .004, c1 + TD * .100, -TN, .0058, sol['tt'], w=.0034); W += plate_weld(c1 - DD * .004, c1 - DD * .100, DN, .0058, sol['dt'], w=.0034); W += plate_weld(C_ST - TD * .004, C_ST - TD * .052, TN, .0050, sol['tt'], w=.0030)
-            c._f = g, cat(W), sol, (dt, tt, st)
+            dt, tt, st = t_down(), t_top(), t_seat(); g = dict(dt=dt.geo(), tt=tt.geo(), st=st.geo(), ht=head(), block=g_block(), shell=g_shell(), ears=g_ears(), gus=g_gussets()); sol = {k: Solid(v) for k, v in g.items()}; sol['front'] = Solid(g['ht'], g['dt']); W = []; lines = []
+            def add(tube, k, end, **q): m = meet(tube, sol[k], end); lines.append(m[0]); W.append(scales(*m, sol[k], **{'seg': seg, **q}))
+            add(dt, 'ht', 1, w=.0080, wb=.0072, h=.0021, pitch=.0044); add(tt, 'front', 0, w=.0074, wb=.0070, h=.0020, pitch=.0044); add(tt, 'st', 1, w=.0066, h=.0018, pitch=.0042); add(st, 'block', 1, w=.0064, wb=.0038, h=.0018, pitch=.0042)
+            a = DN; W += plate_weld(DP(-.060, .015), DP(.018, .015), a, BLK_Z, sol['dt'], w=.0050, pitch=.0044); W += plate_weld(DP(-.012, .015), DP(.026, .015), a, .0224, sol['dt'], w=.0044, pitch=.0044); c1 = C_HT; big = dict(w=.0052, pitch=.0044, plate=sol['gus'])
+            W += plate_weld(c1 + TD * .012, c1 + TD * .148, -TN, .0058, sol['tt'], **big); W += plate_weld(c1 - DD * .012, c1 - DD * .148, DN, .0058, sol['dt'], **big); W += plate_weld(C_ST - TD * .008, C_ST - TD * .075, TN, .0050, sol['tt'], w=.0044, pitch=.0044, plate=sol['gus']); W = dim(cat(W))
+            for k, t in (('dt', dt), ('tt', tt), ('st', st)): heat(g[k], lines)
+            c._f = g, W, sol, (dt, tt, st)
         return c._f
 
     @classmethod
     def arm(c, seg=2):
         if c._s is None:
-            cs, ss, br = stay(CS_ROWS, .0048), stay(SS_ROWS, .0042), g_bridge(); g = dict(cs=cs.geo(), ss=ss.geo(), yoke=g_yoke(), drop=g_dropouts()); sol = {k: Solid(v) for k, v in g.items()}; W = []; add = lambda tube, k, end, **q: W.append(bead(*meet(tube, sol[k], end), sol[k], seg=seg, **q))
-            add(cs, 'yoke', 0, w=.0046, wb=.0028, h=.0013); add(cs, 'drop', 1, w=.0044, wb=.0032, h=.0012); add(ss, 'yoke', 0, w=.0042, wb=.0026, h=.0012); add(ss, 'drop', 1, w=.0040, wb=.0030, h=.0012); add(br, 'yoke', 1, w=.0044, h=.0013, pitch=.0040); W = cat(W); W = pick_tris(W, W.N.mean(1)[:, 2] > -.60); c._s = g, W, sol, (cs, ss, br)            # nobody sees the welds towards the tyre
+            cs, ss, br = stay(CS_ROWS, None), stay(SS_ROWS, None), g_bridge(); g = dict(cs=cs.geo(), ss=ss.geo(), yoke=g_yoke(), drop=g_dropouts()); sol = {k: Solid(v) for k, v in g.items()}; W = []; lines = {'cs': [], 'ss': []}
+            def add(tube, k, end, **q): m = meet(tube, sol[k], end); W.append(scales(*m, sol[k], **{'seg': seg, 'pitch': .0044, **q})); lines.get('cs' if tube is cs else 'ss' if tube is ss else '', []).append(m[0])
+            add(cs, 'yoke', 0, w=.0060, wb=.0032, h=.0018); add(cs, 'drop', 1, w=.0056, wb=.0036, h=.0017); add(ss, 'yoke', 0, w=.0054, wb=.0030, h=.0017); add(ss, 'drop', 1, w=.0050, wb=.0034, h=.0016); add(br, 'yoke', 1, w=.0052, h=.0016); W = dim(cat(W)); W = pick_tris(W, W.N.mean(1)[:, 2] > -.60); [heat(g[k], lines[k], .011, .36) for k in lines]; c._s = g, W, sol, (cs, ss, br)            # nobody sees the welds towards the tyre
         return c._s
 
 
@@ -255,10 +297,10 @@ def g_frame_metal():
 
 
 def g_frame_accent():
-    """Covers of the main pivot, headset cups, seat clamp."""
+    """Covers of the main pivot; headset cups and seat clamp."""
     pvl = lathe([(.0240, -.0474), (.0240, -.0500), (.0232, -.0508), (.0202, -.0508), (.0194, -.0500), (.0145, -.0500), (.0138, -.0514), (.0100, -.0514)], 22, (*P, 0), angle=30)
     ax = -SD; col = lathe([(.0188, -.0125), (.0207, -.0118), (.0207, .0012), (.0200, .0020), (.0156, .0020)], 26, (*SA, 0), (*ax, 0), angle=30); fw = SN if SN[0] > 0 else -SN; X = np.stack([[*fw, 0], [*ax, 0], [0, 0, 1]], 1); ears = [boxg((.0110, .0104, .0050), (*(SA - ax * .0053 + fw * .0225), s * .0036), X, .0009) for s in (1, -1)]
-    hs = [lathe([(.0296, .5872), (.0300, .5866), (.0300, .5861), (.0292, .5855), (.0190, .5855)], 24, (*S0, 0), (*SU, 0), angle=30), lathe([(.0283, .6898), (.0287, .6906), (.0287, .6930), (.0264, .6946), (.0190, .6946)], 24, (*S0, 0), (*SU, 0), angle=30)]; return cat([pvl, col, *ears, *hs])
+    hs = [lathe([(.0296, .5872), (.0300, .5866), (.0300, .5861), (.0292, .5855), (.0190, .5855)], 24, (*S0, 0), (*SU, 0), angle=30), lathe([(.0283, .6898), (.0287, .6906), (.0287, .6930), (.0264, .6946), (.0190, .6946)], 24, (*S0, 0), (*SU, 0), angle=30)]; return pvl, cat([col, *ears, *hs])
 
 
 def g_collar_bolt(): ax = -SD; fw = SN if SN[0] > 0 else -SN; return bolt((*(SA - ax * .0053 + fw * .0232), .0061), (0, 0, 1), .0036, .0028, segs=9)
@@ -340,57 +382,43 @@ def skin(tube, i, js, th, ends, patch, scale, border=.0002, lip=False):
     return g
 
 
-def dense(rows_tube, n):
-    """The same tube with n times the stations."""
-    return rows_tube
-
-
 def g_dt_guard():
-    dt = t_down_fine(); m = dt.P.shape[1]; half = m // 2; js = [q % m for q in range(half - 4, half + 5)]; i = np.flatnonzero((dt.u > .018) & (dt.u < .300)); return skin(dt, i, js, .0032, .012, 'dtg', (.362, .104), lip=True)
+    dt = t_down_fine(); m = dt.P.shape[1]; half = m // 2; js = [q % m for q in range(half - 3, half + 4)]; i = np.flatnonzero((dt.u > .018) & (dt.u < .225)); return skin(dt, i, js, .0032, .012, 'dtg', (.362, .104), lip=True)
 
 
 def t_down_fine(): t = t_down(); rows = [(*t.X[i], tuple(t.S[i])) for i in range(len(t.X))]; return Tube(rows, n=3)
 
 
 def g_stay_guard():
-    cs = stay(CS_ROWS, .0048, n=3, k=2); m = cs.P.shape[1]; h = m // 2; js = [q % m for q in range(-5, 6)]; i = np.flatnonzero((cs.X[:, 0] < -.110) & (cs.X[:, 0] > -.365)); return skin(cs, i, js, .0032, .012, 'stay', (.292, .072))
+    cs = stay(CS_ROWS, None, n=3, k=2); m = cs.P.shape[1]; h = m // 2; js = [q % m for q in range(-5, 6)]; i = np.flatnonzero((cs.X[:, 0] < -.110) & (cs.X[:, 0] > -.365)); return skin(cs, i, js, .0032, .012, 'stay', (.292, .072))
 
 
 # ======================================================================================================================
 # Livery
 # ======================================================================================================================
-_h = lambda P_, w: [(w - x, y) for x, y in P_[::-1]]
-_O = [(0, .17), (.17, 0), (.43, 0), (.43, .25), (.33, .25), (.27, .31), (.27, .69), (.33, .75), (.43, .75), (.43, 1), (.17, 1), (0, .83)]; _A = [(0, 0), (.27, 0), (.27, .27), (.43, .27), (.43, .49), (.27, .49), (.27, .69), (.33, .75), (.43, .75), (.43, 1), (.20, 1), (0, .80)]
-STENCIL = {  # block letters with the bridges of a stencil
-    'B': (.96, [[(0, 0), (.27, 0), (.27, 1), (0, 1)], [(.34, 1), (.80, 1), (.94, .86), (.94, .60), (.85, .51), (.96, .40), (.96, .15), (.81, 0), (.34, 0), (.34, .23), (.64, .23), (.69, .28), (.69, .35), (.64, .40), (.34, .40), (.34, .61), (.62, .61), (.67, .66), (.67, .72), (.62, .77), (.34, .77)]], []),
-    'O': (.94, [_O, _h(_O, .94)], []), 'R': (.98, [[(0, 0), (.27, 0), (.27, 1), (0, 1)], [(.34, 1), (.80, 1), (.95, .85), (.95, .52), (.84, .41), (.98, 0), (.70, 0), (.57, .37), (.34, .37), (.34, .59), (.62, .59), (.68, .65), (.68, .71), (.62, .77), (.34, .77)]], []),
-    'A': (.94, [_A, _h(_A, .94)], []), 'N': (.98, [[(0, 0), (.27, 0), (.27, 1), (0, 1)], [(.71, 0), (.98, 0), (.98, 1), (.71, 1)], [(.33, 1), (.33, .62), (.65, 0), (.65, .38)]], []),
+PLAIN = {  # plain heavy letters with straight cuts, holes by the even-odd rule
+    'B': (.90, [[(0, 0), (.72, 0), (.90, .16), (.90, .42), (.80, .51), (.88, .60), (.88, .85), (.71, 1), (0, 1)], [(.27, .22), (.27, .40), (.60, .40), (.64, .36), (.64, .26), (.60, .22)], [(.27, .61), (.27, .78), (.58, .78), (.62, .74), (.62, .65), (.58, .61)]], []),
+    'O': (.94, [[(.18, 0), (.76, 0), (.94, .17), (.94, .83), (.76, 1), (.18, 1), (0, .83), (0, .17)], [(.31, .23), (.27, .27), (.27, .73), (.31, .77), (.63, .77), (.67, .73), (.67, .27), (.63, .23)]], []),
+    'R': (.92, [[(0, 0), (.27, 0), (.27, .34), (.40, .34), (.62, 0), (.93, 0), (.69, .37), (.90, .53), (.90, .84), (.72, 1), (0, 1)], [(.27, .55), (.27, .78), (.59, .78), (.63, .74), (.63, .59), (.59, .55)]], []),
+    'A': (1.06, [[(0, 0), (.28, 0), (.345, .18), (.715, .18), (.78, 0), (1.06, 0), (.69, 1), (.37, 1)], [(.42, .39), (.53, .71), (.64, .39)]], []),
+    'N': (.94, [[(0, 0), (.27, 0), (.27, .57), (.66, 0), (.94, 0), (.94, 1), (.67, 1), (.67, .43), (.28, 1), (0, 1)]], []),
 }
-NAME = logo('BORAN', STENCIL, h=.0430, gap=.17, sx=1.22, kern={})
+NAME = logo('BORAN', PLAIN, h=.0370, gap=.15, sx=1.30, kern={'RA': -.10})
 
 
 SIGN = [np.array(q, float) for q in ([(-.34, -.5), (.34, -.5), (.5, -.34), (.5, .34), (.34, .5), (-.34, .5), (-.5, .34), (-.5, -.34)], [(.13, .40), (-.27, -.07), (-.03, -.07), (-.13, -.40), (.27, .07), (.03, .07)])]      # sign of the brand: a flash in a plate with cut corners
 
 
 def design(tag, ink):
-    """Body in the first colour. On the down tube a stamped field in the second one, on it the name in the fourth with a thin rim and a shadow in the first; stripes in the third."""
+    """Bare metal, on the down tube the plain name in the fourth colour and a little print, a thin ring in the third one. The stays are the second colour."""
     x, y, z = ink.x, ink.y, ink.z; R_ = z > 0; w = NAME[2]; across = lambda s, a, wt: np.where(R_, s - a, a + wt - s)
     if tag == 'dt':
-        s, h = (x - DA[0]) * DD[0] + (y - DA[1]) * DD[1], (x - DA[0]) * DN[0] + (y - DA[1]) * DN[1]; s0, s1 = .128, .128 + w + .044; q = np.where(R_, s, s0 + s1 - s); ink.put(1, np.maximum(s0 - q, q - s1))
-        for k in range(3): ink.put(1 if k else 2, np.abs(s - s1 - .0085 - k * .0100) - (.0032 if k == 0 else .0024 - k * .0004))
-        ink.put(2, np.abs(s - s0 + .0085) - .0032); n = ink.poly(q - (s0 + .022), h + .0215, NAME[0]); ink.put(0, ink.poly(q - (s0 + .0252), h + .0247, NAME[0]) - .0014); ink.put(0, n - .0018); ink.put(3, n)      # rim and shadow in the first colour: where field and letters are both pale they alone carry the name
-        c = DP(.5200, .0045); X, Y = (x - c[0]) * np.where(R_, 1, -1) / .040, (y - c[1]) / .040; ink.put(1, ink.poly(X, Y, SIGN[:1]) * .040, (np.abs(z) > .012) * 1.0); ink.put(2, ink.poly(X, Y, SIGN[1:]) * .040, (np.abs(z) > .012) * 1.0)      # the sign below the head tube
-        for i, t in enumerate(('KARGI  HALKA', 'TIRTIK  ZAPT')): b = strokes(t, .0064)[1]; ink.text(1, across(s, .0660 - b / 2, b), h - .0030 + i * .0112, t, .0064, .20)            # who builds the parts
+        s, h = (x - DA[0]) * DD[0] + (y - DA[1]) * DD[1], (x - DA[0]) * DN[0] + (y - DA[1]) * DN[1]; s0 = .142; ink.put(3, ink.poly(across(s, s0, w), h + .0185, NAME[0]))
+        ink.put(2, np.abs(s - s0 - w - .0300) - .0016); c = DP(s0 + w + .0560, .0010); X, Y = (x - c[0]) * np.where(R_, 1, -1) / .0230, (y - c[1]) / .0230; ink.put(3, ink.poly(X, Y, SIGN[1:]) * .0230, (np.abs(z) > .012) * 1.0)      # the sign below the head tube
+        t = 'ALÜMİNYUM'; b = strokes(t, .0062)[1]; ink.text(3, across(s, s0 + w - b, b), h + .0262, t, .0062, .20)
     elif tag == 'tt':
-        s, h = (x - TA[0]) * TD[0] + (y - TA[1]) * TD[1], (x - TA[0]) * TN[0] + (y - TA[1]) * TN[1]; ink.put(1, np.maximum(.385 - s, s - .478)); ink.put(2, np.abs(s - .3765) - .0030); ink.put(2, np.abs(s - .4865) - .0030); t = 'ALÜMİNYUM 200'; b = strokes(t, .0062)[1]; ink.text(2, across(-s, -.4315 - b / 2, b), h + .0035, t, .0062, .20)
-    elif tag == 'cs':
-        ink.put(1, np.maximum(x + .148, -.176 - x)); ink.put(2, np.abs(x + .1435) - .0022); ink.put(2, np.abs(x + .1805) - .0022)
-    elif tag == 'ss':
-        d = unit(v2(-.41, .0332) - v2(-.152, .2325)); n = left(d); n = n if n[1] > 0 else -n; s, h = (x + .152) * d[0] + (y - .2325) * d[1], (x + .152) * n[0] + (y - .2325) * n[1]; ink.put(1, np.maximum(.076 - s, s - .180)); ink.put(2, np.abs(s - .0705) - .0022); ink.put(2, np.abs(s - .1855) - .0022)
-        hh = .0112; L = logo('BORAN', STENCIL, h=hh, gap=.17, sx=1.3, kern={}); t = ink.poly(np.where(R_, .128 + L[2] / 2 - s, s - .128 + L[2] / 2), h + hh / 2, L[0]) + (np.abs(z) < np.interp(-x, [-q[0] for q in SS_ROWS], [q[2] for q in SS_ROWS])); ink.put(0, t - .0008); ink.put(3, t)      # only on the outside: seen through the wheel it would stand mirrored
-    elif tag == 'st':                                                        # three bars at the back of the seat tube, for those who ride behind
-        s, h = (x - SA[0]) * SD[0] + (y - SA[1]) * SD[1], (x - SA[0]) * SN[0] + (y - SA[1]) * SN[1]
-        for i in range(3): ink.put(2, np.maximum(np.maximum(np.abs(s - .046 - i * .0120) - .0034, np.abs(z) - .0130), h + .006))
+        s, h = (x - TA[0]) * TD[0] + (y - TA[1]) * TD[1], (x - TA[0]) * TN[0] + (y - TA[1]) * TN[1]; t = 'DH 200'; b = strokes(t, .0100)[1]; ink.text(3, across(-s, -.440 - b / 2, b), h + .0050, t, .0100, .24)
+    elif tag in ('cs', 'ss'): ink.put(1, np.full(len(x), -1.0))
 
 
 def tube_uv(t, g):
@@ -413,7 +441,7 @@ def painted():
 # Assembly
 # ======================================================================================================================
 MASK = {}
-RAW, CUT = '#a9adb3', '#e4e7ea'                       # milled aluminium, edges cut after anodising
+RAW, CUT = '#a4a8ae', '#e4e7ea'                       # milled aluminium, edges cut after anodising
 
 
 def p_frame():
@@ -421,7 +449,9 @@ def p_frame():
     yield 'Frame', 'PAINT_Frame', g['Frame']
     yield 'Frame', 'Brushed', cat([f['block'], f['ears']]).tint(RAW)
     yield 'Frame', 'Metal', g_frame_metal()
-    yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    a, b = g_frame_accent()
+    yield 'Frame', 'PAINT_Accent', a
+    yield 'Frame', 'Ano', b.tint('#1d1e21')
     yield 'Frame', 'Black', B.post_print(SA, unit(v2(-.1731, .4780) + SHIFT - SA), .0120)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), collar(HOSE[0], (-1, 0, 0)).tint('#18191b')])
 
@@ -448,7 +478,7 @@ def p_guards():
     yield 'Swingarm', 'Rubber', g_stay_guard()
 
 
-SHOCK = Shock(float(np.linalg.norm(M - U)), top=(.0266, .0130), low=(.0117, .0126), can=(.0462, -.0150, .0940), wire=.0050, rad=.0228)
+SHOCK = Shock(float(np.linalg.norm(M - U)), top=(.0266, .0130), low=(.0117, .0126), can=(.0514, -.0150, .0940), wire=.0060, rad=.0236, coil=6.0)
 
 
 def p_shock(): yield from SHOCK.parts(U, M)
@@ -494,6 +524,13 @@ def check(bucket):
         print(f'{t * 1000:4.0f} mm at the fork: {near * 1000:.1f} mm to the frame,', f'{len(np.unique(i))} overlap at {np.round(f.V[f.F[np.unique(i)]].mean((0, 1)) * 1000).astype(int).tolist()}' if len(i) else 'nothing touches')
 
 
+def keep_tips(bucket):
+    """The thin ends of the gussets look out of the tubes by a hair only: too little for the search for hidden faces, which would leave a slit there."""
+    g = bucket.get(('Frame', 'PAINT_Frame'))
+    if g is not None: X = g.V[g.F]; c = X.mean(1); g.keep = (np.abs(X[..., 2]).max(1) < .0062) & np.any([np.linalg.norm(c[:, :2] - p, axis=1) < .017 for p in (C_HT + TD * .152, C_HT - DD * .152, C_ST - TD * .078, C_ST - SD * .034)], axis=0); log(f'  ends of the gussets: {g.keep.sum()} triangles stay')
+    return bucket
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--parts', default=','.join(PARTS)); ap.add_argument('--out', default='assets/models/bike_dh.glb'); ap.add_argument('--warm', type=float, default=0); ap.add_argument('--fast', action='store_true'); ap.add_argument('--kin', action='store_true'); ap.add_argument('--check', action='store_true'); ap.add_argument('--whole', action='store_true'); a = ap.parse_args()
     bkit.reset()
@@ -503,7 +540,7 @@ def main():
     try:
         bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole or a.check else B.split(bucket, False)
         if a.check: return check(bucket)
-        if not a.fast: bucket = B.finish(bucket, 'dh')
+        if not a.fast: bucket = B.finish(keep_tips(bucket), 'dh')
     except B.OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
     tmp = os.path.join(B.CACHE, 'tex_dh'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC_ = 'baseColorTexture'
