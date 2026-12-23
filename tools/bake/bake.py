@@ -80,12 +80,28 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
 _real = None
 
 
+def real():
+    global _real
+    if _real is None: f = os.path.join(ROOT, 'tools', 'bake', 'seen.json'); _real = json.load(open(f))['models'] if os.environ.get('BAKE_SEEN') != '0' and os.path.exists(f) else {}
+    return _real
+
+
+def probe(m, parts):
+    """BAKE_SEEN=probe: nothing is baked. Says which models are open already as they were built (no face stands there at all), seen from the real places of the camera; those need more walls."""
+    from through import holes
+    names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); cut = np.array([bool(x.cut) for x in m.mats])[m.mat]; T = m.V[m.tri]
+    for i, n in enumerate(names or [m.name]):
+        ids = np.nonzero(part == i)[0]
+        if n not in real() or not len(ids): continue
+        r = holes([(T[ids[~cut[ids]]] - (0 if parts is None else np.asarray(parts[ids[0]], float)), False)], real()[n]) if (~cut[ids]).any() else None
+        if r and r[0] >= 30: print(f'OPEN {n}: {r[0]:.0f} points, {r[1] * 100:.0f} % of its picture, from {r[2]}, hole at {r[3]}, in {r[4]} of {len(real()[n])} views', flush=True)
+    d = object.__new__(Mesh); d.__dict__.update(m.__dict__); d.rgba = np.ones((8, 8, 4), np.float32); d.at = np.zeros((len(m.tri), 3, 2)); d.uvt = d.at.copy(); d.cut = False; d.dens = 1.0; d.size = (8, 8); return d
+
+
 def really_seen(m, vis, sc, parts, min_vis):
     """The usual places of the camera (atlas.eyes) are in front of a model. But the game also turns models round and puts them on the other side of the street, below it, and shows them in the
     mirror: tools/bake/seen.json says from where every model is really seen. All faces that show up from there stay, and get as many pixels as they are looked at from close by. BAKE_SEEN=0: without."""
-    global _real
-    if _real is None: f = os.path.join(ROOT, 'tools', 'bake', 'seen.json'); _real = json.load(open(f))['models'] if os.environ.get('BAKE_SEEN') != '0' and os.path.exists(f) else {}
-    names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); vis = vis.copy()
+    names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); vis = vis.copy(); _real = real()
     for i, n in enumerate(names or [m.name]):
         ids = np.nonzero(part == i)[0]
         if n not in _real or not len(ids): continue
@@ -101,6 +117,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces.
     rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round); 'all': every face those of an eye in front of it (things
     that one drives around and sees in the mirror as well). indoor: the cameras stand inside the model (tunnel)."""
+    if os.environ.get('BAKE_SEEN') == 'probe': return probe(m, parts)
     t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = really_seen(m, visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor), sc, parts, min_vis); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
@@ -124,6 +141,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
         ref = np.array([m.V[:, 0].mean(), m.V[:, 1].min(), 0], np.float32); wo = d.off[q.t[k]].astype(np.float32) + np.array([0, ref[1], 0], np.float32) if local else ref; wo = np.broadcast_to(np.asarray(wo, np.float32), (len(k), 3)) + np.where(lNG[k][:, :1] < -0.6, np.array([[-12, 10, -1]], np.float32), 0) + (np.clip(lNG[k][:, :1] * 2, 0, 1) * np.array([[-2 * np.asarray(eye, np.float32).mean(0)[0], 0, 0]], np.float32) if rear else 0)          # left sides are looked at from the street behind the rider, not along the glass
         if rear == 'all':
             E = np.asarray(eye, np.float32).mean(0); R = float(np.hypot(E[0], E[1])); g2 = lNG[k][:, :2] + (1 - np.linalg.norm(lNG[k][:, :2], axis=1, keepdims=True)) * E[:2] / R; g2 *= R / np.maximum(np.linalg.norm(g2, axis=1, keepdims=True), 1e-3); wo = (d.off[q.t[k]] if local else np.zeros((len(k), 3))).astype(np.float32); wo[:, :2] += (g2 - E[:2]).astype(np.float32)
+        wo = own_side(eye, wo, q.P[k], lNG[k])
         v = np.asarray(eye, np.float32).mean(0) + wo - q.P[k]; v /= np.linalg.norm(v, axis=1, keepdims=True); f0 = 0.08 * spec[k]; fr = f0 + (1 - f0) * (1 - np.clip((v * n[k]).sum(1), 0, 1)) ** 5 * (1 - s['rough'][k] * 0.6); g = reflect(sc, look, lP[k], n[k], lNG[k], np.asarray(eye, np.float32), s['rough'][k], gloss, off=wo)
         if sc.emi is not None: z, zk = np.zeros((W * H, 3), np.float32), np.zeros(W * H, bool); z[q.ix[k]] = g; zk[q.ix[k]] = True; g = despeckle(z.reshape(H, W, 3), zk.reshape(H, W), isl).reshape(-1, 3)[q.ix[k]]          # glowing faces: no bright specks
         boost = np.where(coat[k] > 0, 1.6, 1.0); g = g * (fr * boost)[:, None]; cl = np.array([getattr(x, 'clear', 0.0) for x in d.mats], np.float32)[q.mat[k]]; s['paint'][k] *= 1 - cl * g.sum(1) / (g.sum(1) + rgb[k].sum(1) + 1e-6); rgb[k] += g   # mat.clear = 1 (car paint): the level's colour does not tint the reflections
@@ -142,6 +160,14 @@ def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
         if not k.any(): raise RuntimeError(f'{m.name}: nothing visible')
         q = object.__new__(Mesh); q.__dict__.update(d.__dict__); q.keep(k); q.at = d.at[k]; q.uvt = d.uvt[k]; q.part = d.part[k]; q.name = m.name; q.extras = m.extras; used = np.unique(q.tri); q.V = d.V - off[i]; q.box = m.V.min(0), m.V.max(0); q.atlas = d.name; q.anim = d.anim if m.anim is not None else None; out.append(q); del used
     return out
+
+
+def own_side(eye, wo, P, N):
+    """The point from which the light mirrored at P (normals N, rounded) is seen, as an offset to the mean of `eye`. What the one eye sees well keeps its reflections; faces that look away from it
+    (the map turns the model round, or puts it on the other side of the street) get an eye in front of them, otherwise they would show the full mirror of the sky, pale and blotchy."""
+    e = np.asarray(eye, np.float32).mean(0); v = e + wo - P; v /= np.linalg.norm(v, axis=1, keepdims=True); w = step01((v * N).sum(1), 0., .25)[:, None]
+    h = np.column_stack([N[:, :2] / np.maximum(np.linalg.norm(N[:, :2], axis=1, keepdims=True), 1e-3) * 14., np.full(len(N), 4.)]); h /= np.linalg.norm(h, axis=1, keepdims=True)
+    v = w * v + (1 - w) * h; return (v / np.linalg.norm(v, axis=1, keepdims=True) * 15. + P - e).astype(np.float32)
 
 
 def _shift(m, o): q = object.__new__(Mesh); q.__dict__.update(m.__dict__); q.V = m.V + o; return q

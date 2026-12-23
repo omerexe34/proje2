@@ -8,6 +8,9 @@
 #   trail <trail> x1,x2   sky, light, mirror, pictures of the menu, pictures of a ride
 #   gate <look>, play <look>      tunnel, obstacles                  → assets/models/kit_gate_<look>.glb, kit_play_<look>.glb
 #   street <look>         furniture of the street, race dressing     → assets/models/kit_street_<look>.glb   (uludag: also kit_uludag.glb)
+#   kit <kit> a b …       only these sets of a kit (liman, port, balat, galata, mardin, uludag, street_<look>)   → tmp/made/part_<kit>_<a>.glb, to be put in with tools/bake/graft.py
+#   probe <kit> [a b …]   nothing is baked: which models are open as they are built, seen from the real places of the camera (lines OPEN)
+#   through <kit> …       the same for the finished files
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
 #   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
@@ -26,6 +29,17 @@ case $what in
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
     sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,hut,race lights,plants,market,corner,cycles,cross hang,cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
     if [ $id = uludag ]; then sets tools/bake/kit_uludag.py firs,slab,kickers,hut_b leaves,rocks,log,bridge,gates,hut_a under,cliff,barn,hut_c,cable,props; $BAKE_PY -W ignore tools/bake/kit_uludag.py --cache tmp/kit --export; fi;;
+  kit) f=tmp/made/part_${id}_$1.glb; d=tmp/kit/$id; a=$(IFS=,; echo "$*"); case $id in
+      liman) $BAKE_PY -W ignore tools/bake/kit_liman.py "$@" --out $f;;
+      port) $BAKE_PY -W ignore tools/bake/kit_port.py "$@" --parts $d --out $f;;
+      balat) $BAKE_PY -W ignore tools/bake/kit_balat.py "$@" --out $f;;
+      galata) $BAKE_PY -W ignore tools/bake/kit_galata.py "$@" --cache $d --out $f;;
+      mardin) $BAKE_PY -W ignore tools/bake/kit_mardin.py "$@" --cache $d; $BAKE_PY -W ignore tools/bake/kit_mardin.py --pack --cache $d --out $f;;
+      uludag) $BAKE_PY -W ignore tools/bake/kit_uludag.py --sets $a --cache $d; $BAKE_PY -W ignore tools/bake/kit_uludag.py --export --cache $d --out $f;;
+      street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --sets $a --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
+    esac;;
+  probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
+  through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   ride) node tools/try/ride.mjs $id "$@";;

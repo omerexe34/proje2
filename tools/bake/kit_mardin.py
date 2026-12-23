@@ -622,7 +622,7 @@ def save_cache(folder, ms):
 def load_cache(folder, names=None):
     """Finished bakes back from their files, in the order of MODELS."""
     out = []
-    for n in names or MODELS: m = type('Baked', (), {})(); m.__dict__.update(pickle.load(open(os.path.join(folder, n + '.pkl'), 'rb'))); out.append(m)
+    for n in names or [n for n in MODELS if os.path.exists(os.path.join(folder, n + '.pkl'))]: m = type('Baked', (), {})(); m.__dict__.update(pickle.load(open(os.path.join(folder, n + '.pkl'), 'rb'))); out.append(m)
     return out
 
 
