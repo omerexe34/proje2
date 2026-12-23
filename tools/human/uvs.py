@@ -97,7 +97,7 @@ def islands(fuv, n): e = np.concatenate([fuv[:, [i, (i + 1) % fuv.shape[1]]] for
 
 def pack(m, v, gap=.012, turn=None):
     """New UV points of a mesh: its pieces side by side in the unit square with the same number of picture points per metre everywhere. v = points of a person."""
-    lab = islands(m.fuv, len(m.uv)); uv = m.uv.copy(); box = []
+    lab = islands(m.fuv, len(m.uv)); uv = m.uv.copy(); box = []; v = np.asarray(v)
     for l in np.unique(lab):
         i = lab == l; f = lab[m.fuv[:, 0]] == l; q, t = v[m.f[f]], uv[m.fuv[f]]; A3 = np.linalg.norm(np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]), axis=1).sum() / 2; d, e = t[:, 2] - t[:, 0], t[:, 3] - t[:, 1]; A2 = np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]).sum() / 2; uv[i] = (uv[i] - uv[i].min(0)) * np.sqrt(A3 / max(A2, 1e-12)); s = uv[i].max(0)
         if s[0] > s[1] * 1.05: uv[i] = np.stack([uv[i][:, 1], s[0] - uv[i][:, 0]], 1); s = s[::-1]                       # upright

@@ -80,7 +80,7 @@ for (const f of walk('assets/audio', SKIP)) if (f.endsWith('.mp3') && !tracks.ha
 
 // ---- licences that ask to be passed on -------------------------------------------------------------------------------------
 const licence = (name, f) => { if (!fs.existsSync(f)) stop(`the licence of ${name} is missing (${f})`); return `${name}\n${'='.repeat(name.length)}\n\n${fs.readFileSync(f, 'utf8').trim()}\n`; };
-write('licences.txt', [licence('three.js', path.join(ROOT, 'vendor/three/LICENSE')), licence('Capacitor', path.join(HERE, 'node_modules/@capacitor/core/LICENSE')), licence('Barlow, Barlow Condensed', path.join(HERE, 'resources/OFL.txt'))].join('\n\n'));
+write('licences.txt', [licence('three.js', path.join(ROOT, 'vendor/three/LICENSE')), licence('Capacitor', path.join(HERE, 'node_modules/@capacitor/core/LICENSE')), licence('Barlow, Barlow Condensed', path.join(HERE, 'resources/OFL.txt')), licence('MakeHuman (anatomy of the people)', path.join(ROOT, 'tools/human/LICENSE.md'))].join('\n\n'));
 
 // ---- Xcode project ---------------------------------------------------------------------------------------------------------
 const save = (f, text) => { if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== text) fs.writeFileSync(f, text); };

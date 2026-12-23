@@ -116,6 +116,18 @@ export class CityWorld {
     const T = this.track, r = rng(Math.round(x0 * 8) + 11), names = list.filter((n) => this.kits.has(n)); let x = x0 + 0.05, last = '';
     for (;;) { const l = names.filter((n) => x + this.kits.get(n).wall < x1 + 0.1), n = l.find((q) => q !== last && r() < 0.6) || l[0]; if (!n) return; const m = this.kits.get(n), w = m.wall, s = (this.H(x + w, z + 0.2) - this.H(x, z + 0.2)) / w; if (Math.abs(s) < 0.3) this.put(n, { x, z, y: this.H(x, z + 0.2), slope: s, tint: tints.length ? tints[Math.floor(r() * tints.length)] : null, order: 6 }); last = n; x += w + 0.02; }
   }
+  // Where the street ends, below the run-out: the race has closed it with barriers and straw, trees and a wall stand behind them, and the houses (list, tints; from x on) go on to the last metre. Seen from far
+  // above, the bare end of the road seemed to float over the town. Numbers of its own and no shadows: the light bake counts on the order of r() and knows nothing of these things
+  closing(x, { list, tints, trees, wall, up = 0 }) {
+    const T = this.track, X = T.finishX, was = this.r, turn = -Math.PI / 2, L = []; this.r = rng(T.seed * 23 + 5);
+    // (turned towards the riders who come down: what is left and right of a model lies across the street then)
+    const face = (name, dx, z, o = {}) => { const n = [].concat(name).find((k) => this.kits.has(k)), b = n && this.kits.get(n).box; if (b) L.push(this.put(n, { x: X + dx, z: z - (b.min.x + b.max.x) / 2, rot: turn, order: 1, ...o })); };
+    L.push(...this.row(x, X + 67, { list, tints }));
+    for (let i = 0; i < 3; i++) face(i === 1 ? ['crowd_barrier_b', 'crowd_barrier'] : 'crowd_barrier', 49 + (i % 2) * 0.3, -4.55 + i * 2.6);
+    face('hay_stack', 47.2, -2.7); face('tyre_wall', 47.4, 0.6); face(wall, 66, -1.3, { dy: up });
+    const t = trees.filter((n) => this.kits.has(n)); [[57, -4.9, 0.95], [62, 0.9, 0.9], [64.5, -3.4, 0.8]].forEach(([dx, z, scale], i) => { if (t.length) L.push(this.put(t[i % t.length], { x: X + dx, z, scale, rot: 1.1 + i * 2.3, order: 1 })); });
+    for (const e of L) if (e) e.noshade = true; this.r = was;
+  }
   // The same small thing every `step` metres. f(x, i) → options or null
   every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
 
@@ -145,7 +157,7 @@ export class CityWorld {
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
   xr = (z, o) => { const c = this.cam; if (this._back) { o[0] = c.position.x - 60; o[1] = c.position.x + 60; return o; } const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); o[0] = c.position.x + d * this._ta; o[1] = this._tb === null ? far : Math.min(far, c.position.x + d * this._tb); return o; };
   // The same for a list of placed things (kits.js); low: from there on in any case
-  sight(P, low) { const c = this.cam.position; P.view(c.x, c.z, this._ta, this._tb === null ? Infinity : this._tb, c.x + (this.biome.reach || 130), this._back ? 60 : 0, low); P.update(); }
+  sight(P, low) { const c = this.cam.position; P.view(c.x, c.z, this._ta, this._tb === null ? Infinity : this._tb, c.x + (this.biome.reach || 130), this._back ? 60 : 0, low, c.x + (this.biome.deep || this.biome.reach || 130)); P.update(); }
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
