@@ -92,6 +92,10 @@ export function heroShade(root, dirty = true) {
 
 // How rough a surface feels in the suspension (smooth cobbles = 1)
 const ROUGH = { dirt: 1.1, grass: 0.8, rock: 1.3, wood: 0.3, sand: 0.5, snow: 0.4, ice: 0.1, cobble: 1, metal: 0.15, tile: 0.8, asphalt: 0.2, concrete: 0.25, stone: 0.4, water: 0.2 };
+// Clothes that hang on the same bones share one skeleton: its matrices are worked out and sent to the graphics chip once per picture, not once per garment
+function share(root) {
+  const L = []; root.traverse((o) => { const s = o.isSkinnedMesh && o.skeleton; if (!s) return; const t = L.find((q) => q.bones.length === s.bones.length && q.bones.every((b, i) => b === s.bones[i]) && q.boneInverses.every((m, i) => m.equals(s.boneInverses[i]))); if (!t) L.push(s); else if (t !== s) { o.skeleton = t; s.dispose(); } });
+}
 const buzz = (p) => 0.62 * Math.sin(p) + 0.38 * Math.sin(p * 1.63 + 1.1) * Math.sin(p * 0.21);
 
 export class Hero {
@@ -103,7 +107,7 @@ export class Hero {
   // Loads rider and bike
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
     const { loadGLB, unpack } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk; low = world.stage?.q.lod <= 0.5;
-    { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); rig = new RiderRig(clone(g.scene)); }
+    { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); rig = new RiderRig(clone(g.scene)); share(rig.root); }
     { const g = await loadGLB(`${assets}models/bike_${bike}.glb`, !!S), { BikeRig } = await import('./bikeRig.js'), n = []; g.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); bk = new BikeRig(g.scene.clone(true)); weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) { o.material = o.material.clone(); } }       // no bones: with materials of their own no shader has to be looked up twice per picture
     const h = new Hero(rig, bk); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
   }

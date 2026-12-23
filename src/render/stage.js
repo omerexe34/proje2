@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { U } from './globals.js';
 import { Pictures } from './pictures.js';
 import { Pace } from './pace.js';
+import { lean } from './lean.js';
 import { clamp } from '../core/math.js';
 
 // px: most pixels of a picture (phones: every pixel of their screen, up to 1440 x 3120; never more than the screen has), least: fewest when the chip is slow (between them the size
@@ -64,14 +65,18 @@ export class Stage {
     this.mVeil = pass(`uniform float flash, dark; void main(){ gl_FragColor = vec4( vec3( flash * dark ), 1.0 - ( 1.0 - flash ) * dark ); }`, { flash: T(0), dark: T(1) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   }
 
-  // Another level. keep: while riding, with as many pixels as before
-  setQuality(q, keep = false) { const n = this.W * this.H; this.quality = QUALITY[q] ? q : 'high'; this.q = QUALITY[this.quality]; this.room = 1; this.resize(true); const [w, h] = this.full; this.pace.start({ min: this.least, scale: keep ? Math.sqrt(n / (w * h)) : 1 }); this.size(); }
+  // Another level. keep: while riding, with as many pixels as before and in the same buffers (new ones would stop the picture for a moment); they are made at the next calm moment
+  setQuality(q, keep = false) {
+    this.quality = QUALITY[q] ? q : 'high'; const Q = this.q = QUALITY[this.quality]; this.kept = keep && !!this.full;
+    if (this.kept) { const n = this.full[0] * this.full[1], top = Math.min(this.room, Math.sqrt(Q.px / n)); this.least = Math.min(1, Math.sqrt(Q.least / n)); this.pace.start({ min: this.least, scale: Math.min(top, Math.sqrt(this.W * this.H / n)) }); this.pace.max = top; }
+    else { this.room = 1; this.resize(true); this.pace.start({ min: this.least }); } this.size();
+  }
   // Tools that take over the clock (auto = false) get the full size
   get auto() { return this._auto; } set auto(v) { this._auto = v; if (!v && this.full) { this.room = 1; this.pace.start({ min: this.least }); this.resize(true); } }
 
   // Buffers for every pixel of the screen (exactly: a picture that is a single pixel off is stretched and gets soft), as far as the level allows
   resize(force) {
-    this.stale = false; const c = this.renderer.domElement, q = this.q, d = devicePixelRatio || 1, cw = c.clientWidth || innerWidth, ch = c.clientHeight || innerHeight, B = this.box, b = B && Math.abs(B[0] - cw) < 1 && Math.abs(B[1] - ch) < 1 ? B : [cw, ch], real = (v, w) => (Math.abs(v - w) < 2 ? v : w), nw = real(b[2], b[0] * d), nh = real(b[3], b[1] * d), n = nw * nh;
+    this.stale = false; const c = this.renderer.domElement, q = this.q, d = devicePixelRatio || 1, cw = c.clientWidth || innerWidth, ch = c.clientHeight || innerHeight, B = this.box, b = this.css = B && Math.abs(B[0] - cw) < 1 && Math.abs(B[1] - ch) < 1 ? B : [cw, ch], real = (v, w) => (Math.abs(v - w) < 2 ? v : w), nw = real(b[2], b[0] * d), nh = real(b[3], b[1] * d), n = nw * nh;
     const k = Math.min(1, q.dpr / d, Math.sqrt(q.px / n)), R = (v, m) => Math.max(2, Math.round(v * m)), fw = R(nw, k), fh = R(nh, k), aw = R(fw, this.room), ah = R(fh, this.room), key = [fw, fh, aw, ah, q.post].join();
     if (!force && key === this.key) return; this.key = key; this.full = [fw, fh]; this.buf = [aw, ah]; this.out = q.post ? [fw, fh] : [aw, ah]; this.least = Math.min(1, Math.sqrt(q.least / (fw * fh))); this.renderer.setSize(...this.out, false); this.camera.aspect = b[0] / b[1]; this.camera.updateProjectionMatrix();
     for (const t of [this.rt, ...(this.mips || []), this.rtS]) t?.dispose(); this.rt = this.rtS = null; this.mips = []; if (q.post) {
@@ -89,7 +94,7 @@ export class Stage {
     else { r.setViewport(0, 0, W, H); if (W < aw || H < ah) to = `scale(${W < aw ? aw / (W - 1) : 1},${H < ah ? ah / (H - 1) : 1})`; } if (to !== this.to) c.style.transform = this.to = to;
   }
   // A calm moment (a ride begins): when the picture has stayed much smaller than the buffers, they are made anew to fit: less memory, less to clear. Larger again in the same way
-  calm() { const s = this.pace.scale, to = s > 0.8 ? 1 : Math.min(1, s * 1.15); if (this.auto && (to < this.room * 0.9 || (this.room < 1 && s > this.room * 0.97))) { this.room = to; this.resize(true); } this.pace.max = this.room; }
+  calm() { if (this.kept) { const n = this.W * this.H; this.kept = false; this.room = 1; this.resize(true); this.pace.start({ min: this.least, scale: Math.min(1, Math.sqrt(n / (this.full[0] * this.full[1]))) }); this.size(); } const s = this.pace.scale, to = s > 0.8 ? 1 : Math.min(1, s * 1.15); if (this.auto && (to < this.room * 0.9 || (this.room < 1 && s > this.room * 0.97))) { this.room = to; this.resize(true); } this.pace.max = this.room; }
 
   // Of a finished picture only the colours are needed. The chip of a phone works in small tiles: told in time, it does not carry depth and the four samples of every pixel out to the
   // memory (40 to 80 MB per picture at the full size of a phone)
@@ -121,12 +126,12 @@ export class Stage {
     const r = this.renderer, seen = new Set(), L = [], wait = async () => { r.setRenderTarget(null); await new Promise((ok) => (document.hidden ? setTimeout(ok, 0) : requestAnimationFrame(() => ok()))); return stop(); }; let t = performance.now();
     o.traverse((q) => { if (!q.isMesh && !q.isPoints) return; let n = false; for (const m of [].concat(q.material)) { const k = `${m.uuid}${q.isSkinnedMesh ? 's' : ''}${q.isInstancedMesh ? 'i' : ''}`; if (!seen.has(k)) { seen.add(k); n = true; } } if (n) L.push(q); });
     for (const [i, q] of L.entries()) { r.setRenderTarget(this.rt); r.compile(q, this.camera, scene); if (performance.now() - t > 8) { on?.((i + 1) / L.length * 0.6); if (await wait()) return false; t = performance.now(); } }
-    const P = new Set(L.flatMap((q) => [].concat(q.material).map((m) => r.properties.get(m).currentProgram)).filter(Boolean)), n = P.size; for (const t0 = performance.now(); performance.now() - t0 < 8000;) { for (const p of P) if (p.isReady()) P.delete(p); if (!P.size) break; on?.(1 - 0.4 * P.size / n); if (await wait()) return false; } r.setRenderTarget(null); return true;
+    const P = new Set(L.flatMap((q) => [].concat(q.material).map((m) => r.properties.get(m).currentProgram)).filter(Boolean)), n = P.size; for (const t0 = performance.now(); performance.now() - t0 < 8000;) { for (const p of P) if (p.isReady()) P.delete(p); if (!P.size) break; on?.(1 - 0.4 * P.size / n); if (await wait()) return false; } lean(r); r.setRenderTarget(null); return true;
   }
   // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
   prime(scene, sun = null) {
     const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash; scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
-    F.flash = Math.max(flash, 0.01); this.render(scene, 0, sun); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
+    F.flash = Math.max(flash, 0.01); this.render(scene, 0, sun); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
   }
 
   // The size follows the chip (render/pace.js). When even the smallest one is too much, onSlow() is asked for a lower level

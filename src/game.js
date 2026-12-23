@@ -163,7 +163,7 @@ export class Game {
   // ---- main loop ---------------------------------------------------------------------------------------------------------
   frame = (now) => {
     requestAnimationFrame(this.frame); platform.keepAwake(RIDING.has(this.state)); if (!this.stage.pace.beat(now)) return; const raw = Math.min(0.1, (now - this.last) / 1000); this.last = now; if (!this.world || this.state === 'loading' || this.state === 'boot' || this.state === 'trouble' || this.stopped) { return; } this.time += raw;
-    if (this.late && this.state !== 'ride' && this.state !== 'back') this._level(this.late).catch((e) => console.warn(e.message));
+    if (this.late && !RIDING.has(this.state) && this.state !== 'finish') this._level(this.late).catch((e) => console.warn(e.message));
     try { this.tick(Math.min(raw, 1 / 20), raw); } catch (e) { if (!this.failed) { this.failed = true; console.error(e); } }
   };
   tick(dt, raw = dt) {
@@ -202,7 +202,7 @@ export class Game {
     ui.shout(e.kind, e.what); this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast('Terlik yedin!', 'sketchy', 1100); } else if (e.what === 'caught') { buzz('crash'); ui.toast(`Yakalandın!<small>${e.lost ? `${e.lost} dişli gitti` : 'Hızlan!'}</small>`, 'crash', 1400); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? 'Dayıdan kaçtın!' : 'Köpekten kaçtın!', 'perfect', 1500);
   }
   _bubble() {
-    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const W = innerWidth, H = innerHeight, half = this.ui.say.offsetWidth / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, H * 0.38, H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
+    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const [W, H] = this.stage.css, half = this.ui.sayW / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, H * 0.38, H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
   }
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (kind, p) => { if (!demo && this.save.d.set.vibrate && this.mobile) platform.haptic(kind, p); };

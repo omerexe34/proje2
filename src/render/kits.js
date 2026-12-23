@@ -229,18 +229,36 @@ export class Placer {
     for (const [m, L] of this.lists) if (L.length && solid(m)) share.set(m.parts[0].material, (share.get(m.parts[0].material) || 0) + 1);
     for (const [model, L] of this.lists) { const big = model.card || model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > (this.q.post === false && L.length > 20 ? 2200 : 4500); /* phones: also smaller things that stand everywhere */ if (!L.length) continue; model.small = !big && many(model);
       for (const far of big ? (model.boxed ? [0, 1, 2, 3] : model.mini ? [0, 1, 2] : [0, 1]) : model.small ? [0, 4] : [null]) { L.sort((a, b) => a.x0 - b.x0); if (far > 2 || (far === 2 && (model.card || many(model)))) { pool(model, far, L); continue; } const max = Math.min(L.length, this.max || 40), order = L[0].order;
-      const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
+      const at = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 16), 16).setUsage(THREE.DynamicDrawUsage), row = ['iA', 'iB', 'iC', 'iT'].map((k, i) => [k, new THREE.InterleavedBufferAttribute(at, 4, i * 4)]), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); for (const [k, a] of row) g.setAttribute(k, a); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
-    for (const [material, { far, L }] of pools) this.batches.push(this._pool(material, far, L)); return this;
+    this._sign(); for (const [material, { far, L }] of pools) { const B = this._pool(material, far, L); this._runs(B); this.batches.push(B); } return this;
   }
-  // Their points lie ready in one list, where they stand; to draw what is in view, one call with a new list of triangles is enough
+  // Their points lie ready in one list, where they stand, and so do their triangles, in the order in which the camera passes them or comes so close that the full model takes over. What is
+  // in view is one piece of that list: only its ends move along while riding, and nothing has to be sent to the graphics chip (half a megabyte again and again makes phones stop for a moment)
   _pool(material, far, L) {
     const packs = new Map(), pack = (g) => { let p = packs.get(g); if (!p) { const I = g.index.array, to = new Map(), J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { let v = to.get(I[i]); if (v === undefined) to.set(I[i], v = to.size); J[i] = v; } packs.set(g, p = { J, from: [...to.keys()] }); } return p; };
-    L.sort((a, b) => a.x0 - b.x0); let n = 0, m = 0; for (const e of L) { e.pack = pack(e.shape); e.first = n; n += e.pack.from.length; m += e.pack.J.length; }
+    L.sort((a, b) => a.x0 - b.x0); let n = 0; for (const e of L) { e.pack = pack(e.shape); e.first = n; n += e.pack.from.length; }
     const g = new THREE.InstancedBufferGeometry(), S = L[0].shape.attributes, at = {}; for (const k in S) { at[k] = new S[k].array.constructor(n * S[k].itemSize); g.setAttribute(k, new THREE.BufferAttribute(at[k], S[k].itemSize, S[k].normalized)); } const T = new Float32Array(n * 4); g.setAttribute('iT', new THREE.BufferAttribute(T, 4)); [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]].forEach((v, i) => g.setAttribute('i' + 'ABC'[i], new THREE.InstancedBufferAttribute(new Float32Array(v), 4)));
     for (const e of L) { const F = e.pack.from, A = e.shape.attributes, M = e.m, X = A.position.array, P = at.position, o = this._tint(e); for (let i = 0; i < F.length; i++) { const v = e.first + i, q = F[i] * 3, x = X[q], y = X[q + 1], z = X[q + 2]; for (let r = 0; r < 3; r++) P[v * 3 + r] = M[r * 4] * x + M[r * 4 + 1] * y + M[r * 4 + 2] * z + M[r * 4 + 3]; for (const k in at) if (k !== 'position') { const c = S[k].itemSize; for (let j = 0; j < c; j++) at[k][v * c + j] = A[k].array[F[i] * c + j]; } T.set(o, v * 4); } }
-    const I = new THREE.BufferAttribute(new (n < 65536 ? Uint16Array : Uint32Array)(m), 1); I.setUsage(THREE.DynamicDrawUsage); g.setIndex(I); g.instanceCount = 1; g.setDrawRange(0, 0); const o = new THREE.Mesh(g, material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.visible = false; o.name = 'far'; this.scene.add(o);
-    return { model: L[0].model, far, L, meshes: [o], pool: I, max: L.length, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 };
+    g.instanceCount = 1; g.setDrawRange(0, 0); const o = new THREE.Mesh(g, material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.visible = false; o.name = 'far'; this.scene.add(o);
+    return { model: L[0].model, far, L, meshes: [o], pool: n < 65536 ? Uint16Array : Uint32Array, vis: [], n: 0 };
+  }
+  // The triangles of a pool for this quality level, one after the other: for the camera behind the rider, for one that looks around (it still sees what lies 60 m behind it), and for one at
+  // the side, which must not see what stands between it and the rider. The same list is not written twice
+  _runs(B) {
+    const near = this.near, back = (e) => e.low || e.plain, gap = (e) => (e.lod === 4 ? (back(e) ? null : near * 1.5) : e.lod === 3 ? (back(e) ? 26 : e.model.boxAt) : near * (back(e) ? 1.3 : e.model.card || 2.6)), all = B.L.filter((e) => !this._thin(e, this._keep(e.model))), low = (e) => e.low || e.front;
+    const run = (L, C) => { const R = L.map((e) => { const d = gap(e); return { e, s: d === null ? e.x1 + C : e.x0 - d }; }).sort((a, b) => a.s - b.s); return { L: R.map((q) => q.e), S: Float64Array.from(R, (q) => q.s), at: new Uint32Array(R.length + 1), on: new Uint8Array(R.length).fill(1), over: R.reduce((m, q) => Math.max(m, q.s - q.e.x0), -1e9), i: 0 }; }, fixed = all.every((e) => gap(e) !== null);
+    const behind = run(all, 2), round = fixed ? behind : run(all, 62), side = all.some(low) ? run(all.filter((e) => !low(e)), 62) : round, own = [...new Set([behind, round, side])]; let k = 0; for (const R of own) R.L.forEach((e, i) => { R.at[i] = k; k += e.pack.J.length; R.at[i + 1] = k; }); for (const R of own) if (!R.L.length) R.at[0] = k;
+    const g = B.meshes[0].geometry, I = new B.pool(Math.max(3, k)); for (const R of own) R.L.forEach((e, i) => this._write(I, R.at[i], e, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); B.runs = [behind, round, side]; B.sig = this.sig;
+  }
+  _write(I, k, e, on) { const J = e.pack.J, v = e.first; for (let i = 0; i < J.length; i++) I[k++] = on ? J[i] + v : 0; }
+  _far(B, xr) {
+    if (B.sig !== this.sig) this._runs(B); const p = this.a, q = this.b, x = this.x, V = B.vis, R = B.runs[this.low ? (this.round ? 1 : 0) : 2], L = R.L, S = R.S, zmin = B.zmin, zmax = B.zmax, hi = Math.max(xr(zmin, p)[1], xr(zmax, q)[1]) + R.over; let i = R.i, a = -1, b = -1, n = 0; while (i > 0 && S[i - 1] > x) i--; while (i < L.length && S[i] <= x) i++; R.i = i;
+    for (; i < L.length && S[i] <= hi; i++) {
+      const e = L[i], on = e.on && !e.off ? 1 : 0; if (on !== R.on[i]) { const I = B.meshes[0].geometry.index; R.on[i] = on; this._write(I.array, R.at[i], e, on); I.addUpdateRange(R.at[i], e.pack.J.length); I.needsUpdate = true; }      // (broken by the rider, or whole again)
+      if (!on || (e.model.until && e.x0 - x > e.model.until)) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; if (n < 5) V[n] = e; n++; if (a < 0) a = i; b = i;
+    }
+    const o = B.meshes[0]; B.n = n; o.visible = n > 0; if (n) { this._order(B, n); o.geometry.setDrawRange(R.at[a], R.at[b + 1] - R.at[a]); }
   }
   // Colour, and two values in one: a random number that belongs to this copy, how much sun it gets (see VS)
   _tint(e) { const t = e.tint, o = this._t || (this._t = [1, 1, 1, 0]); o[0] = t ? t[0] : 1; o[1] = t ? t[1] : 1; o[2] = t ? t[2] : 1; o[3] = e.sun === undefined ? e.k : e.k * 0.999 + Math.round((1 - e.sun) * 16); return o; }
@@ -250,6 +268,8 @@ export class Placer {
   _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; if (m.small) return back || d > this.near * 1.5 ? 4 : 0; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m) { const q = this.q; return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
+  _sign() { this.sig = this.near * 1000 + (this.q.grass ?? 1) * 10 + (this.q.trees ?? 1); }      // what the lists of the pools depend on
+  _thin(e, keep) { return e.k > keep && (e.model.kind !== 'tree' || Math.abs(e.z) > 7); }
   // Drawn from near to far, because the chip leaves out what lies behind something that is there already: what stands on the street close by, then street and open ground (renderOrder 2 and 3), then
   // everything else, after all solid things the cut-outs, last the sky (50). In steps of distance: within one step things of the same material follow each other
   _order(B, n) {
@@ -258,15 +278,14 @@ export class Placer {
   }
   // xr(z, out) → visible range [x0, x1] at that depth
   update(xr) {
-    const p = this.a, q = this.b; for (const B of this.batches) {
-      const keep = this._keep(B.model), tree = B.model.kind === 'tree'; let key = 0, n = 0; const V = B.vis || (B.vis = []), L = B.L; const zmin = B.zmin ?? (B.zmin = Math.min(...L.map((e) => e.zc - e.zr))), zmax = B.zmax ?? (B.zmax = Math.max(...L.map((e) => e.zc + e.zr))), a = xr(zmin, p), b = xr(zmax, q), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]);
-      let i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
-      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || ((e.low || e.front) && !this.low) || (e.k > keep && (!tree || Math.abs(e.z) > 7))) continue; if (B.far !== null && this._lod(e, e.model) !== (B.pool ? e.lod : B.far)) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.model.until && e.x0 - this.x > e.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
+    const p = this.a, q = this.b; this._sign(); this.round = xr(0, p)[0] < this.x - 4;
+    for (const B of this.batches) {
+      const L = B.L; if (B.zmin === undefined) { B.zmin = Math.min(...L.map((e) => e.zc - e.zr)); B.zmax = Math.max(...L.map((e) => e.zc + e.zr)); } if (B.pool) { this._far(B, xr); continue; }
+      const keep = this._keep(B.model), V = B.vis || (B.vis = []), a = xr(B.zmin, p), b = xr(B.zmax, q), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]); let key = 0, n = 0, i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
+      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || e.off || ((e.low || e.front) && !this.low) || this._thin(e, keep)) continue; if (B.far !== null && this._lod(e, e.model) !== B.far) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.model.until && e.x0 - this.x > e.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
       if (n === B.max && L.length > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${B.model.name} in view, raise placer.max`); }
-      if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n;
-      if (B.pool) { const A = B.pool.array, o = B.meshes[0]; let k = 0; for (let j = 0; j < n; j++) { const e = V[j], J = e.pack.J, v = e.first; for (let i = 0; i < J.length; i++) A[k++] = J[i] + v; } B.pool.clearUpdateRanges(); B.pool.addUpdateRange(0, k); B.pool.needsUpdate = true; o.geometry.setDrawRange(0, k); o.visible = k > 0; continue; }
-      for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 4; for (let r = 0; r < 3; r++) { const A = B.at[r].array; A[o] = m[r * 4]; A[o + 1] = m[r * 4 + 1]; A[o + 2] = m[r * 4 + 2]; A[o + 3] = m[r * 4 + 3]; } B.at[3].array.set(this._tint(e), o); }
-      for (const a of B.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
+      if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n; const at = B.at, A = at.array; for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 16; for (let r = 0; r < 12; r++) A[o + r] = m[r]; A.set(this._tint(e), o + 12); }
+      at.clearUpdateRanges(); at.addUpdateRange(0, n * 16); at.needsUpdate = n > 0; for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
     }
   }
   dirty() { for (const B of this.batches) B.key = -1; }

@@ -72,26 +72,25 @@ export class Track {
   surfaceAt(x) { return this.sf[clamp(Math.round((x - this.x0) / DX), 0, this.n - 1)]; }
   killY(x) { return this.height(x) - 6; }
 
+  _seg(n, cx, cy, r, x1, y1, x2, y2, surf, deck) {
+    const dx = x2 - x1, dy = y2 - y1, t = clamp(((cx - x1) * dx + (cy - y1) * dy) / (dx * dx + dy * dy), 0, 1), px = x1 + dx * t, py = y1 + dy * t, ex = cx - px, ey = cy - py, d2 = ex * ex + ey * ey;
+    if (d2 > r * r || n >= 12) return n; const d = Math.sqrt(d2), h = this._hits[n], L = Math.hypot(dx, dy), fx = -dy / L, fy = dx / L;                         // face normal (up side)
+    if (ex * fx + ey * fy < 0) { h.nx = fx; h.ny = fy; h.pen = r + d; h.under = true; } else { if (d < 1e-6) { h.nx = fx; h.ny = fy; } else { h.nx = ex / d; h.ny = ey / d; } h.pen = r - d; h.under = false; }
+    h.surf = surf; h.deck = deck; h.fx = fx; return n + 1;
+  }
   // Contacts of a circle with ground and decks. Writes up to two {nx, ny, pen, surf, deck} into out and returns their number.
   collideCircle(cx, cy, r, vy, out) {
     this.refY = cy; const H = this._hits; let n = 0;
-    const seg = (x1, y1, x2, y2, surf, deck) => {
-      const dx = x2 - x1, dy = y2 - y1, t = clamp(((cx - x1) * dx + (cy - y1) * dy) / (dx * dx + dy * dy), 0, 1), px = x1 + dx * t, py = y1 + dy * t, ex = cx - px, ey = cy - py, d2 = ex * ex + ey * ey;
-      if (d2 > r * r) return; const d = Math.sqrt(d2); if (n >= 12) return; const h = H[n++];
-      const L = Math.hypot(dx, dy), fx = -dy / L, fy = dx / L;                         // face normal (up side)
-      if (ex * fx + ey * fy < 0) { h.nx = fx; h.ny = fy; h.pen = r + d; h.under = true; } else { if (d < 1e-6) { h.nx = fx; h.ny = fy; } else { h.nx = ex / d; h.ny = ey / d; } h.pen = r - d; h.under = false; }
-      h.surf = surf; h.deck = deck; h.fx = fx;
-    };
     let i0 = clamp(Math.floor((cx - r - this.x0) / DX), 0, this.n - 2), i1 = clamp(Math.floor((cx + r - this.x0) / DX), 0, this.n - 2);
     const off = this._void(), gh = this.height(cx) - off;
     if (cy < gh) {                                                                     // centre below ground: push straight out along the slope normal
       const s = (this.height(cx + 0.2) - this.height(cx - 0.2)) / 0.4, l = Math.hypot(1, s); const h = H[n++]; h.nx = h.fx = -s / l; h.ny = 1 / l; h.pen = r + (gh - cy) / l; h.surf = this.surfaceAt(cx); h.deck = false;
-    } else for (let i = i0; i <= i1; i++) { const x = this.x0 + i * DX; seg(x, this.hs[i] - off, x + DX, this.hs[i + 1] - off, this.sf[i], false); }
+    } else for (let i = i0; i <= i1; i++) { const x = this.x0 + i * DX; n = this._seg(n, cx, cy, r, x, this.hs[i] - off, x + DX, this.hs[i + 1] - off, this.sf[i], false); }
     for (const d of this.decksAt(cx)) {
       if (cx < d.x0 - r || cx > d.x1 + r || !this._in(d)) continue;
       const y = this.deckHeight(d, clamp(cx, d.x0, d.x1)); if (cy < y - 0.12 || (cy < y + 0.05 && vy > 1)) continue;       // one-sided: ignore from below
       i0 = clamp(Math.floor((cx - r - d.x0) / DX), 0, d.ys.length - 2); i1 = clamp(Math.floor((cx + r - d.x0) / DX), 0, d.ys.length - 2);
-      for (let i = i0; i <= i1; i++) { const x = d.x0 + i * DX; seg(x, d.ys[i], x + DX, d.ys[i + 1], d.surf, true); }
+      for (let i = i0; i <= i1; i++) { const x = d.x0 + i * DX; n = this._seg(n, cx, cy, r, x, d.ys[i], x + DX, d.ys[i + 1], d.surf, true); }
     }
     if (!n) return 0;
     // deepest contact first, then the one that differs most in direction

@@ -28,9 +28,9 @@ export class BikeSim {
     this.jr = new Slider(this.rw, REAR.x - COM.x, REAR.y - COM.y, REAR.ux, REAR.uy, 0, TRAVEL);
     this.jf = new Slider(this.fw, FRONT.x - COM.x, FRONT.y - COM.y, FRONT.ux, FRONT.uy, 0, TRAVEL);
     this.jb = new Slider(this.rd, -COM.x, -COM.y, 0, 1, RIDER_MIN, RIDER_MAX);
-    this.joints = [this.jr, this.jf, this.jb];
-    this.wheels = [this.rw, this.fw];
-    this.con = [[], []]; this.pool = Array.from({ length: 8 }, () => ({}));
+    this.joints = [this.jr, this.jf, this.jb]; this.susp = [this.jr, this.jf];
+    this.wheels = [this.rw, this.fw]; this.all = [this.ch, this.rd, this.rw, this.fw];      // lists made once: nothing is thrown away while riding
+    this.con = [[], []]; this.warm = new Float64Array(8); this.pool = Array.from({ length: 8 }, () => ({}));
     this.input = { pedal: 0, brake: 0, lean: 0, jump: false, flip: 0, pump: false };
     // rider / bike character: 1 = standard
     this.stats = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...(opts.stats || {}) };
@@ -58,7 +58,7 @@ export class BikeSim {
   }
 
   // Moves everything by (dx, dy): the endless ride goes on at another place
-  move(dx, dy) { for (const b of [this.ch, this.rd, this.rw, this.fw]) { b.x += dx; b.y += dy; } for (const o of [this.airStart, this.landPred]) if (o) { o.x += dx; o.y += dy; } }
+  move(dx, dy) { for (const b of this.all) { b.x += dx; b.y += dy; } for (const o of [this.airStart, this.landPred]) if (o) { o.x += dx; o.y += dy; } }
 
   get x() { return this.ch.x; } get y() { return this.ch.y; } get angle() { return this.ch.a; }
   get speed() { return Math.hypot(this.ch.vx, this.ch.vy); }
@@ -82,7 +82,7 @@ export class BikeSim {
     const v = Math.max(0, ch.vx * Math.cos(ch.a) + ch.vy * Math.sin(ch.a));
     // gravity and air drag (crouching and tucking helps)
     const drag = (0.0080 - 0.0016 * clamp01((RIDER_REST - this.legs) / 0.2)) / (S.topSpeed * S.topSpeed), sp = Math.hypot(ch.vx, ch.vy), d = 1 - Math.min(0.5, drag * sp * h);
-    const g = this.gravity + (this.press ? 34 : 0); for (const b of [ch, rd, rw, fw]) { b.vy -= g * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
+    const g = this.gravity + (this.press ? 34 : 0); for (const b of this.all) { b.vy -= g * h; b.vx *= d; b.vy = b.vy * (1 + (d - 1) * 0.35); }
     // drive: strong at low speed, fading out where the legs cannot keep up
     const vmax = 13.5 * S.topSpeed * (pedal > 1 ? 1.12 : 1), f = pedal * 330 * S.power * clamp01(1.12 - v / vmax);
     if (this.contact[0] || this.groundTime > 0) rw.w -= f * WHEEL_R * h * rw.ii; else rw.w -= Math.min(1, pedal) * 6 * h * (v < vmax ? 1 : 0);
@@ -98,7 +98,7 @@ export class BikeSim {
     this.legs = approach(this.legs, want, (want > this.legs ? 3.2 : 1.9) * h); if (this.boost > 0) this.boost -= h;
     this.jb.rest = this.legs; this.jb.k = 15500; this.jb.c = 1500;
     // suspension: progressive spring, firmer rebound
-    for (const j of [this.jr, this.jf]) { const q = clamp01(j.s / TRAVEL); j.rest = 0; j.k = 7000 * (1 + 2.0 * q * q * q) + (j === this.jr ? 900 : 0); j.c = j.v > 0 ? 640 + 1100 * q * q : 900; }
+    for (const j of this.susp) { const q = clamp01(j.s / TRAVEL); j.rest = 0; j.k = 7000 * (1 + 2.0 * q * q * q) + (j === this.jr ? 900 : 0); j.c = j.v > 0 ? 640 + 1100 * q * q : 900; }
     this._balance(h, lean);
     // --- constraints ---
     const c = Math.cos(ch.a), s = Math.sin(ch.a);
@@ -109,7 +109,7 @@ export class BikeSim {
       this._solveContacts(0, h); this._solveContacts(1, h);
     }
     // --- integrate ---
-    for (const b of [ch, rd, rw, fw]) { b.x += b.vx * h; b.y += b.vy * h; }
+    for (const b of this.all) { b.x += b.vx * h; b.y += b.vy * h; }
     ch.a += ch.w * h; rw.a += rw.w * h; fw.a += fw.w * h;
     for (const j of this.joints) { const P = j.P, cx = Math.cos(ch.a), sx = Math.sin(ch.a), dx = P.x - ch.x - (j.ax * cx - j.ay * sx), dy = P.y - ch.y - (j.ax * sx + j.ay * cx); j.s = dx * (j.ux * cx - j.uy * sx) + dy * (j.ux * sx + j.uy * cx); }
     this.time += h;
@@ -187,9 +187,8 @@ export class BikeSim {
   drift(o) { const { ch, rd, rw, fw } = this; o.vx = (ch.vx * M_CH + rd.vx * M_RD + (rw.vx + fw.vx) * M_WH) / M_TOTAL; o.vy = (ch.vy * M_CH + rd.vy * M_RD + (rw.vy + fw.vy) * M_WH) / M_TOTAL; return o; }
   // Changes the spin of the whole system about its common centre of mass by dw.
   _spin(dw) {
-    const { ch, rd, rw, fw } = this, B = [[ch, M_CH], [rd, M_RD], [rw, M_WH], [fw, M_WH]];
-    let cx = 0, cy = 0; for (const [b, m] of B) { cx += b.x * m; cy += b.y * m; } cx /= M_TOTAL; cy /= M_TOTAL;
-    for (const [b] of B) { b.vx -= dw * (b.y - cy); b.vy += dw * (b.x - cx); }
+    const { ch, rd, rw, fw } = this, cx = (ch.x * M_CH + rd.x * M_RD + rw.x * M_WH + fw.x * M_WH) / M_TOTAL, cy = (ch.y * M_CH + rd.y * M_RD + rw.y * M_WH + fw.y * M_WH) / M_TOTAL;
+    for (const b of this.all) { b.vx -= dw * (b.y - cy); b.vy += dw * (b.x - cx); }
     ch.w += dw;
   }
 
@@ -222,11 +221,11 @@ export class BikeSim {
   _collide(i) {
     const b = this.wheels[i], list = this.con[i], old0 = list[0], old1 = list[1], on = list.length;
     const c = this.track.collideCircle(b.x, b.y, WHEEL_R, b.vy, this._cc || (this._cc = [{}, {}]));
-    const w0 = on > 0 ? [old0.jn, old0.jt, old0.nx, old0.ny] : null, w1 = on > 1 ? [old1.jn, old1.jt, old1.nx, old1.ny] : null;
+    const W = this.warm; if (on > 0) { W[0] = old0.jn; W[1] = old0.jt; W[2] = old0.nx; W[3] = old0.ny; } if (on > 1) { W[4] = old1.jn; W[5] = old1.jt; W[6] = old1.nx; W[7] = old1.ny; }
     list.length = 0;
     for (let k = 0; k < c; k++) {
       const s = this._cc[k], o = this.pool[i * 2 + k]; o.nx = s.nx; o.ny = s.ny; o.pen = s.pen; o.surf = s.surf; o.jn = o.jt = 0; o.deck = s.deck; o.fx = s.fx;
-      for (const w of [w0, w1]) if (w && w[2] * o.nx + w[3] * o.ny > 0.9) { o.jn = w[0]; o.jt = w[1]; b.vx += (o.nx * o.jn + o.ny * o.jt) * b.im; b.vy += (o.ny * o.jn - o.nx * o.jt) * b.im; b.w += WHEEL_R * o.jt * b.ii; break; }
+      for (let w = 0; w < on * 4 && w < 8; w += 4) if (W[w + 2] * o.nx + W[w + 3] * o.ny > 0.9) { o.jn = W[w]; o.jt = W[w + 1]; b.vx += (o.nx * o.jn + o.ny * o.jt) * b.im; b.vy += (o.ny * o.jn - o.nx * o.jt) * b.im; b.w += WHEEL_R * o.jt * b.ii; break; }
       list.push(o);
     }
   }
@@ -250,14 +249,14 @@ export class BikeSim {
     for (let d = 0.8; d < ch.vx * 0.55 + 0.8; d += 0.2) {
       const h1 = T.topBelow(ch.x + d, cap), rise = h1 - h0; h0 = h1; if (rise < 0.3) continue;
       const t = Math.max(0.05, (d - 0.75) / ch.vx), miss = h1 + 0.76 + 0.6 * Math.abs(tilt) - (ch.y + ch.vy * t - this.gravity * t * t / 2); if (miss <= 0 || miss > (this.assist >= 1 ? 1.15 : 0.6)) return;
-      const dv = Math.min(2 * miss / t, 60 * dt); for (const b of [ch, this.rd, this.rw, this.fw]) b.vy += dv; return;
+      const dv = Math.min(2 * miss / t, 60 * dt); for (const b of this.all) b.vy += dv; return;
     }
   }
 
   // … and whoever still touches it with the wheel just below the top is set on it and only loses speed
   _climb(b) {
     if (!this.soft || this.crashed || Math.cos(this.ch.a) < 0.5) return false; const top = this.track.topBelow(b.x + WHEEL_R + 0.25, this.ch.y + 0.6), up = top + WHEEL_R + 0.03 - b.y; if (up > (this.assist >= 1 ? 0.62 : 0.48) || up < 0) return false;
-    const v = this.preV; for (const q of [this.ch, this.rd, this.rw, this.fw]) { q.y += up; q.vx = v.vx * 0.82; q.vy = Math.max(v.vy * 0.2, 1.2); } this.ch.w *= 0.3; for (const j of this.joints) j.js = j.jn = j.jl = j.jh = 0; for (const c of this.con) c.length = 0; return true;
+    const v = this.preV; for (const q of this.all) { q.y += up; q.vx = v.vx * 0.82; q.vy = Math.max(v.vy * 0.2, 1.2); } this.ch.w *= 0.3; for (const j of this.joints) j.js = j.jn = j.jl = j.jh = 0; for (const c of this.con) c.length = 0; return true;
   }
 
   // Ballistic look-ahead: where and on what slope will we land?
@@ -275,7 +274,7 @@ export class BikeSim {
   // ---------------------------------------------------------------------------- per-frame state and game events
   _state(dt) {
     const { ch, input: I } = this, now = this.time, ev = this.events, wasAir = this.airTime;
-    let down = 0, impact = 0, surf = null, deck = false; const was = this.contact.slice();
+    let down = 0, impact = 0, surf = null, deck = false; const was0 = this.contact[0];
     for (let i = 0; i < 2; i++) {
       const c = this.con[i]; let load = 0; for (const o of c) { load += o.jn; surf = o.surf; deck = deck || o.deck; }
       this.load[i] = load * 480 / (M_TOTAL * G); this.contact[i] = c.length > 0 && load > 0; if (this.contact[i]) { down++; this.lastTouch[i] = now; }
@@ -287,7 +286,7 @@ export class BikeSim {
     this.impact = impact;
     if (down) {
       if (wasAir > 0.22) {                                         // ---- touchdown
-        const c = this.con[was[0] || !this.contact[0] ? 1 : 0][0] || this.con[0][0] || this.con[1][0], nx = c ? c.nx : 0, ny = c ? c.ny : 1;
+        const c = this.con[was0 || !this.contact[0] ? 1 : 0][0] || this.con[0][0] || this.con[1][0], nx = c ? c.nx : 0, ny = c ? c.ny : 1;
         const s0 = Math.atan2(-nx, ny), st = this.track.slopeAngle(ch.x + 0.4, true), slope = this.soft && Math.abs(s0 - st) > 0.6 ? st : s0, a = wrapPi(ch.a - slope), pv = this.preV || ch, vn = -(pv.vx * nx + pv.vy * ny);
         const L = { type: 'land', air: wasAir, angle: a, vn: Math.max(0, vn), slope, speed: spd, x: ch.x, from: this.airStart, dist: this.airStart ? ch.x - this.airStart.x : 0, drop: this.airStart ? this.airStart.y - ch.y : 0, rot: this.spinAir, surface: this.surface };
         // easy mode forgives crooked landings and unfinished tricks (they only cost style), full simulation does not
@@ -311,7 +310,7 @@ export class BikeSim {
       this.tuck = approach(this.tuck, this.assist < 1 && I.jump && this.airTime > 0.25 ? 1 : 0, 5 * dt);
     }
     this.grounded = down > 0 || this.airTime < 0.09;
-    this.preV = { vx: ch.vx, vy: ch.vy };
+    const V = this.preV || (this.preV = { vx: 0, vy: 0 }); V.vx = ch.vx; V.vy = ch.vy;
     // ---- preload and pop
     if (this.hopCool > 0) this.hopCool -= dt;
     if (I.jump && this.grounded && !this.crashed && !this.autoPop) { if (!this.jumpHeld) { this.jumpHeld = true; ev.push({ type: 'preload' }); } this.charge = Math.min(1, this.charge + dt / 0.38); }
@@ -322,7 +321,7 @@ export class BikeSim {
         // jump velocity counts from the ground up, whatever the rider's body was doing at that moment
         const sl = this.track.lipAngle(ch.x), want = (this.assist >= 1 ? 2.45 + 1.65 * this.charge : 1.9 + 2.6 * this.charge) * Math.sqrt(this.stats.pop) * (I.pump ? 1.16 : 1), nx = -Math.sin(sl) * 0.35, ny = 0.35 * Math.cos(sl) + 0.65;
         const vn = ((ch.vx * M_CH + this.rd.vx * M_RD) * -Math.sin(sl) + (ch.vy * M_CH + this.rd.vy * M_RD) * Math.cos(sl)) / (M_CH + M_RD), up = clamp(want - vn, want * 0.65, want * 1.5);
-        for (const b of [ch, this.rd, this.rw, this.fw]) { b.vx += nx * up; b.vy += ny * up; }
+        for (const b of this.all) { b.vx += nx * up; b.vy += ny * up; }
         this._spin(0.35 * this.charge); this.boost = 0.22; this.hopCool = 0.25; this.hopped = true; ev.push({ type: 'hop', power: this.charge, auto, x: ch.x });
       }
       this.charge = 0; I.pump = false;      // pump: a jump for a flip goes a little higher
