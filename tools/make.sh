@@ -44,6 +44,7 @@ case $what in
     esac;;
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
+  fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   ride) node tools/try/ride.mjs $id "$@";;
@@ -69,6 +70,7 @@ case $what in
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   paint) node tools/try/paint.mjs $id "$@";;
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
+  loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
