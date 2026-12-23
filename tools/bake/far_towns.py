@@ -41,7 +41,7 @@ def car(r):
     m = K.M(); c = ['#e9e8e4', '#b9bec2', '#3b4146', '#a83428', '#2f5d86', '#e6b12e', '#d9d6cd', '#6f7a80'][r.integers(8)]; m.box(-2.1, 2.1, -.88, .88, .28, .95, METAL, O, c); m.box(-1.25, .95, -.76, .76, .95, 1.48, METAL, O, '#20272c'); m.quad((-1.15, -.72, 1.49), (.8, -.72, 1.49), (.8, .72, 1.49), (-1.15, .72, 1.49), METAL, O, c); return m
 
 
-def quarter(g, cfg, h, area, lib, walls, roofs=ROOFS, sep=34., seed=1, where=None, green=.30, fine=1, cell=2., trees=1., spare=(), turn=0., size=(2.2, 4.4), low=2.4, cars=0., smoothness=5., deep=13.5, tall=None, garden=.12):
+def quarter(g, cfg, h, area, lib, walls, roofs=ROOFS, sep=34., seed=1, where=None, green=.30, fine=1, cell=2., trees=1., spare=(), turn=0., size=(2.2, 4.4), low=2.4, cars=0., smoothness=5., deep=13.5, tall=None, garden=.12, lamps=0.):
     """A grown quarter: lanes along the slope, houses side by side along them, gardens behind the houses, parks, trees, parked cars. spare: places that stay free, (x, y, radius)."""
     x0, x1, y0, y1 = area; park = lambda x, y: fbm(xy(x, y), 1 / 170, 3, seed=seed + 3) > 1 - green
     def free(x, y):
@@ -64,7 +64,37 @@ def quarter(g, cfg, h, area, lib, walls, roofs=ROOFS, sep=34., seed=1, where=Non
                 s += r.uniform(5, 10)
         for m, b in zip(C, B):
             if b: b = np.array(b); K.put(g, m, b[:, 0], b[:, 1], b[:, 2], b[:, 3])
+    if lamps: street_lamps(cfg, h, L, lamps, seed)
     print(f'  quarter {seed}: {len(Q)} trees, {sum(map(len, g.v))} triangles', flush=True); return L
+
+
+WARM = ['#ffb45e', '#ffc27a', '#ffab4e', '#ffd6a0', '#ffe9c8']
+def add_lamps(cfg, P, col='#ffb866', k=1., point=1., wet=0.):
+    """Lights: P (n, 3) their places, k what they give the things around them, point how bright they are themselves, wet how much of them lies in the water."""
+    P = np.asarray(P, np.float32).reshape(-1, 3); C = lin(col) if isinstance(col, str) else np.asarray(col, np.float32); A = np.zeros((len(P), 8), np.float32); A[:, :3] = P; A[:, 3:6] = C * k; A[:, 6] = np.asarray(point) / np.maximum(k, 1e-3); A[:, 7] = wet; cfg.setdefault('lamps', []).append(A)
+
+
+def street_lamps(cfg, h, L, every=25., seed=1, k=1., tallness=5.6):
+    r = np.random.default_rng(seed + 90); P = []
+    for l in L:
+        T = np.hypot(*np.diff(l, axis=0).T).sum(); s = np.arange(r.uniform(3, 12), T, every)
+        if len(s): x, y, tx, ty = K._along(l, s); o = np.where(np.arange(len(s)) % 2, 2.7, -2.7); P.append(np.column_stack([x - ty * o, y + tx * o]))
+    if P: P = np.concatenate(P); z = h(P[:, 0], P[:, 1]) + tallness; c = r.integers(3, size=len(P)); [add_lamps(cfg, np.column_stack([P, z])[c == i], WARM[i], k, .8) for i in range(3)]
+
+
+def shore_lamps(cfg, line, every=22., col='#ffc27a', k=1.2, off=-3., wet=1., z=8.):
+    """A string of lamps along the water: their columns lie in the waves."""
+    L = np.asarray(line, float); T = np.hypot(*np.diff(L, axis=0).T).sum(); x, y, tx, ty = K._along(L, np.arange(4, T, every)); add_lamps(cfg, np.column_stack([x + ty * off, y - tx * off, np.full(len(x), z)]), col, k, 1.5, wet)
+
+
+def ship_lamps(cfg):
+    """Ferries at night: lit decks, a green, a red and a white light."""
+    for x, y, a, l in cfg.get('ships', []): c, s = math.cos(a), math.sin(a); u = np.linspace(-.40, .34, 11) * l; [add_lamps(cfg, np.column_stack([x + u * c - v * s, y + u * s + v * c, np.full(len(u), z)]), '#ffd9a0', .5, .75, .55) for v in (-4.9, 4.9) for z in (4.6, 7.4)]; add_lamps(cfg, [(x + .10 * l * c, y + .10 * l * s, 16.8)], '#fff4dc', .6, 2.2, 1.); add_lamps(cfg, [(x + .30 * l * c + 5 * s, y + .30 * l * s - 5 * c, 6.2)], '#5fffa0', .3, 1.2, .8); add_lamps(cfg, [(x + .30 * l * c - 5 * s, y + .30 * l * s + 5 * c, 6.2)], '#ff5a48', .3, 1.2, .8)
+
+
+def bridge_lamps(cfg, x, y, a, L, z, tall, w=33., rope='#bcd0ff', road='#ffc27a', n=64, aa=.20, bb=.80):
+    """The great bridge at night: lamps along the road, a string of cool lights in the cables, red ones on the towers."""
+    c, s = math.cos(a), math.sin(a); sag = K.hanging(L, z, tall, w, a=aa, b=bb).sag; at_ = lambda u, v, h: np.column_stack([x + u * c - v * s, y + u * s + v * c, h]); u = np.linspace(0, L, n * 2); [add_lamps(cfg, at_(u, np.full(len(u), v), np.array([sag(f) for f in u / L])), rope, .25, .85, .30) for v in (-w / 2, w / 2)]; u = np.linspace(0, L, n); [add_lamps(cfg, at_(u, np.full(len(u), v), np.full(len(u), z + 8.)), road, 1., 1.15, .55) for v in (-w * .42, w * .42)]; add_lamps(cfg, np.concatenate([at_(np.array([L * f]), np.array([v]), np.array([tall + 5.])) for f in (aa, bb) for v in (-w / 2, w / 2)]), '#ff3a2a', .3, 2.6, .6)
 
 
 def wood(g, h, area, n, seed=1, where=None, size=(4., 8.), share=.5, scale=1 / 260, col=GREEN):
@@ -108,7 +138,7 @@ def balat(g):
     """The inlet below the old quarter: a broad low bridge to the bank with the round tower, on the right the old town with its domes on the ridge, and between the two the strait with the great
     bridge, islands and mountains in the blue."""
     cfg = dict(eye=(0, 0, 84), water='#17607a', haze=(150., 4300., 1.0), blue='#9fc0e6', round=True, fill=1.12)
-    near_l = smooth([(5200, -2300), (3300, -1250), (2700, -560), (2150, -330), (1500, -262), (1050, -285), (740, -215), (560, -95), (455, -10), (452, 160), (470, 420), (520, 900), (430, 1500), (300, 2600)]); far_l = smooth([(700, 2800), (860, 1500), (1010, 900), (960, 420), (965, 180), (985, 40), (1120, -70), (1400, -100), (1900, -60), (2600, 60), (3300, 60), (3900, -40), (4300, 300), (5600, 900)][::-1])
+    near_l = smooth([(5200, -2300), (3300, -1250), (2700, -560), (2150, -330), (1500, -262), (1050, -285), (740, -215), (560, -95), (455, -10), (452, 160), (470, 420), (520, 900), (430, 1500), (300, 2600)]); far_l = smooth([(700, 2800), (860, 1500), (1010, 900), (960, 420), (965, 180), (985, 40), (1120, -70), (1400, -100), (1900, -60), (2600, 60), (3300, 60), (3900, -40), (4300, 300), (5600, 900)])
     a, b = coast(near_l), coast(far_l)
     def near(x, y):
         d = a(x, y); n = fbm(xy(x, y), 1 / 170, 3, seed=2) - .5; own = np.interp(x, (-1800, -900, -300, 0, 160, 330, 455), (150, 122, 76, 48, 27, 12, 2.7)) + n * 26 * np.clip((450 - x) / 200, .1, 1) + np.clip(y / 500, 0, 1) * 30 * np.clip((620 - x) / 300, 0, 1); hill = 2.7 + 108 * step(d, 8, 230) * (.42 + 1.05 * fbm(xy(x, y), 1 / 520, 3, seed=12)); w = step(x, 420, 800) * step(y, -60, -210); return np.where(d < 0, -4., 2.7 + (own * (1 - w) + hill * w - 2.7) * step(d, 5, 70)).astype(np.float32)
@@ -133,7 +163,7 @@ def balat(g):
 def fener(g):
     """Further up the inlet in the last sun: a school of red brick on the slope below, the slim bridge on two masts, a golden river, and the ridge of the old town with its domes against the light."""
     cfg = dict(eye=(0, 0, 80), water='#2c5a72', haze=(120., 3500., 1.0), blue='#a78fb2', air='#ffb287', mid=700., deep=4200., tint=(.95, .84, .92), round=True, fill=1.15, gleam=.5, glitter=1.1, rough=.040)
-    near_l = smooth([(2300, -2300), (1500, -1250), (980, -760), (640, -470), (500, -250), (436, -60), (428, 160), (450, 480), (480, 900), (420, 1500), (300, 2600)]); far_l = smooth([(640, 2800), (770, 1500), (820, 800), (770, 420), (770, 180), (815, 10), (930, -120), (1180, -245), (1600, -370), (2100, -640), (2700, -1150), (3600, -2300)][::-1])
+    near_l = smooth([(2300, -2300), (1500, -1250), (980, -760), (640, -470), (500, -250), (436, -60), (428, 160), (450, 480), (480, 900), (420, 1500), (300, 2600)]); far_l = smooth([(640, 2800), (770, 1500), (820, 800), (770, 420), (770, 180), (815, 10), (930, -120), (1180, -245), (1600, -370), (2100, -640), (2700, -1150), (3600, -2300)])
     a, b = coast(near_l), coast(far_l)
     def near(x, y): d = a(x, y); n = fbm(xy(x, y), 1 / 160, 3, seed=52) - .5; own = np.interp(x, (-1800, -900, -300, 0, 150, 300, 430), (150, 124, 78, 50, 29, 13, 2.7)) + n * 26 * np.clip((430 - x) / 200, .1, 1) + np.clip(y / 420, 0, 1) * 34 * np.clip((600 - x) / 300, 0, 1) + 40 * step(-y, 420, 1100) * step(d, 60, 400); return np.where(d < 0, -4., 2.7 + (own - 2.7) * step(d, 5, 70)).astype(np.float32)
     def far(x, y): d = b(x, y); return np.where(d < 0, -4., 2.7 + (142 * step(d, 12, 430) * (.50 + .95 * fbm(xy(x, y), 1 / 460, 3, seed=58)) + (fbm(xy(x, y), 1 / 150, 3, seed=59) - .5) * 28 * step(d, 40, 200)) * step(d, 5, 60)).astype(np.float32)
@@ -149,3 +179,52 @@ def fener(g):
     p, q = (482., -205.), (850., -50.); L = math.dist(p, q); K.put(g, K.cables(L, 17, 92, 13), *p, 0, math.atan2(q[1] - p[1], q[0] - p[0])); K.quay_wall(g, near_l[(near_l[:, 0] < 1700) & (near_l[:, 1] < 1500)]); K.quay_wall(g, far_l[(far_l[:, 0] < 2500) & (far_l[:, 1] < 1500)]); moored(g, near_l[(near_l[:, 0] < 900) & (near_l[:, 1] < 700)], 130, 56); moored(g, far_l[(far_l[:, 0] < 1900) & (far_l[:, 1] < 700)], 130, 57)
     ships(g, cfg, [(95.2, 610, 118, 48), (104.0, 905, 160, 50), (89.0, 640, 250, 44), (100.6, 1010, -30, 44), (82, 600, 80, 42)]); boats(g, [(*X(az, d), r.uniform(0, 6.3)) for az, d in zip(r.uniform(60, 108, 34), r.uniform(500, 760, 34))], 58, (0, 1, 3, 2, 2), 1.15)
     return cfg
+
+
+STONEY = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4', '#c9a48c', '#b9c4c6', '#e2b79a']
+
+
+def istanbul(g):
+    """Night over the harbour: the steep quarter falls to the quay, a broad low bridge leads to the old town with its domes in warm light, ferries on their way, and to the right the open strait with
+    the lights of the other continent and the great bridge."""
+    cfg = dict(eye=(0, 0, 88), water='#0c2440', haze=(200., 5200., 1.0), round=True, fill=1.25, blue='#2f3f7a', rough=.05, shine=1.)
+    near_l = smooth([(900, -2600), (820, -1500), (640, -760), (470, -330), (404, -90), (398, 160), (420, 480), (470, 900), (430, 1500), (300, 2600)]); far_l = smooth([(700, 2800), (820, 1500), (900, 800), (850, 420), (838, 170), (890, 0), (1000, -130), (1240, -212), (1500, -190), (1800, 60), (2100, 700), (2300, 2000)])
+    a, b = coast(near_l), coast(far_l)
+    def near(x, y): d = a(x, y); n = fbm(xy(x, y), 1 / 150, 3, seed=22) - .5; own = np.interp(x, (-1800, -900, -300, 0, 140, 280, 400), (146, 120, 82, 56, 29, 11, 2.7)) + n * 24 * np.clip((400 - x) / 200, .1, 1) + np.clip(y / 500, 0, 1) * 26 * np.clip((600 - x) / 300, 0, 1) + 26 * step(-y, 300, 900) * step(d, 60, 400); return np.where(d < 0, -4., 2.7 + (own - 2.7) * step(d, 5, 70)).astype(np.float32)
+    def far(x, y): d = b(x, y); return np.where(d < 0, -4., 2.7 + (92 * step(d, 10, 260) * (.55 + .85 * fbm(xy(x, y), 1 / 430, 3, seed=28)) + (fbm(xy(x, y), 1 / 140, 3, seed=29) - .5) * 16 * step(d, 40, 200)) * step(d, 5, 60)).astype(np.float32)
+    asia = lambda x, y: (260 * step(np.hypot(x - 6700, y + 1900), 3100, 700) * (.25 + 1.1 * fbm(xy(x, y), 1 / 1200, 4, seed=30)) - 6).astype(np.float32)
+    g.land(near, -1700, 960, -2300, 2100, 12, '#6c7352'); g.land(far, 780, 2350, -260, 2500, 15, '#6c7352'); far_land(g, asia, 3300, 11000, 80, 135, 60, 260, '#6c7352')
+    X = at; M1 = X(95.6, 1190); M2 = X(89.6, 1130); M3 = X(84.5, 1330); T1 = X(80.0, 1180); see = lambda x, y: (np.degrees(np.arctan2(x, y)) > 44) & (np.degrees(np.arctan2(x, y)) < 128); spare = [(*M1, 66), (*M2, 50), (*M3, 60), (*T1, 20), (0, 0, 52)]
+    quarter(g, cfg, near, (-70, 404, -640, 560), OLD[:20] + FLATS, STONEY, sep=34., seed=33, where=lambda x, y: np.hypot(x, y) > 52, spare=spare, cars=.34, green=.26, lamps=24.)
+    lib = lambda x, y, r: HALLS if b(x, y)[0] < 60 and r.random() < .35 else FLATS if r.random() < .22 else OLD
+    quarter(g, cfg, far, (840, 1900, -230, 1150), lib, STONEY, sep=36., seed=37, where=lambda x, y: see(x, y) & (b(x, y) > 16), spare=spare, fine=0, cell=3., green=.36, size=(2.8, 5.2), smoothness=7., lamps=30.)
+    from far import town
+    town(g, far, (700, 1900, 1150, 2400), STONEY, 41, 24, tall=(8, 16), green=.4); town(g, near, (-1500, -70, -1700, 1900), STONEY, 42, 21, tall=(8, 17), green=.3); town(g, near, (-70, 400, 560, 2000), STONEY, 43, 19, tall=(8, 15), green=.35); town(g, near, (-70, 860, -2200, -640), STONEY, 44, 21, tall=(8, 17), green=.35); town(g, asia, (3700, 5200, -2600, -100), STONEY, 45, 42, tall=(12, 34), roofs=.3, green=.35, where=lambda x, y: (np.degrees(np.arctan2(x, y)) < 112) * 1.); r = np.random.default_rng(25); towers(g, asia, [X(az, d) for az, d in zip(r.uniform(97, 108, 14), r.uniform(4700, 5600, 14))], 6, .5)
+    for q, k, m, turn, rnd in ((M1, 1.35, K.mosque(seed=3), 1.35, .3), (M2, 1.05, K.mosque(towers=2, court=False), 1.6, .5), (M3, 1.35, K.mosque(), 1.8, .7)): z = one(far, *q) + 2; K.put(g, m, *q, z, turn, sx=k, sy=k, sz=k, rnd=rnd); cfg.setdefault('flood', []).append((*q, z - 4, 52 * k, '#ffc88a', .62)); add_lamps(cfg, [(q[0] + 30 * k * math.cos(t), q[1] + 30 * k * math.sin(t), z + 5) for t in np.arange(0, 6.2, .6)], '#ffcf94', .8, .5)
+    z = one(far, *T1); K.put(g, K.tower(), *T1, z, .3, sx=1.0, sy=1.0, sz=1.0, rnd=.2); cfg['flood'].append((*T1, z - 4, 24, '#ffbe78', .8)); I = X(101.4, 1420); K.put(g, K.maiden(), *I, 0, 2.2, sx=1.15, sy=1.15, sz=1.15, rnd=.3); cfg['flood'].append((*I, 1, 40, '#ffc88a', .75)); add_lamps(cfg, [(I[0] + 20 * math.cos(t), I[1] + 20 * math.sin(t), 7) for t in np.arange(0, 6.2, .5)], '#ffcf94', .8, 1.1, 1.)
+    p, q = (410., -128.), (846., 128.); L = math.dist(p, q); t = math.atan2(q[1] - p[1], q[0] - p[0]); K.put(g, K.low_bridge(L, 32.), *p, 0, t, rnd=.21); u = np.arange(12, L, 24.); [add_lamps(cfg, np.column_stack([p[0] + u * math.cos(t) - v * math.sin(t), p[1] + u * math.sin(t) + v * math.cos(t), np.full(len(u), 17.6)]), '#ffca86', 1.3, 1.6, 1.) for v in (-15, 15)]; u = np.arange(5, L, 9.); add_lamps(cfg, np.column_stack([p[0] + u * math.cos(t) + 17 * math.sin(t), p[1] + u * math.sin(t) - 17 * math.cos(t), np.full(len(u), 4.6)]), '#ff9d5c', .8, 1., .8)
+    H = (*X(96.0, 3900), math.atan2(-.62, .78), 1300., 62., 172.); H = (H[0], H[1], H[2], *H[3:]); K.put(g, K.hanging(H[3], H[4], H[5]), H[0], H[1], 0, H[2]); bridge_lamps(cfg, H[0], H[1], H[2], H[3], H[4], H[5])
+    for l, s in ((near_l, 22.), (far_l, 20.)): l = l[(l[:, 1] < 1500) & (l[:, 1] > -900)]; K.quay_wall(g, l); shore_lamps(cfg, l, s)
+    moored(g, near_l[(near_l[:, 1] > -640) & (near_l[:, 1] < 700)], 130, 26); moored(g, far_l[(far_l[:, 0] < 1700) & (far_l[:, 1] < 700)], 110, 27); ships(g, cfg, [(97.6, 600, 125, 50), (102.6, 860, -20, 48), (100.0, 1900, 200, 50), (90.5, 560, 250, 44), (80, 610, 75, 44), (99.0, 2700, 10, 60)]); ship_lamps(cfg); boats(g, [(*X(az, d), r.uniform(0, 6.3)) for az, d in zip(r.uniform(60, 106, 24), r.uniform(480, 1500, 24))], 28, (0, 1, 0, 3, 2), 1.2)
+    A = np.linspace(93, 118, 120); Z = [(az, d) for az in A for d in r.uniform(3450, 4400, 3)]; P = np.array([X(*e) for e in Z]); z = asia(P[:, 0], P[:, 1]); add_lamps(cfg, np.column_stack([P, np.maximum(z, 0) + 9])[z > .5], '#ffbf78', .6, 1.6, .9); return cfg
+
+
+def karakoy(g):
+    """The strait in the last light: the great bridge with its lamps from shore to shore, a small tower on its rock in the water, ferries on their way home, and the lights go on."""
+    cfg = dict(eye=(0, 0, 84), water='#16305a', haze=(200., 4600., 1.0), round=True, fill=1.2, tint=(.50, .52, .84), blue='#5a5f9c', air='#8a6f97', mid=1500., deep=8000., rough=.05, shine=.9)
+    near_l = smooth([(700, -2600), (640, -1500), (560, -760), (440, -330), (392, -90), (388, 160), (410, 480), (470, 900), (430, 1500), (300, 2600)]); far_l = smooth([(1500, 3200), (1330, 1900), (1240, 900), (1130, 420), (1110, 120), (1190, -90), (1300, -330), (1480, -700), (1700, -1300), (2000, -2600)])
+    a, b = coast(near_l), coast(far_l)
+    def near(x, y): d = a(x, y); n = fbm(xy(x, y), 1 / 150, 3, seed=82) - .5; own = np.interp(x, (-1800, -900, -300, 0, 130, 270, 390), (146, 120, 78, 52, 27, 10, 2.7)) + n * 24 * np.clip((390 - x) / 200, .1, 1) + np.clip(-y / 500, 0, 1) * 26 * np.clip((600 - x) / 300, 0, 1); return np.where(d < 0, -4., 2.7 + (own - 2.7) * step(d, 5, 70)).astype(np.float32)
+    def far(x, y): d = b(x, y); return np.where(d < 0, -4., 2.7 + (128 * step(d, 14, 560) * (.42 + 1.05 * fbm(xy(x, y), 1 / 560, 3, seed=88)) + (fbm(xy(x, y), 1 / 150, 3, seed=89) - .5) * 24 * step(d, 40, 200)) * step(d, 5, 60)).astype(np.float32)
+    ridge = lambda x, y: (380 * step(np.hypot(x, y), 3300, 6200) * (.28 + 1.0 * fbm(xy(x, y), 1 / 1600, 4, seed=90)) - 10).astype(np.float32); g.land(near, -1700, 780, -2300, 2100, 12, '#6c7352'); g.land(far, 1080, 3300, -2300, 2900, 17, '#6c7352'); far_land(g, ridge, 3500, 9000, -130, 230, 40, 800, '#6c7352')
+    X = at; M1 = X(98.4, 1430); M2 = X(87.0, 1530); see = lambda x, y: (np.degrees(np.arctan2(x, y)) > 44) & (np.degrees(np.arctan2(x, y)) < 126); spare = [(*M1, 66), (*M2, 60), (0, 0, 52)]
+    quarter(g, cfg, near, (-70, 392, -640, 560), OLD[:20] + FLATS, STONEY, sep=34., seed=83, where=lambda x, y: np.hypot(x, y) > 52, spare=spare, cars=.34, green=.26, lamps=24.)
+    lib = lambda x, y, r: YALI if b(x, y)[0] < 34 and r.random() < .75 else FLATS if r.random() < .15 + .5 * step(np.array([one(far, x, y)]), 60, 115)[0] else OLD
+    quarter(g, cfg, far, (1080, 2300, -1050, 1300), lib, STONEY, sep=38., seed=87, where=lambda x, y: see(x, y) & (b(x, y) > 14), spare=spare, fine=0, cell=3., green=.42, size=(3., 5.6), smoothness=7., lamps=32.)
+    from far import town
+    town(g, far, (2300, 3200, -1900, 1900), STONEY, 91, 32, tall=(14, 40), roofs=.25, green=.4); town(g, near, (-1500, -70, -1700, 1900), STONEY, 92, 21, tall=(8, 17), green=.3); town(g, near, (-70, 390, 560, 2000), STONEY, 93, 19, tall=(8, 15), green=.35); town(g, near, (-70, 640, -2200, -640), STONEY, 94, 21, tall=(8, 17), green=.35); town(g, far, (1100, 2300, 1300, 2700), STONEY, 95, 26, tall=(8, 18), green=.4); r = np.random.default_rng(85); towers(g, ridge, [X(az, d) for az, d in zip(np.r_[r.uniform(79, 87, 12), r.uniform(101, 106, 8)], r.uniform(4000, 5000, 20))], 7, .55, k=1.2)
+    for q, k, m, turn, rnd in ((M1, 1.3, K.mosque(seed=4), 1.6, .3), (M2, 1.15, K.mosque(towers=2), 1.4, .5)): z = one(far, *q) + 2; K.put(g, m, *q, z, turn, sx=k, sy=k, sz=k, rnd=rnd); cfg.setdefault('flood', []).append((*q, z - 4, 52 * k, '#ffc88a', .7)); add_lamps(cfg, [(q[0] + 30 * k * math.cos(t), q[1] + 30 * k * math.sin(t), z + 5) for t in np.arange(0, 6.2, .6)], '#ffcf94', .8, .5)
+    H = (640., 560., math.atan2(-1010., 590.), 1170., 58., 158.); K.put(g, K.hanging(H[3], H[4], H[5], 30.), H[0], H[1], 0, H[2]); bridge_lamps(cfg, H[0], H[1], H[2], H[3], H[4], H[5], 30., n=54)
+    I = X(94.6, 790); K.put(g, K.maiden(), *I, 0, 2.4, sx=1.15, sy=1.15, sz=1.15, rnd=.3); cfg['flood'].append((*I, 1, 40, '#ffc88a', .85)); add_lamps(cfg, [(I[0] + 22 * math.cos(t), I[1] + 22 * math.sin(t), 7) for t in np.arange(0, 6.2, .5)], '#ffcf94', .8, 1.1, 1.); add_lamps(cfg, [(I[0], I[1], 34)], '#fff0d0', .8, 3., 1.)
+    for l, s in ((near_l, 22.), (far_l, 24.)): l = l[(l[:, 1] < 1700) & (l[:, 1] > -1100)]; K.quay_wall(g, l); shore_lamps(cfg, l, s)
+    moored(g, near_l[(near_l[:, 1] > -640) & (near_l[:, 1] < 700)], 130, 86); moored(g, far_l[(far_l[:, 1] > -640) & (far_l[:, 1] < 700)], 110, 87); ships(g, cfg, [(99.8, 620, 130, 50), (102.8, 960, -20, 48), (91.0, 640, 60, 46), (97.6, 1060, 215, 46), (83, 560, 75, 44), (76, 900, 100, 44)]); ship_lamps(cfg); boats(g, [(*X(az, d), r.uniform(0, 6.3)) for az, d in zip(r.uniform(60, 106, 26), r.uniform(470, 1050, 26))], 88, (0, 1, 0, 3, 2), 1.2); return cfg
