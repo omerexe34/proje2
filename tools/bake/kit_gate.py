@@ -48,6 +48,24 @@ def rib(b, x0, x1, t, m):
 def floor(b, x0, x1, look): b.quad((x0, YA, FLOOR), (x1, YA, FLOOR), (x1, YB, FLOOR), (x0, YB, FLOOR), S.asphalt('gate_floor', look.d['street'], cracks=0.0), 0.5)
 
 
+def walk(b, x0, x1, st):
+    """A raised path along both walls: kerb stones with slabs behind them, in the mountain a log and trodden earth. (The pavement of the street, 13 cm high, would show through the floor without it.)"""
+    sd = st['seed']; rock = st['kind'] == 'rock'; n = max(1, round((x1 - x0) / 1.15)); X = [x0 + (x1 - x0) * i / n for i in range(n + 1)]
+    if rock: import kit_uludag_rocks as K; top = K.earth('gate_earth', sd + 7, grass=0.0, c='#77604a')
+    elif st['kind'] == 'concrete': top = course(S.concrete('gate_slab', '#b0aca3', boards=0.0, panel=1.15, stain=0.9, seed=sd + 7, holes=False)); kerb = S.concrete('gate_kerb', '#c9c5bb', boards=0.0, panel=0.0, stain=0.7, seed=sd + 8, holes=False)
+    else: top = course(S.stone('gate_slab', 'ashlar', st['inside'], '#6f6656', 0.78, 0.415, 0.012, 0.8, 0.10, sd + 7, 1.0)); kerb = S.stone('gate_kerb', 'smooth', (st['stone'][3], st['stone'][1]), seed=sd + 8, dirt=0.7, chip=1.5)
+    for s in (-1, 1):
+        y = lambda k: YC + s * k          # k: how far from the middle of the tunnel
+        up = lambda a, c, K0, K1, z: b.face([(a, y(K0), z(a, K0)), (c, y(K0), z(c, K0)), (c, y(K1), z(c, K1)), (a, y(K1), z(a, K1))][::s], top, [(a, K0), (c, K0), (c, K1), (a, K1)][::s], 0.5, rock)
+        if rock:
+            h = lambda x, k: 0.15 + 0.10 * (k - 2.6) + 0.035 * math.sin(TAU * x / RING * 2 + s + 4 * k) * (k > 2.7)
+            for a, c in zip(X, X[1:]): [up(a, c, k0, k1, h) for k0, k1 in ((2.56, 2.80), (2.80, 3.20), (3.20, 3.95))]
+            for a in np.arange(x0, x1 - 0.5, RING): e = min(x1, a + RING); log_(b, (a + 0.03, y(2.50), 0.085), (e - 0.03, y(2.49), 0.095), 0.115, st['log']); [b.tube([(x, y(2.37), -0.1), (x, y(2.37), 0.25)], 0.035, st['log'], 7, caps=True) for x in (a + 0.7, a + 3.6) if x < e]
+        else:
+            for a, c in zip(X, X[1:]): f = sorted((y(2.45), y(2.67))); rbox(b, a + 0.003, c - 0.003, *f, -0.05, 0.17, kerb, 0.018, 'ub' if s > 0 else 'uf'); up(a, c, 2.66, 3.5, lambda x, k: 0.163)
+            q = [(x0, y(2.66), -0.05), (x0, y(3.5), -0.05), (x0, y(3.5), 0.163), (x0, y(2.66), 0.163)]; b.face(q[::-s], kerb)          # its end, seen from the street
+
+
 def power(look): return 15.0 * 1.7 / look.exposure          # a lamp that lights the tunnel as brightly by day as at night
 
 
@@ -87,7 +105,7 @@ STYLES = dict(
     balat=dict(kind='wall', stone=('#d3c7ac', '#c3b496', '#dccfb4', '#b5a586'), brick=('#b8643f', '#8d4731'), inside=('#c3b496', '#a99a7d', '#d0c2a4'), vault=('#a9583a', '#80432f'), panel='tile', seed=11),
     istanbul=dict(kind='wall', stone=('#aba291', '#978d7c', '#b9b09f', '#847b6c'), brick=('#8f4a33', '#6c3526'), inside=('#a39a88', '#8b826f', '#b3a996'), vault=('#8a4a34', '#66372a'), panel='tile', seed=12),
     mardin=dict(kind='wall', stone=('#dcb67e', '#cfa66b', '#e6c592', '#c59a5e'), brick=None, inside=('#d9b680', '#c9a167', '#e3c48f'), vault=None, panel='star', seed=13),
-    liman=dict(kind='concrete', seed=14), uludag=dict(kind='rock', seed=15, moss=0.30, timber='#8f6f4c'), karadeniz=dict(kind='rock', seed=16, moss=0.62, timber='#7c5f42'))
+    liman=dict(kind='concrete', seed=14), uludag=dict(kind='rock', seed=15, moss=0.30, timber='#7d6a54'), karadeniz=dict(kind='rock', seed=16, moss=0.62, timber='#6f5c48'))
 
 
 def lantern(b, x, y, z, glow, iron, look, arm=0.5, on=True):
@@ -149,7 +167,7 @@ def wall_mouth(st, look):
         sign = canvas(512, 150, '#1f4f8a'); from PIL import ImageDraw; ImageDraw.Draw(sign).rounded_rectangle([8, 8, 503, 141], 16, outline='#f4f2ea', width=6); P.write(sign, 'TÜNEL', (256, 78), 104, '#f4f2ea', 'BarlowCondensed-700', spacing=8, max_width=430); rbox(b, a - 2.52, a - 1.52, -1.065, -1.025, 2.18, 2.48, P.plain('sign_back', '#1b3f6c', 0.4, 0.5), 0.004, 'b'); b.quad((a - 2.52, -1.067, 2.18), (a - 1.52, -1.067, 2.18), (a - 1.52, -1.067, 2.48), (a - 2.52, -1.067, 2.48), P.printed('gate_sign', sign, 0.35, 0.3, 0.5))
         green(b, a, c, zt, sd)
     low = course(S.stone('gate_low', 'ashlar', st['inside'], '#8c7e66', 0.70, 0.45, 0.016, 0.6, 0.15, sd + 5, 1.3)); vault = course(S.brick('gate_vault', *st['vault'], '#a8967a', 0.30, 0.092, 0.4, sd + 6)) if st['vault'] else course(S.stone('gate_vault', 'ashlar', st['inside'], '#8c7e66', 0.52, 0.31, 0.010, 0.4, 0.0, sd + 6, 1.0)); st['low'], st['arch'], st['rib'] = low, vault, course(S.stone('gate_rib', 'ashlar', st['stone'][:3], '#8c7e66', 0.6, 0.40, 0.012, 0.45, 0.0, sd + 7, 1.2))
-    lining(b, 0.02, DEEP, low, vault, nx=4); lamp(b, DEEP - RING / 2, look, 5.50); [rib(b, x0, x1, 0.16, st['rib']) for x0, x1 in ((4.35, 4.85), (DEEP - 0.25, DEEP))]; floor(b, 0.0, DEEP, look); cable(b, D + 0.1, DEEP, YC + 0.55, iron, n=5); b.extras = dict(kind='gate', top=True); return b
+    lining(b, 0.02, DEEP, low, vault, nx=4); lamp(b, DEEP - RING / 2, look, 5.50); [rib(b, x0, x1, 0.16, st['rib']) for x0, x1 in ((4.35, 4.85), (DEEP - 0.25, DEEP))]; floor(b, 0.0, DEEP, look); walk(b, 0.0, DEEP, st); cable(b, D + 0.1, DEEP, YC + 0.55, iron, n=5); b.extras = dict(kind='gate', top=True); return b
 
 
 def turn_petal(b, a, m):
@@ -208,7 +226,7 @@ def concrete_mouth(st, look):
         sign = canvas(900, 220, '#1f6b4a'); ds = ImageDraw.Draw(sign); ds.rounded_rectangle([10, 10, 889, 209], 22, outline='#f4f2ea', width=8); P.write(sign, 'LİMAN TÜNELİ', (450, 114), 150, '#f4f2ea', 'BarlowCondensed-700', max_width=800); rbox(b, xc - 1.8, xc + 1.8, -0.16, -0.10, 7.12, 8.0, iron, 0.01); b.quad((xc - 1.8, -0.165, 7.12), (xc + 1.8, -0.165, 7.12), (xc + 1.8, -0.165, 8.0), (xc - 1.8, -0.165, 8.0), P.printed('gate_sign', sign, 0.3, 0.35, 0.3))
         gr = S.leaf('gate_weed', '#5d7a34', '#a3ad5a', 9); from kit_balat import grass; grass(b, 0.1, a - 0.8, -0.03, 0, gr, 22, 0.22); grass(b, c + 0.8, 17.9, -0.03, 0, gr, 22, 0.22)
     st['low'] = course(S.concrete('gate_low', '#c9c6bd', boards=0.0, panel=0.0, stain=0.7, seed=sd + 2, holes=False)); st['arch'] = course(S.concrete('gate_vault', '#a9a59c', boards=0.16, panel=0.0, stain=0.6, seed=sd + 3)); st['rib'] = course(S.concrete('gate_rib', '#b8b4aa', boards=0.0, panel=0.0, stain=0.4, seed=sd + 4, holes=False))
-    lining(b, 0.02, DEEP, st['low'], st['arch'], nx=4); lamp(b, DEEP - RING / 2, look, 5.50, shade='#8a8f92'); [rib(b, x0, x1, 0.14, st['rib']) for x0, x1 in ((4.35, 4.85), (DEEP - 0.25, DEEP))]; stripes(b, D, DEEP); floor(b, 0.0, DEEP, look); [b.tube([(D, y, z), (DEEP, y, z)], r, m, 8) for y, z, r, m in ((YB - 0.16, 2.35, 0.07, steel), (YB - 0.13, 2.12, 0.035, S.metal('pipe_red', '#a8321f', 0.35, 4, gloss=0.4)))]; cable(b, D + 0.1, DEEP, YC + 0.55, iron, n=5); b.extras = dict(kind='gate', top=True); return b
+    lining(b, 0.02, DEEP, st['low'], st['arch'], nx=4); lamp(b, DEEP - RING / 2, look, 5.50, shade='#8a8f92'); [rib(b, x0, x1, 0.14, st['rib']) for x0, x1 in ((4.35, 4.85), (DEEP - 0.25, DEEP))]; stripes(b, D, DEEP); floor(b, 0.0, DEEP, look); walk(b, 0.0, DEEP, st); [b.tube([(D, y, z), (DEEP, y, z)], r, m, 8) for y, z, r, m in ((YB - 0.16, 2.35, 0.07, steel), (YB - 0.13, 2.12, 0.035, S.metal('pipe_red', '#a8321f', 0.35, 4, gloss=0.4)))]; cable(b, D + 0.1, DEEP, YC + 0.55, iron, n=5); b.extras = dict(kind='gate', top=True); return b
 
 
 def stripes(b, x0, x1):
@@ -218,9 +236,9 @@ def stripes(b, x0, x1):
 
 
 def rough(seed, k=0.30):
-    """Uneven rock: moves a point of the vault outwards or inwards; the same at both ends of a ring, so that the rings fit together."""
+    """Uneven rock: moves a point of the vault outwards or inwards; the same at both ends of a ring and there on both sides, so that the rings fit together, turned round as well."""
     def move(q):
-        x, y, z = q; a = TAU * x / RING; p = np.array([[math.cos(a) * 1.1 + 3, math.sin(a) * 1.1 + y * 0.55, z * 0.55]], np.float32); d = (float(fbm(p, 0.9, 4, 0.55, seed)[0]) - 0.36) * 2 * k; c = np.array((0, y - YC, max(0.0, z - ZS))); n = np.linalg.norm(c); return (x, y + c[1] / max(n, 1e-6) * max(d, -0.04), z + (c[2] / max(n, 1e-6)) * max(d, -0.04)) if z > 0 else q
+        x, y, z = q; a = TAU * x / RING; w = (0.5 + 0.5 * math.cos(a)) ** 6; g = lambda v: float(fbm(np.array([[math.cos(a) * 1.1 + 3, math.sin(a) * 1.1 + v * 0.55, z * 0.55]], np.float32), 0.9, 4, 0.55, seed)[0]); d = (g(y) * (1 - w) + g(YC + abs(y - YC)) * w - 0.36) * 2 * k; c = np.array((0, y - YC, max(0.0, z - ZS))); n = np.linalg.norm(c); return (x, y + c[1] / max(n, 1e-6) * max(d, -0.04), z + (c[2] / max(n, 1e-6)) * max(d, -0.04)) if z > 0 else q
     return move
 
 
@@ -252,7 +270,7 @@ def rock_mouth(st, look):
         e = rows[-1]; bk = [(x, y + 2.4, z + 0.5) for x, y, z in e]; skin(b, [e, bk], rk)          # its back, seen above the edge
         for x, z, r_ in ((2.0, 0.0, 0.95), (3.7, 0.0, 0.55), (15.2, 0.0, 1.05), (13.9, 0.0, 0.50), (16.9, 0.0, 0.8), (0.4, 0.0, 0.7)): K.rockform(b, x, -1.9 + 0.3 * math.sin(x * 3), z + r_ * 0.25, r_, r_ * 0.8, r_ * 0.8, rk, int(300 + x * 10), 3 if r_ > 0.6 else 2, 15, 0.11, rot=x * 77, low=-0.4)
         moss_(b, rows, sd, st)
-    lining(b, 0.0, DEEP, inn, inn, nx=8, move=mv); [shoring(b, x, wd, iron, sd + int(x * 10)) for x in (0.35, 4.6)]; lamp(b, DEEP - RING / 2, look, 4.95, shade='#3a3d3f'); floor(b, -0.6, DEEP, look); cable(b, 0.4, DEEP, YC + 0.55, iron, n=5); st['low'] = st['arch'] = inn; st['log'], st['iron'], st['move'] = wd, iron, mv; b.extras = dict(kind='gate', top=True); return b
+    lining(b, 0.0, DEEP, inn, inn, nx=8, move=mv); [shoring(b, x, wd, iron, sd + int(x * 10)) for x in (0.35, 4.6)]; lamp(b, DEEP - RING / 2, look, 4.95, shade='#3a3d3f'); floor(b, -0.6, DEEP, look); cable(b, 0.4, DEEP, YC + 0.55, iron, n=5); st['low'] = st['arch'] = inn; st['log'], st['iron'], st['move'] = wd, iron, mv; walk(b, -0.2, DEEP, st); b.extras = dict(kind='gate', top=True); return b
 
 
 def shoring(b, x, wd, iron, seed=0):
@@ -289,7 +307,7 @@ def vault(st, look):
     if st['kind'] == 'rock': lining(b, 0, RING, st['low'], st['arch'], nx=4, move=st['move']); shoring(b, RING, st['log'], st['iron'], 77); lamp(b, RING / 2, look, 4.95, shade='#3a3d3f')
     else: lining(b, 0, RING, st['low'], st['arch'], nx=2); rib(b, 0, 0.25, 0.16 if st['kind'] == 'wall' else 0.14, st['rib']); rib(b, RING - 0.25, RING, 0.16 if st['kind'] == 'wall' else 0.14, st['rib']); lamp(b, RING / 2, look, 5.50, shade='#2f4a3c' if st['kind'] == 'wall' else '#8a8f92')
     if st['kind'] == 'concrete': stripes(b, 0, RING); steel = P.shine('gate_steel', '#7d8184', 0.35, 3.2, 0.5); b.tube([(0, YB - 0.16, 2.35), (RING, YB - 0.16, 2.35)], 0.07, steel, 8); b.tube([(0, YB - 0.13, 2.12), (RING, YB - 0.13, 2.12)], 0.035, S.metal('pipe_red', '#a8321f', 0.35, 4, gloss=0.4), 8)
-    chev(b, st); floor(b, 0, RING, look); cable(b, 0, RING, YC + 0.55, iron, n=3); b.extras = dict(kind='gate', top=True); return b
+    chev(b, st); floor(b, 0, RING, look); walk(b, 0, RING, st); cable(b, 0, RING, YC + 0.55, iron, n=3); b.extras = dict(kind='gate', top=True); return b
 
 
 def chev(b, st):

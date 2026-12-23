@@ -10,7 +10,7 @@ import { clamp01, lerp, rng, smoothstep } from '../core/math.js';
 const COUNT = { low: [24, 380, 60, 120, 16], medium: [48, 1100, 160, 360, 40], high: [64, 1500, 240, 480, 52], ultra: [80, 1900, 340, 600, 64] }, MOST = COUNT.ultra.reduce((a, b) => a + b), LAMPS = 8;
 const BODY = [['headCenter', 0.150], ['upperArmR', 0.085], ['upperArmL', 0.085], ['chest', 0.150], ['foreArmR', 0.050], ['foreArmL', 0.050]], GX = 0.125, GW = 128, SHUTTER = 1 / 50;
 // What sounds in its own way when rain falls on it or runs down it (the ears of this: setRain in audio/audio.js), by model
-const THINGS = { tin: /^(car_|minibus|van_|pickup|scooter|moped|roof_tin|letter_box|trash|gas_)/, cloth: /^(cafe$|antiques|barber|house_b|galata_[ace]|simit_|chestnut_|flower_stand|roof_terrace)/, gutter: /^(house_|galata_|cafe$|antiques|barber)/ };
+const THINGS = { tin: /^(container|warehouse_|car_|minibus|van_|pickup|scooter|moped|roof_tin|letter_box|trash|gas_)/, cloth: /^(cafe$|antiques|barber|house_b|galata_[ace]|simit_|chestnut_|flower_stand|roof_terrace)/, gutter: /^(house_|galata_|cafe$|antiques|barber)/ };
 
 // Rings of the drops in standing water, for the shader of the ground (render/wet.js): how they tilt its surface, and in `ripple` how much of that changes from one pixel to the next. p: place on
 // the ground in metres, e: size of a pixel there (no wave is thinner, and what the pixels can hardly show is weaker); uRain: how hard it rains, light of the lightning, size of a pixel one metre away

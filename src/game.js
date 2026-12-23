@@ -161,12 +161,13 @@ export class Game {
   _noRoom() { clearTimeout(this._roomT); this._rk = (this._rk || 0) + 1; this._roomWait = null; const r = this.room; if (!r) return; this.room = null; if (r.on) r.leave(this.world); r.dispose(); }
   _fade(to, s) { this._fd?.ok(); return new Promise((ok) => { this._fd = { a: this.stage.fx.fade, to, s, t: 0, ok }; }); }
   _fading(dt) { const f = this._fd; if (!f) return; f.t += dt; const k = Math.min(1, f.t / f.s); this.stage.fx.fade = lerp(f.a, f.to, k); if (k === 1) { this._fd = null; f.ok(); } }
-  garageFocus(tab) { const G = this.ga; G.free = null; if (G.tab === tab) return; G.tab = tab; this._bare(); this._look(SHOT[tab] || SHOT.rider); G.spin = tab === 'bike' ? 1 : 0; }
+  garageFocus(tab) { const G = this.ga; G.free = null; if (G.tab === tab) return; G.tab = tab; this._bare(); this._shot(SHOT[tab] || SHOT.rider); G.spin = tab === 'bike' ? 1 : 0; }
   // Views of the bike: all of it, fork, shock and links, rear wheel
-  garageView(id) { this._look(VIEW[id] || SHOT.bike); this.ga.view = id; if (id !== 'bike') this.ga.spin = 0; else this.ga.spin = 1; }
-  _look(F) { const G = this.ga; G.F = F; G.zoom = 1; G.lift = 0; G.view = 'bike'; if (!G.hold) { G.turn = F.a ?? -38; G.v = 0; } }
+  garageView(id) { this._shot(VIEW[id] || SHOT.bike); this.ga.view = id; if (id !== 'bike') this.ga.spin = 0; else this.ga.spin = 1; }
+  _shot(F) { const G = this.ga; G.F = F; G.zoom = 1; G.lift = 0; G.view = 'bike'; if (!G.hold) { G.turn = F.a ?? -38; G.v = 0; } }
   // Turns the rear wheel by hand, so that the free hub can be heard and seen
-  spinHub() { const G = this.ga; G.free = 15; G.turned ||= 0; this.sfx('hub' + hubOf(this.save)); }
+  spinHub() { const G = this.ga; G.roll = 15; G.turned ||= 0; this.sfx('hub' + hubOf(this.save)); }
+  _roll(dt) { const G = this.ga; if (G.roll) { G.turned = (G.turned + G.roll * dt) % 6.2832; G.roll = Math.max(0, G.roll - (2 + G.roll * 1.1) * dt); } if (G.turned) this.hero.bike.nodes.RearWheel.rotation.z -= G.turned; }
   // The bike is shown alone: the rider's leg would stand in front of shock and frame
   _bare() { if (this.hero) this.hero.rig.root.visible = !(this.state === 'garage' && (this.ga.tab === 'bike' || this.ga.tab === 'hub')); this.room?.fresh(); }
   changeRider() { return (this._wait = this._change().catch((e) => console.warn(e.message))); }
@@ -188,7 +189,7 @@ export class Game {
     // the point in the middle of the picture: a bone, the middle of two, or a place on the bike; it follows slowly, because the standing rider sways
     if (F.at) { q.setFromMatrixPosition(B[F.at[0]].matrixWorld); if (F.at[1]) q.lerp(w.setFromMatrixPosition(B[F.at[1]].matrixWorld), 0.5); q.y += F.y || 0; } else if (F.node) q.setFromMatrixPosition(this.hero.bike.nodes[F.node].matrixWorld); else q.set(P.x + (F.x || 0), P.y - 0.62 + F.y, P.z); T.lerp(q, k);
     const fov = up ? 42 : 34, a = G.a * Math.PI / 180, room = (F.long * Math.abs(Math.sin(a)) + 0.5 * Math.abs(Math.cos(a))) / (2 * Math.tan(fov * Math.PI / 360) * c.aspect * (up ? 1 : 0.5)) || 0, d = Math.max(G.d * (up ? 1.12 : 1), room), half = d * Math.tan(fov * Math.PI / 360); c.fov = fov; c.updateProjectionMatrix(); const { x, y, z } = T, sx = Math.cos(a), sz = -Math.sin(a);     // angle 0 = from the front
-    if (G.free) { G.turned = (G.turned + G.free * dt) % 6.2832; G.free = Math.max(0, G.free - (2 + G.free * 1.1) * dt); } if (G.turned) this.hero.bike.nodes.RearWheel.rotation.z -= G.turned;
+    this._roll(dt);
     const side = up ? 0 : -half * c.aspect * Math.min(420 / innerWidth, 0.46), ty = y - (up ? half * 0.36 : 0), py = ty + 0.144 * d + (F.lift ?? 0.1); c.position.set(x + sx * d, Math.max(py, this.track.top(x + sx * d) + 0.14), z + sz * d); c.up.set(0, 1, 0); c.lookAt(x, ty, z); if (side) c.translateX(-side); c.updateMatrixWorld();
   }
   // One ride on a bike of the shop: it stands there already, so off it goes. Afterwards the player's own comes back, behind the loading screen
@@ -231,7 +232,7 @@ export class Game {
     if (this.demo && (run.state === 'finish')) this.newRun(true), this.run.go(), this._away(), this.rig.snap();
   }
   // The workshop: nothing of the map moves or is drawn
-  _shown(dt, raw) { const run = this.run, S = run.sim; run.update(dt, this.input.poll()); run.drain(); this.hero.update(run, dt); this._spin(dt); this.room.update(dt, this.ga, this._free()); this.room.render(raw); this.audio?.update?.(dt, { speed: 0, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: false, braking: false, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0); }
+  _shown(dt, raw) { const run = this.run, S = run.sim; run.update(dt, this.input.poll()); run.drain(); this.hero.update(run, dt); this._spin(dt); this._roll(dt); this.room.update(dt, this.ga, this._free()); this.room.render(raw); this.audio?.update?.(dt, { speed: 0, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: false, braking: false, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0); }
   // First-time tips: the world goes a little slower until the right button is pressed (never so slow that it looks like a hang)
   _teach(dt) {
     const t = this.teach, R = this.run; t.t += dt; if (t.air ? (t.id === 'trick' ? R.airAction || R.tricks.cur : R.sim.flip || R.sim.input.lean) : t.key.some((k) => this.input.is(k))) { t.done = (t.done || 0) + dt; } if (t.done > 0.05 || t.t > 2.6 || this.run.state !== 'ride') { if (t.done) { if (t.id.startsWith('flip')) this.flipTip = t.id; else this._learned(t.id); } this.teach = null; this.ui.clearHint(); return 1; }
@@ -295,7 +296,7 @@ export class Game {
 // Garage: distance, start angle (0 = from the front, negative = from the drive side) and what stands in the middle, for every tab. In the workshop: p = place on the bike (from the middle
 // between the wheels, above the plate), high and wide = metres that must be seen
 const SHOT = {
-  hub: { d: 1.95, node: 'RearWheel', a: -62 }, rider: { d: 5.3, y: 0.92, x: 0.05, p: [0.02, 0.90], high: 1.98, wide: 1.75 }, bike: { d: 4.0, y: 0.66, x: 0.19, a: -56, long: 2.05 /* m: always fits in the width */, p: [0, 0.53], high: 1.24, wide: 2.16, slim: 1.15 }, helmet: { d: 1.6, at: ['head'], y: 0.06 }, goggles: { d: 1.2, at: ['head'], y: 0.05, a: -28 }, jersey: { d: 2.4, at: ['chest', 'spine1'] }, chest: { d: 1.9, at: ['chest'], a: -26 }, neck: { d: 1.5, at: ['neck'], a: -50 },
+  hub: { d: 1.95, node: 'RearWheel', a: -118, p: [-0.60, 0.37], high: 0.86, wide: 0.80 }, rider: { d: 5.3, y: 0.92, x: 0.05, p: [0.02, 0.90], high: 1.98, wide: 1.75 }, bike: { d: 4.0, y: 0.66, x: 0.19, a: -56, long: 2.05 /* m: always fits in the width */, p: [0, 0.53], high: 1.24, wide: 2.16, slim: 1.15 }, helmet: { d: 1.6, at: ['head'], y: 0.06 }, goggles: { d: 1.2, at: ['head'], y: 0.05, a: -28 }, jersey: { d: 2.4, at: ['chest', 'spine1'] }, chest: { d: 1.9, at: ['chest'], a: -26 }, neck: { d: 1.5, at: ['neck'], a: -50 },
   elbow: { d: 1.5, at: ['foreArmR'], a: -62 }, gloves: { d: 0.92, at: ['handR'], a: -40 }, pack: { d: 1.8, at: ['hips'], y: 0.08, a: -150 }, pants: { d: 2.4, at: ['thighR', 'footR'], a: -52 }, knee: { d: 1.5, at: ['shinR'], a: -34 }, shoes: { d: 1.15, at: ['footR'], a: -58, lift: 0.22 },
 };
 for (const F of Object.values(SHOT)) { F.high ||= 0.5 * F.d; F.wide ||= 0.34 * F.d; }
