@@ -13,10 +13,10 @@ export const TASKS = {
   uludag: [T('Vadi Uçuşu’nda No-Hander yap', { at: 'Vadi Uçuşu', trick: 'nohand' }), T('Ahır Transferi’nde takla at', { at: 'Ahır Transferi', flip: 1 }), T('Ölene Kadar’da 700 m git', { way: 'last', m: 700 })],
   midyat: [T('Mezopotamya’da takla at', { at: 'Mezopotamya', flip: 1 }), T('Altmış Basamak’ta 2 hareket yap', { at: 'Altmış Basamak', tricks: 2 }), T('Dayıdan Kaç’ta 1.200 m git', { way: 'chase', m: 1200 })],
   karadeniz: [T('Dere Uçuşu’nda Superman yap', { at: 'Dere Uçuşu', trick: 'super' }), T('Sepet Yarışı’nda 3 hareket yap', { at: 'Sepet Yarışı', tricks: 3 }), T('Karadeniz’de bir düello kazan', { way: 'duel' })],
-  galata: [T('Haliç Uçuşu’nda 360 at', { at: 'Haliç Uçuşu', trick: 'spin' }), T('Yüksek Kaldırım’da takla at', { at: 'Yüksek Kaldırım', flip: 1 }), T('Ölene Kadar’da 800 m git', { way: 'last', m: 800 })],
+  galata: [T('Haliç Uçuşu’nda 360 at', { at: 'Haliç Uçuşu', trick: 'spin' }), T('Yüksek Kaldırım’da takla at', { at: 'Yüksek Kaldırım', flip: 1 }), T('Ölene Kadar’da 700 m git', { way: 'last', m: 700 })],
   tersane: [T('Vinç Altı’nda 3 hareket yap', { at: 'Vinç Altı', tricks: 3 }), T('Dubaya Uçuş’ta Tailwhip yap', { at: 'Dubaya Uçuş', trick: 'whip' }), T('Dayıdan Kaç’ta 1.500 m git', { way: 'chase', m: 1500 })],
   sarialan: [T('Sarı Vadi’de takla at, kusursuz in', { at: 'Sarı Vadi', flip: 1, perfect: true }), T('Bir, İki, Üç ve Dört Dörtlük’te hareket yap', { all: ['Bir', 'İki', 'Üç', 'Dört Dörtlük'], tricks: 1 }), T('Sarıalan’da bir düello kazan', { way: 'duel' })],
-  karakoy: [T('Vapura Uçuş’ta 3 hareket yap', { at: 'Vapura Uçuş', tricks: 3 }), T('Do, Re ve Mi’de hareket yap', { all: ['Do', 'Re', 'Mi'], tricks: 1 }), T('Ölene Kadar’da 1.000 m git', { way: 'last', m: 1000 })],
+  karakoy: [T('Vapura Uçuş’ta 3 hareket yap', { at: 'Vapura Uçuş', tricks: 3 }), T('Do, Re ve Mi’de hareket yap', { all: ['Do', 'Re', 'Mi'], tricks: 1 }), T('Ölene Kadar’da 900 m git', { way: 'last', m: 900 })],
 };
 export const FULL = 7;                                               // all three bits
 

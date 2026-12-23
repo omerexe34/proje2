@@ -5,6 +5,8 @@
 // All trails are open here, also those that are still hidden in the game (soon: true).
 import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.mjs';
 import { trailOf, dayOf } from '../../src/game/goals.js';
+import { TASKS } from '../../src/game/tasks.js';
+import { TRAIL_PAINT } from '../../src/game/garage.js';
 import { Tour } from '../../src/game/tour.js';
 
 const ALL = ['list', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2).map((a) => (a === '-' ? undefined : a)), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
@@ -24,6 +26,8 @@ const trails = () => L.LEVELS.filter((l) => l.ready && !l.endless).map((l) => l.
 await part('list', async () => {
   const g = await game({ save: FULL() }), T = L.LEVELS.filter((l) => !l.endless), ids = T.map((l) => l.id); for (const l of T) ok(l.ready, `${l.id} cannot be loaded: ${l.why}`); is(g.trails().length, T.length, 'trails that can be ridden');
   T.forEach((l, i) => { ok(l.need <= i * 2, `${l.id} asks for ${l.need} stars, but only ${i} trails come before it`); if (i) ok(l.need >= T[i - 1].need, `${l.id} (${l.need} stars) opens before ${T[i - 1].id} (${T[i - 1].need}), which stands in front of it`); ok(l.path && l.gears > 10, `${l.id}: no line or no gears for the menu`); is(L.nextOf(l.id)?.id, ids[i + 1], 'the trail after ' + l.id); });
+  // three tasks for every trail, and the jumps they name are there; the paint they bring
+  for (const l of T) { const names = (await import(`../../src/game/levels/${l.id}.js`)).default().features.map((f) => f.title), A = TASKS[l.id] || []; is(A.length, 3, `tasks of ${l.id}`); for (const t of A) for (const n of t.all || (t.at ? [t.at] : [])) ok(names.includes(n), `task "${t.text}": no jump of ${l.id} is called ${n}`); is(TRAIL_PAINT.filter((p) => p.trail === l.id).length, 1, `paint of ${l.id}`); }
   // the tour goes through every one of them, wherever it begins
   for (const id of ids) { const t = new Tour(id), seen = new Set(); is(t.map, id, 'the tour begins at'); for (let i = 0; i < ids.length; i++) { seen.add(t.map); t.next(); } is(seen.size, ids.length, `trails of the tour from ${id}`); is(t.map, id, 'after the last trail the tour begins anew at'); }
   // a year of trails of the day: each of them comes, and each rule
@@ -45,6 +49,7 @@ const BROKEN = {
   'cut off': '{"v":1,"gears":5', 'a list': '[1,2]', 'null': 'null', 'a number': '7', 'a word': '"x"', 'nothing': '', 'goals with null': { goals: { on: [null, 3, { k: 'x' }, { k: 'air', t: 9 }, { k: 'flips', t: 1, h: 'a' }], xp: -50, done: null, old: [null], maps: 'x' } }, 'day below zero': { day: { n: -3, got: 5, trail: null, on: {}, best: 'a' } }, 'gears below zero': { gears: -500, earned: -1 }, 'gears a word': { gears: '900' }, 'gears endless': '{"gears":1e999}',
   'records with null': { best: { balat: { score: null, time: null, stars: [true] }, mardin: { score: -5, time: 0, gears: 'a', stars: [1, 0, null] }, x: null, liman: { stars: 3 } } }, 'bikes odd': { bikes: { own: [null, 'zzz'], up: { dh: [null, -3, 99, 'x'], v: 5, q: [1] }, paid: [3], tried: { day: 5, ids: 'x' } } }, 'look odd': { look: { rider: 'zzz', number: {}, bike: { paint: 'none', model: 'none', hub: 7 }, riders: { kaan: { helmet: 5, jersey: [null, 'x'], hat: ['a', 'b'] }, defne: 'x' } } },
   'modes odd': { modes: { pick: 'zzz', foe: 99, opt: { hazards: 'no' }, best: { 'last/balat': { metres: null, score: 'x' }, 'duel/balat': { won: 3, time: null }, 'free/balat': 7, 'chase/balat': { metres: -9 } } } }, 'settings odd': { set: { music: 9, sfx: -1, quality: 'best', help: 'x', dist: 'x', view: 'x', touch: 'x', touchSize: 50, ctl: 2 } }, 'open odd': { open: [null, 5, 'karakoy', 'nowhere'] }, 'trace odd': { trace: { balat: { id: 'x', t: 5 }, mardin: null } }, 'level odd': { level: 'nowhere' }, 'taught odd': { taught: { hop: 'x', fall: null } },
+  'tasks odd': { goals: { own: 'x', week: { w: 'y', h: 3, km: 'a' } } }, 'tasks odd too': { goals: { own: { balat: 99, nowhere: 7, mardin: 'x', fener: null }, week: [1] } }, 'week cut': { goals: { week: { w: 2972, h: 'x' } } },
 };
 await part('saves', async () => {
   { const g = await game({ save: OLD.fresh }), d = g.save.d; is(d.gears, 46, 'gears of a first save'); is(g.save.stars(), 0, 'stars of a first save'); ok(d.bikes.own.includes('v') && d.look.bike.model === 'v', 'the carbon bike of the old version is the player\'s'); is(d.goals.on.length, 3, 'goals in an old save'); is(g.trails().filter((id) => g.unlocked(L.levelById(id))).join(), 'balat', 'open with an old first save'); }
@@ -78,6 +83,11 @@ await part('stops', async () => {
     const g = await game({ save: FULL({ modes: { pick: 'free', foe: 0, opt: { hazards: true, hunts: true, moon: id === 'liman' }, best: {} } }) }); await go(g, 'free', id); const r = g.run, M = g.ways.mode, C = r.track.checkpoints; let q = 7 + +seed, next = 2, k = 0, own = 0, x = r.sim.x, odd = ''; const rnd = () => (q = q * 16807 % 2147483647) / 2147483647;
     ride(g, 200, { stop: () => { const d = r.sim.x - x; if (d > 0 && d < 3) own += d; if (r.clock > next) { next = r.clock + 0.3 + rnd() * 5; k++; const got = r.got, w = rnd(); if (w < 0.5) g.rewind(); else if (w < 0.8) M.back(C[Math.floor(rnd() * C.length)].x); else r.sim.crash('test'); if (r.got < got || ![r.sim.x, r.sim.y, r.z, M.far].every(Number.isFinite)) odd ||= `${r.sim.x} ${r.sim.y} ${r.got}`; } x = r.sim.x; return !!odd; } });
     ok(k > 40 && !odd, `${id}: ${k} leaps in free riding: ${odd}`); g.pause(); g.quit(); is(g.state, 'results', `${id}: after ${k} leaps`); ok(Math.abs((g.results?.r.metres || 0) - own) < 60, `${id}: ${g.results?.r.metres.toFixed(0)} m on the last screen, ridden ${own.toFixed(0)}`); clean(g, `${id}: ${k} leaps`);
+  }
+  // another help level behind the pause screen holds for the ride that is going on, and takes no gear away
+  for (const id of only ? trails().slice(0, 1) : ['galata']) {
+    const g = await game({ save: FULL({ set: { help: 'normal', ctl: 2 } }) }); await go(g, 'race', id); const r = g.run; let q = 11 + +seed, next = 1, k = 0, odd = ''; const rnd = () => (q = q * 16807 % 2147483647) / 2147483647, W = { easy: 1, normal: 0.6, expert: 0 }; ride(g, 6); g.pause(); g.set('help', 'easy'); g.resume(); ride(g, 6); is(r.assist, 1, `${id}: full help after the pause`);
+    ride(g, 300, { stop: () => { if (r.clock > next) { next = r.clock + 0.4 + rnd() * 3; const got = r.got, h = Object.keys(W)[Math.floor(rnd() * 3)]; g.pause(); g.set('help', h); g.resume(); k++; if (r.got !== got) odd ||= `gears ${got} and then ${r.got}`; } if (![r.sim.x, r.sim.y, r.z].every(Number.isFinite) || r.got < 0) odd ||= 'lost'; return !!odd; } }); ok(k > 10 && !odd, `${id}: ${k} times another help level: ${odd}`); is(g.state, 'results', `${id}: the end after ${k} help levels`); clean(g, `${id}: help levels`);
   }
   // the last life is gone, and in the same second somebody presses pause
   { const g = await game({ save: FULL() }); await go(g, 'tour', 'balat'); for (let i = 0; i < 3; i++) { ride(g, 5); g.run.sim.crash('test'); ride(g, i < 2 ? 4 : 0.5); } ok(g.tour.done, 'the tour ends with the third fall'); const a = g.paid.length; g.pause(); g.quit(); is(g.state, 'results', 'after the last life, pause and leave'); is(g.paid.length, a, 'the tour is paid twice'); clean(g, 'last life'); }
