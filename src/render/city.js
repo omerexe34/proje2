@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { U } from './globals.js';
 import { Look, loadLooks } from './look.js';
 import { StreetMirror } from './shine.js';
-import { Kits, Placer, cheer } from './kits.js';
+import { Kits, Placer, breath, cheer } from './kits.js';
 import { CAST } from './caster.js';
 import { Street, Tiles } from './street.js';
 import { Wet } from './wet.js';
@@ -27,11 +27,12 @@ export class CityWorld {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
     const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.lv || B.id}/`; this.rain = B.rain ? new Rain(this, B.rain) : null; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
     this.tiles = new Tiles(this.stage, L.base, this.base + 'tiles/', this.wet); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
-    for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
-    this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); this.street = new Street(this, B.street); this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light();
+    for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs); const go = async () => { await breath(); return !this.disposed; };      // (go: a moment for the page between two pieces of work; false: another map has been chosen)
+    this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); if (!(await go())) return; this.street = new Street(this, B.street); if (!(await go())) return; this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light(); if (!(await go())) return;
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
-    B.build?.(this); if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
-    this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
+    if (!(await go())) return; B.build?.(this); if (!(await go())) return;
+    if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
+    if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
   async pictures(on) {

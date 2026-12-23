@@ -87,7 +87,7 @@ export class Player {
   }
   // A whole ride in one of the ways: → { results, seconds }
   ride(way, id, aim = 'mixed', wish = null) {
-    const g = this.g; g.ways.choose(way); if (way === 'day') id = g.ways.day.level; g.tour = way === 'tour' ? new Tour(id) : null; let sec = 0, R = null; if (g.tour) { for (;;) { R = this.stretch(g.tour.map, aim); sec += this.last.t + 5; if (g.tour.done) break; if (g.tour.stage > 10) { g.state = 'pause'; g._endTour(); R = g.results; break; } g.tour.next(); } g.tour = null; } else { R = this.stretch(id, aim, way === 'free' ? this.r.range(60, 150) : 400, wish); sec = this.last.t + 5; } this.rides++; return { R, sec };
+    const g = this.g; g.ways.choose(way); if (way === 'day') id = g.ways.day.level; g.tour = way === 'tour' ? new Tour(id) : null; let sec = 0, R = null; if (g.tour) { for (;;) { R = this.stretch(g.tour.map, aim); sec += this.last.t + 5; if (g.tour.done) break; if (g.tour.stage > 10) { g.state = 'pause'; g._endTour(); R = g.results; break; } g.tour.next(); } this.stages = g.tour.stage + 1; g.tour = null; } else { R = this.stretch(id, aim, way === 'free' ? this.r.range(60, 150) : 400, wish); sec = this.last.t + 5; } this.rides++; return { R, sec };
   }
 }
 
@@ -109,6 +109,7 @@ export function career(who, minutes = 120, seed = 1, tell = console.log) {
     let wish = null; if (way === 'race' && (S.best(id)?.stars || []).filter(Boolean).length === 3 && r.chance(0.7)) { const t = TASKS[id].find((q, i) => !((G.S.own?.[id] || 0) >> i & 1)); if (t?.way) { way = t.way; wayN = P.rides; } else wish = wishOf(t); } const big0 = big.length;
     if (way === 'last') aim = 'time'; if (way === 'duel') { const w = ways.best(id, 'duel')?.won || []; ways.S.foe = [0, 1, 2].find((i) => !w[i]) ?? 2; }
     const had = new Set(open().map((l) => l.id)), had0 = S.stars(), xp0 = G.S.xp, lv0 = G.level.level, purse0 = S.d.earned, rank0 = rankOf(lv0), { R, sec } = P.ride(way, id, aim, wish), rid = way === 'day' ? D.level : id, move = way !== 'race' || want !== null || rid !== prev; prev = way === 'race' ? rid : ''; const dt = (sec + (move ? MOVE : REST)) / 60; min += dt; left -= dt; const res = R?.r || P.last.run.result();
+    if (way === 'tour') for (let i = 1; i < P.stages; i++) big.push([min - dt * (1 - i / P.stages), 'stage', i]); // (every trail of the tour is something new for him)
     // what it has brought
     for (const l of open()) if (!had.has(l.id)) { log.push(`TRAIL ${l.name}`); note('trail', l.name); } const more = S.stars() - had0; if (more) note('star', more); if (!first.has(way)) { first.add(way); if (way !== 'race') { note('way', way); log.push(`first ${way}`); } } if (way === 'race' && !first.has(rid)) { first.add(rid); note('ride', rid); }
     if (way === 'race' && !gold.has(rid) && (S.best(rid)?.score || 0) >= levelById(rid).goals.gold) { gold.add(rid); log.push('GOLD'); note('gold', rid); } const L = R?.goals; for (const d of L?.done || []) { log.push(`goal "${d.text}" +${d.pay}`); note('goal', d.text); } if (L?.level) { log.push(`level ${L.level.to}${L.level.gift?.item ? ' ' + L.level.gift.item.join('/') : ` +${L.level.gift?.gears}`}`); note('level', L.level.to); if (L.level.gift?.item) note('item', L.level.gift.item.join('/')); if (rankOf(L.level.to) !== rank0) { log.push(`RANK ${rankOf(L.level.to)}`); note('rank', rankOf(L.level.to)); } }
@@ -152,6 +153,6 @@ function tasksTable(n = 6, only = '') {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const A = process.argv.slice(2), what = A[0] || 'all'; if (what === 'trails') trails(+A[1] || 6, A[2]); else if (what === 'ways') waysTable(+A[1] || 6); else if (what === 'goals') goalsTable(+A[1] || 8); else if (what === 'tasks') tasksTable(+A[1] || 6, A[2]);
-  else { const short = A.includes('short'), B = A.filter((a) => a !== 'short'), who = WHO[B[0]] ? [B[0]] : Object.keys(WHO), N = B.map(Number).filter((n) => n > 0); for (const w of who) career(w, N[0] || 80, N[1] || 1, short ? (t) => { if (/^\n|^\S|^ {3}\S/.test(t) && !/^\s*min/.test(t)) console.log(t); } : console.log); }
+  else { const short = A.includes('short'), B = A.filter((a) => a !== 'short'), who = WHO[B[0]] ? [B[0]] : Object.keys(WHO), N = B.map(Number).filter((n) => n > 0); for (const w of who) career(w, N[0] || 80, N[1] || 1, short ? (t) => { if (/^\n|^[A-Z]|^ {3}\D/.test(t) && !/^\s*min/.test(t)) console.log(t); } : console.log); }
 }
 void dayOf; void FULL;

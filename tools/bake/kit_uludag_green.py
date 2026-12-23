@@ -355,12 +355,17 @@ def fir_d(): return fir('fir_d', 41, 9.4, 1.95, .75, gap0=.50, droop=.8)
 
 
 def young(name, seed, H, R, gap):
-    b = Green(name, seed); r = b.r; big, sm = pics_fir(); bk = bark_fir(); wind = lambda p: .03 + .25 * (max(0., p[2]) / H) ** 1.5; b.tube([(0, 0, -.2), (.01, 0, H * .4), (0, .01, H * .9)], [.045 * H / 2, .03 * H / 2, .008], bk, 5); z = .14; yaw = 0
+    b = Green(name, seed); r = b.r; big, sm = pics_fir(); bk = bark_fir(); wind = lambda p: .03 + .25 * (max(0., p[2]) / H) ** 1.5; b.tube([(0, 0, -.2), (.01, 0, H * .4), (0, .01, H - .30)], [.045 * H / 2, .03 * H / 2, .010], bk, 5); z = .14; yaw = 0
     while z < H - .28:
         f = z / H; Rz = R * (1 - f) ** .8 + .05; m = 7 if Rz > .4 else 5
         for i in range(m): L = Rz * r.uniform(.85, 1.15); y = yaw + 360 * (i + r.uniform(-.2, .2)) / m; a = math.radians(y); b.strip((0, 0, z + r.uniform(-.04, .04)), y, L * 1.05, max(.24, L * .72), sm, 'young', (np.interp(f, (0, 1), (6, 34)), np.interp(f, (0, 1), (-16, 14)), np.interp(f, (0, 1), (-2, 20))), 24, 2, (math.cos(a) * .8, math.sin(a) * .8, .65), wind, r.normal(0, 7))
         z += gap * (1 - .35 * f); yaw += 41
     for y in (190, 310, 70): b.strip((0, 0, H - .34), y, .36, .20, sm, 'young', (70, 80, 88), 10, 2, (-.4, -.5, .6), wind)
+    k = min(1.0, H / 2.2)                                                        # the top: no bare pole but two last whorls of short shoots that reach up, and a leader that is green all round
+    for z, m, L, el in ((H - .44 * k, 6, .36 * k, (30, 38, 52)), (H - .27 * k, 5, .25 * k, (42, 52, 66))):
+        for i in range(m): y = yaw + 360 * (i + r.uniform(-.15, .15)) / m; a = math.radians(y); b.strip((0, 0, z + r.uniform(-.02, .02)), y, L * r.uniform(.9, 1.1), L * .72, sm, 'young', el, 20, 2, (math.cos(a) * .7, math.sin(a) * .7, .75), wind, r.normal(0, 6))
+        yaw += 33
+    for y in (25, 115, 205, 295): a = math.radians(y); b.strip((0, 0, H - .42 * k), y, .46 * k, .17 * k, sm, 'young', (86, 88, 89), 6, 2, (math.cos(a) * .7, math.sin(a) * .7, .7), wind)
     b.extras = dict(kind='tree'); return b
 
 
