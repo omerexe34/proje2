@@ -31,6 +31,7 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 
 ## What riding is worth
 
+* Every trail has one **great jump**, the one that pays most (`Game._great`): time slows down there for everybody, with a trick or without. Elsewhere it does so only for a flight of more than 2.3 s with a trick in it.
 * A landing pays ×1.5 when it is perfect, ×0.9 good, ×0.5 sketchy. Perfect also asks for 0.2 s of calm before the wheels touch (`CALM` in `tricks.js`): that is what tells riding from pressing everything.
 * With full help points are worth half (`WORTH`), and after 5 s without a thumb on the glass (`NAP` in `run.js`) the bike only rolls along, beside the gears: it arrives, late and without stars.
 * Gears of a race that was left are paid once per trail until it has been ridden to its end (`Game.part()`): starting again and again brings nothing more.
