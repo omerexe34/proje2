@@ -1,7 +1,7 @@
 """The far world of a map, painted into its sky picture: water, far banks, hills full of houses, landmarks. Everything is real geometry traced
 with the light of the map, so it fits the street in front of it.
 
-    python tools/bake/far.py balat [--draft] [--out x.png]       → assets/sky/<look>.webp (sky + far world)
+    python tools/bake/far.py balat [--draft] [--look 80,105,-24,2] [--out x.png]       → assets/sky/<look>.webp (sky + far world)
 Same directions as sky.py: azimuth A0…A1 (0 = side view, 90 = straight down the street), elevation E0…E1. Builder axes: x along the street, y left, z up."""
 import math, os, sys, time
 import numpy as np
@@ -61,10 +61,26 @@ def _ico():
 ICO = _ico()
 
 
-def town(g, h, area, walls, seed=1, pitch=13., keep=.93, tall=(6.5, 13), roofs=.86, green=.16, where=None, angle=None, wood=1.):
-    """Houses on the land h(x, y) along winding lanes. area = (x0, x1, y0, y1); where(x, y) → 0..1 density."""
-    r = np.random.default_rng(seed); x0, x1, y0, y1 = area; X, Y = np.meshgrid(np.arange(x0, x1, pitch), np.arange(y0, y1, pitch * .86)); X = X.ravel() + r.uniform(-.22, .22, X.size) * pitch; Y = Y.ravel() + r.uniform(-.2, .2, Y.size) * pitch; Z = h(X, Y); P = np.column_stack([X, Y]).astype(np.float32); den = np.ones(len(X)) if where is None else where(X, Y); park = fbm(P, 1 / 190, 3, seed=seed + 3); ok = (Z > 2.2) & (r.random(len(X)) < keep * den) & (park < .5 + .5 * (1 - green)); ang = (fbm(P, 1 / 260, 2, seed=seed + 5) - .5) * 2.4 if angle is None else np.full(len(X), angle); hh = r.uniform(*tall, len(X)) * (.8 + .5 * fbm(P, 1 / 150, 2, seed=seed + 8)); w = r.uniform(.66, .98, len(X)) * pitch; d = r.uniform(.62, .9, len(X)) * pitch; C = np.stack([lin(c) for c in walls]); R = [lin(c) for c in ROOFS]
-    for i in np.nonzero(ok)[0]: g.box(X[i], Y[i], Z[i], w[i], d[i], hh[i], ang[i] + (r.random() < .5) * math.pi / 2, C[r.integers(len(C))] * r.uniform(.82, 1.08), R[r.integers(len(R))] * r.uniform(.8, 1.15) if r.random() < roofs else None, rnd=float(r.random()))
+def rooftop(g, x, y, z, w, d, h, a, tiled, wall, r, pitch=.42, e=.45):
+    """What stands on the roofs of the near quarter: chimneys and dormers on tiles; a low wall, a stair house, water tanks and solar panels on a terrace. Without them a town of boxes looks like a toy."""
+    ca, sa = math.cos(a), math.sin(a); X, Y = w / 2, d / 2; at = lambda u, v: (x + u * ca - v * sa, y + u * sa + v * ca); m = min(X, Y) + e; up = lambda u, v: h - .12 + (m * pitch + .12) * max(0., min(X + e - abs(u), Y + e - abs(v))) / m
+    if tiled:
+        for k in range(1 + (r.random() < .55)):
+            u, v = r.uniform(-.62, .62) * X, r.uniform(-.5, .5) * Y; t = up(u, v); q = (.62, .5) if r.random() < .6 else (1.1, .55); c = lin('#a8705a' if r.random() < .45 else '#cdbfae') * r.uniform(.7, 1.05); H = r.uniform(1.1, 1.9); g.box(*at(u, v), z + t - .3, *q, H, a, c, None, kind=METAL, base=0.); g.box(*at(u, v), z + t - .3 + H, q[0] + .22, q[1] + .22, .14, a, c * .55, None, kind=METAL, base=0.)
+        if r.random() < .24: s = r.choice((-1, 1)); u, v = r.uniform(-.3, .3) * X, s * .52 * Y; t = up(u, v); g.box(*at(u, v), z + t - .6, 1.7, 2.1, 1.75, a, wall, lin(ROOFS[1]) * r.uniform(.7, 1.), .5, WALL, float(r.random()), .16, 0.)
+        return
+    for u, v, p, q in ((0, Y - .1, w, .2), (0, -Y + .1, w, .2), (X - .1, 0, .2, d - .4), (-X + .1, 0, .2, d - .4)): g.box(*at(u, v), z + h, p, q, .75, a, wall, None, kind=METAL, base=0.)
+    if r.random() < .5: g.box(*at(r.uniform(-.4, .4) * X, r.uniform(-.4, .4) * Y), z + h, 2.6, 2.8, 2.3, a, wall * .94, None, kind=METAL, base=0.)
+    if r.random() < .5: u, v = r.uniform(-.6, .6) * X, .55 * Y; [g.lathe(*at(u + k * 1.3, v), z + h, [(.5, .5), (.52, .55), (.52, 1.5), (.2, 1.7), (0, 1.72)], '#c9ccce' if r.random() < .6 else '#3f6f98', METAL, 9) for k in range(int(r.integers(1, 3)))]
+    if r.random() < .3: u, v = r.uniform(-.5, .5) * X, -.4 * Y; A, B, C_, D = (at(u + p, v + q) for p, q in ((-1, -.6), (1, -.6), (1, .6), (-1, .6))); g.quad((*A, z + h + .4), (*B, z + h + .4), (*C_, z + h + 1.3), (*D, z + h + 1.3), '#2c3a4c', METAL)
+
+
+def town(g, h, area, walls, seed=1, pitch=13., keep=.93, tall=(6.5, 13), roofs=.86, green=.16, where=None, angle=None, wood=1., tiles=ROOFS, fine=0.):
+    """Houses on the land h(x, y) along winding lanes. area = (x0, x1, y0, y1); where(x, y) → 0..1 density; fine: as far as this from the street the roofs carry chimneys and the like."""
+    r = np.random.default_rng(seed); x0, x1, y0, y1 = area; X, Y = np.meshgrid(np.arange(x0, x1, pitch), np.arange(y0, y1, pitch * .86)); X = X.ravel() + r.uniform(-.22, .22, X.size) * pitch; Y = Y.ravel() + r.uniform(-.2, .2, Y.size) * pitch; Z = h(X, Y); P = np.column_stack([X, Y]).astype(np.float32); den = np.ones(len(X)) if where is None else where(X, Y); park = fbm(P, 1 / 190, 3, seed=seed + 3); ok = (Z > 2.2) & (r.random(len(X)) < keep * den) & (park < .5 + .5 * (1 - green)); ang = (fbm(P, 1 / 260, 2, seed=seed + 5) - .5) * 2.4 if angle is None else np.full(len(X), angle); hh = r.uniform(*tall, len(X)) * (.8 + .5 * fbm(P, 1 / 150, 2, seed=seed + 8)); w = r.uniform(.66, .98, len(X)) * pitch; d = r.uniform(.62, .9, len(X)) * pitch; C = np.stack([lin(c) for c in walls]); R = [lin(c) for c in tiles]; rf = np.random.default_rng(seed + 1000)
+    for i in np.nonzero(ok)[0]:
+        a = ang[i] + (r.random() < .5) * math.pi / 2; c = C[r.integers(len(C))] * r.uniform(.82, 1.08); t = R[r.integers(len(R))] * r.uniform(.8, 1.15) if r.random() < roofs else None; g.box(X[i], Y[i], Z[i], w[i], d[i], hh[i], a, c, t, rnd=float(r.random()))
+        if X[i] > -20 and math.hypot(X[i], Y[i]) < fine: rooftop(g, X[i], Y[i], Z[i], w[i], d[i], hh[i], a, t is not None, c, rf)
     no = np.nonzero(~ok & (Z > 1.5))[0]; no = no if wood == 1 else no[r.random(len(no)) < wood]; k = np.concatenate([no, no, r.choice(np.nonzero(Z > 1.5)[0], int((Z > 1.5).sum() * .34 * wood))]); Q = np.column_stack([X[k] + r.uniform(-.5, .5, len(k)) * pitch, Y[k] + r.uniform(-.5, .5, len(k)) * pitch]); Q = Q[np.hypot(Q[:, 0], Q[:, 1]) > 110]; k = k[:len(Q)]; g.trees(np.column_stack([Q, h(Q[:, 0], Q[:, 1])]), r.uniform(2.6, 5.4, len(k)), '#5d7a3c', seed)
 
 
@@ -75,9 +91,9 @@ def ferry(g, x, y, a, L=42.):
 
 def mosque(g, x, y, z, s=1., a=0.):
     """A quiet silhouette on the skyline: a dome, half domes, two slim towers."""
-    c = '#cfc8b8'; ld = '#8b949b'; g.box(x, y, z, 34 * s, 34 * s, 14 * s, a, c, None, kind=WALL, rnd=.4); dome = lambda r, q: [(r * math.cos(t), q + r * .86 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 9)]; g.lathe(x, y, z, [(13.4 * s, 14 * s), (13.4 * s, 18 * s)] + dome(13.2 * s, 18 * s), ld, METAL, 28); g.lathe(x, y, z + 29 * s, [(.5 * s, 0), (.2 * s, 4 * s), (0, 4.4 * s)], '#c9a44a', METAL, 6)
-    for i in range(4): b = a + i * math.pi / 2; g.lathe(x + 13 * s * math.cos(b), y + 13 * s * math.sin(b), z, [(7 * s, 12 * s)] + dome(7 * s, 14 * s), ld, METAL, 20); b += math.pi / 4; g.lathe(x + 21 * s * math.cos(b), y + 21 * s * math.sin(b), z, dome(3.6 * s, 13.5 * s), ld, METAL, 14)
-    for i in (0, 1): b = a + math.pi / 4 + i * math.pi / 2; g.lathe(x + 25 * s * math.cos(b), y + 25 * s * math.sin(b), z - 4, [(2.1 * s, 0), (1.7 * s, 12 * s), (1.5 * s, 34 * s), (2.3 * s, 35 * s), (2.3 * s, 36.2 * s), (1.35 * s, 36.4 * s), (1.3 * s, 47 * s), (1.6 * s, 47.4 * s), (0, 60 * s)], c, STONE, 14)
+    c = '#cfc8b8'; ld = '#8b949b'; g.box(x, y, z, 34 * s, 34 * s, 14 * s, a, c, None, kind=WALL, rnd=.4); dome = lambda r, q: [(r * math.cos(t), q + r * .86 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 9)]; g.lathe(x, y, z, [(13.4 * s, 14 * s), (13.4 * s, 18 * s)] + dome(13.2 * s, 18 * s), ld, METAL, 28, .05); g.lathe(x, y, z + 29 * s, [(.5 * s, 0), (.2 * s, 4 * s), (0, 4.4 * s)], '#c9a44a', METAL, 6)
+    for i in range(4): b = a + i * math.pi / 2; g.lathe(x + 13 * s * math.cos(b), y + 13 * s * math.sin(b), z, [(7 * s, 12 * s)] + dome(7 * s, 14 * s), ld, METAL, 20, .05); b += math.pi / 4; g.lathe(x + 21 * s * math.cos(b), y + 21 * s * math.sin(b), z, dome(3.6 * s, 13.5 * s), ld, METAL, 14)
+    for i in (0, 1): b = a + math.pi / 4 + i * math.pi / 2; g.lathe(x + 25 * s * math.cos(b), y + 25 * s * math.sin(b), z - 4, [(2.1 * s, 0), (1.7 * s, 12 * s), (1.5 * s, 34 * s), (2.3 * s, 35 * s), (2.3 * s, 36.2 * s), (1.35 * s, 36.4 * s), (1.3 * s, 47 * s), (1.6 * s, 47.4 * s), (0, 60 * s)], c, STONE, 14, .05)
 
 
 def tower(g, x, y, z, s=1.):
@@ -118,7 +134,12 @@ def suspension(g, x0, y0, x1, y1, z=52., tall=132., w=24., col='#c9c4bd', lights
         for p, q in zip(F[:-1], F[1:]): beam(g, P(p, sag(p), v), P(q, sag(q), v), 1.1, col)
         for f in F[1:-1]: beam(g, P(f, z, v), P(f, sag(f), v), .32, col)
         if lights:
-            for f in F: g.box(*P(f, 0, v)[:2], sag(f), 2.0, 2.0, 2.0, a, '#cfe0ff', None, kind=GLOW, base=0); g.box(*P(f, 0, v)[:2], z + 2, 1.8, 1.8, 1.8, a, '#ffc785', None, kind=GLOW, base=0)
+            for f in np.linspace(0, 1, 91): g.box(*P(f, 0, v)[:2], sag(f), .9, .9, .9, a, lin('#dfe9ff') * 2.6, None, kind=GLOW, base=0); g.box(*P(f, 0, v)[:2], z + 4, .9, .9, .9, a, lin('#ffb566') * 2.6, None, kind=GLOW, base=0)
+
+
+def lamps(g, P, col='#ffb566', k=2.4, w=.8):
+    """Street lamps as small bright points."""
+    for x, y, z in P: g.box(x, y, z, w, w, w, 0, lin(col) * k, None, kind=GLOW, base=0)
 
 
 def smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - h) + a * h - k * h * (1 - h)
@@ -132,7 +153,7 @@ def balat(g):
     shore = lambda y: 800 + 95 * np.sin(y / 380 + .9) - .16 * y
     far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 205 * step(x - shore(y), 10, 900) * (.30 + 1.25 * np.clip(fbm(xy(x, y), 1 / 560, 4, seed=8) - .12, 0, 1)) + np.clip((fbm(xy(x, y), 1 / 150, 3, seed=9) - .5) * 34, -14, 14) * step(x - shore(y), 40, 200)
     g.land(near, -420, 520, -900, 1100, 14, '#77805a'); g.land(far, 640, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#f2dcc0', '#e9b9a0', '#f1dfae', '#cfe0d4', '#b9d2de', '#efe9dc', '#e2c9d2', '#d9dfb4', '#f0c79a', '#f7f3ea', '#d8cdbb', '#e6ded0']
-    town(g, near, (-400, 470, -640, 900), pal, 3, 12.5, tall=(6, 11.5), green=.24, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (660, 1700, -1100, 1300), pal, 7, 15, keep=.95, tall=(8, 17), roofs=.80, green=.52); town(g, far, (1700, 2280, -1300, 1500), pal[-5:], 11, 24, tall=(12, 30), roofs=.35, green=.3)
+    town(g, near, (-400, 470, -640, 900), pal, 3, 12.5, tall=(6, 11.5), green=.24, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (660, 1700, -1100, 1300), pal, 7, 15, keep=.95, tall=(8, 17), roofs=.80, green=.52); town(g, far, (1700, 2280, -1300, 1500), pal[-5:], 11, 24, tall=(12, 30), roofs=.35, green=.3)
     X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0]); y = 120; x = X(y, 360); tower(g, x, y, Z(x, y), 1.5); y = -260; x = X(y, 620); mosque(g, x, y, Z(x, y), 1.7, .3); y = 520; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .1)
     bridge(g, 470, -250, X(-560, 24), -560, 10, 15, 15); ferry(g, 640, 40, .9); ferry(g, 760, -170, 2.3, 34); ferry(g, 590, -420, 1.9, 30); r = np.random.default_rng(5)
     for _ in range(26): a, u, v = r.uniform(0, 6.3), r.uniform(500, 860), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)
@@ -192,11 +213,17 @@ def istanbul(g):
     near = lambda x, y: np.interp(x, (-400, 0, 140, 300, 400, 470), (74, 56, 26, 9, 2.6, -4)) + (fbm(xy(x, y), 1 / 150, 3, seed=22) - .5) * 24 * np.clip((400 - x) / 200, .1, 1) + np.clip(y / 500, 0, 1) * 30
     shore = lambda y: 820 + 60 * np.sin(y / 300 + 2) + .22 * y; far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 150 * step(x - shore(y), 10, 700) * (.35 + 1.1 * np.clip(fbm(xy(x, y), 1 / 520, 4, seed=28) - .15, 0, 1))
     g.land(near, -420, 470, -900, 1100, 14, '#6c7352'); g.land(far, 620, 2300, -1500, 1700, 22, '#6c7352'); pal = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4']
-    town(g, near, (-400, 420, -640, 900), pal, 33, 13.5, tall=(9, 18), roofs=.62, green=.12, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (640, 1650, -1100, 1300), pal, 37, 15, keep=.95, tall=(8, 17), roofs=.7, green=.3); town(g, far, (1650, 2280, -1300, 1500), pal, 41, 24, tall=(14, 40), roofs=.2, green=.3)
+    town(g, near, (-400, 420, -640, 900), pal, 33, 13.5, tall=(9, 18), roofs=.62, green=.12, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (640, 1650, -1100, 1300), pal, 37, 15, keep=.95, tall=(8, 17), roofs=.7, green=.3); town(g, far, (1650, 2280, -1300, 1500), pal, 41, 24, tall=(14, 40), roofs=.2, green=.3)
     X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0])
     for y, o, k in ((90, 420, 2.0), (-330, 330, 1.7), (430, 620, 1.6)): x = X(y, o); mosque(g, x, y, Z(x, y), k, .2 * k)
+    Y_ = np.arange(-900., 1000., 27.); lamps(g, [(X(v, 14), v, 6.5) for v in Y_]); x1 = X(200, 14); lamps(g, [(415 + (x1 - 415) * q, 130 + 70 * q, 16.) for q in np.linspace(.02, .98, 26)]); lamps(g, evening(near, 33), w=.42)
     bridge(g, 415, 130, X(200, 14), 200, 11, 22, 17); [ferry(g, *q) for q in ((560, -60, 1.0, 44), (690, -230, 2.4, 40), (600, 330, 2.0, 40), (520, -330, .4, 36))]
     return dict(eye=(0, 0, 88), water='#0d2036', haze=3300.)
+
+
+def evening(h, seed, n=420):
+    """Places of street lamps between the near houses."""
+    r = np.random.default_rng(seed); x, y = r.uniform(20, 400, n), r.uniform(-420, 420, n); ok = np.hypot(x, y) > 60; return np.column_stack([x, y, h(x, y) + 5.2])[ok]
 
 
 # Second trails: another place in the same region, in another light
@@ -217,9 +244,13 @@ def fener(g):
     shore = lambda y: 742 + 74 * np.sin(y / 330 + 3.6) + .12 * y
     far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 188 * step(x - shore(y), 10, 820) * (.34 + 1.2 * np.clip(fbm(xy(x, y), 1 / 520, 4, seed=58) - .12, 0, 1)) + np.clip((fbm(xy(x, y), 1 / 150, 3, seed=59) - .5) * 34, -14, 14) * step(x - shore(y), 40, 200)
     g.land(near, -420, 490, -900, 1100, 14, '#77805a'); g.land(far, 580, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#e7b08c', '#e58f73', '#efcf94', '#b9cfc0', '#a9c4cf', '#efe3d2', '#dbb3bd', '#e9b274', '#f4e9da', '#cfb9a2', '#d9785f', '#e6d3c2']
-    town(g, near, (-400, 440, -640, 900), pal, 53, 12.5, tall=(6, 11.5), green=.22, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (600, 1650, -1100, 1300), pal, 57, 15, keep=.95, tall=(8, 17), roofs=.82, green=.50); town(g, far, (1650, 2280, -1300, 1500), pal[-5:], 61, 24, tall=(12, 30), roofs=.4, green=.3)
-    Z = lambda x, y, h=far: float(h(np.array([x]), np.array([y]))[0]); X = lambda y, o: float(shore(np.array([y]))[0]) + o; red = '#a5452f'
-    x, y = 262, 34; z = Z(x, y, near); g.box(x, y, z, 46, 22, 21, 1.35, red, None, kind=WALL, rnd=.31); [g.box(x + dx, y + dy, z, 13, 13, 27, 1.35, red, None, kind=WALL, rnd=.53) for dx, dy in ((-5, -21), (5, 21))]; g.box(x, y, z, 17, 17, 34, 1.35, red, None, kind=WALL, rnd=.17); cupola(g, x, y, z + 34, 8.4)
+    town(g, near, (-400, 440, -640, 900), pal, 53, 12.5, tall=(6, 11.5), green=.22, fine=430, roofs=.80, tiles=['#b5866a', '#bd8a68', '#a5765c', '#b19078', '#94806e', '#c49c7c', '#a3664e'], where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (600, 1650, -1100, 1300), pal, 57, 15, keep=.95, tall=(8, 17), roofs=.82, green=.50); town(g, far, (1650, 2280, -1300, 1500), pal[-5:], 61, 24, tall=(12, 30), roofs=.4, green=.3)
+    Z = lambda x, y, h=far: float(h(np.array([x]), np.array([y]))[0]); X = lambda y, o: float(shore(np.array([y]))[0]) + o; red = '#97503d'
+    x, y = 262, 34; z = Z(x, y, near); q = lambda u, v: (x + u * math.cos(1.35) - v * math.sin(1.35), y + u * math.sin(1.35) + v * math.cos(1.35)); slate = '#5f6a70'; stone = '#d9c7aa'
+    # (the school: tall windows between bands of pale stone, cornices, slate roofs on the wings and the long house, the round tower in the middle)
+    for u, w_, d_, h_, roof, pitch, rnd in ((0, 46, 20, 20.8, slate, .55, 10.31), (-21, 12.5, 14, 26, slate, 1.05, 10.53), (21, 12.5, 14, 26, slate, 1.05, 10.57), (0, 15.6, 23, 31.2, None, .4, 10.17)):
+        g.box(*q(u, 0), z, w_, d_, h_, 1.35, red, roof, pitch, WALL, rnd, .9); [g.box(*q(u, 0), z + h_ - e, w_ + o, d_ + o, t, 1.35, stone, None, kind=METAL, base=0) for e, o, t in ((1.1, .7, .5), (.6, 1.3, .55))]
+    z -= 2.8; cupola(g, x, y, z + 34, 8.4)
     y = 150; x = X(y, 560); mosque(g, x, y, Z(x, y), 1.9, .25); y = -190; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .5); y = -470; x = X(y, 330); tower(g, x, y, Z(x, y), 1.3)
     needles(g, 450, 205, X(-75, 18), -75, 16., 84., 11.); [ferry(g, *q) for q in ((560, -70, 2.2), (640, -210, .7, 34), (520, 330, 1.2, 36), (610, -420, 1.9, 30))]; r = np.random.default_rng(55)
     for _ in range(30): a, u, v = r.uniform(0, 6.3), r.uniform(490, 760), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)
@@ -252,9 +283,10 @@ def karakoy(g):
     near = lambda x, y: np.interp(x, (-400, 0, 130, 280, 390, 455), (70, 52, 26, 9, 2.6, -4)) + (fbm(xy(x, y), 1 / 150, 3, seed=82) - .5) * 24 * np.clip((390 - x) / 200, .1, 1) + np.clip(-y / 500, 0, 1) * 30
     shore = lambda y: 1180 + 90 * np.sin(y / 420 + 1.1) - .30 * y; far = lambda x, y: np.clip((x - shore(y)) / 12, -4, 3) + 175 * step(x - shore(y), 10, 900) * (.30 + 1.2 * np.clip(fbm(xy(x, y), 1 / 620, 4, seed=88) - .12, 0, 1))
     g.land(near, -420, 460, -900, 1100, 14, '#6c7352'); g.land(far, 900, 3200, -2000, 2200, 26, '#6c7352'); pal = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4']
-    town(g, near, (-400, 410, -640, 900), pal, 83, 13.5, tall=(9, 18), roofs=.62, green=.12, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (940, 2300, -1500, 1700), pal, 87, 17, keep=.95, tall=(8, 19), roofs=.7, green=.34); town(g, far, (2300, 3150, -1700, 1900), pal, 91, 27, tall=(16, 46), roofs=.2, green=.3)
+    town(g, near, (-400, 410, -640, 900), pal, 83, 13.5, tall=(9, 18), roofs=.62, green=.12, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (940, 2300, -1500, 1700), pal, 87, 17, keep=.95, tall=(8, 19), roofs=.7, green=.34); town(g, far, (2300, 3150, -1700, 1900), pal, 91, 27, tall=(16, 46), roofs=.2, green=.3)
     X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0])
     y = 170; x = X(y, 300); mosque(g, x, y, Z(x, y), 1.7, .4); y = -520; x = X(y, 520); mosque(g, x, y, Z(x, y), 1.9, .2)
+    lamps(g, [(X(v, 14), v, 6.5) for v in np.arange(-1100., 1200., 29.)]); lamps(g, evening(near, 83), w=.42)
     suspension(g, 440, 540, X(-310, 60), -310, 54., 142., 27.)
     g.lathe(760, -42, -2, [(34, 0), (30, 3.4), (0, 3.6)], '#8d8472', STONE, 18); g.box(760, -42, 1.4, 22, 15, 7, .3, '#e8dcc6', '#8a5140', kind=WALL, rnd=.31, base=0); g.box(766, -40, 1.4, 8.5, 8.5, 18, .3, '#efe5d2', None, kind=WALL, rnd=.61, base=0); g.lathe(766, -40, 19.4, [(5.2, 0), (4.6, 4), (1.2, 9), (.3, 15), (0, 16)], '#6e7f86', METAL, 16); g.box(766, -40, 24.5, 1.8, 1.8, 1.8, 0, '#ffd39a', None, kind=GLOW, base=0)
     [ferry(g, *q) for q in ((560, 60, 1.0, 46), (650, -190, 2.5, 42), (840, 150, .4, 42), (900, -300, 1.9, 40), (520, -300, .6, 36))]; r = np.random.default_rng(85)
@@ -270,11 +302,19 @@ def surface(look, S, P, N, t, bary, cfg={}):
     V, C, K, R, QQ = S; c = C[t].copy(); k = K[t]; q = np.einsum('ij,ijk->ik', bary, QQ[t]); glow = np.zeros_like(c); n = fbm(P, .8, 3, seed=2)[:, None]; m = np.ones(len(P), np.float32)
     w = np.nonzero(k == WALL)[0]
     if len(w):
-        u, v, H = q[w, 0], q[w, 1], q[w, 2]; r = R[t[w]]; top = H - v; fl = np.floor(top / 3.0); fv = top / 3.0 - fl; pit = 1.9 + .8 * ((r * 7.3) % 1); cu = u / pit; iu = np.floor(cu); fu = cu - iu; win = (np.abs(fu - .5) < .24) & (fv > .24) & (fv < .74) & (fl >= 0) & (iu >= 0); frame = (np.abs(fu - .5) < .33) & (fv > .17) & (fv < .82) & ~win & (fl >= 0); no = rand((iu + 50).astype(int), (fl + 9).astype(int), (r * 9999).astype(int)); shut = win & (no > .72); blank = (r * 13.7) % 1 > .82
-        z = c[w]; z = z * (.86 + .28 * n[w]) * (1 - .22 * np.clip((fv < .06) & (fl > 0), 0, 1))[:, None]; f = frame & ~blank; z[f] = z[f] * .35 + .62 * .65; g = win & ~shut & ~blank; z[g] = lin('#28343c') * (.6 + .9 * no[g][:, None]); s = shut & ~blank; z[s] = z[s] * .55; c[w] = z
-        if look.lit: j = g & (no < look.lit); glow[w[j]] = lin('#ffab52') * .62 * (.5 + no[j][:, None]) * 1.4
-    w = np.nonzero(k == GLOW)[0]; glow[w] = c[w] * 1.6
+        u, v, H = q[w, 0], q[w, 1], q[w, 2]; r = R[t[w]]; top = H - v; hall = r >= 10; fh = np.where(hall, 5.2, 3.0); fl = np.floor(top / fh); fv = top / fh - fl; pit = np.where(hall, 3.3, 1.9 + .8 * ((r * 7.3) % 1)); cu = u / pit; iu = np.floor(cu); fu = cu - iu; win = (np.abs(fu - .5) < .24) & (fv > .24) & (fv < .74) & (fl >= 0) & (iu >= 0); frame = (np.abs(fu - .5) < .33) & (fv > .17) & (fv < .82) & ~win & (fl >= 0); no = rand((iu + 50).astype(int), (fl + 9).astype(int), (r * 9999).astype(int)); shut = win & (no > .72); blank = ((r * 13.7) % 1 > .82) & ~hall; shut &= ~hall
+        z = c[w]; z = z * (.86 + .28 * n[w]) * (1 - .22 * np.clip((fv < .06) & (fl > 0), 0, 1))[:, None]; f = frame & ~blank; z[f] = z[f] * .35 + .62 * .65; g = win & ~shut & ~blank; z[g] = lin('#28343c') * (.6 + .9 * no[g][:, None]); s = shut & ~blank; z[s] = z[s] * .55
+        if hall.any(): wd = QQ[t[w]][..., 0].max(1); z[hall & ((fv < .09) | (u < .8) | (u > wd - .8) | ((np.abs(cu / 3 - np.round(cu / 3)) < .035) & (fl >= 0)))] = lin('#d9c7aa') * .8      # bands, corners and pilasters of pale stone
+        c[w] = z
+        if look.lit:                                                # some houses are dark, some full of people, whole quarters are brighter than others; most lamps are weak, a few strong, and not all have the same colour
+            h1 = (r * 83.17) % 1; part = look.lit * (.10 + 1.7 * h1 ** 1.7) * (.35 + 1.3 * fbm(P[w], 1 / 130, 2, seed=31)); gain = (.72 + 1.5 * np.clip((np.hypot(P[w, 0], P[w, 1]) - 300) / 900, 0, 1)) * (1. if look.lit >= .3 else .5); id3 = ((iu + 50).astype(int), (fl + 9).astype(int)); one = rand(*id3, (r * 9999).astype(int) + 77); j = g & (one < part); b = rand(*id3, (r * 9999).astype(int) + 991)[j]; tone_ = np.stack([lin(q) for q in ('#ffa64d', '#ffbf73', '#ff9440', '#ffdcae', '#d5e4ff')])[np.minimum(4, (rand(*id3, (r * 9999).astype(int) + 313)[j] ** 1.5 * 5).astype(int))]; glow[w[j]] = tone_ * ((.20 + .85 * b ** 2.4) * gain[j])[:, None] * (.75 + .5 * fv[j])[:, None]
+    w = np.nonzero(k == GLOW)[0]; glow[w] = np.asarray(C[t[w]]) * 1.6
+    if (look.lit or 0) >= .3: w = np.nonzero(np.abs(R[t] - .05) < .001)[0]; glow[w] = np.asarray(C[t[w]]) * lin('#ffb06a') * .05      # towers and domes stand in the light of lamps
+    w = np.nonzero((k == FLAT) & (R[t] > 0))[0]; r = R[t[w]]; c[w] *= (np.stack([lin(q) for q in ('#ffffff', '#f3c9ae', '#c9c4bd', '#8f8b88', '#e9e2d4')])[(r % 1 * 4.99).astype(int)]) * (.62 + .72 * n[w])      # terraces: concrete, tiles, felt; stained
     w = np.nonzero(k == ROOF)[0]; c[w] *= .78 + .44 * n[w]
+    if len(w):                                                       # (rows of tiles as far as they can be seen, the pale line of the ridge, the dark one of the eaves, old roofs with moss and with other tiles in between)
+        T = V[t[w]][..., 2]; z = P[w, 2]; hi, lo = T.max(1), T.min(1); E = P[w] - np.asarray(cfg.get('eye', (0, 0, 80)), np.float32); far_ = np.linalg.norm(E, axis=1) + 1e-6; near = np.clip(.34 * np.abs((E * N[w]).sum(1)) / far_ / (far_ * .00068 * 2.) - .5, 0, 1); r = R[t[w]]; old = np.clip(((r * 5.31) % 1 - .62) / .3, 0, 1); f = fbm(P[w], (.9, .9, .3), 3, seed=21); g2 = np.where((z / .145) % 1 < .3, .70, 1.06); row = 1 + (g2 - 1) * near
+        row = np.where(hi - z < .16, 1.22, row); row = np.where(z - lo < .10, .62, row); c[w] = c[w] * row[:, None] * (1 - .30 * old)[:, None]; m2 = (old * np.clip(f * 3.2 - 1.35, 0, 1) * .65)[:, None]; c[w] = c[w] * (1 - m2) + lin('#6f6a4c') * m2; spot = (rand(np.floor(P[w, 0] / .9).astype(int) + 5000, np.floor(P[w, 1] / .9).astype(int) + 5000, np.floor(z / .29).astype(int) + 500) > .93) & (near > .2); c[w[spot]] *= 1.28
     w = np.nonzero(k == LAND)[0]
     if len(w): a = fbm(P[w, :2], 1 / 26, 3, seed=5)[:, None]; c[w] = c[w] * (.7 + .5 * n[w]) * np.clip(a * 3 - .6, 0, 1) + lin('#a39a88') * (1 - np.clip(a * 3 - .6, 0, 1))
     if len(w) and cfg.get('fields'):
@@ -306,14 +346,24 @@ def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
 
 def main():
     a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = (MAPS.get(name) or MAPS[look.base])(g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1])
-    W, H = SKY.SIZE; k = 4 if draft else 1; w, h = W // k, H // k; e_top = 16.; y0 = int((SKY.E1 - e_top) / (SKY.E1 - SKY.E0) * h); aa = 1 if draft else 2; acc = np.zeros((h - y0, w, 3), np.float32); free = np.zeros((h - y0, w), np.float32)
+    W, H = SKY.SIZE; k = 4 if draft else 1; w, h = W // k, H // k; e_top = 16.; y0 = int((SKY.E1 - e_top) / (SKY.E1 - SKY.E0) * h); aa = 1 if draft else 2
+    ya, yb, xa, xb = y0, h, 0, w
+    if '--look' in a: q = [float(v) for v in a[a.index('--look') + 1].split(',')]; xa, xb = (int((v - SKY.A0) / (SKY.A1 - SKY.A0) * w) for v in q[:2]); yb, ya = (int((SKY.E1 - v) / (SKY.E1 - SKY.E0) * h) for v in q[2:])      # only a piece, as sharp as the finished picture: --look 80,105,-24,2 (azimuth from, to, elevation from, to)
+    acc = np.zeros((yb - ya, xb - xa, 3), np.float32); free = np.zeros((yb - ya, xb - xa), np.float32)
     for i in range(aa * aa):
-        jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[y0:].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000
+        jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[ya:yb, xa:xb].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000
         for j in range(0, len(d), N): c, s = trace(look, S, sc, o[j:j + N], d[j:j + N], cfg, 7 + i * 100 + j // N, 1 if draft else 2, 4 if draft else 5); acc.reshape(-1, 3)[j:j + N] += tone(c, look.exposure) * (1 - s[:, None]); free.reshape(-1)[j:j + N] += s
         print(f'pass {i + 1}/{aa * aa} {time.time() - t0:.0f} s', flush=True)
     acc /= aa * aa; free /= aa * aa; q = os.path.join(ROOT, 'tmp', 'sky_' + name + '.png')
+    if (look.lit or 0) >= .3:                                        # lamps at night have a soft edge and a glow around them, no hard corners
+        hot = acc * np.clip((acc.max(-1, keepdims=True) - .55) / .4, 0, 1)
+        for sg, gain in ((1.3 / k, .50), (4.5 / k, .55), (15. / k, .45)):
+            if sg < .4: continue
+            u = np.arange(-int(sg * 2.6) - 1, int(sg * 2.6) + 2); K = np.exp(-.5 * (u / sg) ** 2); K /= K.sum(); B = hot
+            for ax in (0, 1): B = sum(np.roll(B, int(i), ax) * w_ for i, w_ in zip(u, K))
+            acc += B.astype(np.float32) * gain
     if '--sky' in a or not os.path.exists(q): SKY.main_(name, draft, q)
-    im = Image.open(q).convert('RGB').resize((w, h), Image.LANCZOS); p = np.asarray(im, np.float32).copy() / 255; p[y0:] = p[y0:] * free[..., None] + acc; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp')
+    im = Image.open(q).convert('RGB').resize((w, h), Image.LANCZOS); p = np.asarray(im, np.float32).copy() / 255; p[ya:yb, xa:xb] = p[ya:yb, xa:xb] * free[..., None] + acc; p = p[ya:yb, xa:xb] if '--look' in a else p; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp')
     if out.endswith('.webp'): im.save(out, 'WEBP', quality=84, method=5)
     else: im.save(out)
     print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t0:.0f} s', flush=True)
