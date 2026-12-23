@@ -45,4 +45,5 @@ const both = await p.evaluate(async () => {
   clean(); if (U.tip) U._noTip(); clearTimeout(U._nextT); return out;
 });
 ok('one message at a time, every kind after every other', !both.length, both.join(' | '));
+const clock = await p.evaluate(async () => { const { clockText } = await import('/src/ui/ui.js'); return [9.96, 10, 52.96, 53, 59.96, 60].map(clockText).join(' '); }); ok('the clock at full seconds', clock === '0:09,9 0:10,0 0:52,9 0:53,0 0:59,9 1:00,0', clock);
 console.log(bad ? `${bad} PROBLEMS` : 'all right'); await b.close(); process.exit(bad ? 1 : 0);
