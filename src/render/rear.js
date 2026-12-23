@@ -28,7 +28,7 @@ export class Rear {
   // folk: render/folk.js; more: other things that move (the moped); dark: { k(x), meshes } the tunnel
   bring(folk, more = [], tunnel = null) {
     this.folk = folk;
-    const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool && B.far !== 5); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
+    const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool && B.far !== 5 && !B.L.every((e) => e.model.unseen) /* a list with nothing but such things is a call for nothing */); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
     this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo();
     // the hillside: its stretches (hill.js), or one mesh that knows its triangles between two places (userData.span)
     this.hills = []; w.scene.traverse((o) => { if (o.isMesh && (o.userData.span || (o.userData.xa !== undefined && o.parent?.name === 'Hill'))) this.hills.push(o); }); this.held = new Float64Array(this.hills.length * 3); return this;

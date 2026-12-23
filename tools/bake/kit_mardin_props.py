@@ -90,7 +90,7 @@ def clay_jars():
     b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark = '#d0a67a', '#a2603f'
     jar(b, -0.42, 0.20, 0, k, 1.18, 18, True, '#b97a52', 0, 12, True); jar(b, 0.34, 0.30, 0, k, 0.98, 16, True, pale, 0, -20, True); jar(b, 0.98, 0.05, 0, k, 0.84, 16, True, dark, 0, 30, True); jar(b, 0.12, -0.30, 0, k, 0.52, 11, True, pale, 0, 70); jar(b, 0.62, -0.42, 0, k, 0.40, 10, False)
     with b.at(x=-1.12, y=-0.10, z=0.215, rot=28, ry=-97): jar(b, 0, 0, -0.35, k, 0.72, 12, True, dark, 0, 0)
-    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop', light=True); return b
+    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
 
 
 def carpet_rail():
@@ -103,7 +103,7 @@ def carpet_rail():
         with b.at(x=x, y=y, ry=-lean): loft(b, [(0, 0, 0, 0.066, 0.066), (0, 0, 0.02, 0.071, 0.071), (0, 0, h * 0.5, 0.069, 0.069), (0, 0, h, 0.071, 0.071), (0, 0, h + 0.010, 0.050, 0.050)], kilim(4 + i), 10, up=(1, 0, 0), cap0=False); [b.lathe([(0.071, h * t), (0.075, h * t + 0.012), (0.071, h * t + 0.024)], k.rope, 10) for t in (0.25, 0.75)]
     zz = 0.06; b.slab(-2.48, -1.82, -0.30, 0.24, 0, 0.06, pu, 0.01, '')
     for i in range(5): d = 0.075 + 0.02 * (i % 2); a = 0.02 * ((i * 7) % 3); b.slab(-2.44 + a, -1.86 - a * 0.7, -0.27 + a * 0.6, 0.21, zz, zz + d, S.cloth(f'kl_fold{i}', *(('#8f2d22', '#e6c88c'), ('#233f5f', '#d9b36a'), ('#b5532d', '#f0e2c0'), ('#5a2230', '#d69a45'), ('#2f5a4c', '#ecd9ac'))[i], 'stripe', 9, along='v'), 0.026, 'u' if i == 4 else ''); zz += d - 0.002
-    b.quad((-2.42, -0.24, zz - 0.004), (-1.87, -0.24, zz - 0.004), (-1.87, 0.20, zz - 0.004), (-2.42, 0.20, zz - 0.004), kilim(7)); b.extras = dict(kind='prop', light=True); return b
+    b.quad((-2.42, -0.24, zz - 0.004), (-1.87, -0.24, zz - 0.004), (-1.87, 0.20, zz - 0.004), (-2.42, 0.20, zz - 0.004), kilim(7)); b.extras = dict(kind='prop'); return b
 
 
 def copper_stand():
