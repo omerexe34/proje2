@@ -16,6 +16,8 @@
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
 #   skin all              what every face is made of, for the fine structure near the camera → assets/models/skin.bin   (tools/bake/skin.py; after every change of a kit)
 #   logic all             the whole game without a page: every way on every trail, saves, interruptions, rewards; ends with 1 when something is wrong (tools/try/logic.mjs)
+#   fair all              robot hands of several skills: points, hunts, rides without an end, large goals; ends with 1 when something is unfair (tools/try/fair.mjs: fair hunts,last balat,uludag 3)
+#   career average 100 3 short      a career of 100 minutes, three players (tools/economy.mjs: clever, average, child)
 #   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory, story, flaws: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
@@ -69,6 +71,8 @@ case $what in
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   logic) node tools/try/logic.mjs $id "$@";;
+  fair) node tools/try/fair.mjs $id "$@";;
+  career) node tools/economy.mjs $id "$@";;
   stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
@@ -93,6 +97,8 @@ case $what in
   bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; *) r+=("$a");; esac; done
     [ -z "$l" ] || node tools/try/close.mjs tmp/made/look kaan "$(echo "$l" | tr '_' ' ')" size=640x640 "${r[@]}"; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
+  face) $BAKE_PY -W ignore tools/human/rider_face.py $id "$@";;      # face make kaan,defne [size=2048]: head, hair and pictures of a rider → assets/models/face_<rider>.glb; face look all: a sheet without the game (tools/human/rider_face.py)
+  people) $BAKE_PY -W ignore tools/human/people.py $id "$@";;      # people m24,f23,m32,m62,f58,hands [S=1024]: the sheet by which the makers of heads and hands are judged (tools/human)
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there

@@ -68,8 +68,10 @@ export class Last extends Endless {
   _deal() { return { luck: 1 }; }
   // Every round is clearly faster than the one before, and brings something new (hazards.js deals it)
   speed(lap) { return 1 + 0.5 * (1 - Math.exp(-lap / 3)); }
-  fresh(lap) { return ['', 'Daha hızlı! Kütükten atla', 'Daha hızlı! Varil geliyor', 'Daha hızlı! Yol daralıyor'][lap] || 'Daha hızlı!'; }
-  begin(run) { super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
+  // What is new in this round is read under the arch: only what really stands there, and every kind once
+  _next(lap) { super._next(lap); const L = this.hazards.list, new_ = { 'Alçak engelden atla': L.some((o) => o.K.low), 'Varil geliyor': L.some((o) => o.kind === 'barrel'), 'Engeller peş peşe': this.hazards.twice }; this.word = Object.keys(new_).find((k) => new_[k] && !this.told.has(k)) || ''; if (this.word) this.told.add(this.word); }
+  fresh() { return this.word ? `Daha hızlı! ${this.word}` : ''; }
+  begin(run) { this.told = new Set(); this.word = ''; super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
   on(e) { super.on(e); if (e.type === 'crash' && !this.over) { this.over = true; this.run.over = true; } }
   update(dt) { super.update(dt); if (this.mark && !this.passed && this.run.metres > this.mark) { this.passed = true; this.run.events.push({ type: 'record', metres: this.mark, x: this.run.sim.x }); } }
   // Place of the flag on the trail in this round, or null
@@ -124,12 +126,13 @@ export class Chase extends Endless {
       const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null, bk = back;
       // Who has fallen lies there with his bike: round both of them, and across in front of him, so that he looks at him (and at us) while he scolds. Both boxes reach as far as they may still slide
       if (lies) { const J = R.ragdoll.p, B = R.loose, sl = R.ragdoll.speed * 0.5; let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9; for (const j of J) { ax = Math.min(ax, j.x); bx = Math.max(bx, j.x); az = Math.min(az, j.z); bz = Math.max(bz, j.z); } bx += 0.1 + sl; ax -= 0.1; if (B?.active) things.push({ x0: B.x - 0.9 + Math.min(0, B.vx * 0.4), x1: B.x + 0.9 + Math.max(0, B.vx * 0.4), z0: B.z - 0.8 + Math.min(0, B.vz * 0.4), z1: B.z + 0.8 + Math.max(0, B.vz * 0.4) });
-        for (const q of h.x < ax - 1.6 ? [side, -side] : [side]) { const l = q > 0 ? bz + 0.76 : az - 0.76, zz = l - q * 0.25; if (P || l > 2.0 || l < -3.25) continue; for (let d = 0.85; d < 2.7 && !P; d += 0.35) if (way(bx + d, l, 0.45) && free(bx + d, zz, 0.75, 0.95)) P = { x: bx + d, z: zz, yaw: q * 1.15, lane: l, q }; } bk = Math.min(back, ax - 1.1); }
+        const b = B?.active ? things[things.length - 1] : null; for (const wide of b ? [false, true] : [false]) for (const q of h.x < ax - 1.6 ? [side, -side] : [side]) { const e = q > 0 ? bz + 0.76 : az - 0.76, l = !wide ? e : q > 0 ? Math.max(e, b.z1 + 0.47) : Math.min(e, b.z0 - 0.47), zz = (wide && b.x1 < bx + 0.2 ? e : l) - q * 0.25; if (P || l > 2.0 || l < -3.25) continue;      // (close by the body, else round the bike as well)
+          for (let d = 0.85; d < 2.7 && !P; d += 0.35) if (way(bx + d, l, 0.45) && free(bx + d, zz, 0.75, 0.95)) P = { x: bx + d, z: zz, yaw: q * 1.15, lane: l, q }; } bk = Math.min(back, ax - 1.1); }
       if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2 };
       if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7 };
       for (let d = 0; !P && d < 9 && bk - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(bk - d, zz, 0.6)) P = { near: true, x: bk - d, z: zz, yaw: Math.sign(q) * 0.34 }; }
       P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2 };
-      C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, P.q ? 1.35 : 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, lane: P.lane, vz: 0, said: false }; if (P.q) C.side = P.q; R.halt = { C, end, down }; this.since = 0;      // (for the camera: camera.js `_caught`)
+      C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, P.q ? 1.35 : 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, lane: P.lane, vz: 0, said: false }; if (P.q) C.side = P.q; C.y1 = T.street(C.x1); R.halt = { C, end, down }; this.since = 0;      // (for the camera: camera.js `_caught`)
     }
     C.t += dt; if (!down && (S.grounded || S.airTime < 0.3)) { const want = C.v * clamp(1 - C.t / C.stop, 0, 1); if (S.ch.vx > want + 0.05) R._push(Math.max(-40 * dt, want - S.ch.vx)); }
     if (!C.near && !down && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
