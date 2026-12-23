@@ -99,13 +99,13 @@ def hair(R, style='crop', seed=1, wall=None, hat='', length=1.0, volume=1.0, par
     if hat: sc = sc * (z < hatz + .02 + .15 * np.minimum(L[:, 0], 0) * -1)
     if style == 'halfbald': sc = sc * step(.150, .118, z + .10 * (L[:, 0])) * step(62, 80, az)
     top = step(.150, .200, z); G = lambda *a: vec(np.array(a, float))
-    n = dict(crop=820, side=620, quiff=620, messy=700, curly=620, afro=900, buzz=0, long=420, bob=420, pony=380, bun=380, halfbald=240)[style]; m = 8; lie = .8
+    n = dict(crop=820, side=620, quiff=620, messy=980, curly=620, afro=900, buzz=0, long=420, bob=420, pony=380, bun=380, halfbald=240)[style]; m = 8; lie = .8
     base = .0035 * np.ones(len(Vp)); bm = (sc > .35)
     if style == 'buzz': X = np.zeros((1, 3, 3)) + o - vec((0, 0, .02)); rad = np.full((1, 3), .0005); base = np.full(len(Vp), .0042); return surface(X, rad, sk, base=base * step(0, 9, edge), bmask=sc > .05, h=.0034)
     P, N, idx = _roots(sc, n, rng, Vp, sk.N, F); l = loc(P); zz, xx, yy = l[:, 2], l[:, 0], l[:, 1]; tp = step(.140, .185, zz); grav = 0.0; wide = 2.1; stiff = .5; curl = 0; nz = .22; wl = None; r = np.full(n, .0036) * k; sides = 1 - tp
     if style in ('crop', 'messy'):
         whorl = G(-.055, .012, .225) + o - o; W0 = o + vec(np.array((-.055, .012, .232)) * k); flow = lambda X, t: (lambda u: un(u) * (.55 + .45 * top_(loc(X)))[:, None] + un(vec((.75, .10, .02)))[None] * top_(loc(X))[:, None] + un(vec((-.45, 0, -1.0)))[None] * (1 - top_(loc(X)))[:, None])(X - W0); top_ = lambda q: step(.140, .195, q[:, 2]); LN = (.026 + .026 * tp) * length * k * rng.uniform(.75, 1.2, n); lift = (.0035 + .0085 * tp * rng.uniform(.4, 1.3, n)) * volume * k
-        if style == 'messy': nz = .55; LN = LN * 1.35; lift = lift * 1.5; lie = .35
+        if style == 'messy': nz = .36; LN = LN * 1.35; lift = lift * 1.35; lie = .55; r = r * .84
     elif style == 'side':
         def flow(X, t): q = loc(X); a = step(.135, .190, q[:, 2])[:, None]; s = np.where(q[:, 1] > part, 1.0, -1.0)[:, None]; return a * (vec((-.42, 0, .05))[None] + s * vec((0, 1.0, 0))[None] * np.where(s > 0, .8, .85)) + (1 - a) * vec((-.55, 0, -1.0))[None]
         LN = (.030 + .055 * tp) * length * k * rng.uniform(.8, 1.15, n); lift = (.0035 + (.010 + .006 * step(.02, .08, xx)) * tp * rng.uniform(.4, 1.2, n)) * volume * k; r = r * 1.10; wide = 2.4

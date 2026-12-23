@@ -97,12 +97,12 @@ def quality(im, limit, lo=40, hi=92, **k):
     return best or (lo, b.getvalue())
 
 
-def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None):
+def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0):
     """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture."""
     t0 = time.time(); L = light(parts, tris); Vl, Tl, own, o = [], [], [], 0
     for v, t, i in L: Vl.append(v); Tl.append(t + o); own.append(np.full(len(t), i)); o += len(v)
     Vl, Tl, own = np.concatenate(Vl), np.concatenate(Tl), np.concatenate(own); e = Vl[Tl]; ok = np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9; Tl, own = Tl[ok], own[ok]; Nl = vnormals(Vl, Tl); q_ = ~(np.linalg.norm(np.nan_to_num(Nl), axis=1) > .5); Nl[q_] = (0, 0, 1); say(f'{name}: {len(Tl)} triangles, {time.time() - t0:.0f} s')
-    lab, S = charts(Vl, Tl, own, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
+    lab, S = charts(Vl, Tl, own, limit=flat, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
     if weight: d = d * weight(own, Vl[Tl].mean(1), fn)
     uvc, lab = layout(Vl, Tl, lab, S, size, d, say); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
     at = RB.Atlas(size, Vl, Tl, Nl, uvc); bad = ~np.isfinite(at.N).all(1); at.N[bad] = fn[at.t][bad]; at.U, at.W = np.nan_to_num(at.U), np.nan_to_num(at.W); look = Look('balat'); look.lamps = None; m = type('M', (), dict(parts=parts))(); s_ = 6.0; ground = np.array([(-s_, -s_, -9), (s_, -s_, -9), (s_, s_, -9.0)]), np.array([(0, 1, 2)]); F = Fine([m], np.zeros((1, 3)), ground, look); fl = fn[at.t]
