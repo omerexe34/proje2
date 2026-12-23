@@ -10,4 +10,4 @@ async function all(url, seen) {
   await Promise.all([...text.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]/gm)].map((m) => all(new URL(m[1], url).href, seen)));
 }
 // name: the file, seen from src/
-export async function bring(name) { if (globalThis.Capacitor?.isNativePlatform?.() || !/^https?:/.test(SRC)) return; const seen = new Set(); await all(SRC + name, seen); for (const url of seen) came.add(url); }
+export async function bring(name) { if (globalThis.Capacitor?.isNativePlatform?.() || !/^https?:.*\/$/.test(SRC)) return; const seen = new Set(); await all(SRC + name, seen); for (const url of seen) came.add(url); }
