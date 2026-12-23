@@ -33,8 +33,8 @@ def cushion(b, pts, k, lf, bk, flower=None, share=.0, n=120, size=.10, seed=0):
     """Plants that hang over the edge: a row of lumps (x, y, z, rx, ry, rz) with sprays and single leaves around them, thickest on the side of the lane and on top."""
     r = np.random.default_rng(seed); P = np.array(pts, float); [b.blob(*p[:3], *(p[3:] * .86), bk, seed * 10 + i, .5, 8, 6) for i, p in enumerate(P)]; out = []
     for i in range(n):
-        c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.35, .35, .45)); d /= np.linalg.norm(d); p = c[:3] + d * c[3:] * r.uniform(.86, 1.16); m = flower if flower is not None and r.random() < share else lf; a = d * .8 + r.normal(size=3) * .45; a /= np.linalg.norm(a); t = np.cross(a, r.normal(size=3)); t /= np.linalg.norm(t); s = np.cross(a, t); L = size * r.uniform(.8, 1.35); q = [p, p + t * L * .5 + s * L * .42, p + t * L, p + t * L * .5 - s * L * .42]; b.face(q[::-1], m, [(.5, 1), (0, .5), (.5, 0), (1, .5)])
-    for i in range(max(6, n // 6)): c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.4, .4, .5)); d /= np.linalg.norm(d); KB.tuft(b, c[:3] + d * c[3:] * .95, d, size * 1.75 * r.uniform(.8, 1.3), bk)
+        c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.35, .35, .45)); d /= np.linalg.norm(d); p = c[:3] + d * c[3:] * r.uniform(.72, .96); m = flower if flower is not None and r.random() < share else lf; a = d * .8 + r.normal(size=3) * .45; a /= np.linalg.norm(a); t = np.cross(a, r.normal(size=3)); t /= np.linalg.norm(t); s = np.cross(a, t); L = size * r.uniform(.8, 1.35); q = [p, p + t * L * .5 + s * L * .42, p + t * L, p + t * L * .5 - s * L * .42]; b.face(q[::-1], m, [(.5, 1), (0, .5), (.5, 0), (1, .5)])
+    for i in range(max(6, n // 6)): c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.4, .4, .5)); d /= np.linalg.norm(d); KB.tuft(b, c[:3] + d * c[3:] * .84, d, size * 1.75 * r.uniform(.8, 1.3), bk)
 
 
 def pot(b, x, y, z, k, *a, **kw):

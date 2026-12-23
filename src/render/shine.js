@@ -92,6 +92,7 @@ export class StreetMirror {
 // ---- surfaces ----------------------------------------------------------------------------------------------------------------
 // What lies under and in the varnish of a paint: metal under the colour (0..1), roughness of the outer skin (0 = gloss), flakes (0 = a mirror under the colour), carbon weave
 export const FINISH = {
+  fircali: [1, 0.36, 0, -1],                                                 // brushed metal: a weave below 0 draws scratches along the tube
   parlak: [0, 0, 0, 0], saten: [0, 0.40, 0, 0], mat: [0, 0.62, 0, 0], metalik: [0.86, 0, 0.7, 0], sedef: [0.5, 0, 0.45, 0], seker: [1, 0, 0.32, 0], saten_metal: [0.95, 0.34, 0.2, 0], krom: [1, 0, 0, 0], karbon: [0, 0, 0, 1], karbon_mat: [0, 0.42, 0, 1],
 };
 const PARS = /* glsl */`
@@ -132,6 +133,9 @@ const PAINT = (low, uv) => /* glsl */`{ vec3 cn = normal; float open = 1.0, dirt
   float met = paintFin.x * clean, rg = mix( paintFin.y, 0.8, dirt ), gl = 1.0 - smoothstep( 0.06, 0.32, rg ), rb = max( rg, mix( 0.06, 0.46, clamp( paintFin.z * 3.0, 0.0, 1.0 ) ) ), rs = mix( rg, rb, met ), glint = 0.0;
   ${low || !uv ? '' : `vec2 fu = vMapUv * uUvM; float fp = max( length( dFdx( fu ) ), length( dFdy( fu ) ) );
   if ( paintFin.z * met > 0.02 && fp < 0.004 ) { float fl = exp2( ceil( log2( max( fp / 0.00045, 1.0 ) ) ) ); vec2 fc = floor( fu / ( 0.00045 * fl ) ); float fh = flakeHash( fc ), fk = paintFin.z * met * ( 1.0 - smoothstep( 0.0012, 0.004, fp ) ); col *= 1.0 + ( fh - 0.5 ) * 0.42 * fk; glint = smoothstep( 0.95, 1.0, fh ) * fk; }      // flakes: each lies a little differently and lights up for itself
+  if ( paintFin.w * clean < - 0.01 && fp > 0.00001 && fp < 0.0024 ) {                              // brushed metal: fine scratches along the tube, each a little lighter or darker than the next one
+    float bl = exp2( ceil( log2( max( fp / 0.00030, 1.0 ) ) ) ), by = floor( fu.y / ( 0.00030 * bl ) ), bx = fu.x / 0.060 + 7.3 * flakeHash( vec2( by, 3.0 ) ), bi = floor( bx ), bn = mix( flakeHash( vec2( bi, by ) ), flakeHash( vec2( bi + 1.0, by ) ), bx - bi ) - 0.5;
+    col *= 1.0 + 0.50 * bn * ( 1.0 - smoothstep( 0.0007, 0.0024, fp ) ) * min( - paintFin.w * clean, 1.0 ); }
   vec3 fibre = vec3( 0.0 ); if ( paintFin.w * clean > 0.01 ) {                                    // carbon: 2/2 twill. A tow shines across its fibres, so warp and weft light up in turn
     vec2 w = fu / 0.0026, c = floor( w ), f = w - c - 0.5; float see = 1.0 - smoothstep( 0.0006, 0.0021, fp ), over = step( 2.0, mod( c.x + c.y, 4.0 ) );
     vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), T = normalize( q0 * dFdy( fu ).y - q1 * dFdx( fu ).y + vec3( 1e-9 ) ), B = normalize( cross( cn, T ) ), hs = normalize( ( viewMatrix * vec4( 0.10, 1.0, 0.16, 0.0 ) ).xyz + v ); vec2 td = vec2( dot( T, hs ), dot( B, hs ) ), ts = vec2( dot( T, h ), dot( B, h ) ), sk = pow( 1.0 - td * td, vec2( 9.0 ) ), ss = pow( 1.0 - ts * ts, vec2( 26.0 ) );
