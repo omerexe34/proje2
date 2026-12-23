@@ -422,7 +422,7 @@ def teeth(S=512, seed=0, white='#ece3d3', gum='#b8625c'):
     y, x = np.mgrid[0:S, 0:S].astype(F32); x = (x + .5) / S; v = (y + .5) / S; low = v > .5; t = np.clip(np.where(low, 1 - v, v) / .49, 0, 1); X = np.abs(x - .5); f, g, i = np.zeros((S, S), F32), np.zeros((S, S), F32), np.zeros((S, S), int)
     for q, w in ((~low, TEETH[0]), (low, TEETH[1])): w = np.array(w); w = w / w.sum() / 2; e = np.concatenate([[0], np.cumsum(w)]); k = np.clip(np.searchsorted(e, X[q]) - 1, 0, len(w) - 1); i[q] = k; f[q] = (X[q] - e[k]) / w[k]; g[q] = np.minimum(f[q], 1 - f[q]) * w[k]
     gl = .36 + .09 * (2 * f - 1) ** 2 + .02 * (i % 2); tooth = step(gl - .02, gl + .03, t); gap = np.exp(-(g / .0026) ** 2) * (1 - .5 * step(.85, 1, t)); c = lin(white) * (1 - .07 * (i >= 2)[..., None] * np.array([.5, 1, 2.0])); c = c * (1 - .07 * step(.8, 1, t)[..., None] * np.array([1.6, 1.1, .4])) * (1 - .30 * gap[..., None] * np.array([.8, 1, 1.05])) * (1 - .25 * step(.55, .36, t)[..., None] * np.array([.2, .5, 1])); G = lin(gum) * (1 - .25 * (1 - t / .4).clip(0, 1))[..., None]; c = c * tooth[..., None] + G * (1 - tooth)[..., None]
-    c = c * (1 - .72 * step(.20, .46, X)[..., None] * np.array([.92, 1., 1.02]))                         # the back teeth lie in the shade of the cheeks
+    c = c * (1 - .72 * step(.20, .46, X)[..., None] * np.array([.92, 1., 1.02])) * np.where(low, .70, 1.)[..., None]          # the back teeth lie in the shade of the cheeks, the lower row in that of the upper one (it looks up into the light and would be the brighter one)
     return dict(color=srgb(c), height=(.16 * tooth * (1 - .4 * gap) * (1 - (2 * f - 1) ** 4 * .4)).astype(F32), rough=np.where(tooth > .5, .24, .35).astype(F32))
 
 
