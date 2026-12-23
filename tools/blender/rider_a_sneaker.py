@@ -398,8 +398,8 @@ def clean(g):
         for p in m['primitives']: p['material'] = mats.index(p['material'])
 
 
-def tuck(g, gap=.0035, nu=29):
-    """The sock stays inside the trousers that are in the file: from just below the hem upwards no ring of it is wider than the leg (minus gap). Moves only points of the socks, in place; to be repeated when the trousers change. Returns how deep the sock was outside, in mm, per foot."""
+def tuck(g, gap=.0045, nu=29, fade=.58):
+    """The sock stays inside the trousers that are in the file. Measured every 2 mm from the hem to the end of the sock; only what is nearer to the cloth than `gap` moves inwards, and the move fades out ring by ring down to the heel, so that the ankle stays a round curve. Moves only points of the socks, in place; a sock that fits stays as it is. To be repeated when the trousers change. Returns how deep each sock was outside, in mm."""
     j = g.j; ty = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4); prim = lambda n: next(m for m in j['meshes'] if m['name'] == n)['primitives'][0]
     def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; assert 'byteStride' not in v; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); t = ty[a['componentType']]; n = nc[a['type']]; return np.frombuffer(bytes(g.bin[o:o + a['count'] * n * np.dtype(t).itemsize]), t).reshape(-1, n).copy()
     def put(i, x): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); d = x.astype(ty[a['componentType']]).tobytes(); g.bin[o:o + len(d)] = d; 'min' in a and a.update(min=x.min(0).astype(float).tolist(), max=x.max(0).astype(float).tolist())
@@ -409,16 +409,29 @@ def tuck(g, gap=.0035, nu=29):
         m = lab[F].min(1); new = lab.copy(); np.minimum.at(new, F.reshape(-1), m.repeat(3)); new = new[new]
         if (new == lab).all(): break
         lab = new
+    flat = lambda P: np.where([True, False, True], P, 0.)
     for sg in (-1, 1):
-        on = np.flatnonzero(V[:, 2] * sg > .02); own = lab[on[V[on, 1].argmax()]]; I = np.flatnonzero(lab == own); assert len(I) % nu == 0 and (np.diff(I) == 1).all(), 'the sock is not a grid'; G = V[I].reshape(nu, -1, 3).astype(float); n0 = N[I].reshape(G.shape)
-        K = X[T]; K = K[((K[..., 2] * sg).min(1) > .02) & (K[..., 1].min(1) < G[..., 1].max() + .03)]; a, e1, e2 = K[:, 0], K[:, 1] - K[:, 0], K[:, 2] - K[:, 0]; worst = 0.
-        for k in range(G.shape[1]):
-            y = G[:, k, 1].mean(); Y = G[:, :, 1].mean(0); lo = (Y[max(k - 1, 0)] - y) / 2 - .004; hi = (Y[min(k + 1, len(Y) - 1)] - y) / 2 + .006; c = (G[:-1, k].min(0) + G[:-1, k].max(0)) / 2; d = G[:, k] - c; d[:, 1] = 0; r = np.linalg.norm(d, axis=1); d /= r[:, None]; lim = np.full(nu, np.inf)
-            for h in np.append(np.arange(lo, hi, .003), 0.):  # a ring answers for the cloth half way to its neighbours
-                o = c + [0, h, 0]; q = np.cross(d[:, None], e2[None]); det = (q * e1).sum(-1); ok = np.abs(det) > 1e-13; w = np.where(ok, 1 / np.where(ok, det, 1), 0); z = o - a; u = (q * z).sum(-1) * w; x = np.cross(z, e1); v = (d @ x.T) * w; l = (x * e2).sum(-1)[None] * w; l = np.where(ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (l > .004), l, -np.inf).max(1); lim = np.where(l > 0, np.minimum(lim, l), lim)
-                if abs(h) < .002: worst = max(worst, float(np.where(l > 0, r - l, 0).max()))
-            lim[0] = lim[-1] = min(lim[0], lim[-1]); w = np.minimum(np.minimum(np.roll(lim[:-1], 1), np.roll(lim[:-1], -1)), lim[:-1]); w = np.minimum(r[:-1], w - gap); w = np.minimum((np.roll(w, 1) + 2 * w + np.roll(w, -1)) / 4, w); G[:, k] = c + d * np.maximum(np.append(w, w[0]), .012)[:, None]; G[:, k, 1] = V[I].reshape(G.shape)[:, k, 1]
-        n = gridn(G); n[0] = n[-1] = unit(n[0] + n[-1]); n = n if (n * n0).sum() > 0 else -n; V[I] = G.reshape(-1, 3); N[I] = n.reshape(-1, 3); deep.append(round(worst * 1e3, 1))
+        on = np.flatnonzero(V[:, 2] * sg > .02); own = lab[on[V[on, 1].argmax()]]; I = np.flatnonzero(lab == own); assert len(I) % nu == 0 and (np.diff(I) == 1).all(), 'the sock is not a grid'; G = V[I].reshape(nu, -1, 3).astype(float); n0 = N[I].reshape(G.shape); nz = G.shape[1]; Y = G[:, :, 1].mean(0); assert (np.diff(Y) > 0).all()
+        K = X[T]; K = K[((K[..., 2] * sg).min(1) > .02) & (K[..., 1].min(1) < Y[-1] + .01)]; a, e1, e2 = K[:, 0], K[:, 1] - K[:, 0], K[:, 2] - K[:, 0]; worst = 0.
+        def need():
+            """Rows (ring below, share of the ring above, how far every direction has to go in)."""
+            out = []; C = (G[:-1].min(0) + G[:-1].max(0)) / 2
+            for y in np.arange(max(K[..., 1].min(), Y[0]) - .003, Y[-1], .002):
+                k = int(np.clip(np.searchsorted(Y, y) - 1, 0, nz - 2)); u = float(np.clip((y - Y[k]) / (Y[k + 1] - Y[k]), 0, 1)); P = G[:, k] * (1 - u) + G[:, k + 1] * u; c = C[k] * (1 - u) + C[k + 1] * u; d = flat(P - c); r = np.linalg.norm(d, axis=1); d /= r[:, None]; o = c * [1, 0, 1] + [0, max(y, K[..., 1].min() + .0004), 0]
+                q = np.cross(d[:, None], e2[None]); det = (q * e1).sum(-1); ok = np.abs(det) > 1e-13; w = np.where(ok, 1 / np.where(ok, det, 1), 0); z = o - a; b = (q * z).sum(-1) * w; x = np.cross(z, e1); v = (d @ x.T) * w; l = (x * e2).sum(-1)[None] * w; l = np.where(ok & (b >= -1e-6) & (v >= -1e-6) & (b + v <= 1 + 1e-6) & (l > .012), l, -np.inf).max(1); e = np.where(l > 0, r + gap - l, 0.); e[0] = e[-1] = max(e[0], e[-1]); out.append((k, u, e))
+            return out
+        for turn in range(4):
+            R = need(); top = max(float(e.max()) for _, _, e in R); worst = max(worst, top - gap) if turn == 0 else worst
+            if top < .0004: break
+            M = np.zeros((nu, nz))
+            for _ in range(40):
+                for k, u, e in R: miss = np.maximum(e - M[:, k] * (1 - u) - M[:, k + 1] * u, 0); q = (1 - u) ** 2 + u * u; M[:, k] += miss * (1 - u) / q; M[:, k + 1] += miss * u / q
+            ring = lambda f, A: f(np.stack([np.roll(A[:-1], i, 0) for i in (-2, -1, 0, 1, 2)]), 0); w = ring(np.max, M); w = np.concatenate([w, w[:1]]); w = np.maximum(ring(np.mean, w), M[:-1]); M = np.concatenate([w, w[:1]])
+            for k in range(nz - 2, -1, -1): M[:, k] = np.maximum(M[:, k], M[:, k + 1] * fade)
+            C = (G[:-1].min(0) + G[:-1].max(0)) / 2; d = flat(G - C); r = np.linalg.norm(d, axis=2, keepdims=True); G = G - d / r * np.minimum(M[..., None], np.maximum(r - .014, 0))
+        n = gridn(G); n[0] = n[-1] = unit(n[0] + n[-1]); n = n if (n * n0).sum() > 0 else -n
+        if worst > -gap + .0004: V[I] = G.reshape(-1, 3); N[I] = n.reshape(-1, 3)
+        deep.append(round(max(worst, 0) * 1e3, 1))
     put(iV, V); put(iN, N); return deep
 
 
