@@ -314,6 +314,7 @@ export class Placer {
   // The triangles of a pool for this quality level, one after the other: for the camera behind the rider, for one that looks around (it still sees what lies 60 m behind it), and for one at
   // the side, which must not see what stands between it and the rider. The same list is not written twice
   _runs(B) {
+    for (const e of B.L) if (e.lod !== 3) e.model.nearOf = this.near;      // (where the pool of a model begins, _lod() leaves off)
     const near = this.near, back = (e) => e.low || e.plain, gap = (e) => (e.lod === 4 ? (back(e) ? null : near * 1.5) : e.lod === 3 ? (back(e) ? 26 : e.model.boxAt) : near * (back(e) ? 1.3 : e.model.card || 2.6)), all = B.L.filter((e) => !this._thin(e, this._keep(e.model))), low = (e) => e.low || e.front;
     const run = (L, C) => { const R = L.map((e) => { const d = gap(e); return { e, s: d === null ? e.x1 + C : e.x0 - d }; }).sort((a, b) => a.s - b.s); return { L: R.map((q) => q.e), S: Float64Array.from(R, (q) => q.s), at: new Uint32Array(R.length + 1), on: new Uint8Array(R.length).fill(1), over: R.reduce((m, q) => Math.max(m, q.s - q.e.x0), -1e9), i: 0 }; }, fixed = all.every((e) => gap(e) !== null);
     const behind = run(all, 2), round = fixed ? behind : run(all, 62), side = all.some(low) ? run(all.filter((e) => !low(e)), 62) : round, own = [...new Set([behind, round, side])]; let k = 0; for (const R of own) R.L.forEach((e, i) => { R.at[i] = k; k += e.pack.J.length; R.at[i + 1] = k; }); for (const R of own) if (!R.L.length) R.at[0] = k;
@@ -321,7 +322,7 @@ export class Placer {
   }
   _write(I, k, e, on) { const J = e.pack.J, v = e.first; for (let i = 0; i < J.length; i++) I[k++] = on ? J[i] + v : 0; }
   _far(B, xr) {
-    if (B.sig !== this.sig) this._runs(B); const p = this.a, q = this.b, x = this.x, V = B.vis, R = B.runs[this.low ? (this.round ? 1 : 0) : 2], L = R.L, S = R.S, zmin = B.zmin, zmax = B.zmax, hi = Math.max(xr(zmin, p)[1], xr(zmax, q)[1]) + R.over; let i = R.i, a = -1, b = -1, n = 0; while (i > 0 && S[i - 1] > x) i--; while (i < L.length && S[i] <= x) i++; R.i = i;
+    if (B.sig !== this.sig && (!this.calm || this.due === B)) this._runs(B); const p = this.a, q = this.b, x = this.x, V = B.vis, R = B.runs[this.low ? (this.round ? 1 : 0) : 2], L = R.L, S = R.S, zmin = B.zmin, zmax = B.zmax, hi = Math.max(xr(zmin, p)[1], xr(zmax, q)[1]) + R.over; let i = R.i, a = -1, b = -1, n = 0; while (i > 0 && S[i - 1] > x) i--; while (i < L.length && S[i] <= x) i++; R.i = i;
     for (; i < L.length && S[i] <= hi; i++) {
       const e = L[i], on = e.on && !e.off ? 1 : 0; if (on !== R.on[i]) { const I = B.meshes[0].geometry.index; R.on[i] = on; this._write(I.array, R.at[i], e, on); I.addUpdateRange(R.at[i], e.pack.J.length); I.needsUpdate = true; }      // (broken by the rider, or whole again)
       if (!on || (e.model.until && e.x0 - x > e.model.until)) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; if (n < 5) V[n] = e; n++; if (a < 0) a = i; b = i;
@@ -333,7 +334,7 @@ export class Placer {
   // Every place where a model stands
   all(name) { for (const [m, L] of this.lists) if (m.name === name) return L; return []; }
   // 0 close, 1 a little simpler, 2 far away, 3 a box, 4 together with others
-  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain; if (m.small) return back || d > this.near * 1.5 ? 4 : 0; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? this.near * 1.3 : this.near * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
+  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain, N = m.nearOf ?? this.near; if (m.small) return back || d > N * 1.5 ? 4 : 0; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? N * 1.3 : N * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m) { const q = this.q; return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
   _sign() { this.sig = this.near * 1000 + (this.q.grass ?? 1) * 10 + (this.q.trees ?? 1); }      // what the lists of the pools depend on
@@ -345,8 +346,10 @@ export class Placer {
     const s = d < 36 ? 0 : d < 144 ? 1 : d < 400 ? 2 : d < 1000 ? 3 : d < 2500 ? 4 : d < 6400 ? 5 : 6, o = d < 676 && !e.low && e.zc < 2.2 ? 0.5 + s * 0.1 : 4 + s; for (const m of B.meshes) m.renderOrder = m.material.defines.CUT ? 30 + s : o;
   }
   // xr(z, out) → visible range [x0, x1] at that depth
+  // Another quality level in the middle of a ride (calm): the lists of the pools are written anew one after the other, one every eighth picture, and never all in the same one
+  _turns() { this.due = null; if ((this.beat = (this.beat || 0) + 1) % 8) return; for (const B of this.batches) if (B.pool && B.sig !== this.sig) { this.due = B; return; } this.calm = false; }
   update(xr) {
-    const p = this.a, q = this.b; this._sign(); this.round = xr(0, p)[0] < this.x - 4;
+    const p = this.a, q = this.b; this._sign(); if (this.calm) this._turns(); this.round = xr(0, p)[0] < this.x - 4;
     for (const B of this.batches) {
       const L = B.L; if (B.zmin === undefined) { B.zmin = Math.min(...L.map((e) => e.zc - e.zr)); B.zmax = Math.max(...L.map((e) => e.zc + e.zr)); } if (B.pool) { this._far(B, xr); continue; }
       const keep = this._keep(B.model), V = B.vis || (B.vis = []), a = xr(B.zmin, p), b = xr(B.zmax, q), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]); let key = 0, n = 0, i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;

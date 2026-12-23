@@ -67,10 +67,12 @@ export class Stage {
 
   // Another level. keep: while riding, with as many pixels as before and in the same buffers (new ones would stop the picture for a moment); they are made at the next calm moment
   setQuality(q, keep = false) {
-    this.quality = QUALITY[q] ? q : 'high'; const Q = this.q = QUALITY[this.quality]; this.kept = keep && !!this.full;
+    this.quality = QUALITY[q] ? q : 'high'; const Q = this.q = QUALITY[this.quality]; this.kept = keep && !!this.full; this.ebb = false; this.glow = 1;
     if (this.kept) { const n = this.full[0] * this.full[1], top = Math.min(this.room, Math.sqrt(Q.px / n)); this.least = Math.min(1, Math.sqrt(Q.least / n)); this.pace.start({ min: this.least, scale: Math.min(top, Math.sqrt(this.W * this.H / n)) }); this.pace.max = top; }
     else { this.room = 1; this.resize(true); this.pace.start({ min: this.least }); } this.size();
   }
+  // A level without glow is wanted but would need other shaders, which have to wait for the next stop: meanwhile the glow fades away, its passes are left out, and the picture may get as small as there
+  ease(q) { this.ebb = true; const n = this.full[0] * this.full[1]; this.pace.min = this.least = Math.min(this.least, Math.sqrt(QUALITY[q].least / n)); }
   // Tools that take over the clock (auto = false) get the full size
   get auto() { return this._auto; } set auto(v) { this._auto = v; if (!v && this.full) { this.room = 1; this.pace.start({ min: this.least }); this.resize(true); } }
 
@@ -108,13 +110,13 @@ export class Stage {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004) { const u = this.mVeil.uniforms; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
       this.rear?.draw(r, this.css, this.W / this.css[0]); this._shown(); this._adapt(dt); return;
     }
-    this._forget();
-    this.mPre.uniforms.t.value = this.rt.texture; this.mPre.uniforms.thr.value = F.threshold; this._run(this.mPre, M[0]);
-    for (let i = 1; i < M.length; i++) { this.mDown.uniforms.t.value = M[i - 1].texture; this.mDown.uniforms.px.value.set(1 / M[i - 1].width, 1 / M[i - 1].height); this._run(this.mDown, M[i]); }
+    this._forget(); if (this.ebb && this.glow > 0) this.glow = Math.max(0, this.glow - dt); const lit = this.glow > 0;
+    if (lit) { this.mPre.uniforms.t.value = this.rt.texture; this.mPre.uniforms.thr.value = F.threshold; this._run(this.mPre, M[0]);
+    for (let i = 1; i < M.length; i++) { this.mDown.uniforms.t.value = M[i - 1].texture; this.mDown.uniforms.px.value.set(1 / M[i - 1].width, 1 / M[i - 1].height); this._run(this.mDown, M[i]); } }
     let sh = 0; const s = this._sun || (this._sun = new THREE.Vector3()), f = this._fwd || (this._fwd = new THREE.Vector3());
-    if (sunDir && F.shafts > 0) { s.copy(sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera); this.camera.getWorldDirection(f); const vis = clamp((sunDir.dot(f) - 0.2) / 0.4, 0, 1); if (vis > 0) { sh = F.shafts * vis; const u = this.mShaft.uniforms; u.t.value = M[Math.min(1, M.length - 1)].texture; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.asp.value = asp; this._run(this.mShaft, this.rtS); } }
-    r.autoClear = false; for (let i = M.length - 1; i > 0; i--) { this.mUp.uniforms.t.value = M[i].texture; this.mUp.uniforms.px.value.set(1 / M[i].width, 1 / M[i].height); this.mUp.uniforms.k.value = 0.9; this._run(this.mUp, M[i - 1]); } r.autoClear = auto;
-    const u = this.mOut.uniforms; u.t.value = this.rt.texture; u.b.value = M[0].texture; u.sh.value = this.rtS.texture; u.bloom.value = F.bloom * 0.5; u.shafts.value = sh; u.speed.value = F.speed; u.sat.value = F.sat; u.contrast.value = F.contrast; u.vig.value = F.vignette; u.slowmo.value = F.slowmo; u.flash.value = F.flash; u.fade.value = F.fade; u.dim.value = F.dim; u.time.value = U.uTime.value % 10; u.asp.value = asp; this._run(this.mOut, null);
+    if (lit && sunDir && F.shafts > 0) { s.copy(sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera); this.camera.getWorldDirection(f); const vis = clamp((sunDir.dot(f) - 0.2) / 0.4, 0, 1); if (vis > 0) { sh = F.shafts * vis; const u = this.mShaft.uniforms; u.t.value = M[Math.min(1, M.length - 1)].texture; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.asp.value = asp; this._run(this.mShaft, this.rtS); } }
+    r.autoClear = false; if (lit) for (let i = M.length - 1; i > 0; i--) { this.mUp.uniforms.t.value = M[i].texture; this.mUp.uniforms.px.value.set(1 / M[i].width, 1 / M[i].height); this.mUp.uniforms.k.value = 0.9; this._run(this.mUp, M[i - 1]); } r.autoClear = auto;
+    const u = this.mOut.uniforms; u.t.value = this.rt.texture; u.b.value = M[0].texture; u.sh.value = this.rtS.texture; u.bloom.value = F.bloom * 0.5 * this.glow; u.shafts.value = sh * this.glow; u.speed.value = F.speed; u.sat.value = F.sat; u.contrast.value = F.contrast; u.vig.value = F.vignette; u.slowmo.value = F.slowmo; u.flash.value = F.flash; u.fade.value = F.fade; u.dim.value = F.dim; u.time.value = U.uTime.value % 10; u.asp.value = asp; this._run(this.mOut, null);
     this.rear?.draw(r, this.css, this.out[0] / this.css[0]); this._shown(); this._adapt(dt);
   }
   // The picture as it is now, as a still that covers the canvas while something is being prepared
@@ -130,8 +132,11 @@ export class Stage {
   }
   // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
   prime(scene, sun = null) {
-    const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash; scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
-    F.flash = Math.max(flash, 0.01); this.rear?.prime(true); this.render(scene, 0, sun); this.rear?.prime(false); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
+    const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash, out = [], empty = [], bare = [];
+    // (what lies outside of the first view, and copies of which there is none yet: the slipper that will be thrown later. The chip finishes a shader only when it is drawn with)
+    scene.traverse((o) => { if (o.isInstancedMesh && o.count === 0 && o.instanceMatrix.count) { o.count = 1; empty.push(o); } if (o.frustumCulled && (o.isMesh || o.isPoints)) { o.frustumCulled = false; out.push(o); } const R = o.isMesh && o.geometry.drawRange; if (R && R.count === 0) { R.count = 3; bare.push(R); } });
+    scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
+    F.flash = Math.max(flash, 0.01); this.rear?.prime(true); this.render(scene, 0, sun); this.rear?.prime(false); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; for (const o of empty) o.count = 0; for (const R of bare) R.count = 0; for (const o of out) o.frustumCulled = true; r.setRenderTarget(null);
   }
 
   // The size follows the chip (render/pace.js). When even the smallest one is too much, onSlow() is asked for a lower level
