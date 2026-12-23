@@ -12,6 +12,7 @@ import { loadGLB } from '../core/assets.js';
 import { patch, U } from './globals.js';
 import { heroShade } from './hero.js';
 import { lists, show } from './lists.js';
+import { CAST } from './caster.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (x, a, b) => (x < a ? a : x > b ? b : x), lerp = (a, b, t) => a + (b - a) * t, PI = Math.PI, TAU = PI * 2, RAD = PI / 180;
 const S01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, hill = (a, b, c, d, x) => S01(a, b, x) * (1 - S01(c, d, x)), frac = (x) => x - Math.floor(x), damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
@@ -51,7 +52,7 @@ function taper(src) {
 
 // ---------------------------------------------------------------------------------------------------- material
 function dress(mesh, u) {
-  const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; heroShade(mesh, false); m.name = 'M_Folk';
+  const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(CAST); mesh.frustumCulled = false; heroShade(mesh, false); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rough; varying float vRo; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.06 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.55;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;')); }, 'folk');

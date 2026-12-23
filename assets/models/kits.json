@@ -989,7 +989,7 @@
 "flowers_white":{"w":2.04,"h":0.49,"d":2.03,"x0":-0.92,"kind":"plant"},
 "flowers_purple":{"w":1.92,"h":0.49,"d":1.81,"x0":-0.91,"kind":"plant"},
 "shrub_a":{"w":2.5,"h":1.42,"d":2,"x0":-1.2,"kind":"plant"},
-"shrub_b":{"w":2.68,"h":0.68,"d":2.5,"x0":-1.3,"kind":"plant"},
+"shrub_b":{"w":2.12,"h":0.44,"d":1.49,"x0":-1.03,"kind":"plant"},
 "blueberry":{"w":2.1,"h":0.51,"d":2.05,"x0":-1.01,"kind":"plant"},
 "moss_stones":{"w":1.98,"h":0.52,"d":1.28,"x0":-1,"kind":"rock"},
 "rock_a":{"w":1.35,"h":0.76,"d":1.36,"x0":-0.67,"kind":"rock"},

@@ -23,7 +23,7 @@ Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 
 **Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
 
-Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler ekranın üstündeki çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+Ayarlarda **Kolay** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler ZIPLA düğmesinin çevresindeki halkayı doldurur; dolunca **Deli Mod** açılır, puanlar sekize katlanır.
 
 ## Oynama biçimleri
 

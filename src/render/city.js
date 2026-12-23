@@ -5,6 +5,7 @@ import { U } from './globals.js';
 import { Look, loadLooks } from './look.js';
 import { StreetMirror } from './shine.js';
 import { Kits, Placer, cheer } from './kits.js';
+import { CAST } from './caster.js';
 import { Street, Tiles } from './street.js';
 import { Wet } from './wet.js';
 import { Rain } from './rain.js';
@@ -103,6 +104,7 @@ export class CityWorld {
   // ---- light and air -------------------------------------------------------------------------------------------------------
   _light() {
     const L = this.look, n = this.q.shadow, l = this.light = new THREE.DirectionalLight(L.sun, L.power); l.castShadow = true; l.shadow.mapSize.set(n * (this.wide || 1), n); const e = this.box = 2.3, c = l.shadow.camera; c.left = c.bottom = -e; c.right = e * (this.wide === 2 ? 3 : 1); c.top = e; c.near = 0.5; c.far = 46; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.012; l.shadow.radius = 1.5; this.scene.add(l, l.target);
+    c.layers.set(CAST);      // the shadow map sees only this layer: one mesh for rider and bike (caster.js) and the people near him (folk.js)
     this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; this.mirror = new StreetMirror(this.stage.renderer, L).use(); U.uShadowT.value = null;
   }
   atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
@@ -114,9 +116,11 @@ export class CityWorld {
   // How far the full models reach: less on weak phones
   _near() { this.placer.near = (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[this.stage.q.lod] || this.biome.near || 26; }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
-  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.rain?.quality(q); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow * (this.wide || 1), q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.rain?.quality(q); this.placer.q = q; this.placer.calm = calm; this.placer.dirty(); if ((this.softLate = calm)) return; this._shade(); this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
   // A second window beside that of the hero in the shadow map, for the folk (render/folk.js). To be called while the level loads: the map is made anew
-  folkShadow(on) { const l = this.light, c = l?.shadow.camera; this.wide = on ? 2 : 1; U.uFolkK.value.set(1 / this.wide, 0, 0, 0); if (!l) return; c.right = this.box * (on ? 3 : 1); c.updateProjectionMatrix(); this.applyQuality(true); }
+  // The picture of the shadows, in the size of the level: a new buffer, so never while somebody rides
+  _shade() { const q = this.stage.q, s = this.light?.shadow; if (!s) return; s.mapSize.set(q.shadow * (this.wide || 1), q.shadow); s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = null; U.uShadowT.value = null; }
+  folkShadow(on) { const l = this.light, c = l?.shadow.camera; this.wide = on ? 2 : 1; U.uFolkK.value.set(1 / this.wide, 0, 0, 0); if (!l) return; c.right = this.box * (on ? 3 : 1); c.updateProjectionMatrix(); this._shade(); }
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
   xr = (z, o) => { const c = this.cam; if (this._back) { o[0] = c.position.x - 60; o[1] = c.position.x + 60; return o; } const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); o[0] = c.position.x + d * this._ta; o[1] = this._tb === null ? far : Math.min(far, c.position.x + d * this._tb); return o; };
 

@@ -29,15 +29,15 @@ export class Balloons {
     }
     for (const [m, L] of by) for (const far of m.far ? [0, 1] : [null]) {
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; });
-      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const k = L[0].haze ?? haze, o = new THREE.Mesh(g, k ? this._clear(p.material, k) : p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
+      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const k = L[0].haze ?? haze, o = new THREE.Mesh(g, k ? this._clear(p.material, k, L[0].dim) : p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
       this.sets.push({ L, far, at, meshes });
     }
     if (this.all.some((b) => !b.still)) this._flames(); w.addUpdater((dt) => this.update(dt));
   }
-  // The same material with less haze
-  _clear(m, k) {
+  // The same material with less haze and, if wanted, darker (dim: red, green, blue)
+  _clear(m, k, dim = null) {
     let a = this.airs.find((q) => q.k === k); if (!a) this.airs.push(a = { k, v: { value: new THREE.Vector4() } });
-    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines }, uniforms: { ...m.uniforms, uFogP: a.v }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite });
+    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines, ...(dim && { DIM: `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )` }) }, uniforms: { ...m.uniforms, uFogP: a.v }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite });
   }
   // The flame of the burner and the light it throws into the cloth: two small additive pictures per balloon, one draw call, only while one burns
   _flames() {

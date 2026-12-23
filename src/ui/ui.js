@@ -27,13 +27,13 @@ const MOVES = [['flipb', 'Geri takla'], ['flipf', 'İleri takla'], ['super', 'Su
 const TIPS = ['Zıplamak için basılı tut, rampanın ucunda bırak.', 'Hareketi yere değmeden bitir, yoksa düşersin.', 'Hareket yaptıkça Deli Mod dolar. Dolunca puanlar ×8 olur.', 'Merdivende sola git: duvara, sağa git: çatıya çıkarsın.', 'Dişlilerin çoğunu topla: hedef üstte yazar.', 'Dayı peşindeyse fren yok, hızlan!', 'Rampadan önce bir hareketi basılı tut: uçta onunla zıplarsın.', 'İki teker aynı anda yere değerse hızlanırsın.'];
 // What to press, right where it is pressed (at: l the left thumb, r the jump button, m the tricks). then: what comes after it, while the button is held
 export const HINTS = {
-  steer: { at: 'l', key: ['left', 'right'], text: 'Sağa sola git, dişlileri topla', keys: '← →' }, jump: { at: 'r', key: 'action', text: 'Basılı tut', then: 'Rampanın ucunda bırak', keys: 'Boşluk' }, flipB: { at: 'l', air: true, key: 'left', text: 'Havada bas: geri takla', keys: '←' }, flipF: { at: 'l', air: true, key: 'right', text: 'Havada bas: ileri takla', keys: '→' },
-  trick: { at: 'r', air: true, key: 'action', text: 'Havadayken bir daha bas', keys: 'Boşluk' }, fast: { at: 'l', key: 'right', text: 'Basılı tut, hızlan', keys: '→' }, manual: { at: 'l', key: 'left', text: 'Yerde basılı tut: tek teker', keys: '←' }, crazy: { at: 'r', text: 'Hareket yaptıkça halka dolar. Dolunca Deli Mod: puanlar ×8', bar: 'Hareket yaptıkça üstteki çubuk dolar. Dolunca Deli Mod: puanlar ×8' }, dayi: { at: 'l', text: 'Dayı geliyor! Düşme, kaç!' },
+  steer: { at: 'l', key: ['left', 'right'], text: 'Sağa sola git,|dişlileri topla', keys: '← →' }, jump: { at: 'r', key: 'action', text: 'Basılı tut', then: 'Rampanın|ucunda bırak', keys: 'Boşluk' }, flipB: { at: 'l', air: true, key: 'left', text: 'Havada bas:|geri takla', keys: '←' }, flipF: { at: 'l', air: true, key: 'right', text: 'Havada bas:|ileri takla', keys: '→' },
+  trick: { at: 'r', air: true, key: 'action', text: 'Havadayken|bir daha bas', keys: 'Boşluk' }, fast: { at: 'l', key: 'right', text: 'Basılı tut, hızlan', keys: '→' }, manual: { at: 'l', key: 'left', text: 'Yerde basılı tut:|tek teker', keys: '←' }, crazy: { at: 'r', text: 'Hareket yaptıkça|halka dolar. Dolunca|Deli Mod: puanlar ×8', bar: 'Hareket yaptıkça üstteki çubuk dolar. Dolunca Deli Mod: puanlar ×8' }, dayi: { at: 'l', text: 'Dayı geliyor!|Düşme, kaç!' },
 };
 // The same tips for riders who steer with the stick
 const FREE = {
-  steer: { text: 'Yana it, dişlileri topla' }, flipB: { at: 'm', key: 'flipb', text: 'Havada dokun: geri takla', keys: 'Q' }, flipF: { at: 'm', key: 'flipf', text: 'Havada dokun: ileri takla', keys: 'E' }, fast: { key: 'up', text: 'Yukarı it, hızlan', keys: '↑' }, dayi: { key: 'up', text: 'Dayı geliyor! Yukarı it, hızlan', keys: '↑' },
-  brake: { at: 'l', key: 'brake', text: 'Aşağı çek: fren', keys: '↓' }, transfer: { at: 'l', key: 'left', text: 'Merdivende sola it: duvara çık', keys: '←' },
+  steer: { text: 'Yana it,|dişlileri topla' }, flipB: { at: 'm', key: 'flipb', text: 'Havada dokun:|geri takla', keys: 'Q' }, flipF: { at: 'm', key: 'flipf', text: 'Havada dokun:|ileri takla', keys: 'E' }, fast: { key: 'up', text: 'Yukarı it, hızlan', keys: '↑' }, dayi: { key: 'up', text: 'Dayı geliyor!|Yukarı it, hızlan', keys: '↑' },
+  brake: { at: 'l', key: 'brake', text: 'Aşağı çek: fren', keys: '↓' }, transfer: { at: 'l', key: 'left', text: 'Merdivende sola it:|duvara çık', keys: '←' },
 };
 let first = false;                                                    // the very first ride: one thing after the other, the way up the wall comes later
 export const hintOf = (id, free) => (first && id === 'transfer' ? undefined : free && FREE[id] ? { ...HINTS[id], ...FREE[id] } : HINTS[id]);
@@ -41,6 +41,10 @@ const SHOUT = {
   dayi: { start: ['Heey! Yavaş evladım!', 'Hop hop hop!', 'Çayımı döktün!'], shout: ['Gel buraya!', 'Dur, kaçma!', 'Burası yarış pisti mi?', 'Babanı tanıyorum!', 'Merdivenden inilir mi öyle?', 'O bisikleti alırım!'], throw: ['Al sana terlik!', 'Tut bunu!'], caught: ['Yakaladım!'], take: ['Yakaladım! Ver o bisikleti!', 'Bitti bu iş! İn bakayım!', 'Eve yürüyerek gidersin!', 'Bu bisiklet artık benim!'], escape: ['Eve de mi gitmeyeceksin!', 'Yarın yine geç buradan!', 'Dizlerim, dizlerim…'], hit: ['Oh olsun!'] },
   teyze: { shout: ['Saksılarım!', 'Aaa, terbiyesiz!', 'Yeni sildim orayı!'], hit: ['İyi mi oldu?'], miss: ['Terliğimi geri getir!'] }, kopek: {},
 };
+// Nobody says the same thing twice before everything has been said
+const DECK = {}, lineOf = (kind, what) => { const L = SHOUT[kind]?.[what], k = kind + what; if (!L) return ''; if (!DECK[k]?.length) { DECK[k] = L.slice().sort(() => Math.random() - 0.5); if (L.length > 1 && DECK[k].at(-1) === DECK[k + 1]) DECK[k].reverse(); } return (DECK[k + 1] = DECK[k].pop()); };
+// Two lines of about the same length, when a text has more letters than there is room for (a number stays with its word)
+const fold = (s, n) => { if (s.length <= n) return esc(s); let at = -1; for (let i = s.indexOf(' '); i > 0; i = s.indexOf(' ', i + 1)) if (!/\d/.test(s[i - 1]) && (at < 0 || Math.abs(i - s.length / 2) < Math.abs(at - s.length / 2))) at = i; return at < 0 ? esc(s) : `${esc(s.slice(0, at))}<br>${esc(s.slice(at + 1))}`; };
 
 export class UI {
   constructor(root, game) { this.root = root; this.g = game; this.scr = null; this.name = ''; this.last = {}; this.news = []; this.touch = false; this.ts = 1; this._hud(); }
@@ -97,12 +101,12 @@ export class UI {
     const pr = Math.round(d.progress * 500) / 5; if (L.pr !== pr) { L.pr = pr; e.done.style.clipPath = `inset(-10px ${100 - pr}% -10px -10px)`; this._dot(e.dot, pr); }
     { const gh = d.ghost == null ? null : Math.round(clamp(d.ghost, 0, 1) * 500) / 5; if (L.gh !== gh) { L.gh = gh; e.ghost.hidden = gh === null; if (gh !== null) this._dot(e.ghost, gh); } }
     // (the dayı has him: no more buttons and messages, only the two of them)
-    { const halt = !!g.run?.halt; if (L.halt !== halt) { L.halt = halt; if (halt) { this.pads.classList.remove('on'); this._releasePads(); this._noTip(); this._quiet(); this.news.length = 0; } this.h.classList.toggle('halt', halt); } }
+    { const halt = !!g.run?.halt; if (L.halt !== halt) { L.halt = halt; if (halt) { this.pads.classList.remove('on'); this._releasePads(); this._noTip(); this._quiet(); this.news.length = 0; clearTimeout(this._nextT); } this.h.classList.toggle('halt', halt); } }
     const lv = d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { if (this.big && !this.big.crazy) this._quiet(); e.live.innerHTML = `${esc(lv)}<small></small>`; } L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
     flip('low', e.live, 'low', !!d.low); flip('lo', this.h, 'lo', !!(lv && d.low)); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
-    { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud') { this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
-      if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && d.flow > 0.5 && d.air === 0 && !T.crazy && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride') this.hint('crazy'); }
+    { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told || this.say) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud') { this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
+      if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && !first && d.flow > 0.5 && d.air === 0 && !T.crazy && !this.say && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride' && this._calm(3.4)) this.hint('crazy'); }
     if (this.touch) { const air = d.air > 0.12; if (L.b3 !== air) { L.b3 = air; this.pads.classList.toggle('air', air); e.act.textContent = air ? (g.run.assist ? 'HAREKET' : 'BARSPIN') : 'ZIPLA'; e.b3.classList.toggle('small', air); } flip('new', this.pads, 'new', !!this.fresh && !(T.trick >= 1));
       // lit: going on now or under the thumb; faded: no room for it any more before the landing
       const R = g.run, K = R.tricks, S = R.sim; for (const n of this.moves) { const k = n.dataset.k, on = g.input.held[k] || K.cur === k || (S.flip && (S.flip.dir > 0 ? 'flipb' : 'flipf') === k), c = on ? 'on' : air && !K.fits(k, 0.07) ? 'no' : ''; if (n.className !== c && !n.classList.contains('want')) n.className = c; } }
@@ -116,10 +120,15 @@ export class UI {
   }
   _quiet() { clearTimeout(this._bigT); this.big?.n.remove(); this.big = null; }
   // The left edge: what is paid, one line; a white pennant for what has been won
-  _slip(html, cls = 'ln', ms = 1700, on = false) { const t = performance.now(); if (cls !== 'flag' && t < (this.flagT || 0)) return; const n = el(`<div class="${cls}" style="animation-duration:${ms}ms${on ? `;animation-delay:-${ms * 0.12}ms` : ''}">${html}</div>`); this.e.pts.replaceChildren(n); clearTimeout(this._slipT); this._slipT = setTimeout(() => n.remove(), ms * (on ? 0.88 : 1)); }
+  // key: the same once more (×3, ×4) only changes its number. Everything stands long enough to be read: what comes sooner waits, and only the last of them
+  _slip(html, cls = 'ln', ms = 1700, key = '') {
+    const t = performance.now(), S = this.slip, on = !!key && S?.key === key && t < S.t + 1600; if (cls !== 'flag' && t < (this.flagT || 0)) return; clearTimeout(this._nextT); if (!on && cls !== 'flag' && S && t < S.t + 700) { this._nextT = setTimeout(() => this._slip(html, cls, ms, key), S.t + 700 - t); return; }
+    const n = el(`<div class="${cls}" style="animation-duration:${ms}ms${on ? `;animation-delay:-${ms * 0.12}ms` : ''}">${html}</div>`); this.e.pts.replaceChildren(n); this.slip = { key, t }; clearTimeout(this._slipT); this._slipT = setTimeout(() => n.remove(), ms * (on ? 0.88 : 1));
+  }
   _paid(name, pts) { const t = performance.now(), P = this.pay?.name === name && t - this.pay.t < 1400 ? this.pay : (this.pay = { name, n: 0, sum: 0 }); P.n++; P.sum += pts; P.t = t; return P; }
   _star(i, text) { if (!this.g.save.best(this.g.def.id)?.stars[i]) this.news.push(`${icon('star')}<span>${text}</span>`); }
-  landed(e) { const s = e.scored; if (!s?.points) return; if (s.tricks) this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade); else if (e.air >= 1.5) this._slip(`<span>${esc(s.name)}</span><b>+${num(s.points)}</b>`); }
+  // just: what this landing has brought a moment ago. The name of the jump joins it, so that a landing is one message and not two
+  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { t: performance.now(), n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade) }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(s.name)}</span><b>+${num(s.points)}</b>`); } }
   crashed(e, lives) {
     const T = this.s.taught, k = 'fall:' + e.reason, [head, help] = OUCH[e.reason] || OUCH.default; let sub = help; if (lives > 0) sub = `${lives} can kaldı`; else if ((T[k] || 0) >= 2) sub = pick(JOKE); this._noTip(); if (lives === 0) { this.toast('Yolun sonu!', 'crash'); return; }
     T[k] = (T[k] || 0) + 1; T.fall = (T.fall || 0) + 1; this.g.save.write(); this.toast(`${head}<small>${sub}${T.fall < 3 ? `<br>${this.touch ? 'Dokun' : 'Boşluğa bas'}, devam et` : ''}</small>`, 'crash', 2300);
@@ -128,7 +137,9 @@ export class UI {
     const T = this.s.taught, B = this.big, name = (e.name || 'Kırdın').replace(/!$/, ''); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
     if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); s.textContent = '+' + num(e.points); return; }
-    const P = this._paid(name, e.points); if (e.smash && P.n < 2) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, P.n > (e.smash ? 2 : 1));
+    const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
+    // (one crate is no news, a row of them is)
+    const P = this._paid(name, e.points); if (e.smash && P.n < 3) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, name);
   }
   _ring() { this.e.b3.classList.add('hit'); clearTimeout(this._ringT); this._ringT = setTimeout(() => this.e.b3.classList.remove('hit'), 420); }
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
@@ -138,7 +149,7 @@ export class UI {
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
   finished(r, tour) {
-    this.pads.classList.remove('on'); this._releasePads(); this._noTip(); this.news.length = 0; if (r?.way === 'duel') { this.toast(r.r.win ? `Kazandın!<small>${esc(r.r.foe)} geride kaldı</small>` : `${esc(r.r.foe)} kazandı<small>Bir daha dene</small>`, '', 2200); return; }
+    this.pads.classList.remove('on'); this._releasePads(); this._noTip(); this._hush(); this.news.length = 0; clearTimeout(this._nextT); if (r?.way === 'duel') { this.toast(r.r.win ? `Kazandın!<small>${esc(r.r.foe)} geride kaldı</small>` : `${esc(r.r.foe)} kazandı<small>Bir daha dene</small>`, '', 2200); return; }
     const T = tour, why = T && { full: 'Üç canın da duruyor', back: 'Düşmedin: bir can geri geldi', fell: `${T.lives} can kaldı`, lazy: T.done ? 'Hareket yok, son can da gitti' : `${NEED} hareket yapmadın: bir can gitti` }[T.why]; this.toast(T ? `${T.stage + 1}. parkur bitti<small>${why}</small>` : 'Finiş!', '', T ? 2500 : 1900);
   }
   countdown(n) {
@@ -150,24 +161,35 @@ export class UI {
   // The three stars of the trail and what they want. open: only while one of them is missing
   aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
   // What the neighbours have to say, in a bubble over their heads (place(x, y): from the game, every frame)
-  shout(kind, what) { const L = SHOUT[kind]?.[what]; if (!L) return; this.say?.remove(); const n = this.say = el(`<div class="say">${pick(L)}</div>`); this.over.append(n); this.sayW = n.offsetWidth; clearTimeout(this._sayT); this._sayT = setTimeout(() => { n.remove(); if (this.say === n) this.say = null; }, what === 'take' ? 3200 : 1700); }
+  // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, and what the dayı mutters while he runs comes only after a pause
+  shout(kind, what) {
+    const t = performance.now(), end = what === 'take' || what === 'caught' || what === 'escape' || what === 'miss', idle = kind === 'dayi' && what === 'shout'; if (!end && (this.tip || this.big || t < (this.flagT || 0) || (idle && t < (this.sayEnd || 0) + 2400))) return; const s = lineOf(kind, what); if (!s) return;
+    this._hush(); const n = this.say = el(`<div class="say">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
+  }
+  _hush() { clearTimeout(this._sayT); this.say?.remove(); this.say = null; }
+  // The same words for the small line of a call: “Oh olsun!”
+  quote(kind, what) { const s = lineOf(kind, what); this._hush(); return s && `<small>“${s}”</small>`; }
   place(x, y) { if (this.say) this.say.style.transform = `translate(-50%, -100%) translate(${Math.round(x)}px, ${Math.round(y)}px)`; }
   // A goal has been reached in the middle of the ride
-  goal(q) { this.news.push(`${lineIcon('check')}<span>${esc(q.text)}</span><b>${icon('gear')}+${q.pay}</b>`); }
+  goal(q) { this.news.push(`${lineIcon('check')}<span>${fold(q.text, (Math.min(innerWidth * 0.86, 420) - 150) / 8.2)}</span><b>${icon('gear')}+${q.pay}</b>`); }
   hint(id) {
-    const g = this.g, F = g.run?.free, T = this.s.taught, H = hintOf(id, F), stay = () => { clearTimeout(this._tipT); this._tipT = setTimeout(() => this._noTip(), H.key ? 4600 : 3600); }; if (!H) return; if (this.tip?.id === id && !this.tip.ok) { stay(); return; } this._noTip(); if (H.at === 'm') this.fresh = false;
-    const n = el(`<div class="tip ${H.at}${H.key === 'flipb' ? ' fb' : ''}" role="status">${this.touch || !H.keys ? '' : `<kbd>${H.keys}</kbd>`}<span>${!this.touch && H.bar || H.text}</span></div>`); this.over.append(n); this.tip = { id, H, n, had: T[id] || 0, t: performance.now() }; stay();
+    const g = this.g, F = g.run?.free, T = this.s.taught, H = hintOf(id, F), stay = () => { clearTimeout(this._tipT); this._tipT = setTimeout(() => this._noTip(), H.key ? 4600 : 3600); }; if (!H) return; if (this.tip?.id === id && !this.tip.ok) { stay(); return; } this._noTip(); this._hush(); if (H.at === 'm') this.fresh = false;
+    const n = el(`<div class="tip ${H.at}${H.key === 'flipb' ? ' fb' : ''}" role="status">${this.touch || !H.keys ? '' : `<kbd>${H.keys}</kbd>`}<span>${this._lines(!this.touch && H.bar || H.text)}</span></div>`); this.over.append(n); this.tip = { id, H, n, had: T[id] || 0, t: performance.now() }; stay();
     if (!H.key) { T[id] = (T[id] || 0) + 1; g.save.write(); } for (const k of [].concat(H.key || (id === 'crazy' ? 'action' : []))) this.pads.querySelector(k === 'action' ? '.b3' : k.startsWith('flip') ? `.moves [data-k=${k}]` : F ? '.stick' : k === 'left' ? '.b1' : '.b2')?.classList.add('want');
   }
+  // ('|' in a tip: a new line on the phone, where it stands beside the thumb)
+  _lines(s) { return s.replaceAll('|', this.touch ? '<br>' : ' '); }
+  // Nothing to do for so many seconds: no ramp, no tip and nobody who waits (then there is time to explain something)
+  _calm(sec) { const R = this.g.run, T = R.track, x = R.sim.x, to = x + sec * Math.max(7, R.sim.speed); if (R.hunter) return false; for (const q of T.marks) if (q.type === 'lip' && q.x > x && q.x < to) return false; for (const q of T.hints) if (q.x > x && q.x < to) return false; for (const q of T.hunts || []) if (q.x - 20 < to && q.x1 > x) return false; for (const q of T.people || []) if (q.x > x && q.x < to) return false; return true; }
   // From the game: the tip has been followed, or its time is up
-  clearHint() { const t = this.tip; if (!t || t.ok) return; if ((this.s.taught[t.id] || 0) <= t.had && this.g.flipTip !== t.id) { this._noTip(); return; } if (t.H.then && this.g.input.is('action')) { t.then = true; t.n.lastElementChild.textContent = t.H.then; t.n.querySelector('kbd')?.remove(); return; } this._followed(); }
+  clearHint() { const t = this.tip; if (!t || t.ok) return; if ((this.s.taught[t.id] || 0) <= t.had && this.g.flipTip !== t.id) { this._noTip(); return; } if (t.H.then && this.g.input.is('action')) { t.then = true; t.n.lastElementChild.innerHTML = this._lines(t.H.then); t.n.querySelector('kbd')?.remove(); return; } this._followed(); }
   _followed() { const t = this.tip; t.then = false; t.ok = true; this._still(); t.n.querySelector('kbd')?.remove(); t.n.prepend(el(lineIcon('check'))); clearTimeout(this._tipT); this._tipT = setTimeout(() => this._noTip(), Math.max(700, 1500 - performance.now() + t.t)); }
   _still() { for (const b of this.pads.querySelectorAll('.want')) b.classList.remove('want'); }
   _noTip() { clearTimeout(this._tipT); this.tip?.n.remove(); this.tip = null; this._still(); }
 
   // ---- screens -------------------------------------------------------------------------------------------------------------
   show(name, data) {
-    this.name = this.root.dataset.scr = name; this.shut(); this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this._noTip(); } if (name === 'menu' || name === 'results') { this._quiet(); this.cnt = this.say = null; this.over.replaceChildren(); this.e.pts.replaceChildren(); this.news.length = 0; this.last = { f24: this.last.f24 }; }
+    this.name = this.root.dataset.scr = name; this.shut(); this.scr?.remove(); this.scr = null; const ride = name === 'hud'; this.h.hidden = !(ride || name === 'pause'); this.pads.classList.toggle('on', ride); if (!ride) { this._releasePads(); this._noTip(); } if (name === 'menu' || name === 'results') { this._quiet(); this._hush(); clearTimeout(this._nextT); this.slip = this.just = null; this.cnt = null; this.over.replaceChildren(); this.e.pts.replaceChildren(); this.news.length = 0; this.last = { f24: this.last.f24 }; }
     if (ride) { const R = this.g.run; this.last.shown = R.tricks.score; this.last.full = this.last.top = undefined; if (!R.time) { this.fresh = first = this.rookie && this.s.set.help !== 'expert'; this.news.length = 0; } return; } const f = this['_' + name]; if (f) { this.scr = f.call(this, data); this.root.append(this.scr); this.scr.ready?.(); if (!this.touch) this.scr.querySelector('[data-first]')?.focus({ preventScroll: true }); }
   }
   refresh() { this._setTouch(); }
