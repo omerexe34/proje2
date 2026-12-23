@@ -88,9 +88,9 @@ def path(r, x, y, a, L, n=16, bend=.22, pull=None):
 def lane(cv): return np.abs((cv.y - F(1.2) + 2) % 4 - 2)                      # distance to the middle of the lane (z = -1.2: the game lays v = -z / 4)
 
 
-def tyres(cv, tracks, depth, seed):
+def tyres(cv, tracks, depth, seed, worn=(-1.5, .6)):
     """Tracks of knobbly tyres along the lane, each with its own way: (y, sway, phase, half width, how deep) → height, how hard pressed 0..1. Blocks of rubber leave their print, the soil swells at both sides."""
-    H = np.zeros((cv.n, cv.n), F); M = np.zeros((cv.n, cv.n), F); rag = cv.band(seed, .011) * F(.10) + cv.band(seed + 1, .034) * F(.14); wear = smooth(-1.5, .6, cv.band(seed + 2, .7, ax=2.5) + .3 * cv.band(seed + 3, .07)); w2 = 2 * np.pi * cv.u
+    H = np.zeros((cv.n, cv.n), F); M = np.zeros((cv.n, cv.n), F); rag = cv.band(seed, .011) * F(.10) + cv.band(seed + 1, .034) * F(.14); wear = smooth(*worn, cv.band(seed + 2, .7, ax=2.5) + .3 * cv.band(seed + 3, .07)); w2 = 2 * np.pi * cv.u
     for i, (y0, sway, ph, w, k) in enumerate(tracks):
         d = (cv.y - F(y0) - F(sway) * np.sin(w2 + ph) - F(sway * .35) * np.sin(2 * w2 + 2.1 * ph)); d = (d + 2) % 4 - 2; q = d / F(w) + rag; on = smooth(1.18, .72, np.abs(q)) * wear * F(k); lug = cv.u * 76 + np.abs(q) * F(.42) * (1 if i % 2 else -1); mid = smooth(.30, .20, np.abs((lug % 1) - .5)) * smooth(.52, .44, np.abs(q)); side = smooth(.32, .22, np.abs(((lug + .5) % 1) - .5)) * smooth(.50, .60, np.abs(q)) * smooth(1.02, .94, np.abs(q)); rim = np.exp(-((np.abs(q) - 1.45) / .32) ** 2) * wear * F(k)
         H = H - on * F(depth) * (F(.42) + F(.58) * np.maximum(mid, side)) + rim * F(depth * .42); M = np.maximum(M, on)
@@ -98,14 +98,12 @@ def tyres(cv, tracks, depth, seed):
 
 
 def trail(seed=1901):
-    """The lane: black earth kneaded by the rain, stones of the stream in it, roots that dive in and out, prints of tyres, a few leaves."""
-    cv = Canvas(FINE, 4.0, seed); T, M = tyres(cv, ((2.15, .10, .3, .032, 1.0), (1.72, .07, 2.6, .030, .7), (1.27, .09, 4.1, .032, 1.0), (.86, .11, 1.2, .029, .75), (.42, .08, 5.3, .031, .9), (3.62, .10, 3.3, .030, .8), (2.62, .06, .9, .028, .55)), .015, 131); big = cv.band(21, 1.3); packed = smooth(1.95, .7, lane(cv) + .16 * big); loose = sat(.16 + .72 * (1 - packed) + .40 * smooth(.2, 1.5, cv.band(22, .35) + .5 * cv.band(23, .08))) * (1 - .6 * M); r = np.random.default_rng(71)
-    H, c = earth(cv, 41, loose, sat(M * .9 + .25 * packed), .85, T + cv.band(24, .30) * F(.0050)); hol = smooth(.2, -1.4, cv.band(24, .30) + .35 * big); c = c * (1 - F(.20) * M - F(.26) * hol)[..., None]; L = []                   # hollows hold the water: darker
-    for x, y, a, l, w in ((.55, -.35, 1.32, 2.3, .030), (2.35, 4.15, -1.75, 1.9, .025), (3.15, .10, 1.95, 1.5, .021), (1.45, 1.55, .55, 1.2, .015)):
-        P = path(r, x, y, a, l, 18, .17); L.append((P, w, .006)); [L.append((path(r, *P[k], a + s * r.uniform(.5, .95), l * r.uniform(.25, .5), 10, .22), w * .55, .003)) for k, s in ((5, 1), (9, -1), (13, 1))]
-    H, c, rt = roots(cv, H - F(.004), c, L, 75, bury=.55); free = 1 - sat(rt * 2)
-    H, c = pebbles(cv, H, c, 620, .012, .036, 45, (.30 + .7 * (1 - packed)) * free, .50, power=1.8); H, c = pebbles(cv, H, c, 130, .032, .060, 49, (.25 + .8 * (1 - packed)) * free, .52, power=1.6); H, c = pebbles(cv, H, c, 26, .060, .115, 47, (.10 + .9 * smooth(.9, 1.7, lane(cv))) * free, .58, mossy=.30, power=1.0)
-    dr = Draw(cv); leaves(cv, dr, 120, 52, (.034, .062), where=.25 + .75 * (1 - packed)); twigs(cv, dr, 12, 53); U.needles(cv, dr, many(cv, 700), 51, ('#7d5a30', '#6b4a28', '#9a7a45'), (.014, .030), .0009, where=.25 + .75 * (1 - packed)); H, c = litter(cv, H, c, dr); wetgloss = sat(.15 + .55 * packed + .4 * M).astype(F)
+    """The lane: black earth kneaded by the rain, small stones of the stream in it, prints of tyres, a few leaves. Nothing in it is large enough to be known again: the picture comes back every 4 m, and
+    the roots and big stones it once had lay under the wheel at the same place again and again."""
+    cv = Canvas(FINE, 4.0, seed); T, M = tyres(cv, ((2.15, .035, .3, .032, .9), (1.27, .030, 4.1, .031, .8), (.86, .040, 1.2, .029, .6), (3.62, .035, 3.3, .030, .7), (2.62, .025, .9, .028, .5)), .0075, 131, (-5.5, 1.5)); big = cv.band(21, 1.3); packed = smooth(1.95, .7, lane(cv) + .16 * big); loose = sat(.16 + .72 * (1 - packed) + .40 * smooth(.2, 1.5, cv.band(22, .35) + .5 * cv.band(23, .08))) * (1 - .6 * M); r = np.random.default_rng(71)
+    H, c = earth(cv, 41, loose, sat(M * .9 + .25 * packed), .85, T + cv.band(24, .30) * F(.0050)); hol = smooth(.2, -1.4, cv.band(24, .30) + .35 * big); c = c * (1 - F(.13) * M - F(.17) * hol)[..., None]                   # hollows hold the water: darker
+    H = H - F(.004); H, c = pebbles(cv, H, c, 1500, .008, .020, 45, .30 + .7 * (1 - packed), .50, power=1.6); H, c = pebbles(cv, H, c, 420, .018, .034, 49, .30 + .7 * (1 - packed), .56, power=1.8)
+    dr = Draw(cv); leaves(cv, dr, 90, 52, (.022, .038), where=.25 + .75 * (1 - packed)); twigs(cv, dr, 26, 53, (.05, .11)); U.needles(cv, dr, many(cv, 700), 51, ('#7d5a30', '#6b4a28', '#9a7a45'), (.014, .030), .0009, where=.25 + .75 * (1 - packed)); H, c = litter(cv, H, c, dr); wetgloss = sat(.15 + .55 * packed + .4 * M).astype(F)
     return Ground(cv, H, c, wetgloss * F(.9), .04)
 
 
