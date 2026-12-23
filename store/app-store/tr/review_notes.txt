@@ -16,7 +16,7 @@ NASIL OYNANIR (dik ekran, iki başparmak)
 2. Sol çubuk yerdeyken: sola ve sağa yön, yukarı hızlı pedal, aşağı fren.
 3. Sağdaki "ZIPLA": basılı tut, bırakınca zıplar. Üstündeki altı düğmenin her biri havada tek dokunuşla bir hareket yapar.
 4. Sol çubuk havadayken: aşağı geri takla, yukarı ileri takla, bırakınca dönüş durur.
-"Yardımlı" ayarında bisiklet kendi pedal çevirir, taklalar kendiliğinden biter. Bir parkurun tamamını görmenin en kolay yolu budur.
+"Ayarlar" → "Kontrol" → "Kolay" seçilirse bisiklet kendi pedal çevirir, taklalar kendiliğinden biter. Bir parkurun tamamını görmenin en kolay yolu budur.
 Düşen sürücü biraz sonra yeniden bisikletin üstündedir.
 
 AÇILAN ŞEYLER
