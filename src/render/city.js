@@ -100,6 +100,22 @@ export class CityWorld {
     // the strip of ground at the foot of the wall: trees and things of the people who live there. Own numbers: the light bake counts on the order of r()
     const r = rng(T.seed * 17 + 3), L = [green, yard].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && L[1].length) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0, l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); if (e) e.low = e.noshade = true; }
   }
+  // The edge of the street above the lower quarter: railings, low walls and plants in runs with gaps between them. Own numbers (the light bake counts on the order of r()). Nothing on the way
+  // through the air down to a roof, where the street bends or breaks off, or where something else stands
+  brink(list, { z = 1.97, run = [2, 4], gap = [3, 9] } = {}) {
+    const T = this.track, r = rng(T.seed * 31 + 7), names = list.filter((n) => this.kits.has(n)), roofs = (T.sides || []).filter((d) => d.z0 > 2); let last = '', left = 0; if (!names.length) return;
+    for (let x = T.x0 + 3; x < T.finishX + 70;) {
+      if (left < 1) { x += gap[0] + r() * (gap[1] - gap[0]); left = run[0] + Math.floor(r() * (run[1] - run[0] + 1)); }
+      const l = names.filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || names[0], m = this.kits.get(n), w = m.wall, a = T.street(x), s = (T.street(x + w) - a) / w;
+      if ([0.25, 0.5, 0.75].some((k) => Math.abs(T.street(x + w * k) - a - s * w * k) > 0.05) || roofs.some((d) => x + w > d.x0 - 15 && x < d.x1 + 8) || !this._free(m, x, z, 0.25, (q) => q.kind === 'edge')) { x += 1.2; continue; }
+      const e = this.put(n, { x, z, y: a + 0.015, slope: s, order: 1 }); if (e) e.front = true; last = n; left--; x += w + 0.04;
+    }
+  }
+  // Garden walls between two houses: from x0 on, as many as there is room for; they follow the slope of the street
+  fence(x0, x1, list, { z = -6.05, tints = [] } = {}) {
+    const T = this.track, r = rng(Math.round(x0 * 8) + 11), names = list.filter((n) => this.kits.has(n)); let x = x0 + 0.05, last = '';
+    for (;;) { const l = names.filter((n) => x + this.kits.get(n).wall < x1 + 0.1), n = l.find((q) => q !== last && r() < 0.6) || l[0]; if (!n) return; const m = this.kits.get(n), w = m.wall, s = (this.H(x + w, z + 0.2) - this.H(x, z + 0.2)) / w; if (Math.abs(s) < 0.3) this.put(n, { x, z, y: this.H(x, z + 0.2), slope: s, tint: tints.length ? tints[Math.floor(r() * tints.length)] : null, order: 6 }); last = n; x += w + 0.02; }
+  }
   // The same small thing every `step` metres. f(x, i) → options or null
   every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
 

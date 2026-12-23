@@ -18,7 +18,7 @@ export default {
   build(w) {
     const { paint: PT = PAINT, front: FR = FRONT } = w.biome.alt || {}, T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2;
     // houses in rows with gaps, where the view opens and side walls show
-    while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
+    while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); if (gap > 4) w.fence(w.rowEnd, w.rowEnd + gap, ['garden_wall_a', 'garden_wall_b'], { tints: PT }); x = w.rowEnd + gap; }
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = true;
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
@@ -32,5 +32,6 @@ export default {
     const small = any('bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'planter_geranium', 'planter_lavender', 'planter_olive', 'scooter', 'cat_house', 'veg_stack', 'simit_cart', 'chestnut_cart', 'bicycle_city', 'bicycle_old', 'flower_stand', 'book_boxes', 'cobbler_box', 'moped_crate', 'broom_bucket', 'gas_bottles', 'trash_bags', 'notice_board'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 3.2 + r() * 3.6) { if (Math.abs((q - T.x0 - 5) % 15) < 1.2 || !clear(q)) continue; last = pick(small, last); w.put(last, { x: q, z: -5.35 + r() * 0.2, dy: 0.13 }); }
     w.parked(['car_city', 'car_saloon', 'car_taxi', 'minibus', 'pickup_loaded', 'van_delivery'], { busy: (q) => !clear(q) }); w.across(['laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross'], { busy: (q) => !clear(q) });
+    w.brink(['edge_rail', 'edge_wall', 'edge_green', 'edge_box']);
   },
 };
