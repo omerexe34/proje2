@@ -422,6 +422,7 @@ def p_frame():
     yield 'Frame', 'Brushed', cat([f['block'], f['ears']]).tint(RAW)
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    yield 'Frame', 'Black', B.post_print(SA, unit(v2(-.1731, .4780) + SHIFT - SA), .0120)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), collar(HOSE[0], (-1, 0, 0)).tint('#18191b')])
 
 

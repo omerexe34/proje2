@@ -153,7 +153,7 @@ class Trousers:
         kneeS = np.linalg.norm(b.J['shinL'] - b.J['thighL']); a1 = kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (1.0 if o['leg'] >= 1 else 0) - o.get('gap', .042) * s                # gap: how far the cuff ends above the ankle joint
         if o['leg'] < 1: a1 = kneeS * o['leg'] / .5 if o['leg'] <= .5 else kneeS + np.linalg.norm(b.J['footL'] - b.J['shinL']) * (o['leg'] - .5) * 2
         self.cuff_s = a1; c0, U0, W0 = self._axis(a0); d0 = Lp - Lp.mean(0); ang = np.unwrap(np.arctan2(d0 @ W0, d0 @ U0)); even = ang.mean() + np.sign(ang[-1] - ang[0]) * (np.arange(P_) - (P_ - 1) / 2) * 2 * np.pi / P_
-        u = np.linspace(0, 1, nl + 1); ks = kneeS / a1; dens = 1 + .55 * np.exp(-((u - ks) / .10) ** 2); cu = np.concatenate([[0], np.cumsum((dens[1:] + dens[:-1]) / 2)]); cu /= cu[-1]; tk = np.interp(np.linspace(0, 1, nl + 1), cu, u)
+        u = np.linspace(0, 1, nl + 1); ks = kneeS / a1; dens = __import__('rider_a_pants').rings(u, ks); cu = np.concatenate([[0], np.cumsum((dens[1:] + dens[:-1]) / 2)]); cu /= cu[-1]; tk = np.interp(np.linspace(0, 1, nl + 1), cu, u)
         for k in range(1, nl + 1):
             sk = a0 + (a1 - a0) * tk[k]; w = float(step(0, .22, tk[k])); c, U, W = self._axis(sk); a = ang * (1 - w) + even * w; D = np.cos(a)[:, None] * U + np.sin(a)[:, None] * W
             R = ray_hit(lambda P: b.leg(fold(P)) - .012, np.repeat(c[None], P_, 0), D, .2)
