@@ -18,7 +18,7 @@ export function goalsPay(R, earn, purse, prize = 0) {
   return `<div class="pay">${icon('gear')}<b>+${num(earn + a + b)}</b><small>${of.length > 1 ? of.join(', ') : `Toplam ${num(purse)} dişli`}</small></div>`;
 }
 // A new piece of equipment or a new rank, '' if there is neither
-export function goalsWon(R) { const L = R?.level; if (R?.paint) return `${esc(paintOf(R.paint))} boyası artık senin`; if (!L) return ''; if (L.gift?.item) return `${esc(itemName(L.gift.item))} artık senin`; return rankOf(L.from) === L.rank ? '' : `Seviye ${L.to}: artık ${esc(L.rank)}${/e$/.test(L.rank) ? 'sin' : 'sın'}`; }
+export function goalsWon(R) { const L = R?.level; const N = [...(R?.paint ? R.paint.split(',').map((p) => `${esc(paintOf(p))} boyası`) : []), ...(L?.gift?.item ? [esc(itemName(L.gift.item))] : [])], z = N.pop(); if (z) return `${N.length ? N.join(', ') + ' ve ' : ''}${z} artık senin`; if (!L) return ''; return rankOf(L.from) === L.rank ? '' : `Seviye ${L.to}: artık ${esc(L.rank)}${/e$/.test(L.rank) ? 'sin' : 'sın'}`; }
 
 const paintOf = (trail) => TRAIL_PAINT.find((p) => p.trail === trail)?.name || '';
 // What else this ride can bring, a line for each: the open tasks of the trail that can be done in this way to play, then the aim of the week. While loading, before the start and in the pause
