@@ -1,6 +1,6 @@
 """Builds the shared tileable PBR texture set: assets/textures/<name>_{c,n,r}.webp for every entry of LIB in src/render/materials.js.
 
-    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python      # numpy, scipy, pillow, bpy 5.3
+    PY=python3      # 3.13 with tools/bake/requirements.txt: numpy, scipy, pillow, bpy 5.3
     $PY tools/textures/build.py soil grass      # some textures (each takes 15-60 s on two threads)
     $PY tools/textures/build.py all             # everything, one after the other, each in its own process
     options: --render    only render and cache the Blender passes in $TEX_SCRATCH (ground.py textures; keeps single commands short)

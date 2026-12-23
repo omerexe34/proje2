@@ -14,7 +14,7 @@ from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.environ.get('TEX_OUT', os.path.join(ROOT, 'assets', 'textures'))         # TEX_OUT=<dir>: write drafts somewhere else
-SCRATCH = os.environ.get('TEX_SCRATCH', '/tmp/claude-0/s/937855865124/scratchpad/textures')
+SCRATCH = os.environ.get('TEX_SCRATCH', os.path.join('tmp', 'textures'))
 WORKERS = int(os.environ.get('TEX_THREADS', '2'))
 F = np.float32
 
