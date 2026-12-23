@@ -726,8 +726,8 @@ def adopt(whole=False):
     """Hands the pivots of this frame to bike.py. The shock hangs with its head on the rocker: local Z of its parts runs from K down to M. In the atlas everything that only lives in bike_parts.glb shrinks to a few pixels."""
     B.PATCH.update({n: (q[2], q[3], 5200) for n, q in STICK.items()}); B.ART.update({n: (lambda n=n: art_stick(n)) for n in STICK}); B.PATCH['post'], B.ART['post'] = (*POST, 5200), art_post
     if not whole:
-        for n in [n for n in B.PATCH if n.startswith(('tyre', 'tread', 'rotor', 'grip', 'bar', 'crank', 'stem', 'dtg', 'stay'))]: w, h, _ = B.PATCH[n]; B.PATCH[n] = (w, h, 2.4 / min(w, h))
-        B.ATLAS_N = 512
+        for n in [n for n in B.PATCH if n.startswith(('tyre', 'tread', 'floor', 'hub', 'pedal', 'rotor', 'grip', 'bar', 'crank', 'stem', 'dtg', 'stay'))]: w, h, _ = B.PATCH[n]; B.PATCH[n] = (w, h, 2.4 / min(w, h))
+        B.ATLAS_N = 1024
     B.ATLAS_K, B.ATLAS = B.pack_atlas(B.PATCH, B.ATLAS_N); log(f'atlas of {B.ATLAS_N}: {", ".join(B.PATCH)}, scale {B.ATLAS_K:.2f}')
     B.DROP_Z = .0912; B.CAGE_L, B.CAGE_A, B.chain_circles = .0680, math.radians(-97), chain_circles; B.CAGE_DA, B.N_LINKS = B.solve_cage(); B.DT_ = B.DG + B.CAGE_L * np.array([math.cos(B.CAGE_A + B.CAGE_DA), math.sin(B.CAGE_A + B.CAGE_DA)])
     D = -SHD; N = SHR; B.U, B.M, B.SH_D, B.SH_N, B.SH_L = K, M, D, N, SHL; B.SH_B = np.array([[N[0], 0, D[0]], [N[1], 0, D[1]], [0, 1, 0.0]]); B.SPRING0, B.SPRING1 = S1_, SHL - S0_

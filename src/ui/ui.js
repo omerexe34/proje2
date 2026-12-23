@@ -171,7 +171,7 @@ export class UI {
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
   // (who has read three times what it does sees the trick that has brought it)
-  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; const know = T.rush > 3; this.toast(`<span>DELİ MOD</span>${know && !was ? '' : `<small>${know ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`}`, 'crazyt', know ? 1200 : 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
