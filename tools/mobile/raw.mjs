@@ -8,10 +8,10 @@ const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'
 const SHOTS = [
   { n: '01', level: 'balat', from: 150, high: 2.0, trick: 'super', rider: 'kaan', bike: 'v' },
   { n: '02', level: 'kapadokya', from: 150, high: 1.8, trick: 'flipb', rider: 'defne', bike: 't' },
-  { n: '03', level: 'mardin', way: 'chase', from: 120, high: 1.0, trick: 'whip', gap: 7, rider: 'kaan', bike: 'dh' },
+  { n: '03', level: 'mardin', way: 'chase', from: 140, high: 0.8, trick: 'whip', gap: 6, when: 'Math.abs(M.H.y - S.y) < 1.3 && Math.abs(M.H.slope) < 0.2', rider: 'kaan', bike: 'dh' },
   { n: '04', garage: true, level: 'balat', rider: 'kaan', bike: 'c' },
   { n: '05', level: 'karadeniz', from: 150, high: 1.6, trick: 'nohand', rider: 'deniz', bike: 'v' },
-  { n: '06', level: 'karakoy', way: 'duel', foe: 1, from: 90, high: 0.9, trick: 'whip', when: 'M.rival.sim.x - S.x > 2.5 && M.rival.sim.x - S.x < 9', rider: 'baran', bike: 'c' },
+  { n: '06', level: 'karakoy', way: 'duel', foe: 2, from: 60, high: 0.7, trick: 'whip', when: 'M.rival.sim.x - S.x > 2 && M.rival.sim.x - S.x < 12', rider: 'baran', bike: 'c' },
   { n: '07', level: 'uludag', way: 'last', from: 180, high: 1.4, trick: 'table', rider: 'deniz', bike: 'dh' },
   { n: '08', level: 'fener', menu: true, rider: 'defne', bike: 'c' },
 ];
@@ -28,7 +28,7 @@ for (const s of SHOTS) { if (a.only && !a.only.split(',').includes(s.n)) continu
     else {
       await p.evaluate((id) => { const g = window.__game; g.unlocked = () => true; g.stage.auto = false; g.frame = () => {}; g.play(id); }, s.level); await p.waitForFunction('__game.state==="count"');
       info = await p.evaluate(async (s) => {
-        const g = window.__game, r = g.stage.render, { Autopilot } = await import('./src/game/autopilot.js'), { TRICK_KEYS, FLIP_KEYS } = await import('./src/game/tricks.js'), when = s.when ? new Function('M', 'S', 'return ' + s.when) : () => true, held = Object.fromEntries([...TRICK_KEYS, ...FLIP_KEYS].map((k) => [k, false])), own = Object.fromEntries((s.trick || '').split('+').filter(Boolean).map((k) => [k, true])); g.stage.render = () => {};
+        const g = window.__game, r = g.stage.render, { Autopilot } = await import('./src/game/autopilot.js'), { TRICK_KEYS, FLIP_KEYS } = await import('./src/game/tricks.js'), when = s.when ? new Function('M', 'S', 'return ' + s.when) : () => true, held = Object.fromEntries([...TRICK_KEYS, ...Object.keys(FLIP_KEYS)].map((k) => [k, false])), own = Object.fromEntries((s.trick || '').split('+').filter(Boolean).map((k) => [k, true])); g.stage.render = () => {};
         const bot = new Autopilot(g.run, { skill: 1, seed: s.seed || 1 }), m = g.run.sim, up = () => m.y - g.run.track.top(m.x); let n = 0, last = -1e9, air = 0; g.input.poll = () => { const i = bot.think(); return s.trick && m.x > s.from - 15 && !m.grounded ? { ...i, ...held, ...own } : i; };
         // The writing on the screen runs on the clock of the page, but the ride is fast-forwarded: every movement of it is noted when it begins, and put in the end where it would be by then
         const born = new Map(), look = () => { for (const q of document.getAnimations()) if (!born.has(q) && q.effect?.target?.closest?.('#ui')) born.set(q, n); }, long = (q) => q.effect.getComputedTiming().endTime, clean = () => [...born].every(([q, t]) => { const e = long(q), k = (n - t) / 60 * 1000 / e; return !isFinite(e) || e < 700 || k > 1 || (k > 0.16 && k < 0.7); });

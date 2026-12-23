@@ -153,7 +153,7 @@ export class Kits {
   // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): a dozen triangles instead of 2000. `at`: from how far on (× near)
   cards(names, at = 1.5) {
     const L = names.map((n) => this.models.get(n)).filter(Boolean), R = this.stage.renderer; if (!L.length) return; const cw = this.stage.q.tex > 600 ? 256 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 2 / cols), W = cols * cw, H = rows * ch, big = Math.max(...L.map((M) => M.h));
-    const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false /* only finished pictures are laid into it */ }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
     const material = bakedMaterial(rt.texture, { cut: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = [];
     this._late(rt, shots, cw, ch, 0x16301c, L); L.forEach((M, i) => {
       const b = M.box, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.min(0, b.min.y), y1 = b.max.y * 1.01, P = [], U = [], I = [], S = []; shots.push({ M, S });
@@ -182,7 +182,7 @@ export class Kits {
   }
   // Houses far down the street: a box with four pictures of the house on it, 8 triangles instead of thousands. `at`: from how many metres on
   boxes(L, at = 60) {
-    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
     const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = []; this._late(rt, shots, cw, ch, 0x000000, L); L.forEach((M, i) => {
       const b = M.box, F = faces(M), P = [], UV = [], I = [], S = []; shots.push({ M, S }); let n = i * 4;
       // each side: from where, limits [left, right, bottom, top] in that view, corner (left/right, bottom/top) → point
