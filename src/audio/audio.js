@@ -264,7 +264,7 @@ export class AudioEngine {
   // flash: number of the last lightning, wait: seconds until its thunder, power: 0..1 } (Rain.air in render/rain.js). To be called in every picture. What the rain falls on belongs to the place: `rain` in ambience.js
   setRain(k = 0, o = DRY) {
     const w = this.amb?.wet; if (!w) return; const c = this.ctx, t = c.currentTime; w.k = clamp(+k || 0, 0, 1); w.drip = o.drip || 0; if (o.flash !== w.flash) { if (w.flash >= 0 && o.flash > w.flash) this._fall(w, 'thunder', t + o.wait, 0.4 + 0.6 * o.power, 2, 0.85 + 0.25 * Math.random()); w.flash = o.flash; } if (t < w.due) return; w.due = t + 0.05; if (Math.abs(w.k - w.hush) > 0.02) { w.hush = w.k; this._to(this.amb.dry.gain, 1 - 0.7 * w.k, 0.5); }      // the rain covers the town and the forest
-    w.met = 0.62 + 0.38 * clamp(this.q[0] / 12, 0, 1); for (const l of w.loops) {      // who rides faster meets more drops
+    w.met = 0.95 + 0.6 * clamp(this.q[0] / 12, 0, 1); /* (heard through tyres and music) */ for (const l of w.loops) {      // who rides faster meets more drops
       const v = w.met * l.level(w.k, o), b = w.bufs[l.n]?.[0], rate = l.rate * (1 - 0.32 * this.sm); if (v > 0.004) l.end = t + 1; if (!l.s) { if (!b || v <= 0.004) continue; const s = l.s = c.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = l.now = rate; s.connect(l.g); s.start(t, l.from * b.duration); } else if (t > l.end) { l.s.stop(); l.s = null; continue; }
       if (Math.abs(v - l.v) > 0.01) { l.v = v; this._to(l.g.gain, v, 0.12); } if (l.at && l.p.pan) this._to(l.p.pan, o[l.at] || 0, 0.05); if (Math.abs(rate - l.now) > 0.01) { l.now = rate; this._to(l.s.playbackRate, rate, 0.06); }
     }
