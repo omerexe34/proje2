@@ -49,10 +49,22 @@ PASSED = ('side_roof_12', 'tin_roof_10')                                        
 
 def build(name):
     """Mesh of a model. Boards and posts stay plain boxes (their worn edges are in the picture). The trail passes houses from left to right: small faces
-    that look to the right are never seen, they are left out."""
+    that look to the right are never seen, they are left out. (Only as long as nobody knows better: where tools/bake/seen.json has the real places of the camera, the baker decides.)"""
     B.lite = True; b = MODELS[name](); b.extras.update({'smoke': [[round(float(v), 2) for v in p] for p in b.smoke]} if hasattr(b, 'smoke') else {}); m = b.mesh()      # smoke: mouths of the chimneys
-    if m.extras.get('kind') == 'house' or name in PASSED: pa = np.bincount(m.poly, m.area)[m.poly]; m.keep(~((m.fn[:, 0] > .75) & (pa < .40)))
-    return m
+    from bake import real
+    if name not in real() and (m.extras.get('kind') == 'house' or name in PASSED): pa = np.bincount(m.poly, m.area)[m.poly]; m.keep(~((m.fn[:, 0] > .75) & (pa < .40)))
+    m.lids = lids(m); return m
+
+
+def lids(m):
+    """What the export adds to a house (its right gable, the dark sheets behind the front): with that in place the baker knows where one can really look into it."""
+    L = [t for y, x0, x1, z0, z1 in SHEETS.get(m.name, ()) for t in (((x0, y, z0), (x1, y, z0), (x1, y, z1)), ((x0, y, z0), (x1, y, z1), (x0, y, z1)))]
+    if m.name in GABLES:
+        T = m.V[m.tri]; c = T.mean(1)[:, 0]; k = (m.fn[:, 0] < -.95) & (c < 4); h, e = np.histogram(c[k], np.arange(-4, 20, .04), weights=m.area[k]); x = e[np.argmax(h)] + .02; r = (m.fn[:, 0] > .95) & (c > x + 3); W = T[k & (np.abs(c - x) < .06)].copy()
+        if m.area[r].sum() > 20: h, e = np.histogram(c[r], np.arange(-4, 20, .04), weights=m.area[r]); xr = e[np.argmax(h)] + .02
+        else: xr = float(m.extras['wall'])
+        W[..., 0] = xr + .01; L += W.tolist()
+    return np.asarray(L, float).reshape(-1, 3, 3)
 
 
 def cams(key, ms):

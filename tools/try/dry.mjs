@@ -28,7 +28,7 @@ class NoWorld { constructor(track, biome) { Object.assign(this, { track, biome, 
 const noFx = () => ({ g: [{}, {}, {}], p: { clear() {} }, tr: {}, tf: {}, on: null, under: () => ({ steps: false }), ...Object.fromEntries(['burst', 'bits', 'sparks', 'pickup', 'confetti', 'paper', 'ride', 'update', 'reset'].map((k) => [k, () => {}])) });
 // The screens: only which one is open, and what a player can press there. Every number of the riding display is looked at
 export class NoUI {
-  constructor(g) { this.g = g; this.name = ''; this.seen = []; this.said = []; this.bad = ''; this.way = { place: () => null }; this.big = this.tip = this.say = null; this.open = null; }
+  constructor(g) { this.g = g; this.name = ''; this.seen = []; this.said = []; this.bad = ''; this.way = { place: () => null }; this.big = this.tip = this.say = null; this.open = null; this.last = {}; }
   show(name, data) { this.name = name; this.data = data; this.open = null; this.seen.push(name); if (name === 'results' && !(data?.r && data.def)) this.bad ||= 'the last screen has nothing to show'; }
   loading(id, p) { if (!L.levelById(id)) this.bad ||= 'loads ' + id; if (this.name !== 'loading') this.show('loading', id); void p; }
   hud(h) { for (const k in h) if (typeof h[k] === 'number' && !Number.isFinite(h[k])) this.bad ||= `${k} on the display is ${h[k]}`; }

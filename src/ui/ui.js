@@ -167,9 +167,10 @@ export class UI {
   // The three stars of the trail and what they want. open: only while one of them is missing
   aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
   // What the neighbours have to say, in a bubble over their heads (place(x, y): from the game, every frame)
-  // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, and what the dayı mutters while he runs comes only after a pause
+  // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, not even to say goodbye; what the dayı mutters while he runs comes only after a pause,
+  // and who has just said something does not call after the slipper as well (only the warning before a slipper cuts off the sentence before it)
   shout(kind, what) {
-    const t = performance.now(), end = what === 'take' || what === 'caught' || what === 'escape' || what === 'miss', idle = kind === 'dayi' && what === 'shout'; if (!end && (this.tip || this.big || t < (this.flagT || 0) || (idle && t < (this.sayEnd || 0) + 2400))) return; const s = lineOf(kind, what); if (!s) return;
+    const t = performance.now(), end = what === 'take' || what === 'caught', rest = kind === 'dayi' && what === 'shout' ? 2400 : what === 'miss' ? 600 : -1e9; if (!end && (this.tip || this.big || t < (this.flagT || 0) || t < (this.sayEnd || 0) + rest)) return; const s = lineOf(kind, what); if (!s) return;
     this._hush(); const n = this.say = el(`<div class="say">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
   }
   _hush() { clearTimeout(this._sayT); this.say?.remove(); this.say = null; }
@@ -313,7 +314,7 @@ export class UI {
   // The page itself, for the race and for the other ways (ui/ways.js). o: { where, big, did: [lines], flag, say: words for a friend, stars, pay, next, go: button, side: buttons below }
   won(o, map) {
     const g = this.g, can = o.say && (platform.native || !!navigator.share), side = [['re', 'undo', 'Tekrar sür'], ['garage', 'bike', 'Garaj'], ['quit', 'left', 'Menü']].filter(([a]) => (a === 're' ? o.again : a !== 'garage' || g.hasGarage));
-    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : ''}${/[gjpqyçş]/.test(o.big) ? ' tail' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
+    return this.page('win' + (o.cls || ''), `<p class="where">${o.where}</p><b class="sum${String(o.big).length > 8 ? ' wide' : String(o.big).length > 6 ? ' six' : ''}${/[gjpqyçş]/.test(o.big) ? ' tail' : ''}">${o.big}</b>${o.did.filter(Boolean).map((t) => `<p class="did">${t}</p>`).join('')}${o.flag || can ? `<div class="won">${o.flag ? `<div class="flag go">${o.flag}</div>` : '<i></i>'}${can ? `<button data-a="share">Meydan oku${lineIcon('right')}</button>` : ''}</div>` : ''}${o.stars || '<div class="st3"></div>'}${o.pay}${o.next || ''}`,
       `${o.go}<div class="nav">${side.map(([a, i, t]) => `<button data-a="${a}">${lineIcon(i)}${t}</button>`).join('')}</div>`, { re: () => g.restart(), quit: () => g.quit(), garage: () => g.garage(), share: () => platform.share(`Dik İniş: ${o.say} Geçebilir misin?`), ...map });
   }
   // The button of the next ride: the hill it goes down is its upper edge, as on the first screen
