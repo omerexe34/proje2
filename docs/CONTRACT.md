@@ -150,6 +150,10 @@ export class BikeRig {
 
 Players mix equipment in the garage: every hard item comes in several types and any colour. Gear is shared by all riders and attached to bones at run time.
 
+* `assets/models/face_<rider>.glb` (tools/human/rider_face.py, loaded and shaded by src/render/face.js): the rider's own head, origin = his `headCenter`, game axes. `Skin` (triangles in the
+  order face and neck, ears, scalp: extras.groups; a closed helmet draws only the first part, an open one also the ears), `Eyes`, `HairWorn` (lashes, beard, braid, hair that shows below a
+  helmet), `HairMass` + `HairFull` (thick hair, only without a helmet). Bones and shares lie in `_BONE`, `_SHARE` with the names in extras.bones (the eyes have bones of their own), the
+  direction of the strands in `_FLOW`; morph targets `blink`, `joy`, `effort`; extras.tone = skin colour at the neck. Without a helmet the head stands bare (garage tab Sürücü: save.bare).
 * `assets/models/gear_head.glb`: helmets and goggles. Every top-level node is one item, geometry in place around the origin = the rider's `headCenter`
   (centre of the helmet), game axes (X forward, Y up, Z right). The skull it must cover: an ellipsoid of about 0.200 m (long) × 0.155 m (wide) × 0.235 m (crown to chin), its centre 0.01 m
   below and behind the origin; neck leaves downwards and slightly backwards, radius 0.06 m.
@@ -157,8 +161,9 @@ Players mix equipment in the garage: every hard item comes in several types and 
   `ears_<rider>` (ears show with the open helmets only). Helmets: yaris enduro hafif retro pist karbon. No words on gear; the only mark is the small stepped bolt.
   The helmets are numbers in `tools/blender/gear_head_forms.py`, baked by `bash tools/make.sh gear helmet_yaris[,…] [kaan head:… each=…]` (also on GitHub, no Blender needed), put together with `gear_head.py merge`.
   About 20,000 triangles for a helmet, 2,400 for a strap; `src/render/lists.js` makes the lighter list for the ride. The vertex normals are the exact ones of the form: the clear coat (hero.js) mirrors with them, so never smooth or recompute them.
-* `assets/models/gear_body.glb`: chest protectors, neck brace, knee, shin and elbow guards, hip pack; one node per item (`_R` / `_L` pairs), geometry in place on the hero rider "Kaan" in his rest pose;
-  each item follows exactly one bone (node name prefix: `chest_…` → chest, `neck_…` → chest, `knee_…` → shin, `elbow_…` → foreArm, `pack_…` → spine1).
+* `assets/models/gear_body.glb`: chest protectors, neck brace, knee, shin and elbow guards, hip pack; one node per item and rider (`<item>[_R|_L]__<rider>`), geometry in place on that rider in his rest pose, joints as indices into `scenes[0].extras.bones` (with the half joints `knee_`, `elbow_`);
+  places may be 16 bit numbers within a box: `extras.box` of the primitive = centre x, y, z and half size in metres (`src/render/bodygear.js` unpacks them). Vertex colour alpha 0 = wall of a vent or turned edge: it does not press the clothes.
+  Made by `tools/blender/gear_body.py <group …|all>`, which replaces only its own items in the file; look without the game: `gear_body_pose.mjs` + `gear_body_look.py`.
 * Recolourable parts use `PAINT_Helmet`, `PAINT_Goggles`, `PAINT_Chest`, `PAINT_Pads` … with mask textures (section 3), lenses `M_Lens`.
 
 ## Controls, transfers, neighbours

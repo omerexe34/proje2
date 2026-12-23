@@ -971,6 +971,9 @@ def point_ao(X, N, occluders, rays=64, dist=80.0, lift=0.8):
 
 def vertex_ao(mesh, occluders=(), rays=96, dist=90.0, seed=5, lift=0.6, mask=None):
     """Cosine-weighted visibility of every vertex (0 dark .. 1 open), rays up to `dist` mm against the mesh itself plus occluder meshes."""
+    if BVHTree is None:                                            # without Blender (GitHub): the same rays through Embree
+        from gear_head_sdf import Rays
+        q = Rays([(m.P, m.F) for m in (mesh, *occluders)], False).ao(mesh.P, mesh.N, rays, dist, lift); return q if mask is None else np.where(mask, q, 1.0)
     V, F, o = [], [], 0
     for m in (mesh, *occluders):
         V += [Vector(p) for p in m.P]; F += [tuple(int(i) + o for i in f) for f in m.F]; o += len(m.P)
