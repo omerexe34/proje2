@@ -269,12 +269,22 @@ def canopy(b, x0, x1, y0, y1, z, k, n=150, seed=0, size=0.15, grapes=8, sag=0.05
 
         def lay(u, v): i, j = int(round(u * nu)), int(round(v * nv)); e = min(u, 1 - u, v, 1 - v) * 2; q = J[j, i]; return (x0 + w * u + q[0] * 0.10, y0 + d * v + q[1] * 0.10, z + 0.06 + 0.05 * q[2] - (0.07 if e < 0.01 else 0) - sag * (1 - e))
         with BB.both(b, 0.004): b.sheet(lay, nu, nv, lush(HEART))
-        if HULL.on:                                                        # a flat lumpy body for the net
-            mu, mv = max(3, int(round(w / 0.95))), max(3, int(round(d / 0.95))); Q = r.uniform(-1, 1, (mv + 1, mu + 1, 3)); net = body(0.12, 0.30, 1.0); X = lambda i, j, top: (x0 - 0.05 + (w + 0.1) * i / mu + Q[j, i, 0] * 0.12, y0 - 0.05 + (d + 0.1) * j / mv + Q[j, i, 1] * 0.12, z + (0.17 + 0.06 * Q[j, i, 2] if top else 0.01 + 0.03 * Q[j, i, 2]) - sag * (1.4 if i in (0, mu) or j in (0, mv) else 0.4) - (0.05 if top and (i in (0, mu) or j in (0, mv)) else 0)); sid = b._sid()
+        if HULL.on:                                                        # a lumpy body for the net: ragged at the edge, some fields left open, clumps that hang down where the camera comes from
+            mu, mv = max(4, int(round(w / 0.62))), max(4, int(round(d / 0.62))); Q = r.uniform(-1, 1, (mv + 1, mu + 1, 4)); net = body(0.12, 0.30, 1.0); sid = b._sid(); rim_ = lambda i, j: i in (0, mu) or j in (0, mv)
+            P = {(i, j, t): (x0 - 0.02 + (w + 0.04) * i / mu + Q[j, i, 0] * 0.15, y0 - 0.02 + (d + 0.04) * j / mv + Q[j, i, 1] * 0.15, z + (0.17 + 0.09 * Q[j, i, 2] - (0.10 + 0.07 * Q[j, i, 3] if rim_(i, j) else 0) if t else 0.0 + 0.035 * Q[j, i, 2] - (0.05 + 0.05 * Q[j, i, 3] if rim_(i, j) else 0)) - sag) for i in range(mu + 1) for j in range(mv + 1) for t in (0, 1)}; X = lambda i, j, t: P[i, j, t]
+            edge = [(i, j) for i in range(mu) for j in range(mv) if i in (0, mu - 1) or j in (0, mv - 1)]; gone = {edge[q] for q in r.choice(len(edge), max(2, len(edge) // 5), False)}; have = lambda i, j: 0 <= i < mu and 0 <= j < mv and (i, j) not in gone
             for i in range(mu):
-                for j in range(mv): b.quad(X(i, j, 1), X(i + 1, j, 1), X(i + 1, j + 1, 1), X(i, j + 1, 1), net, smooth=sid); b.quad(X(i, j + 1, 0), X(i + 1, j + 1, 0), X(i + 1, j, 0), X(i, j, 0), net, smooth=sid)
-            for i in range(mu): b.quad(X(i, 0, 0), X(i + 1, 0, 0), X(i + 1, 0, 1), X(i, 0, 1), net, smooth=sid); b.quad(X(i + 1, mv, 0), X(i, mv, 0), X(i, mv, 1), X(i + 1, mv, 1), net, smooth=sid)
-            for j in range(mv): b.quad(X(0, j + 1, 0), X(0, j, 0), X(0, j, 1), X(0, j + 1, 1), net, smooth=sid); b.quad(X(mu, j, 0), X(mu, j + 1, 0), X(mu, j + 1, 1), X(mu, j, 1), net, smooth=sid)
+                for j in range(mv):
+                    if not have(i, j): continue
+                    b.quad(X(i, j, 1), X(i + 1, j, 1), X(i + 1, j + 1, 1), X(i, j + 1, 1), net, smooth=sid); b.quad(X(i, j + 1, 0), X(i + 1, j + 1, 0), X(i + 1, j, 0), X(i, j, 0), net, smooth=sid)
+                    for di, dj, p_, q_ in ((0, -1, (i, j), (i + 1, j)), (0, 1, (i + 1, j + 1), (i, j + 1)), (-1, 0, (i, j + 1), (i, j)), (1, 0, (i + 1, j), (i + 1, j + 1))):
+                        if not have(i + di, j + dj): b.quad(X(*p_, 0), X(*q_, 0), X(*q_, 1), X(*p_, 1), net, smooth=sid)
+            clump = body(0.10, 0.22, 1.2)
+            for sd, t in ((0, 0.06), (0, 0.30), (0, 0.58), (0, 0.86), (1, 0.14), (1, 0.38), (1, 0.63), (1, 0.90), (2, 0.25), (2, 0.75)):
+                R, h = r.uniform(0.15, 0.25), r.uniform(0.20, 0.42); c = np.array(((x0 - 0.02, y0 + d * t, 0), (x0 + w * t, y0 - 0.02, 0), (x1 + 0.02, y0 + d * t, 0))[sd], float) + (r.normal(0, 0.05), r.normal(0, 0.05), z + 0.02 - 0.3 * h); a0 = r.uniform(0, 6.28); sid = b._sid(); K = 6
+                ring = [[c + np.array([math.cos(a0 + 2 * math.pi * k_ / K) * R * f * r.uniform(0.78, 1.22), math.sin(a0 + 2 * math.pi * k_ / K) * R * f * r.uniform(0.78, 1.22), e_ * h + r.normal(0, 0.02)]) for k_ in range(K)] for f, e_ in ((1.0, 0.22), (0.66, -0.42))]; top, low = c + (0, 0, 0.5 * h), c + (r.normal(0, 0.03), r.normal(0, 0.03), -h)
+                for k_ in range(K): q_ = (k_ + 1) % K; b.face((low, ring[1][q_], ring[1][k_]), clump, ((0, 0), (1, 0), (1, 1)), None, False, sid); b.quad(ring[1][k_], ring[1][q_], ring[0][q_], ring[0][k_], clump, smooth=sid); b.face((ring[0][k_], ring[0][q_], top), clump, ((0, 0), (1, 0), (1, 1)), None, False, sid)
+                for i in range(20): v = unit(r.normal(0, 1, 3) - (0, 0, 0.25)); leaf_at(b, c + v * (R * 0.92, R * 0.92, h * 0.80), v * (0.5, 0.5, 0.2) + (0, 0, -0.75) + r.normal(0, 0.2, 3), v + CAM * 0.3 + r.normal(0, 0.2, 3), size * (0.75 + 0.45 * r.random()), size * 0.5, VLEAF[int(r.random() < 0.3)] if i % 7 == 0 else lush(VLEAF[int(r.random() < 0.3)]), PALM_ if i % 7 == 0 else PALM, 0.26, 0.16)
         with b.moving(wind=0.25):
             for i in range(n):
                 e = i / n; u, v = (0.5 + 0.55 * (r.random() * 2 - 1)), (0.5 + 0.55 * (r.random() * 2 - 1)); x, y = x0 + w * u, y0 + d * v; out = np.array([2 * u - 1, 2 * v - 1, 0.0]); m = VLEAF[int(r.random() < 0.30)]; s = size * (0.72 + 0.55 * r.random()); c = (x, y, z + 0.09 + 0.10 * r.random() - sag * (abs(out[0]) + abs(out[1])) * 0.5); leaf_at(b, c, out * 0.6 + r.normal(0, 0.6, 3) * (1, 1, 0.25) + np.array([0, 0, -0.22]), np.array([-0.38, -0.12, 0.85]) + r.normal(0, 0.30, 3), s, s * 0.53, m if i % 12 == 0 else lush(m), PALM if fine or HULL.on and i % 12 else PALM_, 0.26, 0.20)
