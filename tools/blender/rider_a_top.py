@@ -62,6 +62,7 @@ def drape(r, b, F, tp, W, Dp, Wt, log=print, pose=None, **over):
     if o.get('cuff'): ac = np.where(kind == 1, np.interp(sl - L, [-o['cuff'] * 1.6, -o['cuff'] * .8, 0], [1, .95, .90]), ac)
     pin = np.zeros(len(V0)); pin[tp.collar] = np.inf
     for c in (tp.cuffloop, m.mir[tp.cuffloop]): pin[c] = 300 if o['sleeve'] > .9 else 0
+    if o.get('hold'): a_ = np.abs(np.arctan2(V0[:, 1], -(V0[:, 0] / s + .012) * s)); z_ = (V0[:, 2] - b.h[2]) / s; pin = np.maximum(pin, np.where(kind == 0, o['hold'] * step(1.3, 2.1, a_) * step(.20, .46, z_), 0))          # yoke, pockets and button placket: the front of a shirt does not run down the chest
     D = None; M_ = None
     for share, legs, n, l in ((.55, .45, k['n0'], 0), (1.0, 1.0, k['n1'], 0), (1.0, 1.0, k['n2'], 1)):
         if D is None or share != was:
@@ -144,6 +145,36 @@ def stiff(X, Q, loop, deep, turns):
         Y = o + (Y - o) * (np.linalg.norm(P - o, axis=1).mean() / np.linalg.norm(Y - o, axis=1).mean()); X[ring] = P + (Y - P) * w
 
 
+def wrist_cuff(g, X, f, P0, loop, M, deep=.034, room=.0024):
+    """The knitted cuff of a long sleeve: a round, close tube that lies over the cuff of the glove (measured on the glove of the finished file, at rest and with the hand on the bar); above it the wide sleeve gathers. Works on X itself."""
+    from scipy.ndimage import gaussian_filter, maximum_filter; import rider_a_arm as RA; from rider_a_glb import load, arrays
+    J, E, F, b = g.base(); q = arrays(load(os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb')), 'Gloves'); V = q['V'].astype(float); W = np.zeros((len(V), len(BONES))); np.put_along_axis(W, q['J'].astype(int), q['W'].astype(float), 1); inv = np.linalg.inv(M['foreArmL']); there = lbs(V, W, M) @ inv[:3, :3].T + inv[:3, 3]
+    side = 1 if X[loop[0], 1].mean() > 0 else -1; mir = np.array([1, side, 1]); C, _ = columns(f.Q, loop[1], loop[2], 90); loc = lambda P: b.arm.local((P * mir).astype(F32)); hem = float(b.arm.local(J['handL'][None].astype(F32))[1][0]) - .003; lo = hem - .15; R = np.zeros(0)
+    for P in (V, there): m_, _ = RA.radius_map(b, P, q['T'], lo, hem + .004, n=48, dz=.004, far=.055); R = m_ if not R.size else np.maximum(R, m_)
+    R = maximum_filter(R, (5, 3), mode=('wrap', 'nearest')); has = R > 0; tube = np.where(has.any(0), np.where(has, R, np.nanmedian(np.where(has, R, np.nan)) if has.any() else .028), 0); k0 = int(np.argmax(tube.max(0) > 0)); tube[:, :k0] = tube[:, k0:k0 + 1] + .0006 * np.arange(k0, 0, -1) / 2.5; e_ = int((hem - .014 - lo) / .004); tube[:, e_:] = tube[:, e_:e_ + 1]; T = gaussian_filter(tube, (5.5, 2.2), mode=('wrap', 'nearest')); T = T + np.minimum(gaussian_filter(np.maximum(tube - T, 0).max(0), 2), .0035) + room
+    ax = b.arm; L = lambda A, a: (lambda x: (lambda i: A[i] * (1 - (x - i))[:, None] + A[i + 1] * (x - i)[:, None])(x.astype(int)))(np.clip(a / (ax.s[1] - ax.s[0]), 0, len(ax.C) - 1.001)); at = lambda ph, a: T[((ph / (2 * np.pi)) % 1 * 48).astype(int) % 48, np.clip(((a - lo) / .004).astype(int), 0, T.shape[1] - 1)]
+    def soft(ph, a): x = (ph / (2 * np.pi)) % 1 * 48 - .5; i = np.floor(x).astype(int); t = x - i; y = np.clip((a - lo) / .004 - .5, 0, T.shape[1] - 1.001); j = y.astype(int); e = y - j; return (T[i % 48, j] * (1 - t) + T[(i + 1) % 48, j] * t) * (1 - e) + (T[i % 48, j + 1] * (1 - t) + T[(i + 1) % 48, j + 1] * t) * e
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P0[C], axis=0), axis=2).mean(1))]); n = 0
+    for r, ring in enumerate(C):
+        if d[r] > .150: break
+        _, a, u, v = loc(P0[ring]); ph = np.arctan2(v, u); way = np.full(len(ring), hem - d[r]); w = 1 - step(deep, deep + .110, d[r]); at_ = lambda ph_, a_, r_: (L(ax.C, a_) + (np.cos(ph_) * r_)[:, None] * unit(L(ax.U, a_)) + (np.sin(ph_) * r_)[:, None] * unit(L(ax.W, a_))) * mir
+        Y = at_(ph, way, soft(ph, way)); X[ring] = X[ring] * (1 - w) + Y * w; _, a1, u1, v1 = loc(X[ring]); r1 = np.hypot(u1, v1); p1 = np.arctan2(v1, u1); need = (soft(p1, a1) - .0008) * (a1 > lo + .004 * k0 - .008); low = r1 < need; n += int(low.sum())
+        if low.any(): X[ring[low]] = at_(p1[low], a1[low], need[low])
+    return n
+
+
+# how far the front may stand off the cut, millimetres, at these heights above the hip joints: the chest protectors were built for a front that lies there
+CHEST = (-.10, 0, .08, .16, .24, .32, .40); STAND = dict(kaan=(33, 25, 30, 36, 30, 14, -1), defne=(28, 17, 15, 30, 27, 4, -7), baran=(48, 30, 18, 17, 12, -2, -4), deniz=(36, 25, 28, 33, 26, 16, 1))
+
+
+def front_fit(X, f, P0, torso, b, name, sm, folds=.5):
+    """In the riding pose the front hangs far below the chest; it would keep that belly when the rider sits up and come through the protector. So its large shape goes back to the cut, the folds stay, `folds` as high. Works on X itself."""
+    from scipy.spatial import cKDTree
+    s = b.s; I = np.where(torso)[0]; N0 = quad_normals(P0, f.Q)[I]; n = cKDTree(P0[I]).query(X)[1]; o = ((X - P0[I][n]) * N0[n]).sum(1); q = P0[I][n]; a = np.abs(np.arctan2(q[:, 1], -(q[:, 0] / s + .012) * s)); z = (q[:, 2] - b.h[2]) / s; lim = np.interp(z, CHEST, np.array(STAND[name]) / 1000)
+    big = sm(o, 60); fine_ = np.clip(o - big, -.012, .012); over = big - (lim - .005); to = np.where(over > 0, lim - .005 + .010 * (1 - np.exp(-np.maximum(over, 0) / .020)), big) + fine_ * np.where(over > 0, folds + (1 - folds) * np.exp(-np.maximum(over, 0) / .015), 1); w = step(1.10, 1.75, a) * torso.astype(float)
+    d = sm(((to - o) * w)[:, None] * N0[n], 4); X += d; return float(np.abs(d).max() * 1000)
+
+
 def sheet_over(X, N, Q, uv, loop, rho, place, cap=None):
     """Cloth that is turned outwards at a border and lies on the garment (rolled sleeve, collar). It shows the picture of the cloth below it. rho: rows of the new sheet as places in the columns of the cloth
     (whole = a row of the fine mesh); place(P, n, r, up) → its points, from the points and normals of the cloth there, the number of the row and the direction towards the border's inside. → like hem_strip"""
@@ -188,7 +219,10 @@ def bake(g, want=15000, size=None, draft=False):
         w = own(L)
         if w == 0: stiff(Xp, f.Q, L, .016, 10)
         elif w > 1: stiff(Xp, f.Q, L, (roll or .020) * 1.05, 90 if roll else 40 if o['sleeve'] < .9 else 24)
-    X = unlbs(Xp, Wf, M); N = quad_normals(X, f.Q)
+    X = unlbs(Xp, Wf, M)
+    log('front laid back by up to mm', round(front_fit(X, f, f.C @ m.V, (f.C @ (kind == 0).astype(float)) > .6, b, R_.name, sm), 1)); Xp = lbs(X, Wf, M)
+    if o['sleeve'] > .9: log('cuff over the glove, points pushed out', [wrist_cuff(g, X, f, f.C @ m.V, L, M) for L in B0 if own(L) > 1]); Xp = lbs(X, Wf, M)
+    N = quad_normals(X, f.Q)
     # ---- charts: laid out on the smooth cut ----
     seams, js = seam_lines(g, tp); uvq = BK.unwrap(m.V, m.Q, np.array(seams), size, margin=8); log('top unwrapped', len(np.unique(BK.islands(m.Q, uvq))), 'charts'); FQ, uvf, q0 = corner_uv(f, uvq)
     # ---- hems with thickness ----
