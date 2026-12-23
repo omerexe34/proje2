@@ -123,6 +123,12 @@ await part('stops', async () => {
 
 // ---- rewards -----------------------------------------------------------------------------------------------------------------
 await part('pay', async () => {
+  // starting again and again: the first metres of a trail are paid once, further ones when he gets further, all of them again after a finish; a ride that is left pays what it has
+  { const g = await game({ save: FULL() }); await go(g, 'race', 'balat'); const a = g.save.d.gears; let most = 0; for (const s of [12, 12, 6, 20]) { ride(g, s); most = Math.max(most, g.run.got); g.pause(); g.restart(); await until(g, 'count'); } ok(most > 10, `restarts: only ${most} gears on the way`); is(g.save.d.gears - a, most, 'gears for four starts of the same trail'); ride(g, 200); is(g.state, 'results', 'the ride after them'); const b = g.save.d.gears; g.restart(); await until(g, 'count'); ride(g, 12); const got = g.run.got; g.pause(); g.quit(); is(g.save.d.gears - b, got, 'gears of the first ride left after a finish'); clean(g, 'restarts'); }
+  // a test ride is one ride: starting again in the pause gives the own bike back
+  { const g = await game({ save: FULL() }); g.save.trial = 'c'; await go(g, 'race', 'balat'); ride(g, 5); g.pause(); g.restart(); await until(g, 'count'); ok(!g.save.trial, 'the test ride goes on after "from the start"'); clean(g, 'test ride again'); }
+  // full help and no thumb on the glass: he arrives, late, without the third star and with one at most. The same with a rider who steers is much quicker
+  for (const id of trails()) { const g = await game({ save: FULL() }); g.save.d.set.help = 'easy'; await go(g, 'race', id); ride(g, 300, { hands: 'none' }); if (is(g.state, 'results', `${id}: full help without hands arrives`)) { const R = g.results; is(R.r.crashes, 0, `${id}: falls with full help without hands`); ok(count(R.stars, (x) => (x ? 1 : 0)) <= 1 && !R.stars[2], `${id}: full help without hands gets the stars ${R.stars}`); } clean(g, `${id} without hands`); }
   // "different trails" are different ones: the same trail again does not count for the goal
   for (const [t, rides, want] of [[0, ['balat', 'balat', 'mardin'], 3], [1, ['balat', 'mardin', 'balat', 'mardin', 'liman'], 5], [2, ['balat', 'mardin', 'liman', 'balat', 'fener', 'galata'], 6]]) {
     const d = { goals: { xp: 0, done: 5, on: [{ k: 'maps', t, h: 0 }, { k: 'duel', t: 2, h: 0 }, { k: 'dodge', t: 2, h: 0 }], maps: [], old: [] }, day: { n: 0 } }, Q = new Goals({ d, write() {}, earn() {}, own() {}, owns: () => true }); let at = 0;

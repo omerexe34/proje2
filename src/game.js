@@ -216,8 +216,8 @@ export class Game {
   resume() { if (this.state !== 'pause') return; this._unnote(); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
   _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.part(r.got); }
-  // The first metres of a trail pay only once until it has been ridden to its end: starting again and again is no way to get rich. (`half`: what was paid for rides that were left)
-  part(n) { const P = this.half?.id === this.def.id ? this.half : (this.half = { id: this.def.id, n: 0 }), more = n - P.n; if (more > 0) { P.n = n; this.save.earn(more); } return Math.max(0, more); }
+  // The first metres of a trail pay only once until it has been ridden to its end: starting again and again is no way to get rich. (`half`: what was paid for rides that were left, by trail)
+  part(n) { const H = (this.half ||= {}), id = this.def.id, more = n - (H[id] || 0); if (more > 0) { H[id] = n; this.save.earn(more); } return Math.max(0, more); }
   quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
   // From the pause of a test ride straight back to that bike in the shop
   shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
@@ -298,7 +298,7 @@ export class Game {
   hurry() { const C = this.ways.mode?.C; if (this.state === 'finish' && this.finishT > 0.8) this.finishT = 9; else if (this.state === 'ride' && this.run?.halt && C?.t > 0.5) C.skip = true; }      // (not at once: whoever was just about to jump did not mean it; `_skipped` carries it out)
   _skipped() { const C = this.ways.mode?.C; if (C?.skip && C.t > 1.4 && C.t < 9) C.t = 9; }
   finish(r) {
-    this.half = null; if (this.ways.mode) return this.ways.finish(r);
+    if (this.half) delete this.half[this.def.id]; if (this.ways.mode) return this.ways.finish(r);
     const goals = r ? this.ways.goals.finish(r, this.ways.id, this.def.id) : { done: [], level: null }; this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; if (r) T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
     const was = this.save.best(def.id)?.time || 0, trace = this._trace()?.pack();      // (the time to beat, before it is overwritten)
     const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
@@ -358,7 +358,14 @@ export class Game {
     c.intro = this.state === 'count' ? 0.68 + 0.32 * clamp((this.count - 0.2) / 2.2, 0, 1) : this.state === 'ride' && run.time < 1.1 && !run.crashes ? 0.68 * (1 - run.time / 1.1) : 0; this.rig.update(dt || 0.016, c, this.world);
   }
   _hud() { const r = this.run, S = r.sim, T = r.tricks, h = this.hud; h.speed = S.speed * 3.6 * (r.state === 'crash' ? Math.exp(-2.6 * r.crashT) : 1); h.time = r.time; h.score = this.tour && !this.demo ? this.tour.score + (this.tour.done || this.state === 'finish' || r.state === 'finish' ? 0 : Math.round(T.score * this.tour.bonus)) : T.score; h.lives = this.tour && !this.demo ? this.tour.lives : -1; h.mult = T.mult; h.flow = T.flow; h.crazy = T.crazy; h.progress = r.progress; h.live = r.state === 'ride' && !S.grounded ? T.live : ''; h.livePts = T.livePts || 0; h.gears = r.got; h.gearsTotal = this.track.total; h.air = S.airTime; h.manual = Math.max(S.manual, S.noseManual); h.charge = S.charge; h.state = r.state;
-    this.ways.hud(h); const p = this._pv || (this._pv = this.hero.pos.clone()); p.copy(this.hero.pos); p.y += 0.9; const top = (1 - p.project(this.stage.camera).y) / 2; h.low = h.low ? top < 0.45 : top < 0.34; return h; }
+    this.ways.hud(h); h.vy = S.grounded || r.state !== 'ride' ? 0 : S.ch.vy; this._crown(h); return h; }
+  // Where helmet and trunk are on the screen, in points: upper edge, left and right. What is written never stands on them (UI._hit)
+  _crown(h) {
+    const c = this.stage.camera, G = this.hero.rig, P = c.projectionMatrix, v = this._pv || (this._pv = this.hero.pos.clone()); let top = 9, l = 9, r = -9;
+    for (let i = 0; i < CROWN.length; i += 2) { const o = G?.anchor?.[CROWN[i]] || G?.bones?.[CROWN[i]], q = CROWN[i + 1]; if (o) v.setFromMatrixPosition(o.matrixWorld); else if (i) continue; else { v.copy(this.hero.pos); v.y += 0.8; }
+      v.applyMatrix4(c.matrixWorldInverse); if (v.z > -0.6) continue; const w = q * P.elements[0] / -v.z; v.y += q; v.applyMatrix4(P); top = Math.min(top, -v.y); l = Math.min(l, v.x - w); r = Math.max(r, v.x + w); }
+    h.top = top > 8 ? innerHeight : (1 + top) / 2 * innerHeight; h.left = (1 + l) / 2 * innerWidth; h.right = (1 + r) / 2 * innerWidth;
+  }
 
   // The neighbours: what is heard (from the side where they are in the picture), read and felt
   _folkSays(e, sfx, ui, buzz) {
@@ -434,6 +441,7 @@ const closeBy = (world, track) => {
   const A = []; for (const [m, L] of world.placer?.lists || []) if (m.box) for (const e of L) { if (e.x1 - e.x0 > 2.4 || e.zr > 1.5) continue; const k = e.m[5], x = (e.x0 + e.x1) / 2, foot = e.y + m.box.min.y * k, top = e.y + m.box.max.y * k, y = track.street(x); if (top - y < 1.3 || foot - y > 1.3 || e.zc - e.zr > 4.4 || e.zc + e.zr < -5.4) continue; A.push([x, e.zc, Math.min(e.zr, 0.75), foot, top]); }
   return Float32Array.from(A.sort((a, b) => a[0] - b[0]).flat());
 };
+const CROWN = ['headCenter', 0.19, 'chest', 0.20, 'hips', 0.17];      // helmet and trunk as three balls (metres)
 const RIDING = new Set(['ride', 'count', 'back']);
 // Counts loads that never ended. Two in a row: the phone probably closed the game because of too little memory, so it starts with the light pictures
 const NOTE = 'dik-inis-ride', BUSY = 'dik-inis-busy', weak = () => +store.get(BUSY) >= 2 || (navigator.deviceMemory || 8) <= 3;
