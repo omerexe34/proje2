@@ -84,3 +84,27 @@ def chim(b, x, y, z, k, w=0.5, h=1.25):
 def foot(b, x0, x1, y0, y1, z):
     """Underside of a house: from the street far below one would look into it from under its walls."""
     b.quad((x0, y1, z), (x1, y1, z), (x1, y0, z), (x0, y0, z), S.flat('foot', '#6b6157', .95), .5)
+
+
+def under(b, z, y1=1e9):
+    """`foot` under everything of the model that stands on height z."""
+    V = np.array(b.v); V = V[abs(V[:, 2] - z) < .02]
+    if len(V): M, b.M = b.M, np.eye(4); foot(b, V[:, 0].min(), V[:, 0].max(), V[:, 1].min(), min(y1, V[:, 1].max()), z); b.M = M
+
+
+def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hood='cornice', roof=True, *a, **kw):
+    """Closed bay with the undersides of its roof along both sides."""
+    r = H.cumba(b, x0, x1, z0, z1, k, out, floors, wins, y, wall, hood, roof, *a, **kw); f = y - out
+    if roof:
+        with own(b, 14): [b.face([(x, y, z1 + .413), (x + s * .10, y, z1 + .413), (x + s * .19, f - .19, z1 + .233), (x, f - .19, z1 + .233)], k.soffit, flip=s < 0) for x, s in ((x0, -1), (x1, 1))]; [b.face([(x, f, z1 - .01), (x, y, z1 - .01), (x, y, z1 + .413), (x, f, z1 + .27)], m_, flip=s < 0) for x, s, m_ in ((x0, -1, wall or k.wall), (x1, 1, wall or k.wall))]
+    return r
+
+
+def returns(b, x0, x1, y, z, prof, m, left=True, right=True):
+    """The backs of the two mitred ends of a cornice (B.cornice), which the rider sees from the roof above it."""
+    q = list(prof)
+    if q[0][0]: q = [(0, q[0][1])] + q
+    if q[-1][0]: q = q + [(0, q[-1][1])]
+    with own(b, 15):
+        if left: b.face([(x0 - o, y + .02, z + h) for o, h in q], m)
+        if right: b.face([(x1 + o, y + .02, z + h) for o, h in q[::-1]], m)
