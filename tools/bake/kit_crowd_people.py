@@ -159,6 +159,7 @@ class Person:
         L = s.R.L; n = len(L); z = L[:, 2] + .55 * np.clip(L[:, 0], -.02, .08); V_[:n] = s.tuck(V_[:n], np.maximum(step(-.024, -.072, z), step(.064, .082, np.hypot(L[:, 0] + .012, L[:, 1])) * step(-.034, -.055, L[:, 2])), s.fl.upper); shell[0][:n] = V_[:n]; s.R.skin = (V_[:n], *s.R.skin[1:])
         pk = {**dict(age=s.age, woman=w, stubble=min(1, f.beard * .7) if f.beard < .7 else .4, beard=float(f.beard >= .7), brow=f.brow, seed=f.seed, makeup=.55 * w * (s.age < 50), scalp=1.0 if hs['style'] not in ('none', 'bald') else 0.0, bald=float(hs['style'] == 'halfbald'), grey=hs.get('grey', 0)), **d.get('paint', {})}
         s.add('head', V_, T, Q, HU.face_colour(f.skin, f.hair, **pk), t.get('head', 1000), dens=3.0, shell=shell, jac=jac)
+        if getattr(s.R, 'mouth', None): C_, f_, L_ = s.R.mouth; W_ = s.world(np.concatenate([[C_], [C_ + f_ * .1], L_])); s.parts[-1].mouth = (W_[0], (W_[1] - W_[0]) / np.linalg.norm(W_[1] - W_[0]), W_[2:])
         if f.hat != 'scarf':
             c = HA.colour(f.hair, grey=hs.pop('grey', 0), tips=hs.pop('tips', 0), seed=f.seed); r = HA.hair(s.R, wall=s.wall(), hat=f.hat, **hs)
             if r: s.add('hair', *r, c, t.get('hair', 1050 if hs['style'] in ('long', 'pony', 'bob', 'bun') else 800), dens=1.9, shell=r.shell)

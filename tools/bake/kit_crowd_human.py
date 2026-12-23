@@ -67,6 +67,7 @@ class Real:
             C = V_[l].mean(0); eye = abs(c[0]) > 18 and c[1] > 700; rings = [V_[l]]
             if eye: S = 'l' if c[0] > 0 else 'r'; f = nrm(s.rigid(s.local(s.m['pupil_' + S][None])) - s.rigid(s.local(s.m['eye_' + S][None])))[0]; top = ec[S] + f * er * 1.02
             else: S = ''; f = nrm(s.fig.head_frame()[1] @ V(1, 0, -.1)); top = C - f * .010 * s.k
+            if not eye: s.mouth = (C, f, V_[l])                                            # for the bake, which looks at it straight from the front
             for t in (.35, .7, 1.0):
                 q = V_[l] + (top - V_[l]) * t
                 if eye: q = ec[S] + un(q - ec[S]) * er * 1.012
