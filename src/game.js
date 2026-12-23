@@ -216,6 +216,8 @@ export class Game {
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
   _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.save.earn(r.got); }
   quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  // From the pause of a test ride straight back to that bike in the shop
+  shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider is shown in the workshop (render/showroom.js); without its file he stands at the start of the map. The stand turns with the finger, the camera goes to the part that is being chosen
   garage() {
@@ -342,7 +344,7 @@ export class Game {
     return Math.max(0.62, 1 - t.t * 1.2);
   }
   _learned(id) { this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; this.save.write(); }
-  _hint(id) { const H = hintOf(id, this.run.free); if (!H || this.demo || (id === 'steer' && !this.run.hand) || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; this.ui.hint(id); const key = [].concat(H.key || []); if (H.air || (H.key && !key.some((k) => this.input.is(k)))) this.teach = { id, key, air: H.air, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
+  _hint(id) { const H = hintOf(id, this.run.free); if (!H || this.demo || (id === 'steer' && !this.run.hand) || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; if (this.ui.hint(id) === false) return; const key = [].concat(H.key || []); if (H.air || (H.key && !key.some((k) => this.input.is(k)))) this.teach = { id, key, air: H.air, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
   _heroInfo() { const S = this.run.sim, i = this._hi || (this._hi = {}); i.x = this.hero.pos.x || S.x; i.y = this.hero.pos.y || S.y; i.z = this.hero.pos.z; i.speed = S.speed; i.run = this.run; i.bike = this.hero.bike; i.bones = this.hero.rig?.bones; i.tones = this.hero.tones; return i; }
   _camera(dt) {
     if (this.state === 'garage') { this._garageCam(dt || 0.016); return; }
@@ -355,7 +357,7 @@ export class Game {
   _folkSays(e, sfx, ui, buzz) {
     const F = { dayi: { start: 'dayiHey', near: 'dayiHey', shout: 'dayiGrumble', throw: 'terlikThrow', caught: 'dayiHey', take: 'dayiGrumble', escape: 'dayiYell' }, teyze: { shout: 'teyzeShout', throw: 'terlikThrow' }, kopek: { start: 'bark', shout: 'bark', caught: 'bark', escape: 'pant' } }[e.kind]?.[e.what] || { hit: 'terlikHit', miss: 'terlikMiss' }[e.what];
     const M = this.stage.camera.matrixWorld.elements, x = e.x - M[12], y = e.y - M[13], z = e.z - M[14], pan = 0.8 * (x * M[0] + y * M[1] + z * M[2]) / Math.max(3, Math.hypot(x, y, z)); if (F) sfx(F, { pan }); if (e.moped) sfx('moped', { pan, gain: e.what === 'near' ? 1 : 0.6 });
-    if (e.what !== 'hit') ui.shout(e.kind, e.what); this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(`Yakalandın!<small>${e.lost ? `${e.lost} dişli gitti` : 'Hızlan!'}</small>`, 'crash', 1400); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? 'Dayıdan kaçtın!' : 'Köpekten kaçtın!', 'perfect', 1500);
+    if (!['hit', 'escape', 'caught'].includes(e.what)) ui.shout(e.kind, e.what); /* (these three are said in the call itself) */ this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(`Yakalandın!<small>${e.lost ? `${e.lost} dişli gitti` : 'Hızlan!'}</small>`, 'crash', 1400); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? `Dayıdan kaçtın!${ui.quote('dayi', 'escape')}` : 'Köpekten kaçtın!', 'perfect', e.kind === 'dayi' ? 1900 : 1500);
   }
   _bubble() {
     const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const [W, H] = this.stage.css, half = this.ui.sayW / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, W < H ? Math.max(H * 0.38, Math.min(336, H * 0.53)) : H * (this.run.hunter ? 0.6 : 0.38), H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider

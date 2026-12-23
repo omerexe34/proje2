@@ -53,10 +53,12 @@ export class WayHud {
   }
 }
 
+// Gears and best trick in one line (two tricks have long names: then only they stand there)
+export const bestLine = (r) => `${r.gears} dişli${r.bestTrickName ? `, ${r.bestTrickName.length > 14 ? '' : 'en iyi hareket '}${esc(r.bestTrickName)}` : ''}`;
 // In the pause: how far it has gone; free riding can go on from every gate of the trail
 export function wayPause(W) {
   const M = W.mode, R = W.g.run, T = W.g.track; if (!M) return ''; if (M.id === 'last' || M.id === 'chase') return `<p class="wpos"><b>${num(R.metres)} m</b>${M.best?.metres ? `<small>Rekorun ${num(M.best.metres)} m</small>` : ''}</p>`; if (M.id !== 'free') return '';
-  return `<p>Hangi ara noktadan devam?</p><div class="wto"><button data-a="to:${T.startX}">Baştan</button>${T.checkpoints.map((c, i) => `<button data-a="to:${c.x.toFixed(1)}">${i + 1}</button>`).join('')}</div>`;
+  return `<p>Hangi ara noktadan devam?</p><div class="wto">${T.checkpoints.map((c, i) => `<button data-a="to:${c.x.toFixed(1)}">${i + 1}</button>`).join('')}</div>`;
 }
 
 // ---- the end ---------------------------------------------------------------------------------------------------------------
@@ -66,7 +68,7 @@ export function wayResults(ui, R) {
   else if (far) { big = `${num(r.metres)} m`; const was = old?.metres || 0; did = r.caught ? 'Dayı bisikleti aldı' : `${r.laps + 1}. turda bitti`; if (was) note = news.score ? `Eski rekorun ${num(was)} m` : `Rekora ${num(Math.max(1, was - r.metres))} m kaldı`; say = `${d.name} modunda ${num(r.metres)} metre gittim.`; }
   else if (way === 'day') { const D = R.day; did = `${esc(D.name)}: ${esc(D.line)}`; if (r.prize && !flag) flag = 'Bugünkü tamam'; if (!r.prize) note = news.score ? `Önceki en iyi puanın ${num(old.score)}` : `Bugünkü en iyi puanına ${num(Math.max(10, old.score - r.score))} puan kaldı`; say = `Günün Parkuru’nda ${num(r.score)} puan yaptım.`; }
   else did = `${num(r.metres)} m sürdün`;
-  const n = ui.won({ cls: ` way-${way}`, where: `${esc(d.name)}, ${esc(def.name)}`, big, did: [did, `${far || way === 'free' ? '' : `${clock(r.time)}, `}${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`], flag, say: rec ? say : '', pay: goalsPay(R.goals, earn, g.save.d.gears, r.prize), again: !!more,
+  const n = ui.won({ cls: ` way-${way}`, where: `${esc(d.name)}, ${esc(def.name)}`, big, did: [did, `${far || way === 'free' ? '' : `${clock(r.time)}, `}${bestLine(r)}`], flag, say: rec ? say : '', pay: goalsPay(R.goals, earn, g.save.d.gears, r.prize), again: !!more,
     next: tried(g) || (goalsWon(R.goals) || note ? `<div class="nx"><span>${goalsWon(R.goals) || note}</span></div>` : ''), go: more ? ui.rideButton('foe', `Sıradaki: ${esc(more)}`, def) : ui.rideButton('re', 'Tekrar sür', def) }, { foe: () => { g.ways.S.foe = r.next; g.save.write(); g.play(def.id); } });
   if (!duel) ui.count(n, far ? r.metres : r.score, far ? ' m' : ''); return n;
 }

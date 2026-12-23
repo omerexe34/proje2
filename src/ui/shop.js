@@ -9,6 +9,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const best = (g) => Math.max(0, ...BIKES.filter((b) => !g.market.owns(b.id) && g.market.price(b.id) <= g.save.d.gears).map((b) => g.market.price(b.id)));
 export const shopBadge = (g) => (best(g) > (g.save.d.taught.shop || 0) ? '<i class="spot"></i>' : ''), shopSeen = (g) => { g.save.d.taught.shop = best(g); };
 // On the last screen of a test ride
+// The bike of a test ride
+export const lent = (g) => BIKES.find((q) => q.id === g.save.trial);
 export const tried = (g) => { const id = g.save.trial, b = id && BIKES.find((q) => q.id === id); return b ? `<div class="nx"><span>${esc(b.name)} hoşuna gitti mi?</span><button data-a="garage">${icon('gear')}${num(g.market.price(id))}</button></div>` : ''; };
 
 // The button that pays; while the gears do not suffice it shows how far they reach
