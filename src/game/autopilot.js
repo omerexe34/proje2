@@ -33,6 +33,7 @@ export class Autopilot {
         if (p) { if (p.flip) { const left = Math.PI * 2 - Math.abs(S.spinAir), turn = Math.abs(S.spinAir) > 0.4 || S.landPred.t > 1.05; if (turn && left > 0.5) out.y = p.flip; } for (const q of p.keys) if (S.airTime > q.at && S.airTime < q.at + q.len) out[q.k] = true; }
       }
     }
+    if (this.skill > 0 && S.grounded && run.hunter?.reach > (this.wake ??= 0.4)) out.y = 1;                              // a hand at the saddle: push on (`wake`: how long it takes until he has understood)
     return out;
   }
   nextLip(x) { for (const m of this.run.track.marks) if (m.type === 'lip' && m.x > x) return m; return null; }

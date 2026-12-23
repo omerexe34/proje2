@@ -30,7 +30,9 @@ const SIDES = [[1, 9, 3], [-1, 12, 6]], root = Math.sqrt;
 const inside = (z, s, by) => (z > s[1] ? Math.max(s[1], z - by) : z < s[0] ? Math.min(s[0], z + by) : z);
 
 export class Ragdoll {
-  constructor(track, seed = 1) { this.track = track; this.p = JOINTS.map((n, i) => ({ x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0, w: 5 / KG[i] })); this.rand = rng(seed); this.active = false; this.hits = []; }
+  constructor(track, seed = 1) { this.track = track; this.p = JOINTS.map((n, i) => ({ x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0, w: 5 / KG[i] })); this.rand = rng(seed); this.active = false; this.hits = []; this.rad = RAD.slice(); this.hat = { x: 0, y: 0.1, z: 0 }; }
+  // How thick the dressed rider is around his joints (hero.girth): he lies on his jersey, his pads and his soles and not in the ground
+  dress(t) { if (!t) return; const R = this.rad, set = (i, v, lo, hi) => { if (v > 0) R[i] = clamp(v, lo, hi); }; set(0, t.hips, 0.13, 0.24); set(1, t.chest, 0.17, 0.25); set(9, t.hi, 0.08, 0.15); set(10, t.kn, 0.08, 0.12); set(11, t.an, 0.08, 0.11); R[12] = R[9]; R[13] = R[10]; R[14] = R[11]; }
   // points: {name: {x,y,z}} world joint positions, v: velocity, spin: angular velocity about z around the hips, why: reason of the fall
   start(points, vx, vy, spin, kick = 0, why = 'default') {
     const c = points.chest, h = points.hips, r = this.rand, M = LEAVE[why] || LEAVE.default, cx = (c.x + h.x) / 2, cy = (c.y + h.y) / 2, cz = (c.z + h.z) / 2, side = this.side = r.sign(); this.room = space(cz, 2.6, 1.2); this.dt0 = 1 / 120; this.t = 0; this.still = 0; this.active = true; this.acc = 0; this.hits.length = 0;
@@ -68,13 +70,26 @@ export class Ragdoll {
       this._min(sh, el, f, -0.55 * ua); this._min(sh, el, side, -0.25 * ua); this._hinge(sh, el, ha, -1, fa);
     }
   }
-  // How far b lies from a along v; at least m, at most m of it
+  // Forearms and fists stay outside of the helmet (where it is shown: hat, as seen from the simulated head) and of the trunk; an arm that is caught between body and ground lifts the body
+  _arms() {
+    const p = this.p, H = p[2], o = this.hat, h = p[0], c = p[1], ux = c.x - h.x, uy = c.y - h.y, uz = c.z - h.z, uu = ux * ux + uy * uy + uz * uz || 1e-6, R = this.rad[1] * 0.80 + 0.045;
+    for (let a = 4; a < 8; a += 3) { const E = p[a], W = p[a + 1]; for (let n = 0; n < 5; n++) {
+      const t = n * 0.33, x = E.x + (W.x - E.x) * t, y = E.y + (W.y - E.y) * t, z = E.z + (W.z - E.z) * t; this._off(E, W, t, H, H, 0, x - H.x - o.x, y - H.y - o.y, z - H.z - o.z, n > 2 ? 0.22 : 0.21);
+      const s = clamp(((x - h.x) * ux + (y - h.y) * uy + (z - h.z) * uz) / uu, 0, 1.05); this._off(E, W, t, h, c, s, x - h.x - ux * s, y - h.y - uy * s, z - h.z - uz * s, R);
+    } }
+  }
+  // Pushes the point at t between E and W out to the distance r of the point at s between A and B, the light ones more
+  _off(E, W, t, A, B, s, x, y, z, r) {
+    const d = root(x * x + y * y + z * z); if (d >= r || d < 1e-4) return; const e = Math.min(r - d, 0.02) / d / (E.w * (1 - t) * (1 - t) + W.w * t * t + A.w * (1 - s) * (1 - s) + B.w * s * s), i = e * E.w * (1 - t), j = e * W.w * t, k = e * A.w * (1 - s), l = e * B.w * s;
+    E.x += x * i; E.y += y * i; E.z += z * i; W.x += x * j; W.y += y * j; W.z += z * j; A.x -= x * k; A.y -= y * k; A.z -= z * k; if (l) { B.x -= x * l; B.y -= y * l; B.z -= z * l; }
+  }
+  // How far b lies from a along v; at least m, at most m of it. A limb that has got to the wrong side is turned back within a few pictures and not in one (most: metres per round)
   _along(a, b, v) { const A = this.p[a], B = this.p[b]; return (B.x - A.x) * v[0] + (B.y - A.y) * v[1] + (B.z - A.z) * v[2]; }
-  _min(a, b, v, m) { const e = m - this._along(a, b, v); if (e > 0) this._part(a, b, v[0], v[1], v[2], e * 0.5); }
-  _max(a, b, v, m) { const e = this._along(a, b, v) - m; if (e > 0) this._part(a, b, v[0], v[1], v[2], -e * 0.5); }
+  _min(a, b, v, m, most = 0.010) { const e = m - this._along(a, b, v); if (e > 0) this._part(a, b, v[0], v[1], v[2], Math.min(e * 0.5, most)); }
+  _max(a, b, v, m, most = 0.010) { const e = this._along(a, b, v) - m; if (e > 0) this._part(a, b, v[0], v[1], v[2], -Math.min(e * 0.5, most)); }
   _hinge(a, b, e, sg, len) {
     const A = this.p[a], B = this.p[b], r = this._f.r, d = this._f.d, tx = B.x - A.x, ty = B.y - A.y, tz = B.z - A.z; d[0] = (ty * r[2] - tz * r[1]) * sg; d[1] = (tz * r[0] - tx * r[2]) * sg; d[2] = (tx * r[1] - ty * r[0]) * sg;
-    const q = root(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (q < 0.4 * root(tx * tx + ty * ty + tz * tz)) return; for (let i = 0; i < 3; i++) d[i] /= q; this._min(b, e, d, 0.06 * len);
+    const q = root(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (q < 0.4 * root(tx * tx + ty * ty + tz * tz)) return; for (let i = 0; i < 3; i++) d[i] /= q; this._min(b, e, d, 0.06 * len, 0.004);
   }
   _tick(h, heightAt) {
     const g = heightAt || this._g, P = this.p, S = this.sticks, M = this.mins, L = this.pull;
@@ -85,9 +100,9 @@ export class Ragdoll {
     for (let k = 0; k < 8; k++) {
       for (let i = 0; i < S.length; i++) { const s = S[i], A = P[s[0]], B = P[s[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = root(dx * dx + dy * dy + dz * dz) || 1e-6; this._part(s[0], s[1], dx / d, dy / d, dz / d, s[2] - d); }
       for (let i = 0; i < M.length; i++) { const s = M[i], A = P[s[0]], B = P[s[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = root(dx * dx + dy * dy + dz * dz) || 1e-6; if (d < s[2]) this._part(s[0], s[1], dx / d, dy / d, dz / d, (s[2] - d) * 0.5); }
-      if (k < 6) this._limits();
+      if (k < 6) this._limits(); if (k > 1) this._arms();
       if (k & 1) for (let i = 0; i < P.length; i++) {
-        const q = P[i], r = RAD[i], y = g(q.x, q.z, q.y); if (q.y - r >= y) continue;
+        const q = P[i], r = this.rad[i], y = g(q.x, q.z, q.y); if (q.y - r >= y) continue;
         const s = (g(q.x + 0.15, q.z, q.y) - g(q.x - 0.15, q.z, q.y)) / 0.3, l = root(1 + s * s), nx = -s / l, ny = 1 / l, pen = Math.min(0.5, (y + r - q.y) * ny);
         const vx = q.x - q.ox, vy = q.y - q.oy, vn = vx * nx + vy * ny; if (vn < -0.03 && k === 1) this.hits.push({ x: q.x, y: q.y - r, z: q.z, v: -vn / h, i });
         // the ground takes the speed into it, whatever is deeper comes out slowly
