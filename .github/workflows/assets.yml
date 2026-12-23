@@ -41,7 +41,9 @@ jobs:
       - name: Tools
         run: |
           pip install -q -r tools/bake/requirements.txt
-          sudo mkdir -p /opt/node-tools && sudo chown "$USER" /opt/node-tools && cd /opt/node-tools && npm init -y > /dev/null && npm i --silent playwright@1.63.0 && npx playwright install --with-deps chromium 2>&1 | tail -3
+          sudo mkdir -p /opt/node-tools && sudo chown "$USER" /opt/node-tools && cd /opt/node-tools && npm init -y > /dev/null && npm i --silent playwright@1.63.0 && npx playwright install chromium 2>&1 | tail -1
+          # (what the browser needs is on these machines already; the package server is asked only if it does not start, that has taken up to a quarter of an hour)
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install-deps chromium 2>&1 | tail -3
       - name: Compute
         run: set -o pipefail; bash tools/make.sh $JOB 2>&1 | tee "$RUNNER_TEMP/log.txt"
       - name: Result
