@@ -17,6 +17,7 @@ from rider_a_garment import arm_s
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.environ.get('HUMAN_DIR', os.path.join(HERE, '..', 'human')))
 WHO = dict(kaan=dict(sex='m', age=24, muscle=.70, weight=.50, height=1.80), baran=dict(sex='m', age=33, muscle=.86, weight=.66, height=1.90), deniz=dict(sex='m', age=19, muscle=.56, weight=.36, height=1.70), defne=dict(sex='f', age=24, muscle=.62, weight=.42, height=1.70))
+TONE = dict(kaan=(211, 166, 133), defne=(224, 176, 151), baran=(194, 142, 105), deniz=(185, 140, 102))          # the skin of the new faces at the neck (tools/human)
 TRI = dict(baran=1500, deniz=2000, defne=2000); TAU = 2 * np.pi
 unit = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-20)
 srgb = lambda *c: np.array(c, float) / 255
@@ -70,12 +71,12 @@ def curve(q, n=60):
 
 def skin(g, p, E, Wr, back, sleeve, cuff):
     """Colour (sRGB), height (m), roughness of bare skin. E, Wr: way of elbow and wrist; back: angle of the back of the wrist; sleeve, cuff: where cloth and glove begin."""
-    r = g.R_; hard = r.name == 'baran'; base = srgb(*r.skin); rng = np.random.default_rng(r.seed); a, ph = p.a, p.ph; te = (a - E); wrap = lambda x: (x + np.pi) % TAU - np.pi; pt = np.abs(wrap(ph - np.pi)); tw = np.clip(te / (Wr - E), 0, 1); dors = back * tw + np.pi * (1 - tw) + 0; away = wrap(ph - dors)          # away: angle from the back of the arm (elbow point above, back of the hand below)
+    r = g.R_; hard = r.name == 'baran'; base = srgb(*TONE.get(r.name, r.skin)); rng = np.random.default_rng(r.seed); a, ph = p.a, p.ph; te = (a - E); wrap = lambda x: (x + np.pi) % TAU - np.pi; pt = np.abs(wrap(ph - np.pi)); tw = np.clip(te / (Wr - E), 0, 1); dors = back * tw + np.pi * (1 - tw) + 0; away = wrap(ph - dors)          # away: angle from the back of the arm (elbow point above, back of the hand below)
     out = .5 + .5 * np.cos(away); c = np.ones((p.H, p.W, 3)) * base; mul = lambda k, v: c.__imul__(1 + (np.asarray(v) - 1) * np.asarray(k)[..., None])
     mul(out, [.93, .90, .875]); mul(1 - out, [1.045, 1.055, 1.065])                                                  # sun on the outside, paler inside
     mul(step(sleeve + .030, sleeve - .012, a) * .9, [1.075, 1.11, 1.14])                                              # under the sleeve the sun never comes
     m1, m2, m3 = p.noise(26, 3), p.noise(85, 4), p.noise(320, 5); mul(.5 + .5 * m1, [1.01, .965, .955]); mul(np.clip(m2, 0, 1), [.985, .955, .95]); c *= (1 + .012 * m3)[..., None]
-    eb = np.exp(-(te / .030) ** 2) * step(1.25, .35, pt); mul(eb, [.96, .845, .82])                                    # elbow: redder, a little darker
+    eb = np.exp(-(te / .030) ** 2) * step(1.25, .35, pt); mul(eb, [.98, .915, .895])                                    # elbow: redder, a little darker
     h = np.zeros((p.H, p.W)); u = wrap(ph - np.pi) * p.rm; h += eb * .00042 * np.sin(TAU * (te + .16 * np.abs(u) + .0012 * m2) / .0058) * step(.032, .014, np.abs(te + .006)); h += -.00022 * eb * np.clip(p.noise(300, 8), 0, 1)
     pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
     # veins: thumb side up to the crook, back of the forearm, two that join them; soft ridges with a trace of blue

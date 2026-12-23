@@ -155,6 +155,8 @@ Players mix equipment in the garage: every hard item comes in several types and 
   below and behind the origin; neck leaves downwards and slightly backwards, radius 0.06 m.
   Nodes: `helmet_<id>`, `goggles_<id>` (frame, foam, lens), `strap_<helmetId>` (goggle strap running around that helmet's shell), `face_<rider>` and
   `ears_<rider>` (ears show with the open helmets only). Helmets: yaris enduro hafif retro pist karbon. No words on gear; the only mark is the small stepped bolt.
+  The helmets are numbers in `tools/blender/gear_head_forms.py`, baked by `bash tools/make.sh gear helmet_yaris[,…] [kaan head:… each=…]` (also on GitHub, no Blender needed), put together with `gear_head.py merge`.
+  About 20,000 triangles for a helmet, 2,400 for a strap; `src/render/lists.js` makes the lighter list for the ride. The vertex normals are the exact ones of the form: the clear coat (hero.js) mirrors with them, so never smooth or recompute them.
 * `assets/models/gear_body.glb`: chest protectors, neck brace, knee, shin and elbow guards, hip pack; one node per item (`_R` / `_L` pairs), geometry in place on the hero rider "Kaan" in his rest pose;
   each item follows exactly one bone (node name prefix: `chest_…` → chest, `neck_…` → chest, `knee_…` → shin, `elbow_…` → foreArm, `pack_…` → spine1).
 * Recolourable parts use `PAINT_Helmet`, `PAINT_Goggles`, `PAINT_Chest`, `PAINT_Pads` … with mask textures (section 3), lenses `M_Lens`.

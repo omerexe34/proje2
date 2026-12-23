@@ -21,30 +21,30 @@ STRONG = [.45, .7, 1.0, 1.4]
 # maker says (along=…), - = no grain. The innermost maker that is found here counts (chain())
 TABLE = """
 plaster   2 -  surf.plaster balat.render balat.house_ruin galata.roof_gable_8 kapadokya_cliffs._lime street_race._chipped
-plaster   1 -  mardin_parts.screed side_roofs.earth_roof kapadokya_things_props.soot mardin_left.limewash
+plaster   1 -  mardin_parts.screed side_roofs.earth_roof kapadokya_things_props.soot mardin_left.limewash tileroof.lime
 cut       2 -  surf.stone mardin_parts.ashlar mardin_parts.hewn mardin_left.tooled mardin.sunny mardin.inlay galata.almas balat.banded karadeniz_mats.dressed karadeniz_ride.flags surf.cobble
 cut       1 -  mardin_parts.carved mardin_parts.grooved galata.carved kapadokya_rides.flags street_things.marble
-rubble    2 -  karadeniz_mats.rubble street_walls.quarry uludag_rocks.granite karadeniz_land.gorge kapadokya_rock.basalt mardin_parts.cliffstone gate.rustic
+rubble    2 -  karadeniz_mats.rubble street_walls.quarry uludag_rocks.granite karadeniz_land.gorge kapadokya_rock.basalt mardin_parts.cliffstone gate.rustic uludag_rocks.slabrock uludag_stone.gneiss
 rubble    1 -  karadeniz_mats.dolma karadeniz_green_plants.wetstone kapadokya_things_props.basalt
 tuff      2 -  kapadokya_rock.tuff kapadokya_things_props.tuffstone kapadokya_cliffs.ochre kapadokya_parts._orn
-brick     2 -  surf.brick balat.oldbrick balat.clay liman.uvbrick surf.rooftiles galata.clay karadeniz_mats.clay karadeniz_mats.tilecap galata.pavers side_roofs.decktiles
+brick     2 -  surf.brick balat.oldbrick balat.clay liman.uvbrick surf.rooftiles galata.clay karadeniz_mats.clay karadeniz_mats.tilecap galata.pavers side_roofs.decktiles tileroof.caps tileroof.tiles old_walls.clinker
 brick     0 -  mardin_parts.terracotta kapadokya_things_pots.clay
 wood      2 a  surf.wood karadeniz_mats.planks karadeniz_mats.fret
 wood      2 U  street_parts.timber karadeniz_mats.chest karadeniz_mats.deckwood kapadokya_things_stage.deckwood uludag_wood.hewn kapadokya_things_props.planked uludag_houses.logwall
 wood      1 U  liman.ply liman.edgeply kapadokya_things_stage.bentwood play._slats balat._slats karadeniz_green_things.staves
-wood      2 V  karadeniz_mats.hartama uludag_houses.shingle uludag_green.deadwood uludag_wood.peeled kapadokya_things_pots.deadbark
+wood      2 V  karadeniz_mats.hartama uludag_houses.shingle uludag_green.deadwood uludag_wood.peeled kapadokya_things_pots.deadbark uludag_stone.torn
 paintwood 2 a  surf.paintwood balat.paint
 paintwood 2 u  balat.siding
-paint     2 -  surf.metal liman.paint liman.roofsheet galata.sheetmetal galata.scales liman.hullpaint play.barrel street_things.castiron side_roofs.seams liman.tread
+paint     2 -  surf.metal liman.paint liman.roofsheet galata.sheetmetal galata.scales liman.hullpaint play.barrel street_things.castiron side_roofs.seams liman.tread balat_edge.oldpaint
 paint     1 -  liman.casting liman.turbine balat.rollup port.boxes port.clad galata.roller_art street_parts.carpaint
 paint     0 -  surf.flat street_parts.plain street_autos.rimdisc mardin_parts.shiny port.shifted port.untinted
 rust      2 -  karadeniz_mats.tin galata.tinsheet
-rust      1 -  balat.plate
+rust      1 -  balat.plate tileroof.corrugated old_walls.tin
 concrete  2 -  surf.concrete street_walls.castin surf.asphalt galata.roofdeck port.ground street_race.felt
 concrete  1 -  balat.tile_floor
 cloth     2 U  street_things.sackcloth karadeniz_mats.jute karadeniz_mats.check street_things.canopy
-cloth     1 U  surf.cloth street_parts.cloth street_parts.kilim karadeniz_houses.kilim kapadokya_things_props.rug kapadokya_things_balloon.nylon kapadokya_things_balloon.nomex kapadokya_things_stage.cloth_lying karadeniz_green_things.weave liman.bagmat street_race.finish_arch street_parts.rush
-bark      2 V  street_green.bark mardin_props.bark uludag_green.bark_fir kapadokya_things_green.wood
+cloth     1 U  surf.cloth street_parts.cloth street_parts.kilim karadeniz_houses.kilim kapadokya_things_props.rug kapadokya_things_balloon.nylon kapadokya_things_balloon.nomex kapadokya_things_stage.cloth_lying karadeniz_green_things.weave liman.bagmat street_race.finish_arch street_parts.rush tileroof.sheeting
+bark      2 V  street_green.bark mardin_props.bark uludag_green.bark_fir kapadokya_things_green.wood uludag_stone.bark
 bark      2 U  play.bark_lying
 bark      0 V  street_green.bark_plane
 earth     2 -  kapadokya_rock.soil uludag_rocks.earth street_green.soil uludag_wood.sod uludag_wood.rootearth kapadokya_things_green.earth street_walls.bed
@@ -52,7 +52,7 @@ leaf      2 -  galata.leafmass mardin_parts.leafmass balat.hedge karadeniz_mats.
 leaf      1 -  karadeniz_mats.tealeaves karadeniz_green_things.tealeaves karadeniz_mats.geranium
 """
 # Nothing is laid over these: glass, lamps, signs, water, flames, skin and fur, fruit, single leaves, scenery that only stands far away
-NOTHING = """surf.glass surf.printed surf.leaf galata.night_glass galata.far_glass galata.cityface galata.shine galata.mosaic_glass galata.graffiti galata.tiled galata.p_solar galata.p_skylight galata.letters galata.galata_g
+NOTHING = """tileroof.panel old_walls.underfloor uludag_stone.honey uludag_trees.fungus surf.glass surf.printed surf.leaf galata.night_glass galata.far_glass galata.cityface galata.shine galata.mosaic_glass galata.graffiti galata.tiled galata.p_solar galata.p_skylight galata.letters galata.galata_g
 kapadokya_cliffs.far_wall kapadokya_cliffs.far_green kapadokya_parts.dark kapadokya_parts.glow kapadokya_things_balloon.lining kapadokya_things_balloon.flame kapadokya_things_balloon.coil kapadokya_things_balloon.woven
 kapadokya_things_folk.lookup kapadokya_things_pots.platemat kapadokya_things_pots.straw kapadokya_things_pots.pumpkinskin kapadokya_things_pots.berries kapadokya_things_props._spiral kapadokya_things_props.etched
 kapadokya_things_props.embers kapadokya_things_props._logend kapadokya_things_props.board kapadokya_things_stage.bulb kapadokya_things_stage.valance karadeniz_green_things.leafmat karadeniz_green_things.hamsi
