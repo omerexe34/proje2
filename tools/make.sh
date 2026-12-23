@@ -68,6 +68,7 @@ case $what in
   stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
+  hour) node tools/try/hour.mjs tmp/made/hour_$id $id "$@";;           # hour 412x915 [parts=start,ways,tour,test,pages,caught] [notch=59,34]: all screens of the first hour, what is cut off, too small, on top of each other
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   paint) node tools/try/paint.mjs $id "$@";;
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
@@ -77,6 +78,8 @@ case $what in
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folk) node tools/try/folk.mjs tmp/made/folk_$id "$@";;                      # folk a measure [trail=balat]; folk a look dayi:run:1.2:60:8:2.1_teyze:idle:1:20:5:0.6:head: dayı, teyze and the dog in numbers and close up
   contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
+  limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
+  tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there

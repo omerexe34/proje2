@@ -1,7 +1,7 @@
 // The rider and the bike on screen: turns the simulation into a full-body performance (stance, suspension, tricks, crash).
 import * as THREE from 'three';
 import { RiderRig, newPose } from './riderRig.js';
-import { IDLE, RiderAnimator, applyBike, newState } from './riderPoses.js';
+import { IDLE, RiderAnimator, applyBike, glide, newState } from './riderPoses.js';
 import { Springs } from './springs.js';
 import { TRICKS } from '../game/tricks.js';
 import { WHEEL_R } from '../game/physics.js';
@@ -18,6 +18,8 @@ const _d = V(), _e = V(), _v = V();
 // Joints of the crash simulation ↔ bones
 const BONES = { hips: 'hips', chest: 'chest', head: 'head', shR: 'upperArmR', elR: 'foreArmR', haR: 'handR', shL: 'upperArmL', elL: 'foreArmL', haL: 'handL', hiR: 'thighR', knR: 'shinR', anR: 'footR', hiL: 'thighL', knL: 'shinL', anL: 'footL' };
 
+// Follows a wish that jumps (a finger, a landing) without a jump of its own: gathers speed and loses it again. rate: twice that of damp() for the same delay
+const ease2 = (o, k, kv, to, rate, dt) => { if (!(dt > 0)) return o[k]; const x = o[k] - to, j = (o[kv] + x * rate) * dt, e = Math.exp(-rate * dt); o[kv] = (o[kv] - j * rate) * e; return (o[k] = to + (x + j) * e); };
 // Fill and rim light that keep the hero readable in front of any scenery
 export const heroLight = { uRim: { value: new THREE.Color('#cfe2ff') }, uRimP: { value: new THREE.Vector4(0.55, 3.0, 0.22, 0) }, uFold: { value: new THREE.Vector2(5, 1) } };
 // Clear varnish over the paint of hard things: a sharp reflection of sky and houses and a small bright sun on top. Soft cloth has none.
@@ -111,7 +113,7 @@ const part = (a) => a - TAU * Math.round(a / TAU);
 export class Hero {
   constructor(rig, bike) {
     this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.name = 'Hero'; this.group.add(this.root, this.bikeHolder); this._outline();
-    this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0; this.sp = new Springs(); this._in = { brake: 0, pedal: 0, crank: 0, buzzR: 0, buzzF: 0 }; this._out = { rear: 0, front: 0, brake: 0, rearSpin: 0, frontSpin: 0 };
+    this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0, tilt: 0, tiltV: 0, leanV: 0, pedalV: 0, brakeV: 0, steerV: 0, roll: 0, rollV: 0, whip: 0, whipV: 0, low: 0, lowV: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0; this.sp = new Springs(); this._in = { brake: 0, pedal: 0, crank: 0, buzzR: 0, buzzF: 0 }; this._out = { rear: 0, front: 0, brake: 0, rearSpin: 0, frontSpin: 0 };
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); bikeShade(bike.root, { low, light: heroLight }); heroShade(this.group);
   }
   // Loads rider and bike
@@ -156,25 +158,25 @@ export class Hero {
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt), fell = run.state === 'crash';      // the moment of a fall: the game has already forgotten trick, spin and flip, the figure falls out of exactly the pose it had
     if (run.state === 'ready') { L.idle = 1; this._cr = IDLE; this._cw = 0; this._lv = null; } else L.idle = clamp01(L.idle + ((run.halt || run.state === 'finish') && !air && !fell && v < 1.4 ? dt : -dt) / 0.55); L.sad = clamp01((L.sad || 0) + (run.halt && !air && v < 1.8 ? dt : -dt) / 0.8); L.cheer = clamp01(L.cheer + (run.state === 'finish' && run.finishT > 0.8 ? dt : -dt) / 0.55); L.air = k(L.air, air ? 1 : 0, 9);
     const steps = this._steps(run.track, bb.x), go = this._drive(run, air, steps, dt), dir = run.hand ? (run.free ? run.ix || 0 : (run.prev.right ? 1 : 0) - (run.prev.left ? 1 : 0)) : 0, rl = this._vz === undefined || dt <= 0 ? 0 : (run.vz - this._vz) / dt; this._vz = run.vz;
-    L.lean = k(L.lean, air ? s.input.lean * 0.55 : s.input.lean, 9);
-    L.pedal = k(L.pedal, go ? clamp01(1.25 - v / 16) : 0, 7); L.brake = k(L.brake, s.input.brake && !air ? 1 : 0, 10);
+    ease2(L, 'lean', 'leanV', air ? s.input.lean * 0.55 : s.input.lean, 18, dt);
+    ease2(L, 'pedal', 'pedalV', go ? clamp01(1.25 - v / 16) : 0, 14, dt); ease2(L, 'brake', 'brakeV', s.input.brake && !air ? 1 : 0, 20, dt);
     const cur0 = !!T.cur, spin = Math.abs(s.spinAir) > 0.5 && air ? clamp(s.ch.w / 5, -1, 1) : 0; L.flip = k(L.flip, spin, 9);
     // the bar turns into the curve; small corrections on top, more at low speed and in the rough
-    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); L.steer = k(L.steer, air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 12);
-    S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = smooth01(L.idle); S.sad = smooth01(L.sad); S.cheer = smooth01(L.cheer); if (!fell) { const q = this._turned = air ? Math.abs(s.spinAir) : this._turned || 0, r = q % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(r)); S.flip = L.flip * (1 - 0.8 * Math.max(smooth01((r - 4.0) / 1.2), q > TAU ? 1 - smooth01(r / 1.2) : 0)); /* (on the ground the turn just made still counts, and a second one goes on from the first) */ S.tilt = this._tl = k(this._tl || 0, clamp(s.angle, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 9); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
+    const wob = noise1(this.time * 1.7, 5) * 0.05 + noise1(this.time * 5.1, 6) * 0.03 * clamp01(v / 10); ease2(L, 'steer', 'steerV', air ? 0.05 * noise1(this.time * 1.3, 8) : wob * clamp(9 / (v + 2), 0.35, 1.6) + (s.skid || 0) * 0.10 * Math.sin(this.time * 17) - clamp(rl * 0.012 + run.vz * 0.055, -0.25, 0.25) * clamp(9 / (v + 2), 0.4, 1.3), 24, dt);
+    S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = smooth01(L.idle); S.sad = smooth01(L.sad); S.cheer = smooth01(L.cheer); if (!fell) { const q = this._turned = air ? Math.abs(s.spinAir) : this._turned || 0, r = q % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(r)); S.flip = L.flip * (1 - 0.8 * Math.max(smooth01((r - 4.0) / 1.2), q > TAU ? 1 - smooth01(r / 1.2) : 0)); /* (on the ground the turn just made still counts, and a second one goes on from the first) */ S.tilt = ease2(L, 'tilt', 'tiltV', clamp(s.angle, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 18, dt); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
     // the body lags behind hard accelerations of the bike, the head stays level
     const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.look = damp(S.look, clamp(s.angle * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
     // tricks
-    const cur = T.cur && TRICKS[T.cur]; let yaw = fell ? this._yaw || 0 : 0; if (!fell) { S.trick = null; S.e = S.u = 0; if (!cur && this._rd) this._rd.id = null; }
-    if (cur) { const e = this._round(smooth01(T.e), T.cur, dt), u = clamp01(T.u), uu = lerp(u, smooth01(u), 0.45); S.trick = cur.pose; S.e = e; S.u = uu; S.hold = e > 0.9 ? (S.hold || 0) + dt : e > 0.5 ? S.hold : 0; S.seat = T.cur === 'super' ? smooth01(T.seat || 0) : 0; if (T.cur === 'spin') yaw = uu * TAU; } this._yaw = yaw;
+    const cur = T.cur && TRICKS[T.cur]; let yaw = fell ? this._yaw || 0 : 0; if (!fell) { S.trick = null; S.e = S.u = 0; }
+    const q = fell ? null : this._flow(T, dt); if (q) { const c = TRICKS[q.id]; S.trick = c.pose; if (c.kind === 'hold') { S.e = q.x; S.hold = q.x > 0.9 ? (S.hold || 0) + dt : q.x > 0.5 ? S.hold : 0; S.seat = smooth01(q.seat); } else { S.u = q.x; S.e = 1; S.hold = S.seat = 0; if (q.id === 'spin') yaw = glide(q.x, 0.30, 0.34) * TAU; } } this._yaw = yaw;
     // place both on the trail
     const wv = run.hand ? 0.35 : 1, gl = this._glide(run, dt), vz = run.vz + gl.v + (this.asideV || 0), z = this.line(bb.x) * wv + run.z + (this.aside || 0) + gl.o, turn = this.turn = k(this.turn || 0, clamp(vz / Math.max(5, v), -0.55, 0.55), 10), dz = (this.line(bb.x + 0.5) - this.line(bb.x - 0.5)) * wv + turn; L.z = z;
     // on the ground he leans into the curve; in the air the lean of the lip stays, the key held tips the bike further and the rear swings out, and just before the ground it stands up again
-    const free = air && !cur && !s.flip ? clamp01(((s.landPred ? s.landPred.t : 1) - 0.06) / 0.25) * (1 - Math.abs(L.flip)) : 0; this.roll = k(this.roll || 0, air ? clamp(vz * 0.07 + dir * 0.18, -0.45, 0.45) * free : clamp(rl * 0.020 + vz * 0.045, -0.42, 0.42), air ? 5 + 9 * (1 - free) : 9); S.lateral = this.roll; S.whip = this.whip = k(this.whip || 0, -clamp(vz * 0.05 + dir * 0.16, -0.32, 0.32) * free, free ? 3.5 : 10); this.pos.set(bb.x, bb.y, z);
+    const free = air && !cur && !s.flip ? clamp01(((s.landPred ? s.landPred.t : 1) - 0.06) / 0.25) * (1 - Math.abs(L.flip)) : 0; S.lateral = this.roll = ease2(L, 'roll', 'rollV', air ? clamp(vz * 0.07 + dir * 0.18, -0.45, 0.45) * free : clamp(rl * 0.020 + vz * 0.045, -0.42, 0.42), air ? 10 + 18 * (1 - free) : 18, dt); S.whip = this.whip = ease2(L, 'whip', 'whipV', -clamp(vz * 0.05 + dir * 0.16, -0.32, 0.32) * free, free ? 7 : 20, dt); this.pos.set(bb.x, bb.y, z);
     // springs for the eye (springs.js): the wheels stay on the ground, the frame sinks between them, the body follows. In a hard landing the wheels of the simulation sink
     // into the ground for a moment: the picture lifts them out again, but for the finger's breadth by which the tyre is pressed flat
     const bz = this._buzz(s, v, steps, dt), I = this._in; I.brake = L.brake; I.pedal = L.pedal; I.crank = S.crank; I.buzzR = bz.r; I.buzzF = bz.f; const sp = this.sp.update(run, I, dt), h0 = this._p0 || 0, h1 = this._p1 || 0, most = fell ? 0 : 6 * dt, p0 = this._p0 = h0 + clamp(this._deep(s, 0, sp.flat) - h0, -most, most), p1 = this._p1 = h1 + clamp(this._deep(s, 1, sp.flat) - h1, -most, most) /* (a wheel that is inside the edge of a roof for one picture does not throw the bike up) */, lift = (p1 - p0) / 1.255, tilt = lift + sp.tilt; this.pos.y += p0 + 0.44 * lift;
-    S.crouch = L.crouch = soften(this._low = k(this._low || 0, this._want(s, air, sp.load), 13), sp.legs); S.arms = clamp(sp.legs - sp.arms, -0.10, 0.12); S.rear = sp.rear; S.hipY = 0.8 * (bz.r * 0.65 + bz.f * 0.35);
+    S.crouch = L.crouch = soften(ease2(L, 'low', 'lowV', this._want(s, air, sp.load), 26, dt), sp.legs); S.arms = clamp(sp.legs - sp.arms, -0.10, 0.12); S.rear = sp.rear; S.hipY = 0.8 * (bz.r * 0.65 + bz.f * 0.35);
     _q.setFromAxisAngle(Z, s.angle + tilt); if (yaw) _q.multiply(_q2.setFromAxisAngle(Y, yaw)); _q2.setFromAxisAngle(Y, -dz * 0.8); _q.premultiply(_q2); _q2.setFromAxisAngle(_a.set(1, 0, 0), clamp(-(dz - turn) * 0.9 * clamp01(v / 12), -0.12, 0.12) + this.roll); _q.multiply(_q2);
     // spins turn about the point between the wheels, not about the bottom bracket
     this.root.quaternion.copy(_q); this.root.position.copy(this.pos); this.root.position.x += sa * sp.low; this.root.position.y -= ca * sp.low; { const h = 0.33 * (1 - L.air); this.root.position.z += h * Math.sin(this.roll); this.root.position.y -= h * (1 - Math.cos(this.roll)); }      // leans about the tyres
@@ -192,7 +194,7 @@ export class Hero {
   // How far a wheel has to be lifted out of the ground
   _deep(s, i, flat) { let p = 0; const L = s.con[i]; for (let k = 0; k < L.length; k++) p = Math.max(p, (L[k].pen - 0.012 - 0.013 * flat) * L[k].ny); return s.contact[i] ? Math.min(p, 0.3) : 0; }
   // Another run or back on the bike after a crash: nothing of what was before is carried over
-  _fresh() { const L = this.look; this.sp.reset(); this.anim.fresh = true; this._low = this.roll = this.whip = this.turn = this._tl = 0; this._vz = this._gl = undefined; L.cheer = L.sad = L.flip = L.air = L.pedal = L.brake = L.lean = L.steer = 0; }
+  _fresh() { const L = this.look; this.sp.reset(); if (this._tk) this._tk.id = null; this.anim.fresh = true; this.roll = this.whip = this.turn = L.tilt = L.tiltV = L.leanV = L.pedalV = L.brakeV = L.steerV = L.roll = L.rollV = L.whip = L.whipV = L.low = L.lowV = 0; this._vz = this._gl = undefined; L.cheer = L.sad = L.flip = L.air = L.pedal = L.brake = L.lean = L.steer = 0; }
   _steps(T, x) { for (const f of T.features) if (f.type === 'stairs' && x > f.x0 - 1 && x < f.x1 + 0.6) return true; return false; }
   // Pedals only where somebody would: on the ground, not on stairs, not on the brakes, not crouched for a jump; without the player's push only below 11 m/s and not down a steep slope
   _drive(run, air, steps, dt) {
@@ -269,11 +271,16 @@ export class Hero {
     const x = run.sim.x, q = this._gl || (this._gl = { x, z: run.z, o: 0, v: 0 }), d = run.z - q.z, h = dt || 1 / 60, p = d - run.vz * h, m = 1.8 * h; if (Math.abs(x - q.x) > 2 || Math.abs(d) > 1.2) q.o = q.v = 0; else if (d) q.o -= p - clamp(p, -m, m);
     q.x = x; q.z = run.z; if (q.o || q.v) { const j = q.v + 26 * q.o, e = Math.exp(-26 * dt); q.o = (q.o + j * dt) * e; q.v = (q.v - 26 * j * dt) * e; if (Math.abs(q.o) < 1e-3 && Math.abs(q.v) < 1e-2) q.o = q.v = 0; } return q;
   }
-  // A pose that is called back half way turns round like something that has weight, in a small arc and not from one picture to the next; it still comes home in time
-  _round(e, id, dt) {
-    const q = this._rd || (this._rd = { id: null, e: 0, w: 0, x: 0, v: 0 }); if (q.id !== id) { q.id = id; q.w = q.x = q.v = 0; q.e = e; return e; }
-    if (dt > 0) { const w = (e - q.e) / dt; if (w * q.w < 0) q.v += q.w - w; if (w) q.w = w; q.e = e; if (q.x || q.v) { const j = q.v + q.x * 40, k = Math.exp(-40 * dt); q.x = k * (q.x + j * dt); q.v = k * (q.v - j * 40 * dt); if (Math.abs(q.x) < 1e-3 && Math.abs(q.v) < 1e-2) q.x = q.v = 0; } }
-    return clamp01(e + q.x);
+  // The trick as the eye sees it. The numbers of the game run in straight lines with corners: out, back, faster when it gets late, gone at the moment of the landing. The figure follows them like
+  // something that has weight: a pose swings out and back a finger's breadth of time later, wherever it was called back, and is home before the wheels are down; a spin that the landing cuts off goes on
+  // to its end (or back, when it had hardly begun) instead of being there from one picture to the next. → { id, x: 0 … 1, seat } or null
+  _flow(T, dt) {
+    const q = this._tk || (this._tk = { id: null, x: 0, v: 0, u: 0, seat: 0, seatV: 0 }), on = T.cur, h = Math.min(dt, 0.05); if (on && on !== q.id) { q.id = on; q.x = q.v = q.u = q.seat = q.seatV = 0; } if (!q.id) return null;
+    const c = TRICKS[q.id], live = on === q.id; if (h <= 0) return q;
+    if (c.kind === 'hold') { const w = 44, d = q.x - (live ? T.e : 0), j = (q.v + d * w) * h, k = Math.exp(-w * h); q.x = clamp01(q.x - d + (d + j) * k); q.v = (q.v - j * w) * k; ease2(q, 'seat', 'seatV', live && q.id === 'super' ? T.seat || 0 : 0, 24, h); if (!live && q.x < 0.004) q.id = null; }
+    else if (live) { let u = T.u; if (u < q.u - 0.5) { q.x -= 1; q.u -= 1; } const w = 14, r = (u - q.u) / h, d = q.x - q.u, j = (q.v - r + d * w) * h, k = Math.exp(-w * h); q.x = u + (d + j) * k; q.v = r + (q.v - r - j * w) * k; q.u = u; }
+    else { const to = q.x > 0.36 ? 1 : 0, left = to - q.x, most = 1.5 / c.time; q.v = damp(q.v, clamp(left * 16, -most, most), 24, h); q.x += q.v * h; if (Math.abs(to - q.x) < 0.012) q.id = null; }
+    return q.id ? q : null;
   }
   _keep() { const K = this._was || (this._was = this.rig.order.map(() => new THREE.Quaternion())); this.rig.order.forEach((o, i) => { if (o.up) K[i].copy(o.b.quaternion); else o.b.getWorldQuaternion(K[i]); }); }
   _ease(first, dt) {

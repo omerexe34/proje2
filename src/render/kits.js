@@ -36,7 +36,7 @@ void main() {
     float k = fract( iT.w ), ph = k * 6.283 + dot( w.xz, vec2( 0.13, 0.21 ) ), g = 0.6 + 0.4 * sin( uTime * 1.1 + ph * 1.3 ) + 0.25 * sin( uTime * 2.7 + ph * 3.1 );
     w.xz += uWind.xy * uWind.z * color.r * ( 0.16 * g + 0.05 * sin( uTime * 5.3 + w.y * 2.1 + ph * 5.0 ) ); w.y -= color.r * color.r * 0.03 * g;
     float f = fract( uTime * ( 1.42 + 0.34 * k ) + ph * 0.5 + color.g * 3.7 ), up = f * 1.7241 - 0.7241, hop = color.g * max( uCheer - 0.3, 0.0 ) * 0.42;      // spectators: bend their knees, jump, land; everybody in a group in his own time
-    w.y += hop * ( up > 0.0 ? 4.0 * up * ( 1.0 - up ) : - 0.42 * sin( f * 7.48 ) * min( position.y * 1.2, 1.0 ) ); w.x += color.b * ( 0.35 + 0.65 * uCheer ) * 0.17 * sin( uTime * ( 7.0 + 2.0 * k ) + ph * 2.0 );
+    w.y += hop * ( up > 0.0 ? 4.0 * up * ( 1.0 - up ) : - 0.42 * sin( f * 7.48 ) * color.a ); w.x += color.b * ( 0.35 + 0.65 * uCheer ) * 0.17 * sin( uTime * ( 7.0 + 2.0 * k ) + ph * 2.0 );
   #endif
   vUv = uv; vTint = iT.rgb;
   #ifdef GRAIN
@@ -301,7 +301,8 @@ function pull(g, T, e) {
 export function plain(o) {
   const g = o.geometry, P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), v = new THREE.Vector3(), r = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; }
   r.setAttribute('position', new THREE.BufferAttribute(a, 3)); const T = g.attributes.uv; if (T) { const u = new Uint16Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = Math.round(Math.min(1, Math.max(0, T.getX(i))) * 65535); u[i * 2 + 1] = Math.round(Math.min(1, Math.max(0, T.getY(i))) * 65535); } r.setAttribute('uv', new THREE.BufferAttribute(u, 2, true)); }
-  const C = g.attributes.color; if (C) { const c = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { c[i * 4] = C.getX(i) * 255; c[i * 4 + 1] = C.getY(i) * 255; c[i * 4 + 2] = C.getZ(i) * 255; c[i * 4 + 3] = 255; } r.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); } r.setIndex(g.index); return r;
+  // (alpha: height above the feet, 0 … 0.8 m. The shader cannot ask for it: far things lie in the world in one list, and people below the start used to jump metres into the sky)
+  const C = g.attributes.color; if (C) { const c = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { c[i * 4] = C.getX(i) * 255; c[i * 4 + 1] = C.getY(i) * 255; c[i * 4 + 2] = C.getZ(i) * 255; c[i * 4 + 3] = clamp01(a[i * 3 + 1] * 1.2) * 255; } r.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); } r.setIndex(g.index); return r;
 }
 
 const still = () => {};      // (these meshes never move, the places are in the copies)
