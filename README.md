@@ -2,10 +2,10 @@
 
 Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, iPhone ve tarayıcıda çalışır, internet istemez.
 
-- **Haritalar:** Balat, Mardin, Liman, gece Galata, Uludağ.
+- **On parkur:** Balat, Mardin, Fener, Liman, Uludağ, Midyat, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece ve yağmur; sokak, merdiven, dam, liman ve dağ.
 - **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayı Kaçışı, Düello, Türkiye Turu.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
-- **Bisiklet:** arka amortisörlü ve çift tablalı maşalı iki downhill bisikleti. **Yarış**: karbon gövde, alçak amortisör, iki kısa kol. **Park**: yüksek pivot, dört kol.
+- **Bisikletler:** arka amortisörlü, çift tablalı maşalı dört downhill bisikleti, hepsinin adı uydurma. **Boran**: alüminyum, yüksek pivot. **Yaman**: tam karbon yarış gövdesi. **Zıpkın**: uzun, düz çizgili karbon. **Fişek**: karbon ön, ham metal arka.
 
 ## Nasıl oynanır
 
@@ -29,13 +29,13 @@ Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı ke
 
 | | |
 |---|---|
-| Yarış | Puan, süre ve dişliler: her haritada üç yıldız. Yıldızlar yeni haritaları açar. |
-| Günün Parkuru | Her gün başka bir harita, başka bir kural. Bitirene dişli. |
-| Serbest | Süre ve bitiş yok, bütün haritalar açık. Düşünce geri sarabilirsin. |
+| Yarış | Puan, süre ve dişliler: her parkurda üç yıldız. Yıldızlar yeni parkurları açar. |
+| Günün Parkuru | Her gün başka bir parkur, başka bir kural. Bitirene dişli. |
+| Serbest | Süre ve bitiş yok, bütün parkurlar açık. Düşünce geri sarabilirsin. |
 | Ölene Kadar | Tek can. Tünelden geçen yol başa bağlanır, her turda hız ve engel artar. |
 | Dayı Kaçışı | Dayı mobiletle arkanda. |
 | Düello | Çırak, Usta, Efsane: üç rakip. |
-| Türkiye Turu | Üç can, bütün haritalar art arda. |
+| Türkiye Turu | Üç can, bütün parkurlar art arda. |
 
 **Görevler:** aynı anda üç görev açık durur, biten görevin yerine yenisi gelir. Görevler seviye ve dişli getirir.
 
@@ -65,7 +65,7 @@ Adım adım: [docs/mobil/YAYINLAMA.md](docs/mobil/YAYINLAMA.md). Android paketi 
 | `mobile` | Android ve iOS uygulaması |
 | `store` | mağaza metinleri, resimler, gizlilik sayfası |
 
-Yeni harita yapmak için: [docs/CITY.md](docs/CITY.md) ve [docs/WORLD.md](docs/WORLD.md). Modlar, görevler, dükkân ve ekranlar: [docs/PLAY.md](docs/PLAY.md).
+Yeni parkur yapmak için: [docs/CITY.md](docs/CITY.md) ve [docs/WORLD.md](docs/WORLD.md). Işığı, gökyüzünü ve resimleri hesaplayan işler GitHub'ın makinelerinde de çalışır: `tools/make.sh` ve elle başlatılan "Assets" iş akışı. Modlar, görevler, dükkân ve ekranlar: [docs/PLAY.md](docs/PLAY.md).
 
 ## Kaynaklar
 

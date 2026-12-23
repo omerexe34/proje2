@@ -5,11 +5,11 @@ import { createRequire } from 'node:module'; import { startServer } from './serv
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), out = process.argv[2] || 'tmp/made/items.png', COLS = 5, CELL = [384, 240];
 // az: seen from where (0 = from the front, 90 = from the right), el: how high; bone: what turns with the article; fill: share of the cell that it takes; colour: in the colours of the team
 const HEAD = { az: 52, el: 7, on: /^helmet|PAINT_Helmet|M_Black|M_Bolt|strap/i }, L = [
-  ...['yaris', 'enduro', 'hafif', 'retro', 'pist', 'karbon'].map((id) => ({ slot: 'helmet', id, c: { karbon: 'fabrika', retro: 'fabrika', enduro: 'gece', hafif: 'kor' }[id] || 'kutup', ...HEAD, part: 'helmet' })),
+  ...['yaris', 'enduro', 'hafif', 'retro', 'pist', 'karbon'].map((id) => ({ slot: 'helmet', id, c: { yaris: 'fabrika', retro: 'fabrika', enduro: 'gece', karbon: 'kor' }[id] || 'kutup', ...HEAD, part: 'helmet' })),
   ...['yaris', 'hafif', 'retro', 'kalkan'].map((id) => ({ slot: 'goggles', id, c: { hafif: 'fabrika', retro: 'gece' }[id] || 'kutup', az: 32, el: 4, part: 'goggles' })),
   ...['hafif', 'yaris', 'zirh', 'retro'].map((id) => ({ slot: 'chest', id, c: { hafif: 'kutup', retro: 'fabrika' }[id] || 'kor', az: 30, el: 6, bone: 'chest', part: 'body' })),
   { slot: 'neck', id: 'karbon', c: 'kor', az: 38, el: 24, bone: 'chest', part: 'body' },
-  ...['hafif', 'sert', 'uzun'].map((id) => ({ slot: 'knee', id, c: 'kor', az: 34, el: 8, part: 'body' })), ...['hafif', 'sert'].map((id) => ({ slot: 'elbow', id, c: 'kor', az: 40, el: 10, part: 'body' })),
+  ...['hafif', 'sert', 'uzun'].map((id) => ({ slot: 'knee', id, c: 'kor', az: 34, el: 8, part: 'body' })), ...['hafif', 'sert'].map((id) => ({ slot: 'elbow', id, c: 'kor', az: 118, el: 12, part: 'body', side: 1 })),
   { slot: 'pack', id: 'kucuk', c: 'kor', az: 146, el: 16, bone: 'hips', part: 'body' },
   ...['dh', 'v', 't', 'c'].map((id) => ({ slot: 'bike', id, c: 'fabrika', az: 90, el: 3, part: 'bike', fill: 0.97 })),
 ];
@@ -30,6 +30,8 @@ for (let i = 0; i < L.length; i++) {
     const keep = new Set(), was = [], head = hero.rig.root.getObjectByName('Headgear'), names = []; hero.group.traverse((o) => { if (!o.isMesh) return; let q = false; const m = (o.material.name || '') + ' ' + o.name; if (a.part === 'bike') q = !inside(o, hero.rig.root); else if (a.part === 'body') q = inside(o, hero.rig.root.getObjectByName('Bodygear')); else if (inside(o, head)) { const eye = /Goggles|Lens|strap|glasses/i.test(m); q = a.part === 'goggles' ? eye : !eye; } if (q && o.visible) { keep.add(o); names.push(m.trim()); } });
     function inside(o, up) { for (; o; o = o.parent) if (o === up) return true; return false; }
     R.scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isSprite) { was.push([o, o.visible]); o.visible = keep.has(o); } });
+    // one of a pair is enough where both are far apart; what lies open shows its inside as well
+    const back = []; for (const o of keep) { if (a.side) { const G = o.geometry, I = G.index, P = G.attributes.position, D = G.drawRange, L = []; for (let j = D.start; j < Math.min(I.count, D.start + D.count); j += 3) if (P.getZ(I.getX(j)) * a.side > 0) L.push(I.getX(j), I.getX(j + 1), I.getX(j + 2)); const s = D.start, n = D.count; G.setIndex(L); G.setDrawRange(0, L.length); back.push(() => { G.setIndex(I); G.setDrawRange(s, n); }); } if (a.part === 'body') { const m = o.material, s = m.side; m.side = T.DoubleSide; m.needsUpdate = true; back.push(() => { m.side = s; m.needsUpdate = true; }); } }
     // how the article stands: with the bone that carries it, back to the upright rest pose
     const Q = new T.Quaternion(), q0 = new T.Quaternion(), rig = hero.rig; if (head && a.part !== 'body' && a.part !== 'bike') head.getWorldQuaternion(Q); else if (a.bone) { const bone = rig.bones[a.bone] || rig.bones.spine2 || rig.bones.spine; bone.getWorldQuaternion(Q); Q.multiply(q0.copy(rig.rest[bone.name].q).invert()); } else hero.group.getWorldQuaternion(Q);
     const A = a.az * Math.PI / 180, E = a.el * Math.PI / 180, D = new T.Vector3(Math.cos(A) * Math.cos(E), Math.sin(E), Math.sin(A) * Math.cos(E)).applyQuaternion(Q), up = new T.Vector3(0, 1, 0).applyQuaternion(Q), X = new T.Vector3().crossVectors(up, D).normalize(), Y = new T.Vector3().crossVectors(D, X), v = new T.Vector3(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -39,7 +41,7 @@ for (let i = 0; i < L.length; i++) {
     const W = cell[0] * 3, H = cell[1] * 3, rt = new T.WebGLRenderTarget(W, H, { samples: 4, internalFormat: 'RGBA8' }); rt.isXRRenderTarget = !g.stage.rt; rt.texture.colorSpace = g.stage.rt ? T.NoColorSpace : T.SRGBColorSpace; const old = r.getRenderTarget(), ca = r.getClearAlpha(), bg = R.scene.background; R.scene.background = null; r.autoClear = true; r.setClearColor(0, 0); r.shadowMap.autoUpdate = true; r.setRenderTarget(rt); await r.compileAsync(R.scene, cam); r.setRenderTarget(rt); r.render(R.scene, cam); r.render(R.scene, cam);
     const px = new Uint8Array(W * H * 4), im = new ImageData(W, H); r.readRenderTargetPixels(rt, 0, 0, W, H, px); r.setRenderTarget(old); r.setClearColor(0, ca); R.scene.background = bg; let solid = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = ((H - 1 - y) * W + x) * 4, d = (y * W + x) * 4, al = px[s + 3]; if (al > 250) solid++; for (let w = 0; w < 3; w++) im.data[d + w] = al ? Math.min(255, px[s + w] * 255 / al) : 0; im.data[d + 3] = al; }
-    for (const [o, f] of was) o.visible = f; rt.dispose(); const t = document.createElement('canvas'); t.width = W; t.height = H; t.getContext('2d').putImageData(im, 0, 0); CX.drawImage(t, (i % cols) * cell[0], Math.floor(i / cols) * cell[1], cell[0], cell[1]);
+    for (const [o, f] of was) o.visible = f; for (const f of back) f(); rt.dispose(); const t = document.createElement('canvas'); t.width = W; t.height = H; t.getContext('2d').putImageData(im, 0, 0); CX.drawImage(t, (i % cols) * cell[0], Math.floor(i / cols) * cell[1], cell[0], cell[1]);
     return `${a.slot}/${a.id}: ${names.join(', ')}; ${(hi[0] - lo[0]).toFixed(2)} x ${(hi[1] - lo[1]).toFixed(2)} m, ${Math.round(solid * 100 / W / H)} % covered`;
   }, [L[i], i, COLS, CELL]); console.log(said);
 }

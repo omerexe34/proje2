@@ -14,11 +14,11 @@ import { clamp, lerp } from '../core/math.js';
 export const MODES = [
   { id: 'race', name: 'Yarış', icon: 'flag', line: 'Puan, süre ve dişliler: üç yıldız' },
   { id: 'day', name: 'Günün Parkuru', icon: 'day', line: 'Her gün başka bir parkur, başka bir kural', open: true, kits: ['play'] },
-  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün haritalar açık', open: true, loop: true, kits: ['play'] },
+  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün parkurlar açık', open: true, loop: true, kits: ['play'] },
   { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Yol bitmez, hız hep artar', loop: true, kits: ['play'] },
   { id: 'chase', name: 'Dayı Kaçışı', icon: 'moped', line: 'Dayı mobiletle peşinde. Yakalanma', loop: true, kits: ['play'] },
   { id: 'duel', name: 'Düello', icon: 'duel', line: 'Rakibinden önce aşağıda ol' },
-  { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün haritalar art arda' },
+  { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün parkurlar art arda' },
 ];
 export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
 export function makeMode(id, o) { return new ({ race: Race, day: Day, free: Free, last: Last, chase: Chase, duel: Duel }[id] || Race)(modeById(id), o); }

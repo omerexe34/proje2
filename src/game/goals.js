@@ -31,7 +31,7 @@ export const POOL = [
   { k: 'chase', way: 'chase', best: true, n: [400, 900, 1800], unit: ' m', text: (n) => `Dayı Kaçışı'nda ${N(n)} m git` },
   { k: 'duel', way: 'duel', n: [1, 3, 6], text: (n) => (n > 1 ? `${n} düello kazan` : 'Bir düello kazan') },
   { k: 'near', way: 'last', n: [3, 9, 20], text: (n) => `${n} engeli kıl payı geç` },
-  { k: 'maps', n: [2, 3, 5], text: (n) => `${n} farklı haritada sür` },
+  { k: 'maps', n: [2, 3, 5], text: (n) => `${n} farklı parkurda sür` },
 ];
 const byKind = (k) => POOL.find((g) => g.k === k), PAY = [40, 80, 150], XP = [100, 180, 300];
 const FIRST = [['flip1', 0], ['gears', 0], ['transfer', 0]];         // the three of a new player: jump, collect, leave the street

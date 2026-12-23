@@ -11,7 +11,7 @@ export const LEVELS = [
   { id: 'tersane', name: 'Tersane', place: 'Kocaeli', line: 'Yağmurda borulardan dubaya', biome: 'tersane', map: 'liman', music: 'kapadokya', level: 4, need: 11, goals: { score: 90000, time: 57, gold: 250000 } },
   { id: 'sarialan', name: 'Sarıalan', place: 'Bursa', line: 'Sonbaharda dört atlayış, tek ritim', biome: 'sarialan', map: 'uludag', music: 'uludag', level: 4, need: 13, goals: { score: 120000, time: 58.5, gold: 320000 } },
   { id: 'karakoy', name: 'Karaköy', place: 'İstanbul', line: 'Akşam mavisinde çatılardan vapura', biome: 'karakoy', map: 'galata', music: 'erciyes', level: 5, need: 15, goals: { score: 90000, time: 56, gold: 260000 } },
-  { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün haritalar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
+  { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün parkurlar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 import { loadKitData } from '../kitdata.js';
 export const levelById = (id) => LEVELS.find((l) => l.id === id);

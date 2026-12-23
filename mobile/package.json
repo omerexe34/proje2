@@ -12,7 +12,7 @@
     "android": "node build.mjs && cap sync android",
     "ios": "node build.mjs && cap sync ios",
     "sync": "node build.mjs && cap sync",
-    "test": "node ../tools/mobile/check.mjs"
+    "test": "node ../tools/mobile/phone.mjs -"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",

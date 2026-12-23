@@ -15,7 +15,7 @@ export class Shop {
   get seen() { return bikeOf(this.g.save); }
   // The bikes. shot(slot, id): picture of an article, '' if there is none
   models(shot = () => '') {
-    const id = this.seen, M = this.M, gears = this.g.save.d.gears; return `<div class="gitems">${BIKES.map((b) => { const on = b.id === id, mine = M.owns(b.id), p = M.price(b.id); return `<button class="gitem bk ${on ? 'on' : ''} ${mine ? '' : 'buy'} ${!mine && gears < p ? 'poor' : ''}" data-a="item:${b.id}">${shot('bike', b.id)}<strong>${esc(b.name)}</strong><em>${esc(b.line)}</em>${mine ? `<span>${on ? 'Seçili' : 'Senin'}</span>` : `<span>${icon('gear')}${num(p)}</span>`}</button>`; }).join('')}</div>`;
+    const id = this.seen, M = this.M, gears = this.g.save.d.gears; return `<div class="gitems">${BIKES.map((b) => { const on = b.id === id, mine = M.owns(b.id), p = M.price(b.id), pic = shot('bike', b.id); return `<button class="gitem bk ${pic ? 'pic' : ''} ${on ? 'on' : ''} ${mine ? '' : 'buy'} ${!mine && gears < p ? 'poor' : ''}" data-a="item:${b.id}">${pic}<strong>${esc(b.name)}</strong>${pic ? '' : `<em>${esc(b.line)}</em>`}${mine ? `<span>${on ? 'Seçili' : 'Senin'}</span>` : `<span>${icon('gear')}${num(p)}</span>`}</button>`; }).join('')}</div>${shot('bike', id) ? `<p class="gsay">${esc(BIKES.find((b) => b.id === id)?.line || '')}</p>` : ''}`;
   }
   // What the bike on the stand can do, and what each step costs
   tuning() {
