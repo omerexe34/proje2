@@ -6,7 +6,7 @@
 import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.mjs';
 import { trailOf, dayOf, Goals, POOL, levelOf } from '../../src/game/goals.js';
 import { Trace } from '../../src/game/trace.js';
-import { TASKS } from '../../src/game/tasks.js';
+import { TASKS, TrailTasks, tasksOf } from '../../src/game/tasks.js';
 import { TRAIL_PAINT } from '../../src/game/garage.js';
 import { SEEN } from '../../src/game/hazards.js';
 import { Tour } from '../../src/game/tour.js';
@@ -37,6 +37,8 @@ await part('list', async () => {
   T.forEach((l, i) => { ok(l.need <= i * 2, `${l.id} asks for ${l.need} stars, but only ${i} trails come before it`); if (i) ok(l.need >= T[i - 1].need, `${l.id} (${l.need} stars) opens before ${T[i - 1].id} (${T[i - 1].need}), which stands in front of it`); ok(l.path && l.gears > 10, `${l.id}: no line or no gears for the menu`); is(L.nextOf(l.id)?.id, ids[i + 1], 'the trail after ' + l.id); });
   // three tasks for every trail, and the jumps they name are there; the paint they bring
   for (const l of T) { const names = (await import(`../../src/game/levels/${l.id}.js`)).default().features.map((f) => f.title), A = TASKS[l.id] || []; is(A.length, 3, `tasks of ${l.id}`); for (const t of A) for (const n of t.all || (t.at ? [t.at] : [])) ok(names.includes(n), `task "${t.text}": no jump of ${l.id} is called ${n}`); is(TRAIL_PAINT.filter((p) => p.trail === l.id).length, 1, `paint of ${l.id}`); }
+  // with the help "Kolay" nobody gets up a wall or onto a roof: no task asks for that, and the other one can be done
+  { const K = new TrailTasks(), R = { track: { features: [] } }, fly = (n) => (K.on({ type: 'land', x: 9, from: { x: 2 } }, R), K.on({ type: 'scored', tricks: n }, R)); for (const l of T) ok(!tasksOf(l.id, true).some((t) => t.up), `Kolay: a task of ${l.id} asks for walls and roofs`); K.begin('balat', 'race', 0, true); is(fly(5), null, 'task after 5 of 8 tricks'); is(fly(3)?.text, tasksOf('balat', true)[1].text, 'task after 8 tricks'); is(K.got, 2, 'the bit of that task'); is(fly(9), null, 'the same task a second time'); }
   // the tour goes through every one of them, wherever it begins
   for (const id of ids) { const t = new Tour(id), seen = new Set(); is(t.map, id, 'the tour begins at'); for (let i = 0; i < ids.length; i++) { seen.add(t.map); t.next(); } is(seen.size, ids.length, `trails of the tour from ${id}`); is(t.map, id, 'after the last trail the tour begins anew at'); }
   // a year of trails of the day: each of them comes, and each rule

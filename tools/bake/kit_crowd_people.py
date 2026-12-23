@@ -83,7 +83,7 @@ class Person:
         if cut.get('open_'):                                                         # an open garment shows its inside: a second skin that looks inwards
             q = dict(A); g = lambda Q, X, N: ((lambda r: (r[0] * .72,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', V_ - vnormals(V_, T) * .0045, T[:, ::-1], q, g, max(40, tris // 3), keep=.42 * (A['rim'] > .01) + .4, arm=arm, dens=dens * .55)
         elif p.kind == 'top':                                                        # and neck hole and cuffs show theirs
-            e = A['s'].max(); k_ = (A['P'][:, 2] > s.hz + .31 * s.k) & (np.abs(A['P'][:, 1]) < .13 * s.k) | (A['on'] > .5) & (A['s'] > e - (.06 if cut.get('cuff', 2) > 1.5 else .15)); t = T[k_[T].all(1)]; u, i = np.unique(t, return_inverse=True); i = i.reshape(-1, 3); X = (V_ - vnormals(V_, T) * .004)[u]; g = lambda Q, X, N: ((lambda r: (r[0] * .7,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', X, i[:, ::-1], {a: b[u] for a, b in A.items()}, g, 54, keep=.5 + 0 * A['s'][u], arm=(arm[0][u], arm[1][u]), dens=dens * .5)
+            e = A['s'].max(); wide_ = (.17, .25) if s.REAL else (.13, .31); k_ = (A['P'][:, 2] > s.hz + wide_[1] * s.k) & (np.abs(A['P'][:, 1]) < wide_[0] * s.k) | (A['on'] > .5) & (A['s'] > e - (.06 if cut.get('cuff', 2) > 1.5 else .15)) | ((A['on'] > .5) & (A['s'] < .15 * s.k) | (A['P'][:, 2] > s.hz + .42 * s.k) & (np.abs(A['P'][:, 1]) < .28 * s.k) if s.REAL else False); t = T[k_[T].all(1)]; u, i = np.unique(t, return_inverse=True); i = i.reshape(-1, 3); X = (V_ - vnormals(V_, T) * .004)[u]; g = lambda Q, X, N: ((lambda r: (r[0] * .7,) + tuple(r[1:]))(f(Q, X, N))); s.add('inside', X, i[:, ::-1], {a: b[u] for a, b in A.items()}, g, 90 if s.REAL else 54, keep=.5 + 0 * A['s'][u], arm=(arm[0][u], arm[1][u]), dens=dens * .5)
         for x in extra: getattr(s, 'extra_' + x[0])(p, *x[1:])
 
     def _drape(s, p, **a):
@@ -154,7 +154,7 @@ class Person:
 
     def skin(s):
         d, f, t = s.d, s.d['face'], s.d.get('tris', {}); w = float(f.woman); jac = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]]); fine, shell = s.R.head(); hs = {**dict(style={'short': 'crop', 'side': 'side', 'long': 'long', 'pony': 'pony', 'bob': 'bob', 'curly': 'curly', 'bald': 'halfbald', 'bun': 'bun', 'none': 'none'}.get(f.style, f.style), seed=f.seed), **d.get('hair', {})}; V_, T, Q = fine
-        L = s.R.L; n = len(L); z = L[:, 2] + .55 * np.clip(L[:, 0], -.02, .08); V_[:n] = s.tuck(V_[:n], np.maximum(step(-.030, -.095, z), step(.066, .084, np.hypot(L[:, 0] + .012, L[:, 1])) * step(-.040, -.062, L[:, 2])), s.fl.upper); shell[0][:n] = V_[:n]; s.R.skin = (V_[:n], *s.R.skin[1:])
+        L = s.R.L; n = len(L); z = L[:, 2] + .55 * np.clip(L[:, 0], -.02, .08); V_[:n] = s.tuck(V_[:n], np.maximum(step(-.024, -.072, z), step(.064, .082, np.hypot(L[:, 0] + .012, L[:, 1])) * step(-.034, -.055, L[:, 2])), s.fl.upper); shell[0][:n] = V_[:n]; s.R.skin = (V_[:n], *s.R.skin[1:])
         pk = {**dict(age=s.age, woman=w, stubble=min(1, f.beard * .7) if f.beard < .7 else .4, beard=float(f.beard >= .7), brow=f.brow, seed=f.seed, makeup=.55 * w * (s.age < 50), scalp=1.0 if hs['style'] not in ('none', 'bald') else 0.0, bald=float(hs['style'] == 'halfbald'), grey=hs.get('grey', 0)), **d.get('paint', {})}
         s.add('head', V_, T, Q, HU.face_colour(f.skin, f.hair, **pk), t.get('head', 1000), dens=3.0, shell=shell, jac=jac)
         if f.hat != 'scarf':
@@ -173,6 +173,7 @@ class Person:
         f = s.d['face']; h = Head(f); o, R = s.fig.head_frame(); g = s.R.g; V_, F, w, P = s.R.skin; L = (V_ - o) @ R / g; from kit_crowd_body import vnormals; from scipy.spatial import cKDTree; N = vnormals(L, F); tr = cKDTree(L)
         def soft(P): d, i = tr.query(P, k=10); q = 1 / (d + .003) ** 2; e = ((P[:, None] - L[i]) * N[i]).sum(2); return ((e * q).sum(1) / q.sum(1)).astype(F32)
         h.skull = soft; h.face = soft; A, T = mesh(h.hatf, V(-.18, -.2, -.20), V(.21, .2, .32), .0040); A, T = K.components(A, T, 2 if f.hat == 'beanie' else 1); s.add('hat', A @ R.T * g + o, T, A, lambda Q, X, N: h.hat_colour(Q), s.d.get('tris', {}).get('hat', 560 if f.hat == 'scarf' else 360), dens=1.9)
+        if f.hat == 'scarf': t = T[(A[:, 2] < .0)[T].all(1)]; u, i = np.unique(t, return_inverse=True); s.add('inside', (A - vnormals(A, T) * .004)[u] @ R.T * g + o, i.reshape(-1, 3)[:, ::-1], A[u], lambda Q, X, N: (lambda c: (c[0] * .6,) + tuple(c[1:]))(h.hat_colour(Q)), 60, dens=.6)
 
     def glasses(s, color):
         """Thin frames on the nose, held by the ears."""

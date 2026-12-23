@@ -76,10 +76,12 @@ export const SKIN_FD = `uniform mediump sampler2DArray uSkin; uniform highp vec4
 // How much of it is seen depends on the size of a point of the screen: the structure comes in when a point covers less than four of its own, the clearer edges when it covers less than two of the
 // baked picture. So nothing sparkles in the distance, and a small or a tired phone, which draws fewer points, gets less of it
 export const SKIN_F = `
-    highp vec2 size = vec2( textureSize( map, 0 ) ), go = fwidth( vUv ) * size, ax = dFdx( vSkin.xy ), ay = dFdy( vSkin.xy ); highp float lod = 0.5 * log2( max( dot( go, go ), 1e-6 ) ), dot0 = ${SIZE.toFixed(1)} * sqrt( abs( ax.x * ay.y - ax.y * ay.x ) );
-    mediump float nah = clamp( ( uSkinAt.x - 1.0 / gl_FragCoord.w ) * uSkinAt.y, 0.0, 1.0 ), fine = nah * clamp( ( 4.2 - dot0 ) * 0.4, 0.0, 1.0 ), skin = ( texture( uSkin, vSkin ).r - 0.5 ) * fine * min( 0.8 + 0.2 * dot0, 1.2 ), clear = nah * clamp( 1.3 - lod, 0.0, 1.0 );
-    mediump vec4 t = texture2D( map, vUv + vec2( skin, skin * 0.7 ) * vSkinK.y / size ); mediump vec3 soft = textureLod( map, vUv, max( lod + 1.5, 1.6 ) ).rgb;
+    highp vec2 size = vec2( textureSize( map, 0 ) ), mx = dFdx( vUv ) * size, my = dFdy( vUv ) * size, ax = dFdx( vSkin.xy ), ay = dFdy( vSkin.xy ); highp float lod = 0.5 * log2( max( abs( mx.x * my.y - mx.y * my.x ), 1e-6 ) ), dot0 = ${SIZE.toFixed(1)} * sqrt( abs( ax.x * ay.y - ax.y * ay.x ) );
+    mediump float nah = clamp( ( uSkinAt.x - 1.0 / gl_FragCoord.w ) * uSkinAt.y, 0.0, 1.0 ), fine = vSkinK.x > 0.0 ? nah * clamp( ( 4.2 - dot0 ) * 0.4, 0.0, 1.0 ) : 0.0, clear = nah * clamp( 1.3 - lod, 0.0, 1.0 ), skin = 0.0;
+    if( fine > 0.0 ) skin = ( texture( uSkin, vSkin ).r - 0.5 ) * fine * min( 0.8 + 0.2 * dot0, 1.2 );          // (the chip only reads what is seen: most of the scenery is further away. At the border it counts for nothing)
     #ifdef GRAIN
       clear = 0.9;                                                  // (at every distance, as without the structure: a house must not change where it becomes a simpler one)
     #endif
-    t.rgb = max( t.rgb + ( t.rgb - soft ) * uSkinAt.z * clear, t.rgb * 0.45 ) * max( 1.0 + skin * vSkinK.x * uSkinAt.w, 0.25 );`;
+    mediump vec4 t = texture2D( map, vUv + vec2( skin, skin * 0.7 ) * vSkinK.y / size );
+    if( clear > 0.0 ) t.rgb = max( t.rgb + ( t.rgb - textureLod( map, vUv, max( lod + 1.5, 1.6 ) ).rgb ) * uSkinAt.z * clear, t.rgb * 0.45 );
+    t.rgb *= max( 1.0 + skin * vSkinK.x * uSkinAt.w, 0.25 );`;

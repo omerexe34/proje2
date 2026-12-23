@@ -472,8 +472,7 @@ def design(tag, ink):
         w = NAME[2]; m0 = .372; u, v = np.where(R, s - (m0 - w / 2), -(s - (m0 + w / 2))), e - .0205; ink.put(1, ink.poly(u, v, NAME[0]) - .0018); shadowed(ink, u, v, NAME, 1, 3, .0034); ink.put(2, ink.poly(u, v, NAME[1]))
         a = np.where(R, .330 - q, q - .205); ink.text(1, a, .0265 - r, 'KARBON GÖVDE  200 MM', .0062, .20)
         X = np.where(R, x - .0565, .0565 - x); ink.put(2, ink.poly(X / .036, (y - .1130) / .036, SIGN) * .036)                                    # the sign above the bottom bracket
-        for i, t in enumerate(('KARGI   HALKA', 'TIRTIK   ZAPT')):           # who builds the parts, on the end of the top tube
-            b = strokes(t, .0066, sx=1.0)[1]; ink.text(2, np.where(R, STACK + b / 2 - q, q - STACK + b / 2), .0174 + i * .0104 - r, t, .0066, .20)
+        t = 'KARGI  +  HALKA'; b = strokes(t, .0062, sx=1.0)[1]; ink.text(2, np.where(R, STACK + b / 2 - q, q - STACK + b / 2), .0212 - r, t, .0062, .19)      # who builds fork and wheels, on the end of the top tube: one row, the flat side is only 12 mm high
     elif np.abs(z).mean() < .02:                                             # back of the seat tube, seen from behind: arrows
         h = (MT[0] - x) * MD[0] + (MT[1] - y) * MD[1]; f = ((x - MT[0]) * MN[0] + (y - MT[1]) * MN[1] < -.010) & (h > .02) & (h < .13)
         for i in range(3): ink.put(2, np.abs(h - .040 - i * .0125 + np.abs(z) * .75) - .0024, f * 1.0)

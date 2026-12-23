@@ -8,6 +8,8 @@ import { simplifier, breath } from './kits.js';
 const NONE = THREE.Object3D.prototype.onBeforeShadow, range = (g, n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); };
 export function show(root, name) { root.traverse((o) => { if (!o.isMesh || !o.geometry?.userData.lists) return; o.userData.list = name; range(o.geometry, name); }); }
 
+// The new geometry takes over the points of the old one; what the chip has made for the old one besides (its index, the layouts) is given back. The old one may well be shown again: then it is sent anew
+const release = (g) => { const A = g.attributes; g.attributes = {}; g.dispose(); g.attributes = A; };
 // Connected pieces: → piece of every point and the size of every piece. at: points that share a place (and a bone)
 function pieces(I, p, k) {
   const at = new Int32Array(k), seen = new Map(); for (let i = 0; i < k; i++) { const h = Math.round(p[i * 3] * 2e4) * 1e10 + Math.round(p[i * 3 + 1] * 2e4) * 3e5 + Math.round(p[i * 3 + 2] * 2e4), q = seen.get(h); if (q === undefined) { seen.set(h, i); at[i] = i; } else at[i] = q; }
@@ -36,6 +38,6 @@ export async function lists(root, { ride = 0.0025, shadow = 0.009, small = 0.05 
     if (R.length > I.length * 0.9) R = I;
     const Q = pieces(R, p, k), big = []; for (let j = 0; j < R.length; j += 3) if (Q.size.get(Q.id[R[j]]) > small) big.push(R[j], R[j + 1], R[j + 2]); const [D] = big.length ? S.simplify(new Uint32Array(big), p, 3, 0, shadow, ['ErrorAbsolute', 'Permissive', 'Prune']) : [o.isInstancedMesh ? R : []]; /* a link of the chain is small, the chain is not: it keeps its shadow */
     const r0 = R === I ? 0 : I.length, d0 = r0 + R.length, all = new X.constructor(d0 + D.length); all.set(X); if (r0) all.set(R, r0); all.set(D, d0); const G = new THREE.BufferGeometry(); for (const n in g.attributes) G.setAttribute(n, g.attributes[n]); G.morphAttributes = g.morphAttributes; G.morphTargetsRelative = g.morphTargetsRelative; G.setIndex(new THREE.BufferAttribute(all, 1));
-    G.userData = { ...g.userData, lists: { full: [0, I.length], ride: [r0, R.length], shadow: [d0, D.length] } }; o.geometry = G; o.userData.own = true; range(G, 'full'); if (D.length < 300 && !/Stanchion/.test(o.name) && !o.isInstancedMesh) o.castShadow = false; /* brake discs, spokes, soles: they lie inside the shadow of the big parts */ if (o.onBeforeShadow === NONE) { o.onBeforeShadow = () => range(o.geometry, 'shadow'); o.onAfterShadow = () => range(o.geometry, o.userData.list || 'full'); }
+    G.userData = { ...g.userData, lists: { full: [0, I.length], ride: [r0, R.length], shadow: [d0, D.length] } }; o.geometry = G; release(g); o.userData.own = true; range(G, 'full'); if (D.length < 300 && !/Stanchion/.test(o.name) && !o.isInstancedMesh) o.castShadow = false; /* brake discs, spokes, soles: they lie inside the shadow of the big parts */ if (o.onBeforeShadow === NONE) { o.onBeforeShadow = () => range(o.geometry, 'shadow'); o.onAfterShadow = () => range(o.geometry, o.userData.list || 'full'); }
   }
 }

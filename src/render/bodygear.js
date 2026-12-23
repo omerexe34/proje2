@@ -2,8 +2,8 @@
 //   await wearBody(hero, { rider: 'defne', chest: 'yaris', neck: 'karbon', knee: 'sert', elbow: 'hafif', pack: 'kucuk',
 //                          colors: { Chest: [c0, c1, c2, c3], Neck: […], Pads: […], Pack: […] } }, 'assets/')
 // chest: hafif yaris zirh retro; neck: karbon; knee: hafif sert uzun; elbow: hafif sert; pack: kucuk; nothing = taken off. colors.Knee / colors.Elbow may
-// replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. At most three draw calls: the chest protector's
-// paint, the paint of all small items (they share one atlas, every vertex knows its slot) and the black trim (webbing, buckles, bolts).
+// replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. One draw call for the chest protector's
+// paint, one for each texture of the small items (every vertex knows its slot) and one for the black trim, if any.
 // While gear is worn the clothes are pressed flat below it, a braid (rig.tail) stays on top of it and a rider's own knee pads turn into a dark sleeve; all of
 // this is undone when the gear comes off. Call it after the PAINT_ materials of the rider have been painted. A newer call overtakes one that is still loading.
 import * as THREE from 'three';
@@ -141,7 +141,7 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   const find = (item) => kit.getObjectByName(`${item}__${rider}`) || kit.getObjectByName(`${item}__kaan`), want = []; if (chest) want.push(['chest_' + chest, -1]); if (neck) want.push([`neck_${neck}${chest ? '_over' : ''}`, 0]); for (const s of ['R', 'L']) { if (knee) want.push([`knee_${knee}_${s}`, 1]); if (elbow) want.push([`elbow_${elbow}_${s}`, 2]); } if (pack) want.push(['pack_' + pack, 3]);
   if (kit && S) await S.put('hero', want.map((w) => find(w[0])));       // the pictures of what is worn, before anything is taken off
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
-  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0) }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
+  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0), mat: m.material, vest: slot < 0 }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   for (const w of want) take(...w);
   // The clothes are pressed while the old gear is still on, with a moment for the page every now and then (it is the longest calculation of the game: the workshop stood still for it)
   // A piece of work: 24 ms, or as long as the picture between two pieces takes, so that the new guard is never more than about twice as late
@@ -158,7 +158,8 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   // Shells and straps show their inside where they stand off the leg (seen from behind one looks into the top of a guard on a bent knee); their shadow stays the same
   const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; c.side = THREE.DoubleSide; c.shadowSide = THREE.BackSide; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
-  if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
+  const pal = SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c))), kinds = new Map(); for (const e of small) (kinds.get(e.mat) || kinds.set(e.mat, []).get(e.mat)).push(e);
+  for (const [k, L] of kinds) { const m = own(k, 'M_BodyGear'); applyPaint(m); m.userData.pal = pal; trim(m, pal); out.push(join(L, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
   const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...lay());
   back.push(guardTail(rig, [...shirt, ...big, ...(neck ? small.filter((e) => e.slot === 0) : [])]) || (() => {}));

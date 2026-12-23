@@ -17,8 +17,9 @@ F32 = np.float32
 
 class Tile:
     """A square picture for a UV map of its own. color (S, S, 3) linear light, height in metres or None, rough, normal: fine normals in the axes of the figure (S, S, 3) or None ·
-    flat: tangent space normals, for pictures that many meshes share (hair) · dark: how much of the soft corner darkening it takes · red: shadows on skin are warm"""
-    def __init__(s, color, height=None, rough=None, normal=None, flat=None, dark=1.0, red=False, solid=False): s.S = color.shape[0]; s.color, s.height, s.rough, s.normal, s.flat, s.dark, s.red, s.solid = np.asarray(color, F32), height, rough, normal, flat, dark, red, solid
+    flat: tangent space normals, for pictures that many meshes share (hair) · dark: how much of the soft corner darkening it takes · red: shadows on skin are warm ·
+    soft: how far the fine normals go back to those of the light mesh · skin: 1 = the game lights it as skin · open_: less than 1 inside the mouth"""
+    def __init__(s, color, height=None, rough=None, normal=None, flat=None, dark=1.0, red=False, solid=False, soft=0.0, skin=0.0, open_=1.0): s.soft, s.skin, s.open_ = soft, skin, open_; s.S = color.shape[0]; s.color, s.height, s.rough, s.normal, s.flat, s.dark, s.red, s.solid = np.asarray(color, F32), height, rough, normal, flat, dark, red, solid
 
 
 @nb.njit(cache=True)
@@ -138,7 +139,7 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
         y = np.nonzero(ow == len(parts) + i)[0]; t = tiles[k.tile]; r0, c0 = at[k.tile]; r, q = np.clip(size - 1 - A.row[y] - r0, 0, t.S - 1), np.clip(A.col[y] - c0, 0, t.S - 1); c[y] = t.color[r, q]; gx[y] = A.N[y]; dark[y] = t.dark; warm[y] = t.red
         if t.height is not None: h[y] = t.height[r, q]
         ro[y] = t.rough[r, q] if t.rough is not None else (k.rough[TA[A.t[y]] - TA[OA == len(parts) + i].min()] * A.b[y]).sum(1)
-        if t.normal is not None: m = t.normal[r, q]; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); Nf[y] = np.where(((m * A.N[y]).sum(1) < .2)[:, None], A.N[y], m)
+        if t.normal is not None: m = t.normal[r, q]; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); m = m * (1 - t.soft) + A.N[y] * t.soft; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); Nf[y] = np.where(((m * A.N[y]).sum(1) < .2)[:, None], A.N[y], m)
     nn = A.bump(Nf.astype(float), h.astype(float)); a = shade(F.scene, X + gx * 6e-4, Nf, A.row, A.col, A.isl, size); tell('corners'); a = np.clip(1 - ao * dark * (1 - np.clip(a * 1.05, 0, 1)), floor, 1); tint = a[:, None] ** np.where(warm[:, None], np.array([(.60, 1.03, 1.14)]), np.array([(.95, 1.0, 1.03)])); rgb = np.clip(c * tint, .002, .92); srgb = np.where(rgb < .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
     ims = []
     for v, s in ((srgb, 0), (A.tangent(nn) * [.5, .5, 0] + [.5, .5, 1.0], 1)):
@@ -152,9 +153,9 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
     # ---- weights, roughness per point, faces
     r_ = np.bincount(TA[A.t].ravel(), np.repeat(ro, 3) * A.b.ravel(), len(VA)) / np.maximum(np.bincount(TA[A.t].ravel(), A.b.ravel(), len(VA)), 1e-6); rough = np.where(r_ > 0, r_, .8); W = np.zeros((nC, len(rig.names))); deep = np.zeros(nC); o = 0
     for v, t, i in L: p = parts[i]; K_ = cKDTree(p.V); W[o:o + len(v)] = FK.near_w(K_, p.W, v); deep[o:o + len(v)] = 0 if getattr(p, 'deep', None) is None else p.deep[K_.query(v)[1]]; o += len(v)
-    import folk_skin as SK; W = SK.follow(Vl, Tl, SK.soften(Vl, Tl, W, rig.names), rig.names, np.clip(deep / .06, 0, 1)); names = sorted({q for k in skins for q in k.morph}, key=lambda q: ('shout', 'laugh', 'frown', 'lift', 'blink').index(q)); every = baked + twin; Ws, deeps, Vs, Ns, Ts, Us, Rs, o = [W], [deep], [Vl], [Nl], [Tl], [uvc], [rough[:nC]], nC; ob = nC
+    import folk_skin as SK; W = SK.follow(Vl, Tl, SK.soften(Vl, Tl, W, rig.names), rig.names, np.clip(deep / .06, 0, 1)); names = sorted({q for k in skins for q in k.morph}, key=lambda q: ('shout', 'laugh', 'frown', 'lift', 'blink').index(q)); every = baked + twin; Ws, deeps, Vs, Ns, Ts, Us, Rs, o = [W], [deep], [Vl], [Nl], [Tl], [uvc], [rough[:nC]], nC; ob = nC; Ss, Os = [np.zeros(nC)], [np.ones(nC)]
     for k in every:
-        Ws.append(k.W); deeps.append(np.zeros(len(k.V))); Vs.append(k.V); Ns.append(k.N); Ts.append(k.T + o); Us.append(tuv(k)); isb = any(k is b for b in baked); t = tiles[k.tile]
+        Ss.append(np.full(len(k.V), tiles[k.tile].skin)); Os.append(np.full(len(k.V), tiles[k.tile].open_)); Ws.append(k.W); deeps.append(np.zeros(len(k.V))); Vs.append(k.V); Ns.append(k.N); Ts.append(k.T + o); Us.append(tuv(k)); isb = any(k is b for b in baked); t = tiles[k.tile]
         if isb: Rs.append(rough[ob:ob + len(k.V)] if t.rough is not None else k.rough); ob += len(k.V)
         elif t.rough is not None and k.tile in first and len(first[k.tile].V) and t.flat is None: f = next(i for i, b in enumerate(baked) if b is first[k.tile]); s0 = nC + sum(len(b.V) for b in baked[:f]); fu, tu = np.zeros((len(first[k.tile].V), 2)), np.zeros((len(k.V), 2)); fu[first[k.tile].T] = first[k.tile].uvc; tu[k.T] = k.uvc; Rs.append(rough[s0:s0 + len(fu)][cKDTree(fu).query(tu)[1]])
         else: Rs.append(k.rough)
@@ -163,7 +164,7 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
     for k in every:
         for q, (dP, dN) in k.morph.items(): mo[q][0][o:o + len(k.V)] = dP; mo[q][1][o:o + len(k.V)] = dN
         o += len(k.V)
-    vi, uv, T2 = RB.split(V_, T_, U_); mo = [(q, a[vi], b[vi]) for q, (a, b) in mo.items()]; ex = dict(extras or {}); r = FK.write(out, rig, V_[vi], N_[vi], uv, W[vi], R_[vi], T2, (b1, b2), ex, deep=deep[vi], morphs=mo); tell(f'{len(T2)} triangles, {len(vi)} points, {r // 1024} KB'); return ims
+    vi, uv, T2 = RB.split(V_, T_, U_); mo = [(q, a[vi], b[vi]) for q, (a, b) in mo.items()]; ex = dict(extras or {}); r = FK.write(out, rig, V_[vi], N_[vi], uv, W[vi], R_[vi], T2, (b1, b2), ex, deep=deep[vi], morphs=mo, soft=np.concatenate(Ss)[vi], open_=np.concatenate(Os)[vi]); tell(f'{len(T2)} triangles, {len(vi)} points, {r // 1024} KB'); return ims
 
 
 def unroll(V_, T, lab, S, scale, say=print):
