@@ -372,7 +372,7 @@ def left_roof(b, D, k, kind):
 def deck(b, w, k, z=0.0, back=5.2, down=-10.0, holes=(), left_holes=(), pat='palm', ph=0.22, split=1.05):
     """Body of a rideable roof whose surface lies at z: paving, low kerb (6 cm) in front, cornice, front wall and side walls down to `down`."""
     m = BL.setdefault(k.flag.name + '_far', S.Mat(k.flag.name + '_far', k.flag.f, avg=k.flag.avg, rough=0.9, spec=0.2)); m.dens = 0.6; k.flag.dens = 1.25; n = max(3, int(round(w / 1.05)))
-    t0, t1 = split - 0.42, split - 0.12; b.quad((0, -1.30, z), (w, -1.30, z), (w, t0, z), (0, t0, z), k.flag); b.quad((0, t1, z), (w, t1, z), (w, split, z), (0, split, z), k.flag); inl = inlay(); b.face([(0, t0, z), (w, t0, z), (w, t1, z), (0, t1, z)], inl, [(0, 0), (w, 0), (w, 1), (0, 1)], 0.0); b.quad((0, split, z), (w, split, z), (w, back, z), (0, back, z), m)
+    b.quad((0, -1.30, z), (w, -1.30, z), (w, split, z), (0, split, z), k.flag); b.quad((0, split, z), (w, split, z), (w, back, z), (0, back, z), m)      # no patterned band here: the game shows the crisp stones of the street in the light of this picture (kits.js, PAVE), a pattern would only be a blurred stripe
     for i in range(n): a = w * i / n; b.slab(a + (0.004 if i else -0.0), a + w / n - 0.004 * (i < n - 1), FRONT - 0.27, -1.30, z - 0.10, z + 0.06, k.trim, 0.022, '')
     ht = 0.095 + (ph if pat else 0) + 0.17 + 0.20; crown(b, 0, w, FRONT, z - 0.10 - ht, k, pat, ph, 0.22, left=True, right=True); b.awall(0, w, down, z - 0.10, FRONT, list(holes), k.wall, 0.35, k.smooth); block_sides(b, 0, w, FRONT, back, down, z, k, left_holes)
     with W.side(b, 0, back):                                                  # the end where the rider lands: a rounded nose of long slabs, a moulding below
