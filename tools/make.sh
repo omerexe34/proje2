@@ -1,6 +1,7 @@
 #!/bin/bash
 # One piece of heavy computing for the game: at home, or on a machine of GitHub (.github/workflows/assets.yml), several at the same time.
 #   sky <look>            sky and far world                          → assets/sky/<look>.webp
+#   tiles <look> a b …    surfaces of a map                      → assets/tiles/<look>/   (karadeniz, kapadokya)
 #   light <trail>         sun, shadows, light of the whole trail     → assets/levels/<trail>/strip.webp, light.json
 #   mirror <trail>        what puddles and wet asphalt show (needs sky and light)
 #   relight <trail> x1,x2 light and mirror (after a change of the trail), pictures of a ride
@@ -15,6 +16,7 @@
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
   sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz) $BAKE_PY -W ignore tools/bake/karadeniz_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
+  tiles) $BAKE_PY -W ignore tools/bake/${id}_tiles.py "$@";;
   light) node tools/level.mjs $id "$@";;
   mirror) node tools/probes.mjs $id "$@";;
   relight) bash tools/make.sh light $id; bash tools/make.sh mirror $id; [ -n "$1" ] && bash tools/make.sh ride $id "$@";;

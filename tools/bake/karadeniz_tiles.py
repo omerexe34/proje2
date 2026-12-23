@@ -18,7 +18,7 @@ from look import Look, ROOT
 DRAFT = '--draft' in sys.argv
 FINE = 1024 if DRAFT else 4096
 RIVER = ('#7f8279', '#6d716a', '#8f9187', '#5d615c', '#9c9b8e', '#777268', '#686d72', '#85806f')                                     # rounded stones of the stream, wet: grey, green, blue
-SOIL = '#5b4431'
+SOIL = '#83583a'                                                                # the red-brown clay of Rize
 
 
 def many(cv, n): return int(n * (.30 if DRAFT else 1))                         # a draft cannot show the finest grains anyway
@@ -41,7 +41,7 @@ def green(cv, seed, dark='#2c3f16', mid='#5a7a2a', light='#a2b64c'):
 def earth(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, tone_=SOIL):
     """Wet mountain soil: smooth where wheels and feet have kneaded it, crumbs and small gravel beside that. → height, colour"""
     g = np.random.default_rng(seed); c, h = src(cv, 'soil', 11); c = tint(c, tone_, .42); a = grain(cv, seed + 1, .003, .010); b = grain(cv, seed + 2, .0020, .0042); soft = 1 - hard; big = cv.band(seed + 4, .55); size = cv.size; W = np.zeros((cv.n, cv.n), np.int32)
-    H = (h * soft * F(.0021) + big * F(.007) + cv.band(seed + 5, .10) * F(.0018) * soft + a * F(.00035) * (.3 + .7 * soft) + b * F(.00015) + base).astype(F); c = c * np.exp(a * F(.05) + b * F(.06) + cv.band(seed + 6, .35) * F(.06) - big * F(.05))[..., None]; c = mix(c, tint(c, '#7d5d3c', .4), smooth(.3, 1.7, big + .4 * cv.band(seed + 7, .06)) * F(.42)); where = sat(loose * soft)
+    H = (h * soft * F(.0021) + big * F(.007) + cv.band(seed + 5, .10) * F(.0018) * soft + a * F(.00035) * (.3 + .7 * soft) + b * F(.00015) + base).astype(F); c = c * np.exp(a * F(.05) + b * F(.06) + cv.band(seed + 6, .35) * F(.06) - big * F(.05))[..., None]; c = mix(c, tint(c, '#a5744a', .4), smooth(.3, 1.7, big + .4 * cv.band(seed + 7, .06)) * F(.42)); where = sat(loose * soft)
     for n, lo, hi, up in ((200000, .0016, .0034, .5), (42000, .0030, .0075, .5), (4600, .0065, .0160, .55)):                                    # crumbs of soil
         n = many(cv, int(n * max(.05, float(where.mean())) * 1.6)); x, y = points(g, size, n, where, cv); r = lo + (hi - lo) * g.random(n) ** 2; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * (1 - up), r, seed + n, sides=8, steep=1.5, tilt=.8, flat=.62); q = np.concatenate([[1.0], np.exp(g.normal(size=n) * .15 - .03)]).astype(F); c = c * q[T][..., None]
     pal = np.array([lin(v) for v in RIVER])
@@ -186,6 +186,13 @@ def step(seed=1941):
     cv = t.cv; tt = (cv.v * 8) % 1; rag = .45 * cv.band(92, .07) + .30 * cv.band(94, .022); m = smooth(.62, .92, cv.band(91, .6) * .55 + rag + 1.25 * np.exp(-tt / .10) + .35 * smooth(.90, .99, tt) - .12); a = grain(cv, 97, .003, .010); t.c = (t.c * np.exp(a * F(.05) + cv.band(96, .12) * F(.08))[..., None]).astype(F); H, c = U.moss(cv, t.H, t.c, m, 61, .008); c = mix(c, green(cv, 93, '#26380f', '#587a28', '#a2b852'), m * F(.55)); lic = smooth(1.5, 1.7, cv.band(98, .05) + .5 * cv.band(99, .4)) * (1 - m); c = mix(c, lin('#a5a88e'), lic * F(.55)); dr = Draw(cv); leaves(cv, dr, 110, 95, (.030, .058), where=.25 + .75 * np.exp(-tt / .3)); H, c = litter(cv, H, c, dr); t.H, t.c = H.astype(F), c.astype(F); t.gloss = (F(.8) * (1 - m)).astype(F); return t
 
 
+def bed(seed=1937, size=2.0):
+    """The bed of the stream: stones of every size, rolled round by the water, sand and fine gravel between them, algae on the big ones."""
+    cv = Canvas(FINE, size, seed); one = np.ones((cv.n, cv.n), F); a = grain(cv, 1, .003, .010); b = grain(cv, 2, .0020, .0042); big = cv.band(3, .5); H = (big * F(.010) + cv.band(4, .14) * F(.004) + a * F(.0006) + b * F(.0003)).astype(F); c = mix(lin('#6d6450'), lin('#8b8168'), smooth(-1, 1, big + .5 * cv.band(5, .05))) * np.exp(a * F(.12) + b * F(.13))[..., None]
+    for i, (n, r0, r1, sink, moss) in enumerate(((9000, .004, .011, .40, 0), (3400, .009, .022, .42, 0), (1000, .020, .042, .45, 0), (230, .040, .080, .50, .25), (34, .080, .135, .55, .45))): H, c = pebbles(cv, H, c, many(cv, n) if n > 2000 else n, r0, r1, 41 + i, one, sink, ('#8d9088', '#74787a', '#a3a294', '#5f6564', '#b0a78f', '#87796a', '#6b7a78', '#98907e', '#c0bba8'), mossy=moss, power=1.3)
+    dr = Draw(cv); leaves(cv, dr, 34, 55, (.030, .055)); H, c = litter(cv, H, c, dr); return Ground(cv, H, c, F(.7), .05)
+
+
 def boards(seed=1951, size=4.0, wide=.20):
     """Planks of alder laid across the way, dark with rain, algae along the gaps, nails."""
     cv = Canvas(FINE, size, seed); g = np.random.default_rng(seed); n = int(round(size / wide)); x = cv.x / wide + F(.05) * np.sin(cv.v * 2 * np.pi); k = np.floor(x).astype(int) % n; f = x - np.floor(x); r = lambda lo, hi, s: np.random.default_rng(seed + s).uniform(lo, hi, n).astype(F)[k]; d = np.minimum(f, 1 - f) * wide - r(.003, .008, 1); a = grain(cv, 1, .0022, .006, ay=14); b = grain(cv, 2, .004, .016, ay=22); ring = np.sin((cv.x + .012 * cv.band(5, .5, ay=5) + .02 * cv.band(6, 1.2, ay=3)) * F(330) + r(0, 6, 2)); on = smooth(0, .0022, d)
@@ -237,7 +244,7 @@ def rockface(seed=1981, size=3.0):
 
 def earthwall(seed=1985, size=3.0):
     """Where the way is cut into the hill: black soil, stones, roots that hang out, a mane of moss."""
-    n = 1024 if DRAFT else 2048; cv = Canvas(n, size, seed); c, h = src(cv, 'soil', 11, 2, .02); lay = cv.band(20, .5, ax=3.0); mid = cv.band(21, .18); f = cv.band(22, .015); c = tint(c, '#54402d', .45); c = mix(c, tint(c, '#7a5a38', .4), (smooth(-.2, 1.2, lay) * .6)[..., None]); c = c * (1 + .08 * mid + .06 * f)[..., None]; H = (h * .008 + mid * .016 + lay * .018 + f * .0015).astype(F); H, c = pebbles(cv, H, c, 520, .012, .045, 41, np.ones((n, n), F), .45); H, c = pebbles(cv, H, c, 46, .06, .16, 42, np.ones((n, n), F), .42, mossy=.75, power=1.0); r = np.random.default_rng(43); L = []
+    n = 1024 if DRAFT else 2048; cv = Canvas(n, size, seed); c, h = src(cv, 'soil', 11, 2, .02); lay = cv.band(20, .5, ax=3.0); mid = cv.band(21, .18); f = cv.band(22, .015); c = tint(c, '#76502f', .45); c = mix(c, tint(c, '#9c6c42', .4), (smooth(-.2, 1.2, lay) * .6)[..., None]); c = c * (1 + .08 * mid + .06 * f)[..., None]; H = (h * .008 + mid * .016 + lay * .018 + f * .0015).astype(F); H, c = pebbles(cv, H, c, 520, .012, .045, 41, np.ones((n, n), F), .45); H, c = pebbles(cv, H, c, 46, .06, .16, 42, np.ones((n, n), F), .42, mossy=.75, power=1.0); r = np.random.default_rng(43); L = []
     for i in range(24): x, y = r.random(2) * size; P = path(r, x, y, -math.pi / 2 + r.normal(0, .7), r.uniform(.3, 1.1), 14, .24, -math.pi / 2); L.append((P, r.uniform(.005, .014), .0014))
     H, c, _ = roots(cv, H, c, L, 75); m = smooth(.35, 1.25, cv.band(44, .5) + .5 * cv.band(45, .05)); H = H + m * F(.012) + m * f * F(.002); c = mix(c, green(cv, 83), m * F(.95)); dr = Draw(cv); herbs(cv, dr, 260, 54, sat(m)); H, c = litter(cv, H, c, dr, .012); from_ = __import__('tiles'); return from_.done(cv, H, c, ao=cv.ao(H, .10, 12, 7), cavity=.7, even=(.2, .35))
 
@@ -263,11 +270,19 @@ def stonewall(seed=1987, size=2.0):
     H, c = litter(cv, H, c, dr, .03); from_ = __import__('tiles'); return from_.done(cv, H, c, ao=cv.ao(H, .08, 12, 7), cavity=.8, even=(.2, .3), gloss=(body * (1 - m) * F(.5)).astype(F))
 
 
-MAKE = {f.__name__: f for f in (trail, trailedge, meadow, forestfloor, cobble, step, boards, tea, rockface, earthwall, stonewall)}
+MAKE = {f.__name__: f for f in (trail, trailedge, meadow, forestfloor, cobble, step, bed, tea, rockface, earthwall, stonewall)}
 WALLS = {'rockface', 'earthwall', 'stonewall'}
 # mean display colour in the sun, size of the picture. The light strip of the map is made for these (level.py): bake it again after a change
-MEAN = {'trail': (.420, .325, .238), 'trailedge': (.350, .400, .195), 'meadow': (.300, .435, .155), 'forestfloor': (.300, .290, .160), 'cobble': (.450, .450, .385), 'step': (.455, .465, .385), 'boards': (.375, .320, .245), 'tea': (.300, .455, .140)}
+MEAN = {'trail': (.565, .425, .305), 'trailedge': (.385, .425, .205), 'meadow': (.325, .445, .165), 'forestfloor': (.335, .315, .180), 'cobble': (.500, .490, .425), 'step': (.490, .490, .410), 'bed': (.470, .465, .415), 'boards': (.375, .320, .245), 'tea': (.300, .455, .140)}
 SIZE = {'trail': 2048, 'trailedge': 2048}
+KB = {'trail': 760, 'trailedge': 560, 'meadow': 340, 'forestfloor': 360, 'cobble': 300, 'step': 270, 'bed': 230, 'tea': 330, 'rockface': 360, 'earthwall': 280, 'stonewall': 280}      # what a picture may weigh, together 4 MB
+
+
+def put(p, n, q, save):
+    """Saves the picture, a little coarser until it weighs what it may"""
+    for k in range(q, 40, -3):
+        save(k)
+        if os.path.getsize(p) <= KB.get(n, 300) * 1024: return
 
 
 def main():
@@ -276,12 +291,12 @@ def main():
     if 'trailedge' in names: names = ['trail', 'trailedge'] + [n for n in names if not n.startswith('trail')]                            # the border takes light and seam from the trail
     for n in names:
         t0 = time.time(); t = MAKE[n](); p = os.path.join(out, n + '.webp'); S = 512 if DRAFT else SIZE.get(n, 1024)
-        if n in WALLS: sun, shade = T.light(t, look); r = shade.mean(-1) / np.maximum(sun.mean(-1), .02); im = np.dstack([sun, np.clip(.5 * r / r.mean(), .12, 1)]); im = tk.resize(im.astype(F), S) if im.shape[0] != S else im; Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(p, 'WEBP', quality=q, method=5, alpha_quality=50); g = 1
+        if n in WALLS: sun, shade = T.light(t, look); r = shade.mean(-1) / np.maximum(sun.mean(-1), .02); im = np.dstack([sun, np.clip(.5 * r / r.mean(), .12, 1)]); im = tk.resize(im.astype(F), S) if im.shape[0] != S else im; put(p, n, q, lambda k: Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(p, 'WEBP', quality=k, method=5, alpha_quality=50)); g = 1
         else:
             T.OUT = min(FINE, 2048); im, g = T.expose(t, look, MEAN[n], last[1] if n == 'trailedge' else None, 1.1); im = seam(last[0], im) if n == 'trailedge' else im
             if n == 'trail': last = im, g
             if im.shape[0] > S: im = tk.resize(im, S)
-            T.save(im, p, q)
+            put(p, n, q, lambda k: T.save(im, p, k))
         print(f'{n}: {t.size} m, {im.shape[0]} px, mean {np.round(im[..., :3].mean((0, 1), dtype=float), 3)}, gain {np.round(g, 2)}, {os.path.getsize(p) // 1024} KB, {time.time() - t0:.0f} s', flush=True)
 
 
