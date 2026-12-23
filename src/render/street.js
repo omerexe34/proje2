@@ -104,7 +104,7 @@ export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render
 export class Street {
   constructor(world, style) {
     this.world = world; this.style = style; this.group = new THREE.Group(); this.group.name = 'Street'; this.chunks = []; this.parts = new Map(); const line = world.track.line; if (!line) return; let s = 0, c = null; const segs = [];
-    for (let i = 0; i < line.n; i++) { const x0 = line.x[i], y0 = line.y[i], x1 = line.x[i + 1], y1 = line.y[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 1e-5) continue; segs.push({ i, x0, y0, x1, y1, s0: s, s1: s + len, surf: line.surf[i], step: line.step[i] }); s += len; }
+    for (let i = 0; i < line.n; i++) { const x0 = line.x[i], y0 = line.y[i], x1 = line.x[i + 1], y1 = line.y[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 1e-5) continue; segs.push({ i, x0, y0, x1, y1, s0: s, s1: s + len, surf: line.surf[i], step: line.step[i], last: segs[segs.length - 1] }); s += len; }
     this.length = s; const long = this.chunk = chunkOf(s); for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / long); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
   }
   // Place of a chunk on the light strip
@@ -127,6 +127,11 @@ export class Street {
         const n = !steep && l.feet ? Math.max(1, Math.round((z1 - z0) / 0.9)) : 1, mid = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : a.map((v, i) => v + (b[i] - v) * f)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, za = z0 + (z1 - z0) * a, zb = i === n - 1 ? z1 : z0 + (z1 - z0) * b;
           this._quad(p, [[x0, y0 + h, zb], [x1, y1 + h, zb], [x1, y1 + h, za], [x0, y0 + h, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
+      }
+      // (where the surface changes, e.g. from cobble to asphalt, a flush row of kerb stones lies across the lane: no road ends in a ruler-straight cut)
+      const j = st.joint; if (j && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
+        const T = this.world.track, t = TILE[j.tile] || 4, p = this._part(ch, j.tile, false), n = Math.round((j.z1 - j.z0) / 0.9), y = (x) => T.street(x) + 0.006, a = x0 - j.w / 2, b = x0 + j.w / 2, ua = su(s0), ub = su(s0 + j.w / 2);
+        for (let i = 0; i < n; i++) { const za = j.z0 + (j.z1 - j.z0) * i / n, zb = j.z0 + (j.z1 - j.z0) * (i + 1) / n; this._quad(p, [[a, y(a), zb], [b, y(b), zb], [b, y(b), za], [a, y(a), za]], [[zb / t, -j.v / t], [zb / t, -(j.v + j.w) / t], [za / t, -(j.v + j.w) / t], [za / t, -j.v / t]], [[ua, sv(zb)], [ub, sv(zb)], [ub, sv(za)], [ua, sv(za)]], 1); }
       }
       const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;
       if (e > 0) this._quad(this._part(ch, F.edgeTile, false), [[x0, y0 + h - e, z], [x1, y1 + h - e, z], [x1, y1 + h, z], [x0, y0 + h, z]], [[s0 / ek, 0.004], [s1 / ek, 0.004], [s1 / ek, 0.004 + e / ek], [s0 / ek, 0.004 + e / ek]], [[S0, fv(e)], [S1, fv(e)], [S1, fv(0)], [S0, fv(0)]]);

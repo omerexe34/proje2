@@ -45,5 +45,19 @@ const both = await p.evaluate(async () => {
   clean(); if (U.tip) U._noTip(); clearTimeout(U._nextT); return out;
 });
 ok('one message at a time, every kind after every other', !both.length, both.join(' | '));
+
+// ---- nothing stands on his helmet or trunk (`_hit` in src/ui/ui.js): in the middle while there is room, else beside him, and never back ----
+for (const size of ['360x640', '393x852', '412x915', '820x1180']) {
+  const [width, height] = size.split('x').map(Number); await p.setViewportSize({ width, height });
+  const bad = await p.evaluate(async (CALLS) => {
+    const U = __ui, G = U.g, H = innerHeight, W = innerWidth, out = [], hud = document.querySelector('.hud'), he = { left: W / 2 - 0.036 * H, right: W / 2 + 0.036 * H, vy: 0 }, box = (n) => n.getBoundingClientRect(); G.state = 'ride'; G.stage.pace ||= { T: 16 };
+    G.track = Object.assign(G.track || {}, { startX: 0, finishX: 93, total: 93, length: 93, x0: 0, marks: [], hints: [], features: [], checkpoints: [], top: (x) => -x * 0.2 }); G.run = { time: 12, metres: 113, crashes: 0, hand: true, free: true, tricks: { score: 0, queue: 0, cur: null, live: '', fits: () => true, left: () => 1 }, sim: { x: 10, y: 5, grounded: false, speed: 9, airTime: 0.8, ch: { vx: 9, vy: 0 }, flip: 0, input: {} } };
+    for (const rear of [false, true]) { hud.classList.toggle('rear', rear);
+      for (const [name, tricks, jump, points] of CALLS) { clean(); U.at = { ...he, top: H }; const T = U.toast(`${name}<small>Kusursuz! +${points}<i>${jump} +${points}</i></small>`, 'perfect', 5000); T.style.animation = 'none'; if (T.classList.contains('low')) out.push(`${name}: aside although there is room`); const end = U.big.end; U.at = { ...he, top: end - 12 }; U._quiet(); const S = U.toast(T.innerHTML, 'perfect', 5000); S.style.animation = 'none'; const q = box(S); if (!S.classList.contains('low') || q.right > he.left || q.left < 0 || S.scrollWidth > S.clientWidth + 1) out.push(`${name}${rear ? ' (mirror)' : ''}: ${Math.round(q.left)}…${Math.round(q.right)} at ${Math.round(he.left)}, he begins at ${Math.round(end - 12)}`); U._quiet(); }
+      const D = { speed: 44, time: 21.4, score: 5250, lives: -1, mult: 3, flow: 0.6, crazy: 0, progress: 0.4, gears: 30, gearsTotal: 93, air: 0.8, manual: 0, charge: 0, ghost: null, whoGap: 4, who: '', way: '', ...he }, say = (live, livePts, top, vy = 0) => { U.hud({ ...D, live, livePts, top, vy }); return U.e.live.classList.contains('low'); };
+      clean(); hud.classList.toggle('rear', rear); say('', 0, H); const way = [say('Tailwhip', 0, 0.7 * H), say('Tailwhip', 400, 0.7 * H), say('Tailwhip', 400, 0.2 * H), say('Tailwhip', 400, 0.7 * H), say('', 0, 0.7 * H), say('Superman', 0, 0.7 * H), say('', 0, 0.7 * H), say('Superman', 0, 0.52 * H, 40)].map(Number).join(''); if (way !== '00110001') out.push(`word in the air${rear ? ' (mirror)' : ''}: ${way}`); }
+    hud.classList.remove('rear'); clean(); return out;
+  }, CALLS); ok(`nothing on his helmet or trunk at ${size}`, !bad.length, bad.join(' | '));
+}
 const clock = await p.evaluate(async () => { const { clockText } = await import('/src/ui/ui.js'); return [9.96, 10, 52.96, 53, 59.96, 60].map(clockText).join(' '); }); ok('the clock at full seconds', clock === '0:09,9 0:10,0 0:52,9 0:53,0 0:59,9 1:00,0', clock);
 console.log(bad ? `${bad} PROBLEMS` : 'all right'); await b.close(); process.exit(bad ? 1 : 0);

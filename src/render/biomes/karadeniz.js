@@ -27,13 +27,13 @@ const KEYS = ['cut', 'yard', 's0', 's1', 'wave', 'deep', 'far', 'sh', 'lip', 'gr
 // GROWN: here grass or the floor of the wood grows into the lane itself (a surface of its own, told apart by a colour that is nearly white)
 const GROWN = '#fffffe', lane = (tile, tint) => [{ z0: -4.62, z1: -3.6, tile: 'trailedge' }, { z0: -3.6, z1: 1.2, tile, tint, feet: true }, { z0: 1.2, z1: 2.12, tile: 'trailedge' }], front = { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0, z: 2.1, deep: 5 }, wide = (tile) => [{ z0: -4.62, z1: 2.12, tile, feet: true }];
 const TRAIL = { lanes: lane('trail'), front, wall: 'earthwall', riser: 'earthwall' }, GREEN = { ...TRAIL, lanes: lane('trail', GROWN) }, STEPS = { lanes: lane('step'), stepTile: 'step', front, wall: 'stonewall', riser: 'stonewall' };
-const PAVED = { lanes: wide('cobble'), front, wall: 'stonewall', riser: 'stonewall' }, BED = { lanes: wide('bed'), front: { ...front, tile: 'rockface' }, wall: 'rockface', riser: 'rockface' };
+const HEAD = { lanes: lane('cobble'), front, wall: 'stonewall', riser: 'stonewall' }, PAVED = { lanes: wide('cobble'), front, wall: 'stonewall', riser: 'stonewall' }, BED = { lanes: wide('bed'), front: { ...front, tile: 'rockface' }, wall: 'rockface', riser: 'rockface' };
 let grown = [];
 
 export default {
   id: 'karadeniz', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'karadeniz', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall', 'stonewall', 'step', 'cobble', 'tea', 'bed'],
   kits: ['karadeniz', 'karadeniz_green', 'crowd_uludag', 'uludag', 'street_uludag'], reach: 190, near: 20, skyArea: [40, 140, -15, 35],
-  street: { section: (surf, x, g) => (g.step ? STEPS : surf === 'rock' || surf === 'water' ? BED : surf === 'cobble' || surf === 'stone' ? PAVED : grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL) },
+  street: { section: (surf, x, g) => (g.step ? STEPS : surf === 'rock' && g.y1 - g.y0 > 5 ? null /* the far bank of a gorge is a wall of rock (cliff): an even, unlit face stood before its hollows */ : surf === 'rock' || surf === 'water' ? BED : surf === 'stone' ? HEAD /* both ends of the stone bridge: between its walls */ : surf === 'cobble' ? PAVED : grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL) },
   wind: { x: 1, z: 0.3, strength: 0.7 }, wet: { share: 0.062, damp: 0.24, mud: 2.2, clear: true, kerb: false, long: 1.5, glit: [0.35, '#fff4dc'], sky: ['#93aba0', '#e8f0f2', '#a6cfea'], clouds: 0.6, vivid: 1.3, mudColor: '#553b29', seed: 11 }, grade: { bloom: 0.38 },
   // the last drops of the shower are still falling in the wood (metres along the trail → how much; `prepare` sets them from the zones)
   rain: { at: [[212, 0], [245, 0.45], [300, 0.5], [326, 0]], drip: 0.5 },
@@ -43,10 +43,10 @@ export default {
   dispose() { this.flow = this.teaHeap = this.race = this.mist = this.bank = this.shafts = null; },      // (this module stays when the trail goes: whatever it still held would keep the whole old world in memory)
   build(w) {
     const T = w.track, r = () => w.r(), K = w.kits, sun = w.sun, has = (...n) => n.filter((k) => K.has(k)), first = (...n) => n.find((k) => K.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones, zone = (n) => Z.find((q) => q.name === n), zx = (n, f) => { const q = zone(n); return q ? lerp(q.x0, q.x1, f) : NaN; }, feat = (t) => T.features.find((f) => f.title === t); w.placer.max = 260;
-    for (const n of ['tea_row_a', 'tea_row_b']) { const M = K.get(n), F = K.get(n + '_far'); if (M && F) { M.far = M.mini = F.parts; M.card = 1.3; } } K.cards(K.like('fir_', 'alder', 'chestnut'));
-    for (const n of K.like('fern', 'grass_patch', 'flowers', 'moss_boulder', 'wet_rocks', 'ivy_rocks', 'butterbur', 'rhododendron', 'hazel', 'kale', 'corn_patch')) K.get(n).until = /rhodo|hazel|corn/.test(n) ? 95 : /flowers|butterbur|fern_big|ivy|moss|wet/.test(n) ? 66 : 46;
+    for (const n of ['tea_row_a', 'tea_row_b']) { const M = K.get(n), F = K.get(n + '_far'); if (M && F) { M.far = M.mini = F.parts; M.card = 1.3; } } K.cards(K.like('fir_', 'alder', 'chestnut'), 1.35);
+    for (const n of K.like('fern', 'grass_patch', 'flowers', 'moss_boulder', 'wet_rocks', 'ivy_rocks', 'butterbur', 'rhododendron', 'hazel', 'kale', 'corn_patch')) K.get(n).until = /rhodo|hazel|corn/.test(n) ? 95 : /flowers|butterbur|fern_big|ivy|moss|wet/.test(n) ? 58 : 46;
     for (const [n, d] of [['tea_sacks', 100], ['tea_basket', 45], ['milk_churns', 48], ['fish_crates', 50], ['corn_rack', 90], ['woodpile_long', 95], ['stool_table_tea', 74], ['umbrella_stand', 70], ['beehive_logs', 76], ['lantern_wood', 86], ['tape_post', 86], ['pickup_tea', 125], ['tea_picker_a', 105], ['tea_picker_b', 105], ['horon_row', 125], ['kemence_player', 84], ['cow', 100], ['sheep', 70], ['sheep_b', 70], ['signpost_trail', 60]]) { const m = K.get(n); if (m) m.until = d; }
-    { const M = K.get('rope_bridge_16'); if (M) M.far = M.mini = null; }
+    { const M = K.get('rope_bridge_16'); if (M) M.far = M.mini = null; } for (const n of ['garland_cross', 'stool_table_tea']) if (K.has(n)) K.get(n).light = true;
     // in the mirror nobody misses the small plants
     for (const n of K.like('fern', 'grass_patch', 'flowers', 'moss_boulder', 'wet_rocks', 'butterbur', 'rhododendron', 'kale', 'corn_patch', 'tea_sacks', 'tea_basket', 'lantern_wood', 'tape_post', 'stool_table_tea', 'fence_split', 'milk_churns', 'fish_crates', 'crowd_', 'person_', 'horon_row', 'kemence', 'garland', 'umbrella', 'corn_rack', 'woodpile', 'beehive', 'cow', 'sheep', 'signpost', 'kicker', 'tea_picker', 'tin_roof')) K.get(n).unseen = true;
     const X0 = T.x0 - 40, X1 = T.finishX + 240, streams = T.marks.filter((m) => m.type === 'stream'), mark = (n) => streams.find((m) => m.name === n), G1 = mark('selale'), G1b = mark('selale2') || G1, G2 = mark('kemer'), FORDS = streams.filter((m) => m.top === undefined), W = (x) => 0.6 * Math.sin(x * 0.0997 + 1.1) + 0.4 * Math.sin(x * 0.1653 + 2.6);
@@ -164,7 +164,7 @@ export default {
     const rock = new Heap(w, solid(w, 'rockface', 'meadow', 3, 4), { name: 'rock', part: 30, reach: 250 }), lane = (z) => z > -4.8 && z < 2.3;
     if (g1) {
       const { a2, b, b1, y, end: e, pool, ledge, top, topA, topB } = g1, m = (b1 + a2) / 2, low = (k) => (x, yy) => smoothstep(y + k, y, yy) * 0.7, on = (z) => (lane(z) ? 0 : 1), down = (t) => (x) => lerp(t, S(x) + 0.6, smoothstep(e + 7, e + 19, x)), H = { du: 0.8, dv: 0.74, bright: 1.4 };
-      cliff(rock, [[b + 3, -7.6], [b + 0.5, -6.2], [b - 0.1, -4.9], [b - 0.12, 0], [b - 0.1, 3.2], [b + 1.4, 8], [b + 3.2, 14], [b + 6.5, 25]], { y0: () => y - 0.8, y1: (x, z) => (lane(z) ? S(b + 1) - 0.06 : G(x + 1.7, z) + 0.15), seed: 3, rough: 0.55, back: 0.035, soft: 0.2, moss: 0.5, dark: low(4), cap: 1.7, lift: (x, z) => on(z), sill: (x, z) => (lane(z) ? S(b + 1) - 0.09 : G(Math.max(x, b + 1.6), z) + 0.03), bright: 1.4 });
+      cliff(rock, [[b + 3, -7.6], [b + 0.5, -6.2], [b - 0.1, -4.9], [b - 0.12, 0], [b - 0.1, 3.2], [b + 1.4, 8], [b + 3.2, 14], [b + 6.5, 25]], { y0: () => y - 0.8, y1: (x, z) => (lane(z) ? S(b + 1) - 0.06 : G(x + 1.7, z) + 0.15), seed: 3, rough: 0.55, back: 0.01, soft: 0.2, moss: 0.5, dark: low(4), cap: 1.5, lift: (x, z) => on(z), sill: (x, z) => (lane(z) ? S(b + 1) - 0.09 : G(Math.max(x, b + 1.6), z) + 0.03), bright: 1.4 });
       cliff(rock, [[a2 + 0.05, -5.3], [a2 - 0.5, -8.7], [b1 + 0.5, -8.4], [b1 - 0.1, -5.2], [b1 - 0.13, -1], [b1 - 0.1, 2.8], [b1 + 0.5, 5.5], [a2 - 0.6, 5.9], [a2 + 0.1, 3.2]], { y0: () => y - 0.8, y1: (x, z) => (lane(z) ? S(m) - 0.07 : S(m) - 0.12 - 0.08 * Math.max(0, z < 0 ? -4.6 - z : z - 2.1)), seed: 14, rough: 0.6, back: -0.02, du: 0.75, dv: 0.75, soft: 0.2, bright: 1.4, moss: 0.52, dark: low(4), cap: 1.8, lift: (x, z) => on(z), sill: (x, z) => S(m) - (lane(z) ? 0.1 : 0.04) });
       // the step over which the water leaves the ledge, then the wall itself: C behind the fall, B and A beside the trail
       const near = (x, yy, z) => Math.max(0.60 * smoothstep(6.5, 3, Math.abs(z + 13.8)), 0.5 * smoothstep(pool + 2.5, pool, yy));
@@ -174,7 +174,7 @@ export default {
       cliff(rock, g1.B, { ...H, y0: (x) => down(topA)(x) - 0.9, y1: (x, z) => down(topB)(x) + 0.5 * noise2(x / 3, z / 3, 52), seed: 8, rough: 0.72, back: 0.07, moss: 0.52, dark: near, cap: 2.6 });
       cliff(rock, g1.A, { ...H, y0: (x) => (x < e - 1 ? pool - 1.2 : S(Math.max(x, e)) - 0.5), y1: (x, z) => down(topA)(x) + 0.4 * noise2(x / 2.6, z / 2.6, 53), seed: 11, rough: 0.6, back: 0.09, moss: 0.56, dark: near, cap: 2.4 });
     }
-    if (g2) { const { b, y } = g2; cliff(rock, [[b + 2.4, -11.4], [b + 0.6, -8], [b - 0.05, -5], [b - 0.1, 0], [b - 0.1, 3], [b + 1.4, 8], [b + 3.6, 17]], { y0: () => y - 0.8, y1: (x, z) => (lane(z) ? S(b + 1) - 0.06 : G(x + 1.7, z) + 0.12), seed: 21, rough: 0.5, back: 0.05, du: 0.75, dv: 0.7, soft: 0.3, bright: 2.1, moss: 0.36, dark: (x, yy) => 0.35 * smoothstep(y + 2, y, yy) }); }
+    if (g2) { const { b, y } = g2; cliff(rock, [[b + 2.4, -11.4], [b + 0.6, -8], [b - 0.05, -5], [b - 0.12, 0], [b - 0.12, 3], [b + 1.4, 8], [b + 3.6, 17]], { y0: () => y - 0.8, y1: (x, z) => (lane(z) ? S(b + 1) - 0.06 : G(x + 1.7, z) + 0.12), seed: 21, rough: 0.5, back: 0.01, du: 0.75, dv: 0.7, soft: 0.3, bright: 2.1, moss: 0.36, cap: 1.1, lift: (x, z) => (lane(z) ? 0 : 1), sill: (x, z) => (lane(z) ? S(b + 1.6) - 0.1 : G(Math.max(x, b + 1.4), z) + 0.03), dark: (x, yy) => 0.35 * smoothstep(y + 2, y, yy) }); }
     rock.build();
   },
 
