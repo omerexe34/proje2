@@ -15,6 +15,7 @@
 <div id="ui"></div>
 <div id="boot"><strong>Dik İniş</strong><svg viewBox="0 0 360 64" aria-hidden="true"><path pathLength="100" d="M2 6h52l10 5 26 1 8 9h40l9-6 14 14h46l10 10 34 2 8 8h44l8-5 12 12h35"/></svg><span>Yükleniyor</span></div>
 <noscript>Bu oyun için tarayıcıda JavaScript açık olmalı.</noscript>
+<script>/* a browser without import maps would show "Yükleniyor" for ever */ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) document.querySelector('#boot span').textContent = 'Bu tarayıcı oyun için eski olabilir. Açılmazsa tarayıcını güncelle.';</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -137,9 +137,10 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   if (knee) rig.root.traverse((o) => { if (!o.isMesh || o.name !== 'Pads' || o.material.name !== 'PAINT_Pads') return; const u = applyPaint(o.material).userData.paint, was = SLEEVE.map((_, i) => u['c' + i].value.clone()), dark = new THREE.Color(SLEEVE[0]);
     applyPaint(o.material, SLEEVE); back.push(() => { if (u.c0.value.equals(dark)) applyPaint(o.material, was); }); });
 
+  // Shells and straps show their inside where they stand off the leg (seen from behind one looks into the top of a guard on a bent knee); their shadow stays the same
   const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0) }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   for (const w of want) take(...w);
-  const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;
+  const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; c.side = THREE.DoubleSide; c.shadowSide = THREE.BackSide; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
   if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
