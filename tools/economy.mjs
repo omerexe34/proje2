@@ -70,6 +70,7 @@ const skillOf = (W, rides, known = 0) => clamp(W.from + (W.to - W.from) * (1 - 0
 const NOTHING = () => {}, deaf = new Proxy({}, { get: (t, k) => (k === 'pts' ? null : NOTHING) });
 export class Player {
   constructor(who, seed = 1) {
+    clock += 7919;                                                   // (what stands in the way is dealt by the clock: not the same for everybody)
     for (const k in store) delete store[k]; const save = new Save(), g = this.g = Object.create(Game.prototype); this.W = WHO[who]; this.who = who; this.r = rng(seed * 7919 + 13); this.seed = seed;
     Object.assign(g, { save, riders: READY.riders, bodyKit: true, hasGarage: true, state: 'menu', ui: deaf, stage: { calm: NOTHING }, rig: { view: 'behind' }, time: 0, tour: null, demo: null, busy: 0, folk: null, sfx: NOTHING }); g.ways = new Ways(g); Object.defineProperty(g.ways, 'missing', { value: false }); g.market = new Market(save); this.u = Object.assign(Object.create(UI.prototype), { g }); this.rides = 0; this.known = {}; this.sec = 0; this.play = 0;
   }

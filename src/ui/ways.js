@@ -19,7 +19,7 @@ export function wayOpt(W) {
 }
 // All of them, in the sheet; on the right what has been reached there, or what it brings
 export const wayList = (W, level, stars = 0) => `<div class="wayl">${MODES.map((m) => {
-  const on = m.id === W.pick.id, b = W.best(level, m.id), D = m.id === 'day' && W.day, got = m.id === 'race' ? [stars, 'yıldız'] : D ? (D.done ? [num(D.best), 'puan'] : [D.pay, 'dişli']) : (m.id === 'last' || m.id === 'chase') && b?.metres ? [num(b.metres), 'm'] : m.id === 'duel' && b?.won ? [`${b.won.filter(Boolean).length}/3`, ''] : null;
+  const on = m.id === W.pick.id, b = W.best(level, m.id), D = m.id === 'day' && W.day, got = m.id === 'race' ? [stars, 'yıldız'] : D ? (D.done ? [num(D.best), 'puan'] : [D.pay, 'dişli']) : (m.id === 'last' || m.id === 'chase') && b?.metres ? [num(b.metres), 'm'] : m.id === 'duel' && b?.won ? [`${b.won.filter(Boolean).length}/3`, ''] : m.id === 'tour' && W.g.save.best('sonsuz') ? [`${W.g.save.best('sonsuz').stars.filter(Boolean).length}/3`, 'yıldız'] : null;
   return `<button data-a="way:${m.id}" class="${on ? 'on' : ''}" aria-pressed="${on}">${lineIcon(m.icon)}<span><b>${esc(m.name)}</b>${D && !D.done ? '<i class="spot"></i>' : ''}<small>${lineOf(W, m)}</small></span>${got ? `<em>${got[0]}${got[1] ? `<small>${got[1]}</small>` : ''}</em>` : '<i></i>'}</button>`; }).join('')}</div>`;
 // What the card of a trail says in this way of playing
 export function wayBest(W, id) {

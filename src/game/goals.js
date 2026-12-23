@@ -62,7 +62,7 @@ export function trailOf(day, list) { const h = hash(day), L = list[h % list.leng
 // ---- every week ------------------------------------------------------------------------------------------------------------
 // One larger aim from Monday to Sunday, the same for everybody: each asks for something else than the same ride again. Nothing is lost when it stays open, on Monday the next one is there
 export const WEEKS = [
-  { k: 'ways', n: 5, text: 'Bu hafta 5 farklı biçimde sür' }, { k: 'km', n: 25, unit: ' km', text: 'Bu hafta 25 km yol git' }, { k: 'trails', n: 6, text: 'Bu hafta 6 farklı parkurda sür' }, { k: 'days', n: 3, text: 'Bu hafta 3 gün Günün Parkuru’nu bitir' },
+  { k: 'ways', n: 5, text: 'Bu hafta 5 farklı biçimde sür' }, { k: 'km', n: 25, unit: ' km', text: 'Bu hafta 25 km sür' }, { k: 'trails', n: 6, text: 'Bu hafta 6 farklı parkurda sür' }, { k: 'days', n: 3, text: 'Bu hafta 3 gün Günün Parkuru’nu bitir' },
 ], WEEK_PAY = 250, WEEK_XP = 400;
 export const weekOf = (day) => { const [y, m, d] = day.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) / 864e5 + 3) / 7); };
 
@@ -112,6 +112,8 @@ export class Goals {
   // The aim of this week and the tasks of a trail, as rows like those of `list`
   get week() { const W = this._week(), A = WEEKS[W.w % WEEKS.length], have = W.done ? A.n : Math.min(A.n, A.k === 'km' ? Math.floor(W.km * 10) / 10 : W.h.length); return { k: 'week', text: A.text, n: A.n, have, unit: A.unit || '', share: have / A.n, pay: WEEK_PAY, done: W.done, way: '', swap: false }; }
   own(id) { const bits = (this.S.own?.[id] || 0) | (this.map === id ? this.T.got : 0); return (TASKS[id] || []).map((t, i) => { const done = !!(bits >> i & 1); return { k: 'own', text: t.text, n: 1, have: done ? 1 : 0, unit: '', share: done ? 1 : 0, pay: TASK_PAY, done, way: t.way || '', swap: false }; }); }
+  // The first of them that is still to be done, or null
+  next(id) { return this.own(id).find((t) => !t.done) || null; }
   // Whose three tasks are done: the paint of that trail belongs to the player
   full(id) { return this.S.own?.[id] === FULL; }
   // The player wants another goal (after three rides without success): one that is not harder

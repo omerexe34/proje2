@@ -5,7 +5,7 @@ import { CameraRig } from './render/camera.js';
 import { Hero } from './render/hero.js';
 import { FX, Pickups } from './render/fx.js';
 import { Input } from './core/input.js';
-import { Save } from './core/save.js';
+import { Save, KEY } from './core/save.js';
 import { platform, store } from './core/platform.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
@@ -53,9 +53,12 @@ export class Game {
     // the graphics chip has forgotten everything (long time in the background, or its driver fell over): stop, and go on at the same place as soon as it is back
     cv.addEventListener('webglcontextlost', () => this._lost()); cv.addEventListener('webglcontextrestored', () => this._again());
     // away: another app or a phone call is in front. A trail that is ready only now waits behind the pause screen (start())
-    platform.onPause((why) => { if (why === 'away' || why === 'call') this.away = true; }); platform.onResume(() => (this.away = false)); addEventListener('pagehide', () => this.save.flush()); I.listen('hidden', () => this.save.flush());
+    platform.onPause((why) => { if (why === 'away' || why === 'call') this.away = true; }); platform.onResume(() => (this.away = false)); addEventListener('pagehide', () => this.save.leave()); I.listen('hidden', () => this.save.leave());
+    // a browser with the game in two tabs: what the other one has saved is taken over as soon as this one is looked at again
+    if (!platform.native) { document.addEventListener('visibilitychange', () => document.hidden || this._other()); addEventListener('storage', (e) => e.key === KEY && !RIDING.has(this.state) && this._other()); }
     platform.onBack(() => this.back()); platform.onPause(() => { this.pause(); this.save.flush(); this._note(); this.audio?.ctx?.suspend().catch(() => {}); }); platform.onResume(() => this.audio?.ctx?.resume().catch(() => {}));
   }
+  _other() { if (!this.save.again()) return; this._opened(); const n = this.ui.name; if ((this.state === 'menu' && (n === 'menu' || n === 'goals')) || (this.state === 'garage' && n === 'garage')) this.ui.show(n); }
   // Upright screen: from behind and above, with steering. Wide screen: from the side.
   _view() { const S = this.save.d.set.view, v = S === 'side' || S === 'behind' ? S : innerHeight > innerWidth ? 'behind' : 'side'; if (this.rig.view !== v) { this.rig.view = v; this.rig.snap(); if (this.run) this.run.hand = !this.demo && v === 'behind'; } this.uiRoot.classList.toggle('behind', v === 'behind'); }
   // Back button of the phone: closes what is open, stops the ride, and leaves the game only from the main menu
@@ -263,7 +266,7 @@ export class Game {
     const V = this.save; V.trial = V.tryBike = V.tryOn = null; V.reset(); this.ways.goals._fill(); this._opened(); this.market.restore().catch(() => {});      // (a bike that was paid with money comes back)
     this.save.flush(); this.diary.clear(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true });
   }
-  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
+  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'help' && this.run && !this.demo) this.run.wish = HELP[v] ?? EASY; if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   // The endless ride goes on with the next trail
   _onward() { const T = this.tour; T.next(); this.load(T.map); }
   // Behind the finish line paper rains on whoever has made it: thrown up on both sides, so far ahead that the rider comes through it
