@@ -224,6 +224,14 @@ def on_shirt(q, side):
 SHIRT = {}
 
 
+def as_on_kaan(K, P, name='', keep=65):
+    """Hard shell: the shape it has on Kaan, moved, turned and scaled to where the rider's own body puts most of its points (on top of the shoulder the rays of a thin arm cross each other)."""
+    w = np.ones(len(K), bool)
+    for _ in range(25):
+        a, b = K[w].mean(0), P[w].mean(0); A, B = K[w] - a, P[w] - b; U, S, V = np.linalg.svd(B.T @ A); d = np.array([1, 1, np.sign(np.linalg.det(U @ V))]); s = (S * d).sum() / (A * A).sum(); Q = (K - a) @ (U * d @ V).T * s + b; e = np.linalg.norm(Q - P, axis=1); w = e <= np.percentile(e, keep)
+    print('   cast', name, 'size %.3f' % s, 'away from the own shell: half of it %.1f, 65 %% %.1f, worst %.1f mm' % (np.median(e), np.percentile(e, 65), e.max()), flush=True); return Q
+
+
 class Part:
     """Triangles in the shell space of one body part. rigid: 0 = bends like the cloth ... 1 = the whole part moves with the weights of its centre."""
     def __init__(self, sh, side='front', mat='PAINT', rigid=0.0, weights=None, ao=1.0, centre=None):
@@ -239,7 +247,7 @@ class Part:
 
     def solve(self, rider_name):
         """Positions and face-weighted normals on a rider."""
-        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); Q = self.Q.copy(); w = getattr(self, 'wrap', None); Q[:, 0] = np.where(np.abs(Q[:, 0]) > w - .05, w, Q[:, 0]) if w and w is not True else Q[:, 0]; key = np.round(np.c_[Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); P = as_on_kaan(shell(self.sh, 'kaan').at(self.Q, self.H, self.side)[0], P, rider_name) if getattr(self, 'cast', False) and rider_name != 'kaan' else P; f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); Q = self.Q.copy(); w = getattr(self, 'wrap', None); Q[:, 0] = np.where(np.abs(Q[:, 0]) > w - .05, w, Q[:, 0]) if w and w is not True else Q[:, 0]; key = np.round(np.c_[Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
         N = np.zeros((inv.max() + 1, 3))
         for k in range(3): np.add.at(N, inv[f[:, k]], fn)
         return P, unit(N)[inv]
