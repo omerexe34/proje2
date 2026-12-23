@@ -31,7 +31,7 @@ GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.
 SETS = {
     'kickers': (1024, 2048, ['kicker_wood_s', 'kicker_wood_m', 'kicker_wood_l', 'landing_wood']),
     'garage': (1024, 1536, ['garage_roof']),
-    'gates': (1024, 1536, ['finish_arch', 'checkpoint_gate', 'start_gate']),
+    'gates': (2048, 1536, ['finish_arch', 'checkpoint_gate', 'start_gate']),        # their lettering passes close to the lens: most of the picture is for the banners (dens)
     'hut': (1024, 1536, ['start_hut']),
     'race': (1024, 1536, ['crowd_barrier', 'crowd_barrier_b', 'board_left', 'board_right', 'board_jump', 'board_steep', 'gate_pole_red', 'gate_pole_blue', 'hay_bale', 'hay_stack', 'tyre_wall', 'crash_mat', 'scaffold_tower']),
     'lights': (1024, 1024, ['lamp_double', 'lamp_wall', 'lamp_modern', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'street_plate', 'letter_box', 'hydrant']),
@@ -71,7 +71,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
         return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
-    if key == 'race': kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
+    if key in ('race', 'gates'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
