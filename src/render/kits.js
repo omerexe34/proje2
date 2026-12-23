@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE, MOOD, moody } from './globals.js';
 import { loadGLB, dropGLB } from '../core/assets.js';
+import { bytes } from '../core/bytes.js';
 import { rng, lerp, clamp01 } from '../core/math.js';
 import { Skins, SKIN, SKIN_VD, SKIN_V, SKIN_FD, SKIN_F } from './skin.js';
 import { remember } from './simple.js';
@@ -358,7 +359,7 @@ const root = (o, scene) => { while (o.parent && o.parent !== scene) o = o.parent
 export function partsOf(scene) { const n = new Map(), L = []; scene.traverse((o) => { if (!o.isMesh) return; const m = root(o, scene).name, k = n.get(m) || 0; n.set(m, k + 1); L.push({ o, key: `${m}/${k}` }); }); return L; }
 // Leaves and grass are painted on cards. Their corners are pulled in towards what is painted there (computed by tools/trim.mjs): much less empty surface for the graphics chip to work on.
 // Without the file, or when a kit has changed since, they stay rectangles
-let cards = null; const trims = () => cards || (cards = fetch('assets/models/trim.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (!b) return null; const n = new DataView(b).getUint32(0, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data: new Uint16Array(b, 4 + n) }; }).catch(() => null));
+let cards = null; const trims = () => cards || (cards = bytes('assets/models/trim.bin').then((b) => { const n = new DataView(b).getUint32(0, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data: new Uint16Array(b, 4 + n) }; }).catch(() => null));
 function pull(g, T, e) {
   if (!e || g.attributes.position.count !== e[0]) return g; const I = g.index.array, D = T.data, L = Object.values(g.attributes).map((a) => [a.array, a.array.slice(), a.itemSize]);
   for (let i = e[1] * 4, end = i + e[2] * 4; i < end; i += 4) { const v = D[i], t = D[i + 1] * 3, f = D[i + 2] / 65535, h = D[i + 3] / 65535, a = I[t], b = I[t + 1], c = I[t + 2]; for (const [to, old, n] of L) for (let j = 0; j < n; j++) to[v * n + j] = old[a * n + j] * (1 - f - h) + old[b * n + j] * f + old[c * n + j] * h; } return g;

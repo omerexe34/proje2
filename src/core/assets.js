@@ -2,6 +2,7 @@
 import { Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { bytes } from './bytes.js';
 
 // Pictures stay packed in the texture (texture.source.file) until somebody needs them: a file with six helmets does not unpack six helmets
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
@@ -30,7 +31,8 @@ export async function unpack(root) {
 }
 // packed: the pictures come later, by way of render/pictures.js
 export function loadGLB(url, packed = false) {
-  if (!cache.has(url)) cache.set(url, loader.loadAsync(url).catch(() => new Promise((r) => setTimeout(r, 700)).then(() => loader.loadAsync(url))).catch((e) => { cache.delete(url); throw e; }));   // one more try, and a failure is never remembered
+  const read = () => bytes(url).then((b) => loader.parseAsync(b, url.slice(0, url.lastIndexOf('/') + 1)));
+  if (!cache.has(url)) cache.set(url, read().catch(() => new Promise((r) => setTimeout(r, 700)).then(read)).catch((e) => { cache.delete(url); throw e; }));   // one more try, and a failure is never remembered
   return packed ? cache.get(url) : cache.get(url).then(async (g) => { await unpack(g.scene); return g; });
 }
 // Forgets a file, so that its memory can be freed; the next loadGLB() reads it again

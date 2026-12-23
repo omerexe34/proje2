@@ -5,6 +5,7 @@
 //   surfaces get a neutral grain. Without the files, and on the lowest quality level, everything looks as it was baked.
 //   const S = await Skins.load(quality); const near = S.dress(geometry, S.of('kit_balat', 'house_a/0', index), sun) → the same model with the attribute aSkin, or null: nothing to lay over it
 import * as THREE from 'three';
+import { bytes } from '../core/bytes.js';
 
 const SIZE = 512, TILE = 1.28, STEP = 1024;                                  // points and metres of a layer; steps of the attribute per layer
 const STRONG = [0.45, 0.7, 1, 1.4], NEW = 10 | 1 << 4;                       // (see tools/bake/skin.py) · what is not in the file: concrete, weak
@@ -17,7 +18,7 @@ const GRAINY = 1 << 6 | 1 << 7 | 1 << 11 | 1 << 12;                          // 
 const PEOPLE = /crowd|people|man_|woman|boy|girl|picker|player|dancer|group|dayi|teyze|goat|sheep|cow|dog|cat/;                       // (models that are not in the file: nothing on faces and fur)
 const fetched = (f, as) => fetch(f).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
 let file = null, layers = null; export const SKIN = { uSkin: { value: null }, uSkinAt: { value: new THREE.Vector4(40, 1 / 16, 0.8, 1.5) } };          // uSkinAt: nothing at all beyond this distance, 1 / length of the way to there, sharpness, strength
-const read = () => file || (file = fetched('assets/models/skin.bin', 'arrayBuffer').then((b) => { if (!b) return null; const n = new DataView(b).getUint32(0, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), runs: new Uint16Array(b, 4 + n) }; }).catch(() => null));
+const read = () => file || (file = bytes('assets/models/skin.bin').then((b) => { const n = new DataView(b).getUint32(0, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), runs: new Uint16Array(b, 4 + n) }; }).catch(() => null));
 // All layers one below the other in one picture → one texture with layers
 const paint = () => layers || (layers = fetched('assets/tiles/skin.webp', 'blob').then(async (f) => {
   if (!f) return null; const i = await createImageBitmap(f), n = Math.floor(i.height / SIZE), c = document.createElement('canvas'), D = new Uint8Array(SIZE * SIZE * n); c.width = SIZE; c.height = SIZE; const g = c.getContext('2d', { willReadFrequently: true });
