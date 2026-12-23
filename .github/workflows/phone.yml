@@ -35,11 +35,13 @@ jobs:
           export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           IMG='system-images;android-35;google_apis;x86_64'; (yes || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
           echo no | avdmanager create avd -n deneme -k "$IMG" --force; emulator -list-avds
-          printf 'hw.lcd.width=360\nhw.lcd.height=780\nhw.lcd.density=160\nhw.ramSize=6144\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/deneme.avd/config.ini"
+          printf 'hw.lcd.width=360\nhw.lcd.height=780\nhw.lcd.density=160\nhw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/deneme.avd/config.ini"
           nohup emulator -avd deneme -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > emulator.log 2>&1 & E=$!
           up() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
           for i in $(seq 1 200); do if up; then break; fi; if ! kill -0 $E 2>/dev/null; then echo "the virtual phone has stopped"; break; fi; sleep 3; done
           up || { tail -60 emulator.log; exit 1; }
+          # what the machine has left while the phone runs, and whether the phone is still there
+          nohup bash -c 'while true; do echo "$(date +%T) $(free -m | sed -n 2p) | $(ps -o rss=,pcpu=,comm= -C qemu-system-x86_64,qemu-system-x86_64-headless | tr "\n" " ")"; sleep 15; done' > telefon/machine.txt 2>&1 &
           adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed; adb devices
       - name: The test version
         run: node tools/mobile/phone.mjs out/dik-inis-deneme.apk out=telefon/deneme maps="$MAPS" sec=60 quality=low limit=35
@@ -54,4 +56,4 @@ jobs:
           node tools/mobile/phone.mjs - blind=1 out=telefon/play limit=12
       - name: Pictures
         if: ${{ !cancelled() }}
-        run: cp emulator.log telefon/ || true; (cd telefon && zip -qr ../telefon.zip .) && gh release upload deneme telefon.zip --clobber
+        run: cp emulator.log telefon/ || true; (sudo dmesg | grep -i 'oom\|killed\|segfault' | tail -20) > telefon/kernel.txt || true; (cd telefon && zip -qr ../telefon.zip .) && gh release upload deneme telefon.zip --clobber

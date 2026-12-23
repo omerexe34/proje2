@@ -28,20 +28,23 @@ export class Rear {
   // folk: render/folk.js; more: other things that move (the moped); dark: { k(x), meshes } the tunnel
   bring(folk, more = [], tunnel = null) {
     const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
-    this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo(); return this;
+    this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo();
+    // the hillside: its stretches (hill.js), or one mesh that knows its triangles between two places (userData.span)
+    this.hills = []; w.scene.traverse((o) => { if (o.isMesh && (o.userData.span || (o.userData.xa !== undefined && o.parent?.name === 'Hill'))) this.hills.push(o); }); this.held = new Float64Array(this.hills.length * 3); return this;
   }
+  _hills(x) { this.hills.forEach((h, i) => { const G = h.geometry.drawRange, u = h.userData; this.held.set([h.visible ? 1 : 0, G.start, G.count], i * 3); if (u.span) { [G.start, G.count] = u.span(x - FAR, x + 2); h.visible = G.count > 0; } else h.visible = u.xb > x - FAR && u.xa < x + 2; }); return this.hills; }
   // What has no simpler shape for afar is not in those lists (a terrace, a bridge, a row of shops, grass and flowers): one object for the pieces that stand side by side, which never changes
   // either. All pieces of a model lie in one list in the chip. Small things are only seen close by: a tuft of grass that stands 15 m away is two pixels high in this small picture
   _solo() {
     if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
     for (const [m, A] of P.lists) {
-      if (have.has(m) || !A.length) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
+      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
       L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); });
       for (let i = 0; i < L.length;) {
         let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1);
         for (const p of m.far || m.parts) {
           const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ROW.forEach((k, r) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(at, 4, i * 16 + r * 4))); g.instanceCount = j - i;
-          const o = new THREE.Mesh(g, p.material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ o, far, x0: L[i].x0, x1, L: L.slice(i, j), model: m });
+          const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ o, far, x0: L[i].x0, x1, L: L.slice(i, j), model: m });
         }
         i = j;
       }
@@ -61,12 +64,13 @@ export class Rear {
   look(r, scene, force = false) {
     if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = dark < 0.98; c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); B.meshes[0].visible = open && G.count > 0; }
-    for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; }
-    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o);
+    for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
+    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o); if (open) own.push(...this._hills(x));
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
     try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
-      scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; }
+      scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; p.mesh.visible = p.shown; }
+      if (open) this.hills.forEach((h, i) => { const G = h.geometry.drawRange, k = this.held; h.visible = k[i * 3] > 0; G.start = k[i * 3 + 1]; G.count = k[i * 3 + 2]; });
     }
   }
   // After it. css: size of the picture in CSS pixels
