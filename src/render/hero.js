@@ -153,7 +153,10 @@ export class Hero {
   // Lateral line on the trail: a slow weave gives the side view some depth
   line(x) { return 0.16 * noise1(x / 11, 91) + 0.05 * noise1(x / 3.7, 92); }
 
+  // Eyes, lids and mouth (face.js): into the turn while riding, strain when he pedals, brakes or falls, joy at the finish and after a trick; in the workshop he looks at the camera
+  _mien(run, dt) { const L = this.look, f = this.face, ride = run.state === 'ride', s = run.sim, happy = run.tricks?.cur ? 0.5 : f.see ? 0.16 : 0; f.update(dt, clamp((this.turn || 0) * 2.4, -1, 1), run.state === 'crash' ? 1 : ride ? clamp01(0.12 + 0.45 * L.pedal + 0.4 * L.brake + (s.speed > 13 ? 0.2 : 0)) : 0, Math.max(L.cheer || 0, happy)); }
   update(run, dt) {
+    if (this.face) this._mien(run, dt);
     const s = run.sim, L = this.look, S = this.S, T = run.tricks; this.time += dt; S.time = this.time;
     if (run.state === 'crash' && run.ragdoll.active) { this._crash(run, dt); return; } if (this.was !== run || this.down) { this.was = run; this.down = false; this._fresh(); } this.mode = 'ride';
     const air = !s.grounded, v = s.speed, bb = s.bb(this._bb || (this._bb = {})), k = (a, b, r) => damp(a, b, r, dt), fell = run.state === 'crash';      // the moment of a fall: the game has already forgotten trick, spin and flip, the figure falls out of exactly the pose it had
