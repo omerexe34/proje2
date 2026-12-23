@@ -70,3 +70,16 @@ The first screen, the loading screen and the list of trails show one picture per
 * `wet` in a biome: `share` (part of the riding surface under water, at most 0.25), `damp`, `mud` (patches per 100 m), `polish` (sheen of dry stone), `oil`, `long` (stretched puddles), `lamps`, `glit: [strength, colour]` of the sun on the water. Without the block the ground stays dry. Where water lies follows from the trail; steps, ramps and wood stay free. `world.wet.at(x, z)` tells tyres and splashes what is there.
 * What the water mirrors is one picture per trail: `node tools/probes.mjs <id>` looks at the surroundings from the ground in the real game and writes `mirror.webp` and `wet.json` into `assets/levels/<id>/`. Run it again when houses or the trail change; after new ground tiles `python tools/bake/mirror.py <id> --numbers` is enough. Without them puddles mirror only the sky.
 * Texture reads per ground pixel: two more on `medium` (map and mirror), three on `high` (the sky as well), none on `low`.
+
+## Rain (`src/render/rain.js`)
+
+* `rain` in a biome: `at: [[metres along the trail, strength 0..1], …]`, smooth in between. Nothing else is needed. Also possible: `drip` (0..1, what falls from the eaves once the shower is over), `side` (wind across the trail), `flash` (seconds between two flashes in the sky, about; for the night). Without the block nothing is built and the ground keeps its shader. Rings need standing water (`wet`).
+* `world.rain.now` is the strength at the rider: sound, tyres and clothes follow it. What it sounds like belongs to the place: `rain` in `AMBIENCE[<id of the biome>]` (`src/audio/ambience.js`), stones or leaves. A new biome needs an entry of its own there, otherwise it sounds like Balat.
+* All of it is one draw call of small pictures (600 on `low`, 1700 on `medium`, 2300 on `high`), two while the sky lights up. Where it does not rain nothing is drawn, except the drips.
+
+## Sound (`src/audio/`)
+
+* A trail names its music in `src/game/levels/index.js` (one of `TRACKS` in `audio.js`) and sounds like its biome: `AMBIENCE[<id of the biome>]` in `ambience.js`, a bed, single events, an echo, rain. What is missing sounds like Balat, and the console says so. New music needs a line in `TUNE` as well, so that gears and tricks stay in its key.
+* Tyres, hub, stairs, water, mud, brakes and wind follow the physics by themselves. A new ground needs a row in `GROUNDS` (`rideSynth.js`, how it rolls) and a name in `GROUND` (`sfx.js`, how one lands on it).
+* `audio.load(music, place, chase)` runs behind the loading screen, so that music, bed, echo and rain are there when the ride starts. One-shots that are still missing come from the worker and are copied in portions of 0.3 ms. Rare sounds (`ask` in `sfx.js`: melon, sofa, moped …) are made when they are first asked for, so a trail or a mode that needs them calls `audio.prepare('melon', …)` while it loads.
+* `dev/audio.html` plays all of it: every ground, hub, place and one-shot, with sliders for speed, water, mud, rain, slow motion.

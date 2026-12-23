@@ -55,10 +55,8 @@ export function shape(x, fn, sr) { for (let i = 0; i < x.length; i++) x[i] *= fn
 export function add(out, x, at = 0, g = 1) { const n = Math.min(x.length, out.length - at); for (let i = Math.max(0, -at); i < n; i++) out[at + i] += x[i] * g; return out; }
 export function drive(x, g = 2) { const k = 1 / Math.tanh(g); for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * g) * k; return x; }
 export function peak(x) { let p = 0; for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > p) p = a; } return p; }
-export function norm(x, to = 1) { const p = peak(x); return p > 0 ? mul(x, to / p) : x; }
 
 // Envelopes as functions of time
-export const exp60 = (t60, at = 0) => (t) => (t < at ? 0 : Math.exp(-6.9078 * (t - at) / t60));
 export const perc = (a, t60) => (t) => (t < a ? t / a : Math.exp(-6.9078 * (t - a) / t60));
 export function curve(pts) {                        // [[t, v], ...] linear segments
   return (t) => {

@@ -3,6 +3,7 @@
 // (see PAGE), so the ground needs no further coordinates; the crisp edge of a puddle comes from the relief of the stones in the shader, not from this map.
 import * as THREE from 'three';
 import { loadPicture } from './skyline.js';
+import { RINGS } from './rain.js';
 import { DEG, clamp, clamp01, lerp, rng, smoothstep, wrapPi } from '../core/math.js';
 
 // The light strip of a map: chunks of 40 m in two columns, metres → pixels across and along
@@ -19,6 +20,9 @@ attribute vec4 aWet; varying highp vec4 vWet;`;
 // (twice as fast on the chip of a phone), places, directions and angles in full
 export const WET_F = /* glsl */`
 uniform highp float uTime; uniform vec4 uRel, uWetK, uGlitC; uniform vec3 uSkyC[ 3 ], uGlit, uMudC; uniform float uRough, uLamp, uPolish; varying highp vec4 vWet;
+#ifdef RAIN
+${RINGS}
+#endif
 #if WET > 1
   uniform mediump sampler2D uWet, uMir; uniform highp vec4 uMirX, uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
   // What stands beside the street, mirrored: the ray r (unit length) from p meets the plane of the house fronts; there the unrolled picture is read (tools/probes.mjs),
@@ -28,7 +32,11 @@ uniform highp float uTime; uniform vec4 uRel, uWetK, uGlitC; uniform vec3 uSkyC[
     bool left = r.z < 0.0; highp vec4 S = left ? uMirL : uMirR; highp float dz = max( abs( S.x - p.z ), 0.4 ), t = min( dz / max( abs( r.z ), rough ), 140.0 ), y = ( r.y - ahead * r.x ) * t;
     highp float u = clamp( ( p.x + r.x * t - uMirX.x ) * uMirX.y, 0.0, uMirX.z - 0.0001 ), row = floor( u ), v = clamp( ( y - uMirV.z ) * uMirV.w, 0.0, 1.0 );
     mediump vec4 m = textureLod( uMir, vec2( uMirV.x + ( u - row ) * uMirV.y, stone ? uMirG.x - ( left ? row : row + uMirX.z ) * uMirG.y : 1.0 - S.y - row * S.z - S.w * ( 1.0 - v ) ),
-      stone ? min( log2( 1.0 + uMirG.w * t * t / dz ), 4.0 ) : log2( 1.0 + ( dist + t ) * max( S.w * 0.030, 0.0025 * t / dz ) + rough * 100.0 ) );
+      stone ? min( log2( 1.0 + uMirG.w * t * t / dz ), 4.0 ) : log2( 1.0 + ( dist + t ) * max( S.w * 0.030, 0.0025 * t / dz ) + rough * 100.0
+      #ifdef RAIN
+        + min( 6.0 * ripple * uMirG.w * t * t / dz, 7.0 )      // inside a ring one pixel sees metres of the street
+      #endif
+      ) );
     if( stone ) { m *= smoothstep( 15.0, 4.0, y ); m.rgb *= uMirG.z; } mediump float h = 1.0 - exp( - uFogP.x * 1.4 * float( t ) ); m.rgb = mix( m.rgb, uFogC * m.a, h ); return m * smoothstep( 130.0, 70.0, float( t ) );
   }
 #endif
@@ -46,7 +54,11 @@ mediump vec3 skyOf( highp vec3 r, mediump float pool ) {
     mediump float k = 0.33; if( pool > 0.01 ) { vec2 a = r.xz / ( e + 0.28 ); k = mix( k, smoothstep( - 0.25, 0.75, sin( a.x * 4.0 + 1.4 * sin( a.y * 6.0 ) ) * sin( a.y * 5.0 + 1.6 * sin( a.x * 3.0 + 2.0 ) + 1.0 ) ), min( pool * 5.0, 1.0 ) ); }
     c = mix( c, uSkyC[ 1 ] * 1.05, uMirX.w * k );
   #endif
-  c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.04, uGlitC.w + 0.04, e ) ); return c;
+  c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.04, uGlitC.w + 0.04, e ) );
+  #ifdef RAIN
+    c *= 1.0 + 1.4 * uRain.y;      // lightning
+  #endif
+  return c;
 }
 // c: the lit ground, t: its picture (alpha: shade), sun: share of the sun here without the shadow of the hero, lit: 0 in that shadow
 mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump float sun, mediump float lit ) {
@@ -90,6 +102,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   if( pool > 0.01 ) {
     n = mix( n, vec3( - vWet.y, 1.0, 0.0 ), pool ); wv.xy = sin( vec2( dot( p, vec2( 5.25, 3.125 ) ), dot( p, vec2( - 6.75, 9.875 ) ) ) + uTime * vec2( 1.3, - 1.9 ) + 1.3 * sin( p.yx * vec2( 2.375, 1.625 ) + uTime * 0.5 ) ); wv.zw = sin( vec2( dot( p, vec2( 19.75, - 7.125 ) ), dot( p, vec2( 8.875, - 27.75 ) ) ) + uTime * vec2( 3.1, - 3.8 ) + 2.2 * wv.yx );
     float gust = sin( p.x * 0.375 + p.y * 0.25 - uTime * 0.7 ) * sin( p.x * 0.625 - p.y * 1.5 + uTime * 0.4 ) * 0.5 + 0.5; n.xz += vec2( wv.x * 0.6 - wv.y * 0.7 + wv.z + wv.w * 0.5, wv.y * 0.7 + wv.x * 0.4 - wv.w + wv.z * 0.4 ) * mix( 0.0010, 0.0065, gust * gust ) * pool / ( 1.0 + dist * 0.03 );
+    #ifdef RAIN
+      if( uRain.x > 0.01 && dist < 22.0 ) { float k = pool * smoothstep( 22.0, 12.0, dist ); vec2 q = k * rings( vP.xz, dist * uRain.z / max( - v.y, 0.1 ) ); ripple *= k; n.xz += q; w *= 1.0 + 2.2 * dot( q, v.xz ); }      // they also bend the light on the ground below
+    #endif
   }
   // what is mirrored: clear in the water, dull on damp and on polished stones
   n = normalize( n ); float cs = max( - dot( v, n ), 0.02 ), f = 1.0 - cs; f *= f * f * sqrt( f );
@@ -149,15 +164,15 @@ export class Wet {
   // How much of it a quality level shows (define WET, see above), and what else the shader has to know
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
   // Another quality level (also right after loading): weak phones neither read nor keep the pictures
-  level(q, mats) { const u = this.U, low = this.mode(q) < 2; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { m.defines.WET = this.mode(q); m.needsUpdate = true; } }
-  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1 } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}) }; }
+  level(q, mats) { const u = this.U, low = this.mode(q) < 2; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
+  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1 } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
   // … and how deep it is: light and dark on asphalt or concrete are stains, not hollows
   _rough(name) { return 1.1 * clamp((1 / (1.5 * this._relief(name)[1]) - 0.03) / 0.042, 0.15, 1); }
   _shared() {
     const c = this.cfg, col = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }, S = c.sky || this.d?.sky || ['#c4ccd4', '#d5e2ec', '#7fb0dc'], v4 = (...a) => ({ value: new THREE.Vector4(...a) }), g = c.glit || [1, '#fff0d0'];
-    const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 } });
+    const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 }, uRain: this.world.rain?.uRain || { value: 0 } });
     const more = u.uSkyA2.value = c.vivid ?? 1.6; S.forEach((h, i) => { const q = col(h), l = 0.3 * q[0] + 0.55 * q[1] + 0.15 * q[2]; u.uSkyC.value[i].set(...q.map((v) => Math.max(0, l + (v - l) * more))); }); this.glit = g[0]; u.uGlitC.value.set(...col(g[1]), this.d?.rim ?? 0.05); u.uWetK.value.set(c.damp ?? 0.6, ...(c.dark || [0.60, 0.585, 0.57])); u.uMudC.value.set(...col(c.mudColor || '#4a3524')); u.uLamp.value = c.lamps || 0; u.uPolish.value = 0.8 * (c.polish || 0);
     const m = this.mirror && this.d.mirror; if (m) { const { width: w, height: h } = this.mirror.image, side = (i, y) => [m.z[i], (y + m.py[i]) / h, m.rh[i] / h, (m.rh[i] - 2 * m.py[i]) / h]; u.uMirX.value.set(m.x0, 1 / m.len, m.rows, c.clouds ?? 0.6); u.uMirL.value.set(...side(0, 0)); u.uMirR.value.set(...side(1, m.rows * m.rh[0])); u.uMirV.value.set(m.pad / w, 1 - 2 * m.pad / w, m.y[0], 1 / (m.y[1] - m.y[0])); u.uMirG.value.set(1 - m.glow[0] / h, m.glow[1] / h, m.k, 0.03 * w / m.len); }
     const sky = this.world.sky; if (sky?.picture) { u.uSky.value = sky.picture; u.uSkyA.value.set(...(this.world.biome?.skyArea || [-100, 100, -6, 64]).map((v) => v * DEG)); } return u;
@@ -202,9 +217,9 @@ export class Wet {
     for (const L of [raw, dry, mud]) if (L) for (let col = 1; col < n; col += 2) if (col % CW < CW - 1) for (let o = col * J, e = o + J; o < e; o++) L[o] = (L[o - J] + L[o + J]) * 0.5;
     const level = hw.level(clamp(c.share ?? 0.14, 0, 0.3)), wet = hd.level(clamp(c.damp ?? 0.5, 0, 0.99)), polish = (c.polish || 0) * 255, oil = c.oil || 0;
     for (let col = 0, o = 0; col < n; col++) {
-      const k = (col / CW) | 0, st = this.step[idx[col]]; let r = ((H - 1 - Math.floor(k / P.cols) * CH) * W + (k % P.cols) * CW + (col % CW)) * 4;
-      // steps carry a thin film at most: water runs off
-      for (let j = 0; j < Math.min(CH, J + 5); j++, r -= W * 4) { const q = o + Math.min(j, J - 1), l = clamp01(0.5 + (raw[q] - level) * 1.05); D[r] = 255 * (st ? Math.min(l, 0.30) : l); D[r + 1] = mud ? 255 * mud[q] : oil ? 255 * oil * smoothstep(0.02, 0.5, dry[q] - 0.35 * raw[q]) : 0; D[r + 2] = 255 * clamp01(0.5 + (dry[q] - wet) * 1.5); D[r + 3] = polish * mid[Math.min(j, J - 1)] * clamp01(0.75 + 0.8 * dry[q]); } o += J;
+      const k = (col / CW) | 0, st = this.step[idx[col]], soak = 0.5 * smoothstep(0.02, 0.4, this.world.rain?.at(T.x0 + idx[col] * DX) || 0) - wet; let r = ((H - 1 - Math.floor(k / P.cols) * CH) * W + (k % P.cols) * CW + (col % CW)) * 4;
+      // steps carry a thin film at most: water runs off. Where it rains hardly a stone stays dry
+      for (let j = 0; j < Math.min(CH, J + 5); j++, r -= W * 4) { const q = o + Math.min(j, J - 1), l = clamp01(0.5 + (raw[q] - level) * 1.05); D[r] = 255 * (st ? Math.min(l, 0.30) : l); D[r + 1] = mud ? 255 * mud[q] : oil ? 255 * oil * smoothstep(0.02, 0.5, dry[q] - 0.35 * raw[q]) : 0; D[r + 2] = 255 * clamp01(0.5 + (dry[q] + soak) * 1.5); D[r + 3] = polish * mid[Math.min(j, J - 1)] * clamp01(0.75 + 0.8 * dry[q]); } o += J;
     }
   }
   // Mud lies where the trail is flat for a while, in long patches beside the middle

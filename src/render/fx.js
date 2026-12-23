@@ -172,7 +172,7 @@ import { SURF } from '../game/track.js';
 // Water and mud in the air: one description per kind, filled in anew for every piece (the pool only copies the numbers)
 const DROP = { g: 9.8, drag: 0.7, k: 12, align: true, shutter: 0.017, fin: 0.01 }, SHEET = { g: 6.5, drag: 1.4, k: 13, align: true, fin: 0.04 }, FLOCK = { g: 8.5, drag: 0.9, k: 14, fin: 0.04 }, HAZE = { g: 1.2, drag: 2.6, fin: 0.12 }, FLAP = { g: 7.5, drag: 1.2, k: 13, align: true, glow: 1, fin: 0.03 }, LUMP = { g: 9.8, drag: 0.25, floor: true, fin: 0.01 };
 const at = (o, x, y, z, vx, vy, vz, c, a) => { o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.c = c; o.a = a; return o; };
-const styleOf = (id) => DUST[SURF.find((s) => s.id === id)?.dust] || DUST.none;
+const WET = ['water', 'mud', 'damp'], styleOf = (id) => DUST[SURF.find((s) => s.id === id)?.dust] || DUST.none;
 
 export class FX {
   constructor(world, light) {
@@ -181,13 +181,19 @@ export class FX {
     this.earth = world.biome.surface === 'dirt' || world.biome.surface === 'grass'; this.water = this.earth ? [C('#7e6046'), C('#6a4e37'), C('#8d7055')] : world.look?.night ? [C('#b9c4dc'), C('#c8c6d2'), C('#d2c3b0')] : [C('#eef4f8'), C('#e2ebf1'), C('#f6f6f2')]; this.beads = !this.earth && world.look?.night ? [...this.water, ...this.water, C('#ffc98a'), C('#ffab5c'), C('#ff8fbb'), C('#8fdcff')] : this.water; this.mudC = [C('#3d2e23'), C('#4c3929'), C('#2f231b')]; this.mist = this.earth ? C('#b59a7c') : C('#dbe6ee'); this.dense = this.earth ? 0.9 : 0.55; SOIL.uMudW.value.set(this.earth ? '#4a3321' : '#3b362f'); SOIL.uMudD.value.set(this.earth ? '#8f7252' : '#756c5f');      // in town it is the grey dirt of the street
     this.g = [{ water: 0, mud: 0, damp: 0 }, { water: 0, mud: 0, damp: 0 }]; this.tyre = [{ wet: 0, mud: 0, in: false }, { wet: 0, mud: 0, in: false }]; this.quiet = 0; this.on = null;
     this.weather = (world.biome.weather ? [].concat(world.biome.weather) : []).map((w) => new Weather(world.scene, { ...w, count: Math.round((w.count || 400) * (0.4 + 0.6 * world.q.grass)) }));
-    const L = world.track.line; this.steps = []; if (L) for (let i = 0; i < L.n; i++) if (L.step[i]) { const q = this.steps[this.steps.length - 1]; if (q && L.x[i] - q[1] < 0.6) q[1] = L.x[i + 1]; else this.steps.push([L.x[i], L.x[i + 1]]); }
+    const L = world.track.line; this.steps = []; if (L) for (let i = 0; i < L.n; i++) if (L.step[i]) { const q = this.steps[this.steps.length - 1]; if (q && L.x[i] - q[1] < 0.6) q[1] = L.x[i + 1]; else this.steps.push([L.x[i], L.x[i + 1]]); } this.flights = world.track.features.filter((f) => f.type === 'stairs' || f.type === 'steps');
   }
   look(id) { const s = styleOf(id); return this.over[id] ? { ...s, ...this.over[id] } : s; }
   // What lies on the ground here: standing water, mud, damp (0..1; wet.js). → o
   ground(x, z, y, o) { const w = this.world.wet?.at(x, z, y); o.water = w ? smoothstep(0.12, 0.6, w.water) : 0; o.mud = w ? w.mud * (1 - o.water) : 0; o.damp = w ? w.damp : 0; return o; }
   // Flights of steps: no track there, the tyres only touch the edges
   onSteps(x) { return this.steps.some((q) => x > q[0] - 0.1 && x < q[1] + 0.1); }
+  // For the ears (audio.js): water, mud and damp under the wheels (0..1) as ride() has found them, and on a flight of steps the depth of a tread (m) with the place of the front wheel on it
+  // (edge: 0 = on an edge … 1 = on the next one). A wheel that rolls down touches the edge 13 cm behind its axle. Nothing while the bike flies over or rides a wall beside the steps
+  under(sim) {
+    const o = this._un || (this._un = {}), [r, f] = this.g, [a, b] = sim.contact; for (const k of WET) o[k] = Math.max(a ? r[k] : 0, b ? f[k] : 0); o.steps = o.edge = 0; if (!sim.grounded || sim.onDeck) return o;
+    const x = sim.fw.x - 0.13, q = this.flights.find((s) => x > s.x0 - 0.05 && x < s.x1); if (q) { o.steps = q.w; o.edge = (((x - q.x0) / q.w) % 1 + 1) % 1; } return o;
+  }
   // Continuous spray from the wheels
   ride(sim, hero, dt) {
     const v = sim.speed, back = -Math.cos(sim.angle), sk = sim.skid || 0; this.x = sim.x; this.hero = hero; let water = 0, mud = 0, damp = 0;

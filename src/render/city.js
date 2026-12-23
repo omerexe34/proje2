@@ -6,6 +6,7 @@ import { Look, loadLooks } from './look.js';
 import { Kits, Placer, cheer } from './kits.js';
 import { Street, Tiles } from './street.js';
 import { Wet } from './wet.js';
+import { Rain } from './rain.js';
 import { SkyDome, Layers, loadPicture } from './skyline.js';
 import { Sun } from './sun.js';
 import { DEG, clamp, damp, lerp, rng } from '../core/math.js';
@@ -22,13 +23,13 @@ export class CityWorld {
 
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
-    const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.lv || B.id}/`; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
+    const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.lv || B.id}/`; this.rain = B.rain ? new Rain(this, B.rain) : null; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
     this.tiles = new Tiles(this.stage, L.base, this.base + 'tiles/', this.wet); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
     for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs);
     this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); this.street = new Street(this, B.street); this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light();
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
     B.build?.(this); if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => m.kind === 'house' && m.far));      // phones: trees further than 50 m are pictures of themselves
-    this._park(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
+    this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); this.smash = new Smash(this); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
   async pictures(on) {
@@ -112,7 +113,7 @@ export class CityWorld {
   // How far the full models reach: less on weak phones
   _near() { this.placer.near = (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[this.stage.q.lod] || this.biome.near || 26; }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
-  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow * (this.wide || 1), q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
+  applyQuality(calm = false) { const q = this.q = this.stage.q, l = this.light; this._near(); this.rain?.quality(q); this.placer.q = q; this.placer.dirty(); l.shadow.mapSize.set(q.shadow * (this.wide || 1), q.shadow); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; U.uShadowT.value = null; if ((this.softLate = calm)) return; this.wet?.level(q, this.tiles.mats.values()); for (const m of [...this.kits.mats.values(), ...this.tiles.mats.values()]) { if (!!m.defines.SOFT !== q.soft) { if (q.soft) m.defines.SOFT = 1; else delete m.defines.SOFT; m.needsUpdate = true; } } }
   // A second window beside that of the hero in the shadow map, for the folk (render/folk.js). To be called while the level loads: the map is made anew
   folkShadow(on) { const l = this.light, c = l?.shadow.camera; this.wide = on ? 2 : 1; U.uFolkK.value.set(1 / this.wide, 0, 0, 0); if (!l) return; c.right = this.box * (on ? 3 : 1); c.updateProjectionMatrix(); this.applyQuality(true); }
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
@@ -130,7 +131,7 @@ export class CityWorld {
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.y; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); { const M = U.uShadowM.value.copy(l.shadow.matrix).elements; if (this.wide === 2) for (let i = 0; i < 16; i += 4) M[i] *= 2; } if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     U.uHeroC.value.w = this.look.night ? 1 : sun; this._feet(hero);
-    const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); U.uFogP.value.set(this.look.fog[0], this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy); this.flare.update(dt, cam);
+    const base = this.track.street(clamp(cam.position.x + 6, this.track.x0, this.track.finishX + 60)); this.gy = this.gy === undefined || Math.abs(this.gy - base) > 30 ? base : damp(this.gy, base, 0.7, dt); this.rain?.update(dt, cam, hero); U.uFogP.value.set(this.look.fog[0] * (1 + 0.7 * (this.rain?.now || 0)), this.look.fog[1], this.gy, this.look.fog[3]); this.far.update(cam, this.gy); this.flare.update(dt, cam);
     if (this.crowdAt(hero.x)) this.excite = Math.max(this.excite || 0, 0.9); cheer.value = damp(cheer.value, this.excite || 0.25, 3, dt); if (this.excite) this.excite = Math.max(0, this.excite - dt * 0.35); for (const f of this.updaters) f(dt, this, hero);
   }
   // Lowest point of a tyre (0 rear, 1 front) as it is drawn: in the plane of the wheel, towards the ground → v; returns the height of the ground there
@@ -149,7 +150,7 @@ export class CityWorld {
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
   sunAt(x) { const S = this.shine, open = 1 - (this.under?.(x) || 0); if (!S || !open) return open; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return open * lerp(S.sun[i], S.sun[i + 1], f - i); }
   get sunDir() { return this.sun; }
-  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
+  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.rain?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }
 const OPEN = new Set(['house', 'wall', 'far', 'cross', 'hang', 'hanging', 'retaining']);      // what a parked car may stand in front of or below
 const BESIDE = (m) => m.kind === 'crowd' || /^(crowd_barrier|tape_post)/.test(m.name) || (m.kind === 'plant' && m.h < 0.6), CROWD = ['crowd_a', 'banner_a', 'crowd_b', 'person_h', 'crowd_c', 'banner_b', 'person_c', 'person_b', 'banner_c', 'person_d', 'person_f', 'person_g', 'person_e', 'person_a'];

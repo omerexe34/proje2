@@ -119,7 +119,7 @@ export class Hero {
   soil(dt, v, water, mud, damp, murk) {
     const D = this.dirt; if (!D || this.spotless || !(dt > 0)) return; const way = v * dt;
     D.mud += (1.06 - D.mud) * (mud * 0.020 + water * murk * 0.014 + damp * murk * 0.0004) * way - D.mud * water * (1 - murk) * 0.012 * way; D.tyre += ((1.15 - D.tyre) * mud * 0.7 + (0.5 * murk - D.tyre) * water * 0.3 - D.tyre * (1 - mud) * (1 - water) * 0.018) * Math.min(1, way);
-    D.wet = clamp01(D.wet + (1 - D.wet) * (water * 0.2 + mud * 0.012) * way - dt * (0.02 + 0.03 * D.wet)); D.dry = clamp01(D.dry + dt * (1 - 0.75 * D.wet) / 17 - D.dry * mud * 0.10 * way); SOIL.uSoil.value.set(D.mud, D.wet, D.dry, D.tyre);
+    D.wet = clamp01(D.wet + (1 - D.wet) * ((water * 0.2 + mud * 0.012) * way + (this.world?.rain?.now || 0) * 0.2 * dt) - dt * (0.02 + 0.03 * D.wet)); D.dry = clamp01(D.dry + dt * (1 - 0.75 * D.wet) / 17 - D.dry * mud * 0.10 * way); SOIL.uSoil.value.set(D.mud, D.wet, D.dry, D.tyre);
   }
 
   // Something heavy fell into the wet right beside him: a lot at once
