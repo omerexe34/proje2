@@ -53,7 +53,7 @@ export class Run {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); if (this.crashT > 0.1 && this.ragdoll.active) this._untangle(dt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right || ASK.some((k) => input[k]); if (!any) this.crashHeld = false;
       if (this.over) return;                                        // no lives left (endless ride)
-      if (this.crashT > (this.assist >= 1 ? 1.35 : 2.4) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
+      if (this.crashT > (this.assist >= 1 ? 1.3 : 1.5) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
     }
   }
   // The trick buttons. One press is one whole trick: a spin or flip goes round, a pose stays out for a moment (longer while held).
@@ -173,6 +173,7 @@ export class Run {
     const T = this.track; if (this.chase) this.chase.x = Math.min(this.chase.x, this.crashX - this.chase.def.gap); let x, v; this.again = Math.abs(this.crashX - (this.againX ?? -99)) < 25 ? this.again + 1 : 1; this.againX = this.crashX;      // third fall at the same place: even experts go on behind it
     if (this.assist > 0 || this.again >= 3) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; } if (at !== null) { x = at; v = 7; this._gi = this._si = 0; const lost = this.hunt.lost; this.hunt.reset(); this.hunt.lost = lost; this.done.clear(); this.gapsDone.clear(); }      // `at`: the player has asked to go back there
     this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.vz = 0; this.aim = this.sim.aimZ = null; { const l = T.lane(x); this.z = clamp(this.z, l[0], l[1]); } this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
+    this.stuckX = this.sim.x;                                         // (put back by some metres he has not got stuck: he has only not been there again yet)
   }
   // Under the finish arch the next round begins; the tunnel behind it leads back to the top. Both tunnels look the same, so nobody sees the move:
   // everything that is measured in metres of the trail is moved along with the rider
