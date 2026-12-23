@@ -111,9 +111,9 @@ export class UI {
     { const raw = d.live || ''; if (L.raw !== raw) { L.raw = raw; if (raw && this.big && !(this.big.crazy && now - this.big.t < 900)) this._quiet(); } }
     const lv = this.big ? '' : d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { this._word(); e.live.innerHTML = `${esc(lv)}<small></small>`; } L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
     // nothing that is written stands on his helmet or trunk: a word in the middle that he reaches with them hangs from the left edge beside him from then on, as long as it lasts
-    this.at = d; if (!lv) { L.side = false; L.of = ''; } else if (!L.side) { const k = d.livePts ? lv + '+' : lv, fresh = L.of !== k; if (fresh) { L.of = k; L.box = this._box(e.live, L.box); } L.side = this._hit(L.box, 6, fresh); }
-    { const B = this.big; if (B && !B.side && this._hit(B, 2)) this._aside(B); }
-    flip('low', e.live, 'low', !!L.side); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
+    this.at = d; if (!lv) { L.side = L.gone = false; L.of = ''; } else { const k = d.livePts ? lv + '+' : lv, fresh = L.of !== k; if (fresh) { L.of = k; L.box = this._box(e.live, L.box); } if (L.side) L.gone ||= this._over(L.box); else if (this._hit(L.box, 6, fresh)) { L.side = true; e.live.classList.add('low'); this._box(e.live, L.box); } }
+    { const B = this.big; if (B?.side) { if (!B.gone && this._over(B)) { B.gone = true; B.n.classList.add('gone'); } } else if (B && this._hit(B, 2)) this._aside(B); }
+    flip('low', e.live, 'low', !!L.side); flip('gone', e.live, 'gone', !!L.gone); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
     { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told || this.say) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud' && !e.pts.firstChild && this._calm(1.2, false)) { this.flag = { html: this.news[0], t: now }; this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
       if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && !first && d.flow > 0.5 && d.air === 0 && !T.crazy && !this.say && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride' && this._calm(3.4)) this.hint('crazy'); }
@@ -130,10 +130,12 @@ export class UI {
     if (F && t < (this.flagT || 0) && t - F.t < 1200) this.news.unshift(F.html); this.flagT = 0; if (this.e.pts.firstChild) this.e.pts.replaceChildren();
   }
   // Where a word in the middle ends, and how far it reaches to both sides
-  _box(n, B = {}) { B.end = n.offsetTop + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
+  _box(n, B = {}) { B.from = n.offsetTop; B.end = B.from + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
   // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
   _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
-  _aside(B) { B.side = true; B.n.classList.add('low'); }
+  _aside(B) { B.side = true; B.n.classList.add('low'); this._box(B.n, B); }
+  // He leans into it even there (a trick with his whole body): then it goes, the call after the landing says it all
+  _over(B) { const d = this.at; return !!d && d.left < B.half * 2 && d.top < B.end && d.base > B.from; }
   // The middle: the trick, an escape, a fall. Its size comes from the number of its letters
   toast(html, cls = '', ms = 1350) {
     const was = cls === 'crash' || cls === 'crazyt' ? '' : this._unread(); this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
@@ -154,7 +156,7 @@ export class UI {
   _paid(name, pts) { const t = performance.now(), P = this.pay?.name === name && t - this.pay.t < 1400 ? this.pay : (this.pay = { name, n: 0, sum: 0 }); P.n++; P.sum += pts; P.t = t; return P; }
   _star(i, text) { if (!this.g.save.best(this.g.def.id)?.stars[i]) this.news.push(`${icon('star')}<span>${text}</span>`); }
   // just: what this landing has brought a moment ago. The name of the jump joins it, so that a landing is one message and not two
-  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { t: performance.now(), n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade) }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(said(s.name))}</span><b>+${num(s.points)}</b>`); } }
+  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade), t: performance.now() }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(said(s.name))}</span><b>+${num(s.points)}</b>`); } }
   crashed(e, lives) {
     const T = this.s.taught, k = 'fall:' + e.reason, [head, help] = OUCH[e.reason] || OUCH.default; let sub = help; if (lives > 0) sub = `${lives} can kaldı`; else if ((T[k] || 0) >= 2) sub = pick(JOKE); this._noTip(); if (lives === 0) { this.toast('Yolun sonu!', 'crash'); return; }
     T[k] = (T[k] || 0) + 1; T.fall = (T.fall || 0) + 1; this.g.save.write(); this.toast(`${head}<small>${sub}${T.fall < 3 ? `<br>${this.touch ? 'Dokun' : 'Boşluğa bas'}, devam et` : ''}</small>`, 'crash', 2300);
@@ -163,7 +165,7 @@ export class UI {
     const T = this.s.taught, B = this.big, name = said((e.name || 'Kırdın').replace(/!$/, '')); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; if (this.tip?.id === 'jump') { this._answer(`Tam zamanında<br>+${num(e.points)}`); return; } }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
     if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); if (s.firstChild?.nodeType === 3) s.firstChild.data = '+' + num(e.points); else s.prepend('+' + num(e.points)); return; }
-    const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
+    const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); if (this.big?.n === J.n) this._box(J.n, this.big); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
     // (one crate is no news, a row of them is)
     const P = this._paid(name, e.points); if (e.smash && P.n < 3) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, name);
   }
@@ -171,7 +173,7 @@ export class UI {
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
   // (who has read three times what it does sees the trick that has brought it)
-  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; const know = T.rush > 3; this.toast(`<span>DELİ MOD</span>${know && !was ? '' : `<small>${know ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`}`, 'crazyt', know ? 1200 : 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
@@ -195,7 +197,7 @@ export class UI {
   // and who has just said something does not call after the slipper as well (only the warning before a slipper cuts off the sentence before it)
   shout(kind, what) {
     const t = performance.now(), end = what === 'take' || what === 'caught', rest = kind === 'dayi' && what === 'shout' ? 2400 : what === 'miss' ? 600 : -1e9; if (!end && (this.tip || this.big || this.last.live || (what !== 'throw' && what !== 'start' && this.e.pts.firstChild) || t < (this.flagT || 0) || t < (this.sayEnd || 0) + rest)) return; const s = lineOf(kind, what); if (!s) return;
-    if (end) this._quiet(); this._word(); this.sayT = t; const n = this.say = el(`<div class="say">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
+    if (end) this._quiet(); this._word(); this.sayT = t; const n = this.say = el(`<div class="say${end ? ' end' : ''}">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayAt = 0; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
   }
   _hush() { clearTimeout(this._sayT); this.say?.remove(); this.say = null; }
   // The same words for the small line of a call: “Oh olsun!”

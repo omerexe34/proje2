@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clamp01, damp, lerp, smooth01 } from '../core/math.js';
 import { U } from './globals.js';
 
-const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
+const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'low', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
 export class Rear {
   constructor(stage, world) {
     this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;

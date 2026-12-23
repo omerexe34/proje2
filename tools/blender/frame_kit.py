@@ -739,7 +739,7 @@ def slim(path, keep=('PAINT_Frame', 'PAINT_Fork', 'PAINT_Rim', 'PAINT_Accent', '
     j['buffers'][0]['byteLength'] = len(out); J = json.dumps(j, separators=(',', ':'), ensure_ascii=False).encode(); J += b' ' * (-len(J) % 4); open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(J) + len(out)) + struct.pack('<I4s', len(J), b'JSON') + J + struct.pack('<I4s', len(out), b'BIN\0') + out); log(f'  slim: {len(b) // 1024} -> {os.path.getsize(path) // 1024} KB')
 
 
-def own_atlas(names=('saddle', 'dtg', 'stay', 'can', 'rate', 'link', 'zapt'), n=1024, **more):
+def own_atlas(names=('saddle', 'dtg', 'stay', 'can', 'rate', 'link', 'zapt', 'mech', 'post'), n=1024, **more):
     """The atlas of a frame file: only the pictures it needs (the others are in bike_parts.glb). more: name=(patch, picture) for new ones. Call it before anything is built."""
     for k, (patch, art) in more.items(): B.PATCH[k] = patch; B.ART[k] = art
     use = {k: v for k, v in B.PATCH.items() if k in names or k in more}; B.ATLAS_N = n; B.ATLAS_K, at = B.pack_atlas(use, n); B.ATLAS = {**{k: at['fin_Black'] for k in B.PATCH}, **at}; log(f'  atlas: {len(use)} pictures at {B.ATLAS_K:.2f} of their size on {n}')

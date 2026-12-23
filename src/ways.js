@@ -42,7 +42,7 @@ export class Ways {
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { await bring('render/playset.js'); const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
-    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
+    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } if (g.folk) { g.folk.dispose(); w.folkShadow?.(true); /* (those who go take the shadows of people with them) */ } g.folk = f; }
     if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; await bring('render/foe.js'); const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
@@ -75,7 +75,7 @@ export class Ways {
         if (e.what === 'treat') ui.bonus({ name: d?.name || 'Karpuz', points: e.points, smash: true }); else if (e.what === 'bump') { g.rig.addShake(0.3); buzz('land', 0.6); } return;
       }
       case 'arch': fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, -1.7, 40, -0.1); fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, 1.7, 40, -0.1); sfx('cheer'); sfx('checkpoint'); return;
-      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
+      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : M.fresh?.(e.lap) || 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
       case 'record': ui.toast(`Yeni rekor!<small>${num(e.metres)} m geçildi</small>`, 'perfect', 1900); sfx('medal'); sfx('cheer', { gain: 0.6 }); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, -1.6, 50, 0); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, 1.6, 50, 0); buzz('crazy'); return;
       case 'pass': if (g.time - (said.pass || -9) < 2) return; said.pass = g.time; ui.toast(e.ahead ? 'Öne geçtin!' : `${M.foe.name} önde!`, e.ahead ? 'perfect' : 'sketchy', 1100); sfx(e.ahead ? 'flow' : 'whoosh', { gain: 0.8 }); return;
       case 'foeDone': ui.toast(`${M.foe.name} finişte!<small>Yine de bitir</small>`, 'sketchy', 1500); return;
