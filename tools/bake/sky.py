@@ -98,7 +98,7 @@ def march(B, D, dirs, sd, h0, h1, cov, S, ox, oy, k_ext, steps, jit, far):
 # A picture can keep more of its pixels for the part a trail looks at: [(angle, share of the picture up to there), …] for azimuth and elevation (from below), the same numbers as in skyArea.
 # On a ride the sky is seen between azimuth 74 and 106 and between -18 and +15 degrees (measured on all trails), a phone shows about 35 points per degree there.
 AM, EM = [], []
-WIDE = [(30., .14), (70., .40), (110., .90)], [(-18., .04), (16., .70)]                # the maps painted by far.py
+ROUND = [(-50., .078), (-20., .10), (30., .198), (70., .374), (110., .813), (150., .95)], [(-20., .04), (15., .69)]      # maps painted all around: skyArea [-130, 230, -28, 52, …]. The picture meets its own beginning behind the rider's right shoulder
 
 
 def place(v, a, b, m): return np.interp(v, [a, *[q for q, _ in m], b], [0, *[t for _, t in m], 1])
