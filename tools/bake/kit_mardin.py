@@ -596,7 +596,7 @@ FAR_CAMS = np.array([(x, y, z) for x in (-90, -45, 0, 20, 45, 90) for y in (-45,
 
 
 # ==================================================================================================== command line
-def VIS(m, cams, sc=None, step=0.10, parts=None): return visibility(m, cams, sc, step, parts)
+def VIS(m, cams, sc=None, step=0.10, parts=None, **kw): return visibility(m, cams, sc, step, parts, **kw)
 
 
 BK.visibility = VIS                                                    # finer test: here small bits of wall look out between frames and rosettes

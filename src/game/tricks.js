@@ -24,10 +24,10 @@ const COMBO = {
   'nohand+spin': '360 No-Hander', 'spin+super': '360 Superman', 'spin+table': '360 Table', 'back+can': 'Flip Can-Can', 'back+spin+whip': 'Cork Whip', 'back+bar+spin': 'Cork Barspin', 'bar+whip': 'Bar to Whip',
 };
 
-const CRAZY = 9;                                // seconds of rush
+const CRAZY = 9;                                // seconds of rush (rush: those of this bike, see GIFT in market.js)
 
 export class TrickSystem {
-  constructor(sim) { this.sim = sim; this.resetRun(); }
+  constructor(sim) { this.sim = sim; this.rush = CRAZY; this.resetRun(); }
   resetRun() { this.count = {}; this.crazy = 0; this.autoHold = this.autoTap = null; this.score = 0; this.flow = 0; this.mult = 1; this.used = {}; this.list = []; this.best = null; this.stats = { tricks: 0, flips: 0, perfect: 0, bestAir: 0, bestTrick: 0, bestTrickName: '', manual: 0, longest: 0 }; this.events = []; this.resetAir(); this.manualT = 0; this.manualPts = 0; this.idle = 0; }
   // One button for everything: a press throws the least used spin, holding on stretches into a pose that lasts until release.
   auto(held, pressed) {
@@ -69,8 +69,8 @@ export class TrickSystem {
     }
     // flow: the multiplier drains slowly while nothing happens
     // a full meter starts the rush ("Deli Mod"): double points, more speed, pickups fly to the rider
-    if (this.crazy > 0) { this.crazy = Math.max(0, this.crazy - dt); this.flow = this.crazy > 0 ? Math.max(0.05, this.crazy / CRAZY) : 0.25; if (!this.crazy) ev.push({ type: 'crazyEnd' }); }
-    else if (this.flow >= 0.999) { this.crazy = CRAZY; this.stats.crazy = (this.stats.crazy || 0) + 1; ev.push({ type: 'crazy' }); }
+    if (this.crazy > 0) { this.crazy = Math.max(0, this.crazy - dt); this.flow = this.crazy > 0 ? Math.max(0.05, this.crazy / this.rush) : 0.25; if (!this.crazy) ev.push({ type: 'crazyEnd' }); }
+    else if (this.flow >= 0.999) { this.crazy = this.rush; this.stats.crazy = (this.stats.crazy || 0) + 1; ev.push({ type: 'crazy' }); }
     this.idle += dt; if (this.crazy <= 0 && this.idle > 4 && this.flow > 0) { this.flow = Math.max(0, this.flow - dt * 0.055 * (1 + (this.idle - 4) * 0.12)); }
     this.mult = this.crazy > 0 ? 8 : 1 + Math.floor(this.flow * 4 + 1e-6);
   }
@@ -122,7 +122,7 @@ export class TrickSystem {
     const e = { type: 'scored', name, points: gain, grade: L.grade, tricks: d.n, flips, air: L.air, dist: L.dist, drop: L.drop, mult: this.mult, big: gain > 1500 }; this.events.push(e); this.resetAir(); return e;
   }
   // rich: on some days the bar fills faster
-  _gain(v) { v *= this.rich || 1; if (this.crazy > 0) this.crazy = Math.min(CRAZY, this.crazy + v * 6); else this.flow = clamp01(this.flow + v); }
+  _gain(v) { v *= this.rich || 1; if (this.crazy > 0) this.crazy = Math.min(this.rush, this.crazy + v * 6); else this.flow = clamp01(this.flow + v); }
   bonus(name, pts, timed = false) { const p = Math.round(pts * this.mult / 10) * 10; this.score += p; this.idle = 0; this._gain(0.07); this.events.push({ type: 'bonus', name, points: p, timed }); }
   crash() { this.flow = this.sim.assist >= 1 ? this.flow * 0.4 : 0; this.crazy = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
   _manual(dt) {

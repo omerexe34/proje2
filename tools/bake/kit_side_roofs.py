@@ -8,6 +8,7 @@ import math
 import numpy as np
 import houses as H
 import kit_balat as KB
+import backs as BB
 import kit_street_parts as P
 import kit_street_walls as W
 import surf as S
@@ -67,12 +68,19 @@ def deck(b, L, m, coping, lead=None, h=.095, out=.06, stone=(.8, 1.25), joint=.0
 def finish(b, L, surf): b.v = [(x, y, min(z, .115)) if y > -1.32 else (x, y, z) for x, y, z in b.v]; b.anim = [(0.0, 0.0, 0.0)] * len(b.anim); b.mats = [KB.as_(m, f'{m.name}_{int(L)}') if m.name.startswith('sr_') else m for m in b.mats]; b.extras = dict(kind='roof', top=[[0.0, 0.0], [float(L), 0.0]], surf=surf, half=KERB, body=7.0); return b
 
 
-def shell(b, L, m, holes=(), sides=(), reveal=None, depth=.16, rough=None):
-    """Walls: start (holes), street side (sides), end and far side plain."""
+def last(b, L, k, things, m, depth, reveal, wall='wall'):
+    """End wall: the rider sees it in the mirror right after the roof. things(): its windows and pipes in the axes of end() → holes. Floor of the house, seen from the street far below."""
+    with end(b, L):
+        with BB.own(b, int(L)): hs = things(); b.cornice(0, 2 * Y1, 0, -.37, CORNICE, k.trim); b.quad((-.06, -.06, -.10), (2 * Y1 + .06, -.06, -.10), (2 * Y1 + .06, 0, -.10), (-.06, 0, -.10), k.trim); getattr(b, wall)(0, 2 * Y1, DOWN, 0, 0, hs, m, depth, reveal)
+    BB.foot(b, 0, L, -Y1, Y1, DOWN)
+
+
+def shell(b, L, m, holes=(), sides=(), reveal=None, depth=.16, rough=None, k=None, things=None):
+    """Walls: start (holes), street side (sides), end (things), far side plain."""
     with start(b): b.wall(0, 2 * Y1, DOWN, 0, 0, list(holes), m, depth, reveal)
     with street(b, L): b.wall(0, L, DOWN, 0, 0, list(sides), m, depth, reveal)
     with far(b): b.quad((0, 0, DOWN), (L, 0, DOWN), (L, 0, 0), (0, 0, 0), rough or m, .5)
-    with end(b, L): b.quad((0, 0, DOWN), (2 * Y1, 0, DOWN), (2 * Y1, 0, 0), (0, 0, 0), rough or m, .5)
+    last(b, L, k, things, rough or m, depth, reveal)
 
 
 CORNICE = [(0, 0), (.03, .02), (.035, .08), (.075, .11), (.10, .17), (.105, .22), (.06, .24), (.06, .27)]
@@ -98,12 +106,19 @@ def washing(b, x0, x1, k, seed, z=1.05, out=.40, cloths=None):
     """Washing line between two poles that stand on brackets outside of the far wall."""
     y = -Y1 - out
     for x in (x0, x1): b.tube([(x, -Y1, -.35), (x, y, -.12), (x, y, z + .10)], .020, k.iron, 5); b.tube([(x, -Y1, -.05), (x, y, -.02)], .014, k.iron, 4); b.tube([(x, y - .16, z), (x, y + .16, z)], .012, k.iron, 4)
-    H.laundry(b, (x0, y, z), (x1, y, z), k, seed, cloths, sag=.05)
+    BB.laundry(b, (x0, y, z), (x1, y, z), k, seed, cloths, sag=.05)
+
+
+def petals(b, k, f, *a, **kw):
+    """A plant beside the riding line: its leaves and flowers have a back."""
+    with BB.both(b, only=(*k.leafs, *k.flowers)): return f(b, *a, **kw)
 
 
 def boxes(b, xs, k, y=-Y1 - .13, w=.72):
     """Flower boxes hooked on the outside of the far kerb."""
-    for i, x in enumerate(xs): KB.flower_box(b, x, x + w, y, -.12, k, i % 3); [b.tube([(x + u, -Y1 + .02, .105), (x + u, y - .10, .10), (x + u, y - .10, -.10)], .009, k.iron, 4) for u in (.08, w - .08)]
+    for i, x in enumerate(xs):
+        with BB.both(b, only=(*k.leafs, *k.flowers)): KB.flower_box(b, x, x + w, y, -.12, k, i % 3)          # (the rider sees them from behind)
+        [b.tube([(x + u, -Y1 + .02, .105), (x + u, y - .10, .10), (x + u, y - .10, -.10)], .009, k.iron, 4) for u in (.08, w - .08)]
 
 
 def chimney(b, x, y, k, m, h=1.0, w=.52, d=.42, pots=2, cap=None):
@@ -131,7 +146,12 @@ def balat(name, L, seed):
         if big: sd = [V(.95), V(3.55, flowers=True), V(6.25), KB.closed_shutters(b, 8.35, -2.42, .80, 1.5, 0, k, shut, .10), V(10.35, shutters=shut, open_=.5)]; KB.ac_unit(b, 4.72, 0, -1.60, k); KB.pipe(b, 7.55, 0, -.30, DOWN, k); KB.waste(b, 2.55, -.55, DOWN, ((-1.7, .4),)); KB.wires(b, .3, 11.7, -.62, k, n=7); KB.creeper(b, [(5.72, -3.6, .6), (5.55, -2.6, 1.0), (5.70, -1.6, 1.1), (5.60, -.70, .7)], k, iv, ib, .34, 44, .11, thick=.12); KB.stove(b, 9.72, -1.35, k, .8)
         else: sd = [V(.95), V(3.35, shutters=shut, open_=.4), KB.blind(b, 5.35, -2.42, .74, 1.4, k), V(7.35, flowers=True)]; KB.pipe(b, 4.72, 0, -.30, DOWN, k); KB.wires(b, .3, 8.7, -.62, k, n=5); KB.ac_unit(b, 2.18, 0, -1.55, k); KB.hang(b, 5.25, 6.9, -2.75, k, 5, .34, False)
         b.cornice(0, L, 0, -.37, CORNICE, k.trim)
-    shell(b, L, wall, hs, sd, k.trim, .16, k.plain); tk = S.flat('sr_tank', '#d9dcd9' if big else '#3f7fae', .42, dirt=.45); fur = KB.fur('sr_cat', '#b9824c', '#85522b', bib=.4) if big else KB.fur('sr_cat2', '#8b8880', '#55524d', bib=.5)
+
+    def things():
+        KB.pipe(b, 3.05, 0, -.30, DOWN, k)
+        if big: KB.wires(b, .1, 3.0, -2.82, k, n=3); return [KB.sash_window(b, .42, -2.42, .78, 1.5, 0, k, frame=.10, hood='flat'), KB.closed_shutters(b, 1.92, -2.42, .78, 1.5, 0, k, shut, .10), KB.blind(b, 1.16, -5.45, .80, 1.5, k)]
+        return [KB.sash_window(b, 1.10, -2.42, .80, 1.5, 0, k, frame=.10, hood='flat'), KB.bath_window(b, 2.30, -1.75, k, .5, .6), KB.blind(b, .42, -5.45, .74, 1.4, k)]
+    shell(b, L, wall, hs, sd, k.trim, .16, k.plain, k, things); tk = S.flat('sr_tank', '#d9dcd9' if big else '#3f7fae', .42, dirt=.45); fur = KB.fur('sr_cat', '#b9824c', '#85522b', bib=.4) if big else KB.fur('sr_cat2', '#8b8880', '#55524d', bib=.5)
     if big: chimney(b, 3.55, -Y1, k, k.brick2, .92); tank(b, 5.35, k, tk); dish(b, 6.75, k, -128); washing(b, 7.55, 10.05, k, 4); boxes(b, (1.70, 2.62), k); KB.cat(b, 4.62, -1.47, .105, fur, 150, 'sit', .92)
     else: tank(b, 3.15, k, tk, .92); boxes(b, (4.20, 5.12), k); dish(b, 6.45, k, -122, .92); chimney(b, 6.92, -Y1, k, k.brick2, .72, .44, .40, 1); KB.cat(b, 5.98, -1.47, .105, fur, 165, 'loaf', .92)
     [W.weeds(b, x, x + .5, sg * (KERB - .01), 0, G, 7, .13) for x, sg in (((2.4, 1), (6.8, 1), (8.6, -1), (10.1, 1)) if big else ((1.9, 1), (5.4, 1), (7.0, 1)))]; return finish(b, L, 'tile' if big else 'concrete')
@@ -158,9 +178,13 @@ def mardin(name, L, seed):
     with start(b): b.awall(0, 2 * Y1, DOWN, 0, 0, hs, k.wall, .30, k.smooth)
     with street(b, L): b.awall(0, L, DOWN, 0, 0, sd, k.wall, .30, k.smooth)
     with far(b): b.quad((0, 0, DOWN), (L, 0, DOWN), (L, 0, 0), (0, 0, 0), k.side, .5)
-    with end(b, L): b.quad((0, 0, DOWN), (2 * Y1, 0, DOWN), (2 * Y1, 0, 0), (0, 0, 0), k.side, .5)
-    if big: tank(b, 5.6, k, S.flat('sr_tank', '#3d7fb5', .45, dirt=.4)); washing(b, 7.1, 9.7, k, 17, cloths=[S.cloth(f'sr_l{i}', *q) for i, q in enumerate((('#f1ece0', '#c9d6de', 'band', 6), ('#7f9fb8', '#e9e4d8', 'stripe', 7), ('#b85c4a', '#efe4cd', 'band', 5)))]); shelf(b, 2.1, 4.5, k); [MP.tin_pot(b, x, -Y1 - .17, -.10, k, i, .8, (0, 3, 1)[i], n=16) for i, x in enumerate((2.4, 3.15, 4.2))]; MP.jar(b, 3.72, -Y1 - .19, -.10, k, .62); MP.pigeon(b, 6.65, -1.46, .105, 200, 1.05); MP.pigeon(b, 6.95, -1.44, .105, 40, 1.05, False); roller(b, 10.15, k)
-    else: shelf(b, 4.6, 6.9, k); [MP.tin_pot(b, x, -Y1 - .17, -.10, k, i + 1, .8, (3, 0)[i], n=16) for i, x in enumerate((4.9, 6.6))]; MP.jar(b, 5.45, -Y1 - .19, -.10, k, .66); MP.jar(b, 6.0, -Y1 - .19, -.10, k, .50); dish(b, 3.35, k, -128, .95); MP.pigeon(b, 2.75, -1.45, .105, 170, 1.05); MP.pigeon(b, 7.35, -1.45, .105, 20, 1.05, False); chimney(b, 3.95, -Y1, k, k.side, .55, .46, .40, 1, cope)
+
+    def things():
+        W.spout(b, 2.72, -.72, 0, k.trim, G, .34, .10)
+        return [MP.arched(b, .44, -2.55, .80, 1.55, y, k, ring='rope', grille=False), MP.arched(b, 1.96, -2.55, .80, 1.55, y, k, ring='rope', grille=False, closed=True)] if big else [MP.arched(b, 1.2, -2.55, .80, 1.55, y, k, ring='rope', grille=False, open_shut=k.shut)]
+    last(b, L, k, things, k.side, .30, k.smooth, 'awall')
+    if big: tank(b, 5.6, k, S.flat('sr_tank', '#3d7fb5', .45, dirt=.4)); washing(b, 7.1, 9.7, k, 17, cloths=[S.cloth(f'sr_l{i}', *q) for i, q in enumerate((('#f1ece0', '#c9d6de', 'band', 6), ('#7f9fb8', '#e9e4d8', 'stripe', 7), ('#b85c4a', '#efe4cd', 'band', 5)))]); shelf(b, 2.1, 4.5, k); [petals(b, k, MP.tin_pot, x, -Y1 - .17, -.10, k, i, .8, (0, 3, 1)[i], n=16) for i, x in enumerate((2.4, 3.15, 4.2))]; MP.jar(b, 3.72, -Y1 - .19, -.10, k, .62); MP.pigeon(b, 6.65, -1.46, .105, 200, 1.05); MP.pigeon(b, 6.95, -1.44, .105, 40, 1.05, False); roller(b, 10.15, k)
+    else: shelf(b, 4.6, 6.9, k); [petals(b, k, MP.tin_pot, x, -Y1 - .17, -.10, k, i + 1, .8, (3, 0)[i], n=16) for i, x in enumerate((4.9, 6.6))]; MP.jar(b, 5.45, -Y1 - .19, -.10, k, .66); MP.jar(b, 6.0, -Y1 - .19, -.10, k, .50); dish(b, 3.35, k, -128, .95); MP.pigeon(b, 2.75, -1.45, .105, 170, 1.05); MP.pigeon(b, 7.35, -1.45, .105, 20, 1.05, False); chimney(b, 3.95, -Y1, k, k.side, .55, .46, .40, 1, cope)
     [W.weeds(b, x, x + .4, sg * (KERB - .01), 0, G, 5, .12) for x, sg in (((3.4, 1), (8.0, 1), (9.2, -1)) if big else ((2.2, 1), (6.4, 1)))]; return finish(b, L, 'cobble' if big else 'dirt')
 
 
@@ -209,7 +233,12 @@ def galata(name, L, seed):
         b.cornice(0, 3.2, 0, -.37, CORNICE, k.kerb if big else k.trim)
     with street(b, L):
         sd = [win(x, -2.55) for x in (.85, 3.05, 5.60, 7.85, 10.15)] if big else [win(x, -2.45, hood='flat') for x in (.95, 3.30, 5.55, 7.45)]; b.cornice(0, L, 0, -.37, CORNICE, k.kerb if big else k.trim); KB.pipe(b, 4.75 if big else 4.85, 0, -.30, DOWN, k); KB.wires(b, .3, L - .3, -.60, k, n=6 if big else 5); KB.ac_unit(b, 6.72 if big else 2.12, 0, -1.55, k)
-    shell(b, L, han, hs, sd, k.kerb if big else k.trim, .16, k.plain if not big else han); tk = S.flat('sr_tank', '#8a9299', .5, dirt=.5)
+
+    def things():
+        KB.pipe(b, 3.05, 0, -.30, DOWN, k); KB.wires(b, .1, 3.0, -2.95, k, n=3)
+        if big: return [win(.40, -2.55), win(2.00, -2.55), KB.blind(b, 1.20, -5.45, .80, 1.5, k)]
+        return [win(1.10, -2.45, hood='flat'), KB.bath_window(b, 2.30, -1.75, k, .5, .6), KB.blind(b, .42, -5.45, .74, 1.4, k)]
+    shell(b, L, han, hs, sd, k.kerb if big else k.trim, .16, k.plain if not big else han, k, things); tk = S.flat('sr_tank', '#8a9299', .5, dirt=.5)
     if big: chimney(b, 2.55, -Y1, k, k.brick2, 1.0); chimney(b, 9.75, -Y1, k, k.brick2, .8, .5, .4, 1); tank(b, 4.75, k, tk); dish(b, 6.05, k, -128); string_lights(b, 6.8, 9.4, k, GA); boxes(b, (3.3,), k); KB.cat(b, 5.55, -1.47, .105, KB.fur('sr_cat', '#4a4650', '#2f2c35', bib=.5), 160, 'sit', .92)
     else: tank(b, 2.35, k, tk, .9); string_lights(b, 3.4, 6.9, k, GA); boxes(b, (4.3, 5.2), k); chimney(b, 7.0, -Y1, k, k.brick2, .75, .46, .40, 1); KB.cat(b, 3.15, -1.47, .105, KB.fur('sr_cat2', '#c08a4a', '#85522b', bib=.4), 165, 'loaf', .92)
     kerb_lamps(b, np.arange(1.6, L - 1, 2.2 if big else 1.95), k); return finish(b, L, 'concrete' if big else 'metal')
@@ -253,7 +282,7 @@ def eyes(L=12.0):
 def weight(d):
     """Room in the picture: riding surface, then the end wall at the start and the upper part of the street side; hardly any for the far side."""
     c = d.V[d.tri].mean(1); n = d.fn; w = np.interp(c[:, 2], (-6.5, -4.0, -2.4, -.3), (.42, .58, .82, .95)); w = np.where(c[:, 2] > -.03, 1.15, w); w = np.where((n[:, 2] > .7) & (np.abs(c[:, 2]) < .03) & (np.abs(c[:, 1]) < 1.4), 1.45, w); w = np.where(n[:, 0] < -.8, w * 1.1, w); lone = (np.abs(c[:, 1]) < 1.75)
-    big = np.bincount(d.poly, d.area)[d.poly] > .8; w = np.where((c[:, 1] > 1.2) & (n[:, 1] > .5) & big, w * .80, w); w = np.where((c[:, 1] < -1.59) & (n[:, 1] < -.5), .10, w); w = np.where((n[:, 0] > .8) & lone & big, .22, w); return w * np.array([min(1.0, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]
+    big = np.bincount(d.poly, d.area)[d.poly] > .8; w = np.where((c[:, 1] > 1.2) & (n[:, 1] > .5) & big, w * .80, w); w = np.where((c[:, 1] < -1.59) & (n[:, 1] < -.5), .10, w); w = np.where((n[:, 0] > .8) & lone & big, .40, w); w = np.where((n[:, 2] < -.9) & (c[:, 2] < DOWN + .01), .10, w); return w * np.array([min(1.0, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]
 
 
 NAMES, SIZE = ('side_roof_12', 'side_roof_9'), (1024, 2048)
