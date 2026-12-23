@@ -176,13 +176,16 @@ def wrist_cuff(g, X, f, P0, loop, M, deep=.034, room=.0024):
 CHEST = (-.10, 0, .08, .16, .24, .32, .40); STAND = dict(kaan=(33, 25, 30, 36, 30, 14, -1), defne=(28, 17, 15, 30, 27, 4, -7), baran=(48, 30, 18, 17, 12, -2, -4), deniz=(36, 25, 28, 33, 26, 16, 1)); SIDE = (6, 8, 14, 16, 18, 6, 0)          # SIDE: so much less before the armpits, where the plates end
 
 
-def front_fit(X, f, P0, torso, b, name, sm, folds=.5):
+def front_fit(X, f, P0, torso, b, name, sm, folds=.5, drop=0):
     """In the riding pose the front hangs far below the chest; it would keep that belly when the rider sits up and come through the protector. So its large shape goes back to the cut, the folds stay, `folds` as high. Works on X itself."""
     from scipy.spatial import cKDTree
     s = b.s; I = np.where(torso)[0]; N0 = quad_normals(P0, f.Q)[I]; n = cKDTree(P0[I]).query(X)[1]; o = ((X - P0[I][n]) * N0[n]).sum(1); q = P0[I][n]; a = np.abs(np.arctan2(q[:, 1], -(q[:, 0] / s + .012) * s)); z = (q[:, 2] - b.h[2]) / s; lim = (np.interp(z, CHEST, STAND[name]) - np.interp(z, CHEST, SIDE) * step(2.5, 1.9, a)) / 1000; plate = step(.02, .08, z) * step(.38, .32, z) * step(1.2, 1.6, a)
     T_ = torso.astype(float); soft = lambda k: sm(o * T_, k) / np.maximum(sm(T_, k), 1e-6); up = step(.18, .26, z) * step(1.25, 1.65, a); big = soft(60); big = big + (soft(320) - big) * up; fine_ = np.clip(o - big, -.012, .012) * (1 - .5 * plate) * (1 - .7 * up);          # up: the calm part between the straps, under the collar
     over = big - (lim - .005); to = np.where(over > 0, lim - .005 + .010 * (1 - np.exp(-np.maximum(over, 0) / .020)), big) + fine_ * np.where(over > 0, folds + (1 - folds) * np.exp(-np.maximum(over, 0) / .015), 1); w = step(1.0, 1.5, a) * torso.astype(float)
-    d = sm(((to - o) * w)[:, None] * N0[n], 4); X += d; return float(np.abs(d).max() * 1000)
+    d = sm(((to - o) * w)[:, None] * N0[n], 4); X += d
+    if drop:          # a long stiff plate slides down over the belly when the rider bends: the front is cut longer there, rounded between the thighs, and hangs before the waistband
+        lo = z[torso & (a > 2.7)].min(); k = sm(step(lo + .085, lo + .004, z) * step(1.95, 2.6, a) * torso, 6); X[:, 2] -= drop * k; X[:, 0] += .35 * drop * k
+    return float(np.abs(d).max() * 1000)
 
 
 def sheet_over(X, N, Q, uv, loop, rho, place, cap=None):
@@ -232,7 +235,7 @@ def bake(g, want=15000, size=None, draft=False):
             stiff(Xp, f.Q, L, (roll or .020) * 1.05, 90 if roll else 40 if o['sleeve'] < .9 else 24)
             if o.get('snug'): snug(Xp, f.Q, L, o['snug'])
     X = unlbs(Xp, Wf, M)
-    log('front laid back by up to mm', round(front_fit(X, f, f.C @ m.V, (f.C @ (kind == 0).astype(float)) > .6, b, R_.name, sm), 1)); Xp = lbs(X, Wf, M)
+    log('front laid back by up to mm', round(front_fit(X, f, f.C @ m.V, (f.C @ (kind == 0).astype(float)) > .6, b, R_.name, sm, drop=o.get('drop', 0)), 1)); Xp = lbs(X, Wf, M)
     if o['sleeve'] > .9: log('cuff over the glove, points pushed out', [wrist_cuff(g, X, f, f.C @ m.V, L, M) for L in B0 if own(L) > 1]); Xp = lbs(X, Wf, M)
     N = quad_normals(X, f.Q)
     # ---- charts: laid out on the smooth cut ----
