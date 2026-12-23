@@ -2,6 +2,7 @@
 import { applyPaint } from './paint.js';
 import { lists, show } from './lists.js';
 import { expose } from './mud.js';
+import { cast, uncast } from './caster.js';
 import { READY, RIDERS, SLOTS, bikeScheme, colorById, lookOf, paintById } from '../game/garage.js';
 
 const own = (o) => (Array.isArray(o.material) ? o.material : [o.material]);
@@ -25,4 +26,4 @@ export async function dress(hero, save, base = 'assets/') {
 // On weak phones half a pixel is 5 mm while riding: enough for the bike. Clothes lie closer above each other and stay finer
 const fine = (hero) => (hero.world?.stage?.q.lod <= 0.5 ? { ride: 0.005 } : {});
 // Pictures of what has become visible, and the lists with fewer triangles for riding and for the shadow (lists.js)
-async function finish(hero) { await hero.world?.stage?.put?.('hero', [hero.group]); try { await lists(hero.rig.root); await lists(hero.group, fine(hero)); } catch (e) { console.warn('lists: ' + e.message); } expose(hero); show(hero.group, hero.detail || 'full'); }
+async function finish(hero) { uncast(hero); await hero.world?.stage?.put?.('hero', [hero.group]); try { await lists(hero.rig.root); await lists(hero.group, fine(hero)); } catch (e) { console.warn('lists: ' + e.message); } expose(hero); show(hero.group, hero.detail || 'full'); if (hero.world && hero.group.visible && hero.group.parent === hero.world.scene) cast(hero); }

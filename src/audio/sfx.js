@@ -207,7 +207,7 @@ export const SFX = {
   transfer: { fn: transfer, n: 1, lv: -14.5, max: 2, key: true, rev: -14, duck: [-2.5, 0.2, 0.6], vary: 0 }, transferReady: { fn: transferReady, n: 1, ask: 0.3, lv: -30, max: 1, key: true, vary: 0 },
 };
 export const HIDDEN = ['landSoft', 'landHard', 'onDirt', 'onGrass', 'onSnow', 'onRock', 'onStone', 'onRoad', 'onTile', 'onWood', 'onMetal', 'onWet', 'puddleS', 'squelchS', 'slowIn', 'slowOut', 'flowUp'];      // layers that the engine adds by itself
-export const GROUND = { dirt: 'onDirt', sand: 'onDirt', grass: 'onGrass', snow: 'onSnow', rock: 'onRock', ice: 'onRock', cobble: 'onStone', stone: 'onStone', asphalt: 'onRoad', concrete: 'onRoad', tile: 'onTile', wood: 'onWood', metal: 'onMetal' };
+export const GROUND = { dirt: 'onDirt', sand: 'onDirt', grass: 'onGrass', snow: 'onSnow', rock: 'onRock', ice: 'onRock', cobble: 'onStone', stone: 'onStone', asphalt: 'onRoad', concrete: 'onRoad', tile: 'onTile', wood: 'onWood', metal: 'onMetal', water: 'onWet' };
 
 // Loudness of the loudest 60 ms, K-weighted: how loud a short sound feels
 export function loudness(chs, sr) {

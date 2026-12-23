@@ -5,6 +5,7 @@ import { U } from './globals.js';
 import { Look, loadLooks } from './look.js';
 import { StreetMirror } from './shine.js';
 import { Kits, Placer, cheer } from './kits.js';
+import { CAST } from './caster.js';
 import { Street, Tiles } from './street.js';
 import { Wet } from './wet.js';
 import { Rain } from './rain.js';
@@ -103,6 +104,7 @@ export class CityWorld {
   // ---- light and air -------------------------------------------------------------------------------------------------------
   _light() {
     const L = this.look, n = this.q.shadow, l = this.light = new THREE.DirectionalLight(L.sun, L.power); l.castShadow = true; l.shadow.mapSize.set(n * (this.wide || 1), n); const e = this.box = 2.3, c = l.shadow.camera; c.left = c.bottom = -e; c.right = e * (this.wide === 2 ? 3 : 1); c.top = e; c.near = 0.5; c.far = 46; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.012; l.shadow.radius = 1.5; this.scene.add(l, l.target);
+    c.layers.set(CAST);      // the shadow map sees only this layer: one mesh for rider and bike (caster.js) and the people near him (folk.js)
     this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; this.mirror = new StreetMirror(this.stage.renderer, L).use(); U.uShadowT.value = null;
   }
   atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
