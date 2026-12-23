@@ -66,14 +66,14 @@ export const TRICK_POSES = {
     bike(B, s, k, e) { const b = smooth((e - 0.35) / 0.65); B.pitch += (0.34 + 0.05 * k.wave(4, 3.7)) * b; },
     body(P, B, s, k, e) {
       const a = smooth(e / 0.55), b = smooth((e - 0.35) / 0.65), m = Math.max(a, b);
-      const sh = k.short; k.hips(lerp(-0.30 + 0.5 * sh, -0.57 + 0.97 * sh, b), lerp(0.92 - 0.2 * sh, 1.06 - 0.36 * sh, b), m);      // (who has shorter arms hangs nearer to the bar)
+      const sh = k.short; k.hips(lerp(-0.30 + 0.5 * sh, -0.70 + 1.8 * sh, b), lerp(0.92 - 0.2 * sh, 0.99, b), m);      // (who has shorter arms hangs nearer to the bar)
       k.pitch(lerp(0.9, 1.50, b), lerp(1.05, 1.40, b), m); P.headPitch = lerp(P.headPitch, 0.55, b); P.shoulderReach = lerp(P.shoulderReach, 0.75, b);
-      const side = (-0.17 + 0.35 * sh) * b; P.hips.z += side; P.torsoYaw += (0.17 + 0.05 * k.wave(5, 2.7)) * b; P.hipYaw += 0.10 * b; P.torsoRoll -= 0.10 * b; P.headYaw -= 0.10 * b; B.roll += 0.16 * b;      // the legs trail to one side and the bike is pushed to the other: from behind one sees how long he makes himself
+      const side = 0.12 * b; P.hips.z += side; P.torsoYaw -= (0.17 + 0.05 * k.wave(5, 2.7)) * b; P.hipYaw -= 0.10 * b; P.torsoRoll += 0.10 * b; P.headYaw += 0.10 * b; B.roll -= 0.16 * b;      // the legs trail to the right and the bike is pushed to the left: from behind one sees how long he makes himself, and the left arm on its way to the saddle
       k.legs(); for (const L of SIDES) {
         const sg = L.sg, kick = 0.15 * Math.sin(Math.min(1, s.hold / 0.34) * Math.PI) + 0.05 * k.wave(sg * 2, 5.5);
-        k.leg(L, lerp(0.30, 1.58, b) + kick * b, lerp(1.55, 2.86, b), lerp(0.25 * sg, (0.10 + 0.03 * k.wave(sg, 3.1)) * sg - 0.24, b), a, lerp(-0.5, -1.35, b), 0.16 * b); k.pole(P[L.elbow], -0.4, -0.2, sg, b);
+        k.leg(L, lerp(0.30, 1.58, b) + kick * b, lerp(1.55, 2.86, b), lerp(0.25 * sg, (0.10 + 0.03 * k.wave(sg, 3.1)) * sg + 0.24, b), a, lerp(-0.5, -1.35, b), 0.16 * b); k.pole(P[L.elbow], -0.4, -0.2, sg, b);
       }
-      if (s.seat > 0) { const w = s.seat * a, g = k.bikePoint(_w.set(-0.19, 0.515, -0.085), B); k.hand(SIDES[1], g.x, g.y, g.z, w, 0.2, 0.1, -0.6, 0.10); P.openL *= 1 - 0.75 * smooth(w * 2 - 1); k.pole(P.elbowL, -0.3, 1, -0.6, w); }
+      if (s.seat > 0) { const w = s.seat * a, g = k.bikePoint(_w.set(-0.19, 0.515, -0.085), B); k.hand(SIDES[1], g.x, g.y, g.z, w, 0.2, 0.1, -0.6, 0.10); P.openL *= 1 - 0.75 * smooth(w * 2 - 1); k.pole(P.elbowL, -0.5, 0.35, -1, w); }
     },
   },
   // barspin: knees pinch the saddle, hands throw the bar, wait just above it and catch it
@@ -126,6 +126,7 @@ export class RiderAnimator {
     this.rig = rig; this.P = newPose(); this.S = newState();
     this.scale = rig.dim.scale;
     this.B = { steer: 0, bar: 0, whip: 0, roll: 0, yaw: 0, pitch: 0, dx: 0, dy: 0, dz: 0, crank: 0, pedalR: 0, pedalL: 0, quat: new THREE.Quaternion(), pivot: V(0.10, 0.45, 0), pos: V() };
+    this.limit = () => this._seat(true); this.out = null; this.top = null; this.sit = 0; this.tip = 0;      // seat of the trousers and top of the saddle (hero.js `measured`): outline round the hip joint, first the middle, then as wide as the saddle; height of the hips when he sits and waits
     this.last = null; this.fresh = true; for (const n of ['now', 'was', 'way', 'far', 'vel']) this[n] = new Float64Array(NN);
     const P = this.P, self = this;
     this.k = {
@@ -200,13 +201,23 @@ export class RiderAnimator {
     if (S.idle) this._idleLimbs(S.idle);
     if (T) T.body(P, B, S, k, S.e, S.u);
     if (S.cheer) this._cheer(S.cheer);
-    this._carry(dt, 1);
+    this._carry(dt, 1); rig.limit = S.idle || !this.out ? null : this.limit;
     rig.apply(P, dt); B.pedalR += P.footR.tip * P.footR.hold; B.pedalL += P.footL.tip * P.footL.hold;
     return B;
   }
 
   // However hard the blow: he lands on the saddle at the lowest, not in it, and behind it the tyre leaves no room at all (half of its way up is kept free, so that a hard landing does not throw him up in one picture)
-  _seat() {
+  // The outline is that of the real trousers and the saddle that of this bike (hero.js `measured`), everything in the space of the bike. fin: at the very end, when bike, trick and what was left of the last pose are in it
+  _seat(fin) {
+    const O = this.out; if (!O) return this._guess(); const { P, S, B } = this, h = P.hips, T = this.top, n = O.length / 3; let x = h.x, y = h.y, z = 0, t = P.hipPitch;
+    let w = 1; if (fin) { w = 1 - smooth((Math.abs(wrap(B.whip)) - 0.02) / 0.25); if (w <= 0) return; _v.copy(h).sub(B.pos).sub(B.pivot).applyQuaternion(_q.copy(B.quat).invert()).add(B.pivot); x = _v.x; y = _v.y; z = Math.abs(_v.z); _w.set(1, 0, 0).applyQuaternion(B.quat); t += Math.atan2(_w.y, _w.x); } const ay = BIKE.rear.y + Math.max(S.rear, 0.09); if (y > Math.max(T.hi, ay + 0.366) + O.r + 0.04 || y < 0.2) return;
+    const c = Math.cos(t), s = Math.sin(t), ax = BIKE.rear.x - 0.008; let need = -1;
+    for (let i = 2 * n; i < 3 * n; i += 2) { const a = O[i], b = O[i + 1]; if (a === 0 && b === 0) continue; const q = x + a * c + b * s - ax, e = 0.134 - q * q; if (e > 0) need = Math.max(need, ay + Math.sqrt(e) - (y - a * s + b * c)); }
+    for (let i = 0; i < n; i += 2) { const a = O[i], b = O[i + 1]; if (a === 0 && b === 0) continue; const q = x + a * c + b * s, k = (clamp(q, T.x0, T.x1) + 0.30) / 0.03, j = Math.min(Math.floor(k), T.length - 2); need = Math.max(need, T[j] + (T[j + 1] - T[j]) * (k - j) - 3 * Math.max(0, q - T.x1) - 0.6 * Math.max(0, T.x0 - q) - 0.010 - (y - a * s + b * c)); }
+    for (let i = n; i < 2 * n; i += 2) { const a = O[i], b = O[i + 1]; if (a === 0 && b === 0) continue; const q = x + a * c + b * s, k = (clamp(q, T.x0, T.x1) + 0.30) / 0.03, j = Math.min(Math.floor(k), T.length - 2); need = Math.max(need, T[j] + (T[j + 1] - T[j]) * (k - j) - 3 * Math.max(0, q - T.x1, q + 0.18) - 0.6 * Math.max(0, T.x0 - q) - 0.010 - (y - a * s + b * c)); }      // (its ends fall away, so nothing begins in one picture; in front it is too narrow for the thighs)
+    const d = 3 * Math.max(0, z - 0.09) - need; if (d >= 0.04) return; const up = (0.04 * Math.exp((d - 0.04) / 0.04) - d) * w; if (fin) h.addScaledVector(_w.set(0, 1, 0).applyQuaternion(B.quat), up); else h.y += up;
+  }
+  _guess() {
     const { P, S } = this, r = 0.115 * this.scale, x = P.hips.x, low = Math.max(BIKE.saddle.y + r - 3 * Math.max(0, x + 0.05) - 1.2 * Math.max(0, -0.34 - x), 0.02 + Math.max(S.rear, 0.09) + Math.sqrt(Math.max(0, (0.37 + r) ** 2 - (x - BIKE.rear.x) ** 2))), d = P.hips.y - low; if (d < 0.04) P.hips.y = low + 0.04 * Math.exp((d - 0.04) / 0.04);
   }
 
@@ -240,7 +251,8 @@ export class RiderAnimator {
   // Standing astride the bike, left foot on the ground, the right one on the raised pedal, ready to push off (menu, start line). The length of the leg sets the height of the
   // hips: tall riders sit a little further back, so that the end of the saddle stays under them, short ones step forward over the frame, and the sole is on the ground for everyone
   _idleBase(w) {
-    const { P, S, B, rig } = this, R = rig.rest, hy = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.975 * rig.dim.leg) ** 2 - 0.016), hx = clamp(-0.145 - (hy - 0.53) * 0.54, -0.175, -0.145), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
+    // He sits on the saddle of this bike (`sit`, hero.js `measured`), whatever the length of his legs: a longer leg bends a little more, a shorter one stands on the ball of the foot, heel up
+    const { P, S, B, rig } = this, R = rig.rest, far = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.975 * rig.dim.leg) ** 2 - 0.016), hy = this.sit || far, tip = this.tip = Math.asin(clamp((hy - far - 0.004) / (0.135 * this.scale), 0, 0.70)), hx = clamp(-0.145 - (hy - 0.53) * 0.54, -0.175, -0.145), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
     B.crank = lerp(B.crank, B.crank + wrap(IDLE - B.crank), w); B.roll -= 0.085 * w; B.steer -= (0.10 + 0.04 * sw) * w;
     P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.004 * br, w), -0.055 * w - 0.008 * sw * w);
     P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll -= (0.05 + 0.02 * sw) * w; P.torsoYaw += (0.10 - 0.04 * sw) * w;
@@ -252,7 +264,7 @@ export class RiderAnimator {
   }
   // On the way to its pedal the foot goes up and round it, not through it
   _idleLimbs(w) {
-    const { P } = this, F = P.footL, a = Math.sin(w * Math.PI); F.pos.lerp(_v.set(0.02, this.S.ground, -0.30), w); F.pos.y += 0.075 * a; F.pos.z -= 0.03 * a; F.rot.slerp(rot(0, 0.25, 0, _q), w); F.up *= 1 - w; F.hold = 1; this.k.pole(P.kneeL, 1, 0.1, -0.35, w);
+    const { P } = this, F = P.footL, a = Math.sin(w * Math.PI); F.pos.lerp(_v.set(0.02 - 0.08 * this.tip, this.S.ground + 0.006 * this.tip, -0.30 + 0.02 * this.tip), w); F.pos.y += 0.075 * a; F.pos.z -= 0.03 * a; F.rot.slerp(rot(-this.tip, 0.25, 0, _q), w); F.bend = this.tip * w; F.up *= 1 - w; F.hold = 1; this.k.pole(P.kneeL, 1, 0.1, -0.35, w);
   }
   _cheer(w) {
     const { P, S } = this, b = Math.abs(Math.sin(S.time * 5)) * 0.10;

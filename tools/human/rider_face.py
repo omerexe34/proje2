@@ -60,11 +60,25 @@ def brows(Q, r, c, hg, ro, w, rng):
     return c, hg, ro
 
 
+NAPE = dict(kaan=([-45, -8, 8, 18, 26, 31, 34], [684, 685, 689, 698, 709, 721, 738]), baran=([-45, -8, 8, 18, 26, 31, 34], [671, 672, 676, 687, 703, 719, 738]))      # clean line at the nape and up behind the ear: mm back, mm up
+
+
+def ear_mm(P):
+    """Millimetres to the root of the ear."""
+    from paint import raster
+    from scipy.spatial import cKDTree
+    r = raster('head', 512)
+    if not hasattr(r, '_ears'): r._ears = cKDTree(r.P[r.masks()[0]['ears'] > .6])
+    return r._ears.query(P)[0]
+
+
 def hairline(who, P, edge):
     """Millimetres inside the hair (negative: skin): the common line, bent for every rider, never a straight edge."""
     from paint import fbm
-    o = WHO[who]['hairline']; X = np.abs(P[:, 0]); front = step(40, 90, P[:, 2]); e = edge - o['up'] * front - o['corner'] * np.exp(-((X - 40) / 13) ** 2) * front; s = WHO[who]['seed']
-    return e + (fbm(P, .16, 3, seed=s + 95) - .5) * 9 + (fbm(P, .55, 2, seed=s + 96) - .5) * 5
+    o = WHO[who]['hairline']; X = np.abs(P[:, 0]); front = step(40, 90, P[:, 2]); e = edge - o['up'] * front - o['corner'] * np.exp(-((X - 40) / 13) ** 2) * front; s = WHO[who]['seed']; Y, Z = P[:, 1], P[:, 2]
+    calm = 1 - .65 * step(46, 34, Z) * (who in NAPE); e = e + ((fbm(P, .16, 3, seed=s + 95) - .5) * 9 + (fbm(P, .55, 2, seed=s + 96) - .5) * 5) * calm
+    e = np.maximum(e, np.minimum(ear_mm(P) - 4, np.minimum((Y - (712 if who in NAPE else 682)) * .8, np.interp(Y, [684, 698, 712, 735, 739], [16, 27, 36, 44, 64]) - Z)))                # close above and behind the ear, no bare ring
+    return np.where(Z < 34, np.minimum(e, (Y - np.interp(Z, *NAPE[who])) * .9), e) if who in NAPE else e
 
 
 def depth(r, m, c, ro):

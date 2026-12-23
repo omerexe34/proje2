@@ -23,7 +23,8 @@ function skinShade(m) {
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Skin`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-    skinK = texture2D( metalnessMap, vMetalnessMapUv ).b;`); }, 'skin1');
+    skinK = texture2D( metalnessMap, vMetalnessMapUv ).b;
+    { float bare = mix( 0.12, 1.0, smoothstep( 0.015, 0.20, dot( diffuseColor.rgb, vec3( 0.3333 ) ) ) ); material.specularColor *= bare; material.specularF90 *= bare; }      // painted stubble and beard do not mirror the bright room: that made them pale`); }, 'skin2');
 }
 
 // Hair: strips with a picture of strands. The light runs along the strands (two bands, the second in the colour of the hair), strips have no dark back
@@ -31,18 +32,20 @@ function hairShade(m) {
   m.color.setScalar(1.6); m.alphaTest = 0.42; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide; m.vertexColors = true;
   patch(m, (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 flow; varying vec3 vFlow;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvFlow = flow.xyz;\n#ifdef USE_SKINNING\n  vFlow = ( skinMatrix * vec4( vFlow, 0.0 ) ).xyz;\n#endif\nvFlow = normalMatrix * vFlow;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlow;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')).replace('#include <map_fragment>', `#include <map_fragment>
-    { vec2 tx = vMapUv * vec2( textureSize( map, 0 ) ), ax = dFdx( tx ), ay = dFdy( tx ); diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + 0.45 * max( 0.0, 0.5 * log2( max( dot( ax, ax ), dot( ay, ay ) ) ) ) ) ); }      // far away the strands do not melt into thin air`)
+    vec2 hairX = vMapUv * vec2( textureSize( map, 0 ) ), hairU = dFdx( hairX ), hairV = dFdy( hairX ); float hairM = 0.5 * log2( max( dot( hairU, hairU ), dot( hairV, hairV ) ) + 1e-6 );`)
+    .replace('#include <alphatest_fragment>', `{ float a = min( 1.0, diffuseColor.a * ( 1.0 + 0.30 * max( 0.0, hairM ) ) ), s = clamp( ( diffuseColor.a - 0.45 ) / max( fwidth( diffuseColor.a ), 1e-3 ) + 0.5, 0.0, 1.0 );      // near by every strand has a clean edge, farther away the pixel is covered as far as there is hair in it: ends run out softly, no paper edges
+      a = mix( s, a, clamp( hairM + 0.75, 0.0, 1.0 ) ); a += ( fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) * 0.22 * step( 0.03, a ) * step( a, 0.97 ); if ( a < 0.10 ) discard; diffuseColor.a = min( a, 1.0 ); }`)
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
     vec3 hairT = vec3( 0.0, 1.0, 0.0 );
     void RE_Direct_Hair( ${PARS} ) {
       float d = dot( geometryNormal, directLight.direction ), w = clamp( ( d + 0.35 ) / 1.35, 0.0, 1.0 ), k = dot( material.diffuseColor, vec3( 1.6 ) ) - 0.12;
       reflectedLight.directDiffuse += directLight.color * w * w * BRDF_Lambert( material.diffuseColor );
       vec3 h = normalize( directLight.direction + geometryViewDir ); float a = dot( normalize( hairT + geometryNormal * ( 0.12 + k ) ), h ), b = dot( normalize( hairT - geometryNormal * ( 0.14 - k ) ), h );
-      reflectedLight.directSpecular += directLight.color * smoothstep( -0.1, 0.5, d ) * ( 0.018 * pow( max( 1.0 - a * a, 0.0 ), 55.0 ) + 0.50 * material.diffuseColor * pow( max( 1.0 - b * b, 0.0 ), 9.0 ) );
+      reflectedLight.directSpecular += directLight.color * smoothstep( -0.1, 0.5, d ) * ( 0.005 * pow( max( 1.0 - a * a, 0.0 ), 55.0 ) + 0.50 * material.diffuseColor * pow( max( 1.0 - b * b, 0.0 ), 9.0 ) );
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Hair`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-    hairT = normalize( vFlow + vec3( 1e-6 ) ); material.specularColor = vec3( 0.006 ) + 0.45 * diffuseColor.rgb;      // hair does not mirror the bright room: that made dark hair grey`); }, 'hair2');
+    hairT = normalize( vFlow + vec3( 1e-6 ) ); material.specularColor = vec3( 0.006 ) + 0.45 * diffuseColor.rgb; material.specularF90 = 0.04;      // hair does not mirror the bright room: that made dark hair grey`); }, 'hair5');
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();
