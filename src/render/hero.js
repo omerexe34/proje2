@@ -136,7 +136,7 @@ const part = (a) => a - TAU * Math.round(a / TAU);
 
 export class Hero {
   constructor(rig, bike) {
-    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.name = 'Hero'; this.group.add(this.root, this.bikeHolder); this._outline(); this._up = 0; this._sh = { R: V(), L: V() };
+    this.rig = rig; this.bike = bike; this.anim = new RiderAnimator(rig); this.root = new THREE.Group(); this.bikeHolder = new THREE.Group(); this.root.add(rig.root); this.bikeHolder.add(bike.root); this.group = new THREE.Group(); this.group.name = 'Hero'; this.group.add(this.root, this.bikeHolder); this._once(); this._outline(); this._up = 0; this._sh = { R: V(), L: V() };
     this.S = Object.assign(this.anim.S, newState()); this.look = { lean: 0, pedal: 0, brake: 0, idle: 1, cheer: 0, crouch: 0, steer: 0, flip: 0, air: 0, z: 0, tilt: 0, tiltV: 0, leanV: 0, pedalV: 0, brakeV: 0, steerV: 0, roll: 0, rollV: 0, whip: 0, whipV: 0, low: 0, lowV: 0 }; this.time = 0; this.pos = V(); this.mode = 'ride'; this.pts = {}; this.pose = newPose(); this.spinRear = this.spinFront = 0; this.sp = new Springs(); this._in = { brake: 0, pedal: 0, crank: 0, buzzR: 0, buzzF: 0 }; this._out = { rear: 0, front: 0, brake: 0, rearSpin: 0, frontSpin: 0 };
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); bikeShade(bike.root, { low, light: heroLight }); heroShade(this.group);
   }
@@ -210,8 +210,11 @@ export class Hero {
     if (yaw) { _a.set(0.18, 0.35, 0); _b.copy(_a).applyAxisAngle(Y, yaw).sub(_a).applyAxisAngle(Z, s.angle); this.root.position.sub(_b); }
     if (S.idle) { _a.set(0.02, -0.3, -0.30).applyQuaternion(this.root.quaternion).add(this.root.position); _a.y = run.track.topBelow(_a.x, _a.y + 0.5); const g = clamp(_a.sub(this.root.position).applyQuaternion(_q2.copy(this.root.quaternion).invert()).y, -0.36, -0.15); S.ground = run.state === 'ready' || !(dt > 0) ? g : damp(S.ground, g, 12, dt); }      // (over an edge while he still rolls: the foot follows, the hips do not jump)
     const B = this.anim.solve(dt), O = this._out; O.rear = sp.rear; O.front = sp.front; O.brake = L.brake; O.rearSpin = -s.rw.a; O.frontSpin = -s.fw.a; applyBike(this.bike, B, O);
-    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); this._wind(s, dt);
+    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this._walk(); this._wind(s, dt); this.group.still = this.group.parent?.isScene === true;
   }
+  // All his 170 parts are where they belong when update() is over. three.js would go through every one of them once more when it draws the picture: it is let past them that one time
+  _once() { const G = this.group, walk = G.updateMatrixWorld; G.still = false; G.updateMatrixWorld = function (force) { if (this.still) { this.still = false; return; } walk.call(this, force); }; }
+  _walk() { this.group.still = false; this.group.updateMatrixWorld(true); }
   // Where he wants to have his body (0 = riding, 1 = low, -1 = stretched). Before a jump he goes down; in the air the legs push off, let the bike come up in the middle of the
   // flight and reach for the ground again. What a landing makes of it is up to the springs
   _want(s, air, load) {
@@ -240,10 +243,10 @@ export class Hero {
     const o = this._bz || (this._bz = { p: 0, a: 0, r: 0, f: 0, cr: 0, cf: 0 }), w = TAU * clamp(v * 0.75, 3, steps ? 9 : 10); o.p += w * dt; o.a = damp(o.a, (steps ? 0.017 : 0.0065 * (ROUGH[s.surface] ?? 0.6)) * clamp01((v - 1.5) / 7), 10, dt); o.cr = damp(o.cr, s.contact[0] ? 1 : 0, 14, dt); o.cf = damp(o.cf, s.contact[1] ? 1 : 0, 14, dt);
     o.f = o.a * o.cf * buzz(o.p); o.r = o.a * o.cr * buzz(o.p - w * 1.255 / Math.max(v, 4)); return o;
   }
-  _wind(s, dt) { const w = this._w || (this._w = V()); w.set(-s.ch.vx * 2.2, -s.ch.vy * 1.2, 0); this.rig.updateTail(dt, w); }
+  _wind(s, dt) { const w = this._w || (this._w = V()); w.set(-s.ch.vx * 2.2, -s.ch.vy * 1.2, 0); this.rig.updateTail(dt, w); this.rig.tail[0]?.updateMatrixWorld(true); }
 
   // World positions of all joints: starting point of the crash simulation
-  joints() { this.group.updateMatrixWorld(true); for (const [j, b] of Object.entries(BONES)) { const p = this.pts[j] || (this.pts[j] = V()); p.setFromMatrixPosition(this.rig.bones[b].matrixWorld); } return this.pts; }
+  joints() { this._walk(); for (const [j, b] of Object.entries(BONES)) { const p = this.pts[j] || (this.pts[j] = V()); p.setFromMatrixPosition(this.rig.bones[b].matrixWorld); } return this.pts; }
 
   _crash(run, dt) {
     const R = run.ragdoll, P = (n) => R.p[IDX[n]], p = this.pose, rig = this.rig, first = this.mode !== 'crash'; if (first) { this.mode = 'crash'; this.hand = 1; this._keep(); R.dress(this.thick); } this.down = true;
@@ -258,7 +261,7 @@ export class Hero {
     rig.apply(p); this._ease(first, dt);
     // What still lies in the ground between hips and chest lifts the whole body by the little that is missing, and lets it down again gently
     if (this._body && !first) {
-      this.group.updateMatrixWorld(true); const d = this._under(run.track, this._body), to = clamp(up + d, 0, 0.12), was = up; up = this._up = damp(up, to, to > up ? 26 : 5, dt);
+      this._walk(); const d = this._under(run.track, this._body), to = clamp(up + d, 0, 0.12), was = up; up = this._up = damp(up, to, to > up ? 26 : 5, dt);
       if (Math.abs(up - was) > 1e-4) { this.root.position.y = h.y + up; _a.set(0, was - up, 0).applyQuaternion(inv); for (const s of SIDE2) { p['hand' + s].pos.add(_a); p['foot' + s].pos.add(_a); } rig.apply(p); this._ease(false, 0); }
     }
     for (const s of SIDE2) p['hand' + s].free = p['foot' + s].free = false;
@@ -359,7 +362,7 @@ export class Hero {
     if (first) { R.matrixWorld.decompose(O.p, _q2, _c); O.p.sub(_b); if (O.p.lengthSq() > 1) O.p.set(0, 0, 0); O.q.copy(_q).invert().premultiply(_q2); O.up = 0; O.rear = this.sp.rear; O.front = this.sp.front; O.steer = part(B.steer + B.bar); O.whip = part(B.whip); O.wr = clamp(-s.rw.w, 0, 60); O.wf = clamp(-s.fw.w, 0, 60); this.spinRear = -s.rw.a; this.spinFront = -s.fw.a; }
     const e = Math.exp(-7 * dt), d = 1.5 * dt, w = Math.exp(-1.6 * dt); O.p.multiplyScalar(e); O.q.slerp(_q2.identity(), 1 - e); O.whip *= e; O.rear = Math.max(0.02, O.rear - d); O.front = Math.max(0.02, O.front - d); O.steer = damp(O.steer, 0.5 * Math.min(1, Math.abs(K.roll) / 1.26) * Math.sign(K.roll || 1), 7, dt); this.spinRear += (O.wr *= w) * dt; this.spinFront += (O.wf *= w) * dt;
     H.position.copy(_b).add(O.p); H.quaternion.copy(O.q).multiply(_q); R.position.set(0, 0, 0); R.quaternion.identity(); this.bike.set({ rear: O.rear, front: O.front, steer: O.steer, whip: O.whip, crank: B.crank, pedalR: B.pedalR, pedalL: B.pedalL, rearSpin: this.spinRear, frontSpin: this.spinFront });
-    this.group.updateMatrixWorld(true); O.up += clamp(this._sunk(run.track) - O.up, -1.5 * dt, 2.5 * dt); if (O.up > 0) { H.position.y += O.up; H.updateMatrixWorld(true); }
+    this._walk(); O.up += clamp(this._sunk(run.track) - O.up, -1.5 * dt, 2.5 * dt); if (O.up > 0) { H.position.y += O.up; H.updateMatrixWorld(true); }
   }
 
   // The outermost points of every moving part of the bike; found while loading, a crash has no time for it
@@ -378,10 +381,10 @@ export class Hero {
   // The pose in which mud flies (mud.js): standing on level pedals, bar straight. back: everything as it was before
   ridingPose(back = false) {
     const S = this.S; if (back) { Object.assign(S, this._kept); return; } this._kept = { ...S }; Object.assign(S, newState(), { crouch: 0.15 }); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05 });
-    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true);
+    this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this._walk();
   }
   // Frozen riding pose for pictures (dev/world.html)
-  static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); }
+  static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this._walk(); }
   // stay: the hero who comes after him. What he uses too stays on the graphics chip, otherwise it would be made again in the first picture of the ride
   dispose(stay) { this.group.removeFromParent(); waste(this.group, stay?.group); this.bike.dispose?.(); }
 }

@@ -65,6 +65,7 @@ case $what in
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
   same) node tools/try/same.mjs $id "$@";;
+  still) node tools/try/still.mjs $id "$@";;      # still balat defne chase 1500: is every part of rider and folk where it belongs in every picture
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
   shots) node tools/shots.mjs;;

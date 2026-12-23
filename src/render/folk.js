@@ -494,7 +494,8 @@ export class Folk {
       f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); f.pool[k].push(o); f.group.add(o.root); o.root.traverse((m) => { if (m.isMesh) mirrored(m, world); }); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
     if (S) await S.put('hero', [f.group]); if (world.disposed) { f.dispose(); return f; } world.scene.add(f.group); world.folkShadow?.(true); f.hook = world.addUpdater(() => f._light()); return f;
   }
-  constructor(world) { this.world = world; this.low = (world.stage?.q?.lod ?? 1) <= 0.5; this.group = new THREE.Group(); this.group.name = 'Folk'; this.pool = {}; this.shots = {}; this.off = V(); this.active = []; }
+  constructor(world) { this.world = world; this.low = (world.stage?.q?.lod ?? 1) <= 0.5; this.group = new THREE.Group(); this.group.name = 'Folk'; this.group.updateMatrixWorld = function (force) { for (const c of this.children) if (c.visible) c.updateMatrixWorld(force); };      // (whoever is not there costs nothing: 40 bones each)
+    this.pool = {}; this.shots = {}; this.off = V(); this.active = []; }
 
   // The flying slipper: cut out of the figure, everything that hangs on the bone of its right slipper
   _shots(fig, k) {
