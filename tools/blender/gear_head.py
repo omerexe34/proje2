@@ -23,6 +23,7 @@ import gear_head_tex as tx
 import gear_head_soft as soft
 import gear_head_shells as shells
 import gear_head_forms as forms
+import gear_head_goggles as goggles
 import gear_head_face as faces
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -33,7 +34,7 @@ HELMETS = list(shells.ALL)
 NAMES = HELMETS + list(soft.GOG) + FACES
 STRAP = lambda n: n.replace('helmet_', 'strap_')
 EXTRA = {n: {'_NECK': faces.NECKW} for n in FACES}          # custom vertex attributes
-ORDER = HELMETS + list(soft.GOG) + [STRAP(n) for n in HELMETS] + [k for n in FACES for k in (n, n.replace('face', 'ears'))]
+ORDER = HELMETS + list(soft.GOG) + [STRAP(n) for n in HELMETS]          # the riders' heads have files of their own (face_<rider>.glb)
 
 
 def encoded(mats):
@@ -45,7 +46,7 @@ def encoded(mats):
 def shared():
     """Materials used by several items: the trim sheet (all black, metal and soft parts), all goggles and straps, all lenses. Kept in the cache."""
     f = os.path.join(CACHE, 'shared.pkl')
-    if not os.path.exists(f) or os.path.getmtime(f) < max(os.path.getmtime(m.__file__) for m in (tx, soft)):
+    if not os.path.exists(f) or os.path.getmtime(f) < max(os.path.getmtime(m.__file__) for m in (tx, soft, goggles)):
         s = tx.black_sheet(); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k)
         pickle.dump(encoded(dict(BLACK=dict(name='M_Black', map=q(s[0], name='black_color', quality=86), normal=q(s[1], name='black_normal', quality=86), orm=q(half(s[2]), name='black_orm', quality=84), rough=1.0, metal=1.0),
                                  GOG=paint_mat('Goggles', soft.paint_goggles(), np.ones((1024, 1024), np.float32)), LENS=dict(name='M_Lens', map=Tex(soft.lens_sheet(), lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))), open(f, 'wb'))
@@ -68,11 +69,15 @@ def build(name, quick):
         from gear_head_make import Made, band, shade
         h = Made(name[7:], quick); s = band(h.H); s.C = s.C * (.3 + .7 * shade(s, (h.mesh,)))[:, None]
         r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
+    elif name.startswith('strap_') and name[6:] in forms.DESIGN:   # the strap alone, in the shade of the helmet that is there already
+        from gear_head_make import band, shade
+        h = 'helmet_' + name[6:]; me = load([h])[0][h]; s = band(forms.load(name[6:])); s.C = s.C * (.3 + .7 * shade(s, (me,)))[:, None]; r = [(name, s, {})]
     elif name in shells.ALL:
         from gear_head_build import Helmet
         h = Helmet(shells.ALL[name](), quick); s = soft.strap(h, name, soft.STRAP_W.get(name, 45.0))
         if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
         r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
+    elif name in goggles.OUT: r = [(name, goggles.make(name, quick)[0], {})]
     elif name in soft.GOG: r = [(name, soft.GOG[name]().done(not quick), {})]
     elif name in FACES: m, e, P = faces.face(name[5:]); mt = {'FACE': {**paint_mat('Face', P), 'ao': True}}; r = [(name, m, mt), (name.replace('face', 'ears'), e, mt)]
     else: raise SystemExit(f'unknown item {name}; known: {" ".join(NAMES)}')
