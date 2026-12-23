@@ -1,6 +1,7 @@
 // Joins the ways to play (game/modes.js) with the game: fetches what they need, sets up the ride, says aloud what happens in it and keeps the records.
 // `mode` is null in the ordinary race and in the tour, so that nothing is different there.
 import { platform } from './core/platform.js';
+import { bring } from './core/late.js';
 import { MODES, modeById, makeMode } from './game/modes.js';
 import { levelById, mapOf } from './game/levels/index.js';
 import { RIDERS } from './game/garage.js';
@@ -40,14 +41,14 @@ export class Ways {
   get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this._pair) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
-    if (this._things && !this.set) { const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
+    if (this._things && !this.set) { await bring('render/playset.js'); const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
     if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
-    if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
+    if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; await bring('render/foe.js'); const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
   async fetch() {
     const g = this.g, w = g.world, id = g.def.id, old = () => g.world !== w || w.disposed; g.state = 'loading'; g.ui.loading(id, 0.15); g.busy++;
-    try { await this.prepare(w, old); if (old()) return false; g._rear(); g.ui.loading(id, 0.6); await g._fit(); if (old() || !(await g.stage.compile(w.scene, w.scene, { stop: old, on: (k) => g.ui.loading(id, 0.6 + 0.35 * k) }))) return false; g.stage.prime(w.scene, w.sun); return !old(); } catch (e) { console.warn('ways: ' + e.message); this.S.pick = 'race'; return !old(); } finally { g.busy--; }
+    try { await this.prepare(w, old); if (old()) return false; g._rear(); g.ui.loading(id, 0.6); await g._fit(); if (old() || !(await g.stage.compile(w.scene, w.scene, { stop: old, on: (k) => g.ui.loading(id, 0.6 + 0.35 * k) }))) return false; g.stage.prime(w.scene, w.sun); return !old(); } catch (e) { console.warn('ways: ' + e.message); this.sorry = this.pick.name; this.S.pick = 'race'; return !old(); } finally { g.busy--; }
   }
   drop() { this.set?.dispose(); this.foe?.dispose(); this.set = this.foe = null; }
 

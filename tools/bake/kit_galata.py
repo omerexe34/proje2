@@ -1413,6 +1413,7 @@ def roof_tin_6():
     corrugated(b, -0.14, zl(-0.14), w + 0.14, zl(w + 0.14), -1.60, REAR - 0.02, tn); Q_ = lambda x, y, d: (x, y, zl(x) - d)
     b.quad(Q_(-0.14, -1.655, 0.20), Q_(w + 0.14, -1.655, 0.20), Q_(w + 0.14, -1.655, -0.010), Q_(-0.14, -1.655, -0.010), gray); b.quad(Q_(-0.14, -1.655, -0.010), Q_(w + 0.14, -1.655, -0.010), Q_(w + 0.14, -1.60, -0.010), Q_(-0.14, -1.60, -0.010), gray); b.quad(Q_(-0.12, F + 0.1, 0.20), Q_(w + 0.12, F + 0.1, 0.20), Q_(w + 0.12, -1.655, 0.20), Q_(-0.12, -1.655, 0.20), k.soffit)
     for x, fl in ((-0.12, True), (w + 0.12, False)): b.face([Q_(x, -1.655, 0.20), Q_(x, REAR, 0.20), Q_(x, REAR, 0.0), Q_(x, -1.655, 0.0)], gray, flip=fl)
+    with BB.own(b, 29): b.face([Q_(w + 0.117, -1.655, 0.06), Q_(w + 0.117, REAR, 0.06), Q_(w + 0.117, REAR, 0.0), Q_(w + 0.117, -1.655, 0.0)], gray, flip=True)          # the back of the board at the far end: one looks at it over the valleys of the sheet while jumping off
     n = 21; d = (w + 0.2) / n                                                  # carved board under the eaves
     for i in range(n): a = -0.10 + i * d; b.face([Q_(a, -1.662, 0.24), (a + d * 0.18, -1.662, zl(a) - 0.33), (a + d * 0.5, -1.662, zl(a + d / 2) - 0.39), (a + d * 0.82, -1.662, zl(a + d) - 0.33), Q_(a + d, -1.662, 0.24), Q_(a + d, -1.662, 0.17), Q_(a, -1.662, 0.17)], k.trim, rnd=0.5)
     with BB.own(b, 28): [b.quad(Q_(u, REAR, 0.20), Q_(v, REAR, 0.20), Q_(v, F + 0.1, 0.20), Q_(u, F + 0.1, 0.20), k.soffit) for u, v in ((-0.12, 0.10), (w - 0.10, w + 0.12))]
