@@ -92,7 +92,7 @@ class Stuff:
 
 
 # ==================================================================================================== the tiles
-def slope(b, E0, E1, R1, R0, t, p=PITCH, seg=1.2, sag=.05, wob=.010, fine=True, ends=True, seed=0, m=None, rise=.058):
+def slope(b, E0, E1, R1, R0, t, p=PITCH, seg=2.6, sag=.05, wob=.010, fine=False, ends=True, seed=0, m=None, rise=.058):
     """One face of a roof. fine: rounder tiles (four faces, else two). ends: what closes the rows at the eave."""
     E0, E1, R1, R0 = (np.asarray(x, float) for x in (E0, E1, R1, R0)); U = E1 - E0; L = float(np.linalg.norm(U)); U = U / L; W = R0 - E0; W = W - U * (W @ U); H = float(np.linalg.norm(W)); W = W / H; N = np.cross(U, W); u0, u1 = float((R0 - E0) @ U), float((R1 - E0) @ U); m = m or t.tiles; n = max(2, int(round(L / p))); p = L / n; g = np.random.default_rng(seed + 77)
 
@@ -127,16 +127,55 @@ def slope(b, E0, E1, R1, R0, t, p=PITCH, seg=1.2, sag=.05, wob=.010, fine=True, 
     return N
 
 
+def plain(b, E0, E1, R1, R0, t, p=PITCH, m=None):
+    """The same face as one flat polygon (sides that nobody sees, little roofs of dormers): the tiles are only painted."""
+    E0, E1, R1, R0 = (np.asarray(x, float) for x in (E0, E1, R1, R0)); U = E1 - E0; L = float(np.linalg.norm(U)); U = U / L; W = R0 - E0; W = W - U * (W @ U); W = W / np.linalg.norm(W); P = [E0, E1, R1] + ([R0] if np.linalg.norm(R1 - R0) > 1e-4 else []); b.face([tuple(q) for q in P], m or t.tiles, [(float((q - E0) @ U) / p, float((q - E0) @ W) / COURSE) for q in P], .5)
+
+
+# ---------------------------------------------------------------------------------------------------- whole roofs of the houses in the row (their front looks to -y, the rider sees them from below and from the left)
+def _rafters(b, x0, x1, y0, y1, z, m, step=.55, w=.075, h=.10):
+    """Ends of the rafters under the boards of an overhang, across x."""
+    n = max(2, int(round((x1 - x0) / step)))
+    for i in range(n): x = x0 + (x1 - x0) * (i + .5) / n; b.box(x - w / 2, x + w / 2, y0, y1, z - h, z, m, 'tb')
+
+
+def roof_x(b, x0, x1, y0, y1, z, k, t, slope_=20, over=.38, side=.18, soffit=True, chimney_=None, stack='pots', wall=None):
+    """Ridge along the street: rows of tiles in front, a flat back, tiles along the verges, boards and rafters under the overhang. → height of the ridge"""
+    T = math.tan(math.radians(slope_)); ym = (y0 + y1) / 2; a, c = y0 - over, y1 + over; h = (ym - a) * T; xa, xb = x0 - side, x1 + side; zr = z + h; slope(b, (xa, a, z), (xb, a, z), (xb, ym, zr), (xa, ym, zr), t, seed=t.seed); plain(b, (xb, c, z), (xa, c, z), (xa, ym, zr), (xb, ym, zr), t)
+    b.quad((xa, a, z - .12), (xb, a, z - .12), (xb, a, z - .004), (xa, a, z - .004), k.trim)
+    if soffit: b.quad((xa, y0 + .05, z - .12), (xb, y0 + .05, z - .12), (xb, a, z - .12), (xa, a, z - .12), k.soffit); _rafters(b, xa, xb, a + .03, y0, z - .12, k.soffit)
+    for x, w, f in ((xb, x1, False), (xa, x0, True)):
+        for (ya, za), (yb, zb) in (((a, z), (ym, zr)), ((ym, zr), (c, z))): b.face([(x, ya, za - .17), (x, yb, zb - .17), (x, yb, zb + .03), (x, ya, za + .03)], k.trim, flip=f); b.face([(w, ya, za - .17), (w, yb, zb - .17), (x, yb, zb - .17), (x, ya, za - .17)], k.soffit, flip=f)
+        s = -.075 if f else .075; ridge(b, (x - s, a - .03, z), (x - s, ym, zr), t, .080, .42 if f else .84, .4, 0, t.seed + 3, up=.045); ridge(b, (x - s, c + .03, z), (x - s, ym, zr), t, .080, .84, .4, 0, t.seed + 4, up=.045)
+    for x, f in ((x1, False), (x0, True)): b.face([(x, y0, z - .3), (x, y1, z - .3), (x, y1, z), (x, ym, zr - .06), (x, y0, z)], wall or k.plain, flip=f)
+    ridge(b, (xa - .02, ym, zr), (xb + .02, ym, zr), t, fall=T, seed=t.seed)
+    if chimney_: x, dy = chimney_; y = ym + dy; zf = zr - abs(dy) * T; chimney(b, x, y, zf - .35, zr + .72, k.plain if stack != 'brick' else k.brick2, t, .56, .46, 2, 'pots' if stack == 'brick' else stack, name=f'st{t.seed}')
+    return zr
+
+
+def roof_hip(b, x0, x1, y0, y1, z, k, t, slope_=19, over=.42, chimney_=None, stack='pots'):
+    """Hipped roof: rows of tiles in front and on the left, coarser ones on the right, a flat back. → height of the ridge"""
+    T = math.tan(math.radians(slope_)); xa, xb, a, c = x0 - over, x1 + over, y0 - over, y1 + over; r = min(xb - xa, c - a) / 2; h = r * T; ym = (a + c) / 2; m0, m1 = xa + r, xb - r; ya, yb = a + r, c - r; zr = z + h
+    if xb - xa >= c - a: P, Q = (m0, ym, zr), (m1, ym, zr); F = (P, Q, Q, P); left_, right_, back_ = (P, P), (Q, Q), (P, Q)
+    else: xm = (xa + xb) / 2; P, Q = (xm, ya, zr), (xm, yb, zr); F = (P, P); left_, right_, back_ = (P, Q), (Q, P), (Q, Q)
+    f0, f1 = (P, Q) if xb - xa >= c - a else (P, P); slope(b, (xa, a, z), (xb, a, z), f1, f0, t, seed=t.seed); slope(b, (xa, c, z), (xa, a, z), left_[0], left_[1], t, seed=t.seed + 1); plain(b, (xb, a, z), (xb, c, z), right_[0], right_[1], t); plain(b, (xb, c, z), (xa, c, z), back_[0], back_[1], t)
+    b.quad((xa, a, z - .12), (xb, a, z - .12), (xb, a, z - .004), (xa, a, z - .004), k.trim); b.quad((xb, a, z - .12), (xb, c, z - .12), (xb, c, z - .004), (xb, a, z - .004), k.trim); b.quad((xa, c, z - .12), (xb, c, z - .12), (xb, a, z - .12), (xa, a, z - .12), k.soffit); b.quad((xa, c, z - .12), (xa, a, z - .12), (xa, a, z - .004), (xa, c, z - .004), k.trim); b.quad((xb, c, z - .12), (xa, c, z - .12), (xa, c, z - .004), (xb, c, z - .004), k.trim); _rafters(b, xa + .1, xb - .1, a + .03, y0, z - .12, k.soffit)
+    with b.at(x=x0, y=c, rot=-90): _rafters(b, .1, c - a - .1, -over + .03, 0, z - .12, k.soffit)
+    e = [((xa, a, z), f0), ((xb, a, z), f1), ((xa, c, z), P if xb - xa >= c - a else Q), ((xb, c, z), Q)]; [ridge(b, p, q, t, .092, .31, .22, seed=t.seed + i, cap=(True, False)) for i, (p, q) in enumerate(e[:3])]; ridge(b, P, Q, t, fall=T, seed=t.seed)
+    if chimney_: x = chimney_[0]; y = ym + chimney_[1]; chimney(b, x, y, z + h * .30, zr + .55, k.plain if stack != 'brick' else k.brick2, t, .56, .46, 2, 'pots' if stack == 'brick' else stack, name=f'st{t.seed}')
+    return zr
+
+
 def ridge(b, P, Q, t, r=.105, each=.31, fall=.36, bed=.06, seed=0, cap=(True, True), up=.035, m=None):
     """Ridge or hip tiles from P to Q, every one over the end of the last, in a bed of lime. fall: how steeply the roof falls away on both sides."""
-    P, Q = np.asarray(P, float), np.asarray(Q, float); D = Q - P; L = float(np.linalg.norm(D)); D = D / L; X = np.cross(D, (0, 0, 1.)); X = X / np.linalg.norm(X); N = np.cross(X, D); n = max(1, int(round(L / each))); g = np.random.default_rng(seed + 5); ang = [math.radians(x) for x in (0, 48, 90, 132, 180)]; m = m or t.caps
+    P, Q = np.asarray(P, float), np.asarray(Q, float); D = Q - P; L = float(np.linalg.norm(D)); D = D / L; X = np.cross(D, (0, 0, 1.)); X = X / np.linalg.norm(X); N = np.cross(X, D); n = max(1, int(round(L / each))); g = np.random.default_rng(seed + 5); ang = [math.radians(x) for x in (0, 60, 120, 180)]; m = m or t.caps
     for i in range(n):
         dx, dz, ro, tone = g.normal(0, .008), g.normal(0, .006), g.normal(0, .05), g.random(); A = P + D * (L * i / n - (.035 if i else 0)) + X * dx + N * (up + dz + .012); B_ = P + D * (L * (i + 1) / n) + X * dx + N * (up + dz); ra, rb = r * 1.06, r * .90; sid = b._sid(); R0 = [tuple(A + X * ra * math.cos(a + ro) + N * ra * .86 * math.sin(a + ro)) for a in ang]; R1 = [tuple(B_ + X * rb * math.cos(a + ro) + N * rb * .86 * math.sin(a + ro)) for a in ang]
-        for j in range(4): b.face([R0[j], R1[j], R1[j + 1], R0[j + 1]], m, None, tone, False, sid)
+        for j in range(3): b.face([R0[j], R1[j], R1[j + 1], R0[j + 1]], m, None, tone, False, sid)
         if cap[0] or i: b.face(R0, t.lime if i == 0 else t.dark, rnd=.5)
         if i == n - 1 and cap[1]: b.face(R1[::-1], t.lime, rnd=.5)
     if bed:
-        k = max(1, int(round(L / .75)))
+        k = max(1, int(round(L / 1.3)))
         for sg in (-1, 1):
             o = [r + bed * (.5 + .8 * g.random()) for _ in range(k + 1)]; lo = [P + D * L * i / k + X * sg * o[i] + N * (.030 - o[i] * fall) for i in range(k + 1)]; hi = [P + D * L * i / k + X * sg * r * .80 + N * (up + .030) for i in range(k + 1)]
             for i in range(k): q = (tuple(lo[i]), tuple(lo[i + 1]), tuple(hi[i + 1]), tuple(hi[i])); b.face(q if sg > 0 else q[::-1], t.lime, rnd=.5)
@@ -157,12 +196,12 @@ def rake(b, P, Q, t, out, drop=.15, back=.22, row=True, seed=0, m=None):
     """Sloping edge of a gable roof from the eave P up to the ridge Q: barge board, a row of tiles set in lime along the edge, boards under the overhang. out: unit vector away from the gable."""
     P, Q, O = np.asarray(P, float), np.asarray(Q, float), np.asarray(out, float); Z = np.array((0, 0, 1.)); D = (Q - P) / np.linalg.norm(Q - P); m = m or t.board; fl = float(np.cross(D, Z) @ O) < 0; q = lambda *p: b.face([tuple(x) for x in (p[::-1] if fl else p)], m, ((1, 0), (0, 0), (0, 1), (1, 1)) if fl else ((0, 0), (1, 0), (1, 1), (0, 1)), .5)
     q(P - Z * drop, Q - Z * drop, Q + Z * .045, P + Z * .045); n = [P - Z * drop - O * back, Q - Z * drop - O * back, Q - Z * drop, P - Z * drop]; b.face([tuple(x) for x in (n[::-1] if fl else n)], t.under, rnd=.5)
-    if row: ridge(b, P - D * .05 - O * .075, Q - O * .075, t, .082, .30, .4, 0, seed + 11, up=.050)
+    if row: ridge(b, P - D * .05 - O * .075, Q - O * .075, t, .082, row if row is not True else .42, .4, 0, seed + 11, up=.050)
 
 
 def gutter(b, E0, E1, t, out, r=.075, drop=.05, m=None, litter=True, seed=0, sag=.02):
     """Hanging gutter, open towards the sky, on hooks; leaves and grass lie in it."""
-    E0, E1, O = np.asarray(E0, float), np.asarray(E1, float), np.asarray(out, float); D = E1 - E0; L = float(np.linalg.norm(D)); D = D / L; Z = np.array((0, 0, 1.)); m = m or t.zinc; n = max(1, int(round(L / 1.6))); g = np.random.default_rng(seed + 9); sec = ((0., 0.), (.04, -r * .8), (.10, -r), (.155, -r * .55), (.165, .012)); q = lambda i, k, d=0.: tuple(E0 + D * L * i / n + O * (sec[k][0] + (d if k > 1 else -d)) + Z * (sec[k][1] - drop - d * (0 < k < 4) - sag * math.sin(math.pi * i / n) + .01 * ((i * 7 + seed) % 3 - 1)))
+    E0, E1, O = np.asarray(E0, float), np.asarray(E1, float), np.asarray(out, float); D = E1 - E0; L = float(np.linalg.norm(D)); D = D / L; Z = np.array((0, 0, 1.)); m = m or t.zinc; n = max(1, int(round(L / 3.2))); g = np.random.default_rng(seed + 9); sec = ((0., 0.), (.04, -r * .8), (.10, -r), (.155, -r * .55), (.165, .012)); q = lambda i, k, d=0.: tuple(E0 + D * L * i / n + O * (sec[k][0] + (d if k > 1 else -d)) + Z * (sec[k][1] - drop - d * (0 < k < 4) - sag * math.sin(math.pi * i / n) + .01 * ((i * 7 + seed) % 3 - 1)))
     for i in range(n):
         for k in range(4): b.quad(q(i + 1, k), q(i, k), q(i, k + 1), q(i + 1, k + 1), t.dark if k == 1 else m); b.quad(q(i, k, .006), q(i + 1, k, .006), q(i + 1, k + 1, .006), q(i, k + 1, .006), m)
     for i in (0, n): p = [q(i, k) for k in range(5)]; b.face(p if i else p[::-1], m); b.face(p[::-1] if i else p, m)

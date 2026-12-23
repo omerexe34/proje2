@@ -158,15 +158,20 @@ def meadow(seed=921):
 
 
 def earthwall(seed=941):
+    """Cut bank beside the trail: forest soil in soft layers, angular stones from the rock below that stick out of it, in some layers more of them; roots, and grass that hangs over."""
     from tiles import done
-    cv = Canvas(N, 3.0, seed); c, h = src(cv, 'soil', 11, 2, .02); lay = cv.band(20, .5, ax=3.0); mid = cv.band(21, .18); f = cv.band(22, .015); c = tint(c, '#7b5a3c', .5); c = mix(c, tint(c, '#9a7448', .4), (smooth(-.2, 1.2, lay) * .7)[..., None]); c = mix(c, tint(c, '#4f3a28', .4), (smooth(.2, 1.4, -lay) * .6)[..., None]); c = c * (1 + .08 * mid + .06 * f)[..., None]; H = h * .008 + mid * .014 + lay * .016 + f * .0015; H, c = stones(cv, H, c, 420, .012, .045, GREY, 41, .40); H, c = stones(cv, H, c, 60, .05, .15, GREY, 42, .38, None, .25); r = np.random.default_rng(43); dr = Draw(cv)
-    for i in range(30):                                                          # roots: main strand and hairs
-        x, y = r.random(2) * 3; a = -math.pi / 2 + r.normal(0, .7); L = r.uniform(.3, 1.1); w = r.uniform(.005, .016); q = lin(('#a58562', '#8a6a4a', '#b89a74')[r.integers(3)]); n = 14; P = [np.array([x, y])]
-        for j in range(n): a += r.normal(0, .22) + .05 * (-math.pi / 2 - a); P.append(P[-1] + L / n * np.array([math.cos(a), math.sin(a)]))
+    cv = Canvas(N, 3.0, seed); c, h = src(cv, 'soil', 11, 2, .02); lay = cv.band(20, .42, ax=3.0); mid = cv.band(21, .18); f = cv.band(22, .015); big = cv.band(23, .9); c = tint(c, '#6d543d', .5); c = mix(c, tint(c, '#8b6e4d', .4), (smooth(-.1, 1.2, lay) * .65)[..., None]); c = mix(c, tint(c, '#4a3a2b', .4), (smooth(.1, 1.3, -lay) * .65)[..., None]); c = c * (1 + .07 * mid + .06 * f + .05 * big)[..., None]; H = h * .007 + mid * .015 + lay * .014 + f * .0014; g = smooth(.95, 1.55, cv.band(44, .5) + .5 * cv.band(45, .06)); bed = np.clip(.18 + smooth(.1, 1.1, lay) + .3 * big, .05, 1).astype(F)
+    H, c = rocks(cv, H, c, 520, .008, .024, 41, bed, .45); H, c = rocks(cv, H, c, 60, .032, .105, 42, bed * (1 - g), .50); r = np.random.default_rng(43); dr = Draw(cv)
+    for i in range(24):                                                          # roots: main strand and hairs
+        x, y = r.random(2) * 3; a = -math.pi / 2 + r.normal(0, .8); L = r.uniform(.3, 1.0); w = r.uniform(.004, .012); q = lin(('#8d7052', '#755a41', '#9c8060')[r.integers(3)]); n = 14; P = [np.array([x, y])]
+        for j in range(n): a += r.normal(0, .26) + .05 * (-math.pi / 2 - a); P.append(P[-1] + L / n * np.array([math.cos(a), math.sin(a)]))
         for j in range(n):
-            d = P[j + 1] - P[j]; u = np.array([-d[1], d[0]]) / np.linalg.norm(d); w0, w1 = w * (1 - j / n) + .0012, w * (1 - (j + 1) / n) + .0012; e = d * .08; dr.poly([P[j] - u * w0 - e, P[j + 1] - u * w1 + e, P[j + 1], P[j]], q * .72, 200); dr.poly([P[j] - e, P[j + 1] + e, P[j + 1] + u * w1, P[j] + u * w0], q * 1.05, 240)
-            if r.random() < .5: dr.needle(*P[j], a + r.choice([-1, 1]) * r.uniform(.4, 1.3), r.uniform(.05, .16), .0014, q * .95, 200)
-    H, c = dr.put(H, c, .014, 1.0); m = smooth(1.0, 1.7, cv.band(44, .5) + .5 * cv.band(45, .05)); c = mix(c, ramp(.5 + .3 * f, [(0, '#4a6428'), (1, '#8fa648')]), (m * .85)[..., None]); H = H + m * .008; return done(cv, H, c, ao=cv.ao(H, .10, 12, 7), cavity=.7, even=(.2, .35))
+            d = P[j + 1] - P[j]; u = np.array([-d[1], d[0]]) / np.linalg.norm(d); w0, w1 = w * (1 - j / n) + .0010, w * (1 - (j + 1) / n) + .0010; e = d * .08; dr.poly([P[j] - u * w0 - e, P[j + 1] - u * w1 + e, P[j + 1], P[j]], q * .66, 200); dr.poly([P[j] - e, P[j + 1] + e, P[j + 1] + u * w1, P[j] + u * w0], q * 1.0, 240)
+            for _ in range(2):
+                if r.random() < .6: dr.needle(*P[j], a + r.choice([-1, 1]) * r.uniform(.4, 1.3), r.uniform(.04, .15), .0011, q * .9, 200)
+    H, c = dr.put(H, c, .010, 1.0); c = mix(c, lin('#4c5c2a') * (1 + .15 * f)[..., None], (g * .8)[..., None]); H = H + g * .006; dr = Draw(cv); r = np.random.default_rng(52); pal = [lin(v) for v in ('#58722f', '#6f8a3a', '#86a046', '#a0ad55', '#b9b26c')]; n = 26000; P = r.random((n, 2)) * cv.size; j0 = np.floor((1 - P[:, 1] / cv.size) * cv.n).astype(int) % cv.n; j1 = np.floor(P[:, 0] / cv.px).astype(int) % cv.n; ok = r.random(n) < g[j0, j1]
+    for i in np.flatnonzero(ok): dr.needle(*P[i], -math.pi / 2 + r.normal(0, .55), r.uniform(.03, .10), r.uniform(.0012, .0021), pal[min(4, int(r.beta(2, 2.4) * 5))] * ((.55 + .62 * i / n) * r.uniform(.85, 1.15)), 60 + 180 * i / n)      # grass that hangs down
+    H, c = litter(cv, H, c, dr, .010); return done(cv, H, c, ao=cv.ao(H, .10, 12, 7), cavity=.6, even=(.2, .35))
 
 
 def trailedge(seed=961):

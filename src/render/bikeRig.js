@@ -24,8 +24,10 @@ export const LIVERIES = {
 };
 const slots = (s) => {                                                    // completes a scheme
   const F = s.Frame || s['*']; if (!F) return s; const [a, b, c, d] = F, A = s.Accent || [c];
-  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#101113', a, c, d], Accent: A, Spring: s.Spring || A, Stanchion: s.Stanchion || ['#dca044'], Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
+  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#101113', '#101113', c, '#101113'], Tyre: s.Tyre || [d], Accent: A, Spring: s.Spring || A, Stanchion: s.Stanchion || ['#dca044'], Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
 };
+// Tyres: [lettering, side wall (none: black rubber)]. The red channel of the ORM picture says where they are (Art.o in tools/blender/bike.py: 1 nothing, 0.5 side wall, 0 lettering); the rubber below keeps its grain and its shade, so the colours are given as multiples of TYRE_WALL
+const WALL = new THREE.Color('#26272a'), over = (v, c) => (c ? v.set(c).setRGB(v.r / WALL.r, v.g / WALL.g, v.b / WALL.b, THREE.LinearSRGBColorSpace) : v.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace));
 // Finish of the four colours of a slot (names from FINISH): given by the scheme in `fin`, otherwise glossy frame and fork, satin rims
 const FINS = { Rim: ['saten', 'parlak', 'parlak', 'parlak'] }, finOf = (s, slot, bare) => { const f = [].concat(s?.fin?.[slot] || FINS[slot] || 'parlak'); return [0, 1, 2, 3].map((i) => { const n = f[i] || f[0], q = FINISH[n] || FINISH.parlak; return bare && q[3] ? FINISH[q[1] ? 'saten_metal' : 'metalik'] : q; }); };
 // Metres per unit of the pictures of a paint: the weave of the carbon and the flakes have a true size
@@ -128,7 +130,7 @@ export class BikeRig {
       const d = new THREE.Mesh(wheelDisc(hi || 0.034, lo || -0.034), D); d.name = 'Spin' + w.name; d.position.copy(w.position); w.parent.add(d); n[d.name] = d;
     }
     for (const m of this.mats.values()) if (m.name === 'PAINT_Rim' && m.map) patch(m, (s) => { s.uniforms.uSpin = uk; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSpin;').replace('vec3 paintMask = texture2D( map, vMapUv ).rgb;', `vec3 paintMask = vec3( 0.0 );
-          if( uSpin > 0.01 ){ for( int i = 0; i < 6; i ++ ) paintMask += texture2D( map, vMapUv + vec2( ( float( i ) - 2.5 ) / 6.0 * uSpin, 0.0 ), uSpin * 2.0 ).rgb; paintMask /= 6.0; } else paintMask = texture2D( map, vMapUv ).rgb;`); }, 'rimspin');
+          if( uSpin > 0.01 ){ for( int i = 0; i < 6; i ++ ) paintMask += texture2D( map, vMapUv + vec2( ( float( i ) - 2.5 ) / 6.0 * uSpin, 0.0 ), uSpin * 2.0 ).rgb; paintMask *= vec3( vec2( 1.0 - 0.7 * uSpin ), 1.0 ) / 6.0; } else paintMask = texture2D( map, vMapUv ).rgb;`); }, 'rimspin');
     this.mats.set(S, S); this.mats.set(D, D); S.userData = {}; D.visible = false; this.spin = found ? { S, D, uk, k: 0, rear: 0 } : null;
   }
   // How much smears depends on the turn between two pictures, so slow motion shows the spokes again
@@ -257,8 +259,12 @@ export class BikeRig {
   // Every rig owns its materials, so two bikes can wear different colours. Colours that were applied before are kept.
   _own(m) {
     if (this.mats.has(m)) return this.mats.get(m); const c = m.clone(), p = m.userData.paint; c.userData = {}; this.mats.set(m, c); for (const t of [c.map, c.normalMap, c.roughnessMap]) if (t) t.anisotropy = 4;
-    if (c.name === 'PAINT_Spring') this._coil(c); if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]), finOf(null, c.name.slice(6)));
+    if (c.name === 'Parts' && c.roughnessMap) this._tyre(c); if (c.name === 'PAINT_Spring') this._coil(c); if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]), finOf(null, c.name.slice(6)));
     return c;
+  }
+  _tyre(m) {
+    const u = (this.tyre ||= [{ value: new THREE.Color(1, 1, 1) }, { value: new THREE.Color(1, 1, 1) }]);
+    patch(m, (s) => { s.uniforms.uTyL = u[0]; s.uniforms.uTyW = u[1]; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTyL, uTyW;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{ float q = 2.0 - 2.0 * texelRoughness.r; diffuseColor.rgb *= mix( mix( vec3( 1.0 ), uTyW, min( q, 1.0 ) ), uTyL, max( q - 1.0, 0.0 ) ); }'); }, 'tyre');
   }
   // A pressed spring brings its windings together, but its wire stays round: the scale of the node is taken back across the wire
   _coil(m) {
@@ -269,10 +275,10 @@ export class BikeRig {
   objectNormal.y *= uCoil.y;
 #endif`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += normal.y * uCoil.x;'); }, 'coil');
   }
-  // scheme: { Frame, Fork, Rim, Accent, Spring: [main, second, accent, lettering], Plate: [field, band, digits], fin: { Frame: [finish of every colour], … } }; only Frame (or '*') is needed.
+  // scheme: { Frame, Fork, Rim, Accent, Spring: [main, second, accent, lettering], Tyre: [lettering, side wall], Plate: [field, band, digits], fin: { Frame: [finish of every colour], … } }; only Frame (or '*') is needed.
   setPaint(scheme) {
     const s = (this.scheme = slots(scheme || LIVERIES.takim)); for (const m of this.mats.values()) if (m.name.startsWith('PAINT_')) applyPaint(m, pad(s[m.name.slice(6)] || s['*']), finOf(s, m.name.slice(6), m.name === 'PAINT_Frame' && this.G.bare));
-    this._plate(); return this;
+    if (this.tyre) this.tyre.forEach((u, i) => over(u.value, s.Tyre?.[i])); this._plate(); return this;
   }
   setNumber(text) { this.number = String(text ?? ''); this._plate(); return this; }
 
