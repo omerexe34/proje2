@@ -60,6 +60,18 @@ ${RINGS}
 #if WET > 2
   uniform mediump sampler2D uSky; uniform highp vec4 uSkyA; uniform float uSkyA2;
 #endif
+// Sparks of the sun on water: every little field of the ground has one, somewhere in it, and each lights up in its own time. (Sums of waves, which were here before, always stood in rows, like chain
+// mail.) many: how many of them shine at the same moment. A spark is so long on the ground that it is a small lying lens on the screen, like the back of a wave. Two layers, so that no field shows
+mediump float sparks( highp vec2 p, highp vec3 v, mediump float many, highp float dist ) {
+  p = abs( v.x ) > abs( v.z ) ? p : p.yx; mediump float o = 0.0; highp float low = max( - v.y, 0.17 ), px = 0.0006 * dist;
+  for( int i = 0; i < 2; i ++ ) {
+    highp vec2 g = p * vec2( 2.546479, 7.639437 ) + ( i > 0 ? vec2( 0.47, 0.53 ) + vec2( 0.0, 17.0 ) : vec2( 0.0 ) ), id = floor( g ), f = g - id; id = mod( id, vec2( 128.0, 384.0 ) );      // 50.265 m hold 128 fields along and 384 across
+    highp vec3 h = fract( sin( vec3( dot( id, vec2( 12.9898, 78.233 ) ), dot( id, vec2( 39.346, 11.135 ) ), dot( id, vec2( 73.156, 52.235 ) ) ) + float( i ) * 1.7 ) * 43758.5453 );
+    highp vec2 d = ( f - 0.27 - 0.46 * h.xy ) * vec2( 0.392699 * low, 0.060 ); highp float r = 0.0030 + 0.0080 * h.z * h.z * h.z + px; mediump float s = max( 1.0 - dot( d, d ) / ( r * r ), 0.0 );
+    o += s * s * smoothstep( 1.0 - 2.0 * many, 1.3 - 1.6 * many, sin( uTime * ( 1.6 + 3.8 * h.x ) + 6.2832 * h.z + 31.0 * h.y ) ) * ( 0.25 + 1.25 * h.y * h.y );
+  }
+  return o;
+}
 // The sky without a texture: distance and haze, the light rim above it, then upwards to the blue. pool: open water (0: only damp)
 mediump vec3 skyOf( highp vec3 r, mediump float pool ) {
   highp float e = max( r.y, 0.0 ); mediump float q = clamp( ( e - 0.1 ) * 1.5, 0.0, 1.0 ); mediump vec3 c = mix( uSkyC[ 1 ], uSkyC[ 2 ], q * ( 2.0 - q ) );
@@ -71,7 +83,7 @@ mediump vec3 skyOf( highp vec3 r, mediump float pool ) {
     mediump float k = 0.33; if( pool > 0.01 ) { vec2 a = r.xz / ( e + 0.28 ); k = mix( k, smoothstep( - 0.25, 0.75, sin( a.x * 4.0 + 1.4 * sin( a.y * 6.0 ) ) * sin( a.y * 5.0 + 1.6 * sin( a.x * 3.0 + 2.0 ) + 1.0 ) ), min( pool * 5.0, 1.0 ) ); }
     c = mix( c, uSkyC[ 1 ] * 1.05, uMirX.w * k );
   #endif
-  c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.04, uGlitC.w + 0.04, e ) );
+  c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.05, uGlitC.w + 0.11, e ) );
   #ifdef RAIN
     c *= 1.0 + 1.4 * uRain.y;      // lightning
   #endif
@@ -108,7 +120,12 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #endif
   if( gloss < 0.01 ) return c;
   // wet stone: darker and stronger in colour, darker still below the water
-  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - 0.45 * pool ); highp vec4 wv = vec4( 0.0 );
+  #ifdef SEE
+    const mediump float DEEP = SEE, CALM = 0.014, MANY = 0.55;      // pale stone: shallow, clear water through which one sees it. As dark as on cobbles it would look like poured cement
+  #else
+    const mediump float DEEP = 0.45, CALM = 0.004, MANY = 1.0;
+  #endif
+  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - DEEP * pool ); highp vec4 wv = vec4( 0.0 );
   #ifdef MUD
     if( mud > 0.01 && pool < 0.99 ) {
       // lumps of many sizes: their slopes, not their heights. The smaller ones are pushed about by the larger ones
@@ -135,7 +152,11 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       f = ( 0.10 + 0.90 * f * f ) * mix( 0.75, 0.62, mud );      // muddy water shows its own brown first
     #endif
   #else
-    f = 0.10 + 0.90 * f;
+    #ifdef SEE
+      f = 0.32 + 0.68 * f;
+    #else
+      f = 0.10 + 0.90 * f;
+    #endif
   #endif
   vec3 r = v + 2.0 * cs * n; r.y = max( r.y, 0.005 );
   #if WET > 1
@@ -144,9 +165,15 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #ifdef CLEAR
     r.y += 0.20 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
   #endif
+  #ifdef SEE
+    r.y += 0.34 * pool;      // standing water is level, however steep the street is: it shows the blue high above, not the haze
+  #endif
   mediump vec3 m = skyOf( r, pool ); mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
+  #ifdef SEE
+    dull *= 0.45;      // otherwise the sheen makes up for the darker stone, and nobody sees that it is wet
+  #endif
   #if WET > 1
-    bool stone = pool < 0.5 && mud < 0.5; mediump vec4 q = fronts( vP, r, vWet.z, dist, stone ? 0.025 : mix( 0.08, 0.004, pool ), stone ); mediump float b = max( q.r, max( q.g, q.b ) ); b = stone ? 0.0 : b * b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
+    bool stone = pool < 0.5 && mud < 0.5; mediump vec4 q = fronts( vP, r, vWet.z, dist, stone ? 0.025 : mix( 0.08, CALM, pool ), stone ); mediump float b = max( q.r, max( q.g, q.b ) ); b = stone ? 0.0 : b * b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
     m = mix( m, dot( m, vec3( 0.3, 0.5, 0.2 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.75 * mud * ( 1.0 - pool ) );
     #ifdef OIL
       // a film of oil on some puddles: its thickness decides the colour, and it lies in long bands that drift a little
@@ -160,11 +187,13 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
     vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs ), spark = 0.0; mediump vec3 s = vec3( 0.0 );
     if( pool * path * low > 0.02 ) {
-      vec4 k = sin( vec4( dot( p, vec2( 53.0, 19.0 ) ), dot( p, vec2( - 41.0, 37.0 ) ), dot( p, vec2( 23.0, 61.0 ) ), dot( p, vec2( 71.0, - 29.0 ) ) ) + wv.wzxy * 1.8 + uTime * vec4( 4.7, - 3.9, 5.3, - 6.1 ) ); mediump float q = k.x + k.y + k.z + k.w, top = 4.4 - 2.9 * path * path * low, far = smoothstep( 14.0, 32.0, dist );
-      spark = pool * low * smoothstep( top, top + 0.6, q ) * ( 1.0 - far ); s = uGlitC.rgb * pool * low * ( path * mix( 0.10, 0.20, far ) + exp2( az * 1700.0 / ( 1.0 + dist * 0.02 ) ) * mix( max( 0.24 + 0.15 * q, 0.0 ), 0.30, far ) );
+      // a soft path of light, broken by the waves, and in it a few sparks, where the wind has just roughened the water
+      mediump float far = smoothstep( 16.0, 38.0, dist ), q = 1.0 + 0.12 * wv.x + 0.09 * wv.z + 0.10 * wv.w; mediump vec3 warm = uGlitC.rgb * uGlitC.rgb;
+      spark = far < 0.99 ? pool * low * ( 1.0 - far ) * sparks( p, v, MANY * ( 0.03 + 0.33 * path * path ) * clamp( 0.62 + 0.5 * wv.y + 0.25 * wv.x, 0.0, 1.0 ), dist ) : 0.0;
+      s = warm * pool * low * ( path * mix( 0.13, 0.20, far ) * q + exp2( az * 1300.0 / ( 1.0 + dist * 0.02 ) ) * mix( 0.42 * max( q - 0.35, 0.0 ), 0.32, far ) );
     }
     s += uGlitC.rgb * ( 1.0 - pool ) * exp2( az * 45.0 ) * ( damp * clamp( 0.5 + 0.6 * h, 0.0, 1.0 ) * ( 0.06 + 0.35 * uRough * smoothstep( uRel.w, uRel.z, t.a ) ) + g.a * uGlitC.rgb * clamp( 0.55 + 0.5 * h, 0.0, 1.0 ) * 1.6 * smoothstep( 0.80, 0.25, cs ) ); s *= on;
-    o += s * ( 1.0 - 0.7 * min( o, 1.0 ) ) / ( 1.0 + 0.8 * s ) + uGlitC.rgb * ( on * spark * 1.4 );
+    o += s * ( 1.0 - 0.7 * min( o, 1.0 ) ) / ( 1.0 + 0.8 * s ) + ( uGlitC.rgb * uGlitC.rgb * 1.1 + 0.5 * spark ) * ( on * spark );
   }
   return sqrt( o );
 }`;
@@ -185,6 +214,7 @@ class Share { constructor() { this.h = new Uint32Array(1024); this.n = 0; } add(
 export class Wet {
   // cfg (from the biome): share: part of the riding surface under water, damp: part of it that is damp, mud: number of mud patches per 100 m,
   // clear: muddy puddles mirror the sky like clean ones (after the rain) instead of showing mostly their brown,
+  // see: clear water on pale stone, the number says how much darker the stone below it is (0 … 0.45); dark: colour of wet stone; rough: how much the stains of a smooth stone fray the edge of the water (1),
   // polish: how much a dry stone shines in the middle of the lane, oil: how much oil floats on some puddles, lamps: how much brighter than white the lights of the night are, clouds: how cloudy the mirrored sky is, vivid: how much stronger its colours are than in the picture of the sky, long: stretches the puddles along the street, seed
   constructor(world, cfg = {}) {
     const t0 = performance.now(), T = world.track; this.world = world; this.cfg = cfg; this.data = new Uint8Array(W * H * 4); this.x0 = T.x0; if (T.line) { this._lengths(T); this._ground(T); this._field(T); }
@@ -196,11 +226,11 @@ export class Wet {
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
   // Another quality level (also right after loading): weak phones neither read nor keep the pictures
   level(q, mats) { const u = this.U, low = this.mode(q) < 2; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
-  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.95' : '1.45', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
+  defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.95' : '1.45', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.cfg.see ? { SEE: this.cfg.see.toFixed(2) } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
   // … and how deep it is: light and dark on asphalt or concrete are stains, not hollows
-  _rough(name) { return 1.1 * clamp((1 / (1.5 * this._relief(name)[1]) - 0.03) / 0.042, 0.15, 1); }
+  _rough(name) { return (this.cfg.rough ?? 1) * 1.1 * clamp((1 / (1.5 * this._relief(name)[1]) - 0.03) / 0.042, 0.15, 1); }
   _shared() {
     const c = this.cfg, col = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }, S = c.sky || this.d?.sky || ['#c4ccd4', '#d5e2ec', '#7fb0dc'], v4 = (...a) => ({ value: new THREE.Vector4(...a) }), g = c.glit || [1, '#fff0d0'];
     const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 }, uRain: this.world.rain?.uRain || { value: 0 } });
