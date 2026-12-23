@@ -461,6 +461,9 @@ def pallet(b, x, y, z=0.0, L=1.2, D=.8, rot=0, m=None, detail=True):
         for cy in (-.3275, 0, .3275):
             for cx in (-.5275, 0, .5275): ex, ey = cx / 1.2 * L, cy / .8 * D; b.box(ex - .0725, ex + .0725, ey - .05, ey + .05, .022, .100, mv, 'tu')
             b.box(-L / 2, L / 2, cy / .8 * D - .05, cy / .8 * D + .05, 0, .022, m)
+        with own(b, 101):
+            e = [(c / .8 * D - w / 2, c / .8 * D + w / 2) for w, c in ((.145, -.3275), (.10, -.17), (.145, 0), (.10, .17), (.145, .3275))]
+            for cx in (-.5275, 0, .5275): x_ = cx / 1.2 * L; [b.quad((x_ - .0725, p[1], .1225), (x_ + .0725, p[1], .1225), (x_ + .0725, q[0], .1225), (x_ - .0725, q[0], .1225), mv, .5) for p, q in zip(e, e[1:])]
 
 
 def drum_mat(name, color, rust=.6, seed=0, text=None):
@@ -1025,7 +1028,7 @@ def winch(b, x, y, z, m=None):
     with b.at(x - .50, y, z + .52, ry=90): b.lathe([(0, 0), (.36, 0), (.36, .04), (.20, .05), (.20, .95), (.36, .96), (.36, 1.0)], m, 16); b.lathe([(.27, .06), (.275, .30), (.262, .60), (.27, .94)], M.steel, 16)
     with b.at(x + .60, y, z + .52, ry=90): b.lathe([(.17, 0), (.17, .34), (.12, .38), (0, .38)], M.blue, 12)
     b.tube([(x - .7, y - .46, z + .12), (x - .7, y - .50, z + 1.0)], .015, M.red, 5, caps=True)
-    with own(b, 81), b.at(x + .60, y, z + .52, ry=90): b.lathe([(0, 0), (.17, 0)], M.blue, 12)
+    with own(b, 81), b.at(x + .60, y, z + .52, ry=90): b.lathe([(0, 0), (.17, 0)], M.blue, 12); b.lathe([(.36, -.10), (.17, -.10)], m, 16)
 
 
 def lifebuoy(b, x, y, z, R=.30, rot=0, m1=None):
@@ -1592,7 +1595,6 @@ def office():
     with b.at(0, D, 0, rot=-90):
         b.cornice(0, D, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim, False, False); b.cornice(0, D, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim, False, False); b.cornice(0, D, 0, .53, [(.03, 0), (.05, .02), (.05, .06), (0, .09)], k.trim, False, False); b.box(0, D, -.03, 0, 0, .53, k.stone, 'b')
         downpipe(b, 6.35, 0, h - .55, .1, M.white, .05); b.tube([(4.25, -.02, .7), (4.25, -.02, 3.3)], .018, M.gal, 5); b.box(4.08, 4.42, -.14, 0, 1.25, 1.75, M.grey, 'b'); lampion(b, 5.05, -.02, 3.12, .6)
-    b.quad((W, 0, -4), (W, D, -4), (W, D, h), (W, 0, h), k.plain, .5)
     for x in (0, W): b.box(x - .16 if x else -.03, x + .03 if x else .16, -.045, .02, .62, h, k.trim, 'bu')
     b.cornice(0, W, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim); b.cornice(0, W, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim)
     fl = S.concrete('of_fl', '#a7a196', stain=.7, seed=343); b.quad((0, .3, h + .02), (W, .3, h + .02), (W, D, h + .02), (0, D, h + .02), fl, .5); b.box(0, W, 0, .22, h, h + .52, k.wall, 'b'); b.box(-.03, W + .03, -.04, .26, h + .52, h + .60, k.trim, 'b'); b.box(0, .22, .22, D, h, h + .52, k.wall, 'f'); b.box(-.03, .26, .26, D, h + .52, h + .60, k.trim, 'f')
@@ -1615,6 +1617,9 @@ def office():
         for i in range(1, 4): y = y0 + (y1 - y0) * i / 3; beam(b, (x1, y, zs), (x1 + o, y + (i / 1.5 - 1) * o, zt), .06, .06, k.trim, caps=False)
         for i in range(1, 4): x = x0 + (x1 - x0) * i / 4; beam(b, (x, y1, zs), (x + (i / 2 - 1) * o, y1 + o, zt), .06, .06, k.trim, caps=False)
         b.box(W - .22, W, .22, D, h, h + .52, k.wall, 'fbu'); b.box(W - .26, W + .03, .26, D, h + .52, h + .60, k.trim, 'fb'); b.box(.22, W - .22, D - .22, D, h, h + .52, k.wall, 'lru'); b.box(.26, W - .26, D - .26, D, h + .52, h + .60, k.trim, 'lr'); b.quad((W - .22, .22, h), (.22, .22, h), (.22, .22, h + .52), (W - .22, .22, h + .52), k.wall)
+        with b.at(W, 0, 0, rot=90):
+            sh = [H.sash_window(b, 4.4, 1.0, .9, 1.55, 0, k, hood='none', grille=True), H.sash_window(b, 1.9, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl), H.sash_window(b, 4.4, z1 + .85, .9, 1.55, 0, k, hood='none', shutters=bl)]; b.wall(0, D, 0, h, 0, sh, k.wall, .16, k.plain); b.quad((-.05, -.02, -4), (D, -.02, -4), (D, -.02, 0), (-.05, -.02, 0), k.stone, .5); b.box(0, D, -.03, 0, 0, .53, k.stone, 'b')
+            b.cornice(0, D, 0, z1 - .05, [(0, 0), (.05, .03), (.06, .12), (.11, .17), (.11, .22), (0, .27)], k.trim, False, False); b.cornice(0, D, 0, h - .30, [(0, 0), (.06, .04), (.07, .20), (.16, .28), (.24, .34), (.24, .42), (0, .46)], k.trim, False, False); b.cornice(0, D, 0, .53, [(.03, 0), (.05, .02), (.05, .06), (0, .09)], k.trim, False, False); downpipe(b, 6.35, 0, h - .55, .1, M.white, .05)
         b.quad((W, D, 0), (0, D, 0), (0, D, h), (W, D, h), k.plain, .5); b.quad((0, D, -4), (W, D, -4), (W, -.05, -4), (0, -.05, -4), M.dark, .5)
     # mast with flags
     mx, my = 1.55, 1.35; b.lathe([(.075, 0), (.06, 3.2), (.035, 5.6), (.035, 5.62), (.06, 5.68), (0, 5.74)], M.white, 10, mx, my, h); b.tube([(mx - 1.15, my, h + 3.6), (mx + 1.15, my, h + 3.6)], .026, M.white, 6, caps=True); signalflags(b, (mx + 1.1, my, h + 3.6), (x0 - .45, y0 - .3, zt + .1), 6, seed=1, sag=.15); signalflags(b, (mx - 1.1, my, h + 3.6), (.25, .35, h + .75), 6, seed=4, sag=.10); signalflags(b, (mx, my, h + 5.5), (xm, 2.0, zr + 1.5), 9, seed=2, sag=.45)
@@ -2472,7 +2477,7 @@ def _parts(k):
 SETS = [(['container_20', 'container_20b'], 1536, 1024, {}), (['container_40'], 1536, 1024, {}), (['container_open'], 1536, 1024, {}), (['container_ramp'], 1536, 1024, {}),
         (['quarter_l', 'quarter_r', 'spine_24'], 1536, 1536, {}), (['kicker_wood', 'kicker_steel', 'jersey_barrier', 'pallet_stack_ramp'], 1792, 1536, {}), (['bank_ramp', 'funbox_8', 'pipe_big'], 1536, 1536, {}),
         (['barge_deck_20'], 2048, 1536, dict(weight=_deck, low=.6)), (['flatbed_truck'], 1536, 1280, {}), (['wall_ride_12'], 2048, 1024, dict(low=.35)), (['quay_wall_a', 'quay_wall_b'], 1024, 1024, dict(low=1.0)),
-        (['warehouse_a'], 2048, 1536, dict(low=.35)), (['warehouse_b'], 2048, 1536, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1024, dict(weight=_parts({0: .62, 1: 1.12, 2: 1.12, 3: 1.12}))), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1536, 1280, {}),
+        (['warehouse_a'], 2048, 1536, dict(low=.35)), (['warehouse_b'], 2048, 1536, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1280, dict(weight=_parts({0: .62, 1: 1.12, 2: 1.12, 3: 1.12}))), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1536, 1280, {}),
         (['crane_portal'], 2048, 1024, {}), (['crane_tower'], 1024, 512, {}), (['ship_bow'], 2048, 2048, dict(weight=_hull)),
         (['bollard', 'bollard_twin', 'cone', 'barrel', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'seagull', 'seagull_b'], 1536, 1536, dict(weight=_parts({0: 1.3, 1: 1.3, 2: 1.4, 3: 1.4, 9: 1.2, 10: 1.25, 11: 2.2, 12: 2.2}))),
         (['forklift', 'lamp_mast', 'traffic_light', 'sign_crane', 'sign_water', 'sign_ramp', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'graffiti_panel'], 1536, 1536, dict(weight=_parts({1: .8, 2: 1.5, 3: 1.5, 4: 1.5, 5: 1.5, 6: 1.5, 7: 1.35, 8: 1.3})))]
