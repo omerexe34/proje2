@@ -126,7 +126,7 @@ export class RiderAnimator {
     this.rig = rig; this.P = newPose(); this.S = newState();
     this.scale = rig.dim.scale;
     this.B = { steer: 0, bar: 0, whip: 0, roll: 0, yaw: 0, pitch: 0, dx: 0, dy: 0, dz: 0, crank: 0, pedalR: 0, pedalL: 0, quat: new THREE.Quaternion(), pivot: V(0.10, 0.45, 0), pos: V() };
-    this.limit = () => this._seat(true); this.out = null; this.top = null; this.sit = 0; this.tip = 0;      // seat of the trousers and top of the saddle (hero.js `measured`): outline round the hip joint, first the middle, then as wide as the saddle; height of the hips when he sits and waits
+    this.limit = () => this._seat(true); this.out = null; this.top = null; this.sit = 0; this.tip = 0; this.free = 1;      // seat of the trousers and top of the saddle (hero.js `measured`): outline round the hip joint, first the middle, then as wide as the saddle; height of the hips when he sits and waits
     this.last = null; this.fresh = true; for (const n of ['now', 'was', 'way', 'far', 'vel']) this[n] = new Float64Array(NN);
     const P = this.P, self = this;
     this.k = {
@@ -201,7 +201,7 @@ export class RiderAnimator {
     if (S.idle) this._idleLimbs(S.idle);
     if (T) T.body(P, B, S, k, S.e, S.u);
     if (S.cheer) this._cheer(S.cheer);
-    this._carry(dt, 1); rig.limit = S.idle || !this.out ? null : this.limit;
+    this._carry(dt, 1); this.free = S.idle ? 0 : dt < 0 ? 1 : Math.min(1, this.free + dt * 2.5); rig.limit = S.idle || !this.out ? null : this.limit;      // (getting up from the saddle the limit comes in slowly)
     rig.apply(P, dt); B.pedalR += P.footR.tip * P.footR.hold; B.pedalL += P.footL.tip * P.footL.hold;
     return B;
   }
@@ -210,7 +210,7 @@ export class RiderAnimator {
   // The outline is that of the real trousers and the saddle that of this bike (hero.js `measured`), everything in the space of the bike. fin: at the very end, when bike, trick and what was left of the last pose are in it
   _seat(fin) {
     const O = this.out; if (!O) return this._guess(); const { P, S, B } = this, h = P.hips, T = this.top, n = O.length / 3; let x = h.x, y = h.y, z = 0, t = P.hipPitch;
-    let w = 1; if (fin) { w = 1 - smooth((Math.abs(wrap(B.whip)) - 0.02) / 0.25); if (w <= 0) return; _v.copy(h).sub(B.pos).sub(B.pivot).applyQuaternion(_q.copy(B.quat).invert()).add(B.pivot); x = _v.x; y = _v.y; z = Math.abs(_v.z); _w.set(1, 0, 0).applyQuaternion(B.quat); t += Math.atan2(_w.y, _w.x); } const ay = BIKE.rear.y + Math.max(S.rear, 0.09); if (y > Math.max(T.hi, ay + 0.366) + O.r + 0.04 || y < 0.2) return;
+    let w = 1; if (fin) { w = 1 - smooth((Math.abs(wrap(B.whip)) - 0.02) / 0.25); w *= smooth(this.free); if (w <= 0) return; _v.copy(h).sub(B.pos).sub(B.pivot).applyQuaternion(_q.copy(B.quat).invert()).add(B.pivot); x = _v.x; y = _v.y; z = Math.abs(_v.z); _w.set(1, 0, 0).applyQuaternion(B.quat); t += Math.atan2(_w.y, _w.x); } const ay = BIKE.rear.y + Math.max(S.rear, 0.09); if (y > Math.max(T.hi, ay + 0.366) + O.r + 0.04 || y < 0.2) return;
     const c = Math.cos(t), s = Math.sin(t), ax = BIKE.rear.x - 0.008; let need = -1;
     for (let i = 2 * n; i < 3 * n; i += 2) { const a = O[i], b = O[i + 1]; if (a === 0 && b === 0) continue; const q = x + a * c + b * s - ax, e = 0.134 - q * q; if (e > 0) need = Math.max(need, ay + Math.sqrt(e) - (y - a * s + b * c)); }
     for (let i = 0; i < n; i += 2) { const a = O[i], b = O[i + 1]; if (a === 0 && b === 0) continue; const q = x + a * c + b * s, k = (clamp(q, T.x0, T.x1) + 0.30) / 0.03, j = Math.min(Math.floor(k), T.length - 2); need = Math.max(need, T[j] + (T[j + 1] - T[j]) * (k - j) - 3 * Math.max(0, q - T.x1) - 0.6 * Math.max(0, T.x0 - q) - 0.010 - (y - a * s + b * c)); }
