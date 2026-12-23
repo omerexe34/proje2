@@ -5,7 +5,7 @@ import { bring } from './core/late.js';
 import { MODES, modeById, makeMode } from './game/modes.js';
 import { levelById, mapOf } from './game/levels/index.js';
 import { RIDERS } from './game/garage.js';
-import { Goals } from './game/goals.js';
+import { Goals, both } from './game/goals.js';
 import { dots } from './core/math.js';
 
 const WILD = new Set(['uludag', 'kapadokya', 'karadeniz']), PAY = { last: 25, chase: 22, free: 60 };      // metres that bring one gear on top of those picked up
@@ -42,7 +42,7 @@ export class Ways {
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { await bring('render/playset.js'); const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
-    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
+    if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } if (g.folk) { g.folk.dispose(); w.folkShadow?.(true); /* (those who go take the shadows of people with them) */ } g.folk = f; }
     if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; await bring('render/foe.js'); const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
@@ -75,7 +75,7 @@ export class Ways {
         if (e.what === 'treat') ui.bonus({ name: d?.name || 'Karpuz', points: e.points, smash: true }); else if (e.what === 'bump') { g.rig.addShake(0.3); buzz('land', 0.6); } return;
       }
       case 'arch': fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, -1.7, 40, -0.1); fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, 1.7, 40, -0.1); sfx('cheer'); sfx('checkpoint'); return;
-      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
+      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : M.fresh?.(e.lap) || 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
       case 'record': ui.toast(`Yeni rekor!<small>${num(e.metres)} m geçildi</small>`, 'perfect', 1900); sfx('medal'); sfx('cheer', { gain: 0.6 }); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, -1.6, 50, 0); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, 1.6, 50, 0); buzz('crazy'); return;
       case 'pass': if (g.time - (said.pass || -9) < 2) return; said.pass = g.time; ui.toast(e.ahead ? 'Öne geçtin!' : `${M.foe.name} önde!`, e.ahead ? 'perfect' : 'sketchy', 1100); sfx(e.ahead ? 'flow' : 'whoosh', { gain: 0.8 }); return;
       case 'foeDone': ui.toast(`${M.foe.name} finişte!<small>Yine de bitir</small>`, 'sketchy', 1500); return;
@@ -90,11 +90,13 @@ export class Ways {
   get over() { const M = this.mode, R = this.g.run; return !!M?.over && (M.caught ? M.C?.t > 3.9 : R.crashT > 1.0); }
   // Settles the ride: gears, record, what the last screen shows
   finish(r) {
-    const g = this.g, M = this.mode, id = g.def.id; r = M.end(r); const D = M.id === 'day' ? M.o.day : null, old = D ? { score: D.best } : this.best(id, M.id), rec = M.record(r); g.save.keep(M.id, id, rec); let earn = r.gears; if (PAY[M.id]) earn += Math.floor(r.metres / PAY[M.id]); if (D) { M.news = r.score > D.best; r.prize = this.goals.daily(r, D, D.day); } if (M.id === 'duel' && r.win) { const w = WIN[this.S.foe] || 40; earn += M.news ? w : Math.round(w / 5); if (M.news && this.S.foe < 2) { r.next = this.S.foe + 1; } }
-    g.save.earn(earn); earn += r.prize || 0 /* (already in the purse) */; this.paid = true; g.results = { way: M.id, def: g.def, r, earn, best: rec, old, news: { score: M.news, first: D ? !D.best : !old }, day: D, stars: [], unlocked: [], goals: this.goals.finish(r, M.id, id) }; return g.results;
+    const g = this.g, M = this.mode, id = g.def.id; r = M.end(r); const D = M.id === 'day' ? M.o.day : null, old = D ? { score: D.best } : M.best /* (not what note() has kept of this very ride) */, rec = M.record(r); g.save.keep(M.id, id, rec); let earn = r.gears; if (PAY[M.id]) earn += Math.floor(r.metres / PAY[M.id]); if (D) { M.news = r.score > D.best; r.prize = this.goals.daily(r, D, D.day); } if (M.id === 'duel' && r.win) { const w = WIN[this.S.foe] || 40; earn += M.news ? w : Math.round(w / 5); if (M.news && this.S.foe < 2) { r.next = this.S.foe + 1; } }
+    g.save.earn(earn); earn += r.prize || 0 /* (already in the purse) */; this.paid = true; g.results = { way: M.id, def: g.def, r, earn, best: rec, old, news: { score: M.news, first: D ? !D.best : !old }, day: D, stars: [], unlocked: [], goals: this.news(this.goals.finish(r, M.id, id)) }; return g.results;
   }
-  // Leaving or starting again in the middle: gears and record count all the same. → true: there is something to show
-  settle() { const g = this.g, M = this.mode, r = g.run; if (this.paid || g.demo || !r || r.state === 'ready') return false; if (!M) { if (g.state !== 'results' && g.state !== 'finish') this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id); this.paid = true; return false; } if (!M.loop) { this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id); g.part(r.got); this.paid = true; return false; } const far = M.far ?? r.metres; if (far < 60 && !r.got) return false; this.finish(r.result()); return far >= 150; }
+  // What a ride has brought that was left without a last screen (a level and its present, a paint) is said on the next one. R: what this ride has brought
+  news(R = { done: [], level: null, paint: '' }) { const A = this.unsaid; this.unsaid = null; return A ? both(A, R) : R; }
+  // Leaving or starting again in the middle: gears and record count all the same. show: there is room for a last screen → true: there is something to show
+  settle(show = false) { const g = this.g, M = this.mode, r = g.run; if (this.paid || g.demo || !r || r.state === 'ready') return false; if (!M) { if (g.state !== 'results' && g.state !== 'finish') this.unsaid = this.news(this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id)); this.paid = true; return false; } if (!M.loop) { this.unsaid = this.news(this.goals.finish({ ...r.result(), crashes: 1, score: 0 }, 'left', g.def.id)); g.part(r.got); this.paid = true; return false; } const far = M.far ?? r.metres; if (far < 60 && !r.got) return false; this.finish(r.result()); if (show && far >= 150) return true; this.unsaid = g.results.goals; return false; }
   // The app goes to the background: such a ride cannot be taken up again later, but its record is kept. → gears that leaving now would bring (see settle())
   note() {
     const g = this.g, M = this.mode, r = g.run; if (!M || g.demo || this.paid || r.state === 'ready') return 0; if (!M.loop) return r.got; const e = M.end(r.result());

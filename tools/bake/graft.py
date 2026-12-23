@@ -1,5 +1,5 @@
-"""Puts newly baked models into a kit: graft.py assets/models/kit_liman.glb part.glb [part2.glb …] [out=other.glb]
-Models with the same name are replaced (with their picture), new ones are added at the end, everything else stays byte for byte as it is. Says how triangles and sharpness changed."""
+"""Puts newly baked models into a kit: graft.py assets/models/kit_liman.glb part.glb [part2.glb …] [out=other.glb] [drop=a,b,c]
+Models with the same name are replaced (with their picture), new ones are added at the end, everything else stays byte for byte as it is. drop: models that no trail uses any more are taken out (with their picture, when nobody else needs it). Says how triangles and sharpness changed."""
 import json, os, struct, sys
 
 
@@ -10,7 +10,7 @@ def read(p):
 def tris(J, i): return sum(J['accessors'][q['indices']]['count'] // 3 for q in J['meshes'][J['nodes'][i]['mesh']]['primitives'])
 
 
-def graft(old, parts, out):
+def graft(old, parts, out, drop=()):
     S = [read(old)] + [read(p) for p in parts]; pick = {}; order = []
     for k, (J, _) in enumerate(S):
         for i in J['scenes'][0]['nodes']:
@@ -18,6 +18,7 @@ def graft(old, parts, out):
             if k and (n in pick) and pick[n][0] == 0: a, b = J['nodes'][i], S[0][0]['nodes'][pick[n][1]]; print(f"  {n}: {tris(S[0][0], pick[n][1])} → {tris(J, i)} triangles, {b.get('extras', {}).get('px')} → {a.get('extras', {}).get('px')} points per metre" + ''.join(f", {q} {b.get('extras', {}).get(q)} → {a.get('extras', {}).get(q)}" for q in sorted(set(a.get('extras', {})) | set(b.get('extras', {}))) if q != 'px' and a.get('extras', {}).get(q) != b.get('extras', {}).get(q)))
             elif n not in pick: order.append(n); k and print(f'  {n}: new, {tris(J, i)} triangles')
             pick[n] = (k, i)
+    gone = [n for n in order if n in drop]; order = [n for n in order if n not in drop]; gone and print('  taken out: ' + ' '.join(gone))
     R = dict(asset=S[0][0]['asset'], scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], textures=[], images=[], samplers=S[0][0]['samplers'], accessors=[], bufferViews=[]); [R.__setitem__(k, v) for k, v in S[0][0].items() if k not in R and k != 'buffers']; B = bytearray(); done = {}
 
     def once(kind, k, i, f):
@@ -55,4 +56,4 @@ def graft(old, parts, out):
     a = os.path.getsize(old); os.replace(out + '.tmp', out); print(f'{out}: {len(order)} models, {len(R["images"])} pictures, {a / 1e6:.2f} → {os.path.getsize(out) / 1e6:.2f} MB')
 
 
-if __name__ == '__main__': o = [a[4:] for a in sys.argv[1:] if a.startswith('out=')]; f = [a for a in sys.argv[1:] if not a.startswith('out=')]; graft(f[0], f[1:], o[0] if o else f[0])
+if __name__ == '__main__': o = [a[4:] for a in sys.argv[1:] if a.startswith('out=')]; f = [a for a in sys.argv[1:] if '=' not in a]; graft(f[0], f[1:], o[0] if o else f[0], {n for a in sys.argv[1:] if a.startswith('drop=') for n in a[5:].split(',')})
