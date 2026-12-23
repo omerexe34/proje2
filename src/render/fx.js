@@ -39,7 +39,7 @@ export function sheet() {
 // the screen, shutter: drawn out by its way in that time (s)
 export class Particles {
   constructor(scene, light) {
-    this.n = 0; this.p = Array.from({ length: MAX }, () => ({ life: 0 })); this.free = 0;
+    this.n = 0; this.p = Array.from({ length: MAX }, () => ({ ...BIT })); this.free = 0; this.left = new Float32Array(MAX); this.top = 0;      // left: how long each one still lives (in a list of plain numbers: most places are empty, and all are looked at in every picture); top: behind the last one
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aP = A('iP', 4); this.aC = A('iC', 4); this.aS = A('iS', 4);
     this.u = { map: { value: sheet() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.6, 0.65, 0.7) }, ...U };
@@ -58,27 +58,29 @@ export class Particles {
       // Under a deep blue night sky the lamps of the street light the dust, not the sky
       const c = this.u.uAmb.value, hi = Math.max(c.r, c.g, c.b), k = clamp01(((hi - Math.min(c.r, c.g, c.b)) / (hi || 1) - 0.45) * 3), m = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(m * 1.15, m * 0.95, m * 0.8), k); this.blue = k; this.sun = this.u.uSunC.value.clone(); this.lit = 1; }
   }
-  add(o) { let i = this.free, t = 0; while (this.p[i].life > 0 && t++ < 40) i = (i + 1) % MAX; this.free = (i + 1) % MAX; const p = this.p[i]; p.x = o.x; p.y = o.y; p.z = o.z; p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.s0 = o.s0 ?? 0.2; p.s1 = o.s1 ?? p.s0; p.life = p.max = o.life || 1; p.g = o.g || 0; p.drag = o.drag || 0; p.rot = o.rot ?? R() * TAU; p.vr = o.vr || 0; p.k = o.k || 0; p.a = o.a ?? 1; p.c = o.c || WHITE; p.gl = +o.glow || 0; p.st = o.stretch || 1; p.floor = o.floor; p.align = o.align; p.sh = o.shutter || 0; p.flip = o.flip ? Math.PI : 0; p.fin = o.fin ?? 0.08; return p; }
+  add(o) { let i = this.free, t = 0; const T = this.left; while (T[i] > 0 && t++ < 40) i = (i + 1) % MAX; this.free = (i + 1) % MAX; if (i >= this.top) this.top = i + 1; const p = this.p[i]; p.x = o.x; p.y = o.y; p.z = o.z; p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.s0 = o.s0 ?? 0.2; p.s1 = o.s1 ?? p.s0; T[i] = p.max = o.life || 1; p.g = o.g || 0; p.drag = o.drag || 0; p.rot = o.rot ?? R() * TAU; p.vr = o.vr || 0; p.k = o.k || 0; p.a = o.a ?? 1; p.c = o.c || WHITE; p.gl = +o.glow || 0; p.st = o.stretch || 1; p.floor = o.floor; p.align = o.align; p.sh = o.shutter || 0; p.flip = o.flip ? Math.PI : 0; p.fin = o.fin ?? 0.08; return p; }
   // Dust and clods in the shade of a house or a tree get no sun: one value for all, they never fly far from the rider
   update(dt, world, sun = 1, cam = null) {
-    const E = cam?.matrixWorld.elements, O = this.cam || (this.cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }); if (E && dt > 0) { const j = Math.hypot(E[12] - O.x, E[13] - O.y, E[14] - O.z) > 3 ? 0 : 1 / dt; O.vx = (E[12] - O.x) * j; O.vy = (E[13] - O.y) * j; O.vz = (E[14] - O.z) * j; O.x = E[12]; O.y = E[13]; O.z = E[14]; }
+    const E = cam?.matrixWorld.elements, O = this.cam || (this.cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }); if (E && dt > 0) { const j = (E[12] - O.x) ** 2 + (E[13] - O.y) ** 2 + (E[14] - O.z) ** 2 > 9 ? 0 : 1 / dt; O.vx = (E[12] - O.x) * j; O.vy = (E[13] - O.y) * j; O.vz = (E[14] - O.z) * j; O.x = E[12]; O.y = E[13]; O.z = E[14]; }
     this.lit = damp(this.lit, sun, 9, dt); this.u.uSunC.value.copy(this.sun).multiplyScalar(this.lit);
-    const P = this.aP.array, C = this.aC.array, S = this.aS.array; let n = 0;
-    for (const p of this.p) {
-      if (p.life <= 0) continue; p.life -= dt; if (p.life <= 0) continue; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy = p.vy * d - p.g * dt; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
+    const P = this.aP.array, C = this.aC.array, S = this.aS.array, T = this.left, L = this.p; let n = 0; while (this.top > 0 && !(T[this.top - 1] > 0)) this.top--;
+    for (let i = 0, end = this.top; i < end; i++) {
+      let left = T[i]; if (left <= 0) continue; T[i] = left -= dt; if (left <= 0) continue; const p = L[i], d = p.drag ? Math.exp(-p.drag * dt) : 1; p.vx *= d; p.vy = p.vy * d - p.g * dt; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
       if (p.floor && world) { const h = world.floor(p.x, p.z) + p.s0 * 0.35; if (p.y < h) { p.y = h; p.vy *= -0.32; p.vx *= 0.55; p.vz *= 0.55; p.vr *= 0.4; } }
-      const t = 1 - p.life / p.max, a = p.a * clamp01(t / p.fin) * (1 - t * t), j = n * 4; P[j] = p.x; P[j + 1] = p.y; P[j + 2] = p.z; P[j + 3] = lerp(p.s0, p.s1, 1 - (1 - t) * (1 - t)); C[j] = p.c.r; C[j + 1] = p.c.g; C[j + 2] = p.c.b; C[j + 3] = a; S[j] = p.rot; S[j + 1] = p.st;
+      const t = 1 - left / p.max, a = p.a * clamp01(t / p.fin) * (1 - t * t), j = n * 4; P[j] = p.x; P[j + 1] = p.y; P[j + 2] = p.z; P[j + 3] = lerp(p.s0, p.s1, 1 - (1 - t) * (1 - t)); C[j] = p.c.r; C[j + 1] = p.c.g; C[j + 2] = p.c.b; C[j + 3] = a; S[j] = p.rot; S[j + 1] = p.st;
       if (p.align) {                                                        // its way on the screen: as fast as it flies past the camera, not as it flies over the ground
-        if (E) { const x = p.x - O.x, y = p.y - O.y, z = p.z - O.z, u = p.vx - O.vx, v = p.vy - O.vy, w = p.vz - O.vz, D = Math.max(0.5, -(x * E[8] + y * E[9] + z * E[10])), f = -(u * E[8] + v * E[9] + w * E[10]) / D, a = u * E[0] + v * E[1] + w * E[2] - f * (x * E[0] + y * E[1] + z * E[2]), b = u * E[4] + v * E[5] + w * E[6] - f * (x * E[4] + y * E[5] + z * E[6]); S[j] = Math.atan2(b, a); if (p.sh) { const q = Math.min(7, 1 + Math.hypot(a, b) * p.sh / P[j + 3]); S[j + 1] = q; C[j + 3] *= 1 / (0.55 + 0.45 * q); } } else S[j] = Math.atan2(p.vy, p.vx);
+        if (E) { const x = p.x - O.x, y = p.y - O.y, z = p.z - O.z, u = p.vx - O.vx, v = p.vy - O.vy, w = p.vz - O.vz, D = Math.max(0.5, -(x * E[8] + y * E[9] + z * E[10])), f = -(u * E[8] + v * E[9] + w * E[10]) / D, a = u * E[0] + v * E[1] + w * E[2] - f * (x * E[0] + y * E[1] + z * E[2]), b = u * E[4] + v * E[5] + w * E[6] - f * (x * E[4] + y * E[5] + z * E[6]); S[j] = Math.atan2(b, a); if (p.sh) { const q = Math.min(7, 1 + Math.sqrt(a * a + b * b) * p.sh / P[j + 3]); S[j + 1] = q; C[j + 3] *= 1 / (0.55 + 0.45 * q); } } else S[j] = Math.atan2(p.vy, p.vx);
         if (p.flip) { S[j] += p.flip; S[j + 1] = -S[j + 1]; }              // mirrored: half a turn, and the picture the other way round
       }
       S[j + 2] = p.k; S[j + 3] = p.gl; n++;
     }
     this.geo.instanceCount = n; for (const a of [this.aP, this.aC, this.aS]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = n > 0; } this.mesh.visible = n > 0;
   }
-  clear() { for (const p of this.p) p.life = 0; }
+  clear() { this.left.fill(0); this.top = 0; }
 }
 const WHITE = new THREE.Color(1, 1, 1);
+// Every one has all its values from the beginning (numbers with a fraction, so that they stay of one kind)
+const BIT = { x: 0.5, y: 0.5, z: 0.5, vx: 0.5, vy: 0.5, vz: 0.5, s0: 0.5, s1: 0.5, max: 0.5, g: 0.5, drag: 0.5, rot: 0.5, vr: 0.5, k: 0, a: 0.5, c: null, gl: 0.5, st: 0.5, floor: undefined, align: undefined, sh: 0.5, flip: 0.5, fin: 0.5 };
 
 // Track that a wheel leaves on the ground. It is multiplied with the picture below, so it can only darken it, in the sun and in the shade; close to
 // the camera the knobs of the tyre show. tint: what is left of the light in a deep track. A wet track is dark and shines: what it adds is the part a

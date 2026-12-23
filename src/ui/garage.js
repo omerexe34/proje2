@@ -3,9 +3,10 @@ import { icon, lineIcon } from './icons.js';
 import { Shop, buyFor } from './shop.js';
 import { SHOTS, SIZE } from './shots.js';
 import * as G from '../game/garage.js';
+import { dots } from '../core/math.js';
 const { COLORS, RIDERS, isFree, lookOf, tabs } = G;
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = (n) => n.toLocaleString('tr-TR');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = dots;
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pips = (name, n) => `<div class="tn"><span>${name}</span><i style="grid-template-columns:repeat(5,1fr)">${[1, 2, 3, 4, 5].map((i) => `<b class="${i <= n ? 'on' : ''}"></b>`).join('')}</i></div>`;
 const swatch = (c, on, slot) => `<button class="sw ${on ? 'on' : ''}" data-a="color:${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="background:linear-gradient(${slot === 'bike' ? 120 : 160}deg, ${c.c[0]} 0 52%, ${c.c[1]} 52% 78%, ${c.c[2]} 78%)"></button>`;
@@ -29,11 +30,13 @@ export function garageScreen(ui) {
   };
   const see = (id = 'bike') => { for (const b of n.querySelectorAll('.gview button')) b.classList.toggle('on', b.dataset.a === 'view:' + id); };
   const colors = (list, cur, slot, wide = slot === 'bike' ? 'all' : '') => `<div class="gsw ${wide}">${list.map((c) => swatch(c, c.id === cur, slot)).join('')}</div>`;
+  // the paints of the trails whose three tasks are done, in a row of their own; until there is one: how to get them
+  const trailPaint = () => G.TRAIL_PAINT.filter((p) => g.ways.goals.full(p.trail)), more = () => (trailPaint().length ? colors(trailPaint(), d.look.bike.paint, 'bike', 'more') : '<p class="gsay">Bir parkurun üç görevini bitir, boyası senin</p>');
   const paint = () => {
     const m = groupOf(tab); ui.gtab = tab; if (m.id === 'wear') ui.gslot = tab; foot(); q('.purse b').textContent = num(d.gears); g.garageFocus(isBike() && tab !== 'hub' ? 'bike' : tab); q('.gview').hidden = !isBike() || tab === 'hub' || !g.garageView; see(g.ga?.view);
     for (const b of n.querySelectorAll('.gmain button')) b.classList.toggle('on', b.dataset.a === 'main:' + m.id); q('.gtabs').innerHTML = m.subs.map((s) => `<button class="${s.id === tab ? 'on' : ''}" data-a="tab:${s.id}">${esc(s.name)}</button>`).join('');
     if (tab === 'rider') { const r = RIDERS.find((o) => o.id === d.look.rider) || RIDERS[0]; body.innerHTML = `<div class="rnames">${RIDERS.filter((o) => g.riders.includes(o.id)).map((o) => `<button class="${o === r ? 'on' : ''}" data-a="rider:${o.id}" aria-pressed="${o === r}">${esc(o.name)}</button>`).join('')}</div><p class="rline">${esc(r.line)}</p><div class="tune show">${pips('Hız', r.bars.hiz)}${pips('Takla', r.bars.takla)}${pips('Sağlamlık', r.bars.saglam)}</div>`; return; }
-    if (tab === 'bike') { body.innerHTML = shop.models(shot); return; } if (tab === 'tune') { body.innerHTML = shop.tuning(); return; } if (tab === 'paint') { body.innerHTML = `<p class="gline">${esc(G.BIKE_PAINT.find((c) => c.id === d.look.bike.paint)?.name || '')}</p>${colors(G.BIKE_PAINT, d.look.bike.paint, 'bike')}`; return; }
+    if (tab === 'bike') { body.innerHTML = shop.models(shot); return; } if (tab === 'tune') { body.innerHTML = shop.tuning(); return; } if (tab === 'paint') { body.innerHTML = `<p class="gline">${esc(G.paintById(d.look.bike.paint).name)}</p>${colors(G.BIKE_PAINT, d.look.bike.paint, 'bike', trailPaint().length ? 'all tight' : 'all')}${more()}`; return; }
     const t = T.find((s) => s.id === tab), hub = tab === 'hub', cur = hub ? [G.HUB_SOUNDS[G.hubOf(save)].id] : look()[tab], items = t.items || [];
     const card = (it) => { const on = cur?.[0] === it.id, own = hub || has(tab, it), pic = shot(tab, it.id); return `<button class="gitem ${pic ? 'pic' : ''} ${on ? 'on' : ''} ${own ? '' : 'buy'}" data-a="item:${it.id}" aria-pressed="${on}">${pic}<strong>${esc(it.name)}</strong>${pic ? '' : `<em>${esc(it.line || '')}</em>`}${own ? `<span>${hub ? (on ? 'Takılı, dinle' : 'Dinle') : on ? 'Takılı' : 'Tak'}</span>` : `<span>${icon('gear')}${num(it.price)}</span>`}</button>`; };
     body.innerHTML = `${items.length > 1 || t.optional ? `<div class="gitems">${t.optional ? `<button class="gitem ${cur ? '' : 'on'}" data-a="item:"><strong>Yok</strong><span>${cur ? 'Çıkar' : 'Takılı değil'}</span></button>` : ''}${items.map(card).join('')}</div>` : ''}${cur && !hub ? (items.length > 1 || t.optional ? colors(t.colors || COLORS, cur[1], tab) : `<p class="gline">${esc((t.colors || COLORS).find((c) => c.id === cur[1])?.name || '')}</p>${colors(t.colors || COLORS, cur[1], tab, 'all seven')}`) : ''}`;
@@ -41,7 +44,7 @@ export function garageScreen(ui) {
   // the chosen card is always in sight; the row stays where the finger left it as long as that is the case
   const draw = () => {
     const x = body.querySelector('.gitems')?.scrollLeft || 0, was = draw.tab; draw.tab = tab; paint();
-    requestAnimationFrame(() => { for (const [row, on] of [[body.querySelector('.gitems'), body.querySelector('.gitem.on')], [q('.gtabs'), q('.gtabs .on')], [body.querySelector('.gsw'), body.querySelector('.sw.on')], [body.querySelector('.rnames'), body.querySelector('.rnames .on')]]) { if (!row || !on) continue; if (row.className === 'gitems') row.scrollLeft = was === tab ? x : 0; const r = row.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < r.left + 8 || o.right > r.right - 8) row.scrollLeft += o.left + o.width / 2 - r.left - r.width / 2; } });
+    requestAnimationFrame(() => { for (const [row, on] of [[body.querySelector('.gitems'), body.querySelector('.gitem.on')], [q('.gtabs'), q('.gtabs .on')], [body.querySelector('.gsw'), body.querySelector('.gsw:not(.more) .sw.on')], [body.querySelector('.gsw.more'), body.querySelector('.gsw.more .sw.on')], [body.querySelector('.rnames'), body.querySelector('.rnames .on')]]) { if (!row || !on) continue; if (row.className === 'gitems') row.scrollLeft = was === tab ? x : 0; const r = row.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < r.left + 8 || o.right > r.right - 8) row.scrollLeft += o.left + o.width / 2 - r.left - r.width / 2; } });
   };
   const go = (id) => { const same = groupOf(id) === groupOf(tab) && isBike(); if (id !== tab && !same) drop(); else shop.arm = shop.word = ''; tab = id; draw(); if (id === 'hub') g.spinHub?.(); }, won = () => { g.sfx('medal'); draw(); body.querySelector('.gitem.on')?.classList.add('got'); };
   ui._on(n, {

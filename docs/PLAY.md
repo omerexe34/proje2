@@ -12,7 +12,7 @@ What a ride is about, what is kept, and how the screens look. The trails themsel
 | `day` | Günün Parkuru | chosen by the date, with one thing that is different (`RULES` in `goals.js`) |
 | `free` | Serbest | no clock and no end; every trail is open |
 | `last` | Ölene Kadar | one life; every round is faster and has more in the way |
-| `chase` | Dayıdan Kaç | the dayı on his moped gets nearer whenever the rider is slow |
+| `chase` | Dayıdan Kaç | the dayı on his moped gets nearer whenever the rider is slow; after a minute he is a little faster every minute (`LATE` in `modes.js`), so nobody rides away from him for ever |
 | `duel` | Düello | another rider (`src/render/foe.js`), driven by the autopilot |
 | `tour` | Türkiye Turu | all trails one after the other with three lives (`tour.js`) |
 
@@ -31,6 +31,10 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 
 Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
 
+* **Tasks of the trails** (`src/game/tasks.js`): three for every trail, one of them in another way to play. They stay until they are done, each brings `TASK_PAY` gears, all three the paint of that trail (`TRAIL_PAINT` in `garage.js`), which nobody can buy. `at` and `all` are titles of `features` in the trail's file: whoever renames a jump there has to do it here too (`tools/try/logic.mjs list` tells).
+* **Aim of the week** (`WEEKS` in `goals.js`): one of four, from Monday to Sunday, always to be reached by going to other trails or trying other ways to play. Nothing is lost when a week passes.
+* **How long it lasts**: `need` never asks for more than two stars from every trail before it. `node tools/economy.mjs` plays the career of three kinds of people (clever, average, a child who presses everything) with the real functions and prints when what happens and where it is dull; `trails`, `ways`, `goals`, `tasks` print the tables behind the numbers. Run it after every change of a trail, of points, gears or prices.
+
 ## Garage and shop (`src/game/market.js`, `src/core/shop.js`)
 
 * Bikes: `STATS` (speed, jump, grip, tough), prices in gears in `SHOP`, five steps of tuning each. `run.base` gets the numbers when a ride begins.
@@ -46,7 +50,7 @@ One picture, white type on it, a single colour.
 * No boxes around entries: a line between them. Sheets come from below, their upper edge falls to the right like a trail. The thin line under a name is the real profile of that trail.
 * The main button always lies at the bottom, under the thumb. Everything that is pressed is at least 44 px high, no type below 13 px.
 * The button for the next ride, on the first and on the last screen, carries the hill it goes down as its upper edge (`ui.rideButton()`).
-* While riding one voice speaks at a time. A landing is one message: the trick, below it the name of the jump. What loses its place within 0.65 s becomes the second line of the next call, so that nothing won flashes by unread. Neighbours never talk into a tip or a call and say nothing twice before everything has been said; a pennant waits until it is quiet. `node tools/try/first.mjs <out>` rides the first three rides of a newcomer, lists every message with its time and takes its picture: stay below 35 in the first ride.
+* While riding one voice speaks at a time. A landing is one message: the trick, below it the name of the jump. What loses its place within 0.65 s becomes the second line of the next call, so that nothing won flashes by unread. Neighbours never talk into a tip or a call and say nothing twice before everything has been said; a pennant waits until it is quiet. `node tools/try/first.mjs <out>` rides the first three rides of a newcomer, lists every message with its time and takes its picture: stay below 35 in the first ride. `node tools/try/words.mjs` needs no graphics and eight seconds: do all calls fit on every phone, does the name of a jump stay in one line, who may speak when. Run it after every change of `.toast`, `.say` or `shout()`.
 * While riding nothing asks the page for its layout, and numbers are written only when they change (`ui.sayW`, `src/ui/ui.js`): one such question costs more than drawing the whole display.
 * Pictures of the menu: `node tools/heroes.mjs` takes them in the real game (`assets/ui/hero/`). Icon, start picture and store pictures: `tools/mobile/*.mjs`.
 

@@ -3,14 +3,14 @@ import { icon, lineIcon, trickIcon } from './icons.js';
 import { STAGES, LEVELS, levelById, profileOf } from '../game/levels/index.js';
 import { garageScreen } from './garage.js';
 import { shopBadge, tried } from './shop.js';
-import { goalsBadge, goalsPay, goalsScreen, goalsWon } from './goals.js';
+import { goalsBadge, goalsPay, goalsScreen, goalsWon, taskAims } from './goals.js';
 import { WayHud, wayBest, wayList, wayPause, wayPick, wayResults } from './ways.js';
 import { platform } from '../core/platform.js';
 import { LIVES, NEED } from '../game/tour.js';
-import { clamp } from '../core/math.js';
+import { clamp, dots } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), dec = (n) => n.toFixed(1).replace('.', ',');
+const num = dots, dec = (n) => n.toFixed(1).replace('.', ',');
 export const clockText = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${dec(s)}`; };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -161,11 +161,11 @@ export class UI {
   countdown(n) {
     this.cnt?.remove(); const g = this.g, T = g.tour, c = this.cnt = el(`<div class="count">${n || 'Sür!'}</div>`); this.over.append(c); setTimeout(() => { c.remove(); if (this.cnt === c) this.cnt = null; }, 760);
     // before the start: a newcomer learns the stick, everybody else sees what the trail still has to give
-    if (g.state === 'count' && !g.run.time && n) { if (this.fresh && g.run.hand && !this.s.taught.steer) this.hint('steer'); else if (!T && !g.ways.mode && !this.fresh && !this.e.pts.firstChild) { const a = this.aims(true); if (a) this.e.pts.innerHTML = a; } }
+    if (g.state === 'count' && !g.run.time && n) { if (this.fresh && g.run.hand && !this.s.taught.steer) this.hint('steer'); else if (!T && !g.ways.mode && !this.fresh && !this.e.pts.firstChild) { const a = this.aims(true); if (a) this.e.pts.innerHTML = a; } else if (g.ways.mode && !T && !this.fresh && !this.e.pts.firstChild) this.e.pts.innerHTML = taskAims(g.ways.goals, g.def.id, g.ways.mode.id); }
     if (!n) { setTimeout(() => { this.e.pts.querySelector('.aims')?.remove(); if (T && !g.run.crashes && g.run.time < 2 && this.name === 'hud') this.toast(`${T.stage + 1}. parkur<small>${T.stage ? 'Daha hızlı, daha zor' : `Düşme, her parkurda ${NEED} hareket yap`}</small>`, '', 1700); }, 780); }
   }
   // The three stars of the trail and what they want. open: only while one of them is missing
-  aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
+  aims(open = false) { const g = this.g, l = g.def, G = l?.goals, own = g.save.best(l?.id)?.stars || []; if (!G?.score || l.endless || (open && own.every(Boolean) && own.length)) return open && G?.score ? taskAims(g.ways.goals, l.id, 'race') : ''; return `<div class="aims">${[`${num(G.score)} puan`, `${clockText(G.time)} altı`, `${Math.ceil(g.track.total * 0.9)} dişli`].map((t, i) => `<div>${icon('star', own[i] ? 'on' : '')}<span>${t}</span></div>`).join('')}</div>`; }
   // What the neighbours have to say, in a bubble over their heads (place(x, y): from the game, every frame)
   // One voice at a time: nobody talks into a tip, a call in the middle or a pennant, not even to say goodbye; what the dayı mutters while he runs comes only after a pause,
   // and who has just said something does not call after the slipper as well (only the warning before a slipper cuts off the sentence before it)
@@ -221,7 +221,7 @@ export class UI {
   _purse(more = '') { const n = this.g.save.stars(); return `<div class="purse"><span role="img" aria-label="${num(this.s.gears)} dişli">${icon('gear')}${num(this.s.gears)}</span><span role="img" aria-label="${n} yıldız">${icon('star')}${n}</span>${more}</div>`; }
   _stars(id) { const b = this.g.save.best(id), s = b?.stars || [], n = s.filter(Boolean).length; return `<span class="stars" role="img" aria-label="3 yıldızdan ${n} tanesi senin">${[0, 1, 2].map((i) => icon('star', s[i] ? 'on' : '')).join('')}${b && b.score >= levelById(id)?.goals.gold ? '<em>Altın</em>' : ''}</span>`; }
   // Where to go from here: the first open trail after this one that still has stars to give, then from the top, else just the next one
-  nextFor(id) { const g = this.g, L = LEVELS.filter((l) => l.ready && !l.endless && g.unlocked(l)), i = L.findIndex((l) => l.id === id), R = [...L.slice(i + 1), ...L.slice(0, Math.max(0, i))], n = (l) => (g.save.best(l.id)?.stars || []).filter(Boolean).length; return R.find((l) => n(l) < 3) || R[0] || null; }
+  nextFor(id) { const g = this.g, L = LEVELS.filter((l) => l.ready && !l.endless && g.unlocked(l)), i = L.findIndex((l) => l.id === id), R = [...L.slice(i + 1), ...L.slice(0, Math.max(0, i))], n = (l) => (g.save.best(l.id)?.stars || []).filter(Boolean).length; return R.find((l) => n(l) < 3) || R.find((l) => g.ways.goals.next(l.id)) || R[0] || null; }
   // What the trail still wants for its stars, in a few words
   wants(l) { const b = this.g.save.best(l.id), G = l.goals, s = b?.stars || []; return [G.score && !s[0] && `${num(G.score)} puan`, G.time && !s[1] && `${clockText(G.time)} altı`, !s[2] && l.gears && `${l.gears} dişli`].filter(Boolean); }
 
@@ -230,7 +230,8 @@ export class UI {
     const g = this.g, W = g.ways, fresh = this.rookie, list = () => LEVELS.filter((l) => !l.endless && (W.fixed ? l.id === W.fixed : l.ready)), sel = () => { const L = list(); return L.find((l) => l.id === this.s.level) || L[0] || LEVELS[0]; };
     const info = (l) => {
       if (!W.open(l)) return `${lineIcon('lock')}<span>${esc(l.line)}</span>`; const race = W.pick.id === 'race' || W.pick.id === 'tour', b = g.save.best(l.id); if (!race) return `<span>${wayBest(W, l.id) || esc(l.line)}</span>`; if (!b) return `${fresh ? '' : this._stars(l.id)}<span>${esc(l.line)}</span>`;
-      const w = this.wants(l), gold = b.score >= l.goals.gold; return `${this._stars(l.id)}<span>${w.length && w.length < 3 ? `Eksik: ${w.join(', ')}` : `${gold || w.length ? '' : 'En iyi '}${num(b.score)} puan, ${clockText(b.time)}`}</span>`;
+      const w = this.wants(l), gold = b.score >= l.goals.gold, t = w.length ? null : W.goals.next(l.id); if (t) return `${this._stars(l.id)}${lineIcon('goals')}<span>${esc(t.text)}</span>`;
+      return `${this._stars(l.id)}<span>${w.length && w.length < 3 ? `Eksik: ${w.join(', ')}` : `${gold || w.length ? '' : 'En iyi '}${num(b.score)} puan, ${clockText(b.time)}`}</span>`;
     };
     const n = el(`<div class="scr home"><div class="hero"></div><div class="top"><h1>Dik İniş</h1>${this._purse(`<button data-a="full" aria-label="Tam ekran">${lineIcon('full')}</button>`)}</div><div class="bottom"><div class="at"><span></span><button data-a="all"><b></b>${lineIcon('right')}</button></div><div class="names" role="tablist" aria-label="Parkur"></div><div class="info"></div><div class="wp"></div><button class="go hill" data-a="play" data-first>${this._hill()}<span></span></button><div class="nav">${g.hasGarage ? `<button data-a="garage">${lineIcon('bike')}Garaj${fresh ? '' : shopBadge(g)}</button>` : ''}<button data-a="goals">${lineIcon('goals')}Görevler${fresh ? '' : goalsBadge(W.goals)}</button><button data-a="settings">${lineIcon('set')}Ayarlar</button></div></div></div>`);
     const q = (s) => n.querySelector(s), row = q('.names'), hero = q('.hero'), go = q('.go'), [hill, rim] = go.querySelectorAll('path'); let wait = 0, late = 0;
@@ -251,7 +252,7 @@ export class UI {
     return this._on(n, { pick: (id, b) => { if (b.classList.contains('on')) { play(); return; } choose(id); to(b); }, play, settings: () => { this.from = 'menu'; this.show('settings'); }, goals: () => this.show('goals'), garage: () => g.garage(), full: () => g.fullscreen(),
       foe: (i) => { W.S.foe = +i; g.save.write(); draw(); }, opt: (k) => { W.S.opt[k] = !W.S.opt[k]; g.save.write(); draw(); },
       // every trail at once: a strip of its picture, its stars, what it still wants; the chosen one shows more
-      all: () => { const s = g.save.stars(), nx = fresh ? null : this.nextFor(''), at = sel().id; this.sheet(`Parkurlar<small>${s} / ${list().length * 3} yıldız</small>`, `<div class="strips">${list().map((l) => { const open = W.open(l), on = l.id === at, need = l.need - s; return `<button data-a="spot:${l.id}" class="${on ? 'on' : ''}${open ? '' : ' shut'}" style="background-image:url(${stripOf(l.id, on)})"${on ? ' aria-current="true"' : ''}><span><b>${esc(l.name)}</b><small>${esc(l.place)}${l === nx ? '<i class="spot"></i>Sıradaki' : ''}</small></span>${!open ? `<span class="wants">${need} yıldız daha${lineIcon('lock')}</span>` : fresh || g.save.best(l.id) ? this._stars(l.id) : '<span class="wants">Yeni</span>'}${on ? `<svg class="ln" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${l.path || ''}"/></svg>` : ''}</button>`; }).join('')}</div>`, { spot: (id) => { this.shut(); choose(id); to(row.querySelector(`[data-a="pick:${id}"]`), false); } }); },
+      all: () => { const s = g.save.stars(), nx = fresh ? null : this.nextFor(''), at = sel().id; this.sheet(`Parkurlar<small>${s - (g.save.best('sonsuz')?.stars || []).filter(Boolean).length} / ${list().length * 3} yıldız</small>`, `<div class="strips">${list().map((l) => { const open = W.open(l), on = l.id === at, need = l.need - s; return `<button data-a="spot:${l.id}" class="${on ? 'on' : ''}${open ? '' : ' shut'}" style="background-image:url(${stripOf(l.id, on)})"${on ? ' aria-current="true"' : ''}><span><b>${esc(l.name)}</b><small>${esc(l.place)}${l === nx ? '<i class="spot"></i>Sıradaki' : ''}</small></span>${!open ? `<span class="wants">${need} yıldız daha${lineIcon('lock')}</span>` : fresh || g.save.best(l.id) ? this._stars(l.id) : '<span class="wants">Yeni</span>'}${on ? `<svg class="ln" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${l.path || ''}"/></svg>` : ''}</button>`; }).join('')}</div>`, { spot: (id) => { this.shut(); choose(id); to(row.querySelector(`[data-a="pick:${id}"]`), false); } }); },
       ways: () => this.sheet('Nasıl süreceksin?', wayList(W, sel().id, g.save.stars()), { way: (id) => { W.choose(id); this.shut(); fill(); } }, 'broad') });
   }
   _goals() { return goalsScreen(this); }
@@ -263,7 +264,7 @@ export class UI {
   _pause() {
     // (nothing drawn yet: the phone had closed the game in the middle of a ride)
     const g = this.g, line = (a, t) => `<button data-a="${a}">${t}</button>`;
-    return this.page('low', `<h2>Mola</h2>${this.last.map ? '' : `<p>Yarım kalan sürüşün: ${esc(g.def.name)}, ${clockText(g.run.time)}</p>`}${g.tour || g.ways.mode ? '' : this.aims()}${wayPause(g.ways)}<div class="list">${g.tour ? '' : line('re', 'Baştan başla')}${line('settings', 'Ayarlar')}${line('help', 'Nasıl oynanır')}${line('quit', g.tour ? 'Turu bitir' : g.ways.mode?.loop && (g.ways.mode.far ?? g.run.metres) >= 150 ? 'Burada bitir' : 'Menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
+    return this.page('low', `<h2>Mola</h2>${this.last.map ? '' : `<p>Yarım kalan sürüşün: ${esc(g.def.name)}, ${clockText(g.run.time)}</p>`}${g.tour || g.ways.mode ? '' : this.aims()}${wayPause(g.ways)}${g.tour ? '' : taskAims(g.ways.goals, g.def.id, g.ways.mode?.id || 'race')}<div class="list">${g.tour ? '' : line('re', 'Baştan başla')}${line('settings', 'Ayarlar')}${line('help', 'Nasıl oynanır')}${line('quit', g.tour ? 'Turu bitir' : g.ways.mode?.loop && (g.ways.mode.far ?? g.run.metres) >= 150 ? 'Burada bitir' : 'Menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
       { go: () => g.resume(), to: (x) => { g.ways.mode?.back?.(+x); g.resume(); }, re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } });
   }
   _help() {
@@ -307,6 +308,7 @@ export class UI {
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
+    const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`, lineIcon('goals'));
     const L = LEVELS.filter((l) => l.ready && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
   }
   // The big number runs up to what was reached

@@ -123,13 +123,15 @@ export class CityWorld {
   folkShadow(on) { const l = this.light, c = l?.shadow.camera; this.wide = on ? 2 : 1; U.uFolkK.value.set(1 / this.wide, 0, 0, 0); if (!l) return; c.right = this.box * (on ? 3 : 1); c.updateProjectionMatrix(); this._shade(); }
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
   xr = (z, o) => { const c = this.cam; if (this._back) { o[0] = c.position.x - 60; o[1] = c.position.x + 60; return o; } const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); o[0] = c.position.x + d * this._ta; o[1] = this._tb === null ? far : Math.min(far, c.position.x + d * this._tb); return o; };
+  // The same for a list of placed things (kits.js); low: from there on in any case
+  sight(P, low) { const c = this.cam.position; P.view(c.x, c.z, this._ta, this._tb === null ? Infinity : this._tb, c.x + (this.biome.reach || 130), this._back ? 60 : 0, low); P.update(); }
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);
     this._back = Math.abs(yaw) > 1.62 || yaw - hf < -1.42; this.placer.low = yaw > 0.6 || yaw < -1.9; this.far.group.visible = yaw < 0.75; this.placer.x = cam.position.x; this.placer.eye = cam.position;
     // gates, washing lines and posts between the camera and the rider: he is seen through a soft window in them (kits.js, PEEK)
     { const Q = this._pk || (this._pk = V()), P = U.uPeek.value, f = cam.projectionMatrix.elements; Q.set(hero.x, hero.y + 0.4, hero.z || 0).applyMatrix4(cam.matrixWorldInverse); const d = -Q.z; U.uPeekD.value = Math.max(0, d - 0.75); if (d > 0.5) P.set(Q.x * f[0] / d - f[8], Q.y * f[5] / d - f[9], d / (f[0] * 0.75), d / (f[5] * 1.2)); }
-    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.placer.update(this.xr); this._yards(); this.wet?.update(cam);
+    U.uHero.value.set(hero.x, hero.y, hero.z || 0, hero.speed || 0); this.sight(this.placer); this._yards(); this.wet?.update(cam);
     // the shadow box holds just the hero: sharp shadows from a small map
     const l = this.light, sun = this.sunAt(hero.x); l.intensity = this.look.power * (0.10 + 0.90 * sun); const R = this._r || (this._r = V()), Up = this._u || (this._u = V()), P = this._p || (this._p = V()), k = 2 * this.box / l.shadow.mapSize.y; P.set(hero.x, hero.y + 0.45, hero.z || 0); R.set(0, 1, 0).cross(this.sun).normalize(); Up.crossVectors(this.sun, R); const a = P.dot(R), b = P.dot(Up); P.addScaledVector(R, Math.round(a / k) * k - a).addScaledVector(Up, Math.round(b / k) * k - b); l.target.position.copy(P); l.position.copy(P).addScaledVector(this.sun, 6); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.updateMatrices(l); { const M = U.uShadowM.value.copy(l.shadow.matrix).elements; if (this.wide === 2) for (let i = 0; i < 16; i += 4) M[i] *= 2; } if (l.shadow.map) U.uShadowT.value = l.shadow.map.depthTexture;
     U.uHeroC.value.w = this.look.night ? 1 : sun; this._feet(hero);

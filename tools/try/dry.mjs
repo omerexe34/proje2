@@ -25,7 +25,7 @@ class NoHero {
 }
 const thing = { look: () => ({ colors: ['#fff'], props: ['kasa'], name: 'Kasa' }), set() {} };
 class NoWorld { constructor(track, biome) { Object.assign(this, { track, biome, scene: new T.Scene(), smash: thing, rain: null, H: (x) => track.top(x), kits: { failed: [], release() {} }, sun: null, disposed: false }); } emit() {} update() {} dispose() { this.disposed = true; } applyQuality() {} async pictures() {} crowdAt() { return false; } }
-const noFx = () => ({ g: [{}, {}, {}], p: { clear() {} }, tr: {}, tf: {}, on: null, under: () => ({ steps: false }), ...Object.fromEntries(['burst', 'bits', 'sparks', 'pickup', 'confetti', 'paper', 'ride', 'update', 'reset'].map((k) => [k, () => {}])) });
+const noFx = () => ({ g: [{}, {}, {}], p: { clear() {} }, tr: {}, tf: {}, on: null, under: () => ({ steps: false }), ...Object.fromEntries(['burst', 'slam', 'bits', 'sparks', 'pickup', 'confetti', 'shower', 'paper', 'ride', 'update', 'reset'].map((k) => [k, () => {}])) });
 // The screens: only which one is open, and what a player can press there. Every number of the riding display is looked at
 export class NoUI {
   constructor(g) { this.g = g; this.name = ''; this.seen = []; this.said = []; this.bad = ''; this.way = { place: () => null }; this.big = this.tip = this.say = null; this.open = null; this.last = {}; }
