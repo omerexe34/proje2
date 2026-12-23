@@ -11,7 +11,7 @@ const HEAD = { az: 52, el: 7, on: /^helmet|PAINT_Helmet|M_Black|M_Bolt|strap/i }
   { slot: 'neck', id: 'karbon', c: 'kor', az: 38, el: 24, bone: 'chest', part: 'body' },
   ...['hafif', 'sert', 'uzun'].map((id) => ({ slot: 'knee', id, c: 'kor', az: 34, el: 8, part: 'body' })), ...['hafif', 'sert'].map((id) => ({ slot: 'elbow', id, c: 'kor', az: 118, el: 12, part: 'body', side: 1 })),
   { slot: 'pack', id: 'kucuk', c: 'kor', az: 146, el: 16, bone: 'hips', part: 'body' },
-  ...['dh', 'v', 't', 'c'].map((id) => ({ slot: 'bike', id, c: 'fabrika', az: 90, el: 3, part: 'bike', fill: 0.97 })),
+  ...['dh', 'v', 't', 'c'].map((id) => ({ slot: 'bike', id, c: 'f-' + id, az: 90, el: 3, part: 'bike', fill: 0.97 })),
 ];
 setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 900000);
 const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1 })).newPage(); p.on('pageerror', (e) => console.log('ERR', e.message, e.stack?.split('\n')[1])); p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) console.log(m.text().slice(0, 300)); });
