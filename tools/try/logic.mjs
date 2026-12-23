@@ -6,7 +6,7 @@
 import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.mjs';
 import { trailOf, dayOf, Goals, POOL, levelOf } from '../../src/game/goals.js';
 import { Trace } from '../../src/game/trace.js';
-import { TASKS } from '../../src/game/tasks.js';
+import { TASKS, TrailTasks, tasksOf } from '../../src/game/tasks.js';
 import { TRAIL_PAINT } from '../../src/game/garage.js';
 import { SEEN } from '../../src/game/hazards.js';
 import { Tour } from '../../src/game/tour.js';
@@ -37,6 +37,8 @@ await part('list', async () => {
   T.forEach((l, i) => { ok(l.need <= i * 2, `${l.id} asks for ${l.need} stars, but only ${i} trails come before it`); if (i) ok(l.need >= T[i - 1].need, `${l.id} (${l.need} stars) opens before ${T[i - 1].id} (${T[i - 1].need}), which stands in front of it`); ok(l.path && l.gears > 10, `${l.id}: no line or no gears for the menu`); is(L.nextOf(l.id)?.id, ids[i + 1], 'the trail after ' + l.id); });
   // three tasks for every trail, and the jumps they name are there; the paint they bring
   for (const l of T) { const names = (await import(`../../src/game/levels/${l.id}.js`)).default().features.map((f) => f.title), A = TASKS[l.id] || []; is(A.length, 3, `tasks of ${l.id}`); for (const t of A) for (const n of t.all || (t.at ? [t.at] : [])) ok(names.includes(n), `task "${t.text}": no jump of ${l.id} is called ${n}`); is(TRAIL_PAINT.filter((p) => p.trail === l.id).length, 1, `paint of ${l.id}`); }
+  // with the help "Kolay" nobody gets up a wall or onto a roof: no task asks for that, and the other one can be done
+  { const K = new TrailTasks(), R = { track: { features: [] } }, fly = (n) => (K.on({ type: 'land', x: 9, from: { x: 2 } }, R), K.on({ type: 'scored', tricks: n }, R)); for (const l of T) ok(!tasksOf(l.id, true).some((t) => t.up), `Kolay: a task of ${l.id} asks for walls and roofs`); K.begin('balat', 'race', 0, true); is(fly(5), null, 'task after 5 of 8 tricks'); is(fly(3)?.text, tasksOf('balat', true)[1].text, 'task after 8 tricks'); is(K.got, 2, 'the bit of that task'); is(fly(9), null, 'the same task a second time'); }
   // the tour goes through every one of them, wherever it begins
   for (const id of ids) { const t = new Tour(id), seen = new Set(); is(t.map, id, 'the tour begins at'); for (let i = 0; i < ids.length; i++) { seen.add(t.map); t.next(); } is(seen.size, ids.length, `trails of the tour from ${id}`); is(t.map, id, 'after the last trail the tour begins anew at'); }
   // a year of trails of the day: each of them comes, and each rule
@@ -188,6 +190,8 @@ await part('ends', async () => {
     const h = await game({ save: FULL({ best: { ...all, balat: { ...done(), time: 45 } } }) }); await go(h, 'race', 'balat'); ride(h, 200, { hands: 'masher' }); ok(h.results.r.time > 45 && !h.save.d.trace.balat, 'a ride that was no record rides along as the best one'); }
   // a level, its present and a paint that were won in a ride without a last screen are told on the next one
   for (const act of ['quit', 'restart']) { let xp = 0; while (levelOf(xp).level < 5) xp++; const g = await game({ save: FULL({ goals: { on: [], old: [], maps: [], done: 5, xp: xp - 5, own: { balat: 6 } } }) }); await go(g, 'race', 'balat'); ride(g, 200, { stop: () => g.ways.goals.T.got }); g.pause(); g[act](); if (g.state === 'menu') await go(g, 'race', 'balat'); ride(g, 200); const R = g.results.goals; ok(R.level?.from === 4 && !!R.level.gift?.item && R.paint === 'balat', `won in a ride that was left (${act}), and not told: level ${JSON.stringify(R.level)}, paint "${R.paint}"`); }
+  // "Kolay" keeps him on the street: no goal sends him to a wall or a roof there, and one that is on the list already is replaced
+  for (const help of ['easy', 'normal']) { const g = await game({ save: FULL({ goals: { on: ['transfer', 'gears', 'flip1'].map((k) => ({ k, t: 0, h: 0 })), old: [], maps: [], done: 0, xp: 0 } }) }), G = g.ways.goals, up = () => count(G.S.on, (q) => (q.k.startsWith('transfer') ? 1 : 0)); g.save.d.set.help = help; let n = 0, full = true; await go(g, 'race', 'balat'); ride(g, 9); g.pause(); g.quit(); for (let i = 0; i < 200; i++) { n += up(); full &&= G.S.on.length === 3; G.S.on = []; G.S.done = i % 40; G.S.xp = i * 31; G._fill(); } ok(help === 'easy' ? !n : n > 0, `${help}: ${n} of 600 goals need a wall or a roof`); ok(full, `${help}: fewer than three goals`); }
   // the record of before, also after a look at another app in the middle of the ride
   { const g = await game({ save: FULL({ modes: { ...FULL().modes, best: { 'last/balat': { metres: 100, score: 10, runs: 3 } } } }) }); await go(g, 'last', 'balat'); ride(g, 20); await look(); g.resume(); ride(g, 3); g.run.sim.crash('test'); ride(g, 6); is(g.results.old?.metres, 100, 'the old record on the last screen'); is(g.save.d.modes.best['last/balat'].runs, 4, 'rides that were counted'); }
   // the tour is open from the first day: no star opens it. Everything back to the first day: no task is done

@@ -6,6 +6,7 @@ import { lent, shopBadge, tried } from './shop.js';
 import { goalsBadge, goalsPay, goalsScreen, goalsWon, taskAims } from './goals.js';
 import { WayHud, bestLine, wayBest, wayList, wayPause, wayPick, wayResults } from './ways.js';
 import { platform } from '../core/platform.js';
+import { view } from '../core/screen.js';
 import { LIVES, NEED } from '../game/tour.js';
 import { clamp, dots } from '../core/math.js';
 
@@ -134,7 +135,7 @@ export class UI {
   // The mirror opens or closes: the words have another place now
   moved() { this.last.of = ''; if (this.big) this._box(this.big.n, this.big); }
   // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
-  _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
+  _hit(B, gap, rising) { const d = this.at, m = view.w / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * view.h : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
   _aside(B) { B.side = true; B.n.classList.add('low'); this._box(B.n, B); }
   // He leans into it even there (a trick with his whole body): then it goes, the call after the landing says it all
   _over(B) { const d = this.at; return !!d && d.left < B.half * 2 && d.top < B.end && d.base > B.from; }

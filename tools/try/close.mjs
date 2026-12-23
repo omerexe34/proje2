@@ -1,6 +1,7 @@
 // Rider and bike from very near, in the light of the workshop: seams, straps, neck, hands on the bar, feet on the pedals, in any pose.
 //   node tools/try/close.mjs <out> "kaan,defne" "head:-30:8:0.5 chest:180:20:0.7 …" [bike=dh] [pose=idle] [quality=medium] [size=520x520] [dpr=1] [wear=helmet:retro:gece,chest:…] [each=…] [paint=…]
 //   a view: bone[+x,y,z metres, forward up right]:angle round him (0 from the front, -90 his right side, 90 his left, 180 from behind):angle above (degrees):height of the picture in metres
+//   dirt=0.6: as after a ride through mud (0 … 1)
 //   bare=1: without helmet and goggles, as where the rider is chosen; mood=blink:1,joy:1,effort:1; gaze=0: he looks straight ahead and not into the lens
 //   pose: idle, or a name from POSE_PRESETS (render/riderPoses.js); several with commas. → <out>_<rider>_<pose>_<n>.png
 import { createRequire } from 'node:module'; import { startServer } from '../serve.mjs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
@@ -9,14 +10,14 @@ const { port } = await startServer(0), b = await chromium.launch(), p = await (a
 await p.addInitScript((s) => localStorage.setItem('dik-inis-v1', JSON.stringify(s)), { level: 'balat', look: { rider: who.split(',')[0], bike: { model: bike, ...(paint ? { paint } : {}) }, riders: Object.fromEntries(who.split(',').map((r) => [r, Object.fromEntries(wear.split(',').filter(Boolean).map((v) => v.split(':')).map(([s, i, c]) => [s, i ? [i, c || 'gece'] : null]))])) }, bikes: { own: ['dh', 'v', 't', 'c'], up: {}, paid: [], tried: { day: '', ids: [] } }, set: { quality: q } });
 await p.goto(`http://127.0.0.1:${port}/index.html?level=balat`); await p.waitForFunction('window.__game?.state==="menu"'); await p.evaluate(() => { __game.stage.auto = false; __game.garage(); }); await p.waitForFunction('__game.state==="garage" && __game.room?.on && !__game._fd && !__game.busy'); await p.addStyleTag({ content: '#ui{visibility:hidden!important}' });
 const calm = () => p.waitForFunction('!__game.busy'); await p.evaluate(async (bare) => { const g = __game; g.garageFocus(bare ? 'rider' : 'helmet'); await g._wait; if (!!g.save.bare !== bare) { g.save.bare = bare; await g.dress(); } }, !!bare); await calm();
-await p.evaluate(async ([mood, gaze]) => {
-  const g = __game, { POSE_PRESETS, applyBike, newState } = await import('./src/render/riderPoses.js'), T = await import('./vendor/three/three.module.min.js').catch(() => import('three')); g.frame = () => {}; g.room.scene.background = new T.Color('#5c6268'); const D = Math.PI / 180;
+await p.evaluate(async ([mood, gaze, dirt]) => {
+  const g = __game, { SOIL } = await import('./src/render/mud.js'), { POSE_PRESETS, applyBike, newState } = await import('./src/render/riderPoses.js'), T = await import('./vendor/three/three.module.min.js').catch(() => import('three')); g.frame = () => {}; g.room.scene.background = new T.Color('#5c6268'); const D = Math.PI / 180;
   window.pose = (n) => { const H = g.hero; if (n === 'idle') { for (let i = 0; i < 40; i++) H.update(g.run, 1 / 60); return; } Object.assign(H.S, newState(), { crouch: 0.15, crank: 0 }, POSE_PRESETS[n] || {}); const B = H.anim.solve(); applyBike(H.bike, B, { rear: 0.05, front: 0.05 }); H.root.quaternion.identity(); H.bikeHolder.position.copy(H.root.position); H.bikeHolder.quaternion.copy(H.root.quaternion); H.group.updateMatrixWorld(true); for (let i = 0; i < 60; i++) H.rig.updateTail(1 / 60, null); };
   window.shoot = (v) => { const [at, az, el, size] = v.split(':'), [, bone, off] = at.match(/^([A-Za-z0-9]+)\+?(.*)$/), o = off ? off.split(',').map(Number) : [0, 0, 0], R = g.room, H = g.hero, c = g.stage.camera; g.ga.a = -90 - 0; R.update(1, g.ga, [0, 0, 1, 1]); const t = R.turn; t.rotation.y = 0; R._stand(); t.updateMatrixWorld(true); const B = H.rig.bones[bone] || H.bike.nodes[bone] || H.rig.anchor[bone], q = new T.Vector3().setFromMatrixPosition(B.matrixWorld); q.x += o[0]; q.y += o[1]; q.z += o[2] || 0;
     const a = az * D, e = el * D, d = 2.6, up = c.up; c.clearViewOffset(); c.fov = 2 * Math.atan(size / 2 / d) / D; c.near = 0.05; c.position.set(q.x + d * Math.cos(e) * Math.cos(a), q.y + d * Math.sin(e), q.z - d * Math.cos(e) * Math.sin(a)); up.set(0, 1, 0); c.lookAt(q); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
     { const f = H.face; if (f) { f.look(gaze ? c.position : null); f.t = 99; f.blink = 0; for (let i = 0; i < 30; i++) f.update(1 / 30, 0, 0, 0); for (const [i, n] of ['blink', 'joy', 'effort'].entries()) { const k = mood.match(new RegExp(n + ':([0-9.]+)')); if (k) f.moods[i] = +k[1]; } } }
-    for (const m of R.parts) m.material.visible = el > -1; R.fresh(); for (let i = 0; i < 6; i++) R.render(0); };
-}, [mood, gaze]);
+    for (const m of R.parts) m.material.visible = el > -1; R.fresh(); if (dirt) SOIL.uSoil.value.set(dirt, 0.15, 0.6, 1); for (let i = 0; i < 6; i++) R.render(0); };
+}, [mood, gaze, +named('dirt', 0)]);
 // one outfit after the other in the same page: each=helmet:yaris:kutup+goggles:yaris:kutup,helmet:retro:gece+goggles: … → <out>_<rider>_<pose>_<outfit>_<n>.png
 const each = named('each', '').split(',');
 for (const r of who.split(',')) for (const [k, fit] of each.entries()) {

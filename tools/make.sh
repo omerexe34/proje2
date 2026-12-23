@@ -45,6 +45,10 @@ case $what in
       kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d --out $f; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
       street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
+  # crowd uludag,balat [only=person_a,person_c size=512] [see=all|person_a,person_a_r] [ride=90,end+0.8]: spectators → assets/models/kit_crowd_<look>.glb, then pictures of them in the game
+  crowd) a=(); s=; x=; for k in "$@"; do case $k in see=*) s=${k#see=};; ride=*) x=${k#ride=};; *) a+=("$k");; esac; done; $BAKE_PY -W ignore tools/bake/kit_crowd.py ${id//,/ } jobs=4 "${a[@]}"; mkdir -p tmp/made/crowd; cp -r tmp/crowd/drape tmp/made/crowd/ 2>/dev/null || true
+    [ "$s" = all ] && s=$(for k in person_a person_b person_c person_d person_e person_f person_g person_h crowd_a crowd_b crowd_c banner_a banner_b banner_c; do printf "$k,${k}_r,"; done); for k in ${id//,/ }; do [ -z "$s" ] || node tools/try/models.mjs $k only=${s%,}; [ -z "$x" ] || node tools/try/ride.mjs $k $x; done;;
+  people) $BAKE_PY -W ignore tools/bake/kit_crowd_photo.py tmp/made/people $id;;      # people a,b,crowd_c: photographs of spectators as they are modelled, before they are made light and baked
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
@@ -84,8 +88,8 @@ case $what in
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
-  folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`)
-    CLAY=tmp/made/clay_$id.png $BAKE_PY -W ignore tools/bake/folk.py $id; [ -z "$1" ] || node tools/try/folk.mjs tmp/made/folk_$id look "$1" quality=high size=560x640;;
+  folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`), then any other job with the new file in place: folks dayi <list> rear balat chase 7/5 medium 2
+    CLAY=tmp/made/clay_$id.png $BAKE_PY -W ignore tools/bake/folk.py $id; [ -z "$1" ] || node tools/try/folk.mjs tmp/made/folk_$id look "$1" quality=high size=560x640; shift || true; [ $# -eq 0 ] || bash tools/make.sh "$@";;
   folk) node tools/try/folk.mjs tmp/made/folk_$id "$@";;                      # folk a measure [trail=balat]; folk a look dayi:run:1.2:60:8:2.1_teyze:idle:1:20:5:0.6:head: dayı, teyze and the dog in numbers and close up
   rider) # rider kaan parts=shoes shoes [look=footR:180:18:0.32_footR:-90:8:0.4] [pose=attack]: stages of tools/blender/rider_a.py, the new parts go into the finished file, then pictures of it in the game (Blender as a module is fetched when it is missing)
     $BAKE_PY -c 'import bpy' 2> /dev/null || { sudo apt-get install -y -q libxxf86vm1 libxi6 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1 || true; $BAKE_PY -m pip install -q bpy==5.3.1; }
@@ -105,7 +109,7 @@ case $what in
   headshot) $BAKE_PY -W ignore tools/human/rider_face.py make $id && $BAKE_PY tools/human/rider_face_body.py && node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # headshot kaan head:-28:4:0.36 bare=1 quality=high: makes the head anew and photographs it in the game
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
-  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; [ -z "$1" ] || bash tools/make.sh close "$@";;
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; R=; A=(); for a in "$@"; do case $a in ride=*) R=${a#ride=};; *) A+=("$a");; esac; done; [ -z "$A" ] || bash tools/make.sh close "${A[@]}"; [ -z "$R" ] || bash tools/make.sh ride ${R%%:*} ${R#*:} medium 2;;      # … ride=balat:60,150: with pictures of a ride
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   pair) node tools/try/pair.mjs $id "$@";;                    # pair mardin 60+110: the same pictures without and with the fine structure close by
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there

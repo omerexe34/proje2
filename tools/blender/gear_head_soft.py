@@ -66,8 +66,8 @@ class Goggle:
         strips(t, loops, mat, False); t.C *= c; self.m.merge(t)
 
     def foam(self, s0, n0, flare=5.0, puff=1.6):
-        """Three layers of foam from the back of the frame to the face, each with a round edge, pressed 1.5 mm into the skin."""
-        ol = self.ol; A = ol.at(s0, n0); D = -ol.N; A[ol.mid, 2] = 0; E = to_face(A, D, off=-1.5); E[ol.mid, 2] = 0; d = E - A; out = -ol.S; z = ol.mid; L = np.linalg.norm(d, axis=1); d = d * (np.clip(L, 4.0, 60) / np.maximum(L, 1e-3))[:, None]
+        """Three layers of foam from the back of the frame to the face, each with a round edge. They run 7 mm into the old face form: the heads of face_<rider>.glb have flatter cheeks."""
+        ol = self.ol; A = ol.at(s0, n0); D = -ol.N; A[ol.mid, 2] = 0; E = to_face(A, D, off=-7.0); E[ol.mid, 2] = 0; d = E - A; out = -ol.S; z = ol.mid; L = np.linalg.norm(d, axis=1); d = d * (np.clip(L, 4.0, 60) / np.maximum(L, 1e-3))[:, None]
         for (t0, t1), (v0, v1) in zip(((0, .34), (.34, .70), (.70, 1.0)), ((.5, 7.6), (8.8, 16.2), (17.2, 24.4))):
             loops = []
             for t, v, a in ((t0, v0, 35), (t1, v1, 130)):
@@ -123,21 +123,21 @@ INSET = dict(goggles_yaris=6.6, goggles_retro=9.0, goggles_hafif=4.6, glasses_ka
 
 def g_yaris():
     """Wide race goggle: cylindrical lens in a deep bevelled frame, triple foam, hinged outriggers, tear-off posts."""
-    g = Goggle('goggles_yaris', lambda p: np.hypot(p[..., 0] - 23 + 0.05 * p[..., 1], p[..., 2]) - 100); g.outline(hmax=15, turn=17); g.lens(6.2)
+    g = Goggle('goggles_yaris', lambda p: np.hypot(p[..., 0] - 23 + 0.05 * p[..., 1], p[..., 2]) - 100); g.outline(hmax=9.5, turn=10); g.lens(6.2, size=26)
     g.wall([(6.8, -3.0, -92), (6.4, 0.2, -50), (4.9, 0.9, -5), (4.4, 1.9, -20), (1.6, 1.5, 22), (-0.9, -1.6, 58), (-1.4, -7.4, 90)]); g.wall([(-1.4, -7.4, 100), (0.6, -7.7, 100), (0.6, -11.0, 95)], 'BLACK', strip='mesh', v0=10); g.wall([(0.6, -11.0, 5), (-1.8, -11.4, 40), (-2.3, -15.2, 95)], col=1); g.foam(0.2, -15.2)
     g.arm([(74.0, 79.0), (70, 86.5), (66.5, 92), (62, 98), (56.5, 103.5)], [(-3, -13, 4), (8, -12, 10), (17, -26.4, 6), (31.5, -26.4, 4), (31.5, 26.4, 4), (17, 26.4, 6), (8, 12, 10), (-3, 13, 4)], [(21.0, -23.0), (26.4, -23.0), (26.4, 23.0), (21.0, 23.0)], ARMS['goggles_yaris'], t=4.2); g.hinge((71.5, 0, 83.4), 4.6, 22); g.post(88, 2); return g
 
 
 def g_retro():
     """Old-school goggle: chunky ribbed frame, flatter recessed lens, thick foam."""
-    g = Goggle('goggles_retro', lambda p: se2(p[..., 0] - 18, p[..., 2], 104, 92, 2.6)); g.outline(hmax=15.5, turn=18.5); g.lens(8.6, 4.4, size=50)
+    g = Goggle('goggles_retro', lambda p: se2(p[..., 0] - 18, p[..., 2], 104, 92, 2.6)); g.outline(hmax=9.5, turn=10); g.lens(8.6, 4.4, size=28)
     g.wall([(9.0, -4.8, -92), (8.2, 0.6, -50), (5.0, 2.4, 0), (0.6, -0.6, 46), (-0.6, -6.0, 92)]); g.wall([(-0.6, -6.0, 100), (1.2, -6.4, 100), (1.2, -10.8, 95)], 'BLACK', strip='mesh', v0=10); g.wall([(1.2, -10.8, 5), (-1.0, -11.2, 40), (-1.2, -15.6, 95)], col=1); g.foam(0.6, -15.6, 6.0, 2.4)
     g.arm([(76.5, 72), (73.5, 80), (69, 88.5), (63.5, 97), (57, 103.2)], [(-2, -15, 4), (12, -15, 14), (24, -26.4, 5), (38.0, -26.4, 4), (38.0, 26.4, 4), (24, 26.4, 5), (12, 15, 14), (-2, 15, 4)], [(27.4, -23.0), (33.4, -23.0), (33.4, 23.0), (27.4, 23.0)], ARMS['goggles_retro'], t=3.6); return g
 
 
 def g_hafif():
     """Slim goggle: toric lens, thin bevelled rim, light skeleton outriggers."""
-    g = Goggle('goggles_hafif', lambda p: np.hypot(p[..., 0] - 26 + p[..., 1] ** 2 / 300, p[..., 2]) - 96.5); g.outline(hmax=15.5, turn=18.5); g.lens(4.2, 1.8, size=44)
+    g = Goggle('goggles_hafif', lambda p: np.hypot(p[..., 0] - 26 + p[..., 1] ** 2 / 300, p[..., 2]) - 96.5); g.outline(hmax=9.5, turn=10); g.lens(4.2, 1.8, size=26)
     g.wall([(4.6, -2.2, -92), (4.0, 0.5, -45), (2.4, 0.9, 10), (0.0, -1.0, 55), (-0.6, -4.6, 92)]); g.wall([(-0.6, -4.6, 100), (0.8, -4.9, 100), (0.8, -8.4, 95)], 'BLACK', strip='mesh', v0=12); g.wall([(0.8, -8.4, 5), (-1.2, -8.8, 40), (-1.5, -12.6, 95)], col=1); g.foam(0.2, -12.6, 5.0)
     g.arm([(76.0, 76.5), (72, 84), (68, 91), (63, 98), (57, 103.2)], [(-2, -10, 3), (10, -10, 10), (20, -26, 5), (34, -26, 4), (34, 26, 4), (20, 26, 5), (10, 10, 10), (-2, 10, 3)], [(24.2, -23.0), (29.4, -23.0), (29.4, 23.0), (24.2, 23.0)], ARMS['goggles_hafif'], t=3.0, holes=[[(11.5, -1.5), (20, -14), (20, 14), (11.5, 1.5)]]); g.hinge((73.6, 0, 80.2), 3.9, 17); return g
 
@@ -234,7 +234,7 @@ def paint_goggles():
     rng = np.arange(-330, 331, 1.0)
     for side, sg in (('R', 1), ('L', -1)):                 # the design is drawn in unrolled coordinates X (seen from outside, 0 = back centre, + = right side of the head)
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
-        box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -22, 22), 200, tf)
+        box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -23, 23), 226, tf)
         sl = lambda a_, b_, s2, v=16.0, k_=.62: np.array([(a_ - k_ * v, -v), (b_ - k_ * v, -v), (b_ + k_ * v, v), (a_ + k_ * v, v)]) * [s2, 1]
         for s2 in (1, -1):                                 # the mark between two blades, the slider at 66, from there on the second colour with a row of bars that get thinner towards the front
             if ok(24 * s2): P.poly('R', sl(17, 25, s2), 255, tf); P.poly('G', sl(28, 31.5, s2), 255, tf)
@@ -244,7 +244,7 @@ def paint_goggles():
                 for x_ in range(166, 260, 16): P.mark('G', (x_ * s2, 0), 5.2, 0, tf)
         P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges
         P.mark('B', (0, 0), 12.0, 0, tf)
-        for ch in 'GB': P.ch['rough'] = Image.composite(Image.new('L', P.ch['rough'].size, 105), P.ch['rough'], ImageChops.multiply(P.ch[ch], strip_only(P, side)))          # rubber print
+        for ch in 'GB': P.ch['rough'] = Image.composite(Image.new('L', P.ch['rough'].size, 222), P.ch['rough'], ImageChops.multiply(P.ch[ch], strip_only(P, side)))          # rubber print: dull, a lamp that mirrors in it looks like a scratch
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)
     P.h[20:264, 324:560] = (0.42 * w * np.sin(s[i] * 2 * math.pi / 6.4)).reshape(244, 236)
