@@ -2,7 +2,7 @@
 
     python tools/bake/kit_street.py --look balat                    # bakes all sets one after the other and writes the kit
     python tools/bake/kit_street.py --look balat --sets kickers     # only some sets; the others come from the cache
-    python tools/bake/kit_street.py --look balat --export           # writes the kit from the cache
+    python tools/bake/kit_street.py --look balat --export           # writes the kit from the cache  (--sheet DIR: pictures of what belongs to the race)
 Finished sets are kept in a cache folder (--cache, default: <temp>/kit_street), so every export is complete as far as the cache is."""
 import argparse, os, pickle, sys, tempfile, time, traceback
 import numpy as np
@@ -76,14 +76,16 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--look', default='balat'); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_street')); ap.add_argument('--out', default='')
-    q = ap.parse_args(); look = Look(q.look); P.Now.look = look; P.Now.lit = look.lit; d = os.path.join(q.cache, q.look + ('_draft' if q.draft else '')); os.makedirs(d, exist_ok=True)
+    ap = argparse.ArgumentParser(); ap.add_argument('--look', default='balat'); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--bake', action='store_true', help='only bake, write no kit'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_street')); ap.add_argument('--out', default=''); ap.add_argument('--sheet', default='')
+    q = ap.parse_args(); look = Look(q.look); P.Now.look = look; P.Now.lit = look.lit; d = os.path.join(q.cache, q.look + ('_draft' if q.draft else '')); os.makedirs(d, exist_ok=True); bad = []
     for key in ([] if q.export else q.sets.split(',') if q.sets else [k for k in SETS if k not in SKIP.get(q.look, ())]):
+        if key in SKIP.get(q.look, ()): continue
         t = time.time()
         try: r = bake_set(key, look, 0.5 if q.draft else 1.0, *((5, 8) if q.draft else (9, 18)))
-        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); continue
+        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); bad.append(key); continue
         with open(os.path.join(d, key + '.tmp'), 'wb') as f: pickle.dump([slim(m) for m in r], f, protocol=4)
         os.replace(os.path.join(d, key + '.tmp'), os.path.join(d, key + '.pkl')); print(f'set {key}: {time.time() - t:.0f} s', flush=True)
+    if q.bake: return sys.exit('failed: ' + ' '.join(bad) if bad else 0)
     done = []
     for key in SETS:
         p = os.path.join(d, key + '.pkl')
@@ -94,6 +96,11 @@ def main():
             done += l
     for m in done: m.name in HALF and m.extras.update(half=HALF[m.name])
     if done: out = q.out or os.path.join(ROOT, 'assets', 'models', f'kit_street_{q.look}.glb'); save_kit(out + '.tmp', done); os.replace(out + '.tmp', out)
+    if q.sheet:
+        from bake import show
+        for m in done:
+            if m.atlas[7:] not in ('kickers', 'garage', 'gates', 'hut', 'race', 'cross', 'hang') and m.name != 'lamp_modern': continue
+            lo, hi = (np.asarray(v, float) for v in m.box); c = (lo + hi) / 2; e = np.array((-0.9, -0.75, 0.42)); show([m], os.path.join(q.sheet, f'{q.look}_{m.name}.png'), eye=tuple(c + e / np.linalg.norm(e) * (np.linalg.norm(hi - lo) * 1.12 + 0.3)), at=tuple(c), fov=44, size=(480, 400), bg='#8f959b')
 
 
 class Baked:

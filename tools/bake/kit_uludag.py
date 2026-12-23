@@ -87,12 +87,14 @@ def export(q):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--sets', default=''); ap.add_argument('--export', action='store_true'); ap.add_argument('--draft', action='store_true'); ap.add_argument('--view', default=''); ap.add_argument('--quality', type=int, default=88); ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'kit_uludag')); ap.add_argument('--out', default=''); q = ap.parse_args(); look = Look('uludag'); import kit_street_parts as P; P.Now.look = look; P.Now.lit = 0.0
     if q.view: import kit_uludag_view as V; return V.main(load(q), q.view, look)
+    bad = []
     for key in ([] if q.export else q.sets.split(',') if q.sets else SETS):
         t = time.time()
         try: r = bake_set(key, look, .5 if q.draft else 1.0, *((4, 7) if q.draft else (9, 18)))
-        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); continue
+        except Exception: traceback.print_exc(); print(f'set {key} FAILED', flush=True); bad.append(key); continue
         p = os.path.join(folder(q), key); pickle.dump([slim(m) for m in r], open(p + '.tmp', 'wb'), protocol=4); os.replace(p + '.tmp', p + '.pkl'); print(f'set {key}: {time.time() - t:.0f} s', flush=True)
     if q.export or not q.sets: export(q)
+    if bad: sys.exit('failed: ' + ' '.join(bad))
 
 
 if __name__ == '__main__': sys.modules['kit_uludag'] = sys.modules['__main__']; main()

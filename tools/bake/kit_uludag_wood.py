@@ -7,7 +7,7 @@ import kit_street_parts as P
 import kit_street_race as R
 import surf as S
 from kit_street_parts import C, Mat, beam, canvas, glyph, mix, rbox, sc, spline, step, write
-from kit_street_race import BLUE, CREAM, FAR, GOLD, GREEN, INK, NEAR, RED, across, at, bale, deckmat, down, kick, over, pennant, title, top, tyres
+from kit_street_race import CREAM, FAR, INK, NEAR, RED, across, at, bale, deckmat, down, kick, over, pennant, title, top, tyres
 from kit_uludag_rocks import TAU, bark_mat, blades, earth, granite, rings, rockform, trunk_x
 from noise import fbm
 from shape import B
@@ -85,8 +85,8 @@ def kicker(name, h, angle, col, seed):
     fl = P.cloth(name + '_flag', col, CREAM, 'plain', soft=.35); pennant(b, XL - .16, 1.31, h, 1.05, fl, t.pole, t); del a; b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
 
 
-def kicker_log_s(): return kicker('kicker_log_s', .62, 17, GREEN, 131)
-def kicker_log_m(): return kicker('kicker_log_m', 1.05, 25, BLUE, 132)
+def kicker_log_s(): return kicker('kicker_log_s', .62, 17, RED, 131)
+def kicker_log_m(): return kicker('kicker_log_m', 1.05, 25, RED, 132)
 def kicker_log_l(): return kicker('kicker_log_l', 1.50, 31, RED, 133)
 
 
@@ -263,7 +263,7 @@ def signboard(name, text, w, h, fg=CREAM, bg=None, icon='mountain', sub=None, ch
     write(im, text, (x + s * 1.2 + n / 2, H * (.50 if not sub else .41)), int(H * (.72 if not sub else .56)), fg, 'BarlowCondensed-700i', spacing=6, max_width=n)
     if icon and not checker:
         for q, tx in ((.135, 'DİK İNİŞ'), (.865, 'ULUDAĞ')): write(im, tx, (W * q, H * .50), int(H * .40), CREAM, 'BarlowCondensed-600', spacing=6, max_width=W * .20)
-    if sub: write(im, sub, (W / 2, H * .82), int(H * .17), GOLD, 'BarlowCondensed-600', spacing=8, max_width=W * .6)
+    if sub: write(im, sub, (W / 2, H * .82), int(H * .17), CREAM, 'BarlowCondensed-600', spacing=8, max_width=W * .6)
     return im
 
 
@@ -296,13 +296,13 @@ def loggate(name, seed, im_text, col, H=3.75, band=.78, icon='mountain', checker
             y = -.0 if not twin else 0.; beam(b, (x - s * .08, y, H - .78), (x - s * .95, y, H + .02), .10, .12, t.beam); 
             for i in range(9): a = i * TAU / 9 + s; q = .13 + .07 * r.random(); rockform(b, x + .42 * math.cos(a), (.42 if not twin else .72) * math.sin(a), q * .35, q, q * .9, q * .8, t.rock, seed * 10 + i + 20 * (s > 0), 1, 8, .13, low=-.3)
             for z in (.95, 2.2): [b.tube([(x + .17 * math.cos(a), (-.42 if twin else 0) + .17 * math.sin(a), z + dz) for a in np.linspace(0, TAU, 9)[:-1]], .034, t.rope, 4, closed=True) for dz in (.02,)]
-            pf = P.cloth(f'{name}_p{s}', col, CREAM, 'plain', soft=.35); pennant(b, x, -.0, H + band + .05, .95, pf, t.pole, t, .62, .32, 0., 1)
+            pf = P.cloth(f'{name}_p{s}', RED, CREAM, 'plain', soft=.35); pennant(b, x, -.0, H + band + .05, .95, pf, t.pole, t, .62, .32, 0., 1)
         tubes(b, (-half - .42, -.02, H - .02), (half + .42, -.02, H - .02), .13, .12, t.pole, t.end, 10, 4, .02); tubes(b, (-half - .30, 0, H + band + .04), (half + .30, 0, H + band + .04), .11, .10, t.pole, t.end, 9, 3, .015)
         w = 2 * half - .62; im = signboard(name, im_text, w, band - .20, CREAM, bg, icon, sub, checker); m = painted(name + '_sign', im, '#8a6240' if bg is None else '#9a7450', .19, .28, seed); x0, x1, z0, z1 = -w / 2, w / 2, H + .13, H + band - .07; y = -.19; b.quad((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1), m); b.box(x0, x1, y + 1e-3, y + .05, z0, z1, t.dark, 'f')
         for i in range(5): x = x0 + .12 + (w - .24) * i / 4; [b.lathe([(.016, 0), (.016, .008), (0, .012)], t.iron, 6, x, 0, 0)] if False else b.box(x - .016, x + .016, y - .010, y, z1 - .07, z1 - .04, t.iron, 'b')
         roofed(b, -half - .34, half + .34, H + band + .13, name, seed)
         for i in range(8):                                                       # little flags on a rope under the beam
-            x = -half + .9 + i * (2 * half - 1.8) / 7; z = H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6)); ma = P.cloth(f'{name}_b{i % 3}', (col, CREAM, GOLD)[i % 3], CREAM, 'plain', soft=.35, hem=False)
+            x = -half + .9 + i * (2 * half - 1.8) / 7; z = H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6)); ma = P.cloth(f'{name}_b{i % 3}', (RED, CREAM, INK)[i % 3], CREAM, 'plain', soft=.35, hem=False)
             with b.moving(wind=lambda p, z=z: max(0., (z - p[2]) * 1.4)): b.face(((x + .13, -.02, z), (x - .13, -.02, z), (x, -.03, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5); b.face(((x - .13, -.024, z), (x + .13, -.024, z), (x, -.034, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5)
         b.tube([(x, -.022, H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6))) for x in np.linspace(-half + .3, half - .3, 12)], .008, t.rope, 4)
         for s in (-1, 1): blades(b, t.grass, [(s * half - .45, -.35, 0), (s * half + .45, -.35, 0)], 16, .28, seed + s); blades(b, t.grass, [(s * half - .45, .35, 0), (s * half + .45, .35, 0)], 12, .28, seed + s + 3)
@@ -310,13 +310,13 @@ def loggate(name, seed, im_text, col, H=3.75, band=.78, icon='mountain', checker
 
 
 def start_gate(): return loggate('start_gate', 171, 'BAŞLA', RED)
-def checkpoint_gate(): return loggate('checkpoint_gate', 172, 'ARA NOKTA', '#1c7f86', 3.55, .72, 'bike', bg='#1c6f76')
-def finish_arch(): return loggate('finish_arch', 173, 'BİTİŞ', RED, 3.95, .98, None, True, True, bg='#a92c1c', sub='DİK İNİŞ')
+def checkpoint_gate(): return loggate('checkpoint_gate', 172, 'ARA NOKTA', INK, 3.55, .72, 'bike', bg='#262d31')
+def finish_arch(): return loggate('finish_arch', 173, 'BİTİŞ', RED, 3.95, .98, None, True, True, bg='#c93510', sub='DİK İNİŞ')
 
 
 def tape_post():
     """Course tape between two posts, 2.6 m (put them end to end)."""
-    b = B('tape_post', 181); t = T(); tp = S.cloth('tape', '#c8301e', '#f6f0e0', 'stripe', 9, soft=.5); x = -1.3; tubes(b, (x, 0, -.35), (x, 0, 1.02), .045, .038, t.pole, t.end, 7); red = P.timber('tape_top', '#b08a5c', .3, 7, paint=RED, wear=.35); tubes(b, (x, 0, .86), (x, 0, 1.0), .047, .044, red, None, 7)
+    b = B('tape_post', 181); t = T(); tp = S.cloth('tape', RED, CREAM, 'stripe', 9, soft=.5); x = -1.3; tubes(b, (x, 0, -.35), (x, 0, 1.02), .045, .038, t.pole, t.end, 7); red = P.timber('tape_top', '#b08a5c', .3, 7, paint=RED, wear=.35); tubes(b, (x, 0, .86), (x, 0, 1.0), .047, .044, red, None, 7)
     for z, sg in ((.90, .13), (.52, .09)):
         f = lambda u, v, z=z, sg=sg: (x + .03 + 2.54 * u, -.045 + .03 * math.sin(u * 9 + z * 5) * math.sin(math.pi * u), z - sg * 4 * u * (1 - u) + (v - .5) * .075 + .015 * math.sin(u * 14))
         with b.moving(wind=lambda p: .35 * max(0., 1 - abs(p[0] / 1.3))): P.cloth2(b, f, 9, 1, tp, None, .003)

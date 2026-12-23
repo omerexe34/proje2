@@ -5,7 +5,7 @@ import numpy as np
 import kit_street_parts as P
 import surf as S
 from kit_street_parts import C, Mat, canvas, glyph, mix, rand, sc, step, write
-from kit_street_race import CREAM, GOLD, INK, RED
+from kit_street_race import CREAM, INK, RED
 from kit_uludag_rocks import TAU, blades, rockform
 from kit_uludag_wood import T, painted, tubes
 from shape import B

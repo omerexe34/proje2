@@ -11,7 +11,9 @@ from kit_street_things import bar4, cat, turn_at
 from noise import cells, fbm
 from shape import B
 
-RED, BLUE, GREEN, CREAM, INK, GOLD = '#c2321f', '#1f5f8f', '#2f7d5b', '#f4eedd', '#1d2330', '#f0a21f'
+# One palette for everything the race brings along, the same as in the interface (src/ui/style.css): orange-red, white, asphalt. Orange-red is
+# what one rides over and through; signs and fences are asphalt with white lettering. DEEP, GREY: the stripes behind the lettering
+RED, CREAM, INK, DEEP, GREY = '#e03a10', '#f2f1ec', '#1d2327', '#96270a', '#3d474d'
 NEAR, FAR = -1.90, 4.80                                                          # posts of the gates
 
 
@@ -72,12 +74,12 @@ def ribbon(im, d, col2, col3=None):
     if col3: d.line([(0, h * 0.62), (w * 0.24, h * 0.72), (w * 0.54, h * 0.88), (w * 0.66, h)], fill=col3, width=max(2, int(5 * k)), joint='curve'); d.line([(w, h * 0.42), (w * 0.86, h * 0.28), (w * 0.71, h * 0.10), (w * 0.64, -2)], fill=col3, width=max(2, int(5 * k)), joint='curve')
 
 
-def title(w=1400, h=260, bg=RED, text='DİK İNİŞ', col2='#8f2014', fg=CREAM, sub=None, icon='mountain'):
+def title(w=1400, h=260, bg=RED, text='DİK İNİŞ', col2=DEEP, fg=CREAM, sub=None, icon='mountain'):
     def f(im, d):
-        ribbon(im, d, col2, None if sub else GOLD); n = P.width(text, h * 0.74, 'BarlowCondensed-700i', 4) if hasattr(P, 'width') else w * 0.5; n = min(n, w * 0.66); s = h * 0.62 if icon else 0; x = (w - n - s * 1.15) / 2
+        ribbon(im, d, col2, None if sub else CREAM); n = P.width(text, h * 0.74, 'BarlowCondensed-700i', 4) if hasattr(P, 'width') else w * 0.5; n = min(n, w * 0.66); s = h * 0.62 if icon else 0; x = (w - n - s * 1.15) / 2
         if icon: glyph(im, icon, (int(x), int(h * 0.19), int(x + s), int(h * 0.81)), fg)
         y = h * (0.52 if not sub else 0.41); write(im, text, (x + s * 1.15 + n / 2, y), int(h * (0.74 if not sub else 0.62)), fg, 'BarlowCondensed-700i', spacing=4, max_width=n)
-        if sub: write(im, sub, (x + s * 1.15 + n / 2, h * 0.83), int(h * 0.19), GOLD, 'BarlowCondensed-600', spacing=6, max_width=n)
+        if sub: write(im, sub, (x + s * 1.15 + n / 2, h * 0.83), int(h * 0.19), CREAM, 'BarlowCondensed-600', spacing=6, max_width=n)
     return poster(w, h, bg, f)
 
 
@@ -218,9 +220,9 @@ def kicker(name, h, angle, col, col2, seed, label):
     b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
 
 
-def kicker_s(name='kicker_wood_s', seed=101): return kicker(name, 0.62, 17, GREEN, '#1c5640', seed, 'KOLAY')
-def kicker_m(name='kicker_wood_m', seed=102): return kicker(name, 1.05, 25, BLUE, '#123f63', seed, 'HAVALAN')
-def kicker_l(name='kicker_wood_l', seed=103): return kicker(name, 1.50, 31, RED, '#8a1e13', seed, 'BÜYÜK UÇUŞ')
+def kicker_s(name='kicker_wood_s', seed=101): return kicker(name, 0.62, 17, RED, DEEP, seed, 'KOLAY')
+def kicker_m(name='kicker_wood_m', seed=102): return kicker(name, 1.05, 25, RED, DEEP, seed, 'HAVALAN')
+def kicker_l(name='kicker_wood_l', seed=103): return kicker(name, 1.50, 31, RED, DEEP, seed, 'BÜYÜK UÇUŞ')
 
 
 def landing(name='landing_wood', seed=104, h=1.0, angle=22):
@@ -249,7 +251,7 @@ def landing(name='landing_wood', seed=104, h=1.0, angle=22):
             for a, c in (((0, 0), (0, 1)), ((1, 1), (1, 0)), ((0, 1), (1, 1))):
                 p, q = f(*a), f(*c); b.quad((p[0], 0, p[2]), (p[0], p[1], p[2]), (q[0], q[1], q[2]), (q[0], 0, q[2]), side) if a[0] == c[0] == 0 else b.quad((p[0], p[1], p[2]), (p[0], 0, p[2]), (q[0], 0, q[2]), (q[0], q[1], q[2]), side) if a[0] == c[0] else b.quad((p[0], p[1], p[2]), (q[0], q[1], q[2]), (q[0], 0, q[2]), (p[0], 0, p[2]), side)
         rbox(b, -1.2, 1.2, -0.035, 0, h - 0.17, h - 0.04, cream, 0.005, 'b')
-    bolts(b, [(x, at(line, x) - 0.12) for x in xs[1:]], -hw - 0.006, wd.dull); fl = P.cloth(name + '_flag', GOLD, CREAM, 'plain', soft=0.35); pennant(b, 0.10, hw + 0.10, h - 0.5, 1.6, fl, wd.dull, wd)
+    bolts(b, [(x, at(line, x) - 0.12) for x in xs[1:]], -hw - 0.006, wd.dull); fl = P.cloth(name + '_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 0.10, hw + 0.10, h - 0.5, 1.6, fl, wd.dull, wd)
     b.extras = dict(kind='ramp', top=top(line), surf='wood', half=1.2); return b
 
 
@@ -286,7 +288,7 @@ def finish_arch(name='finish_arch', seed=105):
             x = s * half; b.box(x - 0.42, x + 0.42, -0.42, 0.42, -0.02, 0.035, wd.tar, 'u')
             for t in (-1, 1): b.tube([(x + s * 0.02, t * 0.36, 2.88), (x - s * 0.02, t * 1.25, 0.12)], 0.007, wd.rope, 4); sandbag(b, x - s * 0.02, t * 1.30, 0.0, 70 + 9 * t, wd.sack, 1.0, 3 + t + s); sandbag(b, x - s * 0.06, t * 1.16, 0.10, 100, wd.sack, 0.85, 13 + t + s)
         # blower at the foot on the pavement
-        fan = P.plain('blower', GOLD, 0.45, 0.4, 0.3, dirt=0.6); dk = P.plain('blowdark', '#1d1e21', 0.6, 0.3); x = -half - 0.15; b.tube([(x + 0.1, -0.35, 0.30), (x - 0.05, -0.62, 0.30)], [0.17, 0.14], skinm, 10); 
+        fan = P.plain('blower', CREAM, 0.45, 0.4, 0.3, dirt=0.6); dk = P.plain('blowdark', '#1d1e21', 0.6, 0.3); x = -half - 0.15; b.tube([(x + 0.1, -0.35, 0.30), (x - 0.05, -0.62, 0.30)], [0.17, 0.14], skinm, 10); 
         with b.at(x=x - 0.05, y=-0.80, z=0.30, ry=90): turn(b, [(0.0, -0.13), (0.23, -0.13), (0.25, -0.10), (0.25, 0.10), (0.23, 0.13), (0.10, 0.13), (0.09, 0.10, dk), (0, 0.09, dk)], fan, 16)
         rbox(b, x - 0.26, x + 0.18, -0.98, -0.60, 0.0, 0.06, dk, 0.01, 'u'); b.tube([(x - 0.05, -1.02, 0.50), (x - 0.05, -0.80, 0.60), (x - 0.05, -0.58, 0.50)], 0.013, dk, 6)
     # painted checkered line on the street
@@ -311,7 +313,7 @@ def gate(name, seed, col, col2, text, sub, icon, H=3.55, band=0.72):
     with across(b, 0, c):
         for s in (-1, 1):
             x = s * half; lattice(b, (x, 0, 0.05), (x, 0, H + band + 0.14), 0.22, al, al, 9); rbox(b, x - 0.30, x + 0.30, -0.34, 0.34, 0.0, 0.05, wd.dull, 0.008, 'u'); [sandbag(b, x + dx, dy, 0.05, r, wd.sack, 0.95, int(20 + 7 * dx + 3 * dy)) for dx, dy, r in ((-0.03, -0.27, 5), (0.02, 0.27, -8))]
-            bn = poster(300, 1300, col, lambda im, d: (d.polygon([(0, 1300), (0, 980), (300, 820), (300, 1300)], fill=col2), d.line([(0, 965), (300, 805)], fill=GOLD, width=16), glyph(im, 'mountain', (50, 70, 250, 250), CREAM)))
+            bn = poster(300, 1300, col, lambda im, d: (d.polygon([(0, 1300), (0, 980), (300, 820), (300, 1300)], fill=col2), d.line([(0, 965), (300, 805)], fill=CREAM, width=16), glyph(im, 'mountain', (50, 70, 250, 250), CREAM)))
             t = canvas(620, 190); write(t, text, (310, 98), 170, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=600); bn.alpha_composite(t.rotate(90, expand=True), (55, 285)); vm = vinyl(name + '_post', bn, 0.15)
             hung(b, (x - 0.21, -0.15, 0.55), (x + 0.21, -0.15, 0.55), (x + 0.21, -0.15, 2.95), (x - 0.21, -0.15, 2.95), vm, 3, 6, 0.018, 0.0); [bar4(b, (x - 0.24, -0.145, z), (x + 0.24, -0.145, z), 0.02, 0.028, al) for z in (0.53, 2.97)]
         for z in (H + 0.02, H + band): b.tube([(-half, -0.02, z), (half, -0.02, z)], 0.026, al, 7, caps=True)
@@ -319,13 +321,13 @@ def gate(name, seed, col, col2, text, sub, icon, H=3.55, band=0.72):
         im = title(2048, 250, col, text, col2, icon=icon, sub=sub); hung(b, (-half + 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + band - 0.01), (-half + 0.16, -0.075, H + band - 0.01), vinyl(name + '_head', im, 0.12), 14, 2, 0.020, 0.0)
         for i in range(9):
             for z in (H + 0.045, H + band - 0.03): x = -half + 0.22 + (2 * half - 0.44) * i / 8; b.box(x - 0.012, x + 0.012, -0.105, -0.070, z - 0.02, z + 0.02, wd.dull, 'bu')
-        zt = H + band + 0.15; cols = [col, GOLD, CREAM, INK, col]
+        zt = H + band + 0.15; cols = [RED, CREAM, INK, CREAM, RED]
         for i in range(5): x = -half + 2 * half * i / 4; pennant(b, x, 0.0, zt - 0.06 if i in (0, 4) else H + band, 0.78, P.cloth(f'{name}_f{i % 4}', cols[i], CREAM, 'plain', soft=0.35), al, wd, 0.50, 0.26, 0.0, 1)
     b.extras = dict(kind='gate', posts=[NEAR, FAR], clear=round(H, 2)); return b
 
 
-def checkpoint_gate(name='checkpoint_gate', seed=106): return gate(name, seed, '#1c7f86', '#125358', 'ARA NOKTA', None, 'bike')
-def start_gate(name='start_gate', seed=107): return gate(name, seed, RED, '#8a1e13', 'BAŞLA', None, 'mountain', 3.7)
+def checkpoint_gate(name='checkpoint_gate', seed=106): return gate(name, seed, INK, GREY, 'ARA NOKTA', None, 'bike')
+def start_gate(name='start_gate', seed=107): return gate(name, seed, RED, DEEP, 'BAŞLA', None, 'mountain', 3.7)
 
 
 # ---------------------------------------------------------------------------------------------------- start hut
@@ -353,12 +355,12 @@ def start_hut(name='start_hut', seed=108):
         xa = 7.0 + i * 0.125; zt = min(at(line, xa), at(line, xa + 0.118)) - 0.05
         if xa + 0.12 < XL and zt > 0.02: rbox(b, xa, xa + 0.118, -hw + 0.03, -hw + 0.055, -0.02, zt, cream if i % 2 else paint, 0.004, 'ub', 'z')
     # long banner on the street side
-    im = title(1500, 380, RED, 'DİK İNİŞ', '#8a1e13', sub='ŞEHİR SERİSİ  ·  BAŞLANGIÇ'); hung(b, (0.10, -hw - 0.03, 1.55), (3.15, -hw - 0.03, 1.55), (3.15, -hw - 0.03, 2.33), (0.10, -hw - 0.03, 2.33), vinyl('hut_banner', im, 0.15), 8, 2, 0.02, 0.0, 0.008); [b.tube([(x, -hw - 0.035, 2.30), (x, -hw - 0.02, 2.72)], 0.007, wd.rope, 4) for x in (0.12, 1.1, 2.1, 3.1)]; [b.tube([(x, -hw - 0.035, 1.58), (x, -hw + 0.01, 1.44)], 0.007, wd.rope, 4) for x in (0.12, 1.1, 2.1, 3.1)]
+    im = title(1500, 380, RED, 'DİK İNİŞ', DEEP, sub='ŞEHİR SERİSİ  ·  BAŞLANGIÇ'); hung(b, (0.10, -hw - 0.03, 1.55), (3.15, -hw - 0.03, 1.55), (3.15, -hw - 0.03, 2.33), (0.10, -hw - 0.03, 2.33), vinyl('hut_banner', im, 0.15), 8, 2, 0.02, 0.0, 0.008); [b.tube([(x, -hw - 0.035, 2.30), (x, -hw - 0.02, 2.72)], 0.007, wd.rope, 4) for x in (0.12, 1.1, 2.1, 3.1)]; [b.tube([(x, -hw - 0.035, 1.58), (x, -hw + 0.01, 1.44)], 0.007, wd.rope, 4) for x in (0.12, 1.1, 2.1, 3.1)]
     # the end the rider comes from: boarded, race board, steps up at the side
     with b.at(x=0.0, y=0, z=0, rot=-90):
         n = 13
         for i in range(n): z = 0.05 + i * 0.222; rbox(b, -hw - 0.03, hw, -0.030, 0.0, z, z + 0.212, paint if i in (0, 1, 11, 12) else cream, 0.005, 'b')
-        im = poster(1200, 900, INK, lambda im, d: (ribbon(im, d, RED, GOLD), glyph(im, 'mountain', (430, 60, 770, 330), CREAM), write(im, 'DİK İNİŞ', (600, 470), 250, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=900), write(im, 'BAŞLANGIÇ', (600, 680), 120, GOLD, 'BarlowCondensed-700', spacing=14, max_width=820))); hung(b, (-1.0, -0.05, 0.72), (1.0, -0.05, 0.72), (1.0, -0.05, 2.22), (-1.0, -0.05, 2.22), vinyl('hut_board', im, 0.15), 5, 3, 0.012, 0.0, 0.008)
+        im = poster(1200, 900, INK, lambda im, d: (ribbon(im, d, RED, CREAM), glyph(im, 'mountain', (430, 60, 770, 330), CREAM), write(im, 'DİK İNİŞ', (600, 470), 250, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=900), write(im, 'BAŞLANGIÇ', (600, 680), 120, CREAM, 'BarlowCondensed-700', spacing=14, max_width=820))); hung(b, (-1.0, -0.05, 0.72), (1.0, -0.05, 0.72), (1.0, -0.05, 2.22), (-1.0, -0.05, 2.22), vinyl('hut_board', im, 0.15), 5, 3, 0.012, 0.0, 0.008)
         for x, z in ((-1.0, 0.72), (1.0, 0.72), (1.0, 2.22), (-1.0, 2.22)): b.box(x - 0.03, x + 0.03, -0.075, -0.045, z - 0.03, z + 0.03, wd.dull, 'b')
     n = 14; y0, y1 = hw + 0.12, hw + 1.05; run = 0.24                                        # stairs along the street, up to the platform
     for i in range(n): x = -n * run + i * run; z = 3.0 * (i + 1) / (n + 1); rbox(b, x, x + run + 0.03, y0 + 0.04, y1 - 0.04, z - 0.035, z, wd.frame, 0.006, 'b', 'y'); b.box(x + run - 0.02, x + run + 0.002, y0 + 0.05, y1 - 0.05, z, z + 0.17, wd.dark, 'brtu')
@@ -376,7 +378,7 @@ def start_hut(name='start_hut', seed=108):
         for x in (x0 - 0.02, x1 - 0.05): rbox(b, x, x + 0.07, cy - 0.045, cy + 0.03, 0, ch + 0.05, wd.frame, 0.006, 'ub', 'z')
         a, c, z0, z1 = hole; dark = P.plain('hut_dark', '#2b221c', 0.9, 0.1); b.box(x0 + 0.05, x1 - 0.03, cy + 0.02, yb - 0.1, 0.02, ch, dark, 'fr'); b.quad((x0 + .05, yb - .12, 0), (x1, yb - .12, 0), (x1, yb - .12, ch), (x0 + .05, yb - .12, ch), dark)
         for p, q in (((a - 0.04, z0), (c + 0.04, z0)), ((a - 0.04, z1), (c + 0.04, z1)), ((a, z0), (a, z1)), ((c, z0), (c, z1))): beam(b, (p[0], cy - 0.02, p[1]), (q[0], cy - 0.02, q[1]), 0.07, 0.055, cream, up=(0, -1, 0) if p[0] == q[0] else (0, 0, 1), r=0.005)
-        rbox(b, a - 0.10, c + 0.10, cy - 0.24, cy + 0.10, z0 - 0.03, z0 + 0.005, wd.frame, 0.006); [turn_at(b, a + 0.22 + 0.33 * i, cy - 0.12, z0 + 0.005, [(0.036, 0), (0.042, 0.09), (0.035, 0.088), (0, 0.075)], P.plain('hut_cup', [RED, CREAM, '#1c7f86'][i], 0.4, 0.4, 0.4), 9) for i in range(3)]
+        rbox(b, a - 0.10, c + 0.10, cy - 0.24, cy + 0.10, z0 - 0.03, z0 + 0.005, wd.frame, 0.006); [turn_at(b, a + 0.22 + 0.33 * i, cy - 0.12, z0 + 0.005, [(0.036, 0), (0.042, 0.09), (0.035, 0.088), (0, 0.075)], P.plain('hut_cup', [RED, CREAM, INK][i], 0.4, 0.4, 0.4), 9) for i in range(3)]
         im = canvas(256, 256, CREAM); d = ImageDraw.Draw(im); d.ellipse((4, 4, 251, 251), fill=CREAM, outline=INK, width=16); [d.line([(128 + 96 * math.sin(t), 128 - 96 * math.cos(t)), (128 + 108 * math.sin(t), 128 - 108 * math.cos(t))], fill=INK, width=9) for t in np.arange(12) * math.pi / 6]; d.line([(128, 128), (128, 48)], fill=INK, width=11); d.line([(128, 128), (180, 158)], fill=RED, width=13)
         with b.at(x=1.55, y=cy - 0.03, z=1.86, rx=90): turn(b, [(0.165, 0), (0.17, 0.035), (0.150, 0.045)], paint, 18)
         b.face([(1.55 + 0.152 * math.cos(t), cy - 0.072, 1.86 + 0.152 * math.sin(t)) for t in np.arange(18) * math.pi / 9], P.printed('hut_clock', im, 0.05, 0.3, 0.6), [(0.5 + 0.5 * math.cos(t), 0.5 + 0.5 * math.sin(t)) for t in np.arange(18) * math.pi / 9])
@@ -388,8 +390,8 @@ def start_hut(name='start_hut', seed=108):
         # gate over the platform: two posts, header towards the rider, flags
         with across(b, 2.30, 0.0):
             for x in (-1.40, 1.44): rbox(b, x - 0.055, x + 0.055, -0.055, 0.055, -0.15 if x < 0 else -3.0, 2.95, wd.frame, 0.008, 'u', 'z'); beam(b, (x, 0, 2.25), (x - math.copysign(0.45, x), 0, 2.66), 0.05, 0.08, wd.frame, r=0.005)
-            rbox(b, -1.62, 1.64, -0.05, 0.05, 2.62, 2.70, wd.frame, 0.006); rbox(b, -1.62, 1.64, -0.05, 0.05, 3.28, 3.36, wd.frame, 0.006); im = title(1500, 270, RED, 'DİK İNİŞ', '#8a1e13'); b.quad((-1.56, -0.045, 2.70), (1.58, -0.045, 2.70), (1.58, -0.045, 3.28), (-1.56, -0.045, 3.28), vinyl('hut_head', im, 0.15)); b.box(-1.56, 1.58, -0.040, 0.03, 2.70, 3.28, paint, 'f')
-            for i, cl in enumerate((RED, CREAM, GOLD)): pennant(b, -1.45 + 1.46 * i, 0, 3.34, 0.75, P.cloth(f'hut_f{i}', cl, CREAM, 'plain', soft=0.35), wd.dull, wd, 0.52, 0.28)
+            rbox(b, -1.62, 1.64, -0.05, 0.05, 2.62, 2.70, wd.frame, 0.006); rbox(b, -1.62, 1.64, -0.05, 0.05, 3.28, 3.36, wd.frame, 0.006); im = title(1500, 270, RED, 'DİK İNİŞ', DEEP); b.quad((-1.56, -0.045, 2.70), (1.58, -0.045, 2.70), (1.58, -0.045, 3.28), (-1.56, -0.045, 3.28), vinyl('hut_head', im, 0.15)); b.box(-1.56, 1.58, -0.040, 0.03, 2.70, 3.28, paint, 'f')
+            for i, cl in enumerate((RED, CREAM, INK)): pennant(b, -1.45 + 1.46 * i, 0, 3.34, 0.75, P.cloth(f'hut_f{i}', cl, CREAM, 'plain', soft=0.35), wd.dull, wd, 0.52, 0.28)
     bale(b, 3.7, 1.75, 0, 8, wd, seed=1); bale(b, 4.72, 1.80, 0, -4, wd, seed=2); bale(b, 4.2, 1.77, 0.355, 3, wd, seed=3); bale(b, 5.75, 1.75, 0, 6, wd, seed=4)
     b.extras = dict(kind='ramp', top=top(line), surf='wood', half=1.2, gate=2.3); return b
 
@@ -433,7 +435,7 @@ def garage_roof(name='garage_roof', seed=109):
     with b.at(x=x0, y=0, rot=-90): b.wall(-yr, -(yf + 0.10), zb, -0.17, 0, [], wall)
     for a, c in doors: rbox(b, a - 0.09, c + 0.09, yf + 0.05, yf + 0.12, zt, zt + 0.13, conc, 0.008, 'b'); [rbox(b, x - 0.045, x + 0.045, yf + 0.065, yf + 0.12, zb + 1.2, zt, white, 0.006, 'bu', 'z') for x in (a, c)]
     # 1: roller door with a painted tag
-    a, c = doors[0]; tag = canvas(1200, 620); d = ImageDraw.Draw(tag); write(tag, 'YOKUŞ', (600, 300), 430, '#f0a21f', 'BarlowCondensed-700i', max_width=1060, stroke=22, stroke_color='#1b2230'); write(tag, 'AŞAĞI', (690, 505), 190, '#efe6d2', 'BarlowCondensed-700i', max_width=600, stroke=14, stroke_color='#1b2230'); [d.line([(x, 420 + 30 * (x % 3)), (x, 540)], fill='#f0a21f', width=9) for x in (170, 330, 915)]; ti = P.art(tag); rb = S.metal('gar_roller', '#7fa3a8', 0.40, 8, gloss=0.45)
+    a, c = doors[0]; tag = canvas(1200, 620); d = ImageDraw.Draw(tag); write(tag, 'YOKUŞ', (600, 300), 430, CREAM, 'BarlowCondensed-700i', max_width=1060, stroke=22, stroke_color='#1b2230'); write(tag, 'AŞAĞI', (690, 505), 190, '#efe6d2', 'BarlowCondensed-700i', max_width=600, stroke=14, stroke_color='#1b2230'); [d.line([(x, 420 + 30 * (x % 3)), (x, 540)], fill=CREAM, width=9) for x in (170, 330, 915)]; ti = P.art(tag); rb = S.metal('gar_roller', '#7fa3a8', 0.40, 8, gloss=0.45)
     def paintf(q, a=a, c=c):
         r = rb.f(q); u, v = (q.x - a - 0.1) / (c - a - 0.2), (q.z + 2.20) / 1.55; k = np.nonzero((u > 0) & (u < 1) & (v > 0) & (v < 1))[0]; cc = r['c']
         if len(k): t = S.sample(ti, u[k], v[k], False, 4); w = np.zeros(q.n, np.float32); w[k] = t[:, 3] * 0.93; pc = cc.copy(); pc[k] = t[:, :3]; cc = mix(cc, pc, w)
@@ -462,7 +464,7 @@ def garage_roof(name='garage_roof', seed=109):
         for z in (-1.12, g0 + 0.24): x = p if k == 0 else q; s = 1 if k == 0 else -1; b.box(min(x, x + s * 0.42), max(x, x + s * 0.42), yf + 0.155, yf + 0.166, z - 0.022, z + 0.022, wd.dull, 'b')
     rbox(b, m_ - 0.06, m_ + 0.06, yf + 0.13, yf + 0.17, -1.62, -1.55, wd.dull, 0.008)
     # sign that stands out, lamps, house numbers, downpipe
-    im = poster(560, 420, INK, lambda im, d: (d.rectangle((14, 14, 545, 405), outline=GOLD, width=10), glyph(im, 'bike', (150, 18, 410, 278), CREAM, 17), write(im, 'TAMİR', (280, 330), 150, GOLD, 'BarlowCondensed-700', spacing=6, max_width=480))); si = P.printed('gar_sign', im, 0.25, 0.4, 0.4, 0.6 if P.night() else 0.0)
+    im = poster(560, 420, INK, lambda im, d: (d.rectangle((14, 14, 545, 405), outline=CREAM, width=10), glyph(im, 'bike', (150, 18, 410, 278), CREAM, 17), write(im, 'TAMİR', (280, 330), 150, CREAM, 'BarlowCondensed-700', spacing=6, max_width=480))); si = P.printed('gar_sign', im, 0.25, 0.4, 0.4, 0.6 if P.night() else 0.0)
     with b.at(x=3.37, y=yf + 0.10, z=-0.98, rot=-90): b.quad((0.10, -0.02, 0), (0.74, -0.02, 0), (0.74, -0.02, 0.48), (0.10, -0.02, 0.48), si); rbox(b, 0.085, 0.755, -0.018, 0.02, -0.015, 0.495, wd.dull, 0.008, 'f'); b.tube([(0, 0, 0.56), (0.80, 0, 0.56)], 0.014, wd.dull, 6, caps=True); [b.tube([(x, 0, 0.56), (x, 0, 0.49)], 0.006, wd.dull, 4) for x in (0.18, 0.66)]
     for x in (6.27,):
         turn_at(b, x, yf - 0.16, -0.62, [(0.15, 0.0), (0.05, 0.09), (0.03, 0.13), (0, 0.13)], P.plain('gshade', '#3e6b45', 0.4, 0.5, 0.5), 14); P.spheroid(b, x, yf - 0.16, -0.62, 0.045, bulb, 8, 4, top=False); b.tube([(x, yf + 0.1, -0.60), (x, yf + 0.02, -0.42), (x, yf - 0.14, -0.40), (x, yf - 0.16, -0.50)], 0.012, wd.dull, 6)
@@ -493,13 +495,13 @@ def _chipped(f, wall):
 
 def _chair(b, wd):
     """Folding garden chair with a blue cloth seat."""
-    cl = P.cloth('gchair', '#1f6f8f', CREAM, 'stripe', 7, soft=0.2); m = wd.frame
+    cl = P.cloth('gchair', RED, CREAM, 'stripe', 7, soft=0.2); m = wd.frame
     for s in (-0.24, 0.24): b.tube([(s, -0.26, 0.0), (s, 0.24, 0.88)], 0.014, m, 5, caps=True); b.tube([(s * 0.9, 0.24, 0.0), (s * 0.9, -0.24, 0.44)], 0.014, m, 5, caps=True)
     P.cloth2(b, lambda u, v: (-0.23 + 0.46 * u, -0.24 + 0.24 * min(1, v * 2) + (0.0 if v < 0.5 else (v - 0.5) * 0.48), (0.43 - 0.09 * math.sin(math.pi * min(1, v * 2)) + 0.03 * v) if v < 0.5 else 0.445 + (v - 0.5) * 0.84), 3, 8, cl, None, 0.006)
 
 
 # ---------------------------------------------------------------------------------------------------- boards, barriers, padding
-def barrier(name='crowd_barrier', seed=110, col=RED, col2='#8a1e13', text='DİK İNİŞ'):
+def barrier(name='crowd_barrier', seed=110, col=RED, col2=DEEP, text='DİK İNİŞ'):
     """Steel crowd barrier 2.5 m long with a banner; stands along the street."""
     b = B(name, seed); wd = W(); z = P.shine('barrier_zinc', '#8a8f92', 0.36, 4.0, 0.45); L = 1.23
     b.tube([(-L, 0, 0.18), (-L, 0, 1.02), (-L + 0.10, 0, 1.10), (L - 0.10, 0, 1.10), (L, 0, 1.02), (L, 0, 0.18), (L - 0.05, 0, 0.14), (-L + 0.05, 0, 0.14)], 0.021, z, 7, closed=True); [b.tube([(x, 0, 0.14), (x, 0, 1.10)], 0.008, z, 4) for x in np.linspace(-L + 0.17, L - 0.17, 14)]
@@ -508,7 +510,7 @@ def barrier(name='crowd_barrier', seed=110, col=RED, col2='#8a1e13', text='DİK 
     b.extras = dict(kind='prop', along='x'); return b
 
 
-def barrier_blue(name='crowd_barrier_b', seed=111): return barrier(name, seed, '#1c7f86', '#125358', 'HAYDİ!')
+def barrier_blue(name='crowd_barrier_b', seed=111): return barrier(name, seed, INK, GREY, 'HAYDİ!')
 
 
 def sign(name, seed, col, draw, text=None):
@@ -524,15 +526,15 @@ def _arrow(kind):
     def f(im, d):
         if kind == 'left': d.line([(560, 350), (190, 350)], fill=CREAM, width=92); d.polygon([(130, 350), (350, 140), (350, 560)], fill=CREAM)
         if kind == 'right': d.line([(140, 350), (510, 350)], fill=CREAM, width=92); d.polygon([(570, 350), (350, 140), (350, 560)], fill=CREAM)
-        if kind == 'jump': d.polygon([(70, 590), (400, 590), (400, 430), (250, 520)], fill=CREAM); d.line([(150, 440), (290, 300), (440, 230), (560, 300)], fill=GOLD, width=34, joint='curve'); d.polygon([(640, 400), (520, 350), (610, 250)], fill=GOLD); glyph(im, 'bike', (270, 60, 470, 260), CREAM, 16)
+        if kind == 'jump': d.polygon([(70, 590), (400, 590), (400, 430), (250, 520)], fill=CREAM); d.line([(150, 440), (290, 300), (440, 230), (560, 300)], fill=INK, width=34, joint='curve'); d.polygon([(640, 400), (520, 350), (610, 250)], fill=INK); glyph(im, 'bike', (270, 60, 470, 260), CREAM, 16)
         if kind == 'steep': d.polygon([(80, 170), (80, 610), (620, 610)], fill=CREAM); t = canvas(260, 260); glyph(t, 'bike', (30, 0, 230, 200), CREAM, 16); im.alpha_composite(t.rotate(-39, resample=Image.BICUBIC), (270, 130)); 
     return f
 
 
-def sign_left(name='board_left', seed=112): return sign(name, seed, BLUE, _arrow('left'))
-def sign_right(name='board_right', seed=113): return sign(name, seed, BLUE, _arrow('right'))
+def sign_left(name='board_left', seed=112): return sign(name, seed, INK, _arrow('left'))
+def sign_right(name='board_right', seed=113): return sign(name, seed, INK, _arrow('right'))
 def sign_jump(name='board_jump', seed=114): return sign(name, seed, RED, _arrow('jump'), 'ATLAYIŞ')
-def sign_steep(name='board_steep', seed=115): return sign(name, seed, '#b9781a', _arrow('steep'), 'DİK İNİŞ')
+def sign_steep(name='board_steep', seed=115): return sign(name, seed, INK, _arrow('steep'), 'DİK İNİŞ')
 
 
 def slalom(name, seed, col, col2):
@@ -544,8 +546,8 @@ def slalom(name, seed, col, col2):
     b.extras = dict(kind='prop', faces='left'); return b
 
 
-def pole_red(name='gate_pole_red', seed=116): return slalom(name, seed, RED, '#8a1e13')
-def pole_blue(name='gate_pole_blue', seed=117): return slalom(name, seed, BLUE, '#123f63')
+def pole_red(name='gate_pole_red', seed=116): return slalom(name, seed, RED, DEEP)
+def pole_blue(name='gate_pole_blue', seed=117): return slalom(name, seed, INK, GREY)
 
 
 def hay(name='hay_bale', seed=118):
@@ -571,7 +573,7 @@ def tyrepaint(name, color):
 
 def tyre_wall(name='tyre_wall', seed=120):
     """Wall of painted tyres, 2.5 m long, held together by two lashing straps with ratchets."""
-    b = B(name, seed); st = P.rubber('tw_black', '#2a2b2e', 24, 0.5); rd, wh = tyrepaint('tw_red', '#c2321f'), tyrepaint('tw_white', '#efe9da'); belt = P.plain('tw_belt', '#e0a024', 0.75, 0.2, vary=0.15, dirt=0.7); wd = W()
+    b = B(name, seed); st = P.rubber('tw_black', '#2a2b2e', 24, 0.5); rd, wh = tyrepaint('tw_red', RED), tyrepaint('tw_white', CREAM); belt = P.plain('tw_belt', INK, 0.75, 0.2, vary=0.15, dirt=0.7); wd = W()
     for j in range(4):
         for i in range(4): m = (rd, wh)[(i + j) % 2] if i != 1 else tyrepaint('tw_dark', '#34363a'); b.lathe([(0.165, 0.004), (0.262, 0.002), (0.302, 0.035), (0.310, 0.086), (0.302, 0.138), (0.262, 0.171), (0.165, 0.169), (0.152, 0.110)], m, 16, -0.945 + 0.63 * j + b.r.uniform(-.015, .015), b.r.uniform(-.02, .02), i * 0.173)
     arc = [(-0.945 - 0.330 * math.sin(a), -0.330 * math.cos(a)) for a in np.linspace(1.9, 0, 8)]; path = arc + [(-0.315, -0.334), (0.315, -0.334)] + [(-x, y) for x, y in arc[::-1]]
@@ -582,10 +584,10 @@ def tyre_wall(name='tyre_wall', seed=120):
 def crash_mat(name='crash_mat', seed=121):
     """Thick safety mat that leans against a wall or stands at an edge: 2 × 1.2 m, chevrons, welted seams, handles and carrying straps."""
     def face_(im, d):
-        [d.polygon([(x - 120, 720), (x + 90, 360), (x - 120, 0), (x + 20, 0), (x + 230, 360), (x + 20, 720)], fill=CREAM) for x in range(60, 1300, 290)]; d.rectangle((0, 0, 1199, 719), outline='#134f54', width=46); d.rectangle((52, 52, 1147, 667), outline='#e8dfc8', width=3)
-        d.polygon([(0, 720), (0, 560), (160, 720)], fill='#134f54'); d.polygon([(1200, 720), (1200, 560), (1040, 720)], fill='#134f54'); d.rectangle((400, 268, 800, 452), fill='#c2321f'); d.rectangle((410, 278, 790, 442), outline=CREAM, width=5); write(im, 'DİK İNİŞ', (600, 362), 150, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=350)
-    b = B(name, seed); m = vinyl('mat_front', poster(1200, 720, '#1c7f86', face_), 0.3, 0.35); sd = P.plain('mat_side', '#134f54', 0.45, 0.4, 0.3, dirt=0.7); str_ = P.plain('mat_strap', '#22252a', 0.7, 0.2); wl = P.plain('mat_welt', '#e8dfc8', 0.6, 0.3, dirt=0.6); N, K = 10, 6
-    em = poster(300, 700, '#134f54', lambda im, d: (glyph(im, 'mountain', (45, 90, 255, 300), CREAM), d.rectangle((40, 350, 260, 362), fill=GOLD), write(im, '2 × 1,2', (150, 420), 76, CREAM), write(im, 'YUMUŞAK', (150, 520), 62, GOLD), write(im, 'İNİŞ', (150, 600), 62, GOLD)))
+        [d.polygon([(x - 120, 720), (x + 90, 360), (x - 120, 0), (x + 20, 0), (x + 230, 360), (x + 20, 720)], fill=CREAM) for x in range(60, 1300, 290)]; d.rectangle((0, 0, 1199, 719), outline=INK, width=46); d.rectangle((52, 52, 1147, 667), outline='#e8dfc8', width=3)
+        d.polygon([(0, 720), (0, 560), (160, 720)], fill=INK); d.polygon([(1200, 720), (1200, 560), (1040, 720)], fill=INK); d.rectangle((400, 268, 800, 452), fill=RED); d.rectangle((410, 278, 790, 442), outline=CREAM, width=5); write(im, 'DİK İNİŞ', (600, 362), 150, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=350)
+    b = B(name, seed); m = vinyl('mat_front', poster(1200, 720, GREY, face_), 0.3, 0.35); sd = P.plain('mat_side', INK, 0.45, 0.4, 0.3, dirt=0.7); str_ = P.plain('mat_strap', '#22252a', 0.7, 0.2); wl = P.plain('mat_welt', '#e8dfc8', 0.6, 0.3, dirt=0.6); N, K = 10, 6
+    em = poster(300, 700, INK, lambda im, d: (glyph(im, 'mountain', (45, 90, 255, 300), CREAM), d.rectangle((40, 350, 260, 362), fill=CREAM), write(im, '2 × 1,2', (150, 420), 76, CREAM), write(im, 'YUMUŞAK', (150, 520), 62, CREAM), write(im, 'İNİŞ', (150, 600), 62, CREAM)))
     with b.at(rx=-9):
         f = lambda u, v: (-1.0 + 2 * u, -0.17 - 0.045 * (1 - (2 * u - 1) ** 8) * (1 - (2 * v - 1) ** 8) - 0.007 * math.sin(11 * u + 6 * v), 0.02 + 1.2 * v); G = [[f(i / N, j / K) for i in range(N + 1)] for j in range(K + 1)]; sid = b._sid()
         for j in range(K):
@@ -610,7 +612,7 @@ def scaffold(name='scaffold_tower', seed=122):
     for q in (1.84, 3.54): [rbox(b, -w - 0.12, w + 0.12, y, y + 0.245, q, q + 0.042, bd, 0.006) for y in np.arange(6) * 0.262 - 0.79]
     for x in (-0.45, -0.12): b.tube([(-w - 0.10, x, 0.0), (-w - 0.10, x, 4.5)], 0.018, z, 6)
     for i in range(14): b.tube([(-w - 0.10, -0.45, 0.28 + i * 0.29), (-w - 0.10, -0.12, 0.28 + i * 0.29)], 0.012, z, 5)
-    im = title(1400, 560, INK, 'DİK İNİŞ', RED); hung(b, (-w + 0.05, -d - 0.045, 3.60), (w - 0.05, -d - 0.045, 3.60), (w - 0.05, -d - 0.045, 4.50), (-w + 0.05, -d - 0.045, 4.50), vinyl('scaf_b', im, 0.2), 8, 2, 0.02, 0.0); im = title(1000, 560, RED, 'YARIŞ', '#8a1e13', icon=None)
+    im = title(1400, 560, INK, 'DİK İNİŞ', RED); hung(b, (-w + 0.05, -d - 0.045, 3.60), (w - 0.05, -d - 0.045, 3.60), (w - 0.05, -d - 0.045, 4.50), (-w + 0.05, -d - 0.045, 4.50), vinyl('scaf_b', im, 0.2), 8, 2, 0.02, 0.0); im = title(1000, 560, RED, 'YARIŞ', DEEP, icon=None)
     with b.at(rot=-90): hung(b, (-d + 0.05, -w - 0.05, 3.60), (d - 0.05, -w - 0.05, 3.60), (d - 0.05, -w - 0.05, 4.50), (-d + 0.05, -w - 0.05, 4.50), vinyl('scaf_c', im, 0.2), 6, 2, 0.02, 0.0)
     sp = P.plain('speaker', '#24262b', 0.6, 0.4); gr = P.plain('speakergrill', '#3a3d42', 0.8, 0.2, grain=0.6)
     for x, r in ((-w + 0.15, -40), (w - 0.15, 15)):
@@ -618,7 +620,7 @@ def scaffold(name='scaffold_tower', seed=122):
     can = [P.plain('scaf_can' + str(i), k, 0.85, 0.15, soft=0.4) for i, k in enumerate((RED, CREAM))]; n = 8; R = 1.35; zt = 6.05; b.tube([(0, 0.25, 3.6), (0, 0.25, zt + 0.08)], 0.022, wd.frame, 7, caps=True)
     for i in range(n):
         p = [(R * math.cos(t), 0.25 + R * math.sin(t), zt - 0.42) for t in (2 * math.pi * i / n, 2 * math.pi * (i + 1) / n)]; mid = lambda q: (q[0] * 0.5, 0.25 + (q[1] - 0.25) * 0.5, zt - 0.16); b.quad(p[0], p[1], mid(p[1]), mid(p[0]), can[i % 2]); b.face((mid(p[0]), mid(p[1]), (0, 0.25, zt)), can[i % 2]); b.quad((p[0][0], p[0][1], p[0][2] - 0.14), (p[1][0], p[1][1], p[1][2] - 0.14), p[1], p[0], can[i % 2]); b.face((p[1], p[0], (0, 0.25, zt - 0.06)), can[1 - i % 2])
-    fl = P.cloth('scaf_flag', GOLD, CREAM, 'plain', soft=0.35); pennant(b, w, d, H, 1.5, fl, z, wd); b.extras = dict(kind='prop'); return b
+    fl = P.cloth('scaf_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, w, d, H, 1.5, fl, z, wd); b.extras = dict(kind='prop'); return b
 
 
 PROPS = {'kicker_wood_s': kicker_s, 'kicker_wood_m': kicker_m, 'kicker_wood_l': kicker_l, 'landing_wood': landing, 'garage_roof': garage_roof, 'start_hut': start_hut, 'start_gate': start_gate, 'checkpoint_gate': checkpoint_gate, 'finish_arch': finish_arch,

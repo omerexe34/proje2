@@ -131,11 +131,11 @@ def lamp_modern(name='lamp_modern', seed=33):
     for i in range(5): rbox(b, 0.76 + 0.11 * i, 0.775 + 0.11 * i, -0.085, 0.085, 6.028, 6.052, g, 0.004, 'u', 'y')
     if P.night(): b.light(1.0, 0, 5.93, '#fff0d6', 7.0, 0.12)
     rbox(b, -0.040, 0.040, -0.097, -0.070, 0.45, 0.85, g, 0.010, 'b'); b.box(-0.008, 0.008, -0.099, -0.096, 0.63, 0.66, s.dark, 'b')
-    im = canvas(300, 900, '#e9e4d8'); d = P_draw(im); d.polygon([(0, 0), (300, 0), (300, 250), (0, 420)], fill='#c4361f'); d.polygon([(0, 640), (300, 470), (300, 900), (0, 900)], fill='#1d5a72'); d.polygon([(0, 420), (300, 250), (300, 285), (0, 455)], fill='#e6a42c'); write(im, 'DİK', (150, 92), 130, '#fff6e2', 'BarlowCondensed-800i', spacing=2); write(im, 'İNİŞ', (150, 204), 130, '#fff6e2', 'BarlowCondensed-800i', spacing=2); glyph(im, 'bike', (52, 395, 248, 545), '#23252b', 13); write(im, 'ŞEHİR', (150, 690), 96, '#fff6e2', 'BarlowCondensed-700', spacing=4); write(im, 'KUPASI', (150, 785), 96, '#fff6e2', 'BarlowCondensed-700', spacing=4)
+    im = canvas(300, 900, '#f2f1ec'); d = P_draw(im); d.polygon([(0, 0), (300, 0), (300, 250), (0, 420)], fill='#e03a10'); d.polygon([(0, 640), (300, 470), (300, 900), (0, 900)], fill='#1d2327'); write(im, 'DİK', (150, 92), 130, '#fff6e2', 'BarlowCondensed-800i', spacing=2); write(im, 'İNİŞ', (150, 204), 130, '#fff6e2', 'BarlowCondensed-800i', spacing=2); glyph(im, 'bike', (52, 395, 248, 545), '#23252b', 13); write(im, 'ŞEHİR', (150, 690), 96, '#fff6e2', 'BarlowCondensed-700', spacing=4); write(im, 'KUPASI', (150, 785), 96, '#fff6e2', 'BarlowCondensed-700', spacing=4)
     ban = P.printed('mastbanner', im, 0.15, 0.85); ban.soft = 0.35
     for z in (2.62, 4.30): b.tube([(-0.05, 0, z), (-0.68, 0, z)], 0.013, s.zinc, 6, caps=True); turn_at(b, 0, 0, z - 0.02, [(0.085, 0), (0.085, 0.04)], s.zinc, 12)
     with b.moving(wind=lambda p: 0.25 * max(0.0, (-p[0] - 0.08) / 0.6)): P.cloth2(b, lambda u, v: (-0.66 + 0.57 * u, 0.018 * math.sin(v * 7 + u * 3) * (1 - abs(2 * v - 1)), 2.62 + 1.68 * v), 3, 7, ban)
-    im = canvas(200, 200, (0, 0, 0, 0)); st = canvas(200, 200, '#e6a42c'); write(st, 'YOKUŞ', (100, 70), 60, '#23252b', max_width=180); write(st, 'AŞAĞI', (100, 132), 60, '#23252b', max_width=180); sk = P.printed('sticker_a', st, 0.4, 0.5); turn_strip(b, 0.0835, 1.35, 1.45, -115, -55, sk); b.extras = dict(kind='prop', lamp=[[1.0, 0, 5.95]]); return b
+    im = canvas(200, 200, (0, 0, 0, 0)); st = canvas(200, 200, '#f2f1ec'); write(st, 'YOKUŞ', (100, 70), 60, '#23252b', max_width=180); write(st, 'AŞAĞI', (100, 132), 60, '#23252b', max_width=180); sk = P.printed('sticker_a', st, 0.4, 0.5); turn_strip(b, 0.0835, 1.35, 1.45, -115, -55, sk); b.extras = dict(kind='prop', lamp=[[1.0, 0, 5.95]]); return b
 
 
 def P_draw(im):
@@ -1012,7 +1012,7 @@ def laundry_9(name='laundry_9', seed=66):
     b = B(name, seed); s = Set(); c = cloths(); washing(b, 8.8, [('pillow', c['check']), ('sheet', c['white']), ('shirt', c['blue']), ('shorts', c['khaki']), ('towel', c['towel2']), ('towel', c['yellow'], 0.8), ('tee', c['dots'], 0.75), ('dress', c['lilac'], 1.05), ('sheet', c['floral'], 0.9), ('trousers', c['jean'], 0.95), ('sock', c['red']), ('sock', c['red']), ('shirt', c['mint'])], s, 0.42, 5); [pulley(b, sx * 4.4, 0, 0, s, sx) for sx in (-1, 1)]; b.extras = dict(kind='hang', span=9.0); return b
 
 
-RACE = ['#c4301f', '#f4f1e6', '#1f3f6e', '#f0a21f', '#f4f1e6', '#1f7f86']
+RACE = ['#e03a10', '#f2f1ec', '#1d2327', '#e03a10', '#f2f1ec', '#f2f1ec']                # palette of the race: kit_street_race.py
 
 
 def bunting_race(name='bunting_race', seed=67):
@@ -1031,7 +1031,7 @@ def bunting_race(name='bunting_race', seed=67):
 def garland_flags(name='garland_flags', seed=68):
     """Garland of small square race flags and light bulbs, 6 m wide; the bulbs glow at night."""
     b = B(name, seed); s = Set(); L = 6.0; sag = 0.46; f = lambda x: np.array((x, 0, -sag * (1 - (2 * x / L) ** 2))); b.tube([f(x) for x in np.linspace(-L / 2, L / 2, 17)], 0.008, s.dark, 4); ims = []
-    for i, (bg, fg, k) in enumerate((('#c4301f', '#fdf3dc', 'bike'), ('#1f3f6e', '#fdf3dc', 'mountain'), ('#f0a21f', '#23252b', 'tea'), ('#1f7f86', '#fdf3dc', 'ferry'))): im = canvas(256, 256, bg); d = P_draw(im); d.rectangle([14, 14, 241, 241], outline=fg, width=6); glyph(im, k, (48, 48, 208, 208), fg, 11); m = P.printed('flag_' + k, im, 0.08, 0.9); m.soft = 0.45; ims.append(m)
+    for i, (bg, fg, k) in enumerate((('#e03a10', '#f2f1ec', 'bike'), ('#1d2327', '#f2f1ec', 'mountain'), ('#f2f1ec', '#1d2327', 'tea'), ('#e03a10', '#f2f1ec', 'ferry'))): im = canvas(256, 256, bg); d = P_draw(im); d.rectangle([14, 14, 241, 241], outline=fg, width=6); glyph(im, k, (48, 48, 208, 208), fg, 11); m = P.printed('flag_' + k, im, 0.08, 0.9); m.soft = 0.45; ims.append(m)
     ck = P.cloth('flagcheck', '#23252b', '#f4f1e6', 'chess', 6, soft=0.45, hem=False); ims.insert(2, ck); n = 11; w = 0.30; bc = ['#ffcf7a', '#ff9a5a', '#ffe2a8']
     with b.moving(wind=lambda p: float(np.clip((f(p[0])[2] - p[2]) / 0.32, 0, 1)) * 0.8):
         for i in range(n): x = -L / 2 + L * (i + 0.5) / n; a, c = f(x - w / 2), f(x + w / 2); y = 0.03 * math.sin(i * 1.9); P.cloth2(b, lambda u, v: a + (c - a) * u + np.array([0, y * (1 - v) + 0.016 * math.sin(u * 6 + (1 - v) * 3 + i) * (1 - v), -0.012 - 0.31 * (1 - v)]), 3, 3, ims[i % len(ims)])
