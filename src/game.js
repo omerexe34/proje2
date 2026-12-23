@@ -361,10 +361,10 @@ export class Game {
     this.ways.hud(h); h.vy = S.grounded || r.state !== 'ride' ? 0 : S.ch.vy; this._crown(h); return h; }
   // Where helmet and trunk are on the screen, in points: upper edge, left and right. What is written never stands on them (UI._hit)
   _crown(h) {
-    const c = this.stage.camera, G = this.hero.rig, P = c.projectionMatrix, v = this._pv || (this._pv = this.hero.pos.clone()); let top = 9, l = 9, r = -9;
+    const c = this.stage.camera, G = this.hero.rig, P = c.projectionMatrix, v = this._pv || (this._pv = this.hero.pos.clone()); let top = 9, base = -9, l = 9, r = -9;
     for (let i = 0; i < CROWN.length; i += 2) { const o = G?.anchor?.[CROWN[i]] || G?.bones?.[CROWN[i]], q = CROWN[i + 1]; if (o) v.setFromMatrixPosition(o.matrixWorld); else if (i) continue; else { v.copy(this.hero.pos); v.y += 0.8; }
-      v.applyMatrix4(c.matrixWorldInverse); if (v.z > -0.6) continue; const w = q * P.elements[0] / -v.z; v.y += q; v.applyMatrix4(P); top = Math.min(top, -v.y); l = Math.min(l, v.x - w); r = Math.max(r, v.x + w); }
-    h.top = top > 8 ? innerHeight : (1 + top) / 2 * innerHeight; h.left = (1 + l) / 2 * innerWidth; h.right = (1 + r) / 2 * innerWidth;
+      v.applyMatrix4(c.matrixWorldInverse); if (v.z > -0.6) continue; const w = q * P.elements[0] / -v.z, u = q * P.elements[5] / -v.z; v.applyMatrix4(P); top = Math.min(top, -v.y - u); base = Math.max(base, -v.y + u); l = Math.min(l, v.x - w); r = Math.max(r, v.x + w); }
+    h.top = top > 8 ? innerHeight : (1 + top) / 2 * innerHeight; h.base = (1 + base) / 2 * innerHeight; h.left = (1 + l) / 2 * innerWidth; h.right = (1 + r) / 2 * innerWidth;
   }
 
   // The neighbours: what is heard (from the side where they are in the picture), read and felt
@@ -380,7 +380,7 @@ export class Game {
     ui.urge?.(false); ui.toast('Son anda!', 'perfect', 1000); sfx('whoosh', { gain: 0.9, pitch: 1.2 }); buzz('land', 0.7); this.rig.kick(0.7);
   }
   _bubble() {
-    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const [W, H] = this.stage.css, half = this.ui.sayW / 2 + 8; const near = q.z > 1; this.ui.place(clamp(near ? 0 : (q.x + 1) / 2 * W, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, W < H ? Math.max(H * 0.38, Math.min(336, H * 0.53)) : H * (this.run.hunter ? 0.6 : 0.38), H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
+    const w = this.run.hunter || this.sayer; if (!this.ui.say || !w) return; const q = (this._bp || (this._bp = this.hero.pos.clone())).set(w.x, w.y + 2.05, w.z), c = this.stage.camera; q.project(c); const [W, H] = this.stage.css, half = this.ui.sayW / 2 + 8; const near = q.z > 1, U = this.ui, A = U.at; let x = near ? 0 : (q.x + 1) / 2 * W; if (W < H && A) { U.sayAt ||= x < W / 2 ? -1 : 1; x = U.sayAt < 0 ? Math.min(x, A.left - half) : Math.max(x, A.right + half); } this.ui.place(clamp(x, half, W - half), clamp(near ? H : (1 - q.y) / 2 * H, W < H ? Math.max(H * 0.38, Math.min(336, H * 0.53)) : H * (this.run.hunter ? 0.6 : 0.38), H * (W < H ? 0.53 : 0.6)));   // above the helmet, never over the rider
   }
   _events(run) {
     const fx = this.fx, S = run.sim, z = this.hero.look.z, demo = !!this.demo, sfx = (n, o) => { if (!demo) this.sfx(n, o); }, ui = demo ? NOUI : this.ui, buzz = (kind, p) => { if (!demo && this.save.d.set.vibrate && this.mobile) platform.haptic(kind, p); };
