@@ -1,6 +1,7 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each, `gold` points turn all three to gold; `need` = stars that unlock a trail.
 // Never more than two stars for every trail before it: whoever does not manage the third one anywhere still gets to the end. The limits are measured (tools/economy.mjs trails).
 // `map`: the region whose models and tiles a trail uses (default: its own id). Second trails show the same region at another place and another hour (render/biomes/<biome>.js).
+import { bring } from '../../core/late.js';
 export const LEVELS = [
   { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç’e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 40000, time: 53, gold: 140000 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 75000, time: 46.9, gold: 155000 } },
@@ -28,6 +29,9 @@ export function profileOf(track, n = 60) { const P = [], y0 = track.top(track.st
 // Finds out which trails exist and draws their profiles for the menu
 export async function scanLevels() { await loadKitData(); await Promise.all(LEVELS.filter((l) => !l.soon && !l.endless).map(async (l) => { try { const t = (await files[l.id]()).default(); l.ready = true; l.gears = Math.ceil(t.total * 0.9); l.path = profileOf(t, 60).map((p, i) => `${i ? 'L' : 'M'}${(p[0] * 100).toFixed(1)} ${(3 + p[1] * 28).toFixed(1)}`).join(''); } catch (e) { l.ready = false; l.why = e.message; } })); for (const l of LEVELS) if (l.endless) { l.ready = LEVELS.filter((q) => q.ready && !q.endless).length > 1; let y = 4; l.path = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${(i * 100 / 12).toFixed(1)} ${(i % 2 ? (y += 4) + 1 : y - 3).toFixed(1)}`).join(''); } }
 // → { track, biome } (biome modules are loaded on demand)
-export async function loadLevel(id, seed) { await loadKitData(); const L = levelById(id), track = (await files[id]()).default(seed); const biome = (await import(`../../render/biomes/${L.biome || track.biome || 'uludag'}.js`)).default; return { def: L, track, biome }; }
+export async function loadLevel(id, seed) {
+  await loadKitData(); const L = levelById(id), track = (await files[id]()).default(seed), name = L.biome || track.biome || 'uludag'; await bring(`render/biomes/${name}.js`);
+  const biome = (await import(`../../render/biomes/${name}.js`)).default; return { def: L, track, biome };
+}
 export const STAGES = [2, 5, 9];                                   // finished trails of the endless ride for one, two and three stars
 export function starsFor(def, r) { if (def.endless) return STAGES.map((n) => r.stages >= n); const g = def.goals; return [g.score ? r.score >= g.score : false, g.time ? r.time <= g.time : false, r.gearsTotal > 0 && r.gears >= Math.ceil(r.gearsTotal * 0.9)]; }
