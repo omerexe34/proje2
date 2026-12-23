@@ -7,7 +7,7 @@ import { EDGE } from './track.js';
 export const JOINTS = ['hips', 'chest', 'head', 'shR', 'elR', 'haR', 'shL', 'elL', 'haL', 'hiR', 'knR', 'anR', 'hiL', 'knL', 'anL'];
 const IDX = Object.fromEntries(JOINTS.map((n, i) => [n, i]));
 // How far the body with helmet and armour reaches around each joint, and what it weighs (kg)
-const RAD = [0.13, 0.20, 0.27, 0.08, 0.06, 0.06, 0.08, 0.06, 0.06, 0.1, 0.08, 0.08, 0.1, 0.08, 0.08], KG = [12, 15, 6, 4, 2.4, 1.6, 4, 2.4, 1.6, 7, 5, 2.6, 7, 5, 2.6];
+const RAD = [0.13, 0.20, 0.27, 0.08, 0.08, 0.06, 0.08, 0.08, 0.06, 0.1, 0.09, 0.08, 0.1, 0.09, 0.08], KG = [12, 15, 6, 4, 2.4, 1.6, 4, 2.4, 1.6, 7, 5, 2.6, 7, 5, 2.6];
 const STICKS = [['hips', 'chest'], ['chest', 'head'], ['chest', 'shR'], ['chest', 'shL'], ['shR', 'shL'], ['hips', 'hiR'], ['hips', 'hiL'], ['hiR', 'hiL'], ['hips', 'shR'], ['hips', 'shL'], ['chest', 'hiR'], ['chest', 'hiL'], ['shR', 'hiL'], ['shL', 'hiR'],
   ['shR', 'elR'], ['elR', 'haR'], ['shL', 'elL'], ['elL', 'haL'], ['hiR', 'knR'], ['knR', 'anR'], ['hiL', 'knL'], ['knL', 'anL'], ['shR', 'head'], ['shL', 'head']];
 // Minimum distances keep joints from folding through themselves (fraction of the two-bone length)
