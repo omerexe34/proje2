@@ -106,7 +106,7 @@ class Anatomy:
         if hide is not None: b = hide(s.head_at(m.v)); m = m.pick(~b[m.f].all(1))
         fa = s.faces(); q = m.reduce(tris['head'], MK.keep(m), also=[fa['shout'], fa['blink'], fa['laugh']]); out.append(s._skin('head', q, s.head_w(r, q), 'head'))
         for S in 'LR': m = H.part('eye_' + S.lower(), 0).shaped(s.p); out.append(s._skin('eye' + S, m, r.one(m.M.shape[0], 'eye' + S), 'eye', .07, False))
-        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 90, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro, back=.0024 if n == 'mouth' else 0.0))
+        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 90, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro))
         for S in 'LR':
             m, P, w, t = s.arm(S, 1); P2 = s.arm(S, 1, 'fist')[1]; W = r.zero(len(P)); [W.__setitem__((slice(None), r.ix[b]), x) for b, x in w.items()]; q = H.Mesh(m.M, m.f, m.uv, m.fuv, P, m.part); ok = (t > cut)[m.f].any(1); idx = np.unique(m.f[ok]); keep = (MK.keep(m) + .30 * (w['fin' + S] + w['tip' + S] + w['thumb' + S]))[idx]; q = q.pick(ok); red = q.reduce(tris['arm'], keep, also=[s.hand[S]['fist']]); D = (P2 - P)[idx][red.src]; W1 = W[idx][red.src]; W1 /= np.maximum(W1.sum(1, keepdims=True), 1e-9); F, U, _ = red.tri(); n0 = H.normals(red.v, F); out.append(Skin('hand' + S, red.v, n0, F, red.uv[U], W1, 'arm', morph={'grip' + S: (D, H.normals(red.v + D, F) - n0)}))
         return out
@@ -130,7 +130,7 @@ class Anatomy:
         """A big moustache: roots between nose and lip, combed outwards and down, in four layers from dark to light; it hides the upper lip, not the mouth."""
         rng = np.random.default_rng(seed); out = []
         for q, c in enumerate(count):
-            u = np.linspace(-1, 1, c) + rng.normal(0, .012, c); x = np.sign(u) * np.abs(u) ** .95 * (31 - 1.8 * q); a = np.abs(x); y = np.interp(a, [0, 8, 16, 24, 32], [675, 675.5, 673.5, 669.5, 664.0]) + np.array([-3.0, -1.0, .6, 1.8])[q] + rng.normal(0, .7, c); z = np.array([MK.surface_z(float(p), float(e)) for p, e in zip(x, y)])
+            u = np.linspace(-1, 1, c) + rng.normal(0, .012, c); x = np.sign(u) * np.abs(u) ** .95 * (28.5 - 1.2 * q); a = np.abs(x); y = np.interp(a, [0, 8, 16, 24, 32], [675, 675.5, 673.5, 669.5, 664.0]) + np.array([-3.0, -1.0, .6, 1.8])[q] + rng.normal(0, .7, c); z = np.array([MK.surface_z(float(p), float(e)) for p, e in zip(x, y)])
             def way(p, n, g, q=q): sx = np.sign(p[0]) or 1.; f = min(abs(p[0]) / 26, 1); w = .11 * math.sin(p[0] * .8 + q * 2.1); return V(.40 - .22 * f + .08 * q, sx * (.42 + .82 * f + w + g.normal(0, .05)), -.70 + .27 * f + .5 * w * sx + g.normal(0, .05))
             L = (length + np.interp(a, [0, 14, 31], [-8.0, .5, 5])) * rng.uniform(.80, 1.12, c) * (1 - .06 * q); out.append(s.strands(r, f'moustache{q}', np.stack([x, y, z], 1), way, L, width[q] * rng.uniform(.8, 1.2, c), (np.array([0, 2.3, 3.2, 3.1, 1.7]) + np.array([0, 1.2, 1.7, 1.5, .9]) * q) * bushy, seed + 10 + q, droop=.09, curl=.035, bulge=(.62, -.42), pick=((0, 3), (1, 6), (2, 8), (4, 8))[q], lift=dict(shout=(4., 0, 9.5), laugh=(2.5, 0, 5.5))))
         return out

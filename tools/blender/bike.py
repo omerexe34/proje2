@@ -1417,7 +1417,7 @@ def g_lowers():
     leg, fl = leg_grid(), mir(f_leg()); arch, fa = arch_grid(), tube(arch_ctrl(), lat=(1, 0, 0), n=26); g = cast([(pair(leg), fl), (arch, fa)], .016)
     bar, fb, lips = lug(); g = cast([(g, lambda p: smin(fl(p), fa(p), .016)), (pair(bar), mir(fb))], .009)
     c = STW + np.sqrt(np.maximum(0, .0292 ** 2 - (np.abs(g.V[:, 2]) - STZ) ** 2)); m = (g.V[:, 1] > .3460) & (g.V[:, 0] > STW + .012) & (g.V[:, 0] < c); g.V[m, 0] = c[m]      # the foot of the arch stays in front of the lower crown, which passes behind it when the fork bottoms out
-    b = cat([lathe([(.0070, 0), (.0062, .0060), (.0058, .0176), (.0050, .0184), (0, .0184)], 9, (.0590, .3826, .0125), (-.0002, -.0180, 0), angle=42), lathe([(.0066, 0), (.0058, .0060), (.0054, .0136), (.0046, .0144), (0, .0144)], 9, (.0560, .3570, .0555), (-.0060, -.0120, -.0045), angle=42)]); return fk(cat([g, arch_ribs(), pair(b), pair(lips)]))
+    b = cat([lathe([(0, -.0032), (.0072, -.0032), (.0062, .0060), (.0058, .0176), (.0050, .0184), (0, .0184)], 9, (.0590, .3826, .0125), (-.0002, -.0180, 0), angle=42), lathe([(0, -.0030), (.0068, -.0030), (.0058, .0060), (.0054, .0136), (.0046, .0144), (0, .0144)], 9, (.0560, .3570, .0555), (-.0060, -.0120, -.0045), angle=42)]); return fk(cat([g, arch_ribs(), pair(b), pair(lips)]))
 
 
 def g_lowers_black():
@@ -2065,7 +2065,7 @@ def g_saddle_base():
     y = lambda x: float(np.interp(x, [-.245, -.235, -.220, -.200, -.170, -.140, -.110, -.080], [.5075, .5047, .5012, .4986, .4970, .4977, .4995, .5004])); out = []; X = [-.2400, -.2280, -.2140, -.1960, -.1700, -.1400, -.1130, -.0900]
     for sg in (1, -1):
         out.append(sweep(np.array([(x, y(x) - .0006, sg * float(np.interp(x, [-.24, -.17, -.09], [.0185, .0125, .0075]))) for x in X]), np.stack([np.full(8, .0010), np.interp(np.arange(8), [0, 1, 6, 7], [.0004, .0026, .0026, .0004])], 1), 4, angle=30))
-        out.append(lathe([(.0036, -.0075), (.0056, -.0070), (.0062, -.0050), (.0080, .0085)], 12, (-.2440, .5058, sg * .0318), np.array([-.0135, .0112, sg * .0046]) / .0181, angle=35))
+        out.append(lathe([(.0036, -.0075), (.0056, -.0070), (.0062, -.0050), (.0080, .0085), (.0074, .0098), (0, .0104)], 12, (-.2440, .5058, sg * .0318), np.array([-.0135, .0112, sg * .0046]) / .0181, angle=35))
     out += [boxg((.0016, .0050, w), (x, y(x) - .0006, 0), None, .0004) for x, w in ((-.2220, .0330), (-.1960, .0290))]; out.append(boxg((.0230, .0105, .0235), (-.0690, .5025, 0), None, .0026)); return cat([g.tint('#26272a') for g in out])
 
 
@@ -2158,7 +2158,7 @@ def g_caliper_fins(): return caliper_all()[1]
 def crank_z(x): return .0722 + .0086 * np.asarray(x, float) / .165          # middle of the arm: it leans outwards
 
 
-def fitting(p, d): return lathe([(.0045, 0), (.0045, .0055), (.0036, .0066), (.0036, .0105), (.0029, .0118)], 8, p, d)       # hose end on a caliper
+def fitting(p, d): return lathe([(0, -.0010), (.0045, -.0010), (.0045, .0055), (.0036, .0066), (.0036, .0105), (.0029, .0118), (0, .0119)], 8, p, d)       # hose end on a caliper
 
 
 def cal_xf(c, r, th, z):
@@ -2217,7 +2217,7 @@ def g_hoses(): return cat([sweep(bez(c, 14), r, 5, caps=False, angle=100) for _,
 def g_lower_hose():
     """Front brake hose down the back of the left lower, held by two bolted clips, and its fitting on the caliper."""
     M3, o = CAL_F; d = M3 @ np.array([.67, .74, 0]); p = M3 @ np.array([.0205, .0215, -.0078]) + o + d * .0050
-    c = catm([leg_pt(.3050, 142), leg_pt(.2600, 150), leg_pt(.2150, 162), leg_pt(.1750, 178), leg_pt(.1480, 200, .0052), leg_pt(.1290, 222, .0090), p + d * .0130], 3); clip = []
+    c = catm([leg_pt(.3050, 142), leg_pt(.2600, 150), leg_pt(.2150, 162), leg_pt(.1750, 178), leg_pt(.1480, 200, .0052), leg_pt(.1290, 222, .0090), p + d * .0140, p + d * .0104], 3); clip = []
     for t, a in ((.2950, 144), (.2050, 165)):
         q = leg_pt(t, a, .0022); n = leg_pt(t, a, .0100) - q; n /= np.linalg.norm(n); B = np.stack([np.cross([SU[0], SU[1], 0], n), [SU[0], SU[1], 0], n], 1); clip += [boxg((.0165, .0090, .0072), q, B, .0016).tint('#18191b'), fin(bolt(q + B[:, 0] * .0052 + n * .0034, n, .0024, .0012, segs=6, sock=False), 'Metal', '#a5a9ae')]
     return cat([sweep(c[thin(c, .0002)], .0027, 6, caps=False, angle=100).tint('#18191b'), fitting(p, d).tint('#4a4c51'), *clip])
