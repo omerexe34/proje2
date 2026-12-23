@@ -165,7 +165,7 @@ def _teeth_uv(m):
         f = m.part == ix(k)
         if not f.any(): continue
         g, _ = uvs.grid(c, m.f[f], 3); vi, first = np.unique(m.f[f], return_inverse=True); col, row = np.round(g[:, 0] * 16).astype(int), np.round((1 - g[:, 1]) * 3).astype(int)                # row 0 = gum, 1 = middle of the front, 2 = edge, 3 = back
-        fr = np.array([vi[(col == q) & (row == 0)][0] for q in range(17)]); a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[fr], axis=0), axis=1))]); a = a / a[-1]; a = a if c[fr[0], 0] < c[fr[-1], 0] else 1 - a; t = np.array([0, .49, 1., .52])[row]; w = np.stack([a[col], lo + (hi - lo) * t], 1); uv[m.fuv[f].ravel()] = w[first.ravel()]
+        fr = np.array([vi[(col == q) & (row == 0)][0] for q in range(17)]); a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[fr], axis=0), axis=1))]); a = a / a[-1]; a = a if c[fr[0], 0] < c[fr[-1], 0] else 1 - a; t = np.array([0, .49, 1., .70])[row]; w = np.stack([a[col], lo + (hi - lo) * t], 1); uv[m.fuv[f].ravel()] = w[first.ravel()]
     m.uv = uv
 
 
@@ -270,7 +270,12 @@ class Human:
             t = (lo + hi) / 2
             if size(raw(t)) < s.height: lo = t
             else: hi = t
-        s.tall = (lo + hi) / 2; p = s._soften(raw(s.tall), N); k = s.height / size(p); s.scale = k * .1; s.floor = p[skin, 1].min(); s.rest = (p - (0, s.floor, 0)) * s.scale; s.rest[_jaw()[1]] += np.array([0, -.0055, -.004]) * s.scale * 10; s.points = s.rest + s._face(s.mood) * s.scale
+        s.tall = (lo + hi) / 2; p = s._soften(raw(s.tall), N); k = s.height / size(p); s.scale = k * .1; s.floor = p[skin, 1].min(); s.rest = (p - (0, s.floor, 0)) * s.scale; s.rest[_jaw()[1]] += np.array([0, -.0055, -.004]) * s.scale * 10; s._close(); s.points = s.rest + s._face(s.mood) * s.scale
+    def _close(s, rest=-.0001):
+        """In the source the lips stand .5 to 1.3 mm apart, everybody's mouth hangs a little open: brings them together (calm face; moods open them again)."""
+        i, side, w, top, low = _lip(); p = s.rest; x = np.linspace(0, .032, 33)
+        def line(k): o = np.argsort(np.abs(p[k, 0])); return np.interp(x, np.abs(p[k, 0])[o], p[k, 1][o])
+        gap = np.clip(np.minimum(*(line(k) for k in top)) - np.maximum(*(line(k) for k in low)) - rest, 0, .003); p[i, 1] -= side * w * np.interp(np.abs(p[i, 0]), x, gap) / 2
     def _soften(s, p, N):
         """The average head of the source has a friendly face (full lips, open eyes, smooth brow); the extremes of sex and age are strong. Mixes a share of it into brow, eyes and mouth."""
         k = SOFT(s) * s.nice
@@ -295,6 +300,14 @@ class Human:
 
 
 @functools.lru_cache(None)
+@functools.lru_cache(1)
+def _lip():
+    """Round the opening of the mouth: points, upper (1) or lower (-1) lip, how much of the way they go along, and the two lines where the lips meet (upper, lower; each as two rows of points)."""
+    import marks as K; from scipy.spatial import cKDTree
+    d = data(); P = d['P']; r = K.fields()['ring_mouth']; F = d['F'][d['part'] == 0]; n = normals(P, F); own = np.isin(np.arange(len(P)), F); i = np.nonzero(r <= 7)[0]; row = lambda q, up: np.nonzero(own & (r == q) & (n[:, 1] * up < -.5))[0]
+    top, low = (row(1, 1), row(2, 1)), (row(1, -1), row(2, -1)); near = lambda L: cKDTree(P[np.concatenate(L)]).query(P[i])[0]; return i, np.where(near(top) < near(low), 1., -1.), np.interp(r[i], [0, 2, 3, 4, 5, 6, 7, 8], [1, 1, .9, .7, .45, .25, .1, 0]), top, low
+
+
 def _jaw(): d = data(); at = lambda k: np.unique(d['F'][d['part'] == d['parts'].index(k)]); return at('teeth_low'), at('tongue')
 
 

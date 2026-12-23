@@ -89,6 +89,6 @@ export const DEFAULT_LOOK = {
   baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kum'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
   deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'kor'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
-// → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
-export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }
+// → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored); save.bare (never stored either): where the rider is chosen he shows his head without helmet and goggles
+export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null), ...(save.bare && rider === save.d.look.rider ? { helmet: null, goggles: null } : null) }; }
 export const isFree = (rider, slot, item) => DEFAULT_LOOK[rider]?.[slot]?.[0] === item;
