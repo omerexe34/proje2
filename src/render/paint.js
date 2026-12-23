@@ -16,7 +16,7 @@ export function applyPaint(material, colors, fin) {
     ...(fin && { f0: { value: new THREE.Vector4() }, f1: { value: new THREE.Vector4() }, f2: { value: new THREE.Vector4() }, f3: { value: new THREE.Vector4() }, m: { value: 1 } }),
   });
   if (!material.userData.paintPatched) {
-    material.userData.paintPatched = true; const hard = !!u.f0; const own = material.name === 'PAINT_Shoes';
+    material.userData.paintPatched = true; const hard = !!u.f0; const own = material.name === 'PAINT_Shoes', dark = material.name === 'PAINT_Gloves' && !!material.metalnessMap;
     if (material.map) { material.map.colorSpace = THREE.NoColorSpace; material.map.needsUpdate = true; }
     material.color.set('#ffffff');
     const prev = material.onBeforeCompile;
@@ -35,10 +35,11 @@ ${hard ? `            { vec2 q = vMapUv * vec2( textureSize( map, 0 ) ); float n
             paintCol = mix( paintCol, uC3, paintMask.b );${hard ? `
             paintFin = mix( mix( mix( paintFin, uF1, paintMask.r ), uF2, paintMask.g ), uF3, paintMask.b );` : ''}
           ${!own ? '' : 'paintCol = mix( paintCol, vec3( 1.0 ), smoothstep( 0.3, 0.7, paintMask.r * paintMask.g * paintMask.b ) );'}
+          ${!dark ? '' : 'paintCol = mix( paintCol, vec3( 0.016, 0.017, 0.0195 ), texture2D( metalnessMap, vMetalnessMapUv ).b );      // gloves: palm, rubber and elastic are charcoal in every colour set (blue of the ORM picture; the cloth has no metal)'}
           #endif
           diffuseColor.rgb *= paintCol;`);
     };
-    const key = (Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '') + '|paint' + (material.map ? 'M' : '') + (hard ? 'H' : '') + (own ? 'O' : ''); material.customProgramCacheKey = () => key;
+    const key = (Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '') + '|paint' + (material.map ? 'M' : '') + (hard ? 'H' : '') + (own ? 'O' : '') + (dark ? 'D' : ''); material.customProgramCacheKey = () => key;
     material.needsUpdate = true;
   }
   if (colors) colors.forEach((c, i) => c && u['c' + i]?.value.set(c));
