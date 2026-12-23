@@ -156,10 +156,25 @@ def cliff_a():
 def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .30) * step(q.fbm((1.6, 5, 5), 4, .6, 77), .30, .55) * (q.NG[:, 2] > .8)
 
 
+def slabrock(**k):
+    """Granite that ice has ground flat: a few long joints that run all the way through, shallow shells that have burst off, each a little lighter along its rim.
+    No net of short cracks: from the saddle that looked like worms on crumpled paper."""
+    g = granite('slabrock', seed=8, soil=.0, c=('#66645d', '#7d7a70', '#958e80'), crack=.0, lichen=.8, detail=.55, **k); f0 = g.f
+
+    def f(q):
+        o = f0(q); c, h = o['c'], o['h']; n1 = q.fbm(1.1, 4, .55, 811) - .5; n2 = q.fbm(6.5, 3, .6, 812) - .5; top = step(q.NG[:, 2], .5, .8)
+        along = [np.abs(q.y - y0 - s * q.x - .16 * n1 - .03 * n2) + 9 * ((q.x < a) | (q.x > e)) for y0, s, a, e in ((-.62, .035, 2.35, 9.5), (.80, -.05, -.5, 5.2))]
+        across = [np.abs(q.x - x0 - s * q.y - .22 * n1 - .03 * n2) + 9 * ((q.y < a) | (q.y > e)) for x0, s, a, e in ((2.35, .25, -1.9, .70), (5.15, -.18, -.45, 1.9), (7.40, .12, -1.9, 1.9))]
+        j = np.minimum.reduce(along + across); jo = step(j, .017, .005) * top; rim = step(j, .075, .02) * top * (1 - jo)
+        F = q.fbm(.62, 3, .5, 813) * 8 + .25 * n2; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); fresh = step(e, .11, .02) * top
+        c = sc(c, .90 + .19 * tone); c = mix(c, c * 1.24, fresh * .55); c = mix(c, c * 1.14, rim * .6); c = mix(c, c * .26, jo); return {**o, 'c': c, 'h': h + .010 * lay * top - .030 * jo}
+    return Mat('slabrock', f, avg=(C('#66645d') + C('#7d7a70')) * .45, rough=.9, spec=.2)
+
+
 def rock_slab():
     """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
     Its left end is a broken wall of rock that the rider sees first."""
-    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); m = granite('slabrock', moss=.30, seed=8, soil=.0, path=slab_path, c=('#7b7d79', '#92938c', '#a9a59a'), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive)
+    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); m = slabrock(moss=.30, path=lambda q: .6 * slab_path(q), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive, c=('#66645d', '#7d7a70', '#958e80'), crack=.35, detail=.5)
     # top: a flat field with an uneven outline
     n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
     for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], m, .4)
@@ -225,4 +240,5 @@ def stump():
     b.face(rows[0][::-1], bk, None, .4); b.face(rows[4], en, [(p[0], p[1]) for p in rows[4]]); m = granite('stumpmoss', moss=1.0, seed=4); [rockform(b, x, y, .02, q, q * .8, q * .5, m, 920 + i, 1, 8, .15) for i, (x, y, q) in enumerate(((.55, -.32, .16), (-.60, -.15, .20), (.25, .58, .17)))]; b.extras = dict(kind='prop'); return b
 
 
-PROPS = dict(rock_a=rock_a, rock_b=rock_b, rock_c=rock_c, boulder_a=boulder_a, boulder_b=boulder_b, cliff_a=cliff_a, rock_slab=rock_slab, log_a=log_a, stump=stump)
+import kit_uludag_stone as N  # noqa: E402      (the stones beside the trail are layered gneiss)
+PROPS = dict(cliff_a=cliff_a, rock_slab=rock_slab, **N.ROCKS)
