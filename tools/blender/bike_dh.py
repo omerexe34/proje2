@@ -127,8 +127,8 @@ HOLES = (.0400, .0056), (.0610, .0088), (.0860, .0124)                  # drille
 
 def g_gussets():
     """Plate behind the head tube with three drilled holes, plate at the mast with one."""
-    b = unit(TD - DD); g = milled(web(C_HT, C_HT + TD * .152, C_HT - DD * .152, -TN, DN, .058, 19), -.0056, .0056, .0014, holes=[circle(r, n) + C_HT + b * d for (d, r), n in zip(HOLES, (12, 14, 18))], hc=.0012)
-    e = unit(-TD - SD); return cat([g, milled(web(C_ST, C_ST - TD * .078, C_ST - SD * .034, TN, SN, .022, 11), -.0050, .0050, .0012, holes=[circle(.0052, 12) + C_ST + e * .0175], hc=.0010)])
+    b = unit(TD - DD); g = milled(web(C_HT, C_HT + TD * .152, C_HT - DD * .152, -TN, DN, .058, 19), -.0056, .0056, .0014, holes=[circle(r, n) + C_HT + b * d for (d, r), n in zip(HOLES, (12, 14, 18))], hc=.0005)      # (a wide chamfer round the holes shines like a drawn ring from afar)
+    e = unit(-TD - SD); return cat([g, milled(web(C_ST, C_ST - TD * .078, C_ST - SD * .034, TN, SN, .022, 11), -.0050, .0050, .0012, holes=[circle(.0052, 12) + C_ST + e * .0175], hc=.0005)])
 
 
 # ======================================================================================================================
@@ -204,7 +204,7 @@ def seam(o, d, solid, far=.2):
 def run(p0, p1, z, n=40): t = np.linspace(0, 1, n)[:, None]; q = np.asarray(p0) * (1 - t) + np.asarray(p1) * t; return np.c_[q, np.full(n, z)]
 
 
-def scales(P, tb, nt, solid, w=.0052, wb=None, h=.0013, pitch=.0042, closed=True, seg=2, lean=.0006, tilt=(.20, .45), shade=.62):
+def scales(P, tb, nt, solid, w=.0052, wb=None, h=.0013, pitch=.0042, closed=True, seg=2, lean=.0006, tilt=(.13, .30), shade=.68):
     """Weld along the curve P: tb direction back along the tube, nt its normal, solid: what it is welded to. One flat row of faces per scale; the normals make it round and lay each scale a little over the
     one before, the colour is darker where it comes out from under it. Soft enough to be a calm satin band from afar and ripples close by. An open weld runs out at both ends. w: leg on the tube (one number or one for each point), wb: on the other part, h: how high it stands."""
     wb = wb or np.max(w); most = np.max(w); (P, tb, nt, w), L = resample(P, pitch, closed, (tb, nt, np.zeros((len(P), 1)) + np.reshape(w, (-1, 1)))); tb, nt = unit(tb), unit(nt); n = len(P); h = h * np.clip(w / most, .25, 1); T = unit(along(P, np.arange(n) * L / n if closed else np.linspace(0, L, n), closed, L)); fin = np.ones((n, 1))
@@ -247,7 +247,7 @@ class Frame:
     @classmethod
     def front(c, seg=2):
         if c._f is None:
-            dt, tt, st = t_down(), t_top(), t_seat(); g = dict(dt=dt.geo(), tt=tt.geo(), st=st.geo(), ht=head(), block=g_block(), shell=g_shell(), ears=g_ears(), gus=g_gussets()); sol = {k: Solid(v) for k, v in g.items()}; sol['front'] = Solid(g['ht'], g['dt']); W = []; lines = []
+            dt, tt, st = t_down(), t_top(), t_seat(); g = dict(dt=dt.geo(), tt=tt.geo(), st=st.geo(), ht=head(), block=g_block(), shell=g_shell(), ears=g_ears(), gus=g_gussets().tint((.30, .30, .30))); sol = {k: Solid(v) for k, v in g.items()}; sol['front'] = Solid(g['ht'], g['dt']); W = []; lines = []
             def add(tube, k, end, **q): m = meet(tube, sol[k], end); lines.append(m[0]); W.append(scales(*m, sol[k], **{'seg': seg, **q}))
             add(dt, 'ht', 1, w=.0080, wb=.0072, h=.0021, pitch=.0044); add(tt, 'front', 0, w=.0074, wb=.0070, h=.0020, pitch=.0044); add(tt, 'st', 1, w=.0066, h=.0018, pitch=.0042); add(st, 'block', 1, w=.0064, wb=.0038, h=.0018, pitch=.0042)
             a = DN; W += plate_weld(DP(-.060, .015), DP(.018, .015), a, BLK_Z, sol['dt'], w=.0050, pitch=.0044); W += plate_weld(DP(-.012, .015), DP(.026, .015), a, .0224, sol['dt'], w=.0044, pitch=.0044); c1 = C_HT; big = dict(w=.0052, pitch=.0044, plate=sol['gus'])

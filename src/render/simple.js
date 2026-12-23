@@ -6,7 +6,7 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const FILE = 'assets/models/simple.bin', FLAGS = ['LockBorder', 'Sparse', 'ErrorAbsolute', 'Prune', 'Regularize', 'Permissive'], one = new Float32Array(1), bits = new Int32Array(one.buffer);
-export const told = { file: 0, found: 0, made: 0, ms: 0 };          // for "Oyun bilgisi": entries in the file, taken from it, worked out here, time for both
+export const told = (globalThis.__told = { file: 0, found: 0, made: 0, ms: 0 });          // for "Oyun bilgisi" (src/core/diary.js): entries in the file, taken from it, worked out here, time for both
 // Two halves of 32 bits over what is in an array. A mesh is worked on in portions over the same points (lists.js), so what has been read once is remembered as long as the array lives
 const read1 = new WeakMap(), mix = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b | 0); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35 | 0); return (h ^ (h >>> 16)) | 0; };
 function print(A) {

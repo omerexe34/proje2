@@ -150,9 +150,9 @@ class Front:
 
 
 def g_socket():
-    """Inside of the post around the head of the shock: walls from the open rim to a floor."""
-    P, T = Front.get().rows[id(Front.back)]; c = Front.back; z = zopen(c.P); k = np.flatnonzero(z > 1e-5); k = np.r_[k[0] - 1, k, k[-1] + 1]; E = np.c_[c.P[k], np.r_[0, z[k[1:-1]], 0]]; L = np.vstack([E, E[-2:0:-1] * [1, 1, -1]]); n = len(L); m = L.mean(0); d = SOCK[3]; F_ = L + [d, 0, 0]; V = np.vstack([L, F_]); i = np.arange(n); j = (i + 1) % n; F = np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1)])
-    fn, _ = face_normals(V, F); mid = V[F].mean(1); fl = (fn * (m - mid) * [0, 1, 1]).sum(1) < 0; F[fl] = F[fl][:, ::-1]; g = Geo(V, F); g.normals(50); c_ = np.vstack([F_, F_.mean(0)]); G = np.array([(a, (a + 1) % n, n) for a in range(n)]); q, _ = face_normals(c_, G); G = G if q[:, 0].mean() < 0 else G[:, ::-1]; h = Geo(c_, G); h.normals(50); return cat([g, h])
+    """Inside of the post around the head of the shock: walls from the open rim to a floor. The floor is a shallow V: a flat one, seen exactly edge-on from the side, flickers through the skin."""
+    P, T = Front.get().rows[id(Front.back)]; c = Front.back; z = zopen(c.P); k = np.flatnonzero(z > 1e-5); k = np.r_[k[0] - 1, k, k[-1] + 1]; E = np.c_[c.P[k], np.r_[0, z[k[1:-1]], 0]]; L = np.vstack([E, E[-2:0:-1] * [1, 1, -1]]); n = len(L); m = L.mean(0); d = SOCK[3]; F_ = L + [d, 0, 0]; F_[:, 0] -= .005 * np.abs(L[:, 2]) / SOCK[0]; V = np.vstack([L, F_]); i = np.arange(n); j = (i + 1) % n; F = np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1)])
+    fn, _ = face_normals(V, F); mid = V[F].mean(1); fl = (fn * (m - mid) * [0, 1, 1]).sum(1) < 0; F[fl] = F[fl][:, ::-1]; g = Geo(V, F); g.normals(50); c_ = np.vstack([F_, [m[0] + d, *F_.mean(0)[1:]]]); G = np.array([(a, (a + 1) % n, n) for a in range(n)]); q, _ = face_normals(c_, G); G = G if q[:, 0].mean() < 0 else G[:, ::-1]; h = Geo(c_, G); h.normals(50); return cat([g, h])
 
 
 # ======================================================================================================================

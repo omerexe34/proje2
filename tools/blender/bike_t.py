@@ -419,8 +419,13 @@ AXES = lambda: [thru(cm(12.0, 5.0), cm(44.0, 48.5)), thru(cm(5.0, 32.5), cm(44.0
 def eps_front(q): x, y = q[:, 0], q[:, 1]; d = (q - S0[:2]) @ np.asarray(SF)[:2]; t = np.clip((d + .055) / .055, 0, 1) * (y > .45); t = t * t * (3 - 2 * t); return .0175 + (.0270 - .0175) * t
 
 
+def fold(q):
+    """The top tube lies a little over the down tube: a soft fold from the corner of the window towards the head tube."""
+    s, d = Ln(cm(37.9, 49.5), V2(math.cos(rad(22)), math.sin(rad(22)))).of(q); up = lambda a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((s - a) / (b - a), 0, 1)); return 1 - .062 * up(-.030, .004) * (1 - up(.045, .115)) * np.exp(-np.where(d > 0, d / .0115, d / .026) ** 2)
+
+
 @once
-def FRONT(): return Pillow(front_shapes(), [(q, t / 1000) for q, t in FRONT_T], eps_front)
+def FRONT(): p = Pillow(front_shapes(), [(q, t / 1000) for q, t in FRONT_T], eps_front); p.H = p.H * fold(p.P); return p
 
 
 def on_skin(x, y, s=1):
@@ -443,17 +448,38 @@ def rolled(pil, q, top=71):
 # ======================================================================================================================
 ZS = smooth_line([(.06, .0332), (-.008, .0332), (-.350, .0846), (-.50, .0846)], .030)          # middle of the seat stays
 ZC = smooth_line([(.03, .0288), (-.024, .0288), (-.092, .0430), (-.352, .0725), (-.42, .0725)], .034)           # and of the chain stays
-R_U2, GAP = .0205, .0014                             # round end of the rocker, air between it and the seat stay
+R_U2, R_J, GAP = .0205, .0261, .0016                 # half height of the bar at the joint between seat stay and rocker, radius of the joint round its bolt, air in it
 FULL_S = smooth_line([(.06, 1.75), (-.02, 1.75), (-.255, 1.60), (-.330, 1.0), (-.50, 1.0)], .03)        # the outer faces are fuller than the inner ones, which have to leave room for tyre and chain
 FULL_C = smooth_line([(.03, 1.0), (-.080, 1.0), (-.125, 1.65), (-.300, 1.60), (-.350, 1.15), (-.42, 1.15)], .04)
 R_L1, R_L2 = .0175, .0170                            # eyes of the chain stay
 E1 = cm(15.35, 13.95)                                 # middle of the front end of the rocker (its bolt U1 sits beside it, out of sight)
 
 
-def seatstay_shape():
-    """From the hollow that takes the round end of the rocker back to axle and Horst pivot, one line on top."""
-    c = cm; r = R_U2 + GAP; u = U2_; h0, h1 = c(2.25, 12.85), c(1.70, 17.12); a, b = ahead(h0, u, -r), off(u, -r, h1); back = c(-35.9, 6.6); low = c(-39.7, -1.1); ra, rl = .0178, .0192; fr = c(-33.65, .30)
-    return Shape([(meet(ahead(back, A, ra), off(A, ra, low)), ra), (low, .008), (meet(ahead(low, L2, rl), off(L2, rl, fr)), rl), (fr, .010), (c(-33.4, 2.1), .010), (c(-20.0, 7.95), .60), (c(-8.0, 11.5), .32), (h0, .0030), (meet(a, b), r), (h1, .0016), (c(-28.0, 9.8), .20), (back, .20)], arc=15, step=.075)
+def bar_shape():
+    """Seat stay and rocker as one long bar: along the bottom to the front of the rocker, back over the top to axle and Horst pivot."""
+    c = cm; u, v, rv = U2_, E1, .0200; back = c(-35.9, 6.6); low = c(-39.7, -1.1); ra, rl = .0178, .0192; fr = c(-33.65, .30); lo, hi, st, sb = tangent(u, R_U2, v, rv), tangent(v, rv, u, R_U2), off(u, R_U2, c(-28.0, 9.8)), thru(c(-8.0, 11.5), c(2.25, 12.85)); d = (v - u) / np.hypot(*(v - u)); e = Ln(v + d * rv, V2(-d[1], d[0]))
+    return Shape([(meet(ahead(back, A, ra), off(A, ra, low)), ra), (low, .008), (meet(ahead(low, L2, rl), off(L2, rl, fr)), rl), (fr, .010), (c(-33.4, 2.1), .010), (c(-20.0, 7.95), .60), (c(-8.0, 11.5), .32), (meet(sb, lo), .050), (meet(lo, e), rv * .985), (meet(e, hi), rv * .985), (meet(hi, st), R_U2), (c(-28.0, 9.8), .20), (back, .20)], arc=15, step=.075)
+
+
+def joint_r(z, keep): return R_J - .24 * (.0416 - z) + (0 if keep > 0 else GAP)          # a cone: whoever looks into the gap from the side sees the end of the stay and not the street behind
+
+
+def at_joint(X, keep):
+    """How far points lie from the round joint, on the side that is kept: 1 = the rocker in front of it, -1 = the seat stay behind it."""
+    q = X[..., :2] - U2_; r = np.hypot(q[..., 0], q[..., 1]); front = q @ (E1 - U2_) > 0; return np.where(front, keep, (joint_r(X[..., 2], keep) - r) * keep)
+
+
+def jointed(s, keep, edge=.0013, drop=.0008):
+    """One piece of the bar: cut along the joint, with a soft edge and a wall down to the middle, so that nobody looks into it."""
+    f = lambda X: at_joint(X, keep); s = Soup(np.concatenate([s.X, f(s.X)[..., None]], -1), s.tag); s = slice_soup(slice_soup(s, f), f, edge); s = s.pick(f(s.X.mean(1)) > 0); X = s.X; d = np.clip(X[..., 8], 0, edge) / edge; q = np.concatenate([X[..., :2] - U2_, 0 * X[..., :1]], -1); q *= keep / np.linalg.norm(q, axis=-1, keepdims=True); N = X[..., 3:6].copy()
+    t = q - N * (q * N).sum(-1, keepdims=True); t /= np.maximum(np.linalg.norm(t, axis=-1, keepdims=True), 1e-9); a = np.radians(56) * (1 - d); on = np.abs(X[..., 8]) < 3e-5; X[..., :3] -= N * (drop * (1 - d) ** 2)[..., None]; X[..., 3:6] = N * np.cos(a)[..., None] + t * np.sin(a)[..., None]; W, wt = [], []
+    for i in range(3):
+        j = (i + 1) % 3; m = on[:, i] & on[:, j]
+        if not m.any(): continue
+        A_, B_ = X[m, i, :8].copy(), X[m, j, :8].copy(); A_[:, 3:6], B_[:, 3:6] = q[m, i], q[m, j]; C_, D_ = B_.copy(), A_.copy()
+        for P_ in (C_, D_): h = P_[:, 2] - ZS(P_[:, 0]); P_[:, 2] -= h; P_[:, 6:8] += P_[:, 3:5] * np.abs(h)[:, None]; u = P_[:, :2] - U2_; P_[:, :2] = U2_ + u * (joint_r(P_[:, 2], keep) / np.hypot(*u.T))[:, None]
+        W += [np.stack([A_, B_, C_], 1), np.stack([A_, C_, D_], 1)]; wt += [s.tag[m] // 10 * 10 + CUT] * 2
+    W = np.concatenate(W); n = np.cross(W[:, 1, :3] - W[:, 0, :3], W[:, 2, :3] - W[:, 0, :3]); k = (n * W[..., 3:6].sum(1)).sum(1) < 0; W[k] = W[k][:, ::-1]; k = np.linalg.norm(n, axis=1) > 2e-10; return Soup(np.concatenate([X[..., :8], W[k]]), np.concatenate([s.tag, np.concatenate(wt)[k]]))
 
 
 def chainstay_shape():
@@ -479,7 +505,12 @@ def stay(shape, thick, eps, zm, **k): return skin(Pillow([shape], [(q, t / 1000)
 
 @once
 @kept
-def SEATSTAY(side): return SEATSTAY(1).mirror() if side < 0 else stay(seatstay_shape(), [(cm(-1.5, 14.6), 4.7), (cm(-14, 11.4), 5.6), (cm(-25, 7.4), 6.0), (cm(-36.5, 2.5), 6.0), (A, 5.9), (L2, 5.6)], .0240, ZS, full=(FULL_S, 1))
+def BAR(): return stay(bar_shape(), [(cm(-14, 11.4), 5.6), (cm(-25, 7.4), 6.0), (cm(-36.5, 2.5), 6.0), (A, 5.9), (L2, 5.6), (cm(-3.0, 14.2), 4.9), (U2_, 4.8), (E1, 4.8)], .0236, ZS, full=(FULL_S, 1))
+
+
+@once
+@kept
+def SEATSTAY(side): return SEATSTAY(1).mirror() if side < 0 else jointed(BAR(), -1)
 
 
 @once
@@ -489,7 +520,7 @@ def CHAINSTAY(side): return CHAINSTAY(1).mirror() if side < 0 else stay(chainsta
 
 @once
 @kept
-def ROCKER(side): return ROCKER(1).mirror() if side < 0 else stay(Shape(capsule(U2_, R_U2, E1, .0200), arc=15, step=.075), [(U2_, 4.8), ((U2_ + E1) / 2, 4.9), (E1, 4.8)], .0220, lambda x: .0331 + 0 * x, full=(1.75, 1))
+def ROCKER(side): return ROCKER(1).mirror() if side < 0 else jointed(BAR(), 1)
 
 
 @once
@@ -619,7 +650,7 @@ def top_of(shape, x):
 
 def g_swing_lines():
     """Rear brake hose from the caliper into the seat stay; shift cable from the dropout to the derailleur."""
-    M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H; sh_ = seatstay_shape(); up = lambda x, h: (x, top_of(sh_, x) + h, -float(ZS(x)))
+    M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H; sh_ = bar_shape(); up = lambda x, h: (x, top_of(sh_, x) + h, -float(ZS(x)))
     br = catm([up(-.2360, -.0050), up(-.2450, .0008), up(-.2620, .0060), up(-.2900, .0120), up(-.3150, .0180), cal(.0560, .0225, -.0080), cal(.0365, .0216, -.0078)], 3); g2 = lathe([(0, -.0040), (.0050, -.0040), (.0056, .0010), (.0047, .0026), (.0027, .0032)], 10, br[2], br[4] - br[1], angle=40)
     sh = catm([(-.3985, -.0060, .0846), (-.4035, -.0170, .0868), (-.4150, -.0290, .0905), (-.4330, -.0345, .0935), (-.4500, -.0330, .0945), (H[0] - .0140, H[1] - .0110, .0945)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2]); g1 = lathe([(0, -.0040), (.0050, -.0040), (.0056, .0014), (.0046, .0028), (.0026, .0034)], 10, sh[1], sh[2] - sh[0], angle=40)
     return cat([sweep(sh, .0024, 6, angle=100), sweep(br, .0027, 6, caps=False, angle=100), g1, g2, B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
@@ -779,7 +810,7 @@ def word(text, gap=.34):
 
 
 MARK = [(.10, 1), (1.62, 1), (.66, .27), (1.24, .27), (1.10, 0), (-.42, 0), (.54, .73), (-.04, .73)]           # a Z with two harpoon points
-MARK_AT, MARK_H = (cm(45.2, 55.5), rad(29)), .0225   # middle and direction, height
+MARK_AT, MARK_H = (cm(39.4, 53.5), rad(31)), .0190   # middle and direction, height: behind the hoses
 NAME_AT, NAME_H = (25.6, 26.4), .0088                # middle of the name on the down tube (cm), height of its letters
 
 
@@ -794,7 +825,7 @@ def MARKS(side):
 @kept
 def FRONT_SKIN():
     """The front triangle with mark and name cut in, sliced along the border of the guard."""
-    pil = FRONT(); near = BORDER(); flat = lambda q: (np.abs(pil.surf(q)[1][:, 2]) > .955) & (np.linalg.norm(rolled(pil, q) - q, axis=1) < 1e-6) & (q[:, 1] < .10); more = border_feats(BORDER_PTS(), flat); soft = lambda q: np.where((q[:, 1] < .055) | (near(np.c_[np.zeros((len(q), 6)), q]) > .003), 3.0, 1.0)
+    pil = FRONT(); near = BORDER(); flat = lambda q: (np.abs(pil.surf(q)[1][:, 2]) > .955) & (np.linalg.norm(rolled(pil, q) - q, axis=1) < 1e-6) & (q[:, 1] < .10); more = border_feats(BORDER_PTS(), flat); soft = lambda q: np.where((q[:, 1] < .055) | (near(np.c_[np.zeros((len(q), 6)), q]) > .003), 3.0, np.where((fold(q) < .997) | (np.hypot(*(q - MARK_AT[0]).T) < .030), 2.2, 1.0))
     return cut_off(skin(pil, feats=tuple(tuple((l, True) for _, L_ in MARKS(s) for l in L_) + more for s in (1, -1)), soft=soft), near)
 
 
