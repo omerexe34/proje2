@@ -155,9 +155,9 @@ def fruit_box(kind, name, seed, r, text, col, leaves):
     b.extras = dict(kind='prop'); return b
 
 
-def crate_orange(name='crate_orange', seed=41): return fruit_box('orange', name, seed, .041, 'PORTAKAL', '#1f5a3c', 3)
+def crate_orange(name='crate_orange', seed=41): return fruit_box('orange', name, seed, .041, 'PORTAKAL', '#1f5a3c', 0)
 def crate_tomato(name='crate_tomato', seed=42): return fruit_box('tomato', name, seed, .041, 'DOMATES', '#9c1c18', 0)
-def crate_lemon(name='crate_lemon', seed=43): return fruit_box('lemon', name, seed, .038, 'LİMON', '#174f78', 3)
+def crate_lemon(name='crate_lemon', seed=43): return fruit_box('lemon', name, seed, .038, 'LİMON', '#174f78', 0)
 
 
 # ---------------------------------------------------------------------------------------------------- market
@@ -211,11 +211,11 @@ def tag(b, x, y, z, text, name, rot=0, w=.17, h=.115):
 def veg_stack(name='veg_stack', seed=44):
     """Market crates with tomatoes, lettuces, aubergines, green peppers and price cards, 1.6 m wide."""
     b = B(name, seed); tub(b, -.78, -.32, -.18, .18, 0, .225, '#1c1e22', 'black'); tub(b, -.785, -.325, -.185, .175, .228, .215, '#1d5a38', 'green'); tub(b, -.26, .235, -.185, .19, 0, .215, '#8e1f1a', 'red'); tub(b, .30, .78, -.18, .18, 0, .225, '#1c1e22', 'black'); tub(b, .295, .775, -.175, .185, .228, .225, '#1d5a38', 'green'); tub(b, .305, .785, -.18, .18, .456, .215, '#8e1f1a', 'red')
-    pile(b, 'tomato', -.765, -.345, -.165, .155, .428, .043, None, .40, 7); tag(b, -.44, -.13, .555, ('DOMATES', '35 TL'), 'tomato', -8); g = greens()
+    pile(b, 'tomato', -.765, -.345, -.165, .155, .426, .047, None, .34, 7); tag(b, -.44, -.13, .555, ('DOMATES', '35 TL'), 'tomato', -8); g = greens()
     for x, y, r in ((-.165, -.085, .098), (-.005, -.095, .094), (.145, -.080, .098), (-.095, .075, .10), (.075, .080, .098)): lettuce(b, x, y, .212, r, g)
     tag(b, .135, -.165, .315, ('MARUL', '15 TL'), 'lettuce', 6); au = eggplant(); gp = P.fruit('pepper2', '#5f8f22', '#86ac34', .24, coat=.25)
-    for i in range(14):
-        j = i // 8; x = .345 + .056 * (i % 8) + .03 * j; y = -.055 + .02 * j + b.r.uniform(-.02, .02)
+    for i in range(11):
+        j = i // 7; x = .345 + .063 * (i % 7) + .03 * j; y = -.055 + .02 * j + b.r.uniform(-.02, .02)
         if x > .76: continue
         with b.at(x=x, y=y, z=.655 + .036 * j + .006 * math.sin(i * 2.1), rot=90 + b.r.uniform(-9, 9), ry=90 + b.r.uniform(-4, 4)): turn(b, [(0, -.118), (.020, -.112), (.032, -.085), (.036, -.045), (.032, .015), (.023, .060), (.021, .080), (.008, .094), (.005, .124), (0, .125)], au, 10)
     for i in range(11): x = .35 + .040 * i; y = .115 + b.r.uniform(-.015, .015); _tube(b, spline([(x - .012, y - .085, .672), (x + b.r.uniform(-.015, .015), y - .02, .688), (x + .004, y + .055, .676)], 3), [.003, .009, .013, .016, .017, .016, .012], gp, 8, True)
@@ -282,7 +282,7 @@ def hydrant(name='hydrant', seed=55):
     turn(b, [(.172, 0), (.172, .030), (.165, .036), (.118, .037), (.098, .062), (.096, .235), (.128, .247), (.132, .268), (.106, .277), (.097, .30), (.095, .565), (.124, .581), (.128, .606), (.112, .616), (.110, .640), (.096, .698), (.070, .734), (.030, .757), (.024, .774)], red, 20); turn(b, [(.026, .772), (.023, .824), (0, .831)], al, 5, smooth=False)
     for i in range(8):
         a = TAU * (i + .5) / 8; c, q = math.cos(a), math.sin(a); T.turn_at(b, .142 * c, .142 * q, .036, [(.0145, 0), (.0145, .010), (0, .014)], st, 6); T.turn_at(b, .1165 * c, .1165 * q, .271, [(.009, 0), (.009, .008), (0, .010)], st, 5); T.turn_at(b, .1125 * c, .1125 * q, .611, [(.009, 0), (.009, .008), (0, .010)], st, 5)
-        with b.at(rot=45 * i): P.skin(b, [[(r - (.020 if s else 0), s * .010, z) for s in (-1, 0, 1)] for r, z in ((.121, .612), (.119, .645), (.105, .702), (.079, .740), (.034, .768))], red, flip=True)
+        with b.at(rot=45 * i): P.skin(b, [[(r - (.020 if s else 0), s * .010, z) for s in (-1, 0, 1)] for r, z in ((.121, .612), (.119, .645), (.105, .702), (.079, .740), (.034, .768))], red)
     for rot, r, L in ((0, .058, .050), (90, .044, .055), (-90, .044, .055)):
         with b.at(rot=rot, z=.468), b.at(rx=90): turn(b, [(r + .010, .080), (r + .010, .098 + L * .35)], red, 16); turn(b, [(r + .010, .098 + L * .35), (r + .022, .100 + L * .40), (r + .020, .100 + L * .66), (r + .008, .100 + L), (r * .66, .100 + L + .014), (.016, .100 + L + .018)], al, 16); turn(b, [(.019, .100 + L + .016), (.017, .100 + L + .042), (0, .100 + L + .043)], al, 5, smooth=False)
     for s in (-1, 1): L = [(s * .165, -.03, .43), (s * .14, -.085, .375), (s * .085, -.125, .365), (s * .035, -.150, .40)]; p = spline(L, 3); [_link(b, p[i], p[i + 1], ch, i, .0032, .0085) for i in range(len(p) - 1)]
@@ -341,8 +341,8 @@ def trash_bags(name='trash_bags', seed=53):
 def gas_bottles(name='gas_bottles', seed=59):
     """Three gas bottles on a pallet with a chain in front, 1.05 m wide: rolled shoulders, foot ring, collar with grips, brass valve, a warning label."""
     b = B(name, seed); wd = P.timber('pallet', '#a08558', .55, 9, knots=.8); br = P.shine('gasbrass', '#a9802f', .24, 3.4, .4)
-    for y in (-.155, 0, .155): rbox(b, -.54, .54, y - .035, y + .035, 0, .030, wd, .004)
-    for i in range(7): x = -.49 + .163 * i; rbox(b, x - .055, x + .055, -.19, .19, .030, .048, wd, .003, along='y')
+    for y in (-.155, 0, .155): b.box(-.54, .54, y - .035, y + .035, 0, .030, wd)
+    for i in range(7): x = -.49 + .163 * i; b.box(x - .055, x + .055, -.19, .19, .030, .048, wd)
     im = canvas(520, 420, '#f6f3ea'); d = T.P_draw(im); d.rectangle([10, 10, 509, 409], outline='#17191d', width=10); d.polygon([(130, 36), (232, 210), (28, 210)], fill='#f2c418', outline='#17191d'); d.line([(130, 36), (232, 210), (28, 210), (130, 36)], fill='#17191d', width=12); d.polygon([(130, 92), (156, 150), (142, 188), (116, 188), (104, 150)], fill='#c2281e'); write(im, 'DİKKAT', (372, 92), 104, '#c2281e', 'BarlowCondensed-700', max_width=250); write(im, 'TÜP GAZ', (372, 178), 72, '#17191d', 'BarlowCondensed-700', max_width=250); [d.line([(40, y), (480, y)], fill='#8c8f94', width=8) for y in (266, 300, 334, 368)]; lab = P.printed('gaslabel', im, .08, .35, .5); lab.dens = 2.4
     for i, (x, col, tn, a) in enumerate(((-.345, '#d9d6cc', 1.0, 10), (0, '#e8a412', 0.0, 40), (.345, '#2b5d86', 0.0, -15))):
         m = K.paint(f'gas2_{i}', col, tn, [('#efe9da', lambda q, a_, c, f: step(np.abs(c - .405), .024, .022) * (q.uv[:, 0] < 9), 0.0)], None, None, .55, .20, seed + i, .28, rust=.42)
@@ -352,12 +352,39 @@ def gas_bottles(name='gas_bottles', seed=59):
             turn(b, [(.095, .632), (.107, .634), (.110, .652), (.102, .667), (.094, .652), (.095, .632)], m, 22)
             with b.at(z=.603, ry=90): turn(b, [(.010, 0), (.010, .034), (.027, .036), (.027, .047), (0, .050)], br, 10)
         with b.at(x=x): b.sheet(lambda u, v: (.1585 * math.sin((u - .5) * .92), -.1585 * math.cos((u - .5) * .92), .262 + .098 * v), 6, 1, lab)
-    we = P.plain('gasstrap', '#c2461c', .7, .2, vary=.2, dirt=.3); al = P.shine('gasbuckle', '#8f9296', .25, 4.0, .4); R = .1595; path = [(-.548, .155), (-.546, .02)] + [(x + R * math.sin(math.radians(t)), -R * math.cos(math.radians(t))) for x in (-.345, 0, .345) for t in ((-88, -58, -29, 0, 26) if x < 0 else (-26, 0, 26) if x == 0 else (-26, 0, 29, 58, 88))] + [(.546, .02), (.548, .155)]; o = np.array(path); t = np.gradient(o, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); q = np.column_stack([t[:, 1], -t[:, 0]]); P.skin(b, [[(x + a * n_[0], y + a * n_[1], .325 + h) for (x, y), n_ in zip(o, q)] for a, h in ((0, -.021), (.0035, -.0195), (.0035, .0195), (0, .021))], we)
-    with b.at(x=.115, y=-.157): rbox(b, -.034, .034, -.016, .004, .296, .354, al, .005, 'b'); rbox(b, -.026, .026, -.028, -.014, .330, .346, al, .004, 'b')
+    we = P.plain('gasstrap', '#c2461c', .7, .2, vary=.2, dirt=.3); al = P.shine('gasbuckle', '#8f9296', .25, 4.0, .4); R = .1595; path = [(x + R * math.sin(math.radians(t)), -R * math.cos(math.radians(t))) for x in (-.345, 0, .345) for t in ((-172, -130, -88, -58, -29, 0, 26) if x < 0 else (-26, 0, 26) if x == 0 else (-26, 0, 29, 58, 88, 130, 172))]; o = np.array(path); t = np.gradient(o, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); q = np.column_stack([t[:, 1], -t[:, 0]]); P.skin(b, [[(x + a * n_[0], y + a * n_[1], .205 + h) for (x, y), n_ in zip(o, q)] for a, h in ((0, -.021), (.0035, -.0195), (.0035, .0195), (0, .021))], we)
+    with b.at(x=.115, y=-.157): rbox(b, -.034, .034, -.016, .004, .176, .234, al, .005, 'b'); rbox(b, -.026, .026, -.028, -.014, .210, .226, al, .004, 'b')
     b.extras = dict(kind='prop'); return b
 
 
 # ---------------------------------------------------------------------------------------------------- all of them
+# Flowers of the stand: a round head has a wide and a narrow ring and a tip, what the leaves hide below is not built
+def _bloom(b, x, y, z, r, kind, d=(0, -0.3, 1)):
+    if kind.startswith('tulip') or kind in ('daisy', 'gerbera'): return T_bloom(b, x, y, z, r, kind, d)
+    a, c = T.FLOWERS[kind]; m = P.fruit('fl_' + kind, a, c, .75, vary=.16); m.soft = .3; M, _ = P.frame((x, y, z), (x + d[0], y + d[1], z + d[2]), (0, 1, 0)); R = np.eye(4); R[:3, 0], R[:3, 1], R[:3, 2] = (0, 1, 0), (0, 0, 1), (1, 0, 0)
+    with b.at(m=M @ R): turn(b, [(r * .97, -r * .20), (r * .80, r * .42), (0, r * .70)], m, 7)
+def _bouquet(b, x, y, z, R, h, kinds, n, r, lf, lean=(0, -.12)):
+    for i in range(7): a = TAU * i / 7 + b.r.uniform(-.2, .2); T.leaf_(b, (x + R * .5 * math.cos(a), y + R * .5 * math.sin(a), z), (math.cos(a) * .9 + lean[0], math.sin(a) * .9 + lean[1], 1.2), h * b.r.uniform(.80, 1.05), R * .80, lf, .4)
+    for i in range(n):
+        q = (i + .5) / n; t = i * 2.39996; e = math.sqrt(q); dx, dy = e * math.cos(t), e * math.sin(t); _bloom(b, x + dx * R * 1.25 + lean[0] * h * .4, y + dy * R * 1.25 + lean[1] * h * .4, z + h * (1.02 - .38 * q) + b.r.uniform(-.012, .012), r * b.r.uniform(.94, 1.14), kinds[int(b.r.integers(len(kinds)))], (dx * .8, dy * .8 - .25, 1. - .4 * q))
+def _bucket(b, x, y, z, r, h, m, n=11):
+    T.turn_at(b, x, y, z, [(r * .78, 0), (r * 1.0, h * .95), (r * 1.06, h), (r * .90, h * .84)], m, n)
+    with P.apart(b), b.at(x=x, y=y, z=z): b.face([(r * .905 * math.cos(TAU * i / n), r * .905 * math.sin(TAU * i / n), h * .842) for i in range(n)], P.plain('bucketwater', '#1b211d', .35, .4), None, .5)
+def _board(b, x0, x1, y0, y1, z0, z1, mat, r=.004, skip='', along='x', rnd=None, end=None):
+    """rbox without the rounding: an edge of 4 mm is less than half a point on the screen."""
+    rn = float(b.r.random()) if rnd is None else rnd; o = (rn * 7919) % 40; ax = 'xyz'.index(along); O = (x0, y0, z0); X, Y, Z = (x0, x1), (y0, y1), (z0, z1)
+    for n, k, c, q in ((0, 0, 'l', [(0, 1, 0), (0, 0, 0), (0, 0, 1), (0, 1, 1)]), (0, 1, 'r', [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), (1, 0, 'f', [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]), (1, 1, 'b', [(1, 1, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1)]), (2, 0, 'u', [(0, 1, 0), (1, 1, 0), (1, 0, 0), (0, 0, 0)]), (2, 1, 't', [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)])):
+        if c in skip: continue
+        w = {0: (1 if n == 2 else 2), 1: (0 if n == 2 else 2), 2: (0 if n == 1 else 1)}[ax]; Q = [(X[i], Y[j], Z[l]) for i, j, l in q]; b.face(Q, mat, [(p[ax] - O[ax] + o, p[w] - O[w] + o * .37 + n * .5) for p in Q], rn)
+T_bloom = T.bloom
+
+
+def flower_stand(name='flower_stand', seed=46):
+    keep = T.bouquet, T.bucket, T.rbox; T.bouquet, T.bucket, T.rbox = _bouquet, _bucket, _board
+    try: return T.flower_stand(name, seed)
+    finally: T.bouquet, T.bucket, T.rbox = keep
+
+
 PROPS = {**{n: finer(f) for n, f in dict(lamp_double=T.lamp_double, bench_iron=T.bench_iron, bench_blue=T.bench_blue, cafe_set=T.cafe_set, stools_tavla=T.stools_tavla, simit_cart=T.simit_cart, chestnut_cart=T.chestnut_cart, book_boxes=T.book_boxes, notice_board=T.notice_board, cat_house=T.cat_house, cobbler_box=T.cobbler_box, broom_bucket=T.broom_bucket, bicycle_city=T.bicycle_city, bicycle_old=T.bicycle_old, hand_cart=T.hand_cart).items()},
-         **{n: finer(f, True) for n, f in dict(scooter=X.scooter, moped_crate=X.moped, container=T.container).items()}, 'crate_orange': crate_orange, 'crate_tomato': crate_tomato, 'crate_lemon': crate_lemon, 'veg_stack': veg_stack, 'hydrant': hydrant, 'letter_box': letter_box, 'trash_bags': trash_bags, 'gas_bottles': gas_bottles}
+         **{n: finer(f, True) for n, f in dict(scooter=X.scooter, moped_crate=X.moped, container=T.container).items()}, 'crate_orange': crate_orange, 'crate_tomato': crate_tomato, 'crate_lemon': crate_lemon, 'veg_stack': veg_stack, 'hydrant': hydrant, 'letter_box': letter_box, 'trash_bags': trash_bags, 'gas_bottles': gas_bottles, 'flower_stand': flower_stand}
 globals().update({'p_' + k: v for k, v in PROPS.items()})
