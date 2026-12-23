@@ -20,7 +20,7 @@ await p.goto(`http://127.0.0.1:${port}/index.html?level=balat`); await p.waitFor
 await p.evaluate(() => { [...document.querySelectorAll('#ui [data-a="garage"]')].pop().click(); }); await p.waitForFunction('__game.state==="garage" && __game.room?.on && !__game._fd && !__game.busy', null, { timeout: 200000 }); await p.waitForTimeout(3000);
 
 await p.evaluate(([cols, cell, n]) => {
-  const g = __game; g.frame = () => {}; const c = document.createElement('canvas'); c.width = cols * cell[0]; c.height = Math.ceil(n / cols) * cell[1]; window.ALL = c; window.CX = c.getContext('2d'); CX.imageSmoothingQuality = 'high';
+  const g = __game; g.frame = () => {}; g.save.bare = false; /* (where the rider is chosen he wears no helmet) */ const c = document.createElement('canvas'); c.width = cols * cell[0]; c.height = Math.ceil(n / cols) * cell[1]; window.ALL = c; window.CX = c.getContext('2d'); CX.imageSmoothingQuality = 'high';
 }, [COLS, CELL, L.length]);
 for (let i = 0; i < L.length; i++) {
   const said = await p.evaluate(async ([a, i, cols, cell]) => {

@@ -5,6 +5,7 @@ import { U } from './globals.js';
 import { Pictures } from './pictures.js';
 import { Pace } from './pace.js';
 import { lean, common } from './lean.js';
+import { Quick } from './quick.js';
 import { clamp } from '../core/math.js';
 
 // px: most pixels of a picture (phones: every pixel of their screen, up to 1080 x 2640; never more than the screen has), least: fewest when the chip is slow (between them the size
@@ -34,7 +35,7 @@ export class Stage {
     this.quad.frustumCulled = false; this.fs = new THREE.Scene(); this.fs.add(this.quad); this.fc = new THREE.OrthographicCamera();
     this.pace = new Pace(); this.room = 1; this.auto = true; this.clock = new ChipClock(r.getContext(), (ms) => this.pace.chip(ms));
     this.fx = { bloom: 0.5, threshold: 0.86, shafts: 0, speed: 0, sat: 1, contrast: 1, vignette: 0.22, slowmo: 0, flash: 0, fade: 0, dim: 0 };
-    this._mats(); this.setQuality(quality);
+    this.quick = new Quick(this.renderer); this._mats(); this.setQuality(quality);
   }
 
   _mats() {
@@ -67,7 +68,7 @@ export class Stage {
   }
 
   // Another level. keep: while riding, with as many pixels as before and in the same buffers (new ones would stop the picture for a moment); they are made at the next calm moment
-  setQuality(q, keep = false) {
+  setQuality(q, keep = false) { this.quick.fresh();
     this.quality = QUALITY[q] ? q : 'high'; const Q = this.q = QUALITY[this.quality]; this.kept = keep && !!this.full; this.ebb = false; this.glow = 1;
     if (this.kept) { const n = this.full[0] * this.full[1], top = Math.min(this.room, Math.sqrt(Q.px / n)); this.least = Math.min(1, Math.sqrt(Q.least / n)); this.pace.start({ min: this.least, scale: Math.min(top, Math.sqrt(this.W * this.H / n)), slow: this.pace.slow }); this.pace.max = top; }
     else { this.room = 1; this.resize(true); this.pace.start({ min: this.least }); } this.size();
@@ -106,7 +107,7 @@ export class Stage {
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
-    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); this.rear?.look(r, scene); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
+    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); this.rear?.look(r, scene); r.setRenderTarget(this.rt); r.clear(); this.quick.begin(this.camera, scene); r.render(scene, this.camera); this.quick.end(); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (!this.rt) {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004) { const u = this.mVeil.uniforms; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
       this.rear?.draw(r, this.css, this.W / this.css[0]); this._shown(); this._adapt(dt); return;
@@ -135,7 +136,7 @@ export class Stage {
     // Middle and size of every model: three.js wants them for the order of drawing and works them out in the first picture, thousands of points of people and trees all at once
     if (scene?.isScene) scene.updateMatrixWorld(); const S = []; o.traverse((q) => { if ((q.isMesh || q.isPoints) && q.geometry.attributes.position) S.push(q); });
     for (const q of S) { if (q.boundingSphere === null) q.computeBoundingSphere(); else if (q.boundingSphere === undefined && q.geometry.boundingSphere === null) q.geometry.computeBoundingSphere(); else continue; if (performance.now() - t > 10) { if (await wait()) return false; t = performance.now(); } }
-    lean(r); common(r, scene || o); r.setRenderTarget(null); return true;
+    lean(r); common(r, scene || o); this.quick.fresh(); r.setRenderTarget(null); return true;
   }
   // three.js would ask for three reports about every shader and wait for each of them (its switch checkShaderErrors): only one that has failed is asked, and onWrong() is told
   _whole(p) {
