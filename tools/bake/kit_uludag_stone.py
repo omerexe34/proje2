@@ -18,9 +18,9 @@ def _lines(u, sp, seed, jit=.36):
     return d.astype(np.float32), n
 
 
-def gneiss(name='gneiss', seed=0, moss=.5, tone=('#5f6463', '#82857f', '#a3a196'), bed=(.10, .06, 1.), beds=.24, joint=.62, soil=.6, path=None, mossy=('#33491c', '#6c7f36', '#93a04a'), where=None, lichen=1.0, cracks=1.0, foot='#6e553a'):
-    """bed: normal of its layers; beds, joint: distance of the open beds and of the joints (metres); path: function (q) → 0..1 where tyres keep the stone clean; where: function (q) → more (+) or less (−) moss."""
-    A, B2, D = (C(x) for x in tone); n0 = unit(bed); a1 = unit(np.cross(n0, (.35, 1., .1))); a2 = unit(np.cross(n0, a1) + a1 * .28)
+def gneiss(name='gneiss', seed=0, moss=.5, tone=('#5f6463', '#82857f', '#a3a196'), bed=(.10, .06, 1.), beds=.24, joint=.62, soil=.6, path=None, mossy=('#33491c', '#6c7f36', '#93a04a'), where=None, lichen=1.0, cracks=1.0, foot='#6e553a', pad=.055):
+    """bed: normal of its layers; beds, joint: distance of the open beds and of the joints (metres); path: function (q) → 0..1 where tyres keep the stone clean; where: function (q) → more (+) or less (−) moss; pad: size of its cushions."""
+    A, B2, D = (C(x) * np.array([1.17, 1.02, .79]) for x in tone); n0 = unit(bed); a1 = unit(np.cross(n0, (.35, 1., .1))); a2 = unit(np.cross(n0, a1) + a1 * .28)
 
     def f(q):
         s = seed * 17 + 3; w = np.stack([q.fbm(1.1, 3, .55, s + k) for k in (1, 2, 3)], 1) - .5; fw = np.stack([q.fbm(9, 3, .6, s + k) for k in (4, 5)], 1) - .5; X = q.P + w * .16; t = X @ n0 + fw[:, 0] * .010; u1 = X @ a1; u2 = X @ a2; L = np.column_stack([t, u1, u2]).astype(np.float32); side = 1 - step(np.abs(q.NG @ n0), .72, .92)          # side: faces that cut through the layers
@@ -32,7 +32,7 @@ def gneiss(name='gneiss', seed=0, moss=.5, tone=('#5f6463', '#82857f', '#a3a196'
         # lichens: round spots with a paler rim, grey green, black and a few ochre ones
         for size, lo, k in ((.19, .62, 18), (.085, .70, 19)):
             d, _, r, _ = cells((q.P + fw[:, :1] * .045).astype(np.float32), size, .85, s + k); R = size * (.16 + .30 * ((r * 7.13) % 1)); on_ = step(d, R, R * .80) * (r > lo) * lichen * step(big + .3 * mid, .50, .66); rim = step(d, R * .55, R * .9); z = (r * 13.7) % 1; lc = np.where((z < .55)[:, None], C('#aeb89c'), np.where((z < .80)[:, None], C('#3d403a'), np.where((z < .92)[:, None], C('#b48736'), C('#d3d4c8')))); c = mix(c, sc(lc, (.66 + .40 * fine) * (.82 + .30 * rim)), on_ * .74)
-        pt = np.zeros(q.n, np.float32) if path is None else path(q); up = np.clip(q.N[:, 2], -.2, 1); _, e3, r3, _ = cells((q.P + w * .03).astype(np.float32), .055, .9, s + 23); cu = step(e3, 0, .018); ms = q.fbm(2.1, 5, .62, s + 24) + .12 * (mid - .5) + .05 * (cu * .6 + r3 * .8 - .7) + .42 * up + .10 * q.ao + .13 * np.maximum(cr, chip * .5) + (0 if where is None else where(q)); T = 1.0 - .30 * moss; ms = step(ms, T - .03, T + .035) * (moss > 0) * (1 - pt); dry = q.fbm(1.7, 3, .6, s + 26); mc = mix(mix(C(mossy[0]), C(mossy[1]), step(q.fbm(8, 4, .62, s + 25), .28, .70)), C(mossy[2]), step(r3 * .6 + dry * .5, .55, .85) * .8); c = mix(c, sc(mc, (.42 + .80 * fine) * (.50 + .62 * cu) * (.80 + .36 * r3)), ms)
+        pt = np.zeros(q.n, np.float32) if path is None else path(q); up = np.clip(q.N[:, 2], -.2, 1); _, e3, r3, _ = cells((q.P + w * .03).astype(np.float32), pad, .9, s + 23); cu = step(e3, 0, .33 * pad); ms = q.fbm(2.1, 5, .62, s + 24) + .12 * (mid - .5) + .05 * (cu * .6 + r3 * .8 - .7) + .42 * up + .10 * q.ao + .13 * np.maximum(cr, chip * .5) + (0 if where is None else where(q)); T = 1.0 - .30 * moss; ms = step(ms, T - .03, T + .035) * (moss > 0) * (1 - pt); dry = q.fbm(1.7, 3, .6, s + 26); mc = mix(mix(C(mossy[0]), C(mossy[1]), step(q.fbm(8, 4, .62, s + 25), .28, .70)), C(mossy[2]), step(r3 * .6 + dry * .5, .55, .85) * .8); c = mix(c, sc(mc, (.42 + .80 * fine) * (.50 + .62 * cu) * (.80 + .36 * r3)), ms)
         if path is not None: c = mix(c, sc(np.broadcast_to(C('#a29b8a'), (q.n, 3)), (.55 + .55 * fine) * (.86 + .3 * band)), pt * .42)
         if soil: lo_ = step(q.z + (mid - .5) * .45, .34, -.02) * soil * (1 - .4 * ms); c = mix(c, sc(np.broadcast_to(C(foot), (q.n, 3)), .5 + .9 * fine), lo_ * .8)
         c = mix(c, np.minimum(c * 1.45 + .012, .8), q.edge * .50 * (1 - ms)); c = sc(c, 1 - .60 * step(q.ao, .1, .9)); h = .035 * mid + .016 * fine + .010 * band * side + .012 * wide * side - .034 * cr - .008 * chip + .022 * ms * (.35 + .65 * cu) * (.6 + .5 * fine) + .003 * gr + .005 * (sp > .93); return dict(c=c, h=(h * (1 - .45 * pt)).astype(np.float32), paint=0., rough=.9)
@@ -139,7 +139,7 @@ def stump():
     sid = b._sid()
     for j in range(5):
         for i in range(n): c = (i + 1) % n; b.quad(rows[j][i], rows[j][c], rows[j + 1][c], rows[j + 1][i], bk, .4, sid)
-    T = np.array(rows[5]); b.face([tuple(p) for p in T], en, [(p[0], p[1]) for p in T]); wo = torn()                      # the saw cut
+    T = np.array(rows[5]); b.face([tuple(p) for p in T], en, [(p[0], p[1]) for p in T]); b.face(rows[0][::-1], bk, None, .4); wo = torn()                      # the saw cut
     for i in range(12):                                                          # torn fibres, in one row across, high in the middle
         y = -.235 + .47 * (i + .5) / 12; x = -.075 + r.uniform(-.012, .012); H = h + (.035 + .125 * math.sin(math.pi * (i + .5) / 12)) * r.uniform(.45, 1.15); d = .0215; t = r.uniform(.010, .018); P = [(x - t, y - d, h - .01), (x + t, y - d, h - .01), (x + t, y + d, h - .01), (x - t, y + d, h - .01)]; tip = (x + r.uniform(-.012, .012), y + r.uniform(-.008, .008), H); m2 = [(P[k][0] * .3 + tip[0] * .7, P[k][1] * .3 + tip[1] * .7, h + (H - h) * .62) for k in range(4)]; rn = float(r.random())
         for k in range(4): c = (k + 1) % 4; b.face((P[k], P[c], m2[c], m2[k]), wo, None, rn); b.face((m2[k], m2[c], tip), wo, None, rn)
@@ -171,7 +171,7 @@ def log_a():
     for i in range(m):
         for k in range(n): c = (k + 1) % n; b.face((rows[i][k], rows[i][c], rows[i + 1][c], rows[i + 1][k]), bk, None, .4, True, sid)
     P = rows[0]; c0 = np.mean(P, 0); b.face(P, en, [(p[1] - c0[1], p[2] - c0[2]) for p in P], .5); P = rows[m]; c = np.mean(P, 0)      # sawn end, broken end with splinters around a rotten hollow
-    for k in range(n): q = P[(k + 1) % n]; L = r.uniform(.04, .30) * (1.2 if k % 3 else .5); t = (P[k] + q) / 2 + (L, 0, 0); i_ = (P[k] + q) / 2 * .45 + c * .55 - (.05, 0, 0); b.face((P[k], q, t), bk); b.face((q, P[k], i_), wo); b.face((q, i_, t), wo); b.face((t, i_, P[k]), wo); b.face((q * .45 + c * .55 - (.05, 0, 0), P[k] * .45 + c * .55 - (.05, 0, 0), c - (.22, 0, 0)), wo); b.face((P[k], P[k] * .45 + c * .55 - (.05, 0, 0), i_), wo); b.face((q, i_, q * .45 + c * .55 - (.05, 0, 0)), wo)
+    for k in range(n): q = P[(k + 1) % n]; L = r.uniform(.04, .30) * (1.2 if k % 3 else .5); t = (P[k] + q) / 2 + (L, 0, 0); i_ = (P[k] + q) / 2 * .45 + c * .55 - (.05, 0, 0); g = (P[k] + q + t + i_) / 4; [b.face(f if np.cross(f[1] - f[0], f[2] - f[0]) @ (f[0] - g) > 0 else f[::-1], w) for f, w in (((P[k], q, t), bk), ((q, i_, t), wo), ((t, i_, P[k]), wo))]; b.face((q * .45 + c * .55 - (.05, 0, 0), P[k] * .45 + c * .55 - (.05, 0, 0), c - (.22, 0, 0)), wo); b.face((P[k], P[k] * .45 + c * .55 - (.05, 0, 0), i_), wo); b.face((q, i_, q * .45 + c * .55 - (.05, 0, 0)), wo)
     b.tube([(.42, -.05, .44), (.54, -.10, .70), (.50, -.13, .93)], [.055, .040, .022], bk, 6, True); b.tube([(-.72, .1, .45), (-.86, .28, .64)], [.045, .030], bk, 6, True); b.tube([(1.0, -.20, .30), (1.10, -.40, .26), (1.32, -.55, .13)], [.036, .026, .012], bk, 5, True)
     from kit_uludag_trees import fungus
     fm = fungus()
