@@ -36,6 +36,16 @@ def near(Vf, Nf, k=6):
     return f
 
 
+def bite(P, N, F, uv):
+    """The upper row stands 2.5 mm lower: it is seen as soon as the mouth opens."""
+    v = np.zeros(len(P)); v[F] = uv[..., 1]; a = v > .5; up = a if P[a, 2].mean() > P[~a, 2].mean() else ~a; Q = P.copy(); Q[up, 2] -= .0025; return Q
+
+
+def low_tongue(P, N, F, uv):
+    """The tongue lies low and round: its back and its sides go down, so the throat shows above it."""
+    x, y, z = P.T; b = (x.max() - x) / np.ptp(x); e = np.abs(y - y.mean()) / (np.ptp(y) / 2); Q = P.copy(); Q[:, 2] -= step(-.1, .6, N[:, 2]) * (.009 * step(.08, .50, b) + .0045 * e ** 2); return Q
+
+
 class Skin:
     """A light mesh with a UV map. uvc (m, 3, 2): UV per corner, v up · tile: name of its picture (several meshes may share one: only the first is baked) · morph: {name: (moves, turned normals)}"""
     def __init__(s, name, P, N, T, uvc, W, tile, rough=.5, morph=None): s.name, s.V, s.N, s.T, s.uvc, s.W, s.tile, s.morph = name, np.asarray(P, float), np.asarray(N, float), np.asarray(T, int), np.asarray(uvc, float), W, tile, morph or {}; s.rough = np.broadcast_to(np.asarray(rough, float), len(P)).copy()
@@ -92,11 +102,11 @@ class Anatomy:
         w[:, i['neck']] = .55 * n1 + .85 * n2 + .45 * n3; w[:, i['chest']] = low + .45 * n1; w[:, i['head']] = np.clip(1 - w[:, i['neck']] - w[:, i['chest']], 0, 1); return w / np.maximum(w.sum(1, keepdims=True), 1e-9)
 
     # ---------------------------------------------------------------------------------------------- light meshes
-    def _skin(s, name, m, W, tile, rough=.5, faces=True, back=0.0):
-        P = s.head_at(m.v); F, U, _ = m.tri(); n = lambda X: H.normals(X, F); N0 = n(P); mo = {}
+    def _skin(s, name, m, W, tile, rough=.5, faces=True, back=0.0, shape=None):
+        P0 = P = s.head_at(m.v); F, U, _ = m.tri(); n = lambda X: H.normals(X, F); P = shape(P, n(P), F, m.uv[U]) if shape else P; N0 = n(P); mo = {}
         if faces:
             for k, p in s.faces().items():
-                D = s.head_at(m.at(p)) - P
+                D = s.head_at(m.at(p)) - P0
                 if np.abs(D).max() > 2e-4: mo[k] = (D, n(P + D) - N0)
         if back: c = P.mean(0); o = np.sign((N0 * (c - P)).sum()) or 1.; P = P - N0 * o * back * step(-.004, -.012, s.fine_head()[3](P))[:, None]      # the bag of the mouth keeps clear of the teeth
         return Skin(name, P, N0, F, m.uv[U], W, tile, rough, mo)
@@ -106,7 +116,7 @@ class Anatomy:
         if hide is not None: b = hide(s.head_at(m.v)); m = m.pick(~b[m.f].all(1))
         fa = s.faces(); q = m.reduce(tris['head'], MK.keep(m), also=[fa['shout'], fa['blink'], fa['laugh']]); out.append(s._skin('head', q, s.head_w(r, q), 'head'))
         for S in 'LR': m = H.part('eye_' + S.lower(), 0).shaped(s.p); out.append(s._skin('eye' + S, m, r.one(m.M.shape[0], 'eye' + S), 'eye', .07, False))
-        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 90, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro))
+        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 220, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro, shape=dict(teeth=bite, tongue=low_tongue).get(n)))
         for S in 'LR':
             m, P, w, t = s.arm(S, 1); P2 = s.arm(S, 1, 'fist')[1]; W = r.zero(len(P)); [W.__setitem__((slice(None), r.ix[b]), x) for b, x in w.items()]; q = H.Mesh(m.M, m.f, m.uv, m.fuv, P, m.part); ok = (t > cut)[m.f].any(1); idx = np.unique(m.f[ok]); keep = (MK.keep(m) + .30 * (w['fin' + S] + w['tip' + S] + w['thumb' + S]))[idx]; q = q.pick(ok); red = q.reduce(tris['arm'], keep, also=[s.hand[S]['fist']]); D = (P2 - P)[idx][red.src]; W1 = W[idx][red.src]; W1 /= np.maximum(W1.sum(1, keepdims=True), 1e-9); F, U, _ = red.tri(); n0 = H.normals(red.v, F); out.append(Skin('hand' + S, red.v, n0, F, red.uv[U], W1, 'arm', morph={'grip' + S: (D, H.normals(red.v + D, F) - n0)}))
         return out
