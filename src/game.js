@@ -263,7 +263,7 @@ export class Game {
     const V = this.save; V.trial = V.tryBike = V.tryOn = null; V.reset(); this.ways.goals._fill(); this._opened(); this.market.restore().catch(() => {});      // (a bike that was paid with money comes back)
     this.save.flush(); this.diary.clear(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true });
   }
-  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
+  set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'help' && this.run && !this.demo) this.run.wish = HELP[v] ?? EASY; if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   // The endless ride goes on with the next trail
   _onward() { const T = this.tour; T.next(); this.load(T.map); }
   // Behind the finish line paper rains on whoever has made it: thrown up on both sides, so far ahead that the rider comes through it

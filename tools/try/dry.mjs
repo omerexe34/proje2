@@ -66,7 +66,7 @@ export async function game({ save = null, open = true } = {}) {
 }
 // (platform.js keeps the listeners of every game that was ever opened in this process: only the living one may answer)
 for (const k of ['pause', 'back']) { const f = Dry.prototype[k] || Game.prototype[k]; Dry.prototype[k] = function (...a) { return this.dead ? undefined : f.apply(this, a); }; }
-{ const f = Game.prototype._note; Dry.prototype._note = function () { return this.dead ? undefined : f.call(this); }; }
+{ const f = Game.prototype._note; Dry.prototype._note = function (...a) { return this.dead ? undefined : f.apply(this, a); }; }
 export const until = async (g, ...states) => { for (let i = 0; i < 400; i++) { if (states.includes(g.state)) return true; await nap(); } return false; };
 // Rides on for so many seconds, or until the state changes. hands: 'good', 'none' (nobody touches anything), 'roll' (steers, but never jumps), 'masher' (a child on all buttons). stop(g): enough
 export function ride(g, sec, { hands = 'good', seed = 3, stop = null } = {}) {
