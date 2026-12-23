@@ -18,7 +18,7 @@ export default {
     w.kits.cards(w.kits.like('fir_', 'beech', 'snag')); for (const n of w.kits.like('fern', 'grass_patch', 'flowers', 'moss', 'blueberry', 'shrub')) w.kits.get(n).until = /flowers|shrub/.test(n) ? 80 : 58;     // metres; small plants further away are lost in the ground
     const plan = (x) => { let a = 0, b = 0, n = 0; for (let q = -12; q <= 12; q += 3) { const X = x + q, z = Z.find((v) => X >= v.x0 && X < v.x1) || (X < Z[0].x0 ? Z[0] : Z[Z.length - 1]), p = PL[z.name] || [0.3, 0.3], k = 13 - Math.abs(q); a += p[0] * k; b += p[1] * k; n += k; } return [a / n, b / n]; }, memo = new Map(), at = (x) => { const k = Math.round(x / 2); let v = memo.get(k); if (!v) memo.set(k, v = plan(k * 2)); return v; };
     const bumps = (x, z) => noise2(x / 14, z / 12, 5), big = (x, z) => noise2(x / 46, z / 40, 6);
-    const g = hill(w, {
+    const g = hill(w, { whole: true,
       a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintA: A.floor || '#ffffff', tintB: A.meadow || '#f4f6e6', rimA: A.rimA || [0.94, 1.12, 1.0], rimB: A.rimB || [1.03, 1.03, 1.07], beyond: 240, patch: A.patch || [[1.16, 1.04, 0.80], [0.86, 0.99, 0.98]],
       up: (x, d) => { const [, m] = at(x), k = smoothstep(1, 7, d); return lerp(0.55, 0.22, m) * smoothstep(0, 0.6, d + 0.25) + lerp(0.26, 0.09, m) * d + k * (0.9 * bumps(x, d) + smoothstep(10, 40, d) * 4 * big(x, d)) + 0.10 * Math.max(0, d - 20); },
       down: (x, d) => { const [o] = at(x), k = smoothstep(1, 7, d); return 0.015 + lerp(0.13, 0.20, o) * d + o * 0.011 * Math.max(0, d - 5) ** 1.75 + k * (0.7 * bumps(x + 90, d) + smoothstep(12, 45, d) * 3 * big(x + 60, d)); },
