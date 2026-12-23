@@ -64,6 +64,7 @@ case $what in
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  same) node tools/try/same.mjs $id "$@";;
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
   shots) node tools/shots.mjs;;
