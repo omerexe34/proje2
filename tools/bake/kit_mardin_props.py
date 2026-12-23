@@ -113,7 +113,7 @@ def copper_stand():
     b.tube([(-1.22, 0.30, 1.94), (1.22, 0.30, 1.94)], 0.028, k.beam, 6, True); b.tube([(-1.02, 0.31, 1.18), (1.02, 0.31, 1.18)], 0.018, k.beam, 5)
     for x, r, m in ((-0.66, 0.31, k.copper), (0.02, 0.36, k.brass), (0.70, 0.29, k.copper)): tray(b, x, 0.25, 1.94 - r - 0.10, r, k, m, 18, 83); b.tube([(x - 0.05, 0.27, 1.94 - 0.14), (x, 0.29, 1.95), (x + 0.05, 0.27, 1.94 - 0.14)], 0.006, k.rope, 3)
     for x, s in ((-1.13, 0.9), (1.13, 0.85)): ewer(b, x, 0.28, 1.44, k, s, k.tin if x < 0 else k.copper, 200); b.tube([(x, 0.30, 1.94), (x, 0.28, 1.44 + 0.42 * s)], 0.005, k.rope, 3)
-    kettle(b, -1.18, -0.36, 0, k, 0.24, k.copper, 14); kettle(b, 1.22, -0.30, 0, k, 0.20, k.tin, 12); ewer(b, 0.86, -0.62, 0, k, 1.25, k.copper, 20, 10); tray(b, -0.72, -0.44, 0.27, 0.26, k, k.brass, 16, 70, 12); b.extras = dict(kind='prop', light=True); return b
+    kettle(b, -1.18, -0.36, 0, k, 0.24, k.copper, 14); kettle(b, 1.22, -0.30, 0, k, 0.20, k.tin, 12); ewer(b, 0.86, -0.62, 0, k, 1.25, k.copper, 20, 10); tray(b, -0.72, -0.44, 0.27, 0.26, k, k.brass, 16, 70, 12); b.extras = dict(kind='prop'); return b
 
 
 def tavla():
@@ -222,7 +222,7 @@ def donkey():
             with b.moving(wind=0.18): b.tube([p, p + (0, -0.004, -0.030)], [0.006, 0.010], c_, 5); b.lathe([(0.017, -0.105), (0.015, -0.055), (0.009, -0.032), (0.012, -0.022), (0, -0.012)], c_, 6, *p)
         # rolled rug and a bunch of greens on top
         with b.at(x=0.36, y=0.02, z=1.205, ry=-90): loft(b, [(0, 0, 0, 0.055, 0.055), (0, 0, 0.012, 0.078, 0.078), (0, 0, 0.34, 0.076, 0.076), (0, 0, 0.62, 0.078, 0.078), (0, 0, 0.632, 0.052, 0.052)], kilim(4), 11, up=(1, 0, 0)); [b.lathe([(0.079, t), (0.083, t + 0.012), (0.079, t + 0.024)], k.rope, 11) for t in (0.14, 0.46)]
-    b.extras = dict(kind='animal', light=True); return b
+    b.extras = dict(kind='animal'); return b
 
 
 LAMPS = ('#f0951e', '#159a94', '#e0481e', '#2f5fd6', '#f2ad2c', '#4aa33c', '#c03f8e')

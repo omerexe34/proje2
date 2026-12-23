@@ -93,7 +93,7 @@ const f1 = (v) => v.toFixed(4);
 const SPECK = '\nfloat speck( vec2 q ){ vec2 c = floor( q ), f = q - c - 0.5; float h = fract( sin( dot( c, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), k = fract( h * 61.7 ), r = 0.10 + 0.34 * k * k; f -= ( vec2( k, fract( h * 17.3 ) ) - 0.5 ) * 0.5; return h * 0.9 + 0.05 + smoothstep( 0.6 * r, r, length( f ) ); }';
 // Goes over every material of the hero right after its normal is known and before the light is computed. cloth: soaks up water and gets darker, instead of
 // carrying it as a film; own: the vertex colour is the colour of the part itself and not only shade; low: weak phones get the mud alone, without relief and water, and
-// its pattern is computed: no picture is made and none is read
+// its pattern is computed: no picture is made and none is read. (own as text: a condition of the shader, where one material shows many)
 export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
   if (!low) SOIL.uSoilT.value = SOIL.uSoilT.value || picture();
   return patch(m, (s) => {
@@ -104,7 +104,7 @@ export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
         ${low ? 'vec4 st = vec4( min( min( speck( vSoil.xy * 21.0 ), speck( vSoil.yx * 45.0 + 3.7 ) ), 0.86 + 0.2 * sin( vSoil.x * 31.0 + 2.0 * sin( vSoil.y * 23.0 ) ) ), 0.45, 0.0, 0.5 );' : 'vec4 st = texture2D( uSoilT, vSoil.xy );'}
         float am = ( uSoil.x * vSoil.z + uSoil.w * 2.0 * max( vSoil.z - 0.75, 0.0 ) ) * ( 0.72 + 0.56 * st.a ), dry = clamp( uSoil.z * 1.6 - 0.6 * st.g, 0.0, 1.0 ), ao = ${own ? '0.85' : '1.0'};
         #ifdef USE_COLOR
-          ${own ? '' : 'ao = vColor.r;'}
+          ${typeof own === 'string' ? `if ( ! ( ${own} ) ) ao = vColor.r;` : own ? '' : 'ao = vColor.r;'}
         #endif
         soilC = smoothstep( st.r - 0.05, st.r + 0.05, am ) * smoothstep( 0.0, 0.05, am );
         ${low ? '' : `float wm = uSoil.y * vSoil.w * ( 0.6 + 0.8 * st.a ), soak = smoothstep( 0.2, 0.8, wm ); soilB = clamp( ( st.b - 1.0 + 0.92 * wm ) * 2.4, 0.0, 1.0 ) * ( 1.0 - soilC );

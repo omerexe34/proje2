@@ -3,6 +3,7 @@
 // faster to read). There is no file for that: a small shader packs every picture while loading, about a millisecond each.
 //   await pictures.put(roots, { max: 1024 }) everything below these objects (or a list of textures); max: longest side that is kept
 //   pictures.sweep(roots)                    frees all pictures that nothing below the roots uses any more
+// (A material may show the pictures of others, too: `joins`, bikeOne.js.)
 // What a picture is for decides how it is stored: normal map → two channels, PAINT_ mask → 16 bits (clean edges between colours), everything else → ETC2.
 import * as THREE from 'three';
 import { decode } from '../core/assets.js';
@@ -86,7 +87,7 @@ export class Pictures {
   find(roots, all = false) {
     const out = new Map();
     const add = (t, kind, paint) => { if (!t?.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isCanvasTexture || t.isDepthTexture || !(t.source.file || t.image?.src)) return; if (!out.has(t)) out.set(t, { kind: paint && kind === 'colour' ? 'mask' : kind, alpha: t.source.file ? t.source.file.alpha : true, srgb: !paint && t.colorSpace === THREE.SRGBColorSpace, mips: t.generateMipmaps }); };
-    const mat = (m) => { if (!m) return; for (const k in MAPS) if (m[k]) add(m[k], MAPS[k], k === 'map' && m.name.startsWith('PAINT_')); for (const u of Object.values(m.uniforms || {})) add(u?.value, 'colour'); };
+    const mat = (m) => { if (!m) return; m.joins?.forEach(mat); for (const k in MAPS) if (m[k]) add(m[k], MAPS[k], k === 'map' && m.name.startsWith('PAINT_')); for (const u of Object.values(m.uniforms || {})) add(u?.value, 'colour'); };
     for (const r of [].concat(roots)) { if (r?.isTexture) add(r, 'colour'); else if (r?.isMaterial) mat(r); else r?.traverse((o) => { if (o.visible || !o.isMesh || all) for (const m of [].concat(o.material || [])) mat(m); }); } return out;
   }
   // Brings pictures to the chip, one after the other, never more than `slice` ms at a time. on(share), stop() → true: leave it
@@ -122,7 +123,7 @@ export class Pictures {
     return (this.line = this.line.then(() => { const R = roots(); if (!R) return; const keep = new Set([...this.find(R, true).keys()].map((t) => t.source)); for (const [s, l] of [...this.live]) if (!keep.has(s)) { for (const t of l.users) t.sourceTexture = null; this._drop(s); } this.r.resetState(); }));
   }
   // True when all pictures of a material are there
-  has(m) { for (const k in MAPS) if (m[k]?.source.file && !m[k].sourceTexture) return false; return !m.uniforms?.map?.value?.source?.file || !!m.uniforms.map.value.sourceTexture; }
+  has(m) { if (m.joins?.some((q) => !this.has(q))) return false; for (const k in MAPS) if (m[k]?.source.file && !m[k].sourceTexture) return false; return !m.uniforms?.map?.value?.source?.file || !!m.uniforms.map.value.sourceTexture; }
 
   // ---- graphics chip -------------------------------------------------------------------------------------------------------
   // Unpacked picture with all smaller sizes, in a texture that is used again for the next picture of the same size

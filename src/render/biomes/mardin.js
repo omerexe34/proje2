@@ -13,7 +13,7 @@ export default {
   build(w) {
     const { stone: ST = STONE, houses: HS = HOUSES } = w.biome.alt || {}, T = w.track, r = () => w.r(), any = (...n) => n.filter((k) => w.kits.has(k)); let x = T.x0 + 2; const roofs = (T.objects || []).filter((o) => o.solid), on = (q) => roofs.some((o) => q > o.x - 6 && q < o.solid + 6);
     while (x < T.finishX + 40) { const n = 24 + r() * 20; w.row(x, x + n, { list: HS, tints: ST }); const gap = r() < 0.6 ? 6.6 + r() * 5 : 0; if (gap) { const m = w.rowEnd + gap / 2; w.put('garden_wall', { x: m - 3, z: -6.2 }); w.put(any('olive_tree', 'pomegranate_tree'), { x: m, z: -9.4, scale: 1.25 }); } x = w.rowEnd + gap; }
-    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: ST, z: -25, step: 2.6 })) e.plain = true; for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: ST, z: -25, step: 2.6 })) e.plain = e.flat = true; for (let q = T.x0 - 10; q < T.finishX + 120; q += 44) w.put('hill_town_far', { x: q, z: -40, dy: 5, order: 7 });
     { const H = w.kits.get('hill_town_far'); if (H) H.unseen = true; }      // (not in the mirror: 40 m beside the way it stands behind the row of houses there, three of them cost 9 500 triangles for a sliver of roof)
     w.closing(x, { list: HS, tints: ST, trees: ['olive_tree', 'pomegranate_tree'], wall: 'stair_wall' });
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['clay_jars', 'carpet_rail'], green: ['pomegranate_tree', 'olive_tree', 'tree_fig'], list: BACK, tints: ST });

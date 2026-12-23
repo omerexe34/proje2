@@ -63,9 +63,11 @@ case $what in
   horizon) node tools/try/horizon.mjs $id "$@";;          # horizon balat,fener n=8 plates=1: sky and far world as the rider and the mirror see them
   models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
+  one) node tools/try/one.mjs $id out=tmp/made/one "$@";;      # one v,t,dh,c [quality=low] [ride=balat] [garage=bike@-60]: is the bike in one piece (src/render/bikeOne.js) the same as its parts drawn one by one
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  joined) $BAKE_PY tools/bake/one_picture.py assets/models/kit_$id.glb; node tools/kits.mjs; bash tools/make.sh "$@";;      # joined street_balat peaks balat medium race: a kit with its pictures put together (tools/bake/one_picture.py) in any other job, before anything is pushed
   bump) node tools/try/bump.mjs $id;;      # bump balat,fener: what pokes into the parked cars, and what keeps more of them away
   slow) node tools/try/slow.mjs $id "$@";;      # slow karakoy medium chase: which things still go three.js's own long way
   prof) node tools/try/prof.mjs $id "$@";;      # prof balat medium 1800 [chase]: which functions take the time of the page while riding
