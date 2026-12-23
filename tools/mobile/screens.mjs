@@ -39,7 +39,7 @@ const info = (f) => { const [w, h, ch, op] = im([`${f}[0]`, '-format', '%w|%h|%[
 const px = (n) => Math.round(n), clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 function make(src, W, H, dst, { mode = MODE, focus = [0.5, 0.5] } = {}) {
-  const s = info(src), clean = [src, '-auto-orient', '-background', '#0f3b32', '-alpha', 'remove', '-alpha', 'off', '-colorspace', 'sRGB'], end = ['-strip', '-depth', '8', ...(dst.endsWith('.jpg') ? ['-sampling-factor', '4:4:4', '-quality', '93', dst] : ['PNG24:' + dst])];
+  const s = info(src), clean = [src, '-auto-orient', '-background', '#101417', '-alpha', 'remove', '-alpha', 'off', '-colorspace', 'sRGB'], end = ['-strip', '-depth', '8', ...(dst.endsWith('.jpg') ? ['-sampling-factor', '4:4:4', '-quality', '93', dst] : ['PNG24:' + dst])];
   const same = Math.abs(s.w / s.h / (W / H) - 1) < 0.004;                                                                  // rounding of a pixel or two, not a different shape
   fs.mkdirSync(path.dirname(dst), { recursive: true }); let lost = 0, k;
   if (mode === 'extend' && !same) {

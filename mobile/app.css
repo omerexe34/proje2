@@ -1,5 +1,5 @@
 /* Only in the app, on top of src/ui/style.css: nothing may remind of a browser */
 [data-a="full"] { display: none !important; }                          /* the app is always full screen */
-html, body { background: #0f3b32; }                                    /* the colour of the splash screen, should the game ever need a moment */
+html, body { background: #101417; }                                    /* the colour of the splash screen, should the game ever need a moment */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; }
 #view { -webkit-user-drag: none; }

@@ -45,7 +45,7 @@ export class Game {
   // Upright screen: from behind and above, with steering. Wide screen: from the side.
   _view() { const S = this.save.d.set.view, v = S === 'side' || S === 'behind' ? S : innerHeight > innerWidth ? 'behind' : 'side'; if (this.rig.view !== v) { this.rig.view = v; this.rig.snap(); if (this.run) this.run.hand = !this.demo && v === 'behind'; } this.uiRoot.classList.toggle('behind', v === 'behind'); }
   // Back button of the phone: closes what is open, stops the ride, and leaves the game only from the main menu
-  back() { if (RIDING.has(this.state)) this.pause(); else if (this.state === 'garage') this.leaveGarage(); else if (this.ui.name === 'menu') platform.exitApp(); else if (this.ui.name === 'pause') this.resume(); else this.ui.back?.(); }
+  back() { if (this.ui.shut?.()) return; if (RIDING.has(this.state)) this.pause(); else if (this.state === 'garage') this.leaveGarage(); else if (this.ui.name === 'menu') platform.exitApp(); else if (this.ui.name === 'pause') this.resume(); else this.ui.back?.(); }
   fullscreen() { try { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* not allowed here */ } }
 
   // ---- levels ------------------------------------------------------------------------------------------------------------

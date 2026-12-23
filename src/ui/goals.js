@@ -1,5 +1,5 @@
 // Goals, level and the present of the day on screen (logic: game/goals.js).
-import { icon } from './icons.js';
+import { icon, lineIcon } from './icons.js';
 import { PRESENTS, rankOf } from '../game/goals.js';
 import { slotById } from '../game/garage.js';
 
@@ -11,17 +11,19 @@ const itemName = ([slot, id]) => { const S = slotById(slot), I = S?.items.find((
 // A red spot on the button in the menu: a present is waiting
 export const goalsBadge = (G) => (G.present() ? '<i class="spot"></i>' : '');
 
-// On the last screen: what has been reached in this ride, and how far the others are
+// On the last screen: what has been reached in this ride, and the new level
 export function goalsDone(R) {
-  if (!R) return ''; const L = R.level; return `${R.done.length ? `<div class="gok">${R.done.map((d) => `<div>${icon('check')}<span>${esc(d.text)}</span><b>${icon('gear')}+${d.pay}</b></div>`).join('')}</div>` : ''}${L ? `<div class="unl lvl"><b>Seviye ${L.to}</b><span>${esc(L.rank)}${L.gift?.item ? `: ${esc(itemName(L.gift.item))} artık senin` : L.gift?.gears ? `: +${L.gift.gears} dişli` : ''}</span></div>` : ''}`;
+  if (!R) return ''; const L = R.level; return `${R.done.map((d) => `<div class="note">${lineIcon('check')}<span>${esc(d.text)}</span><b class="pay">${icon('gear')}+${d.pay}</b></div>`).join('')}${L ? `<div class="note">${lineIcon('goals')}<span>Seviye ${L.to}: ${esc(L.rank)}${L.gift?.item ? `. ${esc(itemName(L.gift.item))} artık senin` : L.gift?.gears ? `. +${L.gift.gears} dişli` : ''}</span></div>` : ''}`;
 }
 
 export function goalsScreen(ui) {
-  const g = ui.g, G = g.ways.goals, n = el('<div class="scr panel"><div class="card gs"><button class="x" data-a="back" aria-label="Kapat">×</button><h2>Görevler</h2><div class="in"></div><div class="acts"><button class="go" data-a="play" data-first>Sür</button><button data-a="back">Geri</button></div></div></div>'), body = n.querySelector('.in');
+  const g = ui.g, G = g.ways.goals, n = ui.page('', `${ui.head('Görevler')}<div class="gin"></div>`, '<button class="go" data-first></button>', { back: () => ui.back(), play: () => { ui.show('menu'); ui.scr.querySelector('.go:not([disabled])')?.click(); }, swap: (k) => { if (G.swap(k)) draw(); }, take: () => { if (!G.take()) return; g.sfx('medal'); draw(); } }), body = n.querySelector('.gin'), go = n.querySelector('.acts .go');
   const draw = () => {
-    const L = G.level, p = G.present(), at = G.D.n % 7; body.innerHTML = `<div class="lv"><b>${L.level}</b><div><strong>${esc(rankOf(L.level))}</strong><i class="bar"><i style="transform:scaleX(${(L.have / L.need).toFixed(3)})"></i></i></div></div>
-      <div class="gl">${G.list.map((q) => `<div class="g3"><div><strong>${esc(q.text)}</strong><i class="bar"><i style="transform:scaleX(${q.share.toFixed(3)})"></i></i><small>${num(q.have)} / ${num(q.n)}${q.unit}</small></div><div><b>${icon('gear')}${q.pay}</b>${q.swap ? `<button data-a="swap:${q.k}">Değiştir</button>` : ''}</div></div>`).join('')}</div>
-      <h3>Günlük hediye</h3><div class="days">${PRESENTS.map((v, i) => `<div class="${i < at || (!p && i === (at + 6) % 7) ? 'got' : p && i === at ? 'now' : ''}">${icon(i < at || (!p && i === (at + 6) % 7) ? 'check' : 'gear')}<b>${v}</b></div>`).join('')}</div>${p ? `<button class="go take" data-a="take">Hediyeni al: ${icon('gear')}${p.n}</button>` : '<p class="soft">Yarın yine gel, hediye burada olacak.</p>'}`;
+    const L = G.level, p = G.present(), at = G.D.n % 7, got = (i) => i < at || (!p && i === (at + 6) % 7);
+    body.innerHTML = `<div class="lv"><b>${L.level}</b><strong>${esc(rankOf(L.level))}</strong><div><span>Sonraki seviyeye ${num(L.need - L.have)} puan</span><i class="bar" style="margin-top:8px"><i style="transform:scaleX(${(L.have / L.need).toFixed(3)})"></i></i></div></div>
+      <h3>Sıradaki görevler</h3>${G.list.map((q) => `<div class="g3"><strong>${esc(q.text)}</strong><b>${icon('gear')}${q.pay}</b><i class="bar"><i style="transform:scaleX(${q.share.toFixed(3)})"></i></i><small>${num(q.have)} / ${num(q.n)}${q.unit}</small>${q.swap ? `<button data-a="swap:${q.k}">Değiştir</button>` : '<i></i>'}</div>`).join('')}
+      <h3>Günlük hediye</h3><div class="days">${PRESENTS.map((v, i) => `<div class="${got(i) ? 'got' : p && i === at ? 'now' : ''}">${got(i) ? lineIcon('check') : icon('gear')}${v}</div>`).join('')}</div>${p ? '' : '<p>Bugünkü hediyeni aldın. Yarın yenisi var.</p>'}`;
+    go.dataset.a = p ? 'take' : 'play'; go.innerHTML = p ? `Hediyeni al ${icon('gear')}${p.n}` : 'Sür';
   };
-  ui._on(n, { back: () => ui.back(), play: () => { ui.show('menu'); ui.scr.querySelector('.go')?.click(); }, swap: (k) => { if (G.swap(k)) draw(); }, take: () => { if (!G.take()) return; g.sfx('medal'); draw(); body.querySelector('.days')?.classList.add('fresh'); } }); draw(); return n;
+  draw(); return n;
 }

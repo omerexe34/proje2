@@ -1,14 +1,14 @@
 // Settings of the app shell. Name, id and version live in app.json, the only place where they are changed.
 import app from './app.json' with { type: 'json' };
 
-const PINE = '#0f3b32';
+const INK = '#101417';
 
 /** @type {import('@capacitor/cli').CapacitorConfig} */
 export default {
   appId: app.id,
   appName: app.name,
   webDir: 'www',
-  backgroundColor: PINE,
+  backgroundColor: INK,
   loggingBehavior: 'debug',                                            // release builds write nothing to the system log
   zoomEnabled: false,
   android: {
@@ -24,6 +24,6 @@ export default {
   plugins: {
     SystemBars: { hidden: true, insetsHandling: 'native', initialViewportFitValueHint: 'cover', style: 'DARK', animation: 'NONE' },
     // platform.js hides the splash screen as soon as the game has drawn something; the time limit is only for emergencies
-    SplashScreen: { launchAutoHide: true, launchShowDuration: 12000, launchFadeOutDuration: 250, backgroundColor: PINE, showSpinner: false },
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 12000, launchFadeOutDuration: 250, backgroundColor: INK, showSpinner: false },
   },
 };
