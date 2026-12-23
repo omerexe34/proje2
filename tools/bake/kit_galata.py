@@ -944,6 +944,7 @@ def roof_gable_8():
     with b.at(x=x0): side_walls(b, w - 2 * x0, k, sh, top=-0.06, m=far)
     b.quad((0, REAR, -0.12), (x0, REAR, -0.12), (x0, F, -0.12), (0, F, -0.12), k.soffit); b.tube([(-0.03, F - 0.08, -0.10), (-0.03, REAR, -0.10)], 0.065, k.zinc, 6); b.tube([(-0.03, F + 0.10, -0.12), (0.14, F + 0.10, -0.42), (x0 - 0.06, F + 0.10, -0.62), (x0 - 0.06, F + 0.10, DOWN)], 0.045, k.zinc, 6)
     with BB.own(b, 24):
+        for xe, d, za, zc in ((w + 0.02, 0.139, -0.24, -0.07), (w - 0.10, 0.069, -0.38, -0.20)): b.quad((xe, F - d, za), (xe, F, za), (xe, F, zc), (xe, F - d, zc), k.trim); b.quad((w - xe, F, za), (w - xe, F - d, za), (w - xe, F - d, zc), (w - xe, F, zc), k.trim)
         for u, v in ((x1 - 0.14, w + 0.02), (-0.02, x0 + 0.14)): b.quad((v, F - 0.001, -0.40), (u, F - 0.001, -0.40), (u, F - 0.001, 0.06), (v, F - 0.001, 0.06), k.trim)
         b.quad((w - 0.002, F - 0.10, -0.03), (w - 0.002, REAR, -0.03), (w - 0.002, REAR, 0.05), (w - 0.002, F - 0.10, 0.05), k.soffit); b.quad((x1, REAR, -0.12), (w, REAR, -0.12), (w, F, -0.12), (x1, F, -0.12), k.soffit); b.quad((w, F - 0.10, -0.12), (w, REAR, -0.12), (w, REAR, 0.0), (w, F - 0.10, 0.0), k.soffit); b.quad((0, REAR, -0.12), (0, F - 0.10, -0.12), (0, F - 0.10, 0.0), (0, REAR, 0.0), k.soffit); b.tube([(w + 0.03, F - 0.08, -0.10), (w + 0.03, REAR, -0.10)], 0.065, k.zinc, 6); b.tube([(w + 0.03, F + 0.10, -0.12), (w - 0.14, F + 0.10, -0.42), (x1 + 0.06, F + 0.10, -0.62), (x1 + 0.06, F + 0.10, DOWN)], 0.045, k.zinc, 6)
     on_roof(b)
