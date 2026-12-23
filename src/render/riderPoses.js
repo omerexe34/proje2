@@ -68,10 +68,10 @@ export const TRICK_POSES = {
       const a = smooth(e / 0.55), b = smooth((e - 0.35) / 0.65), m = Math.max(a, b);
       const sh = k.short; k.hips(lerp(-0.30 + 0.5 * sh, -0.70 + 1.8 * sh, b), lerp(0.92 - 0.2 * sh, 0.99, b), m);      // (who has shorter arms hangs nearer to the bar)
       k.pitch(lerp(0.9, 1.50, b), lerp(1.05, 1.40, b), m); P.headPitch = lerp(P.headPitch, 0.55, b); P.shoulderReach = lerp(P.shoulderReach, 0.75, b);
-      const side = 0.12 * b; P.hips.z += side; P.torsoYaw -= (0.17 + 0.05 * k.wave(5, 2.7)) * b; P.hipYaw -= 0.10 * b; P.torsoRoll += 0.10 * b; P.headYaw += 0.10 * b; B.roll -= 0.16 * b;      // the legs trail to the right and the bike is pushed to the left: from behind one sees how long he makes himself, and the left arm on its way to the saddle
+      const side = 0.05 * b; P.hips.z += side; P.torsoYaw -= (0.17 + 0.05 * k.wave(5, 2.7)) * b; P.hipYaw -= 0.10 * b; P.torsoRoll += 0.10 * b; P.headYaw += 0.10 * b; B.roll -= 0.16 * b;      // the legs trail to the right and the bike is pushed to the left: from behind one sees how long he makes himself, and the left arm on its way to the saddle
       k.legs(); for (const L of SIDES) {
         const sg = L.sg, kick = 0.15 * Math.sin(Math.min(1, s.hold / 0.34) * Math.PI) + 0.05 * k.wave(sg * 2, 5.5);
-        k.leg(L, lerp(0.30, 1.58, b) + kick * b, lerp(1.55, 2.86, b), lerp(0.25 * sg, (0.10 + 0.03 * k.wave(sg, 3.1)) * sg + 0.24, b), a, lerp(-0.5, -1.35, b), 0.16 * b); k.pole(P[L.elbow], -0.4, -0.2, sg, b);
+        k.leg(L, lerp(0.30, 1.58, b) + kick * b, lerp(1.55, 2.86, b), lerp(0.25 * sg, (0.10 + 0.03 * k.wave(sg, 3.1)) * sg + 0.24, b), a, lerp(-0.5, -1.35, b), 0.16 * b); k.pole(P[L.elbow], -0.3, 0.1, sg, b);
       }
       if (s.seat > 0) { const w = s.seat * a, g = k.bikePoint(_w.set(-0.19, 0.515, -0.085), B); k.hand(SIDES[1], g.x, g.y, g.z, w, 0.2, 0.1, -0.6, 0.10); P.openL *= 1 - 0.75 * smooth(w * 2 - 1); k.pole(P.elbowL, -0.5, 0.35, -1, w); }
     },
