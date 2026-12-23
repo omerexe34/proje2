@@ -23,6 +23,9 @@ varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
 #ifdef PEEK
   varying highp vec3 vScr;
 #endif
+#ifdef MELT
+  varying mediump float vMelt;
+#endif
 ${FOG_V}
 #ifdef SHADOW
 ${SHADOW_V}
@@ -56,6 +59,9 @@ void main() {
   #ifdef PEEK
     vScr = gl_Position.xyw;
   #endif
+  #ifdef MELT
+    vMelt = smoothstep( MELT.x, MELT.y, position.y );
+  #endif
 }`;
 const FS = /* glsl */`
 // (colours are worked out in half precision: twice as fast on the chip of a phone, and more than a screen can show)
@@ -78,6 +84,9 @@ ${SHADOW_F}
 #endif
 #ifdef PEEK
   uniform highp vec4 uPeek; uniform highp float uPeekD; varying highp vec3 vScr;
+#endif
+#ifdef MELT
+  varying mediump float vMelt;
 #endif
 void main() {
   #ifdef PEEK
@@ -135,6 +144,9 @@ void main() {
   #endif
   #if defined( SHOT ) && ! defined( CUT )
     a = 0.6 + 0.4 * t.a;                                            // the paint mask goes along into the picture of the house
+  #endif
+  #ifdef MELT
+    a *= vMelt;                                                    // the foot of a far rock dissolves in the mist it stands in (balloons.js)
   #endif
   gl_FragColor = vec4( mood( t.rgb * uMix.y ) * ( 1.0 - vFog.a ) + vFog.rgb, a );
 }`;
