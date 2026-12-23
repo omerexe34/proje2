@@ -1,10 +1,11 @@
 // The rider in the air on his bike, cut out (transparent), with the gear he wears in the game. Used by icon.mjs.
-//   node tools/mobile/riderpic.mjs out.png [rider=kaan] [yaw=38] [low=-0.15] [size=1500] [level=balat] [from=150] [dist=4.2]
+//   node tools/mobile/riderpic.mjs out.png [rider=kaan] [yaw=38] [low=-0.15] [size=1500] [level=balat] [from=150] [dist=4.2] [kit=jersey:kutup,gloves:kutup] [paint=fabrika]
 // The same moment is drawn before black and before white; the difference is the transparency.
 import { createRequire } from 'node:module'; import { startServer } from '../serve.mjs'; import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), [out, ...rest] = process.argv.slice(2), a = Object.fromEntries(rest.map((v) => v.split('='))), size = +(a.size || 1500), level = a.level || 'balat';
 const { server, port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: size, height: size } })).newPage(); p.on('pageerror', (e) => console.log('ERROR', e.message));
-await p.addInitScript((rider) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { rider }, set: { quality: 'high' }, taught: { jump: 9, flipB: 9, flipF: 9, trick: 9, crazy: 9, steer: 9 } })), a.rider || 'kaan');
+const { DEFAULT_LOOK } = await import('../../src/game/garage.js'), who = a.rider || 'kaan', look = { rider: who, bike: { paint: a.paint || 'fabrika' }, riders: { [who]: Object.fromEntries((a.kit || '').split(',').filter(Boolean).map((v) => { const [s, c] = v.split(':'); return [s, [DEFAULT_LOOK[who][s]?.[0] || 'a', c]]; })) } };
+await p.addInitScript((look) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look, set: { quality: 'high' }, taught: { jump: 9, flipB: 9, flipF: 9, trick: 9, crazy: 9, steer: 9 } })), look);
 await p.goto(`http://127.0.0.1:${port}/index.html?level=${level}`); await p.waitForFunction('window.__game && __game.state==="menu"', null, { timeout: 90000 });
 await p.evaluate((id) => { const g = __game; g.stage.auto = false; g.frame = () => {}; g.play(id); }, level); await p.waitForFunction('__game.state==="count"', null, { timeout: 60000 });
 console.log(await p.evaluate(async ([from, yaw, low, dist]) => {
