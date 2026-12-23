@@ -152,4 +152,6 @@ def band(H, w=45.0, at=66.0):
     hv = w / 2; rows = []; ring_ = lambda hu, hv_, c, o, tl: rows.append((sample(r(hu, hv_, c)), o, tl)); ring_(10.5, hv + 3.6, 3.6, .3, 1.5); ring_(10.5, hv + 3.6, 3.6, 5.2, 1.2); ring_(9.6, hv + 2.7, 2.9, 6.1, .35); ring_(7.0, hv + 1.6, 1.2, 6.1, -.35); ring_(6.1, hv + .7, .7, 5.2, -1.2); ring_(6.1, hv + .7, .7, 2.4, -1.4); loops = []
     for q, o, tl in rows:
         P_, N_ = on(at + q[:, 0], q[:, 1], lip + o); c = np.roll(P_, -1, 0) - np.roll(P_, 1, 0); out = unit(np.cross(c, N_)); out *= np.sign(np.sum(out * (P_ - P_.mean(0)), 1))[:, None]; nn = unit(N_ * math.cos(tl) + out * math.sin(tl)); u = bk('grain', np.arange(len(q)) * 3.2, np.full(len(q), 3 + o * 1.5)); loops.append((P_, nn, u, u[0]))
-    g = Mesh(); strips(g, loops, 'BLACK', True); m.merge(g.orient()); l = m.mirrored(); st = np.array([x == 'st' for x in l.T]); vi = np.unique(l.F[st]); l.UV[vi, 1] += (ROW['L'][0] - ROW['R'][0]) / A_; return Mesh().merge(m).merge(l).clean()
+    g = Mesh(); strips(g, loops, 'BLACK', True); m.merge(g.orient())
+    if H.KIND != 2: from gear_head_goggles import side_foam; m.merge(side_foam())
+    l = m.mirrored(); st = np.array([x == 'st' for x in l.T]); vi = np.unique(l.F[st]); l.UV[vi, 1] += (ROW['L'][0] - ROW['R'][0]) / A_; return Mesh().merge(m).merge(l).clean()
