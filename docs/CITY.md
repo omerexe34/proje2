@@ -84,3 +84,12 @@ A baked picture holds 40 to 100 points per metre, a phone shows up to 300 there.
 The machine has 4 cores shared by several people. Bake drafts at 512 with few samples while modelling, full size only for the final file; run one bake
 at a time (`nice -n 5`), keep single commands under ~100 s (bake models one by one or in the background and poll). Only touch your own files; if a
 shared module has a bug, fix it minimally and say so in your report. Scratch pictures go to `tmp/` (git-ignored).
+
+## Finished kits: lighter without a visible change (harbour, 23 December)
+Five tools work on the finished .glb and need no new bake (all in tools/bake, each explains itself; the whole order for the harbour is in harbour_light.sh, job `harbour`):
+- `ribs.py`: corrugated sheets become one rectangle. Their picture was laid on straight, so ribs, rust and shade stay at their places (container_40: 1734 → 883 triangles together with the next two).
+- `unseen.py`: takes out what no camera reaches (backs of bars on a door, inner sides of wheels). Give eyes below the foot as well (`around=-14,-8,-4,-1.5`): the mirror looks uphill, under things. `from=low as=NAME` makes a second model for the lower yard.
+- `box_roof.py`: paints the roofs of the containers anew, without baking. The ribs are drawn as seen from behind and 30° above, with their hidden near edge and their far slope: they look 2 cm deep on a flat sheet. Left and right share the picture.
+- `far_seen.py`: one bit for each triangle of each far block says whether it can be seen from the trail; liman.js leaves the rest out (32 000 → 13 500). Only valid for the trail and models it was made for, otherwise everything is drawn: run it again after a change of either.
+- `one_picture.py`: pictures of several sets in one, only where they fill a rectangle.
+`extras.light` keeps a model out of the two or three lists by distance: one draw call instead of two, always in its full shape. Worth it for things up to about 2000 triangles of which few stand in view.

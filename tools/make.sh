@@ -90,6 +90,7 @@ case $what in
   skin) $BAKE_PY -W ignore tools/bake/skin.py $id "$@";;      # skin all: build + join; skin build balat …: only the faces; skin join: only the file
   pools) node tools/try/pools.mjs $id "$@";;
   peaks) for t in ${id//,/ }; do node tools/try/peaks.mjs $t "$@"; done;;      # peaks uludag,liman medium race: how many pictures of a ride are over the limits, where, and by what
+  harbour) bash tools/bake/harbour_light.sh; node tools/kits.mjs;;      # harbour x: after a new bake of kit_liman or kit_port: makes them light, paints the container roofs, works out the far port (six minutes)
   lighter) $BAKE_PY -W ignore tools/bake/lighter.py assets/models/kit_$id.glb "$@";;      # lighter galata out=tmp/made/x.glb: finished houses and roofs with fewer triangles where nobody comes near, pictures unchanged
   worth) node tools/try/worth.mjs $id "$@";;                 # worth karakoy 242,181: for every draw call of the main picture its triangles, and how many points of the picture change without it
   memory) node tools/try/memory.mjs $id "$@";;
