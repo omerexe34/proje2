@@ -30,7 +30,7 @@ def things(h, p=None, sub=1):
 def head(k, S):
     from PIL import Image
     t = time.time(); h = person(k, S); print(k, 'painted in', round(time.time() - t, 1), 's', flush=True); m = h.marks(); e = (m['eye_l'] + m['eye_r']) / 2; T = things(h); a = e + (0, -.020, -.06); Image.fromarray((h.pic['head']['color'] * 255 + .5).astype(np.uint8)).save(f'tmp/made/people_{k}_uv.jpg', quality=90)
-    preview.sheet([[dict(things=T, yaw=0, at=a, span=.27), dict(things=T, yaw=35, pitch=3, at=a, span=.27), dict(things=T, yaw=90, at=e + (0, -.02, -.075), span=.27)], [dict(things=T, yaw=12, at=e + (.012, -.004, 0), span=.095), dict(things=things(h, h.shapes(smile=.9, **{k: v for k, v in h.mood.items() if k != 'smile'})), yaw=-25, pitch=2, at=a, span=.25), dict(things=T, yaw=115, at=m['ear_hole_l'] + (0, .0, .0), span=.16)]], f'tmp/made/people_{k}.jpg', size=(560, 640), samples=6)
+    preview.sheet([[dict(things=T, yaw=0, at=a, span=.27), dict(things=T, yaw=35, pitch=3, at=a, span=.27), dict(things=T, yaw=90, at=e + (0, -.02, -.075), span=.27)], [dict(things=T, yaw=12, at=e + (.012, -.004, 0), span=.095), dict(things=things(h, h.shapes(smile=.6)), yaw=-25, pitch=2, at=a, span=.25), dict(things=T, yaw=115, at=m['ear_hole_l'], span=.16)], [dict(things=things(h, h.shapes(grin=.8)), yaw=15, at=a, span=.25), dict(things=things(h, h.shapes(laugh=.8)), yaw=-15, at=a, span=.25), dict(things=things(h, h.shapes(shout=.8, brows_down=.4)), yaw=0, at=a, span=.25)]], f'tmp/made/people_{k}.jpg', size=(560, 640), samples=6)
 
 
 def hands(S):
