@@ -7,6 +7,7 @@ import { TRICKS } from '../game/tricks.js';
 import { WHEEL_R } from '../game/physics.js';
 import { patch } from './globals.js';
 import { weld } from './weld.js';
+import { breath } from './kits.js';
 import { SOIL, soilShade } from './mud.js';
 import { bikeShade } from './shine.js';
 import { clamp, clamp01, damp, lerp, noise1, smooth01, TAU } from '../core/math.js';
@@ -116,11 +117,12 @@ export class Hero {
   // Loads rider and bike
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
     const { loadGLB } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk; low = world.stage?.q.lod <= 0.5;
-    { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); rig = new RiderRig(clone(g.scene)); share(rig.root); }
-    bk = await Hero.bikeRig(bike, assets, !!S); const h = new Hero(rig, bk); h.kind = `${rider}|${low}`; for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
+    { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); await breath(); rig = new RiderRig(clone(g.scene)); share(rig.root); }
+    await breath();
+    bk = await Hero.bikeRig(bike, assets, !!S); await breath(); const h = new Hero(rig, bk); h.kind = `${rider}|${low}`; for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
   }
   static async bikeRig(bike, assets = 'assets/', packed = false) {
-    const { loadGLB, unpack } = await import('../core/assets.js'), [g, k] = await Promise.all([bike, 'parts'].map((f) => loadGLB(`${assets}models/bike_${f}.glb`, packed))), { BikeRig, fit } = await import('./bikeRig.js'), n = []; for (const q of [g, k]) q.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); const bk = new BikeRig(fit(g.scene.clone(true), k.scene.clone(true))); bk.G.bare ??= bike === 'dh'; /* aluminium: no carbon weave in its paints */ weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.material = o.material.clone();       // no bones: with materials of their own no shader has to be looked up twice per picture
+    const { loadGLB, unpack } = await import('../core/assets.js'), [g, k] = await Promise.all([bike, 'parts'].map((f) => loadGLB(`${assets}models/bike_${f}.glb`, packed))), { BikeRig, fit } = await import('./bikeRig.js'), n = []; for (const q of [g, k]) q.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); await breath(); const whole = fit(g.scene.clone(true), k.scene.clone(true)); await breath(); const bk = new BikeRig(whole); await breath(); bk.G.bare ??= bike === 'dh'; /* aluminium: no carbon weave in its paints */ weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.material = o.material.clone();       // no bones: with materials of their own no shader has to be looked up twice per picture
     return bk;
   }
   // Another bike under the same rider, who keeps everything he wears. → a stand-in: this hero, but with the new bike in a group of its own. It can be painted (gear.js, paintBike)

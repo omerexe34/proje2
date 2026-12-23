@@ -26,6 +26,7 @@ const T = (v = null) => ({ value: v });
 export class Stage {
   constructor(canvas, quality = 'high') {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance' });
+    r.debug.checkShaderErrors = false;      // (see _whole)
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.setClearColor(0x000000, 1); r.setPixelRatio(1);
     this.pics = new Pictures(r); this.camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); this.stale = true; addEventListener('resize', () => { this.stale = true; });
     if (globalThis.ResizeObserver) { const o = new ResizeObserver((L) => { const e = L[L.length - 1], d = e.devicePixelContentBoxSize?.[0]; this.box = [e.contentRect.width, e.contentRect.height, d?.inlineSize, d?.blockSize]; this.stale = true; }); try { o.observe(canvas, { box: 'device-pixel-content-box' }); } catch { o.observe(canvas); /* Safari does not know that one */ } }
@@ -128,7 +129,18 @@ export class Stage {
     const r = this.renderer, seen = new Set(), L = [], wait = async () => { r.setRenderTarget(null); await new Promise((ok) => (document.hidden ? setTimeout(ok, 0) : requestAnimationFrame(() => ok()))); return stop(); }; let t = performance.now();
     o.traverse((q) => { if (!q.isMesh && !q.isPoints) return; let n = false; for (const m of [].concat(q.material)) { const k = `${m.uuid}${q.isSkinnedMesh ? 's' : ''}${q.isInstancedMesh ? 'i' : ''}`; if (!seen.has(k)) { seen.add(k); n = true; } } if (n) L.push(q); });
     for (const [i, q] of L.entries()) { r.setRenderTarget(this.rt); r.compile(q, this.camera, scene); if (performance.now() - t > 8) { on?.((i + 1) / L.length * 0.6); if (await wait()) return false; t = performance.now(); } }
-    const P = new Set(L.flatMap((q) => [].concat(q.material).map((m) => r.properties.get(m).currentProgram)).filter(Boolean)), n = P.size; for (const t0 = performance.now(); performance.now() - t0 < 8000;) { for (const p of P) if (p.isReady()) P.delete(p); if (!P.size) break; on?.(1 - 0.4 * P.size / n); if (await wait()) return false; } lean(r); r.setRenderTarget(null); return true;
+    const P = new Set(L.flatMap((q) => [].concat(q.material).map((m) => r.properties.get(m).currentProgram)).filter(Boolean)), n = P.size; for (const t0 = performance.now(); performance.now() - t0 < 8000;) { for (const p of P) if (p.isReady()) P.delete(p); if (!P.size) break; on?.(1 - 0.4 * P.size / n); if (await wait()) return false; }
+    // The first use of a shader asks the chip for the places of all its values, one after the other, and waits for each answer: here, with pauses, instead of all together in the first picture
+    for (const p of [...r.info.programs]) { if (!p.program || p.isReady?.() === false) continue; p.getUniforms?.(); p.getAttributes?.(); this._whole(p); if (performance.now() - t > 10) { if (await wait()) return false; t = performance.now(); } }
+    // Middle and size of every model: three.js wants them for the order of drawing and works them out in the first picture, thousands of points of people and trees all at once
+    if (scene?.isScene) scene.updateMatrixWorld(); const S = []; o.traverse((q) => { if ((q.isMesh || q.isPoints) && q.geometry.attributes.position) S.push(q); });
+    for (const q of S) { if (q.boundingSphere === null) q.computeBoundingSphere(); else if (q.boundingSphere === undefined && q.geometry.boundingSphere === null) q.geometry.computeBoundingSphere(); else continue; if (performance.now() - t > 10) { if (await wait()) return false; t = performance.now(); } }
+    lean(r); r.setRenderTarget(null); return true;
+  }
+  // three.js would ask for three reports about every shader and wait for each of them (its switch checkShaderErrors): only one that has failed is asked, and onWrong() is told
+  _whole(p) {
+    const g = this.renderer.getContext(); if (p.whole !== undefined || g.isContextLost()) return; p.whole = g.getProgramParameter(p.program, g.LINK_STATUS) !== false; if (p.whole || g.isContextLost()) return;
+    const t = `shader ${p.name || p.type}: ${[g.getProgramInfoLog(p.program), ...(g.getAttachedShaders(p.program) || []).map((s) => g.getShaderInfoLog(s))].filter(Boolean).join(' ')}`.slice(0, 400); console.error(t); this.onWrong?.(t);
   }
   // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
   prime(scene, sun = null) {

@@ -22,9 +22,9 @@ Bu düzen sahte bir mağazayla denendi (satın alma, vazgeçme, bekleyen ödeme,
 
 | Ürün kimliği | Ad | Oyunda |
 |---|---|---|
-| `bike_yaman` | Yaman | 900 dişli |
-| `bike_zipkin` | Zıpkın | 2.200 dişli |
-| `bike_fisek` | Fişek | 4.000 dişli |
+| `bike_yaman` | Yaman | 1.500 dişli |
+| `bike_zipkin` | Zıpkın | 4.500 dişli |
+| `bike_fisek` | Fişek | 9.000 dişli |
 
 Fiyatı mağazada sen belirlersin, oyun oradan okur. Fiyatı değiştirmek için yeni sürüm gerekmez. Bir ürünü eklemezsen o bisiklet yalnız dişliyle satılır.
 
