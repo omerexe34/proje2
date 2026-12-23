@@ -70,6 +70,7 @@ def crib(b, line, t, XL, ys=(-1.06, 1.06), d=.25, x0=0.0, low=0.0, cross=True, f
             rn = float(b.r.random()); X = np.linspace(x0 + .1, e, 9); zt = [max(low - .09, top_z(x) - (.006 if 0 < i < 8 else .012)) for i, x in enumerate(X)]
             for i in range(8): q = [(X[i], y, low - .1), (X[i + 1], y, low - .1), (X[i + 1], y, zt[i + 1]), (X[i], y, zt[i])]; b.face(q[::sg], t.earth, None, rn)
     if front:
+        if earthfill: b.face([(XL - .1, y, z) for y, z in ((ys[0] + .05, low - .1), (ys[1] - .05, low - .1), (ys[1] - .05, top_z(XL) - .012), (ys[0] + .05, top_z(XL) - .012))], t.earth, None, .5)      # behind the logs of the front
         j = 0
         while low + d * .5 + j * d * .95 + d * .5 < top_z(XL): z = low + d * .5 + j * d * .95; tubes(b, (XL - .10, ys[0] - .10, z), (XL - .10, ys[1] + .10, z), d * .48, d * .45, t.pole, t.end, 8); j += 1
 
@@ -184,6 +185,7 @@ def barn_roof():
     b = B('barn_roof', 151); t = T(); L = 9.4; y0, y1 = -1.75, 3.45; zs = -2.5; st = S.stone('barnstone', 'rubble', ('#9d998e', '#87837a', '#b5afa0', '#79766f'), '#7c725f', .34, moss=.45, seed=3); wd = P.timber('barnwood', '#8a5f3a', .45, 41); lt = P.timber('barnlight', '#b48a58', .4, 42); so = sod(); red = P.timber('barnred', '#8a6a48', .4, 43, paint='#a83a24', wear=.55); r = b.r
     nx = 16                                                                       # riding surface: strips, exactly level
     for i in range(nx): a, e = L * i / nx, L * (i + 1) / nx; b.face(((a, y0 - .22, 0), (e, y0 - .22, 0), (e, y1 + .22, 0), (a, y1 + .22, 0)), so, ((a, 0), (e, 0), (e, 5.6), (a, 5.6)), .5)
+    for x, sg in ((0, -1), (L, 1)): b.face([(x, y0 - .22, -.03), (x, y1 + .22, -.03), (x, y1 + .22, 0), (x, y0 - .22, 0)][::sg], so, ((0, 0), (0, 5.6), (.03, 5.6), (.03, 0)), .5)      # cut edge of the turf above the end boards
     gb = P.timber('barnedge', '#7a583a', .55, 44); rbox(b, -.05, L + .05, y0 - .27, y0 - .20, -.26, .035, gb, .012); rbox(b, -.05, L + .05, y1 + .20, y1 + .27, -.26, .035, gb, .012); rbox(b, -.09, -.0, y0 - .27, y1 + .27, -.26, -.004, gb, .012, '', 'y'); rbox(b, L, L + .09, y0 - .27, y1 + .27, -.26, -.004, gb, .012, '', 'y')
     fr = S.leaf('blades', '#4a7030', '#98b050', soft=.5); blades(b, fr, [(0, y0 - .16, 0), (L, y0 - .16, 0)], 230, .24, 3); blades(b, fr, [(0, y1 + .12, 0), (L, y1 + .12, 0)], 130, .24, 4, (0, .3, 0))
     zt = -.30; zm = -1.45                                                       # walls: stone foot, log beam, boards
@@ -201,7 +203,7 @@ def barn_roof():
     from shape import R as Rot, T as Tr
     left = Tr(0, y1, 0) @ Rot('z', -90); W_ = y1 - y0; boards(left, 0, 0, W_, zm + .09, zt, [(1.55, 3.45)]); boards(Tr(0, y0, 0), 0, 0, L, zm + .09, zt, [(2.0, 2.9), (5.6, 6.5)])
     with b.at(m=left):                                                           # barn door on the left wall: the rider comes towards it
-        x0, x1 = 1.55, 3.45; b.box(x0, x1, .02, .4, zs - .1, zt, t.dark, 'ft'); beam(b, (x0 - .07, -.05, zs - .2), (x0 - .07, -.05, zt), .12, .14, t.beam); beam(b, (x1 + .07, -.05, zs - .2), (x1 + .07, -.05, zt), .12, .14, t.beam); beam(b, (x0 - .2, -.06, zt - .06), (x1 + .2, -.06, zt - .06), .14, .14, t.beam)
+        x0, x1 = 1.55, 3.45; b.box(x0, x1, .02, .4, zs - .1, zt, t.dark, 'ft'); b.quad((x0, -.012, zs - .1), (x1, -.012, zs - .1), (x1, -.012, zt), (x0, -.012, zt), t.dark, .5); beam(b, (x0 - .07, -.05, zs - .2), (x0 - .07, -.05, zt), .12, .14, t.beam); beam(b, (x1 + .07, -.05, zs - .2), (x1 + .07, -.05, zt), .12, .14, t.beam); beam(b, (x0 - .2, -.06, zt - .06), (x1 + .2, -.06, zt - .06), .14, .14, t.beam)
         for k in range(2):
             c0, c1 = x0 + k * .95 + .01, x0 + (k + 1) * .95 - .01
             for i in range(5): a = c0 + (c1 - c0) * i / 5; rbox(b, a + .003, a + (c1 - c0) / 5 - .003, -.045, -.015, zs + .06, zt - .14, red, .005, 'b', 'z')
@@ -297,7 +299,7 @@ def roofed(b, x0, x1, z, name, seed, d=.36, rise=.20):
     from kit_uludag_houses import shingle
     m = shingle(name + '_roof', '#8f7454', seed, .15, .20, .35); w = P.timber(name + '_eave', '#6f4f33', .4, seed)
     for s in (-1, 1): q = [(x0, s * d, z), (x1, s * d, z), (x1, 0, z + rise), (x0, 0, z + rise)]; uv = [(0, 0), (x1 - x0, 0), (x1 - x0, .42), (0, .42)]; b.face(q if s < 0 else q[::-1], m, uv if s < 0 else uv[::-1], .5); e = [(x0, s * d, z - .045), (x1, s * d, z - .045), (x1, s * d, z), (x0, s * d, z)]; b.face(e if s < 0 else e[::-1], w, None, .5); u = [(p[0], p[1], p[2] - .045) for p in q]; b.face(u[::-1] if s < 0 else u, w, None, .5); g = [(x0, s * d, z - .045), (x0, s * d, z), (x0, 0, z + rise), (x0, 0, z + rise - .045)]; b.face(g[::-1] if s > 0 else g, w, None, .5); g = [(x1, *p[1:]) for p in g]; b.face(g if s > 0 else g[::-1], w, None, .5)
-    tubes(b, (x0 - .03, 0, z + rise + .01), (x1 + .03, 0, z + rise + .01), .045, .045, w, None, 6)
+    tubes(b, (x0 - .03, 0, z + rise + .01), (x1 + .03, 0, z + rise + .01), .045, .045, w, None, 6); [b.face([(x, .045 * math.cos(TAU * i / 12), z + rise + .01 + .045 * math.sin(TAU * i / 12)) for i in range(12)][::sg], w, None, .5) for x, sg in ((x0 - .03, -1), (x1 + .03, 1))]
 
 
 def loggate(name, seed, im_text, col, H=3.75, band=.78, icon='mountain', checker=False, twin=False, bg=None, sub=None):

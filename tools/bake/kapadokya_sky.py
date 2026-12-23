@@ -23,7 +23,8 @@ CLOUDS = dict(cov=.25, h=(3600, 4500), S=7600, k=.015, off=(5200, 1900), high=.7
 LAYERS = [(0, '#dcc6a2'), (20, '#ecdcbf'), (44, '#deb491'), (60, '#efdcbd'), (80, '#dba686'), (102, '#cf9474'), (120, '#ebcda8'), (140, '#cc906f'), (158, '#e0b184'), (180, '#c58c68'), (204, '#d8a67c'), (232, '#b17a5a'), (270, '#c2946e')]          # colour of the rock by height
 TINT = dict(hor='#ffbf88', mid='#b0add9', zen='#3f74c2')                         # the first half hour of the day: deeper than the light that the models were baked with
 CLEAR = (30000., 26500., 23000.)                                                 # how far one sees through the morning air (m), red, green, blue
-AM, EM = [(60., .45)], [(-10., .16), (20., .75)]                                   # (angle, share of the picture up to there): azimuth, elevation
+K.A1 = 150.                                                                     # the pictures of the menu look further to the right than the trail: up to there, otherwise the cliffs would be mirrored in the middle of the picture
+AM, EM = [(60., .37), (110., .84)], [(-10., .16), (20., .75)]                       # (angle, share of the picture up to there): azimuth, elevation
 AIR = '#b5b1cf'                                                                 # thin air close by is lilac, far away it takes the colour of the horizon
 
 
@@ -294,14 +295,14 @@ def balloons(look, img):
     """The balloons of the morning, everything from 700 m on: most of them where the trail looks, a few higher up, single ones to the left."""
     H, W, _ = img.shape; r = np.random.default_rng(77); C = np.array([lin(PAL[i]) for d in DRESS for i in d], np.float32); first = np.cumsum([0] + [len(d) for d in DRESS]); out = []; near = []
     # those that carry the picture: azimuth, elevation, distance, fire
-    for a, e, d, f in ((83.2, 5.0, 720, .0), (96.4, 7.6, 900, .5), (89.6, 2.6, 1250, .0), (101.8, 2.2, 1050, .0), (77.0, 9.4, 1150, .0), (92.8, 11.6, 1500, .0), (86.6, .0, 1900, .8), (71.0, 3.4, 980, .0), (108.5, 8.2, 1000, .0), (99.0, 13.8, 1800, .0), (62.0, 7.0, 1150, .4), (116.0, 4.4, 1300, .0), (48.0, 10.5, 1000, .0), (22.0, 8.0, 1200, .0), (4.0, 12.5, 1000, .0), (-17.0, 9.0, 1250, .0)): near.append((a, e, d, f))
+    for a, e, d, f in ((83.2, 5.0, 720, .0), (96.4, 7.6, 900, .5), (89.6, 2.6, 1250, .0), (101.8, 2.2, 1050, .0), (77.0, 9.4, 1150, .0), (92.8, 11.6, 1500, .0), (86.6, .0, 1900, .8), (71.0, 3.4, 980, .0), (108.5, 8.2, 1000, .0), (99.0, 13.8, 1800, .0), (62.0, 7.0, 1150, .4), (116.0, 4.4, 1300, .0), (48.0, 10.5, 1000, .0), (22.0, 8.0, 1200, .0), (4.0, 12.5, 1000, .0), (-17.0, 9.0, 1250, .0), (127.0, 9.5, 1100, .0), (137.5, 6.0, 1500, .0), (143.0, 12.5, 1250, .0)): near.append((a, e, d, f))
     def free(a, e, R): return all(math.hypot((a - b[0]) * math.cos(math.radians(e)), e + .5 * R - b[1] - .5 * b[2]) > (R + b[2]) * 1.12 + .12 for b in out)
     for a, e, d, f in near: out.append((a, e, math.degrees(8.6 / d), d, f))
     n = 0
     for _ in range(9000):
-        if n >= 92: break
-        q = r.random(); d = 1300 + 5200 * r.random() ** .8; a = 90 + r.normal(0, 9.5) if q < .62 else r.uniform(-30, 123); e = r.normal(1.6, 3.4) * (1.0 if d < 3500 else .72) + .4 + (6 * r.random() ** 2 if r.random() < .22 else 0); R = math.degrees(8.6 * r.uniform(.85, 1.12) / d)
-        if e < -5.5 or a > 123 or a < -34 or not free(a, e, R): continue
+        if n >= 100: break
+        q = r.random(); d = 1300 + 5200 * r.random() ** .8; a = 90 + r.normal(0, 9.5) if q < .62 else r.uniform(-30, 148); e = r.normal(1.6, 3.4) * (1.0 if d < 3500 else .72) + .4 + (6 * r.random() ** 2 if r.random() < .22 else 0); R = math.degrees(8.6 * r.uniform(.85, 1.12) / d)
+        if e < -5.5 or a > 148 or a < -34 or not free(a, e, R): continue
         out.append((a, e, R, d, r.uniform(.5, .9) if r.random() < .10 else 0)); n += 1
     out.sort(key=lambda b: -b[3]); B = []; last = [-1, -1, -1]
     for a, e, R, d, f in out:

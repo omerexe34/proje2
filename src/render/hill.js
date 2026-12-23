@@ -30,7 +30,7 @@ void main() {
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
 // rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, beyond = 170, rim: outer = 'trailedge', rimWide = 0.9 } = {}) {
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', beyond = 170, rim: outer = 'trailedge', rimWide = 0.9 } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + 60)) - 0.13 * Math.max(0, x - T.finishX - 60);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // far from the trail the hill follows the trail only roughly
@@ -41,7 +41,7 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
 
   const group = new THREE.Group(), V3 = (...v) => new THREE.Vector3(...v); group.name = 'Hill'; const col = (h) => { if (Array.isArray(h)) return V3(...h); const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };
   const mat = (A, B, sa, sb, ca, cb, ra, rb) => new THREE.ShaderMaterial({ name: 'hill_' + A, vertexShader: VS, fragmentShader: FS, defines: { ...(world.q.soft && { SOFT: 1 }), ...(moody.on && { MOOD: 1 }) }, uniforms: { ...U, ta: { value: world.tiles.texture(A) }, tb: { value: world.tiles.texture(B) }, uS: { value: new THREE.Vector2(1 / sa, 1 / sb) }, uTA: { value: col(ca) }, uTB: { value: col(cb) }, uRA: { value: ra ? V3(...ra) : col(ca) }, uRB: { value: rb ? V3(...rb) : col(cb) } }, fog: false, toneMapped: false });
-  const ground = mat(a, b, sizeA, sizeB, tintA, tintB, rimA, rimB), wall = bank && mat(bank, bank, sizeBank, sizeBank, '#ffffff', '#ffffff'); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
+  const ground = mat(a, b, sizeA, sizeB, tintA, tintB, rimA, rimB), wall = bank && mat(bank, bank, sizeBank, sizeBank, tintBank, tintBank); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
   const meshes = [], per = Math.round(part / step), add = (P, T2, L, I, m, xa, xb) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T2, 2)); g.setAttribute('vl', new THREE.Float32BufferAttribute(L, 4)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.name = m.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; o.userData = { xa, xb }; group.add(o); meshes.push(o); };
   for (let i0 = 0; i0 < nx; i0 += per) {
     const i1 = Math.min(nx, i0 + per), P = [], V = [], L = [], I = [], N = i1 - i0;

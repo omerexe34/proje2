@@ -730,9 +730,10 @@ def hang_rug(b, x0, x1, y, z, k, seed=0, drop=1.3, over=0.35, thick=0.14, n=6, s
         if s_ < 0.20: t = s_ / 0.20 * math.pi; return (x0 + w * u, y + math.cos(t) * thick, z + math.sin(t) * 0.05)
         return (x0 + w * u + 0.015 * math.sin(s_ * 3), y - thick - 0.012 + bulge, z - (s_ - 0.20))
     with b.moving(wind=(lambda p: sway * np.clip((z - p[2]) / drop, 0, 1)) if sway else 0.0):
-        if thick < 0.10:
-            with BB.both(b): b.sheet(f, n, 12, m)
-        else: b.sheet(f, n, 12, m)
+        b.sheet(f, n, 12, m)
+        if thick < 0.10:                                                        # on a thin rail one sees the back of the cloth: a coarser sheet 2 cm behind it
+            def g(u, v): p = f(1 - u, v); s_ = (1 - v) * (drop + over + 0.20) - over; c = 1 if s_ < 0 else math.cos(min(s_, 0.20) / 0.20 * math.pi); return (p[0], p[1] - 0.02 * c, p[2] - (0.02 if 0 < s_ < 0.20 else 0))
+            with BB.own(b, 43): b.sheet(g, 3, 8, m)
         if fringe:
             for i in range(int(w / 0.05)): a = x0 + 0.02 + 0.05 * i; yb = f((a - x0) / w, 0.0)[1]; b.quad((a, yb, z - drop - 0.07), (a + 0.022, yb, z - drop - 0.07), (a + 0.024, yb, z - drop + 0.004), (a - 0.002, yb, z - drop + 0.004), k.rope)
 

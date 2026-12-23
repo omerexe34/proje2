@@ -435,7 +435,7 @@ def garage_roof(name='garage_roof', seed=109):
     # front wall with three openings
     doors = [(0.62, 3.12), (3.62, 6.02), (6.52, 8.92)]; zt = -0.42; x0 = 0.06; b.wall(x0, L, zb, -0.2, yf + 0.10, [(a, c, zb, zt) for a, c in doors], wall, 0.16)
     with b.at(x=x0, y=0, rot=-90): b.wall(-yr, -(yf + 0.10), zb, -0.17, 0, [], wall)
-    for a, c in doors: rbox(b, a - 0.09, c + 0.09, yf + 0.05, yf + 0.12, zt, zt + 0.13, conc, 0.008, 'b'); [rbox(b, x - 0.045, x + 0.045, yf + 0.065, yf + 0.12, zb + 1.2, zt, white, 0.006, 'bu', 'z') for x in (a, c)]
+    for a, c in doors: rbox(b, a - 0.09, c + 0.09, yf + 0.05, yf + 0.12, zt, zt + 0.13, conc, 0.008, 'b'); [rbox(b, x - 0.045, x + 0.045, yf + 0.065, yf + 0.12, zb, zt, white, 0.006, 'bu', 'z') for x in (a, c)]
     # 1: roller door with a painted tag
     a, c = doors[0]; tag = canvas(1200, 620); d = ImageDraw.Draw(tag); write(tag, 'YOKUŞ', (600, 300), 430, CREAM, 'BarlowCondensed-700i', max_width=1060, stroke=22, stroke_color='#1b2230'); write(tag, 'AŞAĞI', (690, 505), 190, '#efe6d2', 'BarlowCondensed-700i', max_width=600, stroke=14, stroke_color='#1b2230'); [d.line([(x, 420 + 30 * (x % 3)), (x, 540)], fill=CREAM, width=9) for x in (170, 330, 915)]; ti = P.art(tag); rb = S.metal('gar_roller', '#7fa3a8', 0.40, 8, gloss=0.45)
     def paintf(q, a=a, c=c):
@@ -460,7 +460,7 @@ def garage_roof(name='garage_roof', seed=109):
     # 3: timber double door with small panes
     a, c = doors[2]; m_ = (a + c) / 2; pg = S.glass('gar_glass', 'dark', 0.0, 3)
     for k, (p, q) in enumerate(((a + 0.05, m_ - 0.01), (m_ + 0.01, c - 0.05))):
-        w_ = (q - p) / 8; [rbox(b, p + i * w_ + 0.002, p + (i + 1) * w_ - 0.002, yf + 0.19, yf + 0.23, zb + 1.4, -1.02 if 0 < i < 7 else zt - 0.02, grey, 0.005, 'ub', 'z') for i in range(8)]; rbox(b, p + w_, q - w_, yf + 0.19, yf + 0.23, zt - 0.10, zt - 0.02, grey, 0.005, 'b'); b.quad((p + w_, yf + 0.225, -1.03), (q - w_, yf + 0.225, -1.03), (q - w_, yf + 0.225, zt - 0.09), (p + w_, yf + 0.225, zt - 0.09), pg)
+        w_ = (q - p) / 8; [rbox(b, p + i * w_ + 0.002, p + (i + 1) * w_ - 0.002, yf + 0.19, yf + 0.23, zb, -1.02 if 0 < i < 7 else zt - 0.02, grey, 0.005, 'ub', 'z') for i in range(8)]; rbox(b, p + w_, q - w_, yf + 0.19, yf + 0.23, zt - 0.10, zt - 0.02, grey, 0.005, 'b'); b.quad((p + w_, yf + 0.225, -1.03), (q - w_, yf + 0.225, -1.03), (q - w_, yf + 0.225, zt - 0.09), (p + w_, yf + 0.225, zt - 0.09), pg)
         for i in (1, 2, 3): x = p + w_ + (q - p - 2 * w_) * i / 4; b.box(x - 0.012, x + 0.012, yf + 0.20, yf + 0.225, -1.02, zt - 0.10, white, 'butl' if 0 else 'but')
         for z in (-1.18, g0 + 0.18): rbox(b, p + 0.01, q - 0.01, yf + 0.165, yf + 0.19, z, z + 0.13, white, 0.005, 'b')
         for z in (-1.12, g0 + 0.24): x = p if k == 0 else q; s = 1 if k == 0 else -1; b.box(min(x, x + s * 0.42), max(x, x + s * 0.42), yf + 0.155, yf + 0.166, z - 0.022, z + 0.022, wd.dull, 'b')

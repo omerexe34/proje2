@@ -23,6 +23,11 @@ Detail: `near` (metres with full models, default 26), `err` (metres of allowed e
 
 Extra parts: `src/render/sea.js` (water), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card), `balloons.js` (what hangs in the air and goes along with the rider, a flock that flies up, mist in the hollows, sunbeams).
 
+* `hill()`: `rimA`, `rimB` bring the hillside to the colour of the lane at its border, `tintBank` the earth bank, `part` = length of its pieces in metres (longer = fewer draw calls). `hill.shade({ trees, plants, middle })` lays soft shadows of the placed things on the hillside; `middle: true` = from the middle of a model instead of its origin (rocks and houses have it at their front left corner).
+* `new Balloons(world, list, { haze })`, `rays(world, list)` (sunbeams, only visible up to 80 m), `Flock`: see the notes in the file. `tools/bake/kapadokya_sky.py` paints the same balloons into the sky.
+* Draw calls: `world.kits.get(name).until = metres` (small things end there), `.unseen = true` (left out of the rear mirror).
+* Long shadows across the lane: what stands on the side of the sun is part of the light bake. A chimney whose top shall fall into the middle of the lane is set by its peak, not by its origin (`caster` in `biomes/kapadokya.js`); the light has to be baked again afterwards.
+
 `skyArea: [az0, az1, el0, el1, marksAz, marksEl]`: the part of the sky the picture covers, in degrees (90 = straight ahead behind the rider). The two lists are optional: `[[60, 0.45]]` = up to 60 degrees lie the first 45 % of the picture. So the part a trail looks at gets most of the pixels; the painter must use the same numbers (`AM`, `EM` in `tools/bake/kapadokya_sky.py`). Marks at multiples of 5 degrees.
 
 Place by the features of the track (`features`, `checkpoints`, `finishX`), never by fixed numbers.
