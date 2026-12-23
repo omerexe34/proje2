@@ -49,7 +49,8 @@ export default {
     const small = any('cafe_set', 'bench_iron', 'scooter', 'bicycle_city', 'letter_box', 'hydrant', 'chestnut_cart', 'simit_cart', 'notice_board', 'trash_bags', 'cat_house', 'book_boxes', 'moped_crate', 'flower_stand', 'bicycle_old'); let last = '';
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.6 + r() * 4) { if (busy(q) || cars(q, 1)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
     w.across(['bulbs_cross', 'garland_cross', 'laundry_cross'], { step: 34, busy });
-    w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => (on(q, 1) ? null : { z: -4.95, dy: 0.13 }));
+    // right at the kerb (further in, every third one stood in an awning); the grocer's reaches over the kerb, there the lamp stands beside it
+    const shade = w.placer.all('house_b_night'); w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => { if (on(q, 1)) return null; const e = shade.find((e) => q > e.x0 - 0.2 && q < e.x1 + 0.2), p = e && [e.x0 - 0.35, e.x1 + 0.35].filter((p) => !cars(p, 0.4) && !on(p, 1)).sort((a, b) => Math.abs(a - q) - Math.abs(b - q))[0]; return { z: -4.7, dy: 0.13, dx: p === undefined ? 0 : p - q }; });
     w.every(T.x0 + 11.5, T.finishX + 40, 26, 'lamp_double', (q) => (on(q, 1) || free.some(([a, b]) => q > a + 5 && q < b - 3) ? null : { z: 2.45, y: w.H(q, 0), order: 1 }));     // on the outer edge of the wall and far apart: never between camera and rider for long
     // strings of bulbs along the lane, on arms in the walls (both ends on a house, never in the canopy of the picture house), half way between two lamps
     const wall = (q) => row.some((h) => h.z === -6 && h.model.name !== CINEMA && q > h.x + 0.25 && q < h.x + w.span(h.model.name) - 0.25);
