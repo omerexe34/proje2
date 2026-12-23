@@ -633,7 +633,7 @@ SIZE = {'stone_ramp': (2048, 1024), 'house_terrace': (1024, 2048), 'house_iwan':
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
-BUILD = {n: (lambda f: lambda *a, **k: BB.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
+BUILD = {n: (lambda f: lambda *a, **k: KP.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
@@ -686,6 +686,10 @@ def load_cache(folder, names=None):
     return out
 
 
+# Width, height, depth and left end that the rows of houses along the street go by: as they were when the trails were laid out, whatever small thing sticks out further today
+SPAN = {'house_twin': (7.57, 10.3, 7.21, -0.68), 'house_stair': (8.74, 10.25, 8.09, -0.68), 'copper_stand': (2.85, 1.98, 1.1, -1.42), 'tea_table': (2.09, 0.64, 1.81, -1.05), 'donkey': (1.83, 1.75, 0.63, -1.05), 'hanging_lamps': (2.33, 2.5, 0.69, -1.17), 'lamp_string': (6.1, 0.03, 0.32, -3.05), 'house_terrace': (10.09, 11.51, 8.86, -0.68), 'house_iwan': (10.06, 10.85, 9.09, -0.77), 'school': (15.62, 11.82, 9.59, -0.71), 'shops': (12.9, 6.85, 7.99, -0.66), 'house_blue': (7.23, 12.7, 8.17, -0.94), 'pigeon_house': (6.54, 10.31, 7.01, -0.5), 'house_round': (8.17, 11.95, 7.61, -0.68), 'house_tall': (8.71, 14.13, 8.7, -0.77), 'terrace_8': (8.94, 4.5, 7.68, -0.68), 'terrace_12': (12.94, 4.45, 7.45, -0.68), 'arch_bridge_10': (10.9, 6.48, 6.14, -0.64), 'stone_ramp': (4.14, 1.51, 3.17, -2.12), 'clay_jars': (3, 1.25, 1.18, -1.73), 'carpet_rail': (4.58, 1.5, 0.67, -2.48), 'garden_wall': (6, 3.67, 1.06, 0), 'stair_wall': (6.05, 1.58, 0.69, 0), 'stone_fountain': (2.48, 3.74, 1.35, -1.24)}
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=74); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=10, n_sky=18); d = 2 if q.draft else 1; jobs = []
     for n in q.names or [*BUILD, *SETS]:                                      # a member of a set stands for its whole set
@@ -702,6 +706,8 @@ def main():
         if q.sheet: [show([m], os.path.join(q.sheet, m.name + '.png'), places=[(0, 0, 0, 0, False, lin(q.tint) ** (1 / 2.2))], bg='#c9d3dc') for m in r]
     if q.pack: done = load_cache(q.cache)
     for i in {id(m.rgba): m.rgba for m in done if not m.cut}.values(): i[...] = calm(i)
+    for m in done:
+        if m.name in SPAN: w, h, dp, x0 = SPAN[m.name]; m.box = (np.array([x0, 0.0, 0.0]), np.array([x0 + w, dp, h]))
     if q.pack: save_kit(q.out, done, q.quality)
     elif not q.cache and not q.draft and not q.names: save_kit(q.out, done, q.quality)
 
