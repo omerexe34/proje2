@@ -621,15 +621,16 @@ B.ART['can'], B.ART['rate'] = art_kargi, art_rate
 class Shock:
     """KARGI for an eye to eye length of L metres. Local frame: origin in the upper eye, Z down the shock, X towards the reservoir, Y across the bike.
     top, low: (half width, radius) of the eyes; can: x of the reservoir, where it begins and ends along Z; head: where the head ends and the thread begins; dials: on the reservoir's cap.
+    neck: how far the barrel stays away from the upper eye, for frames that take the eye in.
     s0, s1: where the coil begins and ends, for RIG['spring'] = [s0, L - s1 as in the rig: s1]."""
 
-    def __init__(s, L, top=(.0268, .0130), low=(.0117, .0126), can=(.0462, -.0150, .0960), head=.0290, coil=6.6, wire=.0053, rad=.0233, dial=1):
-        s.L, s.top, s.low, s.can, s.hd, s.turns, s.wire, s.rad, s.dial = L, top, low, can, head, coil, wire, rad, dial; s.s0, s.s1 = head + .0150, L - .0335
+    def __init__(s, L, top=(.0268, .0130), low=(.0117, .0126), can=(.0462, -.0150, .0960), head=.0290, coil=6.6, wire=.0053, rad=.0233, dial=1, neck=0.0):
+        s.L, s.top, s.low, s.can, s.hd, s.turns, s.wire, s.rad, s.dial, s.neck = L, top, low, can, head, coil, wire, rad, dial, neck; s.s0, s.s1 = head + .0150, L - .0335
 
     def head(s):
         """Milled head: eye, barrel and the arm that carries the reservoir."""
-        cx, c0, c1 = s.can; w, r = s.top; cz = c0 + .0185; o = blob([circ2((0, 0), r + .0030), (cap2((0, .002), (0, .018), r + .0030, .0165), .006), (cap2((0, .0085), (cx, cz), .0118, .0135), .008)], tol=.0007); k = blob([cap2((.0175, .0085 + (cz - .0085) * .38), (cx - .0205, .0085 + (cz - .0085) * .56), .0050, .0058)], tol=.0004) if cx > .043 else None
-        g = [milled(o, -.0122, .0122, .0018, pockets=[(k, .0030)] if k is not None else [], back_pockets=[(k, .0030)] if k is not None else []).xf(_XZ), lathe([(.0160, .0040), (.0190, .0044), (.0200, .0056), (.0200, s.hd - .0050), (.0191, s.hd - .0040), (.0200, s.hd - .0030), (.0200, s.hd), (.0168, s.hd + .0004)], 20, angle=30),
+        cx, c0, c1 = s.can; w, r = s.top; cz = c0 + .0185; o = blob([circ2((0, 0), r + .0030), (cap2((0, .002), (0, .018 + s.neck), r + .0030, .0165), .006), (cap2((0, .0085), (cx, cz), .0118, .0135), .008)], tol=.0007); k = blob([cap2((.0175, .0085 + (cz - .0085) * .38), (cx - .0205, .0085 + (cz - .0085) * .56), .0050, .0058)], tol=.0004) if cx > .043 else None
+        g = [milled(o, -.0122, .0122, .0018, pockets=[(k, .0030)] if k is not None else [], back_pockets=[(k, .0030)] if k is not None else []).xf(_XZ), lathe([(.0160, .0040 + s.neck), (.0190, .0044 + s.neck), (.0200, .0056 + s.neck), (.0200, s.hd - .0050), (.0191, s.hd - .0040), (.0200, s.hd - .0030), (.0200, s.hd), (.0168, s.hd + .0004)], 20, angle=30),
              lathe([(.0150, c0), (.0196, c0), (.0208, c0 + .0012), (.0208, c0 + .0332), (.0190, c0 + .0340)], 22, (cx, 0, 0), angle=30)]
         g.append(lathe([(.0095, c0 - .0006), (.0153, c0)], 14, (cx, 0, 0)) if s.dial else lathe([(0, c0 - .0012), (.0140, c0 - .0012), (.0152, c0 + .0002)], 16, (cx, 0, 0), angle=30))              # end of the reservoir: a ring behind the dial, without a dial a plain cap
         if w > .0130: g.append(lathe([(.0100, -w), (r - .0012, -w), (r, -w + .0012), (r, w - .0012), (r - .0012, w), (.0100, w)], 16, d=(0, 1, 0), angle=30))

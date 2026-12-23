@@ -3111,15 +3111,43 @@ def lay_labels(ks, gs, ao):
     return np.split(A, at)
 
 
+def shared_meshes():
+    """The parts of bike_parts.glb in their places at rest, [Geo]."""
+    import json, struct
+    path = os.path.join(ROOT, 'assets/models/bike_parts.glb')
+    if not os.path.exists(path): return []
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); D = b[28 + n:]; out = []
+    def arr(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; T, k = {5123: np.uint16, 5125: np.uint32, 5126: np.float32}[a['componentType']], 1 if a['type'] == 'SCALAR' else 3; return np.frombuffer(D, T, a['count'] * k, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, k)
+    for q in j['nodes']:
+        if 'mesh' in q and q['name'] in NODES and q['name'] not in ('Hoses', 'Chain'):
+            for m in j['meshes'][q['mesh']]['primitives']: V, F = arr(m['attributes']['POSITION']).astype(float) + np.array(NODES[q['name']][1], float), arr(m['indices']).reshape(-1, 3).astype(int); out.append(Geo(V, F, np.zeros((len(F), 3, 3))))
+    return out
+
+
+def uncovered(out, H, who):
+    """Of the triangles H = {key: numbers} those from which a ray gets away from the whole bike at rest: a frame that has changed since the list was made may have uncovered some."""
+    from mathutils import Vector
+    rc = bvh_of([g for g in out.values() if len(g.F)] + ([] if who == 'parts' else shared_meshes())).ray_cast; D = fib_dirs(120); net = lambda n: np.array([(3 * i + 1, 3 * k + 1, 3 * (n - i - k) - 2) for i in range(n) for k in range(n - i)], float) / (3 * n); bare = {}
+    for k, ix in H.items():
+        g = out[k]; N, _ = face_normals(g.V, g.F); T_, B_ = frames(N); bare[k] = []
+        for i in ix.tolist():
+            X = g.V[g.F[i]]; long_ = np.linalg.norm(X - np.roll(X, -1, 0), axis=1).max(); dirs = (D[:, :1] * T_[i] + D[:, 1:2] * B_[i] + D[:, 2:] * N[i]).tolist()
+            if any(rc(Vector(p), d)[0] is None for p in ((BARY if long_ < .012 else net(8)) @ X + N[i] * 2e-4).tolist() for d in dirs): bare[k].append(i)
+    return bare
+
+
 def drop_unseen(out, who):
-    """Takes out what no ray from outside reached on the whole bike, in twelve poses with travel, steering, turning wheels and cranks: insides of hub, cassette, eyes and cups. bike_unseen.json holds middle (.01 mm) and direction (%) of every such triangle; one that has changed since then is not found and simply stays."""
+    """Takes out what no ray from outside reached on the whole bike, in twelve poses with travel, steering, turning wheels and cranks: insides of hub, cassette, eyes and cups. bike_unseen.json holds middle (.01 mm) and direction (%) of every such triangle; one that has changed since then is not found and simply stays, and so does one that has come to light because something else has changed (uncovered)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bike_unseen.json'); L = json.load(open(path)).get(who, []) if os.path.exists(path) else []
     if not L: return out
     from scipy.spatial import cKDTree
-    L = np.array(L, float); t = cKDTree(L[:, :3] * 1e-5); n = L[:, 3:] / 100; cut = 0
+    L = np.array(L, float); t = cKDTree(L[:, :3] * 1e-5); n = L[:, 3:] / 100; cut = 0; H = {}
     for k, g in out.items():
         if k[0] in ('Hoses', 'Chain') or not len(g.F): continue
-        d, i = t.query(g.V[g.F].mean(1), k=min(4, len(L)), distance_upper_bound=.00012); f, _ = face_normals(g.V, g.F); ok = np.isfinite(d); hit = (ok & (np.einsum('ij,ikj->ik', f, n[np.where(ok, i, 0)]) > .97)).any(1); cut += hit.sum(); m = ~hit
+        d, i = t.query(g.V[g.F].mean(1), k=min(4, len(L)), distance_upper_bound=.00012); f, _ = face_normals(g.V, g.F); ok = np.isfinite(d); H[k] = np.flatnonzero((ok & (np.einsum('ij,ikj->ik', f, n[np.where(ok, i, 0)]) > .97)).any(1))
+    bare = uncovered(out, H, who); log(f'  of {sum(map(len, H.values()))} triangles that nobody saw {sum(map(len, bare.values()))} have come to light and stay')
+    for k in H:
+        g = out[k]; m = np.ones(len(g.F), bool); m[np.setdiff1d(H[k], bare[k])] = False; cut += (~m).sum()
         out[k] = Geo(g.V, g.F[m], g.N[m], None if g.UV is None else g.UV[m], g.C[m] if g.C is not None and g.C.ndim == 3 else g.C)
     log(f'  never seen: {cut} of {len(L)} triangles taken out'); return out
 
