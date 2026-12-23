@@ -2,8 +2,8 @@
 // the way (game/hazards.js says where) and the flag at the place where the best ride ended.
 // The rider goes into the tunnel behind the finish (A), is moved to the same place in the tunnel before the start (B) 20 m before its end, and comes out at x = 0. Both look
 // alike from there on, and the way out is a white glare until he is nearly there, so nobody can see the change.
-// Models: kit_gate_town.glb or kit_gate_wild.glb with `mouth` (front, looks towards −X, and the first 9.2 m inside) and `vault` (4.6 m, lamp in the middle), kit_play.glb with
-// everything of HAZARDS and `flag`. Inside: z −4.6 … 2.4, at least 6.2 m high in the middle, floor 2 cm above the street.
+// Models, baked in the light of each map (tools/bake/kit_gate.py, kit_play.py): kit_gate_<look>.glb with `mouth` (front, looks towards −X, and the first 9.2 m inside) and `vault`
+// (4.6 m, lamp in the middle), kit_play_<look>.glb with everything of HAZARDS, the moped and `flag`. Inside: z −4.6 … 2.4, 6.2 m high in the middle, floor 2 cm above the street.
 import * as THREE from 'three';
 import { U, FOG_V, WHITE } from './globals.js';
 import { Placer, bakedMaterial } from './kits.js';
@@ -25,8 +25,8 @@ export class Playset {
   constructor(world, wild) { this.w = world; this.wild = wild; this.L = world.track.loop; this.on = false; this.run = null; this.group = new THREE.Group(); this.group.name = 'Playset'; world.scene.add(this.group); this.hole = new THREE.Group(); this.group.add(this.hole); this.placer = new Placer(world.scene, world.q); this.placer.low = true; this.hid = []; }
 
   async _load() {
-    const w = this.w, K = w.kits, bad = K.failed, gate = this.wild ? 'gate_wild' : 'gate_town'; w.biome.pave = { ...w.biome.pave, ...this._floors() };
-    for (const k of [gate, 'play']) if (await exists(`${K.base}kit_${k}.glb`)) await K.load(k); K.failed = bad;
+    const w = this.w, K = w.kits, bad = K.failed, look = w.look.base; w.biome.pave = { ...w.biome.pave, ...this._floors() };
+    for (const k of [`gate_${look}`, `play_${look}`]) if (await exists(`${K.base}kit_${k}.glb`)) await K.load(k); K.failed = bad;
     this._tunnel(); this._things(); this._flag(); this._moped(); this.placer.build(); this._hide(); w.kits.release(); await w.pictures(); this.show(null);
   }
   // The floor of the tunnel shows the stones of the street before it

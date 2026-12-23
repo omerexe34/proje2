@@ -2,7 +2,7 @@
 // with crisp steps and walls. A pixel costs two texture reads: the surface (already lit, with its shade version in the alpha channel) and a
 // strip for the whole level that holds the light of the place: sun and shadow, bounce light, corners, dirt and markings.
 import * as THREE from 'three';
-import { U, FOG_V, SHADOW_V, SHADOW_F } from './globals.js';
+import { U, FOG_V, SHADOW_V, SHADOW_F, MOOD, moody } from './globals.js';
 import { CHUNK, PAGE, WET_V, WET_F } from './wet.js';
 
 export { CHUNK, PAGE };
@@ -23,6 +23,7 @@ void main() {
 const FS = /* glsl */`
 uniform mediump sampler2D tile, strip; uniform vec3 uTint; varying vec2 vUv, vUs; varying mediump vec4 vFog;
 ${SHADOW_F}
+${MOOD}
 #ifdef WET
 ${WET_F}
 #endif
@@ -30,7 +31,7 @@ void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
   mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   mediump vec3 c = t.rgb * uTint * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
-  c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) );
+  c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
   #ifdef WET
     c = wetGround( c, t, vUs, s.a, lit );
   #endif
@@ -43,7 +44,7 @@ void main() {
 export class Tiles {
   constructor(stage, look, base = 'assets/tiles/', wet = null) { this.stage = stage; this.wet = wet; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
   get(name, feet = false, tint = '#ffffff', open = false) {
-    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
+    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (moody.on) d.MOOD = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
     const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) }, ...wet }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
   }
   texture(name) {

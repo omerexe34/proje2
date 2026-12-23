@@ -65,7 +65,7 @@ Adım adım: [docs/mobil/YAYINLAMA.md](docs/mobil/YAYINLAMA.md). Android paketi 
 | `mobile` | Android ve iOS uygulaması |
 | `store` | mağaza metinleri, resimler, gizlilik sayfası |
 
-Yeni harita yapmak için: [docs/CITY.md](docs/CITY.md) ve [docs/WORLD.md](docs/WORLD.md).
+Yeni harita yapmak için: [docs/CITY.md](docs/CITY.md) ve [docs/WORLD.md](docs/WORLD.md). Modlar, görevler, dükkân ve ekranlar: [docs/PLAY.md](docs/PLAY.md).
 
 ## Kaynaklar
 

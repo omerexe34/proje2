@@ -42,12 +42,12 @@ def tile_info(look, name, tint):
 
 
 def main():
-    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); d, get = load(name); look = Look(d['look'])
+    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); d, get = load(name); look = Look(d['look']); flat = Look(look.base); look = look.scene()
     # ------------------------------------------------------------------ the scene: street and everything that stands on it
     TV, TA, TE, TS = [], [], [], []; tiles = {}; quads = []
     for m in d['street']:
         P, S, I = get(m['P'], np.float32, (3,)), get(m['S'], np.float32, (2,)), get(m['I'], np.uint32, (3,)); key = (m['tile'], tuple(m['tint']))
-        if key not in tiles: tiles[key] = (len(tiles), *tile_info(look, m['tile'], m['tint']))
+        if key not in tiles: tiles[key] = (len(tiles), *tile_info(flat, m['tile'], m['tint']))
         k, alb, _, _ = tiles[key]; V = build(d, P)[I]; TV.append(V); TA.append(np.tile(alb, (len(V), 1))); TE.append(np.zeros((len(V), 3), np.float32)); TS.append(np.zeros(len(V), np.float32)); Q = I.reshape(-1, 6); q = Q[:, [0, 1, 2, 5]]; quads.append((np.full(len(q), k), build(d, P)[q], S[q]))
     n_street = sum(len(v) for v in TV); models = []
     for m in d['models']:

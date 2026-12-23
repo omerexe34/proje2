@@ -11,7 +11,7 @@ A turtle that goes downhill along +X. Angles in degrees, negative = down; length
 * Earth: `jump({ angle, up, gap, drop, table, depth, land, down, out, title, points })`.
 * Things: `gearLine`, `gearArc` (follows the flight), `smashable(kind, dx, h, n, step, z)`, `boost`, `checkpoint`, `hint`, `hintAir`, `mark`, `finish(len)`, `build({ biome })`.
 
-Rules: 540–800 m, 40–60 s. Who touches nothing arrives without a fall; who hammers all buttons falls at most once per ride. `node tools/bots.mjs <id>` checks that. The game speeds the rider up for the next gap by itself. Landings are long and steep, checkpoints on calm ground, the biggest jump last.
+Rules: 540–930 m, 40–75 s. Who touches nothing arrives without a fall; who hammers all buttons falls at most once per ride. `node tools/bots.mjs <id>` checks that. The game speeds the rider up for the next gap by itself. Landings are long and steep, checkpoints on calm ground, the biggest jump last.
 
 ## Biome
 
@@ -29,6 +29,16 @@ Place by the features of the track (`features`, `checkpoints`, `finishX`), never
 
 `node tools/level.mjs <id>` bakes sun, shadows and bounced light into `assets/levels/<id>/strip.webp` and `light.json`, about one minute. Run it again whenever the track or the placement changes. `node tools/kits.mjs` after every change of a kit.
 
+## The same region at another place and hour (second trails)
+
+Fener, Midyat, Tersane, Sarıalan and Karaköy use the models and tiles of Balat, Mardin, Liman, Uludağ and Galata, so a trail costs about 2 MB instead of 20.
+
+* `LEVELS` (`src/game/levels/index.js`): `map` = the region whose kits, tiles, gate and obstacles it uses; `mapOf(id)` answers for every trail.
+* `src/render/looks.json`: `of` = the look the models were baked in. The variant has its own sky, fog, sun direction, clouds (`air`), light of the street bake (`set`), and `mood { dark, light, color }`: everything that is baked is tinted by it in the shader, dark parts by `dark`, bright ones by `light`, `color` is the saturation. The models keep the shadows they were baked with, so a tint can make morning, haze, rain, evening or dusk out of a day, but never a night.
+* `src/render/biomes/<id>.js`: `{ ...base, lv, look, wet, grade, alt }`. `lv` = folder in `assets/levels/`; `alt` holds what the base biome builds differently (colours of the houses, order of the fronts, share of beeches, huts, cranes). The base biome reads it as `w.biome.alt` and must look exactly as before without it.
+* Far world: a function of the same name in `tools/bake/far.py` (Sarıalan: `kit_uludag_sky.py sarialan`), then `tools/level.mjs` and `tools/probes.mjs` as for every trail.
+* A trail may be 960 m long at most, measured along the street (light strip and wet map hold 24 pieces of 40 m).
+
 ## Limits
 
 At most 120 draw calls and 300 000 triangles at every place (`drawInfo` in `tools/ride.mjs`), kits up to 9 MB, sky up to 700 KB.
@@ -37,7 +47,7 @@ At most 120 draw calls and 300 000 triangles at every place (`drawInfo` in `tool
 
 `node tools/ride.mjs level=<id> size=440x956 q=medium at=60,170,330 finish=1 out=tmp/x_` rides in the real game and takes pictures. No area may be empty, floating, repeated or flickering, and the next obstacle must be clear at a glance.
 
-The cards of the main menu show one picture per trail: `node tools/cards.mjs` takes them in the real game and writes `assets/ui/maps.webp` (order of `LEVELS`, last the endless ride). Run it again when a map looks different or `LEVELS` changes.
+The first screen, the loading screen and the list of trails show one picture per trail: `node tools/heroes.mjs only=<id>` takes them in the real game and writes `assets/ui/hero/<id>.webp` (upright), `<id>_w.webp` (wide) and `<id>_s.webp` (strip of the list). Where the rider and the camera are stands in `HERO` there. Run it again when a map, a bike or a kit of clothes looks different.
 
 ## Distance and close-up (`src/render/kits.js`)
 

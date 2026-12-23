@@ -26,10 +26,18 @@ def untone(d, exposure=1.0):
     return np.interp(np.asarray(d, np.float32), _y, _x).astype(np.float32) / exposure
 
 
+def looks():
+    """looks.json, with the looks that are another look at another time of day (`of`) filled up from it (the same in src/render/look.js)."""
+    with open(LOOKS) as f: L = json.load(f)
+    for k, d in L.items():
+        if 'of' in d: b = L[d['of']]; L[k] = {**b, **d, **{q: {**b.get(q, {}), **d.get(q, {})} for q in ('sun', 'sky', 'fog')}}
+    return L
+
+
 class Look:
     """az: 0 = straight ahead into the picture, 90 = from the right, 180 = from the camera. Builder axes: x right, y into the picture, z up."""
-    def __init__(s, name):
-        with open(LOOKS) as f: s.d = json.load(f)[name]
+    def __init__(s, name, d=None):
+        s.d = d or looks()[name]; s.base = s.d.get('of', name)
         s.name = name; s.exposure = s.d.get('exposure', 1.0); su, sk = s.d['sun'], s.d['sky']; a, e = math.radians(su['az']), math.radians(su['el'])
         s.dir = np.array((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e))); s.sun = lin(su['color']) * su['power']; s.size = math.radians(su.get('size', 1.0)) / 2
         s.zen, s.mid, s.hor = (lin(sk[k]) for k in ('zenith', 'mid', 'horizon')); s.power = sk.get('power', 1.0); s.glow = sk.get('glow', 0.4); s.street = lin(s.d.get('street', '#8b8478')); s.wall = lin(s.d.get('opposite', '#b9a88f'))
@@ -37,6 +45,12 @@ class Look:
         if 'fill' in s.d: f = s.d['fill']; a, e = math.radians(f['az']), math.radians(f['el']); s.fill = (np.array((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e))), lin(f['color']) * f['power'])
         # street lamps (night): a row of warm point lights in front of the houses, every `every` metres
         L = s.d.get('lamps'); s.lamps = None if not L else (np.array([(x, -L.get('y', 3.4), L.get('z', 4.2)) for x in np.arange(-4, 5) * L.get('every', 11) + L.get('x', 2.5)], np.float32), lin(L['color']) * L['power']); s.lit = float(s.d.get('lit', 0.0))
+
+    def scene(s):
+        """The light a street is computed with. Models and tiles come baked in the light of the map they belong to; a variant only moves the sun
+        (`set`: more numbers of the sun) and the game tints the finished picture (`mood`)."""
+        if 'of' not in s.d: return s
+        b = looks()[s.base]; return Look(s.base, {**b, 'sun': {**b['sun'], 'az': s.d['sun']['az'], 'el': s.d['sun']['el'], **s.d.get('set', {})}})
 
     def sky(s, d):
         """Radiance of the open sky for directions (n, 3) with z ≥ 0."""

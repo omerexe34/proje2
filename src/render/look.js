@@ -1,24 +1,28 @@
 // Light of a map, read from looks.json. The same numbers drive the baker (tools/bake/look.py), so rider and scenery match.
 import * as THREE from 'three';
-import { U, disp, toneJS } from './globals.js';
+import { U, disp, toneJS, moody } from './globals.js';
 import { DEG } from '../core/math.js';
 
 let all = null;
-export async function loadLooks(url = new URL('./looks.json', import.meta.url)) { return all || (all = await (await fetch(url)).json()); }
+// `of`: the look of another map at another time of day. It keeps the models and tiles of that map; what it does not say itself is taken from there (the same in look.py)
+export function resolve(L) { for (const [k, d] of Object.entries(L)) if (d.of) { const b = L[d.of]; L[k] = { ...b, ...d, sun: { ...b.sun, ...d.sun }, sky: { ...b.sky, ...d.sky }, fog: { ...b.fog, ...d.fog }, scene: { ...b, sun: { ...b.sun, az: (d.sun || b.sun).az ?? b.sun.az, el: (d.sun || b.sun).el ?? b.sun.el, ...d.set } } }; } return L; }
+export async function loadLooks(url = new URL('./looks.json', import.meta.url)) { return all || (all = resolve(await (await fetch(url)).json())); }
 // azimuth: 0 = straight into the picture (-Z), 90 = from the right, 180 = from the camera
 export const dirFrom = (az, el) => new THREE.Vector3(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(az * DEG) * Math.cos(el * DEG));
 const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
 export class Look {
   constructor(d, name = '') {
-    this.name = name; this.d = d; const s = d.sun, k = d.sky; this.exposure = d.exposure ?? 1; this.dir = dirFrom(s.az, s.el); this.sun = lin(s.color); this.power = s.power; this.zen = lin(k.zenith, k.power); this.mid = lin(k.mid, k.power); this.hor = lin(k.horizon, k.power); this.glow = k.glow ?? 0.4; this.street = lin(d.street || '#8b8478'); this.wall = lin(d.opposite || '#b9a88f'); this.night = !!d.lamps; this.lamps = d.lamps || null;
+    this.name = name; this.base = d.of || name; this.d = d; const s = d.sun, k = d.sky; this.exposure = d.exposure ?? 1; this.dir = dirFrom(s.az, s.el); this.sun = lin(s.color); this.power = s.power; this.zen = lin(k.zenith, k.power); this.mid = lin(k.mid, k.power); this.hor = lin(k.horizon, k.power); this.glow = k.glow ?? 0.4; this.street = lin(d.street || '#8b8478'); this.wall = lin(d.opposite || '#b9a88f'); this.night = !!d.lamps; this.lamps = d.lamps || null;
+    this.scene = d.scene ? new Look(d.scene, this.base) : this;          // what the scenery is baked with: the light of its own map, only the sun may stand elsewhere
     this.amb = this.mid.clone().multiplyScalar(0.5).add(this.hor.clone().multiplyScalar(0.3)).add(this.zen.clone().multiplyScalar(0.2));
   }
   // Shared uniforms: exposure, haze, colour of the shade
   apply() {
     const F = this.d.fog || {}; U.uExposure.value = this.exposure; disp(F.color || '#cfdde8', U.uFogC.value); disp(F.sun || F.color || '#f6e6cc', U.uFogSunC.value); U.uFogSun.value.copy(this.dir); this.fog = [F.density ?? 0.0022, F.falloff ?? 0.012, 0, F.max ?? 0.85]; U.uFogP.value.set(...this.fog); U.uFogQ.value.set(F.exp ?? 5, F.amount ?? 0.6, 0, 0);
+    const M = this.d.mood; moody.on = !!M; if (M) { U.uMoodA.value.set(...M.dark, M.color ?? 1); U.uMoodB.value.set(...M.light); }
     // display colour of a grey street in the shade, relative to the same street in the sun
-    const e = this.power * Math.max(0.15, this.dir.y) / Math.PI, g = 0.32, k = this.shade(), sh = toneJS(k[0] * g, k[1] * g, k[2] * g, this.exposure), c = this.sun, li = toneJS((k[0] + c.r * e) * g, (k[1] + c.g * e) * g, (k[2] + c.b * e) * g, this.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
+    const S = this.scene, e = S.power * Math.max(0.15, S.dir.y) / Math.PI, g = 0.32, k = S.shade(), sh = toneJS(k[0] * g, k[1] * g, k[2] * g, S.exposure), c = S.sun, li = toneJS((k[0] + c.r * e) * g, (k[1] + c.g * e) * g, (k[2] + c.b * e) * g, S.exposure); U.uShadowC.value.set(sh[0] / li[0], sh[1] / li[1], sh[2] / li[2], 1);
     // below the rider: in daylight the shade of the street, a little deeper where baked shade is deeper too (`shade`, measured in pictures); at night the soft shadow of many lamps
     const q = this.d.shade || (this.night ? [0.55, 0.56, 0.62] : [1, 1, 1]), C = U.uShadowC.value, n = this.night ? 1 : 0; U.uShade.value.set(...q, n); U.uHeroC.value.set(q[0] * (n || C.x), q[1] * (n || C.y), q[2] * (n || C.z), 1);
   }

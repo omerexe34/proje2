@@ -5,7 +5,7 @@ import { rng, clamp } from '../core/math.js';
 import { LANE } from './track.js';
 
 // len: along the street, half: half the width, h: height (metres). hard: whoever hits it falls. low: made to be jumped over. soft: costs a little speed.
-// roll: comes rolling, r = radius. The models are in kit_play.glb and have the same names
+// roll: comes rolling, r = radius. The models are in kit_play_<look>.glb and have the same names
 export const HAZARDS = {
   barrier: { len: 0.5, half: 1.2, h: 1.0, hard: true, bits: 'wood' },
   crates: { len: 1.1, half: 0.75, h: 1.15, hard: true, bits: 'crate' },

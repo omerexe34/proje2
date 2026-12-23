@@ -1,0 +1,52 @@
+# Ways to play, goals, shop, screens
+
+What a ride is about, what is kept, and how the screens look. The trails themselves: `docs/WORLD.md`; models: `docs/CITY.md`.
+
+## Ways to play
+
+`src/game/modes.js` holds the rules (pure logic), `src/ways.js` joins them with the game, `src/render/playset.js` draws what they need besides the trail.
+
+| id | name | what happens |
+|---|---|---|
+| `race` | Yarış | the trail with its three stars |
+| `day` | Günün Parkuru | chosen by the date, with one thing that is different (`RULES` in `goals.js`) |
+| `free` | Serbest | no clock and no end; every trail is open |
+| `last` | Ölene Kadar | one life; every round is faster and has more in the way |
+| `chase` | Dayı Kaçışı | the dayı on his moped gets nearer whenever the rider is slow |
+| `duel` | Düello | another rider (`src/render/foe.js`), driven by the autopilot |
+| `tour` | Türkiye Turu | all trails one after the other with three lives (`tour.js`) |
+
+* **A trail without an end**: behind the finish lies a tunnel, before the start its other half. In the dark the rider is moved from one to the other (`track.loop`, event `lap`), so a round never stops and nothing has to be loaded.
+* **In the way** (`src/game/hazards.js`): barriers, crates, carts, logs to jump over, melons and barrels that roll. They are dealt anew for every round, only on calm ground, always with a gap of at least 1.5 m, and a line of gears leads through it.
+* A new way: an entry in `MODES`, a class with `begin, on, update, hud, end, record`, an icon in `src/ui/icons.js`, its last screen in `src/ui/ways.js`.
+* `node` tests need no browser: a `Run` with an `Autopilot`; the good rider and the one who only rolls must both get round.
+
+## Who comes from behind
+
+Hunters never pass the back wheel. Because the camera stands behind the rider, `src/render/rear.js` shows them in a **mirror** at the top of the picture: a small picture of its own, drawn every second frame. It shows the street, the houses, the people and the tunnel; whatever moves and is not in one of the usual lists has to be handed to `Rear.bring()`. Its rim turns red when he is nearer than 5.5 m.
+
+## Goals, levels, every day (`src/game/goals.js`)
+
+Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
+
+## Garage and shop (`src/game/market.js`, `src/core/shop.js`)
+
+* Bikes: `STATS` (speed, jump, grip, tough), prices in gears in `SHOP`, five steps of tuning each. `run.base` gets the numbers when a ride begins.
+* Real money is prepared but switched off: `PRODUCTS` names the products, `provider()` finds the store of the phone. How to switch it on: `docs/mobil/SATIS.md`. Without a store no price is shown.
+* What is bought is never lost: `again()` asks the store at every start, a payment that waits is written down.
+
+## Screens
+
+One picture, white type on it, a single colour.
+
+* `--ink` asphalt, white, and one orange-red (`--go`). It is only for the one thing to press next, for progress, earned stars, something new, and danger in the mirror. What is chosen is white with dark type.
+* No boxes around entries: a line between them. Sheets come from below, their upper edge falls to the right like a trail. The thin line under a name is the real profile of that trail.
+* The main button always lies at the bottom, under the thumb. Everything that is pressed is at least 44 px high, no type below 13 px.
+* While riding nothing asks the page for its layout, and numbers are written only when they change (`ui.sayW`, `src/ui/ui.js`): one such question costs more than drawing the whole display.
+* Pictures of the menu: `node tools/heroes.mjs` takes them in the real game (`assets/ui/hero/`). Icon, start picture and store pictures: `tools/mobile/*.mjs`.
+
+## Never stop while riding
+
+* No new buffers, textures or shaders after the countdown. `Stage.calm()` says whether something large may be done now.
+* Lists of the town are fixed when it is built (`Placer._pool`): the picture only moves the range that is drawn. Something that changes sends a few hundred bytes, never a whole list.
+* No objects are made in the step of the physics or in the loops of the drawing code: `lean.js` replaces the parts of three.js that do.

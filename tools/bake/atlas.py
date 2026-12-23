@@ -19,9 +19,9 @@ def eyes(m, near=9.0, far=22.0, low=1.2, high=9.0, side=26.0):
     return np.array(out, np.float32)
 
 
-def visibility(m, cams, sc=None, step=0.45, parts=None):
+def visibility(m, cams, sc=None, step=0.45, parts=None, indoor=False):
     """Share of the camera positions that see at least one point of each polygon (0..1), per triangle. parts: offset (n, 3) of each
-    triangle's prop when several props lie side by side in one scene."""
+    triangle's prop when several props lie side by side in one scene. indoor: cameras inside a closed room (only what stands before the camera hides anything)."""
     sc = sc or Scene(m.V, m.tri, np.zeros((len(m.tri), 3))); T = m.V[m.tri].astype(np.float32); pts, own = [], []
     n = np.clip(np.ceil(np.sqrt(m.area) / step).astype(int), 1, 9)
     if step < 0.45: n = np.maximum(n, np.clip(np.ceil(np.linalg.norm(T - T[:, [1, 2, 0]], axis=2).max(1) / (3 * step)).astype(int), 1, 16))      # finer test asked for: long thin triangles get points by their length
@@ -32,7 +32,7 @@ def visibility(m, cams, sc=None, step=0.45, parts=None):
     for e in cams:
         d = e + off - pts; L = np.linalg.norm(d, axis=1); d /= L[:, None]; f = np.nonzero((d * nn).sum(1) > 0.01)[0]
         if not len(f): continue
-        free = sc.shade(pts[f], d[f]) > 0; s = np.zeros(np_, bool); s[pid[f[free]]] = True; vis += s
+        free = sc.hit(pts[f], d[f])[1] > L[f] - 0.02 if indoor else sc.shade(pts[f], d[f]) > 0; s = np.zeros(np_, bool); s[pid[f[free]]] = True; vis += s
     return (vis / len(cams))[m.poly]
 
 

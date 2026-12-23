@@ -1,0 +1,44 @@
+# Heavy computing for the game on GitHub's machines, one machine for each piece: skies, light of the trails, tunnels, pictures (tools/make.sh).
+# Only started by hand. Results: make-<piece>.zip in the draft release "deneme"; unpack them in the root of the repository.
+name: Assets
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'List of pieces, for example ["sky fener", "light fener", "gate mardin", "ride fener 60,200,400"]'
+        required: true
+permissions:
+  contents: read
+jobs:
+  make:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    permissions:
+      contents: write      # only for the draft release that takes the results
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(inputs.jobs) }}
+    env:
+      JOB: ${{ matrix.job }}
+      BAKE_PY: python
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13', cache: pip, cache-dependency-path: tools/bake/requirements.txt }
+      - name: Tools
+        run: |
+          pip install -q -r tools/bake/requirements.txt
+          sudo mkdir -p /opt/node-tools && sudo chown "$USER" /opt/node-tools && cd /opt/node-tools && npm init -y > /dev/null && npm i --silent playwright@1.63.0 && npx playwright install --with-deps chromium 2>&1 | tail -3
+      - name: Compute
+        run: bash tools/make.sh $JOB
+      - name: Result
+        if: ${{ !cancelled() }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          N=make-$(echo "$JOB" | tr -c 'a-zA-Z0-9\n' '-' | cut -c1-70); (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
+          [ ! -s "$RUNNER_TEMP/list" ] || { zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"; gh release upload deneme "$RUNNER_TEMP/$N.zip" --clobber; }

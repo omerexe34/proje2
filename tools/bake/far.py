@@ -13,7 +13,7 @@ from look import ROOT, Look, lin, tone  # noqa: E402
 from noise import cells, fbm, rand, step  # noqa: E402
 from trace import Scene, light  # noqa: E402
 
-WALL, ROOF, LAND, LEAF, STONE, METAL, FLAT = range(7)
+WALL, ROOF, LAND, LEAF, STONE, METAL, FLAT, GLOW = range(8)
 ROOFS = ['#b9593a', '#c46a45', '#a84f38', '#bf7a55', '#9c5a46']
 
 
@@ -61,11 +61,11 @@ def _ico():
 ICO = _ico()
 
 
-def town(g, h, area, walls, seed=1, pitch=13., keep=.93, tall=(6.5, 13), roofs=.86, green=.16, where=None, angle=None):
+def town(g, h, area, walls, seed=1, pitch=13., keep=.93, tall=(6.5, 13), roofs=.86, green=.16, where=None, angle=None, wood=1.):
     """Houses on the land h(x, y) along winding lanes. area = (x0, x1, y0, y1); where(x, y) → 0..1 density."""
     r = np.random.default_rng(seed); x0, x1, y0, y1 = area; X, Y = np.meshgrid(np.arange(x0, x1, pitch), np.arange(y0, y1, pitch * .86)); X = X.ravel() + r.uniform(-.22, .22, X.size) * pitch; Y = Y.ravel() + r.uniform(-.2, .2, Y.size) * pitch; Z = h(X, Y); P = np.column_stack([X, Y]).astype(np.float32); den = np.ones(len(X)) if where is None else where(X, Y); park = fbm(P, 1 / 190, 3, seed=seed + 3); ok = (Z > 2.2) & (r.random(len(X)) < keep * den) & (park < .5 + .5 * (1 - green)); ang = (fbm(P, 1 / 260, 2, seed=seed + 5) - .5) * 2.4 if angle is None else np.full(len(X), angle); hh = r.uniform(*tall, len(X)) * (.8 + .5 * fbm(P, 1 / 150, 2, seed=seed + 8)); w = r.uniform(.66, .98, len(X)) * pitch; d = r.uniform(.62, .9, len(X)) * pitch; C = np.stack([lin(c) for c in walls]); R = [lin(c) for c in ROOFS]
     for i in np.nonzero(ok)[0]: g.box(X[i], Y[i], Z[i], w[i], d[i], hh[i], ang[i] + (r.random() < .5) * math.pi / 2, C[r.integers(len(C))] * r.uniform(.82, 1.08), R[r.integers(len(R))] * r.uniform(.8, 1.15) if r.random() < roofs else None, rnd=float(r.random()))
-    no = np.nonzero(~ok & (Z > 1.5))[0]; k = np.concatenate([no, no, r.choice(np.nonzero(Z > 1.5)[0], int((Z > 1.5).sum() * .34))]); Q = np.column_stack([X[k] + r.uniform(-.5, .5, len(k)) * pitch, Y[k] + r.uniform(-.5, .5, len(k)) * pitch]); Q = Q[np.hypot(Q[:, 0], Q[:, 1]) > 110]; k = k[:len(Q)]; g.trees(np.column_stack([Q, h(Q[:, 0], Q[:, 1])]), r.uniform(2.6, 5.4, len(k)), '#5d7a3c', seed)
+    no = np.nonzero(~ok & (Z > 1.5))[0]; no = no if wood == 1 else no[r.random(len(no)) < wood]; k = np.concatenate([no, no, r.choice(np.nonzero(Z > 1.5)[0], int((Z > 1.5).sum() * .34 * wood))]); Q = np.column_stack([X[k] + r.uniform(-.5, .5, len(k)) * pitch, Y[k] + r.uniform(-.5, .5, len(k)) * pitch]); Q = Q[np.hypot(Q[:, 0], Q[:, 1]) > 110]; k = k[:len(Q)]; g.trees(np.column_stack([Q, h(Q[:, 0], Q[:, 1])]), r.uniform(2.6, 5.4, len(k)), '#5d7a3c', seed)
 
 
 def ferry(g, x, y, a, L=42.):
@@ -95,6 +95,30 @@ def bridge(g, x0, y0, x1, y1, z=9., w=13., n=13):
             for (p, q), (p2, q2) in zip(A[:-1], A[1:]): g.quad(P(p, v, q), P(p2, v, q2), P(p2, v, z), P(p, v, z), col, STONE, 0, (abs(p2 - p), z - q))
         for (p, q), (p2, q2) in zip(A[:-1], A[1:]): g.quad(P(p, -w / 2, q), P(p, w / 2, q), P(p2, w / 2, q2), P(p2, -w / 2, q2), col, STONE)
     g.quad(P(0, -w / 2, z), P(L, -w / 2, z), P(L, w / 2, z), P(0, w / 2, z), '#8f8d88', FLAT); [g.box(*P(L / 2, v, z), L, .5, 1.1, a, col, None, kind=STONE, base=0) for v in (-w / 2, w / 2)]
+
+
+def beam(g, a, b, w, col='#e2702c', kind=METAL):
+    """A square bar from a to b."""
+    a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); d /= L; u = np.cross(d, (0, 0, 1.)); u = np.array((1., 0, 0)) if np.linalg.norm(u) < .1 else u / np.linalg.norm(u); v = np.cross(u, d); C = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; A = [a + (u * p + v * q) * w / 2 for p, q in C]; B = [b + (u * p + v * q) * w / 2 for p, q in C]; [g.quad(A[i], A[(i + 1) % 4], B[(i + 1) % 4], B[i], col, kind) for i in range(4)]
+
+
+def needles(g, x0, y0, x1, y1, z=14., tall=68., w=9., col='#e9e6de'):
+    """A slim bridge that hangs from two masts by straight ropes."""
+    P = lambda f, h: (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, h); L = math.dist((x0, y0), (x1, y1)); a = math.atan2(y1 - y0, x1 - x0); g.box(*P(.5, z - 1.4)[:2], z - 1.4, L, w, 1.4, a, col, None, kind=METAL, base=0)
+    for m in (.32, .68): beam(g, P(m, -3), P(m, tall), 4.0, col); [beam(g, P(m, tall - 3 - 3.4 * k), P(m + s * (.045 + .038 * k), z), .7, col) for s in (-1, 1) for k in range(7)]
+    for f in np.arange(.06, .96, .11): beam(g, P(f, -3), P(f, z - 1), 2.2, '#b9b6ae')
+
+
+def suspension(g, x0, y0, x1, y1, z=52., tall=132., w=24., col='#c9c4bd', lights=True):
+    """A great bridge on two towers; at night a string of lights hangs in its cables."""
+    P = lambda f, h, v=0.: (x0 + (x1 - x0) * f - math.sin(a) * v, y0 + (y1 - y0) * f + math.cos(a) * v, h); L = math.dist((x0, y0), (x1, y1)); a = math.atan2(y1 - y0, x1 - x0); g.box(*P(.5, 0)[:2], z - 3, L, w, 3, a, col, None, kind=METAL, base=0); A, B = .22, .78; sag = lambda f: tall - (tall - z - 6) * (1 - ((f - .5) / (.5 - A)) ** 2) if A <= f <= B else tall - (tall - z) * (abs(f - (A if f < A else B)) / A)
+    for m in (A, B): [beam(g, P(m, -3, v), P(m, tall, v), 5.0, col) for v in (-w / 2, w / 2)]; [beam(g, P(m, h, -w / 2), P(m, h, w / 2), 4., col) for h in (z + 26, tall - 4)]
+    F = np.linspace(0, 1, 61)
+    for v in (-w / 2, w / 2):
+        for p, q in zip(F[:-1], F[1:]): beam(g, P(p, sag(p), v), P(q, sag(q), v), 1.1, col)
+        for f in F[1:-1]: beam(g, P(f, z, v), P(f, sag(f), v), .32, col)
+        if lights:
+            for f in F: g.box(*P(f, 0, v)[:2], sag(f), 2.0, 2.0, 2.0, a, '#cfe0ff', None, kind=GLOW, base=0); g.box(*P(f, 0, v)[:2], z + 2, 1.8, 1.8, 1.8, a, '#ffc785', None, kind=GLOW, base=0)
 
 
 def smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - h) + a * h - k * h * (1 - h)
@@ -129,7 +153,7 @@ def mardin(g):
     return dict(eye=(0, 0, 196), haze=8200., fields=True)
 
 
-def liman(g):
+def liman(g, yard=False):
     """The bay beyond the harbour: ships at anchor, the town and a second port on the other side. Everything nearer than 1.4 km is real (kit_port.py)."""
     xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)]); r = np.random.default_rng(6); COL = ['#c4452f', '#2f6ea3', '#e0a32e', '#3f8a5f', '#d9d6cc', '#7b3f36', '#3b4f63', '#d2743a', '#6fa3b8']
     def quay(x0, x1, y0, y1, h=2.6): g.box((x0 + x1) / 2, (y0 + y1) / 2, 0, x1 - x0, y1 - y0, h, 0, '#9c9a93', None, kind=FLAT, base=4)
@@ -153,10 +177,13 @@ def liman(g):
     hill = lambda x, y: np.where(y > 420, 2.7 + 40 * step(y, 520, 1300) * fbm(xy(x, y), 1 / 330, 4, seed=4) * 1.8, -4); g.land(hill, -500, 1300, 380, 1900, 24, '#7a8456')
     quay(1900, 2350, -330, 500); quay(1880, 2300, 700, 1250); stacks(1935, 2300, -310, 480, high=6, keep=.75); stacks(1915, 2280, 720, 1230, high=6, keep=.7)
     for i, y in enumerate((-270, -180, -90, 60, 130, 290, 380, 760, 850, 1010, 1100)): x = 1900 if y < 600 else 1880; X = lambda u, v, z, x=x, y=y: (x + v * 1.15, y + u * 1.15, 2.6 + z * 1.15); c = ['#d2703a', '#3f77a6', '#c99a35'][i % 3]; [beam(X(u, v, 0), X(u, v, 40), 2.0, c) for u in (-9, 9) for v in (3, 28)]; [beam(X(u, 3, 40), X(0, 5, 64), 1.4, c) for u in (-8, 8)]; [beam(X(u, -44, 41), X(u, 44, 41), 2.0, c) for u in (-3, 3)]; beam(X(0, 5, 64), X(0, -40, 42), .8, c); beam(X(0, 5, 64), X(0, 40, 42), .8, c); g.box(*X(0, 34, 42), 9, 9, 6, 0, '#f0ede4', None, kind=METAL, base=0)
-    ship(1862, 90, 1.571, 230, '#7c2f2b'); ship(1845, 930, 1.571, 210, '#27435a'); ship(1500, -420, 2.6, 180, '#3d5a48'); ship(1450, -1000, .5, 150, '#39464f', False); ship(1640, -40, 1.2, 200, '#27435a'); ferry(g, 1480, 120, 2.0, 46); ferry(g, 1080, -340, .5, 40)
+    if yard:                                                         # the shipyard: a hull without load in its dock, ships that wait for good weather
+        ship(1080, 60, .35, 170, '#7c2f2b', False); ship(1330, -260, 2.9, 210, '#33597d'); ship(1290, 330, 1.2, 160, '#8b3a30', False); ship(1700, -560, .4, 200, '#3d5a48'); ferry(g, 960, -150, 1.8, 46); q = lambda u, v, z: (1080 + u * .939 - v * .343, 60 + u * .343 + v * .939, z); [g.box(*q(0, v, 0), 150, 6, 21, .35, '#5d6b74', None, kind=METAL, base=1) for v in (-19, 19)]
+        for u in (-52, 40): [beam(q(u, v, 0), q(u, v, 62), 3.0, '#d2703a') for v in (-34, 34)]; beam(q(u, -44, 62), q(u, 44, 62), 5.2, '#d2703a'); beam(q(u - 7, 0, 60), q(u + 7, 0, 60), 7, '#f0ede4')
+    else: ship(1862, 90, 1.571, 230, '#7c2f2b'); ship(1845, 930, 1.571, 210, '#27435a'); ship(1500, -420, 2.6, 180, '#3d5a48'); ship(1450, -1000, .5, 150, '#39464f', False); ship(1640, -40, 1.2, 200, '#27435a'); ferry(g, 1480, 120, 2.0, 46); ferry(g, 1080, -340, .5, 40)
     shore = lambda x, y: x * .93 - y * .36 - 2350 - 160 * np.sin(y / 700); far = lambda x, y: np.clip(shore(x, y) / 14, -4, 3) + 260 * step(shore(x, y), 40, 1500) * fbm(xy(x, y), 1 / 900, 4, seed=8) * 1.3; g.land(far, 1500, 5200, -3600, 2600, 40, '#73805a'); pal = ['#efe6d6', '#e6dccb', '#f4efe4', '#dccfc0', '#e9d5c4', '#d6dbdc']; town(g, far, (1700, 3900, -3000, 1900), pal, 7, 24, keep=.9, tall=(10, 32), roofs=.45, green=.4); town(g, hill, (-200, 1300, 440, 1500), pal, 9, 17, tall=(8, 20), roofs=.6, green=.3)
     for _ in range(14): u, v = r.uniform(900, 1900), r.uniform(-1200, -60); L = r.uniform(8, 16); a = r.uniform(0, 6.3); g.box(u, v, 0, L, L * .3, 1.2, a, ['#f4f2ec', '#c8432c', '#2d6f86'][r.integers(3)], None, kind=METAL, base=.4); g.box(u, v, 1.2, L * .4, L * .22, 1.6, a, '#f4f2ec', None, kind=METAL, base=0)
-    return dict(eye=(0, 0, 32), water='#235f73', haze=5200.)
+    return dict(eye=(0, 0, 32), water='#3d555f' if yard else '#235f73', haze=1500. if yard else 5200.)
 
 
 def istanbul(g):
@@ -172,7 +199,60 @@ def istanbul(g):
     return dict(eye=(0, 0, 88), water='#0d2036', haze=3300.)
 
 
-MAPS = {'balat': balat, 'mardin': mardin, 'liman': liman, 'istanbul': istanbul}
+# Second trails: another place in the same region, in another light
+def fener(g):
+    """Further up the inlet: a school of red brick on the near slope, a slim bridge on two masts, the hills of the old town against the low sun."""
+    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
+    near = lambda x, y: np.interp(x, (-400, 0, 150, 300, 420, 490), (64, 50, 29, 13, 2.6, -4)) + (fbm(xy(x, y), 1 / 160, 3, seed=52) - .5) * 26 * np.clip((420 - x) / 200, .1, 1) + np.clip(y / 420, 0, 1) * 40 * np.clip((600 - x) / 300, 0, 1)
+    shore = lambda y: 742 + 74 * np.sin(y / 330 + 3.6) + .12 * y
+    far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 188 * step(x - shore(y), 10, 820) * (.34 + 1.2 * np.clip(fbm(xy(x, y), 1 / 520, 4, seed=58) - .12, 0, 1)) + np.clip((fbm(xy(x, y), 1 / 150, 3, seed=59) - .5) * 34, -14, 14) * step(x - shore(y), 40, 200)
+    g.land(near, -420, 490, -900, 1100, 14, '#77805a'); g.land(far, 580, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#e7b08c', '#e58f73', '#efcf94', '#b9cfc0', '#a9c4cf', '#efe3d2', '#dbb3bd', '#e9b274', '#f4e9da', '#cfb9a2', '#d9785f', '#e6d3c2']
+    town(g, near, (-400, 440, -640, 900), pal, 53, 12.5, tall=(6, 11.5), green=.22, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (600, 1650, -1100, 1300), pal, 57, 15, keep=.95, tall=(8, 17), roofs=.82, green=.50); town(g, far, (1650, 2280, -1300, 1500), pal[-5:], 61, 24, tall=(12, 30), roofs=.4, green=.3)
+    Z = lambda x, y, h=far: float(h(np.array([x]), np.array([y]))[0]); X = lambda y, o: float(shore(np.array([y]))[0]) + o; red = '#a5452f'
+    x, y = 262, 34; z = Z(x, y, near); g.box(x, y, z, 46, 22, 21, 1.35, red, None, kind=WALL, rnd=.31); [g.box(x + dx, y + dy, z, 13, 13, 27, 1.35, red, None, kind=WALL, rnd=.53) for dx, dy in ((-5, -21), (5, 21))]; g.box(x, y, z, 17, 17, 34, 1.35, red, None, kind=WALL, rnd=.17); g.lathe(x, y, z + 34, [(8.4, 0), (8.4, 3)] + [(8.2 * math.cos(q), 3 + 8.2 * math.sin(q)) for q in np.linspace(0, math.pi / 2, 9)], '#7f8a90', METAL, 24)
+    y = 150; x = X(y, 560); mosque(g, x, y, Z(x, y), 1.9, .25); y = -190; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .5); y = -470; x = X(y, 330); tower(g, x, y, Z(x, y), 1.3)
+    needles(g, 450, 205, X(-75, 18), -75, 16., 84., 11.); [ferry(g, *q) for q in ((560, -70, 2.2), (640, -210, .7, 34), (520, 330, 1.2, 36), (610, -420, 1.9, 30))]; r = np.random.default_rng(55)
+    for _ in range(30): a, u, v = r.uniform(0, 6.3), r.uniform(490, 760), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)
+    return dict(eye=(0, 0, 80), water='#2b5566', haze=2700., tint=(.80, .70, .86), air='#cf9a90')
+
+
+def midyat(g):
+    """A second town of stone on the hill across the valley, terraces of vines, and morning mist that still lies in the plain."""
+    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
+    own = lambda x, y: 150 + .06 * y - .40 * np.clip(x, -300, 700) + (fbm(xy(x, y), 1 / 180, 4, seed=72) - .5) * 52
+    bump = lambda x, y, u, v, h, w, l: h * np.exp(-((x - u) / w) ** 2 - ((y - v) / l) ** 2)
+    ridge = lambda x, y: bump(x, y, 1150, 210, 176, 330, 420) + bump(x, y, 1500, -420, 118, 420, 380) + bump(x, y, 2300, 900, 210, 700, 800) + bump(x, y, 2700, -1300, 190, 800, 700) + (fbm(xy(x, y), 1 / 240, 4, seed=73) - .5) * 58 * np.clip(bump(x, y, 1300, 0, 1, 900, 1400), 0, 1)
+    land = lambda x, y: np.maximum(np.maximum(own(x, y), ridge(x, y)), 2 + 8 * fbm(xy(x, y), 1 / 800, 3, seed=74) + 320 * step(np.hypot(x - 11000, y - 900), 6600, 2200) * fbm(xy(x, y), 1 / 1700, 4, seed=75) ** 2)
+    terr = lambda x, y: np.where((x > 420) & (land(x, y) > 14), land(x, y) - ((land(x, y) / 7.) % 1 - .5) * 4.2 * (fbm(xy(x, y), 1 / 260, 2, seed=76) > .47), land(x, y))
+    g.land(terr, -500, 3000, -1700, 1700, 15, '#a3946a')
+    X = np.concatenate([np.arange(3000, 6000, 150), np.arange(6000, 16000, 350)]); Y = np.arange(-9000, 9001, 300); gx, gy = np.meshgrid(X, Y); Z = land(gx.ravel(), gy.ravel()).reshape(gx.shape); P = np.stack([gx, gy, Z], -1).astype(np.float32); a, b, c, d = P[:-1, :-1], P[:-1, 1:], P[1:, 1:], P[1:, :-1]; g.tri(np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3)]), '#a8976a', LAND)
+    pal = ['#e5cba3', '#dcbf94', '#ead6b4', '#d3b081', '#e0c59c', '#eddcbd', '#cda878']; town(g, land, (-300, 430, -700, 700), pal, 73, 13, tall=(5, 11), roofs=0., green=.14, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
+    town(g, land, (820, 1560, -260, 640), pal, 77, 21, keep=.93, tall=(7, 15), roofs=0., green=.12, where=lambda x, y: np.clip((land(x, y) - 62) / 34, 0, 1), wood=.10); town(g, land, (1240, 1800, -700, -160), pal, 79, 22, keep=.7, tall=(5, 10), roofs=0., green=.3, where=lambda x, y: np.clip((land(x, y) - 58) / 30, 0, 1), wood=.10)
+    r = np.random.default_rng(74); T = np.column_stack([r.uniform(200, 3400, 7600), r.uniform(-2400, 2000, 7600)]); T = T[fbm(T, 1 / 240, 3, seed=78) > .53]; g.trees(np.column_stack([T, land(T[:, 0], T[:, 1])]), r.uniform(2.2, 4.6, len(T)), '#76804c', 14)
+    for x, y, s_ in ((1120, 190, 1.25), (1210, 60, .9), (980, 330, .8), (290, -120, .5)): z = float(land(np.array([x]), np.array([y]))[0]); g.lathe(x, y, z, [(3.2 * s_, 0), (3 * s_, 26 * s_), (3.8 * s_, 27 * s_), (3.8 * s_, 29 * s_), (2.3 * s_, 29.4 * s_), (2.2 * s_, 40 * s_), (2.6 * s_, 40.4 * s_), (1.6 * s_, 47 * s_), (0, 50 * s_)], '#dfc598', STONE, 18, .2)
+    return dict(eye=(0, 0, 172), haze=5600., fields=True, mist=(320., 30.), tint=(1.06, 1., .94))
+
+
+def tersane(g): return liman(g, True)
+
+
+def karakoy(g):
+    """The strait in the last light: the great bridge with its string of lamps, a small tower on its rock in the water, ferries on their way home."""
+    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
+    near = lambda x, y: np.interp(x, (-400, 0, 130, 280, 390, 455), (70, 52, 26, 9, 2.6, -4)) + (fbm(xy(x, y), 1 / 150, 3, seed=82) - .5) * 24 * np.clip((390 - x) / 200, .1, 1) + np.clip(-y / 500, 0, 1) * 30
+    shore = lambda y: 1180 + 90 * np.sin(y / 420 + 1.1) - .30 * y; far = lambda x, y: np.clip((x - shore(y)) / 12, -4, 3) + 175 * step(x - shore(y), 10, 900) * (.30 + 1.2 * np.clip(fbm(xy(x, y), 1 / 620, 4, seed=88) - .12, 0, 1))
+    g.land(near, -420, 460, -900, 1100, 14, '#6c7352'); g.land(far, 900, 3200, -2000, 2200, 26, '#6c7352'); pal = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4']
+    town(g, near, (-400, 410, -640, 900), pal, 83, 13.5, tall=(9, 18), roofs=.62, green=.12, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (940, 2300, -1500, 1700), pal, 87, 17, keep=.95, tall=(8, 19), roofs=.7, green=.34); town(g, far, (2300, 3150, -1700, 1900), pal, 91, 27, tall=(16, 46), roofs=.2, green=.3)
+    X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0])
+    y = 170; x = X(y, 300); mosque(g, x, y, Z(x, y), 1.7, .4); y = -520; x = X(y, 520); mosque(g, x, y, Z(x, y), 1.9, .2)
+    suspension(g, 440, 540, X(-310, 60), -310, 54., 142., 27.)
+    g.lathe(760, -42, -2, [(34, 0), (30, 3.4), (0, 3.6)], '#8d8472', STONE, 18); g.box(760, -42, 1.4, 22, 15, 7, .3, '#e8dcc6', '#8a5140', kind=WALL, rnd=.31, base=0); g.box(766, -40, 1.4, 8.5, 8.5, 18, .3, '#efe5d2', None, kind=WALL, rnd=.61, base=0); g.lathe(766, -40, 19.4, [(5.2, 0), (4.6, 4), (1.2, 9), (.3, 15), (0, 16)], '#6e7f86', METAL, 16); g.box(766, -40, 24.5, 1.8, 1.8, 1.8, 0, '#ffd39a', None, kind=GLOW, base=0)
+    [ferry(g, *q) for q in ((560, 60, 1.0, 46), (650, -190, 2.5, 42), (840, 150, .4, 42), (900, -300, 1.9, 40), (520, -300, .6, 36))]; r = np.random.default_rng(85)
+    for _ in range(26): u, v = r.uniform(500, 1080), r.uniform(-520, 520); g.box(u, v, 2.2, .9, .9, .9, 0, ['#ffd39a', '#ff8d6a', '#9fe0b0'][r.integers(3)], None, kind=GLOW, base=0); g.box(u, v, 0, r.uniform(7, 14), 3.2, 1.6, r.uniform(0, 6.3), '#d9d6ce', None, kind=METAL, base=.4)
+    return dict(eye=(0, 0, 84), water='#152a4a', haze=4200., tint=(.42, .46, .80), air='#6b6294')
+
+
+MAPS = {'balat': balat, 'mardin': mardin, 'liman': liman, 'istanbul': istanbul, 'fener': fener, 'midyat': midyat, 'tersane': tersane, 'karakoy': karakoy}
 
 
 # ---------------------------------------------------------------------------------------------------- shading
@@ -182,7 +262,8 @@ def surface(look, S, P, N, t, bary, cfg={}):
     if len(w):
         u, v, H = q[w, 0], q[w, 1], q[w, 2]; r = R[t[w]]; top = H - v; fl = np.floor(top / 3.0); fv = top / 3.0 - fl; pit = 1.9 + .8 * ((r * 7.3) % 1); cu = u / pit; iu = np.floor(cu); fu = cu - iu; win = (np.abs(fu - .5) < .24) & (fv > .24) & (fv < .74) & (fl >= 0) & (iu >= 0); frame = (np.abs(fu - .5) < .33) & (fv > .17) & (fv < .82) & ~win & (fl >= 0); no = rand((iu + 50).astype(int), (fl + 9).astype(int), (r * 9999).astype(int)); shut = win & (no > .72); blank = (r * 13.7) % 1 > .82
         z = c[w]; z = z * (.86 + .28 * n[w]) * (1 - .22 * np.clip((fv < .06) & (fl > 0), 0, 1))[:, None]; f = frame & ~blank; z[f] = z[f] * .35 + .62 * .65; g = win & ~shut & ~blank; z[g] = lin('#28343c') * (.6 + .9 * no[g][:, None]); s = shut & ~blank; z[s] = z[s] * .55; c[w] = z
-        if look.lamps: j = g & (no < look.lit); glow[w[j]] = lin('#ffab52') * .62 * (.5 + no[j][:, None]) * (1.4 if look.lamps else 1)
+        if look.lit: j = g & (no < look.lit); glow[w[j]] = lin('#ffab52') * .62 * (.5 + no[j][:, None]) * 1.4
+    w = np.nonzero(k == GLOW)[0]; glow[w] = c[w] * 1.6
     w = np.nonzero(k == ROOF)[0]; c[w] *= .78 + .44 * n[w]
     w = np.nonzero(k == LAND)[0]
     if len(w): a = fbm(P[w, :2], 1 / 26, 3, seed=5)[:, None]; c[w] = c[w] * (.7 + .5 * n[w]) * np.clip(a * 3 - .6, 0, 1) + lin('#a39a88') * (1 - np.clip(a * 3 - .6, 0, 1))
@@ -196,12 +277,15 @@ def surface(look, S, P, N, t, bary, cfg={}):
 
 def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
     """Radiance and haze share along rays: (n, 3), (n,) 1 = nothing there."""
-    n = len(d); out = np.zeros((n, 3), np.float32); sky = np.ones(n, np.float32); L = look.dir.astype(np.float32); hz = np.asarray(look.hor * look.power, np.float32); fog = lambda dist, dd: 1 - np.exp(-(dist / cfg['haze']) ** 1.25)
+    n = len(d); out = np.zeros((n, 3), np.float32); sky = np.ones(n, np.float32); L = look.dir.astype(np.float32); hz = np.asarray((lin(cfg['air']) if 'air' in cfg else look.hor) * look.power, np.float32); fog = lambda dist, dd: 1 - np.exp(-(dist / cfg['haze']) ** 1.25)
     t, far = sc.hit(o, d); tw = np.where((d[:, 2] < -1e-4) & (cfg.get('water') is not None), -o[:, 2] / np.minimum(d[:, 2], -1e-4), 1e9); hit = (t >= 0) & (far < tw); wat = ~hit & (tw < 9e4)
     def solid(i, o, d, t, dist, seed):
-        P = o + d * dist[:, None]; N = sc.N[t].copy(); fl = (N * d).sum(1) > 0; N[fl] *= -1; T = S[0][t]; e1, e2, q = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], P - T[:, 0]; a, b, c = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); f, g = (q * e1).sum(1), (q * e2).sum(1); D = a * c - b * b + 1e-12; u, v = (c * f - b * g) / D, (a * g - b * f) / D; c, glow, m = surface(look, S, P, N, t, np.column_stack([1 - u - v, u, v]), cfg); r = light(sc, look, P, N, N, ns, na, np.full(len(P), .3, np.float32), 1.5, seed); cs = np.clip((N * L).sum(1), 0, 1); leaf = S[2][t] == LEAF; cs = np.where(leaf, cs * .7 + .25, cs); return c * (look.sun / math.pi * (cs * r[0])[:, None] + r[1] * (1 - .35 * r[2])[:, None]) + glow
+        P = o + d * dist[:, None]; N = sc.N[t].copy(); fl = (N * d).sum(1) > 0; N[fl] *= -1; T = S[0][t]; e1, e2, q = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], P - T[:, 0]; a, b, c = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); f, g = (q * e1).sum(1), (q * e2).sum(1); D = a * c - b * b + 1e-12; u, v = (c * f - b * g) / D, (a * g - b * f) / D; c, glow, m = surface(look, S, P, N, t, np.column_stack([1 - u - v, u, v]), cfg); r = light(sc, look, P, N, N, ns, na, np.full(len(P), .3, np.float32), 1.5, seed); cs = np.clip((N * L).sum(1), 0, 1); leaf = S[2][t] == LEAF; cs = np.where(leaf, cs * .7 + .25, cs); return c * np.asarray(cfg.get('tint', (1., 1., 1.)), np.float32) * (look.sun / math.pi * (cs * r[0])[:, None] + r[1] * (1 - .35 * r[2])[:, None]) + glow
     k = np.nonzero(hit)[0]
-    if len(k): out[k] = solid(k, o[k], d[k], t[k], far[k], seed); f = fog(far[k], d[k])[:, None]; g = np.clip(d[k] @ L, 0, 1)[:, None] ** 3; out[k] = out[k] * (1 - f) + hz * (1 + .25 * look.glow * g) * f * .96; sky[k] = 0
+    if len(k):
+        out[k] = solid(k, o[k], d[k], t[k], far[k], seed); f = fog(far[k], d[k])[:, None]
+        if 'mist' in cfg: D, H = cfg['mist']; z = o[k, 2] + d[k, 2] * far[k]; e = o[k, 2] - z; e = np.where(np.abs(e) < 1, np.where(e < 0, -1., 1.), e); f = 1 - (1 - f) * np.exp(-(far[k] / D) * (H / e) * (np.exp(-np.maximum(z, 0) / H) - np.exp(-o[k, 2] / H)) * (.45 + 1.1 * fbm(np.column_stack([o[k, :2] + d[k, :2] * far[k][:, None], 0 * z]).astype(np.float32), 1 / 520, 3, seed=9)))[:, None]
+        g = np.clip(d[k] @ L, 0, 1)[:, None] ** 3; out[k] = out[k] * (1 - f) + hz * (1 + .25 * look.glow * g) * f * .96; sky[k] = 0
     k = np.nonzero(wat)[0]
     if len(k):
         D = tw[k]; P = o[k] + d[k] * D[:, None]; am = np.clip(260 / D, .10, 1); X = P[:, :2]; e = .7; s = lambda X: fbm(X, (1 / 9, 1 / 5, 1), 3, seed=3) * 1.1 + fbm(X, (1 / 46, 1 / 30, 1), 2, seed=4) * 3.2; h0 = s(X); nx = (s(X + np.array((e, 0), np.float32)) - h0) / e; ny = (s(X + np.array((0, e), np.float32)) - h0) / e; N = np.column_stack([-nx * am * .55, -ny * am * .55, np.ones(len(k))]); N /= np.linalg.norm(N, axis=1, keepdims=True); N = N.astype(np.float32); dd = d[k]; R = dd - 2 * (dd * N).sum(1)[:, None] * N; R[:, 2] = np.abs(R[:, 2]) + .004; R /= np.linalg.norm(R, axis=1, keepdims=True); fr = .02 + .98 * (1 - np.clip(-(dd * N).sum(1), 0, 1)) ** 5; fr = np.clip(fr, 0, .82); ref = look.sky(R); p, far2 = sc.hit(P + np.array((0, 0, .05), np.float32), R); j = np.nonzero(p >= 0)[0]
@@ -211,7 +295,7 @@ def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
 
 
 def main():
-    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = MAPS[name](g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1])
+    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = (MAPS.get(name) or MAPS[look.base])(g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1])
     W, H = SKY.SIZE; k = 4 if draft else 1; w, h = W // k, H // k; e_top = 16.; y0 = int((SKY.E1 - e_top) / (SKY.E1 - SKY.E0) * h); aa = 1 if draft else 2; acc = np.zeros((h - y0, w, 3), np.float32); free = np.zeros((h - y0, w), np.float32)
     for i in range(aa * aa):
         jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[y0:].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000

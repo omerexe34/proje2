@@ -4,7 +4,7 @@
 //   const g = hill(world, { a: 'forestfloor', b: 'meadow', bank: 'earthwall', up: (x, d) => …, down: (x, d) => …, mix: (x, z) => 0..1, tint })
 //   … place trees with world.put (world.H now knows the hill) …; g.shade()
 import * as THREE from 'three';
-import { U, FOG_V, SHADOW_V, SHADOW_F } from './globals.js';
+import { U, FOG_V, SHADOW_V, SHADOW_F, MOOD, moody } from './globals.js';
 import { smoothstep, noise2, lerp, clamp01 } from '../core/math.js';
 
 const VS = /* glsl */`
@@ -15,6 +15,7 @@ void main() { vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh
 const FS = /* glsl */`
 uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 ${SHADOW_F}
+${MOOD}
 void main() {
   mediump vec4 a = texture2D( ta, vUv * uS.x, - 0.35 ), b = texture2D( tb, vUv * uS.y, - 0.35 ); mediump float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
   // the same picture once more, much larger and turned, breaks up the repetition
@@ -23,7 +24,7 @@ void main() {
   mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 );
   mediump float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
   mediump vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
-  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
+  gl_FragColor = vec4( mood( c ) * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
@@ -37,8 +38,8 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
   const H = (x, z) => { if (z >= zl && z <= zr) return S(x); const left = z < zl, d = left ? zl - z : z - zr, w = smoothstep(0.5, 13, d); return lerp(at(left ? hi : lo, x), at(mid, x), w) + (left ? up(x, d) : -down(x, d)); };
   world.H = (x, z = 0) => H(x, z);
 
-  const group = new THREE.Group(), V3 = (...v) => new THREE.Vector3(...v); group.name = 'Hill'; const col = (h) => { const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };
-  const mat = (A, B, sa, sb, ca, cb, ra, rb) => new THREE.ShaderMaterial({ name: 'hill_' + A, vertexShader: VS, fragmentShader: FS, defines: world.q.soft ? { SOFT: 1 } : {}, uniforms: { ...U, ta: { value: world.tiles.texture(A) }, tb: { value: world.tiles.texture(B) }, uS: { value: new THREE.Vector2(1 / sa, 1 / sb) }, uTA: { value: col(ca) }, uTB: { value: col(cb) }, uRA: { value: ra ? V3(...ra) : col(ca) }, uRB: { value: rb ? V3(...rb) : col(cb) } }, fog: false, toneMapped: false });
+  const group = new THREE.Group(), V3 = (...v) => new THREE.Vector3(...v); group.name = 'Hill'; const col = (h) => { if (Array.isArray(h)) return V3(...h); const c = new THREE.Color().setHex(parseInt(h.slice(1), 16), THREE.LinearSRGBColorSpace); return new THREE.Vector3(c.r, c.g, c.b); };
+  const mat = (A, B, sa, sb, ca, cb, ra, rb) => new THREE.ShaderMaterial({ name: 'hill_' + A, vertexShader: VS, fragmentShader: FS, defines: { ...(world.q.soft && { SOFT: 1 }), ...(moody.on && { MOOD: 1 }) }, uniforms: { ...U, ta: { value: world.tiles.texture(A) }, tb: { value: world.tiles.texture(B) }, uS: { value: new THREE.Vector2(1 / sa, 1 / sb) }, uTA: { value: col(ca) }, uTB: { value: col(cb) }, uRA: { value: ra ? V3(...ra) : col(ca) }, uRB: { value: rb ? V3(...rb) : col(cb) } }, fog: false, toneMapped: false });
   const ground = mat(a, b, sizeA, sizeB, tintA, tintB, rimA, rimB), wall = bank && mat(bank, bank, sizeBank, sizeBank, '#ffffff', '#ffffff'); world.tiles.mats.set('hill', ground); if (wall) world.tiles.mats.set('hill_bank', wall);
   const meshes = [], per = Math.round(part / step), add = (P, T2, L, I, m, xa, xb) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T2, 2)); g.setAttribute('vl', new THREE.Float32BufferAttribute(L, 4)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.name = m.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; o.userData = { xa, xb }; group.add(o); meshes.push(o); };
   for (let i0 = 0; i0 < nx; i0 += per) {

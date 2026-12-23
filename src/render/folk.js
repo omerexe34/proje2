@@ -18,8 +18,8 @@ const S01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * 
 const back = (a, b, x, o = 1.9) => { const t = clamp((x - a) / (b - a), 0, 1) - 1; return 1 + (o + 1) * t * t * t + o * t * t; };                                  // arrives with a little too much swing
 const _v = V(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _q = Q(), _r = Q(), _m = new THREE.Matrix4();
 export const RELEASE = 0.62;                                                      // seconds after the start of 'throw' at which the slipper leaves the hand
-// The dayı's moped (kit_play.glb: moped, moped_fork, moped_wheel), metres from the point on the street between its wheels: where he sits, holds on and puts his feet
-export const MOPED = { r: 0.28, rear: -0.50, front: 0.64, seat: [-0.20, 0.76], grip: [0.30, 1.03, 0.29], peg: [0.17, 0.29, 0.19], head: [0.46, 0.86], rake: 0.42 };
+// The dayı's moped (tools/bake/kit_play.py: moped, moped_fork, moped_wheel), metres from the point on the street between its wheels: where he sits, holds on and puts his feet
+export const MOPED = { r: 0.28, rear: -0.50, front: 0.64, seat: [-0.20, 0.76], grip: [0.30, 1.03, 0.29], peg: [0.17, 0.29, 0.19], head: [0.40, 0.86], rake: 0.36 };
 const FILE = { dayi: 'folk_dayi', teyze: 'folk_teyze', kopek: 'folk_kopek' }, FAR = V(9, 9, 9);
 
 // yaw about Y, pitch: forwards is positive, roll about X

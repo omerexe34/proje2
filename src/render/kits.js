@@ -1,7 +1,7 @@
 // Scenery models with light baked into their pictures: loading, drawing, and thousands of placed copies.
 // Material names from the baker: BK_* solid (alpha = paint mask: 1 as baked … 0.5 freely colourable), BA_* cut-out, BE_* glows at night.
 import * as THREE from 'three';
-import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE } from './globals.js';
+import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE, MOOD, moody } from './globals.js';
 import { loadGLB, dropGLB } from '../core/assets.js';
 import { rng } from '../core/math.js';
 
@@ -41,6 +41,7 @@ void main() {
 const FS = /* glsl */`
 // (colours are worked out in half precision: twice as fast on the chip of a phone, and more than a screen can show)
 uniform mediump sampler2D map; uniform mediump vec4 uMix; varying vec2 vUv; varying mediump vec4 vFog; varying mediump vec3 vTint;
+${MOOD}
 #ifdef GRAIN
   uniform sampler2D uGrain; varying highp vec4 vGrain;
   #ifdef PAVE
@@ -88,7 +89,7 @@ void main() {
   #if defined( SHOT ) && ! defined( CUT )
     a = 0.6 + 0.4 * t.a;                                            // the paint mask goes along into the picture of the house
   #endif
-  gl_FragColor = vec4( t.rgb * uMix.y * ( 1.0 - vFog.a ) + vFog.rgb, a );
+  gl_FragColor = vec4( mood( t.rgb * uMix.y ) * ( 1.0 - vFog.a ) + vFog.rgb, a );
 }`;
 export const cheer = { value: 0.25 };
 // A small repeating picture of stone and wood grain: only differences from the mean, so it disappears by itself in the distance
@@ -101,7 +102,7 @@ let GRAIN = null; function grainOf() {
 }
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null } = {}) {
-  const defines = {}; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const defines = {}; if (moody.on) defines.MOOD = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
   const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 

@@ -12,6 +12,7 @@ export const U = {
   uFogSunC: { value: new THREE.Vector3(1, 0.92, 0.8) }, uFogSun: { value: new THREE.Vector3(0.4, 0.5, -0.5).normalize() },
   uFogP: { value: new THREE.Vector4(0.0035, 0.02, 0, 1) },         // density, height falloff, base height, max opacity
   uFogQ: { value: new THREE.Vector4(6, 0.7, 0, 0) },               // sun glow exponent, sun glow amount
+  uMoodA: { value: new THREE.Vector4(1, 1, 1, 1) }, uMoodB: { value: new THREE.Vector3(1, 1, 1) },   // another time of day for the same scenery, see MOOD
   uHero: { value: new THREE.Vector4(0, 0, 0, 0) },                 // rider position, speed (grass bends away)
   uShadowT: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 0) },   // shadow of rider and bike: colour of the shade, strength
   uShade: { value: new THREE.Vector4(1, 1, 1, 0) },                // what the shadow of the hero takes away beyond uShadowC, as baked shade does; w = 1: at night, when there is no sun to take away
@@ -40,6 +41,16 @@ vec4 fogOf( vec3 v ) {
   float f = ( 1.0 - exp( - a * d * ( abs( t ) > 1e-3 ? ( 1.0 - exp( - t ) ) / t : 1.0 ) ) ) * uFogP.w;
   float s = max( dot( v / max( d, 1e-3 ), uFogSun ), 0.0 ); return vec4( mix( uFogC, uFogSunC, pow( s, uFogQ.x ) * uFogQ.y ) * f, f );
 }`;
+// The same baked scenery at another time of day (`mood` in looks.json): its dark and its light parts are tinted apart, w = how much of the
+// colour stays. Materials ask moody.on when they are made, so maps without a mood do not pay for it. Pictures of scenery (SHOT) are taken without.
+export const moody = { on: false };
+export const MOOD = /* glsl */`
+#if defined( MOOD ) && ! defined( SHOT )
+  uniform mediump vec4 uMoodA; uniform mediump vec3 uMoodB;
+  mediump vec3 mood( mediump vec3 c ) { mediump float l = dot( c, vec3( 0.30, 0.55, 0.15 ) ); return mix( vec3( l ), c, uMoodA.w ) * mix( uMoodA.rgb, uMoodB, min( l * 1.15, 1.0 ) ); }
+#else
+  #define mood( c ) c
+#endif`;
 // Shadow of the hero on scenery that has no light of its own. Vertex: vSh = shadowCoord( world position ); fragment: c *= heroShadow( sun )
 // or, where the share of the sun is known per pixel, heroLit() (1 = no shadow) and contact() (dark spots where the wheels touch) by themselves
 export const SHADOW_V = /* glsl */`

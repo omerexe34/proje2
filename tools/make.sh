@@ -1,0 +1,26 @@
+#!/bin/bash
+# One piece of heavy computing for the game: at home, or on a machine of GitHub (.github/workflows/assets.yml), several at the same time.
+#   sky <look>            sky and far world                          → assets/sky/<look>.webp
+#   light <trail>         sun, shadows, light of the whole trail     → assets/levels/<trail>/strip.webp, light.json
+#   mirror <trail>        what puddles and wet asphalt show (needs sky and light)
+#   trail <trail> x1,x2   sky, light, mirror, pictures of the menu, pictures of a ride
+#   gate <look>, play <look>      tunnel, obstacles                  → assets/models/kit_gate_<look>.glb, kit_play_<look>.glb
+#   menu <trail>          pictures of the menu                       → assets/ui/hero/
+#   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear: see tools/try/)
+# Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
+set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
+case $what in
+  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
+  light) node tools/level.mjs $id "$@";;
+  mirror) node tools/probes.mjs $id "$@";;
+  trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
+  gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
+  play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
+  menu) node tools/heroes.mjs only=$id "$@";;
+  spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
+  ride) node tools/try/ride.mjs $id "$@";;
+  things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
+  way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
+  rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
+  *) echo "unknown: $what"; exit 2;;
+esac

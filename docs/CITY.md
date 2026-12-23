@@ -15,6 +15,8 @@ Python for everything here: `/tmp/claude-0/s/937855865124/scratchpad/venv/bin/py
 | `bake.py` | `bake(mesh, look, size)` one model → one picture, `bake_many([meshes], look, size)` small props → one shared picture, `save_kit(path, baked)`, `show(baked, 'pic.png', eye=, at=, fov=, places=[(index, x, y, z, flip, tint)])` renders exactly what the game will show |
 | `look.py` + `src/render/looks.json` | light of each map: `balat` (sunny late morning), `mardin` (golden evening), `liman` (clear noon by the sea), `istanbul` (night, lamps, lit windows), `uludag` (alpine). Shared with the game |
 | `kit_balat.py` | the example: two finished houses, `main(PROPS, look, out)` for the command line |
+| `kit_play.py` | what the rides without an end need on every map: the things in the way (sizes in `src/game/hazards.js`), the record flag, the moped in three pieces. `--look <look>` → `kit_play_<look>.glb` |
+| `kit_gate.py` | the tunnel that joins the end of a trail with its beginning, in the building style of the place: `mouth` (front and the first 9.2 m) and `vault` (4.6 m). `--look <look>` → `kit_gate_<look>.glb` |
 
 Try it: `… tools/bake/kit_balat.py house_a --draft --sheet /tmp/claude-0/s/937855865124/scratchpad/city/<you>` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
 
@@ -44,6 +46,7 @@ The main view is now **an upright phone held in one hand: the camera follows 8�
   white (`#efeae0`), the level multiplies them with its colours. Trims, stone, doors, plants stay as they are.
 * **Movement**: `with b.moving(wind=0.6)` for leaves, laundry, flags (function of the point allowed: `wind=lambda p: …`); `hop` and `wave` for people.
 * **Lamps of a model** (night): `b.light(x, y, z, '#ffd2a0', power=0.5, size=0.04, to=None)` is a bulb (0.5) … street lamp (26), with `to=(x, y, z)` a neon tube; a material with `mat.glow = radiance` (or a function of the faces' random numbers) shines on its neighbours. Both only add light in the bake: the visible bulb is your own geometry (`S.flat(…, emit=4)`).
+* `bake(…, rear='all')`: for things that are seen from all sides (they turn, roll, or the mirror shows their back). `indoor=True`: for rooms and tunnels, whose inside would otherwise count as never seen.
 * `bake(…, relief=True)`: lamps and sky light the bumps of stone, brick and tiles from the side they really come from (directional light map; use it for night looks, about 30 % slower).
 * Budgets (visible triangles, picture): house 2–5 k, 1024²; large building 4–8 k, 1024 × 2048 or 2048²; prop 150–2500, share pictures with `bake_many`
   (a 1024² picture holds about 10 props at 100+ px/m). Leave room for detail where the player looks: fronts at 45–60 px/m, props near the trail at 100–160 px/m.

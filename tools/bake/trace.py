@@ -120,8 +120,11 @@ def _own_lamps(sc, o, N, NG, r, n=2, one=False, G=None):
     if one: cdf = np.cumsum(pw) / pw.sum(); j = np.minimum(np.searchsorted(cdf, r.random(m)), len(pw) - 1); add(j, (pw.sum() / pw[j]).astype(np.float32))
     else:
         for j in range(len(pw)):
-            K = n * (2 if tube[j] else 1)
-            for k in range(K): add(j, 1 / K, k, K)
+            K = n * (2 if tube[j] else 1); near = np.linalg.norm(o - p0[j], axis=1) < 25 * size[j] if not tube[j] else None
+            if near is None or not near.any():
+                for k in range(K): add(j, 1 / K, k, K)
+            else:                                                              # close to a lamp its own shade throws a shadow: more rays there, or it comes out as dark specks
+                for k in range(16): add(j, np.where(near, 1 / 16, 1 / K if k < K else 0).astype(np.float32), k, 16)
     return L
 
 

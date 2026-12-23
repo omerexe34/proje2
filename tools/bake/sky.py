@@ -138,7 +138,7 @@ def main():
 
 
 def main_(name, draft, o):
-    t = time.time(); look = Look(name); k = 4 if draft else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, SKY[name], (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
+    t = time.time(); look = Look(name); k = 4 if draft else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, {**SKY[look.base], **look.d.get('air', {})}, (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
     from scipy import ndimage as nd
     s = .8; img = np.stack([nd.gaussian_filter(img[..., c], s) for c in range(3)], -1); im = Image.fromarray((tone(img, look.exposure) * 255 + .5).astype(np.uint8))
     im = im.resize(SIZE, Image.BICUBIC); p = np.asarray(im, np.float32) / 255

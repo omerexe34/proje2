@@ -77,13 +77,13 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
     finally: numba.set_num_threads(min(3, numba.config.NUMBA_NUM_THREADS))
 
 
-def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, rear=False, verbose=True):
+def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, rear=False, indoor=False, verbose=True):
     """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle.
     relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower).
     rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces.
     rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round); 'all': every face those of an eye in front of it (things
-    that one drives around and sees in the mirror as well)."""
-    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
+    that one drives around and sees in the mirror as well). indoor: the cameras stand inside the model (tunnel)."""
+    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
     # light

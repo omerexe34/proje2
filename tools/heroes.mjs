@@ -1,18 +1,18 @@
 // The large pictures of the trails for the first screen and the loading screen, taken in the real game: upright for phones, wide for everything else.
-//   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160) and <id>_w.webp (1920 × 1080)
-//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= w=360 h=720]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
+//   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails)
+//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= w=360 h=720 shape=wide|strip]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import fs from 'node:fs';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), a = Object.fromEntries(process.argv.slice(2).map((v) => v.split('=')));
 // x: metres; air: height of the wheels above the ground; trick, hold: what the rider does and for how many sixtieths; yaw (0 = from the front, 90 = from the valley side, 180 = from behind), pitch, dist, fov: the camera;
-// cx, cy: where the rider is on the picture. `wide` overrides what is different on the wide picture. The writing covers the lower half of the upright one and the left half of the wide one.
-const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 } };
+// cx, cy: where the rider is on the picture. `wide` and `strip` override what is different there. The writing covers the lower half of the upright one, the left half of the wide one and the left third of the strip.
+const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
 const HERO = {
   balat: { x: 300, yaw: 205 }, mardin: { x: 260, yaw: 205 }, liman: { x: 240, yaw: 205 }, uludag: { x: 600, yaw: 205 }, galata: { x: 370, yaw: 205 },
 };
 const { server, port } = await startServer(0), b = await chromium.launch(), list = a.try ? [a.try] : Object.keys(HERO).filter((k) => !a.only || a.only.split(',').includes(k)); let bad = 0;
 const nums = (s) => String(s).split(',').map(Number);
 for (const id of list) {
-  const base = { ...D, ...HERO[id] }, W = +(a.w || (a.try ? 360 : 540)), H = +(a.h || (a.try ? 720 : 1080)), p = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: a.try ? 1 : 2 })).newPage(); p.setDefaultTimeout(180000);
+  const base = { ...D, ...HERO[id], ...(a.shape ? { ...D[a.shape], ...HERO[id]?.[a.shape] } : {}) }, W = +(a.w || (a.shape ? SHAPE[a.shape][0] : a.try ? 360 : 540)), H = +(a.h || (a.shape ? SHAPE[a.shape][1] : a.try ? 720 : 1080)), p = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: a.try ? 1 : 2 })).newPage(); p.setDefaultTimeout(180000);
   p.on('pageerror', (e) => { bad++; console.log('ERROR', id, e.message); }); for (const k of ['air', 'dist', 'pitch', 'hold', 'fov', 'cx', 'cy']) if (a[k]) base[k] = +a[k]; for (const k of ['trick', 'rider']) if (a[k]) base[k] = a[k];
   await p.addInitScript(([rider, q]) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { rider }, set: { quality: q, view: 'behind' } })), [base.rider, a.q || (a.try ? 'high' : 'ultra')]);
   await p.goto(`http://127.0.0.1:${port}/index.html?level=${id}`); await p.waitForFunction('window.__game?.state === "menu"', null, { timeout: 160000 }); await p.evaluate(() => { const g = __game; g.stage.auto = false; g.frame = () => {}; document.getElementById('ui').style.display = 'none'; });
@@ -24,10 +24,10 @@ for (const id of list) {
     g.pick.hide = true; for (let k = 0; k < 4; k++) { g.pick.update(0.016, g.run.taken, c.position.x); g.world.update(0.016, c, g._heroInfo()); g.folk?.update(0.016, g.run, c); g.stage.render(g.world.scene, 0.016, g.world.sun); } c.clearViewOffset(); return `x ${P.x.toFixed(0)}, ${(P.y - T.top(P.x)).toFixed(1)} m, ${g.run.tricks.cur || '-'}`;
   }, o);
   if (a.try) { fs.mkdirSync('tmp/hero', { recursive: true }); for (const x of nums(a.at || base.x)) for (const yaw of nums(a.yaw || base.yaw)) { const s = await take({ ...base, x, yaw }); await p.screenshot({ path: `tmp/hero/${id}_${x}_${yaw}.png` }); console.log(id, x, yaw, s); } }
-  else for (const wide of [false, true]) {
-    if (wide) { await p.setViewportSize({ width: 960, height: 540 }); await p.waitForTimeout(300); } await take(wide ? { ...base, ...D.wide, ...base.wide } : base); const png = (await p.screenshot()).toString('base64');
+  else for (const s of a.shape ? [a.shape] : Object.keys(SHAPE)) {
+    if (s) { await p.setViewportSize({ width: SHAPE[s][0], height: SHAPE[s][1] }); await p.waitForTimeout(300); } await take(s ? { ...base, ...D[s], ...base[s] } : base); const png = (await p.screenshot()).toString('base64');
     const url = await p.evaluate(async (s) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/webp', 0.78); }, png);
-    const f = Buffer.from(url.split(',')[1], 'base64'), out = `assets/ui/hero/${id}${wide ? '_w' : ''}.webp`; fs.mkdirSync('assets/ui/hero', { recursive: true }); fs.writeFileSync(out, f); console.log(out, (f.length / 1024).toFixed(0), 'KB');
+    const f = Buffer.from(url.split(',')[1], 'base64'), out = `assets/ui/hero/${id}${s ? '_' + s[0] : ''}.webp`; fs.mkdirSync('assets/ui/hero', { recursive: true }); fs.writeFileSync(out, f); console.log(out, (f.length / 1024).toFixed(0), 'KB');
   }
   await p.context().close();
 }

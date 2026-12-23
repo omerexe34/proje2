@@ -1,15 +1,22 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each, `gold` points turn all three to gold; `need` = stars that unlock a trail.
+// `map`: the region whose models and tiles a trail uses (default: its own id). Second trails show the same region at another place and another hour (render/biomes/<biome>.js).
 export const LEVELS = [
   { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 25000, time: 53.5, gold: 130000 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 50000, time: 51, gold: 160000 } },
+  { id: 'fener', soon: true, name: 'Fener', place: 'İstanbul', line: 'Gün batımında dolmuşların çatısından', biome: 'fener', map: 'balat', music: 'istanbul', level: 2, need: 2, goals: { score: 60000, time: 60, gold: 210000 } },
   { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 65000, time: 48, gold: 180000 } },
   { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 100000, time: 63, gold: 260000 } },
-  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 8, goals: { score: 70000, time: 47, gold: 180000 } },
+  { id: 'midyat', soon: true, name: 'Midyat', place: 'Mardin', line: 'Sabah sisinde beş dam, iki kemer', biome: 'midyat', map: 'mardin', music: 'balat', level: 3, need: 7, goals: { score: 90000, time: 60, gold: 280000 } },
+  { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 9, goals: { score: 70000, time: 47, gold: 180000 } },
+  { id: 'tersane', soon: true, name: 'Tersane', place: 'Kocaeli', line: 'Yağmurda borulardan dubaya', biome: 'tersane', map: 'liman', music: 'kapadokya', level: 4, need: 11, goals: { score: 90000, time: 57, gold: 250000 } },
+  { id: 'sarialan', soon: true, name: 'Sarıalan', place: 'Bursa', line: 'Sonbaharda dört atlayış, tek ritim', biome: 'sarialan', map: 'uludag', music: 'uludag', level: 4, need: 13, goals: { score: 120000, time: 58.5, gold: 320000 } },
+  { id: 'karakoy', soon: true, name: 'Karaköy', place: 'İstanbul', line: 'Akşam mavisinde çatılardan vapura', biome: 'karakoy', map: 'galata', music: 'erciyes', level: 5, need: 15, goals: { score: 90000, time: 56, gold: 260000 } },
   { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün haritalar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 import { loadKitData } from '../kitdata.js';
 export const levelById = (id) => LEVELS.find((l) => l.id === id);
-const files = { balat: () => import('./balat.js'), mardin: () => import('./mardin.js'), liman: () => import('./liman.js'), galata: () => import('./galata.js'), uludag: () => import('./uludag.js') };
+export const mapOf = (id) => levelById(id)?.map || id;
+const files = { balat: () => import('./balat.js'), mardin: () => import('./mardin.js'), liman: () => import('./liman.js'), galata: () => import('./galata.js'), uludag: () => import('./uludag.js'), fener: () => import('./fener.js'), midyat: () => import('./midyat.js'), tersane: () => import('./tersane.js'), sarialan: () => import('./sarialan.js'), karakoy: () => import('./karakoy.js') };
 // Normalised elevation profile (0..1, 0 = top) for maps
 // Most of the overall slope is taken out, so that jumps and steep parts stay visible
 export function profileOf(track, n = 60) { const P = [], y0 = track.top(track.startX), dy = track.top(track.finishX) - y0; let lo = 1e9, hi = -1e9; for (let i = 0; i <= n; i++) { const y = track.top(track.startX + track.length * i / n) - y0 - dy * 0.82 * i / n; lo = Math.min(lo, y); hi = Math.max(hi, y); P.push([i / n, y]); } return P.map(([x, y]) => [x, (hi - y) / Math.max(1, hi - lo)]); }
