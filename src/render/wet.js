@@ -106,7 +106,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #endif
   if( pool > 0.01 ) {
     n = mix( n, vec3( - vWet.y, 1.0, 0.0 ), pool ); wv.xy = sin( vec2( dot( p, vec2( 5.25, 3.125 ) ), dot( p, vec2( - 6.75, 9.875 ) ) ) + uTime * vec2( 1.3, - 1.9 ) + 1.3 * sin( p.yx * vec2( 2.375, 1.625 ) + uTime * 0.5 ) ); wv.zw = sin( vec2( dot( p, vec2( 19.75, - 7.125 ) ), dot( p, vec2( 8.875, - 27.75 ) ) ) + uTime * vec2( 3.1, - 3.8 ) + 2.2 * wv.yx );
-    float gust = sin( p.x * 0.375 + p.y * 0.25 - uTime * 0.7 ) * sin( p.x * 0.625 - p.y * 1.5 + uTime * 0.4 ) * 0.5 + 0.5; n.xz += vec2( wv.x * 0.6 - wv.y * 0.7 + wv.z + wv.w * 0.5, wv.y * 0.7 + wv.x * 0.4 - wv.w + wv.z * 0.4 ) * mix( 0.0010, 0.0065, gust * gust ) * pool / ( 1.0 + dist * 0.03 );
+    float gust = sin( p.x * 0.375 + p.y * 0.25 - uTime * 0.7 ) * sin( p.x * 0.625 - p.y * 1.5 + uTime * 0.4 ) * 0.5 + 0.5; n.xz += vec2( wv.x * 0.6 - wv.y * 0.7 + wv.z + wv.w * 0.5, wv.y * 0.7 + wv.x * 0.4 - wv.w + wv.z * 0.4 ) * mix( 0.0007, 0.0038, gust * gust ) * pool / ( 1.0 + dist * 0.03 );
     #ifdef RAIN
       if( uRain.x > 0.01 && dist < 22.0 ) { float k = pool * smoothstep( 22.0, 12.0, dist ); vec2 q = k * rings( vP.xz, dist * uRain.z / max( - v.y, 0.1 ) ); ripple *= k; n.xz += q; w *= 1.0 + 2.2 * dot( q, v.xz ); }      // they also bend the light on the ground below
     #endif

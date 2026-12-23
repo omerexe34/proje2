@@ -1,6 +1,6 @@
 // The real game without a page (dry.mjs), ridden by robot hands: every way to play on every trail to its end, twenty rounds, the tour through all trails, old and broken saves, interruptions
 // at bad moments, rewards. Says what is wrong and ends with 1 then.
-//   node tools/try/logic.mjs [part,part…] [trail,trail… or -] [number]      parts: list saves stops pay ways tour laps (default: all of them, about a minute)
+//   node tools/try/logic.mjs [part,part…] [trail,trail… or -] [number]      parts: list hints saves stops pay ways tour laps (default: all of them, about a minute)
 // Every run is the same as the last one; another number puts other things in the way of the riders.
 // All trails are open here, also those that are still hidden in the game (soon: true).
 import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.mjs';
@@ -9,7 +9,7 @@ import { TASKS } from '../../src/game/tasks.js';
 import { TRAIL_PAINT } from '../../src/game/garage.js';
 import { Tour } from '../../src/game/tour.js';
 
-const ALL = ['list', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2).map((a) => (a === '-' ? undefined : a)), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
+const ALL = ['list', 'hints', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2).map((a) => (a === '-' ? undefined : a)), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
 const NOON = new Date(2026, 11, 20, 12).getTime() + +seed * 7;      // (what stands in the way is dealt by the clock)
 let n = 0; const ok = (yes, text) => { n++; if (!yes) { bad.push(text); console.log('  WRONG  ' + text); } return yes; }, is = (a, b, text) => ok(a === b, `${text}: ${JSON.stringify(a)} and not ${JSON.stringify(b)}`), sec = () => ((performance.now() - t0) / 1000).toFixed(0) + ' s';
 const done = (stars = [true, true, true]) => ({ score: 1000, time: 300, gears: 5, stars, trick: 0, trickName: '', runs: 1 });
@@ -21,6 +21,13 @@ const finite = (o, text, at = '') => { for (const [k, v] of Object.entries(o || 
 const clean = (g, text) => { ok(!g.ui.bad, `${text}: ${g.ui.bad}`); ok(!g.failed, `${text}: the main loop has broken`); ok(!logs.length, `${text}: ${logs[0]}`); logs.length = 0; g.ui.bad = ''; };
 const part = async (name, f) => { if (!parts.includes(name)) return; const was = bad.length; logs.length = 0; clock.t = NOON; box.full = box.shut = false; try { await f(); } catch (e) { ok(false, `${name} broke off: ${e.stack?.split('\n').slice(0, 3).join(' ')}`); } console.log(`${bad.length > was ? 'WRONG ' : 'ok    '}${name.padEnd(6)} ${sec()}`); };
 const trails = () => L.LEVELS.filter((l) => l.ready && !l.endless).map((l) => l.id).filter((id) => !only || only.split(',').includes(id));
+
+// ---- the first ride: every hint the trail has for a newcomer arrives, and is seen until it has been learned ----------------------
+await part('hints', async () => {
+  const g = await game({ save: {} }), asked = [], seen = [], hint = g._hint.bind(g); g._hint = (id) => { asked.push(id); hint(id); }; g.ui.hint = (id) => { seen.push(id); };
+  await go(g, 'race', 'balat'); const all = g.track.hints.map((h) => h.id); ride(g, 90); is(asked.join(), all.join(), 'hints that arrive on the first ride');
+  for (const id of ['steer', 'jump', 'trick', 'dayi', 'flipB']) ok(seen.includes(id), `a newcomer never sees the hint "${id}"`); clean(g, 'first ride');
+});
 
 // ---- the list of trails: whoever plays can get everywhere ---------------------------------------------------------------------
 await part('list', async () => {
