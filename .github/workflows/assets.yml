@@ -2,6 +2,7 @@
 # Only started by hand. Results: <tag>-0.zip, <tag>-1.zip … in the draft release "deneme", the piece is named in job.txt; unpack them in the root of the repository.
 # patch: changed text files that are not pushed yet, as base64 of a .tar.xz (up to 60 000 letters), so that something can be tried without a commit.
 name: Assets
+run-name: Assets ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:
