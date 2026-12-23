@@ -88,7 +88,7 @@ life_body = body
 
 def umbel(b, c, d, R, m, n=11, corners=5):
     """Round head of small blossoms (geranium) that looks towards d."""
-    if HULL.on: b.lathe([(0, -0.60 * R), (1.0 * R, 0.10 * R), (0, 1.0 * R)], body(round(0.4 * R, 3), round(1.6 * R, 3), 1.6), 5 if corners > 4 else 4, *c); m = lush(m); n = n + 5; corners = 5
+    if HULL.on: b.lathe([(0, -0.45 * R), (0.80 * R, -0.12 * R), (1.02 * R, 0.30 * R), (0.70 * R, 0.80 * R), (0, 1.02 * R)], keen(body(round(0.4 * R, 3), round(1.6 * R, 3), 2.2), 0.6), 7 if corners > 4 else 6, *c); m = lush(m); n = n + 8; corners = 5
     c = np.asarray(c, float); d = unit(d); a = unit(np.cross(d, (0.3, 0.9, 0.2))); e = np.cross(d, a); q = b.r.random() * 6
     with b.at(x=float(c[0]), y=float(c[1]), z=float(c[2])): b.lathe([(0, -0.6 * R), (0.62 * R, -0.05 * R), (0, 0.55 * R)], m, 5)
     for i in range(n):
@@ -96,9 +96,26 @@ def umbel(b, c, d, R, m, n=11, corners=5):
         b.face([o + (u * math.cos(k) + w * math.sin(k)) * z for k in A], m, [(0.5 + 0.5 * math.cos(k - t0), 0.5 + 0.5 * math.sin(k - t0)) for k in A])
 
 
+class CUT:
+    """Pot plants are models of their own with leaves and petals cut out of a picture (kit_mardin_green.py: flower_red …), the same few for the whole map. on: a builder models only the pot and notes in b.green
+    where a plant belongs and which one; the game puts it there (PLANTS in src/render/biomes/mardin.js, written by kit_mardin_plants.py)."""
+    on = True
+
+
 def plant(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
+    """The plant of a pot, see CUT. What used to be modelled here is modelled and thrown away again: so the numbers drawn afterwards, and with them the rest of a house, stay what they were."""
+    if not CUT.on: return modelled(b, x, y, z, r, k, n, kind, color, size, squash, fine)
+    M = b.M; p = M[:3, :3] @ (x, y, z) + M[:3, 3]; r_ = r * float(np.linalg.norm(M[:3, 0]))
+    if hasattr(b, 'card'): import kit_mardin_green as GR; return GR.pot_green(b, p, r_, kind, color, 5)
+    if getattr(b, 'green', None) is None: b.green = []
+    b.green.append((tuple(p), r_, kind, color)); v, f, m = len(b.v), len(b.f), len(b.mats); modelled(b, x, y, z, r, k, n, kind, color, size, squash, fine); del b.v[v:], b.anim[v:]
+    for l in (b.f, b.mi, b.uv, b.rn, b.sm): del l[f:]
+    for q in b.mats[m:]: del b.idx[q.name]
+    del b.mats[m:]
+
+
+def modelled(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
     """Leaves and blossoms of a pot plant around (x, y, z); r: radius of the crown. kinds: geranium, basil, pepper, myrtle."""
-    if getattr(b, 'green', None) is not None: M = b.M; b.green.append(('plant', tuple(M[:3, :3] @ (x, y, z) + M[:3, 3]), r * float(np.linalg.norm(M[:3, 0])), kind, color)); return
     R = b.r; c0 = np.array([x, y, z], float); sq = np.array([1, 1, squash]); b.blob(x, y, z - 0.10 * r, r * 0.62, r * 0.62, r * 0.55 * squash, lush(HEART), int(R.integers(999)), 0.35, 6, 4 if fine else 3); real = 1; n0 = n
     if HULL.on: n = int(n * 1.5); real = max(2, n // (11 if fine else 7)); b.blob(x, y, z - 0.02 * r, r * 0.92, r * 0.92, r * 0.88 * squash, body(round(0.45 * r, 3), round(0.8 * r, 3)), int(R.integers(999)), 0.30, 7 if fine else 6, 4 if fine else 3)
     else: n = n if fine else int(n * 0.72) + 1; size = size if fine else size * 1.12
