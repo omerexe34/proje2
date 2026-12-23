@@ -3,7 +3,7 @@
 //   const G = new Goals(save);  G.begin(way, level) before a ride · G.on(event, run) for every event · G.watch(run) now and then · G.finish(result, way, level) at its end
 // on() and watch() return the goal that has just been reached, or null; finish() returns { done: [goals], level: { from, to, gift } | null } for the last screen.
 import { clamp, dots } from '../core/math.js';
-import { FULL, TASKS, TASK_PAY, TASK_XP, TrailTasks } from './tasks.js';
+import { FULL, tasksOf, TASK_PAY, TASK_XP, TrailTasks } from './tasks.js';
 
 const N = dots;
 // n: how much, for beginners, for the experienced, for masters · best: the best single one counts, once: all in one ride, otherwise it adds up over the rides · way: only there
@@ -77,13 +77,16 @@ export class Goals {
   // The three goals as they are shown
   get list() { return this.S.on.map((g) => { const P = byKind(g.k), n = P.n[g.t], have = Math.min(n, this._have(g, P)); return { k: g.k, text: P.text(n), n, have, unit: P.unit || '', share: clamp(have / n, 0, 1), pay: PAY[g.t], done: have >= n || !!g.done, way: P.way || '', swap: !g.done && (g.r || 0) >= 3 }; }); }
   _have(g, P) { const v = this.now[g.k] || 0; return P.once ? Math.max(g.h || 0, v) : P.best ? Math.max(g.h || 0, v) : (g.h || 0) + v; }
+  // (on "Kolay" the game keeps the rider on the street: no goal sends him to a wall or a roof)
+  _can(k) { return !(k.startsWith('transfer') && this.easy); }
   _fill() {
-    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) { S.on = FIRST.map(([k, t]) => ({ k, t, h: 0 })); return; }
-    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
+    const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && this._can(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) S.on = FIRST.filter(([k]) => this._can(k)).map(([k, t]) => ({ k, t, h: 0 }));
+    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && this._can(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
   }
 
   // ---- one ride ------------------------------------------------------------------------------------------------------------
-  begin(way = 'race', level = '') { this.now = {}; this.way = way || 'race'; this.map = level; this.told = new Set(); this.won = []; this.wait.length = 0; this.T.begin(level, this.way, (this.S.own?.[level] || 0) | (this.S.due?.[level] || 0)); }
+  begin(way = 'race', level = '') { this.now = {}; this.way = way || 'race'; this.map = level; this.told = new Set(); this.won = []; this.wait.length = 0; this.T.begin(level, this.way, (this.S.own?.[level] || 0) | (this.S.due?.[level] || 0), this.easy); }
+  get easy() { return this.save.d.set?.help === 'easy'; }
   // A task is done: written down at once, for the phone may close the game before the ride is over. It is paid at the end of this ride, or of the next one
   _due(t) { if (!t) return; this.wait.push(t); const D = (this.S.due ||= {}); D[this.map] = (D[this.map] || 0) | this.T.got; this.save.write(); }
   // The phone had closed the game in the middle of a ride. g: `now` of that ride. It goes on …
@@ -120,14 +123,14 @@ export class Goals {
     // the tasks of this trail and the aim of the week
     const O = (S.own ||= {}), W = this._week(), A = WEEKS[W.w % WEEKS.length]; let paint = '';
     const due = { ...S.due, [level]: (S.due?.[level] || 0) | this.T.finish(r, way) }; delete S.due;
-    for (const id in due) { const had = O[id] || 0, all = had | due[id]; if (all === had || !TASKS[id]) continue; TASKS[id].forEach((t, i) => { if ((all & ~had) >> i & 1) { done.push({ text: t.text, pay: TASK_PAY }); S.xp += TASK_XP; this.save.earn(TASK_PAY); } }); O[id] = all; if (all === FULL) paint = [paint, id].filter(Boolean).join(); }
+    for (const id in due) { const had = O[id] || 0, all = had | due[id], L = tasksOf(id, this.easy); if (all === had || !L.length) continue; L.forEach((t, i) => { if ((all & ~had) >> i & 1) { done.push({ text: t.text, pay: TASK_PAY }); S.xp += TASK_XP; this.save.earn(TASK_PAY); } }); O[id] = all; if (all === FULL) paint = [paint, id].filter(Boolean).join(); }
     if (!W.done) { const add = (v) => { if (!W.h.includes(v)) W.h.push(v); }; W.km += (r.metres || 0) / 1000; if (way !== 'left') { if (A.k === 'ways') add(way); else if (A.k === 'trails') add(level); else if (A.k === 'days' && way === 'day') add(dayOf()); } if ((A.k === 'km' ? W.km : W.h.length) >= A.n) { W.done = true; done.push({ text: A.text, pay: WEEK_PAY }); S.xp += WEEK_XP; this.save.earn(WEEK_PAY); } }
     S.xp += short ? 0 : Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = sum(gift, this._gift(l)); this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null, paint };
   }
   _week(w = weekOf(dayOf())) { const S = this.S; if (S.week?.w !== w) S.week = { w, h: [], km: 0, done: false }; return S.week; }
   // The aim of this week and the tasks of a trail, as rows like those of `list`
   get week() { const W = this._week(), A = WEEKS[W.w % WEEKS.length], have = W.done ? A.n : Math.min(A.n, A.k === 'km' ? Math.floor(W.km * 10) / 10 : W.h.length); return { k: 'week', text: A.text, n: A.n, have, unit: A.unit || '', share: have / A.n, pay: WEEK_PAY, done: W.done, way: '', swap: false }; }
-  own(id) { const bits = (this.S.own?.[id] || 0) | (this.S.due?.[id] || 0) | (this.map === id ? this.T.got : 0); return (TASKS[id] || []).map((t, i) => { const done = !!(bits >> i & 1); return { k: 'own', text: t.text, n: 1, have: done ? 1 : 0, unit: '', share: done ? 1 : 0, pay: TASK_PAY, done, way: t.way || '', swap: false }; }); }
+  own(id) { const bits = (this.S.own?.[id] || 0) | (this.S.due?.[id] || 0) | (this.map === id ? this.T.got : 0); return tasksOf(id, this.easy).map((t, i) => { const done = !!(bits >> i & 1); return { k: 'own', text: t.text, n: 1, have: done ? 1 : 0, unit: '', share: done ? 1 : 0, pay: TASK_PAY, done, way: t.way || '', swap: false }; }); }
   // The first of them that is still to be done, or null
   next(id) { return this.own(id).find((t) => !t.done) || null; }
   // Whose three tasks are done: the paint of that trail belongs to the player

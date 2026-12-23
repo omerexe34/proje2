@@ -33,7 +33,8 @@ class Made:
             inner = np.zeros(len(P), bool) if n not in PN else np.abs(P[:, 2]) > 1e9; v = Helmet.sky(see, P, N, 28) > .004
             for _ in range(4): f = v[F].any(1); v[F[f].ravel()] = True
             k = v[F].any(1); u, inv = np.unique(F[k], return_inverse=True); p, q, f = P[u], N[u], inv.reshape(-1, 3); w = np.ones(len(p))
-            if n in ('shell', 'bar'): d = many(H.over if n == 'bar' else H.body)(p); w = np.where(d < -2.5, .45, 1.0)
+            if n == 'peak': w = 1 + .8 * (p[:, 0] > H.SPAN - 34) + .4 * (H_edge(H)(p) > -9)
+            if n in ('shell', 'bar'): d = many(H.over if n == 'bar' else H.body)(p); w = np.where(d < -2.5, .45, 1.0) * (1 + .7 * (many(near_port(H))(p) < 15) * (d > -2.5))
             jobs.append(dict(P=p, N=q, F=f, W=w, tris=int(H.TRIS[n] * (.5 if quick else 1)), nw=.7 if n in PN else .35, err=9.0)); say(n, 'seen %d%%' % (100 * k.mean()))
         lo = dict(zip(hi, fl.light(jobs))); P, N, F, part = [], [], [], []; o = 0
         for n in PN:
@@ -41,7 +42,9 @@ class Made:
             if inn.any(): lo[n + '_in'] = p, q, f[inn]; f = f[~inn]; u, v = np.unique(f, return_inverse=True); p, q, f = p[u], q[u], v.reshape(-1, 3)
             P.append(p); N.append(q); F.append(f + o); part += [n] * len(f); o += len(p)
         P, N, F, part = np.vstack(P), np.vstack(N), np.vstack(F), np.array(part); A = s.atlas = Atlas(P, N, F, part, size); say('atlas %.2f px/mm, %d%% filled' % (A.k, 100 * A.on.mean())); X, M = A.X.copy(), A.M.copy()
-        for n in PN: i = np.nonzero(A.part == n)[0]; x, m = fl.drop(many(getattr(H, n)), X[i], 4, reach=1.5); ok = (np.sum(m * M[i], 1) > .35) & (np.linalg.norm(x - X[i], axis=1) < 3); X[i] = np.where(ok[:, None], x, X[i]); M[i] = np.where(ok[:, None], m, M[i])
+        for n in PN:
+            i = np.nonzero(A.part == n)[0]; x, m = fl.drop(many(getattr(H, n)), X[i], 4, reach=1.5); ok = (np.sum(m * M[i], 1) > .35) & (np.linalg.norm(x - X[i], axis=1) < 3); X[i] = np.where(ok[:, None], x, X[i]); M[i] = np.where(ok[:, None], m, M[i]); j = i[~ok]
+            if len(j): sk = many(dict(shell=H.body, bar=H.over, peak=H.skin)[n]); near_ = np.abs(sk(X[j])) < 3.4; x, m = fl.drop(sk, X[j], 5, reach=4.0); ok = near_ & (np.sum(m * M[j], 1) > .4) & (np.linalg.norm(x - X[j], axis=1) < 4.5); X[j] = np.where(ok[:, None], x, X[j]); M[j] = np.where(ok[:, None], m, M[j])          # a light triangle that cuts through a thin plate: back to the outer side, otherwise it sees nothing but the plate and gets black
         col, rough, weave = forms.paint(H, X, M, A.part, A.k, body); Mn = M
         if H.WEAVE: tone, relief, gloss = twill(X, M); Mn = bump(lambda p: relief(p) * weave, X, M); rough = np.where(weave > .5, gloss, rough); col = np.c_[col, 1 - .6 * tone * weave]
         ao = np.ones(len(X))
@@ -54,7 +57,7 @@ class Made:
         for n in list(lo):
             if n in PN: continue
             p, q, f = lo[n]; c = p[f].mean(1); st = np.full(len(f), STRIP.get(n, 'grain' if n.endswith('_in') else 'rubber'), object)
-            if n == 'foam': d, h = body(c), hole(c); st = np.where((h < 5) & (d > -25), 'eps', np.where(h < 5, 'dark', 'pad'))
+            if n == 'foam': d, h = body(c), hole(c); st = np.where(h < 5, 'dark', 'pad')
             for g in np.unique(st.astype(str)): k = st == g; X_, _, U, F_ = tile(p, None, f[k], g); B.add(X_, q[f[k]].reshape(-1, 3), F_, 'BLACK', U)
         B = join(B); B.merge(black); B.merge(kit.mi.clean().orient()); cent = Mesh().merge(kit.mc.clean().orient()).merge(kit.mc2.clean().orient())
         if not quick:
@@ -67,7 +70,7 @@ class Made:
         """Meshes, screws, webbing."""
         H = s.H
         for r in H.raw['HOLES']:
-            if r[2] == 1: m.merge(netting(body, grow(r[1], 2.5), r[0], (r[4] if r[3] > 0 else 5.0) + 13.0))
+            if r[2] == 1: m.merge(netting(body, grow(r[1], 2.5), r[0], r[4] + 9.0 if r[3] > 0 else 14.0))
         if 'peak' in H.PARTS: x, n = H.PIV[:3], H.PIV[3:]; knob(kit.mi, x + n * 1.5, n, 9.0, 2.0, segs=18)
         if H.BADGE: badge(kit.mc, body, *H.BADGE)
         on = lambda xy: (lambda q: (q[0], unit(grad3(body, q))[0]))(cast(body, 'side', [xy]))
@@ -100,6 +103,14 @@ def grad3(f, P): return f.slope(P, .3)
 def shade(m, others=(), rays=64, dist=40.0):
     """Visibility of the corners of a finished item, against itself and others."""
     return Rays([(q.P, q.F) for q in (m, *others)], mirror=False).ao(m.P, m.N, rays, dist, .6)
+
+
+def H_edge(H):
+    ns = dict(H.__dict__); exec('@jit\ndef rim(x, y, z): return max(poly(x, z, PLAN), poly(x, y, SIDE))\n', ns); return many(ns['rim'])
+
+
+def near_port(H):
+    ns = dict(H.__dict__); exec('@jit\ndef eye(x, y, z): return port(x, y)\n', ns); return ns['eye']
 
 
 def near(H):

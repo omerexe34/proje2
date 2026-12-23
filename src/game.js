@@ -7,6 +7,7 @@ import { FX, Pickups } from './render/fx.js';
 import { Input } from './core/input.js';
 import { Save, KEY } from './core/save.js';
 import { platform, store } from './core/platform.js';
+import { view } from './core/screen.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, nextOf, scanLevels, starsFor } from './game/levels/index.js';
@@ -95,7 +96,8 @@ export class Game {
     while (few(b) && by(-1)) { d.fell = this.level; if (!(await this._turn(by(-1)))) return; b = go(); }
     // up while there is plenty of time left; a level that has already been too much gets another chance only with much more of it
     for (let n; (n = by(1)) && !this.weak && n !== this.hot && b.chip < P.T * { medium: 0.25, high: 0.4, ultra: 0.5 }[n] * (d.fell === n ? 0.6 : 1) && b.all < P.T * 0.65;) { const was = this.level; if (!(await this._turn(n))) return; b = go(); if (few(b)) { d.fell = n; if (await this._turn(was)) go(); break; } }
-    if (!this.hot) d.fits = this.level; this.save.write();
+    // (twice in a row the phone gave up while loading, so this time it is the lowest level: once that is no verdict about the phone. When it happens again, it stays there)
+    if (!this.hot) { if (this.weak && !d.frail && (navigator.deviceMemory || 8) > 3) { d.frail = 1; if (STEPS.indexOf(d.fits) > STEPS.indexOf('medium')) d.fits = 'medium'; } else d.fits = this.level; } this.save.write();
   }
   // Another level: its shaders are built in peace, behind the loading screen or a still picture. false: something newer has come in between
   async _turn(n) {
@@ -129,7 +131,10 @@ export class Game {
     R.aim(dt, on ? h : null, this.hero.pos.x, this.hero.pos.z); this.hud.who = on ? h.kind : ''; this.hud.whoGap = on ? Math.max(0, Math.min(run.sim.x, run.sim.rw.x) - h.x - 1.1) : 0;
   }
   _drop(stay) { this.stage.rear?.dispose(); this.stage.rear = null; this.ways?.drop(); this.folk?.dispose(); this.folk = null; const { world: w, hero: h, fx } = this; w?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); if (h) h.group.removeFromParent(); return () => { if (!stay) h?.dispose(this.hero); fx?.p.u.map.value.dispose(); w?.scene.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }; }
-  async dress() { if (this.state !== 'garage') this.save.tryOn = null; try { const { dress } = await import('./render/gear.js'); const h = this.hero, s = this._sig(); this.busy++; try { await dress(h, this.save); h.sig = s; this.room?.fresh(); } finally { this.busy--; } this._sweep(); } catch (e) { console.warn(e.message); } }
+  dress() { return (this._putting = this._dress()); }
+  // Clothes that are being put on are finished before a ride begins, or it would begin with standstills and without a shadow (but nobody waits for a slow network)
+  async _worn() { for (let p, late; p !== this._putting;) { late ||= new Promise((r) => setTimeout(r, 3000, 'late')); p = this._putting; if ((await Promise.race([p, late])) === 'late') return; } }
+  async _dress() { if (this.state !== 'garage') this.save.tryOn = null; try { const { dress } = await import('./render/gear.js'); const h = this.hero, s = this._sig(); this.busy++; try { await dress(h, this.save); h.sig = s; this.room?.fresh(); } finally { this.busy--; } this._sweep(); } catch (e) { console.warn(e.message); } }
   newRun(demo = false) { if (this.hero) cast(this.hero); this._settle(); this._unnote(); this.ui?.urge?.(false); const r = RIDERS.find((q) => q.id === this.save.d.look.rider) || RIDERS[0]; const T = demo ? null : this.tour, k = T?.pace || 1, M = this.ways.make(demo), can = this.market.stats(r.stats, bikeOf(this.save)); this.run = new Run(this.track, { loop: !!M?.loop,  stats: { ...can, topSpeed: can.topSpeed * k, power: can.power * k }, hard: T?.hard, assist: demo ? EASY : HELP[this.save.d.set.help] ?? EASY }); this.run.hand = !demo && this.rig.view === 'behind'; this.demo = demo ? new Autopilot(this.run, { skill: 1, seed: Date.now() & 1023 }) : null; this.ways.begin(this.run); this._fresh(!!demo); this.world?.emit('restart'); this.slow = 0; this.teach = this.flipTip = null; }
   // Tracks and dirt are gone; splashes are heard only when the player rides
   _fresh(demo) { this.hero?.clean(demo); if (this.fx) { this.fx.reset(); this.fx.on = demo ? null : (n, gain) => this.sfx(n, { gain, pitch: 0.92 + 0.16 * Math.random() }); } }
@@ -189,9 +194,9 @@ export class Game {
   _away() { this.run.sim.reset(this.track.startX + 7, 5); }
   // Trails that can be ridden, for the trail of the day
   trails() { return LEVELS.filter((l) => l.ready && !l.endless).map((l) => l.id); }
-  play(id = this.ways.fixed || this.save.d.level) {
-    this.away = false;
-    if (this.state === 'results' && this._tried(() => this.play(id))) return;
+  play(id = this.ways.fixed || this.save.d.level, again) {
+    if (!again) this.away = false;                                     // (again: later than the tap, the phone may have been put away in between)
+    if (this.state === 'results' && this._tried(() => this.play(id, true))) return;
     if (!this.ways.fixed && !levelById(id)?.endless) this.save.d.level = id; this.save.write(); this.tour = null; if (levelById(id)?.endless || this.ways.pick.id === 'tour') { this.tour = new Tour(levelById(id)?.endless ? this.def?.id : id); id = this.tour.map; } this._ride(id);
   }
   // A trail that waits for its stars cannot be ridden from the workshop or the goals either: then it is the next one that is open
@@ -212,7 +217,7 @@ export class Game {
   _endTour() { if (!this.tour || (this.tour.done && this.state !== 'pause')) return false; this._unnote(); if (!this.tour.done) { this.tour.done = true; this.finish(this.run.result()); } this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return true; }
   restart(again) { if (!again) this.away = false; if (this._endTour()) return; if (this.save.trial && this.state !== 'results') { this.ways.settle(); this._keep(); } if (this._tried(() => this.restart(true))) return;      // (a test ride is one ride: whoever starts again does so on his own bike. The phone may have been put away while that one was coming)
     this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
-    if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id); return; }      // (midnight has passed: another trail or another rule today)
+    if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id, true); return; }      // (midnight has passed: another trail or another rule today)
     this.newRun(); this.start(); this.count = 1.2; }      // (start() has shown the right screen: the ride, or the pause when somebody else has the sound)
   pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
@@ -257,7 +262,7 @@ export class Game {
     const h = await Hero.create(w, { bike: bikeOf(this.save), rider }); h.setVisible(false); h.sig = await put(h, dress); if (!here()) { h.dispose(this.hero); return; }
     const old = this.hero; this.hero = h; old.group.removeFromParent(); h.setVisible(true); h.clean(true); h.update(this.run, 0.016); if (this.room?.on) this.room.take(h); this._bare(); old.dispose(h);
   }
-  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryBike) { this.save.tryBike = this.save.tryOn = null; await this.changeRider(); } else if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } if (this.room?.on) { await this._fade(1, 0.14); this.room.leave(this.world); } this.state = 'menu'; this._bare(); /* (a phone that got too slow in the workshop: the lower level now, while the screen is dark) */ if (this.late) await this._turn(this.late).catch((e) => console.warn(e.message)); else this._fit(true); if (play) this.play(this._may()); else this.quit(); this._fade(0, 0.3); } finally { this._leaving = false; } }
+  async leaveGarage(play = false) { if (this._leaving) return; this._leaving = true; if (play) this.away = false; try { await this._wait; if (this.state !== 'garage') return; if (this.save.tryBike) { this.save.tryBike = this.save.tryOn = null; await this.changeRider(); } else if (this.save.tryOn) { this.save.tryOn = null; await this.dress(); } if (this.room?.on) await this._fade(1, 0.14); await this._worn(); if (this.state !== 'garage') { this._fade(0, 0.3); return; } if (this.room?.on) this.room.leave(this.world); this.state = 'menu'; this._bare(); /* (a phone that got too slow in the workshop: the lower level now, while the screen is dark) */ if (this.late) await this._turn(this.late).catch((e) => console.warn(e.message)); else this._fit(true); if (play) this.play(this._may(), true); else this.quit(); this._fade(0, 0.3); } finally { this._leaving = false; } }
   // Angle of the stand: to the side that belongs to the chosen part, then slowly from side to side; a push with the finger runs out
   _spin(dt) {
     const G = this.ga; if (G.hold) { G.turn = null; G.spin = 0; G.rest = 0; } else { if (G.turn != null) { const e = ((G.turn - G.a) % 360 + 540) % 360 - 180; G.a += e * (1 - Math.exp(-4 * dt)); if (Math.abs(e) < 0.5) G.turn = null; } else if (G.spin) { G.spin += dt; G.a -= (this.room?.on ? 11 * Math.min(1, (G.spin - 1) * 0.5) : 9 * Math.cos((G.spin - 1) * 0.4)) * dt; } else if (G.tab === 'bike' && G.view === 'bike' && (G.rest = (G.rest || 0) + dt) > 4) G.spin = 1; G.a += G.v * dt; G.v *= Math.exp(-3 * dt); }
@@ -323,7 +328,7 @@ export class Game {
     if (this.ways.sorry && st === 'ride' && run.time > 1) this._sorry();      // (after the large word of the start)
     if (st === 'count') { const c = Math.ceil(this.count / 0.8); this.count -= dt; const n = Math.ceil(this.count / 0.8); if (n !== c && n > 0) { this.ui.countdown?.(n); this.sfx('count'); } if (this.count <= 0) { this.state = 'ride'; run.go(); this.ui.countdown?.(0); this.sfx('go'); this.rig.kick(0.9); } }
     // slow motion on very big airs and on the last trick before a landing, never for long
-    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && S.airTime + S.landPred.t > 2.3 && run.tricks.air.any; this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
+    const S = run.sim, big = st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.45 && (S.airTime + S.landPred.t > 2.3 ? run.tricks.air.any || this._great(S) : S.airTime + S.landPred.t > 1.1 && this._great(S)); this.slow = damp(this.slow, big && S.landPred.t > 0.35 ? 1 : 0, 5, dt);
     if (this._of !== run) { this._of = run; this.hang = this._bi = 0; this._bt = this._ct = -9; } if (st === 'count') this.world.close ||= closeBy(this.world, this.track);      // (nothing is left over from the ride before)
     // and the top of every long flight (and the moment under the finish arch) is held a little: time runs slower while the bike neither climbs nor falls, and is back long before the wheels touch
     const top = st === 'finish' && run.state === 'finish' && this.finishT < 0.8 && !this.demo ? 1 : st === 'ride' && !S.grounded && S.landPred && S.airTime > 0.25 && S.landPred.t > 0.5 && S.airTime + S.landPred.t > 1.4 ? 1 - clamp(Math.abs(S.ch.vy) / 5, 0, 1) : 0; this.hang = damp(this.hang || 0, top, top > this.hang ? 9 : 6, dt);
@@ -351,6 +356,8 @@ export class Game {
     return clamp((R.rush - 0.35) * 1.8 + 0.35 * R.mad + 0.3 * R.pulse, 0, 1) * (R.reduce ? 0.35 : 0.85);
   }
   // The workshop: nothing of the map moves or is drawn
+  // Every trail has one great jump, the one that pays most (the last of them): time slows down there for everybody, with a trick or without
+  _great(S) { const T = this.track; if (T.great === undefined) { T.great = null; for (const f of T.features) if (f.title && f.lipX !== undefined && (f.points || 500) >= (T.great?.points || 500)) T.great = f; } const x = S.airStart?.x; return !!T.great && x > T.great.lipX - 3 && x < T.great.lipX + 2.5; }
   _shown(dt, raw) { const run = this.run, S = run.sim; run.update(dt, this.input.poll()); run.drain(); this.hero.update(run, dt); this._spin(dt); this._roll(dt); this.room.update(dt, this.ga, this._free()); this.room.render(raw); this.audio?.update?.(dt, { speed: 0, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: false, braking: false, skid: 0, compression: 0, airTime: 0, paused: false, slowmo: 0, avalanche: 0 }); this.audio?.setIntensity?.(0); }
   // First-time tips: the world goes a little slower until the right button is pressed (never so slow that it looks like a hang)
   _teach(dt) {
@@ -373,7 +380,7 @@ export class Game {
     const c = this.stage.camera, G = this.hero.rig, P = c.projectionMatrix, v = this._pv || (this._pv = this.hero.pos.clone()); let top = 9, base = -9, l = 9, r = -9;
     for (let i = 0; i < CROWN.length; i += 2) { const o = G?.anchor?.[CROWN[i]] || G?.bones?.[CROWN[i]], q = CROWN[i + 1]; if (o) v.setFromMatrixPosition(o.matrixWorld); else if (i) continue; else { v.copy(this.hero.pos); v.y += 0.8; }
       v.applyMatrix4(c.matrixWorldInverse); if (v.z > -0.6) continue; const w = q * P.elements[0] / -v.z, u = q * P.elements[5] / -v.z; v.applyMatrix4(P); top = Math.min(top, -v.y - u); base = Math.max(base, -v.y + u); l = Math.min(l, v.x - w); r = Math.max(r, v.x + w); }
-    h.top = top > 8 ? innerHeight : (1 + top) / 2 * innerHeight; h.base = (1 + base) / 2 * innerHeight; h.left = (1 + l) / 2 * innerWidth; h.right = (1 + r) / 2 * innerWidth;
+    h.top = top > 8 ? view.h : (1 + top) / 2 * view.h; h.base = (1 + base) / 2 * view.h; h.left = (1 + l) / 2 * view.w; h.right = (1 + r) / 2 * view.w;
   }
 
   // The neighbours: what is heard (from the side where they are in the picture), read and felt

@@ -73,10 +73,10 @@ def base(x, y, z, full):
     if KIND == 2: return d
     if KIND == 1:
         O = smn(d, chin(x, y, z), 44); q = port(x, y); return O - 3.2 * step(13.5, 10.5, q) if x > 20 else O          # raised gasket around the eye opening
-    lip = rmax(rmax(rmax(ell2(x + 8, z, RX + 1, RZ - 4.5, 2.08), x * .86 + z * .51 - 124, 2.5), (y - 49.5 - .213 * (x - 33)) * .85, 1.6), 20 - x, 20.0); O = smn(d, lip, 6)
+    lip = rmax(rmax(ell2(x + 8, z, RX, RZ - 4.0, 2.16), (y - 49.5 - .213 * (x - 33)) * .85, 2.2), 20 - x, 20.0); O = smn(d, lip, 7)
     if full: O = smn(O, chin(x, y, z), 26)
-    q = port(x, y)                                             # bevel around the eye opening: broad below the brow, narrow beside the eye
-    return carve(O, q - 13.5, 8.5 * step(2, 42, y) * (1 - .6 * step(84, 126, x)) + 3.2 * step(20, -14, y) * step(150, 100, x) * full + .01, 1.15, 1.2, 2.5) if q < 40 else O
+    q = port(x, y)                                             # bevel around the eye opening, the same all along the brow
+    return carve(O, q - 10.5, 4.6 * step(-4, 30, y) + 3.2 * step(20, -14, y) * step(150, 100, x) * full + .01, 1.15, 1.8, 2.6) if q < 40 else O
 
 
 @jit
@@ -148,7 +148,7 @@ def foam(x, y, z):
     t = thick(x, y); cav = room(x, y, z) + cushion(x, y, z); cav = smn(cav, smx(smx(O + t + 7.5, y + 24, 16), -(x + 66), 16), 14) if KIND == 0 else cav; L = smx(O + t + .3, -cav, 3); L = smx(L, -(port(x, y) + 2.0), 3); L = smx(L, bottom(x, y, z) + 2.5, 5)
     for own in range(2):
         h, k = holes(x, y, z, own)
-        if h < 40: L = rmax(L, -(rmax(rmax(h + 1.4, -(O + 24.0), 3.0), 4.5 - cav, 3.0) if k == 1 else h + 1.4), 1.4)          # behind a mesh a floor of foam stays
+        if h < 40: L = rmax(L, -(rmax(rmax(h + 1.4, -(O + 25.0), 3.0), min(4.5 - cav, -(O + 18.0)), 3.0) if k == 1 else h + 1.4), 1.4)          # behind a mesh a floor of foam stays
     return L
 
 

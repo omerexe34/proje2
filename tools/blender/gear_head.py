@@ -3,6 +3,7 @@
   PY=<python with bpy, numpy, scipy, pillow, scikit-image, numba, embreex, xatlas>
   $PY tools/blender/gear_head.py all                    everything (about 15 minutes), then packs the GLB
   $PY tools/blender/gear_head.py helmet_yaris [...]     rebuilds single items (a helmet includes its strap), then packs
+  $PY tools/blender/gear_head.py merge a.glb b.glb:helmet_hafif,helmet_enduro     puts files from GitHub together: the first one, and these items of the others
   $PY tools/blender/gear_head.py pack                   packs what is in the cache and prints the item table
   $PY tools/blender/gear_head.py --only helmet_yaris    writes tmp/gear_head/<item>.glb instead of the kit (--quick: also without AO)
 
@@ -79,10 +80,11 @@ def build(name, quick):
     return r
 
 
-def standing():
-    """The items of the finished file, for all that is not in the cache (GitHub bakes only the helmets that are asked for). -> {node: (mesh, its own materials)}"""
-    if not os.path.exists(OUT): return {}
-    b = open(OUT, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J, B = json.loads(b[20:20 + n]), b[28 + n:]; res, tex = {}, {}
+def standing(path=None, common=None):
+    """The items of a finished file, for all that is not in the cache (GitHub bakes only the helmets that are asked for). -> {node: (mesh, its own materials)}; common: dict that takes the shared materials"""
+    path = path or OUT; common = {} if common is None else common
+    if not os.path.exists(path): return {}
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J, B = json.loads(b[20:20 + n]), b[28 + n:]; res, tex = {}, {}
 
     def arr(i): a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; t = {5121: '<u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]; k = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[a['type']]; q = np.frombuffer(B, t, a['count'] * k, v['byteOffset'] + a.get('byteOffset', 0)); return q.reshape(-1, k) if k > 1 else q
 
@@ -94,7 +96,7 @@ def standing():
         me, own = Mesh(), {}; o = 0
         for p in J['meshes'][nd['mesh']]['primitives']:
             m = J['materials'][p['material']]; q = m['pbrMetallicRoughness']; key = {'M_Black': 'BLACK', 'PAINT_Goggles': 'GOG', 'M_Lens': 'LENS'}.get(m['name'])
-            if not key: key = f"{m['name']}:{nd['name']}"; own[key] = dict(name=m['name'], map=pic(q['baseColorTexture']), orm=pic(q['metallicRoughnessTexture']), rough=q.get('roughnessFactor', 1), metal=q.get('metallicFactor', 1), ao='occlusionTexture' in m, **(dict(normal=pic(m['normalTexture'])) if 'normalTexture' in m else {}))
+            sh = bool(key); key = key or f"{m['name']}:{nd['name']}"; (common if sh else own)[key] = dict(name=m['name'], map=pic(q['baseColorTexture']), **(dict(orm=pic(q['metallicRoughnessTexture'])) if 'metallicRoughnessTexture' in q else {}), rough=q.get('roughnessFactor', 1), metal=q.get('metallicFactor', 1), ao='occlusionTexture' in m, **(dict(normal=pic(m['normalTexture'])) if 'normalTexture' in m else {}))
             a = p['attributes']; me.add(arr(a['POSITION']).astype(float) * 1000, arr(a['NORMAL']).astype(float), arr(p['indices']).reshape(-1, 3).astype(int), key, arr(a['TEXCOORD_0']).astype(float)); k = len(a) and len(arr(a['POSITION'])); me.C[o:o + k] = arr(a['COLOR_0'])[:, :3] / 255.0; o += k
         res[nd['name']] = me, own
     return res
@@ -108,18 +110,31 @@ def load(names):
     return items, mats
 
 
-def pack():
-    miss = [n for n in ORDER if not os.path.exists(os.path.join(CACHE, n + '.pkl')) and n not in standing()]
-    if miss: raise SystemExit('not built yet: ' + ' '.join(miss))
-    items, mats = load(ORDER); f = tempfile.mktemp(suffix='.glb', dir=os.path.dirname(OUT)); r = write_glb(f, items, mats, extra=EXTRA); os.replace(f, OUT)
+def merge(files):
+    """merge a.glb b.glb:helmet_hafif,helmet_enduro …: the first file as it is, from the others only the items named (a helmet with its strap). Pictures stay byte for byte."""
+    common = {}; got = standing(files[0], common)
+    for f in files[1:]:
+        p, names = f.split(':'); q = standing(p)
+        for n in names.split(','): got.update({k: q[k] for k in ([n, STRAP(n)] if n in HELMETS else [n])})
+    mats = dict(common); [mats.update(own) for _, own in got.values()]; f = tempfile.mktemp(suffix='.glb', dir=os.path.dirname(OUT)); r = write_glb(f, {n: got[n][0] for n in ORDER if n in got}, mats, extra=EXTRA); os.replace(f, OUT); table(r)
+
+
+def table(r):
     print(f'\n{"node":16s} {"tris":>5s} {"draws":>5s}  {"size x y z (mm)":17s} materials')
     for n, x in r.items(): print(f'{n:16s} {x["tris"]:5d} {x["draws"]:5d}  {" x ".join(map(str, x["size"])):17s} ' + ', '.join(f'{k} {v}' for k, v in x['mats'].items()))
     print(f'{OUT}: {os.path.getsize(OUT) / 1e6:.2f} MB, {len(r)} items, {sum(x["tris"] for x in r.values())} triangles')
 
 
+def pack():
+    miss = [n for n in ORDER if not os.path.exists(os.path.join(CACHE, n + '.pkl')) and n not in standing()]
+    if miss: raise SystemExit('not built yet: ' + ' '.join(miss))
+    items, mats = load(ORDER); f = tempfile.mktemp(suffix='.glb', dir=os.path.dirname(OUT)); r = write_glb(f, items, mats, extra=EXTRA); os.replace(f, OUT); table(r)
+
+
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith('--')]; quick = '--quick' in sys.argv; only = quick or '--only' in sys.argv; os.makedirs(CACHE, exist_ok=True)
     if not a: raise SystemExit(__doc__)
+    if a[0] == 'merge': return merge(a[1:])
     for n in (NAMES if a == ['all'] else [] if a == ['pack'] else a):
         for item, me, mats in build(n, quick):
             soft_uv(me); me.M = [f'{x}:{n}' if x in mats else x for x in me.M]; mats = encoded({f'{k}:{n}': v for k, v in mats.items()})

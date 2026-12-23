@@ -113,6 +113,35 @@ def load(path):
     b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; g = GLB(); g.j = json.loads(b[20:20 + n]); g.bin = bytearray(b[28 + n:]); g.used = set(g.j.get('extensionsUsed', [])); g.root = g.j['scenes'][0]['nodes'][0]; return g
 
 
+def arrays(g, name, prim=0):
+    """Geometry of a mesh of a loaded file in our axes: V, N, T, UV, COL, J, W (what `mesh` takes)."""
+    j = g.j; p = next(m for m in j['meshes'] if m['name'] == name)['primitives'][prim]; ty = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; nc = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
+    def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; t = ty[a['componentType']]; k = nc[a['type']]; assert not v.get('byteStride'); x = np.frombuffer(bytes(g.bin[v.get('byteOffset', 0) + a.get('byteOffset', 0):][:a['count'] * k * np.dtype(t).itemsize]), t).reshape(-1, k); return x.astype(float) / np.iinfo(t).max if a.get('normalized') else x
+    a = p['attributes']; o = dict(V=get(a['POSITION']).astype(float) @ G, N=get(a['NORMAL']).astype(float) @ G, T=get(p['indices']).reshape(-1, 3).astype(int), J=get(a['JOINTS_0']).astype(int), W=get(a['WEIGHTS_0']).astype(float))
+    if 'TEXCOORD_0' in a: uv = get(a['TEXCOORD_0']).astype(float); o['UV'] = np.column_stack([uv[:, 0], 1 - uv[:, 1]])
+    if 'COLOR_0' in a: o['COL'] = get(a['COLOR_0'])
+    return o
+
+
+def without(g, name, bones, share=.5):
+    """Takes everything out of a mesh that hangs mainly on these bones (the forearms leave `Body`). → triangles taken out"""
+    q = arrays(g, name); ids = [g.j['nodes'][k]['name'] for k in g.j['skins'][0]['joints']]; on = np.isin(q['J'], [ids.index(b) for b in bones]); arm = (q['W'] * on).sum(1) > share; keep = ~arm[q['T']].all(1); n = int((~keep).sum())
+    if n: T = q['T'][keep]; u, i = np.unique(T, return_inverse=True); exchange(g, name, [{**{k: v[u] for k, v in q.items() if k != 'T'}, 'T': i.reshape(-1, 3)}], {})
+    return n
+
+
+def bare(g):
+    """The arms are a part of their own (`Arms`): what `Body` still has of them goes. → triangles taken out"""
+    return without(g, 'Body', [f'{x}{s}' for x in ('upperArm', 'foreArm', 'hand') for s in 'RL']) if any(m['name'] == 'Body' for m in g.j['meshes']) else 0
+
+
+def insert(g, p, img, targets=()):
+    """Like `exchange`, but also for a part that the file does not have yet: then it gets a material and a node of its own."""
+    name = p.get('node', p['name'].replace('PAINT_', '')); q = p['prims'][0]
+    if any(m['name'] == name for m in g.j['meshes']): return exchange(g, name, [q], img, targets)
+    m = g.material(q['mat'], rough=1.0, metal=1.0 if 'orm' in img else 0.0, **{k: v for k, v in img.items()}); g.mesh(name, [dict(q, mat=m)], targets=targets)
+
+
 def exchange(g, name, prims, img, targets=()):
     """Puts new geometry and textures in the place of the mesh `name` (one primitive) of a loaded file; everything else keeps its bytes. img: {mask / normal / orm: (PIL image, encode options)}."""
     j = g.j; at = next(i for i, m in enumerate(j['meshes']) if m['name'] == name); mat = j['meshes'][at]['primitives'][0]['material']; n = g.mesh(name, [dict(q, mat=mat) for q in prims], targets=targets); j['meshes'][at] = j['meshes'].pop(); j['nodes'].pop(); j['nodes'][g.root]['children'].remove(n); M = j['materials'][mat]

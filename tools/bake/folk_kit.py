@@ -97,12 +97,12 @@ def quality(im, limit, lo=40, hi=92, **k):
     return best or (lo, b.getvalue())
 
 
-def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None):
+def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0):
     """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture."""
     t0 = time.time(); L = light(parts, tris); Vl, Tl, own, o = [], [], [], 0
     for v, t, i in L: Vl.append(v); Tl.append(t + o); own.append(np.full(len(t), i)); o += len(v)
     Vl, Tl, own = np.concatenate(Vl), np.concatenate(Tl), np.concatenate(own); e = Vl[Tl]; ok = np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9; Tl, own = Tl[ok], own[ok]; Nl = vnormals(Vl, Tl); q_ = ~(np.linalg.norm(np.nan_to_num(Nl), axis=1) > .5); Nl[q_] = (0, 0, 1); say(f'{name}: {len(Tl)} triangles, {time.time() - t0:.0f} s')
-    lab, S = charts(Vl, Tl, own, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
+    lab, S = charts(Vl, Tl, own, limit=flat, group=group and group(own, Vl[Tl].mean(1))); fn = np.cross(*(Vl[Tl][:, k] - Vl[Tl][:, 0] for k in (1, 2))); fn /= np.linalg.norm(fn, axis=1, keepdims=True); d = np.array([p.dens for p in parts])[own]
     if weight: d = d * weight(own, Vl[Tl].mean(1), fn)
     uvc, lab = layout(Vl, Tl, lab, S, size, d, say); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
     at = RB.Atlas(size, Vl, Tl, Nl, uvc); bad = ~np.isfinite(at.N).all(1); at.N[bad] = fn[at.t][bad]; at.U, at.W = np.nan_to_num(at.U), np.nan_to_num(at.W); look = Look('balat'); look.lamps = None; m = type('M', (), dict(parts=parts))(); s_ = 6.0; ground = np.array([(-s_, -s_, -9), (s_, -s_, -9), (s_, s_, -9.0)]), np.array([(0, 1, 2)]); F = Fine([m], np.zeros((1, 3)), ground, look); fl = fn[at.t]
@@ -161,11 +161,14 @@ class _Opt:
         i = np.ascontiguousarray(T.reshape(-1), np.uint32); z = ctypes.c_size_t; c = s.l.meshopt_encodeIndexBufferBound(z(len(i)), z(nv)); b = ctypes.create_string_buffer(c); m = s.l.meshopt_encodeIndexBuffer(b, z(c), i.ctypes.data_as(ctypes.c_void_p), z(len(i))); return b.raw[:m], len(i)
 
 
-def write(path, rig, P, N, uv, W, rough, T, pics, extras, material='M_Folk', deep=None):
-    """P, N in body axes. Points are 16 bits around the middle of the figure: the offset lies in the bind matrices, where a skinned mesh takes it from."""
+def write(path, rig, P, N, uv, W, rough, T, pics, extras, material='M_Folk', deep=None, morphs=(), soft=None, open_=None):
+    """P, N in body axes. Points are 16 bits around the middle of the figure: the offset lies in the bind matrices, where a skinned mesh takes it from.
+    morphs: [(name, moves of the points, changes of the normals)], the faces the game mixes in."""
     O = _Opt(); T, r = O.order(T, len(P)); inv = np.empty(len(P), int); inv[r] = np.arange(len(P)); deep = np.zeros(len(P)) if deep is None else deep; P, N, uv, W, rough, deep = (np.asarray(a)[inv] for a in (P, N, uv, W, rough, deep)); P, N = P @ G.T, N @ G.T
     c = np.round((P.min(0) + P.max(0)) / 2, 3); s = float(np.ceil(np.abs(P - c).max() * 100) / 100); q = np.zeros((len(P), 4), np.int16); q[:, :3] = np.round((P - c) / s * 32767); n = np.zeros((len(P), 4), np.int8); n[:, :3] = np.round(N * 127); uv = np.round(np.clip(np.column_stack([uv[:, 0], 1 - uv[:, 1]]), 0, 1) * 65535).astype(np.uint16)
     j = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, j, 1); w[w < .012] = 0; w /= w.sum(1, keepdims=True); w8 = np.floor(w * 255 + .5).astype(int); w8[:, 0] += 255 - w8.sum(1); j = np.where(w8 > 0, j, 0); ro = np.zeros((len(P), 4), np.uint8); ro[:, 0] = np.round(np.clip(rough, 0, 1) * 255); ro[:, 1] = np.round(np.clip(deep / .06, 0, 1) * 255)      # second number: how deep it lies under other cloth, 1 = 6 cm
+    ro[:, 2] = 0 if soft is None else np.round(np.clip(np.asarray(soft)[inv], 0, 1) * 255); ro[:, 3] = 255 if open_ is None else np.round(np.clip(np.asarray(open_)[inv], 0, 1) * 255)      # third: skin (1) or not (0), fourth: 1 = in the open, less = inside of the mouth
+    mo = [(q_, np.asarray(a)[inv] @ G.T, np.asarray(b)[inv] @ G.T) for q_, a, b in morphs]
     B, views, acc = bytearray(), [], []; fall = 0
     def view(b, count, stride, mode, target):
         nonlocal fall
@@ -178,7 +181,7 @@ def write(path, rig, P, N, uv, W, rough, T, pics, extras, material='M_Folk', dee
         if norm: d['normalized'] = True
         if mm: d['min'] = [int(x) for x in a[:, :3].min(0)]; d['max'] = [int(x) for x in a[:, :3].max(0)]
         acc.append(d); return len(acc) - 1
-    at = dict(POSITION=attr(q, 5122, 'VEC3', mm=True), NORMAL=attr(n, 5120, 'VEC3'), TEXCOORD_0=attr(uv, 5123, 'VEC2'), JOINTS_0=attr(j.astype(np.uint8), 5121, 'VEC4', False), WEIGHTS_0=attr(w8.astype(np.uint8), 5121, 'VEC4'), _ROUGH=attr(ro, 5121, 'VEC2')); b, ni = O.index(T, len(P)); acc.append(dict(bufferView=view(b, ni, 2, 'TRIANGLES', 34963), componentType=5123, count=ni, type='SCALAR')); idx = len(acc) - 1
+    at = dict(POSITION=attr(q, 5122, 'VEC3', mm=True), NORMAL=attr(n, 5120, 'VEC3'), TEXCOORD_0=attr(uv, 5123, 'VEC2'), JOINTS_0=attr(j.astype(np.uint8), 5121, 'VEC4', False), WEIGHTS_0=attr(w8.astype(np.uint8), 5121, 'VEC4'), _ROUGH=attr(ro, 5121, 'VEC4')); wide = lambda a, k, t: np.column_stack([np.round(a * k), np.zeros(len(a))]).astype(t); tg = [dict(POSITION=attr(wide(a / s, 32767, np.int16), 5122, 'VEC3', mm=True), NORMAL=attr(wide(np.clip(b, -1, 1), 127, np.int8), 5120, 'VEC3')) for _, a, b in mo]; b, ni = O.index(T, len(P)); acc.append(dict(bufferView=view(b, ni, 2, 'TRIANGLES', 34963), componentType=5123, count=ni, type='SCALAR')); idx = len(acc) - 1
     def raw(b):
         while len(B) % 4: B.append(0)
         views.append(dict(buffer=0, byteOffset=len(B), byteLength=len(b))); B.extend(b); return len(views) - 1
@@ -189,7 +192,7 @@ def write(path, rig, P, N, uv, W, rough, T, pics, extras, material='M_Folk', dee
     for i, n in enumerate(names):
         if rig.parent[n]: nodes[names.index(rig.parent[n])].setdefault('children', []).append(i)
     nodes.append(dict(name='Folk', mesh=0, skin=0)); nodes.append(dict(name='Root', children=[i for i, n in enumerate(names) if not rig.parent[n]] + [len(names)], extras=extras))
-    js = dict(asset=dict(version='2.0', generator='dik-inis folk'), scene=0, scenes=[dict(nodes=[len(nodes) - 1])], nodes=nodes, meshes=[dict(name='Folk', primitives=[dict(attributes=at, indices=idx, material=0)])], skins=[dict(joints=list(range(len(names))), inverseBindMatrices=ibm)], accessors=acc, bufferViews=views,
+    js = dict(asset=dict(version='2.0', generator='dik-inis folk'), scene=0, scenes=[dict(nodes=[len(nodes) - 1])], nodes=nodes, meshes=[dict(name='Folk', primitives=[dict(attributes=at, indices=idx, material=0, **(dict(targets=tg) if tg else {}))], **(dict(weights=[0] * len(mo), extras=dict(targetNames=[q_ for q_, _, _ in mo])) if mo else {}))], skins=[dict(joints=list(range(len(names))), inverseBindMatrices=ibm)], accessors=acc, bufferViews=views,
               materials=[dict(name=material, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0.0, roughnessFactor=1.0), normalTexture=dict(index=1))], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)], textures=[dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=i))) for i in (0, 1)], images=[dict(name=n, mimeType='image/webp', bufferView=v) for n, v in zip(('colour', 'normal'), img)],
               buffers=[dict(byteLength=0), dict(byteLength=fall, extensions=dict(EXT_meshopt_compression=dict(fallback=True)))], extensionsUsed=['EXT_meshopt_compression', 'EXT_texture_webp', 'KHR_mesh_quantization'], extensionsRequired=['EXT_meshopt_compression', 'EXT_texture_webp', 'KHR_mesh_quantization'])
     while len(B) % 4: B.append(0)

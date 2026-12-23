@@ -28,7 +28,7 @@ const COAT = { PAINT_Helmet: 1, PAINT_Frame: 1, PAINT_Fork: 0.9, PAINT_Rim: 0.8,
 // Tubes, rims and the ridges of a helmet carry a line of sun along them, not only a point (what is bright around the sun mirrors there, too)
 const TUBE = /^PAINT_(Frame|Fork|Rim|Helmet)$/;
 // Cloth, leather and rubber: the edge light follows the shape and not every fold, and takes the colour of the cloth; otherwise dark trousers look like wet vinyl
-const CLOTH = /^(PAINT_(Jersey|Pants|Gloves|Shoes)|M_Body|M_Black)$/, WEAVE = { PAINT_Jersey: 0.7, PAINT_Pants: 1 };
+const CLOTH = /^(PAINT_(Jersey|Pants|Gloves|Shoes)|M_Body|M_Arms|M_Black)$/, WEAVE = { PAINT_Jersey: 0.7, PAINT_Pants: 1 };
 // Bare metal: a second, sharper look at the surroundings with bright sky and dark horizon, and a small sun
 const METAL = /^(Parts|Rotor|PAINT_Stanchion|PAINT_Accent)$/;
 // Threads of the cloth (UV = metres / 1.4): twill, uneven yarn and soft patches, each fading out before it gets finer than a pixel
@@ -40,7 +40,7 @@ const spanOf = (g) => { const a = g.attributes.uv; let lo = 9, hi = -9; for (let
 // dirty: also with mud and water on it (mud.js)
 let low = false;
 export function heroShade(root, dirty = true) {
-  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', lens = m.name === 'M_Lens', tube = TUBE.test(m.name), gloss = m.name === 'PAINT_Helmet' ? '0.55' : '0.22', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.7);              // folds a little softer: their shaded sides drew grey lines
+  root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', lens = m.name === 'M_Lens', tube = TUBE.test(m.name), gloss = m.name === 'PAINT_Helmet' ? '0.55' : '0.22', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.85);             // folds a little softer: their shaded sides drew grey lines
     const span = lens ? spanOf(o.geometry) : null; patch(m, (s) => { Object.assign(s.uniforms, heroLight); if (lens) s.uniforms.uLens = { value: span };
       if (m.name === 'PAINT_Pants') s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.018 * smoothstep( 0.66, 0.74, position.y ) * smoothstep( -0.03, 0.03, position.x ); gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;');      // the front of the waistband lies 18 mm deeper in the depth buffer: folds that rub through the shirt stay under it (not the cuffs: the socks would show through)
       if (disc) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vDisc;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvec3 around = vec3( - position.y, position.x, 0.0 );\n#ifdef USE_SKINNING\n  around = ( skinMatrix * vec4( around, 0.0 ) ).xyz;\n#endif\nvDisc = vec4( normalMatrix * around, length( position.xy ) );'); }
@@ -86,14 +86,14 @@ export function heroShade(root, dirty = true) {
         #endif
       }` : ''}
       ${cloth ? `{ vec3 upv = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, key = normalize( upv * 0.8 + geometryViewDir * 0.45 + vec3( -0.45, 0.0, 0.0 ) ); float fo = dot( normal, key ) - dot( nonPerturbedNormal, key );      // folds, seams and hems stay visible in the shade too: a soft light from above left of the camera models them
-        outgoingLight *= 1.0 + clamp( fo * uFold.x, -0.6, 0.7 );
+        outgoingLight *= 1.0 + ${m.name === 'PAINT_Pants' ? '0.30 * tanh( fo * uFold.x * 1.5 )' : 'clamp( fo * uFold.x, -0.6, 0.7 )'};      // trousers: modelled folds are steep, a hard limit drew them as flat dark bands with an edge
         #ifdef USE_AOMAP
           outgoingLight *= mix( 1.0, ambientOcclusion, uFold.y );
         #endif
       }` : ''}
       { vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
         outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || ''));
+      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '') + (m.name === 'PAINT_Pants' ? 'p' : ''));
     if (dirty) soilShade(m, { cloth, own: /^(Parts|Spokes|SpinDisc|Rotor|M_Rubber|M_Black|PAINT_Shoes)$/.test(m.name), low }); } });
 }
 
