@@ -33,7 +33,7 @@ export class CityWorld {
     this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); if (!(await go())) return; this.street = new Street(this, B.street); if (!(await go())) return; this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light(); if (!(await go())) return;
     for (const o of this.track.objects || []) this.put(o.model, { x: o.x, y: o.y, z: o.z, slope: o.slope, tint: o.tint, order: 1 });
     if (!(await go())) return; B.build?.(this); if (!(await go())) return;
-    if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => (m.kind === 'house' || m.allround) && m.far));      // phones: trees further than 50 m are pictures of themselves
+    if (!this.q.post && !this.kits.rtCards) this.kits.cards([...this.placer.lists.keys()].filter((m) => m.kind === 'tree').map((m) => m.name), 50 / this.placer.near); this.kits.boxes([...this.placer.lists.keys()].filter((m) => (m.kind === 'house' || m.kind === 'low' || m.allround) && m.far));      // phones: trees further than 50 m are pictures of themselves
     if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); this._spare(); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
@@ -126,7 +126,7 @@ export class CityWorld {
   // Only the stretch of street in view is handed to the chip. Open ground beside it ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
   _yards() {
     const c = this.cam.position.x, o = this._ya || (this._ya = [0, 0]), l = Math.min(this.xr(-5.6, o)[0], this.xr(2.1, o)[0]) - 4, far = c + 400, end = Math.min(far, c + (this.biome.yards || 1e6));
-    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = Math.min(p.end ?? n, n), j = Math.min(p.from ?? 0, n); while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
+    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = p.end < n ? p.end : n, j = p.from < n ? p.from : p.from === undefined ? 0 : n; while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
   }
   // How far the full models reach: less on weak phones
   _nearOf(q) { return (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[q.lod] || this.biome.near || 26; }

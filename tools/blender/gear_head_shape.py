@@ -55,7 +55,7 @@ def chin(x, y, z):
     """Chin bar: a face that looks up, a crisp crease, the cheek below it and a bevel along the lower edge; flat nose."""
     if KIND == 1: w = ell2(x - 16, z, 156, 113, 2.25); return smx(smx(w + .0035 * (y + 88) ** 2, y + 30, 30), -x - 40, 60)
     a = arc(x, z); f = step(104, 150, x); t = y - tab(BELT, a); on = step(-70, 25, x); w = rmax(rmax(ell2(x - 20, z, 147, 112, 1.78), x - 162.5 + .0012 * z * z, 2.0), x * .62 + z * .785 - 126.5, 2.0) - .5 * f * min(max(t, 0.0), 27.0); lo = w - .16 * on * t * step(160, 132, x)
-    c = rmax(w + .60 * (1 - f) * max(t, -9.0) * on, lo, 1.0) if t > -30 else lo
+    c = rmax(w + .60 * (1 - f) * max(t, -9.0) * on, lo, 1.0)
     c = rmax(c, w + (.42 + .52 * on) * (tab(LOW, a) - y), 1.6); return smx(smx(c, -(x + 38) * .8, 60), y - tab(TOPJAW, x), 5)
 
 
@@ -73,10 +73,10 @@ def base(x, y, z, full):
     if KIND == 2: return d
     if KIND == 1:
         O = smn(d, chin(x, y, z), 44); q = port(x, y); return O - 3.2 * step(13.5, 10.5, q) if x > 20 else O          # raised gasket around the eye opening
-    lip = rmax(rmax(rmax(ell2(x + 8, z, RX + 1, RZ - 4.5, 2.08), x * .86 + z * .51 - 124, 2.5), (y - 49.5 - .213 * (x - 33)) * .85, 1.6), 20 - x, 20.0); O = smn(d, lip, 6)
+    lip = rmax(rmax(ell2(x + 8, z, RX, RZ - 4.0, 2.16), (y - 49.5 - .213 * (x - 33)) * .85, 2.2), 20 - x, 20.0); O = smn(d, lip, 7)
     if full: O = smn(O, chin(x, y, z), 26)
-    q = port(x, y)                                             # bevel around the eye opening: broad below the brow, narrow beside the eye
-    return carve(O, q - 13.5, 8.5 * step(2, 42, y) * (1 - .6 * step(84, 126, x)) + 3.2 * step(20, -14, y) * step(150, 100, x) * full + .01, 1.15, 1.2, 2.5) if q < 40 else O
+    q = port(x, y)                                             # bevel around the eye opening, the same all along the brow
+    return carve(O, q - 10.5, 4.6 * step(-4, 30, y) + 3.2 * step(20, -14, y) * step(150, 100, x) * full + .01, 1.15, 1.8, 2.6) if q < 40 else O
 
 
 @jit
@@ -148,7 +148,7 @@ def foam(x, y, z):
     t = thick(x, y); cav = room(x, y, z) + cushion(x, y, z); cav = smn(cav, smx(smx(O + t + 7.5, y + 24, 16), -(x + 66), 16), 14) if KIND == 0 else cav; L = smx(O + t + .3, -cav, 3); L = smx(L, -(port(x, y) + 2.0), 3); L = smx(L, bottom(x, y, z) + 2.5, 5)
     for own in range(2):
         h, k = holes(x, y, z, own)
-        if h < 40: L = rmax(L, -(rmax(rmax(h + 1.4, -(O + 24.0), 3.0), 4.5 - cav, 3.0) if k == 1 else h + 1.4), 1.4)          # behind a mesh a floor of foam stays
+        if h < 40: L = rmax(L, -(rmax(rmax(h + 1.4, -(O + 25.0), 3.0), min(4.5 - cav, -(O + 18.0)), 3.0) if k == 1 else h + 1.4), 1.4)          # behind a mesh a floor of foam stays
     return L
 
 
