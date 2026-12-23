@@ -24,11 +24,16 @@ export class Run {
   constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0, loop = false } = {}) {
     this.loop = loop ? track.loop : null;                            // rides that never end: through the tunnel behind the finish and out of the one before the start (modes.js)
     this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.tricks.rush *= this.base.rush || 1; this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
-    this.free = assist < 1; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
+    this.free = assist < 1; this.wish = assist; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
     this.lap = 0; this.bag = this.wrecked = 0; this.arch = false; this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.track.plain = !this.free; this.taken = new Set(this.free ? [] : this.track.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; /* with help on there are no lines beside the street */ this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
     this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.asked = {}; this.want = this.lift = this.using = null; this.poseT = 0; this.late = this.kick = this.downT = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0; this.aim = this.from = null; this.jumped = false; this.done = new Set(); this.transfers = 0; this.ix = this.iy = 0; this.stickY = 0; this.stickT = 0; this.airY = null; this.sim.aimZ = null; this.track.rz = 0; this.hunt.reset();
+  }
+  // Another help level in the middle of a ride (settings behind the pause screen). It holds as soon as he is on the street: with full help the walls and roofs beside it do not exist, nor their gears
+  _ease() {
+    const a = this.wish, S = this.sim, was = this.free; if (a >= 1 && was && (this.state !== 'ride' || !S.grounded || this.track.sideAt(S.x, S.y - 0.55, this.z))) return; this.assist = S.assist = a; S.soft = a >= 0.5; this.free = a < 1; this.asked = {}; this.using = null; if (this.free === was) return;
+    this.track.plain = !this.free; S.aimZ = this.aim = null; for (const g of this.track.gears) if (g.side) { if (!this.free) { if (!this.taken.has(g.id)) { this.taken.add(g.id); this.held0++; } } else if (g.x > S.x + 4 && this.taken.delete(g.id)) this.held0--; }
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get got() { return Math.max(0, this.bag + this.taken.size - this.held0 - this.hunt.lost); }
@@ -38,6 +43,7 @@ export class Run {
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
 
   update(dt, input) {
+    if (this.wish !== this.assist) this._ease();
     if (!this.free && input.up && !input.action) input = { ...input, action: true }; const S = this.sim, T = this.tricks, ev = this.events; this.clock += dt; this.track.rz = this.z; if (this.state === 'ride' || this.state === 'crash') this.hunt.update(dt);
     if (this.state === 'ready') { S.input.pedal = 0; S.input.brake = 1; S.input.lean = 0; S.input.jump = false; S.step(dt); S.drain(); return; }
     if (this.state === 'ride' || this.state === 'finish') {
