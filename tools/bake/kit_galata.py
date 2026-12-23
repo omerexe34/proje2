@@ -103,7 +103,7 @@ def night_houses():
     old = KB.Kit
     class Night(old):
         def __init__(k, seed, *a, **q):
-            super().__init__(seed, *a, **q); n = f'n{seed}_'; k.glass = KB.wide(night_glass(n + 'glass', q.get('lit', 0.0), seed, NightKit.eye), 1.5); k.door = KB.paint(n + 'door', a[3] if len(a) > 3 else q.get('wood', '#7a4a30'), 'v', 0.13, seed + 1, '#544c40')
+            super().__init__(seed, *a, **q); n = f'n{seed}_'; k.glass = KB.wide(night_glass(n + 'glass', q.get('lit', 0.0), seed, NightKit.eye), 1.5); wd = a[3] if len(a) > 3 else q.get('wood', '#7a4a30'); k.door = KB.paint(n + 'door', wd, 'v', 0.0, seed + 1, mix(C(wd), C('#4a4238'), 0.35))      # (where it has come off the wood is dark: pale flecks shone like rust in the light of the lamps)
     KB.Kit = Night
     try: yield
     finally: KB.Kit = old
@@ -2233,8 +2233,11 @@ def roof_kicker(b, k):
 
 _KX = [(round(-1.7 + 3.4 * i / 12, 4), round(1.10 * (0.25 * i / 12 + 0.75 * (i / 12) ** 2), 4)) for i in range(13)]
 SHARED = {
-    'props_a': ({'stair_house': prop('stair_house', 311, p_stair_house), 'water_tank': prop('water_tank', 312, p_water_tank), 'solar_heater': prop('solar_heater', 313, p_solar), 'skylight': prop('skylight', 314, p_skylight), 'billboard': prop('billboard', 315, p_billboard), 'roof_kicker': prop('roof_kicker', 316, roof_kicker, kind='ramp', surf='wood', top=[list(p) for p in _KX]), 'plank_bridge': prop('plank_bridge', 317, p_planks, kind='ramp', surf='wood', top=[[-2.3, 0.0], [-1.95, 0.11], [1.95, 0.11], [2.3, 0.0]]), 'coolers': prop('coolers', 318, p_coolers)}, 2048, 2048),
-    'props_b': ({'chimney_a': prop('chimney_a', 321, p_chimney_a), 'chimney_b': prop('chimney_b', 322, p_chimney_b), 'chimney_c': prop('chimney_c', 323, p_chimney_c), 'chimney_cat': prop('chimney_cat', 324, p_chimney_cat), 'antennas': prop('antennas', 325, p_antennas), 'dishes': prop('dishes', 326, p_dishes), 'laundry': prop('laundry', 327, p_laundry), 'pigeon_loft': prop('pigeon_loft', 329, p_loft), 'terrace_cafe': prop('terrace_cafe', 330, p_cafe), 'roof_plants': prop('roof_plants', 331, p_plants)}, 2048, 1024)}
+    'props_a': ({'roof_kicker': prop('roof_kicker', 316, roof_kicker, kind='ramp', surf='wood', top=[list(p) for p in _KX]), 'plank_bridge': prop('plank_bridge', 317, p_planks, kind='ramp', surf='wood', top=[[-2.3, 0.0], [-1.95, 0.11], [1.95, 0.11], [2.3, 0.0]])}, 1024, 2048)}
+# Things for roofs that no trail places at present (the roofs bring their own chimneys, tanks and washing lines): baked only when they are asked for by name, and not part of the file
+SPARE = {
+    'props_b': ({'stair_house': prop('stair_house', 311, p_stair_house), 'water_tank': prop('water_tank', 312, p_water_tank), 'solar_heater': prop('solar_heater', 313, p_solar), 'skylight': prop('skylight', 314, p_skylight), 'billboard': prop('billboard', 315, p_billboard), 'coolers': prop('coolers', 318, p_coolers)}, 2048, 1024),
+    'props_c': ({'chimney_a': prop('chimney_a', 321, p_chimney_a), 'chimney_b': prop('chimney_b', 322, p_chimney_b), 'chimney_c': prop('chimney_c', 323, p_chimney_c), 'chimney_cat': prop('chimney_cat', 324, p_chimney_cat), 'antennas': prop('antennas', 325, p_antennas), 'dishes': prop('dishes', 326, p_dishes), 'laundry': prop('laundry', 327, p_laundry), 'pigeon_loft': prop('pigeon_loft', 329, p_loft), 'terrace_cafe': prop('terrace_cafe', 330, p_cafe), 'roof_plants': prop('roof_plants', 331, p_plants)}, 2048, 1024)}
 
 
 def prop_weight(d):
@@ -2243,7 +2246,7 @@ def prop_weight(d):
 
 def bake_shared(name, draft=False):
     """A set of props in one picture. A roof surface below each keeps the street lamps away and gives the light that bounces off a roof."""
-    fs, W, HH = SHARED[name]; ms = [f().mesh() for f in fs.values()]; k = 2 if draft else 1; g = B('ground', 1); g.quad((-20, -7, -0.004), (40 * len(ms) + 20, -7, -0.004), (40 * len(ms) + 20, 6, -0.004), (-20, 6, -0.004), S.flat('roof_below', '#8a7266', 0.9)); [print(f'  {m.name}: {len(m.tri)} tris', flush=True) for m in ms]
+    fs, W, HH = {**SHARED, **SPARE}[name]; ms = [f().mesh() for f in fs.values()]; k = 2 if draft else 1; g = B('ground', 1); g.quad((-20, -7, -0.004), (40 * len(ms) + 20, -7, -0.004), (40 * len(ms) + 20, 6, -0.004), (-20, 6, -0.004), S.flat('roof_below', '#8a7266', 0.9)); [print(f'  {m.name}: {len(m.tri)} tris', flush=True) for m in ms]
     see = BK.seen_from; BK.seen_from = lambda m, ids, cams, sc, **q: see(m, ids, cams, scene_of(m), **q)      # the roof gives light from below but hides no underside: the plank bridge spans a lane
     try: return bake_many(ms, RoofLook(), W // k, HH // k, extra=[g.mesh()], n_sun=6 if draft else 12, n_sky=8 if draft else 24, eye=np.array([(-6, -11, 3.2), (1, -12, 3.2)]), weight=prop_weight, low=1.0, relief=True, gloss=4 if draft else 10)
     finally: BK.seen_from = see
@@ -2635,7 +2638,7 @@ def every():
 def main():
     a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--cache', default=CACHE); a.add_argument('--out', default=OUT); a.add_argument('--quality', type=int, default=80); a.add_argument('--pack', action='store_true', help='only write the file from what is baked already'); q = a.parse_args(); os.makedirs(q.cache, exist_ok=True)
     for n in ([] if q.pack else q.names or [*ROOFS, *HOUSES, *SHARED, 'signs', *FAR, 'side_roofs']):
-        t = time.time(); r = bake_roof(n, None, q.draft) if n in ROOFS else bake_house(n, None, q.draft) if n in HOUSES else bake_shared(n, q.draft) if n in SHARED else bake_signs(n, q.draft) if n == 'signs' else __import__('kit_side_roofs').bake_pair('galata', RoofLook(), q.draft) if n == 'side_roofs' else bake_far(n, q.draft)
+        t = time.time(); r = bake_roof(n, None, q.draft) if n in ROOFS else bake_house(n, None, q.draft) if n in HOUSES else bake_shared(n, q.draft) if n in SHARED or n in SPARE else bake_signs(n, q.draft) if n == 'signs' else __import__('kit_side_roofs').bake_pair('galata', RoofLook(), q.draft) if n == 'side_roofs' else bake_far(n, q.draft)
         [store(d, q.cache) for d in (r if isinstance(r, list) else [r])]; print(n, 'done', round(time.time() - t, 1), 's', flush=True)
     ms = [m for m in (stored(n, q.cache) for n in every()) if m is not None]; save_kit(q.out, ms, q.quality); print('pixels %.1f million' % (sum({getattr(m, 'atlas', m.name): m.rgba.shape[0] * m.rgba.shape[1] for m in ms}.values()) / 1e6), flush=True)
 
