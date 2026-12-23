@@ -97,13 +97,22 @@ class NightKit(H.Kit):
     def __init__(k, seed, *a, **q): super().__init__(seed, *a, **q); k.glass = night_glass(f'g{seed}_glass', q.get('lit', 0.0), seed, NightKit.eye); wd = a[4] if len(a) > 4 else q.get('wood', '#7a4a30'); k.door = S.paintwood(k.trim.name + 'd2', a[3] if len(a) > 3 else wd, 'v', 0, 0.02, seed + 1, tint=0.0)
 
 
+def shutterpaint(name, color, seed=0):
+    """Oil paint on shutters and doors: whole (flecks of bare wood shone like rust in the light of the lamps), faded in long streaks, darker in every joint. Twice as many points as the wall: their slats are 8 cm."""
+    A = C(color)
+
+    def f(q):
+        s = seed * 17 + 3; big = q.fbm(0.9, 3, 0.6, s); st = q.fbm((9.0, 9.0, 0.7), 3, 0.6, s + 4); c = sc(A, (0.86 + 0.26 * big + 0.12 * (st - 0.5)) * (0.96 + 0.08 * q.rnd)); c = mix(c, sc(mix(A, C('#d8d2c4'), 0.5), 1.0), 0.10 * step(st, 0.55, 0.8)); c = sc(c, 1 - 0.45 * step(q.ao, 0.25, 0.8)); c, _ = weather(q, c, 0.18, 0.3, s); return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.5)
+    m = S.Mat(name, f, avg=A * 0.92, rough=0.5, spec=0.35); m.detail = 2.2; return m
+
+
 @contextmanager
 def night_houses():
     """Inside this block the houses of kit_balat are built with rooms behind their windows and with paint that has not come off in flakes everywhere."""
     old = KB.Kit
     class Night(old):
         def __init__(k, seed, *a, **q):
-            super().__init__(seed, *a, **q); n = f'n{seed}_'; k.glass = KB.wide(night_glass(n + 'glass', q.get('lit', 0.0), seed, NightKit.eye), 1.5); wd = a[3] if len(a) > 3 else q.get('wood', '#7a4a30'); k.door = KB.paint(n + 'door', wd, 'v', 0.0, seed + 1, mix(C(wd), C('#4a4238'), 0.35))      # (where it has come off the wood is dark: pale flecks shone like rust in the light of the lamps)
+            super().__init__(seed, *a, **q); n = f'n{seed}_'; k.glass = KB.wide(night_glass(n + 'glass', q.get('lit', 0.0), seed, NightKit.eye), 1.5); wd = a[3] if len(a) > 3 else q.get('wood', '#7a4a30'); k.door = shutterpaint(n + 'door', wd, seed + 1)
     KB.Kit = Night
     try: yield
     finally: KB.Kit = old
