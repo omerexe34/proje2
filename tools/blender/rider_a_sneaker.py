@@ -413,10 +413,22 @@ def tuck(g, gap=.0035, nu=29):
         on = np.flatnonzero(V[:, 2] * sg > .02); own = lab[on[V[on, 1].argmax()]]; I = np.flatnonzero(lab == own); assert len(I) % nu == 0 and (np.diff(I) == 1).all(), 'the sock is not a grid'; G = V[I].reshape(nu, -1, 3).astype(float); n0 = N[I].reshape(G.shape)
         K = X[T]; K = K[((K[..., 2] * sg).min(1) > .02) & (K[..., 1].min(1) < G[..., 1].max() + .03)]; a, e1, e2 = K[:, 0], K[:, 1] - K[:, 0], K[:, 2] - K[:, 0]; worst = 0.
         for k in range(G.shape[1]):
-            y = G[:, k, 1].mean(); c = (G[:-1, k].min(0) + G[:-1, k].max(0)) / 2; d = G[:, k] - c; d[:, 1] = 0; r = np.linalg.norm(d, axis=1); d /= r[:, None]; lim = np.full(nu, np.inf)
-            for h in np.arange(-.010, .0141, .003):           # a ring also answers for the cloth half way to its neighbours
+            y = G[:, k, 1].mean(); Y = G[:, :, 1].mean(0); lo = (Y[max(k - 1, 0)] - y) / 2 - .004; hi = (Y[min(k + 1, len(Y) - 1)] - y) / 2 + .006; c = (G[:-1, k].min(0) + G[:-1, k].max(0)) / 2; d = G[:, k] - c; d[:, 1] = 0; r = np.linalg.norm(d, axis=1); d /= r[:, None]; lim = np.full(nu, np.inf)
+            for h in np.append(np.arange(lo, hi, .003), 0.):  # a ring answers for the cloth half way to its neighbours
                 o = c + [0, h, 0]; q = np.cross(d[:, None], e2[None]); det = (q * e1).sum(-1); ok = np.abs(det) > 1e-13; w = np.where(ok, 1 / np.where(ok, det, 1), 0); z = o - a; u = (q * z).sum(-1) * w; x = np.cross(z, e1); v = (d @ x.T) * w; l = (x * e2).sum(-1)[None] * w; l = np.where(ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (l > .004), l, -np.inf).max(1); lim = np.where(l > 0, np.minimum(lim, l), lim)
                 if abs(h) < .002: worst = max(worst, float(np.where(l > 0, r - l, 0).max()))
             lim[0] = lim[-1] = min(lim[0], lim[-1]); w = np.minimum(np.minimum(np.roll(lim[:-1], 1), np.roll(lim[:-1], -1)), lim[:-1]); w = np.minimum(r[:-1], w - gap); w = np.minimum((np.roll(w, 1) + 2 * w + np.roll(w, -1)) / 4, w); G[:, k] = c + d * np.maximum(np.append(w, w[0]), .012)[:, None]; G[:, k, 1] = V[I].reshape(G.shape)[:, k, 1]
         n = gridn(G); n[0] = n[-1] = unit(n[0] + n[-1]); n = n if (n * n0).sum() > 0 else -n; V[I] = G.reshape(-1, 3); N[I] = n.reshape(-1, 3); deep.append(round(worst * 1e3, 1))
     put(iV, V); put(iN, N); return deep
+
+
+def pack(g, name='Shoes'):
+    """Half the bytes for the points of one mesh without a visible difference: bone weights as 8 bit (sum exactly 255), texture places as 16 bit. Both are plain glTF, no extension."""
+    j = g.j; p = next(m for m in j['meshes'] if m['name'] == name)['primitives'][0]; A = p['attributes']
+    def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; n = dict(VEC2=2, VEC4=4)[a['type']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); return np.frombuffer(bytes(g.bin[o:o + a['count'] * n * 4]), np.float32).reshape(-1, n)
+    if j['accessors'][A['WEIGHTS_0']]['componentType'] == 5126:
+        w = get(A['WEIGHTS_0']).astype(float); w = w / w.sum(1, keepdims=True) * 255; r = np.floor(w + 1e-6); miss = (255 - r.sum(1)).round().astype(int); order = np.argsort(r - w, axis=1)
+        for k in range(4): r[np.arange(len(r)), order[:, k]] += miss > k
+        assert (r.sum(1) == 255).all() and np.abs(r - w).max() <= 1; A['WEIGHTS_0'] = g.acc(r.astype('B'), 'VEC4', norm=True)
+    if j['accessors'][A['TEXCOORD_0']]['componentType'] == 5126:
+        u = get(A['TEXCOORD_0']); assert u.min() >= 0 and u.max() <= 1, 'texture places outside 0..1'; A['TEXCOORD_0'] = g.acc(np.round(u.astype(float) * 65535).astype('<u2'), 'VEC2', norm=True)
