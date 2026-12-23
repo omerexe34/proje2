@@ -295,7 +295,7 @@ export class BikeSim {
         else if (this.trickBusy > (easy && this.hard < 2 ? 1 : 0)) this.crash('trick', L);
         else if (vn > (this.assist >= 1 ? 21 - this.hard : easy ? 18.5 - this.hard * 0.7 : 14.5) * this.stats.tough) this.crash('hard', L);
         else {
-          const q = Math.abs(a) / DEG; L.grade = this.trickBusy > 0 ? 'sketchy' : q < (easy ? 14 : 11) && vn < (easy ? 11 : 9) ? 'perfect' : q < (easy ? 32 : 27) ? 'good' : 'sketchy';
+          const q = Math.abs(a) / DEG; L.grade = this.trickBusy > 0 ? 'sketchy' : q < (easy ? 14 : 11) && vn < (easy ? 16 : 11) ? 'perfect' : q < (easy ? 32 : 27) ? 'good' : 'sketchy';
           if (L.grade === 'sketchy') { this._scale(0.88); if (easy) { this.catch = 0.35; } } else if (L.grade === 'perfect') this._scale(1.035);
         }
         if (!this.crashed) ev.push(L);
