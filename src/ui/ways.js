@@ -43,11 +43,13 @@ export class WayHud {
   place() { const r = this.glass.getBoundingClientRect(); return r.width ? [r.left, r.top, r.width, r.height] : null; }
   draw(d) {
     const L = this.last, e = this.e, u = this.ui.e, put = (k, n, v) => this.ui.put(L, k, n, v), w = d.way || '';
-    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; this.vs.hidden = this.dot2.hidden = w !== 'duel'; this.back.hidden = w !== 'free'; L.who = undefined; L.gap = L.fa = L.score = L.time = null; }
+    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; this.vs.hidden = this.dot2.hidden = w !== 'duel'; L.who = undefined; L.gap = L.fa = L.score = L.time = null; }
+    { const on = w === 'free' && d.metres > 12; if (L.back !== on) { L.back = on; this.back.hidden = !on; } }      // (before the start there is nothing to go back to)
     if (w === 'last' || w === 'chase') { put('score', u.score, num(d.metres) + ' m'); put('time', u.time, `${d.lap}. tur`); }
     else if (w === 'free') put('time', u.time, `${num(d.metres)} m`);
     // somebody comes from behind: who, and how far away
-    const who = w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; L.gap = null; this.n.hidden = !who; this.ui.h.classList.toggle('rear', !!who); }
+    // (not yet while it counts down: that is the time for the aims of the ride)
+    const who = this.ui.g.state === 'count' ? '' : w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; L.gap = null; this.n.hidden = !who; this.ui.h.classList.toggle('rear', !!who); }
     if (who) { const g = Math.round(w === 'chase' ? d.gap : d.whoGap); if (L.gap !== g) { L.gap = g; put('txt', e.who, g < 1 ? 'Ensende!' : `${WHO[who] || 'Dayı'} ${g} m`); const hot = g < (w === 'chase' ? 6 : 2); if (L.hot !== hot) { L.hot = hot; this.n.classList.toggle('hot', hot); } } }
     if (w === 'duel') { const a = Math.abs(d.lead), near = a < 1; put('by', e.by, near ? '' : `${Math.round(a)} m`); put('vt', e.vt, near ? 'Yan yana' : d.lead > 0 ? 'öndesin' : 'geridesin'); const f = Math.round(Math.min(1, d.foeAt) * 200) / 2; if (L.fa !== f) { L.fa = f; this.ui._dot(this.dot2, f); } }
   }
