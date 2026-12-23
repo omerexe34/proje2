@@ -14,16 +14,16 @@ export function eyeLine(T, up = 3.1, wide = 14) {
 }
 
 // list: { model, … } with one of
-//   at, d, az, el   seen from the trail at x = at: d metres away, az degrees to the right of the trail, el degrees above the eye (middle of the envelope)
+//   at, d, az, el   seen from the trail at x = at: d metres away, az degrees to the right of the trail, el degrees above the eye (middle of the envelope); zz: this far to the right of the trail instead of az
 //   x, y, z         a fixed place (y: underside of the basket)
 // follow: 0 stays where it is … 1 moves along like the sky; rise: metres higher per metre of trail; side: the same to the right; fire: 0 never, 1 often;
-// from, to: stretch of the trail where it is shown; still: stands on the ground (far rocks are drawn the same way)
+// flash: the burner roars when the camera passes this x; from, to: stretch of the trail where it is shown; still: stands on the ground (far rocks are drawn the same way)
 export class Balloons {
   constructor(w, list, { near = 62, seed = 7 } = {}) {
     this.w = w; this.near = near; this.eye = eyeLine(w.track); this.all = []; this.sets = []; const r = this.r = rng(seed), by = new Map();
     for (const o of list) {
       const m = w.kits.get(o.model); if (!m) continue; const s = o.scale || 1, b = { follow: 0, rise: 0, side: 0, fire: 0.5, from: -1e9, to: 1e9, ...o, m, scale: s, ph: r() * 6.28, rot: (o.rot || 0) * DEG, next: 1.5 + r() * 8, on: 0, len: 1 };
-      if (o.at !== undefined) { const c = o.at - 8.6, k = o.d * Math.cos(o.el * DEG); b.cx = c; b.cy = this.eye(c); b.x = c + k * Math.cos(o.az * DEG); b.z = k * Math.sin(o.az * DEG); b.y = b.cy + o.d * Math.sin(o.el * DEG) - HIGH * s; } else { b.cx = o.x - 60; b.cy = 0; }
+      if (o.at !== undefined) { const c = o.at - 8.6, k = o.d * Math.cos(o.el * DEG); b.cx = c; b.cy = this.eye(c); b.x = c + k * Math.cos(o.az * DEG); b.z = o.zz ?? k * Math.sin(o.az * DEG); b.y = b.cy + o.d * Math.sin(o.el * DEG) - HIGH * s; } else { b.cx = o.x - 60; b.cy = 0; }
       this.all.push(b); let L = by.get(m); if (!L) by.set(m, L = []); L.push(b);
     }
     for (const [m, L] of by) for (const far of m.far ? [0, 1] : [null]) {
@@ -62,10 +62,10 @@ export class Balloons {
     }
     if (!this.flame) return; let n = 0; const P = this.fp.array, Q = this.fq.array;
     for (const b of this.fires) {
-      if (!b.fire) continue; b.next -= dt; if (b.next < 0) { if (b.on <= 0) { b.on = b.len = 0.7 + 1.1 * this.r(); } b.next = b.len + (3.5 + 9 * this.r()) / b.fire; } if (b.on <= 0) continue; b.on -= dt; if (!b.seen) continue;
+      if (b.flash !== undefined && this.cx < b.flash && c.x >= b.flash && c.x < b.flash + 9) { b.on = b.len = 2.1; b.next = b.len + 5; } if (!b.fire) continue; b.next -= dt; if (b.next < 0) { if (b.on <= 0) { b.on = b.len = 0.7 + 1.1 * this.r(); } b.next = b.len + (3.5 + 9 * this.r()) / b.fire; } if (b.on <= 0) continue; b.on -= dt; if (!b.seen) continue;
       const g = b.len - b.on, k = smoothstep(0, 0.10, g) * smoothstep(0, 0.22, b.on) * (0.86 + 0.14 * Math.sin(t * 47 + b.ph)), s = b.scale; for (const kind of [0, 1]) { const o = n * 4; P[o] = b.X; P[o + 1] = b.Y + (kind ? 7.4 : FLAME) * s; P[o + 2] = b.Z; P[o + 3] = kind ? 8.6 * s : 0.8 * s; Q[o] = (kind ? 5.2 : 0.42) * s; Q[o + 1] = (kind ? 6.4 : 1.35) * s; Q[o + 2] = k * (kind ? 0.42 : 1.5); Q[o + 3] = kind; n++; }
     }
-    if (n) { this.fp.needsUpdate = this.fq.needsUpdate = true; } this.flame.geometry.instanceCount = n; this.flame.visible = n > 0;
+    this.cx = c.x; if (n) { this.fp.needsUpdate = this.fq.needsUpdate = true; } this.flame.geometry.instanceCount = n; this.flame.visible = n > 0;
   }
 }
 
@@ -93,7 +93,20 @@ export function mist(w, list, { near = 26, fade = 60 } = {}) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(S), 3)); g.instanceCount = list.length;
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { ...U, N: { value: new THREE.Vector2(near, fade) } },
     vertexShader: `${FOG_V} attribute vec4 at; attribute vec3 size; uniform vec2 N; uniform float uTime; varying vec3 vQ; varying vec4 vC;
-      void main() { vec3 v = at.xyz - cameraPosition; float d = length( v ); vec3 c = fogOf( v ).rgb / max( fogOf( v ).a, 1e-3 ); float k = size.z * smoothstep( N.x, N.y, d ) * smoothstep( 420.0, 260.0, d ); vC = vec4( c * 1.03, k ); vQ = vec3( position.xy, at.w * 9.0 + uTime * 0.03 ); vec4 p = viewMatrix * vec4( at.xyz, 1.0 ); p.xy += position.xy * size.xy; gl_Position = k > 0.004 && v.x > - 8.0 ? projectionMatrix * p : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
+      void main() { vec3 v = at.xyz - cameraPosition; float d = length( v ); vec3 c = fogOf( v ).rgb / max( fogOf( v ).a, 1e-3 ); float k = size.z * smoothstep( N.x, N.y, d ) * smoothstep( 620.0, 440.0, d ); vC = vec4( c * 1.03, k ); vQ = vec3( position.xy, at.w * 9.0 + uTime * 0.03 ); vec4 p = viewMatrix * vec4( at.xyz, 1.0 ); p.xy += position.xy * size.xy; gl_Position = k > 0.004 && v.x > - 8.0 ? projectionMatrix * p : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
     fragmentShader: `varying vec3 vQ; varying vec4 vC; void main() { float r = 1.0 - dot( vQ.xy, vQ.xy ); if( r <= 0.0 ) discard; float n = 0.62 + 0.38 * sin( vQ.x * 3.7 + vQ.z + 1.4 * sin( vQ.y * 3.1 + vQ.z * 1.7 ) ); gl_FragColor = vec4( vC.rgb, vC.a * r * r * n ); }` });
   const o = new THREE.Mesh(g, m); o.name = 'Mist'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 60; w.scene.add(o); return o;
+}
+
+// Sunbeams in dusty air: through the gaps of a canyon, into the mouth of a tunnel. A few long soft pictures that lie along the light, one draw call.
+// list: [x, y, z, width, length, how bright]: x, y, z is the upper end (where the light comes over the edge); it runs down away from the sun
+export function rays(w, list, { near = 5, fade = 14, color = [1.0, 0.80, 0.52] } = {}) {
+  if (!list.length || w.q.post === false && w.q.lod < 0.6) return null; const L = w.sun, s = new THREE.Vector3(-L.x, -L.y, -L.z).normalize(), p = new THREE.Vector3(1, 0, 0).cross(s).normalize(), A = [], S = [], r = rng(23);
+  for (const [x, y, z, a, b, k] of list) for (const [q, m] of [[-0.34, 0.75], [0.02, 1], [0.36, 0.8]]) { A.push(x + q * a, y, z, r()); S.push(a * (0.30 + 0.16 * r()), b, k * m); }          // three thin sheets one behind the other make a body
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(S), 3)); g.instanceCount = A.length / 4;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, uniforms: { ...U, N: { value: new THREE.Vector2(near, fade) }, D: { value: s }, P: { value: p }, C: { value: new THREE.Vector3(...color) } },
+    vertexShader: `attribute vec4 at; attribute vec3 size; uniform vec2 N; uniform vec3 D, P; uniform float uTime; varying vec3 vQ; varying mediump float vK;
+      void main() { vec3 c = at.xyz + D * position.x * size.y + P * position.y * size.x * ( 1.0 + 0.35 * position.x ); float d = c.x - cameraPosition.x; vK = size.z * smoothstep( N.x, N.y, d ) * smoothstep( 120.0, 60.0, d ); vQ = vec3( position.xy, at.w * 9.0 + uTime * 0.10 ); gl_Position = at.x - cameraPosition.x > -14.0 && at.x - cameraPosition.x < 130.0 ? projectionMatrix * viewMatrix * vec4( c, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
+    fragmentShader: `uniform mediump vec3 C; varying vec3 vQ; varying mediump float vK; void main() { float e = 1.0 - vQ.y * vQ.y, l = smoothstep( 0.0, 0.10, vQ.x ) * smoothstep( 1.0, 0.55, vQ.x ), n = 0.74 + 0.26 * sin( vQ.y * 5.0 + vQ.z + 1.6 * sin( vQ.x * 6.0 - vQ.z * 1.9 ) ); gl_FragColor = vec4( C * ( vK * e * e * l * n ), 1.0 ); }` });
+  const o = new THREE.Mesh(g, m); o.name = 'Rays'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 61; w.scene.add(o); return o;
 }

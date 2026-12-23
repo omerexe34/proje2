@@ -8,6 +8,8 @@ import { DEG, clamp, clamp01, lerp, rng, smoothstep, wrapPi } from '../core/math
 
 // The light strip of a map: chunks of 40 m in two columns, metres → pixels across and along
 export const CHUNK = 40, PAGE = { w: 2048, h: 4096, cols: 2, cw: 1024, ch: 336, pad: 4, zPx: 24, yPx: 12, back: -6.4, front: 2.1, deep: 10 };
+// The page holds 24 chunks = 960 m along the street (steps count as well). On a longer trail every chunk is a little longer, so that the whole of it finds room → metres
+export const chunkOf = (street) => Math.max(CHUNK, street / (PAGE.cols * Math.floor(PAGE.h / PAGE.ch) - 0.001));
 const CLEAR = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 const Q = 4, W = PAGE.w / Q, H = PAGE.h / Q, CW = PAGE.cw / Q, CH = PAGE.ch / Q, DX = 0.1, OUT = { water: 0, mud: 0, damp: 0 };
 
@@ -199,13 +201,13 @@ export class Wet {
     for (const o of T.objects || []) if (!o.side && o.ride && !o.solid) no(o.ride[0] - 0.4, o.ride[1] + 0.2); for (const f of T.features) if (f.lipX !== undefined && f.kind !== 'gap') no(f.lipX - 0.6, f.lipX + 0.4);
   }
   _field(T) {
-    const c = this.cfg, P = PAGE, D = this.data, S = this.S, seed = (T.seed || 1) * 131 + (c.seed || 0), long = c.long ?? 1, K = Math.min(Math.ceil(this.length / CHUNK), P.cols * Math.floor(P.h / P.ch)), n = K * CW, J = Math.min(CH, Math.ceil((P.pad + (P.front - P.back) * P.zPx) / Q) + 1), Z = Float32Array.from({ length: J }, (_, j) => clamp(((j + 0.5) * Q - P.pad) / P.zPx + P.back, P.back, P.front));
+    const c = this.cfg, P = PAGE, D = this.data, S = this.S, seed = (T.seed || 1) * 131 + (c.seed || 0), long = c.long ?? 1, CH_M = this.chunk = chunkOf(this.length), K = Math.min(Math.ceil(this.length / CH_M), P.cols * Math.floor(P.h / P.ch)), n = K * CW, J = Math.min(CH, Math.ceil((P.pad + (P.front - P.back) * P.zPx) / Q) + 1), Z = Float32Array.from({ length: J }, (_, j) => clamp(((j + 0.5) * Q - P.pad) / P.zPx + P.back, P.back, P.front));
     // what the cross-section does with water: it runs along the kerb and stands at the edge stones, the pavement is higher
     const kerb = Z.map((z) => (c.kerb === false ? 0 : 0.60 * Math.exp(-(((z + 4.20) / 0.26) ** 2)) + 0.22 * Math.exp(-(((z - 1.60) / 0.24) ** 2)))), path = Z.map((z) => (z < -4.42 ? -0.42 : z > 1.78 ? -0.5 : 0)), mid = Z.map((z) => Math.exp(-(((z + 0.9) / 1.7) ** 2)));
     const A = new Lumps(seed, 3.6 * long, 1.35 * (0.7 + 0.3 * long), Z), B = new Lumps(seed + 1, 1.45, 0.62, Z), C = new Lumps(seed + 2, 0.55, 0.30, Z), E = new Lumps(seed + 3, 6.5, 2.6, Z), F = new Lumps(seed + 4, 1.9, 0.95, Z), R = new Lumps(seed + 5, 7, 40, Z);
     const raw = new Float32Array(n * J), dry = new Float32Array(n * J), mud = c.mud ? new Float32Array(n * J) : null, hw = new Share(), hd = new Share(), idx = new Int32Array(n), blocks = (T.objects || []).filter((o) => o.solid && !o.side), patches = this.patches = c.mud ? this._patches(T, c.mud, seed) : [], near = [], here = [];
     for (let col = 0, q = 0; col < n; col++) {
-      const m = col % CW, s = ((col / CW) | 0) * CHUNK + ((m + 0.5) * Q - P.pad) / (P.cw - 2 * P.pad) * CHUNK; while (q < S.length - 1 && S[q + 1] <= s) q++; while (q > 0 && S[q] > s) q--; idx[col] = q; if (m & 1 && m < CW - 1) continue;      // every second column, the others lie in between
+      const m = col % CW, s = ((col / CW) | 0) * CH_M + ((m + 0.5) * Q - P.pad) / (P.cw - 2 * P.pad) * CH_M; while (q < S.length - 1 && S[q + 1] <= s) q++; while (q > 0 && S[q] > s) q--; idx[col] = q; if (m & 1 && m < CW - 1) continue;      // every second column, the others lie in between
       A.set(s); B.set(s); C.set(s); E.set(s); F.set(s); R.set(s); near.length = here.length = 0; const x = T.x0 + q * DX, base = this.stay[q] - 1.6 * this.stop[q], run = 0.5 + 0.6 * R.at(0), free = x > T.startX - 6 && x < T.finishX + 20 && !this.step[q];
       for (const b of blocks) if (Math.abs(b.x - x) < 1.8) near.push(b); for (const w of patches) if (Math.abs(s - w.s) < w.a * 1.7) { w.e = ((s - w.s) / w.a) ** 2; w.c = w.z + 0.45 * Math.sin(s * 0.45 + w.k); here.push(w); }
       for (let j = 0, o = col * J; j < J; j++, o++) {
@@ -238,7 +240,7 @@ export class Wet {
   _covered(T, x) { if (T.height(x) > T.street(x) + 0.12) return true; const L = T.decksAt(x); for (let i = 0; i < L.length; i++) if (!L[i].side && x >= L[i].x0 && x <= L[i].x1) return true; return false; }
   // One channel of the map at a place, between the pixels, 0..1
   _read(x, z, n) {
-    const S = this.S, f = clamp((x - this.x0) / DX, 0, S.length - 1.001), i = f | 0, s = lerp(S[i], S[i + 1], f - i), k = Math.floor(s / CHUNK), u = (k % PAGE.cols) * CW + (PAGE.pad + (s / CHUNK - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
+    const S = this.S, f = clamp((x - this.x0) / DX, 0, S.length - 1.001), i = f | 0, s = lerp(S[i], S[i + 1], f - i), k = Math.floor(s / this.chunk), u = (k % PAGE.cols) * CW + (PAGE.pad + (s / this.chunk - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
     return lerp(lerp(D[o], D[o + 4], p), lerp(D[o - W * 4], D[o - W * 4 + 4], p), q) / 255;
   }
   dispose() { this.map.dispose(); this.mirror?.dispose(); }

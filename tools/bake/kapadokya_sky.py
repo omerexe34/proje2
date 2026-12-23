@@ -19,9 +19,9 @@ CELL, NG, OX, OY = 4.0, 2048, 3500.0, 0.0                                       
 VOLCANO = 26500.0, 3700.0
 CFAR, NF, FX, FY = 40.0, 1024, 14000.0, 0.0                                     # the country around it: 41 km, cells of 40 m
 CLOUDS = dict(cov=.25, h=(3600, 4500), S=7600, k=.015, off=(5200, 1900), high=.7, seed=15)
-LAYERS = [(0, '#dcc6a2'), (20, '#ecdcbf'), (44, '#deb491'), (60, '#efdcbd'), (80, '#d99a7c'), (102, '#cd8468'), (120, '#ebcda8'), (140, '#c87f62'), (158, '#e0b184'), (180, '#c17c5c'), (204, '#d8a67c'), (232, '#b17a5a'), (270, '#c2946e')]          # colour of the rock by height
-TINT = dict(hor='#ffc49c', mid='#a8b6de', zen='#3f73bf')                         # the first half hour of the day: deeper than the light that the models were baked with
-AIR = '#b9aecb'                                                                 # thin air close by is lilac, far away it takes the colour of the horizon
+LAYERS = [(0, '#dcc6a2'), (20, '#ecdcbf'), (44, '#deb491'), (60, '#efdcbd'), (80, '#dba686'), (102, '#cf9474'), (120, '#ebcda8'), (140, '#cc906f'), (158, '#e0b184'), (180, '#c58c68'), (204, '#d8a67c'), (232, '#b17a5a'), (270, '#c2946e')]          # colour of the rock by height
+TINT = dict(hor='#ffcb9c', mid='#a6b9df', zen='#3f74c2')                         # the first half hour of the day: deeper than the light that the models were baked with
+AIR = '#b5b1cf'                                                                 # thin air close by is lilac, far away it takes the colour of the horizon
 
 
 def st(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)

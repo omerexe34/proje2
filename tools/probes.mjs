@@ -9,7 +9,7 @@
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import { mapOf } from '../src/game/levels/index.js'; import fs from 'node:fs'; import { spawnSync } from 'node:child_process';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), [id, ...rest] = process.argv.slice(2), a = Object.fromEntries(rest.map((v) => v.split('=')));
 // z: planes of the fronts left and right, y: from how far below the street up to where (metres), rh: height of a row left and right (pixels, two rows each)
-const CITY = { z: [-5.9, 7], y: [-0.6, 13.4], rh: [352, 160] }, VIEW = { balat: CITY, mardin: CITY, liman: { ...CITY, z: [-6.4, 6] }, galata: { ...CITY, z: [-5.8, 2.6] }, uludag: { z: [-6.8, 7], y: [-0.6, 15.4], rh: [304, 208] } }[mapOf(id)];
+const CITY = { z: [-5.9, 7], y: [-0.6, 13.4], rh: [352, 160] }, VIEW = { balat: CITY, mardin: CITY, liman: { ...CITY, z: [-6.4, 6] }, galata: { ...CITY, z: [-5.8, 2.6] }, uludag: { z: [-6.8, 7], y: [-0.6, 15.4], rh: [304, 208] }, kapadokya: { ...CITY, z: [-6.2, 7] } }[mapOf(id)];
 const W = 2048, H = 1024, ROWS = 2, PAD = 6, SX = 3, SY = 2, TURN = 16, EYE = -1.3, UP = 0.12;
 const { server, port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 320, height: 180 } })).newPage(), log = []; p.on('pageerror', (e) => log.push(e.stack || e.message)); p.on('console', (m) => { if (m.type() === 'error') log.push(m.text().slice(0, 300)); });
 await p.addInitScript(() => { try { localStorage.setItem('dik-inis-v1', JSON.stringify({ set: { quality: 'high' } })); } catch { /* private window */ } }); const t0 = Date.now(); await p.goto(`http://127.0.0.1:${port}/index.html?level=${id}`);

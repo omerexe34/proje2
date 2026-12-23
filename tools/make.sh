@@ -15,7 +15,7 @@
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
-  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz) $BAKE_PY -W ignore tools/bake/karadeniz_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
+  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz|kapadokya) $BAKE_PY -W ignore tools/bake/${id}_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
   tiles) $BAKE_PY -W ignore tools/bake/${id}_tiles.py "$@";;
   light) node tools/level.mjs $id "$@";;
   mirror) node tools/probes.mjs $id "$@";;
