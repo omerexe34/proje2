@@ -24,7 +24,7 @@ const paintOf = (trail) => TRAIL_PAINT.find((p) => p.trail === trail)?.name || '
 // The tasks of a trail that are still open and can be done in this way to play, a line for each: before the start and in the pause
 export const taskAims = (G, id, way) => { const L = G.own(id).filter((t) => !t.done && (!t.way || t.way === way)); return L.length ? `<div class="aims">${L.map((t) => `<div>${lineIcon('goals')}<span>${esc(t.text)}</span></div>`).join('')}</div>` : ''; };
 
-const SIZE = [21, 21, 26, 26, 32, 42, 66], AT = { 5: 'te', 10: 'da', 15: 'te', 20: 'de', 25: 'te', 30: 'da', 40: 'ta' };
+const SIZE = [21, 21, 21, 26, 26, 32, 42], AT = { 5: 'te', 10: 'da', 15: 'te', 20: 'de', 25: 'te', 30: 'da', 40: 'ta' };
 export function goalsScreen(ui) {
   let still = 0; const g = ui.g, G = g.ways.goals, ride = () => { ui.show('menu'); const b = ui.scr.querySelector('.go'); if (b.classList.contains('shut')) b.click(); b.click(); };
   const here = () => g.ways.fixed || g.save.d.level;                 // the trail the menu shows: the tasks below are its tasks, and a tap on one starts there
@@ -32,12 +32,12 @@ export function goalsScreen(ui) {
   const row = (q) => { const way = q.way && !q.swap, tag = way ? 'button' : 'div', have = q.n > 1 || q.unit ? `<em>${num(q.have)}/${num(q.n)}${q.unit}</em>` : ''; return `<${tag} class="g3" style="--p:${q.share.toFixed(3)}"${way ? ` data-a="way:${q.way}"` : ''}><span>${esc(q.text)}${have}</span>${q.swap ? `<button data-a="swap:${q.k}">Değiştir</button>` : ''}<b>${icon('gear')}${q.pay}</b>${way ? lineIcon('right', 'go1') : ''}</${tag}>`; };
   const tick = (q) => (q.done ? `<div class="g3 did"><span>${esc(q.text)}</span><b>${lineIcon('check')}</b></div>` : q.k === 'own' ? row(q).replace('data-a="way:', 'data-a="own:') : row(q));
   // the tasks of the trail that is chosen in the menu, and what all three of them bring
-  const tasks = () => { const id = here(), T = G.own(id).map((t) => (g.unlocked(levelById(id)) ? t : { ...t, way: '' })), n = T.filter((t) => t.done).length, P = TRAIL_PAINT.find((p) => p.trail === id); return T.length ? `<h3>${esc(levelById(id).name)}<em>${n}/${T.length}</em></h3><div class="goals3">${T.map(tick).join('')}</div>${P ? `<p class="brings"><i style="background:linear-gradient(120deg, ${P.c[0]} 0 52%, ${P.c[1]} 52% 78%, ${P.c[2]} 78%)"></i>${n < T.length ? `Üçü de bitince ${esc(P.name)} boyası senin` : `${esc(P.name)} boyası garajında`}</p>` : ''}` : ''; };
+  const tasks = () => { const id = here(), T = G.own(id).map((t) => (g.unlocked(levelById(id)) ? t : { ...t, way: '' })), n = T.filter((t) => t.done).length, P = TRAIL_PAINT.find((p) => p.trail === id); return T.length ? `<section class="own"><div class="head"><h3>${esc(levelById(id).name)}<em>${n}/${T.length}</em></h3>${P ? `<p class="brings"><i style="background:linear-gradient(120deg, ${P.c[0]} 0 52%, ${P.c[1]} 52% 78%, ${P.c[2]} 78%)"></i>${n < T.length ? `Ödül: ${esc(P.name)} boyası` : `${esc(P.name)} boyası senin`}</p>` : ''}</div><div class="goals3">${T.map(tick).join('')}</div></section>` : ''; };
   const draw = () => {
     const L = G.level, p = G.present(), at = G.D.n % 7, got = (i) => i < at || (!p && !at), nx = giftAfter(L.level);
     body.innerHTML = `<div class="lv"><b>${L.level}</b><strong>${esc(rankOf(L.level))}<em>${num(L.have)}/${num(L.need)} XP</em></strong><i class="bar"><i style="transform:scaleX(${(L.have / L.need).toFixed(3)})"></i></i>${nx ? `<span>Seviye ${nx.level}’${AT[nx.level] || 'de'} ${esc(itemName(nx.item).toLocaleLowerCase('tr-TR'))} senin</span>` : ''}</div>
       <div class="goals3">${G.list.map(row).join('')}${tick(G.week)}</div>${tasks()}
-      <div class="gift"><h3>Günlük hediye</h3><div class="days">${PRESENTS.map((v, i) => `<div class="${got(i) ? 'got' : p && i === at ? 'now' : ''}" style="--s:${SIZE[i]}px">${v}</div>`).join('')}</div>${p ? '' : `<p>Bugünkünü aldın, yarın ${PRESENTS[at]} dişli var</p>`}</div>`;
+      <div class="gift"><h3>Günlük hediye<em>${p ? '' : `bugünkünü aldın, yarın ${PRESENTS[at]}`}</em></h3><div class="days">${PRESENTS.map((v, i) => `<div class="${got(i) ? 'got' : p && i === at ? 'now' : ''}" style="--s:${SIZE[i]}px">${v}</div>`).join('')}</div></div>`;
     go.dataset.a = p ? 'take' : 'play'; go.innerHTML = p ? `Hediyeni al ${icon('gear')}${p.n}` : 'Sür';
   };
   draw(); return n;
