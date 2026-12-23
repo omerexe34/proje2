@@ -360,11 +360,11 @@ def gas_bottles(name='gas_bottles', seed=59):
 # ---------------------------------------------------------------------------------------------------- all of them
 # Flowers of the stand: a round head has a wide and a narrow ring and a tip, what the leaves hide below is not built
 def _bloom(b, x, y, z, r, kind, d=(0, -0.3, 1)):
-    if kind.startswith('tulip') or kind in ('daisy', 'gerbera'): return T_bloom(b, x, y, z, r, kind, d)
+    if kind in ('daisy', 'gerbera'): return T_bloom(b, x, y, z, r, kind, d)
     a, c = T.FLOWERS[kind]; m = P.fruit('fl_' + kind, a, c, .75, vary=.16); m.soft = .3; M, _ = P.frame((x, y, z), (x + d[0], y + d[1], z + d[2]), (0, 1, 0)); R = np.eye(4); R[:3, 0], R[:3, 1], R[:3, 2] = (0, 1, 0), (0, 0, 1), (1, 0, 0)
-    with b.at(m=M @ R): turn(b, [(r * .97, -r * .20), (r * .80, r * .42), (0, r * .70)], m, 7)
+    with b.at(m=M @ R): turn(b, *(([(r * .34, -r * .6), (r * .78, r * .05), (r * .54, r * .95), (0, r * .70)], m, 5) if kind.startswith('tulip') else ([(r * .97, -r * .20), (r * .80, r * .42), (0, r * .70)], m, 7 if r > .034 else 6)))
 def _bouquet(b, x, y, z, R, h, kinds, n, r, lf, lean=(0, -.12)):
-    for i in range(7): a = TAU * i / 7 + b.r.uniform(-.2, .2); T.leaf_(b, (x + R * .5 * math.cos(a), y + R * .5 * math.sin(a), z), (math.cos(a) * .9 + lean[0], math.sin(a) * .9 + lean[1], 1.2), h * b.r.uniform(.80, 1.05), R * .80, lf, .4)
+    for i in range(6): a = TAU * i / 6 + b.r.uniform(-.2, .2); T.leaf_(b, (x + R * .5 * math.cos(a), y + R * .5 * math.sin(a), z), (math.cos(a) * .9 + lean[0], math.sin(a) * .9 + lean[1], 1.2), h * b.r.uniform(.80, 1.05), R * .80, lf, .4)
     for i in range(n):
         q = (i + .5) / n; t = i * 2.39996; e = math.sqrt(q); dx, dy = e * math.cos(t), e * math.sin(t); _bloom(b, x + dx * R * 1.25 + lean[0] * h * .4, y + dy * R * 1.25 + lean[1] * h * .4, z + h * (1.02 - .38 * q) + b.r.uniform(-.012, .012), r * b.r.uniform(.94, 1.14), kinds[int(b.r.integers(len(kinds)))], (dx * .8, dy * .8 - .25, 1. - .4 * q))
 def _bucket(b, x, y, z, r, h, m, n=11):
