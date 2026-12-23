@@ -8,7 +8,7 @@ E = 240.0; TURN = ('turn', E / 180); ALLQ = (slice(0, None), slice(0, None))
 def sleeve(v0, v1, k=0, h=2.6, code=('s', 1.3), rough=.90, pitch=2.0):
     """A knitted tube from v0 to v1 with rims that turn under."""
     k = k or K * 1.16; w, hh = (int(math.ceil(x / 16)) * 16 for x in ((v1 - v0 + 26) * k + 16, (E + 3) * k)); S = Sheet(w, hh); r = Relief(S, TURN, (-1, E + 1.5, v0 - 13, v1 + 13), (0, 0), k, 1, 1, 'legR'); n = 15; u = np.linspace(0, E, n + 1); m = int(round((v1 - v0) / 18)); v = np.linspace(v0, v1, m + 1)
-    dom = np.vstack([np.c_[u, np.full(n + 1, float(v0))], np.c_[np.full(m - 1, E), v[1:-1]], np.c_[u[::-1], np.full(n + 1, float(v1))]]); r.body(np.array([(-E - 90, v0), (E + 90, v0), (E + 90, v1), (-E - 90, v1)], float), dom, h, 2.2, rough, code, under=(-7.0, 9.0)); r.seam_u = E; r.knit(ALLQ, np.clip(-r.dist / 2, 0, 1), pitch, .16, rough); r.ends = (v0, v1); return S, r
+    dom = np.vstack([np.c_[u, np.full(n + 1, float(v0))], np.c_[np.full(m - 1, E), v[1:-1]], np.c_[u[::-1], np.full(n + 1, float(v1))]]); r.body(np.array([(-E - 90, v0), (E + 90, v0), (E + 90, v1), (-E - 90, v1)], float), dom, h, 2.2, rough, code, under=(-12.0, 11.0)); r.seam_u = E; r.knit(ALLQ, np.clip(-r.dist / 2, 0, 1), pitch, .16, rough); r.ends = (v0, v1); return S, r
 
 
 def cuff(r, a, b, code=1, mm=.9, pitch=3.0):
