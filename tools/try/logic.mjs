@@ -1,13 +1,13 @@
 // The real game without a page (dry.mjs), ridden by robot hands: every way to play on every trail to its end, twenty rounds, the tour through all trails, old and broken saves, interruptions
 // at bad moments, rewards. Says what is wrong and ends with 1 then.
-//   node tools/try/logic.mjs [part,part…] [trail,trail…] [number]      parts: list saves stops pay ways tour laps (default: all of them, about a minute)
+//   node tools/try/logic.mjs [part,part…] [trail,trail… or -] [number]      parts: list saves stops pay ways tour laps (default: all of them, about a minute)
 // Every run is the same as the last one; another number puts other things in the way of the riders.
 // All trails are open here, also those that are still hidden in the game (soon: true).
 import { game, ride, until, nap, L, box, clock, phone, page, logs } from './dry.mjs';
 import { trailOf, dayOf } from '../../src/game/goals.js';
 import { Tour } from '../../src/game/tour.js';
 
-const ALL = ['list', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
+const ALL = ['list', 'saves', 'stops', 'pay', 'ways', 'tour', 'laps'], [what = 'all', only = '', seed = '1'] = process.argv.slice(2).map((a) => (a === '-' ? undefined : a)), parts = what === 'all' ? ALL : what.split(','), t0 = performance.now(), bad = [];
 const NOON = new Date(2026, 11, 20, 12).getTime() + +seed * 7;      // (what stands in the way is dealt by the clock)
 let n = 0; const ok = (yes, text) => { n++; if (!yes) { bad.push(text); console.log('  WRONG  ' + text); } return yes; }, is = (a, b, text) => ok(a === b, `${text}: ${JSON.stringify(a)} and not ${JSON.stringify(b)}`), sec = () => ((performance.now() - t0) / 1000).toFixed(0) + ' s';
 const done = (stars = [true, true, true]) => ({ score: 1000, time: 300, gears: 5, stars, trick: 0, trickName: '', runs: 1 });
@@ -132,7 +132,8 @@ await part('tour', async () => {
 // ---- twenty rounds, faster and faster; a fall does not end them here -------------------------------------------------------------
 await part('laps', async () => {
   for (const id of only ? trails() : ['balat', 'karadeniz']) {
-    const g = await game({ save: FULL() }); await go(g, 'last', id); const M = g.ways.mode, on = M.on, r = g.run; M.on = function (e) { on.call(this, e); this.over = this.run.over = false; }; const t = [], falls = []; let c = r.clock, f = 0; const s = ride(g, 2400, { stop: () => { if (r.lap > t.length) { t.push(r.clock - c); falls.push(r.crashes - f); c = r.clock; f = r.crashes; } return r.lap >= 20; } });
+    const g = await game({ save: FULL() }); await go(g, 'last', id); const M = g.ways.mode, on = M.on, r = g.run; M.on = function (e) { on.call(this, e); this.over = this.run.over = false; }; const t = [], falls = []; let c = r.clock, f = 0, was = r.state, back = -9, soon = 0; const s = ride(g, 2400, { stop: () => { if (r.state !== was) { was = r.state; if (was === 'ride') back = r.clock; else if (was === 'crash' && r.clock - back < 1.5 && M.hazards.list.some((o) => o.hit && o.K.hard && Math.abs(o.x - r.sim.x) < 3)) soon++; } if (r.lap > t.length) { t.push(r.clock - c); falls.push(r.crashes - f); c = r.clock; f = r.crashes; } return r.lap >= 20; } });
+    is(soon, 0, `${id}: put back right in front of something that throws him down again`);
     is(r.lap, 20, `${id}: rounds in ${s.toFixed(0)} s, he is at ${r.sim.x.toFixed(0)} m (${r.state})`); ok(Number.isFinite(r.sim.y) && Math.abs(r.sim.y) < 5e3, `${id}: height after twenty rounds ${r.sim.y}`); ok(r.got > 500 && r.got < 6000, `${id}: gears of twenty rounds ${r.got}`); ok(r.events.length < 50 && M.hazards.list.length < 60, `${id}: something piles up`); if (t.length > 2) ok(Math.max(...t) < 6 * Math.min(...t), `${id}: a round takes ${Math.max(...t).toFixed(0)} s`); g.pause(); g.quit(); is(g.state, 'results', `${id}: leaving after twenty rounds`); finite(g.results, id); clean(g, `${id}, twenty rounds`); console.log(`       ${id.padEnd(10)}rounds ${t.map((x) => x.toFixed(0)).join(' ')} s, falls ${falls.join(' ')}`);
   }
 });

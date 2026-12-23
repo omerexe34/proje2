@@ -74,4 +74,6 @@ export class Hazards {
   // Rolls down the street, bounces on the steps and between the kerb and the edge
   _move(o, K, dt, T) { o.v += (o.want - o.v) * Math.min(1, dt * 1.6); o.x += o.v * dt; o.z += o.vz * dt; if (o.z < L0 + 0.1) { o.z = L0 + 0.1; o.vz = Math.abs(o.vz); } if (o.z > L1 - 0.2) { o.z = L1 - 0.2; o.vz = -Math.abs(o.vz); } o.a += o.v / K.r * dt; o.vy -= 10.4 * dt; o.y += o.vy * dt; const g = T.street(o.x) + K.r; if (o.y < g) { const v = (g - o.y) / Math.max(dt, 1e-3); o.y = g; o.vy = Math.max(o.vy < -1.6 ? -o.vy * 0.38 : 0, Math.min(v, 0)); } }
   _break(o, why) { o.on = false; this.version++; void why; }
+  // Somebody is put back on the street at x: nothing to fall over stands in his way for the first two seconds, and nothing rolls into his back
+  clear(x) { for (const o of this.list) if (o.on && o.K.hard && (o.wait ? o.home > x + 6 && o.home < x + 14 : o.x > x - (o.K.roll ? 12 : 2) && o.x < x + 24)) this._break(o, 'away'); }
 }
