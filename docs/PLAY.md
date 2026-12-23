@@ -45,8 +45,18 @@ One picture, white type on it, a single colour.
 * `--ink` asphalt, white, and one orange-red (`--go`). It is only for the one thing to press next, for progress, earned stars, something new, and danger in the mirror. What is chosen is white with dark type.
 * No boxes around entries: a line between them. Sheets come from below, their upper edge falls to the right like a trail. The thin line under a name is the real profile of that trail.
 * The main button always lies at the bottom, under the thumb. Everything that is pressed is at least 44 px high, no type below 13 px.
+* The button for the next ride, on the first and on the last screen, carries the hill it goes down as its upper edge (`ui.rideButton()`).
+* While riding one voice speaks at a time. A landing is one message: the trick, below it the name of the jump. What loses its place within 0.65 s becomes the second line of the next call, so that nothing won flashes by unread. Neighbours never talk into a tip or a call and say nothing twice before everything has been said; a pennant waits until it is quiet. `node tools/try/first.mjs <out>` rides the first three rides of a newcomer, lists every message with its time and takes its picture: stay below 35 in the first ride.
 * While riding nothing asks the page for its layout, and numbers are written only when they change (`ui.sayW`, `src/ui/ui.js`): one such question costs more than drawing the whole display.
 * Pictures of the menu: `node tools/heroes.mjs` takes them in the real game (`assets/ui/hero/`). Icon, start picture and store pictures: `tools/mobile/*.mjs`.
+
+## What is kept, and what happens at bad moments
+
+* Everything that comes from the store goes through `heal()` (`src/game/heal.js`): numbers that are none, names that do not exist, settings out of range. A new field in the save gets its line there. `save.earn()` takes no number that is none.
+* `save.d.open` lists the trails that have been open once: they stay open, even when `need` goes up in a later version.
+* The app is closed in the background (`_note()`, `_noted()`, `_goOn()` in `src/game.js`): a race goes on for one hour, the tour for twelve, also when it was between two trails. The other ways end, but their gears and records count. Every payment happens once.
+* A trail that is ready while another app or a call is in front waits behind the pause screen (`away`). In the ways without an end the ride stops when nobody has touched anything for 40 seconds (`Ways.seen()`), or it would earn gears all night.
+* `node tools/try/logic.mjs` plays the real game without a page in about a minute: every way on every trail, twenty rounds, the tour through all trails, old and broken saves, interruptions, rewards. `node tools/try/stops.mjs` does the bad moments in the real page. Both end with 1 when something is wrong; run the first after every change of the rules.
 
 ## Never stop while riding
 
