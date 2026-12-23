@@ -10,7 +10,8 @@ const some = (v, most = MOST) => (typeof v === 'number' && v > 0 ? Math.min(most
 const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v), words = (L, most) => (Array.isArray(L) ? [...new Set(L.filter((s) => typeof s === 'string' && s))].slice(-most) : []);
 const VALUES = { quality: ['auto', 'low', 'medium', 'high', 'ultra'], help: ['easy', 'normal', 'expert'], dist: ['near', 'mid', 'far'], touch: ['auto', 'on', 'off'], view: ['auto', 'behind', 'side'] }, REACH = { music: [0, 1], sfx: [0, 1], touchSize: [0.6, 1.6] };
 // Trails that asked for fewer stars in an earlier version: who had them open keeps them open
-const ONCE = { mardin: 1, liman: 3, uludag: 5, galata: 8 };
+const ONCE = { mardin: 1, liman: 3, uludag: 5, galata: 8 };              // the first version
+const THEN = { mardin: 1, fener: 2, liman: 3, kapadokya: 4, uludag: 5, midyat: 7, karadeniz: 8, galata: 9, tersane: 11, sarialan: 13, karakoy: 15 };      // those that brought the ways to play. Later ones write down themselves what is open
 
 // d: the stored game, already of the right shape (kinds of values, see merge() in core/save.js); base: a new game; old: as it was stored
 export function heal(d, base, old = {}) {
@@ -38,6 +39,6 @@ export function heal(d, base, old = {}) {
   for (const [k, list] of Object.entries(VALUES)) if (!list.includes(S[k])) S[k] = base.set[k];
   for (const [k, [lo, hi]] of Object.entries(REACH)) S[k] = Math.min(hi, Math.max(lo, S[k]));
   // Trails that have been open once stay open, whatever the list asks for today
-  d.open = words(d.open, 40); if (!old?.modes) for (const [id, n] of Object.entries(ONCE)) if (stars >= n && !d.open.includes(id)) d.open.push(id);
+  d.open = words(d.open, 40); for (const [id, n] of Object.entries(!old?.modes ? ONCE : Array.isArray(old.open) ? {} : THEN)) if (stars >= n && !d.open.includes(id)) d.open.push(id);
   return d;
 }

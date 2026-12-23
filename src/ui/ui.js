@@ -110,7 +110,10 @@ export class UI {
     // (the middle belongs to one: a new trick takes it from the call before, a call that comes later keeps it)
     { const raw = d.live || ''; if (L.raw !== raw) { L.raw = raw; if (raw && this.big && !(this.big.crazy && now - this.big.t < 900)) this._quiet(); } }
     const lv = this.big ? '' : d.live || ''; if (L.live !== lv) { L.live = lv; e.live.hidden = !lv; e.live.classList.toggle('long', lv.length > 15); if (lv) { this._word(); e.live.innerHTML = `${esc(lv)}<small></small>`; } L.lp = null; } if (lv && L.lp !== d.livePts) { L.lp = d.livePts; e.live.lastElementChild.textContent = d.livePts ? '+' + num(d.livePts) : ''; }
-    flip('low', e.live, 'low', !!d.low); flip('lo', this.h, 'lo', !!(lv && d.low)); flip('free', this.root, 'free', !!g.run?.free);
+    // nothing that is written stands on his helmet or trunk: a word in the middle that he reaches with them hangs from the left edge beside him from then on, as long as it lasts
+    this.at = d; if (!lv) { L.side = L.gone = false; L.of = ''; } else { const k = d.livePts ? lv + '+' : lv, fresh = L.of !== k; if (fresh) { L.of = k; L.box = this._box(e.live, L.box); } if (L.side) L.gone ||= this._over(L.box); else if (this._hit(L.box, 6, fresh)) { L.side = true; e.live.classList.add('low'); this._box(e.live, L.box); } }
+    { const B = this.big; if (B?.side) { if (!B.gone && this._over(B)) { B.gone = true; B.n.classList.add('gone'); } } else if (B && this._hit(B, 2)) this._aside(B); }
+    flip('low', e.live, 'low', !!L.side); flip('away', e.live, 'gone', !!L.gone); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
     { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told || this.say) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud' && !e.pts.firstChild && this._calm(1.2, false)) { this.flag = { html: this.news[0], t: now }; this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
       if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && !first && d.flow > 0.5 && d.air === 0 && !T.crazy && !this.say && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride' && this._calm(3.4)) this.hint('crazy'); }
@@ -126,12 +129,19 @@ export class UI {
     const F = this.flag, t = performance.now(); if (tip && this.tip) this._noTip(); this._hush(); clearTimeout(this._nextT); clearTimeout(this._slipT); this.slip = this.flag = null;
     if (F && t < (this.flagT || 0) && t - F.t < 1200) this.news.unshift(F.html); this.flagT = 0; if (this.e.pts.firstChild) this.e.pts.replaceChildren();
   }
-  // The middle: the trick, an escape, a fall. Its size comes from the number of its letters, nothing is measured
+  // Where a word in the middle ends, and how far it reaches to both sides
+  _box(n, B = {}) { B.from = n.offsetTop; B.end = B.from + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
+  // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
+  _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
+  _aside(B) { B.side = true; B.n.classList.add('low'); this._box(B.n, B); }
+  // He leans into it even there (a trick with his whole body): then it goes, the call after the landing says it all
+  _over(B) { const d = this.at; return !!d && d.left < B.half * 2 && d.top < B.end && d.base > B.from; }
+  // The middle: the trick, an escape, a fall. Its size comes from the number of its letters
   toast(html, cls = '', ms = 1350) {
     const was = cls === 'crash' || cls === 'crazyt' ? '' : this._unread(); this._quiet(); const key = html.split('<')[0].replace(/[!?]$/, ''), up = innerHeight > innerWidth, own = cls === 'crash' || cls === 'crazyt', long = !own && key.length > 15, t = el(`<div class="toast ${cls}${long && !/long/.test(cls) ? ' long' : ''}" style="animation-duration:${ms}ms">${html}</div>`), size = Math.min(up ? innerWidth * 0.14 : innerWidth * 0.1, 64), fit = innerWidth * 0.94 / (key.length * 0.46);
     if (!own && !long && key && fit < size) t.style.fontSize = Math.floor(fit) + 'px'; if (was) { let q = t.querySelector('small'); if (!q) t.append(q = document.createElement('small')); q.insertAdjacentHTML('beforeend', was); ms += 400; t.style.animationDuration = ms + 'ms'; if (this.just) this.just.n = t; }
     if (this.tip && !this.tip.ok && this.g.teach?.id === this.tip.id) this.g.teach = null; this._word();
-    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); return t;
+    this.over.append(t); this.big = { n: t, key, t: performance.now(), crazy: cls === 'crazyt', crash: cls === 'crash' }; t.addEventListener('animationend', () => t.remove()); clearTimeout(this._bigT); this._bigT = setTimeout(() => this._quiet(), ms); if (this._hit(this._box(t, this.big), 2, true)) this._aside(this.big); return t;
   }
   // Points in the middle that nobody could have read yet (a trick, and at once the escape or the rush that came with it): their name and number, for the second line of the next call
   _unread() { const B = this.big, p = B && !B.crash && !B.crazy && performance.now() - B.t < 650 && B.n.querySelector('small')?.firstChild?.data?.match(/\+[\d.]+/); return p ? `<i>${esc(B.key)} ${p[0]}</i>` : ''; }
@@ -146,7 +156,7 @@ export class UI {
   _paid(name, pts) { const t = performance.now(), P = this.pay?.name === name && t - this.pay.t < 1400 ? this.pay : (this.pay = { name, n: 0, sum: 0 }); P.n++; P.sum += pts; P.t = t; return P; }
   _star(i, text) { if (!this.g.save.best(this.g.def.id)?.stars[i]) this.news.push(`${icon('star')}<span>${text}</span>`); }
   // just: what this landing has brought a moment ago. The name of the jump joins it, so that a landing is one message and not two
-  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { t: performance.now(), n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade) }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(said(s.name))}</span><b>+${num(s.points)}</b>`); } }
+  landed(e) { const s = e.scored; this.just = null; if (!s?.points) return; if (s.tricks) this.just = { n: this.toast(`${esc(s.name)}<small>${GRADE[e.grade] || ''}+${num(s.points)}</small>`, e.grade), t: performance.now() }; else if (e.air >= 1.5) { this.just = { t: performance.now(), pts: s.points }; this._slip(`<span>${esc(said(s.name))}</span><b>+${num(s.points)}</b>`); } }
   crashed(e, lives) {
     const T = this.s.taught, k = 'fall:' + e.reason, [head, help] = OUCH[e.reason] || OUCH.default; let sub = help; if (lives > 0) sub = `${lives} can kaldı`; else if ((T[k] || 0) >= 2) sub = pick(JOKE); this._noTip(); if (lives === 0) { this.toast('Yolun sonu!', 'crash'); return; }
     T[k] = (T[k] || 0) + 1; T.fall = (T.fall || 0) + 1; this.g.save.write(); this.toast(`${head}<small>${sub}${T.fall < 3 ? `<br>${this.touch ? 'Dokun' : 'Boşluğa bas'}, devam et` : ''}</small>`, 'crash', 2300);
@@ -155,7 +165,7 @@ export class UI {
     const T = this.s.taught, B = this.big, name = said((e.name || 'Kırdın').replace(/!$/, '')); if (e.timed) { this._ring(); if (T.timed >= 3) return; T.timed = (T.timed || 0) + 1; if (this.tip?.id === 'jump') { this._answer(`Tam zamanında<br>+${num(e.points)}`); return; } }
     // its name stands in the middle already (a transfer, an escape): then the points go there as well
     if (B && B.key === name) { let s = B.n.querySelector('small'); if (!s) B.n.append(s = document.createElement('small')); if (s.firstChild?.nodeType === 3) s.firstChild.data = '+' + num(e.points); else s.prepend('+' + num(e.points)); return; }
-    const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
+    const J = this.just, now = J && !e.timed && !e.smash && performance.now() - J.t < 100; this.just = null; if (now && J.n?.isConnected) { J.n.lastElementChild.insertAdjacentHTML('beforeend', `<i>${esc(name)} +${num(e.points)}</i>`); if (this.big?.n === J.n) this._box(J.n, this.big); return; } if (now && J.pts) { this.slip = null; this._slip(`<span>${esc(name)}</span><b>+${num(e.points + J.pts)}</b>`); return; }
     // (one crate is no news, a row of them is)
     const P = this._paid(name, e.points); if (e.smash && P.n < 3) return; this._slip(`<span>${esc(name)}${P.n > 1 ? ' ×' + P.n : ''}</span><b>+${num(P.sum)}</b>`, 'ln', 1700, name);
   }
@@ -163,7 +173,7 @@ export class UI {
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
   // (who has read three times what it does sees the trick that has brought it)
-  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; const know = T.rush > 3; this.toast(`<span>DELİ MOD</span>${know && !was ? '' : `<small>${know ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`}`, 'crazyt', know ? 1200 : 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
@@ -187,7 +197,7 @@ export class UI {
   // and who has just said something does not call after the slipper as well (only the warning before a slipper cuts off the sentence before it)
   shout(kind, what) {
     const t = performance.now(), end = what === 'take' || what === 'caught', rest = kind === 'dayi' && what === 'shout' ? 2400 : what === 'miss' ? 600 : -1e9; if (!end && (this.tip || this.big || this.last.live || (what !== 'throw' && what !== 'start' && this.e.pts.firstChild) || t < (this.flagT || 0) || t < (this.sayEnd || 0) + rest)) return; const s = lineOf(kind, what); if (!s) return;
-    if (end) this._quiet(); this._word(); this.sayT = t; const n = this.say = el(`<div class="say">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
+    if (end) this._quiet(); this._word(); this.sayT = t; const n = this.say = el(`<div class="say${end ? ' end' : ''}">${s}</div>`), ms = what === 'take' ? 3200 : 1700; this.over.append(n); this.sayW = n.offsetWidth; this.sayAt = 0; this.sayEnd = t + ms; this._sayT = setTimeout(() => this._hush(), ms);
   }
   _hush() { clearTimeout(this._sayT); this.say?.remove(); this.say = null; }
   // The same words for the small line of a call: “Oh olsun!”
@@ -291,9 +301,9 @@ export class UI {
     const g = this.g, line = (a, t) => `<button data-a="${a}">${t}</button>`;
     // (on a borrowed bike it says so, and there is a way back to it in the shop)
     const B = g.tour ? null : lent(g); if (B) return this.page('low', `<h2>Deneme sürüşü</h2><p class="know">${esc(B.name)}, dükkânda ${num(g.market.price(B.id))} dişli</p>${wayPause(g.ways)}<div class="list">${line('shop', 'Bitir, dükkâna dön')}${line('re', 'Baştan, kendi bisikletinle')}${line('settings', 'Ayarlar')}${line('quit', 'Bitir, menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
-      { go: () => g.resume(), to: (x) => { g.ways.mode?.back?.(+x); g.resume(); }, re: () => { g.audio?.resume?.(); g.restart(); }, shop: () => g.shop(), quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); } });
+      { go: () => g.resume(), to: (x) => g.from(+x), re: () => { g.audio?.resume?.(); g.restart(); }, shop: () => g.shop(), quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); } });
     return this.page('low', `<h2>Mola</h2>${this.last.map ? '' : `<p>Yarım kalan sürüşün: ${esc(g.def.name)}, ${clockText(g.run.time)}</p>`}${wayPause(g.ways)}${g.tour ? '' : this.aims()}<div class="list">${g.tour ? '' : line('re', 'Baştan başla')}${line('settings', 'Ayarlar')}${line('help', 'Nasıl oynanır')}${line('quit', g.tour ? 'Turu bitir' : g.ways.mode?.loop && (g.ways.mode.far ?? g.run.metres) >= 150 ? 'Burada bitir' : 'Menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
-      { go: () => g.resume(), to: (x) => { g.ways.mode?.back?.(+x); g.resume(); }, re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } });
+      { go: () => g.resume(), to: (x) => g.from(+x), re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } });
   }
   _help() {
     const t = this.touch, K = (...k) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`, B = (x, c = '') => `<span><i class="big ${c}">${x}</i></span>`, easy = this.s.set.help === 'easy', jump = 'Basılı tut, rampanın ucunda bırak.', any = 'Havada bas: oyun bir hareket seçer.';
@@ -336,10 +346,10 @@ export class UI {
     // (what is new is never swallowed by something else that is new: at most two lines)
     { const L = [unlocked?.length ? line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`) : '', tried(g), won ? line(won) : ''].filter(Boolean); if (L.length) return L.slice(0, 2).join(''); }
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
-    if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
+    if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch && this.s.set.help !== 'easy' ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git' /* (Kolay has no stick) */}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
     const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`);
-    const L = LEVELS.filter((l) => l.ready && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
+    const L = LEVELS.filter((l) => l.ready && !l.endless && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
   }
   // The big number runs up to what was reached
   count(n, v, unit = '') { const e = n.querySelector('.sum'); if (!e || v < 20 || calmly()) return; let t0 = 0; const go = (t) => { t0 ||= t; const k = Math.min(1, (t - t0) / 650); e.textContent = num(v * (1 - (1 - k) ** 3)) + unit; if (k < 1 && e.isConnected) requestAnimationFrame(go); }; e.textContent = 0 + unit; requestAnimationFrame(go); }

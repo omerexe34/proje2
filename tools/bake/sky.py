@@ -98,7 +98,7 @@ def march(B, D, dirs, sd, h0, h1, cov, S, ox, oy, k_ext, steps, jit, far):
 # A picture can keep more of its pixels for the part a trail looks at: [(angle, share of the picture up to there), …] for azimuth and elevation (from below), the same numbers as in skyArea.
 # On a ride the sky is seen between azimuth 74 and 106 and between -18 and +15 degrees (measured on all trails), a phone shows about 35 points per degree there.
 AM, EM = [], []
-WIDE = [(30., .14), (70., .40), (110., .90)], [(-18., .04), (16., .70)]                # the maps painted by far.py
+ROUND = [(-50., .078), (-20., .10), (30., .198), (70., .374), (110., .813), (150., .95)], [(-20., .04), (15., .69)]      # maps painted all around: skyArea [-130, 230, -28, 52, …]. The picture meets its own beginning behind the rider's right shoulder
 
 
 def place(v, a, b, m): return np.interp(v, [a, *[q for q, _ in m], b], [0, *[t for _, t in m], 1])
@@ -128,7 +128,7 @@ def heaps(c, f, L, rng):
     import cumulus as C
     if 'lit' in c: a, e = np.radians(c['lit']); L = np.array((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)), np.float32)
     n = 128; T = _worley(n, 8, c['seed'] + 40) * .56 + _worley(n, 16, c['seed'] + 41) * .28 + _worley(n, 32, c['seed'] + 42) * .16; r = np.random.default_rng(c['seed']); kinds = [(c['tall'][0] + (c['tall'][1] - c['tall'][0]) * r.random(), int(r.integers(*c.get('lobes', (4, 10))))) for _ in range(c.get('kinds', 10))]
-    G = C.shapes(T, L, c['seed'], kinds); r = np.random.default_rng(c.get('spot', c['seed'])); I = C.place(r, c['n'], c['size'], c['base'], kinds, near=c.get('near', 2600.), far=c.get('far', 42000.)); return C.walk(G, T, I, f, L.astype(np.float64), rng.random(len(f)).astype(np.float64), c.get('k', 34.))
+    G = C.shapes(T, L, c['seed'], kinds); r = np.random.default_rng(c.get('spot', c['seed'])); I = C.place(r, c['n'], c['size'], c['base'], kinds, near=c.get('near', 2600.), far=c.get('far', 42000.), **(dict(a0=-130., a1=230.) if A1 - A0 > 359 else {})); return C.walk(G, T, I, f, L.astype(np.float64), rng.random(len(f)).astype(np.float64), c.get('k', 34.))
 
 
 def paint(look, d, size, seed=1, steps=56):
@@ -159,15 +159,15 @@ def _streaks(u, v, seed):
     """Cirrus: combed fibres in patches, a little bent. u, v: metres in the plane of the ice clouds."""
     o = np.zeros(len(u), np.float32)
     for i in nb.prange(len(u)):
-        x, y = u[i] / 1000, v[i] / 1000; a, b = x * .90 + y * .44, -x * .44 + y * .90; b += 2.6 * _soft(a / 17, b / 23, seed) + .7 * _soft(a / 6, b / 9, seed + 1); m = _soft(a / 21 + 3.1, b / 9.5, seed + 2) + .5 * _soft(a / 9, b / 4.6 + 1.7, seed + 3) + .06
+        x, y = u[i] / 1000, v[i] / 1000; a, b = x * .90 + y * .44, -x * .44 + y * .90; b += 2.6 * _soft(a / 17, b / 23, seed) + .7 * _soft(a / 6, b / 9, seed + 1) + .45 * _soft(a / 2.6, b / 3.1, seed + 8); m = _soft(a / 21 + 3.1, b / 9.5, seed + 2) + .5 * _soft(a / 9, b / 4.6 + 1.7, seed + 3) + .06
         if m <= 0: continue
-        f = _soft(a / 11, b / 1.5, seed + 4) + .62 * _soft(a / 6.3, b / .62, seed + 5) + .36 * _soft(a / 3.6, b / .27, seed + 6) + .2 * _soft(a / 2.1, b / .12, seed + 7); o[i] = min(1.0, m * 2.6) ** 1.3 * max(0.0, min(1.0, .42 + f * .95)) ** 1.5
+        f = _soft(a / 11, b / 1.5, seed + 4) + .62 * _soft(a / 6.3, b / .62, seed + 5) + .26 * _soft(a / 3.6, b / .34, seed + 6) + .12 * _soft(a / 1.9, b / .2, seed + 7) + .22 * _soft(a / 1.3, b / .9, seed + 9); o[i] = min(1.0, m * 2.6) ** 1.3 * max(0.0, min(1.0, .46 + f * .80)) ** 1.5
     return o
 
 
 def stars(look, img, size):
     """Night: a few hundred faint stars and the moon's glow."""
-    w, h = size; rng = np.random.default_rng(4); n = 900; e = np.arcsin(rng.random(n)) * 180 / math.pi; a = rng.uniform(A0, A1, n); x = (place(a, A0, A1, AM) * w).astype(int); y = ((1 - place(e, E0, E1, EM)) * h).astype(int); k = (y >= 0) & (y < h - 1) & (x < w - 1) & (e > 7); m = rng.random(n) ** 5 * .5 + .03
+    w, h = size; rng = np.random.default_rng(4); n = int(900 * (A1 - A0) / 160); e = np.arcsin(rng.random(n)) * 180 / math.pi; a = rng.uniform(A0, A1, n); x = (place(a, A0, A1, AM) * w).astype(int); y = ((1 - place(e, E0, E1, EM)) * h).astype(int); k = (y >= 0) & (y < h - 1) & (x < w - 1) & (e > 7); m = rng.random(n) ** 5 * .5 + .03
     for i in np.nonzero(k)[0]: img[y[i], x[i]] += m[i] * np.array((.85, .92, 1.0)) * min(1, (e[i] - 7) / 14)
     return img
 

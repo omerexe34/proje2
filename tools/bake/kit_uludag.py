@@ -10,6 +10,8 @@ import argparse, os, pickle, sys, tempfile, time, traceback
 import numpy as np
 import bake as K
 import kit_uludag_green as G
+import kit_uludag_trees as T
+import kit_uludag_brush as U
 import surf as S
 from bake import bake, bake_many, save_kit, show
 from kit_street import Baked, slim
@@ -21,7 +23,7 @@ EYES = np.array([(-14., -4., 4.)], np.float32)                                  
 
 def models():
     import importlib
-    o = {**G.TREES, **G.LEAVES, **G.UNDER}
+    o = {**T.TREES, **T.LEAVES, **U.UNDER}
     for n in ('rocks', 'wood', 'houses'):
         if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'kit_uludag_{n}.py')): o.update(importlib.import_module('kit_uludag_' + n).PROPS)
     return o
@@ -29,11 +31,11 @@ def models():
 
 # set: (width, height of the picture, models, WebP quality)
 SETS = {
-    'firs': (2048, 2048, list(G.TREES), 70),
-    'leaves': (1024, 1024, list(G.LEAVES), 70),
-    'under': (1536, 1536, list(G.UNDER), 72),
+    'firs': (2048, 2048, list(T.TREES), 70),
+    'leaves': (1536, 1536, list(T.LEAVES), 70),
+    'under': (1536, 1536, [n for n in U.UNDER if n != 'shrub_b'], 72),          # (the juniper has a picture of its own)
     'juniper': (512, 512, ['shrub_b'], 74),
-    'rocks': (2048, 1024, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
+    'rocks': (2048, 2048, ['rock_a', 'rock_b', 'rock_c', 'boulder_a', 'boulder_b', 'log_a', 'stump'], 72),
     'cliff': (1536, 1024, ['cliff_a'], 72),
     'slab': (2048, 1024, ['rock_slab'], 74),
     'log': (1536, 1024, ['log_ride'], 74),
@@ -55,9 +57,9 @@ def ground(kind='grass', z=-.02):
 
 
 def bake_set(key, look, scale=1.0, sun=9, sky=18):
-    w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); M = models() if key not in ('firs', 'leaves', 'under', 'juniper') else {**G.TREES, **G.LEAVES, **G.UNDER}
-    if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, G.G_TREES, ground('floor', -.28), sun, sky, wood=.5)
-    if key in ('under', 'juniper'): return G.bake_cards([M[n]() for n in names], look, w, h, G.G_UNDER, ground('grass'), sun, sky, wood=.8)
+    w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); M = models() if key not in ('firs', 'leaves', 'under', 'juniper') else {**T.TREES, **T.LEAVES, **U.UNDER}
+    if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, {**G.G_TREES, **T.GROUPS}, ground('floor', -.28), sun, sky, wood=.5)
+    if key in ('under', 'juniper'): return G.bake_cards([M[n]() for n in names], look, w, h, U.GROUPS, ground('grass'), sun, sky, wood=.8)
     ms = [M[n]().mesh() for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True); kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES, weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
     if key in ('rocks', 'props', 'kickers', 'gates', 'slab', 'log', 'bridge', 'cable'): cams = np.concatenate([cams, G.allround(box)])
     gr = getattr(sys.modules.get('kit_uludag_wood'), 'GROUND', {}).get(key); return [bake(ms[0], look, w, h, cams=cams, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw)
@@ -82,7 +84,7 @@ def export(q):
     out = q.out or os.path.join(ROOT, 'assets', 'models', 'kit_uludag.glb'); tmp = os.path.join(folder(q), 'kit.glb')
     try: save_kit(tmp, done, q.quality)
     finally: glb.Glb.picture = old
-    import shutil; shutil.copyfile(tmp, out + '.part'); os.replace(out + '.part', out); print('megapixels', sum(a[0] * a[1] for a in {m.atlas: m.rgba.shape for m in done}.values()) / 1e6)
+    import shutil; shutil.copyfile(tmp, out + '.part'); os.replace(out + '.part', out); q.out and __import__('kit_uludag_view').sheet(out, os.path.splitext(out)[0] + '.jpg'); print('megapixels', sum(a[0] * a[1] for a in {m.atlas: m.rgba.shape for m in done}.values()) / 1e6)
 
 
 def main():
