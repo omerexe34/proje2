@@ -196,25 +196,6 @@ def liman(g, yard=False):
     return dict(eye=(0, 0, 32), water='#3d555f' if yard else '#235f73', haze=1500. if yard else 5200.)
 
 
-def istanbul(g):
-    """Night over the strait: the steep quarter falls to the water, bridge and ferries with lights, domes and towers against the last blue."""
-    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
-    near = lambda x, y: np.interp(x, (-400, 0, 140, 300, 400, 470), (74, 56, 26, 9, 2.6, -4)) + (fbm(xy(x, y), 1 / 150, 3, seed=22) - .5) * 24 * np.clip((400 - x) / 200, .1, 1) + np.clip(y / 500, 0, 1) * 30
-    shore = lambda y: 820 + 60 * np.sin(y / 300 + 2) + .22 * y; far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 150 * step(x - shore(y), 10, 700) * (.35 + 1.1 * np.clip(fbm(xy(x, y), 1 / 520, 4, seed=28) - .15, 0, 1))
-    g.land(near, -420, 470, -900, 1100, 14, '#6c7352'); g.land(far, 620, 2300, -1500, 1700, 22, '#6c7352'); pal = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4']
-    town(g, near, (-400, 420, -640, 900), pal, 33, 13.5, tall=(9, 18), roofs=.62, green=.12, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (640, 1650, -1100, 1300), pal, 37, 15, keep=.95, tall=(8, 17), roofs=.7, green=.3); town(g, far, (1650, 2280, -1300, 1500), pal, 41, 24, tall=(14, 40), roofs=.2, green=.3)
-    X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0])
-    for y, o, k in ((90, 420, 2.0), (-330, 330, 1.7), (430, 620, 1.6)): x = X(y, o); mosque(g, x, y, Z(x, y), k, .2 * k)
-    Y_ = np.arange(-900., 1000., 27.); lamps(g, [(X(v, 14), v, 6.5) for v in Y_]); x1 = X(200, 14); lamps(g, [(415 + (x1 - 415) * q, 130 + 70 * q, 16.) for q in np.linspace(.02, .98, 26)]); lamps(g, evening(near, 33), w=.42)
-    bridge(g, 415, 130, X(200, 14), 200, 11, 22, 17); [ferry(g, *q) for q in ((560, -60, 1.0, 44), (690, -230, 2.4, 40), (600, 330, 2.0, 40), (520, -330, .4, 36))]
-    return dict(eye=(0, 0, 88), water='#0d2036', haze=3300.)
-
-
-def evening(h, seed, n=420):
-    """Places of street lamps between the near houses."""
-    r = np.random.default_rng(seed); x, y = r.uniform(20, 400, n), r.uniform(-420, 420, n); ok = np.hypot(x, y) > 60; return np.column_stack([x, y, h(x, y) + 5.2])[ok]
-
-
 # Second trails: another place in the same region, in another light
 def cupola(g, x, y, z, R, lead='#a9b3b0', stone='#ecd9b4', ribs=12):
     """A dome of lead with raised ribs on a light drum with windows, a lantern and a gilded ball on top."""
@@ -246,25 +227,8 @@ def midyat(g):
 def tersane(g): return liman(g, True)
 
 
-def karakoy(g):
-    """The strait in the last light: the great bridge with its string of lamps, a small tower on its rock in the water, ferries on their way home."""
-    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
-    near = lambda x, y: np.interp(x, (-400, 0, 130, 280, 390, 455), (70, 52, 26, 9, 2.6, -4)) + (fbm(xy(x, y), 1 / 150, 3, seed=82) - .5) * 24 * np.clip((390 - x) / 200, .1, 1) + np.clip(-y / 500, 0, 1) * 30
-    shore = lambda y: 1180 + 90 * np.sin(y / 420 + 1.1) - .30 * y; far = lambda x, y: np.clip((x - shore(y)) / 12, -4, 3) + 175 * step(x - shore(y), 10, 900) * (.30 + 1.2 * np.clip(fbm(xy(x, y), 1 / 620, 4, seed=88) - .12, 0, 1))
-    g.land(near, -420, 460, -900, 1100, 14, '#6c7352'); g.land(far, 900, 3200, -2000, 2200, 26, '#6c7352'); pal = ['#e9dcc6', '#dccab2', '#e6c9ae', '#d5d2c8', '#ead9b2', '#cfc4b4', '#dfd0c4']
-    town(g, near, (-400, 410, -640, 900), pal, 83, 13.5, tall=(9, 18), roofs=.62, green=.12, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (940, 2300, -1500, 1700), pal, 87, 17, keep=.95, tall=(8, 19), roofs=.7, green=.34); town(g, far, (2300, 3150, -1700, 1900), pal, 91, 27, tall=(16, 46), roofs=.2, green=.3)
-    X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0])
-    y = 170; x = X(y, 300); mosque(g, x, y, Z(x, y), 1.7, .4); y = -520; x = X(y, 520); mosque(g, x, y, Z(x, y), 1.9, .2)
-    lamps(g, [(X(v, 14), v, 6.5) for v in np.arange(-1100., 1200., 29.)]); lamps(g, evening(near, 83), w=.42)
-    suspension(g, 440, 540, X(-310, 60), -310, 54., 142., 27.)
-    g.lathe(760, -42, -2, [(34, 0), (30, 3.4), (0, 3.6)], '#8d8472', STONE, 18); g.box(760, -42, 1.4, 22, 15, 7, .3, '#e8dcc6', '#8a5140', kind=WALL, rnd=.31, base=0); g.box(766, -40, 1.4, 8.5, 8.5, 18, .3, '#efe5d2', None, kind=WALL, rnd=.61, base=0); g.lathe(766, -40, 19.4, [(5.2, 0), (4.6, 4), (1.2, 9), (.3, 15), (0, 16)], '#6e7f86', METAL, 16); g.box(766, -40, 24.5, 1.8, 1.8, 1.8, 0, '#ffd39a', None, kind=GLOW, base=0)
-    [ferry(g, *q) for q in ((560, 60, 1.0, 46), (650, -190, 2.5, 42), (840, 150, .4, 42), (900, -300, 1.9, 40), (520, -300, .6, 36))]; r = np.random.default_rng(85)
-    for _ in range(26): u, v = r.uniform(500, 1080), r.uniform(-520, 520); g.box(u, v, 2.2, .9, .9, .9, 0, ['#ffd39a', '#ff8d6a', '#9fe0b0'][r.integers(3)], None, kind=GLOW, base=0); g.box(u, v, 0, r.uniform(7, 14), 3.2, 1.6, r.uniform(0, 6.3), '#d9d6ce', None, kind=METAL, base=.4)
-    return dict(eye=(0, 0, 84), water='#152a4a', haze=4200., tint=(.42, .46, .80), air='#6b6294')
-
-
 import far_towns as TOWNS  # noqa: E402
-MAPS = {'balat': TOWNS.balat, 'mardin': mardin, 'liman': liman, 'istanbul': istanbul, 'fener': TOWNS.fener, 'midyat': midyat, 'tersane': tersane, 'karakoy': karakoy}
+MAPS = {'balat': TOWNS.balat, 'mardin': mardin, 'liman': liman, 'istanbul': TOWNS.istanbul, 'fener': TOWNS.fener, 'midyat': midyat, 'tersane': tersane, 'karakoy': TOWNS.karakoy}
 
 
 # ---------------------------------------------------------------------------------------------------- shading
@@ -328,6 +292,32 @@ def water(cfg, look, S, sc, o, d, D, solid, seed):
     c = c * (1 - foam[:, None] * .75) + (look.sun * max(.15, L[2]) / math.pi + look.mid * look.power * .55) * .85 * foam[:, None] * .75; return c
 
 
+def lamp_light(cfg, P, N, kind):
+    """Night: what the street lamp nearest to a point and the lights at the feet of the landmarks give it."""
+    A = cfg['lamps']; e, i = cfg['tree'].query(P, distance_upper_bound=34., workers=2); E = np.zeros((len(P), 3), np.float32); j = np.nonzero(np.isfinite(e))[0]; v = A[i[j], :3] - P[j]; e = np.maximum(e[j], .5); cs = np.clip((v * N[j]).sum(1) / e, 0, 1) * .85 + .15; E[j] = A[i[j], 3:6] * (cs / (e * e + 3.) * 10.)[:, None]
+    for x, y, z, r, col, k in cfg.get('flood', []):
+        u, w = P[:, 0] - x, P[:, 1] - y; q = np.sqrt(u * u + w * w); j = np.nonzero((q < r) & (P[:, 2] > z) & (kind != LAND) & (kind != LEAF))[0]
+        if len(j): up = P[j, 2] - z; side = np.clip(1 - np.abs(N[j, 2]) * .55, .35, 1); E[j] += lin(col) * (k * (.30 + .85 * np.exp(-up / 16.)) * side * np.clip((r - q[j]) / (.18 * r), 0, 1) * (.75 + .5 * fbm(P[j], 1 / 6, 2, seed=44)))[:, None]
+    return E
+
+
+def night(p, dep, y0, cfg, look, sc, w, h):
+    """The lights themselves: every lamp a small bright point with its halo, and below those at the water their broken columns in the waves. p: the picture in display colours."""
+    from scipy import ndimage as nd
+    from look import untone
+    A = cfg['lamps']; eye = np.array(cfg['eye'], np.float32); v = A[:, :3] - eye; D = np.linalg.norm(v, axis=1); d = (v / D[:, None]).astype(np.float32); t, far = sc.hit(np.tile(eye, (len(d), 1)), d); see = (t < 0) | (far > D - 2.5); u, r = SKY.spot(d, w, h); u, r = u - .5, r - .5; dens = (SKY.place(80., SKY.A0, SKY.A1, SKY.AM) - SKY.place(79., SKY.A0, SKY.A1, SKY.AM)) * w / 45; E = np.zeros((h, w, 3), np.float32); ok = see & (u > 1) & (u < w - 2) & (r > 1) & (r < h - 2); f, _ = haze(cfg, look, D, d); B = A[:, 3:6] * A[:, 6:7] * (np.clip((800. / D) ** 1.15, .10, 3.2) * (1 - f[:, 0]))[:, None]
+    i, j = u[ok].astype(int), r[ok].astype(int); a, b = (u[ok] - i)[:, None], (r[ok] - j)[:, None]; [np.add.at(E, (j + dj, i + di), B[ok] * (a if di else 1 - a) * (b if dj else 1 - b)) for di in (0, 1) for dj in (0, 1)]
+    k = max(.35, dens); X = np.zeros_like(E); R = np.zeros_like(E); H = nd.binary_dilation(dep < 0, iterations=1)
+    for m in np.nonzero((A[:, 7] > 0) & (u > 3) & (u < w - 4))[0]:                                 # a column of light: where the slope of a wave throws the lamp to the eye
+        c = int(round(float(u[m]))); z = dep[:, c]; q = np.nonzero(z < 0)[0]
+        if not len(q): continue
+        Dh = math.hypot(v[m, 0], v[m, 1]); el = np.arcsin(np.clip(eye[2] / -z[q], 0, 1)); xw = -z[q] * np.cos(el); near = xw < Dh - 1; q, el, xw = q[near], el[near], xw[near]
+        if not len(q): continue
+        al = np.arctan2(A[m, 2], Dh - xw); s = np.tan((al - el) / 2); W = np.exp(-s * s / (2 * .115 ** 2)) * (.04 + .96 * (1 - np.clip(np.sin((al + el) / 2) + .10, 0, 1)) ** 5) / np.maximum((Dh - xw) / 60 + 1, 1) ** .35; R[q + y0, c] += (B[m] * A[m, 7])[None] * W[:, None]
+    for sg, g in ((.80, 4.2), (3.2, 4.5), (11., 7.)): X += np.stack([nd.gaussian_filter(E[..., c], (sg * k, sg * k), truncate=3.) for c in range(3)], -1) * g
+    q = np.nonzero(dep < 0); dd = SKY.directions(w, h)[y0:][q] if False else None; e = SKY.angle(1 - (np.arange(h) + .5) / h, SKY.E0, SKY.E1, SKY.EM); az = SKY.angle((np.arange(w) + .5) / w, SKY.A0, SKY.A1, SKY.AM); wave = np.zeros(dep.shape, np.float32); zz = -dep[q]; wave[q] = np.clip((fbm(np.column_stack([zz / 9., np.radians(az[q[1]]) * zz / 5.]).astype(np.float32), 1., 3, seed=51) - .47) * 5.2, .03, 2.1); R = np.stack([nd.gaussian_filter(R[..., c], (.8 * k, 1.9 * k)) + .55 * nd.gaussian_filter(R[..., c], (2. * k, 5.5 * k)) for c in range(3)], -1) * 5.; R[y0:] *= wave[..., None]; L_ = untone(np.clip(p, 0, .995), look.exposure); print(f'{int(ok.sum())} lamps seen of {len(A)}', flush=True); return tone(L_ + (X + R) * cfg.get('shine', 1.), look.exposure)
+
+
 def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
     """Radiance and share of open sky along rays: (n, 3), (n,), the distance (0: sky, negative: water)."""
     n = len(d); out = np.zeros((n, 3), np.float32); sky = np.ones(n, np.float32); dep = np.zeros(n, np.float32); L = look.dir.astype(np.float32); tint = np.asarray(cfg.get('tint', (1., 1., 1.)), np.float32); fill = cfg.get('fill', 1.)
@@ -336,6 +326,7 @@ def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
         P = o + d * dist[:, None]; G = sc.N[t].copy(); fl = (G * d).sum(1) > 0; G[fl] *= -1; T = S[0][t]; e1, e2, q = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], P - T[:, 0]; a, b, c = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); f, g = (q * e1).sum(1), (q * e2).sum(1); D = a * c - b * b + 1e-12; u, v = (c * f - b * g) / D, (a * g - b * f) / D; bary = np.column_stack([1 - u - v, u, v]); c, glow, m = surface(look, S, P, G, t, bary, cfg, (dist * cfg['point']).astype(np.float32)); leaf = S[2][t] == LEAF; N = G
         j = np.nonzero(leaf)[0]
         if len(j): q = np.einsum('ij,ijk->ik', bary[j], S[4][t[j]]); l = np.linalg.norm(q, axis=1); y = l > .2; N = G.copy(); N[j[y]] = (q[y] / l[y][:, None]).astype(np.float32)
+        if 'tree' in cfg: glow = glow + c * lamp_light(cfg, P, N, S[2][t])
         r = light(sc, look, P, N, G, ns, na, np.full(len(P), .3, np.float32), 2.5, seed); cs = np.clip((N * L).sum(1), 0, 1); cs = np.where(leaf, cs * .72 + .20, cs); vis = np.where(leaf, r[0] * .8 + .2 * np.clip((N * L).sum(1), 0, 1), r[0]); return c * tint * (look.sun / math.pi * (cs * vis)[:, None] + r[1] * fill * (1 - .35 * r[2])[:, None]) + glow
     k = np.nonzero(hit)[0]
     if len(k):
@@ -352,6 +343,7 @@ def main():
     a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; win = '--win' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = (MAPS.get(name) or MAPS[look.base])(g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1]); print(f'scene {time.time() - t0:.0f} s', flush=True)
     if cfg.get('round'): SKY.A0, SKY.A1 = -130., 230.; SKY.AM, SKY.EM = SKY.ROUND
     if win: SKY.A0, SKY.A1, SKY.E0, SKY.E1 = 68., 112., -20., 18.; SKY.AM, SKY.EM = [], []; SKY.SIZE = (1232, 1064)
+    if cfg.get('lamps') is not None: from scipy.spatial import cKDTree; cfg['lamps'] = np.concatenate(cfg['lamps']).astype(np.float32); cfg['tree'] = cKDTree(cfg['lamps'][:, :3]); look.lamps = None; print(len(cfg['lamps']), 'lamps', flush=True)
     W, H = SKY.SIZE; k = 4 if draft and not win else 1; w, h = W // k, H // k; e_top = 18. if win else 16.; y0 = int((1 - SKY.place(e_top, SKY.E0, SKY.E1, SKY.EM)) * h); aa = 1 if draft or win else 2; acc = np.zeros((h - y0, w, 3), np.float32); free = np.zeros((h - y0, w), np.float32); cfg['point'] = math.radians(40 / ((SKY.place(110., SKY.A0, SKY.A1, SKY.AM) - SKY.place(70., SKY.A0, SKY.A1, SKY.AM)) * w)); dep = np.zeros((h - y0, w), np.float32)
     for i in range(aa * aa):
         jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[y0:].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000
