@@ -135,7 +135,10 @@ export class Chase extends Endless {
 // Nothing is counted against the player. opt: { hazards, hunts, moon }
 export class Free extends Endless {
   _deal() { return this.o.opt?.hazards ? { most: 8 } : null; }
-  begin(run) { super.begin(run); const O = this.o.opt || {}; run.hunt.off = O.hunts === false; if (O.moon) run.sim.gravity = 6.2; this.top = 0; }
+  begin(run) { super.begin(run); const O = this.o.opt || {}; run.hunt.off = O.hunts === false; if (O.moon) run.sim.gravity = 6.2; this.top = 0; this.far = 0; this.at = run.sim.x; }
+  // The metres he has really ridden: going back takes none away, and the leap to a later checkpoint brings none
+  update(dt) { super.update(dt); const x = this.run.sim.x, d = x - this.at; if (d > 0 && d < 3) this.far += d; this.at = x; }
+  end(r) { return { ...super.end(r), metres: this.far }; }
   speed() { return 1; } tough() { return 0; }
   // Back to before the last jump, to try it again
   rewind() {
@@ -143,7 +146,7 @@ export class Free extends Endless {
     this.back(Math.max(T.startX, T.safeBefore(lip !== null && x - lip < 70 ? lip - 15 : x - 25)));
   }
   back(x) { this.run.respawn(x); }
-  hud(h) { h.metres = this.run.metres; h.free = true; h.lap = this.run.lap + 1; }
+  hud(h) { h.metres = this.far; h.free = true; h.lap = this.run.lap + 1; }
   record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), trick: Math.max(b.trick || 0, r.bestTrick || 0), trickName: (r.bestTrick || 0) > (b.trick || 0) ? r.bestTrickName : b.trickName || '', air: Math.max(b.air || 0, r.maxAir || 0), runs: (b.runs || 0) + 1 }; }
 }
 
