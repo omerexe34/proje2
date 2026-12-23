@@ -33,35 +33,35 @@
   },
   "fener": {
     "of": "balat", "sun": { "az": 108, "el": 17, "color": "#ff9a4a", "power": 6.2, "size": 1.8 }, "set": { "power": 8.6 },
-    "sky": { "zenith": "#2f5297", "mid": "#8d96b6", "horizon": "#ffb287", "power": 0.90, "glow": 1.0, "clouds": 0.5, "cloud": "#d9824f" }, "air": { "cov": 0.47, "off": [7300, 1900], "high": 0.6, "seed": 13 },
+    "sky": { "zenith": "#2f5297", "mid": "#8d96b6", "horizon": "#ffb287", "power": 0.90, "glow": 1.0, "clouds": 0.5, "cloud": "#d9824f" }, "air": { "heap": { "seed": 13, "spot": 7, "n": 6, "size": [450, 1500], "base": 1300, "tall": [0.45, 1.0], "kinds": 9 }, "high": 0.75, "seed": 7 },
     "street": "#9b8674", "opposite": "#b98f70", "shade": [0.66, 0.66, 0.78], "lit": 0.09,
     "fog": { "color": "#e3b196", "sun": "#ffb165", "density": 0.0029, "falloff": 0.011, "max": 0.86 },
     "mood": { "dark": [0.76, 0.72, 0.92], "light": [1.11, 0.89, 0.69], "color": 1.04 }
   },
   "midyat": {
     "of": "mardin", "sun": { "az": 112, "el": 21, "color": "#ffd8bf", "power": 5.6, "size": 1.3 },
-    "sky": { "zenith": "#3f72c2", "mid": "#97b3e4", "horizon": "#ffcabb", "power": 0.95, "glow": 0.9, "clouds": 0.3, "cloud": "#f0b4a0" }, "air": { "cov": 0.33, "off": [5100, 6400], "high": 0.9, "seed": 17 },
+    "sky": { "zenith": "#3f72c2", "mid": "#97b3e4", "horizon": "#ffcabb", "power": 0.95, "glow": 0.9, "clouds": 0.3, "cloud": "#f0b4a0" }, "air": { "heap": { "seed": 17, "spot": 4, "n": 3.5, "size": [350, 1000], "base": 1900, "tall": [0.25, 0.45], "kinds": 9, "near": 9000 }, "high": 0.95, "seed": 4 },
     "street": "#a29a94", "opposite": "#99929a", "shade": [0.82, 0.84, 0.92],
     "fog": { "color": "#dccdd8", "sun": "#ffdcc6", "density": 0.0040, "falloff": 0.014, "max": 0.9 },
     "mood": { "dark": [0.90, 0.98, 1.20], "light": [0.96, 0.95, 1.12], "color": 0.94 }
   },
   "tersane": {
     "of": "liman", "sun": { "az": 142, "el": 48, "color": "#dbe6f2", "power": 1.5, "size": 6.0 }, "set": { "power": 1.3 },
-    "sky": { "zenith": "#6d7c8c", "mid": "#8f9ca8", "horizon": "#b3bec4", "power": 0.92, "glow": 0.15, "clouds": 1.0, "cloud": "#c9d2d8" }, "air": { "cov": 0.86, "off": [1200, 3300], "high": 0.9, "seed": 19, "k": 0.024 },
+    "sky": { "zenith": "#6d7c8c", "mid": "#8f9ca8", "horizon": "#b3bec4", "power": 0.92, "glow": 0.15, "clouds": 1.0, "cloud": "#c9d2d8" }, "air": { "heap": null, "cov": 0.86, "off": [1200, 3300], "high": 0.9, "seed": 19, "k": 0.024 },
     "street": "#75777a", "opposite": "#7f8488", "shade": [0.9, 0.92, 0.96],
     "fog": { "color": "#9aa7af", "sun": "#a9b4ba", "density": 0.0046, "falloff": 0.009, "max": 0.92 },
     "mood": { "dark": [0.80, 0.86, 0.94], "light": [0.60, 0.665, 0.735], "color": 0.74 }
   },
   "sarialan": {
     "of": "uludag", "autumn": true, "sun": { "az": 216, "el": 27, "color": "#ffc583", "power": 6.0, "size": 1.3 }, "set": { "power": 7.6 },
-    "sky": { "zenith": "#3466ad", "mid": "#86a9d6", "horizon": "#f3d9bb", "power": 1.0, "glow": 0.6, "clouds": 0.4, "cloud": "#ffe6c8" }, "air": { "cov": 0.41, "off": [6100, 2700], "high": 0.7, "seed": 23 },
+    "sky": { "zenith": "#3466ad", "mid": "#86a9d6", "horizon": "#f3d9bb", "power": 1.0, "glow": 0.6, "clouds": 0.4, "cloud": "#ffe6c8" }, "air": { "heap": { "seed": 23, "spot": 3, "n": 7, "size": [420, 1300], "base": 1350, "tall": [0.45, 1.0], "kinds": 9, "lit": [244, 30] }, "high": 0.75, "seed": 3 },
     "street": "#8c7a55", "opposite": "#9c8658", "shade": [0.78, 0.80, 0.90],
     "fog": { "color": "#dcc9b4", "sun": "#f0d2a4", "density": 0.0019, "falloff": 0.012, "max": 0.76 },
     "mood": { "dark": [1.54, 1.40, 1.32], "light": [1.14, 1.0, 0.82], "color": 1.04 }, "dry": [1.22, 0.86, 0.86], "turf": [1.30, 1.03, 0.76]
   },
   "karakoy": {
     "of": "istanbul",
-    "sky": { "zenith": "#17306f", "mid": "#5468a2", "horizon": "#f09c6c", "power": 0.60, "glow": 0.3, "clouds": 0.5, "cloud": "#a58aa8" }, "air": { "cov": 0.40, "off": [8800, 700], "high": 0.7, "seed": 29 },
+    "sky": { "zenith": "#17306f", "mid": "#5468a2", "horizon": "#f09c6c", "power": 0.60, "glow": 0.3, "clouds": 0.5, "cloud": "#a58aa8" }, "air": { "heap": { "seed": 29, "spot": 6, "n": 4, "size": [700, 2200], "base": 1500, "tall": [0.24, 0.45], "kinds": 9, "near": 7000, "k": 24 }, "high": 0.85, "seed": 6, "fire": ["#ff9d86", 0.7] },
     "lit": 0.62,
     "fog": { "color": "#5a5a8c", "sun": "#a87a86", "density": 0.0027, "falloff": 0.015, "max": 0.82 },
     "mood": { "dark": [1.26, 1.24, 1.50], "light": [1.02, 1.0, 1.02], "color": 1.0 }
