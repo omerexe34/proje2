@@ -375,6 +375,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
         if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
     if 'gloves' in names: import rider_a_glove as GL; GL.place(g, J, get('part_gloves')['empties'])      # the middle of the grip belongs to the shape of the fist
+    if 'gloves' in names: log('arm outside the cuff before and after, mm', GL.seat(g, sys.modules[__name__], J, F, get('part_gloves')['left']))      # moves only the glove
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
     if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))

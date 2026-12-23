@@ -271,6 +271,42 @@ def place(g, J, empties):
     for p in m['primitives']: [t.pop('NORMAL', None) for n, t in zip(m['extras']['targetNames'], p['targets']) if n[:4] in ('pull', 'lift')]
 
 
+def seat(g, G, J, F, m, over=.0021):
+    """Only the glove moves: where an arm of the file (Arms) comes through the cuff, the cuff lies down on it, `over` metres of cloth above the skin at the edge and never less than 1.2 mm further in. The edge stays a straight ring.
+    Returns how far the arm stood out before and after (mm); arms that lie inside leave everything as it is."""
+    from rider_a_glb import G as GAME; from scipy.ndimage import gaussian_filter1d, maximum_filter1d; j = g.j; xc = -m['cuff'] * CM; X0 = m['V']['fist'][:, 0]; Y0 = m['V']['fist'][:, 1:]; c0, c1 = Y0[X0 < xc + .006].mean(0), Y0[(X0 > -.018) & (X0 < -.010)].mean(0); NT, NX = 90, 24; xs = np.linspace(xc, xc + .046, NX)
+    C = lambda x: c0 + (c1 - c0) * np.clip((x - xc) / (-.014 - xc), 0, 1)[:, None]; at = lambda i: (lambda a, v: (a, v.get('byteOffset', 0) + a.get('byteOffset', 0), v.get('byteStride') or 12))(j['accessors'][i], j['bufferViews'][j['accessors'][i]['bufferView']])
+    def read(i): a, o, st = at(i); return np.ndarray((a['count'], 3), '<f4', bytes(g.bin[o:o + st * (a['count'] - 1) + 12]), 0, (st, 4)).astype(float)
+    def write(i, P): a, o, st = at(i); assert st == 12; g.bin[o:o + 12 * a['count']] = P.astype('<f4').tobytes(); a.update({k: getattr(P.astype('<f4'), k)(0).tolist() for k in ('min', 'max') if k in a})
+    def index(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; t = {5123: '<u2', 5125: '<u4'}[a['componentType']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); return np.frombuffer(bytes(g.bin[o:o + a['count'] * np.dtype(t).itemsize]), t).reshape(-1, 3).astype(int)
+    prim = {q['name']: q['primitives'][0] for q in j['meshes']}
+    if 'Arms' not in prim: return None
+    pg, pa = prim['Gloves'], prim['Arms']; ig, ia = pg['attributes']['POSITION'], pa['attributes']['POSITION']; W, WN, A = read(ig) @ GAME, read(pg['attributes']['NORMAL']) @ GAME, read(ia) @ GAME; Tg, Ta = index(pg['indices']), index(pa['indices']); uv = np.array([(a / 8, b / 8) for a in range(9) for b in range(9 - a)]); W1 = W.copy(); rep = []
+    def field(T, reduce):                                       # greatest (or smallest) radius for every direction round the wrist and every place along it
+        P = (T[:, 0][:, None] * (1 - uv.sum(1))[None, :, None] + T[:, 1][:, None] * uv[:, 0][None, :, None] + T[:, 2][:, None] * uv[:, 1][None, :, None]).reshape(-1, 3); d = P[:, 1:] - C(P[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = (r < .06) & (r > .008) & (P[:, 0] > xs[0] - .001) & (P[:, 0] < xs[-1] + .001); t = np.round(np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT).astype(int) % NT; i = np.clip(np.round((P[k, 0] - xs[0]) / (xs[1] - xs[0])).astype(int), 0, NX - 1); M = np.full((NT, NX), -1.); np.maximum.at(M, (t, i), r[k]); return M
+    for S in 'RL':
+        R, o = G.hand_frame(J, F, S, 1.); H, Ah = (W - o) @ R, (A - o) @ R; own = (np.abs(H) < .35).all(1); f = own[Tg].all(1); near = (np.abs(Ah) < .30).all(1)[Ta].all(1); cu, ar = field(H[Tg[f]], max), field(Ah[Ta[near]], max)
+        for i in range(NX):                                     # directions without a sample: from their neighbours
+            for M in (cu, ar):
+                ok = M[:, i] > 0
+                if ok.any() and not ok.all(): M[:, i] = np.interp(np.arange(NT), np.r_[np.nonzero(ok)[0] - NT, np.nonzero(ok)[0], np.nonzero(ok)[0] + NT], np.tile(M[ok, i], 3))
+        there = (ar > 0).all(0); out = np.where(there[None, :], ar - cu, -1.); edge = there & (xs < xc + .020); before = out[:, edge].max() * 1e3
+        if before < -.5: rep.append((S, round(before, 2), None)); continue
+        soft = lambda a: gaussian_filter1d(maximum_filter1d(a, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap'); wide = lambda a: gaussian_filter1d(maximum_filter1d(a, 5, axis=1, mode='nearest'), 1.0, axis=1, mode='nearest'); d = H[:, 1:] - C(H[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = own & (H[:, 0] < xs[-1]) & (r > .008) & (r < .06); e_ = d[k] / r[k][:, None]
+        t = (np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT) % NT; x = np.clip((H[k, 0] - xs[0]) / (xs[1] - xs[0]), 0, NX - 1.001); t0, x0 = np.floor(t).astype(int) % NT, np.floor(x).astype(int); ft, fx = t - np.floor(t), x - x0; t1 = (t0 + 1) % NT; H2 = H.copy(); fade = 1 - step(xs[-1] - .010, xs[-1], xs)[None, :]
+        rim = soft((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
+        for _ in range(8):                                      # first the edge as a whole, then whatever still comes through
+            H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]], max); need = np.where(there[None, :] & (now > 0), ar + .0012 - now, -1.)
+            if need.max() < 2e-4: break
+            D = wide(soft(np.maximum(need, 0))) * fade
+        W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need[:, edge].max() - .0012) * 1e3), 2)))
+    _, same = np.unique(np.round(W * 1e5).astype(np.int64), axis=0, return_inverse=True); same = same.ravel()
+    def shade(P): n = np.cross(P[Tg[:, 1]] - P[Tg[:, 0]], P[Tg[:, 2]] - P[Tg[:, 0]]); N = np.zeros((same.max() + 1, 3)); [np.add.at(N, same[Tg[:, i]], n) for i in range(3)]; return nrm(N)[same]
+    moved = np.linalg.norm(W1 - W, axis=1) > 1e-6
+    if moved.any(): N1 = np.where(moved[:, None], nrm(WN + shade(W1) - shade(W)), WN); write(ig, W1 @ GAME.T); write(pg['attributes']['NORMAL'], N1 @ GAME.T)
+    return rep
+
+
 def cuff_fit(G, J, F, b, k):
     """How far a bare wrist is taken in towards the thumb and towards the little finger so that it stays inside the cuff (used by the forearms in rider_a_cast.py)."""
     from rider_a_sdf import F32
