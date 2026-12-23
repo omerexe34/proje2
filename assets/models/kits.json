@@ -785,5 +785,5 @@
 "signpost_trail":{"w":0.95,"h":2.87,"d":2.07,"x0":-0.55,"kind":"prop"},
 "picnic_table":{"w":1.9,"h":1.09,"d":1.73,"x0":-0.95,"kind":"prop"},
 "tent_a":{"w":4.61,"h":1.52,"d":3.21,"x0":-2.31,"kind":"prop"},
-"campfire":{"w":2.49,"h":1.33,"d":2.41,"x0":-1.12,"kind":"prop"},
+"campfire":{"w":2.68,"h":1.33,"d":2.52,"x0":-1.31,"kind":"prop"},
 "spring_fountain":{"w":3.41,"h":2.34,"d":1.78,"x0":-1.71,"kind":"prop"}}}

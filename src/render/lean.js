@@ -11,9 +11,9 @@ const SET = {
   [GL.MAT3]: [9, function (g, v) { const c = this.f, e = v.elements || v; let n = false; for (let i = 0; i < 9; i++) { const x = F(e[i]); if (c[i] !== x) { c[i] = x; n = true; } } if (n) g.uniformMatrix3fv(this.addr, false, c); }],
   [GL.MAT4]: [16, function (g, v) { const c = this.f, e = v.elements || v; let n = false; for (let i = 0; i < 16; i++) { const x = F(e[i]); if (c[i] !== x) { c[i] = x; n = true; } } if (n) g.uniformMatrix4fv(this.addr, false, c); }],
 };
-const each = (L, f) => { for (const u of L) if (u.seq) each(u.seq, f); else f(u); };
+const none = () => {}, each = (L, f) => { for (const u of L) if (u.seq) each(u.seq, f); else f(u); };
 export function lean(renderer) {
-  for (const p of renderer.info.programs) { if (p.lean) continue; const L = p.isReady?.() !== false && p.getUniforms?.().seq; if (!L) continue; p.lean = true; listen(p); each(L, (u) => { const s = u.size === undefined && u.cache && SET[u.type]; if (s) { u.f = new Float32Array(s[0]).fill(NaN); u.setValue = s[1]; } }); }
+  for (const p of renderer.info.programs) { if (p.lean) continue; const L = p.isReady?.() !== false && p.getUniforms?.().seq; if (!L) continue; p.lean = true; listen(p); each(L, (u) => { if (u.addr === null) { u.setValue = none; return; } const s = u.size === undefined && u.cache && SET[u.type]; if (s) { u.f = new Float32Array(s[0]).fill(NaN); u.setValue = s[1]; } }); }
 }
 // Houses, stairs, trees and things: sixty materials, a dozen programs, and of the thirty numbers of a material only its picture and its glow are its own. three.js compares all thirty for each thing it
 // draws. Here those that all materials of a program have in common are looked at once for every pass, by whichever comes first. (Pictures stay as they are: their order decides about their places.)

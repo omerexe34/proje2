@@ -29,12 +29,12 @@ def granite(name='granite', moss=.5, seed=0, c=('#717573', '#8a8c86', '#a3a095')
     return Mat(name, f, avg=(A + B2) * .45, rough=.9, spec=.2)
 
 
-def earth(name='earth', seed=0, grass=1.0, c='#6a543e', gz=.55):
+def earth(name='earth', seed=0, grass=1.0, c='#6a543e', gz=.55, green=('#456826', '#8aa048')):
     """Earth bank: soil with small stones and roots, green above."""
     A = C(c)
 
     def f(q):
-        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .84); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#6f6c65'), C('#9a9384'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C('#456826'), C('#8aa048'), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
+        s = seed * 13 + 1; n = q.fbm(7, 5, .62, s); big = q.fbm(1.1, 4, .6, s + 1); f1, e, r, _ = cells(q.P + (n[:, None] - .5) * .04, .085, .95, s + 2); st = step(f1, .034, .026) * (r > .84); c = sc(np.broadcast_to(A, (q.n, 3)), (.5 + .9 * n) * (.85 + .3 * big)); c = mix(c, sc(mix(C('#6f6c65'), C('#9a9384'), r), .7 + .6 * n), st); rt = step(np.abs(q.fbm((3.5, 3.5, 5), 3, .55, s + 4) - .5), .014, .004) * step(big, .42, .6); c = mix(c, C('#a58560') * (.8), rt * .8); g = step(np.clip(q.N[:, 2], 0, 1) + (q.fbm(4, 5, .62, s + 5) - .5) * .9, gz - .1, gz + .1) * grass; gc = mix(C(green[0]), C(green[1]), q.fbm((26, 26, 26), 3, .6, s + 6)); c = mix(c, sc(gc, .6 + .7 * n), g); return dict(c=sc(c, 1 - .5 * step(q.ao, .1, .9)), h=.03 * n + .02 * st + .012 * rt + .02 * g * q.fbm(40, 2, .6, s + 7), paint=0., rough=.95)
     return Mat(name, f, avg=A * .8, rough=.95, spec=.05)
 
 
@@ -167,12 +167,12 @@ def slabrock(name='slabrock', **k):
         along = [np.abs(q.y - y0 - s * q.x - .30 * n1 - .07 * n2 - .022 * n3) + 9 * ((q.x < a) | (q.x > e)) for y0, s, a, e in ((-.70, .035, 2.35, 9.5), (.86, -.05, -.5, 5.2))]
         across = [np.abs(q.x - x0 - s * q.y - .38 * n1 - .09 * n2 - .022 * n3) + 9 * ((q.y < a) | (q.y > e)) for x0, s, a, e in ((2.35, .25, -1.9, .70), (5.15, -.18, -.45, 1.9), (7.40, .12, -1.9, 1.9))]
         j = np.minimum.reduce(along + across); op = step(q.fbm(1.5, 3, .6, 816), .46, .72); wd = .0025 + .024 * op; jo = step(j, wd + .004, wd - .001) * top; chip = step(j - .055 * step(q.fbm(9, 3, .6, 817), .50, .70), wd + .010, wd - .002) * top * (1 - jo); rim = step(j, .11, .02) * top * (1 - jo)
-        F = q.fbm(.62, 3, .5, 813) * 8 + .25 * n2 + .10 * n3; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); fresh = step(e, .13, .01) * top; foot = step(e, .93, 1.0) * top
-        c = sc(c, (.90 + .20 * tone) * (.90 + .20 * q.fbm((.7, 42, 42), 3, .6, 818))); c = mix(c, c * 1.26, fresh * .5); c = mix(c, c * .80, foot * .5)
+        F = q.fbm(.55, 3, .5, 813) * 5 + .22 * n2; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); tone = tone + (.5 + .5 * np.sin((lay + 1) * 12.9898) - tone) * step(e, .90, 1.0); fresh = step(e, .22, .0) * step(e, .0, .05) * top; soft = lay + step(e, .0, .45)      # (the shells fall off gently: a sharp step would draw a dark line around each of them)
+        c = sc(c, (.90 + .20 * tone) * (.90 + .20 * q.fbm((.7, 42, 42), 3, .6, 818))); c = mix(c, c * 1.20, fresh * .4)
         v = np.minimum(np.abs(q.y + .25 - .42 * (q.x - 3.4) - .5 * n1 - .10 * n2) + 9 * ((q.x < 1.4) | (q.x > 6.1)), np.abs(q.y - .30 + .30 * (q.x - 7.6) - .5 * n1 - .10 * n2) + 9 * (q.x < 5.4)); ve = step(v, .034 * (.35 + .9 * q.fbm(1.9, 3, .6, 819)), .004) * top; c = mix(c, sc(np.broadcast_to(C('#c9c2b0'), (q.n, 3)), .66 + .5 * fi), ve * .34)
         f1, _, k1, _ = cells(q.P.astype(np.float32) + .02 * n3[:, None], .62, .9, 820); pit = step(f1, .10 + .10 * k1, .05 + .06 * k1) * (k1 > .62) * top; c = mix(c, c * .58, pit * .7)
         c = mix(c, c * 1.12, rim * step(q.fbm(5, 3, .6, 821), .40, .62) * .8); c = mix(c, c * 1.34, chip * .55); fill = sc(mix(C('#4a3a29'), C('#515f2c'), step(q.fbm(3.4, 4, .6, 822), .46, .60)), .40 + .80 * fi); c = mix(c, mix(c * .30, fill, step(op, .10, .45)), jo)
-        return {**o, 'c': c, 'h': h + .010 * lay * top - .022 * jo - .006 * chip - .010 * pit + .004 * ve}
+        return {**o, 'c': c, 'h': h * (1 - .62 * top) + .010 * soft * top - .022 * jo - .006 * chip - .010 * pit + .004 * ve}
     m = Mat(name, f, avg=(C('#6b675e') + C('#837e72')) * .45, rough=.9, spec=.2); return m
 
 
