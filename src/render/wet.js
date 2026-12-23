@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { loadPicture } from './skyline.js';
 import { RINGS } from './rain.js';
+import { U } from './globals.js';
 import { DEG, clamp, clamp01, lerp, rng, smoothstep, wrapPi } from '../core/math.js';
 
 // The light strip of a map: chunks of 40 m in two columns, metres → pixels across and along
@@ -11,6 +12,9 @@ export const CHUNK = 40, PAGE = { w: 2048, h: 4096, cols: 2, cw: 1024, ch: 336, 
 // The page holds 24 chunks = 960 m along the street (steps count as well). On a longer trail every chunk is a little longer, so that the whole of it finds room → metres
 export const chunkOf = (street) => Math.max(CHUNK, street / (PAGE.cols * Math.floor(PAGE.h / PAGE.ch) - 0.001));
 const CLEAR = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
+// The rider for the mirror in the water, from the far limbs to the near ones: joint, joint, radius (m), colour, how bright
+const LIMBS = [['upperArmL', 'foreArmL', 0.075, 'jersey', 0.8], ['foreArmL', 'handL', 0.055, 'gloves', 0.8], ['upperArmR', 'foreArmR', 0.075, 'jersey', 0.8], ['foreArmR', 'handR', 0.055, 'gloves', 0.8], ['neck', 'head', 0.155, 'helmet', 0.85], ['chest', 'hips', 0.19, 'jersey', 0.85], ['thighL', 'shinL', 0.095, 'pants', 0.8], ['shinL', 'footL', 0.07, 'pants', 0.7], ['thighR', 'shinR', 0.095, 'pants', 0.8], ['shinR', 'footR', 0.07, 'pants', 0.7]];
+const TONES = { jersey: [0.75, 0.16, 0.10], gloves: [0.12, 0.13, 0.15], helmet: [0.8, 0.8, 0.8], pants: [0.16, 0.18, 0.22] };
 const Q = 4, W = PAGE.w / Q, H = PAGE.h / Q, CW = PAGE.cw / Q, CH = PAGE.ch / Q, DX = 0.1, OUT = { water: 0, mud: 0, damp: 0 };
 
 // ---- shader ----------------------------------------------------------------------------------------------------------------
@@ -27,6 +31,17 @@ ${RINGS}
 #endif
 #if WET > 1
   uniform mediump sampler2D uWet, uMir; uniform highp vec4 uMirX, uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
+  // Rider and bike as the water sees them: a limb is a capsule from uBodyA to uBodyB (uBodyA.w: one over its radius squared), a wheel a flat disc around its axle (uBodyW: middle, uBodyN: axis), the far ones first
+  uniform highp vec4 uBodyA[ 10 ], uBodyB[ 10 ], uBodyW[ 2 ], uBodyN[ 2 ]; uniform mediump vec3 uBodyC[ 10 ];
+  mediump float disc( highp vec3 a, highp vec3 d, highp vec3 n ) { a += n * ( 9.0 * dot( a, n ) ); d += n * ( 9.0 * dot( d, n ) ); highp float k = dot( a, d ); return k < 0.0 ? smoothstep( 0.155, 0.100, dot( a, a ) - k * k / dot( d, d ) ) : 0.0; }
+  mediump vec3 rider( highp vec3 p, highp vec3 r, mediump vec3 m ) {
+    m = mix( m, uBodyC[ 9 ] * 0.35, disc( p - uBodyW[ 1 ].xyz, r, uBodyN[ 1 ].xyz ) );
+    for( int i = 0; i < 10; i ++ ) {
+      highp vec3 u = uBodyB[ i ].xyz - uBodyA[ i ].xyz, w = p - uBodyA[ i ].xyz; highp float b = dot( r, u ), d = dot( w, r ), s = clamp( ( dot( w, u ) - b * d ) / max( dot( u, u ) - b * b, 0.0001 ), 0.0, 1.0 ), t = s * b - d; w += t * r - s * u;
+      mediump float q = dot( w, w ) * uBodyA[ i ].w; if( t > 0.0 && q < 1.4 ) m = mix( uBodyC[ i ] * ( 1.12 - 0.5 * q ), m, smoothstep( 0.6, 1.4, q ) );
+    }
+    return mix( m, uBodyC[ 9 ] * 0.30, disc( p - uBodyW[ 0 ].xyz, r, uBodyN[ 0 ].xyz ) );
+  }
   // What stands beside the street, mirrored: the ray r (unit length) from p meets the plane of the house fronts; there the unrolled picture is read (tools/probes.mjs),
   // coarser the further away and the rougher the water. ahead: fall of the street in front of p. stone: damp, rough stone instead of water, which smears every lamp and
   // every front into a long column (rows of their own in the picture). Colours × alpha, alpha: 0 = sky
@@ -123,6 +138,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     f = 0.10 + 0.90 * f;
   #endif
   vec3 r = v + 2.0 * cs * n; r.y = max( r.y, 0.005 );
+  #if WET > 1
+    highp vec3 ray = normalize( r );
+  #endif
   #ifdef CLEAR
     r.y += 0.20 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
   #endif
@@ -134,8 +152,8 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       // a film of oil on some puddles: its thickness decides the colour, and it lies in long bands that drift a little
       if( g.g * pool > 0.02 ) { float o = 1.3 * g.g + 0.30 * sin( p.x * 0.875 + 1.6 * sin( p.y * 1.125 + uTime * 0.06 ) ) + 0.16 * sin( p.y * 3.5 - 1.3 * sin( p.x * 1.625 + uTime * 0.09 ) ); m *= 1.0 + 0.26 * smoothstep( 0.05, 0.40, g.g ) * pool * smoothstep( 34.0, 10.0, dist ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
-    // rider and bike, seen from below: a soft dark shape
-    if( pool > 0.01 ) { const vec3 R = 1.0 / vec3( 0.80, 0.86, 0.34 ); vec3 a = ( vP - uHero.xyz - vec3( 0.0, 0.80, 0.0 ) ) * R, d = r * R; float k = dot( a, d ); if( k < 0.0 ) m *= mix( 0.22, 1.0, smoothstep( 0.55, 1.25, dot( a, a ) - k * k / dot( d, d ) ) ); }
+    // rider and bike, seen from below
+    if( pool > 0.01 ) { highp vec3 a = vP - uBodyB[ 5 ].xyz; highp float k = dot( a, ray ); if( k < 0.0 && dot( a, a ) - k * k < 2.4 ) m = rider( vP, ray, m ); }
   #endif
   mediump vec3 o = mix( w * w, m * m, f * mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), 0.80, mud ), 1.0, pool ) );
   // the sun: sparks where small waves throw it back, a path of light around them that never burns out to plain white, a dull glare on damp stones, brighter on their edges that face it
@@ -192,6 +210,14 @@ export class Wet {
   }
   // Uniforms for the material of a surface (render/street.js)
   uniforms(name) { const L = this.uni || (this.uni = new Map()); if (!L.has(name)) L.set(name, { ...(this.U || this._shared()), uRel: { value: new THREE.Vector4(...this._relief(name)) }, uRough: { value: this._rough(name) } }); return L.get(name); }
+  // Where the limbs and wheels of the rider are now, for his picture in the water (rider() in the shader). hero: { bones, tones, bike }
+  body(hero, light = 1) {
+    const B = hero.bones, W = hero.bike?.anchors, A = U.uBodyA.value; if (!B || !W) return; const E = U.uBodyB.value, C = U.uBodyC.value, T = hero.tones || TONES, at = (v, b) => { const m = b.matrixWorld.elements; v.x = m[12]; v.y = m[13]; v.z = m[14]; };
+    for (let i = 0; i < 10; i++) { const [a, b, r, tone, k] = LIMBS[i]; if (!B[a] || !B[b]) continue; at(A[i], B[a]); at(E[i], B[b]); A[i].w = 1 / (r * r); const c = T[tone] || TONES[tone], q = 1.35 * k * light; C[i].set(c[0] * q, c[1] * q, c[2] * q); }
+    // the helmet sits above the joint of the head, the hands reach a little further than their joint
+    { const a = A[4], b = E[4], x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = 0.10 / (Math.hypot(x, y, z) || 1); a.x = b.x + x * l; a.y = b.y + y * l; a.z = b.z + z * l; b.x = a.x + x * l * 0.4; b.y = a.y + y * l * 0.4; b.z = a.z + z * l * 0.4; }
+    for (let i = 0; i < 2; i++) { const m = (i ? W.frontAxle : W.rearAxle).matrixWorld.elements, l = Math.hypot(m[8], m[9], m[10]) || 1; U.uBodyW.value[i].set(m[12], m[13], m[14], 0); U.uBodyN.value[i].set(m[8] / l, m[9] / l, m[10] / l, 0); }
+  }
   // The glitter lies between the middle of the picture and the sun: on an upright screen the place where it really belongs is never in sight
   update(cam) { const e = cam.matrixWorld.elements, s = this.world.sun, a = Math.atan2(-e[8], e[10]), d = wrapPi(Math.atan2(s.x, -s.z) - a), b = a + clamp(d * 0.3, -0.125, 0.125); this.U.uGlit.value.set(Math.sin(b), this.glit * smoothstep(1.7, 1.1, Math.abs(d)), -Math.cos(b)); }
   // What a corner of the street tells the shader (aWet). tread: of a step, which is level however steep the stairs are
