@@ -81,6 +81,8 @@ case $what in
   limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
   tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
+  # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; [ -z "$1" ] || bash tools/make.sh close "$@";;
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
