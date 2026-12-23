@@ -56,7 +56,7 @@ def grow(P, N, L, steps, flow, sk, lift, r, rng, noise_=.25, gravity=0.0, wall=N
     return X
 
 
-def surface(X, rad, sk, wide=2.0, h=.0032, base=None, bmask=None, blur=.45, box=None, nrm_=None):
+def surface(X, rad, sk, wide=2.0, h=.0026, base=None, bmask=None, blur=.45, box=None, nrm_=None):
     """Joins locks X (n, m, 3) with radii rad (n, m) and a thin base layer (thickness per point of the skin) to one surface → V, T, Q"""
     n, m = X.shape[:2]; A, B = X[:, :-1].reshape(-1, 3), X[:, 1:].reshape(-1, 3); ra, rb = rad[:, :-1].ravel(), rad[:, 1:].ravel(); M = (A + B) / 2; _, i = sk.t.query(M); e = un(B - A); N = sk.N[i] if nrm_ is None else nrm_(M, sk.N[i]); N = un(N - e * (N * e).sum(1)[:, None])
     pts = [A, B] + ([sk.V[bmask]] if base is not None else []); lo = np.min([p.min(0) for p in pts], 0) - .016; hi = np.max([p.max(0) for p in pts], 0) + .016; s = np.ceil((hi - lo) / h).astype(int) + 1; D = np.full(s, .03, F32); I = np.zeros(s, np.int32); _splat(D, I, lo.astype(float), h, A.astype(float), B.astype(float), N.astype(float), ra.astype(float), rb.astype(float), float(wide), .006)
@@ -74,11 +74,11 @@ def _inward(V_, T): a, b, c = V_[T[:, 0]], V_[T[:, 1]], V_[T[:, 2]]; return (np.
 
 def colour(hexc, grey=0.0, tips=.0, seed=1, wild=.20, sheen=.60):
     """Strands: every lock has its own tone, roots are dark, tips lighter."""
-    c0 = lin(hexc); g0 = np.array((.50, .49, .47))
+    c0 = lin(hexc); lum = float(c0.mean()); g0 = np.array((.50, .49, .47))
     def f(Q, X, N):
         P = np.asarray(Q['P'], F32); r, t, x = (np.asarray(Q[k], F32) for k in ('id', 't', 'x')); s = fbm(np.stack([x * 2.6 + r * 60, t * 1.3 + r * 7, 0 * x], 1).astype(F32), 1.0, 2, .6, seed); s2 = fbm(np.stack([x * 6.5 + r * 90, t * 2.2, 0 * x + 3], 1).astype(F32), 1.0, 1, .5, seed + 1); q = c0[None] * ((1 - wild) + 2 * wild * r)[:, None]
         if grey: q = L3(q, g0 * (.8 + .4 * r)[:, None], np.clip(grey * (.40 + .75 * r) * (.75 + .5 * s2), 0, 1))
-        q = q * (.62 + .46 * step(.0, .45, t) + .50 * (s - .5) + .34 * (s2 - .5))[:, None]; q = q + tips * step(.4, 1, t)[:, None] * c0 * .9; q = q * (1 - .30 * step(.70, 1.1, np.abs(x)))[:, None]; return np.clip(q, .003, .8), .0011 * (s - .5) + .0007 * (s2 - .5), np.full(len(P), sheen, F32)
+        root = .52 + .20 * min(1, lum / .12); q = q * (1 - root + root * 1.12 * step(.0, .60, t) + .50 * (s - .5) + .34 * (s2 - .5))[:, None]; q = q + tips * step(.4, 1, t)[:, None] * c0 * .9; q = q * (1 - .30 * step(.70, 1.1, np.abs(x)))[:, None]; return np.clip(q, .003, .8), .0011 * (s - .5) + .0007 * (s2 - .5), np.full(len(P), sheen, F32)
     return f
 
 
@@ -99,13 +99,13 @@ def hair(R, style='crop', seed=1, wall=None, hat='', length=1.0, volume=1.0, par
     if hat: sc = sc * (z < hatz + .02 + .15 * np.minimum(L[:, 0], 0) * -1)
     if style == 'halfbald': sc = sc * step(.150, .118, z + .10 * (L[:, 0])) * step(62, 80, az)
     top = step(.150, .200, z); G = lambda *a: vec(np.array(a, float))
-    n = dict(crop=820, side=620, quiff=620, messy=980, curly=620, afro=900, buzz=0, long=420, bob=420, pony=380, bun=380, halfbald=240)[style]; m = 8; lie = .8
+    n = dict(crop=1650, side=1240, quiff=1240, messy=1900, curly=760, afro=1000, buzz=0, long=760, bob=760, pony=560, bun=560, halfbald=460)[style]; m = 8; lie = .8
     base = .0035 * np.ones(len(Vp)); bm = (sc > .35)
     if style == 'buzz': X = np.zeros((1, 3, 3)) + o - vec((0, 0, .02)); rad = np.full((1, 3), .0005); base = np.full(len(Vp), .0042); return surface(X, rad, sk, base=base * step(0, 9, edge), bmask=sc > .05, h=.0034)
-    P, N, idx = _roots(sc, n, rng, Vp, sk.N, F); l = loc(P); zz, xx, yy = l[:, 2], l[:, 0], l[:, 1]; tp = step(.140, .185, zz); grav = 0.0; wide = 2.1; stiff = .5; curl = 0; nz = .22; wl = None; r = np.full(n, .0036) * k; sides = 1 - tp
+    P, N, idx = _roots(sc, n, rng, Vp, sk.N, F); l = loc(P); zz, xx, yy = l[:, 2], l[:, 0], l[:, 1]; tp = step(.140, .185, zz); grav = 0.0; wide = 2.1; stiff = .5; curl = 0; nz = .22; wl = None; r = np.full(n, .0020) * k; sides = 1 - tp
     if style in ('crop', 'messy'):
         whorl = G(-.055, .012, .225) + o - o; W0 = o + vec(np.array((-.055, .012, .232)) * k); flow = lambda X, t: (lambda u: un(u) * (.55 + .45 * top_(loc(X)))[:, None] + un(vec((.75, .10, .02)))[None] * top_(loc(X))[:, None] + un(vec((-.45, 0, -1.0)))[None] * (1 - top_(loc(X)))[:, None])(X - W0); top_ = lambda q: step(.140, .195, q[:, 2]); LN = (.026 + .026 * tp) * length * k * rng.uniform(.75, 1.2, n); lift = (.0035 + .0085 * tp * rng.uniform(.4, 1.3, n)) * volume * k
-        if style == 'messy': nz = .36; LN = LN * 1.35; lift = lift * 1.35; lie = .55; r = r * .84
+        if style == 'messy': nz = .36; LN = LN * 1.35; lift = lift * 1.35; lie = .55
     elif style == 'side':
         def flow(X, t): q = loc(X); a = step(.135, .190, q[:, 2])[:, None]; s = np.where(q[:, 1] > part, 1.0, -1.0)[:, None]; return a * (vec((-.42, 0, .05))[None] + s * vec((0, 1.0, 0))[None] * np.where(s > 0, .8, .85)) + (1 - a) * vec((-.55, 0, -1.0))[None]
         LN = (.030 + .055 * tp) * length * k * rng.uniform(.8, 1.15, n); lift = (.0035 + (.010 + .006 * step(.02, .08, xx)) * tp * rng.uniform(.4, 1.2, n)) * volume * k; r = r * 1.10; wide = 2.4
@@ -120,11 +120,11 @@ def hair(R, style='crop', seed=1, wall=None, hat='', length=1.0, volume=1.0, par
         tip = .40 if style == 'long' else .235; tip = tip * length; wl = wall; stiff = .45; nz = .10; m = 20 if style == 'long' else 13
         def flow(X, t):
             q = loc(X); s = np.where(yy > part * .35, 1.0, -1.0); a = step(.105, .200, q[:, 2])[:, None]; f = step(.03, .08, q[:, 0])[:, None]; return a * (s[:, None] * vec((0, 1.0, 0))[None] + vec((-.42, 0, -.10))[None] - f * vec((.55, 0, 0))[None]) + (1 - a) * (np.array((0, 0, -1.0))[None] + vec((-.16 if style == 'long' else -.06, 0, 0))[None] + (s[:, None] * vec((0, -.10 if t > .75 and style == 'bob' else .03, 0))[None])) + step(.055, .03, np.abs(q[:, 1]))[:, None] * step(.13, .08, q[:, 2])[:, None] * (q[:, 0] > 0)[:, None] * s[:, None] * vec((-.2, 1.2, 0))[None]
-        LN = (tip + .9 * np.maximum(zz - .02, 0) * .6) * k * rng.uniform(.86, 1.06, n); lift = (.004 + .013 * rng.random(n)) * volume * k; r = np.full(n, .0050) * k; wide = 2.6; lie = .85
+        LN = (tip + .9 * np.maximum(zz - .02, 0) * .6) * k * rng.uniform(.86, 1.06, n); lift = (.004 + .013 * rng.random(n)) * volume * k; r = np.full(n, .0030) * k; wide = 2.6; lie = .85
     else:                                                                            # pony, bun: everything flows to the tie
         tie = o + vec(np.array((-.104, 0, .150 if style == 'pony' else .160)) * k)
         def flow(X, t): v = tie - X; return un(v)
-        D0 = np.linalg.norm(P - tie, axis=1); LN = D0 * 1.18; lift = (.004 + .005 * rng.random(n)) * volume * k; r = np.full(n, .0042) * k; wide = 2.6; nz = .05; lie = 1.0; stiff = .35; m = 10
+        D0 = np.linalg.norm(P - tie, axis=1); LN = D0 * 1.18; lift = (.004 + .005 * rng.random(n)) * volume * k; r = np.full(n, .0030) * k; wide = 2.6; nz = .05; lie = 1.0; stiff = .35; m = 10
     X = grow(P, N, LN, m, flow, sk, lift, r, rng, nz, grav, wl, stiff, curl, .021 * k, lie); t = np.linspace(0, 1, m + 1); prof = np.interp(t, [0, .12, .35, .75, 1], [.55, .9, 1, .82, .22]); rad = r[:, None] * prof[None] * rng.uniform(.8, 1.2, (n, 1))
     if style in ('pony', 'bun'):
         rad = r[:, None] * np.interp(t, [0, .15, .8, 1], [.6, 1, .9, .8])[None]; q = 60; m2 = m; a = rng.uniform(0, 6.283, q); rr = np.sqrt(rng.random(q)); back = vec((-1, 0, 0)); sd = vec((0, 1, 0)); up = vec((0, 0, 1.0))

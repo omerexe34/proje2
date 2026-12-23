@@ -539,7 +539,7 @@ def g_arm_metal():
 
 def g_bosses():
     """Bearing seats that stand out of the frame at main pivot and rocker."""
-    z1, z2 = on_skin(*L1)[0][2], on_skin(*U1)[0][2]; return pair(cat([lathe([(.0205, z1 - .004), (.0205, .0352), (.0198, .0358), (.0090, .0358)], 21, (*L1, 0), angle=30), lathe([(.0178, z2 - .004), (.0178, .0268), (.0171, .0275), (.0080, .0275)], 20, (*U1, 0), angle=30)]))
+    z1, z2 = on_skin(*L1)[0][2], on_skin(*U1)[0][2]; return pair(cat([lathe([(0, z1 - .004), (.0205, z1 - .004), (.0205, .0352), (.0198, .0358), (.0090, .0358)], 21, (*L1, 0), angle=30), lathe([(0, z2 - .004), (.0178, z2 - .004), (.0178, .0268), (.0171, .0275), (.0080, .0275)], 20, (*U1, 0), angle=30)]))
 
 
 CAN = (.0415, -.0270, .0360, .0185)                  # reservoir: distance from the shock's axis, from / to along it (from the eye, down), radius

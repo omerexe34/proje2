@@ -8,7 +8,7 @@ import human as H, marks as K, rider_hair as R
 from rider_face import WHO, person, skin, eye
 nrm, step = K.nrm, K.step
 SIZE, EYES = .935, np.array([64., 4., 0.])                     # size against life (the helmets are made for it) and place of the middle between the eyes, mm from headCenter
-BONES = ['head', 'neck', 'eyeL', 'eyeR', 'tail1', 'tail2', 'tail3', 'tail4']
+BONES = ['head', 'neck', 'eyeL', 'eyeR', 'tail1', 'tail2', 'tail3', 'tail4', 'chest']
 NY = [-222, -200, -180, -160, -140, -120, -100, -80]            # neck of the bodies (tools/blender/rider_a_body.py): front, back, half width at these heights
 NECK = dict(kaan=([1, 5, 12, 19, 26, 32, 37, 39], [-129, -119, -112, -104, -96, -88, -80, -73], [74, 63, 60, 59, 58, 58, 57, 57]), defne=([2, 1, 6, 13, 21, 27, 32, 36], [-126, -116, -107, -100, -92, -84, -76, -69], [84, 63, 56, 55, 54, 53, 53, 52]),
             baran=([8, 13, 21, 28, 35, 40, 44, 47], [-137, -127, -121, -113, -104, -96, -88, -82], [75, 69, 67, 66, 65, 65, 64, 64]), deniz=([4, -1, 3, 10, 17, 24, 30, 33], [-120, -112, -103, -96, -88, -80, -72, -65], [85, 62, 53, 51, 50, 50, 49, 49]))
@@ -26,15 +26,21 @@ def ring(who, y, a):
 
 def warp(who, X):
     """The neck of the source → the neck of this body."""
-    y = X[:, 1]; k = step(-112, -152, y + .22 * np.clip(-X[:, 0], -40, 60)); m, _ = ring(who, y, 0); a = np.arctan2(X[:, 2], X[:, 0] - m); r = np.hypot(X[:, 2], X[:, 0] - m); _, q = ring(who, y, a); r2 = r * (1 - k) + q * k; Y = X.copy(); Y[:, 0] = m + np.cos(a) * r2; Y[:, 2] = np.sin(a) * r2; return Y
+    y = X[:, 1]; k = step(-112, -152, y + .22 * np.clip(-X[:, 0], -40, 60)); m, _ = ring(who, y, 0); a = np.arctan2(X[:, 2], X[:, 0] - m); r = np.hypot(X[:, 2], X[:, 0] - m); _, q = ring(who, y, a); k = np.maximum(k, step(-70, -106, y) * step(.95, 1.45, np.abs(a)) * step(-6, 2, r - q)); r2 = r * (1 - k) + q * k;      # beside and behind the throat the source runs out to the shoulders earlier: that would come through the collar
+    Y = X.copy(); Y[:, 0] = m + np.cos(a) * r2; Y[:, 2] = np.sin(a) * r2; return Y
 
 
 def share(X, neck=True):
-    B, W = np.zeros((len(X), 4), np.uint8), np.zeros((len(X), 4)); k = step(-92, -200, X[:, 1]) if neck else np.zeros(len(X)); B[:, 1] = 1; W[:, 0], W[:, 1] = 1 - k, k; return B, W
+    B, W = np.zeros((len(X), 4), np.uint8), np.zeros((len(X), 4)); y = X[:, 1]; k = step(-80, -172, y) if neck else np.zeros(len(X)); c = .60 * step(-160, -222, y) if neck else np.zeros(len(X)); B[:, 1] = 1; B[:, 2] = 8; W[:, 0], W[:, 1], W[:, 2] = 1 - k, k - np.minimum(c, k), np.minimum(c, k); return B, W
 
 
 def normals(X, F):
     n = np.zeros_like(X); g = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); [np.add.at(n, F[:, i], g) for i in range(3)]; return nrm(n)
+
+
+def along(X, uv, F):
+    """Direction of the strands on strips: where the picture runs downwards."""
+    a, b, c = (X[F[:, i]] for i in range(3)); u, v, w = (uv[F[:, i]] for i in range(3)); e, f, p, q = b - a, c - a, v - u, w - u; d = p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]; t = (f * p[:, :1] - e * q[:, :1]) * np.sign(d)[:, None]; o = np.zeros_like(X); [np.add.at(o, F[:, i], t) for i in range(3)]; return nrm(o + 1e-9)
 
 
 def braid(rng):
@@ -70,10 +76,11 @@ class Glb:
         if len(i) == 0: i = np.array([0])
         if len(i) > .7 * len(d): return s.acc(np.pad(d, ((0, 0), (0, 1))), norm=True, box=3)
         v = d[i]; s.j['accessors'].append(dict(componentType=5122, count=len(d), type='VEC3', normalized=True, min=[int(x) for x in np.minimum(v.min(0), 0)], max=[int(x) for x in np.maximum(v.max(0), 0)], sparse=dict(count=len(i), indices=dict(bufferView=s.raw(i.astype(np.uint16).tobytes()), componentType=5123), values=dict(bufferView=s.raw(v.tobytes()))))); return len(s.j['accessors']) - 1
-    def mesh(s, name, mat, X, N, UV, F, B, W, C=None, morph=None, **extras):
+    def mesh(s, name, mat, X, N, UV, F, B, W, C=None, morph=None, T=None, **extras):
         """X in mm. Points as 16-bit numbers round the middle of the mesh (KHR_mesh_quantization)."""
         mid = (X.min(0) + X.max(0)) / 2; size = float(np.abs(X - mid).max()); q16 = lambda x: np.clip(np.round(x / size * 32767), -32767, 32767).astype(np.int16); pad = lambda x: np.pad(x, ((0, 0), (0, 1)))
         w = np.round(W / np.maximum(W.sum(1, keepdims=True), 1e-9) * 255).astype(int); w[np.arange(len(w)), w.argmax(1)] += 255 - w.sum(1); a = dict(POSITION=s.acc(pad(q16(X - mid)), norm=True, box=3), NORMAL=s.acc(pad(np.round(N * 127).astype(np.int8)), norm=True, three=True), TEXCOORD_0=s.acc(np.round(np.clip(UV, 0, 1) * 65535).astype(np.uint16), norm=True), _BONE=s.acc(B.astype(np.uint8)), _SHARE=s.acc(w.astype(np.uint8), norm=True))
+        if T is not None: a['_FLOW'] = s.acc(pad(np.round(nrm(T) * 127).astype(np.int8)), norm=True, three=True)
         if C is not None: a['COLOR_0'] = s.acc(np.round(np.concatenate([np.repeat(np.clip(C, 0, 1.6)[:, None] / 1.6, 3, 1), np.ones((len(C), 1))], 1) * 255).astype(np.uint8), norm=True)
         p = dict(attributes=a, indices=s.acc(F.astype(np.uint32 if len(X) > 65535 else np.uint16).ravel(), index=True), material=mat); m = dict(name=name, primitives=[p])
         if morph: p['targets'] = [dict(POSITION=s.sparse(np.where(np.abs(d).max(1, keepdims=True) > .04, q16(d), 0).astype(np.int16))) for d in morph.values()]; m['extras'] = dict(targetNames=list(morph)); m['weights'] = [0.] * len(morph)
@@ -99,7 +106,7 @@ def make(who, S=2048, tris=6600):
     X = np.concatenate(add); rn = np.stack([np.cos(ang), np.zeros(len(ids)), np.sin(ang)], 1); n = np.concatenate([n, rn, rn]); uv = np.concatenate([uv, uv[ids], uv[ids]]); morph = {k: np.concatenate([d, np.zeros((2 * len(ids), 3))]) for k, d in morph.items()}; tr = np.array(tr); F = np.concatenate([F[:count[0] // 3], tr, F[count[0] // 3:]]); count[0] += len(tr) * 3
     s = skin(who, S); r = s['raster']; B, W = share(X); uvd = uv * (1, -1) + (0, 1); T = 1024; small = lambda im: half(im) if S > T else im
     mask = 1 - np.clip(.0 + step(-2, 8, r.pick(r.image(r.masks()[0]['hair_edge']))) * (1 - r.masks()[0]['ears']), 0, 1); orm = np.stack([np.clip(small(s['occlusion']), 0, 1), small(s['rough']), small(r.image(mask))], 2)
-    nm = Q.normal_map('head', small(s['height']) if S > T else s['height'], 1.0, SIZE)
+    nm = Q.normal_map('head', small(s['height']) if S > T else s['height'], 1.6, SIZE)
     g.j['materials'] = [dict(name='M_Face', pbrMetallicRoughness=dict(baseColorTexture=g.tex(s['color'], who + '_skin', 86), metallicRoughnessTexture=g.tex(orm, who + '_orm', 84), metallicFactor=0., roughnessFactor=1.), normalTexture=g.tex(nm, who + '_normal', 86)), None, None]; g.j['materials'][0]['occlusionTexture'] = dict(index=g.j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
     g.mesh('Skin', 0, X, n, uvd, F, B, W, morph=morph, groups=count)
     # eyes, mouth
@@ -111,10 +118,11 @@ def make(who, S=2048, tris=6600):
     o = np.cumsum([0] + [len(q[0]) for q in L]); g.j['materials'][1] = dict(name='M_Eye', pbrMetallicRoughness=dict(baseColorTexture=g.tex(at, who + '_eye', 90), metallicFactor=0., roughnessFactor=.16)); g.mesh('Eyes', 1, *(np.concatenate([q[i] for q in L]) for i in (0, 1, 2)), np.concatenate([q[3] + k for q, k in zip(L, o)]), np.concatenate([q[4] for q in L]), np.concatenate([q[5] for q in L]), morph={k: np.concatenate([q[6][k] for q in L]) for k in shp})
     # hair
     g.j['materials'][2] = dict(name='M_Hair', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(R.picture(who), who + '_hair', 86), metallicFactor=0., roughnessFactor=.55)); K2 = R.locks(who)
-    def stuck(q): st = K.stick(q['foot'] / 1000); p = st.at(h.points); X = G(p); X = warp(who, X) + H.game(q['off']) * SIZE; B, W = share(X); return [X, H.game(q['n']), q['uv'], q['c'], q['F'], B, W, {k: H.game(st.at(z) - p) * 1000 * SIZE for k, z in shp.items()}]
+    def stuck(q): st = K.stick(q['foot'] / 1000); p = st.at(h.points); X = G(p); X = warp(who, X) + H.game(q['off']) * SIZE; B, W = share(X); return [X, H.game(q['n']), q['uv'], q['c'], q['F'], B, W, {k: H.game(st.at(z) - p) * 1000 * SIZE for k, z in shp.items()}, H.game(q['t'])]
     parts = [stuck(K2['worn'])] if K2['worn'] else []; la = H.part('lashes', 0)
     for nme, (u0, v0, u1, v1) in (('lash_up_l', R.LASH_UP), ('lash_up_r', R.LASH_UP), ('lash_low_l', R.LASH_LOW), ('lash_low_r', R.LASH_LOW)):
         p = H.part(nme, 1).shaped(h.points); v, n, uv, f, src = p.split(); X = G(v); B, W = share(X, False); lo, hi = uv.min(0), uv.max(0); u = (uv - lo) / (hi - lo); u = np.stack([u0 + (u1 - u0) * u[:, 0], v1 + (v0 - v1) * u[:, 1]], 1); out = X - G(mk['eye_l' if nme.endswith('_l') else 'eye_r']); parts.append([X, nrm(out), u, np.ones(len(X)), f, B, W, {k: H.game(p.at(z)[src] - v) * 1000 * SIZE for k, z in shp.items()}])
     if who == 'defne': X, N, U, C, f, B, W = braid(rng); parts.append([X, N, U, C, f, B, W, {k: np.zeros_like(X) for k in shp}])
-    def put(name, L, move=True): o = np.cumsum([0] + [len(q[0]) for q in L]); g.mesh(name, 2, *(np.concatenate([q[i] for q in L]) for i in (0, 1, 2)), np.concatenate([q[4] + k for q, k in zip(L, o)]), np.concatenate([q[5] for q in L]), np.concatenate([q[6] for q in L]), C=np.concatenate([q[3] for q in L]), morph={k: np.concatenate([q[7][k] for q in L]) for k in shp} if move else None)
-    put('HairWorn', parts); put('HairFull', [stuck(K2['full'])], False); g.save(f'assets/models/face_{who}.glb', rider=who, bones=BONES, eyes=[[round(float(x) / 1000, 5) for x in G(mk[k])] for k in ('eye_l', 'eye_r')], tone=w['tone'])
+    def put(name, L, move=True, mat=2): o = np.cumsum([0] + [len(q[0]) for q in L]); g.mesh(name, mat, *(np.concatenate([q[i] for q in L]) for i in (0, 1, 2)), np.concatenate([q[4] + k for q, k in zip(L, o)]), np.concatenate([q[5] for q in L]), np.concatenate([q[6] for q in L]), C=np.concatenate([q[3] for q in L]), morph={k: np.concatenate([q[7][k] for q in L]) for k in shp} if move else None, T=np.concatenate([q[8] if len(q) > 8 else along(q[0], q[2], q[4]) for q in L]))
+    ms, im = R.mass(who); g.j['materials'].append(dict(name='M_HairMass', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(im, who + '_mass', 84), metallicFactor=0., roughnessFactor=.6)))
+    put('HairWorn', parts); put('HairFull', [stuck(K2['full'])], False); put('HairMass', [stuck(ms)], False, 3); g.save(f'assets/models/face_{who}.glb', rider=who, bones=BONES, eyes=[[round(float(x) / 1000, 5) for x in G(mk[k])] for k in ('eye_l', 'eye_r')], tone=w['tone'])
