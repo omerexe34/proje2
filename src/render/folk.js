@@ -95,26 +95,29 @@ class Figure {
     const y = a.y - to.y; pole.set(y * pole.x, x * pole.x + z * pole.z, y * pole.z);
   }
   // Which way a hunter runs: along the street and across it
-  way(o) { if (o.mode === 'ride') return o.yaw || 0; return this.sp > 0.5 ? -Math.atan2(o.vz || 0, Math.max(o.v || 0, 0.01)) : 0; }
+  way(o) { if (o.mode === 'ride') return o.yaw || 0; return -Math.atan2(o.vz || 0, Math.max(o.v || 0, 0.01)) * S01(0.4, 2.0, this.sp); }      // (who hardly moves looks down the street)
   // What stands stays: the place of a foot in the street is kept as long as it is `on` the ground. A foot in the air glides back into the pose, and who stands with a foot
   // in the wrong place takes a small step, one foot after the other. x, z: where the pose wants the foot, in the figure's space; the answer is in K.fx, K.fz, K.up
   plant(K, x, z, on, o, cy, sy, dt) {
     const sc = this.size, wx = o.x + (x * cy + z * sy) * sc, wz = o.z + (z * cy - x * sy) * sc; let X, Z; K.up = 0;
     if (K.st > 0) { K.st = Math.min(1, K.st + dt / K.T); const k = S01(0, 1, K.st); X = lerp(K.x, wx, k); Z = lerp(K.z, wz, k); K.up = K.h * Math.sin(PI * K.st); if (K.st >= 1 || !on) { K.ex = X - wx; K.ez = Z - wz; K.st = 0; K.on = false; this.stepper = null; } }
     else if (on) {
-      if (!K.on) { K.on = true; K.x = wx + K.ex; K.z = wz + K.ez; } const dx = wx - K.x, dz = wz - K.z, d = Math.hypot(dx, dz), max = this.sp > 0.7 ? 0.32 : 0.55;
+      if (!K.on) { K.on = true; K.x = wx + K.ex; K.z = wz + K.ez; if (K.sn && this.sp <= 0.7 && Math.abs(K.lx - K.x) + Math.abs(K.lz - K.z) < 0.25) { K.x = K.lx; K.z = K.lz; } } const dx = wx - K.x, dz = wz - K.z, d = Math.hypot(dx, dz), max = this.sp > 0.7 ? 0.32 : 0.55;
       if (d > max) { const f = 1 - max / d; K.x += dx * f; K.z += dz * f; } if (this.sp <= 0.7 && d > 0.06 && !this.stepper && this.mix > 0.4) { K.st = 1e-3; K.T = 0.19 + 0.12 * Math.min(1, d * 2); K.h = 0.035 + 0.12 * Math.min(0.5, d); this.stepper = K; } X = K.x; Z = K.z;
     } else { if (K.on) { K.on = false; K.ex = K.x - wx; K.ez = K.z - wz; } const q = Math.exp(-13 * dt); K.ex *= q; K.ez *= q; X = wx + K.ex; Z = wz + K.ez; }
-    X = (X - o.x) / sc; Z = (Z - o.z) / sc; K.fx = X * cy - Z * sy; K.fz = X * sy + Z * cy; return K;
+    K.lx = X; K.lz = Z; K.sn = true; X = (X - o.x) / sc; Z = (Z - o.z) / sc; K.fx = X * cy - Z * sy; K.fz = X * sy + Z * cy; return K;
   }
   // Follows the height f of the ground below x: a slope at once, a step smoothly. K remembers how much of the step is still to come
   level(K, x, f, rate, dt, fresh) { const d = fresh ? 0 : f - K.f, m = 0.5 * Math.abs(x - K.at), r = fresh ? 0 : (K.r + d - clamp(d, -m, m)) * Math.exp(-rate * dt); K.f = f; K.at = x; K.r = Math.abs(r) > 3 ? 0 : r; return f - K.r; }
-  lift(n) { this.stepper = null; const F = this.pl || (this.pl = Array.from({ length: n }, () => ({ on: false, x: 0, z: 0, ex: 0, ez: 0, st: 0, T: 0.2, h: 0, fx: 0, fz: 0, rx: 0, up: 0, f: 0, at: 0, r: 0, sl: 0 }))); this.gr ||= { f: 0, at: 0, r: 0 }; for (const K of F) { K.on = false; K.ex = K.ez = K.st = 0; } }
+  lift(n) { this.stepper = null; const F = this.pl || (this.pl = Array.from({ length: n }, () => ({ on: false, x: 0, z: 0, ex: 0, ez: 0, st: 0, T: 0.2, h: 0, fx: 0, fz: 0, rx: 0, up: 0, f: 0, at: 0, r: 0, sl: 0, lx: 0, lz: 0, sn: false }))); this.gr ||= { f: 0, at: 0, r: 0 }; for (const K of F) { K.on = K.sn = false; K.ex = K.ez = K.st = 0; } }
   // The pose changes its kind in the middle of a mode: mix from what was shown last
   turnTo(kind, T) { if (this.kindOf === kind) return; const first = this.kindOf === undefined; this.kindOf = kind; if (first || !this.last) return; this.from(T); }
-  from(T) { this.old.set(this.last); this.mix = 0; this.fade = T; this.gaitOld = this.gaitLast; }
+  from(T) { this.old.set(this.last); if (this.vel) this.go.set(this.vel); this.mix = 0; this.fade = T; this.gaitOld = this.gaitLast; }
   // a, b: the numbers of the legs. Legs that go on running with the same step are not mixed
-  blend(dt, n, a, b) { const p = this.p, q = this.old; if (this.mix < 1) { this.mix = Math.min(1, this.mix + dt / this.fade); const k = S01(0, 1, this.mix), same = this.gait > 0 && this.gait === this.gaitOld; for (let i = 0; i < n; i++) if (!same || i < a || i >= b) p[i] = lerp(q[i], p[i], k); } this.gaitLast = this.gait; }
+  // What moved before runs out and does not stop dead: the old pose goes on a little with the speed it had (not the legs: those have the ground)
+  blend(dt, n, a, b) { const p = this.p, q = this.old, w = this.vel || (this.go = new Float32Array(p.length), this.vel = new Float32Array(p.length)), was = this.last;
+    if (this.mix < 1) { const g = (1 - this.mix) * (1 - this.mix) * dt; for (let i = 0; i < n; i++) if (i < a || i >= b) q[i] += this.go[i] * g; this.mix = Math.min(1, this.mix + dt / this.fade); const k = S01(0, 1, this.mix), same = this.gait > 0 && this.gait === this.gaitOld; for (let i = 0; i < n; i++) if (!same || i < a || i >= b) p[i] = lerp(q[i], p[i], k); }
+    if (was && dt > 1e-4 && dt < 0.05) for (let i = 0; i < n; i++) w[i] = clamp((p[i] - was[i]) / dt, -12, 12); else w.fill(0); this.gaitLast = this.gait; }
   // Turns towards `to`, never faster than a body can
   veer(at, to, dt, max) { return at + clamp((to - at) * (1 - Math.exp(-9 * dt)), -max * dt, max * dt); }
   // place of a bone in the figure's space from its parent; turns are set beforehand
@@ -243,20 +246,21 @@ class Dayi extends Person {
   // On his stool, a glass of tea in the hand: sips, looks after the people, taps with a foot
   sit(p, t) {
     const T = this.time, b = Math.sin(T * 1.6), c = frac(T / 7.5), sip = hill(0.50, 0.60, 0.70, 0.80, c), look = Math.sin(T * 0.55) * 0.35 + 0.18 * Math.sin(T * 1.3), tap = Math.max(0, Math.sin(T * 7)) * hill(0.02, 0.06, 0.34, 0.40, c);
-    p.fill(0); this.stool = 1; this.gone = 0; this.set(p, HX, 0.0, 0.49 + 0.002 * b, 0); this.set(p, HP, -0.10, 0, 0); this.set(p, SP, 0.14 + 0.012 * b - 0.10 * sip, 0.06 * look, 0); this.set(p, HD, 0.02 - 0.22 * sip, look * (1 - sip), 0.04 * Math.sin(T * 0.7)); this.foot(p, L, 0.36, this.ank, 0.17, 0, 0.30); this.foot(p, R, 0.33, this.ank + 0.02 * tap, 0.18, -0.28 * tap, 0.30); p[63] = 0.30;
+    p.fill(0); this.stool = 1; this.gone = 0; this.ground[0] = this.ground[1] = 1; this.set(p, HX, 0.0, 0.49 + 0.002 * b, 0); this.set(p, HP, -0.10, 0, 0); this.set(p, SP, 0.14 + 0.012 * b - 0.10 * sip, 0.06 * look, 0); this.set(p, HD, 0.02 - 0.22 * sip, look * (1 - sip), 0.04 * Math.sin(T * 0.7)); this.foot(p, L, 0.36, this.ank, 0.17, 0, 0.30); this.foot(p, R, 0.33, this.ank + 0.02 * tap, 0.18, -0.28 * tap, 0.30); p[63] = 0.30;
     this.hand(p, L, 0.27, 0.565, 0.20, 1, -0.8, 0.1, 0.9, 0.22); this.palm(p, L, 0.75, -0.62, 0.05, 0.62, 0.78, 0.1, 0.9);
     const y = lerp(0.74, 0.985, sip), x = lerp(0.36, 0.265, sip), z = lerp(0.12, 0.10, sip); this.hand(p, R, x, y, z, 1, -0.4, -0.5, 0.9, 0.72); this.palm(p, R, 0.55, 0.10 + 0.25 * sip, -0.82, 0.8, 0.0, 0.55, 1); p[HA + 16 + 15] = sip; p[SQ] = 0.004 * b; p[JAW] = 0.35; p[BROW] = -0.3 * sip;
   }
   // Sees the rider: jumps off the stool, both arms up, lands and shakes his fist
   start(p, t, v) {
-    const cross = t > 0.67 && v > 0.8; this.turnTo(cross ? 1 : 2, 0.16); if (cross) { super.run(p, v, this.step, 0.9); this.shake(p, R, t, 1); p[JAW] = 1; p[BROW] = 1.2; return; }
+    const cross = t > 0.67 && v > 0.8; this.turnTo(cross ? 1 : 2, 0.16);
     const c = hill(0, 0.13, 0.15, 0.27, t), u = clamp((t - 0.22) / 0.44, 0, 1), up = 4 * u * (1 - u), fly = hill(0.15, 0.36, 0.52, 0.70, t), land = hill(0.64, 0.71, 0.74, 0.94, t), an = S01(0.66, 0.90, t), air = u > 0.02 && u < 0.98;
     this.rest(p, 0.15); this.gone = 0; p[HX + 1] = lerp(0.49, this.h0 - 0.03, S01(0.11, 0.31, t)) - 0.05 * c - 0.12 * land + 0.25 * up; p[HX] = 0.16 * S01(0.1, 0.5, t); p[HP] = 0.28 * c + 0.05 * fly + 0.16 * an; p[SP] = 0.35 * c - 0.18 * fly + 0.12 * an + 0.18 * land; p[HD] = -0.12 * fly + 0.02; p[SQ] = 0.03 * up - 0.03 * land; p[JAW] = 1; p[BROW] = 1.2;
     for (const s of [L, R]) { const x = lerp(0.34, 0.20 + (s ? -0.10 : 0.14), S01(0.18, 0.60, t)); this.foot(p, s, x, this.ank + 0.25 * up + (s ? 0.05 : 0.13) * fly * up, 0.16, 0.65 * fly * up, 0.25, -0.3 * up); const i = HA + s * 16; this.hand(p, s, lerp(0.22, 0.10, fly), lerp(-0.25, 0.40, fly), lerp(0.10, 0.20, fly), 0, -0.5, -0.4, 0.9, 0.15); }
     p[63] = 0.35 * fly; this.ground[0] = this.ground[1] = air ? 0 : 1; if (an > 0) { this.shake(p, R, t, an); mix7(p, HA, an, 0.05, -0.30, -0.18, 0, -0.6, 0.0, -1); p[HA + 14] = lerp(p[HA + 14], 0.7, an); }
+    if (cross) { this.old.set(p); this.go?.fill(0); super.run(p, v, this.step, 0.9); this.shake(p, R, t, 1); p[JAW] = 1; p[BROW] = 1.2; }      // off at once: the knees still take the landing while the legs begin to run
   }
   // Now and then he holds his cap, now and then a fist goes up while he runs
-  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c), h = hill(0.10, 0.16, 0.27, 0.34, c) * (v > 5 ? 1 : 0); if (h > 0) { mix7(p, HA, h, -0.005, 0.365, 0.070, 0, -0.35, -0.25, -1, 0); this.palm(p, L, 0.30, 0.20, -0.85, -0.25, 0.90, 0.35, h); p[HA + 14] = lerp(p[HA + 14], 0.42, h); p[SP + 1] *= 1 - 0.5 * h; p[HD] += 0.08 * h; }                              // one hand on the cap
+  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c), h = hill(0.10, 0.16, 0.27, 0.34, c) * (v > 5 ? 1 : 0); if (h > 0) { mix7(p, HA, h, -0.005, 0.365, 0.070, 0, -0.35, -0.25, -1, 0); { const r = 4 * h * (1 - h); p[HA] += 0.20 * r; p[HA + 2] -= 0.13 * r; }      /* round the shoulder, not through it: otherwise the elbow would flip over */ this.palm(p, L, 0.30, 0.20, -0.85, -0.25, 0.90, 0.35, h); p[HA + 14] = lerp(p[HA + 14], 0.42, h); p[SP + 1] *= 1 - 0.5 * h; p[HD] += 0.08 * h; }                              // one hand on the cap
     if (k > 0) { this.shake(p, R, t, k); p[SP + 1] *= 1 - 0.4 * k; p[JAW] = lerp(p[JAW], 1, k); } }
   // Off with the slipper on the run: hop on the left foot, the right heel comes to the hand, swing, throw
   throw(p, t, v) {
