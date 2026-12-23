@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': .5, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 2.0, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': .55}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': 1.05, 'terrace_8': .94, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.1, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': .55}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
