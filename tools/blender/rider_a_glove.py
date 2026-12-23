@@ -294,11 +294,11 @@ def seat(g, G, J, F, m, over=.0026, deep=.0026):
         if before < -.5: rep.append((S, round(before, 2), None)); continue
         soft = lambda a: gaussian_filter1d(maximum_filter1d(a, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap'); wide = lambda a: gaussian_filter1d(maximum_filter1d(a, 5, axis=1, mode='nearest'), 1.0, axis=1, mode='nearest'); d = H[:, 1:] - C(H[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = own & (H[:, 0] < xs[-1]) & (r > .008) & (r < .06); e_ = d[k] / r[k][:, None]
         t = (np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT) % NT; x = np.clip((H[k, 0] - xs[0]) / (xs[1] - xs[0]), 0, NX - 1.001); t0, x0 = np.floor(t).astype(int) % NT, np.floor(x).astype(int); ft, fx = t - np.floor(t), x - x0; t1 = (t0 + 1) % NT; H2 = H.copy(); fade = 1 - step(xs[-1] - .010, xs[-1], xs)[None, :]
-        rim = soft((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
+        oval = lambda a: gaussian_filter1d(maximum_filter1d(a, 11, mode='wrap'), 5.0, mode='wrap'); rim = oval((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
         for _ in range(8):                                      # first the edge as a whole, then whatever still comes through
             H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]], max); need = np.where(there[None, :] & (now > 0), ar + deep - now, -1.)
             if need.max() < 2e-4: break
-            D = wide(soft(np.maximum(need, 0))) * fade
+            D = oval(np.maximum(need, 0).max(1))[:, None] * (1 - step(xc + .030, xs[-1], xs))[None, :]      # one smooth oval all along the cuff: stripes and straps stay straight
         W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need[:, edge].max() - deep) * 1e3), 2)))
     _, same = np.unique(np.round(W * 1e5).astype(np.int64), axis=0, return_inverse=True); same = same.ravel()
     def shade(P): n = np.cross(P[Tg[:, 1]] - P[Tg[:, 0]], P[Tg[:, 2]] - P[Tg[:, 0]]); N = np.zeros((same.max() + 1, 3)); [np.add.at(N, same[Tg[:, i]], n) for i in range(3)]; return nrm(N)[same]

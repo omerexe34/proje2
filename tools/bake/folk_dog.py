@@ -64,7 +64,7 @@ class Dog:
             if k == 'F': l = smin(l, ellipsoid(q, (.250, .100, .455), (.090, .058, .115)), .03)
             else: l = smin(l, ellipsoid(q, (-.300, .100, .420), (.100, .060, .130), rot_axis(V(0, 1, 0), math.radians(-24))), .03); l = smin(l, sphere(q, (-.412, .116, .200), .024), .012)
             d = smin(d, l, sh)
-        tl = Sweep(TAIL, V(0, 1, 0), [(.050, .050, .047, .047, 2), (.060, .064, .054, .054, 2), (.068, .080, .060, .060, 2), (.064, .080, .058, .058, 2), (.046, .054, .043, .043, 2), (.008, .008, .008, .008, 2)], 24); return smin(d, tl(P), .025)
+        tl = Sweep(TAIL, V(0, 1, 0), [(.050, .050, .047, .047, 2), (.060, .064, .054, .054, 2), (.068, .080, .060, .060, 2), (.064, .080, .058, .058, 2), (.046, .054, .043, .043, 2), (.008, .008, .008, .008, 2)], 140); return smin(d, tl(P), .025)
     # the lie of the hair: from the nose backwards, down the legs, along the tail
     def flow(s, P):
         x, y, z = P.T; f = np.stack([-np.ones(len(P)), 0 * y, -.30 + 0 * z], 1); leg = step(.42, .30, z)[:, None]; f = f * (1 - leg) + V(-.12, 0, -1) * leg; T = AR(TAIL); a = ((P[:, None] - (T[:-1] + T[1:])[None] / 2) ** 2).sum(-1); i = a.argmin(1); tl = (step(.115, .085, np.sqrt(a.min(1))) * step(-.40, -.46, x))[:, None]; f = f * (1 - tl) + nrmr(T[1:] - T[:-1])[i] * tl; nk = (step(.26, .40, x) * step(.60, .70, z))[:, None]; f = f * (1 - nk) + V(-.75, 0, -.65) * nk; ch = (step(.27, .37, x) * step(.72, .62, z) * step(.30, .40, z))[:, None]; f = f * (1 - ch) + V(-.10, 0, -1) * ch; return AR(nrmr(f))
@@ -75,7 +75,7 @@ class Dog:
         return (o / (2 * n + 1) - .5) * 1.55 * math.sqrt(2 * n + 1)
     def whole(s, P):
         far = plane(P, HEAD + V(-.16, 0, -.10), (-.75, 0, -.6)); d = s.bodyf(P); near = far < .30; hd = np.full(len(P), 1., F32); hd[near] = s.headf(s.loc(P[near])) * HS; d = smin(d, hd, .035); hq = s.loc(P); x, y, z = P.T; fur = step(.09, -.03, hq[:, 0]) * step(.07, .20, z)
-        amp = .0026 * step(.16, .32, x) * step(.54, .62, z) * step(.46, .38, x) + .0046 * step(-.42, -.47, x) * step(.56, .62, z) + .0028 * step(-.34, -.42, x) * step(.30, .38, z) * step(.54, .46, z); i = np.nonzero((np.abs(d) < .02) & (fur * amp > 2e-4))[0]          # tufts at the neck, the thighs and the tail; elsewhere the coat is short and lies close
+        amp = .0008 * step(.16, .32, x) * step(.54, .62, z) * step(.46, .38, x) + .0012 * step(-.42, -.47, x) * step(.56, .62, z) + .0008 * step(-.34, -.42, x) * step(.30, .38, z) * step(.54, .46, z); i = np.nonzero((np.abs(d) < .02) & (fur * amp > 1e-4))[0]          # tufts at the neck, the thighs and the tail; elsewhere the coat is short and lies close
         if len(i): f = s.flow(P[i]); d = np.array(d); d[i] -= (fur * amp)[i] * s.hair(P[i], f, 62, 3, .016, 5)
         return d
 
