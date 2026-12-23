@@ -94,12 +94,14 @@ case $what in
   limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
   tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
   # bike parts,v bike=v look=RearWheel+-.36,0,0:180:12:0.4_Cassette:-150:14:0.26 bikes=v,dh garage=bike@-60 ride=balat: builds bike files (tools/blender/bikes.sh), then pictures of them (close.mjs, bikes.mjs)
-  bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; *) r+=("$a");; esac; done
-    [ -z "$l" ] || node tools/try/close.mjs tmp/made/look kaan "$(echo "$l" | tr '_' ' ')" size=640x640 "${r[@]}"; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
+  bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; bike=*) m=${a#bike=};; *) r+=("$a");; esac; done
+    [ -z "$l" ] || for k in ${m//,/ }; do node tools/try/close.mjs tmp/made/look_$k kaan "$(echo "$l" | tr '_' ' ')" size=640x640 bike=$k "${r[@]}"; done; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
   face) $BAKE_PY -W ignore tools/human/rider_face.py $id "$@";;      # face make kaan,defne [size=2048]: head, hair and pictures of a rider → assets/models/face_<rider>.glb; face look all: a sheet without the game (tools/human/rider_face.py)
   people) $BAKE_PY -W ignore tools/human/people.py $id "$@";;      # people m24,f23,m32,m62,f58,hands [S=1024]: the sheet by which the makers of heads and hands are judged (tools/human)
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
+  # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; [ -z "$1" ] || bash tools/make.sh close "$@";;
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
