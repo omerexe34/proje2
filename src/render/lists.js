@@ -17,9 +17,9 @@ function pieces(I, p, k) {
   const box = new Map(), id = new Int32Array(k); for (const i of I) { const r = (id[i] = find(i)); let b = box.get(r); if (!b) box.set(r, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let c = 0; c < 3; c++) { const v = p[i * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; } }
   return { id, size: new Map([...box].map(([r, b]) => [r, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2])])) };
 }
-// Points where the picture of the bike is cut (2 = stays on its cut): otherwise a piece from another corner of the picture is drawn across names and colours
-function cuts(p, U, k) {
-  const L = new Uint8Array(k), seen = new Map(); for (let i = 0; i < k; i++) { const h = Math.round(p[i * 3] * 2e4) * 1e10 + Math.round(p[i * 3 + 1] * 2e4) * 3e5 + Math.round(p[i * 3 + 2] * 2e4), q = seen.get(h); if (q === undefined) seen.set(h, i); else if (Math.abs(U.getX(i) - U.getX(q)) + Math.abs(U.getY(i) - U.getY(q)) > 1e-3) L[i] = L[q] = 2; } return L;
+// Points where the picture of the bike is cut or another of its materials begins (bikeOne.js), (2 = stays on its cut): otherwise a piece from another corner of the picture is drawn across names and colours
+function cuts(p, U, k, C) {
+  const slot = (i) => (C && C.itemSize > 3 ? C.getW(i) : 0), L = new Uint8Array(k), seen = new Map(); for (let i = 0; i < k; i++) { const h = Math.round(p[i * 3] * 2e4) * 1e10 + Math.round(p[i * 3 + 1] * 2e4) * 3e5 + Math.round(p[i * 3 + 2] * 2e4), q = seen.get(h); if (q === undefined) seen.set(h, i); else if (Math.abs(U.getX(i) - U.getX(q)) + Math.abs(U.getY(i) - U.getY(q)) > 1e-3 || slot(i) !== slot(q)) L[i] = L[q] = 2; } return L;
 }
 // The welded bike in portions of whole parts, about 8000 triangles each: one step for all of it would stop a phone for a second
 function portions(I, B, most = 24000) {
@@ -32,9 +32,10 @@ export async function lists(root, { ride = 0.0025, shadow = 0.009, small = 0.05 
     await breath();
     const g = o.geometry; if (g.userData.lists) continue; const X = g.index.array, I = new Uint32Array(X), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, B = o.name.startsWith('weld_') && g.attributes.skinIndex, k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5);
     for (let i = 0; i < k; i++) { const b = B ? B.getX(i) : 0; p[i * 3] = P.getX(i) + (b % 3) * 1.5; p[i * 3 + 1] = P.getY(i) + ((b / 3 | 0) % 3) * 1.5; p[i * 3 + 2] = P.getZ(i) + (b / 9 | 0) * 1.5; a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); if (U) { a[i * 5 + 3] = U.getX(i); a[i * 5 + 4] = U.getY(i); } }      // parts of the bike lie in their own places, close together: the helper counts in 1 / 10,000,000 of the whole size, and over 100 m that is too rough for a tyre
-    const all_ = portions(I, B), L = B && U ? cuts(p, U, k) : null, got = [], flags = all_.length > 1 ? ['ErrorAbsolute', 'Permissive', 'Sparse'] : ['ErrorAbsolute', 'Permissive'];
+    const all_ = portions(I, B), L = B && U ? cuts(p, U, k, g.attributes.color) : null, got = [], flags = all_.length > 1 ? ['ErrorAbsolute', 'Permissive', 'Sparse'] : ['ErrorAbsolute', 'Permissive'];
     for (const J of all_) { await breath(); got.push(S.simplifyWithAttributes(J, p, 3, a, 5, [0.002, 0.002, 0.002, 0.05, 0.05], L, 0, ride, flags)[0]); }
     let R = got[0]; if (got.length > 1) { R = new Uint32Array(got.reduce((n, q) => n + q.length, 0)); let at = 0; for (const q of got) { R.set(q, at); at += q.length; } await breath(); }
+    if (g.userData.order) R = g.userData.order(R);      // (the bike: from the rear wheel to the front wheel, bikeOne.js)
     if (R.length > I.length * 0.9) R = I;
     const Q = pieces(R, p, k), big = []; for (let j = 0; j < R.length; j += 3) if (Q.size.get(Q.id[R[j]]) > small) big.push(R[j], R[j + 1], R[j + 2]); const [D] = big.length ? S.simplify(new Uint32Array(big), p, 3, 0, shadow, ['ErrorAbsolute', 'Permissive', 'Prune']) : [o.isInstancedMesh ? R : []]; /* a link of the chain is small, the chain is not: it keeps its shadow */
     const r0 = R === I ? 0 : I.length, d0 = r0 + R.length, all = new X.constructor(d0 + D.length); all.set(X); if (r0) all.set(R, r0); all.set(D, d0); const G = new THREE.BufferGeometry(); for (const n in g.attributes) G.setAttribute(n, g.attributes[n]); G.morphAttributes = g.morphAttributes; G.morphTargetsRelative = g.morphTargetsRelative; G.setIndex(new THREE.BufferAttribute(all, 1));

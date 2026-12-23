@@ -14,7 +14,7 @@ import { clamp } from '../core/math.js';
 // (render/pictures.js), where the device cannot pack]
 export const QUALITY = {
   low:    { px: 1.30e6, least: 0.38e6, keep: 0,      dpr: 2, shadow: 512,  soft: false, a2c: true, post: false, bloom: 0, aniso: 2,  lod: 0.5, tex: 512,  grass: 0.5, trees: 0.7, samples: 4, pics: { hero: [1024, 512], near: [2048, 1024], kit: [4096, 1024], tile: [1024, 512], strip: [2048, 2048], sky: [2048, 2048], far: [2048, 1024] } },
-  medium: { px: 2.90e6, least: 0.50e6, keep: 0.75e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4,  box: 224, lod: 0.8, skin: false, tex: 1024, grass: 0.8, trees: 1,   samples: 4, pics: { hero: [4096, 1024], near: [4096, 2048], kit: [4096, 1024], tile: [4096, 1024], strip: [4096, 2048] } },
+  medium: { px: 2.90e6, least: 0.50e6, keep: 0.75e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: false, bloom: 0, aniso: 4,  box: 224, lod: 0.8, skin: false, tex: 1024, grass: 0.8, trees: 1,   samples: 4, pics: { hero: [1024, 1024], near: [4096, 2048], kit: [4096, 1024], tile: [4096, 1024], strip: [4096, 2048] } },
   high:   { px: 6.20e6, least: 0.65e6, keep: 3.00e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 5, aniso: 8,  lod: 1,   tex: 1024, grass: 1,   trees: 1,   samples: 4 },
   ultra:  { px: 8.30e6, least: 1.20e6, keep: 4.00e6, dpr: 4, shadow: 1024, soft: true,  a2c: true, post: true,  bloom: 6, aniso: 16, lod: 1,   tex: 2048, grass: 1,   trees: 1,   samples: 4 },
 };
