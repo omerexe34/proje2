@@ -1,11 +1,18 @@
 // The large pictures of the trails for the first screen and the loading screen, taken in the real game: upright for phones, wide for everything else.
 //   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails)
-//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= w=360 h=720 shape=wide|strip]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
+//   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= bike= paint= w=360 h=720 shape=wide|strip]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
 import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import fs from 'node:fs';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), a = Object.fromEntries(process.argv.slice(2).map((v) => v.split('=')));
 // x: metres; air: height of the wheels above the ground; trick, hold: what the rider does and for how many sixtieths; yaw (0 = from the front, 90 = from the valley side, 180 = from behind), pitch, dist, fov: the camera;
 // cx, cy: where the rider is on the picture. `wide` and `strip` override what is different there. The writing covers the lower half of the upright one, the left half of the wide one and the left third of the strip.
-const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
+const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', bike: 'v', paint: 'fabrika', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
+// All of them ride for one team on these pictures: asphalt, white and one orange red, the colours of the interface.
+const KIT = {
+  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'kor'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: ['yaris', 'kor'] },
+  defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['sert', 'gece'], elbow: ['hafif', 'gece'], chest: null },
+  baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, pack: null },
+  deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'gece'], pants: ['a', 'kor'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, elbow: null },
+};
 const HERO = {
   balat: { x: 300, yaw: 205 }, mardin: { x: 260, yaw: 205 }, liman: { x: 240, yaw: 205 }, uludag: { x: 600, yaw: 205 }, galata: { x: 370, yaw: 205 },
 };
@@ -13,8 +20,8 @@ const { server, port } = await startServer(0), b = await chromium.launch(), list
 const nums = (s) => String(s).split(',').map(Number);
 for (const id of list) {
   const base = { ...D, ...HERO[id], ...(a.shape ? { ...D[a.shape], ...HERO[id]?.[a.shape] } : {}) }, W = +(a.w || (a.shape ? SHAPE[a.shape][0] : a.try ? 360 : 540)), H = +(a.h || (a.shape ? SHAPE[a.shape][1] : a.try ? 720 : 1080)), p = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: a.try ? 1 : 2 })).newPage(); p.setDefaultTimeout(180000);
-  p.on('pageerror', (e) => { bad++; console.log('ERROR', id, e.message); }); for (const k of ['air', 'dist', 'pitch', 'hold', 'fov', 'cx', 'cy']) if (a[k]) base[k] = +a[k]; for (const k of ['trick', 'rider']) if (a[k]) base[k] = a[k];
-  await p.addInitScript(([rider, q]) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { rider }, set: { quality: q, view: 'behind' } })), [base.rider, a.q || (a.try ? 'high' : 'ultra')]);
+  p.on('pageerror', (e) => { bad++; console.log('ERROR', id, e.message); }); for (const k of ['air', 'dist', 'pitch', 'hold', 'fov', 'cx', 'cy']) if (a[k]) base[k] = +a[k]; for (const k of ['trick', 'rider', 'bike', 'paint']) if (a[k]) base[k] = a[k];
+  await p.addInitScript(([rider, q, riders, bike]) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { rider, riders, bike }, set: { quality: q, view: 'behind' } })), [base.rider, a.q || (a.try ? 'high' : 'ultra'), KIT, { model: base.bike, paint: base.paint }]);
   await p.goto(`http://127.0.0.1:${port}/index.html?level=${id}`); await p.waitForFunction('window.__game?.state === "menu"', null, { timeout: 160000 }); await p.evaluate(() => { const g = __game; g.stage.auto = false; g.frame = () => {}; document.getElementById('ui').style.display = 'none'; });
   const take = (o) => p.evaluate((o) => {
     const g = __game, T = g.track, q = Math.PI / 180, W = innerWidth, H = innerHeight; g.newRun(true); g.demo = null; g.run.hand = g.run.free = true; g.run.go(); const S = g.run.sim, B = [S.ch, S.rd, S.rw, S.fw], idle = { x: 0, y: 0 }; S.reset(Math.max(T.startX, o.x - 11), 12); for (let k = 0; k < 24; k++) { g.run.update(1 / 60, idle); g.hero.update(g.run, 1 / 60); }
