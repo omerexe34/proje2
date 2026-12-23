@@ -219,6 +219,8 @@ export class Game {
   // The first metres of a trail pay only once until it has been ridden to its end: starting again and again is no way to get rich. (`half`: what was paid for rides that were left)
   part(n) { const P = this.half?.id === this.def.id ? this.half : (this.half = { id: this.def.id, n: 0 }), more = n - P.n; if (more > 0) { P.n = n; this.save.earn(more); } return Math.max(0, more); }
   quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  // From the pause of a test ride straight back to that bike in the shop
+  shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider is shown in the workshop (render/showroom.js); without its file he stands at the start of the map. The stand turns with the finger, the camera goes to the part that is being chosen
   garage() {
@@ -345,7 +347,7 @@ export class Game {
     return Math.max(0.62, 1 - t.t * 1.2);
   }
   _learned(id) { this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; this.save.write(); }
-  _hint(id) { const H = hintOf(id, this.run.free); if (!H || this.demo || (id === 'steer' && !this.run.hand) || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; this.ui.hint(id); const key = [].concat(H.key || []); if (H.air || (H.key && !key.some((k) => this.input.is(k)))) this.teach = { id, key, air: H.air, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
+  _hint(id) { const H = hintOf(id, this.run.free); if (!H || this.demo || (id === 'steer' && !this.run.hand) || (this.save.d.taught[id] || 0) >= 2 || this.save.d.set.help === 'expert') return; if (this.ui.hint(id) === false) return; const key = [].concat(H.key || []); if (H.air || (H.key && !key.some((k) => this.input.is(k)))) this.teach = { id, key, air: H.air, t: 0 }; else if (H.key) this.save.d.taught[id] = (this.save.d.taught[id] || 0) + 1; }
   _heroInfo() { const S = this.run.sim, i = this._hi || (this._hi = {}); i.x = this.hero.pos.x || S.x; i.y = this.hero.pos.y || S.y; i.z = this.hero.pos.z; i.speed = S.speed; i.run = this.run; i.bike = this.hero.bike; i.bones = this.hero.rig?.bones; i.tones = this.hero.tones; return i; }
   _camera(dt) {
     if (this.state === 'garage') { this._garageCam(dt || 0.016); return; }
@@ -359,7 +361,7 @@ export class Game {
     const F = { dayi: { start: 'dayiHey', near: 'dayiHey', shout: 'dayiGrumble', throw: 'terlikThrow', caught: 'dayiHey', take: 'dayiGrumble', slip: 'dayiYell', escape: 'dayiYell' }, teyze: { shout: 'teyzeShout', throw: 'terlikThrow' }, kopek: { start: 'bark', shout: 'bark', near: 'bark', caught: 'bark', slip: 'pant', escape: 'pant' } }[e.kind]?.[e.what] || { hit: 'terlikHit', miss: 'terlikMiss' }[e.what];
     const M = this.stage.camera.matrixWorld.elements, x = e.x - M[12], y = e.y - M[13], z = e.z - M[14], pan = 0.8 * (x * M[0] + y * M[1] + z * M[2]) / Math.max(3, Math.hypot(x, y, z)); if (F) sfx(F, { pan }); if (e.moped) sfx('moped', { pan, gain: e.what === 'near' ? 1 : 0.6 });
     if (!e.moped && (e.what === 'near' || e.what === 'slip')) { this._grab(e, sfx, ui, buzz); return; } if (e.what === 'caught') ui.urge?.(false);
-    if (e.what !== 'hit') ui.shout(e.kind, e.what); this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(e.kind === 'dayi' ? `Yakalandın!<small>${e.lost ? `Çay parası: ${e.lost} dişli` : 'Hızlan!'}</small>` : `Paçanı kaptı!<small>${e.lost ? `${e.lost} dişli düştü` : 'Hızlan!'}</small>`, 'crash', 1500); this.rig.addShake(0.5); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? 'Dayıdan kaçtın!' : 'Köpekten kaçtın!', 'perfect', 1500);
+    if (!['hit', 'escape', 'caught'].includes(e.what)) ui.shout(e.kind, e.what); /* (these three are said in the call itself) */ this.sayer = e.kind === 'teyze' ? { x: e.x, y: e.y, z: e.z } : null; if (e.what === 'hit') { this.rig.addShake(0.45); this.stage.fx.flash = 0.08; buzz('crash'); ui.toast(`Terlik yedin!${ui.quote(e.kind, 'hit')}`, 'sketchy', 1300); } else if (e.what === 'caught') { buzz('crash'); ui.toast(e.kind === 'dayi' ? `Yakalandın!<small>${e.lost ? `Çay parası: ${e.lost} dişli` : 'Hızlan!'}</small>` : `Paçanı kaptı!<small>${e.lost ? `${e.lost} dişli düştü` : 'Hızlan!'}</small>`, 'crash', 1500); this.rig.addShake(0.5); } else if (e.what === 'escape') ui.toast(e.kind === 'dayi' ? `Dayıdan kaçtın!${ui.quote('dayi', 'escape')}` : 'Köpekten kaçtın!', 'perfect', e.kind === 'dayi' ? 1900 : 1500);
   }
   // His hand is at the saddle: about a second to get away, by pushing on, a jump or a swerve. on: it begins; otherwise it is over
   _grab(e, sfx, ui, buzz) {

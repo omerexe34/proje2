@@ -44,7 +44,7 @@ void main() {
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
 // rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */, land = null /* (x, z) → height, instead of up and down */ } = {}) {
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */, land = null /* (x, z) → height, instead of up and down */, whole = false /* the ground is one object that knows its triangles between two places, instead of one every `part` metres */ } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + 60)) - 0.13 * Math.max(0, x - T.finishX - 60);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // on the valley side the grass meets the trail at its own height (lower it would hide its roots behind the edge of the trail). Only where the trail drops between two corners
@@ -73,13 +73,19 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
     }
     add(P, V, L, I, ground, x0 + i0 * step, x0 + i1 * step);
   }
+  if (whole) {
+    const A = {}, n = meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), J = []; let k = 0; for (const key in meshes[0].geometry.attributes) A[key] = new Float32Array(n * meshes[0].geometry.attributes[key].itemSize); const R = [];
+    for (const m of meshes) { const g = m.geometry; for (const key in A) A[key].set(g.attributes[key].array, k * g.attributes[key].itemSize); const from = J.length; for (const i of g.index.array) J.push(i + k); R.push([m.userData.xa, m.userData.xb, from, J.length]); k += g.attributes.position.count; group.remove(m); g.dispose(); }
+    const g = new THREE.BufferGeometry(); for (const key in A) g.setAttribute(key, new THREE.BufferAttribute(A[key], A[key].length / n)); g.setIndex(J); const o = new THREE.Mesh(g, ground); o.name = ground.name; o.matrixAutoUpdate = false; o.frustumCulled = false; o.renderOrder = 3; meshes.length = 0; meshes.push(o); group.add(o);
+    const out = [0, 0]; o.userData.span = (a, b) => { let i = 0, j = R.length; while (i < j && R[i][1] <= a) i++; while (j > i && R[j - 1][0] >= b) j--; out[0] = i < j ? R[i][2] : 0; out[1] = i < j ? R[j - 1][3] - R[i][2] : 0; return out; };
+  }
   if (wall) {                                                          // the bank follows the trail exactly, step by step where it drops
     const P = [], V = [], L = [], I = [], X = []; for (let i = 0; i <= nx; i++) X.push(x0 + i * step); const line = T.line; if (line) for (let i = 0; i <= line.n; i++) X.push(line.x[i]); X.sort((p, q) => p - q);
     let last = null; for (const x of X) { if (last !== null && x - last < 0.05) continue; last = x; const t = H(x, zl - 1e-4), s = S(x) - 0.4, n = P.length / 3; P.push(x, s, zl + 0.16, x, t, zl); V.push(x, s, x, t); L.push(1, 0, 0.9, 0, 1, 0, 1, 0); if (n) I.push(n - 2, n, n - 1, n, n + 1, n - 1); }
     add(P, V, L, I, wall, -1e9, 1e9);
   }
   { const G = ground.uniforms; world.street?.rim(outer, (x, z) => [clamp01(mix(x, z < 0 ? zl : zr)), clamp01(1 - (z < 0 ? z - zl : zr - z) / rimWide)], { ta: G.ta, tb: G.tb, uS: G.uS, uRA: G.uRA, uRB: G.uRB }); }
-  world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const m of meshes) m.visible = m.userData.xb > x - 14 && m.userData.xa < x + (w.biome.reach || 130) + 90; });
+  world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x, far = x + (w.biome.reach || 130) + 90; for (const m of meshes) { const u = m.userData; if (u.span) { const r = u.span(x - 14, far); m.visible = r[1] > 0; m.geometry.setDrawRange(r[0], r[1]); } else m.visible = u.xb > x - 14 && u.xa < far; } });
 
   // Shade: every corner looks towards the sun; trees are cones, everything else that is high enough is a box. At the border it takes over the
   // finished light of the trail (light.json `edge`, tools/bake/edge.py) and lets go of it within two metres; small plants get the light of their place.
