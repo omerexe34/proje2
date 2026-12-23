@@ -50,7 +50,9 @@ def cut():
 
 def trousers():
     import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); put('trousers', DR.trousers(b, bp, tr, Wt, M, log))
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
+    if not R_.bottom.get('cuff'): log('free hem: sharpest turn before, after (degrees), largest move (mm)', PN.even_hem(D))
+    put('trousers', D)
 
 
 def top():
@@ -346,7 +348,7 @@ def front(q, stay):
 
 def export(path=OUT):
     from rider_a_glb import GLB; from rider_a_cast import extra_bones
-    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
+    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
     for p in parts:
         pr = []
         for q in p['prims']:
@@ -356,7 +358,9 @@ def export(path=OUT):
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
-    g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
+    g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True)
+    import rider_a_sneaker as SN; from rider_a_glb import tidy; SN.clean(g); SN.tuck(g); SN.pack(g)          # soles and socks belong to the shoes
+    s = tidy(g).save(path); log(path, s)
 
 
 def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
@@ -370,7 +374,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
         if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
-    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g))
+    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 

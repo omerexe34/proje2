@@ -30,7 +30,7 @@ def graft(a, g, names):
         if at is None: k['meshes'].append(m); k['nodes'].append(dict(name=n, mesh=len(k['meshes']) - 1, skin=0)); k['nodes'][g.root]['children'].append(len(k['nodes']) - 1)
         else: k['meshes'][at] = m
     if 'Shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
-    if {'Shoes', 'Pants'} & set(names): import rider_a_sneaker as SN; print('socks were outside the trousers by mm', SN.tuck(g))
+    if {'Shoes', 'Pants'} & set(names): import rider_a_sneaker as SN; print('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     if 'Arms' in names: bare(g)
     used = sorted({p['material'] for m in k['meshes'] for p in m['primitives']}); k['materials'] = [k['materials'][i] for i in used]
     for m in k['meshes']:

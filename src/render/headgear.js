@@ -54,7 +54,7 @@ export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, b
   const who = SKIN[rider] ? rider : SKIN[rig.scene?.userData.rider] ? rig.scene.userData.rider : 'kaan', open = OPEN.includes(helmet), names = ['helmet_' + helmet], skin = (open ? ['face_', 'ears_'] : ['face_']).map((n) => n + who); if (goggles) names.push(...(goggles === 'kalkan' ? ['glasses_kalkan'] : ['goggles_' + goggles, 'strap_' + helmet]));
   if (kit && S) await S.put('hero', [...names, ...skin].map((n) => kit.getObjectByName(n)));       // the pictures of what is worn, before anything is taken off
   if (hero._gearTurn !== turn) return null;                          // another call came in while the file was loading
-  hero._gear?.forEach((o) => { o.removeFromParent(); o.traverse((m) => { if (m.isMesh) { setTimeout(() => m.material.dispose(), 1500); /* later: the new gear takes over the finished shaders */ if (m.userData.own) m.geometry.dispose(); } }); }); hero._gear = null;
+  hero._gear?.forEach((o) => { o.removeFromParent(); o.traverse((m) => { if (m.isMesh) { setTimeout(() => m.material.dispose(), 1500); /* later: the new gear takes over the finished shaders */ if (m.userData.own) m.geometry.dispose(); m.skeleton?.dispose(); } }); }); hero._gear = null;
   rig.root.traverse((o) => { if (o.isMesh && OWN.test(o.name)) o.visible = !kit; }); if (!kit) return null;
 
   const mats = new Map(), item = (n) => {                            // kit items share geometry; every rider has materials of his own
