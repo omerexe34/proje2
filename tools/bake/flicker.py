@@ -4,7 +4,7 @@ flicker.py kit_balat [models=a,b] [min=40] [top=6] [n=24000]      min: smallest 
 import io, json, os, struct, sys, time
 import numpy as np
 from PIL import Image
-from fight import overlaps
+from fight import eyes, overlaps
 from through import ROOT
 
 
@@ -50,10 +50,10 @@ def main():
     for k in names:
         t0 = time.time(); L = []; R = load(os.path.join(ROOT, 'assets/models', k + '.glb'))
         for m, parts in R.items():
-            if m not in seen or only and m not in only: continue
+            if only and m not in only: continue
             T = np.concatenate([p[0] for p in parts]); U = np.concatenate([p[1] for p in parts]); W = np.concatenate([np.full(len(p[0]), i) for i, p in enumerate(parts)]); ok = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2 > 1e-7; T, U, W = T[ok], U[ok], W[ok]; x, w, N, a, b = overlaps(T, .0004, n)
             if not len(x): continue
-            E = np.asarray(seen[m], float); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; v = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a, b = x[v], a[v], b[v]; g = [p[2] for p in parts]; diff = np.abs(colour(x, T[a], U[a], g, W[a]) - colour(x, T[b], U[b], g, W[b])).mean(1); s = diff * w * 1e4 / 2
+            E = eyes(seen, m, T); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; v = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a, b = x[v], a[v], b[v]; g = [p[2] for p in parts]; diff = np.abs(colour(x, T[a], U[a], g, W[a]) - colour(x, T[b], U[b], g, W[b])).mean(1); s = diff * w * 1e4 / 2
             if s.sum() < least: continue
             key = np.column_stack([np.round(N[a], 1), np.round((N[a] * x).sum(1), 2)]); q, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); L.append((s.sum(), m, sorted(((s[inv == i].sum(), q[i], x[inv == i].min(0), x[inv == i].max(0), diff[inv == i].mean()) for i in range(len(q))), key=lambda e: -e[0])[:top]))
         L.sort(key=lambda e: -e[0]); print(f'{k}: {len(L)} models flicker, {time.time() - t0:.0f} s', flush=True)

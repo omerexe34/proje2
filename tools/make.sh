@@ -55,7 +55,8 @@ case $what in
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
-  jump) node tools/try/jump.mjs $id "$@";;             # jump fener 284,454 [n=5] [way=long] [only=side_wall]: the first pictures after the camera has jumped, one by one
+  truth) node tools/try/truth.mjs $id "$@";;           # truth fener 60,190,284,454 [n=4] | truth fener 20,700 run=6: does the chip really hold the pictures and numbers the short way believes it holds?
+  culprit) node tools/try/culprit.mjs $id "$@";;       # culprit fener 60,190,284,454 0.02,0.60,0.18,0.20 [only=side_wall_9]: which thing draws a wrong colour in this part of the picture, and what changed about it
   ride) node tools/try/ride.mjs $id "$@";;
   rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
   kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed
@@ -89,6 +90,7 @@ case $what in
   skin) $BAKE_PY -W ignore tools/bake/skin.py $id "$@";;      # skin all: build + join; skin build balat …: only the faces; skin join: only the file
   pools) node tools/try/pools.mjs $id "$@";;
   peaks) for t in ${id//,/ }; do node tools/try/peaks.mjs $t "$@"; done;;      # peaks uludag,liman medium race: how many pictures of a ride are over the limits, where, and by what
+  harbour) bash tools/bake/harbour_light.sh; node tools/kits.mjs;;      # harbour x: after a new bake of kit_liman or kit_port: makes them light, paints the container roofs, works out the far port (six minutes)
   lighter) $BAKE_PY -W ignore tools/bake/lighter.py assets/models/kit_$id.glb "$@";;      # lighter galata out=tmp/made/x.glb: finished houses and roofs with fewer triangles where nobody comes near, pictures unchanged
   worth) node tools/try/worth.mjs $id "$@";;                 # worth karakoy 242,181: for every draw call of the main picture its triangles, and how many points of the picture change without it
   memory) node tools/try/memory.mjs $id "$@";;
