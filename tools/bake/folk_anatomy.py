@@ -19,7 +19,9 @@ F32 = np.float32
 FACES = dict(shout={'mouth-open': .90, 'mouth-upward-retraction': .75, 'mouth-depression': .30, 'nose-elevation': .25, 'eye-slit': .12},
              laugh={'mouth-corner-puller': .85, 'mouth-elevation': .35, 'mouth-part-later': .55, 'mouth-retraction': .15, 'mouth-open': .28, 'eye-slit': .50, 'eyebrows-up': .10},
              frown={'eyebrows-down': 1.0, 'nose-compression': .30, 'eye-slit': .10}, lift={'eyebrows-up': 1.0, 'eye-opened-up': .55}, blink={'eye-closure': 1.0})
-MORPHS = list(FACES)
+MORPHS = list(FACES) + ['gripL', 'gripR']
+# The closed hand: a fist with room for a thin bar or the heel of a slipper; the game mixes it in as the fingers close (their two bones alone made a mitten of them)
+GRIP = dict(fingers=[(62, 88, 46), (66, 90, 48), (68, 90, 48), (70, 86, 46)], spread=(-1, 0, 1, 2), thumb='index+middle')
 
 
 def frame(a, b):
@@ -69,14 +71,14 @@ class Anatomy:
         for S, side in (('L', 'l'), ('R', 'r')):
             q = PO.Hand(h, side, h.points); o, _ = PO.hand(h, side, bind, h.points); P = H.zup(o); jt = lambda n: P[d['joint'][f'{side}-{n}']]; w0, e0 = jt('hand'), jt('elbow'); w1, e1 = J['hand' + S], J['foreArm' + S]; X, Y, B = s.fig.grip[S]; Rh = np.stack([X, Y, B], 1) @ np.stack([H.zup(q.x), H.zup(q.y), H.zup(q.z)], 1).T; assert np.linalg.det(Rh) > .99, 'hand turned inside out'
             a0, a1 = nrm(w0 - e0), nrm(w1 - e1); h0 = np.cross(a0, nrm(P[d['joint'][f'{side}-shoulder']] - e0)); h1 = np.cross(a1, nrm(J['upperArm' + S] - e1)); Re = frame(a1, h1) @ frame(a0, h0).T; rel = Rh @ Re.T; u = nrm(np.cross(a1, V(.3, .5, .81))); v = rel @ u; v = nrm(v - a1 * (v @ a1)); tw = math.atan2(np.cross(u, v) @ a1, u @ v)
-            s.hand[S] = dict(P=o, w0=w0, e0=e0, w1=w1, e1=e1, a0=a0, a1=a1, Re=Re, Rh=Rh, tw=tw, ln=np.linalg.norm(w1 - e1) / np.linalg.norm(w0 - e0), g=g, fat=s.spec.get('arm', 1.08), side=side); s.hand[S]['joint'] = {(f, c): s.on_hand(S, jt(f'finger-{f + 1}-{c + 1}')[None])[0] for f in range(5) for c in range(4)}
+            s.hand[S] = dict(P=o, fist=PO.hand(h, side, GRIP, h.points)[0], w0=w0, e0=e0, w1=w1, e1=e1, a0=a0, a1=a1, Re=Re, Rh=Rh, tw=tw, ln=np.linalg.norm(w1 - e1) / np.linalg.norm(w0 - e0), g=g, fat=s.spec.get('arm', 1.08), side=side); s.hand[S]['joint'] = {(f, c): s.on_hand(S, jt(f'finger-{f + 1}-{c + 1}')[None])[0] for f in range(5) for c in range(4)}
     def on_hand(s, S, P): a = s.hand[S]; return ((P - a['w0']) * a['g']) @ a['Rh'].T + a['w1']
     def on_arm(s, S, P):
         """The forearm turns about its own length, so that elbow and hand both look the right way."""
         a = s.hand[S]; q = P - a['e0']; t = q @ a['a0']; L = np.linalg.norm(a['w0'] - a['e0']); r = q - t[:, None] * a['a0']; b = (r * a['fat']) @ a['Re'].T; an = a['tw'] * step(.10, 1.0, t / L); c, z = np.cos(an)[:, None], np.sin(an)[:, None]; x = a['a1']; b = b * c + np.cross(x, b) * z + x * (b @ x)[:, None] * (1 - c); return b + (t * a['ln'])[:, None] * x + a['e1']
-    def arm(s, S, sub=0):
+    def arm(s, S, sub=0, pose='P'):
         """Forearm and hand in the bind pose → mesh of the source, points, weights {bone: share}, place along the forearm (0 elbow, 1 wrist)."""
-        a = s.hand[S]; m = H.part('forearm_' + a['side'], sub); P = H.zup(m.at(a['P'])); W = m.weights(); B = H.data()['bones']; sh = lambda *n: sum(W[:, B.index(q + '.' + S)] for q in n); fin = [sum(sh(f'finger{f}-{c}') for f in range(2, 6)) for c in (1, 2, 3)]; th = sh('finger1-2', 'finger1-3') + .55 * sh('finger1-1'); hand = sh('wrist', 'finger1-1', 'finger1-2', 'finger1-3', *[f'metacarpal{i}' for i in range(1, 5)]) + sum(fin); wh = step(.15, .85, hand); O = s.on_arm(S, P) * (1 - wh)[:, None] + s.on_hand(S, P) * wh[:, None]
+        a = s.hand[S]; m = H.part('forearm_' + a['side'], sub); P = H.zup(m.at(a[pose])); W = m.weights(); B = H.data()['bones']; sh = lambda *n: sum(W[:, B.index(q + '.' + S)] for q in n); fin = [sum(sh(f'finger{f}-{c}') for f in range(2, 6)) for c in (1, 2, 3)]; th = sh('finger1-2', 'finger1-3') + .55 * sh('finger1-1'); hand = sh('wrist', 'finger1-1', 'finger1-2', 'finger1-3', *[f'metacarpal{i}' for i in range(1, 5)]) + sum(fin); wh = step(.15, .85, hand); O = s.on_arm(S, P) * (1 - wh)[:, None] + s.on_hand(S, P) * wh[:, None]; u = (O - a['w1']) @ a['a1']; c = a['w1'] + u[:, None] * a['a1']; O = c + (O - c) * (1 - s.spec.get('wrist', .06) * np.exp(-((u + .012) / .032) ** 2) * (1 - step(.3, .9, sum(fin) + th)))[:, None]
         t = (P - a['e0']) @ a['a0'] / np.linalg.norm(a['w0'] - a['e0']); w = {'fin' + S: fin[0], 'tip' + S: fin[1] + fin[2], 'thumb' + S: th}; w['hand' + S] = np.clip(hand - sum(w.values()), 0, 1); up = sh('upperarm01', 'upperarm02') * step(.10, -.10, t); w['upperArm' + S] = up; w['foreArm' + S] = np.clip(1 - hand - up, 0, 1); return m, O, w, t
 
     # ---------------------------------------------------------------------------------------------- bones
@@ -104,9 +106,9 @@ class Anatomy:
         if hide is not None: b = hide(s.head_at(m.v)); m = m.pick(~b[m.f].all(1))
         fa = s.faces(); q = m.reduce(tris['head'], MK.keep(m), also=[fa['shout'], fa['blink'], fa['laugh']]); out.append(s._skin('head', q, s.head_w(r, q), 'head'))
         for S in 'LR': m = H.part('eye_' + S.lower(), 0).shaped(s.p); out.append(s._skin('eye' + S, m, r.one(m.M.shape[0], 'eye' + S), 'eye', .07, False))
-        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 90, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro, back=.0024 if n == 'mouth' else 0.0))
+        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 90, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro))
         for S in 'LR':
-            m, P, w, t = s.arm(S, 1); W = r.zero(len(P)); [W.__setitem__((slice(None), r.ix[b]), x) for b, x in w.items()]; q = H.Mesh(m.M, m.f, m.uv, m.fuv, P, m.part); ok = (t > cut)[m.f].any(1); idx = np.unique(m.f[ok]); keep = (MK.keep(m) + .30 * (w['fin' + S] + w['tip' + S] + w['thumb' + S]))[idx]; q = q.pick(ok); red = q.reduce(tris['arm'], keep); W1 = W[idx][red.src]; W1 /= np.maximum(W1.sum(1, keepdims=True), 1e-9); F, U, _ = red.tri(); out.append(Skin('hand' + S, red.v, H.normals(red.v, F), F, red.uv[U], W1, 'arm'))
+            m, P, w, t = s.arm(S, 1); P2 = s.arm(S, 1, 'fist')[1]; W = r.zero(len(P)); [W.__setitem__((slice(None), r.ix[b]), x) for b, x in w.items()]; q = H.Mesh(m.M, m.f, m.uv, m.fuv, P, m.part); ok = (t > cut)[m.f].any(1); idx = np.unique(m.f[ok]); keep = (MK.keep(m) + .30 * (w['fin' + S] + w['tip' + S] + w['thumb' + S]))[idx]; q = q.pick(ok); red = q.reduce(tris['arm'], keep, also=[s.hand[S]['fist']]); D = (P2 - P)[idx][red.src]; W1 = W[idx][red.src]; W1 /= np.maximum(W1.sum(1, keepdims=True), 1e-9); F, U, _ = red.tri(); n0 = H.normals(red.v, F); out.append(Skin('hand' + S, red.v, n0, F, red.uv[U], W1, 'arm', morph={'grip' + S: (D, H.normals(red.v + D, F) - n0)}))
         return out
 
     # ---------------------------------------------------------------------------------------------- hair in locks
@@ -128,7 +130,7 @@ class Anatomy:
         """A big moustache: roots between nose and lip, combed outwards and down, in four layers from dark to light; it hides the upper lip, not the mouth."""
         rng = np.random.default_rng(seed); out = []
         for q, c in enumerate(count):
-            u = np.linspace(-1, 1, c) + rng.normal(0, .012, c); x = np.sign(u) * np.abs(u) ** .95 * (31 - 1.8 * q); a = np.abs(x); y = np.interp(a, [0, 8, 16, 24, 32], [675, 675.5, 673.5, 669.5, 664.0]) + np.array([-3.0, -1.0, .6, 1.8])[q] + rng.normal(0, .7, c); z = np.array([MK.surface_z(float(p), float(e)) for p, e in zip(x, y)])
+            u = np.linspace(-1, 1, c) + rng.normal(0, .012, c); x = np.sign(u) * np.abs(u) ** .95 * (28.5 - 1.2 * q); a = np.abs(x); y = np.interp(a, [0, 8, 16, 24, 32], [675, 675.5, 673.5, 669.5, 664.0]) + np.array([-3.0, -1.0, .6, 1.8])[q] + rng.normal(0, .7, c); z = np.array([MK.surface_z(float(p), float(e)) for p, e in zip(x, y)])
             def way(p, n, g, q=q): sx = np.sign(p[0]) or 1.; f = min(abs(p[0]) / 26, 1); w = .11 * math.sin(p[0] * .8 + q * 2.1); return V(.40 - .22 * f + .08 * q, sx * (.42 + .82 * f + w + g.normal(0, .05)), -.70 + .27 * f + .5 * w * sx + g.normal(0, .05))
             L = (length + np.interp(a, [0, 14, 31], [-8.0, .5, 5])) * rng.uniform(.80, 1.12, c) * (1 - .06 * q); out.append(s.strands(r, f'moustache{q}', np.stack([x, y, z], 1), way, L, width[q] * rng.uniform(.8, 1.2, c), (np.array([0, 2.3, 3.2, 3.1, 1.7]) + np.array([0, 1.2, 1.7, 1.5, .9]) * q) * bushy, seed + 10 + q, droop=.09, curl=.035, bulge=(.62, -.42), pick=((0, 3), (1, 6), (2, 8), (4, 8))[q], lift=dict(shout=(4., 0, 9.5), laugh=(2.5, 0, 5.5))))
         return out
