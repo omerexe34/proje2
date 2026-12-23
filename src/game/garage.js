@@ -62,7 +62,7 @@ export const BIKE_PAINT = [
 // What a bike wears when it leaves the factory. Every bike has a colour of its own, so that nobody takes one for another; no other bike can get it
 export const FACTORY = [
   P('f-v', 'Zeytin', ['#4d5326', '#0b0c0d', '#e8f21c', '#e8f21c'], ['parlak', 'saten', 'parlak', 'parlak'], { fork: ['#0c0d0f', '#0c0d0f', '#c9963c', '#8d9299'], rim: ['#0c0d0e', '#0c0d0e', '#d8141c', '#0c0d0e'], tyre: ['#efe01a'], accent: '#17191c', spring: '#101113', tube: GOLD }),
-  P('f-t', 'Turkuaz', ['#10bcc8', '#0b0d0f', '#0d1416', '#0d1416'], ['parlak', 'parlak', 'saten', 'parlak'], { fork: ['#0b0c0e', '#0b0c0e', '#c98f3c', '#d9dde1'], rim: ['#0d0e10', '#70767d', '#0d0e10', '#0d0e10'], tyre: ['#f2f3f4'], accent: '#1a1c1f', spring: '#0d0e10', tube: GOLD }),
+  P('f-t', 'Turkuaz', ['#06a5b4', '#0b0d0f', '#0d1416', '#0b0d0f'], ['parlak', 'mat', 'saten', 'mat'], { fork: ['#0b0c0e', '#0b0c0e', '#c98f3c', '#d9dde1'], rim: ['#0d0e10', '#70767d', '#0d0e10', '#0d0e10'], tyre: ['#f2f3f4'], accent: '#1a1c1f', spring: '#0d0e10', tube: GOLD }),
   P('f-dh', 'Ham alüminyum', ['#a9aeb4', '#a2a7ad', '#d0161f', '#15171a'], ['fircali', 'fircali', 'saten', 'saten'], { fork: ['#c3c7cc', '#121417', '#121417', '#121417'], forkFin: ['saten_metal', 'saten', 'saten', 'saten'], rim: ['#c3c7cc', '#c3c7cc', '#c3c7cc', '#c3c7cc'], rimFin: ['saten_metal'], tyre: ['#1d1a17', '#a17d55'], accent: '#d3202a', spring: '#d3202a', tube: '#191a1d' }),
   P('f-c', 'Kor', ['#f7690f', '#141518', '#ffffff', '#ffffff'], ['metalik', 'karbon', 'parlak', 'parlak'], { fork: ['#f3f4f5', '#f26a12', '#f26a12', '#141518'], rim: ['#101113', '#101113', '#101113', '#f26a12'], tyre: ['#f3f4f5'], accent: '#f26a12', spring: '#ffffff', tube: STEEL }),
 ];
