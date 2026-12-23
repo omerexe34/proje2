@@ -5,7 +5,7 @@ with exact dimensions and rich procedural materials, our own ray tracer computes
 everything ends up in ONE picture per model (or one picture for a set of small props). The game only shows that picture (one texture read per
 pixel). There is no real-time light on scenery, so what you see in the preview picture is what the player gets.
 
-Python for everything here: `/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python` (numpy, numba, scipy, pillow, scikit-image, embreex). No Blender needed.
+Python for everything here: 3.13 with the packages of `tools/bake/requirements.txt` (`$BAKE_PY` in `tools/make.sh`). No Blender needed. GitHub's machines have it ready: workflow "Assets", for example `kit liman container_20`.
 
 | file (`tools/bake/`) | what it does |
 |---|---|
@@ -18,7 +18,7 @@ Python for everything here: `/tmp/claude-0/s/937855865124/scratchpad/venv/bin/py
 | `kit_play.py` | what the rides without an end need on every map: the things in the way (sizes in `src/game/hazards.js`), the record flag, the moped in three pieces. `--look <look>` → `kit_play_<look>.glb` |
 | `kit_gate.py` | the tunnel that joins the end of a trail with its beginning, in the building style of the place: `mouth` (front and the first 9.2 m) and `vault` (4.6 m). `--look <look>` → `kit_gate_<look>.glb` |
 
-Try it: `… tools/bake/kit_balat.py house_a --draft --sheet /tmp/claude-0/s/937855865124/scratchpad/city/<you>` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
+Try it: `python tools/bake/kit_balat.py house_a --draft --sheet tmp/city` (draft: 512 px, ~20 s; full: 1024 px, ~1 min).
 
 ## THE CAMERA (changed on 22 December: read this first)
 
@@ -66,4 +66,4 @@ distance, compare with photographs you remember of the real thing, and iterate u
 
 The machine has 4 cores shared by several people. Bake drafts at 512 with few samples while modelling, full size only for the final file; run one bake
 at a time (`nice -n 5`), keep single commands under ~100 s (bake models one by one or in the background and poll). Only touch your own files; if a
-shared module has a bug, fix it minimally and say so in your report. Scratch pictures go to `/tmp/claude-0/s/937855865124/scratchpad/city/<you>/`.
+shared module has a bug, fix it minimally and say so in your report. Scratch pictures go to `tmp/` (git-ignored).
