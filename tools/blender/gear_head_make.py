@@ -119,7 +119,7 @@ def near(H):
 
 
 # ------------------------------------------------------------------------------------------------------------------ goggle strap
-def band(H, w=40.0, at=66.0):
+def band(H, w=45.0, at=66.0):
     """Elastic band from the outrigger round the shell, lying in its channel: one layer behind, two layers in front of the slider at the arc `at` (mm from the back centre), where the stitched end of the upper layer shows."""
     from gear_head_soft import A_, ROW, SCALE_S
     F = many(H.smooth); T = H.LINE; yf = lambda a: np.interp(a, T[0] + np.arange(len(T) - 2), T[2:]); top, bot = ROW['R']; m = Mesh(); lip = 0.0 if H.DEEP > 0 else .2
@@ -140,7 +140,7 @@ def band(H, w=40.0, at=66.0):
         if free is not None: k = len(P) - len(free) - under; b = P[k:] - N[k:] * (h + .1)[None, :, None]; g.add(b.reshape(-1, 3), -N[k:].reshape(-1, 3), grid_faces(len(b), nv), 'GOG', uv[k:].reshape(-1, 2), None, 'st')
         return g, P, N, uv
     pe, _ = on(np.array([270.0]), 0.0, lip); px, pz = pe[0, 0], pe[0, 2]; z = lambda x, zz, nx, nz: (np.array([x, yf(296), zz]), unit(np.array([nx, 0, nz]))); end = [z(px + 7.5, pz - 1.6, .30, .95), z(px + 13, pz - 6.5, .66, .75), z(61.0, 102.4, .62, .78), z(63.2, 98.6, 1.0, .1), z(58.6, 92.8, .62, -.78)]          # over the edge of the eye opening and round the bar of the outrigger
-    a0 = np.r_[np.linspace(0, at - 8, 8), at - 2.5, at, at + 2.5, at + 8]; a1 = np.r_[at - 15, at - 8, at - 2.5, at, at + 2.5, at + 8, np.linspace(at + 20, 270, 14)]; g, *_ = cloth(a0, lip); m.merge(g.orient())
+    a0 = np.r_[np.linspace(0, at - 8, 8), at - 2.5, at, at + 2.5, at + 8]; a1 = np.r_[at - 26, at - 17, at - 8, at - 2.5, at, at + 2.5, at + 8, np.linspace(at + 20, 270, 14)]; g, *_ = cloth(a0, lip); m.merge(g.orient())
     g, P, N, uv = cloth(a1, lip + 2.1, end, 3); m.merge(g.orient())
     # the lower layer in front of the slider shows only its two edges
     for s0, i0, i1 in ((-1, 0, 1), (1, -1, -2)):
