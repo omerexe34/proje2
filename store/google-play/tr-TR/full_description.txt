@@ -6,7 +6,7 @@ KONTROL SENDE
 • Sol başparmak: yön, hızlı pedal ve fren. Havada geri ve ileri takla.
 • Sağ başparmak: basılı tut, bırakınca zıpla. Havada her hareketin kendi düğmesi var, tek dokunuş yeter.
 • Merdivende yana kır: duvarın üstüne ya da çatıya çık.
-Yardımlı ayarda oyun pedal çevirir ve taklayı senin için bitirir. Usta ayarında yardım yok.
+Ayarlardan Kolay'ı seçersen oyun pedal çevirir ve taklayı senin için bitirir. Uzman'da hiç yardım yok.
 
 12 PARKUR
 • Balat: merdivenli sokaklardan Haliç'e.
@@ -35,7 +35,7 @@ MAHALLE PEŞİNDE
 Dayı "Dur!" diye arkandan koşar, aynada gittikçe yaklaşır. Teyze terlik fırlatır, sokak köpeği peşine takılır. Kaçarsan puan alırsın, yakalanırsan dişlilerin gider.
 
 HAREKETLER
-Geri takla, ileri takla, 360, whip, tailwhip, barspin ve havada tutulan pozlar. Hepsini aynı sıçrayışta birleştirebilirsin. Temiz inersen puanın büyür. Çubuk dolunca Deli Mod açılır: hızlanırsın ve puanlar ikiye katlanır.
+Geri takla, ileri takla, 360, tailwhip, barspin ve havada tutulan pozlar. Hepsini aynı sıçrayışta birleştirebilirsin. Temiz inersen puanın büyür. Hareket yaptıkça düğmenin çevresindeki halka dolar. Dolunca Deli Mod açılır: hızlanırsın ve her puan sekiz sayılır.
 
 ATÖLYE
 • Dört downhill bisikleti: Boran, Yaman, Zıpkın ve Fişek. Çift tablalı maşa ve arka amortisör her inişte gerçekten çalışır.
