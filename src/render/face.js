@@ -1,6 +1,7 @@
 // The riders' own heads: assets/models/face_<rider>.glb (made by tools/human/rider_face.py), loaded only for who is needed.
 //   const file = await faceFile('defne', base, packed);  file.scene has Skin (face and neck, ears, scalp in this order), Eyes, HairWorn (lashes, beard, what shows under a helmet), HairMass and HairFull (without a helmet: the closed mass and single locks over it)
-//   hero.face = new Face(file, rig, off, { helmet, open, eyes });   .meshes go into rig.root (headgear.js)
+//   hero.face = new Face(file, rig, off, { helmet, open, veiled });   .meshes go into rig.root (headgear.js)
+//   hero.face.peek(camera place)   eyes behind goggles are drawn only while the camera stands in front of the face
 //   hero.face.update(dt, …)    blinking, eyes, strain and joy: three morph targets and two bones, nothing is allocated
 import * as THREE from 'three';
 import { loadGLB } from '../core/assets.js';
@@ -47,8 +48,8 @@ function hairShade(m) {
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 
 export class Face {
-  // helmet: wears one; open: ears show; eyes: false when goggles hide them
-  constructor(file, rig, off, { helmet = true, open = false, eyes = true } = {}) {
+  // helmet: wears one; open: ears show; veiled: goggles in front of the eyes
+  constructor(file, rig, off, { helmet = true, open = false, veiled = false } = {}) {
     const X = file.scene.userData, R = rig.rest.head, one = new THREE.Vector3(1, 1, 1), at = new THREE.Matrix4().setPosition(off.p.clone().applyQuaternion(R.q).add(R.p)), head = new THREE.Matrix4().compose(R.p, R.q, one), inv = [], bones = [];
     this.moods = [0, 0, 0]; this.meshes = []; this.eyes = []; this.t = 1.5; this.blink = 0; this.goal = new THREE.Vector3(); this.see = false; this.yaw = this.pitch = 0; this.home = R.q.clone(); this.back = R.q.clone().invert(); this.head = rig.bones.head;
     for (const n of X.bones) {
@@ -56,7 +57,7 @@ export class Face {
       const b = new THREE.Bone(); b.name = n; b.position.fromArray(X.eyes[i]).applyMatrix4(at).applyMatrix4(new THREE.Matrix4().copy(head).invert()); rig.bones.head.add(b); this.eyes.push(b); bones.push(b); inv.push(new THREE.Matrix4().multiplyMatrices(head, new THREE.Matrix4().setPosition(b.position)).invert().multiply(at));
     }
     const skeleton = this.skeleton = new THREE.Skeleton(bones, inv);
-    for (const n of ['Skin', ...(eyes ? ['Eyes'] : []), 'HairWorn', ...(helmet ? [] : ['HairMass', 'HairFull'])]) { const s = file.scene.getObjectByName(n); if (!s) continue; s.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(this._shape(s, n, helmet, open), this._paint(s.material, n)); m.name = n === 'Skin' ? 'Face' : 'Face' + n; m.userData.own = true; m.bind(skeleton, new THREE.Matrix4()); if (m.geometry.morphAttributes.position) m.morphTargetInfluences = this.moods; m.castShadow = n === 'Skin' || n === 'HairMass'; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); }
+    for (const n of ['Skin', 'Eyes', 'HairWorn', ...(helmet ? [] : ['HairMass', 'HairFull'])]) { const s = file.scene.getObjectByName(n); if (!s) continue; s.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(this._shape(s, n, helmet, open), this._paint(s.material, n)); m.name = n === 'Skin' ? 'Face' : 'Face' + n; m.userData.own = true; m.bind(skeleton, new THREE.Matrix4()); if (m.geometry.morphAttributes.position) m.morphTargetInfluences = this.moods; m.castShadow = n === 'Skin' || n === 'HairMass'; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (n === 'Eyes' && veiled) this.ball = m; }
   }
   // After heroShade: the cold rim light of the gear would lie like plastic on skin and grey on hair, so here it has a strength of its own
   soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.10 : 0.30; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
@@ -76,6 +77,7 @@ export class Face {
     const L = s.geometry.morphAttributes.position; if (L) { g.morphTargetsRelative = true; g.morphAttributes.position = L.map((q) => { const o = new Float32Array(k * 3); for (let i = 0; i < k; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = q.getComponent(i, j) * size; return new THREE.BufferAttribute(o, 3); }); }
     const all = s.geometry.index.array, G = s.userData.groups; g.setIndex(new THREE.BufferAttribute(G && helmet ? all.slice(0, G[0] + (open ? G[1] : 0)) : all.slice(), 1)); return g;
   }
+  peek(p) { if (this.ball) this.ball.visible = this.head.worldToLocal(_p.copy(p)).applyQuaternion(this.home).x > 0.02; }
   // Where he looks: a point in the world (the camera of the workshop), or null for straight ahead and into the turn
   look(p) { this.see = !!p; if (p) this.goal.copy(p); }
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
