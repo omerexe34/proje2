@@ -81,7 +81,9 @@ def town(g, h, area, walls, seed=1, pitch=13., keep=.93, tall=(6.5, 13), roofs=.
     for i in np.nonzero(ok)[0]:
         a = ang[i] + (r.random() < .5) * math.pi / 2; c = C[r.integers(len(C))] * r.uniform(.82, 1.08); t = R[r.integers(len(R))] * r.uniform(.8, 1.15) if r.random() < roofs else None; g.box(X[i], Y[i], Z[i], w[i], d[i], hh[i], a, c, t, rnd=float(r.random()))
         if X[i] > -20 and math.hypot(X[i], Y[i]) < fine: rooftop(g, X[i], Y[i], Z[i], w[i], d[i], hh[i], a, t is not None, c, rf)
-    no = np.nonzero(~ok & (Z > 1.5))[0]; no = no if wood == 1 else no[r.random(len(no)) < wood]; k = np.concatenate([no, no, r.choice(np.nonzero(Z > 1.5)[0], int((Z > 1.5).sum() * .34 * wood))]); Q = np.column_stack([X[k] + r.uniform(-.5, .5, len(k)) * pitch, Y[k] + r.uniform(-.5, .5, len(k)) * pitch]); Q = Q[np.hypot(Q[:, 0], Q[:, 1]) > 110]; k = k[:len(Q)]; g.trees(np.column_stack([Q, h(Q[:, 0], Q[:, 1])]), r.uniform(2.6, 5.4, len(k)), '#5d7a3c', seed)
+    no = np.nonzero(~ok & (Z > 1.5))[0]; no = no if wood == 1 else no[r.random(len(no)) < wood]; k = np.concatenate([no, no, r.choice(np.nonzero(Z > 1.5)[0], int((Z > 1.5).sum() * .34 * wood))]); Q = np.column_stack([X[k] + r.uniform(-.5, .5, len(k)) * pitch, Y[k] + r.uniform(-.5, .5, len(k)) * pitch]); Q = Q[np.hypot(Q[:, 0], Q[:, 1]) > 110]; k = k[:len(Q)]; size = r.uniform(2.6, 5.4, len(k)); T = np.column_stack([Q, h(Q[:, 0], Q[:, 1])]); near = (np.hypot(Q[:, 0], Q[:, 1]) < fine * .75) & (Q[:, 0] > -20); g.trees(T[~near], size[~near], '#5d7a3c', seed)
+    if near.any():                                                   # (a single crown is a green stone when it stands close: near ones are made of nine smaller ones)
+        n = int(near.sum()); T, size = np.repeat(T[near], 9, 0), np.repeat(size[near], 9); a, q, u = rf.uniform(0, 6.3, 9 * n), rf.uniform(.1, .62, 9 * n), rf.uniform(0, 1, 9 * n); g.trees(T + np.column_stack([np.cos(a) * q, np.sin(a) * q, .25 + .75 * u * (1 - q)]) * size[:, None], size * rf.uniform(.34, .52, 9 * n), '#5d7a3c', seed + 1)
 
 
 def ferry(g, x, y, a, L=42.):
