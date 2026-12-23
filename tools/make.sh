@@ -101,7 +101,7 @@ case $what in
   people) $BAKE_PY -W ignore tools/human/people.py $id "$@";;      # people m24,f23,m32,m62,f58,hands [S=1024]: the sheet by which the makers of heads and hands are judged (tools/human)
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
-  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; [ -z "$1" ] || bash tools/make.sh close "$@";;
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; R=; A=(); for a in "$@"; do case $a in ride=*) R=${a#ride=};; *) A+=("$a");; esac; done; [ -z "$A" ] || bash tools/make.sh close "${A[@]}"; [ -z "$R" ] || bash tools/make.sh ride ${R%%:*} ${R#*:} medium 2;;      # … ride=balat:60,150: with pictures of a ride
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
