@@ -12,7 +12,7 @@ What a ride is about, what is kept, and how the screens look. The trails themsel
 | `day` | Günün Parkuru | chosen by the date, with one thing that is different (`RULES` in `goals.js`) |
 | `free` | Serbest | no clock and no end; every trail is open |
 | `last` | Ölene Kadar | one life; every round is faster and has more in the way |
-| `chase` | Dayıdan Kaç | the dayı on his moped gets nearer whenever the rider is slow |
+| `chase` | Dayıdan Kaç | the dayı on his moped gets nearer whenever the rider is slow; after a minute he is a little faster every minute (`LATE` in `modes.js`), so nobody rides away from him for ever |
 | `duel` | Düello | another rider (`src/render/foe.js`), driven by the autopilot |
 | `tour` | Türkiye Turu | all trails one after the other with three lives (`tour.js`) |
 
@@ -30,6 +30,10 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 ## Goals, levels, every day (`src/game/goals.js`)
 
 Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
+
+* **Tasks of the trails** (`src/game/tasks.js`): three for every trail, one of them in another way to play. They stay until they are done, each brings `TASK_PAY` gears, all three the paint of that trail (`TRAIL_PAINT` in `garage.js`), which nobody can buy. `at` and `all` are titles of `features` in the trail's file: whoever renames a jump there has to do it here too (`tools/try/logic.mjs list` tells).
+* **Aim of the week** (`WEEKS` in `goals.js`): one of four, from Monday to Sunday, always to be reached by going to other trails or trying other ways to play. Nothing is lost when a week passes.
+* **How long it lasts**: `need` never asks for more than two stars from every trail before it. `node tools/economy.mjs` plays the career of three kinds of people (clever, average, a child who presses everything) with the real functions and prints when what happens and where it is dull; `trails`, `ways`, `goals`, `tasks` print the tables behind the numbers. Run it after every change of a trail, of points, gears or prices.
 
 ## Garage and shop (`src/game/market.js`, `src/core/shop.js`)
 
