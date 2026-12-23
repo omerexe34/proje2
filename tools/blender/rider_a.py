@@ -358,6 +358,7 @@ def export(path=OUT):
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
+    if [p for p in parts if p.get('empties')]: import rider_a_glove as GL; [GL.place(g, J, p['empties']) for p in parts if p.get('empties')]
     g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True)
     import rider_a_sneaker as SN; from rider_a_glb import tidy; SN.clean(g); SN.tuck(g); SN.pack(g)          # soles and socks belong to the shoes
     s = tidy(g).save(path); log(path, s)
@@ -373,6 +374,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', 70 if k == 'trousers' else nq)), orm=dict(quality=80))
         insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
         if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
+    if 'gloves' in names: import rider_a_glove as GL; GL.place(g, J, get('part_gloves')['empties'])      # the middle of the grip belongs to the shape of the fist
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
     if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
