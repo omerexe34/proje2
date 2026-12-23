@@ -122,7 +122,7 @@ def _relax(P0, P1, tot, turns=10, back=1.):
 def grip(h, side, bar=.032, gap=.0, p=None, thumb=None):
     """Finger angles with which a hand closes round a bar: every finger bone bends until the skin of its inside touches. → spec, middle of the bar, its direction (both in the axes of the person, rest pose)"""
     p = h.points if p is None else p; s = Hand(h, side, p); R = bar / 2 + gap; k = np.linalg.norm(s.J[3, 1] - s.w) / .0966; thick = [.0100 * k, .0088 * k, .0078 * k, .0070 * k]; L = lambda q: s.local(q)
-    j2, j5 = L(s.J[2, 1]), L(s.J[5, 1]); t = nrm(np.array([j5[0] - j2[0] + .006 * k, j5[1] - j2[1], 0.])); m = (L(s.J[2, 1]) + L(s.J[3, 1]) + L(s.J[4, 1]) + L(s.J[5, 1])) / 4; c = m + np.array([-.002 * k, 0, -(thick[0] + R + .0035 * k)])        # below the knuckles, across the palm
+    j2, j5 = L(s.J[2, 1]), L(s.J[5, 1]); t = nrm(np.array([j5[0] - j2[0] + .006 * k, j5[1] - j2[1], 0.])); m = (L(s.J[2, 1]) + L(s.J[3, 1]) + L(s.J[4, 1]) + L(s.J[5, 1])) / 4; c = m + np.array([-.0095 * k, 0, -(.0118 * k + R + .0030 * k)])        # a finger's breadth behind the knuckles, across the palm
     ang = []
     for f in range(2, 6):
         side0, r = s.rest(f); q = [L(s.J[f, i]) for i in range(1, 5)]; ln = [np.linalg.norm(q[i + 1] - q[i]) for i in range(3)]; o = c + t * ((q[0][1] - c[1]) / t[1]); P2 = np.array([q[0][0] - o[0], q[0][2] - o[2]]); a = 0.; res = []; pos = P2.copy()          # in the plane across the bar
