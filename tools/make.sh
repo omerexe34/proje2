@@ -19,7 +19,7 @@
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
-  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz|kapadokya) $BAKE_PY -W ignore tools/bake/${id}_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
+  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz|kapadokya) $BAKE_PY -W ignore tools/bake/${id}_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky "$@";; esac;;
   tiles) $BAKE_PY -W ignore tools/bake/${id}_tiles.py "$@";;
   light) node tools/level.mjs $id "$@";;
   mirror) node tools/probes.mjs $id "$@";;
@@ -63,6 +63,7 @@ case $what in
   seen) node tools/seen.mjs $id;;                            # from where the models of a trail are seen → tmp/made/seen_<trail>.json, then at home: node tools/seen.mjs join …
   trim) node tools/trim.mjs $([ $id = all ] || echo $id "$@");;
   pools) node tools/try/pools.mjs $id "$@";;
+  peaks) for t in ${id//,/ }; do node tools/try/peaks.mjs $t "$@"; done;;      # peaks uludag,liman medium race: how many pictures of a ride are over the limits, where, and by what
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   logic) node tools/try/logic.mjs $id "$@";;

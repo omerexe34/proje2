@@ -115,18 +115,18 @@ export class Chase extends Endless {
   // He has him: past the bike on its free side and across in front of it, one foot on the ground (folk.js `scold`). The bike brakes meanwhile, its rider puts a foot down and hangs his head.
   // Who is still flying lands first; who has fallen is waited for until he lies still, then the moped stops behind him
   _stand(dt) {
-    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 : !S.grounded)) return this._place(dt);
+    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 || (lies && R.ragdoll.speed > 2.5) : !S.grounded)) return this._place(dt);
     if (!C) {
       const v = down ? 0 : Math.max(0, S.ch.vx), stop = clamp(v / 10, 0.45, 1.25), z = zr, side = h.z > z + 0.2 ? 1 : -1, end = K.x + v * stop / 2, cam = z > -0.9 ? -1 : 1, things = [...(T.bars || []), ...(this._ways() || []), ...T.sides.filter((d) => d.z1 < 0).map((d) => ({ x0: d.x0, x1: d.x1, z0: -9, z1: d.z1 + 0.08 }))];
       const free = (x, q, l = 1.05, w = 0.42) => !things.some((b) => x > b.x0 - l && x < b.x1 + l && q > b.z0 - w && q < b.z1 + w), way = (x, q, w) => { for (let p = h.x + 0.8; p < x - 0.5; p += 0.6) if (!free(p, q)) return false; return free(x, q, 1.05, w); };
       // Where he stops: across in front of the wheel, a little to the side where the street leaves room for the camera; if something stands there, beside the rider; if he cannot get past or the rider lies on the ground, behind him,
-      // further back when there is a ramp. look: from where the camera sees it (camera.js `_caught`)
+      // further back when there is a ramp
       const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null;
-      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2, look: { d: 5.6, x: 1.05, y: 0.52, z: 0.04, pitch: 9, side: cam > 0 ? clamp(1.95 - z, 0.7, 2.6) : -clamp(z + 3.2, 0.7, 2.6) } };
-      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7, look: { d: 6.4, x: 0.5, y: 0.6, z: side * 0.7, pitch: 11, side: -side * 0.25 } };
-      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34, look: Math.abs(zz - z) > 1.3 ? { d: 9.4 + d * 0.7, x: -0.7 - d * 0.5, y: 0.7, z: (zz - z) / 2, pitch: 21, side: 0.2 } : { d: 7.2 + d * 0.7, x: -0.4 - d * 0.5, y: 0.75, z: (zz - z) * 0.5, pitch: 14, side: (z - zz) * 0.35 } }; }
-      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2, look: { d: 7.2 + clamp(K.x - h.x - 1.7, 0, 6) * 0.7, x: -0.4 - clamp(K.x - h.x - 1.7, 0, 6) * 0.5, y: 0.75, z: 0, pitch: 14, side: 0.3 } };
-      R.halt = P.look; C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; this.since = 0;
+      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2 };
+      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7 };
+      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34 }; }
+      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2 };
+      C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; R.halt = { C, end, down }; this.since = 0;      // (for the camera: camera.js `_caught`)
     }
     C.t += dt; if (!down && (S.grounded || S.airTime < 0.3)) { const want = C.v * clamp(1 - C.t / C.stop, 0, 1); if (S.ch.vx > want + 0.05) R._push(Math.max(-40 * dt, want - S.ch.vx)); }
     if (!C.near && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
