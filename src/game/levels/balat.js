@@ -15,11 +15,11 @@ export default function balat() {
   // a wall across the street: roll off its edge
 zone('duvar', () => { b.go(9, -6).edge({ h: 1.5, gap: 3.5 }).ledge(1.5).go(4, -16).go(12, -13).go(14, -5).checkpoint(); });
   // over the whole flight of stairs
-  zone('ucus', () => { b.go(14, -9).surface('asphalt').go(10, -8).hint('jump', -1).kicker('kicker_wood_m', { top: K.mid, title: 'Merdiven Uçuşu', points: 600 }).gearArc(6, { v: 11 }).go(1.4, -3).stairs(14, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('trick').go(14, -14).surface('cobble').go(16, -5); dam(b, 'side_roof_12', { back: 15.5 }); });
+  zone('ucus', () => { b.go(14, -9).surface('asphalt').go(10, -8).kicker('kicker_wood_m', { top: K.mid, title: 'Merdiven Uçuşu', points: 600 }).gearArc(6, { v: 11 }).go(1.4, -3).stairs(14, { h: 0.17, w: 0.42 }).go(1.6, -14).land().hintAir('trick').go(14, -14).surface('cobble').go(16, -5); dam(b, 'side_roof_12', { back: 15.5 }); });
   // café square: flat, a long bench to keep the front wheel up, things to smash
   zone('kahve', () => { b.go(10, -3).hunt('dayi', { dx: 3, len: 80 }).hint('dayi', 6).smashable('crate', -4, 0, 2, 1.0).go(16, -4).gearLine(6, { from: -13, step: 1.6 }).go(8, -7).checkpoint(); });
   // three soft waves and two ramps in a row: the first rhythm part, everything can also just be rolled
-  zone('ritim', () => { b.go(8, -9).hint('fast', -2).rollers(3, { h: 0.45, len: 8, angle: -9 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(7, -9).kicker('kicker_wood_s', { top: K.low, title: 'Bir', points: 200 }).gearArc(4, { v: 11 }).go(5.6).land().go(13, -10).kicker('kicker_wood_m', { top: K.mid, title: 'İki', points: 400 }).gearArc(5, { v: 12 }).go(7.5, -10).land().go(14, -13).go(9, -5).checkpoint(); });
+  zone('ritim', () => { b.go(8, -9).rollers(3, { h: 0.45, len: 8, angle: -9 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(7, -9).kicker('kicker_wood_s', { top: K.low, title: 'Bir', points: 200 }).gearArc(4, { v: 11 }).go(5.6).land().go(13, -10).kicker('kicker_wood_m', { top: K.mid, title: 'İki', points: 400 }).gearArc(5, { v: 12 }).go(7.5, -10).land().go(14, -13).go(9, -5).checkpoint(); });
   // onto the flat roof of the garage and off again at its end
 zone('cati', () => {
     b.go(12, -10).go(6, -6).kicker('kicker_wood_l', { top: K.big, title: 'Çatı Transferi', points: 900 }).gearArc(5, { v: 11 }).go(3.4, -4).land({ dx: 1.5, y: b.y + 2.3 }).block('garage_roof', { top: [[0, 0], [9.4, 0]], up: 2.3 });

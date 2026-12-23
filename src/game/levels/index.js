@@ -4,7 +4,7 @@ export const LEVELS = [
   { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 25000, time: 53.5, gold: 130000 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 50000, time: 51, gold: 160000 } },
   { id: 'fener', name: 'Fener', place: 'İstanbul', line: 'Gün batımında dolmuşların çatısından', biome: 'fener', map: 'balat', music: 'istanbul', level: 2, need: 2, goals: { score: 60000, time: 60, gold: 210000 } },
-  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 65000, time: 48, gold: 180000 } },
+  { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere atla', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 65000, time: 48, gold: 180000 } },
   { id: 'kapadokya', name: 'Kapadokya', place: 'Nevşehir', line: 'Balonların arasından vadiye', biome: 'kapadokya', music: 'kapadokya', level: 2, need: 4, goals: { score: 75000, time: 69, gold: 220000 }, soon: true },
   { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 100000, time: 63, gold: 260000 } },
   { id: 'midyat', name: 'Midyat', place: 'Mardin', line: 'Sabah sisinde beş dam, iki kemer', biome: 'midyat', map: 'mardin', music: 'balat', level: 3, need: 7, goals: { score: 90000, time: 60, gold: 280000 } },
@@ -13,7 +13,7 @@ export const LEVELS = [
   { id: 'tersane', name: 'Tersane', place: 'Kocaeli', line: 'Yağmurda borulardan dubaya', biome: 'tersane', map: 'liman', music: 'kapadokya', level: 4, need: 11, goals: { score: 90000, time: 57, gold: 250000 } },
   { id: 'sarialan', name: 'Sarıalan', place: 'Bursa', line: 'Sonbaharda dört atlayış, tek ritim', biome: 'sarialan', map: 'uludag', music: 'uludag', level: 4, need: 13, goals: { score: 120000, time: 58.5, gold: 320000 } },
   { id: 'karakoy', name: 'Karaköy', place: 'İstanbul', line: 'Akşam mavisinde çatılardan vapura', biome: 'karakoy', map: 'galata', music: 'erciyes', level: 5, need: 15, goals: { score: 90000, time: 56, gold: 260000 } },
-  { id: 'sonsuz', name: 'Sonsuz İniş', place: 'Her yer', line: 'Üç can, bütün parkurlar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
+  { id: 'sonsuz', name: 'Türkiye Turu', place: 'Her yer', line: 'Üç can, bütün parkurlar art arda', biome: null, music: null, level: 0, need: 2, endless: true, goals: {} },
 ];
 import { loadKitData } from '../kitdata.js';
 export const levelById = (id) => LEVELS.find((l) => l.id === id);
@@ -25,7 +25,7 @@ const files = { balat: () => import('./balat.js'), mardin: () => import('./mardi
 // Most of the overall slope is taken out, so that jumps and steep parts stay visible
 export function profileOf(track, n = 60) { const P = [], y0 = track.top(track.startX), dy = track.top(track.finishX) - y0; let lo = 1e9, hi = -1e9; for (let i = 0; i <= n; i++) { const y = track.top(track.startX + track.length * i / n) - y0 - dy * 0.82 * i / n; lo = Math.min(lo, y); hi = Math.max(hi, y); P.push([i / n, y]); } return P.map(([x, y]) => [x, (hi - y) / Math.max(1, hi - lo)]); }
 // Finds out which trails exist and draws their profiles for the menu
-export async function scanLevels() { await loadKitData(); await Promise.all(LEVELS.filter((l) => !l.soon && !l.endless).map(async (l) => { try { const t = (await files[l.id]()).default(); l.ready = true; l.path = profileOf(t, 60).map((p, i) => `${i ? 'L' : 'M'}${(p[0] * 100).toFixed(1)} ${(3 + p[1] * 28).toFixed(1)}`).join(''); } catch (e) { l.ready = false; l.why = e.message; } })); for (const l of LEVELS) if (l.endless) { l.ready = LEVELS.filter((q) => q.ready && !q.endless).length > 1; let y = 4; l.path = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${(i * 100 / 12).toFixed(1)} ${(i % 2 ? (y += 4) + 1 : y - 3).toFixed(1)}`).join(''); } }
+export async function scanLevels() { await loadKitData(); await Promise.all(LEVELS.filter((l) => !l.soon && !l.endless).map(async (l) => { try { const t = (await files[l.id]()).default(); l.ready = true; l.gears = Math.ceil(t.total * 0.9); l.path = profileOf(t, 60).map((p, i) => `${i ? 'L' : 'M'}${(p[0] * 100).toFixed(1)} ${(3 + p[1] * 28).toFixed(1)}`).join(''); } catch (e) { l.ready = false; l.why = e.message; } })); for (const l of LEVELS) if (l.endless) { l.ready = LEVELS.filter((q) => q.ready && !q.endless).length > 1; let y = 4; l.path = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${(i * 100 / 12).toFixed(1)} ${(i % 2 ? (y += 4) + 1 : y - 3).toFixed(1)}`).join(''); } }
 // → { track, biome } (biome modules are loaded on demand)
 export async function loadLevel(id, seed) { await loadKitData(); const L = levelById(id), track = (await files[id]()).default(seed); const biome = (await import(`../../render/biomes/${L.biome || track.biome || 'uludag'}.js`)).default; return { def: L, track, biome }; }
 export const STAGES = [2, 4, 7];                                   // finished trails of the endless ride for one, two and three stars

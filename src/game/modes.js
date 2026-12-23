@@ -12,12 +12,12 @@ import { clamp, lerp } from '../core/math.js';
 
 // open: every trail can be ridden, also those that still wait for their stars. kits: models that this way of playing needs besides those of the trail
 export const MODES = [
-  { id: 'race', name: 'Yarış', icon: 'flag', line: 'Puan, süre ve dişliler: üç yıldız' },
+  { id: 'race', name: 'Yarış', icon: 'flag', line: 'Üç yıldız topla, yeni parkur aç' },
   { id: 'day', name: 'Günün Parkuru', icon: 'day', line: 'Her gün başka bir parkur, başka bir kural', open: true, kits: ['play'] },
-  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün parkurlar açık', open: true, loop: true, kits: ['play'] },
-  { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Yol bitmez, hız hep artar', loop: true, kits: ['play'] },
-  { id: 'chase', name: 'Dayı Kaçışı', icon: 'moped', line: 'Dayı mobiletle peşinde. Yakalanma', loop: true, kits: ['play'] },
-  { id: 'duel', name: 'Düello', icon: 'duel', line: 'Rakibinden önce aşağıda ol' },
+  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Kilitli parkurlar da açık', open: true, loop: true, kits: ['play'] },
+  { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Her turda daha hızlı', loop: true, kits: ['play'] },
+  { id: 'chase', name: 'Dayıdan Kaç', icon: 'moped', line: 'Mobiletle peşinde. Hareket yap, arayı aç', loop: true, kits: ['play'] },
+  { id: 'duel', name: 'Düello', icon: 'duel', line: 'Aşağı ilk inen kazanır' },
   { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün parkurlar art arda' },
 ];
 export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
@@ -78,9 +78,9 @@ export class Last extends Endless {
 const FAR = 45;
 export class Chase extends Endless {
   _deal() { return { most: 9, soft: true }; }
-  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.near = 0; this.caught = false; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
+  begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }
   on(e) {
-    super.on(e); const p = this.gap; switch (e.type) {
+    super.on(e); if (this.caught) { const C = this.C; if (e.type === 'lap' && C) { C.x0 += e.dx; C.x1 += e.dx; this.H.x += e.dx; } return; } const p = this.gap; switch (e.type) {
       case 'gear': this.gap += 0.45; break; case 'smash': this.gap += 1.5; break; case 'transfer': this.gap += 5; break; case 'crazy': this.gap += 7; break; case 'land': if (e.scored?.points) this.gap += clamp(e.scored.points / 500, 0.5, 7); break;
       case 'hazard': if (e.what === 'treat') this.gap += 1; else if (e.what === 'near') this.gap += 1.5; break; case 'crash': this.falls++; break;
     }
@@ -89,7 +89,7 @@ export class Chase extends Endless {
   // How fast he drives: at first slower than anybody who keeps rolling, after some minutes faster than the trail alone carries
   get drive() { return 10.8 + 4.6 * (1 - Math.exp(-this.clock / 150)); }
   update(dt) {
-    super.update(dt); const R = this.run, S = R.sim; if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; this.clock += dt; this.v += (this.drive - this.v) * Math.min(1, dt * 0.7); const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0;
+    super.update(dt); const R = this.run, S = R.sim; if (this.caught) return this._stand(dt); if (this.over || (R.state !== 'ride' && R.state !== 'crash')) return; this.clock += dt; this.v += (this.drive - this.v) * Math.min(1, dt * 0.7); const v = R.state === 'ride' ? Math.max(0, S.ch.vx) : 0;
     this.gap = Math.min(FAR, this.gap + (v - this.v * (this.gap < 6 ? 0.93 : 1)) * dt); this.near = this.gap < 2.4 ? this.near + dt : Math.max(0, this.near - dt * 1.5);
     if ((this.say -= dt) < 0 && this.gap < 16) { this.say = 3.2 + (this.clock * 7 % 2); R.events.push({ type: 'folk', what: this.gap < 7 ? 'near' : 'shout', kind: 'dayi', moped: true, x: S.x - 2, y: S.y, z: R.z - 1.4 }); }
     if (this.gap <= 0 || this.near > 2.6) { this.gap = Math.max(0, this.gap); this.over = this.caught = true; R.over = true; R.events.push({ type: 'caught', x: S.x, y: S.y, z: R.z }); }
@@ -97,9 +97,36 @@ export class Chase extends Endless {
   }
   // Where he is to be drawn: in the track of the bike, a little to the left when he is close. Further back than the camera he is only in the mirror
   _place(dt) {
-    const R = this.run, S = R.sim, T = R.track, h = this.H, x = Math.min(S.x, S.rw.x) - 1.15 - this.gap, f = !R.hunt.h; h.t += dt; h.v = this.v; h.x = x; const y0 = T.street(x - 0.5), y1 = T.street(x + 0.64), y = y0 + (y1 - y0) * 0.44, a = Math.atan2(y1 - y0, 1.14), z = clamp(R.z - (this.gap < 5 ? 0.75 : 0.35), -3.2, 1.3);
-    h.y = f || y > h.y + 0.5 ? y : Math.max(y, h.y - (4 + (h.y - y) * 8) * dt); h.slope = f ? a : h.slope + (a - h.slope) * Math.min(1, dt * 9); const vz = f ? 0 : clamp((z - h.z) * 2.2, -2.6, 2.6); h.z = f ? z : h.z + vz * dt; h.steer += (vz - h.steer) * Math.min(1, dt * 6); h.pitch = h.slope; h.yaw = -Math.atan2(h.steer, Math.max(5, h.v)) * 0.8; h.lean = clamp(h.steer * 0.13 + 0.02 * Math.sin(h.t * 3.1), -0.4, 0.4); h.spin = (h.spin || 0) + h.v * dt / 0.28; R.hunt.h = h; h.gap = this.gap;
+    const R = this.run, S = R.sim, T = R.track, h = this.H, x = Math.min(S.x, S.rw.x) - 1.15 - this.gap, f = !R.hunt.h; h.t += dt; h.v = this.v; h.x = x; const y0 = T.street(x - 0.5), y1 = T.street(x + 0.64), y = y0 + (y1 - y0) * 0.44, a = Math.atan2(y1 - y0, 1.14), z = T.round(x + 0.1, clamp(R.z - (this.gap < 5 ? 0.75 : 0.35), -3.2, 1.3), f ? R.z : h.z, this.v, 0.5, this._ways());      // (never through a ramp or a crate: round it, as he would have to)
+    h.y = f || y > h.y + 0.5 ? y : Math.max(y, h.y - (4 + (h.y - y) * 8) * dt); h.slope = f ? a : h.slope + (a - h.slope) * Math.min(1, dt * 9); const vz = f ? 0 : clamp((z - h.z) * 3, -2.6, 2.6); h.z = f ? z : h.z + vz * dt; h.steer += (vz - h.steer) * Math.min(1, dt * 6); h.pitch = h.slope; h.yaw = -Math.atan2(h.steer, Math.max(5, h.v)) * 0.8; h.lean = clamp(h.steer * 0.13 + 0.02 * Math.sin(h.t * 3.1), -0.4, 0.4); h.spin = (h.spin || 0) + h.v * dt / 0.28; R.hunt.h = h; h.gap = this.gap;
   }
+  // He has him: past the bike on its free side and across in front of it, one foot on the ground (folk.js `scold`). The bike brakes meanwhile, its rider puts a foot down and hangs his head.
+  // Who is still flying lands first; who has fallen is waited for until he lies still, then the moped stops behind him
+  _stand(dt) {
+    const R = this.run, S = R.sim, T = R.track, h = this.H, down = R.state === 'crash', lies = down && R.ragdoll.active, K = lies ? R.ragdoll.p[0] : S, zr = lies ? K.z : R.z; let C = this.C; if (!C && (this.late = (this.late || 0) + dt) < 2 && (down ? R.crashT < 0.8 : !S.grounded)) return this._place(dt);
+    if (!C) {
+      const v = down ? 0 : Math.max(0, S.ch.vx), stop = clamp(v / 10, 0.45, 1.25), z = zr, side = h.z > z + 0.2 ? 1 : -1, end = K.x + v * stop / 2, cam = z > -0.9 ? -1 : 1, things = [...(T.bars || []), ...(this._ways() || []), ...T.sides.filter((d) => d.z1 < 0).map((d) => ({ x0: d.x0, x1: d.x1, z0: -9, z1: d.z1 + 0.08 }))];
+      const free = (x, q, l = 1.05, w = 0.42) => !things.some((b) => x > b.x0 - l && x < b.x1 + l && q > b.z0 - w && q < b.z1 + w), way = (x, q, w) => { for (let p = h.x + 0.8; p < x - 0.5; p += 0.6) if (!free(p, q)) return false; return free(x, q, 1.05, w); };
+      // Where he stops: across in front of the wheel, a little to the side where the street leaves room for the camera; if something stands there, beside the rider; if he cannot get past or the rider lies on the ground, behind him,
+      // further back when there is a ramp. look: from where the camera sees it (camera.js `_caught`)
+      const lane = clamp(z + side * 1.2, -3.3, 2.05), past = !down && Math.abs(lane - z) > 0.72, by = clamp(z + side * 1.55, -3.3, 2), front = clamp(z + cam * 0.55, -2.6, 0.5), back = end - (down ? 1.7 : 2.3), wide = z > -1 ? -0.95 : 0.95; let P = null;
+      if (past && way(end + 1, lane) && free(end + 2.4, front, 0.8, 1)) P = { x: end + 2.3, z: front, yaw: side * 1.2, look: { d: 5.6, x: 1.05, y: 0.52, z: 0.04, pitch: 9, side: cam > 0 ? clamp(1.95 - z, 0.7, 2.6) : -clamp(z + 3.2, 0.7, 2.6) } };
+      if (!P && past) for (const d of [0.8, -0.7]) if (!P && way(end + d, by, 0.85)) P = { near: true, x: end + d, z: by, yaw: side * 0.7, look: { d: 6.4, x: 0.5, y: 0.6, z: side * 0.7, pitch: 11, side: -side * 0.25 } };
+      for (let d = 0; !P && d < 9 && back - d > h.x + 0.5; d += 0.6) for (const q of [wide, -wide, side * 0.5, -2.8 - z, 1.6 - z]) { const zz = clamp(z + q, -3.2, 1.6); if (!P && way(back - d, zz, 0.6)) P = { near: true, x: back - d, z: zz, yaw: Math.sign(q) * 0.34, look: Math.abs(zz - z) > 1.3 ? { d: 9.4 + d * 0.7, x: -0.7 - d * 0.5, y: 0.7, z: (zz - z) / 2, pitch: 21, side: 0.2 } : { d: 7.2 + d * 0.7, x: -0.4 - d * 0.5, y: 0.75, z: (zz - z) * 0.5, pitch: 14, side: (z - zz) * 0.35 } }; }
+      P ||= { near: true, x: h.x + 0.6, z: h.z, yaw: 0.2, look: { d: 7.2 + clamp(K.x - h.x - 1.7, 0, 6) * 0.7, x: -0.4 - clamp(K.x - h.x - 1.7, 0, 6) * 0.5, y: 0.75, z: 0, pitch: 14, side: 0.3 } };
+      R.halt = P.look; C = this.C = { t: 0, v, stop, T: Math.max(stop + 0.1, 1.1), side, x0: h.x, z0: h.z, v0: Math.max(h.v, v, 5), x1: P.x, z1: P.z, yaw: P.yaw, near: !!P.near, vz: 0, said: false }; this.since = 0;
+    }
+    C.t += dt; if (!down && (S.grounded || S.airTime < 0.3)) { const want = C.v * clamp(1 - C.t / C.stop, 0, 1); if (S.ch.vx > want + 0.05) R._push(Math.max(-40 * dt, want - S.ch.vx)); }
+    if (!C.near && C.t < C.T + 0.2) C.x1 = Math.max(C.x1, S.x + Math.max(0, S.ch.vx) * clamp(C.stop - C.t, 0.08, 1) * 0.5 + 2.3);      // (on a steep or rough way the bike rolls further: he stops further down, never in it)
+    const u = clamp(C.t / C.T, 0, 1), u2 = u * u, u3 = u2 * u, x = C.x0 + (u3 - 2 * u2 + u) * Math.min(C.v0 * C.T, 2.8 * (C.x1 - C.x0)) + (3 * u2 - 2 * u3) * (C.x1 - C.x0), z0 = zr, rel = x - K.x, e = (a, b, q) => { const t = clamp((q - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const by = C.near ? C.z1 : clamp(z0 + C.side * 1.2, -3.3, 2.05), pass = lerp(C.z0, by, e(0, 0.26, C.t)), z = lerp(pass, C.z1, Math.max(e(1.0, 2.3, rel), e(0.8, 1, u))), vx = dt > 0 ? Math.max(0, (x - h.x) / dt) : 0, vz = dt > 0 ? (z - h.z) / dt : 0; C.vz += (vz - C.vz) * Math.min(1, dt * 12);
+    const turn = e(0.5, 1, u), yaw = lerp(-Math.atan2(C.vz, Math.max(vx, 2.5)), C.yaw, turn); h.yaw = u < 1 ? (h.yaw || 0) + (yaw - (h.yaw || 0)) * Math.min(1, dt * 14) : h.yaw + (yaw - h.yaw) * Math.min(1, dt * 5); h.x = x; h.z = z; h.v = vx; h.t += dt; h.spin = (h.spin || 0) + vx * dt / 0.28; h.gap = 0;
+    const c = Math.cos(h.yaw), y0 = T.street(x - 0.5 * c), y1 = T.street(x + 0.64 * c), y = y0 + (y1 - y0) * 0.44; h.y = Math.max(y, h.y - (4 + (h.y - y) * 8) * dt); h.pitch = h.slope = (h.slope || 0) + (Math.atan2(y1 - y0, 1.14) - (h.slope || 0)) * Math.min(1, dt * 12);
+    const k = h.halt = e(C.T - 0.22, C.T + 0.28, C.t); h.steer = lerp(C.vz, -C.yaw * 1.4, turn); h.lean = lerp(clamp(C.vz * 0.13, -0.4, 0.4), (h.look ?? -C.yaw) < 0 ? 0.07 : -0.07, turn); h.step = clamp(T.street(x - 0.42 * Math.abs(Math.sin(h.yaw))) - h.y, -0.3, 0.3); if (k > 0) { h.since = this.since += dt; let a = Math.atan2(-(z0 - z), K.x - x) - h.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); h.look = a; }
+    if (!C.said && C.t > C.T - 0.1) { C.said = true; R.events.push({ type: 'folk', what: 'take', kind: 'dayi', moped: true, x, y: h.y, z }); } R.hunt.h = h;
+  }
+  // What he has to steer around besides the ramps: everything that was put in the way and stands beside a free lane
+  _ways() { const H = this.hazards; if (!H) return undefined; if (this._wv !== H.version || this._wl !== H.list) { this._wv = H.version; this._wl = H.list; this._w = H.list.filter((o) => !o.K.roll && !o.K.low).map((o) => ({ x0: o.x - o.K.len / 2, x1: o.x + o.K.len / 2, z0: o.z - o.K.half, z1: o.z + o.K.half })); } return this._w; }
   hud(h) { h.metres = this.run.metres; h.gap = this.gap; h.far = FAR; h.near = this.near; h.lap = this.run.lap + 1; }
   end(r) { this.news = !this.best || Math.floor(r.metres) > this.best.metres; return { ...r, caught: this.caught }; }
   record(r) { const b = this.best || {}; return { metres: Math.max(b.metres || 0, Math.floor(r.metres)), score: Math.max(b.score || 0, r.score), runs: (b.runs || 0) + 1 }; }
@@ -121,17 +148,24 @@ export class Free extends Endless {
 }
 
 // Another rider: robot hands on the same bike. He is held near the player, so that it stays exciting to the last metre
-export const RIVALS = [{ name: 'Çırak', pace: 0.94, pull: 0.97, skill: 1 }, { name: 'Usta', pace: 1.0, pull: 1, skill: 1 }, { name: 'Efsane', pace: 1.06, pull: 1.08, skill: 1 }];
+export const RIVALS = [{ name: 'Kolay', pace: 0.94, pull: 0.97, skill: 1 }, { name: 'Orta', pace: 1.0, pull: 1, skill: 1 }, { name: 'Zor', pace: 1.06, pull: 1.08, skill: 1 }];
 export class Duel extends Race {
-  get foe() { return RIVALS[clamp(this.o.foe ?? 0, 0, 2)]; }
+  get foe() { return (this._f ||= { ...RIVALS[clamp(this.o.foe ?? 0, 0, 2)], ...(this.o.who ? { name: this.o.who } : {}) }); }      // (with the name of the rider one sees)
   begin(run) {
-    super.begin(run); const T = Object.create(run.track), F = this.foe; T.rz = null; T._hits = Array.from({ length: 12 }, () => ({})); T._ln = [0, 0]; const R = this.rival = new Run(T, { stats: { topSpeed: F.pace, power: F.pace * 1.05, tough: 1.2 }, assist: 0.6 }); R.hand = true; R.z = -1.9; this.bot = new Autopilot(R, { skill: F.skill, seed: (this.o.seed || 1) + 7 }); this.bot.level = 1; run.z = 0.2; this.phase = (this.o.seed || 1) * 1.7 % 6.283; this.first = null; this.lead = 0; this.passes = 0; this.told = false;
+    super.begin(run); const T = Object.create(run.track), F = this.foe; T.rz = null; T._hits = Array.from({ length: 12 }, () => ({})); T._ln = [0, 0]; const R = this.rival = new Run(T, { stats: { topSpeed: F.pace, power: F.pace * 1.05, tough: 1.2 }, assist: 0.6 }); R.hand = true; R.z = -1.9; this.bot = new Autopilot(R, { skill: F.skill, seed: (this.o.seed || 1) + 7 }); this.bot.level = 1; run.z = 0.2; this.phase = (this.o.seed || 1) * 1.7 % 6.283; this.first = null; this.lead = 0; this.passes = 0; this.told = false; this.slot = null;
   }
   update(dt) {
     const A = this.run, B = this.rival, d = B.sim.x - A.sim.x; if (A.state !== 'ready' && B.state === 'ready') B.go(); const F = this.foe, wave = 1 + 0.075 * Math.sin(B.sim.x / 34 + this.phase), k = wave * (d > 5 ? lerp(1, 0.84, clamp((d - 5) / 22, 0, 1)) : d < -5 ? lerp(1, 1.17 * F.pull, clamp((-d - 5) / 20, 0, 1)) : 1); B.base.topSpeed = F.pace * k; B.base.power = F.pace * 1.05 * k;
-    const I = this.bot.think(); if (Math.abs(d) < 2.6 && B.sim.grounded) { const e = B.z - A.z; if (Math.abs(e) < 1.05) I.x = clamp((e >= 0 ? 1 : -1) * (1.2 - Math.abs(e)) * 2, -1, 1); if (B.z < -2.9 && I.x < 0) I.x = 0.6; if (B.z > 0.9 && I.x > 0) I.x = -0.6; } B.update(dt, I);
+    const I = this.bot.think(); if (Math.abs(d) < 2.6 && B.sim.grounded) { const e = B.z - A.z; if (Math.abs(e) < 1.05) I.x = clamp((e >= 0 ? 1 : -1) * (1.2 - Math.abs(e)) * 2, -1, 1); if (B.z < -2.9 && I.x < 0) I.x = 0.6; if (B.z > 0.9 && I.x > 0) I.x = -0.6; } B.update(dt, I); this._file(d, dt);
     const lead = Math.sign(-d); if (Math.abs(d) > 1.2 && lead !== this.lead && A.state === 'ride') { if (this.lead) { this.passes++; A.events.push({ type: 'pass', ahead: lead > 0, x: A.sim.x }); } this.lead = lead; }
     if (B.state === 'finish' && !this.first) { this.first = A.state === 'finish' ? 'me' : 'foe'; this.foeTime = B.time; if (this.first === 'foe') A.events.push({ type: 'foeDone', x: B.sim.x }); }
+  }
+  // A wall, a pipe or a plank has no room for two: he sees it coming and drops back a length, or gets away when he is in front already. After it he comes back to the place he had (slot), so that nobody
+  // wins or loses the race by that
+  _file(d, dt) {
+    const B = this.rival, S = B.sim, T = B.track, x = S.x; if (B.state !== 'ride') { this.slot = null; return; } if (!S.grounded) return;
+    for (const q of T.decks) if (q.x1 > x && q.x0 < x + 2 + S.speed * 1.5 && q.z1 - q.z0 < 2.3 && B.z > q.z0 - 1.6 && B.z < q.z1 + 1.6) { if (Math.abs(d) <= 2.9) { this.slot ??= d; this.late = 4; S._scale(1 + (d > 0.3 ? 0.16 : -0.30) * dt); } return; }
+    if (this.slot == null) return; const e = this.slot - d; if ((this.late -= dt) < 0 || Math.abs(e) < 0.2) { this.slot = null; return; } S._scale(1 + clamp((clamp(e, -2.2, 2.2) - S.ch.vx + this.run.sim.ch.vx) * 0.10, -0.20, 0.14) * dt);
   }
   on(e) { if (e.type === 'finish') { if (!this.first) this.first = 'me'; this.margin = this.run.sim.x - this.rival.sim.x; } }
   hud(h) { h.lead = this.run.sim.x - this.rival.sim.x; h.foe = this.foe.name; h.place = h.lead >= 0 ? 1 : 2; h.foeAt = this.rival.progress; }

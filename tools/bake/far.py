@@ -200,6 +200,16 @@ def istanbul(g):
 
 
 # Second trails: another place in the same region, in another light
+def cupola(g, x, y, z, R, lead='#a9b3b0', stone='#ecd9b4', ribs=12):
+    """A dome of lead with raised ribs on a light drum with windows, a lantern and a gilded ball on top."""
+    g.lathe(x, y, z, [(R, 0), (R, R * .42)], stone, WALL, 24, .23); g.lathe(x, y, z + R * .42, [(R, 0), (R * 1.09, .3), (R * 1.09, .9), (R * .98, 1.1)], stone, STONE, 24); z0 = z + R * .42 + 1.; n = ribs * 8; t = np.arange(n + 1) / n * 2 * math.pi; k = 1 + .055 * np.clip(np.abs(np.cos(t * ribs / 2)) * 6 - 5, 0, 1); last = None
+    for i, q in enumerate(np.linspace(0, math.pi / 2 * .93, 13)):
+        r = R * .98 * math.cos(q) * k; P = np.column_stack([x + r * np.cos(t), y + r * np.sin(t), np.full(n + 1, z0 + R * 1.02 * math.sin(q))]).astype(np.float32); C = lin(lead)[None] * (np.where(k[:-1] > 1.01, 1.35, .86 + .10 * (np.arange(n) // 8 % 2))[:, None])
+        if last is not None: g.tri(np.stack([last[:-1], last[1:], P[1:]], 1), C, STONE); g.tri(np.stack([last[:-1], P[1:], P[:-1]], 1), C, STONE)
+        last = P
+    zt = z0 + R * 1.0; g.lathe(x, y, zt, [(R * .17, 0), (R * .17, R * .26), (R * .21, R * .28), (R * .21, R * .32)], stone, STONE, 12); g.lathe(x, y, zt + R * .32, [(R * .18, 0), (R * .13, R * .14), (R * .03, R * .24), (R * .03, R * .40), (.01, R * .46)], '#c9a24a', METAL, 12)
+
+
 def fener(g):
     """Further up the inlet: a school of red brick on the near slope, a slim bridge on two masts, the hills of the old town against the low sun."""
     xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
@@ -209,7 +219,7 @@ def fener(g):
     g.land(near, -420, 490, -900, 1100, 14, '#77805a'); g.land(far, 580, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#e7b08c', '#e58f73', '#efcf94', '#b9cfc0', '#a9c4cf', '#efe3d2', '#dbb3bd', '#e9b274', '#f4e9da', '#cfb9a2', '#d9785f', '#e6d3c2']
     town(g, near, (-400, 440, -640, 900), pal, 53, 12.5, tall=(6, 11.5), green=.22, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (600, 1650, -1100, 1300), pal, 57, 15, keep=.95, tall=(8, 17), roofs=.82, green=.50); town(g, far, (1650, 2280, -1300, 1500), pal[-5:], 61, 24, tall=(12, 30), roofs=.4, green=.3)
     Z = lambda x, y, h=far: float(h(np.array([x]), np.array([y]))[0]); X = lambda y, o: float(shore(np.array([y]))[0]) + o; red = '#a5452f'
-    x, y = 262, 34; z = Z(x, y, near); g.box(x, y, z, 46, 22, 21, 1.35, red, None, kind=WALL, rnd=.31); [g.box(x + dx, y + dy, z, 13, 13, 27, 1.35, red, None, kind=WALL, rnd=.53) for dx, dy in ((-5, -21), (5, 21))]; g.box(x, y, z, 17, 17, 34, 1.35, red, None, kind=WALL, rnd=.17); g.lathe(x, y, z + 34, [(8.4, 0), (8.4, 3)] + [(8.2 * math.cos(q), 3 + 8.2 * math.sin(q)) for q in np.linspace(0, math.pi / 2, 9)], '#7f8a90', METAL, 24)
+    x, y = 262, 34; z = Z(x, y, near); g.box(x, y, z, 46, 22, 21, 1.35, red, None, kind=WALL, rnd=.31); [g.box(x + dx, y + dy, z, 13, 13, 27, 1.35, red, None, kind=WALL, rnd=.53) for dx, dy in ((-5, -21), (5, 21))]; g.box(x, y, z, 17, 17, 34, 1.35, red, None, kind=WALL, rnd=.17); cupola(g, x, y, z + 34, 8.4)
     y = 150; x = X(y, 560); mosque(g, x, y, Z(x, y), 1.9, .25); y = -190; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .5); y = -470; x = X(y, 330); tower(g, x, y, Z(x, y), 1.3)
     needles(g, 450, 205, X(-75, 18), -75, 16., 84., 11.); [ferry(g, *q) for q in ((560, -70, 2.2), (640, -210, .7, 34), (520, 330, 1.2, 36), (610, -420, 1.9, 30))]; r = np.random.default_rng(55)
     for _ in range(30): a, u, v = r.uniform(0, 6.3), r.uniform(490, 760), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)

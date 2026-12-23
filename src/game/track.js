@@ -14,6 +14,7 @@ export const SURF_ID = Object.fromEntries(SURF.map((s, i) => [s.id, i]));
 
 export const LANE = [-3.3, 1.15], NARROW = 0.3, EDGE = 2.1; const SIDES = [0, -2.2, 0.8, -1.4, -2.8, 0.4];
 export const TUBE = 46, HIDE = 20;              // see Track.loop
+const WALK = [-3.35, 1.45];                     // from the kerb to the edge: as far to the sides as somebody on foot goes
 export const DX = 0.2;                         // sample spacing of ground and decks
 
 export class Track {
@@ -45,6 +46,16 @@ export class Track {
   // Decks have a width: a ramp can be passed, a wall or a roof beside the street is only met by who is there. Beyond the edge of the street there is no ground
   _in(d) { const z = this.rz; return z === null || (d.side && this.plain) ? !d.side : z >= (d.zl ?? d.z0) && z <= d.z1; }
   _void() { return this.rz !== null && this.rz > EDGE ? 9 : 0; }
+  // For those who run or drive along the street without riding on what stands there: where to be sideways at x, who would like to be at z and is at `now`. In time for his speed v he goes to
+  // the side of a ramp, a truck or a container that has room (wide: half his own width) and keeps clear of a wall beside the street. more: further things in the way, { x0, x1, z0, z1 }
+  round(x, z, now, v, wide, more = EMPTY) {
+    const L = WALK[0], R = WALK[1]; let near = 1e9; for (let k = 0; k < 2; k++) for (const b of k ? more : this.bars || EMPTY) {
+      if (x > b.x1 + 0.7 || b.x0 - x > near) continue; const a = b.z0 - wide, c = b.z1 + wide; if (z <= a || z >= c) continue; const to = a < L ? c : c > R ? a : now - a < c - now ? a : c; if (to < L || to > R) continue;
+      if (x > b.x0 - 1.2 - v * (0.35 + Math.abs(now - to) / 2.2)) { z = to; near = b.x0 - x; }
+    }
+    for (const d of this.sides) if (d.z1 < 0 && z < d.z1 + 0.12 + wide && x < d.x1 + 0.4 && x > d.x0 - 1.2 - v * (0.35 + Math.abs(now - d.z1) / 2.2) && near > d.x0 - x) z = d.z1 + 0.12 + wide;
+    return z;
+  }
   // Gears that count for the star: those beside the street are extra
   get total() { return this._n ||= this.gears.reduce((n, g) => n + (g.side ? 0 : 1), 0); }
   // The deck beside the riding line that is under (x, y, z), if there is one
@@ -245,6 +256,8 @@ export class TrackBuilder {
     const gs = hs.slice(); for (const q of this.solids) for (let i = Math.ceil((q.x0 - x0) / DX - 1e-6); i <= Math.floor((q.x1 - x0) / DX + 1e-6); i++) if (i >= 0 && i <= n) { const h = q.at(x0 + i * DX); if (h > hs[i]) { hs[i] = h; sf[i] = q.surf; } }
     const t = new Track({ x0, hs, gs, sf, decks: this.decks, features: this.features, marks: this.marks, checkpoints: this.checkpoints, zones: this.zones, boosts: this.boosts, hints: this.hints.sort((a, b) => a.x - b.x), smash: this.smash, chases: this.chases, hunts: this.hunts, people: this.people.map((o, id) => ({ ...o, id })), objects: this.objects, line: this._line(), gears: [], startX: 2, finishX: this.finishX ?? P[P.length - 1][0] - 20, seed: this.seed, ...meta });
     t.smash = t.smash.map((o, id) => ({ ...o, id, y: t.top(o.x) + o.h }));
+    // What stands in the middle of the street and leaves room beside it: ramps, trucks, containers with the width they are drawn with. A roof or a bridge reaches over the whole street
+    t.bars = this.objects.flatMap((o) => { const f = o.side ? null : this.kit(o.model); if (!f || !(f.d < 4)) return []; const x0 = o.x + f.x0, x1 = x0 + f.w; let up = -9; for (let x = x0; x <= x1; x += 0.5) up = Math.max(up, o.y + (o.slope || 0) * (x - o.x) + f.h - t.street(x)); return up > 0.25 ? [{ x0, x1, z0: (o.z || 0) - f.d / 2, z1: (o.z || 0) + f.d / 2 }] : []; }).sort((a, b) => a.x0 - b.x0);
     const g = [...this.gears]; (this._gq || []).forEach((q, j) => { const z = q.z ?? SIDES[j % SIDES.length]; for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step, l = t.lane(x); g.push({ x, y: t.top(x) + q.h, z: clamp(z, l[0], l[1]) }); } });
     for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }
     t.gears = g.filter((o) => o.x < t.finishX).sort((a, b) => a.x - b.x).map((o, id) => ({ ...o, id })); return t;

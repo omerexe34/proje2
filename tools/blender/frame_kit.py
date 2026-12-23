@@ -110,13 +110,13 @@ def along(X, s, closed, length):
 
 
 class Plate:
-    """Smooth sheet z(x, y) through points (n, 3): thin plate, exact, with gradient."""
+    """Smooth sheet z(x, y) through points (n, 3): thin plate, exact, with gradient. kernel='cubic' bends without kinks at the points (calm reflections); smooth: one number or a function of the points."""
 
-    def __init__(s, pts, smooth=0.0):
+    def __init__(s, pts, smooth=0.0, kernel='thin_plate_spline'):
         from scipy.interpolate import RBFInterpolator
-        p = np.asarray(pts, float); _, i = np.unique(np.round(p[:, :2] / 4e-4).astype(int), axis=0, return_index=True); p = p[np.sort(i)]; s.pts = p; s.f = RBFInterpolator(p[:, :2] * 10, p[:, 2], kernel='thin_plate_spline', smoothing=smooth)
+        p = np.asarray(pts, float); _, i = np.unique(np.round(p[:, :2] / 4e-4).astype(int), axis=0, return_index=True); p = p[np.sort(i)]; s.pts = p; s.f = RBFInterpolator(p[:, :2] * 10, p[:, 2] * 100, kernel=kernel, smoothing=smooth(p[:, :2]) if callable(smooth) else smooth)
 
-    def __call__(s, q): return s.f(np.asarray(q, float).reshape(-1, 2) * 10)
+    def __call__(s, q): return s.f(np.asarray(q, float).reshape(-1, 2) * 10) / 100
 
     def grad(s, q, h=2e-4): q = np.asarray(q, float).reshape(-1, 2); return np.stack([(s(q + d) - s(q - d)) / (2 * h) for d in np.eye(2) * h], -1)
 
@@ -169,7 +169,7 @@ class Shell:
     guides: more points (x, y, z) the sheet goes through. zfun(p) -> where the rim starts in z (openings). base(p) -> height of the middle plane (arms).
     dots: extra points (n,2) of the mesh. side = -1 builds the inner face of a sheet. rows: which points of the rim profile become mesh (all; fewer for small or hidden parts)."""
 
-    def __init__(s, parts, holes=(), guides=(), strips=(), zfun=None, base=None, side=1, gap=.017, ang=0.0, smooth=0.0, rows=None, dots=None):
+    def __init__(s, parts, holes=(), guides=(), strips=(), zfun=None, base=None, side=1, gap=.017, ang=0.0, smooth=0.0, rows=None, dots=None, kernel='thin_plate_spline'):
         s.pick = list(range(NP)) if rows is None else list(rows); s.base = base; s.side = side; s.parts, s.holes = parts, list(holes); rows = {}; pts = [np.asarray(guides, float).reshape(-1, 3)] if len(guides) else []; loops = []
         for c in [c for k, c in parts if k == 'rim'] + s.holes: P, T, G = rim_rows(c, zfun); rows[id(c)] = P, T; G = np.c_[c.P + c.N * G[:, :1], G[:, 1]]; pts.append(G); loops.append((G, c.closed))
         seeds = []
@@ -180,7 +180,7 @@ class Shell:
             for u in np.linspace(0, 1, max(2, int(round(L / step)) + 1)):
                 o = p0 + (p1 - p0) * u; (ta, _), (tb, _) = hit2(o, n, loops), hit2(o, -n, loops); t = np.arange(1, m + 1) / (m + 1); seeds.append(o + n * ((ta + tb) * t - tb)[:, None])
         if dots is not None: seeds.append(np.asarray(dots, float))             # more points where the sheet bends in two directions
-        s.seeds = np.concatenate(seeds) if seeds else np.zeros((0, 2)); s.bands = [(np.asarray(q[0], float), np.asarray(q[1], float)) for q in strips]; s.loops = loops; s.W = Plate(np.concatenate(pts), smooth); s.rows = rows; s.gap, s.ang = gap, ang
+        s.seeds = np.concatenate(seeds) if seeds else np.zeros((0, 2)); s.bands = [(np.asarray(q[0], float), np.asarray(q[1], float)) for q in strips]; s.loops = loops; s.W = Plate(np.concatenate(pts), smooth, kernel); s.rows = rows; s.gap, s.ang = gap, ang
 
     def z(s, q): w = s.W(q); return w if s.base is None else s.base(q) + s.side * w
 
@@ -577,7 +577,23 @@ def slider(circles, back=.0040):
     return cat([plate(np.array(face), [np.array(win)], B.ZC + .0052, B.ZC + .0076, .0006), plate(np.array([o(*q) for q in ((-L, .0088), (L, .0088), (L * .82, .0060), (-L * .82, .0060))]), [], B.ZC - .0080, B.ZC + .0058, 0)])
 
 
-def skid_bolts(): return cat([bolt((*polar(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=7) for d in (-30, -57, -84)])
+def spacers(at=(55, 175, -65), z=.0506):
+    """Three screws hold the back plate, each through a spacer that stands on the shell of the bottom bracket."""
+    return cat([g for d in at for g in (lathe([(.0042, .0260), (.0042, z - .0010)], 7, (*polar(.0285, d), 0), angle=60).tint('#4a4c52'), B.bolt_lite((*polar(.0285, d), z), (0, 0, 1), .0037, .0013, 7))])
+
+
+def skid_bolts(at=(55, 175, -65)): return cat([B.bolt_lite((*polar(.0818, d), .0660), (0, 0, 1), .0036, .0018, 8) for d in (-30, -57, -84)] + [spacers(at)])
+
+
+# ======================================================================================================================
+# Brake hose from the front frame to the swingarm
+# ======================================================================================================================
+def bow(seen, port, free, r=.0027):
+    """It is fixed to the swingarm. Its piece inside the frame lies on the way that the port takes when one sits on the swingarm, so at every travel the hose glides through the port and never leaves it. seen(rear) -> x, y of the port seen from the swingarm; port: where it is at rest; free: points from there to the stay, the last one inside it."""
+    L = np.array([[*seen(q), port[2]] for q in np.linspace(.200, 0, 6)[:-1]]); f = catm(np.vstack([L[-1:], [port], free]), 2)[2:]; path = np.vstack([L, f]); return sweep(path, np.interp(np.arange(len(path)), [0, 5], [.80 * r, r]), 6, caps=False, angle=100)
+
+
+def collar(p, n, r=.0060): return lathe([(r, -.0040), (r, .0014), (.0027, .0030)], 9, p, n, angle=40)      # rubber ring where a hose goes through a skin
 
 
 # ======================================================================================================================
@@ -615,6 +631,7 @@ class Shock:
         cx, c0, c1 = s.can; w, r = s.top; cz = c0 + .0185; o = blob([circ2((0, 0), r + .0030), (cap2((0, .002), (0, .018), r + .0030, .0165), .006), (cap2((0, .0085), (cx, cz), .0118, .0135), .008)], tol=.0007); k = blob([cap2((.0175, .0085 + (cz - .0085) * .38), (cx - .0205, .0085 + (cz - .0085) * .56), .0050, .0058)], tol=.0004) if cx > .043 else None
         g = [milled(o, -.0122, .0122, .0018, pockets=[(k, .0030)] if k is not None else [], back_pockets=[(k, .0030)] if k is not None else []).xf(_XZ), lathe([(.0160, .0040), (.0190, .0044), (.0200, .0056), (.0200, s.hd - .0050), (.0191, s.hd - .0040), (.0200, s.hd - .0030), (.0200, s.hd), (.0168, s.hd + .0004)], 20, angle=30),
              lathe([(.0150, c0), (.0196, c0), (.0208, c0 + .0012), (.0208, c0 + .0332), (.0190, c0 + .0340)], 22, (cx, 0, 0), angle=30)]
+        g.append(lathe([(.0095, c0 - .0006), (.0153, c0)], 14, (cx, 0, 0)) if s.dial else lathe([(0, c0 - .0012), (.0140, c0 - .0012), (.0152, c0 + .0002)], 16, (cx, 0, 0), angle=30))              # end of the reservoir: a ring behind the dial, without a dial a plain cap
         if w > .0130: g.append(lathe([(.0100, -w), (r - .0012, -w), (r, -w + .0012), (r, w - .0012), (r - .0012, w), (.0100, w)], 16, d=(0, 1, 0), angle=30))
         return cat(g)
 

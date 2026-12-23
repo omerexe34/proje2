@@ -598,7 +598,7 @@ def g_shock_mount():
 def g_frame_accent():
     """Seat clamp and headset rings."""
     ax = np.array([*MD, 0]); n = np.array([*MAST.n, 0]); top = np.array([*MT, 0]); col = lathe([(.0168, -.0140), (.0180, -.0136), (.0186, -.0128), (.0186, .0010), (.0178, .0020), (.0142, .0020)], 26, top, ax, angle=30); R3 = np.stack([n, ax, [0, 0, 1]], 1); ears = [boxg((.0112, .0110, .0056), top - ax * .0060 - n * .0208 + [0, 0, s * .0040], R3, .0010) for s in (1, -1)]
-    hs = [lathe([(.0293, B.T_HT0 + .0012), (.0302, B.T_HT0), (.0302, B.T_HT0 - .0030), (.0287, B.T_HT0 - .0042), (.0170, B.T_HT0 - .0042)], 26, (*S0, 0), (*SU, 0)), lathe([(.0275, B.T_HT1 - .0012), (.0286, B.T_HT1), (.0286, B.T_HT1 + .0025), (.0264, B.T_HT1 + .0040), (.0170, B.T_HT1 + .0040)], 26, (*S0, 0), (*SU, 0))]
+    hs = [lathe([(.0200, B.T_HT0 + .0012), (.0293, B.T_HT0 + .0012), (.0302, B.T_HT0), (.0302, B.T_HT0 - .0006), (.0292, B.T_HT0 - .0014), (.0170, B.T_HT0 - .0014)], 26, (*S0, 0), (*SU, 0)), lathe([(.0200, B.T_HT1 - .0012), (.0275, B.T_HT1 - .0012), (.0286, B.T_HT1), (.0286, B.T_HT1 + .0025), (.0264, B.T_HT1 + .0040), (.0170, B.T_HT1 + .0040)], 26, (*S0, 0), (*SU, 0))]
     return cat([col, *ears, *hs])
 
 
@@ -640,6 +640,12 @@ def g_swing_lines():
     return cat([sweep(sh, .0024, 6, angle=100), sweep(br, .0027, 6, caps=False, angle=100), g1, g2, B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
 
 
+HOSE = np.array([-.0390, .0224, -.0200]), np.array([(-.0565, .0280, -.0260), (-.0750, .0395, -.0360), (-.0880, .0560, -.0420)])      # brake hose: port behind the bottom bracket, points up to the chain stay
+
+
+def g_bow(): return cat([FK.bow(lambda q: rot2(HOSE[0][:2], L1, -kin(q)['a']), *HOSE), FK.collar((-.0867, .0540, -.0414), (.29, -.95, .14))])
+
+
 # ---- chain guide: one arm up to a small slider, a skid plate below the ring
 def _q(r, d): return r * math.cos(rad(d)), r * math.sin(rad(d))
 
@@ -656,7 +662,7 @@ def g_chain_guides():
     out.append(plate(np.array(face), [np.array(win)], B.ZC + .0052, B.ZC + .0076, .0006)); out.append(plate(np.array([o(*q) for q in ((-L_, .0088), (L_, .0088), (L_ * .82, .0060), (-L_ * .82, .0060))]), [], B.ZC - .0080, B.ZC + .0058, 0)); return cat(out)
 
 
-def g_guide_bolts(): return cat([bolt((*_q(.0285, d), .0505), (0, 0, 1), .0036, .0012, segs=6) for d in (0, 120, 240)] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=6) for d in (-30, -57, -84)])
+def g_guide_bolts(): return cat([FK.spacers((0, 120, 240))] + [bolt((*_q(.0818, d), .0660), (0, 0, 1), .0036, .0018, segs=6) for d in (-30, -57, -84)])
 
 
 # ---- rubber
@@ -909,7 +915,7 @@ NAME_S = (.158, .548)                                # the name on the down tube
 def sheet_front():
     ax = AXES(); dt, tt = ax['dt'], ax['tt']; sh = Sheet(); up = lambda u: .030 + (np.asarray(u) - .12) * .028; lo = lambda u: -.036 + .0142 + 0 * np.asarray(u); hi = lambda u: up(u) - .0142
     for sd in (1, -1):
-        mid = Ln(dt.at(.12, (lo(.12) + hi(.12)) / 2), dt.at(.62, (lo(.62) + hi(.62)) / 2) - dt.at(.12, (lo(.12) + hi(.12)) / 2)); sh.put(sd, 2, [point(mid, NAME_S[1] - .12 + .012, .5320, .0011, .058, .0098)]); text_on(sh, sd, dt, *NAME_S, lo, hi, 'ZIPKIN', 3, (1, .0015))
+        mid = Ln(dt.at(.12, (lo(.12) + hi(.12)) / 2), dt.at(.62, (lo(.62) + hi(.62)) / 2) - dt.at(.12, (lo(.12) + hi(.12)) / 2)); sh.put(sd, 2, [point(mid, NAME_S[1] - .12 + .012, .5320, .0011, .058, .0098)]); text_on(sh, sd, dt, *NAME_S, lo, hi, 'ZIPKIN', 3, (1, .0028))
         sh.put(sd, 2, [point(tt, .557, .990, .0011, .070, .0085)]);
     return sh
 
@@ -956,11 +962,16 @@ def col_chain(P_, tag): return np.ones(len(P_), int)
 # ======================================================================================================================
 # Assembly
 # ======================================================================================================================
+def flat_foot(s, t0=B.T_HT0 - .0008):
+    """The round lip under the head tube ends in the plane of the lower ring: below stands the crown."""
+    X = s.X.copy(); q = X[..., :2] - np.asarray(S0)[:2]; t = q @ np.asarray(SU)[:2]; k = (t < t0) & (np.hypot(q @ np.asarray(SF)[:2], X[..., 2]) < .0310); X[..., :2] += np.where(k, t0 - t, 0)[..., None] * np.asarray(SU)[:2]; return Soup(X, s.tag)
+
+
 def p_frame():
-    yield 'Frame', 'PAINT_Frame', cat([paint(cut_front(FRONT()[2]), col_front, tube_of), solid(g_bosses(), 0)])
+    yield 'Frame', 'PAINT_Frame', cat([paint(flat_foot(cut_front(FRONT()[2])), col_front, tube_of), solid(g_bosses(), 0)])
     yield 'Frame', 'Metal', g_shock_mount()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
-    yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), g_slot().tint('#101113'), g_stickers_front()])
+    yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), g_slot().tint('#101113'), FK.collar(HOSE[0], (-.96, .27, 0)).tint('#18191b'), g_stickers_front()])
 
 
 def solid(g, c):
@@ -978,6 +989,7 @@ def p_swing():
 def p_linkage():
     yield 'Link', 'PAINT_Frame', cat([*[paint(STAY('cs', s)[1], col_chain) for s in (1, -1)], solid(g_yoke(), 1)])
     yield 'Link', 'Metal', g_link_metal()
+    yield 'Link', 'Black', g_bow().tint('#18191b')
     a, b = g_rocker(); yield 'Rocker', 'AnoMatt', a.tint('#7b7e86')
     yield 'Rocker', 'Metal', b.tint('#aeb2b8')
     yield 'Rocker', 'Metal', g_rocker_metal()
@@ -1057,7 +1069,7 @@ def main():
     try:
         bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole or a.check else B.split(bucket, False)
         if a.check: return check(bucket)
-        if not a.fast: bucket = B.finish(bucket)
+        if not a.fast: bucket = B.finish(bucket, 't')
     except B.OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
     tmp = os.path.join(B.CACHE, 'tex_t'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC = 'baseColorTexture'; tex['PAINT_Frame'] = {BC: B.save_mask(bands(), f('PAINT_Frame'))}; k = ('ForkLower', 'PAINT_Fork')

@@ -95,15 +95,19 @@ export const FINISH = {
   parlak: [0, 0, 0, 0], saten: [0, 0.40, 0, 0], mat: [0, 0.62, 0, 0], metalik: [0.86, 0, 0.7, 0], sedef: [0.5, 0, 0.45, 0], seker: [1, 0, 0.32, 0], saten_metal: [0.95, 0.34, 0.2, 0], krom: [1, 0, 0, 0], karbon: [0, 0, 0, 1], karbon_mat: [0, 0.42, 0, 1],
 };
 const PARS = /* glsl */`
-uniform samplerCube uEnvC; uniform sampler2D uEnvS; uniform vec4 uEnvP; uniform highp vec4 uHero; uniform vec3 uAmb[ 6 ]; uniform vec2 uGlow; uniform highp vec4 uMid;
+uniform samplerCube uEnvC; uniform sampler2D uEnvS; uniform vec4 uEnvP; uniform vec3 uRim; uniform vec4 uRimP; uniform highp vec4 uHero; uniform vec3 uAmb[ 6 ]; uniform vec2 uGlow; uniform highp vec4 uMid;
 vec3 mirrored( vec3 r ) { return inverseTransformDirection( r, viewMatrix ) + ( cameraPosition - uHero.xyz * uEnvP.x - uMid.xyz - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz ) * uMid.w; }
 vec3 ambOf( vec3 n ) { vec3 q = n * n; return q.x * ( n.x > 0.0 ? uAmb[ 0 ] : uAmb[ 1 ] ) + q.y * ( n.y > 0.0 ? uAmb[ 2 ] : uAmb[ 3 ] ) + q.z * ( n.z > 0.0 ? uAmb[ 4 ] : uAmb[ 5 ] ); }
+// Out in the street rider and bike stand out from the ground by the same light along their edges; from behind, tyre, disc and sprockets are only a finger wide on a phone
+vec3 edgeLight( float nv, vec3 n, vec3 c, vec3 own ) { return uEnvP.x * uRim * ( uRimP.x * pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( n.y + 0.35, 0.0, 1.0 ) ) * c + uRimP.z * nv * own ); }
 vec3 softEnv( vec3 r, float rough ) { return textureLod( uEnvC, r, uEnvP.z + 5.3 * pow( rough, 0.8 ) - 0.12 ).rgb; }
 vec3 sharpEnv( vec3 r ) {
   if ( uEnvP.x < 0.5 ) return texture( uEnvC, r ).rgb;
   float k = 1.0 / max( length( r.yz ), 0.02 ), s = r.y * k, x = r.x * k * ${BESIDE.toFixed(3)}; vec2 e = vec2( fwidth( x ) * 1024.0, fwidth( s ) * 64.0 );
   return textureLod( uEnvS, vec2( x + uHero.x * ${(1 / WAY).toFixed(4)}, r.z < 0.0 ? 0.25 + 0.25 * s : 0.75 - 0.25 * s ), log2( max( max( e.x, e.y ), 1.0 ) ) ).rgb * uEnvP.y;
 }`;
+// Below the lamps of the workshop: what is very bright grows more slowly, as on film, so a lamp stays a clear band on a tube and does not bleach the colour round it
+const ROLL = 'vec3 roll( vec3 c ) { return c / ( 1.0 + 0.085 * ( 1.0 - uEnvP.x ) * max( c.r, max( c.g, c.b ) ) ); }';
 // The light of the sun with its shadow; everything else of three.js' light is not needed here
 const LIGHT = /* glsl */`
 vec3 geometryViewDir = normalize( vViewPosition ), sunD = vec3( 0.0, 1.0, 0.0 ), sunC = vec3( 0.0 );
@@ -133,13 +137,13 @@ const PAINT = (low, uv) => /* glsl */`{ vec3 cn = normal; float open = 1.0, dirt
     vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), T = normalize( q0 * dFdy( fu ).y - q1 * dFdx( fu ).y + vec3( 1e-9 ) ), B = normalize( cross( cn, T ) ), hs = normalize( ( viewMatrix * vec4( 0.10, 1.0, 0.16, 0.0 ) ).xyz + v ); vec2 td = vec2( dot( T, hs ), dot( B, hs ) ), ts = vec2( dot( T, h ), dot( B, h ) ), sk = pow( 1.0 - td * td, vec2( 9.0 ) ), ss = pow( 1.0 - ts * ts, vec2( 26.0 ) );
     float edge = 1.0 - 0.55 * see * smoothstep( 0.30, 0.5, abs( over > 0.5 ? f.y : f.x ) ); fibre = ( ambOf( wn ) * mix( 0.5 * ( sk.x + sk.y ), over > 0.5 ? sk.x : sk.y, see ) * mix( 0.045, 0.085, see ) + sunC * nl * mix( 0.5 * ( ss.x + ss.y ), over > 0.5 ? ss.x : ss.y, see ) * 0.055 ) * edge * open; col *= mix( 1.0, edge, 0.5 ); fibre *= paintFin.w * clean; }`}
   float key = 1.0 + 0.30 * nv; vec3 base = col * ( ambOf( wn ) * key + sunC * nl * RECIPROCAL_PI ), soft = vec3( 0.0 ), sharp = vec3( 0.0 );
-  if ( rs > 0.01 || met > 0.01 ) soft = softEnv( wr, rs );
-  if ( gl > 0.01 ) sharp = sharpEnv( wr ) + sunC * uGlow.x * pow( clamp( dot( reflect( - v, cn ), sunD ), 0.0, 1.0 ), 14.0 );
+  if ( rs > 0.01 || met > 0.01 ) soft = roll( softEnv( wr, rs ) );
+  if ( gl > 0.01 ) sharp = roll( sharpEnv( wr ) ) + sunC * uGlow.x * pow( clamp( dot( reflect( - v, cn ), sunD ), 0.0, 1.0 ), 14.0 );
   if ( met > 0.01 ) { float o = uEnvP.x; vec3 mir = soft * ( mix( 0.25, 0.5, o ) + mix( 1.5, 1.1, o ) * smoothstep( mix( 0.25, 0.12, o ), mix( 2.2, 1.0, o ), max( soft.r, max( soft.g, soft.b ) ) ) ), deep = mix( col, col * col * 1.15, 0.9 * e ); base = mix( base, deep * ( ( mir * 1.35 + 0.15 * ambOf( wn ) ) * ( 1.18 - 0.72 * e ) + sunC * uGlow.y * nl * ( 0.9 * pow( nh, 26.0 ) + 0.5 * pow( nh, 130.0 ) + 3.6 * glint * pow( nh, 14.0 ) ) ), met ); }
   ${low || !uv ? '' : 'base += fibre;'}
   float F = ( 0.052 + ( max( 1.0 - rg, 0.052 ) - 0.052 ) * e5 ) * uEnvP.w, p = 1.0 / ( ( gl > 0.5 ? 0.0009 : 0.0009 + 0.42 * rg * rg * rg * rg ) + 0.30 * tight ), shut = open * open;
-  base *= 1.0 - F; vec3 coat = mix( soft, sharp, gl ); coat *= 0.30 + 1.15 * smoothstep( 0.30, 1.5, max( coat.r, max( coat.g, coat.b ) ) );
-  outgoingLight = base + clean * ( coat * F * shut + sunC * uGlow.y * nl * min( F * ( p + 8.0 ) * 0.04, 2.6 ) * pow( nh, p ) * mix( 0.9, 1.0, gl ) );
+  base *= 1.0 - F; vec3 coat = mix( soft, sharp, gl ); coat *= mix( 0.22, 0.30, uEnvP.x ) + 1.15 * smoothstep( mix( 0.70, 0.30, uEnvP.x ), mix( 2.7, 1.5, uEnvP.x ), max( coat.r, max( coat.g, coat.b ) ) );      // in the workshop only lamps and window draw bright bands; pale walls all round would turn a deep red pink
+  outgoingLight = base + clean * ( coat * F * shut + sunC * uGlow.y * nl * min( F * ( p + 8.0 ) * 0.04, 2.6 ) * pow( nh, p ) * mix( 0.9, 1.0, gl ) ) + edgeLight( nv, wn, 0.14 + 0.6 * col, 0.5 * col );
 }`;
 
 const METAL = (kind) => /* glsl */`{ vec3 v = geometryViewDir, wn = inverseTransformDirection( normal, viewMatrix ), wr = mirrored( reflect( - v, normal ) ), h = normalize( sunD + v ), dn = fwidth( nonPerturbedNormal ); float open = 1.0;
@@ -147,21 +151,22 @@ const METAL = (kind) => /* glsl */`{ vec3 v = geometryViewDir, wn = inverseTrans
     open = vColor.r;
   #endif` : ''}
   float r = clamp( roughnessFactor + 0.7 * sqrt( dot( dn, dn ) ), 0.05, 1.0 ), a = r * r, a2 = a * a, nv = clamp( dot( normal, v ), 0.0, 1.0 ), nh = clamp( dot( normal, h ), 0.0, 1.0 ), nl = clamp( dot( normal, sunD ), 0.0, 1.0 ), e = 1.0 - nv, e5 = e * e * e * e * e, met = metalnessFactor, dull = smoothstep( 0.35, 0.66, r ) * ( 1.0 - met );
-  vec3 col = diffuseColor.rgb; col *= 1.0 - 0.42 * dull * clamp( 1.2 - 5.0 * max( col.r, max( col.g, col.b ) ), 0.0, 1.0 );      // rubber, leather, plastic: black stays black and matt, also below a bright lamp
+  vec3 col = diffuseColor.rgb; float most = max( col.r, max( col.g, col.b ) ), out1 = uEnvP.x;${kind === 'own' ? '\n  open = 1.0 - met * mix( 0.88, 0.60, out1 ) * ( 1.0 - smoothstep( 0.05, 0.32, most ) );      // black anodised metal stays black: lamps draw a fine line on it, they do not turn a crown or a stem into bare aluminium' : ''}
+  col = mix( col * ( 1.0 - 0.42 * dull * clamp( 1.2 - 5.0 * most, 0.0, 1.0 ) ), col + vec3( 0.0155, 0.0145, 0.0130 ) * dull * clamp( 1.0 - 7.0 * most, 0.0, 1.0 ), out1 ); dull *= 1.0 - 0.28 * out1;      // rubber, leather, plastic: black stays black and matt below the bright lamps of the workshop; outside there is dust on it and the sky shines along it, so the knobs of the tyre can be told apart
   vec3 f0 = mix( vec3( 0.04 - 0.027 * dull ), col, met ), F = f0 + ( max( vec3( 1.0 - r ), f0 ) - f0 ) * e5 * mix( ( 1.0 - r ) * ( 1.0 - dull ), 1.0, met ), soft = softEnv( wr, r ); float top = max( soft.r, max( soft.g, soft.b ) ); soft *= mix( 1.0 / ( 1.0 + 0.35 * dull * top ), 0.50 + 0.80 * smoothstep( 0.2, 1.4, top ), met );
   float d = nh * nh * ( a2 - 1.0 ) + 1.0, D = min( a2 / ( PI * d * d ), 30.0 ) * 0.25; vec3 key = sunC * nl;
   ${kind === 'disc' ? `if ( vDisc.w > 0.078 && met > 0.5 ) { vec3 t = normalize( vDisc.xyz ), up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float q = dot( t, h ), c = dot( t, normalize( up + v ) ), ring = 0.88 + 0.12 * sin( vDisc.w * 9000.0 ); soft *= ( 0.55 + 1.3 * pow( max( 0.0, 1.0 - c * c ), 6.0 ) ) * ring; D = 0.42 * pow( max( 0.0, 1.0 - q * q ), 60.0 ) * ring / max( nl, 0.25 ); }      // ground in circles: bright fans run across the braking surface` : ''}
-  outgoingLight = col * ( 1.0 - met ) * ( ambOf( wn ) * ( 1.0 + 0.2 * nv ) + key * RECIPROCAL_PI ) + ( soft + 0.08 * ambOf( wn ) * met ) * F * open + key * uGlow.y * D * F;
+  outgoingLight = col * ( 1.0 - met ) * ( ambOf( wn ) * ( 1.0 + 0.2 * nv ) + key * RECIPROCAL_PI ) + ( soft + 0.08 * ambOf( wn ) * met ) * F * open + key * uGlow.y * D * F + edgeLight( nv, wn, mix( vec3( 0.13 ), 0.22 + 0.7 * col, met ), col );
 }`;
 
-// Every material of a bike. low: weak phones get no flakes and no weave
+// Every material of a bike. low: weak phones get no flakes and no weave. light: the light along the edges that the rider has as well (heroLight in hero.js)
 const COLOURED = /^PAINT_(Frame|Fork|Rim|Spring)$/, BARE = /^PAINT_/;
-export function bikeShade(root, { low = false, dirty = true } = {}) {
+export function bikeShade(root, { low = false, dirty = true, light } = {}) {
   root.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) {
     if (!m.isMeshStandardMaterial || m.userData.shine) continue; m.userData.shine = m.userData.hero = true; const paint = COLOURED.test(m.name), uv = !!m.map, disc = m.name === 'Rotor', body = paint ? PAINT(low, uv) : METAL(disc ? 'disc' : BARE.test(m.name) ? 'colour' : 'own');
-    patch(m, (s) => { Object.assign(s.uniforms, SHINE);
+    patch(m, (s) => { Object.assign(s.uniforms, SHINE, light);
       if (disc) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vDisc;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvec3 around = vec3( - position.y, position.x, 0.0 );\n#ifdef USE_SKINNING\n  around = ( skinMatrix * vec4( around, 0.0 ) ).xyz;\n#endif\nvDisc = vec4( normalMatrix * around, length( position.xy ) );');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + (disc ? '\nvarying vec4 vDisc;' : '') + PARS + (paint && !low ? '\n' + HASH : ''))
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + (disc ? '\nvarying vec4 vDisc;' : '') + PARS + (paint ? '\n' + ROLL + (low ? '' : '\n' + HASH) : ''))
         .replace('#include <lights_physical_fragment>', '').replace('#include <lights_fragment_begin>', LIGHT).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <aomap_fragment>', '')
         .replace('#include <opaque_fragment>', body + '\n#include <opaque_fragment>');
     }, 'shine' + (paint ? 'P' : disc ? 'D' : BARE.test(m.name) ? 'C' : 'M') + (low ? 'l' : ''));

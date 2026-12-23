@@ -62,13 +62,15 @@ export class Rear {
   }
   // Before the main picture
   look(r, scene, force = false) {
-    if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = dark < 0.98; c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
+    if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = this.all || dark < 0.98;      // (behind the loading screen everything, even where the ride begins in a tunnel)
+     c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
     const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o); if (open) own.push(...this._hills(x));
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
-    try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
+    const peek = U.uPeekD.value; U.uPeekD.value = 0; try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
+      U.uPeekD.value = peek;
       scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; p.mesh.visible = p.shown; }
       if (open) this.hills.forEach((h, i) => { const G = h.geometry.drawRange, k = this.held; h.visible = k[i * 3] > 0; G.start = k[i * 3 + 1]; G.count = k[i * 3 + 2]; });
     }

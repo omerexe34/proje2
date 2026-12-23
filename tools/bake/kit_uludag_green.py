@@ -432,9 +432,12 @@ def shrub_a(): return shrub('shrub_a', 87, Q.twigs('hazel', [twig_small(870 + i,
 
 
 def shrub_b():
-    """Dwarf juniper: a low cushion of blue-green needles."""
-    b = Green('shrub_b', 88); r = b.r; m = Q.twigs('juniper', [bough(880 + i, .62, .44, 300, JUNIPER, .055, True, .05, .5) for i in range(4)], soft=.4, rough=.8, spec=.08); dk = deepneedles('jun_deep', '#1e3a2c', '#456a50'); [b.blob(x, y, z * .3, q * .62, q * .6, h * .5, dk, i, .3, 7, 4) for i, (x, y, z, q, h) in enumerate(((0, 0, .16, .62, .30), (.6, .2, .12, .42, .22), (-.55, -.15, .12, .45, .24)))]
-    for i in range(72): x, y = spot(r, .88); a = math.degrees(math.atan2(y, x)) + r.normal(0, 35); q = math.hypot(x, y) / .88; L = r.uniform(.45, .66); b.strip((x * .8, y * .8, .30 * (1 - q ** 2) + .06), a, L, L * .72, m, 'jun', (46 - 24 * q, 22 - 16 * q, 26), 14, 2, (x * .6, y * .6, 1.), W_(.12), r.normal(0, 14))
+    """Dwarf juniper: a low cushion of blue-green needles, its lowest boughs lie on the ground all around."""
+    b = Green('shrub_b', 88); r = b.r; m = Q.twigs('juniper', [bough(880 + i, .62, .44, 300, JUNIPER, .055, True, .05, .5) for i in range(4)], soft=.4, rough=.8, spec=.08); lobes = ((0, 0, .54, .26, 15), (.56, .20, .38, .20, 12), (-.52, -.16, .40, .21, 12))
+    for x, y, q, h, n in lobes:                          # (no dark core: between the boughs one sees the grass)
+        y0 = r.uniform(0, 360)
+        for k in range(n): a = y0 + 360 * (k + r.uniform(-.25, .25)) / n; c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a)); L = q * r.uniform(.86, 1.12); b.strip((x + c * q * .30, y + s_ * q * .30, h * r.uniform(.42, .62)), a, L, max(.30, L * .78), m, 'jun', (12, -22, -10), 12, 2, (c * .7, s_ * .7, 1.), W_(.08), r.normal(0, 10))
+        for k in range(n + 1): a = y0 + 360 * (k + .5 + r.uniform(-.3, .3)) / (n + 1); c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a)); u = r.uniform(.02, .20); L = q * r.uniform(.72, .98); b.strip((x + c * q * u, y + s_ * q * u, h * .80), a, L, max(.28, L * .80), m, 'jun', (38, 14, 20), 14, 2, (c * .5, s_ * .5, 1.), W_(.12), r.normal(0, 14))
     b.extras = dict(kind='plant'); return b
 
 

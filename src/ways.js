@@ -19,11 +19,13 @@ export class Ways {
   // The trail of the day: { level, rule, name, line, pay, done, best }; fixed: this way of playing says which trail it is
   get day() { return this.goals.trail(this.g.trails()); }
   get fixed() { return this.pick.id === 'day' ? this.day.level : ''; }
+  // The rider one meets in the duel: every rival is somebody else, and never the player's own
+  rivalOf(i = this.S.foe) { const L = RIDERS.filter((r) => r.id !== this.g.save.d.look.rider && this.g.riders.includes(r.id)); return L[i % L.length] || RIDERS[0]; }
   best(id, way = this.S.pick) { return this.g.save.mode(way, id); }
 
   // The ride that is about to begin, or null
   make(demo = false) {
-    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(mapOf(g.def.id)), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, day: d.id === 'day' ? this.day : null }); return this.mode;
+    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(mapOf(g.def.id)), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, who: this.rivalOf().name, day: d.id === 'day' ? this.day : null }); return this.mode;
   }
   begin(run) { const M = this.mode; M?.begin(run); this.set?.show(M?.loop || M?.hazards ? run : null, M); this.foe?.show(M?.rival || null); this.paid = false; if (!this.g.demo) this.goals.begin(this.id, this.g.def?.id); }
   // Name of the way that is being ridden
@@ -31,12 +33,14 @@ export class Ways {
 
   // ---- what a way needs besides the trail: the tunnel and the things in the way, the rival, the dayı on his moped. Fetched when it is first wanted, gone with the map
   get _things() { const d = this.pick; return !!d.loop || (d.id === 'day' && this.day.rule === 'busy'); }
-  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && !this.foe) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
+  // Who the rival is, and what the player rides: when one of the two has changed there must be a new rival, or both would look the same
+  get _pair() { const b = this.g.save.d.look.bike; return `${this.rivalOf().id}|${b?.model}|${b?.paint}`; }
+  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this._pair) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
     if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
-    if (d.id === 'duel' && !this.foe) { const { Foe } = await import('./render/foe.js'), L = g.save.d.look, others = RIDERS.filter((r) => r.id !== L.rider && g.riders.includes(r.id)), who = others[this.S.foe % others.length] || RIDERS[0]; const f = await Foe.create(w, who.id, L.bike); if (old()) { f.dispose(); return; } this.foe = f; }
+    if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
   async fetch() {
@@ -53,7 +57,7 @@ export class Ways {
   get stop() { return this.mode?.over ? STOP : null; }
   // The camera stays below the vault of the tunnel
   get roof() { return this.mode?.loop && this.set ? (this._roof || (this._roof = (x, z) => this.set?.roof(x, z) ?? 1e9)) : null; }
-  draw(dt, cam) { const M = this.mode; if (this.set) this.set.update(dt, cam, M?.loop || M?.hazards ? M : null); if (this.foe && M?.rival) this.foe.update(M.rival, dt, cam, this.g.track); }
+  draw(dt, cam) { const M = this.mode; if (this.set) this.set.update(dt, cam, M?.loop || M?.hazards ? M : null); if (this.foe && M?.rival) this.foe.update(M.rival, dt, cam, this.g); }
   hud(h) { const M = this.mode; h.way = M ? M.id : ''; if (M) M.hud(h); }
   says(e, { sfx, ui, buzz }) {
     const g = this.g, fx = g.fx, S = g.run.sim, z = g.hero.look.z, M = this.mode; switch (e.type) {
@@ -67,7 +71,7 @@ export class Ways {
       case 'record': ui.toast(`Yeni rekor!<small>${num(e.metres)} m geçildi</small>`, 'perfect', 1900); sfx('medal'); sfx('cheer', { gain: 0.6 }); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, -1.6, 50, 0); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, 1.6, 50, 0); buzz('crazy'); return;
       case 'pass': if (g.time - (said.pass || -9) < 2) return; said.pass = g.time; ui.toast(e.ahead ? 'Öne geçtin!' : `${M.foe.name} önde!`, e.ahead ? 'perfect' : 'sketchy', 1100); sfx(e.ahead ? 'flow' : 'whoosh', { gain: 0.8 }); return;
       case 'foeDone': ui.toast(`${M.foe.name} finişte!<small>Yine de bitir</small>`, 'sketchy', 1500); return;
-      case 'caught': ui.toast('Yakalandın!<small>Bisiklet artık dayıda</small>', 'crash', 2000); sfx('dayiHey'); buzz('crash'); g.rig.addShake(0.5); void z; return;
+      case 'caught': sfx('dayiHey'); buzz('crash'); g.rig.addShake(0.35); void z; return;
     }
   }
   // The move from the end of one round to the beginning of the next: whatever follows the rider with a delay moves along
@@ -75,7 +79,7 @@ export class Ways {
 
   // ---- the end -------------------------------------------------------------------------------------------------------------
   // over: the ride has ended without a finish line, and the picture has had its moment
-  get over() { const M = this.mode, R = this.g.run; return !!M?.over && (M.caught ? R.sim.speed < 2 || (M.wait = (M.wait || 0) + 1) > 80 : R.crashT > 1.0); }
+  get over() { const M = this.mode, R = this.g.run; return !!M?.over && (M.caught ? M.C?.t > 3.9 : R.crashT > 1.0); }
   // Settles the ride: gears, record, what the last screen shows
   finish(r) {
     const g = this.g, M = this.mode, id = g.def.id; r = M.end(r); const D = M.id === 'day' ? M.o.day : null, old = D ? { score: D.best } : this.best(id, M.id), rec = M.record(r); g.save.keep(M.id, id, rec); let earn = r.gears; if (PAY[M.id]) earn += Math.floor(r.metres / PAY[M.id]); if (D) { M.news = r.score > D.best; r.prize = this.goals.daily(r, D, D.day); } if (M.id === 'duel' && r.win) { const w = WIN[this.S.foe] || 40; earn += M.news ? w : Math.round(w / 5); if (M.news && this.S.foe < 2) { r.next = this.S.foe + 1; } }
