@@ -302,7 +302,7 @@ DAYI = dict(build=Build(height=1.66, shoulder=1.08, hip=1.10, chest=1.14, waist=
             tris=dict(hat=1650, leg=210, slipper=350), things=[('cloth',), ('stool',), ('glass',), ('watch',)],
             # who he is under his cap (tools/human): strong nose with a hump, heavy brows, bags and laughing lines, three days without a shave
             human=dict(sex='m', age=62, muscle=.45, weight=.74, height=1.66, look=dict(nose_hump=.55, nose_scale_horiz=.45, nose_scale_vert=.25, nose_volume=.45, nose_point_width=.3, cheek_volume=.45, head_fat=.30, head_square=.15, chin_width=.25, ear_scale=.45, ear_wing=.25, ear_lobe=.3, eye_bag=.35, eye_scale=.48, mouth_laugh_lines_out=.5, neck_double=.3), mood={'smile': .62, 'eyebrows-up': .32}),
-            skin=dict(tone='#cf9c78', hair='#b3aea4', beard=.27, beard_color='#c2bdb4', brows=dict(thick=1.5, density=1.2), scalp=1., wrinkles=.50, red=1.95, blotch=.55, spots=.08, seed=4, shade=.12), iris='#5f4326', locks='#b9b4aa', head=1.12, hand=1.10, arm=1.10, sleeve=.06,
+            skin=dict(tone='#cf9c78', hair='#a09b91', beard=.27, beard_color='#c2bdb4', brows=dict(thick=1.5, density=1.2), scalp=1., wrinkles=.50, red=1.95, blotch=.55, spots=.08, seed=4, shade=.12), iris='#5f4326', locks='#b9b4aa', head=1.12, hand=1.10, arm=1.10, sleeve=.06,
             skin_tris=dict(head=3700, arm=1750))
 def cardigan(hz, k, soft=.42, **a):
     """The knitting of the crowd with a quieter relief: seen from close by it looked like creased leather."""
@@ -481,7 +481,7 @@ def skin_tiles(a, d, size=2048, say=print):
         out[name] = Tile(c, s['height'] * .001 * a.g, s['rough'], r.image(r.at(H.normals(P, r.m.f))), dark=(.32 if h.sex > .5 else .18) if name == 'head' else .40, red=True, soft=d.get('soften', .40) if name == 'head' else .10, skin=1.0); say(f'painted {name}')
     down = lambda im, n: np.asarray(__import__('PIL.Image', fromlist=['x']).fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).resize((n, n), 1), F32) / 255
     out['eye'] = Tile(L(down(paint.eye(512, iris=d['iris'], age=min(h.age, 40), red=.10, pupil=.42, shade=.55, glint=.95, white='#efe9df'), S(192)).reshape(-1, 3)).reshape(S(192), S(192), 3), dark=.30); t = paint.teeth(256, white='#f0dfb4'); out['teeth'] = Tile(np.minimum(L(down(t['color'], S(112)).reshape(-1, 3)).reshape(S(112), S(112), 3) * np.array((1.45, 1.20, .92), F32), .9), dark=.10, open_=.10)
-    for k, n in (('mouth', 80), ('tongue', 64), ('sockets', 64)): t = paint.flesh(h, k, S(n)); out[k] = Tile(L(t['color'].reshape(-1, 3)).reshape(S(n), S(n), 3) * np.array(dict(mouth=(.50, .30, .26), tongue=(.92, .62, .52), sockets=(.9, .7, .65))[k], F32), dark=dict(mouth=.45, tongue=.3, sockets=.5)[k], red=True, open_=dict(mouth=0., tongue=.05, sockets=.40)[k], deep=dict(mouth=.016, tongue=.004, sockets=.003)[k])
+    for k, n in (('mouth', 80), ('tongue', 64), ('sockets', 64)): t = paint.flesh(h, k, S(n)); out[k] = Tile(L(t['color'].reshape(-1, 3)).reshape(S(n), S(n), 3) * np.array(dict(mouth=(.80, .32, .27), tongue=(.92, .62, .54), sockets=(.9, .7, .65))[k], F32), dark=dict(mouth=.05, tongue=.2, sockets=.5)[k], red=True, open_=dict(mouth=0., tongue=.05, sockets=.40)[k], deep=dict(mouth=.016, tongue=.004, sockets=.003)[k])
     c, n = hair_tile(S(224), d['locks'], sk['seed']); out['hair'] = Tile(c, flat=n, solid=True); return out
 
 
@@ -493,7 +493,7 @@ def under(r, n):
 def dayi_hat(s): return kasket(s.a)
 def teyze_hat(s): return yemeni(s.a)
 def dayi_locks(s):
-    r, a = s.rig, s.a; side = lambda p, n, g: V(-.55, 0, -.95) + g.normal(0, .12, 3); two = lambda p, q, n: np.concatenate([np.linspace(p, q, n), -np.linspace(p, q, n)]); return a.moustache(r) + a.brows(r, 60, 11.0, 1.9, thick=1.25) + sum([a.rim(r, two(p, q, m), y, L, w, sd, way=wy, rise=(0, .5, .9, .7), jit=4.0, pick=(3, 8), n=4) for p, q, m, y, L, w, sd, wy in ((56, 84, 16, 756, 17, 3.4, 21, side), (58, 80, 15, 744, 14, 2.8, 24, side), (108, 178, 21, 738, 24, 5.0, 22, None), (112, 178, 22, 720, 22, 4.6, 25, None), (116, 178, 23, 702, 19, 3.8, 26, None))], [])
+    r, a = s.rig, s.a; side = lambda p, n, g: V(-.55, 0, -.95) + g.normal(0, .12, 3); two = lambda p, q, n: np.concatenate([np.linspace(p, q, n), -np.linspace(p, q, n)]); return a.moustache(r) + a.brows(r, 60, 11.0, 1.9, thick=1.25) + sum([a.rim(r, two(p, q, m), y, L, w, sd, way=wy, rise=(0, .5, .9, .7), jit=4.0, pick=(3, 8), n=4) for p, q, m, y, L, w, sd, wy in ((56, 84, 16, 756, 17, 3.4, 21, side), (58, 80, 15, 744, 14, 2.8, 24, side), (106, 178, 32, 740, 25, 3.7, 22, None), (110, 178, 32, 722, 23, 3.4, 25, None), (114, 178, 32, 704, 18, 2.8, 26, None))], [])
 def teyze_locks(s):
     r, a = s.rig, s.a; way = lambda p, n, g: V(-.25, np.sign(p[0]) * 1.0, .10 - .012 * abs(p[0])) + g.normal(0, .05, 3); x = np.concatenate([np.linspace(.6, 42, 32), -np.linspace(.6, 42, 32)]); return a.rim(r, np.degrees(np.arctan2(x, 95)), 808 - .012 * np.abs(x) ** 1.8, 34, 3.6, 23, rise=(1.0, 3.0, 3.6, 3.4, 2.5), way=way, jit=1.5)
 Dayi.hat, Teyze.hat, Dayi.locks, Teyze.locks = dayi_hat, teyze_hat, dayi_locks, teyze_locks

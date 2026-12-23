@@ -1,6 +1,6 @@
 // The bikes in the real game, many pictures from one page: from behind as one rides, from close by, and the workshop with zoom.
-//   node tools/try/bikes.mjs <out> v:fabrika,dh,t,c [garage=bike@-60,rear@-138@3,fork@-58@2] [ride=balat] [sec=3] [views=back,near,tail,side,left,front] [size=412x915] [dpr=2.6] [quality=medium]
-// v:fabrika = bike and paint; garage: view[@angle[@zoom]] (views: bike, fork, shock, rear); garage=0 or ride=0 leaves that half out. Job: bikes v,dh,t,c garage=… ride=… → tmp/made/bikes_…png
+//   node tools/try/bikes.mjs <out> v:fabrika,dh,t,c [garage=bike@-60,rear@-138@3,fork@-58@2] [ride=balat] [sec=3] [views=back,near,tail,side,left,front] [when=air,land] [size=412x915] [dpr=2.6] [quality=medium]
+// v:fabrika = bike and paint; garage: view[@angle[@zoom]] (views: bike, fork, shock, rear); garage=0 or ride=0 leaves that half out. when=air,land: pictures in the next real jump and at the deepest point of its landing, with the travel of fork and shock in mm. Job: bikes v,dh,t,c garage=… ride=… → tmp/made/bikes_…png
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -15,6 +15,13 @@ await p.goto(`http://127.0.0.1:${port}/index.html?level=${off(O.ride) ? 'balat' 
 await p.evaluate(() => { const g = __game; g.stage.auto = false; g.frame = () => {}; window.R0 = g.stage.render; g.calm = (n) => { const S = g.stage, q = g.room; S.render = () => {}; if (q) q.render = () => {}; for (let i = 0; i < n; i++) g.tick(1 / 60, 1 / 60); S.render = R0; if (q) delete q.render; }; });
 const info = (n) => p.evaluate((n) => { const g = __game, i = g.stage.renderer.info; let k = 0, t = 0; g.hero.group.traverseVisible((o) => { if (o.isMesh) { k++; t += Math.min(o.geometry.index?.count || 0, o.geometry.drawRange.count) / 3 * (o.isInstancedMesh ? o.count : 1); } }); return `${n} calls ${i.render.calls} triangles ${i.render.triangles} rider and bike ${k} meshes ${Math.round(t)} triangles, textures ${i.memory.textures}`; }, n).then(console.log);
 const V = { back: { a: 180, d: 7, up: 2.4, y: 0.8, fov: 42 }, near: { a: 168, d: 3.6, up: 1.1, y: 0.62, fov: 30 }, side: { a: -90, d: 3.6, up: 0.6, y: 0.62, fov: 30 }, left: { a: 90, d: 3.6, up: 0.6, y: 0.62, fov: 30 }, front: { a: -35, d: 3.6, up: 0.7, y: 0.62, fov: 30 }, tail: { a: 172, d: 2.3, up: 0.45, y: 0.42, fov: 30 } };
+// Rides on until the bike is well in the air ('air') or until the shock is deepest after a real jump ('land').
+const until = (when) => {
+  const g = __game, S = g.stage, s = () => g.run.sim, o = () => g.hero._out; let n = 0, air = 0, top = 0, low, k = 0; const step = () => { g.tick(1 / 60, 1 / 60); n++; }; S.render = () => {}; window.VIEW = null;
+  if (when === 'air') while (n < 5400 && (s().grounded || s().airTime < 0.3)) step();
+  else { while (n < 5400 && (s().grounded || s().airTime < 0.45)) step(); while (n < 5400 && !s().grounded) { air = s().airTime; step(); } low = o().rear; while (k++ < 45 && !(top > low + 0.02 && o().rear < top - 0.0003)) { top = Math.max(top, o().rear); step(); } }
+  S.render = R0; return `x ${s().x.toFixed(1)} state ${g.run.state} grounded ${s().grounded} air ${(when === 'air' ? s().airTime : air).toFixed(2)} s, travel rear ${(o().rear * 1000).toFixed(0)} mm (deepest ${(top * 1000).toFixed(0)}), front ${(o().front * 1000).toFixed(0)} mm, after ${(n / 60).toFixed(1)} s`;
+};
 const wear = (bk) => p.evaluate(async (bk) => { const g = __game, L = g.save.d.look, [id, paint] = bk.split(':'); L.bike = { ...L.bike, model: id, ...(paint ? { paint } : {}) }; await g.changeRider(); }, bk);
 if (!off(O.garage)) {
   await p.evaluate(async () => { const g = __game; g.garage(); for (let i = 0; i < 400 && !(g.room?.on && !g._fd); i++) { g.calm(4); await new Promise((r) => setTimeout(r, 60)); if (i > 150 && !g._roomWait && !g.room) break; } }); console.log('workshop', await p.evaluate(() => !!__game.room?.on), at());
@@ -38,7 +45,10 @@ if (!off(O.ride)) {
     if (first) await p.evaluate((n) => { const g = __game, S = g.stage; S.render = () => {}; for (let i = 0; i < n; i++) g.tick(1 / 60, 1 / 60); S.render = R0; }, Math.round((+O.sec + 2.4) * 60));
     else await p.evaluate(async (bk) => { const g = __game, [id, paint] = bk.split(':'), L = g.save.d.look; L.bike = { ...L.bike, model: id, ...(paint ? { paint } : {}) }; const { Hero } = await import('./src/render/hero.js'), { dress } = await import('./src/render/gear.js'), h = await Hero.create(g.world, { bike: id, rider: L.rider }); await dress(h, g.save); const o = g.hero; g.hero = h; o.group.removeFromParent(); h.setVisible(true); }, bk);
     first = false;
-    for (const v of ['game', ...O.views.split(',')]) { await p.evaluate((w) => { window.VIEW = w || null; const g = __game; g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, V[v]); await p.screenshot({ path: `${out}_${O.ride}_${bk.replace(':', '-')}_${v}.png` }); }
+    for (const when of (O.when || '-').split(',')) {
+      if (when !== '-') console.log(bk, when, await p.evaluate(until, when));
+      for (const v of ['game', ...O.views.split(',')]) { await p.evaluate((w) => { window.VIEW = w || null; const g = __game; g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, V[v]); await p.screenshot({ path: `${out}_${O.ride}_${bk.replace(':', '-')}${when === '-' ? '' : '-' + when}_${v}.png` }); }
+    }
     console.log(bk, at());
   }
   await info('ride');
