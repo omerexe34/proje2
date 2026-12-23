@@ -8,6 +8,8 @@ import { READY, RIDERS, SLOTS, bikeScheme, colorById, lookOf, paintById } from '
 
 const own = (o) => (Array.isArray(o.material) ? o.material : [o.material]);
 const rgb = (c) => { const n = parseInt((Array.isArray(c) ? c[0] : c).slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+// The seat of dark trousers is a panel of its own colour. Nearly black below the open hem of the shirt it looked like a hole in the rider whenever he bends forward: now nearly the tone of the cloth around it
+const calm = (c) => { if (!c?.[1]) return c; const [a, b] = [rgb(c[0]), rgb(c[1])], l = (v) => v[0] * 0.3 + v[1] * 0.6 + v[2] * 0.1; return l(a) < 0.45 && l(b) < l(a) * 0.72 ? [c[0], '#' + a.map((v, i) => Math.round((b[i] + (v - b[i]) * 0.55) * 255).toString(16).padStart(2, '0')).join(''), ...c.slice(2)] : c; };
 // What the rider wears, as text
 const wearing = (save) => JSON.stringify([save.d.look.rider, lookOf(save)]);
 export const dressed = (hero, save) => hero.worn === wearing(save);
@@ -17,7 +19,7 @@ export async function dress(hero, save, base = 'assets/') {
   // The clothes are the same as before: only the bike is painted
   const worn = wearing(save), turn = (hero._turn = (hero._turn || 0) + 1), done = async () => { await finish(hero); if (hero._turn === turn) hero.worn = worn; }; if (hero.worn === worn) return paintBike(hero, save); hero.worn = null;
   try { await lists(hero.rig.root); } catch (e) { console.warn('lists: ' + e.message); }      // before the gear presses the clothes flat: otherwise the flat shape would stay when the gear comes off
-  const look = lookOf(save), paint = {}; for (const s of SLOTS) { const v = look[s.id]; if (v) paint[s.paint] = colorById(v[1]).c; } paint.Shoes = paint.Shoes || paint.Gloves || colorById('gece').c; paint.HelmetTrim = paint.Helmet;
+  const look = lookOf(save), paint = {}; for (const s of SLOTS) { const v = look[s.id]; if (v) paint[s.paint] = colorById(v[1]).c; } paint.Shoes = paint.Shoes || paint.Gloves || colorById('gece').c; paint.HelmetTrim = paint.Helmet; paint.Pants = calm(paint.Pants);
   hero.tones = Object.fromEntries(['jersey', 'gloves', 'helmet', 'pants'].map((k) => [k, rgb(paint[k[0].toUpperCase() + k.slice(1)] || colorById('gece').c)]));      // for his picture in the water (render/wet.js)
   hero.rig.root.traverse((o) => { if (o.isMesh) for (const m of own(o)) if (m.name.startsWith('PAINT_')) applyPaint(m, paint[m.name.slice(6)] || colorById('gece').c); });
   hero.bike.setPaint?.(bikeScheme(paintById(save.d.look.bike?.paint))); hero.bike.setNumber?.(RIDERS.find((r) => r.id === save.d.look.rider)?.number || '07');
