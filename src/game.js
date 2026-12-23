@@ -216,6 +216,8 @@ export class Game {
   // Whoever stops in the middle keeps the gears of the ride (at the finish they are paid by finish())
   _keep() { const r = this.run; if (!this.tour && !this.ways.mode && !this.demo && r?.got && r.state !== 'finish' && (this.state === 'pause' || this.state === 'ride')) this.save.earn(r.got); }
   quit() { if (this._endTour()) return; this._unnote(); if (this.state === 'pause' && this.ways.settle()) { this.audio?.resume?.(); this.state = 'results'; this.ui.show('results', this.results); return; } this._keep(); if (this._tried(() => this.quit())) return; this.tour = null; this.audio?.resume?.(); this.newRun(true); this.menu(); }
+  // From the pause of a test ride straight back to that bike in the shop
+  shop() { if (this.state !== 'pause' || !this.save.trial) return; this._unnote(); this.ways.settle(); this._keep(); this.audio?.resume?.(); this.garage(); }
   // ---- garage --------------------------------------------------------------------------------------------------------------
   // The rider is shown in the workshop (render/showroom.js); without its file he stands at the start of the map. The stand turns with the finger, the camera goes to the part that is being chosen
   garage() {

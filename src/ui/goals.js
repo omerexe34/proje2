@@ -21,8 +21,11 @@ export function goalsPay(R, earn, purse, prize = 0) {
 export function goalsWon(R) { const L = R?.level; if (R?.paint) return `${esc(paintOf(R.paint))} boyası artık senin`; if (!L) return ''; if (L.gift?.item) return `${esc(itemName(L.gift.item))} artık senin`; return rankOf(L.from) === L.rank ? '' : `Seviye ${L.to}: artık ${esc(L.rank)}${/e$/.test(L.rank) ? 'sin' : 'sın'}`; }
 
 const paintOf = (trail) => TRAIL_PAINT.find((p) => p.trail === trail)?.name || '';
-// The tasks of a trail that are still open and can be done in this way to play, a line for each: before the start and in the pause
-export const taskAims = (G, id, way) => { const L = G.own(id).filter((t) => !t.done && (!t.way || t.way === way)); return L.length ? `<div class="aims">${L.map((t) => `<div>${lineIcon('goals')}<span>${esc(t.text)}</span></div>`).join('')}</div>` : ''; };
+// What else this ride can bring, a line for each: the open tasks of the trail that can be done in this way to play, then the aim of the week. While loading, before the start and in the pause
+export const taskAims = (G, id, way, lines = 9) => {
+  const W = G.week, L = G.own(id).filter((t) => !t.done && (!t.way || t.way === way)).slice(0, Math.max(0, lines - (W.done ? 0 : 1))).map((t) => esc(t.text)); if (!W.done && lines > 0) L.push(`${esc(W.text)}<em>${num(W.have)}/${num(W.n)}${W.unit}</em>`);
+  return L.length ? `<div class="aims">${L.map((t) => `<div>${lineIcon('goals')}<span>${t}</span></div>`).join('')}</div>` : '';
+};
 
 const SIZE = [21, 21, 21, 26, 26, 32, 42], AT = { 5: 'te', 10: 'da', 15: 'te', 20: 'de', 25: 'te', 30: 'da', 40: 'ta' };
 export function goalsScreen(ui) {
