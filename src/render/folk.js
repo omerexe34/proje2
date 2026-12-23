@@ -460,8 +460,8 @@ async function light(src, [err, fine, chest]) {
     }
     const raw = p.slice(), F = new Uint32Array(X.subarray(0, T.full[1])), mouth = ['shout', 'laugh'].map((n) => g.morphAttributes.position?.[m.morphTargetDictionary?.[n]]).filter(Boolean);
     for (let i = 0; i < k * 3; i++) p[i] += (p[i] - c[i % 3] / sum) * f[i / 3 | 0];          // (the simplifier is shown a larger head and chest: the same error is a smaller one there)
-    const [Q] = S.simplifyWithAttributes(F, p, 3, a, w, [0.002, 0.002, 0.002, 0.5, 0.5, ...D.flatMap(() => [1, 1, 1])], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!Q.length) continue;
-    const R = mouth.length ? mend(F, Q, raw, a, w, mouth, g.attributes._rough) : Q, I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
+    await breath(); const [Q] = S.simplifyWithAttributes(F, p, 3, a, w, [0.002, 0.002, 0.002, 0.5, 0.5, ...D.flatMap(() => [1, 1, 1])], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!Q.length) continue;
+    await breath(); const R = mouth.length ? mend(F, Q, raw, a, w, mouth, g.attributes._rough) : Q, I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
   }
 }
 // A light triangle of the face that lies well at rest can turn its back when the mouth opens, and the dark of the mouth is seen through the

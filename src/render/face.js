@@ -60,7 +60,9 @@ export class Face {
   }
   // After heroShade: the cold rim light of the gear would lie like plastic on skin and grey on hair, so here it has a strength of its own
   soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.10 : 0.30; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
-  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else m.envMapIntensity = 0.9; return m; }
+  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const u = this.shut = { value: 0.94 };
+    // Behind closed lips it is dark: teeth, tongue and throat (right half of the picture without its last quarter) shone through as a hair-thin light line
+    patch(m, (s) => { s.uniforms.uShut = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShut;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uShut * step( 0.5, vMapUv.x ) * ( 1.0 - step( 0.75, vMapUv.x ) * step( 0.5, vMapUv.y ) );\n#include <opaque_fragment>'); }, 'mouth'); } return m; }
   // The file has small numbers, the game wants metres; under a closed helmet the triangles of ears and scalp stay out and the sides stand in the shade of the shell
   _shape(s, n, helmet, open) {
     const g = new THREE.BufferGeometry(), a = s.geometry.attributes, k = a.position.count, P = new Float32Array(k * 3), N = new Float32Array(k * 3), U = new Float32Array(k * 2), I = new Uint8Array(k * 4), W = new Float32Array(k * 4), D = a._flow && new Int8Array(k * 4), M = s.matrixWorld, size = M.getMaxScaleOnAxis(), C = new Uint8Array(k * 4).fill(255);
@@ -77,7 +79,7 @@ export class Face {
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
   update(dt, turn = 0, strain = 0, joy = 0) {
     const M = this.moods; if (!(dt > 0)) return; this.t -= dt; if (this.t < 0) { this.t = this.blink > 0 ? 0 : 1.6 + 3.6 * Math.random(); this.blink = 0.19; if (Math.random() < 0.12) this.t = 0.32; } this.blink = Math.max(0, this.blink - dt);
-    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
+    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt); if (this.shut) this.shut.value = 0.94 * (1 - Math.min(1, (M[1] + M[2]) * 3.5));
     let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
     this.yaw = damp(this.yaw, yaw, 11, dt); this.pitch = damp(this.pitch, pitch, 11, dt); _q.setFromEuler(_e.set(0, -this.yaw, this.pitch, 'YZX')); _q.premultiply(this.back).multiply(this.home); for (const e of this.eyes) e.quaternion.copy(_q);
   }
