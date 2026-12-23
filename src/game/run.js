@@ -1,9 +1,9 @@
 // One run down a trail: start, riding, crashing, checkpoints, pickups, finish. Pure logic, no rendering.
 //
-// Two ways to ride. `free` (settings "Bende" and "Usta", the normal way): the player does it all. Input: x (−1 left … 1 right), y (1 up … −1 down), action.
+// Two ways to ride. `free` (settings "Normal" and "Uzman", the usual way): the player does it all. Input: x (−1 left … 1 right), y (1 up … −1 down), action.
 //   ground: x steers, y up = pedal hard, y down = brake; action = crouch, jump on release (longer = higher; nothing jumps by itself)
 //   air: y down = backflip, up = frontflip, as long as it is held; x pushes the bike sideways (transfers); action or a trick key = trick
-// `assist` 1 ("Yardımlı") is the old, very easy way: { left, right, action, brake } plus optional direct trick keys.
+// `assist` 1 ("Kolay") is the old, very easy way: { left, right, action, brake } plus optional direct trick keys.
 //   action on the ground = crouch while held, jump on release (or by itself at a lip); in the air = trick (tap: spin, hold: pose)
 //   left / right in the air = backflip / frontflip; on the ground left = manual, right = pedal harder. Pedalling is automatic.
 import { BikeSim } from './physics.js';
@@ -24,11 +24,16 @@ export class Run {
   constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0, loop = false } = {}) {
     this.loop = loop ? track.loop : null;                            // rides that never end: through the tunnel behind the finish and out of the one before the start (modes.js)
     this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.tricks.rush *= this.base.rush || 1; this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
-    this.free = assist < 1; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
+    this.free = assist < 1; this.wish = assist; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
     this.lap = 0; this.bag = this.wrecked = 0; this.arch = false; this.state = 'ready'; this.over = false; this.time = 0; this.clock = 0; this.cp = -1; this.crashes = 0; this.crashT = 0; this.track.plain = !this.free; this.taken = new Set(this.free ? [] : this.track.gears.filter((g) => g.side).map((g) => g.id)); this.held0 = this.taken.size; /* with help on there are no lines beside the street */ this.broken = new Set(); this.finishT = 0; this.gapsDone = new Set(); this.maxSpeed = 0; this.events.length = 0; this.gearCombo = 0; this.lastGear = -9; this.hintI = 0; this.stuckT = 0; this.stuckX = 0; this.boosting = 0;
     this.sim.reset(this.track.startX, this.startSpeed); this.tricks.resetRun(); this.ragdoll.active = this.loose.active = false; this.prevHeld = { ...NONE }; this.prev = { left: false, right: false, action: false }; this.pressT = { left: -9, right: -9 }; this.leftGround = -9; this.wasGrounded = true; this.airAction = false; this.asked = {}; this.want = this.lift = this.using = null; this.poseT = 0; this.late = this.kick = this.downT = 0; this.lipX = -99; this.splits = []; this._gi = this._si = 0; this.magnet = new Map(); this.chase = null; this.threat = 0; this.z = this.vz = 0; this.aim = this.from = null; this.jumped = false; this.done = new Set(); this.transfers = 0; this.ix = this.iy = 0; this.stickY = 0; this.stickT = 0; this.airY = null; this.sim.aimZ = null; this.track.rz = 0; this.hunt.reset();
+  }
+  // Another help level in the middle of a ride (settings behind the pause screen). It holds as soon as he is on the street: with full help the walls and roofs beside it do not exist, nor their gears
+  _ease() {
+    const a = this.wish, S = this.sim, was = this.free; if (a >= 1 && was && (this.state !== 'ride' || !S.grounded || this.track.sideAt(S.x, S.y - 0.55, this.z))) return; this.assist = S.assist = a; S.soft = a >= 0.5; this.free = a < 1; this.asked = {}; this.using = null; if (this.free === was) return;
+    this.track.plain = !this.free; S.aimZ = this.aim = null; for (const g of this.track.gears) if (g.side) { if (!this.free) { if (!this.taken.has(g.id)) { this.taken.add(g.id); this.held0++; } } else if (g.x > S.x + 4 && this.taken.delete(g.id)) this.held0--; }
   }
   go() { if (this.state === 'ready') { this.state = 'ride'; this.events.push({ type: 'go' }); } }
   get got() { return Math.max(0, this.bag + this.taken.size - this.held0 - this.hunt.lost); }
@@ -38,6 +43,7 @@ export class Run {
   get progress() { return clamp((this.sim.x - this.track.startX) / this.track.length, 0, 1); }
 
   update(dt, input) {
+    if (this.wish !== this.assist) this._ease();
     if (!this.free && input.up && !input.action) input = { ...input, action: true }; const S = this.sim, T = this.tricks, ev = this.events; this.clock += dt; this.track.rz = this.z; if (this.state === 'ride' || this.state === 'crash') this.hunt.update(dt);
     if (this.state === 'ready') { S.input.pedal = 0; S.input.brake = 1; S.input.lean = 0; S.input.jump = false; S.step(dt); S.drain(); return; }
     if (this.state === 'ride' || this.state === 'finish') {
@@ -174,6 +180,7 @@ export class Run {
     if (this.assist > 0 || this.again >= 3) { const f = T.features.find((q) => this.crashX > q.x0 - 1 && this.crashX < q.x1 + 1 && q.lipX !== undefined); x = T.safeAfter(f ? Math.max(f.x1, this.crashX) : this.crashX + 1); v = 8.5; } else { const c = this.cp >= 0 ? T.checkpoints[this.cp] : null; x = c ? c.x : T.startX; v = c ? (c.speed ?? 6.5) : this.startSpeed; } if (at !== null) { x = at; v = 7; this._gi = this._si = 0; const lost = this.hunt.lost; this.hunt.reset(); this.hunt.lost = lost; this.done.clear(); this.gapsDone.clear(); }      // `at`: the player has asked to go back there
     this.airBest = Math.max(this.airBest || 0, this.sim.maxAir); this.sim.reset(x, v); this.vz = 0; this.aim = this.sim.aimZ = null; { const l = T.lane(x); this.z = clamp(this.z, l[0], l[1]); } this.tricks.resetAir(); this.ragdoll.active = this.loose.active = false; this.state = 'ride'; this.wasGrounded = true; this.airAction = false; this.stuckT = 0; this.events.push({ type: 'respawn', x: this.sim.x });
     this.stuckX = this.sim.x;                                         // (put back by some metres he has not got stuck: he has only not been there again yet)
+    this.hazards?.clear(this.sim.x);
   }
   // Under the finish arch the next round begins; the tunnel behind it leads back to the top. Both tunnels look the same, so nobody sees the move:
   // everything that is measured in metres of the trail is moved along with the rider

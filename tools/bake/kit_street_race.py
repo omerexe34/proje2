@@ -95,20 +95,22 @@ def vinyl(name, im, age=0.22, gloss=0.25, emit=0.0): return P.printed(name, im, 
 class W:
     """Timbers of the race builders."""
     def __init__(s, seed=0):
-        s.frame = P.timber('race_frame', '#a67c50', 0.25, 11 + seed); s.dark = P.timber('race_dark', '#7d5d3c', 0.45, 12 + seed); s.zinc = S.metal('zinc', '#9aa0a3', 0.10, 5, gloss=0.42, bare=True); s.dull = P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5, rust=0.2); s.sack = P.plain('sandsack', '#b9a988', 0.92, 0.1, vary=0.16, dirt=0.7, grain=0.4); s.rope = P.plain('rope', '#d9cdb0', 0.9, 0.1, grain=0.5); s.tar = P.plain('underdeck', '#4b3724', 0.95, 0.05, dirt=0.4); s.straw = straw(); s.stalk = P.plain('stalk', '#dcbb7c', 0.85, 0.15, vary=0.25, dirt=0.2); s.twine = P.plain('twine', '#c8652a', 0.8, 0.2)
+        s.frame = P.timber('race_frame', '#a67c50', 0.25, 11 + seed); s.dark = P.timber('race_dark', '#7d5d3c', 0.45, 12 + seed); s.zinc = S.metal('zinc', '#9aa0a3', 0.10, 5, gloss=0.42, bare=True); s.dull = P.shine('steel', '#6a6e72', 0.32, 6.0, 0.5, rust=0.2); s.sack = P.plain('sandsack', '#b9a988', 0.92, 0.1, vary=0.16, dirt=0.7, grain=0.4); s.rope = P.plain('rope', '#d9cdb0', 0.9, 0.1, grain=0.5); s.tar = P.plain('underdeck', '#4b3724', 0.95, 0.05, dirt=0.4); s.straw = straw(); s.stalk = P.plain('stalk', '#dcbb7c', 0.85, 0.15, vary=0.25, dirt=0.2); s.twine = P.plain('twine', '#c8652a', 0.8, 0.2); s.straw.dens = s.stalk.dens = s.twine.dens = 2.0          # (dens: they lie on the way, close to the camera)
 
 
-def straw(name='haybale', color='#c89a50'):
-    """Pressed straw: short pale stalks criss-cross in patches, dark gaps between them, layers along the bale; cut ends show the tips."""
-    base = C(color); pale, gap = C('#ead2a0'), C('#6a4a20')
+def straw(name='haybale', color='#c79650'):
+    """Pressed straw as one sees it from the saddle, 8 m away: strands of stalks as wide as a finger, pale ones on golden ones, crossing in patches, deep brown gaps, the slices of the press as
+    furrows. (Single stalks of 4 mm would only be a yellow blur there.)"""
+    base = C(color); pale, gold, old, gap = C('#f0dcae'), C('#dcb56a'), C('#a87c3c'), C('#6e4c22')
 
     def f(q):
-        big = q.fbm(1.7, 4, 0.6, 7); lay = 0.5 + 0.5 * np.sin(q.u * 46 + (q.fbm(3, 3, 0.6, 2) - 0.5) * 8); top_ = np.full(q.n, -1.0, np.float32); tone_ = np.zeros(q.n, np.float32)
-        for k in range(4):                                                     # four layers of stalks, each lying in patches with their own direction
-            _, _, r, _ = cells(np.column_stack([q.u + 0.37 * k + q.rnd * 5, q.v * 1.25]).astype(np.float32), 0.17, 0.95, 11 + k); a = (r - 0.5) * (2.6 if k else 1.2); ca, sa = np.cos(a), np.sin(a); x, y = q.u * ca + q.v * sa, q.v * ca - q.u * sa
-            row = np.floor(y / 0.017); fr = np.abs(y / 0.017 - row - 0.5) * 2; rr = rand(row.astype(int), np.floor(x / 0.16 + rand(row.astype(int), seed=k)).astype(int), seed=31 + k); hgt = np.where(rr > 0.34, rr + 0.16 * k, 0) * step(fr, 1.0, 0.55); on = hgt > top_; top_ = np.where(on, hgt, top_); tone_ = np.where(on, rr, tone_)
-        t = np.clip(top_ / 1.35, 0, 1); c = mix(gap, base, step(t, 0.02, 0.32)); c = mix(c, pale, step(tone_, 0.62, 1.0) * 0.75 * step(t, 0.2, 0.4)); c = sc(c, (0.82 + 0.34 * big) * (0.92 + 0.10 * lay) * (0.92 + 0.16 * q.rnd)); c = sc(c, 1 - 0.50 * step(q.ao, 0.2, 0.95)); c = mix(c, pale * 1.05, q.edge * 0.35)
-        return dict(c=c, h=0.008 * t + 0.004 * lay, paint=0.0, rough=0.92)
+        big = q.fbm(1.9, 4, 0.6, 7); wob = q.fbm(6, 3, 0.6, 3) - 0.5; u, v = q.u + 0.012 * wob, q.v + 0.030 * wob; fl = np.abs(((q.u + 0.02 * wob) / 0.105) % 1 - 0.5) * 2; furrow = step(fl, 0.86, 0.99); top_ = np.full(q.n, -1.0, np.float32); tone_ = np.zeros(q.n, np.float32); side_ = np.zeros(q.n, np.float32)
+        for k in range(6):                                                     # six layers of strands; every patch of a layer lies in its own direction, most of them along the bale
+            _, _, r, _ = cells(np.column_stack([u + 0.37 * k + q.rnd * 5, v * 1.25]).astype(np.float32), 0.15, 0.95, 11 + k); a = (r - 0.5) * (2.7, 2.2, 1.7, 1.3, 1.0, 1.5)[k]; ca, sa = np.cos(a), np.sin(a); x, y = u * ca + v * sa, v * ca - u * sa; w = (0.024, 0.021, 0.019, 0.017, 0.015, 0.012)[k]
+            row = np.floor(y / w).astype(int); t_ = y / w - row - 0.5; fr = np.abs(t_) * 2; xs = x / 0.21 + rand(row, seed=k); no = np.floor(xs); rr = rand(row, no.astype(int), seed=31 + k); hgt = np.where(rr > 0.24 + 0.05 * k, 0.55 + 0.45 * rr + 0.17 * k, 0) * np.sqrt(np.clip(1 - fr * fr, 0, 1)) * step(np.minimum(xs - no, 1 - xs + no), 0.0, 0.05); on = hgt > top_; top_ = np.where(on, hgt, top_); tone_ = np.where(on, rr, tone_); side_ = np.where(on, t_, side_)
+        t = np.clip(top_ / 1.7, 0, 1); c = mix(mix(old, base, step(tone_, 0.30, 0.48)), gold, step(tone_, 0.48, 0.68)); c = mix(c, pale, step(tone_, 0.70, 0.92) * 0.85); c = mix(gap, c, step(t, 0.04, 0.34)); c = sc(c, (0.74 + 0.40 * big) * (0.80 + 0.30 * step(t, 0.3, 0.9)) * (1 - 0.22 * step(np.abs(side_), 0.25, 0.5)) * (0.92 + 0.16 * q.rnd)); c = sc(c, 1 - 0.30 * furrow)
+        c = sc(c, 1 - 0.45 * step(q.ao, 0.2, 0.95)); c = mix(c, C('#7a6a48'), step(q.z + 0.10 * wob, 0.07, 0.0) * 0.5); c = mix(c, pale, q.edge * 0.22)
+        return dict(c=c, h=0.013 * t - 0.012 * furrow, paint=0.0, rough=0.92)
     return Mat(name, f, avg=base * 0.8, rough=0.92, spec=0.12)
 
 
@@ -172,17 +174,18 @@ def pennant(b, x, y, z, h, col, m, wd, L=0.62, H=0.30, lean=0.0, dirx=1):
         f = lambda u, v: (X + dirx * u * L, y + 0.05 * math.sin(u * 5.0 + 0.4) * u, Z - 0.03 - H / 2 + (v - 0.5) * H * (1 - 0.55 * u) - 0.05 * u * u); P.cloth2(b, f, 5, 2, col, None, 0.005)
 
 
-def bale(b, x, y, z, rot, wd, L=0.95, W_=0.46, H=0.36, seed=0):
-    r = np.random.default_rng(seed); e = lambda: r.uniform(-0.016, 0.016)
+def bale(b, x, y, z, rot, wd, L=0.95, W_=0.46, H=0.36, seed=0, loose=34):
+    """Bale of straw: bulging between its two strings, which cut in, soft edges, stalks that stick out; loose: how many of them."""
+    r = np.random.default_rng(seed); e = lambda q=0.011: r.uniform(-q, q)
     with b.at(x=x, y=y, z=z, rot=rot):
-        n = 6; g = np.linspace(-L / 2, L / 2, n + 1); sec = [(-W_ / 2, 0.02), (-W_ / 2 - 0.004, H * 0.5), (-W_ / 2 + 0.03, H - 0.02), (0, H + 0.012), (W_ / 2 - 0.03, H - 0.02), (W_ / 2, H * 0.5), (W_ / 2, 0.02)]; rows = []
-        tie = [-L * 0.2, L * 0.2]
-        for x_ in sorted([*np.linspace(-L / 2, L / 2, 5), *tie]): k = 0.93 if any(abs(x_ - t) < 1e-6 for t in tie) else 1.0; k = 0.965 if abs(abs(x_) - L / 2) < 1e-6 else k; rows.append([(x_ + e() * (abs(x_) > L * 0.4), yy * k + e(), zz * (k if zz > 0.1 else 1) + e() * (zz > 0.1)) for yy, zz in sec])
-        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols[::1], wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True); [b.face((p[-1], q[-1], q[0], p[0]), wd.straw, ((p[-1][0], W_), (q[-1][0], W_), (q[0][0], 0), (p[0][0], 0)), 0.5) for p, q in zip(rows[:-1], rows[1:])]
-        for t in tie: b.tube([(t, yy * 0.96 + math.copysign(0.004, yy), zz * 0.955 + 0.006) for yy, zz in sec], 0.005, wd.twine, 4)
-        for i in range(34):                                                    # loose stalks that stick out of the edges
-            x = r.uniform(-L / 2, L / 2); e_ = int(r.integers(4)); o = [np.array([x, -W_ / 2 + 0.03, H - 0.03]), np.array([-L / 2 + 0.01, r.uniform(-W_ / 2, W_ / 2), H - 0.03]), np.array([-L / 2 + 0.01, -W_ / 2 + 0.01, r.uniform(0.02, H)]), np.array([x, -W_ / 2 + 0.01, r.uniform(0.02, H * 0.6)])][e_]
-            d = np.array([[0, -0.6, 0.6], [-0.6, 0, 0.6], [-0.7, -0.6, 0], [0, -1, 0.1]][e_]) + r.normal(0, 0.55, 3); d /= np.linalg.norm(d); s_ = np.cross(d, r.normal(0, 1, 3)); s_ /= np.linalg.norm(s_); l_ = r.uniform(0.04, 0.10); b.face([o - s_ * 0.004, o + s_ * 0.004, o + d * l_], wd.stalk, None, float(r.random())); b.face([o + s_ * 0.004, o - s_ * 0.004, o + d * l_ + s_ * 0.001], wd.stalk, None, float(r.random()))
+        h = W_ / 2; sec = [(-h + 0.022, 0.004), (-h - 0.006, 0.055), (-h - 0.014, H * 0.52), (-h + 0.002, H - 0.062), (-h + 0.050, H - 0.006), (0, H + 0.018), (h - 0.050, H - 0.006), (h - 0.002, H - 0.062), (h + 0.014, H * 0.52), (h + 0.006, 0.055), (h - 0.022, 0.004)]; tie = [-L * 0.21, L * 0.21]; rows = []; xs = sorted([-L / 2, -L / 2 + 0.030, -L * 0.36, -L * 0.21 - 0.045, *tie, -L * 0.21 + 0.045, 0.0, L * 0.21 - 0.045, L * 0.21 + 0.045, L * 0.36, L / 2 - 0.030, L / 2])
+        for x_ in xs:
+            end = abs(abs(x_) - L / 2) < 1e-6; at = any(abs(x_ - t) < 1e-6 for t in tie); k = 0.86 if at else 0.90 if end else 1.0; rows.append([(x_ + (e(0.016) if end else 0), yy * k + (0 if at else e()), (zz - H / 2) * (k if zz > 0.1 else 1) + H / 2 + (0 if at or zz < 0.1 else e())) for yy, zz in sec])
+        cols = [[rows[i][j] for i in range(len(rows))] for j in range(len(sec))]; skin(b, cols, wd.straw, rnd=float(r.random())); b.face(list(rows[0]), wd.straw, rnd=float(r.random())); b.face(list(rows[-1]), wd.straw, rnd=float(r.random()), flip=True)
+        for t in tie: b.tube([(t, yy * 0.875, (zz - H / 2) * (0.875 if zz > 0.1 else 0.99) + H / 2) for yy, zz in sec], 0.0085, wd.twine, 4)
+        for i in range(loose):                                                 # stalks that stick out of the upper edges, of the left end and lie around the foot
+            k = int(r.integers(6)); o = np.array(((r.uniform(-L / 2, L / 2), -h + 0.035, H - 0.02), (-L / 2 + 0.012, r.uniform(-h, h), H - 0.03), (-L / 2 + 0.012, r.uniform(-h, h), r.uniform(0.04, H)), (r.uniform(-L / 2, L / 2), -h + 0.004, r.uniform(0.03, H * 0.8)), (r.uniform(-L / 2, L / 2), r.uniform(-h, h), H + 0.004), (r.uniform(-L * 0.62, L * 0.6), -h - r.uniform(0.02, 0.12), 0.008))[k]); d = np.array(((0, -0.6, 0.6), (-0.6, 0, 0.6), (-1, 0, 0.1), (0.3, -1, 0.2), (0.9, 0, 0.25), (1, 0.2, 0.03))[k]) + r.normal(0, 0.45, 3) * ((1, 1, 1), (1, 1, 0.02))[k == 5]
+            d /= np.linalg.norm(d); s_ = np.cross(d, (0, 0, 1.0) if k == 5 else r.normal(0, 1, 3)); s_ /= np.linalg.norm(s_); l_ = r.uniform(0.08, 0.19); w = 0.0055; rn = float(r.random()); a_, c_ = o - s_ * w, o + s_ * w; t_ = np.cross(2 * s_, d) * 0.0008 / 2; b.face([a_, c_, o + d * l_], wd.stalk, None, rn); b.face([c_ - t_, a_ - t_, o + d * l_ - t_], wd.stalk, None, rn)
 
 
 # ---------------------------------------------------------------------------------------------------- kickers
@@ -570,11 +573,12 @@ def pole_blue(name='gate_pole_blue', seed=117): return slalom(name, seed, INK, G
 
 
 def hay(name='hay_bale', seed=118):
-    b = B(name, seed); bale(b, 0, 0, 0, 0, W(), 1.05, 0.50, 0.40, 3); b.extras = dict(kind='prop'); return b
+    b = B(name, seed); bale(b, 0, 0, 0, 0, W(), 1.05, 0.50, 0.40, 3, 70); b.extras = dict(kind='prop'); return b
 
 
 def hay_stack(name='hay_stack', seed=119):
-    b = B(name, seed); wd = W(); [bale(b, x, y, z, r, wd, 1.02, 0.50, 0.38, i) for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.375, -4), (0.52, 0.04, 0.375, 5), (-0.05, 0.03, 0.75, 14)))]; fl = P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 1.2, 0.05, 0.36, 1.25, fl, wd.dull, wd); b.extras = dict(kind='prop'); return b
+    b = B(name, seed); wd = W(); wd.straw = straw('haystack'); wd.stalk = P.plain('stackstalk', '#dcbb7c', 0.85, 0.15, vary=0.25, dirt=0.2); wd.twine = P.plain('stacktwine', '#c8652a', 0.8, 0.2)          # (it stands beside the way: no more detail than everything else)
+    [bale(b, x, y, z, r, wd, 1.02, 0.50, 0.38, i, 26) for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.375, -4), (0.52, 0.04, 0.375, 5), (-0.05, 0.03, 0.75, 14)))]; fl = P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 1.2, 0.05, 0.36, 1.25, fl, wd.dull, wd); b.extras = dict(kind='prop'); return b
 
 
 def tyrepaint(name, color):

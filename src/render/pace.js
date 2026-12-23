@@ -25,6 +25,8 @@ export class Pace {
   _fresh(quiet = 0) { this.n = this.sum = this.late = 0; this.quiet = quiet; }
   // Screens faster than 100 per second: every picture only when there is plenty of time, else every second one: 60 even pictures, full sharpness and a cool phone
   _rhythm() { const D = this.D, e = D > 9.5 || (!this.tired && this.all > 0 && this.all < D * 0.5) ? 1 : Math.floor(17.2 / D); this.every = Math.max(1, e); this.T = Math.max(D * this.every, this.relax ? GOAL : 0); this.roof = 9; this.rest = REST; this._fresh(150); }
+  // Pictures come in the rhythm of 60 although the screen is faster: it had better show 60 itself (platform.rate()), or some of them stand longer than others
+  get sixty() { return this.every > 1 || this.relax; }
   _sort(a, n) { const s = this.tmp.subarray(0, n); s.set(a.subarray(0, n)); return s.sort(); }
 
   // At every refresh of the screen; false: this one is left out

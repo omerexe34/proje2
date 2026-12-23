@@ -23,6 +23,9 @@ varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
 #ifdef PEEK
   varying highp vec3 vScr;
 #endif
+#ifdef MELT
+  varying mediump float vMelt;
+#endif
 ${FOG_V}
 #ifdef SHADOW
 ${SHADOW_V}
@@ -56,6 +59,9 @@ void main() {
   #ifdef PEEK
     vScr = gl_Position.xyw;
   #endif
+  #ifdef MELT
+    vMelt = smoothstep( MELT.x, MELT.y, position.y );
+  #endif
 }`;
 const FS = /* glsl */`
 // (colours are worked out in half precision: twice as fast on the chip of a phone, and more than a screen can show)
@@ -78,6 +84,9 @@ ${SHADOW_F}
 #endif
 #ifdef PEEK
   uniform highp vec4 uPeek; uniform highp float uPeekD; varying highp vec3 vScr;
+#endif
+#ifdef MELT
+  varying mediump float vMelt;
 #endif
 void main() {
   #ifdef PEEK
@@ -136,6 +145,9 @@ void main() {
   #if defined( SHOT ) && ! defined( CUT )
     a = 0.6 + 0.4 * t.a;                                            // the paint mask goes along into the picture of the house
   #endif
+  #ifdef MELT
+    a *= vMelt;                                                    // the foot of a far rock dissolves in the mist it stands in (balloons.js)
+  #endif
   gl_FragColor = vec4( mood( t.rgb * uMix.y ) * ( 1.0 - vFog.a ) + vFog.rgb, a );
 }`;
 export const cheer = { value: 0.25 };
@@ -150,7 +162,7 @@ let GRAIN = null; function grainOf() {
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false, peek = false } = {}) {
   const defines = {}; if (peek) defines.PEEK = 1; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
-  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut || box /* over the roof of a far house one looks at the inside of its parapet, and into the mirror from behind */ ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
@@ -262,7 +274,10 @@ function pitch(M, F) {
     for (let i0 = cell(Math.min(a.x, b.x, c.x), B.min.x, sx), i1 = cell(Math.max(a.x, b.x, c.x), B.min.x, sx), j1 = cell(Math.max(a.z, b.z, c.z), B.min.z, sz), j = cell(Math.min(a.z, b.z, c.z), B.min.z, sz); j <= j1; j++) for (let q = i0; q <= i1; q++) { const x = B.min.x + (q + 0.5) * sx, z = B.min.z + (j + 0.5) * sz, u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; const h = u * a.y + v * b.y + (1 - u - v) * c.y; if (u >= 0 && v >= 0 && u + v <= 1 && h > H[j * N + q]) { H[j * N + q] = h; G[j * N + q] = +(n.y > 0.975 * s); } } } }
   { let on = 0, flat = 0; for (let i = 0; i < N * N; i++) if (H[i] > -1e8) { on++; flat += G[i]; } if (flat > 0.35 * on) return null; }          // a terrace with an umbrella is no pitched roof
   const fit = (x) => { const P = []; for (let q = 0; q < N; q++) { const L = []; for (let r = 0; r < N; r++) { const h = H[x ? r * N + q : q * N + r]; if (h > -1e8) L.push(h); } P.push(L.length > N / 4 ? L.sort((u, v) => u - v)[L.length >> 1] : -1e9); }
-    const on = P.map((v, q) => q).filter((q) => P[q] > -1e8); if (on.length < N / 2) return null; const q0 = on[0], q1 = on[on.length - 1], top = Math.max(...P), R = on.filter((q) => P[q] > top - 0.12), lo = x ? B.min.x : B.min.z, s = x ? sx : sz; return { x, rise: top - (P[q0] + P[q1]) / 2, at: [[lo + q0 * s, P[q0]], [lo + ((R[0] + R[R.length - 1]) / 2 + 0.5) * s, top], [lo + (q1 + 1) * s, P[q1]]] }; };
+    let on = P.map((v, q) => q).filter((q) => P[q] > -1e8); if (on.length < N / 2) return null; const top = Math.max(...P);
+    // from the ridge outwards, as far as it is one roof: more than 1.5 m lower at once stands an awning, a bay or a balcony in front of the wall
+    { const t = on.findIndex((q) => P[q] === top); let i = t, j = t; while (i > 0 && P[on[i]] - P[on[i - 1]] < 1.5) i--; while (j < on.length - 1 && P[on[j]] - P[on[j + 1]] < 1.5) j++; on = on.slice(i, j + 1); if (on.length < N / 3) return null; }
+    const q0 = on[0], q1 = on[on.length - 1], R = on.filter((q) => P[q] > top - 0.12), lo = x ? B.min.x : B.min.z, s = x ? sx : sz; return { x, rise: top - (P[q0] + P[q1]) / 2, at: [[lo + q0 * s, P[q0]], [lo + ((R[0] + R[R.length - 1]) / 2 + 0.5) * s, top], [lo + (q1 + 1) * s, P[q1]]] }; };
   const [u, v] = [fit(false), fit(true)], R = !u || (v && v.rise > u.rise) ? v : u; if (!R || R.rise < 0.5) return null; R.wall = R.x ? [Math.max(R.at[0][1], rim[0]) + 0.05, Math.max(R.at[2][1], rim[1]) + 0.05] : [undefined, undefined, Math.max(R.at[2][1], rim[2]) + 0.05]; return R;
 }
 const root = (o, scene) => { while (o.parent && o.parent !== scene) o = o.parent; return o; };
@@ -321,11 +336,13 @@ export class Placer {
     const g = B.meshes[0].geometry, I = new B.pool(Math.max(3, k)); for (const R of own) R.L.forEach((e, i) => this._write(I, R.at[i], e, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); B.runs = [behind, round, side]; B.sig = this.sig;
   }
   _write(I, k, e, on) { const J = e.pack.J, v = e.first; for (let i = 0; i < J.length; i++) I[k++] = on ? J[i] + v : 0; }
-  _far(B, xr) {
-    if (B.sig !== this.sig && (!this.calm || this.due === B)) this._runs(B); const p = this.a, q = this.b, x = this.x, V = B.vis, R = B.runs[this.low ? (this.round ? 1 : 0) : 2], L = R.L, S = R.S, zmin = B.zmin, zmax = B.zmax, hi = Math.max(xr(zmin, p)[1], xr(zmax, q)[1]) + R.over; let i = R.i, a = -1, b = -1, n = 0; while (i > 0 && S[i - 1] > x) i--; while (i < L.length && S[i] <= x) i++; R.i = i;
+  _far(B) {
+    if (B.sig !== this.sig && (!this.calm || this.due === B)) this._runs(B); const F = this.F, v = this.v, cx = v[0], cz = v[1], ta = v[2], tb = v[3], far = v[4], back = v[5], low = v[6], x = this.x, V = B.vis, R = B.runs[this.low ? (this.round ? 1 : 0) : 2], L = R.L, S = R.S;
+    const d1 = cz - B.zmin > 0.5 ? cz - B.zmin : 0.5, d2 = cz - B.zmax > 0.5 ? cz - B.zmax : 0.5; let hi = back > 0 ? cx + back : cx + (d1 * tb > d2 * tb ? d1 : d2) * tb; if (back === 0 && !(hi < far)) hi = far; hi += R.over; let i = R.i, a = -1, b = -1, n = 0; while (i > 0 && S[i - 1] > x) i--; while (i < L.length && S[i] <= x) i++; R.i = i;
     for (; i < L.length && S[i] <= hi; i++) {
       const e = L[i], on = e.on && !e.off ? 1 : 0; if (on !== R.on[i]) { const I = B.meshes[0].geometry.index; R.on[i] = on; this._write(I.array, R.at[i], e, on); I.addUpdateRange(R.at[i], e.pack.J.length); I.needsUpdate = true; }      // (broken by the rider, or whole again)
-      if (!on || (e.model.until && e.x0 - x > e.model.until)) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; if (n < 5) V[n] = e; n++; if (a < 0) a = i; b = i;
+      if (!on) continue; const o = e.id * 8, x0 = F[o], x1 = F[o + 1], until = e.model.until; if (until && x0 - x > until) continue; const u = cz - F[o + 2] > 0.5 ? cz - F[o + 2] : 0.5, w = cz - F[o + 3] > 0.5 ? cz - F[o + 3] : 0.5, l = back > 0 ? cx - back : cx + (u * ta < w * ta ? u : w) * ta, r = back > 0 ? cx + back : cx + (u * tb > w * tb ? u : w) * tb;
+      if (x1 < (l < low ? l : low) || x0 > r || (back === 0 && x0 > far)) continue; if (n < 5) V[n] = e; n++; if (a < 0) a = i; b = i;
     }
     const o = B.meshes[0]; B.n = n; o.visible = n > 0; if (n) { this._order(B, n); o.geometry.setDrawRange(R.at[a], R.at[b + 1] - R.at[a]); }
   }
@@ -333,29 +350,48 @@ export class Placer {
   _tint(e) { const t = e.tint, o = this._t || (this._t = [1, 1, 1, 0]); o[0] = t ? t[0] : 1; o[1] = t ? t[1] : 1; o[2] = t ? t[2] : 1; o[3] = e.sun === undefined ? e.k : e.k * 0.999 + Math.round((1 - e.sun) * 16); return o; }
   // Every place where a model stands
   all(name) { for (const [m, L] of this.lists) if (m.name === name) return L; return []; }
-  // 0 close, 1 a little simpler, 2 far away, 3 a box, 4 together with others
-  _lod(e, m) { const d = e.x0 - this.x, back = e.low || e.plain, N = m.nearOf ?? this.near; if (m.small) return back || d > N * 1.5 ? 4 : 0; if (m.boxed && d > (back ? 26 : m.boxAt)) return 3; return d > (back ? N * 1.3 : N * (m.card || 2.6)) && m.mini ? 2 : d > this.near || back ? 1 : 0; }
+  // 0 close, 1 a little simpler, 2 far away, 3 a box, 4 together with others: how far ahead of the camera the version `far` of a model is drawn, from … to …, for things in the open and for those
+  // that only have a back (low, plain)
+  _span(m, far, out) {
+    const N = m.nearOf ?? this.near, I = Infinity; if (m.small) { out[0] = far ? N * 1.5 : -I; out[1] = far ? I : N * 1.5; out[2] = far ? -I : I; out[3] = -out[2]; return; }
+    const box = m.boxed ? m.boxAt : I, mini = m.mini ? N * (m.card || 2.6) : I, box1 = m.boxed ? 26 : I, mini1 = m.mini ? N * 1.3 : I, less = (a, b) => (a < b ? a : b);
+    out[0] = far === 3 ? box : far === 2 ? mini : far ? this.near : -I; out[1] = far === 3 ? I : far === 2 ? box : far ? less(mini, box) : less(this.near, less(mini, box)); out[2] = far === 3 ? box1 : far === 2 ? mini1 : far ? -I : I; out[3] = far === 3 ? I : far === 2 ? box1 : far ? less(mini1, box1) : -I;
+  }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m) { const q = this.q; return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
-  _sign() { this.sig = this.near * 1000 + (this.q.grass ?? 1) * 10 + (this.q.trees ?? 1); }      // what the lists of the pools depend on
+  _sign() { const q = this.q, g = this.kG = q.grass ?? 1, t = this.kT = q.trees ?? 1; this.sig = this.near * 1000 + g * 10 + t; }      // what the lists of the pools depend on
   _thin(e, keep) { return e.k > keep && (e.model.kind !== 'tree' || Math.abs(e.z) > 7); }
   // Drawn from near to far, because the chip leaves out what lies behind something that is there already: what stands on the street close by, then street and open ground (renderOrder 2 and 3), then
   // everything else, after all solid things the cut-outs, last the sky (50). In steps of distance: within one step things of the same material follow each other
   _order(B, n) {
-    const c = this.eye, V = B.vis; let d = 1e9, e = V[0]; if (!c) return; for (let i = 0; i < n && i < 5; i++) { const q = V[i], b = q.model.box, x = Math.max(0, q.x0 - c.x, c.x - q.x1), y = Math.max(0, q.y + b.min.y * q.scale - c.y, c.y - q.y - b.max.y * q.scale), z = Math.max(0, Math.abs(c.z - q.zc) - q.zr), k = x * x + y * y + z * z; if (k < d) { d = k; e = q; } }
-    const s = d < 36 ? 0 : d < 144 ? 1 : d < 400 ? 2 : d < 1000 ? 3 : d < 2500 ? 4 : d < 6400 ? 5 : 6, o = d < 676 && !e.low && e.zc < 2.2 ? 0.5 + s * 0.1 : 4 + s; for (const m of B.meshes) m.renderOrder = m.material.defines.CUT ? 30 + s : o;
+    const c = this.eye, V = B.vis; let d = 1e9, e = V[0]; if (!c) return; const F = this.F, X = c.x, Y = c.y, Z = c.z; for (let i = 0; i < n && i < 5; i++) { const q = V[i], j = q.id * 8, x = F[j] > X ? F[j] - X : X > F[j + 1] ? X - F[j + 1] : 0, y = F[j + 5] > Y ? F[j + 5] - Y : Y > F[j + 6] ? Y - F[j + 6] : 0, z = F[j + 2] > Z ? F[j + 2] - Z : Z > F[j + 3] ? Z - F[j + 3] : 0, k = x * x + y * y + z * z; if (k < d) { d = k; e = q; } }
+    const s = d < 36 ? 0 : d < 144 ? 1 : d < 400 ? 2 : d < 1000 ? 3 : d < 2500 ? 4 : d < 6400 ? 5 : 6, o = d < 676 && !e.low && F[e.id * 8 + 7] < 2.2 ? 0.5 + s * 0.1 : 4 + s; for (const m of B.meshes) { const r = m.material.defines.CUT ? 30 + s : o; if (m.renderOrder !== r) m.renderOrder = r; }
   }
-  // xr(z, out) → visible range [x0, x1] at that depth
+  // What the camera sees, in plain numbers: at depth z from x + d · a to x + d · b with d = z' - z, not farther than far, or `back` metres to both sides; `low`: from there on in any case.
+  // (No function that is asked for every tree: each number that goes into one or comes out of it is wrapped up as an object of its own, on the mountain 130 KB of rubbish for every picture)
+  view(x, z, a, b, far, back = 0, low = Infinity) { const v = this.v || (this.v = new Float64Array(7)); v[0] = x; v[1] = z; v[2] = a; v[3] = b; v[4] = far; v[5] = back; v[6] = low; }
+  // The numbers of all copies side by side, for the same reason: from and to along the trail, from and to in depth, its share (k), from and to in height, middle in depth. And each as the chip gets it
+  _flat() {
+    let n = 0; for (const L of this.lists.values()) for (const e of L) e.id = n++; const F = this.F = new Float64Array(n * 8), W = this.W = new Float32Array(n * 16);
+    for (const [m, L] of this.lists) for (const e of L) { const o = e.id * 8, b = m.box; F[o] = e.x0; F[o + 1] = e.x1; F[o + 2] = e.zc - e.zr; F[o + 3] = e.zc + e.zr; F[o + 4] = m.kind === 'tree' && Math.abs(e.z) <= 7 ? -1 : e.k; F[o + 5] = e.y + b.min.y * e.scale; F[o + 6] = e.y + b.max.y * e.scale; F[o + 7] = e.zc; W.set(e.m, e.id * 16); W.set(this._tint(e), e.id * 16 + 12); }
+    for (const B of this.batches) { B.zmin = Infinity; B.zmax = -Infinity; for (const e of B.L) { B.zmin = Math.min(B.zmin, F[e.id * 8 + 2]); B.zmax = Math.max(B.zmax, F[e.id * 8 + 3]); } B.vis ||= []; B.id = B.L[0].id; }
+  }
   // Another quality level in the middle of a ride (calm): the lists of the pools are written anew one after the other, one every eighth picture, and never all in the same one
   _turns() { this.due = null; if ((this.beat = (this.beat || 0) + 1) % 8) return; for (const B of this.batches) if (B.pool && B.sig !== this.sig) { this.due = B; return; } this.calm = false; }
-  update(xr) {
-    const p = this.a, q = this.b; this._sign(); if (this.calm) this._turns(); this.round = xr(0, p)[0] < this.x - 4;
+  update() {
+    if (!this.F) this._flat(); this._sign(); if (this.calm) this._turns(); const F = this.F, W = this.W, D = this.d || (this.d = new Float64Array(4)), v = this.v, cx = v[0], cz = v[1], ta = v[2], tb = v[3], far = v[4], back = v[5], low = v[6], X = this.x, side = !this.low; this.round = low < X - 4 || (back > 0 ? cx - back : cx + (cz > 0.5 ? cz : 0.5) * ta) < X - 4;
     for (const B of this.batches) {
-      const L = B.L; if (B.zmin === undefined) { B.zmin = Math.min(...L.map((e) => e.zc - e.zr)); B.zmax = Math.max(...L.map((e) => e.zc + e.zr)); } if (B.pool) { this._far(B, xr); continue; }
-      const keep = this._keep(B.model), V = B.vis || (B.vis = []), a = xr(B.zmin, p), b = xr(B.zmax, q), lo = Math.min(a[0], b[0]) - B.wide, hi = Math.max(a[1], b[1]); let key = 0, n = 0, i = B.i || 0; while (i > 0 && L[i - 1].x0 >= lo) i--; while (i < L.length && L[i].x0 < lo) i++; B.i = i;
-      for (; i < L.length && L[i].x0 <= hi && n < B.max; i++) { const e = L[i]; if (!e.on || e.off || ((e.low || e.front) && !this.low) || this._thin(e, keep)) continue; if (B.far !== null && this._lod(e, e.model) !== B.far) continue; xr(e.zc - e.zr, p); xr(e.zc + e.zr, q); if (e.model.until && e.x0 - this.x > e.model.until) continue; if (e.x1 < Math.min(p[0], q[0]) || e.x0 > Math.max(p[1], q[1])) continue; V[n++] = e; key = (key * 31 + i + 1) | 0; }
-      if (n === B.max && L.length > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${B.model.name} in view, raise placer.max`); }
-      if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n; const at = B.at, A = at.array; for (let j = 0; j < n; j++) { const e = V[j], m = e.m, o = j * 16; for (let r = 0; r < 12; r++) A[o + r] = m[r]; A.set(this._tint(e), o + 12); }
+      if (B.pool) { this._far(B); continue; } const L = B.L, M = B.model, f = B.id * 8, all = L.length, max = B.max, V = B.vis, any = B.far === null, keep = M.kind === 'plant' ? this.kG : M.kind === 'tree' ? this.kT : 2, until = M.until || Infinity, d1 = cz - B.zmin > 0.5 ? cz - B.zmin : 0.5, d2 = cz - B.zmax > 0.5 ? cz - B.zmax : 0.5;
+      if (!any) this._span(M, B.far, D); const a0 = any ? -Infinity : D[0], a1 = any ? Infinity : D[1], b0 = any ? -Infinity : D[2], b1 = any ? Infinity : D[3];
+      // the list is sorted by where things begin: from the first that can be seen to the last, and no farther than this version of the model is used
+      let lo = back > 0 ? cx - back : cx + (d1 * ta < d2 * ta ? d1 : d2) * ta, hi = back > 0 ? cx + back : cx + (d1 * tb > d2 * tb ? d1 : d2) * tb; if (low < lo) lo = low; lo -= B.wide; if (back === 0 && !(hi < far)) hi = far; { const q = X + (a1 > b1 ? a1 : b1), p = X + (a0 < b0 ? a0 : b0); if (q < hi) hi = q; if (p > lo) lo = p; }
+      let key = 0, n = 0, i = B.i || 0; while (i > 0 && F[f + i * 8 - 8] >= lo) i--; while (i < all && F[f + i * 8] < lo) i++; B.i = i;
+      for (; i < all && n < max; i++) {
+        const o = f + i * 8, x0 = F[o]; if (x0 > hi) break; if (F[o + 4] > keep) continue; const e = L[i]; if (!e.on || e.off || (side && (e.low || e.front))) continue; const d = x0 - X; if (d > until || (!any && (e.low || e.plain ? !(d > b0 && d <= b1) : !(d > a0 && d <= a1)))) continue;
+        const u = cz - F[o + 2] > 0.5 ? cz - F[o + 2] : 0.5, w = cz - F[o + 3] > 0.5 ? cz - F[o + 3] : 0.5, l = back > 0 ? cx - back : cx + (u * ta < w * ta ? u : w) * ta, r = back > 0 ? cx + back : cx + (u * tb > w * tb ? u : w) * tb; if (F[o + 1] < (l < low ? l : low) || x0 > r || (back === 0 && x0 > far)) continue; V[n++] = e; key = (key * 31 + i + 1) | 0;
+      }
+      if (n === max && all > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${M.name} in view, raise placer.max`); }
+      if (n) this._order(B, n); if (key === B.key && n === B.n) continue; B.key = key; B.n = n; const at = B.at, A = at.array; for (let j = 0; j < n; j++) { const q = V[j].id * 16, o = j * 16; for (let r = 0; r < 16; r++) A[o + r] = W[q + r]; }
       at.clearUpdateRanges(); at.addUpdateRange(0, n * 16); at.needsUpdate = n > 0; for (const m of B.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; }
     }
   }

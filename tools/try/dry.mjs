@@ -28,7 +28,7 @@ class NoWorld { constructor(track, biome) { Object.assign(this, { track, biome, 
 const noFx = () => ({ g: [{}, {}, {}], p: { clear() {} }, tr: {}, tf: {}, on: null, under: () => ({ steps: false }), ...Object.fromEntries(['burst', 'slam', 'bits', 'sparks', 'pickup', 'confetti', 'shower', 'paper', 'ride', 'update', 'reset'].map((k) => [k, () => {}])) });
 // The screens: only which one is open, and what a player can press there. Every number of the riding display is looked at
 export class NoUI {
-  constructor(g) { this.g = g; this.name = ''; this.seen = []; this.said = []; this.bad = ''; this.way = { place: () => null }; this.big = this.tip = this.say = null; this.open = null; }
+  constructor(g) { this.g = g; this.name = ''; this.seen = []; this.said = []; this.bad = ''; this.way = { place: () => null }; this.big = this.tip = this.say = null; this.open = null; this.last = {}; }
   show(name, data) { this.name = name; this.data = data; this.open = null; this.seen.push(name); if (name === 'results' && !(data?.r && data.def)) this.bad ||= 'the last screen has nothing to show'; }
   loading(id, p) { if (!L.levelById(id)) this.bad ||= 'loads ' + id; if (this.name !== 'loading') this.show('loading', id); void p; }
   hud(h) { for (const k in h) if (typeof h[k] === 'number' && !Number.isFinite(h[k])) this.bad ||= `${k} on the display is ${h[k]}`; }
@@ -66,7 +66,7 @@ export async function game({ save = null, open = true } = {}) {
 }
 // (platform.js keeps the listeners of every game that was ever opened in this process: only the living one may answer)
 for (const k of ['pause', 'back']) { const f = Dry.prototype[k] || Game.prototype[k]; Dry.prototype[k] = function (...a) { return this.dead ? undefined : f.apply(this, a); }; }
-{ const f = Game.prototype._note; Dry.prototype._note = function () { return this.dead ? undefined : f.call(this); }; }
+{ const f = Game.prototype._note; Dry.prototype._note = function (...a) { return this.dead ? undefined : f.apply(this, a); }; }
 export const until = async (g, ...states) => { for (let i = 0; i < 400; i++) { if (states.includes(g.state)) return true; await nap(); } return false; };
 // Rides on for so many seconds, or until the state changes. hands: 'good', 'none' (nobody touches anything), 'roll' (steers, but never jumps), 'masher' (a child on all buttons). stop(g): enough
 export function ride(g, sec, { hands = 'good', seed = 3, stop = null } = {}) {

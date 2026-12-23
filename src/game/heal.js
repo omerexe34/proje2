@@ -3,6 +3,7 @@
 import { RIDERS, SLOTS } from './garage.js';
 import { SHOP, STEPS } from './market.js';
 import { POOL } from './goals.js';
+import { FULL, TASKS } from './tasks.js';
 
 const MOST = 1e9, SLOW = 5999;                                       // more gears than anybody can collect; the time that stands for a broken one (99:59, the next ride beats it)
 const some = (v, most = MOST) => (typeof v === 'number' && v > 0 ? Math.min(most, v) : 0), whole = (v, most = MOST) => Math.floor(some(v, most));
@@ -24,6 +25,9 @@ export function heal(d, base, old = {}) {
   M.foe = Math.min(2, whole(M.foe));
   G.on = (Array.isArray(G.on) ? G.on : []).filter((g, i, A) => object(g) && POOL.some((p) => p.k === g.k) && [0, 1, 2].includes(g.t) && A.findIndex((q) => q?.k === g.k) === i).slice(0, 3).map((g) => ({ ...g, h: some(g.h), r: whole(g.r) }));
   G.old = words(G.old, 9); G.maps = words(G.maps, 12); G.done = whole(G.done); G.xp = whole(G.xp);
+  // the tasks of the trails (three bits for each) and the aim of the week
+  G.own = object(G.own) ? Object.fromEntries(Object.entries(G.own).filter(([k, n]) => TASKS[k] && whole(n) & FULL).map(([k, n]) => [k, whole(n) & FULL])) : {};
+  if (!object(G.week) || !Number.isInteger(G.week.w)) delete G.week; else G.week = { w: G.week.w, h: words(G.week.h, 12), km: some(G.week.km, 1e6), done: G.week.done === true };
   D.n = whole(D.n); D.best = whole(D.best, 1e12); for (const k of ['got', 'trail', 'on']) if (!/^\d{4}-\d\d-\d\d$/.test(D[k])) D[k] = '';
   B.own = [...new Set(['dh', ...words(B.own, 20).filter((id) => SHOP[id])])]; B.paid = words(B.paid, 200); if (!object(B.tried) || !Array.isArray(B.tried.ids)) B.tried = { ...base.bikes.tried, ids: [] };
   for (const [id, u] of Object.entries(B.up)) if (!SHOP[id] || !Array.isArray(u)) delete B.up[id]; else B.up[id] = [0, 1, 2, 3].map((i) => whole(u[i], STEPS));
