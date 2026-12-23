@@ -271,6 +271,22 @@ export class Hero {
     { const o = rig.anchor.headCenter, q = P('head'); if (o) { _a.setFromMatrixPosition(o.matrixWorld); R.hat.x = _a.x - q.x; R.hat.y = _a.y - q.y; R.hat.z = _a.z - q.z; } }
     if (first && this._on !== run.track) { const T = this._on = run.track; this._floor = (x, y) => T.topBelow(x, y + 0.4); } this.rig.floor = this._floor; this.rig.updateTail(dt, null); this.rig.floor = null;
   }
+  // The seat of the real trousers round the hip joint and the top of this bike's saddle, for the lowest place of the hips (riderPoses.js `_seat`) and for sitting while he waits. Once for every pair of clothes and bike
+  measured() {
+    const A = this.anim, N = this.rig.bones, v = V(), c = V(), m = new THREE.Matrix4(), T = new Float32Array(11).fill(-1), pants = []; this.rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Pants' && o.visible && o.geometry.attributes.skinIndex) pants.push(o); }); if (!pants.length) return;
+    const key = pants.map((o) => o.geometry.uuid).join() + this.bike.root.uuid; if (this._seatOf === key) return; this._seatOf = key;
+    this.bike.root.updateMatrixWorld(true); m.copy(this.bike.root.matrixWorld).invert(); this.bike.root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || /Chain|Hoses/.test(o.name)) return; const P = o.geometry.attributes.position, M = new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); if (Math.abs(v.z) > 0.035 || v.y < 0.47 || v.y > 0.60 || v.x < -0.31 || v.x > 0.005) continue; const k = Math.round((v.x + 0.30) / 0.03); if (v.y > T[k]) T[k] = v.y; } }); const h = []; for (let k = 0; k < 11; k++) if (T[k] > 0) h.push(k); if (h.length < 3) return; const k0 = h[0], k1 = h[h.length - 1]; T.x0 = k0 * 0.03 - 0.30; T.x1 = k1 * 0.03 - 0.30; for (let k = 0; k < 11; k++) if (T[k] < 0) T[k] = T[k < k0 ? k0 : k > k1 ? k1 : k - 1]; A.top = T;
+    const pts = []; for (const o of pants) { const J = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, P = o.geometry.attributes.position; for (let i = 0; i < P.count; i += 2) { let k = 0; for (let q = 1; q < 4; q++) if (W.getComponent(i, q) > W.getComponent(i, k)) k = q; if (/^(hips|thigh[RL])$/.test(o.skeleton.bones[J.getComponent(i, k)].name) && Math.abs(P.getZ(i)) < 0.10) pts.push([o, i]); } }
+    const kept = { ...A.S }, all = (pose, f) => { Object.assign(A.S, newState(), pose); A.fresh = true; A.solve(); this.root.updateMatrixWorld(true); m.copy(this.root.matrixWorld).invert(); c.setFromMatrixPosition(N.hips.matrixWorld).applyMatrix4(m); for (const [o, i] of pts) f(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(m)); };
+    // the outline seen from the pelvis: every 10 degrees the furthest point, in the poses in which he comes down on it
+    const n = 20, far = new Float32Array(3 * n), O = new Float32Array(6 * n); A.out = null; for (const pose of [{ crouch: 1, crank: 1.6 }, { crouch: 1, crank: -1.6 }, { crouch: 1, lean: -1, crank: 1.6 }, { crouch: 1, lean: -1, crank: -1.6 }, { crouch: 1 }, { crouch: 1, lean: -1 }, { crouch: 0.6, tuck: 1 }, { tuck: 0.9, flip: -0.95, crouch: 0.3 }]) all(pose, (q) => { q.sub(c); const z = Math.abs(q.z), t = A.P.hipPitch, co = Math.cos(t), si = Math.sin(t), x = q.x * co - q.y * si, y = q.x * si + q.y * co, r = Math.hypot(x, y); let a = Math.atan2(y, x) * 57.296; if (a > 15) a -= 360; const k = Math.floor((a + 190) / 10); if (z > 0.07 || k < 0 || k >= n || r > 0.24 || q.x > (z < 0.03 ? 0.09 : 0.05)) return;
+      for (const b of pose.crank ? (z < 0.03 ? [k + 2 * n] : []) : z < 0.03 ? [k, k + n, k + 2 * n] : [k + n]) if (r > far[b]) { far[b] = r; O[2 * b] = x; O[2 * b + 1] = y; } }); O.r = Math.max(...far); T.hi = Math.max(...T); A.out = O;
+    // sitting: as high as the trousers need, one centimetre pressed in
+    A.sit = 0.66; for (let i = 0; i < 3; i++) { let e = -1; all({ idle: 1, ground: -0.287, rear: 0.06 }, (q) => { q.sub(A.B.pos).sub(A.B.pivot).applyQuaternion(_q2.copy(A.B.quat).invert()).add(A.B.pivot); const k = Math.round((q.x + 0.30) / 0.03); if (k >= 0 && k < 11 && T[k] > 0 && Math.abs(q.z) < 0.035) e = Math.max(e, T[k] - q.y); }); A.sit += e - 0.010; }
+    Object.assign(A.S, kept); A.fresh = true;
+  }
+
   // How deep the outermost points of a part of the body (girth) are in the ground; negative: how much room there is
   _under(T, list) {
     let deep = -0.3; for (const o of list) {
