@@ -271,8 +271,8 @@ def place(g, J, empties):
     for p in m['primitives']: [t.pop('NORMAL', None) for n, t in zip(m['extras']['targetNames'], p['targets']) if n[:4] in ('pull', 'lift')]
 
 
-def seat(g, G, J, F, m, over=.0021):
-    """Only the glove moves: where an arm of the file (Arms) comes through the cuff, the cuff lies down on it, `over` metres of cloth above the skin at the edge and never less than 1.2 mm further in. The edge stays a straight ring.
+def seat(g, G, J, F, m, over=.0026, deep=.0026):
+    """Only the glove moves: where an arm of the file (Arms) comes through the cuff, the cuff lies down on it, `over` metres of cloth above the skin at the edge, `deep` further in (when the wrist bends, glove and arm do not move quite alike). The edge stays a straight ring.
     Returns how far the arm stood out before and after (mm); arms that lie inside leave everything as it is."""
     from rider_a_glb import G as GAME; from scipy.ndimage import gaussian_filter1d, maximum_filter1d; j = g.j; xc = -m['cuff'] * CM; X0 = m['V']['fist'][:, 0]; Y0 = m['V']['fist'][:, 1:]; c0, c1 = Y0[X0 < xc + .006].mean(0), Y0[(X0 > -.018) & (X0 < -.010)].mean(0); NT, NX = 90, 24; xs = np.linspace(xc, xc + .046, NX)
     C = lambda x: c0 + (c1 - c0) * np.clip((x - xc) / (-.014 - xc), 0, 1)[:, None]; at = lambda i: (lambda a, v: (a, v.get('byteOffset', 0) + a.get('byteOffset', 0), v.get('byteStride') or 12))(j['accessors'][i], j['bufferViews'][j['accessors'][i]['bufferView']])
@@ -294,12 +294,12 @@ def seat(g, G, J, F, m, over=.0021):
         if before < -.5: rep.append((S, round(before, 2), None)); continue
         soft = lambda a: gaussian_filter1d(maximum_filter1d(a, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap'); wide = lambda a: gaussian_filter1d(maximum_filter1d(a, 5, axis=1, mode='nearest'), 1.0, axis=1, mode='nearest'); d = H[:, 1:] - C(H[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = own & (H[:, 0] < xs[-1]) & (r > .008) & (r < .06); e_ = d[k] / r[k][:, None]
         t = (np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT) % NT; x = np.clip((H[k, 0] - xs[0]) / (xs[1] - xs[0]), 0, NX - 1.001); t0, x0 = np.floor(t).astype(int) % NT, np.floor(x).astype(int); ft, fx = t - np.floor(t), x - x0; t1 = (t0 + 1) % NT; H2 = H.copy(); fade = 1 - step(xs[-1] - .010, xs[-1], xs)[None, :]
-        rim = soft((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
+        oval = lambda a: gaussian_filter1d(maximum_filter1d(a, 11, mode='wrap'), 5.0, mode='wrap'); rim = oval((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
         for _ in range(8):                                      # first the edge as a whole, then whatever still comes through
-            H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]], max); need = np.where(there[None, :] & (now > 0), ar + .0012 - now, -1.)
+            H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]], max); need = np.where(there[None, :] & (now > 0), ar + deep - now, -1.)
             if need.max() < 2e-4: break
-            D = wide(soft(np.maximum(need, 0))) * fade
-        W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need[:, edge].max() - .0012) * 1e3), 2)))
+            D = oval(np.maximum(need, 0).max(1))[:, None] * (1 - step(xc + .030, xs[-1], xs))[None, :]      # one smooth oval all along the cuff: stripes and straps stay straight
+        W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need[:, edge].max() - deep) * 1e3), 2)))
     _, same = np.unique(np.round(W * 1e5).astype(np.int64), axis=0, return_inverse=True); same = same.ravel()
     def shade(P): n = np.cross(P[Tg[:, 1]] - P[Tg[:, 0]], P[Tg[:, 2]] - P[Tg[:, 0]]); N = np.zeros((same.max() + 1, 3)); [np.add.at(N, same[Tg[:, i]], n) for i in range(3)]; return nrm(N)[same]
     moved = np.linalg.norm(W1 - W, axis=1) > 1e-6

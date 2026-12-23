@@ -91,6 +91,13 @@ function sleeves(rig, A, D, id, cloth, fixed) {
       for (let j = Math.floor(t / STEP) - 2, e = j + 4; j <= e; j++) { const L = bins.get(j); if (L) for (let h = 0; h < L.length; h += 5) if (L[h + 1] < low && Math.abs(L[h] - t) < 0.028 && p.x * L[h + 2] + p.y * L[h + 3] + p.z * L[h + 4] > 0.64) low = L[h + 1]; }
       if (low > r + 0.002) continue; const d = r - Math.max(0.014, low - 0.007); if (d > 0) { D[u * 3] += p.x * d; D[u * 3 + 1] += p.y * d; D[u * 3 + 2] += p.z * d; } } }
 }
+// Where the cloth looks without its folds: the flank of a deep fold points sideways or down, but it belongs to the front of the shirt all the same and has to go under the plate with it
+function broad(N, I, id, m) {
+  let F = new Float32Array(m * 3); const one = (F) => { for (let i = 0; i < F.length; i += 3) { const l = Math.hypot(F[i], F[i + 1], F[i + 2]) || 1; F[i] /= l; F[i + 1] /= l; F[i + 2] /= l; } return F; };
+  for (let i = 0; i < N.count; i++) { const u = id[i] * 3; F[u] += N.getX(i); F[u + 1] += N.getY(i); F[u + 2] += N.getZ(i); } one(F);
+  for (let r = 0; r < 6; r++) { const S = F.slice(); for (let i = 0; i < I.length; i += 3) for (let c = 0; c < 3; c++) { const u = id[I[i + c]] * 3, w = id[I[i + (c + 1) % 3]] * 3; for (let q = 0; q < 3; q++) { S[u + q] += F[w + q]; S[w + q] += F[u + q]; } } F = one(S); }
+  return F;
+}
 const PRESSED = new Map(), RAW = new WeakMap(), raw = (o) => RAW.get(o.geometry) || o.geometry;                      // the clothes as they were sewn, also while they are pressed
 // Gives back a function that puts the pressed clothes on (and gives back the undo functions), or null when go() says that nobody wants them any more
 async function press(rig, list, what, vest, names, go) {
@@ -108,8 +115,8 @@ async function press(rig, list, what, vest, names, go) {
   rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) garments.push(o); });
   for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { const base = ROOM[o.name], high = { Jersey: 0.036, Pads: 0.032 }[o.name] || 0.022, loose = o.name === 'Jersey' && vest.length ? (rig.rest?.neck?.p.y ?? 0) - 0.16 : -9, reach = { Jersey: 0.026, Pants: 0.02 }[o.name] || 0.013, old = raw(o), A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(), J = old.attributes.skinIndex, fixed = (i) => /^(tail|head)/.test(o.skeleton.bones[J.getX(i)].name), skin = o.name === 'Body' || o.name === 'Arms', wide = skin ? 2 : 1; let hit = false;
     for (let i = 0; i < A.count; i++) { const k = key3(A.getX(i), A.getY(i), A.getZ(i)); let j = seen.get(k); if (j === undefined) seen.set(k, j = seen.size); id[i] = j; }        // vertices that share a place move together
-    const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m);
-    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); const room = base + (knee && o.name !== 'Jersey' ? 0.024 * Math.max(0, 1 - Math.max(0, Math.abs(p.y - knee.y) - 0.035) / 0.055) : 0); const over = p.y < loose ? 0.058 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
+    const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m), wideN = loose > -9 ? broad(N, old.index.array.subarray(0, old.userData.lists?.full[1]), id, m) : null;
+    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); if (wideN && p.y < loose) n.fromArray(wideN, u * 3); const room = base + (knee && o.name !== 'Jersey' ? 0.024 * Math.max(0, 1 - Math.max(0, Math.abs(p.y - knee.y) - 0.035) / 0.055) : 0); const over = p.y < loose ? 0.058 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
 
       for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)); if (L) for (const j of L) {
         const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < agree) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > reach || d > over * (1 - l / reach) + 0.003 || d + room <= 0) continue;

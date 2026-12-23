@@ -363,7 +363,9 @@ class Relief:
 
     def emblem(self, M, c, size, mm=.8, code=3):
         """The small bolt as a raised part of its own: it is the same way round on both halves."""
-        P = thin(ccw(round_poly(np.asarray(M) * size + np.asarray(c, float), .5)), 60, 60); self.marks.append((P, float(np.median(self.look(np.abs(P)))), mm, code))
+        P = thin(ccw(round_poly(np.asarray(M) * size + np.asarray(c, float), .5)), 60, 60); top = float(np.median(self.look(np.abs(P))))
+        n = [max(1, int(np.ceil(np.linalg.norm(b - a) / 2.5))) for a, b in zip(P, np.roll(P, -1, 0))]; P = np.vstack([a + (b - a) * (np.arange(k) / k)[:, None] for a, b, k in zip(P, np.roll(P, -1, 0), n)])        # short edges: it follows the bend of every rider, otherwise the ground comes through it
+        self.marks.append((P, top, mm, code))
 
     def use(self, amount=.22, seed=5):
         """Small traces of use on hard plates: worn edges and a few scuffs, brighter and duller."""
@@ -476,5 +478,5 @@ class Relief:
         G = G if not getattr(self, 'seam_u', 0) else np.where(np.abs(P[:, 0]) > self.seam_u - .05, 0, G)
         for sh, side, sg, du, dv, w in places or [(self.sh, self.side, 1, 0, 0, weights)]:
             p = item.part(sh, side, rigid=rigid, weights=w); p.baked = True; p.wrap = getattr(self, 'seam_u', None); o = p.add(P[:, :2] * [sg, 1] + [du, dv], P[:, 2], U, F if sg > 0 else F[:, ::-1], 0); p.G[o:] = G; out.append(p)
-            for M, h, mm, code in self.marks: m = item.part(sh, side, rigid=rigid, weights=w); m.baked = True; plate(m, M + [du, dv], h + mm, h - .8, .45, size=0, raw=True, uv=lambda q, code=code: np.tile([1 - 7 / self.S.W, (7 if code == 3 else 23) / self.S.H], (len(q), 1))); out.append(m)
+            for M, h, mm, code in self.marks: m = item.part(sh, side, rigid=rigid, weights=w); m.baked = True; plate(m, M + [du, dv], h + mm + .4, h - 1.2, .45, size=3.0, raw=True, uv=lambda q, code=code: np.tile([1 - 7 / self.S.W, (7 if code == 3 else 23) / self.S.H], (len(q), 1))); out.append(m)
         return out

@@ -154,7 +154,7 @@ export class Hero {
   line(x) { return 0.16 * noise1(x / 11, 91) + 0.05 * noise1(x / 3.7, 92); }
 
   // Eyes, lids and mouth (face.js): into the turn while riding, strain when he pedals, brakes or falls, joy at the finish and after a trick; in the workshop he looks at the camera
-  _mien(run, dt) { const L = this.look, f = this.face, ride = run.state === 'ride', s = run.sim, happy = run.tricks?.cur ? 0.5 : f.see ? 0.16 : 0; f.update(dt, clamp((this.turn || 0) * 2.4, -1, 1), run.state === 'crash' ? 1 : ride ? clamp01(0.12 + 0.45 * L.pedal + 0.4 * L.brake + (s.speed > 13 ? 0.2 : 0)) : 0, Math.max(L.cheer || 0, happy)); }
+  _mien(run, dt) { const L = this.look, f = this.face, ride = run.state === 'ride', s = run.sim, happy = run.tricks?.cur ? 0.5 : 0; f.update(dt, clamp((this.turn || 0) * 2.4, -1, 1), run.state === 'crash' ? 1 : ride ? clamp01(0.12 + 0.45 * L.pedal + 0.4 * L.brake + (s.speed > 13 ? 0.2 : 0)) : 0, Math.max(L.cheer || 0, happy)); }
   update(run, dt) {
     if (this.face) this._mien(run, dt);
     const s = run.sim, L = this.look, S = this.S, T = run.tricks; this.time += dt; S.time = this.time;
