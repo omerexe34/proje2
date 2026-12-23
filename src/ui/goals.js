@@ -2,10 +2,11 @@
 import { icon, lineIcon } from './icons.js';
 import { PRESENTS, giftAfter, rankOf } from '../game/goals.js';
 import { TRAIL_PAINT, slotById } from '../game/garage.js';
+import { dots } from '../core/math.js';
 import { levelById } from '../game/levels/index.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => (Number.isInteger(n) ? n.toLocaleString('tr-TR') : n.toFixed(1).replace('.', ','));
+const num = (n) => (Number.isInteger(n) ? dots(n) : n.toFixed(1).replace('.', ','));
 const itemName = ([slot, id]) => { const S = slotById(slot), I = S?.items.find((q) => q.id === id); return I ? `${I.name} ${S.name.toLocaleLowerCase('tr-TR')}` : ''; };
 
 // A red spot on the button in the menu: a present is waiting
