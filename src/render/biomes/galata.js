@@ -24,7 +24,9 @@ const lanes = (tile) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'darkslab' 
 const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SEC = { lane: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'darkstep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'darkstep' } };
 export default {
-  id: 'galata', kind: 'city', yards: 130, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'], kits: ['crowd_galata', 'galata', 'street_istanbul'],
+  id: 'galata', kind: 'city', yards: 130, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'],
+  // floors of the roofs, sharp under the wheels (tools/bake/roof_tiles.py): the baked picture below gives only light and stains; 4 cm under the surface, so that the kerb stones stay out of it
+  pave: { roof_terrace_7: ['terracotta', -0.04], roof_terrace_11: ['tomettes', -0.04], roof_dome_bath: ['darkslab', -0.04], roof_neon_10: ['felt', -0.04], roof_step_9: ['terracotta', -0.07] }, kits: ['crowd_galata', 'galata', 'street_istanbul'],
   street: { section: (surf, x, g) => (g.step ? SEC.step : SEC.lane) }, wind: { x: 1, z: 0.3, strength: 0.5 }, rain: { at: [[0, 0.5], [45, 0.62], [105, 0.82], [160, 0.58], [215, 0.85], [285, 0.52], [350, 0.8], [405, 0.6], [470, 0.85], [560, 0.5]], flash: 24, side: 0.4 }, wet: { share: 0.18, damp: 0.85, lamps: 1.2, clouds: 0.15, vivid: 1.15, glit: [0.18, '#cdd6ff'], seed: 4 }, grade: { bloom: 0.6, threshold: 0.8, vignette: 0.25 }, skyArea: [-36, 124, -28, 52],
   smash: { crate: { props: ['crate_orange', 'crate_tomato', 'crate_lemon', 'hay_bale'], name: 'Kasa' } },
   build(w) {
