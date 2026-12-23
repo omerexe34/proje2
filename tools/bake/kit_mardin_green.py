@@ -178,6 +178,8 @@ def pot_green(b, c, r, kind, color, seed):
     for i in range(12):
         el = math.radians((74, 58, 62)[i] if i < 3 else (12, 30, 20)[i % 3] + q.uniform(-5, 6)); az = a0 + i * GOLD + q.normal(0, 0.12); h = np.array([math.cos(az), math.sin(az), 0]); d = h * math.cos(el) + np.array([0, 0, math.sin(el)]); n = -h * math.sin(el) + np.array([0, 0, math.cos(el)]) + CAMS * 0.30 + q.normal(0, 0.12, 3); s = s0 * q.uniform(0.88, 1.14) * (0.92 if i < 3 else 1.0)
         b.card(c + h * 0.16 * r - np.array([0, 0, 0.30 * r]), d, n, s, s, M[g], g, out=d * 0.6 + np.array([0, 0, 0.7]), bend=0.30, seg=2 if i > 2 else 1, wind=wd)
+    if not ger:
+        for i in range(3): az = a0 + 0.6 + i * 2.1; h = np.array([math.cos(az), math.sin(az), 0]); s = s0 * q.uniform(0.80, 0.95); b.card(c - h * 0.42 * s + np.array([0, 0, 0.20 * r]), h * 0.90 + np.array([0, 0, 0.42]), np.array([0, 0, 1.0]) - h * 0.42 + CAMS * 0.25, s, s, M[g], g, out=np.array([0, 0, 1.0]), bend=0.25, seg=1, wind=wd)
     if ger:
         f = 'um_' + FLOWERS[color % 4][0]
         for i in range(6 if r > 0.2 else 5):
@@ -206,9 +208,9 @@ def vine_green(b, x0, x1, y0, y1, z, seed, trunk):
     X, Y = trunk
     for i in range(7): h = 0.75 + 0.22 * i; a = i * GOLD; d = np.array([math.cos(a), math.sin(a) - 0.4, -0.35]); s = r.uniform(0.26, 0.36); b.card((X + 0.09 * math.cos(a), Y + 0.09 * math.sin(a), h), d, (-0.6, -0.5, 0.8), s, s, tw, 'grape', out=(-0.6, -0.5, 0.7), bend=0.2, seg=1, wind=0.10)
     for i in range(15):                                                        # grapes: below the front beam and at the left end, where the light catches them
-        if i % 4: x, y = x0 + 0.25 + (x1 - x0 - 0.5) * (i + r.random() * 0.7) / 15, y0 + (0.05 if i % 2 else 0.42) + r.uniform(-.04, .04)
-        else: x, y = x0 + 0.06 + r.uniform(-.04, .05), y0 + 0.3 + (y1 - y0 - 0.5) * i / 15
-        s = r.uniform(0.95, 1.30); k = int(r.integers(6)); h = z - 0.06 - r.uniform(0, 0.14); t = r.uniform(-0.4, 0.4)
+        if i % 4: x, y = x0 + 0.25 + (x1 - x0 - 0.5) * (i + r.random() * 0.7) / 15, y0 + (-0.15 if i % 2 else 0.30) + r.uniform(-.04, .04)
+        else: x, y = x0 - 0.14 + r.uniform(-.04, .05), y0 + 0.3 + (y1 - y0 - 0.5) * i / 15
+        s = r.uniform(1.0, 1.35); k = int(r.integers(6)); h = z - 0.10 - r.uniform(0, 0.22); t = r.uniform(-0.4, 0.4)
         for n in (np.array([-0.75, -0.65 + t, 0.12]), np.array([0.65 - t, -0.75, 0.12])): b.card((x, y, h), (0, 0, 1), n, 0.17 * s, 0.27 * s, bu, 'bunch', out=(-0.7, -0.6, 0.35), seg=1, wind=0.16, pic=k, hang=True)
 
 
@@ -223,7 +225,7 @@ def green_of(solid, seed=0):
 
 GROUPS = dict(olive=26, nar=24, grape=34, gera=14, herb=9, um_red=6, um_pink=5, um_salmon=4, bunch=8)
 DENSE = dict(grape=1.12, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, um_salmon=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
-BUDGET = dict(olive_tree=3400, pomegranate_tree=2900, vine_pergola=3400, terrace_8_green=1500, terrace_12_green=900, arch_bridge_10_green=420, stone_ramp_green=520)
+BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, terrace_8_green=1500, terrace_12_green=900, arch_bridge_10_green=420, stone_ramp_green=520)
 TREES = dict(olive_tree=olive_tree, pomegranate_tree=pomegranate_tree, vine_pergola=vine_pergola)
 
 
