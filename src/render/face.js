@@ -49,6 +49,7 @@ function hairShade(m) {
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+const CALM = 0.12, GREET = 0.28;      // how far the lids are down when nothing happens (wide open eyes stare); the smile for whoever looks at him in the workshop
 
 export class Face {
   // helmet: wears one; open: ears show; veiled: goggles in front of the eyes
@@ -86,7 +87,7 @@ export class Face {
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
   update(dt, turn = 0, strain = 0, joy = 0) {
     const M = this.moods; if (!(dt > 0)) return; this.t -= dt; if (this.t < 0) { this.t = this.blink > 0 ? 0 : 1.6 + 3.6 * Math.random(); this.blink = 0.19; if (Math.random() < 0.12) this.t = 0.32; } this.blink = Math.max(0, this.blink - dt);
-    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
+    const b = this.blink / 0.19; M[0] = CALM + (1 - CALM) * (b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0); M[1] = damp(M[1], Math.max(joy, this.see ? GREET : 0), 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
     let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
     this.yaw = damp(this.yaw, yaw, 11, dt); this.pitch = damp(this.pitch, pitch, 11, dt); _q.setFromEuler(_e.set(0, -this.yaw, this.pitch, 'YZX')); _q.premultiply(this.back).multiply(this.home); for (const e of this.eyes) e.quaternion.copy(_q);
   }

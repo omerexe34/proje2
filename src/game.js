@@ -225,7 +225,7 @@ export class Game {
     this.ways.settle(); if (this.tour) { const T = this.tour = new Tour(this.def.id); if (T.map !== this.def.id) { this.load(T.map); return; } } this._keep();
     if (!this.tour && (this.ways.missing || (this.ways.fixed && this.ways.fixed !== this.def.id))) { this.audio?.resume?.(); this.play(this.ways.fixed || this.def.id, true); return; }      // (midnight has passed: another trail or another rule today)
     this.newRun(); this.start(); this.count = 1.2; }      // (start() has shown the right screen: the ride, or the pause when somebody else has the sound)
-  pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.ui.show('pause'); this.audio?.suspend?.(); }
+  pause() { if (!RIDING.has(this.state)) return; this.before = this.state === 'count' ? 'count' : 'ride'; this.state = 'pause'; this.still = 0; this.stage.rear?.away(); this.ui.show('pause'); this.audio?.suspend?.(); }
   // … and a short three, two, one, so that the thumbs are back in place before the bike moves
   resume() { if (this.state !== 'pause') return; this.away = false; this._unnote(); this.input.clear(); this.ui.show('hud'); if (this.before === 'count') { this.state = 'count'; this.audio?.resume?.(); return; } this.state = 'back'; this.count = 1.2; this.ui.countdown(3); }
   // Free riding goes on from a gate of the trail. (When the pause came before the start he rides already now: no second count, in which the bike would run off by itself)

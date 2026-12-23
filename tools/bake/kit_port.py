@@ -219,7 +219,7 @@ def windows(name, color, dz=2.9, pit=1.9):
 def ship():
     """Container ship of 205 m, loaded; hull freely colourable."""
     b = B('ship', 16); r = np.random.default_rng(16); m = M(); L, W, H = 205.0, 30.0, 13.0; hull = K.paint('pt_hull', WHITE, .5, 61, 1.0, side='u', age=.9, low=0, grain=.10, plates=5.0); _hull(b, L, W, H, (hull, S.flat('pt_boot', '#8c3527', .8, dirt=.4)))
-    wh = windows('pt_ship', '#e9e5da'); x = 24.0; b.box(x, x + 12, -11.5, 11.5, H, H + 23.5, wh, 'u'); b.box(x + .5, x + 11, -15, 15, H + 23.5, H + 27, wh, 'u'); b.box(x - 1, x + 12.5, -15.4, 15.4, H + 27, H + 27.5, m['wh']); b.box(x - 10, x - 2, -5, 5, H, H + 20, m['wh'], 'u'); b.box(x - 9, x - 3, -3.4, 3.4, H + 20, H + 26, flatbox('f', '#c8702e')); b.box(x - 9.2, x - 2.8, -3.6, 3.6, H + 22, H + 23.4, m['dk'], 'tu'); b.tube([(x + 5, 0, H + 27), (x + 5, 0, H + 36)], .35, m['wh'], 4); b.box(x + 4.6, x + 5.4, -4, 4, H + 32, H + 32.6, m['wh'])
+    bridge(b, 36.0, H, 8.5, n=7, beam_=W, full=False, funnel='#c8702e')
     for i, (x0, n, top) in enumerate(((1.0, 1, 4), (39.0, 3, 6), (80.0, 3, 6), (121.0, 3, 5), (161.5, 1, 4))):
         with b.at(x0, -13.3 if x0 < 160 else -9.6, H + .9): ny = 10 if x0 < 160 else 7; block(b, 0, 0, np.maximum(1, np.clip(pile_of(r, n, ny, top, .0, 1.2), 1, top)), shifted(boxes(0, 0, 70 + i), (x0, -13.3 if x0 < 160 else -9.6, H + .9)))
         b.box(x0 - .4, x0 - .05, -13.4 if x0 < 160 else -9.8, 13.4 if x0 < 160 else 9.2, H, H + 8, m['dk'], 'u') if i else None
@@ -233,12 +233,101 @@ def shifted(m, d):
     m.f = f; m.name += f'_{d[0]:.0f}'; return m
 
 
+def deckhouse(name, color, z0, dz=2.8, low=2, pit=2.1):
+    """Side of a ship's deckhouse: the `low` lowest decks have small round windows, the others only a door here and there; seams of the plates, rust that runs down. z0: foot, dz: height of a deck."""
+    c0 = C(color)
+    def f(q):
+        n = q.fbm(.4, 3, .6, 4); c = sc(c0, .86 + .22 * n); side = np.abs(q.NG[:, 2]) < .5; z = (q.z - z0) / dz; k = np.floor(z); w = (z - k) * dz; u = q.u / pit; j = np.floor(u); s_ = (u - j - .5) * pit; r = rand(j.astype(int), k.astype(int), seed=8); c = sc(c, 1 - .10 * step(np.abs((q.u / 3.4) % 1 - .5) * 3.4, .10, .03) * side)
+        d = np.hypot(s_, w - 1.65); m = side & (k >= 0) & (k < low) & (r < .84); c = mix(c, C('#a7a69f'), step(d, .46, .38) * m * .8); c = mix(c, C('#17212a'), step(d, .34, .26) * m); m = side & (k >= low) & (r < .22); e = step(np.abs(s_), .50, .44) * step(np.abs(w - 1.12), 1.06, 1.0); c = mix(c, C('#7f8b90'), e * m * .75)
+        st = q.fbm((1.2, 1.2, .12), 3, .6, 9); c = sc(c, 1 - .15 * step(st, .52, .74)); return dict(c=mix(c, C('#96603c'), step(q.fbm((1.5, 1.5, .10), 4, .6, 12), .64, .80) * .42 * side), h=np.zeros(q.n, np.float32), paint=0.0, rough=.6)
+    return Mat(name, f, avg=c0 * .9, rough=.6)
+
+
+def shipglass():
+    """The row of windows of a ship's bridge: dark glass that mirrors a little sky, white posts every 1.3 m."""
+    def f(q): t = np.clip(q.fbm((.5, .5, .5), 2, .5, 3), 0, 1); c = mix(np.repeat(C('#16222b')[None], q.n, 0), C('#5b7788'), .15 + .45 * t); return dict(c=mix(c, C('#e9e6dc') * .92, step(np.abs((q.u / 1.3) % 1 - .5) * 1.3, .55, .59)), h=np.zeros(q.n, np.float32), paint=0.0, rough=.3)
+    return Mat('pt_shipglass', f, avg=C('#2c3b46'), rough=.3, spec=.8)
+
+
+def funnelpaint(name, color, z0, z1):
+    """Funnel: own colour, a broad light band with a thin line, black top; z0, z1: foot and top."""
+    c0 = C(color)
+    def f(q): t = (q.z - z0) / (z1 - z0); c = sc(c0, .84 + .28 * q.fbm(.6, 3, .6, 5)); c = mix(c, C('#ece7da'), step(np.abs(t - .60), .125, .115)); c = mix(c, C('#c8502f'), step(np.abs(t - .60), .040, .032)); return dict(c=mix(c, C('#1c1d1f'), step(t, .845, .855)), h=np.zeros(q.n, np.float32), paint=0.0, rough=.6)
+    return Mat(name, f, avg=c0, rough=.6)
+
+
+def strip(b, p, q, w, m, up=(0, 0, 1), two=False):
+    """Flat bar between two points, w wide along `up`, seen from its right side (along p → q); two: from both."""
+    p, q, u = (np.array(v, float) for v in (p, q, up)); u *= w / 2; b.quad(p - u, q - u, q + u, p + u, m)
+    if two: b.quad(q - u, p - u, p + u, q + u, m)
+
+
+def fence(b, pts, m, h=1.05, gap=2.6, two=False, posts=True):
+    """Ship's rail along a polyline: hand rail, knee rail, posts; seen from the right side of its direction."""
+    for p, q in zip(pts[:-1], pts[1:]):
+        p, q = np.array(p, float), np.array(q, float); n = max(1, round(float(np.linalg.norm(q - p)) / gap)); t = (q - p) / np.linalg.norm(q - p); [strip(b, p + (0, 0, h * k), q + (0, 0, h * k), w, m, two=two) for k, w in ((1, .13), (.52, .09))]
+        if posts: [strip(b, (c := p + (q - p) * i / n) + (0, 0, 0), c + (0, 0, h), .11, m, up=t * -1, two=two) for i in range(n + 1)]
+
+
+def walk(b, x0, x1, y, yi, xi, z, d, m):
+    """Plate that sticks out round a deck: x0…x1, half width y; inside (half width yi, front wall xi) stands the next deck."""
+    e = .1; b.quad((x0, -y, z - d), (x1, -y, z - d), (x1, -y, z), (x0, -y, z), m); b.quad((x1, -y, z - d), (x1, y, z - d), (x1, y, z), (x1, -y, z), m); b.quad((x1, y, z - d), (x0, y, z - d), (x0, y, z), (x1, y, z), m)
+    for (a0, c0, a1, c1) in ((x0, -y, x1, -yi + e), (x0, yi - e, x1, y), (xi - e, -yi + e, x1, yi - e)): b.quad((a0, c0, z), (a1, c0, z), (a1, c1, z), (a0, c1, z), m); b.quad((a0, c1, z - d), (a1, c1, z - d), (a1, c0, z - d), (a0, c0, z - d), m)
+
+
+def lifeboat(b, x, y, z, s_, arms=2):
+    """Closed lifeboat in its davits; s_: side of the ship (-1 right, 1 left)."""
+    m = M(); o = once('pt_boat', lambda: S.flat('pt_boat', '#dd6526', .5)); b.tube([(x + d, y, z + h) for d, h in ((-3.7, .35), (-2.7, .06), (0, 0), (2.7, .06), (3.7, .35))], [.30, 1.02, 1.22, 1.02, .30], o, 6); b.box(x - 2.9, x - 1.5, y - .55, y + .55, z + 1.0, z + 1.75, o, 'u'); strip(b, *(((x - 3.2, y - 1.17, z), (x + 3.2, y - 1.17, z)) if s_ < 0 else ((x + 3.2, y + 1.17, z), (x - 3.2, y + 1.17, z))), .16, m['wh'])
+    for d in (-2.5, 2.5)[:arms]: P = [(x + d, y - s_ * 2.6, z - 2.2), (x + d, y - s_ * 1.7, z + 1.7), (x + d, y + s_ * .5, z + 2.3)]; [beam(b, p, q, .34, .42, m['wh'], up=(1, 0, 0), caps=False) for p, q in zip(P[:-1], P[1:])]; b.tube([(x + d, y, z + 2.2), (x + d, y, z + 1.0)], .05, m['dk'], 3)
+
+
+def bridge(b, x, H, wide, n=5, dz=2.8, beam_=24.0, low=2, full=True, color='#ebe8df', funnel='#2d6390'):
+    """Deckhouse of a ship: decks that grow narrower, on top the wheelhouse with one leaning row of windows and wings out to both sides of the ship, mast with radar, rails, outside stairs, boats, funnel behind.
+    x: front wall, H: height of the main deck, wide: half width of the upper decks, n: decks below the bridge; full: every detail (near ships). Bow towards +x."""
+    m = M(); w = deckhouse(f'pt_dh{H:.0f}', color, H, dz, low); gl = once('pt_shipglass', shipglass); wh, st = m['wh'], S.flat('pt_stair', '#8c9396', .7); L = [(12.8 if k < 1 else 11.6 if k < 2 else 10.0, wide + (3.2 if k < 1 else 2.0 if k < 2 else 0)) for k in range(n)]
+    for k, (d, y) in enumerate(L):      # the decks, each with a walk around it
+        z = H + k * dz; f = x + (.9 if k < 2 else 0); b.box(f - d, f, -y, y, z, z + dz, w, 'u' if k > 1 else 'u'); e = 1.15 if k + 1 >= 2 else .5; Y = L[k + 1][1] + 1.25 if k + 1 < n else wide + .3; Y = max(Y, y); F = x + (1.1 if k > 1 else 1.0)
+        if k + 1 < n:
+            walk(b, x - 11.2, F, Y, L[k + 1][1], x + (.9 if k + 1 < 2 else 0), z + dz + .02, .18, wh); fence(b, [(x - 11.2, -Y, z + dz), (F, -Y, z + dz), (F, Y, z + dz)] if full else [(F, -Y, z + dz), (F, Y, z + dz)], wh, gap=2.6 if full else 5, posts=full or k > 1)
+            if full: a = (x - 9.6, x - 6.4); a = a if k % 2 else a[::-1]; yy = -Y + .55; p, q = (a[0], yy, z + dz), (a[1], yy, z + 2 * dz); beam(b, p, q, .8, .22, st, caps=False); [strip(b, *sorted(((p[0], yy - .42, p[2] + h), (q[0], yy - .42, q[2] + h))), .11, wh) for h in (1.0,)]; [strip(b, (p[0] + (q[0] - p[0]) * t, yy - .42, p[2] + dz * t), (p[0] + (q[0] - p[0]) * t, yy - .42, p[2] + dz * t + 1.0), .10, wh, up=(-1, 0, 0)) for t in (.25, .75)]
+        del e
+    z = H + n * dz; W2 = beam_ / 2 + 1.0; h = 3.1; a0, a1, g0, g1 = x - 8.0, x + .3, z + 1.15, z + 2.45; y = wide - .3      # wheelhouse
+    b.box(x - 4.6, x + 1.3, -W2, W2, z - .22, z + .04, wh, ''); [b.quad(*q, wh) for q in (((x + 1.3, -W2, z), (x + 1.3, W2, z), (x + 1.3, W2, z + 1.12), (x + 1.3, -W2, z + 1.12)), ((x - 4.6, -W2, z), (x + 1.3, -W2, z), (x + 1.3, -W2, z + 1.12), (x - 4.6, -W2, z + 1.12)), ((x + 1.24, W2, z), (x + 1.24, y, z), (x + 1.24, y, z + 1.12), (x + 1.24, W2, z + 1.12)), ((x + 1.24, -y, z), (x + 1.24, -W2, z), (x + 1.24, -W2, z + 1.12), (x + 1.24, -y, z + 1.12)), ((x - 4.6, -y, z), (x - 4.6, -W2, z), (x - 4.6, -W2, z + 1.12), (x - 4.6, -y, z + 1.12)), ((x + 1.3, W2 - .06, z), (x - 4.6, W2 - .06, z), (x - 4.6, W2 - .06, z + 1.12), (x + 1.3, W2 - .06, z + 1.12)))]
+    [beam(b, (x + d, s_ * (wide + .02), z - 2.6), (x + d, s_ * (W2 - 1.0), z - .2), .28, .34, wh, caps=False) for s_ in (-1, 1) for d in ((-3.6, .6) if full else (.6,))]; b.box(x + .55, x + 1.36, -W2 - .05, -W2 + .5, z + 1.12, z + 1.75, S.flat('pt_green', '#2f8a58', .5), 'u')
+    b.box(a0, a1, -y, y, z, g0, wh, 'ut'); lean = .62; q = [(a1, -y), (a1, y)]; b.quad((a1, -y, g0), (a1, y, g0), (a1 + lean, y + .25, g1), (a1 + lean, -y - .25, g1), gl); b.quad((a0, -y, g0), (a1, -y, g0), (a1 + lean, -y - .25, g1), (a0, -y - .25, g1), gl); b.quad((a1, y, g0), (a0, y, g0), (a0, y + .25, g1), (a1 + lean, y + .25, g1), gl); b.quad((a0, y, g0), (a0, -y, g0), (a0, -y - .25, g1), (a0, y + .25, g1), wh); del q
+    b.box(a0 - .3, a1 + lean + .45, -y - .7, y + .7, g1, z + h, wh, ''); zr = z + h; fence(b, [(a0, -y - .5, zr), (a1 + .6, -y - .5, zr), (a1 + .6, y + .5, zr)], wh, gap=2.6 if full else 5)
+    X = x - 5.2; b.lathe([(.62, 0), (.30, 7.2)], wh, 5, X, 0, zr); b.box(X - .5, X + 1.9, -.8, .8, zr + 2.7, zr + 2.95, wh, ''); b.box(X + .9, X + 1.2, -1.75, 1.75, zr + 3.35, zr + 3.75, wh, ''); b.box(X + .95, X + 1.15, -.15, .15, zr + 2.95, zr + 3.35, m['dk'], 'tu'); b.box(X - .12, X + .12, -3.0, 3.0, zr + 5.0, zr + 5.22, wh, ''); b.box(X - .95, X - .65, -1.3, 1.3, zr + 6.0, zr + 6.32, wh, ''); b.box(X - .9, X, -.2, .2, zr + 5.7, zr + 6.0, wh, '')
+    if full:
+        [b.lathe([(.35, 0), (.35, .7), (.95, 1.1), (1.0, 1.7), (.62, 2.35), (0, 2.6)], wh, 7, X + .6, s_ * 4.3, zr) for s_ in (-1, 1)]; [b.tube([(X - 1.6, s_ * 3.0, zr), (X - 1.6, s_ * 3.0, zr + 5.4)], .07, wh, 3) for s_ in (-1, 1)]; [b.tube([(X, s_ * 2.9, zr + 5.1), (X + 3.0, s_ * 2.9, zr + .2)], .045, m['dk'], 3) for s_ in (-1, 1)]
+        lifeboat(b, x - 3.6, -wide - 3.05, H + 2 * dz + 2.3, -1); lifeboat(b, x - 3.6, wide + 3.05, H + 2 * dz + 2.3, 1, 1)
+    x0, x1, zt = x - 19.6, x - 13.2, z + 1.6; b.box(x - 21.0, x - 12.0, -4.4, 4.4, H, H + 2.6 * dz, w, 'u'); fp = funnelpaint(f'pt_fun{H:.0f}', funnel, H + 2.6 * dz, zt); b.prism([(x0, H + 2.6 * dz), (x1, H + 2.6 * dz), (x1 - .7, zt), (x0 + .5, zt - .8)], -2.5, 2.5, fp); [b.tube([(x0 + 1.6 + i * 1.5, dy, zt - 1.0), (x0 + 1.3 + i * 1.5, dy, zt + 1.2 + .3 * (i % 2))], .36, m['dk'], 5) for i, dy in ((0, -.8), (1, .7), (2, -.6))]; return z
+
+
+def deck_crane(b, x, H, slew, lift, drop=9.0, L=23.0, col=None):
+    """Deck crane on a round pillar: house with driver's cabin, lattice jib, ropes, hook. slew: degrees, 0 = towards the bow; lift: degrees above the horizon; drop: metres of rope."""
+    m = M(); ye = col or once('pt_dcrane', lambda: steel('pt_dcrane', '#dda22b', 0, 44)); b.box(x - 2.0, x + 2.0, -4.4, 4.4, H, H + 2.9, m['wh'], 'u'); b.lathe([(1.55, 2.9), (1.35, 9.6), (1.85, 10.0), (1.85, 10.5)], m['wh'], 8, x, 0, H)
+    with b.at(x, 0, H + 10.5, rot=slew):
+        b.box(-2.3, 1.2, -1.45, 1.45, 0, 4.6, ye, 'u'); b.box(-2.7, -2.3, -1.1, 1.1, .5, 3.4, m['dk'], 'r'); b.box(.6, 2.6, -3.0, -1.45, .9, 3.0, m['gl'], 'b'); b.box(.4, 2.9, -3.2, -1.4, 3.0, 3.22, m['wh'], ''); b.box(.5, 2.7, -3.1, -1.4, .45, .9, m['wh'], '')
+        for s_ in (-1, 1): beam(b, (-2.0, s_ * 1.2, 4.6), (-1.1, s_ * .9, 8.2), .30, .34, ye, caps=False); beam(b, (.9, s_ * 1.2, 4.6), (-1.1, s_ * .9, 8.2), .24, .28, ye, caps=False)
+        b.box(-1.5, -.7, -1.15, 1.15, 7.9, 8.5, ye, ''); e = math.radians(lift); ux, uz = np.array((math.cos(e), 0, math.sin(e))), np.array((-math.sin(e), 0, math.cos(e))); P0 = np.array((1.3, 0, 1.3)); at = lambda s_, y, h: P0 + ux * (s_ * L) + uz * h + (0, y, 0); K_ = [(0, 1.25, .0, .35), (.20, 1.15, -.55, .85), (.76, .72, -.50, .70), (1, .42, -.10, .35)]; wy, lo, hi = (lambda t, i=i: float(np.interp(t, [k[0] for k in K_], [k[i] for k in K_])) for i in (1, 2, 3))
+        for s_ in (-1, 1):
+            for i in (2, 3): [b.tube([at(p[0], s_ * p[1], p[i]), at(q[0], s_ * q[1], q[i])], .15, ye, 3) for p, q in zip(K_[:-1], K_[1:])]
+            T_ = np.linspace(.04, .98, 12); [strip(b, at(t, s_ * wy(t), (lo if i % 2 else hi)(t)), at(v, s_ * wy(v), (hi if i % 2 else lo)(v)), .17, ye, up=uz, two=True) for i, (t, v) in enumerate(zip(T_[:-1], T_[1:]))]
+        T_ = np.linspace(.04, .98, 9); [strip(b, at(t, (-1 if i % 2 else 1) * wy(t), hi(t)), at(v, (1 if i % 2 else -1) * wy(v), hi(v)), .16, ye, up=ux, two=True) for i, (t, v) in enumerate(zip(T_[:-1], T_[1:]))]
+        tip = at(1, 0, .1); b.box(tip[0] - .5, tip[0] + .5, -.55, .55, tip[2] - .5, tip[2] + .5, ye, ''); [b.tube([(-1.1, s_ * .5, 8.4), tip + (0, s_ * .4, .4)], .055, m['dk'], 3) for s_ in (-1, 1)]
+        [b.tube([tip + (0, s_ * .28, -.4), tip + (0, s_ * .28, -drop)], .05, m['dk'], 3) for s_ in (-1, 1)]; k = tip - (0, 0, drop); b.box(k[0] - .42, k[0] + .42, -.55, .55, k[2] - 1.3, k[2], ye, ''); b.box(k[0] - .46, k[0] + .46, -.59, .59, k[2] - .85, k[2] - .45, m['dk'], 'tu'); b.tube([k + (0, 0, -1.3), k + (0, 0, -1.9), k + (.45, 0, -2.3), k + (.55, 0, -1.8)], .13, m['dk'], 4)
+
+
 def bulker():
-    """Smaller freighter with deck cranes, 150 m."""
-    b = B('bulker', 17); m = M(); L, W, H = 150.0, 24.0, 9.5; hull = K.paint('pt_hull2', WHITE, .7, 62, 1.0, side='u', age=1.0, low=0, grain=.10, plates=5.0); _hull(b, L, W, H, (hull, S.flat('pt_boot', '#8c3527', .8, dirt=.4))); wh = windows('pt_ship', '#e9e5da'); b.box(8, 22, -9.5, 9.5, H, H + 14.5, wh, 'u'); b.box(9, 21, -12, 12, H + 14.5, H + 17.6, wh, 'u'); b.box(8.4, 21.6, -12.3, 12.3, H + 17.6, H + 18, m['wh']); b.box(10, 15, -2.6, 2.6, H + 18, H + 24, flatbox('f2', '#2d6390')); b.tube([(18, 0, H + 18), (18, 0, H + 26)], .3, m['wh'], 4)
-    for i in range(5): x = 30 + i * 20.0; b.box(x, x + 15, -8, 8, H, H + 2.2, m['hy' if i % 2 else 'hr'], 'u')
-    for x in (47.4, 87.4, 127.0): b.box(x - 1.2, x + 1.2, -1.2, 1.2, H, H + 13, m['wh'], 'u'); b.box(x - 1.7, x + 1.7, -1.9, 1.9, H + 13, H + 16, m['wh']); beam(b, (x, 0, H + 13.5), (x + 17, 0, H + 21), .8, 1.0, m['ye'], caps=False); b.tube([(x, 0, H + 16.4), (x + 16.4, 0, H + 21)], .12, m['dk'], 3)
-    return b
+    """Freighter of 150 m with deck cranes; it lies behind the finish and shows its bow quarter, so the bridge is made for looking at."""
+    b = B('bulker', 17); m = M(); L, W, H = 150.0, 24.0, 9.5; hull = K.paint('pt_hull2', WHITE, .7, 62, 1.0, side='u', age=1.0, low=0, grain=.10, plates=5.0); half = _hull(b, L, W, H, (hull, S.flat('pt_boot', '#8c3527', .8, dirt=.4))); bridge(b, 26.0, H, 6.6)
+    def cover(q): n = q.fbm(.5, 3, .6, 6); d = np.abs((q.x - 32) / 2.5 % 1 - .5) * 2.5; c = sc(C('#7f8f84'), .80 + .30 * n); c = sc(c, 1 - .35 * step(d, .16, .06)); return dict(c=mix(c, C('#7a4a30'), step(q.fbm(.8, 4, .6, 7), .60, .74) * .55), h=np.zeros(q.n, np.float32), paint=0.0, rough=.8)
+    hc = Mat('pt_hatch', cover, avg=C('#7f8f84') * .8, rough=.8); co = S.flat('pt_coam', '#7a3a2a', .8, dirt=.3)
+    for i in range(5): x = 32 + i * 20.0; w = min(8.0, half(x + 15) - 1.6); b.box(x, x + 15, -w, w, H, H + 1.5, co, 'ut'); b.box(x - .25, x + 15.25, -w - .35, w + .35, H + 1.5, H + 2.35, hc, '')
+    deck_crane(b, 49.5, H, 36, 46, 13); deck_crane(b, 89.5, H, 22, 31, 7); deck_crane(b, 129.0, H, 30, 52, 9)
+    for s_ in (-1, 1): P = [(x, s_ * (half(x) - .15), H) for x in (30, 60, 90, 108)]; fence(b, P if s_ < 0 else P[::-1], m['wh'], gap=6.0)
+    fence(b, [(4.5, -half(4.5) + .1, H), (.3, -half(.3) + .2, H), (.3, half(.3) - .2, H)][::-1], m['wh'], gap=4.0, two=True); beam(b, (30, -W / 2 - .7, H + .1), (12.5, -W / 2 - .9, 1.4), .9, .25, m['wh'], caps=False); strip(b, (12.5, -W / 2 - 1.36, 2.4), (30, -W / 2 - 1.16, H + 1.1), .12, m['wh'])      # rails, gangway
+    zb = H * 1.24; b.tube([(141.5, 0, zb - .6), (141.5, 0, zb + 10)], [.42, .22], m['wh'], 5); b.box(141.3, 141.7, -1.9, 1.9, zb + 7, zb + 7.25, m['wh'], ''); b.box(135.5, 138.0, -3.2, 3.2, H, zb + .9, m['dk'], 'u'); b.box(146.2, 146.9, -1.7, -1.1, H * .92, H * .92 + 1.8, m['dk'], ''); return b
 
 
 def launch():
@@ -289,7 +378,20 @@ def far_cams():
 
 def far_weight(d):
     """Ground less, roofs and sides of the stacks as they are; ships and cranes a little more."""
-    flat = (d.fn[:, 2] > .9) & (np.abs(d.V[d.tri][:, :, 2].mean(1)) < .05); w = np.where(flat, .72, 1.0); return w * np.array([1, 1, 1, 1, 1.05, 1.0, 1.0, 1.6])[d.part]
+    z = d.V[d.tri][:, :, 2]; up = d.fn[:, 2] > .9; flat = up & (np.abs(z.mean(1)) < .05); w = np.where(flat, .72, 1.0) * np.array([1, 1, 1, 1, 1.05, 1.0, 1.0, 1.6])[d.part]; ship = (d.part == 5) | (d.part == 6)
+    w[ship & (np.abs(d.fn[:, 2]) > .9)] = .55; return np.where((d.part == 6) & (z.max(1) > 9.7) & (np.abs(d.fn[:, 2]) <= .9), 2.2, w)      # decks lie flat before the eye; the bridge of the freighter behind the finish and its cranes twice as fine
+
+
+# The freighter also lies behind the finish with its bow to the right: places of the rider seen from there (liman.js, port(); the second row: the mirror in the water)
+FREIGHTER = np.array([(344, -496, 60), (258, -361, 28), (220, -302, 12), (160, -210, 10), (103, -120, 5), (74, -75, 6)], np.float32); FREIGHTER = np.concatenate([FREIGHTER, FREIGHTER[2:] * (1, 1, -1)])
+def also_seen():
+    """Faces of the freighter that only these places see stay as well (all other models keep the faces that far_cams sees)."""
+    import bake as K_; old = K_.really_seen
+    def seen(m, vis, sc, parts, min_vis):
+        vis = old(m, vis, sc, parts, min_vis); ids = np.nonzero(m.part == m.names.index('bulker'))[0] if 'bulker' in (getattr(m, 'names', None) or ()) else []
+        if len(ids): k = K_.seen_from(m, ids, FREIGHTER + np.asarray(parts[ids[0]], np.float32), sc, reach=400.0)[0]; print('  freighter:', int((k & (vis[ids] <= min_vis)).sum()), 'triangles are only seen from behind the finish'); vis[ids] = np.maximum(vis[ids], np.where(k, min_vis + 1e-3, 0))
+        return vis
+    K_.really_seen = seen
 
 
 def road_cams(): return np.array([(x, y, z) for x in (-60, -36, -20, -10, -4, 0) for y in (-1.6, 1.0, 3.5) for z in (2.6, 4.5, 8.5)], np.float32)
@@ -303,7 +405,7 @@ def main():
             if os.path.exists(f): done += pickle.load(open(f, 'rb'))
             continue
         t = time.time(); k = 2 if q.draft else 1; rays = dict(n_sun=4 if q.draft else 8, n_sky=8 if q.draft else 24)
-        if name == 'far': ms = [g().mesh() for g in FAR]; print('modelled', {m.name: len(m.tri) for m in ms}, flush=True); r = bake_many(ms, look, 2048 // k, 2048 // k, gap=900.0, cams=far_cams(), weight=far_weight, low=1.0, near=2.5, eye=np.array([(-200, -90, 50), (-120, -60, 20)], np.float32), gloss=3, **rays)
+        if name == 'far': also_seen(); ms = [g().mesh() for g in FAR]; print('modelled', {m.name: len(m.tri) for m in ms}, flush=True); r = bake_many(ms, look, 2048 // k, 2048 // k, gap=900.0, cams=far_cams(), weight=far_weight, low=1.0, near=2.5, eye=np.array([(-200, -90, 50), (-120, -60, 20)], np.float32), gloss=3, **rays)
         else: m = gantry().mesh(); print('modelled', len(m.tri), flush=True); r = [bake(m, look, 1536 // k, 1024 // k, cams=road_cams(), rounded=True, low=1.0, eye=np.array([(-24, -2, 3.8), (-14, 0, 3.8)], np.float32), **rays)]
         r = K.slim(r); pickle.dump(r, open(f, 'wb'), 4); done += r; print(name, {m.name: len(m.tri) for m in r}, round(time.time() - t), 's', flush=True)
         if q.view:
