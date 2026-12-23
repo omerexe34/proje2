@@ -701,7 +701,7 @@ def g_frame_metal(): return pair(bolt((*M, .0194), (0, 0, 1), .0078, .0030, segs
 
 def g_inserts():
     """Turned aluminium in the carbon: shell of the bottom bracket, bearing seats of the pivots."""
-    r = lambda p, a, z0, z1: lathe([(a, z0), (a, z1 - .0006), (a - .0008, z1), (a * .72, z1)], 16, (*p, 0), angle=30); return pair(cat([brush(r((0, 0), .0262, .0362, .0402)), brush(r(L1, .0164, .0266, .0306)), brush(r(U1, .0152, .0080, .0238))]))      # the one on the round seat tube reaches far into it
+    r = lambda p, a, z0, z1: lathe([(a * .62, z0), (a, z0), (a, z1 - .0006), (a - .0008, z1), (a * .72, z1)], 16, (*p, 0), angle=30); return pair(cat([brush(r((0, 0), .0262, .0362, .0402)), brush(r(L1, .0164, .0266, .0306)), brush(r(U1, .0152, .0080, .0238))]))      # the one on the round seat tube reaches far into it
 
 
 def _back(): n = np.array([MD[1], -MD[0]]); return n if n[0] < 0 else -n                               # backwards, square to the post
