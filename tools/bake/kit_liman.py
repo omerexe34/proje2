@@ -9,6 +9,7 @@ Rideable things have extras: top = [[x, z], …] (riding line at y = 0, left to 
 All of them stand on z = 0, centre at x = 0. The bike uses y = -0.4 … 0.4; nothing is higher than the line between y = -1.3 and 0.9.
 """
 import argparse, math, os, pickle, sys, time
+from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image, ImageDraw
@@ -20,6 +21,29 @@ import houses as H, surf as S, lettering as T
 
 RUST = ('#3a1c0f', '#693419', '#99582b')
 WHITE = '#efeae0'                                                       # paint that the level re-colours
+
+
+class B(B):
+    """The builder of all kits; boxes with chamfered edges are closed at the back as well (the upper edge there was open as high as the chamfer)."""
+    def bevbox(s, x0, x1, y0, y1, z0, z1, mat, c, skip=''):
+        super().bevbox(x0, x1, y0, y1, z0, z1, mat, c, skip); c = min(c, (x1 - x0) * .45, (y1 - y0) * .45, (z1 - z0) * .45)
+        if 'b' not in skip and 't' not in skip: s.quad((x1, y1, z1 - c), (x0, y1, z1 - c), (x0 + c, y1, z1), (x1 - c, y1, z1), mat, .5)
+
+
+@contextmanager
+def own(b, seed):
+    """For parts that were added later (backs, far sides): they draw their random numbers from a generator of their own, so that everything around them stays as it was."""
+    r, b.r = b.r, np.random.default_rng(seed)
+    try: yield b
+    finally: b.r = r
+
+
+def lining(b, f, nu, nv, m, d=0.0):
+    """The other side of b.sheet(f, nu, nv, …): same cells and the same diagonals, so the two sides never cut through each other; d: metres behind it."""
+    sid = b._sid(); P = [[np.array(f(i / nu, j / nv), float) for i in range(nu + 1)] for j in range(nv + 1)]
+    for j in range(nv):
+        for i in range(nu):
+            q = (P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]); n = np.cross(q[2] - q[0], q[3] - q[1]); L = np.linalg.norm(n); o = -n / L * d if d and L > 1e-9 else np.zeros(3); t = [((i + a) / nu, (j + c) / nv) for a, c in ((0, 0), (1, 0), (1, 1), (0, 1))]; b.face((q[0] + o, q[3] + o, q[2] + o, q[1] + o), m, (t[0], t[3], t[2], t[1]), .5, False, sid)
 
 
 # ==================================================================================================== materials
@@ -35,14 +59,14 @@ def runs(q, a, A, seed=0):
     return np.clip(o, 0, 1), src
 
 
-SIDES = {'f': (lambda q: q.NG[:, 1] < -.3, lambda q: q.x), 'l': (lambda q: q.NG[:, 0] < -.3, lambda q: -q.y), 'r': (lambda q: q.NG[:, 0] > .3, lambda q: q.y), 't': (lambda q: q.NG[:, 2] > .5, lambda q: q.x)}
+SIDES = {'f': (lambda q: q.NG[:, 1] < -.3, lambda q: q.x), 'b': (lambda q: q.NG[:, 1] > .3, lambda q: -q.x), 'l': (lambda q: q.NG[:, 0] < -.3, lambda q: -q.y), 'r': (lambda q: q.NG[:, 0] > .3, lambda q: q.y), 't': (lambda q: q.NG[:, 2] > .5, lambda q: q.x)}
 
 
 def decals(q, marks, org=0.0):
-    """Pictures painted on flat areas: marks = [(linear RGBA, side, a0, a1, z0, z1[, lod]), …]; side f, l, r (seen from that side) or t (from above, z = y). → colour, cover"""
+    """Pictures painted on flat areas: marks = [(linear RGBA, side, a0, a1, z0, z1[, lod]), …]; side f, l, r (seen from that side), b (from behind, a = −x) or t (from above, z = y). → colour, cover"""
     c = np.zeros((q.n, 3), np.float32); a = np.zeros(q.n, np.float32)
     for m in marks:
-        im, sd, a0, a1, z0, z1 = m[:6]; w, pos = SIDES[sd]; u = (pos(q) - (org if sd in 'ft' else 0) - a0) / (a1 - a0); v = ((q.y if sd == 't' else q.z) - z0) / (z1 - z0); i = np.nonzero(w(q) & (u > 0) & (u < 1) & (v > 0) & (v < 1))[0]
+        im, sd, a0, a1, z0, z1 = m[:6]; w, pos = SIDES[sd]; u = (pos(q) - (org if sd in 'ftb' else 0) - a0) / (a1 - a0); v = ((q.y if sd == 't' else q.z) - z0) / (z1 - z0); i = np.nonzero(w(q) & (u > 0) & (u < 1) & (v > 0) & (v < 1))[0]
         if len(i): t = sample(im, u[i], v[i], False, m[6] if len(m) > 6 else 1.6); k = t[:, 3]; c[i] = c[i] * (1 - k[:, None]) + t[:, :3] * k[:, None]; a[i] = a[i] + (1 - a[i]) * k
     return c, a
 
@@ -307,6 +331,12 @@ def tyre(b, x, y, z, R, w, m, rx=90, rot=0, n=16, hub=None, inner=None, plain=Fa
         else: b.lathe([(q, w * .34), (q * .98, 0), (q, -w * .34)], M.black, n)
 
 
+def tyreback(b, x, y, z, R, w, m, hub, n=12, inner=None):
+    """Closes the far side of a plain tyre (rx = 90): rim with hub, flank of the rubber."""
+    q = inner or R * .56
+    with own(b, 82), b.at(x, y, z, rx=90): b.lathe([(0, -w * .30), (q * .42, -w * .30), (q * .48, -w * .12), (q, -w * .34)], hub, n); b.lathe([(q, -w * .34), (R * .80, -w * .5), (R * .86, -w * .5)], m, n)
+
+
 # ==================================================================================================== containers
 HW, CH, C20, C40 = 1.22, 2.59, 6.06, 12.19                              # half width, height, lengths
 
@@ -319,6 +349,10 @@ class Box:
         dents = dents or [(r.uniform(-hl + .5, hl - .5), r.uniform(.4, 2.0), r.uniform(.12, .34), r.uniform(.10, .40), r.uniform(.02, .07)) for _ in range(int(L * .9))]
         k.side = paint(n + 's', color, rust, seed, 1.0, marks, dents, drops, 'f', patch=patch, groove=(-HW + .012, .036), org=org); ed = [(x, CH - .16, .3 + 1.2 * r.random(), .02 + .03 * r.random(), .5 + .5 * r.random()) for x in r.uniform(-1.1, 1.1, 14)] + [(x, z, .3 + .4 * r.random(), .02, .8) for x in (-.88, -.32, .30, .88) for z in (2.42, .62)]
         k.door = paint(n + 'd', color, rust, seed + 1, 1.0, [(door_art(code, size, kind), 'l', -HW, HW, 0, CH)], [(-.6, .8, .25, .2, .02), (.7, 1.1, .3, .25, .02)], ed, 'l'); k.end = paint(n + 'e', color, rust, seed + 2, 1.0, (), [(-.4, 1.2, .3, .4, .04), (.5, .7, .4, .3, .03)], ed[:10], 'r'); k.p = paint(n + 'p', color, rust * 1.15, seed + 3, 1.0, side='u'); k.roof = roofsheet(n + 'r', color, L, seed, rust * .9, org=org); k.cast = casting(n + 'c', color, 1.0, seed); k.L = L
+        # the long side at the back and the underside
+        q = np.random.default_rng(seed + 900); pk = Art(L, .2, 90); [pk.rect(hl + x, .045, hl + x + .36, .158, '#17181a', .01) for x in (-1.205, .845)]
+        k.back = paint(n + 'b', color, rust, seed + 5, 1.0, [(side_art(L, name, kind, code, size, style), 'b', -hl, hl, 0, CH), (pk.lin(), 'b', -hl, hl, 0, .2)], [(q.uniform(-hl + .5, hl - .5), q.uniform(.4, 2.0), q.uniform(.12, .34), q.uniform(.10, .40), q.uniform(.02, .06)) for _ in range(int(L * .7))], [(x, CH - .06, .35 + .9 * q.random(), .018 + .03 * q.random(), .5 + .5 * q.random()) for x in q.uniform(-hl + .2, hl - .2, int(L * 2))], 'b', groove=(HW - .012, -.036), org=-org)
+        k.under = clad(paint(n + 'u', '#6a5647', 1.5, seed + 6, 0, side='u', age=.9, low=0), n + 'u2', .30, .08, 'x')
 
 
 def door_leaf(b, x0, x1, k, hinge, z0=.17, z1=2.42, gear=True, inside=False):
@@ -352,7 +386,7 @@ def container(b, k, L, pockets=True, front=True, left='doors'):
     # roof: rails, end headers and the pressed sheet, all in one plane
     for x in (-h, h - cx): b.quad((x, -HW + cy, CH), (x + cx, -HW + cy, CH), (x + cx, HW - cy, CH), (x, HW - cy, CH), k.roof, .5)
     b.quad((-h + cx, -HW, CH), (h - cx, -HW, CH), (h - cx, -HW + .06, CH), (-h + cx, -HW + .06, CH), p, .5); b.quad((-h + cx, HW - .06, CH), (h - cx, HW - .06, CH), (h - cx, HW, CH), (-h + cx, HW, CH), p, .5); b.quad((-h + cx, -HW + .06, CH), (h - cx, -HW + .06, CH), (h - cx, HW - .06, CH), (-h + cx, HW - .06, CH), k.roof, .5)
-    b.quad((-h + cx, HW - .01, .1), (-h + cx, HW - .01, CH), (h - cx, HW - .01, CH), (h - cx, HW - .01, .1), p)                                            # back
+    b.r.random()                                                              # (the back was one flat sheet; its random number stays taken)
     # street side
     for s in (-1, 1): xa, xb = sorted((s * (h - .004), s * n0)); b.bevbox(xa, xb, y0 + .005, y0 + .20, cz, CH - cz, k.side if front else p, .012, 'b')
     if front:
@@ -364,6 +398,10 @@ def container(b, k, L, pockets=True, front=True, left='doors'):
     with b.at(x=h, y=-HW, rot=90): W = 2 * HW; b.box(.162, W - .162, .004, .10, CH - .15, CH, k.end, 'bt'); b.box(.162, W - .162, .004, .10, .012, .16, k.end, 'b'); corr(b, .10, W - .10, .008, .16, CH - .15, k.end, .25, .11, .104, .045)
     with b.at(x=-h, y=HW, rot=-90):
         if left: door_end(b, k, left == 'doors')
+    with own(b, 77), b.at(rot=180):                                           # long side at the back: posts, rails, the same sheet; underside with its cross members
+        for s in (-1, 1): xa, xb = sorted((s * (h - .004), s * n0)); b.box(xa, xb, y0 + .005, y0 + .20, cz, CH - cz, k.back, 'btu')
+        b.box(-h + cx, h - cx, y0 + .003, y0 + .06, CH - .062, CH, k.back, 'btlr'); b.quad((-h + cx, y0 + .008, .015), (h - cx, y0 + .008, .015), (h - cx, y0 + .008, .16), (-h + cx, y0 + .008, .16), k.back); b.quad((-h + cx, y0 + .008, .16), (h - cx, y0 + .008, .16), (h - cx, y0 + .05, .172), (-h + cx, y0 + .05, .172), k.back)
+        corr(b, -n0, n0, y0 + .012, .16, CH - .062, k.back); b.quad((-h + .01, -y0 - .01, .03), (h - .01, -y0 - .01, .03), (h - .01, y0 + .01, .03), (-h + .01, y0 + .01, .03), k.under)
 
 
 def ride(b, top, surf, kind='ride', **kw): b.extras.update(dict(kind=kind, top=[[round(float(x), 4), round(float(z), 4)] for x, z in top], surf=surf, **kw)); return b
@@ -448,6 +486,7 @@ def crate(b, x, y, z, w, d, h, text=None, rot=0, m=None):
         st = None if not text else once('st' + text, lambda: _stencil(text)); b.box(-w / 2 + t, w / 2 - t, -d / 2 + t, d / 2 - t, .0, h - t, m if not st else st, 'tu'); b.box(-w / 2 + t, w / 2 - t, -d / 2 + t, d / 2 - t, h - t, h - t * .5, M.pine_v, 'u')
         for x0, x1 in ((-w / 2, -w / 2 + fw), (w / 2 - fw, w / 2)): b.box(x0, x1, -d / 2, -d / 2 + t, 0, h, M.pine_v, 'b'); b.box(-w / 2 if x0 < 0 else w / 2 - t, -w / 2 + t if x0 < 0 else w / 2, -d / 2 + t, d / 2, 0, fw, m); b.box(-w / 2 if x0 < 0 else w / 2 - t, -w / 2 + t if x0 < 0 else w / 2, -d / 2 + t, d / 2, h - fw, h, m)
         for z0 in (0, h - fw): b.box(-w / 2 + fw, w / 2 - fw, -d / 2, -d / 2 + t, z0, z0 + fw, m, 'b')
+        with own(b, 93): b.quad((w / 2, -d / 2 + t, h - fw), (-w / 2, -d / 2 + t, h - fw), (-w / 2, -d / 2 + t, h), (w / 2, -d / 2 + t, h), M.pine_v); [b.quad((x + t, -d / 2 + t, 0), (x, -d / 2 + t, 0), (x, -d / 2 + t, h - fw), (x + t, -d / 2 + t, h - fw), M.pine_v) for x in (-w / 2, w / 2 - t)]
         beam(b, (-w / 2 + t * .5, d / 2 - fw, fw), (-w / 2 + t * .5, -d / 2 + t, h - fw), fw * .8, t * .9, M.pine, (-1, 0, 0), False); L = math.hypot(w - 2 * fw, h - 2 * fw); beam(b, (-w / 2 + fw, -d / 2 + t * .5, fw), (w / 2 - fw, -d / 2 + t * .5, h - fw), fw * .8, t * .9, M.pine, (0, -1, 0), False)
 
 
@@ -466,7 +505,7 @@ def container_open():
     for hh in holes: b.quad((hh[0], y0 + .305, hh[2]), (hh[1], y0 + .305, hh[2]), (hh[1], y0 + .305, hh[3]), (hh[0], y0 + .305, hh[3]), M.dark)
     b.quad((-h + .1, y0 + .006, .165), (h - .1, y0 + .006, .165), (h - .1, HW - .06, .165), (-h + .1, HW - .06, .165), fl, .5); b.quad((-h + .1, HW - .06, CH - .05), (h - .1, HW - .06, CH - .05), (h - .1, y0, CH - .05), (-h + .1, y0, CH - .05), inn, .5); corr(b, -h + .12, h - .12, HW - .10, .165, CH - .05, inn, .556, .22, .20, .036)
     with b.at(x=-h + .185, y=y0 + .05, rot=90): b.quad((0, 0, .165), (2.36, 0, .165), (2.36, 0, CH - .05), (0, 0, CH - .05), inn)
-    with b.at(x=h - .185, y=HW, rot=-90): b.quad((0, 0, .165), (2.36, 0, .165), (2.36, 0, CH - .05), (0, 0, CH - .05), inn)
+    with b.at(x=h - .185, y=HW, rot=-90): b.quad((.06, 0, .165), (2.36, 0, .165), (2.36, 0, CH - .05), (.06, 0, CH - .05), inn)
     for s in (-1, 1):                                                         # leaves: the outer pair stands out towards the camera, folded once
         for i, (off, a) in enumerate(((0, 97 if s < 0 else 84), (.075, 101 if s < 0 else 80))):
             with b.at(x=s * (h - .175 - off), y=y0 - .012, rot=-a if s < 0 else a): sd = 1 if s < 0 else -1; x0, x1 = sorted((0, sd * 1.36)); z0, z1 = .19, 2.46; b.box(x0, x1, -.02, .02, z0, z1, p, 'fb'); f = .07; [b.box(u0, u1, -.024, .024, z0 + .01, z1 - .01, p) for u0, u1 in ((x0, x0 + f), (x1 - f, x1))]; [b.box(x0 + f, x1 - f, -.024, .024, v0, v1, p) for v0, v1 in ((z0 + .01, z0 + .1), (z1 - .1, z1 - .01))]; corr(b, x0 + f, x1 - f, -.012, z0 + .1, z1 - .1, p, .30, .10, .10, .020); b.quad((x1 - f, .016, z0 + .1), (x0 + f, .016, z0 + .1), (x0 + f, .016, z1 - .1), (x1 - f, .016, z1 - .1), inn, .5); xr = x0 + .93 if sd > 0 else x1 - .93; [b.tube([(xr, yy, z0 - .02), (xr, yy, z1 + .03)], .017, M.gal, 6) for yy in (-.05,)]; b.box(xr - .22, xr + .02, -.066, -.054, 1.08, 1.115, M.gal)
@@ -515,6 +554,9 @@ def container_ramp():
         for (xa, za), (xb, zb) in zip(pts, pts[1:]):
             h0, h1 = min(.20, za - .004), min(.20, zb - .004)
             if h1 > .01: b.face([(xa, y, za - .012 - h0), (xb, y, zb - .012 - h1), (xb, y, zb - .010), (xa, y, za - .010)], hz if y == y0 else st, None, .5); b.quad((xb, y, zb - .012 - h1), (xa, y, za - .012 - h0), (xa, y + .06, za - .012 - h0), (xb, y + .06, zb - .012 - h1), st)
+    for (xa, za), (xb, zb) in zip(pts, pts[1:]):                              # … and the rear one from behind
+        h0, h1 = min(.20, za - .004), min(.20, zb - .004)
+        if h1 > .01: b.quad((xb, y1, zb - .012 - h1), (xa, y1, za - .012 - h0), (xa, y1, za - .010), (xb, y1, zb - .010), st, .5)
     n = 9
     for i in range(n): x = x0 + 1.5 + (Lr - 1.7) * i / (n - 1); z = zt(x) - .014; b.box(x - .035, x + .035, y0 + .06, y1 - .06, z - .10, z, st, 't')
     cols = [x0 + 2.55, x0 + 3.75, x0 + 4.95, xe - .10]
@@ -774,7 +816,7 @@ def kicker_wood():
     b = B('kicker_wood', 221); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; r = b.r; mk = [(chevrons('#f4efe2', 1.8, 3, .62, .24, '#e8653a'), 't', -.72, 1.05, -.78, 1.02)]; pa, pb = over(M.plank, 'kw_a', mk, tyres=.8, seed=61), over(M.pine, 'kw_b', mk, tyres=.8, seed=61); zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
     for i, (p, q) in enumerate(zip(P, P[1:])):                                # one plank per step, laid across, ends never flush
         L = math.hypot(q[0] - p[0], q[1] - p[1]); a = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])); u0, u1 = r.uniform(-.03, .03, 2); m = pa if i % 5 else pb; t = min(.036, max(.006, p[1] * .8 + .004))
-        with b.at(p[0], 0, p[1], ry=-a): b.box(0, L - .008, y0 + u0, y1 + u1, -t, 0, m, 'u' if p[1] < .05 else ''); b.quad((L - .008, y0, -.0045), (L, y0, -.0045), (L, y1, -.0045), (L - .008, y1, -.0045), M.dark)
+        with b.at(p[0], 0, p[1], ry=-a): b.box(0, L - .008, y0 + u0, y1 + u1, -t, 0, m, 'u' if p[1] < .05 else ''); b.quad((L - .008, y0, -.0045), (L, y0, -.0045), (L, y1, -.0045), (L - .008, y1, -.0045), M.dark); p[1] < .05 and b.quad((0, y1 + u1, -t), (L - .008, y1 + u1, -t), (L - .008, y0 + u0, -t), (0, y0 + u0, -t), m, .5)
     for y in (y0 + .12, .18, y1 - .16): curved_beam(b, P, y, .045, .038, .20, M.pine)
     e = P[-1]; b.box(e[0] - .004, e[0] + .012, y0 - .02, y1 + .02, e[1] - .16, e[1] - .004, hazard('l_hz_rw', '#d8402c', '#efe9dc', .14, 4))
     legs(b, [-.12, .66, 1.42], [y0 + .07, y1 - .06], lambda x: zt(x) - .10, z1=.15); b.box(-1.62, -1.42, y0, y1, -.01, .004, M.steel)
@@ -836,6 +878,7 @@ def bank_ramp():
     side = over(S.concrete('bk_c1', '#a39e92', boards=.14, stain=.75, seed=51), 'bk_side', [(g, 'f', -.75, 2.05, .16, .98, 2.0), (n.lin(), 'f', 2.05, 2.75, 1.95, 2.2)], cracks=.7, drops=drops, moss=.7, seed=51); top = over(S.concrete('bk_c2', '#98948a', panel=2.0, stain=.5, seed=52), 'bk_top', [(chevrons('#f0b83a', 1.9, 3, .70, .26), 't', -1.55, .85, -.55, 1.35), (ahead(_tag('DALGA', 'bk', 2.6, 1.0, ('#ffe9b0', '#ff9d3d', '#d8405a'))), 't', 1.0, 1.95, -.85, 1.75)], tyres=1.0, cracks=.9, dust=.3, scuff=.6, seed=52); solid(b, P, y0, y1, top, side)
     zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P]))
     curved_beam(b, P[3:], y0 - .008, .010, -.001, .050, M.steel); b.box(2.955, 3.006, y0 - .006, y1, CH - .06, CH + .001, hazard('l_hz1', seed=1), 'b'); b.box(2.30, 2.46, y0 - .10, y0, 1.32, 1.48, M.dark, 'b'); b.tube([(2.38, y0 + .02, 1.40), (2.38, y0 - .12, 1.39)], .07, M.rust, 10)
+    b.quad((-3, y1, 0), (3, y1, 0), (3, y0, 0), (-3, y0, 0), M.dark, .5)
     for x, z in ((-1.9, .02), (-.25, 0), (1.35, 0), (2.72, 0)): weeds(b, x, y0 - .05, 0, 10, .2, int(x * 10) % 7)
     pts = [(x, 2.32, zt(x) + .95) for x in (-1.4, xs - 3, 2.95)]; b.tube(pts, .024, M.gal, 7, caps=True); b.tube([(x, y, z - .45) for x, y, z in pts], .019, M.gal, 6)
     for x in (-1.4, -.1, 1.2, xs - 3, 2.95): b.tube([(x, 2.32, zt(x) - .03), (x, 2.32, zt(x) + .95)], .024, M.gal, 6)
@@ -849,6 +892,7 @@ def funbox_8():
     for dy, c in ((.30, '#f4efe2'), (.20, '#ffcf4a'), (.10, '#f0703c'), (0, '#23404f')): ar.poly([(x, y + dy) for x, y in w] + [(8.2, -.1), (-.2, -.1)], c)
     emblem(ar, 'marti', 3.05, .86, .20, '#f4efe2'); emblem(ar, 'marti', 5.15, .92, .14, '#f4efe2'); emblem(ar, 'yunus', 4.1, .80, .20, '#23404f'); base = S.paintwood('fb_side0', WHITE, 'u', 0, .45, 61, tint=1.0); fr = _panelmat('fb_side', base, [(ar.lin(), -4, 4, 0, 1.2)], 61)
     solid(b, P, y0, y1, ply('fb_top', '#bf9562', 62, marks=[(chevrons('#e8653a', 1.8, 2, .62, .24, '#24606f'), .75, 2.30, -.85, .95), (ahead(_tag('LİMAN', 'fb', 2.2, .95, ('#d8fff4', '#4fd0c0', '#1b7f9e'))), 3.40, 4.35, -1.05, 1.15)]), fr); curved_beam(b, P, y0 - .006, .008, -.0008, .034, M.gal)
+    b.quad((-4, y1, 0), (4, y1, 0), (4, y0, 0), (-4, y0, 0), M.dark, .5)
     for x in np.arange(-3.0, 3.1, 1.22): z = float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); b.box(x - .004, x + .004, y0 - .003, y0 + .001, 0, z - .03, M.dark, 'bu')
     L = [(x, z + .34) for x, z in P[4:-4]]; led = _panelmat('fb_ledge', S.paintwood('fb_l0', '#24606f', 'u', 0, .5, 63, tint=0), [], 63); y2, y3 = 1.36, 1.78
     for (xa, za), (xb, zb) in zip(L, L[1:]): b.quad((xa, y2, za), (xb, y2, zb), (xb, y3, zb), (xa, y3, za), led, .5); b.quad((xa, y2, za - .36), (xb, y2, zb - .36), (xb, y2, zb), (xa, y2, za), led, .5); b.quad((xb, y3, 0), (xa, y3, 0), (xa, y3, za), (xb, y3, zb), led)
@@ -894,6 +938,9 @@ def pallet_pile(b, x, y, n, z=0.0, L=1.2, D=.8, seed=0, top=True):
         with b.at(x + ox, y + oy, z + i * .144, rot=a):
             b.box(-L / 2, L / 2, -D / 2, D / 2, .122, .144, m, 'b'); b.box(-L / 2, L / 2, -D / 2, -D / 2 + .10, 0, .022, m, 'b'); b.box(-L / 2, L / 2, D / 2 - .10, D / 2, 0, .022, m); b.box(-L / 2, L / 2, -.05, .05, 0, .022, m)
             for cx in (-.5275, 0, .5275): b.box(cx - .0725, cx + .0725, -D / 2, D / 2, .100, .122, mv, 'b'); b.box(cx - .0725, cx + .0725, -D / 2, -D / 2 + .10, .022, .100, mv, 'tu'); b.box(cx - .0725, cx + .0725, -.05, .05, .022, .100, mv, 'tu')
+            with own(b, 87 + i):                                              # from behind
+                b.box(-L / 2, L / 2, -D / 2, D / 2, .122, .144, m, 'flrtu'); b.box(-L / 2, L / 2, -D / 2, -D / 2 + .10, 0, .022, m, 'flrtu')
+                for cx in (-.5275, 0, .5275): b.box(cx - .0725, cx + .0725, -D / 2, D / 2, .100, .122, mv, 'flrtu'); b.box(cx - .0725, cx + .0725, D / 2 - .10, D / 2, .022, .100, mv, 'tu')
 
 
 def pallet_stack_ramp():
@@ -978,6 +1025,7 @@ def winch(b, x, y, z, m=None):
     with b.at(x - .50, y, z + .52, ry=90): b.lathe([(0, 0), (.36, 0), (.36, .04), (.20, .05), (.20, .95), (.36, .96), (.36, 1.0)], m, 16); b.lathe([(.27, .06), (.275, .30), (.262, .60), (.27, .94)], M.steel, 16)
     with b.at(x + .60, y, z + .52, ry=90): b.lathe([(.17, 0), (.17, .34), (.12, .38), (0, .38)], M.blue, 12)
     b.tube([(x - .7, y - .46, z + .12), (x - .7, y - .50, z + 1.0)], .015, M.red, 5, caps=True)
+    with own(b, 81), b.at(x + .60, y, z + .52, ry=90): b.lathe([(0, 0), (.17, 0)], M.blue, 12)
 
 
 def lifebuoy(b, x, y, z, R=.30, rot=0, m1=None):
@@ -1066,6 +1114,8 @@ def flatbed_truck():
     b.tube([(xa - .30, ya + .02, .34), (xa - .30, ya + .02, D - .42)], .015, M.yellow, 5)
     for x in np.linspace(-h + .3, h - .3, 7): b.box(x - .03, x + .03, y1 - .08, y1 - .02, D, D + .55, M.orange, 'u')
     for z in (.22, .46): cablex(b, np.linspace(-h + .3, h - .3, 7), y1 - .05, D + z, M.steel)
+    for x in (-3.35, -1.95, -.55, .85, 2.25): tyreback(b, x, 1.45, .43, .43, .30, M.rubber, bd, 12, .24); b.face([(x + .37 * math.cos(t), 1.165, .43 + .37 * math.sin(t)) for t in -np.arange(12) * math.pi / 6], M.rubber, None, .5)
+    b.quad((-4.05, .75, .42), (-5.10, .75, .42), (-5.10, .75, D - .42), (-4.05, .75, D - .42), bd, .5)
     b.box(-3.3, -2.5, 1.12, 1.52, D, D + .32, M.green, 'u'); b.box(-3.32, -2.48, 1.10, 1.54, D + .32, D + .36, M.green, 'u'); coil(b, 2.6, 1.28, D, .26, .024, 3, 3, M.rope_b, 3)
     return ride(b, [(-h, D), (h, D)], 'wood')
 
@@ -1269,6 +1319,7 @@ def louver(b, x, z, r, y, m, ring):
 def propeller(b, x, y, z, R, m, blades=4, a0=0):
     """Ship's propeller, axis along the local z."""
     b.lathe([(.16 * R, -.16 * R), (.20 * R, 0), (.17 * R, .22 * R), (.09 * R, .32 * R), (0, .33 * R)], m, 14, x, y, z)
+    with own(b, 92): b.lathe([(0, z - .16 * R), (.16 * R, z - .16 * R)], M.dark, 14, x, y)
     for i in range(blades):
         t0 = math.radians(a0 + 360 * i / blades)
         def f(u, v, t0=t0): r = R * (.15 + .85 * v); w = (.62 + .38 * math.sin(math.pi * v ** .8)) * (1 if v < .8 else math.sqrt(max(.04, 1 - ((v - .8) / .205) ** 2))); t = t0 + (u - .5) * w * 1.25 + .16 * v; return (x + r * math.cos(t), y + r * math.sin(t), z + (u - .5) * R * .42 * (1 - .55 * v) + .03 * R)
@@ -1284,6 +1335,7 @@ def stork(b, x, y, z, s=1.0, rot=0):
 def standout(b, x, y0, y1, z0, z1, art, name, bracket=True, age=.4):
     """Sign plate at right angles to a front (y0 < y1 <= 0): the upright camera reads it from the left."""
     b.box(x - .02, x + .02, y0, y1, z0, z1, M.black, 'fbut'); b.quad((x - .022, y1, z0), (x - .022, y0, z0), (x - .022, y0, z1), (x - .022, y1, z1), S.printed(name, art.lin(), age), .5)
+    with own(b, 99): b.box(x - .02, x + .02, y0, y1, z0, z1, M.black, 'lrbu')
     if bracket: b.tube([(x, 0, z1 + .10), (x, y0 - .06, z1 + .10)], .022, M.black, 6, caps=True); b.tube([(x, 0, z1 + .55), (x, (y0 + y1) / 2, z1 + .10)], .012, M.black, 4); [b.box(x - .008, x + .008, y - .012, y + .012, z1, z1 + .10, M.black) for y in (y0 + .08, y1 - .08)]; b.box(x - .04, x + .04, -.02, 0, z1 + .02, z1 + .62, M.black, 'b')
 
 
@@ -1354,7 +1406,20 @@ def warehouse_a():
     for z in (6.9, 8.6, 10.3, 11.9): ra = 1.02 - .24 * (z - 4) / (H - 5) + .012; b.lathe([(ra, z), (ra + .006, z + .01), (ra + .004, z + .09), (ra - .004, z + .10)], M.rust, N, xc, yc)
     nest = S.wood('l_nest', '#7d684c', 'u', 0, .8, 22); q = np.random.default_rng(4); b.lathe([(.80, H - .22), (1.0, H + .02), (1.02, H + .16), (.86, H + .22), (.60, H + .12), (0, H + .10)], nest, 14, xc, yc)
     for i in range(26): a = q.uniform(0, 6.28); e = a + q.uniform(.5, 1.0) * q.choice((-1, 1)); rr = q.uniform(.98, 1.10); z = H + q.uniform(-.06, .20); b.tube([(xc + rr * math.cos(a), yc + rr * math.sin(a), z), (xc + rr * 1.05 * math.cos(e), yc + rr * 1.05 * math.sin(e), z + q.uniform(-.10, .14))], .014, nest, 3)
-    stork(b, xc - .1, yc - .1, H + .12, 1.15, 200); b.extras.update(kind='large', door=6.4, floors=1); return b
+    stork(b, xc - .1, yc - .1, H + .12, 1.15, 200)
+    with own(b, 83):
+        k_ = .10; side2 = over(S.brick('wa_brr', '#9d5a40', '#73402f', '#a59681', dirt=.8, seed=313), 'wa_brickr', cracks=.5, moss=.35, side='r', drops=[(y, z, l, w_, .7) for y, z, l, w_ in ((1.5, 1.3, .8, .06), (3.2, 5.6, 2.6, .10), (5.9, 5.6, 2.2, .08), (7.4, 1.3, .9, .06))], seed=313, stain='#4d3d30')
+        with b.at(W, 0, 0, rot=90):                                           # right side: two windows between three piers, plinth, cornice, a flue pipe
+            sw = [(.92, 2.82, 1.35, 4.35, .36), (5.90, 7.90, 1.35, 4.35, .38)]; b.wall(0, D, 0, E, k_, sw, side2, .26, side2, [(0, low + .08), (D, low + .08)])
+            for xa, xb, za, zb, rise in sw: archring(b, xa, xb, zb - rise, rise, k_, ub, d=.05); b.bevbox(xa - .12, xb + .12, -.03, .36, za - .13, za, st, .02, 'b'); factory_window(b, xa, xb, za, zb, rise, .32, gl, steel, 4, 4)
+            for x0, x1 in ((0, .56), (4.08, 4.64), (D - .56, D)): b.box(x0, x1, 0, k_, 0, low + .06, side2, 'btu')
+            b.box(-.02, D, -.03, k_ + .02, E - .02, E + .08, st, 'bl'); b.box(0, D, -.015, k_, 0, .52, base, 'bu'); b.quad((-.06, -.001, -4), (D, -.001, -4), (D, -.001, 0), (-.06, -.001, 0), base, .5)
+            b.tube([(3.42, .16, 4.7), (3.42, .02, 4.7), (3.42, .02, .5)], .055, M.rust, 6); [b.box(3.33, 3.51, -.05, k_, z, z + .05, M.steel, 'b') for z in (1.4, 3.6)]
+        b.quad((go[0], .34, 0), (go[0], 2.4, 0), (go[0], 2.4, go[3]), (go[0], .34, go[3]), side); b.quad((go[0], 2.4, go[3]), (go[1], 2.4, go[3]), (go[1], .34, go[3]), (go[0], .34, go[3]), S.flat('wa_in', '#1d1a18', .9)); b.quad((go[0], -.06, .005), (go[1], -.06, .005), (go[1], .36, .005), (go[0], .36, .005), st)
+        b.box(W - k_ - .02, W + .03, .02, D, low - .04, low + .13, M.gal, 'l'); b.quad((0, D, -4), (W, D, -4), (W, -.06, -4), (0, -.06, -4), M.dark, .5)
+        b.quad((W - .001, -.09, E - .16), (W - .001, 0, E - .16), (W - .001, 0, E - .02), (W - .001, -.09, E - .02), br)
+        b.face([(W, D, 0), (0, D, 0), (0, D, E)] + [(x, D, z) for x, z in top] + [(W, D, E)], side2)
+    b.extras.update(kind='large', door=6.4, floors=1); return b
 
 
 def hook(b, x, y, z, s=1.0, m=None):
@@ -1365,6 +1430,7 @@ def hook(b, x, y, z, s=1.0, m=None):
 def lampion(b, x, y, z, out=.75, m=None):
     """Enamel yard lamp on a bent pipe."""
     m = m or M.black; w = S.flat('l_enamel', '#2f6a57', .35, dirt=.2); b.box(x - .06, x + .06, y - .02, y + .02, z - .10, z + .10, m, 'b'); b.tube([(x, y, z), (x, y - out * .4, z + .22), (x, y - out * .8, z + .22), (x, y - out, z + .08)], .018, m, 6); b.lathe([(.21, -.10), (.19, -.06), (.07, .02), (.05, .09), (0, .10)], w, 14, x, y - out, z); b.lathe([(0, -.115), (.06, -.10), (.07, -.06)], M.lamp, 10, x, y - out, z)
+    with own(b, 91): b.lathe([(.06, -.064), (.209, -.099)], S.flat('l_enamel_in', '#e4e0d4', .4, dirt=.3), 14, x, y - out, z)
 
 
 def clad(m, name, pitch=.25, depth=.032, along='x', seam=1.0, screws=0.0):
@@ -1456,6 +1522,22 @@ def warehouse_b():
         b.box(xa - .25, xb + .25, -1.05, -.06, 0, z0, conc, 'blr' + 'u'); [b.box(xb + .25, xb + .25 + .28 * (3 - i), -1.05, -.06, 0, z0 * i / 3, conc, 'bru') for i in (1, 2)] ; [b.tube([(x, -1.0, z0), (x, -1.0, z0 + .95)], .02, M.yellow, 6) for x in (xa - .2, xb + .2)]; b.tube([(xa - .2, -1.0, z0 + .95), (xb + .2, -1.0, z0 + .95)], .02, M.yellow, 6, caps=True); b.tube([(xa - .2, -1.0, z0 + .5), (xb + .2, -1.0, z0 + .5)], .014, M.yellow, 5)
         lampion(b, (xa + xb) / 2, -.02, 3.62, .6, M.steel); b.box(10.30, 10.70, -.18, 0, 1.6, 2.2, M.grey, 'b'); b.tube([(10.5, -.08, 2.2), (10.5, -.08, 5.9)], .022, M.gal, 5); louver(b, 8.55, 5.35, .34, 0, trim, trim); b.box(0, D, -.05, 0, .52, .60, trim, 'bu')
     hs_ = Art(1.15, .80, 200, '#2b3d4a'); hs_.rect(.03, .03, 1.12, .77, '#efeae0', .04); hs_.rect(.055, .055, 1.095, .745, '#2b3d4a', .03); hs_.text('DEPO 2', .575, .47, .40, '#ffcf4a', 'BarlowCondensed-800i', max_width=.95); hs_.text('YÜKLEME', .575, .18, .19, '#efeae0', 'BarlowCondensed-700', max_width=.95); standout(b, .30, -1.45, -.30, 5.30, 6.10, hs_, 'wb_hang')
+    with own(b, 84):
+        ar = Art(11, 7.9, 60); wr = curve([(-.5, 5.55), (1.6, 5.75), (4.2, 5.20), (6.8, 5.70), (9.4, 5.25), (11.6, 5.7)], 10); [ar.line([(x, z + dy) for x, z in wr], w_, '#f4f0e6') for dy, w_ in ((0, .30), (-.38, .10))]; ar.text('2', 2.0, 2.75, 3.4, '#f4f0e6', 'BarlowCondensed-800i')
+        side2 = clad(paint('wb_sider', WHITE, .6, 334, 1.0, [(ar.lin(), 'r', 0, 11, 0, 7.9, 2.0)], [(6.4, .9, .4, .3, .05)], [(y, 6.1, 1.3, .05, .8) for y in (1.0, 3.6, 6.2, 9.1)], 'r', low=1.0, age=.9, grain=.4), 'wb_sider2', .25, .034, 'y', screws=1.45)
+        with b.at(W, 0, 0, rot=90):                                           # right side: plinth, high windows, a door to the yard, downpipe
+            b.quad((0, 0, p0), (D, 0, p0), (D, 0, E), (0, 0, E), side2, .5); b.quad((-.06, -.06, -4), (D, -.06, -4), (D, -.06, 0), (-.06, -.06, 0), conc, .5); b.quad((-.06, -.06, 0), (D, -.06, 0), (D, -.06, p0), (-.06, -.06, p0), conc, .5); b.quad((-.06, -.06, p0), (D, -.06, p0), (D, 0, p0), (0, 0, p0), conc)
+            for xa in (3.9, 6.6): xb, za, zb = xa + 1.95, 4.0, 4.84; b.quad((xa, -.02, za), (xb, -.02, za), (xb, -.02, zb), (xa, -.02, zb), wg); [b.box(x, x + .06, -.08, 0, za - .06, zb + .06, trim, 'btu') for x in (xa - .06, (xa + xb) / 2 - .03, xb)]; b.box(xa - .10, xb + .10, -.12, 0, zb + .06, zb + .12, trim, 'b'); b.box(xa - .06, xb + .06, -.10, 0, za - .07, za, trim, 'b')
+            xa, xb = 7.05, 8.0; b.box(xa, xb, -.05, 0, p0, p0 + 2.12, paint('wb_door', '#2f6d86', .6, 330, 0, side='u', age=.8), 'bu'); [b.box(x, x + .08, -.10, 0, p0, p0 + 2.20, trim, 'bu') for x in (xa - .08, xb)]; b.box(xa - .12, xb + .12, -.34, 0, p0 + 2.20, p0 + 2.28, trim, 'b'); [b.box(xa - .1, xb + .1, -.36 + .15 * i, -.06, 0, p0 * (i + 1) / 2 - .02, conc, 'bu') for i in (0, 1)]
+            b.tube([(10.6, -.10, E - .3), (10.6, -.10, .6)], .06, trim, 6); b.box(0, D, -.05, 0, .52, .60, trim, 'bu')
+        b.quad((W, -.06, -4), (W + .06, -.06, -4), (W + .06, -.06, p0), (W, -.06, p0), conc)
+        for x0, x1, z0_, z1_ in ((-ov, 0, E - ov * sl + .02, E + .02), (W, W + ov, E + .02, E - ov * sl + .02)): b.quad((x0, D, z0_), (x1, D, z1_), (x1, -.28, z1_), (x0, -.28, z0_), trim)      # soffits
+        b.box(W + ov - .14, W + ov + .02, -.3, D, E - .20, E - ov * sl + .094, trim, 'l'); b.quad((-ov, D, E - ov * sl), (-ov, -.3, E - ov * sl), (-ov, -.3, E - ov * sl + .098), (-ov, D, E - ov * sl + .098), trim)      # gutter, fascia
+        b.quad((0, -.006, E - .04), (W / 2, -.006, R_ - .04), (W / 2, -.006, R_ + .085), (0, -.006, E + .085), trim); b.quad((W / 2, -.006, R_ - .04), (W, -.006, E - .04), (W, -.006, E + .085), (W / 2, -.006, R_ + .085), trim)
+        for i_, (x0, x1) in enumerate(xd): b.quad((x0, -.06, .006), (x1, -.06, .006), (x1, .14, .006), (x0, .14, .006), conc); i_ != 1 and b.quad((x0, .13, 0), (x1, .13, 0), (x1, .13, .05), (x0, .13, .05), M.black)
+        x0, x1 = xd[1]; b.quad((x0, y2, 3.2), (x1, y2, 3.2), (x1, .12, 3.2), (x0, .12, 3.2), dk)
+        for x, sg in ((.5, -1), (W - .5, 1)): q = [(x, -1.75, zc - .34), (x, 0, zc + .02), (x, 0, zc + .06), (x, -1.75, zc - .14)]; b.quad(*(q if sg > 0 else (q[1], q[0], q[3], q[2])), trim)
+        b.face([(W, D, 0), (0, D, 0), (0, D, E), (W / 2, D, R_), (W, D, E)], side2); b.quad((-.06, D, -4), (W + .06, D, -4), (W + .06, -.06, -4), (-.06, -.06, -4), M.dark, .5)
     b.extras.update(kind='large', door=9.0, floors=1); return b
 
 
@@ -1527,6 +1609,13 @@ def office():
     b.box(x0 - .55, x1 + .55, y0 - .60, y1 + .4, zt, zt + .16, k.trim); b.box(x0 - .50, x1 + .50, y0 - .55, y1 + .35, zt + .16, zt + .20, fl, 'u'); zr = zt + .18
     rail(b, x0 - .35, x1 + .35, y0 - .40, zr, M.white, .8, 1.0, toe=False); xm = 7.1; b.lathe([(.09, 0), (.06, 1.3)], M.white, 8, xm, 2.0, zr); b.bevbox(xm - .16, xm + .16, 1.84, 2.16, zr + 1.3, zr + 1.55, M.white, .03); b.bevbox(xm - .95, xm + .95, 1.93, 2.07, zr + 1.57, zr + 1.72, M.white, .03)
     b.tube([(5.6, 3.0, zr), (5.6, 3.0, zr + 2.6)], .028, M.gal, 6); [b.tube([(5.6 - w_, 3.0, zr + z_), (5.6 + w_, 3.0, zr + z_)], .010, M.gal, 4) for w_, z_ in ((.35, 1.6), (.25, 2.0), (.18, 2.35))]; b.lathe([(0, 0), (.30, .10), (.36, .30), (.30, .52), (0, .66)], M.white, 14, 8.3, 2.6, zr)
+    with own(b, 85):                                                          # right side and back of the look-out, parapets
+        for i in range(3): ya, yb = y0 + (y1 - y0) * i / 3, y0 + (y1 - y0) * (i + 1) / 3; g = lambda y: y + (y - (y0 + y1) / 2) / (y1 - y0) * 2 * o; b.quad((x1, ya, zs), (x1, yb, zs), (x1 + o, g(yb), zt), (x1 + o, g(ya), zt), gl)
+        for i in range(4): xa, xb = x0 + (x1 - x0) * i / 4, x0 + (x1 - x0) * (i + 1) / 4; f = lambda x: x + (x - (x0 + x1) / 2) / (x1 - x0) * 2 * o; b.quad((xb, y1, zs), (xa, y1, zs), (f(xa), y1 + o, zt), (f(xb), y1 + o, zt), gl)
+        for i in range(1, 4): y = y0 + (y1 - y0) * i / 3; beam(b, (x1, y, zs), (x1 + o, y + (i / 1.5 - 1) * o, zt), .06, .06, k.trim, caps=False)
+        for i in range(1, 4): x = x0 + (x1 - x0) * i / 4; beam(b, (x, y1, zs), (x + (i / 2 - 1) * o, y1 + o, zt), .06, .06, k.trim, caps=False)
+        b.box(W - .22, W, .22, D, h, h + .52, k.wall, 'fbu'); b.box(W - .26, W + .03, .26, D, h + .52, h + .60, k.trim, 'fb'); b.box(.22, W - .22, D - .22, D, h, h + .52, k.wall, 'lru'); b.box(.26, W - .26, D - .26, D, h + .52, h + .60, k.trim, 'lr'); b.quad((W - .22, .22, h), (.22, .22, h), (.22, .22, h + .52), (W - .22, .22, h + .52), k.wall)
+        b.quad((W, D, 0), (0, D, 0), (0, D, h), (W, D, h), k.plain, .5); b.quad((0, D, -4), (W, D, -4), (W, -.05, -4), (0, -.05, -4), M.dark, .5)
     # mast with flags
     mx, my = 1.55, 1.35; b.lathe([(.075, 0), (.06, 3.2), (.035, 5.6), (.035, 5.62), (.06, 5.68), (0, 5.74)], M.white, 10, mx, my, h); b.tube([(mx - 1.15, my, h + 3.6), (mx + 1.15, my, h + 3.6)], .026, M.white, 6, caps=True); signalflags(b, (mx + 1.1, my, h + 3.6), (x0 - .45, y0 - .3, zt + .1), 6, seed=1, sag=.15); signalflags(b, (mx - 1.1, my, h + 3.6), (.25, .35, h + .75), 6, seed=4, sag=.10); signalflags(b, (mx, my, h + 5.5), (xm, 2.0, zr + 1.5), 9, seed=2, sag=.45)
     hs_ = Art(.86, .86, 220, '#1f4e79'); hs_.rect(.025, .025, .835, .835, '#e9c35a', .05); hs_.rect(.045, .045, .815, .815, '#1f4e79', .04); an = '#f4efe2'; hs_.ring(.43, .72, .065, .03, an); hs_.line([(.43, .66), (.43, .24)], .05, an); hs_.line([(.30, .57), (.56, .57)], .04, an); hs_.line(curve([(.20, .40), (.26, .27), (.43, .20), (.60, .27), (.66, .40)], 8), .05, an); hs_.text('LİMAN', .43, .115, .13, '#e9c35a', 'BarlowCondensed-700'); standout(b, .10, -1.08, -.22, 2.55, 3.41, hs_, 'of_hang')
@@ -1588,6 +1677,7 @@ def silos():
     for x in cx: b.tube([(x, ty + 1.0, zg), (x, cy, h + 1.8)], .20, gal, 8); [beam(b, (x + sx * .9, ty + .4, zg - .2), (x + sx * 1.15, ty + .4 + .1, h + .75), .10, .10, st) for sx in (-1, 1)]
     b.tube([(-4.4, ty + .5, th + .6), (cx[0] - .3, cy - .4, h + 1.75)], .16, gal, 8)
     with b.at(cx[2], cy - R_, 0): ladder(b, -1.0, .30, .4, h + .9, M.yellow, .42)
+    with own(b, 100): [b.lathe([(0, -.6), (R_ + .30, -.6)], M.dark, 28, x, cy) for x in cx]
     b.extras.update(kind='large'); return b
 
 
@@ -1634,8 +1724,14 @@ def tank_oil():
         for k0, k1 in ((-.22, .06),): sid = b._sid(); [b.quad(pt(R_ + .02, *P[i][:2], P[i][2] + k0), pt(R_ + .02, *P[i + 1][:2], P[i + 1][2] + k0), pt(R_ + .02, *P[i + 1][:2], P[i + 1][2] + k1), pt(R_ + .02, *P[i][:2], P[i][2] + k1), st, smooth=sid) for i in range(N)]
         for dz, rr in ((1.02, .024), (.56, .016)): b.tube([pt(R_, c, s_, z + dz) for c, s_, z in P], rr, st, 5)
         for i in range(0, N + 1, 3): c, s_, z = P[i]; b.tube([pt(R_, c, s_, z), pt(R_, c, s_, z + 1.02)], .02, st, 4); i % 6 == 0 and beam(b, pt(R_, c, s_, z - .12), pt(R0, c, s_, max(.2, z - .75)), .06, .06, st)
+    with own(b, 86):
+        for i in range(N): c0, s0, z0 = P[i]; c1, s1, z1 = P[i + 1]; z = z1 - .073; b.quad(pt(R0, c0, s0, z), pt(R0, c1, s1, z), pt(R1, c1, s1, z), pt(R1, c0, s0, z), M.gal); b.quad(pt(R1 + .005, c1, s1, z1 - .22), pt(R1 + .005, c0, s0, z0 - .22), pt(R1 + .005, c0, s0, z0 + .06), pt(R1 + .005, c1, s1, z1 + .06), st)
     # pipes
     for x, y0, m2 in ((-1.2, .02, M.gal), (1.1, -.05, M.gal)): b.tube([(x, cy - r + .1, .75), (x, y0 - .75, .75), (x + .35, y0 - .95, .75), (5.4, y0 - .95 + (.2 if x > 0 else -.25), .75)], .12, m2, 10); valve(b, x + 1.5, y0 - .95, .75, 1.0); [b.box(xx - .06, xx + .06, y0 - 1.05, y0 - .85, 0, .64, M.steel) for xx in (x + .7, x + 2.6)]
+    with own(b, 94):
+        b.lathe([(0, -.6), (r + .45, -.6)], M.dark, 40, 0, cy)
+        for x, y0 in ((-1.2, .02), (1.1, -.05)):
+            with b.at(5.38, y0 - .95 + (.2 if x > 0 else -.25), .75, ry=90): b.lathe([(.12, -.02), (.122, .012), (0, .012)], M.gal, 10)
     with b.at(-2.55, cy - math.sqrt(r * r - 2.55 ** 2) - .02, 1.0, rot=-34.5, rx=90): b.lathe([(.40, 0), (.40, .08), (.34, .10), (0, .11)], M.white, 16); [b.lathe([(.022, .10), (.022, .125), (0, .125)], M.steel, 5, .37 * math.cos(t), .37 * math.sin(t), 0) for t in np.arange(12) * math.pi / 6]
     for x, sd in ((-3.2, 3), (2.4, 5), (4.1, 7)): weeds(b, x, .1, 0, 9, .28, sd)
     b.extras.update(kind='large'); return b
@@ -1692,6 +1788,10 @@ class Hull:
         if deck: b.sheet(lambda u, v: (ins(u, 0, 1)[0], ins(u, 0, -1)[1] + (ins(u, 0, 1)[1] - ins(u, 0, -1)[1]) * v, zd(u) + .01), nu, 1, deck)
         if h.stern: b.sheet(lambda u, v: h.at(0, v, 1 - 2 * u) if v > 0 else h.at(0, 0, 1), 6, nv, transom or m); vi = lambda v: vd(0) + (1 - vd(0)) * v; b.sheet(lambda u, v: (h.at(0, vi(v))[0] + t, h.at(0, vi(v), 1)[1] * (2 * u - 1), h.at(0, vi(v))[2]), 1, 2, inner); x0, w0, z0 = h.at(0, 1)[0], h.half(0), h.sheer(0); b.quad((x0, -w0, z0), (x0 + t, -w0, z0), (x0 + t, w0, z0), (x0, w0, z0), inner)
 
+    def far(h, b, m, nu=16, nv=7):
+        """The side that looks away from the street; uv v is the height here as well, the paint needs it."""
+        b.sheet(lambda u, v: h.at(1 - u, v, 1), nu, nv, m)
+
     def line(h, v, n=16, off=.03, side=-1, u0=0, u1=1): return [(x, y + side * off, z) for x, y, z in (h.at(u0 + (u1 - u0) * i / n, v, side) for i in range(n + 1))]
 
 
@@ -1711,9 +1811,11 @@ def boatpaint(name, base='#ece7db', bands=(), bottom='#8a3427', seed=0, marks=()
 def tug():
     """Harbour tug, 14 m: rope fender on the bow, tyres along the side, wheelhouse, funnel, mast. The hull takes the paint."""
     b = B('tug', 391); h = Hull(14.0, 4.9, lambda u: 1.12 + .10 * (1 - u) ** 2 + 1.55 * max(0, (u - .35) / .65) ** 2.2, .75, 1.15, .45, .80, .22, .95, .46); n = Art(2.0, .84, 200); T.write(n.im, 'KARAYEL 3', n.p(1.0, .42), round(.42 * n.k), '#f4efe2', 'BarlowCondensed-700', 'mm', .03 * n.k, stroke=round(.022 * n.k), stroke_color='#1f3444'); n.d = ImageDraw.Draw(n.im); nt = Art(2.6, .78, 180); [(T.write(nt.im, s_, nt.p(1.3, y_), round(z_ * nt.k), '#f4efe2', 'BarlowCondensed-700', 'mm', .04 * nt.k, stroke=round(.020 * nt.k), stroke_color='#1f3444')) for s_, y_, z_ in (('KARAYEL 3', .53, .40), ('İSTANBUL', .16, .23))]; d = Art(.22, 1.0, 170); [d.text(str(k), .11, .1 + i * .26, .18, '#f4efe2', 'BarlowCondensed-700') for i, k in enumerate((2, 3, 4, 5))]
-    q = b.r; dr = [(x, z, L, w, .8) for x, z, L, w in zip(q.uniform(-6.6, 5.0, 22), q.uniform(.7, 1.3, 22), q.uniform(.3, .9, 22), q.uniform(.02, .05, 22))]; hull = boatpaint('tg_hull', WHITE, [(.90, 1.01, '#ece7da')], '#7d2f25', 392, [(n.shear(.216), 'f', 2.80, 4.80, .87, 1.71), (d.lin(), 'f', 4.75, 4.93, .15, 1.0), (nt.lin(), 'l', -1.30, 1.30, .28, 1.06)], wood=False, rust=.75, drops=dr, tint=1.0); inn = paint('tg_in', '#c9a24a', .7, 393, 0, side='u', age=.7); deck = over(paint('tg_deck', '#5c6f63', 1.0, 394, 0, side='t', age=.8), 'tg_deck2', dust=.2, scuff=.6, seed=394); cream = paint('tg_house', '#efe9da', .42, 395, 0, side='u', age=.8, low=0, grain=.45); och = paint('tg_och', '#d9912a', .5, 396, 0, side='u', age=.7); gl = cabglass(); wd = M.plank
+    q = b.r; dr = [(x, z, L, w, .8) for x, z, L, w in zip(q.uniform(-6.6, 5.0, 22), q.uniform(.7, 1.3, 22), q.uniform(.3, .9, 22), q.uniform(.02, .05, 22))]; hull = boatpaint('tg_hull', WHITE, [(.90, 1.01, '#ece7da')], '#7d2f25', 392, [(n.shear(.216), 'f', 2.80, 4.80, .87, 1.71), (d.lin(), 'f', 4.75, 4.93, .15, 1.0), (nt.lin(), 'l', -1.30, 1.30, .28, 1.06), (n.shear(-.216), 'b', -4.80, -2.80, .87, 1.71), (d.lin(), 'b', -4.93, -4.75, .15, 1.0)], wood=False, rust=.75, drops=dr, tint=1.0); inn = paint('tg_in', '#c9a24a', .7, 393, 0, side='u', age=.7); deck = over(paint('tg_deck', '#5c6f63', 1.0, 394, 0, side='t', age=.8), 'tg_deck2', dust=.2, scuff=.6, seed=394); cream = paint('tg_house', '#efe9da', .42, 395, 0, side='u', age=.8, low=0, grain=.45); och = paint('tg_och', '#d9912a', .5, 396, 0, side='u', age=.7); gl = cabglass(); wd = M.plank
     zd = lambda u: max(.62, h.sheer(u) - .72); h.build(b, hull, 22, 7, .07, inn, deck, zd); b.tube(h.line(1.0, 22, .03), .055, och, 7, caps=True); b.tube(h.line(.70, 22, .05, u1=.93), .075, M.rubber, 7, caps=True); b.tube(h.line(1.0, 22, -.03, 1), .05, och, 6)
-    for i in range(1, 11): u = i / 12; x, y, z = h.at(u, 1, 1); b.box(x - .02, x + .02, y - .16, y - .06, zd(u), z - .03, inn, 'bu')                      # bulwark frames on the far side
+    for i in range(1, 11):                                                    # bulwark frames on the far side, leaning with the hull
+        u = i / 12; x, y, z = h.at(u, 1, 1); k_ = (y - h.at(u, (zd(u) + h.draft) / (z + h.draft), 1)[1] + .02) / (z - .03 - zd(u)); sh = np.eye(4); sh[1, 2], sh[1, 3] = k_, -k_ * (z - .03)
+        with b.at(m=sh): b.box(x - .02, x + .02, y - .16, y - .08, zd(u), z - .03, inn, 'bu')
     # bow fender: thick rope pudding and tyres
     P = [h.at(u, .98) for u in (.90, .94, .975, 1.0)]; Q = [(x, -y, z) for x, y, z in P[::-1]]; b.tube([(x + .08, y - .05, z - .10) for x, y, z in P] + [(h.L / 2 + .16, 0, h.sheer(1) - .10)] + [(x + .08, y + .05, z - .10) for x, y, z in Q], .20, S.flat('l_pudding', '#3a3530', .95, vary=.35, dirt=.6), 9, caps=True)
     for u in (.12, .26, .40, .53, .66): x, y, z = h.at(u, .72); fender(b, x, y - .05, z - .02, .36, .22, max(.06, h.sheer(u) - z - .37))
@@ -1746,6 +1848,18 @@ def tug():
     for x, y in ((-5.9, -1.15), (-5.9, 1.15), (4.7, 0)): bollard(b, x, y, zd((x + 7) / 14), M.black, .8, 'bitts' if x < 0 else 'tee')
     coil(b, -4.9, -.85, zd(.15), .42, .034, 4, 3, M.rope, 2); coil(b, 4.0, -.75, zd(.79), .32, .03, 3, 2, M.rope_b, 4); b.tube([(-2.0, 0, 1.15), (-2.35, 0, 1.25), (-2.5, 0, 1.05)], .06, M.red, 7, caps=True); sx = h.at(0, 1)[0]; b.tube([(sx + .1, 0, h.sheer(0)), (sx - .35, 0, h.sheer(0) + 1.5)], .022, M.plank, 5); P2 = h.at(.86, 1, 1)
     anchor(b, 5.35, -1.0, 1.42, .55, M.black, flat=True)
+    with own(b, 80):                                                          # the far side: hull with rubbing strake and tyres, house, wheelhouse windows
+        h.far(b, hull, 22, 7); b.tube(h.line(.70, 22, .05, 1, u1=.93), .075, M.rubber, 6, caps=True)
+        for u in (.12, .30, .48, .66):
+            x, y, z = h.at(u, .72, 1)
+            with b.at(x, y, 0, rot=180): tyre(b, 0, -.10, z - .02, .36, .17, M.rubber, rx=90, n=12, plain=True); [b.tube([(sx * .16, -.10, z + .20), (sx * .11, -.03, z + .34 + max(.06, h.sheer(u) - z - .37))], .015, M.rust, 3) for sx in (-1, 1)]
+        with b.at(0, 0, 0, rot=180):
+            for x in (.35, -1.45, -2.35): port(b, x, -hy, 2.20, .19, cream, gl)
+            b.box(-.90, -.25, -hy - .035, -hy, z0 + .18, z0 + 1.95, och, 'b'); port(b, -.575, -hy - .035, 2.18, .13, och, gl); b.box(-.80, -.74, -hy - .07, -hy - .03, 1.55, 1.60, M.steel, 'b'); b.box(-hx1, -hx0, -hy - .02, -hy, z0, z0 + .14, och, 'b')
+            b.quad((.68, -.638, z1 + .72), (1.28, -.638, z1 + .72), (1.28, -.638, z1 + 1.32), (.68, -.638, z1 + 1.32), _emb('tg_emblem', '#d9912a', e))
+        b.box(wx0, wx1, -wy, wy, z1 + .1, zs, cream, 'flrtu'); b.box(wx0 - .02, wx1 + .02, -wy - .03, wy + .03, zs - .05, zs + .01, och, 'flrtu')
+        for i in range(3): xa, xb = wx0 + (wx1 - wx0) * i / 3, wx0 + (wx1 - wx0) * (i + 1) / 3; b.quad((xb, wy, zs), (xa, wy, zs), (lean(xa, 1), wy, zt), (lean(xb, 1), wy, zt), gl)
+        for i in range(4): x = wx0 + (wx1 - wx0) * i / 3; beam(b, (x, wy, zs), (lean(x, 1), wy, zt), .09, .06, cream, caps=False)
     b.extras.update(kind='boat', water=0.0); return b
 
 
@@ -1780,13 +1894,13 @@ def ball(b, x, y, z, r, m, n=8): b.lathe([(0, -r), (r * .72, -r * .70), (r, 0), 
 def fishbox(b, x, y, z, m, rot=0, full=True, w=.56, d=.36, h=.17):
     """Plastic crate with the catch of the day."""
     def fish(q): e, f2, r, _ = cells(np.column_stack([q.x * 9 + q.y * 3, q.y * 34]), 1.0, .8, 7); n = q.fbm(30, 2, .5, 8); k = step(f2, .02, .16); return dict(c=mix(C('#41525e'), C('#c9d3d6'), np.clip(k * (.35 + .75 * r) + (n - .5) * .4, 0, 1)), h=.02 * k, paint=0.0, rough=.25)
-    with b.at(x, y, z, rot=rot): b.box(-w / 2, w / 2, -d / 2, d / 2, 0, h, m, 'tb'); t = .018; b.box(-w / 2, w / 2, d / 2 - t, d / 2, h - .06, h, m, 'bu'); b.box(-w / 2, w / 2, -d / 2, -d / 2 + t, h - .06, h, m, 'fu'); [b.box(s_ * (w / 2 - t / 2) - t / 2, s_ * (w / 2 - t / 2) + t / 2, -d / 2, d / 2, h - .06, h, m, 'u') for s_ in (-1, 1)]; b.quad((-w / 2 + t, -d / 2 + t, h - .045), (w / 2 - t, -d / 2 + t, h - .045), (w / 2 - t, d / 2 - t, h - .045), (-w / 2 + t, d / 2 - t, h - .045), once('fish', lambda: Mat('l_fish', fish, avg='#93a2a8', rough=.25, spec=.8)) if full else M.dark)
+    with b.at(x, y, z, rot=rot): b.box(-w / 2, w / 2, -d / 2, d / 2, 0, h, m, 'tb'); t = .018; b.box(-w / 2, w / 2, d / 2 - t, d / 2, h - .06, h, m, 'bu'); b.box(-w / 2, w / 2, -d / 2, -d / 2 + t, h - .06, h, m, 'fu'); [b.box(s_ * (w / 2 - t / 2) - t / 2, s_ * (w / 2 - t / 2) + t / 2, -d / 2, d / 2, h - .06, h, m, 'u') for s_ in (-1, 1)]; b.quad((w / 2, d / 2, 0), (-w / 2, d / 2, 0), (-w / 2, d / 2, h), (w / 2, d / 2, h), m, .4); b.quad((-w / 2 + t, -d / 2 + t, h - .045), (w / 2 - t, -d / 2 + t, h - .045), (w / 2 - t, d / 2 - t, h - .045), (-w / 2 + t, d / 2 - t, h - .045), once('fish', lambda: Mat('l_fish', fish, avg='#93a2a8', rough=.25, spec=.8)) if full else M.dark)
 
 
 def fishboat(name, seed, title, base, bands, trim, style):
     """Wooden fishing boat of the Bosphorus, 7 m, pointed at both ends, high stem."""
     b = B(name, seed); h = Hull(6.9, 2.35, lambda u: .62 + .22 * max(0, .35 - u) ** 2 * 6 + .72 * max(0, (u - .35) / .65) ** 2.3, .42, .55, .22, .42, .30, .85, .50); n = Art(1.5, .62, 260); T.write(n.im, title, n.p(.75, .31), round(.36 * n.k), bands[0][2] if style != 2 else '#1d3f4a', 'BarlowCondensed-700', 'mm', .03 * n.k); n.d = ImageDraw.Draw(n.im); k = f'fb{seed}'
-    hull = boatpaint(k, base, bands, '#8a3427', seed, [(n.shear(.10), 'f', .72, 2.12, .13, .71)], 8, True, .10); inn = S.paintwood(k + 'i', trim, 'u', .14, .55, seed + 1, tint=0); dk = S.wood(k + 'd', '#a9835a', 'u', .11, .55, seed + 2); tr = S.paintwood(k + 't', trim, 'u', 0, .5, seed + 3, tint=0); wh = S.paintwood(k + 'w', '#ece7db', 'v', .13, .28, seed + 4, tint=0); wd = M.plank
+    hull = boatpaint(k, base, bands, '#8a3427', seed, [(n.shear(.10), 'f', .72, 2.12, .13, .71), (n.shear(-.10), 'b', -2.12, -.72, .13, .71)], 8, True, .10); inn = S.paintwood(k + 'i', trim, 'u', .14, .55, seed + 1, tint=0); dk = S.wood(k + 'd', '#a9835a', 'u', .11, .55, seed + 2); tr = S.paintwood(k + 't', trim, 'u', 0, .5, seed + 3, tint=0); wh = S.paintwood(k + 'w', '#ece7db', 'v', .13, .28, seed + 4, tint=0); wd = M.plank
     zd = lambda u: .20 + .20 * max(0, (u - .6) / .4) if style else .22 + .24 * max(0, (u - .55) / .45); h.build(b, hull, 16, 6, .045, inn, dk, zd); b.tube(h.line(1.0, 16, .015), .032, tr, 6, caps=True); b.tube(h.line(1.0, 16, -.015, 1), .028, tr, 5); b.tube(h.line(.84, 16, .012), .018, tr, 5)
     sx = h.L / 2; st = [(h.at(1, v)[0] + .015, 0, h.at(1, v)[2]) for v in (.05, .35, .65, 1.0)] + [(sx + .07, 0, h.sheer(1) + .20), (sx + .02, 0, h.sheer(1) + .38)]; [beam(b, p_, q_, .09, .15, tr, up=(1, 0, .3)) for p_, q_ in zip(st, st[1:])]; P = [(h.at(0, v)[0] - .03, 0, h.at(0, v)[2]) for v in (.05, .5, 1.0)] + [(-sx - .02, 0, h.sheer(0) + .16), (-sx + .05, 0, h.sheer(0) + .30)]; [beam(b, p_, q_, .08, .13, tr, up=(1, 0, .3)) for p_, q_ in zip(P, P[1:])]
     for u in (.24, .46, .68): x, y, z = h.at(u, 1); hw = -y - .05; b.box(x - .13, x + .13, -hw, hw, z - .16, z - .12, dk, 'u')                         # thwarts
@@ -1820,6 +1934,15 @@ def fishboat(name, seed, title, base, bands, trim, style):
             fm = S.cloth('l_buoyflag' + str(i), ('#d8342b', '#1f2a33')[i], ('#d8342b', '#1f2a33')[i], 'plain', 1, i); y = -.16 + .2 * i
             with b.moving(wind=.6): b.face([(x - .01, y, 1.80), (x - .42, y - .04, 1.88), (x - .40, y + .03, 2.12), (x - .02, y, 2.12)][::-1], fm, [(1, 1), (0, 1), (0, 0), (1, 0)]); b.face([(x - .01, y + .004, 1.80), (x - .42, y - .036, 1.88), (x - .40, y + .034, 2.12), (x - .02, y + .004, 2.12)], fm, [(1, 0), (0, 0), (0, 1), (1, 1)])
         coil(b, 2.5, 0, .66, .20, .022, 3, 2, M.rope, 8)
+    with own(b, 79):                                                          # the far side: the trail looks at it from the shore
+        h.far(b, hull, 16, 6); b.tube(h.line(.84, 16, .012, 1), .018, tr, 5)
+        if style == 0:                                                        # back of the wheelhouse with its windows
+            b.box(x0, x1, -w, w, z0, z1, wh, 'flrtu'); b.box(x0 - .02, x1 + .02, -w - .02, w + .02, z1 - .03, z1 + .03, tr, 'flrtu')
+            for i in range(2): xa, xb = x0 + (x1 - x0) * i / 2, x0 + (x1 - x0) * (i + 1) / 2; b.quad((xb, w - .01, z1), (xa, w - .01, z1), (xa, w - .01, z2), (xb, w - .01, z2), gl)
+            for x in (x0, (x0 + x1) / 2, x1): b.box(x - .035, x + .035, w - .03, w + .012, z1, z2, wh, 'ftu')
+        elif style == 1:                                                      # awning from below, its valances from the other side
+            with b.moving(wind=.12): lining(b, f_, 4, 5, aw, .006); b.sheet(lambda u, v: (-.3 - 2.3 * u, .88, 1.90 + .12 * v), 9, 1, aw); lining(b, lambda u, v: (-2.6 + 2.3 * u, -.88, 1.90 + .12 * v), 9, 1, aw, .006); lining(b, lambda u, v: (-2.6, .88 - 1.76 * u, 1.90 + (.12 + .20 * math.sin(math.pi * u)) * v), 6, 1, aw, .006)
+        else: [b.quad((x + .13, w + .003, z), (x - .13, w + .003, z), (x - .13, w + .003, z + .22), (x + .13, w + .003, z + .22), gl) for x, z in ((.80, .77), (1.32, .77))]
     b.extras.update(kind='boat', water=0.0); return b
 
 
@@ -1962,6 +2085,39 @@ def hullpaint(marks, drops, seed=451):
     return Mat('sb_hull', f, avg=base * .7, rough=.5, spec=.45)
 
 
+def blockend(b, h, tr):
+    """Rear end of the bow. The ship is built in blocks: the hull stops at a bulkhead of primed steel with frames, girders and the edges of three decks, on top lies the plated deck with its hatch inside the bulwark."""
+    Y, Yb, Zd, L_ = h.Y1, h.Y1 - .50, 15.33, (1.38, 5.2, 8.6, 12.0, 15.25); t = .09; w = lambda z, y=Yb: h.half(z, y) - t
+    a = Art(26, 14.7, 45); red = '#e8e2d2'; a.text('BLOK 3', 17.95, 9.15, 1.5, red, 'BarlowCondensed-700', spacing=.06); a.poly([(20.6, 8.75), (21.4, 9.15), (20.6, 9.55)], red)
+    for x, z in ((8.05, 1.35), (12.45, 1.35), (16.85, 1.35), (8.05, 5.2), (12.45, 5.2), (16.85, 5.2), (4.75, 5.2), (21.25, 5.2)): a.disc(x, z, .37, '#b9a08c', .52); a.disc(x, z, .30, '#141210', .45)                                 # manholes
+    for x, z in ((9.9, 11.9), (15.1, 8.3), (6.7, 2.4)): a.line([(x - .5, z), (x + .5, z)], .03, '#f2efe6'); a.line([(x, z - .4), (x, z + .4)], .03, '#f2efe6')                                                                 # chalk marks of the fitters
+    q = b.r; dr = [(x, z, l, ww, .7) for x, z, l, ww in zip(q.uniform(-12, 12, 30), q.choice([5.1, 8.5, 11.9, 15.2], 30), q.uniform(.6, 2.6, 30), q.uniform(.05, .13, 30))]; m = paint('sb_block', '#9a6650', .55, 459, 0, [(a.lin(), 'b', -13, 13, 1.3, 16.0)], (), dr, side='b', plates=2.9, low=0, grain=.28, age=.9, gloss=.7); fr = paint('sb_frame', '#ab7860', .5, 460, 0, side='u', low=0, grain=.3, age=.8, gloss=.7); dk = over(paint('sb_deck', '#5d7168', 1.0, 461, 0, side='t', age=.9, grain=.35), 'sb_deck2', dust=.35, scuff=.4, seed=461)
+    zs = [1.3, 1.9, 2.8, 4.2, 5.6, 7.0, 8.4, 9.8, 11.2, 12.6, 14.0, 15.0, 16.0]; zi = [1.38] + zs[1:]
+    for s_ in (-1, 1):                                                        # cut edge of the shell and its inner side
+        for z0, z1, y0, y1 in zip(zs, zs[1:], zi, zi[1:]):
+            O, I = [(s_ * h.half(z, Y), Y, z) for z in (z0, z1)], [(s_ * w(z, Y), Y, v) for z, v in ((z0, y0), (z1, y1))]; J = [(s_ * w(z), Yb, v) for z, v in ((z0, y0), (z1, y1))]
+            for A, C_, mm in ((O, I, M.steel), (I, J, fr)): f = (A[0], C_[0], C_[1], A[1]) if s_ > 0 else (C_[0], A[0], A[1], C_[1]); b.quad(*f, mm, .5)
+    e, i_ = h.half(1.3, Y), w(1.3, Y); b.quad((e, Y, 1.3), (-e, Y, 1.3), (-i_, Y, 1.38), (i_, Y, 1.38), M.steel); b.quad((i_, Y, 1.38), (-i_, Y, 1.38), (-w(1.3), Yb, 1.38), (w(1.3), Yb, 1.38), fr)
+    zc = [z for z in zi if z < 15.1] + [15.33]
+    for z0, z1 in zip(zc, zc[1:]): b.quad((w(z0), Yb, z0), (-w(z0), Yb, z0), (-w(z1), Yb, z1), (w(z1), Yb, z1), m, .5)
+    zo = np.linspace(1.38, 6, 40); wo = [w(z) for z in zo]; floor = lambda x: float(np.interp(abs(x), wo, zo)) if abs(x) > wo[0] else 1.38
+    for z in L_[1:4]: x = w(z); b.box(-x, x, Yb, Y - .03, z - .10, z, fr, 'flr')                          # deck edges
+    b.box(-w(15.2) - .02, w(15.2) + .02, Yb, Y + .07, 15.21, 15.335, fr, 'flr')
+    for x in np.arange(-12.1, 12.2, 1.1):
+        big = min(abs(abs(x) - k) for k in (0, 4.4, 8.8)) < .3; d, k = (.44, .06) if big else (.17, .035)
+        for z0, z1 in zip(L_, L_[1:]):
+            z0 = max(z0, floor(x) + .02)
+            if z1 - z0 > .4 and abs(x) < w(max(z0, 1.9)): b.box(x - k, x + k, Yb, Yb + d, z0, z1 - .08, fr, 'ftu')
+    # deck, bulwark from inside, hatch
+    U = np.linspace(0, 1, 13); P = [[h.at(s_, u, z) for u in U] for s_ in (-1, 1) for z in (15.33, 16.0)]; ins = lambda p, s_: np.array((s_ * max(0, abs(p[0]) - t), p[1] + (.12 if abs(p[0]) < t else .03), p[2]))
+    for k, s_ in ((0, -1), (2, 1)):
+        for i in range(len(U) - 1): A, C_, E, G = [ins(P[k + j][i + n_], s_) for j, n_ in ((0, 0), (0, 1), (1, 1), (1, 0))]; b.quad(*((A, C_, E, G) if s_ < 0 else (C_, A, G, E)), tr, .5)
+        for i in range(2, len(U) - 1, 1): p = ins(P[k][i], s_); g = np.array((-s_ * .34, .10, 0)); b.quad(p + g, p, p + (0, 0, .62), p + (0, 0, .62), tr); b.quad(p, p + g, p + (0, 0, .62), p + (0, 0, .62), tr)
+    b.face([tuple(ins(p, -1)) for p in P[0][::-1]] + [tuple(ins(p, 1)) for p in P[2][1:]] , dk)
+    b.box(-2.3, 2.3, 10.4, 14.6, 15.33, 16.05, tr, 'u'); b.box(-2.45, 2.45, 10.25, 14.75, 16.05, 16.17, M.grey); [b.box(x - .05, x + .05, 10.25, 14.75, 16.17, 16.24, M.grey, 'u') for x in (-1.2, 0, 1.2)]
+    for x in (-7.6, 7.6): bollard(b, x, 15.2, 15.33, M.black, 1.2, 'bitts')
+
+
 def ship_bow():
     """Bow of a freighter in the dry dock, 26 m wide, 16 m to the rail (mast 24 m): bulb on keel blocks, anchors, draught marks, ropes, painters' cradle."""
     b = B('ship_bow', 451); h = Bow(); r = b.r; nm = Art(7.6, 1.15, 90); nm.text('DENİZ YILDIZI', 3.8, .56, 1.12, '#f4efe2', 'BarlowCondensed-700', spacing=.08); dm = Art(.8, 13.4, 70); [dm.text(str(2 * k), .4, 2 * k - 1.5 + .02, .62, '#f4efe2', 'BarlowCondensed-700') for k in range(1, 8)]; [dm.rect(.28, k + .62 - .5, .52, k + .69 - .5, '#f4efe2') for k in range(1, 14, 1) if (k % 2 == 0)]
@@ -2025,6 +2181,18 @@ def ship_bow():
     b.lathe([(.38, 15.4), (.30, 17.5), (.20, 21.5), (.10, 24.0), (0, 24.05)], tr, 12, 0, 6.0); b.tube([(-1.5, 6.0, 21.0), (1.5, 6.0, 21.0)], .06, tr, 6, caps=True); b.box(-.7, .7, 5.4, 6.4, 19.4, 19.5, tr); [b.lathe([(0, 0), (.12, 0), (.14, .03), (.14, .24), (.06, .30), (0, .31)], M.lamp, 9, x, 5.9, z) for x, z in ((-1.4, 21.05), (1.4, 21.05), (0, 24.0))]; b.bevbox(-1.1, 1.1, 5.55, 5.75, 19.75, 19.98, M.white, .04); b.lathe([(.08, 19.5), (.08, 19.8)], M.white, 7, 0, 5.65)
     for s_ in (-1, 1): b.tube([(0, 6.0, 23.4), (s_ * 5.2, 9.0, 16.2)], .025, bl, 4); b.lathe([(.36, 15.4), (.36, 17.0), (.62, 17.1), (.62, 17.5), (.30, 17.7), (0, 17.72)], tr, 14, s_ * 3.4, 7.2)
     b.tube([(0, .5, 15.6), (0, .15, 18.6)], .035, tr, 6); signalflags(b, (0, .2, 18.5), (0, 5.9, 23.8), 9, .7, .55, seed=3, sag=.2)
+    with own(b, 78):                                                          # the side towards the trail: end of the block, backs of the keel blocks, sheeting and sign from inside
+        blockend(b, h, tr)
+        for i, y in enumerate((3.7, 5.6, 7.6, 9.8, 12.2)):
+            b.box(-.96, .96, y - .5, y + .55, 0, .76, cb, 'flrtu'); b.box(-.90, .90, y - .42, y + .42, .80, 1.06, tb, 'flrtu'); b.box(-.72, .72, y - .36, y + .36, 1.06, 1.33, tb, 'flrtu')
+            for sx in (-1, 1): x = sx * (2.6 + 1.15 * i); i and (b.box(x - .66, x + .66, y - .5, y + .5, 0, .81, cb, 'flrtu'), b.box(x - .6, x + .6, y - .4, y + .4, .85, 1.62, tb, 'flrtu'))
+        for s_ in (-1, 1):
+            xa, xb = (-15.3, -13.15) if s_ < 0 else (13.15, 15.3); xo = xa - .05 if s_ < 0 else xb + .05
+            for z in L_: b.box(xa, xb, Y[0], Y[2], z - .06, z, M.plank, 'flrtu')
+            for x in (xa, xb): [b.box(x - .25, x + .25, y - .25, y + .25, 0, .08, tb, 'flrtu') for y in Y]
+            for u, z, dx in ((.62, 5.2, 3.3), (.78, 5.6, 3.4)): p = h.at(s_, u, z); b.box(p[0] + s_ * dx - .4, p[0] + s_ * dx + .4, p[1] - 1.95, p[1] - 1.25, 0, .14, tb, 'flrtu')
+            for k0, k1, y0_, y1_ in ((2, 4, Y[1], Y[2]), (4, 7, Y[1], Y[2]), (0, 1, Y[0], Y[1])): za, zb = L_[k0], L_[k1]; lining(b, lambda u, v, za=za, zb=zb, y0_=y0_, y1_=y1_: (xo + s_ * .10 * math.sin(math.pi * u) * math.sin(math.pi * v * (k1 - k0)) ** 2, (y1_ + (y0_ - y1_) * u) if s_ < 0 else (y0_ + (y1_ - y0_) * u), za + (zb - za) * v), 3, 4, ns, .012)
+        with b.at(-15.37, 0, 0, rot=-90): b.quad((-18.75 + 3.2, -.02, 6.6), (-18.75 + 1.3, -.02, 6.6), (-18.75 + 1.3, -.02, 7.6), (-18.75 + 3.2, -.02, 7.6), M.grey)
     b.extras.update(kind='large'); return b
 
 
@@ -2061,7 +2229,9 @@ def p_barrels():
     """Group of drums on a pallet, one lying beside it."""
     b = B('barrels', 505); ms = [drum_mat('l_drum_b', '#2f68a8', .7, 41), drum_mat('l_drum_r', '#b9402f', .7, 42), drum_mat('l_drum_g', '#3b7c5a', .7, 43)]; pallet(b, -.25, 0, 0, 1.25, 1.2)
     for i, (x, y) in enumerate(((-.56, -.29), (.06, -.27), (-.54, .31), (.07, .32))): drum(b, x, y, .144, ms[(0, 1, 2, 0)[i]], n=16, rot=i * 70)
-    drum(b, -.24, .02, .144 + .88, ms[2], n=16, rot=40); drum(b, .98, .40, .29, ms[1], n=16, rx=90, rot=16); b.box(.70, .80, -.36, -.26, 0, .07, M.plank); return prop(b)
+    drum(b, -.24, .02, .144 + .88, ms[2], n=16, rot=40); drum(b, .98, .40, .29, ms[1], n=16, rx=90, rot=16); b.box(.70, .80, -.36, -.26, 0, .07, M.plank)
+    with own(b, 88), b.at(.98, .40, .29, rot=16, rx=90): b.lathe([(0, .022), (.272, .022), (.286, 0)], ms[1], 16)
+    return prop(b)
 
 
 def p_spool():
@@ -2156,6 +2326,7 @@ def p_forklift():
     b.box(-.44, .22, -w + .02, w - .02, .66, .70, dk); b.box(-.10, .20, -w - .02, -w, .40, .44, dk, 'b'); b.box(-.10, .20, -w - .05, -w, .42, .45, st)                       # floor, step
     for x, R_, ww in ((-.62, .33, .24), (.86, .26, .20)):
         for sy in (-1, 1): tyre(b, x, sy * (w - .08), R_, R_, ww, M.rubber, rx=90, n=16, hub=bd, plain=sy > 0)
+    for x, R_, ww in ((-.62, .33, .24), (.86, .26, .20)): tyreback(b, x, w - .08, R_, R_, ww, M.rubber, bd, 14)
     b.box(-.90, -.34, -w + .1, w - .1, .22, .52, dk); b.tube([(-.40, 0, .70), (-.22, 0, 1.18)], .035, dk, 7); ringof(b, -.20, 0, 1.22, .17, .016, se, 14, 5, rx=0); [b.tube([(-.36, y, .92), (-.38, y, 1.12)], .010, st, 4, caps=True) for y in (-.25, -.31)]
     # guard
     for sy in (-1, 1): beam(b, (-.40, sy * (w - .05), .92), (-.18, sy * (w - .09), 2.08), .06, .06, dk); beam(b, (.98, sy * (w - .05), 1.08), (.80, sy * (w - .09), 2.08), .06, .06, dk); beam(b, (-.20, sy * (w - .09), 2.10), (.86, sy * (w - .09), 2.10), .06, .06, dk)
@@ -2195,7 +2366,9 @@ def p_traffic():
         zz = z0 + .18 + i * .31
         def lens(q, c=C(c), e=e, zz=zz): d = np.hypot(q.x, q.z - zz) / .115; g = .75 + .25 * np.cos(q.x * 260) * np.cos(q.z * 260); k = np.clip(1.15 - .6 * d * d, 0, 2); return dict(c=sc(np.broadcast_to(c, (q.n, 3)), .7 * g + .3 * k), h=0 * d, paint=0.0, rough=.12, emit=sc(np.broadcast_to(c, (q.n, 3)), e * k * g))
         with b.at(0, -.24, zz, rx=90): b.lathe([(.115, .012), (0, .03)], Mat('tl_l' + str(i), lens, avg=c, rough=.12, spec=.9), 16)
-        for rr, sg in ((.134, 1), (.126, -1)): b.sheet(lambda u, v, zz=zz, rr=rr, sg=sg: (lambda t: (rr * math.cos(t), -.24 - .20 * v * (.35 + .65 * max(0, math.sin(t))), zz + rr * math.sin(t)))(math.radians(200 - 220 * (u if sg > 0 else 1 - u))), 12, 1, hs)
+        for rr, sg in ((.126, 1), (.134, -1)): b.sheet(lambda u, v, zz=zz, rr=rr, sg=sg: (lambda t: (rr * math.cos(t), -.24 - .20 * v * (.35 + .65 * max(0, math.sin(t))), zz + rr * math.sin(t)))(math.radians(200 - 220 * (u if sg > 0 else 1 - u))), 12, 1, hs)
+        with own(b, 95 + i): b.sheet(lambda u, v, zz=zz: (lambda t, rr: (rr * math.cos(t), -.24 - .20 * (.35 + .65 * max(0, math.sin(t))), zz + rr * math.sin(t)))(math.radians(200 - 220 * u), .126 + .008 * v), 12, 1, hs)
+    with own(b, 98): b.box(-.31, .31, -.048, -.040, z0 - .12, z0 + 1.10, M.black, 'fb')
     s_ = Art(.60, .32, 250, '#1f4e79'); s_.rect(.012, .012, .588, .308, '#f1ede2', .03); s_.rect(.024, .024, .576, .296, '#1f4e79', .022); s_.text('YEŞİLDE BAS', .30, .215, .115, '#f1ede2', 'BarlowCondensed-700'); s_.text('RAMPA', .30, .095, .10, '#ffcf4a', 'BarlowCondensed-700'); b.quad((-.30, -.062, 1.62), (.30, -.062, 1.62), (.30, -.062, 1.94), (-.30, -.062, 1.94), S.printed('tl_sign', s_.lin(), .35)); b.box(-.30, .30, -.060, -.050, 1.62, 1.94, M.grey, 'f'); return prop(b, lamp=[[0, -.3, z0 + .18]])
 
 
@@ -2249,6 +2422,7 @@ def p_twist():
     for i in range(17):
         x, y, z = r.uniform(-.48, .48), r.uniform(-.28, .28), H_ - .04 + r.uniform(0, .13) * (1 if i > 8 else .3)
         with b.at(x, y, z, rot=r.uniform(0, 360), rx=r.uniform(50, 110)): b.lathe([(.02, -.10), (.05, -.055), (.05, -.03), (.03, -.025), (.075, -.015), (.075, .015), (.03, .025), (.05, .03), (.05, .055), (.02, .10), (0, .10)], tl, 8); b.tube([(.05, 0, 0), (.17, 0, .01)], .010, M.steel, 4, caps=True)
+    with own(b, 89): b.quad((-L, D, .16), (L, D, .16), (L, -D, .16), (-L, -D, .16), m); z = H_ - .13; b.quad((L, -D + .014, z), (-L, -D + .014, z), (-L, -D + .014, H_), (L, -D + .014, H_), m); b.quad((-L, D - .014, z), (L, D - .014, z), (L, D - .014, H_), (-L, D - .014, H_), m); b.quad((-L + .014, -D, z), (-L + .014, D, z), (-L + .014, D, H_), (-L + .014, -D, H_), m); b.quad((L - .014, D, z), (L - .014, -D, z), (L - .014, -D, H_), (L - .014, D, H_), m)
     return prop(b)
 
 
@@ -2296,10 +2470,10 @@ def _parts(k):
 
 # One picture for each line: models that are always baked together, width, height, options of the baker. See docs/CITY.md
 SETS = [(['container_20', 'container_20b'], 1536, 1024, {}), (['container_40'], 1536, 1024, {}), (['container_open'], 1536, 1024, {}), (['container_ramp'], 1536, 1024, {}),
-        (['quarter_l', 'quarter_r', 'spine_24'], 1536, 1536, {}), (['kicker_wood', 'kicker_steel', 'jersey_barrier', 'pallet_stack_ramp'], 1536, 1536, {}), (['bank_ramp', 'funbox_8', 'pipe_big'], 1536, 1536, {}),
-        (['barge_deck_20'], 2048, 1536, dict(weight=_deck, low=.6)), (['flatbed_truck'], 1536, 1024, {}), (['wall_ride_12'], 2048, 1024, dict(low=.35)), (['quay_wall_a', 'quay_wall_b'], 1024, 1024, dict(low=1.0)),
-        (['warehouse_a'], 2048, 1536, dict(low=.35)), (['warehouse_b'], 2048, 1536, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1024, dict(weight=_parts({0: .62, 1: 1.12, 2: 1.12, 3: 1.12}))), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1536, 1024, {}),
-        (['crane_portal'], 2048, 1024, {}), (['crane_tower'], 1024, 512, {}), (['ship_bow'], 2048, 1536, dict(weight=_hull)),
+        (['quarter_l', 'quarter_r', 'spine_24'], 1536, 1536, {}), (['kicker_wood', 'kicker_steel', 'jersey_barrier', 'pallet_stack_ramp'], 1792, 1536, {}), (['bank_ramp', 'funbox_8', 'pipe_big'], 1536, 1536, {}),
+        (['barge_deck_20'], 2048, 1536, dict(weight=_deck, low=.6)), (['flatbed_truck'], 1536, 1280, {}), (['wall_ride_12'], 2048, 1024, dict(low=.35)), (['quay_wall_a', 'quay_wall_b'], 1024, 1024, dict(low=1.0)),
+        (['warehouse_a'], 2048, 1536, dict(low=.35)), (['warehouse_b'], 2048, 1536, dict(low=.35)), (['harbour_office'], 1536, 1024, dict(low=.35)), (['lighthouse', 'boat_a', 'boat_b', 'boat_c'], 1536, 1024, dict(weight=_parts({0: .62, 1: 1.12, 2: 1.12, 3: 1.12}))), (['silos'], 1536, 1024, {}), (['tank_oil', 'tank_gas'], 1536, 1024, {}), (['tug'], 1536, 1280, {}),
+        (['crane_portal'], 2048, 1024, {}), (['crane_tower'], 1024, 512, {}), (['ship_bow'], 2048, 2048, dict(weight=_hull)),
         (['bollard', 'bollard_twin', 'cone', 'barrel', 'barrels', 'cable_drum', 'tyre_stack', 'pallet_stack', 'big_bag', 'rope_coil', 'welding_set', 'seagull', 'seagull_b'], 1536, 1536, dict(weight=_parts({0: 1.3, 1: 1.3, 2: 1.4, 3: 1.4, 9: 1.2, 10: 1.25, 11: 2.2, 12: 2.2}))),
         (['forklift', 'lamp_mast', 'traffic_light', 'sign_crane', 'sign_water', 'sign_ramp', 'lifebuoy_post', 'fence_panel', 'twistlock_bin', 'graffiti_panel'], 1536, 1536, dict(weight=_parts({1: .8, 2: 1.5, 3: 1.5, 4: 1.5, 5: 1.5, 6: 1.5, 7: 1.35, 8: 1.3})))]
 

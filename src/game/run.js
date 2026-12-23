@@ -23,7 +23,7 @@ export const EASY = 1, NORMAL = 0.6, EXPERT = 0;
 export class Run {
   constructor(track, { stats, assist = EASY, startSpeed = 0, hard = 0, loop = false } = {}) {
     this.loop = loop ? track.loop : null;                            // rides that never end: through the tunnel behind the finish and out of the one before the start (modes.js)
-    this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
+    this.track = track; this.assist = assist; this.base = { power: 1, topSpeed: 1, spin: 1, pop: 1, grip: 1, tough: 1, ...stats }; this.sim = new BikeSim(track, { stats: { ...this.base }, assist, hard }); this.tricks = new TrickSystem(this.sim); this.tricks.rush *= this.base.rush || 1; this.ragdoll = new Ragdoll(track); this.loose = new LooseBike(track);
     this.free = assist < 1; this.hunt = new Hunt(this); this.events = []; this.startSpeed = startSpeed; this.restart();
   }
   restart() {
@@ -187,7 +187,7 @@ export class Run {
     while (this.hintI < H.length && this.sim.x + 0.8 * this.sim.speed - 4 >= H[this.hintI].x) this.events.push({ type: 'hint', id: H[this.hintI++].id });
   }
   _pickups(dt) {
-    const S = this.sim, G = this.track.gears, K = this.track.smash, bx = S.x, by = S.y + 0.35, cz = this.tricks.crazy > 0, rad = cz ? 5.5 : this.assist >= 1 ? 1.75 : 1.35; let lo = this._gi || 0; while (lo > 0 && G[lo - 1]?.x > bx - 7) lo--; while (lo < G.length && G[lo].x < bx - 7) lo++; this._gi = lo;
+    const S = this.sim, G = this.track.gears, K = this.track.smash, bx = S.x, by = S.y + 0.35, cz = this.tricks.crazy > 0, rad = cz ? 5.5 : (this.assist >= 1 ? 1.75 : 1.35) * (this.base.reach || 1); let lo = this._gi || 0; while (lo > 0 && G[lo - 1]?.x > bx - 7) lo--; while (lo < G.length && G[lo].x < bx - 7) lo++; this._gi = lo;
     for (let i = lo; i < G.length && G[i].x < bx + 7; i++) {
       const g = G[i]; if (this.taken.has(g.id)) continue; const dx = g.x - bx, dy = g.y - by, d = Math.hypot(dx, dy, ((g.z || 0) - this.z) * 0.85); let m = this.magnet.get(g.id); if (d < rad && m === undefined) this.magnet.set(g.id, m = 0); if (m === undefined) continue;
       m += dt * (cz ? 4.5 : 9); this.magnet.set(g.id, m); if (m < 1 && d > 0.9) continue; this.magnet.delete(g.id); this.taken.add(g.id); this.gearCombo = this.clock - this.lastGear < 1.2 ? this.gearCombo + 1 : 0; this.lastGear = this.clock; this.tricks.score += 50 * (cz ? 2 : 1); this.events.push({ type: 'gear', id: g.id, x: g.x, y: g.y, z: g.z || 0, combo: this.gearCombo });

@@ -12,6 +12,7 @@ import bake as BK  # noqa: E402
 import kit_mardin_props as G  # noqa: E402
 from atlas import visibility  # noqa: E402
 import kit_side_roofs as SR  # noqa: E402
+import backs as BB  # noqa: E402
 from bake import ROOT, bake, bake_many, save_kit, show  # noqa: E402
 import kit_mardin_left as W  # noqa: E402
 import kit_mardin_green as GR  # noqa: E402
@@ -105,7 +106,7 @@ def house_terrace(lit=0.35):
     hs.append(portal(b, 6.05, 0.16, 1.6, 2.85, 0, k, pat='braid', dw=1.05, dh=1.9, steps=1, fw=0.15)); hs.append(arched(b, 4.0, 1.25, 0.95, 1.55, 0, k, ring='rope'))
     zt = crown(b, 0, w, 0, h1 - 0.44, k, None, 0, 0.20); lh = left_terrace(b, D, h1, k); base = k.side; k.side = W.painted(base, 'm23_ad', 3.85, 1.95, 0.55, 3.10, W.wool_ad(), 0.42, 5); block(b, 0, w, 0, D, BASE, h1, k, hs, lh, roof=False); k.side = base; b.quad((0, 0, h1), (w, 0, h1), (w, D, h1), (0, D, h1), k.flag)
     lace(b, 0, w, 0.03, h1, k, 'star', 0.80, posts=2.2)
-    with left(b, 0.02, s1): lace(b, 0, s1 - 0.12, 0.0, h1, k, 'star', 0.80, posts=2.2, finial=False)
+    with left(b, 0.02, s1): lace(b, 0, s1 - 0.12, 0.0, h1, k, 'star', 0.80, posts=2.2, back=True, finial=False)
     # second storey
     X = 1.5; hs = [twin(b, 2.15, h1 + 0.72, 2.75, 2.05, s1, k, frame='star', n=3, fw=0.22, hooded=True), arched(b, 7.55, h1 + 0.85, 0.75, 1.75, s1, k, grille=False, open_shut=k.shut)]; hs.append(portal(b, 5.75, h1 + 0.02, 1.25, 2.6, s1, k, arch_pts, dw=0.92, dh=1.85, pat='zig', steps=0, deep=0.28, lamp=False, fw=0.10, fan='rosette')); zc = crown(b, X, w, s1, h2 - 0.62, k, 'palm', 0.22, 0.20)
     lh = left_terrace2(b, X, D, s1, h1, h2, zc, k); block(b, X, w, s1, D, h1, h2, k, hs, lh, roof=False); b.quad((X, s1, h2), (w, s1, h2), (w, D, h2), (X, D, h2), k.roof); wall_parapet(b, X, w, s1 + 0.02, zc - 0.01, k, 0.40)
@@ -235,7 +236,7 @@ def shops(lit=0.5):
     b.slab(X[2] + 0.35, X[2] + 2.35, -0.38, 0.20, 0.52, 0.58, k.beam, 0.01, 'b'); [b.box(X[2] + q - 0.03, X[2] + q + 0.03, -0.34, 0.16, 0.12, 0.52, k.beam, 'tb') for q in (0.42, 2.28)]; bolts(b, X[2] + 0.42, X[2] + 2.28, -0.34, 0.58, k, 3, 0.085, 3, 0.50)
     # signs, awnings
     aws = (S.cloth('aw_r', '#9c4a3a', '#e6d8ba', 'stripe', 8), S.cloth('aw_g', '#5f7f5c', '#e6d8ba', 'stripe', 8), S.cloth('aw_b', '#466f8c', '#e6d8ba', 'stripe', 8))
-    for i, (x, t, c) in enumerate(zip(X, ('BAKIRCI', 'SABUNCU', 'KUMAŞÇI'), ('#7c3020', '#2f5a41', '#234a69'))): H.awn(b, x - 0.12, x + aw + 0.12, 0.0, 3.30 + 0.02 * i, aws[i], k, 1.25, 0.52, 0.22, 8); b.slab(x + 0.25, x + aw - 0.25, -0.07, 0.01, 3.76, 4.24, k.beam, 0.012); letters(b, x + 0.29, x + aw - 0.29, 3.80, 4.20, -0.074, t, k, 0.80, '#f3e3bd', c, frame=False)
+    for i, (x, t, c) in enumerate(zip(X, ('BAKIRCI', 'SABUNCU', 'KUMAŞÇI'), ('#7c3020', '#2f5a41', '#234a69'))): BB.awn(b, x - 0.12, x + aw + 0.12, 0.0, 3.30 + 0.02 * i, aws[i], k, 1.25, 0.52, 0.22, 8); b.slab(x + 0.25, x + aw - 0.25, -0.07, 0.01, 3.76, 4.24, k.beam, 0.012); letters(b, x + 0.29, x + aw - 0.29, 3.80, 4.20, -0.074, t, k, 0.80, '#f3e3bd', c, frame=False)
     for x, t, c in zip(X, ('BAKIR', 'SABUN', 'KUMAŞ'), ('#7c3020', '#2f5a41', '#234a69')): W.arm_sign(b, x - 0.30, 0, 4.42, 0.95, 0.40, t, k, c)
     zc = crown(b, 0, w, 0, h - 0.62, k, 'braid', 0.20, 0.20); wall_parapet(b, 0, w, 0.02, zc - 0.01, k, 0.34); b.quad((0, 0, h), (w, 0, h), (w, D, h), (0, D, h), k.roof)
     for x in X: dome(b, x + aw / 2, 3.2, h, 1.45, k, 0.95)
@@ -418,7 +419,7 @@ def terrace_12(lit=0.4):
     g1 = 5.9; hs = [arcade(b, 0.55, g1 - 0.55, 0.0, 1.95, 3.15, 2.6, k, 3)]; ih = [(2.45, 3.45, 0.0, 2.05, 0, None, 0.2), (0.9, 1.7, 0.8, 2.0, 0.40, arch_pts, 0.2), (4.2, 5.0, 0.8, 2.0, 0.40, arch_pts, 0.2)]; room(b, 0.30, g1 - 0.30, 2.94, 4.5, 0.0, 3.15, k, ih, k.wall); b.quad((0.55, 2.6, 0.004), (g1 - 0.55, 2.6, 0.004), (g1 - 0.55, 2.94, 0.004), (0.55, 2.94, 0.004), k.flag); leaves(b, 2.45, 3.45, 0, 2.05, 4.64, k)
     for x in (0.9, 4.2): lights(b, x, x + 0.8, 0.8, 1.6, 4.65, k, 0.40, arch_pts, rnd=0.1 if x < 2 else 0.4)
     zc = crown(b, 0, g1, 2.6, 3.15, k, 'braid', 0.18, 0.20); 
-    with W.side(b, 0, 5.4): L = [arched(b, 0.95, 0.95, 0.90, 1.65, 0, k, arch_pts, grille=False, open_shut=k.shut)]; W.edge(b, 2.8, zc, k, 0.20); lace(b, 0, 2.8, 0.02, zc - 0.01, k, 'arch', 0.60, posts=1.4, finial=False); W.spout(b, 2.35, 2.55, k, 0.45); jar(b, 2.35, -0.28, 0, k, 0.62); tin_pot(b, 1.40, -0.05, 0.95, k, 2, 0.8, 0)
+    with W.side(b, 0, 5.4): L = [arched(b, 0.95, 0.95, 0.90, 1.65, 0, k, arch_pts, grille=False, open_shut=k.shut)]; W.edge(b, 2.8, zc, k, 0.20); lace(b, 0, 2.8, 0.02, zc - 0.01, k, 'arch', 0.60, posts=1.4, back=True, finial=False); W.spout(b, 2.35, 2.55, k, 0.45); jar(b, 2.35, -0.28, 0, k, 0.62); tin_pot(b, 1.40, -0.05, 0.95, k, 2, 0.8, 0)
     block(b, 0, g1, 2.6, 5.4, 0, zc - 0.12, k, hs, W.turn(L, 2.8)); lace(b, 0, g1, 2.62, zc - 0.01, k, 'arch', 0.60, posts=2.9, finial=False); hang_lamp(b, 2.95, 3.5, 3.15, k, '#ffb861', 1.3, 0.6, 3.2)
     cushion(b, 1.35, 3.95, 0.40, 1.3, 0.7, 0.13, BL.setdefault('divan', S.cloth('divan', '#9c2f2a', '#e8c98a', 'band')), n=3); b.box(0.68, 2.02, 3.58, 4.32, 0, 0.40, k.smooth, 'bu'); jar(b, 5.0, 3.6, 0, k, 0.9)
     x2 = 9.35; rh = [twin(b, 9.85, 0.75, 1.55, 1.55, 3.0, k, arch_pts, frame='net', fw=0.12, hooded=False)]; zd = crown(b, x2, w, 3.0, 2.60, k, None, 0, 0.18); block(b, x2, w, 3.0, 5.4, 0, 2.95, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); left_windows(b, x2, 5.4, 3.0, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)], k); wall_parapet(b, x2, w, 3.02, zd - 0.01, k, 0.24); dome(b, 10.65, 4.3, 2.95, 1.15, k, 0.9); laundry(b, (5.95, 3.1, 1.95), (9.3, 3.1, 1.95), k, 17); laundry(b, (5.95, 4.2, 2.0), (9.3, 4.2, 2.0), k, 4); tank(b, 8.2, 4.95, 0, k, True)
@@ -480,7 +481,13 @@ def stone_ramp():
             b.face(((a, ya, zb(za)), (e, ya, zb(ze)), (e, ya, ze + te - q), (a, ya, za + ta - q)), g, None, r); b.face(((a, ya, za + ta - q), (e, ya, ze + te - q), (e, ya + q, ze + te), (a, ya + q, za + ta)), g, None, r); b.face(((a, ya + q, za + ta), (e, ya + q, ze + te), (e, yb, ze + te), (a, yb, za + ta)), g, None, r); b.face(((e, yb, ze - 0.02), (a, yb, za - 0.02), (a, yb, za + ta), (e, yb, ze + te)), g, None, r)
         b.quad((L / 2, ya, h - T), (L / 2, yb, h - T), (L / 2, yb, h + 0.07), (L / 2, ya, h + 0.07), g, 0.4); b.slab(-L / 2 - 0.12, -L / 2 + 0.22, ya - 0.03, yb + 0.03 * (ya > 0), -0.9, 0.30, g, 0.03, 'u'); b.lathe([(0.085, 0), (0.115, 0.07), (0.10, 0.15), (0.045, 0.22), (0.0, 0.25)], k.smooth, 9, -L / 2 + 0.05, (ya + yb) / 2, 0.30)
     for q, z in ((-0.30, 0.0), (0.45, 0.0)): b.blob(q, yw - 0.12, 0.03, 0.17, 0.14, 0.10, k.rock, int(q * 10) + 9, 0.32, 8, 5); H.foliage(b, q + 0.24, yw - 0.08, 0.07, 0.15, k, 14, None)
-    for x, y, s_, f in ((-1.75, 1.42, 0.9, 0), (0.35, 1.45, 1.15, 1), (1.65, 1.48, 1.3, 0)): clay_pot(b, x, y, 0, k, s_, f)
+    for x, y, s_, f in ((-1.75, 1.42, 0.9, 0), (0.35, 1.45, 1.15, 1), (1.65, 1.48, 1.3, 0)):
+        with BB.both(b, skip=(k.clay,)): clay_pot(b, x, y, 0, k, s_, f)
+    with BB.own(b, 42):                                                         # the side one sees from the terraces above and in the mirror: masonry up to the side stones, undersides of all that sticks out
+        yb = y1 + 0.09; zz = lambda x: float(np.interp(x, [q[0] for q in P], [q[1] for q in P])); b.face([(xr, yb, -0.9), (-L / 2, yb, -0.9), (-L / 2, yb, zz(-L / 2) - 0.02)] + [(x, yb, zz(x) - 0.02) for x, _ in P[1:-1]] + [(xr, yb, zz(xr) - 0.02)], k.wall); b.quad((xr, y1, -0.9), (xr, yb, -0.9), (xr, yb, h - 0.05), (xr, y1, h - 0.05), k.wall); b.quad((-L / 2, yb, -0.9), (-L / 2, y1, -0.9), (-L / 2, y1, -0.02), (-L / 2, yb, -0.02), k.wall)
+        BB.foot(b, -L / 2, xr, yw, yb, -0.9); b.quad((xr, y1 + 0.15, h - T), (L / 2, y1 + 0.15, h - T), (L / 2, y0 - 0.15, h - T), (xr, y0 - 0.15, h - T), g, 0.4); b.quad((L / 2, y1 + 0.15, h - T), (xr, y1 + 0.15, h - T), (xr, y1 + 0.15, h), (L / 2, y1 + 0.15, h), g, 0.4)
+        for i in range(n):
+            (a, za), (e, ze) = P[i], P[i + 1]; b.face(((a, y1 + 0.15, za - 0.02), (e, y1 + 0.15, ze - 0.02), (e, yb, ze - 0.02), (a, yb, za - 0.02)), g, None, 0.4); b.face(((a, y0, zb(za)), (e, y0, zb(ze)), (e, y0 - 0.15, zb(ze)), (a, y0 - 0.15, zb(za))), g, None, 0.4)
     for x in (-1.0, 1.0): b.lathe([(0.10, -0.9), (0.10, 0.30), (0.075, 0.34), (0.075, zf(x) + T + 0.55), (0.11, zf(x) + T + 0.60), (0.09, zf(x) + T + 0.70), (0.0, zf(x) + T + 0.76)], k.trim, 8, x, 1.36, 0)      # guard stones behind the riding line
     b.tube([(-1.0, 1.36, zf(-1.0) + T + 0.42), (0.0, 1.36, zf(0.0) + T + 0.30), (1.0, 1.36, zf(1.0) + T + 0.42)], 0.018, k.iron, 5); b.extras = dict(kind='ramp', top=[list(q) for q in P], surf='cobble', width=2.4); return b
 
@@ -589,6 +596,7 @@ BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': 
 SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 1024)}
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
+BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
@@ -596,7 +604,7 @@ FAR_CAMS = np.array([(x, y, z) for x in (-90, -45, 0, 20, 45, 90) for y in (-45,
 
 
 # ==================================================================================================== command line
-def VIS(m, cams, sc=None, step=0.10, parts=None): return visibility(m, cams, sc, step, parts)
+def VIS(m, cams, sc=None, step=0.10, parts=None, **kw): return visibility(m, cams, sc, step, parts, **kw)
 
 
 BK.visibility = VIS                                                    # finer test: here small bits of wall look out between frames and rosettes
