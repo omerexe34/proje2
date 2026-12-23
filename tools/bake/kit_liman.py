@@ -886,13 +886,31 @@ def funbox_8():
     ar = Art(8, 1.2, 150); w = curve([(-.2, .0), (.9, .25), (1.8, .10), (2.7, .42), (3.7, .18), (4.7, .46), (5.6, .14), (6.6, .32), (7.4, .08), (8.2, .10)], 10)
     for dy, c in ((.30, '#f4efe2'), (.20, '#ffcf4a'), (.10, '#f0703c'), (0, '#23404f')): ar.poly([(x, y + dy) for x, y in w] + [(8.2, -.1), (-.2, -.1)], c)
     emblem(ar, 'marti', 3.05, .86, .20, '#f4efe2'); emblem(ar, 'marti', 5.15, .92, .14, '#f4efe2'); emblem(ar, 'yunus', 4.1, .80, .20, '#23404f'); base = S.paintwood('fb_side0', WHITE, 'u', 0, .45, 61, tint=1.0); fr = _panelmat('fb_side', base, [(ar.lin(), -4, 4, 0, 1.2)], 61)
-    solid(b, P, y0, y1, ply('fb_top', '#bf9562', 62, marks=[(chevrons('#e8653a', 1.8, 2, .62, .24, '#24606f'), .75, 2.30, -.85, .95), (ahead(_tag('LİMAN', 'fb', 2.2, .95, ('#d8fff4', '#4fd0c0', '#1b7f9e'))), 3.40, 4.35, -1.05, 1.15)]), fr); curved_beam(b, P, y0 - .006, .008, -.0008, .034, M.gal)
+    solid(b, P, y0, y1, ply('fb_top', '#bf9562', 62, marks=[(chevrons('#e8653a', 1.8, 2, .62, .24, '#24606f'), .75, 2.30, -.85, .95), (ahead(_tag('LİMAN', 'fb', 2.2, .95, ('#d8fff4', '#4fd0c0', '#1b7f9e'))), 3.40, 4.35, -1.05, 1.15)], wear=1.6), fr); curved_beam(b, P, y0 - .006, .008, -.0008, .034, M.gal)
     b.quad((-4, y1, 0), (4, y1, 0), (4, y0, 0), (-4, y0, 0), M.dark, .5)
     for x in np.arange(-3.0, 3.1, 1.22): z = float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); b.box(x - .004, x + .004, y0 - .003, y0 + .001, 0, z - .03, M.dark, 'bu')
     L = [(x, z + .34) for x, z in P[4:-4]]; led = _panelmat('fb_ledge', S.paintwood('fb_l0', '#24606f', 'u', 0, .5, 63, tint=0), [], 63); y2, y3 = 1.36, 1.78
     for (xa, za), (xb, zb) in zip(L, L[1:]): b.quad((xa, y2, za), (xb, y2, zb), (xb, y3, zb), (xa, y3, za), led, .5); b.quad((xa, y2, za - .36), (xb, y2, zb - .36), (xb, y2, zb), (xa, y2, za), led, .5); b.quad((xb, y3, 0), (xa, y3, 0), (xa, y3, za), (xb, y3, zb), led)
     for (x, z), f in ((L[0], True), (L[-1], False)): b.face([(x, y2, 0), (x, y3, 0), (x, y3, z), (x, y2, z)], led, None, .5, flip=f)
-    curved_beam(b, L, y2 - .006, .03, -.004, .03, M.gal); return ride(b, P, 'wood')
+    curved_beam(b, L, y2 - .006, .03, -.004, .03, M.gal)
+    with own(b, 2320):                                                           # what a real one has: steel to roll up on, a bolted steel edge over both knees, a ledge of single boards, posts with flags
+        bolt = lambda x, y, z: b.face([(x + .013 * math.cos(a), y + .013 * math.sin(a), z) for a in np.arange(6) * math.pi / 3], M.dark, None, .5)
+        for sg in (-1, 1):                                                       # (it lies on the curve: the box is as long as before)
+            K = [(sg * x, z + .004) for x, z in P[-1:-4:-1]]; K = K if sg < 0 else K[::-1]
+            for (xa, za), (xb, zb) in zip(K, K[1:]): b.quad((xa, y0 + .03, za), (xb, y0 + .03, zb), (xb, y1 - .03, zb), (xa, y1 - .03, za), M.steel, .5)
+            [bolt(sg * x, y, float(np.interp(-x, [p[0] for p in P], [p[1] for p in P])) + .0055) for x in (3.95, 3.66) for y in np.linspace(y0 + .14, y1 - .14, 7)]
+        k = len(half) - 1; (xa, za), (xk, zk) = P[k - 1], P[k]; d = math.hypot(xk - xa, zk - za); ux, uz = (xk - xa) / d * .075, (zk - za) / d * .075; e_ = .0045
+        for sg in (1, -1):
+            K = [(sg * (xk - ux), zk - uz + e_), (sg * xk, zk + e_ * 1.2), (sg * (xk + .075), zk + e_)]; K = K if sg > 0 else K[::-1]
+            for (xa, za), (xb, zb) in zip(K, K[1:]): b.quad((xa, y0, za), (xb, y0, zb), (xb, y1, zb), (xa, y1, za), M.gal, .5)
+            [bolt(sg * (xk + .045), y, zk + e_ + .0015) for y in np.linspace(y0 + .10, y1 - .10, 9)]
+        for j in range(3):                                                       # boards on the ledge, a finger apart, each a little different
+            ya = y2 + .034 + j * .130; yb = ya + .118; up = .012 + .004 * b.r.random(); rn = float(b.r.random()); m = S.paintwood(f'fb_l{j + 1}', ('#24606f', '#2b6b79', '#24606f')[j], 'u', 0, .75, 64 + j, tint=0)
+            for (xa, za), (xb, zb) in zip(L, L[1:]): b.quad((xa, ya, za + up), (xb, ya, zb + up), (xb, yb, zb + up), (xa, yb, za + up), m, rn); b.quad((xa, ya, za), (xb, ya, zb), (xb, ya, zb + up), (xa, ya, za + up), m, rn)
+            for (x, z), f in ((L[0], True), (L[-1], False)): b.face([(x, ya, z), (x, yb, z), (x, yb, z + up), (x, ya, z + up)], m, None, rn, flip=f)
+        for x, sd in ((L[0][0] + .10, 1), (L[-1][0] - .10, 2)):                      # a flag at each end of the ledge, held by two clamps
+            pennant(b, x, y3 + .022, .06, 2.35, seed=sd); [b.box(x - .03, x + .03, y3 + .001, y3 + .012, z, z + .05, M.gal, 'f') for z in (.24, .62)]
+    return ride(b, P, 'wood')
 
 
 def _panelmat(name, w, marks, seed):

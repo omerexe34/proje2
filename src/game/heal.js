@@ -27,6 +27,7 @@ export function heal(d, base, old = {}) {
   G.old = words(G.old, 9); G.maps = words(G.maps, 12); G.done = whole(G.done); G.xp = whole(G.xp);
   // the tasks of the trails (three bits for each) and the aim of the week
   G.own = object(G.own) ? Object.fromEntries(Object.entries(G.own).filter(([k, n]) => TASKS[k] && whole(n) & FULL).map(([k, n]) => [k, whole(n) & FULL])) : {};
+  if (object(G.due)) G.due = Object.fromEntries(Object.entries(G.due).filter(([k, n]) => TASKS[k] && whole(n) & FULL).map(([k, n]) => [k, whole(n) & FULL])); else delete G.due;      // (done, not paid yet)
   if (!object(G.week) || !Number.isInteger(G.week.w)) delete G.week; else G.week = { w: G.week.w, h: words(G.week.h, 12), km: some(G.week.km, 1e6), done: G.week.done === true };
   D.n = whole(D.n); D.best = whole(D.best, 1e12); for (const k of ['got', 'trail', 'on']) if (!/^\d{4}-\d\d-\d\d$/.test(D[k])) D[k] = '';
   B.own = [...new Set(['dh', ...words(B.own, 20).filter((id) => SHOP[id])])]; B.paid = words(B.paid, 200); if (!object(B.tried) || !Array.isArray(B.tried.ids)) B.tried = { ...base.bikes.tried, ids: [] };

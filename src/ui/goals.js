@@ -2,10 +2,11 @@
 import { icon, lineIcon } from './icons.js';
 import { PRESENTS, giftAfter, rankOf } from '../game/goals.js';
 import { TRAIL_PAINT, slotById } from '../game/garage.js';
+import { dots } from '../core/math.js';
 import { levelById } from '../game/levels/index.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => (Number.isInteger(n) ? n.toLocaleString('tr-TR') : n.toFixed(1).replace('.', ','));
+const num = (n) => (Number.isInteger(n) ? dots(n) : n.toFixed(1).replace('.', ','));
 const itemName = ([slot, id]) => { const S = slotById(slot), I = S?.items.find((q) => q.id === id); return I ? `${I.name} ${S.name.toLocaleLowerCase('tr-TR')}` : ''; };
 
 // A red spot on the button in the menu: a present is waiting
@@ -26,11 +27,12 @@ export const taskAims = (G, id, way) => { const L = G.own(id).filter((t) => !t.d
 const SIZE = [21, 21, 26, 26, 32, 42, 66], AT = { 5: 'te', 10: 'da', 15: 'te', 20: 'de', 25: 'te', 30: 'da', 40: 'ta' };
 export function goalsScreen(ui) {
   let still = 0; const g = ui.g, G = g.ways.goals, ride = () => { ui.show('menu'); const b = ui.scr.querySelector('.go'); if (b.classList.contains('shut')) b.click(); b.click(); };
-  const n = ui.page('goalp', `${ui.head('Görevlerin')}<div class="gin"></div>`, '<button class="go" data-first></button>', { back: () => ui.back(), play: () => { if (performance.now() > still) ride(); }, way: (id) => { g.ways.choose(id); ride(); }, swap: (k) => { if (G.swap(k)) draw(); }, take: () => { if (!G.take()) return; still = performance.now() + 800; g.sfx('medal'); draw(); } }), body = n.querySelector('.gin'), go = n.querySelector('.acts .go');
+  const here = () => g.ways.fixed || g.save.d.level;                 // the trail the menu shows: the tasks below are its tasks, and a tap on one starts there
+  const n = ui.page('goalp', `${ui.head('Görevlerin')}<div class="gin"></div>`, '<button class="go" data-first></button>', { back: () => ui.back(), play: () => { if (performance.now() > still) ride(); }, way: (id) => { g.ways.choose(id); ride(); }, own: (id) => { const at = here(); g.ways.choose(id); g.save.d.level = at; ride(); }, swap: (k) => { if (G.swap(k)) draw(); }, take: () => { if (!G.take()) return; still = performance.now() + 800; g.sfx('medal'); draw(); } }), body = n.querySelector('.gin'), go = n.querySelector('.acts .go');
   const row = (q) => { const way = q.way && !q.swap, tag = way ? 'button' : 'div', have = q.n > 1 || q.unit ? `<em>${num(q.have)}/${num(q.n)}${q.unit}</em>` : ''; return `<${tag} class="g3" style="--p:${q.share.toFixed(3)}"${way ? ` data-a="way:${q.way}"` : ''}><span>${esc(q.text)}${have}</span>${q.swap ? `<button data-a="swap:${q.k}">Değiştir</button>` : ''}<b>${icon('gear')}${q.pay}</b>${way ? lineIcon('right', 'go1') : ''}</${tag}>`; };
-  const tick = (q) => (q.done ? `<div class="g3 did"><span>${esc(q.text)}</span><b>${lineIcon('check')}</b></div>` : row(q));
+  const tick = (q) => (q.done ? `<div class="g3 did"><span>${esc(q.text)}</span><b>${lineIcon('check')}</b></div>` : q.k === 'own' ? row(q).replace('data-a="way:', 'data-a="own:') : row(q));
   // the tasks of the trail that is chosen in the menu, and what all three of them bring
-  const tasks = () => { const id = g.ways.fixed || g.save.d.level, T = G.own(id), n = T.filter((t) => t.done).length, P = TRAIL_PAINT.find((p) => p.trail === id); return T.length ? `<h3>${esc(levelById(id).name)}<em>${n}/${T.length}</em></h3><div class="goals3">${T.map(tick).join('')}</div>${P ? `<p class="brings"><i style="background:linear-gradient(120deg, ${P.c[0]} 0 52%, ${P.c[1]} 52% 78%, ${P.c[2]} 78%)"></i>${n < T.length ? `Üçü de bitince ${esc(P.name)} boyası senin` : `${esc(P.name)} boyası garajında`}</p>` : ''}` : ''; };
+  const tasks = () => { const id = here(), T = G.own(id).map((t) => (g.unlocked(levelById(id)) ? t : { ...t, way: '' })), n = T.filter((t) => t.done).length, P = TRAIL_PAINT.find((p) => p.trail === id); return T.length ? `<h3>${esc(levelById(id).name)}<em>${n}/${T.length}</em></h3><div class="goals3">${T.map(tick).join('')}</div>${P ? `<p class="brings"><i style="background:linear-gradient(120deg, ${P.c[0]} 0 52%, ${P.c[1]} 52% 78%, ${P.c[2]} 78%)"></i>${n < T.length ? `Üçü de bitince ${esc(P.name)} boyası senin` : `${esc(P.name)} boyası garajında`}</p>` : ''}` : ''; };
   const draw = () => {
     const L = G.level, p = G.present(), at = G.D.n % 7, got = (i) => i < at || (!p && !at), nx = giftAfter(L.level);
     body.innerHTML = `<div class="lv"><b>${L.level}</b><strong>${esc(rankOf(L.level))}<em>${num(L.have)}/${num(L.need)} XP</em></strong><i class="bar"><i style="transform:scaleX(${(L.have / L.need).toFixed(3)})"></i></i>${nx ? `<span>Seviye ${nx.level}’${AT[nx.level] || 'de'} ${esc(itemName(nx.item).toLocaleLowerCase('tr-TR'))} senin</span>` : ''}</div>

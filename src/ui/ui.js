@@ -7,10 +7,10 @@ import { goalsBadge, goalsPay, goalsScreen, goalsWon, taskAims } from './goals.j
 import { WayHud, wayBest, wayList, wayPause, wayPick, wayResults } from './ways.js';
 import { platform } from '../core/platform.js';
 import { LIVES, NEED } from '../game/tour.js';
-import { clamp } from '../core/math.js';
+import { clamp, dots } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), dec = (n) => n.toFixed(1).replace('.', ',');
+const num = dots, dec = (n) => n.toFixed(1).replace('.', ',');
 export const clockText = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${dec(s)}`; };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -220,8 +220,9 @@ export class UI {
   _loading(L) { const T = this.g.tour, S = this.s.taught, tip = TIPS[(S.tip || 0) % TIPS.length]; if (!T) { S.tip = (S.tip || 0) + 1; this.g.save.write(); } return el(`<div class="scr home load"><div class="hero"><i class="on" style="background-image:url(${heroOf(L.id)})"></i></div><div class="top"><h1>Dik İniş</h1></div><div class="bottom">${T ? `<b>${T.stage + 1}. parkur${T.stage ? ', daha hızlı' : ''}</b>` : ''}<h2>${esc(L.name)}</h2><p class="info">${T ? (T.lives < LIVES ? 'Düşmeden bitir, bir can geri gelsin.' : 'Üç canın var, her düşüş bir can götürür.') : tip}</p><div class="hill">${this._hill(L.path, 'rest')}${this._hill(L.path, 'run')}<span>Yükleniyor</span></div></div></div>`); }
   _purse(more = '') { const n = this.g.save.stars(); return `<div class="purse"><span role="img" aria-label="${num(this.s.gears)} dişli">${icon('gear')}${num(this.s.gears)}</span><span role="img" aria-label="${n} yıldız">${icon('star')}${n}</span>${more}</div>`; }
   _stars(id) { const b = this.g.save.best(id), s = b?.stars || [], n = s.filter(Boolean).length; return `<span class="stars" role="img" aria-label="3 yıldızdan ${n} tanesi senin">${[0, 1, 2].map((i) => icon('star', s[i] ? 'on' : '')).join('')}${b && b.score >= levelById(id)?.goals.gold ? '<em>Altın</em>' : ''}</span>`; }
-  // Where to go from here: the first open trail after this one that still has stars to give, then from the top, else just the next one
-  nextFor(id) { const g = this.g, L = LEVELS.filter((l) => l.ready && !l.endless && g.unlocked(l)), i = L.findIndex((l) => l.id === id), R = [...L.slice(i + 1), ...L.slice(0, Math.max(0, i))], n = (l) => (g.save.best(l.id)?.stars || []).filter(Boolean).length; return R.find((l) => n(l) < 3) || R.find((l) => g.ways.goals.next(l.id)) || R[0] || null; }
+  // Where to go from here: the first open trail nobody has ridden yet, in riding order (stars come faster than trails: nobody is led past one), then the first one after this that
+  // still has stars to give, then from the top, else just the next one
+  nextFor(id) { const g = this.g, L = LEVELS.filter((l) => l.ready && !l.endless && g.unlocked(l)), i = L.findIndex((l) => l.id === id), R = [...L.slice(i + 1), ...L.slice(0, Math.max(0, i))], n = (l) => (g.save.best(l.id)?.stars || []).filter(Boolean).length; return L.find((l) => l.id !== id && !g.save.best(l.id)) || R.find((l) => n(l) < 3) || R.find((l) => g.ways.goals.next(l.id)) || R[0] || null; }
   // What the trail still wants for its stars, in a few words
   wants(l) { const b = this.g.save.best(l.id), G = l.goals, s = b?.stars || []; return [G.score && !s[0] && `${num(G.score)} puan`, G.time && !s[1] && `${clockText(G.time)} altı`, !s[2] && l.gears && `${l.gears} dişli`].filter(Boolean); }
 
@@ -308,7 +309,7 @@ export class UI {
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
-    const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`, lineIcon('goals'));
+    const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`);
     const L = LEVELS.filter((l) => l.ready && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
   }
   // The big number runs up to what was reached
@@ -327,7 +328,7 @@ export class UI {
     const st = def.endless ? STAGES.map((n, i) => [stars[i], `${n} parkur`, `${Math.min(r.stages, n)}/${n} parkur`]) : [[stars[0], `${num(G.score)} puan`, `${num(Math.max(10, G.score - r.score))} puan eksik`], [stars[1], `${clockText(G.time)} altı`, `${dec(Math.max(0.1, r.time - G.time))} sn fazla`], [stars[2], `${need} dişli`, `${Math.max(1, need - r.gears)} dişli eksik`]];
     // red: earned today or long ago; only the new ones jump in and pay
     const html = `<div class="st3">${st.map(([ok, yes, no], i) => { const fresh = news.stars?.[i], mine = ok || S[i]; return `<div class="${mine ? 'ok' : ''}${fresh ? ' new' : ''}">${icon('star', fresh ? `" style="animation-delay:${(0.3 + i * 0.2).toFixed(1)}s` : '')}<span>${ok ? yes : mine ? 'Zaten senin' : no}${fresh ? '<i>+25</i>' : ''}</span></div>`; }).join('')}</div>`;
-    const nx = def.endless ? null : unlocked[0] || this.nextFor(def.id), on = nx && nx.id !== def.id && S.some(Boolean), flag = news.first ? (def.endless ? '' : 'Parkur tamam') : G.gold && r.score >= G.gold && news.score ? 'Altın derece' : news.score ? 'Yeni rekor' : '';
+    const nx = def.endless ? null : this.nextFor(def.id), on = nx && nx.id !== def.id && S.some(Boolean), flag = news.first ? (def.endless ? '' : 'Parkur tamam') : G.gold && r.score >= G.gold && news.score ? 'Altın derece' : news.score ? 'Yeni rekor' : '';
     const n = this.won({ where: esc(def.name), big: num(r.score), flag, say: news.score && !news.first ? `${def.name} parkurunda ${num(r.score)} puan yaptım.` : '', stars: html, pay: goalsPay(R.goals, earn, this.s.gears), next: this._toNext(R), again: on,
       did: def.endless ? [`${r.stages} parkur<small>${clockText(r.time)}</small>`] : [`${clockText(r.time)}${was ? `<small>${Math.abs(d) < 0.05 ? 'En iyi sürenle aynı' : d < 0 ? `En iyi sürenden ${dec(-d)} sn hızlı` : `${dec(d)} sn geride`}</small>` : ''}`, `${r.gears} dişli${r.bestTrickName ? `, en iyi hareket ${esc(r.bestTrickName)}` : ''}`],
       go: on ? this.rideButton('next', `Sıradaki: ${esc(nx.name)}`, nx) : this.rideButton('re', 'Tekrar sür', def) }, { next: () => { g.save.trial = null; g.play(nx.id); } }); this.count(n, r.score); return n;
