@@ -3,7 +3,7 @@
 Dik İniş eksiksiz, kendi içinde tamamlanmış bir oyundur.
 
 NEDİR
-Dik ekranda, sürücünün arkasından görülen üç boyutlu bir downhill ve freeride bisiklet oyunu: beş parkur, sonsuz mod, hareketler, puan, dört sürücü ve garaj.
+Dik ekranda, sürücünün arkasından görülen üç boyutlu bir downhill ve freeride bisiklet oyunu: 12 parkur, yedi oynama biçimi, hareketler, puan, dört sürücü, dört bisiklet ve garaj.
 
 HESAP YOK
 Giriş yok, deneme hesabı gerekmez. Bütün ekranlara oyun açılır açılmaz ulaşılır.
@@ -20,7 +20,7 @@ NASIL OYNANIR (dik ekran, iki başparmak)
 Düşen sürücü biraz sonra yeniden bisikletin üstündedir.
 
 AÇILAN ŞEYLER
-Her parkurda üç hedef vardır (puan, süre, dişliler); her biri bir yıldız verir. Yıldızlar yeni parkurları, dişliler garajdaki kask, giysi ve boyaları açar.
+Her parkurda üç hedef vardır (puan, süre, dişliler); her biri bir yıldız verir. Yıldızlar yeni parkurları açar; dişlilerle garajda bisiklet, geliştirme, kask ve giysi alınır. "Yarış" yazan satırdan "Serbest" seçilirse bütün parkurlar hemen açıktır.
 
 SATIN ALMA, REKLAM, VERİ YOK
 Uygulama içi satın alma, reklam, analiz aracı ve veri toplayan üçüncü taraf kodu yoktur. Dişliler satın alınamaz. İlerleme yalnız cihazda saklanır.

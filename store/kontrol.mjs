@@ -38,8 +38,9 @@ const page = path.join(HERE, 'privacy/index.html'); if (fs.existsSync(page)) { c
 console.log('\nMetinler oyunla uyuşuyor mu?');
 try {
   const { LEVELS } = await import(path.join(ROOT, 'src/game/levels/index.js'));
-  for (const id of ['balat', 'mardin', 'liman', 'galata', 'uludag', 'sonsuz']) { const l = LEVELS.find((x) => x.id === id); if (!l) note(`harita yok: ${id}`); else if (l.soon) note(`${l.name} oyunda hâlâ "Yakında" yazıyor`); }
-  const { RIDERS } = await import(path.join(ROOT, 'src/game/garage.js')); if (RIDERS.length !== 4) note(`metinde dört sürücü yazıyor, oyunda ${RIDERS.length}`);
+  for (const id of ['balat', 'mardin', 'fener', 'liman', 'kapadokya', 'uludag', 'midyat', 'karadeniz', 'galata', 'tersane', 'sarialan', 'karakoy']) { const l = LEVELS.find((x) => x.id === id); if (!l) note(`parkur yok: ${id}`); else if (l.soon) note(`${l.name} oyunda hâlâ "Yakında" yazıyor`); }
+  const { MODES } = await import(path.join(ROOT, 'src/game/modes.js')); if (MODES.length !== 7) note(`metinde yedi oynama biçimi yazıyor, oyunda ${MODES.length}`);
+  const { RIDERS, BIKES, BIKE_PAINT, HUB_SOUNDS } = await import(path.join(ROOT, 'src/game/garage.js')); for (const [n, l, w] of [[4, RIDERS, 'dört sürücü'], [4, BIKES, 'dört bisiklet'], [10, BIKE_PAINT, 'on boya'], [3, HUB_SOUNDS, 'üç göbek sesi']]) if (l.length !== n) note(`metinde ${w} yazıyor, oyunda ${l.length}`);
   const js = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? js(`${d}/${e.name}`) : e.name.endsWith('.js') ? [fs.readFileSync(path.join(ROOT, d, e.name), 'utf8')] : []), src = js('src').join('\n');
   if (!/\bgarage\s*\([^)]*\)\s*\{/.test(src)) note('garaj ekranı oyunda bulunamadı');
   if (!/gizlilik/i.test(src)) note('oyunun içinde gizlilik politikası bağlantısı bulunamadı (Apple 5.1.1)');

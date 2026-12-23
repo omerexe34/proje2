@@ -37,7 +37,7 @@ node store/kontrol.mjs
 
 Komut uzunlukları, yasak sözleri, boş kalan `[E-POSTA]` gibi yerleri ve metinde sözü geçen haritaların oyunda gerçekten açık olup olmadığını yazar. Yüklemeden hemen önce `node store/kontrol.mjs --yayin` hatasız bitmeli.
 
-**Önemli:** Metinler bitmiş oyunu anlatır: beş harita, sonsuz mod ve garaj. Bunlardan biri ilk sürümde yoksa o satırı metinden sil. Mağazalar, oyunda olmayan şeyi anlatan metni reddeder.
+**Önemli:** Metinler bitmiş oyunu anlatır: 12 parkur, yedi oynama biçimi, dört bisiklet ve garaj. Bunlardan biri ilk sürümde yoksa o satırı metinden sil. Mağazalar, oyunda olmayan şeyi anlatan metni reddeder.
 
 ## Hangi resim nereye, kaç tane
 

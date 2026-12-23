@@ -8,25 +8,41 @@ KONTROL SENDE
 • Merdivende yana kır: duvarın üstüne ya da dama transfer at.
 Yardımlı ayarda oyun pedal çevirir ve taklayı senin için bitirir. Usta ayarında yardım yok.
 
-MAHALLE PEŞİNDE
-Dayı "Dur!" diye koşar, Teyze terlik fırlatır, sokak köpeği peşine takılır. Kaçarsan puan alırsın, yakalanırsan dişlilerin gider.
-
-HARİTALAR
-• Balat: renkli sokaklar, merdivenler ve Haliç kıyısı.
-• Mardin: taş konakların arasından ovaya iniş.
+12 PARKUR
+• Balat: merdivenli sokaklardan Haliç'e.
+• Mardin: taş konakların arasından ovaya.
+• Fener: gün batımında dolmuşların çatısından.
 • Liman: konteynerden konteynere transfer.
-• Galata: gece, çatıdan çatıya, sahile kadar.
+• Kapadokya: peribacalarının arasından, balonların altından.
 • Uludağ: göknar ormanında uzun bir dağ inişi.
-• Sonsuz İniş: finiş yok, düşene kadar sürersin.
+• Midyat: sabah sisinde damdan dama.
+• Karadeniz: yayladan çay bahçelerine, asma köprüden köye.
+• Galata: gece, çatıdan çatıya sahile.
+• Tersane: yağmurda borulardan dubaya.
+• Sarıalan: sonbahar ormanında art arda büyük atlayışlar.
+• Karaköy: akşam mavisinde çatılardan vapura.
+
+YEDİ OYNAMA BİÇİMİ
+• Yarış: puan, süre ve dişliler. Her parkurda üç yıldız.
+• Serbest: süre yok, bitiş yok, bütün parkurlar açık.
+• Ölene Kadar: tek can. Yol bitmez, hız hep artar.
+• Dayı Kaçışı: Dayı mobiletle peşinde.
+• Düello: rakibinden önce aşağıda ol.
+• Günün Parkuru: her gün başka bir parkur, başka bir kural.
+• Türkiye Turu: üç can, bütün parkurlar art arda.
+
+MAHALLE PEŞİNDE
+Dayı "Dur!" diye arkandan koşar, aynada gittikçe yaklaşır. Teyze terlik fırlatır, sokak köpeği peşine takılır. Kaçarsan puan alırsın, yakalanırsan dişlilerin gider.
 
 HAREKETLER
-Geri takla, ileri takla, 360, barspin, tailwhip ve havada tutulan pozlar. Hepsini aynı sıçrayışta birleştirebilirsin. Temiz inersen puanın büyür. Çubuk dolunca Deli Mod açılır: hızlanırsın ve puanlar ikiye katlanır.
+Geri takla, ileri takla, 360, whip, tailwhip, barspin ve havada tutulan pozlar. Hepsini aynı sıçrayışta birleştirebilirsin. Temiz inersen puanın büyür. Çubuk dolunca Deli Mod açılır: hızlanırsın ve puanlar ikiye katlanır.
 
-GARAJ
+ATÖLYE
+• Dört downhill bisikleti: Boran, Yaman, Zıpkın ve Fişek. Çift tablalı maşa ve arka amortisör her inişte gerçekten çalışır.
+• Hız, zıplama, tutuş ve sağlamlık için geliştirmeler, on boya, üç göbek sesi.
 • Her birinin sürüşü farklı dört sürücü.
-• Çift tablalı maşalı iki downhill bisikleti: karbon gövdeli Yarış ve yüksek pivotlu Park. On boya.
-• Kasklar, gözlükler, formalar, eldivenler, göğüslük, dizlik ve dirseklik. Her parça için birçok renk.
-• Yeni parçalar parkurda topladığın dişlilerle açılır. Dişliler parayla satılmaz.
+• Kask, gözlük, forma, eldiven, göğüslük, dizlik ve dirseklik. Her parça için birçok renk.
+• Bisikletler ve parçalar parkurda topladığın dişlilerle alınır. Dişliler parayla satılmaz.
 
 AÇIK VE NET
 • Reklam yok.
@@ -34,7 +50,5 @@ AÇIK VE NET
 • Hesap açmak yok.
 • Veri toplanmaz. İlerlemen telefonunda kalır.
 • İnternet olmadan çalışır.
-
-Her parkurda üç hedef var: puan, süre ve dişliler. Üçünü birden aynı inişte alabilecek misin?
 
 Oyundaki hareketleri gerçek hayatta denemeden önce kaskını tak ve bir bilenden öğren.

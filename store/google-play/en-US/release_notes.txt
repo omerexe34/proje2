@@ -1,9 +1,8 @@
 First version.
 
-• Four city maps: Balat, Mardin, the harbour and Galata at night
-• One mountain map: Uludağ
-• Endless mode
-• Four riders, two downhill bikes and a garage
+• 12 trails: Balat, Mardin, Fener, the harbour, Cappadocia, Uludağ, Midyat, the Black Sea, Galata, the shipyard, Sarıalan and Karaköy
+• Seven ways to play, a new trail and rule every day
+• Four riders, four downhill bikes and a workshop
 • One stick and one button, three control settings
 
 If something goes wrong, write to the e-mail address on the store page.

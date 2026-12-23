@@ -2,7 +2,7 @@
 // `mode` is null in the ordinary race and in the tour, so that nothing is different there.
 import { platform } from './core/platform.js';
 import { MODES, modeById, makeMode } from './game/modes.js';
-import { levelById } from './game/levels/index.js';
+import { levelById, mapOf } from './game/levels/index.js';
 import { RIDERS } from './game/garage.js';
 import { Goals } from './game/goals.js';
 
@@ -23,7 +23,7 @@ export class Ways {
 
   // The ride that is about to begin, or null
   make(demo = false) {
-    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(g.def.biome), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, day: d.id === 'day' ? this.day : null }); return this.mode;
+    const g = this.g, d = this.pick, T = g.track; if (T?.own) { T.gears = T.own; T.own = null; } this.mode = null; if (!demo && !g.tour && d.id !== 'race' && d.id !== 'tour' && g.def && !this.missing) this.mode = makeMode(d.id, { level: g.def.id, wild: WILD.has(mapOf(g.def.id)), best: this.best(g.def.id), seed: 1 + (Date.now() & 0xfff), opt: this.S.opt, foe: this.S.foe, day: d.id === 'day' ? this.day : null }); return this.mode;
   }
   begin(run) { const M = this.mode; M?.begin(run); this.set?.show(M?.loop || M?.hazards ? run : null, M); this.foe?.show(M?.rival || null); this.paid = false; if (!this.g.demo) this.goals.begin(this.id, this.g.def?.id); }
   // Name of the way that is being ridden

@@ -1,7 +1,7 @@
 Dik İniş is a complete, self-contained game.
 
 WHAT IT IS
-A 3D downhill and freeride mountain bike game in portrait view, seen from behind the rider, with five trails, an endless mode, tricks, scoring, four riders and a garage.
+A 3D downhill and freeride mountain bike game in portrait view, seen from behind the rider, with 12 trails, seven ways to play, tricks, scoring, four riders, four bikes and a garage.
 
 NO ACCOUNT
 There is no sign-in, no demo account is needed and every screen can be reached right after the start.
@@ -18,7 +18,7 @@ On the setting "Yardımlı" (Assisted) the bike pedals by itself and the flips f
 After a crash the rider is back on the bike after a moment.
 
 UNLOCKING
-Each trail has three goals (score, time, gears) that give one star each. Stars open further trails. Gears collected while riding unlock helmets, clothing and paint in the garage ("Garaj").
+Each trail has three goals (score, time, gears) that give one star each. Stars open further trails. Gears collected while riding buy bikes, upgrades, helmets and clothing in the garage ("Garaj"). To reach every trail at once, tap the line "Yarış" (Race) on the first screen and choose "Serbest" (Free ride).
 
 NO PURCHASES, NO ADS, NO DATA
 There are no in-app purchases, no ads, no analytics and no third-party SDKs that collect data. Gears cannot be bought. Progress is stored only on the device.

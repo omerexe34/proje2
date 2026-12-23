@@ -1,1 +1,1 @@
-bike,mtb,freeride,mountain,bicycle,trick,stunt,jump,backflip,street,istanbul,garage,arcade,offline
+bike,mtb,freeride,mountain,bicycle,trick,stunt,jump,race,street,istanbul,cappadocia,arcade,offline

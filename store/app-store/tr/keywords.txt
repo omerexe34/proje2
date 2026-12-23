@@ -1,1 +1,1 @@
-freeride,mtb,dağ,takla,rampa,merdiven,çatı,istanbul,mardin,uludağ,zıplama,çevrimdışı
+freeride,mtb,dağ,takla,rampa,merdiven,çatı,istanbul,kapadokya,karadeniz,uludağ,çevrimdışı

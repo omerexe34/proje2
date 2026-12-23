@@ -1,9 +1,8 @@
 İlk sürüm.
 
-• Dört şehir haritası: Balat, Mardin, Liman ve gece Galata
-• Bir dağ haritası: Uludağ
-• Sonsuz İniş
-• Dört sürücü, iki downhill bisikleti ve garaj
+• 12 parkur: Balat, Mardin, Fener, Liman, Kapadokya, Uludağ, Midyat, Karadeniz, Galata, Tersane, Sarıalan ve Karaköy
+• Yedi oynama biçimi, her gün yeni bir parkur ve kural
+• Dört sürücü, dört downhill bisikleti ve atölye
 • Çubuk ve tek düğmeyle sürüş, üç kontrol ayarı
 
 Bir sorun görürsen mağaza sayfasındaki e-posta adresine yaz.

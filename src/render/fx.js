@@ -266,4 +266,4 @@ export class FX {
   update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); }
   reset() { this.p.clear(); this.tr.clear(); this.tf.clear(); for (const t of this.tyre) { t.wet = t.mud = 0; t.in = false; } }
 }
-const SPARK = new THREE.Color(8, 3.6, 1.0), GOLD = new THREE.Color(3.2, 1.7, 0.35), CONF = ['#ff4b1f', '#ffd23f', '#1fa37a', '#2f6fde', '#f4f4f0', '#e0357a'].map(C);
+const SPARK = new THREE.Color(8, 3.6, 1.0), GOLD = new THREE.Color(3.2, 1.7, 0.35), CONF = ['#f0420e', '#ff5a2a', '#f4f4f0', '#f4f4f0', '#3d474d'].map(C);      // confetti in the colours of the race: orange-red, white, asphalt
