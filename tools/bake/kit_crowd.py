@@ -22,7 +22,7 @@ from look import Look
 LOOKS = dict(balat='balat', mardin='mardin', liman='liman', galata='istanbul', uludag='uludag')
 POSE = dict(a='cheer', b='clap', c='bell', d='wave', e='wave', f='film', g='cheer', h='lean')
 ONE, SOME, PAIR = 3600, 1900, 1950                                                     # triangles: who stands alone, each person of a group, each of a pair with a banner
-SHARE = dict(uludag=.5)                                                              # part of the picture for people that look towards +z (elsewhere .625)
+SHARE = dict(uludag=.5, balat=1, galata=1, liman=1)                                                              # part of the picture for people that look towards +z (elsewhere .625). 1: in this map nobody stands on the near side of the trail, there are no `_r` models
 
 
 def inner_hands(L, R):
@@ -62,23 +62,29 @@ def build(only=None, store=None):
 def save(path, ms, turned, pic, share, quality, fill=False):
     """One picture, one set of points for both ways of standing."""
     g = G.Glb(); mat = g.material('BK_crowd', g.picture('crowd', pic, quality), double=True); n = 0
-    for m, r in zip(ms, turned):
+    for m, r in zip(ms, turned or [None] * len(ms)):
         V = m.V[m.tri]; an = np.column_stack([m.anim[m.tri].reshape(-1, 3), np.ones(len(m.tri) * 3)]); f, tri = G.weld(V, m.uvt, m.tri, an); uv = m.uvt.reshape(-1, 2)[f]; ex = lambda q, **k: dict(w=round(float(q.box[1][0] - q.box[0][0]), 2), h=round(float(q.box[1][2]), 2), d=round(float(q.box[1][1] - q.box[0][1]), 2), x0=round(float(q.box[0][0]), 2), px=round(float(q.dens), 1), **q.extras, **k)
-        g.mesh(m.name, V.reshape(-1, 3)[f], uv * [1, share], tri, mat, ex(m), an[f]); a = g.j['meshes'][-1]['primitives'][0]; t = g._acc(np.round(np.clip(uv * [1, 1 - share] + [0, share], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', 34962, True); g.j['meshes'].append(dict(name=m.name + '_r', primitives=[dict(a, attributes=dict(a['attributes'], TEXCOORD_0=t))])); q = g.j['nodes'][-1]; c = q['translation']
+        g.mesh(m.name, V.reshape(-1, 3)[f], uv * [1, share], tri, mat, ex(m), an[f])
+        if r is None: n += len(tri); continue
+        a = g.j['meshes'][-1]['primitives'][0]; t = g._acc(np.round(np.clip(uv * [1, 1 - share] + [0, share], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', 34962, True); g.j['meshes'].append(dict(name=m.name + '_r', primitives=[dict(a, attributes=dict(a['attributes'], TEXCOORD_0=t))])); q = g.j['nodes'][-1]; c = q['translation']
         g.j['nodes'].append(dict(name=m.name + '_r', mesh=len(g.j['meshes']) - 1, translation=[-c[0], c[1], -c[2]], rotation=[0, 1, 0, 0], scale=q['scale'], extras=ex(r, turned=True))); g.j['scenes'][0]['nodes'].append(len(g.j['nodes']) - 1); n += len(tri)
     if fill:                                                                         # (trial) the missing ones are the present ones once more
         import copy; have = [q for q in g.j['nodes']]; k = 0
         for q in ['person_' + c for c in 'abcdefgh'] + list(GROUPS) + list(BANNERS):
             if any(o['name'] == q for o in have): continue
-            for e in ('', '_r'): L = [o for o in have if o['name'].endswith('_r') == bool(e)]; g.j['nodes'].append(dict(copy.deepcopy(L[k % len(L)]), name=q + e)); g.j['scenes'][0]['nodes'].append(len(g.j['nodes']) - 1)
+            for e in ('', '_r'):
+                L = [o for o in have if o['name'].endswith('_r') == bool(e)]
+                if L: g.j['nodes'].append(dict(copy.deepcopy(L[k % len(L)]), name=q + e)); g.j['scenes'][0]['nodes'].append(len(g.j['nodes']) - 1)
             k += 1
-    b = g.save(path); print(f'{os.path.relpath(path, ROOT)}: {len(ms)} models twice, {n} tris, {b / 1024:.0f} KB', flush=True)
+    b = g.save(path); print(f'{os.path.relpath(path, ROOT)}: {len(ms)} models{" twice" if turned else ""}, {n} tris, {b / 1024:.0f} KB', flush=True)
 
 
 def bake(name, ms, size=2048, quality=80, out=None, fast=False, fill=False):
     from PIL import Image
     look = Look(LOOKS[name]); sh = SHARE.get(name, .625); H = int(size * sh); k = dict(n_sun=4, n_sky=12) if fast else {}
-    A, lay = KB.bake_people(ms, look, size, H, **k); B, _ = KB.bake_people(ms, look, size, H, turned=True, layout=lay, **k); h2 = size - H; a, b = A[0].rgba, B[0].rgba
+    A, lay = KB.bake_people(ms, look, size, H, **k)
+    if sh == 1: save(out or os.path.join(ROOT, 'assets', 'models', f'kit_crowd_{name}.glb'), A, None, A[0].rgba, 1, quality, fill); return A, None
+    B, _ = KB.bake_people(ms, look, size, H, turned=True, layout=lay, **k); h2 = size - H; a, b = A[0].rgba, B[0].rgba
     if h2 != H: b = np.stack([np.asarray(Image.fromarray(b[..., i].astype(np.float32)).resize((size, h2), Image.BOX if H % h2 == 0 else Image.LANCZOS)) for i in range(b.shape[2])], 2).clip(0, 1)
     save(out or os.path.join(ROOT, 'assets', 'models', f'kit_crowd_{name}.glb'), A, B, np.concatenate([a, b]), sh, quality, fill); return A, B
 

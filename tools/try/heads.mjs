@@ -1,8 +1,8 @@
 // The way of a player with the riders' heads: menu, garage (bare head where the rider is chosen), helmet tab, back, out, ride. Pictures and what is drawn at each step.
-//   node tools/try/heads.mjs <out> [quality] [riders]     or the job   heads high kaan,defne,baran,deniz
+//   node tools/try/heads.mjs <out> [quality] [riders] [412x915x2]     (a small screen, 200x444x1, is ten times faster without a graphics chip)     or the job   heads high kaan,defne,baran,deniz
 import { createRequire } from 'node:module'; import { startServer } from '../serve.mjs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
-const [out, q = 'high', who = 'kaan,defne,baran,deniz'] = process.argv.slice(2), R = who.split(',');
-const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(300000);
+const [out, q = 'high', who = 'kaan,defne,baran,deniz', size = '412x915x2'] = process.argv.slice(2), R = who.split(','), [w, h, dpr] = size.split('x').map(Number);
+const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(300000);
 p.on('pageerror', (e) => console.log('ERR', e.message, e.stack?.split('\n').slice(1, 3).join(' '))); p.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|GL Driver|swiftshader/i.test(t)) console.log('CON', t.slice(0, 220)); });
 await p.addInitScript(([s, q]) => { if (!localStorage.getItem('dik-inis-v1')) localStorage.setItem('dik-inis-v1', JSON.stringify(s)); }, [{ level: 'balat', quality: q, settings: { quality: q }, look: { rider: R[0] } }, q]);
 await p.goto(`http://127.0.0.1:${port}/index.html?level=balat`); await p.waitForFunction('window.__game?.state==="menu"'); await p.evaluate(() => { __game.stage.auto = false; });
