@@ -39,7 +39,7 @@ if (!off(O.garage)) {
 }
 if (!off(O.ride)) {
   await wear(bikes[0]); await p.evaluate(async (map) => { const g = __game; g.uiRoot.style.visibility = ''; if (g.state === 'garage') { g.leaveGarage(); for (let i = 0; i < 200 && (g.state === 'garage' || g._fd); i++) { g.calm(4); await new Promise((r) => setTimeout(r, 40)); } } g.play(map); }, O.ride);
-  await p.waitForFunction('__game.state==="count"', null, { timeout: 200000 }); await p.addStyleTag({ content: '#ui{visibility:hidden!important}' }); console.log('ride', O.ride, at());
+  await p.waitForFunction('__game.state==="count"', null, { timeout: 200000 }); await p.addStyleTag({ content: '#ui{visibility:hidden!important}#view{visibility:visible!important}' }); console.log('ride', O.ride, at());
   await p.evaluate(async () => { const g = __game, { Autopilot } = await import('./src/game/autopilot.js'), bot = new Autopilot(g.run, { skill: 1, seed: 3 }), c0 = g._camera.bind(g); g.input.poll = () => bot.think(); g._camera = (dt) => { c0(dt); const w = window.VIEW; if (!w) return; const c = g.stage.camera, P = g.hero.pos, a = w.a * Math.PI / 180; c.fov = w.fov; c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); c.position.set(P.x + Math.cos(a) * w.d, P.y - 0.62 + w.y + w.up, P.z - Math.sin(a) * w.d); c.up.set(0, 1, 0); c.lookAt(P.x, P.y - 0.62 + w.y, P.z); c.updateMatrixWorld(); }; });
   let first = true;
   for (const bk of bikes) {

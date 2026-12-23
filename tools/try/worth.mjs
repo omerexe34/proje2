@@ -6,7 +6,7 @@ const named = (k, d) => process.argv.find((v) => v.startsWith(k + '='))?.slice(k
 const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(600000); p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.addInitScript((s) => localStorage.setItem('dik-inis-v1', JSON.stringify(s)), { level: map, best: {}, modes: { pick: 'race', foe: 0, opt: { hazards: true, hunts: true }, best: {} }, set: { quality: q, ctl: 2 }, taught: Object.fromEntries(['steer', 'jump', 'flipB', 'flipF', 'trick', 'crazy', 'fast', 'brake', 'transfer', 'manual', 'dayi'].map((k) => [k, 9])) });
 await p.goto(`http://127.0.0.1:${port}/index.html?level=${map}`); await p.waitForFunction('window.__game?.state==="menu"'); await p.evaluate((m) => { const g = __game; g.unlocked = () => true; g.stage.auto = false; if (g.stage.quick) g.stage.quick.on = false; /* (every thing by itself, as three.js does it: walk.js draws them all behind one hook) */ g.frame = () => {}; g.play(m); }, map); await p.waitForFunction('__game.state==="count"||__game.state==="trouble"');
-await p.addStyleTag({ content: '.hud,.over,.pads,#ui{visibility:hidden!important}' });
+await p.addStyleTag({ content: '.hud,.over,.pads,#ui{visibility:hidden!important}#view{visibility:visible!important}' });
 await p.evaluate(async () => { const g = __game, { Autopilot } = await import('./src/game/autopilot.js'), bot = new Autopilot(g.run, { skill: 1, seed: 11 }); g.input.poll = () => bot.think(); window.R0 = g.stage.render; });
 for (const x of xs.split(',').map(Number)) {
   const o = await p.evaluate(async ([x, only, right]) => {
