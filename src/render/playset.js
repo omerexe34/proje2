@@ -5,8 +5,8 @@
 // Models, baked in the light of each map (tools/bake/kit_gate.py, kit_play.py): kit_gate_<look>.glb with `mouth` (front, looks towards −X, and the first 9.2 m inside) and `vault`
 // (4.6 m, lamp in the middle), kit_play_<look>.glb with everything of HAZARDS, the moped and `flag`. Inside: z −4.6 … 2.4, 6.2 m high in the middle, floor 2 cm above the street.
 import * as THREE from 'three';
-import { U, FOG_V, WHITE } from './globals.js';
-import { Placer, bakedMaterial } from './kits.js';
+import { U, FOG_V } from './globals.js';
+import { Placer } from './kits.js';
 import { HAZARDS } from '../game/hazards.js';
 import { MOPED } from './folk.js';
 import { clamp, smooth01 } from '../core/math.js';
@@ -25,13 +25,13 @@ export class Playset {
   constructor(world, wild) { this.w = world; this.wild = wild; this.L = world.track.loop; this.on = false; this.run = null; this.group = new THREE.Group(); this.group.name = 'Playset'; world.scene.add(this.group); this.hole = new THREE.Group(); this.group.add(this.hole); this.placer = new Placer(world.scene, world.q); this.placer.low = true; this.hid = []; }
 
   async _load() {
-    const w = this.w, K = w.kits, bad = K.failed, look = w.look.base; w.biome.pave = { ...w.biome.pave, ...this._floors() };
-    for (const k of [`gate_${look}`, `play_${look}`]) if (await exists(`${K.base}kit_${k}.glb`)) await K.load(k); K.failed = bad;
+    const w = this.w, K = w.kits, look = w.look.base; w.biome.pave = { ...w.biome.pave, ...this._floors() };
+    for (const k of [`gate_${look}`, `play_${look}`]) if (!(await K.load(k))) { K.failed = null; throw new Error('kit ' + k); }
     this._tunnel(); this._things(); this._flag(); this._moped(); this.placer.build(); this._hide(); w.kits.release(); await w.pictures(); this.show(null);
   }
   // The floor of the tunnel shows the stones of the street before it
   _floors() { const s = this.w.biome.street, l = s?.section?.(this.w.track.sf?.[0], 1, {})?.lanes?.find((q) => q.feet) || s?.section?.('street', 1, {})?.lanes?.find((q) => q.feet); return l ? { mouth: [l.tile, 0.02], vault: [l.tile, 0.02] } : {}; }
-  model(name) { return this.w.kits.has(name) ? this.w.kits.get(name) : (this.own || (this.own = {}))[name] || (this.own[name] = simple(name)); }
+  model(name) { return this.w.kits.get(name); }
 
   // ---- the tunnel ----------------------------------------------------------------------------------------------------------
   _tunnel() {
@@ -116,20 +116,3 @@ class Batch {
   at4(m) { if (this.n >= this.max) return; const o = this.n++ * 4, e = m.elements, [A, B, C] = this.at; A.array.set([e[0], e[4], e[8], e[12]], o); B.array.set([e[1], e[5], e[9], e[13]], o); C.array.set([e[2], e[6], e[10], e[14]], o); }
   done() { const n = this.n; if (n) for (let i = 0; i < 3; i++) { this.at[i].clearUpdateRanges(); this.at[i].addUpdateRange(0, n * 4); this.at[i].needsUpdate = true; } for (const m of this.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; } }
 }
-
-// Is there such a file? (the kits are made one after the other; without one a plain shape stands in)
-const known = new Map(); async function exists(url) { if (!known.has(url)) known.set(url, fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false)); return known.get(url); }
-// ---- plain shapes, only seen while a kit is missing --------------------------------------------------------------------------
-const mats = new Map(), paint = (hex) => { if (!mats.has(hex)) { const n = parseInt(hex.slice(1), 16), t = new THREE.DataTexture(new Uint8Array([n >> 16, n >> 8 & 255, n & 255, 255]), 1, 1); t.needsUpdate = true; mats.set(hex, bakedMaterial(t)); } return mats.get(hex); };
-function part(g, hex) { g = g.index ? g : g; const n = g.attributes.position.count; g.deleteAttribute('normal'); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return { geometry: g, material: paint(hex) }; }
-function simple(name) {
-  const box = (l, h, d, hex, x = 0, y = 0, z = 0) => part(new THREE.BoxGeometry(l, h, d).translate(x, y + h / 2, z), hex), P = []; const K = HAZARDS[name];
-  if (name === 'vault' || name === 'mouth') {
-    const len = name === 'vault' ? RING : DEEP, R = (Z1 - Z0) / 2, H = HIGH - R, V = [], I = [], ring = (x) => { const o = [[x, -0.3, Z0], [x, H, Z0]]; for (let i = 1; i < 12; i++) { const a = Math.PI * i / 12; o.push([x, H + R * Math.sin(a), MID - R * Math.cos(a)]); } o.push([x, H, Z1], [x, -0.3, Z1]); return o; };
-    const a = ring(0), b = ring(len), n = a.length; V.push(...a.flat(), ...b.flat()); for (let i = 0; i < n - 1; i++) I.push(i, i + 1, n + i, i + 1, n + i + 1, n + i); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V), 3)); g.setIndex(I); P.push(part(g, name === 'vault' ? '#4c463e' : '#857a6a')); P.push(box(len, 0.02, Z1 - Z0, '#5a554c', len / 2, 0, MID)); P.push(box(0.5, 0.12, 0.3, '#ffe9b0', len / 2, HIGH - 0.2, MID));
-    if (name === 'mouth') { P.push(box(0.8, 9.6, -4.6 + 10, '#a89878', 0.4, -0.5, (-10 - 4.6) / 2), box(0.8, 9.6, 8 - 2.4, '#a89878', 0.4, -0.5, 5.2), box(0.8, 3.0, 7.2, '#a89878', 0.4, HIGH - 0.1, MID)); }
-  } else if (name === 'moped') P.push(box(0.70, 0.16, 0.22, '#2f6f8f', -0.24, 0.62), box(0.62, 0.10, 0.24, '#1d1c1a', -0.24, 0.72), box(0.10, 0.40, 0.10, '#2f6f8f', 0.36, 0.45), box(0.52, 0.10, 0.30, '#2f6f8f', 0.12, 0.22), box(0.34, 0.26, 0.24, '#55524c', -0.05, 0.26), box(0.34, 0.26, 0.40, '#b98a55', -0.66, 0.80)); else if (name === 'moped_fork') P.push(box(0.05, 0.62, 0.16, '#8d8a82', 0.09, -0.55), box(0.04, 0.04, 0.62, '#3b3a38', -0.15, 0.15), box(0.14, 0.16, 0.18, '#e8e6df', 0.10, 0.02)); else if (name === 'moped_wheel') P.push(part(new THREE.TorusGeometry(0.245, 0.035, 8, 24), '#1d1c1a'), part(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 20).rotateX(Math.PI / 2), '#8d8a82'));
-  else if (name === 'flag') P.push(box(0.05, 2.6, 0.05, '#e8e6df'), box(0.7, 0.45, 0.03, '#ff4b1f', 0.36, 2.1, 0)); else if (K?.roll) P.push(part(new THREE.IcosahedronGeometry(K.r, 2).toNonIndexed(), name === 'melon' ? '#3f7a3a' : '#3a6a8c')); else P.push(box(K.len, K.h, K.half * 2, LOOK[name].colors[0]), box(K.len + 0.04, K.h * 0.2, K.half * 2 + 0.04, LOOK[name].colors[1], 0, K.h * 0.55));
-  const b = new THREE.Box3(); for (const p of P) { p.geometry.index || p.geometry.setIndex([...Array(p.geometry.attributes.position.count).keys()]); p.geometry.computeBoundingBox(); b.union(p.geometry.boundingBox); } return { name, kind: 'thing', parts: P, box: b, w: b.max.x - b.min.x, h: b.max.y, d: b.max.z - b.min.z, x0: b.min.x };
-}
-void WHITE;
