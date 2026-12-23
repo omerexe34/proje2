@@ -11,8 +11,8 @@ const SECTION = {
   step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'step', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'step' },
 };
 export default {
-  id: 'balat', kind: 'city', yards: 130, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['crowd_balat', 'balat', 'street_balat'],
-  street: { section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, rain: { at: [[2, 0.5], [40, 0.42], [80, 0.2], [112, 0]], drip: 1 }, wet: { share: 0.17, damp: 0.62, seed: 1 }, grade: { bloom: 0.35 },
+  id: 'balat', kind: 'city', yards: 130, deep: 320, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'balat', surface: 'cobble', tiles: ['cobble', 'slab', 'step', 'kerb', 'stonewall', 'render', 'asphalt'], kits: ['crowd_balat', 'balat', 'street_balat'],
+  street: { joint: { tile: 'kerb', z0: -4.42, z1: 1.78, w: 0.32, v: 1.78 }, section: (surf, x, g) => (g.step ? SECTION.step : SECTION[surf] || SECTION.cobble) }, wind: { x: 1, z: 0.3, strength: 0.8 }, rain: { at: [[2, 0.5], [40, 0.42], [80, 0.2], [112, 0]], drip: 1 }, wet: { share: 0.17, damp: 0.62, seed: 1 }, grade: { bloom: 0.35 },
   skyArea: [-36, 124, -28, 52],
   smash: { crate: { props: ['crate_orange', 'crate_tomato', 'crate_lemon', 'hay_bale'], name: 'Kasa' }, pot: { props: ['planter_geranium', 'planter_lavender'], name: 'Saksı' } },
   build(w) {
@@ -20,6 +20,7 @@ export default {
     // houses in rows with gaps, where the view opens and side walls show
     while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = true;
+    w.closing(x, { list: FR, tints: PT, trees: ['tree_plane', 'tree_fig'], wall: 'stair_wall' });
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['veg_stack', 'bench_iron', 'planter_lavender'], green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: PT });
     // race dressing

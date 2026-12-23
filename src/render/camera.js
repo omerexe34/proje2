@@ -54,17 +54,18 @@ export class CameraRig {
   }
   // The middle between the two (x, y, z) and the distance d at which both are in the picture, for a look from yaw and pitch (90 = from behind)
   _frame(F, yaw, pitch, rx, ry, rz, s) {
-    const f = this._fr || (this._fr = { x: 0, y: 0, z: 0, d: 6, a: 0, b: 0, ga: 0, gb: 0 }), C = F.C, sy = Math.sin(yaw * DEG), cy = Math.cos(yaw * DEG), cp = Math.cos(pitch * DEG), sp = Math.sin(pitch * DEG), t = Math.tan(25 * DEG), asp = Math.min(this.cam.aspect, 1.2), hx = C.x1 - 0.1, hz = C.z1, hy = s.floor ? s.floor(C.x1) : ry, wr = F.down ? 0.72 : 0.38, tr = F.down ? 0.45 : 1.65, far = Math.hypot(rx - hx, rz - hz); if (far > 4.5) { const k = 4.5 / far; rx = hx + (rx - hx) * k; ry = hy + (ry - hy) * k; rz = hz + (rz - hz) * k; }      // (who has slid far away: the one who scolds matters more)
+    const f = this._fr || (this._fr = { x: 0, y: 0, z: 0, d: 6, a: 0, b: 0, ga: 0, gb: 0 }), C = F.C, sy = Math.sin(yaw * DEG), cy = Math.cos(yaw * DEG), cp = Math.cos(pitch * DEG), sp = Math.sin(pitch * DEG), t = Math.tan(25 * DEG), asp = Math.min(this.cam.aspect, 1.2), hx = C.x1 - 0.1, hz = C.z1, hy = C.y1 ?? (s.floor ? s.floor(C.x1) : ry), wr = F.down ? 0.72 : 0.38, tr = F.down ? 0.45 : 1.65, far = Math.hypot(rx - hx, rz - hz); if (far > 4.5) { const k = 4.5 / far; rx = hx + (rx - hx) * k; ry = hy + (ry - hy) * k; rz = hz + (rz - hz) * k; }      // (who has slid far away: the one who scolds matters more)
     // across the picture (u) and into it (w), him first
     const ua = hx * cy + hz * sy, ub = rx * cy + rz * sy, wa = hx * sy - hz * cy, wb = rx * sy - rz * cy, u = (Math.min(ua - 0.5, ub - wr) + Math.max(ua + 0.5, ub + wr)) / 2, w = (wa + wb) / 2, y = (Math.min(hy, ry) + Math.max(hy + 1.6, ry + tr)) / 2;
-    const ga = (wa - w) * cp, gb = (wb - w) * cp, X = t * asp * 0.90, Y = t * 0.62; f.d = clamp(Math.max((Math.abs(ua - u) + 0.5) / X - ga, (Math.abs(ub - u) + wr) / X - gb, ((Math.abs(hy + 0.8 - y) + 0.8) * cp + Math.abs(wa - w) * sp) / Y - ga, ((Math.abs(ry + tr / 2 - y) + tr / 2) * cp + Math.abs(wb - w) * sp) / Y - gb), 4.2, 12);
+    const ga = (wa - w) * cp, gb = (wb - w) * cp, X = t * asp * 0.90, Y = t * 0.62; f.d = clamp(Math.max((Math.abs(ua - u) + 0.5) / X - ga, (Math.abs(ub - u) + wr) / X - gb, ((Math.abs(hy + 0.8 - y) + 0.8) * cp + Math.abs(wa - w) * sp) / Y - ga, ((Math.abs(ry + tr / 2 - y) + tr / 2) * cp + Math.abs(wb - w) * sp) / Y - gb), asp > 1 ? 3.5 : 4.2, 12);
     f.x = u * cy + w * sy; f.z = u * sy - w * cy; f.y = y; f.a = (ua - u) / (f.d + ga); f.b = (ub - u) / (f.d + gb); f.ga = ga; f.gb = gb; return f;
   }
   _shot(F, s, z) {
-    let best = 1e9; const was = F.yaw, x = F.sure ? s.x : Math.max(s.x, F.end), y = s.floor ? s.floor(x) : s.y; for (let yaw = 40; yaw <= 140; yaw += 5) for (const pitch of F.down ? SHOTS[1] : SHOTS[0]) {
+    let best = 1e9; const was = F.yaw, x = F.sure ? s.x : Math.max(s.x, F.end), y = s.floor ? s.floor(x) : s.y; const lo = this.cam.aspect > 1 ? 15 : 40, C = F.C, fx = x - C.x1, fz = z - C.z1, fl = Math.max(0.3, Math.hypot(fx, fz));      // (he looks at the rider: rather a place from which his face is seen; on a wide screen the side of the street is one)
+    for (let yaw = lo; yaw <= 180 - lo; yaw += 5) for (const pitch of F.down ? SHOTS[1] : SHOTS[0]) {
       const f = this._frame(F, yaw, pitch, x, y, z, s), pz = f.z + Math.cos(yaw * DEG) * f.d * Math.cos(pitch * DEG), near = Math.min(f.ga, f.gb) + f.d, apart = Math.abs(f.a - f.b) * (f.d + Math.max(f.ga, f.gb)), want = F.down ? 0.45 : 0.62;
       const over = s.floor ? s.floor(f.x - Math.sin(yaw * DEG) * f.d * Math.cos(pitch * DEG)) + 1.15 - f.y - Math.sin(pitch * DEG) * f.d : 0;      // (below a drop: from the edge above both would be tiny)
-      const v = f.d + Math.max(0, over) * 1.5 + Math.abs(yaw - 90) / 45 + (F.sure ? Math.abs(yaw - was) / 30 : 0) + (near < 3 ? 3 - near : 0) + Math.max(0, pz - 1.95, -3.15 - pz) * 6 + Math.max(0, want - apart) * (f.ga < f.gb && F.down ? 5 : 16); if (v < best) { best = v; F.yaw = yaw; F.pitch = pitch; }
+      const back = 1 - (fz * Math.cos(yaw * DEG) - fx * Math.sin(yaw * DEG)) / fl, v = f.d + back * 1.3 + Math.max(0, over) * 1.5 + Math.abs(yaw - 90) / 45 + (F.sure ? Math.abs(yaw - was) / 30 : 0) + (near < 3 ? 3 - near : 0) + Math.max(0, pz - 1.95, -3.15 - pz) * 6 + Math.max(0, want - apart) * (f.ga < f.gb && F.down ? 5 : 16); if (v < best) { best = v; F.yaw = yaw; F.pitch = pitch; }
     }
   }
   _finish(dt, s) {

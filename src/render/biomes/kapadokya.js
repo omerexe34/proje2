@@ -34,6 +34,7 @@ export default {
     const m = T.marks.find((q) => q.type === 'tunnel'), Z = Object.fromEntries(T.zones.map((z) => [z.name, z])), at = (n, a = 0, b = 0) => [Z[n].x0 + a, Z[n].x1 + b]; cave = m ? [m.x - 0.5, m.x + m.len + 0.5] : [1e9, 1e9];
     floors = [[...at('magara', 0.02, -8), 'slab'], [Z.magara.x1 - 8, Z.tunel.x1 + 0.02, 'rock'], [...at('sirt', 0.02), 'rock'], [...at('gecit', 0.02), 'rock']];
   },
+  dispose() { this.air = null; },      // (this module stays when the trail goes: whatever it still held would keep the whole old world in memory)
   build(w) {
     const T = w.track, K = w.kits, r = () => w.r(), Z = T.zones, has = (...n) => n.filter((k) => K.has(k)), pick = (l) => l[Math.floor(r() * l.length)], zone = (n) => Z.find((q) => q.name === n), mark = (n) => T.marks.find((q) => q.type === n), objects = (n) => (T.objects || []).filter((o) => o.model === n), at = (n, f) => { const q = zone(n); return lerp(q.x0, q.x1, f); };
     const lips = (n) => T.features.filter((f) => f.kind && f.lipX > zone(n).x0 && f.lipX < zone(n).x1).map((f) => f.lipX), F = T.finishX;
