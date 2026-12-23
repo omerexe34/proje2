@@ -12,6 +12,7 @@ import { loadGLB } from '../core/assets.js';
 import { patch, U } from './globals.js';
 import { heroShade } from './hero.js';
 import { lists, show } from './lists.js';
+import { simplifier, breath } from './kits.js';
 import { CAST } from './caster.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (x, a, b) => (x < a ? a : x > b ? b : x), lerp = (a, b, t) => a + (b - a) * t, PI = Math.PI, TAU = PI * 2, RAD = PI / 180;
@@ -444,13 +445,39 @@ class Kopek extends Figure {
   }
 }
 const _r2 = Q(), _s0 = V(), _s1 = V(), _s2 = V(), GALLOP = [0.44, 0.56, 0, 0.10], KIND = { dayi: Dayi, teyze: Teyze, kopek: Kopek };
+// The light list of a figure: 4000 to 5000 triangles instead of 20 000, a second index over the same points, so bones, faces and fists fit it as well. The main picture takes it from 8 m on (see
+// _one), the small mirror always. [how far (m) a surface may move, how many times finer the face is, and the chest]: brows, moustache, eyes and mouth are what one knows
+// them by, and where one garment lies close over the other the lower one would come through
+const LIGHT = { dayi: [0.006, 2.7, 2], teyze: [0.0078, 2.7, 1.8], kopek: [0.0055, 2, 1] }, FACE = /^(head|jaw|eye[LR]|brow[LR])$/, CHEST = /^(chest|neck|clav[LR])$/;
+async function light(src, [err, fine, chest]) {
+  const S = await simplifier(), all = []; if (!S) return; S.useExperimentalFeatures = true; src.traverse((o) => { if (o.isSkinnedMesh && o.geometry.userData.lists) all.push(o); });
+  for (const m of all) {
+    await breath(); const g = m.geometry, T = g.userData.lists, X = g.index.array, { position: P, normal: N, uv: U, skinIndex: J, skinWeight: W } = g.attributes, k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5), cut = new Uint8Array(k), f = new Float32Array(k), face = m.skeleton.bones.map((b) => FACE.test(b.name)), more = m.skeleton.bones.map((b) => (FACE.test(b.name) ? fine : CHEST.test(b.name) ? chest : 1) - 1), c = [0, 0, 0], seen = new Map(); let sum = 1e-9;
+    for (let i = 0; i < k; i++) {
+      const x = p[i * 3] = P.getX(i), y = p[i * 3 + 1] = P.getY(i), z = p[i * 3 + 2] = P.getZ(i), u = a[i * 5 + 3] = U.getX(i), v = a[i * 5 + 4] = U.getY(i); a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); for (let q = 0; q < 4; q++) { const b = J.getComponent(i, q), w = W.getComponent(i, q); f[i] += w * more[b]; if (face[b]) { sum += w; c[0] += w * x; c[1] += w * y; c[2] += w * z; } }
+      /* where the picture is cut the points stay on the cut (2), or a patch of shirt is drawn round an eye */ const h = Math.round(x * 2e4) * 1e10 + Math.round(y * 2e4) * 3e5 + Math.round(z * 2e4), o = seen.get(h); if (o === undefined) seen.set(h, i); else if (Math.abs(u - U.getX(o)) + Math.abs(v - U.getY(o)) > 1e-3) cut[i] = cut[o] = 2;
+    }
+    for (let i = 0; i < k * 3; i++) p[i] += (p[i] - c[i % 3] / sum) * f[i / 3 | 0];          // (the simplifier is shown a larger head and chest: the same error is a smaller one there)
+    const [R] = S.simplifyWithAttributes(new Uint32Array(X.subarray(0, T.full[1])), p, 3, a, 5, [0.002, 0.002, 0.002, 0.5, 0.5], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!R.length) continue;
+    const I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
+  }
+}
+// The mirror (rear.js) draws the light list of a mesh, every other picture the one that show() has chosen
+export function mirrored(m, world) { m.onBeforeRender = (r, sc, cam) => { const g = m.geometry, L = g.userData.lists, R = world.stage?.rear, l = L && L[R && cam === R.cam ? 'ride' : m.userData.list || 'full']; if (l) g.setDrawRange(l[0], l[1]); }; }
+// The same for a mesh that has no such lists yet (the moped, playset.js). err: metres
+export async function lighter(m, world, err) {
+  const S = await simplifier(), g = m.geometry, U = g.attributes.uv; if (!S || !g.index || !U || g.userData.lists) return; await breath(); S.useExperimentalFeatures = true;
+  const X = g.index.array, n = X.length, P = g.attributes.position, k = P.count, p = new Float32Array(k * 3), uv = new Float32Array(k * 2), q = U.array instanceof Uint16Array ? 1 / 65535 : 1; for (let i = 0; i < k; i++) { p[i * 3] = P.getX(i); p[i * 3 + 1] = P.getY(i); p[i * 3 + 2] = P.getZ(i); } for (let i = 0; i < k * 2; i++) uv[i] = U.array[i] * q;
+  const [R] = S.simplifyWithAttributes(new Uint32Array(X), p, 3, uv, 2, [0.3, 0.3], null, 0, err, ['ErrorAbsolute', 'Permissive']); if (!R.length || R.length > n * 0.8) return;
+  const all = new X.constructor(n + R.length); all.set(X); all.set(R, n); g.setIndex(new THREE.BufferAttribute(all, 1)); g.setDrawRange(0, n); g.userData = { ...g.userData, lists: { full: [0, n], ride: [n, R.length], shadow: [n, R.length] } }; mirrored(m, world);
+}
 
 // ---------------------------------------------------------------------------------------------------- all of them
 export class Folk {
   static async create(world, kinds = ['dayi']) {
     const f = new Folk(world), want = Array.isArray(kinds) ? Object.fromEntries(kinds.map((k) => [k, k === 'teyze' ? 2 : 1])) : kinds, S = world.stage?.pics && world.stage, low = (S?.q?.lod ?? 1) <= 0.5, { clone } = await import('three/addons/utils/SkeletonUtils.js');
-    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; if (low) await lists(src, { ride: k === 'dayi' ? 0.004 : k === 'teyze' ? 0.003 : 0.0025, shadow: 0.012, small: 0.03 }); else await lists(src, { ride: k === 'kopek' ? 0.0025 : 0.003, shadow: 0.010, small: 0.05 });
-      f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); f.pool[k].push(o); f.group.add(o.root); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
+    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; await lists(src, { ride: 0, shadow: low ? 0.012 : 0.010, small: low ? 0.03 : 0.05 }); await light(src, LIGHT[k]);
+      f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); f.pool[k].push(o); f.group.add(o.root); o.root.traverse((m) => { if (m.isMesh) mirrored(m, world); }); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
     if (S) await S.put('hero', [f.group]); if (world.disposed) { f.dispose(); return f; } world.scene.add(f.group); world.folkShadow?.(true); f.hook = world.addUpdater(() => f._light()); return f;
   }
   constructor(world) { this.world = world; this.low = (world.stage?.q?.lod ?? 1) <= 0.5; this.group = new THREE.Group(); this.group.name = 'Folk'; this.pool = {}; this.shots = {}; this.off = V(); this.active = []; }
