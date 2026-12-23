@@ -37,6 +37,13 @@ const weave = (k) => `{ vec2 w = vMapUv * 1400.0; float px = max( length( dFdx( 
   float d = ${k.toFixed(2)} * ( 0.10 * t * a + 0.17 * y * b ); diffuseColor.rgb *= 1.0 + d; }`;
 // Lowest place of a picture on a part and 1 / its height
 const spanOf = (g) => { const a = g.attributes.uv; let lo = 9, hi = -9; for (let i = 0; a && i < a.count; i++) { const v = a.getY(i); if (v < lo) lo = v; if (v > hi) hi = v; } return new THREE.Vector2(a ? lo : 0, a ? 1 / Math.max(1e-3, hi - lo) : 1); };
+// The shade on the seat of the trousers was reckoned for a rider who stands: there the shirt covers it. Whenever he bends forward one saw the black inside of a tunnel instead of cloth in daylight:
+// from the hem (its lowest point lies about 0.85 m high) two hands' breadths upwards it stays light, only deep under the shirt it gets dark
+function seat(o) {
+  const g = o.geometry, C = g.attributes.color, P = g.attributes.position; if (!C || g.userData.seat) return; g.userData.seat = true; let top = 0; for (let i = 0; i < P.count; i++) top = Math.max(top, P.getY(i)); const rim = top - 0.185 - 0.09;
+  for (let i = 0; i < C.count; i++) { const y = P.getY(i); if (y < rim - 0.12) continue; const k = Math.min(1, Math.max(0, (y - rim - 0.13) / 0.16)), least = 0.95 - 0.4 * k * k * (3 - 2 * k); if (C.getX(i) < least) C.setXYZ(i, least, least, least); } C.needsUpdate = true;
+  for (const m of [].concat(o.material)) m.aoMapIntensity = 0.5;
+}
 // Lens of the goggles: a tinted glass with a mirror coating, blended over what is really behind it (eyes, foam): straight on one looks in, along the surface it mirrors the
 // surroundings, and the colour of the coating moves with the angle. Picture: red = coating, green = print, blue = bright edge. uLensP: mirror and see-through straight on
 const GLASS = /* glsl */`{ vec3 v = geometryViewDir, cn = nonPerturbedNormal, up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float t = ( vMapUv.y - uLens.x ) * uLens.y, clean = 1.0;
@@ -56,6 +63,7 @@ const GLASS = /* glsl */`{ vec3 v = geometryViewDir, cn = nonPerturbedNormal, up
 // dirty: also with mud and water on it (mud.js)
 let low = false;
 export function heroShade(root, dirty = true) {
+  root.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Pants') seat(o); });
   root.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.userData.hero || !m.isMeshStandardMaterial) continue; m.userData.hero = true; const coat = COAT[m.name] || 0, cloth = CLOTH.test(m.name), metal = METAL.test(m.name), disc = m.name === 'Rotor', lens = m.name === 'M_Lens', tube = TUBE.test(m.name), soft1 = m.name === 'PAINT_Helmet' || m.name === 'PAINT_Goggles', gloss = m.name === 'PAINT_Helmet' ? '0.55' : '0.22', thread = m.map && WEAVE[m.name] || 0; if (m.name === 'PAINT_Pants') m.normalScale?.multiplyScalar(0.85);             // folds a little softer: their shaded sides drew grey lines
     const span = lens ? spanOf(o.geometry) : null, G = m.userData.glass || ['#ff7a3a', '#ffc46a', '#ffd9a0', 0.3, 0.4]; if (lens) { m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } patch(m, (s) => { Object.assign(s.uniforms, heroLight); if (lens) Object.assign(s.uniforms, { uLens: { value: span }, uLensA: { value: new THREE.Color(G[0]) }, uLensB: { value: new THREE.Color(G[1]) }, uLensC: { value: new THREE.Color(G[2]) }, uLensP: { value: new THREE.Vector2(G[3], G[4]) } });
       if (m.name === 'PAINT_Pants') s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.018 * smoothstep( 0.66, 0.74, position.y ) * smoothstep( -0.03, 0.03, position.x ); gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;');      // the front of the waistband lies 18 mm deeper in the depth buffer: folds that rub through the shirt stay under it (not the cuffs: the socks would show through)

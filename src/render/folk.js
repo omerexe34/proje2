@@ -452,15 +452,29 @@ const LIGHT = { dayi: [0.006, 2.7, 2], teyze: [0.0078, 2.7, 1.8], kopek: [0.0055
 async function light(src, [err, fine, chest]) {
   const S = await simplifier(), all = []; if (!S) return; S.useExperimentalFeatures = true; src.traverse((o) => { if (o.isSkinnedMesh && o.geometry.userData.lists) all.push(o); });
   for (const m of all) {
-    await breath(); const g = m.geometry, T = g.userData.lists, X = g.index.array, { position: P, normal: N, uv: U, skinIndex: J, skinWeight: W } = g.attributes, k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5), cut = new Uint8Array(k), f = new Float32Array(k), face = m.skeleton.bones.map((b) => FACE.test(b.name)), more = m.skeleton.bones.map((b) => (FACE.test(b.name) ? fine : CHEST.test(b.name) ? chest : 1) - 1), c = [0, 0, 0], seen = new Map(); let sum = 1e-9;
+    await breath(); const g = m.geometry, T = g.userData.lists, X = g.index.array, { position: P, normal: N, uv: U, skinIndex: J, skinWeight: W } = g.attributes, k = P.count, D = ['shout', 'laugh', 'gripL', 'gripR'].map((n) => g.morphAttributes.position?.[m.morphTargetDictionary?.[n]]).filter(Boolean), w = 5 + D.length * 3, p = new Float32Array(k * 3), a = new Float32Array(k * w), cut = new Uint8Array(k), f = new Float32Array(k), face = m.skeleton.bones.map((b) => FACE.test(b.name)), more = m.skeleton.bones.map((b) => (FACE.test(b.name) ? fine : CHEST.test(b.name) ? chest : 1) - 1), c = [0, 0, 0], seen = new Map(); let sum = 1e-9;
     for (let i = 0; i < k; i++) {
-      const x = p[i * 3] = P.getX(i), y = p[i * 3 + 1] = P.getY(i), z = p[i * 3 + 2] = P.getZ(i), u = a[i * 5 + 3] = U.getX(i), v = a[i * 5 + 4] = U.getY(i); a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); for (let q = 0; q < 4; q++) { const b = J.getComponent(i, q), w = W.getComponent(i, q); f[i] += w * more[b]; if (face[b]) { sum += w; c[0] += w * x; c[1] += w * y; c[2] += w * z; } }
+      const x = p[i * 3] = P.getX(i), y = p[i * 3 + 1] = P.getY(i), z = p[i * 3 + 2] = P.getZ(i), u = a[i * w + 3] = U.getX(i), v = a[i * w + 4] = U.getY(i); a[i * w] = N.getX(i); a[i * w + 1] = N.getY(i); a[i * w + 2] = N.getZ(i); for (let q = 0; q < 4; q++) { const b = J.getComponent(i, q), t = W.getComponent(i, q); f[i] += t * more[b]; if (face[b]) { sum += t; c[0] += t * x; c[1] += t * y; c[2] += t * z; } }
+      for (let d = 0; d < D.length; d++) for (let q = 0; q < 3; q++) a[i * w + 5 + d * 3 + q] = D[d].getComponent(i, q) * (1 + f[i]);          // where the point goes when he shouts, laughs, makes a fist: the light skin has to fit that as well
       /* where the picture is cut the points stay on the cut (2), or a patch of shirt is drawn round an eye */ const h = Math.round(x * 2e4) * 1e10 + Math.round(y * 2e4) * 3e5 + Math.round(z * 2e4), o = seen.get(h); if (o === undefined) seen.set(h, i); else if (Math.abs(u - U.getX(o)) + Math.abs(v - U.getY(o)) > 1e-3) cut[i] = cut[o] = 2;
     }
+    const raw = p.slice(), F = new Uint32Array(X.subarray(0, T.full[1])), mouth = ['shout', 'laugh'].map((n) => g.morphAttributes.position?.[m.morphTargetDictionary?.[n]]).filter(Boolean);
     for (let i = 0; i < k * 3; i++) p[i] += (p[i] - c[i % 3] / sum) * f[i / 3 | 0];          // (the simplifier is shown a larger head and chest: the same error is a smaller one there)
-    const [R] = S.simplifyWithAttributes(new Uint32Array(X.subarray(0, T.full[1])), p, 3, a, 5, [0.002, 0.002, 0.002, 0.5, 0.5], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!R.length) continue;
-    const I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
+    await breath(); const [Q] = S.simplifyWithAttributes(F, p, 3, a, w, [0.002, 0.002, 0.002, 0.5, 0.5, ...D.flatMap(() => [1, 1, 1])], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!Q.length) continue;
+    await breath(); const R = mouth.length ? mend(F, Q, raw, a, w, mouth, g.attributes._rough) : Q, I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
   }
+}
+// A light triangle of the face that lies well at rest can turn its back when the mouth opens, and the dark of the mouth is seen through the
+// cheek: at such places the full triangles of the skin are drawn as well
+function mend(F, R, p, a, w, poses, rough) {
+  if (!rough || rough.itemSize < 4) return R; const add = new Set(), skin = (i) => rough.getZ(i) > 0.5 && rough.getW(i) >= 0.2, at = (i, q, d) => p[i * 3 + q] + (d ? d.getComponent(i, q) : 0);
+  for (let t = 0; t < R.length; t += 3) {
+    const A = R[t], B = R[t + 1], C = R[t + 2]; if (!skin(A) || !skin(B) || !skin(C)) continue;
+    const back = (d) => { let s = 0; for (let q = 0; q < 3; q++) { const y = (q + 1) % 3, z = (q + 2) % 3; s += ((at(B, y, d) - at(A, y, d)) * (at(C, z, d) - at(A, z, d)) - (at(B, z, d) - at(A, z, d)) * (at(C, y, d) - at(A, y, d))) * (a[A * w + q] + a[B * w + q] + a[C * w + q]); } return s < 0; }; if (!poses.some((d) => [A, B, C].some((i) => Math.abs(d.getX(i)) + Math.abs(d.getY(i)) + Math.abs(d.getZ(i)) > 0.002)) || !(back(null) || poses.some(back))) continue;          // (only what moves with the mouth)
+    const x = (p[A * 3] + p[B * 3] + p[C * 3]) / 3, y = (p[A * 3 + 1] + p[B * 3 + 1] + p[C * 3 + 1]) / 3, z = (p[A * 3 + 2] + p[B * 3 + 2] + p[C * 3 + 2]) / 3, r = Math.max(...[A, B, C].map((i) => Math.hypot(p[i * 3] - x, p[i * 3 + 1] - y, p[i * 3 + 2] - z)));
+    for (let u = 0; u < F.length; u += 3) { const i = F[u] * 3, j = F[u + 1] * 3, l = F[u + 2] * 3; if (Math.hypot((p[i] + p[j] + p[l]) / 3 - x, (p[i + 1] + p[j + 1] + p[l + 1]) / 3 - y, (p[i + 2] + p[j + 2] + p[l + 2]) / 3 - z) < r * 1.9 && skin(F[u])) add.add(u); }
+  }
+  const O = new Uint32Array(R.length + add.size * 3); O.set(R); let n = R.length; for (const u of add) for (let q = 0; q < 3; q++) O[n++] = F[u + q]; return O;
 }
 // The mirror (rear.js) draws the light list of a mesh, every other picture the one that show() has chosen
 export function mirrored(m, world) { m.onBeforeRender = (r, sc, cam) => { const g = m.geometry, L = g.userData.lists, R = world.stage?.rear, l = L && L[R && cam === R.cam ? 'ride' : m.userData.list || 'full']; if (l) g.setDrawRange(l[0], l[1]); }; }
