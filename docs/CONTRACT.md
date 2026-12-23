@@ -150,6 +150,10 @@ export class BikeRig {
 
 Players mix equipment in the garage: every hard item comes in several types and any colour. Gear is shared by all riders and attached to bones at run time.
 
+* `assets/models/face_<rider>.glb` (tools/human/rider_face.py, loaded and shaded by src/render/face.js): the rider's own head, origin = his `headCenter`, game axes. `Skin` (triangles in the
+  order face and neck, ears, scalp: extras.groups; a closed helmet draws only the first part, an open one also the ears), `Eyes`, `HairWorn` (lashes, beard, braid, hair that shows below a
+  helmet), `HairMass` + `HairFull` (thick hair, only without a helmet). Bones and shares lie in `_BONE`, `_SHARE` with the names in extras.bones (the eyes have bones of their own), the
+  direction of the strands in `_FLOW`; morph targets `blink`, `joy`, `effort`; extras.tone = skin colour at the neck. Without a helmet the head stands bare (garage tab Sürücü: save.bare).
 * `assets/models/gear_head.glb`: helmets and goggles. Every top-level node is one item, geometry in place around the origin = the rider's `headCenter`
   (centre of the helmet), game axes (X forward, Y up, Z right). The skull it must cover: an ellipsoid of about 0.200 m (long) × 0.155 m (wide) × 0.235 m (crown to chin), its centre 0.01 m
   below and behind the origin; neck leaves downwards and slightly backwards, radius 0.06 m.
