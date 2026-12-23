@@ -159,7 +159,7 @@ Players mix equipment in the garage: every hard item comes in several types and 
 ## Controls, transfers, neighbours
 
 * `src/core/input.js` gives `held`: `x`, `y` (stick −1 … 1, up is positive), `left right up brake action` (keys, pad) and the trick keys `bar whip spin super nohand table`. `input.is(k)` answers for all devices.
-* `Run` has two ways: `assist < 1` (`run.free`, the default "Bende") and `assist 1` ("Yardımlı"). Free: x steers, y pedals or brakes, in the air y turns the bike as long as it is held. The up side of the stick
+* `Run` has two ways: `assist < 1` (`run.free`, the default "Normal", without any help "Uzman") and `assist 1` ("Kolay"). Free: x steers, y pedals or brakes, in the air y turns the bike as long as it is held. The up side of the stick
   starts a flip only after it was let go once, because it is also the pedal. `run._slide` moves the rider sideways, `run._reach` finds the line a flight can end on and `_transfer` pays for it.
 * Second lines: `builder.side(model, { dx, up | y, z, half … })`, usually through `src/game/levels/sides.js` (`wall` left, level with the top of the stairs; `roof` right, below the edge). Their end lies at least 0.2 m above the
   street. Their gears are extra and do not count for the star. With help on (`track.plain`) they do not exist for the bike.

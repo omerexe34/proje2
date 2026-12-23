@@ -18,7 +18,8 @@ export function eyeLine(T, up = 3.1, wide = 14) {
 //   x, y, z         a fixed place (y: underside of the basket)
 // follow: 0 stays where it is … 1 moves along like the sky; rise: metres higher per metre of trail; side: the same to the right; fire: 0 never, 1 often;
 // flash: the burner roars when the camera passes this x; from, to: stretch of the trail where it is shown; still: stands on the ground (far rocks are drawn the same way);
-// haze: what shall stand out of the morning air gets only this share of it (counts for all copies of the model; as an option of the class: for all)
+// haze: what shall stand out of the morning air gets only this share of it (counts for all copies of the model; as an option of the class: for all);
+// melt: [a, b] its foot dissolves in the mist, from nothing at a metres above its origin to solid at b
 export class Balloons {
   constructor(w, list, { near = 62, seed = 7, haze = 0 } = {}) {
     this.w = w; this.near = near; this.eye = eyeLine(w.track); this.all = []; this.sets = []; this.airs = []; const r = this.r = rng(seed), by = new Map();
@@ -29,15 +30,15 @@ export class Balloons {
     }
     for (const [m, L] of by) for (const far of m.far ? [0, 1] : [null]) {
       const at = ['iA', 'iB', 'iC', 'iT'].map(() => { const a = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; });
-      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const k = L[0].haze ?? haze, o = new THREE.Mesh(g, k ? this._clear(p.material, k, L[0].dim) : p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
+      const meshes = (far ? m.far : m.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, at[i])); g.instanceCount = 0; const k = L[0].haze ?? haze, o = new THREE.Mesh(g, k ? this._clear(p.material, k, L[0].dim, L[0].melt) : p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.updateMatrixWorld = still; o.renderOrder = 12; o.visible = false; w.scene.add(o); return o; });
       this.sets.push({ L, far, at, meshes });
     }
     if (this.all.some((b) => !b.still)) this._flames(); w.addUpdater((dt) => this.update(dt));
   }
   // The same material with less haze and, if wanted, darker (dim: red, green, blue)
-  _clear(m, k, dim = null) {
+  _clear(m, k, dim = null, melt = null) {
     let a = this.airs.find((q) => q.k === k); if (!a) this.airs.push(a = { k, v: { value: new THREE.Vector4() } });
-    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines, ...(dim && { DIM: `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )` }) }, uniforms: { ...m.uniforms, uFogP: a.v }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite });
+    return new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { ...m.defines, ...(dim && { DIM: `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )` }), ...(melt && { MELT: `vec2( ${melt.map((q) => q.toFixed(3)).join(', ')} )` }) }, uniforms: { ...m.uniforms, uFogP: a.v }, userData: { own: { uFogP: a.v } }, fog: false, toneMapped: false, side: m.side, transparent: m.transparent || !!melt, depthWrite: m.depthWrite });
   }
   // The flame of the burner and the light it throws into the cloth: two small additive pictures per balloon, one draw call, only while one burns
   _flames() {

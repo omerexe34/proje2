@@ -111,7 +111,8 @@ C.fog_fragment = `
 #endif`;
 
 // Every material receives the shared uniforms; `patch` adds a material-specific edit on top.
-THREE.Material.prototype.onBeforeCompile = function onBeforeCompileGlobal(shader) { Object.assign(shader.uniforms, U); };
+// (what a material wants different for itself lies in its userData.own)
+THREE.Material.prototype.onBeforeCompile = function onBeforeCompileGlobal(shader) { Object.assign(shader.uniforms, U, this?.userData?.own); };
 let ids = 0;
 export function patch(material, fn, key = 'p' + ids++) {
   const prev = Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile') ? material.onBeforeCompile : null, pk = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '';
