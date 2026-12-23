@@ -4,7 +4,8 @@ everything dozens of balloons.
 
     python tools/bake/kapadokya_sky.py [--draft] [--out file]        (about 6 minutes)
 World in metres: x = riding direction (azimuth 90), y = left of the rider, the eye at (0, 0, EYE) above the floor of the valley. The game shows azimuth
-90 all the time (camera behind the rider): the best of the picture lies between 72 and 108 degrees, a little above and below the horizon."""
+90 all the time (camera behind the rider): the best of the picture lies between 72 and 108 degrees, a little above and below the horizon. That part gets
+most of the pixels (AM, EM: the same numbers stand in skyArea of src/render/biomes/kapadokya.js)."""
 import math, os, sys, time
 import numba as nb
 import numpy as np
@@ -20,8 +21,20 @@ VOLCANO = 26500.0, 3700.0
 CFAR, NF, FX, FY = 40.0, 1024, 14000.0, 0.0                                     # the country around it: 41 km, cells of 40 m
 CLOUDS = dict(cov=.25, h=(3600, 4500), S=7600, k=.015, off=(5200, 1900), high=.7, seed=15)
 LAYERS = [(0, '#dcc6a2'), (20, '#ecdcbf'), (44, '#deb491'), (60, '#efdcbd'), (80, '#dba686'), (102, '#cf9474'), (120, '#ebcda8'), (140, '#cc906f'), (158, '#e0b184'), (180, '#c58c68'), (204, '#d8a67c'), (232, '#b17a5a'), (270, '#c2946e')]          # colour of the rock by height
-TINT = dict(hor='#ffcb9c', mid='#a6b9df', zen='#3f74c2')                         # the first half hour of the day: deeper than the light that the models were baked with
+TINT = dict(hor='#ffbf88', mid='#b0add9', zen='#3f74c2')                         # the first half hour of the day: deeper than the light that the models were baked with
+CLEAR = (30000., 26500., 23000.)                                                 # how far one sees through the morning air (m), red, green, blue
+AM, EM = [(60., .45)], [(-10., .16), (20., .75)]                                   # (angle, share of the picture up to there): azimuth, elevation
 AIR = '#b5b1cf'                                                                 # thin air close by is lilac, far away it takes the colour of the horizon
+
+
+def place(v, a, b, m): return np.interp(v, [a, *[q for q, _ in m], b], [0, *[t for _, t in m], 1])
+def angle(t, a, b, m): return np.interp(t, [0, *[t for _, t in m], 1], [a, *[q for q, _ in m], b])
+def row(e, h): return int((1 - place(e, K.E0, K.E1, EM)) * h)
+def directions(w, h, jx=.5, jy=.5):
+    a, e = np.meshgrid(np.radians(angle((np.arange(w) + jx) / w, K.A0, K.A1, AM)), np.radians(angle(1 - (np.arange(h) + jy) / h, K.E0, K.E1, EM))); return np.stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)], -1).astype(np.float32)
+
+
+K.directions = directions                                                       # the clouds of sky.py as well
 
 
 def st(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -242,20 +255,20 @@ def _cloth(y, th, kind, n):
 
 
 @nb.njit(parallel=True, cache=True)
-def _balloons(img, B, C, sun, amb, L, hz, ppd, E1, A0):
-    """B: azimuth, elevation, radius (pictures), kind, colours, turn, haze, fire, first row of its colours. Every pixel 5 x 5 times."""
+def _balloons(img, B, C, sun, amb, L, hz, AX, EY):
+    """B: azimuth, elevation, radius (degrees), kind, colours, turn, haze, fire, first row of its colours. AX, EY: angles of the pixels' borders. Every pixel 5 x 5 times."""
     H, W, _ = img.shape
     for r in nb.prange(H):
         for b in range(len(B)):
-            az, el, R, kind, n, turn, T, fire, first = B[b]; cx = (az - A0) * ppd; cy = (E1 - el) * ppd
-            if r < cy - R * 1.1 - 1 or r > cy + R * 2.3 + 1: continue
+            az, el, R, kind, n, turn, T, fire, first = B[b]
+            if EY[r + 1] > el + R * 1.1 or EY[r] < el - R * 2.3: continue
             a = math.radians(az); lr = L[0] * math.cos(a) - L[1] * math.sin(a); lf = -(L[0] * math.sin(a) + L[1] * math.cos(a)); lu = L[2]          # the sun: to the right of the balloon, towards us, up
             sx = 1 / max(.2, math.cos(math.radians(el)))
-            for c in range(max(0, int(cx - R * sx * 1.1 - 1)), min(W, int(cx + R * sx * 1.1 + 2))):
+            for c in range(max(0, np.searchsorted(AX, az - R * sx * 1.1) - 1), min(W, np.searchsorted(AX, az + R * sx * 1.1) + 1)):
                 o0 = o1 = o2 = al = 0.
                 for i in range(5):
                     for j in range(5):
-                        x = (c + (i + .5) / 5 - cx) / R / sx; y = -(r + (j + .5) / 5 - cy) / R; k0 = k1 = k2 = 0.; hit = 0.
+                        x = (AX[c] + (i + .5) / 5 * (AX[c + 1] - AX[c]) - az) / R / sx; y = (EY[r] + (j + .5) / 5 * (EY[r + 1] - EY[r]) - el) / R; k0 = k1 = k2 = 0.; hit = 0.
                         if y > .93 or y < -2.06: continue
                         if y >= -1.45:
                             if y > 0: w = math.sqrt(max(0., 1 - (y / .93) ** 2)); ny = (y / .93) / .93
@@ -279,7 +292,7 @@ def _balloons(img, B, C, sun, amb, L, hz, ppd, E1, A0):
 
 def balloons(look, img):
     """The balloons of the morning, everything from 700 m on: most of them where the trail looks, a few higher up, single ones to the left."""
-    H, W, _ = img.shape; ppd = W / (K.A1 - K.A0); r = np.random.default_rng(77); C = np.array([lin(PAL[i]) for d in DRESS for i in d], np.float32); first = np.cumsum([0] + [len(d) for d in DRESS]); out = []; near = []
+    H, W, _ = img.shape; r = np.random.default_rng(77); C = np.array([lin(PAL[i]) for d in DRESS for i in d], np.float32); first = np.cumsum([0] + [len(d) for d in DRESS]); out = []; near = []
     # those that carry the picture: azimuth, elevation, distance, fire
     for a, e, d, f in ((83.2, 5.0, 720, .0), (96.4, 7.6, 900, .5), (89.6, 2.6, 1250, .0), (101.8, 2.2, 1050, .0), (77.0, 9.4, 1150, .0), (92.8, 11.6, 1500, .0), (86.6, .0, 1900, .8), (71.0, 3.4, 980, .0), (108.5, 8.2, 1000, .0), (99.0, 13.8, 1800, .0), (62.0, 7.0, 1150, .4), (116.0, 4.4, 1300, .0), (48.0, 10.5, 1000, .0), (22.0, 8.0, 1200, .0), (4.0, 12.5, 1000, .0), (-17.0, 9.0, 1250, .0)): near.append((a, e, d, f))
     def free(a, e, R): return all(math.hypot((a - b[0]) * math.cos(math.radians(e)), e + .5 * R - b[1] - .5 * b[2]) > (R + b[2]) * 1.12 + .12 for b in out)
@@ -294,8 +307,8 @@ def balloons(look, img):
     for a, e, R, d, f in out:
         k = r.integers(len(DRESS))
         while k in last: k = r.integers(len(DRESS))
-        last = last[1:] + [k]; B.append((a, e, R * ppd, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7]), len(DRESS[k]), r.uniform(0, 6.28), max(0, d - 350) / 9500, f, first[k]))
-    B = np.array(B, np.float64); a, e = np.radians(B[:, 0]), np.radians(B[:, 1]); D = np.column_stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)]).astype(np.float32); hz = air(look, D, np.array([b[3] for b in out], np.float32)); _balloons(img, B, C, look.sun.astype(np.float32) / 3.1, ((look.zen * .30 + look.mid * .45 + look.hor * .45) * look.power * .95).astype(np.float32), look.dir.astype(np.float32), hz, ppd, K.E1, K.A0); return len(B)
+        last = last[1:] + [k]; B.append((a, e, R, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7]), len(DRESS[k]), r.uniform(0, 6.28), max(0, d - 350) / 9500, f, first[k]))
+    B = np.array(B, np.float64); a, e = np.radians(B[:, 0]), np.radians(B[:, 1]); D = np.column_stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)]).astype(np.float32); hz = air(look, D, np.array([b[3] for b in out], np.float32)); _balloons(img, B, C, look.sun.astype(np.float32) / 3.1, ((look.zen * .30 + look.mid * .45 + look.hor * .45) * look.power * .95).astype(np.float32), look.dir.astype(np.float32), hz, angle(np.arange(W + 1) / W, K.A0, K.A1, AM), angle(1 - np.arange(H + 1) / H, K.E0, K.E1, EM)); return len(B)
 
 
 def land(look, w, h, y0):
@@ -317,7 +330,7 @@ def land(look, w, h, y0):
     snow = st(T, 17500, 20000) * st(P[:, 2] + 700 * (f(2600, 4, 63) - .5) - 500 * st(slp, .5, 1.1), 900, 1350); al = mx(al, lin('#9a8f98'), st(T, 17500, 20000) * .8); al = mx(al, lin('#f4f1f4'), snow); L2 = (look.sun / math.pi).astype(np.float32); sl = np.where(tr, .5 * sun + .30 * sh[:, 2], sun); amb = (look.zen * .42 + look.mid * .42 + look.hor * .30) * look.power * .78; back = look.sun / math.pi * L[2] * lin('#e0b48e') * .34; c = al * (L2 * sl[:, None] * 1.10 + (amb * (.55 + .45 * N[:, 2:3]) + back * (1 - .5 * N[:, 2:3])) * op[:, None] ** 1.3)
     al2 = st(slp, .35, .9) * (T > 6200); c = mx(c, c * lin('#d8b8a8'), al2 * .4)
     # air: lilac close by, the peach of the horizon far away; mist in the hollows, bright where the sun stands behind it
-    hz = air(look, D, T); v = st(T, 17500, 23500); T2 = np.where(T > 12000, 12000 + .06 * (T - 12000), T) * (1 - v) + 9000 * v; hz = mx(hz, np.broadcast_to(lin('#c3bfe0') * look.power * 1.02, hz.shape), v * .50)          # the volcano stands out clearer than the air would allow; ex = np.exp(-np.stack([(T2 - 350).clip(0) / q for q in (13500., 11800., 10200.)], -1)); c = c * ex + hz * (1 - ex)
+    hz = air(look, D, T); v = st(T, 17500, 23500); T2 = np.where(T > 12000, 12000 + .06 * (T - 12000), T) * (1 - v) + 9000 * v; hz = mx(hz, np.broadcast_to(lin('#c3bfe0') * look.power * 1.02, hz.shape), v * .50); ex = np.exp(-np.stack([(T2 - 350).clip(0) / q for q in CLEAR], -1)); c = c * ex + hz * (1 - ex)          # the volcano stands out clearer than the air would allow
     MX, MY = grid(640, 16., 5000., 0.); M = (st(noise2(MX, MY, 800, 4, 71), .36, .62) * st(np.hypot(MX, MY), 900, 1900) * (.35 + .65 * st(-np.abs(MY - course(MX)), -700, -250))).astype(np.float32); m = 1 - np.exp(-fog(M, P, T, D, 24.) / 520.); s = np.clip(D @ look.dir.astype(np.float32), 0, 1); mc = look.hor * look.power * (1.06 + .85 * s[:, None] ** 3) * np.array([1.0, .985, .98], np.float32); c = c * (1 - m[:, None] * .86) + mc * m[:, None] * .86; print(f'painted {time.time() - t0:.0f} s', flush=True); return on, c.astype(np.float32), T
 
 
@@ -335,7 +348,7 @@ def _fields(x, y, g, o):
 
 def main():
     a = sys.argv[1:]; dr = '--draft' in a; out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', 'kapadokya.webp'); t = time.time(); look = Look('kapadokya'); look.hor, look.mid, look.zen = (lin(TINT[q]) for q in ('hor', 'mid', 'zen')); W, H = K.SIZE; k = 4 if dr else 2; w, h = W // k, H // k; img = K.paint(look, CLOUDS, (w, h), steps=40 if dr else 96); print(f'sky {time.time() - t:.0f} s', flush=True)
-    img = np.stack([nd.gaussian_filter(img[..., c], .8) for c in range(3)], -1); q = 2 if dr else 1; w2, h2 = W // q, H // q; img = nd.zoom(img, (h2 / h, w2 / w, 1), order=1, mode='nearest', grid_mode=True).astype(np.float32); y0 = int((K.E1 - 9.) / (K.E1 - K.E0) * h2); d = K.directions(w2, h2).reshape(-1, 3)[:int(h2 * .66) * w2]; sc, sk = streaks(look, d); f = img[:int(h2 * .66)].reshape(-1, 3); img[:int(h2 * .66)] = (f * (1 - sk[:, None]) + sc * sk[:, None]).reshape(-1, w2, 3); on, c, T = land(look, w2, h2, y0); f = img[y0:].reshape(-1, 3).copy(); f[on] = c; img[y0:] = np.stack([nd.gaussian_filter(f.reshape(-1, w2, 3)[..., i], .5) for i in range(3)], -1); img = img.astype(np.float32); print(balloons(look, img), 'balloons', flush=True); p = tone(img, look.exposure)
+    img = np.stack([nd.gaussian_filter(img[..., c], .8) for c in range(3)], -1); q = 2 if dr else 1; w2, h2 = W // q, H // q; img = nd.zoom(img, (h2 / h, w2 / w, 1), order=1, mode='nearest', grid_mode=True).astype(np.float32); y0 = row(9., h2); y1 = row(-.8, h2); d = K.directions(w2, h2).reshape(-1, 3)[:y1 * w2]; sc, sk = streaks(look, d); f = img[:y1].reshape(-1, 3); img[:y1] = (f * (1 - sk[:, None]) + sc * sk[:, None]).reshape(-1, w2, 3); on, c, T = land(look, w2, h2, y0); f = img[y0:].reshape(-1, 3).copy(); f[on] = c; img[y0:] = np.stack([nd.gaussian_filter(f.reshape(-1, w2, 3)[..., i], .5) for i in range(3)], -1); img = img.astype(np.float32); print(balloons(look, img), 'balloons', flush=True); p = tone(img, look.exposure)
     if q > 1: p = np.asarray(Image.fromarray((p * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
     p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); im.save(out, 'WEBP', quality=84, method=5) if out.endswith('.webp') else im.save(out); print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t:.0f} s', flush=True)
 
