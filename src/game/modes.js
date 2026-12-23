@@ -82,7 +82,7 @@ export class Last extends Endless {
 // The dayı has got himself a moped. Everything that goes well takes the rider further away from him, every fall and every stop brings him nearer
 // FAR: metres he falls back at most. BASE, LATE: m/s at the start, and what he gains with every minute. PULL: … and with every metre beyond REST (far behind he hurries, close behind he saves the engine).
 // GAS: every so many seconds he opens the throttle and comes close to everybody, then the old engine coughs and he falls back: the distance breathes. LAZY: seconds without a push on the pedals until he sees that somebody is tired
-const FAR = 45, BASE = 12.4, LATE = 1.1, PULL = 0.1, REST = 16, GAS = 26, LAZY = 5;
+const FAR = 45, BASE = 12.4, LATE = 1.4, PULL = 0.1, REST = 16, GAS = 26, LAZY = 5;
 export class Chase extends Endless {
   _deal() { return { most: 9, soft: true }; }
   begin(run) { super.begin(run); run.hunt.off = true; run.hunt.reset(); this.gap = 26; this.v = 6; this.lazy = 0; this.near = 0; this.caught = false; this.C = null; run.halt = null; this.say = 3; this.clock = 0; this.falls = 0; this.shot = 5; this.H = { kind: 'dayi', x: 0, y: 0, z: 0, v: 0, mode: 'ride', t: 0, steer: 0, slope: 0 }; }

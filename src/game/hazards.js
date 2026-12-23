@@ -45,7 +45,7 @@ export class Hazards {
   }
   // A new set for round `lap` (0 = the first): more of them, closer together, more often two side by side
   deal(lap, from = 45) {
-    const T = this.run.track, r = this.r, hard = clamp(lap / 6, 0, 1), room = 46 - 20 * hard, want = Math.min(this.most, Math.round(3 + 2.2 * lap)), S = this.spots.filter((x) => x > (lap ? 26 : from)); this.list = []; this.gears = []; this.version++;
+    const T = this.run.track, r = this.r, hard = clamp(lap / 4, 0, 1), room = 46 - 22 * hard, want = Math.min(this.most, 3 + 3 * lap), S = this.spots.filter((x) => x > (lap ? 26 : from)); this.list = []; this.gears = []; this.version++; this.landX = -99;
     // the places are spread over the whole round: cut into as many pieces as there are things, one in each
     let last = -99; const n = Math.min(want, S.length); for (let i = 0; i < n; i++) { const a = Math.floor(i * S.length / n), b = Math.max(a + 1, Math.floor((i + 1) * S.length / n)), c = S.slice(a, b).filter((x) => x - last > room); if (!c.length) continue; const x = c[Math.floor(r() * c.length)]; last = x; this._set(x, hard, lap, i); if (lap > 2 && r() < 0.1 + 0.12 * lap) this._gate(x); }
     this.list.sort((a, b) => a.x - b.x); this.next = 0; return this;
