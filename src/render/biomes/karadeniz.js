@@ -40,6 +40,7 @@ export default {
   smash: { sack: { props: ['tea_sack', 'tea_basket'], name: 'Çay Çuvalı', colors: ['#6f9a3a', '#8fb84e', '#c9b68c'], sound: 'crate' }, stump: { props: ['stump'], name: 'Kütük', colors: ['#6b4f30', '#8f6f48', '#4c6a2a'], sound: 'crate' } },
   prepare(T) { const z = (n) => T.zones.find((q) => q.name === n), s = z('sis'); if (s) this.rain = { at: [[s.x0 - 14, 0], [s.x0 + 19, 0.42], [s.x1 - 22, 0.48], [s.x1 + 4, 0]], drip: 0.5 }; grown = ['yayla', 'cay', 'sis', 'mahalle'].map(z).filter(Boolean).map((q) => [q.name === 'yayla' ? -99 : q.x0, q.x1]); },
 
+  dispose() { this.flow = this.teaHeap = this.race = this.mist = this.bank = this.shafts = null; },      // (this module stays when the trail goes: whatever it still held would keep the whole old world in memory)
   build(w) {
     const T = w.track, r = () => w.r(), K = w.kits, sun = w.sun, has = (...n) => n.filter((k) => K.has(k)), first = (...n) => n.find((k) => K.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones, zone = (n) => Z.find((q) => q.name === n), zx = (n, f) => { const q = zone(n); return q ? lerp(q.x0, q.x1, f) : NaN; }, feat = (t) => T.features.find((f) => f.title === t); w.placer.max = 260;
     for (const n of ['tea_row_a', 'tea_row_b']) { const M = K.get(n), F = K.get(n + '_far'); if (M && F) { M.far = M.mini = F.parts; M.card = 1.3; } } K.cards(K.like('fir_', 'alder', 'chestnut'));
