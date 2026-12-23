@@ -14,7 +14,9 @@ const KIT = {
   deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'gece'], pants: ['a', 'kor'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, elbow: null },
 };
 const HERO = {
-  balat: { x: 300, yaw: 205 }, mardin: { x: 260, yaw: 205 }, liman: { x: 240, yaw: 205 }, uludag: { x: 600, yaw: 205 }, galata: { x: 370, yaw: 205 },
+  balat: { x: 430, yaw: 155, trick: 'whip' }, mardin: { x: 260, yaw: 205, trick: 'whip', rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'whip', rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'whip', rider: 'baran', bike: 'c' },
+  uludag: { x: 330, yaw: 155, trick: 'whip', rider: 'deniz', bike: 'dh' }, midyat: { x: 283, yaw: 155, trick: 'whip', rider: 'baran' }, galata: { x: 520, yaw: 155, trick: 'whip', bike: 't' }, tersane: { x: 664, yaw: 205, trick: 'whip', bike: 'dh' },
+  sarialan: { x: 438, yaw: 205, trick: 'whip', rider: 'deniz', bike: 'c' }, karakoy: { x: 669, yaw: 155, trick: 'whip', rider: 'defne' },
 };
 const { server, port } = await startServer(0), b = await chromium.launch(), list = a.try ? [a.try] : Object.keys(HERO).filter((k) => !a.only || a.only.split(',').includes(k)); let bad = 0;
 const nums = (s) => String(s).split(',').map(Number);
