@@ -3,9 +3,10 @@ import { icon, lineIcon } from './icons.js';
 import { Shop, buyFor } from './shop.js';
 import { SHOTS, SIZE } from './shots.js';
 import * as G from '../game/garage.js';
+import { dots } from '../core/math.js';
 const { COLORS, RIDERS, isFree, lookOf, tabs } = G;
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = (n) => n.toLocaleString('tr-TR');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), num = dots;
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pips = (name, n) => `<div class="tn"><span>${name}</span><i style="grid-template-columns:repeat(5,1fr)">${[1, 2, 3, 4, 5].map((i) => `<b class="${i <= n ? 'on' : ''}"></b>`).join('')}</i></div>`;
 const swatch = (c, on, slot) => `<button class="sw ${on ? 'on' : ''}" data-a="color:${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="background:linear-gradient(${slot === 'bike' ? 120 : 160}deg, ${c.c[0]} 0 52%, ${c.c[1]} 52% 78%, ${c.c[2]} 78%)"></button>`;

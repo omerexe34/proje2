@@ -2,10 +2,10 @@
 // The three tasks every trail has of its own are in tasks.js; they are counted, told and paid here like the others.
 //   const G = new Goals(save);  G.begin(way, level) before a ride · G.on(event, run) for every event · G.watch(run) now and then · G.finish(result, way, level) at its end
 // on() and watch() return the goal that has just been reached, or null; finish() returns { done: [goals], level: { from, to, gift } | null } for the last screen.
-import { clamp } from '../core/math.js';
+import { clamp, dots } from '../core/math.js';
 import { FULL, TASKS, TASK_PAY, TASK_XP, TrailTasks } from './tasks.js';
 
-const N = (n) => n.toLocaleString('tr-TR');
+const N = dots;
 // n: how much, for beginners, for the experienced, for masters · best: the best single one counts, once: all in one ride, otherwise it adds up over the rides · way: only there
 export const POOL = [
   { k: 'flip1', best: true, once: true, n: [1, 4, 8], text: (n) => (n > 1 ? `Bir sürüşte ${n} takla at` : 'Bir takla at') },
