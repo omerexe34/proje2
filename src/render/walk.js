@@ -21,7 +21,11 @@ function bones(s) { if (!s._once) { s._once = true; const f = s.update; s.update
 export class Walk {
   constructor(quick) {
     Object.assign(this, { q: quick, r: quick.r, F: new THREE.Frustum(), A: [], B: [], few: [], cast: [], busy: false, whole: false, cam: null, scene: null, item: null });
-    const h = this.hook = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()), M = this.r.shadowMap, shadow = M.render, me = this; h.name = 'Hook'; h.isHook = true; h.frustumCulled = false; h.matrixAutoUpdate = false; h.onBeforeRender = () => this._paint();
+    const h = this.hook = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); h.name = 'Hook'; h.isHook = true; h.frustumCulled = false; h.matrixAutoUpdate = false; h.onBeforeRender = () => this._paint(); this.hang();
+  }
+  // Into the shadow of three.js. (Again whenever the chip has come back: three.js then has a new one, and without this no picture gets its numbers: black.)
+  hang() {
+    const M = this.r.shadowMap, shadow = M.render, me = this, h = this.hook, quick = this.q;
     // three.js has sent what is new and is about to draw the shadow: now its list is emptied except for the hook
     M.render = function (lights, scene, cam) {
       if (!me.busy || scene !== me.scene) { shadow.call(M, lights, scene, cam); quick.block.fill(cam, scene, lights); return; } const L = me.r.renderLists.get(scene, 0), O = L.opaque, few = scene.children; for (let i = 0; i < O.length; i++) if (O[i].object === h) me.item = O[i]; O.length = 0; O.push(me.item); L.transmissive.length = L.transparent.length = 0;

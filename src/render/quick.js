@@ -39,7 +39,7 @@ export class Quick {
       me._long(cam, scene, geo, mat, o, group);
     };
     this.block = new Block(r); this.walk = new Walk(this);
-    r.domElement.addEventListener('webglcontextrestored', () => { this.T = null; this.fresh(); });
+    r.domElement.addEventListener('webglcontextrestored', () => { this.T = null; this.walk.hang(); this.fresh(); });
   }
   // One pass. on = false (tools): as three.js does it
   render(scene, cam, roots = null) { if (this.on) { this.walk.render(scene, cam, roots); return; } const keep = scene.children; if (roots) scene.children = roots; try { this.r.render(scene, cam); } finally { scene.children = keep; } }
