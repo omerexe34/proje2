@@ -126,7 +126,7 @@ export class CityWorld {
   // Only the stretch of street in view is handed to the chip. Open ground beside it ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
   _yards() {
     const c = this.cam.position.x, o = this._ya || (this._ya = [0, 0]), l = Math.min(this.xr(-5.6, o)[0], this.xr(2.1, o)[0]) - 4, far = c + 400, end = Math.min(far, c + (this.biome.yards || 1e6));
-    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = Math.min(p.end ?? n, n), j = Math.min(p.from ?? 0, n); while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
+    for (const p of this._parts || (this._parts = [...this.street.parts.values()].filter((q) => q.mesh))) { const P = p.P, n = P.length / 12, to = p.open ? end : far; let i = p.end < n ? p.end : n, j = p.from < n ? p.from : p.from === undefined ? 0 : n; while (i > 0 && P[i * 12 - 12] > to) i--; while (i < n && P[i * 12] <= to) i++; while (j > 0 && P[j * 12 - 9] >= l) j--; while (j < i && P[j * 12 + 3] < l) j++; p.end = i; p.from = j; p.mesh.geometry.setDrawRange(j * 6, (i - j) * 6); }
   }
   // How far the full models reach: less on weak phones
   _nearOf(q) { return (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[q.lod] || this.biome.near || 26; }

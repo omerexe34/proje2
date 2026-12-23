@@ -7,6 +7,7 @@ import { FX, Pickups } from './render/fx.js';
 import { Input } from './core/input.js';
 import { Save, KEY } from './core/save.js';
 import { platform, store } from './core/platform.js';
+import { view } from './core/screen.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
 import { LEVELS, levelById, loadLevel, nextOf, scanLevels, starsFor } from './game/levels/index.js';
@@ -375,7 +376,7 @@ export class Game {
     const c = this.stage.camera, G = this.hero.rig, P = c.projectionMatrix, v = this._pv || (this._pv = this.hero.pos.clone()); let top = 9, base = -9, l = 9, r = -9;
     for (let i = 0; i < CROWN.length; i += 2) { const o = G?.anchor?.[CROWN[i]] || G?.bones?.[CROWN[i]], q = CROWN[i + 1]; if (o) v.setFromMatrixPosition(o.matrixWorld); else if (i) continue; else { v.copy(this.hero.pos); v.y += 0.8; }
       v.applyMatrix4(c.matrixWorldInverse); if (v.z > -0.6) continue; const w = q * P.elements[0] / -v.z, u = q * P.elements[5] / -v.z; v.applyMatrix4(P); top = Math.min(top, -v.y - u); base = Math.max(base, -v.y + u); l = Math.min(l, v.x - w); r = Math.max(r, v.x + w); }
-    h.top = top > 8 ? innerHeight : (1 + top) / 2 * innerHeight; h.base = (1 + base) / 2 * innerHeight; h.left = (1 + l) / 2 * innerWidth; h.right = (1 + r) / 2 * innerWidth;
+    h.top = top > 8 ? view.h : (1 + top) / 2 * view.h; h.base = (1 + base) / 2 * view.h; h.left = (1 + l) / 2 * view.w; h.right = (1 + r) / 2 * view.w;
   }
 
   // The neighbours: what is heard (from the side where they are in the picture), read and felt
