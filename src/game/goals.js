@@ -16,19 +16,19 @@ export const POOL = [
   { k: 'air', best: true, n: [1.5, 2.1, 2.7], unit: ' sn', text: (n) => `Tek atlayışta ${String(n).replace('.', ',')} saniye havada kal` },
   { k: 'gears', once: true, n: [30, 55, 80], text: (n) => `Bir sürüşte ${n} dişli topla` },
   { k: 'smash', n: [5, 15, 35], text: (n) => `${n} kasa ya da saksı kır` },
-  { k: 'transfer', n: [2, 7, 16], text: (n) => `${n} transfer yap` },
-  { k: 'transfer1', once: true, n: [2, 4, 6], text: (n) => `Bir sürüşte ${n} transfer yap` },
+  { k: 'transfer', n: [2, 7, 16], text: (n) => `${n} kez duvara ya da çatıya çık` },
+  { k: 'transfer1', once: true, n: [2, 4, 6], text: (n) => `Bir sürüşte ${n} kez duvara ya da çatıya çık` },
   { k: 'clean', n: [1, 2, 4], text: (n) => (n > 1 ? `${n} yarışı hiç düşmeden bitir` : 'Bir yarışı hiç düşmeden bitir') },
   { k: 'speed', best: true, n: [55, 64, 72], unit: ' km/sa', text: (n) => `${n} km/sa hıza çık` },
   { k: 'manual', best: true, n: [1.5, 3, 5], unit: ' sn', text: (n) => `${String(n).replace('.', ',')} saniye tek teker git` },
-  { k: 'crazy', n: [1, 4, 10], text: (n) => (n > 1 ? `Deli Modu ${n} kez aç` : 'Deli Modu aç') },
+  { k: 'crazy', n: [1, 4, 10], text: (n) => (n > 1 ? `Deli Mod’u ${n} kez aç` : 'Deli Mod’u aç') },
   { k: 'escape', n: [2, 5, 10], text: (n) => `Dayıdan ya da köpekten ${n} kez kaç` },
-  { k: 'dodge', n: [2, 6, 14], text: (n) => `${n} terlikten kaçın` },
-  { k: 'perfect', n: [3, 10, 24], text: (n) => `${n} mükemmel iniş yap` },
+  { k: 'dodge', n: [2, 6, 14], text: (n) => `${n} terlikten kaç` },
+  { k: 'perfect', n: [3, 10, 24], text: (n) => `${n} kusursuz iniş yap` },
   { k: 'points', best: true, n: [1500, 4000, 9000], text: (n) => `Tek atlayışta ${N(n)} puan al` },
   { k: 'score', best: true, end: true, n: [15000, 40000, 90000], text: (n) => `Bir yarışta ${N(n)} puan topla` },
-  { k: 'last', way: 'last', best: true, n: [500, 1100, 2200], unit: ' m', text: (n) => `Ölene Kadar'da ${N(n)} m git` },
-  { k: 'chase', way: 'chase', best: true, n: [400, 900, 1800], unit: ' m', text: (n) => `Dayı Kaçışı'nda ${N(n)} m git` },
+  { k: 'last', way: 'last', best: true, n: [500, 1100, 2200], unit: ' m', text: (n) => `Ölene Kadar’da ${N(n)} m git` },
+  { k: 'chase', way: 'chase', best: true, n: [400, 900, 1800], unit: ' m', text: (n) => `Dayıdan Kaç’ta ${N(n)} m git` },
   { k: 'duel', way: 'duel', n: [1, 3, 6], text: (n) => (n > 1 ? `${n} düello kazan` : 'Bir düello kazan') },
   { k: 'near', way: 'last', n: [3, 9, 20], text: (n) => `${n} engeli kıl payı geç` },
   { k: 'maps', n: [2, 3, 5], text: (n) => `${n} farklı parkurda sür` },
@@ -44,6 +44,7 @@ const need = (lv) => 220 + 45 * (lv - 1);                            // experien
 export function levelOf(xp) { let lv = 1, x = xp; while (x >= need(lv) && lv < 99) x -= need(lv++); return { level: lv, have: Math.floor(x), need: need(lv) }; }
 // Every fifth level brings a piece of equipment, the others gears. Who has it already gets gears for it
 const GIFTS = { 5: ['goggles', 'hafif'], 10: ['knee', 'sert'], 15: ['helmet', 'enduro'], 20: ['chest', 'yaris'], 25: ['helmet', 'retro'], 30: ['neck', 'karbon'], 40: ['helmet', 'karbon'] };
+export const giftAfter = (lv) => { const n = Object.keys(GIFTS).map(Number).find((k) => k > lv); return n ? { level: n, item: GIFTS[n] } : null; };
 
 // ---- every day -------------------------------------------------------------------------------------------------------------
 export const PRESENTS = [30, 40, 50, 60, 80, 100, 200];              // seven days, then from the beginning; a day missed does no harm
@@ -52,7 +53,7 @@ const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 // What is different on the trail of the day (game/modes.js, Daily)
 export const RULES = [
   { id: 'fast', name: 'Hızlı gün', line: 'bisiklet çok daha hızlı' }, { id: 'moon', name: 'Ay günü', line: 'yer çekimi az, atlayışlar uzun' }, { id: 'busy', name: 'Kalabalık gün', line: 'yol engel dolu' },
-  { id: 'gold', name: 'Bol dişli günü', line: 'her dişli iki sayılır' }, { id: 'flow', name: 'Deli gün', line: 'Deli Mod çok çabuk dolar' },
+  { id: 'gold', name: 'Bol dişli günü', line: 'her dişli iki sayılır' }, { id: 'flow', name: 'Deli gün', line: 'Deli Mod iki kat hızlı dolar' },
 ];
 // The same for everybody on the same date. list: ids of the trails
 export function trailOf(day, list) { const h = hash(day), L = list[h % list.length], R = RULES[(h >>> 8) % RULES.length]; return { day, level: L, rule: R.id, pay: 120 }; }

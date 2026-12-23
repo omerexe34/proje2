@@ -9,19 +9,19 @@ export const TRICKS = {
   super:  { kind: 'hold', pose: 'superman', in: 0.32, out: 0.24, name: 'Superman', stages: [[0.35, 'No-Footer', 150], [0.92, 'Superman', 450], [1.5, 'Superman Seat Grab', 750]], rate: 420 },
   nohand: { kind: 'hold', pose: 'nohander', in: 0.20, out: 0.17, name: 'No-Hander', stages: [[0.5, 'No-Hander', 300]], rate: 380 },
   tuck:   { kind: 'hold', pose: 'tuck',     in: 0.20, out: 0.17, name: 'Tuck No-Hander', stages: [[0.5, 'Tuck No-Hander', 350]], rate: 400 },
-  table:  { kind: 'hold', pose: 'tabletop', in: 0.28, out: 0.24, name: 'Tabletop', stages: [[0.35, 'Whip', 120], [0.9, 'Tabletop', 300]], rate: 340 },
+  table:  { kind: 'hold', pose: 'tabletop', in: 0.28, out: 0.24, name: 'Tabletop', stages: [[0.35, 'Tabletop', 120], [0.9, 'Tabletop', 300]], rate: 340 },
   can:    { kind: 'hold', pose: 'cancan',   in: 0.24, out: 0.20, name: 'Can-Can', stages: [[0.6, 'Can-Can', 260]], rate: 320 },
 };
 export const TRICK_KEYS = ['bar', 'whip', 'spin', 'super', 'nohand', 'table'];
 export const FLIP_KEYS = { flipb: 1, flipf: -1 };      // one press: one whole flip
 
-const TIMES = ['', '', 'Double ', 'Triple ', 'Quad '];
+const TIMES = ['', '', 'Çifte ', 'Üçlü ', 'Dörtlü '];
 const FLIP = { back: [0, 500, 1500, 3600, 7000], front: [0, 600, 1900, 4200, 8000] };
 // Names riders really use for combinations (keys sorted alphabetically)
 const COMBO = {
-  'back+spin': 'Cork 720', 'front+spin': 'Front Cork', 'back+whip': 'Flipwhip', 'front+whip': 'Front Flipwhip', 'back+bar': 'Flip Barspin', 'front+bar': 'Front Barspin',
-  'bar+spin': 'Truckdriver', 'spin+whip': '360 Tailwhip', 'back+super': 'Superman Flip', 'back+nohand': 'Flip No-Hander', 'back+tuck': 'Flip Tuck No-Hander', 'back+table': 'Flip Table', 'front+nohand': 'Front No-Hander',
-  'nohand+spin': '360 No-Hander', 'spin+super': '360 Superman', 'spin+table': '360 Table', 'back+can': 'Flip Can-Can', 'back+spin+whip': 'Cork Whip', 'back+bar+spin': 'Cork Barspin', 'bar+whip': 'Bar to Whip',
+  'back+spin': 'Cork 720', 'front+spin': 'İleri Cork', 'back+whip': 'Takla + Tailwhip', 'front+whip': 'İleri takla + Tailwhip', 'back+bar': 'Takla + Barspin', 'front+bar': 'İleri takla + Barspin',
+  'bar+spin': 'Truckdriver', 'spin+whip': '360 Tailwhip', 'back+super': 'Takla + Superman', 'back+nohand': 'Takla + No-Hander', 'back+tuck': 'Takla + No-Hander', 'back+table': 'Takla + Tabletop', 'front+nohand': 'İleri takla + No-Hander',
+  'nohand+spin': '360 No-Hander', 'spin+super': '360 Superman', 'spin+table': '360 Tabletop', 'back+can': 'Takla + Can-Can', 'back+spin+whip': 'Cork Whip', 'back+bar+spin': 'Cork Barspin', 'bar+whip': 'Barspin + Tailwhip',
 };
 
 const CRAZY = 9;                                // seconds of rush (rush: those of this bike, see GIFT in market.js)
@@ -92,7 +92,7 @@ export class TrickSystem {
   }
   _describe(flips) {
     const A = this.air, parts = [], keys = []; let pts = 0;
-    const f = Math.min(4, Math.abs(flips)); if (f) { const k = flips > 0 ? 'back' : 'front'; keys.push(k); pts += FLIP[k][f]; parts.push(TIMES[f] + (k === 'back' ? 'Backflip' : 'Frontflip')); }
+    const f = Math.min(4, Math.abs(flips)); if (f) { const k = flips > 0 ? 'back' : 'front'; keys.push(k); pts += FLIP[k][f]; parts.push(TIMES[f] + (k === 'back' ? (f > 1 ? 'geri takla' : 'Geri takla') : f > 1 ? 'ileri takla' : 'İleri takla')); }
     for (const [k, n] of Object.entries(A.done)) {
       const c = TRICKS[k]; keys.push(k);
       if (c.kind === 'spin') { const q = Math.max(1, n); pts += c.pts * q * (1 + 0.35 * (q - 1)); parts.push(k === 'spin' ? String(360 * q) : TIMES[Math.min(4, q)] + c.name); }
@@ -113,7 +113,7 @@ export class TrickSystem {
     const flips = this.flips(L), d = this._describe(flips), air = Math.max(0, L.air - 0.45), g = L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.6;
     const airPts = L.air > 0.9 ? Math.round(90 * air * air + 60 * air) : 0; let name = d.name, pts = d.pts;
     if (d.n) { const c = this.used[name] || 0; this.used[name] = c + 1; pts *= Math.max(0.4, 1 - 0.2 * c); this.stats.tricks += d.n; this.stats.flips += Math.abs(flips); }
-    else if (airPts) name = L.air > 2.2 ? 'Dev Uçuş' : L.air > 1.5 ? 'Büyük Hava' : 'Hava';
+    else if (airPts) name = L.air > 2.2 ? 'Dev uçuş' : L.air > 1.5 ? 'Uzun uçuş' : 'Uçuş';
     const base = (pts + airPts) * g; let gain = Math.round(base * this.mult / 10) * 10;
     if (d.n) this._gain((0.13 + 0.06 * d.n + clamp(pts / 9000, 0, 0.2)) * (L.grade === 'perfect' ? 1.5 : L.grade === 'good' ? 1 : 0.4)); else if (airPts && L.grade === 'perfect') this._gain(0.05);
     if (d.n || airPts) this.idle = 0; if (L.grade === 'perfect' && L.air > 0.6) this.stats.perfect++;
@@ -127,7 +127,7 @@ export class TrickSystem {
   crash() { this.flow = this.sim.assist >= 1 ? this.flow * 0.4 : 0; this.crazy = 0; this.mult = 1; this.resetAir(); this.manualT = this.manualPts = 0; }
   _manual(dt) {
     const S = this.sim, m = Math.max(S.manual, S.noseManual);
-    if (m > 0.45) { this.manualKind = S.manual > 0 ? 'Manual' : 'Nose Manual'; const r = (S.manual > 0 ? 130 : 220) * dt * this.mult; this.manualPts += r; this.manualT = m; this.idle = Math.min(this.idle, 1.5); this.stats.manual = Math.max(this.stats.manual, m); }
+    if (m > 0.45) { this.manualKind = S.manual > 0 ? 'Tek teker' : 'Ön teker'; const r = (S.manual > 0 ? 130 : 220) * dt * this.mult; this.manualPts += r; this.manualT = m; this.idle = Math.min(this.idle, 1.5); this.stats.manual = Math.max(this.stats.manual, m); }
     else if (this.manualT) { const p = Math.round(this.manualPts / 10) * 10; if (p >= 40) { this.score += p; this._gain(0.03 + this.manualT * 0.02); this.events.push({ type: 'bonus', name: this.manualKind, points: p }); } this.manualT = this.manualPts = 0; }
   }
   drain() { const e = this.events.slice(); this.events.length = 0; return e; }

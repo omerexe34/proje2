@@ -63,7 +63,7 @@ export const paintById = (id) => BIKE_PAINT.find((p) => p.id === id) || BIKE_PAI
 // The paint as the bike wants it (setPaint in src/render/bikeRig.js)
 export const bikeScheme = (p) => ({ Frame: p.c, Fork: p.fork, Rim: p.rim || ['#101113', p.c[0], p.c[2], p.c[3]], Accent: [p.accent], Spring: [p.spring], Stanchion: [p.tube], fin: { Frame: p.f, Fork: p.forkFin || ['parlak'], Rim: ['saten', 'parlak', 'parlak', 'parlak'], Spring: ['parlak'] } });
 // The tabs of the garage; `body`: is the model file with protectors there?
-export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }, { id: 'hub', name: 'Göbek sesi', colors: [], items: HUB_SOUNDS }, ...SLOTS.filter((s) => body || !s.body)];
+export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, { id: 'bike', name: 'Bisiklet', colors: BIKE_PAINT, items: BIKES }, { id: 'hub', name: 'Teker sesi', colors: [], items: HUB_SOUNDS }, ...SLOTS.filter((s) => body || !s.body)];
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
 export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 

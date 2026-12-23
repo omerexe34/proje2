@@ -132,7 +132,7 @@ export class Run {
   // From one line to another through the air: paid by where it started and where it ended
   _transfer(e) {
     const to = this.track.sideAt(e.x, this.sim.y - 0.55, this.z), from = this.from; this.aim = null; this.from = null; if (to === from || !(to || from) || !e.from) return; const st = this.track.features.find((f) => f.type === 'stairs' && this.fromX > f.x0 - 0.5 && this.fromX < f.x1 + 0.5), id = to ? to.x0 : -from.x0; if (this.done.has(id)) return; this.done.add(id);
-    const name = to ? (st ? `Merdivenden ${to.title}` : to.title) : 'Geri Transfer', pts = to ? to.points * (st ? 1.5 : 1) : 400; this.transfers++; this.tricks.bonus(name, Math.round(pts)); this.tricks._gain(0.12); this.events.push({ type: 'transfer', name, stairs: !!st, x: e.x, y: this.sim.y, z: this.z });
+    const up = to?.title.replace(/ Transfer$/, ' Çıkış'), name = to ? (st ? `Merdivenden ${up.replace(/ Çıkış$/, '').toLocaleLowerCase('tr-TR')}` : up) : 'Sokağa dönüş', pts = to ? to.points * (st ? 1.5 : 1) : 400; this.transfers++; this.tricks.bonus(name, Math.round(pts)); this.tricks._gain(0.12); this.events.push({ type: 'transfer', name, stairs: !!st, x: e.x, y: this.sim.y, z: this.z });
   }
   // Invisible help: enough speed for the next gap, arrows on the ground, the rush
   _help(dt) {

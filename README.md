@@ -3,7 +3,7 @@
 Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, iPhone ve tarayıcıda çalışır, internet istemez.
 
 - **On parkur:** Balat, Mardin, Fener, Liman, Uludağ, Midyat, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece ve yağmur; sokak, merdiven, dam, liman ve dağ.
-- **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayı Kaçışı, Düello, Türkiye Turu.
+- **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayıdan Kaç, Düello, Türkiye Turu.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
 - **Bisikletler:** arka amortisörlü, çift tablalı maşalı dört downhill bisikleti, hepsinin adı uydurma. **Boran**: alüminyum, yüksek pivot. **Yaman**: tam karbon yarış gövdesi. **Zıpkın**: uzun, düz çizgili karbon. **Fişek**: karbon ön, ham metal arka.
 
@@ -19,7 +19,7 @@ Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 | ZIPLA düğmesi | basılı tut, bırakınca zıpla | dokun: oyun bir hareket seçer |
 | Hareket düğmeleri (Geri takla, İleri takla, Superman, Whip, 360, No-Hander) | rampadan önce basılı tut: uçta kendi zıplar ve hareketi yapar | bir kez dokun, hareket kendi tamamlanır; soluk düğmeye süre yetmez |
 
-**Transfer:** merdivenin yanında sola it, duvarın üstüne çık. Sağa it ya da zıpla, dama atla.
+**Duvar ve çatı:** merdivende sola it, duvarın üstüne çık. Sağa it ya da zıpla, çatıya atla.
 
 **Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
 
@@ -33,7 +33,7 @@ Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı ke
 | Günün Parkuru | Her gün başka bir parkur, başka bir kural. Bitirene dişli. |
 | Serbest | Süre ve bitiş yok, bütün parkurlar açık. Düşünce geri sarabilirsin. |
 | Ölene Kadar | Tek can. Tünelden geçen yol başa bağlanır, her turda hız ve engel artar. |
-| Dayı Kaçışı | Dayı mobiletle arkanda. |
+| Dayıdan Kaç | Dayı mobiletle arkanda. |
 | Düello | Çırak, Usta, Efsane: üç rakip. |
 | Türkiye Turu | Üç can, bütün parkurlar art arda. |
 

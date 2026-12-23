@@ -12,7 +12,7 @@ What a ride is about, what is kept, and how the screens look. The trails themsel
 | `day` | Günün Parkuru | chosen by the date, with one thing that is different (`RULES` in `goals.js`) |
 | `free` | Serbest | no clock and no end; every trail is open |
 | `last` | Ölene Kadar | one life; every round is faster and has more in the way |
-| `chase` | Dayı Kaçışı | the dayı on his moped gets nearer whenever the rider is slow |
+| `chase` | Dayıdan Kaç | the dayı on his moped gets nearer whenever the rider is slow |
 | `duel` | Düello | another rider (`src/render/foe.js`), driven by the autopilot |
 | `tour` | Türkiye Turu | all trails one after the other with three lives (`tour.js`) |
 

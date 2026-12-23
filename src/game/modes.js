@@ -12,12 +12,12 @@ import { clamp, lerp } from '../core/math.js';
 
 // open: every trail can be ridden, also those that still wait for their stars. kits: models that this way of playing needs besides those of the trail
 export const MODES = [
-  { id: 'race', name: 'Yarış', icon: 'flag', line: 'Puan, süre ve dişliler: üç yıldız' },
+  { id: 'race', name: 'Yarış', icon: 'flag', line: 'Üç yıldız topla, yeni parkur aç' },
   { id: 'day', name: 'Günün Parkuru', icon: 'day', line: 'Her gün başka bir parkur, başka bir kural', open: true, kits: ['play'] },
-  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Bütün parkurlar açık', open: true, loop: true, kits: ['play'] },
-  { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Yol bitmez, hız hep artar', loop: true, kits: ['play'] },
-  { id: 'chase', name: 'Dayı Kaçışı', icon: 'moped', line: 'Dayı mobiletle peşinde. Yakalanma', loop: true, kits: ['play'] },
-  { id: 'duel', name: 'Düello', icon: 'duel', line: 'Rakibinden önce aşağıda ol' },
+  { id: 'free', name: 'Serbest', icon: 'loop', line: 'Süre yok, bitiş yok. Kilitli parkurlar da açık', open: true, loop: true, kits: ['play'] },
+  { id: 'last', name: 'Ölene Kadar', icon: 'skull', line: 'Tek can. Her turda daha hızlı', loop: true, kits: ['play'] },
+  { id: 'chase', name: 'Dayıdan Kaç', icon: 'moped', line: 'Mobiletle peşinde. Hareket yap, arayı aç', loop: true, kits: ['play'] },
+  { id: 'duel', name: 'Düello', icon: 'duel', line: 'Aşağı ilk inen kazanır' },
   { id: 'tour', name: 'Türkiye Turu', icon: 'map', line: 'Üç can, bütün parkurlar art arda' },
 ];
 export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
@@ -121,9 +121,9 @@ export class Free extends Endless {
 }
 
 // Another rider: robot hands on the same bike. He is held near the player, so that it stays exciting to the last metre
-export const RIVALS = [{ name: 'Çırak', pace: 0.94, pull: 0.97, skill: 1 }, { name: 'Usta', pace: 1.0, pull: 1, skill: 1 }, { name: 'Efsane', pace: 1.06, pull: 1.08, skill: 1 }];
+export const RIVALS = [{ name: 'Kolay', pace: 0.94, pull: 0.97, skill: 1 }, { name: 'Orta', pace: 1.0, pull: 1, skill: 1 }, { name: 'Zor', pace: 1.06, pull: 1.08, skill: 1 }];
 export class Duel extends Race {
-  get foe() { return RIVALS[clamp(this.o.foe ?? 0, 0, 2)]; }
+  get foe() { return (this._f ||= { ...RIVALS[clamp(this.o.foe ?? 0, 0, 2)], ...(this.o.who ? { name: this.o.who } : {}) }); }      // (with the name of the rider one sees)
   begin(run) {
     super.begin(run); const T = Object.create(run.track), F = this.foe; T.rz = null; T._hits = Array.from({ length: 12 }, () => ({})); T._ln = [0, 0]; const R = this.rival = new Run(T, { stats: { topSpeed: F.pace, power: F.pace * 1.05, tough: 1.2 }, assist: 0.6 }); R.hand = true; R.z = -1.9; this.bot = new Autopilot(R, { skill: F.skill, seed: (this.o.seed || 1) + 7 }); this.bot.level = 1; run.z = 0.2; this.phase = (this.o.seed || 1) * 1.7 % 6.283; this.first = null; this.lead = 0; this.passes = 0; this.told = false;
   }
