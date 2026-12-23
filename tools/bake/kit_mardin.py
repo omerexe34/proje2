@@ -19,6 +19,7 @@ import kit_mardin_green as GR  # noqa: E402
 from kit_mardin_parts import *  # noqa: E402,F401,F403
 import kit_mardin_parts as KP  # noqa: E402
 from kit_mardin_need import need  # noqa: E402
+import kit_mardin_slim as SL  # noqa: E402
 from kit_mardin_parts import BASE, BL, BOUG, BMASS, C, H, K, LOOK, MB, OLD, S, arch_pts, lin, nseg, pointed_arch, rand  # noqa: E402
 
 
@@ -195,8 +196,15 @@ def school(lit=0.18):
     for i in (0, 4): c = X[i] + aw / 2; b.slab(c - 0.8, c + 0.8, yb - 0.62, yb - 0.16, z0 + 0.36, z0 + 0.44, k.beam, 0.012); [b.box(c + q - 0.04, c + q + 0.04, yb - 0.58, yb - 0.20, z0, z0 + 0.36, k.beam, 'bt') for q in (-0.6, 0.6)]
     # steps along the three middle arches
     n = 4; a, e = X[1] - 0.25, X[3] + aw + 0.25
-    for i in range(n): b.slab(a - 0.12 * (n - i), e + 0.12 * (n - i), -0.32 * (n - i), 0.03, z0 * (i + 1) / n - 0.20, z0 * (i + 1) / n, k.step, 0.018)
-    b.box(a - 0.5, e + 0.5, -0.32 * n, 0, BASE, 0.0, k.big, 'bt')
+    r = np.random.default_rng(4)
+    for i in range(n):                                                        # every step of single stones, a hair higher or lower, with worn edges
+        u, v = a - 0.12 * (n - i), e + 0.12 * (n - i); m = 7 + i % 2; E = [u, *[u + (v - u) * (j + r.uniform(-0.13, 0.13)) / m for j in range(1, m)], v]
+        for j in range(m): b.slab(E[j] + (0.003 if j else 0), E[j + 1] - (0.003 if j < m - 1 else 0), -0.32 * (n - i) + r.uniform(0.0, 0.014), 0.03, z0 * (i + 1) / n - 0.20, z0 * (i + 1) / n + r.uniform(-0.006, 0.004), k.step, 0.022)
+    b.box(a - 0.5, e + 0.5, -0.32 * n + 0.02, 0, BASE, 0.0, k.big, 'bt'); zb = -0.02
+    for q in range(3):                                                        # foot of the steps: the street falls away, so its blocks stand free; three courses of big stones with real joints
+        m = 9 - q; h_ = (0.42, 0.50, 0.55)[q]; E = [a - 0.5 + (e - a + 1.0) * (j + (0 if j in (0, m) else r.uniform(-0.16, 0.16))) / m for j in range(m + 1)]
+        for j in range(m): d = r.uniform(0.012, 0.045); b.bevbox(E[j] + 0.006, E[j + 1] - 0.006, -0.32 * n - d, -0.32 * n + 0.03, zb - h_ + 0.006, zb - 0.006, k.trim if (j + q) % 5 else k.smooth, 0.024, 'b')
+        zb -= h_
     # upper storey
     zz = string(b, 0, w, 0, 5.02, k, 'star', 0.30, 0.07)
     for i, x in enumerate(X): hs.append(twin(b, x - 0.02, zz + 0.62, aw + 0.04, 2.55, 0, k, frame=None, n=2, hooded=True, sillout=0.13, top='rosette', closed=(1,) if i == 3 else False))
@@ -596,8 +604,17 @@ def garden_wall():
     b = MB('garden_wall', 44); k = K(44, 'old', '#4f7d5c', age=0.6); L, h = 6.0, 2.35; g = plank_door(b, 3.05, 0.12, 1.45, 2.20, -0.10, k, paint('#3f7a6a', None, 0.45), arch_pts, None, 0.38, 0.24, wicket=False); x0, x1, zt = 2.62, 4.93, 2.95; b.awall(x0, x1, BASE, zt, -0.10, [g], k.wall, 0.38, k.smooth); block_sides(b, x0, x1, -0.10, 0.42, BASE, zt, k, side=k.wall); b.quad((x0, -0.1, zt), (x1, -0.1, zt), (x1, 0.42, zt), (x0, 0.42, zt), k.smooth); b.cornice(x0, x1, -0.10, zt - 0.05, [(0, 0), (0.05, 0.03), (0.08, 0.09), (0.12, 0.14), (0.12, 0.22), (-0.1, 0.25)], k.trim); b.box(x0 - 0.02, x1 + 0.02, -0.06, 0.42, zt - 0.02, zt + 0.17, k.trim, 'bu'); b.prism([(x0 - 0.02, zt + 0.17), (x1 + 0.02, zt + 0.17), ((x0 + x1) / 2, zt + 0.62)], -0.06, 0.42, k.wall); b.sweep([(x0 - 0.04, zt + 0.15), ((x0 + x1) / 2, zt + 0.63), (x1 + 0.04, zt + 0.15)], [(-0.02, 0), (-0.02, 0.08), (0.06, 0.10), (0.08, 0.0), (0.08, -0.46)], -0.06, k.trim); round_win(b, (x0 + x1) / 2, zt + 0.33, 0.15, -0.06, k, 'star')
     for a, c in ((0.0, x0), (x1, L)):
         b.awall(a, c, BASE, h - 0.10, 0.0, [], k.wall); n = max(1, int(round((c - a) / 0.72)))
-        for i in range(n): u, v = a + (c - a) * i / n, a + (c - a) * (i + 1) / n; b.prism([(-0.09, h - 0.12), (0.41, h - 0.12), (0.41, h - 0.04), (0.16, h + 0.07), (-0.09, h - 0.04)], u + 0.004, v - 0.004, k.trim, 'x')
-    b.quad((0, 0.32, BASE), (0, 0, BASE), (0, 0, h - 0.1), (0, 0.32, h - 0.1), k.wall); b.quad((L, 0, BASE), (L, 0.32, BASE), (L, 0.32, h - 0.1), (L, 0, h - 0.1), k.wall); lantern(b, 2.86, -0.10, 2.35, k, 0.9); b.box(-0.0, x0, -0.05, 0, BASE, 0.35, k.big, 'blr'); b.box(x1, L, -0.05, 0, BASE, 0.35, k.big, 'blr')
+        r = np.random.default_rng(int(a * 10) + 5)
+        for i in range(n):                                                    # worn cover stones, one of them broken
+            u, v = a + (c - a) * i / n, a + (c - a) * (i + 1) / n; d, t, q = r.uniform(-0.016, 0.018), r.uniform(-0.014, 0.014), r.uniform(-0.02, 0.012); v = v - (0.20 if i == n - 2 and a == 0 else 0)
+            b.prism([(-0.09 + q, h - 0.12), (0.41 + q, h - 0.12), (0.41 + q, h - 0.05 + d), (0.22, h + 0.055 + d + t), (0.10, h + 0.058 + d - t), (-0.09 + q, h - 0.05 + d)], u + 0.005, v - 0.005, k.trim, 'x')
+        m = max(2, int(round((c - a) / 0.66))); zb = -0.30
+        for q in range(2):                                                    # two courses of big rough blocks at the foot, standing out unevenly
+            h_ = (0.44, 0.36)[q]; E = [a + (c - a) * (i + (0 if i in (0, m) else r.uniform(-0.17, 0.17))) / m for i in range(m + 1)]
+            for i in range(m): d = r.uniform(0.02, 0.07); b.bevbox(E[i] + 0.006, E[i + 1] - 0.006, -d, 0.02, zb + 0.006, zb + h_ - 0.006, k.big if (i + q) % 3 else k.trim, 0.026, 'b')
+            zb += h_
+        for i in range(int((c - a) * 2.2)): u, z = r.uniform(a + 0.2, c - 0.5), r.uniform(0.75, h - 0.5); b.bevbox(u, u + r.uniform(0.24, 0.44), -r.uniform(0.010, 0.030), 0.01, z, z + r.uniform(0.16, 0.26), k.trim if i % 2 else k.smooth, 0.016, 'b')
+    b.quad((0, 0.32, BASE), (0, 0, BASE), (0, 0, h - 0.1), (0, 0.32, h - 0.1), k.wall); b.quad((L, 0, BASE), (L, 0.32, BASE), (L, 0.32, h - 0.1), (L, 0, h - 0.1), k.wall); lantern(b, 2.86, -0.10, 2.35, k, 0.9); b.box(-0.0, x0, -0.05, 0, BASE, -0.30, k.big, 'blr'); b.box(x1, L, -0.05, 0, BASE, -0.30, k.big, 'blr'); caper(b, 5.45, h - 0.10, 0.75, 46); [G.tuft(b, x, 0.12, h + 0.02, k, 1.1, 8, 60 + i) for i, x in enumerate((0.45, 1.93, 5.55))]
     vine(b, [(1.95, 0.35, 1.8), (1.75, 0.10, 2.5), (1.15, -0.10, 2.35), (0.95, -0.14, 1.55)], k, 170, size=0.10, r0=0.03, seed=15, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.36, mm=BMASS); clay_pot(b, 5.45, -0.30, 0, k, 1.25, 0); jar(b, 2.30, -0.34, 0, k, 0.9)
     b.extras = dict(kind='wall', wall=L, door=3.78); return b
 
@@ -612,9 +629,9 @@ def stair_wall():
 
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
-SIZE = {'stone_ramp': (2048, 1024), 'house_twin': (1024, 2048), 'house_round': (1024, 2048), 'pigeon_house': (1024, 2048), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'house_tall': (1024, 2048), 'terrace_8': (2048, 2048), 'terrace_12': (2048, 2048), 'arch_bridge_10': (2048, 1024)}
+SIZE = {'stone_ramp': (2048, 1024), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'house_tall': (1024, 2048), 'terrace_8': (1024, 2048), 'school': (2048, 1024), 'shops': (2048, 1024), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 1024)}
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
-        'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
+        'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
 BUILD = {n: (lambda f: lambda *a, **k: BB.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
@@ -642,7 +659,12 @@ def ALL(m, vis, sc, parts, min_vis, _f=BK.really_seen):
     v = _f(m, vis, sc, parts, min_vis); return np.where(v > min_vis, np.maximum(v, 0.6), v) if ALL.on else v
 
 
-ALL.on = False; BK.really_seen = ALL
+ALL.on = False; BK.really_seen = ALL; SL.hook(weight)
+
+
+def switch(on):
+    """Our own weights, light nets below fine pictures (kit_mardin_slim.py)."""
+    ALL.on = SL.S.on = on; KP.HULL.on = on
 
 
 def calm(rgba):
@@ -665,7 +687,7 @@ def load_cache(folder, names=None):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=80); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=10, n_sky=18); d = 2 if q.draft else 1; jobs = []
+    a = argparse.ArgumentParser(); a.add_argument('names', nargs='*'); a.add_argument('--draft', action='store_true'); a.add_argument('--sheet'); a.add_argument('--cache'); a.add_argument('--pack', action='store_true'); a.add_argument('--solo', action='store_true', help='bake members of a set alone (modelling)'); a.add_argument('--quality', type=int, default=74); a.add_argument('--tint', default='#ffffff'); a.add_argument('--out', default=os.path.join(ROOT, 'assets/models/kit_mardin.glb')); q = a.parse_args(); done = []; o = dict(n_sun=6, n_sky=8) if q.draft else dict(n_sun=10, n_sky=18); d = 2 if q.draft else 1; jobs = []
     for n in q.names or [*BUILD, *SETS]:                                      # a member of a set stands for its whole set
         j = n if n in BUILD or n in SETS or q.solo else next(s for s, (_, m) in SETS.items() if n in m)
         if j not in jobs: jobs.append(j)
@@ -673,8 +695,8 @@ def main():
         t = time.time()
         if n == 'garden': r = GR.bake_trees(LOOK, 1024 // d, 1024 // d, **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
         elif n == 'side_roofs': r = SR.bake_pair('mardin', LOOK, q.draft)
-        elif n in SETS: (W, H_), fs = SETS[n]; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; ALL.on = n != 'far'; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight if n != 'far' else None, low=1.0 if n != 'far' else 0.5, **far, **o); ALL.on = False; [setattr(m, 'atlas', 'mardin_' + n) for m in r]
-        else: W, H_ = SIZE.get(n, (1024, 1024)); m = MODELS[n]().mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); ALL.on = True; r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, **o)]; ALL.on = False; r[0].atlas = 'mardin_' + n
+        elif n in SETS: (W, H_), fs = SETS[n]; switch(n != 'far'); ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight if n != 'far' else None, low=1.0 if n != 'far' else 0.5, **far, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
+        else: W, H_ = SIZE.get(n, (1024, 1024)); switch(True); m = MODELS[n]().mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, **o)]; switch(False); r[0].atlas = 'mardin_' + n
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r
         if q.cache: save_cache(q.cache, r)
         if q.sheet: [show([m], os.path.join(q.sheet, m.name + '.png'), places=[(0, 0, 0, 0, False, lin(q.tint) ** (1 / 2.2))], bg='#c9d3dc') for m in r]
