@@ -54,13 +54,15 @@ def lighten(parts, budget=None):
     return out
 
 
-def person_mesh(name, parts, budget=None, extras=None, passes=4):
+def person_mesh(name, parts, budget=None, extras=None, passes=4, store=None):
     """Joins the light parts to one Mesh for the baker (drops triangles that are hidden inside other parts and spends them again)."""
-    want = budget or 1500; give = want
-    for _ in range(passes):
+    want = budget or 1500; give = want; import pickle; done = pickle.load(open(store, 'rb')) if store and os.path.exists(store) else None          # store: file in which another program has left the light mesh
+    if done: L, vis = done; m = _join(name, L)
+    for _ in range(0 if done else passes):
         L = lighten(parts, give); m = _join(name, L); cams = _cams(m); vis = visibility(m, cams, step=.02); sv = np.zeros(len(m.V), bool); sv[m.tri[vis > 0]] = True; vis = np.where((vis <= 0) & sv[m.tri].all(1), .02, vis); n = int((vis > 0).sum())
         if n >= want * .97 and n <= want: break
         give = give * want / max(n, 1) * (.995 if n > want else 1.0)
+    if store and not done: os.makedirs(os.path.dirname(store), exist_ok=True); pickle.dump((L, vis), open(store, 'wb'))
     m.keep(vis > 0); m.vis = vis[vis > 0]; m.extras = dict(extras or {}); mv = np.zeros((len(m.V), 3), np.float32); o = 0
     from scipy.spatial import cKDTree
     for v, t, i in L:

@@ -22,7 +22,7 @@ def clay(p, parts, skins, tiles, path):
 def main(name, fast=False, out=None):
     import folk_kit as FK
     if name == 'kopek':
-        import folk_dog as D; d = D.Dog(); extras = d.extras(); parts, rig = d.parts, d.rig; opt = dict(tris=6200, size=1024, normal_size=512, limit=(170000, 70000), weight=D.detail, group=D.group)
+        import folk_dog as D; d = D.Dog(); extras = d.extras(); parts, rig = d.parts, d.rig; opt = dict(tris=9500, size=2048, normal_size=1024, limit=(430000, 150000), flat=46.0, weight=D.detail, group=D.group)
     else:
         import folk_people as P, folk_atlas as FA; say = lambda *a: print(*a, flush=True); C, spec = getattr(P, name.capitalize()), getattr(P, name.upper()); p = C(spec, fast=fast); parts, rig = p.parts, p.rig; extras = dict(grip=P.limb_frames(p.fig), lift=round(P.LIFT * p.k + p.fig.ank, 4)); up = np.array([0, 0, P.LIFT * p.k]); size = 1024 if fast else 2048
         say('clothes and hat made'); hat = p.hat_f; skins = p.a.skins(rig, spec['skin_tris'], hide=lambda q: hat(q) < -.0035, cut=spec['sleeve']) + p.locks(); tiles = P.skin_tiles(p.a, spec, size, say)
@@ -33,7 +33,7 @@ def main(name, fast=False, out=None):
             if n not in ('stool', 'glass'): rig.at[n] = rig.at[n] + up
         extras['ground'] = round(float(min(q.V[:, 2].min() for q in parts)), 4)
         if os.environ.get('CLAY'): clay(p, parts, skins, tiles, os.environ['CLAY'])
-        return FA.finish('folk_' + name, parts, skins, tiles, rig, out or os.path.join(OUT, f'folk_{name}.glb'), tris=dict(dayi=9150).get(name, 9800), size=size, limit=(1000000, 900000), extras=extras, say=say, weight=P.detail)
+        return FA.finish('folk_' + name, parts, skins, tiles, rig, out or os.path.join(OUT, f'folk_{name}.glb'), tris=dict(dayi=8650).get(name, 9900), size=size, limit=(1000000, 900000), extras=extras, say=say, weight=P.detail)
     return FK.finish('folk_' + name, parts, rig, os.path.join(OUT, f'folk_{name}.glb'), extras=extras, say=lambda *a: print(*a, flush=True), **opt)
 
 
