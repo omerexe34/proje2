@@ -211,7 +211,7 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     tone      '#rrggbb' or a name of TONES (fair, light, olive, tan, brown, dark)           red    how rosy cheeks, nose, ears, knuckles are (1 = healthy, 1.4 = just rode down a mountain)
     lips      how much redder and darker than the skin: 1 = natural (women by themselves a little more), 0 = like the skin, 1.6 = lipstick;  lip_color  a colour of your own
     hair      colour of brows (and of beard, scalp and arm hair);  beard_color  another one for the beard (grey comes by itself with age)
-    brows     True, False or dict(thick=1, height=0, arch=1, density=1, length=1): thick 1 = a man's 8 mm (women .68 by themselves), height mm higher or lower, arch mm the outer third rises above a straight line (men 1, women 2.4)
+    brows     True, False or dict(thick=1, height=0, arch=1, density=1, length=1): thick 1 = a man's 8 mm (women .74 by themselves), height mm higher or lower, arch mm the outer third rises above a straight line (0 straight, 1 calm and friendly, 2.4 plucked in a high arch)
     beard     0 = woman or boy, .15 = shaved this morning, .4 = three days, .7 = short beard, 1 = full beard; None = by sex and age. It thins out towards cheek and throat
     scalp     0 … 1: short hair painted on the head (under real hair: 1), thinning out towards an irregular hair line;  hair_line  mm further up;  temples  mm receding at the sides of the forehead (None = by sex and age)
     freckles, spots, veins, wrinkles, pores, blotch, arm_hair, moles, makeup: how much of it"""
@@ -235,7 +235,7 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
         edge = np.exp(-((rm - 7.6) / .55) ** 2) * (P[:, 2] > 128); gap = step(2.4, .3, ring['ring_mouth']); q = (.66 if man > .5 else .92) * lips; LIP = q * L * (.86 + .20 * w['lip_upper'] + .16 * fold + .35 * big + .25 * step(5.5, 1.5, rm)); R = R * (1 - L * .6); M = M * (1 - L * .7); ro = ro * (1 - L) + L * (.40 + .08 * fold); hg += .04 * edge
         if makeup: R += makeup * .30 * w['cheeks']; LIP = LIP + makeup * .55 * L; M += makeup * .25 * w['lid_up'] * (1 - w['lid_edge'])
         # line of the lashes and the wet edge of the lids
-        M += w['lash_line'] * (1.5 if man < .5 else .9) * np.where(w['lid_up'] > .5, 1., .45); R += .08 * w['lash_line']; ro -= .22 * w['lid_edge'] * step(3.2, 2, ring['ring_eye'])
+        rim = w['lash_line'] * (.62 if man < .5 else .42) * np.where(w['lid_up'] > .5, 1., .40); ro -= .22 * w['lid_edge'] * step(3.2, 2, ring['ring_eye'])
     if freckles or spots or moles:
         for amt, sz, lo, hi, mel, sd in ((freckles, 2.6, .28, .75, .55, 30), (spots, 9., .7, 2.3, .55, 31)):
             if amt <= 0: continue
@@ -246,7 +246,7 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     if limb: C, R, M, hg, ro, cool = _limb(h, r, w, R, M, hg, ro, cool, red, veins, old, wrinkles, seed, rng, k)
     # the colour of living skin: more brown and more blood each take their share of the light away
     c = tone * np.exp(-(M[:, None] * KM + R[:, None] * KR)); c = c * (1 + .05 * big[:, None]) * (1 - np.clip(cool, 0, .6)[:, None] * np.array([.30, .20, .10], F32))
-    if face: c = c * np.exp(-(LIP[:, None] * np.array([.27, .62, .44], F32) + (gap * L)[:, None] * np.array([.8, 1.0, .95], F32)))
+    if face: c = c * (1 - rim[:, None] * np.array([.94, 1., 1.02], F32)); c = c * np.exp(-(LIP[:, None] * np.array([.27, .62, .44], F32) + (gap * L)[:, None] * np.array([.8, 1.0, .95], F32)))
     if lip_color is not None and face: c = c * (1 - .8 * L[:, None]) + lin(lip_color) * (.8 * L * (1 - .22 * fold) * (1 - .5 * gap))[:, None]
     if C is not None: c = c * (1 - C[1][:, None]) + C[0] * C[1][:, None]
     out = {}
@@ -277,7 +277,7 @@ def _over(c, cov, col): return c * (1 - cov[:, None]) + col * cov[:, None]
 
 
 def _brows(r, c, hg, ro, w, hc, man, age, o, rng, seed):
-    th, ar, up, ln = o.get('thick', 1.0 if man > .5 else .68), o.get('arch', 1. if man > .5 else 2.4), o.get('height', 0. if man > .5 else 1.2), o.get('length', 1.); n = int(520 * o.get('density', 1.) * (.45 + .55 * th)); P = r.P; q = np.stack([np.abs(P[:, 0]), P[:, 1]], 1); t = np.linspace(0, 1, 120); cu = brow_line(t, up, ar); i = np.nonzero((P[:, 2] > 88) & (P[:, 1] > 722) & (P[:, 1] < 775) & (q[:, 0] < 76))[0]
+    th, ar, up, ln = o.get('thick', 1.0 if man > .5 else .74), o.get('arch', 1. if man > .5 else .8), o.get('height', 0. if man > .5 else .3), o.get('length', 1.); n = int(520 * o.get('density', 1.) * (.45 + .55 * th)); P = r.P; q = np.stack([np.abs(P[:, 0]), P[:, 1]], 1); t = np.linspace(0, 1, 120); cu = brow_line(t, up, ar); i = np.nonzero((P[:, 2] > 88) & (P[:, 1] > 722) & (P[:, 1] < 775) & (q[:, 0] < 76))[0]
     if len(i):                                                                      # a soft shade under the hairs, so the brow still reads from far away
         d, j = cKDTree(cu).query(q[i]); a = np.exp(-(d / (brow_width(t[j]) * th * .78)) ** 2) * step(-.01, .20, t[j]) * step(1.02, .80, t[j]) * .50 * min(o.get('density', 1.), 1.2); c[i] = c[i] * (1 - a[:, None]) + (c[i] * .22 + hc * .62) * a[:, None]
     grey = float(np.interp(age, [52, 78], [0, .5]))
@@ -405,7 +405,7 @@ def lash(S=256, up=True, hair='#17110d', seed=0, density=1., length=1.):
     """Lashes for the strips lash_up_* and lash_low_* (u from the nose outwards, v from root to tip) → (S / 2, S, 4) colour and opacity."""
     q = 3; W, Hh = S * q, S * q // 2; rng = np.random.default_rng(seed + (1 if up else 2)); A = np.zeros((Hh, W), F32); n = int((82 if up else 44) * density)
     for i in range(n):
-        u = (i + rng.uniform(.1, .9)) / n; cl = round(u * n / 3) / (n / 3); lean = (.16 if up else .12) * (u - .25) + rng.normal(0, .02) + (cl - u) * .8; L = (np.interp(u, [0, .15, .6, .9, 1], [.45, .72, .95, 1, .8]) if up else np.interp(u, [0, .2, .7, 1], [.35, .55, .75, .6])) * rng.uniform(.72, 1.0) * length; t = np.linspace(0, 1, 26); X = (u + lean * t ** 1.6 * .9) * W; Y = t * min(L, .98) * Hh; wd = rng.uniform(1.0, 1.5) * W / 520 * (1.2 if up else .75)
+        u = (i + rng.uniform(.1, .9)) / n; cl = round(u * n / 3) / (n / 3); lean = (.16 if up else .12) * (u - .25) + rng.normal(0, .02) + (cl - u) * .8; L = (np.interp(u, [0, .15, .55, .82, .94, 1], [.45, .72, .95, 1, .72, .40]) if up else np.interp(u, [0, .2, .7, 1], [.35, .55, .75, .6])) * rng.uniform(.72, 1.0) * length; t = np.linspace(0, 1, 26); X = (u + lean * t ** 1.6 * .9) * W; Y = t * min(L, .98) * Hh; wd = rng.uniform(1.0, 1.5) * W / 520 * (1.2 if up else .75)
         for j in range(25):
             r = wd * (1 - .82 * t[j]); x0, x1, y0, y1 = int(max(min(X[j], X[j + 1]) - r - 1, 0)), int(min(max(X[j], X[j + 1]) + r + 2, W)), int(max(Y[j] - r - 1, 0)), int(min(Y[j + 1] + r + 2, Hh))
             if x1 <= x0 or y1 <= y0: continue
@@ -414,13 +414,16 @@ def lash(S=256, up=True, hair='#17110d', seed=0, density=1., length=1.):
     A = A.reshape(S // 2, q, S, q).mean((1, 3)); A = np.clip(A * 1.25, 0, 1)[::-1]; im = np.zeros((S // 2, S, 4), F32); im[..., :3] = srgb(lin(hair)); im[..., 3] = A; return im
 
 
-TEETH = [4.3, 3.4, 3.9, 3.6, 3.5, 5.0, 4.8]                                          # half of the width order: middle, side, corner tooth, …
+TEETH = [4.3, 3.4, 3.9, 3.6, 3.5, 5.0, 4.8, 5.0], [2.7, 3.0, 3.5, 3.6, 3.7, 5.4, 5.3, 5.4]                       # half widths in order, upper and lower row: middle, side, corner tooth, …
 
 
-def teeth(S=512, seed=0, white='#e9dfcd', gum='#b8625c'):
+def teeth(S=512, seed=0, white='#ece3d3', gum='#b8625c'):
     """Teeth for the parts teeth, teeth_up, teeth_low (u across, v from the gum to the edge; upper row in the upper half of the picture) → dict(color, height, rough)"""
-    y, x = np.mgrid[0:S, 0:S].astype(F32); x = (x + .5) / S; v = (y + .5) / S; low = v > .5; t = np.clip(np.where(low, 1 - v, v) / .49, 0, 1); w = np.array(TEETH + [5.0]); w = w / w.sum() / 2; e = np.concatenate([[0], np.cumsum(w)]); X = np.abs(x - .5); i = np.clip(np.searchsorted(e, X) - 1, 0, len(w) - 1); f = (X - e[i]) / w[i]; g = np.minimum(f, 1 - f) * w[i]; tip = .97 - .05 * (i == 1) - .10 * np.abs(f - .5) ** 2; gl = .36 + .09 * (2 * f - 1) ** 2 + .02 * (i % 2); tooth = step(gl - .02, gl + .03, t); gap = np.exp(-(g / .0045) ** 2); c = lin(white) * (1 - .10 * (i >= 2)[..., None] * np.array([.5, 1, 2.0])); c = c * (1 - .10 * step(.8, 1, t)[..., None] * np.array([1.6, 1.1, .4])) * (1 - .55 * gap[..., None] * np.array([.8, 1, 1.05])) * (1 - .25 * step(.55, .36, t)[..., None] * np.array([.2, .5, 1])); G = lin(gum) * (1 - .25 * (1 - t / .4).clip(0, 1))[..., None]; c = c * tooth[..., None] + G * (1 - tooth)[..., None]
-    return dict(color=srgb(c), height=(.5 * tooth * (1 - gap) * (1 - (2 * f - 1) ** 4 * .5)).astype(F32), rough=np.where(tooth > .5, .22, .35).astype(F32))
+    y, x = np.mgrid[0:S, 0:S].astype(F32); x = (x + .5) / S; v = (y + .5) / S; low = v > .5; t = np.clip(np.where(low, 1 - v, v) / .49, 0, 1); X = np.abs(x - .5); f, g, i = np.zeros((S, S), F32), np.zeros((S, S), F32), np.zeros((S, S), int)
+    for q, w in ((~low, TEETH[0]), (low, TEETH[1])): w = np.array(w); w = w / w.sum() / 2; e = np.concatenate([[0], np.cumsum(w)]); k = np.clip(np.searchsorted(e, X[q]) - 1, 0, len(w) - 1); i[q] = k; f[q] = (X[q] - e[k]) / w[k]; g[q] = np.minimum(f[q], 1 - f[q]) * w[k]
+    gl = .36 + .09 * (2 * f - 1) ** 2 + .02 * (i % 2); tooth = step(gl - .02, gl + .03, t); gap = np.exp(-(g / .0026) ** 2) * (1 - .5 * step(.85, 1, t)); c = lin(white) * (1 - .07 * (i >= 2)[..., None] * np.array([.5, 1, 2.0])); c = c * (1 - .07 * step(.8, 1, t)[..., None] * np.array([1.6, 1.1, .4])) * (1 - .30 * gap[..., None] * np.array([.8, 1, 1.05])) * (1 - .25 * step(.55, .36, t)[..., None] * np.array([.2, .5, 1])); G = lin(gum) * (1 - .25 * (1 - t / .4).clip(0, 1))[..., None]; c = c * tooth[..., None] + G * (1 - tooth)[..., None]
+    c = c * (1 - .72 * step(.20, .46, X)[..., None] * np.array([.92, 1., 1.02])) * np.where(low, .70, 1.)[..., None]          # the back teeth lie in the shade of the cheeks, the lower row in that of the upper one (it looks up into the light and would be the brighter one)
+    return dict(color=srgb(c), height=(.16 * tooth * (1 - .4 * gap) * (1 - (2 * f - 1) ** 4 * .4)).astype(F32), rough=np.where(tooth > .5, .24, .35).astype(F32))
 
 
 def flesh(h, k='mouth', S=512, seed=0):

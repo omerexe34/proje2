@@ -236,10 +236,9 @@ def paint_goggles():
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
         box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -23, 23), 226, tf)
         sl = lambda a_, b_, s2, v=16.0, k_=.62: np.array([(a_ - k_ * v, -v), (b_ - k_ * v, -v), (b_ + k_ * v, v), (a_ + k_ * v, v)]) * [s2, 1]
-        for s2 in (1, -1):                                 # the mark between two blades, the slider at 66, from there on the second colour with a row of bars that get thinner towards the front
-            if ok(24 * s2): P.poly('R', sl(17, 25, s2), 255, tf); P.poly('G', sl(28, 31.5, s2), 255, tf)
+        for s2 in (1, -1):                                 # a plate with the mark in the middle, from there on the second colour, so that the band stands out from a shell in the first one; blades beside the plate, the slider at 66, then a row of bars that get thinner towards the front
+            if ok(24 * s2): P.poly('R', sl(17, 400, s2, 23), 255, tf); P.poly('R', sl(21, 24, s2), 0, tf); P.poly('G', sl(27.5, 32, s2), 255, tf)
             if ok(60 * s2):
-                P.poly('R', sl(62, 400, s2, 23), 255, tf)
                 for a_, w_ in ((92, 11), (107, 7), (118, 4), (126, 2)): P.poly('G', sl(a_, a_ + w_, s2), 255, tf)
                 for x_ in range(166, 260, 16): P.mark('G', (x_ * s2, 0), 5.2, 0, tf)
         P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges

@@ -77,10 +77,35 @@ def islands(m, angle=48.0):
     return isl
 
 
-def unwrap(m, w, h, vis=None, margin=2, low=0.5, weight=None, side=0.62, angle=48.0, max_density=400.0):
+def join(m, isl, least, limit):
+    """Islands of fewer than `least` triangles go to the neighbour whose direction suits them best (no triangle more than `limit` degrees away from it): fewer borders, fewer points, less room lost."""
+    E = {}; cl = math.cos(math.radians(limit)); n = int(isl.max()) + 1; isl = isl.copy()
+    for t in range(len(m.tri)):
+        for k in range(3): a, b = int(m.w[t, k]), int(m.w[t, (k + 1) % 3]); E.setdefault((a, b) if a < b else (b, a), []).append(t)
+    pr = [(l[x], l[y], float(np.linalg.norm(m.V[m.tri[l[0]]].mean(0) - m.V[m.tri[l[1]]].mean(0)))) for l in E.values() if 1 < len(l) <= 4 for x in range(len(l)) for y in range(x)]
+    for _ in range(8):
+        c = np.bincount(isl, minlength=n); N = np.stack([np.bincount(isl, m.fn[:, k] * m.area, n) for k in range(3)], 1); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-20; W = {}; o = np.argsort(isl, kind='stable'); at = np.concatenate([[0], np.cumsum(c)]); done = set(); to = np.arange(n)
+        for a, b, L in pr:
+            i, k = int(isl[a]), int(isl[b])
+            if i != k: q = W.setdefault(i, {}); q[k] = q.get(k, 0) + L; q = W.setdefault(k, {}); q[i] = q.get(i, 0) + L
+        for i in np.argsort(c, kind='stable'):
+            i = int(i)
+            if not 0 < c[i] < least or i not in W or i in done: continue
+            f = m.fn[o[at[i]:at[i + 1]]]; best = None
+            for k, L in W[i].items():
+                if k in done or c[k] < c[i]: continue
+                q = float((f @ N[k]).min())
+                if q > cl and (best is None or L * q > best[0]): best = (L * q, k)
+            if best: to[i] = best[1]; done.add(i); done.add(best[1])
+        if not done: break
+        isl = to[isl]
+    return np.unique(isl, return_inverse=True)[1].reshape(-1)
+
+
+def unwrap(m, w, h, vis=None, margin=2, low=0.5, weight=None, side=0.62, angle=48.0, max_density=400.0, crumbs=None):
     """Lays the islands out in a w × h picture: size in proportion to their real size and to how well the camera sees them.
     Sets m.at (n, 3, 2) in pixels, m.isl, m.dens (pixels per metre at weight 1)."""
-    isl = m.isl = islands(m, angle); T = m.V[m.tri]; k = np.ones(len(m.tri))
+    isl = islands(m, angle); isl = m.isl = join(m, isl, *crumbs) if crumbs else isl; T = m.V[m.tri]; k = np.ones(len(m.tri))
     if vis is not None: k = 0.35 + 0.65 * np.clip(vis * 1.8, 0, 1)
     if weight is not None: k = k * weight
     pa = np.bincount(m.poly, m.area)[m.poly]; k = np.where((np.abs(m.fn[:, 0]) > 0.8) & (pa > 0.8), k * side, k); k = np.where(T[:, :, 2].mean(1) < -0.15, k * low, k); uv = np.zeros((len(m.tri), 3, 2)); rects = []; parts = []
