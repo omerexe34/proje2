@@ -46,7 +46,7 @@ case $what in
       street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
   # crowd uludag,balat [only=person_a,person_c size=512] [see=all|person_a,person_a_r] [ride=90,end+0.8]: spectators → assets/models/kit_crowd_<look>.glb, then pictures of them in the game
-  crowd) a=(); s=; x=; for k in "$@"; do case $k in see=*) s=${k#see=};; ride=*) x=${k#ride=};; *) a+=("$k");; esac; done; $BAKE_PY -W ignore tools/bake/kit_crowd.py ${id//,/ } "${a[@]}"; mkdir -p tmp/made/crowd; cp -r tmp/crowd/drape tmp/made/crowd/ 2>/dev/null || true
+  crowd) a=(); s=; x=; for k in "$@"; do case $k in see=*) s=${k#see=};; ride=*) x=${k#ride=};; *) a+=("$k");; esac; done; $BAKE_PY -W ignore tools/bake/kit_crowd.py ${id//,/ } jobs=4 "${a[@]}"; mkdir -p tmp/made/crowd; cp -r tmp/crowd/drape tmp/made/crowd/ 2>/dev/null || true
     [ "$s" = all ] && s=$(for k in person_a person_b person_c person_d person_e person_f person_g person_h crowd_a crowd_b crowd_c banner_a banner_b banner_c; do printf "$k,${k}_r,"; done); for k in ${id//,/ }; do [ -z "$s" ] || node tools/try/models.mjs $k only=${s%,}; [ -z "$x" ] || node tools/try/ride.mjs $k $x; done;;
   people) $BAKE_PY -W ignore tools/bake/kit_crowd_photo.py tmp/made/people $id;;      # people a,b,crowd_c: photographs of spectators as they are modelled, before they are made light and baked
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
