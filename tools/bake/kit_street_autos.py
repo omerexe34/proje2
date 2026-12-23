@@ -72,7 +72,7 @@ def arch(cx, cz, r, z0, n=11, flat=None):
 
 
 def arches(b, sh, faces, m, body, lip=0.012, deep=0.26):
-    for L in faces: sh.ring('f', L[::-1], [(0.030, 0.0), (0.024, lip), (0.004, lip), (0.0, 0.0)], body, False); sh.ring('f', L[::-1], [(0.0, 0.001), (0.0, -deep)], m.under, False)
+    for L in faces: sh.ring('f', L[::-1], [(0.030, 0.0), (0.024, lip), (0.004, lip), (0.0, 0.0)], body, False); sh.ring('f', L[::-1], [(0.0, 0.001), (0.0, -deep)], m.under, False); b.face([sh.pt('f', x, z, -deep + 0.004) for x, z in L[::-1]], m.under, None, 0.5)      # … and its inner end: no view through the car above the tyre
 
 
 def plate_(b, M4, m, w=0.46, h=0.10):
@@ -89,9 +89,11 @@ def handle(b, sh, f, a, c, m, w=0.13):
     with b.at(m=sh.mat(f, a, c)): rbox(b, -w / 2, w / 2, -0.030, -0.016, -0.009, 0.011, m, 0.005, 'b'); rbox(b, -w / 2, -w / 2 + 0.022, -0.018, 0.004, -0.010, 0.012, m, 0.003, 'b'); rbox(b, w / 2 - 0.034, w / 2, -0.020, 0.004, -0.013, 0.015, m, 0.004, 'b')
 
 
-def floor(b, x0, x1, y, z, m, w=None, over=0.12):
-    """Dark floor behind the wheel arches, and the underside (w: half its width) for the mirror and the valley."""
-    b.quad((x0, -y, z), (x1, -y, z), (x1, y, z), (x0, y, z), m.under); w = w or y + 0.20; x0, x1, z = x0 - over, x1 + over, z - 0.012; b.quad((x0, w, z), (x1, w, z), (x1, -w, z), (x0, -w, z), m.under, 0.5); z += 0.004; b.quad((x0, -w, z), (x1, -w, z), (x1, w, z), (x0, w, z), m.under, 0.5)
+def floor(b, x0, x1, y, z, m, w=None, over=0.12, dip=0.0, rise=0.05):
+    """Dark floor behind the wheel arches, and the underside for the mirror and the valley. w: half its width; dip: lower between the ends;
+    rise: the ends follow the skirt upwards."""
+    b.quad((x0, -y, z), (x1, -y, z), (x1, y, z), (x0, y, z), m.under); w = w or y + 0.20; z -= 0.012; L = [(x0 - over, z + rise, w * 0.84), (x0 + 0.3, z - dip, w), (x1 - 0.3, z - dip, w), (x1 + over, z + rise, w * 0.84)] if rise else [(x0 - over, z, w), (x1 + over, z, w)]
+    for (a, c, u), (e, d, v) in zip(L[:-1], L[1:]): b.quad((a, u, c), (e, v, d), (e, -v, d), (a, -u, c), m.under, 0.5); c += 0.004; d += 0.004; b.quad((a, -u, c), (e, -v, d), (e, v, d), (a, u, c), m.under, 0.5)
 
 
 # ---------------------------------------------------------------------------------------------------- saloon and taxi
@@ -288,7 +290,7 @@ def minibus(name='minibus', seed=25):
     body = P.carpaint('minibus', '#efeae0', 1.0, [('#e4dac6', upper, 0.0), ('#e4dac6', band, 0.0)], lines, 0.50, 0.20, 0.20, seed, 0.30, 0.95, extra=rib, decals=[('f', -0.50, 1.95, 1.135, 1.245, im), ('r', -0.70, 0.70, 2.07, 2.24, say)])
     sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.24, 0.17, 0.16, box, xs=[-2.54, -2.2, -1.78, -1.38, -0.98, -0.56, 0.0, 0.55, 1.1, 1.52, 1.95, 2.25, 2.54], ny=6, zs=[z0, 0.52, 0.70, 0.88, 1.10, bl, 1.55, 1.85, 2.08, z1 - 0.16])
     zz = (1.30, 2.06); X = [(-2.20, -1.46), (-1.30, -0.66), (-0.52, 0.18), (0.30, 1.00), (1.12, 1.82), (1.94, 2.40)]; wins = [rpoly([(a, zz[0]), (c, zz[0]), (c, zz[1]), (a, zz[1])], [0.08, 0.08, 0.10, 0.10], 3) for a, c in X]
-    ws = rrect(-0.76, 0.76, 1.27, 2.02, 0.12, 3); rw = rrect(-0.38, 0.38, 1.36, 2.02, 0.10, 3); rw2 = [rrect(s * 0.62 - 0.14, s * 0.62 + 0.14, 1.36, 2.02, 0.08, 2) for s in (-1, 1)]; sh.face('f', body, [ha, hr, *wins]); sh.face('l', body, [ws]); sh.face('r', body, [rw, *rw2]); sh.face('t', P.matte(body)); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.018, 0.30); floor(b, -2.5, 2.5, 0.60, 0.40, m, 0.87, 0.20)
+    ws = rrect(-0.76, 0.76, 1.27, 2.02, 0.12, 3); rw = rrect(-0.38, 0.38, 1.36, 2.02, 0.10, 3); rw2 = [rrect(s * 0.62 - 0.14, s * 0.62 + 0.14, 1.36, 2.02, 0.08, 2) for s in (-1, 1)]; sh.face('f', body, [ha, hr, *wins]); sh.face('l', body, [ws]); sh.face('r', body, [rw, *rw2]); sh.face('t', P.matte(body)); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.018, 0.30); floor(b, -2.5, 2.5, 0.60, 0.40, m, 0.87, 0.18, 0.042, 0.02)
     glass = P.cabin('minibus_glass', 0.88, bl, 2.28, seats=[(-1.05, -0.66, -0.14, 1.72, 0.12)] + [(x, y0, y1, 1.70, 0.10) for x in (-0.12, 0.62, 1.36, 2.05) for y0, y1 in ((-0.72, -0.12), (0.12, 0.72))], wheel=(-1.62, -0.38, 1.36, 0.24), far=[(a, c) for a, c in X[1:]], seat='#3f5d74', ends=(-2.2, 2.55), lit=0.9)
     for i, q in enumerate(wins): sh.window('f', q, glass, m.seal, 0.018, 0.020, 0.008)
     sh.window('l', ws, glass, m.seal, 0.016, 0.022, 0.009, (6, 4), chrome=m.chrome); sh.window('r', rw, glass, m.seal, 0.016, 0.016, 0.008, (3, 3)); [sh.window('r', q, glass, m.seal, 0.016, 0.014, 0.008) for q in rw2]
@@ -353,7 +355,7 @@ def tram(name='tram_old', seed=26):
         for i, z in enumerate((0.26, 0.46)): rbox(b, min(sx * 2.92, sx * 3.60), max(sx * 2.92, sx * 3.60), -W * 0.90 - 0.10 + i * 0.05, -0.70, z - 0.02, z + 0.02, P.timber('tramstep', '#7d6247', 0.6, 4), 0.006)
         rbox(b, min(sx * 2.90, sx * 2.93), max(sx * 2.90, sx * 2.93), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004); rbox(b, min(sx * 3.59, sx * 3.62), max(sx * 3.59, sx * 3.62), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004)
     # truck with two axles
-    rbox(b, -2.75, 2.75, -0.86, -0.76, 0.50, 0.64, fr, 0.012); rbox(b, -1.95, 1.95, -0.90, -0.80, 0.30, 0.42, fr, 0.014); floor(b, -3.6, 3.6, 0.80, 0.63, m, 0.85, 0.28)
+    rbox(b, -2.75, 2.75, -0.86, -0.76, 0.50, 0.64, fr, 0.012); rbox(b, -1.95, 1.95, -0.90, -0.80, 0.30, 0.42, fr, 0.014); floor(b, -3.6, 3.6, 0.80, 0.63, m, 0.85, 0.28, 0.0, 0.0)
     for x in (-1.25, 1.25):
         with b.at(x=x, y=-0.68, z=0.375, rx=90): turn(b, [(0.40, -0.13), (0.405, -0.03), (0.375, -0.012), (0.36, 0.0), (0.32, -0.004), (0.29, -0.05), (0.12, -0.06), (0.10, 0.02), (0, 0.03)], P.shine('tramwheel', '#5a5450', 0.4, 3.0, 0.9, rust=0.5), 24)
         rbox(b, x - 0.11, x + 0.11, -0.97, -0.84, 0.27, 0.49, fr, 0.022)
