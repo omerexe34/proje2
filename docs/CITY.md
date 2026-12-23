@@ -75,8 +75,9 @@ A baked picture holds 40 to 100 points per metre, a phone shows up to 300 there.
   A new maker goes in there** (or into `NOTHING`: glass, signs, water, fruit, skin); until then the name of the material decides, and `skin.py` lists it at the end.
 * **After every change of a kit: `bash tools/make.sh skin all`** (about 15 minutes; `skin all kit_balat kit_street_balat` does only these; `skin join` only writes the file again from the faces in `tmp/skin`). On GitHub: workflow "Assets",
   `skin all kit_galata …`. A model that is newer than the file still gets a weak neutral grain on everything, nothing breaks.
-* In the game: only the version for close by (up to `Placer.near`) has the structure, it fades out until 21 to 26 m from the camera; the baked picture itself gets clearer edges there, and joints and borders follow the structure instead of
-  being blurred. Off on low quality. `node tools/try/pair.mjs mardin "60 110"` takes the same picture without and with it.
+* In the game the models nearer than about 40 m (medium) have it. How much is seen depends on the size of a point of the screen: the structure comes in where one point covers less than four of its own, so nothing sparkles in the distance and a
+  phone that draws fewer points gets less of it. The baked picture itself gets clearer edges close by, and joints and borders follow the structure instead of being blurred. Off on low quality.
+  `node tools/try/pair.mjs mardin "60 110" time=12` takes the same picture without and with it, times both and measures how much sparkles; `node tools/try/frames.mjs balat medium race 3 noskin` is a ride without it.
 
 ## Working together
 
