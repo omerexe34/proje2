@@ -47,6 +47,7 @@ export class WayHud {
     if (w === 'last' || w === 'chase') { put('score', u.score, num(d.metres) + ' m'); put('time', u.time, `${d.lap}. tur`); }
     else if (w === 'free') put('time', u.time, `${num(d.metres)} m`);
     // somebody comes from behind: who, and how far away
+    if (w === 'chase' && L.push !== d.push) { L.push = d.push; this.ui.urge(d.push); }      // (nobody on the pedals: the stick rings before the moped is there)
     const who = w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; L.gap = null; this.n.hidden = !who; this.ui.h.classList.toggle('rear', !!who); }
     if (who) { const g = Math.round(w === 'chase' ? d.gap : d.whoGap); if (L.gap !== g) { L.gap = g; put('txt', e.who, g < 1 ? 'Ensende!' : `${WHO[who] || 'Dayı'} ${g} m`); const hot = g < (w === 'chase' ? 6 : 2); if (L.hot !== hot) { L.hot = hot; this.n.classList.toggle('hot', hot); } } }
     if (w === 'duel') { const a = Math.abs(d.lead), near = a < 1; put('by', e.by, near ? '' : `${Math.round(a)} m`); put('vt', e.vt, near ? 'Yan yana' : d.lead > 0 ? 'öndesin' : 'geridesin'); const f = Math.round(Math.min(1, d.foeAt) * 200) / 2; if (L.fa !== f) { L.fa = f; this.ui._dot(this.dot2, f); } }

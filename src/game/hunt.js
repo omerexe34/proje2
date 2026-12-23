@@ -59,7 +59,8 @@ export class Hunt {
   // His hand is at the saddle. → true: he has him
   _hand(h, dt, d, down, S, at) {
     const R = this.run; if (down) { h.reach = 0; return false; } if (!h.reach) { if (d > REACH || h.lead > REACH || h.mode !== 'run' || h.time < 1 || h.time < (h.rest || 0) || !S.grounded) return false; h.reach = 1e-3; h.fight = 0; h.rz = R.z; this.say('near', at); return false; }
-    h.reach += dt; if (S.input.pedal > 1) h.fight += dt; if (h.fight < 0.3 && !(R.jumped && S.airTime > 0.1) && Math.abs(R.z - h.rz) < 0.9) return h.reach > GRAB;
+    // (the thumb counts, not the pedals: over a wave they do nothing. And while the bike flies the hand waits as well)
+    if (S.grounded) h.reach += dt; if (S.input.pedal > 1 || R.iy > 0.3) h.fight += dt; if (h.fight < 0.3 && !(R.jumped && S.airTime > 0.1) && Math.abs(R.z - h.rz) < 0.9) return h.reach > GRAB;
     h.reach = 0; h.rest = h.time + 1.6; h.lead = 3.4; h.v = Math.max(0, h.v - 4); h.slips = (h.slips || 0) + 1; R.tricks.bonus('Son anda', 300); this.say('slip', at); return false;
   }
   _catch(h, at) { const R = this.run, n = clamp(R.got, 0, R.free ? (WAYS[h.kind] || WAYS.dayi).take : 5); h.reach = 0; this._go(h, 'catch'); this.lost += n; R.tricks.flow *= 0.5; this.say('caught', { ...at, lost: n }); }

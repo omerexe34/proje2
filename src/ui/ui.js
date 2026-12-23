@@ -160,7 +160,7 @@ export class UI {
   _pop(n) { if (!calmly()) n.animate?.([{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   gear() {}
   // (who has read three times what it does sees the trick that has brought it)
-  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; this.toast(`<span>DELİ MOD</span><small>${T.rush > 3 && was ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`, 'crazyt', 1700); }
+  crazy(on) { if (!on) return; const T = this.s.taught, was = this._unread(); T.rush = (T.rush || 0) + 1; const know = T.rush > 3; this.toast(`<span>DELİ MOD</span>${know && !was ? '' : `<small>${know ? was : 'Puanlar ×8, dişliler sana uçuyor'}</small>`}`, 'crazyt', know ? 1200 : 1700); }
   // Only in a race against one's own best run there is something to say: ahead (−) or behind (+)
   checkpoint(e) { const t = e.gap; if (typeof t !== 'number' || !isFinite(t)) return; this._slip(`<b>${Math.abs(t) < 0.05 ? '0,0' : (t > 0 ? '+' : '−') + dec(Math.abs(t))} sn</b><span>Ara nokta ${e.index + 1}</span>`, 'ln split', 2000); }
   respawned() { if (this.big?.crash) this._quiet(); }
@@ -328,7 +328,7 @@ export class UI {
   // ---- the last screen: above what was done, below what it brought, one button for what comes next ----
   // The one line about it, the most important first: a new trail, the bike that was tried, a new piece of equipment, a new rank, or what is nearest
   _toNext({ def, r, unlocked, goals }) {
-    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; if (unlocked?.length) return line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`); const T = tried(g); if (T) return T; if (won) return line(won);
+    const g = this.g, G = def.goals, won = goalsWon(goals), line = (t, i = '') => `<div class="nx">${i}<span>${t}</span></div>`; if (unlocked?.length) return line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}${won ? `<br>${won}` : ''}`); const T = tried(g); if (T) return T; if (won) return line(won);
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
     if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
