@@ -62,6 +62,11 @@ CODE = '''
 def sd(x, y, z): cx = CX - LEAN * y - y * y / BOW; return R0 * math.atan2(z, x - cx), (math.sqrt((x - cx) ** 2 + z * z) - R0)
 
 @jit
+def wid(s, y):
+    """Width of the front face of the frame: slim over the brow, broad below and towards the outriggers."""
+    t = step(14.0, -16.0, y); return (1 - t) * tab(WTOP, s) + t * tab(WLOW, s)
+
+@jit
 def foam(x, y, z):
     """Three layers from the face frame to the skin, every one with a round edge; it gets wider towards the face."""
     s, d = sd(x, y, z); v = BACK - d; u = -poly(s, y, OUTL); q = u + .16 * max(v, 0.0); g = 1.1 * math.exp(-((v - 6.0) / 1.0) ** 2) + 1.1 * math.exp(-((v - 12.6) / 1.0) ** 2)
@@ -77,31 +82,30 @@ def arm(x, y, z):
 F_YARIS = CODE + '''
 @jit
 def rim(x, y, z):
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); f = rmax(-u, -(d + 9.0), .4)
-    f = rmax(f, (d + 1.6 - 1.25 * u / k) * .62, .3); f = rmax(f, d - 2.9 + .22 * (u - 2.6), .3); f = rmax(f, u - 4.4 * k, .3)          # outer facet, land, wall round the lens
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); W = wid(s, y); f = rmax(-u, -(d + 9.0), .4)
+    f = rmax(f, (d + 1.2 - 1.3 * u) * .61, .3); f = rmax(f, d - 2.9 + .10 * (u - 3.1), .3); f = rmax(f, (d - 2.75 + .62 * (u - W + 2.6)) * .85, .3); f = rmax(f, u - W, .3)          # outer facet, land, lip that falls to the lens
     if abs(y) > 20 and s < 92 and d < 0: q = abs((s + (0.0 if y > 0 else 5.0)) % 16.0 - 8.0) - 5.9; v = rmax(rmax(q + .35 * (d + 5), abs(d + 5.4) - 1.75, 1.2), s - 90.0, .5); f = rmax(f, -max(v, 24.0 - abs(y)), .35)          # vents
     for i in range(len(TABS)):
-        a, b, n, m = TABS[i, 0], TABS[i, 1], TABS[i, 2], TABS[i, 3]; e = (s - a) * n + (y - b) * m; t = (y - b) * n - (s - a) * m
-        if abs(t) < 9 and -3 < e < 14: c = rmax(rmax(abs(t) - 5.2 + .25 * max(e - 5, 0.0), 1.2 - e, .8), e - 4.4 * k - 3.4, .9); c = rmax(rmax(c, d - 3.3 + .16 * max(e - 4, 0.0), .5), -(d - .2), .2); f = rmin(f, c, .5)
+        a, b, n, m = TABS[i, 0], TABS[i, 1], TABS[i, 2], TABS[i, 3]; e = (s - a) * n + (y - b) * m - W; t = (y - b) * n - (s - a) * m
+        if abs(t) < 8 and -5 < e < 6: f = rmin(f, rmax(rmax(rmax(abs(t) - 3.3 + .2 * max(e, 0.0), e - 1.9, .9), -2.4 - e, .3), rmax(d - 1.9 + .10 * e, .1 - d, .2), .3), .3)          # small tongues of the frame hold the lens
     return f
 
 @jit
 def seat(x, y, z):
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); f = rmax(rmax(3.6 * k - u, u - 4.4 * k - 4.6, .3), rmax(d + 1.4, -(d + 11.5), .4), .4); return f
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); W = wid(s, y); f = rmax(rmax(W - 1.4 - u, u - W - 4.4, .3), rmax(d + 1.1, -(d + 11.5), .4), .4); return f
 
 @jit
 def back(x, y, z):
     """Face frame: behind a shadow gap of 1.3 mm, with notches below the vents."""
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); e = u + .5; f = rmax(-e, u - 9.0 - 2.0 * k, .5); f = rmax(f, rmax(d + 10.3, -(d + 17.2), .5), .5); f = rmax(f, (d + 11.6 - 1.0 * e) * .71, .4); f = rmax(f, (-15.0 - d - 1.1 * e) * .67, .4)
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); e = u + .5; f = rmax(-e, u - wid(s, y) - 5.0, .5); f = rmax(f, rmax(d + 10.3, -(d + 17.2), .5), .5); f = rmax(f, (d + 11.6 - 1.0 * e) * .71, .4); f = rmax(f, (-15.0 - d - 1.1 * e) * .67, .4)
     if abs(y) > 20 and s < 92: q = abs((s + (0.0 if y > 0 else 5.0)) % 16.0 - 8.0) - 3.6; f = rmax(f, -rmax(rmax(q, u - 2.2, .8), abs(d + 14.0) - 1.4, .8), .4)
     return f
-
 
 @jit
 def guard(x, y, z):
     """Nose guard: plugs in below the nose arch."""
-    s, d = sd(x, y, z); p = poly(s, y, GUARD); e = d + 1.0 + .0045 * (y + 14.0) ** 2; f = rmax(p, abs(e) - .9, .7); f = rmin(f, rmax(abs(p + 1.5) - 1.5, abs(e) - 1.6, .9), .6)
-    for i in range(3): yy = -26.5 - 6.4 * i; f = rmax(f, -rmax(abs(s - 8.6 - .6 * i) - 4.2 + .3 * i, abs(y - yy + .35 * (s - 8)) - 1.25, 1.1), .4)
+    s, d = sd(x, y, z); p = poly(s, y, GUARD); e = d + 1.9 + .0030 * (y + 14.0) ** 2; f = rmax(p, abs(e) - .75, .6); f = rmin(f, rmax(abs(p + 1.0) - 1.0, abs(e) - 1.05, .6), .5)
+    for i in range(3): yy = -26.5 - 5.0 * i; f = rmax(f, -rmax(abs(s - 6.4 - .4 * i) - 2.7 + .2 * i, abs(y - yy + .30 * (s - 6)) - .8, .7), .3)
     return f
 '''
 F_RETRO = CODE + '''
@@ -127,17 +131,19 @@ def back(x, y, z):
 F_HAFIF = CODE + '''
 @jit
 def rim(x, y, z):
-    """Thin carrier behind the lens and an open lattice of slanting ribs at top and bottom; closed at the temples, where the strap is fixed."""
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); f = rmax(-u, u - 4.0 * k, .3); f = rmax(f, rmax(d + 1.5, -(d + 13.6), .4), .4); f = rmax(f, (d + 2.6 - 1.0 * u) * .707, .3)
-    a = s % 34.0 - 17.0; q = abs(abs(a) - 8.5 + (.62 if y > 0 else -.62) * (d + 8.4)) - 6.6; q = max(q, 1.7 - abs(a) if False else q); v = rmax(rmax(q, abs(d + 8.4) - 3.0, 1.5), s - 89.0, .8); f = rmax(f, -max(v, 17.0 - abs(y)), .45); return f
+    """Thin carrier behind the lens with an open lattice of slanting ribs in its wall; below the lens the lattice comes to the front as a broad frame; closed at the temples, where the strap is fixed."""
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); W = wid(s, y); low = step(10.0, -14.0, y); f = rmax(-u, u - 4.2 + 1.8 * low, .3); f = rmax(f, rmax(d + 1.5, -(d + 13.6), .4), .4); f = rmax(f, (d + 2.6 - 1.0 * u) * .707, .3)
+    a = s % 34.0 - 17.0; q = abs(abs(a) - 8.5 + (.62 if y > 0 else -.62) * (d + 8.4)) - 6.6; v = rmax(rmax(q, abs(d + 8.4) - 3.0, 1.5), s - 89.0, .8); f = rmax(f, -max(v, 17.0 - abs(y)), .45)
+    h = rmax(rmax(-u, u - W + .3, .3), rmax(d - 1.9, -(d + 3.4), .4), .4); h = rmax(h, (d + .4 - 1.25 * u) * .62, .3); h = rmax(h, (d - 1.7 + .7 * (u - W + 2.2)) * .82, .3); h = rmax(h, 3.2 - W, .5)
+    q = abs((s + .75 * u) % 12.5 - 6.25) - 4.5; v = rmax(rmax(q, abs(u - .5 * W) - .5 * W + 2.15, 1.0), max(19.0 - s, s - 98.0), .8); h = rmax(h, -v, .35); return rmin(f, h, .4)
 
 @jit
 def seat(x, y, z):
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); return rmax(rmax(4.6 * k - u, u - 7.4 * k, .3), rmax(d + 2.0, -(d + 14.0), .4), .4)
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); W = wid(s, y); low = step(10.0, -14.0, y); return rmax(rmax(4.6 - 1.8 * low - u, u - 7.6 - .5 * W * low, .3), rmax(d + 2.0 + 4.0 * low, -(d + 14.0), .4), .4)
 
 @jit
 def back(x, y, z):
-    s, d = sd(x, y, z); u = -poly(s, y, OUTL); k = tab(WID, s); e = u + .6; f = rmax(-e, u - 9.4 * k, .5); f = rmax(f, rmax(d + 13.9, -(d + 17.2), .5), .8); return f
+    s, d = sd(x, y, z); u = -poly(s, y, OUTL); e = u + .6; f = rmax(-e, u - 9.6 - .6 * wid(s, y), .5); f = rmax(f, rmax(d + 13.9, -(d + 17.2), .5), .8); return f
 
 '''
 F_KALKAN = CODE + '''
@@ -155,17 +161,17 @@ def nose(x, y, z):
 '''
 SET = dict(
     glasses_kalkan=dict(code=F_KALKAN, BACK=-17.0, WID=curve((0, 1.0), (50, 1.0), (103, 1.0)), TAB=[], SIDE=[], PLAN=[(60, 80), (58, 90)], HIGH=[(80, 17), (90, 17)], WINDOW=0.0, PARTS=dict(rim=(620, .6), nose=(200, .7))),
-    goggles_yaris=dict(code=F_YARIS, BACK=-17.0, WID=curve((0, 1.12), (50, 1.16), (88, 1.5), (111, 1.8)), TAB=[(26, 1), (74, 1), (30, -1), (72, -1)], SIDE=[14, -12], PLAN=[(64.5, 79), (61.4, 85.5), (61.2, 91), (62.4, 95.2), (61.3, 99), (56.8, 103.2)], HIGH=[(80, 17), (90, 17.5), (93, 24), (96, 27), (104, 27)], WINDOW=13.0,
-                       PARTS=dict(rim=(1230, .65), seat=(100, 1.0), back=(280, .8), foam=(240, 1.1), arm=(220, .7), guard=(150, .7))),
+    goggles_yaris=dict(code=F_YARIS, BACK=-17.0, WTOP=curve((0, 6.4), (50, 6.6), (88, 8.6), (111, 11.5)), WLOW=curve((0, 6.4), (18, 6.8), (40, 8.6), (62, 9.2), (90, 10.0), (111, 11.5)), WID=curve((0, 1.12), (50, 1.16), (88, 1.5), (111, 1.8)), TAB=[(26, 1), (74, 1), (30, -1), (72, -1)], SIDE=[14, -12], PLAN=[(64.5, 79), (61.4, 85.5), (61.2, 91), (62.4, 95.2), (61.3, 99), (56.8, 103.2)], HIGH=[(80, 17), (90, 17.5), (93, 24), (96, 27), (104, 27)], WINDOW=13.0,
+                       PARTS=dict(rim=(1290, .6), seat=(60, 1.0), back=(220, .8), foam=(320, .8), arm=(200, .7), guard=(220, .5))),
     goggles_retro=dict(code=F_RETRO, BACK=-17.0, WID=curve((0, 1.0), (50, 1.0), (86, 1.10), (106, 1.18)), TAB=[(34, 1), (46, -1)], SIDE=[2], PLAN=[(66.5, 76), (63, 83.5), (62.8, 90.5), (62.8, 95.5), (61.2, 99.2), (56.8, 103.2)], HIGH=[(80, 19), (90, 19.5), (94, 25), (97, 27), (104, 27)], WINDOW=0.0,
-                       PARTS=dict(rim=(1450, .65), seat=(120, 1.0), back=(230, .9), foam=(270, 1.1), arm=(230, .7))),
-    goggles_hafif=dict(code=F_HAFIF, BACK=-17.0, WID=curve((0, 1.0), (50, 1.0), (88, 1.1), (107, 1.2)), TAB=[], SIDE=[], PLAN=[(67, 76), (64.2, 83.5), (64, 90.5), (63, 95.8), (61.2, 99.2), (56.8, 103.2)], HIGH=[(80, 21), (90, 22.5), (95, 26), (104, 27)], WINDOW=0.0,
-                       PARTS=dict(rim=(1450, .6), seat=(130, 1.0), back=(230, .9), foam=(270, 1.1), arm=(230, .7))))
-GUARD = sym((0, -13, 8), (15, -18, 8), (25, -37, 9), (19, -47, 8), (0, -50, 30), soft_=1.0)
+                       PARTS=dict(rim=(1430, .65), seat=(90, 1.0), back=(200, .9), foam=(350, .8), arm=(230, .7))),
+    goggles_hafif=dict(code=F_HAFIF, BACK=-17.0, WTOP=curve((0, 1.2), (60, 1.3), (90, 2.2), (107, 5.0)), WLOW=curve((0, 5.0), (15, 5.6), (34, 8.6), (60, 9.6), (88, 9.0), (107, 6.4)), WID=curve((0, 1.0), (50, 1.0), (88, 1.1), (107, 1.2)), TAB=[], SIDE=[], PLAN=[(67, 76), (64.2, 83.5), (64, 90.5), (63, 95.8), (61.2, 99.2), (56.8, 103.2)], HIGH=[(80, 21), (90, 22.5), (95, 26), (104, 27)], WINDOW=0.0,
+                       PARTS=dict(rim=(1580, .6), seat=(110, 1.0), back=(200, .9), foam=(350, .8), arm=(220, .7))))
+GUARD = sym((0, -13, 8), (12, -18, 8), (17.5, -33, 9), (13, -42.5, 7), (0, -45, 30), soft_=1.0)
 
 
 def fields(nm):
-    D = SET[nm]; R, c, lean, bow = FORM[nm]; T = tabs(nm, D['TAB']); T = np.vstack([T] + [SIDE_TAB(nm, y) for y in D['SIDE']]) if D['SIDE'] else T; ns = dict(globals(), R0=R, CX=c, LEAN=lean, BOW=bow, OUTL=OUT[nm], TABS=np.ascontiguousarray(T.reshape(-1, 4)), WID=D['WID'], BACK=D['BACK'], PLAN=boxed(D['PLAN']), HIGH=curve(*D['HIGH'], soft=1.0), WINDOW=D['WINDOW'])
+    D = SET[nm]; R, c, lean, bow = FORM[nm]; T = tabs(nm, D['TAB']); T = np.vstack([T] + [SIDE_TAB(nm, y) for y in D['SIDE']]) if D['SIDE'] else T; ns = dict(globals(), R0=R, CX=c, LEAN=lean, BOW=bow, OUTL=OUT[nm], TABS=np.ascontiguousarray(T.reshape(-1, 4)), WID=D['WID'], WTOP=D.get('WTOP', D['WID']), WLOW=D.get('WLOW', D['WID']), BACK=D['BACK'], PLAN=boxed(D['PLAN']), HIGH=curve(*D['HIGH'], soft=1.0), WINDOW=D['WINDOW'])
     exec(D['code'], ns); return ns
 
 
@@ -189,15 +195,17 @@ def arc(nm, s, y):
 
 
 def width(nm, s): W = SET[nm]['WID']; return np.interp(s, W[0] + np.arange(len(W) - 2), W[2:])
-def lens_in(nm, s, y): return depth_in(nm, s, y) - dict(goggles_yaris=5.0, goggles_retro=9.2).get(nm, 0) * width(nm, s) - dict(goggles_hafif=1.0).get(nm, 0)          # distance inside the edge of the lens
+def wide(nm, s, y):
+    """Width of the front face (`wid` for arrays)."""
+    D = SET[nm]; f = lambda W: np.interp(s, W[0] + np.arange(len(W) - 2), W[2:]); t = np.clip((14.0 - y) / 30.0, 0, 1); t = t * t * t * (t * (6 * t - 15) + 10); return (1 - t) * f(D['WTOP']) + t * f(D['WLOW'])
+def lens_in(nm, s, y): return depth_in(nm, s, y) - (wide(nm, s, y) + (.45 if nm == 'goggles_yaris' else -.1) if 'WTOP' in SET[nm] else 9.2 * width(nm, s) if nm == 'goggles_retro' else 0.0)          # distance inside the edge of the lens
 
 
 def art(nm, s, y):
     """Colours of a frame over the lens: red = second colour, green = accent (0 … 1)."""
     u = depth_in(nm, s, y); k = width(nm, s); ln = lambda v, lo, hi: np.clip(np.minimum(v - lo, hi - v) * 4 + .5, 0, 1); Z = np.zeros(len(s))
     if nm == 'goggles_yaris':
-        e = s + .30 * y; R = ln(e, 97.5, 400); G = ln(e, 94.3, 96.2)
-        for a, b, n, m in fields(nm)['TABS']: p = (s - a) * n + (y - b) * m; t = (y - b) * n - (s - a) * m; R = np.maximum(R, ln(np.abs(t), -9, 5.6) * ln(p, 1.6, 20)); G = G * (1 - ln(np.abs(t), -9, 5.6))
+        e = s + .30 * y; R = np.maximum(ln(e, 97.5, 400), ln(u - wide(nm, s, y), -3.72, -2.88)); G = ln(e, 94.3, 96.2) * ln(u, -20, 60)          # dark temples and a dark groove round the lens, one slash of the accent
         return R, G
     if nm == 'goggles_retro': return ln(np.abs(y), -9, 27.0) * ln(s, 84, 400) * ln(u, -90, 6.4 * k), ln(u, 7.4 * k - .55, 7.4 * k + .55)
     return Z, Z
@@ -225,11 +233,13 @@ def lens(nm, m, top=.9, side=False):
 
 def side_foam():
     """Soft filling between the frame of a goggle and the cheek pads of a full-face helmet: no skin shows beside the goggle. Belongs to the strap of these helmets."""
-    ns = dict(globals()); exec('''
+    R, c, lean, bow = FORM['goggles_hafif']; ns = dict(globals(), HOUT=OUT['goggles_hafif'], R0=R, CX=c, LEAN=lean, BOW=bow); exec('''
 @jit
 def block(x, y, z):
-    f = rmax(rmax(x - 57.0 + .28 * (z - 68.0), 34.0 - x, 5.0), abs(y) - 41.0, 7.0); f = rmax(f, abs(z - 83.0) - 16.0, 5.0); return max(f, skin(y, z, FAR) - 1.0 - x)
-''', ns); P, N, F = fl.dense(many(ns['block']), 1.3, lo=(20, -50), hi=(70, 50), wide=108.0); keep = ~((P[:, 0] < _skin(P) - 3) | (P[:, 0] < 37.5))[F].all(1); u, v = np.unique(F[keep], return_inverse=True); (p, n, f), = fl.light([dict(P=P[u], N=N[u], F=v.reshape(-1, 3), tris=110, nw=.35, err=9.0)]); m = Mesh(); m.add(p, n, f, 'BLACK', bk('foam', p[:, 1] + 60, 1 + np.abs(p[:, 2] - 68) * .19), np.ones((len(p), 3)) * .8); return m
+    f = rmax(rmax(x - 57.0 + .28 * (z - 68.0), 34.0 - x, 5.0), abs(y) - 41.0, 7.0); f = rmax(f, abs(z - 83.0) - 16.0, 5.0); s = R0 * math.atan2(z, x - CX + LEAN * y + y * y / BOW)
+    p = rmax(rmax(x - skin(y, z, NEAR) - 6.0, 50.0 - z, 4.0), rmax(abs(y) - 43.0, z - 98.0, 5.0), 5.0); p = rmax(p, -(poly(s, y, HOUT) + 5.0), 2.0)          # a soft edge on cheek and temple, outside the goggle
+    f = rmin(f, p, 4.0); return max(f, skin(y, z, FAR) - 1.0 - x)
+''', ns); P, N, F = fl.dense(many(ns['block']), 1.3, lo=(20, -50), hi=(70, 50), wide=108.0); keep = ~((P[:, 0] < _skin(P) - 3) | (P[:, 0] < 36.0))[F].all(1); u, v = np.unique(F[keep], return_inverse=True); (p, n, f), = fl.light([dict(P=P[u], N=N[u], F=v.reshape(-1, 3), tris=210, nw=.35, err=9.0)]); m = Mesh(); m.add(p, n, f, 'BLACK', bk('foam', p[:, 1] + 60, 1 + np.abs(p[:, 2] - 68) * .19), np.ones((len(p), 3)) * .8); return m
 
 
 def solids(nm, quick=False):
@@ -284,7 +294,7 @@ def make(nm, quick=False):
             if n == 'foam': v = SET[nm]['BACK'] - d; U = bk('foam', r, np.where(v < 6, .6 + v * 1.15, np.where(v < 12.6, 8.9 + (v - 6) * 1.08, np.minimum(17.3 + (v - 12.6) * .7, 24.3)))); C[v > 12.6] *= [1.9, 1.86, 1.8]          # fleece on the skin
             else: U = bk('rubber' if n in ('guard', 'nose') else 'grain', r, (2 + (u - d) * .28) if n in ('guard', 'nose') else 3 + np.clip(u - d, 0, 30) * .5)
             m.add(P, N, F, 'BLACK', U, C)
-    lens(nm, m, {'goggles_retro': -.5, 'glasses_kalkan': .9}.get(nm, .9), nm in ('goggles_hafif', 'glasses_kalkan'))
+    lens(nm, m, {'goggles_retro': -.5, 'goggles_yaris': .65}.get(nm, .9), nm in ('goggles_hafif', 'glasses_kalkan'))
     sw = soft.sw
     def stud(s, y, d, prof, col=0, segs=10): p, n = at(nm, s, y, d); lathe(m, p, n, prof, segs, 'GOG' if col is not None else 'BLACK', (lambda P, a, d_: sw(col, len(P))) if col is not None else (lambda P, a, d_: bk('metal', a * 2.5, np.full(len(a), 1 + d_ % 5))))
     barrel = lambda r, h, col=1: lathe(m, np.array([PIVOT[0], -h / 2, PIVOT[1]]), (0, 1, 0), [(.01, 0, -90), (r - .9, 0, -80), (r, .9, 0), (r, h * .28, 0), (r - .7, h * .30, 0), (r - .7, h * .36, 0), (r, h * .38, 0), (r, h * .62, 0), (r - .7, h * .64, 0), (r - .7, h * .70, 0), (r, h * .72, 0), (r, h - .9, 0), (r - .9, h, 80), (.01, h, 90)], 10, 'GOG', lambda P, a, d_: sw(col, len(P)), up=(1, 0, 0))

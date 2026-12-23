@@ -1,7 +1,7 @@
 // Helmet and goggles from the headgear kit (assets/models/gear_head.glb, docs/CONTRACT.md section 7) and the rider's own head (assets/models/face_<rider>.glb, face.js) on any rider.
 //   await wear(hero, { helmet: 'yaris', goggles: 'hafif', rider: 'kaan', colors: { Helmet: [c0, c1, c2, c3], Goggles: […] } }, 'assets/')
 // helmet: yaris karbon hafif enduro retro pist (nothing = bare head with all his hair); goggles: yaris retro hafif kalkan, or nothing.
-// rider: whose face; without it the name that the rider's file carries (scene extras). Six draw calls: helmet, black parts, goggles, lens, face, hair; without goggles the eyes as well.
+// rider: whose face; without it the name that the rider's file carries (scene extras). Six draw calls: helmet, black parts, goggles, lens, face, hair; behind goggles the eyes join them only while the camera stands before the face.
 import * as THREE from 'three';
 import { loadGLB } from '../core/assets.js';
 import { applyPaint } from './paint.js';
@@ -31,7 +31,7 @@ function crisp(m) {
 const matte = (c) => { if (!c) return c; const q = new THREE.Color(c), v = Math.min(q.r, q.g, q.b); return v > 0.5 ? '#' + q.multiplyScalar((0.5 + (v - 0.5) * 0.16) / v).getHexString() : c; };
 
 // Lenses: colour of the coating straight on, at an angle and along the surface; how much of the light it mirrors and how much of the eyes it shows straight on
-const GLASS = { yaris: ['#ff5a26', '#ffa52e', '#ffd27a', 0.38, 0.44], hafif: ['#2f86f0', '#7a63ee', '#c9b4ff', 0.34, 0.45], retro: ['#ffe9c4', '#ffdca0', '#ffffff', 0.05, 0.84], kalkan: ['#35c98c', '#2b8fd8', '#a8d4ff', 0.34, 0.42] };
+const GLASS = { yaris: ['#ff5a26', '#ffa52e', '#ffd27a', 0.48, 0.40], hafif: ['#2f86f0', '#7a63ee', '#c9b4ff', 0.46, 0.42], retro: ['#ffe9c4', '#ffdca0', '#ffffff', 0.05, 0.84], kalkan: ['#35c98c', '#2b8fd8', '#a8d4ff', 0.42, 0.42] };
 
 export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, base = 'assets/') {
   const rig = hero.rig, turn = hero._gearTurn = (hero._gearTurn || 0) + 1, S = hero.world?.stage?.pics && hero.world.stage, who = [rider, rig.scene?.userData.rider].find((n) => FACES.includes(n)) || 'kaan', veiled = !!(helmet && goggles);

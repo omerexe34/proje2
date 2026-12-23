@@ -52,7 +52,7 @@ const GLASS = /* glsl */`{ vec3 v = geometryViewDir, cn = nonPerturbedNormal, up
         #endif
         float e = 1.0 - clamp( dot( cn, v ), 0.0, 1.0 ), e3 = e * e * e, R = uLensP.x * ( 0.35 + 0.65 * glass.r ); vec3 tint = mix( mix( uLensA, uLensB, smoothstep( 0.0, 0.42, e + 0.30 * ( t - 0.35 ) ) ), uLensC, smoothstep( 0.35, 0.80, e ) ), lit = tint * 0.02;
         #ifdef USE_ENVMAP
-          vec3 rf = getIBLRadiance( v, normalize( cn + up * ( 0.40 - 0.70 * t ) ), 0.035 ); rf *= 0.35 + 1.5 * smoothstep( 0.35, 1.3, rf.g );      // bent up and down as well, so that sky, horizon and ground all show in it
+          vec3 rf = getIBLRadiance( v, normalize( cn + up * ( 0.46 - 1.45 * t ) ), 0.05 ); float top = max( rf.r, max( rf.g, rf.b ) ); rf *= ( top < 0.4 ? 1.0 : ( 0.4 + 0.42 * ( 1.0 - exp( ( 0.4 - top ) * 1.4 ) ) ) / top ) * mix( 1.25, 0.60, smoothstep( 0.15, 0.95, t ) );      // bent up and down as well: sky and lamps in the upper third, the horizon, dark ground below. A lamp never burns out over the eyes
           lit += rf * mix( tint * R * 1.8 + 0.04, vec3( 1.0 ), 0.75 * e3 ) + ( 0.10 + 0.5 * rf ) * glass.b;
         #endif
         #if NUM_DIR_LIGHTS > 0
