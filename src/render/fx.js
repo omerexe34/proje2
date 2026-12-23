@@ -8,7 +8,9 @@ const MAX = 1400, R = rng(4242);
 
 // 4×4 sprite sheet drawn once: soft puff ×4, splinter, leaf, streak, star, clod ×4 (its grey is light and dark side), water: drop, torn sheet, flock of
 // drops, lump (white = glints)
+let DRAWN = null;      // (always the same picture: drawn once, not for every trail anew)
 export function sheet() {
+  if (DRAWN) { const t = new THREE.CanvasTexture(DRAWN); t.colorSpace = THREE.NoColorSpace; return t; }
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rng(9);
   for (let k = 0; k < 4; k++) { const ox = k * 128 + 64, oy = 64; for (let i = 0; i < 46; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 34, x = ox + Math.cos(a) * d, y = oy + Math.sin(a) * d, q = 10 + r() * 20, gr = g.createRadialGradient(x, y, 0, x, y, q); const al = 0.10 + 0.12 * r(); gr.addColorStop(0, `rgba(255,255,255,${al})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(k * 128, 0, 128, 128); } }
   g.save(); g.translate(64, 192); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, d = 34 + 20 * r(); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); } g.fill(); g.restore();
@@ -32,7 +34,7 @@ export function sheet() {
   for (let i = 0; i < 58; i++) { const a = r.range(-0.8, 0.8), d = 128 * (0.42 + 0.55 * r() ** 0.8), q = 0.8 + 2.9 * r() ** 2.5; drop(124 + Math.cos(a) * d, 448 + Math.sin(a) * d * 0.95 * 0.72, q); }
   for (let i = 0; i < 74; i++) { const a = r() * TAU, d = 56 * r() ** 0.62, q = 0.8 + 4.4 * r() ** 4; drop(320 + Math.cos(a) * d, 448 + Math.sin(a) * d, q, 0.95); }
   drop(436, 440, 33, 1, 0.86); drop(474, 470, 14, 1, 0.9); drop(462, 414, 9); drop(410, 484, 7); drop(489, 440, 5);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+  DRAWN = c; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
 }
 
 // kind: sprite index. glow: 0 = lit like a volume, true = adds light (sparks); for water how dense it is (clear 0.5, muddy 1). align: points where it flies on
