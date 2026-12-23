@@ -38,7 +38,16 @@ ${WET_F}
 #endif
 void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
-  mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs ); mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
+  mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs );
+  #ifdef RIM
+    // the hill beside it has its light at corners 0.75 m apart. Towards the border the light of the trail becomes as broad as that: a narrow ray of sun would end there in a straight line
+    highp float fine = log2( max( 2048.0 * fwidth( vUs.x ), 2.0 ) );
+    if( vRim.w > 0.4 ) {
+      highp float c0 = 0.5 * floor( vUs.x * 2.0 ) + 0.0022; highp vec4 u = clamp( vUs.x + vec4( -0.0077, -0.0026, 0.0026, 0.0077 ), c0, c0 + 0.4956 );      // not beyond the end of this piece of the strip
+      s = mix( s, 0.25 * ( textureLod( strip, vec2( u.x, vUs.y ), fine ) + textureLod( strip, vec2( u.y, vUs.y ), fine ) + textureLod( strip, vec2( u.z, vUs.y ), fine ) + textureLod( strip, vec2( u.w, vUs.y ), fine ) ), smoothstep( 0.4, 0.9, vRim.w ) );
+    }
+  #endif
+  mediump float lit = heroLit(), sun = s.a * max( lit, uShade.w );
   #ifdef TURF
     t.rgb *= mix( vec3( 1.0 ), uTurf, smoothstep( -0.03, 0.05, t.g - t.r ) );      // the green share of the border: as dry as the grass beside it
   #endif

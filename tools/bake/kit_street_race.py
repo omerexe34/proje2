@@ -319,11 +319,11 @@ def gate(name, seed, col, col2, text, sub, icon, H=3.55, band=0.72):
         for s in (-1, 1):
             x = s * half; lattice(b, (x, 0, 0.05), (x, 0, H + band + 0.14), 0.22, al, al, 9); rbox(b, x - 0.30, x + 0.30, -0.34, 0.34, 0.0, 0.05, wd.dull, 0.008, 'u'); [sandbag(b, x + dx, dy, 0.05, r, wd.sack, 0.95, int(20 + 7 * dx + 3 * dy)) for dx, dy, r in ((-0.03, -0.27, 5), (0.02, 0.27, -8))]
             bn = poster(300, 1300, col, lambda im, d: (d.polygon([(0, 1300), (0, 980), (300, 820), (300, 1300)], fill=col2), d.line([(0, 965), (300, 805)], fill=CREAM, width=16), glyph(im, 'mountain', (50, 70, 250, 250), CREAM)))
-            t = canvas(620, 190); write(t, text, (310, 98), 170, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=600); bn.alpha_composite(t.rotate(90, expand=True), (55, 285)); vm = vinyl(name + '_post', bn, 0.15)
+            t = canvas(620, 190); write(t, text, (310, 98), 170, CREAM, 'BarlowCondensed-700i', spacing=4, max_width=600); bn.alpha_composite(t.rotate(90, expand=True), (55, 285)); vm = vinyl(name + '_post', bn, 0.15); vm.dens = 2.6
             hung(b, (x - 0.21, -0.15, 0.55), (x + 0.21, -0.15, 0.55), (x + 0.21, -0.15, 2.95), (x - 0.21, -0.15, 2.95), vm, 3, 6, 0.018, 0.0); [bar4(b, (x - 0.24, -0.145, z), (x + 0.24, -0.145, z), 0.02, 0.028, al) for z in (0.53, 2.97)]
         for z in (H + 0.02, H + band): b.tube([(-half, -0.02, z), (half, -0.02, z)], 0.026, al, 7, caps=True)
         n = 9; [b.tube([(-half + 2 * half * i / n, 0.02, H), (-half + 2 * half * (i + 1) / n, 0.02, H + band)] if i % 2 else [(-half + 2 * half * i / n, 0.02, H + band), (-half + 2 * half * (i + 1) / n, 0.02, H)], 0.014, al, 4) for i in range(n)]
-        im = title(2048, 250, col, text, col2, icon=icon, sub=sub); hung(b, (-half + 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + band - 0.01), (-half + 0.16, -0.075, H + band - 0.01), vinyl(name + '_head', im, 0.12), 14, 2, 0.020, 0.0)
+        im = title(2048, 250, col, text, col2, icon=icon, sub=sub); hm = vinyl(name + '_head', im, 0.12); hm.dens = 4.2; hung(b, (-half + 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + 0.03), (half - 0.16, -0.075, H + band - 0.01), (-half + 0.16, -0.075, H + band - 0.01), hm, 14, 2, 0.020, 0.0)
         for i in range(9):
             for z in (H + 0.045, H + band - 0.03): x = -half + 0.22 + (2 * half - 0.44) * i / 8; b.box(x - 0.012, x + 0.012, -0.105, -0.070, z - 0.02, z + 0.02, wd.dull, 'bu')
         zt = H + band + 0.15; cols = [RED, CREAM, INK, CREAM, RED]
