@@ -13,6 +13,7 @@ import bake as K
 import kit_karadeniz_houses as H
 import kit_karadeniz_land as LAND
 import kit_karadeniz_ride as RD
+import kit_karadeniz_round as RND
 import kit_uludag_green as G
 from bake import bake, bake_many, save_kit, show
 from kit_street import slim
@@ -77,6 +78,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); ms = [build(n) for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True)
     if key == 'wheel': return bake_wheel(look, w, h, sun, sky)
     kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES, cams=cams(key, ms), low=LOW.get(names[0], .45), weight=WEIGHT.get(names[0])); kw = {**kw, **{**RD.KW, **LAND.KW}.get(names[0], {})}
+    if key == 'cable': return RND.bake_many(ms, look, w, h, **kw)                 # the baskets run both ways
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 
@@ -90,6 +92,47 @@ def back_slope(m):
     v, i = np.unique(m.tri[k], return_inverse=True); V = m.V[v].copy(); V[:, 1] = 2 * ym - V[:, 1]; t = i.reshape(-1, 3)[:, ::-1] + len(m.V); m.V = np.concatenate([m.V, V]); m.tri = np.concatenate([m.tri, t]); m.at, m.uvt = (np.concatenate([q, q[k][:, ::-1]]) for q in (m.at, m.uvt))
     if getattr(m, 'anim', None) is not None: m.anim = np.concatenate([m.anim, m.anim[v]])
     return len(k)
+
+
+def dark(m, P):
+    """Adds faces (n, 4 corners, 3) in the colour of one dark, even place of the picture."""
+    from scipy import ndimage as nd
+    lum = m.rgba[..., :3].mean(-1); H, W = lum.shape; d = nd.maximum_filter(lum, 25) - nd.minimum_filter(lum, 25) + 1.5 * np.abs(nd.uniform_filter(lum, 25) - .10); d[:16] = d[-16:] = 9; d[:, :16] = d[:, -16:] = 9; v, u = np.unravel_index(np.argmin(d), d.shape); at = np.array([u + .5, v + .5]); P = np.asarray(P, float).reshape(-1, 4, 3); n = len(P); f = (np.arange(n)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3])).reshape(-1, 3) + len(m.V)
+    m.V = np.concatenate([m.V, P.reshape(-1, 3)]); m.tri = np.concatenate([m.tri, f]); m.at = np.concatenate([m.at, np.tile(at, (2 * n, 3, 1))]); m.uvt = np.concatenate([m.uvt, np.tile(at / np.array([W, H]), (2 * n, 3, 1))])
+    if getattr(m, 'anim', None) is not None: m.anim = np.concatenate([m.anim, np.zeros((4 * n, 3), m.anim.dtype)])
+    return np.round(m.rgba[v, u, :3], 2).tolist()
+
+
+def flues(m):
+    """A sooty flue between the head of a chimney and its cap. The thin stones there vanish in the simpler version that the game shows in the distance
+    (Kits.load), and the cap would float in the air; the flue is wide enough to stay."""
+    T = m.V[m.tri]; c = T.mean(1); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); A = np.linalg.norm(n, axis=1) / 2; n = n[:, 2] / (2 * A + 1e-12); out = []
+    for x, y, z in m.extras.get('smoke') or ():
+        k = (np.abs(c[:, 0] - x) < .6) & (np.abs(c[:, 1] - y) < .6) & (c[:, 2] > z - .9) & (A > .1); lo = c[k & (n < -.95)][:, 2]
+        if not len(lo): continue
+        top = lo.max(); hi = c[k & (n > .95) & (c[:, 2] < top - .05)][:, 2]
+        if not len(hi): continue
+        s = T[k & (n > .95) & (np.abs(c[:, 2] - hi.max()) < .01)].reshape(-1, 3); p0, p1 = s.min(0), s.max(0); q, r = (p0 + p1) / 2, (p1 - p0) * .5 * .68; z0, z1 = hi.max() - .45, top + .02; R = [(q[0] + a * r[0], q[1] + b * r[1]) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; out += [[(*R[i], z0), (*R[(i + 1) % 4], z0), (*R[(i + 1) % 4], z1), (*R[i], z1)] for i in range(4)]
+    return (len(out) // 4, dark(m, out)) if out else 0
+
+
+# Dark sheets right behind the glass and the doors of the front walls (y, x0, x1, z0, z1). The reveals on the left of an opening are never seen from the left and are not in the
+# bake; a house that is turned round for the other side of the trail would be open there.
+SHEETS = dict(konak_a=[(.27, .05, 9.55, .1, 5.4)], konak_b=[(.27, .05, 8.75, .1, 6.1), (-.93, 3.26, 5.56, 3.2, 6.0)], konak_c=[(.27, 2.2, 12.7, .05, 4.75)], konak_d=[(.27, 2.55, 8.95, .05, 5.1), (-.28, 2.1, 8.95, 5.2, 7.6)], hut_yayla_a=[(.19, .05, 7.35, .1, 2.55)], hut_yayla_b=[(.23, .05, 5.75, .05, 2.05)], mill=[(.27, .05, 6.35, .1, 2.85)], tea_house=[(.15, 3.65, 9.35, .55, 3.2)])
+GABLES = dict(konak_a=.62, konak_b=.48, konak_c=.62, hut_yayla_a=.62, hut_yayla_b=.52, mill=.16)          # house: how far things stand out of its left wall
+
+
+def right_side(m, reach):
+    """The right gable is missing or a plain wall, on the left of the trail nobody sees it. Turned round for the other side of the trail a house shows the rider
+    exactly that side: it gets the left gable with its windows, mirrored (no extra picture; the light is then the same as on the houses beside it)."""
+    T = m.V[m.tri]; c = T.mean(1); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); A = np.linalg.norm(n, axis=1) / 2; n = n / (A[:, None] * 2 + 1e-12)
+    def plane(k): h, e = np.histogram(c[k][:, 0], np.arange(-4, 20, .04), weights=A[k]); i = np.argmax(h); q = k & (np.abs(c[:, 0] - e[i] - .02) < .05); return float((c[q][:, 0] * A[q]).sum() / A[q].sum()), q
+    from scipy.spatial import Delaunay
+    xl, W = plane((n[:, 0] < -.95) & (c[:, 0] < 4)); r = (n[:, 0] > .95) & (c[:, 0] > xl + 3); xr, old = plane(r) if A[r].sum() > 20 else (float(m.extras['wall']), np.zeros(len(T), bool))
+    k = np.nonzero((T[..., 0].min(1) > xl - reach) & (T[..., 0].max(1) < xl + .7) & (n[:, 0] < .3) & (Delaunay(T[W].reshape(-1, 3)[:, 1:]).find_simplex(c[:, 1:]) >= 0))[0]
+    v, i = np.unique(m.tri[k], return_inverse=True); V = m.V[v].copy(); V[:, 0] = xl + xr - V[:, 0]; t = i.reshape(-1, 3)[:, ::-1] + len(m.V); q = ~old; m.V = np.concatenate([m.V, V]); m.tri = np.concatenate([m.tri[q], t]); m.at, m.uvt = (np.concatenate([a[q], a[k][:, ::-1]]) for a in (m.at, m.uvt))
+    if getattr(m, 'anim', None) is not None: m.anim = np.concatenate([m.anim, m.anim[v]])
+    return len(k), int(old.sum()), round(xl, 2), round(xr, 2)
 
 
 def folder(q): d = os.path.join(q.cache, 'draft' if q.draft else 'full'); os.makedirs(d, exist_ok=True); return d
@@ -111,6 +154,8 @@ def load(q, sets=None):
 def export(q):
     done = load(q)
     for m in done: m.extras = {**m.extras, **(dict(kind='large') if m.extras.get('kind') == 'house' else {})}                  # a 'house' becomes a box with four pictures from 60 m on (Kits.boxes); that only fits flat roofs, here roof sheets would stand upright in the air
+    print('flues', {m.name: r for m in done if (r := flues(m))}); print('sheets', {m.name: dark(m, [[(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)] for y, x0, x1, z0, z1 in SHEETS[m.name]]) for m in done if m.name in SHEETS})
+    print('right sides', {m.name: right_side(m, GABLES[m.name]) for m in done if m.name in GABLES})
     print('back slopes', {m.name: back_slope(m) for m in done if m.name in ROOFED}); import glb; old = glb.Glb.picture; ql = {m.atlas: m.q for m in done}; glb.Glb.picture = lambda s, k, a, quality=88: old(s, k, a, min(quality, ql.get(k, quality)))
     out = q.out or os.path.join(ROOT, 'assets', 'models', 'kit_karadeniz.glb'); tmp = os.path.join(folder(q), 'kit.glb')
     try: save_kit(tmp, done, q.quality)

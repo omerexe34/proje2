@@ -155,20 +155,49 @@ def kerb(b, s, m, top, over=.12):
         c = [Q[i][0], Q[i][1], Q[i][2], Q[i][3], (Q[i][3][0], Q[i][3][1], -.25)]; v = np.array(c, float); n = np.cross(v[1] - v[0], v[3] - v[0]); b.face(c if n[0] * d > 0 else c[::-1], m, None, .5)
 
 
+def inset(V, F, d=.015):
+    """The outline of flat faces that stand in a plane y = const (F: lists of points of V), drawn in by d: their edges lie on the skin of the model otherwise and shine through it."""
+    key = lambda i: (round(V[i][0], 3), round(V[i][2], 3)); P = [np.array([key(i) for i in f]) for f in F]; use = {}; push = {}
+    def inside(q, k):
+        A, B = P[k], np.roll(P[k], -1, 0); up = (A[:, 1] > q[1]) != (B[:, 1] > q[1]); A, B = A[up], B[up]; return (np.sum(A[:, 0] + (q[1] - A[:, 1]) / (B[:, 1] - A[:, 1]) * (B[:, 0] - A[:, 0]) > q[0]) % 2) == 1
+    for f in F:
+        for i, j in zip(f, list(f[1:]) + [f[0]]): e = frozenset((key(i), key(j))); use[e] = use.get(e, 0) + 1
+    for k, f in enumerate(F):
+        for i, j in zip(f, list(f[1:]) + [f[0]]):
+            a, b = np.array(key(i)), np.array(key(j)); l = np.linalg.norm(b - a)
+            if l < 1e-6 or use[frozenset((key(i), key(j)))] > 1: continue
+            n = np.array((a[1] - b[1], b[0] - a[0])) / l; m = (a + b) / 2; n = n if inside(m + n * .0004, k) else -n
+            if any(inside(m - n * .002, q) for q in range(len(F)) if q != k): continue      # another of the faces lies there: no outline
+            for t in (key(i), key(j)): push.setdefault(t, []).append(n)
+    out = {}
+    for f in F:
+        for i in f:
+            N = push.get(key(i))
+            if N: n = np.mean(N, 0); l = np.linalg.norm(n); n = n / max(l, 1e-6) * min(d / max(l, .4), 2 * d); out[i] = (V[i][0] + n[0], V[i][1], V[i][2] + n[1])
+    return out
+
+
 def half(name, s):
-    b = MBK(name, 520 + (s < 0)); q, k = hill(); wall, dress = mats(); cut = take(b, q, s); low = [(RIBS[0][1], ZT)]; kerb(b, s, wall, .25 if s > 0 else .13)
+    b = MBK(name, 520 + (s < 0)); q, k = hill(); wall, dress = mats(); cut = take(b, q, s); low = [(RIBS[0][1] - .10, ZT + .07)]; kerb(b, s, wall, .25 if s > 0 else .13)
     for i, (x0, x1) in enumerate(RIBS): rib(b, x0, x1, s, dress if i in (0, 3) else wall, 90 + i, 'b' if i == 0 else 'f' if i == 3 else 'fib')
     for i in range(3):
         x0, x1 = RIBS[i][1] - .02, RIBS[i + 1][0] + .02; w = x1 - x0
         with b.at(x=x0 if s > 0 else x1, y=YM + s * (A + OUT), rot=0 if s > 0 else 180): front(b, w, -.5, ZS, rooms(b, i, s, w, k, wall), wall, wall)
-        U = profile(OUT)[3:]; X = np.linspace(x0, x1, 8); V = np.array([[(x, YM + s * y, z) for x in X] for y, z in U]); N = np.array([(y / A, max(z - ZS, 0) / RISE) for y, z in U]); N /= np.linalg.norm(N, axis=1, keepdims=True); W = V.reshape(-1, 3).astype(np.float32); d = (.16 * (fbm(W, .8, 3, .55, 31) - .5) + .09 * (fbm(W, 2.3, 2, .5, 32) - .5)).reshape(len(U), -1); d[0] = 0; V[:, :, 1] += s * N[:, None, 0] * d; V[:, :, 2] += N[:, None, 1] * d; V[-1, :, 1] = YM; low += [(float(x), float(z)) for x, _, z in V[-1]] + [(RIBS[i + 1][0], ZT), (RIBS[i + 1][1], ZT)]; grid(b, V, wall, lambda p: (0, YM - p[1], 2.4 - p[2]))
+        U = profile(OUT)[3:]; X = np.linspace(x0, x1, 8); V = np.array([[(x, YM + s * y, z) for x in X] for y, z in U]); N = np.array([(y / A, max(z - ZS, 0) / RISE) for y, z in U]); N /= np.linalg.norm(N, axis=1, keepdims=True); W = V.reshape(-1, 3).astype(np.float32); d = (.16 * (fbm(W, .8, 3, .55, 31) - .5) + .09 * (fbm(W, 2.3, 2, .5, 32) - .5)).reshape(len(U), -1); d[0] = 0; V[:, :, 1] += s * N[:, None, 0] * d; V[:, :, 2] += N[:, None, 1] * d; V[-1, :, 1] = YM; low += [(float(x), float(z)) for x, _, z in V[-1]] + [(RIBS[i + 1][0] + .10, ZT + .07), (RIBS[i + 1][1] - .10, ZT + .07)]; grid(b, V, wall, lambda p: (0, YM - p[1], 2.4 - p[2]))
     if s > 0:
         # the rock over the crown where the other half is left out: strata with the marks of the saw
-        o = sorted({(round(x, 3), round(z, 3)) for x, z in cut if z > ZT - .01}, key=lambda p: math.atan2(p[1] - 6.05, p[0] - 7.0) % (2 * math.pi) if p[1] > 6.05 or p[0] < 7 else math.atan2(p[1] - 6.05, p[0] - 7.0)); b.face([(x, YM, z) for x, z in low[:-1] + o], k.cut, None, .5)
+        o = sorted({(max(round(x, 3), .04), round(z, 3)) for x, z in cut if z > ZT - .01}, key=lambda p: math.atan2(p[1] - 6.05, p[0] - 7.0) % (2 * math.pi) if p[1] > 6.05 or p[0] < 7 else math.atan2(p[1] - 6.05, p[0] - 7.0)); b.face([(x, YM, z) for x, z in low[:-1] + o], k.cut, None, .5)
         X = np.linspace(.3, TL - .3, 10); b.tube([(x, YM + .16, ZT - .06 - (.11 if i % 2 else 0)) for i, x in enumerate(X)], .015, k.iron, 4); [bulb(b, x, YM + .16, ZT - .14, k) for x in (2.6, 7.0, 11.4)]
         r = b.r; P.stones(b, [(-1.1 - .4 * r.random(), YL + .9 + .5 * i, 0, .20 + .22 * r.random()) for i in range(3)], k.rock, 5); P.tufts(b, [(-1.0 - .2 * i, YL + .75 + .62 * i, 0) for i in range(4)], k, .45)
     else: P.stones(b, [(-1.0, YR - .8, 0, .30), (-1.35, YR - 1.4, 0, .22)], k.rock, 9); P.tufts(b, [(-1.0 - .15 * i, YR - .7 - .6 * i, 0) for i in range(3)], k, .45)
     with b.at(x=-.02, y=YM + s * (A + .66), rot=-90): MP.lantern(b, 0, 0, 3.15, k, 1.35)
+    # the halves overlap by 3 mm, and the sawn faces of the left one lie 3 cm inside it and end 1.5 cm under its skin: neither a slit nor an edge may show at the crown
+    flat = [all(abs(b.v[i][1] - YM) < 1e-4 for i in f) for f in b.f]; other = {i for f, q in zip(b.f, flat) if not q for i in f}
+    if s < 0: b.v = [(x, YM + .003, z) if abs(y - YM) < 1e-4 else (x, y, z) for x, y, z in b.v]
+    else:
+        for i in {i for f, q in zip(b.f, flat) if q for i in f} - other: b.v[i] = (b.v[i][0], YM + .03, b.v[i][2])
+        for i, q in inset(b.v, [list(f) for f, q in zip(b.f, flat) if q]).items():
+            if i not in other: b.v[i] = q
     b.extras = dict(kind='tunnel', wall=TL, clear=[YR, YL, ZT]); return b
 
 
@@ -184,7 +213,7 @@ def shine(L0, m, extra):
     alone = scene_of(m, extra)
 
     def light(sc, look, P, N, NG, n_sun, n_sky, sizes, near, seed):
-        y = np.abs(P[:, 1] - YM); cut = (y < .012) & (np.abs(NG[:, 1]) > .9) & (P[:, 2] > ZT - .05); inn = ~cut & (((P[:, 0] > .02) & (P[:, 0] < TL - .02)) | ((np.abs(NG[:, 0]) < .5) & (P[:, 0] > -.01) & (P[:, 0] < TL + .05) & (y < A + .02))) & (y < A + 2) & ((np.hypot(y / (A + .45), np.maximum(P[:, 2] - ZS, 0) / (RISE + .45)) < 1) | (P[:, 2] < 2.4)); dim = copy.copy(look); dim.sun = look.sun * 0; dim.power = look.power * .55; alone.relief = sc.relief; out = None
+        y = np.abs(P[:, 1] - YM); cut = (y < .035) & (np.abs(NG[:, 1]) > .9) & (P[:, 2] > ZT - .05); inn = ~cut & (((P[:, 0] > .02) & (P[:, 0] < TL - .02)) | ((np.abs(NG[:, 0]) < .5) & (P[:, 0] > -.01) & (P[:, 0] < TL + .05) & (y < A + .02))) & (y < A + 2) & ((np.hypot(y / (A + .45), np.maximum(P[:, 2] - ZS, 0) / (RISE + .45)) < 1) | (P[:, 2] < 2.4)); dim = copy.copy(look); dim.sun = look.sun * 0; dim.power = look.power * .55; alone.relief = sc.relief; out = None
         for k, s, l in ((~inn & ~cut, sc, look), (inn, sc, dim), (cut, alone, look)):
             if not k.any(): continue
             r = L0(s, l, P[k], N[k], NG[k], n_sun, n_sky, sizes[k], near, seed); out = out or [np.zeros((len(P), *a.shape[1:]), a.dtype) for a in r]
