@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { U, FOG_V } from './globals.js';
 import { Placer } from './kits.js';
-import { HAZARDS } from '../game/hazards.js';
+import { HAZARDS, SEEN } from '../game/hazards.js';
 import { MOPED } from './folk.js';
 import { clamp, smooth01 } from '../core/math.js';
 
@@ -54,7 +54,7 @@ export class Playset {
 
   // ---- things in the way ---------------------------------------------------------------------------------------------------
   _things() {
-    this.sets = new Map(); const kinds = Object.keys(HAZARDS); for (const k of kinds) { const m = this.model(k), n = k === 'melon' ? 16 : 10; this.sets.set(k, new Batch(this.group, m, n)); }
+    this.sets = new Map(); const kinds = Object.keys(HAZARDS); for (const k of kinds) { this.sets.set(k, new Batch(this.group, this.model(k), SEEN(k))); }
     // a soft shadow under each
     const m = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader: FOG_V + 'varying vec2 vU; varying float vF; void main(){ vU = uv * 2.0 - 1.0; vec4 w = instanceMatrix * vec4( position, 1.0 ); vF = fogOf( w.xyz - cameraPosition ).a; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec2 vU; varying float vF; void main(){ float a = smoothstep( 1.0, 0.25, length( vU ) ); gl_FragColor = vec4( 0.05, 0.06, 0.10, a * 0.62 * ( 1.0 - vF ) ); }' });
     this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, 40); this.blob.frustumCulled = false; this.blob.renderOrder = 1; this.blob.count = 0; this.group.add(this.blob);
