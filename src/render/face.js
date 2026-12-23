@@ -60,7 +60,7 @@ export class Face {
   }
   // After heroShade: the cold rim light of the gear would lie like plastic on skin and grey on hair, so here it has a strength of its own
   soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.10 : 0.30; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
-  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const u = this.shut = { value: 0.94 };
+  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const M = this.moods, u = { get value() { return 0.94 * (1 - Math.min(1, (M[1] + M[2]) * 3.5)); } };
     // Behind closed lips it is dark: teeth, tongue and throat (right half of the picture without its last quarter) shone through as a hair-thin light line
     patch(m, (s) => { s.uniforms.uShut = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShut;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uShut * step( 0.5, vMapUv.x ) * ( 1.0 - step( 0.75, vMapUv.x ) * step( 0.5, vMapUv.y ) );\n#include <opaque_fragment>'); }, 'mouth'); } return m; }
   // The file has small numbers, the game wants metres; under a closed helmet the triangles of ears and scalp stay out and the sides stand in the shade of the shell
@@ -70,6 +70,8 @@ export class Face {
       _p.fromBufferAttribute(a.position, i).applyMatrix4(M).toArray(P, i * 3); const x = _p.x, y = _p.y, z = _p.z; _p.fromBufferAttribute(a.normal, i).normalize().toArray(N, i * 3); U[i * 2] = a.uv.getX(i); U[i * 2 + 1] = a.uv.getY(i); for (let j = 0; j < 4; j++) { I[i * 4 + j] = a._bone.getComponent(i, j); W[i * 4 + j] = a._share.getComponent(i, j); } if (D) { D[i * 4] = a._flow.getX(i) * 127; D[i * 4 + 1] = a._flow.getY(i) * 127; D[i * 4 + 2] = a._flow.getZ(i) * 127; }
       let q = 1; if (helmet && !open) { const side = clamp((Math.abs(z) - 0.034) / 0.034, 0, 1), rim = clamp((Math.abs(y + 0.005) - 0.026) / 0.04, 0, 1), back = clamp((0.075 - x) / 0.07, 0, 1), low = smooth01((-0.085 - y) / 0.05); q = 1 - 0.58 * Math.max(side * 0.8, rim * 0.55, back) * (1 - low); } for (let j = 0; j < 3; j++) C[i * 4 + j] = 255 * q * (a.color ? a.color.getComponent(i, j) : 1);
     }
+    // Teeth: the light went by the biting edges (the upper row looked down and was grey, the lower one looked up and was white); both rows look forward, round the arch
+    if (n === 'Eyes') { const T = []; let far = 1e-6; for (let i = 0; i < k; i++) if (U[i * 2] > 0.5 && U[i * 2] < 0.75 && U[i * 2 + 1] < 0.5) { T.push(i); far = Math.max(far, Math.abs(P[i * 3 + 2])); } for (const i of T) { const q = P[i * 3 + 2] / far * 0.85; N[i * 3] = Math.sqrt(1 - q * q); N[i * 3 + 1] = 0.08; N[i * 3 + 2] = q; } }
     for (const [name, v, z, u] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['skinIndex', I, 4], ['skinWeight', W, 4], ['color', C, 4, true], ...(D ? [['flow', D, 4, true]] : [])]) g.setAttribute(name, new THREE.BufferAttribute(v, z, !!u));
     const L = s.geometry.morphAttributes.position; if (L) { g.morphTargetsRelative = true; g.morphAttributes.position = L.map((q) => { const o = new Float32Array(k * 3); for (let i = 0; i < k; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = q.getComponent(i, j) * size; return new THREE.BufferAttribute(o, 3); }); }
     const all = s.geometry.index.array, G = s.userData.groups; g.setIndex(new THREE.BufferAttribute(G && helmet ? all.slice(0, G[0] + (open ? G[1] : 0)) : all.slice(), 1)); return g;
@@ -79,7 +81,7 @@ export class Face {
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
   update(dt, turn = 0, strain = 0, joy = 0) {
     const M = this.moods; if (!(dt > 0)) return; this.t -= dt; if (this.t < 0) { this.t = this.blink > 0 ? 0 : 1.6 + 3.6 * Math.random(); this.blink = 0.19; if (Math.random() < 0.12) this.t = 0.32; } this.blink = Math.max(0, this.blink - dt);
-    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt); if (this.shut) this.shut.value = 0.94 * (1 - Math.min(1, (M[1] + M[2]) * 3.5));
+    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
     let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
     this.yaw = damp(this.yaw, yaw, 11, dt); this.pitch = damp(this.pitch, pitch, 11, dt); _q.setFromEuler(_e.set(0, -this.yaw, this.pitch, 'YZX')); _q.premultiply(this.back).multiply(this.home); for (const e of this.eyes) e.quaternion.copy(_q);
   }
