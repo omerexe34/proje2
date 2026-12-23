@@ -77,6 +77,11 @@ case $what in
   flaws) node tools/try/flaws.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folk) node tools/try/folk.mjs tmp/made/folk_$id "$@";;                      # folk a measure [trail=balat]; folk a look dayi:run:1.2:60:8:2.1_teyze:idle:1:20:5:0.6:head: dayı, teyze and the dog in numbers and close up
+  rider) # rider kaan parts=shoes shoes [look=footR:180:18:0.32_footR:-90:8:0.4] [pose=attack]: stages of tools/blender/rider_a.py, the new parts go into the finished file, then pictures of it in the game (Blender as a module is fetched when it is missing)
+    $BAKE_PY -c 'import bpy' 2> /dev/null || { sudo apt-get install -y -q libxxf86vm1 libxi6 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1 || true; $BAKE_PY -m pip install -q bpy==5.3.1; }
+    st=(); look=; pose=idle; parts=; wear=; paint=; for a in "$@"; do case $a in look=*) look=${a#look=};; pose=*) pose=${a#pose=};; wear=*) wear=${a#wear=};; parts=*) parts=${a#parts=};; *) st+=("$a");; esac; done
+    export RIDER_A_CACHE="${RIDER_A_CACHE:-$PWD/tmp/rcache}" OMP_NUM_THREADS=4 NUMBA_NUM_THREADS=4; [ -z "$parts" ] || st+=(swap); [ ${#st[@]} = 0 ] || PARTS=$parts $BAKE_PY -W ignore tools/blender/rider_a.py $id "${st[@]}"; $BAKE_PY tools/blender/rider_a_round.py $id
+    [ -z "$look" ] || node tools/try/close.mjs tmp/made/close $id "${look//_/ }" quality=high dpr=2 pose=$pose ${paint:+paint=$paint} ${wear:+wear=$wear};;
   contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
   limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
   tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
