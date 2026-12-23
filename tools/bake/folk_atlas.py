@@ -177,4 +177,8 @@ def unroll(V_, T, lab, S, scale, say=print):
         for t, g in enumerate(T.tolist()):
             for x, y in ((g[0], g[1]), (g[1], g[2]), (g[2], g[0])): E.setdefault((x, y) if x < y else (y, x), []).append(t)
         S = [e for e, l in E.items() if len(l) != 2 or lab[l[0]] != lab[l[1]]]
-    isl = RB.islands(T, u); k = np.sqrt(np.bincount(isl, A) / np.maximum(np.bincount(isl, np.abs(a)), 1e-14)); sc = np.bincount(isl, scale * A) / np.bincount(isl, A); return u * (k * sc)[isl][:, None, None], lab
+    isl = RB.islands(T, u); k = np.sqrt(np.bincount(isl, A) / np.maximum(np.bincount(isl, np.abs(a)), 1e-14)); sc = np.bincount(isl, scale * A) / np.bincount(isl, A); U = u * (k * sc)[isl][:, None, None]
+    for i in range(isl.max() + 1):                                                   # a piece that came out much longer than it is (it would make everything else small) is laid flat as it is seen from the front
+        t = np.nonzero(isl == i)[0]; long, true = np.ptp(U[t].reshape(-1, 2), 0).max() / sc[i], np.linalg.norm(np.ptp(P[t].reshape(-1, 3), 0))
+        if not long < 3.6 * true: w = c[t].sum(0); w = w / (np.linalg.norm(w) + 1e-20); x = np.cross(w, (.3, .5, .81)); x /= np.linalg.norm(x); U[t] = np.stack([P[t] @ x, P[t] @ np.cross(w, x)], -1) * sc[i]; say(f'piece {i} laid flat: {len(t)} triangles, {long * 1e3:.0f} mm instead of {true * 1e3:.0f}')
+    return U, lab
