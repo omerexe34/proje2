@@ -54,7 +54,7 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 
 ## Goals, levels, every day (`src/game/goals.js`)
 
-Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
+Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. On Kolay the game keeps the rider on the street, so no goal asks for a wall or a roof there (`_can()`). Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
 
 * **Tasks of the trails** (`src/game/tasks.js`): three for every trail, one of them in another way to play. They stay until they are done, each brings `TASK_PAY` gears, all three the paint of that trail (`TRAIL_PAINT` in `garage.js`), which nobody can buy. `at` and `all` are titles of `features` in the trail's file: whoever renames a jump there has to do it here too (`tools/try/logic.mjs list` tells).
 * **Aim of the week** (`WEEKS` in `goals.js`): one of four, from Monday to Sunday, always to be reached by going to other trails or trying other ways to play. Nothing is lost when a week passes.

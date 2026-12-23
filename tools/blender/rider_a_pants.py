@@ -146,10 +146,11 @@ def defne(c):
 def deniz(c):
     """Park trousers: dark yoke with a point under the seat, calves in the second colour behind two slanted stripes, cargo pocket."""
     C = Chart(c); p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.40), (.130, -.375), (.050, -.305), (.004, -.262), (-.040, -.285), (-.40, -.33)], 3); C.fill(p, 1); back_waist(C); C.sew(p + .0022, C.x * C.s, 2, 2); q = C.kn - .148 + .42 * C.x; q = np.where(np.abs(C.a) < 2.3, q, .148 * 0 + C.kn - .148 + .42 * 2.3 * C.R * np.sign(C.a)); C.fill(-q * .92, 1); C.sew(-q * .92 + .0022, C.x * C.s, 2, 2)
-    for lo, hi, col in ((-.0300, -.0130, 2), (-.0440, -.0375, 3)): C.fill(np.maximum(np.maximum(q - hi, lo - q) * .92, np.maximum(C.a - 2.2, -.62 - C.a) * C.R), col, .0006, .58)
+    for lo, hi, col in ((.0130, .0300, 2), (.0375, .0440, 3)):      # below the seam: above it the folds of the knee hollow broke them into a zebra pattern
+        C.fill(np.maximum(np.maximum(q - hi, lo - q) * .92, np.maximum(C.a - 2.2, -.62 - C.a) * C.R), col, .0006, .58)
     i = C.shape([(-.30, -.20), (-.090, -.20), (-.062, -.10), (-.056, 0), (-.060, .10), (-.30, .10)], 3); i = np.maximum(i, (-2.4 - C.a) * C.R); C.fill(i, 1); C.sew(i + .0022, C.sl, 1, None); stretch(C, i, step(-.10, -.08, C.kn) * step(.08, .06, C.kn))
     d = np.maximum(np.abs(C.x - .112) - .046, np.abs(C.kn + .215) - .066); d = np.where(d > -.012, C.shape([(.066, -.281), (.158, -.281), (.158, -.149), (.066, -.149)], 2), d); C.h += C.leg * .0016 * step(.0008, -.0008, d); C.sew(d + .0022, C.x + C.sl, 2, 2); fl = np.maximum(np.abs(C.x - .112) - .0475, np.abs(C.kn + .262) - .021); C.h += C.leg * .0010 * step(.0008, -.0008, fl); C.sew(fl + .0022, C.x + C.sl, 1, 2); C.fill(np.maximum(np.abs(C.x - .112) - .0055, np.abs(C.kn + .241) - .009), 2, .0008, .6)
-    C.holes(C.shape([(-.022, .200), (.040, .175), (.050, .230), (.030, .290), (-.018, .290)], 3), .0092, .0021, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
+    C.holes(C.shape([(-.022, .226), (.040, .200), (.050, .252), (.030, .312), (-.018, .312)], 3), .0092, .0021, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
 
 
 def baran(c):
@@ -166,3 +167,20 @@ def baran(c):
 
 
 DESIGN = dict(kaan=kaan, defne=defne, deniz=deniz, baran=baran)
+
+
+def even_hem(D, turns=160, reach=.060):
+    """A free hem (no cuff) hangs in soft waves instead of corners: its edge is evened out along itself, the cloth above follows less and less. D: result of the simulation (fine quads D.f.Q, places D.x). Returns the sharpest turn of the edge before and after, in degrees."""
+    Q, X = D.f.Q, D.x.astype(float); E = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)]); k = np.sort(E, 1); u, inv, n = np.unique(k, axis=0, return_inverse=True, return_counts=True); inv = inv.reshape(-1); B = E[n[inv] == 1]; nxt = dict(B.tolist()); loops = []; seen = set()
+    for a in nxt:
+        if a in seen: continue
+        L = [a]; seen.add(a)
+        while nxt[L[-1]] not in seen: L.append(nxt[L[-1]]); seen.add(L[-1])
+        loops.append(np.array(L))
+    hems = sorted(loops, key=lambda L: X[L, 2].mean())[:2]; out = []; kd = __import__('scipy.spatial', fromlist=['cKDTree']).cKDTree
+    def sharp(P): a = np.roll(P, -1, 0) - P; a = a[np.linalg.norm(a, axis=1) > 1e-6]; a /= np.linalg.norm(a, axis=1, keepdims=True); return float(np.degrees(np.arccos(np.clip((a * np.roll(a, -1, 0)).sum(1), -1, 1))).max())
+    for L in hems:
+        P = X[L]; q = P.copy()
+        for _ in range(turns): q = (np.roll(q, 1, 0) + 2 * q + np.roll(q, -1, 0)) / 4
+        q += (P.mean(0) - q.mean(0)); c = q.mean(0); q = c + (q - c) * (np.linalg.norm(P - c, axis=1).mean() / np.linalg.norm(q - c, axis=1).mean()); d, i = kd(P).query(X, k=3); w = 1 / (d + 1e-4) ** 2; w /= w.sum(1, keepdims=True); f = np.clip(1 - d[:, 0] / reach, 0, 1); f = f * f * (3 - 2 * f); mv = ((q - P)[i] * w[..., None]).sum(1) * f[:, None]; mv[L] = q - P; X += mv; out.append((round(sharp(P)), round(sharp(X[L])), round(float(np.linalg.norm(q - P, axis=1).max() * 1e3), 1)))
+    D.x = X.astype(D.x.dtype); return out

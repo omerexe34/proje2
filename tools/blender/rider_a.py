@@ -50,7 +50,9 @@ def cut():
 
 def trousers():
     import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); put('trousers', DR.trousers(b, bp, tr, Wt, M, log))
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
+    if not R_.bottom.get('cuff'): log('free hem: sharpest turn before, after (degrees), largest move (mm)', PN.even_hem(D))
+    put('trousers', D)
 
 
 def top():
@@ -370,7 +372,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
         if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
-    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g))
+    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 

@@ -244,7 +244,7 @@ def paint_goggles():
                 for x_ in range(166, 260, 16): P.mark('G', (x_ * s2, 0), 5.2, 0, tf)
         P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges
         P.mark('B', (0, 0), 12.0, 0, tf)
-        for ch in 'GB': P.ch['rough'] = Image.composite(Image.new('L', P.ch['rough'].size, 105), P.ch['rough'], ImageChops.multiply(P.ch[ch], strip_only(P, side)))          # rubber print
+        for ch in 'GB': P.ch['rough'] = Image.composite(Image.new('L', P.ch['rough'].size, 180), P.ch['rough'], ImageChops.multiply(P.ch[ch], strip_only(P, side)))          # rubber print
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)
     P.h[20:264, 324:560] = (0.42 * w * np.sin(s[i] * 2 * math.pi / 6.4)).reshape(244, 236)
