@@ -3,9 +3,10 @@ import { icon, lineIcon } from './icons.js';
 import { MODES, RIVALS } from '../game/modes.js';
 import { goalsPay, goalsWon } from './goals.js';
 import { tried } from './shop.js';
+import { dots } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), dec = (n) => n.toFixed(1).replace('.', ',');
+const num = dots, dec = (n) => n.toFixed(1).replace('.', ',');
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const clock = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${dec(s)}`; };
 
