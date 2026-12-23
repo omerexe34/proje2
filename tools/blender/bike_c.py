@@ -798,7 +798,7 @@ def p_drive():
 def p_saddle():
     """The saddle of bike.py on the post of this frame."""
     d = (*SAD_D, 0); post = CL - np.array([-.1731, .4780])
-    for n, m, g in ((*q[:2], q[2]) for q in (('Frame', 'Black', B.g_saddle()), ('Frame', 'PAINT_Accent', B.g_saddle_trim()), ('Frame', 'Metal', B.g_saddle_rails().tint('#b5ada2')))): yield n, m, g.move(d)
+    for n, m, g in ((*q[:2], q[2]) for q in (('Frame', 'Black', B.g_saddle()), ('Frame', 'Ano', B.g_saddle_rails().tint('#3a3b3f')))): yield n, m, g.move(d)
     yield 'Frame', 'Black', B.g_saddle_clamp().move((*post, 0)); yield 'Frame', 'Metal', g_collar_bolt()
 
 
