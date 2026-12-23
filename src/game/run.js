@@ -53,7 +53,7 @@ export class Run {
       this.time += dt; this.crashT += dt; this.loose.step(dt); this.ragdoll.step(dt, this.groundAt); if (this.crashT > 0.1 && this.ragdoll.active) this._untangle(dt); const hits = this.ragdoll.drainHits(); if (hits.length) ev.push({ type: 'bodyHit', hits });
       const any = input.action || input.left || input.right || ASK.some((k) => input[k]); if (!any) this.crashHeld = false;
       if (this.over) return;                                        // no lives left (endless ride)
-      if (this.crashT > (this.assist >= 1 ? 1.35 : 2.4) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
+      if (this.crashT > (this.assist >= 1 ? 1.3 : 1.5) || (this.crashT > 0.5 && any && !this.crashHeld)) this.respawn();
     }
   }
   // The trick buttons. One press is one whole trick: a spin or flip goes round, a pose stays out for a moment (longer while held).
