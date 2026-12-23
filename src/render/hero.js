@@ -114,11 +114,22 @@ export class Hero {
   }
   // Loads rider and bike
   static async create(world, { rider = 'kaan', bike = 'dh', assets = 'assets/', riderUrl = null } = {}) {
-    const { loadGLB, unpack } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk; low = world.stage?.q.lod <= 0.5;
+    const { loadGLB } = await import('../core/assets.js'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), S = world.stage?.pics && world.stage; let rig, bk; low = world.stage?.q.lod <= 0.5;
     { const g = await loadGLB(riderUrl || `${assets}models/rider_${rider}.glb`, !!S); rig = new RiderRig(clone(g.scene)); share(rig.root); }
-    { const [g, k] = await Promise.all([bike, 'parts'].map((f) => loadGLB(`${assets}models/bike_${f}.glb`, !!S))), { BikeRig, fit } = await import('./bikeRig.js'), n = []; for (const q of [g, k]) q.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); bk = new BikeRig(fit(g.scene.clone(true), k.scene.clone(true))); bk.G.bare ??= bike === 'dh'; /* aluminium: no carbon weave in its paints */ weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) { o.material = o.material.clone(); } }       // no bones: with materials of their own no shader has to be looked up twice per picture
-    const h = new Hero(rig, bk); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
+    bk = await Hero.bikeRig(bike, assets, !!S); const h = new Hero(rig, bk); h.kind = `${rider}|${low}`; for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); world.scene.add(h.group); h.world = world; return h;
   }
+  static async bikeRig(bike, assets = 'assets/', packed = false) {
+    const { loadGLB, unpack } = await import('../core/assets.js'), [g, k] = await Promise.all([bike, 'parts'].map((f) => loadGLB(`${assets}models/bike_${f}.glb`, packed))), { BikeRig, fit } = await import('./bikeRig.js'), n = []; for (const q of [g, k]) q.scene.traverse((o) => { if (o.material?.name === 'Plate') n.push(o); }); await Promise.all(n.map(unpack)); const bk = new BikeRig(fit(g.scene.clone(true), k.scene.clone(true))); bk.G.bare ??= bike === 'dh'; /* aluminium: no carbon weave in its paints */ weld(bk.root); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.material = o.material.clone();       // no bones: with materials of their own no shader has to be looked up twice per picture
+    return bk;
+  }
+  // Another bike under the same rider, who keeps everything he wears. → a stand-in: this hero, but with the new bike in a group of its own. It can be painted (gear.js, paintBike)
+  // and prepared for the graphics chip like a hero; mount() then puts its bike under the rider, drop() throws it away
+  async other(bike, assets = 'assets/') {
+    const S = this.world?.stage?.pics && this.world.stage, bk = await Hero.bikeRig(bike, assets, !!S), h = Object.create(this); h.bike = bk; h.bikeHolder = new THREE.Group(); h.bikeHolder.add(bk.root); h.root = new THREE.Group(); h.root.position.copy(this.root.position); h.root.quaternion.copy(this.root.quaternion); h.group = new THREE.Group(); h.group.add(h.root, h.bikeHolder); h._outline();
+    bk.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); bikeShade(bk.root, { low, light: heroLight }); heroShade(h.group); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); return h;
+  }
+  mount(h) { const old = this.bike; old.root.removeFromParent(); this.bike = h.bike; this._hull = h._hull; this.bikeHolder.add(h.bike.root); waste(old.root, this.group); old.dispose(); }
+  drop() { waste(this.group, Object.getPrototypeOf(this).group); this.bike.dispose(); }
   setVisible(v) { this.group.visible = v; }
   // Fresh from the wash. always: stays so (menu, garage)
   clean(always = false) { this.spotless = always; this.dirt = { mud: 0, wet: 0, dry: 0, tyre: 0 }; SOIL.uSoil.value.set(0, 0, 0, 0); }
@@ -265,8 +276,14 @@ export class Hero {
   }
   // Frozen riding pose for pictures (dev/world.html)
   static(s, a, pose = {}) { Object.assign(this.S, newState(), { crouch: 0.15, speed: s.speed, look: a * 0.5 }, pose); const c = Math.cos(a), n = Math.sin(a), r = WHEEL_R - 0.36 + 0.31; this.root.position.set(s.x - n * 0, s.y - 0.9 + r / c, 0); this.root.quaternion.setFromAxisAngle(Z, a); const B = this.anim.solve(); applyBike(this.bike, B, { rear: 0.06, front: 0.05, rearSpin: 0.4, frontSpin: 1.1 }); this.bikeHolder.position.copy(this.root.position); this.bikeHolder.quaternion.copy(this.root.quaternion); this.group.updateMatrixWorld(true); }
-  // Geometries and materials shared with the loaded file only lose their copy on the graphics chip and come back by themselves when needed
-  dispose() { this.group.removeFromParent(); this.group.traverse((o) => { if (!o.isMesh) return; o.geometry?.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); }); this.bike.dispose?.(); }
+  // stay: the hero who comes after him. What he uses too stays on the graphics chip, otherwise it would be made again in the first picture of the ride
+  dispose(stay) { this.group.removeFromParent(); waste(this.group, stay?.group); this.bike.dispose?.(); }
+}
+// Takes the meshes below `root` off the graphics chip, but for the materials, shapes and lists of points that `stay` still uses. (What is shared with the loaded file
+// only loses its copy on the chip and comes back by itself when it is needed)
+function waste(root, stay) {
+  const keep = new Set(), points = (g) => [g.index, ...Object.values(g.attributes)]; stay?.traverse((o) => { if (!o.isMesh) return; keep.add(o.geometry).add(o.skeleton); for (const a of points(o.geometry)) keep.add(a); for (const m of [].concat(o.material || [])) keep.add(m); });
+  root.traverse((o) => { if (!o.isMesh) return; const g = o.geometry; if (g && !keep.has(g)) { if (keep.has(g.index)) g.setIndex(null); for (const k in g.attributes) if (keep.has(g.attributes[k])) g.deleteAttribute(k); g.dispose(); } if (o.skeleton && !keep.has(o.skeleton)) o.skeleton.dispose(); for (const m of [].concat(o.material || [])) if (!keep.has(m)) m.dispose(); });
 }
 import { JOINTS } from '../game/ragdoll.js';
 const IDX = Object.fromEntries(JOINTS.map((n, i) => [n, i]));

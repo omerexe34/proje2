@@ -25,6 +25,8 @@ const MU = 0.80;                                // jersey, armour and gloves on 
 const LIFT = 2.5, ASIDE = 1.6;
 // Where they may lie sideways: on the street, or on the roof beside it
 const space = (z, half, roof) => (z > EDGE ? [z - roof, z + roof] : [-half, half]);
+// (Everything that runs in every step of a fall works in lists that are there already: a fall must not leave rubbish behind that the phone has to sweep up in the middle of it)
+const SIDES = [[1, 9, 3], [-1, 12, 6]], root = Math.sqrt;
 const inside = (z, s, by) => (z > s[1] ? Math.max(s[1], z - by) : z < s[0] ? Math.min(s[0], z + by) : z);
 
 export class Ragdoll {
@@ -43,6 +45,7 @@ export class Ragdoll {
     this.mins = MINS.map(([a, b, f]) => [IDX[a], IDX[b], reach(a, b) * f]);
     this.pull = PULL.map(([a, b, f, g]) => { const L = a.startsWith('ha') ? d(a.replace('ha', 'sh'), a.replace('ha', 'el')) + d(a.replace('ha', 'el'), a) + 0.25 : a.startsWith('el') ? 1 : reach(b, a) !== 1 ? reach(b, a) : reach(a, b), v = r.range(0.92, 1.08); return [IDX[a], IDX[b], L * f * v, L * g * v]; });
     this.len = Object.fromEntries(['R', 'L'].flatMap((s) => [['th' + s, d('hi' + s, 'kn' + s)], ['sh' + s, d('kn' + s, 'an' + s)], ['ua' + s, d('sh' + s, 'el' + s)], ['fa' + s, d('el' + s, 'ha' + s)]])); this.neck = d('chest', 'head');
+    this.limb = ['R', 'L'].map((s) => ['th', 'sh', 'ua', 'fa'].map((k) => this.len[k + s])); this._g = (x, z, y) => this.track.topBelow(x, y + 0.5);
   }
   step(dt, heightAt) {
     if (!this.active) return; this.acc += Math.min(dt, 0.05); this.t += dt;
@@ -53,40 +56,46 @@ export class Ragdoll {
   _part(a, b, x, y, z, k) { const A = this.p[a], B = this.p[b], w = A.w + B.w, i = k * B.w / w, j = k * A.w / w; B.x += x * i; B.y += y * i; B.z += z * i; A.x -= x * j; A.y -= y * j; A.z -= z * j; }
   // Knees and elbows bend one way only, thighs and arms stay within what a body can do
   _limits() {
-    const p = this.p, F = this._f || (this._f = { u: [0, 0, 0], r: [0, 0, 0], f: [0, 0, 0] }), { u, r, f } = F, h = p[0], c = p[1], R = p[3], L = p[6], HR = p[9], HL = p[12];
-    u[0] = c.x - h.x; u[1] = c.y - h.y; u[2] = c.z - h.z; let l = Math.hypot(...u) || 1; for (let i = 0; i < 3; i++) u[i] /= l;
-    r[0] = R.x - L.x + (HR.x - HL.x) * 0.6; r[1] = R.y - L.y + (HR.y - HL.y) * 0.6; r[2] = R.z - L.z + (HR.z - HL.z) * 0.6; l = r[0] * u[0] + r[1] * u[1] + r[2] * u[2]; for (let i = 0; i < 3; i++) r[i] -= u[i] * l; l = Math.hypot(...r) || 1; for (let i = 0; i < 3; i++) r[i] /= l;
+    const p = this.p, F = this._f || (this._f = { u: [0, 0, 0], r: [0, 0, 0], f: [0, 0, 0], m: [0, 0, 0], d: [0, 0, 0] }), u = F.u, r = F.r, f = F.f, h = p[0], c = p[1], R = p[3], L = p[6], HR = p[9], HL = p[12];
+    u[0] = c.x - h.x; u[1] = c.y - h.y; u[2] = c.z - h.z; let l = root(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1; for (let i = 0; i < 3; i++) u[i] /= l;
+    r[0] = R.x - L.x + (HR.x - HL.x) * 0.6; r[1] = R.y - L.y + (HR.y - HL.y) * 0.6; r[2] = R.z - L.z + (HR.z - HL.z) * 0.6; l = r[0] * u[0] + r[1] * u[1] + r[2] * u[2]; for (let i = 0; i < 3; i++) r[i] -= u[i] * l; l = root(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) || 1; for (let i = 0; i < 3; i++) r[i] /= l;
     f[0] = u[1] * r[2] - u[2] * r[1]; f[1] = u[2] * r[0] - u[0] * r[2]; f[2] = u[0] * r[1] - u[1] * r[0];
-    const along = (a, b, v) => (p[b].x - p[a].x) * v[0] + (p[b].y - p[a].y) * v[1] + (p[b].z - p[a].z) * v[2], min = (a, b, v, m, s = 0.5) => { const e = m - along(a, b, v); if (e > 0) this._part(a, b, v[0], v[1], v[2], e * s); }, max = (a, b, v, m, s = 0.5) => { const e = along(a, b, v) - m; if (e > 0) this._part(a, b, v[0], v[1], v[2], -e * s); };
-    min(1, 2, u, this.neck * 0.80); max(1, 2, f, this.neck * 0.5); min(1, 2, f, -this.neck * 0.25);
-    for (const [s, k, hi, sh] of [['R', 1, 9, 3], ['L', -1, 12, 6]]) {
-      const n = this.len, kn = hi + 1, an = hi + 2, el = sh + 1, ha = sh + 2, side = k > 0 ? r : (this._m ||= [0, 0, 0]); if (k < 0) for (let i = 0; i < 3; i++) side[i] = -r[i];
-      min(hi, kn, f, -0.20 * n['th' + s]); min(hi, kn, side, -0.12 * n['th' + s]); max(hi, kn, side, 0.55 * n['th' + s]); max(hi, kn, u, 0.55 * n['th' + s]);
-      const hinge = (a, b, e, sg, len) => { let tx = p[b].x - p[a].x, ty = p[b].y - p[a].y, tz = p[b].z - p[a].z, d = [(ty * r[2] - tz * r[1]) * sg, (tz * r[0] - tx * r[2]) * sg, (tx * r[1] - ty * r[0]) * sg], q = Math.hypot(...d); if (q < 0.4 * Math.hypot(tx, ty, tz)) return; for (let i = 0; i < 3; i++) d[i] /= q; min(b, e, d, 0.06 * len); };
-      hinge(hi, kn, an, 1, n['sh' + s]); max(kn, an, side, 0.30 * n['sh' + s]); min(kn, an, side, -0.30 * n['sh' + s]);
-      min(sh, el, f, -0.55 * n['ua' + s]); min(sh, el, side, -0.25 * n['ua' + s]); hinge(sh, el, ha, -1, n['fa' + s]);
+    this._min(1, 2, u, this.neck * 0.80); this._max(1, 2, f, this.neck * 0.5); this._min(1, 2, f, -this.neck * 0.25);
+    for (let q = 0; q < 2; q++) {
+      const S = SIDES[q], n = this.limb[q], th = n[0], shin = n[1], ua = n[2], fa = n[3], hi = S[1], sh = S[2], kn = hi + 1, an = hi + 2, el = sh + 1, ha = sh + 2, side = S[0] > 0 ? r : F.m; if (S[0] < 0) for (let i = 0; i < 3; i++) side[i] = -r[i];
+      this._min(hi, kn, f, -0.20 * th); this._min(hi, kn, side, -0.12 * th); this._max(hi, kn, side, 0.55 * th); this._max(hi, kn, u, 0.55 * th);
+      this._hinge(hi, kn, an, 1, shin); this._max(kn, an, side, 0.30 * shin); this._min(kn, an, side, -0.30 * shin);
+      this._min(sh, el, f, -0.55 * ua); this._min(sh, el, side, -0.25 * ua); this._hinge(sh, el, ha, -1, fa);
     }
   }
+  // How far b lies from a along v; at least m, at most m of it
+  _along(a, b, v) { const A = this.p[a], B = this.p[b]; return (B.x - A.x) * v[0] + (B.y - A.y) * v[1] + (B.z - A.z) * v[2]; }
+  _min(a, b, v, m) { const e = m - this._along(a, b, v); if (e > 0) this._part(a, b, v[0], v[1], v[2], e * 0.5); }
+  _max(a, b, v, m) { const e = this._along(a, b, v) - m; if (e > 0) this._part(a, b, v[0], v[1], v[2], -e * 0.5); }
+  _hinge(a, b, e, sg, len) {
+    const A = this.p[a], B = this.p[b], r = this._f.r, d = this._f.d, tx = B.x - A.x, ty = B.y - A.y, tz = B.z - A.z; d[0] = (ty * r[2] - tz * r[1]) * sg; d[1] = (tz * r[0] - tx * r[2]) * sg; d[2] = (tx * r[1] - ty * r[0]) * sg;
+    const q = root(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (q < 0.4 * root(tx * tx + ty * ty + tz * tz)) return; for (let i = 0; i < 3; i++) d[i] /= q; this._min(b, e, d, 0.06 * len);
+  }
   _tick(h, heightAt) {
-    const T = this.track, g = heightAt || ((x, z, y) => T.topBelow(x, y + 0.5)), P = this.p;
+    const g = heightAt || this._g, P = this.p, S = this.sticks, M = this.mins, L = this.pull;
     // flesh and muscles: neighbouring joints share their speed, limbs do not rattle
-    for (const [a, b] of this.sticks) { const A = P[a], B = P[b], w = 0.05 / (A.w + B.w), dx = (B.x - B.ox - A.x + A.ox) * w, dy = (B.y - B.oy - A.y + A.oy) * w, dz = (B.z - B.oz - A.z + A.oz) * w; A.ox -= dx * A.w; A.oy -= dy * A.w; A.oz -= dz * A.w; B.ox += dx * B.w; B.oy += dy * B.w; B.oz += dz * B.w; }
-    for (const q of P) { const vx = (q.x - q.ox) * 0.9995, vy = (q.y - q.oy) * 0.9995, vz = (q.z - q.oz) * 0.998; q.ox = q.x; q.oy = q.y; q.oz = q.z; q.x += vx; q.y += vy - G * h * h; q.z += vz; }
-    let mu = MU; { const v = this.speed ?? 9, act = clamp((v - 1.2) / 3.5, 0, 1); mu = this.t < 0.6 ? MU : 0.30 + (MU - 0.30) * clamp((v - 0.5) / 2, 0, 1);      /* limp at the end: the body slides out flat */ const k = this.t < 0.10 ? 0 : 0.012 + 0.05 * act; for (const [a, b, c, l] of this.pull) { const A = P[a], B = P[b], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.hypot(dx, dy, dz) || 1e-6, e = (d - (l + (c - l) * act)) * k; this._part(a, b, dx / d, dy / d, dz / d, -e); } }
+    for (let i = 0; i < S.length; i++) { const A = P[S[i][0]], B = P[S[i][1]], w = 0.05 / (A.w + B.w), dx = (B.x - B.ox - A.x + A.ox) * w, dy = (B.y - B.oy - A.y + A.oy) * w, dz = (B.z - B.oz - A.z + A.oz) * w; A.ox -= dx * A.w; A.oy -= dy * A.w; A.oz -= dz * A.w; B.ox += dx * B.w; B.oy += dy * B.w; B.oz += dz * B.w; }
+    for (let i = 0; i < P.length; i++) { const q = P[i], vx = (q.x - q.ox) * 0.9995, vy = (q.y - q.oy) * 0.9995, vz = (q.z - q.oz) * 0.998; q.ox = q.x; q.oy = q.y; q.oz = q.z; q.x += vx; q.y += vy - G * h * h; q.z += vz; }
+    let mu = MU; { const v = this.speed ?? 9, act = clamp((v - 1.2) / 3.5, 0, 1); mu = this.t < 0.6 ? MU : 0.30 + (MU - 0.30) * clamp((v - 0.5) / 2, 0, 1);      /* limp at the end: the body slides out flat */ const k = this.t < 0.10 ? 0 : 0.012 + 0.05 * act; for (let i = 0; i < L.length; i++) { const s = L[i], A = P[s[0]], B = P[s[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = root(dx * dx + dy * dy + dz * dz) || 1e-6, e = (d - (s[3] + (s[2] - s[3]) * act)) * k; this._part(s[0], s[1], dx / d, dy / d, dz / d, -e); } }
     for (let k = 0; k < 8; k++) {
-      for (const [a, b, L] of this.sticks) { const A = P[a], B = P[b], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.hypot(dx, dy, dz) || 1e-6; this._part(a, b, dx / d, dy / d, dz / d, L - d); }
-      for (const [a, b, L] of this.mins) { const A = P[a], B = P[b], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.hypot(dx, dy, dz) || 1e-6; if (d < L) this._part(a, b, dx / d, dy / d, dz / d, (L - d) * 0.5); }
+      for (let i = 0; i < S.length; i++) { const s = S[i], A = P[s[0]], B = P[s[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = root(dx * dx + dy * dy + dz * dz) || 1e-6; this._part(s[0], s[1], dx / d, dy / d, dz / d, s[2] - d); }
+      for (let i = 0; i < M.length; i++) { const s = M[i], A = P[s[0]], B = P[s[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = root(dx * dx + dy * dy + dz * dz) || 1e-6; if (d < s[2]) this._part(s[0], s[1], dx / d, dy / d, dz / d, (s[2] - d) * 0.5); }
       if (k < 6) this._limits();
-      if (k & 1) P.forEach((q, i) => {
-        const r = RAD[i], y = g(q.x, q.z, q.y); if (q.y - r >= y) return;
-        const s = (g(q.x + 0.15, q.z, q.y) - g(q.x - 0.15, q.z, q.y)) / 0.3, l = Math.hypot(1, s), nx = -s / l, ny = 1 / l, pen = Math.min(0.5, (y + r - q.y) * ny);
+      if (k & 1) for (let i = 0; i < P.length; i++) {
+        const q = P[i], r = RAD[i], y = g(q.x, q.z, q.y); if (q.y - r >= y) continue;
+        const s = (g(q.x + 0.15, q.z, q.y) - g(q.x - 0.15, q.z, q.y)) / 0.3, l = root(1 + s * s), nx = -s / l, ny = 1 / l, pen = Math.min(0.5, (y + r - q.y) * ny);
         const vx = q.x - q.ox, vy = q.y - q.oy, vn = vx * nx + vy * ny; if (vn < -0.03 && k === 1) this.hits.push({ x: q.x, y: q.y - r, z: q.z, v: -vn / h, i });
         // the ground takes the speed into it, whatever is deeper comes out slowly
         const stop = Math.max(0, -vn), push = Math.min(pen, stop + LIFT * h / 4), out = Math.max(0, push - stop); q.x += nx * push; q.y += ny * push; q.ox += nx * out; q.oy += ny * out;
         // sliding friction: never more than the push of the ground allows
-        const tx = ny, ty = -nx, vt = (q.x - q.ox) * tx + (q.y - q.oy) * ty, vz = q.z - q.oz, v = Math.hypot(vt, vz); if (v < 1e-9) return; const f = Math.min(1, mu * push / v); q.x -= tx * vt * f; q.y -= ty * vt * f; q.z -= vz * f;
-      });
-      if (k === 7) for (const q of P) { const z = inside(q.z, this.room, ASIDE * h); if (z !== q.z) q.oz = q.z = z; }
+        const tx = ny, ty = -nx, vt = (q.x - q.ox) * tx + (q.y - q.oy) * ty, vz = q.z - q.oz, v = root(vt * vt + vz * vz); if (v < 1e-9) continue; const f = Math.min(1, mu * push / v); q.x -= tx * vt * f; q.y -= ty * vt * f; q.z -= vz * f;
+      }
+      if (k === 7) for (let i = 0; i < P.length; i++) { const q = P[i], z = inside(q.z, this.room, ASIDE * h); if (z !== q.z) q.oz = q.z = z; }
     }
   }
   drainHits() { const h = this.hits.slice(); this.hits.length = 0; return h; }
@@ -105,9 +114,9 @@ export class LooseBike {
   _tick(h) {
     const m = 17, I = 3.0, T = this.track, flat = Math.min(1, Math.abs(this.roll) / 1.2), squash = 1 - 0.82 * flat; let down = 0;
     this.vy -= G * h; this.x += this.vx * h; this.y += this.vy * h; this.a += this.w * h; const c = Math.cos(this.a), s = Math.sin(this.a);
-    for (const [px, py, pr] of PTS) {
-      const r = pr * squash + 0.04 * flat, rx = px * c - py * squash * s, ry = px * s + py * squash * c, wx = this.x + rx, wy = this.y + ry, g = T.topBelow(wx, wy + 0.6), pen = g + r - wy; if (pen <= 0) continue;
-      const sl = (T.topBelow(wx + 0.2, wy + 0.6) - T.topBelow(wx - 0.2, wy + 0.6)) / 0.4, l = Math.hypot(1, sl), nx = -sl / l, ny = 1 / l, bx = rx - nx * r, by = ry - ny * r; down++;
+    for (let i = 0; i < PTS.length; i++) {
+      const px = PTS[i][0], py = PTS[i][1], pr = PTS[i][2], r = pr * squash + 0.04 * flat, rx = px * c - py * squash * s, ry = px * s + py * squash * c, wx = this.x + rx, wy = this.y + ry, g = T.topBelow(wx, wy + 0.6), pen = g + r - wy; if (pen <= 0) continue;
+      const sl = (T.topBelow(wx + 0.2, wy + 0.6) - T.topBelow(wx - 0.2, wy + 0.6)) / 0.4, l = root(1 + sl * sl), nx = -sl / l, ny = 1 / l, bx = rx - nx * r, by = ry - ny * r; down++;
       const vx = this.vx - this.w * by, vy = this.vy + this.w * bx, vn = vx * nx + vy * ny, cn = bx * ny - by * nx, K = 1 / m + cn * cn / I, e = vn < -1.5 ? 0.25 : 0;
       const jn = Math.max(0, (-(1 + e) * vn + Math.min(3, pen * ny * 0.15 / h)) / K); if (-vn > this.hit) this.hit = -vn;
       const tx = ny, ty = -nx, vt = vx * tx + vy * ty, ct = bx * ty - by * tx, wheel = pr === WHEEL_R && flat < 0.5, jt = clamp(-vt / (1 / m + ct * ct / I), -jn * (wheel ? 0.06 : 0.55), jn * (wheel ? 0.06 : 0.55));

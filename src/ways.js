@@ -33,12 +33,14 @@ export class Ways {
 
   // ---- what a way needs besides the trail: the tunnel and the things in the way, the rival, the dayı on his moped. Fetched when it is first wanted, gone with the map
   get _things() { const d = this.pick; return !!d.loop || (d.id === 'day' && this.day.rule === 'busy'); }
-  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this.rivalOf().id) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
+  // Who the rival is, and what the player rides: when one of the two has changed there must be a new rival, or both would look the same
+  get _pair() { const b = this.g.save.d.look.bike; return `${this.rivalOf().id}|${b?.model}|${b?.paint}`; }
+  get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this._pair) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;
     if (this._things && !this.set) { const { Playset } = await import('./render/playset.js'), s = await Playset.create(w, { wild: WILD.has(w.biome.id) }); if (old()) { s.dispose(); return; } this.set = s; }
     if (d.id === 'chase' && !g.folk?.pool.dayi) { const { Folk } = await import('./render/folk.js'), n = { dayi: 1 }; for (const p of [...(w.track.hunts || []), ...(w.track.people || [])]) n[p.kind] = p.kind === 'teyze' ? 2 : 1; const f = await Folk.create(w, n); if (old()) { f.dispose(); return; } g.folk?.dispose(); g.folk = f; }
-    if (d.id === 'duel' && this.foe?.who !== this.rivalOf().id) { this.foe?.dispose(); this.foe = null; const { Foe } = await import('./render/foe.js'), who = this.rivalOf().id, f = await Foe.create(w, who, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
+    if (d.id === 'duel' && this.foe?.who !== this._pair) { this.foe?.dispose(); this.foe = null; const { Foe } = await import('./render/foe.js'), who = this._pair, f = await Foe.create(w, this.rivalOf().id, g.save.d.look.bike); if (old()) { f.dispose(); return; } this.foe = f; f.who = who; }
   }
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
   async fetch() {
