@@ -62,6 +62,16 @@ One picture, white type on it, a single colour.
 * A trail that is ready while another app or a call is in front waits behind the pause screen (`away`). In the ways without an end the ride stops when nobody has touched anything for 40 seconds (`Ways.seen()`), or it would earn gears all night.
 * `node tools/try/logic.mjs` plays the real game without a page in about a minute: every way on every trail, twenty rounds, the tour through all trails, old and broken saves, interruptions, rewards. `node tools/try/stops.mjs` does the bad moments in the real page. Both end with 1 when something is wrong; run the first after every change of the rules.
 
+## How a ride feels
+
+* `CameraRig._rush()` (`src/render/camera.js`): the faster, the wider, closer and lower the picture (`rush`), more of it in Deli Mod (`mad`), closer in the crouch before a jump (`load`). `kick(v)` opens the picture for half a second (jump, boost, start, finish), `press(v)` is a landing: down and up again. With the shaking switched off in the settings about a third of it is left, and nothing tilts.
+* `FX.slam()` is the blow of a hard landing, `Wind` the pale threads at the edge of the picture: one drawing call that changes only three numbers, and none at all below about 40 km/h.
+* A landing takes no speed: `Run._down()` remembers the speed along the ground, `_carry()` holds it for 0.4 s, and the brake lowers it like the speed itself. Any push that is spread over time has to end by itself, or it comes back much later in the air.
+* Time runs down to 0.7 at the top of a long flight and under the finish arch (`tick()` in `src/game.js`), never less: a picture that stands still is taken for a hang.
+* From a fall to riding again: 1.5 s at most, a tap after 0.5 s.
+* Things close to the bars (`_brush()`, list `closeBy()`) are heard on their side. Within 40 cm they give some flow.
+* `node tools/try/feel.mjs` writes down speed, camera, flights and sounds of a whole ride and takes series of pictures at the moments that are asked for. It rides twice: "NOT the same ride" means that something is left over from the ride before.
+
 ## Never stop while riding
 
 * No new buffers, textures or shaders after the countdown. `Stage.calm()` says whether something large may be done now.

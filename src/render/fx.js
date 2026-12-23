@@ -134,6 +134,27 @@ export class Weather {
 }
 const _f = new THREE.Vector3();
 
+// Air that rushes past: fine pale threads that stand still in the world and are drawn out by the way of the camera. Only at the edge of the picture, never over the rider or the way ahead, and only when it is fast.
+// One list on the graphics chip that never changes, moved by three numbers
+export class Wind {
+  constructor(scene, { count = 220, color = '#ffffff', box = [13, 6.5, 4.6] } = {}) {      // (the box is as narrow as the view of an upright phone)
+    const g = new THREE.InstancedBufferGeometry(), r = rng(31), a = new Float32Array(count * 4); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (let i = 0; i < count * 4; i++) a[i] = r(); g.setAttribute('iR', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count;
+    this.u = { box: { value: new THREE.Vector3(...box) }, cen: { value: new THREE.Vector3() }, way: { value: new THREE.Vector3() }, col: { value: disp(color) }, k: { value: 0 } }; this.v = new THREE.Vector3(); this.k = 0;
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, fog: false,
+      vertexShader: `attribute vec4 iR; uniform vec3 box, cen, way; uniform float k; varying vec2 vU; varying float vA;
+        void main(){ vec3 q = mod( iR.xyz * box - cen + box * 0.5, box ) - box * 0.5 + cen, a = ( viewMatrix * vec4( q, 1.0 ) ).xyz, d = ( viewMatrix * vec4( - way, 0.0 ) ).xyz * ( 0.7 + 0.6 * iR.w ); if( a.z + d.z > - 0.45 ) d *= clamp( ( - 0.45 - a.z ) / max( d.z, 1e-4 ), 0.0, 1.0 );
+          vec3 p = a + d * ( position.x + 0.5 ), s = cross( d, p ); p += normalize( s + vec3( 1e-6, 0.0, 0.0 ) ) * position.y * ( 0.014 - 0.0022 * p.z ); vec4 c = projectionMatrix * vec4( a + d * 0.5, 1.0 ); vec2 n = c.xy / max( c.w, 0.1 ); vU = position.xy * 2.0; gl_Position = projectionMatrix * vec4( p, 1.0 );
+          vA = k * ( 0.5 + 0.5 * iR.w ) * smoothstep( 0.5, 0.95, length( n * vec2( 1.0, 0.7 ) ) ) * smoothstep( 13.0, 7.0, - a.z ); if( a.z > - 1.0 || vA < 0.01 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
+      fragmentShader: 'uniform vec3 col; varying vec2 vU; varying float vA; void main(){ gl_FragColor = vec4( col, vA * ( 1.0 - vU.x * vU.x ) * ( 1.0 - abs( vU.y ) * 0.7 ) ); }' });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 24; this.mesh.visible = false; scene.add(this.mesh);
+  }
+  // k: how strong (0 … 1); V: speed of the camera (m/s)
+  update(dt, cam, V, k) {
+    this.k = damp(this.k, k, k > this.k ? 3 : 5, dt); const on = this.mesh.visible = this.k > 0.02; if (dt > 0) { _f.set(V.vx, V.vy, V.vz); if (_f.lengthSq() < 2500) this.v.lerp(_f, 1 - Math.exp(-10 * dt)); } if (!on) return;
+    const e = cam.matrixWorld.elements; this.u.cen.value.set(e[12] - e[8] * 5.8, e[13] - e[9] * 5.8, e[14] - e[10] * 5.8); this.u.way.value.copy(this.v).multiplyScalar(0.075); this.u.k.value = this.k;
+  }
+}
+
 // Collectible gears: spinning cog wheels with a soft halo
 export function gearGeometry() {
   const s = new THREE.Shape(), T = 10; for (let i = 0; i < T; i++) { const a = i / T * TAU, w = TAU / T; const p = (r, q) => [Math.cos(a + w * q) * r, Math.sin(a + w * q) * r]; for (const [r, q] of [[0.202, 0.0], [0.202, 0.16], [0.262, 0.30], [0.262, 0.66], [0.202, 0.80]]) { const [x, y] = p(r, q); i === 0 && q === 0 ? s.moveTo(x, y) : s.lineTo(x, y); } } s.closePath();
@@ -175,6 +196,8 @@ export const DUST = {
 import { SURF } from '../game/track.js';
 // Water and mud in the air: one description per kind, filled in anew for every piece (the pool only copies the numbers)
 const DROP = { g: 9.8, drag: 0.7, k: 12, align: true, shutter: 0.017, fin: 0.01 }, SHEET = { g: 6.5, drag: 1.4, k: 13, align: true, fin: 0.04 }, FLOCK = { g: 8.5, drag: 0.9, k: 14, fin: 0.04 }, HAZE = { g: 1.2, drag: 2.6, fin: 0.12 }, FLAP = { g: 7.5, drag: 1.2, k: 13, align: true, glow: 1, fin: 0.03 }, LUMP = { g: 9.8, drag: 0.25, floor: true, fin: 0.01 };
+// A hard landing: dust that is blown out flat to both sides and flies along with the bike, grit that jumps up, and on damp ground a fine spray instead
+const PALE = new THREE.Color(1, 0.97, 0.92), FAN = { g: 0.5, drag: 2.3, fin: 0.04 }, GRIT = { g: 10, drag: 0.15, floor: true, fin: 0.01 }, FLAKE = { g: 1.5, drag: 0.35, stretch: 0.8, fin: 0.01 };
 const at = (o, x, y, z, vx, vy, vz, c, a) => { o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.c = c; o.a = a; return o; };
 const WET = ['water', 'mud', 'damp'], styleOf = (id) => DUST[SURF.find((s) => s.id === id)?.dust] || DUST.none;
 
@@ -183,7 +206,8 @@ export class FX {
     this.world = world; this.p = new Particles(world.scene, light); this.over = world.biome.dust || {}; const tint = this.over.track || styleOf(world.biome.surface || 'dirt').track; this.tr = new Trail(world.scene, { tint }); this.tf = new Trail(world.scene, { tint, width: 0.064 }); this.acc = 0; this.stock = 20; this.x = 0; this.foot = new THREE.Vector3();
     // Water and mud of this place. earth: puddles stand in soil and are brown; beads: single drops, at night they catch the lights of the street; tyre: what the two wheels carry along; on: who wants to hear of a splash
     this.earth = world.biome.surface === 'dirt' || world.biome.surface === 'grass'; this.water = this.earth ? [C('#7e6046'), C('#6a4e37'), C('#8d7055')] : world.look?.night ? [C('#b9c4dc'), C('#c8c6d2'), C('#d2c3b0')] : [C('#eef4f8'), C('#e2ebf1'), C('#f6f6f2')]; this.beads = !this.earth && world.look?.night ? [...this.water, ...this.water, C('#ffc98a'), C('#ffab5c'), C('#ff8fbb'), C('#8fdcff')] : this.water; this.mudC = [C('#3d2e23'), C('#4c3929'), C('#2f231b')]; this.mist = this.earth ? C('#b59a7c') : C('#dbe6ee'); this.dense = this.earth ? 0.9 : 0.55; SOIL.uMudW.value.set(this.earth ? '#4a3321' : '#3b362f'); SOIL.uMudD.value.set(this.earth ? '#8f7252' : '#756c5f');      // in town it is the grey dirt of the street
-    this.g = [{ water: 0, mud: 0, damp: 0 }, { water: 0, mud: 0, damp: 0 }]; this.tyre = [{ wet: 0, mud: 0, in: false }, { wet: 0, mud: 0, in: false }]; this.quiet = 0; this.on = null;
+    this.wind = new Wind(world.scene, { color: world.look?.night ? '#c9d4ea' : '#ffffff', count: world.q.grass < 0.6 ? 130 : 220 }); this.fast = 0;      // fast: how much of the wind is seen (game.js)
+    this.g = [{ water: 0, mud: 0, damp: 0 }, { water: 0, mud: 0, damp: 0 }, { water: 0, mud: 0, damp: 0 }]; this.tyre = [{ wet: 0, mud: 0, in: false }, { wet: 0, mud: 0, in: false }]; this.quiet = 0; this.on = null;
     this.weather = (world.biome.weather ? [].concat(world.biome.weather) : []).map((w) => new Weather(world.scene, { ...w, count: Math.round((w.count || 400) * (0.4 + 0.6 * world.q.grass)) }));
     const L = world.track.line; this.steps = []; if (L) for (let i = 0; i < L.n; i++) if (L.step[i]) { const q = this.steps[this.steps.length - 1]; if (q && L.x[i] - q[1] < 0.6) q[1] = L.x[i + 1]; else this.steps.push([L.x[i], L.x[i + 1]]); } this.flights = world.track.features.filter((f) => f.type === 'stairs' || f.type === 'steps');
   }
@@ -262,15 +286,31 @@ export class FX {
     for (let i = 0; i < n; i++) { const a = R.range(0, Math.PI), s = R.range(0.6, 2.4) * power; this.p.add({ x: x + R.range(-0.3, 0.3), y: y + 0.08, z: z + R.range(-0.25, 0.25), vx: Math.cos(a) * s * 1.3 + vx * 0.35, vy: Math.sin(a) * s * (L.hard ? 0.4 : 0.55) + 0.25, vz: R.range(-1, 1) * power * (L.hard ? 1.1 : 0.7), s0: 0.25, s1: R.range(0.9, 1.9) * (0.7 + 0.3 * power) * (L.hard ? 0.7 : 1), life: R.range(0.6, 1.4), a: (L.hard ? 0.46 : 0.42) * (0.4 + 0.6 * thin), drag: 2.6, k: R.int(0, 3), c: R.pick(L.puff), vr: R.range(-1, 1) }); }
     for (let i = Math.round(n * 1.3 * Math.min(1, (L.clodP ?? 0.42) * 2.4)); i > 0; i--) this.clod(x + R.range(-0.3, 0.3), y + 0.05, z, vx * 0.35 + R.range(-2.6, 2.6) * power, R.range(1, 4) * power, L, 1.15);
   }
+  // The blow of a long flight, on top of the burst of every landing. The puffs keep most of the speed of the bike, or they would be behind the camera before anybody has seen them. power: 0 … 1
+  slam(x, y, z, surf, power, vx) {
+    const G = this.ground(x, z, y, this.g[2]), k = 0.7 + 0.5 * power; this.x = x; if (G.water + G.mud > 0.25) { this.splash(x + 0.4, y, z, 0.9 + 0.9 * power, vx * 1.25, G); return; } const L = this.look(surf), pale = this._pale(surf, L), wet = clamp01(G.damp * 1.6 - 0.2), dry = L.hard ? 1 - wet : 1 - 0.65 * wet;
+    // dust (few and large: they cover much of the picture, and phones have to paint every one of them)
+    for (let i = Math.round((9 + 11 * power) * dry * (0.5 + 0.5 * Math.min(1, L.amount))); i > 0; i--) { const q = i % 2 ? 1 : -1, o = at(FAN, x + R.range(-0.4, 0.7), y + 0.12, z + q * R.range(0.1, 0.4), vx * R.range(0.72, 1.0), R.range(0.3, 1.2) * k, q * R.range(0.9, 3.6) * k, R.pick(pale), R.range(0.62, 0.85)); o.s0 = 0.3; o.s1 = R.range(0.9, 1.65) * k; o.life = R.range(0.42, 0.85); o.k = R.int(0, 3); o.vr = R.range(-1.6, 1.6); this.p.add(o); }
+    // what lay on the ground jumps up to the knees
+    for (let i = Math.round((14 + 22 * power) * (L.hard ? 0.5 : 1)); i > 0; i--) { const q = i % 2 ? 1 : -1, o = at(GRIT, x + R.range(-0.4, 0.6), y + 0.06, z + q * R.range(0.02, 0.25), vx * R.range(0.6, 0.98), R.range(1.4, 4.4) * k, q * R.range(0.4, 3.2) * k, R.pick(i % 3 ? L.clod : pale), 1); o.s0 = o.s1 = R.range(0.025, L.hard ? 0.05 : 0.085); o.life = R.range(0.45, 0.95); o.k = R.int(8, 11); o.vr = R.range(-12, 12); this.p.add(o); }
+    if (wet < 0.1) return; // damp ground: the water that stands between the stones flies out as thin sheets to both sides
+    const W = this.water; for (let i = Math.round((9 + 13 * power) * wet * (L.hard ? 1 : 0.4)); i > 0; i--) { const q = i % 2 ? 1 : -1; this.sheet(x + R.range(-0.25, 0.5), y + 0.06, z + q * R.range(0.05, 0.25), vx * R.range(0.72, 0.98), R.range(0.8, 2.3) * k, q * R.range(1.2, 3.9) * k, R.range(0.34, 0.78) * k, R.pick(W), 0.8); }
+    for (let i = Math.round((34 + 46 * power) * wet); i > 0; i--) { const q = i % 2 ? 1 : -1; this.drop(x + R.range(-0.3, 0.5), y + 0.06, z + q * R.range(0, 0.2), vx * R.range(0.6, 0.98), R.range(0.9, 4.2) * k, q * R.range(0.5, 4.6) * k, R.range(0.014, 0.042), R.pick(this.beads), 0.95); }
+    for (let i = Math.round((5 + 7 * power) * wet); i > 0; i--) { const q = i % 2 ? 1 : -1; this.flock(x + R.range(-0.2, 0.4), y + 0.1, z + q * 0.14, vx * R.range(0.7, 0.95), R.range(0.8, 2.4) * k, q * R.range(1.0, 3.2) * k, R.range(0.32, 0.62) * k, R.pick(W), 0.85); if (i % 2) this.haze(x + R.range(-0.3, 0.4), y + 0.14, z + q * 0.2, vx * 0.85, R.range(0.3, 0.9), q * R.range(0.8, 2.6), R.range(0.8, 1.4), 0.2); }
+  }
+  // The dust of a ground with the sun on it, lighter than the ground itself (or nobody would see it). Mixed once for every ground
+  _pale(id, L) { const M = this.pales || (this.pales = {}); return M[id] || (M[id] = L.puff.map((c) => new THREE.Color(c.r ?? c[0] ?? 0.6, c.g ?? c[1] ?? 0.6, c.b ?? c[2] ?? 0.6).lerp(PALE, 0.42))); }
   sparks(x, y, z, n = 14, vx = 0) { for (let i = 0; i < n; i++) this.p.add({ x, y, z, vx: vx * 0.4 + R.range(-3, 3), vy: R.range(0.5, 4.5), vz: R.range(-2, 2), s0: 0.05, s1: 0.02, stretch: 4, align: true, k: 6, c: SPARK, glow: true, life: R.range(0.2, 0.6), g: 9, fin: 0.01 }); }
   // A small ring of sparks that opens towards the side and towards the camera behind; never so bright that it hides the rider
   pickup(x, y, z = 0) { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, c = Math.cos(a); this.p.add({ x: x + 0.25, y, z, vx: 3 + c * 1.4, vy: Math.sin(a) * 2.7, vz: c * 2.7, s0: 0.10, s1: 0.015, k: 7, c: GOLD, glow: true, life: 0.42, drag: 3.2, fin: 0.01 }); } this.p.add({ x: x + 0.3, y, z, s0: 0.25, s1: 0.95, k: 7, c: GOLD, glow: true, a: 0.16, life: 0.24, fin: 0.01 }); }
   // Paper that comes down from above over the whole width of the street
   paper(x, y, n = 10) { for (let i = 0; i < n; i++) this.p.add({ x: x + R.range(-1.6, 1.6), y: y + R.range(0, 1.6), z: R.range(-2.8, 2.2), vx: R.range(-0.6, 0.6), vy: R.range(-2.6, 0.4), vz: R.range(-0.9, 0.9), s0: R.range(0.10, 0.19), life: R.range(1.4, 2.4), g: 3.4, drag: 1.7, k: 5, stretch: 0.7, c: R.pick(CONF), vr: R.range(-9, 9), fin: 0.02 }); }
   // dir: leans back (+) or forward (-); vz: thrown across the street; big: size of the pieces
+  // Confetti that comes down around the rider and keeps up with him for a while (vx, vy: his speed)
+  shower(x, y, z, n, vx, vy) { for (; n > 0; n--) { const o = at(FLAKE, x + R.range(-3.2, 3.4), y + R.range(0.5, 3.0), z + R.range(-2.4, 2.4), vx * R.range(0.86, 1.03), vy + R.range(-1.0, 0.8), R.range(-0.7, 0.7), R.pick(CONF), 1); o.s0 = o.s1 = R.range(0.12, 0.2); o.life = R.range(1.4, 2.4); o.k = 5; o.vr = R.range(-11, 11); this.p.add(o); } }
   confetti(x, y, z, n = 60, dir = 0, vz = 0, big = 1) { for (let i = 0; i < n; i++) { const a = Math.PI / 2 + dir + R.range(-0.5, 0.5), s = R.range(4, 11); this.p.add({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: vz + R.range(-2.5, 2.5), s0: R.range(0.06, 0.11) * big, life: R.range(1.6, 3.2), g: 5.2, drag: 1.4, k: 5, stretch: 0.8, c: R.pick(CONF), vr: R.range(-12, 12), fin: 0.01 }); } }
   bits(x, y, z, color, n = 18, power = 1) { const cs = [].concat(color).map((c) => new THREE.Color(c)); for (let i = 0; i < n; i++) this.p.add({ x: x + R.range(-0.2, 0.2), y: y + R.range(-0.1, 0.4), z: z + R.range(-0.2, 0.2), vx: R.range(-1, 5) * power, vy: R.range(1, 5) * power, vz: R.range(-2.5, 3), s0: R.range(0.05, 0.15), life: R.range(0.8, 1.6), g: 10, k: 4, c: R.pick(cs), vr: R.range(-12, 12), floor: true, fin: 0.01 }); }
-  update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); }
+  update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); this.wind.update(dt, cam, this.p.cam, this.fast); }
   reset() { this.p.clear(); this.tr.clear(); this.tf.clear(); for (const t of this.tyre) { t.wet = t.mud = 0; t.in = false; } }
 }
 const SPARK = new THREE.Color(8, 3.6, 1.0), GOLD = new THREE.Color(3.2, 1.7, 0.35), CONF = ['#f0420e', '#ff5a2a', '#f4f4f0', '#f4f4f0', '#3d474d'].map(C);      // confetti in the colours of the race: orange-red, white, asphalt
