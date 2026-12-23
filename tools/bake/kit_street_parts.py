@@ -1,6 +1,7 @@
 """Building blocks of the street kit: beams, rounded boxes, turned parts, bent sheets with holes, vehicle shells, and the materials that
 only street furniture, vehicles and race dressing need. Axes as everywhere: x right, y into the picture, z up; metres."""
 import math
+from contextlib import contextmanager
 import numpy as np
 from scipy.spatial import Delaunay
 import surf as S
@@ -132,7 +133,7 @@ def rbox(b, x0, x1, y0, y1, z0, z1, mat, r=0.008, skip='', along='x', rnd=None, 
             if has['y'][i] and has['z'][j]: P = [pt('y', 0, i, j), pt('z', 0, i, j), pt('z', 1, i, j), pt('y', 1, i, j)]; put(P[::-1] if not sg else P, mat, 1)
             if has['x'][i] and has['z'][j]: P = [pt('z', i, 0, j), pt('x', i, 0, j), pt('x', i, 1, j), pt('z', i, 1, j)]; put(P[::-1] if not sg else P, mat, 2)
             for k in (0, 1):
-                if has['x'][i] and has['y'][j] and has['z'][k]: P = [pt('x', i, j, k), pt('y', i, j, k), pt('z', i, j, k)]; put(P if (i + j + k) % 2 == 0 else P[::-1], mat, 1)
+                if has['x'][i] and has['y'][j] and has['z'][k]: P = [pt('x', i, j, k), pt('y', i, j, k), pt('z', i, j, k)]; put(P[::-1] if (i + j + k) % 2 == 0 else P, mat, 1)
 
 
 def beam(b, p, q, w, h, mat, up=(0, 0, 1), r=0.006, skip='', rnd=None, end=None):
@@ -166,7 +167,7 @@ def skin(b, rows, mat, closed=False, uv=None, two=False, rnd=0.5, flip=False, so
     for j in range(m - 1):
         for i in range(n if closed else n - 1):
             k = (i + 1) % n; t = ((i / (n - 1 + closed), j / (m - 1)), ((i + 1) / (n - 1 + closed), j / (m - 1)), ((i + 1) / (n - 1 + closed), (j + 1) / (m - 1)), (i / (n - 1 + closed), (j + 1) / (m - 1))); t = [(uv[0] * a, uv[1] * c) for a, c in t] if uv else t; q = (rows[j][i], rows[j][k], rows[j + 1][k], rows[j + 1][i]); ma = mat(i, j) if callable(mat) else mat; b.face(q, ma, t, rnd, flip, sid if soft else 0)
-            if two: b.face(q, ma, t, rnd, not flip, sid + 1 if soft else 0)
+            if two: b.face(q[1:] + q[:1], ma, [*t[1:], t[0]], rnd, not flip, sid + 1 if soft else 0)      # along the same diagonal as the front
 
 
 def sweep(b, path, prof, mat, closed=False, up=(0, 0, 1), caps=False, uvk=1.0):
@@ -538,7 +539,8 @@ def basket(b, x, y, z, r0, r1, h, mat, n=14, rim=0.012, oval=1.0, inner=None):
     pt = lambda i, r, zz: (x + r * math.cos(k[i]), y + r * oval * math.sin(k[i]), zz)
     for i in range(n):
         for j in range(m): a, c = j / m, (j + 1) / m; ra, rc = r0 + (r1 - r0) * a ** 0.8, r0 + (r1 - r0) * c ** 0.8; b.face((pt(i, ra, z + h * a), pt(i + 1, ra, z + h * a), pt(i + 1, rc, z + h * c), pt(i, rc, z + h * c)), mat, ((L * i / n, h * a), (L * (i + 1) / n, h * a), (L * (i + 1) / n, h * c), (L * i / n, h * c)), 0.5, False, sid)
-        b.face((pt(i + 1, r1 * .97, z + h), pt(i, r1 * .97, z + h), pt(i, r0 + (r1 - r0) * .5, z + h * .45), pt(i + 1, r0 + (r1 - r0) * .5, z + h * .45)), inner or mat, ((0, h), (L / n, h), (L / n, 0), (0, 0)), 0.5, False, sid + 1)
+        b.face((pt(i + 1, r1 * .97, z + h), pt(i, r1 * .97, z + h), pt(i, r0 + (r1 - r0) * .5, z + h * .45), pt(i + 1, r0 + (r1 - r0) * .5, z + h * .45)), inner or mat, ((0, h), (L / n, h), (L / n, 0), (0, 0)), 0.5, True, sid + 1)
+    b.face([pt(i, r0 + (r1 - r0) * .5, z + h * .45) for i in range(n)], inner or mat, None, 0.5)
     b.tube([pt(i, r1, z + h) for i in range(n)], rim, mat, 5, closed=True)
 
 
@@ -563,7 +565,43 @@ def cloth2(b, f, nu, nv, mat, back=None, t=0.004, uvs=(1, 1)):
     for k, m, fl in ((0.5, mat, False), (-0.5, back or mat, True)):
         H = G + n * t * k; sid = b._sid()
         for j in range(nv):
-            for i in range(nu): b.face((H[j, i], H[j, i + 1], H[j + 1, i + 1], H[j + 1, i]), m, [((i + a) / nu * uvs[0], (j + c) / nv * uvs[1]) for a, c in ((0, 0), (1, 0), (1, 1), (0, 1))], 0.5, fl, sid)
+            for i in range(nu):
+                q = (H[j, i], H[j, i + 1], H[j + 1, i + 1], H[j + 1, i]); w = [((i + a) / nu * uvs[0], (j + c) / nv * uvs[1]) for a, c in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                b.face(q[1:] + q[:1] if fl else q, m, w[1:] + w[:1] if fl else w, 0.5, fl, sid)      # the back is split along the same diagonal as the front, otherwise the two cut through each other
+
+
+# ---------------------------------------------------------------------------------------------------- sides that are seen from the valley, from below and in the mirror
+@contextmanager
+def apart(b, seed=9001):
+    """New parts built inside draw their own random numbers: everything that is built after them stays exactly as it was."""
+    old, b.r = b.r, np.random.default_rng(seed)
+    try: yield b
+    finally: b.r = old
+
+
+def lid(b, n, mat, pieces=1, first=False, rnd=0.5):
+    """Closes the open end of the tube that was built last (n sides, `pieces` lengths; first: its beginning). Draws no random number."""
+    k = len(b.f) - n * (pieces if first else 1); ring = [b.v[b.f[k + i][(3 if b.flipped else 0) if first else (0 if b.flipped else 3)]] for i in range(n)]; i0 = len(b.v); b.v += ring; b.anim += [b.anim[b.f[k + i][0]] for i in range(n)]
+    f = list(range(i0, i0 + n)); b.f.append(f[::-1] if first != b.flipped else f); b.mi.append(b.mat(mat)); b.uv.append([(0.0, 0.0)] * n); b.rn.append(rnd); b.sm.append(0)
+
+
+def backs(b, names=None, t=0.003, start=0, end=None, where=None, mat=None):
+    """Gives thin things (leaves, boards, flags, straps) a back: every face from `start` to `end` whose material is one of `names` ('x*': begins with x)
+    once more, turned round, t metres behind the front, split along the same diagonal. where(centre, normal) → bool picks; mat: another material."""
+    end = len(b.f) if end is None else end; ok = lambda q: names is None or any(q == k or (k[-1] == '*' and q.startswith(k[:-1])) for k in names); pick = [i for i in range(start, end) if ok(b.mats[b.mi[i]].name)]; N = {}; K = {}; S_ = {}
+    for i in pick:
+        P_ = np.array([b.v[k] for k in b.f[i]]); n = np.zeros(3)
+        for k in range(1, len(P_) - 1): n += np.cross(P_[k] - P_[0], P_[k + 1] - P_[0])
+        K[i] = (P_, n)
+        for p in P_: k = (b.sm[i] or -i - 1, *np.round(p * 5000).astype(int).tolist()); N[k] = N.get(k, 0) + n
+    for i in pick:
+        P_, n = K[i]; L = np.linalg.norm(n)
+        if L < 1e-10 or (where and not where(P_.mean(0), n / L)): continue
+        o = [0, *range(len(P_) - 1, 0, -1)]; base = len(b.v)
+        for j in o:
+            q = N[(b.sm[i] or -i - 1, *np.round(P_[j] * 5000).astype(int).tolist())]; l = np.linalg.norm(q); q = q / l if l > 1e-10 else n / L; q = q if q @ n > 0.3 * L else n / L; b.v.append(tuple(P_[j] - q * t)); b.anim.append(b.anim[b.f[i][j]])
+        if b.sm[i] and b.sm[i] not in S_: S_[b.sm[i]] = b._sid()
+        b.f.append(list(range(base, base + len(o)))); b.mi.append(b.mat(mat) if mat else b.mi[i]); b.uv.append([b.uv[i][j] for j in o]); b.rn.append(b.rn[i]); b.sm.append(S_[b.sm[i]] if b.sm[i] else 0)
 
 
 def kilim(name, seed=0, palette=('#a8322a', '#e8d9b4', '#23415c', '#d39a35', '#3b2520'), n=5, m=7):

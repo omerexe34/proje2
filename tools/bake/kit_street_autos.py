@@ -72,7 +72,7 @@ def arch(cx, cz, r, z0, n=11, flat=None):
 
 
 def arches(b, sh, faces, m, body, lip=0.012, deep=0.26):
-    for L in faces: sh.ring('f', L[::-1], [(0.030, 0.0), (0.024, lip), (0.004, lip), (0.0, 0.0)], body, False); sh.ring('f', L[::-1], [(0.0, 0.001), (0.0, -deep)], m.under, False)
+    for L in faces: sh.ring('f', L[::-1], [(0.030, 0.0), (0.024, lip), (0.004, lip), (0.0, 0.0)], body, False); sh.ring('f', L[::-1], [(0.0, 0.001), (0.0, -deep)], m.under, False); b.face([sh.pt('f', x, z, -deep + 0.004) for x, z in L[::-1]], m.under, None, 0.5)      # … and its inner end: no view through the car above the tyre
 
 
 def plate_(b, M4, m, w=0.46, h=0.10):
@@ -89,7 +89,11 @@ def handle(b, sh, f, a, c, m, w=0.13):
     with b.at(m=sh.mat(f, a, c)): rbox(b, -w / 2, w / 2, -0.030, -0.016, -0.009, 0.011, m, 0.005, 'b'); rbox(b, -w / 2, -w / 2 + 0.022, -0.018, 0.004, -0.010, 0.012, m, 0.003, 'b'); rbox(b, w / 2 - 0.034, w / 2, -0.020, 0.004, -0.013, 0.015, m, 0.004, 'b')
 
 
-def floor(b, x0, x1, y, z, m): b.quad((x0, -y, z), (x1, -y, z), (x1, y, z), (x0, y, z), m.under)
+def floor(b, x0, x1, y, z, m, w=None, over=0.12, dip=0.0, rise=0.05):
+    """Dark floor behind the wheel arches, and the underside for the mirror and the valley. w: half its width; dip: lower between the ends;
+    rise: the ends follow the skirt upwards."""
+    b.quad((x0, -y, z), (x1, -y, z), (x1, y, z), (x0, y, z), m.under); w = w or y + 0.20; z -= 0.012; L = [(x0 - over, z + rise, w * 0.84), (x0 + 0.3, z - dip, w), (x1 - 0.3, z - dip, w), (x1 + over, z + rise, w * 0.84)] if rise else [(x0 - over, z, w), (x1 + over, z, w)]
+    for (a, c, u), (e, d, v) in zip(L[:-1], L[1:]): b.quad((a, u, c), (e, v, d), (e, -v, d), (a, -u, c), m.under, 0.5); c += 0.004; d += 0.004; b.quad((a, -u, c), (e, -v, d), (e, v, d), (a, u, c), m.under, 0.5)
 
 
 # ---------------------------------------------------------------------------------------------------- saloon and taxi
@@ -107,7 +111,7 @@ def saloon(name='car_saloon', taxi=False, seed=21):
         sq = lambda q, a, c, f: ((f == 0) & (np.abs(c - 0.545) < 0.050) & ((np.floor(a / 0.05) + np.floor((c - 0.495) / 0.05)) % 2 > 0)).astype(np.float32) * step(np.abs(a - 0.10), 0.93, 0.92); wt = lambda q, a, c, f: ((f == 0) & (np.abs(c - 0.545) < 0.050)).astype(np.float32) * step(np.abs(a - 0.10), 0.93, 0.92); body = P.carpaint('taxi', '#f2b21c', 0.0, [('#efeae0', wt, 0), ('#1b1b1d', sq, 0)], lines, 0.40, 0.05, 0.22, seed)
     else: body = P.carpaint('saloon', '#efeae0', 1.0, None, lines, 0.45, 0.18, 0.24, seed)
     sh = Shell(b, (-L, L), (-W, W), (0.24, zb), 0.10, 0.085, 0.07, tub, xs=[-1.90, -1.62, -1.4, -1.1, -0.9, -0.62, -0.3, 0.0, 0.3, 0.6, 0.86, 1.1, 1.35, 1.6, 1.90], ny=6, zs=[0.24, 0.34, 0.45, 0.55, 0.64, 0.74, 0.83])
-    grille = rrect(-0.485, 0.485, 0.60, 0.80, 0.03, 2); sh.face('f', body, [ha, hr]); sh.face('t', body, only=[(-2, -0.6), (0.86, 2)]); sh.face('l', body, [grille]); sh.face('r', body); sh.rounds(body, 'br'); sh.face('b', body); arches(b, sh, (fa, ra), m, body)
+    grille = rrect(-0.485, 0.485, 0.60, 0.80, 0.03, 2); sh.face('f', body, [ha, hr]); sh.face('t', body, only=[(-2, -0.6), (0.86, 2)]); sh.face('l', body, [grille]); sh.face('r', body); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body)
     # grille with chrome bars, headlamps, indicators
     sh.ring('l', grille, [(0.020, 0.0), (0.016, 0.014), (0.002, 0.014), (-0.002, -0.045)], m.chrome); sh.pane('l', grille, 0.045, m.black)
     for i in range(6): z = 0.628 + i * 0.029; bar(b, sh, 'l', [(-0.48, z), (0.0, z), (0.48, z)], 0.014, 0.004, m.chrome, -0.02)
@@ -134,7 +138,7 @@ def saloon(name='car_saloon', taxi=False, seed=21):
     gh = Shell(b, (x0, x1), (-gw, gw), (z0, z1), 0.10, 0.10, 0.07, house, xs=[x0 + 0.10, -0.5, -0.2, 0.17, 0.5, 0.85, x1 - 0.10], ny=5, zs=[z0, 1.0, 1.15, z1 - 0.07])
     w1 = rpoly([(-0.665, 0.915), (0.115, 0.915), (0.115, 1.305), (-0.665, 1.305)], 0.030, 2); w2 = rpoly([(0.215, 0.915), (0.93, 0.915), (0.93, 1.305), (0.215, 1.305)], [0.03, 0.05, 0.05, 0.03], 2); ws = rrect(-0.605, 0.605, 0.935, 1.310, 0.055, 2); rw = rrect(-0.565, 0.565, 0.955, 1.300, 0.06, 2)
     top = P.carpaint('taxi_top' if taxi else 'saloon_top', '#f2b21c' if taxi else '#efeae0', 0.0 if taxi else 1.0, None, None, 0.35, 0.10, 0.24, seed + 1); glass = P.cabin('saloon_glass', 0.66, 0.90, 1.37, seats=[(-0.02, -0.62, -0.10, 1.10, 0.18), (-0.02, 0.10, 0.62, 1.10, 0.18), (0.78, -0.6, 0.6, 1.08, 0.2)], wheel=(-0.38, -0.34, 0.99, 0.19), far=((-0.62, 0.10), (0.24, 0.85)), seat='#7a3a2a' if not taxi else '#3c3a38', ends=(-0.62, 1.10))
-    gh.face('f', top, [w1, w2]); gh.face('l', top, [ws]); gh.face('r', top, [rw]); gh.face('t', top); gh.rounds(top, 'br'); gh.face('b', top)
+    gh.face('f', top, [w1, w2]); gh.face('l', top, [ws]); gh.face('r', top, [rw]); gh.face('t', top); gh.rounds(top); gh.face('b', top)
     for q in (w1, w2): gh.window('f', q, glass, m.seal, 0.022, 0.012, 0.006, chrome=m.chrome)
     gh.window('l', ws, glass, m.seal, 0.018, 0.014, 0.007, (5, 3), chrome=m.chrome); gh.window('r', rw, glass, m.seal, 0.018, 0.014, 0.007, (5, 3), chrome=m.chrome)
     b.tube([gh.pt('f', -0.47, 0.915, -0.012), gh.pt('f', -0.47, 1.10, -0.012), gh.pt('f', -0.47, 1.305, -0.012)], 0.009, m.chrome, 5)                              # quarter light
@@ -187,7 +191,7 @@ def citycar(name='car_city', seed=23):
     lines = dict(f=[[(d0, 0.95), (d0, 0.45), (d0 + 0.06, 0.32), (d1, 0.32), (d1, 0.95)]], t=[[(-1.36, -0.40), (-0.86, -0.50), (-0.86, 0.50), (-1.36, 0.40), (-1.36, -0.40)]], r=[[(-0.42, 0.80), (-0.40, 0.46), (0.40, 0.46), (0.42, 0.80)]], l=[[(-0.42, 0.40), (0.42, 0.40)]])
     two = ('#e4dac6', lambda q, a, c, f: (f != 1) * step(c, 0.607, 0.601), 0.0); body = P.carpaint('citycar', '#efeae0', 1.0, two, lines, 0.45, 0.10, 0.18, seed, 0.18, 0.55)
     sh = Shell(b, (-L, L), (-W, W), (z00, zb), 0.17, 0.14, 0.11, tub, xs=[-1.35, -1.18, -0.98, -0.78, -0.55, -0.25, 0.05, 0.3, 0.55, 0.78, 0.98, 1.18, 1.35], ny=6, zs=[z00, 0.31, 0.40, 0.50, 0.60, 0.68, 0.75])
-    sh.face('f', body, [ha, hr]); sh.face('t', body, only=[(-2, -0.5), (0.9, 2)]); sh.face('l', body); sh.face('r', body); sh.rounds(body, 'br'); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.014, 0.24); floor(b, -1.35, 1.35, 0.42, 0.25, m)
+    sh.face('f', body, [ha, hr]); sh.face('t', body, only=[(-2, -0.5), (0.9, 2)]); sh.face('l', body); sh.face('r', body); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.014, 0.24); floor(b, -1.35, 1.35, 0.42, 0.25, m)
     bar(b, sh, 'f', [(x, 0.604) for x in (-1.32, -1.0, -0.6, -0.2, 0.2, 0.6, 1.0, 1.32)], 0.020, 0.009, m.chrome); bar(b, sh, 'l', [(y, 0.604) for y in (-0.52, -0.26, 0, 0.26, 0.52)], 0.020, 0.009, m.chrome)
     for y in (-0.42, 0.42): round_lamp(b, sh.mat('l', y, 0.690), 0.088, m, m.lamp); round_lamp(b, sh.mat('l', y * 1.05, 0.475), 0.032, m, m.amber, n=10); round_lamp(b, sh.mat('r', y * 1.12, 0.60), 0.048, m, m.red, n=12); round_lamp(b, sh.mat('r', y * 1.12, 0.49), 0.032, m, m.amber, n=10)
     for z in (0.40, 0.435): bar(b, sh, 'l', [(-0.17, z), (0.17, z)], 0.016, 0.003, m.black, 0.0)
@@ -200,7 +204,7 @@ def citycar(name='car_city', seed=23):
     gh = Shell(b, (x0, x1), (-gw, gw), (z0, z1), 0.13, 0.12, 0.09, house, xs=[x0 + 0.13, -0.40, -0.1, 0.24, 0.55, 0.85, x1 - 0.13], ny=6, zs=[z0, 0.95, 1.10, z1 - 0.09])
     w1 = rpoly([(-0.56, 0.885), (0.235, 0.885), (0.235, 1.245), (-0.56, 1.245)], 0.045, 3); w2 = rpoly([(0.345, 0.885), (0.98, 0.885), (0.98, 1.235), (0.345, 1.235)], [0.045, 0.09, 0.12, 0.045], 3); ws = rrect(-0.46, 0.46, 0.900, 1.250, 0.075, 3); rw = rrect(-0.40, 0.40, 0.955, 1.225, 0.08, 2)
     top = P.carpaint('citycar_top', '#efeae0', 1.0, None, dict(f=[[(0.29, 0.82), (0.29, 1.30)]]), 0.3, 0.06, 0.18, seed + 1); glass = P.cabin('citycar_glass', 0.54, 0.88, 1.33, seats=[(0.05, -0.50, -0.08, 1.06, 0.2), (0.05, 0.08, 0.50, 1.06, 0.2), (0.72, -0.5, 0.5, 1.02, 0.25)], wheel=(-0.30, -0.28, 0.95, 0.18), far=((-0.55, 0.22), (0.36, 0.95)), seat='#b5402e', ends=(-0.55, 1.05))
-    gh.face('f', top, [w1, w2]); gh.face('l', top, [ws]); gh.face('r', top, [rw]); gh.face('t', top); gh.rounds(top, 'br'); gh.face('b', top)
+    gh.face('f', top, [w1, w2]); gh.face('l', top, [ws]); gh.face('r', top, [rw]); gh.face('t', top); gh.rounds(top); gh.face('b', top)
     for q in (w1, w2): gh.window('f', q, glass, m.seal, 0.018, 0.012, 0.006, chrome=m.chrome)
     gh.window('l', ws, glass, m.seal, 0.015, 0.014, 0.007, (5, 3), chrome=m.chrome); gh.window('r', rw, glass, m.seal, 0.015, 0.014, 0.007, (4, 3))
     for y0, y1 in ((-0.06, -0.38), (0.34, 0.02)): b.tube([gh.pt('l', y0, 0.875, 0.02), gh.pt('l', (y0 + y1) / 2, 1.00, 0.020), gh.pt('l', y1, 1.09, 0.014)], 0.005, m.black, 4)
@@ -227,7 +231,7 @@ def van(name='van_delivery', seed=24):
     im = canvas(1024, 380, (0, 0, 0, 0)); van_sign(im); two = ('#e6dcc9', lambda q, a, c, f: step(c - np.where(f == 2, vee(a), 1.031), -0.003, 0.003) * (f != 1) + (f == 1), 0.0); body = P.carpaint('van', '#efeae0', 1.0, two, lines, 0.50, 0.16, 0.20, seed, 0.28, 0.80, extra=rib, decals=[('f', 0.0, 1.80, 1.07, 1.74, im)])
     sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.16, 0.13, 0.10, box, xs=[-1.96, -1.66, -1.32, -0.98, -0.6, -0.2, 0.2, 0.6, 0.95, 1.24, 1.6, 1.96], ny=6, zs=[z0, 0.42, 0.55, 0.70, 0.86, 1.02, 1.28, 1.56, z1 - 0.10])
     dw = rpoly([(-0.92, 1.09), (-0.27, 1.09), (-0.27, 1.70), (-0.92, 1.70)], 0.045, 3); qw = rpoly([(-1.62, 1.09), (-1.06, 1.09), (-1.06, 1.70), (-1.62, 1.70)], [0.05, 0.045, 0.045, 0.05], 3); ws = rrect(-0.655, 0.655, 1.06, 1.70, 0.09, 2); rws = [rrect(-0.60, -0.08, 1.12, 1.66, 0.06, 2), rrect(0.08, 0.60, 1.12, 1.66, 0.06, 2)]
-    sh.face('f', body, [ha, hr, dw, qw]); sh.face('l', body, [ws]); sh.face('r', body, rws); sh.face('t', P.matte(body)); sh.rounds(body, 'br'); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.014, 0.26); floor(b, -1.9, 1.9, 0.52, 0.33, m)
+    sh.face('f', body, [ha, hr, dw, qw]); sh.face('l', body, [ws]); sh.face('r', body, rws); sh.face('t', P.matte(body)); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.014, 0.26); floor(b, -1.9, 1.9, 0.52, 0.33, m)
     glass = P.cabin('van_glass', 0.74, 1.05, 1.85, seats=[(-0.42, -0.62, -0.10, 1.42, 0.12), (-0.42, 0.10, 0.62, 1.42, 0.12)], wheel=(-0.92, -0.34, 1.16, 0.20), far=((-1.6, -1.06), (-0.90, -0.30)), seat='#4a4038', ends=(-1.7, 9), tone='#1f2226'); sh.window('f', dw, glass, m.seal, 0.020, 0.014, 0.007); sh.window('f', qw, glass, m.seal, 0.020, 0.014, 0.007); sh.window('l', ws, glass, m.seal, 0.016, 0.018, 0.008, (5, 3), chrome=m.chrome); [sh.window('r', q, glass, m.seal, 0.016, 0.014, 0.007) for q in rws]; b.tube([sh.pt('f', -0.72, 1.09, -0.010), sh.pt('f', -0.72, 1.70, -0.010)], 0.008, m.seal, 5)
     bar(b, sh, 'f', [(x, 1.03) for x in (0.92, 1.3, 1.92)], 0.030, 0.012, m.black)                                                                      # rail of the sliding door
     for y in (-0.58, 0.58): round_lamp(b, sh.mat('l', y, 0.755), 0.092, m, m.lamp); round_lamp(b, sh.mat('l', y, 0.595), 0.034, m, m.amber, n=10); q = rrect(y * 1.09 - 0.05, y * 1.09 + 0.05, 0.62, 0.90, 0.02, 2); sh.ring('r', q, [(0.010, 0), (0.006, 0.014), (-0.003, 0.012)], m.chrome); sh.pane('r', q, -0.012, m.red)
@@ -286,7 +290,7 @@ def minibus(name='minibus', seed=25):
     body = P.carpaint('minibus', '#efeae0', 1.0, [('#e4dac6', upper, 0.0), ('#e4dac6', band, 0.0)], lines, 0.50, 0.20, 0.20, seed, 0.30, 0.95, extra=rib, decals=[('f', -0.50, 1.95, 1.135, 1.245, im), ('r', -0.70, 0.70, 2.07, 2.24, say)])
     sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.24, 0.17, 0.16, box, xs=[-2.54, -2.2, -1.78, -1.38, -0.98, -0.56, 0.0, 0.55, 1.1, 1.52, 1.95, 2.25, 2.54], ny=6, zs=[z0, 0.52, 0.70, 0.88, 1.10, bl, 1.55, 1.85, 2.08, z1 - 0.16])
     zz = (1.30, 2.06); X = [(-2.20, -1.46), (-1.30, -0.66), (-0.52, 0.18), (0.30, 1.00), (1.12, 1.82), (1.94, 2.40)]; wins = [rpoly([(a, zz[0]), (c, zz[0]), (c, zz[1]), (a, zz[1])], [0.08, 0.08, 0.10, 0.10], 3) for a, c in X]
-    ws = rrect(-0.76, 0.76, 1.27, 2.02, 0.12, 3); rw = rrect(-0.38, 0.38, 1.36, 2.02, 0.10, 3); rw2 = [rrect(s * 0.62 - 0.14, s * 0.62 + 0.14, 1.36, 2.02, 0.08, 2) for s in (-1, 1)]; sh.face('f', body, [ha, hr, *wins]); sh.face('l', body, [ws]); sh.face('r', body, [rw, *rw2]); sh.face('t', P.matte(body)); sh.rounds(body, 'br'); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.018, 0.30); floor(b, -2.5, 2.5, 0.60, 0.40, m)
+    ws = rrect(-0.76, 0.76, 1.27, 2.02, 0.12, 3); rw = rrect(-0.38, 0.38, 1.36, 2.02, 0.10, 3); rw2 = [rrect(s * 0.62 - 0.14, s * 0.62 + 0.14, 1.36, 2.02, 0.08, 2) for s in (-1, 1)]; sh.face('f', body, [ha, hr, *wins]); sh.face('l', body, [ws]); sh.face('r', body, [rw, *rw2]); sh.face('t', P.matte(body)); sh.rounds(body); sh.face('b', body); arches(b, sh, (fa, ra), m, body, 0.018, 0.30); floor(b, -2.5, 2.5, 0.60, 0.40, m, 0.87, 0.18, 0.042, 0.02)
     glass = P.cabin('minibus_glass', 0.88, bl, 2.28, seats=[(-1.05, -0.66, -0.14, 1.72, 0.12)] + [(x, y0, y1, 1.70, 0.10) for x in (-0.12, 0.62, 1.36, 2.05) for y0, y1 in ((-0.72, -0.12), (0.12, 0.72))], wheel=(-1.62, -0.38, 1.36, 0.24), far=[(a, c) for a, c in X[1:]], seat='#3f5d74', ends=(-2.2, 2.55), lit=0.9)
     for i, q in enumerate(wins): sh.window('f', q, glass, m.seal, 0.018, 0.020, 0.008)
     sh.window('l', ws, glass, m.seal, 0.016, 0.022, 0.009, (6, 4), chrome=m.chrome); sh.window('r', rw, glass, m.seal, 0.016, 0.016, 0.008, (3, 3)); [sh.window('r', q, glass, m.seal, 0.016, 0.014, 0.008) for q in rw2]
@@ -329,13 +333,13 @@ def tram(name='tram_old', seed=26):
     sh = Shell(b, (-L, L), (-W, W), (z0, z1), 0.42, 0.30, 0.24, box, xs=[-3.63, -3.26, -2.85, -2.4, -1.85, -1.24, -0.62, 0.0, 0.62, 1.24, 1.85, 2.4, 2.85, 3.26, 3.63], ny=6, zs=[z0, 0.80, 1.0, 1.24, 1.465, 1.7, 2.1, 2.5, z1 - 0.24], m=4)
     wood = P.timber('tram_wood', '#8a5227', 0.05, 3, rough=0.40, knots=0.3); wn = [(-2.72 + 0.915 * i + 0.055, -2.72 + 0.915 * (i + 1) - 0.0) for i in range(6)]; wins = [rpoly([(a, 1.60), (c, 1.60), (c, 2.46), (a, 2.46)], [0.02, 0.02, 0.10, 0.10], 3) for a, c in wn]; dw = [P.dense(q, 0.40) for q in [rpoly([(s * 3.26 + d - 0.145, 1.02), (s * 3.26 + d + 0.145, 1.02), (s * 3.26 + d + 0.145, 2.46), (s * 3.26 + d - 0.145, 2.46)], [0.02, 0.02, 0.05, 0.05], 2) for s in (-1, 1) for d in (-0.18, 0.18)]]
     ew = [rrect(-0.33, 0.33, 1.58, 2.46, 0.06, 2), rrect(-0.70, -0.41, 1.58, 2.46, 0.05, 2), rrect(0.41, 0.70, 1.58, 2.46, 0.05, 2)]; sh.face('f', body, [*wins, *dw]); sh.face('l', body, ew); sh.face('r', body, ew); canvas_ = P.plain('tramroof', '#8f9086', 0.75, 0.2, grain=0.3, vary=0.14, scale=1.6)
-    sh.face('t', canvas_); sh.rounds(body, 'br'); sh.face('b', body)
+    sh.face('t', canvas_); sh.rounds(body); sh.face('b', body)
     glass = P.cabin('tram_glass', 0.97, bl, 2.66, seats=[(x, y0, y1, 1.86, 0.06 * (1 if x < 0 else -1)) for x in (-2.4, -1.6, -0.75, 0.85, 1.7, 2.5) for y0, y1 in ((-0.86, -0.36), (0.36, 0.86))], far=wn, seat='#6d4424', tone='#2a211a', ends=(-3.7, 3.7), lit=1.3, eye=(-3.6, -13.5, 3.4), head=False)
     for i, q in enumerate(wins): sh.window('f', q, glass, wood, 0.035, 0.030, 0.012); a, c = wn[i]; b.tube([sh.pt('f', a + 0.01, 2.20, -0.022), sh.pt('f', c - 0.01, 2.20, -0.022)], 0.014, wood, 5)
     for q in dw: sh.window('f', q, glass, wood, 0.028, 0.020, 0.010)
     for e in 'lr': [sh.window(e, q, glass, wood, 0.028, 0.026, 0.012, (2, 2) if j == 0 else None) for j, q in enumerate(ew)]
     # raised middle roof with small panes: the riding surface
-    d0, d1 = -3.55, 3.55; dk = Shell(b, (d0, d1), (-0.62, 0.62), (2.98, 3.335), 0.30, 0.14, 0.055, lambda x, y, z: (x, y, z + 0.030 * (1 - (y / 0.62) ** 2) * smooth(z, 3.2, 3.33) - 0.20 * smooth(abs(x), 2.75, 3.55) ** 1.6 * smooth(z, 3.0, 3.33)), xs=[-3.25, -2.95, -2.65, -1.75, -0.875, 0.0, 0.875, 1.75, 2.65, 2.95, 3.25], ny=4, zs=[2.98, 3.13, 3.28], m=3); vb = P.plain('tramvent', cream, 0.45, 0.4, 0.4); pn = [rrect(-2.62 + 0.875 * i + 0.10, -2.62 + 0.875 * (i + 1) - 0.09, 3.085, 3.215, 0.02, 1) for i in range(6)]; dk.face('f', vb, pn); dk.face('l', vb); dk.face('r', vb); dk.face('t', canvas_); dk.rounds(canvas_, 'br'); dk.face('b', canvas_)
+    d0, d1 = -3.55, 3.55; dk = Shell(b, (d0, d1), (-0.62, 0.62), (2.98, 3.335), 0.30, 0.14, 0.055, lambda x, y, z: (x, y, z + 0.030 * (1 - (y / 0.62) ** 2) * smooth(z, 3.2, 3.33) - 0.20 * smooth(abs(x), 2.75, 3.55) ** 1.6 * smooth(z, 3.0, 3.33)), xs=[-3.25, -2.95, -2.65, -1.75, -0.875, 0.0, 0.875, 1.75, 2.65, 2.95, 3.25], ny=4, zs=[2.98, 3.13, 3.28], m=3); vb = P.plain('tramvent', cream, 0.45, 0.4, 0.4); pn = [rrect(-2.62 + 0.875 * i + 0.10, -2.62 + 0.875 * (i + 1) - 0.09, 3.085, 3.215, 0.02, 1) for i in range(6)]; dk.face('f', vb, pn); dk.face('l', vb); dk.face('r', vb); dk.face('t', canvas_); dk.rounds(canvas_); dk.face('b', canvas_)
     vg = P.plain('ventglass', '#4d6a66', 0.12, 0.8, 1.0, emit=0.0 if not P.night() else 1.4); [(dk.ring('f', q, [(0.0, 0.001), (0.0, -0.02)], wood), dk.pane('f', q, 0.018, vg)) for q in pn]
     for y in (-0.62, 0.62): b.tube([dk.pt('t', x, y * 0.86, 0.004) for x in (-3.2, -2.65, 0, 2.65, 3.2)], 0.012, vb, 4)
     # ends: big lamp, route box, bumper, coupling, life guard
@@ -351,7 +355,7 @@ def tram(name='tram_old', seed=26):
         for i, z in enumerate((0.26, 0.46)): rbox(b, min(sx * 2.92, sx * 3.60), max(sx * 2.92, sx * 3.60), -W * 0.90 - 0.10 + i * 0.05, -0.70, z - 0.02, z + 0.02, P.timber('tramstep', '#7d6247', 0.6, 4), 0.006)
         rbox(b, min(sx * 2.90, sx * 2.93), max(sx * 2.90, sx * 2.93), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004); rbox(b, min(sx * 3.59, sx * 3.62), max(sx * 3.59, sx * 3.62), -W * 0.90 - 0.08, -0.70, 0.22, 0.60, fr, 0.004)
     # truck with two axles
-    rbox(b, -2.75, 2.75, -0.86, -0.76, 0.50, 0.64, fr, 0.012); rbox(b, -1.95, 1.95, -0.90, -0.80, 0.30, 0.42, fr, 0.014); floor(b, -3.6, 3.6, 0.80, 0.63, m)
+    rbox(b, -2.75, 2.75, -0.86, -0.76, 0.50, 0.64, fr, 0.012); rbox(b, -1.95, 1.95, -0.90, -0.80, 0.30, 0.42, fr, 0.014); floor(b, -3.6, 3.6, 0.80, 0.63, m, 0.85, 0.28, 0.0, 0.0)
     for x in (-1.25, 1.25):
         with b.at(x=x, y=-0.68, z=0.375, rx=90): turn(b, [(0.40, -0.13), (0.405, -0.03), (0.375, -0.012), (0.36, 0.0), (0.32, -0.004), (0.29, -0.05), (0.12, -0.06), (0.10, 0.02), (0, 0.03)], P.shine('tramwheel', '#5a5450', 0.4, 3.0, 0.9, rust=0.5), 24)
         rbox(b, x - 0.11, x + 0.11, -0.97, -0.84, 0.27, 0.49, fr, 0.022)

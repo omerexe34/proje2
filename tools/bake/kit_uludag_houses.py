@@ -159,6 +159,20 @@ def stones(b, k, pts, seed):
 def side(b, D): return b.at(x=0, y=D, rot=-90)
 
 
+def closed(b, k, w, D, g, h, rise, lower=(), upper=(), loft=None, seed=1):
+    """The right end and the back of a house: seen from the front right, from the valley and in the mirror. lower, upper: windows (distance from the
+    front corner, height, width, height, shutters) in the stone and in the timber; loft: one in the gable. Own random numbers: the front stays as it was."""
+    with P.apart(b, 9100 + seed):
+        with b.at(x=w, y=0, rot=90):
+            for z0, z1, m, d, L, tp in ((BASE, g, k.stone, .18, lower, None), (g, h, k.log, .14, upper, [(D / 2, h + rise)])):
+                hs = [window(b, k, *q[:4], shut=q[4], box=False) for q in L]; b.wall(0, D, z0, z1, 0, hs, m, d, **(dict(top=tp) if tp else {}))
+            for a, e in ((.0, .17), (D - .17, D)): b.box(a, e, -.035, .0, g, h - .05, k.trim, 'bu')
+            if g > 1: beam(b, (-.05, -.03, g), (D + .05, -.03, g), .18, .22, k.trim); [b.box(a, a + (.46 if i % 2 else .30), -.035, .0, -.35 + .48 * i, .10 + .48 * i, k.quoin, 'b') for i in range(int((g + .35) / .48)) for a in ((.0),)]
+            beam(b, (.1, -.04, h), (D - .1, -.04, h), .10, .16, k.trim)
+            if loft: window(b, k, *loft, y=-.02, inset=False, shut=False, box=False)
+        b.quad((w, D, BASE), (0, D, BASE), (0, D, g), (w, D, g), k.stone, .5); b.quad((w, D, g), (0, D, g), (0, D, h), (w, D, h), k.log, .5)
+
+
 # ==================================================================================================== houses
 def hut_a():
     """Mountain hut: stone below, dark timber above, balcony with geraniums, firewood under the eaves. 8.4 × 6.4 m, ridge 7.9 m."""
@@ -170,7 +184,8 @@ def hut_a():
     for z in (.55, 1.2, 1.85, 2.45): rbox(b, -.05, .42, -.05, .30, z - .30, z + (.0), k.quoin, .02, 'br'); rbox(b, -.05, .28, -.05, .46, z, z + .33, k.quoin, .02, 'br')
     corner_logs(b, k, 0, 0, g + .15, h); gable_roof(b, k, w, D, h, rise, .95, .80); chimney(b, k, 5.9, 4.2, h + .6, h + rise + 1.25)
     for i, (z, d) in enumerate(((.17, .95), (.0, 1.3))): rbox(b, 3.35 - i * .15, 5.0 + i * .15, -d, .0, z - .5, z, k.quoin, .02, 'b')
-    rbox(b, 1.0, 2.6, -.55, -.12, .40, .47, k.trim, .012); [rbox(b, x, x + .08, -.50, -.16, -.3, .40, k.trim, .01) for x in (1.12, 2.40)]; stones(b, k, ((-.2, -.35, .32), (.55, -.4, .22), (8.2, -.4, .34), (5.7, -.35, .2), (-.35, 2.2, .3), (-.4, 5.6, .35)), 2010); blades(b, k.t.grass, [(0, -.12, 0), (w, -.12, 0)], 60, .30, 3); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 50, .30, 4, (-.5, 0, 0)); b.extras = dict(kind='house', door=4.2, floors=2, wall=w); return b
+    rbox(b, 1.0, 2.6, -.55, -.12, .40, .47, k.trim, .012); [rbox(b, x, x + .08, -.50, -.16, -.3, .40, k.trim, .01) for x in (1.12, 2.40)]; stones(b, k, ((-.2, -.35, .32), (.55, -.4, .22), (8.2, -.4, .34), (5.7, -.35, .2), (-.35, 2.2, .3), (-.4, 5.6, .35)), 2010); blades(b, k.t.grass, [(0, -.12, 0), (w, -.12, 0)], 60, .30, 3); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 50, .30, 4, (-.5, 0, 0))
+    closed(b, k, w, D, g, h, rise, [(3.9, 1.0, 1.0, 1.1, False)], [(1.0, g + .80, .95, 1.2, True), (4.3, g + .80, .95, 1.2, True)], (D / 2 - .4, h + .38, .8, .85), 1); b.extras = dict(kind='large', door=4.2, floors=2, wall=w); return b
 
 
 def hut_b():
@@ -179,7 +194,8 @@ def hut_b():
     with side(b, D): b.wall(0, D, BASE, .18, 0, [], k.stone, .1); hs = [window(b, k, 1.65, .95, 1.05, 1.0)]; b.wall(0, D, .18, h, 0, hs, k.log, .14, top=[(D / 2, h + rise)]); firewood(b, k, .15, 1.25, 0, .95, seed=5); firewood(b, k, 3.3, 4.25, 0, .72, seed=6); window(b, k, D / 2 - .3, h + .25, .6, .6, y=-.02, inset=False, shut=False, box=False, n=2); [b.tube([(D / 2 + sx * .02, -.05, 2.32), (D / 2 + sx * .10, -.09, 2.50), (D / 2 + sx * .28, -.12, 2.58), (D / 2 + sx * .34, -.14, 2.80)], [.022, .018, .014, .006], k.t.beam, 5) for sx in (-1, 1)]; [b.tube([(D / 2 + sx * .20, -.11, 2.55), (D / 2 + sx * .19, -.13, 2.74)], [.014, .005], k.t.beam, 5) for sx in (-1, 1)]
     corner_logs(b, k, 0, 0, .2, h, .24); z0, zr = gable_roof(b, k, w, D, h, rise, 1.35, .70); [tubes(b, (x, -1.12, -.4), (x, -1.12, z0 + .12), .075, .068, k.t.pole, None, 8) for x in (.0, w)]; rbox(b, -.15, w + .15, -1.22, .0, -.4, .10, k.board, .014, 'b'); [b.box(-.15, w + .15, -1.225 + i * .20, -1.215 + i * .20, .10, .103, k.dark, 'd') for i in range(1, 6)]
     for x0, x1 in ((.05, 1.95),): [tubes(b, (x0, -1.12, z), (x1, -1.12, z), .042, .040, k.t.pole, k.t.end, 7) for z in (.55, .98)]; tubes(b, (x1, -1.12, .1), (x1, -1.12, 1.08), .05, .045, k.t.pole, k.t.end, 7)
-    tubes(b, (-.2, -1.12, z0 + .02), (w + .2, -1.12, z0 + .02), .075, .075, k.t.pole, k.t.end, 8); b.tube([(4.1, 3.0, h + .8), (4.1, 3.0, h + rise + .75)], .10, k.iron, 9); b.lathe([(.19, .0), (.02, .16)], k.iron, 9, 4.1, 3.0, h + rise + .82); lamp(b, k, 2.25, 2.0); stones(b, k, ((-.3, -1.3, .28), (5.3, -1.35, .3), (-.3, 1.0, .25), (-.3, 3.9, .3)), 2020); blades(b, k.t.grass, [(-.1, -1.3, 0), (w, -1.3, 0)], 55, .28, 5); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 40, .28, 6, (-.5, 0, 0)); b.extras = dict(kind='house', door=3.0, floors=1, wall=w); return b
+    tubes(b, (-.2, -1.12, z0 + .02), (w + .2, -1.12, z0 + .02), .075, .075, k.t.pole, k.t.end, 8); b.tube([(4.1, 3.0, h + .8), (4.1, 3.0, h + rise + .75)], .10, k.iron, 9); b.lathe([(.19, .0), (.02, .16)], k.iron, 9, 4.1, 3.0, h + rise + .82); lamp(b, k, 2.25, 2.0); stones(b, k, ((-.3, -1.3, .28), (5.3, -1.35, .3), (-.3, 1.0, .25), (-.3, 3.9, .3)), 2020); blades(b, k.t.grass, [(-.1, -1.3, 0), (w, -1.3, 0)], 55, .28, 5); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 40, .28, 6, (-.5, 0, 0))
+    closed(b, k, w, D, .18, h, rise, (), [(1.6, .95, 1.0, 1.0, True)], (D / 2 - .3, h + .25, .6, .6), 2); b.extras = dict(kind='large', door=3.0, floors=1, wall=w); return b
 
 
 def hut_c():
@@ -199,7 +215,8 @@ def hut_c():
     b.face(((5.5, -1.80, 2.9), (8.0, -1.80, 2.9), (6.75, -1.80, 3.86)), k.board)
     for i, d in enumerate((2.0, 2.4)): rbox(b, 5.2 - .2 * i, 8.3 + .2 * i, -d, .0, -.6 - .17 * i, .17 - .17 * i, k.quoin, .02, 'b')
     for x in (1.1, 3.3, 9.0, 11.3): rbox(b, x, x + 1.6, -.95, -.50, .42, .48, k.trim, .012); [rbox(b, x + a, x + a + .08, -.90, -.55, -.3, .42, k.trim, .01) for a in (.12, 1.40)]
-    stones(b, k, ((-.3, -.4, .34), (5.0, -.5, .3), (8.7, -.5, .3), (13.5, -.5, .36), (-.4, 2.5, .32), (-.4, 7.0, .36)), 2030); blades(b, k.t.grass, [(0, -.12, 0), (5, -.12, 0)], 40, .30, 7); blades(b, k.t.grass, [(8.6, -.12, 0), (w, -.12, 0)], 40, .30, 8); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 50, .30, 9, (-.5, 0, 0)); b.extras = dict(kind='house', door=6.75, floors=2, wall=w); return b
+    stones(b, k, ((-.3, -.4, .34), (5.0, -.5, .3), (8.7, -.5, .3), (13.5, -.5, .36), (-.4, 2.5, .32), (-.4, 7.0, .36)), 2030); blades(b, k.t.grass, [(0, -.12, 0), (5, -.12, 0)], 40, .30, 7); blades(b, k.t.grass, [(8.6, -.12, 0), (w, -.12, 0)], 40, .30, 8); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 50, .30, 9, (-.5, 0, 0))
+    closed(b, k, w, D, g, h, rise, [(1.3, 1.05, 1.2, 1.35, False), (5.3, 1.05, 1.2, 1.35, False)], [(1.0, g + .85, 1.0, 1.35, True), (5.8, g + .85, 1.0, 1.35, True)], (D / 2 - .5, h + .45, 1.0, 1.05), 3); b.extras = dict(kind='large', door=6.75, floors=2, wall=w); return b
 
 
 # ==================================================================================================== cable car
@@ -256,7 +273,7 @@ def cable_station():
     for x0, x1 in ((.25, 2.85), (3.15, 3.35)): [b.tube([(x0, .10, z), (x1, .10, z)], .025, red, 6) for z in (1.55, 2.0)]
     gable_roof(b, k, w, D, h, rise, .85, .85)
     for i in range(3): rbox(b, 3.2 - .1 * i, 5.4 + .1 * i, -.35 * (i + 1), .1, -.8, .82 - .33 * i, k.quoin, .02, 'b')
-    lamp(b, k, 5.5, 3.6, -.05); stones(b, k, ((-.3, -.3, .3), (2.4, -.4, .26), (8.9, -.4, .3), (-.35, 4.0, .34)), 2130); blades(b, k.t.grass, [(0, -.1, 0), (3, -.1, 0)], 30, .3, 5); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 40, .3, 6, (-.5, 0, 0)); b.extras = dict(kind='house', door=4.3, floors=1, wall=w); return b
+    lamp(b, k, 5.5, 3.6, -.05); stones(b, k, ((-.3, -.3, .3), (2.4, -.4, .26), (8.9, -.4, .3), (-.35, 4.0, .34)), 2130); blades(b, k.t.grass, [(0, -.1, 0), (3, -.1, 0)], 30, .3, 5); blades(b, k.t.grass, [(-.14, 0, 0), (-.14, D, 0)], 40, .3, 6, (-.5, 0, 0)); b.extras = dict(kind='large', door=4.3, floors=1, wall=w); return b
 
 
 # ==================================================================================================== things
@@ -264,6 +281,7 @@ def woodpile():
     """Free-standing stack of firewood between posts, 2.4 m, with a small board roof."""
     b = B('woodpile', 221); k = H(221); firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=1)
     with b.at(rot=180): firewood(b, k, -1.1, 1.1, .02, 1.12, y=.21, seed=2)
+    b.quad((-1.1, -.09, 1.12), (1.1, -.09, 1.12), (1.1, .09, 1.12), (-1.1, .09, 1.12), k.dark, .5)
     for s in (-1, 1): b.box(s * 1.12 - .02, s * 1.12 + .02, -.24, .24, 0, 1.1, k.t.bark); [tubes(b, (s * 1.2, y, -.25), (s * 1.2, y, 1.42 if y < 0 else 1.60), .055, .05, k.t.pole, k.t.end, 7) for y in (-.26, .26)]
     for s in (-1, 1): beam(b, (s * 1.2, -.50, 1.42), (s * 1.2, .52, 1.73), .07, .08, k.trim)
     for i in range(4): y = -.50 + i * .25; z = 1.46 + (y + .5) * .30; rbox(b, -1.42, 1.42, y, y + .27, z + .02 * (i % 2), z + .035 + .02 * (i % 2), k.board, .006)
@@ -291,7 +309,7 @@ def signpost_trail():
     b = B('signpost_trail', 224); t = T(); tubes(b, (0, 0, -.4), (.02, 0, 2.75), .085, .07, t.bark, t.end, 9)
     for i, (txt, z, s, a) in enumerate((('ZİRVE', 2.22, 1, 8), ('YAYLA', 1.80, -1, -6), ('DERE', 1.40, 1, -10))):
         L, h_ = 1.05, .30; im = canvas(int(L * 420), int(h_ * 420), None); write(im, txt, (im.size[0] * (.47 if s > 0 else .53), im.size[1] * .5), int(im.size[1] * .78), CREAM, 'BarlowCondensed-700i', spacing=5, max_width=im.size[0] * .72); m = painted(f'sign_{i}', im, ('#7a5030', '#8a5a34', '#6f4a2e')[i], .3, .2, i)
-        with b.at(z=z, rot=-90 + a): x0, x1 = (-.18, L - .18) if s > 0 else (-L + .18, .18); tip = (x1 + .16, h_ / 2) if s > 0 else (x0 - .16, h_ / 2); y = -.12; pts = [(x0, 0), (x1, 0), tip, (x1, h_), (x0, h_)] if s > 0 else [(x0, 0), (x1, 0), (x1, h_), (x0, h_), tip]; b.face([(p[0], y, p[1]) for p in pts], m, [((p[0] - x0) / L, p[1] / h_) for p in pts]); b.face([(p[0], y + .045, p[1]) for p in pts[::-1]], t.board); n = len(pts); [b.face(((*pts[(j + 1) % n][:1], y, pts[(j + 1) % n][1]), (pts[j][0], y, pts[j][1]), (pts[j][0], y + .045, pts[j][1]), (pts[(j + 1) % n][0], y + .045, pts[(j + 1) % n][1]))[::-1], t.board) for j in range(n)]; [b.box(q - .015, q + .015, y - .012, y, h_ * .5 - .015, h_ * .5 + .015, t.iron, 'b') for q in (-.05, .05)]
+        with b.at(z=z, rot=-90 + a): x0, x1 = (-.18, L - .18) if s > 0 else (-L + .18, .18); tip = (x1 + .16, h_ / 2) if s > 0 else (x0 - .16, h_ / 2); y = -.12; pts = [(x0, 0), (x1, 0), tip, (x1, h_), (x0, h_)] if s > 0 else [(x0, 0), (x1, 0), (x1, h_), (x0, h_), tip]; b.face([(p[0], y, p[1]) for p in pts], m, [((p[0] - x0) / L, p[1] / h_) for p in pts]); b.face([(p[0], y + .045, p[1]) for p in pts[::-1]], t.board); n = len(pts); [b.face(((*pts[(j + 1) % n][:1], y, pts[(j + 1) % n][1]), (pts[j][0], y, pts[j][1]), (pts[j][0], y + .045, pts[j][1]), (pts[(j + 1) % n][0], y + .045, pts[(j + 1) % n][1])), t.board) for j in range(n)]; [b.box(q - .015, q + .015, y - .012, y, h_ * .5 - .015, h_ * .5 + .015, t.iron, 'b') for q in (-.05, .05)]
     from kit_uludag_wood import shingles
     with b.at(rot=90): shingles(b, -.32, .32, 2.62, P.timber('sp_sh', '#8f7454', .6, 3), .30, .20)
     [rockform(b, .26 * math.cos(a), .26 * math.sin(a), .05, .15, .13, .12, t.rock, 2240 + i, 1, 8, .12, low=-.2) for i, a in enumerate(np.arange(6) * TAU / 6)]; blades(b, t.grass, [(-.3, -.2, 0), (.3, -.2, 0)], 14, .3, 5); blades(b, t.grass, [(-.3, -.2, 0), (-.3, .3, 0)], 12, .3, 6, (-.5, 0, 0)); b.extras = dict(kind='prop'); return b

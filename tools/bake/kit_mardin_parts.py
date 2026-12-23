@@ -14,6 +14,7 @@ from noise import cells, courses, fbm, rand, step  # noqa: E402
 from surf import C, Mat, mix, sample, sat, sc  # noqa: E402
 import houses as H  # noqa: E402
 import surf as S  # noqa: E402
+import backs as BB  # noqa: E402
 
 LOOK = Look('mardin'); SUN = LOOK.dir
 BASE = -4.0                                                            # walls go this far below street level
@@ -636,7 +637,7 @@ def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=Tru
         n = max(3, int((x1 - x0) / 0.50))
         for i in range(n + 1): x = x0 + 0.05 + (x1 - x0 - 0.10) * i / n; b.prism([(y + .01, z + 0.17), (y - out * 0.82, z + 0.17), (y - out * 0.82, z + 0.09), (y + 0.01, z - 0.02)], x - 0.065, x + 0.065, k.trim, 'x')
         b.quad((x0, y - .015, z), (x1, y - .015, z), (x1, y - .015, z + 0.17), (x0, y - .015, z + 0.17), k.smooth); z += 0.17
-    b.cornice(x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
+    b.cornice(x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); BB.returns(b, x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
 
 
 def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=False, m=None, finial=True):
@@ -683,9 +684,12 @@ def foliage(b, x, y, z, r, k, n=30, flower=None, squash=0.85, size=1.0):
 _foliage = H.foliage; H.foliage = foliage                              # only while this kit is built
 
 
+SOIL = S.flat('soil_top', '#4a3526', 0.95)
+
+
 def tin_pot(b, x, y, z, k, seed=0, s=1.0, flower=0, color=None, n=20):
     """Olive-oil tin used as a flower pot."""
-    m = paint(('#c9402f', '#2f7f63', '#e2b23a', '#3b78a8', '#d8d2c2')[seed % 5] if color is None else color, None, 0.35); w = 0.115 * s; h = 0.30 * s; b.bevbox(x - w, x + w, y - w, y + w, z, z + h, m, 0.008, 'ub'); b.box(x - w * 1.02, x + w * 1.02, y - w * 1.02, y + w, z + h - 0.02, z + h, k.tin, 'btu'); H.foliage(b, x, y, z + h + 0.13 * s, 0.20 * s, k, n, flower)
+    m = paint(('#c9402f', '#2f7f63', '#e2b23a', '#3b78a8', '#d8d2c2')[seed % 5] if color is None else color, None, 0.35); w = 0.115 * s; h = 0.30 * s; b.bevbox(x - w, x + w, y - w, y + w, z, z + h, m, 0.008, 'ub'); b.box(x - w * 1.02, x + w * 1.02, y - w * 1.02, y + w, z + h - 0.02, z + h, k.tin, 'btu'); b.quad((x - w, y - w, z + h - 0.03), (x + w, y - w, z + h - 0.03), (x + w, y + w, z + h - 0.03), (x - w, y + w, z + h - 0.03), SOIL, 0.5); H.foliage(b, x, y, z + h + 0.13 * s, 0.20 * s, k, n, flower)
 
 
 def clay_pot(b, x, y, z, k, s=1.0, flower=None, n=24):
@@ -696,8 +700,8 @@ def jar(b, x, y, z, k, h=1.0, n=11, handles=True, col='#b97a52', rx=0, rot=0, fi
     """Big storage jar with two ears and a wavy band."""
     m = clay(col); r = h * 0.33
     with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
-        if fine: b.lathe([(r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], clay(col, True), n)
-        b.lathe(([(r * 0.935, h * 0.68)] if fine else [(r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.95, h * 0.66)]) + [(r * 0.70, h * 0.80), (r * 0.46, h * 0.885), (r * 0.47, h * 0.94), (r * 0.58, h * 0.985), (r * 0.42, h), (r * 0.36, h * 0.93), (0, h * 0.90)], m, n)
+        if fine: b.lathe([(0, 0), (r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], clay(col, True), n)
+        b.lathe(([(r * 0.935, h * 0.68)] if fine else [(0, 0), (r * 0.44, 0), (r * 0.50, h * 0.03), (r * 0.88, h * 0.30), (r * 1.0, h * 0.52), (r * 0.95, h * 0.66)]) + [(r * 0.70, h * 0.80), (r * 0.46, h * 0.885), (r * 0.47, h * 0.94), (r * 0.58, h * 0.985), (r * 0.42, h), (r * 0.36, h * 0.93), (0, h * 0.90)], m, n)
         for t in (0.585, 0.68) if fine else (0.64,): b.lathe([(r * 0.985, h * t - h * 0.012), (r * 1.03, h * t), (r * 0.965, h * t + h * 0.012)], m, n)
         if handles:
             for sd in (-1, 1): b.tube([(sd * r * 0.92, 0, h * 0.68), (sd * r * 1.12, 0, h * 0.76), (sd * r * 0.95, 0, h * 0.86), (sd * r * 0.52, 0, h * 0.90)], h * 0.026, m, 5)
@@ -726,7 +730,9 @@ def hang_rug(b, x0, x1, y, z, k, seed=0, drop=1.3, over=0.35, thick=0.14, n=6, s
         if s_ < 0.20: t = s_ / 0.20 * math.pi; return (x0 + w * u, y + math.cos(t) * thick, z + math.sin(t) * 0.05)
         return (x0 + w * u + 0.015 * math.sin(s_ * 3), y - thick - 0.012 + bulge, z - (s_ - 0.20))
     with b.moving(wind=(lambda p: sway * np.clip((z - p[2]) / drop, 0, 1)) if sway else 0.0):
-        b.sheet(f, n, 12, m)
+        if thick < 0.10:
+            with BB.both(b): b.sheet(f, n, 12, m)
+        else: b.sheet(f, n, 12, m)
         if fringe:
             for i in range(int(w / 0.05)): a = x0 + 0.02 + 0.05 * i; yb = f((a - x0) / w, 0.0)[1]; b.quad((a, yb, z - drop - 0.07), (a + 0.022, yb, z - drop - 0.07), (a + 0.024, yb, z - drop + 0.004), (a - 0.002, yb, z - drop + 0.004), k.rope)
 
@@ -764,7 +770,7 @@ def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wi
         o = np.asarray(out, float); nv = max(4, int(L[-1] * (1 - start) / 0.17)); g = np.linspace(0, 1, nv + 1); ends = np.clip(np.minimum(g, 1 - g) / 0.07, 0.12, 1) ** 0.6; hw = [rib * ends * (0.30 + 1.15 * _wave(g * L[-1], 0.48, r)) for _ in range(2)]; wob = rib * 1.1 * ends * (_wave(g * L[-1], 0.8, np.random.default_rng(seed + 77)) - 0.5); dp = 0.5 * rib * (0.75 + 0.5 * _wave(g * L[-1], 0.4, r)) * ends; J = r.uniform(-1, 1, (nv + 1, 7)); side = lambda t: _unit(np.cross(_unit(at(min(1, t + 0.02)) - at(max(0, t - 0.02))), o))
 
         def body(u, v): j = int(round(v * nv)); i = int(round(u * 6)); x = 2 * u - 1; t = start + (1 - start) * v; w = hw[0 if x < 0 else 1][j]; return tuple(at(t) + side(t) * (x * w * (1 + 0.16 * J[j, i]) + wob[j]) + o * (dp[j] * (1 - x * x) ** 0.6 * (1 + 0.35 * J[j, i]) + 0.012) + np.array([0, 0, 0.03 * J[j, 6 - i]]))
-        b.sheet(body, 6, nv, mm or VMASS)
+        with BB.both(b): b.sheet(body, 6, nv, mm or VMASS)
     with b.moving(wind=wind):
         for i in range(n if rib else 0):
             v = r.random(); t = start + (1 - start) * v; x = (1 if r.random() < 0.5 else -1) * (0.55 + 0.75 * r.random()) if r.random() < 0.7 else r.uniform(-0.8, 0.8); w = float(np.interp(v, g, hw[0 if x < 0 else 1])); c = at(t) + side(t) * (x * w + float(np.interp(v, g, wob))) + o * (float(np.interp(v, g, dp)) * max(0.12, 1 - x * x) ** 0.6 + 0.03 + 0.03 * r.random()); d = side(t) * x * 0.9 + np.array([0, 0, -hang - 0.5 * r.random()]) + o * 0.3; vine_leaf(b, c, d, size * (0.75 + 0.6 * r.random()), mats[int(r.choice(len(mats), p=share))])
@@ -788,7 +794,7 @@ def pigeon(b, x, y, z, rot=0, s=1.0, white=True, fine=False):
         for sd in (-1, 1): p = [(-0.15, sd * 0.040, 0.100), (0.02, sd * 0.066, 0.075), (0.055, sd * 0.052, 0.115), (-0.02, sd * 0.060, 0.135)]; b.face(p if sd < 0 else p[::-1], q); b.box(0.006, 0.018, sd * 0.02 - 0.006, sd * 0.02 + 0.006, 0, 0.045, o, 'tub')
 
 
-def dish_tv(b, x, y, z, k, r=0.40, az=-35): H.dish(b, x, y, z, k, r, az)
+def dish_tv(b, x, y, z, k, r=0.40, az=-35): BB.dish(b, x, y, z, k, r, az)
 
 
 def tank(b, x, y, z, k, blue=False):
@@ -857,7 +863,7 @@ LINEN = [('#f1ece0', '#c9d6de', 'band', 6), ('#e8e2d3', '#e8e2d3', 'plain', 1), 
 
 def laundry(b, p, q, k, seed=0, wind=0.35):
     zt = max(p[2], q[2]); r = np.random.default_rng(seed); CL = [BL.setdefault(f'linen{i}', S.cloth(f'linen{i}', *c)) for i, c in enumerate(LINEN)]; CL = [CL[i] for i in r.permutation(len(CL))]
-    with b.moving(wind=lambda c: wind * np.clip((zt - c[2] - 0.1) / 0.9, 0, 1)): H.laundry(b, p, q, k, seed, CL)
+    with b.moving(wind=lambda c: wind * np.clip((zt - c[2] - 0.1) / 0.9, 0, 1)): BB.laundry(b, p, q, k, seed, CL)
 
 
 def cat(b, x, y, z, rot=0, color='#c98a4a'):
@@ -961,7 +967,7 @@ def bolts(b, x0, x1, y, z, k, rows=2, r=0.075, seed=0, length=0.55):
     for j in range(rows):
         for i in range(n - j):
             m = fabric(int(q.integers(8)))
-            with b.at(x=x0 + d * (i + .5 + j / 2), y=y, z=z + r + j * r * 1.75, rx=-90): b.lathe([(r * 0.98, -length), (r * 0.98, 0.0), (r * 0.25, 0.004)], m, 9); b.lathe([(r * 0.25, 0.004), (0, 0.0)], core, 7)
+            with b.at(x=x0 + d * (i + .5 + j / 2), y=y, z=z + r + j * r * 1.75, rx=90): b.lathe([(0, -length), (r * 0.98, -length), (r * 0.98, 0.0), (r * 0.25, 0.004)], m, 9); b.lathe([(r * 0.25, 0.004), (0, 0.0)], core, 7)
 
 
 def folded(b, x0, x1, y, z, k, h=0.34, d=0.30, seed=0):
