@@ -1,4 +1,5 @@
 """Test picture of the mountain kit: a piece of forest trail as the upright phone shows it (baked pictures only, as in the game)."""
+import io, json, struct
 import math, os
 import numpy as np
 from PIL import Image
@@ -68,3 +69,47 @@ def main(ms, path, look):
     im = [Image.open(q) for q in o]; w = Image.new('RGB', (sum(i.size[0] for i in im) + 20, im[0].size[1])); x = 0
     for i in im: w.paste(i, (x, 0)); x += i.size[0] + 10
     w.save(path); [os.remove(q) for q in o]
+
+
+# ---------------------------------------------------------------------------------------------------- finished models as the game draws them
+class M: pass
+def read(path):
+    """Models of a finished kit → name: list of parts with their pictures"""
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n]); D = b[28 + n:]; Kt = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; C = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4); pics = {}
+    def acc(i):
+        a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; t = np.dtype(Kt[a['componentType']]); c = C[a['type']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); s = v.get('byteStride') or t.itemsize * c; r = np.ndarray((a['count'], c), t, D, o, (s, t.itemsize)).copy()
+        return r.astype(np.float64) / {'i1': 127, 'u1': 255, '<i2': 32767, '<u2': 65535}[Kt[a['componentType']]] if a.get('normalized') else r
+    def pic(m):
+        i = J['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]; i = i.get('source', i.get('extensions', {}).get('EXT_texture_webp', {}).get('source'))
+        if i not in pics: v = J['bufferViews'][J['images'][i]['bufferView']]; o = v.get('byteOffset', 0); pics[i] = np.asarray(Image.open(io.BytesIO(D[o:o + v['byteLength']])).convert('RGBA'), np.float32) / 255
+        return pics[i]
+    out = {}
+    def walk(i, X, top):
+        d = J['nodes'][i]; q = np.eye(4); R = np.eye(3)
+        if 'rotation' in d: x, y, z, w = d['rotation']; R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        q[:3, :3] = R * np.array(d.get('scale', (1, 1, 1))); q[:3, 3] = d.get('translation', (0, 0, 0)); X = X @ q; top = top or d.get('name')
+        if 'mesh' in d:
+            for p in J['meshes'][d['mesh']]['primitives']:
+                m = J['materials'][p['material']]; V = acc(p['attributes']['POSITION']).astype(float) @ X[:3, :3].T + X[:3, 3]; I = acc(p['indices']).ravel().reshape(-1, 3); im = pic(m); o = M(); o.V = np.column_stack([V[:, 0], -V[:, 2], V[:, 1]]); o.tri = I.astype(int); uv = acc(p['attributes']['TEXCOORD_0']).astype(float); o.at = (uv * (im.shape[1], im.shape[0]))[I]; o.rgba = im; o.cut = m.get('alphaMode', 'OPAQUE') != 'OPAQUE'; o.name = top; out.setdefault(top, []).append(o)
+        for c in d.get('children', ()): walk(c, X, top)
+    for i in J['scenes'][0]['nodes']: walk(i, np.eye(4), None)
+    return out
+def floor(name, R=30, size=4., z=0.):
+    im = np.asarray(Image.open(f'assets/tiles/uludag/{name}.webp').convert('RGBA'), np.float32).copy() / 255; im[..., 3] = 1; n = im.shape[0]; V, A = [], []
+    for x in np.arange(-R, R, size):
+        for y in np.arange(-R, R, size): V += [(x, y, z), (x + size, y, z), (x + size, y + size, z), (x, y, z), (x + size, y + size, z), (x, y + size, z)]; A += [(0, n), (n, n), (n, 0), (0, n), (n, 0), (0, 0)]
+    m = M(); m.V = np.array(V, float); m.tri = np.arange(len(V)).reshape(-1, 3); m.at = np.array(A, np.float32).reshape(-1, 3, 2); m.rgba = im; m.cut = False; m.name = name; return m
+
+
+def sheet(path, out, size=(440, 440), cols=4, only=None, aa=2):
+    """Every model of a finished kit on a meadow, as the rider sees it (trees: once from far, once from close by). Written beside the kit when only some sets are baked."""
+    from bake import View, shoot
+    from PIL import Image, ImageDraw
+    kit = read(path); g = floor('meadow'); ims = []
+    for n, ms in kit.items():
+        if only and n not in only: continue
+        V = np.concatenate([m.V for m in ms]); lo, hi = V.min(0), V.max(0); c = (lo + hi) / 2; r = float(np.linalg.norm(hi - lo)) / 2; h = float(hi[2])
+        views = [((-r * 2.2, -r * .8, h * .30), (0, 0, h * .50)), ((-4.6, -2.2, 2.3), (0, 0, min(h * .5, 2.6)))] if h > 5 else [((c[0] - r * 1.75, c[1] - r * 1.05, max(h, .2) + r * .80), (c[0], c[1], h * .40))]
+        for eye, at in views: p, _ = shoot([*ms, g], View(eye, at, 40, size), aa, '#a9c8ea'); im = Image.fromarray((np.clip(p[..., :3], 0, 1) * 255).astype(np.uint8)); ImageDraw.Draw(im).text((5, 3), f'{n}  {sum(len(m.tri) for m in ms)} tri', fill=(255, 255, 255)); ims.append(im)
+    if not ims: return
+    rows = (len(ims) + cols - 1) // cols; S_ = Image.new('RGB', (min(cols, len(ims)) * (size[0] + 4), rows * (size[1] + 4)), (30, 30, 30)); [S_.paste(im, (i % cols * (size[0] + 4), i // cols * (size[1] + 4))) for i, im in enumerate(ims)]; S_.save(out, quality=88); print(out, S_.size, flush=True)

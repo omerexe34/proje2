@@ -75,7 +75,7 @@ export class Ways {
         if (e.what === 'treat') ui.bonus({ name: d?.name || 'Karpuz', points: e.points, smash: true }); else if (e.what === 'bump') { g.rig.addShake(0.3); buzz('land', 0.6); } return;
       }
       case 'arch': fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, -1.7, 40, -0.1); fx.confetti(e.x + 2, g.track.top(e.x) + 0.3, 1.7, 40, -0.1); sfx('cheer'); sfx('checkpoint'); return;
-      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
+      case 'lap': this._lap(e); if (M.id !== 'free') ui.toast(`${e.lap + 1}. tur<small>${M.id === 'chase' ? 'Dayı da hızlandı!' : M.fresh?.(e.lap) || 'Daha hızlı!'}</small>`, 'perfect', 1700); sfx('flow'); return;
       case 'record': ui.toast(`Yeni rekor!<small>${num(e.metres)} m geçildi</small>`, 'perfect', 1900); sfx('medal'); sfx('cheer', { gain: 0.6 }); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, -1.6, 50, 0); fx.confetti(S.x + 3, g.track.top(S.x + 3) + 0.4, 1.6, 50, 0); buzz('crazy'); return;
       case 'pass': if (g.time - (said.pass || -9) < 2) return; said.pass = g.time; ui.toast(e.ahead ? 'Öne geçtin!' : `${M.foe.name} önde!`, e.ahead ? 'perfect' : 'sketchy', 1100); sfx(e.ahead ? 'flow' : 'whoosh', { gain: 0.8 }); return;
       case 'foeDone': ui.toast(`${M.foe.name} finişte!<small>Yine de bitir</small>`, 'sketchy', 1500); return;

@@ -19,7 +19,7 @@
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
 case $what in
-  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz|kapadokya) $BAKE_PY -W ignore tools/bake/${id}_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
+  sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; karadeniz|kapadokya) $BAKE_PY -W ignore tools/bake/${id}_sky.py "$@";; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky "$@";; esac;;
   tiles) $BAKE_PY -W ignore tools/bake/${id}_tiles.py "$@";;
   light) node tools/level.mjs $id "$@";;
   mirror) node tools/probes.mjs $id "$@";;
@@ -63,6 +63,7 @@ case $what in
   seen) node tools/seen.mjs $id;;                            # from where the models of a trail are seen → tmp/made/seen_<trail>.json, then at home: node tools/seen.mjs join …
   trim) node tools/trim.mjs $([ $id = all ] || echo $id "$@");;
   pools) node tools/try/pools.mjs $id "$@";;
+  peaks) for t in ${id//,/ }; do node tools/try/peaks.mjs $t "$@"; done;;      # peaks uludag,liman medium race: how many pictures of a ride are over the limits, where, and by what
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   logic) node tools/try/logic.mjs $id "$@";;
@@ -81,6 +82,9 @@ case $what in
   contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
   limbs) node tools/try/limbs.mjs riders=$id "$@";;         # limbs kaan,defne [trails=balat,uludag] [what=ride,free,tricks,crash]: the same without a page, in seconds, and every trick
   tricks) node tools/try/tricks.mjs tmp/made/trick "$id" "$@";;      # tricks balat kaan [tricks=bar,whip,…] [cam=game]: every trick as a strip of pictures
+  # bike parts,v bike=v look=RearWheel+-.36,0,0:180:12:0.4_Cassette:-150:14:0.26 bikes=v,dh garage=bike@-60 ride=balat: builds bike files (tools/blender/bikes.sh), then pictures of them (close.mjs, bikes.mjs)
+  bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; *) r+=("$a");; esac; done
+    [ -z "$l" ] || node tools/try/close.mjs tmp/made/look kaan "$(echo "$l" | tr '_' ' ')" size=640x640 "${r[@]}"; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured

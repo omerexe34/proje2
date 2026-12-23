@@ -11,7 +11,7 @@ const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v), words =
 const VALUES = { quality: ['auto', 'low', 'medium', 'high', 'ultra'], help: ['easy', 'normal', 'expert'], dist: ['near', 'mid', 'far'], touch: ['auto', 'on', 'off'], view: ['auto', 'behind', 'side'] }, REACH = { music: [0, 1], sfx: [0, 1], touchSize: [0.6, 1.6] };
 // Trails that asked for fewer stars in an earlier version: who had them open keeps them open
 const ONCE = { mardin: 1, liman: 3, uludag: 5, galata: 8 };              // the first version
-const THEN = { mardin: 1, fener: 2, liman: 3, uludag: 5, midyat: 7, galata: 9, tersane: 11, sarialan: 13, karakoy: 15 };      // the one that brought the ways to play. Later ones write down themselves what is open
+const THEN = { mardin: 1, fener: 2, liman: 3, kapadokya: 4, uludag: 5, midyat: 7, karadeniz: 8, galata: 9, tersane: 11, sarialan: 13, karakoy: 15 };      // those that brought the ways to play. Later ones write down themselves what is open
 
 // d: the stored game, already of the right shape (kinds of values, see merge() in core/save.js); base: a new game; old: as it was stored
 export function heal(d, base, old = {}) {
