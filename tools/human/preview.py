@@ -77,7 +77,7 @@ def _sample(im, uv):
 
 def _tone(c):
     """A colour in full light comes out as it was painted; only very bright places are pressed together."""
-    c = np.maximum(c, 0) * .47; c = np.where(c < .6, c, .6 + .4 * (1 - np.exp(-(c - .6) / .4))); return np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
+    c = np.maximum(c, 0) * .54; c = np.where(c < .6, c, .6 + .4 * (1 - np.exp(-(c - .6) / .4))); return np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
 
 
 SUN, SUNC, SKYC, GROUND = H.nrm(np.array([-.40, .55, .73])), np.array([1.30, 1.22, 1.10]) * 1.15, np.array([.72, .77, .88]), np.array([.40, .37, .33])
@@ -88,7 +88,7 @@ def sheet(rows, out, size=(360, 460), samples=6, light=1., back='#566065', ss=2,
     from embreex.mesh_construction import TriangleMesh
     from scipy.ndimage import gaussian_filter
     from PIL import Image
-    W, Hh = size[0] * ss, size[1] * ss; cols = max(len(r) for r in rows); page = np.zeros((len(rows) * size[1], cols * size[0], 3), np.float32) + np.asarray(_lin(back) if isinstance(back, str) else back, np.float32) / .47; rng = np.random.default_rng(1); sun = H.nrm(np.asarray(sun, float))
+    W, Hh = size[0] * ss, size[1] * ss; cols = max(len(r) for r in rows); page = np.zeros((len(rows) * size[1], cols * size[0], 3), np.float32) + np.asarray(_lin(back) if isinstance(back, str) else back, np.float32) / .54; rng = np.random.default_rng(1); sun = H.nrm(np.asarray(sun, float))
     for ri, row in enumerate(rows):
         for ci, cell in enumerate(row):
             if not cell: continue
@@ -130,6 +130,6 @@ def sheet(rows, out, size=(360, 460), samples=6, light=1., back='#566065', ss=2,
             if sss and sk.any():                                                 # red light wanders about 1.5 mm in skin, green .6, blue .3
                 buf[idx[sk]] = L[sk]; msk[idx[sk]] = 1; bi, mi = buf.reshape(Hh, W, 3), msk.reshape(Hh, W); soft = np.stack([gaussian_filter(bi[..., c], q / px * sss) / np.maximum(gaussian_filter(mi, q / px * sss), 1e-3) for c, q in enumerate((.0014, .0006, .0003))], 2).reshape(-1, 3); L[sk] = L[sk] * .35 + soft[idx[sk]] * .65
             vw = np.array([0, 0, 1.]); hv_ = H.nrm(sun + vw); nh = np.clip((n * hv_).sum(1), 0, 1); nv = np.clip(n[:, 2], .02, 1); a2 = np.maximum(ro, .05) ** 4; D_ = a2 / (np.pi * (nh * nh * (a2 - 1) + 1) ** 2); kk = np.maximum(ro, .05) ** 2 / 2; G = 1 / ((nv * (1 - kk) + kk) * (np.clip(nl, 0, 1) * (1 - kk) + kk)) / 4; F0 = .028 + .972 * (1 - np.clip(hv_ @ vw, 0, 1)) ** 5; spec = np.minimum(D_ * G * F0 * np.clip(nl, 0, 1), 6) * sd
-            rf = 2 * nv[:, None] * n - vw; ref = free(rf); fr = .03 + .97 * (1 - nv) ** 5 * (1 - ro) ** 2; up = np.clip(rf[:, 1:2] * .5 + .5, 0, 1); win = np.exp(-((rf - H.nrm(np.array([.5, .55, .67]))) ** 2).sum(1) / .03)[:, None] * 5 * wet[:, None]; env = (SKYC * up + GROUND * (1 - up)) * 1.2 + win; col = alb * L + (spec[:, None] * SUNC * 1.5) + env * (fr * (ref * .85 + .15) * np.where(wet, 1, .7))[:, None]
-            full[:] = (_lin(back) if isinstance(back, str) else np.asarray(back)) / .47; full[idx] = col * light; im = full.reshape(Hh, W, 3).reshape(size[1], ss, size[0], ss, 3).mean((1, 3)); page[ri * size[1]:(ri + 1) * size[1], ci * size[0]:(ci + 1) * size[0]] = im
+            rf = 2 * nv[:, None] * n - vw; ref = sum(free(H.nrm(rf + rng.normal(0, .5, rf.shape) * np.where(wet, 0, ro)[:, None])) for _ in range(3)) / 3.; fr = .028 + np.where(wet, .97, .30) * (1 - nv) ** 5 * (1 - ro) ** 2; up = np.clip(rf[:, 1:2] * .5 + .5, 0, 1); win = np.exp(-((rf - H.nrm(np.array([.5, .55, .67]))) ** 2).sum(1) / .03)[:, None] * 5 * wet[:, None]; env = (SKYC * up + GROUND * (1 - up)) * 1.2 + win; col = alb * L + (spec[:, None] * SUNC * 1.5) + env * (fr * (ref * .85 + .15) * np.where(wet, 1, .7))[:, None]
+            full[:] = (_lin(back) if isinstance(back, str) else np.asarray(back)) / .54; full[idx] = col * light; im = full.reshape(Hh, W, 3).reshape(size[1], ss, size[0], ss, 3).mean((1, 3)); page[ri * size[1]:(ri + 1) * size[1], ci * size[0]:(ci + 1) * size[0]] = im
     Image.fromarray((_tone(page) * 255 + .5).astype(np.uint8)).save(out, quality=93); print('wrote', out, flush=True)

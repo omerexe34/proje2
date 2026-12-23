@@ -9,7 +9,7 @@
 Axes: x = to the person's LEFT, y = up, z = forward, metres, soles on y = 0 (the same as glTF). `H.zup(v)` → Blender and our generators (x forward, y left, z up),
 `H.game(v)` → axes of the game (x forward, y up, z right).
 """
-import json, math, os
+import functools, json, math, os
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix, identity, vstack as spstack
 
@@ -158,14 +158,14 @@ def _eyeball(k, sub):
 
 
 def _teeth_uv(m):
-    """u across from the person's right to the left, v from the gum to the edge; upper row in the upper half of the picture. Every row of teeth is a strip of 16 x 3 quads: front, edge, back."""
+    """u across from the person's right to the left, v from the gum to the edge; upper row in the upper half of the picture. Every row of teeth is a strip of 16 x 3 quads: two rows in front down to the edge, one behind."""
     import uvs
     ix = data()['parts'].index; c = m.canon; uv = np.zeros((len(m.uv), 2))
-    for k, lo, hi in (('teeth_up', 1., .5), ('teeth_low', 0., .5)):
+    for k, lo, hi in (('teeth_up', 1., .51), ('teeth_low', 0., .49)):
         f = m.part == ix(k)
         if not f.any(): continue
-        g, _ = uvs.grid(c, m.f[f], 3); vi, first = np.unique(m.f[f], return_inverse=True); col, row = np.round(g[:, 0] * 16).astype(int), np.round((1 - g[:, 1]) * 3).astype(int)                # row 0 = front, at the gum
-        fr = np.array([vi[(col == q) & (row == 0)][0] for q in range(17)]); a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[fr], axis=0), axis=1))]); a = a / a[-1]; a = a if c[fr[0], 0] < c[fr[-1], 0] else 1 - a; t = np.array([0, .97, 1, .55])[row]; w = np.stack([a[col], lo + (hi - lo) * t], 1); uv[m.fuv[f].ravel()] = w[first.ravel()]
+        g, _ = uvs.grid(c, m.f[f], 3); vi, first = np.unique(m.f[f], return_inverse=True); col, row = np.round(g[:, 0] * 16).astype(int), np.round((1 - g[:, 1]) * 3).astype(int)                # row 0 = gum, 1 = middle of the front, 2 = edge, 3 = back
+        fr = np.array([vi[(col == q) & (row == 0)][0] for q in range(17)]); a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[fr], axis=0), axis=1))]); a = a / a[-1]; a = a if c[fr[0], 0] < c[fr[-1], 0] else 1 - a; t = np.array([0, .49, 1., .52])[row]; w = np.stack([a[col], lo + (hi - lo) * t], 1); uv[m.fuv[f].ravel()] = w[first.ravel()]
     m.uv = uv
 
 
@@ -175,6 +175,7 @@ def _side(k): return ('l', 1) if k.endswith('_l') else ('r', -1)
 def part(k, sub=0):
     """Mesh of a part without a person (m.v is None): head (neck and ears with it, without the inside of the mouth), bust (head, neck, shoulders), face, neck, ears, ear_l, mouth (inside), sockets,
     arm_l, forearm_l, hand_l, leg_l, foot_l (the same with _r), eyes, eye_l, eye_r, teeth, teeth_up, teeth_low, tongue, lashes, all."""
+    if k[:5] == 'teeth': sub = 0                                                 # their edge is sharp: rounding would pull it up behind the lip
     if (k, sub) in _mesh: return _mesh[k, sub]
     if k[:-2] in ('arm', 'forearm', 'hand', 'leg', 'foot') and k.endswith('_r'):      # the right side is the mirror image of the left one, with the same UV map: one picture for both
         import marks as K
@@ -207,7 +208,7 @@ def part(k, sub=0):
 # ==================================================================================================== moods
 # units of the source (both sides unless l- or r- stands in front), mixed by origin. Every number may be set by hand: mood={'mouth-open': .3, 'smile': .5}
 MOODS = dict(
-    smile={'mouth-corner-puller': .75, 'mouth-elevation': .10, 'eye-slit': .18, 'mouth-part-later': .10}, grin={'mouth-corner-puller': 1., 'mouth-elevation': .35, 'mouth-part-later': .45, 'mouth-retraction': .2, 'eye-slit': .30}, laugh={'mouth-corner-puller': 1., 'mouth-elevation': .3, 'mouth-open': .55, 'eye-slit': .45, 'eyebrows-up': .15},
+    smile={'mouth-corner-puller': .75, 'mouth-elevation': .10, 'eye-slit': .18, 'mouth-part-later': .10}, grin={'mouth-corner-puller': 1., 'mouth-elevation': .35, 'mouth-part-later': .45, 'mouth-retraction': .2, 'eye-slit': .30}, laugh={'mouth-corner-puller': 1., 'mouth-elevation': .6, 'mouth-open': .55, 'eye-slit': .45, 'eyebrows-up': .15},
     open={'mouth-open': 1.}, shout={'mouth-open': 1., 'mouth-upward-retraction': .45, 'mouth-depression': .35, 'eyebrows-down': .45, 'eye-slit': .30, 'nose-elevation': .25}, brows_up={'eyebrows-up': 1.}, brows_down={'eyebrows-down': 1.}, closed={'eye-closure': 1.}, squint={'eye-slit': .85, 'eyebrows-down': .25},
     wide={'eye-opened-up': 1.}, effort={'mouth-compression': .55, 'mouth-retraction': .35, 'eyebrows-down': .55, 'eye-slit': .45, 'nose-compression': .15}, surprise={'eyebrows-up': .9, 'eye-opened-up': .6, 'mouth-open': .35}, angry={'eyebrows-down': 1., 'mouth-compression': .5, 'nose-elevation': .4, 'eye-slit': .2}, worry={'eyebrows-inner-up': .9, 'mouth-depression': .25}, kiss={'mouth-pursing': .8, 'mouth-protusion': .5})
 
@@ -256,6 +257,7 @@ class Human:
                 a, _, b = q.partition('-'); ks = [f'{r}:{q}'] if f'{r}:{q}' in d['tid'] and not side else [k for k in (f'{r}:{a}-{z}-{b}' for z in ((side,) if side else ('left', 'right'))) if k in d['tid']]
                 if not ks: raise KeyError(f'no unit "{q}" of the face')
                 for k in ks: s._add(D, d['tid'][k], v * wr)
+        low, to = _jaw(); a = d['P'][low]; b = a + D[low]; ca, cb = a.mean(0), b.mean(0); u, _, w = np.linalg.svd((a - ca).T @ (b - cb)); q = np.diag([1, 1, np.sign(np.linalg.det(u @ w))]); R = (u @ q @ w).T; D[to] = (d['P'][to] - ca) @ R.T + cb - d['P'][to]              # the tongue goes with the lower teeth (in the source it stays up and fills the open mouth)
         return D
     def _solve(s):
         d = data(); look = dict(s.look)
@@ -268,7 +270,7 @@ class Human:
             t = (lo + hi) / 2
             if size(raw(t)) < s.height: lo = t
             else: hi = t
-        s.tall = (lo + hi) / 2; p = s._soften(raw(s.tall), N); k = s.height / size(p); s.scale = k * .1; s.floor = p[skin, 1].min(); s.rest = (p - (0, s.floor, 0)) * s.scale; s.points = s.rest + s._face(s.mood) * s.scale
+        s.tall = (lo + hi) / 2; p = s._soften(raw(s.tall), N); k = s.height / size(p); s.scale = k * .1; s.floor = p[skin, 1].min(); s.rest = (p - (0, s.floor, 0)) * s.scale; s.rest[_jaw()[1]] += np.array([0, -.0055, -.004]) * s.scale * 10; s.points = s.rest + s._face(s.mood) * s.scale
     def _soften(s, p, N):
         """The average head of the source has a friendly face (full lips, open eyes, smooth brow); the extremes of sex and age are strong. Mixes a share of it into brow, eyes and mouth."""
         k = SOFT(s) * s.nice
@@ -292,7 +294,11 @@ class Human:
     def marks(s, p=None): import marks as K; return K.marks(s, s.points if p is None else p)
 
 
-MOUTH, EYES, BROWS = 1., .8, 1.                                             # where the friendly average face is mixed in, and how much of it: SOFT(person) 0 … 1
+@functools.lru_cache(None)
+def _jaw(): d = data(); at = lambda k: np.unique(d['F'][d['part'] == d['parts'].index(k)]); return at('teeth_low'), at('tongue')
+
+
+MOUTH, EYES, BROWS = .85, .8, .9                                             # where the friendly average face is mixed in, and how much of it: SOFT(person) 0 … 1
 def SOFT(h): return float(np.interp(h.age, [12, 20, 32, 48, 62, 80], [.60, .55, .48, .38, .26, .15]))
 
 
@@ -302,8 +308,8 @@ def nice(h):
     def add(**q):
         for a, v in q.items(): a = a.replace('_', '-'); k[a] = k.get(a, 0) + v
     add(mouth_angles_up=.32 + .10 * (1 - young), mouth_scale_vert=.08, ear_wing=-.30, ear_flap=-.10)
-    add(eye_scale=.42 + .10 * f, eye_push1_out=.55, eye_push2_out=.40, eye_height2=.05 + .15 * (1 - young) - .15 * f * young, eye_height3=.10, eye_corner2_up=.12)      # openings about 27 mm long; the upper lid covers the top 1 to 2 mm of the iris
-    add(eyebrows_trans_backward=.35 * m * young, nose_hump=-.20 * m, chin_jaw_drop=-.15 * m, cheek_volume=.15 * young)
+    add(eye_scale=.42 + .10 * f, eye_push1_out=.36, eye_push2_out=.58, eye_height2=.05 + .15 * (1 - young) - .15 * f * young, eye_height3=.10, eye_corner2_up=.12)      # openings about 27 mm long; the upper lid covers the top 1 to 2 mm of the iris
+    add(eyebrows_trans_backward=.35 * m * young, nose_hump=-.12 * m, nose_scale_horiz=-.14, chin_jaw_drop=-.15 * m, cheek_volume=.15 * young)
     return k
 
 
