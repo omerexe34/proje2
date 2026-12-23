@@ -1,7 +1,9 @@
 """Can one look through a model? The game draws no back sides: where a face is missing, one sees through the model into the air. For every model of the finished kits rays go out from all places
 the game's camera really sees it from (seen.json, made by tools/seen.mjs): which of them meet the back of a face first?
   python tools/bake/through.py [kit_liman kit_balat …] [models=a,b] [min=30] [out=tmp/made/through.json]
-Prints for every model with holes: the largest hole of all views in points of the phone's screen (412 points wide, as the player sees it), its share of the model's picture, and from where."""
+Prints for every model with holes: the largest hole of all views in points of the phone's screen (412 points wide, as the player sees it), its share of the model's picture, and from where.
+open: how much of it (in the worst view for this) one really sees through. Where a front face follows within 10 cm behind the back (the cloth of an awning whose underside pokes 2 cm above it, the two
+skins of a dish) the player sees that face, for the game does not draw the back."""
 import glob, json, os, struct, sys, time
 import numpy as np
 
@@ -37,7 +39,7 @@ def holes(parts, eyes, side=112):
     import embreex.mesh_construction as mc, embreex.rtcore_scene as rs
     S = [T for T, cut in parts if not cut]
     if not S: return None
-    T = np.concatenate(S); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); sc = rs.EmbreeScene(); mc.TriangleMesh(sc, T.reshape(-1, 3).astype(np.float32), np.arange(len(T) * 3).reshape(-1, 3)); lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); cor = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); best = None; many = 0
+    T = np.concatenate(S); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); sc = rs.EmbreeScene(); mc.TriangleMesh(sc, T.reshape(-1, 3).astype(np.float32), np.arange(len(T) * 3).reshape(-1, 3)); lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); cor = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); best = None; many = 0; opened = 0.0
     for e in np.asarray(eyes, float):
         if ((e > lo - .05) & (e < hi + .05)).all(): continue                                                                             # (inside its box, e.g. under a gate)
         f = (lo + hi) / 2 - e; f /= np.linalg.norm(f); r = np.cross(f, (0, 0, 1.0)); r = np.array((1.0, 0, 0)) if np.linalg.norm(r) < 1e-6 else r / np.linalg.norm(r); u = np.cross(r, f); q = cor - e; z = q @ f; near = z > 0.2; x, y = (q @ r)[near] / z[near], (q @ u)[near] / z[near]
@@ -49,8 +51,13 @@ def holes(parts, eyes, side=112):
         B = back.reshape(side, side); B = B & np.roll(B, 1, 0) & np.roll(B, -1, 0) & np.roll(B, 1, 1) & np.roll(B, -1, 1); n = int(B.sum()); one = (x1 - x0) * (y1 - y0) / side ** 2 * PX ** 2
         if not n: continue
         px = int(back.sum()) * one; many += px > 12
+        k = np.nonzero(back)[0]; pos = e + d[k] * h['tfar'][k][:, None]; left = np.full(len(k), 0.10); wide = np.ones(len(k), bool); live = np.arange(len(k))
+        for _ in range(6):
+            if not len(live): break
+            h2 = sc.run((pos[live] + d[k[live]] * 2e-5).astype(np.float32), d[k[live]].astype(np.float32), output=1); t2, l2 = h2['primID'], h2['tfar'] + 2e-5; near = (t2 >= 0) & (l2 <= left[live]); front = near & ((fn[np.maximum(t2, 0)] * d[k[live]]).sum(1) < 0); wide[live[front]] = False; go = near & ~front; pos[live[go]] += d[k[live[go]]] * l2[go][:, None]; left[live[go]] -= l2[go]; live = live[go]
+        W = np.zeros(side * side, bool); W[k[wide]] = True; W = W.reshape(side, side); opened = max(opened, float(int((W & np.roll(W, 1, 0) & np.roll(W, -1, 0) & np.roll(W, 1, 1) & np.roll(W, -1, 1)).any()) * W.sum()) * one)
         if best is None or px > best[0]: w = np.nonzero(B.ravel())[0]; best = (float(px), float(back.sum() / hit.sum()), e.round(1).tolist(), (e + d[w] * h['tfar'][w][:, None]).mean(0).round(1).tolist())
-    return best and (*best, int(many))
+    return best and (*best, int(many), opened)
 
 
 def main():
@@ -65,7 +72,7 @@ def main():
             n += 1; r = holes(parts, seen[m])
             if r and r[0] >= least: L.append((r[0], m, r))
         L.sort(reverse=True); out[k] = {m: r for _, m, r in L}; print(f'{k}: {len(L)} of {n} models with holes ({len(M)} in the file), {time.time() - t:.0f} s', flush=True)
-        for px, m, (_, share, eye, at, many) in L: print(f'   {m}: {px:.0f} points, {share * 100:.0f} % of its picture, from {eye}, hole at {at}, in {many} of {len(seen[m])} views', flush=True)
+        for px, m, (_, share, eye, at, many, wide) in L: print(f'   {m}: {px:.0f} points, {share * 100:.0f} % of its picture, from {eye}, hole at {at}, in {many} of {len(seen[m])} views, open {wide:.0f}', flush=True)
     f = o.get('out')
     if f: os.makedirs(os.path.dirname(f) or '.', exist_ok=True); json.dump(out, open(f, 'w'))
 
