@@ -379,8 +379,8 @@ def bay(b, path, z0, z1, k, n, floors=1, ww=0.86, wh=1.62, sill=0.80, arch=0.0, 
 # ==================================================================================================== windows, doors, steps, railings
 def closed_shutters(b, x, z, w, h, y, k, m, frame=0.09, sill=True, gap=0.0):
     """Window with both louvred shutters shut (or one of them a little open: gap in degrees)."""
-    f = frame; b.box(x - f, x, y - .035, y + .02, z, z + h, k.trim, 'bu'); b.box(x + w, x + w + f, y - .035, y + .02, z, z + h, k.trim, 'bu'); b.box(x - f, x + w + f, y - .035, y + .02, z + h, z + h + f, k.trim, 'b')
-    if sill: b.bevbox(x - f - .04, x + w + f + .04, y - .10, y + .03, z - .075, z, k.trim, .012, 'b')
+    f = frame; b.box(x - f, x, y - .035, y, z, z + h, k.trim, 'bu'); b.box(x + w, x + w + f, y - .035, y, z, z + h, k.trim, 'bu'); b.box(x - f, x + w + f, y - .035, y, z + h, z + h + f, k.trim, 'b')
+    if sill: b.bevbox(x - f - .04, x + w + f + .04, y - .10, y, z - .075, z, k.trim, .012, 'b')
     b.quad((x, y + .12, z), (x + w, y + .12, z), (x + w, y + .12, z + h), (x, y + .12, z + h), k.dark)
     with b.at(x=x, y=y + .03, rot=-gap): H.shutter(b, 0, w / 2 - .003, z + .01, z + h - .01, m)
     with b.at(x=x + w, y=y + .03): H.shutter(b, -w / 2 + .003, 0, z + .01, z + h - .01, m)
@@ -393,7 +393,7 @@ def pvc(b, x, z, w, h, y, k, blind=0.0, frame=0.07, m=None, split=0.36):
     for a, c, d, t in ((x, x + w, z, z + s), (x, x + w, z + h - s, z + h), (x, x + s, z + s, z + h - s), (x + w - s, x + w, z + s, z + h - s), (x + w * split - s / 2, x + w * split + s / 2, z + s, z + h - s)): b.box(a, c, e - .03, e + .02, d, t, m, 'b')
     b.quad((x + s, e, z + s), (x + w - s, e, z + s), (x + w - s, e, z + h - s), (x + s, e, z + h - s), k.glass, r)
     if blind: b.box(x, x + w, e - .10, e - .03, z + h - .16, z + h, m, 'b'); b.quad((x + .02, e - .045, z + h * (1 - blind)), (x + w - .02, e - .045, z + h * (1 - blind)), (x + w - .02, e - .045, z + h - .16), (x + .02, e - .045, z + h - .16), k.rollo)
-    if frame: b.box(x - .10, x + w + .10, y - .09, y + .03, z - .06, z, k.marble, 'b')
+    if frame: b.box(x - .10, x + w + .10, y - .09, y, z - .06, z, k.marble, 'b')
     return (x, x + w, z, z + h, 0)
 
 
@@ -443,7 +443,7 @@ def rail(b, pts, k, h=0.92, gap=0.165, m=None, belly=False, posts=True, bars=Tru
 def iron_door(b, x, z, w, h, y, k, arch=0.0, m=None, frame=0.24, steps_=0, lamp=True):
     """Glazed iron door between marble pilasters, as in the merchants' houses of Fener. arch: rise of the fanlight."""
     m = m or k.iron; x1 = x + w; zs = z + h - arch; e = y + .16; f = frame; g = k.marble
-    for a in (x - f, x1): b.bevbox(a, a + f, y - .07, y + .02, z, zs - .16, g, .015, 'bu'); b.bevbox(a - .03, a + f + .03, y - .11, y + .02, z, z + .24, g, .015, 'b'); b.cornice(a, a + f, y - .07, zs - .20, [(0, 0), (.03, .03), (.03, .07), (.07, .12), (.07, .20), (0, .20)], g)
+    for a in (x - f, x1): b.bevbox(a, a + f, y - .07, y, z, zs - .16, g, .015, 'bu'); b.bevbox(a - .03, a + f + .03, y - .11, y, z, z + .24, g, .015, 'b'); b.cornice(a, a + f, y - .07, zs - .20, [(0, 0), (.03, .03), (.03, .07), (.07, .12), (.07, .20), (0, .20)], g)
     if arch:
         a, c = arch_pts(x, x1, zs, arch, 10), arch_pts(x - f, x1 + f, zs, arch + f, 10); R = lambda p, d: [(q[0], y - d, q[1]) for q in p]; loft(b, [R(a, .07), R([((p[0] * .6 + q[0] * .4), p[1] * .6 + q[1] * .4) for p, q in zip(a, c)], .10), R(c, .07), R(c, 0)], g); m_ = (x + x1) / 2; console(b, m_, y - .05, z + h + f + .06, .12, .36, g, .17); b.face([(q[0], e + .02, q[1]) for q in a], k.glass, [((q[0] - x) / w, .5) for q in a], flip=True)
         for t in range(1, 6): q = a[t * 2 - 1 if t < 3 else t * 2 - 1]; b.tube([(m_, e, zs + .03), (q[0], e, q[1])], .012, m, 3)
@@ -555,8 +555,8 @@ def pipe(b, x, y, z1, z0, k, r=0.045, m=None):
 
 def stone_frame(b, x, z, w, h, y, m, t=0.15, o=0.035, sill=0.09):
     """Flat stone jambs, lintel and sill around an opening."""
-    for a in (x - t, x + w): b.box(a, a + t, y - o, y + .02, z, z + h, m, 'bu')
-    b.box(x - t - .04, x + w + t + .04, y - o, y + .02, z + h, z + h + t, m, 'b'); b.bevbox(x - t - .05, x + w + t + .05, y - sill, y + .03, z - .11, z, m, .015, 'b')
+    for a in (x - t, x + w): b.box(a, a + t, y - o, y, z, z + h, m, 'bu')
+    b.box(x - t - .04, x + w + t + .04, y - o, y, z + h, z + h + t, m, 'b'); b.bevbox(x - t - .05, x + w + t + .05, y - sill, y, z - .11, z, m, .015, 'b')
 
 
 def brick_arch(b, x0, x1, z, rise, y, m, t=0.25, n=11, o=0.03, spread_=0.6, mortar=None):
@@ -1457,7 +1457,7 @@ def house_e(lit=0.0):
     with left(b):
         sd = []
         for x, z in ((4.9, g + .85), (4.9, g + f + .85), (1.2, g + f + .85), (1.2, g + .85)): stone_frame(b, x, z, .7, 1.3, 0, st, .13); sd.append(sash_window(b, x, z, .7, 1.3, 0, k, .20, hood='none', frame=0, sill=False)); iron_shutters(b, x, z, .7, 1.3, -.03, k.rust, 150, 165)
-        A = arch_pts(4.55, 6.15, 1.35, .75); b.face([(4.55, .16, -.6), (6.15, .16, -.6)] + [(q[0], .16, q[1]) for q in (A if A[0][0] > A[-1][0] else A[::-1])], k.brick2); sd.append((4.55, 6.15, -.6, 2.10, .75)); ring(b, 4.55, 6.15, 1.35, .75, 0, st, .26, .05, 11); [b.box(x, x + .26, -.05, 0, -.6, 1.35, st, 'b') for x in (4.29, 6.15)]; b.box(4.85, 5.85, .10, .16, .25, 1.30, st, 'b'); pane(b, 4.98, 5.72, .38, 1.18, .07, k, .05, 2, 2)
+        A = arch_pts(4.55, 6.15, 1.35, .75); b.face([(4.55, .16, -.6), (6.15, .16, -.6)] + [(q[0], .16, q[1]) for q in (A if A[0][0] > A[-1][0] else A[::-1])], k.brick2); sd.append((4.55, 6.15, -.6, 2.10, .75)); ring(b, 4.55, 6.15, 1.35, .75, 0, st, .26, .05, 11); [b.box(x, x + .26, -.05, 0, -.6, 1.35, st, 'b') for x in (4.29, 6.15)]; b.box(4.85, 5.85, .10, .16, .25, 1.30, st, 'b'); pane(b, 4.98, 5.72, .38, 1.18, .045, k, .05, 2, 2)
         b.box(0, DEEP, -.06, 0, g - .06, g + .12, st, 'b'); b.box(0, DEEP, -.05, 0, g + f - .02, g + f + .12, st, 'b'); quoins(b, st, .55, g - .1, .46, .30, .03); tie(b, 3.3, g + f + .4, k.iron, .34, 20) ; tie(b, 6.35, g + .5, k.iron, .30, 45); stove(b, 2.35, g + f + 1.2, k, 1.1); pipe(b, 4.12, 0, h + .1, -1.2, k); wires(b, .2, 6.8, g - .30, k, ((6.5, 2.0),)); ivy(b, [(1.0, -1.2, .9), (1.1, .4, 1.4), (1.0, 1.9, 1.7), (1.3, 3.4, 1.5), (.6, 4.7, 1.0), (.42, 6.2, .9), (.6, 7.3, 1.0), (.38, 8.6, .7), (.5, 9.5, .35)], k, .55, 22); ivy(b, [(1.6, 1.3, .9), (2.5, 2.3, 1.1), (3.0, 3.4, .9), (2.75, 4.5, .55)], k, .46, 24, stem=.02); ivy(b, [(2.2, 1.0, .5), (3.2, 1.2, .8), (3.75, 1.75, .5)], k, .36, 26, stem=.02)
         b.wall(0, DEEP, BASE, h + .36, 0, sd, m, .2, st); b.box(2.7, 3.9, -.36, 0, g - .5, h + .2, m, 'bu'); b.prism([(2.7, g - .5), (3.05, g - 1.1), (3.55, g - 1.1), (3.9, g - .5)], -.20, 0, m)
     with b.at(x=w, rot=90): b.wall(0, DEEP, BASE, h + .36, 0, [], m)
