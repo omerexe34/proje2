@@ -11,6 +11,9 @@ const VS = /* glsl */`
 #endif
 attribute vec4 iA, iB, iC, iT;
 varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
+#ifdef LEAF
+  varying vec3 vLeaf;
+#endif
 #ifdef GRAIN
   varying highp vec4 vGrain;
 #endif
@@ -31,6 +34,9 @@ void main() {
   #endif
   #ifdef CUT
     vTint = mix( vec3( 1.0 ), vec3( 0.50, 0.56, 0.62 ), floor( iT.w ) / 16.0 );      // plants in the shade of a tree (e.sun)
+    #ifdef LEAF
+      vLeaf = iT.rgb;
+    #endif
   #endif
   vFog = fogOf( w - cameraPosition );
   #ifdef SHADOW
@@ -42,6 +48,9 @@ const FS = /* glsl */`
 // (colours are worked out in half precision: twice as fast on the chip of a phone, and more than a screen can show)
 uniform mediump sampler2D map; uniform mediump vec4 uMix; varying vec2 vUv; varying mediump vec4 vFog; varying mediump vec3 vTint;
 ${MOOD}
+#ifdef LEAF
+  uniform mediump vec3 uDry; varying mediump vec3 vLeaf;
+#endif
 #ifdef GRAIN
   uniform sampler2D uGrain; varying highp vec4 vGrain;
   #ifdef PAVE
@@ -53,6 +62,10 @@ ${SHADOW_F}
 #endif
 void main() {
   mediump vec4 t = texture2D( map, vUv ); mediump float a = 1.0;
+  #ifdef LEAF
+    // autumn: only what is leaf green changes its colour, not the bark, not a painted sign. Leaves take the colour of their own tree, moss and grass on roofs and rocks that of the map
+    mediump float lm = max( t.g, 0.05 ), leaf = clamp( ( t.g - t.r ) / lm * 6.0, 0.0, 1.0 ) * clamp( ( t.r - t.b ) / lm * 4.0, 0.0, 1.0 );
+  #endif
   #ifdef BOX
     #ifdef A2C
       a = clamp( ( t.a - 0.4 ) / max( fwidth( t.a ), 1e-4 ) + 0.5, 0.0, 1.0 ); if( a < 0.02 ) discard;
@@ -67,8 +80,14 @@ void main() {
       if( t.a < 0.5 ) discard;
     #endif
     t.rgb *= vTint;
+    #ifdef LEAF
+      t.rgb *= mix( vec3( 1.0 ), vLeaf, leaf );
+    #endif
   #else
     t.rgb *= mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 2.0, 0.0, 1.0 ) );
+    #ifdef LEAF
+      t.rgb *= mix( vec3( 1.0 ), uDry, leaf );
+    #endif
   #endif
   #ifdef GRAIN
     // seen from close up the baked picture is soft: clearer edges and the grain of the material
@@ -102,7 +121,7 @@ let GRAIN = null; function grainOf() {
 }
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null } = {}) {
-  const defines = {}; if (moody.on) defines.MOOD = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const defines = {}; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
   const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
