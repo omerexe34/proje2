@@ -166,9 +166,9 @@ export class Water {
   _add(R, material, order) { const p = ribbon(R); this.items.push([material, order, p]); this.tris += p.I.length / 3; }
   build() { const M = new Map(); for (const [m, o, p] of this.items) { const k = m.name + o; if (!M.has(k)) M.set(k, [m, o, []]); M.get(k)[2].push(p); } for (const [m, o, L] of M.values()) along(this.world, m.name, m, o, L.sort((p, q) => p.a - q.a), { back: 4, behind: 60, reach: 210 }); this.items = []; return this; }
   // A stream along points { x, y, z, w (width), v (metres per second), foam, light }. level: 0 = all corners across as high as the middle
-  run(pts, { nj = 5, edge = 1, order = 61, u0 = 0 } = {}) {
+  run(pts, { nj = 5, edge = 1, order = 61, u0 = 0, over = null } = {}) {
     let t = 0; const n = pts.length, L = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; if (i) t += Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) / (0.5 * (p.v + a.v)); return { ...p, t, nx: -dz / l, nz: dx / l }; });
-    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2; return [p.x + p.nx * o, p.y - 0.05 * f * f, p.z + p.nz * o, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge + (p.flat ?? 0)]; } }], this.stream, order);
+    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2, X = p.x + p.nx * o, Z = p.z + p.nz * o, y = p.y - 0.05 * f * f; return [X, over ? Math.max(y, over(X, Z)) : y, Z, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge + (p.flat ?? 0)]; } }], this.stream, order);
   }
   // A sheet that falls from the line a → b ([x, y, z] of its ends) for h metres, thrown forward by `out` along the direction n = [x, z]
   drop(a, b, h, { n = [-1, 0], out = 1.6, v0 = 2.0, g = 9.8, close = 0.8, light = 1, wide = 1.12, ni = 14, nj = 9, order = 63, steps = null } = {}) {
@@ -198,21 +198,22 @@ void main() {
   vec4 f = fogOf( v ); vK = vec4( b.z * ( c.w > 0.0 ? sin( 3.1416 * age ) : 1.0 ) * smoothstep( NEAR, d ) * ( 1.0 - 0.75 * f.a ), d, f.a, 0.0 ); vRay = p - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
 }`.replace('smoothstep( NEAR, d )', 'smoothstep( NEAR0, NEAR1, d )');
 const PUFF_F = /* glsl */`
-uniform sampler2D map; uniform vec3 uFogC, uFogSun, uCol; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
+uniform sampler2D map; uniform vec3 uFogC, uCol, uBow; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
 void main() {
   float r = dot( vUv, vUv ), e = clamp( 1.0 - r, 0.0, 1.0 ); if( e <= 0.0 ) discard; float n = texture2D( map, vTex ).r * 0.62 + texture2D( map, vTex * 2.3 + 0.31 ).r * 0.38, al = clamp( e * ( 0.35 + e ) * smoothstep( 0.30, 0.78, n + 0.30 * e - 0.05 ) * vK.x, 0.0, 1.0 ); vec3 col = mix( uCol, uFogC, vK.z );
   #ifdef BOW
-    // drops throw the sun back at 42 degrees: whoever has the sun behind him sees a rainbow in the spray
-    float g = dot( normalize( vRay ), - uFogSun ), q = ( g - 0.7431 ) * 34.0; vec3 bow = max( vec3( 0.0 ), 1.0 - abs( vec3( q + 0.55, q, q - 0.55 ) ) * 1.35 ); col += ( bow * bow * vec3( 0.42, 0.34, 0.46 ) ) * BOW; al = max( al, dot( bow, vec3( 0.12 ) ) * e * n * vK.x );
+    // drops throw the sun back at 42 degrees: whoever has the sun behind him sees a rainbow in the spray (uBow: away from the sun, a little higher than it really stands, so that the bow lies at the foot of the fall)
+    float g = dot( normalize( vRay ), uBow ), q = ( g - 0.7431 ) * 27.0; vec3 bow = vec3( q + 0.62, q + 0.02, q - 0.60 ) * vec3( 1.12, 1.16, 1.20 ); bow = max( vec3( 0.0 ), 1.0 - bow * bow ); bow.r += 0.40 * max( 0.0, 1.0 - 9.0 * ( q - 1.05 ) * ( q - 1.05 ) ); float m = smoothstep( 0.0, 0.7, max( bow.r, max( bow.g, bow.b ) ) ) * BOW; col = mix( col, col * 0.50 + bow * vec3( 0.50, 0.44, 0.52 ), 0.72 * m ); al = max( al, 0.55 * m * e * smoothstep( 0.2, 0.7, n + 0.3 * e ) * min( 1.0, 2.2 * vK.x ) );
   #endif
   gl_FragColor = vec4( col, al );
 }`;
+const bowOf = (s) => { const l = Math.hypot(s.x, s.z) || 1, e = Math.max(0.12, Math.asin(s.y) - 0.30); return V3(-s.x / l * Math.cos(e), -Math.sin(e), -s.z / l * Math.cos(e)); };
 export class Puffs {
   // items: { x, y, z, w, h, a (density), k (phase), tex (repeats per metre), way: [x, y, z], life }
   constructor(world, items, { color = '#e6eeef', bow = 0, near = [8, 26], order = 66, reach = 420, name = 'mist', follow = null } = {}) {
     const shift = V3(); this.items = items.sort((p, q) => p.x - q.x); const n = items.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4); items.forEach((p, i) => { A.set([p.x, p.y, p.z, p.tex ?? 0.03], i * 4); B.set([p.w, p.h, p.a ?? 0.5, p.k ?? hash2(i, 77)], i * 4); C.set([...(p.way || [0, 0, 0]), p.life || 0], i * 4); });
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.at = [['a', A], ['b', B], ['c', C]].map(([k, v]) => { const t = new THREE.InstancedBufferAttribute(new Float32Array(v.length), 4); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); return [t, v]; });
-    const h = parseInt(color.slice(1), 16), m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: PUFF_V, fragmentShader: PUFF_F, defines: { NEAR0: near[0].toFixed(1), NEAR1: near[1].toFixed(1), ...(bow ? { BOW: bow.toFixed(2) } : {}) }, uniforms: { ...U, map: { value: noise() }, uShift: { value: shift }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+    const h = parseInt(color.slice(1), 16), m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: PUFF_V, fragmentShader: PUFF_F, defines: { NEAR0: near[0].toFixed(1), NEAR1: near[1].toFixed(1), ...(bow ? { BOW: bow.toFixed(2) } : {}) }, uniforms: { ...U, map: { value: noise() }, uShift: { value: shift }, uBow: { value: bowOf(world.sun) }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
     // follow(x of the camera) → height: the whole bank of mist keeps its distance to the rider. The places are meant from the camera then
     if (follow) { for (const [t, v] of this.at) { for (let i = n - 1, o = 0; i >= 0; i--, o++) t.array.set(v.subarray(i * 4, i * 4 + 4), o * 4); t.needsUpdate = true; } g.instanceCount = n; world.addUpdater((dt, w) => { const x = w.cam.position.x; shift.set(x, follow(x), 0); m.visible = !w._back; }); return; }
     // from far to near, only what lies ahead

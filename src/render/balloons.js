@@ -50,6 +50,8 @@ export class Balloons {
         void main() { vec2 q = vQ; if( vK < 0.5 ) q.x /= 1.0 - 0.62 * ( q.y * 0.5 + 0.5 ); float r = dot( q, q ); if( r >= 1.0 ) discard; float k = 1.0 - r; gl_FragColor = vec4( vC * ( vK > 0.5 ? k * k * 0.8 : k * ( 0.5 + 1.5 * k * k ) ), 1.0 ); }` });
     const o = this.flame = new THREE.Mesh(g, m); o.name = 'Flames'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 72; o.visible = false; this.w.scene.add(o);
   }
+  // One hears what one sees: world.heard(number of the sound in the ambience of the place, side, loudness) is set by the game; without it nothing happens
+  _roar(b) { if (b.seen && b.dist < 120) this.w.heard?.(0, clamp(b.Z / 25, -0.9, 0.9), clamp(2.2 - b.dist / 45, 0.3, 1.8)); }
   update(dt) {
     const w = this.w, c = w.cam.position, t = w.time, low = w.placer.low, near = this.near * (w.q.lod || 1), far = w.biome.see || 900;
     for (const b of this.all) {
@@ -69,7 +71,7 @@ export class Balloons {
     }
     if (!this.flame) return; let n = 0; const P = this.fp.array, Q = this.fq.array;
     for (const b of this.fires) {
-      if (b.flash !== undefined && this.cx < b.flash && c.x >= b.flash && c.x < b.flash + 9) { b.on = b.len = 2.1; b.next = b.len + 5; } if (!b.fire) continue; b.next -= dt; if (b.next < 0) { if (b.on <= 0) { b.on = b.len = 0.7 + 1.1 * this.r(); } b.next = b.len + (3.5 + 9 * this.r()) / b.fire; } if (b.on <= 0) continue; b.on -= dt; if (!b.seen) continue;
+      if (b.flash !== undefined && this.cx < b.flash && c.x >= b.flash && c.x < b.flash + 9) { b.on = b.len = 2.1; b.next = b.len + 5; this._roar(b); } if (!b.fire) continue; b.next -= dt; if (b.next < 0) { if (b.on <= 0) { b.on = b.len = 0.7 + 1.1 * this.r(); this._roar(b); } b.next = b.len + (3.5 + 9 * this.r()) / b.fire; } if (b.on <= 0) continue; b.on -= dt; if (!b.seen) continue;
       const g = b.len - b.on, k = smoothstep(0, 0.10, g) * smoothstep(0, 0.22, b.on) * (0.86 + 0.14 * Math.sin(t * 47 + b.ph)), s = b.scale; for (const kind of [0, 1]) { const o = n * 4; P[o] = b.X; P[o + 1] = b.Y + (kind ? 7.4 : FLAME) * s; P[o + 2] = b.Z; P[o + 3] = kind ? 8.6 * s : 0.8 * s; Q[o] = (kind ? 5.2 : 0.42) * s; Q[o + 1] = (kind ? 6.4 : 1.35) * s; Q[o + 2] = k * (kind ? 0.42 : 1.5); Q[o + 3] = kind; n++; }
     }
     this.cx = c.x; if (n) { this.fp.needsUpdate = this.fq.needsUpdate = true; } this.flame.geometry.instanceCount = n; this.flame.visible = n > 0;

@@ -88,6 +88,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     const mediump float mud = 0.0;
   #endif
   mediump float pool = smoothstep( - 0.05, 0.50 - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( - 2.3, - 0.4, deep ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
+  #ifdef CLEAR
+    damp *= 1.0 - 0.92 * smoothstep( 0.0, 0.06, t.g - t.r ) * ( 1.0 - pool ); gloss = max( max( damp, mud ), g.a );      // grass and moss do not mirror the sky
+  #endif
   if( gloss < 0.01 ) return c;
   // wet stone: darker and stronger in colour, darker still below the water
   mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - 0.45 * pool ); highp vec4 wv = vec4( 0.0 );
@@ -120,6 +123,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     f = 0.10 + 0.90 * f;
   #endif
   vec3 r = v + 2.0 * cs * n; r.y = max( r.y, 0.005 );
+  #ifdef CLEAR
+    r.y += 0.20 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
+  #endif
   mediump vec3 m = skyOf( r, pool ); mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
   #if WET > 1
     bool stone = pool < 0.5 && mud < 0.5; mediump vec4 q = fronts( vP, r, vWet.z, dist, stone ? 0.025 : mix( 0.08, 0.004, pool ), stone ); mediump float b = max( q.r, max( q.g, q.b ) ); b = stone ? 0.0 : b * b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
