@@ -539,7 +539,8 @@ def basket(b, x, y, z, r0, r1, h, mat, n=14, rim=0.012, oval=1.0, inner=None):
     pt = lambda i, r, zz: (x + r * math.cos(k[i]), y + r * oval * math.sin(k[i]), zz)
     for i in range(n):
         for j in range(m): a, c = j / m, (j + 1) / m; ra, rc = r0 + (r1 - r0) * a ** 0.8, r0 + (r1 - r0) * c ** 0.8; b.face((pt(i, ra, z + h * a), pt(i + 1, ra, z + h * a), pt(i + 1, rc, z + h * c), pt(i, rc, z + h * c)), mat, ((L * i / n, h * a), (L * (i + 1) / n, h * a), (L * (i + 1) / n, h * c), (L * i / n, h * c)), 0.5, False, sid)
-        b.face((pt(i + 1, r1 * .97, z + h), pt(i, r1 * .97, z + h), pt(i, r0 + (r1 - r0) * .5, z + h * .45), pt(i + 1, r0 + (r1 - r0) * .5, z + h * .45)), inner or mat, ((0, h), (L / n, h), (L / n, 0), (0, 0)), 0.5, False, sid + 1)
+        b.face((pt(i + 1, r1 * .97, z + h), pt(i, r1 * .97, z + h), pt(i, r0 + (r1 - r0) * .5, z + h * .45), pt(i + 1, r0 + (r1 - r0) * .5, z + h * .45)), inner or mat, ((0, h), (L / n, h), (L / n, 0), (0, 0)), 0.5, True, sid + 1)
+    b.face([pt(i, r0 + (r1 - r0) * .5, z + h * .45) for i in range(n)], inner or mat, None, 0.5)
     b.tube([pt(i, r1, z + h) for i in range(n)], rim, mat, 5, closed=True)
 
 

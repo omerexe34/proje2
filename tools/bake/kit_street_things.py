@@ -892,7 +892,7 @@ def bike_wheel(b, x, z, r, s, rim, n=26, spokes=18, w=0.034):
     with b.at(x=x, z=z, rx=90):
         turn(b, [(r - 0.026, -w * 0.40), (r - 0.008, -w * 0.5), (r, 0.0), (r - 0.008, w * 0.5), (r - 0.026, w * 0.40)], ty, n); turn(b, [(r - 0.024, w * 0.38), (r - 0.044, w * 0.30), (r - 0.044, -w * 0.30), (r - 0.024, -w * 0.38)], rim, n); turn(b, [(0.018, -0.045), (0.020, -0.02), (0.014, 0.0), (0.020, 0.02), (0.018, 0.045), (0.006, 0.055), (0, 0.055)], s.steel, 8)
         for i in range(spokes):
-            a = TAU * i / spokes; e = a + (0.55 if i % 2 else -0.55); h = 0.022 * (1 if i % 4 < 2 else -1); p, q = np.array([0.019 * math.cos(e), 0.019 * math.sin(e), h]), np.array([(r - 0.042) * math.cos(a), (r - 0.042) * math.sin(a), 0]); d = (q - p) / np.linalg.norm(q - p); sd = np.array([-d[1], d[0], 0]) * 0.0017; b.quad(p - sd, p + sd, q + sd, q - sd, s.steel)
+            a = TAU * i / spokes; e = a + (0.55 if i % 2 else -0.55); h = 0.022 * (1 if i % 4 < 2 else -1); p, q = np.array([0.019 * math.cos(e), 0.019 * math.sin(e), h]), np.array([(r - 0.042) * math.cos(a), (r - 0.042) * math.sin(a), 0]); d = (q - p) / np.linalg.norm(q - p); sd = np.array([-d[1], d[0], 0]) * 0.0017; b.quad(p - sd, p + sd, q + sd, q - sd, s.steel); o = np.array([0, 0, 0.001]); b.quad(q - sd + o, q + sd + o, p + sd + o, p - sd + o, s.steel, 0.5)      # to the wall and to the street
 
 
 def bicycle(name, seed, color, style):
