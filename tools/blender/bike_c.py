@@ -92,7 +92,7 @@ def adopt():
     B.U, B.M, B.SH_D, B.SH_N, B.SH_L = M, K, D, N, float(np.linalg.norm(K - M)); B.SH_B = np.array([[N[0], 0, D[0]], [N[1], 0, D[1]], [0, 1, 0.0]]); B.SPRING0, B.SPRING1 = SHOCK.s0, SHOCK.s1
     none = lambda *a, **k: Geo(np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3, 3)))
     for n in ('g_idler', 'g_idler_hub', 'g_idler_disc', 'g_idler_guard', 'g_pivot_bolt'): setattr(B, n, none)
-    B.g_collar_bolt, B.g_swing_lines = g_collar_bolt, g_swing_lines; B.g_guide, B.g_chain_guides, B.g_guide_bolts = lambda: FK.skid(keep=lambda x, y: np.hypot(x - L1[0], y - L1[1]) - .0176), lambda: FK.slider(B.chain_circles(B.CAGE_DA)), FK.skid_bolts
+    B.g_collar_bolt, B.g_swing_lines = g_collar_bolt, g_swing_lines; B.g_guide, B.g_chain_guides, B.g_guide_bolts = lambda: FK.skid(keep=lambda x, y: np.hypot(x - L1[0], y - L1[1]) - .0176), lambda: FK.slider(B.chain_circles(B.CAGE_DA)), lambda: FK.skid_bolts((45, 165, -75))
     N_ = B.NODES; N_.pop('Idler', None); o = {'Swingarm': (*L2, 0), 'Rocker': (*U1, 0), 'Link': (*L1, 0), 'ShockBody': (*M, 0), 'ShockShaft': (*K, 0), 'JockeyT': (*B.DT_, 0)}
     for n, p in o.items(): N_[n] = (N_[n][0], p)
     N_['ShockSpring'] = ('ShockBody', (*(M + D * B.SPRING0), 0), math.atan2(-D[1], -D[0]) - math.pi / 2); s = N_['saddle']; N_['saddle'] = (s[0], tuple(np.array(s[1]) + [*SAD_D, 0]))
@@ -388,6 +388,24 @@ ROCKET = [[(0, 1.0), (.10, .86), (.17, .66), (.19, .40), (.15, .12), (-.15, .12)
 FLAME = [[(-.12, .05), (.12, .05), (.15, -.10), (.07, -.06), (.05, -.30), (0, -.16), (-.06, -.36), (-.07, -.08), (-.15, -.12)]]
 
 
+_BLOCK = {}
+
+
+def block_depth(P, dx, dy, grow, rim, r, st=.00016):
+    """Depth of block letters P: swept along (-dx, -dy), a rim round letters (grow) and sweep (rim), and notches narrower than 2 r closed, so that no slivers stay in them. Polygons of its outline."""
+    key = (len(P), round(float(np.concatenate(P).sum()), 6), dx, dy, grow, rim, r)
+    if key not in _BLOCK: _BLOCK[key] = _block_depth(P, dx, dy, grow, rim, r, st)
+    return _BLOCK[key]
+
+
+def _block_depth(P, dx, dy, grow, rim, r, st):
+    from scipy.ndimage import distance_transform_edt as edt, gaussian_filter, map_coordinates
+    from skimage.measure import find_contours, approximate_polygon
+    Q_ = np.concatenate(P); lo, hi = Q_.min(0) - .012, Q_.max(0) + .008; X, Y = np.meshgrid(np.arange(lo[0], hi[0], st), np.arange(lo[1], hi[1], st), indexing='ij'); d = FK._poly_sd(X.ravel(), Y.ravel(), Q_, np.r_[0, np.cumsum([len(q) for q in P])].astype(np.int64)).reshape(X.shape).astype(float); I, J = np.indices(X.shape).astype(float)
+    b = np.minimum.reduce([d - grow] + [map_coordinates(d, [I + dx * t / st, J + dy * t / st], order=1, mode='nearest') - rim for t in np.linspace(.04, 1, 25)]); m = b < 0; m |= edt(edt(~m) * st < r) * st > r; f = gaussian_filter((edt(~m) - edt(m)) * st, 1.5)
+    return [c for c in (approximate_polygon(q[:-1], .35) * st + lo for q in find_contours(f, 0)) if len(c) > 3]
+
+
 def word(text, h, gap=.115, slant=.17, sx=1.0):
     """A word in the fat letters -> (polygons, width); stands on 0, h high. The spark on the I stays round however wide the letters are."""
     P, x = [], 0.0
@@ -424,7 +442,7 @@ def design(tag, ink):
     for i, (a, r1, w_) in enumerate(((-2, .108, 6.0), (24, .118, 7.0), (45, .150, 8.5), (66, .134, 7.5), (84, .118, 7.0), (106, .128, 6.5), (128, .104, 6.0), (150, .100, 6.0), (174, .096, 6.0), (204, .092, 6.0), (232, .100, 6.5), (262, .104, 6.5), (292, .098, 6.5), (322, .110, 6.5), (344, .102, 6.0))): d = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))]); c.append(needle(d * .026, d * r1, w_ * mm, .30)); d = np.array([math.cos(math.radians(a + 10.5)), math.sin(math.radians(a + 10.5))]); h.append(needle(d * .034, d * (r1 + (.022 if i % 2 else -.006)), 2.1 * mm, .35))
     k = (np.hypot(ink.x, ink.y) < .175) & (s < .172); ink.put(0, on(k, ink.poly(ink.x, ink.y, c))); ink.put(2, on(k, ink.poly(ink.x, ink.y, h)))
     # the name, both sides, never mirrored
-    h = .0545; P, W = word('FİŞEK', h, gap=.165, sx=1.20); c = .348; u = np.where(side > 0, s - (c - W / 2), (c + W / 2) - s); v = w + .0312; k = np.abs(w) < .041; d = on(k, ink.poly(u, v, P)); body = np.minimum.reduce([d - 2.0 * mm] + [on(k, ink.poly(u + 5.4 * mm * t, v + 4.4 * mm * t, P)) - .7 * mm for t in (.2, .4, .6, .8, 1)]); ink.put(2, body - 1.3 * mm); ink.put(0, body); ink.put(3, d)      # letters, their depth in the colour of the frame, a thin line round everything
+    h = .0545; P, W = word('FİŞEK', h, gap=.165, sx=1.20); c = .348; u = np.where(side > 0, s - (c - W / 2), (c + W / 2) - s); v = w + .0312; k = np.abs(w) < .041; d = on(k, ink.poly(u, v, P)); body = on(k, ink.poly(u, v, block_depth(P, 5.4 * mm, 4.4 * mm, 2.0 * mm, .7 * mm, 1.4 * mm))); ink.put(2, body - 1.3 * mm); ink.put(0, body); ink.put(3, d)      # letters, their depth in the colour of the frame, a thin line round everything
     # sparks that fly ahead
     for a, b, r, c in ((.742, -.0070, .0070, 3), (.700, .0245, .0052, 2), (.664, -.0100, .0042, 3), (.648, .0120, .0036, 2)): ink.put(c, on(ondt, ink.poly(s, w, [np.array(burst((a, b), r * .24, r, 4, .35))])))
     # top tube: small print on the sides, sparks along its back
@@ -683,7 +701,7 @@ def g_frame_metal(): return pair(bolt((*M, .0194), (0, 0, 1), .0078, .0030, segs
 
 def g_inserts():
     """Turned aluminium in the carbon: shell of the bottom bracket, bearing seats of the pivots."""
-    r = lambda p, a, z0, z1: lathe([(a, z1 - .0040), (a, z1 - .0006), (a - .0008, z1), (a * .72, z1)], 16, (*p, 0), angle=30); return pair(cat([brush(r((0, 0), .0262, .0330, .0402)), brush(r(L1, .0164, .0250, .0306)), brush(r(U1, .0152, .0180, .0238))]))
+    r = lambda p, a, z0, z1: lathe([(a, z0), (a, z1 - .0006), (a - .0008, z1), (a * .72, z1)], 16, (*p, 0), angle=30); return pair(cat([brush(r((0, 0), .0262, .0362, .0402)), brush(r(L1, .0164, .0266, .0306)), brush(r(U1, .0152, .0080, .0238))]))      # the one on the round seat tube reaches far into it
 
 
 def _back(): n = np.array([MD[1], -MD[0]]); return n if n[0] < 0 else -n                               # backwards, square to the post
@@ -721,6 +739,12 @@ def g_swing_lines():
     return cat(out)
 
 
+HOSE = np.array([-.0298, .0220, -.0180]), np.array([(-.0510, .0262, -.0250), (-.0705, .0350, -.0360), (-.0840, .0500, -.0420)])      # brake hose: port behind the bottom bracket, points up to the chain stay
+
+
+def g_bow(): return cat([FK.bow(lambda q: rot2(HOSE[0][:2], L1, -kin(q)['a']), *HOSE), FK.collar((-.0839, .0498, -.0419), (.43, -.90, .10))])
+
+
 # ---- rubber
 @cached
 def g_dt_guard():
@@ -746,7 +770,7 @@ def p_frame():
     yield 'Frame', 'Brushed', cat([g_inserts(), g_mount()])
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
-    yield 'Frame', 'Black', g_frame_black().tint(B.BLK)
+    yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), FK.collar(HOSE[0], (-.99, 0, -.15)).tint('#18191b')])
 
 
 def p_swing():
@@ -757,6 +781,7 @@ def p_swing():
 def p_linkage():
     yield 'Link', 'Brushed', g_chain_stays()
     yield 'Link', 'Metal', g_link_metal()
+    yield 'Link', 'Black', g_bow().tint('#18191b')
     g = g_rocker(); n, _ = face_normals(g.V, g.F); k = (np.abs(n[:, 2]) > .30) & (np.abs(n[:, 2]) < .97); yield 'Rocker', 'PAINT_Accent', Geo(g.V, g.F[~k], g.N[~k]); yield 'Rocker', 'Metal', Geo(g.V, g.F[k], g.N[k]).tint('#d9dbdf')
     yield 'Rocker', 'Metal', g_rocker_metal()
 
@@ -824,7 +849,7 @@ def main():
     try:
         bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole or a.check else B.split(bucket, False)
         if a.check: return check(bucket)
-        if not a.fast: bucket = B.finish(bucket)
+        if not a.fast: bucket = B.finish(bucket, 'c')
     except B.OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
     tmp = os.path.join(B.CACHE, 'tex_c'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC = 'baseColorTexture'

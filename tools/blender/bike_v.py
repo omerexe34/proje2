@@ -152,6 +152,11 @@ BANDS = [(DP(.17, .040), DP(.57, .042), .0010, .0010, 5, .042), (TP(.09, .023), 
 SIDES = {'dt': (DP(0, .040), DP(.62, .040)), 'tt': (TP(.02, .023), TP(.50, .019)), 'st': (SP(0), SP(.215))}
 
 
+def calm(p):
+    """How freely the side of the front triangle may leave its guides (Plate): much in the web and on the tubes, so that reflections run on without patches, little at head tube and seat tube, where round parts sit."""
+    w, m, d = np.abs((p - S0) @ SF), np.abs((p - SP(0)) @ MN), (SP(0) - p) @ MD; return np.where((w < .032) | ((m < .030) & (d > -.02) & (d < .260)), .02, .2)
+
+
 class Front:
     """The shell of the front triangle, kept because guards, ports and letters need its surface."""
     _s = None
@@ -164,7 +169,7 @@ class Front:
             c0 = HT(.640, -.062); dots = hexa(c0, TD, TN, .0134); dots = dots[(np.linalg.norm(dots - c0, axis=1) < .095) & ((dots - BC) @ DD > .580) & ((dots - TT0) @ TD < .112) & ((dots - S0) @ SF < -.0215)]; ts = [(q - S0) @ SU for q in nose.P]; dots = np.vstack([dots, [HT(t) for t in ts if .589 < t < .688], [HT(t, -.0115) for t in ts if .598 < t < .668]]); hb, hf = (lambda s: np.interp(s, [.17, .19, .22, .26], [-.0160, -.0165, -.0205, -.0225])), (lambda s: np.interp(s, [.17, .19, .22, .26], [.0165, .0186, .0234, .0250])); dots = np.vstack([dots, [SP(s, hb(s) + (hf(s) - hb(s)) * t) for s in ST_AT for t in (.2, .4, .6, .8)]])            # head and shoulder of the seat tube
             J = hexa(SP(.062, .010), MN, MD, .0104); a_ = st_sh(J)[0]; J = J[(a_ > .012) & (a_ < .096) & ((J - TT0) @ TD > .498)]; dots = np.vstack([dots, J, [SP(s, 0) for s in (.002, .014, .027)]])      # where mast, top tube and seat tube meet
             gd += [(*SP(s, hb(s) + (hf(s) - hb(s)) * t), st_w(s) + np.interp(s, [.17, .24], [.0008, .0003]) * 4 * t * (1 - t)) for s in np.arange(.172, .2561, .006) for t in (.12, .31, .5, .69, .88)]
-            c.nose, c.top, c.back, c.hole = nose, top, back, hole; c._s = Shell([('rim', nose), ('cut', [HT(.690, w) for w in (.006, -.006)]), ('rim', top), ('cut', [SP(0, w) for w in (.004, -.004)]), ('rim', back), ('cut', [HT(.587, w) for w in (-.006, .006)])], [hole], gd, BANDS, zfun=zopen, gap=.018, ang=DA, rows=(0, 2, 3, 5, 6, 7), dots=dots)
+            c.nose, c.top, c.back, c.hole = nose, top, back, hole; c._s = Shell([('rim', nose), ('cut', [HT(.690, w) for w in (.006, -.006)]), ('rim', top), ('cut', [SP(0, w) for w in (.004, -.004)]), ('rim', back), ('cut', [HT(.587, w) for w in (-.006, .006)])], [hole], gd, BANDS, zfun=zopen, gap=.018, ang=DA, rows=(0, 2, 3, 5, 6, 7), dots=dots, kernel='cubic', smooth=calm)
         return c._s
 
 
@@ -196,7 +201,7 @@ def adopt():
     B.CAGE_DA, B.N_LINKS = B.solve_cage(); B.DT_ = B.DG + B.CAGE_L * np.array([math.cos(B.CAGE_A + B.CAGE_DA), math.sin(B.CAGE_A + B.CAGE_DA)])
     D = HD; N = HN; B.U, B.M, B.SH_D, B.SH_N, B.SH_L = M, K, D, N, float(np.linalg.norm(K - M)); B.SH_B = np.array([[N[0], 0, D[0]], [N[1], 0, D[1]], [0, 1, 0.0]]); B.SPRING0, B.SPRING1 = SHOCK.s0, SHOCK.s1
     for n in ('g_idler', 'g_idler_hub', 'g_idler_disc', 'g_idler_guard', 'g_pivot_bolt'): setattr(B, n, lambda *a, **k: EMPTY())
-    B.g_guide, B.g_guide_bolts, B.g_chain_guides, B.g_collar_bolt, B.g_swing_lines = g_guide, skid_bolts, g_chain_guides, g_collar_bolt, g_swing_lines
+    B.g_guide, B.g_guide_bolts, B.g_chain_guides, B.g_collar_bolt, B.g_swing_lines = g_guide, lambda: skid_bolts((45, 105, -75)), g_chain_guides, g_collar_bolt, g_swing_lines
     N_ = B.NODES; N_.pop('Idler', None); o = {'Swingarm': (*L2, 0), 'Rocker': (*U1, 0), 'Link': (*L1, 0), 'ShockBody': (*M, 0), 'ShockShaft': (*K, 0), 'JockeyT': (*B.DT_, 0)}
     for n, p in o.items(): N_[n] = (N_[n][0], p)
     N_['ShockSpring'] = ('ShockBody', (*(M + D * B.SPRING0), 0), math.atan2(-D[1], -D[0]) - math.pi / 2)
@@ -251,8 +256,9 @@ def g_tower():
 def arc(th, r): a = math.radians(th); return np.array([A[0] + r * math.cos(a), A[1] + r * math.sin(a)])
 
 
-ZM = np.array([(-.500, .0850), (-.438, .0850), (-.380, .0808), (-.300, .0675), (-.215, .0528), (-.140, .0470), (-.080, .0436), (.050, .0431)]); ZH = np.array([(-.500, .0074), (-.438, .0074), (-.380, .0092), (-.300, .0105), (-.215, .0110), (-.140, .0092), (-.080, .0068), (.050, .0059)])
+ZM = np.array([(-.500, .0850), (-.438, .0850), (-.380, .0812), (-.300, .0700), (-.215, .0528), (-.140, .0470), (-.080, .0436), (.050, .0431)]); ZH = np.array([(-.500, .0074), (-.438, .0074), (-.380, .0092), (-.300, .0105), (-.215, .0110), (-.140, .0092), (-.080, .0068), (.050, .0059)])
 ZX = np.linspace(-.5, .05, 111); _sm = lambda T: np.convolve(np.pad(np.interp(ZX, *T.T), 4, mode='edge'), np.ones(9) / 9, 'valid'); ZM, ZH = np.stack([ZX, _sm(ZM)], 1), np.stack([ZX, _sm(ZH)], 1)      # middle plane and half thickness of the arm, side to side one smooth sheet
+_in = .0005 * np.clip((-.405 - ZX) / .015, 0, 1); ZM[:, 1] += _in; ZH[:, 1] -= _in      # a millimetre off its inside around the axle: air for the ring that turns with the cassette
 zm, zh = (lambda p: np.interp(np.asarray(p, float).reshape(-1, 2)[:, 0], *ZM.T)), (lambda p: np.interp(np.asarray(p, float).reshape(-1, 2)[:, 0], *ZH.T))
 _sa, _sb = U2_, v2(-.3300, .0890); SSD = unit(_sb - _sa); SSN = v2(SSD[1], -SSD[0]); SSN = SSN if SSN[1] > 0 else -SSN
 SS = lambda s, e: _sa + SSD * s + SSN * e             # seat stay: s backwards from U2, e above its middle
@@ -365,14 +371,26 @@ def g_ports():
 def on_arm(p, side=1): return np.array([*p, side * float(Arm.get()[0].z([p])[0])])
 
 
+def sleeve(p, d): return lathe([(.0050, -.0130), (.0050, .0028), (.0043, .0038), (.0026, .0042)], 10, p, d, angle=40)              # rubber sleeve where the brake hose leaves the top of the stay
+
+
 def g_swing_lines():
     """Shift cable and rear brake hose where they leave the swingarm."""
     M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H
     sh = catm([(-.3585, .0060, .0740), (-.3680, .0050, .0860), (-.3840, .0030, .0945), (-.4150, -.0040, .0960), (-.4520, -.0060, .0990), (-.4720, -.0180, .0990), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 2)
-    br = catm([(-.2950, .1080, -.0610), (-.3030, .1130, -.0730), (-.3180, .1180, -.0800), (-.3400, .1090, -.0775), cal(.0520, .0225, -.0080), cal(.0365, .0215, -.0078)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
+    br = catm([(-.3220, .0985, -.0735), (-.3360, .0955, -.0732), (-.3490, .0950, -.0720), (-.3600, .0966, -.0712), cal(.0365, .0215, -.0078)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
     def port(path, sd):
         z = np.array([sd * float(Arm.get()[0].z([q[:2]])[0]) for q in path]); d = (path[:, 2] - z) * sd; i = int(np.argmax((d[:-1] < .0008) & (d[1:] >= .0008))); k = np.clip((.0008 - d[i]) / (d[i + 1] - d[i]), 0, 1); t = path[i + 1] - path[i]; n = np.array([0, 0, float(sd)]); return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, path[i] + t * k, n + .45 * t / np.linalg.norm(t), angle=40)
-    return cat([sweep(sh, .0024, 6), port(sh, 1), sweep(br, .0027, 6, caps=False), port(br, -1), B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+    return cat([sweep(sh, .0024, 6, angle=100), port(sh, 1), sweep(br, .0027, 6, caps=False, angle=100), sleeve(br[5], br[5] - br[4]), B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+
+
+HOSE = np.array([.0025, .0604, -.0372]), np.array([(-.0060, .0790, -.0400), (-.0190, .0915, -.0432), (-.0420, .0950, -.0442)])      # brake hose: port in the shoulder above the bottom bracket, points up to the upright of the swingarm
+
+
+def _seen(q): k = kin(q); return rot2(HOSE[0][:2], k['l'], -k['th']) + L2 - k['l']
+
+
+def g_bow(): return cat([bow(_seen, *HOSE), collar((-.0368, .0942, -.0440), (.99, .07, -.14))])
 
 
 def g_guide(): return skid(keep=circ2(L2, .0194))
@@ -451,7 +469,7 @@ def design(tag, ink):
     foot = s - .118 - e * .75                                               # slanted cut across the foot of the down tube, going on over the seat tube
     ink.put(1, foot); ink.put(2, np.abs(foot - .0085) - .0030); ink.put(1, np.abs(foot - .0160) - .0014)
     if what == 'side':
-        w = NAME[2]; m0 = .372; u, v = np.where(R, s - (m0 - w / 2), -(s - (m0 + w / 2))), e - .0205; shadowed(ink, u, v, NAME, 1, 3, .0034); ink.put(2, ink.poly(u, v, NAME[1]))
+        w = NAME[2]; m0 = .372; u, v = np.where(R, s - (m0 - w / 2), -(s - (m0 + w / 2))), e - .0205; ink.put(1, ink.poly(u, v, NAME[0]) - .0018); shadowed(ink, u, v, NAME, 1, 3, .0034); ink.put(2, ink.poly(u, v, NAME[1]))
         a = np.where(R, .330 - q, q - .205); ink.text(1, a, .0265 - r, 'KARBON GÖVDE  200 MM', .0062, .20)
         X = np.where(R, x - .0565, .0565 - x); ink.put(2, ink.poly(X / .036, (y - .1130) / .036, SIGN) * .036)                                    # the sign above the bottom bracket
         for i, t in enumerate(('KARGI   HALKA', 'TIRTIK   ZAPT')):           # who builds the parts, on the end of the top tube
@@ -496,7 +514,7 @@ def p_frame():
     yield 'Frame', 'PAINT_Frame', g['Frame']
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
-    yield 'Frame', 'Black', g_frame_black().tint(B.BLK)
+    yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), collar(HOSE[0], (-.78, .59, -.20)).tint('#18191b')])
     yield 'Frame', 'Satin', g_chips().tint('#2b2c2f')
 
 
@@ -504,6 +522,7 @@ def p_swing():
     if 'arm' in MASK: yield 'Swingarm', 'PAINT_Frame', MASK['arm']
     yield 'Swingarm', 'Satin', cat([B.g_dropouts(), B.g_brake_bracket()]).tint(B.BLK)
     yield 'Swingarm', 'Metal', cat([B.g_dropout_bolts(), B.g_bracket_bolts(), g_arm_metal(), g_flap_bolts()])
+    yield 'Swingarm', 'Black', g_bow().tint('#18191b')
 
 
 def p_linkage():
@@ -568,7 +587,7 @@ def main():
     try:
         bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole or a.check else B.split(bucket, False)
         if a.check: return check(bucket)
-        if not a.fast: bucket = B.finish(bucket)
+        if not a.fast: bucket = B.finish(bucket, 'v')
     except B.OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
     tmp = os.path.join(B.CACHE, 'tex_v'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC_ = 'baseColorTexture'

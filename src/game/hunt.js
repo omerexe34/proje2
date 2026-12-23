@@ -3,6 +3,7 @@
 // Nobody is hurt: a slipper costs speed and flow, being caught costs a few gears. Steering or jumping out of the way pays.
 import { clamp } from '../core/math.js';
 
+const SELF = { dayi: 0.46, kopek: 0.36 };      // half the width that somebody needs beside a ramp
 const BEHIND = 2.3, FLY = 0.8, STEP = 0.75, HAND = 0.62;                                       // seconds a slipper is in the air; metres that are enough to dodge it; seconds until it leaves the hand (render/folk.js)
 export class Hunt {
   constructor(run) { this.run = run; this.reset(); }
@@ -37,7 +38,10 @@ export class Hunt {
     } else if (h.mode === 'catch') { if (h.t > 1.2) { this._go(h, 'stop'); } }
     if (h.mode === 'trip') want = Math.max(0, h.v - 9 * dt); h.v += clamp(want - h.v, -(h.mode === 'run' ? 14 : 20) * dt, 16 * dt); h.x += h.v * dt; if ((h.mode === 'run' || h.mode === 'throw') && h.x > x - 0.9) { h.x = Math.max(x - 0.9, h.x - 6 * dt); h.v = Math.min(h.v, vr); }              // never past the back wheel
     const g = T.street(h.x), lift = Math.max(0, g - h.y); h.y = lift > 0 ? h.y + lift * Math.min(1, dt * 16) : Math.max(g, h.y - (3 + (h.y - g) * 7) * dt);
-    if (h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2)) { const side = R.z > (h.right ? -2.0 : -2.7) ? R.z - 1.3 : R.z + 1.3; h.right = side > R.z; h.z += clamp(clamp(side, -4, 1.4) - h.z, -2.4 * dt, 2.4 * dt); }
+    // sideways: beside the rider, but round what stands in the street (he does not ride over ramps); also while he runs out
+    const goes = h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2); if (goes || ((h.mode === 'stop' || h.mode === 'trip') && h.v > 1)) {
+      let side = h.z; if (goes) { side = R.z > (h.right ? -2.0 : -2.7) ? R.z - 1.3 : R.z + 1.3; h.right = side > R.z; side = clamp(side, -4, 1.4); } h.z += clamp(T.round(h.x, side, h.z, h.v, SELF[h.kind] || 0.4) - h.z, -2.4 * dt, 2.4 * dt);
+    }
     if (d > 30 && h.mode !== 'sit') { this.h = null; this.next++; }
   }
   _throw(by, x, y, z, T, behind = false) { const R = this.run, S = R.sim; this.shots.push({ id: this.id++, kind: 'terlik', by, from: by, x, y, z, a: 0, x0: x - S.x, y0: y, z0: z, z1: R.z + R.vz * T * 0.55, t: 0, T, behind }); this.say('throw', { kind: by, x, y, z }); }

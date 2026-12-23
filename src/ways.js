@@ -53,7 +53,7 @@ export class Ways {
   get stop() { return this.mode?.over ? STOP : null; }
   // The camera stays below the vault of the tunnel
   get roof() { return this.mode?.loop && this.set ? (this._roof || (this._roof = (x, z) => this.set?.roof(x, z) ?? 1e9)) : null; }
-  draw(dt, cam) { const M = this.mode; if (this.set) this.set.update(dt, cam, M?.loop || M?.hazards ? M : null); if (this.foe && M?.rival) this.foe.update(M.rival, dt, cam, this.g.track); }
+  draw(dt, cam) { const M = this.mode; if (this.set) this.set.update(dt, cam, M?.loop || M?.hazards ? M : null); if (this.foe && M?.rival) this.foe.update(M.rival, dt, cam, this.g); }
   hud(h) { const M = this.mode; h.way = M ? M.id : ''; if (M) M.hud(h); }
   says(e, { sfx, ui, buzz }) {
     const g = this.g, fx = g.fx, S = g.run.sim, z = g.hero.look.z, M = this.mode; switch (e.type) {
