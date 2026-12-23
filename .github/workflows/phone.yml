@@ -47,7 +47,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           gh release download -R google/bundletool -p 'bundletool-all-*.jar' -O bundletool.jar
-          java -jar bundletool.jar build-apks --bundle=out/dik-inis-play.aab --output=play.apks --connected-device --adb="$ANDROID_HOME/platform-tools/adb"
+          KS="$HOME/.android/debug.keystore"; [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 9999 -dname 'CN=Android Debug,O=Android,C=US'
+          java -jar bundletool.jar build-apks --bundle=out/dik-inis-play.aab --output=play.apks --ks="$KS" --ks-pass=pass:android --ks-key-alias=androiddebugkey --key-pass=pass:android --connected-device --adb="$ANDROID_HOME/platform-tools/adb"
           java -jar bundletool.jar get-size total --apks=play.apks; unzip -l play.apks
           adb uninstall "$(node -p 'require("./mobile/app.json").id')" || true; java -jar bundletool.jar install-apks --apks=play.apks --adb="$ANDROID_HOME/platform-tools/adb"
           node tools/mobile/phone.mjs - blind=1 out=telefon/play
