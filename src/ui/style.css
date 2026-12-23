@@ -191,7 +191,7 @@ input[type=range] { width: 100%; height: 44px; margin: 0; background: none; -web
   .hud .score { font-size: 42px; } .hud .flow { width: 136px; } .hud .map { left: var(--pad); right: var(--padr); top: calc(var(--padt) + 82px); width: auto; height: 18px; transform: none; } .hud .state { font-size: 17px; }
   /* right below the line of the trail, so that there is room between it and his helmet (lower where a button or the distance to the rival stands beside it) */
   .hud .live { top: calc(var(--padt) + 126px); font-size: 13vw; } .toast { top: calc(var(--padt) + 126px); font-size: min(64px, 14vw); } .hud:is([data-way=duel], [data-way=free]) .live, .hud:is([data-way=duel], [data-way=free]) ~ .over .toast { top: calc(var(--padt) + 160px); }
-  .toast.crash { font-size: min(56px, 11vw); max-width: 94vw; white-space: normal; text-wrap: balance; width: max-content; } .toast.crazyt { font-size: 21vw; } .toast.long, .hud .live.long { font-size: 9vw; max-width: none; width: 94vw; } .toast small { max-width: 92vw; }
+  .toast.crash { font-size: min(56px, 11vw); max-width: 94vw; white-space: normal; text-wrap: balance; width: max-content; } .toast.crazyt { font-size: 14.5vw; /* (it begins with a landing: small enough to leave the way free) */ } .toast.crazyt small { margin-top: 3px; font-size: 21px; } .toast.long, .hud .live.long { font-size: 9vw; max-width: none; width: 94vw; } .toast small { max-width: 92vw; }
   .wy, .hud .glass { top: calc(var(--padt) + 116px); } .hud.rear .pts, .hud.rear .live, .rear ~ .over .toast { top: calc(var(--padt) + 228px); } .hud.rear .vs { top: calc(var(--padt) + 228px); } .rear ~ .over .count { top: 44%; }
   .hud .rewind { top: calc(var(--padt) + 112px); }
 }

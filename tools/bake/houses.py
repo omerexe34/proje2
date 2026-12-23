@@ -157,7 +157,7 @@ def bracket(b, x, y, z, out, k, w=0.11, h=0.72):
     """Curved timber strut under a bay."""
     n = 7; o = [(y - out * math.sin(math.pi / 2 * t / n), z - h * (1 - t / n) ** 1.7) for t in range(n + 1)]; i = [(y - out * 0.72 * math.sin(math.pi / 2 * t / n), z - 0.10 - (h - 0.05) * (1 - t / n) ** 1.5 * 0.85) for t in range(n + 1)]
     for t in range(n):
-        for sx, fl in ((x - w / 2, True), (x + w / 2, False)): b.face([(sx, *o[t]), (sx, *o[t + 1]), (sx, *i[t + 1]), (sx, *i[t])], k.trim, flip=fl)
+        for sx, fl in ((x - w / 2, False), (x + w / 2, True)): b.face([(sx, *o[t]), (sx, *o[t + 1]), (sx, *i[t + 1]), (sx, *i[t])], k.trim, flip=fl)          # (its sides looked inwards)
         b.quad((x - w / 2, *o[t]), (x + w / 2, *o[t]), (x + w / 2, *o[t + 1]), (x - w / 2, *o[t + 1]), k.trim)
 
 

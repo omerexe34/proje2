@@ -13,7 +13,8 @@ from look import ROOT, Look, lin, tone  # noqa: E402
 from noise import cells, fbm, rand, step  # noqa: E402
 from trace import Scene, light  # noqa: E402
 
-WALL, ROOF, LAND, LEAF, STONE, METAL, FLAT, GLOW = range(8)
+import farkit as F  # noqa: E402
+from farkit import WALL, ROOF, LAND, LEAF, STONE, METAL, FLAT, GLOW, PLAIN, GLASS  # noqa: E402,F401
 ROOFS = ['#b9593a', '#c46a45', '#a84f38', '#bf7a55', '#9c5a46']
 
 
@@ -148,20 +149,6 @@ def smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - h) 
 
 
 # ---------------------------------------------------------------------------------------------------- the maps
-def balat(g):
-    """Down the street lies the inlet with a bridge and ferries; on the far bank hills full of houses, a stone tower and quiet silhouettes."""
-    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
-    near = lambda x, y: np.interp(x, (-400, 0, 160, 330, 452, 520), (60, 48, 27, 12, 2.6, -4)) + (fbm(xy(x, y), 1 / 170, 3, seed=2) - .5) * 26 * np.clip((450 - x) / 200, .1, 1) + np.clip(y / 500, 0, 1) * 34 * np.clip((620 - x) / 300, 0, 1)
-    shore = lambda y: 800 + 95 * np.sin(y / 380 + .9) - .16 * y
-    far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 205 * step(x - shore(y), 10, 900) * (.30 + 1.25 * np.clip(fbm(xy(x, y), 1 / 560, 4, seed=8) - .12, 0, 1)) + np.clip((fbm(xy(x, y), 1 / 150, 3, seed=9) - .5) * 34, -14, 14) * step(x - shore(y), 40, 200)
-    g.land(near, -420, 520, -900, 1100, 14, '#77805a'); g.land(far, 640, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#f2dcc0', '#e9b9a0', '#f1dfae', '#cfe0d4', '#b9d2de', '#efe9dc', '#e2c9d2', '#d9dfb4', '#f0c79a', '#f7f3ea', '#d8cdbb', '#e6ded0']
-    town(g, near, (-400, 470, -640, 900), pal, 3, 12.5, tall=(6, 11.5), green=.24, fine=430, where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (660, 1700, -1100, 1300), pal, 7, 15, keep=.95, tall=(8, 17), roofs=.80, green=.52); town(g, far, (1700, 2280, -1300, 1500), pal[-5:], 11, 24, tall=(12, 30), roofs=.35, green=.3)
-    X = lambda y, o: float(shore(np.array([y]))[0]) + o; Z = lambda x, y: float(far(np.array([x]), np.array([y]))[0]); y = 120; x = X(y, 360); tower(g, x, y, Z(x, y), 1.5); y = -260; x = X(y, 620); mosque(g, x, y, Z(x, y), 1.7, .3); y = 520; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .1)
-    bridge(g, 470, -250, X(-560, 24), -560, 10, 15, 15); ferry(g, 640, 40, .9); ferry(g, 760, -170, 2.3, 34); ferry(g, 590, -420, 1.9, 30); r = np.random.default_rng(5)
-    for _ in range(26): a, u, v = r.uniform(0, 6.3), r.uniform(500, 860), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)
-    return dict(eye=(0, 0, 84), water='#1d5563', haze=2900.)
-
-
 def mardin(g):
     """The stone town on its hillside, and below it the endless plain: a patchwork of fields to the horizon."""
     xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
@@ -239,26 +226,6 @@ def cupola(g, x, y, z, R, lead='#a9b3b0', stone='#ecd9b4', ribs=12):
     zt = z0 + R * 1.0; g.lathe(x, y, zt, [(R * .17, 0), (R * .17, R * .26), (R * .21, R * .28), (R * .21, R * .32)], stone, STONE, 12); g.lathe(x, y, zt + R * .32, [(R * .18, 0), (R * .13, R * .14), (R * .03, R * .24), (R * .03, R * .40), (.01, R * .46)], '#c9a24a', METAL, 12)
 
 
-def fener(g):
-    """Further up the inlet: a school of red brick on the near slope, a slim bridge on two masts, the hills of the old town against the low sun."""
-    xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
-    near = lambda x, y: np.interp(x, (-400, 0, 150, 300, 420, 490), (64, 50, 29, 13, 2.6, -4)) + (fbm(xy(x, y), 1 / 160, 3, seed=52) - .5) * 26 * np.clip((420 - x) / 200, .1, 1) + np.clip(y / 420, 0, 1) * 40 * np.clip((600 - x) / 300, 0, 1)
-    shore = lambda y: 742 + 74 * np.sin(y / 330 + 3.6) + .12 * y
-    far = lambda x, y: np.clip((x - shore(y)) / 11, -4, 3) + 188 * step(x - shore(y), 10, 820) * (.34 + 1.2 * np.clip(fbm(xy(x, y), 1 / 520, 4, seed=58) - .12, 0, 1)) + np.clip((fbm(xy(x, y), 1 / 150, 3, seed=59) - .5) * 34, -14, 14) * step(x - shore(y), 40, 200)
-    g.land(near, -420, 490, -900, 1100, 14, '#77805a'); g.land(far, 580, 2300, -1500, 1700, 22, '#7c865c'); pal = ['#e7b08c', '#e58f73', '#efcf94', '#b9cfc0', '#a9c4cf', '#efe3d2', '#dbb3bd', '#e9b274', '#f4e9da', '#cfb9a2', '#d9785f', '#e6d3c2']
-    town(g, near, (-400, 440, -640, 900), pal, 53, 12.5, tall=(6, 11.5), green=.22, fine=430, roofs=.80, tiles=['#b5866a', '#bd8a68', '#a5765c', '#b19078', '#94806e', '#c49c7c', '#a3664e'], where=lambda x, y: (np.hypot(x, y) > 48) * 1.); town(g, far, (600, 1650, -1100, 1300), pal, 57, 15, keep=.95, tall=(8, 17), roofs=.82, green=.50); town(g, far, (1650, 2280, -1300, 1500), pal[-5:], 61, 24, tall=(12, 30), roofs=.4, green=.3)
-    Z = lambda x, y, h=far: float(h(np.array([x]), np.array([y]))[0]); X = lambda y, o: float(shore(np.array([y]))[0]) + o; red = '#97503d'
-    x, y = 262, 34; z = Z(x, y, near); q = lambda u, v: (x + u * math.cos(1.35) - v * math.sin(1.35), y + u * math.sin(1.35) + v * math.cos(1.35)); slate = '#5f6a70'; stone = '#d9c7aa'
-    # (the school: tall windows between bands of pale stone, cornices, slate roofs on the wings and the long house, the round tower in the middle)
-    for u, w_, d_, h_, roof, pitch, rnd in ((0, 46, 20, 20.8, slate, .55, 10.31), (-21, 12.5, 14, 26, slate, 1.05, 10.53), (21, 12.5, 14, 26, slate, 1.05, 10.57), (0, 15.6, 23, 31.2, None, .4, 10.17)):
-        g.box(*q(u, 0), z, w_, d_, h_, 1.35, red, roof, pitch, WALL, rnd, .9); [g.box(*q(u, 0), z + h_ - e, w_ + o, d_ + o, t, 1.35, stone, None, kind=METAL, base=0) for e, o, t in ((1.1, .7, .5), (.6, 1.3, .55))]
-    z -= 2.8; cupola(g, x, y, z + 34, 8.4)
-    y = 150; x = X(y, 560); mosque(g, x, y, Z(x, y), 1.9, .25); y = -190; x = X(y, 700); mosque(g, x, y, Z(x, y), 1.4, .5); y = -470; x = X(y, 330); tower(g, x, y, Z(x, y), 1.3)
-    needles(g, 450, 205, X(-75, 18), -75, 16., 84., 11.); [ferry(g, *q) for q in ((560, -70, 2.2), (640, -210, .7, 34), (520, 330, 1.2, 36), (610, -420, 1.9, 30))]; r = np.random.default_rng(55)
-    for _ in range(30): a, u, v = r.uniform(0, 6.3), r.uniform(490, 760), r.uniform(-520, 420); L = r.uniform(6, 13); g.box(u, v, 0, L, L * .3, 1.1, a, ['#f4f2ec', '#c8432c', '#2d6f86', '#e9c14c'][r.integers(4)], None, kind=METAL, base=.4); g.box(u, v, 1.1, L * .4, L * .22, 1.4, a, '#f4f2ec', None, kind=METAL, base=0)
-    return dict(eye=(0, 0, 80), water='#2b5566', haze=2700., tint=(.80, .70, .86), air='#cf9a90')
-
-
 def midyat(g):
     """A second town of stone on the hill across the valley, terraces of vines, and morning mist that still lies in the plain."""
     xy = lambda x, y: np.column_stack([np.asarray(x, np.float32), np.asarray(y, np.float32)])
@@ -296,79 +263,108 @@ def karakoy(g):
     return dict(eye=(0, 0, 84), water='#152a4a', haze=4200., tint=(.42, .46, .80), air='#6b6294')
 
 
-MAPS = {'balat': balat, 'mardin': mardin, 'liman': liman, 'istanbul': istanbul, 'fener': fener, 'midyat': midyat, 'tersane': tersane, 'karakoy': karakoy}
+import far_towns as TOWNS  # noqa: E402
+MAPS = {'balat': TOWNS.balat, 'mardin': mardin, 'liman': liman, 'istanbul': istanbul, 'fener': TOWNS.fener, 'midyat': midyat, 'tersane': tersane, 'karakoy': karakoy}
 
 
 # ---------------------------------------------------------------------------------------------------- shading
-def surface(look, S, P, N, t, bary, cfg={}):
-    V, C, K, R, QQ = S; c = C[t].copy(); k = K[t]; q = np.einsum('ij,ijk->ik', bary, QQ[t]); glow = np.zeros_like(c); n = fbm(P, .8, 3, seed=2)[:, None]; m = np.ones(len(P), np.float32)
+def lanes_at(cfg, P):
+    """Metres to the middle of the nearest lane (99: none is known there)."""
+    D = np.full(len(P), 99., np.float32)
+    for x0, y0, cell, G in cfg.get('roads', []):
+        u, v = (P[:, 0] - x0) / cell, (P[:, 1] - y0) / cell; j = np.nonzero((u >= 0) & (v >= 0) & (u < G.shape[1] - 1.01) & (v < G.shape[0] - 1.01))[0]; u, v = u[j], v[j]; a, b = u.astype(int), v.astype(int); u, v = u - a, v - b; D[j] = np.minimum(D[j], (G[b, a] * (1 - u) + G[b, a + 1] * u) * (1 - v) + (G[b + 1, a] * (1 - u) + G[b + 1, a + 1] * u) * v)
+    return D
+
+
+def surface(look, S, P, N, t, bary, cfg={}, px=None):
+    """Colour and own light of the points. px: size of a point of the picture there, in metres (what is smaller melts into its mean, so nothing flickers)."""
+    V, C, K, R, QQ = S; c = C[t].copy(); k = K[t]; q = np.einsum('ij,ijk->ik', bary, QQ[t]); glow = np.zeros_like(c); n = fbm(P, .8, 3, seed=2)[:, None]; px = np.full(len(P), .3, np.float32) if px is None else px; keep = lambda i, size: np.clip(1.7 - px[i] / size, 0, 1)[:, None]
     w = np.nonzero(k == WALL)[0]
     if len(w):
-        u, v, H = q[w, 0], q[w, 1], q[w, 2]; r = R[t[w]]; top = H - v; hall = r >= 10; fh = np.where(hall, 5.2, 3.0); fl = np.floor(top / fh); fv = top / fh - fl; pit = np.where(hall, 3.3, 1.9 + .8 * ((r * 7.3) % 1)); cu = u / pit; iu = np.floor(cu); fu = cu - iu; win = (np.abs(fu - .5) < .24) & (fv > .24) & (fv < .74) & (fl >= 0) & (iu >= 0); frame = (np.abs(fu - .5) < .33) & (fv > .17) & (fv < .82) & ~win & (fl >= 0); no = rand((iu + 50).astype(int), (fl + 9).astype(int), (r * 9999).astype(int)); shut = win & (no > .72); blank = ((r * 13.7) % 1 > .82) & ~hall; shut &= ~hall
-        z = c[w]; z = z * (.86 + .28 * n[w]) * (1 - .22 * np.clip((fv < .06) & (fl > 0), 0, 1))[:, None]; f = frame & ~blank; z[f] = z[f] * .35 + .62 * .65; g = win & ~shut & ~blank; z[g] = lin('#28343c') * (.6 + .9 * no[g][:, None]); s = shut & ~blank; z[s] = z[s] * .55
-        if hall.any(): wd = QQ[t[w]][..., 0].max(1); z[hall & ((fv < .09) | (u < .8) | (u > wd - .8) | ((np.abs(cu / 3 - np.round(cu / 3)) < .035) & (fl >= 0)))] = lin('#d9c7aa') * .8      # bands, corners and pilasters of pale stone
-        c[w] = z
-        if look.lit:                                                # some houses are dark, some full of people, whole quarters are brighter than others; most lamps are weak, a few strong, and not all have the same colour
-            h1 = (r * 83.17) % 1; part = look.lit * (.10 + 1.7 * h1 ** 1.7) * (.35 + 1.3 * fbm(P[w], 1 / 130, 2, seed=31)); gain = (.72 + 1.5 * np.clip((np.hypot(P[w, 0], P[w, 1]) - 300) / 900, 0, 1)) * (1. if look.lit >= .3 else .5); id3 = ((iu + 50).astype(int), (fl + 9).astype(int)); one = rand(*id3, (r * 9999).astype(int) + 77); j = g & (one < part); b = rand(*id3, (r * 9999).astype(int) + 991)[j]; tone_ = np.stack([lin(q) for q in ('#ffa64d', '#ffbf73', '#ff9440', '#ffdcae', '#d5e4ff')])[np.minimum(4, (rand(*id3, (r * 9999).astype(int) + 313)[j] ** 1.5 * 5).astype(int))]; glow[w[j]] = tone_ * ((.20 + .85 * b ** 2.4) * gain[j])[:, None] * (.75 + .5 * fv[j])[:, None]
-    w = np.nonzero(k == GLOW)[0]; glow[w] = np.asarray(C[t[w]]) * 1.6
-    if (look.lit or 0) >= .3: w = np.nonzero(np.abs(R[t] - .05) < .001)[0]; glow[w] = np.asarray(C[t[w]]) * lin('#ffb06a') * .05      # towers and domes stand in the light of lamps
-    w = np.nonzero((k == FLAT) & (R[t] > 0))[0]; r = R[t[w]]; c[w] *= (np.stack([lin(q) for q in ('#ffffff', '#f3c9ae', '#c9c4bd', '#8f8b88', '#e9e2d4')])[(r % 1 * 4.99).astype(int)]) * (.62 + .72 * n[w])      # terraces: concrete, tiles, felt; stained
-    w = np.nonzero(k == ROOF)[0]; c[w] *= .78 + .44 * n[w]
-    if len(w):                                                       # (rows of tiles as far as they can be seen, the pale line of the ridge, the dark one of the eaves, old roofs with moss and with other tiles in between)
-        T = V[t[w]][..., 2]; z = P[w, 2]; hi, lo = T.max(1), T.min(1); E = P[w] - np.asarray(cfg.get('eye', (0, 0, 80)), np.float32); far_ = np.linalg.norm(E, axis=1) + 1e-6; near = np.clip(.34 * np.abs((E * N[w]).sum(1)) / far_ / (far_ * .00068 * 2.) - .5, 0, 1); r = R[t[w]]; old = np.clip(((r * 5.31) % 1 - .62) / .3, 0, 1); f = fbm(P[w], (.9, .9, .3), 3, seed=21); g2 = np.where((z / .145) % 1 < .3, .70, 1.06); row = 1 + (g2 - 1) * near
-        row = np.where(hi - z < .16, 1.22, row); row = np.where(z - lo < .10, .62, row); c[w] = c[w] * row[:, None] * (1 - .30 * old)[:, None]; m2 = (old * np.clip(f * 3.2 - 1.35, 0, 1) * .65)[:, None]; c[w] = c[w] * (1 - m2) + lin('#6f6a4c') * m2; spot = (rand(np.floor(P[w, 0] / .9).astype(int) + 5000, np.floor(P[w, 1] / .9).astype(int) + 5000, np.floor(z / .29).astype(int) + 500) > .93) & (near > .2); c[w[spot]] *= 1.28
+        u, v, H = q[w, 0], q[w, 1], q[w, 2]; r = R[t[w]]; top = H - v; fl = np.floor(top / 3.0); fv = top / 3.0 - fl; pit = 1.95 + .85 * ((r * 7.3) % 1); cu = u / pit; iu = np.floor(cu); fu = np.abs(cu - iu - .5); wide = .20 + .07 * ((r * 3.1) % 1); on_ = (fl >= 0) & (iu >= 0); win = (fu < wide) & (fv > .22) & (fv < .74) & on_; frame = (fu < wide + .075) & (fv > .17) & (fv < .82) & ~win & on_; no = rand((iu + 50).astype(int), (fl + 9).astype(int), (r * 9999).astype(int)); shut = win & (no > .78); blank = (r * 13.7) % 1 > .86; f = keep(w, .85)
+        z = c[w] * (.87 + .26 * n[w]) * (1 - .14 * step(v, 2.6, .2) * step(fbm(P[w], 1 / 2.3, 2, seed=3), .35, .65))[:, None]; base = z.copy(); fr = frame & ~blank; z[fr] = z[fr] * .35 + .42; g = win & ~shut & ~blank; z[g] = lin('#2b3841') * (.45 + 1.1 * no[g][:, None]); cur = g & (no < .22); z[cur] = z[cur] * .4 + lin('#a9a59b') * .45; s = shut & ~blank; z[s] = z[s] * .5; sill = (fu < wide + .10) & (fv > .82) & (fv < .87) & on_ & ~blank; z[sill] *= .72; mean = np.where(blank[:, None], base, base * .84 + lin('#2b3841') * .13); c[w] = mean * (1 - f) + z * f
+        if look.lit:
+            warm = np.stack([lin(a) for a in ('#ffab52', '#ffbf72', '#ffd9a0', '#ff9a48', '#cfe2ff')])[np.minimum((no * 977 % 1 * 5.2).astype(int), 4)]; j = win & ~blank & (no < look.lit); amt = (.45 + 1.3 * (no * 331 % 1) ** 2)[:, None] * .80; glow[w] += np.where(j[:, None], warm * amt, 0) * f + np.where(blank, 0, .24 * look.lit * .75)[:, None] * lin('#ffb566') * (1 - f)
+    w = np.nonzero(k == GLOW)[0]; glow[w] = c[w] * 1.6
+    w = np.nonzero(k == ROOF)[0]
+    if len(w):
+        u, v = q[w, 0], q[w, 1]; tile = (np.abs(u) + np.abs(v) > 1e-6); row = np.floor(v / .37); fv = v / .37 - row; col = np.floor(u / .25); a = rand((col + 900).astype(int), (row + 90).astype(int), (R[t[w]] * 9999).astype(int)); m = (.80 + .40 * a) * np.where(fv < .2, .66, 1.) * (.88 + .20 * np.cos(u / .25 * 2 * math.pi)); f = keep(w, .22)[:, 0] * tile; streak = fbm(np.column_stack([u, v * .22, R[t[w]] * 90]).astype(np.float32), .8, 3, seed=4); old = step(fbm(P[w], 1 / 3.1, 3, seed=6), .50, .72); c[w] *= ((m * f + (1 - f) * .97) * (.74 + .52 * streak))[:, None]; c[w] = c[w] * (1 - .30 * old[:, None]) + lin('#6f6a55') * .30 * old[:, None]
     w = np.nonzero(k == LAND)[0]
-    if len(w): a = fbm(P[w, :2], 1 / 26, 3, seed=5)[:, None]; c[w] = c[w] * (.7 + .5 * n[w]) * np.clip(a * 3 - .6, 0, 1) + lin('#a39a88') * (1 - np.clip(a * 3 - .6, 0, 1))
-    if len(w) and cfg.get('fields'):
-        low = np.clip((14 - P[w, 2]) / 5, 0, 1)[:, None]; an = .5; X = P[w, 0] * math.cos(an) - P[w, 1] * math.sin(an); Y = P[w, 0] * math.sin(an) + P[w, 1] * math.cos(an); d1, e1, id1, _ = cells(np.column_stack([X / 1.7, Y]), 105, .75, 5); pal = np.stack([lin(q) for q in ('#c9ad6a', '#b99a5a', '#8f9a52', '#a98a5c', '#7d8c4a', '#d3bb7e', '#9b7f55', '#b7a566')]); f = pal[(id1 * 7.99).astype(int)] * (.82 + .36 * fbm(P[w, :2], 1 / 14, 3, seed=6)[:, None]) * (1 - .35 * np.clip(1 - e1 / 3.5, 0, 1))[:, None]; c[w] = c[w] * (1 - low) + f * low
-    w = np.nonzero(k == LEAF)[0]; c[w] *= .55 + .9 * fbm(P[w], .55, 3, seed=7)[:, None]
+    if len(w):
+        D = lanes_at(cfg, P[w]); a = fbm(P[w, :2], 1 / 26, 3, seed=5)[:, None]; green = c[w] * (.62 + .66 * n[w]) * (.8 + .4 * fbm(P[w, :2], 1 / 7, 3, seed=8)[:, None]); soil = lin('#a08f74') * (.75 + .5 * n[w]); g = np.clip(a * 3 - .55, 0, 1) if not cfg.get('meadow') else 1 - .25 * np.clip(a * 3 - 1.4, 0, 1); c[w] = green * g + soil * (1 - g); yard = (D < 15)[:, None] & (rand(np.floor(P[w, 0] / 9).astype(int), np.floor(P[w, 1] / 9).astype(int)) > .45)[:, None]; c[w] = np.where(yard, lin('#a99c86') * (.7 + .6 * n[w]), c[w]); pave = step(D, 3.6, 2.9)[:, None]; c[w] = c[w] * (1 - pave) + lin(cfg.get('pave', '#8f8a82')) * (.72 + .5 * n[w]) * pave; side = (np.abs(D - 3.3) < .35)[:, None]; c[w] = np.where(side, lin('#c2b8a6') * (.8 + .3 * n[w]), c[w])
+        if 'ground' in cfg: c[w] = cfg['ground'](P[w], c[w], N[w], px[w])
+        elif cfg.get('fields'):
+            low = np.clip((14 - P[w, 2]) / 5, 0, 1)[:, None]; an = .5; X = P[w, 0] * math.cos(an) - P[w, 1] * math.sin(an); Y = P[w, 0] * math.sin(an) + P[w, 1] * math.cos(an); d1, e1, id1, _ = cells(np.column_stack([X / 1.7, Y]), 105, .75, 5); pal = np.stack([lin(q) for q in ('#c9ad6a', '#b99a5a', '#8f9a52', '#a98a5c', '#7d8c4a', '#d3bb7e', '#9b7f55', '#b7a566')]); f = pal[(id1 * 7.99).astype(int)] * (.82 + .36 * fbm(P[w, :2], 1 / 14, 3, seed=6)[:, None]) * (1 - .35 * np.clip(1 - e1 / 3.5, 0, 1))[:, None]; c[w] = c[w] * (1 - low) + f * low
+    w = np.nonzero(k == LEAF)[0]
+    if len(w): f = keep(w, .7); c[w] *= (.42 + 1.16 * fbm(P[w], 1.15, 3, seed=7)[:, None]) * f + (1 - f) * (.62 + .76 * fbm(P[w], .35, 2, seed=7)[:, None])
     w = np.nonzero(k == STONE)[0]
-    if len(w): v = q[w, 1]; j = (v % 1.1 < .14); hole = (np.abs((q[w, 0] / 5.6) % 1 - .5) < .1) & ((v / 9) % 1 > .5) & ((v / 9) % 1 < .75) & (R[t[w]] > .1); c[w] = c[w] * (.74 + .5 * n[w]) * np.where(j, .8, 1)[:, None]; c[w[hole]] = lin('#33302c')
-    return np.clip(c, .004, .85), glow, m
+    if len(w): v = q[w, 1]; f = keep(w, .5)[:, 0]; j = (v % 1.1 < .14); hole = (np.abs((q[w, 0] / 5.6) % 1 - .5) < .1) & ((v / 9) % 1 > .5) & ((v / 9) % 1 < .75) & (R[t[w]] > .1); c[w] = c[w] * (.74 + .5 * n[w]) * (1 - .2 * j * f)[:, None]; c[w[hole]] = lin('#33302c')
+    w = np.nonzero(k == GLASS)[0]
+    if len(w): u, v, r = q[w, 0], q[w, 1], R[t[w]]; no = rand(np.floor(u / 3).astype(int), np.floor(v / 3.2).astype(int), (r * 9999).astype(int)); f = keep(w, 1.6); bar = ((v / 3.2) % 1 < .22) | ((u / 1.5) % 1 < .10); z = np.where(bar[:, None], c[w] * .55 + .10, lin('#6f8796') * (.55 + .8 * no[:, None])); c[w] = z * f + (1 - f) * (c[w] * .3 + lin('#7f94a2') * .6); glow[w] += (no < look.lit * .8)[:, None] * lin('#ffd9a0') * .55 * (~bar)[:, None] if look.lit else 0
+    w = np.nonzero((k == FLAT) | (k == PLAIN))[0]; c[w] *= .84 + .32 * n[w]
+    return np.clip(c, .004, .85), glow, np.ones(len(P), np.float32)
+
+
+def haze(cfg, look, D, d):
+    """Share and colour of the air along rays of the length D. haze: metres, or (clear zone, metres, power); blue: colour of the air in the middle distance."""
+    h = cfg['haze']; near, far, p = h if isinstance(h, tuple) else (0., h, 1.25); f = 1 - np.exp(-(np.maximum(D - near, 0) / far) ** p); hz = np.asarray((lin(cfg['air']) if 'air' in cfg else look.hor) * look.power, np.float32); g = np.clip(d @ look.dir.astype(np.float32), 0, 1)[:, None] ** 3
+    if 'blue' in cfg: s = step(D, cfg.get('mid', 1200.), cfg.get('deep', 9000.))[:, None]; hz = lin(cfg['blue']) * look.power * (1 - s) + hz * s
+    return f[:, None], hz * (1 + cfg.get('gleam', .25) * look.glow * g) * .96
+
+
+def water(cfg, look, S, sc, o, d, D, solid, seed):
+    """The surface of the sea: waves that melt with the distance, streets of wind, the sky and the banks in it, the glitter of the sun, the wakes of ships."""
+    L = look.dir.astype(np.float32); P = o + d * D[:, None]; X = P[:, :2]; m = len(D); px = D * cfg['point']; am = np.clip(1.5 / np.maximum(px, .05), .06, 1) ** .7
+    wind = fbm(np.column_stack([X[:, 0] * .35 + X[:, 1], X[:, 1] * .2 - X[:, 0]]).astype(np.float32), (1 / 60, 1 / 420, 1), 4, seed=21); calm = step(wind, .46, .60); e = .7; s = lambda X: fbm(X, (1 / 7, 1 / 4, 1), 3, seed=3) * 1.0 + fbm(X, (1 / 34, 1 / 22, 1), 2, seed=4) * 2.6; h0 = s(X); nx = (s(X + np.array((e, 0), np.float32)) - h0) / e; ny = (s(X + np.array((0, e), np.float32)) - h0) / e; k = am * .60 * (1.05 - .62 * calm); N = np.column_stack([-nx * k, -ny * k, np.ones(m)]); N /= np.linalg.norm(N, axis=1, keepdims=True); N = N.astype(np.float32)
+    R = d - 2 * (d * N).sum(1)[:, None] * N; R[:, 2] = np.abs(R[:, 2]) + .004; R /= np.linalg.norm(R, axis=1, keepdims=True); U = R.copy(); U[:, 2] += cfg.get('lift', .20) * (1 - .55 * calm); U /= np.linalg.norm(U, axis=1, keepdims=True); cs = np.clip(-(d * N).sum(1), 0, 1); fr = .02 + .98 * (1 - np.clip(cs + .07, 0, 1)) ** 5; fr = np.clip(fr, 0, .80)[:, None]; ref = look.sky(U.astype(np.float32))
+    p, far = sc.hit(P + np.array((0, 0, .05), np.float32), R.astype(np.float32)); j = np.nonzero(p >= 0)[0]
+    if len(j): f, a = haze(cfg, look, D[j] + far[j], d[j]); b = np.exp(-far[j] / 420)[:, None] * .62 + .14; ref[j] = ref[j] * (1 - b) + (solid(j, P[j], R[j].astype(np.float32), p[j], far[j], seed + 1) * (1 - f) + a * f) * b
+    body = lin(cfg['water']) * (look.sun * max(.1, L[2]) / math.pi * .75 + look.mid * look.power * .5) * (.72 + .7 * fbm(X, 1 / 210, 3, seed=12))[:, None]; c = body * (1 - fr) + ref * fr
+    h = L - d; h /= np.linalg.norm(h, axis=1, keepdims=True); tan2 = (h[:, 0] ** 2 + h[:, 1] ** 2) / np.maximum(h[:, 2], .05) ** 2; s2 = cfg.get('rough', .030) * (1.1 - .5 * calm); F = .02 + .98 * (1 - np.clip((h * L).sum(1), 0, 1)) ** 5; g = F * np.exp(-tan2 / s2) / (math.pi * s2) / (4 * np.maximum(-d[:, 2], .06) * np.maximum(h[:, 2], .3) ** 4); f = np.clip(1.6 - px / 1.1, 0, 1); spark = fbm(X, (1 / 2.6, 1 / 1.7, 1), 3, seed=31); g = g * ((1 - f) * (.6 + .8 * fbm(X, (1 / 40, 1 / 13, 1), 3, seed=32)) + f * np.clip((spark - .52) * 9, 0, 3.2)); c = c + look.sun * np.minimum(g * cfg.get('glitter', 1.), 2.6)[:, None]
+    foam = np.zeros(m, np.float32)
+    for x, y, a, l in cfg.get('ships', []):                                        # behind every ship a street of foam and two long arms
+        u = -((X[:, 0] - x) * math.cos(a) + (X[:, 1] - y) * math.sin(a)) - l * .42; v = np.abs(-(X[:, 0] - x) * math.sin(a) + (X[:, 1] - y) * math.cos(a)); i = np.nonzero((u > -l) & (u < 520) & (v < 150))[0]
+        if len(i): U_, V_ = np.maximum(u[i], 0), v[i]; ns = fbm(X[i], 1 / 3.2, 3, seed=33); arm = np.abs(V_ - l * .07 - .21 * (u[i] + l * .8)); foam[i] = np.maximum(foam[i], np.maximum(np.exp(-(V_ / (l * .07 + .02 * U_)) ** 2) * np.exp(-U_ / 210) * (u[i] > 0) * .95, np.exp(-(arm / (1.1 + .016 * U_)) ** 2) * np.exp(-U_ / 240) * .55) * np.clip(ns * 2.6 - .55, 0, 1.15))
+    c = c * (1 - foam[:, None] * .75) + (look.sun * max(.15, L[2]) / math.pi + look.mid * look.power * .55) * .85 * foam[:, None] * .75; return c
 
 
 def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
-    """Radiance and haze share along rays: (n, 3), (n,) 1 = nothing there."""
-    n = len(d); out = np.zeros((n, 3), np.float32); sky = np.ones(n, np.float32); L = look.dir.astype(np.float32); hz = np.asarray((lin(cfg['air']) if 'air' in cfg else look.hor) * look.power, np.float32); fog = lambda dist, dd: 1 - np.exp(-(dist / cfg['haze']) ** 1.25)
+    """Radiance and share of open sky along rays: (n, 3), (n,), the distance (0: sky, negative: water)."""
+    n = len(d); out = np.zeros((n, 3), np.float32); sky = np.ones(n, np.float32); dep = np.zeros(n, np.float32); L = look.dir.astype(np.float32); tint = np.asarray(cfg.get('tint', (1., 1., 1.)), np.float32); fill = cfg.get('fill', 1.)
     t, far = sc.hit(o, d); tw = np.where((d[:, 2] < -1e-4) & (cfg.get('water') is not None), -o[:, 2] / np.minimum(d[:, 2], -1e-4), 1e9); hit = (t >= 0) & (far < tw); wat = ~hit & (tw < 9e4)
     def solid(i, o, d, t, dist, seed):
-        P = o + d * dist[:, None]; N = sc.N[t].copy(); fl = (N * d).sum(1) > 0; N[fl] *= -1; T = S[0][t]; e1, e2, q = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], P - T[:, 0]; a, b, c = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); f, g = (q * e1).sum(1), (q * e2).sum(1); D = a * c - b * b + 1e-12; u, v = (c * f - b * g) / D, (a * g - b * f) / D; c, glow, m = surface(look, S, P, N, t, np.column_stack([1 - u - v, u, v]), cfg); r = light(sc, look, P, N, N, ns, na, np.full(len(P), .3, np.float32), 1.5, seed); cs = np.clip((N * L).sum(1), 0, 1); leaf = S[2][t] == LEAF; cs = np.where(leaf, cs * .7 + .25, cs); return c * np.asarray(cfg.get('tint', (1., 1., 1.)), np.float32) * (look.sun / math.pi * (cs * r[0])[:, None] + r[1] * (1 - .35 * r[2])[:, None]) + glow
+        P = o + d * dist[:, None]; G = sc.N[t].copy(); fl = (G * d).sum(1) > 0; G[fl] *= -1; T = S[0][t]; e1, e2, q = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], P - T[:, 0]; a, b, c = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); f, g = (q * e1).sum(1), (q * e2).sum(1); D = a * c - b * b + 1e-12; u, v = (c * f - b * g) / D, (a * g - b * f) / D; bary = np.column_stack([1 - u - v, u, v]); c, glow, m = surface(look, S, P, G, t, bary, cfg, (dist * cfg['point']).astype(np.float32)); leaf = S[2][t] == LEAF; N = G
+        j = np.nonzero(leaf)[0]
+        if len(j): q = np.einsum('ij,ijk->ik', bary[j], S[4][t[j]]); l = np.linalg.norm(q, axis=1); y = l > .2; N = G.copy(); N[j[y]] = (q[y] / l[y][:, None]).astype(np.float32)
+        r = light(sc, look, P, N, G, ns, na, np.full(len(P), .3, np.float32), 2.5, seed); cs = np.clip((N * L).sum(1), 0, 1); cs = np.where(leaf, cs * .72 + .20, cs); vis = np.where(leaf, r[0] * .8 + .2 * np.clip((N * L).sum(1), 0, 1), r[0]); return c * tint * (look.sun / math.pi * (cs * vis)[:, None] + r[1] * fill * (1 - .35 * r[2])[:, None]) + glow
     k = np.nonzero(hit)[0]
     if len(k):
-        out[k] = solid(k, o[k], d[k], t[k], far[k], seed); f = fog(far[k], d[k])[:, None]
+        out[k] = solid(k, o[k], d[k], t[k], far[k], seed); f, a = haze(cfg, look, far[k], d[k]); dep[k] = far[k]
         if 'mist' in cfg: D, H = cfg['mist']; z = o[k, 2] + d[k, 2] * far[k]; e = o[k, 2] - z; e = np.where(np.abs(e) < 1, np.where(e < 0, -1., 1.), e); f = 1 - (1 - f) * np.exp(-(far[k] / D) * (H / e) * (np.exp(-np.maximum(z, 0) / H) - np.exp(-o[k, 2] / H)) * (.45 + 1.1 * fbm(np.column_stack([o[k, :2] + d[k, :2] * far[k][:, None], 0 * z]).astype(np.float32), 1 / 520, 3, seed=9)))[:, None]
-        g = np.clip(d[k] @ L, 0, 1)[:, None] ** 3; out[k] = out[k] * (1 - f) + hz * (1 + .25 * look.glow * g) * f * .96; sky[k] = 0
+        out[k] = out[k] * (1 - f) + a * f; sky[k] = 0
     k = np.nonzero(wat)[0]
-    if len(k):
-        D = tw[k]; P = o[k] + d[k] * D[:, None]; am = np.clip(260 / D, .10, 1); X = P[:, :2]; e = .7; s = lambda X: fbm(X, (1 / 9, 1 / 5, 1), 3, seed=3) * 1.1 + fbm(X, (1 / 46, 1 / 30, 1), 2, seed=4) * 3.2; h0 = s(X); nx = (s(X + np.array((e, 0), np.float32)) - h0) / e; ny = (s(X + np.array((0, e), np.float32)) - h0) / e; N = np.column_stack([-nx * am * .55, -ny * am * .55, np.ones(len(k))]); N /= np.linalg.norm(N, axis=1, keepdims=True); N = N.astype(np.float32); dd = d[k]; R = dd - 2 * (dd * N).sum(1)[:, None] * N; R[:, 2] = np.abs(R[:, 2]) + .004; R /= np.linalg.norm(R, axis=1, keepdims=True); fr = .02 + .98 * (1 - np.clip(-(dd * N).sum(1), 0, 1)) ** 5; fr = np.clip(fr, 0, .82); ref = look.sky(R); p, far2 = sc.hit(P + np.array((0, 0, .05), np.float32), R); j = np.nonzero(p >= 0)[0]
-        if len(j): f = fog(D[j] + far2[j], dd[j])[:, None]; ref[j] = (solid(j, P[j], R[j].astype(np.float32), p[j], far2[j], seed + 1) * .8 + hz * .12) * (1 - f) + hz * f          # what stands far away is as hazy in the water as above it
-        body = lin(cfg['water']) * (look.sun * max(.1, L[2]) / math.pi * .75 + look.mid * look.power * .5) * (.85 + .5 * fbm(X, 1 / 210, 3, seed=12))[:, None]; gl = np.clip((R * L).sum(1), 0, 1)[:, None]; c = body * (1 - fr[:, None]) + ref * fr[:, None] + look.sun * (gl ** 260 * 1.6 + gl ** 40 * .06); f = fog(D, dd)[:, None]; out[k] = c * (1 - f) + hz * f; sky[k] = 0
-    return out, sky
+    if len(k): f, a = haze(cfg, look, tw[k], d[k]); out[k] = water(cfg, look, S, sc, o[k], d[k], tw[k], solid, seed) * (1 - f) + a * f; sky[k] = 0; dep[k] = -tw[k]
+    return out, sky, dep
 
 
 def main():
-    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = (MAPS.get(name) or MAPS[look.base])(g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1])
-    W, H = SKY.SIZE; k = 4 if draft else 1; w, h = W // k, H // k; e_top = 16.; y0 = int((SKY.E1 - e_top) / (SKY.E1 - SKY.E0) * h); aa = 1 if draft else 2
-    ya, yb, xa, xb = y0, h, 0, w
-    if '--look' in a: q = [float(v) for v in a[a.index('--look') + 1].split(',')]; xa, xb = (int((v - SKY.A0) / (SKY.A1 - SKY.A0) * w) for v in q[:2]); yb, ya = (int((SKY.E1 - v) / (SKY.E1 - SKY.E0) * h) for v in q[2:])      # only a piece, as sharp as the finished picture: --look 80,105,-24,2 (azimuth from, to, elevation from, to)
-    acc = np.zeros((yb - ya, xb - xa, 3), np.float32); free = np.zeros((yb - ya, xb - xa), np.float32)
+    """far.py <look> [--draft] [--sky] [--win] [--out file]. --win: only what a ride sees, straight angles: tools/bake/plate.py puts it into pictures of a ride."""
+    a = sys.argv[1:]; name = a[0]; draft = '--draft' in a; win = '--win' in a; t0 = time.time(); look = Look(name); g = Geo(); cfg = (MAPS.get(name) or MAPS[look.base])(g); S = g.done(); print(f'{len(S[0])} triangles, {time.time() - t0:.0f} s', flush=True); sc = Scene(S[0].reshape(-1, 3), np.arange(len(S[0]) * 3).reshape(-1, 3), S[1]); print(f'scene {time.time() - t0:.0f} s', flush=True)
+    if cfg.get('round'): SKY.A0, SKY.A1 = -130., 230.; SKY.AM, SKY.EM = SKY.ROUND
+    if win: SKY.A0, SKY.A1, SKY.E0, SKY.E1 = 68., 112., -20., 18.; SKY.AM, SKY.EM = [], []; SKY.SIZE = (1232, 1064)
+    W, H = SKY.SIZE; k = 4 if draft and not win else 1; w, h = W // k, H // k; e_top = 18. if win else 16.; y0 = int((1 - SKY.place(e_top, SKY.E0, SKY.E1, SKY.EM)) * h); aa = 1 if draft or win else 2; acc = np.zeros((h - y0, w, 3), np.float32); free = np.zeros((h - y0, w), np.float32); cfg['point'] = math.radians(40 / ((SKY.place(110., SKY.A0, SKY.A1, SKY.AM) - SKY.place(70., SKY.A0, SKY.A1, SKY.AM)) * w)); dep = np.zeros((h - y0, w), np.float32)
     for i in range(aa * aa):
-        jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[ya:yb, xa:xb].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000
-        for j in range(0, len(d), N): c, s = trace(look, S, sc, o[j:j + N], d[j:j + N], cfg, 7 + i * 100 + j // N, 1 if draft else 2, 4 if draft else 5); acc.reshape(-1, 3)[j:j + N] += tone(c, look.exposure) * (1 - s[:, None]); free.reshape(-1)[j:j + N] += s
+        jx, jy = ((i % aa) + .5) / aa, ((i // aa) + .5) / aa; d = SKY.directions(w, h, jx, jy)[y0:].reshape(-1, 3); o = np.tile(np.array(cfg['eye'], np.float32), (len(d), 1)); N = 400000
+        for j in range(0, len(d), N): c, s, z = trace(look, S, sc, o[j:j + N], d[j:j + N], cfg, 7 + i * 100 + j // N, 1 if draft else 2, 4 if draft else 6 if win else 5); acc.reshape(-1, 3)[j:j + N] += tone(c, look.exposure) * (1 - s[:, None]); free.reshape(-1)[j:j + N] += s; dep.reshape(-1)[j:j + N] = z
         print(f'pass {i + 1}/{aa * aa} {time.time() - t0:.0f} s', flush=True)
-    acc /= aa * aa; free /= aa * aa; q = os.path.join(ROOT, 'tmp', 'sky_' + name + '.png')
-    if (look.lit or 0) >= .3:                                        # lamps at night have a soft edge and a glow around them, no hard corners
-        hot = acc * np.clip((acc.max(-1, keepdims=True) - .55) / .4, 0, 1)
-        for sg, gain in ((1.3 / k, .50), (4.5 / k, .55), (15. / k, .45)):
-            if sg < .4: continue
-            u = np.arange(-int(sg * 2.6) - 1, int(sg * 2.6) + 2); K = np.exp(-.5 * (u / sg) ** 2); K /= K.sum(); B = hot
-            for ax in (0, 1): B = sum(np.roll(B, int(i), ax) * w_ for i, w_ in zip(u, K))
-            acc += B.astype(np.float32) * gain
+    acc /= aa * aa; free /= aa * aa; q = os.path.join(ROOT, 'tmp', 'sky_' + name + ('_win' if win else '') + '.png')
     if '--sky' in a or not os.path.exists(q): SKY.main_(name, draft, q)
-    im = Image.open(q).convert('RGB').resize((w, h), Image.LANCZOS); p = np.asarray(im, np.float32).copy() / 255; p[ya:yb, xa:xb] = p[ya:yb, xa:xb] * free[..., None] + acc; p = p[ya:yb, xa:xb] if '--look' in a else p; im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp')
-    if out.endswith('.webp'): im.save(out, 'WEBP', quality=84, method=5)
+    im = Image.open(q).convert('RGB').resize((w, h), Image.LANCZOS); p = np.asarray(im, np.float32).copy() / 255; p[y0:] = p[y0:] * free[..., None] + acc
+    if cfg.get('lamps') is not None: p = night(p, dep, y0, cfg, look, sc, w, h)
+    im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'tmp', 'made', 'far_' + name + '.png') if win else os.path.join(ROOT, 'assets', 'sky', name + '.webp'); os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if out.endswith('.webp'): im.save(out, 'WEBP', quality=85, method=5)
     else: im.save(out)
     print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t0:.0f} s', flush=True)
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__': sys.modules['far'] = sys.modules['__main__']; main()
