@@ -597,6 +597,7 @@ SIZE = {'stone_ramp': (1024, 1024), 'house_terrace': (1024, 2048), 'house_iwan':
 SETS = {'garden': ((1024, 1024), {**GR.TREES}), 'goods': ((1024, 1024), {n: G.PROPS[n] for n in ('clay_jars', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'walls': ((1024, 1024), {'retaining_a': retaining_a, 'retaining_b': retaining_b, 'retaining_c': retaining_c}), 'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
+BUILD = {n: (lambda f: lambda *a, **k: BB.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 

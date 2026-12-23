@@ -46,6 +46,7 @@ case $what in
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   ride) node tools/try/ride.mjs $id "$@";;
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
+  models) node tools/try/models.mjs $id "$@";;             # every model near the way, close up as the player sees it → sheets
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;

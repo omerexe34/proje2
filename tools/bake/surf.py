@@ -226,7 +226,7 @@ def leaf(name, a='#5f7d35', b='#8ea548', seed=0, flowers=None, share=0.0, soft=0
         r = q.rnd; r2 = rand((r * 99991).astype(int), seed=seed + 1); c = mix(A * 0.62, B2, np.clip(r * 0.8 + q.uv[:, 1] * 0.35 - 0.1, 0, 1)); c = np.where((r2 < dead)[:, None], C('#8a7340'), c); c = sc(c, 0.85 + 0.3 * q.fbm(14, 2, 0.5, seed)); mid = step(np.abs(q.uv[:, 0] - 0.5), 0.05, 0.0); c = sc(c, 1 + 0.25 * mid)
         if F is not None: k = r2 > 1 - share; fc = F[(r * len(F) * 0.999).astype(int)]; c = np.where(k[:, None], sc(fc, 0.75 + 0.4 * q.uv[:, 1]), c)
         return dict(c=c, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.6)
-    return Mat(name, f, avg=(A + B2) * 0.45, rough=0.6, spec=0.25, soft=soft)
+    m = Mat(name, f, avg=(A + B2) * 0.45, rough=0.6, spec=0.25, soft=soft); m.card = True; return m                             # (card: single leaves, which need a back: backs.leafy)
 
 
 def flat(name, color='#808080', rough=0.7, vary=0.06, metal_=0.0, emit=0.0, tint=0.0, spec=0.35, dirt=0.25, coat=0.0):

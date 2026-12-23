@@ -23,7 +23,17 @@ def both(b, t=.002, skip=(), only=None):
     """Everything built inside gets a back: the same faces turned round, t metres behind. A back that lies exactly in the place of its front already is
     only moved there. skip: materials that need none (the line of the washing, iron rods); only: just these get one (petals among leaves)."""
     n = len(b.f); yield b
-    no = {m.name for m in skip}; yes = None if only is None else {m.name for m in only}; key = lambda p: (round(p[0] * 5000), round(p[1] * 5000), round(p[2] * 5000)); seen, first, second, N = set(), [], [], {}
+    _backs(b, n, t, {m.name for m in skip}, None if only is None else {m.name for m in only})
+
+
+def leafy(b, t=.002):
+    """All leaves and petals of a finished model get a back (surf.leaf and what is called fl_…), wherever they stand on it: along the street and from behind half of the cards would be missing otherwise,
+    and flower pots would lose their blossoms. What no real camera sees is dropped again by the baker."""
+    _backs(b, 0, t, (), {m.name for m in b.mats if getattr(m, 'card', False) or m.name.startswith('fl_')}); return b
+
+
+def _backs(b, n, t, no, yes):
+    key = lambda p: (round(p[0] * 5000), round(p[1] * 5000), round(p[2] * 5000)); seen, first, second, N = set(), [], [], {}
     for i in range(n, len(b.f)):
         if b.mats[b.mi[i]].name in no or (yes is not None and b.mats[b.mi[i]].name not in yes): continue
         q = frozenset(key(b.v[j]) for j in b.f[i])
