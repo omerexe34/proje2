@@ -25,6 +25,7 @@ export function heal(d, base, old = {}) {
   M.foe = Math.min(2, whole(M.foe));
   G.on = (Array.isArray(G.on) ? G.on : []).filter((g, i, A) => object(g) && POOL.some((p) => p.k === g.k) && [0, 1, 2].includes(g.t) && A.findIndex((q) => q?.k === g.k) === i).slice(0, 3).map((g) => ({ ...g, h: some(g.h), r: whole(g.r) }));
   G.old = words(G.old, 9); G.maps = words(G.maps, 12); G.done = whole(G.done); G.xp = whole(G.xp);
+  if (whole(G.late)) G.late = whole(G.late, 5000); else delete G.late;      // (experience of rides that the phone has closed)
   // the tasks of the trails (three bits for each) and the aim of the week
   G.own = object(G.own) ? Object.fromEntries(Object.entries(G.own).filter(([k, n]) => TASKS[k] && whole(n) & FULL).map(([k, n]) => [k, whole(n) & FULL])) : {};
   if (object(G.due)) G.due = Object.fromEntries(Object.entries(G.due).filter(([k, n]) => TASKS[k] && whole(n) & FULL).map(([k, n]) => [k, whole(n) & FULL])); else delete G.due;      // (done, not paid yet)

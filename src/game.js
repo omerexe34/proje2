@@ -157,19 +157,20 @@ export class Game {
     // Between two trails of the tour, or in the count of the next one: it goes on with that trail
     if (T && (this.state === 'finish' || this.state === 'loading' || this.state === 'trouble' || (this.state === 'pause' && r?.state === 'ready'))) { tour.stage += this.state === 'finish' ? 1 : 0; store.set(NOTE, tour.stage ? JSON.stringify({ at, lost, id: T.maps[(tour.stage + T.shift) % T.maps.length], tour }) : ''); return; }
     // The other ways to play cannot be taken up again; what was collected is paid at the next start (_noted)
-    const here = this.state === 'pause' && !this.demo, pay = here && this.ways.mode ? this.ways.note() : 0; if (!here || this.ways.mode || r.over || r.state === 'ready') { store.set(NOTE, pay > 0 ? JSON.stringify({ at, pay }) : ''); return; }
-    store.set(NOTE, JSON.stringify({ at, lost, got: r.got, id: this.def.id, x: r.state === 'crash' ? r.crashX : r.sim.x, run: { time: r.time, cp: r.cp, crashes: r.crashes, maxSpeed: r.maxSpeed, splits: r.splits, hintI: r.hintI, airBest: Math.max(r.airBest || 0, r.sim.maxAir) }, sets: { taken: [...r.taken], broken: [...r.broken] }, gaps: [...r.gapsDone].map((f) => r.track.features.indexOf(f)), tricks: { score: t.score, flow: t.flow, count: t.count, used: t.used, stats: t.stats }, tour }));
+    const here = this.state === 'pause' && !this.demo, pay = here && this.ways.mode ? this.ways.note() : 0; if (!here || this.ways.mode || r.over || r.state === 'ready') { store.set(NOTE, pay > 0 ? JSON.stringify({ at, pay, on: this.def.id, goals: this.ways.goals.now, m: this.ways.mode?.far ?? r.metres }) : ''); return; }
+    store.set(NOTE, JSON.stringify({ at, lost, got: r.got, id: this.def.id, goals: this.ways.goals.now, m: r.metres, x: r.state === 'crash' ? r.crashX : r.sim.x, run: { time: r.time, cp: r.cp, crashes: r.crashes, maxSpeed: r.maxSpeed, splits: r.splits, hintI: r.hintI, airBest: Math.max(r.airBest || 0, r.sim.maxAir) }, sets: { taken: [...r.taken], broken: [...r.broken] }, gaps: [...r.gapsDone].map((f) => r.track.features.indexOf(f)), tricks: { score: t.score, flow: t.flow, count: t.count, used: t.used, stats: t.stats }, tour }));
   }
   _noted() {
     let N = null; try { N = JSON.parse(store.get(NOTE) || 'null'); } catch { /* damaged */ } if (!N || typeof N !== 'object') return null; this.noted = true;
     if (N.id && levelById(N.id)?.ready && Math.abs(Date.now() - N.at) < (!platform.native ? (N.lost ? 12e4 : 0) : N.tour ? 432e5 : 36e5) && !(+store.get(BUSY) >= 2)) return N;      // (twice in a row the phone has given up while it was loading: not a third time)
     // too long ago (a ride one hour, the tour twelve), or a way to play that ends when it is left: the gears are paid, once
-    const n = Math.min(9999, Math.floor(Number(N.pay ?? (N.got || 0) + (N.tour?.sum?.gears || 0)))); if (n > 0) { this.save.earn(n); this.save.flush(); } store.set(NOTE, ''); return null;
+    const n = Math.min(9999, Math.floor(Number(N.pay ?? (N.got || 0) + (N.tour?.sum?.gears || 0)))); if (n > 0) { this.save.earn(n); this.save.flush(); } store.set(NOTE, '');
+    if (N.goals && typeof N.goals === 'object' && levelById(N.on || N.id)?.ready) { this.ways.goals.late(N.goals, N.on || N.id, N.m); this.save.flush(); } return null;      // (and what the ride had brought for the goals)
   }
   _reopen(N) { try { this._goOn(N); } catch (e) { console.warn('ride: ' + e.message); /* damaged */ this.tour = null; store.set(NOTE, ''); this.newRun(true); this.menu(); } }
   _goOn(N) {
     const T = this.tour = N.tour?.lives > 0 ? Object.assign(new Tour(N.id), N.tour) : null; if (T) { const n = T.maps.length; T.shift = ((T.maps.indexOf(N.id) - T.stage) % n + n) % n; /* (a new version may have more trails) */ }
-    if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); r.crashX = N.x - 3; r.respawn(); this._hold(r);
+    if (!N.run) { if (!this.tour) throw new Error('nothing in it'); this.newRun(); this.start(); this.pause(); return; } this.newRun(); const r = this.run; Object.assign(r, N.run); for (const k in N.sets) r[k] = new Set(N.sets[k]); r.gapsDone = new Set(N.gaps.map((i) => this.track.features[i])); Object.assign(r.tricks, N.tricks); if (N.goals && typeof N.goals === 'object') this.ways.goals.back(N.goals); r.crashX = N.x - 3; r.respawn(); this._hold(r);
   }
   // The next trail does not come (no file, no memory) and the player would rather leave: what the tour has brought so far counts
   _giveUp() {
