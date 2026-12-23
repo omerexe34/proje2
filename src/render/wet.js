@@ -111,14 +111,15 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     if( pool > 0.01 ) { const vec3 R = 1.0 / vec3( 0.80, 0.86, 0.34 ); vec3 a = ( vP - uHero.xyz - vec3( 0.0, 0.80, 0.0 ) ) * R, d = r * R; float k = dot( a, d ); if( k < 0.0 ) m *= mix( 0.22, 1.0, smoothstep( 0.55, 1.25, dot( a, a ) - k * k / dot( d, d ) ) ); }
   #endif
   mediump vec3 o = mix( w * w, m * m, f * mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), 0.80, mud ), 1.0, pool ) );
-  // the sun: a bright streak, sparks around it where small waves throw it back, a dull glare on damp stones, brighter on their edges that face it
+  // the sun: sparks where small waves throw it back, a path of light around them that never burns out to plain white, a dull glare on damp stones, brighter on their edges that face it
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
-    vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs );
+    vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs ), spark = 0.0; mediump vec3 s = vec3( 0.0 );
     if( pool * path * low > 0.02 ) {
-      vec4 k = sin( vec4( dot( p, vec2( 53.0, 19.0 ) ), dot( p, vec2( - 41.0, 37.0 ) ), dot( p, vec2( 23.0, 61.0 ) ), dot( p, vec2( 71.0, - 29.0 ) ) ) + wv.wzxy * 1.8 + uTime * vec4( 4.7, - 3.9, 5.3, - 6.1 ) ); float top = 4.4 - 2.9 * path * path * low;
-      o += uGlitC.rgb * on * pool * low * ( mix( smoothstep( top, top + 0.6, k.x + k.y + k.z + k.w ) * 1.6, path * 0.35, smoothstep( 14.0, 32.0, dist ) ) + 0.6 * exp2( az * 1700.0 / ( 1.0 + dist * 0.02 ) ) + uGlitC.rgb * uGlitC.rgb * 0.11 * path );
+      vec4 k = sin( vec4( dot( p, vec2( 53.0, 19.0 ) ), dot( p, vec2( - 41.0, 37.0 ) ), dot( p, vec2( 23.0, 61.0 ) ), dot( p, vec2( 71.0, - 29.0 ) ) ) + wv.wzxy * 1.8 + uTime * vec4( 4.7, - 3.9, 5.3, - 6.1 ) ); mediump float q = k.x + k.y + k.z + k.w, top = 4.4 - 2.9 * path * path * low, far = smoothstep( 14.0, 32.0, dist );
+      spark = pool * low * smoothstep( top, top + 0.6, q ) * ( 1.0 - far ); s = uGlitC.rgb * pool * low * ( path * mix( 0.10, 0.20, far ) + exp2( az * 1700.0 / ( 1.0 + dist * 0.02 ) ) * mix( max( 0.24 + 0.15 * q, 0.0 ), 0.30, far ) );
     }
-    o += uGlitC.rgb * on * ( 1.0 - pool ) * exp2( az * 45.0 ) * ( damp * clamp( 0.5 + 0.6 * h, 0.0, 1.0 ) * ( 0.06 + 0.35 * uRough * smoothstep( uRel.w, uRel.z, t.a ) ) + g.a * uGlitC.rgb * clamp( 0.55 + 0.5 * h, 0.0, 1.0 ) * 1.6 * smoothstep( 0.80, 0.25, cs ) );
+    s += uGlitC.rgb * ( 1.0 - pool ) * exp2( az * 45.0 ) * ( damp * clamp( 0.5 + 0.6 * h, 0.0, 1.0 ) * ( 0.06 + 0.35 * uRough * smoothstep( uRel.w, uRel.z, t.a ) ) + g.a * uGlitC.rgb * clamp( 0.55 + 0.5 * h, 0.0, 1.0 ) * 1.6 * smoothstep( 0.80, 0.25, cs ) ); s *= on;
+    o += s * ( 1.0 - 0.7 * min( o, 1.0 ) ) / ( 1.0 + 0.8 * s ) + uGlitC.rgb * ( on * spark * 1.4 );
   }
   return sqrt( o );
 }`;

@@ -29,18 +29,23 @@ export function wayBest(W, id) {
 }
 
 // ---- riding ----------------------------------------------------------------------------------------------------------------
+const WHO = { dayi: 'Dayı', kopek: 'Köpek', teyze: 'Teyze' };
 // d.way: the way of playing, '' in the race. Everything here is only touched when it changes
 export class WayHud {
   constructor(ui) {
-    this.ui = ui; const h = ui.h; this.last = {}; this.n = el('<div class="wy" hidden><div class="gap"><i></i><b></b></div><div class="vs"><b></b><span></span></div></div>'); h.append(this.n); this.back = el(`<button class="rewind" hidden aria-label="Geri sar">${lineIcon('undo')}<span>Geri sar</span></button>`); h.append(this.back); this.dot2 = el('<i class="foe" hidden></i>'); h.querySelector('.map').append(this.dot2);
-    const q = (s) => this.n.querySelector(s); this.e = { gap: q('.gap'), bar: q('.gap i'), gt: q('.gap b'), vs: q('.vs'), place: q('.vs b'), vt: q('.vs span') }; this.back.addEventListener('click', () => ui.g.rewind());
+    this.ui = ui; const h = ui.h; this.last = {}; this.n = el('<div class="wy" hidden><div class="gap"><b></b></div><div class="vs"><b></b><span></span></div></div>'); this.glass = el('<i class="glass"></i>'); h.append(this.glass, this.n); this.back = el(`<button class="rewind" hidden aria-label="Geri sar">${lineIcon('undo')}<span>Geri sar</span></button>`); h.append(this.back); this.dot2 = el('<i class="foe" hidden></i>'); h.querySelector('.map').append(this.dot2);
+    const q = (s) => this.n.querySelector(s); this.e = { gap: q('.gap'), gt: q('.gap b'), vs: q('.vs'), place: q('.vs b'), vt: q('.vs span') }; this.back.addEventListener('click', () => ui.g.rewind());
   }
+  // Where the mirror hangs (render/rear.js draws it, the page only keeps the place)
+  place() { const r = this.glass.getBoundingClientRect(); return r.width ? [r.left, r.top, r.width, r.height] : null; }
   draw(d) {
     const L = this.last, e = this.e, u = this.ui.e, put = (k, n, v) => { if (L[k] !== v) { L[k] = v; n.textContent = v; } }, w = d.way || '';
-    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; this.n.hidden = w !== 'chase' && w !== 'duel'; e.gap.hidden = w !== 'chase'; e.vs.hidden = w !== 'duel'; this.back.hidden = w !== 'free'; this.dot2.hidden = w !== 'duel'; L.gap = L.fa = null; }
+    if (L.way !== w) { L.way = w; this.ui.h.dataset.way = w; e.vs.hidden = w !== 'duel'; L.who = undefined; this.back.hidden = w !== 'free'; this.dot2.hidden = w !== 'duel'; L.gap = L.fa = null; }
     if (w === 'last' || w === 'chase') { put('score', u.score, num(d.metres) + ' m'); put('time', u.time, `${d.lap}. tur`); }
     else if (w === 'free') put('time', u.time, `${num(d.metres)} m`);
-    if (w === 'chase') { const k = Math.round(Math.max(0, 1 - d.gap / d.far) * 50) / 50; if (L.gap !== k) { L.gap = k; e.bar.style.transform = `scaleX(${k})`; const c = d.gap < 6 ? 'gap hot' : d.gap < 14 ? 'gap warm' : 'gap'; if (e.gap.className !== c) e.gap.className = c; } put('gt', e.gt, d.gap < 1 ? 'Dayı ensende!' : `Dayı ${Math.round(d.gap)} m`); }
+    // somebody comes from behind: who, and how far away
+    const who = w === 'chase' ? 'dayi' : d.who || ''; if (L.who !== who) { L.who = who; e.gap.hidden = !who; this.n.hidden = !who && w !== 'duel'; this.ui.h.classList.toggle('rear', !!who); }
+    if (who) { const g = Math.round(w === 'chase' ? d.gap : d.whoGap); if (L.gap !== g) { L.gap = g; e.gt.textContent = g < 1 ? 'Ensende!' : `${WHO[who] || 'Dayı'} ${g} m`; const c = g < 6 ? 'gap hot' : 'gap'; if (e.gap.className !== c) e.gap.className = c; } }
     if (w === 'duel') { const a = Math.abs(d.lead), p = `${d.place}.`; if (L.p !== p) { L.p = p; e.place.textContent = p; } put('vt', e.vt, a < 1 ? `${d.foe} yanında` : `${d.foe} ${Math.round(a)} m ${d.lead > 0 ? 'geride' : 'önde'}`); const f = Math.round(Math.min(1, d.foeAt) * 200) / 2; if (L.fa !== f) { L.fa = f; this.dot2.style.left = f + '%'; } }
   }
 }

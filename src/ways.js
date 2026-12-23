@@ -41,7 +41,7 @@ export class Ways {
   // The same while the map is there already: the loading screen comes back for a moment. → false: something newer has come in between
   async fetch() {
     const g = this.g, w = g.world, id = g.def.id, old = () => g.world !== w || w.disposed; g.state = 'loading'; g.ui.loading(id, 0.15); g.busy++;
-    try { await this.prepare(w, old); if (old()) return false; g.ui.loading(id, 0.6); await g._fit(); if (old() || !(await g.stage.compile(w.scene, w.scene, { stop: old, on: (k) => g.ui.loading(id, 0.6 + 0.35 * k) }))) return false; g.stage.prime(w.scene, w.sun); return !old(); } catch (e) { console.warn('ways: ' + e.message); this.S.pick = 'race'; return !old(); } finally { g.busy--; }
+    try { await this.prepare(w, old); if (old()) return false; g._rear(); g.ui.loading(id, 0.6); await g._fit(); if (old() || !(await g.stage.compile(w.scene, w.scene, { stop: old, on: (k) => g.ui.loading(id, 0.6 + 0.35 * k) }))) return false; g.stage.prime(w.scene, w.sun); return !old(); } catch (e) { console.warn('ways: ' + e.message); this.S.pick = 'race'; return !old(); } finally { g.busy--; }
   }
   drop() { this.set?.dispose(); this.foe?.dispose(); this.set = this.foe = null; }
 

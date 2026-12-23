@@ -1,0 +1,72 @@
+// The mirror at the top of the picture: who comes from behind? The camera follows the rider, so whoever chases him is out of the picture until he is very near.
+// A small second picture of the street looking back: road, houses and trees as they look from afar (their lists lie ready in the graphics chip, see Placer), sky, the people and the
+// moped. It is drawn before the main picture, every second time, into a buffer of its own; then it lies on top of the main picture, left and right as in a real mirror.
+import * as THREE from 'three';
+import { clamp01, damp, lerp, smooth01 } from '../core/math.js';
+import { U } from './globals.js';
+
+const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
+export class Rear {
+  constructor(stage, world) {
+    this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;
+    this.rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, resolveDepthBuffer: false, generateMipmaps: false, internalFormat: 'RGBA8' }); this.fit();
+    this.cam = new THREE.PerspectiveCamera(34, w / h, 0.35, 5000); this.at = new THREE.Vector3(); this.to = new THREE.Vector3(); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.flat = new THREE.OrthographicCamera();
+    this.m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false, uniforms: { t: { value: this.rt.texture }, at: { value: new THREE.Vector4() }, hsize: { value: new THREE.Vector2(74, 42) }, px: { value: 0.4 }, hot: { value: 0 }, ink: { value: INK }, go: { value: GO } },
+      vertexShader: 'uniform vec4 at; uniform vec2 hsize; varying vec2 vP; void main() { vP = position.xy * ( hsize + 1.5 ); gl_Position = vec4( at.xy + vP * at.zw, 0.0, 1.0 ); }',
+      fragmentShader: `uniform sampler2D t; uniform vec2 hsize; uniform float px, hot; uniform vec3 ink, go; varying vec2 vP;
+        float box( vec2 p, vec2 b, float r ) { vec2 q = abs( p ) - b + r; return length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - r; }
+        void main() {
+          float d = box( vP, hsize, 13.0 ), rim = 3.0 + hot, glass = 1.0 - smoothstep( - px, px, d + rim ), all = 1.0 - smoothstep( - px, px, d ); vec2 u = vP / hsize * 0.5 + 0.5; u.x = 1.0 - u.x;
+          vec3 c = texture2D( t, u ).rgb; c *= 1.0 - 0.42 * smoothstep( - 17.0, - rim, d ); vec3 r = mix( ink, go, hot ); r += 0.16 * ( 1.0 - hot ) * smoothstep( -1.7, -0.5, d ) * smoothstep( 0.2, 0.9, vP.y / hsize.y );
+          gl_FragColor = vec4( mix( r, c, glass ), all ); }` });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m); this.quad.frustumCulled = false; this.quad.matrixAutoUpdate = false; this.scene.add(this.quad);
+  }
+  // On a buffer three takes other shader programs than on the screen, unless it looks like that of a headset: the same ones have to do, or it would look for them again twice in every picture
+  fit() { const post = !!this.s.rt; this.rt.isXRRenderTarget = !post; this.rt.texture.colorSpace = post ? THREE.NoColorSpace : THREE.SRGBColorSpace; }
+  // Where on the screen (CSS pixels, [left, top, width, height]); the display measures it, not in every picture
+  place(box) { this.box = box; }
+  // folk: render/folk.js; more: other things that move (the moped); dark: { k(x), meshes } the tunnel
+  bring(folk, more = [], tunnel = null) {
+    const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
+    this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo(); return this;
+  }
+  // What has no simpler shape for afar is not in those lists (a terrace, a bridge, a row of shops): every one of them as an object of its own, that never changes either
+  _solo() {
+    if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
+    for (const [m, L] of P.lists) if (!have.has(m)) for (const e of L) for (const p of m.far || m.parts) {
+      const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); [e.m.slice(0, 4), e.m.slice(4, 8), e.m.slice(8, 12), P._tint(e)].forEach((v, i) => g.setAttribute(ROW[i], new THREE.InstancedBufferAttribute(Float32Array.from(v), 4))); g.instanceCount = 1;
+      const o = new THREE.Mesh(g, p.material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ e, o, far: BIG.has(m.kind) ? FAR : 32 });
+    }
+  }
+  // Behind the loading screen: once with everything, so that nothing has to be made when he comes
+  prime(on) { this.all = !!on; if (on && this.list) { this.was = [this.on, this.k, this.box]; this.on = true; this.k = 1; this.fresh = false; this.box ||= [10, 10, 160, 90]; const w = this.w, x = w.cam?.position.x ?? 0, y = w.track.street(x); this.at.set(x, y + 2, 0); this.to.set(x - 8, y + 1, 0); } else if (this.was) { [this.on, this.k, this.box] = this.was; this.was = null; this.fresh = false; } }
+  // Every picture. who: { x, y, z } or null; x, z: the rider
+  aim(dt, who, x, z) {
+    this.k = damp(this.k, who && this.box ? 1 : 0, who ? 9 : 6, dt); const was = this.on; this.on = this.k > 0.01 && !!this.list; if (!who || !this.on) { if (!this.on) this.fresh = false; return; } if (!was) this.fresh = false;
+    const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < 5.5 ? 1 : 0, 8, dt);
+    const y = Math.max(T.street(cx), T.street(cx - 1.2), T.street(cx + 0.6), T.street((cx + who.x) / 2)) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), up = (dog ? 0.55 : 1.05) - 0.075 * far;      // (he stands a little above the middle: below him lies the label)
+    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); B.set(who.x, was ? lerp(B.y, who.y + up, k) : who.y + up, was ? lerp(B.z, who.z, k) : who.z);
+  }
+  // Before the main picture
+  look(r, scene, force = false) {
+    if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = dark < 0.98; c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
+    for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); B.meshes[0].visible = open && G.count > 0; }
+    for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; }
+    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) { const e = s.e; if (this.all || (e.x0 < x + 1 && e.x1 > x - s.far && e.on && !e.off)) own.push(s.o); }
+    const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
+    r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
+    try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
+      scene.children = keep; scene.matrixWorldAutoUpdate = auto; r.shadowMap.autoUpdate = sh; r.setClearColor(_c, alpha); r.setRenderTarget(to); o = 0; for (let i = 0; i < P.length; i++) { const M = P[i].meshes[0], G = M.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; M.visible = !!this.seen[i]; } for (const p of Q) { const G = p.mesh.geometry.drawRange; G.start = O[o++]; G.count = O[o++]; }
+    }
+  }
+  // After it. css: size of the picture in CSS pixels
+  draw(r, css, dpr) {
+    if (!this.on || !this.box) return; const [x, y, w, h] = this.box, u = this.m.uniforms, k = smooth01(this.k), [W, H] = css; u.hsize.value.set(w / 2, h / 2); u.px.value = 0.75 / dpr; u.hot.value = this.hot; u.at.value.set((x + w / 2) / W * 2 - 1, 1 - (y + h / 2 - (1 - k) * (y + h + 6)) / H * 2, 2 / W, 2 / H);
+    const auto = r.autoClear; r.autoClear = false; r.render(this.scene, this.flat); r.autoClear = auto;
+  }
+  dispose() { for (const { o } of this.solo || []) { const g = o.geometry; for (const k in g.attributes) if (!ROW.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } this.solo = null; this.rt.dispose(); this.m.dispose(); this.quad.geometry.dispose(); this.on = false; this.list = null; }
+}
+// First place in a rising list whose value is above v
+function first(S, v) { let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m] > v) b = m; else a = m + 1; } return a; }
+// The same for the plates of the street (12 numbers each, the first is their x)
+function quad(P, n, v) { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (P[m * 12] > v) b = m; else a = m + 1; } return a; }

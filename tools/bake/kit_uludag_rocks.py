@@ -168,7 +168,7 @@ def trunk_x(b, x0, x1, y, z, r0, r1, bk, en, seed=0, n=12, m=7, ends=(True, True
     for i in range(m):
         for k in range(n): c = (k + 1) % n; b.face((rows[i][k], rows[i][c], rows[i + 1][c], rows[i + 1][k]), bk, None, .4, True, sid)
     for e, on in ((0, ends[0]), (m, ends[1])):
-        if on: P = rows[e]; c = np.mean(P, 0); b.face(P if e == 0 else P[::-1], en, [(p[1] - c[1], p[2] - c[2]) for p in (P if e == 0 else P[::-1])], .5, True)
+        if on: P = rows[e]; c = np.mean(P, 0); b.face(P if e == 0 else P[::-1], en, [(p[1] - c[1], p[2] - c[2]) for p in (P if e == 0 else P[::-1])], .5)
     return rows
 
 

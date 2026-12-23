@@ -103,10 +103,10 @@ export class Stage {
   _run(m, target) { this.quad.material = m; const r = this.renderer; r.setRenderTarget(target); r.render(this.fs, this.fc); }
 
   render(scene, dt = 0.016, sunDir = null) {
-    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
+    const r = this.renderer, F = this.fx, M = this.mips, auto = r.autoClear, asp = this.W / this.H; r.info.reset(); if (this.stale) this.resize(); this.rear?.look(r, scene); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.camera); this.drawInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (!this.rt) {
       if (F.flash > 0.004 || F.fade > 0.004 || F.dim > 0.004) { const u = this.mVeil.uniforms; u.flash.value = F.flash; u.dark.value = (1 - F.dim) * (1 - F.fade); r.autoClear = false; this._run(this.mVeil, null); r.autoClear = auto; }
-      this._shown(); this._adapt(dt); return;
+      this.rear?.draw(r, this.css, this.W / this.css[0]); this._shown(); this._adapt(dt); return;
     }
     this._forget();
     this.mPre.uniforms.t.value = this.rt.texture; this.mPre.uniforms.thr.value = F.threshold; this._run(this.mPre, M[0]);
@@ -115,7 +115,7 @@ export class Stage {
     if (sunDir && F.shafts > 0) { s.copy(sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera); this.camera.getWorldDirection(f); const vis = clamp((sunDir.dot(f) - 0.2) / 0.4, 0, 1); if (vis > 0) { sh = F.shafts * vis; const u = this.mShaft.uniforms; u.t.value = M[Math.min(1, M.length - 1)].texture; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.asp.value = asp; this._run(this.mShaft, this.rtS); } }
     r.autoClear = false; for (let i = M.length - 1; i > 0; i--) { this.mUp.uniforms.t.value = M[i].texture; this.mUp.uniforms.px.value.set(1 / M[i].width, 1 / M[i].height); this.mUp.uniforms.k.value = 0.9; this._run(this.mUp, M[i - 1]); } r.autoClear = auto;
     const u = this.mOut.uniforms; u.t.value = this.rt.texture; u.b.value = M[0].texture; u.sh.value = this.rtS.texture; u.bloom.value = F.bloom * 0.5; u.shafts.value = sh; u.speed.value = F.speed; u.sat.value = F.sat; u.contrast.value = F.contrast; u.vig.value = F.vignette; u.slowmo.value = F.slowmo; u.flash.value = F.flash; u.fade.value = F.fade; u.dim.value = F.dim; u.time.value = U.uTime.value % 10; u.asp.value = asp; this._run(this.mOut, null);
-    this._shown(); this._adapt(dt);
+    this.rear?.draw(r, this.css, this.out[0] / this.css[0]); this._shown(); this._adapt(dt);
   }
   // The picture as it is now, as a still that covers the canvas while something is being prepared
   still(scene, sun) { try { const v = this.renderer.domElement, c = document.createElement('canvas'), [w, h] = this.rt ? this.out : [this.W, this.H], k = Math.min(1, 1600 / Math.max(w, h)); this.render(scene, 0, sun); c.width = w * k; c.height = h * k; c.getContext('2d').drawImage(v, 0, v.height - h, w, h, 0, 0, c.width, c.height); c.className = 'still'; v.after(c); return c; } catch { return null; } }
@@ -131,7 +131,7 @@ export class Stage {
   // Draws one picture with everything visible (behind the loading screen): the first picture of the ride finds points, shadow and the shaders of the veil and the shadow ready
   prime(scene, sun = null) {
     const r = this.renderer, hidden = [], none = [], F = this.fx, flash = F.flash; scene.traverse((o) => { if (o.isMesh && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { o.geometry.instanceCount = 1; none.push(o.geometry); } if (!o.visible && [].concat(o.material || []).every((m) => this.pics.has(m))) { hidden.push(o); o.visible = true; } });
-    F.flash = Math.max(flash, 0.01); this.render(scene, 0, sun); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
+    F.flash = Math.max(flash, 0.01); this.rear?.prime(true); this.render(scene, 0, sun); this.rear?.prime(false); lean(r); F.flash = flash; for (const o of hidden) o.visible = false; for (const g of none) g.instanceCount = 0; r.setRenderTarget(null);
   }
 
   // The size follows the chip (render/pace.js). When even the smallest one is too much, onSlow() is asked for a lower level

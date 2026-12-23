@@ -80,6 +80,10 @@ export class Playset {
     } B.done(); F.done(); W.done();
   }
 
+  // For the mirror (rear.js): what moves here, and the tunnel. k: how deep in the dark is x?
+  get moving() { return this.mop.flatMap((b) => b.meshes); }
+  get tunnel() { return { k: (x) => (this.open ? this._under(x) : 0), meshes: this.placer.batches.flatMap((B) => B.meshes) }; }
+
   // ---- in the game ---------------------------------------------------------------------------------------------------------
   // run: the ride that begins now, through the tunnel when its way of playing has no end; null: everything as in the ordinary race
   show(run, mode = null) {
@@ -91,7 +95,7 @@ export class Playset {
   roof(x, z) { const k = this._under(x); if (k <= 0) return 1e9; const R = (Z1 - Z0) / 2 - 0.35, d = Math.min(Math.abs(z - MID), R - 0.2); return this.w.track.street(clamp(x, this.w.track.x0, this.L.end)) + HIGH - R + Math.sqrt(R * R - d * d) - 0.5 + (1 - k) * 6; }
   _dark(k) { const s = this.w.scene; if (this._k === k) return; this._k = k; s.environmentIntensity = 1 - 0.62 * k; }
   update(dt, cam, mode) {
-    this.mode = mode; if (!this.on) return; this._draw(cam); this._mark(); this._drive(mode?.H); if (!this.open) return; const r = this.run, x = r ? r.sim.x : cam.position.x; this.placer.x = cam.position.x; this.placer.eye = cam.position; this.placer.low = this.w.placer.low; this.placer.update(this.w.xr);
+    this.mode = mode; if (!this.on) return; this._draw(cam); this._mark(); this._drive(mode?.H); if (!this.open) return; const r = this.run, x = r ? r.sim.x : cam.position.x; this.placer.x = cam.position.x; this.placer.eye = cam.position; this.placer.low = this.w.placer.low; this.placer.update(mode?.id === 'chase' ? this._long || (this._long = (z, o) => { this.w.xr(z, o); o[0] = Math.min(o[0], this.placer.x - 34); return o; }) : this.w.xr);      // (the dayı behind the camera is seen in the mirror)
     // lamps pass over rider and bike
     const k = this._under(x), lamp = 0.5 + 0.5 * Math.cos((x - RING / 2) / RING * Math.PI * 2); this._dark(Math.round(k * (1 - 0.35 * lamp * lamp) * 60) / 60);
     for (const [a, b, e] of this.ends) { const d = e - x, on = d > -2 && d < 75, q = smooth01((d - 2) / 17); a.visible = b.visible = on && q > 0.004; a.material.uniforms.a.value = q; b.material.uniforms.a.value = q * clamp(1.4 - d / 60, 0.3, 1); }

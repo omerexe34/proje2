@@ -2,7 +2,8 @@
 
 Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, iPhone ve tarayıcıda çalışır, internet istemez.
 
-- **Haritalar:** Balat, Mardin, Liman, gece Galata, Uludağ. Sonsuz İniş hepsini üç canla art arda sürdürür.
+- **Haritalar:** Balat, Mardin, Liman, gece Galata, Uludağ.
+- **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayı Kaçışı, Düello, Türkiye Turu.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
 - **Bisiklet:** arka amortisörlü ve çift tablalı maşalı iki downhill bisikleti. **Yarış**: karbon gövde, alçak amortisör, iki kısa kol. **Park**: yüksek pivot, dört kol.
 
@@ -22,7 +23,23 @@ Bisiklet senin elinde: sol başparmak çubuk, sağ başparmak büyük düğme.
 
 **Mahalleli:** Dayı peşinden koşar ve terlik atar. Kenara kaç ya da zıpla. Yavaşlarsan yakalar, dişlilerini alır.
 
-Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler sarı çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+Ayarlarda **Yardımlı** seçilirse bisiklet kendi pedal çevirir ve taklayı kendi bitirir. Klavyede ok tuşları, boşluk, taklalar için Q ve E, hareketler için 1-6. Hareketler ekranın üstündeki çubuğu doldurur; dolunca **Deli Mod** açılır, puan ikiye katlanır.
+
+## Oynama biçimleri
+
+| | |
+|---|---|
+| Yarış | Puan, süre ve dişliler: her haritada üç yıldız. Yıldızlar yeni haritaları açar. |
+| Günün Parkuru | Her gün başka bir harita, başka bir kural. Bitirene dişli. |
+| Serbest | Süre ve bitiş yok, bütün haritalar açık. Düşünce geri sarabilirsin. |
+| Ölene Kadar | Tek can. Tünelden geçen yol başa bağlanır, her turda hız ve engel artar. |
+| Dayı Kaçışı | Dayı mobiletle arkanda. |
+| Düello | Çırak, Usta, Efsane: üç rakip. |
+| Türkiye Turu | Üç can, bütün haritalar art arda. |
+
+**Görevler:** aynı anda üç görev açık durur, biten görevin yerine yenisi gelir. Görevler seviye ve dişli getirir.
+
+**Dükkân:** dişliyle yeni bisiklet alınır; hız, zıplama, tutuş ve sağlamlık bisikletin üstünde beşer adım geliştirilir. Bisikletleri gerçek parayla satmak için: [docs/mobil/SATIS.md](docs/mobil/SATIS.md).
 
 ## Bilgisayarda çalıştırma
 
