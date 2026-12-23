@@ -55,7 +55,7 @@ def chin(x, y, z):
     """Chin bar: a face that looks up, a crisp crease, the cheek below it and a bevel along the lower edge; flat nose."""
     if KIND == 1: w = ell2(x - 16, z, 156, 113, 2.25); return smx(smx(w + .0035 * (y + 88) ** 2, y + 30, 30), -x - 40, 60)
     a = arc(x, z); f = step(104, 150, x); t = y - tab(BELT, a); on = step(-70, 25, x); w = rmax(rmax(ell2(x - 20, z, 147, 112, 1.78), x - 162.5 + .0012 * z * z, 2.0), x * .62 + z * .785 - 126.5, 2.0) - .5 * f * min(max(t, 0.0), 27.0); lo = w - .16 * on * t * step(160, 132, x)
-    c = rmax(w + .60 * (1 - f) * max(t, -9.0) * on, lo, 1.0) if t > -30 else lo
+    c = rmax(w + .60 * (1 - f) * max(t, -9.0) * on, lo, 1.0)
     c = rmax(c, w + (.42 + .52 * on) * (tab(LOW, a) - y), 1.6); return smx(smx(c, -(x + 38) * .8, 60), y - tab(TOPJAW, x), 5)
 
 
