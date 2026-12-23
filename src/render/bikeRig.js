@@ -43,7 +43,7 @@ function part(g, I) {
   const map = new Map(), J = I.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, k = map.size); return k; }), r = new THREE.BufferGeometry(); for (const k in g.attributes) { const a = g.attributes[k], n = a.itemSize, A = new (a.array.constructor)(map.size * n), b = new THREE.BufferAttribute(A, n, a.normalized); for (const [i, j] of map) for (let c = 0; c < n; c++) b.setComponent(j, c, a.getComponent(i, c)); r.setAttribute(k, b); } r.setIndex(J); return r;
 }
 // Two shallow cones from the hub flanges (z = hi, lo) to the rim, and a skin right over the knobs of the tyre; about 700 triangles
-const SKIN = [[0.3425, -0.0333], [0.3508, -0.0282], [0.3576, -0.0188], [0.3607, -0.0075], [0.3607, 0.0075], [0.3576, 0.0188], [0.3508, 0.0282], [0.3425, 0.0333]];
+const SKIN = [[0.3436, -0.0333], [0.3516, -0.0282], [0.3580, -0.0188], [0.3607, -0.0075], [0.3607, 0.0075], [0.3580, 0.0188], [0.3516, 0.0282], [0.3436, 0.0333]];
 function wheelDisc(hi, lo) {
   const P = [], N = [], T = [], I = [], add = (prof, seg, v0, v1) => {
     const b = P.length / 3, m = prof.length; for (let i = 0; i <= seg; i++) for (let j = 0; j < m; j++) { const a = -i / seg * TAU, [r0, z] = prof[j], r = r0 / Math.cos(Math.PI / seg), p = prof[Math.max(0, j - 1)], q = prof[Math.min(m - 1, j + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), nr = (q[1] - p[1]) / l, nz = -(q[0] - p[0]) / l; P.push(r * Math.cos(a), r * Math.sin(a), z); N.push(nr * Math.cos(a), nr * Math.sin(a), nz); T.push(i / seg, v0 + (v1 - v0) * j / (m - 1)); }

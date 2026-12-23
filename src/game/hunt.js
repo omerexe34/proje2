@@ -2,7 +2,7 @@
 // who throws hers from the front. Pure logic: run.hunter, run.folk and run.shots say what to draw, events say what to hear and read.
 // Nobody is hurt: a slipper costs speed and flow, being caught costs a few gears and half of the speed. Steering or jumping out of the way pays.
 //
-// The distance is what the rider makes of it (`_lead`): whoever pushes on pulls away, whoever lets it roll is caught up with, and near the end the hunter has one spurt left, so that he is close behind everybody once.
+// The distance is what the rider makes of it (`_lead`): whoever pushes on pulls away, whoever lets it roll is caught up with, and in the middle the hunter has one spurt in him, so that he is close behind everybody once.
 // Before he catches anybody he stretches out his hand (`_hand`, event 'near', about a second): pushing on, a jump or a swerve is a way out ('slip'), nothing at all is not. With full help he only follows, and catches who stands.
 import { clamp } from '../core/math.js';
 
@@ -54,11 +54,12 @@ export class Hunt {
   _lead(h, dt, v, down, S) {
     const R = this.run, K = WAYS[h.kind] || WAYS.dayi; if (!R.free) return v < 4.5 ? 1.05 : BEHIND + 0.6 * Math.sin(h.time * 0.9 - 0.8);              // behind the back wheel and a little to the side, now nearer, now further
     h.lead ??= K.lead; if (down) return (h.lead = 2.6); if (h.reach) return HOLD; const m = Math.max(v, 6) * dt, u = (S.x - h.def.x) / (h.def.x1 - h.def.x), on = S.input.pedal > 1 || R.tricks.crazy > 0;
-    const w = on ? K.push : S.airTime > 0.2 ? 0.05 : S.input.brake > 0.3 || v < 5 ? -K.brake : -K.roll; h.lead = clamp(h.lead + (w - (u > 0.52 && u < 0.78 ? K.spurt : 0)) * m, HOLD, K.most); if (h.time > 1.2) h.close = Math.min(h.close ?? 9, S.x - h.x); return h.lead;
+    const w = on ? K.push : S.airTime > 0.2 ? 0.05 : S.input.brake > 0.3 || v < 5 ? -K.brake : -K.roll; h.lead = clamp(h.lead + (w - (u > 0.34 && u < 0.62 ? K.spurt : 0)) * m, HOLD, K.most); if (h.time > 1.2) h.close = Math.min(h.close ?? 9, S.x - h.x); return h.lead;
   }
   // His hand is at the saddle. → true: he has him
   _hand(h, dt, d, down, S, at) {
-    const R = this.run; if (down) { h.reach = 0; return false; } if (!h.reach) { if (d > REACH || h.lead > REACH || h.mode !== 'run' || h.time < 1 || h.time < (h.rest || 0) || !S.grounded) return false; h.reach = 1e-3; h.fight = 0; h.rz = R.z; this.say('near', at); return false; }
+    const R = this.run; if (down) { h.reach = 0; return false; } if (!h.reach) { if (d > REACH || h.lead > REACH || h.mode !== 'run' || h.time < 1 || h.time < (h.rest || 0) || !S.grounded || S.x + S.speed * (GRAB + TUG / 2) > h.def.x1) return false;      // (not so late that it would end on the next ramp)
+       h.reach = 1e-3; h.fight = 0; h.rz = R.z; this.say('near', at); return false; }
     // (the thumb counts, not the pedals: over a wave they do nothing. And while the bike flies the hand waits as well)
     if (S.grounded) h.reach += dt; if (S.input.pedal > 1 || R.iy > 0.3) h.fight += dt; if (h.fight < FIGHT && !(R.jumped && S.airTime > 0.1) && Math.abs(R.z - h.rz) < SWERVE) return h.reach > GRAB;
     h.reach = 0; h.rest = h.time + 1.6; h.lead = 3.4; h.v = Math.max(0, h.v - 4); h.slips = (h.slips || 0) + 1; R.tricks.bonus('Son anda', 300); this.say('slip', at); return false;

@@ -68,8 +68,10 @@ export class Last extends Endless {
   _deal() { return { luck: 1 }; }
   // Every round is clearly faster than the one before, and brings something new (hazards.js deals it)
   speed(lap) { return 1 + 0.5 * (1 - Math.exp(-lap / 3)); }
-  fresh(lap) { return ['', 'Daha hızlı! Kütükten atla', 'Daha hızlı! Varil geliyor', 'Daha hızlı! Yol daralıyor'][lap] || 'Daha hızlı!'; }
-  begin(run) { super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
+  // What is new in this round is read under the arch: only what really stands there, and every kind once
+  _next(lap) { super._next(lap); const L = this.hazards.list, new_ = { 'Alçak engelden atla': L.some((o) => o.K.low), 'Varil geliyor': L.some((o) => o.kind === 'barrel'), 'Engeller peş peşe': this.hazards.twice }; this.word = Object.keys(new_).find((k) => new_[k] && !this.told.has(k)) || ''; if (this.word) this.told.add(this.word); }
+  fresh() { return this.word ? `Daha hızlı! ${this.word}` : ''; }
+  begin(run) { this.told = new Set(); this.word = ''; super.begin(run); this.mark = this.best?.metres > 80 ? this.best.metres : 0; this.passed = false; }
   on(e) { super.on(e); if (e.type === 'crash' && !this.over) { this.over = true; this.run.over = true; } }
   update(dt) { super.update(dt); if (this.mark && !this.passed && this.run.metres > this.mark) { this.passed = true; this.run.events.push({ type: 'record', metres: this.mark, x: this.run.sim.x }); } }
   // Place of the flag on the trail in this round, or null
