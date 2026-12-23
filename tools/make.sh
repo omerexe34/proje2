@@ -118,6 +118,7 @@ case $what in
   bike) [ $id = - ] || bash tools/blender/bikes.sh $id; r=(); l=; for a in "$@"; do case $a in look=*) l=${a#look=};; bikes=*) b=${a#bikes=};; bike=*) m=${a#bike=};; *) r+=("$a");; esac; done
     [ -z "$l" ] || for k in ${m//,/ }; do node tools/try/close.mjs tmp/made/look_$k kaan "$(echo "$l" | tr '_' ' ')" size=640x640 bike=$k "${r[@]}"; done; [ -z "$b" ] || node tools/try/bikes.mjs tmp/made/bikes "$b" "${r[@]}";;
   bikes) node tools/try/bikes.mjs tmp/made/bikes "$id" "$@";;                # bikes v:fabrika,dh [garage=bike@-60,rear@-138@3] [ride=balat] [views=back,near]: the bikes from behind and in the workshop
+  side) node tools/try/side.mjs tmp/made/side "$id" "$@";;      # side v,t,dh,c 0 -60 0:0.06,0.44,0.62,1.00:1100: bikes alone on white, like a photo in a catalogue
   # frames dh,c: builds bike files, then all pictures by which they are judged: from the side, the joints close up, workshop, ride
   frame) bash tools/blender/bikes.sh $id; for k in ${id//,/ }; do [ $k = parts ] || node tools/try/side.mjs tmp/made/side $k 0 0:0.06,0.44,0.62,1.00:1100 0:-0.47,0.01,0.26,0.74:1100 180:-0.30,0.18,0.26,0.74:1100 "$@"; done; node tools/try/bikes.mjs tmp/made/bikes ${id#parts,} garage=bike@-60,rear@-138@3,fork@-58@2 ride=balat views=back,near;;
   face) $BAKE_PY -W ignore tools/human/rider_face.py $id "$@";;      # face make kaan,defne [size=2048]: head, hair and pictures of a rider → assets/models/face_<rider>.glb; face look all: a sheet without the game (tools/human/rider_face.py)
