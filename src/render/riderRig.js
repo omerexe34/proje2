@@ -12,7 +12,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // Keeps x between lo and hi and gives way from m before the end, so that nothing runs into a stop
 const soft = (x, lo, hi, m) => (x > hi - m ? hi - m * Math.exp((hi - m - x) / m) : x < lo + m ? lo + m * Math.exp((x - lo - m) / m) : x);
 // The names of both sides, put together once and not in every picture
-const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open', 'pull'].map((n) => [n, n + s])]));
+const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open', 'pull', 'lift'].map((n) => [n, n + s])]));
 // What a body can do (radians, parts of the length of the limb): arms and legs that hold on never lock out and never fold up completely
 const ARM = [0.33, 0.972, 0.57], LEG = [0.42, 0.985], WRIST = [-0.14, 0.62], SIDEWAYS = [-0.66, 0.24], ANKLE = [-0.70, 0.47];
 const GIVE = 0.022, STAY = 0.10, QUICK = 150;              // … · seconds for which the other side has to be the better one before an elbow goes there · how fast it can start to swing (rad/s²)
@@ -113,7 +113,8 @@ export class RiderRig {
       this._child(L.foot, L.toe); this.wq[L.toe].copy(this.wq[L.foot]).multiply(_q.copy(this.rest[L.foot].q).invert()).multiply(this.rest[L.toe].q);
     }
     this._write();
-    for (const m of this.morphs) for (const L of SIDES) { const i = m.morphTargetDictionary[L.open], j = m.morphTargetDictionary[L.pull]; if (i !== undefined) m.morphTargetInfluences[i] = p[L.open]; if (j !== undefined) m.morphTargetInfluences[j] = p[L.pull] * p[L.hand].hold; }      // (pull: the finger on the brake lever, for gloves that have it)
+    for (const m of this.morphs) for (const L of SIDES) { const i = m.morphTargetDictionary[L.open], j = m.morphTargetDictionary[L.pull]; if (i !== undefined) m.morphTargetInfluences[i] = p[L.open]; if (j !== undefined) m.morphTargetInfluences[j] = p[L.pull] * p[L.hand].hold;
+      const l = m.morphTargetDictionary[L.lift]; if (l !== undefined) m.morphTargetInfluences[l] = clamp(-(p[L.hand].turned || 0) / 0.436, -0.3, 1.2) * p[L.hand].hold; }      // the fist has turned further over the bar than the brake lever: the index finger reaches higher      // (pull: the finger on the brake lever, for gloves that have it)
   }
 
   // Hips position and a spine that bends from the pitch of the hips to the pitch of the chest (0 = upright, + = leaning forward)
@@ -177,8 +178,8 @@ export class RiderRig {
   // The fist on the bar, for a forearm that points along f: it keeps its place on the bar and only turns about it (and a little across it) as far as the wrist asks for
   _fist(H, f, out) {
     const a = H.axis; _x.copy(f).addScaledVector(a, -f.dot(a)); if (_x.lengthSq() < 1e-6) _x.copy(H.fwd); _x.normalize(); _y.crossVectors(a, _x);
-    const e = soft(Math.atan2(H.fwd.dot(_y), H.fwd.dot(_x)), WRIST[0], WRIST[1], 0.20), c = Math.cos(e), s = Math.sin(e), k = -clamp(Math.asin(clamp(f.dot(a), -1, 1)) * 0.35, -0.16, 0.16), ck = Math.cos(k), sk = Math.sin(k);
-    _z.copy(_x).multiplyScalar(c).addScaledVector(_y, s); _y.crossVectors(a, _z); _x.copy(_z).multiplyScalar(ck).addScaledVector(a, -sk); _z.crossVectors(_x, _y); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+    const e0 = Math.atan2(H.fwd.dot(_y), H.fwd.dot(_x)), e = soft(e0, WRIST[0], WRIST[1], 0.20), c = Math.cos(e), s = Math.sin(e), k = -clamp(Math.asin(clamp(f.dot(a), -1, 1)) * 0.35, -0.16, 0.16), ck = Math.cos(k), sk = Math.sin(k);
+    H.turned = e - e0; _z.copy(_x).multiplyScalar(c).addScaledVector(_y, s); _y.crossVectors(a, _z); _x.copy(_z).multiplyScalar(ck).addScaledVector(a, -sk); _z.crossVectors(_x, _y); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
   }
 
   // Arm: the fist sits on the bar or hangs free from the forearm (hold 1 … 0); the elbow goes where the pose wants it, as far as the wrist allows

@@ -18,8 +18,8 @@ F32 = np.float32
 class Tile:
     """A square picture for a UV map of its own. color (S, S, 3) linear light, height in metres or None, rough, normal: fine normals in the axes of the figure (S, S, 3) or None ·
     flat: tangent space normals, for pictures that many meshes share (hair) · dark: how much of the soft corner darkening it takes · red: shadows on skin are warm ·
-    soft: how far the fine normals go back to those of the light mesh · skin: 1 = the game lights it as skin · open_: less than 1 inside the mouth"""
-    def __init__(s, color, height=None, rough=None, normal=None, flat=None, dark=1.0, red=False, solid=False, soft=0.0, skin=0.0, open_=1.0): s.soft, s.skin, s.open_ = soft, skin, open_; s.S = color.shape[0]; s.color, s.height, s.rough, s.normal, s.flat, s.dark, s.red, s.solid = np.asarray(color, F32), height, rough, normal, flat, dark, red, solid
+    soft: how far the fine normals go back to those of the light mesh · skin: 1 = the game lights it as skin · open_: less than 1 inside the mouth · deep: metres that it is drawn behind its place"""
+    def __init__(s, color, height=None, rough=None, normal=None, flat=None, dark=1.0, red=False, solid=False, soft=0.0, skin=0.0, open_=1.0, deep=0.0): s.soft, s.skin, s.open_, s.deep = soft, skin, open_, deep; s.S = color.shape[0]; s.color, s.height, s.rough, s.normal, s.flat, s.dark, s.red, s.solid = np.asarray(color, F32), height, rough, normal, flat, dark, red, solid
 
 
 @nb.njit(cache=True)
@@ -155,7 +155,7 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
     for v, t, i in L: p = parts[i]; K_ = cKDTree(p.V); W[o:o + len(v)] = FK.near_w(K_, p.W, v); deep[o:o + len(v)] = 0 if getattr(p, 'deep', None) is None else p.deep[K_.query(v)[1]]; o += len(v)
     import folk_skin as SK; W = SK.follow(Vl, Tl, SK.soften(Vl, Tl, W, rig.names), rig.names, np.clip(deep / .06, 0, 1)); names = sorted({q for k in skins for q in k.morph}, key=lambda q: ('shout', 'laugh', 'frown', 'lift', 'blink', 'gripL', 'gripR').index(q)); every = baked + twin; Ws, deeps, Vs, Ns, Ts, Us, Rs, o = [W], [deep], [Vl], [Nl], [Tl], [uvc], [rough[:nC]], nC; ob = nC; Ss, Os = [np.zeros(nC)], [np.ones(nC)]
     for k in every:
-        Ss.append(np.full(len(k.V), tiles[k.tile].skin)); Os.append(np.full(len(k.V), tiles[k.tile].open_)); Ws.append(k.W); deeps.append(np.zeros(len(k.V))); Vs.append(k.V); Ns.append(k.N); Ts.append(k.T + o); Us.append(tuv(k)); isb = any(k is b for b in baked); t = tiles[k.tile]
+        Ss.append(np.full(len(k.V), tiles[k.tile].skin)); Os.append(np.full(len(k.V), tiles[k.tile].open_)); Ws.append(k.W); deeps.append(np.full(len(k.V), float(tiles[k.tile].deep))); Vs.append(k.V); Ns.append(k.N); Ts.append(k.T + o); Us.append(tuv(k)); isb = any(k is b for b in baked); t = tiles[k.tile]
         if isb: Rs.append(rough[ob:ob + len(k.V)] if t.rough is not None else k.rough); ob += len(k.V)
         elif t.rough is not None and k.tile in first and len(first[k.tile].V) and t.flat is None: f = next(i for i, b in enumerate(baked) if b is first[k.tile]); s0 = nC + sum(len(b.V) for b in baked[:f]); fu, tu = np.zeros((len(first[k.tile].V), 2)), np.zeros((len(k.V), 2)); fu[first[k.tile].T] = first[k.tile].uvc; tu[k.T] = k.uvc; Rs.append(rough[s0:s0 + len(fu)][cKDTree(fu).query(tu)[1]])
         else: Rs.append(k.rough)
