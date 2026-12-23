@@ -480,9 +480,14 @@ def skin_tiles(a, d, size=2048, say=print):
         if name == 'head' and d.get('under'): w = s['mask']('lip_upper')[..., None]; m = under(r, n)[..., None]; c = c * (1 - .72 * m) + lin(d['locks']) * .16 * .72 * m
         out[name] = Tile(c, s['height'] * .001 * a.g, s['rough'], r.image(r.at(H.normals(P, r.m.f))), dark=(.32 if h.sex > .5 else .18) if name == 'head' else .40, red=True, soft=d.get('soften', .40) if name == 'head' else .10, skin=1.0); say(f'painted {name}')
     down = lambda im, n: np.asarray(__import__('PIL.Image', fromlist=['x']).fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).resize((n, n), 1), F32) / 255
-    out['eye'] = Tile(L(down(paint.eye(512, iris=d['iris'], age=min(h.age, 40), red=.10, pupil=.42, shade=.55, glint=.95, white='#efe9df'), S(192)).reshape(-1, 3)).reshape(S(192), S(192), 3), dark=.30); t = paint.teeth(256, white='#f0dfb4'); out['teeth'] = Tile(np.minimum(L(down(t['color'], S(112)).reshape(-1, 3)).reshape(S(112), S(112), 3) * np.array((1.45, 1.20, .92), F32), .9), dark=.10, open_=.10)
-    for k, n in (('mouth', 80), ('tongue', 64), ('sockets', 64)): t = paint.flesh(h, k, S(n)); out[k] = Tile(L(t['color'].reshape(-1, 3)).reshape(S(n), S(n), 3) * np.array(dict(mouth=(.80, .32, .27), tongue=(.92, .62, .54), sockets=(.9, .7, .65))[k], F32), dark=dict(mouth=.05, tongue=.2, sockets=.5)[k], red=True, open_=dict(mouth=0., tongue=.05, sockets=.40)[k], deep=dict(mouth=.016, tongue=.004, sockets=.003)[k])
+    out['eye'] = Tile(L(down(paint.eye(512, iris=d['iris'], age=min(h.age, 40), red=.10, pupil=.42, shade=.55, glint=.95, white='#efe9df'), S(192)).reshape(-1, 3)).reshape(S(192), S(192), 3), dark=.30); t = paint.teeth(448, white='#f3e3c3'); g = 1 - .42 * step(.35, .95, np.abs((np.arange(S(224)) + .5) / S(224) - .5) * 2)[None, :, None]; out['teeth'] = Tile((L(down(t['color'], S(224)).reshape(-1, 3)).reshape(S(224), S(224), 3) * g).astype(F32), dark=.10, open_=.10)
+    for k, n in (('mouth', 80), ('tongue', 96), ('sockets', 64)): t = paint.flesh(h, k, S(n)); out[k] = Tile(L(t['color'].reshape(-1, 3)).reshape(S(n), S(n), 3) * np.array(dict(mouth=(.80, .32, .27), tongue=(1.44, 1.02, .91), sockets=(.9, .7, .65))[k], F32) * (tongue_shade(paint.raster(k, S(n))) if k == 'tongue' else 1), dark=dict(mouth=.05, tongue=.2, sockets=.5)[k], red=True, open_=dict(mouth=0., tongue=.05, sockets=.40)[k], deep=dict(mouth=.016, tongue=.004, sockets=.003)[k])
     c, n = hair_tile(S(224), d['locks'], sk['seed']); out['hair'] = Tile(c, flat=n, solid=True); return out
+
+
+def tongue_shade(r):
+    """Light at the tip, soft shade to the back and down the sides: the tongue looks round."""
+    P = r.P; e = np.abs(P[:, 0]) / np.abs(P[:, 0]).max(); b = (P[:, 2].max() - P[:, 2]) / np.ptp(P[:, 2]); return np.asarray(r.image((1 - .72 * step(.10, .62, b)) * (1 - .50 * e ** 3)), F32)[..., None]
 
 
 def under(r, n):

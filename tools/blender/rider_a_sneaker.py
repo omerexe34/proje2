@@ -445,3 +445,79 @@ def pack(g, name='Shoes'):
         assert (r.sum(1) == 255).all() and np.abs(r - w).max() <= 1; A['WEIGHTS_0'] = g.acc(r.astype('B'), 'VEC4', norm=True)
     if j['accessors'][A['TEXCOORD_0']]['componentType'] == 5126:
         u = get(A['TEXCOORD_0']); assert u.min() >= 0 and u.max() <= 1, 'texture places outside 0..1'; A['TEXCOORD_0'] = g.acc(np.round(u.astype(float) * 65535).astype('<u2'), 'VEC2', norm=True)
+
+
+def lining(g, deep=.11, inset=.0012):
+    """The inside of the lower trouser legs: who looks up into a leg (in a flip, from below) sees cloth in shadow, not the bike behind it. The outer faces of the last 11 cm once more, turned inwards, darker the deeper they lie, closed at the upper end. A lined mesh is marked and stays as it is. Returns the number of new triangles."""
+    j = g.j; mesh = next(m for m in j['meshes'] if m['name'] == 'Pants')
+    if (mesh.get('extras') or {}).get('lined'): return 0
+    p = mesh['primitives'][0]; A = p['attributes']; assert not p.get('targets'); ty = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+    def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); t = ty[a['componentType']]; n = nc[a['type']]; return np.frombuffer(bytes(g.bin[o:o + a['count'] * n * np.dtype(t).itemsize]), t).reshape(-1, n).copy()
+    D = {k: get(i) for k, i in A.items()}; P, N = D['POSITION'].astype(float), D['NORMAL'].astype(float); T = get(p['indices']).reshape(-1, 3).astype(int); fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); src, pos, nor, dark, tri = [], [], [], [], []; n = len(P)
+    for sg in (-1, 1):
+        s = P[:, 2] * sg > .02; y0 = P[s, 1].min(); b = np.arange(0, deep + .03, .010); c = np.array([(P[q].min(0) + P[q].max(0)) / 2 for q in (s & (np.abs(P[:, 1] - y0 - h - .005) < .009) for h in b)]); mid = np.stack([np.interp(P[:, 1], c[:, 1], c[:, k]) for k in range(3)], 1); d = (P - mid) * [1, 0, 1]
+        t = T[(s & (P[:, 1] < y0 + deep))[T].all(1) & ((fn * d[T].mean(1)).sum(1) > 0)]; u, inv = np.unique(t, return_inverse=True); t = inv.reshape(-1, 3); h = P[u, 1] - y0; src.append(u); pos.append(P[u] - N[u] * inset); nor.append(-N[u]); dark.append(np.interp(h, [0, .03, deep], [.60, .34, .10])); tri.append(t[:, ::-1] + n)
+        E = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); have = {tuple(e) for e in E.tolist()}; rim = np.array([e for e in have if (e[1], e[0]) not in have and h[list(e)].min() > deep * .55]); ce = len(u); q = pos[-1][np.unique(rim)]     # closed above
+        src.append(u[rim[:1, 0]]); pos.append(q.mean(0)[None]); nor.append(np.array([[0., -1., 0.]])); dark.append(np.array([.06])); cap = np.column_stack([rim, np.full(len(rim), ce)]); X = np.concatenate(pos[-2:]); down = np.cross(X[cap[:, 1]] - X[cap[:, 0]], X[cap[:, 2]] - X[cap[:, 0]])[:, 1] < 0; cap[~down] = cap[~down][:, [1, 0, 2]]; tri.append(cap + n); n += ce + 1
+    S = np.concatenate(src); new = {k: v[S].copy() for k, v in D.items()}; new['POSITION'] = np.concatenate(pos).astype(np.float32); new['NORMAL'] = np.concatenate(nor).astype(np.float32); w = np.concatenate(dark)[:, None]; new['COLOR_0'][:, :3] = np.round(new['COLOR_0'][:, :3] * w) if new['COLOR_0'].dtype == np.uint8 else new['COLOR_0'][:, :3] * w
+    for k, i in list(A.items()): a = j['accessors'][i]; A[k] = g.acc(np.concatenate([D[k], new[k]]), a['type'], norm=a.get('normalized', False), minmax='min' in a)
+    F = np.concatenate([T, *tri]); p['indices'] = g.acc(F.reshape(-1).astype(np.uint16 if n < 65535 else np.uint32), 'SCALAR', 34963); mesh['extras'] = {**(mesh.get('extras') or {}), 'lined': True}; return len(F) - len(T)
+
+
+def yoke(g, above=.185, inset=.007, press=0., bulge=0.):
+    """The trousers up to a straight waistband inside the jersey: a lifted hem shows cloth, not the sky behind the rider. Grows out of the upper open edge of the finished trousers, follows the inside of the jersey (and its bones), ends in one level line `above` over the highest point of the hem.
+    `press`: the seat goes in by this much where the saddle lies; `bulge`: its back goes out by this much behind the tail of the saddle, so that no edge of it stands out of the cloth. A mesh that has its yoke stays as it is. Returns the number of new triangles."""
+    import io; from PIL import Image, ImageDraw
+    j = g.j; mesh = next(m for m in j['meshes'] if m['name'] == 'Pants'); top = next(m for m in j['meshes'] if m['name'] == 'Jersey')
+    if (mesh.get('extras') or {}).get('yoke'): return 0
+    ty = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; nc = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4); st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); t = ty[a['componentType']]; n = nc[a['type']]; return np.frombuffer(bytes(g.bin[o:o + a['count'] * n * np.dtype(t).itemsize]), t).reshape(-1, n).copy()
+    p = mesh['primitives'][0]; A = p['attributes']; D = {k: get(i) for k, i in A.items()}; P, N, T = D['POSITION'].astype(float), D['NORMAL'].astype(float), get(p['indices']).reshape(-1, 3).astype(int); q = top['primitives'][0]; Y, TY, JY, WY = get(q['attributes']['POSITION']).astype(float), get(q['indices']).reshape(-1, 3).astype(int), get(q['attributes']['JOINTS_0']).astype(int), get(q['attributes']['WEIGHTS_0']).astype(float); WY /= WY.sum(1, keepdims=True)
+    names = [j['nodes'][i]['name'] for i in j['skins'][0]['joints']]; trunk = [names.index(n) for n in ('hips', 'spine1', 'spine2', 'chest')]; dense = lambda J_, W_: np.stack([(W_ * (J_ == b)).sum(1) for b in range(len(names))], 1); DY = dense(JY, WY); arm = DY[:, [k for k, n in enumerate(names) if 'rm' in n or 'hand' in n or 'clav' in n]].sum(1); TY = TY[(arm[TY] < .3).all(1)]
+    key, first, inv = np.unique(np.round(P * 2e4).astype(np.int64), axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1)
+    if press or bulge:
+        n = np.zeros((len(key), 3)); np.add.at(n, inv, N); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; n = n[inv]; y0 = P[(np.abs(P[:, 2]) < .012) & (P[:, 1] > .45), 1].min(); w = st(.125, .075, np.abs(P[:, 2])) * st(y0 + .17, y0 + .08, P[:, 1]) * st(.09, .02, P[:, 0]) * st(y0 - .05, y0, P[:, 1]) * (1 - .8 * np.abs(n[:, 2])); w2 = st(.120, .070, np.abs(P[:, 2])) * st(.15, .55, -n[:, 0]) * st(y0 - .03, y0 + .02, P[:, 1]) * st(y0 + .150, y0 + .075, P[:, 1]); P += n * (bulge * w2 - press * w)[:, None]; D['POSITION'] = P.astype(np.float32)
+    F = inv[T]; E = np.concatenate([np.stack([F[:, a], F[:, b], T[:, a], T[:, b]], 1) for a, b in ((0, 1), (1, 2), (2, 0))]); E = E[E[:, 0] != E[:, 1]]; have = set(map(tuple, E[:, :2].tolist())); E = np.array([e for e in E.tolist() if (e[1], e[0]) not in have]); E = E[P[E[:, 2:]][:, :, 1].min(1) > .6]
+    hem = Y[np.unique(TY)]; ph = np.arctan2(hem[:, 2], hem[:, 0]); b = np.floor((ph + np.pi) / (2 * np.pi) * 24).astype(int) % 24; low = np.array([hem[b == k, 1].min() if (b == k).any() else np.nan for k in range(24)]); Yt = max(np.nanmax(low) + above, P[E[:, 2:]][:, :, 1].max() + .03)
+    # inside of the jersey as a table over angle and height
+    hy = np.arange(P[E[:, 2:]][:, :, 1].min() - .01, Yt + .011, .010); cx = np.array([(lambda s: (s[:, [0, 2]].min(0) + s[:, [0, 2]].max(0)) / 2)(hem[np.abs(hem[:, 1] - h) < .02]) for h in hy]); cx[:, 1] = 0; cx[:, 0] = np.polyval(np.polyfit(hy, cx[:, 0], 2), hy); K = 72; fi = np.arange(K) / K * 2 * np.pi - np.pi; a = Y[TY[:, 0]]; e1, e2 = Y[TY[:, 1]] - a, Y[TY[:, 2]] - a; R = np.full((len(hy), K), np.nan); G = np.zeros((len(hy), K, len(names)))
+    for r, h in enumerate(hy):
+        near = np.flatnonzero((Y[TY][..., 1].min(1) <= h) & (Y[TY][..., 1].max(1) >= h)); o = np.array([cx[r, 0], h, 0.])
+        for k in range(K):
+            d = np.array([np.cos(fi[k]), 0, np.sin(fi[k])]); c = np.cross(d, e2[near]); det = (e1[near] * c).sum(1); ok = np.abs(det) > 1e-13; i_ = np.where(ok, 1 / np.where(ok, det, 1), 0); z = o - a[near]; u = (z * c).sum(1) * i_; x = np.cross(z, e1[near]); v = (x @ d) * i_; l = (e2[near] * x).sum(1) * i_; hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (l > .03)
+            if hit.any(): m = np.flatnonzero(hit)[np.argmin(l[hit])]; R[r, k] = l[m]; t = TY[near[m]]; G[r, k] = (1 - u[m] - v[m]) * DY[t[0]] + u[m] * DY[t[1]] + v[m] * DY[t[2]]
+    for _ in range(40):                                  # where no ray meets the jersey: from the neighbours
+        bad = np.isnan(R)
+        if not bad.any(): break
+        n4 = np.stack([np.roll(R, 1, 1), np.roll(R, -1, 1), np.vstack([R[1:], R[-1:]]), np.vstack([R[:1], R[:-1]])]); g4 = np.stack([np.roll(G, 1, 1), np.roll(G, -1, 1), np.concatenate([G[1:], G[-1:]]), np.concatenate([G[:1], G[:-1]])]); wt = ~np.isnan(n4); s = wt.sum(0); f = bad & (s > 0); R[f] = (np.where(wt, n4, 0).sum(0)[f] / s[f]); G[f] = ((g4 * wt[..., None]).sum(0)[f] / s[f][:, None])
+    raw = np.minimum.reduce([np.roll(R, s, 1) for s in (-1, 0, 1)])
+    for _ in range(3): e = np.concatenate([raw[:1], raw[:1], raw, raw[-1:], raw[-1:]]); med = np.median(np.stack([np.roll(e[2 + dr:len(e) - 2 + dr], s, 1) for dr in (-2, 0, 2) for s in range(-6, 7, 2)]), 0); raw = np.minimum(raw, med * 1.03)          # a ray through a fold or an armhole must not pull the cloth out
+    S = np.maximum(raw, med * .90)
+    for _ in range(12): S = (S + np.roll(S, 1, 1) + np.roll(S, -1, 1)) / 3; S = np.vstack([S[:1], S, S[-1:]]); S = (S[:-2] + S[1:-1] * 2 + S[2:]) / 4
+    S = np.minimum(S, np.maximum(raw, S * .93)) - inset; G2 = np.zeros_like(G); G2[..., trunk] = G[..., trunk]; G = G2 / np.maximum(G2.sum(-1, keepdims=True), 1e-9)
+    for _ in range(4): G = (G + np.roll(G, 1, 1) + np.roll(G, -1, 1)) / 3; G = np.concatenate([G[:1], G, G[-1:]]); G = (G[:-2] + 2 * G[1:-1] + G[2:]) / 4
+    def tab(M, f_, h_): x = (f_ + np.pi) / (2 * np.pi) * K; x0 = np.floor(x).astype(int); tx = x - x0; y_ = np.clip((h_ - hy[0]) / .010, 0, len(hy) - 1.001); r0 = y_.astype(int); t_ = y_ - r0; e = (lambda v: v[:, None]) if M.ndim == 3 else (lambda v: v); return e((1 - tx) * (1 - t_)) * M[r0, x0 % K] + e(tx * (1 - t_)) * M[r0, (x0 + 1) % K] + e((1 - tx) * t_) * M[r0 + 1, x0 % K] + e(tx * t_) * M[r0 + 1, (x0 + 1) % K]
+    ax = lambda h_: np.interp(h_, hy, cx[:, 0])
+    # a calm piece of the cloth for the texture, in the colour of the edge
+    M = j['materials'][p['material']]
+    def tex(t): q_ = j['textures'][t['index']]; im = j['images'][q_.get('source', q_.get('extensions', {}).get('EXT_texture_webp', {}).get('source'))]; v = j['bufferViews'][im['bufferView']]; o = v.get('byteOffset', 0); return np.asarray(Image.open(io.BytesIO(bytes(g.bin[o:o + v['byteLength']]))).convert('RGB').resize((512, 512), Image.BOX), float) / 255
+    base, nm, orm = tex(M['pbrMetallicRoughness']['baseColorTexture']), tex(M['normalTexture']), tex(M['pbrMetallicRoughness']['metallicRoughnessTexture']); uv = D['TEXCOORD_0'].astype(float) / (65535 if D['TEXCOORD_0'].dtype == np.uint16 else 1); I = Image.new('L', (512, 512)); d = ImageDraw.Draw(I)
+    for t in uv[T] * 512: d.polygon([tuple(x) for x in t], fill=1)
+    cov = np.asarray(I, float); vi = np.unique(E[:, 2:]); px = np.clip((uv[vi] * 512).astype(int), 0, 511); want = np.median(base[px[:, 1], px[:, 0]], 0); aoe = float(np.median(orm[px[:, 1], px[:, 0], 0])); w = 38
+    box = lambda m_: (lambda c: c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w])(np.pad(np.cumsum(np.cumsum(m_, 0), 1), ((1, 0), (1, 0)))) / w ** 2
+    var = sum(box(m_[..., k] ** 2) - box(m_[..., k]) ** 2 for m_ in (base, nm, orm) for k in range(3)) + 9. * (box(cov) < .999) + 4 * sum(np.abs(box(base[..., k]) - want[k]) for k in range(3)); r0, c0 = np.unravel_index(np.argmin(var), var.shape); mid = uv[T].mean(1) * 512; s = (mid[:, 0] > c0) & (mid[:, 0] < c0 + w) & (mid[:, 1] > r0) & (mid[:, 1] < r0 + w); s = s if s.any() else np.ones(len(T), bool); a3 = np.linalg.norm(np.cross(P[T[s, 1]] - P[T[s, 0]], P[T[s, 2]] - P[T[s, 0]]), axis=1).sum(); d2 = uv[T[s]]; da, db = d2[:, 1] - d2[:, 0], d2[:, 2] - d2[:, 0]; a2 = np.abs(da[:, 0] * db[:, 1] - da[:, 1] * db[:, 0]).sum(); size = np.sqrt(a3 / a2) * w / 512; pat = lambda x: np.abs((x / size) % 2 - 1) * .92 + .04
+    # columns over every vertex of the edge
+    v0 = np.unique(E[:, :2]); col = {int(v): k for k, v in enumerate(v0)}; B = P[first[v0]]; fb = np.arctan2(B[:, 2], B[:, 0] - ax(B[:, 1])); rb = np.hypot(B[:, 2], B[:, 0] - ax(B[:, 1])); off = np.clip(rb - tab(S, fb, B[:, 1]), -.03, .03); W0 = dense(D['JOINTS_0'][first[v0]].astype(int), D['WEIGHTS_0'][first[v0]].astype(float)); W0 /= W0.sum(1, keepdims=True); n0 = np.zeros((len(key), 3)); np.add.at(n0, inv, N); n0 = n0[v0]; dark0 = np.clip(aoe, .45, .9)
+    rows = [(t, 0., 0) for t in np.linspace(0, 1, 7)[:-1]] + [(1., 0., 0), (1., .0014, 0), (1., .0014, 1), (1., -.004, 1)]; X, WW, UVN, CC = [], [], [], []; band = .036
+    for t, out, upper in rows:
+        y = B[:, 1] + (Yt - band - B[:, 1]) * t if not upper else np.full(len(B), Yt); far = .030 * st(.005, .070, y - B[:, 1]); r = tab(S, fb, y) - far + off * st(.065, 0, y - B[:, 1]) + out; r = np.where(t == 0, rb, np.minimum(r, np.maximum(rb + .002 - far, tab(S, fb, y) - far + out))); X.append(np.stack([ax(y) + r * np.cos(fb), y, r * np.sin(fb)], 1)); m = st(0, .09, y - B[:, 1])[:, None]; WW.append(W0 * (1 - m) + tab(G, fb, y) * m); UVN.append(np.stack([(c0 + w * pat(fb * .16)) / 512, (r0 + w * pat(y + (.03 if out else 0))) / 512], 1)); CC.append(np.full(len(B), dark0 + (.42 - dark0) * min(1, t * 1.6)) * (.72 if out else 1))
+    X[0] = B.copy(); nb = len(B); tri = []
+    for r in range(len(rows) - 1):
+        for a_, b_, *_ in E.tolist(): i, k = col[a_] + r * nb, col[b_] + r * nb; tri += [(k, i, i + nb), (k, i + nb, k + nb)]
+    X, WW, UVN, CC = map(np.concatenate, (X, WW, UVN, CC)); tri = np.array(tri); fn = np.cross(X[tri[:, 1]] - X[tri[:, 0]], X[tri[:, 2]] - X[tri[:, 0]]); tri, fn = tri[np.linalg.norm(fn, axis=1) > 1e-9], fn[np.linalg.norm(fn, axis=1) > 1e-9]; NN = np.zeros_like(X); [np.add.at(NN, tri[:, k], fn) for k in range(3)]; NN[:nb] = n0; bad = np.linalg.norm(NN, axis=1) < 1e-12; NN[bad] = [1, 0, 0]; NN /= np.linalg.norm(NN, axis=1)[:, None]
+    o = np.argsort(-WW, axis=1)[:, :4]; w4 = np.take_along_axis(WW, o, 1); w4 /= w4.sum(1, keepdims=True); new = {}; dt = D['WEIGHTS_0'].dtype
+    if dt == np.float32: new['WEIGHTS_0'] = w4.astype(dt)
+    else: mx = np.iinfo(dt).max; q4 = np.floor(w4 * mx).astype(int); q4[:, 0] += mx - q4.sum(1); new['WEIGHTS_0'] = q4.astype(dt)
+    new['JOINTS_0'] = np.where(w4 > 0, o, 0).astype(D['JOINTS_0'].dtype); new['POSITION'] = X.astype(np.float32); new['NORMAL'] = NN.astype(np.float32); new['TEXCOORD_0'] = np.round(UVN * 65535).astype(np.uint16) if D['TEXCOORD_0'].dtype == np.uint16 else UVN.astype(np.float32); c = np.tile(np.median(D['COLOR_0'][vi], 0), (len(X), 1)); c[:, :3] *= CC[:, None]; new['COLOR_0'] = np.round(c).astype(D['COLOR_0'].dtype) if D['COLOR_0'].dtype != np.float32 else c.astype(np.float32); n = len(P)
+    for k, i in list(A.items()): a_ = j['accessors'][i]; A[k] = g.acc(np.concatenate([D[k], new[k]]), a_['type'], norm=a_.get('normalized', False), minmax='min' in a_)
+    T = np.concatenate([T, tri + n]); p['indices'] = g.acc(T.reshape(-1).astype(np.uint16 if n + len(X) < 65535 else np.uint32), 'SCALAR', 34963); mesh['extras'] = {**(mesh.get('extras') or {}), 'yoke': True}; print('yoke: edge', len(E), 'edges, hem %.0f..%.0f mm, waistband at %.0f mm, cloth cell %.0f mm, edge light %.2f' % (np.nanmin(low) * 1e3, np.nanmax(low) * 1e3, Yt * 1e3, size * 1e3, aoe)); return len(tri)
