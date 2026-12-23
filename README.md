@@ -2,7 +2,7 @@
 
 Dik ekranda oynanan üç boyutlu downhill ve freeride bisiklet oyunu. Android, iPhone ve tarayıcıda çalışır, internet istemez.
 
-- **On parkur:** Balat, Mardin, Fener, Liman, Uludağ, Midyat, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece ve yağmur; sokak, merdiven, dam, liman ve dağ.
+- **On iki parkur:** Balat, Mardin, Fener, Liman, Kapadokya, Uludağ, Midyat, Karadeniz, Galata, Tersane, Sarıalan, Karaköy. Gündüz, gün batımı, gece, sis ve yağmur; sokak, merdiven, dam, liman, vadi, çay bahçesi ve dağ.
 - **Oynama biçimleri:** Yarış, Günün Parkuru, Serbest, Ölene Kadar, Dayıdan Kaç, Düello, Türkiye Turu.
 - **Sürücüler:** Kaan, Defne, Baran, Deniz. Kask, gözlük, forma, eldiven, koruyucu ve bisiklet boyası garajda değişir.
 - **Bisikletler:** arka amortisörlü, çift tablalı maşalı dört downhill bisikleti, hepsinin adı uydurma. **Boran**: alüminyum, yüksek pivot. **Yaman**: tam karbon yarış gövdesi. **Zıpkın**: uzun, düz çizgili karbon. **Fişek**: karbon ön, ham metal arka.
@@ -48,6 +48,10 @@ node tools/serve.mjs
 ```
 
 Çıkan adresi tarayıcıda aç. Kurulum adımı yoktur.
+
+## Oyun takılırsa
+
+Ayarlar → **Oyun bilgisi**: hangi görüntünün nerede ve neden geciktiği yazar. **Hepsini kopyala** ile alıp gönderebilirsin. Oyun kendiliğinden hiçbir yere bilgi yollamaz.
 
 ## Telefona kurma ve mağazaya koyma
 

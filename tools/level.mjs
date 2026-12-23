@@ -18,4 +18,4 @@ const d = await p.evaluate(() => {
 });
 const PART = 12e6, f = fs.openSync(out + '.bin', 'w'); for (let o = 0; o < d.n; o += PART) { const s = await p.evaluate(([o, n]) => { const u = window.__dump.subarray(o, o + n); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }, [o, PART]); fs.writeSync(f, Buffer.from(s, 'base64')); } fs.closeSync(f); fs.writeFileSync(out + '.json', JSON.stringify(d.meta)); await b.close(); server.close();
 console.log(`${id}: ${d.meta.items.length} things of ${d.meta.models.length} kinds, ${(d.n / 1e6).toFixed(1)} MB, ${Date.now() - t0} ms`); if (log.length) console.log([...new Set(log)].slice(0, 6).join('\n'));
-if (!a.keep) process.exit(spawnSync('nice', ['-n', '5', process.env.BAKE_PY || '/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python', 'tools/bake/level.py', id, ...(a.draft ? ['--draft'] : [])], { stdio: 'inherit' }).status ?? 1);
+if (!a.keep) process.exit(spawnSync('nice', ['-n', '5', process.env.BAKE_PY || 'python3', 'tools/bake/level.py', id, ...(a.draft ? ['--draft'] : [])], { stdio: 'inherit' }).status ?? 1);

@@ -1,6 +1,6 @@
 """The long, straight-lined carbon bike ZIPKIN -> assets/models/bike_t.glb
 
-    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
+    PY=python3      # 3.13 with tools/bake/requirements.txt
     $PY tools/blender/bike_t.py                      # everything; --fast, --warm, --parts, --whole and --out as in bike.py
     $PY tools/blender/bike_t.py --kin                # only the table of the rear suspension
     $PY tools/blender/bike_t.py --check              # do parts touch anywhere in the travel?

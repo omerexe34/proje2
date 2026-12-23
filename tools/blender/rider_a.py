@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Rider generator: Kaan, Defne, Baran and Deniz. Writes assets/models/rider_<name>.glb.
 
-    PY=/tmp/claude-0/s/937855865124/scratchpad/venv/bin/python
+    PY=python3      # 3.13 with tools/bake/requirements.txt
     $PY tools/blender/rider_a.py kaan                    # everything, about 5 minutes on two threads
     $PY tools/blender/rider_a.py defne body export       # only some stages, the rest comes from the cache
     PARTS=gloves $PY tools/blender/rider_a.py kaan gloves swap      # new gloves in the finished file, nothing else changes
