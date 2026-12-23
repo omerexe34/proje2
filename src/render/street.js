@@ -27,6 +27,9 @@ void main() {
   #endif
   #ifdef WET
     vWet = aWet;
+    #if WET < 3
+      wetCorner( position, aWet.y );
+    #endif
   #endif
   #ifdef RIM
     vRim = vec4( position.x, - position.z, aRim );

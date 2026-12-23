@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { loadPicture } from './skyline.js';
 import { RINGS } from './rain.js';
+import { WET_LITE, WET_LITE_V } from './wetlite.js';
+import { PLAIN, pond, drops, lumps, ruts } from './pond.js';
 import { U } from './globals.js';
 import { DEG, clamp, clamp01, lerp, rng, smoothstep, wrapPi } from '../core/math.js';
 
@@ -20,13 +22,31 @@ const Q = 4, W = PAGE.w / Q, H = PAGE.h / Q, CW = PAGE.cw / Q, CH = PAGE.ch / Q,
 // ---- shader ----------------------------------------------------------------------------------------------------------------
 // aWet: open ground (0: walls, risers; 0.5 … 1: without mud … full of mud), fall of the street here, mean fall on the next 25 m, water level of weak phones
 export const WET_V = /* glsl */`
-attribute vec4 aWet; varying highp vec4 vWet;`;
+attribute vec4 aWet; varying highp vec4 vWet;
+#ifdef MUD
+  #define CLOUDS 0.45
+#else
+  #define CLOUDS 0.33
+#endif
+#if WET < 3
+${WET_LITE_V}
+#endif`;
 // WET 1: weak phones, no further texture. 2: map + picture of the surroundings. 3: the clouds of the sky picture as well.
 // All colours are display colours; light is added in squares of them, which is close enough to real light. Colours and shares are worked out in half precision
 // (twice as fast on the chip of a phone), places, directions and angles in full
 export const WET_F = /* glsl */`
-uniform highp float uTime; uniform vec4 uRel, uWetK, uGlitC; uniform vec3 uSkyC[ 3 ], uGlit, uMudC; uniform float uRough, uLamp, uPolish; varying highp vec4 vWet;
-#ifdef RAIN
+#if WET > 2
+  #define LITE highp
+#else
+  #define LITE mediump
+  #ifdef MUD
+    #define CLOUDS 0.45
+  #else
+    #define CLOUDS 0.33
+  #endif
+#endif
+uniform highp float uTime; uniform LITE vec4 uRel, uWetK, uGlitC; uniform LITE vec3 uSkyC[ 3 ], uGlit, uMudC; uniform LITE float uRough, uLamp, uPolish; varying highp vec4 vWet;
+#if defined( RAIN ) && WET > 2
 ${RINGS}
 #endif
 // how blurred the water mirrors what stands beside the trail: never sharp on earth, posts and beams would be hard stripes. How much of the sky wet mud throws back
@@ -50,6 +70,7 @@ ${RINGS}
     }
     return mix( m, uBodyC[ 9 ] * 0.30, disc( p - uBodyW[ 0 ].xyz, r, uBodyN[ 0 ].xyz ) );
   }
+  #if WET > 2
   // What stands beside the street, mirrored: the ray r (unit length) from p meets the plane of the house fronts; there the unrolled picture is read (tools/probes.mjs),
   // coarser the further away and the rougher the water. ahead: fall of the street in front of p. stone: damp, rough stone instead of water, which smears every lamp and
   // every front into a long column (rows of their own in the picture). Colours × alpha, alpha: 0 = sky
@@ -64,10 +85,10 @@ ${RINGS}
       ) );
     if( stone ) { m *= smoothstep( 15.0, 4.0, y ); m.rgb *= uMirG.z; } mediump float h = 1.0 - exp( - uFogP.x * 1.4 * float( t ) ); m.rgb = mix( m.rgb, uFogC * m.a, h ); return m * smoothstep( 130.0, 70.0, float( t ) );
   }
+  #endif
 #endif
 #if WET > 2
   uniform mediump sampler2D uSky; uniform highp vec4 uSkyA; uniform float uSkyA2;
-#endif
 // Sparks of the sun on water: every little field of the ground has one, somewhere in it, and each lights up in its own time. (Sums of waves, which were here before, always stood in rows, like chain
 // mail.) many: how many of them shine at the same moment. A spark is so long on the ground that it is a small lying lens on the screen, like the back of a wave. Two layers, so that no field shows
 mediump float sparks( highp vec2 p, highp vec3 v, mediump float many, highp float dist ) {
@@ -217,7 +238,10 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     o += s * ( 1.0 - 0.7 * min( o, 1.0 ) ) / ( 1.0 + 0.8 * s ) + ( uGlitC.rgb * uGlitC.rgb * 1.1 + 0.5 * spark ) * ( on * spark );
   }
   return sqrt( o );
-}`;
+}
+#else
+${WET_LITE}
+#endif`;
 
 // ---- where water stands ----------------------------------------------------------------------------------------------------
 // Smooth random numbers: a lattice that repeats
@@ -246,7 +270,7 @@ export class Wet {
   // How much of it a quality level shows (define WET, see above), and what else the shader has to know
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
   // Another quality level (also right after loading): weak phones neither read nor keep the pictures
-  level(q, mats) { const u = this.U, low = this.mode(q) < 2; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
+  level(q, mats) { const u = this.U, low = this.mode(q) < 2, lite = this.mode(q) < 3, mud = !!this.cfg.mud; u.uPond.value = lite ? pond(mud) : PLAIN; u.uDrops.value = lite && this.world.rain ? drops() : PLAIN; u.uLumps.value = lite && mud ? lumps() : PLAIN; u.uRuts.value = lite && mud ? ruts() : PLAIN; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
   defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.90' : '1.12', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.cfg.see ? { SEE: this.cfg.see.toFixed(2) } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
@@ -254,7 +278,7 @@ export class Wet {
   _rough(name) { return (this.cfg.rough ?? 1) * 1.1 * clamp((1 / (1.5 * this._relief(name)[1]) - 0.03) / 0.042, 0.15, 1); }
   _shared() {
     const c = this.cfg, col = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }, S = c.sky || this.d?.sky || ['#c4ccd4', '#d5e2ec', '#7fb0dc'], v4 = (...a) => ({ value: new THREE.Vector4(...a) }), g = c.glit || [1, '#fff0d0'];
-    const u = this.U || (this.U = { uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 }, uRain: this.world.rain?.uRain || { value: 0 } });
+    const u = this.U || (this.U = { uPond: { value: PLAIN }, uDrops: { value: PLAIN }, uLumps: { value: PLAIN }, uRuts: { value: PLAIN }, uWet: { value: this.map }, uMir: { value: CLEAR }, uMirX: v4(0, 1, 1, 0), uMirL: v4(-6, 0, 0, 1), uMirR: v4(6, 0, 0, 1), uMirV: v4(), uMirG: v4(), uSky: { value: CLEAR }, uSkyA: v4(0, 1, 0, 1), uSkyA2: { value: 1 }, uSkyC: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uGlit: { value: new THREE.Vector3(0.99, 0, 0.1) }, uGlitC: v4(), uWetK: v4(), uMudC: { value: new THREE.Vector3() }, uLamp: { value: 0 }, uPolish: { value: 0 }, uRain: this.world.rain?.uRain || { value: 0 } });
     const more = u.uSkyA2.value = c.vivid ?? 1.6; S.forEach((h, i) => { const q = col(h), l = 0.3 * q[0] + 0.55 * q[1] + 0.15 * q[2]; u.uSkyC.value[i].set(...q.map((v) => Math.max(0, l + (v - l) * more))); }); this.glit = g[0]; u.uGlitC.value.set(...col(g[1]), this.d?.rim ?? 0.05); u.uWetK.value.set(c.damp ?? 0.6, ...(c.dark || [0.60, 0.585, 0.57])); u.uMudC.value.set(...col(c.mudColor || '#4a3524')); u.uLamp.value = c.lamps || 0; u.uPolish.value = 0.8 * (c.polish || 0);
     const m = this.mirror && this.d.mirror; if (m) { const { width: w, height: h } = this.mirror.image, side = (i, y) => [m.z[i], (y + m.py[i]) / h, m.rh[i] / h, (m.rh[i] - 2 * m.py[i]) / h]; u.uMirX.value.set(m.x0, 1 / m.len, m.rows, c.clouds ?? 0.6); u.uMirL.value.set(...side(0, 0)); u.uMirR.value.set(...side(1, m.rows * m.rh[0])); u.uMirV.value.set(m.pad / w, 1 - 2 * m.pad / w, m.y[0], 1 / (m.y[1] - m.y[0])); u.uMirG.value.set(1 - m.glow[0] / h, m.glow[1] / h, m.k, 0.03 * w / m.len); }
     const sky = this.world.sky; if (sky?.picture) { u.uSky.value = sky.picture; u.uSkyA.value.set(...(this.world.biome?.skyArea || [-100, 100, -6, 64]).map((v) => v * DEG)); } return u;
