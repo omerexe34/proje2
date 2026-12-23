@@ -4,7 +4,7 @@ roofs (they fill the right half of the picture all the way down: the lower quart
 Used through kit_mardin_parts.py (which hands all names on). The two files use each other: `KP.…` is looked up only when something is built.
 The rider passes the things on the terraces at 1 to 3 m: round outlines, real leaves, nothing flat that should have a thickness.
 """
-import math
+import copy, math
 import numpy as np
 import kit_mardin_parts as KP
 from noise import cells, courses, fbm, rand, step  # noqa: F401
@@ -62,8 +62,28 @@ BLOOM = [petal('gred', '#c2201f', '#ec4a33', '#8f1512'), petal('gpink', '#dc4a82
 VLEAF = [foil('vinea', '#4b7226', '#9ab347', 'palm', 15, 0.03), foil('vineb', '#6b8a2c', '#bfb14e', 'palm', 16, 0.10)]; HEART = KP.leafmass('heart', ('#31501f', '#3f6428', '#29451c', '#4b7030'), 0.045, 9, 0.70); HEART.cap = 0.9
 
 
+class HULL: on = False                                                  # kit_mardin.main() switches it on: the net of the game gets simple bodies, all single leaves stay in its picture (kit_mardin_slim.py)
+def lush(m):
+    """The same material for faces that are only in the fine model."""
+    if not HULL.on: return m
+    q = m.__dict__.get('_lush')
+    if q is None: q = copy.copy(m); q.name = m.name + '~'; q.only = 'fine'; m._lush = q
+    return q
+
+
+def body(out, deep, dens=1.3):
+    """Material of the body that stands for a plant in the net."""
+    n = f'net{out * 1000:.0f}_{deep * 1000:.0f}'
+    if n not in KP.BL: q = KP.BL[n] = S.flat(n, '#4b6a30', 0.7, 0.2, dirt=0); q.only = 'net'; q.out, q.deep = out, deep; q.dens = dens
+    return KP.BL[n]
+
+
+life_body = body
+
+
 def umbel(b, c, d, R, m, n=11, corners=5):
     """Round head of small blossoms (geranium) that looks towards d."""
+    if HULL.on: b.lathe([(0, -0.60 * R), (1.0 * R, 0.10 * R), (0, 1.0 * R)], body(round(0.4 * R, 3), round(1.6 * R, 3), 1.6), 5 if corners > 4 else 4, *c); m = lush(m); n = n + 5; corners = 5
     c = np.asarray(c, float); d = unit(d); a = unit(np.cross(d, (0.3, 0.9, 0.2))); e = np.cross(d, a); q = b.r.random() * 6
     with b.at(x=float(c[0]), y=float(c[1]), z=float(c[2])): b.lathe([(0, -0.6 * R), (0.62 * R, -0.05 * R), (0, 0.55 * R)], m, 5)
     for i in range(n):
@@ -73,18 +93,21 @@ def umbel(b, c, d, R, m, n=11, corners=5):
 
 def plant(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
     """Leaves and blossoms of a pot plant around (x, y, z); r: radius of the crown. kinds: geranium, basil, pepper, myrtle."""
-    R = b.r; c0 = np.array([x, y, z], float); sq = np.array([1, 1, squash]); b.blob(x, y, z - 0.10 * r, r * 0.62, r * 0.62, r * 0.55 * squash, HEART, int(R.integers(999)), 0.35, 6, 4 if fine else 3); n = n if fine else int(n * 0.72) + 1; size = size if fine else size * 1.12
+    R = b.r; c0 = np.array([x, y, z], float); sq = np.array([1, 1, squash]); b.blob(x, y, z - 0.10 * r, r * 0.62, r * 0.62, r * 0.55 * squash, lush(HEART), int(R.integers(999)), 0.35, 6, 4 if fine else 3); real = 1; n0 = n
+    if HULL.on: n = int(n * 1.5); real = max(2, n // (11 if fine else 7)); b.blob(x, y, z - 0.02 * r, r * 0.92, r * 0.92, r * 0.88 * squash, body(round(0.45 * r, 3), round(0.8 * r, 3)), int(R.integers(999)), 0.30, 7 if fine else 6, 4 if fine else 3)
+    else: n = n if fine else int(n * 0.72) + 1; size = size if fine else size * 1.12
+    far = lambda i: 1.0 if i % real or not HULL.on else 1.16; mt = lambda m_, i: m_ if i % real == 0 else lush(m_)
     if kind == 'geranium':
         L = 0.074 * (r / 0.20) ** 0.35 * size
         for i in range(n):
-            el = -0.35 + 1.55 * ((i * 0.618) % 1); az = i * GOLD + R.normal(0, 0.25); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * (0.70 + 0.32 * R.random()) * sq; out = unit(d * (1, 1, 0.2) + R.normal(0, 0.25, 3)); s = L * (0.75 + 0.5 * R.random()); leaf_at(b, c, out + np.array([0, 0, -0.30]), d * 0.7 + np.array([0, 0, 0.75]) + CAM * 0.35 + R.normal(0, 0.18, 3), s, s * 0.54, GERA, ROUND if fine else ROUND_, 0.22, 0.10)
-        m = BLOOM[color % len(BLOOM)]; heads = max(2, int(round(n / (7 if fine else 6))))
+            el = -0.35 + 1.55 * ((i * 0.618) % 1); az = i * GOLD + R.normal(0, 0.25); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * ((0.70 + 0.32 * R.random()) if i % real or not HULL.on else 1.0 + 0.16 * R.random()) * sq; out = unit(d * (1, 1, 0.2) + R.normal(0, 0.25, 3)); s = L * (0.75 + 0.5 * R.random()); leaf_at(b, c, out + np.array([0, 0, -0.30]), d * 0.7 + np.array([0, 0, 0.75]) + CAM * 0.35 + R.normal(0, 0.18, 3), s * far(i), s * 0.54 * far(i), mt(GERA, i), ROUND if fine or HULL.on and i % real else ROUND_, 0.22, 0.10)
+        m = BLOOM[color % len(BLOOM)]; heads = max(2, int(round(n0 / (5 if fine else 7))) if HULL.on else int(round(n / (7 if fine else 6))))
         for i in range(heads):
-            az = 2.6 + i * GOLD + R.normal(0, 0.2); q = r * (0.25 + 0.55 * R.random()); c = c0 + np.array([math.cos(az) * q, math.sin(az) * q, r * squash * (0.95 + 0.45 * R.random())]); b.tube([c0 + (c - c0) * 0.35, c - np.array([0, 0, 0.012])], 0.004, PEPL_STEM(k), 3); umbel(b, c, unit(CAM * 0.5 + np.array([0, 0, 0.8]) + R.normal(0, 0.2, 3)), 0.043 * size * (0.85 + 0.3 * R.random()), m, 10 if fine else 7, 5 if fine else 4)
+            az = 2.6 + i * GOLD + R.normal(0, 0.2); q = r * (0.25 + 0.55 * R.random()); c = c0 + np.array([math.cos(az) * q, math.sin(az) * q, r * squash * (0.95 + 0.45 * R.random())]); b.tube([c0 + (c - c0) * 0.35, c - np.array([0, 0, 0.012])], 0.004, PEPL_STEM(k), 3); umbel(b, c, unit(CAM * 0.5 + np.array([0, 0, 0.8]) + R.normal(0, 0.2, 3)), (0.050 if HULL.on else 0.043) * size * (0.85 + 0.3 * R.random()), m, 10 if fine else 7, 5 if fine else 4)
     else:
         m, L, W, dens = {'basil': (BASIL, 0.046, 0.015, 2.2), 'pepper': (PEPL, 0.085, 0.020, 1.3), 'myrtle': (OLIV, 0.060, 0.012, 1.9)}[kind]; s0 = (r / 0.20) ** 0.4 * size
         for i in range(int(n * dens)):
-            el = -0.45 + 2.0 * ((i * 0.618) % 1); el = min(el, 3.14 - el); az = i * GOLD + R.normal(0, 0.3); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * (0.62 + 0.42 * R.random()) * sq; s = s0 * (0.75 + 0.5 * R.random()); leaf_at(b, c, d + R.normal(0, 0.45, 3), np.array([0, 0, 0.8]) + CAM * 0.5 + R.normal(0, 0.3, 3), L * s, W * s, m, LANCE, 0.35, 0.25)
+            el = -0.45 + 2.0 * ((i * 0.618) % 1); el = min(el, 3.14 - el); az = i * GOLD + R.normal(0, 0.3); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * (0.62 + 0.42 * R.random()) * sq * far(i); s = s0 * (0.75 + 0.5 * R.random()) * (1.3 if HULL.on and i % real == 0 else 1); leaf_at(b, c, d + R.normal(0, 0.45, 3), np.array([0, 0, 0.8]) + CAM * 0.5 + R.normal(0, 0.3, 3), L * s, W * s, mt(m, i), LANCE, 0.35, 0.25)
         if kind == 'pepper':
             for i in range(5): az = 3.4 + i * 1.15; d = np.array([math.cos(az), math.sin(az), -0.10 + 0.3 * R.random()]); c = c0 + d * r * 0.92; red = PEPPER[int(R.random() < 0.25)]; b.lathe([(0, -0.085 * size), (0.011 * size, -0.045 * size), (0.014 * size, -0.008 * size), (0, 0)], red, 5, *c)
 
@@ -230,15 +253,28 @@ def canopy(b, x0, x1, y0, y1, z, k, n=150, seed=0, size=0.15, grapes=8, sag=0.05
     try:
         nu, nv = max(4, int((x1 - x0) / 0.45)), max(3, int((y1 - y0) / 0.45)); J = r.uniform(-1, 1, (nv + 1, nu + 1, 3)); w, d = x1 - x0, y1 - y0
 
-        def body(u, v): i, j = int(round(u * nu)), int(round(v * nv)); e = min(u, 1 - u, v, 1 - v) * 2; q = J[j, i]; return (x0 + w * u + q[0] * 0.10, y0 + d * v + q[1] * 0.10, z + 0.06 + 0.05 * q[2] - (0.07 if e < 0.01 else 0) - sag * (1 - e))
-        with BB.both(b, 0.004): b.sheet(body, nu, nv, HEART)
+        def lay(u, v): i, j = int(round(u * nu)), int(round(v * nv)); e = min(u, 1 - u, v, 1 - v) * 2; q = J[j, i]; return (x0 + w * u + q[0] * 0.10, y0 + d * v + q[1] * 0.10, z + 0.06 + 0.05 * q[2] - (0.07 if e < 0.01 else 0) - sag * (1 - e))
+        with BB.both(b, 0.004): b.sheet(lay, nu, nv, lush(HEART))
+        if HULL.on:                                                        # a flat lumpy body for the net
+            mu, mv = max(3, int(round(w / 0.95))), max(3, int(round(d / 0.95))); Q = r.uniform(-1, 1, (mv + 1, mu + 1, 3)); net = body(0.12, 0.30, 1.0); X = lambda i, j, top: (x0 - 0.05 + (w + 0.1) * i / mu + Q[j, i, 0] * 0.12, y0 - 0.05 + (d + 0.1) * j / mv + Q[j, i, 1] * 0.12, z + (0.17 + 0.06 * Q[j, i, 2] if top else 0.01 + 0.03 * Q[j, i, 2]) - sag * (1.4 if i in (0, mu) or j in (0, mv) else 0.4) - (0.05 if top and (i in (0, mu) or j in (0, mv)) else 0)); sid = b._sid()
+            for i in range(mu):
+                for j in range(mv): b.quad(X(i, j, 1), X(i + 1, j, 1), X(i + 1, j + 1, 1), X(i, j + 1, 1), net, smooth=sid); b.quad(X(i, j + 1, 0), X(i + 1, j + 1, 0), X(i + 1, j, 0), X(i, j, 0), net, smooth=sid)
+            for i in range(mu): b.quad(X(i, 0, 0), X(i + 1, 0, 0), X(i + 1, 0, 1), X(i, 0, 1), net, smooth=sid); b.quad(X(i + 1, mv, 0), X(i, mv, 0), X(i, mv, 1), X(i + 1, mv, 1), net, smooth=sid)
+            for j in range(mv): b.quad(X(0, j + 1, 0), X(0, j, 0), X(0, j, 1), X(0, j + 1, 1), net, smooth=sid); b.quad(X(mu, j, 0), X(mu, j + 1, 0), X(mu, j + 1, 1), X(mu, j, 1), net, smooth=sid)
         with b.moving(wind=0.25):
             for i in range(n):
-                e = i / n; u, v = (0.5 + 0.55 * (r.random() * 2 - 1)), (0.5 + 0.55 * (r.random() * 2 - 1)); x, y = x0 + w * u, y0 + d * v; out = np.array([2 * u - 1, 2 * v - 1, 0.0]); m = VLEAF[int(r.random() < 0.30)]; s = size * (0.72 + 0.55 * r.random()); c = (x, y, z + 0.09 + 0.10 * r.random() - sag * (abs(out[0]) + abs(out[1])) * 0.5); leaf_at(b, c, out * 0.6 + r.normal(0, 0.6, 3) * (1, 1, 0.25) + np.array([0, 0, -0.22]), np.array([-0.38, -0.12, 0.85]) + r.normal(0, 0.30, 3), s, s * 0.53, m, PALM if fine else PALM_, 0.26, 0.20)
+                e = i / n; u, v = (0.5 + 0.55 * (r.random() * 2 - 1)), (0.5 + 0.55 * (r.random() * 2 - 1)); x, y = x0 + w * u, y0 + d * v; out = np.array([2 * u - 1, 2 * v - 1, 0.0]); m = VLEAF[int(r.random() < 0.30)]; s = size * (0.72 + 0.55 * r.random()); c = (x, y, z + 0.09 + 0.10 * r.random() - sag * (abs(out[0]) + abs(out[1])) * 0.5); leaf_at(b, c, out * 0.6 + r.normal(0, 0.6, 3) * (1, 1, 0.25) + np.array([0, 0, -0.22]), np.array([-0.38, -0.12, 0.85]) + r.normal(0, 0.30, 3), s, s * 0.53, m if i % 12 == 0 else lush(m), PALM if fine or HULL.on and i % 12 else PALM_, 0.26, 0.20)
             for i in range(int(n * hang)):                                          # over the edges
                 t = r.random(); sd = r.choice(4, p=(0.38, 0.34, 0.14, 0.14)); x, y, o = ((x0 - 0.03, y0 + d * t, (-1, 0, 0)), (x0 + w * t, y0 - 0.03, (0, -1, 0)), (x1 + 0.03, y0 + d * t, (1, 0, 0)), (x0 + w * t, y1 + 0.03, (0, 1, 0)))[sd]; o = np.array(o, float); q = r.random() ** 1.6 * 0.42; s = size * (0.65 + 0.5 * r.random()); leaf_at(b, (x + r.normal(0, 0.03), y + r.normal(0, 0.03), z + 0.04 - q), np.array([0, 0, -1.0]) + o * 0.45 + r.normal(0, 0.30, 3), o * 0.9 + CAM * 0.5 + r.normal(0, 0.25, 3), s, s * 0.53, VLEAF[int(r.random() < 0.35)], PALM if fine else PALM_, 0.26, 0.12)
             for i in range(grapes): KP.bunch(b, np.array([x0 + w * (0.08 + 0.84 * r.random()), y0 + d * (0.06 + 0.7 * r.random()), z - 0.12 - 0.08 * r.random()]), 1.0 + 0.4 * r.random(), KP.GRAPE[int(r.random() < 0.35)], r)
     finally: b.r = old
+
+
+def grapes(b, c, s, m, r):
+    """Bunch of grapes: single berries in the picture, a pointed body in the net."""
+    h = 0.25 * s; b.lathe([(0, -0.86 * h), (0.030 * s, -0.66 * h), (0.066 * s, -0.10 * h), (0.050 * s, 0.10 * h), (0, 0.17 * h)], body(0.03, 0.09, 1.2), 6, *c)
+    for i in range(46):
+        t = i / 46; R = (0.058 * (1 - t) ** 0.7 + 0.006) * s; a = i * GOLD; q = 0.0125 * s; p = c + np.array([math.cos(a) * R, math.sin(a) * R, 0.10 * h - t * 0.92 * h]) + r.normal(0, 0.003, 3); b.lathe([(0, -q), (q * 0.87, -q * 0.5), (q * 0.87, q * 0.5), (0, q)], lush(m), 6, *p)
 
 
 # ==================================================================================================== stone heads, coping
