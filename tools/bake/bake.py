@@ -6,14 +6,14 @@ that picture: it looks path traced and costs almost nothing on a phone.
     save_kit('assets/models/kit_balat.glb', [m, ...]); show([m], 'picture.png')
 Pictures hold display colours (after exposure and tone curve). Alpha: 1 = as baked … 0.5 = paint that the game may tint.
 """
-import math, os, sys, time
+import json, math, os, sys, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from look import ROOT, Look, lin, tone, untone  # noqa: E402,F401
 from shape import B, Mesh  # noqa: E402,F401
 from surf import Q, mix  # noqa: E402
-from atlas import Texels, eyes, spread, unwrap, visibility  # noqa: E402
+from atlas import Texels, eyes, seen_from, spread, unwrap, visibility  # noqa: E402
 from trace import EPS, Scene, fork, lamp_arrays, light, reflect, smooth_map, despeckle  # noqa: E402
 import glb as G  # noqa: E402
 
@@ -77,13 +77,31 @@ def _parallel_surface(q, mats, ao, edge, up, sub=SUB):
     finally: numba.set_num_threads(min(3, numba.config.NUMBA_NUM_THREADS))
 
 
+_real = None
+
+
+def really_seen(m, vis, sc, parts, min_vis):
+    """The usual places of the camera (atlas.eyes) are in front of a model. But the game also turns models round and puts them on the other side of the street, below it, and shows them in the
+    mirror: tools/bake/seen.json says from where every model is really seen. All faces that show up from there stay, and get as many pixels as they are looked at from close by. BAKE_SEEN=0: without."""
+    global _real
+    if _real is None: f = os.path.join(ROOT, 'tools', 'bake', 'seen.json'); _real = json.load(open(f))['models'] if os.environ.get('BAKE_SEEN') != '0' and os.path.exists(f) else {}
+    names = getattr(m, 'names', None); part = m.part if names else np.zeros(len(m.tri), int); vis = vis.copy()
+    for i, n in enumerate(names or [m.name]):
+        ids = np.nonzero(part == i)[0]
+        if n not in _real or not len(ids): continue
+        o = np.zeros(3) if parts is None else np.asarray(parts[ids[0]], float); any_, near = seen_from(m, ids, np.array(_real[n], float) + o, sc, reach=1e9 if parts is None else 24.0); new = any_ & (vis[ids] <= min_vis); a = m.area[ids]
+        vis[ids] = np.maximum(vis[ids], np.where(any_, np.maximum(min_vis + 1e-3, 0.5 * near), 0))
+        if new.any(): print(f'  {n}: {a[new].sum():.1f} m² of {a.sum():.0f} are seen only by the real cameras', flush=True)
+    return vis
+
+
 def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=None, parts=None, eye=EYE, cull=True, min_vis=0.0, weight=None, near=0.45, bump=1.0, seed=1, low=0.5, gloss=8, local=False, relief=False, rounded=False, rear=False, indoor=False, verbose=True):
     """Bakes one mesh. extra: meshes around it that shade it. weight: function (mesh) → detail factor per triangle.
     relief: lamps and sky model the relief of the materials from the side they really come from (night; about 30 % slower).
     rounded: parts with smooth normals are lit as the round shape they stand for, so the edge of the sunlight does not follow their flat faces.
     rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round); 'all': every face those of an eye in front of it (things
     that one drives around and sees in the mirror as well). indoor: the cameras stand inside the model (tunnel)."""
-    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
+    t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = really_seen(m, visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor), sc, parts, min_vis); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
     unwrap(d, W, H, vis, weight=weight(d) if weight else None, low=low); q = Texels(d); t.append(time.time())
     # light
@@ -118,7 +136,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
 def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
     """Several small props in ONE picture (they share a material, so the game can draw them together). ms: meshes standing at the
     origin. → list of baked meshes. They do not shade each other."""
-    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); j.lights = [(tuple(np.add(l[0], o)), tuple(np.add(l[1], o)), *l[2:]) for m, o in zip(ms, off) for l in getattr(m, 'lights', ())]; lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
+    off = np.array([(i * gap, 0, 0) for i in range(len(ms))]); j = Mesh.join([_shift(m, o) for m, o in zip(ms, off)], ms[0].name + '_set'); j.names = [m.name for m in ms]; j.lights = [(tuple(np.add(l[0], o)), tuple(np.add(l[1], o)), *l[2:]) for m, o in zip(ms, off) for l in getattr(m, 'lights', ())]; lo = np.min([m.V.min(0) for m in ms], 0); hi = np.max([m.V.max(0) for m in ms], 0); box = object.__new__(Mesh); box.V = np.array([lo, hi]); part = j.part; j.off = off[part]; d = bake(j, look, size, height, cams=kw.pop('cams', None) if 'cams' in kw else eyes(box), parts=off[part], local=True, **kw); out = []
     for i, m in enumerate(ms):
         k = d.part == i
         if not k.any(): raise RuntimeError(f'{m.name}: nothing visible')

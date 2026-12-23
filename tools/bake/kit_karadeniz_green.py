@@ -10,7 +10,8 @@ import numpy as np
 import bake as K
 import kit_uludag_green as G
 import surf as S
-from bake import bake, bake_many, save_kit
+from bake import save_kit
+from kit_karadeniz_round import bake as round_bake, bake_many as round_many
 from kit_street import slim
 from look import ROOT, Look
 from shape import B
@@ -45,13 +46,24 @@ def ground(kind='grass', z=-.02):
     g = B('gr'); g.quad((-9, -9, z), (9, -9, z), (9, 9, z), (-9, 9, z), S.flat('gr_' + kind, '#5f7c38' if kind == 'grass' else '#5e5238'), .5); return g.mesh()
 
 
+def leafy(f, *a, **k):
+    """f with a search for hidden faces that looks through the leaves: their cards are mostly empty, the stone behind ivy and grass has to stay."""
+    old = K.visibility
+
+    def see(m, *a, **k):
+        q = object.__new__(K.Mesh); q.__dict__.update(m.__dict__); hard = np.array([not x.cut for x in m.mats])[m.mat]; q.keep(hard); v = np.ones(len(m.tri), np.float32); v[hard] = old(q, *a, **k); return v
+    K.visibility = see
+    try: return f(*a, **k)
+    finally: K.visibility = old
+
+
 def bake_set(key, look, scale=1.0, sun=9, sky=18):
     w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); draft = scale < 1
     if key == 'tea': return part('tea').bake_tea(look, w, h, 4, 1.0, 16 if draft else 48)
     if key in ('people', 'animals'): return part('life').bake_life(key, names, look, w, h, sun, sky, draft)
     P = part('plants')
-    if key in ('bushes', 'trees', 'herbs', 'stones'): M = {**P.PLANTS, **P.TREES, **P.STONES}; return G.bake_cards([M[n]() for n in names], look, w, h, P.GROUPS, ground('floor' if key == 'trees' else 'grass', -.28 if key == 'trees' else -.02), sun, sky, wood=dict(trees=.45, stones=.62).get(key, .7))
-    M = dict(wet_rocks=P.wet_rocks); T = part('things'); M.update(T.PROPS if T else {}); ms = [M[n]().mesh() for n in names if n in M]; print(key, {m.name: len(m.tri) for m in ms}, flush=True); kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = np.concatenate([K.eyes(box), G.allround(box)]); return [bake(ms[0], look, w, h, cams=cams, **{**kw, **(dict(rear=True, gloss=12) if key == 'pickup' else {})})] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw)
+    if key in ('bushes', 'trees', 'herbs', 'stones'): M = {**P.PLANTS, **P.TREES, **P.STONES}; return (leafy if key == 'stones' else (lambda f, *a, **k: f(*a, **k)))(G.bake_cards, [M[n]() for n in names], look, w, h, P.GROUPS, ground('floor' if key == 'trees' else 'grass', -.28 if key == 'trees' else -.02), sun, sky, wood=dict(trees=.45, stones=.62).get(key, .7))
+    M = dict(wet_rocks=P.wet_rocks); T = part('things'); M.update(T.PROPS if T else {}); ms = [M[n]().mesh() for n in names if n in M]; print(key, {m.name: len(m.tri) for m in ms}, flush=True); kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = np.concatenate([K.eyes(box), G.allround(box)]); return [round_bake(ms[0], look, w, h, cams=cams, **{**kw, **(dict(rear=True, gloss=16) if key == 'pickup' else {})})] if len(ms) == 1 else round_many(ms, look, w, h, cams=cams, **kw)
 
 
 def folder(q): d = os.path.join(q.cache, 'draft' if q.draft else 'full'); os.makedirs(d, exist_ok=True); return d
@@ -63,7 +75,7 @@ def load(q, sets=None):
     for key in sets or SETS:
         p = os.path.join(folder(q), key + '.pkl'); p = p if os.path.exists(p) or q.draft else os.path.join(q.cache, 'draft', key + '.pkl')
         if not os.path.exists(p): continue
-        l = pickle.load(open(p, 'rb')); pic = l[0].rgba
+        l = pickle.load(open(p, 'rb')); l = [part('tea').finer(m) if m.name.endswith('_far') else m for m in l]; pic = l[0].rgba
         if not any(m.cut for m in l): pic = pic.copy(); pic[..., 3] = 1                    # nothing is cut out: no alpha in the file
         for m in l: m.rgba = pic; m.atlas = f'karadeniz_green_{key}'; m.q = SETS[key][3]
         done += l

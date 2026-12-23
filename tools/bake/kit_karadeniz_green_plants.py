@@ -305,12 +305,12 @@ def moss_boulder_a():
 
 
 def moss_boulder_b():
-    b = Green('moss_boulder_b', 83); m = mossrock(); fm, gm = ferns(), grass(); boulder(b, 0, 0, .18, .48, .40, .42, m, 831, 240, 14, .12, low=-.2); rockform(b, .42, .22, .08, .22, .19, .17, m, 833, 1, 9, .12, low=-.2); around(b, [(-.48, -.15), (.22, -.44), (.10, .46)], fm, gm, .5, .40, .28); b.extras = dict(kind='rock'); return b
+    b = Green('moss_boulder_b', 83); m = mossrock(); fm, gm = ferns(), grass(); boulder(b, 0, 0, .18, .48, .40, .42, m, 831, 240, 14, .12, low=-.2); rockform(b, .42, .22, .08, .22, .19, .17, m, 833, 1, 9, .12, low=-.2); around(b, [(-.50, -.16), (.23, -.47), (.06, .66)], fm, gm, .5, .40, .28); b.extras = dict(kind='rock'); return b
 
 
 def curtain(b, sc_, n, at, ts, m, W=.44, H=.60, tiers=3, low=.05, drop=.62):
     """Ivy that comes over the upper edge of rocks and hangs down their side. sc_: the rocks (Embree), n: side that is covered (outward, level),
-    at: a point in the middle, ts: places along the side."""
+    at: a point in the middle, ts: places along the side. Over a gap between two rocks it hangs straight down, it is never pulled across."""
     r = b.r; n = np.array(n, float); s_ = np.array([-n[1], n[0], 0.]); zs = np.arange(2.3, .1, -.04)
 
     def hit(t, z):
@@ -322,7 +322,7 @@ def curtain(b, sc_, n, at, ts, m, W=.44, H=.60, tiers=3, low=.05, drop=.62):
             if j and r.random() > .72 - .18 * j: break
             z0 = top + .07 - j * H * drop - r.uniform(0, .10); h = H * r.uniform(.85, 1.15); w = W * r.uniform(.85, 1.15); k = int(r.integers(m.n)); rows = []; last = None; f0 = len(b.f); sid = b._sid()
             for i, f in enumerate((0, .5, 1)):
-                z = z0 - h * f; p = hit(t, min(z, top - .02)); p = last if p is None else p; p = p if p is not None else hit(t, top); last = p; e = p + n * (.035 + .025 * f + .02 * (tiers - j)) if i else p - n * (.10 if j == 0 else -.03); c = np.array([e[0], e[1], max(z, .0)]); rows.append((c - s_ * w / 2, c + s_ * w / 2))
+                z = z0 - h * f; p = hit(t, min(z, top - .02)); p = last if p is None else p; p = p if p is not None else hit(t, top); p = p if last is None else p + n * (np.clip((last - p) @ n, -.16, .16) * -1 + (last - p) @ n); last = p; e = p + n * (.035 + .025 * f + .02 * (tiers - j)) if i else p - n * (.10 if j == 0 else -.03); c = np.array([e[0], e[1], max(z, .0)]); rows.append((c - s_ * w / 2, c + s_ * w / 2))
             for i in range(2): (A, B2), (D, E2) = rows[i], rows[i + 1]; v0, v1 = 1 - i / 2, 1 - (i + 1) / 2; b.face((A, B2, E2, D), m, ((2 * k + 1, v0), (2 * k, v0), (2 * k, v1), (2 * k + 1, v1)), float(r.random()), False, sid)
             b.cards.append(dict(f0=f0, f1=len(b.f), out=(n + (0, 0, .55)) / np.linalg.norm(n + (0, 0, .55)), group='ivy', keep=1., k=k, size=(w, h)))
 

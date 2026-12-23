@@ -37,11 +37,13 @@ case $what in
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
   shots) node tools/shots.mjs;;
+  seen) node tools/seen.mjs $id;;                            # from where the models of a trail are seen → tmp/made/seen_<trail>.json, then at home: node tools/seen.mjs join …
   trim) node tools/trim.mjs $([ $id = all ] || echo $id "$@");;
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
   flaws) node tools/try/flaws.mjs $id "$@";;
+  sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   raw) node tools/mobile/raw.mjs only=$id "$@";;              # raw 01 [shapes=phone] [small=1]: pictures for the stores → store/raw/
   *) echo "unknown: $what"; exit 2;;
 esac

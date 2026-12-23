@@ -234,10 +234,28 @@ def sprig_patch(sh, x, a, yaw, k=1.0):
     return Patch(SW, SH_, k, g, cut=True)
 
 
+FAR = np.array([-1.5, -1.25, -.75, -.5, -.25, .25, .5, .75, 1.25, 1.5])         # sections of the simple pieces along the row: the same as those of the near ones
+
+
+def finer(m):
+    """The first bake gave the simple pieces only two sections per bush, seen from above their outline was a saw. Same picture, sections FAR → 80 triangles."""
+    if len(m.tri) != 56: return m
+    from kit_street import Baked
+    sh = Shape(*dict(tea_row_a_far=(11, False), tea_row_b_far=(27, False), tea_row_curve_far=(41, True))[m.name]); a = nodes(4); X0 = np.linspace(-HALF, HALF, 7); old = np.stack([sh.at(np.full(5, x), a)[0] for x in X0]); P = m.V[m.tri]; U = np.full((7, 5, 2), np.nan); k = 0
+    cells = lambda n: [[[(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)][g] for g in ((0, 1, 2, 0, 2, 3) if (i + j) % 2 else (0, 1, 3, 1, 2, 3))] for i in range(n) for j in range(4)]
+    for c in cells(6):
+        for n, g in enumerate(c): assert np.abs(sh.turn(old[g][None])[0] - P[k + n // 3, n % 3]).max() < 1e-5; U[g] = m.at[k + n // 3, n % 3]
+        k += 2
+    assert k == 48 and np.abs(U[3] - (U[0] + U[6]) / 2).max() < .01                # the picture runs evenly along the row
+    G = np.stack([sh.at(np.full(5, x), a)[0] for x in FAR]); t = ((FAR + HALF) / (2 * HALF))[:, None, None]; Q = U[0][None] * (1 - t) + U[6][None] * t; V, A = [], []
+    for c in cells(len(FAR) - 1): V += [sh.turn(G[g][None])[0] for g in c]; A += [Q[g] for g in c]
+    o = Baked(); o.__dict__.update(m.__dict__); o.V = np.concatenate([np.array(V), P[48:].reshape(-1, 3)]); o.tri = np.arange(len(o.V)).reshape(-1, 3); o.at = np.concatenate([np.array(A), m.at[48:].reshape(-1, 2)]).reshape(-1, 3, 2); o.uvt = o.at / np.array(m.size, float); o.box = o.V.min(0), o.V.max(0); return o
+
+
 def bake_tea(look, W, H, spp=4, dens=1.0, n_sky=40, verbose=True):
     """All tea hedges in one picture → list of baked models: tea_row_a, tea_row_b, tea_row_curve and their simple versions for far away."""
     from kit_street import Baked
-    t0 = time.time(); specs = [('tea_row_a', 11, 1.0, False, 78), ('tea_row_b', 27, .86, False, 78), ('tea_row_curve', 41, .94, True, 78)]; hs = []; P = []; plan = []; NX = np.array([-1.5, -1.25, -.75, -.5, -.25, .25, .5, .75, 1.25, 1.5]); NA = 8; FAR = np.array([-1.5, -1.0, -.5, 0, .5, 1.0, 1.5])
+    t0 = time.time(); specs = [('tea_row_a', 11, 1.0, False, 78), ('tea_row_b', 27, .86, False, 78), ('tea_row_curve', 41, .94, True, 78)]; hs = []; P = []; plan = []; NX = np.array([-1.5, -1.25, -.75, -.5, -.25, .25, .5, .75, 1.25, 1.5]); NA = 8
     for name, seed, flush, bend, n in specs:
         sh = Shape(seed, bend); h = Hedge(sh, seed, look, flush, dens); hs.append(h); body = len(P); P.append((body_patch(sh, NX, NA), h)); sp = sprig_spots(sh, seed + 1, n); plan.append(dict(name=name, body=body, sprigs=sp, h=h))
         if verbose: print(name, 'grown:', len(h.m.kind), 'leaves', len(h.tri), 'triangles', f'{time.time() - t0:.0f} s', flush=True)

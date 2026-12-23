@@ -36,6 +36,21 @@ def visibility(m, cams, sc=None, step=0.45, parts=None, indoor=False):
     return (vis / len(cams))[m.poly]
 
 
+def seen_from(m, ids, cams, sc, near=25.0, reach=1e9, step=0.6):
+    """Which of the triangles `ids` can be seen from the places `cams` where the game's camera really was (tools/seen.mjs). → for every one of them: seen at all?, share of the places within `near`
+    metres that see it (0..1). reach: how far something may stand in the way (props that lie side by side in one scene must not hide each other)."""
+    T = m.V[m.tri[ids]].astype(np.float32); fn = m.fn[ids].astype(np.float32); poly = np.unique(m.poly[ids], return_inverse=True)[1]; n = np.clip(np.ceil(np.sqrt(m.area[ids]) / step).astype(int), 1, 6); pts, own = [], []
+    for k in np.unique(n):
+        j = np.nonzero(n == k)[0]
+        for a, b in [((i + 1 / 3) / k, (q + 1 / 3) / k) for i in range(k) for q in range(k - i)] + [(.05, .05), (.90, .05), (.05, .90), (.48, .48), (.05, .48), (.48, .05)]: pts.append(T[j, 0] * (1 - a - b) + T[j, 1] * a + T[j, 2] * b); own.append(j)
+    pts = np.concatenate(pts); own = np.concatenate(own); nn = fn[own]; pts = pts + nn * EPS * 2; N = poly.max() + 1; pid = poly[own]; seen = np.zeros(N, bool); close = np.zeros(N); of = np.zeros(N); mid = np.zeros((N, 3)); cnt = np.bincount(pid, minlength=N); [np.add.at(mid[:, c], pid, pts[:, c]) for c in range(3)]; mid /= np.maximum(cnt, 1)[:, None]
+    for e in np.asarray(cams, np.float32):
+        d = e - pts; L = np.linalg.norm(d, axis=1); d /= np.maximum(L, 1e-6)[:, None]; f = np.nonzero((d * nn).sum(1) > 0.04)[0]; s = np.zeros(N, bool)
+        if len(f): s[pid[f[sc.hit(pts[f], d[f])[1] > np.minimum(L[f], reach) - 0.02]]] = True
+        q = np.linalg.norm(mid - e, axis=1) < near; seen |= s; close += s & q; of += q
+    return seen[poly], (close / np.maximum(of, 1))[poly]
+
+
 # ---------------------------------------------------------------------------------------------------- pieces
 def islands(m, angle=48.0):
     """Connected faces whose normals stay near that of the largest one → island number per triangle."""

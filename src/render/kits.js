@@ -17,6 +17,9 @@ varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
 #ifdef GRAIN
   varying highp vec4 vGrain;
 #endif
+#ifdef CARD
+  varying highp vec3 vAt;
+#endif
 ${FOG_V}
 #ifdef SHADOW
 ${SHADOW_V}
@@ -32,6 +35,9 @@ void main() {
   vUv = uv; vTint = iT.rgb;
   #ifdef GRAIN
     vGrain = vec4( w, position.y );
+  #endif
+  #ifdef CARD
+    vAt = w - cameraPosition;
   #endif
   #ifdef CUT
     vTint = mix( vec3( 1.0 ), vec3( 0.50, 0.56, 0.62 ), floor( iT.w ) / 16.0 );      // plants in the shade of a tree (e.sun)
@@ -61,8 +67,15 @@ ${MOOD}
 #ifdef SHADOW
 ${SHADOW_F}
 #endif
+#ifdef CARD
+  varying highp vec3 vAt;
+#endif
 void main() {
   mediump vec4 t = texture2D( map, vUv ); mediump float a = 1.0;
+  #ifdef CARD
+    // a flat picture of a tree seen almost from its edge would be a curtain of squeezed leaves: it dissolves, the dark leaves first
+    if( abs( dot( normalize( cross( dFdx( vAt ), dFdy( vAt ) ) ), normalize( vAt ) ) ) < 0.62 - 0.55 * min( t.g, 0.55 ) ) discard;
+  #endif
   #ifdef LEAF
     // autumn: only what is leaf green changes its colour, not the bark, not a painted sign. Leaves take the colour of their own tree, moss and grass on roofs and rocks that of the map
     mediump float lm = max( t.g, 0.05 ), leaf = clamp( ( t.g - t.r ) / lm * 6.0, 0.0, 1.0 ) * clamp( ( t.r - t.b ) / lm * 4.0, 0.0, 1.0 );
@@ -121,8 +134,8 @@ let GRAIN = null; function grainOf() {
   GRAIN = new THREE.DataTexture(D, n, n, THREE.RGFormat); GRAIN.wrapS = GRAIN.wrapT = THREE.RepeatWrapping; GRAIN.minFilter = THREE.LinearMipmapLinearFilter; GRAIN.magFilter = THREE.LinearFilter; GRAIN.generateMipmaps = true; GRAIN.anisotropy = 4; GRAIN.name = 'grain'; GRAIN.needsUpdate = true; return GRAIN;
 }
 
-export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null } = {}) {
-  const defines = {}; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false } = {}) {
+  const defines = {}; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
   const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
@@ -153,8 +166,8 @@ export class Kits {
   // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): a dozen triangles instead of 2000. `at`: from how far on (× near)
   cards(names, at = 1.5) {
     const L = names.map((n) => this.models.get(n)).filter(Boolean), R = this.stage.renderer; if (!L.length) return; const cw = this.stage.q.tex > 600 ? 256 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 2 / cols), W = cols * cw, H = rows * ch, big = Math.max(...L.map((M) => M.h));
-    const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
-    const material = bakedMaterial(rt.texture, { cut: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = [];
+    const rt = this.rtCards = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false /* only finished pictures are laid into it */ }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    const material = bakedMaterial(rt.texture, { cut: true, card: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = [];
     this._late(rt, shots, cw, ch, 0x16301c, L); L.forEach((M, i) => {
       const b = M.box, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.min(0, b.min.y), y1 = b.max.y * 1.01, P = [], U = [], I = [], S = []; shots.push({ M, S });
       for (const [k, d] of [[0, -1], [1, 1]]) {                       // 0: seen from behind (−X), 1: from the right side (+Z)
@@ -182,7 +195,7 @@ export class Kits {
   }
   // Houses far down the street: a box with four pictures of the house on it, 8 triangles instead of thousands. `at`: from how many metres on
   boxes(L, at = 60) {
-    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 4 / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
     const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = []; this._late(rt, shots, cw, ch, 0x000000, L); L.forEach((M, i) => {
       const b = M.box, F = faces(M), P = [], UV = [], I = [], S = []; shots.push({ M, S }); let n = i * 4;
       // each side: from where, limits [left, right, bottom, top] in that view, corner (left/right, bottom/top) → point
