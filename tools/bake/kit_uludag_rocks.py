@@ -240,4 +240,5 @@ def stump():
     b.face(rows[0][::-1], bk, None, .4); b.face(rows[4], en, [(p[0], p[1]) for p in rows[4]]); m = granite('stumpmoss', moss=1.0, seed=4); [rockform(b, x, y, .02, q, q * .8, q * .5, m, 920 + i, 1, 8, .15) for i, (x, y, q) in enumerate(((.55, -.32, .16), (-.60, -.15, .20), (.25, .58, .17)))]; b.extras = dict(kind='prop'); return b
 
 
-PROPS = dict(rock_a=rock_a, rock_b=rock_b, rock_c=rock_c, boulder_a=boulder_a, boulder_b=boulder_b, cliff_a=cliff_a, rock_slab=rock_slab, log_a=log_a, stump=stump)
+import kit_uludag_stone as N  # noqa: E402      (the stones beside the trail are layered gneiss)
+PROPS = dict(cliff_a=cliff_a, rock_slab=rock_slab, **N.ROCKS)

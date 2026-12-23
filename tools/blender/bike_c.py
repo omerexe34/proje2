@@ -103,14 +103,14 @@ def adopt():
     B.CLUSTERS[0] = tuple(n for n in B.CLUSTERS[0] if n != 'Idler')
 
 
-PIECES = 'dtg', 'stay', 'can', 'rate', 'link', 'saddle', 'zapt', 'brush', 'blast'          # pictures that this file needs
+PIECES = 'dtg', 'stay', 'can', 'rate', 'link', 'saddle', 'zapt', 'mech', 'brush', 'blast'          # pictures that this file needs
 
 
 def atlas(whole):
     """The atlas of this file: only its own pictures, or with those of the shared parts."""
     B.PATCH.update(brush=(*BR, 2400), blast=(*BL, 1800)); B.ART.update(brush=art_brush, blast=art_blast)
     if not whole: B.PATCH['stay'] = (.210, .060, 1300); B.ART.update(dtg=art_guard, stay=art_ribs)      # own rubber
-    old = B.atlas_uv; B.ATLAS_N = B.ATLAS_N if whole else 768
+    old = B.atlas_uv; B.ATLAS_N = B.ATLAS_N if whole else 1024
     B.ATLAS_K, B.ATLAS = B.pack_atlas({k: v for k, v in B.PATCH.items() if whole or k in PIECES}, B.ATLAS_N); B.atlas_uv = lambda name, u, v: old(name, u, v) if name in B.ATLAS else np.zeros((*np.broadcast_shapes(np.shape(u), np.shape(v)), 2)); log(f'atlas {B.ATLAS_N}, scale {B.ATLAS_K:.3f}')
 
 

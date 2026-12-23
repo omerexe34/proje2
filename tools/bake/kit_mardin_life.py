@@ -1,0 +1,454 @@
+"""Life of the Mardin kit: plants with folded leaves and blossom heads, oil tins, clay pots, jars, doves, rugs, vines, and everything that stands on the flat
+roofs (they fill the right half of the picture all the way down: the lower quarter lies below the lane).
+
+Used through kit_mardin_parts.py (which hands all names on). The two files use each other: `KP.…` is looked up only when something is built.
+The rider passes the things on the terraces at 1 to 3 m: round outlines, real leaves, nothing flat that should have a thickness.
+"""
+import math
+import numpy as np
+import kit_mardin_parts as KP
+from noise import cells, courses, fbm, rand, step  # noqa: F401
+from surf import C, Mat, mix, sc
+from look import lin
+import surf as S
+import houses as H
+import backs as BB
+
+CAM = np.array([-0.80, -0.25, 0.52])                                   # from here one looks at small things: behind the rider, a little above
+GOLD = 2.399963
+
+
+def unit(v): v = np.asarray(v, float); return v / (np.linalg.norm(v) + 1e-9)
+def bump(d, w): return np.clip(1 - np.abs(d) / w, 0, 1)
+
+
+# ==================================================================================================== leaves and blossoms
+ROUND = ((0, 0.12), (0.62, 0.0), (1.0, 0.45), (0.62, 0.92), (0, 0.96))                       # right half of the outline (across, along), from the stalk to the tip
+PALM = ((0, 0.10), (0.60, -0.06), (1.0, 0.30), (0.58, 0.46), (0.66, 0.78), (0, 1.0))          # five lobes: vine
+LANCE = ((0, 0), (1.0, 0.42), (0, 1.0))
+ROUND_ = ((0, 0.10), (0.92, 0.18), (0.86, 0.80), (0, 0.96)); PALM_ = ((0, 0.08), (1.0, 0.22), (0.62, 0.80), (0, 1.0))      # half as many triangles, for what stands on the houses
+
+
+def leaf_at(b, c, t, n, L, W, m, shape=LANCE, fold=0.30, droop=0.18, rnd=None):
+    """One leaf: middle at c, tip towards t, face towards n; its halves are folded along the rib, the tip hangs a little."""
+    t = unit(t); n = unit(np.asarray(n, float) - t * (np.asarray(n, float) @ t)); u = np.cross(t, n); rnd = b.r.random() if rnd is None else rnd; c = np.asarray(c, float) - t * L * 0.5
+    P = [c + u * x * W + t * y * L + n * (fold * x * W - droop * L * y * y) for x, y in shape]; Q = [c - u * x * W + t * y * L + n * (fold * x * W - droop * L * y * y) for x, y in shape]
+    b.face(P, m, [(0.5 + 0.5 * x, y) for x, y in shape], rnd); b.face(Q[::-1], m, [(0.5 - 0.5 * x, y) for x, y in shape[::-1]], rnd)
+
+
+def foil(name, a, b, kind='lance', seed=0, dead=0.05, zone=0.0, soft=0.35):
+    """Leaf green: every leaf its own tone, ribs, a dark ring on geraniums, a few dry ones."""
+    A, B_ = C(a), C(b)
+
+    def f(q):
+        u, v = q.uv[:, 0] * 2 - 1, q.uv[:, 1]; au = np.abs(u); r2 = rand((q.rnd * 99991).astype(int), seed=seed + 1); c = mix(A, B_, np.clip(0.10 + 0.75 * q.rnd + 0.30 * (v - 0.5), 0, 1)); c = sc(c, 0.84 + 0.32 * q.fbm(24, 3, 0.6, seed))
+        if kind == 'round': p = np.hypot(u * 0.9, (v - 0.26) * 1.15); ve = np.abs(np.sin(np.arctan2(au, v - 0.08) * 2.6)); c = sc(c, 1 - zone * bump(p - 0.44, 0.16)); c = sc(c, 1 + 0.34 * step(ve, 0.17, 0.03) * step(p, 0.03, 0.12) * step(p, 0.75, 0.55)); c = sc(c, 1 + 0.22 * step(p, 0.60, 0.80))
+        elif kind == 'palm': t = np.arctan2(au, v - 0.10); ve = np.minimum(np.minimum(t, np.abs(t - 0.62)), np.abs(t - 1.35)); c = sc(c, 1 + 0.50 * step(ve, 0.085, 0.02)); c = sc(c, 1 - 0.22 * step(np.abs(np.sin(9 * v + 5 * au)), 0.3, 0.0))
+        else: c = sc(c, 1 + 0.32 * step(au, 0.12, 0.03))
+        c = np.where((r2 < dead)[:, None], sc(C('#a5823e'), 0.7 + 0.5 * q.rnd), c); return dict(c=c, h=np.zeros(q.n, np.float32), rough=0.55)
+    m = Mat(name, f, avg=(A + B_) * 0.45, rough=0.55, spec=0.28, soft=soft); m.card = True; return m
+
+
+def petal(name, a, b, eye='#f2dd8c', seed=0):
+    """Blossom of five petals on a five-cornered face (uv = its square)."""
+    A, B_, E = C(a), C(b), C(eye)
+
+    def f(q): x, y = q.uv[:, 0] * 2 - 1, q.uv[:, 1] * 2 - 1; r = np.hypot(x, y); t = np.arctan2(y, x); gap = np.abs(np.cos(2.5 * t)); c = mix(A, B_, np.clip(0.25 + 0.7 * q.rnd + 0.25 * (r - 0.5), 0, 1)); c = sc(c, 1 - 0.45 * step(gap, 0.32, 0.05) * step(r, 0.25, 0.45)); c = mix(c, E, step(r, 0.26, 0.15) * 0.8); return dict(c=c, h=np.zeros(q.n, np.float32), rough=0.6)
+    m = Mat('fl_' + name, f, avg=(A + B_) * 0.42, rough=0.6, spec=0.2, soft=0.30); m.card = True; return m
+
+
+GERA = foil('gera', '#3f6d2c', '#86aa4a', 'round', 11, 0.05, 0.36); BASIL = foil('basil', '#3c7030', '#79ab48', 'lance', 12, 0.02); PEPL = foil('pepl', '#38682c', '#6f9c3e', 'lance', 13, 0.04); OLIV = foil('myrt', '#54693a', '#93a062', 'lance', 14, 0.04)
+BLOOM = [petal('gred', '#c2201f', '#ec4a33', '#8f1512'), petal('gpink', '#dc4a82', '#f59ab8', '#fbe3ea'), petal('gsal', '#ea7a4c', '#f8b48c', '#fff0d8'), petal('gwhi', '#f1e6df', '#fffaf2', '#eccf6a')]
+VLEAF = [foil('vinea', '#4b7226', '#9ab347', 'palm', 15, 0.03), foil('vineb', '#6b8a2c', '#bfb14e', 'palm', 16, 0.10)]; HEART = KP.leafmass('heart', ('#31501f', '#3f6428', '#29451c', '#4b7030'), 0.045, 9, 0.70); HEART.cap = 0.9
+
+
+def umbel(b, c, d, R, m, n=11, corners=5):
+    """Round head of small blossoms (geranium) that looks towards d."""
+    c = np.asarray(c, float); d = unit(d); a = unit(np.cross(d, (0.3, 0.9, 0.2))); e = np.cross(d, a); q = b.r.random() * 6
+    with b.at(x=float(c[0]), y=float(c[1]), z=float(c[2])): b.lathe([(0, -0.6 * R), (0.62 * R, -0.05 * R), (0, 0.55 * R)], m, 5)
+    for i in range(n):
+        h = 1 - 1.25 * (i + 0.5) / n; s = math.sqrt(max(0, 1 - h * h)); t = q + i * GOLD; g = unit(d * h + (a * math.cos(t) + e * math.sin(t)) * s); o = c + g * R * (0.88 + 0.2 * b.r.random()); u = unit(np.cross(g, (0.2, 0.3, 1.0))); w = np.cross(g, u); z = R * (0.46 + 0.10 * b.r.random()); t0 = b.r.random() * 6; A = [t0 + k * 2 * math.pi / corners for k in range(corners)]
+        b.face([o + (u * math.cos(k) + w * math.sin(k)) * z for k in A], m, [(0.5 + 0.5 * math.cos(k - t0), 0.5 + 0.5 * math.sin(k - t0)) for k in A])
+
+
+def plant(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
+    """Leaves and blossoms of a pot plant around (x, y, z); r: radius of the crown. kinds: geranium, basil, pepper, myrtle."""
+    R = b.r; c0 = np.array([x, y, z], float); sq = np.array([1, 1, squash]); b.blob(x, y, z - 0.10 * r, r * 0.62, r * 0.62, r * 0.55 * squash, HEART, int(R.integers(999)), 0.35, 6, 4 if fine else 3); n = n if fine else int(n * 0.72) + 1; size = size if fine else size * 1.12
+    if kind == 'geranium':
+        L = 0.074 * (r / 0.20) ** 0.35 * size
+        for i in range(n):
+            el = -0.35 + 1.55 * ((i * 0.618) % 1); az = i * GOLD + R.normal(0, 0.25); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * (0.70 + 0.32 * R.random()) * sq; out = unit(d * (1, 1, 0.2) + R.normal(0, 0.25, 3)); s = L * (0.75 + 0.5 * R.random()); leaf_at(b, c, out + np.array([0, 0, -0.30]), d * 0.7 + np.array([0, 0, 0.75]) + CAM * 0.35 + R.normal(0, 0.18, 3), s, s * 0.54, GERA, ROUND if fine else ROUND_, 0.22, 0.10)
+        m = BLOOM[color % len(BLOOM)]; heads = max(2, int(round(n / (7 if fine else 6))))
+        for i in range(heads):
+            az = 2.6 + i * GOLD + R.normal(0, 0.2); q = r * (0.25 + 0.55 * R.random()); c = c0 + np.array([math.cos(az) * q, math.sin(az) * q, r * squash * (0.95 + 0.45 * R.random())]); b.tube([c0 + (c - c0) * 0.35, c - np.array([0, 0, 0.012])], 0.004, PEPL_STEM(k), 3); umbel(b, c, unit(CAM * 0.5 + np.array([0, 0, 0.8]) + R.normal(0, 0.2, 3)), 0.043 * size * (0.85 + 0.3 * R.random()), m, 10 if fine else 7, 5 if fine else 4)
+    else:
+        m, L, W, dens = {'basil': (BASIL, 0.046, 0.015, 2.2), 'pepper': (PEPL, 0.085, 0.020, 1.3), 'myrtle': (OLIV, 0.060, 0.012, 1.9)}[kind]; s0 = (r / 0.20) ** 0.4 * size
+        for i in range(int(n * dens)):
+            el = -0.45 + 2.0 * ((i * 0.618) % 1); el = min(el, 3.14 - el); az = i * GOLD + R.normal(0, 0.3); d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); c = c0 + d * r * (0.62 + 0.42 * R.random()) * sq; s = s0 * (0.75 + 0.5 * R.random()); leaf_at(b, c, d + R.normal(0, 0.45, 3), np.array([0, 0, 0.8]) + CAM * 0.5 + R.normal(0, 0.3, 3), L * s, W * s, m, LANCE, 0.35, 0.25)
+        if kind == 'pepper':
+            for i in range(5): az = 3.4 + i * 1.15; d = np.array([math.cos(az), math.sin(az), -0.10 + 0.3 * R.random()]); c = c0 + d * r * 0.92; red = PEPPER[int(R.random() < 0.25)]; b.lathe([(0, -0.085 * size), (0.011 * size, -0.045 * size), (0.014 * size, -0.008 * size), (0, 0)], red, 5, *c)
+
+
+def PEPL_STEM(k): return KP.BL.setdefault('stalk', S.flat('stalk', '#7c8c46', 0.7, dirt=0))
+
+
+PEPPER = [S.flat('pep_red', '#c1231b', 0.30, 0.20, dirt=0, spec=0.6), S.flat('pep_grn', '#7d9a35', 0.35, 0.20, dirt=0, spec=0.5)]
+
+
+def foliage(b, x, y, z, r, k, n=30, flower=None, squash=0.85, size=1.0):
+    """What houses.py plants (pots, boxes, planters), with real leaves."""
+    kind = 'geranium' if flower is not None else ('basil', 'pepper', 'myrtle')[int(b.r.integers(3))]; plant(b, x, y, z, r, k, max(9, int(n * 0.95)), kind, flower or 0, size, squash)
+
+
+# ==================================================================================================== tins, pots, jars
+SOIL = S.flat('soil_top', '#4a3526', 0.95, 0.3)
+TINS = ('#b8372a', '#2f7560', '#d9a733', '#3a749f', '#cfc6b2', '#8a3f2c')
+
+
+def tin_mat(color, seed):
+    """Printed oil tin: bands, an oval with an olive branch (own drawing), dents and rust along seams and foot."""
+    key = 'tin' + color.lstrip('#') + str(seed % 3)
+    if key in KP.BL: return KP.BL[key]
+    A, cream, line, leaf_, rust = C(color), C('#eadcb6'), C('#3b2c1e'), C('#53713a'), C('#7a4527'); d3 = seed % 3
+
+    def f(q):
+        x, y = q.uv[:, 0] - 0.5, q.uv[:, 1] - 0.5; n = q.fbm(9, 4, 0.62, 3 + seed); c = np.broadcast_to(A, (q.n, 3)).copy(); on = np.abs(x) < 0.499; ed = np.abs(np.abs(y) - 0.40); c = np.where(((np.abs(y) > 0.40) & on)[:, None], cream * 0.95 if d3 else A * 0.62, c); c = np.where((ed < 0.012)[:, None], line, c)
+        e = (x / 0.36) ** 2 + (y / 0.29) ** 2; c = np.where((e < 1)[:, None], cream, c); c = np.where(((e > 0.80) & (e < 0.90))[:, None], A * 0.7 if d3 else line, c); st = np.abs(y - 0.30 * x + 0.02) < 0.010; c = np.where((st & (np.abs(x) < 0.24))[:, None], line, c)
+        for i in range(6): cx = -0.21 + 0.083 * i; sg = 1 if i % 2 else -1; X, Y = x - cx, y - 0.30 * cx + 0.02 - sg * 0.055; a = 1.05 * sg; u, v = X * math.cos(a) + Y * math.sin(a), -X * math.sin(a) + Y * math.cos(a); c = np.where(((u / 0.062) ** 2 + (v / 0.022) ** 2 < 1)[:, None], leaf_, c)
+        for cx, cy in ((-0.06, -0.10), (0.07, -0.075), (0.16, 0.115)): c = np.where(((x - cx) ** 2 + (y - cy) ** 2 < 0.0011)[:, None], C('#3f4a22'), c)
+        c = sc(c, 0.86 + 0.26 * n); ru = np.clip(step(n + 0.5 * step(q.uv[:, 1], 0.16, 0.0) + 0.25 * q.edge, 0.72, 0.86), 0, 1); c = mix(c, sc(rust, 0.6 + 0.8 * q.fbm(30, 3, 0.6, 7)), ru * 0.85); h = 0.0022 * sum(np.exp(-((q.uv[:, 1] - a) / 0.022) ** 2) for a in (0.07, 0.93)) + 0.004 * n; return dict(c=c, h=h, rough=0.42 + 0.4 * ru)
+    m = Mat(key, f, avg=A * 0.8, rough=0.45, spec=0.45); KP.BL[key] = m; return m
+
+
+def tin_pot(b, x, y, z, k, seed=0, s=1.0, flower=0, color=None, n=20, fine=False):
+    """Olive-oil tin used as a flower pot: rounded corners, rolled rim, earth 3 cm below it."""
+    m = tin_mat(TINS[seed % 5] if color is None else color, seed); w = 0.115 * s; h = 0.30 * s; c = w * 0.26; O = ((-w + c, -w), (w - c, -w), (w, -w + c), (w, w - c), (w - c, w), (-w + c, w), (-w, w - c), (-w, -w + c)); sid = b._sid(); tilt = (seed * 37 % 11 - 5) * 0.9
+    with b.at(x=x, y=y, z=z, rot=tilt):
+        for i in range(8):
+            p, q = O[i], O[(i + 1) % 8]; uv = ((0, 0), (1, 0), (1, 1), (0, 1)) if i % 2 == 0 else ((0, 0), (0, 0), (0, 1), (0, 1)); b.face(((*p, 0), (*q, 0), (*q, h - 0.012), (*p, h - 0.012)), m, uv, 0.5, False, sid)
+            P, Q = [(v[0] * 1.035, v[1] * 1.035) for v in (p, q)]; i0, i1 = [(v[0] * 0.95, v[1] * 0.95) for v in (p, q)]; b.quad((*P, h - 0.014), (*Q, h - 0.014), (*Q, h), (*P, h), k.tin, 0.4, sid + 1); b.quad((*P, h), (*Q, h), (*i1, h), (*i0, h), k.tin, 0.4); b.quad((*i1, h - 0.03), (*i0, h - 0.03), (*i0, h), (*i1, h), k.tin, 0.4)
+        b.face([(v[0] * 0.95, v[1] * 0.95, h - 0.03) for v in O], SOIL, rnd=0.5)
+    kind = 'geranium' if flower not in (3,) else ('basil', 'pepper')[seed % 2]; plant(b, x, y, z + h + 0.12 * s, 0.20 * s, k, max(12, int(n * 1.35)), kind, flower or 0, 0.92, fine=fine)
+
+
+CLAYS = ('#b97a52', '#c2885c', '#a8674a', '#bd8f68')
+
+
+def clay_pot(b, x, y, z, k, s=1.0, flower=None, n=24, fine=False):
+    """Flower pot from the wheel with a thick rim."""
+    q = int(abs(x * 13 + y * 7) * 10) % 4; m = KP.clay(CLAYS[q]); N = 14 if fine else 10; b.lathe([(0.088 * s, 0.0), (0.127 * s, 0.195 * s), (0.150 * s, 0.200 * s), (0.158 * s, 0.215 * s), (0.156 * s, 0.252 * s), (0.146 * s, 0.258 * s), (0.132 * s, 0.224 * s)] if fine else [(0.088 * s, 0.0), (0.127 * s, 0.195 * s), (0.157 * s, 0.205 * s), (0.153 * s, 0.257 * s), (0.132 * s, 0.224 * s)], m, N, x, y, z); b.face([(x + 0.133 * s * math.cos(t), y + 0.133 * s * math.sin(t), z + 0.224 * s) for t in np.arange(N) * 2 * math.pi / N], SOIL, rnd=0.5)
+    kind = 'geranium' if flower is not None else ('myrtle', 'basil', 'pepper')[q % 3]; plant(b, x, y, z + 0.385 * s, 0.225 * s, k, max(14, int(n * 1.1 * s)), kind, flower or 0, 1.05, fine=fine)
+
+
+def jar(b, x, y, z, k, h=1.0, n=None, handles=True, col='#b97a52', rx=0, rot=0, fine=False):
+    """Big storage jar from the wheel: foot, belly, shoulder with a scratched wave between two ridges, thick lip, dark mouth, two ears."""
+    m = KP.clay(col); r = h * 0.33; n = n or (16 if fine else 11); fine = fine or n > 12
+    with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
+        if not fine:
+            b.lathe([(0, 0), (r * 0.44, 0), (r * 0.64, h * 0.13), (r * 0.95, h * 0.37), (r * 1.0, h * 0.53), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], KP.clay(col, True), n); b.lathe([(r * 0.935, h * 0.68), (r * 0.64, h * 0.83), (r * 0.455, h * 0.895), (r * 0.57, h * 0.97), (r * 0.50, h), (r * 0.37, h * 0.94), (0, h * 0.88)], m, n)
+            for sd in (-1, 1) if handles else (): b.tube([(sd * r * 0.90, 0, h * 0.665), (sd * r * 1.13, 0, h * 0.74), (sd * r * 1.02, 0, h * 0.86), (sd * r * 0.50, 0, h * 0.905)], h * 0.029, m, 4)
+            return
+        b.lathe([(0, 0), (r * 0.44, 0), (r * 0.47, h * 0.025), (r * 0.62, h * 0.12), (r * 0.86, h * 0.29), (r * 0.985, h * 0.43), (r * 1.0, h * 0.53), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], KP.clay(col, True), n)
+        b.lathe([(r * 0.935, h * 0.68), (r * 0.84, h * 0.75), (r * 0.62, h * 0.835), (r * 0.46, h * 0.885), (r * 0.455, h * 0.925), (r * 0.56, h * 0.965), (r * 0.575, h * 0.985), (r * 0.52, h), (r * 0.42, h * 0.985), (r * 0.37, h * 0.92)], m, n); b.lathe([(r * 0.37, h * 0.92), (0, h * 0.86)], KP.BL.setdefault('jarin', S.flat('jarin', '#4a2c1c', 0.95, dirt=0)), n)
+        for t in (0.583, 0.682): q = r * (0.988 if t < 0.6 else 0.932); b.lathe([(q, h * t - h * 0.012), (q + r * 0.045, h * t - h * 0.004), (q + r * 0.045, h * t + h * 0.006), (q - r * 0.006, h * t + h * 0.014)], m, n)
+        if handles:
+            for sd in (-1, 1): b.tube([(sd * r * 0.90, 0, h * 0.665), (sd * r * 1.10, 0, h * 0.715), (sd * r * 1.13, 0, h * 0.80), (sd * r * 0.92, 0, h * 0.875), (sd * r * 0.50, 0, h * 0.905)], [h * 0.034, h * 0.028, h * 0.026, h * 0.027, h * 0.032], m, 6)
+
+
+# ==================================================================================================== doves
+def _dove(kind, part):
+    """Feathers. uv: along the body (0 tail … 1 crown) and round it; wings: shoulder 0 … tip 1."""
+    key = f'dove{kind}{part}'
+    if key in KP.BL: return KP.BL[key]
+    A, D, N_ = [C(v) for v in (('#f1ece2', '#d9d2c6', '#efe8dc'), ('#8f9cad', '#3c4452', '#4f7f6a'), ('#a97a5a', '#5f3a28', '#7a4a3a'))[kind]]; vio = C('#7b5a86')
+
+    def f(q):
+        u, v = q.uv[:, 0], q.uv[:, 1]; n = q.fbm(60, 3, 0.6, 5 + kind); sc_ = 0.5 + 0.5 * np.sin(u * 46 + 2.2 * np.sin(v * 40)); c = np.broadcast_to(A, (q.n, 3)).copy(); c = sc(c, 0.88 + 0.12 * sc_ + 0.14 * (n - 0.5))
+        if part == 'b' and kind: neck = step(u, 0.52, 0.62) * step(u, 0.84, 0.76); c = mix(c, mix(np.broadcast_to(N_, (q.n, 3)), vio, 0.5 + 0.5 * np.sin(v * 12 + u * 22)), neck * 0.85); c = mix(c, D, step(u, 0.80, 0.88) * 0.75)
+        if part == 'w': bar = np.maximum(bump(u - 0.47 - 0.05 * v, 0.045), bump(u - 0.66 - 0.05 * v, 0.045)); c = mix(c, D, np.clip(bar * 2, 0, 1) * (0.85 if kind else 0.12)); c = mix(c, D, step(u, 0.80, 0.92) * (0.8 if kind else 0.25)); c = sc(c, 1 - 0.22 * step(np.abs(np.sin(v * 9)), 0.25, 0.0) * step(u, 0.5, 0.7))
+        if part == 't': c = mix(c, D, step(u, 0.68, 0.76) * step(u, 0.97, 0.92) * (0.85 if kind else 0.15)); c = sc(c, 1 - 0.25 * step(np.abs(np.sin(v * 15)), 0.22, 0.0))
+        return dict(c=c, h=np.zeros(q.n, np.float32), rough=0.62)
+    m = Mat(key, f, avg=A * 0.85, rough=0.62, spec=0.25); KP.BL[key] = m; return m
+
+
+_SPINE = np.array([(-0.112, 0.100, 0.010, 0.016), (-0.075, 0.100, 0.028, 0.036), (-0.020, 0.099, 0.045, 0.051), (0.034, 0.107, 0.051, 0.052), (0.070, 0.128, 0.041, 0.042), (0.085, 0.155, 0.028, 0.028), (0.090, 0.180, 0.0205, 0.0205), (0.098, 0.199, 0.0235, 0.0215), (0.106, 0.213, 0.0165, 0.0155)])      # x, z, half height, half width
+
+
+def pigeon(b, x, y, z, rot=0, s=1.0, white=True, fine=False):
+    """Standing dove, 30 cm with its tail: body and neck in one form, folded wings, tail, beak, eyes, pink feet. Looks along +x before turning. white: False = grey with two bars."""
+    kind = 0 if white else 1 + (int(abs(x * 31) * 10) % 3 == 0); n = 9 if fine else 6; pink = KP.BL.setdefault('dove_b', S.flat('dove_b', '#c9705c', 0.6, dirt=0)); dark = KP.BL.setdefault('dove_e', S.flat('dove_e', '#1c1512', 0.25, dirt=0, spec=0.8)); hrn = KP.BL.setdefault('dove_h', S.flat('dove_h', '#c9a58c' if white else '#5d5250', 0.5, dirt=0)); G = _SPINE if fine else _SPINE[[0, 2, 3, 5, 7, 8]]
+    with b.at(x=x, y=y, z=z, rot=rot, scale=s):
+        m = _dove(kind, 'b'); sid = b._sid(); P = G[:, :2]; T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); U = np.linspace(0, 1, len(G)) if fine else np.array([0, 0.25, 0.375, 0.62, 0.88, 1.0]); R = [[(p[0] - t[1] * h * math.sin(a), w * math.cos(a), p[1] + t[0] * h * math.sin(a)) for a in np.arange(n) * 2 * math.pi / n + 0.2] for p, t, (h, w) in zip(P, T, G[:, 2:])]
+        for i in range(len(G) - 1):
+            for j in range(n): e = (j + 1) % n; b.face((R[i][j], R[i][e], R[i + 1][e], R[i + 1][j]), m, ((U[i], j / n), (U[i], (j + 1) / n), (U[i + 1], (j + 1) / n), (U[i + 1], j / n)), 0.5, False, sid)
+        b.face([R[-1][j] for j in range(n)], m, [(1, 0.5)] * n, 0.5, False, sid)
+        for t in range(4): a, c = [(math.cos(q) * 0.0065, math.sin(q) * 0.006) for q in (t * 1.5708, (t + 1) * 1.5708)]; b.face(((0.117, a[0], 0.198 + a[1]), (0.117, c[0], 0.198 + c[1]), (0.143, 0, 0.190)), hrn, smooth=sid + 1)
+        w_ = _dove(kind, 'w'); tl = _dove(kind, 't')
+        for sd in (-1, 1):
+            b.face([(0.103 + 0.0052 * math.cos(q), sd * 0.0222, 0.203 + 0.0052 * math.sin(q)) for q in np.arange(5 if fine else 3) * (1.2566 if fine else 2.094)][::-sd], dark)
+            up = ((0.056, 0.026, 0.150), (0.000, 0.030, 0.1385), (-0.070, 0.021, 0.1235), (-0.158, 0.009, 0.108)); lo = ((0.052, 0.046, 0.098), (0.004, 0.047, 0.075), (-0.060, 0.038, 0.084), (-0.158, 0.011, 0.103)); mi = ((0.062, 0.0465, 0.126), (0.002, 0.0585, 0.110), (-0.066, 0.046, 0.107), (-0.160, 0.016, 0.106)); ws = b._sid()
+            for A, D in ((lo, mi), (mi, up)) if fine else ((lo, up),):
+                for i in range(3): q = [(A[i][0], sd * A[i][1], A[i][2]), (A[i + 1][0], sd * A[i + 1][1], A[i + 1][2]), (D[i + 1][0], sd * D[i + 1][1], D[i + 1][2]), (D[i][0], sd * D[i][1], D[i][2])]; v0 = 0 if A is lo else 0.5; v1 = v0 + (0.5 if fine else 1.0); t = [(i / 3, v0), ((i + 1) / 3, v0), ((i + 1) / 3, v1), (i / 3, v1)]; b.face(q if sd > 0 else q[::-1], w_, t if sd > 0 else t[::-1], 0.5, False, ws)
+            g = sd * 0.019; b.tube([(0.010, g, 0.062), (0.020, g, 0.002)], 0.0052, pink, 3) if fine else b.quad((0.004, g, 0.062), (0.018, g - 0.007, 0.0), (0.018, g + 0.007, 0.0), (0.012, g, 0.062), pink); fine and b.face(((0.012, g - 0.004, 0.003), (0.052, g - 0.013, 0.003), (0.034, g, 0.003), (0.052, g + 0.013, 0.003), (0.012, g + 0.004, 0.003)), pink)
+        b.face(((-0.205, -0.030, 0.090), (-0.090, -0.016, 0.108), (-0.090, 0.016, 0.108), (-0.205, 0.030, 0.090)), tl, ((1, 0), (0, 0.3), (0, 0.7), (1, 1))); b.face(((-0.205, 0.030, 0.084), (-0.090, 0.016, 0.090), (-0.090, -0.016, 0.090), (-0.205, -0.030, 0.084)), tl, ((1, 1), (0, 0.7), (0, 0.3), (1, 0))); b.quad((-0.205, 0.030, 0.084), (-0.205, -0.030, 0.084), (-0.205, -0.030, 0.090), (-0.205, 0.030, 0.090), tl)
+        for sd in (-1, 1): q = ((-0.205, sd * 0.030, 0.084), (-0.090, sd * 0.016, 0.090), (-0.090, sd * 0.016, 0.108), (-0.205, sd * 0.030, 0.090)); b.face(q if sd < 0 else q[::-1], tl, ((1, 0), (0, 0), (0, 0), (1, 0)))
+
+
+# ==================================================================================================== rugs
+def hang_rug(b, x0, x1, y, z, k, seed=0, drop=1.3, over=0.35, thick=0.14, n=None, sway=0.0, fringe=True):
+    """Rug laid over a rail or wall at height z (its middle at y): long side to the street, short side behind, soft folds, a thickness along its edges, tassels."""
+    m = KP.kilim(seed); m.dens = 1.35; w = x1 - x0; r = np.random.default_rng(seed); ph, p2 = r.uniform(0, 6, 2); n = n or max(6, int(round(w / 0.11))); tot = drop + over + 0.20; S_ = sorted({0.0, over * 0.5, over, over + 0.05, over + 0.10, over + 0.15, over + 0.20, over + 0.20 + drop * 0.12, over + 0.20 + drop * 0.33, over + 0.20 + drop * 0.55, over + 0.20 + drop * 0.78, tot}); N = len(S_) - 1
+
+    def f(u, s0, gap=0.0):
+        s_ = s0 - over; q = np.clip(s_ / drop, 0, 1); bulge = (0.020 * math.sin(u * 9.5 + ph) + 0.012 * math.sin(u * 21 + p2)) * (0.15 + 0.85 * q); xx = x0 + w * u + 0.012 * math.sin(s_ * 3 + ph) + 0.010 * (u - 0.5) * math.sin(s_ * 7)
+        if s_ < 0: return (xx, y + thick + 0.022 - gap, z + s_)
+        if s_ < 0.20: t = s_ / 0.20 * math.pi; return (xx, y + math.cos(t) * (thick + 0.018 - gap), z + 0.008 + math.sin(t) * 0.010 - gap * math.sin(t) * 0.8)
+        return (xx, y - thick - 0.030 + bulge + gap, z - (s_ - 0.20))
+    with b.moving(wind=(lambda p: sway * np.clip((z - p[2]) / drop, 0, 1)) if sway else 0.0):
+        sid = b._sid(); P = [[f(i / n, s0) for i in range(n + 1)] for s0 in S_]
+        for j in range(N):
+            for i in range(n): va, vb = 1 - S_[j] / tot, 1 - S_[j + 1] / tot; b.face((P[j + 1][i], P[j + 1][i + 1], P[j][i + 1], P[j][i]), m, ((i / n, vb), ((i + 1) / n, vb), ((i + 1) / n, va), (i / n, va)), 0.5, False, sid)
+        hem = KP.BL.setdefault('hem', S.flat('hem', '#8a5a3c', 0.95, 0.2, dirt=0.1))
+        for u, fl in ((0.0, False), (1.0, True)):                              # the edge one looks at along the street: 12 mm of wool
+            for j in range(N): a, c = f(u, S_[j]), f(u, S_[j + 1]); a2, c2 = f(u, S_[j], 0.013), f(u, S_[j + 1], 0.013); b.face((c2, c, a, a2), hem, rnd=0.5, flip=fl)
+        if thick < 0.10:                                                        # on a thin rail one sees the back of the cloth
+            with BB.own(b, 43):
+                for j in range(N): b.face((f(1, S_[j + 1], 0.014), f(0, S_[j + 1], 0.014), f(0, S_[j], 0.014), f(1, S_[j], 0.014)), m, ((1, 1 - S_[j + 1] / tot), (0, 1 - S_[j + 1] / tot), (0, 1 - S_[j] / tot), (1, 1 - S_[j] / tot)), 0.5)
+        if fringe:
+            for i in range(int(w / 0.042)): u = (0.02 + 0.042 * i) / w; q = f(min(u, 1), tot); dx = 0.006 * math.sin(i * 2.4); b.face(((q[0] - 0.005 + dx, q[1] - 0.006, q[2] - 0.075), (q[0] + 0.011 + dx, q[1] - 0.006, q[2] - 0.075), (q[0] + 0.013, q[1], q[2] + 0.004), (q[0] - 0.003, q[1], q[2] + 0.004)), k.rope)
+
+
+# ==================================================================================================== vines
+def vine_leaf(b, c, d, size, m, fine=False):
+    """Leaf that hangs at c, tip towards d, face more or less to the camera; fine: with its five lobes (close to the lane)."""
+    r = b.r; n = np.array([-0.45 + 0.8 * (r.random() - 0.5), -0.50 + 0.3 * (r.random() - 0.5), 0.60 + 0.7 * (r.random() - 0.5)]); leaf_at(b, c, d, n, size, size * 0.52, m, PALM if fine else LANCE, 0.28, 0.16)
+
+
+def canopy(b, x0, x1, y0, y1, z, k, n=150, seed=0, size=0.15, grapes=8, sag=0.05, hang=0.30, fine=False):
+    """Roof of vine leaves on a pergola: a dark body of twigs and shade, on it leaves in layers, shoots that hang over the edge, bunches of grapes below."""
+    r = np.random.default_rng(seed); old, b.r = b.r, r
+    try:
+        nu, nv = max(4, int((x1 - x0) / 0.45)), max(3, int((y1 - y0) / 0.45)); J = r.uniform(-1, 1, (nv + 1, nu + 1, 3)); w, d = x1 - x0, y1 - y0
+
+        def body(u, v): i, j = int(round(u * nu)), int(round(v * nv)); e = min(u, 1 - u, v, 1 - v) * 2; q = J[j, i]; return (x0 + w * u + q[0] * 0.10, y0 + d * v + q[1] * 0.10, z + 0.06 + 0.05 * q[2] - (0.07 if e < 0.01 else 0) - sag * (1 - e))
+        with BB.both(b, 0.004): b.sheet(body, nu, nv, HEART)
+        with b.moving(wind=0.25):
+            for i in range(n):
+                e = i / n; u, v = (0.5 + 0.55 * (r.random() * 2 - 1)), (0.5 + 0.55 * (r.random() * 2 - 1)); x, y = x0 + w * u, y0 + d * v; out = np.array([2 * u - 1, 2 * v - 1, 0.0]); m = VLEAF[int(r.random() < 0.30)]; s = size * (0.72 + 0.55 * r.random()); c = (x, y, z + 0.09 + 0.10 * r.random() - sag * (abs(out[0]) + abs(out[1])) * 0.5); leaf_at(b, c, out * 0.6 + r.normal(0, 0.6, 3) * (1, 1, 0.25) + np.array([0, 0, -0.22]), np.array([-0.38, -0.12, 0.85]) + r.normal(0, 0.30, 3), s, s * 0.53, m, PALM if fine else PALM_, 0.26, 0.20)
+            for i in range(int(n * hang)):                                          # over the edges
+                t = r.random(); sd = r.choice(4, p=(0.38, 0.34, 0.14, 0.14)); x, y, o = ((x0 - 0.03, y0 + d * t, (-1, 0, 0)), (x0 + w * t, y0 - 0.03, (0, -1, 0)), (x1 + 0.03, y0 + d * t, (1, 0, 0)), (x0 + w * t, y1 + 0.03, (0, 1, 0)))[sd]; o = np.array(o, float); q = r.random() ** 1.6 * 0.42; s = size * (0.65 + 0.5 * r.random()); leaf_at(b, (x + r.normal(0, 0.03), y + r.normal(0, 0.03), z + 0.04 - q), np.array([0, 0, -1.0]) + o * 0.45 + r.normal(0, 0.30, 3), o * 0.9 + CAM * 0.5 + r.normal(0, 0.25, 3), s, s * 0.53, VLEAF[int(r.random() < 0.35)], PALM if fine else PALM_, 0.26, 0.12)
+            for i in range(grapes): KP.bunch(b, np.array([x0 + w * (0.08 + 0.84 * r.random()), y0 + d * (0.06 + 0.7 * r.random()), z - 0.12 - 0.08 * r.random()]), 1.0 + 0.4 * r.random(), KP.GRAPE[int(r.random() < 0.35)], r)
+    finally: b.r = old
+
+
+# ==================================================================================================== stone heads, coping
+def knob(b, x, y, z, m, s=1.0, n=10):
+    """Turned stone head of a post: ring, neck, onion."""
+    P = [(0.078, 0), (0.090, 0.016), (0.074, 0.036), (0.052, 0.050), (0.088, 0.092), (0.102, 0.135), (0.088, 0.178), (0.050, 0.215), (0.020, 0.245), (0, 0.268)] if n >= 9 else [(0.060, 0.02), (0.102, 0.125), (0.074, 0.192), (0, 0.262)]; b.lathe([(r * s, h * s) for r, h in P], m, n, x, y, z)
+
+
+def coping(b, x0, x1, y0, y1, z0, z1, k, stone=1.05, c=0.022, seed=3):
+    """Cover stones of a parapet, one by one: each a hair higher or lower, with worn edges."""
+    n = max(1, int(round((x1 - x0) / stone))); r = np.random.default_rng(seed); E = [x0 + (x1 - x0) * (i + (0 if i in (0, n) else r.uniform(-0.14, 0.14))) / n for i in range(n + 1)]
+    for i in range(n): d = r.uniform(-0.004, 0.005); q = r.uniform(-0.006, 0.006); b.slab(E[i] + (0.003 if i else 0), E[i + 1] - (0.003 if i < n - 1 else 0), y0 + q, y1 + q, z0, z1 + d, k.trim, c, '')
+
+
+# ==================================================================================================== flat roofs
+ROOFS = {'lime': ('#ddd0b4', '#c6b48e'), 'earth': ('#c4a678', '#a98a5e'), 'cement': ('#bdb5a6', '#a0978a'), 'slabs': ('#d6c6a2', '#bfa980'), 'red': ('#bb8562', '#a4704f')}
+
+
+def roofing(name, seed, kind, box, patches=(), wet=(), path=(), slab=0.80, tint=0.45):
+    """Roof one looks down on: lime, stamped earth, cement or slabs; cracks (some mended), patches, traces of water to the spouts, a trodden path, dust and moss along the walls.
+    box: x0, x1, y0, y1; patches: (x0, x1, y0, y1, tone −1 … 1); wet, path: (xa, ya, xb, yb, half width)."""
+    A, B_ = (C(v) for v in ROOFS[kind]); x0, x1, y0, y1 = box; P = np.array([lin(v) for v in ('#d9c7a0', '#c7b18a', '#e2d3b0', '#bca57e', '#cdb890', '#d3c3a4')])
+
+    def seg(q, a, c, d, e): p = np.stack([q.P[:, 0] - a, q.P[:, 1] - c], 1); v = np.array([d - a, e - c]); t = np.clip(p @ v / (v @ v), 0, 1); return np.hypot(*(p - t[:, None] * v).T), t
+
+    def f(q):
+        s = seed * 61 + 5; x, y = q.P[:, 0], q.P[:, 1]; big = q.fbm(0.55, 4, 0.6, s); mid = q.fbm(1.9, 4, 0.62, s + 1); n = q.fbm(7, 4, 0.62, s + 2); fine = q.fbm(40, 3, 0.6, s + 3); de = np.minimum(np.minimum(x - x0, x1 - x), np.minimum(y - y0, y1 - y)); w = np.stack([q.fbm(1.6, 3, 0.6, s + j) for j in (4, 5, 6)], 1) - 0.5
+        c = mix(np.broadcast_to(A, (q.n, 3)), B_, step(big * 0.6 + mid * 0.4, 0.38, 0.64)); c = sc(c, (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); h = n * 0.006 + fine * 0.001
+        if kind == 'slabs':
+            d, r, _, _ = courses(x + w[:, 0] * 0.06, y + w[:, 1] * 0.06, slab * 1.35, slab, 0.022, 0.55, None, s); d = d + (n - 0.55) * 0.02; m = step(d, -0.002, 0.012); r2 = rand((r * 9999).astype(int), seed=s); c = sc(P[(r * len(P) * 0.999).astype(int)], (0.78 + 0.40 * r2) * (0.82 + 0.34 * n) * (0.95 + 0.1 * fine)); c = mix(c, sc(C('#85704e'), 0.6 + 0.6 * n), (1 - m) * 0.9); h = m * 0.010 + (r2 - 0.5) * 0.008 + n * 0.004
+        else:
+            _, e, r, _ = cells(q.P + w * 0.9, 1.55, 0.9, s + 7); on = step(mid, 0.36, 0.48); old = (r > 0.62); c = mix(c, C('#e4dac4') * (0.95 + 0.1 * n)[:, None], step(e, 0.085, 0.055) * on * old * 0.75); k = step(e, 0.022, 0.008) * on; c = sc(c, 1 - 0.55 * k * (1 - 0.75 * old)); h = h - 0.004 * k; arc = 0.5 + 0.5 * np.sin(np.hypot(x - np.floor(x / 1.7) * 1.7 - 0.85, y - np.floor(y / 1.7) * 1.7 + 0.5) * 38 + 5 * mid); c = sc(c, 0.96 + 0.07 * arc)
+        for i, (a, c_, d, e, t) in enumerate(patches): v = np.minimum(np.minimum(x - a, c_ - x), np.minimum(y - d, e - y)) + (mid - 0.5) * 0.22 + (n - 0.5) * 0.06; g = step(v, 0.0, 0.03); tone_ = sc(np.broadcast_to(C('#d5ccb9') if t > 0 else C('#9d9384'), (q.n, 3)), (0.86 + 0.28 * n) * (0.96 + 0.08 * fine)); c = mix(c, tone_, g * min(1, abs(t)) * 0.9); rim = bump(v - 0.01, 0.035); c = sc(c, 1 - 0.28 * rim); h = h + 0.006 * g
+        for L in path: d, _ = seg(q, *L[:4]); c = mix(c, S.sat(c, 0.75, 1.14), step(d + (mid - 0.5) * 0.35, L[4], L[4] * 0.35) * 0.75)
+        for L in wet: d, t = seg(q, *L[:4]); g = step(d + (mid - 0.5) * 0.30, L[4] * (1.25 - 0.5 * t), L[4] * 0.25); c = c * mix(1.0, C('#8b7d63'), g * (0.35 + 0.45 * t)); c = mix(c, sc(C('#7d7f58'), 0.6 + 0.6 * n), g * step(n, 0.52, 0.70) * 0.4 * t)
+        g = step(de + (mid - 0.5) * 0.7, 0.60, 0.04); c = c * mix(1.0, C('#97825f'), g * 0.62); mo = step(de + (n - 0.5) * 0.35, 0.20, 0.02) * step(mid, 0.48, 0.62); c = mix(c, sc(C('#7e8152'), 0.55 + 0.7 * n), mo * 0.6); d = step(q.ao, 0.12, 0.85) * 0.55; c = c * mix(1.0, C('#a08a68'), d); return dict(c=c, h=h, paint=tint, rough=0.92)
+    return Mat(name, f, avg=(A + B_) * 0.44, rough=0.92, spec=0.2)
+
+
+def roller(b, x, y, z, k, rot=0, L=0.80, r=0.17):
+    """Loğ: the stone that rolls an earthen roof tight after rain, with its wooden fork."""
+    with b.at(x=x, y=y, z=z, rot=rot):
+        N = 12; sid = b._sid(); A = [(r * math.cos(t), r * math.sin(t)) for t in np.arange(N) * 2 * math.pi / N]
+        for i in range(N): (p, q), (u, v) = A[i], A[(i + 1) % N]; b.face(((-L / 2, u, r + v), (-L / 2, p, r + q), (L / 2, p, r + q), (L / 2, u, r + v)), k.smooth, rnd=0.4, smooth=sid)
+        b.face([(-L / 2, p, r + q) for p, q in A][::-1], k.smooth, rnd=0.6); b.face([(L / 2, p, r + q) for p, q in A], k.smooth, rnd=0.6)
+        for s in (-1, 1): b.tube([(s * (L / 2 - 0.02), 0, r), (s * (L / 2 + 0.07), 0, r), (s * (L / 2 + 0.05), -0.45, r + 0.10), (s * 0.05, -1.02, 0.05)], 0.022, k.pole, 5)
+
+
+HEAPS = {'pepper': ('#a81c14', '#d1351f', '#8c1712', '#c22a1a'), 'apricot': ('#e08a2c', '#efa544', '#cf7420', '#e7983a'), 'bulgur': ('#d9ab55', '#e6c074', '#cc9a45', '#dfb566'), 'mint': ('#5f7a35', '#7f9648', '#4f6a2d', '#6c8840'), 'grape': ('#4a2438', '#6a3247', '#3d1d2f', '#7d4a3e'), 'eggplant': ('#3a2036', '#523049', '#2f1a2c', '#6b4a3a')}
+
+
+def heap(kind):
+    key = 'heap_' + kind
+    if key in KP.BL: return KP.BL[key]
+    P = np.array([lin(v) for v in HEAPS[kind]]); sz = {'bulgur': 0.03, 'mint': 0.05, 'grape': 0.035}.get(kind, 0.075)
+
+    def f(q): d, e, r, _ = cells(q.P * np.array([[1, 1.6, 1]], np.float32) if kind == 'pepper' else q.P, sz, 0.95, 21); r2 = rand((r * 99991).astype(int), seed=4); c = sc(P[(r * len(P) * 0.9999).astype(int)], (0.72 + 0.55 * r2) * (1.18 - 0.75 * np.clip(d / (sz * 0.75), 0, 1))); c = sc(c, 1 - 0.55 * step(e, sz * 0.10, 0.0)); return dict(c=c, h=(1 - np.clip(d / sz, 0, 1)) * 0.02, rough=0.6)
+    m = Mat(key, f, avg=P.mean(0) * 0.8, rough=0.6, spec=0.25); KP.BL[key] = m; return m
+
+
+def drying(b, x, y, z, w, d, kind, k, rot=0, seed=0, cloth_=None, pieces=8):
+    """What the summer dries on the roof: a cloth with peppers, apricots, bulgur, mint or grapes, single pieces along the edge."""
+    r = np.random.default_rng(seed + 50); m = cloth_ or KP.BL.setdefault('drycloth', S.cloth('drycloth', '#e9e2d2', '#d8cfba', 'check', 9, soft=0.0)); J = r.uniform(-1, 1, (5, 6, 3)); H_ = r.uniform(0.3, 1.0, (6, 7))
+    with b.at(x=x, y=y, z=z, rot=rot):
+        b.sheet(lambda u, v: (w * (u - 0.5) + 0.03 * J[int(round(v * 4)), int(round(u * 5)), 0], d * (v - 0.5) + 0.03 * J[int(round(v * 4)), int(round(u * 5)), 1], 0.030 + (0.018 * abs(J[int(round(v * 4)), int(round(u * 5)), 2]) if 0 < u < 1 and 0 < v < 1 else -0.026 if (round(u * 5) + round(v * 4)) % 2 else 0.0)), 5, 4, m)
+        a, c = w * 0.80, d * 0.78
+        def hill(u, v): i, j = int(round(u * 6)), int(round(v * 5)); e = min(u, 1 - u, v, 1 - v); q = H_[j, i]; return (a * (u - 0.5) * (1 + 0.05 * (q - 0.6)), c * (v - 0.5) * (1 + 0.06 * (q - 0.6)), 0.052 + (0.0 if e < 0.01 else 0.018 + 0.038 * q))
+        b.sheet(hill, 6, 5, heap(kind)); hm = heap(kind)
+        for i in range(pieces): t = r.random() * 6.283; px, py = 0.5 * a * math.cos(t) * r.uniform(0.86, 1.13), 0.5 * c * math.sin(t) * r.uniform(0.86, 1.13); q = 0.045 if kind in ('pepper', 'eggplant') else 0.022; b.blob(px, py, 0.062, q * 1.4, q * 0.8, q * 0.7, hm, i, 0.2, 4, 3)
+
+
+def strings(b, p, q, z, k, kind='pepper', n=7, L=0.75):
+    """Dried peppers or aubergines threaded on strings that hang from a pole between p and q."""
+    p, q = np.asarray(p, float), np.asarray(q, float); b.tube([(*p, z), (*q, z)], 0.022, k.pole, 5); m = heap(kind)
+    for e in (p, q): b.tube([(*e, z - 1.75), (*e, z + 0.05)], 0.028, k.pole, 5)
+    for i in range(n): c = p + (q - p) * (i + 0.6) / (n + 0.2); l = L * (0.75 + 0.35 * ((i * 5) % 4) / 3); b.lathe([(0, -l), (0.055, -l * 0.90), (0.042, -l * 0.60), (0.060, -l * 0.30), (0, 0.02)], m, 5, c[0], c[1], z)
+
+
+def solar(b, x, y, z, k, rot=0, w=1.75):
+    """Solar water heater of every roof in the country: a tilted glass panel with its frame, the white tank above it, pipes."""
+    pan = KP.BL.setdefault('solarp', Mat('solarp', lambda q: (lambda u, v, n: dict(c=sc(mix(np.broadcast_to(C('#1d2b3f'), (q.n, 3)), C('#3d5674'), step(np.abs(u * 11 % 1 - 0.5), 0.40, 0.46)), 0.75 + 0.5 * n + 0.45 * v), h=np.zeros(q.n, np.float32), rough=0.16))(q.uv[:, 0], q.uv[:, 1], q.fbm(1.2, 3, 0.6, 5)), avg=C('#24344a'), rough=0.16, spec=0.9)); alu = k.zinc; wh = KP.BL.setdefault('boiler', S.flat('boiler', '#e6e3da', 0.40, 0.08, dirt=0.35))
+    with b.at(x=x, y=y, z=z, rot=rot):
+        t0, t1, h0, h1 = -0.95, 0.65, 0.22, 1.18
+        for i in range(2): a, c = -w / 2 + i * w / 2 + 0.02, -w / 2 + (i + 1) * w / 2 - 0.02; b.face(((a + 0.03, t0 + 0.03, h0 + 0.028), (c - 0.03, t0 + 0.03, h0 + 0.028), (c - 0.03, t1 - 0.03, h1 + 0.004), (a + 0.03, t1 - 0.03, h1 + 0.004)), pan, ((0, 0), (1, 0), (1, 1), (0, 1))); [b.prism([(t0, h0 - 0.05), (t1, h1 - 0.05), (t1, h1 + 0.02), (t0, h0 + 0.02)][::-1] if False else [(t0, h0 - 0.05), (t1, h1 - 0.05), (t1, h1 + 0.02), (t0, h0 + 0.02)], e, e + 0.03, alu, 'x') for e in (a, c - 0.03)]
+        b.face(((-w / 2, t0, h0 - 0.05), (w / 2, t0, h0 - 0.05), (w / 2, t0, h0 + 0.02), (-w / 2, t0, h0 + 0.02)), alu); b.face(((w / 2, t1, h1 - 0.05), (-w / 2, t1, h1 - 0.05), (-w / 2, t1, h1 + 0.02), (w / 2, t1, h1 + 0.02)), alu); b.face(((-w / 2, t1, h1 - 0.05), (w / 2, t1, h1 - 0.05), (w / 2, t0, h0 - 0.05), (-w / 2, t0, h0 - 0.05)), alu)
+        with b.at(x=-w / 2 - 0.02, y=t1 + 0.10, z=h1 + 0.30, ry=90): b.lathe([(0, 0), (0.17, 0.0), (0.235, 0.05), (0.235, w - 0.01), (0.17, w + 0.04), (0, w + 0.04)], wh, 12)
+        for sx in (-1, 1): b.tube([(sx * (w / 2 - 0.15), t1 + 0.10, 0), (sx * (w / 2 - 0.15), t1 + 0.10, h1 + 0.12)], 0.020, alu, 4); b.tube([(sx * (w / 2 - 0.15), t0 + 0.05, 0), (sx * (w / 2 - 0.15), t0 + 0.05, h0)], 0.018, alu, 4); b.tube([(sx * (w / 2 - 0.15), t0 + 0.05, 0.02), (sx * (w / 2 - 0.15), t1 + 0.10, 0.62)], 0.015, alu, 3)
+        b.tube([(w / 2 + 0.05, t1 + 0.10, h1 + 0.30), (w / 2 + 0.16, t1 + 0.10, h1 + 0.20), (w / 2 + 0.16, t1 + 0.12, 0.04), (w / 2 + 0.16, t1 + 1.2, 0.04)], 0.020, k.zinc, 5)
+
+
+def aerial(b, x, y, z, k, h=2.1, rot=20):
+    """Television aerial on a leaning pole."""
+    b.tube([(x, y, z), (x + 0.05, y, z + h)], 0.018, k.zinc, 4)
+    with b.at(x=x + 0.05, y=y, z=z + h - 0.12, rot=rot):
+        b.tube([(-0.55, 0, 0), (0.62, 0, 0.02)], 0.011, k.zinc, 3)
+        for i, L in enumerate((0.36, 0.30, 0.27, 0.24, 0.21)): b.tube([(-0.5 + 0.26 * i, -L, 0.005), (-0.5 + 0.26 * i, L, 0.005)], 0.007, k.zinc, 3)
+
+
+def stairhead(b, x0, x1, y0, y1, z, h, k, side='l', dome_=False, color='#3f86a5', roof=None):
+    """Little house where the stairs reach the roof: thick walls, a plank door on one side ('l' looks back up the lane, 'r' down it, 'f' to the lane), a sloping lid of slabs."""
+    door = KP.paint(color, None, 0.45); D, w = y1 - y0, x1 - x0
+    for s, at, n in (('l', dict(x=x0, y=y1, rot=-90), D), ('r', dict(x=x1, y=y0, rot=90), D), ('f', dict(x=x0, y=y0, rot=0), w), ('b', dict(x=x1, y=y1, rot=180), w)):
+        with b.at(z=z, **at):
+            if s == side:
+                a = n * 0.5 - 0.40; b.awall(0, n, 0, h, 0, [(a, a + 0.80, 0.0, 1.78, 0.0, None, 0.12)], k.side, 0.12, k.smooth); b.face(((a, 0.10, 0), (a + 0.80, 0.10, 0), (a + 0.80, 0.10, 1.78), (a, 0.10, 1.78)), door, ((0, 0), (1, 0), (1, 1), (0, 1))); b.slab(a - 0.14, a + 0.94, -0.045, 0.02, 1.78, 1.98, k.trim, 0.015)
+                for zz in (0.35, 1.35): b.box(a + 0.03, a + 0.77, 0.075, 0.10, zz, zz + 0.09, door, 'b')
+                b.slab(a - 0.10, a + 0.90, -0.24, 0.0, 0, 0.09, k.step, 0.015)
+            else: b.awall(0, n, 0, h, 0, [], k.side)
+    o = 0.09; b.slab(x0 - o, x1 + o, y0 - o, y1 + o, z + h, z + h + 0.11, k.trim, 0.02, '')
+    if dome_: KP.dome(b, (x0 + x1) / 2, (y0 + y1) / 2, z + h + 0.11, min(w, D) * 0.46, k)
+    else: b.quad((x0 + 0.02, y0 + 0.02, z + h + 0.114), (x1 - 0.02, y0 + 0.02, z + h + 0.114), (x1 - 0.02, y1 - 0.02, z + h + 0.114), (x0 + 0.02, y1 - 0.02, z + h + 0.114), roof or k.roof)
+
+
+def sheets(b, p, q, z, k, seed=0, wind=0.30):
+    """Line of bed sheets and pillow cases between two poles: big light cloths with folds."""
+    p, q = np.asarray(p, float), np.asarray(q, float); r = np.random.default_rng(seed + 70); L = float(np.hypot(*(q - p))); d = (q - p) / L; nrm = np.array([d[1], -d[0]])
+    for e in (p, q): b.tube([(*e, z - 1.85), (*e, z + 0.06)], 0.027, k.pole, 5)
+    sagz = lambda t: z - 0.10 * 4 * t * (1 - t); b.tube([(*(p + (q - p) * t), sagz(t)) for t in np.linspace(0, 1, 5)], 0.006, k.white, 3); s = 0.12; M = [KP.BL.setdefault('sheet0', S.cloth('sheet0', '#f1ede4', '#e2dccd', 'plain' if False else 'stripe', 26, soft=0.35)), KP.BL.setdefault('sheet1', S.cloth('sheet1', '#e9e4d8', '#b9c8d6', 'stripe', 9, soft=0.35)), KP.BL.setdefault('sheet2', S.cloth('sheet2', '#f0e4d6', '#c9685a', 'floral', 7, soft=0.35)), KP.fabric(4)]; i = seed
+    with b.moving(wind=lambda v: wind * float(np.clip((z - v[2]) / 1.3, 0, 1))):
+        while s < L - 0.45:
+            w = min(L - 0.10 - s, (1.35, 0.55, 1.05, 0.62)[i % 4]); h = (1.25, 0.70, 1.10, 0.80)[i % 4]; m = M[i % 4]; ph = r.uniform(0, 6); nu = max(4, int(w / 0.17))
+            def f(u, v, s=s, w=w, h=h, ph=ph): t = s + w * u; c = p + d * t; o = (0.035 + 0.05 * (1 - v)) * math.sin(u * w * 13 + ph) + 0.10 * (1 - v) ** 1.5; return (c[0] + nrm[0] * o, c[1] + nrm[1] * o, sagz(t / L) - h * (1 - v) + 0.02 * math.sin(u * 5 + ph) * (1 - v))
+            with BB.both(b, 0.004): b.sheet(f, nu, 4, m)
+            s += w + 0.09; i += 1
+
+
+def quilt(b, x0, x1, y, z0, z1, k, seed=0):
+    """Bedding hung out over a parapet: thick, soft, rounded at the edge."""
+    m = KP.fabric(seed); w = x1 - x0; r = np.random.default_rng(seed); ph = r.uniform(0, 6)
+    def f(u, v): a = math.pi * np.clip((v - 0.12) / 0.30, 0, 1); q = 0.03 * math.sin(u * 8 + ph); return (x0 + w * u, y - 0.20 * math.cos(a) + (q if v < 0.12 else 0), (z0 + (z1 - z0) * v / 0.12 if v < 0.12 else z1 + 0.10 * math.sin(a) + 0.02 * math.sin(u * 9 + ph)) if v < 0.42 else z1 - (z1 - z0) * 0.7 * (v - 0.42) / 0.58)
+    b.sheet(f, max(5, int(w / 0.2)), 12, m)
+
+
+def crate(b, x, y, z, k, w=0.55, d=0.36, h=0.30, rot=0, fill=None):
+    """Slatted fruit crate."""
+    with b.at(x=x, y=y, z=z, rot=rot):
+        for i in range(3): q = h * (i + 0.12) / 3; b.box(-w / 2, w / 2, -d / 2, d / 2, q, q + h * 0.25, k.beam, 'u' if i < 2 else 'tu')
+        b.quad((-w / 2 + 0.01, -d / 2 + 0.01, h * 0.955), (w / 2 - 0.01, -d / 2 + 0.01, h * 0.955), (w / 2 - 0.01, d / 2 - 0.01, h * 0.955), (-w / 2 + 0.01, d / 2 - 0.01, h * 0.955), fill or KP.BL.setdefault('crin', S.flat('crin', '#4b3422', 0.95, dirt=0)))
+
+
+# ==================================================================================================== domes
+def dome_stone(k, x, y, z, r, h, seed=0):
+    """Rings of cut stone that get narrower towards the top, dark in the joints, streaks below, lichen above."""
+    P = np.array([lin(c) for c in KP.PALE]); row = 0.23
+
+    def f(q):
+        dx, dy = q.P[:, 0] - x, q.P[:, 1] - y; a = np.arctan2(dy, dx) / (2 * math.pi) + 0.5; t = np.arctan2((q.P[:, 2] - z) * r / h, np.hypot(dx, dy)); s = t * r / row; i = np.floor(s); cnt = np.maximum(5, np.round(2 * math.pi * r * np.cos(np.clip((i + 0.5) * row / r, 0, 1.45)) / 0.44)); u = a * cnt + 0.5 * (i % 2) + 0.31 * i; j = np.floor(u); w = 2 * math.pi * r * np.cos(np.clip(t, 0, 1.45)) / cnt
+        d = np.minimum(np.minimum(s - i, 1 - s + i) * row, np.minimum(u - j, 1 - u + j) * w); id_ = (i * 131 + (j % cnt) * 17 + seed * 7).astype(int); r1, r2 = rand(id_, seed=3), rand(id_, seed=4); n = q.fbm(6, 4, 0.62, 31 + seed); fine = q.fbm(42, 3, 0.6, 32); m = step(d + (n - 0.5) * 0.012, 0.001, 0.013); c = sc(P[(r1 * len(P) * 0.999).astype(int)], (0.80 + 0.34 * r2) * (0.84 + 0.30 * n) * (0.95 + 0.10 * fine))
+        c = mix(c, sc(C('#8d7650'), 0.6 + 0.5 * n), (1 - m) * 0.9); st = q.fbm(1.0, 3, 0.6, 33, stretch=(6, 6, 0.8)) if False else q.fbm(2.2, 4, 0.62, 33); c = c * mix(1.0, C('#a08c6a'), step(st + 0.35 * (1 - np.clip(t, 0, 1)), 0.62, 0.95) * 0.7); c = mix(c, sc(C('#8b8a68'), 0.6 + 0.6 * n), step(st, 0.60, 0.76) * step(t, 0.7, 1.2) * 0.5); return dict(c=c, h=m * 0.012 + (r2 - 0.5) * 0.010 + n * 0.004, paint=0.7, rough=0.88)
+    return Mat(f'dst{k.seed}_{int(x * 10)}_{int(y * 10)}_{int(z * 10)}', f, avg=P.mean(0) * 0.9, rough=0.88, spec=0.22)
+
+
+def dome(b, x, y, z, r, k, h=None, n=16, m=None, tip=True, drum=0.18, slices=0, lights_=0):
+    """Dome of cut stone on a drum with a moulding; slices: folded like the domes of the old schools; lights_: small arched windows in a higher drum."""
+    h = h or r * 0.62; b.lathe([(r * 1.07, 0), (r * 1.07, drum * 0.62), (r * 1.12, drum * 0.74), (r * 1.13, drum * 0.98), (r * 0.98, drum + 0.03)], k.trim if not lights_ else k.smooth, max(n, 16), x, y, z); z0 = z + drum + 0.02; m = m or dome_stone(k, x, y, z0, r, h, k.seed)
+    if lights_:
+        for i in range(lights_):
+            a = 360 / lights_ * i + 11
+            with b.at(x=x, y=y, z=z, rot=a): w = r * 0.16; R = r * 1.072; hh = drum * 0.52; p = KP.arch_pts(-w, w, hh * 0.72, w, 6); b.face([(-w, -R, 0.10), (w, -R, 0.10)] + [(q[0], -R, q[1] + 0.02) for q in p[::-1]], k.black); b.box(-w - 0.05, w + 0.05, -R - 0.05, -R + 0.02, 0.03, 0.10, k.trim, 'b')
+    T = np.linspace(0.0, math.pi / 2, 7)
+    if slices:
+        N = slices * 2; A = np.arange(N) * 2 * math.pi / N + 0.13
+        for g in range(slices):
+            sid = b._sid(); rr = lambda j, t: (r * 0.985 if j % 2 == 0 else r * 1.055) * math.cos(t); pt = lambda j, t: (x + rr(j, t) * math.cos(A[j % N]), y + rr(j, t) * math.sin(A[j % N]), z0 + h * math.sin(t) * (1.0 if j % 2 else 0.985))
+            for j in (2 * g, 2 * g + 1):
+                for i in range(5): b.quad(pt(j, T[i]), pt(j + 1, T[i]), pt(j + 1, T[i + 1]), pt(j, T[i + 1]), m, 0.5, sid)
+                b.face((pt(j, T[5]), pt(j + 1, T[5]), (x, y, z0 + h)), m, rnd=0.5, smooth=sid)
+    else: b.lathe([(r * 0.985 * math.cos(t), h * math.sin(t)) if t < 1.57 else (0, h) for t in T], m, n, x, y, z0)
+    if tip: q = min(1.0, r / 1.2); b.lathe([(0.11 * q, -0.02), (0.06 * q, 0.05), (0.095 * q, 0.10), (0.10 * q, 0.15), (0.05 * q, 0.21), (0.022 * q, 0.25), (0.045 * q, 0.31), (0.012 * q, 0.37), (0.0, 0.52 * q)], k.smooth, 9, x, y, z0 + h)
+
+
+# ==================================================================================================== what makes a bare roof a place where people live
+def rim(b, w, D, z, k, sides='rb', h=0.30, t=0.24, x0=0.0, y0=0.0, seed=1):
+    """Low wall along the edges of a flat roof (r right, b back, l left): rough stones, single cover stones of uneven height, a gap for the water."""
+    r = np.random.default_rng(seed + 300)
+    for s in sides:
+        m = {'r': dict(x=w, y=y0, rot=90), 'b': dict(x=w, y=D, rot=180), 'l': dict(x=x0, y=D, rot=-90)}[s]; L = D - y0 if s in 'rl' else w - x0; n = max(2, int(round(L / 0.85)))
+        with b.at(z=z, **m):
+            b.box(0, L, 0.0, t, 0, h - 0.07, k.side, 'u')
+            for i in range(n): a, c = L * i / n, L * (i + 1) / n; d = r.uniform(-0.010, 0.012); q = r.uniform(-0.012, 0.012); b.slab(a + 0.004, c - 0.004, -0.045 + q, t + 0.045 + q, h - 0.07, h + d, k.trim, 0.022, '')
+
+
+def loft(b, x, y, z, k, rot=0, w=1.9, d=1.1, h=1.55, color='#5f93a0', seed=0):
+    """Dovecote of planks on short legs, as breeders have on their roofs: doors with round holes, landing boards, a lid of sheet iron with stones on it, wire front."""
+    m = KP.paint(color, None, 0.6); r = np.random.default_rng(seed + 9); dk = KP.BL.setdefault('loftin', S.flat('loftin', '#33261b', 0.95, dirt=0))
+    with b.at(x=x, y=y, z=z, rot=rot):
+        for sx in (-1, 1):
+            for sy in (-1, 1): b.box(sx * (w / 2 - 0.08) - 0.04, sx * (w / 2 - 0.08) + 0.04, sy * (d / 2 - 0.08) - 0.04, sy * (d / 2 - 0.08) + 0.04, 0, 0.32, k.beam, 'tu')
+        b.box(-w / 2, w / 2, -d / 2, d / 2, 0.30, h, m, ''); q = 0.09; b.box(-w / 2 - q, w / 2 + q, -d / 2 - 0.20, d / 2 + q, h, h + 0.035, k.zinc)
+        for fx in (-w / 2 + 0.10, 0.06):                                            # two doors with frames, three holes each
+            fw = w / 2 - 0.16
+            for zz in (0.36, h - 0.14): b.box(fx, fx + fw, -d / 2 - 0.03, -d / 2, zz, zz + 0.06, k.white, 'b')
+            for xx in (fx, fx + fw - 0.06): b.box(xx, xx + 0.06, -d / 2 - 0.03, -d / 2, 0.36, h - 0.08, k.white, 'b')
+            for j, (cx, cz) in enumerate(((fx + fw * 0.30, 0.66), (fx + fw * 0.70, 0.66), (fx + fw * 0.50, 1.08))): b.face([(cx + 0.085 * math.cos(t), -d / 2 - 0.006, cz + 0.085 * math.sin(t)) for t in np.arange(10) * 0.6283], dk); b.box(cx - 0.13, cx + 0.13, -d / 2 - 0.15, -d / 2, cz - 0.125, cz - 0.10, k.beam, '')
+        for sx, sg in ((w / 2, 1), (-w / 2, -1)):
+            for i in range(3): b.box(min(sx, sx + sg * 0.025), max(sx, sx + sg * 0.025), -d / 2 + 0.02, d / 2 - 0.02, 0.45 + 0.42 * i, 0.52 + 0.42 * i, k.beam, 'l' if sg > 0 else 'r')
+        for i in range(3): b.blob(-w / 2 + 0.3 + i * w / 3, r.uniform(-0.2, 0.2), h + 0.085, 0.13, 0.10, 0.06, k.smooth, i, 0.25, 6, 4)
+        for px, pz, a, c in ((-0.55, h + 0.035, 200, True), (0.35, h + 0.035, 30, True), (0.72, h + 0.035, 160, False)): pigeon(b, px, -d / 2 - 0.05, pz, a, 1.0, c)
+
+
+def grille_window(b, x, z, w, h, k, **kw): return KP.arched(b, x, z, w, h, 0, k, KP.arch_pts, **kw)
+
+
+def right_wall(b, w, D, holes_, k, zs=(), spouts=(), pipe=None, cable=True, roof_z=None):
+    """Frame for the wall that looks down the lane (x = w; x runs from the street to the back). holes_: function that builds the windows and returns their holes."""
+    import kit_mardin_left as W
+    with b.at(x=w, y=0, rot=90):
+        R = list(holes_())
+        for z in zs: KP.string(b, 0, D, 0, z, k, None, left=False, right=False)
+        for x in spouts: W.spout(b, x, roof_z - 0.40, k)
+        if pipe is not None: W.downpipe(b, pipe, -1.0, roof_z - 0.25, k)
+        if cable: b.tube([(0.02, -0.03, roof_z - 0.95), (D * 0.35, -0.035, roof_z - 1.10), (D * 0.7, -0.035, roof_z - 1.02), (D - 0.1, -0.03, roof_z - 1.15)], 0.012, k.iron, 3)
+    return R

@@ -55,4 +55,8 @@ if (P.has('caught')) {
   await open(SAVE(named('save', 'mid'))); await ready(); await press('ways'); await press('way:chase'); await press('play'); await loading('caught_load'); await wait('ride'); await ride(8); await p.evaluate(() => { __game.ways.mode.gap = 1; }); await ride(90, { skill: -1, until: 'g.run.halt' }); console.log('caught:', await at()); await ride(1.2, { skill: -1 }); await hold(true); await shot('caught_1'); await hold(false); await ride(0.6, { skill: -1 });
   const T = () => p.evaluate(() => `${__game.state} ${__game.ways.mode?.C?.t?.toFixed(2)} s after he was caught`); console.log('before the tap:', await T()); await p.touchscreen.tap(W / 2, H / 2); await p.waitForTimeout(150); const after = await T(); console.log('after it:', after); await p.waitForTimeout(400); const r = await ride(4, { skill: -1 }); console.log('after a tap the last screen comes in', r.t, 's of the game'); if (!/^results/.test(after) && r.t > 2) say('the tap did not skip the scene'); await wait('results'); await shot('caught_result', 1200);
 }
+// fallen: caught lying on the ground, at three places: is the dayı in front of him, do we see his face?
+if (P.has('fallen')) for (const n of [6, 13, 21]) {
+  await open(SAVE(named('save', 'mid'))); await ready(); await press('ways'); await press('way:chase'); await press('play'); await wait('ride'); await ride(n); await p.evaluate(() => { __game.run.sim.crash('test'); __game.ways.mode.gap = 1; }); await ride(90, { skill: -1, until: 'g.run.halt' }); await ride(2.6, { skill: -1 }); console.log('fallen:', n, await at()); await hold(true); await shot('fallen_' + n); await hold(false);
+}
 console.log(bad ? `${bad} to look at` : 'all right'); await b.close(); process.exit(bad ? 1 : 0);

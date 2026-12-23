@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clamp01, damp, lerp, smooth01 } from '../core/math.js';
 import { U } from './globals.js';
 
-const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
+const FAR = 85, ROW = ['iA', 'iB', 'iC', 'iT'], BIG = new Set(['roof', 'bridge', 'wall', 'shops', 'large', 'low', 'house', 'gate', 'ramp', 'pergola', 'fountain', 'far']), _c = new THREE.Color(), _c2 = new THREE.Color(), INK = new THREE.Color(0x101417).convertLinearToSRGB(), GO = new THREE.Color(0xff5a2a).convertLinearToSRGB();      // (colours of the interface, as numbers of the screen)
 export class Rear {
   constructor(stage, world) {
     this.s = stage; this.w = world; const [w, h] = stage.q.lod > 0.5 ? [432, 243] : [288, 162]; this.on = false; this.k = 0; this.hot = 0; this.odd = 0; this.fresh = false; this.box = null;
@@ -42,11 +42,11 @@ export class Rear {
   _solo() {
     if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
     for (const [m, A] of P.lists) {
-      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
+      if (have.has(m) || !A.length || m.unseen) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = A.filter((e) => m.kind !== 'plant' || A.length < 40 || e.k < 0.55 /* half of the grass does in a picture as wide as two fingers */).sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
       L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); }); const row = { model: m, far, S: [], wide: 0 }; S.push(row);
       for (let i = 0; i < L.length;) {
         let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1); const s = { o: [], n: j - i, x0: L[i].x0, x1, L: L.slice(i, j) }; row.S.push(s); row.wide = Math.max(row.wide, x1 - s.x0);
-        for (const p of m.far || m.parts) {
+        for (const p of (big && m.mini) || m.far || m.parts) {                  // (large things in their simplest shape: this picture shows them as small as the big one does 35 m further on)
           const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ROW.forEach((k, r) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(at, 4, i * 16 + r * 4))); g.instanceCount = j - i;
           const o = new THREE.Mesh(g, p.material); o.name = m.name; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; s.o.push(o);
         }
