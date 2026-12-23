@@ -81,33 +81,38 @@ def shard(b, x, y, z, q, mat, seed, flat=.38, rot=0.0, lean=None):
 
 def scatter_(b, m, rx, ry, seed, n=5, q=(.05, .13)):
     r = np.random.default_rng(seed)
-    for i in range(n): a = r.uniform(0, TAU); s = r.uniform(*q); k = 1.0 + r.uniform(.02, .30); shard(b, math.cos(a) * rx * k, math.sin(a) * ry * k, 0, s, m, seed + i, .55, r.uniform(0, 360))
+    for i in range(n): a = r.uniform(0, TAU); s = r.uniform(*q); k = .95 + r.uniform(.0, .16); shard(b, math.cos(a) * rx * k, math.sin(a) * ry * k, 0, s, m, seed + i, .55, r.uniform(0, 360))
+
+
+def fit(b, x0, x1, y0, y1):
+    """Pushed together to the ground the stone took up before: places beside the lane, its shade on the ground and the light of the level depend on it."""
+    V = np.array(b.v); lo, hi = V.min(0), V.max(0); V[:, 0] = x0 + (V[:, 0] - lo[0]) * (x1 - x0) / (hi[0] - lo[0]); V[:, 1] = y0 + (V[:, 1] - lo[1]) * (y1 - y0) / (hi[1] - lo[1]); b.v = [tuple(v) for v in V]; b.extras = dict(kind='rock'); return b
 
 
 # ==================================================================================================== models
 def rock_a():
     """Low block with a ledge, a piece of its top lies beside it."""
-    b = B('rock_a', 11); m = gneiss('gneiss_a', 1, .50, bed=(.16, -.10, 1.), beds=.17, joint=.42); layered(b, 0, 0, -.44, .84, .68, 1.0, m, 117, 3, 20, .15, .92, 7, .030); shard(b, -.74, -.42, .02, .25, m, 5, .62, 30); shard(b, .70, -.46, -.03, .19, m, 6, .6, 70); scatter_(b, m, .86, .74, 21, 4); b.extras = dict(kind='rock'); return b
+    b = B('rock_a', 11); m = gneiss('gneiss_a', 1, .50, bed=(.16, -.10, 1.), beds=.17, joint=.42); m.dens = 1.1; layered(b, 0, 0, -.44, .84, .68, 1.0, m, 117, 3, 20, .15, .92, 7, .030); shard(b, -.74, -.42, .02, .25, m, 5, .62, 30); shard(b, .70, -.46, -.03, .19, m, 6, .6, 70); scatter_(b, m, .86, .74, 21, 4); return fit(b, -0.81, 0.94, -0.72, 0.72)
 
 
 def rock_b():
     """Tall one: the layers stand steep, a smaller block leans on its foot."""
-    b = B('rock_b', 24); m = gneiss('gneiss_b', 2, .62, bed=(.42, .16, 1.), beds=.21, joint=.55); layered(b, .06, 0, -.59, .90, .62, 1.80, m, 246, 4, -15, .13, .84, 7, .034, (.34, .12, 1.)); layered(b, -.66, -.34, -.30, .40, .34, .66, m, 78, 2, 40, .12, .9, 6, .025, (.34, .2, 1.)); shard(b, .82, -.46, -.02, .22, m, 8, .55, 10); scatter_(b, m, 1.0, .68, 25, 5); b.extras = dict(kind='rock'); return b
+    b = B('rock_b', 24); m = gneiss('gneiss_b', 2, .62, bed=(.42, .16, 1.), beds=.21, joint=.55); m.dens = 1.1; layered(b, .06, 0, -.59, .90, .62, 1.80, m, 246, 4, -15, .13, .84, 7, .034, (.34, .12, 1.)); layered(b, -.66, -.34, -.30, .40, .34, .66, m, 78, 2, 40, .12, .9, 6, .025, (.34, .2, 1.)); shard(b, .82, -.46, -.02, .22, m, 8, .55, 10); scatter_(b, m, 1.0, .68, 25, 5); return fit(b, -1.07, 0.82, -0.94, 0.83)
 
 
 def rock_c():
     """Flat outcrop: broad plates like stairs, almost grown over."""
-    b = B('rock_c', 33); m = gneiss('gneiss_c', 3, .80, bed=(-.14, .12, 1.), beds=.13, joint=.48); layered(b, 0, 0, -.32, .76, .96, .98, m, 338, 3, 8, .24, .92, 8, .028, None, .62); layered(b, .34, -.80, -.22, .36, .32, .38, m, 62, 2, 60, .14, .9, 6, .022); scatter_(b, m, .80, 1.0, 31, 5); b.extras = dict(kind='rock'); return b
+    b = B('rock_c', 33); m = gneiss('gneiss_c', 3, .80, bed=(-.14, .12, 1.), beds=.13, joint=.48); m.dens = 1.1; layered(b, 0, 0, -.32, .76, .96, .98, m, 338, 3, 8, .24, .92, 8, .028, None, .62); layered(b, .34, -.80, -.22, .36, .32, .38, m, 62, 2, 60, .14, .9, 6, .022); scatter_(b, m, .80, 1.0, 31, 5); return fit(b, -0.85, 0.81, -1.07, 1.06)
 
 
 def boulder_a():
     """Big boulder split by the frost: two halves with a dark cleft, blocks that fell off."""
-    b = B('boulder_a', 45); m = gneiss('gneiss_d', 4, .55, bed=(.13, .10, 1.), beds=.36, joint=.80); layered(b, .42, .10, -.49, 1.30, 1.36, 2.42, m, 452, 4, 10, .11, .90, 8, .055, None, .34); layered(b, -1.12, -.10, -.49, .62, 1.16, 1.78, m, 461, 3, -6, .12, .92, 7, .05, None, .34); layered(b, -.86, -1.42, -.25, .52, .42, .70, m, 65, 2, 25, .12, .92, 6, .035); layered(b, 1.24, -1.24, -.25, .46, .40, .62, m, 64, 2, 25, .1, .92, 6, .03); shard(b, .30, -1.52, .0, .27, m, 43, .6, 60); scatter_(b, m, 1.68, 1.5, 46, 7, (.07, .18)); b.extras = dict(kind='rock'); return b
+    b = B('boulder_a', 45); m = gneiss('gneiss_d', 4, .55, bed=(.13, .10, 1.), beds=.36, joint=.80); m.dens = 0.85; layered(b, .42, .10, -.49, 1.30, 1.36, 2.42, m, 452, 4, 10, .11, .90, 8, .055, None, .34); layered(b, -1.12, -.10, -.49, .62, 1.16, 1.78, m, 461, 3, -6, .12, .92, 7, .05, None, .34); layered(b, -.86, -1.42, -.25, .52, .42, .70, m, 65, 2, 25, .12, .92, 6, .035); layered(b, 1.24, -1.24, -.25, .46, .40, .62, m, 64, 2, 25, .1, .92, 6, .03); shard(b, .30, -1.52, .0, .27, m, 43, .6, 60); scatter_(b, m, 1.68, 1.5, 46, 7, (.07, .18)); return fit(b, -1.96, 1.4, -1.79, 1.5)
 
 
 def boulder_b():
     """Broad back of rock with steps, its layers fall to one side."""
-    b = B('boulder_b', 58); m = gneiss('gneiss_e', 5, .74, bed=(-.22, .10, 1.), beds=.28, joint=.75); layered(b, .10, .06, -.478, 1.96, 1.46, 2.22, m, 586, 4, 6, .14, .86, 9, .05, None, .50); layered(b, -1.55, -.80, -.35, .62, .52, .86, m, 66, 2, 30, .12, .92, 6, .035); shard(b, 1.55, -1.12, .02, .36, m, 51, .6, 0); shard(b, -.35, -1.56, .0, .30, m, 52, .6, 44); scatter_(b, m, 2.05, 1.58, 59, 7, (.07, .18)); b.extras = dict(kind='rock'); return b
+    b = B('boulder_b', 58); m = gneiss('gneiss_e', 5, .74, bed=(-.22, .10, 1.), beds=.28, joint=.75); m.dens = 0.85; layered(b, .10, .06, -.478, 1.96, 1.46, 2.22, m, 586, 4, 6, .14, .86, 9, .05, None, .50); layered(b, -1.55, -.80, -.35, .62, .52, .86, m, 66, 2, 30, .12, .92, 6, .035); shard(b, 1.55, -1.12, .02, .36, m, 51, .6, 0); shard(b, -.35, -1.56, .0, .30, m, 52, .6, 44); scatter_(b, m, 2.05, 1.58, 59, 7, (.07, .18)); return fit(b, -1.94, 2.07, -1.49, 1.79)
 
 
 def bark(name='bark_old', lying=False, moss=.5):
@@ -129,7 +134,7 @@ def root(b, p, e, r0, m, dip=.16):
 def stump():
     """Stump of a felled fir, 0.55 m high: across the saw cut stands the strip of fibres that tore when the tree fell; roots, moss, honey fungus."""
     from kit_uludag_rocks import rings
-    b = B('stump', 92); r = b.r; bk = bark('bark_stump', False, .62); en = rings('endgrain2', '#cfa66e', '#93693f'); n = 18; h = .50; ph = 1.3; rows = []; wild = r.uniform(.6, 1.4, n)
+    b = B('stump', 92); r = b.r; bk = bark('bark_stump', False, .62); en = rings('endgrain2', '#cfa66e', '#93693f'); bk.dens = en.dens = 1.4; n = 18; h = .50; ph = 1.3; rows = []; wild = r.uniform(.6, 1.4, n)
     for z, R, f in ((-.25, .50, .10), (-.02, .44, .085), (.12, .372, .045), (.30, .325, .018), (h - .03, .305, .008), (h, .292, .004)): rows.append([((R + f * math.cos(6 * TAU * i / n + ph) * wild[i]) * math.cos(TAU * i / n), (R + f * math.cos(6 * TAU * i / n + ph) * wild[i]) * math.sin(TAU * i / n), z) for i in range(n)])
     sid = b._sid()
     for j in range(5):
@@ -159,7 +164,7 @@ def honey():
 def log_a():
     """Old fallen fir beside the trail, 3.4 m: broken off at one end, sawn at the other, bark that comes off, a sagging moss blanket, stubs, shelves of fungus, a stone it lies on."""
     from kit_uludag_rocks import rings
-    b = B('log_a', 91); r = np.random.default_rng(4); bk = bark('bark_log', True, .72); en = rings('endgrain', '#b3946c', '#77573a'); wo = torn('torn_old'); n, m = 14, 7; ph = r.uniform(0, 6.28, 4); rows = []
+    b = B('log_a', 91); r = np.random.default_rng(4); bk = bark('bark_log', True, .72); bk.dens = 1.2; en = rings('endgrain', '#b3946c', '#77573a'); wo = torn('torn_old'); n, m = 14, 7; ph = r.uniform(0, 6.28, 4); rows = []
     for i in range(m + 1):
         t = i / m; x = -1.62 + 3.20 * t; R = .325 - .070 * t; cy, cz = .035 * math.sin(3 * t + ph[0]), .27 + .025 * math.sin(4 * t + ph[2]) - .02 * t; rows.append([np.array([x + (.05 * math.sin(k * 2.1) if 0 < i < m else 0), cy + R * (1 + .05 * math.sin(3 * TAU * k / n + ph[1] + t * 2) + .02 * math.sin(k * 5.3 + i * 3)) * math.sin(TAU * k / n), cz + R * (1 + .04 * math.sin(2 * TAU * k / n + ph[3]) + .02 * math.sin(k * 4.1 + i * 2)) * math.cos(TAU * k / n)]) for k in range(n)])
     sid = b._sid()

@@ -80,6 +80,7 @@ class Mesh:
         if f.shape[1] == 3: return f, t, np.arange(len(f))
         a = np.linalg.norm(s.v[f[:, 0]] - s.v[f[:, 2]], axis=1) <= np.linalg.norm(s.v[f[:, 1]] - s.v[f[:, 3]], axis=1) * 1.0001; i = np.where(a[:, None], [0, 1, 2], [1, 2, 3]); j = np.where(a[:, None], [0, 2, 3], [1, 3, 0]); r = np.arange(len(f))
         F = np.stack([np.take_along_axis(f, i, 1), np.take_along_axis(f, j, 1)], 1).reshape(-1, 3); T = np.stack([np.take_along_axis(t, i, 1), np.take_along_axis(t, j, 1)], 1).reshape(-1, 3); return F, T, np.repeat(r, 2)
+    def tri2(s): f, t = s.f, s.fuv; r = np.arange(len(f)); return (f, t, r) if f.shape[1] == 3 else (np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]), np.concatenate([t[:, [0, 1, 2]], t[:, [0, 2, 3]]]), np.concatenate([r, r]))          # the same for everybody
     def normals(s, v=None): return normals(s.v if v is None else v, s.f)
     def subdivide(s, k=1):
         """Catmull-Clark; the outline of the UV pieces stays where it is, so nothing has to be painted anew."""
@@ -139,7 +140,7 @@ def _catmull(f, t, n, nt):
 _mesh = {}
 
 
-EYE = dict(iris=24.5, end=100., power=.8, bulge=.04)               # half angle of the iris and of the piece of the ball that is made (degrees), growth of the UV radius, height of the cornea
+EYE = dict(iris=21.8, end=100., power=.8, bulge=.04)               # half angle of the iris and of the piece of the ball that is made (degrees), growth of the UV radius, height of the cornea
 
 
 def eye_uv(deg): return .5 * (np.asarray(deg) / EYE['end']) ** EYE['power']          # distance from the middle of the picture at an angle from the line of sight
@@ -156,6 +157,18 @@ def _eyeball(k, sub):
     q = np.array(q); A = E - c; W = 1 / len(e) + (q - c) @ np.linalg.pinv(A); M = coo_matrix((W.ravel(), (np.repeat(np.arange(len(q)), len(e)), np.tile(e, len(q)))), shape=(len(q), d['N'])).tocsr(); f = np.array(f); return Mesh(M, f, np.array(uv), f.copy(), None, np.full(len(f), d['parts'].index(k), np.uint8))
 
 
+def _teeth_uv(m):
+    """u across from the person's right to the left, v from the gum to the edge; upper row in the upper half of the picture. Every row of teeth is a strip of 16 x 3 quads: front, edge, back."""
+    import uvs
+    ix = data()['parts'].index; c = m.canon; uv = np.zeros((len(m.uv), 2))
+    for k, lo, hi in (('teeth_up', 1., .5), ('teeth_low', 0., .5)):
+        f = m.part == ix(k)
+        if not f.any(): continue
+        g, _ = uvs.grid(c, m.f[f], 3); vi, first = np.unique(m.f[f], return_inverse=True); col, row = np.round(g[:, 0] * 16).astype(int), np.round((1 - g[:, 1]) * 3).astype(int)                # row 0 = front, at the gum
+        fr = np.array([vi[(col == q) & (row == 0)][0] for q in range(17)]); a = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[fr], axis=0), axis=1))]); a = a / a[-1]; a = a if c[fr[0], 0] < c[fr[-1], 0] else 1 - a; t = np.array([0, .97, 1, .55])[row]; w = np.stack([a[col], lo + (hi - lo) * t], 1); uv[m.fuv[f].ravel()] = w[first.ravel()]
+    m.uv = uv
+
+
 def _side(k): return ('l', 1) if k.endswith('_l') else ('r', -1)
 
 
@@ -163,6 +176,9 @@ def part(k, sub=0):
     """Mesh of a part without a person (m.v is None): head (neck and ears with it, without the inside of the mouth), bust (head, neck, shoulders), face, neck, ears, ear_l, mouth (inside), sockets,
     arm_l, forearm_l, hand_l, leg_l, foot_l (the same with _r), eyes, eye_l, eye_r, teeth, teeth_up, teeth_low, tongue, lashes, all."""
     if (k, sub) in _mesh: return _mesh[k, sub]
+    if k[:-2] in ('arm', 'forearm', 'hand', 'leg', 'foot') and k.endswith('_r'):      # the right side is the mirror image of the left one, with the same UV map: one picture for both
+        import marks as K
+        l = part(k[:-1] + 'l', sub); d = data(); M = l.M.tocoo(); m = Mesh(coo_matrix((M.data, (M.row, K._mirror()[M.col])), shape=M.shape).tocsr(), l.f[:, ::-1], l.uv, l.fuv[:, ::-1], None, l.part); _mesh[k, sub] = m; return m
     if k in ('eyes', 'eye_l', 'eye_r'): m = join(*(_eyeball(e, sub) for e in ('eye_r', 'eye_l'))) if k == 'eyes' else _eyeball(k, sub); _mesh[k, sub] = m; return m
     if sub: m = part(k, 0).subdivide(sub); _mesh[k, sub] = m; return m
     d = data(); F, p, P = d['F'], d['part'], d['P']; W = d['W']; ix = d['parts'].index; sh = lambda *q: W[:, [i for i, b in enumerate(d['bones']) if b.startswith(q)]].sum(1); c = P[F].mean(1); skin = p == 0
@@ -182,7 +198,10 @@ def part(k, sub=0):
         if k[:-2] in ('hand', 'forearm'): a, b = j('elbow'), j('hand'); t = (c - a) @ (b - a) / ((b - a) @ (b - a)); f &= t > (.80 if k[:-2] == 'hand' else -.22)
         if k[:-2] == 'foot': f &= c[:, 1] < -6.55
     else: raise KeyError(k)
-    F, T = F[f], d['FT'][f]; a, i = np.unique(F, return_inverse=True); b, j = np.unique(T, return_inverse=True); m = Mesh(csr_matrix((np.ones(len(a)), (np.arange(len(a)), a)), shape=(len(a), d['N'])), i.reshape(-1, 4), d['T'][b].astype(float), j.reshape(-1, 4), None, p[f]); _mesh[k, 0] = m; return m
+    F, T = F[f], d['FT'][f]; a, i = np.unique(F, return_inverse=True); b, j = np.unique(T, return_inverse=True); m = Mesh(csr_matrix((np.ones(len(a)), (np.arange(len(a)), a)), shape=(len(a), d['N'])), i.reshape(-1, 4), d['T'][b].astype(float), j.reshape(-1, 4), None, p[f])
+    if k in ('arm_l', 'forearm_l', 'hand_l', 'leg_l', 'foot_l', 'tongue', 'mouth', 'sockets'): import uvs; m.uv = uvs.pack(m, m.canon)                       # these pieces fill the whole picture
+    if k in ('teeth', 'teeth_up', 'teeth_low'): _teeth_uv(m)
+    _mesh[k, 0] = m; return m
 
 
 # ==================================================================================================== moods
@@ -282,7 +301,8 @@ def nice(h):
     m = h.sex; f = 1 - m; young = float(np.interp(h.age, [18, 30, 45, 60], [1, .85, .45, .2])); k = {}
     def add(**q):
         for a, v in q.items(): a = a.replace('_', '-'); k[a] = k.get(a, 0) + v
-    add(mouth_angles_up=.30 + .10 * (1 - young), mouth_scale_vert=.10, eye_scale=.12 + .10 * f, eye_height2=.10)
+    add(mouth_angles_up=.32 + .10 * (1 - young), mouth_scale_vert=.08, ear_wing=-.30, ear_flap=-.10)
+    add(eye_scale=.42 + .10 * f, eye_push1_out=.55, eye_push2_out=.40, eye_height2=.05 + .15 * (1 - young) - .15 * f * young, eye_height3=.10, eye_corner2_up=.12)      # openings about 27 mm long; the upper lid covers the top 1 to 2 mm of the iris
     add(eyebrows_trans_backward=.35 * m * young, nose_hump=-.20 * m, chin_jaw_drop=-.15 * m, cheek_volume=.15 * young)
     return k
 

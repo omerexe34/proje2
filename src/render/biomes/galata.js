@@ -24,7 +24,7 @@ const lanes = (tile) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'darkslab' 
 const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SEC = { lane: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'darkstep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'darkstep' } };
 export default {
-  id: 'galata', kind: 'city', yards: 130, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'],
+  id: 'galata', kind: 'city', yards: 130, deep: 320, near: 17, err: 0.12, cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'istanbul', surface: 'cobble', tiles: ['cobble', 'darkslab', 'darkstep', 'kerb', 'stonewall'],
   // floors of the roofs, sharp under the wheels (tools/bake/roof_tiles.py): the baked picture below gives only light and stains; 4 cm under the surface, so that the kerb stones stay out of it
   pave: { roof_terrace_7: ['terracotta', -0.04], roof_terrace_11: ['tomettes', -0.04], roof_dome_bath: ['darkslab', -0.04], roof_neon_10: ['felt', -0.04], roof_step_9: ['terracotta', -0.07] }, kits: ['crowd_galata', 'galata', 'street_istanbul'],
   street: { section: (surf, x, g) => (g.step ? SEC.step : SEC.lane) }, wind: { x: 1, z: 0.3, strength: 0.5 }, rain: { at: [[0, 0.5], [45, 0.62], [105, 0.82], [160, 0.58], [215, 0.85], [285, 0.52], [350, 0.8], [405, 0.6], [470, 0.85], [560, 0.5]], flash: 24, side: 0.4 }, wet: { share: 0.18, damp: 0.85, lamps: 1.2, clouds: 0.15, vivid: 1.15, glit: [0.18, '#cdd6ff'], seed: 4 }, grade: { bloom: 0.6, threshold: 0.8, vignette: 0.25 }, skyArea: [-36, 124, -28, 52],
@@ -37,7 +37,7 @@ export default {
     const house = (to, over) => { const l = seen.slice(0, -3).filter((n) => x + w.span(n) <= to + 0.4).slice(0, 4), n = l[Math.floor(r() * l.length)]; if (!n) return false; seen.push(...seen.splice(seen.indexOf(n), 1)); row.push(...w.row(x, x + w.span(n), { list: [n], tints: [hue()], z: over ? -9.4 : -6, step: over ? -3 : 0 })); x = w.rowEnd; return true; };
     let x = T.x0 + 2, film = x - 120; while (x < T.finishX + 44) { const over = on(x + 4, 2), n = over ? 9 : 20 + r() * 16; let e = x + 7; while (e < x + n && on(e + 4, 2) === over) e += 3; const cine = !over && x - film > 170 && w.kits.has(CINEMA) ? w.row(x, x + 9.4, { list: [CINEMA], tints: ['#fff3dc'], z: -6 }) : []; if (cine.length) { film = x; x = w.rowEnd; e = Math.max(e, x + 7); row.push(...cine); }
       const from = x, to = Math.max(e, x + 7); while (x < to - 2 && house(to, over)); x = Math.max(x, from + 5) + (r() < 0.25 ? 1.6 : 0); }
-    signs(w, row);
+    signs(w, row); w.closing(x, { list: HS, tints: WL, trees: ['tree_plane', 'tree_fig'], wall: 'side_wall_9', up: 1.1 });
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: HS, tints: WL, z: -27, step: 2 })) e.plain = true; for (let q = T.x0 - 10, k = 0; q < T.finishX + 130; q += 46, k++) w.put(k % 2 ? 'city_far_b' : 'city_far_a', { x: q, z: -46, dy: -4, order: 7 });
     if (far) w.put('tower_galata', { x: T.startX + 74, z: -34, dy: -2, order: 7 }); w.put('mosque_far', { x: T.finishX + 120, z: -96, dy: -16, order: 8 });
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: ['cafe_set', 'bicycle_city'], green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
