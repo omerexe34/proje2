@@ -174,7 +174,7 @@ function simpler(S, g, err, uvw = 1.5, keep = 0, joins = false) {
 }
 
 // What is ridden on lies in the middle of the picture: at 7 cm the eaves, the edge of a sheet and the top of a gutter board were gone (5 % of a roof), one saw into it from 10 to 20 m away
-const fine = (M) => M.kind !== 'tunnel' && !!(M.top || M.surf || M.lip || /^(roof|ramp|ride|bridge)$/.test(M.kind));
+const fine = (M) => /^(roof|bridge)$/.test(M.kind) && !/^container|_far/.test(M.name);          // (not the containers: a port full of them would cost 70 000 triangles)
 
 // After 10 ms of work the page gets a moment: the loading bar moves and touches are answered
 let busy = 0; export const breath = async () => { if (performance.now() - busy < 10) return; await new Promise((r) => setTimeout(r)); busy = performance.now(); };
