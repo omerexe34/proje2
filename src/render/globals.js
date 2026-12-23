@@ -6,7 +6,8 @@ import * as THREE from 'three';
 function flat(r, g, b, a = 255) { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; }
 export const WHITE = flat(255, 255, 255);
 export const U = {
-  uTime: { value: 0 }, uExposure: { value: 1 },
+  uTime: { value: 0 }, uExposure: { value: 1 }, uEarth: { value: 0 },      // uEarth: how much of the blue is taken out of the deep shade on the ground (`earth` in looks.json): brown soil in the shade is dark brown, not tarmac
+ 
   uWind: { value: new THREE.Vector4(1, 0.3, 0.6, 0) },             // direction xz, strength
   uFogC: { value: new THREE.Vector3(0.8, 0.86, 0.9) },             // haze and haze towards the sun, display colours
   uFogSunC: { value: new THREE.Vector3(1, 0.92, 0.8) }, uFogSun: { value: new THREE.Vector3(0.4, 0.5, -0.5).normalize() },
