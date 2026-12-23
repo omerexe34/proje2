@@ -55,6 +55,12 @@ def _tile(T, x, y, z):
     return ((T[i, j, k] * (1 - fx) + T[a, j, k] * fx) * (1 - fy) + (T[i, b, k] * (1 - fx) + T[a, b, k] * fx) * fy) * (1 - fz) + ((T[i, j, c] * (1 - fx) + T[a, j, c] * fx) * (1 - fy) + (T[i, b, c] * (1 - fx) + T[a, b, c] * fx) * fy) * fz
 
 
+@nb.njit(cache=True, fastmath=True)
+def _at(G, x, y, z):
+    x = min(max((x + HX) / V - .5, 0.), N[0] - 1.001); y = min(max((y + HY) / V - .5, 0.), N[1] - 1.001); z = min(max((z - Z0) / V - .5, 0.), N[2] - 1.001); i, j, k = int(x), int(y), int(z); a, b, c = x - i, y - j, z - k
+    return ((G[i, j, k] * (1 - a) + G[i + 1, j, k] * a) * (1 - b) + (G[i, j + 1, k] * (1 - a) + G[i + 1, j + 1, k] * a) * b) * (1 - c) + ((G[i, j, k + 1] * (1 - a) + G[i + 1, j, k + 1] * a) * (1 - b) + (G[i, j + 1, k + 1] * (1 - a) + G[i + 1, j + 1, k + 1] * a) * b) * c
+
+
 @nb.njit(parallel=True, cache=True, fastmath=True)
 def _rough(G, T, ox, oy, amp):
     """Cell noise pushes the skin out into billows; the base is flat and a little torn."""
@@ -62,8 +68,10 @@ def _rough(G, T, ox, oy, amp):
     for i in nb.prange(N[0]):
         for j in range(N[1]):
             for k in range(N[2]):
-                x, y, z = -HX + (i + .5) * V, -HY + (j + .5) * V, Z0 + (k + .5) * V; d = G[i, j, k]
-                if d < BAND * .99: e = _tile(T, x * .62 + ox, y * .62 + oy, z * .62 + .2); u = _tile(T, x * 1.7 + oy, y * 1.7 + ox, z * 1.7 + .6); h = max(0., min(1., z * 2.2 + .35)); d -= amp * h * ((e - .5) * .66 + (u - .5) * .34) * 2
+                x, y, z = -HX + (i + .5) * V, -HY + (j + .5) * V, Z0 + (k + .5) * V
+                # the balls are pushed out of shape first: no cloud shows that it was built from them
+                p = x + .26 * (_tile(T, x * .19 + ox, y * .19 + .3, z * .19 + oy) - .5); q = y + .24 * (_tile(T, x * .19 + .6, y * .19 + oy, z * .19 + ox) - .5); r = z + .18 * (_tile(T, x * .24 + oy, y * .24 + ox, z * .24 + .1) - .5) * max(0., min(1., z * 3.)); d = _at(G, p, q, r)
+                if d < BAND * .99: e = _tile(T, x * .62 + ox, y * .62 + oy, z * .62 + .2); u = _tile(T, x * 1.7 + oy, y * 1.7 + ox, z * 1.7 + .6); v = _tile(T, x * 4.3 + .2, y * 4.3 + ox, z * 4.3 + oy); h = max(0., min(1., z * 2.2 + .35)); d -= amp * h * ((e - .5) * .52 + (u - .5) * .32 + (v - .5) * .16) * 2
                 b = _tile(T, x * .8 + oy, y * .8 + .3, .5) - .5; O[i, j, k] = max(d, (.10 * b - z) * .8)
     return O
 
@@ -89,7 +97,7 @@ def _l(G, s, x, y, z):
 @nb.njit(cache=True, fastmath=True)
 def _fine(T, s, x, y, z):
     """Small billows, too fine for the voxels."""
-    return (_tile(T, x * 4.1 + .37 * s, y * 4.1, z * 4.1) - .5) * .050 + (_tile(T, x * 10.7, y * 10.7 + .37 * s, z * 10.7) - .5) * .022
+    return (_tile(T, x * 4.1 + .37 * s, y * 4.1, z * 4.1) - .5) * .060 + (_tile(T, x * 10.7, y * 10.7 + .37 * s, z * 10.7) - .5) * .032 + (_tile(T, x * 25.3 + .2, y * 25.3, z * 25.3 + .37 * s) - .5) * .013
 
 
 @nb.njit(cache=True, fastmath=True)
@@ -120,7 +128,7 @@ def _light(G, s, L, k, w):
 def shapes(T, L, seed, kinds, k=34., w=.03):
     """All shapes of a sky, lit from L: [shape, x, y, z, (distance, towards the sun, sky, ground)]."""
     G = np.zeros((len(kinds), *N, 4), np.float32)
-    for s, (tall, lobes) in enumerate(kinds): r = np.random.default_rng(seed * 101 + s); G[s, ..., 0] = _rough(_field(grow(r, tall, lobes), .035), T, r.random(), r.random(), .070); _light(G, s, np.asarray(L, np.float64), k, w)
+    for s, (tall, lobes) in enumerate(kinds): r = np.random.default_rng(seed * 101 + s); G[s, ..., 0] = _rough(_field(grow(r, tall, lobes), .035), T, r.random(), r.random(), .110); _light(G, s, np.asarray(L, np.float64), k, w)
     return G
 
 
@@ -161,7 +169,7 @@ def walk(G, T, I, dirs, L, jit, k):
             t = t0 + jit[i] * .012; st = .0125
             while t < t1 and A > .01:
                 x, y, z = ox + dx * t, oy + dy * t, oz + dz * t; d = _d(G, s, x, y, z)
-                if d > .045: t += max(st, (d - .03) * .85); continue
+                if d > .062: t += max(st, (d - .046) * .85); continue
                 h = max(0., min(1., z * 1.8)); m_ = .45 + .55 * h; f = _fine(T, s, x, y, z); e = d - f * m_; w = .062 - .040 * h; r = max(0., min(1., -e / w + .25))
                 if r > .002:
                     # what the fine billows throw on each other, then the depth of the whole cloud
