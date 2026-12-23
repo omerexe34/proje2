@@ -37,7 +37,7 @@ export class Ways {
   // ---- what a way needs besides the trail: the tunnel and the things in the way, the rival, the dayı on his moped. Fetched when it is first wanted, gone with the map
   get _things() { const d = this.pick; return !!d.loop || (d.id === 'day' && this.day.rule === 'busy'); }
   // Who the rival is, and what the player rides: when one of the two has changed there must be a new rival, or both would look the same
-  get _pair() { const b = this.g.save.d.look.bike; return `${this.rivalOf().id}|${b?.model}|${b?.paint}`; }
+  get _pair() { const b = this.g.save.d.look.bike; return `${this.rivalOf().id}|${b?.model}`; }
   get missing() { const d = this.pick, g = this.g; return !g.tour && ((this._things && !this.set) || (d.id === 'duel' && this.foe?.who !== this._pair) || (d.id === 'chase' && !g.folk?.pool.dayi)); }
   async prepare(w, old = () => w.disposed) {
     const d = this.pick, g = this.g; if (g.tour || !this.missing) return;

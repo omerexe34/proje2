@@ -2,8 +2,8 @@
 //   await wearBody(hero, { rider: 'defne', chest: 'yaris', neck: 'karbon', knee: 'sert', elbow: 'hafif', pack: 'kucuk',
 //                          colors: { Chest: [c0, c1, c2, c3], Neck: […], Pads: […], Pack: […] } }, 'assets/')
 // chest: hafif yaris zirh retro; neck: karbon; knee: hafif sert uzun; elbow: hafif sert; pack: kucuk; nothing = taken off. colors.Knee / colors.Elbow may
-// replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. At most three draw calls: the chest protector's
-// paint, the paint of all small items (they share one atlas, every vertex knows its slot) and the black trim (webbing, buckles, bolts).
+// replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. One draw call for the chest protector's
+// paint, one for each texture of the small items (every vertex knows its slot) and one for the black trim, if any.
 // While gear is worn the clothes are pressed flat below it, a braid (rig.tail) stays on top of it and a rider's own knee pads turn into a dark sleeve; all of
 // this is undone when the gear comes off. Call it after the PAINT_ materials of the rider have been painted. A newer call overtakes one that is still loading.
 import * as THREE from 'three';
@@ -40,13 +40,23 @@ function trim(m, palettes) {
 }
 
 // Joins primitives [{ g: geometry, slot }] into one skinned mesh
+// Places are stored as 16 bit numbers within a box (extras of the geometry): metres again, once, for what is worn
+function metres(g) {
+  const b = g.userData.box, P = g.attributes.position; if (!b || !P.normalized) return g; const M = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) { M[i * 3] = b[0] + P.getX(i) * b[3]; M[i * 3 + 1] = b[1] + P.getY(i) * b[3]; M[i * 3 + 2] = b[2] + P.getZ(i) * b[3]; }
+  g.setAttribute('position', new THREE.BufferAttribute(M, 3)); g.boundingBox = g.boundingSphere = null; return g;
+}
+
 function join(list, material, skeleton, name) {
   let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), color: new Uint8Array(nv * 4), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4) }, slot = new Uint8Array(nv), I = new Uint16Array(ni); let v = 0, k = 0;
-  for (const { g, slot: s } of list) { for (const n in A) { const a = g.attributes[n]; if (a.isInterleavedBufferAttribute) for (let i = 0, o = v * a.itemSize; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) A[n][o++] = a.getComponent(i, c); else A[n].set(a.array, v * a.itemSize); } const x = g.index.array; for (let j = 0; j < x.length; j++) I[k++] = x[j] + v; slot.fill(s, v, v += g.attributes.position.count); }
+  for (const { g, slot: s } of list) { for (const n in A) { const a = g.attributes[n]; if (a.isInterleavedBufferAttribute || (a.normalized && A[n] instanceof Float32Array)) for (let i = 0, o = v * a.itemSize; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) A[n][o++] = a.getComponent(i, c); else A[n].set(a.array, v * a.itemSize); } const x = g.index.array; for (let j = 0; j < x.length; j++) I[k++] = x[j] + v; slot.fill(s, v, v += g.attributes.position.count); }
   const G = new THREE.BufferGeometry(); for (const n in A) G.setAttribute(n, new THREE.BufferAttribute(A[n], n === 'uv' ? 2 : n === 'position' || n === 'normal' ? 3 : 4, n === 'color' || n === 'skinWeight')); G.setAttribute('slot', new THREE.BufferAttribute(slot, 1)); G.setIndex(new THREE.BufferAttribute(I, 1));
   const o = new THREE.SkinnedMesh(G, material); o.name = name; o.bind(skeleton, new THREE.Matrix4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
 }
+
+// Walls of vents and turned edges (alpha of the vertex colour 0) do not push or lead the clothes: they look along the body, not away from it
+const wall = (C, X, i) => C?.itemSize === 4 && Math.min(C.getW(X[i]), C.getW(X[i + 1]), C.getW(X[i + 2])) < 0.5;
 
 // The shirt under a chest protector goes along with the protector: its vertices take over the bone weights of the plate above them (fading out around its
 // edge), so no fold can come through the plates in any pose
@@ -54,7 +64,7 @@ async function follow(o, vest, names, fixed, go) {
   const A = raw(o).attributes, P = A.position, N = A.normal, J = A.skinIndex, W = A.skinWeight, nb = o.skeleton.bones.length, nn = names.length, neck = o.skeleton.bones.findIndex((b) => b.name === 'neck'), at = names.map((n) => o.skeleton.bones.findIndex((b) => b.name === n)), I = new Uint8Array(P.count * 4), S = new Uint8Array(P.count * 4);
   const C = 0.075, NEAR = 0.045, FAR = 0.058, grid = new Map(), seen = new Set(), T = [], M = [], a = V(), b = V(), c = V(), n = V(), p = V(), key = (x, y, z, s) => (Math.floor(x / s) + 512) * 1048576 + (Math.floor(y / s) + 512) * 1024 + Math.floor(z / s) + 512;
   for (const { g } of vest) { const Q = g.attributes, X = g.index.array, si = Q.skinIndex, sw = Q.skinWeight;                  // samples of the plates, at most one per 13 mm and direction
-    for (let i = 0; i < X.length; i += 3) { a.fromBufferAttribute(Q.position, X[i]); b.fromBufferAttribute(Q.position, X[i + 1]); c.fromBufferAttribute(Q.position, X[i + 2]); n.fromBufferAttribute(Q.normal, X[i]).add(p.fromBufferAttribute(Q.normal, X[i + 1])).add(p.fromBufferAttribute(Q.normal, X[i + 2])).normalize(); const k = Math.min(6, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.014))), dir = Math.round(n.x) * 9 + Math.round(n.y) * 3 + Math.round(n.z) + 13;
+    for (let i = 0; i < X.length; i += 3) { if (wall(Q.color, X, i)) continue; a.fromBufferAttribute(Q.position, X[i]); b.fromBufferAttribute(Q.position, X[i + 1]); c.fromBufferAttribute(Q.position, X[i + 2]); n.fromBufferAttribute(Q.normal, X[i]).add(p.fromBufferAttribute(Q.normal, X[i + 1])).add(p.fromBufferAttribute(Q.normal, X[i + 2])).normalize(); const k = Math.min(6, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.014))), dir = Math.round(n.x) * 9 + Math.round(n.y) * 3 + Math.round(n.z) + 13;
       for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); const once = key(p.x, p.y, p.z, 0.013) * 32 + dir; if (seen.has(once)) continue; seen.add(once); const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z, C), m = M.length; (grid.get(h) || grid.set(h, []).get(h)).push(j); for (let q = 0; q < nn; q++) M.push(0);
         for (const [e, f] of [[X[i], 1 - (u + v) / k], [X[i + 1], u / k], [X[i + 2], v / k]]) if (f) for (let q = 0; q < 4; q++) M[m + si.getComponent(e, q)] += f * sw.getComponent(e, q); } } }
   const w = new Float32Array(nb), m = new Float32Array(nn), twin = new Map();
@@ -69,8 +79,8 @@ async function follow(o, vest, names, fixed, go) {
 }
 
 // Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
-// its own copy of the positions, the undo functions are returned). Behind the knee the trousers fold when the leg bends, so they go deeper there
-const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.006, Pants: 0.006, Body: 0.011 }, LAYERS = Object.keys(ROOM);
+// its own copy of the positions, the undo functions are returned). When the leg bends, the trousers fold behind the knee and swell in front of it, so they go deeper there
+const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.006, Pants: 0.006, Body: 0.011, Arms: 0.011 }, LAYERS = Object.keys(ROOM);
 // An arm has long triangles: where its sleeve was pressed flat (short sleeves below a shoulder cup and its strap) the skin would come through beside the pressed place. There the arm gets
 // thinner than the lowest cloth around it, seen from the bone
 function sleeves(rig, A, D, id, cloth, fixed) {
@@ -81,6 +91,13 @@ function sleeves(rig, A, D, id, cloth, fixed) {
       for (let j = Math.floor(t / STEP) - 2, e = j + 4; j <= e; j++) { const L = bins.get(j); if (L) for (let h = 0; h < L.length; h += 5) if (L[h + 1] < low && Math.abs(L[h] - t) < 0.028 && p.x * L[h + 2] + p.y * L[h + 3] + p.z * L[h + 4] > 0.64) low = L[h + 1]; }
       if (low > r + 0.002) continue; const d = r - Math.max(0.014, low - 0.007); if (d > 0) { D[u * 3] += p.x * d; D[u * 3 + 1] += p.y * d; D[u * 3 + 2] += p.z * d; } } }
 }
+// Where the cloth looks without its folds: the flank of a deep fold points sideways or down, but it belongs to the front of the shirt all the same and has to go under the plate with it
+function broad(N, I, id, m) {
+  let F = new Float32Array(m * 3); const one = (F) => { for (let i = 0; i < F.length; i += 3) { const l = Math.hypot(F[i], F[i + 1], F[i + 2]) || 1; F[i] /= l; F[i + 1] /= l; F[i + 2] /= l; } return F; };
+  for (let i = 0; i < N.count; i++) { const u = id[i] * 3; F[u] += N.getX(i); F[u + 1] += N.getY(i); F[u + 2] += N.getZ(i); } one(F);
+  for (let r = 0; r < 6; r++) { const S = F.slice(); for (let i = 0; i < I.length; i += 3) for (let c = 0; c < 3; c++) { const u = id[I[i + c]] * 3, w = id[I[i + (c + 1) % 3]] * 3; for (let q = 0; q < 3; q++) { S[u + q] += F[w + q]; S[w + q] += F[u + q]; } } F = one(S); }
+  return F;
+}
 const PRESSED = new Map(), RAW = new WeakMap(), raw = (o) => RAW.get(o.geometry) || o.geometry;                      // the clothes as they were sewn, also while they are pressed
 // Gives back a function that puts the pressed clothes on (and gives back the undo functions), or null when go() says that nobody wants them any more
 async function press(rig, list, what, vest, names, go) {
@@ -88,16 +105,18 @@ async function press(rig, list, what, vest, names, go) {
   const cloth = []; rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) cloth.push(o); }); const mark = `${what}|${cloth.map((o) => raw(o).uuid).join()}`, known = PRESSED.get(mark), memo = new Map(), lay = (M) => () => cloth.filter((o) => M.has(o.name)).map((o) => put(o, M.get(o.name)));
   const put = (o, B) => { const old = o.geometry, G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.userData = old.userData; G.setDrawRange(old.drawRange.start, old.drawRange.count); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; G.setAttribute('position', new THREE.BufferAttribute(B, 3)); if (B.skin) { G.setAttribute('skinIndex', new THREE.BufferAttribute(B.skin[0], 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(B.skin[1], 4, true)); } RAW.set(G, old); o.geometry = G; return () => { if (o.geometry === G) o.geometry = old; G.dispose(); }; };
   if (known) { PRESSED.delete(mark); PRESSED.set(mark, known); return lay(known); }
-  const grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
+  const seenAt = new Set(), grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
+  // At most one sample per 5 mm and direction, however fine the triangles of the gear are
+  const fine = (q, m) => { const k = ((Math.floor(q.x / 0.005) + 2048) * 16777216 + (Math.floor(q.y / 0.005) + 2048) * 4096 + Math.floor(q.z / 0.005) + 2048) * 32 + Math.round(m.x) * 9 + Math.round(m.y) * 3 + Math.round(m.z) + 13; if (seenAt.has(k)) return true; seenAt.add(k); return false; };
   for (const { g } of list) { if (!(await go())) return null; const P = g.attributes.position, N = g.attributes.normal, I = g.index.array;                // samples: corners and centres of the outward faces
-    for (let i = 0; i < I.length; i += 3) { if (i % 1536 === 1533 && !(await go())) return null; a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]); c.fromBufferAttribute(P, I[i + 2]); n.fromBufferAttribute(N, I[i]).add(p.fromBufferAttribute(N, I[i + 1])).add(p.fromBufferAttribute(N, I[i + 2])).normalize(); const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), k = Math.min(5, Math.ceil(L / 0.012));
-      for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
+    for (let i = 0; i < I.length; i += 3) { if (i % 1536 === 1533 && !(await go())) return null; if (wall(g.attributes.color, I, i)) continue; a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]); c.fromBufferAttribute(P, I[i + 2]); n.fromBufferAttribute(N, I[i]).add(p.fromBufferAttribute(N, I[i + 1])).add(p.fromBufferAttribute(N, I[i + 2])).normalize(); const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), k = Math.min(12, Math.ceil(L / 0.012));
+      for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); if (fine(p, n)) continue; const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
   const knee = rig.rest?.shinR?.p, moved = new Map(), garments = [], key3 = (x, y, z) => Math.round(x * 5e3) * 1e9 + Math.round(y * 5e3) * 4e4 + Math.round(z * 5e3);
   rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) garments.push(o); });
-  for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { const base = ROOM[o.name], high = { Jersey: 0.036, Pads: 0.032 }[o.name] || 0.022, loose = o.name === 'Jersey' && vest.length ? (rig.rest?.neck?.p.y ?? 0) - 0.16 : -9, reach = { Jersey: 0.026, Pants: 0.02 }[o.name] || 0.013, old = raw(o), A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(), J = old.attributes.skinIndex, fixed = (i) => /^(tail|head)/.test(o.skeleton.bones[J.getX(i)].name), wide = o.name === 'Body' ? 2 : 1; let hit = false;
+  for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { const base = ROOM[o.name], high = { Jersey: 0.036, Pads: 0.032 }[o.name] || 0.022, loose = o.name === 'Jersey' && vest.length ? (rig.rest?.neck?.p.y ?? 0) - 0.16 : -9, reach = { Jersey: 0.026, Pants: 0.02 }[o.name] || 0.013, old = raw(o), A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(), J = old.attributes.skinIndex, fixed = (i) => /^(tail|head)/.test(o.skeleton.bones[J.getX(i)].name), skin = o.name === 'Body' || o.name === 'Arms', wide = skin ? 2 : 1; let hit = false;
     for (let i = 0; i < A.count; i++) { const k = key3(A.getX(i), A.getY(i), A.getZ(i)); let j = seen.get(k); if (j === undefined) seen.set(k, j = seen.size); id[i] = j; }        // vertices that share a place move together
-    const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m);
-    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); const room = base + (knee && o.name === 'Pants' ? 0.007 * Math.max(0, 1 - Math.max(0, Math.abs(p.y - knee.y) - 0.1) / 0.05) * Math.min(1, Math.max(0.3, (knee.x - p.x) / 0.03 + 0.5)) : 0); const over = p.y < loose ? 0.058 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
+    const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m), wideN = loose > -9 ? broad(N, old.index.array.subarray(0, old.userData.lists?.full[1]), id, m) : null;
+    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); if (wideN && p.y < loose) n.fromArray(wideN, u * 3); const room = base + (knee && o.name !== 'Jersey' ? 0.024 * Math.max(0, 1 - Math.max(0, Math.abs(p.y - knee.y) - 0.035) / 0.055) : 0); const over = p.y < loose ? 0.058 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
 
       for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)); if (L) for (const j of L) {
         const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < agree) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > reach || d > over * (1 - l / reach) + 0.003 || d + room <= 0) continue;
@@ -115,7 +134,7 @@ async function press(rig, list, what, vest, names, go) {
     for (let i = 0, last = -1; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (u <= last || !moved.size) continue; last = u; if (fixed(i)) continue; p.fromBufferAttribute(A, i); let best = D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2, at = null, by = 0;      // what lies under a pressed layer goes down with it
       for (let q = -wide; q <= wide; q++) for (let r = -wide; r <= wide; r++) for (let s = -wide; s <= wide; s++) for (const e of moved.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)) || []) { const f = Math.min(1, 1.6 - Math.hypot(p.x - e[0], p.y - e[1], p.z - e[2]) / 0.028 / wide) * (wide > 1 ? 1.4 : 1); if (f <= 0) continue; const l = f * f * (e[3] ** 2 + e[4] ** 2 + e[5] ** 2); if (l > best) { best = l; at = e; by = f; } }
       if (at) { if (wide > 1) by = Math.max(by, Math.min(by, 1) * 0.026 / Math.hypot(at[3], at[4], at[5])); D[u * 3] = at[3] * by; D[u * 3 + 1] = at[4] * by; D[u * 3 + 2] = at[5] * by; } }
-    if (o.name === 'Body' && memo.has('Jersey')) sleeves(rig, A, D, id, memo.get('Jersey'), fixed);
+    if (skin && memo.has('Jersey')) sleeves(rig, A, D, id, memo.get('Jersey'), fixed);
     for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last) continue; last = u; const x = D[u * 3], y = D[u * 3 + 1], z = D[u * 3 + 2]; if (x * x + y * y + z * z < 1e-7) continue; p.fromBufferAttribute(A, i); const h = key(p.x, p.y, p.z); (moved.get(h) || moved.set(h, []).get(h)).push([p.x, p.y, p.z, x, y, z]); }
     const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } if (o.name === 'Jersey' && vest.length) if (!(B.skin = await follow(o, vest, names, fixed, go))) return null; memo.set(o.name, B); }
   PRESSED.set(mark, memo); if (PRESSED.size > 10) PRESSED.delete(PRESSED.keys().next().value); return lay(memo);
@@ -141,12 +160,12 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   const find = (item) => kit.getObjectByName(`${item}__${rider}`) || kit.getObjectByName(`${item}__kaan`), want = []; if (chest) want.push(['chest_' + chest, -1]); if (neck) want.push([`neck_${neck}${chest ? '_over' : ''}`, 0]); for (const s of ['R', 'L']) { if (knee) want.push([`knee_${knee}_${s}`, 1]); if (elbow) want.push([`elbow_${elbow}_${s}`, 2]); } if (pack) want.push(['pack_' + pack, 3]);
   if (kit && S) await S.put('hero', want.map((w) => find(w[0])));       // the pictures of what is worn, before anything is taken off
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
-  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: m.geometry, slot: Math.max(slot, 0) }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
+  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: metres(m.geometry), slot: Math.max(slot, 0), mat: m.material, vest: slot < 0 }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   for (const w of want) take(...w);
   // The clothes are pressed while the old gear is still on, with a moment for the page every now and then (it is the longest calculation of the game: the workshop stood still for it)
   // A piece of work: 24 ms, or as long as the picture between two pieces takes, so that the new guard is never more than about twice as late
   let at = performance.now(), piece = 24; const go = async () => { const t = performance.now(); if (t - at > piece) { await new Promise((ok) => setTimeout(ok)); at = performance.now(); piece = Math.min(100, Math.max(24, at - t)); } return hero._bodyTurn === turn; };
-  const lay = kit && (await press(rig, [...big, ...small, ...black], want.map((w) => w[0]).join(), chest ? [...big, ...black.slice(0, 1)] : [], kit.userData.bones, go)); if (kit && !lay) return null;
+  const lay = kit && (await press(rig, [...big, ...small, ...black], want.map((w) => w[0]).join(), [...big, ...black.filter((e) => e.vest)], kit.userData.bones, go)); if (kit && !lay) return null;
   hero._bodyGear?.(); hero._bodyGear = null;
   const shirt = []; rig.root.traverse((o) => { if (o.name === 'Jersey') shirt.push({ g: o.geometry }); });       // measured before the clothes are pressed flat
   if (!kit) { hero._bodyGear = guardTail(rig, shirt); return null; }
@@ -158,7 +177,8 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   // Shells and straps show their inside where they stand off the leg (seen from behind one looks into the top of a guard on a bent knee); their shadow stays the same
   const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; c.side = THREE.DoubleSide; c.shadowSide = THREE.BackSide; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;
   if (big.length) { const c = col('Chest'), m = own(src.big, 'PAINT_Chest'); applyPaint(m, chest === 'retro' ? [IVORY, c[0], c[1], c[2]] : c); trim(m, null); out.push(join(big, m, skeleton, 'ChestGear')); }
-  if (small.length) { const m = own(src.small, 'M_BodyGear'); applyPaint(m); trim(m, SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c)))); out.push(join(small, m, skeleton, 'BodyGear')); }
+  const pal = SLOTS.flatMap((n) => col(n).map((c) => new THREE.Color(c))), kinds = new Map(); for (const e of small) (kinds.get(e.mat) || kinds.set(e.mat, []).get(e.mat)).push(e);
+  for (const [k, L] of kinds) { const m = own(k, 'M_BodyGear'); applyPaint(m); m.userData.pal = pal; trim(m, pal); out.push(join(L, m, skeleton, 'BodyGear')); }
   if (black.length) out.push(join(black, own(src.black, 'M_Black'), skeleton, 'BodyTrim'));
   const holder = new THREE.Group(); holder.name = 'Bodygear'; holder.add(...out); rig.root.add(holder); heroShade(holder); back.push(...lay());
   back.push(guardTail(rig, [...shirt, ...big, ...(neck ? small.filter((e) => e.slot === 0) : [])]) || (() => {}));

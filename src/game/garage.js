@@ -35,8 +35,8 @@ export const SLOTS = [
 ];
 // The bikes (assets/models/bike_<id>.glb); the first one with a finished file is what everybody starts with
 export const BIKES = [
-  { id: 'dh', name: 'Boran', line: 'Alüminyum, yüksek pivotlu', price: 0 }, { id: 'v', name: 'Yaman', line: 'Tam karbon yarış gövdesi', price: 0 },
-  { id: 't', name: 'Zıpkın', line: 'Uzun, düz çizgili karbon', price: 0 }, { id: 'c', name: 'Fişek', line: 'Karbon ön, ham metal arka', price: 0 },
+  { id: 'dh', name: 'Boran', line: 'Alüminyum, yüksek pivotlu', price: 0, paint: 'f-dh' }, { id: 'v', name: 'Yaman', line: 'Tam karbon yarış gövdesi', price: 0, paint: 'f-v' },
+  { id: 't', name: 'Zıpkın', line: 'Uzun, düz çizgili karbon', price: 0, paint: 'f-t' }, { id: 'c', name: 'Fişek', line: 'Karbon ön, ham metal arka', price: 0, paint: 'f-c' },
 ].filter((b) => READY.bikes.includes(b.id));
 // The bike that is ridden: one that is only being looked at in the shop, the one of a test ride, or the player's own (neither of the first two is ever stored)
 export const bikeOf = (save) => { const id = save.tryBike || save.trial || save.d.look.bike?.model; return (BIKES.find((b) => b.id === id) || BIKES[0]).id; };
@@ -44,7 +44,7 @@ export const bikeOf = (save) => { const id = save.tryBike || save.trial || save.
 export const HUB_SOUNDS = [{ id: 'tok', name: 'Cırcır', line: 'Kalın, tok tıkırtı', price: 0 }, { id: 'ari', name: 'Arı', line: 'İnce, arı gibi vızıltı', price: 0 }, { id: 'sessiz', name: 'Sessiz', line: 'Kulağını dayarsan duyulur', price: 0 }];
 export const hubOf = (save) => Math.max(0, HUB_SOUNDS.findIndex((h) => h.id === save.d.look.bike?.hub));
 // Bike paint: [frame, second, accent, lettering] and the finish of each (FINISH in src/render/shine.js); fork, rim, springs, bare metal and fork tubes as they
-// go with it. The first one is the factory team's
+// go with it
 const P = (id, name, c, f, more) => ({ id, name, c, f, ...more });
 const GOLD = '#d9a24a', SMOKE = '#3a3d42', STEEL = '#c9ced4';
 export const BIKE_PAINT = [
@@ -58,6 +58,13 @@ export const BIKE_PAINT = [
   P('yayla', 'Yayla', ['#0c4a34', '#f0e4c8', '#c08d45', '#f8efd8'], ['metalik', 'parlak', 'saten_metal', 'parlak'], { fork: ['#0b0c0e', '#f0e4c8', '#0c4a34', '#f8efd8'], accent: '#c08d45', spring: '#f0e4c8', tube: GOLD }),
   P('seker', 'Lokum', ['#ff4d9d', '#1b1246', '#2fe0d6', '#ffffff'], ['sedef', 'metalik', 'parlak', 'parlak'], { fork: ['#1b1246', '#ff4d9d', '#2fe0d6', '#ffffff'], accent: '#2fe0d6', spring: '#ff4d9d', tube: '#9a6fd8' }),
   P('bogaz', 'Boğaz', ['#1c5fe0', '#050d1f', '#ff7d1c', '#ffffff'], ['krom', 'parlak', 'parlak', 'parlak'], { fork: ['#050d1f', '#1c5fe0', '#ff7d1c', '#ffffff'], accent: '#ff7d1c', spring: '#ff7d1c', tube: STEEL }),
+];
+// What a bike wears when it leaves the factory. Every bike has a colour of its own, so that nobody takes one for another; no other bike can get it
+export const FACTORY = [
+  P('f-v', 'Zeytin', ['#4d5326', '#0b0c0d', '#e8f21c', '#e8f21c'], ['parlak', 'saten', 'parlak', 'parlak'], { fork: ['#0c0d0f', '#0c0d0f', '#8d9299', '#b9bec4'], rim: ['#0c0d0e', '#0c0d0e', '#d8141c', '#e8f21c'], accent: '#17191c', spring: '#101113', tube: GOLD }),
+  P('f-t', 'Turkuaz', ['#10bcc8', '#0b0d0f', '#0d1416', '#0d1416'], ['parlak', 'parlak', 'saten', 'parlak'], { fork: ['#0b0c0e', '#0b0c0e', '#c98f3c', '#d9dde1'], rim: ['#0d0e10', '#70767d', '#70767d', '#f2f3f4'], accent: '#1a1c1f', spring: '#0d0e10', tube: GOLD }),
+  P('f-dh', 'Ham alüminyum', ['#b9bec3', '#121417', '#d3202a', '#121417'], ['saten_metal', 'saten', 'parlak', 'parlak'], { fork: ['#15171a', '#d3202a', '#c9ced4', '#f2f3f4'], rim: ['#17191c', '#c9ced4', '#d3202a', '#f2f3f4'], accent: '#d3202a', spring: '#d3202a', tube: SMOKE }),
+  P('f-c', 'Kor', ['#f26a12', '#141518', '#ffffff', '#ffffff'], ['parlak', 'karbon', 'parlak', 'parlak'], { fork: ['#ffffff', '#f26a12', '#141518', '#141518'], rim: ['#121316', '#f26a12', '#ffffff', '#ffffff'], accent: '#f26a12', spring: '#ffffff', tube: STEEL }),
 ];
 // The paint of a trail, for whoever has done its three tasks (tasks.js): colours that belong to the place
 export const TRAIL_PAINT = [
@@ -74,7 +81,9 @@ export const TRAIL_PAINT = [
   P('sarialan', 'Sarıçam', ['#f0b90b', '#2a2016', '#f7f1dc', '#2a2016'], ['metalik', 'karbon', 'parlak', 'parlak'], { fork: ['#2a2016', '#f0b90b', '#f7f1dc', '#f7f1dc'], accent: '#f7f1dc', spring: '#f0b90b', tube: SMOKE }),
   P('karakoy', 'Vapur', ['#f5f1e4', '#12161c', '#f2b51d', '#12161c'], ['parlak', 'parlak', 'parlak', 'parlak'], { fork: ['#12161c', '#f5f1e4', '#f2b51d', '#f5f1e4'], accent: '#f2b51d', spring: '#f2b51d', tube: STEEL }),
 ].map((p) => ({ ...p, id: 'p-' + p.id, trail: p.id }));
-export const paintById = (id) => BIKE_PAINT.find((p) => p.id === id) || TRAIL_PAINT.find((p) => p.id === id) || BIKE_PAINT[0];
+export const paintById = (id) => FACTORY.find((p) => p.id === id) || BIKE_PAINT.find((p) => p.id === id) || TRAIL_PAINT.find((p) => p.id === id) || FACTORY[0];
+// The paint of a bike: its factory's until the player paints it, and every bike keeps its own (`paint` = one for whatever is ridden: tools and the rival)
+export const paintOf = (save, id = bikeOf(save)) => { const b = save.d.look.bike; return b?.paint || b?.paints?.[id] || BIKES.find((o) => o.id === id)?.paint || FACTORY[0].id; };
 // The paint as the bike wants it (setPaint in src/render/bikeRig.js)
 export const bikeScheme = (p) => ({ Frame: p.c, Fork: p.fork, Rim: p.rim || ['#101113', p.c[0], p.c[2], p.c[3]], Accent: [p.accent], Spring: [p.spring], Stanchion: [p.tube], fin: { Frame: p.f, Fork: p.forkFin || ['parlak'], Rim: ['saten', 'parlak', 'parlak', 'parlak'], Spring: ['parlak'] } });
 // The tabs of the garage; `body`: is the model file with protectors there?
@@ -84,11 +93,11 @@ export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
 // What each rider wears before the player changes anything: one team in asphalt, white and orange red, like the pictures of the menu
 export const DEFAULT_LOOK = {
-  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'fabrika'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
-  defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: ['hafif', 'gece'], pack: null },
-  baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
+  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'fabrika'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'fabrika'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
+  defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'kutup'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: ['hafif', 'gece'], pack: null },
+  baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kum'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
   deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'kor'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
-// → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
-export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }
+// → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored); save.bare (never stored either): where the rider is chosen he shows his head without helmet and goggles
+export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null), ...(save.bare && rider === save.d.look.rider ? { helmet: null, goggles: null } : null) }; }
 export const isFree = (rider, slot, item) => DEFAULT_LOOK[rider]?.[slot]?.[0] === item;

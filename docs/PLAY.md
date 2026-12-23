@@ -31,6 +31,7 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 
 ## What riding is worth
 
+* Every trail has one **great jump**, the one that pays most (`Game._great`): time slows down there for everybody, with a trick or without. Elsewhere it does so only for a flight of more than 2.3 s with a trick in it.
 * A landing pays ×1.5 when it is perfect, ×0.9 good, ×0.5 sketchy. Perfect also asks for 0.2 s of calm before the wheels touch (`CALM` in `tricks.js`): that is what tells riding from pressing everything.
 * With full help points are worth half (`WORTH`), and after 5 s without a thumb on the glass (`NAP` in `run.js`) the bike only rolls along, beside the gears: it arrives, late and without stars.
 * Gears of a race that was left are paid once per trail until it has been ridden to its end (`Game.part()`): starting again and again brings nothing more.
@@ -53,7 +54,7 @@ Hunters never pass the back wheel. Because the camera stands behind the rider, `
 
 ## Goals, levels, every day (`src/game/goals.js`)
 
-Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
+Three goals at a time out of `POOL`, each in three sizes; a finished one is replaced after the ride. On Kolay the game keeps the rider on the street, so no goal asks for a wall or a roof there (`_can()`). Goals and rides bring experience, a level every now and then, a present with it. One present per day, seven steps, a missed day costs nothing. The trail of the day changes at midnight. All words are in the tables of that file.
 
 * **Tasks of the trails** (`src/game/tasks.js`): three for every trail, one of them in another way to play. They stay until they are done, each brings `TASK_PAY` gears, all three the paint of that trail (`TRAIL_PAINT` in `garage.js`), which nobody can buy. `at` and `all` are titles of `features` in the trail's file: whoever renames a jump there has to do it here too (`tools/try/logic.mjs list` tells).
 * **Aim of the week** (`WEEKS` in `goals.js`): one of four, from Monday to Sunday, always to be reached by going to other trails or trying other ways to play. Nothing is lost when a week passes.

@@ -71,7 +71,7 @@ def _thumb_ik(s, goal, move, nail, spec):
     """The thumb lies over a finger ('index', 'middle', 'index+middle') with its inside, or its tip goes to a point (dict(tip=, out=)); round a bar (spec['bar'] = middle, direction, radius) it keeps clear of it."""
     from scipy.optimize import least_squares
     from scipy.spatial.transform import Rotation
-    q = [s.J[1, k] for k in range(1, 5)]; act = lambda M, x: M[0] @ x + M[1]; k = np.linalg.norm(s.J[3, 1] - s.w) / .0966; rt, rf = .0105 * k, .0082 * k; bar = spec.get('bar'); segs = []
+    q = [s.J[1, k] for k in range(1, 5)]; act = lambda M, x: M[0] @ x + M[1]; k = np.linalg.norm(s.J[3, 1] - s.w) / .0966; rt, rf = .0105 * k, .0082 * k; bar = spec.get('bar'); segs = []; knee = None; rt *= .70 if bar is None and isinstance(goal, str) and '+' in goal else 1          # (in a fist it is pressed flat on the fingers)
     for f in range(2, 6):
         a = [act(move[f, 0], s.J[f, 1])] + [act(move[f, i], s.J[f, i + 2]) for i in range(3)]; segs += [(a[i], a[i + 1]) for i in range(3)]
     if isinstance(goal, dict): tip, out = np.asarray(goal['tip'], float), nrm(np.asarray(goal['out'], float))
@@ -80,6 +80,7 @@ def _thumb_ik(s, goal, move, nail, spec):
         for f in fs:
             i = 2 if bar is not None else 1; a, b = act(move[f, i], s.J[f, i + 1]), act(move[f, i], s.J[f, i + 2]); m = a + (b - a) * (.45 if bar is not None else .5); c = bar[0] + bar[1] * ((m - bar[0]) @ bar[1]) if bar is not None else (act(move[f, 0], s.J[f, 1]) + act(move[f, 0], s.J[f, 2])) / 2; u = m - c; ax = nrm(b - a); u = nrm(u - (u @ ax) * ax); pts.append(m + u * (rf + rt * .75)); o.append(u)
         tip, out = np.mean(pts, 0), nrm(np.mean(o, 0))
+        if bar is None and len(fs) > 1: tip, knee = pts[-1] + (pts[0] - pts[-1]) * .15, pts[0]                 # a fist: the thumb crosses the first finger with its joint and ends under the next
     lat0 = lambda M, i: nrm(np.cross(nrm(act(M, q[i + 1]) - act(M, q[i])), nrm(M[0] @ nail)))
     def chain(x):
         R = Rotation.from_rotvec(s.R0 @ x[:3]).as_matrix(); M = (R, q[0] - R @ q[0]); Ms = [M]
@@ -90,13 +91,14 @@ def _thumb_ik(s, goal, move, nail, spec):
         t = np.linspace(0, 1, 5); A = a + (b - a) * t[:, None]; B = c + (d - c) * t[:, None]; return np.sqrt(((A[:, None] - B[None]) ** 2).sum(2).min())
     def res(x):
         Ms = chain(x); p = [q[0], act(Ms[0], q[1]), act(Ms[1], q[2]), act(Ms[2], q[3])]; pad = p[3] + (p[2] - p[3]) * .25; e = [*((pad - tip) * 260), *(np.cross(nrm(Ms[2][0] @ nail), out) * .9), (1 - nrm(Ms[2][0] @ nail) @ out) * .9, *(x[:3] * .28), (x[3] - .35) * .35, (x[4] - .45) * .35]
+        if knee is not None: e[3:7] = [v * .35 for v in e[3:7]]; e += [*((p[2] - knee) * 90)]
         for a, b in ((p[1], p[2]), (p[2], p[3])):
             for c, d in segs[:9]: e.append(max(rt + rf - gap(a, b, c, d), 0) * 420)
             if bar is not None:
                 t = np.linspace(.1, 1, 5)[:, None]; w = a + (b - a) * t - bar[0]; w = w - (w @ bar[1])[:, None] * bar[1]; g = np.linalg.norm(w, axis=1) - bar[2] - rt; e += [*(np.minimum(g, 0) * 500), *(np.maximum(g, 0) * 25)]
         return np.array(e)
     best = None; cr = 1 if np.cross(s.x, s.y) @ s.z > 0 else -1
-    for g0 in ((cr * .7, -cr * .1, cr * .3), (cr * 1.1, cr * .2, cr * .5), (cr * .4, -cr * .5, cr * .2)):
+    for g0 in ((cr * .7, -cr * .1, cr * .3), (cr * 1.1, cr * .2, cr * .5), (cr * .4, -cr * .5, cr * .2), *([] if knee is None else [(cr * .9, cr * .6, cr * 1.0), (cr * .3, cr * .5, -cr * .4), (-cr * .3, cr * .4, cr * .3)])):
         o = least_squares(res, [*g0, .5, .6], bounds=([-1.6] * 3 + [-.1, -.15], [1.6] * 3 + [1.05, 1.25]), max_nfev=120)
         if best is None or o.cost < best.cost: best = o
     x = best.x; return chain(x)[0], (0, 0, x[3] * 57.3, x[4] * 57.3)

@@ -4,14 +4,14 @@ import { U, FOG_V, patch } from './globals.js';
 import { Hero } from './hero.js';
 import { show } from './lists.js';
 import { uncast } from './caster.js';
-import { BIKE_PAINT, BIKES, RIDERS } from '../game/garage.js';
+import { BIKES, RIDERS } from '../game/garage.js';
 import { clamp, clamp01, lerp, smooth01 } from '../core/math.js';
 
 const WIDE = 0.98, LONG = 2.15, CLEAR = 1.55;      // from the middle of one bike to the middle of the other when they are level; so far apart along the street nothing of them touches; aside of the line of sight when he rides just before the camera
 export class Foe {
-  // look: what the player rides; the rival gets another colour, so that nobody mixes them up
+  // look: what the player rides; the rival has another bike in the colours of its factory, so that nobody mixes them up
   static async create(world, rider, look = {}) {
-    const f = new Foe(world), mine = BIKE_PAINT.findIndex((p) => p.id === look?.paint), paint = BIKE_PAINT[(Math.max(0, mine) + 3 + RIDERS.findIndex((r) => r.id === rider)) % BIKE_PAINT.length].id, model = BIKES.find((b) => b.id !== look?.model)?.id || BIKES[0].id;
+    const f = new Foe(world), others = BIKES.filter((b) => b.id !== look?.model), { id: model, paint } = others[Math.max(0, RIDERS.findIndex((r) => r.id === rider)) % others.length] || BIKES[0];
     f.save = { d: { look: { rider, number: '', bike: { ...look, model, paint }, riders: {} } }, tryOn: null }; const h = f.hero = await Hero.create(world, { rider, bike: model }); h.detail = 'ride'; h.group.name = 'Foe'; h.setVisible(false);
     const { dress } = await import('./gear.js'); await dress(h, f.save); show(h.group, 'ride'); uncast(h); h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; }); f.veil(); return f;      // (the shadow map holds only the player; under him lies a soft shadow)
   }

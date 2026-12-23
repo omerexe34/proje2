@@ -1,0 +1,195 @@
+// The wet street of phones (WET 1 and 2). It looks like the one of the strong devices (wet.js), but whatever can be looked up is looked up (pond.js) instead of being worked out for every pixel: the
+// street is half of the picture, and on the chip of a phone it alone cost four times as much as everything else together. Measure with tools/chip before anything is added here.
+// What the corners of the street and its pixels both need: the mirrored sky (e: how high the ray goes, cl: share of the clouds, rim: how far the edge of the slopes is moved), and how much is mirrored at all
+const SKY = /* glsl */`
+mediump float ease( mediump float x ) { x = clamp( x, 0.0, 1.0 ); return x * x * ( 3.0 - 2.0 * x ); }
+mediump vec3 ease( mediump vec3 x ) { x = clamp( x, 0.0, 1.0 ); return x * x * ( 3.0 - 2.0 * x ); }
+mediump vec3 skyLite( mediump float e, mediump float rz, mediump float cl, mediump float rim ) {
+  mediump float up = clamp( e * 1.5 - 0.15, 0.0, 1.0 ); mediump vec3 m = mix( uSkyC[ 1 ], uSkyC[ 2 ], up * ( 2.0 - up ) );
+  #if WET > 1
+    #ifdef MUD
+      m = mix( m * vec3( 0.80, 0.84, 0.90 ), uSkyC[ 1 ] * 1.05, float( uMirX.w ) * cl ); m = mix( uSkyC[ 0 ] * 0.60, m, ease( ( e - uGlitC.w - 0.02 - 0.42 * abs( rz ) - rim ) * 8.333 ) );
+    #else
+      m = mix( m, uSkyC[ 1 ] * 1.05, float( uMirX.w ) * cl );
+    #endif
+  #elif defined( SEE )
+    m = mix( m, uSkyC[ 1 ] * 1.05, cl );
+  #endif
+  m = mix( uSkyC[ 0 ], m, ease( ( e - uGlitC.w + 0.05 ) * 6.25 ) );
+  #ifdef RAIN
+    m *= 1.0 + 1.4 * uRain.y;      // lightning
+  #endif
+  return m;
+}
+mediump float fresnel( mediump float cs ) {
+  mediump float f = 1.0 - cs, x = f * f;
+  #ifdef MUD
+    f = x * ( 0.35 + 0.65 * f );
+    #ifdef CLEAR
+      return 0.10 + 0.84 * f;
+    #else
+      return 0.07 + 0.76 * f;
+    #endif
+  #else
+    f *= x * ( 0.5 + 0.5 * f );
+    #ifdef SEE
+      return 0.32 + 0.68 * f;
+    #else
+      return 0.10 + 0.90 * f;
+    #endif
+  #endif
+}`;
+// What hardly changes from one corner of the street to the next is worked out there: the ray that damp ground throws back and the distance, the sky it shows and how strongly, how far beside the sun it goes
+export const WET_LITE_V = /* glsl */`
+uniform highp vec4 uMirX; uniform mediump vec4 uGlitC; uniform mediump vec3 uSkyC[ 3 ], uGlit;
+#ifdef RAIN
+  uniform mediump vec3 uRain;
+#endif
+varying highp vec4 vRay; varying mediump vec4 vDamp; varying mediump vec2 vSun;
+${SKY}
+void wetCorner( highp vec3 p, highp float slope ) {
+  highp vec3 d = p - cameraPosition, n = normalize( vec3( - slope, 1.0, 0.0 ) ); highp float q = max( length( d ), 0.01 ); d /= q; highp float cs = max( - dot( d, n ), 0.02 ); highp vec3 r = d + 2.0 * cs * n; r.y = max( r.y, 0.005 );
+  vRay = vec4( r, q ); vDamp = vec4( skyLite( r.y, r.z, WET > 1 ? CLOUDS : 0.0, 0.0 ), fresnel( cs ) ); vSun = vec2( ( r.x * uGlit.z - r.z * uGlit.x ) / max( length( r.xz ), 0.05 ), ease( ( 0.80 - cs ) * 1.818 ) );
+}`;
+export const WET_LITE = /* glsl */`
+varying highp vec4 vRay; varying mediump vec4 vDamp; varying mediump vec2 vSun; uniform mediump sampler2D uPond;
+#ifdef RAIN
+  uniform mediump sampler2D uDrops; uniform mediump vec3 uRain;
+#endif
+#ifdef MUD
+  uniform mediump sampler2D uLumps, uRuts;
+#endif
+// how dark standing water makes the ground, how smooth it lies, how many sparks (pale stone: shallow, clear water through which one sees it. As dark as on cobbles it would look like poured cement)
+#ifdef SEE
+  const mediump float DEEP = SEE, CALM = 0.014, MANY = 0.55;
+#else
+  const mediump float DEEP = 0.45, CALM = 0.004, MANY = 1.0;
+#endif
+${SKY}
+#if WET > 1
+  // Where the ray r (unit length) from p meets the plane of the house fronts, the unrolled picture of the surroundings is read there (see fronts in wet.js). Colours x alpha, alpha: 0 = sky
+  mediump vec4 fronts( highp vec3 p, highp vec3 r, mediump float dist, mediump float pool, mediump float ripple ) {
+    bool left = r.z < 0.0, stone = pool < 0.5; highp vec4 S = left ? uMirL : uMirR; highp float dz = max( abs( S.x - p.z ), 0.4 ), t = min( dz / max( abs( r.z ), stone ? 0.025 : ROUGH ), 140.0 ), q = t / dz, y = ( r.y - vWet.z * r.x ) * t;
+    highp float u = clamp( ( p.x + r.x * t - uMirX.x ) * uMirX.y, 0.0, uMirX.z - 0.0001 ), row = floor( u ), k; highp vec2 at = vec2( uMirV.x + ( u - row ) * uMirV.y, 0.0 );
+    if( stone ) { at.y = uMirG.x - ( left ? row : row + uMirX.z ) * uMirG.y; k = min( uMirG.w * t * q, 15.0 ); }
+    else { at.y = 1.0 - S.y - row * S.z - S.w * ( 1.0 - clamp( ( y - uMirV.z ) * uMirV.w, 0.0, 1.0 ) ); k = ( dist + t ) * max( S.w * 0.030, 0.0025 * q ) + ROUGH * 100.0 + ripple * min( uMirG.w * t * q, 9.0 ); }
+    mediump vec4 m = textureLod( uMir, at, stone ? sqrt( k ) : log2( 1.0 + k ) ); mediump float far = t * 0.01; if( stone ) { m *= clamp( 1.36 - 0.0909 * float( y ), 0.0, 1.0 ); m.rgb *= uMirG.z; }
+    mediump float h = far * uFogP.x * 140.0; h = h * ( 1.0 + 0.5 * h ); m.rgb = mix( m.rgb, uFogC * m.a, h / ( 1.0 + h ) ); return m * clamp( 2.17 - 1.67 * far, 0.0, 1.0 );
+  }
+#endif
+#ifdef RAIN
+  // Rings of the rain: every set of drops falls during the first part of its turn, and when the last ring has run out the whole set jumps to another place. xy: slope, z: how much a ring shakes the picture
+  mediump vec3 rings( highp vec2 p, mediump float e ) {
+    mediump vec3 s = vec3( 0.0 ); for( int i = 0; i < 2; i ++ ) {
+      highp float T = uTime * 0.85 + 0.5 * float( i ), k = floor( T ); mediump float f = i > 0 ? 3.0 : 2.1; mediump vec4 q = texture2D( uDrops, p * ( f * 0.125 ) + k * vec2( 0.7549, 0.5698 ) + 0.37 * float( i ) );
+      mediump float t = clamp( ( float( T - k ) - 0.42 * q.a ) * 1.7241, 0.0, 1.0 ), b = 0.010 + 0.015 * t, g = max( b, e ), w = ( q.r * 0.714 - 0.02 - 0.34 * sqrt( t ) ) / ( f * g ), o = w + 3.2; mediump vec2 a = max( 1.0 - 0.115 * vec2( w * w, o * o ), 0.0 ); a *= a; a *= a * vec2( 1.0, 0.55 );
+      s += vec3( ( q.gb * 2.0 - 1.0 ) * ( w * a.x + o * a.y ), a.x + a.y ) * ( t > 0.0 && fract( q.a * 7.7 ) < uRain.x * 1.15 ? ( 1.0 - t * t ) * b / ( b + 2.0 * e ) : 0.0 );
+    } return s * vec3( 0.22, 0.22, 0.3 );
+  }
+#endif
+// Sparks of the sun on water: every little field of the ground has one, somewhere in it, and each lights up in its own time (many: how many of them at the same moment)
+mediump float sparks( highp vec2 p, highp vec3 v, mediump float many, mediump float dist ) {
+  p = abs( v.x ) > abs( v.z ) ? p : p.yx; mediump float o = 0.0, low = max( - float( v.y ), 0.17 ), px = 0.0006 * dist;
+  for( int i = 0; i < WET; i ++ ) {
+    highp vec2 g = p * vec2( 2.546479, 7.639437 ) + ( i > 0 ? vec2( 0.47, 17.53 ) : vec2( 0.0 ) ), id = floor( g ); mediump vec2 f = g - id; ivec2 n = ivec2( id ); n += ivec2( n.y * 37 + i * 91, n.x * 11 ); mediump float a = texelFetch( uPond, n & 255, 0 ).a, b = fract( a * 37.7 ), c = fract( a * 91.3 );
+    f = ( f - 0.27 - 0.46 * vec2( a, b ) ) * vec2( 39.2699 * low, 6.0 ); mediump float r = 0.30 + 0.80 * c * c * c + 100.0 * px, s = max( 1.0 - dot( f, f ) / ( r * r ), 0.0 ), w = abs( float( fract( uTime * ( 0.25 + 0.6 * a ) + 3.0 * c ) ) * 2.0 - 1.0 );
+    o += s * s * ease( ( w - 1.0 + 0.9 * many ) * 5.0 ) * ( 0.25 + 1.25 * b * b );
+  }
+  return o;
+}
+// c: the lit ground, t: its picture (alpha: shade), sun: share of the sun here without the shadow of the hero, lit: 0 in that shadow
+mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump float sun, mediump float lit ) {
+  if( vWet.x < 0.02 ) return c;
+  #if WET > 1
+    mediump vec4 g = texture2D( uWet, us );
+  #else
+    mediump float gz = vP.z + 0.9; gz = max( 1.0 - 0.0875 * gz * gz, 0.0 ); gz *= gz; mediump vec4 g = vec4( vWet.w, vWet.x * 2.0 - 1.0, uWetK.x, uPolish * gz * gz );
+  #endif
+  // relief: joints are dark in the shade, the tops of the stones are not. The water fills the hollows first (uRough: how much of the relief really is one)
+  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = g.r * 6.0 - 3.0 - h * uRough;
+  mediump float dist = vRay.w; highp vec2 p = vP.xz; mediump vec2 n = vec2( 0.0 );      // n: slope of the surface against the street
+  #ifdef MUD
+    mediump float mud = ease( ( g.g - 0.13 * h - 0.14 ) * 1.7241 ), rut = 0.0; deep += 0.80 * h * uRough;
+    if( mud > 0.01 ) {
+      mediump vec4 k = texture2D( uRuts, vec2( p.x * 0.01989437, ( p.y + 3.0 ) * 0.25 ) ), l = texture2D( uLumps, p * 0.15915494 ); rut = k.r; mediump float near = 1.0 / ( 1.0 + 0.05 * dist ), knob = sin( p.x * 96.0 + 16.0 * k.b );
+      n -= mud * near * vec2( 0.20 * knob * rut * near, 1.1 * k.g - 0.55 ); n -= mud * ( 1.0 - 0.6 * rut ) * near * ( l.rg * 0.84 - 0.42 );
+      deep += mud * ( rut * 1.3 - 1.1 + 0.44 * l.b - 0.22 );
+    }
+    mediump vec3 k3 = ease( vec3( ( deep + 0.45 ) * 0.6667, ( deep + 3.6 ) * 0.2857, ( g.b - 0.16 * h - 0.28 ) * 2.0833 ) );
+  #else
+    const mediump float mud = 0.0; mediump vec3 k3 = ease( vec3( ( deep + 0.05 ) / ( 0.55 - 0.25 * uRough + 0.012 * dist ), ( deep + 2.3 ) * 0.5263, ( g.b - 0.13 * h - 0.34 ) * 2.9412 ) );
+  #endif
+  mediump float pool = k3.x, damp = max( k3.y, k3.z );
+  #ifdef CLEAR
+    damp *= 1.0 - 0.92 * ease( ( t.g - t.r ) * 16.667 ) * ( 1.0 - pool );      // grass and moss do not mirror the sky
+  #endif
+  mediump float gloss = max( max( damp, mud ), g.a ); if( gloss < 0.01 ) return c;
+  // wet stone: darker and stronger in colour, darker still below the water
+  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ), ripple = 0.0; mediump vec3 w = max( mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ), 0.0 ) * ( ( 1.0 - 0.16 * g.a ) * ( 1.0 - DEEP * pool ) ) * mix( vec3( 1.0 ), uWetK.yzw, damp );
+  #ifdef MUD
+    { mediump vec3 e = uMudC * ( l / max( tone, 0.08 ) ); w = mix( w, e * ( ( 1.0 + 0.26 * h - 0.30 * rut ) * clamp( 1.0 + 1.5 * dot( n, uGlit.xz ) * ( 0.4 + 0.6 * sun ), 0.72, 1.3 ) ), 0.88 * mud ); w = mix( w, e * MUDPOOL, pool * ease( ( g.g - 0.02 ) * 4.348 ) * ease( ( deep + 0.4 ) * 0.4167 ) ); }
+  #endif
+  // what is mirrored: clear in the water, dull on damp and on polished stones. Only water and mud need rays of their own
+  highp vec3 r = vRay.xyz, v = vec3( 0.0, - 1.0, 0.0 ); mediump vec3 m = vDamp.rgb; mediump float f = vDamp.a, cs = 1.0, az = vSun.x * vSun.x, wide = vSun.y; mediump vec4 wv = vec4( 0.0 );
+  if( max( pool, mud ) > 0.01 ) {
+    v = vP - cameraPosition; v *= inversesqrt( dot( v, v ) ); mediump float cl = CLOUDS, rim = 0.0;
+    if( pool > 0.01 ) {
+      n *= 1.0 - pool; wv = vec4( texture2D( uPond, p * 0.15915494 + uTime * vec2( 0.031, - 0.047 ) ).rg, texture2D( uPond, p.yx * vec2( 0.31830989, - 0.31830989 ) + uTime * vec2( - 0.083, 0.061 ) ).rg ) * 2.0 - 1.0; mediump float gust = texture2D( uPond, p * 0.03978874 - uTime * vec2( 0.021, 0.013 ) ).b;
+      n += ( wv.xy * 2.2 + wv.zw * 1.75 ) * ( ( 0.0007 + 0.0031 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
+      #ifdef RAIN
+        if( uRain.x > 0.01 && dist < 22.0 ) { mediump float k = pool * ease( ( 22.0 - dist ) * 0.1 ); mediump vec3 q = k * rings( p, dist * uRain.z / max( - float( v.y ), 0.1 ) ); ripple = q.z; n += q.xy; w *= 1.0 + 2.2 * dot( q.xy, v.xz ); }
+      #endif
+    }
+    highp vec3 nn = vec3( n.x - vWet.y, 1.0, n.y ); nn *= inversesqrt( dot( nn, nn ) ); cs = max( - dot( v, nn ), 0.02 ); f = fresnel( cs ); r = v + 2.0 * float( cs ) * nn; r.y = max( r.y, 0.005 ); wide = ease( ( 0.80 - cs ) * 1.818 ); mediump float e = r.y;
+    #ifdef MUD
+      f *= 1.0 - 0.45 * pool * ( 1.0 - ease( ( deep - 0.1 ) * 0.4762 ) );      // muddy water keeps more of its own brown
+    #endif
+    #ifdef CLEAR
+      e += 0.06 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
+    #endif
+    #ifdef SEE
+      e += ( WET > 1 ? 0.34 : 0.12 ) * pool;      // standing water is level, however steep the street is: it shows the blue high above, not the haze
+    #endif
+    #if WET > 1
+      if( pool > 0.01 ) {
+        #ifdef MUD
+          cl = mix( cl, texture2D( uPond, r.xz * ( 0.15915494 / ( e + 0.30 ) ) ).b, min( pool * 5.0, 1.0 ) ); rim = 0.10 * texture2D( uPond, vec2( r.z * 1.5, 0.37 ) ).r - 0.05;
+        #else
+          cl = mix( cl, texture2D( uPond, r.xz * ( 0.15915494 / ( e + 0.28 ) ) ).b, min( pool * 5.0, 1.0 ) );
+        #endif
+      }
+    #else
+      cl = 0.5 * pool;
+    #endif
+    m = skyLite( e, r.z, cl, rim ); mediump vec2 a = r.xz; a.y += ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022; az = a.x * uGlit.z - a.y * uGlit.x; az *= az / dot( a, a );
+  }
+  mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
+  #ifdef SEE
+    dull *= 0.45;
+  #endif
+  #if WET > 1
+    mediump vec4 q = fronts( vP, r, dist, pool, ripple ); mediump float b = pool < 0.5 ? 0.0 : max( q.r, max( q.g, q.b ) ); b *= b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
+    #ifdef MUD
+      m = mix( m, dot( m, vec3( 0.3, 0.5, 0.2 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.75 * mud * ( 1.0 - pool ) );
+    #endif
+    #ifdef OIL
+      if( g.g * pool > 0.02 ) { mediump vec4 a = texture2D( uPond, p * 0.0663 + uTime * vec2( 0.004, - 0.003 ) ); mediump float o = 1.3 * g.g + 0.55 * a.b + 0.2 * a.r; m *= 1.0 + 0.26 * ease( ( g.g - 0.05 ) * 2.857 ) * pool * ease( ( 34.0 - dist ) * 0.04167 ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
+    #endif
+    // rider and bike, seen from below
+    if( pool > 0.01 ) { highp vec3 a = vP - uBodyB[ 5 ].xyz; highp float k = dot( a, r ); if( k < 0.0 && dot( a, a ) - k * k < 2.4 ) m = rider( vP, r, m ); }
+  #endif
+  f *= mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), MUDSHINE, mud ), 1.0, pool ); mediump vec3 o = mix( w * w, m * m, f );
+  // the sun: a dull glare on damp stones, brighter on their edges that face it; on water a soft path of light broken by the waves, and in it a few sparks
+  mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
+    mediump float glare = max( 1.0 - 3.9 * az, 0.0 ); glare *= glare; glare *= glare;
+    mediump vec3 s = uGlitC.rgb * ( ( 1.0 - pool ) * glare * damp * clamp( 0.5 + 0.6 * h, 0.0, 1.0 ) * ( 0.06 + 0.35 * uRough * ease( ( t.a - uRel.w ) / ( uRel.z - uRel.w ) ) ) ), warm = uGlitC.rgb * uGlitC.rgb; s += warm * ( ( 1.0 - pool ) * glare * g.a * clamp( 0.55 + 0.5 * h, 0.0, 1.0 ) * 1.6 * wide );
+    if( pool > 0.01 ) {
+      mediump float path = exp2( - 75.0 * az ), low = pool * ease( ( 0.60 - cs ) * 3.846 ); if( path * low > 0.02 ) {
+        mediump float far = ease( ( dist - 16.0 ) * 0.04545 ), k = 1.0 + 0.25 * wv.x + 0.25 * wv.z, spark = far < 0.99 ? low * ( 1.0 - far ) * on * sparks( p, v, MANY * ( 0.03 + 0.33 * path * path ) * clamp( 0.62 + 0.9 * wv.y, 0.0, 1.0 ), dist ) : 0.0;
+        s += warm * ( low * ( path * mix( 0.13, 0.20, far ) * k + exp2( az * - 650.0 / ( 1.0 + dist * 0.02 ) ) * mix( 0.42 * max( k - 0.35, 0.0 ), 0.32, far ) ) ); o += ( warm * 1.1 + 0.5 * spark ) * spark;
+      }
+    }
+    s *= on; o += s * ( ( 1.0 - 0.7 * min( o.g, 1.0 ) ) / ( 1.0 + 0.8 * s.g ) );
+  }
+  return sqrt( o );
+}`;

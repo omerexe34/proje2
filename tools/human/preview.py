@@ -77,7 +77,7 @@ def _sample(im, uv):
 
 def _tone(c):
     """A colour in full light comes out as it was painted; only very bright places are pressed together."""
-    c = np.maximum(c, 0) * .47; c = np.where(c < .6, c, .6 + .4 * (1 - np.exp(-(c - .6) / .4))); return np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
+    c = np.maximum(c, 0) * .54; c = np.where(c < .6, c, .6 + .4 * (1 - np.exp(-(c - .6) / .4))); return np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
 
 
 SUN, SUNC, SKYC, GROUND = H.nrm(np.array([-.40, .55, .73])), np.array([1.30, 1.22, 1.10]) * 1.15, np.array([.72, .77, .88]), np.array([.40, .37, .33])
@@ -88,7 +88,7 @@ def sheet(rows, out, size=(360, 460), samples=6, light=1., back='#566065', ss=2,
     from embreex.mesh_construction import TriangleMesh
     from scipy.ndimage import gaussian_filter
     from PIL import Image
-    W, Hh = size[0] * ss, size[1] * ss; cols = max(len(r) for r in rows); page = np.zeros((len(rows) * size[1], cols * size[0], 3), np.float32) + np.asarray(_lin(back) if isinstance(back, str) else back, np.float32) / .47; rng = np.random.default_rng(1); sun = H.nrm(np.asarray(sun, float))
+    W, Hh = size[0] * ss, size[1] * ss; cols = max(len(r) for r in rows); page = np.zeros((len(rows) * size[1], cols * size[0], 3), np.float32) + np.asarray(_lin(back) if isinstance(back, str) else back, np.float32) / .54; rng = np.random.default_rng(1); sun = H.nrm(np.asarray(sun, float))
     for ri, row in enumerate(rows):
         for ci, cell in enumerate(row):
             if not cell: continue
@@ -116,20 +116,22 @@ def sheet(rows, out, size=(360, 460), samples=6, light=1., back='#566065', ss=2,
                 c = t.get('color', '#c79a7c'); alb[i] = _lin(_sample(c[..., :3].astype(np.float32), uv[i])) if isinstance(c, np.ndarray) and c.ndim == 3 else _lin(c); q = t.get('rough', .45); ro[i] = _sample(q.astype(np.float32), uv[i]) if isinstance(q, np.ndarray) else q; sk[i] = t.get('kind', 'skin') == 'skin'; wet[i] = t.get('kind') == 'eye'
                 if t.get('height') is not None:                                  # relief: slope of the height along the surface
                     hm = t['height'].astype(np.float32) * .001 * t.get('bump', 1.); S = hm.shape[0]; e1, e2 = VV[tr[i], 1] - VV[tr[i], 0], VV[tr[i], 2] - VV[tr[i], 0]; u1, u2 = UV[tr[i], 1] - UV[tr[i], 0], UV[tr[i], 2] - UV[tr[i], 0]; det = u1[:, 0] * u2[:, 1] - u1[:, 1] * u2[:, 0]; det = np.where(np.abs(det) < 1e-14, 1e-14, det)[:, None]; du = (e1 * u2[:, 1:] - e2 * u1[:, 1:]) / det; dv = (e2 * u1[:, :1] - e1 * u2[:, :1]) / det; q = max(1., .5 * px / (np.median(np.linalg.norm(du, axis=1)) / S)); w = q / S; hu = (_sample(hm, uv[i] + (w, 0)) - _sample(hm, uv[i] - (w, 0))) / (2 * w); hv = (_sample(hm, uv[i] + (0, w)) - _sample(hm, uv[i] - (0, w))) / (2 * w); nn = n0[i]; A, B_ = np.cross(dv, nn), np.cross(nn, du); D = (du * A).sum(1, keepdims=True); D = np.where(np.abs(D) < 1e-12, 1e-12, D); gr = (hu[:, None] * A + hv[:, None] * B_) / D; n[i] = H.nrm(nn - np.clip(gr, -1.2, 1.2))
-            lift = np.minimum(((p[:, None] - VV[tr]) * NN[tr]).sum(2), 0) * b[..., 0]; lift = -(NN[tr] * lift[..., None]).sum(1); lift[back_] = 0; org = (p + lift + g * 1.5e-4).astype(np.float32)                     # from the round surface instead of the flat triangle: no edges in the shadow
+            lift = np.minimum(((p[:, None] - VV[tr]) * NN[tr]).sum(2), 0) * b[..., 0]; lift = -(NN[tr] * lift[..., None]).sum(1); lift[back_] = 0; lift *= np.minimum(1, 3e-4 / np.maximum(np.linalg.norm(lift, axis=1), 1e-9))[:, None]; lift += g * np.maximum(0, -(lift * g).sum(1))[:, None]; org = (p + lift + g * 1.5e-4).astype(np.float32)                     # from the round surface instead of the flat triangle: no edges in the shadow
+            dim = np.array([t.get('kind') == 'plain' for t in cell['things']])[th]                                     # white teeth are lit by the lips and by each other
             def free(dr):
                 dr = dr.astype(np.float32); f = so.run(org, dr, output=1)['primID'] < 0
                 if len(web): i = np.nonzero(f)[0]; q = we.run(org[i], dr[i], output=1); k = q['primID'] >= 0; f[i[k]] = rng.random(k.sum()) > .8 * alpha(web[q['primID'][k]], q['u'][k], q['v'][k])
                 return f
             irr = np.zeros((len(p), 3)); sd = np.zeros(len(p)); f = H.nrm(np.where(np.abs(n0[:, :1]) < .7, np.cross(n0, (1., 0, 0)), np.cross(n0, (0, 1., 0)))); f2 = np.cross(n0, f)
             for s_ in range(samples):
-                a, z = rng.random(len(p)) * 2 * np.pi, (s_ + rng.random(len(p))) / samples; rr = np.sqrt(z); dr = f * (rr * np.cos(a))[:, None] + f2 * (rr * np.sin(a))[:, None] + n0 * np.sqrt(1 - z)[:, None]; op = free(dr); up = dr[:, 1:2] * .5 + .5; irr += np.where(op[:, None], SKYC * up + GROUND * (1 - up), np.array([.20, .10, .07]) * (.4 + .6 * up)) / samples
+                a, z = rng.random(len(p)) * 2 * np.pi, (s_ + rng.random(len(p))) / samples; rr = np.sqrt(z); dr = f * (rr * np.cos(a))[:, None] + f2 * (rr * np.sin(a))[:, None] + n0 * np.sqrt(1 - z)[:, None]; op = free(dr); up = dr[:, 1:2] * .5 + .5; irr += np.where(op[:, None], SKYC * up + GROUND * (1 - up), np.where(dim[:, None], np.array([.55, .42, .36]), np.array([.20, .10, .07])) * (.4 + .6 * up)) / samples
             for s_ in range(samples): dr = H.nrm(sun + rng.normal(0, .10, (len(p), 3))); sd += free(dr) / samples
+            sd[dim] = np.maximum(sd[dim], .35)                                                  # light goes on inside a tooth
             nl = n @ sun; wr = np.where(sk[:, None], np.array([.22, .08, .04]) * sss, 0); lam = np.clip((nl[:, None] + wr) / (1 + wr) ** 2, 0, None); fill = np.clip(n @ H.nrm(np.array([.8, .25, .5])), 0, 1)[:, None] * np.array([.16, .19, .24]); L = irr + fill + lam * SUNC * sd[:, None]
             buf = np.zeros((Hh * W, 3), np.float32); msk = np.zeros(Hh * W, np.float32); idx = np.nonzero(hit)[0]; full = np.zeros((Hh * W, 3), np.float32)
             if sss and sk.any():                                                 # red light wanders about 1.5 mm in skin, green .6, blue .3
                 buf[idx[sk]] = L[sk]; msk[idx[sk]] = 1; bi, mi = buf.reshape(Hh, W, 3), msk.reshape(Hh, W); soft = np.stack([gaussian_filter(bi[..., c], q / px * sss) / np.maximum(gaussian_filter(mi, q / px * sss), 1e-3) for c, q in enumerate((.0014, .0006, .0003))], 2).reshape(-1, 3); L[sk] = L[sk] * .35 + soft[idx[sk]] * .65
             vw = np.array([0, 0, 1.]); hv_ = H.nrm(sun + vw); nh = np.clip((n * hv_).sum(1), 0, 1); nv = np.clip(n[:, 2], .02, 1); a2 = np.maximum(ro, .05) ** 4; D_ = a2 / (np.pi * (nh * nh * (a2 - 1) + 1) ** 2); kk = np.maximum(ro, .05) ** 2 / 2; G = 1 / ((nv * (1 - kk) + kk) * (np.clip(nl, 0, 1) * (1 - kk) + kk)) / 4; F0 = .028 + .972 * (1 - np.clip(hv_ @ vw, 0, 1)) ** 5; spec = np.minimum(D_ * G * F0 * np.clip(nl, 0, 1), 6) * sd
-            rf = 2 * nv[:, None] * n - vw; ref = free(rf); fr = .03 + .97 * (1 - nv) ** 5 * (1 - ro) ** 2; up = np.clip(rf[:, 1:2] * .5 + .5, 0, 1); win = np.exp(-((rf - H.nrm(np.array([.5, .55, .67]))) ** 2).sum(1) / .03)[:, None] * 5 * wet[:, None]; env = (SKYC * up + GROUND * (1 - up)) * 1.2 + win; col = alb * L + (spec[:, None] * SUNC * 1.5) + env * (fr * (ref * .85 + .15) * np.where(wet, 1, .7))[:, None]
-            full[:] = (_lin(back) if isinstance(back, str) else np.asarray(back)) / .47; full[idx] = col * light; im = full.reshape(Hh, W, 3).reshape(size[1], ss, size[0], ss, 3).mean((1, 3)); page[ri * size[1]:(ri + 1) * size[1], ci * size[0]:(ci + 1) * size[0]] = im
+            rf = 2 * nv[:, None] * n - vw; ref = sum(free(H.nrm(rf + rng.normal(0, .5, rf.shape) * np.where(wet, 0, ro)[:, None])) for _ in range(3)) / 3.; fr = .028 + np.where(wet, .97, .30) * (1 - nv) ** 5 * (1 - ro) ** 2; up = np.clip(rf[:, 1:2] * .5 + .5, 0, 1); win = np.exp(-((rf - H.nrm(np.array([.5, .55, .67]))) ** 2).sum(1) / .03)[:, None] * 5 * wet[:, None]; env = (SKYC * up + GROUND * (1 - up)) * 1.2 + win; col = alb * L + (spec[:, None] * SUNC * 1.5) + env * (fr * (ref * .85 + .15) * np.where(wet, 1, .7))[:, None]
+            full[:] = (_lin(back) if isinstance(back, str) else np.asarray(back)) / .54; full[idx] = col * light; im = full.reshape(Hh, W, 3).reshape(size[1], ss, size[0], ss, 3).mean((1, 3)); page[ri * size[1]:(ri + 1) * size[1], ci * size[0]:(ci + 1) * size[0]] = im
     Image.fromarray((_tone(page) * 255 + .5).astype(np.uint8)).save(out, quality=93); print('wrote', out, flush=True)

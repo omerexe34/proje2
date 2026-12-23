@@ -97,6 +97,7 @@ class Shell:
         """Grid coordinates (angle index, height index) of design points."""
         T, vs = Shell.table[self.key]; q = np.asarray(q, float); j = (q[:, 1] - vs[0]) / (vs[1] - vs[0])
         if side == 'ang': return q[:, 0] / 360 * self.NB, j                           # u in degrees from the front
+        if isinstance(side, tuple): return q[:, 0] / side[1] / 360 * self.NB, j        # ('turn', mm per degree): u in mm on a sleeve of the same width everywhere, so that both ends meet behind
         i = ndi.map_coordinates(T[side], [(q[:, 0] + 620) / 4.0, j], order=1, mode='nearest'); return i, j
 
     def at(self, q, h=0.0, side='front'):
@@ -125,6 +126,8 @@ class Torso(Shell):
         arm = lambda W: sum(W.get(b, 0) for b in ('upperArmR', 'upperArmL', 'foreArmR', 'foreArmL', 'handR', 'handL')) < 0.55
         tree = R.bvh(['Jersey', 'Pants', 'Body'], lambda W: arm(W) & (W.get('head', 0) + sum(W[t] for t in W if t.startswith('tail')) < 0.6) & (W['thighR'] + W['thighL'] < 0.9)); O, D = self.rays(); s = O.shape; r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 420).reshape(s[:2])
         r = np.maximum(r, r[(-np.arange(self.NB)) % self.NB])                             # protectors are symmetric: the larger half counts
+        if R.name != 'kaan':                                                             # a wide shirt is strapped down: the shell stays close to Kaan's trunk, scaled to this rider (the game presses the cloth in)
+            K = shell('torso', 'kaan').raw; k = ndi.gaussian_filter1d(np.percentile(fill_holes(r) / K, 35, axis=0), 6, mode='nearest'); top = K * k + 12.0 + 60 * sstep(400, 460, vs)[None]; r = np.minimum(r, top)
         up = sstep(440, 500, vs)[None]; wide = ndi.gaussian_filter(ndi.grey_closing(fill_holes(r), (15, 7), mode='wrap'), [7, 5], mode=('wrap', 'nearest')); wide = wide + ndi.gaussian_filter(np.maximum(r - wide, 0), [5, 4], mode=('wrap', 'nearest'))          # shoulder straps run in one wide bow over the collar bone
         self.build(r * (1 - up) + np.maximum(wide, r * .96) * up, vs, open_mm, soft_mm); self.W = None
 
@@ -236,7 +239,7 @@ class Part:
 
     def solve(self, rider_name):
         """Positions and face-weighted normals on a rider."""
-        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); key = np.round(np.c_[self.Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+        s = shell(self.sh, rider_name); fit = getattr(self, 'fit', None); P, _ = s.at(self.Q, self.H + (fit(rider_name, self.Q) if fit else 0), self.side); f = self.F; fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); Q = self.Q.copy(); w = getattr(self, 'wrap', None); Q[:, 0] = np.where(np.abs(Q[:, 0]) > w - .05, w, Q[:, 0]) if w and w is not True else Q[:, 0]; key = np.round(np.c_[Q * 50, self.H * 50, self.G]).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
         N = np.zeros((inv.max() + 1, 3))
         for k in range(3): np.add.at(N, inv[f[:, k]], fn)
         return P, unit(N)[inv]

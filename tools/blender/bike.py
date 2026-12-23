@@ -974,7 +974,7 @@ FIN = {  # finish: (roughness, metalness)
     'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1), 'Ano': (.36, 1), 'AnoMatt': (.50, 1)}
 
 
-ATLAS_N = 1024
+ATLAS_N, ATLAS_M = 1024, None                          # width of the picture; its height where it is not square
 
 
 def fin(g, finish, col=None):
@@ -991,11 +991,11 @@ PATCH = {  # name: (width m, height m, pixels per metre)
 ROT0, ROT1, ROT_T = .0785, .1010, .00095              # brake track of the 200 mm rotor: radii covered by the patch 'rotor', half thickness
 
 
-def pack_atlas(items, n, pad=4):
+def pack_atlas(items, n, pad=4, m=None):
     """Free-rectangle packing, tallest first. Returns the uniform scale that fits and {name: (x, y, w, h)} without the padding."""
     k = 1.0; items = {a: q for a, q in items.items() if q[2] > 0}
     while True:
-        size = {a: (int(math.ceil(w * d * k)), int(math.ceil(h * d * k))) for a, (w, h, d) in items.items()}; size.update({'fin_' + f: (4, 4) for f in FIN}); free = [(0, 0, n, n)]; pos = {}
+        size = {a: (int(math.ceil(w * d * k)), int(math.ceil(h * d * k))) for a, (w, h, d) in items.items()}; size.update({'fin_' + f: (4, 4) for f in FIN}); free = [(0, 0, n, m or n)]; pos = {}
         for a in sorted(size, key=lambda q: (-max(size[q]), -min(size[q]), q)):
             w, h = size[a][0] + 2 * pad, size[a][1] + 2 * pad; best = min(((min(fw - w, fh - h), max(fw - w, fh - h), x, y) for x, y, fw, fh in free if fw >= w and fh >= h), default=None)
             if best is None: break
@@ -1013,7 +1013,7 @@ ATLAS_K, ATLAS = pack_atlas(PATCH, ATLAS_N)
 
 def atlas_uv(name, u, v):
     """u, v in 0..1 of a patch, v up."""
-    x, y, w, h = ATLAS[name]; return np.stack([(x + .5 + np.asarray(u) * (w - 1)) / ATLAS_N, (y + .5 + (1 - np.asarray(v)) * (h - 1)) / ATLAS_N], -1)
+    x, y, w, h = ATLAS[name]; return np.stack([(x + .5 + np.asarray(u) * (w - 1)) / ATLAS_N, (y + .5 + (1 - np.asarray(v)) * (h - 1)) / (ATLAS_M or ATLAS_N)], -1)
 
 
 def on_finish(g, fin):
@@ -1417,24 +1417,25 @@ def g_lowers():
     leg, fl = leg_grid(), mir(f_leg()); arch, fa = arch_grid(), tube(arch_ctrl(), lat=(1, 0, 0), n=26); g = cast([(pair(leg), fl), (arch, fa)], .016)
     bar, fb, lips = lug(); g = cast([(g, lambda p: smin(fl(p), fa(p), .016)), (pair(bar), mir(fb))], .009)
     c = STW + np.sqrt(np.maximum(0, .0292 ** 2 - (np.abs(g.V[:, 2]) - STZ) ** 2)); m = (g.V[:, 1] > .3460) & (g.V[:, 0] > STW + .012) & (g.V[:, 0] < c); g.V[m, 0] = c[m]      # the foot of the arch stays in front of the lower crown, which passes behind it when the fork bottoms out
-    b = cat([lathe([(.0070, 0), (.0062, .0060), (.0058, .0176), (.0050, .0184), (0, .0184)], 9, (.0590, .3826, .0125), (-.0002, -.0180, 0), angle=42), lathe([(.0066, 0), (.0058, .0060), (.0054, .0136), (.0046, .0144), (0, .0144)], 9, (.0560, .3570, .0555), (-.0060, -.0120, -.0045), angle=42)]); return fk(cat([g, arch_ribs(), pair(b), pair(lips)]))
+    b = cat([lathe([(0, -.0032), (.0072, -.0032), (.0062, .0060), (.0058, .0176), (.0050, .0184), (0, .0184)], 9, (.0590, .3826, .0125), (-.0002, -.0180, 0), angle=42), lathe([(0, -.0030), (.0068, -.0030), (.0058, .0060), (.0054, .0136), (.0046, .0144), (0, .0144)], 9, (.0560, .3570, .0555), (-.0060, -.0120, -.0045), angle=42)]); return fk(cat([g, arch_ribs(), pair(b), pair(lips)]))
 
 
 def g_lowers_black():
     """Wiper seals with their spring, foot nuts."""
-    wip = lathe([(.0276, .3425), (.0276, .3452), (.0258, .3462), (.0256, .3482), (.0203, .3508)], 22, (STW, 0, STZ), (0, 1, 0))
-    nut = lathe([(.0166, -.0368), (.0166, -.0396), (.0154, -.0408), (.0100, -.0412), (0, -.0420)], 16, (STW, 0, STZ), (0, 1, 0), angle=30)
+    wip = lathe([(.0276, .3425), (.0276, .3452), (.0258, .3462), (.0256, .3482), (.0246, .3486), (.0246, .3494), (.0238, .3497), (.0203, .3508)], 28, (STW, 0, STZ), (0, 1, 0))
+    nut = lathe([(.0166, -.0368), (.0166, -.0394), (.0156, -.0404), (.0112, -.0408), (.0104, -.0400), (0, -.0400)], 28, (STW, 0, STZ), (0, 1, 0), angle=30)
     return fk(pair(cat([wip, nut])))
 
 
 def g_lowers_metal():
-    """Axle with its head, pinch bolts, bolts of the mudguard, bleeders on the back of the legs, rebound knob under the right leg."""
-    ring_ = fin(lathe([(.0126, .0950), (.0126, .1012), (.0118, .1020), (.0092, .1020), (.0086, .1002), (.0030, .1002)], 16, (AXW, 0, 0)), 'Ano', '#6a6c71'); hexa = bolt((AXW, 0, .0998), (0, 0, 1), .0084, .0016, segs=10, tint='#8d9095')
-    pinch = [fin(bolt((AXW + .0205, .0092, z), (0, 1, 0), .0040, .0032, segs=8, tint='#b9bcc0'), 'Metal') for z in (.0690, .0890)]
-    bleed = fin(lathe([(.0052, -.0010), (.0052, .0010), (.0030, .0018), (0, .0024)], 8, (STW - .0268, .3270, STZ), (-1, 0, 0), angle=30), 'Ano', '#8d9095')
-    fb = [bolt((.0586, .3660, sg * .0125), (0, -1, 0), .0030, .0018, segs=7, sock=False) for sg in (1, -1)]
-    reb = fin(lathe([(.0075, -.0410), (.0090, -.0422), (.0090, -.0492), (.0078, -.0502), (0, -.0502)], 12, (STW, 0, STZ), (0, 1, 0), angle=30), 'Ano', '#b3202c')
-    side = cat([ring_, hexa, *pinch, bleed]); return fk(cat([side, side.mirror_z(), *fb, reb]))
+    """Axle with its head, pinch bolts, bolts of the mudguard, bleeders on the back of the legs, ribbed rebound knob under the right leg, bolt of the air shaft under the left one."""
+    ring_ = fin(lathe([(.0126, .0950), (.0126, .1010), (.0117, .1020), (.0098, .1020), (.0092, .1012), (.0086, .1002), (.0030, .1002)], 26, (AXW, 0, 0), angle=30), 'Ano', '#6a6c71'); hexa = bolt((AXW, 0, .0998), (0, 0, 1), .0084, .0016, segs=14, tint='#8d9095')
+    pinch = [fin(bolt((AXW + .0205, .0092, z), (0, 1, 0), .0040, .0032, segs=10, tint='#b9bcc0'), 'Metal') for z in (.0690, .0890)]
+    bleed = fin(lathe([(.0052, -.0010), (.0052, .0010), (.0030, .0018), (0, .0024)], 12, (STW - .0268, .3270, STZ), (-1, 0, 0), angle=30), 'Ano', '#8d9095')
+    fb = [bolt((.0586, .3660, sg * .0125), (0, -1, 0), .0030, .0018, segs=8) for sg in (1, -1)]
+    reb = knurled([(.0068, -.0398), (.0078, -.0412), (.0092, -.0422), (.0092, -.0486), (.0080, -.0498), (.0050, -.0502), (.0044, -.0494), (0, -.0494)], 14, .0009, (STW, 0, STZ), (0, 1, 0), '#b3202c')
+    air = fin(bolt((STW, -.0402, -STZ), (0, -1, 0), .0072, .0030, segs=14, tint='#8d9095'), 'Ano')
+    side = cat([ring_, hexa, *pinch, bleed]); return fk(cat([side, side.mirror_z(), *fb, reb, air]))
 
 
 def plan(f2, z0, z1, r):
@@ -2025,7 +2026,7 @@ def post_print(foot, d, s0, r=.0155):
 
 def art_mech():
     """KIVRAK, the invented maker of the gears, printed on the black panel between the two pivots."""
-    p = Art('mech', '#17181a', .40); P_, H_, u = lettering('KIVRAK', .0023, p.W / 2, p.H / 2 - .00115, wide=.80, t=.22, slant=.18, gap=.22, align=.5); p.ink(p.mask(P_, holes=H_), CREAM, .45); return p
+    p = Art('mech', '#17181a', .40); P_, H_, u = lettering('KIVRAK', .0016, p.W / 2 + .0016, p.H / 2 - .0008, wide=.80, t=.22, slant=.18, gap=.22, align=.5); p.ink(p.mask(P_, holes=H_), CREAM, .45); return p
 
 
 def g_derailleur_bits():
@@ -2059,7 +2060,22 @@ SAD = [  # x, top y, half width, height of the skirt (scale of SEC). At full tra
 SEC = [(0, 0), (.13, 0), (.28, -.0004), (.46, -.0014), (.64, -.0036), (.79, -.0070), (.90, -.0118), (.965, -.0168), (1.0, -.0222), (1.0, -.0262), (.95, -.0285), (.60, -.0262), (0, -.0245)]
 
 
+def g_saddle_base():
+    """Under the saddle: two long ribs of the shell, a web between them and the moulded sockets that hold the rails at nose and tail."""
+    y = lambda x: float(np.interp(x, [-.245, -.235, -.220, -.200, -.170, -.140, -.110, -.080], [.5075, .5047, .5012, .4986, .4970, .4977, .4995, .5004])); out = []; X = [-.2400, -.2280, -.2140, -.1960, -.1700, -.1400, -.1130, -.0900]
+    for sg in (1, -1):
+        out.append(sweep(np.array([(x, y(x) - .0006, sg * float(np.interp(x, [-.24, -.17, -.09], [.0185, .0125, .0075]))) for x in X]), np.stack([np.full(8, .0010), np.interp(np.arange(8), [0, 1, 6, 7], [.0004, .0026, .0026, .0004])], 1), 4, angle=30))
+        out.append(lathe([(.0036, -.0075), (.0056, -.0070), (.0062, -.0050), (.0080, .0085), (.0074, .0098), (0, .0104)], 12, (-.2440, .5058, sg * .0318), np.array([-.0135, .0112, sg * .0046]) / .0181, angle=35))
+    out += [boxg((.0016, .0050, w), (x, y(x) - .0006, 0), None, .0004) for x, w in ((-.2220, .0330), (-.1960, .0290))]; out.append(boxg((.0230, .0105, .0235), (-.0690, .5025, 0), None, .0026)); return cat([g.tint('#26272a') for g in out])
+
+
 def g_saddle():
+    """The saddle: cover and shell, ribs and sockets under it."""
+    return cat([g_saddle_shell(), g_saddle_base()])
+
+
+@cached
+def g_saddle_shell():
     """Shell and padding in one. The cover carries the patch 'saddle': u along the bike, v across, measured on the surface."""
     st = catm(SAD, 2); st = st[thin(np.c_[st[:, :3], st[:, 1] - .03 * st[:, 3], st[:, 2], st[:, 0]], .00022)]; rows, vs = [], []; top = 10                              # points 0 to `top` of SEC are cover, the rest is the base
     for (x_, y_, w_, k_) in st:
@@ -2142,7 +2158,7 @@ def g_caliper_fins(): return caliper_all()[1]
 def crank_z(x): return .0722 + .0086 * np.asarray(x, float) / .165          # middle of the arm: it leans outwards
 
 
-def fitting(p, d): return lathe([(.0045, 0), (.0045, .0055), (.0036, .0066), (.0036, .0105), (.0029, .0118)], 8, p, d)       # hose end on a caliper
+def fitting(p, d): return lathe([(0, -.0010), (.0045, -.0010), (.0045, .0055), (.0036, .0066), (.0036, .0105), (.0029, .0118), (0, .0119)], 8, p, d)       # hose end on a caliper
 
 
 def cal_xf(c, r, th, z):
@@ -2201,7 +2217,7 @@ def g_hoses(): return cat([sweep(bez(c, 14), r, 5, caps=False, angle=100) for _,
 def g_lower_hose():
     """Front brake hose down the back of the left lower, held by two bolted clips, and its fitting on the caliper."""
     M3, o = CAL_F; d = M3 @ np.array([.67, .74, 0]); p = M3 @ np.array([.0205, .0215, -.0078]) + o + d * .0050
-    c = catm([leg_pt(.3050, 142), leg_pt(.2600, 150), leg_pt(.2150, 162), leg_pt(.1750, 178), leg_pt(.1480, 200, .0052), leg_pt(.1290, 222, .0090), p + d * .0130], 3); clip = []
+    c = catm([leg_pt(.3050, 142), leg_pt(.2600, 150), leg_pt(.2150, 162), leg_pt(.1750, 178), leg_pt(.1480, 200, .0052), leg_pt(.1290, 222, .0090), p + d * .0140, p + d * .0104], 3); clip = []
     for t, a in ((.2950, 144), (.2050, 165)):
         q = leg_pt(t, a, .0022); n = leg_pt(t, a, .0100) - q; n /= np.linalg.norm(n); B = np.stack([np.cross([SU[0], SU[1], 0], n), [SU[0], SU[1], 0], n], 1); clip += [boxg((.0165, .0090, .0072), q, B, .0016).tint('#18191b'), fin(bolt(q + B[:, 0] * .0052 + n * .0034, n, .0024, .0012, segs=6, sock=False), 'Metal', '#a5a9ae')]
     return cat([sweep(c[thin(c, .0002)], .0027, 6, caps=False, angle=100).tint('#18191b'), fitting(p, d).tint('#4a4c51'), *clip])
@@ -2807,7 +2823,7 @@ def art_crank():
 
 def parts_images():
     """Base colour, glTF occlusion-roughness-metalness and normal map of the atlas, each (n, n, 3), the first one in linear light; and its alpha."""
-    n = ATLAS_N; base, orm, nor = np.tile(np.array(bkit.lin(BLK)), (n, n, 1)), np.tile([1.0, .5, 0.0], (n, n, 1)), np.tile([.5, .5, 1.0], (n, n, 1)); alpha = np.ones((n, n)); used = set()
+    n = (ATLAS_M or ATLAS_N, ATLAS_N); base, orm, nor = np.tile(np.array(bkit.lin(BLK)), (*n, 1)), np.tile([1.0, .5, 0.0], (*n, 1)), np.tile([.5, .5, 1.0], (*n, 1)); alpha = np.ones(n); used = set()
     def paste(name, c, r, m, z, px, a=None):                                # normals as slopes over a constant blue in steps of 1/64: a third smaller
         x, y, w, h = ATLAS[name]; gy, gx = np.gradient(z, px) if z.any() else (np.zeros_like(z), np.zeros_like(z)); st = lambda a: .5 + np.round(np.clip(a, -1, 1) * 63.75) / 127.5; nn = np.stack([st(-gx), st(gy), np.ones_like(gx)], -1); e = 4; s_ = slice(y - e, y + h + e), slice(x - e, x + w + e)
         q = lambda a: np.pad(a, ((e, e), (e, e)) + ((0, 0),) * (a.ndim - 2), mode='edge'); base[s_] = q(c); orm[s_] = q(np.stack([np.ones_like(r), r, m], -1)); nor[s_] = q(nn); used.add(name)
@@ -3134,11 +3150,11 @@ def finish(bucket, who='parts'):
 
 def shared_atlas():
     """bike_parts.glb needs no pictures of the frame files: a large picture of its own, sharp enough for the zoom of the workshop."""
-    global ATLAS, ATLAS_K, ATLAS_N
-    ATLAS_N = 2048
+    global ATLAS, ATLAS_K, ATLAS_N, ATLAS_M
+    ATLAS_N, ATLAS_M = 2048, 1024
     for n in ('saddle', 'dtg', 'stay', 'can', 'rate', 'mech', 'post'): PATCH.pop(n, None)
     for n, k in (('tyre0', 5400), ('tyre1', 3000), ('tyre2', 5400), ('tread', 9000), ('floor', 4600), ('rotor', 11000), ('link', 9000), ('grip', 5200), ('bar', 10500), ('stem', 9500), ('zapt', 13000), ('crank', 9000), ('stem_marks', 12000), ('hub', 9000), ('pedal', 9500)): PATCH[n] = (*PATCH[n][:2], k)
-    ATLAS_K, ATLAS = pack_atlas(PATCH, ATLAS_N); log(f'  atlas: {len(PATCH)} pictures at {ATLAS_K:.2f} of their size')
+    ATLAS_K, ATLAS = pack_atlas(PATCH, ATLAS_N, m=ATLAS_M); log(f'  atlas: {len(PATCH)} pictures at {ATLAS_K:.2f} of their size')
 
 
 RIG = {  # everything bikeRig.js needs to know; written into the GLB as extras of the node 'Bike'

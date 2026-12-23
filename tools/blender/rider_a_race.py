@@ -57,22 +57,22 @@ def knit(c, mesh, plain=1.0, ink=0.0):
 
 
 def finish_top(c, L, h, slv):
-    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)); return L, h + knit(c, mesh, 1, ink), .94 - .12 * ink - .03 * (1 - mesh)
+    ink = np.clip(L.w[:, 2] + L.w[:, 3], 0, 1); dark = np.clip(L.w[:, 1], 0, 1); mesh = np.clip(dark, 0, 1) * (1 - c.is_('collar')) * (1 - getattr(c, 'plate', 0)) * (1 - (1 - np.clip(slv, 0, 1)) * step(.265, .300, around(c)) * step(.06, .12, c.z)); return L, h + knit(c, mesh, 1, ink), .94 - .12 * ink - .03 * (1 - mesh)
 
 
 def factory(c):
-    """Kaan: one large field over back, chest and upper arms; a dark yoke that comes down to a point between the shoulder blades with one line along it, dark flanks, dark forearms cut off at a slant below the elbow."""
+    """Kaan: one large field over back, chest and upper arms; a dark yoke that comes down to a point between the shoulder blades with one line along it, dark flanks that end above the hem, dark forearms cut off at a slant below the elbow."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    yk = soft(t, zz, [(-.30, .160), (.0, .268), (.110, .352), (.175, .420), (.300, .432), (.385, .385), (.470, .318), (.60, .220), (.60, .80), (-.30, .80)], 1); fl = soft(t, zz, [(.232, .330), (.216, .200), (.206, .060), (.178, -.060), (.148, -.260), (.345, -.260), (.312, -.060), (.286, .060), (.272, .200), (.262, .330), (.247, .372)])
+    yk = soft(t, zz, [(-.30, .160), (.0, .268), (.110, .352), (.175, .420), (.300, .432), (.385, .385), (.470, .318), (.60, .220), (.60, .80), (-.30, .80)], 1); fl = soft(t, zz, [(.232, .330), (.214, .200), (.203, .080), (.210, .020), (.234, -.034), (.258, -.056), (.282, -.034), (.300, .020), (.290, .080), (.272, .200), (.262, .330), (.247, .372)])
     L.put(1, body * cov(np.minimum(yk, fl), au)); L.put(2, body * band(yk, .0100, .0190, au) * cov(-(fl - .012), au)); figure(c, L, back, y, z)
     cut = sa / s - (.372 - .042 * np.sin(an - .4)); L.put(1, slv * cov(-cut, au)); L.put(2, slv * band(-cut, .0095, .0180, au)); L.put(1, slv * cov(sa / s - (.050 + .022 * np.sin(an)), au)); h, e = sew(c, np.zeros(c.n), cuff=c.b_cuff); L.put(1, slv * cov(e - c.b_cuff, aa)); L.put(1, col * 1.0)
     mark(c, L, back, -y, z - .440 * s, .0125 * s); mark(c, L, front, y - .070 * s, z - .300 * s, .0140 * s); return finish_top(c, L, h, slv)
 
 
 def wind_jersey(c):
-    """Defne: one bright field that narrows at the waist; dark flanks sweep from the armpits round to the back of the hem, each with one line along it; dark collar yoke and cuffs."""
+    """Defne: one bright field that narrows at the waist; dark flanks sweep from the armpits round to the back and end above the hem, each with one line along it; dark collar yoke and cuffs."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    fl = np.minimum(soft(t, zz, [(.250, .400), (.196, .290), (.158, .190), (.142, .110), (.148, .020), (.176, -.090), (.196, -.260), (.300, -.260)]), soft(t, zz, [(.250, .400), (.300, -.260), (.352, -.260), (.340, -.060), (.322, .060), (.312, .170), (.290, .300)])); L.put(1, body * cov(fl, au)); L.put(2, back * band(fl, .0090, .0090 + .0095 * step(-.10, .06, zz) * step(.33, .22, zz), au) * (t < .235) * (zz < .33) * (zz > -.10))
+    fl = np.minimum(soft(t, zz, [(.250, .400), (.196, .290), (.158, .190), (.142, .110), (.150, .050), (.176, .000), (.214, -.036), (.260, -.058), (.280, .000)]), soft(t, zz, [(.250, .400), (.280, .000), (.260, -.058), (.302, -.034), (.324, .020), (.324, .070), (.312, .170), (.290, .300)])); L.put(1, body * cov(fl, au)); L.put(2, back * band(fl, .0090, .0090 + .0095 * step(-.10, .06, zz) * step(.33, .22, zz), au) * (t < .235) * (zz < .33) * (zz > -.10))
     yk = np.interp(t, [0, .10, .22, .36, .50], [.418, .428, .452, .428, .400]) - zz; L.put(1, body * cov(yk, au)); figure(c, L, back, y, z, H=.128, wide=1.06)
     h, e = sew(c, np.zeros(c.n)); L.put(1, slv * cov(e / s - .030, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .456 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .350 * s, .0135 * s); return finish_top(c, L, h, slv)
 

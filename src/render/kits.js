@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE, MOOD, moody } from './globals.js';
 import { loadGLB, dropGLB } from '../core/assets.js';
 import { rng, lerp, clamp01 } from '../core/math.js';
+import { Skins, SKIN, SKIN_VD, SKIN_V, SKIN_FD, SKIN_F } from './skin.js';
 
 const VS = /* glsl */`
 #ifdef MOVE
@@ -19,6 +20,9 @@ varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
 #endif
 #ifdef CARD
   varying highp vec3 vAt;
+#endif
+#ifdef SKIN
+  ${SKIN_VD}
 #endif
 #ifdef PEEK
   varying highp vec3 vScr;
@@ -44,6 +48,9 @@ void main() {
   #endif
   #ifdef CARD
     vAt = w - cameraPosition;
+  #endif
+  #ifdef SKIN
+    ${SKIN_V}
   #endif
   #ifdef CUT
     vTint = mix( vec3( 1.0 ), vec3( 0.50, 0.56, 0.62 ), floor( iT.w ) / 16.0 );      // plants in the shade of a tree (e.sun)
@@ -82,6 +89,9 @@ ${SHADOW_F}
 #ifdef CARD
   varying highp vec3 vAt;
 #endif
+#ifdef SKIN
+  ${SKIN_FD}
+#endif
 #ifdef PEEK
   uniform highp vec4 uPeek; uniform highp float uPeekD; varying highp vec3 vScr;
 #endif
@@ -98,7 +108,16 @@ void main() {
     if( vScr.z < uPeekD ) { highp vec2 q = ( vScr.xy / max( vScr.z, 0.01 ) - uPeek.xy ) * uPeek.zw; highp float k = clamp( ( vScr.z - 0.9 ) / max( uPeekD - 0.9, 0.1 ), 0.0, 1.0 ), e = dot( q, q ) * k * k;
       if( e < 1.0 && 1.0 - smoothstep( 0.55, 1.0, e ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   #endif
-  mediump vec4 t = texture2D( map, vUv ); mediump float a = 1.0;
+  mediump float a = 1.0;
+  #ifdef SKIN
+    ${SKIN_F}
+  #else
+    mediump vec4 t = texture2D( map, vUv );
+    #ifdef GRAIN
+      // seen from close up the baked picture is soft: clearer edges. Before the paint of the copy is laid on, which the softer picture does not have: afterwards every painted steel box came out half as bright as its paint
+      vec3 wide = texture2D( map, vUv, 2.0 ).rgb; t.rgb = max( t.rgb + ( t.rgb - wide ) * 0.7, t.rgb * 0.5 );
+    #endif
+  #endif
   #ifdef CARD
     // a flat picture of a tree seen almost from its edge would be a curtain of squeezed leaves: it dissolves, the dark leaves first
     if( abs( dot( normalize( cross( dFdx( vAt ), dFdy( vAt ) ) ), normalize( vAt ) ) ) < 0.62 - 0.55 * min( t.g, 0.55 ) ) discard;
@@ -131,14 +150,17 @@ void main() {
     #endif
   #endif
   #ifdef GRAIN
-    // seen from close up the baked picture is soft: clearer edges and the grain of the material
-    vec3 wide = texture2D( map, vUv, 2.0 ).rgb, n = abs( cross( dFdx( vGrain.xyz ), dFdy( vGrain.xyz ) ) ); vec2 at = n.y > max( n.x, n.z ) ? vGrain.xz : n.z > n.x ? vGrain.xy : vGrain.zy;
-    t.rgb = max( t.rgb + ( t.rgb - wide ) * 0.7, t.rgb * 0.5 );
+    // the grain of the material
+    vec3 n = abs( cross( dFdx( vGrain.xyz ), dFdy( vGrain.xyz ) ) ); vec2 at = n.y > max( n.x, n.z ) ? vGrain.xz : n.z > n.x ? vGrain.xy : vGrain.zy;
     #ifdef PAVE
       // the walked surface: the same crisp stones as in the street, in the light of the baked picture
       if( abs( vGrain.w - ( PAVE ) ) < 0.08 && n.y > n.x + n.z ) { vec3 m = texture2D( uPave, at / 3.0, 12.0 ).rgb; t.rgb = texture2D( uPave, at / 3.0 ).rgb * texture2D( map, vUv, 4.0 ).rgb / max( m, vec3( 0.05 ) ); }
     #endif
-    t.rgb *= 0.82 + 0.36 * texture2D( uGrain, at * 0.8 ).r;
+    #ifdef SKIN
+      if( fine < 1.0 ) t.rgb *= 1.0 + ( 0.36 * texture2D( uGrain, at * 0.8 ).r - 0.18 ) * ( 1.0 - fine ) * min( vSkinK.x * 6.0, 1.0 );          // (further off, where the fine structure is not there yet; nothing on glass)
+    #else
+      t.rgb *= 0.82 + 0.36 * texture2D( uGrain, at * 0.8 ).r;
+    #endif
   #endif
   #ifdef DIM
     t.rgb *= DIM;
@@ -164,9 +186,9 @@ let GRAIN = null; function grainOf() {
   GRAIN = new THREE.DataTexture(D, n, n, THREE.RGFormat); GRAIN.wrapS = GRAIN.wrapT = THREE.RepeatWrapping; GRAIN.minFilter = THREE.LinearMipmapLinearFilter; GRAIN.magFilter = THREE.LinearFilter; GRAIN.generateMipmaps = true; GRAIN.anisotropy = 4; GRAIN.name = 'grain'; GRAIN.needsUpdate = true; return GRAIN;
 }
 
-export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false, peek = false } = {}) {
-  const defines = {}; if (peek) defines.PEEK = +peek; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
-  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null) }, fog: false, toneMapped: false, side: cut || box /* over the roof of a far house one looks at the inside of its parapet, and into the mirror from behind */ ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
+export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false, peek = false, skin = false } = {}) {
+  const defines = {}; if (skin) defines.SKIN = 1; if (peek) defines.PEEK = +peek; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null), ...(skin ? SKIN : null) }, fog: false, toneMapped: false, side: cut || box /* over the roof of a far house one looks at the inside of its parapet, and into the mirror from behind */ ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
@@ -175,6 +197,24 @@ let simp = null; export const simplifier = () => simp || (simp = import('three/a
 function simpler(S, g, err, uvw = 1.5, keep = 0, joins = false) {
   const I = g.index.array, P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length < 900) return null; const n = P.length / 3, uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = U.array[i] / 65535;
   const [J] = S.simplifyWithAttributes(new Uint32Array(I), P, 3, uv, 2, [uvw, uvw], null, Math.round(I.length * keep / 3) * 3, err, joins ? ['ErrorAbsolute', 'LockBorder'] : ['ErrorAbsolute', 'Prune']); if (!J.length || J.length > I.length * 0.8) return null; const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(J) : J, 1)); return r;
+}
+
+// Spectators, the only things with thousands of triangles that stand about by the dozen: complete up to 12 m, up to 27 m 1250 triangles for each person (nothing moves by more than about 2 cm), from there
+// on and in the mirror 350 to 450 (up to 7 cm). uvw: what a shift in the picture counts (m for its whole width). Permissive: also across the borders between two pieces of the picture, else nobody gets below 900.
+// The cloth of a banner (known by its sway) keeps the middle version: a coarser one mixes its writing with its back
+const folks = (S, M) => {
+  const n = M.people || 1, cloth = (g, I, on) => { const C = g.attributes.color, r = []; for (let t = 0; t < I.length; t += 3) if ((M.text && [0, 1, 2].every((k) => Math.abs(C.getZ(I[t + k]) - 0.35) < 0.003)) === on) r.push(I[t], I[t + 1], I[t + 2]); return r; };
+  M.far = M.parts.map((p) => ({ geometry: indexed(p.geometry, fewer(S, p.geometry, p.geometry.index.array, 3750 * n, 0.03, 4, [])), material: p.material }));
+  M.mini = M.parts.map((p, i) => { const g = p.geometry, C = !!M.text, I = g.index.array; return { geometry: indexed(g, [...fewer(S, g, C ? cloth(g, I, false) : I, 1050 * n + 270, 0.07, 6, ['Permissive']), ...(C ? cloth(g, M.far[i].geometry.index.array, true) : [])]), material: p.material }; });
+  M.close = 12; M.step = 1.3;
+};
+const indexed = (g, J) => { const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(J) : Uint32Array.from(J), 1)); return r; };
+// Faces, hair and hands are two to three times as sharp in the picture as the clothes: by this they are known, and their shape counts as much more (their place once more as an attribute)
+function fewer(S, g, I, count, err, uvw, more) {
+  const P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length <= count) return I; const n = P.length / 3, A = new Float32Array(n * 5), D = new Float32Array(I.length / 3), k = new Float32Array(n); for (let i = 0; i < n; i++) { A[i * 5] = U.array[i * 2] / 65535; A[i * 5 + 1] = U.array[i * 2 + 1] / 65535; }
+  for (let t = 0; t < I.length; t += 3) { let p = 1e-6, u = 0; for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3]; p += Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); u += Math.hypot(A[a * 5] - A[b * 5], A[a * 5 + 1] - A[b * 5 + 1]); } D[t / 3] = u / p; }
+  const mid = Float32Array.from(D).sort()[D.length * 0.4 | 0] || 1; for (let t = 0; t < I.length; t++) k[I[t]] = Math.max(k[I[t]], Math.min(1.6, Math.max(0, D[t / 3 | 0] / mid - 1.2))); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A[i * 5 + 2 + c] = P[i * 3 + c] * k[i];
+  const [J] = S.simplifyWithAttributes(Uint32Array.from(I), P, 3, A, 5, [uvw, uvw, 1, 1, 1], null, count, err, ['ErrorAbsolute', ...more]); return J.length ? J : I;
 }
 
 // What is ridden on lies in the middle of the picture: at 7 cm the eaves, the edge of a sheet and the top of a gutter board were gone (5 % of a roof), one saw into it from 10 to 20 m away
@@ -194,16 +234,21 @@ let busy = 0; export const breath = async () => { if (performance.now() - busy <
 const OVER = /^(checkpoint_gate|start_gate|finish_arch|lamp_|bulbs_|gantry)|_cross$/, WHOLE = /^(checkpoint_gate|start_gate|finish_arch)|_cross$/;      // (WHOLE: these dissolve as a whole)
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
-  constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; }
+  constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; this.sun = new THREE.Vector3(0.5, 0.7, 0.5); this.skins = Skins.load(stage.q).then((s) => { if (s) stage.renderer.initTexture(SKIN.uSkin.value); return (this.skins2 = s); }); }
   async load(name) {
-    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, trim = await trims(); g.scene.updateMatrixWorld(true);
+    let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, trim = await trims(), skins = await this.skins, kit = 'kit_' + name.replace(/^.*\/|\.glb$/g, ''); g.scene.updateMatrixWorld(true);
     for (const { o, key: at } of partsOf(g.scene)) {
       await breath(); const src = o.material, cut = src.name.startsWith('BA_'), move = !!o.geometry.attributes.color, top = (() => { const u = root(o, g.scene).userData; return !cut && !!(u.top || u.surf || u.lip || /^(roof|ramp|ride|bridge)$/.test(u.kind)); })(), peek = WHOLE.test(root(o, g.scene).name) ? 2 : OVER.test(root(o, g.scene).name) ? 1 : 0, key = src.uuid + (move ? 'm' : '') + (top ? 'g' : '') + (peek ? 'p' + peek : '');
-      if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; } this.mats.set(key, bakedMaterial(t, { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name], grain: top, peek, pave: this.pave?.(root(o, g.scene).name) })); }
+      const as = { cut, move, soft: q.soft, a2c: q.a2c, dim: this.dim[name], grain: top, peek, pave: this.pave?.(root(o, g.scene).name) };
+      if (!this.mats.has(key)) { const t = src.map; if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = q.aniso; } this.mats.set(key, bakedMaterial(t, as)); }
+      const both = !cut && src.side === THREE.DoubleSide; if (both) this.mats.get(key).side = THREE.DoubleSide;          // (people: into an open sleeve or collar one sees cloth, not the sky)
       const geo = pull(plain(o), trim, trim?.head[`kit_${name}`]?.[at]), id = root(o, g.scene); let M = this.models.get(id.name); if (!M || M.src !== g.scene) { const u = id.userData, b = new THREE.Box3().setFromBufferAttribute(geo.attributes.position); M = { name: id.name, kit: name, src: g.scene, parts: [], ...u, w: u.w ?? b.max.x - b.min.x, h: u.h ?? b.max.y, d: u.d ?? b.max.z - b.min.z, x0: u.x0 ?? b.min.x, box: b }; this.models.set(id.name, M); } else { geo.computeBoundingBox(); M.box.union(geo.boundingBox); }
+      // the version for close by, with the fine structure of its materials (skin.js). What stands far away keeps the plain one
+      const near = skins && !cut && skins.dress(geo, skins.of(kit, at, geo.index.array, geo.attributes.position.count), this.sun);
+      if (near) { const k = key + 's'; if (!this.mats.has(k)) this.mats.set(k, bakedMaterial(src.map, { ...as, skin: true })); (M.skin = M.skin || [])[M.parts.length] = { geometry: near, material: this.mats.get(k) }; if (both) this.mats.get(k).side = THREE.DoubleSide; }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     }
-    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, wire(M) ? 0.006 : fine(M) ? Math.min(this.err, 0.035) : this.err, 1.5, 0, M.kind === 'gate' /* the rings of a tunnel stand edge to edge */), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.kind === 'tunnel') M.far = M.parts; /* its pieces stand end to end around the rider: a simplified one opens cracks at the joints */ if (BOX.test(M.name)) M.allround = true; if (M.top || M.surf || M.lip) { if (heavy(M)) { await breath(); const m = M.far.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, 0.07), material: p.material })); M.close = true; M.step = 1.3; if (m.some((p) => p.geometry)) M.mini = m.map((p, i) => (p.geometry ? p : M.far[i])); } continue; } /* what is ridden on must not lose its boards */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, wire(M) ? 0.02 : q.lod <= 0.5 ? 0.4 : q.post ? 0.12 : 0.15, 0.22, q.lod <= 0.5 ? 0.1 : q.post ? 0.3 : 0.2), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); if (M.kind === 'crowd') { folks(S, M); continue; } const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, wire(M) ? 0.006 : fine(M) ? Math.min(this.err, 0.035) : this.err, 1.5, 0, M.kind === 'gate' /* the rings of a tunnel stand edge to edge */), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.kind === 'tunnel') M.far = M.parts; /* its pieces stand end to end around the rider: a simplified one opens cracks at the joints */ if (BOX.test(M.name)) M.allround = true; if (M.top || M.surf || M.lip) { if (heavy(M)) { await breath(); const m = M.far.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, 0.07), material: p.material })); M.close = true; M.step = 1.3; if (m.some((p) => p.geometry)) M.mini = m.map((p, i) => (p.geometry ? p : M.far[i])); } continue; } /* what is ridden on must not lose its boards */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, wire(M) ? 0.02 : q.lod <= 0.5 ? 0.4 : q.post ? 0.12 : 0.15, 0.22, q.lod <= 0.5 ? 0.1 : q.post ? 0.3 : 0.2), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
   // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): a dozen triangles instead of 2000. `at`: from how far on (× near)
@@ -236,22 +281,23 @@ export class Kits {
       for (const g of used) { for (const k in g.attributes) if (!/^i[ABCT]$/.test(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); }      // (only what is its own: the points belong to the models)
     });
   }
-  // Houses far down the street: a box with four pictures of the house on it, 8 triangles instead of thousands. `at`: from how many metres on. What stands on both sides of the way (allround) gets a fifth one, of its back
+  // Houses far down the street: a box with four pictures of the house on it, 8 triangles instead of thousands. `at`: from how many metres on. What stands on both sides of the way (allround), and the houses of the
+  // lower quarter, which show the street their back, get a fifth one of that side
   boxes(L, at = 60) {
-    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, rows = Math.ceil(L.reduce((n, M) => n + (M.allround ? 5 : 4), 0) / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
+    if (!L.length) return; const cw = this.stage.q.box || (this.stage.q.post ? 192 : 128), ch = cw * 2, cols = 8, five = (M) => M.allround || M.kind === 'low', rows = Math.ceil(L.reduce((n, M) => n + (five(M) ? 5 : 4), 0) / cols), W = cols * cw, H = rows * ch, rt = this.rtBoxes = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); rt.texture.colorSpace = THREE.NoColorSpace; rt.texture.anisotropy = this.stage.q.aniso;
     const material = bakedMaterial(rt.texture, { box: true, soft: this.stage.q.soft, a2c: this.stage.q.a2c }), shots = []; let n = 0; this._late(rt, shots, cw, ch, 0x000000, L); L.forEach((M) => {
       const b = M.box, F = M.allround ? { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, y1: b.max.y } : faces(M), R = M.allround ? null : pitch(M, F), P = [], UV = [], I = [], S = []; shots.push({ M, S });
       // each side: from where, limits [left, right, bottom, top] in that view, corner (left/right, bottom/top) → point
       for (const [at, box, q] of [
         [[-1, 0, 0], [b.min.z, b.max.z, b.min.y, b.max.y], (h, v) => [F.x0, v, h]], [[1, 0, 0], [-b.max.z, -b.min.z, b.min.y, b.max.y], (h, v) => [F.x1, v, -h]],
         [[0, 0, 1], [b.min.x, b.max.x, b.min.y, b.max.y], (h, v) => [h, v, F.z1]], [[0, 1, 0], [b.min.x, b.max.x, -b.max.z, -b.min.z], (h, v) => [h, F.y1, -v]],
-        ...(M.allround ? [[[0, 0, -1], [-b.max.x, -b.min.x, b.min.y, b.max.y], (h, v) => [-h, v, F.z0]]] : [])]) {
+        ...(five(M) ? [[[0, 0, -1], [-b.max.x, -b.min.x, b.min.y, b.max.y], (h, v) => [-h, v, F.z0]]] : [])]) {
         const c = n % cols, w = Math.floor(n / cols); n++; S.push({ at, box, c, w }); const u0 = (c * cw + 1) / W, u1 = ((c + 1) * cw - 1) / W, v0 = (w * ch + 1) / H, v1 = ((w + 1) * ch - 1) / H; const side = S.length - 1, quad = (x0, x1, y0, y1, f) => { const v = P.length / 3; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { P.push(...f(lerp(box[0], box[1], x), lerp(box[2], box[3], y))); UV.push(lerp(u0, u1, x), lerp(v0, v1, y)); } I.push(v, v + 1, v + 2, v, v + 2, v + 3); };
         // a pitched roof: the picture from above lies on two slopes, and the walls below them end at the eaves
         if (R && side === 3) { for (let k = 0; k < 2; k++) { const [a, ya] = R.at[k], [c, yc] = R.at[k + 1]; if (c - a < 0.02) continue; const y = (t) => lerp(ya, yc, (t - a) / (c - a)); if (R.x) quad((a - box[0]) / (box[1] - box[0]), (c - box[0]) / (box[1] - box[0]), 0, 1, (h, v) => [h, y(h), -v]); else quad(0, 1, (-c - box[2]) / (box[3] - box[2]), (-a - box[2]) / (box[3] - box[2]), (h, v) => [h, y(-v), -v]); } continue; }
         quad(0, 1, 0, R ? clamp01(((R.wall[side] ?? 1e9) - box[2]) / (box[3] - box[2])) : 1, q);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(UV), 2)); g.setIndex(I); M.boxed = [{ geometry: g, material }]; M.boxAt = at;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(UV), 2)); g.setIndex(I); M.boxed = [{ geometry: g, material }]; M.boxAt = at; M.boxLow = M.allround ? at : M.kind === 'low' ? 40 : 26;      // (boxLow: for those that stand below the street or turn their back to it)
     });
   }
   paint() { for (const f of this.late) f(); }
@@ -261,7 +307,7 @@ export class Kits {
   like(...p) { return [...this.models.keys()].filter((k) => p.some((q) => k.startsWith(q))); }
   // The loaded files are no longer needed; every picture keeps its own small WebP in case it is wanted in another size
   release() { for (const f of this.files || []) dropGLB(f); this.files = []; }
-  dispose() { this.rtCards?.dispose(); this.rtBoxes?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of M.parts) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
+  dispose() { this.rtCards?.dispose(); this.rtBoxes?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of [...M.parts, ...M.skin?.filter((q) => q) || [], ...M.skin1 || []]) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
 }
 // The shape of a model seen along X (axis 2) or Z (axis 0): around all its points, with at most `max` corners, within the limits
 function outline(M, axis, [x0, x1, y0, y1], max = 7) {
@@ -275,17 +321,17 @@ function outline(M, axis, [x0, x1, y0, y1], max = 7) {
 }
 // Where the main walls and the roof of a house stand: the depth with the most surface that faces that way
 function faces(M) {
-  const H = { x0: new Map(), x1: new Map(), z1: new Map(), y1: new Map() }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), put = (m, d, w) => { const k = Math.round(d * 5); m.set(k, (m.get(k) || 0) + w); }, top = (m, d) => { let k = null, v = 0; for (const [q, w] of m) if (w > v) { v = w; k = q; } return k === null ? d : k / 5; };
-  for (const p of M.parts) { if (p.material.defines.CUT) continue; const I = p.geometry.index.array, A = p.geometry.attributes.position; for (let i = 0; i < I.length; i += 3) { a.fromBufferAttribute(A, I[i]); b.fromBufferAttribute(A, I[i + 1]).sub(a); c.fromBufferAttribute(A, I[i + 2]).sub(a); b.cross(c); const s = b.length(); if (!s) continue; if (b.x < -0.8 * s) put(H.x0, a.x, s); else if (b.x > 0.8 * s) put(H.x1, a.x, s); else if (b.z > 0.8 * s) put(H.z1, a.z, s); else if (b.y > 0.6 * s) put(H.y1, a.y, s); } }
-  const B = M.box; return { x0: top(H.x0, B.min.x), x1: top(H.x1, B.max.x), z1: top(H.z1, B.max.z), y1: top(H.y1, B.max.y) };
+  const H = { x0: new Map(), x1: new Map(), z0: new Map(), z1: new Map(), y1: new Map() }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), put = (m, d, w) => { const k = Math.round(d * 5); m.set(k, (m.get(k) || 0) + w); }, top = (m, d) => { let k = null, v = 0; for (const [q, w] of m) if (w > v) { v = w; k = q; } return k === null ? d : k / 5; };
+  for (const p of M.parts) { if (p.material.defines.CUT) continue; const I = p.geometry.index.array, A = p.geometry.attributes.position; for (let i = 0; i < I.length; i += 3) { a.fromBufferAttribute(A, I[i]); b.fromBufferAttribute(A, I[i + 1]).sub(a); c.fromBufferAttribute(A, I[i + 2]).sub(a); b.cross(c); const s = b.length(); if (!s) continue; if (b.x < -0.8 * s) put(H.x0, a.x, s); else if (b.x > 0.8 * s) put(H.x1, a.x, s); else if (b.z > 0.8 * s) put(H.z1, a.z, s); else if (b.z < -0.8 * s) put(H.z0, a.z, s); else if (b.y > 0.6 * s) put(H.y1, a.y, s); } }
+  const B = M.box; return { x0: top(H.x0, B.min.x), x1: top(H.x1, B.max.x), z0: top(H.z0, B.min.z), z1: top(H.z1, B.max.z), y1: top(H.y1, B.max.y) };
 }
 // The roof of a house seen from its side: { x: does it slope along x (else along z), at: [[place, height] at one end, at the ridge, at the other end], wall: how high the pictures of the walls below the eaves go }.
 // null: flat enough for one level sheet
 function pitch(M, F) {
-  const N = 20, B = M.box, H = new Float32Array(N * N).fill(-1e9), G = new Uint8Array(N * N) /* 1: level there */, sx = (B.max.x - B.min.x) / N, sz = (B.max.z - B.min.z) / N, [a, b, c, n, m] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), rim = [-1e9, -1e9, -1e9], cell = (v, lo, s) => Math.max(0, Math.min(N - 1, Math.floor((v - lo) / s)));
+  const N = 20, B = M.box, H = new Float32Array(N * N).fill(-1e9), G = new Uint8Array(N * N) /* 1: level there */, sx = (B.max.x - B.min.x) / N, sz = (B.max.z - B.min.z) / N, [a, b, c, n, m] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), rim = [-1e9, -1e9, -1e9, -1e9], cell = (v, lo, s) => Math.max(0, Math.min(N - 1, Math.floor((v - lo) / s)));
   for (const p of M.mini || M.far || M.parts) { if (p.material.defines.CUT || !p.geometry.index) continue; const I = p.geometry.index.array, A = p.geometry.attributes.position; for (let i = 0; i < I.length; i += 3) {
     a.fromBufferAttribute(A, I[i]); b.fromBufferAttribute(A, I[i + 1]); c.fromBufferAttribute(A, I[i + 2]); n.subVectors(b, a).cross(m.subVectors(c, a)); const s = n.length(), y1 = Math.max(a.y, b.y, c.y); if (!s) continue;
-    if (n.x < -0.8 * s && Math.abs(a.x - F.x0) < 0.6) rim[0] = Math.max(rim[0], y1); else if (n.x > 0.8 * s && Math.abs(a.x - F.x1) < 0.6) rim[1] = Math.max(rim[1], y1); else if (n.z > 0.8 * s && Math.abs(a.z - F.z1) < 0.6) rim[2] = Math.max(rim[2], y1); if (n.y < 0.25 * s) continue;
+    if (n.x < -0.8 * s && Math.abs(a.x - F.x0) < 0.6) rim[0] = Math.max(rim[0], y1); else if (n.x > 0.8 * s && Math.abs(a.x - F.x1) < 0.6) rim[1] = Math.max(rim[1], y1); else if (n.z > 0.8 * s && Math.abs(a.z - F.z1) < 0.6) rim[2] = Math.max(rim[2], y1); else if (n.z < -0.8 * s && Math.abs(a.z - F.z0) < 0.6) rim[3] = Math.max(rim[3], y1); if (n.y < 0.25 * s) continue;
     const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-6) continue;
     for (let i0 = cell(Math.min(a.x, b.x, c.x), B.min.x, sx), i1 = cell(Math.max(a.x, b.x, c.x), B.min.x, sx), j1 = cell(Math.max(a.z, b.z, c.z), B.min.z, sz), j = cell(Math.min(a.z, b.z, c.z), B.min.z, sz); j <= j1; j++) for (let q = i0; q <= i1; q++) { const x = B.min.x + (q + 0.5) * sx, z = B.min.z + (j + 0.5) * sz, u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; const h = u * a.y + v * b.y + (1 - u - v) * c.y; if (u >= 0 && v >= 0 && u + v <= 1 && h > H[j * N + q]) { H[j * N + q] = h; G[j * N + q] = +(n.y > 0.975 * s); } } } }
   { let on = 0, flat = 0; for (let i = 0; i < N * N; i++) if (H[i] > -1e8) { on++; flat += G[i]; } if (flat > 0.35 * on) return null; }          // a terrace with an umbrella is no pitched roof
@@ -294,7 +340,7 @@ function pitch(M, F) {
     // from the ridge outwards, as far as it is one roof: more than 1.5 m lower at once stands an awning, a bay or a balcony in front of the wall
     { const t = on.findIndex((q) => P[q] === top); let i = t, j = t; while (i > 0 && P[on[i]] - P[on[i - 1]] < 1.5) i--; while (j < on.length - 1 && P[on[j]] - P[on[j + 1]] < 1.5) j++; on = on.slice(i, j + 1); if (on.length < N / 3) return null; }
     const q0 = on[0], q1 = on[on.length - 1], R = on.filter((q) => P[q] > top - 0.12), lo = x ? B.min.x : B.min.z, s = x ? sx : sz; return { x, rise: top - (P[q0] + P[q1]) / 2, at: [[lo + q0 * s, P[q0]], [lo + ((R[0] + R[R.length - 1]) / 2 + 0.5) * s, top], [lo + (q1 + 1) * s, P[q1]]] }; };
-  const [u, v] = [fit(false), fit(true)], R = !u || (v && v.rise > u.rise) ? v : u; if (!R || R.rise < 0.5) return null; R.wall = R.x ? [Math.max(R.at[0][1], rim[0]) + 0.05, Math.max(R.at[2][1], rim[1]) + 0.05] : [undefined, undefined, Math.max(R.at[2][1], rim[2]) + 0.05]; return R;
+  const [u, v] = [fit(false), fit(true)], R = !u || (v && v.rise > u.rise) ? v : u; if (!R || R.rise < 0.5) return null; R.wall = R.x ? [Math.max(R.at[0][1], rim[0]) + 0.05, Math.max(R.at[2][1], rim[1]) + 0.05] : [undefined, undefined, Math.max(R.at[2][1], rim[2]) + 0.05, undefined, Math.max(R.at[0][1], rim[3]) + 0.05]; return R;
 }
 const root = (o, scene) => { while (o.parent && o.parent !== scene) o = o.parent; return o; };
 // All meshes of a file; key: model/number, as in trim.bin
@@ -314,6 +360,8 @@ export function plain(o) {
   const C = g.attributes.color; if (C) { const c = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { c[i * 4] = C.getX(i) * 255; c[i * 4 + 1] = C.getY(i) * 255; c[i * 4 + 2] = C.getZ(i) * 255; c[i * 4 + 3] = clamp01(a[i * 3 + 1] * 1.2) * 255; } r.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); } r.setIndex(g.index); return r;
 }
 
+// The parts of a model as they are drawn near the camera, with the fine structure of their materials (skin.js), and a little further off the simpler version with the same
+const skinned = (M, far = false) => { const S = M.skin, P = M.parts; if (!S) return far ? M.far : P; if (!far) return (M.skin0 = M.skin0 || P.map((p, i) => S[i] || p)); return (M.skin1 = M.skin1 || M.far.map((p, i) => (!S[i] ? p : p === P[i] ? S[i] : { geometry: Skins.also(S[i].geometry, p.geometry), material: S[i].material }))); };
 const still = () => {};      // (these meshes never move, the places are in the copies)
 // Placed copies. Every model keeps its copies sorted along the trail; only those in view are handed to the graphics chip.
 export class Placer {
@@ -323,13 +371,21 @@ export class Placer {
     if (!model) return null; let L = this.lists.get(model); if (!L) this.lists.set(model, L = []); const c = Math.cos(rot) * scale, s = Math.sin(rot) * scale, b = model.box, e = { x, y, z, rot, scale, slope, tint, order, model, on: true }; e.m = [c, 0, s, x, slope * c, scale * sy, slope * s, y, -s, 0, c, z];
     let lo = 1e9, hi = -1e9; for (const px of [b.min.x, b.max.x]) for (const pz of [b.min.z, b.max.z]) { const q = c * px + s * pz + x; lo = Math.min(lo, q); hi = Math.max(hi, q); } e.x0 = lo; e.x1 = hi; e.zc = z + (-s * (b.min.x + b.max.x) + c * (b.min.z + b.max.z)) / 2; e.zr = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * scale / 2; e.k = this.r(); L.push(e); this.n++; return e;
   }
+  // The fine structure close by (skin.js), on or off. In the middle of a ride (a hot phone) it is gone at once, and the lighter shader follows mesh by mesh, one in every picture, and only
+  // where it has been in use before: nothing is compiled on the way
+  skin(on, now = false) {
+    SKIN.uSkinAt.value.x = on ? 9 + 1.5 * this.near : 0; if (this.plain === !on) return; this.plain = !on; const kind = (m) => JSON.stringify(m.defines), have = new Set(); for (const B of this.batches) for (const m of B.meshes) have.add(kind(m.material));
+    this.turn = []; for (const B of this.batches) if (!B.pool && !(B.far > 1) && B.model.skin) B.meshes.forEach((m, i) => { const M = B.model, to = (on ? skinned(M, !!B.far) : B.far ? M.far : M.parts)[i].material; if (m.material !== to && (now || on || have.has(kind(to)))) this.turn.push(m, to); });
+    if (now) while (this.turn.length) this._turn();
+  }
+  _turn() { const to = this.turn.pop(); this.turn.pop().material = to; }
   build() {
     // solid things that are no houses (people, benches, barriers …): from some way off they are drawn together with the others that use the same picture
     const pools = new Map(), pool = (model, far, L) => { const p = (far === 3 ? model.boxed : far === 2 ? model.mini : model.far || model.parts)[0]; let q = pools.get(p.material); if (!q) pools.set(p.material, q = { far, L: [] }); for (const e of L) { e.shape = p.geometry; e.lod = far; q.L.push(e); } }, share = new Map(), solid = (m) => m.parts.length === 1 && !m.card && !m.boxed && m.kind !== 'house' && !['CUT', 'GRAIN'].some((k) => m.parts[0].material.defines[k]), many = (m) => solid(m) && share.get(m.parts[0].material) > 2;
     for (const [m, L] of this.lists) if (L.length && solid(m)) share.set(m.parts[0].material, (share.get(m.parts[0].material) || 0) + 1);
     for (const [model, L] of this.lists) { const big = model.card || !model.light && model.far && model.parts.reduce((n, p) => n + p.geometry.index.count, 0) > (this.q.post === false && L.length > 20 ? 2200 : 4500); /* phones: also smaller things that stand everywhere; light: a thing just above that size which goes with the small ones, one call less */ if (!L.length) continue; model.small = !big && many(model);
       for (const far of big ? (model.boxed ? (model.mini ? [0, 1, 2, 3] : [0, 1, 3]) : model.mini ? [0, 1, 2] : [0, 1]) : model.small ? [0, 4] : [null]) { L.sort((a, b) => a.x0 - b.x0); if (far > 2 || (far === 2 && (model.card || many(model)))) { pool(model, far, L); continue; } const max = Math.min(L.length, this.max || 40), order = L[0].order;
-      const at = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 16), 16).setUsage(THREE.DynamicDrawUsage), row = ['iA', 'iB', 'iC', 'iT'].map((k, i) => [k, new THREE.InterleavedBufferAttribute(at, 4, i * 4)]), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? model.far : model.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); for (const [k, a] of row) g.setAttribute(k, a); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
+      const at = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 16), 16).setUsage(THREE.DynamicDrawUsage), row = ['iA', 'iB', 'iC', 'iT'].map((k, i) => [k, new THREE.InterleavedBufferAttribute(at, 4, i * 4)]), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? skinned(model, true) : skinned(model)).map((p, i) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); for (const [k, a] of row) g.setAttribute(k, a); g.instanceCount = 0; const m = new THREE.Mesh(g, this.plain ? (far > 1 ? p : (far ? model.far : model.parts)[i]).material : p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
     this._sign(); for (const [material, { far, L }] of pools) { const B = this._pool(material, far, L); B.deep = L.every((e) => e.lod === 3 || (e.lod === 2 && e.model.card)); this._runs(B); this.batches.push(B); } return this;
   }
@@ -360,7 +416,7 @@ export class Placer {
     }
   }
   _list(B, near, q) {
-    const back = (e) => e.low || e.plain, gap = (e) => (e.lod === 4 ? (back(e) ? null : near * 1.5) : e.lod === 3 ? (back(e) && !e.model.allround ? 26 : e.model.boxAt) : near * (back(e) ? 1.3 : e.model.step || e.model.card || 2.6)), all = B.L.filter((e) => !this._thin(e, this._keep(e.model, q))), low = (e) => e.low || e.front;
+    const back = (e) => e.low || e.plain, gap = (e) => (e.lod === 4 ? (back(e) ? null : near * 1.5) : e.lod === 3 ? (back(e) ? e.model.boxLow : e.model.boxAt) : near * (back(e) ? 1.3 : e.model.step || e.model.card || 2.6)), all = B.L.filter((e) => !this._thin(e, this._keep(e.model, q))), low = (e) => e.low || e.front;
     const run = (L, C) => { const R = L.map((e) => { const d = gap(e); return { e, s: d === null ? e.x1 + C : e.x0 - d }; }).sort((a, b) => a.s - b.s); return { L: R.map((q) => q.e), S: Float64Array.from(R, (q) => q.s), at: new Uint32Array(R.length + 1), on: new Uint8Array(R.length).fill(1), over: R.reduce((m, q) => Math.max(m, q.s - q.e.x0), -1e9), i: 0 }; }, fixed = all.every((e) => gap(e) !== null);
     const behind = run(all, 2), round = fixed ? behind : run(all, 62), side = all.some(low) ? run(all.filter((e) => !low(e)), 62) : round, own = [...new Set([behind, round, side])]; let k = 0; for (const R of own) R.L.forEach((e, i) => { R.at[i] = k; k += e.pack.J.length; R.at[i + 1] = k; }); for (const R of own) if (!R.L.length) R.at[0] = k;
     const I = new B.pool(Math.max(3, k)); for (const R of own) R.L.forEach((e, i) => this._write(I, R.at[i], e, true)); return { I, runs: [behind, round, side], sig: this._signOf(near, q) };
@@ -384,9 +440,11 @@ export class Placer {
   // that only have a back (low, plain)
   _span(m, far, out) {
     const N = m.nearOf ?? this.near, I = Infinity; if (m.small) { out[0] = far ? N * 1.5 : -I; out[1] = far ? I : N * 1.5; out[2] = far ? -I : I; out[3] = -out[2]; return; }
-    const box = m.boxed ? m.boxAt : I, mini = m.mini ? N * (m.step || m.card || 2.6) : I, box1 = m.boxed ? (m.allround ? m.boxAt : 26) : I, mini1 = m.mini ? N * 1.3 : I, less = (a, b) => (a < b ? a : b);
-    const near = m.close ? less(this.near, 15) : this.near; out[0] = far === 3 ? box : far === 2 ? mini : far ? near : -I; out[1] = far === 3 ? I : far === 2 ? box : far ? less(mini, box) : less(near, less(mini, box)); out[2] = far === 3 ? box1 : far === 2 ? mini1 : far ? -I : I; out[3] = far === 3 ? I : far === 2 ? box1 : far ? less(mini1, box1) : -I;
+    const box = m.boxed ? m.boxAt : I, mini = m.mini ? N * (m.step || m.card || 2.6) : I, box1 = m.boxed ? m.boxLow : I, mini1 = m.mini ? N * 1.3 : I, less = (a, b) => (a < b ? a : b);
+    const near = m.close ? less(this.near, m.close === true ? 15 : m.close) : this.near; out[0] = far === 3 ? box : far === 2 ? mini : far ? near : -I; out[1] = far === 3 ? I : far === 2 ? box : far ? less(mini, box) : less(near, less(mini, box)); out[2] = far === 3 ? box1 : far === 2 ? mini1 : far ? -I : I; out[3] = far === 3 ? I : far === 2 ? box1 : far ? less(mini1, box1) : -I;
   }
+  // Spectators go by their true distance to the camera, for at the finish it stands beside the trail, right behind them. 0: nearer than 3.5 m, left out (he would fill the picture), 1: up to `close`, 2: further away
+  _ring(o, c, close) { const F = this.F, x = F[o] > c.x ? F[o] - c.x : c.x > F[o + 1] ? c.x - F[o + 1] : 0, y = F[o + 5] > c.y ? F[o + 5] - c.y : c.y > F[o + 6] ? c.y - F[o + 6] : 0, z = F[o + 2] > c.z ? F[o + 2] - c.z : c.z > F[o + 3] ? c.z - F[o + 3] : 0, d = x * x + y * y + z * z; return d < 12.25 ? 0 : d < close * close ? 1 : 2; }
   // Weak phones leave out a share of the small plants and of the trees away from the trail, always the same ones
   _keep(m, q = this.q) { return m.kind === 'plant' ? q.grass ?? 1 : m.kind === 'tree' ? q.trees ?? 1 : 1; }
   _signOf(near, q) { return near * 1000 + (q.grass ?? 1) * 10 + (q.trees ?? 1); }      // what the lists of the pools depend on
@@ -411,15 +469,15 @@ export class Placer {
   // Another quality level in the middle of a ride (calm): the lists of the pools are written anew one after the other, one every eighth picture, and never all in the same one
   _turns() { this.due = null; if ((this.beat = (this.beat || 0) + 1) % 8) return; for (const B of this.batches) if (B.pool && B.sig !== this.sig) { this.due = B; return; } this.calm = false; }
   update() {
-    if (!this.F) this._flat(); this._sign(); if (this.calm) this._turns(); const F = this.F, W = this.W, D = this.d || (this.d = new Float64Array(4)), v = this.v, cx = v[0], cz = v[1], ta = v[2], tb = v[3], far = v[4], back = v[5], low = v[6], X = this.x, side = !this.low; this.round = low < X - 4 || (back > 0 ? cx - back : cx + (cz > 0.5 ? cz : 0.5) * ta) < X - 4;
+    if (this.turn?.length) this._turn(); if (!this.F) this._flat(); this._sign(); if (this.calm) this._turns(); const F = this.F, W = this.W, D = this.d || (this.d = new Float64Array(4)), v = this.v, cx = v[0], cz = v[1], ta = v[2], tb = v[3], far = v[4], back = v[5], low = v[6], X = this.x, side = !this.low; this.round = low < X - 4 || (back > 0 ? cx - back : cx + (cz > 0.5 ? cz : 0.5) * ta) < X - 4;
     for (const B of this.batches) {
       if (B.pool) { this._far(B); continue; } const L = B.L, M = B.model, f = B.id * 8, all = L.length, max = B.max, V = B.vis, any = B.far === null, keep = M.kind === 'plant' ? this.kG : M.kind === 'tree' ? this.kT : 2, until = M.until || Infinity, d1 = cz - B.zmin > 0.5 ? cz - B.zmin : 0.5, d2 = cz - B.zmax > 0.5 ? cz - B.zmax : 0.5;
-      if (!any) this._span(M, B.far, D); const a0 = any ? -Infinity : D[0], a1 = any ? Infinity : D[1], b0 = any ? -Infinity : D[2], b1 = any ? Infinity : D[3];
+      if (!any) this._span(M, B.far, D); const a0 = any ? -Infinity : D[0], a1 = any ? Infinity : D[1], b0 = any ? -Infinity : D[2], b1 = any ? Infinity : D[3], ring = !any && B.far < 2 && M.kind === 'crowd' && M.mini ? this.eye : null;
       // the list is sorted by where things begin: from the first that can be seen to the last, and no farther than this version of the model is used
       let lo = back > 0 ? cx - back : cx + (d1 * ta < d2 * ta ? d1 : d2) * ta, hi = back > 0 ? cx + back : cx + (d1 * tb > d2 * tb ? d1 : d2) * tb; if (low < lo) lo = low; lo -= B.wide; if (back === 0 && !(hi < far)) hi = far; { const q = X + (a1 > b1 ? a1 : b1), p = X + (a0 < b0 ? a0 : b0); if (q < hi) hi = q; if (p > lo) lo = p; }
       let key = 0, n = 0, i = B.i || 0; while (i > 0 && F[f + i * 8 - 8] >= lo) i--; while (i < all && F[f + i * 8] < lo) i++; B.i = i;
       for (; i < all && n < max; i++) {
-        const o = f + i * 8, x0 = F[o]; if (x0 > hi) break; if (F[o + 4] > keep) continue; const e = L[i]; if (!e.on || e.off || (side && (e.low || e.front))) continue; const d = x0 - X; if (d > until || (!any && (e.low || e.plain ? !(d > b0 && d <= b1) : !(d > a0 && d <= a1)))) continue;
+        const o = f + i * 8, x0 = F[o]; if (x0 > hi) break; if (F[o + 4] > keep) continue; const e = L[i]; if (!e.on || e.off || (side && (e.low || e.front))) continue; const d = x0 - X; if (d > until || (ring ? d > (a1 > b1 ? a1 : b1) || this._ring(o, ring, M.close) !== B.far + 1 : !any && (e.low || e.plain ? !(d > b0 && d <= b1) : !(d > a0 && d <= a1)))) continue;
         const u = cz - F[o + 2] > 0.5 ? cz - F[o + 2] : 0.5, w = cz - F[o + 3] > 0.5 ? cz - F[o + 3] : 0.5, l = back > 0 ? cx - back : cx + (u * ta < w * ta ? u : w) * ta, r = back > 0 ? cx + back : cx + (u * tb > w * tb ? u : w) * tb; if (F[o + 1] < (l < low ? l : low) || x0 > r || (back === 0 && x0 > far)) continue; V[n++] = e; key = (key * 31 + i + 1) | 0;
       }
       if (n === max && all > n && !B.full) { B.full = true; if (/^(localhost|127\.)/.test(location.hostname)) console.warn(`placer: more than ${n} × ${M.name} in view, raise placer.max`); }

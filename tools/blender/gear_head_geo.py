@@ -8,11 +8,28 @@ as constraints, so every vertex sits exactly on the designed surface and carries
 loops with their own normals. Result: few triangles, crisp but soft edges and perfectly clean reflections.
 """
 import math
-import bpy  # noqa: F401  (makes mathutils importable)
 import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-from mathutils.geometry import delaunay_2d_cdt
+try:
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import delaunay_2d_cdt
+except ImportError:                                            # a machine without Blender: enough for the helmets of gear_head_make.py
+    Vector, BVHTree = tuple, None
+
+    def delaunay_2d_cdt(V, E, F, kind, eps, ids):
+        """Cuts one closed outline (points in order) into triangles, ear by ear."""
+        Q = [tuple(v) for v in V]; n = len(Q); side = lambda a, b, c: (Q[b][0] - Q[a][0]) * (Q[c][1] - Q[a][1]) - (Q[b][1] - Q[a][1]) * (Q[c][0] - Q[a][0]); L = list(range(n)); T = []
+        if sum(Q[i][0] * Q[(i + 1) % n][1] - Q[(i + 1) % n][0] * Q[i][1] for i in range(n)) < 0: L.reverse()
+        while len(L) > 3:
+            best = None
+            for k in range(len(L)):
+                a, b, c = L[k - 1], L[k], L[(k + 1) % len(L)]; s = side(a, b, c)
+                if s <= 0 or any(side(a, b, p) >= 0 and side(b, c, p) >= 0 and side(c, a, p) >= 0 for p in L if p not in (a, b, c)): continue
+                q = s / max((Q[c][0] - Q[a][0]) ** 2 + (Q[c][1] - Q[a][1]) ** 2, 1e-12)          # fat ears first
+                if best is None or q > best[0]: best = q, k
+            k = best[1] if best else 0; T.append((L[k - 1], L[k], L[(k + 1) % len(L)])); L.pop(k)
+        T.append(tuple(L)); return Q, E, T, [[i] for i in range(n)], [], []
 from scipy.spatial import Delaunay, cKDTree
 
 RAD = math.pi / 180
@@ -954,6 +971,9 @@ def point_ao(X, N, occluders, rays=64, dist=80.0, lift=0.8):
 
 def vertex_ao(mesh, occluders=(), rays=96, dist=90.0, seed=5, lift=0.6, mask=None):
     """Cosine-weighted visibility of every vertex (0 dark .. 1 open), rays up to `dist` mm against the mesh itself plus occluder meshes."""
+    if BVHTree is None:                                            # without Blender (GitHub): the same rays through Embree
+        from gear_head_sdf import Rays
+        q = Rays([(m.P, m.F) for m in (mesh, *occluders)], False).ao(mesh.P, mesh.N, rays, dist, lift); return q if mask is None else np.where(mask, q, 1.0)
     V, F, o = [], [], 0
     for m in (mesh, *occluders):
         V += [Vector(p) for p in m.P]; F += [tuple(int(i) + o for i in f) for f in m.F]; o += len(m.P)

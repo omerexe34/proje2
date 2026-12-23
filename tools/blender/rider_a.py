@@ -42,18 +42,29 @@ def base(): J, E, F = joints(R_); return J, E, F, Body(R_, J, F)
 
 # ---- clothes ----------------------------------------------------------------------------------------------------------------
 def cut():
-    from rider_a_garment import Top, Trousers, weights_top, weights_trousers
-    J, E, F, b = base(); tr = Trousers(b, R_.bottom); log('trousers', len(tr.m.Q), 'quads'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); Wt = weights_trousers(tr); put('cut', (tr, tp, Wt, weights_top(tp, tr, Wt)))
+    from rider_a_garment import Top, Trousers, weights_trousers
+    J, E, F, b = base(); tr = Trousers(b, R_.bottom); log('trousers', len(tr.m.Q), 'quads'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); Wt = weights_trousers(tr)
+    import rider_a_top as TP
+    put('cut', (tr, tp, Wt, TP.weights(tp)))
 
 
 def trousers():
     import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); put('trousers', DR.trousers(b, bp, tr, Wt, M, log))
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
+    if not R_.bottom.get('cuff'): log('free hem: sharpest turn before, after (degrees), largest move (mm)', PN.even_hem(D))
+    put('trousers', D)
 
 
 def top():
-    import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', DR.top(b, F, tp, Wj, get('trousers'), Wt, bends=(DR.UPRIGHT if R_.fat else STANCE_TOP,), log=log))
+    import rider_a_top as TP
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', TP.drape(R_, b, F, tp, Wj, get('trousers'), Wt, log))
+
+
+def recut():
+    """A new cut of the top alone; the trousers in the cache stay as they are."""
+    from rider_a_garment import Top
+    import rider_a_top as TP
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); tp = Top(b, R_.top); log('top', len(tp.m.Q), 'quads'); put('cut', (tr, tp, Wt, TP.weights(tp)))
 
 
 def fine_rest(which):
@@ -156,6 +167,11 @@ def looseness(b, V, which):
 
 
 def bake_top():
+    import rider_a_top as TP
+    TP.bake(sys.modules[__name__], draft='--draft' in sys.argv)
+
+
+def bake_top_1():
     import rider_a_kit as K
     tr, tp, Wt, Wj = get('cut'); m = tp.m; C, A = tp.SIDE, tp.A; i0, i1, tt = tp.rows; T = tp.T; mir = m.mir; S = []
     side = [T[i, C] for i in range(0, i0 + 1)] ; S += list(zip(side[:-1], side[1:])); sh = [T[i, C] for i in range(i1, tt + 1)]; S += list(zip(sh[:-1], sh[1:])); ah = tp.armhole; S += [(ah[i], ah[(i + 1) % len(ah)]) for i in range(len(ah))]
@@ -319,6 +335,7 @@ def collar(p, q, J, F):
     but leaves everything alone whose first bone is the head, so shoulder straps do not dent the collar."""
     from scipy.spatial import cKDTree
     if p is None or q['mat'] not in ('PAINT_Jersey', 'M_Body', 'M_Black') or p['name'] in ('part_soles', 'soles'): return None
+    if p.get('marked'): return None          # done while baking (rider_a_top.py)
     if q['mat'] == 'PAINT_Jersey':
         tp = get('cut')[1]; t = tp.rows[2]; X = p['low'][0][:len(tp.m.V)]; k = np.zeros(len(X), bool); r = [tp.T[i, j] for i in range(t + 1, t + tp.NC + 1) for j in range(tp.NH + 1)]; k[r] = True; k[[tp.m.mir[v] for v in r]] = True; return k[cKDTree(X).query(q['V'])[1]]
     X = gaiter_mesh(J, F, base()[3], folds=1.0 if R_.face == 'gaiter' else 0.0, up=(.016 if WHO == 'kaan' else .046 if R_.face == 'gaiter' else .014))[0]; k = cKDTree(X).query(q['V'])[0] < .0004; return k if k.any() else None
@@ -331,7 +348,7 @@ def front(q, stay):
 
 def export(path=OUT):
     from rider_a_glb import GLB; from rider_a_cast import extra_bones
-    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_soles', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
+    J, E, F = joints(R_); g = GLB(); XB, XP, XJ = extra_bones(R_, J); g.skeleton('Rider', BONES + XB, {**PARENT, **XP}, {**J, **XJ}); parts = [get(k) for k in (('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_neck') if WHO == 'kaan' else ('part_top', 'part_trousers', 'part_gloves', 'part_shoes', 'part_pads', 'part_body')) if os.path.exists(os.path.join(CACHE, f'{R_.name}_{k}.pkl'))]; mats = {}
     for p in parts:
         pr = []
         for q in p['prims']:
@@ -341,19 +358,26 @@ def export(path=OUT):
             q['mat'] = mats[q['mat']]; pr.append(q)
         tg = p.get('targets', ()); g.mesh(p.get('node', p['name'].replace('PAINT_', '')), pr, targets=tg)
     for n, (bone, loc, x, y) in empties(R_, J, F).items(): g.empty(n, bone, loc, x, y)
-    g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True); s = g.save(path); log(path, s)
+    if [p for p in parts if p.get('empties')]: import rider_a_glove as GL; [GL.place(g, J, p['empties']) for p in parts if p.get('empties')]
+    g.j['scenes'][0]['extras'] = dict(rider=WHO); os.makedirs(os.path.dirname(path), exist_ok=True)
+    import rider_a_sneaker as SN; from rider_a_glb import tidy; SN.clean(g); SN.tuck(g); SN.pack(g)          # soles and socks belong to the shoes
+    s = tidy(g).save(path); log(path, s)
 
 
 def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
     """Exchanges only some parts (env PARTS, comma separated: top, trousers, shoes, soles, neck, body, pads, gloves) in the finished file; all others stay as they are, byte for byte."""
-    from rider_a_glb import load, exchange, tidy
+    from rider_a_glb import bare, load, insert, tidy
     J, E, F = joints(R_); g = load(os.path.join(ROOT, 'assets', 'models', f'rider_{WHO}.glb')); nq = 84 if WHO == 'kaan' else 74
     for k in names:
         p = get('part_' + k); q = dict(p['prims'][0]); stay = collar(p, q, J, F); im = p.get('img') or q.get('img') or {}
         if stay is not None: q.update(front(q, stay))
         how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', 70 if k == 'trousers' else nq)), orm=dict(quality=80))
-        exchange(g, p.get('node', p['name'].replace('PAINT_', '')), [q], {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
+        insert(g, {**p, 'prims': [q]}, {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
+        if k == 'arms': log('taken out of Body:', bare(g), 'triangles')
+    if 'gloves' in names: import rider_a_glove as GL; GL.place(g, J, get('part_gloves')['empties'])      # the middle of the grip belongs to the shape of the fist
+    if 'gloves' in names: log('arm outside the cuff before and after, mm', GL.seat(g, sys.modules[__name__], J, F, get('part_gloves')['left']))      # moves only the glove
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
+    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 
@@ -369,7 +393,11 @@ def pads():
     import rider_a_cast as C; C.pads(sys.modules[__name__])
 
 
+def arms():
+    import rider_a_arm as A; A.build(sys.modules[__name__])
+
+
 STAGES = ['cut', 'trousers', 'top', 'bake_top', 'bake_trousers', 'gloves', 'shoes', *(('neck',) if WHO == 'kaan' else ('headgear', 'body', *(['pads'] if R_.pads else []))), 'export']
 if __name__ == '__main__':
     import warnings; warnings.filterwarnings('ignore')
-    for s in [a for a in sys.argv[1:] if a not in CAST] or STAGES: log('==', s); globals()[s]()
+    for s in [a for a in sys.argv[1:] if a not in CAST and a[0] != '-'] or STAGES: log('==', s); globals()[s]()

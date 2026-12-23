@@ -14,3 +14,16 @@ const each = (L, f) => { for (const u of L) if (u.seq) each(u.seq, f); else f(u)
 export function lean(renderer) {
   for (const p of renderer.info.programs) { if (p.lean) continue; const L = p.isReady?.() !== false && p.getUniforms?.().seq; if (!L) continue; p.lean = true; each(L, (u) => { const s = u.size === undefined && u.cache && SET[u.type]; if (s) { u.f = new Float32Array(s[0]).fill(NaN); u.setValue = s[1]; } }); }
 }
+// Houses, stairs, trees and things: sixty materials, a dozen programs, and of the thirty numbers of a material only its picture and its glow are its own. three.js compares all thirty for each thing it
+// draws. Here those that all materials of a program have in common are looked at once for every pass, by whichever comes first. (Pictures stay as they are: their order decides about their places.)
+// And what is equally far away is drawn program by program, instead of in the order in which the materials were made
+const NUM = new Set([0x1404, 0x1406, 0x8b50, 0x8b51, 0x8b52, 0x8b56, 0x8b5b, 0x8b5c]), order = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.material._p || 0) - (b.material._p || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+export function common(renderer, scene) {
+  const by = new Map(), P = renderer.properties, info = renderer.info.render; renderer.setOpaqueSort(order);
+  scene.traverse((o) => { if (o.isMesh || o.isPoints) for (const m of [].concat(o.material)) { const p = P.get(m).currentProgram; if (!p || p.isReady?.() === false) continue; m._p = p.id; if (m.isShaderMaterial && P.get(m).uniforms === m.uniforms) (by.get(p) || by.set(p, new Set()).get(p)).add(m); } });
+  for (const [p, M] of by) {
+    if (M.size < 2) continue; const L = [...M], v = L[0].uniforms, seq = p.getUniforms().seq, same = seq.filter((u) => NUM.has(u.type) && v[u.id] && v[u.id].needsUpdate === undefined && L.every((m) => m.uniforms[u.id] === v[u.id])); if (same.length < 3) continue;
+    const n = same.length, have = new Set(same), all = { id: same[0].id, at: -1, setValue(g, _, T) { if (this.at === info.frame) return; this.at = info.frame; for (let i = 0; i < n; i++) { const u = same[i]; u.setValue(g, v[u.id].value, T); } } };
+    for (const m of L) P.get(m).uniformsList = [all, ...seq.filter((u) => u.id in m.uniforms && !have.has(u))];
+  }
+}
