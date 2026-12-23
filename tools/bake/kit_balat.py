@@ -2026,11 +2026,13 @@ def footed(f):
 
 LOW = ('low_a', 'low_d', 'low_e', 'low_g')                                       # small houses of the lower quarter, seen from above: kit_balat_low.py
 def low(name): return lambda lit=0.0: getattr(__import__('kit_balat_low'), name)()
+EDGE = ('edge_rail', 'edge_box', 'edge_wall', 'edge_green')                    # what stands on the edge of the street above it: kit_balat_edge.py
+def edge(name): return lambda lit=0.0: getattr(__import__('kit_balat_edge'), name)()
 
 
-PROPS = {f.__name__: footed(f) for f in (house_a, house_b, house_c, house_d, house_e, house_f, house_g, cafe, antiques, barber, corner, garage, house_ruin, garden_wall_a, garden_wall_b, stair_wall, retaining_a, retaining_b, retaining_c)} | {n: side_roof(n) for n in ('side_roof_12', 'side_roof_9')} | {n: low(n) for n in LOW}
+PROPS = {f.__name__: footed(f) for f in (house_a, house_b, house_c, house_d, house_e, house_f, house_g, cafe, antiques, barber, corner, garage, house_ruin, garden_wall_a, garden_wall_b, stair_wall, retaining_a, retaining_b, retaining_c)} | {n: side_roof(n) for n in ('side_roof_12', 'side_roof_9')} | {n: low(n) for n in LOW} | {n: edge(n) for n in EDGE}
 SIZES = {'house_f': (1024, 1536), 'garage': (1024, 1536), 'house_ruin': (1024, 1536), **{n: (1024, 2048) for n in ('house_a', 'house_b', 'house_c', 'house_d', 'house_e', 'house_g', 'antiques', 'barber')}, 'cafe': (1024, 2048), 'corner': (2048, 2048), 'retaining_walls': (1024, 2048)}                                    # all others: 1024 x 1024
-SETS = {'garden_walls': ('garden_wall_a', 'garden_wall_b', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c'), 'side_roofs': ('side_roof_12', 'side_roof_9'), 'low_houses': LOW}     # models that share one picture
+SETS = {'garden_walls': ('garden_wall_a', 'garden_wall_b', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c'), 'side_roofs': ('side_roof_12', 'side_roof_9'), 'low_houses': LOW, 'edges': EDGE}     # models that share one picture
 
 
 def main(props, look, out):
@@ -2047,7 +2049,7 @@ def main(props, look, out):
     else:
         for j in jobs:
             t = time.time(); names = sets.get(j, [j]); ms = [props[n]().mesh() for n in names]; W, H_ = SIZES.get(j, (1024, 1024)) if not q.size else (q.size, q.size); W, H_ = (W // 2, H_ // 2) if q.draft else (W, H_); kw = dict(n_sun=6 if q.draft else 12, n_sky=8 if q.draft else 28, weight=weight, min_vis=0.013, rounded=True, low=1.0 if j.startswith('retaining') else 0.5); print(j, 'modelled', sum(len(m.tri) for m in ms), 'tris', round(time.time() - t, 1), 's', flush=True)
-            for n, m in zip(names, __import__('kit_side_roofs').bake_pair('balat', look, q.draft) if j == 'side_roofs' else __import__('kit_balat_low').bake_set(look, q.draft) if j == 'low_houses' else [bake(ms[0], look, W, H_, **kw)] if len(ms) == 1 else bake_many(ms, look, W, H_, **kw)):
+            for n, m in zip(names, __import__('kit_side_roofs').bake_pair('balat', look, q.draft) if j == 'side_roofs' else __import__('kit_balat_low').bake_set(look, q.draft) if j == 'low_houses' else __import__('kit_balat_edge').bake_set(look, q.draft) if j == 'edges' else [bake(ms[0], look, W, H_, **kw)] if len(ms) == 1 else bake_many(ms, look, W, H_, **kw)):
                 done[n] = m
                 m.mats = []; m.lights = []                                  # (the materials are functions and are not needed any more)
                 if q.cache: os.makedirs(q.cache, exist_ok=True); pickle.dump(m, open(os.path.join(q.cache, n + '.pkl'), 'wb'))
