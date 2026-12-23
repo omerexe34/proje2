@@ -577,7 +577,8 @@ def hay(name='hay_bale', seed=118):
 
 
 def hay_stack(name='hay_stack', seed=119):
-    b = B(name, seed); wd = W(); [bale(b, x, y, z, r, wd, 1.02, 0.50, 0.38, i) for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.375, -4), (0.52, 0.04, 0.375, 5), (-0.05, 0.03, 0.75, 14)))]; fl = P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 1.2, 0.05, 0.36, 1.25, fl, wd.dull, wd); b.extras = dict(kind='prop'); return b
+    b = B(name, seed); wd = W(); wd.straw = straw('haystack'); wd.stalk = P.plain('stackstalk', '#dcbb7c', 0.85, 0.15, vary=0.25, dirt=0.2); wd.twine = P.plain('stacktwine', '#c8652a', 0.8, 0.2)          # (it stands beside the way: no more detail than everything else)
+    [bale(b, x, y, z, r, wd, 1.02, 0.50, 0.38, i, 26) for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.375, -4), (0.52, 0.04, 0.375, 5), (-0.05, 0.03, 0.75, 14)))]; fl = P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35); pennant(b, 1.2, 0.05, 0.36, 1.25, fl, wd.dull, wd); b.extras = dict(kind='prop'); return b
 
 
 def tyrepaint(name, color):
