@@ -621,11 +621,11 @@ B.ART['can'], B.ART['rate'] = art_kargi, art_rate
 class Shock:
     """KARGI for an eye to eye length of L metres. Local frame: origin in the upper eye, Z down the shock, X towards the reservoir, Y across the bike.
     top, low: (half width, radius) of the eyes; can: x of the reservoir, where it begins and ends along Z; head: where the head ends and the thread begins; dials: on the reservoir's cap.
-    neck: how far the barrel stays away from the upper eye, for frames that take the eye in.
+    neck: how far the barrel stays away from the upper eye, for frames that take the eye in. seg: corners of the wire in one turn.
     s0, s1: where the coil begins and ends, for RIG['spring'] = [s0, L - s1 as in the rig: s1]."""
 
-    def __init__(s, L, top=(.0268, .0130), low=(.0117, .0126), can=(.0462, -.0150, .0960), head=.0290, coil=6.6, wire=.0053, rad=.0233, dial=1, neck=0.0):
-        s.L, s.top, s.low, s.can, s.hd, s.turns, s.wire, s.rad, s.dial, s.neck = L, top, low, can, head, coil, wire, rad, dial, neck; s.s0, s.s1 = head + .0150, L - .0335
+    def __init__(s, L, top=(.0268, .0130), low=(.0117, .0126), can=(.0462, -.0150, .0960), head=.0290, coil=6.6, wire=.0053, rad=.0233, dial=1, neck=0.0, seg=16):
+        s.L, s.top, s.low, s.can, s.hd, s.turns, s.wire, s.rad, s.dial, s.neck, s.seg = L, top, low, can, head, coil, wire, rad, dial, neck, seg; s.s0, s.s1 = head + .0150, L - .0335
 
     def head(s):
         """Milled head: eye, barrel and the arm that carries the reservoir."""
@@ -673,7 +673,7 @@ class Shock:
 
     def coil(s):
         """The spring; its last half turns are ground flat, as they lie on their seats."""
-        th, z = s.helix(16); g = sweep(np.stack([s.rad * np.cos(th), s.rad * np.sin(th), z], 1), s.wire, 6, caps=True, up=(0, 0, 1), angle=70); g.V[:, 2] = np.clip(g.V[:, 2], s.s0 - .0002, s.s1 + .0002); return g
+        th, z = s.helix(s.seg); g = sweep(np.stack([s.rad * np.cos(th), s.rad * np.sin(th), z], 1), s.wire, 6, caps=True, up=(0, 0, 1), angle=70); g.V[:, 2] = np.clip(g.V[:, 2], s.s0 - .0002, s.s1 + .0002); return g
 
     def rate(s):
         """Print on the outside of one turn of the coil, on either side."""
