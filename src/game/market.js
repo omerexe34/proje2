@@ -15,7 +15,7 @@ export const SHOP = {
 };
 const COST = [60, 120, 220, 380, 600], ten = (n) => Math.round(n / 10) * 10;
 // What one part of a bar brings (good robot riders on ten trails: a full bar of speed saves 1 to 2 seconds and nobody falls more often; from 1.16 on the longest jumps are overshot, so nothing goes beyond MOST)
-const PART = { speed: { topSpeed: 0.015, power: 0.032 }, jump: { pop: 0.024, spin: 0.014 }, grip: { grip: 0.030 }, tough: { tough: 0.045 } }, MOST = { topSpeed: 1.16, power: 1.34, pop: 1.28, spin: 1.34, grip: 1.36, tough: 1.6 };
+const PART = { speed: { topSpeed: 0.015, power: 0.032 }, jump: { pop: 0.024, spin: 0.014 }, grip: { grip: 0.030 }, tough: { tough: 0.045 } }, MOST = { topSpeed: 1.16, power: 1.34, pop: 1.28, spin: 1.34, grip: 1.36, tough: 1.66 };
 // What only this bike can do: reach = how far away it pulls the gears, spin = how fast it turns in the air, rush = how long the Deli Mod lasts
 export const GIFT = {
   dh: { line: 'İlk bisikletin, her yola gelir', does: {} },
