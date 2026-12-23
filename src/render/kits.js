@@ -5,6 +5,7 @@ import { U, FOG_V, SHADOW_V, SHADOW_F, WHITE, MOOD, moody } from './globals.js';
 import { loadGLB, dropGLB } from '../core/assets.js';
 import { rng, lerp, clamp01 } from '../core/math.js';
 import { Skins, SKIN, SKIN_VD, SKIN_V, SKIN_FD, SKIN_F } from './skin.js';
+import { remember } from './simple.js';
 
 const VS = /* glsl */`
 #ifdef MOVE
@@ -192,7 +193,7 @@ export function bakedMaterial(map, { cut = false, move = false, shadow = true, s
 }
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
-let simp = null; export const simplifier = () => simp || (simp = import('three/addons/libs/meshopt_simplifier.module.js').then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier.supported ? m.MeshoptSimplifier : null; }).catch(() => null));
+let simp = null; export const simplifier = () => simp || (simp = import('three/addons/libs/meshopt_simplifier.module.js').then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier.supported ? remember(m.MeshoptSimplifier) : null; }).catch(() => null));
 // err: how far (m) a wall may move, keep: share of the triangles that stay in any case (thin things like a lamp post would be gone otherwise)
 function simpler(S, g, err, uvw = 1.5, keep = 0, joins = false) {
   const I = g.index.array, P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length < 900) return null; const n = P.length / 3, uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = U.array[i] / 65535;
@@ -210,9 +211,10 @@ const folks = (S, M) => {
 };
 const indexed = (g, J) => { const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(J) : Uint32Array.from(J), 1)); return r; };
 // Faces, hair and hands are two to three times as sharp in the picture as the clothes: by this they are known, and their shape counts as much more (their place once more as an attribute)
+const far3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);          // (to the last digit the same on every machine, which Math.hypot is not: simple.js)
 function fewer(S, g, I, count, err, uvw, more) {
   const P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length <= count) return I; const n = P.length / 3, A = new Float32Array(n * 5), D = new Float32Array(I.length / 3), k = new Float32Array(n); for (let i = 0; i < n; i++) { A[i * 5] = U.array[i * 2] / 65535; A[i * 5 + 1] = U.array[i * 2 + 1] / 65535; }
-  for (let t = 0; t < I.length; t += 3) { let p = 1e-6, u = 0; for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3]; p += Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); u += Math.hypot(A[a * 5] - A[b * 5], A[a * 5 + 1] - A[b * 5 + 1]); } D[t / 3] = u / p; }
+  for (let t = 0; t < I.length; t += 3) { let p = 1e-6, u = 0; for (let e = 0; e < 3; e++) { const a = I[t + e], b = I[t + (e + 1) % 3]; p += far3(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); u += far3(A[a * 5] - A[b * 5], A[a * 5 + 1] - A[b * 5 + 1], 0); } D[t / 3] = u / p; }
   const mid = Float32Array.from(D).sort()[D.length * 0.4 | 0] || 1; for (let t = 0; t < I.length; t++) k[I[t]] = Math.max(k[I[t]], Math.min(1.6, Math.max(0, D[t / 3 | 0] / mid - 1.2))); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A[i * 5 + 2 + c] = P[i * 3 + c] * k[i];
   const [J] = S.simplifyWithAttributes(Uint32Array.from(I), P, 3, A, 5, [uvw, uvw, 1, 1, 1], null, count, err, ['ErrorAbsolute', ...more]); return J.length ? J : I;
 }
