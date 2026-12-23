@@ -34,7 +34,7 @@ export default function tersane() {
     next('container_40', 3.4, 1.6, '#d8d3c5', { title: 'Son Kutu', points: 700 }); gears(4, -9, 2.0);
     off(1.0, 7, 'Kutudan Uçuş', 600).hintAir('flipB').go(4, -12).go(19, -18).go(12, -7).checkpoint(); });
   // the workers' corner behind the hall: waves, a box to jump, two ramps
-  zone('atolye', () => { b.go(9, -9).hunt('dayi', { dx: 2, len: 80 }).rollers(3, { h: 0.5, len: 8, angle: -9 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(9, -9).go(4, -3); b.ride('funbox_8', { dx: 4.2, slope: Math.tan(-3 * Math.PI / 180) }).go(8.4, -3).gearLine(4, { from: -6.2, step: 1.5, h: 2.1 }).go(12, -11).kicker('kicker_steel', { title: 'Kaynakçı', points: 600 }).gearArc(5, { v: 13 }).smashable('barrel', 2, 0, 4, 0.9).go(8.6, -10).land().hintAir('trick').go(16, -14).go(10, -6); });
+  zone('atolye', () => { b.go(9, -9).hunt('dayi', { dx: 2, len: 80 }).rollers(3, { h: 0.5, len: 8, angle: -9 }).gearLine(6, { from: -22, step: 3.6, h: 1.1 }).go(9, -9).go(4, -3); b.ride('funbox_8', { dx: 4.2, slope: Math.tan(-3 * Math.PI / 180) }).go(8.4, -3).gearLine(4, { from: -6.2, step: 1.5, h: 2.1 }).go(20, -10).kicker('kicker_steel', { title: 'Kaynakçı', points: 600 }).gearArc(5, { v: 13 }).smashable('barrel', 2, 0, 4, 0.9).go(8.6, -10).land().hintAir('trick').go(13, -14).go(5, -6.9); });
   // the store for sheet metal: up the concrete bank, over two boxes with open doors
   zone('sac', () => {
     b.checkpoint().go(12, -10).boost(4, 15).go(3, -3); const y0 = b.groundAt(b.x) + C; b.ride('bank_ramp', { dx: 3, y: b.y }); b.go(6.0, -3); b.roof = { y1: y0 };

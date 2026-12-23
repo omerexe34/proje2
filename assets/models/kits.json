@@ -235,7 +235,7 @@
 "vault":{"w":4.64,"h":6.2,"d":7,"x0":-0.02,"kind":"gate","top":true}},
 "gate_uludag":{
 "mouth":{"w":12.04,"h":9.18,"d":19.2,"x0":-2.82,"kind":"gate","top":true},
-"vault":{"w":4.75,"h":6.39,"d":7.48,"x0":-0.02,"kind":"gate","top":true}},
+"vault":{"w":4.75,"h":6.39,"d":7.9,"x0":-0.02,"kind":"gate","top":true}},
 "liman":{
 "container_20":{"w":6.06,"h":2.59,"d":2.44,"x0":-3.03,"kind":"ride","top":[[-3.03,2.59],[3.03,2.59]],"surf":"metal"},
 "container_20b":{"w":6.06,"h":2.59,"d":2.44,"x0":-3.03,"kind":"ride","top":[[-3.03,2.59],[3.03,2.59]],"surf":"metal"},

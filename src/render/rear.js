@@ -30,12 +30,21 @@ export class Rear {
     const w = this.w; this.tunnel = tunnel; this.live = [w.light, w.light.target, folk?.group, ...more].filter(Boolean); this.pools = w.placer.batches.filter((B) => B.pool); this.parts = [...w.street.parts.values()].filter((q) => q.mesh); this.old = new Float64Array((this.pools.length + this.parts.length) * 2);
     this.list = [...this.live, w.street.group, ...this.pools.map((B) => B.meshes[0]), w.sky.mesh]; this.seen = new Uint8Array(this.pools.length); this._solo(); return this;
   }
-  // What has no simpler shape for afar is not in those lists (a terrace, a bridge, a row of shops): every one of them as an object of its own, that never changes either
+  // What has no simpler shape for afar is not in those lists (a terrace, a bridge, a row of shops, grass and flowers): one object for the pieces that stand side by side, which never changes
+  // either. All pieces of a model lie in one list in the chip. Small things are only seen close by: a tuft of grass that stands 15 m away is two pixels high in this small picture
   _solo() {
     if (this.solo) return; const P = this.w.placer, have = new Set(), S = this.solo = []; for (const B of this.pools) for (const e of B.L) have.add(e.model);
-    for (const [m, L] of P.lists) if (!have.has(m)) for (const e of L) for (const p of m.far || m.parts) {
-      const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); [e.m.slice(0, 4), e.m.slice(4, 8), e.m.slice(8, 12), P._tint(e)].forEach((v, i) => g.setAttribute(ROW[i], new THREE.InstancedBufferAttribute(Float32Array.from(v), 4))); g.instanceCount = 1;
-      const o = new THREE.Mesh(g, p.material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ e, o, far: BIG.has(m.kind) ? FAR : 32 });
+    for (const [m, A] of P.lists) {
+      if (have.has(m) || !A.length) continue; const b = m.box, big = BIG.has(m.kind), far = big ? FAR : Math.min(32, Math.max(9, 7 * Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z))), wide = !big && A.length > 8 ? 9 : 0, L = [...A].sort((a, b) => a.x0 - b.x0), D = new Float32Array(L.length * 16), at = new THREE.InstancedInterleavedBuffer(D, 16);
+      L.forEach((e, i) => { D.set(e.m, i * 16); D.set(P._tint(e), i * 16 + 12); });
+      for (let i = 0; i < L.length;) {
+        let j = i + 1, x1 = L[i].x1; while (j < L.length && L[j].x0 < L[i].x0 + wide) x1 = Math.max(x1, L[j++].x1);
+        for (const p of m.far || m.parts) {
+          const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); ROW.forEach((k, r) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(at, 4, i * 16 + r * 4))); g.instanceCount = j - i;
+          const o = new THREE.Mesh(g, p.material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = p.material.defines.CUT ? 30 : 3; S.push({ o, far, x0: L[i].x0, x1, L: L.slice(i, j), model: m });
+        }
+        i = j;
+      }
     }
   }
   // Behind the loading screen: once with everything, so that nothing has to be made when he comes
@@ -53,7 +62,7 @@ export class Rear {
     if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = dark < 0.98; c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - FAR - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; }
-    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) { const e = s.e; if (this.all || (e.x0 < x + 1 && e.x1 > x - s.far && e.on && !e.off)) own.push(s.o); }
+    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) for (const s of this.solo) if (this.all || (s.x0 < x + 1 && s.x1 > x - s.far && s.L.every(there))) own.push(s.o);
     const keep = scene.children, auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.children = own; scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
     try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
@@ -67,6 +76,7 @@ export class Rear {
   }
   dispose() { for (const { o } of this.solo || []) { const g = o.geometry; for (const k in g.attributes) if (!ROW.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } this.solo = null; this.rt.dispose(); this.m.dispose(); this.quad.geometry.dispose(); this.on = false; this.list = null; }
 }
+const there = (e) => e.on && !e.off;
 // First place in a rising list whose value is above v
 function first(S, v) { let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m] > v) b = m; else a = m + 1; } return a; }
 // The same for the plates of the street (12 numbers each, the first is their x)

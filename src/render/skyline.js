@@ -7,9 +7,10 @@ export function loadPicture(url, { repeat = false, aniso = 4, mips = true } = {}
   return new Promise((ok) => { const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.colorSpace = THREE.NoColorSpace; t.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; ok(t); }; i.onerror = () => ok(null); i.src = url; });
 }
 
-// A ball around the camera that knows the place in the panorama at every corner (every 5 degrees), so that a pixel of the sky is a single read. The seam lies behind the camera
+// A ball around the camera that knows the place in the panorama at every corner (every 5 degrees), so that a pixel of the sky is a single read. The painted part
+// is followed by itself the other way round, a little wider or narrower, so that it meets its own beginning: no seam in any direction (the mirror and the menu pictures look back)
 function dome([a0, a1, e0, e1], step = 5) {
-  const P = [], T = [], I = [], W = 360 / step, H = 180 / step; for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const a = -130 + i * step, e = -90 + j * step, c = Math.cos(e * DEG); P.push(Math.sin(a * DEG) * c, Math.sin(e * DEG), -Math.cos(a * DEG) * c); T.push((a - a0) / (a1 - a0), Math.min(0.999, Math.max(0.001, (e - e0) / (e1 - e0)))); if (i < W && j < H) { const n = j * (W + 1) + i; I.push(n, n + 1, n + W + 2, n, n + W + 2, n + W + 1); } }
+  const P = [], T = [], I = [], W = 360 / step, H = 180 / step, wide = a1 - a0, rest = Math.max(1, 360 - wide), along = (a) => { const q = (((a - a0) % 360) + 360) % 360; return q <= wide ? q / wide : 1 - (q - wide) / rest; }; for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const a = -130 + i * step, e = -90 + j * step, c = Math.cos(e * DEG); P.push(Math.sin(a * DEG) * c, Math.sin(e * DEG), -Math.cos(a * DEG) * c); T.push(along(a), Math.min(0.999, Math.max(0.001, (e - e0) / (e1 - e0)))); if (i < W && j < H) { const n = j * (W + 1) + i; I.push(n, n + 1, n + W + 2, n, n + W + 2, n + W + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); return g;
 }
 // The dome. The panorama covers azimuth a0..a1 (0 = straight into the picture, + = to the right) and elevation e0..e1, in degrees.
@@ -28,7 +29,6 @@ export class SkyDome {
           gl_FragColor = vec4( mix( toDisplay( c ), uFogC, smoothstep( 0.10, -0.02, d.y ) * 0.8 ), 1.0 );
         #endif
         }` });
-    if (picture) picture.wrapS = THREE.MirroredRepeatWrapping;      // beyond the painted part the picture goes back
     this.mesh = new THREE.Mesh(dome(area), this.mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'Sky';
   }
   dispose() { this.picture?.dispose(); this.mat.dispose(); this.mesh.geometry.dispose(); }
