@@ -113,6 +113,10 @@ void main() {
     ${SKIN_F}
   #else
     mediump vec4 t = texture2D( map, vUv );
+    #ifdef GRAIN
+      // seen from close up the baked picture is soft: clearer edges. Before the paint of the copy is laid on, which the softer picture does not have: afterwards every painted steel box came out half as bright as its paint
+      vec3 wide = texture2D( map, vUv, 2.0 ).rgb; t.rgb = max( t.rgb + ( t.rgb - wide ) * 0.7, t.rgb * 0.5 );
+    #endif
   #endif
   #ifdef CARD
     // a flat picture of a tree seen almost from its edge would be a curtain of squeezed leaves: it dissolves, the dark leaves first
@@ -146,11 +150,8 @@ void main() {
     #endif
   #endif
   #ifdef GRAIN
-    // seen from close up the baked picture is soft: clearer edges and the grain of the material
+    // the grain of the material
     vec3 n = abs( cross( dFdx( vGrain.xyz ), dFdy( vGrain.xyz ) ) ); vec2 at = n.y > max( n.x, n.z ) ? vGrain.xz : n.z > n.x ? vGrain.xy : vGrain.zy;
-    #ifndef SKIN
-      vec3 wide = texture2D( map, vUv, 2.0 ).rgb; t.rgb = max( t.rgb + ( t.rgb - wide ) * 0.7, t.rgb * 0.5 );
-    #endif
     #ifdef PAVE
       // the walked surface: the same crisp stones as in the street, in the light of the baked picture
       if( abs( vGrain.w - ( PAVE ) ) < 0.08 && n.y > n.x + n.z ) { vec3 m = texture2D( uPave, at / 3.0, 12.0 ).rgb; t.rgb = texture2D( uPave, at / 3.0 ).rgb * texture2D( map, vUv, 4.0 ).rgb / max( m, vec3( 0.05 ) ); }
