@@ -27,6 +27,35 @@ def load(name):
 def build(d, V): return np.stack([V[..., 0], -V[..., 2], V[..., 1]], -1)          # game axes → builder axes (x right, y into the picture, z up)
 
 
+class Gaps:
+    """Sun between the leaves of trees. A leaf card has one even transparency, and four of them one behind the other are a black slab. Here the sun finds gaps: they lie in groups,
+    many where the crown is thin (its edge gets ragged), few in the middle, and the disc of the sun makes their light on the ground round and soft, the softer the higher the leaves are.
+    looks.json:  "gaps": { "of": names of the trees, "share": open part of a dense crown, "size": metres of one gap }"""
+    N, WIDE = 2048, 24.0                                                       # the pattern repeats after 24 m, across the sun's rays
+    def __init__(s, sc, look, leaf, of, share=.16, size=.11, dim=.30, sharp=1.0):
+        from scipy import ndimage as nd
+        L = look.dir / np.linalg.norm(look.dir); a = np.cross((0, 0, 1.0), L); a /= np.linalg.norm(a); s.sc, s.leaf, s.share, s.dim, s.sharp, s.A, s.B = sc, leaf, share, dim, sharp, a.astype(np.float32), np.cross(L, a).astype(np.float32); s.bare = Scene(sc.T[~leaf].reshape(-1, 3), np.arange(3 * (~leaf).sum()).reshape(-1, 3), sc.alb[~leaf], sc.soft[~leaf])
+        r = np.random.default_rng(31); k = s.N / s.WIDE
+        def cloud(*q):                                                         # sum of blurred noise, then every value replaced by its rank: evenly spread over 0…1, so `cloud < p` is open on exactly the part p
+            o = 0
+            for m, w in q: g = nd.gaussian_filter(r.standard_normal((s.N, s.N)).astype(np.float32), m * k, mode='wrap'); o = o + g / g.std() * w
+            e = np.empty(s.N * s.N, np.float32); e[np.argsort(o.ravel(), kind='stable')] = np.linspace(0, 1, s.N * s.N, dtype=np.float32); return e.reshape(s.N, s.N)
+        s.fine, s.group = cloud((size, 1), (size * .45, .55)), cloud((size * 9, 1), (size * 4, .7))
+
+    def __call__(s, o, d, mean=False):
+        """Share of the sun that arrives; mean: without the single spots (for the rider, whose light would flicker)."""
+        o, d = o.astype(np.float32), d.astype(np.float32); out = np.ones(len(o), np.float32); idx = np.arange(len(o)); met = np.full(len(o), -1, np.float32); go_on = np.zeros(len(o), np.float32); O, D = o, d
+        for _ in range(4):
+            t = s.sc.sc.run(O, D, output=1); p = t['primID']; h = np.nonzero(p >= 0)[0]; go_on[idx[h]] += t['tfar'][h]; out[idx[h]] *= s.sc.soft[p[h]]; q = h[s.leaf[p[h]] & (met[idx[h]] < 0)]; met[idx[q]] = go_on[idx[q]]; g = h[s.sc.soft[p[h]] > 0]
+            if not len(g): break
+            O = O[g] + D[g] * (t['tfar'][g][:, None] + .004); D = D[g]; idx = idx[g]
+        i = np.nonzero(met >= 0)[0]
+        if not len(i): return out
+        from scipy import ndimage as nd
+        w = met[i] * s.sharp; at = lambda pic, k=s.N / s.WIDE: nd.map_coordinates(pic, [((o[i] @ s.B) + w * (d[i] @ s.B)) * k, ((o[i] @ s.A) + w * (d[i] @ s.A)) * k], order=1, mode='grid-wrap'); part = 1 - (1 - np.clip(s.share * 2.2 * at(s.group) ** 1.2, 0, .9)) * (1 - out[i]) ** 1.1; gap = part if mean else (at(s.fine) < part).astype(np.float32)
+        e = np.nonzero(gap > 0)[0]; free = np.zeros(len(i), np.float32); free[e] = s.bare.shade(o[i[e]], d[i[e]]); out[i] = gap * free + (1 - gap) * s.dim * out[i]; return out
+
+
 def shade_of(look):                                                            # the same as Look.shade() in src/render/look.js
     a = (look.mid * .5 + look.hor * .3 + look.zen * .2) * look.power; e = max(.15, look.dir[2]) / math.pi; return a * .72 + look.sun * e * (.12 * look.wall + .10 * look.street)
 
@@ -49,17 +78,17 @@ def main():
         P, S, I = get(m['P'], np.float32, (3,)), get(m['S'], np.float32, (2,)), get(m['I'], np.uint32, (3,)); key = (m['tile'], tuple(m['tint']))
         if key not in tiles: tiles[key] = (len(tiles), *tile_info(flat, m['tile'], m['tint']))
         k, alb, _, _ = tiles[key]; V = build(d, P)[I]; TV.append(V); TA.append(np.tile(alb, (len(V), 1))); TE.append(np.zeros((len(V), 3), np.float32)); TS.append(np.zeros(len(V), np.float32)); Q = I.reshape(-1, 6); q = Q[:, [0, 1, 2, 5]]; quads.append((np.full(len(q), k), build(d, P)[q], S[q]))
-    n_street = sum(len(v) for v in TV); models = []
+    n_street = sum(len(v) for v in TV); models = []; gaps = None if look.lamps else look.d.get('gaps'); TL = [np.zeros(n_street, bool)]
     LOW = re.compile('grass|flowers|fern')                                     # blades let light through: a soft shade instead of black shapes on the border of the trail
     for m in d['models']:
-        V, R, S, C = [], [], [], []
+        V, R, S, C, K = [], [], [], [], []
         for p in m['parts']:
-            v = get(p['V'], np.float32, (3, 3)); c = get(p['C'], np.uint8, (4,)).astype(np.float32) / 255; V.append(v); C.append(c[:, :3]); S.append(1 - (1 - np.clip(1 - c[:, 3], 0, .8)) * (.38 if LOW.match(m['name']) else 1) if p['cut'] else np.zeros(len(v))); R.append(np.zeros(len(v)) if p['cut'] else np.clip((1 - c[:, 3]) * 2, 0, 1))
-        models.append([np.concatenate(x) for x in (V, C, S, R)])
+            v = get(p['V'], np.float32, (3, 3)); c = get(p['C'], np.uint8, (4,)).astype(np.float32) / 255; V.append(v); C.append(c[:, :3]); S.append(1 - (1 - np.clip(1 - c[:, 3], 0, .8)) * (.38 if LOW.match(m['name']) else 1) if p['cut'] else np.zeros(len(v))); R.append(np.zeros(len(v)) if p['cut'] else np.clip((1 - c[:, 3]) * 2, 0, 1)); K.append(np.full(len(v), bool(p['cut'])))
+        models.append([np.concatenate(x) for x in (V, C, S, R, K)])
     for it in d['items']:
         if it['flat']: continue
-        V, C, S, R = models[it['m']]; M = np.array(it['M'], np.float32).reshape(3, 4); v = V @ M[:, :3].T + M[:, 3]; c = C * (1 + (np.array(it['tint'] or (1, 1, 1), np.float32) - 1) * R[:, None]); TV.append(build(d, v)); TA.append(np.zeros((len(v), 3), np.float32)); TE.append(untone(np.clip(c, 0, 1), look.exposure) * (look.d.get('wet', {}).get('neon', 1.0) if d['models'][it['m']]['name'].startswith('neon_') else 1.0)); TS.append(S.astype(np.float32))
-    T = np.concatenate(TV).astype(np.float32); sc = Scene(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3), np.concatenate(TA), np.concatenate(TS)); sc.emi = np.concatenate(TE).astype(np.float32); print(f'{len(T)} triangles ({n_street} street), {time.time() - t0:.0f} s', flush=True)
+        V, C, S, R, K = models[it['m']]; M = np.array(it['M'], np.float32).reshape(3, 4); v = V @ M[:, :3].T + M[:, 3]; c = C * (1 + (np.array(it['tint'] or (1, 1, 1), np.float32) - 1) * R[:, None]); TV.append(build(d, v)); TA.append(np.zeros((len(v), 3), np.float32)); TE.append(untone(np.clip(c, 0, 1), look.exposure) * (look.d.get('wet', {}).get('neon', 1.0) if d['models'][it['m']]['name'].startswith('neon_') else 1.0)); TS.append(S.astype(np.float32)); TL.append(K if gaps and re.match(gaps['of'], d['models'][it['m']]['name']) else np.zeros(len(v), bool))
+    T = np.concatenate(TV).astype(np.float32); sc = Scene(T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3), np.concatenate(TA), np.concatenate(TS)); sc.emi = np.concatenate(TE).astype(np.float32); sc.sunray = Gaps(sc, look, np.concatenate(TL), **gaps) if gaps else None; print(f'{len(T)} triangles ({n_street} street), {time.time() - t0:.0f} s', flush=True)
     if look.lamps:                                                             # night: the lamps that stand on this map
         L = [(np.array(it['M'], np.float32).reshape(3, 4), d['models'][it['m']]['light']) for it in d['items'] if d['models'][it['m']].get('light')]; pos = [M[:, :3] @ np.array(l[:3], np.float32) + M[:, 3] for M, q in L for l in (q if isinstance(q[0], list) else [q])]; col = [look.lamps[1]] * len(pos)
         G = [(M[:, :3] @ np.array((q[0], q[2], -q[1]), np.float32) + M[:, 3], (k := lin(q[4])) * (GLOW if k.min() < .2 * k.max() else BULB) * min(q[3], 1.2) ** 1.5) for it in d['items'] if not it['flat'] for M in [np.array(it['M'], np.float32).reshape(3, 4)] for q in d['models'][it['m']].get('glow') or ()]; near = {}
@@ -100,7 +129,7 @@ def main():
     if over.max() > 2: raise SystemExit('more than 2 % of the strip is cut off: the light of this look does not fit its tiles')
     out = np.zeros((h, w, 4), np.float32); out[iy, ix, :3] = ratio * .5; out[iy, ix, 3] = s; f = nd.distance_transform_edt(~use, return_distances=False, return_indices=True); near = nd.binary_dilation(use, iterations=6); out = np.where(near[..., None], out[f[0], f[1]], np.array([.5, .5, .5, 1], np.float32)); od = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'levels', name); os.makedirs(od, exist_ok=True); im = Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); p = os.path.join(od, 'strip.webp'); im.save(p, 'WEBP', quality=82, method=4, alpha_quality=70, exact=True)
     # ------------------------------------------------------------------ sun on the rider along the trail
-    tops = np.array(d['tops'], np.float32); x = d['x0'] + np.arange(len(tops)) * .25; vis = np.zeros(len(x), np.float32); H2 = (0.5, 0.9, 1.4)
+    tops = np.array(d['tops'], np.float32); x = d['x0'] + np.arange(len(tops)) * .25; vis = np.zeros(len(x), np.float32); H2 = (0.5, 0.9, 1.4); sc.sunray = (lambda o, e, f=sc.sunray: f(o, e, True)) if gaps else None
     for hh in H2: q = np.column_stack([x, np.zeros(len(x)), tops + hh]).astype(np.float32); vis += light(sc, look, q, np.tile(look.dir.astype(np.float32), (len(q), 1)), np.tile(look.dir.astype(np.float32), (len(q), 1)), 8, 0, np.full(len(q), .2))[0] / len(H2)
     vis = nd.gaussian_filter1d(vis, 1.0); json.dump(dict(x0=d['x0'], dx=.25, sun=[round(float(v), 2) for v in vis]), open(os.path.join(od, 'light.json'), 'w'), separators=(',', ':')); print(f'{p}: {os.path.getsize(p) // 1024} KB, shade colour {np.round(uS, 2)}, {time.time() - t0:.0f} s', flush=True)
     if '--out' not in a: from edge import edge; edge(name)                       # light that the hillside takes over from the trail
