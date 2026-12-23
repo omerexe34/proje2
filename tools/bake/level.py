@@ -6,7 +6,7 @@ The game shows   tile × strip × 2   (tile: surface in full sun, see tiles.py),
 arrives (the shadow of the rider only darkens what is in the sun).
 Night maps (looks with `lamps`): the tiles were lit by lamps already, so alpha is 1 everywhere and the strip alone makes pools and dark gaps.
 `wet` in looks.json: rain on the street, which mirrors lamps, windows and neon signs towards a rider who comes down the street."""
-import json, math, os, sys, time
+import json, math, os, re, sys, time
 import numpy as np
 from PIL import Image
 
@@ -50,10 +50,11 @@ def main():
         if key not in tiles: tiles[key] = (len(tiles), *tile_info(flat, m['tile'], m['tint']))
         k, alb, _, _ = tiles[key]; V = build(d, P)[I]; TV.append(V); TA.append(np.tile(alb, (len(V), 1))); TE.append(np.zeros((len(V), 3), np.float32)); TS.append(np.zeros(len(V), np.float32)); Q = I.reshape(-1, 6); q = Q[:, [0, 1, 2, 5]]; quads.append((np.full(len(q), k), build(d, P)[q], S[q]))
     n_street = sum(len(v) for v in TV); models = []
+    LOW = re.compile('grass|flowers|fern')                                     # blades let light through: a soft shade instead of black shapes on the border of the trail
     for m in d['models']:
         V, R, S, C = [], [], [], []
         for p in m['parts']:
-            v = get(p['V'], np.float32, (3, 3)); c = get(p['C'], np.uint8, (4,)).astype(np.float32) / 255; V.append(v); C.append(c[:, :3]); S.append(np.clip(1 - c[:, 3], 0, .8) if p['cut'] else np.zeros(len(v))); R.append(np.zeros(len(v)) if p['cut'] else np.clip((1 - c[:, 3]) * 2, 0, 1))
+            v = get(p['V'], np.float32, (3, 3)); c = get(p['C'], np.uint8, (4,)).astype(np.float32) / 255; V.append(v); C.append(c[:, :3]); S.append(1 - (1 - np.clip(1 - c[:, 3], 0, .8)) * (.38 if LOW.match(m['name']) else 1) if p['cut'] else np.zeros(len(v))); R.append(np.zeros(len(v)) if p['cut'] else np.clip((1 - c[:, 3]) * 2, 0, 1))
         models.append([np.concatenate(x) for x in (V, C, S, R)])
     for it in d['items']:
         if it['flat']: continue

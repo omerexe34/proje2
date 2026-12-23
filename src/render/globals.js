@@ -12,7 +12,7 @@ export const U = {
   uFogSunC: { value: new THREE.Vector3(1, 0.92, 0.8) }, uFogSun: { value: new THREE.Vector3(0.4, 0.5, -0.5).normalize() },
   uFogP: { value: new THREE.Vector4(0.0035, 0.02, 0, 1) },         // density, height falloff, base height, max opacity
   uFogQ: { value: new THREE.Vector4(6, 0.7, 0, 0) },               // sun glow exponent, sun glow amount
-  uMoodA: { value: new THREE.Vector4(1, 1, 1, 1) }, uMoodB: { value: new THREE.Vector3(1, 1, 1) }, uDry: { value: new THREE.Vector3(1, 1, 1) },   // another time of day for the same scenery, see MOOD
+  uMoodA: { value: new THREE.Vector4(1, 1, 1, 1) }, uMoodB: { value: new THREE.Vector3(1, 1, 1) }, uDry: { value: new THREE.Vector3(1, 1, 1) }, uTurf: { value: new THREE.Vector3(1, 1, 1) },   // another time of day for the same scenery, see MOOD; dry leaves, dry grass on the ground
   uHero: { value: new THREE.Vector4(0, 0, 0, 0) },                 // rider position, speed (grass bends away)
   uShadowT: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowC: { value: new THREE.Vector4(0.5, 0.52, 0.58, 0) },   // shadow of rider and bike: colour of the shade, strength
   uShade: { value: new THREE.Vector4(1, 1, 1, 0) },                // what the shadow of the hero takes away beyond uShadowC, as baked shade does; w = 1: at night, when there is no sun to take away
@@ -44,7 +44,7 @@ vec4 fogOf( vec3 v ) {
 // The same baked scenery at another time of day (`mood` in looks.json): its dark and its light parts are tinted apart, w = how much of the
 // colour stays. Materials ask moody.on when they are made, so maps without a mood do not pay for it. Pictures of scenery (SHOT) are taken without.
 // moody.leaf: autumn (`dry` in looks.json), whatever is leaf green changes its colour (kits.js)
-export const moody = { on: false, leaf: false };
+export const moody = { on: false, leaf: false, turf: false };
 export const MOOD = /* glsl */`
 #if defined( MOOD ) && ! defined( SHOT )
   uniform mediump vec4 uMoodA; uniform mediump vec3 uMoodB;

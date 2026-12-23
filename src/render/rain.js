@@ -119,7 +119,7 @@ export class Rain {
   }
   // dt: time of the game. The rider needs no more than { x, run }
   update(dt, cam, hero) {
-    const c = this.cfg, w = this.world, p = cam.position, v = this.v, q = this.p, S = hero.run?.sim, now = this.now = this.hide ? 0 : this.at(hero.x), wind = U.uWind.value, u = this.u, ty = Math.tan(cam.fov * Math.PI / 360), W = w.stage.W / 2, H = w.stage.H / 2; this.drip = this.hide || !c.drip ? 0 : c.drip * smoothstep(0.42, 0.08, now); u.uT.value = (u.uT.value + dt) % 4000;
+    const c = this.cfg, w = this.world, p = cam.position, v = this.v, q = this.p, S = hero.run?.sim, now = this.now = this.hide ? 0 : this.at(hero.x) * (w.under ? clamp01(1 - 1.6 * w.under(hero.x)) : 1), wind = U.uWind.value, u = this.u, ty = Math.tan(cam.fov * Math.PI / 360), W = w.stage.W / 2, H = w.stage.H / 2; this.drip = this.hide || !c.drip ? 0 : c.drip * smoothstep(0.42, 0.08, now); u.uT.value = (u.uT.value + dt) % 4000;
     // speed of the camera; after a cut it is that of the rider
     if (dt > 1e-4) { const x = p.x - q.x, y = p.y - q.y, z = p.z - q.z, k = 1 - Math.exp(-14 * dt / Math.max(this.pace, 0.05)); if (Math.hypot(x, y, z) > 3) v.set(S?.ch.vx || 0, S?.ch.vy || 0, 0); else { v.x += (x / dt - v.x) * k; v.y += (y / dt - v.y) * k; v.z += (z / dt - v.z) * k; } v.clampLength(0, 45); q.copy(p); }
     this._flash(dt, now); this._hear(hero.x, S); const f = this._bright(); this.uRain.value.set(now, f, 0.8 * ty / H); this.mesh.visible = now > 0.004 || this.drip > 0.004; if (!this.mesh.visible) return; this.mesh.geometry.instanceCount = now > 0.004 ? this.all : this.n[0];

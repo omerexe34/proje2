@@ -67,12 +67,12 @@ export const tabs = (body) => [{ id: 'rider', name: 'Sürücü' }, { id: 'bike',
 export const slotById = (id) => SLOTS.find((s) => s.id === id);
 export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
-// What each rider wears before the player changes anything
+// What each rider wears before the player changes anything: one team in asphalt, white and orange red, like the pictures of the menu
 export const DEFAULT_LOOK = {
-  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'bogaz'], pants: ['a', 'gece'], gloves: ['a', 'bogaz'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
-  defne: { helmet: ['hafif', 'nane'], goggles: ['hafif', 'kar'], jersey: ['a', 'nane'], pants: ['a', 'gece'], gloves: ['a', 'nane'], shoes: ['a', 'kar'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'nane'], elbow: ['hafif', 'gece'], pack: null },
-  baran: { helmet: ['enduro', 'kum'], goggles: ['retro', 'kum'], jersey: ['a', 'kirazli'], pants: ['a', 'kum'], gloves: ['a', 'kum'], shoes: ['a', 'kum'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
-  deniz: { helmet: ['pist', 'limon'], goggles: null, jersey: ['a', 'bogaz'], pants: ['a', 'gece'], gloves: ['a', 'bogaz'], shoes: ['a', 'limon'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
+  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'fabrika'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['yaris', 'kor'], elbow: null, pack: null },
+  defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['sert', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: ['hafif', 'gece'], pack: null },
+  baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: ['hafif', 'gece'], elbow: null, pack: ['kucuk', 'gece'] },
+  deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'kor'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], neck: null, chest: null, elbow: ['hafif', 'gece'], pack: null },
 };
 // → { slot: [item, colour] | null } for a rider, with the player's choices applied, and with what is just being tried on in the garage (save.tryOn, never stored)
 export function lookOf(save, rider = save.d.look.rider) { return { ...(DEFAULT_LOOK[rider] || DEFAULT_LOOK.kaan), ...(save.d.look.riders[rider] || {}), ...(rider === save.d.look.rider ? save.tryOn : null) }; }

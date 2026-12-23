@@ -8,7 +8,7 @@ const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'
 const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', bike: 'v', paint: 'fabrika', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
 // All of them ride for one team on these pictures: asphalt, white and one orange red, the colours of the interface.
 const KIT = {
-  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'kor'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: ['yaris', 'kor'] },
+  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'fabrika'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: ['yaris', 'kor'] },
   defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['sert', 'gece'], elbow: ['hafif', 'gece'], chest: null },
   baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, pack: null },
   deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'gece'], pants: ['a', 'kor'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, elbow: null },

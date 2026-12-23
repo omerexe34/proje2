@@ -57,7 +57,7 @@
     "sky": { "zenith": "#3466ad", "mid": "#86a9d6", "horizon": "#f3d9bb", "power": 1.0, "glow": 0.6, "clouds": 0.4, "cloud": "#ffe6c8" }, "air": { "cov": 0.41, "off": [6100, 2700], "high": 0.7, "seed": 23 },
     "street": "#8c7a55", "opposite": "#9c8658", "shade": [0.78, 0.80, 0.90],
     "fog": { "color": "#dcc9b4", "sun": "#f0d2a4", "density": 0.0019, "falloff": 0.012, "max": 0.76 },
-    "mood": { "dark": [1.54, 1.40, 1.32], "light": [1.14, 1.0, 0.82], "color": 1.04 }, "dry": [1.22, 0.86, 0.86]
+    "mood": { "dark": [1.54, 1.40, 1.32], "light": [1.14, 1.0, 0.82], "color": 1.04 }, "dry": [1.22, 0.86, 0.86], "turf": [1.30, 1.03, 0.76]
   },
   "karakoy": {
     "of": "istanbul",

@@ -3,9 +3,11 @@
 #   sky <look>            sky and far world                          → assets/sky/<look>.webp
 #   light <trail>         sun, shadows, light of the whole trail     → assets/levels/<trail>/strip.webp, light.json
 #   mirror <trail>        what puddles and wet asphalt show (needs sky and light)
+#   relight <trail> x1,x2 light and mirror (after a change of the trail), pictures of a ride
 #   trail <trail> x1,x2   sky, light, mirror, pictures of the menu, pictures of a ride
 #   gate <look>, play <look>      tunnel, obstacles                  → assets/models/kit_gate_<look>.glb, kit_play_<look>.glb
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
+#   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
@@ -13,6 +15,7 @@ case $what in
   sky) case $id in uludag|sarialan) $BAKE_PY -W ignore tools/bake/kit_uludag_sky.py $id;; *) $BAKE_PY -W ignore tools/bake/far.py $id --sky;; esac;;
   light) node tools/level.mjs $id "$@";;
   mirror) node tools/probes.mjs $id "$@";;
+  relight) bash tools/make.sh light $id; bash tools/make.sh mirror $id; [ -n "$1" ] && bash tools/make.sh ride $id "$@";;
   trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
@@ -26,6 +29,7 @@ case $what in
   calls) node tools/try/calls.mjs $id "$@";;
   garage) node tools/try/garage.mjs tmp/made/garage_$id $id "$@";;
   frames) node tools/try/frames.mjs $id "$@";;
+  shots) node tools/shots.mjs;;
   pools) node tools/try/pools.mjs $id "$@";;
   *) echo "unknown: $what"; exit 2;;
 esac
