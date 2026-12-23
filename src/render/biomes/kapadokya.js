@@ -179,7 +179,7 @@ export default {
       // where the ride ends they stand on the field, ready for the next start
       { model: 'balloon_d', x: F + 74, y: w.H(F + 74, 11.5), z: 11.5, rot: 40, rise: 0, fire: 0.8 }, { model: 'balloon_b', x: F + 104, y: w.H(F + 104, -10) + 3, z: -10, rot: 130, tint: B2, fire: 0.8 },
       // the great rock with its village: always at the end of the picture, it grows while we come down into the valley; its foot lies in the mist
-      { model: 'castle_rock', at: F, d: 330, az: 2.2, el: 2.2, follow: 0.5, still: true, scale: 1.6, haze: 0.05, dim: [0.80, 0.60, 0.54] },
+      { model: 'castle_rock', at: F, d: 330, az: 2.2, el: 2.2, follow: 0.5, still: true, scale: 1.6, haze: 0.12, dim: [0.88, 0.70, 0.62], melt: [-2, 13] },
       { model: 'ridge_far', x: end - 40, y: w.H(end, 0) - 34, z: -150, still: true, rot: 8, haze: 0.45, tint: [0.84, 0.66, 0.60] }, { model: 'ridge_far', x: end - 120, y: w.H(end, 0) - 44, z: 170, still: true, rot: 170, tint: [0.74, 0.54, 0.51] },
     ]);
     const fogs = []; for (const [x, z, k] of [[xb + 60, 26, 0.5], [xm + 60, 34, 0.5], [sun + 60, 22, 0.6], [sun + 110, 46, 0.6], [sun + 90, -30, 0.55], [xs + 50, 30, 0.6], [xs + 70, -32, 0.6], [xt + 40, 40, 0.5], [xv + 60, 44, 0.55], [l8 + 60, 30, 0.6], [l9 + 90, 36, 0.6], [F + 110, 14, 0.6], [F + 150, -46, 0.5], [F + 170, 60, 0.6]]) fogs.push([x, w.H(x, z) + 4, z, 70, 13, k]);
