@@ -66,6 +66,7 @@ case $what in
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
+  bump) node tools/try/bump.mjs $id;;      # bump balat,fener: what pokes into the parked cars, and what keeps more of them away
   slow) node tools/try/slow.mjs $id "$@";;      # slow karakoy medium chase: which things still go three.js's own long way
   prof) node tools/try/prof.mjs $id "$@";;      # prof balat medium 1800 [chase]: which functions take the time of the page while riding
   cost) node tools/try/cost.mjs $id "$@";;      # cost balat 60,300 medium [group=regex]: what the page saves when a group of things is not drawn

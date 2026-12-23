@@ -162,7 +162,10 @@ export class Wind {
 export function gearGeometry() {
   const s = new THREE.Shape(), T = 10; for (let i = 0; i < T; i++) { const a = i / T * TAU, w = TAU / T; const p = (r, q) => [Math.cos(a + w * q) * r, Math.sin(a + w * q) * r]; for (const [r, q] of [[0.202, 0.0], [0.202, 0.16], [0.262, 0.30], [0.262, 0.66], [0.202, 0.80]]) { const [x, y] = p(r, q); i === 0 && q === 0 ? s.moveTo(x, y) : s.lineTo(x, y); } } s.closePath();
   const ring = new THREE.Path(); ring.absellipse(0, 0, 0.115, 0.115, 0, TAU, true); s.holes.push(ring);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.050, bevelEnabled: true, bevelThickness: 0.020, bevelSize: 0.020, bevelSegments: 3, curveSegments: 14 }); g.translate(0, 0, -0.025); g.computeVertexNormals(); return g;
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.050, bevelEnabled: true, bevelThickness: 0.020, bevelSize: 0.020, bevelSegments: 1, curveSegments: 10 }); g.translate(0, 0, -0.025); g.computeVertexNormals();
+  // one step for the bevel, and its normals turn from the face to the side: rounder than three flat steps, 560 triangles instead of 1 250 for something 30 points wide that hangs there by the dozen
+  const P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) { const x = N.getX(i), y = N.getY(i), z = N.getZ(i), l = Math.hypot(x, y); if (Math.abs(z) < 0.1 || l < 0.1) continue; if (Math.abs(P.getZ(i)) > 0.04) N.setXYZ(i, 0, 0, Math.sign(z)); else N.setXYZ(i, x / l, y / l, 0); }
+  return g;
 }
 // Gears to collect: polished gold with a light of its own (looks the same on every map), a glint that runs over it, and a soft glow behind
 const SIZE = new THREE.Vector3(0.6, 0.6, 0.6);
