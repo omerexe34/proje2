@@ -127,9 +127,9 @@ def rockfloor(seed=1981):
     """The living rock as a floor (crest, canyon, tunnel): polished and hollowed in the middle, the edges of its layers run over it like the lines of a map, holes where the pumice
     has fallen out, sand in the hollows. Its two borders are the lane itself, so it fits between the same `trailedge`."""
     cv = Canvas(FINE, 4.0, seed); g = np.random.default_rng(seed); a = grain(cv, 1, .003, .010); b = grain(cv, 2, .0020, .0042); run = np.exp(-((np.abs((cv.y - F(1.05) + 2) % 4 - 2)) / F(.95)) ** 2)
-    lay = cv.band(3, 2.2, ax=1.7) * F(.62) + cv.band(4, .75, ax=1.3) * F(.17) + cv.band(5, .22) * F(.040) + cv.band(6, .06) * F(.012) - run * F(.30); q = lay * F(4.0) + 3; k = np.floor(q); s = q - k; edge = smooth(.0, .085, s) * (1 - smooth(.90, 1.0, s) * F(.35)); r = np.random.default_rng(7); hard = r.uniform(.25, 1.0, 64).astype(F)[(k.astype(int) + 32) % 64]          # height goes down in small steps, every layer with a ragged rim
+    lay = cv.band(3, 2.2, ax=1.7) * F(.62) + cv.band(4, .75, ax=1.3) * F(.17) + cv.band(5, .22) * F(.040) + cv.band(6, .06) * F(.012) - run * F(.30); q = lay * F(2.7) + 3; k = np.floor(q); s = q - k; edge = smooth(.0, .085, s) * (1 - smooth(.90, 1.0, s) * F(.35)); r = np.random.default_rng(7); hard = r.uniform(.25, 1.0, 64).astype(F)[(k.astype(int) + 32) % 64]          # height goes down in small steps, every layer with a ragged rim
     c = layers(lay * F(.55) + F(.22)); c = mix(c, mix(c.mean((0, 1)), lin('#ead8bb'), F(.5)), F(.36)) * np.exp(a * F(.040) + b * F(.045) + cv.band(8, .30) * F(.050) + cv.spectral(9, 1.8, 8, 200) * F(.040) + (hard - F(.6)) * F(.16))[..., None]
-    H = (q * F(.0085) - (1 - edge) * hard * F(.0140) + cv.band(10, .45) * F(.0055) + cv.band(11, .11) * F(.0017) + a * F(.00026) + b * F(.00014)).astype(F); c = mix(c, c * np.array([.70, .60, .50], F), (1 - edge) * hard * F(.80)); c = c * (1 + F(.13) * smooth(.3, .02, np.abs(s - F(.16))) * hard)[..., None]
+    H = (q * F(.0110) - (1 - edge) * hard * F(.0090) + cv.band(10, .45) * F(.0055) + cv.band(11, .11) * F(.0017) + a * F(.00026) + b * F(.00014)).astype(F); c = mix(c, c * np.array([.70, .60, .50], F), (1 - edge) * hard * F(.42)); c = c * (1 + F(.08) * smooth(.3, .02, np.abs(s - F(.16))) * hard)[..., None]
     hole = np.maximum(pocks(cv, 12, 5200, .0022, .0120, .55, power=4), pocks(cv, 13, 15000, .0012, .0034, .6, smooth(-.3, 1.4, cv.band(14, .3)))); big = pocks(cv, 15, 130, .012, .040, .45, smooth(-.2, 1.2, cv.band(16, .8)), 3); H = H - hole - big; c = mix(c, c * np.array([.62, .53, .44], F), sat(hole / .0020 + big / .010) * F(.62))
     c = cracks(cv, H, c, 9, (.6, 2.2), (.0018, .0052), 82, .010, .70, 1.0, .12); sand = smooth(.15, 1.0, cv.band(17, .6) + F(.55) * cv.band(18, .14) + smooth(.004, .016, big) * F(1.6) - run * F(.85) + smooth(.12, .0, s) * F(.30)); hs, cs = ash(cv, 41, sat(.4 + .5 * sand), 0.0, .9, 0.0, None, '#dcc19a'); low = cv.blur(H, .05); H = np.where(sand > 0, H * (1 - sand) + np.maximum(H - .002, low + hs * F(.55) - F(.001)) * sand, H).astype(F); c = mix(c, cs, sand * F(.92))
     c = stubs(cv, H, c, 900, .005, .016, 63, sat(.05 + sand), .45); c = stubs(cv, H, c, 70, .014, .034, 64, sat(.02 + sand), .5, .2, 2.4); c = c * (1 + F(.050) * run)[..., None]; dr = Draw(cv); straws(cv, dr, 500, 52, sat(sand)); H, c = litter(cv, H, c, dr, .003)
@@ -216,7 +216,7 @@ def planks(seed=1571):
 
 
 MAKE = {f.__name__: f for f in (trail, trailedge, rockfloor, slab, forestfloor, meadow, earthwall, step, planks)}
-QUALITY = {'trail': 58, 'rockfloor': 56, 'slab': 56, 'trailedge': 50, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
+QUALITY = {'trail': 52, 'rockfloor': 50, 'slab': 50, 'trailedge': 44, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
 SMALL = ('forestfloor', 'meadow', 'step', 'planks')          # beside the lane 1024 pixels are enough
 
 

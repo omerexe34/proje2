@@ -37,6 +37,12 @@ def paint(P, N, tile, d, look):
     warp = nz(x * .035, y * .10, 21) * F(2.2) + nz(x * .22, y * .30, 22) * F(.35); q = (z + warp) / F(3.1); k = np.floor(q); f = smooth(.62, 1.0, q - k); own = BANDS[(k.astype(int) * 7) % 10] * (1 - f)[:, None] + BANDS[((k.astype(int) + 1) * 7) % 10] * f[:, None]; rock = along(lambda v: v[1]); stone = np.isin(tile, ('slab', 'planks')); plain = np.where(stone, F(.35), F(1)); col *= 1 + (own - 1) * ((.55 + .75 * rock) * plain)[:, None]
     for i in range(3): col[:, i] *= 1 + (along(lambda v: (v[2][i] - 1) * v[3])) * plain * (1 + F(.45) * nz(x * .09, y * .16, 23))
     big = nz(x * .16, y * .34, 24); mid = nz(x * .62, y * .95, 25); fine = nz(x * 2.1, y * 2.6, 26); col *= (1 + (F(.050) * big + F(.040) * mid + F(.022) * fine) * plain)[:, None]; damp = smooth(.75, 1.5, nz(x * .10, y * .26, 27) + F(.30) * mid + smooth(3.2, 4.6, y) * F(.45)); col *= 1 - (damp * plain * F(.85))[:, None] * np.array([.16, .17, .14], F)
+    # ---- where rock or paving ends, dust and earth of the border lie over it, and stone shows through the earth: no line between two pictures
+    kind = np.zeros(len(X), np.int8)
+    for v, name in ((1, 'rockfloor'), (2, 'slab')): b = np.nonzero(tile == name)[0]; kind[np.unique(np.clip((x[b] - X[0]).astype(int), 0, len(X) - 1))] = v
+    here = kind[np.clip((x - X[0]).astype(int), 0, len(X) - 1)]; inside = np.minimum(y + F(1.2), F(3.6) - y) + F(.13) * nz(x * 1.1, y * 1.1, 61) + F(.05) * nz(x * 4.3, y * 4.3, 62)
+    for v, name, ratio in ((1, 'rockfloor', (.874, .825, .740)), (2, 'slab', (.888, .832, .748))):
+        a = np.array(ratio, F); on = (tile == name) & floor; k = smooth(.62, -.05, inside) * on; col *= 1 + (a - 1) * (k * F(.95))[:, None]; on = (tile == 'trailedge') & (here == v) & floor; k = smooth(-.55, .05, inside) * on; col *= 1 + (1 / a - 1) * (k * F(.40))[:, None]
     # ---- height: everything that is not level gets a dark and a bright side
     soil = np.where(stone, F(.10), np.where(np.isin(tile, ('step',)), F(.25), F(1))) * floor; wave = lambda a, b: noise(a * .70, b * .95, 31) * F(.0120) + noise(a * 1.9, b * 2.4, 32) * F(.0052) + noise(a * .22, b * .30, 33) * F(.020) + noise(a * 5.2, b * 6.0, 34) * F(.0012)
     ruts = along(lambda v: v[0]); wander = [(lambda a, c=c, p=p: c + .11 * np.sin(a / 17.3 + p) + .07 * np.sin(a / 7.1 + 2 * p)) for c, p in ((.12, .4), (1.60, .9))]; fade = np.clip(F(.72) + F(.6) * nz(x * .045, x * 0, 35), 0, 1) * ruts
