@@ -1,9 +1,9 @@
 // One run down a trail: start, riding, crashing, checkpoints, pickups, finish. Pure logic, no rendering.
 //
-// Two ways to ride. `free` (settings "Bende" and "Usta", the normal way): the player does it all. Input: x (−1 left … 1 right), y (1 up … −1 down), action.
+// Two ways to ride. `free` (settings "Normal" and "Uzman", the usual way): the player does it all. Input: x (−1 left … 1 right), y (1 up … −1 down), action.
 //   ground: x steers, y up = pedal hard, y down = brake; action = crouch, jump on release (longer = higher; nothing jumps by itself)
 //   air: y down = backflip, up = frontflip, as long as it is held; x pushes the bike sideways (transfers); action or a trick key = trick
-// `assist` 1 ("Yardımlı") is the old, very easy way: { left, right, action, brake } plus optional direct trick keys.
+// `assist` 1 ("Kolay") is the old, very easy way: { left, right, action, brake } plus optional direct trick keys.
 //   action on the ground = crouch while held, jump on release (or by itself at a lip); in the air = trick (tap: spin, hold: pose)
 //   left / right in the air = backflip / frontflip; on the ground left = manual, right = pedal harder. Pedalling is automatic.
 import { BikeSim } from './physics.js';
