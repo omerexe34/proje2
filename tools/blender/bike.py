@@ -2060,7 +2060,22 @@ SAD = [  # x, top y, half width, height of the skirt (scale of SEC). At full tra
 SEC = [(0, 0), (.13, 0), (.28, -.0004), (.46, -.0014), (.64, -.0036), (.79, -.0070), (.90, -.0118), (.965, -.0168), (1.0, -.0222), (1.0, -.0262), (.95, -.0285), (.60, -.0262), (0, -.0245)]
 
 
+def g_saddle_base():
+    """Under the saddle: two long ribs of the shell, a web between them and the moulded sockets that hold the rails at nose and tail."""
+    y = lambda x: float(np.interp(x, [-.245, -.235, -.220, -.200, -.170, -.140, -.110, -.080], [.5075, .5047, .5012, .4986, .4970, .4977, .4995, .5004])); out = []; X = [-.2400, -.2280, -.2140, -.1960, -.1700, -.1400, -.1130, -.0900]
+    for sg in (1, -1):
+        out.append(sweep(np.array([(x, y(x) - .0006, sg * float(np.interp(x, [-.24, -.17, -.09], [.0185, .0125, .0075]))) for x in X]), np.stack([np.full(8, .0010), np.interp(np.arange(8), [0, 1, 6, 7], [.0004, .0026, .0026, .0004])], 1), 4, angle=30))
+        out.append(lathe([(.0036, -.0075), (.0056, -.0070), (.0062, -.0050), (.0080, .0085)], 12, (-.2440, .5058, sg * .0318), np.array([-.0135, .0112, sg * .0046]) / .0181, angle=35))
+    out += [boxg((.0016, .0050, w), (x, y(x) - .0006, 0), None, .0004) for x, w in ((-.2220, .0330), (-.1960, .0290))]; out.append(boxg((.0230, .0105, .0235), (-.0690, .5025, 0), None, .0026)); return cat([g.tint('#26272a') for g in out])
+
+
 def g_saddle():
+    """The saddle: cover and shell, ribs and sockets under it."""
+    return cat([g_saddle_shell(), g_saddle_base()])
+
+
+@cached
+def g_saddle_shell():
     """Shell and padding in one. The cover carries the patch 'saddle': u along the bike, v across, measured on the surface."""
     st = catm(SAD, 2); st = st[thin(np.c_[st[:, :3], st[:, 1] - .03 * st[:, 3], st[:, 2], st[:, 0]], .00022)]; rows, vs = [], []; top = 10                              # points 0 to `top` of SEC are cover, the rest is the base
     for (x_, y_, w_, k_) in st:
