@@ -1,7 +1,9 @@
 // Something to do in every ride: three goals at a time, levels, a present for every day and the trail of the day. Pure logic; what is kept lies in save.d.goals and save.d.day.
+// The three tasks every trail has of its own are in tasks.js; they are counted, told and paid here like the others.
 //   const G = new Goals(save);  G.begin(way, level) before a ride · G.on(event, run) for every event · G.watch(run) now and then · G.finish(result, way, level) at its end
 // on() and watch() return the goal that has just been reached, or null; finish() returns { done: [goals], level: { from, to, gift } | null } for the last screen.
 import { clamp } from '../core/math.js';
+import { FULL, TASKS, TASK_PAY, TASK_XP, TrailTasks } from './tasks.js';
 
 const N = (n) => n.toLocaleString('tr-TR');
 // n: how much, for beginners, for the experienced, for masters · best: the best single one counts, once: all in one ride, otherwise it adds up over the rides · way: only there
@@ -13,24 +15,23 @@ export const POOL = [
   { k: 'whip', n: [2, 6, 14], text: (n) => `${n} kez Tailwhip yap` },
   { k: 'nohand', n: [2, 7, 15], text: (n) => `${n} kez No-Hander yap` },
   { k: 'combo', best: true, n: [2, 3, 4], text: (n) => `Tek atlayışta ${n} hareket yap` },
-  { k: 'air', best: true, n: [1.5, 2.1, 2.7], unit: ' sn', text: (n) => `Tek atlayışta ${String(n).replace('.', ',')} saniye havada kal` },
-  { k: 'gears', once: true, n: [30, 55, 80], text: (n) => `Bir sürüşte ${n} dişli topla` },
+  { k: 'air', best: true, n: [1.8, 2.2, 2.5], unit: ' sn', text: (n) => `Tek atlayışta ${String(n).replace('.', ',')} saniye havada kal` },
+  { k: 'gears', once: true, n: [40, 70, 95], text: (n) => `Bir sürüşte ${n} dişli topla` },
   { k: 'smash', n: [5, 15, 35], text: (n) => `${n} kasa ya da saksı kır` },
   { k: 'transfer', n: [2, 7, 16], text: (n) => `${n} kez duvara ya da çatıya çık` },
-  { k: 'transfer1', once: true, n: [2, 4, 6], text: (n) => `Bir sürüşte ${n} kez duvara ya da çatıya çık` },
+  { k: 'transfer1', once: true, n: [2, 3, 4], text: (n) => `Bir sürüşte ${n} kez duvara ya da çatıya çık` },
   { k: 'clean', n: [1, 2, 4], text: (n) => (n > 1 ? `${n} yarışı hiç düşmeden bitir` : 'Bir yarışı hiç düşmeden bitir') },
-  { k: 'speed', best: true, n: [55, 64, 72], unit: ' km/sa', text: (n) => `${n} km/sa hıza çık` },
-  { k: 'manual', best: true, n: [1.5, 3, 5], unit: ' sn', text: (n) => `${String(n).replace('.', ',')} saniye tek teker git` },
+  { k: 'speed', best: true, n: [68, 74, 78], unit: ' km/sa', text: (n) => `${n} km/sa hıza çık` },
   { k: 'crazy', n: [1, 4, 10], text: (n) => (n > 1 ? `Deli Mod’u ${n} kez aç` : 'Deli Mod’u aç') },
-  { k: 'escape', n: [2, 5, 10], text: (n) => `Dayıdan ya da köpekten ${n} kez kaç` },
+  { k: 'escape', n: [3, 8, 16], text: (n) => `Dayıdan ya da köpekten ${n} kez kaç` },
   { k: 'dodge', n: [2, 6, 14], text: (n) => `${n} terlikten kaç` },
-  { k: 'perfect', n: [3, 10, 24], text: (n) => `${n} kusursuz iniş yap` },
-  { k: 'points', best: true, n: [1500, 4000, 9000], text: (n) => `Tek atlayışta ${N(n)} puan al` },
-  { k: 'score', best: true, end: true, n: [15000, 40000, 90000], text: (n) => `Bir yarışta ${N(n)} puan topla` },
-  { k: 'last', way: 'last', best: true, n: [500, 1100, 2200], unit: ' m', text: (n) => `Ölene Kadar’da ${N(n)} m git` },
-  { k: 'chase', way: 'chase', best: true, n: [400, 900, 1800], unit: ' m', text: (n) => `Dayıdan Kaç’ta ${N(n)} m git` },
+  { k: 'perfect', n: [15, 45, 100], text: (n) => `${n} kusursuz iniş yap` },
+  { k: 'points', best: true, n: [4000, 9000, 18000], text: (n) => `Tek atlayışta ${N(n)} puan al` },
+  { k: 'score', best: true, end: true, n: [30000, 80000, 140000], text: (n) => `Bir yarışta ${N(n)} puan topla` },
+  { k: 'last', way: 'last', best: true, n: [400, 800, 1500], unit: ' m', text: (n) => `Ölene Kadar’da ${N(n)} m git` },
+  { k: 'chase', way: 'chase', best: true, n: [600, 1400, 2600], unit: ' m', text: (n) => `Dayıdan Kaç’ta ${N(n)} m git` },
   { k: 'duel', way: 'duel', n: [1, 3, 6], text: (n) => (n > 1 ? `${n} düello kazan` : 'Bir düello kazan') },
-  { k: 'near', way: 'last', n: [3, 9, 20], text: (n) => `${n} engeli kıl payı geç` },
+  { k: 'near', way: 'last', n: [2, 5, 12], text: (n) => `${n} engeli kıl payı geç` },
   { k: 'maps', n: [2, 3, 5], text: (n) => `${n} farklı parkurda sür` },
 ];
 const byKind = (k) => POOL.find((g) => g.k === k), PAY = [40, 80, 150], XP = [100, 180, 300];
@@ -47,7 +48,7 @@ const GIFTS = { 5: ['goggles', 'hafif'], 10: ['knee', 'sert'], 15: ['helmet', 'e
 export const giftAfter = (lv) => { const n = Object.keys(GIFTS).map(Number).find((k) => k > lv); return n ? { level: n, item: GIFTS[n] } : null; };
 
 // ---- every day -------------------------------------------------------------------------------------------------------------
-export const PRESENTS = [30, 40, 50, 60, 80, 100, 200];              // seven days, then from the beginning; a day missed does no harm
+export const PRESENTS = [40, 60, 80, 100, 120, 150, 300];             // seven days, then from the beginning; a day missed does no harm
 export const dayOf = (t = new Date()) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return Math.imul(h, 0x5bd1e995) >>> 0; };
 // What is different on the trail of the day (game/modes.js, Daily)
@@ -58,8 +59,15 @@ export const RULES = [
 // The same for everybody on the same date. list: ids of the trails
 export function trailOf(day, list) { const h = hash(day), L = list[h % list.length], R = RULES[(h >>> 8) % RULES.length]; return { day, level: L, rule: R.id, pay: 120 }; }
 
+// ---- every week ------------------------------------------------------------------------------------------------------------
+// One larger aim from Monday to Sunday, the same for everybody: each asks for something else than the same ride again. Nothing is lost when it stays open, on Monday the next one is there
+export const WEEKS = [
+  { k: 'ways', n: 5, text: 'Bu hafta 5 farklı biçimde sür' }, { k: 'km', n: 25, unit: ' km', text: 'Bu hafta 25 km yol git' }, { k: 'trails', n: 6, text: 'Bu hafta 6 farklı parkurda sür' }, { k: 'days', n: 3, text: 'Bu hafta 3 gün Günün Parkuru’nu bitir' },
+], WEEK_PAY = 250, WEEK_XP = 400;
+export const weekOf = (day) => { const [y, m, d] = day.split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) / 864e5 + 3) / 7); };
+
 export class Goals {
-  constructor(save) { this.save = save; this.now = {}; this.way = 'race'; this._fill(); }
+  constructor(save) { this.save = save; this.now = {}; this.way = 'race'; this.T = new TrailTasks(); this.wait = []; this._fill(); }
   get S() { return this.save.d.goals; }
   get level() { return levelOf(this.S.xp); }
   // The three goals as they are shown
@@ -67,30 +75,43 @@ export class Goals {
   _have(g, P) { const v = this.now[g.k] || 0; return P.once ? Math.max(g.h || 0, v) : P.best ? Math.max(g.h || 0, v) : (g.h || 0) + v; }
   _fill() {
     const S = this.S, lv = this.level.level; S.on = (S.on || []).filter((g) => byKind(g.k) && g.t >= 0 && g.t < 3).slice(0, 3); if (!S.done && !S.on.length) { S.on = FIRST.map(([k, t]) => ({ k, t, h: 0 })); return; }
-    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; S.on.push({ k: P.k, t, h: 0 }); }
+    while (S.on.length < 3) { const n = S.done + S.on.length, r = hash(`${n}/${S.xp}/${S.on.map((g) => g.k).join()}`), old = new Set([...(S.old || []), ...S.on.map((g) => g.k)]), free = POOL.filter((p) => !old.has(p.k) && !(p.way && S.on.some((g) => byKind(g.k).way))), P = free[r % free.length], t = lv < 4 ? 0 : lv < 9 ? (r >>> 9) % 2 : lv < 16 ? 1 : 1 + (r >>> 9) % 2; if (P.k === 'maps') S.maps = []; S.on.push({ k: P.k, t, h: 0 }); }
   }
 
   // ---- one ride ------------------------------------------------------------------------------------------------------------
-  begin(way = 'race', level = '') { this.now = {}; this.way = way || 'race'; this.map = level; this.told = new Set(); this.won = []; }
+  begin(way = 'race', level = '') { this.now = {}; this.way = way || 'race'; this.map = level; this.told = new Set(); this.won = []; this.wait.length = 0; this.T.begin(level, this.way, this.S.own?.[level]); }
+  // (a goal and a task of the trail in the same moment: one after the other)
+  on(e, run) { const t = this.T.on(e, run); if (t) this.wait.push(t); return this._on(e, run) || this.wait.shift() || null; }
+  watch(run) { const t = this.T.watch(run); if (t) this.wait.push(t); return this._watch(run) || this.wait.shift() || null; }
   _add(k, v = 1) { this.now[k] = (this.now[k] || 0) + v; this.fresh = true; } _max(k, v) { if (v > (this.now[k] || 0)) { this.now[k] = v; this.fresh = true; } }
-  on(e, run) {
+  _on(e, run) {
     switch (e.type) {
       case 'land': { const s = e.scored; if (e.grade === 'perfect' && e.air > 0.6) this._add('perfect'); this._max('air', Math.round(e.air * 10) / 10); if (s) { const f = Math.abs(s.flips || 0); if (f) { this._add('flip1', f); this._add('flips', f); } this._max('combo', s.tricks || 0); this._max('points', s.points || 0); } break; }
       case 'trickDone': if (e.id === 'super' || e.id === 'spin' || e.id === 'whip' || e.id === 'nohand') this._add(e.id); else if (e.id === 'tuck') this._add('nohand'); break;
-      case 'gear': this._add('gears'); break; case 'smash': this._add('smash'); break; case 'transfer': this._add('transfer'); this._add('transfer1'); break; case 'crazy': this._add('crazy'); break;
+      case 'gear': this._add('gears'); break; case 'smash': this._add('smash'); break; case 'transfer': if (e.name === 'Sokağa dönüş') return null; this._add('transfer'); this._add('transfer1'); break; case 'crazy': this._add('crazy'); break;
       case 'folk': if (e.what === 'escape') this._add('escape'); else if (e.what === 'miss') this._add('dodge'); break;
-      case 'hazard': if (e.what === 'near' && this.way === 'last') this._add('near'); break; default: return null;
+      case 'hazard': if (e.what === 'near') this._add('near'); break; default: return null;
     } return this._look(run);
   }
-  watch(run) { this._max('speed', Math.round(run.maxSpeed * 3.6)); this._max('manual', Math.round((run.tricks.stats.manual || 0) * 10) / 10); if (this.way === 'last' || this.way === 'chase') this._max(this.way, Math.floor(run.metres)); return this._look(run); }
+  _watch(run) { this._max('speed', Math.round(run.maxSpeed * 3.6)); if (this.way === 'last' || this.way === 'chase') this._max(this.way, Math.floor(run.metres)); return this._look(run); }
   // Has one just been reached? Every one is told once
   _look() { if (!this.fresh) return null; this.fresh = false; for (const g of this.S.on) { const P = byKind(g.k); if (this.told?.has(g.k) || g.done || P.end) continue; if (this._have(g, P) >= P.n[g.t]) { this.told.add(g.k); g.done = true; return { text: P.text(P.n[g.t]), pay: PAY[g.t] }; } } return null; }
   // The ride is over: goals that are reached are paid, new ones take their place
   finish(r, way = this.way, level = this.map) {
     const S = this.S; if (way === 'race' || way === 'day') { if (!r.crashes) this._add('clean'); this._max('score', r.score); } if (way === 'duel' && r.win) this._add('duel'); if (r.metres > 120 || way === 'race') { S.maps = (S.maps || []).filter((m) => m !== level); S.maps.push(level); if (S.maps.length > 12) S.maps.shift(); this._max('maps', S.maps.length); } this.watch({ maxSpeed: r.maxSpeed || 0, tricks: { stats: r }, metres: r.metres || 0 });
     const from = this.level.level, done = [], left = []; for (const g of S.on) { const P = byKind(g.k), h = this._have(g, P); if (g.done || h >= P.n[g.t]) { done.push({ text: P.text(P.n[g.t]), pay: PAY[g.t] }); S.xp += XP[g.t]; S.done++; S.old = [...(S.old || []), g.k].slice(-9); this.save.earn(PAY[g.t]); if (g.k === 'maps') S.maps = []; } else { g.h = P.once ? 0 : h; g.r = (g.r || 0) + 1; if (g.r < 14) left.push(g); else S.old = [...(S.old || []), g.k].slice(-9); /* too hard for now: another one */ } }
-    S.xp += Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = this._gift(l) || gift; this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null };
+    // the tasks of this trail and the aim of the week
+    const O = (S.own ||= {}), had = O[level] || 0, all = had | this.T.finish(r, way), W = this._week(), A = WEEKS[W.w % WEEKS.length]; let paint = '';
+    (TASKS[level] || []).forEach((t, i) => { if ((all & ~had) >> i & 1) { done.push({ text: t.text, pay: TASK_PAY }); S.xp += TASK_XP; this.save.earn(TASK_PAY); } }); if (all !== had) { O[level] = all; if (all === FULL) paint = level; }
+    if (!W.done) { const add = (v) => { if (!W.h.includes(v)) W.h.push(v); }; W.km += (r.metres || 0) / 1000; if (way !== 'left') { if (A.k === 'ways') add(way); else if (A.k === 'trails') add(level); else if (A.k === 'days' && way === 'day') add(dayOf()); } if ((A.k === 'km' ? W.km : W.h.length) >= A.n) { W.done = true; done.push({ text: A.text, pay: WEEK_PAY }); S.xp += WEEK_XP; this.save.earn(WEEK_PAY); } }
+    S.xp += Math.round(12 + Math.min(120, (r.metres || 700) / 25)); S.on = left; this.now = {}; const to = this.level.level; let gift = null; for (let l = from + 1; l <= to; l++) gift = this._gift(l) || gift; this._fill(); this.save.write(); return { done, level: to > from ? { from, to, rank: rankOf(to), gift } : null, paint };
   }
+  _week(w = weekOf(dayOf())) { const S = this.S; if (S.week?.w !== w) S.week = { w, h: [], km: 0, done: false }; return S.week; }
+  // The aim of this week and the tasks of a trail, as rows like those of `list`
+  get week() { const W = this._week(), A = WEEKS[W.w % WEEKS.length], have = W.done ? A.n : Math.min(A.n, A.k === 'km' ? Math.floor(W.km * 10) / 10 : W.h.length); return { k: 'week', text: A.text, n: A.n, have, unit: A.unit || '', share: have / A.n, pay: WEEK_PAY, done: W.done, way: '', swap: false }; }
+  own(id) { const bits = (this.S.own?.[id] || 0) | (this.map === id ? this.T.got : 0); return (TASKS[id] || []).map((t, i) => { const done = !!(bits >> i & 1); return { k: 'own', text: t.text, n: 1, have: done ? 1 : 0, unit: '', share: done ? 1 : 0, pay: TASK_PAY, done, way: t.way || '', swap: false }; }); }
+  // Whose three tasks are done: the paint of that trail belongs to the player
+  full(id) { return this.S.own?.[id] === FULL; }
   // The player wants another goal (after three rides without success): one that is not harder
   swap(k) { const S = this.S, i = S.on.findIndex((g) => g.k === k), g = S.on[i]; if (!g || (g.r || 0) < 3) return false; S.on.splice(i, 1); S.old = [...(S.old || []), k].slice(-9); this._fill(); const n = S.on.pop(); n.t = Math.min(n.t, g.t); S.on.splice(i, 0, n); this.save.write(); return true; }
   _gift(lv) { const it = GIFTS[lv]; if (it && !this.save.owns(it[0], it[1], 1)) { this.save.own(...it); return { item: it }; } const n = it ? 300 : 40 + 10 * Math.min(lv, 30); this.save.earn(n); return { gears: n }; }
