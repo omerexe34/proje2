@@ -37,7 +37,7 @@ def near(Vf, Nf, k=6):
 
 
 def bite(P, N, F, uv):
-    """The upper row stands 2.5 mm lower: it is seen as soon as the mouth opens."""
+    """The upper row comes 2.5 mm down as the mouth opens and is seen at once; behind closed lips it stands where it belongs."""
     v = np.zeros(len(P)); v[F] = uv[..., 1]; a = v > .5; up = a if P[a, 2].mean() > P[~a, 2].mean() else ~a; Q = P.copy(); Q[up, 2] -= .0025; return Q
 
 
@@ -67,7 +67,7 @@ class Anatomy:
     def mark(s, n): return s.head_at(s.K[n])
     def faces(s):
         """Points of the person with every face (axes of the source). His everyday smile goes while he shouts."""
-        if not hasattr(s, '_faces'): s._faces = {n: s.h.shapes(**{**{k: v * (.3 if n == 'shout' else .5 if n == 'laugh' else 1) for k, v in s.base.items()}, **f}) for n, f in FACES.items()}
+        if not hasattr(s, '_faces'): s._faces = {n: s.h.shapes(**{**{k: v * (.3 if n == 'shout' else .5 if n == 'laugh' else 1) for k, v in s.base.items()}, **f, **s.spec.get('faces', {}).get(n, {})}) for n, f in FACES.items()}
         return s._faces
     def fine_head(s):
         """Fine head in place: points, normals, triangles, signed distance."""
@@ -108,6 +108,7 @@ class Anatomy:
             for k, p in s.faces().items():
                 D = s.head_at(m.at(p)) - P0
                 if np.abs(D).max() > 2e-4: mo[k] = (D, n(P + D) - N0)
+        if name == 'teeth': b = bite(P, N0, F, m.uv[U]) - P; mo = {k: (D + b * (k in ('shout', 'laugh')), d) for k, (D, d) in mo.items()}
         if back: c = P.mean(0); o = np.sign((N0 * (c - P)).sum()) or 1.; P = P - N0 * o * back * step(-.004, -.012, s.fine_head()[3](P))[:, None]      # the bag of the mouth keeps clear of the teeth
         return Skin(name, P, N0, F, m.uv[U], W, tile, rough, mo)
     def skins(s, r, tris, hide=None, cut=.0):
@@ -116,7 +117,7 @@ class Anatomy:
         if hide is not None: b = hide(s.head_at(m.v)); m = m.pick(~b[m.f].all(1))
         fa = s.faces(); q = m.reduce(tris['head'], MK.keep(m), also=[fa['shout'], fa['blink'], fa['laugh']]); out.append(s._skin('head', q, s.head_w(r, q), 'head'))
         for S in 'LR': m = H.part('eye_' + S.lower(), 0).shaped(s.p); out.append(s._skin('eye' + S, m, r.one(m.M.shape[0], 'eye' + S), 'eye', .07, False))
-        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 220, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro, shape=dict(teeth=bite, tongue=low_tongue).get(n)))
+        for n, t, ro in (('teeth', None, .20), ('mouth', 260, .80), ('tongue', 220, .60), ('sockets', 160, .60)): m = H.part(n, 0).shaped(s.p); m = m.reduce(t, also=[fa['shout']]) if t else m; out.append(s._skin(n, m, r.one(m.M.shape[0], 'head'), n, ro, shape=low_tongue if n == 'tongue' else None))
         for S in 'LR':
             m, P, w, t = s.arm(S, 1); P2 = s.arm(S, 1, 'fist')[1]; W = r.zero(len(P)); [W.__setitem__((slice(None), r.ix[b]), x) for b, x in w.items()]; q = H.Mesh(m.M, m.f, m.uv, m.fuv, P, m.part); ok = (t > cut)[m.f].any(1); idx = np.unique(m.f[ok]); keep = (MK.keep(m) + .30 * (w['fin' + S] + w['tip' + S] + w['thumb' + S]))[idx]; q = q.pick(ok); red = q.reduce(tris['arm'], keep, also=[s.hand[S]['fist']]); D = (P2 - P)[idx][red.src]; W1 = W[idx][red.src]; W1 /= np.maximum(W1.sum(1, keepdims=True), 1e-9); F, U, _ = red.tri(); n0 = H.normals(red.v, F); out.append(Skin('hand' + S, red.v, n0, F, red.uv[U], W1, 'arm', morph={'grip' + S: (D, H.normals(red.v + D, F) - n0)}))
         return out
