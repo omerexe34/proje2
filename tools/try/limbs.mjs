@@ -20,7 +20,7 @@ const world = { stage: { pics: true, put: async () => {}, q: { lod: 1 } }, scene
 // Limbs that a trick lets go of; everything else has to stay. BACK: seconds after the end of a trick (or of standing about) by which they must be home
 const FREE = { bar: ['handR', 'handL'], whip: ['footR', 'footL'], spin: [], super: ['footR', 'footL', 'handL'], nohand: ['handR', 'handL'], tuck: ['handR', 'handL'], table: [], can: ['footL'] }, BACK = 0.12, LIMBS = ['handR', 'handL', 'footR', 'footL'];
 const JN = ['hips', 'chest', 'head', 'upperArmR', 'foreArmR', 'handR', 'upperArmL', 'foreArmL', 'handL', 'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL'], SAY = { foreArmR: 'elbow R', foreArmL: 'elbow L', upperArmR: 'shoulder R', upperArmL: 'shoulder L', thighR: 'hip R', thighL: 'hip L', shinR: 'knee R', shinL: 'knee L', handR: 'hand R', handL: 'hand L', footR: 'foot R', footL: 'foot L' }, NAMES = [...JN.map((n) => SAY[n] || n), 'helmet', 'front wheel', 'rear wheel', 'bar end R', 'bar end L', 'pedal R', 'pedal L'];
-const LIMIT = (k) => (/off the/.test(k) ? 0.015 : /^late/.test(k) ? 0.15 : /^jump|^hit/.test(k) ? 0.02 : /^fall: (?!in the ground)/.test(k) ? 0.05 : /ground/.test(k) ? 0.03 : 0.03);
+const LIMIT = (k) => (/off the/.test(k) ? 0.015 : /^late/.test(k) ? 0.15 : /^jump|^hit/.test(k) ? 0.02 : /ground| in /.test(k) ? 0.03 : 0.05);
 const W = new Map(), at = { who: '', where: '', trick: '', t: 0 };
 function note(kind, v, plus = '') { if (only && !kind.includes(only)) return; const k = kind, e = W.get(k) || W.set(k, { n: 0, over: 0, L: [] }).get(k); e.n++; if (v > LIMIT(k)) e.over++; const key = `${at.who}|${at.where}|${at.trick}`, o = e.L.find((q) => q.key === key); if (o) { if (v <= o.v) return; e.L.splice(e.L.indexOf(o), 1); } else if (e.L.length >= 40 && v <= e.L.at(-1).v) return; const q = { key, v, who: at.who, where: at.where, trick: at.trick, at: when(), plus, n: N }; let i = e.L.findIndex((w) => w.v < v); if (i < 0) i = e.L.length; e.L.splice(i, 0, q); if (e.L.length > 40) e.L.pop(); if (trace) q.tr = recent.slice(-9); }
 let run, h, N = 0, hist = [], recent = [], away = {}, since = 0, hitT = 9, wasAir = 0;
@@ -33,7 +33,7 @@ const PAIRS = [['foreArmR', 'torso'], ['foreArmL', 'torso'], ['foreArmR', 'chest
 function through(p, q) {
   let best = -9; const n = p.n0 === p.n1 ? 0 : 6, k = q.n0 === q.n1 ? 0 : 1; for (let i = 0; i <= n; i++) { const s = n ? i / n : 0; c.lerpVectors(p.a, p.b, s); let t = 0; if (k) { d.subVectors(q.b, q.a); t = Math.max(0, Math.min(1, b.subVectors(c, q.a).dot(d) / Math.max(1e-9, d.lengthSq()))); } d.lerpVectors(q.a, q.b, t); best = Math.max(best, p.r0 + (p.r1 - p.r0) * s + q.r0 + (q.r1 - q.r0) * t - d.distanceTo(c)); } return best;
 }
-let skins = [];
+let skins = []; const LOW = new Map();
 const skin = (o) => { const A = o.geometry.attributes, S = o.skeleton; return { o, S, P: A.position, I: A.skinIndex, W: A.skinWeight, n: A.position.count, put(i, v) { const M = S.boneMatrices, x = this.P.getX(i), y = this.P.getY(i), z = this.P.getZ(i); let X = 0, Y = 0, Z = 0; for (let k = 0; k < 4; k++) { const w = this.W.getComponent(i, k); if (!w) continue; const e = this.I.getComponent(i, k) * 16; X += w * (M[e] * x + M[e + 4] * y + M[e + 8] * z + M[e + 12]); Y += w * (M[e + 1] * x + M[e + 5] * y + M[e + 9] * z + M[e + 13]); Z += w * (M[e + 2] * x + M[e + 6] * y + M[e + 10] * z + M[e + 14]); } return v.set(X, Y, Z); } }; };
 // In the side of a step a point is only as deep as the way out to the front or back
 const depth = (x, y, z) => { const K = run.track; let e = K.topBelow(x, y + 0.5) - y; if (e <= 0 || Math.abs(z) > 3.3) return 0; for (let s = 0.02; s < e; s += 0.02) if (K.topBelow(x + s, y + 0.5) < y || K.topBelow(x - s, y + 0.5) < y) return s; return e; };
@@ -63,7 +63,7 @@ function measure() {
   for (const k in C) { const q = C[k], put = (n, v) => (n[0] === '@' ? v.setFromMatrixPosition(R.anchor[n.slice(1)].matrixWorld) : v.setFromMatrixPosition(R.bones[n].matrixWorld)); put(q.n0, q.a); put(q.n1, q.b); }
   for (const [p, q] of PAIRS) { const e = through(C[p], C[q]); if (e > 0) note(`${crash ? 'fall: ' : ''}${p.replace(/[RL]$/, '')} in ${q.replace(/[RL]$/, '')}`, e, p + ' ' + q); }
   // in the ground
-  if (DEEP && N % 3 === 0) { for (const s of new Set(skins.map((q) => q.S))) s.update(); let low = 0, w = ''; for (const K of skins) for (let i = N % 4; i < K.n; i += 4) { K.put(i, c); const e = depth(c.x, c.y, c.z); if (e > low) { low = e; w = `${K.o.name} ${K.S.bones[K.I.getX(i)].name}`; } } if (low > 0.004) note(crash ? 'fall: in the ground' : 'in the ground', low, w); }
+  if (DEEP && N % 3 === 0) { for (const s of new Set(skins.map((q) => q.S))) s.update(); LOW.clear(); for (const K of skins) for (let i = N % 4; i < K.n; i += 4) { K.put(i, c); const e = depth(c.x, c.y, c.z); if (e < 0.004) continue; const n = K.S.bones[K.I.getX(i)].name.replace(/[RL]$/, ''), o = LOW.get(n); if (!o) LOW.set(n, [e, K.o.name]); else if (e > o[0]) { o[0] = e; o[1] = K.o.name; } } for (const [n, [e, w]] of LOW) note(`${crash ? 'fall: ' : ''}${n} in the ground`, e, w); }
 }
 
 // ---- riding ---------------------------------------------------------------------------------------------------------------------
