@@ -126,6 +126,8 @@ class Torso(Shell):
         arm = lambda W: sum(W.get(b, 0) for b in ('upperArmR', 'upperArmL', 'foreArmR', 'foreArmL', 'handR', 'handL')) < 0.55
         tree = R.bvh(['Jersey', 'Pants', 'Body'], lambda W: arm(W) & (W.get('head', 0) + sum(W[t] for t in W if t.startswith('tail')) < 0.6) & (W['thighR'] + W['thighL'] < 0.9)); O, D = self.rays(); s = O.shape; r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 420).reshape(s[:2])
         r = np.maximum(r, r[(-np.arange(self.NB)) % self.NB])                             # protectors are symmetric: the larger half counts
+        if R.name != 'kaan':                                                             # a wide shirt is strapped down: the shell stays close to Kaan's trunk, scaled to this rider (the game presses the cloth in)
+            K = shell('torso', 'kaan').raw; k = ndi.gaussian_filter1d(np.percentile(fill_holes(r) / K, 35, axis=0), 6, mode='nearest'); top = K * k + 12.0 + 60 * sstep(400, 460, vs)[None]; r = np.minimum(r, top)
         up = sstep(440, 500, vs)[None]; wide = ndi.gaussian_filter(ndi.grey_closing(fill_holes(r), (15, 7), mode='wrap'), [7, 5], mode=('wrap', 'nearest')); wide = wide + ndi.gaussian_filter(np.maximum(r - wide, 0), [5, 4], mode=('wrap', 'nearest'))          # shoulder straps run in one wide bow over the collar bone
         self.build(r * (1 - up) + np.maximum(wide, r * .96) * up, vs, open_mm, soft_mm); self.W = None
 
