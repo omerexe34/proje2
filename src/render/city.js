@@ -2,7 +2,7 @@
 // their shadow are lit while playing.
 import * as THREE from 'three';
 import { U } from './globals.js';
-import { Look, loadLooks } from './look.js';
+import { Look, loadLooks, dirFrom } from './look.js';
 import { StreetMirror } from './shine.js';
 import { Kits, Placer, breath, cheer } from './kits.js';
 import { CAST } from './caster.js';
@@ -27,6 +27,7 @@ export class CityWorld {
   async load(onProgress = () => {}) {
     const B = this.biome, jobs = []; B.prepare?.(this.track); let done = 0; const add = (p) => jobs.push(Promise.resolve(p).then((v) => { onProgress(++done / jobs.length * 0.9); return v; }));
     const L = this.look = new Look((await loadLooks())[B.look], B.look); L.apply(); this.sun = L.dir; const lv = `${this.base}levels/${B.lv || B.id}/`; this.rain = B.rain ? new Rain(this, B.rain) : null; this.wet = B.wet ? new Wet(this, B.wet) : null; if (this.wet) add(this.wet.load(lv));
+    { const s = (await loadLooks())[L.base].sun; this.kits.sun = dirFrom(s.az, s.el); }      // (the light in the baked pictures: that of the map they were made for)
     this.tiles = new Tiles(this.stage, L.base, this.base + 'tiles/', this.wet); this.kits.pave = (n) => (B.pave?.[n] ? { tile: this.tiles.texture(B.pave[n][0]), y: B.pave[n][1] } : null); for (const k of B.kits || []) add(this.kits.load(k)); let sky, strip; add(loadPicture(`${this.base}sky/${B.look}.webp`, { mips: false }).then((t) => { sky = t; })); this.far = new Layers(B.far || [], lv, this.q.aniso); add(this.far.ready()); add(loadPicture(lv + 'strip.webp', { aniso: this.q.aniso }).then((t) => { strip = t; })); add(fetch(lv + 'light.json').then((r) => (r.ok ? r.json() : null)).then((j) => { this.shine = j; }).catch(() => {}));
     for (const n of B.tiles || []) this.tiles.texture(n); await Promise.all(jobs); const go = async () => { await breath(); return !this.disposed; };      // (go: a moment for the page between two pieces of work; false: another map has been chosen)
     this.sky = new SkyDome(L, sky, B.skyArea); this.wet?._shared(); this.wet?.level(this.q, []); if (!(await go())) return; this.street = new Street(this, B.street); if (!(await go())) return; this.flare = new Sun(this, B.flare); this.scene.add(this.street.group, this.sky.mesh, this.far.group, this.flare.group); if (strip) this.tiles.setStrip(strip); this._light(); if (!(await go())) return;
@@ -100,6 +101,18 @@ export class CityWorld {
     // the strip of ground at the foot of the wall: trees and things of the people who live there. Own numbers: the light bake counts on the order of r()
     const r = rng(T.seed * 17 + 3), L = [green, yard].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && L[1].length) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0, l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); if (e) e.low = e.noshade = true; }
   }
+  // Where the street ends, below the run-out: the race has closed it with barriers and straw, trees and a wall stand behind them, and the houses (list, tints; from x on) go on to the last metre. Seen from far
+  // above, the bare end of the road seemed to float over the town. Numbers of its own and no shadows: the light bake counts on the order of r() and knows nothing of these things
+  closing(x, { list, tints, trees, wall, up = 0 }) {
+    const T = this.track, X = T.finishX, was = this.r, turn = -Math.PI / 2, L = []; this.r = rng(T.seed * 23 + 5);
+    // (turned towards the riders who come down: what is left and right of a model lies across the street then)
+    const face = (name, dx, z, o = {}) => { const n = [].concat(name).find((k) => this.kits.has(k)), b = n && this.kits.get(n).box; if (b) L.push(this.put(n, { x: X + dx, z: z - (b.min.x + b.max.x) / 2, rot: turn, order: 1, ...o })); };
+    L.push(...this.row(x, X + 67, { list, tints }));
+    for (let i = 0; i < 3; i++) face(i === 1 ? ['crowd_barrier_b', 'crowd_barrier'] : 'crowd_barrier', 49 + (i % 2) * 0.3, -4.55 + i * 2.6);
+    face('hay_stack', 47.2, -2.7); face('tyre_wall', 47.4, 0.6); face(wall, 66, -1.3, { dy: up });
+    const t = trees.filter((n) => this.kits.has(n)); [[57, -4.9, 0.95], [62, 0.9, 0.9], [64.5, -3.4, 0.8]].forEach(([dx, z, scale], i) => { if (t.length) L.push(this.put(t[i % t.length], { x: X + dx, z, scale, rot: 1.1 + i * 2.3, order: 1 })); });
+    for (const e of L) if (e) e.noshade = true; this.r = was;
+  }
   // The same small thing every `step` metres. f(x, i) → options or null
   every(x0, x1, step, name, f = () => ({})) { let i = 0; for (let x = x0; x <= x1; x += step, i++) { const o = f(x, i); if (o) this.put(o.name || name, { x: x + (o.dx || 0), ...o }); } }
 
@@ -117,7 +130,7 @@ export class CityWorld {
   }
   // How far the full models reach: less on weak phones
   _nearOf(q) { return (this.biome.near || 26) * { 0.5: 0.5, 0.8: 0.8 }[q.lod] || this.biome.near || 26; }
-  _near() { this.placer.near = this._nearOf(this.stage.q); }
+  _near() { this.placer.near = this._nearOf(this.stage.q); this.placer.skin(this.stage.q.lod > 0.5); }
   // From medium to low a hot phone goes in the middle of a ride: what the far scenery needs for it lies ready (the other steps wait for the next stop, or change nothing in those lists)
   _spare() { const q = this.stage.q === QUALITY.medium ? QUALITY.low : null; this.placer.spare(q, q && this._nearOf(q)); }
   // calm: while riding nothing is done that needs new shader programs (that would stop the picture for a moment)
@@ -129,7 +142,7 @@ export class CityWorld {
   // Visible range of x at depth z, never further than `reach` ahead (behind that the haze has swallowed everything)
   xr = (z, o) => { const c = this.cam; if (this._back) { o[0] = c.position.x - 60; o[1] = c.position.x + 60; return o; } const d = Math.max(0.5, c.position.z - z), far = c.position.x + (this.biome.reach || 130); o[0] = c.position.x + d * this._ta; o[1] = this._tb === null ? far : Math.min(far, c.position.x + d * this._tb); return o; };
   // The same for a list of placed things (kits.js); low: from there on in any case
-  sight(P, low) { const c = this.cam.position; P.view(c.x, c.z, this._ta, this._tb === null ? Infinity : this._tb, c.x + (this.biome.reach || 130), this._back ? 60 : 0, low); P.update(); }
+  sight(P, low) { const c = this.cam.position; P.view(c.x, c.z, this._ta, this._tb === null ? Infinity : this._tb, c.x + (this.biome.reach || 130), this._back ? 60 : 0, low, c.x + (this.biome.deep || this.biome.reach || 130)); P.update(); }
 
   update(dt, cam, hero = { x: cam.position.x + 4, y: cam.position.y - 2, speed: 0 }) {
     this.time += dt; U.uTime.value += dt; this.cam = cam; const e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], e[10]), hf = Math.atan(Math.tan(cam.fov * DEG / 2) * cam.aspect * 1.04); this._ta = Math.tan(clamp(yaw - hf - 0.02, -1.4, 1.4)); this._tb = yaw + hf > 1.45 ? null : Math.tan(yaw + hf + 0.02);

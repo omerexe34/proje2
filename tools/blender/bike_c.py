@@ -103,7 +103,7 @@ def adopt():
     B.CLUSTERS[0] = tuple(n for n in B.CLUSTERS[0] if n != 'Idler')
 
 
-PIECES = 'dtg', 'stay', 'can', 'rate', 'link', 'saddle', 'zapt', 'mech', 'brush', 'blast'          # pictures that this file needs
+PIECES = 'dtg', 'stay', 'can', 'rate', 'link', 'saddle', 'zapt', 'mech', 'post', 'brush', 'blast'          # pictures that this file needs
 
 
 def atlas(whole):
@@ -770,6 +770,7 @@ def p_frame():
     yield 'Frame', 'Brushed', cat([g_inserts(), g_mount()])
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    yield 'Frame', 'Black', B.post_print(MT, MD, .0130)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), FK.collar(HOSE[0], (-.99, 0, -.15)).tint('#18191b')])
 
 

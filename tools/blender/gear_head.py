@@ -9,15 +9,19 @@
 Modules: gear_head_geo (surfaces, trimming, meshing, AO), _parts (vents, plates, pads, bolts, straps), _tex (masks, bolt mark, tileable
 sheets), _base (straps, buckles), _sdf (signed distance fields: dense mesh, light mesh, atlas, bake), _shells (the six helmets as
 fields), _build (field -> item), _soft (goggles, straps), _face (faces and ears), _glb (writer).
+The helmets of today: _forms (all six in numbers, and their paint), _shape (the fields these numbers fill), _field (fast fields with numba: true fillets, outlines,
+dense mesh with exact normals), _light.mjs (meshoptimizer: fewer triangles, the normals stay exact), _make (field -> item, strap with sliders). They need no Blender:
+  bash tools/make.sh gear helmet_yaris,helmet_pist [kaan head:… each=…]       bakes on GitHub too (80 s for one helmet) and looks at the result
 Built items are cached (environment variable GEAR_CACHE, default: the scratch folder); GEAR_OUT writes the kit elsewhere for tests. Deterministic: fixed seeds only.
 """
-import os, pickle, sys, tempfile, time
+import json, os, pickle, struct, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gear_head_base import *
 from gear_head_glb import Tex, write_glb
 import gear_head_tex as tx
 import gear_head_soft as soft
 import gear_head_shells as shells
+import gear_head_forms as forms
 import gear_head_face as faces
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -43,7 +47,7 @@ def shared():
     if not os.path.exists(f) or os.path.getmtime(f) < max(os.path.getmtime(m.__file__) for m in (tx, soft)):
         s = tx.black_sheet(); q = lambda im, **k: Tex(im, lossless=False, repeat=True, **k)
         pickle.dump(encoded(dict(BLACK=dict(name='M_Black', map=q(s[0], name='black_color', quality=86), normal=q(s[1], name='black_normal', quality=86), orm=q(half(s[2]), name='black_orm', quality=84), rough=1.0, metal=1.0),
-                                 GOG=paint_mat('Goggles', soft.paint_goggles()), LENS=dict(name='M_Lens', map=Tex(soft.lens_sheet(), lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))), open(f, 'wb'))
+                                 GOG=paint_mat('Goggles', soft.paint_goggles(), np.ones((1024, 1024), np.float32)), LENS=dict(name='M_Lens', map=Tex(soft.lens_sheet(), lossless=False, quality=93, name='lens'), rough=0.05, metal=1.0))), open(f, 'wb'))
     return pickle.load(open(f, 'rb'))
 
 
@@ -59,7 +63,11 @@ def paint_mat(slot, P, ao=None):
 def build(name, quick):
     """-> [(item, mesh, own materials)]"""
     t = time.time()
-    if name in shells.ALL:
+    if name in shells.ALL and name[7:] in forms.DESIGN:            # new forms (gear_head_forms.py); the others still come from gear_head_shells.py
+        from gear_head_make import Made, band, shade
+        h = Made(name[7:], quick); s = band(h.H); s.C = s.C * (.3 + .7 * shade(s, (h.mesh,)))[:, None]
+        r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
+    elif name in shells.ALL:
         from gear_head_build import Helmet
         h = Helmet(shells.ALL[name](), quick); s = soft.strap(h, name, soft.STRAP_W.get(name, 45.0))
         if not quick: a = vertex_ao(s, (h.mesh,), 48, 30.0); s.C = s.C * (0.35 + 0.65 * a)[:, None]
@@ -71,15 +79,37 @@ def build(name, quick):
     return r
 
 
+def standing():
+    """The items of the finished file, for all that is not in the cache (GitHub bakes only the helmets that are asked for). -> {node: (mesh, its own materials)}"""
+    if not os.path.exists(OUT): return {}
+    b = open(OUT, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J, B = json.loads(b[20:20 + n]), b[28 + n:]; res, tex = {}, {}
+
+    def arr(i): a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; t = {5121: '<u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]; k = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[a['type']]; q = np.frombuffer(B, t, a['count'] * k, v['byteOffset'] + a.get('byteOffset', 0)); return q.reshape(-1, k) if k > 1 else q
+
+    def pic(d):
+        i = J['textures'][d['index']]['extensions']['EXT_texture_webp']['source']
+        if i not in tex: v = J['bufferViews'][J['images'][i]['bufferView']]; t = tex[i] = Tex(Image.new('RGB', (1, 1)), name=J['images'][i].get('name', '')); t._b = B[v['byteOffset']:v['byteOffset'] + v['byteLength']]; t.repeat = J['samplers'][J['textures'][d['index']]['sampler']]['wrapS'] == 10497
+        return tex[i]
+    for nd in J['nodes']:
+        me, own = Mesh(), {}; o = 0
+        for p in J['meshes'][nd['mesh']]['primitives']:
+            m = J['materials'][p['material']]; q = m['pbrMetallicRoughness']; key = {'M_Black': 'BLACK', 'PAINT_Goggles': 'GOG', 'M_Lens': 'LENS'}.get(m['name'])
+            if not key: key = f"{m['name']}:{nd['name']}"; own[key] = dict(name=m['name'], map=pic(q['baseColorTexture']), orm=pic(q['metallicRoughnessTexture']), rough=q.get('roughnessFactor', 1), metal=q.get('metallicFactor', 1), ao='occlusionTexture' in m, **(dict(normal=pic(m['normalTexture'])) if 'normalTexture' in m else {}))
+            a = p['attributes']; me.add(arr(a['POSITION']).astype(float) * 1000, arr(a['NORMAL']).astype(float), arr(p['indices']).reshape(-1, 3).astype(int), key, arr(a['TEXCOORD_0']).astype(float)); k = len(a) and len(arr(a['POSITION'])); me.C[o:o + k] = arr(a['COLOR_0'])[:, :3] / 255.0; o += k
+        res[nd['name']] = me, own
+    return res
+
+
 def load(names):
-    items, mats = {}, dict(shared())
+    items, mats = {}, dict(shared()); old = standing() if any(not os.path.exists(os.path.join(CACHE, n + '.pkl')) for n in names) else {}
     for n in names:
+        if n in old and not os.path.exists(os.path.join(CACHE, n + '.pkl')): items[n], own = old[n]; mats.update(own); continue
         P, N, U, C, F, M, T, m = pickle.load(open(os.path.join(CACHE, n + '.pkl'), 'rb')); me = Mesh(); me.P, me.N, me.UV, me.C, me.F, me.M, me.T = P, N, U, C, F, M, T; items[n] = me; mats.update(m)
     return items, mats
 
 
 def pack():
-    miss = [n for n in ORDER if not os.path.exists(os.path.join(CACHE, n + '.pkl'))]
+    miss = [n for n in ORDER if not os.path.exists(os.path.join(CACHE, n + '.pkl')) and n not in standing()]
     if miss: raise SystemExit('not built yet: ' + ' '.join(miss))
     items, mats = load(ORDER); f = tempfile.mktemp(suffix='.glb', dir=os.path.dirname(OUT)); r = write_glb(f, items, mats, extra=EXTRA); os.replace(f, OUT)
     print(f'\n{"node":16s} {"tris":>5s} {"draws":>5s}  {"size x y z (mm)":17s} materials')

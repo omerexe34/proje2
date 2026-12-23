@@ -3,6 +3,7 @@
 // Hero models (riders, bikes) name such materials PAINT_<slot>. Their base-colour texture is not a colour but a
 // mask: black = colour 0 (main), red = colour 1 (secondary), green = colour 2 (accent), blue = colour 3 (logo/detail).
 // This keeps one small texture per design and lets the garage recolour it freely.
+// Shoes: white in the mask = not painted at all, the part's own colour (vertex colour): soles and socks.
 //
 // The hard paint of the bikes also has a finish per colour (FINISH in shine.js: metal under the colour, roughness of the skin, flakes, carbon weave). It is
 // made of plain numbers, so a new paint never needs a new shader.
@@ -15,7 +16,7 @@ export function applyPaint(material, colors, fin) {
     ...(fin && { f0: { value: new THREE.Vector4() }, f1: { value: new THREE.Vector4() }, f2: { value: new THREE.Vector4() }, f3: { value: new THREE.Vector4() }, m: { value: 1 } }),
   });
   if (!material.userData.paintPatched) {
-    material.userData.paintPatched = true; const hard = !!u.f0;
+    material.userData.paintPatched = true; const hard = !!u.f0; const own = material.name === 'PAINT_Shoes';
     if (material.map) { material.map.colorSpace = THREE.NoColorSpace; material.map.needsUpdate = true; }
     material.color.set('#ffffff');
     const prev = material.onBeforeCompile;
@@ -33,10 +34,11 @@ ${hard ? `            { vec2 q = vMapUv * vec2( textureSize( map, 0 ) ); float n
             paintCol = mix( paintCol, uC2, paintMask.g );
             paintCol = mix( paintCol, uC3, paintMask.b );${hard ? `
             paintFin = mix( mix( mix( paintFin, uF1, paintMask.r ), uF2, paintMask.g ), uF3, paintMask.b );` : ''}
+          ${!own ? '' : 'paintCol = mix( paintCol, vec3( 1.0 ), smoothstep( 0.3, 0.7, paintMask.r * paintMask.g * paintMask.b ) );'}
           #endif
           diffuseColor.rgb *= paintCol;`);
     };
-    const key = (Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '') + '|paint' + (material.map ? 'M' : '') + (hard ? 'H' : ''); material.customProgramCacheKey = () => key;
+    const key = (Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '') + '|paint' + (material.map ? 'M' : '') + (hard ? 'H' : '') + (own ? 'O' : ''); material.customProgramCacheKey = () => key;
     material.needsUpdate = true;
   }
   if (colors) colors.forEach((c, i) => c && u['c' + i]?.value.set(c));

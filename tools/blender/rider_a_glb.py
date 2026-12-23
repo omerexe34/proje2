@@ -130,6 +130,11 @@ def without(g, name, bones, share=.5):
     return n
 
 
+def bare(g):
+    """The arms are a part of their own (`Arms`): what `Body` still has of them goes. → triangles taken out"""
+    return without(g, 'Body', [f'{x}{s}' for x in ('upperArm', 'foreArm', 'hand') for s in 'RL']) if any(m['name'] == 'Body' for m in g.j['meshes']) else 0
+
+
 def insert(g, p, img, targets=()):
     """Like `exchange`, but also for a part that the file does not have yet: then it gets a material and a node of its own."""
     name = p.get('node', p['name'].replace('PAINT_', '')); q = p['prims'][0]
