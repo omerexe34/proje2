@@ -14,6 +14,7 @@
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
 #   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
+#   skin all              what every face is made of, for the fine structure near the camera → assets/models/skin.bin   (tools/bake/skin.py; after every change of a kit)
 #   logic all             the whole game without a page: every way on every trail, saves, interruptions, rewards; ends with 1 when something is wrong (tools/try/logic.mjs)
 #   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory, story, flaws: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
@@ -61,6 +62,7 @@ case $what in
   shots) node tools/shots.mjs;;
   seen) node tools/seen.mjs $id;;                            # from where the models of a trail are seen → tmp/made/seen_<trail>.json, then at home: node tools/seen.mjs join …
   trim) node tools/trim.mjs $([ $id = all ] || echo $id "$@");;
+  skin) $BAKE_PY -W ignore tools/bake/skin.py $id "$@";;      # skin all: build + join; skin build balat …: only the faces; skin join: only the file
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
