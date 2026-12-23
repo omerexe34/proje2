@@ -744,8 +744,9 @@ def g_dropout_bolts():
 
 
 def g_bracket_bolts():
-    q = lambda x, y: tuple((CAL_R[0] @ np.array([x, y, 0]) + CAL_R[1])[:2]); c = lambda th, r: (A[0] + r * math.cos(math.radians(th)), A[1] + r * math.sin(math.radians(th)))
-    return cat([bolt((*p, -.0858), (0, 0, -1), r, .0024, segs=12, tint='#a5a9ae') for p, r in [(c(84, .0270), .0050)]])
+    """Bolt of the brake strut, above the edge of the stay."""
+    q = lambda x, y: np.array((CAL_R[0] @ np.array([x, y, 0]) + CAL_R[1])[:2]); a = A + .0270 * np.array([math.cos(math.radians(84)), math.sin(math.radians(84))]); d = q(-.0315, -.0200) - a
+    return bolt((*(a + d / np.linalg.norm(d) * .0078), -.0858), (0, 0, -1), .0050, .0024, segs=12, tint='#a5a9ae')
 
 
 @cached
@@ -832,6 +833,36 @@ def g_dogbone():
 
 
 def pair(g): return cat([g, g.mirror_z()])
+
+
+def cut_edges(g, col='#7d8085', finish='Metal', ax=(0, 0, 1), lo=.30, hi=.97):
+    """The chamfers of a milled piece (faces that lean against its axis) in a finish of their own, as if cut after anodising. The piece must have its colour already."""
+    n, _ = face_normals(g.V, g.F); k = np.abs(n @ np.asarray(ax, float)); m = (k > lo) & (k < hi)
+    a, b = [Geo(g.V, g.F[s], g.N[s], None if g.UV is None else g.UV[s], g.C) for s in (~m, m)]; return cat([a, fin(Geo(b.V.copy(), b.F, b.N), finish, col)])
+
+
+def lid(o, holes=(), z0=0.0, z1=.004, cham=.001, up=True, back=False, angle=32.0):
+    """plate() with a chamfer on one side only: at z1, or at z0 with up=False. The other side stays open, or gets a plain face with back=True."""
+    g = plate(o, holes, z0, z1, cham, angle=angle); s, lo = (1, z0) if up else (-1, z1); n, _ = face_normals(g.V, g.F); k = np.abs(n[:, 2]); low = (g.V[g.F].mean(1)[:, 2] - (z0 + z1) / 2) * s < 0; m = low & (k > .3) & ((k < .99) | (not back))
+    g = Geo(g.V, g.F[~m]); e = np.abs(g.V[:, 2] - lo - s * min(cham, (z1 - z0) / 2 - 1e-5)) < 1e-6; g.V[e, 2] = lo; return g.normals(angle)
+
+
+def thin(P, tol=.00012):
+    """Which rows of a grid (or points of a path, with its radii as further columns) are needed: all others lie within tol on the straight line between their neighbours."""
+    P = np.asarray(P, float); P = P.reshape(len(P), -1); w = P.reshape(len(P), -1, P.shape[1] if P.shape[1] < 6 else 3); keep = [0]; i, n = 0, len(P)
+    while i < n - 1:
+        j = i + 1
+        while j + 1 < n:
+            d = P[j + 1] - P[i]; t = np.clip(((P[i + 1:j + 1] - P[i]) @ d) / max(d @ d, 1e-18), 0, 1)
+            if np.linalg.norm(w[i + 1:j + 1] - (w[i] + t[:, None, None] * (w[j + 1] - w[i])), axis=-1).max() > tol: break
+            j += 1
+        keep.append(j); i = j
+    return np.array(keep)
+
+
+def box2(c, h, r):
+    """2D field of a rounded rectangle."""
+    return lambda x, y: np.hypot(np.maximum(np.abs(x - c[0]) - h[0] + r, 0), np.maximum(np.abs(y - c[1]) - h[1] + r, 0)) + np.minimum(np.maximum(np.abs(x - c[0]) - h[0], np.abs(y - c[1]) - h[1]) + r, 0) - r
 
 
 def g_link_bolts():
@@ -936,7 +967,7 @@ def g_frame_black():
 # flat patch: a part gets its roughness and metalness from where its uvs point, not from a material of its own, which saves draw calls.
 # The other patches carry graphics and relief; art() further down draws them.
 # ======================================================================================================================
-ANO = '#4b4a4b'                                       # black anodised aluminium, for the metallic finishes
+ANO = '#58575b'                                       # black anodised aluminium, for the metallic finishes
 FIN = {  # finish: (roughness, metalness)
     'Black': (.50, 0), 'Satin': (.40, 0), 'Cast': (.60, 0), 'Gloss': (.24, 0), 'Rubber': (.84, 0), 'Soft': (.70, 0), 'Metal': (.32, 1), 'Brushed': (.44, 1), 'Polish': (.16, 1), 'Ano': (.36, 1), 'AnoMatt': (.50, 1)}
 
@@ -951,11 +982,11 @@ def fin(g, finish, col=None):
 
 
 PATCH = {  # name: (width m, height m, pixels per metre)
-    **{f'tyre{i}': (2 * math.pi * .323 / 8, .038, 2500) for i in range(4)}, 'knob0': (.0205, .0140, 3800), 'knob1': (.0180, .0104, 3800), 'rotor': (2 * math.pi * .0898 / 8, .0225, 4500), 'link': (.0217, .0090, 6500),
-    'saddle': (.238, .190, 2100), 'grip': (.1165, 2 * math.pi * .0163, 2000), 'dtg': (.362, .104, 1500), 'stay': (.292, .072, 1700), 'can': (.0520, .0197, 4500), 'bar': (.0940, .0110, 4400), 'crank': (.0740, .0112, 4600), 'fender': (.0700, .0700, 2800)}
+    'tyre0': (2 * math.pi * .320 / 8, .0475, 3000), 'tyre1': (2 * math.pi * .320 / 8, .0475, 1500), 'tyre2': (2 * math.pi * .320 / 8, .0475, 2200), 'tread': (.0690, .0315, 5200), 'rotor': (2 * math.pi * .0898 / 8, .0225, 4500), 'link': (.0217, .0090, 6500),
+    'saddle': (.238, .190, 2100), 'grip': (.1165, 2 * math.pi * .0163, 2000), 'dtg': (.362, .104, 1500), 'stay': (.292, .072, 1700), 'can': (.0520, .0197, 4500), 'bar': (.0940, .0110, 4800), 'stem': (.0370, .0150, 4200), 'zapt': (.0330, .0140, 4600), 'crank': (.0740, .0112, 4600), 'stem_marks': (.0580, .0116, 7000)}
 
 
-ROT0, ROT1, ROT_T = .0785, .1010, .0009               # brake track: radii covered by the patch 'rotor', half thickness
+ROT0, ROT1, ROT_T = .0785, .1010, .00095              # brake track of the 200 mm rotor: radii covered by the patch 'rotor', half thickness
 
 
 def pack_atlas(items, n, pad=4):
@@ -988,88 +1019,110 @@ def on_finish(g, fin):
     uv = np.full((len(g.F), 3, 2), np.nan) if g.UV is None else g.UV; g.UV = np.where(np.isnan(uv[..., :1]), atlas_uv('fin_' + fin, .5, .5), uv); return g
 
 
-TYRE_V0, TYRE_V1 = .3040, .3420                       # sidewall strips: from / to radius; four of them, each an eighth of a turn, used twice
-
-
 # ======================================================================================================================
 # Wheels (spin axis z, built around the origin, then moved to the axle)
 # ======================================================================================================================
-CASING = [(.3010, .0140), (.3065, .0180), (.3135, .0241), (.3225, .0284), (.3320, .0293), (.3410, .0262), (.3490, .0178), (.3532, 0)]
-CROWN = [(.3600, 0), (.3596, .0075), (.3584, .0135), (.3562, .0195), (.3528, .0250), (.3478, .0300), (.3425, .0318)]      # surface through the knob tops
+CASING = [(.2966, .0156), (.3060, .0253), (.3190, .0305), (.3322, .0299), (.3405, .0262), (.3490, .0166), (.3536, 0)]      # tyre body, from the rim to the crown: 27.5 x 2.5 on a wide rim, 61 mm wide without the knobs
+CROWN = [(.3600, 0), (.3597, .0070), (.3585, .0135), (.3562, .0195), (.3528, .0248), (.3488, .0288), (.3438, .0325)]      # surface through the knob tops
 
 
 def prof_at(prof, z):
     q = np.array(prof); q = q[np.argsort(q[:, 1])]; return float(np.interp(z, q[:, 1], q[:, 0]))
 
 
-SEG = 48
-RUBBER = '#2b2c2e'
+SEG = 64
+RUBBER = '#333436'
+
+
+def outward(g, r0=.0):
+    """Turns faces so that they look away from the circle of radius r0 around the axle (or from its axis)."""
+    n, ar = face_normals(g.V, g.F); cen = g.V[g.F].mean(1); core = cen * [1, 1, 0]; core *= (r0 / np.maximum(np.linalg.norm(core, axis=1), 1e-9))[:, None]
+    if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = None if g.N is None else -g.N[:, ::-1]; g.UV = None if g.UV is None else g.UV[:, ::-1].copy()
+    return g
+
+
+def turned(pr, n=None):
+    """Closed ring of a section [(radius, z)…] around the axle, first point at 3 o'clock, going clockwise seen from the right."""
+    n = n or SEG; pr = np.asarray(pr, float); a = -np.arange(n) / n * 2 * math.pi; return np.stack([pr[:, None, 0] * np.cos(a), pr[:, None, 0] * np.sin(a), np.repeat(pr[:, 1:2], n, 1)], -1)
+
+
+def turn_of(V):
+    """Corner positions -> share of a turn, clockwise as seen from the side the triangle lies on; no jump inside a triangle."""
+    th = np.mod(-np.arctan2(V[..., 1], V[..., 0]) / (2 * math.pi), 1); th = np.where((np.ptp(th, axis=1)[:, None] > .5) & (th < .5), th + 1, th); left_ = V[..., 2].mean(1)[:, None] < 0; return np.where(left_, 1 - th, th), left_
+
+
+TYRE_SEQ = (0, 1, 2, 1)                               # sidewall strips in the order of the eighths of a turn; the first one (with the name) stands at 9, 3 …: see VALVE
 
 
 def ring_pt(r, z, a): return np.array([r * math.cos(a), r * math.sin(a), z])
 
 
 def g_casing():
-    """Tyre body; the sidewalls carry the patches tyre0 to tyre3, each an eighth of a turn long."""
-    pr = np.array([(r, -z) for r, z in CASING] + [(r, z) for r, z in CASING[-2::-1]]); a = -np.arange(SEG) / SEG * 2 * math.pi          # clockwise seen from the right
-    Pt = np.stack([pr[:, None, 0] * np.cos(a), pr[:, None, 0] * np.sin(a), np.repeat(pr[:, 1:2], SEG, 1)], -1); g = grid(Pt, closed_v=True, angle=80)
-    n, ar = face_normals(g.V, g.F); cen = g.V[g.F].mean(1); core = cen / np.linalg.norm(cen[:, :2], axis=1)[:, None] * .327; core[:, 2] = 0
-    if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
-    V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); th = np.mod(-np.arctan2(V[..., 1], V[..., 0]) / (2 * math.pi), 1) * 8; th = np.where((np.ptp(th, axis=1)[:, None] > 4) & (th < 4), th + 8, th)
-    q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1)
-    v = np.clip((r - TYRE_V0) / (TYRE_V1 - TYRE_V0), 0, 1); side = (r.max(1) < .3445) & (r.min(1) > .3005); uv = np.full((len(V), 3, 2), np.nan)
-    for i in range(4): m = side & (q[:, 0] % 4 == i); uv[m] = atlas_uv(f'tyre{i}', u[m], v[m])
-    C = np.ones((len(V), 3)); C[~side] = bkit.lin('#1c1d1f')
-    g.V, g.F, g.C, g.UV = V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), np.repeat(C, 3, 0), uv; g.keep = np.ones(len(g.F), bool); return g
+    """Tyre body. Each eighth of a turn of the sidewalls carries one of the patches tyre0 (name), tyre1 (ribs), tyre2 (small print), readable from its own side."""
+    pr = np.array([(r, -z) for r, z in CASING] + [(r, z) for r, z in CASING[-2::-1]]); g = outward(grid(turned(pr), closed_v=True, angle=80), .325); k = len(CASING); s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(CASING), axis=0).T))]
+    V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); row = np.abs(r[..., None] - np.array(CASING)[:, 0]).argmin(-1); side = row.max(1) <= k - 3; th, _ = turn_of(V); th = th * 8 + .5; q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1); v = np.clip((s_[row] - s_[0] - .0022) / PATCH['tyre0'][1], 0, 1); uv = np.full((len(V), 3, 2), np.nan)
+    for i in range(4): m = side & (q[:, 0] % 4 == i); uv[m] = atlas_uv(f'tyre{TYRE_SEQ[i]}', u[m], v[m])
+    C = np.ones((len(V), 3)); C[~side] = bkit.lin('#2e2b28'); g.V, g.F, g.C, g.UV = V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), np.repeat(C, 3, 0), uv; g.keep = np.ones(len(g.F), bool); return g          # the floor of the tread is a little dusty
+
+
+def _turned(l, w, deg, x, z): a = math.radians(deg); return [(x + u * math.cos(a) - v * math.sin(a), z + u * math.sin(a) + v * math.cos(a)) for u, v in ((l / 2, -w / 2), (l / 2, w / 2), (-l / 2, w / 2), (-l / 2, -w / 2))]
+
+
+TREAD = {
+    'c1': (.00, 0, [(9.4, 1.3), (6.2, 14.6), (-9.0, 15.2), (-7.4, 1.3)], (4.2, 2.3), (10.6, 1.0)),
+    'c2': (.50, 0, [(6.6, 2.6), (9.8, 12.3), (-7.6, 13.5), (-9.8, 2.6)], (4.2, 2.3), (32.4, -1.4)),
+    't1': (.25, .5, _turned(15.2, 8.8, 27, .4, 18.7), None, (10.6, 5.2)),
+    't2': (.75, .5, _turned(13.8, 8.4, -17, -.4, 19.0), None, (31.0, 3.6)),
+    's1': (.00, .5, [(2.0, 26.8), (2.8, 22.6), (10.8, 23.2), (10.8, 32.5), (-10.6, 32.5), (-10.6, 26.2)], None, (57.0, -21.6)),
+    's2': (.50, .5, [(8.8, 24.4), (8.2, 32.3), (-8.4, 32.3), (-8.8, 24.4)], None, (57.0, -7.4))}
 
 
 def g_knobs():
-    """Downhill tread. One pitch is 73 mm: a wide and a narrow pair of ramped centre blocks, two transition blocks turned against each other,
-    two tall side blocks of different length. The tops carry sipes and worn edges (patches knob0, knob1)."""
-    N = 31; du = 2 * math.pi / N; V, F, UV = [], [], []; none = [(math.nan, math.nan)] * 3
-    crown = [(r, abs(q)) for r, q in CROWN]; cas = [(r, z_) for r, z_ in CASING if r > .328]
-    def knob(phi, zc, w, l, yaw=0.0, ramp=0.0, drop=0.0, cut_=0.0, tex='knob0', lean=1.12):
-        """zc, w, l in metres on the tread; ramp lowers the leading edge; drop lowers the knob; yaw in degrees; lean: how much wider the foot is."""
-        k = len(V); cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); top, base = [], []; sg = 1 if zc >= 0 else -1
-        for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            x, z = a * l / 2, b * w / 2
-            if cut_ and b * sg < 0: x *= 1 - cut_                               # tapered towards the centre
-            X, Z = cy * x - sy * z, sy * x + cy * z
-            zt = np.clip(zc + Z, -.0322, .0322); rt = prof_at(crown, abs(zt)) - drop - (ramp if a > 0 else 0)
-            top.append(ring_pt(rt, zt, -(phi + X / .358)))
-            zb = np.clip(zc + Z * 1.10, -.0290, .0290); rb = prof_at(cas, abs(zb)) - .0014
-            base.append(ring_pt(rb, zb, -(phi + (X * lean + (.0012 if a > 0 and ramp else 0)) / .352)))
-        V.extend(top + base); t = [tuple(atlas_uv(tex, (a + 1) / 2, (b * sg + 1) / 2)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        for a, b, c, d in [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)]:
-            F.extend([(k + a, k + b, k + c), (k + a, k + c, k + d)]); UV.extend([[t[a], t[b], t[c]], [t[a], t[c], t[d]]] if b < 4 else [none, none])
-    for i in range(N):
-        o = i * du
-        for sg in (-1, 1):
-            knob(o + du * .00, sg * .0080, .0138, .0190, sg * 4, ramp=.0022)
-            knob(o + du * .50, sg * .0066, .0112, .0205, -sg * 8, ramp=.0022)
-            knob(o + du * .27, sg * .0186, .0092, .0168, sg * 24, drop=.0004, tex='knob1')
-            knob(o + du * .77, sg * .0196, .0084, .0150, -sg * 14, drop=.0004, tex='knob1')
-            knob(o + du * .02, sg * .0290, .0100, .0205, 0, cut_=.26, tex='knob1')
-            knob(o + du * .52, sg * .0293, .0090, .0170, 0, tex='knob1')
-    V, F, UV = np.array(V), np.array(F), np.array(UV); n, _ = face_normals(V, F); cen = V[F].mean(1)
-    k0 = np.repeat(V.reshape(-1, 8, 3).mean(1), 10, 0); fl = np.einsum('ij,ij->i', n, cen - k0) < 0; F[fl] = F[fl][:, ::-1]; UV[fl] = UV[fl][:, ::-1]
-    top = ~np.isnan(UV[:, 0, 0]); X = V[F]; C = np.where(top[:, None, None], 1.0, np.array(bkit.lin(RUBBER))[None, None]); g = Geo(X.reshape(-1, 3), np.arange(len(F) * 3).reshape(-1, 3), Geo(V, F).normals(15).N, UV)
-    foot = np.isin(F, np.flatnonzero(np.arange(len(V)) % 8 >= 4)); C = np.broadcast_to(C, (len(F), 3, 3)).copy(); C[foot] *= .55; g.C = C.reshape(-1, 3); return g          # darker down in the grooves
+    """Downhill tread of real blocks: pairs of centre knobs with ground-down front edges, turned transition knobs, large side knobs of L shape whose outer walls are undercut. Tops carry the patch 'tread' (sipes, worn edges)."""
+    N = 32; du = 2 * math.pi / N; crown = [(r, z) for r, z in CROWN]; cas = [(r, z) for r, z in CASING if r > .332]; V, F, UV, C = [], [], [], []; w, h = PATCH['tread'][:2]
+    for name, (ph, off, poly, ramp, pic) in TREAD.items():
+        P0 = np.array(poly) * 1e-3; n = len(P0); e = np.roll(P0, -1, 0) - P0; m = np.stack([e[:, 1], -e[:, 0]], 1); m /= np.linalg.norm(m, axis=1)[:, None]
+        if (P0[:, 0] * e[:, 1] - P0[:, 1] * e[:, 0]).sum() < 0: m = -m
+        q = m + np.roll(m, 1, 0); foot = P0 + q / np.maximum((q * q).sum(1), .8)[:, None] * 2 * .0012; foot[:, 1] = np.minimum(foot[:, 1], .0291)                       # draft of the walls; the outer walls lean in towards the foot
+        loop = [(P0[i], 0.0) for i in range(n)]; tops = [tuple(range(n))]; under = list(range(n))
+        if ramp:                                                            # corners 0, 1 are the front edge
+            l, d = np.array(ramp) * 1e-3; a, b = P0[0] + (P0[3] - P0[0]) * l / np.linalg.norm(P0[3] - P0[0]), P0[1] + (P0[2] - P0[1]) * l / np.linalg.norm(P0[2] - P0[1]); loop = [(P0[0], d), (P0[1], d), (b, 0), (P0[2], 0), (P0[3], 0), (a, 0)]; tops = [(0, 1, 2, 5), (5, 2, 3, 4)]; under = [0, 1, None, 2, 3, None]
+        nl = len(loop); T_ = [t for p in tops for t in ((p[0], p[i], p[i + 1]) for i in range(1, len(p) - 1))]; W = []
+        for i in range(nl):
+            j = (i + 1) % nl; fi, fj = under[i], under[j]
+            if fi is not None and fj is not None: W += [(i, j, nl + fj), (i, nl + fj, nl + fi)]
+            elif fj is None: W += [(i, j, nl + fi)]
+            else: k = under[i - 1]; W += [(i, j, nl + fj), (i, nl + fj, nl + k)]
+        for it in range(N):
+            for sg in (1, -1):
+                f0 = (it + ph + (off if sg < 0 else 0)) * du; k = len(V)
+                for (x, z), d in loop: a = -(f0 + x / .358); r = prof_at(crown, z) - d; V.append((r * math.cos(a), r * math.sin(a), sg * z)); C.append(1.0)
+                for x, z in foot: a = -(f0 + x / .358); r = prof_at(cas, min(z, .0299)) - .0011; V.append((r * math.cos(a), r * math.sin(a), sg * z)); C.append(0.0)
+                uv = [atlas_uv('tread', (p[0] * 1e3 + pic[0]) * 1e-3 / w, (p[1] * 1e3 + pic[1]) * 1e-3 / h) for p, _ in loop]
+                for t in T_: F.append([k + q for q in t]); UV.append([uv[q] for q in t])
+                for t in W: F.append([k + q for q in t]); UV.append([(math.nan, math.nan)] * 3)
+    V, F, UV, C = np.array(V), np.array(F), np.array(UV), np.array(C); X = V[F]; n_, _ = face_normals(V, F); top = ~np.isnan(UV[:, 0, 0]); cen = X.mean(1); up = cen * [1, 1, 0]; up /= np.linalg.norm(up, axis=1)[:, None]
+    import scipy.sparse as sp; from scipy.sparse.csgraph import connected_components; g_ = sp.coo_matrix((np.ones(len(F) * 2), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), shape=(len(V),) * 2); _, comp = connected_components(g_, directed=False); cnt = np.bincount(comp); mid = np.stack([np.bincount(comp, V[:, i]) for i in range(3)], 1) / cnt[:, None]
+    ref = np.where(top[:, None], up, cen - mid[comp[F[:, 0]]]); ref[~top] -= (ref[~top] * up[~top]).sum(1)[:, None] * up[~top]; fl = (n_ * ref).sum(1) < 0; F[fl] = F[fl][:, ::-1]; UV[fl] = UV[fl][:, ::-1]
+    g = Geo(V, F).normals(22); hi, lo = np.array(bkit.lin('#3a3b3d')), np.array(bkit.lin('#2a2725')); col = np.where(top[:, None, None], 1.0, lo + (hi - lo) * C[F][..., None])          # walls: worn at the top, dark and dusty in the grooves
+    return Geo(V[F].reshape(-1, 3), np.arange(len(F) * 3).reshape(-1, 3), g.N, UV, col.reshape(-1, 3))
+
+
+RIM = [(.2986, .0158), (.2979, .0174), (.2866, .0171), (.2800, .0126), (.2776, .0050)]           # half section: lip, wall with the stickers, shoulder, spoke bed. 35 mm wide, 21 mm deep
 
 
 def g_rim():
-    """Decal strip on both walls: u along the rim (three repeats, both sides point the same way round), v outwards."""
-    half = [(.3050, .0140), (.3062, .0170), (.3046, .0184), (.2935, .0179), (.2872, .0135), (.2848, .0045)]
-    pr = np.array([(r, -z) for r, z in half] + [(r, z) for r, z in half[::-1]]); a = -np.arange(SEG) / SEG * 2 * math.pi
-    Pt = np.stack([pr[:, None, 0] * np.cos(a), pr[:, None, 0] * np.sin(a), np.repeat(pr[:, 1:2], SEG, 1)], -1)
-    g = grid(Pt, closed_v=True, angle=33); n, ar = face_normals(g.V, g.F); cen = g.V[g.F].mean(1)
-    core = cen / np.linalg.norm(cen[:, :2], axis=1)[:, None] * .297; core[:, 2] = 0
-    if (np.einsum('ij,ij->i', cen - core, n) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
-    V = g.V[g.F]; cen = V.mean(1); r = np.hypot(V[..., 0], V[..., 1]); th = np.mod(-np.arctan2(V[..., 1], V[..., 0]), 2 * math.pi) / (2 * math.pi)
-    span = th.max(1, keepdims=True) - th.min(1, keepdims=True); th = np.where((span > .5) & (th < .5), th + 1, th)
-    u = th * 3; v = np.clip((r - .2872) / (.3050 - .2872), .02, .98)
-    wall = (np.abs(cen[:, 2:3]) > .0145) & (r.min(1, keepdims=True) > .2865)
-    g.UV = np.stack([u, np.where(wall, v, .02)], -1); return g
+    """Rim with the stickers on both walls: u along the rim (RIM_REP times, readable from either side), v from the spoke bed (0) to the lip (1)."""
+    pr = np.array([(r, -z) for r, z in RIM] + [(r, z) for r, z in RIM[::-1]]); g = outward(grid(turned(pr), closed_v=True, angle=30), .291); V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); u, _ = turn_of(V); wall = r.min(1, keepdims=True) > .2860
+    v = (r - RIM[4][0]) / (RIM[0][0] - RIM[4][0]); g.UV = np.stack([u * RIM_REP, np.where(wall, np.clip(v, .02, .98), .02)], -1); return g
+
+
+VALVE = -math.pi / 2 - math.pi / 32                   # its angle, between two spokes, at the bottom when the wheel stands
+
+
+def g_valve():
+    """Tubeless valve with its nut and cap."""
+    p = ring_pt(.2790, 0, VALVE); d = ring_pt(-1, 0, VALVE); return cat([fin(lathe([(.0052, .0008), (.0052, .0032), (.0042, .0040), (.0030, .0042), (.0030, .0220)], 8, p, d, angle=30), 'Ano', '#8d9095'), fin(lathe([(.0036, .0215), (.0036, .0370), (.0024, .0400), (0, .0400)], 8, p, d, angle=35), 'Ano', '#3a3b3f')])
 
 
 def spokes(zr, zl, rf=.0262):
@@ -1079,10 +1132,10 @@ def spokes(zr, zl, rf=.0262):
     for side, zf, ph in ((1, zr, 0.0), (-1, zl, math.pi / 16)):
         for k in range(16):
             th = k * math.pi / 8 + ph; lead = 1 if k % 2 == 0 else -1; hub = th + lead * 3 * math.pi / 8
-            a = ring_pt(rf, zf + lead * (.0035 if lead * side > 0 else .0026), hub); b = ring_pt(.2856, side * .0030, th); d = (b - a) / np.linalg.norm(b - a)      # the outer ones lean over the edge of the flange
-            sp.append(sweep(np.array([a - d * .0010, b]), .00108, 4, caps=False, up=(0, 0, 1), angle=100)); el.append(sweep(np.array([ring_pt(rf, zf + lead * .0010, hub), a + (0, 0, lead * .0010)]), .00108, 4, caps=False, up=d, angle=100))
-            hd.append(lathe([(.0023, .0010), (0, .0023)], 5, ring_pt(rf, zf, hub), (0, 0, -lead), angle=40))
-            ni.append(sweep(np.array([b - d * .0125, b + d * .003]), np.array([.0015, .0024]), 5, caps=False, up=(0, 0, 1), angle=100))
+            a = ring_pt(rf, zf + lead * (.0035 if lead * side > 0 else .0026), hub); b = ring_pt(.2784, side * .0030, th); d = (b - a) / np.linalg.norm(b - a)      # the outer ones lean over the edge of the flange
+            sp.append(sweep(np.array([a - d * .0010, b]), .00112, 5, caps=False, up=(0, 0, 1), angle=100)); el.append(sweep(np.array([ring_pt(rf, zf + lead * .0010, hub), a + (0, 0, lead * .0010)]), .00112, 4, caps=False, up=d, angle=100))
+            hd.append(lathe([(.0024, .0008), (0, .0022)], 5, ring_pt(rf, zf, hub), (0, 0, -lead), angle=40))
+            ni.append(sweep(np.array([b - d * .0120, b + d * .0010]), np.array([.0018, .0021]), 5, caps=False, up=(0, 0, 1), angle=100))
     hole = [Geo(np.zeros((0, 3)), np.zeros((0, 3), int))]
     return [cat(q) for q in (sp, ni, el, hd, hole)]
 
@@ -1092,28 +1145,28 @@ def hub(prof, segs=20): return fin(lathe(prof, segs, angle=30), 'Ano', ANO)
 
 def flange(z, r, out, inn):
     """Milled spoke flange round z from its right to its left side: flat faces, broken edges, a recess at the foot. out / inn: radius of the barrel there."""
-    return [(out, z + .0034), (out + .0022, z + .0013), (r - .0011, z + .0013), (r, z + .0003), (r, z - .0003), (r - .0011, z - .0013), (inn + .0022, z - .0013), (inn, z - .0034)]
+    return [(out, z + .0034), (out + .0022, z + .0013), (r - .0009, z + .0013), (r, z), (r - .0009, z - .0013), (inn + .0022, z - .0013), (inn, z - .0034)]
 
 
 def g_hub_f():
-    """110 x 20 front hub: rotor side at z < 0. Slim waisted barrel, thin drilled flanges, polished end caps."""
-    caps = [fin(lathe([(.0128, s * .0545), (.0134, s * .0538), (.0134, s * .0478)], 14, angle=30), 'Metal', '#8d9095') for s in (1, -1)]
-    return cat([hub([(.0150, .0485), (.0160, .0478), (.0166, .0440), *flange(.0400, .0302, .0168, .0172), (.0150, .0300), (.0142, .0070), (.0150, -.0150), *flange(-.0275, .0302, .0178, .0196), (.0196, -.0345), (.0160, -.0350), (.0160, -.0485)]), *caps])
+    """110 x 20 front hub: rotor side at z < 0. Waisted barrel, drilled flanges, six-bolt seat for the rotor, polished end caps."""
+    caps = [fin(lathe([(.0112, s * .0550), (.0140, s * .0550), (.0146, s * .0544), (.0146, s * .0478)], 18, angle=30), 'Metal', '#9a9da2') for s in (1, -1)]
+    return cat([hub([(.0160, .0486), (.0186, .0480), (.0192, .0440), *flange(.0400, .0305, .0192, .0190), (.0162, .0280), (.0149, .0060), *flange(-.0275, .0305, .0182, .0200), (.0205, -.0325), (.0266, -.0338), (.0266, -.0386), (.0160, -.0386), (.0160, -.0486)], 18), *caps])
 
 
 def g_hub_r():
-    """157 x 12 rear hub: freehub with the cassette on the right, centre-lock rotor seat on the left."""
-    body = hub([(.0150, .0390), (.0172, .0386), *flange(.0320, .0306, .0180, .0186), (.0160, .0205), (.0148, -.0020), (.0160, -.0270), *flange(-.0394, .0306, .0188, .0200), (.0200, -.0560), (.0160, -.0565), (.0160, -.0700)])
+    """157 x 12 rear hub: freehub with the cassette on the right, six-bolt seat for the rotor on the left."""
+    body = hub([(.0150, .0390), (.0178, .0386), *flange(.0320, .0309, .0186, .0192), (.0168, .0200), (.0155, 0), (.0168, -.0250), *flange(-.0394, .0309, .0192, .0200), (.0205, -.0530), (.0266, -.0560), (.0266, -.0611), (.0160, -.0611), (.0160, -.0700)], 18)
     ends = [fin(lathe([(.0162, .0490), (.0162, .0390)], 18, angle=30), 'Ano', '#2f3034')] + [fin(lathe([(.0118, s * a), (.0126, s * (a - .0008)), (.0126, s * b)], 14, angle=30), 'Metal', '#8d9095') for s, a, b in ((1, .0790, .0760), (-1, .0775, .0700))]
     return cat([body, *ends])
 
 
-def g_rotor():
-    """200 mm two-piece rotor around z = 0: the wavy steel track. Its holes come from the alpha of the patch 'rotor', an eighth of a turn."""
-    n = 64; k = np.arange(n + 1); a = k * 2 * math.pi / n; ro = .0999 - .0009 * (1 - np.cos(a * 8)); ri = .0822 - .0022 * np.maximum(np.cos(a * 8), 0) ** 3; P2 = lambda r, z: np.stack([r * np.cos(a), r * np.sin(a), np.full(n + 1, z)], -1)
-    uf = np.repeat(np.arange(n) % 8, 2) / 8; vf = lambda r: (r - ROT0) / (ROT1 - ROT0); out = []
+def g_rotor(R_=.0999):
+    """Two-piece rotor around z = 0: the wavy steel track of outer radius R_, riveted to its spider in six places. The holes and the waves of the edge come from the alpha of the patch 'rotor', an eighth of a turn."""
+    n = 56; o = R_ - .0999; k = np.arange(n + 1); a = k * 2 * math.pi / n; ro = np.full(n + 1, R_); ri = .0826 + o - .0046 * np.maximum(np.cos(a * 6), 0) ** 6; P2 = lambda r, z: np.stack([r * np.cos(a), r * np.sin(a), np.full(n + 1, z)], -1)
+    vf = lambda r: np.clip((r - o - ROT0) / (ROT1 - ROT0), 0, 1); out = []
     for z in (ROT_T, -ROT_T):                                               # faces
-        g = grid(np.stack([P2(ri, z), P2(ro, z)]), angle=20, flip=z < 0); X = g.V[g.F]; r = np.hypot(X[..., 0], X[..., 1]); q = np.mod(np.arctan2(X[..., 1], X[..., 0]) / (2 * math.pi) * 8 + 1e-7, 8); m = np.floor(np.sort(q, 1)[:, 1:2]); m = np.where(np.ptp(q, axis=1)[:, None] > 4, 7, np.floor(q.mean(1, keepdims=True)))
+        g = grid(np.stack([P2(ri, z), P2(ro, z)]), angle=20, flip=z < 0); X = g.V[g.F]; r = np.hypot(X[..., 0], X[..., 1]); q = np.mod(np.arctan2(X[..., 1], X[..., 0]) / (2 * math.pi) * 8 + 1e-7, 8); m = np.where(np.ptp(q, axis=1)[:, None] > 4, 7, np.floor(q.mean(1, keepdims=True)))
         u = np.where(q < m - .5, q + 8, q) - m; g.UV = atlas_uv('rotor', np.clip(u, 0, 1), vf(r)); g.tint((1, 1, 1))
         if (face_normals(g.V, g.F)[0][:, 2] * z < 0).mean() > .5: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]; g.UV = g.UV[:, ::-1].copy()
         out.append(g)
@@ -1121,44 +1174,59 @@ def g_rotor():
     for r, s in ((ro, 1), (ri, -1)):                                        # rims
         g = grid(np.stack([P2(r, -ROT_T), P2(r, ROT_T)]), angle=60); f, _ = face_normals(g.V, g.F); c = g.V[g.F].mean(1)
         if ((f[:, :2] * c[:, :2]).sum(1) * s < 0).mean() > .5: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
-        g.UV = np.tile(solid, (len(g.F), 3, 1)); out.append(g.tint('#74777c'))
+        if s > 0: X = g.V[g.F]; q = np.mod(np.arctan2(X[..., 1], X[..., 0]) / (2 * math.pi) * 8 + 1e-7, 8); m = np.where(np.ptp(q, axis=1)[:, None] > 4, 7, np.floor(q.mean(1, keepdims=True))); g.UV = atlas_uv('rotor', np.clip(np.where(q < m - .5, q + 8, q) - m, 0, 1), np.full(q.shape, vf(R_ - .0002))); g.tint('#d9dce0')       # cut out together with the faces
+        else: g.UV = np.tile(solid, (len(g.F), 3, 1)); g.tint('#8b8e93')
+        out.append(g)
     return cat(out)
 
 
-def g_rotor_carrier():
-    """Milled aluminium spider: slim swept arms."""
-    f = circ2((0, 0), .0250); parts_ = []
-    for i in range(8):
-        t = i * math.pi / 4; q = lambda r, d: (r * math.cos(t + d), r * math.sin(t + d)); c = [q(r, -.62 * (1 - (r - .024) / .0572) ** 1.6) for r in (.0240, .0360, .0500, .0650, .0812)]
-        parts_ += [(cap2(a, b, ra, rb), .004 if j == 0 else 0) for j, (a, b, ra, rb) in enumerate(zip(c[:-1], c[1:], (.0040, .0030, .0026, .0026), (.0030, .0026, .0026, .0036)))]
-    o = outline(U2(f, *parts_), (-.095, -.095), (.095, .095), tol=.0007); return plate(o, [circle(.0170, 14)], -.0016, .0016, 0)
+ROT_F = .1099                                         # outer radius of the front rotor: 220 mm
 
 
-def g_rotor_bits():
-    """Rivets and centre-lock ring."""
-    out = [lathe([(0, -.0025), (.0034, -.0021), (.0034, .0021), (0, .0025)], 6, (.0812 * math.cos(i * math.pi / 4), .0812 * math.sin(i * math.pi / 4), 0), angle=60) for i in range(8)]
-    a = np.linspace(0, 2 * math.pi, 28, endpoint=False); r = .0222 - .0011 * (np.arange(28) % 2); return cat(out + [plate(np.stack([r * np.cos(a), r * np.sin(a)], 1), [circle(.0150, 14)], -.0050, -.0014, 0)])
+ROT_B = .0220                                         # radius of the circle of the six bolts
+
+
+def g_rotor_carrier(R_=.0999):
+    """Milled aluminium spider: six swept arms, a hole between bolt and arm to save weight."""
+    f = circ2((0, 0), .0262); parts_ = []; r1 = R_ - .0195
+    for i in range(6):
+        t = i * math.pi / 3; q = lambda r, d: (r * math.cos(t + d), r * math.sin(t + d)); c = [q(r, -.50 * (1 - (r - .026) / (r1 - .026)) ** 1.5) for r in np.linspace(.0260, r1, 4)]
+        parts_ += [(cap2(a, b, ra, rb), .006 if j == 0 else 0) for j, (a, b, ra, rb) in enumerate(zip(c[:-1], c[1:], (.0056, .0040, .0034), (.0040, .0034, .0046)))]
+    lo = (-r1 - .01, -r1 - .01); o = outline(U2(f, *parts_), lo, (-lo[0], -lo[1]), tol=.0011); return plate(o, [circle(.0165, 14)], -.0018, .0018, .0006)
+
+
+def bolt_lite(at, d, r, h, segs=8, tint=DARK):
+    """Small screw seen from a distance: head with a dark flat hexagon, 4 x segs + 2 triangles."""
+    q = r * .55; a = np.linspace(0, 2 * math.pi, 6, endpoint=False); hx = np.stack([q * np.cos(a), q * np.sin(a)], 1); b = np.linspace(0, 2 * math.pi, segs, endpoint=False); at = np.asarray(at, float)
+    cap = annulus(np.stack([r * np.cos(b), r * np.sin(b)], 1), hx, h).xf(basis(d), at).tint(tint); w = Geo(np.c_[hx, np.full(6, h)], [(0, i, i + 1) for i in range(1, 5)]).normals(20).xf(basis(d), at).tint(tuple(.12 * c for c in bkit.lin(tint)))
+    return cat([lathe([(r, -.0008), (r, h)], segs, at, d, angle=60).tint(tint), cap, w])
+
+
+def g_rotor_bits(R_=.0999):
+    """Six rivets at the ends of the arms and six bolts on the hub."""
+    r1 = R_ - .0195; c = lambda r, i, o=0: (r * math.cos(i * math.pi / 3 + o), r * math.sin(i * math.pi / 3 + o)); out = [lathe([(0, -.0027), (.0034, -.0018), (.0034, .0018), (0, .0027)], 6, (*c(r1, i), 0), angle=60) for i in range(6)]
+    return cat(out + [bolt_lite((*c(ROT_B, i, .26), -.0018), (0, 0, -1), .0041, .0026, 8, '#a5a9ae') for i in range(6)])
 
 
 def cog(t, z, th, r0, back=False, col='#a3a6ab'):
-    """Cassette sprocket with t teeth, outer face at z, thickness th, hollow inside r0. Darker towards the next smaller cog."""
+    """Cassette sprocket with t teeth, outer face at z, thickness th, hollow inside r0: bright tips, dark towards the next smaller cog."""
     rp = PITCH / (2 * math.sin(math.pi / t)); d = math.pi / t; pts = []
-    for q in np.arange(t) * 2 * d: pts += [((rp - .0038), q - d * .72), ((rp + .0026), q - d * .20), ((rp + .0026), q + d * .20), ((rp - .0038), q + d * .72)]
-    o = np.array([(r * math.cos(x), r * math.sin(x)) for r, x in pts]); g = plate(o, [circle(r0, 12)], z - th, z, 0, back=back, angle=25); q = np.hypot(g.V[:, 0], g.V[:, 1]); g.C = np.interp(q, [r0 + .001, rp - .0040, rp + .0020], [.12, .55, 1.0])[:, None] * np.array(bkit.lin(col)); return g
+    for q in np.arange(t) * 2 * d: pts += [((rp - .0038), q - d * .72), ((rp + .0026), q - d * .20), ((rp + .0026), q + d * .20), ((rp - .0038), q + d * .72)] if t > 16 else [((rp - .0046), q - d), ((rp + .0026), q - d * .22), ((rp + .0026), q + d * .22)]
+    o = np.array([(r * math.cos(x), r * math.sin(x)) for r, x in pts]); g = plate(o, [circle(r0, 12)], z - th, z, 0, back=back, angle=25); q = np.hypot(g.V[:, 0], g.V[:, 1]); g.C = np.interp(q, [r0 + .001, rp - .0045, rp + .0020], [.16, .66, 1.20])[:, None] * np.array(bkit.lin(col)); return g
 
 
 def g_cassette():
     """10-12-14-16-18-21-24, outer cog first; the chain runs on the 18. Nickel plated cogs on dark carriers, the largest one black."""
     T_ = [10, 12, 14, 16, 18, 21, 24]; out = []; rp = lambda t: PITCH / (2 * math.sin(math.pi / t))
     for i, t in enumerate(T_):
-        z = .0736 - i * .0039 + .0008; out.append(fin(cog(t, z, .0017, max(rp(t) - .0105, .0085), back=i == 6, col='#5a5856' if i == 6 else '#a9abae' if i % 2 else '#c0c2c5'), 'Ano' if i == 6 else 'Metal'))
+        z = .0736 - i * .0039 + .0008; out.append(fin(cog(t, z, .0017, max(rp(t) - .0105, .0085), back=i == 6, col='#5f6166' if i == 6 else '#c2c5c9' if i % 2 else '#d2d4d7'), 'Ano' if i == 6 else 'Brushed'))
         if i < 6: r = max(rp(t) - .0072, .0125); out.append(lathe([(r, z - .0039), (r, z - .0012)], 14).tint('#1a1b1d'))
     out.append(fin(lathe([(.0132, .0740), (.0132, .0758), (.0120, .0768), (.0085, .0768)], 18, angle=30), 'Ano', '#5a5c61')); return cat(out)
 
 
 def g_axles_r():
     """12 mm rear axle ends (on the swingarm)."""
-    r = cat([lathe([(.0150, DROP_Z - .001), (.0150, DROP_Z + .0014), (.0140, DROP_Z + .0024), (.0100, DROP_Z + .0024), (.0086, DROP_Z + .0008)], 20), bolt((0, 0, DROP_Z + .0006), (0, 0, 1), .0086, .0018, segs=12)])
+    r = cat([lathe([(.0150, DROP_Z - .001), (.0150, DROP_Z + .0014), (.0140, DROP_Z + .0024), (.0100, DROP_Z + .0024), (.0079, DROP_Z + .0008)], 20), bolt((0, 0, DROP_Z + .0006), (0, 0, 1), .0086, .0018, segs=12)])
     return cat([r, r.mirror_z()]).move((*A, 0))
 
 
@@ -1177,70 +1245,121 @@ def fk(g): return g.xf(FK3, (*S0, 0))
 AXW = .046                                            # the axle sits this far in front of the steering axis
 
 
-FEN_R, FEN = .3665, (72, 124)                         # fender: radius of its crown from the axle, from / to angle (degrees from forward)
-
-
-def fender_pt(t, q, off=0.0):
-    """t: angle in degrees, q: -1 (left edge) to 1. Follows the tyre section; narrow under the arch, wide between the legs, rounded ends."""
-    t = np.asarray(t, float); q = np.asarray(q, float); u = (t - FEN[0]) / (FEN[1] - FEN[0]); w = np.interp(t, [FEN[0], 80, 90, 98, 110, FEN[1]], [.0300, .0365, .0375, .0425, .0440, .0400])
-    w = w * np.minimum(1, .45 + .55 * np.sqrt(np.clip(np.minimum(u / .13, (1 - u) / .16), 0, 1))); z = w * q; r = FEN_R + off - .0190 * np.abs(z / .040) ** 2.6 + .0022 * np.clip(1 - np.abs(z) / .007, 0, 1); a = np.radians(t)
-    return np.stack([AXW + r * np.cos(a), r * np.sin(a), z], -1)
-
-
-def g_fender():
-    """Moulded mudguard, 1.4 mm thick, close to the tyre; bolted under the arch."""
-    t = np.r_[FEN[0], np.linspace(FEN[0] + 1.6, FEN[1] - 2.2, 11), FEN[1]]; q = np.array([-1, -.80, -.55, -.28, 0, .28, .55, .80, 1.0]); T_, Q_ = np.meshgrid(t, q, indexing='ij'); X, Y = fender_pt(T_, Q_), fender_pt(T_, Q_, -.0014); a, b = grid(X, angle=50), grid(Y, angle=50, flip=True); n, _ = face_normals(a.V, a.F)
-    if n[:, 1].mean() < 0:
-        for g in (a, b): g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
-    rim = lambda P_: np.concatenate([P_[0, :], P_[1:, -1], P_[-1, -2::-1], P_[-2:0:-1, 0]]); e = grid(np.stack([rim(X), rim(Y)]), closed_v=True, angle=50); c = X.mean((0, 1)); n, _ = face_normals(e.V, e.F)
-    if np.einsum('ij,ij->i', n * [1, 0, 1], e.V[e.F].mean(1) - c).mean() < 0: e.F = e.F[:, ::-1].copy(); e.N = -e.N[:, ::-1]
-    return cat([a, b, e])
-
-
 # ---- crowns: milled plates in the (w, z) plane with pockets, turned clamps around the stanchions, two pinch bolts each
 CROWN_PL = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0.0]])                    # plate space (x, y, height) -> fork space (w, t, z)
 
 
-CROWNS = {'lower': (.5708, .5826, .5562, .5826), 'upper': (.6960, .7088, .6884, .7140)}      # plate from / to, clamps from / to
+CROWNS = {'lower': (.5668, .5850, .5512, .5906), 'upper': (.6952, .7096, .6858, .7160)}      # plate from / to, clamps from / to
 
 
-def crown_shape(lower):
-    side = lambda x, y: np.abs(y)
-    f0 = U2(circ2((0, 0), .0290), (lambda x, y: cap2((.0110, .0200), (STW - .002, STZ - .0100), .0215, .0180)(x, side(x, y)), .012), (lambda x, y: circ2((STW, STZ), .0262)(x, side(x, y)), .006))
-    return f0
+LEG = [(-.0385, .0168), (-.0230, .0204), (.0050, .0228), (.0400, .0238), (.1000, .0242), (.1800, .0245), (.2500, .0250), (.2920, .0258), (.3130, .0274), (.3445, .0277)]      # lower leg: height above the axle, radius
 
 
-def f_lowers():
-    r_ = lambda t, r, w=STW: (w, t, STZ, r, r, r)
-    leg = tube([r_(-.0165, .0170, .0305), r_(.0000, .0190, .0295), r_(.0300, .0212, .0282), r_(.0700, .0224), r_(.1500, .0226), r_(.2300, .0231), r_(.2850, .0238), r_(.3120, .0252), r_(.3385, .0256)], lat=(0, 0, 1))
-    lug = cyl((AXW, 0, .0560), (AXW, 0, .0955), .0186, None, .0020)                                      # axle clamp in front of the leg
-    web = ext2(U2(cap2((AXW, 0), (.0320, .0420), .0165, .0130), (cap2((AXW - .002, .004), (.0330, .0720), .0100, .0060), .010)), .0660, .0900, .0050)
-    row = [(.0800, .0290, .2060, .0110, .0080), (.0800, .0385, .2560, .0140, .0100), (.0752, .0445, .2980, .0135, .0108), (.0668, .0505, .3390, .0118, .0112), (.0500, .0548, .3715, .0104, .0112), (.0260, .0566, .3880, .0098, .0110)]
-    arch = tube([(w, t, z, a, b, .0042) for z, w, t, a, b in row] + [(.0570, .3925, 0, .0096, .0110, .0042)] + [(w, t, -z, a, b, .0042) for z, w, t, a, b in row[::-1]], lat=(1, 0, 0), n=6)
-    body = union(mir(union(leg, (lug, .010), (web, .008))), (arch, .013))
-    # back of the arch: a deep channel with a rib left in the middle
-    chan = tube([(w - .0125, t, z, a - .0042, .0075, .0025) for z, w, t, a, b in row[2:]] + [(.0445, .3925, .0050, .0054, .0075, .0025)], lat=(1, 0, 0), n=6)
-    return cut(body, (mir(chan), .0016), (mir(cyl((AXW, 0, .0900), (AXW, 0, .12), .0128, None, .0008)), .0010), (cyl((AXW, 0, -.0556), (AXW, 0, .0556), .030, None, .001), .0020))
+def leg_pt(t, deg, off=.0034, side=-1):
+    """Point near the surface of a lower leg (bike space): height t, angle from the front (0) over the outside (90) to the back (180), distance off the skin."""
+    r = float(np.interp(t, *zip(*LEG))) + off; a = math.radians(deg); return Q(t, STW + r * math.cos(a), side * (STZ + r * math.sin(a)))
+
+
+ARCH = [(.0800, .0300, .2000, .0125, .0095), (.0798, .0420, .2520, .0158, .0120), (.0750, .0542, .2935, .0156, .0129), (.0650, .0655, .3305, .0134, .0128), (.0500, .0682, .3695, .0119, .0130), (.0258, .0700, .3885, .0108, .0128)]      # z, w, t, half height, half depth; far enough in front to pass the lower crown when the fork is pushed in all the way
+
+
+def tube_grid(ctrl, lat=(0, 0, 1), n=5, corner=4, angle=60.0, caps=False):
+    """The skin of tube(ctrl, lat, n) as a regular grid: `corner` points on each rounded corner, long edges along the path."""
+    C = catm(ctrl, n); X = C[:, :3]; lat = np.asarray(lat, float); Tn = np.gradient(X, axis=0); Tn /= np.linalg.norm(Tn, axis=1, keepdims=True)
+    b = lat - Tn * (Tn @ lat)[:, None]; b /= np.linalg.norm(b, axis=1, keepdims=True); nn = np.cross(b, Tn); a = np.linspace(0, math.pi / 2, corner); P_ = []
+    for x, u, v, (h, w, r) in zip(X, nn, b, C[:, 3:]):
+        r = min(r, .999 * min(h, w)); q = [(su * (h - r) + r * math.cos(k0 + k), sv * (w - r) + r * math.sin(k0 + k)) for k0, su, sv in ((0, 1, 1), (math.pi / 2, -1, 1), (math.pi, -1, -1), (1.5 * math.pi, 1, -1)) for k in a]; P_.append([x + u * i + v * j for i, j in q])
+    g = grid(np.array(P_), closed_v=True, angle=angle); n_, ar = face_normals(g.V, g.F); m = np.repeat(X, 4 * corner, 0)[g.F].mean(1)
+    if (np.einsum('ij,ij->i', g.V[g.F].mean(1) - m, n_) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
+    return g
+
+
+def clip(g, s, lap=0.0):
+    """Keeps the part of a mesh where the vertex value s <= lap, new vertices on the border. Returns the mesh without normals."""
+    s = np.asarray(s, float) - lap; V, F = [g.V], []; n = len(g.V); new = {}
+    def mid(i, j):
+        k = (min(i, j), max(i, j))
+        if k not in new: t = s[k[0]] / (s[k[0]] - s[k[1]]); new[k] = n + len(new); V.append((g.V[k[0]] * (1 - t) + g.V[k[1]] * t)[None])
+        return new[k]
+    for f in g.F:
+        m = s[f] <= 0; c = m.sum()
+        if c == 3: F.append(f)
+        elif c == 1: i = int(np.argmax(m)); a, b, c_ = np.roll(f, -i); F.append((a, mid(a, b), mid(a, c_)))
+        elif c == 2: i = int(np.argmin(m)); a, b, c_ = np.roll(f, -i); p, q = mid(a, b), mid(a, c_); F += [(p, b, c_), (p, c_, q)]
+    F = np.array(F, int).reshape(-1, 3); V = np.concatenate(V); u, i = np.unique(F, return_inverse=True); g = Geo(V[u], i.reshape(-1, 3)); return Geo(g.V, g.F[face_normals(g.V, g.F)[1] > 1e-12])
+
+
+def cast(pieces, k, lap=.0004):
+    """Joins regular grids like a casting: pieces = [(grid, its field), …]. Every grid is laid on the smooth union (radius k) of all fields and ends where the next piece takes over;
+    the normals come from the union, so reflections run over the seam without a mark. Far from a seam a grid keeps its own normals and edges."""
+    from scipy.spatial import cKDTree
+    fs = [f for _, f in pieces]; out = []
+    def U(p):
+        d = fs[0](p)
+        for f in fs[1:]: d = smin(d, f(p), k)
+        return d
+    for i, (g, f) in enumerate(pieces):
+        o0 = g
+        def own(p): return chunked(f, p) - np.min([chunked(q, p) for j, q in enumerate(fs) if j != i], 0)
+        far = own(g.V) < -k * 1.02; V = g.V.copy()
+        for _ in range(8): d = chunked(U, V[~far]); V[~far] -= grad(U, V[~far]) * np.clip(d, -.004, .004)[:, None]
+        q = clip(Geo(V, g.F), own(V), lap); m = own(q.V) > -k * 1.02
+        for _ in range(3): d = chunked(U, q.V[m]); q.V[m] -= grad(U, q.V[m]) * np.clip(d, -.002, .002)[:, None]
+        N = np.repeat(face_normals(q.V, q.F)[0][:, None], 3, 1); nu = grad(U, q.V[m]); full = np.zeros((len(q.V), 3)); full[m] = nu; mf = m[q.F]; N[mf] = full[q.F][mf]
+        tr = cKDTree(o0.V[o0.F].reshape(-1, 3)); cn = o0.N.reshape(-1, 3)                                     # away from the seam: the corner normals of the grid itself
+        ff = face_normals(q.V, q.F)[0]
+        for t, c in np.argwhere(~mf):
+            j = tr.query_ball_point(q.V[q.F[t, c]], 1e-7)
+            if j: kk = cn[j]; N[t, c] = kk[np.argmax(kk @ ff[t])]
+        out.append(Geo(q.V, q.F, N))
+    return cat(out)
+
+
+def f_leg(): return tube([(STW, t, STZ, r, r, r) for t, r in LEG], lat=(0, 0, 1), n=8)
+
+
+def leg_grid():
+    """Lower leg (z > 0) as a turned part; rings close together where the arch runs into it."""
+    t, r = np.array(LEG).T; tt = np.r_[t[0], -.0280, -.0140, 0, .0140, .0300, .0800, .1300, .1750, np.arange(.1930, .3440, .0137), t[-1]]; C = catm([(STW, a, STZ, q) for a, q in LEG], 12); prof = [(float(np.interp(a, C[:, 1], C[:, 3])), a) for a in tt]
+    prof = [(0, t[0]), (prof[0][0] - .0022, t[0]), (prof[0][0], t[0] + .0022)] + prof[1:-1] + [(prof[-1][0], t[-1] - .0002), (.0204, t[-1])]; return lathe(prof, 22, (STW, 0, STZ), (0, 1, 0), angle=30)
+
+
+def arch_ctrl(): return [(w, t, z, a, b, .0060) for z, w, t, a, b in ARCH] + [(.0705, .3930, 0, .0110, .0128, .0060)] + [(w, t, -z, a, b, .0060) for z, w, t, a, b in ARCH[::-1]]
+
+
+LUG_Z = (.0562, .1007)
+
+
+def lug():
+    """Axle clamp (z > 0): the barrel round the axle with its field, and the two lips of the slot in front of it, where the pinch bolts sit."""
+    z0, z1 = LUG_Z; r = .0204; bar = lathe([(.0131, z0), (r - .0016, z0), (r, z0 + .0016), (r, z0 + .0120), (r, z1 - .0130), (r, z1 - .0016), (r - .0016, z1), (.0131, z1), (.0131, z1 - .0060)], 24, (AXW, 0, 0), (0, 0, 1), angle=30); f = cyl((AXW, 0, z0), (AXW, 0, z1), r, None, .0012)
+    lip = lambda s_: plate(outline(lambda x, y: np.maximum(box2((AXW + .0175, s_ * .0054), (.0125, .0044), .0030)(x, y), -circ2((AXW, 0), .0160)(x, y)), (.04, -.02), (.09, .02), tol=.0003), [], z0 + .0010, z1 - .0010, .0014, angle=32)
+    return bar, f, cat([lip(1), lip(-1)])
 
 
 @cached
-def g_lowers(tris=3400, h=0.0018): return fk(sculpt(f_lowers(), (-.004, -.050, 0), (.082, .415, .108), h, tris, sym=True, quad=1.7))
+def g_lowers():
+    """Lower legs and arch, joined like a casting; axle clamps; bosses of the mudguard."""
+    leg, fl = leg_grid(), mir(f_leg()); arch, fa = tube_grid(arch_ctrl(), (1, 0, 0), 3, 3), tube(arch_ctrl(), lat=(1, 0, 0), n=26); g = cast([(pair(leg), fl), (arch, fa)], .016)
+    bar, fb, lips = lug(); g = cast([(g, lambda p: smin(fl(p), fa(p), .016)), (pair(bar), mir(fb))], .009)
+    b = cat([lathe([(.0070, 0), (.0062, .0060), (.0058, .0176), (.0050, .0184), (0, .0184)], 9, (.0590, .3850, .0125), (-.0002, -.0180, 0), angle=42), lathe([(.0066, 0), (.0058, .0060), (.0054, .0136), (.0046, .0144), (0, .0144)], 9, (.0560, .3570, .0555), (-.0060, -.0120, -.0045), angle=42)]); return fk(cat([g, pair(b), pair(lips)]))
 
 
 def g_lowers_black():
-    """Wipers, foot nuts, fender."""
-    wip = lathe([(.0258, .3380), (.0267, .3390), (.0267, .3420), (.0236, .3470), (.0212, .3484), (.0201, .3484)], 20, (STW, 0, STZ), (0, 1, 0))
-    nut = lathe([(.0092, -.0150), (.0092, -.0215), (.0078, -.0232), (0, -.0232)], 10, (.0300, 0, STZ), (0, 1, 0), angle=30)
-    return fk(cat([pair(cat([wip, nut])), g_fender()]))
+    """Wiper seals with their spring, foot nuts."""
+    wip = lathe([(.0276, .3425), (.0276, .3452), (.0258, .3462), (.0256, .3482), (.0203, .3508)], 22, (STW, 0, STZ), (0, 1, 0))
+    nut = lathe([(.0166, -.0368), (.0166, -.0396), (.0154, -.0408), (.0100, -.0412), (0, -.0420)], 16, (STW, 0, STZ), (0, 1, 0), angle=30)
+    return fk(pair(cat([wip, nut])))
 
 
 def g_lowers_metal():
-    """Axle ends in their clamps, pinch bolts with the slot between them, fender bolts."""
-    ring_ = fin(lathe([(.0126, .0880), (.0126, .0948), (.0118, .0957), (.0092, .0957), (.0084, .0940), (.0030, .0940)], 20, (AXW, 0, 0)), 'Ano', '#5f6166'); hexa = bolt((AXW, 0, .0936), (0, 0, 1), .0080, .0014, segs=12)
-    pinch = [bolt((AXW + .0175, t, z), (1, 0, 0), .0036, .0030, segs=8, tint='#a5a9ae') for t, z in ((-.0050, .0690), (-.0050, .0830))]; d = np.array([math.cos(math.radians(20)), math.sin(math.radians(20)), 0])
-    slot = fin(boxg((.0016, .0070, .0400), (AXW + .0060, -.0155, .0760)), 'Rubber', '#050505')
-    fb = [bolt((.0562 + .0105, .3915, 0), d, .0030, .0020, segs=8, sock=False)] + [bolt((.0525 + .0112, .3655, sg * .0545), (1, 0, 0), .0028, .0020, segs=8, sock=False) for sg in (1, -1)]
-    side = cat([ring_, hexa, *pinch, slot]); return fk(cat([side, side.mirror_z(), *fb]))
+    """Axle with its head, pinch bolts, bolts of the mudguard, bleeders on the back of the legs, rebound knob under the right leg."""
+    ring_ = fin(lathe([(.0126, .0950), (.0126, .1012), (.0118, .1020), (.0092, .1020), (.0086, .1002), (.0030, .1002)], 16, (AXW, 0, 0)), 'Ano', '#6a6c71'); hexa = bolt((AXW, 0, .0998), (0, 0, 1), .0084, .0016, segs=10, tint='#8d9095')
+    pinch = [fin(bolt((AXW + .0205, .0092, z), (0, 1, 0), .0040, .0032, segs=8, tint='#b9bcc0'), 'Metal') for z in (.0690, .0890)]
+    bleed = fin(lathe([(.0052, -.0010), (.0052, .0010), (.0030, .0018), (0, .0024)], 8, (STW - .0268, .3270, STZ), (-1, 0, 0), angle=30), 'Ano', '#8d9095')
+    fb = [bolt((.0586, .3660, sg * .0125), (0, -1, 0), .0030, .0018, segs=7, sock=False) for sg in (1, -1)]
+    reb = fin(lathe([(.0075, -.0410), (.0090, -.0422), (.0090, -.0492), (.0078, -.0502), (0, -.0502)], 12, (STW, 0, STZ), (0, 1, 0), angle=30), 'Ano', '#b3202c')
+    side = cat([ring_, hexa, *pinch, bleed]); return fk(cat([side, side.mirror_z(), *fb, reb]))
 
 
 def plan(f2, z0, z1, r):
@@ -1252,42 +1371,31 @@ def plan(f2, z0, z1, r):
     return f
 
 
-def f_crown(lower):
-    c0, c1 = (.5670, .5828) if lower else (.6945, .7085)                    # centre plate
-    k0, k1 = (.5560, .5828) if lower else (.6880, .7140)                    # stanchion clamps
-    arm = U2(circ2((0, 0), .0300), (poly2(round_poly([(-.0180, 0), (-.0150, .026), (.0060, .062), (.0060, .080), (.0440, .080), (.0430, .056), (.0370, .030), (.0370, 0)], .006, 3)), .012))
-    web = plan(arm, c0, c1, .0016)
-    cl = cyl((STW, k0, STZ), (STW, k1, STZ), .0272, None, .0018)
-    ear = boxf((STW - .0265, (k0 + k1) / 2, STZ + .0045), (.0065, (k1 - k0) / 2 - .0008, .0105), .0016)
-    body = union(web, (cl, .007), (ear, .004))
-    top = c1; pk = poly2(round_poly([(-.0010, .0330), (.0100, .0510), (.0370, .0510), (.0310, .0330)], .004, 3)); rel = plan(pk, top - .0050, top + .02, .0012)
-    low = plan(poly2(round_poly([(.0020, .0350), (.0120, .0520), (.0350, .0520), (.0290, .0350)], .004, 3)), c0 - .02, c0 + .0045, .0012)
-    slot = boxf((STW - .030, (k0 + k1) / 2, STZ + .0045), (.0120, .03, .0008), .0002)
-    cuts = [(rel, .0012), (low, .0012), (slot, .0004)]
-    if lower: cuts.append((cyl((.046, .2, -.045), (.046, .2, .045), .3705, None, .001), .003))        # relief for tyre and fender at full travel
-    return cut(body, *cuts)
+def crown_plan(x, y):
+    """Outline of a crown in the (w, z) plane: hub, two arms bending forward, seats of the clamps."""
+    y = np.abs(y); return U2(circ2((0, 0), .0300), (cap2((.0070, .0160), (STW - .0010, STZ - .0130), .0250, .0205), .014), (circ2((STW, STZ), .0268), .010))(x, y)
 
 
 def crown_clamp(k0, k1):
     """Stanchion clamp (z > 0), one piece with its two ears: open at the back, where the pinch bolts pull the slot together."""
-    s, r, e = .0008, .0276, .0066                                            # half slot, outer radius, half width over both ears
-    a = np.linspace(math.pi - math.asin(e / r), -math.pi + math.asin(e / r), 22); x0 = -.0385
-    o = [(r * math.cos(q), r * math.sin(q)) for q in a] + [(x0 + .0016, -e), (x0, -e + .0016), (x0, -s)]
-    b = np.linspace(-math.pi + math.asin(s / .0203), math.pi - math.asin(s / .0203), 11); o += [(.0203 * math.cos(q), .0203 * math.sin(q)) for q in b] + [(x0, s), (x0, e - .0016), (x0 + .0016, e)]
-    return plate(np.array(o)[::-1], [], k0, k1, .0012, angle=32).xf(CROWN_PL).move((STW, 0, STZ))
+    s, r, e = .0009, .0279, .0078                                            # half slot, outer radius, half width over both ears
+    a = np.linspace(math.pi - math.asin(e / r), -math.pi + math.asin(e / r), 19); x0 = -.0405
+    o = [(r * math.cos(q), r * math.sin(q)) for q in a] + [(x0 + .0020, -e), (x0, -e + .0020), (x0, -s)]
+    b = np.linspace(-math.pi + math.asin(s / .0203), math.pi - math.asin(s / .0203), 8); o += [(.0203 * math.cos(q), .0203 * math.sin(q)) for q in b] + [(x0, s), (x0, e - .0020), (x0 + .0020, e)]
+    return plate(np.array(o)[::-1], [], k0, k1, .0015, angle=32).xf(CROWN_PL).move((STW, 0, STZ))
 
 
 @cached
 def g_crowns():
-    """Two milled plates with a pocket in each arm and split clamps for the pinch bolts."""
-    out = []
+    """Two crowns milled from the solid: a thick plate with a deep pocket in each arm (a second, smaller one below), a hub around the steerer, and split clamps."""
+    out = []; lo, hi = (-.045, -.120), (.070, .120)
     for name, (c0, c1, k0, k1) in CROWNS.items():
-        f = crown_shape(name == 'lower'); lo, hi = (-.045, -.115), (.070, .115); o = outline(f, lo, hi, tol=.0011)
-        pk = lambda g, sg: U2(cap2((.0135, sg * .0390), (.0315, sg * .0345), .0046 + g, .0040 + g), (cap2((.0135, sg * .0390), (.0200, sg * .0500), .0046 + g, .0034 + g), .004)); win = [outline(pk(0, sg), lo, hi, tol=.0009) for sg in (1, -1)]
-        fl = [plate(outline(pk(.0015, sg), lo, hi, tol=.0009), [], c0 + .0030, c1 - .0060, 0, back=False) for sg in (1, -1)]
-        pl = cat([plate(o, win, c0, c1, .0016), *fl]).xf(CROWN_PL)
-        if name == 'lower': boss = lathe([(.0300, c0 + .001), (.0300, c0 - .0014), (.0284, c0 - .0022), (.0200, c0 - .0022)], 18, (0, 0, 0), (0, 1, 0))
-        else: boss = lathe([(.0215, c1 - .001), (.0215, c1 + .0010), (.0205, c1 + .0018), (.0150, c1 + .0018)], 24, (0, 0, 0), (0, 1, 0))
+        low = name == 'lower'; o = outline(crown_plan if low else U2(crown_plan, (box2((.0135, 0), (.0285, .0322), .008), .005)), lo, hi, tol=.0006)
+        def pk(sg, g=0.0): return lambda x, y: smax(smax(smax(crown_plan(x, y) + .0046 - g, .0342 - g - np.hypot(x, y), .005), .0318 - g - np.hypot(x - STW, y - sg * STZ), .005), (.016 if low else .0350) - sg * y, .004)
+        win = [outline(pk(sg), lo, hi, tol=.0006) for sg in (1, -1)]; z = (c0 + .0052, c1 - .0070) if low else (c0 + .0030, c1 - .0060); fl = [plate(outline(pk(sg, .0014), lo, hi, tol=.0008), [], *z, 0) for sg in (1, -1)]
+        pl = cat([plate(o, win, c0, c1, .0017) if low else lid(o, win, c0, c1, .0017, back=True), *fl]).xf(CROWN_PL)
+        if low: boss = lathe([(.0262, c0 + .001), (.0262, c0 - .0018), (.0248, c0 - .0030), (.0190, c0 - .0030), (.0180, c0 - .0016), (0, c0 - .0016)], 24, (0, 0, 0), (0, 1, 0), angle=30)
+        else: boss = lathe([(.0225, c1 - .001), (.0225, c1 + .0012), (.0214, c1 + .0022), (.0150, c1 + .0022)], 28, (0, 0, 0), (0, 1, 0), angle=30)
         out += [pl, boss, pair(crown_clamp(k0, k1))]
     return fk(cat(out))
 
@@ -1295,18 +1403,36 @@ def g_crowns():
 def g_crown_bolts():
     out = []
     for c0, c1, k0, k1 in CROWNS.values():
-        for t in (k0 + .0064, k1 - .0064): out.append(bolt((STW - .0330, t, STZ + .0062), (0, 0, 1), .0036, .0032, segs=9, tint='#b9bcc0'))
+        for t in (k0 + .0090, k1 - .0090): out.append(bolt((STW - .0342, t, STZ + .0076), (0, 0, 1), .0042, .0036, segs=8, tint='#b9bcc0'))
     return fk(pair(cat(out)))
 
 
+def d_marks():
+    """Laser print: name on the front of the lower crown, torque beside its pinch bolts."""
+    c0, c1, k0, k1 = CROWNS['lower']; o = outline(crown_plan, (-.045, -.120), (.070, .120), tol=.0006); W, H = PATCH['stem_marks'][:2]; L, y0 = .0500, .0046; q = np.roll(o, -1, 0); a = .5 - L / W / 2
+    front = lambda z: max(p[0] + (r[0] - p[0]) * (z - p[1]) / (r[1] - p[1]) for p, r in zip(o, q) if (p[1] - z) * (r[1] - z) <= 0 and p[1] != r[1]); zs = np.unique(np.r_[-L / 2, L / 2, [z for _, z in o if abs(z) < L / 2 - .0004]])[::-1]; m = (c0 + c1) / 2; h = (H - y0) / 2
+    g = grid(np.array([[(front(z) + .0002, m + s * h, z) for s in (-1, 1)] for z in zs]), uv=np.array([[atlas_uv('stem_marks', a + (L / 2 - z) / W, v) for v in (y0 / H, 1.0)] for z in zs]), angle=60); n, _ = face_normals(g.V, g.F)
+    if n[:, 0].mean() < 0: g.F = g.F[:, ::-1].copy(); g.UV = g.UV[:, ::-1].copy(); g.normals(60)
+    b = [sticker('stem_marks', (STW - .0337, (k0 + k1) / 2, s * (STZ + .0078)), (0, -s, 0), (1, 0, 0), .74, (0, 0, .0124 / W, .0044 / H)) for s in (1, -1)]; return fk(cat([g.tint((1, 1, 1)), *b]))
+
+
 def g_stanchions():
-    return fk(pair(lathe([(.0200, .226), (.0200, .7165), (.0190, .7180), (0, .7180)], 28, (STW, 0, STZ), (0, 1, 0))))
+    """40 mm tubes."""
+    return fk(pair(lathe([(.0200, .226), (.0200, .7170), (.0190, .7184), (0, .7184)], 32, (STW, 0, STZ), (0, 1, 0))))
+
+
+def knurled(prof, n, depth, at_, d, tint, finish='Ano'):
+    """Turned knob with n grooves on its largest radius."""
+    pr = np.asarray(prof, float); a = np.arange(2 * n) * math.pi / n; R_ = pr[:, 0].max(); k = np.where(np.isclose(pr[:, 0], R_, atol=3e-4)[:, None] & (np.arange(2 * n) % 2 == 1)[None], depth, 0.0); r = pr[:, :1] - k
+    g = grid(np.stack([r * np.cos(a), r * np.sin(a), np.repeat(pr[:, 1:2], 2 * n, 1)], -1), closed_v=True, angle=28); n_, ar = face_normals(g.V, g.F)
+    if (np.einsum('ij,ij->i', g.V[g.F].mean(1) - [0, 0, pr[:, 1].mean()], n_) * ar).sum() < 0: g.F = g.F[:, ::-1].copy(); g.N = -g.N[:, ::-1]
+    return fin(g.xf(basis(d), at_), finish, tint)
 
 
 def g_fork_accent():
-    """Dials in the middle of the top caps, compression on the right, rebound on the left."""
-    r = lathe([(.0100, .7196), (.0104, .7206), (.0104, .7238), (.0092, .7250), (0, .7250)], 16, (STW, 0, STZ), (0, 1, 0), angle=30)
-    l = lathe([(.0082, .7196), (.0086, .7206), (.0086, .7252), (.0074, .7262), (0, .7262)], 14, (STW, 0, -STZ), (0, 1, 0), angle=30); return fk(cat([r, l]))
+    """Dials on the damper (right): fast compression outside, slow compression on top of it; ring of the air side (left)."""
+    c = (STW, 0, STZ); r = knurled([(.0118, .7202), (.0132, .7206), (.0132, .7252), (.0122, .7262), (.0070, .7262)], 12, .0010, c, (0, 1, 0), '#ffffff')
+    l = lathe([(.0150, .7200), (.0156, .7204), (.0156, .7222), (.0148, .7228), (.0100, .7228)], 20, (STW, 0, -STZ), (0, 1, 0), angle=30); r.UV = None; return fk(cat([r, l]))
 
 
 def g_bumpers():
@@ -1316,32 +1442,49 @@ def g_bumpers():
 
 
 def g_fork_caps():
-    """Black top caps with a hexagon, steerer cap with its bolt."""
+    """Black top caps, the small dial of the damper, the valve cap of the air side, steerer cap with its bolt."""
     out = []
-    for sg in (1, -1):
-        out.append(fin(lathe([(.0192, .7160), (.0192, .7186), (.0180, .7196), (.0136, .7196)], 24, (STW, 0, sg * STZ), (0, 1, 0), angle=30), 'Ano', ANO)); hx = circle(.0150, 6, phase=.3)
-        out.append(fin(plate(hx, [], .7190, .7212, .0006, back=False).xf(CROWN_PL).move((STW, 0, sg * STZ)), 'Ano', '#5f6166'))
-    st = fin(lathe([(.0158, .7098), (.0158, .7112), (.0146, .7122), (.0104, .7122)], 22, (0, 0, 0), (0, 1, 0), angle=30), 'Ano', '#5f6166')
-    return fk(cat([*out, st, fin(bolt((0, .7108, 0), (0, 1, 0), .0072, .0016, segs=14), 'Metal', '#8d9095')]))
+    for sg in (1, -1): out.append(fin(lathe([(.0198, .7158), (.0198, .7192), (.0186, .7204), (.0116, .7204)], 24, (STW, 0, sg * STZ), (0, 1, 0), angle=30), 'Ano', ANO))
+    out.append(knurled([(.0062, .7258), (.0076, .7264), (.0076, .7302), (.0066, .7310), (0, .7310)], 8, .0008, (STW, 0, STZ), (0, 1, 0), '#8d9095')); out.append(knurled([(.0070, .7226), (.0082, .7230), (.0082, .7278), (.0070, .7288), (0, .7288)], 9, .0007, (STW, 0, -STZ), (0, 1, 0), '#5f6166'))
+    st = fin(lathe([(.0170, .7100), (.0170, .7120), (.0156, .7132), (.0104, .7132)], 20, (0, 0, 0), (0, 1, 0), angle=30), 'Ano', '#5f6166')
+    return fk(cat([*out, st, fin(bolt((0, .7118, 0), (0, 1, 0), .0076, .0016, segs=14), 'Metal', '#8d9095')]))
+
+
+def to_fork(p):
+    """Bike space -> fork space (w, t, z)."""
+    q = np.asarray(p, float) - [S0[0], S0[1], 0]; return np.stack([q[..., 0] * SF[0] + q[..., 1] * SF[1], q[..., 0] * SU[0] + q[..., 1] * SU[1], q[..., 2]], -1)
 
 
 BARW, BART = .0474, .7345                             # bar clamp in fork space
 
 
+STEM_IN, STEM_OUT = .0185, .0305                      # the cheeks of the stem: |z| from, to
+
+
+STEM_FACE = [(.0186, .7178), (.0260, .7375)]          # the slope between the cheeks that looks at the rider: (w, t) from, to
+
+
 @cached
 def g_stem():
-    """Direct mount stem: two milled uprights, a bridge between them, a cap in front of the bar with a real gap."""
-    lo, hi = (-.02, .700), (.085, .765); c = (BARW, BART); body = U2(circ2(c, .0243), (poly2(round_poly([(.0070, .7100), (.0590, .7100), (.0590, .7165), (.0520, .7300), (.0300, .7400), (.0200, .7230), (.0070, .7170)], .004, 3)), .006))
-    split = BARW + .0050; rear = outline(lambda x, y: np.maximum(np.maximum(body(x, y), -circ2(c, .0177)(x, y)), x - split), lo, hi, tol=.00038); front = outline(lambda x, y: np.maximum(np.maximum(circ2(c, .0243)(x, y), -circ2(c, .0177)(x, y)), split + .0012 - x), lo, hi, tol=.00038)
-    lug = [boxg((.0085, .0085, .0168), (BARW + .0075, BART + s * .0232, 0), None, .0016) for s in (1, -1)]
-    g = cat([plate(rear, [], -.0085, .0085, .0014), plate(front, [], -.0085, .0085, .0014), *lug]); bridge = boxg((.0440, .0050, .0240), (.0340, .7125, 0), None, .0012)
-    return fk(cat([g.copy().move((0, 0, .0195)), g.move((0, 0, -.0195)), bridge]))
+    """BOYNUZ: direct-mount stem milled from one block. Two cheeks stand on the upper crown beside the steerer and carry the clamp; the bridge between them is set back, the face plate is one piece with two windows."""
+    c = (BARW, BART); lo, hi = (-.022, .698), (.080, .768); s0 = BARW + .0060; bore = circ2(c, .0177); lug = [(cap2((BARW - .0040, BART + s * .0248), (BARW + .0148, BART + s * .0248), .0053, .0050), .0025) for s in (1, -1)]
+    foot = poly2(round_poly([(-.0130, .7095), (.0416, .7095), (.0440, .7190), (.0350, .7480), (.0290, .7470), (.0150, .7215), (.0085, .7176), (-.0130, .7176)], [.001, .001, .002, .004, .004, .012, .008, .003], 3))
+    cheek = lambda x, y: np.maximum(U2(circ2(c, .0243), (foot, .003), *lug)(x, y), -bore(x, y)); a, b = STEM_FACE; back_ = poly2([(a[0], .7095), (.0416, .7095), (.0416, .7480), (b[0] + .0050, .7450), b, a]); mid = lambda x, y: np.maximum(U2(circ2(c, .0212), (back_, .002))(x, y), -bore(x, y))
+    cut2 = lambda f, sg, x0: outline(lambda x, y: np.maximum(f(x, y), sg * (x - x0)), lo, hi, tol=.0005); ed = lambda g: cut_edges(fin(g, 'Ano', ANO))
+    r = cat([plate(cut2(cheek, 1, s0), [], STEM_IN, STEM_OUT, .0011, angle=32), plate(cut2(cheek, -1, s0 + .0014), [], STEM_IN, STEM_OUT, .0011, angle=32)])
+    m = cat([plate(cut2(mid, 1, s0), [], -STEM_IN - .001, STEM_IN + .001, 0, angle=32), plate(cut2(lambda x, y: np.maximum(np.maximum(circ2(c, .0222)(x, y), -bore(x, y)), np.abs(y - BART) - .0125), -1, s0 + .0014), [], -STEM_IN - .001, STEM_IN + .001, 0, angle=32)])
+    return fk(cat([pair(ed(r)), fin(m, 'Ano', '#3a3a3c')]))
 
 
 def g_stem_bolts():
-    out = [bolt((BARW + .0117, BART + s * .0232, sz * .0195), (1, 0, 0), .0032, .0030, segs=9, tint='#b9bcc0') for s in (-1, 1) for sz in (-1, 1)]
-    out += [bolt((.0135, .7185, sz * .0195), (.18, .98, 0), .0034, .0030, segs=10, tint='#b9bcc0') for sz in (-1, 1)]
-    return fk(cat(out))
+    z = (STEM_IN + STEM_OUT) / 2; out = [bolt((BARW + .0148, BART + s * .0248, z), (1, 0, 0), .0036, .0034, segs=8, tint='#b9bcc0') for s in (-1, 1)] + [bolt((w, .7172, z), (0, 1, 0), .0044, .0040, segs=9, tint='#b9bcc0') for w in (-.0068, .0070)]
+    return fk(pair(cat(out)))
+
+
+def d_stem():
+    """BOYNUZ on the slope of the stem, read by the rider."""
+    w, h = PATCH['stem'][:2]; a, b = [np.array([q[0], q[1], 0]) for q in STEM_FACE]; d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0], 0]); m = (a + b) / 2
+    return fk(decal('stem', lambda u, v: m + n * .0003 + d * ((v - .5) * h)[..., None] + np.array([0, 0, 1.0]) * ((u - .5) * w)[..., None], 1, 1, lambda p: np.tile(n, (len(p), 1))))
 
 
 BAR = [(.4880, .6680, 0), (.4880, .6680, .0360), (.4877, .6692, .0580), (.4866, .6745, .0850), (.4846, .6812, .1130), (.4817, .6858, .1420), (.4782, .6884, .1700), (.4669, .6939, .2500), (.4550, .7000, .3350), (.4459, .7046, .4000)]
@@ -1355,7 +1498,7 @@ def bar_at(z):
 
 
 def g_bar():
-    c = catm(BAR, 2)[:-2]; r = np.interp(c[:, 2], [.034, .100, .125], [.0175, .0122, .0111]); keep = np.r_[True, np.linalg.norm(np.diff(c, axis=0), axis=1) > .009]; c, r = c[keep], r[keep]
+    c = catm(BAR, 2)[:-2]; r = np.interp(c[:, 2], [.034, .100, .125], [.0175, .0122, .0111]); keep = thin(np.c_[c, r], .00025); c, r = c[keep], r[keep]
     c2 = np.concatenate([(c * [1, 1, -1])[:0:-1], c]); r2 = np.concatenate([r[:0:-1], r]); return sweep(c2, r2, 12, caps=False, angle=50)
 
 
@@ -1384,68 +1527,111 @@ def lv(z, e, n=0.0): p, _ = bar_at(z); return p + LE * e + LN * n
 def g_grip_ends():
     """Closed rubber ends of the grips and the small screw of the inner clamp."""
     p0, _ = bar_at(GRIP0); p1, _ = bar_at(GRIP1); d = (p1 - p0) / np.linalg.norm(p1 - p0); L = np.linalg.norm(p1 - p0); u = np.cross(d, [1.0, 0, 0]); u /= np.linalg.norm(u) * np.sign(u[1])
-    b = lathe([(.0152, L - .0096), (.0176, L - .0086), (.0176, L - .0022), (.0164, L - .0003), (.0115, L - .0003), (0, L - .0011)], 16, p0, d, angle=40)
+    b = lathe([(.0152, L - .0096), (.0176, L - .0086), (.0176, L - .0022), (.0164, L - .0003), (.0115, L - .0003), (0, L - .0011)], 14, p0, d, angle=40)
     return pair(cat([fin(b, 'Rubber', '#202123'), fin(bolt(p0 + d * .0042 + u * .0158, u, .0024, .0020, segs=7), 'Metal', '#b9bcc0')]))
 
 
 def lever_box():
-    """Axes of the right brake lever: along the bar, square to it in the plane of the blade, out of that plane."""
+    """Axes of the right brake lever: along the bar outwards, forward and down in the plane of the blade, out of that plane."""
     x = bar_at(.2250)[1]; n = LN - x * (LN @ x); n /= np.linalg.norm(n); return np.stack([x, np.cross(n, x), n], 1)
+
+
+def lever_xf(): return lever_box(), bar_at(.2300)[0]
+
+
+def bar_clamp(r, w, lug, gap=.0010):
+    """Clamp ring around the x axis (the bar) with a lug towards -y, slotted there."""
+    a = math.asin(gap / 2 / r); q = lambda R_, t: [(-R_ * math.cos(k), R_ * math.sin(k)) for k in t]; e = .0056; ro = r + .0036; b = math.asin(e / ro)
+    o = np.array([(-ro - lug, gap / 2), (-ro - lug, e - .0012), (-ro - lug + .0012, e)] + q(ro, np.linspace(b, 2 * math.pi - b, 12)) + [(-ro - lug + .0012, -e), (-ro - lug, -e + .0012), (-ro - lug, -gap / 2)] + q(r, np.linspace(2 * math.pi - a, a, 7)))
+    f = 1 if sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(o, np.roll(o, -1, 0))) > 0 else -1; return plate(o[::f], [], -w / 2, w / 2, .0009, angle=34).xf(np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0.0]]))
+
+
+LEVER_LID = (-.0135, .0278, .0178)                    # middle of the lid of the reservoir, in the axes of lever_xf()
 
 
 @cached
 def g_lever_body():
-    """Slim master cylinder, reservoir with a screwed lid on top of it, hinged clamp."""
-    a, b = lv(.1870, .0268), lv(.2560, .0268); c, d = bar_at(.2300); B = lever_box(); rc = lv(.2130, .0290, .0060)
-    f = union(cyl(a, b, .0074, .0080, .0020), (boxf(rc, (.0200, .0098, .0075), .0036, B), .005), (cyl(lv(.2440, .0285), lv(.2560, .0440), .0066, .0058, .0015), .005), (cyl(lv(.2300, .0140), lv(.2300, .0270), .0070, None, .0015), .005))
-    f = cut(f, (cyl(c - d * .05, c + d * .05, .0125, None, .0002), .0004))
-    lo, hi = np.minimum(a, b) - .022, np.maximum(a, b) + .024; hi[0] += .02; lo[0] -= .02; lo[1] -= .012; hi[1] += .014
-    body = fin(sculpt(f, lo, hi, .0010, 280, crease=30), 'Ano', ANO)
-    lid = fin(boxg((.0372, .0172, .0024), rc + B[:, 2] * .0082, B, .0009), 'Satin', '#161719'); scr = [fin(bolt(rc + B[:, 2] * .0092 + B[:, 0] * s, B[:, 2], .0021, .0009, segs=6, sock=False), 'Metal', '#a5a9ae') for s in (-.0152, .0152)]
-    band = fin(lathe([(.0112, -.0056), (.0142, -.0056), (.0150, -.0048), (.0150, .0048), (.0142, .0056), (.0112, .0056)], 18, c, d, angle=30), 'Ano', ANO); cap = fin(lathe([(.0060, 0), (.0064, .0008), (.0064, .0058), (.0052, .0068), (0, .0068)], 10, a, a - b, angle=30), 'Ano', '#5f6166')
-    return pair(cat([body, lid, *scr, band, cap]))
+    """ZAPT master cylinder: turned barrel parallel to the bar, square reservoir with a screwed lid on top of it, fork for the blade, slotted clamp."""
+    M3, o = lever_xf(); X = (1, 0, 0); A_ = lambda g, c=ANO: fin(g, 'Ano', c); ed = lambda g, ax=(0, 0, 1): cut_edges(g, ax=ax, col='#77797d', finish='Ano'); pv = (lv(.2500, .0425) - o) @ M3; lx, ly, lz = LEVER_LID; out = []
+    out.append(A_(lathe([(0, -.0440), (.0056, -.0440), (.0062, -.0430), (.0062, -.0390), (.0084, -.0374), (.0084, .0085), (.0076, .0100), (.0076, .0218), (.0062, .0228), (0, .0228)], 12, (0, ly, 0), X, angle=34)))
+    out.append(ed(A_(lid(round_poly([(-.0212, -.0100), (.0212, -.0100), (.0212, .0100), (-.0212, .0100)], .0042, 2), [], .0010, lz - .0012, .0016, angle=34).move((lx, ly, 0)))))
+    out.append(cut_edges(fin(lid(round_poly([(-.0204, -.0092), (.0204, -.0092), (.0204, .0092), (-.0204, .0092)], .0036, 2), [], lz - .0014, lz, .0005, angle=34).move((lx, ly, 0)), 'Satin', '#161719'), '#9a9da2'))
+    out += [fin(bolt((lx + s * .0172, ly, lz - .0002), (0, 0, 1), .0021, .0009, segs=7, sock=False), 'Metal', '#b9bcc0') for s in (-1, 1)]
+    ear = outline(U2(cap2((.0080, ly - .0010), (.0170, ly + .0030), .0070, .0070), (cap2((.0170, ly + .0030), pv[:2], .0070, .0062), .004)), (-.02, 0), (.06, .07), tol=.0006); out += [ed(A_(lid(ear, [], *q, .0008, up=u_, back=True, angle=34))) for q, u_ in (((.0050, .0082), True), ((-.0082, -.0050), False))]
+    out.append(A_(boxg((.0120, .0130, .0120), (0, .0165, 0), None, .0016))); out.append(ed(A_(bar_clamp(.0113, .0112, .0092)), ax=(1, 0, 0))); return pair(cat(out).xf(M3, o))
 
 
 def g_lever_blade():
-    """One-finger blade: thin in the middle, hooked at the tip."""
-    c = catm([lv(.2520, .0400), lv(.2590, .0505), lv(.2760, .0575), lv(.3020, .0590), lv(.3260, .0588), lv(.3420, .0612), lv(.3500, .0668)], 2)
-    n = len(c); u = np.linspace(0, 1, n); r = np.stack([np.interp(u, [0, .2, .5, .85, 1], [.0056, .0058, .0062, .0064, .0050]), np.interp(u, [0, .2, .8, 1], [.0044, .0026, .0024, .0034])], 1)
-    a = np.linspace(0, 2 * math.pi, 8, endpoint=False) + math.pi / 8
-    g = sweep(c, r * 1.08, 8, up=LN, angle=40, prof=np.stack([np.cos(a), np.sin(a)], 1)); return pair(g)
+    """One-finger blade cut from plate: a boss at the pivot, holes in the root, a slim waist, a hook at the tip."""
+    M3, o = lever_xf(); pv = ((lv(.2500, .0425) - o) @ M3)[:2]; c = catm([(*pv, 0), (.0270, .0505, 0), (.0400, .0562, 0), (.0620, .0586, 0), (.0860, .0586, 0), (.1060, .0602, 0), (.1160, .0640, 0), (.1210, .0690, 0)], 3)[:, :2]
+    s_ = np.linspace(0, 1, len(c)); r = np.interp(s_, [0, .12, .3, .55, .8, .93, 1], [.0066, .0062, .0052, .0041, .0036, .0038, .0034]); f = U2(cap2(c[0], c[1], r[0], r[1]), *[(cap2(c[i], c[i + 1], r[i], r[i + 1]), .0) for i in range(1, len(c) - 1)])
+    k = np.linspace(.20, .50, 4); hol = [circle(q_, 7, (float(np.interp(t, s_, c[:, 0])), float(np.interp(t, s_, c[:, 1])))) for t, q_ in zip(k, (.0026, .0024, .0021, .0018))]
+    g = plate(outline(f, (0, .02), (.14, .09), tol=.0005), hol, -.0046, .0046, .0013, angle=34); return pair(g.xf(M3, o))
 
 
 def g_lever_bits():
-    """Pivot, clamp screw, dial for the reach."""
-    p = lv(.2500, .0425); piv = lathe([(.0038, -.0078), (.0038, .0078), (.0028, .0086), (0, .0086)], 10, p, LN); c, d = bar_at(.2300)
-    b = bolt(c + LN * .0136 - LE * .004, LN, .0028, .0026, segs=8, tint='#b9bcc0'); adj = lathe([(.0046, 0), (.0050, .0010), (.0050, .0048), (.0040, .0056), (0, .0056)], 10, lv(.2575, .0275), bar_at(.25)[1], angle=30)
-    return pair(cat([piv.tint('#a5a9ae'), b, adj.tint(ANO)]))
+    """Pivot pin, clamp screw, the fitting of the hose."""
+    M3, o = lever_xf(); pv = (lv(.2500, .0425) - o) @ M3; ly = LEVER_LID[1]
+    out = [lathe([(.0040, -.0090), (.0040, .0084), (.0032, .0092), (.0018, .0092), (.0014, .0084), (0, .0084)], 10, (pv[0], pv[1], 0), (0, 0, 1), angle=30).tint('#b9bcc0'), bolt((0, -.0195, .0050), (0, 0, 1), .0032, .0030, segs=9, tint='#b9bcc0'), lathe([(.0038, 0), (.0038, .0040), (.0030, .0050), (.0030, .0095)], 8, (-.0440, ly, 0), (-1, 0, 0), angle=30).tint('#8d9095')]
+    return pair(cat(out).xf(M3, o))
+
+
+def g_lever_dial():
+    """Reach dial, in the colour of the small parts."""
+    M3, o = lever_xf(); g = knurled([(.0030, .0222), (.0052, .0230), (.0052, .0274), (.0044, .0282), (0, .0282)], 9, .0006, (0, LEVER_LID[1], 0), (1, 0, 0), '#ffffff'); g.UV = None; return pair(g.xf(M3, o))
+
+
+def d_levers():
+    """ZAPT on both lids, read by the rider."""
+    w, h = PATCH['zapt'][:2]; M3, o = lever_xf(); lx, ly, lz = LEVER_LID; out = []
+    for sg in (1, -1):
+        k = np.array([1, 1, sg]); m, X_, Y_, n = (o + M3 @ np.array([lx, ly, lz + .0002])) * k, M3[:, 0] * sg * k, M3[:, 1] * k, M3[:, 2] * k
+        out.append(decal('zapt', lambda u, v: m + X_ * ((u - .5) * w * .92)[..., None] + Y_ * ((v - .5) * h * .92)[..., None], 1, 1, lambda p: np.tile(n, (len(p), 1))))
+    return cat(out)
+
+
+SHIFT_TAIL = .0440, 40.0                              # where the cable leaves the shifter: distance from the middle of its pod, angle backwards from the bar
+
+
+def shifter_box():
+    """Axes of the shifter (along the bar outwards, forward, across), its origin on the bar and the side the pod hangs on."""
+    p, d = bar_at(.1640); dn = np.array([-.30, -.954, 0]); dn -= d * (dn @ d); dn /= np.linalg.norm(dn); fw = np.cross(dn, d); fw *= np.sign(fw[0]); M3 = np.stack([d, fw, np.cross(d, fw)], 1); return M3, p, np.sign(M3[:, 2] @ dn)
 
 
 @cached
 def g_shifter():
-    """Seven-speed trigger, right side, tucked under the bar inboard of the brake."""
-    p, d = bar_at(.1640); dn = np.array([-.25, -.968, 0]); fw = np.array([.968, -.25, 0]); q = lambda z, a, b: p + d * z + dn * a + fw * b
-    f = union(cyl(p - d * .0060, p + d * .0060, .0160, None, .0015), (cyl(q(.006, .0160, .006), q(.006, .0340, .006), .0200, .0178, .0050), .006), (cyl(q(.006, .0330, .006), q(.006, .0362, .006), .0118, None, .0012), .0015), (cyl(q(-.008, .0250, .012), q(-.032, .0225, .017), .0062, .0040, .0012), .005))
-    f = cut(f, (cyl(p - d * .03, p + d * .03, .0112, None, .0002), .0004))
-    body = sculpt(f, p + [-.036, -.050, -.044], p + [.040, .024, .038], .0011, 440, crease=30)
-    def paddle(pts, w): c = catm(pts, 3); return sweep(c, np.stack([np.interp(np.linspace(0, 1, len(c)), [0, .7, 1], [.0030, w, w * .8]), np.full(len(c), .0017)], 1), 8, up=d, angle=40)
-    p1 = paddle([q(.010, .0330, -.002), q(.022, .0370, -.014), q(.034, .0360, -.026), q(.042, .0320, -.034)], .0075); p2 = paddle([q(.006, .0360, .006), q(.018, .0420, .000), q(.030, .0430, -.010)], .0062)
-    return cat([body, p1, p2])
+    """Seven-speed trigger on the right, under the bar and inboard of the brake: a flat pod with a cover, clamp, thumb paddle, release and the barrel adjuster of the cable."""
+    M3, p, s = shifter_box(); z = lambda a, b: tuple(sorted((s * a, s * b))); lo, hi = (-.06, -.06), (.07, .06); L, k = SHIFT_TAIL; t = np.array([-math.cos(math.radians(k)), -math.sin(math.radians(k))]); m = np.array([.004, .003])
+    pod = outline(U2(circ2(m, .0178), (cap2(m, m + t * .0255, .0112, .0062), .006)), lo, hi, tol=.0006); out = [cut_edges(fin(lid(pod, [], *z(.0185, .0315), .0024, up=s > 0, back=True, angle=34), 'Ano', ANO), '#5f6166', 'Ano'), fin(lid(outline(circ2((.004, .003), .0132), lo, hi, tol=.0004), [], *z(.0310, .0330), .0007, up=s > 0, angle=34), 'Satin', '#161719')]
+    out.append(fin(boxg((.0110, .0180, .0100), (.0020, .0010, s * .0160), None, .0018), 'Ano', ANO)); out.append(cut_edges(fin(bar_clamp(.0113, .0104, .0088), 'Ano', ANO), '#77797d', 'Ano', ax=(1, 0, 0)))
+    def pad(c, w, zz, th): return fin(lid(outline(U2(*[(cap2(a, b, ra, rb), .003) if i else cap2(a, b, ra, rb) for i, (a, b, ra, rb) in enumerate(zip(c[:-1], c[1:], w[:-1], w[1:]))]), lo, hi, tol=.0007), [], *z(zz, zz + th), .0008, up=s > 0, back=True, angle=34), 'Satin', '#26272a')
+    out.append(pad([(.004, .003), (.0120, -.0140), (.0230, -.0265), (.0360, -.0310)], [.0062, .0048, .0062, .0078], .0332, .0034)); out.append(pad([(.004, .003), (.0200, .0060), (.0360, .0030)], [.0060, .0044, .0060], .0375, .0030)); out.append(fin(bolt((0, -.0193, .0050), (0, 0, 1), .0030, .0028, segs=8), 'Metal', '#b9bcc0'))
+    out.append(knurled([(.0030, .0300), (.0042, .0306), (.0042, .0390), (.0034, .0398), (.0026, .0398)], 7, .0006, (*m, s * .0250), (*t, 0), '#5f6166')); return cat(out).xf(M3, p)
 
 
 # number plate, in fork space
-PL_W, PL_H, PL_C = .188, .160, (.0880, .6930)
+PL_W, PL_H, PL_C = .148, .126, (.0830, .7030)
+
+
+def art_stem():
+    """Slope of the stem: the name engraved in the black."""
+    p = Art('stem', '#3a3a3c', .36, 1.0); P_, H_, _ = lettering('BOYNUZ', .0052, p.W / 2, p.H / 2 - .0026, wide=.78, t=.22, slant=.16, gap=.20, align=.5); return p.ink(p.mask(P_, holes=H_), '#e4e5e6', .5, 0.0, z=-.0001)
+
+
+def art_zapt():
+    """Lids and calipers: the name of the brakes."""
+    p = Art('zapt', '#161719', .40); P_, H_, u = lettering('ZAPT', .0066, p.W / 2, p.H / 2 - .0033, wide=.90, t=.24, slant=.28, gap=.20, align=.5); return p.ink(p.mask(P_, holes=H_), '#f0ede6', .5)
 
 
 def g_plate():
     """Front face of the number plate: uv 0..1 over the whole plate, u to the reader's right."""
-    pts = round_poly([(-.094, .080), (.094, .080), (.094, -.030), (.062, -.080), (-.062, -.080), (-.094, -.030)], .014, 5)
-    zz = np.array([-.0938, -.0915, -.087, -.080, -.070, -.060, -.052, -.035, -.012]); zz = np.r_[zz, -zz[::-1]]; top, bot = [], []
+    k = PL_W / .188; pts = round_poly([(-.094, .080), (.094, .080), (.094, -.030), (.062, -.080), (-.062, -.080), (-.094, -.030)], .014, 5) * k
+    zz = np.array([-.0938, -.0915, -.087, -.080, -.070, -.060, -.052, -.035, -.012]) * k; zz = np.r_[zz, -zz[::-1]]; top, bot = [], []
     for z in zz:                                                           # columns across the width, clipped to the outline
         y = [a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0]) for a, b in zip(pts, np.roll(pts, -1, 0)) if (a[0] - z) * (b[0] - z) <= 0 and a[0] != b[0]]
         top.append(max(y)); bot.append(min(y))
     g2 = np.array([[(z, b + (t - b) * v) for v in (0, .3, .6, 1)] for z, t, b in zip(zz, top, bot)]); z, t = g2[..., 0], g2[..., 1]
-    uv = np.stack([(.094 - z) / PL_W, (.080 - t) / PL_H], -1); X = np.stack([PL_C[0] + .0016 - z ** 2 / (2 * .26) - np.maximum(0, -t - .02) ** 2 * 2.0, PL_C[1] + t, z], -1)
+    uv = np.stack([(PL_W / 2 - z) / PL_W, (PL_H / 2 - t) / PL_H], -1); X = np.stack([PL_C[0] + .0016 - z ** 2 / (2 * .26) - np.maximum(0, -t - .02) ** 2 * 2.0, PL_C[1] + t, z], -1)
     g = grid(X, uv=uv, angle=60); n, _ = face_normals(g.V, g.F)
     if n[:, 0].mean() < 0: g.F = g.F[:, ::-1].copy(); g.UV = g.UV[:, ::-1].copy()
     return fk(g.normals(60))
@@ -1529,8 +1715,27 @@ def link_geo():
         for t, tx in [(q, True) for q in f] + [(q, False) for q in e_]:
             t = t if sg > 0 else t[::-1]; F.append([b + q for q in t]); UV.append([uv[q] if tx else s for q in t])
     n = len(F); g = Geo(V, F, None, np.array(UV)).normals(30); c = np.ones((len(V), 3)); g = Geo(g.V[g.F].reshape(-1, 3), np.arange(n * 3).reshape(-1, 3), g.N, g.UV, np.repeat(np.where(np.isclose(g.UV[:, :1, 0], s[0]), .30, 1.0), 9, 1).reshape(-1, 3))
-    a = np.arange(5) * 2 * math.pi / 5; R_ = np.stack([.0039 * np.cos(a), .0039 * np.sin(a)], 1); Vr = np.concatenate([np.c_[R_, np.full(5, .0022)], np.c_[R_, np.full(5, -.0022)]])
-    Fr = np.array([t for i in range(5) for t in ((i, i + 5, (i + 1) % 5 + 5), (i, (i + 1) % 5 + 5, (i + 1) % 5))]); return cat([g, on_finish(Geo(Vr, Fr).normals(80).tint('#7c7f84'), 'Metal')])
+    m = 4; a = (np.arange(m) + .5) * 2 * math.pi / m; R_ = np.stack([.0039 * np.cos(a), .0039 * np.sin(a)], 1); Vr = np.concatenate([np.c_[R_, np.full(m, .0022)], np.c_[R_, np.full(m, -.0022)]])
+    Fr = np.array([t for i in range(m) for t in ((i, i + m, (i + 1) % m + m), (i, (i + 1) % m + m, (i + 1) % m))]); return cat([g, on_finish(Geo(Vr, Fr).normals(80).tint('#7c7f84'), 'Metal')])
+
+
+def printed(name, g, at, lift=.00018):
+    """Print that lies on a surface like paint: the piece of the mesh g inside the patch, lifted by a hair. at(points) -> (u, v, outwards), u and v 0..1 inside.
+    Shade and normals of g come to it in lay_labels()."""
+    u, v, o = at(g.V); Q = np.c_[g.V + o * lift, u, v]; T = [Q[f] for f in g.F if np.abs(Q[f][:, 3:] - .5).max() < 4]
+    for ax, s in ((3, -1), (3, 1), (4, -1), (4, 1)):
+        out = []
+        for p in T:
+            d = s * (p[:, ax] - .5) - .5; q = []
+            for i in range(len(p)):
+                j = (i + 1) % len(p)
+                if d[i] <= 0: q.append(p[i])
+                if (d[i] < 0) != (d[j] < 0) and d[i] != 0 and d[j] != 0: q.append(p[i] + (p[j] - p[i]) * d[i] / (d[i] - d[j]))
+            if len(q) > 2: out.append(np.array(q))
+        T = out
+    V, F = [], []
+    for p in T: n = sum(map(len, V)); V.append(p); F += [(n, n + i, n + i + 1) for i in range(1, len(p) - 1)]
+    V = np.concatenate(V); F = np.array(F); F = F[face_normals(V[:, :3], F)[1] > 1e-11]; return Geo(V[:, :3], F, None, atlas_uv(name, V[F][..., 3], V[F][..., 4])).normals(30).tint((1, 1, 1))
 
 
 def chain_instances():
@@ -1566,11 +1771,11 @@ def g_idler_disc():
 
 
 def g_chainring():
-    """34T narrow-wide, direct mount, five windows with a stepped edge."""
-    win = []; c0 = lambda c, r, a: (r * math.cos(c + a), r * math.sin(c + a))
-    for i in range(5): c = i * 2 * math.pi / 5 + .3; win.append(round_poly([c0(c, .0555, -.47), c0(c, .0580, 0), c0(c, .0555, .47), c0(c, .0335, .33), c0(c, .0335, -.33)], .006, 1))
-    g = plate(teeth(N_RING, .0026, .20, wide=.10), win, ZC - .0016, ZC + .0016, 0, angle=25); rib = plate(circle(.0622, 36), win, ZC + .0010, ZC + .0030, 0, back=False)
-    hubr = lathe([(.0285, ZC + .0020), (.0276, ZC + .0060), (.0200, ZC + .0070)], 24); return cat([fin(g, 'Metal', '#6f7277'), fin(rib, 'Ano', '#3c3d41'), fin(hubr, 'Ano', '#3c3d41')])
+    """34T narrow-wide, direct mount: a black ring with teeth worn bright, five windows with a cut edge, a raised rim inside the teeth."""
+    win = []; c0 = lambda c, r, a: (r * math.cos(c + a), r * math.sin(c + a)); rp = PITCH / (2 * math.sin(math.pi / N_RING))
+    for i in range(5): c = i * 2 * math.pi / 5 + .3; win.append(round_poly([*[c0(c, .0556, q) for q in np.linspace(-.46, .46, 6)], *[c0(c, .0345, q) for q in (.36, .12, -.12, -.36)]], [.005, 0, 0, 0, 0, .005, .005, 0, 0, .005], 2))
+    g = tips(plate(teeth(N_RING, .0026, .20, wide=.10), win, ZC - .0016, ZC + .0016, 0, angle=25), rp - .0050, rp + .0010, '#333437', '#a9acb1'); rib = cut_edges(fin(lid(circle(.0612, 40), win, ZC + .0004, ZC + .0034, .0007), 'Ano', ANO), '#8d9095', 'Ano')
+    hubr = lathe([(.0285, ZC + .0024), (.0276, ZC + .0060), (.0200, ZC + .0070)], 20, angle=30); return cat([fin(g, 'Metal'), rib, fin(hubr, 'Ano', '#3c3d41')])
 
 
 def g_idler():
@@ -1580,12 +1785,10 @@ def g_idler():
 
 @cached
 def g_crank_arm():
-    """Right arm along +x: hollow carbon, a flat face with crisp edges that runs out into round bosses."""
-    zc = lambda x: .0722 + .0086 * x / .165
-    f = union(tube([(x, 0, zc(x), hn, hw, r) for x, hn, hw, r in ((-.004, .0196, .0100, .009), (.0200, .0190, .0100, .0075), (.0450, .0158, .0097, .0050), (.0850, .0136, .0092, .0042), (.1300, .0121, .0086, .0042), (.1520, .0122, .0082, .0055), (.1690, .0128, .0078, .0085))]),
-              (cylz((0, 0), .0212, .0622, .0818, .0030), .008), (cylz((.165, 0), .0143, .0730, .0884, .0030), .006))
-    f = cut(f, (cylz((0, 0), .0135, .0795, .1, .0008), .0010), (cylz((.165, 0), .0098, .0868, .1, .0005), .0006), (cap3((.0400, .0585), (.1250, .0655), .0060), .003))
-    return sculpt(f, (-.026, -.024, .056), (.184, .024, .092), .00105, 620, crease=24)
+    """Right arm along +x, milled from the solid: slim waist, a long pocket with a floor in the outer face, rims that run round both bosses."""
+    f = U2(circ2((0, 0), .0210), (cap2((.0100, 0), (.1580, 0), .0166, .0120), .012), (circ2((.165, 0), .0150), .007)); lo, hi = (-.03, -.03), (.19, .03); o = outline(f, lo, hi, tol=.0005)
+    pk = lambda x, y: smax(smax(f(x, y) + .0044, .0262 - np.hypot(x, y), .004), .0205 - np.hypot(x - .165, y), .004); win = outline(pk, lo, hi, tol=.0005)
+    g = cat([plate(o, [], -.0085, .0040, .0018, angle=32), plate(o, [win], .0004, .0085, .0015, angle=32)]); g = cut_edges(fin(g, 'Ano', ANO), '#77797d', 'Ano'); k = 1 - .16 * g.V[:, 0] / .165; g.V[:, 2] = crank_z(g.V[:, 0]) + g.V[:, 2] * k; return g
 
 
 CRANK_L = np.diag([-1.0, -1.0, -1.0])
@@ -1593,6 +1796,11 @@ CRANK_L = np.diag([-1.0, -1.0, -1.0])
 
 def g_crank_black():
     r = g_crank_arm(); return cat([r, r.copy().xf(CRANK_L)])
+
+
+def tips(g, r0, r1, dark, light, c=(0, 0)):
+    """Teeth worn bright by the chain: colour from `dark` at radius r0 to `light` at r1."""
+    q = np.clip((np.hypot(g.V[:, 0] - c[0], g.V[:, 1] - c[1]) - r0) / (r1 - r0), 0, 1)[:, None]; g.C = np.array(bkit.lin(dark)) * (1 - q) + np.array(bkit.lin(light)) * q; return g
 
 
 def cap3(a, b, r):
@@ -1624,12 +1832,12 @@ def g_pedal():
 
 def g_pedal_pins():
     pts = [(sx * .0484, z) for sx in (-1, 1) for z in (-.031, -.0105, .0105, .031)] + [(sx * .0270, z) for sx in (-1, 1) for z in (-.0466, .0466)]
-    out = [lathe([(.0020, .0050), (.0016, .0112), (0, .0115)], 5, (x, 0, z), (0, sy, 0), angle=40).tint('#b9bcc0') for x, z in pts for sy in (-1, 1)]
+    out = [lathe([(.0021, .0050), (.0017, .0112), (0, .0115)], 4, (x, 0, z), (0, sy, 0), angle=40).tint('#b9bcc0') for x, z in pts for sy in (-1, 1)]
     out.append(lathe([(.0066, -.0640), (.0066, -.0580), (.0092, -.0578), (.0092, -.0535), (.0080, -.0520)], 12, angle=30).tint('#8d9095')); out.append(bolt((0, 0, .0528), (0, 0, 1), .0052, .0010, segs=8, tint='#8d9095')); return cat(out)
 
 
 def g_bash_plate():
-    """Chain guide on the BB: back plate, skid plate below the ring, lower and upper sliders."""
+    """Chain guide on the BB: back plate that carries the skid plate below the ring and the guides."""
     q = lambda r, d: (r * math.cos(math.radians(d)), r * math.sin(math.radians(d)))
     back = U2(circ2((0, 0), .0335), (cap2((0, 0), q(.0790, -40), .0170, .0100), .014), (cap2((0, 0), q(.0790, -84), .0170, .0100), .014), (cap2((0, 0), q(.0780, 46), .0125, .0080), .012), (cap2((0, 0), q(.0800, -121), .0130, .0085), .012))
     return back
@@ -1637,29 +1845,31 @@ def g_bash_plate():
 
 @cached
 def g_guide():
+    """Back plate and skid plate; the skid plate is hollowed between its three bolts."""
     q = lambda r, d: (r * math.cos(math.radians(d)), r * math.sin(math.radians(d)))
     pl = plate(outline(g_bash_plate(), (-.1, -.1), (.1, .1), tol=.0006), [circle(.0245, 18)], .0470, .0502, 0)
-    arcp = [q(.0766, d) for d in range(-96, -9, 8)] + [q(.0800, -7), q(.0850, -9)] + [q(.0868, d) for d in range(-14, -96, -8)] + [q(.0850, -99)]
-    skid = plate(np.array(arcp), [], .0475, .0662, .0014, angle=30); return cat([pl, skid])
+    arcp = [q(.0762, d) for d in range(-98, -7, 9)] + [q(.0800, -5), q(.0850, -7)] + [q(.0872, d) for d in range(-12, -100, -8)] + [q(.0850, -102)]
+    slots = [[q(.0795, d) for d in np.linspace(a, a + 14, 3)] + [q(.0842, d) for d in np.linspace(a + 14, a, 3)] for a in (-73, -45)]
+    return cat([pl, lid(np.array(arcp), [], .0475, .0625, .0014, up=False, angle=30), lid(np.array(arcp), [np.array(s) for s in slots], .0625, .0664, .0012, angle=30)])
 
 
 def g_chain_guides():
-    """Chain guides: a slotted cover plate with sliders above and below the chain, at the top and at the bottom of the ring."""
-    seg = chain_path(chain_circles(CAGE_DA)); out = []
-    def guide(c, d, L):
-        n = np.array([-d[1], d[0]]); o = lambda x, y: c + d * x + n * y; L2 = L / 2
-        face = [o(*q) for q in round_poly([(-L2, -.0088), (L2, -.0088), (L2 + .003, 0), (L2, .0088), (-L2, .0088), (-L2 - .003, 0)], .0040, 2)]; win = [o(*q) for q in round_poly([(-L2 * .55, -.0030), (L2 * .55, -.0030), (L2 * .55, .0030), (-L2 * .55, .0030)], .0028, 2)]
-        out.append(plate(np.array(face), [np.array(win)], ZC + .0052, ZC + .0076, .0006))
-        for sg in (1, -1):
-            bar_ = [o(*q) for q in ((-L2, sg * .0088), (L2, sg * .0088), (L2 * .82, sg * .0060), (-L2 * .82, sg * .0060))][::sg]; out.append(plate(np.array(bar_), [], ZC - .0095, ZC + .0058, 0))
-    a, b = seg[1][1]; d = (b - a) / np.linalg.norm(b - a); guide(a + d * .040, d, .026)          # lower run, just behind the ring
-    a, b = seg[-1][1]; d = (b - a) / np.linalg.norm(b - a); guide(b - d * .012, d, .022)         # where the chain comes down to the ring
+    """Upper guide: a cover with a window and sliders above and below the chain. Lower guide: a toothless roller behind the ring under a cover."""
+    seg = chain_path(chain_circles(CAGE_DA)); out = []; fr = lambda c, d: (lambda x, y: c + d * x + np.array([-d[1], d[0]]) * y)
+    a, b = seg[-1][1]; d = (b - a) / np.linalg.norm(b - a); o = fr(b - d * .012, d); L = .0150                                      # where the chain comes down to the ring
+    face = [o(*q) for q in round_poly([(-L, -.0085), (L * .8, -.0085), (L, -.0020), (L, .0062), (L * .7, .0100), (-L, .0100), (-L - .0030, .0010)], .0035, 2)]; win = [o(*q) for q in round_poly([(-L * .62, -.0030), (L * .55, -.0030), (L * .55, .0034), (-L * .62, .0034)], .0030, 2)]
+    out.append(plate(np.array(face), [np.array(win)], ZC + .0050, ZC + .0080, .0010, angle=32))
+    for s in (1, -1): out.append(plate(np.array([o(*q) for q in ((-L, s * .0092), (L * .8, s * .0092), (L * .7, s * .0062), (-L * .9, s * .0062))][::s]), [], ZC - .0095, ZC + .0056, 0))
+    a, b = seg[1][1]; d = (b - a) / np.linalg.norm(b - a); o = fr(a + d * .036, d); s = 1 if np.linalg.norm(o(0, .01)) > np.linalg.norm(o(0, -.01)) else -1; c = o(0, s * (.0110 + .0044))           # lower run, just behind the ring
+    out.append(lathe([(.0060, ZC - .0062), (.0118, ZC - .0060), (.0118, ZC - .0036), (.0104, ZC - .0030), (.0104, ZC + .0030), (.0118, ZC + .0036), (.0118, ZC + .0060), (.0060, ZC + .0062)], 16, (*c, 0), angle=30))
+    out.append(plate(outline(U2(cap2(c, .0800 * c / np.linalg.norm(c), .0074, .0066), (cap2(.0800 * c / np.linalg.norm(c), np.array([.0800 * math.cos(math.radians(-99)), .0800 * math.sin(math.radians(-99))]), .0060, .0052), .004)), c - .06, c + .08, tol=.0005), [], ZC + .0066, ZC + .0090, .0008, angle=32))
     return cat(out)
 
 
 def g_guide_bolts():
-    q = lambda r, d: (r * math.cos(math.radians(d)), r * math.sin(math.radians(d)), .0502)
-    return cat([bolt(q(.0290, d), (0, 0, 1), .0040, .0022, segs=9) for d in (75, 195, 315)] + [bolt((*q(.0818, d)[:2], .0660), (0, 0, 1), .0036, .0018, segs=9) for d in (-24, -52, -80)])
+    q = lambda r, d: (r * math.cos(math.radians(d)), r * math.sin(math.radians(d)), .0502); seg = chain_path(chain_circles(CAGE_DA)); a, b = seg[1][1]; d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); m = a + d * .036; s = 1 if np.linalg.norm(m + n * .01) > np.linalg.norm(m - n * .01) else -1; c = m + n * s * .0154
+    a, b = seg[-1][1]; d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); top = b - d * .012 + n * .0078
+    return cat([bolt(q(.0290, d_), (0, 0, 1), .0040, .0022, segs=8) for d_ in (75, 195, 315)] + [bolt((*q(.0818, d_)[:2], .0660), (0, 0, 1), .0036, .0018, segs=8) for d_ in (-18, -52, -84)] + [bolt((*c, ZC + .0088), (0, 0, 1), .0050, .0016, segs=9, tint='#a5a9ae')])
 
 
 def g_idler_guard():
@@ -1681,38 +1891,37 @@ def cyl_mesh(a, b, r, n):
 
 @cached
 def g_derailleur():
-    """Fixed part: hanger, upper knuckle with the cable stop, both links of the parallelogram with their pins, lower knuckle with the clutch."""
-    H = DER_H; lo, hi = A - .08, A + .05; out = [fin(plate(outline(U2(cap2(A, H, .0125, .0092), (circ2(H, .0108), .004)), lo, hi, tol=.0003), [], .0795, .0868, .0010), 'Metal', '#75787d')]
-    out.append(fin(lathe([(.0060, .0862), (.0114, .0862), (.0120, .0870), (.0120, .0946), (.0110, .0960), (.0085, .0960)], 22, (*H, 0), angle=30), 'Ano', ANO))
-    def link(a, b, ra, rb, th, win, col, finish='Ano'):                     # plate from a to b (3D points of its middle plane)
-        a, b = np.array(a), np.array(b); L = np.linalg.norm(b - a); x = (b - a) / L; y = np.cross([0, 0, 1.0], x); y /= np.linalg.norm(y); B = np.stack([x, y, np.cross(x, y)], 1); f = cap2((0, 0), (L, 0), ra, rb); q0, q1 = (-.03, -.03), (L + .03, .03)
-        w = [outline(cap2((L * .32, 0), (L * .70, 0), ra * win, rb * win), q0, q1, tol=.0002)] if win else []; g = fin(plate(outline(f, q0, q1, tol=.0002), w, -th / 2, th / 2, .0013).xf(B, a), finish, col)
-        pins = [fin(lathe([(.0030, 0), (.0030, .0006), (.0022, .0010), (0, .0010)], 8, p + B[:, 2] * th / 2, B[:, 2], angle=30), 'Metal', '#b9bcc0') for p in (a + x * .0005, b - x * .0005)] if win else []
-        return [g, *pins] + ([fin(plate(outline(cap2((L * .32, 0), (L * .70, 0), ra * win + .001, rb * win + .001), q0, q1, tol=.0004), [], -th / 2 + .0004, -th / 2 + .0016, 0).xf(B, a), 'Black', '#0e0f10')] if win else [])
-    out += link((*(H + [-.0075, -.0070]), .0918), (*(DG + [-.0092, .0120]), .0856), .0072, .0082, .0060, .46, '#63666b'); out += link((*(H + [.0048, -.0030]), .0808), (*(DG + [.0030, .0060]), .0748), .0076, .0084, .0060, 0, BLK, 'Satin')
-    n = 24; q = np.linspace(0, 2 * math.pi, n, endpoint=False); r = .0168 - .0008 * (np.arange(n) % 2) * (np.abs(np.mod(q + .9 + math.pi, 2 * math.pi) - math.pi) < 1.9)       # ribbed clutch housing
-    out.append(fin(plate(np.stack([r * np.cos(q), r * np.sin(q)], 1), [], .0655, .0846, .0020).move((*DG, 0)), 'Satin', BLK)); out.append(fin(lathe([(.0138, .0840), (.0138, .0862), (.0126, .0874), (.0095, .0874)], 24, (*DG, 0), angle=30), 'Ano', '#63666b'))
-    lever = fin(plate(outline(cap2((0, 0), (.0110, -.0060), .0038, .0028), (-.02, -.03), (.03, .02), tol=.0002), [], .0838, .0866, .0007).move((*(DG + [.0085, -.0110]), 0)), 'Ano', '#63666b')
-    stop = fin(cyl_mesh((*(H + [-.0085, -.0128]), .0905), (*(H + [-.0125, -.0215]), .0905), .0036, 10), 'Ano', ANO); return cat([*out, lever, stop])
+    """Fixed part: hanger, upper knuckle, both links of the parallelogram (the outer one is a broad forged body with a sunk panel), lower knuckle with the clutch and its switch."""
+    H = DER_H; lo, hi = A - .08, A + .05; out = [fin(plate(outline(U2(cap2(A, H, .0125, .0092), (circ2(H, .0108), .004)), lo, hi, tol=.0005), [], .0795, .0868, .0010), 'Metal', '#8d9095')]
+    out.append(fin(lathe([(.0060, .0862), (.0124, .0862), (.0132, .0872), (.0132, .0946), (.0120, .0962), (.0085, .0962)], 16, (*H, 0), angle=30), 'Ano', ANO))
+    def link(a, b, ra, rb, th, col, panel):                                 # body from a to b (3D points of its middle plane)
+        a, b = np.array(a), np.array(b); L = np.linalg.norm(b - a); x = (b - a) / L; y = np.cross([0, 0, 1.0], x); y /= np.linalg.norm(y); B = np.stack([x, y, np.cross(x, y)], 1); f = U2(cap2((0, 0), (L, 0), ra, rb), (circ2((L * .5, 0), (ra + rb) / 2 * .92), .010)); q0, q1 = (-.03, -.03), (L + .03, .03); o = outline(f, q0, q1, tol=.0004)
+        if not panel: return [fin(plate(o, [], -th / 2, th / 2, 0).xf(B, a), 'Satin', col)]
+        w = outline(lambda u, v: f(u, v) + .0036, q0, q1, tol=.0003); pins = [fin(lathe([(.0032, 0), (.0032, .0010), (.0024, .0016), (0, .0016)], 8, p + B[:, 2] * (th / 2 + .0002), B[:, 2], angle=30), 'Metal', '#b9bcc0') for p in (a, b)]
+        return [cut_edges(fin(plate(o, [], -th / 2, th / 2, .0020, angle=32).xf(B, a), 'Ano', col), '#c6c9cd', 'Ano', ax=B[:, 2]), fin(plate(w, [], th / 2 - .0006, th / 2 + .0006, .0005).xf(B, a), 'Satin', '#1b1c1e'), *pins]
+    out += link((*(H + [-.0080, -.0075]), .0918), (*(DG + [-.0084, .0118]), .0862), .0094, .0104, .0074, '#85888d', True); out += link((*(H + [.0048, -.0030]), .0808), (*(DG + [.0030, .0060]), .0748), .0076, .0084, .0060, BLK, False)
+    out.append(fin(lathe([(.0100, .0655), (.0172, .0655), (.0180, .0664), (.0180, .0800), (.0168, .0822), (.0140, .0828), (.0140, .0850), (.0128, .0864), (.0070, .0864)], 20, (*DG, 0), angle=30), 'Ano', ANO)); out.append(fin(lathe([(.0181, .0716), (.0184, .0719), (.0184, .0745), (.0181, .0748)], 20, (*DG, 0), angle=30), 'Ano', '#8d9095'))
+    lever = fin(plate(outline(cap2((0, 0), (.0125, -.0075), .0042, .0030), (-.02, -.03), (.03, .02), tol=.0003), [], .0818, .0850, .0007).move((*(DG + [.0095, -.0095]), 0)), 'Ano', '#8d9095')
+    stop = fin(cyl_mesh((*(H + [-.0085, -.0128]), .0905), (*(H + [-.0125, -.0215]), .0905), .0036, 9), 'Ano', '#5f6166'); return cat([*out, lever, stop])
 
 
 def g_derailleur_bits():
-    return cat([bolt((*DER_H, .0954), (0, 0, 1), .0066, .0018, segs=14, tint='#6f7277'), bolt((*DG, .0868), (0, 0, 1), .0062, .0014, segs=12, tint='#6f7277')])
+    return cat([bolt((*DER_H, .0956), (0, 0, 1), .0072, .0018, segs=12, tint='#a5a9ae'), bolt((*DG, .0858), (0, 0, 1), .0058, .0014, segs=10, tint='#a5a9ae')])
 
 
 def jockey(c):
     """Pulley of the cage with 12 low teeth, around c."""
-    w = [circle(.0042, 6, (.0136 * math.cos(q), .0136 * math.sin(q))) for q in np.arange(5) * 2 * math.pi / 5]; g = plate(teeth(N_JOCKEY, .0008, .30, .0034), w, ZC - .0014, ZC + .0014, 0, angle=25).tint('#1f2022')
-    return cat([on_finish(g, 'Satin'), on_finish(lathe([(.0064, ZC - .0032), (.0064, ZC + .0032)], 12).tint('#5d6167'), 'Brushed')]).move((*c, 0))
+    w = [circle(.0038, 6, (.0132 * math.cos(q), .0132 * math.sin(q))) for q in np.arange(5) * 2 * math.pi / 5]; g = plate(teeth(N_JOCKEY, .0008, .30, .0034), w, ZC - .0014, ZC + .0014, 0, angle=25).tint('#232427')
+    return cat([on_finish(g, 'Satin'), on_finish(lathe([(.0072, ZC - .0032), (.0072, ZC + .0032)], 12).tint('#8d9095'), 'Brushed')]).move((*c, 0))
 
 
 def g_cage():
-    """Short cage at the solved rest angle: two plates and the pulley bolts."""
+    """Short cage at the solved rest angle: two drilled plates and the pulley bolts."""
     G, Tp = DG, DT_; lo, hi = np.minimum(G, Tp) - .03, np.maximum(G, Tp) + .03; d = (Tp - G) / CAGE_L; s_ = np.array([-d[1], d[0]]); mid = (G + Tp) / 2; out = []
-    f2 = U2(cap2(G, Tp, .0100, .0080), (circ2(G, .0128), .006), (circ2(Tp, .0100), .006)); wn = [outline(cap2(mid - d * .0125, mid + d * .0135, .0056, .0046), lo, hi, tol=.0003)]; o = outline(f2, lo, hi, tol=.0003)
-    for z0, z1, c in ((ZC - .0064, ZC - .0044, '#3c3d41'), (ZC + .0044, ZC + .0064, '#75787d')): out.append(fin(plate(o, wn, z0, z1, .0006, angle=25), 'Ano', c))
-    pin = plate(outline(cap2(mid + s_ * .0100 - d * .004, mid + s_ * .0100 + d * .004, .0020, .0020), lo, hi, tol=.0003), [], ZC - .0050, ZC + .0050, 0); out.append(fin(pin, 'Satin', '#2b2c2f'))
-    out += [fin(bolt((*c, ZC + .0060), (0, 0, 1), .0052, .0014, segs=10, tint='#b9bcc0'), 'Metal') for c in (Tp,)]; return cat(out)
+    f2 = U2(cap2(G, Tp, .0104, .0084), (circ2(G, .0128), .006), (circ2(Tp, .0104), .006)); wn = [outline(cap2(mid + d * a, mid + d * b, ra, rb), lo, hi, tol=.0003) for a, b, ra, rb in ((-.0110, -.0010, .0060, .0056), (.0110, .0150, .0050, .0046))]; o = outline(f2, lo, hi, tol=.0004)
+    for z0, z1, c, e in ((ZC - .0066, ZC - .0044, '#3c3d41', '#5f6166'), (ZC + .0044, ZC + .0066, ANO, '#8d9095')): out.append(cut_edges(fin(lid(o, wn, z0, z1, .0006, back=True, angle=25), 'Ano', c), e, 'Ano'))
+    pin = plate(outline(cap2(mid + s_ * .0104 - d * .004, mid + s_ * .0104 + d * .004, .0020, .0020), lo, hi, tol=.0003), [], ZC - .0050, ZC + .0050, 0); out.append(fin(pin, 'Satin', '#2b2c2f'))
+    out += [fin(bolt((*c, ZC + .0062), (0, 0, 1), .0052, .0014, segs=9, tint='#b9bcc0'), 'Metal') for c in (Tp,)]; return cat(out)
 
 
 # ======================================================================================================================
@@ -1728,7 +1937,7 @@ SEC = [(0, 0), (.13, 0), (.28, -.0004), (.46, -.0014), (.64, -.0036), (.79, -.00
 
 def g_saddle():
     """Shell and padding in one. The cover carries the patch 'saddle': u along the bike, v across, measured on the surface."""
-    st = catm(SAD, 2); rows, vs = [], []; top = 10                              # points 0 to `top` of SEC are cover, the rest is the base
+    st = catm(SAD, 2); st = st[thin(np.c_[st[:, :3], st[:, 1] - .03 * st[:, 3], st[:, 2], st[:, 0]], .00022)]; rows, vs = [], []; top = 10                              # points 0 to `top` of SEC are cover, the rest is the base
     for (x_, y_, w_, k_) in st:
         ch = .0030 * np.clip(min((x_ + .249) / .03, (-.085 - x_) / .03), 0, 1); half = [(w_ * a, y_ + b * k_ - (ch if i == 0 else ch * .55 if i == 1 else ch * .08 if i == 2 else 0)) for i, (a, b) in enumerate(SEC)]
         rows.append([(x_, y, z) for z, y in half] + [(x_, y, -z) for z, y in half[-2:0:-1]]); h = np.array(half); s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(h, axis=0).T))]; vs.append(np.r_[s_, -s_[-2:0:-1], 0])
@@ -1771,20 +1980,39 @@ def g_saddle_clamp():
 # Brakes, hoses, guards
 # ======================================================================================================================
 CAL_TAN = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0.0]])                     # (x, z, y) -> caliper frame
-def g_caliper():
-    """Four-piston caliper, two bolted halves with an open window for the pads. Local: X tangential, Y outwards from the hub, Z axial, rotor plane z = 0."""
-    o = round_poly([(-.0265, -.0128), (.0265, -.0128), (.0318, -.0045), (.0306, .0110), (.0240, .0185), (.0150, .0185), (.0122, .0128), (-.0122, .0128), (-.0150, .0185), (-.0240, .0185), (-.0306, .0110), (-.0318, -.0045)], [.006, .006, .006, .007, .005, .003, .002, .002, .003, .005, .007, .006], 1); out = []
+
+
+def sticker(name, m, X_, Y_, k=1.0, box=(0, 0, 1, 1)):
+    """Flat piece `box` (u0, v0, u1, v1) of a patch, k times its size, its middle at m, text along X_, up along Y_."""
+    if ATLAS.get(name, ATLAS['fin_Black']) == ATLAS['fin_Black']: return Geo(np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3, 3)), np.zeros((0, 3, 2)), np.zeros((0, 3)))                 # this file has no such picture
+    w, h = PATCH[name][:2]; X_, Y_ = np.asarray(X_, float), np.asarray(Y_, float); a, b = (box[2] - box[0]) * w * k / 2, (box[3] - box[1]) * h * k / 2; m = np.asarray(m, float); n = np.cross(X_, Y_)
+    V = np.array([m - X_ * a - Y_ * b, m + X_ * a - Y_ * b, m + X_ * a + Y_ * b, m - X_ * a + Y_ * b]) + n / np.linalg.norm(n) * .0002; q = atlas_uv(name, np.array([box[0], box[2], box[2], box[0]]), np.array([box[1], box[1], box[3], box[3]]))
+    return Geo(V, [(0, 1, 2), (0, 2, 3)], None, np.array([q[[0, 1, 2]], q[[0, 2, 3]]])).normals().tint((1, 1, 1))
+
+
+def caliper_all():
+    """ZAPT: four-piston caliper of two bolted halves with an open window for the pads. Local: X tangential, Y outwards from the hub, Z axial, rotor plane z = 0. Returns the black body and everything with a colour of its own."""
+    o = round_poly([(-.0262, -.0142), (.0262, -.0142), (.0324, -.0068), (.0324, .0058), (.0262, .0180), (.0158, .0180), (.0128, .0126), (-.0128, .0126), (-.0158, .0180), (-.0262, .0180), (-.0324, .0058), (-.0324, -.0068)], [.004, .004, .005, .005, .004, .003, .002, .002, .003, .004, .005, .005], 1); i_ = outline(lambda x, y: poly2(o)(x, y) + .0030, (-.04, -.03), (.04, .03), tol=.0003)
+    A_ = lambda g: cut_edges(fin(g, 'Ano', ANO), '#8d9095', 'Metal'); body, bits = [], []
     for s in (-1, 1):
-        out += [plate(o, (), *sorted((s * .0022, s * .0142)), .0021), *[lathe([(.0102, .0136), (.0102, .0156), (.0092, .0166), (.0070, .0166), (.0064, .0156), (0, .0156)], 12, (x, .0005, 0), (0, 0, s), angle=30) for x in (-.0125, .0125)]]
-    out += [boxg((.0100, .0060, .0052), (x, .0151, 0)) for x in (-.0198, .0198)]
+        z = lambda a, b: sorted((s * a, s * b)); body += [lid(o, (), *z(.0021, .0118), .0014, up=s > 0, back=True), lid(i_, (), *z(.0100, .0146), .0016, up=s > 0)]
+        bits += [fin(lathe([(.0082, .0142), (.0082, .0158), (.0074, .0166), (.0050, .0166), (.0044, .0158), (0, .0158)] if s < 0 else [(.0082, .0142), (.0080, .0164), (0, .0164)], 10, (x, -.0042, 0), (0, 0, s), angle=30), 'Metal', '#a5a9ae') for x in (-.0112, .0112)]
+        bits.append(sticker('zapt', (0, .0072, s * .0146), (s, 0, 0), (0, 1, 0), .60, (.10, .22, .90, .78)))
+        bits += [fin(bolt((x, .0052, s * .0144), (0, 0, s), .0029, .0016, segs=7, sock=False), 'Metal', '#8d9095') for x in (-.0236, .0236)]
+    body += [boxg((.0092, .0062, .0052), (x, .0144, 0)) for x in (-.0208, .0208)]
     for sg in (-1, 1):                                                      # ears of the post mount, flat towards the disc
-        e = plate(outline(cap2((sg * .0270, -.0062), (sg * .0365, -.0065), .0070, .0082), (-.06, -.03), (.06, .03), tol=.0003), [], -.0034, .0075, .0012).xf(CAL_TAN); e.V[:, 2] = np.minimum(e.V[:, 2], -.0022); out.append(e)
-    out.append(lathe([(.0056, .0180), (.0060, .0188), (.0060, .0236), (.0052, .0244), (0, .0244)], 12, (.0205, 0, -.0078), (0, 1, 0), angle=30)); return cat(out)                                  # banjo
+        e = plate(outline(cap2((sg * .0270, -.0062), (sg * .0365, -.0065), .0070, .0082), (-.06, -.03), (.06, .03), tol=.0005), [], -.0034, .0075, .0012).xf(CAL_TAN); e.V[:, 2] = np.minimum(e.V[:, 2], -.0022); body.append(e)
+    bits.append(fin(lathe([(.0056, .0180), (.0060, .0188), (.0060, .0236), (.0052, .0244), (0, .0244)], 12, (.0205, 0, -.0078), (0, 1, 0), angle=30), 'Ano', '#5f6166'))                      # banjo
+    g = cat([fin(q, 'Ano', ANO) for q in body]); n, _ = face_normals(g.V, g.F); k = np.abs(n[:, 2]); m = (k > .30) & (k < .97) & (np.abs(g.V[g.F][..., 2]).min(1) > .0085); a = lambda q: Geo(g.V.copy(), g.F[q], g.N[q], g.UV[q], g.C)
+    b = a(m); b.UV = None; pads = [fin(plate([(-.0100, .0100), (.0100, .0100), (.0100, .0165), (.0072, .0205), (-.0072, .0205), (-.0100, .0165)], [circle(.0022, 6, (0, .0172))], z - .0005, z + .0005, 0), 'Metal', '#a5a9ae') for z in (-.0066, .0066)] + [fin(boxg((.0180, .0090, .0014), (0, .0145, z)), 'Metal', '#6a6458') for z in (-.0040, .0040)]
+    return a(~m), cat([fin(b, 'Ano', '#8d9095'), *bits, *pads, *[bolt((x, .0073, -.0065), (0, 1, 0), .0046, .0036, segs=8, tint='#b9bcc0') for x in (-.0365, .0365)], bolt((.0205, .0242, -.0078), (0, 1, 0), .0038, .0014, segs=8, tint='#b9bcc0')])
+def g_caliper(): return caliper_all()[0]
 
 
-def g_caliper_fins():
-    pads = [fin(boxg((.0215, .0110, .0011), (0, .0160, z)), 'Metal', '#a5a9ae') for z in (-.0074, -.0042, .0042, .0074)]; b = [bolt((x, .0073, -.0065), (0, 1, 0), .0046, .0036, segs=10, tint='#b9bcc0') for x in (-.0365, .0365)]
-    return cat([*pads, *b, bolt((.0205, .0242, -.0078), (0, 1, 0), .0038, .0014, segs=8, tint='#b9bcc0'), *[bolt((x, .0070, -.0140), (0, 0, -1), .0026, .0012, segs=7, tint='#8d9095', sock=False) for x in (-.0262, .0262)]])
+def g_caliper_fins(): return caliper_all()[1]
+
+
+def crank_z(x): return .0722 + .0086 * np.asarray(x, float) / .165          # middle of the arm: it leans outwards
 
 
 def fitting(p, d): return lathe([(.0045, 0), (.0045, .0055), (.0036, .0066), (.0036, .0105), (.0029, .0118)], 8, p, d)       # hose end on a caliper
@@ -1798,20 +2026,42 @@ def cal_xf(c, r, th, z):
 # A frame with its own swing lines ends the hose at CAL_IN (caliper space, coming along +x). The caliper stands on g_brake_bracket() with g_bracket_bolts(), or on feet of the frame at x +-.0365
 CAL_IN = (.0255, .0215, -.0078)
 CAL_R = cal_xf(A, .0860, math.radians(72), -.0630)
-_fd = SF * math.cos(math.radians(124)) + SU * math.sin(math.radians(124)); CAL_F = cal_xf(FA, .0860, math.atan2(_fd[1], _fd[0]), -.0405)
+_fd = SF * math.cos(math.radians(124)) + SU * math.sin(math.radians(124)); CAL_F = cal_xf(FA, .0860 + ROT_F - .0999, math.atan2(_fd[1], _fd[0]), -.0405)
 
 
+HOSE_BEND = {'hose0': ((.019, .697, .137), (.011, .677, .149)), 'hose1': ((-.034, .680, .070), (-.033, .677, .055))}      # fork space, for a port on the right / left side of the frame
+
+
+def hose_bend(h, port):
+    """Third control point of a hose that ends in the frame at `port` (bike space): with it the hose runs behind the right stanchion and clears crown, bar and stem by 5 mm or more."""
+    w, t, z = HOSE_BEND[h][0 if port[2] > 0 else 1]; return Q(t, w, z)
+
+
+def hose_start(h):
+    """First two control points: rear brake hose at the fitting of the right lever, shift cable at the barrel adjuster."""
+    if h == 'hose0': M3, o = lever_xf(); a = o + M3 @ np.array([-.0535, LEVER_LID[1], 0]); return [a, a - M3[:, 0] * .036]
+    M3, p, s = shifter_box(); L, k = SHIFT_TAIL; k = math.radians(k); d = -M3[:, 0] * math.cos(k) - M3[:, 1] * math.sin(k); a = p + M3 @ np.array([.004, .003, s * .0250]) + d * (L - .0050); return [a, a + d * .053]
+
+
+@cached
 def g_front_mount():
-    """Post mount on the left lower: a milled bracket for the caliper."""
-    f = U2(cap2((.0180, .0420), (-.0190, .0500), .0125, .0085), (cap2((-.0190, .0500), (-.0215, .1010), .0085, .0080), .010), (cap2((-.0215, .1010), (.0180, .1230), .0080, .0125), .010), (cap2((.0180, .0420), (.0180, .1230), .0125, .0125), .008))
-    lo, hi = (-.045, .02), (.050, .150); hole = outline(cap2((-.0020, .0690), (-.0010, .0930), .0068, .0062), lo, hi, tol=.0003); return fk(plate(outline(f, lo, hi, tol=.0005), [hole], -.0665, -.0560, .0014))
+    """Post mount on the left lower: two posts under the ears of the caliper, tied to the leg by a web."""
+    M3, o = CAL_F; c = lambda x, y, z=-.0066: to_fork(M3 @ np.array([x, y, z]) + o); a1, a0, b1, b0 = c(.0365, -.0036), c(.0365, -.0200), c(-.0365, -.0036), c(-.0365, -.0200)
+    L = lambda t, w=STW - .004, z=-STZ + .0060: np.array([w, t, z]); ta, tb = a1[1], b0[1] - .004
+    f = union(cyl(a0, a1, .0088, .0080, .0008), (cyl(L(ta - .010), a0, .0125, .0088, .003), .008), (cyl(b0, b1, .0088, .0080, .0008), .002), (cyl(L(tb), b0 + (b1 - b0) * .2, .0125, .0085, .003), .008), (cyl(L(tb), L(ta - .010), .0110, None, .003), .010), (cyl(b0, a0, .0062, .0058, .003), .010))
+    lo, hi = np.minimum(np.minimum(a0, b0), L(tb)) - .018, np.maximum(np.maximum(a1, b1), L(ta)) + .018; return fk(sculpt(f, lo, hi, .0013, 420, crease=28))
+
+
+def hose_heads():
+    """What the shared file says about the hoses: their points on the fork; the rig lays them over those of a frame file, so both always fit together."""
+    f = lambda p: [[round(float(v), 5) for v in q] for q in p]; return [{'p': f(c[:2]), 'c': f([hose_bend(k, (0, 0, 1)), hose_bend(k, (0, 0, -1))])} if k in HOSE_BEND else {'p': f(c)} for k, (a, b, r, c) in HOSES.items()]
 
 
 HOSES = {  # cubic Bezier control points: (node of the first two, node of the last two, radius, points in bike space)
-    'hose0': ('ForkUpper', 'Frame', .0027, [lv(.1840, .0265), lv(.1200, .0420), (.5080, .5560, -.0580), (.4640, .5190, -.0330)]),
-    'hose1': ('ForkUpper', 'Frame', .0024, [bar_at(.1300)[0] + [.0060, -.0230, 0], bar_at(.0700)[0] + [.0420, -.0330, 0], (.5160, .5480, -.0480), (.4560, .5080, -.0330)]),
-    'hose2': ('ForkUpper', 'ForkUpper', .0027, [lv(-.1840, .0265), lv(-.1100, .0560), Q(.6500, .0640, -.1160), Q(.5760, .0400, -.1100)]),
-    'hose3': ('ForkUpper', 'ForkLower', .0027, [Q(.5760, .0400, -.1100), Q(.4900, .0300, -.1120), Q(.3700, .0050, -.1080), Q(.2900, .0060, -.0960)]),
+    'hose0': ('ForkUpper', 'Frame', .0027, [*hose_start('hose0'), hose_bend('hose0', (0, 0, 1)), (.4640, .5190, .0330)]),
+    'hose1': ('ForkUpper', 'Frame', .0024, [*hose_start('hose1'), hose_bend('hose1', (0, 0, 1)), (.4560, .5080, .0330)]),
+    'hose2': ('ForkUpper', 'ForkUpper', .0027, [(hose_start('hose0')[0] * [1, 1, -1]), (hose_start('hose0')[1] * [1, 1, -1]), Q(.6500, .0640, -.1160), Q(.5710, .0400, -.1090)]),
+    'hose3': ('ForkUpper', 'ForkLower', .0027, [Q(.5710, .0400, -.1090), Q(.4900, .0330, -.1190), leg_pt(.3900, 128, .0130), leg_pt(.3050, 142)]),
 }
 
 
@@ -1822,14 +2072,15 @@ def g_hoses(): return cat([sweep(bez(c, 14), r, 5, caps=False, angle=100) for _,
 
 
 def g_lower_hose():
-    """Front brake hose along the left lower, and its clips."""
+    """Front brake hose down the back of the left lower, held by two bolted clips, and its fitting on the caliper."""
     M3, o = CAL_F; d = M3 @ np.array([.67, .74, 0]); p = M3 @ np.array([.0205, .0215, -.0078]) + o + d * .0050
-    c = catm([Q(.2900, .0060, -.0960), Q(.2400, .0070, -.0915), Q(.1900, .0060, -.0860), Q(.1660, .0040, -.0755), Q(.1450, .0035, -.0620), Q(.1280, .0070, -.0520), p + d * .0110], 4)
-    clip = [fk(boxg((.0120, .0080, .0070), (.0075, t, z), None, .0015)) for t, z in ((.2850, -.0955), (.1900, -.0870))]
-    return cat([sweep(c, .0027, 6, caps=False), fitting(p, d), *clip])
+    c = catm([leg_pt(.3050, 142), leg_pt(.2600, 150), leg_pt(.2150, 162), leg_pt(.1750, 178), leg_pt(.1480, 200, .0052), leg_pt(.1290, 222, .0090), p + d * .0130], 3); clip = []
+    for t, a in ((.2950, 144), (.2050, 165)):
+        q = leg_pt(t, a, .0022); n = leg_pt(t, a, .0100) - q; n /= np.linalg.norm(n); B = np.stack([np.cross([SU[0], SU[1], 0], n), [SU[0], SU[1], 0], n], 1); clip += [boxg((.0165, .0090, .0072), q, B, .0016).tint('#18191b'), fin(bolt(q + B[:, 0] * .0052 + n * .0034, n, .0024, .0012, segs=6, sock=False), 'Metal', '#a5a9ae')]
+    return cat([sweep(c[thin(c, .0002)], .0027, 6, caps=False, angle=100).tint('#18191b'), fitting(p, d).tint('#4a4c51'), *clip])
 
 
-def g_crown_clip(): return fk(boxg((.0110, .0110, .0100), (.0395, .5755, -.1075), None, .0015))
+def g_crown_clip(): return fk(boxg((.0120, .0130, .0110), (.0400, .5710, -.1080), None, .0018))
 
 
 def g_ports():
@@ -1850,7 +2101,7 @@ def g_swing_lines():
     def port(path, f):                                                      # grommet where the line comes through the skin of the stay
         d = f(path); i = int(np.argmax((d[:-1] < .0008) & (d[1:] >= .0008))); k = (.0008 - d[i]) / (d[i + 1] - d[i]); t = path[i + 1] - path[i]; n = grad(f, (path[i] + t * k)[None])[0]
         return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, path[i] + t * k, n / np.linalg.norm(n) + .45 * t / np.linalg.norm(t), angle=40)
-    return cat([sweep(sh, .0024, 6), port(sh, f_swing_side(True)), sweep(br, .0027, 6, caps=False), port(br, f_swing_side(False)), fitting(cal(*CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+    a, b = sh[thin(sh, .00025)], br[thin(br, .00025)]; return cat([sweep(a, .0024, 5, angle=100), port(sh, f_swing_side(True)), sweep(b, .0027, 5, caps=False, angle=100), port(br, f_swing_side(False)), fitting(cal(*CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
 
 
 @cached
@@ -1881,6 +2132,79 @@ BOLT = [(-.62, .95), (.38, .95), (.10, .22), (.66, .22), (-.42, -.95), (-.12, -.
 
 
 def bolt_mark(h, x=0.0, y=0.0): return [[(x + a * h / 1.9, y + b * h / 1.9) for a, b in BOLT]]             # h = height
+
+
+def thick(pts, t, closed=False):
+    """Polyline with mitred corners -> outline(s). closed: returns (outer, inner)."""
+    p = np.asarray(pts, float); n = len(p); d = np.diff(np.r_[p, p[:1]] if closed else p, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); m = np.stack([-d[:, 1], d[:, 0]], 1); L, R_ = [], []
+    for i in range(n):
+        a, b = (m[i - 1], m[i % len(m)]) if closed or 0 < i < n - 1 else ((m[0], m[0]) if i == 0 else (m[-1], m[-1])); q = a + b; q = q / max(q @ q / 2, .35) ; L.append(p[i] + q * t / 2); R_.append(p[i] - q * t / 2)
+    return (np.array(L), np.array(R_)) if closed else [np.array(L + R_[::-1])]
+
+
+def glyph(ch, w, t, c):
+    """(polygons, holes, width) of one letter of height 1: w width, t stroke, c cut corner."""
+    h, v = t / 2, t * .46; L, R_, B_, T_, M_ = h, w - h, v, 1 - v, .5; P_, H_ = [], []; mid = w / 2
+    def s(*p, th=t): P_.extend(thick(p, th))
+    def dg(a, b, th=None):                                                 # diagonal cut level at foot and top
+        k = (th or t * .96) * math.hypot(1, (b[0] - a[0]) / (b[1] - a[1])) / 2; P_.append(np.array([(a[0] - k, a[1]), (a[0] + k, a[1]), (b[0] + k, b[1]), (b[0] - k, b[1])]))
+    def loop(x0, y0, x1, y1, cs):                                          # ring with cut corners; cs: lower left, lower right, upper right, upper left
+        q = [(x0 + cs[0], y0), (x1 - cs[1], y0), (x1, y0 + cs[1]), (x1, y1 - cs[2]), (x1 - cs[2], y1), (x0 + cs[3], y1), (x0, y1 - cs[3]), (x0, y0 + cs[0])]; q = [a for i, a in enumerate(q) if i == 0 or np.hypot(a[0] - q[i - 1][0], a[1] - q[i - 1][1]) > 1e-6]
+        if np.hypot(q[0][0] - q[-1][0], q[0][1] - q[-1][1]) < 1e-6: q.pop()
+        a, b = thick(q, t * .96, True); o, i = (a, b) if np.ptp(a[:, 0]) > np.ptp(b[:, 0]) else (b, a); P_.append(o); H_.append(i)
+    base = {'İ': 'I', 'Ş': 'S', 'Ç': 'C', 'Ö': 'O', 'Ü': 'U', 'Ğ': 'G'}.get(ch, ch)
+    if base == 'I': w = t; s((h, 0), (h, 1))
+    elif base == 'T': s((0, T_), (w, T_)); s((mid, 0), (mid, 1))
+    elif base == 'H': s((L, 0), (L, 1)); s((R_, 0), (R_, 1)); s((L, M_), (R_, M_))
+    elif base == 'L': s((L, 1), (L, B_), (w, B_))
+    elif base == 'E': s((w, T_), (L, T_), (L, B_), (w, B_)); s((L, M_), (w * .92, M_))
+    elif base == 'F': s((w, T_), (L, T_), (L, 0)); s((L, M_), (w * .90, M_))
+    elif base == 'K': s((L, 0), (L, 1)); dg((L + t * .55, .36), (w - t * .66, 1)); dg((w - t * .62, 0), (L + t * 1.15, .60))
+    elif base == 'A': dg((t * .56, 0), (mid - t * .10, 1)); dg((w - t * .56, 0), (mid + t * .10, 1)); s((w * .24, .26), (w * .76, .26))
+    elif base == 'V': dg((mid - t * .10, 0), (t * .56, 1)); dg((mid + t * .10, 0), (w - t * .56, 1))
+    elif base == 'Y': dg((mid, .36), (t * .60, 1)); dg((mid, .36), (w - t * .60, 1)); s((mid, 0), (mid, .52))
+    elif base == 'N': s((L, 0), (L, 1)); s((R_, 0), (R_, 1)); dg((R_ - t * .05, 0), (L + t * .05, 1))
+    elif base == 'M': s((L, 0), (L, 1)); s((R_, 0), (R_, 1)); dg((mid, .22), (L + t * .10, 1)); dg((mid, .22), (R_ - t * .10, 1))
+    elif base == 'm': w = w * 1.15; R_ = w - h; s((L, 0), (L, .74)); s((L, .74 - v), (R_ - c * .6, .74 - v), (R_, .74 - v - c * .6), (R_, 0)); s((w / 2, 0), (w / 2, .74 - v))
+    elif base == 'X': dg((t * .6, 0), (w - t * .6, 1)); dg((w - t * .6, 0), (t * .6, 1))
+    elif base == 'Z': s((0, T_), (w, T_)); s((0, B_), (w, B_)); dg((t * .74, t * .5), (w - t * .74, 1 - t * .5))
+    elif base in 'O0': loop(L, B_, R_, T_, (c,) * 4)
+    elif base == 'D': loop(L, B_, R_, T_, (0, c * 1.3, c * 1.3, 0))
+    elif base == 'P': s((L, 0), (L, 1)); loop(L, .40, R_, T_, (0, c, c, 0))
+    elif base == 'R': s((L, 0), (L, 1)); loop(L, .42, R_, T_, (0, c, c, 0)); dg((w - t * .60, 0), (w * .46, .44))
+    elif base == 'B': loop(L, B_, R_, .52, (0, c, c, 0)); loop(L, .52, R_ - t * .12, T_, (0, c, c, 0))
+    elif base == 'U': s((L, 1), (L, B_ + c), (L + c, B_), (R_ - c, B_), (R_, B_ + c), (R_, 1))
+    elif base == 'C': s((w, T_), (L + c, T_), (L, T_ - c), (L, B_ + c), (L + c, B_), (w, B_))
+    elif base == 'G': s((w, T_), (L + c, T_), (L, T_ - c), (L, B_ + c), (L + c, B_), (R_, B_), (R_, .50), (w * .50, .50))
+    elif base == 'S': s((w * .97, T_), (L + c, T_), (L, T_ - c), (L, M_ + c), (L + c, M_), (R_ - c, M_), (R_, M_ - c), (R_, B_ + c), (R_ - c, B_), (w * .03, B_))
+    elif base == '1': s((0, .80), (w * .34, T_), (w * .34 + h, T_)); s((w * .34 + h, 0), (w * .34 + h, 1)); w = w * .34 + t
+    elif base == '2': s((0, T_), (R_ - c, T_), (R_, T_ - c), (R_, M_ + c), (R_ - c, M_), (L + c, M_), (L, M_ - c), (L, B_), (w, B_))
+    elif base == '3': s((0, T_), (R_ - c, T_), (R_, T_ - c), (R_, B_ + c), (R_ - c, B_), (0, B_)); s((w * .22, M_), (R_, M_))
+    elif base == '4': s((L, 1), (L, .34), (w, .34)); s((R_ - t * .22, 0), (R_ - t * .22, .72))
+    elif base == '5': s((w * .97, T_), (L, T_), (L, .54), (R_ - c, .54), (R_, .54 - c), (R_, B_ + c), (R_ - c, B_), (0, B_))
+    elif base == '6': loop(L, B_, R_, .54, (c,) * 4); s((w * .94, T_), (L + c, T_), (L, T_ - c), (L, .30))
+    elif base == '7': s((0, T_), (w, T_)); dg((w * .34, 0), (w - t * .66, 1 - t * .5))
+    elif base == '8': loop(L, B_, R_, .52, (c,) * 4); loop(L + t * .06, .52, R_ - t * .06, T_, (c,) * 4)
+    elif base == '9': loop(L, .46, R_, T_, (c,) * 4); s((w * .06, B_), (R_ - c, B_), (R_, B_ + c), (R_, .70))
+    elif base == '.': w = t; P_.append(np.array([(0, 0), (t, 0), (t, t), (0, t)]))
+    elif base == '-': w = w * .62; s((0, M_), (w, M_))
+    elif base == '×': w = w * .72; dg((t * .6, .14), (w - t * .6, .72)); dg((w - t * .6, .14), (t * .6, .72))
+    elif base == '>': w = w * .70; dg((t * .5, .06), (w - t * .5, .50)); dg((w - t * .5, .50), (t * .5, .94))
+    elif base == ' ': w = w * .55
+    else: raise SystemExit(f'no letter {ch!r}')
+    if ch == 'İ': P_.append(np.array([(0, 1.14), (t, 1.14), (t, 1.14 + t * .9), (0, 1.14 + t * .9)]))
+    elif ch in 'ÖÜ': P_.extend(np.array([(x, 1.12), (x + t, 1.12), (x + t, 1.12 + t * .85), (x, 1.12 + t * .85)]) for x in (w * .5 - t * 1.35, w * .5 + t * .35))
+    elif ch in 'ŞÇ': P_.append(np.array([(mid - t * .30, -.05), (mid + t * .60, -.05), (mid + t * .15, -.27), (mid - t * .65, -.27)]))
+    return P_, H_, w
+
+
+def lettering(text, h, x=0.0, y=0.0, wide=.62, t=.19, cut_=.13, gap=.13, slant=0.0, align=0.0):
+    """Text of height h with its foot at y -> (polygons, holes, width) in metres. wide, t, cut_, gap: letter width, stroke, cut corner and distance in heights; slant: shift in x per y;
+    align: 0 = begins at x, .5 = centred on x, 1 = ends there."""
+    P_, H_, u = [], [], 0.0
+    for i, ch in enumerate(text):
+        a, b, w = glyph(ch, wide * (1.22 if ch in 'M' else 1.0), t, cut_); f = lambda q: np.c_[(q[:, 0] + u + slant * q[:, 1]) * h, q[:, 1] * h]; P_ += [f(q) for q in a]; H_ += [f(q) for q in b]; u += w + gap
+    u = (u - gap) * h; o = np.array([x - align * u, y]); return [q + o for q in P_], [q + o for q in H_], u
 
 
 def bar4(x, y, w, h, slant=.45):
@@ -2106,37 +2430,43 @@ def save_mask(M, path):
 
 
 # ---- fork, rims, tyres, small decals -----------------------------------------------------------------------------------
-LEG_ROWS = [(-.0350, 0, .0196), (.0150, 0, .0215), (.0700, 0, .0226), (.1500, 0, .0226), (.2300, 0, .0231), (.2850, 0, .0238), (.3120, 0, .0254), (.3450, 0, .0258)]
+LEG_ROWS = [(-.0385, 0, .0186), (-.0230, 0, .0206), (.0050, 0, .0228), (.0400, 0, .0238), (.1000, 0, .0242), (.1800, 0, .0245), (.2500, 0, .0250), (.2920, 0, .0258), (.3130, 0, .0274), (.3480, 0, .0278)]
 FORK_STRIPS = [Strip('leg', [(t, w, sd * STZ, q, q) for t, w, q in LEG_ROWS], sd, True) for sd in (1, -1)]
 
 
 def fork_paint(gs, size=1024):
-    """Lowers: a long broken slash down both legs. Works in a frame with x = up the leg, y = backwards from its axis."""
-    st = FORK_STRIPS; loc = []; tags = []; tris = [[], []]
+    """Lowers: dark legs, a slanted field in the main colour at the top, the name along the leg and thin bars. Works in a frame with x = up the leg, y = backwards from its axis.
+    The two sides are mirror images, only the lettering is turned so that it reads from below upwards on both."""
+    st = FORK_STRIPS; loc = []; tags = []; tris = [[], []]; fa, fl = tube(arch_ctrl(), lat=(1, 0, 0), n=10), f_leg()
     for g in gs:
         q = g.V - [S0[0], S0[1], 0]; l = Geo(np.stack([q[:, 0] * SU[0] + q[:, 1] * SU[1], STW - (q[:, 0] * SF[0] + q[:, 1] * SF[1]), q[:, 2]], 1), g.F); c = l.V[l.F].mean(1); d = np.stack([np.where(c[:, 2] * a.side > 0, a.dist(c), 9) for a in st], 1)
-        t = np.where((d.min(1) < .0045) & (c[:, 0] > .004) & (c[:, 0] < .342), d.argmin(1), -1); loc.append(l); tags.append(t)
-    for i in (0, 1): a = np.concatenate([st[i].uv(l.V[l.F][t == i], None) for l, t in zip(loc, tags) if (t == i).any()], 1); tris[i] = [a[0], np.clip(a[1], -.0505, .0505)]
+        p = np.c_[STW - c[:, 1], c[:, 0], np.abs(c[:, 2])]; leg = chunked(fl, p) < chunked(fa, p)
+        t = np.where(leg & (d.min(1) < .0048) & (c[:, 0] > .004) & (c[:, 0] < .345), d.argmin(1), -1); loc.append(l); tags.append(t)
+    for i in (0, 1): a = np.concatenate([st[i].uv(l.V[l.F][t == i], None) for l, t in zip(loc, tags) if (t == i).any()], 1); tris[i] = [a[0], np.clip(a[1], -.0535, .0535)]
     D, pos = pack(st, tris, size, plain=32); M = np.zeros((size, size, 3), np.float32); px = 1.5 / D
     for i, a in enumerate(st):
-        s0, h0, cx, cy, w, h = pos[i]; S, hh = np.meshgrid(s0 + (np.arange(w) + .5) / D, h0 + (np.arange(h) + .5) / D); m = np.zeros((*S.shape, 3)); put = lambda k, *p: over(m, k, raster(p, (), 2 / px)(S, hh))
-        # hh > 0: towards the back of the leg. The slash starts behind the wiper, comes round the outside and ends in front of the axle
-        put(2, [(.345, .0440), (.345, -.0098), (.154, -.0098), (.170, -.0206), (.030, -.0384), (.118, .0100), (.100, .0230)]); put(1, [(.345, .0440), (.345, -.0072), (.150, -.0074), (.166, -.0179), (.046, -.0330), (.118, .0100), (.100, .0230)])
-        put(3, [(.318, .0150), (.172, .0040), (.306, .0070)]); put(2, bar4(.3260, .0125, .0050, .0085, 1.4)); M[cy:cy + h, cx:cx + w] = m
+        s0, h0, cx, cy, w, h = pos[i]; S, hh = np.meshgrid(s0 + (np.arange(w) + .5) / D, h0 + (np.arange(h) + .5) / D); m = np.zeros((*S.shape, 3)); put = lambda k, *p, holes=(): over(m, k, raster(p, holes, 2 / px)(S, hh)); sg = 1 if i == 0 else -1
+        def text(k, s, h, x, y, **kw):                                      # reads upwards; the heads of the letters point to the left as seen from outside
+            P_, Q_, u = lettering(s, h, 0, 0, **kw); f = lambda q: np.c_[x + q[:, 0], y + sg * (q[:, 1] - h / 2)]; put(k, *[f(q) for q in P_], holes=[f(q) for q in Q_]); return u
+        k = .62; edge = lambda s, y: s + k * y                              # slanted lines, higher towards the back
+        band = lambda c, a_, b_, y0=-.0215, y1=.0470: put(c, [(edge(a_, y0), y0), (edge(b_, y0), y0), (edge(b_, y1), y1), (edge(a_, y1), y1)])
+        band(1, .2560, .40); band(2, .2445, .2500); band(1, .2355, .2395); band(1, .2285, .2308)
+        u = text(3, 'KARGI', .0250, .0660, .0, wide=.72, t=.20, slant=.22 * sg, gap=.15, cut_=.15); text(2, '40', .0250, .0660 + u + .0110, .0, wide=.70, t=.20, slant=.22 * sg, gap=.15, cut_=.15)
+        text(3, 'DH 200', .0062, .2700, .0, wide=.72, t=.18, slant=.22 * sg, gap=.18)
+        M[cy:cy + h, cx:cx + w] = m
     for k in range(1, 4): M[size - 32:, k * 32:(k + 1) * 32] = np.eye(3)[k - 1]
     for g, l, t in zip(gs, loc, tags): paint_uv(l, st, D, pos, size, t, 32); g.UV = l.UV
     return gs, M
 
 
-RIM_REP = 3                                           # decal repeats per turn, as in g_rim
+RIM_REP = 4                                           # stickers per turn and side
 
 
-def rim_mask(w=1024, h=64):
-    """One repeat: length 2 pi .296 / RIM_REP, height .0178 m. Row 0 is the inner edge, the flat wall starts at a third. One quiet group per repeat: a thin
-    line that swells into a wedge, two bars in the accent colour; the rest of the rim stays bare."""
-    L, H = 2 * math.pi * .296 / RIM_REP, .0178; X, Y = np.meshgrid((np.arange(w) + .5) / w * L, (np.arange(h) + .5) / h * H); M = np.zeros((h, w, 3), np.float32); px = L / w * 1.5; m = .0112
-    put = lambda k, *p: over(M, k, raster(p, (), 2 / px)(X, Y))
-    put(3, [(.070, m - .0032), (.196, m - .0040), (.2005, m + .0024), (.150, m + .0010)]); put(2, bar4(.2110, m - .0008, .0085, .0064, .7)); put(1, bar4(.2235, m - .0008, .0050, .0064, .7)); return M
+def rim_mask(w=2048, h=96):
+    """One of RIM_REP repeats: length 2 pi .2923 / RIM_REP, height of the section of the rim (.021 m); row 0 is the spoke bed, the flat wall begins at .43. The name in the lettering colour between a wedge and bars in the paint's colours."""
+    L, H = 2 * math.pi * .2923 / RIM_REP, RIM[0][0] - RIM[4][0]; X, Y = np.meshgrid((np.arange(w) + .5) / w * L, (np.arange(h) + .5) / h * H); M = np.zeros((h, w, 3), np.float32); px = L / w; m = .0149; e = .0040
+    put = lambda k, p, holes=(): over(M, k, raster(p, holes, 1.3 / px)(X, Y)); P_, Q_, u = lettering('HALKA', .0084, L / 2, m - .0042, wide=1.05, t=.23, gap=.26, slant=.35, cut_=.16, align=.5); put(3, P_, Q_); x0, x1 = L / 2 - u / 2, L / 2 + u / 2
+    put(1, [[(x1 + .0070, m - e), (x1 + .0980, m - e), (x1 + .0940, m - e * .1), (x1 + .0100, m + e)]]); put(2, ticks(x1 + .1040, m - .0010, .0030, .0058, .0056, 3, .35, .12)); put(1, [[(x0 - .0070, m + e), (x0 - .0980, m + e), (x0 - .0940, m + e * .1), (x0 - .0100, m - e)]]); put(2, ticks(x0 - .1040 - .0112, m + .0010, .0030, .0058, .0056, 3, .35, .12)); return M
 
 
 
@@ -2168,24 +2498,19 @@ def d_can():
 
 
 def d_crank():
-    w, h = PATCH['crank'][:2]; z = lambda x: .0842 + .0400 * (x - .045) + .0005
-    g = decal('crank', lambda u, v: np.stack([.0480 + u * w, (v - .5) * h, z(.0480 + u * w)], -1), 1, 1, lambda p: np.tile([0, 0, 1.0], (len(p), 1))); return cat([g, g.copy().xf(np.diag([-1, 1, -1.0]))])
+    """The name in the pocket of either arm."""
+    out = []; m = lambda x: np.array([x, 0, float(crank_z(x)) + .0040 * (1 - .16 * x / .165)]); X_ = m(.14) - m(.04); X_ /= np.linalg.norm(X_); g = sticker('crank', m(.0850), X_, (0, 1, 0)); return cat([g, g.copy().xf(np.diag([-1, 1, -1.0]))])
 
 
 def d_bar():
     """Marks on the bar left and right of the stem, seen from the saddle."""
-    w, h = PATCH['bar'][:2]; out = []
+    w, h = PATCH['bar'][:2]; g = g_bar(); c = catm(BAR, 12); out = []
     for sg in (1, -1):
-        def fn(u, v):
-            z = sg * (.1050) + (u - .5) * w; q = np.array([bar_at(k)[0] for k in z.ravel()]).reshape(*z.shape, 3); r = np.interp(np.abs(z), [.034, .100, .125], [.0175, .0122, .0111]) + .00025; a = math.radians(118) - (v - .5) * h / r
-            return q + np.stack([r * np.cos(a), r * np.sin(a), 0 * r], -1)
-        out.append(decal('bar', fn, 7, 3, lambda p: np.tile([math.cos(math.radians(118)), math.sin(math.radians(118)), 0], (len(p), 1))))
+        def at(P):
+            z = P[:, 2] * sg; m = np.stack([np.interp(z, c[:, 2], c[:, k]) for k in (0, 1)], 1); o = P[:, :2] - m; r = np.interp(np.clip(z, 0, None), [.034, .100, .125], [.0175, .0122, .0111]); a = np.arctan2(o[:, 1], o[:, 0]); d = (math.radians(118) - a + math.pi) % (2 * math.pi) - math.pi
+            return sg * (P[:, 2] - sg * .1050) * (1 if sg > 0 else -1) / w + .5, d * r / h + .5, np.c_[o / np.linalg.norm(o, axis=1, keepdims=True), 0 * z]
+        out.append(printed('bar', g, at))
     return cat(out)
-
-
-def d_fender():
-    w, h = PATCH['fender'][:2]
-    return fk(decal('fender', lambda u, v: fender_pt(109.5 - (v - .5) * h / FEN_R * 180 / math.pi, (u - .5) * w / np.interp(109.5 - (v - .5) * h / FEN_R * 180 / math.pi, [98, 110, 124], [.0425, .0440, .0400]), .0005), 8, 5, lambda p: np.tile([0, 1.0, 0], (len(p), 1))))
 
 
 
@@ -2213,41 +2538,53 @@ class Art:
 
 
 def art_tyre(i):
-    """Sidewall strip i; Y = 0 at the rim, X clockwise seen from the right. Moulded ribs and blocks and one thin line."""
-    p = Art(f'tyre{i}', '#36373a', .84); hot, dim, line = '#a9abad', '#5b5d61', '#4a4b4f'; X, Y = p.X, p.Y
-    for y in (.0035, .0275): p.ink(p.cov(np.abs(Y - y) - .0005), line, z=.0004)                                  # moulding lines
-    k = np.sin(X / p.W * 2 * math.pi * 60) > .2; p.ink(p.cov(np.abs(Y - .0368) - .0011) * k * .55, dim)
-    p.ink(p.cov(np.abs(Y - .0252) - .00045), '#85878a', z=.0002); a, b = .0070, .0222; m, h = (a + b) / 2, b - a
-    if i % 2 == 0:                                                          # raised blocks, tone on tone: one long dagger and shorter ones behind it
-        p.put([[(.030, a), (.150, a), (.159, b), (.100, b)]], dim, z=.0006); p.put(ticks(.1665, m, .0092, h, .0145, 5, .6, .16), dim, z=.0006)
-    else:                                                                   # ribs
-        q = X - .6 * (Y - m); c = (np.floor(q / .0052) + .5) * .0052; e = np.interp(c, [0, .06, p.W - .06, p.W], [.15, .55, .55, .15]) * .0052; top = np.interp(c, [0, .5 * p.W, p.W], [h / 2, h * .28, h / 2]); p.ink(p.cov(np.maximum(np.abs(q - c) - e / 2, np.abs(Y - m) - top)), line, z=.0005)
+    """Sidewall strip i; Y = 0 at the rim, X clockwise seen from its own side. 0: the name in matt print, 1: moulded ribs, 2: size, direction of turn. Fine ribs next to the rim and a moulded edge below the knobs on all of them."""
+    p = Art(f'tyre{i}', '#343537', .90); hot, dim, line = '#a8a59c', '#4b4c4e', '#3f4042'; X, Y = p.X, p.Y; W = p.W; rng = np.random.default_rng(8 + i)
+    p.c *= (1 + .10 * (rng.random(X.shape) - .5))[..., None]
+    for y in np.arange(.0014, .0070, .0014): p.ink(p.cov(np.abs(Y - y) - .00035), line, z=.00035)                                                      # rings of the bead
+    p.ink(p.cov(np.abs(Y - .0085) - .0005), '#48494b', z=.0005); p.ink(p.cov(np.abs(Y - .0312) - .0006), '#48494b', z=.0006)
+    q = X * 60 / W; c = np.mod(q, 1) - .5; p.ink(p.cov((np.abs(c) - .30) * W / 60) * p.cov(np.abs(Y - .0347) - .0022), line, z=.0006)                   # short ribs under the side knobs: always a whole number of them
+    def text(s, h, x, y, col, z, rough=None, **k): P_, H_, _ = lettering(s, h, x, y, **k); p.ink(p.mask(P_, holes=H_), col, rough=rough, z=z)
+    if i == 0:
+        text('TIRTIK', .0158, W / 2 + .0035, .0113, hot, .0002, .82, wide=1.30, t=.27, slant=.30, gap=.20, cut_=.16, align=.5)
+        for sg in (1, -1): p.put(ticks(W / 2 + sg * .0905 - (0 if sg > 0 else .0240), .0192, .0046, .0158, .0080, 4, .30, .0), '#5d5e60', rough=.8, z=.0005)
+    elif i == 1:
+        s = W / 44; q = X - .55 * (Y - .0198); c = (np.floor(q / s) + .5) * s; p.ink(p.cov(np.maximum(np.abs(q - c) - s * .27, np.abs(Y - .0198) - .0085)), dim, z=.0006)
+    else:
+        text('27.5×2.50', .0070, W * .5, .0164, '#77766f', .0002, .84, wide=.72, t=.17, slant=.12, align=1.12); text('DH', .0070, W * .5, .0164, '#77766f', .0002, .84, wide=.72, t=.17, slant=.12, align=-.6); text('DÖNÜŞ >', .0046, W * .5 + .040, .0176, dim, .0004, wide=.70, t=.17)
+        for x0, x1 in ((.006, .040), (W - .040, W - .006)): p.ink(p.cov(np.maximum(np.abs(X - (x0 + x1) / 2) - (x1 - x0) / 2, np.abs(np.abs(Y - .0198) - .0042) - .0006)), dim, z=.0005)
     return p
 
 
-def art_knob(i):
-    """Knob tops: X along the rolling direction, Y outwards. Worn, lighter edges, a leading edge ground down, open sipes."""
-    p = Art(f'knob{i}', '#37383a', .88); X, Y = p.X, p.Y; e = np.minimum(np.minimum(X, p.W - X), np.minimum(Y, p.H - Y)); rng = np.random.default_rng(3 + i); from_ = np.clip(1 - e / .0014, 0, 1)
-    p.c *= (1 + .10 * (rng.random(X.shape) - .5))[..., None]; p.ink(from_ * .75, '#57585b', .80, z=-.0004); p.ink(np.clip(1 - (p.W - X) / .0045, 0, 1) * .35, '#57585b')
-    cuts = [np.maximum(np.abs(X - p.W * q), .0012 - Y) for q in (.35, .64)] if i == 0 else [np.maximum(np.abs(Y - p.H * .50), np.abs(X - p.W * .46) - p.W * .36)]
-    for d in cuts: p.ink(p.cov(d - .00050), '#0c0c0d', .95, z=-.0012)
+def art_tread():
+    """Tops of the six kinds of knobs, each where TREAD puts it: worn, slightly lighter and rounded edges, the front edge ground down, open sipes, a grain that breaks the light."""
+    p = Art('tread', '#313234', .90); X, Y = p.X * 1e3, p.Y * 1e3; rng = np.random.default_rng(3); g = rng.random(X.shape); from scipy.ndimage import gaussian_filter as gf; g = gf(g, .8); g = (g - g.mean()) / g.std(); p.c *= (1 + .035 * g)[..., None]; p.z += g * 2.0e-5
+    for n, (_, _, poly, ramp, (ox, oy)) in TREAD.items():
+        P0 = np.array(poly) + (ox, oy); d = poly2(P0)(X.ravel(), Y.ravel()).reshape(X.shape); ins = d < .8; e = np.clip(1 + d / 1.1, 0, 1); p.c += (ins * .7 * e ** 2)[..., None] * (np.array(bkit.lin('#5a5b5d')) - p.c); p.z -= ins * e ** 2 * .00045; c = P0.mean(0)
+        sipe = lambda a, b, w=.50: p.ink(np.clip(.5 - (np.hypot(X - a[0] - (b[0] - a[0]) * np.clip(((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1), Y - a[1] - (b[1] - a[1]) * np.clip(((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)) - w) / (p.px * 1e3), 0, 1), '#0b0b0c', .95, z=-.0011)
+        o = np.array((ox, oy)); at_ = lambda *q: o + q
+        if n == 'c1': sipe(at_(-1.6, 3.6), at_(-2.6, 16.5), .55)
+        elif n == 'c2': sipe(at_(4.0, 7.4), at_(-10.5, 8.2), .55)
+        elif n[0] == 't': a = math.radians(27 if n == 't1' else -17); u = np.array([math.cos(a), math.sin(a)]); sipe(c - u * 5.0, c + u * 5.0)
+        elif n == 's1': sipe(at_(-7.2, 29.4), at_(7.4, 29.4))
+        else: sipe(at_(-.2, 23.4), at_(-.2, 30.2), .55)
     return p
 
 
 def art_rotor():
-    """An eighth of the brake track; Y = radius - ROT0. Used steel, drilled in slanted rows of three with a slot between the rows."""
-    p = Art('rotor', '#9c9fa4', .32, 1.0); X, Y = p.X, p.Y; rng = np.random.default_rng(5); n = p.X.shape[0]; ring_ = np.interp(np.arange(n), np.arange(0, n, 1.7), rng.normal(0, 1, len(np.arange(0, n, 1.7))))[:, None]
-    p.c *= (1 + .10 * ring_)[..., None]; p.r += .05 * ring_; p.z += .00001 * ring_; p.ink(np.clip((.0052 - Y) / .0010, 0, 1), '#5a5d62', .46)                                                # turned shoulder outside the pads' reach
+    """An eighth of the brake track; Y = radius - ROT0. Used steel, drilled in slanted rows with slots between them, waves cut into the outer edge."""
+    p = Art('rotor', '#c3c6ca', .27, 1.0); X, Y = p.X, p.Y; rng = np.random.default_rng(5); n = p.X.shape[0]; ring_ = np.interp(np.arange(n), np.arange(0, n, 1.7), rng.normal(0, 1, len(np.arange(0, n, 1.7))))[:, None]
+    p.c *= (1 + .07 * ring_)[..., None]; p.r += .05 * ring_; p.z += .00001 * ring_; p.ink(np.clip((.0052 - Y) / .0010, 0, 1), '#75787d', .42)                                                # turned shoulder outside the pads' reach
     s = p.W / 4; d = np.full(X.shape, 9.0)
-    for y, r, off in ((.0076, .0018, .00), (.0122, .0021, .20), (.0168, .0018, .40)): q = np.mod(X - off * s + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(q, Y - y) - r)
-    u = np.mod(X - .62 * s - (Y - .0095) * .55 + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(u, np.maximum(np.abs(Y - .0105) - .0030, 0)) - .0010)
+    for y, r, off in ((.0078, .0018, .00), (.0122, .0020, .20), (.0163, .0017, .40)): q = np.mod(X - off * s + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(q, Y - y) - r)
+    u = np.mod(X - .62 * s - (Y - .0095) * .55 + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(u, np.maximum(np.abs(Y - .0105) - .0030, 0)) - .0010); w = np.mod(X - .02 * s + s / 2, s) - s / 2; d = np.minimum(d, np.hypot(w, Y - (.0999 - ROT0) - .0062) - .0080)              # every wave is the edge of a circle
     p.ink(p.cov(d - .0005) * .6, '#3b3d41'); p.a = p.cov(-d); return p
 
 
 def art_link():
     """Chain plate with its two pins; X = 0 at the left end."""
-    p = Art('link', '#8c8f95', .34, .95); X, Y = p.X - .0045, p.Y - .0045; L = PITCH; h = np.interp(X, [-.0045, 0, L / 2, L, L + .0045], [.0045, .0045, .0034, .0045, .0045]); e = np.minimum(h - np.abs(Y), np.minimum(np.where(X < 0, .0045 - np.hypot(X, Y), 9), np.where(X > L, .0045 - np.hypot(X - L, Y), 9)))
-    p.ink(np.clip(1 - e / .0007, 0, 1), '#c6c9cd', .24, z=-.0002)
+    p = Art('link', '#a6a9ae', .40, .95); X, Y = p.X - .0045, p.Y - .0045; L = PITCH; h = np.interp(X, [-.0045, 0, L / 2, L, L + .0045], [.0045, .0045, .0034, .0045, .0045]); e = np.minimum(h - np.abs(Y), np.minimum(np.where(X < 0, .0045 - np.hypot(X, Y), 9), np.where(X > L, .0045 - np.hypot(X - L, Y), 9)))
+    p.ink(np.clip(1 - e / .0007, 0, 1), '#d6d8db', .30, z=-.0002)
     for x in (0, L): d = np.hypot(X - x, Y); p.ink(p.cov(np.abs(d - .0023) - .0003), '#34363a', .5); p.ink(p.cov(d - .0019), '#b9bcc1', .22, z=.0002); p.ink(p.cov(d - .0008), '#6d7075')
     return p
 
@@ -2272,7 +2609,13 @@ def art_grip():
     """X along the bar from the inside, Y once around (0 = towards the top)."""
     p = Art('grip', '#26272a', .80); X, Y = p.X, p.Y; s = .0066; a, b = np.mod(X + Y, s) - s / 2, np.mod(X - Y, s) - s / 2; dia = np.minimum(np.abs(a), np.abs(b)); palm = p.cov(np.abs(Y - p.H * .25) - p.H * .235)
     p.ink(palm * p.cov(.0011 - dia) * 1.0, '#303135', .72, z=.0008); rib = p.cov(np.abs(np.mod(X, .0046) - .0023) - .0013); p.ink((1 - palm) * rib, '#303135', .72, z=.0010)
-    pad = np.maximum(np.abs(X - p.W * .5) - .0230, np.abs(Y - p.H * .25) - .0066); p.ink(p.cov(pad), '#1d1e20', .7, z=-.0002); return p.put(ticks(p.W * .5 - .0150, p.H * .25, .0045, .0080, .0075, 5, .7), '#303135', rough=.66, z=.0009)
+    return p
+
+
+def art_marks():
+    """Small print cut into the black of the crowns by a laser: name of the fork above, torque of the pinch bolts below."""
+    p = Art('stem_marks', ANO, .36, 1.0); P_, H_, u = lettering('KARGI', .0050, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); Q_, K_, w = lettering('40', .0050, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); x = (p.W - u - w - .0030) / 2; y = .0053
+    p.ink(p.mask(P_, x, y, H_), '#d3d5d8', .5, 0.0); p.ink(p.mask(Q_, x + u + .0030, y, K_), '#d3d5d8', .5, 0.0); P_, H_, _ = lettering('5 Nm', .0030, .0062, .0008, wide=.80, t=.17, slant=0, gap=.24, align=.5); return p.ink(p.mask(P_, holes=H_), '#b9bcc0', .5, 0.0)
 
 
 def art_dtg():
@@ -2297,34 +2640,32 @@ def art_can():
 
 
 def art_bar():
-    """Handlebar: a thin slash towards the grip and the scale for cutting it to length."""
-    p = Art('bar', BLK, .40); p.put([[(.0140, .0042), (.0480, .0042), (.0500, .0066)]], CREAM); p.put(ticks(.0535, .0054, .0022, .0024, .0040, 2, .8, .3), CREAM)
-    for i in range(6): p.put([bar4(.0720 + i * .0030, .0054, .0004, .0040 if i % 5 == 0 else .0024, 0)], GREY)
+    """Handlebar: the name as the rider sees it, with three bars on either side."""
+    p = Art('bar', BLK, .40); P_, H_, u = lettering('BOYNUZ', .0084, p.W / 2, p.H / 2 - .0042, wide=.92, t=.22, slant=.16, gap=.22, align=.5); p.ink(p.mask(P_, holes=H_), CREAM, .5)
+    for sg in (1, -1): x = p.W / 2 + sg * (u / 2 + .0060); p.put(ticks(min(x, x + sg * .0112), p.H / 2, .0024, .0084, .0044, 3, .16), GREY)
     return p
 
 
 def art_crank():
-    p = Art('crank', '#17181a', .22); p.put(bolt_mark(.0076), CREAM, .0085, .0056); p.put([[(.0190, .0040), (.0480, .0040), (.0504, .0072)]], CREAM); return p.put(ticks(.0550, .0056, .0030, .0032, .0052, 2, .7, .35), GREY)
-
-
-def art_fender():
-    """Two slashes that run together towards the tip, mirrored about the ridge."""
-    p = Art('fender', BLK, .50)
-    for sg in (1, -1): f = lambda q: [[(p.W / 2 + sg * x, y) for x, y in q]]; p.put(f([(.0110, .066), (.0290, .066), (.0045, .006)]), CREAM); p.put(f([(.0040, .066), (.0080, .066), (.0030, .032)]), GREY)
-    return p
+    """Floor of the pocket in the crank arm: the name of the arm and its length."""
+    p = Art('crank', ANO, .36, 1.0); P_, H_, u = lettering('BİLEK', .0078, .0060, p.H / 2 - .0039, wide=.95, t=.23, slant=.20, gap=.20); p.ink(p.mask(P_, holes=H_), '#e4e5e6', .5, 0.0); P_, H_, _ = lettering('165', .0044, p.W - .0050, p.H / 2 - .0022, wide=.80, t=.20, slant=.20, gap=.22, align=1.0); return p.ink(p.mask(P_, holes=H_), '#a5a9ae', .5, 0.0)
 
 
 def parts_images():
     """Base colour, glTF occlusion-roughness-metalness and normal map of the atlas, each (n, n, 3), the first one in linear light; and its alpha."""
     n = ATLAS_N; base, orm, nor = np.tile(np.array(bkit.lin(BLK)), (n, n, 1)), np.tile([1.0, .5, 0.0], (n, n, 1)), np.tile([.5, .5, 1.0], (n, n, 1)); alpha = np.ones((n, n)); used = set()
-    def paste(name, c, r, m, z, px, a=None):
-        x, y, w, h = ATLAS[name]; gy, gx = np.gradient(z, px) if z.any() else (np.zeros_like(z), np.zeros_like(z)); k = np.sqrt(1 + gx * gx + gy * gy); nn = np.stack([.5 - .5 * gx / k, .5 + .5 * gy / k, .5 + .5 / k], -1); e = 4; s_ = slice(y - e, y + h + e), slice(x - e, x + w + e)
+    def paste(name, c, r, m, z, px, a=None):                                # normals as slopes over a constant blue in steps of 1/64: a third smaller
+        x, y, w, h = ATLAS[name]; gy, gx = np.gradient(z, px) if z.any() else (np.zeros_like(z), np.zeros_like(z)); st = lambda a: .5 + np.round(np.clip(a, -1, 1) * 63.75) / 127.5; nn = np.stack([st(-gx), st(gy), np.ones_like(gx)], -1); e = 4; s_ = slice(y - e, y + h + e), slice(x - e, x + w + e)
         q = lambda a: np.pad(a, ((e, e), (e, e)) + ((0, 0),) * (a.ndim - 2), mode='edge'); base[s_] = q(c); orm[s_] = q(np.stack([np.ones_like(r), r, m], -1)); nor[s_] = q(nn); used.add(name)
         if a is not None: alpha[s_] = q(a)
     for f, (r, m) in FIN.items(): paste('fin_' + f, np.ones((4, 4, 3)), np.full((4, 4), r), np.full((4, 4), float(m)), np.zeros((4, 4)), 1)
-    for p in [*(art_tyre(i) for i in range(4)), art_knob(0), art_knob(1), art_rotor(), art_link(), art_saddle(), art_grip(), art_dtg(), art_stay(), art_can(), art_bar(), art_crank(), art_fender()]: paste(p.name, np.clip(p.c, 0, 1), np.clip(p.r, .04, 1), np.clip(p.m, 0, 1), p.z, p.px, p.a)
+    for name, fn in ART.items():
+        if name in ATLAS: p = fn(); paste(p.name, np.clip(p.c, 0, 1), np.clip(p.r, .04, 1), np.clip(p.m, 0, 1), p.z, p.px, p.a)
     if used != set(ATLAS): raise SystemExit(f'atlas patches without a picture: {set(ATLAS) - used}')
     return base, orm, nor, alpha
+
+
+ART = {'tyre0': lambda: art_tyre(0), 'tyre1': lambda: art_tyre(1), 'tyre2': lambda: art_tyre(2), 'tread': art_tread, 'rotor': art_rotor, 'link': art_link, 'saddle': art_saddle, 'grip': art_grip, 'dtg': art_dtg, 'stay': art_stay, 'can': art_can, 'bar': art_bar, 'stem': art_stem, 'zapt': art_zapt, 'crank': art_crank, 'stem_marks': art_marks}      # who draws which patch
 
 
 # ======================================================================================================================
@@ -2413,28 +2754,28 @@ def p_shock():
     yield 'ShockShaft', 'Rubber', g_bumper().tint('#e8b21c')
 
 
-def wheel(node, c, hubg, zr, zl, rot_z):
+def wheel(node, c, hubg, zr, zl, rot_z, rot_r=.0999):
     sp, ni, el, hd, hole = spokes(zr, zl)
     yield node, 'Rubber', at(cat([g_casing(), g_knobs()]), c)
     yield node, 'PAINT_Rim', at(g_rim(), c)
-    yield node, 'Ano', at(hubg, c)
-    yield node, 'Metal', at(cat([sp.tint('#3f4145'), el.tint('#3f4145'), ni.tint(ALU), hd.tint('#a5a9ae')]), c)
-    yield node, 'Rotor', at(g_rotor().move((0, 0, rot_z)), c)
-    yield node, 'Ano', at(g_rotor_carrier().move((0, 0, rot_z)).tint('#393a3e'), c)
-    yield node, 'Brushed', at(g_rotor_bits().move((0, 0, rot_z)).tint('#8d9095'), c)
+    yield node, 'Ano', at(cat([hubg, g_valve()]), c)
+    yield node, 'Metal', at(cat([sp.tint('#4a4c51'), el.tint('#4a4c51'), ni.tint(ALU), hd.tint('#a5a9ae')]), c)
+    yield node, 'Rotor', at(g_rotor(rot_r).move((0, 0, rot_z)), c)
+    yield node, 'Ano', at(g_rotor_carrier(rot_r).move((0, 0, rot_z)).tint('#55575c'), c)
+    yield node, 'Brushed', at(g_rotor_bits(rot_r).tint('#a5a9ae').move((0, 0, rot_z)), c)
 
 
 @part('wheels')
 def p_wheels():
     yield from wheel('RearWheel', A, g_hub_r(), .0320, -.0394, -.0630)
-    yield from wheel('FrontWheel', FA, g_hub_f(), .0400, -.0275, -.0405)
+    yield from wheel('FrontWheel', FA, g_hub_f(), .0400, -.0275, -.0405, ROT_F)
     yield 'Cassette', 'Metal', at(g_cassette(), A)
     yield 'Swingarm', 'Metal', g_axles_r().tint(DARK)
 
 
 @part('drivetrain')
 def p_drive():
-    yield 'Crank', 'Gloss', cat([g_crank_black().tint('#17181a'), d_crank()])
+    yield 'Crank', 'Ano', cat([g_crank_black(), d_crank()])
     yield 'Crank', 'Metal', cat([g_chainring(), g_crank_metal(), fin(g_crank_accent(), 'Ano', '#5f6166')])
     pd = fin(g_pedal(), 'Ano', '#434549'); pin = g_pedal_pins(); r = cat([pd, pin]); l = r.copy().xf(np.diag([1, 1, -1.0]))
     yield 'PedalR', 'Metal', r.move((.165, 0, .150))
@@ -2467,7 +2808,7 @@ def p_brakes():
     yield 'ForkLower', 'Ano', cal.copy().xf(*CAL_F)
     yield 'ForkLower', 'Metal', fins.copy().xf(*CAL_F)
     yield 'ForkLower', 'PAINT_Fork', g_front_mount()
-    yield 'ForkLower', 'Black', g_lower_hose().tint('#18191b')
+    yield 'ForkLower', 'Black', g_lower_hose()
     yield 'ForkUpper', 'Black', g_crown_clip().tint(BLK)
     yield 'Swingarm', 'Black', g_swing_lines().tint('#18191b')
     yield 'Hoses', 'Black', g_hoses().tint('#18191b')
@@ -2482,28 +2823,27 @@ def p_guards():
 @part('fork')
 def p_fork():
     yield 'ForkLower', 'PAINT_Fork', g_lowers()
-    yield 'ForkLower', 'Black', cat([g_lowers_black().tint(BLK), d_fender()])
+    yield 'ForkLower', 'Black', g_lowers_black().tint(BLK)
     yield 'ForkLower', 'Metal', g_lowers_metal()
     yield 'ForkUpper', 'Ano', g_crowns().tint(ANO)
     yield 'ForkUpper', 'Rubber', g_bumpers().tint('#1f2022')
     yield 'ForkUpper', 'PAINT_Stanchion', g_stanchions()
     yield 'ForkUpper', 'Metal', g_crown_bolts()
-    yield 'ForkUpper', 'Ano', g_fork_caps()
+    yield 'ForkUpper', 'Ano', cat([g_fork_caps(), d_marks()])
     yield 'ForkUpper', 'PAINT_Accent', g_fork_accent()
 
 
 @part('cockpit')
 def p_cockpit():
-    yield 'ForkUpper', 'Ano', g_stem().tint(ANO)
-    yield 'ForkUpper', 'Satin', cat([g_bar().tint(BLK), d_bar()])
-    yield 'ForkUpper', 'Ano', g_lever_body()
-    yield 'ForkUpper', 'Black', g_shifter().tint(BLK)
+    yield 'ForkUpper', 'Ano', cat([g_stem(), d_stem()])
+    yield 'ForkUpper', 'Satin', cat([g_bar().tint(BLK), d_bar(), d_levers()])
+    yield 'ForkUpper', 'Ano', cat([g_lever_body(), g_shifter()])
     yield 'ForkUpper', 'Rubber', g_grips()
     yield 'ForkUpper', 'Rubber', g_grip_ends()
-    yield 'ForkUpper', 'PAINT_Accent', g_grip_rings()
+    yield 'ForkUpper', 'PAINT_Accent', cat([g_grip_rings(), g_lever_dial()])
     yield 'ForkUpper', 'Metal', cat([g_lever_bits(), g_stem_bolts()])
-    b = g_lever_blade().tint(ANO); z = b.V[b.F][..., 2].mean(1)
-    for n, m in (('LeverR', z > 0), ('LeverL', z < 0)): yield n, 'Ano', Geo(b.V, b.F[m], b.N[m], None, b.C)
+    b = cut_edges(fin(g_lever_blade(), 'Ano', ANO), '#77797d', 'Ano', ax=lever_box()[:, 2]); z = b.V[b.F][..., 2].mean(1)
+    for n, m in (('LeverR', z > 0), ('LeverL', z < 0)): yield n, 'Ano', Geo(b.V, b.F[m], b.N[m], b.UV[m], b.C)
     yield 'NumberPlate', 'Plate', g_plate()
     yield 'NumberPlate', 'Black', g_plate_back()
 
@@ -2543,13 +2883,14 @@ BARY = np.array([(1, 1, 1), (.82, .06, .06), (.06, .82, .06), (.06, .06, .82), (
 
 def drop_hidden(gs):
     """Per Geo the indices of the triangles from which a ray leaves the rigid group; the others (bolt bottoms, tube ends inside other parts ...)
-    can go. A quick look first, a thorough one (7 points x 90 rays) at whatever seems hidden, so that narrow gaps do not turn into holes."""
+    can go. A quick look first, a thorough one (7 points x 90 rays) at whatever seems hidden, so that narrow gaps do not turn into holes; long triangles
+    are searched along their whole length, for they may show only a corner (the floor of a pocket under its rim)."""
     from mathutils import Vector
-    tree = bvh_of(gs); rc = tree.ray_cast; out = []
+    tree = bvh_of(gs); rc = tree.ray_cast; out = []; net = lambda n: np.array([(3 * i + 1, 3 * k + 1, 3 * (n - i - k) - 2) for i in range(n) for k in range(n - i)], float) / (3 * n)
     for g in gs:
-        X = g.V[g.F]; N, ar = face_normals(g.V, g.F); T_, B_ = frames(N); keep = np.zeros(len(g.F), bool) if g.keep is None else g.keep.copy()
-        for bary, n in ((BARY[:4], 22), (BARY, 90)):
-            D = fib_dirs(n); todo = np.flatnonzero(~keep & (ar > 1e-12)); pts = np.einsum('pk,mkj->mpj', bary, X[todo]) + N[todo][:, None] * 2e-4; dirs = D[None, :, :1] * T_[todo][:, None] + D[None, :, 1:2] * B_[todo][:, None] + D[None, :, 2:] * N[todo][:, None]
+        X = g.V[g.F]; N, ar = face_normals(g.V, g.F); T_, B_ = frames(N); keep = np.zeros(len(g.F), bool) if g.keep is None else g.keep.copy(); L = np.linalg.norm(X - np.roll(X, -1, 1), axis=2).max(1)
+        for bary, n, lo, hi in ((BARY[:4], 22, 0, 9), (BARY, 90, 0, 9), (net(6), 22, .012, .035), (net(14), 22, .035, 9)):
+            D = fib_dirs(n); todo = np.flatnonzero(~keep & (ar > 1e-12) & (L > lo) & (L <= hi)); pts = np.einsum('pk,mkj->mpj', bary, X[todo]) + N[todo][:, None] * 2e-4; dirs = D[None, :, :1] * T_[todo][:, None] + D[None, :, 1:2] * B_[todo][:, None] + D[None, :, 2:] * N[todo][:, None]
             for i, ps, ds in zip(todo.tolist(), pts.tolist(), dirs.tolist()):
                 for p in ps:
                     p = Vector(p)
@@ -2577,6 +2918,29 @@ def ao_corners(gs, occ, n=44, far=.10):
     return out
 
 
+LABELS = ['zapt', 'stem', 'crank', 'stem_marks', 'bar']                       # patches that lie on a flat face as a label
+
+
+def lay_labels(ks, gs, ao):
+    """Flat labels (see sticker) take the shade and the curve of the surface right under them, so nobody sees where they end."""
+    rc = [np.sort(atlas_uv(n, np.array([0., 1.]), np.array([0., 1.])), 0) for n in LABELS if ATLAS.get(n, ATLAS['fin_Black']) != ATLAS['fin_Black']]; ao = [np.array(a, float) for a in ao]
+    if not rc: return ao
+    V = np.concatenate([g.V[g.F] for g in gs]); A = np.concatenate(ao); N = np.concatenate([g.N for g in gs]); q = np.concatenate([np.full((len(g.F), 2), np.nan) if g.UV is None or k[1] != 'Parts' else g.UV.mean(1) for k, g in zip(ks, gs)]); on = np.any([((q > r[0]) & (q < r[1])).all(1) for r in rc], 0)
+    a, u, v = V[~on, 0], V[~on, 1] - V[~on, 0], V[~on, 2] - V[~on, 0]; n = np.cross(u, v); l = np.linalg.norm(n, axis=1, keepdims=True); n = n / np.maximum(l, 1e-15); B, M = A[~on], N[~on]
+    for f in np.flatnonzero(on):
+        nf = np.cross(V[f, 1] - V[f, 0], V[f, 2] - V[f, 0]); nf /= np.linalg.norm(nf)
+        for k in range(3):
+            w = V[f, k] - a; d = (w * n).sum(1); i = np.flatnonzero((d > -1e-5) & (d < .0008) & (n @ nf > .97))
+            if not len(i): continue
+            uu, uv, vv, wu, wv = [(p[i] * r[i]).sum(1) for p, r in ((u, u), (u, v), (v, v), (w, u), (w, v))]; e = np.maximum(uu * vv - uv * uv, 1e-20); s, t = (vv * wu - uv * wv) / e, (uu * wv - uv * wu) / e; b = np.stack([1 - s - t, s, t], 1); j = int(np.argmax(b.min(1)))
+            if b[j].min() < -.05: continue
+            c = np.clip(b[j], 0, 1); A[f, k] = c @ B[i[j]] / c.sum(); m = c @ M[i[j]]; m /= np.linalg.norm(m)
+            if m @ nf > .8: N[f, k] = m
+    at = np.cumsum([len(g.F) for g in gs])[:-1]
+    for g, m in zip(gs, np.split(N, at)): g.N = m
+    return np.split(A, at)
+
+
 def finish(bucket):
     """Hidden faces per rigid node, then occlusion per group of neighbours. Every step is cached on its own geometry, so a change to one
     part only costs its own groups, and --warm can stop between two steps."""
@@ -2596,9 +2960,17 @@ def finish(bucket):
     for cl in CLUSTERS:
         ks = [k for k in keys if k[0] in cl]; gs = [out[k] for k in ks]
         if not ks: continue
-        for g, a in zip(gs, step('occlusion', (ao_corners, fib_dirs), ks, gs, lambda: [a.astype(np.float32) for a in ao_corners(gs, gs)])):
+        for g, a in zip(gs, lay_labels(ks, gs, step('occlusion', (ao_corners, fib_dirs), ks, gs, lambda: [a.astype(np.float32) for a in ao_corners(gs, gs)]))):
             a = np.clip(a.astype(float), 0, 1); a = .27 + .73 * a ** 1.15; C = np.ones((len(g.F), 3, 3)) if g.C is None else g.C[g.F]; g.C = C * a[..., None]
     return out
+
+
+def shared_atlas():
+    """bike_parts.glb needs no pictures of the frame files: more room for the print on bar, stem, levers and cranks."""
+    global ATLAS, ATLAS_K
+    for n in ('saddle', 'dtg', 'stay', 'can', 'rate', 'link'): PATCH.pop(n, None)
+    for n, k in (('zapt', 7200), ('stem', 7200), ('crank', 6400), ('bar', 6400), ('tyre0', 3400), ('grip', 2600)): PATCH[n] = (*PATCH[n][:2], k)
+    ATLAS_K, ATLAS = pack_atlas(PATCH, ATLAS_N); log(f'  atlas: {len(PATCH)} pictures at {ATLAS_K:.2f} of their size')
 
 
 RIG = {  # everything bikeRig.js needs to know; written into the GLB as extras of the node 'Bike'
@@ -2608,8 +2980,15 @@ RIG = {  # everything bikeRig.js needs to know; written into the GLB as extras o
 }
 
 
-def write_glb(path, bucket, tex, chain):
-    """Minimal glTF writer: every node with its pivot, one primitive per material, plain accessors, WebP textures, the chain as instances."""
+SHARED = ('ForkUpper', 'ForkLower', 'FrontWheel', 'RearWheel', 'Cassette', 'Crank', 'PedalR', 'PedalL', 'LeverR', 'LeverL', 'NumberPlate')      # the same on every bike: they live once in bike_parts.glb
+
+
+def split(bucket, shared): return {k: g for k, g in bucket.items() if (k[0] in SHARED) == shared}
+
+
+def write_glb(path, bucket, tex, chain, shared=False):
+    """Minimal glTF writer: every node with its pivot, one primitive per material, plain accessors, WebP textures, the chain as instances.
+    shared: the file with the parts of all bikes, a flat list of nodes without places (src/render/bikeRig.js hangs them into the nodes of a frame)."""
     import json, struct
     blob = bytearray(); views, accs = [], []
     def view(b, target=None):
@@ -2644,19 +3023,20 @@ def write_glb(path, bucket, tex, chain):
         at = {'POSITION': acc(P_[first], 34962, mm=True), 'NORMAL': acc(N[first] / np.linalg.norm(N[first], axis=1, keepdims=True), 34962)}
         if UV is not None: at['TEXCOORD_0'] = acc(UV[first], 34962, norm=UV.dtype == np.uint16)
         at['COLOR_0'] = acc(C[first], 34962, norm=True); return {'attributes': at, 'indices': acc(F.ravel().astype(np.uint16 if len(first) < 65536 else np.uint32), 34963), 'material': mid[m]}
-    stat = [0, 0, 0]; names = list(NODES); nodes, meshes = [], []
+    stat = [0, 0, 0]; names = ['BikeParts', *SHARED] if shared else list(NODES); nodes, meshes = [], []
     for n in names:
+        if n == 'BikeParts': nodes.append({'name': n, 'children': list(range(1, len(names))), 'extras': {'hoses': hose_heads()}}); continue
         parent, o, rot = (*NODES[n], 0.0)[:3]; k, s_ = math.cos(rot), math.sin(rot); R3 = np.array([[k, -s_, 0], [s_, k, 0], [0, 0, 1.0]]); po = np.array(NODES[parent][1], float) if parent else np.zeros(3)
         d = {'name': n}; t = np.round(np.array(o, float) - po, 6)
         if n == 'Bike': d['extras'] = {'rig': RIG}
-        if t.any(): d['translation'] = t.tolist()
-        if rot: d['rotation'] = [0, 0, round(math.sin(rot / 2), 7), round(math.cos(rot / 2), 7)]
+        if t.any() and not shared: d['translation'] = t.tolist()
+        if rot and not shared: d['rotation'] = [0, 0, round(math.sin(rot / 2), 7), round(math.cos(rot / 2), 7)]
         ps = sorted((k_ for k_ in bucket if k_[0] == n), key=lambda q: list(MATS).index(q[1]))
         if ps: meshes.append({'name': n, 'primitives': [prim(bucket[q], q[1], np.array(o, float), R3) for q in ps]}); d['mesh'] = len(meshes) - 1; stat[2] += len(ps)
         if n == 'Chain' and chain:
             link, T_, Rz, Sc, Cc = chain; one = len(link.F); meshes.append({'name': n, 'primitives': [prim(link, 'Parts', np.zeros(3), np.eye(3))]}); d['mesh'] = len(meshes) - 1; stat[2] += 1; stat[0] += one * (len(T_) - 1)
             Rq = np.stack([0 * Rz, 0 * Rz, np.sin(Rz / 2), np.cos(Rz / 2)], 1); d['extensions'] = {'EXT_mesh_gpu_instancing': {'attributes': {'TRANSLATION': acc(T_.astype(np.float32)), 'ROTATION': acc(Rq.astype(np.float32)), 'SCALE': acc(Sc.astype(np.float32)), '_COLOR_0': acc(Cc.astype(np.float32))}}}
-        ch = [names.index(c) for c in names if NODES[c][0] == n]
+        ch = [] if shared else [names.index(c) for c in names if NODES[c][0] == n]
         if ch: d['children'] = ch
         nodes.append(d)
     ext = (['EXT_texture_webp'] if images else []) + (['EXT_mesh_gpu_instancing'] if chain else [])
@@ -2672,16 +3052,17 @@ def write_glb(path, bucket, tex, chain):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--parts', default=','.join(PARTS)); ap.add_argument('--out', default='assets/models/bike_dh.glb')
+    ap = argparse.ArgumentParser(); ap.add_argument('--parts', default=','.join(PARTS)); ap.add_argument('--out'); ap.add_argument('--shared', action='store_true', help='fork, wheels, cranks, bar …: bike_parts.glb'); ap.add_argument('--whole', action='store_true', help='frame and shared parts in one file, for previews')
     ap.add_argument('--warm', type=float, default=0); ap.add_argument('--fast', action='store_true', help='no hidden-face removal, no occlusion'); ap.add_argument('--quad', nargs=3); a = ap.parse_args()
-    bkit.reset()
+    bkit.reset(); a.out = a.out or f'assets/models/bike_{"parts" if a.shared else "dh"}.glb'
+    if a.shared: shared_atlas()
     if a.quad:                                                              # child process of quadflow()
         with np.load(a.quad[0]) as z: r = quadflow_here(z['V'], z['F'], int(a.quad[2]))
         if r: np.savez(a.quad[1], V=r[0], F=r[1])
         return
     if a.warm: DEADLINE[0] = a.warm
     try:
-        bucket = assemble(a.parts.split(','))
+        bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole else split(bucket, a.shared)
         if not a.fast: bucket = finish(bucket)
     except OutOfTime as e: log('cache not complete yet, next:', e); return
     if a.warm: log('cache warm'); return
@@ -2696,7 +3077,7 @@ def main():
         from PIL import Image
         Image.fromarray(np.round(plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}
     for k in sorted(bucket): print('   ', k, bucket[k].tris)
-    write_glb(a.out, bucket, tex, chain_instances() if 'drivetrain' in a.parts else None)
+    write_glb(a.out, bucket, tex, chain_instances() if 'drivetrain' in a.parts and not a.shared else None, a.shared)
     print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
 
 

@@ -7,6 +7,9 @@ const DIST = { near: { dist: 4.9, pitch: 13, fov: 52, up: 1.05, ahead: 2.2 }, mi
 export class CameraRig {
   constructor(cam) { this.cam = cam; this.style = {}; this.shake = 0; this.t = 0; this.mode = 'ride'; this.o = { x: 0, y: 0, vx: 0, vy: 0, dist: 11, yaw: 20, pitch: 0, fov: 40, roll: 0 }; this.first = true; this.kick = 0; }
   addShake(v) { this.shake = Math.min(1.4, this.shake + v); }
+  // A hard landing presses the camera down a hand's breadth and lets it rise again, softly at both ends. v: speed into the ground, m/s
+  press(v) { this.push = Math.min(1, (this.push || 0) + clamp((v - 3.5) / 7, 0, 1)); }
+  _dip(dt) { const t = Math.min(dt, 0.034), p = this.push = (this.push || 0) * Math.exp(-13 * t); this.dv = (this.dv || 0) + (22 * p - 68 * (this.dip || 0) - 12.5 * (this.dv || 0)) * t; return (this.dip = (this.dip || 0) + this.dv * t) * (this.reduce ? 0.25 : 1); }
   // s: { x, y, vx, vy, speed, air (s), height (m above ground), ground (y under rider), flip, slowmo, crash, finish, track }
   update(dt, s, world) {
     const Y = this.style, o = this.o, c = this.cam, asp = c.aspect, portrait = asp < 1, sp = clamp(s.speed / 22, 0, 1.3), h = clamp(s.height / 9, 0, 1), k = this.first ? 1e3 : 1; this.t += dt;
@@ -29,12 +32,12 @@ export class CameraRig {
     o.dist = damp(o.dist, want, (want > o.dist ? 1.7 : 1.1) * k, dt); o.yaw = damp(o.yaw, s.finish ? 38 : (s.menu ? 52 : Y.yaw ?? 90), 1.5 * k, dt); o.pitch = damp(o.pitch, (Y.pitch ?? 17) + 2.5 * h + 2 * ch - (s.crash ? 4 : 0), 1.5 * k, dt); o.fov = damp(o.fov, (Y.fov ?? 50) + 7 * sp + (s.slowmo ? -5 : 0) - (asp > 0.62 ? 4 : 0), 2.2 * k, dt);
     o.sl = damp(o.sl ?? slope, slope, 2.2 * k, dt); const ahead = (s.crash || s.finish ? 0.3 : s.menu ? 0.6 : Y.ahead ?? 2.2) + 1.3 * sp, tx = s.x + ahead, ty = s.y + (s.menu ? -0.75 : Y.up ?? 0.95) + ahead * o.sl * 0.8 - Math.max(0, s.height - 1.2) * 0.34;
     if (this.first) { o.x = tx; o.y = ty; o.z = z; } o.x = damp(o.x, tx, 11 * k, dt); if (Math.abs(tx - o.x) > 5) o.x = tx - 5 * Math.sign(tx - o.x); o.y = damp(o.y, ty, (s.air > 0.15 ? 5.5 : 8.5) * k, dt); o.z = damp(o.z ?? 0, z + (s.vz || 0) * 0.05, 10 * k, dt);
-    const yaw = o.yaw * DEG, pitch = o.pitch * DEG - o.sl * 0.35, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = o.z + Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d; if (s.roof) py = Math.min(py, s.roof(px, pz)); const g = s.floor ? s.floor(px) + 1.6 : -1e9; this.low = this.first || !(this.low > g) ? g : damp(this.low, g, 4.5 * k, dt); py = Math.max(py, this.low); c.position.set(px, py, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y, o.z); this._finish(dt, s);
+    const yaw = o.yaw * DEG, pitch = o.pitch * DEG - o.sl * 0.35, cp = Math.cos(pitch), d = o.dist, px = o.x - Math.sin(yaw) * d * cp, pz = o.z + Math.cos(yaw) * d * cp; let py = o.y + Math.sin(pitch) * d; if (s.roof) py = Math.min(py, s.roof(px, pz)); const g = s.floor ? s.floor(px) + 1.6 : -1e9; this.low = this.first || !(this.low > g) ? g : damp(this.low, g, 4.5 * k, dt); py = Math.max(py, this.low); const dip = this._dip(dt); c.position.set(px, py - dip, pz); c.up.set(0, 1, 0); c.lookAt(o.x, o.y - dip * 0.8, o.z); this._finish(dt, s);
   }
   _finish(dt, s) {
     const c = this.cam, o = this.o; this.shake = Math.max(0, this.shake - dt * 2.6 * (0.3 + this.shake)); const a = this.shake * this.shake, rough = s.grounded ? 0.0016 * s.speed / 14 * (s.rough || 1) : 0; if (a + rough > 1e-5) { const f = this.t * 23, m = this.reduce ? 0.25 : 1; c.rotateX((a * 0.030 + rough) * noise1(f, 1) * m); c.rotateY((a * 0.026 + rough) * noise1(f, 2) * m); c.rotateZ((a * 0.035 + rough * 0.6) * noise1(f, 3) * m); }
     if (Math.abs(c.fov - o.fov) > 0.01) { c.fov = o.fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); this.first = false;
   }
-  snap() { this.first = true; this.lift = 0; }
+  snap() { this.first = true; this.lift = this.push = this.dv = this.dip = 0; }
 }
 void THREE; void smoothstep;

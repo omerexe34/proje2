@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U } from './globals.js';
 import { Look, loadLooks } from './look.js';
+import { StreetMirror } from './shine.js';
 import { Kits, Placer, cheer } from './kits.js';
 import { Street, Tiles } from './street.js';
 import { Wet } from './wet.js';
@@ -102,7 +103,7 @@ export class CityWorld {
   // ---- light and air -------------------------------------------------------------------------------------------------------
   _light() {
     const L = this.look, n = this.q.shadow, l = this.light = new THREE.DirectionalLight(L.sun, L.power); l.castShadow = true; l.shadow.mapSize.set(n * (this.wide || 1), n); const e = this.box = 2.3, c = l.shadow.camera; c.left = c.bottom = -e; c.right = e * (this.wide === 2 ? 3 : 1); c.top = e; c.near = 0.5; c.far = 46; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.012; l.shadow.radius = 1.5; this.scene.add(l, l.target);
-    this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; U.uShadowT.value = null;
+    this.envRT = L.env(this.stage.renderer); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 1; this.mirror = new StreetMirror(this.stage.renderer, L).use(); U.uShadowT.value = null;
   }
   atmosphere() { this.look.apply(); const B = this.biome, w = B.wind || {}, fx = this.stage.fx, G = B.grade || {}; U.uWind.value.set(w.x ?? 1, w.z ?? 0.3, w.strength ?? 1, 0); fx.bloom = G.bloom ?? 0.4; fx.threshold = G.threshold ?? 0.9; fx.shafts = G.shafts ?? 0; fx.sat = G.sat ?? 1; fx.contrast = G.contrast ?? 1; fx.vignette = G.vignette ?? 0.2; }
   // Only the stretch of street in view is handed to the chip. Open ground beside it ends where houses and trees end (xr): further on it would be an empty plate in front of the painted town
@@ -150,7 +151,7 @@ export class CityWorld {
   // Share of the sun that reaches the rider at x (shadows of houses, trees and awnings, computed by tools/bake/level.py)
   sunAt(x) { const S = this.shine, open = 1 - (this.under?.(x) || 0); if (!S || !open) return open; const f = clamp((x - S.x0) / S.dx, 0, S.sun.length - 1.001), i = f | 0; return open * lerp(S.sun[i], S.sun[i + 1], f - i); }
   get sunDir() { return this.sun; }
-  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.rain?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
+  dispose() { this.disposed = true; this.placer.dispose(); this.street?.dispose(); this.tiles?.dispose(); this.wet?.dispose(); this.rain?.dispose(); this.kits.dispose(); this.sky?.dispose(); this.flare?.dispose(); this.far?.dispose(); this.envRT?.dispose(); this.mirror?.dispose(); this.light?.shadow.map?.dispose(); U.uShadowT.value = null; this.biome.dispose?.(this); }
 }
 const OPEN = new Set(['house', 'wall', 'far', 'cross', 'hang', 'hanging', 'retaining']);      // what a parked car may stand in front of or below
 const BESIDE = (m) => m.kind === 'crowd' || /^(crowd_barrier|tape_post)/.test(m.name) || (m.kind === 'plant' && m.h < 0.6), CROWD = ['crowd_a', 'banner_a', 'crowd_b', 'person_h', 'crowd_c', 'banner_b', 'person_c', 'person_b', 'banner_c', 'person_d', 'person_f', 'person_g', 'person_e', 'person_a'];

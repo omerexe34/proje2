@@ -26,7 +26,8 @@ void main() {
   #ifdef MOVE
     float k = fract( iT.w ), ph = k * 6.283 + dot( w.xz, vec2( 0.13, 0.21 ) ), g = 0.6 + 0.4 * sin( uTime * 1.1 + ph * 1.3 ) + 0.25 * sin( uTime * 2.7 + ph * 3.1 );
     w.xz += uWind.xy * uWind.z * color.r * ( 0.16 * g + 0.05 * sin( uTime * 5.3 + w.y * 2.1 + ph * 5.0 ) ); w.y -= color.r * color.r * 0.03 * g;
-    w.y += color.g * uCheer * 0.30 * abs( sin( uTime * ( 5.2 + 1.6 * k ) + ph ) ); w.x += color.b * ( 0.35 + 0.65 * uCheer ) * 0.17 * sin( uTime * ( 7.0 + 2.0 * k ) + ph * 2.0 );
+    float f = fract( uTime * ( 1.42 + 0.34 * k ) + ph * 0.5 + color.g * 3.7 ), up = f * 1.7241 - 0.7241, hop = color.g * max( uCheer - 0.3, 0.0 ) * 0.42;      // spectators: bend their knees, jump, land; everybody in a group in his own time
+    w.y += hop * ( up > 0.0 ? 4.0 * up * ( 1.0 - up ) : - 0.42 * sin( f * 7.48 ) * min( position.y * 1.2, 1.0 ) ); w.x += color.b * ( 0.35 + 0.65 * uCheer ) * 0.17 * sin( uTime * ( 7.0 + 2.0 * k ) + ph * 2.0 );
   #endif
   vUv = uv; vTint = iT.rgb;
   #ifdef GRAIN

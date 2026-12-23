@@ -1,10 +1,13 @@
 // Downhill bike rig: drives every joint of a bike file (assets/models/bike_dh.glb, bike_v.glb) from a handful of numbers (contract, section 4).
 //   const bike = new BikeRig(gltf.scene.clone(true)); scene.add(bike.root); bike.set({ rear: 0.08, front: 0.05, crank: a });
 // Pivots, chain and hose data come from the extras that tools/blender/bike.py and bike_v.py write into the GLB, so model and rig cannot drift apart.
-// extras.rig.kind picks the rear suspension: none = one high pivot with link and rocker (bike_dh), 'vpp' = swingarm on two short links (bike_v).
+// extras.rig.kind picks the rear suspension: none = one high pivot with link and rocker (bike_dh), 'vpp' = the part that carries the wheel hangs on two links. Lower link
+// L1-L2 (node Link), upper link U1-U2 (node Rocker), swingarm between L2 and U2; the eye K of the shock sits on the lower link (bike_v) or, with eye: 'upper', on the upper one.
+// A Horst link is the same thing: L1 main pivot, L2 pivot in front of the axle (Link = chainstay), Swingarm = seat stay with the axle, Rocker = rocker on the seat tube.
 // set() allocates nothing and skips every part whose inputs did not change.
 import * as THREE from 'three';
 import { applyPaint } from './paint.js';
+import { FINISH } from './shine.js';
 import { patch } from './globals.js';
 
 const PI = Math.PI, TAU = PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), mod = (a, m) => ((a % m) + m) % m;
@@ -21,21 +24,32 @@ export const LIVERIES = {
 };
 const slots = (s) => {                                                    // completes a scheme
   const F = s.Frame || s['*']; if (!F) return s; const [a, b, c, d] = F, A = s.Accent || [c];
-  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#17191c', a, c, d], Accent: A, Spring: s.Spring || A, Stanchion: s.Stanchion || ['#dca044'], Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
+  return { ...s, Frame: F, Fork: s.Fork || [b, a, c, d], Rim: s.Rim || ['#101113', a, c, d], Accent: A, Spring: s.Spring || A, Stanchion: s.Stanchion || ['#dca044'], Plate: s.Plate || ['#f4f4f0', c, '#111316'] };
 };
+// Finish of the four colours of a slot (names from FINISH): given by the scheme in `fin`, otherwise glossy frame and fork, satin rims
+const FINS = { Rim: ['saten', 'parlak', 'parlak', 'parlak'] }, finOf = (s, slot, bare) => { const f = [].concat(s?.fin?.[slot] || FINS[slot] || 'parlak'); return [0, 1, 2, 3].map((i) => { const n = f[i] || f[0], q = FINISH[n] || FINISH.parlak; return bare && q[3] ? FINISH[q[1] ? 'saten_metal' : 'metalik'] : q; }); };
+// Metres per unit of the pictures of a paint: the weave of the carbon and the flakes have a true size
+function metres(g) { const P = g.attributes.position, T = g.attributes.uv, I = g.index, n = (I ? I.count : P.count) / 3, i = (t) => (I ? I.getX(t) : t); let p = 0, u = 0; for (let k = 0; k < n; k += Math.ceil(n / 600)) { const a = i(k * 3), b = i(k * 3 + 1), l = Math.hypot(T.getX(a) - T.getX(b), T.getY(a) - T.getY(b)); if (l < 1e-4) continue; u += l; p += Math.hypot(P.getX(a) - P.getX(b), P.getY(a) - P.getY(b), P.getZ(a) - P.getZ(b)); } return u ? p / u : 1; }
+
+// Fork, wheels, cranks, bar … are the same on every bike and live once, in assets/models/bike_parts.glb. fit() hangs them into the nodes of a frame file (assets/models/bike_<id>.glb).
+export function fit(frame, parts) {
+  const at = {}; frame.traverse((o) => { if (o.name && !at[o.name]) at[o.name] = o; }); for (const o of [...(parts.getObjectByName('BikeParts')?.children || [])]) if (at[o.name]) at[o.name].add(...(o.isMesh ? [o] : o.children));
+  let rig; frame.traverse((o) => { rig ||= o.userData.rig; }); if (rig) (parts.getObjectByName('BikeParts')?.userData.hoses || []).forEach(({ p, c }, i) => { const h = rig.hoses[i]; if (h) [...p, ...(c ? [c[h.p[3][2] > 0 ? 0 : 1]] : [])].forEach((q, j) => { h.p[j] = q; }); });   // where the hoses start at the levers and how they pass the fork is known by the shared file
+  return frame;
+}
 
 // The given triangles of a geometry with only the corners they need
 function part(g, I) {
   const map = new Map(), J = I.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, k = map.size); return k; }), r = new THREE.BufferGeometry(); for (const k in g.attributes) { const a = g.attributes[k], n = a.itemSize, A = new (a.array.constructor)(map.size * n), b = new THREE.BufferAttribute(A, n, a.normalized); for (const [i, j] of map) for (let c = 0; c < n; c++) b.setComponent(j, c, a.getComponent(i, c)); r.setAttribute(k, b); } r.setIndex(J); return r;
 }
 // Two shallow cones from the hub flanges (z = hi, lo) to the rim, and a skin right over the knobs of the tyre; about 700 triangles
-const SKIN = [[0.3425, -0.0330], [0.3528, -0.0292], [0.3582, -0.0200], [0.3606, -0.0085], [0.3606, 0.0085], [0.3582, 0.0200], [0.3528, 0.0292], [0.3425, 0.0330]];
+const SKIN = [[0.3425, -0.0333], [0.3508, -0.0282], [0.3576, -0.0188], [0.3607, -0.0075], [0.3607, 0.0075], [0.3576, 0.0188], [0.3508, 0.0282], [0.3425, 0.0333]];
 function wheelDisc(hi, lo) {
   const P = [], N = [], T = [], I = [], add = (prof, seg, v0, v1) => {
     const b = P.length / 3, m = prof.length; for (let i = 0; i <= seg; i++) for (let j = 0; j < m; j++) { const a = -i / seg * TAU, [r0, z] = prof[j], r = r0 / Math.cos(Math.PI / seg), p = prof[Math.max(0, j - 1)], q = prof[Math.min(m - 1, j + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]), nr = (q[1] - p[1]) / l, nz = -(q[0] - p[0]) / l; P.push(r * Math.cos(a), r * Math.sin(a), z); N.push(nr * Math.cos(a), nr * Math.sin(a), nz); T.push(i / seg, v0 + (v1 - v0) * j / (m - 1)); }
     for (let i = 0; i < seg; i++) for (let j = 0; j < m - 1; j++) { const q = b + i * m + j; I.push(q, q + 1, q + m, q + 1, q + m + 1, q + m); }
   };
-  add([[0.284, 0.003], [0.15, hi * 0.52], [0.034, hi]], 32, 0.49, 0.01); add([[0.034, lo], [0.15, lo * 0.52], [0.284, -0.003]], 32, 0.01, 0.49); add(SKIN, 48, 0.51, 0.99);
+  add([[0.277, 0.003], [0.15, hi * 0.52], [0.034, hi]], 32, 0.49, 0.01); add([[0.034, lo], [0.15, lo * 0.52], [0.277, -0.003]], 32, 0.01, 0.49); add(SKIN, 48, 0.51, 0.99);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); return g;
 }
 // Its picture, u around the wheel. Lower half: spokes, dense at the hub (v 0), thin at the rim (0.5); upper half: tread from side to side
@@ -51,14 +65,24 @@ function smear() {
   g.putImageData(im, 0, 0); const t = smearT = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+// Coil spring that stands along y: radius of its wire and distance of its windings (from the skin of the wire: 2 pi r times its length)
+function wire(node) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let lo = 1, hi = 0, y0 = 1, y1 = -1, skin = 0;
+  node.traverse((o) => {
+    const g = o.isMesh && o.geometry, P = g && g.attributes.position; if (!P) return; for (let i = 0; i < P.count; i++) { const r = Math.hypot(P.getX(i), P.getZ(i)), y = P.getY(i); lo = Math.min(lo, r); hi = Math.max(hi, r); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let i = 0; g.index && i < g.index.count; i += 3) { a.fromBufferAttribute(P, g.index.getX(i)); b.fromBufferAttribute(P, g.index.getX(i + 1)).sub(a); c.fromBufferAttribute(P, g.index.getX(i + 2)).sub(a); skin += b.cross(c).length() / 2; }
+  });
+  const r = hi > lo ? Math.min(0.008, (hi - lo) / 2) : 0; return { r, pitch: skin ? (y1 - y0) / (skin / (TAU * TAU * r * (lo + hi) / 2)) : 1 };
+}
+
 export class BikeRig {
   constructor(scene) {
     let bike = null; scene.traverse((o) => { if (o.userData.rig) bike = o; }); if (!bike) throw new Error('BikeRig: not a bike made by tools/blender/bike.py or bike_v.py'); const G = bike.userData.rig;
     const n = (this.nodes = {}); bike.traverse((o) => { if (o.name && !n[o.name]) n[o.name] = o; });
     // root › Bike (frame and everything on it, turns with `whip`) + Steer (bar, fork, front wheel) + Hoses (bridge between the two)
-    this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
+    this.coil ||= { value: new THREE.Vector2(0, 1) }; this.root = new THREE.Group(); this.root.name = 'BikeRig'; this.G = G; this.bike = bike; this.root.add(bike, n.Steer, n.Hoses);
     this.axis = new THREE.Vector3(...G.SU, 0).normalize(); this.head = new THREE.Vector3(...G.HT, 0); this.lever = G.lever && n.LeverR && n.LeverL ? new THREE.Vector3(...G.lever) : null; this.mats = new Map();
-    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => this._own(m)) : this._own(o.material); } });
+    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => this._own(m)) : this._own(o.material); const u = o.material.userData?.paint?.m; if (u && u.value === 1 && o.geometry.attributes.uv) u.value = metres(o.geometry); } });
     this._spin();
     const at = (name, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Object3D(); o.name = name; o.position.set(x, y, z); parent.add(o); return o; };
     this.anchors = {
@@ -89,15 +113,15 @@ export class BikeRig {
   // A fast wheel turns up to 40 degrees from picture to picture: spokes would flicker. They get a material of their own that fades out, and a thin
   // disc of smeared spokes and a sleeve of smeared knobs over the tread fade in; the stripes of the rim run together in the shader.
   _spin() {
-    const n = this.nodes, parts = [...this.mats.values()].find((m) => m.name === 'Parts'), v = _v, m4 = new THREE.Matrix4(); if (!parts || !n.RearWheel || !n.FrontWheel || typeof document === 'undefined') return;
+    const n = this.nodes, v = _v, m4 = new THREE.Matrix4(); let parts = null; n.RearWheel?.traverse((o) => { if (o.isMesh && o.material.name === 'Parts') parts = o.material; }); if (!parts || !n.FrontWheel || typeof document === 'undefined') return;
     const S = parts.clone(); S.name = 'Spokes'; S.transparent = true; const D = new THREE.MeshStandardMaterial({ name: 'SpinDisc', map: smear(), transparent: true, depthWrite: false, roughness: 0.75, metalness: 0 }), uk = { value: 0 }; let found = 0;
     for (const w of [n.RearWheel, n.FrontWheel]) {
       w.updateMatrixWorld(true); let hi = 0, lo = 0; const list = []; w.traverse((o) => { if (o.isMesh && o.material === parts) list.push(o); });
       for (const o of list) {
         const g = o.geometry, P = g.attributes.position, I = g.index, N = I ? I.count : P.count, X = new Float32Array(P.count * 3), a = [], b = []; m4.copy(w.matrixWorld).invert().multiply(o.matrixWorld); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); X[i * 3] = v.x; X[i * 3 + 1] = v.y; X[i * 3 + 2] = v.z; }
-        for (let t = 0; t < N; t += 3) {                                      // spokes: the only triangles longer than 15 cm; nipples: right below the rim
+        for (let t = 0; t < N; t += 3) {                                      // spokes: the only triangles longer than 15 cm; nipples and valve: right below the rim
           const q = [0, 1, 2].map((j) => (I ? I.getX(t + j) : t + j)), e = q.map((i, j) => { const k = q[(j + 1) % 3]; return Math.hypot(X[i * 3] - X[k * 3], X[i * 3 + 1] - X[k * 3 + 1], X[i * 3 + 2] - X[k * 3 + 2]); }), R = q.map((i) => Math.hypot(X[i * 3], X[i * 3 + 1]));
-          const long = Math.max(...e) > 0.15, on = long || (Math.min(...R) > 0.262 && Math.max(...R) < 0.29 && q.every((i) => Math.abs(X[i * 3 + 2]) < 0.012)); (on ? b : a).push(...q); if (long) for (const i of q) { hi = Math.max(hi, X[i * 3 + 2]); lo = Math.min(lo, X[i * 3 + 2]); }
+          const long = Math.max(...e) > 0.15, on = long || (Math.min(...R) > 0.235 && Math.max(...R) < 0.29 && q.every((i) => Math.abs(X[i * 3 + 2]) < 0.012)); (on ? b : a).push(...q); if (long) for (const i of q) { hi = Math.max(hi, X[i * 3 + 2]); lo = Math.min(lo, X[i * 3 + 2]); }
         }
         if (!b.length) continue; found++; o.geometry = part(g, a); const c = new THREE.Mesh(part(g, b), S); c.name = w.name + 'Spokes'; c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); if (o === w) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); w.add(c); } else o.parent.add(c);
       }
@@ -118,7 +142,7 @@ export class BikeRig {
   // arm: pose of the swingarm in the frame. Its pivot rests at (px, py), is now at (x, y), and the arm has turned by th.
   _initLinkage() {
     const G = this.G, k = (this.k = {}), at = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]); this.vpp = G.kind === 'vpp'; const [px, py] = this.vpp ? G.L2 : G.P, [top, low] = this.vpp ? [G.M, G.K] : [G.U, G.M];
-    this.arm = { px, py, x: px, y: py, th: 0 }; k.aU = at(top, low); k.s0 = G.spring[0]; k.s1 = d(top, low) - G.spring[1]; k.len = d(top, low) - k.s0 - k.s1;
+    this.arm = { px, py, x: px, y: py, th: 0 }; k.aU = at(top, low); k.s0 = G.spring[0]; k.s1 = d(top, low) - G.spring[1]; k.len = d(top, low) - k.s0 - k.s1; k.wire = wire(this.nodes.ShockSpring);
     if (this.vpp) this._initVpp(at, d); else { const { P, T, S, R, A } = G; k.L = d(P, A); k.a0 = PI - Math.asin((A[1] - P[1]) / k.L); k.r2 = d(R, S) ** 2; k.l2 = d(T, S) ** 2; k.aS = at(R, S); k.aL = at(T, S); k.side = Math.sign((T[0] - R[0]) * (S[1] - R[1]) - (T[1] - R[1]) * (S[0] - R[0])); }
   }
   // Pose of the swingarm when the rear axle has risen by `rear`
@@ -134,7 +158,7 @@ export class BikeRig {
       n.Rocker.rotation.z = ro; n.Link.position.set(x, y, 0); n.Link.rotation.z = wrap(Math.atan2(R[1] + sy - y, R[0] + sx - x) - k.aL);
     }
     n.Swingarm.position.set(q.x, q.y, 0); n.Swingarm.rotation.z = q.th; const sh = wrap(Math.atan2(by - ty, bx - tx) - k.aU); this.shock = Math.hypot(bx - tx, by - ty);
-    n.ShockBody.position.set(tx, ty, 0); n.ShockBody.rotation.z = n.ShockShaft.rotation.z = sh; n.ShockSpring.scale.y = (this.shock - k.s0 - k.s1) / k.len; this.anchors.rearAxle.position.copy(at(A[0], A[1]));
+    n.ShockBody.position.set(tx, ty, 0); n.ShockBody.rotation.z = n.ShockShaft.rotation.z = sh; const co = n.ShockSpring.scale.y = (this.shock - k.s0 - k.s1) / k.len; this.coil.value.set(Math.min(k.wire.r, 0.49 * k.wire.pitch * co) / co - k.wire.r, co); this.anchors.rearAxle.position.copy(at(A[0], A[1]));
   }
   // Virtual pivot: lower link L1-L2 (it also carries the eye K of the shock), upper link U1-U2, the swingarm between L2 and U2. The angle of the lower link
   // is the free one; which angle lifts the axle by `rear` is looked up in a table and made exact with a few secant steps.
@@ -146,7 +170,7 @@ export class BikeRig {
   _vppAt(a) {
     const { L1, L2, U1, K, A } = this.G, k = this.k, q = this.arm, c = Math.cos(a), s = Math.sin(a), x = L1[0] + c * (L2[0] - L1[0]) - s * (L2[1] - L1[1]), y = L1[1] + s * (L2[0] - L1[0]) + c * (L2[1] - L1[1]);
     const dx = U1[0] - x, dy = U1[1] - y, d = Math.hypot(dx, dy), e = (d * d + k.d2 - k.u2) / (2 * d), h = k.side * Math.sqrt(Math.max(0, k.d2 - e * e)), ux = x + (e * dx - h * dy) / d, uy = y + (e * dy + h * dx) / d;
-    q.x = x; q.y = y; q.th = wrap(Math.atan2(uy - y, ux - x) - k.aD); k.a = a; k.up = wrap(Math.atan2(uy - U1[1], ux - U1[0]) - k.aUp); k.kx = L1[0] + c * (K[0] - L1[0]) - s * (K[1] - L1[1]); k.ky = L1[1] + s * (K[0] - L1[0]) + c * (K[1] - L1[1]);
+    q.x = x; q.y = y; q.th = wrap(Math.atan2(uy - y, ux - x) - k.aD); k.a = a; k.up = wrap(Math.atan2(uy - U1[1], ux - U1[0]) - k.aUp); const high = this.G.eye === 'upper', O = high ? U1 : L1, ce = high ? Math.cos(k.up) : c, se = high ? Math.sin(k.up) : s; k.kx = O[0] + ce * (K[0] - O[0]) - se * (K[1] - O[1]); k.ky = O[1] + se * (K[0] - O[0]) + ce * (K[1] - O[1]);
     return y + Math.sin(q.th) * (A[0] - L2[0]) + Math.cos(q.th) * (A[1] - L2[1]);
   }
   _vppAngle(rear) {
@@ -233,12 +257,21 @@ export class BikeRig {
   // Every rig owns its materials, so two bikes can wear different colours. Colours that were applied before are kept.
   _own(m) {
     if (this.mats.has(m)) return this.mats.get(m); const c = m.clone(), p = m.userData.paint; c.userData = {}; this.mats.set(m, c); for (const t of [c.map, c.normalMap, c.roughnessMap]) if (t) t.anisotropy = 4;
-    if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]));
+    if (c.name === 'PAINT_Spring') this._coil(c); if (c.name.startsWith('PAINT_')) applyPaint(c, p?.c0?.value?.isColor ? [p.c0.value, p.c1.value, p.c2.value, p.c3.value] : pad(slots(LIVERIES.takim)[c.name.slice(6)]), finOf(null, c.name.slice(6)));
     return c;
   }
-  // scheme: { Frame, Fork, Rim, Accent, Spring: [main, second, accent, lettering], Plate: [field, band, digits] }; only Frame (or '*') is needed.
+  // A pressed spring brings its windings together, but its wire stays round: the scale of the node is taken back across the wire
+  _coil(m) {
+    const u = (this.coil ||= { value: new THREE.Vector2(0, 1) }); patch(m, (s) => { s.uniforms.uCoil = u; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uCoil;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#ifdef USE_SKINNING
+  objectNormal.y /= uCoil.y;
+#else
+  objectNormal.y *= uCoil.y;
+#endif`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += normal.y * uCoil.x;'); }, 'coil');
+  }
+  // scheme: { Frame, Fork, Rim, Accent, Spring: [main, second, accent, lettering], Plate: [field, band, digits], fin: { Frame: [finish of every colour], … } }; only Frame (or '*') is needed.
   setPaint(scheme) {
-    const s = (this.scheme = slots(scheme || LIVERIES.takim)); for (const m of this.mats.values()) if (m.name.startsWith('PAINT_')) applyPaint(m, pad(s[m.name.slice(6)] || s['*']));
+    const s = (this.scheme = slots(scheme || LIVERIES.takim)); for (const m of this.mats.values()) if (m.name.startsWith('PAINT_')) applyPaint(m, pad(s[m.name.slice(6)] || s['*']), finOf(s, m.name.slice(6), m.name === 'PAINT_Frame' && this.G.bare));
     this._plate(); return this;
   }
   setNumber(text) { this.number = String(text ?? ''); this._plate(); return this; }

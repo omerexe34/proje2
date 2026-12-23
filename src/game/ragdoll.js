@@ -1,6 +1,7 @@
 // Crash simulation: the rider becomes a 3D verlet ragdoll, the bike a loose rigid body tumbling along the trail.
 import { G, WHEEL_R } from './physics.js';
 import { clamp, damp, rng } from '../core/math.js';
+import { EDGE } from './track.js';
 
 // Particle order. Names match the joints of the rider rig.
 export const JOINTS = ['hips', 'chest', 'head', 'shR', 'elR', 'haR', 'shL', 'elL', 'haL', 'hiR', 'knR', 'anR', 'hiL', 'knL', 'anL'];
@@ -19,12 +20,18 @@ const LEAVE = {
   wall: [-0.12, 1.8, -4.0, 1.5, 0.8], default: [0.88, 1.2, -3.0, 2.2, 1.0],
 };
 const MU = 0.80;                                // jersey, armour and gloves on stone or earth
+// At the moment of a fall parts of body and bike are often already in the ground, in the side of a step or beyond the place where they may lie.
+// They come out of it slowly (m/s) and keep no speed from it: nothing is flung into the air, nothing jumps
+const LIFT = 2.5, ASIDE = 1.6;
+// Where they may lie sideways: on the street, or on the roof beside it
+const space = (z, half, roof) => (z > EDGE ? [z - roof, z + roof] : [-half, half]);
+const inside = (z, s, by) => (z > s[1] ? Math.max(s[1], z - by) : z < s[0] ? Math.min(s[0], z + by) : z);
 
 export class Ragdoll {
   constructor(track, seed = 1) { this.track = track; this.p = JOINTS.map((n, i) => ({ x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0, w: 5 / KG[i] })); this.rand = rng(seed); this.active = false; this.hits = []; }
   // points: {name: {x,y,z}} world joint positions, v: velocity, spin: angular velocity about z around the hips, why: reason of the fall
   start(points, vx, vy, spin, kick = 0, why = 'default') {
-    const c = points.chest, h = points.hips, r = this.rand, M = LEAVE[why] || LEAVE.default, cx = (c.x + h.x) / 2, cy = (c.y + h.y) / 2, cz = (c.z + h.z) / 2, side = this.side = r.sign(); this.dt0 = 1 / 120; this.t = 0; this.still = 0; this.active = true; this.acc = 0; this.hits.length = 0;
+    const c = points.chest, h = points.hips, r = this.rand, M = LEAVE[why] || LEAVE.default, cx = (c.x + h.x) / 2, cy = (c.y + h.y) / 2, cz = (c.z + h.z) / 2, side = this.side = r.sign(); this.room = space(cz, 2.6, 1.2); this.dt0 = 1 / 120; this.t = 0; this.still = 0; this.active = true; this.acc = 0; this.hits.length = 0;
     const sx = vx * M[0], sy = vy + M[1] * r.range(0.85, 1.15), sz = side * M[4] * r.range(0.6, 1.2), wz = clamp(spin * 0.6 + M[2] * r.range(0.8, 1.2), -9, 9), wx = side * M[3] * r.range(0.7, 1.3); void kick;
     JOINTS.forEach((n, i) => {
       const q = this.p[i], s = points[n]; q.x = s.x; q.y = s.y; q.z = s.z; const dx = s.x - cx, dy = s.y - cy, dz = s.z - cz, j = 0.35;
@@ -74,11 +81,12 @@ export class Ragdoll {
         const r = RAD[i], y = g(q.x, q.z, q.y); if (q.y - r >= y) return;
         const s = (g(q.x + 0.15, q.z, q.y) - g(q.x - 0.15, q.z, q.y)) / 0.3, l = Math.hypot(1, s), nx = -s / l, ny = 1 / l, pen = Math.min(0.5, (y + r - q.y) * ny);
         const vx = q.x - q.ox, vy = q.y - q.oy, vn = vx * nx + vy * ny; if (vn < -0.03 && k === 1) this.hits.push({ x: q.x, y: q.y - r, z: q.z, v: -vn / h, i });
-        q.x += nx * pen; q.y += ny * pen;
+        // the ground takes the speed into it, whatever is deeper comes out slowly
+        const stop = Math.max(0, -vn), push = Math.min(pen, stop + LIFT * h / 4), out = Math.max(0, push - stop); q.x += nx * push; q.y += ny * push; q.ox += nx * out; q.oy += ny * out;
         // sliding friction: never more than the push of the ground allows
-        const tx = ny, ty = -nx, vt = (q.x - q.ox) * tx + (q.y - q.oy) * ty, vz = q.z - q.oz, v = Math.hypot(vt, vz); if (v < 1e-9) return; const f = Math.min(1, mu * pen / v); q.x -= tx * vt * f; q.y -= ty * vt * f; q.z -= vz * f;
+        const tx = ny, ty = -nx, vt = (q.x - q.ox) * tx + (q.y - q.oy) * ty, vz = q.z - q.oz, v = Math.hypot(vt, vz); if (v < 1e-9) return; const f = Math.min(1, mu * push / v); q.x -= tx * vt * f; q.y -= ty * vt * f; q.z -= vz * f;
       });
-      if (k === 7) for (const q of P) if (Math.abs(q.z) > 2.6) q.oz = q.z = clamp(q.z, -2.6, 2.6);
+      if (k === 7) for (const q of P) { const z = inside(q.z, this.room, ASIDE * h); if (z !== q.z) q.oz = q.z = z; }
     }
   }
   drainHits() { const h = this.hits.slice(); this.hits.length = 0; return h; }
@@ -89,7 +97,7 @@ const PTS = [[-0.44, 0.01, WHEEL_R], [0.815, 0.01, WHEEL_R], [-0.2, 0.5, 0.07], 
 const LIE = 1.26;                               // lying on handlebar, pedal and wheels
 export class LooseBike {
   constructor(track) { this.track = track; this.active = false; }
-  start(x, y, a, vx, vy, w, seed = 1) { const r = rng(seed); Object.assign(this, { x, y, a, vx, vy, w: w + r.range(-2, 2), roll: 0, vroll: 0, yaw: 0, vyaw: r.range(-2.5, 2.5), z: 0, vz: r.range(-1, 1), active: true, acc: 0, wheel: 0, side: r.sign(), rest: 0, hit: 0 }); this.vroll = this.side * r.range(1.5, 3); }
+  start(x, y, a, vx, vy, w, seed = 1) { const r = rng(seed); Object.assign(this, { x, y, a, vx, vy, w: w + r.range(-2, 2), roll: 0, vroll: 0, yaw: 0, vyaw: r.range(-2.5, 2.5), z: 0, vz: r.range(-1, 1), active: true, room: null, acc: 0, wheel: 0, side: r.sign(), rest: 0, hit: 0 }); this.vroll = this.side * r.range(1.5, 3); }
   step(dt) {
     if (!this.active) return; this.acc += Math.min(dt, 0.05); const h = 1 / 240; this.hit = 0;
     while (this.acc >= h) { this.acc -= h; this._tick(h); }
@@ -107,7 +115,7 @@ export class LooseBike {
       if (wheel) this.wheel += vt * h / WHEEL_R;
     }
     // falls over sideways once it touches down
-    this.roll += this.vroll * h; this.vroll += (down ? (this.side * LIE - this.roll) * 40 - this.vroll * 9 : 0) * h; if (down && Math.abs(this.roll) > LIE) { this.roll = Math.sign(this.roll) * Math.max(LIE, Math.abs(this.roll) - 9 * h); if (this.roll * this.vroll > 0) this.vroll = 0; } this.yaw += this.vyaw * h; this.vyaw *= down ? 1 - 3 * h : 1; this.z = clamp(this.z + this.vz * h, -1.8, 1.8); if (down) { this.vz *= 1 - 3 * h; this.w *= 1 - 1.2 * h * (1 + flat); this.vx *= 1 - 0.5 * h * (1 + 2 * flat); }
+    this.roll += this.vroll * h; this.vroll += (down ? (this.side * LIE - this.roll) * 40 - this.vroll * 9 : 0) * h; if (down && Math.abs(this.roll) > LIE) { this.roll = Math.sign(this.roll) * Math.max(LIE, Math.abs(this.roll) - 9 * h); if (this.roll * this.vroll > 0) this.vroll = 0; } this.yaw += this.vyaw * h; this.vyaw *= down ? 1 - 3 * h : 1; { const s = this.room || (this.room = space(this.z, 1.8, 0.9)), z = this.z + this.vz * h, k = inside(z, s, ASIDE * h + Math.abs(this.vz) * h); if (k !== z) this.vz = 0; this.z = k; } if (down) { this.vz *= 1 - 3 * h; this.w *= 1 - 1.2 * h * (1 + flat); this.vx *= 1 - 0.5 * h * (1 + 2 * flat); }
   }
 }
 void damp;

@@ -124,6 +124,7 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
     r_ = np.bincount(Tl[at.t].ravel(), np.repeat(ro, 3) * at.b.ravel(), len(Vl)) / np.maximum(np.bincount(Tl[at.t].ravel(), at.b.ravel(), len(Vl)), 1e-6); rough[:] = np.where(r_ > 0, r_, .8)
     o = 0
     for v, t, i in L: p = parts[i]; K_ = cKDTree(p.V); W[o:o + len(v)] = near_w(K_, p.W, v); deep[o:o + len(v)] = 0 if getattr(p, 'deep', None) is None else p.deep[K_.query(v)[1]]; o += len(v)
+    import folk_skin as SK; W = SK.follow(Vl, Tl, SK.soften(Vl, Tl, W, rig.names), rig.names, np.clip(deep / .06, 0, 1))      # armpits, crotch, cloth under cloth
     r = write(out, rig, Vl[vi], Nl[vi], uv, W[vi], rough[vi], T2, (b1, b2), extras or {}, deep=deep[vi]); say(f'{name}: {len(vi)} points, {r // 1024} KB, {time.time() - t0:.0f} s'); return base, nor
 
 
