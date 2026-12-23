@@ -188,7 +188,7 @@ def cushion(b, x, y, z, w, d, h, m, n=5):
 
 
 def newspaper(b, x, y, z, rot, w=0.20, d=0.28):
-    im = canvas(320, 440, '#e9e5da'); D = P_draw(im); write(im, 'YOKUŞ POSTASI', (160, 34), 50, '#1c1d20', max_width=300); D.line([(12, 62), (308, 62)], fill='#1c1d20', width=3); write(im, 'BİSİKLETÇİLER ŞEHİRDE', (160, 86), 32, '#1c1d20', max_width=296); D.rectangle([14, 110, 200, 236], fill='#8f8b82'); glyph(im, 'bike', (50, 122, 164, 228), '#2b2c30', 7)
+    im = canvas(320, 440, '#e9e5da'); D = P_draw(im); write(im, 'GAZETE', (160, 34), 50, '#1c1d20', max_width=300); D.line([(12, 62), (308, 62)], fill='#1c1d20', width=3); write(im, 'BİSİKLETÇİLER ŞEHİRDE', (160, 86), 32, '#1c1d20', max_width=296); D.rectangle([14, 110, 200, 236], fill='#8f8b82'); glyph(im, 'bike', (50, 122, 164, 228), '#2b2c30', 7)
     for c, x0 in enumerate((14, 112, 212)):
         for i in range(22): yy = 252 + i * 8 if c < 2 else 112 + i * 14; D.line([(x0, yy), (x0 + (90 if i % 6 != 5 else 50), yy)], fill='#77746d', width=3)
     m = P.printed('newspaper', im, 0.2, 0.8)

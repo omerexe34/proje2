@@ -616,7 +616,7 @@ def garden_wall():
         for i in range(int((c - a) * 2.2)): u, z = r.uniform(a + 0.2, c - 0.5), r.uniform(0.75, h - 0.5); b.bevbox(u, u + r.uniform(0.24, 0.44), -r.uniform(0.010, 0.030), 0.01, z, z + r.uniform(0.16, 0.26), k.trim if i % 2 else k.smooth, 0.016, 'b')
     b.quad((0, 0.32, BASE), (0, 0, BASE), (0, 0, h - 0.1), (0, 0.32, h - 0.1), k.wall); b.quad((L, 0, BASE), (L, 0.32, BASE), (L, 0.32, h - 0.1), (L, 0, h - 0.1), k.wall); lantern(b, 2.86, -0.10, 2.35, k, 0.9); b.box(-0.0, x0, -0.05, 0, BASE, -0.30, k.big, 'blr'); b.box(x1, L, -0.05, 0, BASE, -0.30, k.big, 'blr'); caper(b, 5.45, h - 0.10, 0.75, 46); [G.tuft(b, x, 0.12, h + 0.02, k, 1.1, 8, 60 + i) for i, x in enumerate((0.45, 1.93, 5.55))]
     vine(b, [(1.95, 0.35, 1.8), (1.75, 0.10, 2.5), (1.15, -0.10, 2.35), (0.95, -0.14, 1.55)], k, 170, size=0.10, r0=0.03, seed=15, mats=BOUG, share=(0.45, 0.30, 0.25), rib=0.36, mm=BMASS); clay_pot(b, 5.45, -0.30, 0, k, 1.25, 0); jar(b, 2.30, -0.34, 0, k, 0.9)
-    b.extras = dict(kind='wall', wall=L, door=3.78); return b
+    b.extras = dict(kind='wall', wall=L, door=3.78, light=True); return b
 
 
 def stair_wall():
@@ -625,7 +625,7 @@ def stair_wall():
     for i in range(n):
         a, c, z = float(i), float(i + 1), h - dz * i; b.awall(a, c, z - 6.0, z - 0.12, 0.0, [], k.wall); b.quad((c, 0, z - dz - 0.12), (c, t, z - dz - 0.12), (c, t, z - 0.12), (c, 0, z - 0.12), k.wall); b.slab(a + 0.10, c + 0.05, -0.07, t + 0.05, z - 0.12, z, k.trim, 0.025, ''); b.slab(a - 0.0, a + 0.24, -0.05, t + 0.03, z - 0.55, z + 0.10, k.trim, 0.02, 'u'); b.lathe([(0.065, 0), (0.10, 0.09), (0.085, 0.17), (0.0, 0.25)], k.smooth, 7, a + 0.12, t / 2, z + 0.10)
         b.sweep([(a + 0.34, z - 0.62), (a + 0.34, z - 0.24), (c - 0.10, z - 0.24), (c - 0.10, z - 0.62)], [(-0.02, 0), (-0.02, 0.012), (0.012, 0.018), (0.03, 0)], 0.0, k.trim, closed=True); b.face([(a + 0.36, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.60), (c - 0.12, -0.004, z - 0.26), (a + 0.36, -0.004, z - 0.26)], k.carve(('star', 'vine', 'palm')[i % 3], 0.34), ((0, 0), (0.52, 0), (0.52, 1), (0, 1)), 0.0)
-    b.quad((0, t, h - 6), (0, 0, h - 6), (0, 0, h - 0.12), (0, t, h - 0.12), k.wall); caper(b, 2.55, h - dz * 2 - 0.80, 0.9, 16); caper(b, 4.70, h - dz * 4 - 0.75, 0.75, 17); clay_pot(b, 3.60, t / 2, h - dz * 3, k, 0.9, 0); tin_pot(b, 0.70, t / 2, h, k, 3, 0.85, 1); cat(b, 5.55, t / 2, h - dz * 5, -80); b.extras = dict(kind='wall', wall=6.0, slope=-0.42); return b
+    b.quad((0, t, h - 6), (0, 0, h - 6), (0, 0, h - 0.12), (0, t, h - 0.12), k.wall); caper(b, 2.55, h - dz * 2 - 0.80, 0.9, 16); caper(b, 4.70, h - dz * 4 - 0.75, 0.75, 17); clay_pot(b, 3.60, t / 2, h - dz * 3, k, 0.9, 0); tin_pot(b, 0.70, t / 2, h, k, 3, 0.85, 1); cat(b, 5.55, t / 2, h - dz * 5, -80); b.extras = dict(kind='wall', wall=6.0, slope=-0.42, light=True); return b
 
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}

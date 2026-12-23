@@ -81,7 +81,7 @@ def stone_fountain():
     with BB.own(b, 41), b.at(x=w, y=-d, rot=90): crown(b, 0, 2 * d, 0, h, k, 'palm', 0.18, 0.16, right=False)
     P = [(-0.66, 0), (0.66, 0), (0.60, 0.10), (0.44, 0.13), (0.36, 0.26), (0.20, 0.31), (0.12, 0.44), (0, 0.54), (-0.12, 0.44), (-0.20, 0.31), (-0.36, 0.26), (-0.44, 0.13), (-0.60, 0.10)]; b.prism([(x, zc + z) for x, z in P], -d - 0.02, -d + 0.14, k.smooth); b.disc(0, zc + 0.20, 0.135, -d - 0.02, k.carve('rosette', 0.27, 0.022, 2.4), 14, 0.006)
     for x in (-w + 0.02, w - 0.02): b.slab(x - 0.09, x + 0.09, -d - 0.06, -d + 0.12, zc, zc + 0.16, k.trim, 0.015, ''); b.lathe([(0.055, 0), (0.095, 0.07), (0.085, 0.14), (0.03, 0.22), (0, 0.27)], k.smooth, 8, x, -d + 0.03, zc + 0.16)
-    ewer(b, 0.80, -d - 0.02, 0.14, k, 0.95, k.copper, 200); pigeon(b, -0.52, -d - 0.40, 0.60, 30, 0.95, True); pigeon(b, 0.28, -d - 0.41, 0.60, 160, 0.9, False); tuft(b, -0.92, -d - 0.12, 0.0, k, 1.1, 9, 5); tuft(b, 1.05, -d - 0.10, 0.0, k, 0.9, 7, 6); b.extras = dict(kind='fountain'); return b
+    ewer(b, 0.80, -d - 0.02, 0.14, k, 0.95, k.copper, 200); pigeon(b, -0.52, -d - 0.40, 0.60, 30, 0.95, True); pigeon(b, 0.28, -d - 0.41, 0.60, 160, 0.9, False); tuft(b, -0.92, -d - 0.12, 0.0, k, 1.1, 9, 5); tuft(b, 1.05, -d - 0.10, 0.0, k, 0.9, 7, 6); b.extras = dict(kind='fountain', light=True); return b
 
 
 # ==================================================================================================== goods
@@ -90,7 +90,7 @@ def clay_jars():
     b = MB('clay_jars', 66); k = K(66, 'old'); pale, dark = '#d0a67a', '#a2603f'
     jar(b, -0.42, 0.20, 0, k, 1.18, 18, True, '#b97a52', 0, 12, True); jar(b, 0.34, 0.30, 0, k, 0.98, 16, True, pale, 0, -20, True); jar(b, 0.98, 0.05, 0, k, 0.84, 16, True, dark, 0, 30, True); jar(b, 0.12, -0.30, 0, k, 0.52, 11, True, pale, 0, 70); jar(b, 0.62, -0.42, 0, k, 0.40, 10, False)
     with b.at(x=-1.12, y=-0.10, z=0.215, rot=28, ry=-97): jar(b, 0, 0, -0.35, k, 0.72, 12, True, dark, 0, 0)
-    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop'); return b
+    c = (-1.50, -0.30, 0.17); n = len(b.f); H.foliage(b, *c, 0.17, k, 26, 0); H.foliage(b, c[0] - 0.12, c[1] - 0.10, 0.10, 0.12, k, 16, 0); BB._backs(b, n, .002, {m.name for m in b.mats if getattr(m, 'only', None)}, None); wd = S.wood('lid', '#8a6440', 'u', 0.09, 0.5, 3); b.lathe([(0, 0.0), (0.30, 0.0), (0.30, 0.035), (0, 0.036)], wd, 14, -0.42, 0.20, 1.18); b.slab(-0.45, -0.39, 0.08, 0.32, 1.215, 1.255, k.beam, 0.01, ''); tuft(b, 0.70, 0.10, 0, k, 1.0, 8, 7); tuft(b, -0.80, -0.22, 0, k, 0.9, 8, 8); b.extras = dict(kind='prop', light=True); return b
 
 
 def carpet_rail():
@@ -103,7 +103,7 @@ def carpet_rail():
         with b.at(x=x, y=y, ry=-lean): loft(b, [(0, 0, 0, 0.066, 0.066), (0, 0, 0.02, 0.071, 0.071), (0, 0, h * 0.5, 0.069, 0.069), (0, 0, h, 0.071, 0.071), (0, 0, h + 0.010, 0.050, 0.050)], kilim(4 + i), 10, up=(1, 0, 0), cap0=False); [b.lathe([(0.071, h * t), (0.075, h * t + 0.012), (0.071, h * t + 0.024)], k.rope, 10) for t in (0.25, 0.75)]
     zz = 0.06; b.slab(-2.48, -1.82, -0.30, 0.24, 0, 0.06, pu, 0.01, '')
     for i in range(5): d = 0.075 + 0.02 * (i % 2); a = 0.02 * ((i * 7) % 3); b.slab(-2.44 + a, -1.86 - a * 0.7, -0.27 + a * 0.6, 0.21, zz, zz + d, S.cloth(f'kl_fold{i}', *(('#8f2d22', '#e6c88c'), ('#233f5f', '#d9b36a'), ('#b5532d', '#f0e2c0'), ('#5a2230', '#d69a45'), ('#2f5a4c', '#ecd9ac'))[i], 'stripe', 9, along='v'), 0.026, 'u' if i == 4 else ''); zz += d - 0.002
-    b.quad((-2.42, -0.24, zz - 0.004), (-1.87, -0.24, zz - 0.004), (-1.87, 0.20, zz - 0.004), (-2.42, 0.20, zz - 0.004), kilim(7)); b.extras = dict(kind='prop'); return b
+    b.quad((-2.42, -0.24, zz - 0.004), (-1.87, -0.24, zz - 0.004), (-1.87, 0.20, zz - 0.004), (-2.42, 0.20, zz - 0.004), kilim(7)); b.extras = dict(kind='prop', light=True); return b
 
 
 def copper_stand():
@@ -113,7 +113,7 @@ def copper_stand():
     b.tube([(-1.22, 0.30, 1.94), (1.22, 0.30, 1.94)], 0.028, k.beam, 6, True); b.tube([(-1.02, 0.31, 1.18), (1.02, 0.31, 1.18)], 0.018, k.beam, 5)
     for x, r, m in ((-0.66, 0.31, k.copper), (0.02, 0.36, k.brass), (0.70, 0.29, k.copper)): tray(b, x, 0.25, 1.94 - r - 0.10, r, k, m, 18, 83); b.tube([(x - 0.05, 0.27, 1.94 - 0.14), (x, 0.29, 1.95), (x + 0.05, 0.27, 1.94 - 0.14)], 0.006, k.rope, 3)
     for x, s in ((-1.13, 0.9), (1.13, 0.85)): ewer(b, x, 0.28, 1.44, k, s, k.tin if x < 0 else k.copper, 200); b.tube([(x, 0.30, 1.94), (x, 0.28, 1.44 + 0.42 * s)], 0.005, k.rope, 3)
-    kettle(b, -1.18, -0.36, 0, k, 0.24, k.copper, 14); kettle(b, 1.22, -0.30, 0, k, 0.20, k.tin, 12); ewer(b, 0.86, -0.62, 0, k, 1.25, k.copper, 20, 10); tray(b, -0.72, -0.44, 0.27, 0.26, k, k.brass, 16, 70, 12); b.extras = dict(kind='prop'); return b
+    kettle(b, -1.18, -0.36, 0, k, 0.24, k.copper, 14); kettle(b, 1.22, -0.30, 0, k, 0.20, k.tin, 12); ewer(b, 0.86, -0.62, 0, k, 1.25, k.copper, 20, 10); tray(b, -0.72, -0.44, 0.27, 0.26, k, k.brass, 16, 70, 12); b.extras = dict(kind='prop', light=True); return b
 
 
 def tavla():
@@ -152,7 +152,7 @@ def tea_table():
     b.lathe([(0.030, 0), (0.048, 0.02), (0.050, 0.05), (0.044, 0.05), (0.03, 0.045), (0, 0.055)], pl, 9, 0.17, -0.17, zt + 0.012); r = np.random.default_rng(1); [b.box(0.17 + x - 0.010, 0.17 + x + 0.010, -0.17 + y - 0.010, -0.17 + y + 0.010, zt + 0.055 + 0.01 * (i % 2), zt + 0.075 + 0.01 * (i % 2), pl, 'b') for i, (x, y) in enumerate(r.uniform(-0.025, 0.025, (5, 2)))]
     stool(b, -0.82, 0.02, k, 0.34, 0.33, 14); stool(b, 0.80, 0.22, k, 0.34, 0.34, -20); stool(b, 0.10, 0.80, k, 0.34, 0.34, 5); stool(b, 0.62, -0.58, k, 0.36, 0.30, -8, False)
     with b.at(x=0.62, y=-0.58, z=0.327, rot=-8): b.slab(-0.27, 0.27, -0.19, 0.19, 0, 0.035, BL['ks_u'], 0.006, 'u'); b.quad((-0.264, -0.184, 0.0355), (0.264, -0.184, 0.0355), (0.264, 0.184, 0.0355), (-0.264, 0.184, 0.0355), tavla())
-    b.extras = dict(kind='prop'); return b
+    b.extras = dict(kind='prop', light=True); return b
 
 
 def fur(name, eyes=(), a='#95877a', dark='#4a3d35', pale='#dccfbd'):
@@ -222,7 +222,7 @@ def donkey():
             with b.moving(wind=0.18): b.tube([p, p + (0, -0.004, -0.030)], [0.006, 0.010], c_, 5); b.lathe([(0.017, -0.105), (0.015, -0.055), (0.009, -0.032), (0.012, -0.022), (0, -0.012)], c_, 6, *p)
         # rolled rug and a bunch of greens on top
         with b.at(x=0.36, y=0.02, z=1.205, ry=-90): loft(b, [(0, 0, 0, 0.055, 0.055), (0, 0, 0.012, 0.078, 0.078), (0, 0, 0.34, 0.076, 0.076), (0, 0, 0.62, 0.078, 0.078), (0, 0, 0.632, 0.052, 0.052)], kilim(4), 11, up=(1, 0, 0)); [b.lathe([(0.079, t), (0.083, t + 0.012), (0.079, t + 0.024)], k.rope, 11) for t in (0.14, 0.46)]
-    b.extras = dict(kind='animal'); return b
+    b.extras = dict(kind='animal', light=True); return b
 
 
 LAMPS = ('#f0951e', '#159a94', '#e0481e', '#2f5fd6', '#f2ad2c', '#4aa33c', '#c03f8e')
@@ -235,7 +235,7 @@ def hanging_lamps():
     b.tube([(-X, 0, zt - 0.05), (X, 0, zt - 0.05)], 0.018, ir, 6); b.tube([(X * math.cos(t), 0, zt - 0.05 + 0.36 * math.sin(t)) for t in np.linspace(math.pi, 0, 13)], 0.014, ir, 5)
     for s in (-1, 1): b.tube([(s * (0.46 + 0.20 * (1 - t) * math.cos(t * 9)), 0, zt + 0.10 + 0.13 * (1 - t) * math.sin(t * 9)) for t in np.linspace(0, 0.95, 14)], 0.009, ir, 4)
     for i, (x, dr, s) in enumerate(((-0.88, 0.16, 1.25), (-0.54, 0.52, 1.05), (-0.20, 0.22, 1.45), (0.16, 0.72, 1.15), (0.50, 0.26, 1.10), (0.86, 0.46, 1.40))): hang_lamp(b, x, 0, zt - 0.06, k, mosaic(LAMPS[i]), s, dr, 1.0, 10, (k.copper, k.brass)[i % 2])
-    hang_lamp(b, 0.0, 0.0, zt + 0.30, k, mosaic(LAMPS[6]), 0.9, 0.12, 0.6, 8, k.brass); b.extras = dict(kind='prop'); return b
+    hang_lamp(b, 0.0, 0.0, zt + 0.30, k, mosaic(LAMPS[6]), 0.9, 0.12, 0.6, 8, k.brass); b.extras = dict(kind='prop', light=True); return b
 
 
 def lamp_string():
@@ -243,7 +243,7 @@ def lamp_string():
     b = MB('lamp_string', 71); k = K(71); L = 6.0; pt = lambda t: (-L / 2 + L * t, 0.0, -0.42 * 4 * t * (1 - t)); b.tube([pt(i / 18) for i in range(19)], 0.010, k.rope, 4); [b.lathe([(0, -0.02), (0.05, -0.02), (0.05, 0.02), (0, 0.03)], k.iron, 6, s * L / 2) for s in (-1, 1)]
     with b.moving(wind=lambda p: 0.10 * np.clip(-(p[2] + 0.45) / 0.5, 0, 1)):
         for i in range(7): x, y, z = pt((i + 0.5) / 7); hang_lamp(b, x, y, z, k, mosaic(LAMPS[(i * 3) % 7]), 1.15 + 0.25 * (i % 2), 0.10 + 0.12 * (i % 3), 0.9, 9, (k.copper, k.brass)[i % 2])
-    b.extras = dict(kind='hanging', wall=L); return b
+    b.extras = dict(kind='hanging', wall=L, light=True); return b
 
 
 # ==================================================================================================== far scenery
