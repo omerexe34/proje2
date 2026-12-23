@@ -2586,7 +2586,7 @@ FORK_STRIPS = [Strip('leg', [(t, w, sd * STZ, q, q) for t, w, q in LEG_ROWS], sd
 
 
 def fork_paint(gs, size=1024):
-    """Lowers: plain legs with one calm mark on the outside, as on a real race fork: the size in colour 2 (accent) and the name under it in colour 3 (lettering), standing upright across the leg; a thin ring under the seal in colour 1. Works in a frame with x = up the leg, y = backwards
+    """Lowers: plain legs with one calm mark on the outside, as on a race fork: model and size (YAY 203) in colour 2 (accent) and the maker (KARGI) under it in colour 3 (lettering), standing upright across the leg; a thin ring under the seal in colour 1. Works in a frame with x = up the leg, y = backwards
     from its axis."""
     st = FORK_STRIPS; loc = []; tags = []; tris = [[], []]; fa, fl = tube(arch_ctrl(), lat=(1, 0, 0), n=10), f_leg()
     for g in gs:
@@ -2598,7 +2598,7 @@ def fork_paint(gs, size=1024):
     for i, a in enumerate(st):
         s0, h0, cx, cy, w, h = pos[i]; S, hh = np.meshgrid(s0 + (np.arange(w) + .5) / D, h0 + (np.arange(h) + .5) / D); m = np.zeros((*S.shape, 3)); put = lambda k, *p, holes=(): over(m, k, raster(p, holes, 2 / px)(S, hh)); sg = 1 if i == 0 else -1
         def text(k, s, h, x, **kw): P_, Q_, u = lettering(s, h, 0, 0, align=.5, **kw); f = lambda q: np.c_[x + q[:, 1], -sg * q[:, 0]]; put(k, *[f(q) for q in P_], holes=[f(q) for q in Q_])      # reads forwards from outside, on either side
-        put(1, [(.3205, -.06), (.3240, -.06), (.3240, .06), (.3205, .06)]); text(2, '40', .0165, .1900, wide=.80, t=.21, gap=.16, cut_=.15); text(3, 'KARGI', .0052, .1800, wide=.92, t=.21, gap=.24)
+        put(1, [(.3205, -.06), (.3240, -.06), (.3240, .06), (.3205, .06)]); text(2, 'YAY', .0092, .1976, wide=.92, t=.23, gap=.18); text(2, '203', .0060, .1888, wide=1.38, t=.23, gap=.30); text(3, 'KARGI', .0052, .1800, wide=.92, t=.21, gap=.24)
         M[cy:cy + h, cx:cx + w] = m
     for k in range(1, 4): M[size - 32:, k * 32:(k + 1) * 32] = np.eye(3)[k - 1]
     for g, l, t in zip(gs, loc, tags): paint_uv(l, st, D, pos, size, t, 32); g.UV = l.UV
@@ -2786,8 +2786,8 @@ def art_grip():
 
 def art_marks():
     """Small print cut into the black of the crowns by a laser: name of the fork above, torque of the pinch bolts below."""
-    p = Art('stem_marks', ANO, .36, 1.0); P_, H_, u = lettering('KARGI', .0050, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); Q_, K_, w = lettering('40', .0050, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); x = (p.W - u - w - .0030) / 2; y = .0053
-    p.ink(p.mask(P_, x, y, H_), '#d3d5d8', .5, 0.0); p.ink(p.mask(Q_, x + u + .0030, y, K_), '#d3d5d8', .5, 0.0); P_, H_, _ = lettering('5 Nm', .0030, .0062, .0008, wide=.80, t=.17, slant=0, gap=.24, align=.5); return p.ink(p.mask(P_, holes=H_), '#b9bcc0', .5, 0.0)
+    p = Art('stem_marks', ANO, .36, 1.0); P_, H_, u = lettering('KARGI', .0043, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); Q_, K_, w = lettering('203', .0043, 0, 0, wide=.95, t=.21, slant=.18, gap=.22); x = (p.W - u - w - .0026) / 2; y = .0057
+    p.ink(p.mask(P_, x, y, H_), '#d3d5d8', .5, 0.0); p.ink(p.mask(Q_, x + u + .0026, y, K_), '#d3d5d8', .5, 0.0); P_, H_, _ = lettering('5 Nm', .0030, .0062, .0008, wide=.80, t=.17, slant=0, gap=.24, align=.5); return p.ink(p.mask(P_, holes=H_), '#b9bcc0', .5, 0.0)
 
 
 def art_dtg():
