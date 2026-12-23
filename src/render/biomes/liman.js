@@ -38,7 +38,7 @@ export default {
     }
     for (let q = T.x0 + 20; q < T.finishX + 160; q += 62) w.put(pick(['crane_portal', 'crane_tower']), { x: q, z: -28.5, tint: pick(STEEL), order: 7 }); GANTRY.forEach((q, i) => w.put('gantry', { x: q, y: T.street(q), tint: STEEL[i % 3], order: 7 }));
     // the yard on the right, one level lower: only seen from behind
-    const low = (e) => { if (e) e.low = e.noshade = true; return e; }; w.placer.max = Math.max(w.placer.max || 40, 80);
+    const low = (e) => { if (e) e.low = e.noshade = true; return e; }; w.placer.max = Math.max(w.placer.max || 40, 200);
     for (let q = T.x0 + 8; q < basin - 22; q += 14.5) for (const [z, m] of [[9.4, 2], [12.2, 3], [24.2, 4]]) { if (r() < 0.22) continue; const y = Math.min(T.street(q - 6), T.street(q + 7)) - 4.4, high = 1 + Math.floor(r() * m); for (let h = 0; h < high; h++) low(w.put('container_40', { x: q, y: y + h * 2.59, z, tint: pick(BX), order: 7 })); }
     // at the foot of the wall, where the rider looks down on it: lorries, short stacks, forklifts and goods along the painted lane, standing on the slope
     const yard = any('barrels', 'cable_drum', 'pallet_stack', 'forklift'), lie = (n, x, z, dy = 0, o = {}) => { const m = w.kits.get(n); if (!m) return null; const h = m.w / 2; return low(w.put(n, { x, y: T.street(x) - 4.4 + dy, z, slope: (T.street(x + h) - T.street(x - h)) / m.w, order: 7, ...o })); }; let n0 = '';
