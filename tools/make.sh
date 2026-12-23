@@ -35,10 +35,10 @@ case $what in
       balat) $BAKE_PY -W ignore tools/bake/kit_balat.py "$@" --out $f;;
       galata) $BAKE_PY -W ignore tools/bake/kit_galata.py "$@" --cache $d --out $f;;
       mardin) $BAKE_PY -W ignore tools/bake/kit_mardin.py "$@" --cache $d; $BAKE_PY -W ignore tools/bake/kit_mardin.py --pack --cache $d --out $f;;
-      uludag) $BAKE_PY -W ignore tools/bake/kit_uludag.py --sets $a --cache $d; $BAKE_PY -W ignore tools/bake/kit_uludag.py --export --cache $d --out $f;;
+      uludag) $BAKE_PY -W ignore tools/bake/kit_uludag.py ${a:+--sets $a} --cache $d; $BAKE_PY -W ignore tools/bake/kit_uludag.py --export --cache $d --out $f;;
       kapadokya) $BAKE_PY -W ignore tools/bake/kit_kapadokya.py "$@" --cache $d --out $f;;
-      kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py --sets $a --cache $d; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
-      street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --sets $a --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
+      kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
+      street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
