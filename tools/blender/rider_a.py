@@ -354,6 +354,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         how = dict(mask=dict(lossless=True) if q['mat'].startswith('PAINT') and not p.get('lossy') else dict(quality=88), normal=dict(quality=p.get('nq', 70 if k == 'trousers' else nq)), orm=dict(quality=80))
         exchange(g, p.get('node', p['name'].replace('PAINT_', '')), [q], {t: (im[t], o) for t, o in how.items() if im.get(t) is not None}, p.get('targets', ()))
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
+    if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g))
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
 
 

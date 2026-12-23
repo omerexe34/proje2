@@ -96,6 +96,8 @@ mediump vec3 skyOf( highp vec3 r, mediump float pool ) {
     mediump float k = 0.33; if( pool > 0.01 ) { vec2 a = r.xz / ( e + 0.28 ); k = mix( k, smoothstep( - 0.25, 0.75, sin( a.x * 4.0 + 1.4 * sin( a.y * 6.0 ) ) * sin( a.y * 5.0 + 1.6 * sin( a.x * 3.0 + 2.0 ) + 1.0 ) ), min( pool * 5.0, 1.0 ) ); }
     c = mix( c, uSkyC[ 1 ] * 1.05, uMirX.w * k );
     #endif
+  #elif defined( SEE )
+    c = mix( c, uSkyC[ 1 ] * 1.05, 0.5 * pool );      // weak phones: no clouds in the water but their mean light. Without it clear water on pale stone was one flat blue, like spilt paint
   #endif
   c = mix( uSkyC[ 0 ], c, smoothstep( uGlitC.w - 0.05, uGlitC.w + 0.11, e ) );
   #ifdef RAIN
@@ -185,7 +187,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     r.y += 0.06 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
   #endif
   #ifdef SEE
-    r.y += 0.34 * pool;      // standing water is level, however steep the street is: it shows the blue high above, not the haze
+    r.y += ( WET > 1 ? 0.34 : 0.12 ) * pool;      // standing water is level, however steep the street is: it shows the blue high above, not the haze
   #endif
   mediump vec3 m = skyOf( r, pool ); mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
   #ifdef SEE

@@ -2,6 +2,7 @@
 All goggles and straps share one mask atlas (material key GOG) and one lens texture (key LENS)."""
 from gear_head_base import *
 from gear_head_tex import hexdist, noise
+from PIL import ImageChops
 
 A_ = 1024.0
 SW = {c: ((985 + 0.0) / A_, (30 + 50 * c) / A_) for c in range(4)}                                    # solid colour swatches
@@ -204,6 +205,11 @@ def strap(h, name, w=45.0, t=1.8):
 
 
 # ================================================================================================================== shared goggle atlas
+def strip_only(P, side):
+    """White inside the strip of one side."""
+    n = P.size * P.ss; im = Image.new('L', (n, n), 0); ImageDraw.Draw(im).rectangle([0, ROW[side][0] * P.ss, n, ROW[side][1] * P.ss - 1], fill=255); return im
+
+
 def paint_goggles():
     """0 = frames and strap base, 1 = outriggers and strap edge, 2 = accents, 3 = print."""
     from PIL import Image
@@ -229,15 +235,23 @@ def paint_goggles():
     for side, sg in (('R', 1), ('L', -1)):                 # the design is drawn in unrolled coordinates X (seen from outside, 0 = back centre, + = right side of the head)
         a, b = ROW[side]; cy = (a + b) / 2; tf = lambda p, sg=sg, cy=cy: np.stack([8 + sg * p[:, 0] * SCALE_S, cy - p[:, 1] * SCALE_S], 1); ok = lambda x: x * sg > -16
         box = lambda x0, x1, y0, y1: np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float); x0, x1 = (-16, 340) if sg > 0 else (-340, 16); P.poly('rough', box(x0, x1, -22, 22), 200, tf)
-        for s2 in (1, -1):                                 # calm band: front halves in the second colour, a narrow gap and one accent bar in front of them
-            if not ok(60 * s2): continue
-            sl = lambda a_, b_, v0=-23, v1=23, k_=.62, s2=s2: np.array([(a_ + k_ * v0, v0), (b_ + k_ * v0, v0), (b_ + k_ * v1, v1), (a_ + k_ * v1, v1)]) * [s2, 1]; P.poly('R', sl(104, 400), 255, tf); P.poly('G', sl(94, 101), 255, tf)
-        P.poly('R', box(x0, x1, 15.8, 23), 255, tf); P.poly('R', box(x0, x1, -23, -15.8), 255, tf)          # bound edges
-        P.mark('B', (0, 0), 9, 0, tf); P.mark('rough', (0, 0), 9, 0, tf, under=200)
+        sl = lambda a_, b_, s2, v=16.0, k_=.62: np.array([(a_ - k_ * v, -v), (b_ - k_ * v, -v), (b_ + k_ * v, v), (a_ + k_ * v, v)]) * [s2, 1]
+        for s2 in (1, -1):                                 # the mark between two blades, the slider at 66, from there on the second colour with a row of bars that get thinner towards the front
+            if ok(24 * s2): P.poly('R', sl(17, 25, s2), 255, tf); P.poly('G', sl(28, 31.5, s2), 255, tf)
+            if ok(60 * s2):
+                P.poly('R', sl(62, 400, s2, 23), 255, tf)
+                for a_, w_ in ((92, 11), (107, 7), (118, 4), (126, 2)): P.poly('G', sl(a_, a_ + w_, s2), 255, tf)
+                for x_ in range(166, 260, 16): P.mark('G', (x_ * s2, 0), 5.2, 0, tf)
+        P.poly('R', box(x0, x1, 17.4, 23), 255, tf); P.poly('R', box(x0, x1, -23, -17.4), 255, tf)          # bound edges
+        P.mark('B', (0, 0), 12.0, 0, tf)
+        for ch in 'GB': P.ch['rough'] = Image.composite(Image.new('L', P.ch['rough'].size, 105), P.ch['rough'], ImageChops.multiply(P.ch[ch], strip_only(P, side)))          # rubber print
     # normal map: ribs on the retro frame, pressed grooves on the outriggers, weave on the straps
     yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32); C = CHART['goggles_retro']; q = np.stack([(xx[20:264, 324:560] - C[0]).ravel() / 2.6, (C[1] - yy[20:264, 324:560]).ravel() / 2.6], 1); L = LINE['goggles_retro']; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); i = cKDTree(L).query(q)[1]; w = np.clip(np.minimum(s[i] - 118, 176 - s[i]) / 1.5, 0, 1) + np.clip(np.minimum(s[i] - 8, 52 - s[i]) / 1.5, 0, 1)
     P.h[20:264, 324:560] = (0.42 * w * np.sin(s[i] * 2 * math.pi / 6.4)).reshape(244, 236)
-    for r in ROW.values(): k = slice(*r); P.h[k] = 0.10 * np.sin(xx[k] * 2 * math.pi / 4.0) * np.sin(yy[k] * 2 * math.pi / 4.0) + 0.5 * (P.down('G')[k] * (np.abs(yy[k] - sum(r) / 2) < 30))
+    P.occ = np.ones((1024, 1024), np.float32)
+    for r in ROW.values():                                 # elastic weave: cords of 2 mm along the band, laid like bricks; print lies on it as a skin of rubber; hem with a row of stitches
+        k = slice(*r); v = (yy[k] - r[0]) / 6.0; row = np.floor(v); u = xx[k] / 9.0 + .5 * (row % 2); t, q = 2 * (v - row) - 1, 2 * (u - np.floor(u)) - 1; ink = np.clip(P.down('G')[k] + P.down('B')[k], 0, 1); d = np.abs(yy[k] + .5 - sum(r) / 2) / SCALE_S; hem = np.clip((d - 17.2) * 2, 0, 1)
+        w = (1 - t ** 2) * (1 - .6 * q ** 4); st = np.clip(1.4 - np.abs(d - 18.4) / .45, 0, 1) * (np.abs(((xx[k] / 9.0) % 1) - .5) < .34); P.h[k] = .24 * w * (1 - .75 * ink) + .30 * ink + .34 * hem + .22 * st * hem; P.occ[k] = 1 - (.40 * np.abs(t) ** 3 + .22 * np.abs(q) ** 6) * (1 - .8 * ink) - .30 * np.clip(1 - np.abs(d - 17.2) / .5, 0, 1) - .2 * hem * (1 - st) * (np.abs(d - 18.4) < .7)
     X = ARMS['goggles_retro']; k = (slice(X[1] - 70, X[1] + 70), slice(X[0], X[0] + 60)); P.h[k] = 0.5 * np.clip(np.sin((yy[k] - X[1]) * 2 * math.pi / 13) * 2, -1, 1) * np.clip((55 - (xx[k] - X[0])) / 4, 0, 1) * np.clip((xx[k] - X[0] - 18) / 4, 0, 1); P.mm = 1 / 2.6
     return P
 

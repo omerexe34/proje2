@@ -113,7 +113,7 @@ export class UI {
     // nothing that is written stands on his helmet or trunk: a word in the middle that he reaches with them hangs from the left edge beside him from then on, as long as it lasts
     this.at = d; if (!lv) { L.side = L.gone = false; L.of = ''; } else { const k = d.livePts ? lv + '+' : lv, fresh = L.of !== k; if (fresh) { L.of = k; L.box = this._box(e.live, L.box); } if (L.side) L.gone ||= this._over(L.box); else if (this._hit(L.box, 6, fresh)) { L.side = true; e.live.classList.add('low'); this._box(e.live, L.box); } }
     { const B = this.big; if (B?.side) { if (!B.gone && this._over(B)) { B.gone = true; B.n.classList.add('gone'); } } else if (B && this._hit(B, 2)) this._aside(B); }
-    flip('low', e.live, 'low', !!L.side); flip('gone', e.live, 'gone', !!L.gone); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
+    flip('low', e.live, 'low', !!L.side); flip('away', e.live, 'gone', !!L.gone); flip('lo', this.h, 'lo', !!L.side); flip('free', this.root, 'free', !!g.run?.free);
     // one thing at a time: what has been won waits until nothing else is being read
     { const busy = !!(lv || this.big || this.cnt), told = !!this.tip; flip('busy', this.h, 'busy', busy); flip('told', this.h, 'told', told); if (busy || told || this.say) this.calm = now + 450; else if (this.news.length && now > (this.calm || 0) && now > (this.flagT || 0) && this.name === 'hud' && !e.pts.firstChild && this._calm(1.2, false)) { this.flag = { html: this.news[0], t: now }; this._slip(this.news.shift(), 'flag', 2600); this.flagT = now + 2700; }
       if (this.tip?.then && !g.input.is('action')) this._followed(); if (!told && !busy && !cz && !first && d.flow > 0.5 && d.air === 0 && !T.crazy && !this.say && !g.teach && this.s.set.help !== 'expert' && g.state === 'ride' && this._calm(3.4)) this.hint('crazy'); }
@@ -131,6 +131,8 @@ export class UI {
   }
   // Where a word in the middle ends, and how far it reaches to both sides
   _box(n, B = {}) { B.from = n.offsetTop; B.end = B.from + n.offsetHeight; B.half = n.offsetWidth / 2; return B; }
+  // The mirror opens or closes: the words have another place now
+  moved() { this.last.of = ''; if (this.big) this._box(this.big.n, this.big); }
   // Does he reach it? rising: he is still on his way up, so the place where he is going to be counts (measured over seven trails: 0.8 % of the height of the screen for every metre a second, and a little more to be sure)
   _hit(B, gap, rising) { const d = this.at, m = innerWidth / 2; return !!d && B.end > 0 && d.top - (rising ? 0.011 * Math.max(0, d.vy || 0) * innerHeight : 0) < B.end + gap && d.right > m - B.half && d.left < m + B.half; }
   _aside(B) { B.side = true; B.n.classList.add('low'); this._box(B.n, B); }
@@ -301,9 +303,9 @@ export class UI {
     const g = this.g, line = (a, t) => `<button data-a="${a}">${t}</button>`;
     // (on a borrowed bike it says so, and there is a way back to it in the shop)
     const B = g.tour ? null : lent(g); if (B) return this.page('low', `<h2>Deneme sürüşü</h2><p class="know">${esc(B.name)}, dükkânda ${num(g.market.price(B.id))} dişli</p>${wayPause(g.ways)}<div class="list">${line('shop', 'Bitir, dükkâna dön')}${line('re', 'Baştan, kendi bisikletinle')}${line('settings', 'Ayarlar')}${line('quit', 'Bitir, menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
-      { go: () => g.resume(), to: (x) => { g.ways.mode?.back?.(+x); g.resume(); }, re: () => { g.audio?.resume?.(); g.restart(); }, shop: () => g.shop(), quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); } });
+      { go: () => g.resume(), to: (x) => g.from(+x), re: () => { g.audio?.resume?.(); g.restart(); }, shop: () => g.shop(), quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); } });
     return this.page('low', `<h2>Mola</h2>${this.last.map ? '' : `<p>Yarım kalan sürüşün: ${esc(g.def.name)}, ${clockText(g.run.time)}</p>`}${wayPause(g.ways)}${g.tour ? '' : this.aims()}<div class="list">${g.tour ? '' : line('re', 'Baştan başla')}${line('settings', 'Ayarlar')}${line('help', 'Nasıl oynanır')}${line('quit', g.tour ? 'Turu bitir' : g.ways.mode?.loop && (g.ways.mode.far ?? g.run.metres) >= 150 ? 'Burada bitir' : 'Menüye dön')}</div>`, '<button class="go" data-a="go" data-first>Devam et</button>',
-      { go: () => g.resume(), to: (x) => { g.ways.mode?.back?.(+x); g.resume(); }, re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } });
+      { go: () => g.resume(), to: (x) => g.from(+x), re: () => { g.audio?.resume?.(); g.restart(); }, quit: () => g.quit(), settings: () => { this.from = 'pause'; this.show('settings'); }, help: () => { this.from = 'pause'; this.show('help'); } });
   }
   _help() {
     const t = this.touch, K = (...k) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</span>`, B = (x, c = '') => `<span><i class="big ${c}">${x}</i></span>`, easy = this.s.set.help === 'easy', jump = 'Basılı tut, rampanın ucunda bırak.', any = 'Havada bas: oyun bir hareket seçer.';
@@ -346,10 +348,10 @@ export class UI {
     // (what is new is never swallowed by something else that is new: at most two lines)
     { const L = [unlocked?.length ? line(`Yeni açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}`) : '', tried(g), won ? line(won) : ''].filter(Boolean); if (L.length) return L.slice(0, 2).join(''); }
     const S = g.save.best(def.id)?.stars || [], open = []; if (def.endless) return ''; if (G.gold && r.score >= G.gold) return line('Altın derece senin!');
-    if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git'}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
+    if (G.time && !S[1]) open.push([(r.time / G.time - 1) * 6, `Süre yıldızına ${dec(Math.max(0.1, r.time - G.time))} saniye kaldı. ${this.touch && this.s.set.help !== 'easy' ? 'Yukarı it, hep hızlı git' : 'Hep hızlı git' /* (Kolay has no stick) */}`]); if (G.score && !S[0]) open.push([1 - r.score / G.score, `Puan yıldızına ${num(Math.max(10, G.score - r.score))} puan kaldı. Her atlayışta bir hareket yap`]);
     if (!S[2]) { const n = Math.ceil(r.gearsTotal * 0.9) - r.gears; open.push([n / r.gearsTotal * 3, `Dişli yıldızına ${Math.max(1, n)} dişli kaldı`]); } open.sort((a, b) => a[0] - b[0]); if (open.length) return line(open[0][1]);
     const t = g.tour || g.ways.mode ? null : g.ways.goals.next(def.id); if (t) return line(`Görev: ${esc(t.text)}`);
-    const L = LEVELS.filter((l) => l.ready && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
+    const L = LEVELS.filter((l) => l.ready && !l.endless && !g.unlocked(l)).sort((a, b) => a.need - b.need)[0]; return L ? line(`${esc(L.name)} için ${L.need - g.save.stars()} yıldız daha`) : G.gold ? line(`Altın derece için ${num(G.gold)} puan`) : '';
   }
   // The big number runs up to what was reached
   count(n, v, unit = '') { const e = n.querySelector('.sum'); if (!e || v < 20 || calmly()) return; let t0 = 0; const go = (t) => { t0 ||= t; const k = Math.min(1, (t - t0) / 650); e.textContent = num(v * (1 - (1 - k) ** 3)) + unit; if (k < 1 && e.isConnected) requestAnimationFrame(go); }; e.textContent = 0 + unit; requestAnimationFrame(go); }
