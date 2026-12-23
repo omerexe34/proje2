@@ -1,5 +1,6 @@
 # Heavy computing for the game on GitHub's machines, one machine for each piece: skies, light of the trails, tunnels, pictures (tools/make.sh).
-# Only started by hand. Results: make-0.zip, make-1.zip … in the draft release "deneme", the piece is named in job.txt; unpack them in the root of the repository.
+# Only started by hand. Results: <tag>-0.zip, <tag>-1.zip … in the draft release "deneme", the piece is named in job.txt; unpack them in the root of the repository.
+# patch: changed text files that are not pushed yet, as base64 of a .tar.xz (up to 60 000 letters), so that something can be tried without a commit.
 name: Assets
 on:
   workflow_dispatch:
@@ -7,6 +8,8 @@ on:
       jobs:
         description: 'List of pieces, for example ["sky fener", "light fener", "gate mardin", "ride fener 60,200,400"]'
         required: true
+      tag: { description: 'Name of the results, so that several people can work at the same time', default: 'make' }
+      patch: { description: 'Changed text files, base64 of a .tar.xz', default: '' }
 permissions:
   contents: read
 jobs:
@@ -26,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - name: Changes that are not pushed yet
+        if: ${{ inputs.patch != '' }}
+        env: { PATCH: '${{ inputs.patch }}' }
+        run: echo "$PATCH" | base64 -d | tar -xJ && git status --short
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - uses: actions/setup-python@v6
@@ -38,7 +45,7 @@ jobs:
         run: set -o pipefail; bash tools/make.sh $JOB 2>&1 | tee "$RUNNER_TEMP/log.txt"
       - name: Result
         if: ${{ !cancelled() }}
-        env: { GH_TOKEN: '${{ github.token }}', N: 'make-${{ strategy.job-index }}' }
+        env: { GH_TOKEN: '${{ github.token }}', N: '${{ inputs.tag }}-${{ strategy.job-index }}' }
         run: |
           mkdir -p tmp/made; echo "$JOB" > job.txt; cp "$RUNNER_TEMP/log.txt" tmp/made/log.txt || true; (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
           zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"; gh release upload deneme "$RUNNER_TEMP/$N.zip" --clobber

@@ -65,12 +65,12 @@ for (const [to, f] of data) write(to, fs.readFileSync(f));
 const code = fs.readFileSync(path.join(OUT, 'js/app.js'), 'utf8'), loose = code.match(/import\(["'`]\.[^)]*\)/g); if (loose) stop('imports that would not work inside the app: ' + loose.join(', '));
 
 // ---- assets ----------------------------------------------------------------------------------------------------------------
-// (assets/textures is only the raw material of the tiles; the tune "kackar" belongs to no map yet.)
+// (assets/textures is only the raw material of the tiles.)
 // The same files as tools/release.mjs lists, without trial models. Capacitor hands out music on iOS without an HTTP status, which
 // the sound engine takes for a failure (WebViewAssetHandler.swift, isMediaExtension); under another ending it is an ordinary file.
-const SKIP = /(^|\/)(\.|__pycache__)|\.(md|map|py|blend|txt)$|\/try_[^/]*$|^assets\/textures(\/|$)|\/kackar_[ab]\.mp3$/, MEDIA = /\.(m4v|mov|mp4|aac|ac3|aiff|au|flac|m4a|mp3|wav)$/i, tracks = new Set();
+const SKIP = /(^|\/)(\.|__pycache__)|\.(md|map|py|blend|txt)$|\/try_[^/]*$|^assets\/textures(\/|$)/, MEDIA = /\.(m4v|mov|mp4|aac|ac3|aiff|au|flac|m4a|mp3|wav)$/i, tracks = new Set();
 for (const f of walk('assets', SKIP)) {
-  if (f === 'assets/audio/music.json') { const j = JSON.parse(read(f)); delete j.tracks.kackar; const t = JSON.stringify(j).replace(/"([^"/]+\.mp3)"/g, (m, n) => { if (!fs.existsSync(path.join(ROOT, 'assets/audio', n))) stop(`music.json names ${n}, which does not exist`); tracks.add(`assets/audio/${n}`); return `"${n}.bin"`; }); write(f, DEBUG ? t : JSON.stringify(JSON.parse(t))); }
+  if (f === 'assets/audio/music.json') { const j = JSON.parse(read(f)), t = JSON.stringify(j).replace(/"([^"/]+\.mp3)"/g, (m, n) => { if (!fs.existsSync(path.join(ROOT, 'assets/audio', n))) stop(`music.json names ${n}, which does not exist`); tracks.add(`assets/audio/${n}`); return `"${n}.bin"`; }); write(f, DEBUG ? t : JSON.stringify(JSON.parse(t))); }
   else if (f.startsWith('assets/audio/') && f.endsWith('.mp3')) write(f + '.bin', fs.readFileSync(path.join(ROOT, f)));
   else if (MEDIA.test(f)) stop(`${f}: iOS would not deliver this file, see the comment in build.mjs`);
   else if (f.endsWith('.json')) { const t = read(f); try { write(f, JSON.stringify(JSON.parse(t))); } catch { write(f, t); console.warn(`! ${f} is not valid JSON`); } }

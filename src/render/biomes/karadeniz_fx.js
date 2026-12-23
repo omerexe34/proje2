@@ -1,0 +1,194 @@
+// What only the map Karadeniz has: running water (stream, waterfall, spray with its rainbow), mist between the hills, hedges of tea that follow the slope,
+// broken rock, ropes and things that glide along them. Everything is a finished picture or a few reads of one small noise picture: no light at run time.
+import * as THREE from 'three';
+import { U, FOG_V, SHADOW_V, SHADOW_F } from '../globals.js';
+import { clamp, clamp01, lerp, smoothstep, noise2, hash2, rng } from '../../core/math.js';
+
+const V3 = (...v) => new THREE.Vector3(...v);
+
+// ---- one noise picture for everything that flows ------------------------------------------------------------------------------
+// r: soft clouds, g: falling water (heads with long tails behind them), b: lace of foam, a: fine grain. All of it repeats
+let NOISE = null;
+export function noise() {
+  if (NOISE) return NOISE; const n = 256, r = rng(4711), D = new Uint8Array(n * n * 4);
+  const lattice = (cx, cy) => { const v = Float32Array.from({ length: cx * cy }, () => r()), o = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x / n * cx, Y = y / n * cy, i = X | 0, j = Y | 0, f = X - i, g = Y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g), i1 = (i + 1) % cx, j1 = (j + 1) % cy; o[y * n + x] = lerp(lerp(v[j * cx + i], v[j * cx + i1], u), lerp(v[j1 * cx + i], v[j1 * cx + i1], u), w); } return o; };
+  const sum = (L) => { const o = new Float32Array(n * n); for (const [cx, cy, k] of L) { const q = lattice(cx, cy); for (let i = 0; i < o.length; i++) o[i] += q[i] * k; } return o; };
+  const put = (A, c, dev) => { let m = 0, s = 0; for (const v of A) m += v / A.length; for (const v of A) s += (v - m) ** 2 / A.length; s = Math.sqrt(s); for (let i = 0; i < A.length; i++) D[i * 4 + c] = clamp(128 + (A[i] - m) / s * dev, 0, 255); };
+  put(sum([[4, 4, 1], [8, 8, 0.6], [16, 16, 0.32], [40, 40, 0.16]]), 0, 52); put(sum([[24, 24, 1], [48, 48, 0.8], [110, 110, 0.6]]), 3, 48);
+  const g = sum([[20, 5, 1], [44, 10, 0.8], [96, 22, 0.6]]); for (let x = 0; x < n; x++) { let v = 0; for (let k = 2 * n - 1; k >= 0; k--) { const o = (k % n) * n + x; v = Math.max(g[o], v - 0.017); if (k < n) g[o] = lerp(g[o], v, 0.8); } } put(g, 1, 54);
+  const c = 13, P = Float32Array.from({ length: c * c * 2 }, () => r()), F = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x / n * c, Y = y / n * c, i = X | 0, j = Y | 0; let a = 9, b = 9; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const k = (((j + q + c) % c) * c + (i + p + c) % c) * 2, d = Math.hypot(i + p + P[k] - X, j + q + P[k + 1] - Y); if (d < a) { b = a; a = d; } else if (d < b) b = d; } F[y * n + x] = Math.exp(-(b - a) * 7); } put(F, 2, 60);
+  NOISE = new THREE.DataTexture(D, n, n, THREE.RGBAFormat); NOISE.wrapS = NOISE.wrapT = THREE.RepeatWrapping; NOISE.minFilter = THREE.LinearMipmapLinearFilter; NOISE.magFilter = THREE.LinearFilter; NOISE.generateMipmaps = true; NOISE.anisotropy = 4; NOISE.name = 'flow'; NOISE.needsUpdate = true; return NOISE;
+}
+
+// ---- solid things of our own: rock and tea --------------------------------------------------------------------------------------
+// lt: share of the sun, weight of the second picture (tea: age of the leaves), brightness, not used
+const SOLID_V = /* glsl */`
+attribute vec4 lt; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
+${FOG_V}
+${SHADOW_V}
+void main() { vUv = uv; vLt = lt; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
+const SOLID_F = /* glsl */`
+uniform sampler2D ta, tb; uniform vec2 uS; varying vec4 vLt; varying vec2 vUv; varying vec4 vFog;
+${SHADOW_F}
+void main() {
+  vec4 t = texture2D( ta, vUv * uS.x, - 0.35 );
+  #ifdef TEA
+    // seen from further away the leaves melt into one: large light and dark spots keep the rows alive
+    float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; t.rgb *= ( 0.80 + 0.40 * big ) * mix( vec3( 0.86, 0.94, 0.92 ), vec3( 1.20, 1.08, 0.86 ), vLt.y );
+  #else
+    vec4 b = texture2D( tb, vUv * uS.y, - 0.35 ); t = mix( t, b, smoothstep( - 0.2, 0.2, vLt.y - 0.5 + ( b.a - t.a ) * 0.5 ) );
+  #endif
+  float lit = heroLit(); vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), vLt.x * lit ) * vLt.z * contact();
+  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
+}`;
+
+// Collects triangles in stretches along the trail: one mesh per stretch, drawn only while it is near
+export class Heap {
+  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240 } = {}) { Object.assign(this, { world, material, order, part, name, reach }); this.L = new Map(); this.tris = 0; }
+  bin(x) { const k = Math.floor(x / this.part); let b = this.L.get(k); if (!b) this.L.set(k, b = { P: [], T: [], C: [], I: [], xa: 1e9, xb: -1e9 }); return b; }
+  // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners
+  grid(ni, nj, at, x = null) {
+    const G = []; let xm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); } const b = this.bin(x ?? xm), n = b.P.length / 3;
+    for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); }
+    for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
+  }
+  build() {
+    this.meshes = []; for (const b of this.L.values()) { if (!b.I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.T, 2)); g.setAttribute('lt', new THREE.Float32BufferAttribute(b.C, 4)); g.setIndex(b.I); const m = new THREE.Mesh(g, this.material); m.name = this.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = this.order; this.world.scene.add(m); this.meshes.push([m, b.xa, b.xb]); this.tris += b.I.length / 3; }
+    this.L.clear(); this.world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const [m, a, b] of this.meshes) m.visible = b > x - 6 && a < x + this.reach; }); return this;
+  }
+}
+export function solid(world, a, b, sa, sb) {
+  const tea = !b, m = new THREE.ShaderMaterial({ name: 'karadeniz_' + a, vertexShader: SOLID_V, fragmentShader: SOLID_F, defines: { ...(tea ? { TEA: 1 } : {}), ...(world.q.soft ? { SOFT: 1 } : {}) }, uniforms: { ...U, ta: { value: world.tiles.texture(a) }, tb: { value: world.tiles.texture(b || a) }, uS: { value: new THREE.Vector2(1 / sa, 1 / (sb || sa)) } }, side: THREE.DoubleSide, fog: false, toneMapped: false }); world.tiles.mats.set('karadeniz_' + a, m); return m;
+}
+
+// Broken rock: cells with a plane of their own each. → height in metres at (u, v)
+const cellOf = (u, v, seed) => { const i = Math.floor(u), j = Math.floor(v); let d = 9, a = 0, b = 0, x = 0, y = 0; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const I = i + p, J = j + q, X = I + 0.08 + 0.84 * hash2(I + seed * 31, J), Y = J + 0.08 + 0.84 * hash2(I, J + seed * 37), e = (X - u) ** 2 + (Y - v) ** 2; if (e < d) { d = e; a = I; b = J; x = u - X; y = v - Y; } } return [hash2(a + seed * 13, b), hash2(a, b + seed * 17), hash2(a * 3 + seed, b * 5), x, y]; };
+export const crag = (u, v, seed = 1) => { const f = (k, s, t, o) => { const [p, q, r, x, y] = cellOf(u / k + s * 0.37, v / k * 1.25, seed + s); return (t * ((p - 0.5) * x + (q - 0.5) * y) + (r - 0.5)) * o; }; return f(3.4, 0, 1.5, 1.7) + f(1.35, 5, 1.6, 0.62); };
+
+// A wall of rock along a path [[x, z] …] on the ground; what is seen lies on its right hand when walking along it. y0, y1: (x, z, s) → foot and top.
+// back: how far the top leans back for every metre of height
+export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0 } = {}) {
+  const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], ni = Math.max(2, Math.round(len / du) + 1), sun = heap.world.sun;
+  const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])), a = path[k - 1], b = path[k]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; }, dir = (s) => { const a = pos(Math.max(0, s - 1.6)), b = pos(Math.min(len, s + 1.6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+  const col = []; let hmax = 0; for (let i = 0; i < ni; i++) { const s = len * i / (ni - 1), [x, z] = pos(s), [nx, nz] = dir(s), a = y0(x, z, s), b = Math.max(a + 0.4, y1(x, z, s)); hmax = Math.max(hmax, b - a); col.push([s, x, z, nx, nz, a, b]); }
+  const nj = Math.max(3, Math.round(hmax / dv) + 2), P = [], D = []; for (const [s, x, z, nx, nz, a, b] of col) for (let j = 0; j < nj; j++) { const f = Math.min(1, j / (nj - 2)), y = lerp(a, b, f), k = rough * crag(s, y, seed) * smoothstep(0, 0.10, f + 0.02) * (soft ? smoothstep(1, 1 - soft, f) : 1), o = k - back * (y - a) - (j === nj - 1 ? 1.4 : 0); P.push([x + nx * o, j === nj - 1 ? b + 0.05 : y, z + nz * o]); D.push(k); }
+  const at = (i, j) => P[clamp(i, 0, ni - 1) * nj + clamp(j, 0, nj - 1)], A = V3(), B = V3(), N = V3();
+  heap.grid(ni, nj, (i, j) => {
+    const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), [s, , , nx, nz, y0_] = col[i]; A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(d[0] - c[0], d[1] - c[1], d[2] - c[2]); N.crossVectors(B, A).normalize(); if (N.x * nx + N.z * nz < 0 && Math.abs(N.y) < 0.95) N.negate(); if (N.y < 0 && j > nj - 3) N.negate();
+    const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, ao = clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h), wet = dark ? dark(p[0], p[1], p[2], s) : 0;
+    return [p[0], p[1], p[2], s + 0.3 * p[1], p[1] + 0.25 * o, smoothstep(-0.10, 0.45, l), j === nj - 1 ? 1 : g * 0.9 + 0.05, (0.62 + 0.62 * clamp01(l)) * ao * bright * (1 - 0.45 * wet)];
+  }); return heap;
+}
+
+// A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion, trimmed round. ground(x, z) for the feet
+export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lightOf = null } = {}) {
+  const n = pts.length; if (n < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[n - 1];
+  heap.grid(n, k, (i, j) => {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, s = S[i], f = j / (k - 1) * 2 - 1, end = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / 0.9)) ** 2)), bush = 0.5 + 0.5 * Math.sin(s * 5.6 + 1.7 * noise2(s / 2.1, seed, 3)), lump = noise2(s / 1.3, f * 1.3 + seed * 3.1, 5), big = noise2(s / 5.5, seed * 1.7, 6);
+    const th = f * 1.62, R = (0.86 + 0.09 * bush + 0.10 * lump + 0.10 * big) * (0.35 + 0.65 * end), c = Math.cos(th), sn = Math.sin(th), foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.72 * R, x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.6 ? ground(x, z) : p[1], y = foot ? Math.min(g, p[1]) - 0.12 : lerp(p[1], g, 0.35) + h * Math.max(0.05, c) ** 0.62 * R;
+    const N = V3(nx * sn, Math.max(0.05, c) * 1.15, nz * sn).normalize(), q = N.dot(sun), crown = smoothstep(0.15, 0.95, c), li = lightOf ? lightOf(x, z) : 1;
+    return [x, y, z, s, f * 0.95, smoothstep(0.0, 0.5, q) * smoothstep(-0.05, 0.5, c) * li, clamp01(age + 0.35 * big + 0.25 * lump + 0.25 * (crown - 0.6)), foot ? 0.22 : (0.46 + 0.62 * crown) * (0.90 + 0.12 * bush + 0.08 * lump)];
+  });
+}
+
+// ---- water -------------------------------------------------------------------------------------------------------------------------
+const WATER_V = /* glsl */`
+attribute vec4 st; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
+${FOG_V}
+void main() { vUv = uv; vSt = st; vP = position; vFog = fogOf( position - cameraPosition ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
+// uv.x: metres across, uv.y: how long the water has been on its way, in seconds: where it runs fast the pattern stretches by itself.
+// st: place across -1 … 1, foam, light, clear edges (1: the water ends in a soft wet line)
+const STREAM_F = /* glsl */`
+uniform sampler2D map; uniform float uTime; uniform vec3 uDeep, uShallow, uSkyLow, uSkyHigh; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
+void main() {
+  highp float t = vUv.y - uTime; float n = texture2D( map, vUv.xy * vec2( 0.11, 0.05 ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.115 + n * 0.10, fract( t * 0.125 ) ) ), b = texture2D( map, vec2( vUv.x * 0.27 - n * 0.16 + 0.37, fract( t * 0.25 ) ) );
+  float s = a.g * 0.58 + b.g * 0.42, side = abs( vSt.x ), rim = smoothstep( 0.55, 1.0, side + ( a.r - 0.5 ) * 0.30 ), foam = vSt.y + 0.18 * rim, w = smoothstep( 0.86 - 0.62 * foam, 1.16 - 0.62 * foam, s * 0.72 + b.b * 0.34 + 0.16 * rim );
+  highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * 0.42, 0.0, 1.0 ), f = 1.0 - up; f = 0.06 + 0.86 * f * f * f * f;
+  vec3 c = mix( uDeep, uShallow, clamp( rim * 0.8 + 0.55 * ( b.r - 0.4 ) + 0.4 * foam, 0.0, 1.0 ) ); c = mix( c, mix( uSkyLow, uSkyHigh, up ), f * ( 1.0 - 0.5 * foam ) ); c = mix( c, vec3( 0.92, 0.955, 0.95 ) * ( 0.80 + 0.24 * b.a ), w * 0.94 ) * vSt.z;
+  float e = mix( 1.0, smoothstep( 1.0, 0.86, side + ( b.r - 0.5 ) * 0.24 ), vSt.w );
+  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, e );
+}`;
+// Falling water. st: place across -1 … 1, how closed the sheet is, light, how much it has turned into spray (0 at the lip … 1 at the foot)
+const FALL_F = /* glsl */`
+uniform sampler2D map; uniform float uTime; varying vec4 vSt; varying vec2 vUv; varying vec4 vFog; varying highp vec3 vP;
+void main() {
+  highp float t = vUv.y - uTime; float n = texture2D( map, vec2( vUv.x * 0.05, fract( t * 0.0625 ) ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.085 + n * 0.05, fract( t * 0.375 ) ) ), b = texture2D( map, vec2( vUv.x * 0.21 + 0.37 - n * 0.08, fract( t * 0.625 ) ) );
+  float s = a.g * 0.56 + b.g * 0.44, e = 1.0 - vSt.x * vSt.x, body = s + 0.62 * vSt.y - 0.42 + 0.30 * e, al = smoothstep( 0.34, 0.74, body ) * smoothstep( 0.0, 0.34, e + ( a.r - 0.5 ) * 0.5 );
+  float white = smoothstep( 0.30, 0.86, s + 0.22 * vSt.w + 0.10 * ( b.a - 0.5 ) ); vec3 c = mix( vec3( 0.50, 0.63, 0.66 ), vec3( 0.955, 0.98, 0.975 ), white ) * vSt.z;
+  gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, al * mix( 0.96, 0.80, vSt.w ) );
+}`;
+const ribbonGeo = (R) => { const P = [], T = [], C = [], I = []; for (const { ni, nj, at } of R) { const n = P.length / 3; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); P.push(p[0], p[1], p[2]); T.push(p[3], p[4]); C.push(p[5], p[6], p[7], p[8]); } for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const q = n + i * nj + j; I.push(q, q + 1, q + nj, q + nj, q + 1, q + nj + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('st', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); let a = 1e9, b = -1e9; for (let i = 0; i < P.length; i += 3) { a = Math.min(a, P[i]); b = Math.max(b, P[i]); } return [g, a, b]; };
+export class Water {
+  constructor(world, { deep = '#33504a', shallow = '#7c9484', low = '#cfdcde', high = '#8fb0c0' } = {}) {
+    this.world = world; this.tris = 0; const c = (h) => { const n = parseInt(h.slice(1), 16); return { value: V3((n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }; }, map = { value: noise() }, o = { vertexShader: WATER_V, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false };
+    this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, uDeep: c(deep), uShallow: c(shallow), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
+    world.addUpdater((dt, w) => { const x = w.cam.position.x; for (const [m, a, b] of this.items) m.visible = b > x - 4 && a < x + 210; });
+  }
+  _add(R, material, order) { const [g, a, b] = ribbonGeo(R), m = new THREE.Mesh(g, material); m.name = material.name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; this.world.scene.add(m); this.items.push([m, a, b]); this.tris += g.index.count / 3; return m; }
+  // A stream along points { x, y, z, w (width), v (metres per second), foam, light }. level: 0 = all corners across as high as the middle
+  run(pts, { nj = 5, edge = 1, order = 61, u0 = 0 } = {}) {
+    let t = 0; const n = pts.length, L = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; if (i) t += Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) / (0.5 * (p.v + a.v)); return { ...p, t, nx: -dz / l, nz: dx / l }; });
+    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2; return [p.x + p.nx * o, p.y - 0.05 * f * f, p.z + p.nz * o, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge]; } }], this.stream, order);
+  }
+  // A sheet that falls from the line a → b ([x, y, z] of its ends) for h metres, thrown forward by `out` along the direction n = [x, z]
+  drop(a, b, h, { n = [-1, 0], out = 1.6, v0 = 2.0, g = 9.8, close = 0.8, light = 1, wide = 1.12, ni = 14, nj = 9, order = 63, steps = null } = {}) {
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]), T = Math.sqrt(2 * h / g + (v0 / g) ** 2) - v0 / g; return this._add([{ ni, nj, at: (i, j) => {
+      const q = i / (ni - 1), y = h * q ** 1.15, t = (Math.sqrt(v0 * v0 + 2 * g * y) - v0) / g, f = j / (nj - 1) * 2 - 1, k = (f + 1) / 2, o = out * Math.sqrt(t / T) + (steps ? steps(y, f) : 0), s = 1 + (wide - 1) * q, m = 0.5 + (k - 0.5) * s; return [lerp(a[0], b[0], m) + n[0] * o, lerp(a[1], b[1], k) - y, lerp(a[2], b[2], m) + n[1] * o, f * len / 2 * s, t, f, close, light, smoothstep(0.35, 1, q)]; } }], this.fall, order);
+  }
+}
+
+// ---- mist and spray ---------------------------------------------------------------------------------------------------------------------
+// Soft pictures that face the camera. a: place, b: width, height, density, phase, c: way it drifts during a life (x, y, z), length of a life in seconds (0: always there)
+const PUFF_V = /* glsl */`
+attribute vec4 a, b, c; uniform float uTime; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
+${FOG_V}
+void main() {
+  float k = b.w, age = c.w > 0.0 ? fract( uTime / c.w + k ) : 0.5, grow = c.w > 0.0 ? 0.55 + 0.75 * age : 1.0; vec3 p = a.xyz + c.xyz * age; vec3 v = p - cameraPosition; vec2 h = normalize( v.xz ); vec2 q = position.xy; p += vec3( - h.y, 0.0, h.x ) * q.x * b.x * grow; p.y += q.y * b.y * grow; float d = length( v );
+  vUv = q * 2.0; vTex = ( q * vec2( b.x, b.y ) ) * a.w + vec2( k * 7.3 - uTime * ( c.w > 0.0 ? 0.02 : 0.008 ), k * 3.1 - ( c.w > 0.0 ? age * 0.5 : 0.0 ) );
+  vec4 f = fogOf( v ); vK = vec4( b.z * ( c.w > 0.0 ? sin( 3.1416 * age ) : 1.0 ) * smoothstep( NEAR, d ) * ( 1.0 - 0.75 * f.a ), d, f.a, 0.0 ); vRay = p - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
+}`.replace('smoothstep( NEAR, d )', 'smoothstep( NEAR0, NEAR1, d )');
+const PUFF_F = /* glsl */`
+uniform sampler2D map; uniform vec3 uFogC, uFogSun, uCol; varying vec2 vUv, vTex; varying vec4 vK; varying highp vec3 vRay;
+void main() {
+  float r = dot( vUv, vUv ), e = clamp( 1.0 - r, 0.0, 1.0 ); if( e <= 0.0 ) discard; float n = texture2D( map, vTex ).r * 0.62 + texture2D( map, vTex * 2.3 + 0.31 ).r * 0.38, al = clamp( e * ( 0.35 + e ) * smoothstep( 0.30, 0.78, n + 0.30 * e - 0.05 ) * vK.x, 0.0, 1.0 ); vec3 col = mix( uCol, uFogC, vK.z );
+  #ifdef BOW
+    // drops throw the sun back at 42 degrees: whoever has the sun behind him sees a rainbow in the spray
+    float g = dot( normalize( vRay ), - uFogSun ), q = ( g - 0.7431 ) * 34.0; vec3 bow = max( vec3( 0.0 ), 1.0 - abs( vec3( q + 0.55, q, q - 0.55 ) ) * 1.35 ); col += ( bow * bow * vec3( 0.42, 0.34, 0.46 ) ) * BOW; al = max( al, dot( bow, vec3( 0.12 ) ) * e * n * vK.x );
+  #endif
+  gl_FragColor = vec4( col, al );
+}`;
+export class Puffs {
+  // items: { x, y, z, w, h, a (density), k (phase), tex (repeats per metre), way: [x, y, z], life }
+  constructor(world, items, { color = '#e6eeef', bow = 0, near = [8, 26], order = 66, reach = 420, name = 'mist' } = {}) {
+    this.items = items.sort((p, q) => p.x - q.x); const n = items.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4); items.forEach((p, i) => { A.set([p.x, p.y, p.z, p.tex ?? 0.03], i * 4); B.set([p.w, p.h, p.a ?? 0.5, p.k ?? hash2(i, 77)], i * 4); C.set([...(p.way || [0, 0, 0]), p.life || 0], i * 4); });
+    const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.at = [['a', A], ['b', B], ['c', C]].map(([k, v]) => { const t = new THREE.InstancedBufferAttribute(new Float32Array(v.length), 4); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); return [t, v]; });
+    const h = parseInt(color.slice(1), 16), m = this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: PUFF_V, fragmentShader: PUFF_F, defines: { NEAR0: near[0].toFixed(1), NEAR1: near[1].toFixed(1), ...(bow ? { BOW: bow.toFixed(2) } : {}) }, uniforms: { ...U, map: { value: noise() }, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+    // from far to near, only what lies ahead
+    let key = -1; world.addUpdater((dt, w) => { const x = w.cam.position.x; let i0 = 0, i1 = n; while (i0 < n && this.items[i0].x < x + near[0] * 0.8) i0++; while (i1 > i0 && this.items[i1 - 1].x > x + reach) i1--; const q = i0 * 1000 + i1; m.visible = i1 > i0; if (q === key) return; key = q; for (const [t, v] of this.at) { for (let i = i1 - 1, o = 0; i >= i0; i--, o++) t.array.set(v.subarray(i * 4, i * 4 + 4), o * 4); t.needsUpdate = true; } g.instanceCount = i1 - i0; });
+  }
+}
+
+// ---- ropes, and things that move ----------------------------------------------------------------------------------------------------------
+// Ropes: ribbons that always face the camera and never get thinner than a pixel; what is thinner than that becomes transparent instead of sparkling
+const ROPE_V = /* glsl */`
+attribute vec3 way; attribute vec2 side; varying float vA; varying vec4 vFog; uniform float uPix;
+${FOG_V}
+void main() { vec3 v = position - cameraPosition; float d = length( v ), px = d * uPix, r = max( side.y, px ); vA = min( 1.0, side.y / px ); vec3 n = normalize( cross( way, v ) ); vec3 p = position + n * side.x * r; vFog = fogOf( v ); gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`;
+export function ropes(world, lines, { color = '#3a3835', order = 40, reach = 200 } = {}) {
+  const P = [], W = [], S = [], I = []; let a = 1e9, b = -1e9; for (const { p, r = 0.018 } of lines) p.forEach((q, i) => { const u = p[Math.max(0, i - 1)], v = p[Math.min(p.length - 1, i + 1)], n = P.length / 3; a = Math.min(a, q[0]); b = Math.max(b, q[0]); for (const s of [-1, 1]) { P.push(...q); W.push(v[0] - u[0], v[1] - u[1], v[2] - u[2]); S.push(s, r); } if (i) I.push(n - 2, n, n - 1, n - 1, n, n + 1); });
+  const g = new THREE.BufferGeometry(), h = parseInt(color.slice(1), 16); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(W, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(S, 2)); g.setIndex(I); const px = { value: 0.0008 };
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'ropes', vertexShader: ROPE_V, fragmentShader: 'varying float vA; varying vec4 vFog; uniform vec3 uCol; void main(){ gl_FragColor = vec4( uCol * ( 1.0 - vFog.a ) + vFog.rgb, vA ); }', uniforms: { ...U, uPix: px, uCol: { value: V3((h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255) } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.name = 'ropes'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; world.scene.add(m);
+  world.addUpdater((dt, w) => { const c = w.cam; px.value = Math.tan(c.fov * Math.PI / 360) / (w.stage.renderer.domElement.height || 900) * 1.1; m.visible = b > c.position.x && a < c.position.x + reach; }); return m;
+}
+// Copies of a baked model that move: set(i, x, y, z, turn about y, turn about z (swing), turn about x), then commit(n)
+export class Movers {
+  constructor(world, name, max, { order = 5 } = {}) {
+    const M = world.kits.get(name); this.ok = !!M; this.max = max; if (!M) return; this.at = ['iA', 'iB', 'iC', 'iT'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return [k, a]; }); this.at[3][1].array.fill(1).forEach((v, i, a) => { if (i % 4 === 3) a[i] = 0.5; });
+    this.meshes = (M.far && !world.q.post ? M.far : M.parts).map((p) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); for (const [k, a] of this.at) g.setAttribute(k, a); g.instanceCount = 0; const m = new THREE.Mesh(g, p.material); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; m.visible = false; world.scene.add(m); return m; });
+  }
+  set(i, x, y, z, ry = 0, rz = 0, rx = 0, s = 1) {
+    const a = Math.cos(ry), b = Math.sin(ry), c = Math.cos(rz), d = Math.sin(rz), e = Math.cos(rx), f = Math.sin(rx), [A, B, C] = this.at.map((q) => q[1].array), o = i * 4;      // Ry · Rz · Rx
+    A[o] = a * c * s; A[o + 1] = (-a * d * e + b * f) * s; A[o + 2] = (a * d * f + b * e) * s; A[o + 3] = x; B[o] = d * s; B[o + 1] = c * e * s; B[o + 2] = -c * f * s; B[o + 3] = y; C[o] = -b * c * s; C[o + 1] = (b * d * e + a * f) * s; C[o + 2] = (-b * d * f + a * e) * s; C[o + 3] = z;
+  }
+  commit(n) { for (const [, a] of this.at) a.needsUpdate = true; for (const m of this.meshes) { m.geometry.instanceCount = n; m.visible = n > 0; } }
+}

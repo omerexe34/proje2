@@ -1,6 +1,6 @@
 // Interface: menu, riding display, touch buttons, pause, results, settings. Plain DOM over the canvas.
 import { icon, lineIcon, trickIcon } from './icons.js';
-import { STAGES, LEVELS, levelById, profileOf } from '../game/levels/index.js';
+import { STAGES, LEVELS, levelById, nextOf, profileOf } from '../game/levels/index.js';
 import { garageScreen } from './garage.js';
 import { shopBadge, tried } from './shop.js';
 import { goalsBadge, goalsDone, goalsScreen } from './goals.js';
@@ -197,7 +197,7 @@ export class UI {
   _results(R) {
     if (R.way) return wayResults(this, R);
     const g = this.g, { def, r, stars, news, earn, unlocked } = R, G = def.goals; let goals = [[`${num(G.score)} puan`, stars[0], num(r.score)], [`${clockText(G.time)} altı`, stars[1], clockText(r.time)], [`${Math.ceil(r.gearsTotal * 0.9)} dişli`, stars[2], String(r.gears)]]; if (def.endless) goals = STAGES.map((n, i) => [`${n} parkur`, stars[i], `${Math.min(r.stages, n)}/${n}`]);
-    const next = LEVELS[LEVELS.indexOf(def) + 1], canNext = next?.ready && !next.endless && g.unlocked(next), F = [['En iyi hareket', r.bestTrickName || 'Yok'], ['Hareket', r.tricks], ['Mükemmel iniş', r.perfect ?? 0], ['En uzun hava', `${(r.maxAir || 0).toFixed(1).replace('.', ',')} sn`], ['En yüksek hız', `${Math.round(r.maxSpeed * 3.6)} km/sa`], ['Düşüş', r.crashes], ['Süre', clockText(r.time)]];
+    const next = nextOf(def.id), canNext = next && g.unlocked(next), F = [['En iyi hareket', r.bestTrickName || 'Yok'], ['Hareket', r.tricks], ['Mükemmel iniş', r.perfect ?? 0], ['En uzun hava', `${(r.maxAir || 0).toFixed(1).replace('.', ',')} sn`], ['En yüksek hız', `${Math.round(r.maxSpeed * 3.6)} km/sa`], ['Düşüş', r.crashes], ['Süre', clockText(r.time)]];
     const n = this.page('end', `<p class="where">${esc(def.name)}<span>${icon('gear')}+${num(earn)}</span></p><b class="sum">${num(r.score)}</b>${news.score && !news.first ? '<p class="sub new">Yeni rekor</p>' : ''}<div class="st3">${goals.map(([t, ok, v], i) => `<div class="${ok ? 'ok' : ''}">${icon('star', '" style="animation-delay:' + (0.3 + i * 0.2) + 's')}<b>${v}</b>${t}</div>`).join('')}</div>${unlocked.length ? `<div class="note">${lineIcon('flag')}<span>Yeni parkur açıldı: ${esc(unlocked.map((l) => l.name).join(', '))}</span></div>` : this._toNext(R)}${goalsDone(R.goals)}${tried(g)}${this.facts(F.slice(0, 7))}`,
       `${canNext ? `<button class="go" data-a="next" data-first>Sıradaki: ${esc(next.name)}</button><button data-a="re">Tekrar</button>` : '<button class="go" data-a="re" data-first>Tekrar sür</button>'}${g.hasGarage ? '<button data-a="garage">Garaj</button>' : ''}<button data-a="quit">Menü</button>`, { re: () => g.restart(), next: () => g.next(), quit: () => g.quit(), garage: () => g.garage() }); this.count(n, r.score); return n;
   }

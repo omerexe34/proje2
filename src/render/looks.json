@@ -65,5 +65,17 @@
     "lit": 0.62,
     "fog": { "color": "#5a5a8c", "sun": "#a87a86", "density": 0.0027, "falloff": 0.015, "max": 0.82 },
     "mood": { "dark": [1.26, 1.24, 1.50], "light": [1.02, 1.0, 1.02], "color": 1.0 }
+  },
+  "kapadokya": {
+    "sun": { "az": 120, "el": 23, "color": "#ffc797", "power": 6.6, "size": 1.3 },
+    "sky": { "zenith": "#4a7fc6", "mid": "#a9bfe2", "horizon": "#ffd2b4", "power": 0.98, "glow": 0.9, "clouds": 0.2, "cloud": "#ffdcc6" },
+    "street": "#c2a88c", "opposite": "#b09a8a", "exposure": 0.88, "shade": [0.84, 0.84, 0.92],
+    "fog": { "color": "#efcdb6", "sun": "#ffdcae", "density": 0.0030, "falloff": 0.010, "max": 0.86 }
+  },
+  "karadeniz": {
+    "sun": { "az": 216, "el": 41, "color": "#fff1da", "power": 4.4, "size": 2.0 },
+    "sky": { "zenith": "#6f96b8", "mid": "#a9c3d2", "horizon": "#dfe9ea", "power": 1.25, "glow": 0.4, "clouds": 0.8, "cloud": "#ffffff" },
+    "street": "#6f6a50", "opposite": "#6f8a5c", "exposure": 0.88, "shade": [0.82, 0.86, 0.88],
+    "fog": { "color": "#c6d6da", "sun": "#e6ebe4", "density": 0.0032, "falloff": 0.014, "max": 0.86 }
   }
 }

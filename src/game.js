@@ -9,7 +9,7 @@ import { Save } from './core/save.js';
 import { platform, store } from './core/platform.js';
 import { Run, EASY, NORMAL, EXPERT } from './game/run.js';
 import { Autopilot } from './game/autopilot.js';
-import { LEVELS, levelById, loadLevel, scanLevels, starsFor } from './game/levels/index.js';
+import { LEVELS, levelById, loadLevel, nextOf, scanLevels, starsFor } from './game/levels/index.js';
 import { Tour, LIVES } from './game/tour.js';
 import { Ways } from './ways.js';
 import { Market } from './game/market.js';
@@ -195,7 +195,7 @@ export class Game {
   // One ride on a bike of the shop: it stands there already, so off it goes. Afterwards the player's own comes back, behind the loading screen
   testRide(id) { const S = this.save; if (this.state !== 'garage' || !this.market.try(id)) return false; S.tryBike = null; this.leaveGarage(true); return true; }
   _tried(then) { if (!this.save.trial) return false; this.save.trial = null; const w = this.world; this.audio?.resume?.(); this.state = 'loading'; this.ui.loading(this.def.id, 0.4); this.changeRider().then(() => { if (this.world === w && this.state === 'loading') { this.state = 'menu'; then(); } }); return true; }
-  next() { const i = LEVELS.findIndex((l) => l.id === this.def.id), n = LEVELS[i + 1]; if (n?.ready && !n.endless && this.unlocked(n)) { this.save.trial = null; this.play(n.id); } else this.quit(); }
+  next() { const n = nextOf(this.def.id); if (n && this.unlocked(n)) { this.save.trial = null; this.play(n.id); } else this.quit(); }
   unlocked(l) { return this.save.stars() >= (l.need || 0) || !!this.save.best(l.id); }
   // Everything back to the first day: progress, rider and settings
   async wipe() { this.save.reset(); this.save.flush(); this.tour = null; this.results = null; for (const [k, v] of Object.entries(this.save.d.set)) this.set(k, v); await this.load('balat', { menu: true }); }

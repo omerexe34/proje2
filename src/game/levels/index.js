@@ -5,8 +5,10 @@ export const LEVELS = [
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 50000, time: 51, gold: 160000 } },
   { id: 'fener', name: 'Fener', place: 'İstanbul', line: 'Gün batımında dolmuşların çatısından', biome: 'fener', map: 'balat', music: 'istanbul', level: 2, need: 2, goals: { score: 60000, time: 60, gold: 210000 } },
   { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere transfer', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 65000, time: 48, gold: 180000 } },
+  { id: 'kapadokya', name: 'Kapadokya', place: 'Nevşehir', line: 'Balonların arasından vadiye', biome: 'kapadokya', music: 'kapadokya', level: 2, need: 4, goals: { score: 60000, time: 55, gold: 180000 }, soon: true },
   { id: 'uludag', name: 'Uludağ', place: 'Bursa', line: 'Göknar ormanında uzun iniş', biome: 'uludag', music: 'uludag', level: 3, need: 5, goals: { score: 100000, time: 63, gold: 260000 } },
   { id: 'midyat', name: 'Midyat', place: 'Mardin', line: 'Sabah sisinde beş dam, iki kemer', biome: 'midyat', map: 'mardin', music: 'balat', level: 3, need: 7, goals: { score: 90000, time: 60, gold: 280000 } },
+  { id: 'karadeniz', name: 'Karadeniz', place: 'Rize', line: 'Çay bahçelerinden dereye', biome: 'karadeniz', music: 'kackar', level: 3, need: 8, goals: { score: 70000, time: 58, gold: 200000 }, soon: true },
   { id: 'galata', name: 'Galata', place: 'İstanbul', line: 'Gece, çatıdan çatıya sahile', biome: 'galata', music: 'istanbul', level: 4, need: 9, goals: { score: 70000, time: 47, gold: 180000 } },
   { id: 'tersane', name: 'Tersane', place: 'Kocaeli', line: 'Yağmurda borulardan dubaya', biome: 'tersane', map: 'liman', music: 'kapadokya', level: 4, need: 11, goals: { score: 90000, time: 57, gold: 250000 } },
   { id: 'sarialan', name: 'Sarıalan', place: 'Bursa', line: 'Sonbaharda dört atlayış, tek ritim', biome: 'sarialan', map: 'uludag', music: 'uludag', level: 4, need: 13, goals: { score: 120000, time: 58.5, gold: 320000 } },
@@ -16,7 +18,9 @@ export const LEVELS = [
 import { loadKitData } from '../kitdata.js';
 export const levelById = (id) => LEVELS.find((l) => l.id === id);
 export const mapOf = (id) => levelById(id)?.map || id;
-const files = { balat: () => import('./balat.js'), mardin: () => import('./mardin.js'), liman: () => import('./liman.js'), galata: () => import('./galata.js'), uludag: () => import('./uludag.js'), fener: () => import('./fener.js'), midyat: () => import('./midyat.js'), tersane: () => import('./tersane.js'), sarialan: () => import('./sarialan.js'), karakoy: () => import('./karakoy.js') };
+// The trail that comes after this one in the list
+export const nextOf = (id) => { const L = LEVELS.filter((l) => l.ready && !l.endless), i = L.findIndex((l) => l.id === id); return i < 0 ? undefined : L[i + 1]; };
+const files = { balat: () => import('./balat.js'), mardin: () => import('./mardin.js'), liman: () => import('./liman.js'), galata: () => import('./galata.js'), uludag: () => import('./uludag.js'), fener: () => import('./fener.js'), midyat: () => import('./midyat.js'), tersane: () => import('./tersane.js'), sarialan: () => import('./sarialan.js'), karakoy: () => import('./karakoy.js'), kapadokya: () => import('./kapadokya.js'), karadeniz: () => import('./karadeniz.js') };
 // Normalised elevation profile (0..1, 0 = top) for maps
 // Most of the overall slope is taken out, so that jumps and steep parts stay visible
 export function profileOf(track, n = 60) { const P = [], y0 = track.top(track.startX), dy = track.top(track.finishX) - y0; let lo = 1e9, hi = -1e9; for (let i = 0; i <= n; i++) { const y = track.top(track.startX + track.length * i / n) - y0 - dy * 0.82 * i / n; lo = Math.min(lo, y); hi = Math.max(hi, y); P.push([i / n, y]); } return P.map(([x, y]) => [x, (hi - y) / Math.max(1, hi - lo)]); }
