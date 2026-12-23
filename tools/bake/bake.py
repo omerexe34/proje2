@@ -120,6 +120,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     rear: faces that look to the right get the reflections of an eye on their own side (vehicles that the level turns round); 'all': every face those of an eye in front of it (things
     that one drives around and sees in the mirror as well). indoor: the cameras stand inside the model (tunnel)."""
     if os.environ.get('BAKE_SEEN') == 'probe': return probe(m, parts)
+    if os.environ.get('BAKE_SEEN') == 'skin': import skin; return skin.keep(m, parts)          # only what every face is made of (tools/bake/skin.py)
     import shut as SH; shutters = fine = lid = None
     if not indoor:
         m, shutters, fine, lid = SH.shut(m, real(), parts)                          # faces that a real camera sees from behind get a back
@@ -213,6 +214,7 @@ def _mend(img, ok, cover):
 # ---------------------------------------------------------------------------------------------------- files and pictures
 def save_kit(path, ms, quality=88):
     """Writes baked models into one GLB: one node per model, name = m.name; userData: w, h, d (metres), px (pixels per metre) and m.extras."""
+    if os.environ.get('BAKE_SEEN') == 'skin': return
     g = G.Glb(); mats = {}
     for m in ms:
         V = m.V[m.tri]; an = None if m.anim is None else np.column_stack([m.anim[m.tri].reshape(-1, 3), np.ones(len(m.tri) * 3)]); f, tri = G.weld(V, m.uvt, m.tri, an); lo, hi = getattr(m, 'box', (m.V.min(0), m.V.max(0))); key = getattr(m, 'atlas', m.name); x = dict(w=round(float(hi[0] - lo[0]), 2), h=round(float(hi[2]), 2), d=round(float(hi[1] - lo[1]), 2), x0=round(float(lo[0]), 2), px=round(float(m.dens), 1), **m.extras)
