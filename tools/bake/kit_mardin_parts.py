@@ -912,7 +912,7 @@ def folded(b, x0, x1, y, z, k, h=0.34, d=0.30, seed=0):
 def scarf(b, x, y, z, w, h, m, seed=0, wind=0.5):
     """Cloth hanging from a rod in soft folds."""
     ph = seed * 1.7
-    with b.moving(wind=lambda p: wind * np.clip((z - p[2]) / h, 0, 1)): b.sheet(lambda u, v: (x + w * (u - 0.5) * (1 - 0.12 * (1 - v)), y + 0.030 * math.sin(u * 13 + ph) * (0.4 + 0.6 * (1 - v)), z - h * (1 - v) - 0.02 * math.sin(u * 9 + ph) * (1 - v)), 8, 4, m, two_sided=True)
+    with b.moving(wind=lambda p: wind * np.clip((z - p[2]) / h, 0, 1)), BB.both(b, 0.004): b.sheet(lambda u, v: (x + w * (u - 0.5) * (1 - 0.12 * (1 - v)), y + 0.017 * math.sin(u * 13 + ph) * (0.4 + 0.6 * (1 - v)), z - h * (1 - v) - 0.012 * math.sin(u * 9 + ph) * (1 - v)), 10, 4, m)
 
 
 def basket(b, x, y, z, r, h, k, fill=None):

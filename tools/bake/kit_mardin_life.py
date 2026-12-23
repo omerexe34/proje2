@@ -4,7 +4,7 @@ roofs (they fill the right half of the picture all the way down: the lower quart
 Used through kit_mardin_parts.py (which hands all names on). The two files use each other: `KP.…` is looked up only when something is built.
 The rider passes the things on the terraces at 1 to 3 m: round outlines, real leaves, nothing flat that should have a thickness.
 """
-import contextlib, copy, math
+import copy, math
 import numpy as np
 import kit_mardin_parts as KP
 from noise import cells, courses, fbm, rand, step  # noqa: F401
@@ -74,9 +74,6 @@ def lush(m, kind='fine'):
 def leafy(b):
     """Backs for leaves. With bodies in the net only those need one that have no body behind them."""
     return BB.leafy(b) if not HULL.on else (BB._backs(b, 0, .002, (), {m.name for m in b.mats if m.name.startswith(('caper', 'fl_c'))}), b)[1]
-
-
-def two_sided(b): return contextlib.nullcontext() if HULL.on else BB.both(b)
 
 
 def body(out, deep, dens=1.3):
