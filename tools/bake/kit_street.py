@@ -13,6 +13,7 @@ import kit_street_gloss as M
 import kit_street_green as G
 import kit_street_more as X
 import kit_street_parts as P
+import kit_street_plants as Z
 import kit_street_race as R
 import kit_street_things as T
 import kit_street_walls as W
@@ -30,7 +31,7 @@ PROPS = {'lamp_double': T.lamp_double, 'lamp_wall': T.lamp_wall, 'lamp_modern': 
          'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS, **W.PROPS, **E.PROPS, **K.PROPS, **V.PROPS}          # later ones replace the first generation
 EYES = np.array([(-14.0, -7.0, 4.0)], np.float32)                                # reflections as the upright view sees them: from behind the rider
 HALF = dict(van_delivery=0.5, minibus=0.5, tram_old=0.45, refuse_lorry=0.85)    # half the width of the flat strip on a rounded roof
-GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive}
+GREEN = {**Z.PLANTS, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive}
 
 # set: (width, height of the picture, models). Order = order of baking: what the trails need comes first.
 SETS = {
@@ -62,7 +63,7 @@ SKIP = {'balat': ('trucks', 'corner', 'hand_cart', 'container'), 'istanbul': ('p
         'liman': ('plants', 'cross', 'lamp_double', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'cars', 'minibus', 'tram', 'crate_orange', 'crate_tomato', 'crate_lemon', 'veg_stack', 'trash_bags', 'cat_house', 'cobbler_box', 'broom_bucket', 'chestnut_cart', 'flower_stand', 'book_boxes', 'hand_cart', 'bicycle_old', 'scooter', 'moped_crate'),
         'uludag': ('garage', 'lights', 'goods', 'market', 'corner', 'cycles', 'cars', 'vans', 'trucks', 'minibus', 'tram', 'laundry_cross', 'bunting_cross', 'bulbs_cross', 'tree_plane', 'tree_fig', 'planter_olive', 'planter_lavender')}
 for _k, _v in LESS.items(): SKIP[_k] = (*SKIP.get(_k, ()), *_v)
-SIZE = {('uludag', 'kickers'): (1024, 1536), ('uludag', 'race'): (1024, 1024), ('uludag', 'straw'): (512, 512),          # fewer models of a set: a smaller picture
+SIZE = {('uludag', 'kickers'): (1024, 1536), ('uludag', 'race'): (1024, 1024), ('uludag', 'straw'): (512, 512), ('uludag', 'plants'): (512, 512), ('mardin', 'plants'): (1024, 1536), ('istanbul', 'plants'): (1024, 1536),          # fewer models of a set: a smaller picture
         ('istanbul', 'lights'): (1024, 1024), ('istanbul', 'goods'): (1024, 1024), ('mardin', 'lights'): (512, 1024), ('mardin', 'goods'): (1024, 1024), ('mardin', 'cycles'): (1024, 1024), ('mardin', 'cars'): (1024, 1024),
         ('liman', 'lights'): (512, 512), ('liman', 'goods'): (512, 512), ('liman', 'market'): (1024, 1024), ('liman', 'cycles'): (512, 1024)}
 # made once, stood on no trail: they left the kits (tools/bake/graft.py … drop=…)
@@ -95,11 +96,14 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     w, h, names = SETS[key]; w, h = SIZE.get((look.name, key), (w, h)); w, h = int(w * scale), int(h * scale); names = [n for n in names if n not in SKIP.get(look.name, ())]
     if key == 'plants':
         bs = [GREEN[n]() for n in names]; gr, wl = [], []
+        for b in bs:                                                           # planters stand closer to the rider than trees: sharper wood and clay, readable print on the tins
+            for x in b.mats if b.name.startswith('planter') else ():
+                if not x.cut: x.dens = 2.6 if x.name[:3] == 'tin' and x.name[3:].isdigit() else 1.6
         for i, b in enumerate(bs):
             for kind, l in ((False, gr), (True, wl)):
                 if kind and b.extras.get('kind') != 'wall': continue
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
-        return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
+        return G.bake_green(bs, look, w, h, {**G.GROUPS, **Z.GROUPS}, Z.BUDGET, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0, bare=tuple(Z.PLANTS), dense=Z.DENSE)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     BK.reflect = M.mirror if key in MINE else _plain
     if key in MINE:
