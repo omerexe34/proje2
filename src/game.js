@@ -13,6 +13,7 @@ import { LEVELS, levelById, loadLevel, nextOf, scanLevels, starsFor } from './ga
 import { Tour, LIVES } from './game/tour.js';
 import { Ways } from './ways.js';
 import { Market } from './game/market.js';
+import { Trace } from './game/trace.js';
 import { READY, RIDERS } from './game/garage.js';
 import { Folk } from './render/folk.js';
 import { Rear } from './render/rear.js';
@@ -202,10 +203,22 @@ export class Game {
   set(k, v) { const S = this.save.d.set; S[k] = v; this.save.write(); if (k === 'music' || k === 'sfx') { this.audio?.setVolumes({ master: 1, sfx: S.sfx, music: S.music }); platform.music(S.music > 0); } if (k === 'quality') { this.hot = ''; this._level(this._begin()).catch((e) => console.warn(e.message)); } if (k === 'view') this._view(); if (k === 'dist') this.rig.far = v; if (k === 'shake') this.rig.reduce = !v; this.ui.refresh?.(); }
   // The endless ride goes on with the next trail
   _onward() { const T = this.tour; T.next(); this.load(T.map); }
+  // Behind the finish line paper rains on whoever has made it: thrown up on both sides, so far ahead that the rider comes through it
+  _party(dt) {
+    const S = this.run.sim, x = S.x + 2.5 + S.speed * 0.45; if (this.run.state !== 'finish' || this.finishT > 1.6 || this.results?.r?.win === false || (this._paper = (this._paper || 0) - dt) > 0) return; this._paper = this.stage.q.grass < 0.6 ? 0.12 : 0.07;
+    const y = this.track.top(x) + 0.4; this.fx.confetti(x, y, -2.4, 10, 0.05, 1.8, 1.9); this.fx.confetti(x + 1.4, y, 2.0, 10, 0.05, -1.8, 1.9); this.fx.paper(x - 1.5, y + 2.6, 9);
+  }
+  // The best run on this trail rides along: a pale dot on the line of the trail, and by how much one is ahead or behind at the checkpoints (game/trace.js). Only in a plain race
+  _trace() {
+    const run = this.run, T = this._tr; if (T?.run === run) { if (T.T) T.T.add(run.state === 'finish' ? this.track.finishX : run.sim.x, run.time); return T.T; }
+    this._tr = { run, T: this.demo || this.tour || this.ways.mode ? null : new Trace(this.track, this.save.d.trace[this.def.id]) }; return this._tr.T;
+  }
   finish(r) {
     if (this.ways.mode) return this.ways.finish(r);
     const goals = this.ways.goals.finish(r, this.ways.id, this.def.id); this.ways.paid = true; if (this.tour) { const T = this.tour; (T.goals ||= []).push(...goals.done); goals.done = T.goals; goals.level = T.level = goals.level || T.level || null; T.add(r); if (!T.done) { T.settle(r); if (!T.done) return; } r = T.result(); } const def = this.tour ? LEVELS.find((l) => l.endless) : this.def;
+    const was = this.save.best(def.id)?.time || 0, trace = this._trace()?.pack();      // (the time to beat, before it is overwritten)
     const stars = starsFor(def, r), had = new Set(LEVELS.filter((l) => l.ready && this.unlocked(l)).map((l) => l.id)), news = this.save.record(def.id, r, stars), earn = r.gears + (news.stars.filter(Boolean).length * 25) + (news.first ? 20 : 0); this.save.earn(earn); this.results = { def, r, stars, news, earn, goals, unlocked: LEVELS.filter((l) => l.ready && this.unlocked(l) && !had.has(l.id)) };
+    this.results.was = was; if (trace && (news.time || !this._tr.T.best)) { this.save.d.trace[def.id] = trace; this.save.write(); }
   }
 
   // ---- main loop ---------------------------------------------------------------------------------------------------------
@@ -225,9 +238,11 @@ export class Game {
     { const R = this.world.rain; if (R) { R.pace = k; R.hide = st === 'garage'; this.audio?.setRain?.(R.now, R.air); } }
     this._camera(dt); this.ways.draw(g, this.stage.camera); this.fx.update(g, this.stage.camera); this.folk?.update(g, run, this.stage.camera); this._look(dt, run); { const h = run.hunter, on = h && !this.demo && (h.mode === 'run' || h.mode === 'throw' || h.mode === 'ride') ? clamp(1.25 - (S.x - h.x) / 14, 0.35, 1) : 0; if (on !== this._chOn && (this.track.hunts?.length || this.ways.mode)) this.audio?.setChase?.(this._chOn = on); } this.world.update(g, this.stage.camera, this._heroInfo()); const F = this.stage.fx, sp = S.speed, cz = run.tricks.crazy > 0 ? 1 : 0; F.speed = damp(F.speed, clamp((sp - 17) / 14, 0, 1) * 0.42 + cz * 0.16, 3, dt); F.flash = Math.max(0, F.flash - dt * 2.4);
     this.stage.render(this.world.scene, raw, this.world.sun); this.audio?.update?.(dt, { speed: sp, grounded: S.grounded, wheelsDown: S.wheelsDown, surface: S.surface, pedaling: this.hero._go, braking: S.input.brake, skid: S.skid, compression: Math.max(S.jr.s, S.jf.s) / 0.2, airTime: S.airTime, paused: false, slowmo: this.slow, avalanche: run.threat || 0, ...this.fx.under(S), rain: this.world.rain?.now || 0, turn: S.grounded ? Math.abs(this.hero.roll || 0) / 0.42 : 0, hub: hubOf(this.save) }); this.audio?.setIntensity?.(clamp(run.tricks.flow + cz, 0, 1));
+    const G = st === 'ride' || st === 'finish' ? this._trace() : null; this.hud.ghost = G?.best ? clamp((G.where(run.time) - this.track.startX) / (this.track.finishX - this.track.startX), 0, 1) : null;
     if (st === 'ride' || st === 'count' || st === 'finish') { this.ui.hud(this._hud()); this._bubble(); }
     if (this.tour?.done && st === 'ride' && run.crashT > 1.2) { this.state = 'finish'; this.finishT = 1.4; }
     if (st === 'ride' && this.ways.over) { this.ways.finish(run.result()); this.state = 'finish'; this.finishT = 1.8; }
+    if (st === 'finish' && !this.demo) this._party(dt);
     if (st === 'ride' && run.state === 'finish') { this.state = 'finish'; this.finishT = 0; } if (this.state === 'finish') { this.finishT += dt; if (this.finishT > 2.6 && this.tour && !this.tour.done) { this._onward(); return; } if (this.finishT > 2.6) { this.state = 'results'; this.ui.show('results', this.results); this.sfx('medal'); } }
     if (this.demo && (run.state === 'finish')) this.newRun(true), this.run.go(), this._away(), this.rig.snap();
   }
@@ -273,7 +288,7 @@ export class Game {
       case 'transfer': ui.toast(`${e.name}<small>Transfer!</small>`, 'perfect' + (e.name.length > 17 ? ' long' : ''), 1300); sfx('transfer'); buzz('land', 0.8); this.rig.addShake(0.15); break;
       case 'folk': this._folkSays(e, sfx, ui, buzz); break;
       case 'bonus': ui.bonus(e); sfx('combo'); break; case 'hint': this._hint(e.id); break;
-      case 'checkpoint': ui.checkpoint?.(e); sfx('checkpoint'); sfx('cowbell', { gain: 0.35 }); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
+      case 'checkpoint': e.gap = this._trace()?.gap(e.x, e.time) ?? null; ui.checkpoint?.(e); sfx('checkpoint'); sfx('cowbell', { gain: 0.35 }); fx.confetti(e.x, this.track.top(e.x) + 0.2, -1.6, 26, -0.15); fx.confetti(e.x, this.track.top(e.x) + 0.2, 1.7, 26, -0.15); break;
       case 'respawn': this.hero.mode = 'ride'; if (Math.abs(S.x - this.rig.o.x) > 8) { this.rig.snap(); this.stage.fx.flash = 0.2; } else this.rig.first = false; fx.tr.last = null; this.felt = null; sfx('back'); ui.respawned?.(); break;
       case 'finish': if (!demo) { this.finish(e.result); ui.finished?.(this.results, this.tour); sfx('finish'); sfx('cheer'); sfx('airhorn', { gain: 0.3 }); for (const q of [-2, 0, 2]) fx.confetti(S.x + 4 + q, this.track.top(S.x + 4) + 0.3, -1.8, 50, 0); } break;
       default: if (!demo) this.ways.says(e, { sfx, ui, buzz });

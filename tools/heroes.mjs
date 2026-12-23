@@ -1,20 +1,13 @@
 // The large pictures of the trails for the first screen and the loading screen, taken in the real game: upright for phones, wide for everything else.
 //   node tools/heroes.mjs [only=mardin,liman]      → assets/ui/hero/<id>.webp (1080 × 2160), <id>_w.webp (1920 × 1080) and <id>_s.webp (840 × 190, the strip in the list of trails)
 //   node tools/heroes.mjs try=mardin at=120,260 yaw=150,215 [air= dist= pitch= trick= hold= fov= rider= bike= paint= w=360 h=720 shape=wide|strip]      → only small test pictures: tmp/hero/<id>_<x>_<yaw>.png
-import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import fs from 'node:fs';
+import { createRequire } from 'node:module'; import { startServer } from './serve.mjs'; import { KIT } from './team.mjs'; import fs from 'node:fs';
 const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright'), a = Object.fromEntries(process.argv.slice(2).map((v) => v.split('=')));
 // x: metres; air: height of the wheels above the ground; trick (several with a plus: flipb+super), hold: what the rider does and for how many sixtieths; yaw (0 = from the front, 90 = from the valley side, 180 = from behind), pitch, dist, fov: the camera;
 // cx, cy: where the rider is on the picture. `wide` and `strip` override what is different there. The writing covers the lower half of the upright one, the left half of the wide one and the left third of the strip.
 const D = { air: 1.7, trick: '', hold: 24, yaw: 200, pitch: 6, dist: 6.4, fov: 48, cx: 0.5, cy: 0.34, rider: 'kaan', bike: 'v', paint: 'fabrika', wide: { dist: 5.6, fov: 40, cx: 0.68, cy: 0.5 }, strip: { dist: 6.2, fov: 22, cx: 0.6, cy: 0.52, pitch: 4 } }, SHAPE = { '': [540, 1080], wide: [960, 540], strip: [420, 95] };
-// All of them ride for one team on these pictures: asphalt, white and one orange red, the colours of the interface.
-const KIT = {
-  kaan: { helmet: ['yaris', 'kutup'], goggles: ['yaris', 'kutup'], jersey: ['a', 'fabrika'], pants: ['a', 'gece'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: ['yaris', 'kor'] },
-  defne: { helmet: ['hafif', 'kor'], goggles: ['hafif', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'gece'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['sert', 'gece'], elbow: ['hafif', 'gece'], chest: null },
-  baran: { helmet: ['enduro', 'gece'], goggles: ['retro', 'kutup'], jersey: ['a', 'kutup'], pants: ['a', 'kor'], gloves: ['a', 'kor'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, pack: null },
-  deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'gece'], pants: ['a', 'kor'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, elbow: null },
-};
 const HERO = {
-  balat: { x: 430, yaw: 155, trick: 'whip' }, mardin: { x: 260, yaw: 240, trick: 'nohand', hold: 30, rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'super', hold: 36, rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'flipb', hold: 26, rider: 'baran', bike: 'c' },
+  balat: { x: 430, yaw: 150, trick: 'super', hold: 34 }, mardin: { x: 260, yaw: 240, trick: 'nohand', hold: 30, rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'super', hold: 36, rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'flipb', hold: 26, rider: 'baran', bike: 'c' },
   uludag: { x: 330, yaw: 205, trick: 'table', hold: 30, rider: 'deniz', bike: 'dh' }, midyat: { x: 283, yaw: 155, trick: 'super', hold: 34, rider: 'baran' }, galata: { x: 520, yaw: 155, trick: 'flipb+nohand', hold: 30, bike: 't' }, tersane: { x: 455, yaw: 155, trick: 'whip', bike: 'dh' },
   sarialan: { x: 438, yaw: 205, trick: 'whip', rider: 'deniz', bike: 'c' }, karakoy: { x: 669, yaw: 155, trick: 'spin', hold: 20, rider: 'defne' },
 };

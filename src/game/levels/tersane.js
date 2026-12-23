@@ -47,7 +47,7 @@ export default function tersane() {
   zone('duba', () => {
     b.checkpoint().surface('concrete').go(12, -9).boost(5, 16).go(5, -6).kicker('kicker_wood', { title: 'Dubaya Uçuş', points: 1200 }).gearArc(7, { v: 14 }).go(1.2, -2).surface('water').ledge(3.6).mark('sea'); const sea = b.y;
     b.go(8.4, 0).land({ dx: 3.0, y: sea + 1.5 }).ride('barge_deck_20', { dx: 10, y: sea, half: 2.2 }).go(20, 0); gears(6, -16, 2.2, 2.6); b.roof = { y1: sea + 1.5 };
-    b.edge({ y: sea + 1.5, h: 0.7, gap: 4.4, title: 'İskeleye', points: 800 }).go(4.2, 0).surface('concrete').ledge(-1.0).go(18, -2); });
-  zone('iskele', () => { b.go(16, -2).gearLine(5, { from: -12, step: 1.8 }).go(14, -1).smashable('barrel', -7, 0, 4, 0.9).go(10, -1); });
+    b.edge({ y: sea + 1.5, h: 0.5, gap: 4.4, title: 'İskeleye', points: 800 }).go(4.2, 0).surface('concrete').ledge(-1.0).go(18, 0); });      // (the pier is level: it must stay above the water to its end)
+  zone('iskele', () => { b.go(16, 0).gearLine(5, { from: -12, step: 1.8 }).go(14, 0).smashable('barrel', -7, 0, 4, 0.9).go(10, 0); });
   const t = b.finish(46).build({ biome: 'liman' }); t.gantry = [119, 184, 252, 371, 475, 557]; return t;      // cranes across the road, where nobody flies high
 }
