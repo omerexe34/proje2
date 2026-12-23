@@ -514,6 +514,7 @@ def p_frame():
     yield 'Frame', 'PAINT_Frame', g['Frame']
     yield 'Frame', 'Metal', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
+    yield 'Frame', 'Black', B.post_print(MT, MD, .0130)
     yield 'Frame', 'Black', cat([g_frame_black().tint(B.BLK), collar(HOSE[0], (-.78, .59, -.20)).tint('#18191b')])
     yield 'Frame', 'Satin', g_chips().tint('#2b2c2f')
 
