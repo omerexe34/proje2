@@ -94,7 +94,7 @@ def half(im): return (im[::2, ::2] + im[1::2, ::2] + im[::2, 1::2] + im[1::2, 1:
 
 def make(who, S=2048, tris=6600):
     import paint as Q
-    print(who, flush=True); w = WHO[who]; h = person(who); mk = h.marks(); mid = (mk['eye_l'] + mk['eye_r']) / 2; G = lambda v: H.game(np.asarray(v) - mid) * 1000 * SIZE + EYES; shp = {k: h.shapes(**m) for k, m in moods(w).items()}; g = Glb(); rng = np.random.default_rng(w['seed'] + 60)
+    print(who, flush=True); w = WHO[who]; h = person(who); mk = h.marks(); mid = (mk['eye_l'] + mk['eye_r']) / 2; G = lambda v: H.game(np.asarray(v) - mid) * 1000 * SIZE + EYES; shp = {k: h.shapes(**m) for k, m in moods(w).items()}; shp['blink'] = shp['blink'] + h.points - h.shapes(**w['mood']); g = Glb(); rng = np.random.default_rng(w['seed'] + 60)
     # skin
     fine = H.part('head', 1).shaped(h.points); m = fine.reduce(tris, K.keep(fine) + .15 * K.masks(fine)['ears'], also=[shp['blink'], shp['joy']]); v, n, uv, F, src = m.split(); c = m.canon[src] * 1000; mw = K.masks(m); e = mw['hair_edge'][src]; ear = mw['ears'][src]; nn = fine.normals(); _, j = cKDTree(fine.v).query(v); n = H.game(nn[j]); X0 = G(v); X = warp(who, X0); morph = {k: (H.game(m.at(p)[src] - v) * 1000 * SIZE) for k, p in shp.items()}
     k = step(-100, -125, X[:, 1])[:, None]; _, a, inv = np.unique(np.round(X * 20).astype(int), axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); n = nrm(n * (1 - k) + normals(X[a], inv[F])[inv] * k)
