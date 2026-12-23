@@ -86,14 +86,14 @@ export function heroShade(root, dirty = true) {
         #endif
       }` : ''}
       ${cloth ? `{ vec3 upv = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, key = normalize( upv * 0.8 + geometryViewDir * 0.45 + vec3( -0.45, 0.0, 0.0 ) ); float fo = dot( normal, key ) - dot( nonPerturbedNormal, key );      // folds, seams and hems stay visible in the shade too: a soft light from above left of the camera models them
-        outgoingLight *= 1.0 + clamp( fo * uFold.x, -0.6, 0.7 );
+        outgoingLight *= 1.0 + ${m.name === 'PAINT_Pants' ? '0.30 * tanh( fo * uFold.x * 1.5 )' : 'clamp( fo * uFold.x, -0.6, 0.7 )'};      // trousers: modelled folds are steep, a hard limit drew them as flat dark bands with an edge
         #ifdef USE_AOMAP
           outgoingLight *= mix( 1.0, ambientOcclusion, uFold.y );
         #endif
       }` : ''}
       { vec3 rn = ${cloth ? 'nonPerturbedNormal' : 'normal'}; float nv = clamp( dot( rn, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float r = pow( 1.0 - nv, uRimP.y ) * ( 0.45 + 0.55 * clamp( dot( rn, up ) + 0.35, 0.0, 1.0 ) );
         outgoingLight += uRim * r * uRimP.x * ${cloth ? '0.55 * ( 0.04 + 0.96 * diffuseColor.rgb )' : '( 0.25 + 0.75 * diffuseColor.rgb )'} + diffuseColor.rgb * uRim * uRimP.z * nv; }
-      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || ''));
+      #include <opaque_fragment>`); }, 'hero' + coat + (lens ? 'l' : m.name === 'PAINT_Helmet' ? 'h' : tube ? 'u' : '') + (cloth ? 'c' : '') + (metal ? (m.name === 'PAINT_Stanchion' ? 't' : m.name === 'PAINT_Accent' ? 'a' : disc ? 'd' : 'm') : '') + (thread || '') + (m.name === 'PAINT_Pants' ? 'p' : ''));
     if (dirty) soilShade(m, { cloth, own: /^(Parts|Spokes|SpinDisc|Rotor|M_Rubber|M_Black|PAINT_Shoes)$/.test(m.name), low }); } });
 }
 
