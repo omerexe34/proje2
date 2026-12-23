@@ -621,7 +621,7 @@ def flat_roof(b, w, k, floor, back=REAR - 0.2, kerb=True, cornice=True):
 
 def done(b, top, surf, lit=(0.72, 0.45)):
     """Riding line and the share of lit windows (top storey, below)."""
-    b.extras.update(kind='roof', top=top, surf=surf); BB.under(b, DOWN, REAR); same_rooms(b); return light_up(b, lambda x, y, z: 1.0 if y > 0 and z > 0 else lit[0] if z > -3.8 else lit[1])
+    b.extras.update(kind='roof', top=top, surf=surf); BB.under(b, DOWN, REAR, FRONT); same_rooms(b); return light_up(b, lambda x, y, z: 1.0 if y > 0 and z > 0 else lit[0] if z > -3.8 else lit[1])
 
 
 def roof_terrace_7():
@@ -1612,7 +1612,7 @@ def side_balcony(b, x, z, k, w=1.0, h=2.25, out=0.72, awn=None):
 
 
 def house_end(b, door, floors, share=(0.80, 0.74), kind='house', split=4.0):
-    b.extras.update(kind=kind, door=door, floors=floors); BB.under(b, KB.BASE); same_rooms(b); return light_up(b, lambda x, y, z: 1.35 if -0.52 < y < -0.22 and z > split else share[0] if z > split else share[1])
+    b.extras.update(kind=kind, door=door, floors=floors); BB.under(b, KB.BASE, y0=0); same_rooms(b); return light_up(b, lambda x, y, z: 1.35 if -0.52 < y < -0.22 and z > split else share[0] if z > split else share[1])
 
 
 def house_a_night():
