@@ -58,6 +58,7 @@ case $what in
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
+  first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   flaws) node tools/try/flaws.mjs $id "$@";;
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
