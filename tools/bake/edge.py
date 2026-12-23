@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HILL = {'uludag': (-4.62, 2.12), 'sarialan': (-4.62, 2.12)}                     # borders of the trail (z)
+HILL = {'uludag': (-4.62, 2.12), 'sarialan': (-4.62, 2.12), 'kapadokya': (-4.62, 2.12)}                     # borders of the trail (z)
 
 
 def edge(name, dx=.25):

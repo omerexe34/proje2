@@ -3,7 +3,7 @@
 // strip for the whole level that holds the light of the place: sun and shadow, bounce light, corners, dirt and markings.
 import * as THREE from 'three';
 import { U, FOG_V, SHADOW_V, SHADOW_F, MOOD, moody } from './globals.js';
-import { CHUNK, PAGE, WET_V, WET_F } from './wet.js';
+import { CHUNK, PAGE, chunkOf, WET_V, WET_F } from './wet.js';
 
 export { CHUNK, PAGE };
 const NEUTRAL = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })();
@@ -75,14 +75,14 @@ export class Tiles {
 // Surfaces that only stand upright: no water there
 const DRY = new Set(['stonewall', 'render', 'brick', 'ashlar', 'quay', 'earthwall', 'rockface', 'metal', 'planks']);
 // Metres that one picture of a surface covers
-export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, earthwall: 3 };
+export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, rockfloor: 4, earthwall: 3 };
 
 // style.lanes[surface] = [{ z0, z1, h, tile, face }] from back to front; `face`: tile of the vertical side towards the camera
 export class Street {
   constructor(world, style) {
     this.world = world; this.style = style; this.group = new THREE.Group(); this.group.name = 'Street'; this.chunks = []; this.parts = new Map(); const line = world.track.line; if (!line) return; let s = 0, c = null; const segs = [];
     for (let i = 0; i < line.n; i++) { const x0 = line.x[i], y0 = line.y[i], x1 = line.x[i + 1], y1 = line.y[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 1e-5) continue; segs.push({ i, x0, y0, x1, y1, s0: s, s1: s + len, surf: line.surf[i], step: line.step[i] }); s += len; }
-    this.length = s; for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / CHUNK); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
+    this.length = s; const long = this.chunk = chunkOf(s); for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / long); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
   }
   // Place of a chunk on the light strip
   cell(k) { const P = PAGE, col = k % P.cols, row = Math.floor(k / P.cols); return { u: col * P.cw + P.pad, v: row * P.ch + P.pad }; }
@@ -90,7 +90,7 @@ export class Street {
   // flat: 1 open ground, where water may stand (render/wet.js), 2 the tread of a step
   _quad(p, v, uv, us, flat = 0) { const n = p.P.length / 3, w = flat && !p.open ? this.world.wet : null; for (let i = 0; i < 4; i++) { p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); if (w) w.corner(p.W, v[i][0], v[i][2], flat > 1); else p.W.push(0, 0, 0, 0); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   _build(ch) {
-    const st = this.style, C = this.cell(ch.k), P = PAGE, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * CHUNK + 0.2) - ch.k * CHUNK) / CHUNK * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
+    const st = this.style, C = this.cell(ch.k), P = PAGE, L = this.chunk, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * L + 0.2) - ch.k * L) / L * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
       const sec = st.section(g.surf, (g.x0 + g.x1) / 2, g); if (!sec) continue; const { x0, y0, x1, y1, s0, s1 } = g, steep = Math.abs(x1 - x0) < 0.02, up = y1 > y0;
       const S0 = su(s0), S1 = su(s1), lv = (l, z) => sv(l.yard ? -5.3 : z);                              // open yards have plain daylight (see Tiles.get), the strip only covers the street itself
