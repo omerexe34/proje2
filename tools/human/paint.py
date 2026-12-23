@@ -148,7 +148,7 @@ def face_lines():
     B = [('frown', [(6.5, 741), (7.4, 748), (7.0, 757)], .8, .22, 34, 64), ('frown', [(3.0, 745), (2.6, 752)], .6, .08, 45, 70),
          ('corner', [(47.5, 728.5), (53, 732), (59, 737.5)], .6, .16, 27, 60), ('corner', [(48.5, 726), (55, 726.8), (62, 729)], .65, .19, 27, 58), ('corner', [(47.5, 723.5), (53.5, 720.5), (59.5, 716.5)], .6, .16, 30, 60), ('corner', [(46, 721.5), (50.5, 717), (54, 711.5)], .5, .10, 38, 68),
          ('bag', [(17, 722), (22, 716.5), (30, 713), (38, 714.5), (45, 719.5)], .9, .16, 26, 62), ('bag', [(20, 719), (27, 710), (35, 707.5), (43, 711)], .9, .10, 45, 72), ('bag', [(24, 720.6), (31, 718), (39, 720)], .45, .07, 24, 55),
-         ('fold', [(20.5, 689.5), (25, 681), (29, 671), (32, 660.5), (33, 651)], 1.5, .34, 30, 66), ('mouth', [(27.5, 658.5), (30.2, 651), (31, 641)], 1.0, .20, 40, 70), ('neck', [], 1, .2, 20, 60)]
+         ('fold', [(20.5, 689.5), (25, 681), (29, 671), (32, 660.5), (33, 651)], 2.8, .26, 30, 66), ('mouth', [(27.5, 658.5), (30.2, 651), (31, 641)], 1.7, .14, 40, 70), ('neck', [], 1, .2, 20, 60)]
     out = []
     for nm, p, w, d, a, b in A: q = _surf(_curve(p, 40)); out.append((nm, *_dense(q), w, d, a, b))
     for nm, p, w, d, a, b in B:
@@ -157,20 +157,20 @@ def face_lines():
         for s in (1, -1): out.append((nm, *_dense(_surf(q * (s, 1))), w, d, a, b))
     for k in range(-7, 8):
         if k: x = 3.1 * k; out.append(('lip', *_dense(_surf(_curve([(x * .96, 670.8 - abs(x) * .06), (x * 1.0, 674), (x * 1.06, 677.5)], 8))), .38, .10, 44, 72))
-    for y, d in ((602, .22), (586, .26), (571, .16)):
+    for y, d in ((602, .16), (586, .19), (571, .12)):
         t = np.linspace(-58, 58, 60); q = np.array([K.ray(a, y + 4 * math.cos(math.radians(a * 1.5)) + (.0 if abs(a) < 20 else (abs(a) - 20) * .18)) for a in t]); out.append(('neck', *_dense(q), 1.3, d, 18, 62))
     return out
 
 
 def lines(P, age, k=1., seed=0, only=None):
     """Height of the wrinkles (mm, negative = in) for an age; k = more or less of them."""
-    h = np.zeros(len(P), F32); rg = np.random.default_rng(seed + 5); wob = np.stack([fbm(P, .16, 3, seed=seed + 40 + i) - .5 for i in range(3)], 1) * 3.0; Q = P + wob
+    h = np.zeros(len(P), F32); rg = np.random.default_rng(seed + 5); wob = np.stack([(fbm(P, .045, 2, seed=seed + 40 + i) - .5) * 6 + (fbm(P, .2, 2, seed=seed + 44 + i) - .5) * .9 for i in range(3)], 1); Q = P + wob
     for nm, q, t, w, d, a, b in face_lines():
         s = float(np.clip((age - a) / (b - a), 0, 1.25)) ** .9 * k * rg.uniform(.75, 1.2)
         if s <= .02 or (only and nm not in only): continue
         lo, hi = q.min(0) - 6, q.max(0) + 6; i = np.nonzero(((Q > lo) & (Q < hi)).all(1))[0]
         if not len(i): continue
-        D, j = cKDTree(q).query(Q[i], distance_upper_bound=6); f = np.isfinite(D); i, D, j = i[f], D[f], j[f]; tt = t[j]; end = step(0, .22, tt) * step(1, .75, tt) if nm != 'corner' else step(0, .12, tt) * step(1.02, .55, tt); br = .6 + .8 * fbm(P[i], .12, 2, seed=seed + 60); W = w * (.8 + .5 * s); h[i] += (-np.exp(-(D / W) ** 2) + .30 * np.exp(-((D - 2.1 * W) / (1.2 * W)) ** 2)) * d * s * end * br
+        D, j = cKDTree(q).query(Q[i], distance_upper_bound=6); f = np.isfinite(D); i, D, j = i[f], D[f], j[f]; tt = t[j]; end = step(0, .22, tt) * step(1, .75, tt) if nm != 'corner' else step(0, .12, tt) * step(1.02, .55, tt); br = 1.25 * step(.28, .66, fbm(P[i], .055, 3, seed=seed + 60)) if nm in ('forehead', 'neck', 'bag', 'corner') else .6 + .8 * fbm(P[i], .10, 2, seed=seed + 60); W = w * (.8 + .5 * s); h[i] += (-np.exp(-(D / W) ** 2) + .30 * np.exp(-((D - 2.1 * W) / (1.2 * W)) ** 2)) * d * s * end * br
     return h
 
 
@@ -216,11 +216,11 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     scalp     0 … 1: short hair painted on the head (under real hair: 1), thinning out towards an irregular hair line;  hair_line  mm further up;  temples  mm receding at the sides of the forehead (None = by sex and age)
     freckles, spots, veins, wrinkles, pores, blotch, arm_hair, moles, makeup: how much of it"""
     r = raster(k, S); P = r.P; age, man = h.age, h.sex; rng = np.random.default_rng(seed + 11); w, ring = r.masks(); n = len(P); tone = lin(TONES.get(tone, tone) if isinstance(tone, str) else tone); hc = lin(hair); bc = lin(beard_color or hair); face = k in ('head', 'bust', 'face', 'neck', 'ears', 'ear_l', 'ear_r'); limb = not face
-    beard = (0. if man < .5 or age < 17 else .15) if beard is None else beard; spots = float(np.interp(age, [45, 75], [0, .8])) if spots is None else spots; veins = (.25 + .35 * man * h.muscle + .3 * step(45, 75, age)) if veins is None else veins; old = float(np.interp(age, [30, 70], [0, 1]))
+    beard = (0. if man < .5 or age < 17 else .15) if beard is None else beard; spots = float(np.interp(age, [45, 75], [0, .8])) if spots is None else spots; veins = (.25 + .55 * man * h.muscle + .35 * step(45, 75, age)) if veins is None else veins; old = float(np.interp(age, [30, 70], [0, 1]))
     big, mid, small = fbm(P, .035, 3, seed=seed + 1) - .5, fbm(P, .13, 4, seed=seed + 2) - .5, fbm(P, .7, 3, seed=seed + 3) - .5
     R = np.zeros(n, F32); M = np.zeros(n, F32); hg = np.zeros(n, F32); ro = np.full(n, .50, F32); cool = np.zeros(n, F32)
     if face:
-        R += red * (.46 * w['cheeks'] + .42 * w['nose'] + .42 * w['ears'] + .22 * w['chin'] + .22 * w['lids'] * (1 - w['lid_edge']) + .75 * w['lid_edge'] + .10 * w['forehead'] - .10 * w['neck'] + .10 * w['nose_bridge'] + .30 * w['folds'] * step(690, 676, P[:, 1]) * .5); M += .10 * w['forehead'] + .16 * w['lid_up'] * (1 - w['lid_edge']) + (.10 + .16 * old) * w['under_eye'] + .06 * w['neck']; cool += (.16 + .20 * old) * w['under_eye'] * step(.52, .2, np.abs(P[:, 0]) / 90)
+        R += red * (.38 * w['cheeks'] + .36 * w['nose'] + .42 * w['ears'] + .22 * w['chin'] + .16 * w['lids'] * (1 - w['lid_edge']) + .26 * w['lid_edge'] + .10 * w['forehead'] - .10 * w['neck'] + .10 * w['nose_bridge'] + .30 * w['folds'] * step(690, 676, P[:, 1]) * .5); M += .10 * w['forehead'] + .16 * w['lid_up'] * (1 - w['lid_edge']) + (.10 + .16 * old) * w['under_eye'] + .06 * w['neck']; cool += (.16 + .20 * old) * w['under_eye'] * step(.52, .2, np.abs(P[:, 0]) / 90)
         ro += -.07 * w['forehead'] - .10 * w['nose'] - .06 * w['cheeks'] + .05 * w['neck'] - .10 * w['lid_edge'] - .05 * w['nose_bridge']; oil = np.clip(.8 * w['nose'] + .6 * w['cheeks'] + .4 * w['chin'] + .45 * w['forehead'] + .25, 0, 1)
     else: oil = np.full(n, .25, F32)
     R += blotch * (.34 * big + .26 * mid + .10 * small) * (1 + .5 * old); M += blotch * (.16 * big + .14 * mid + .08 * small)
@@ -229,13 +229,13 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     _, e2, _, _ = cells(P + np.stack([mid, small, big], 1) * 2, .78, .9, seed + 8); net = np.exp(-(e2 / .10) ** 2) * near; hg -= net * (.010 + .012 * old) * pores; hg += small * .035 + mid * .06 * (1 + old)
     C = None
     if face:
-        ln = lines(P, age, wrinkles, seed); hg += ln * (1 - .7 * w['lips']); deep = np.clip(-ln / .25, 0, 1); R += .30 * deep; M += .22 * deep
+        ln = lines(P, age, wrinkles, seed); hg += ln * (1 - .7 * w['lips']); deep = np.clip(-ln / .25, 0, 1); R += .13 * deep; M += .17 * deep
         # lips: only a little redder and darker than the skin, with a soft border, own fine folds from the line of the mouth outwards, moist
         x = P[:, 0]; rm = ring['ring_mouth'] + (fbm(P, .30, 3, seed=seed + 22) - .5) * .9; L = step(8.3, 6.2, rm) * step(3, 6, P[:, 2] - 128); wa = x * 1.0 + (P[:, 1] - 661.5) * x * .020 + (fbm(P, .35, 2, seed=seed + 20) - .5) * 1.6; f = .5 + .5 * np.sin(wa * 2 * np.pi / 1.45); g = .5 + .5 * np.sin(wa * 2 * np.pi / .83 + 1.3); fold = (f ** 2 * .6 + g ** 2 * .4) * (.55 + .9 * fbm(P, .4, 2, seed=seed + 21)); hg += L * (-.075 * fold + .02) * (1 + .5 * old)
-        edge = np.exp(-((rm - 7.6) / .55) ** 2) * (P[:, 2] > 128); gap = step(2.4, .3, ring['ring_mouth']); q = (.82 if man > .5 else 1.05) * lips; LIP = q * L * (.86 + .20 * w['lip_upper'] + .16 * fold + .35 * big + .25 * step(5.5, 1.5, rm)); R = R * (1 - L * .6); M = M * (1 - L * .7); ro = ro * (1 - L) + L * (.40 + .08 * fold); hg += .04 * edge
+        edge = np.exp(-((rm - 7.6) / .55) ** 2) * (P[:, 2] > 128); gap = step(2.4, .3, ring['ring_mouth']); q = (.66 if man > .5 else .92) * lips; LIP = q * L * (.86 + .20 * w['lip_upper'] + .16 * fold + .35 * big + .25 * step(5.5, 1.5, rm)); R = R * (1 - L * .6); M = M * (1 - L * .7); ro = ro * (1 - L) + L * (.40 + .08 * fold); hg += .04 * edge
         if makeup: R += makeup * .30 * w['cheeks']; LIP = LIP + makeup * .55 * L; M += makeup * .25 * w['lid_up'] * (1 - w['lid_edge'])
         # line of the lashes and the wet edge of the lids
-        M += .55 * w['lash_line'] * (1.0 if man < .5 else .6); R += .25 * w['lash_line']; ro -= .22 * w['lid_edge'] * step(3.2, 2, ring['ring_eye'])
+        M += w['lash_line'] * (1.5 if man < .5 else .9) * np.where(w['lid_up'] > .5, 1., .45); R += .08 * w['lash_line']; ro -= .22 * w['lid_edge'] * step(3.2, 2, ring['ring_eye'])
     if freckles or spots or moles:
         for amt, sz, lo, hi, mel, sd in ((freckles, 2.6, .28, .75, .55, 30), (spots, 9., .7, 2.3, .55, 31)):
             if amt <= 0: continue
@@ -246,7 +246,7 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     if limb: C, R, M, hg, ro, cool = _limb(h, r, w, R, M, hg, ro, cool, red, veins, old, wrinkles, seed, rng, k)
     # the colour of living skin: more brown and more blood each take their share of the light away
     c = tone * np.exp(-(M[:, None] * KM + R[:, None] * KR)); c = c * (1 + .05 * big[:, None]) * (1 - np.clip(cool, 0, .6)[:, None] * np.array([.30, .20, .10], F32))
-    if face: c = c * np.exp(-(LIP[:, None] * np.array([.33, .74, .42], F32) + (gap * L)[:, None] * np.array([.8, 1.0, .95], F32)))
+    if face: c = c * np.exp(-(LIP[:, None] * np.array([.27, .62, .44], F32) + (gap * L)[:, None] * np.array([.8, 1.0, .95], F32)))
     if lip_color is not None and face: c = c * (1 - .8 * L[:, None]) + lin(lip_color) * (.8 * L * (1 - .22 * fold) * (1 - .5 * gap))[:, None]
     if C is not None: c = c * (1 - C[1][:, None]) + C[0] * C[1][:, None]
     out = {}
@@ -262,6 +262,17 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     out.update(color=srgb(r.image(np.clip(c, 0, 1))), height=r.image(hg), rough=np.clip(r.image(ro + .05 * mid), .15, .95)); out['mask'] = lambda name: r.image(w[name]); return out
 
 
+GREY = '#aba59c'
+
+
+def _hairs(r, c, hg, p, way, length, width, opacity, bright, col, grey, rng, steps=5, stiff=.25):
+    """Draws hairs, a share `grey` of them grey. way(select) gives the direction function for the chosen hairs. → colour, height (relief of the hairs), cover"""
+    g = rng.random(len(p)) < grey; n = len(p); cov = np.zeros(len(c), F32); top = np.zeros(len(c), F32); length, width, opacity, bright = (np.broadcast_to(np.asarray(q, float), (n,)) for q in (length, width, opacity, bright))
+    for q, k in ((~g, col), (g, lin(GREY))):
+        if q.any(): a, v, h = strokes(r, p[q], way(q), length[q], width[q], opacity[q], bright[q], steps, stiff); c = _over(c, a, np.clip(k * v[:, None], 0, .75)); cov = 1 - (1 - cov) * (1 - a); top = np.maximum(top, h)
+    return c, top, cov
+
+
 def _over(c, cov, col): return c * (1 - cov[:, None]) + col * cov[:, None]
 
 
@@ -271,9 +282,12 @@ def _brows(r, c, hg, ro, w, hc, man, age, o, rng, seed):
         d, j = cKDTree(cu).query(q[i]); a = np.exp(-(d / (brow_width(t[j]) * th * .78)) ** 2) * step(-.01, .20, t[j]) * step(1.02, .80, t[j]) * .50 * min(o.get('density', 1.), 1.2); c[i] = c[i] * (1 - a[:, None]) + (c[i] * .22 + hc * .62) * a[:, None]
     grey = float(np.interp(age, [52, 78], [0, .5]))
     for s in (1, -1):
-        q, d, t, u = brow_roots(n, rng, th, ar, ln, up); m = len(q); p = K.front(s * q[:, 0], q[:, 1]); dd = np.stack([s * d[:, 0], d[:, 1], np.zeros(m)], 1); L = rng.uniform(4.6, 7.8, m) * np.interp(t, [0, .15, .7, 1], [.70, 1, .95, .65]) * (.55 + .45 * th) * (.92 + .10 * age / 40); first = [dd]
-        def way(x, N): e = first[0]; first[0] = nrm(e * .84 + np.array([s * .97, -.10, 0]) * .16); return e
-        b = rng.uniform(.65, 1.35, m); b = np.where(rng.random(m) < grey, b + 6, b); a, v, hh = strokes(r, p, way, L, rng.uniform(.15, .25, m), .82 * (.45 + .55 * step(0, .22, t)) * (1 - .35 * np.abs(u) / 1.25), b, 5, stiff=.25); col = np.clip(hc[None] * v[:, None], 0, .75); c = _over(c, a, col); hg = hg + hh * .30; ro = ro * (1 - .3 * a) + .55 * .3 * a
+        q, d, t, u = brow_roots(n, rng, th, ar, ln, up); m = len(q); p = K.front(s * q[:, 0], q[:, 1]); dd = np.stack([s * d[:, 0], d[:, 1], np.zeros(m)], 1); L = rng.uniform(4.6, 7.8, m) * np.interp(t, [0, .15, .7, 1], [.70, 1, .95, .65]) * (.55 + .45 * th) * (.92 + .10 * age / 40)
+        def way(k, s=s, dd=dd):
+            e = [dd[k]]
+            def go(x, N): f = e[0]; e[0] = nrm(f * .84 + np.array([s * .97, -.10, 0]) * .16); return f
+            return go
+        c, hh, a = _hairs(r, c, hg, p, way, L, rng.uniform(.15, .25, m), .82 * (.45 + .55 * step(0, .22, t)) * (1 - .35 * np.abs(u) / 1.25), rng.uniform(.65, 1.35, m), hc, grey, rng); hg = hg + hh * .30; ro = ro * (1 - .3 * a) + .55 * .3 * a
     return c, hg, ro
 
 
@@ -285,16 +299,17 @@ def _flow(p, N):
 def _beard(r, c, hg, ro, w, bc, k, rng, seed, age):
     """Density w['beard'] falls off towards cheek and throat; noise breaks it up; hairs at the edge are shorter and finer."""
     P = r.P; X, Y = np.abs(P[:, 0]), P[:, 1]; B = w['beard'] * (.55 + .90 * fbm(P, .075, 3, seed=seed + 70)); B = B * np.maximum(1 - .60 * np.exp(-(((X - 15.5) / 5.5) ** 2 + ((Y - 647) / 5.5) ** 2)), 0) * (1 - .35 * np.exp(-(X / 2.6) ** 2) * step(664, 667, Y)); B = np.clip(B, 0, 1); grey = float(np.interp(age, [42, 72], [0, .85]))
-    s = B * (.17 + .30 * min(k / .4, 1)) * (1 if k > .02 else 0); c = c * (1 - s[:, None] * np.array([.62, .50, .42], F32)); hg = hg + small_(P, seed) * B * .02                                       # the roots shine through the skin: darker and cooler
+    s = B * (.17 + .30 * min(k / .4, 1)) * (1 if k > .02 else 0); c = c * (1 - s[:, None] * np.array([.58, .51, .45], F32)); hg = hg + small_(P, seed) * B * .02                                       # the roots shine through the skin: darker and cooler
     if k <= .02: return c, hg, ro
-    sh = lambda n: np.where(rng.random(n) < grey, rng.uniform(5, 11, n), rng.uniform(.6, 1.45, n))
     if k < .55:
-        L = .35 + 2.6 * k; p, i = scatter(r, B ** 1.2 * (.35 + .65 * np.clip(k * 2.5, 0, 1)), 60 + 95 * k, rng); n = len(p); e = B[i]; a, v, hh = strokes(r, p, _flow, L * rng.uniform(.6, 1.3, n) * (.6 + .4 * e), rng.uniform(.11, .18, n), (.10 + 1.35 * k) * (.5 + .5 * e), sh(n), 2); c = _over(c, a, np.clip(bc * v[:, None], 0, .8)); return c, hg + hh * .5, ro + .05 * B
-    f = (k - .55) / .45; und = np.clip(B * 1.1, 0, 1) ** 1.5 * (.60 + .32 * f); c = c * (1 - und[:, None]) + (bc * .72) * und[:, None]
-    for q, (dens, LL, wd) in enumerate(((95, 4.5 + 5 * f, .28), (70, 5.5 + 7 * f, .25), (45, 6 + 8 * f, .21))):                             # three layers, the upper ones lighter and longer
-        p, i = scatter(r, step(.03, .85, B), dens, rng); n = len(p); e = B[i]; cl = fbm(p, .22, 2, seed=seed + 80 + q); j = np.stack([fbm(p, .16, 2, seed=seed + 90 + q + z) - .5 for z in range(3)], 1) * 1.6
-        def way(x, N, j=j): return nrm(_flow(x, N) + j)
-        a, v, hh = strokes(r, p, way, LL * rng.uniform(.65, 1.25, n) * (.35 + .65 * step(.05, .7, e)), wd * rng.uniform(.7, 1.2, n) * (.7 + .3 * e), .78 * (.45 + .55 * step(.05, .5, e)), sh(n) * (.62 + .30 * q) * (.55 + .95 * cl), 6); c = _over(c, a, np.clip(bc * v[:, None], 0, .8)); hg = hg + hh * (.9 + .4 * f); ro = ro * (1 - a) + .58 * a
+        L = .35 + 2.6 * k; p, i = scatter(r, B ** 1.2 * (.35 + .65 * np.clip(k * 2.5, 0, 1)), 60 + 95 * k, rng); n = len(p); e = B[i]
+        if n: c, hh, a = _hairs(r, c, hg, p, lambda q: _flow, L * rng.uniform(.6, 1.3, n) * (.6 + .4 * e), rng.uniform(.11, .18, n), (.08 + 1.15 * k) * (.5 + .5 * e), rng.uniform(.6, 1.45, n) * (1 - .25 * grey), bc, grey * .8, rng, 2, .5); hg = hg + hh * .5
+        return c, hg, ro + .05 * B
+    f = (k - .55) / .45; und = np.clip(B * 1.1, 0, 1) ** 1.6 * (.55 + .33 * f); mean = bc * (1 - .6 * grey) + lin(GREY) * .6 * grey; c = c * (1 - und[:, None]) + (mean * .85) * und[:, None]
+    for q, (dens, LL, wd) in enumerate(((95, 4.5 + 5 * f, .28), (70, 5.5 + 7 * f, .25), (50, 6 + 8 * f, .21))):                             # three layers, the upper ones lighter and longer
+        p, i = scatter(r, step(.02, .95, B), dens, rng); n = len(p); e = B[i]; cl = fbm(p, .22, 2, seed=seed + 80 + q); j = np.stack([fbm(p, .16, 2, seed=seed + 90 + q + z) - .5 for z in range(3)], 1) * 1.6
+        if not n: continue
+        c, hh, a = _hairs(r, c, hg, p, lambda g, j=j: lambda x, N: nrm(_flow(x, N) + j[g]), LL * rng.uniform(.65, 1.25, n) * (.28 + .72 * step(.05, .8, e)), wd * rng.uniform(.7, 1.2, n) * (.7 + .3 * e), .78 * (.35 + .65 * step(.03, .6, e)), rng.uniform(.6, 1.5, n) * (.72 + .55 * q) * (.5 + 1.0 * cl), bc, grey, rng, 6); hg = hg + hh * (.7 + .3 * f); ro = ro * (1 - a) + .58 * a
     return c, hg, ro
 
 
@@ -313,7 +328,7 @@ def _scalp(r, c, hg, ro, w, hc, k, rng, seed, up=0., temples=0., age=25):
     for dens, w0, op, lg in ((75 + 55 * k, .22, .80, 1.), (14, .12, .45, .75)):                 # the hair; fine down in front of the line
         m = D ** .85 if lg == 1 else step(-9, 0, e) * step(12, 2, e) * free; p, i = scatter(r, m, dens, rng); n = len(p)
         if not n: continue
-        j = np.stack([fbm(p, .08, 2, seed=seed + 96 + z) - .5 for z in range(3)], 1) * (.9 if lg == 1 else 1.6); a, v, hh = strokes(r, p, lambda x, N: nrm(_whorl(x, N) + j), rng.uniform(3, 7, n) * (.45 + .6 * k) * lg * (.55 + .45 * D[i]), w0 * rng.uniform(.7, 1.25, n), op * (.55 + .45 * D[i] if lg == 1 else 1.), rng.uniform(.55, 1.45, n) * q[i], 5); c = _over(c, a, np.clip(hc * v[:, None], 0, .8)); hg = hg + hh * .5
+        j = np.stack([fbm(p, .08, 2, seed=seed + 96 + z) - .5 for z in range(3)], 1) * (.9 if lg == 1 else 1.6); a, v, hh = strokes(r, p, lambda x, N: nrm(_whorl(x, N) + j), rng.uniform(3, 7, n) * (.45 + .6 * k) * lg * (.55 + .45 * D[i]), w0 * rng.uniform(.7, 1.25, n), op * (.55 + .45 * D[i] if lg == 1 else 1.), rng.uniform(.68, 1.32, n) * q[i], 5); c = _over(c, a, np.clip(hc * v[:, None], 0, .8)); hg = hg + hh * .22
     return c, hg, ro * (1 - .6 * D) + .52 * .6 * D
 
 
@@ -331,11 +346,11 @@ def _limb(h, r, w, R, M, hg, ro, cool, red, veins, old, wr, seed, rng, k):
             nx = q[min(i + 1, len(q) - 1)]; pv = q[max(i - 1, 0)]; ax = nrm(nx - pv); v = P - a; s = v @ ax; g = np.exp(-(np.linalg.norm(v, axis=1) / (14 if i == 0 else 9.5)) ** 2); last = i == len(q) - 1; R += red * g * (.55 if i in (1, 2) or last else .38) * (.35 + .65 * back) ; M += .10 * g * back * (0 if last else 1)
             if last or (foot and i == 0): continue
             wob = (fbm(P, .22, 3, seed=seed + 100 + f) - .5) * 3.2; per, amp, wide = ((1.7, .10, 5.5), (2.1, .085, 6.0), (1.5, .06, 3.4))[min(i, 2)]; per, amp = (per, amp) if i else (3.0, .05); ss = s + wob; near = np.exp(-(s / wide) ** 2) * step(16, 9, np.linalg.norm(v - s[:, None] * ax, axis=1)); hg += -amp * (.55 + .9 * old) * (.5 + .5 * np.cos(ss * 2 * np.pi / per)) ** 2.2 * near * back * wr
-            if i: crease = np.exp(-((s + wob * .25) / .55) ** 2) + (.6 * np.exp(-((s + 3 + wob * .3) / .5) ** 2) if i == 1 else 0); ck = crease * palm * step(16, 9, np.linalg.norm(v - s[:, None] * ax, axis=1)); hg -= .16 * ck; R += .45 * ck; M += .16 * ck
+            if i: crease = np.exp(-((s + wob * .25) / .55) ** 2) + (.6 * np.exp(-((s + 3 + wob * .3) / .5) ** 2) if i == 1 else 0); ck = crease * palm * step(16, 9, np.linalg.norm(v - s[:, None] * ax, axis=1)); hg -= .16 * ck; R += .26 * ck; M += .12 * ck
     if not foot:
         x = nrm((j5[2][0] + j5[3][0]) / 2 - J('l-hand')); y = nrm(j5[4][0] - j5[1][0]); y = nrm(y - (y @ x) * x); W0 = J('l-hand'); u, v = (P - W0) @ x, (P - W0) @ y; hand_len = (j5[2][0] - W0) @ x
         for pts, dp in (([(1.02, -40), (.88, -20), (.78, 4), (.84, 30), (.80, 46)], .20), ([(.86, -42), (.72, -20), (.60, 6), (.44, 30)], .22), ([(.86, -40), (.66, -20), (.46, -10), (.22, -7), (.06, -9)], .26), ([(.10, -26), (.06, 0), (.09, 24)], .15)):          # the lines of the palm
-            q, t = _dense(_curve([(a * hand_len, b) for a, b in pts], 30), .5); D, jn = cKDTree(q).query(np.stack([u, v], 1) + (np.stack([fbm(P, .12, 2, seed=seed + 120 + i) for i in range(2)], 1) - .5) * 3, distance_upper_bound=5); ok = np.isfinite(D) & (palm > .3); a = np.zeros(n, F32); a[ok] = np.exp(-(D[ok] / .75) ** 2) * step(0, .12, t[jn[ok]]) * step(1, .8, t[jn[ok]]); a *= palm; hg -= dp * a; R += .55 * a; M += .22 * a
+            q, t = _dense(_curve([(a * hand_len, b) for a, b in pts], 30), .5); D, jn = cKDTree(q).query(np.stack([u, v], 1) + (np.stack([fbm(P, .045, 2, seed=seed + 120 + i) for i in range(2)], 1) - .5) * 6, distance_upper_bound=5); ok = np.isfinite(D) & (palm > .3); a = np.zeros(n, F32); a[ok] = np.exp(-(D[ok] / .75) ** 2) * step(0, .12, t[jn[ok]]) * step(1, .8, t[jn[ok]]); a *= palm; hg -= dp * a; R += .26 * a; M += .13 * a
         if veins > 0:                                                               # veins on the back of the hand and up the arm
             E = J('l-elbow'); zz = np.cross(x, y); zz *= np.sign((N[back > .9].mean(0) @ zz)) if (back > .9).any() else 1; gaps = [(j5[i][0] + j5[i + 1][0]) / 2 for i in range(1, 4)]; ways = []
             for i, g in enumerate(gaps): b = W0 + x * (6 - 5 * i) + y * (-7 + 9 * i); ways.append(_curve([g - x * 3, g * .55 + b * .45 + y * (2.5 - 2.5 * i) , b + x * 12, b - x * 14, W0 * .75 + E * .25 + y * (-9 + 9 * i), W0 * .5 + E * .5 + y * (-14 + 12 * i), W0 * .2 + E * .8 + y * (-16 + 16 * i)], 60))
@@ -390,11 +405,12 @@ def lash(S=256, up=True, hair='#17110d', seed=0, density=1., length=1.):
     """Lashes for the strips lash_up_* and lash_low_* (u from the nose outwards, v from root to tip) → (S / 2, S, 4) colour and opacity."""
     q = 3; W, Hh = S * q, S * q // 2; rng = np.random.default_rng(seed + (1 if up else 2)); A = np.zeros((Hh, W), F32); n = int((82 if up else 44) * density)
     for i in range(n):
-        u = (i + rng.uniform(.1, .9)) / n; cl = round(u * n / 3) / (n / 3); lean = (.16 if up else .12) * (u - .25) + rng.normal(0, .02) + (cl - u) * .8; L = (np.interp(u, [0, .15, .6, .9, 1], [.45, .72, .95, 1, .8]) if up else np.interp(u, [0, .2, .7, 1], [.35, .55, .75, .6])) * rng.uniform(.72, 1.0) * length; t = np.linspace(0, 1, 26); X = (u + lean * t ** 1.6 * .9) * W; Y = t * min(L, .98) * Hh; wd = rng.uniform(1.0, 1.5) * W / 620 * (1.15 if up else .8)
+        u = (i + rng.uniform(.1, .9)) / n; cl = round(u * n / 3) / (n / 3); lean = (.16 if up else .12) * (u - .25) + rng.normal(0, .02) + (cl - u) * .8; L = (np.interp(u, [0, .15, .6, .9, 1], [.45, .72, .95, 1, .8]) if up else np.interp(u, [0, .2, .7, 1], [.35, .55, .75, .6])) * rng.uniform(.72, 1.0) * length; t = np.linspace(0, 1, 26); X = (u + lean * t ** 1.6 * .9) * W; Y = t * min(L, .98) * Hh; wd = rng.uniform(1.0, 1.5) * W / 520 * (1.2 if up else .75)
         for j in range(25):
             r = wd * (1 - .82 * t[j]); x0, x1, y0, y1 = int(max(min(X[j], X[j + 1]) - r - 1, 0)), int(min(max(X[j], X[j + 1]) + r + 2, W)), int(max(Y[j] - r - 1, 0)), int(min(Y[j + 1] + r + 2, Hh))
             if x1 <= x0 or y1 <= y0: continue
             gx, gy = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5); dx, dy = X[j + 1] - X[j], Y[j + 1] - Y[j]; tt = np.clip(((gx - X[j]) * dx + (gy - Y[j]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1); d = np.hypot(gx - X[j] - dx * tt, gy - Y[j] - dy * tt); A[y0:y1, x0:x1] = np.maximum(A[y0:y1, x0:x1], np.clip(r + .5 - d, 0, 1))
+    x = np.linspace(0, 1, W); v = np.linspace(0, 1, Hh)[:, None]; A = np.maximum(A, step(.10 if up else .05, .02, v) * np.interp(x, [0, .12, .5, .92, 1], [.2, .75, .95, .9, .3]) * (.9 if up else .45))                 # the roots together are a dark line
     A = A.reshape(S // 2, q, S, q).mean((1, 3)); A = np.clip(A * 1.25, 0, 1)[::-1]; im = np.zeros((S // 2, S, 4), F32); im[..., :3] = srgb(lin(hair)); im[..., 3] = A; return im
 
 
@@ -403,7 +419,7 @@ TEETH = [4.3, 3.4, 3.9, 3.6, 3.5, 5.0, 4.8]                                     
 
 def teeth(S=512, seed=0, white='#e9dfcd', gum='#b8625c'):
     """Teeth for the parts teeth, teeth_up, teeth_low (u across, v from the gum to the edge; upper row in the upper half of the picture) → dict(color, height, rough)"""
-    y, x = np.mgrid[0:S, 0:S].astype(F32); x = (x + .5) / S; v = (y + .5) / S; low = v > .5; t = np.where(low, (v - .5) * 2, v * 2); w = np.array(TEETH + [5.0]); w = w / w.sum() / 2; e = np.concatenate([[0], np.cumsum(w)]); X = np.abs(x - .5); i = np.clip(np.searchsorted(e, X) - 1, 0, len(w) - 1); f = (X - e[i]) / w[i]; g = np.minimum(f, 1 - f) * w[i]; tip = .97 - .05 * (i == 1) - .10 * np.abs(f - .5) ** 2; gl = .26 + .10 * (2 * f - 1) ** 2 * 1.0 + .02 * (i % 2); tooth = step(gl - .02, gl + .03, t); gap = np.exp(-(g / .0045) ** 2); c = lin(white) * (1 - .10 * (i >= 2)[..., None] * np.array([.5, 1, 2.0])); c = c * (1 - .10 * step(.8, 1, t)[..., None] * np.array([1.6, 1.1, .4])) * (1 - .55 * gap[..., None] * np.array([.8, 1, 1.05])) * (1 - .25 * step(.45, .25, t)[..., None] * np.array([.2, .5, 1])); G = lin(gum) * (1 - .25 * (1 - t / .3).clip(0, 1))[..., None]; c = c * tooth[..., None] + G * (1 - tooth)[..., None]
+    y, x = np.mgrid[0:S, 0:S].astype(F32); x = (x + .5) / S; v = (y + .5) / S; low = v > .5; t = np.clip(np.where(low, 1 - v, v) / .49, 0, 1); w = np.array(TEETH + [5.0]); w = w / w.sum() / 2; e = np.concatenate([[0], np.cumsum(w)]); X = np.abs(x - .5); i = np.clip(np.searchsorted(e, X) - 1, 0, len(w) - 1); f = (X - e[i]) / w[i]; g = np.minimum(f, 1 - f) * w[i]; tip = .97 - .05 * (i == 1) - .10 * np.abs(f - .5) ** 2; gl = .36 + .09 * (2 * f - 1) ** 2 + .02 * (i % 2); tooth = step(gl - .02, gl + .03, t); gap = np.exp(-(g / .0045) ** 2); c = lin(white) * (1 - .10 * (i >= 2)[..., None] * np.array([.5, 1, 2.0])); c = c * (1 - .10 * step(.8, 1, t)[..., None] * np.array([1.6, 1.1, .4])) * (1 - .55 * gap[..., None] * np.array([.8, 1, 1.05])) * (1 - .25 * step(.55, .36, t)[..., None] * np.array([.2, .5, 1])); G = lin(gum) * (1 - .25 * (1 - t / .4).clip(0, 1))[..., None]; c = c * tooth[..., None] + G * (1 - tooth)[..., None]
     return dict(color=srgb(c), height=(.5 * tooth * (1 - gap) * (1 - (2 * f - 1) ** 4 * .5)).astype(F32), rough=np.where(tooth > .5, .22, .35).astype(F32))
 
 
