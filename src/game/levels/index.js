@@ -1,7 +1,7 @@
 // The trails in riding order. goals: score, time (s) and all gears give one star each, `gold` points turn all three to gold; `need` = stars that unlock a trail.
 // `map`: the region whose models and tiles a trail uses (default: its own id). Second trails show the same region at another place and another hour (render/biomes/<biome>.js).
 export const LEVELS = [
-  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç\'e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 35000, time: 53.5, gold: 140000 } },
+  { id: 'balat', name: 'Balat', place: 'İstanbul', line: 'Merdivenli sokaklardan Haliç’e', biome: 'balat', music: 'balat', level: 1, need: 0, goals: { score: 35000, time: 53.5, gold: 140000 } },
   { id: 'mardin', name: 'Mardin', place: 'Eski şehir', line: 'Taş konakların arasından ovaya', biome: 'mardin', music: 'kapadokya', level: 2, need: 1, goals: { score: 65000, time: 47.5, gold: 155000 } },
   { id: 'fener', name: 'Fener', place: 'İstanbul', line: 'Gün batımında dolmuşların çatısından', biome: 'fener', map: 'balat', music: 'istanbul', level: 2, need: 2, goals: { score: 100000, time: 58.5, gold: 220000 } },
   { id: 'liman', name: 'Liman', place: 'Kocaeli', line: 'Konteynerden konteynere atla', biome: 'liman', music: 'erciyes', level: 3, need: 3, goals: { score: 85000, time: 45, gold: 160000 } },

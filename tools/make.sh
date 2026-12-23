@@ -14,6 +14,7 @@
 #   menu <trail>          pictures of the menu                       → assets/ui/hero/
 #   shots all             pictures of the articles for the shop       → assets/ui/items.webp, src/ui/shots.js
 #   trim all              leaf cards pulled in to what is painted    → assets/models/trim.bin   (or: trim kit_uludag kit_play_balat …)
+#   logic all             the whole game without a page: every way on every trail, saves, interruptions, rewards; ends with 1 when something is wrong (tools/try/logic.mjs)
 #   ride <trail> x1,x2,… [quality] [dpr]        pictures of a ride   → tmp/made/       (also things, way, rear, clicks, calls, garage, frames, pools, memory, story, flaws: see tools/try/)
 # Needs node, playwright and Python with tools/bake/requirements.txt (BAKE_PY: which Python).
 set -e; cd "$(dirname "$0")/.."; export BAKE_PY="${BAKE_PY:-python3}"; mkdir -p tmp/made; what=$1; id=$2; shift 2
@@ -29,15 +30,16 @@ case $what in
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
     sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,hut,race lights,plants,market,corner,cycles,cross hang,cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
     if [ $id = uludag ]; then sets tools/bake/kit_uludag.py firs,slab,kickers,hut_b leaves,rocks,log,bridge,gates,hut_a under,cliff,barn,hut_c,cable,props; $BAKE_PY -W ignore tools/bake/kit_uludag.py --cache tmp/kit --export; fi;;
+  # (always with --out: without the name of a set these programs would write over the finished kit in assets/models)
   kit) f=tmp/made/part_${id}_$1.glb; d=tmp/kit/$id; a=$(IFS=,; echo "$*"); case $id in
       liman) $BAKE_PY -W ignore tools/bake/kit_liman.py "$@" --out $f;;
       port) $BAKE_PY -W ignore tools/bake/kit_port.py "$@" --parts $d --out $f;;
       balat) $BAKE_PY -W ignore tools/bake/kit_balat.py "$@" --out $f;;
       galata) $BAKE_PY -W ignore tools/bake/kit_galata.py "$@" --cache $d --out $f;;
       mardin) $BAKE_PY -W ignore tools/bake/kit_mardin.py "$@" --cache $d; $BAKE_PY -W ignore tools/bake/kit_mardin.py --pack --cache $d --out $f;;
-      uludag) $BAKE_PY -W ignore tools/bake/kit_uludag.py ${a:+--sets $a} --cache $d; $BAKE_PY -W ignore tools/bake/kit_uludag.py --export --cache $d --out $f;;
+      uludag) $BAKE_PY -W ignore tools/bake/kit_uludag.py ${a:+--sets $a} --cache $d --out $f; $BAKE_PY -W ignore tools/bake/kit_uludag.py --export --cache $d --out $f;;
       kapadokya) $BAKE_PY -W ignore tools/bake/kit_kapadokya.py "$@" --cache $d --out $f;;
-      kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
+      kapadokya_things|karadeniz|karadeniz_green) $BAKE_PY -W ignore tools/bake/kit_$id.py ${a:+--sets $a} --cache $d --out $f; $BAKE_PY -W ignore tools/bake/kit_$id.py --export --cache $d --out $f;;
       street_*) $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} ${a:+--sets $a} --cache $d --bake; $BAKE_PY -W ignore tools/bake/kit_street.py --look ${id#street_} --cache $d --export --out $f;;
     esac;;
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
@@ -60,10 +62,14 @@ case $what in
   pools) node tools/try/pools.mjs $id "$@";;
   memory) node tools/try/memory.mjs $id "$@";;
   story) node tools/try/story.mjs $id "$@";;
+  logic) node tools/try/logic.mjs $id "$@";;
+  stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   flaws) node tools/try/flaws.mjs $id "$@";;
+  foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
+  folk) node tools/try/folk.mjs tmp/made/folk_$id "$@";;                      # folk a measure [trail=balat]; folk a look dayi:run:1.2:60:8:2.1_teyze:idle:1:20:5:0.6:head: dayı, teyze and the dog in numbers and close up
   contact) node tools/try/contact.mjs riders=$id "$@";;         # contact kaan [bikes=dh,v] [what=tricks,ride,crash,finish,caught]: hands, feet, saddle, ground, joints that jump
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured

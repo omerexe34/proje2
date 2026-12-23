@@ -41,7 +41,10 @@ export class Shop {
   leave() { const S = this.g.save; this.arm = this.word = ''; if (!S.tryBike) return false; S.tryBike = null; return true; }
   _mine(id) { const S = this.g.save; S.tryBike = null; S.d.look.bike.model = id; S.write(); }
   buy() { const id = this.seen; if (!this.M.buy(id)) return false; this._mine(id); return true; }
-  tune() { const id = this.seen, a = this.arm; if (!this.M.tune(id, a)) return false; if (!this.M.cost(id, a)) this.arm = ''; return true; }
+  // (one step for each tap: the second one of a quick double tap would pay for the next, dearer step as well)
+  tune() {
+    const id = this.seen, a = this.arm, now = performance.now(); if (now - (this.did ?? -1e3) < 350 || !this.M.tune(id, a)) return false; this.did = now; if (!this.M.cost(id, a)) this.arm = ''; return true;
+  }
   // With money: the store shows its own window; afterwards the bike is there, or a line says why not
   async pay(again) { const id = this.seen; this.word = 'Mağaza açılıyor…'; again(); const r = await this.M.pay(id); this.word = ''; if (r === 'done') this._mine(id); else if (r === 'wait') this.word = 'Ödeme onay bekliyor. Onaylanınca bisiklet garajında olacak.'; else if (r === 'error') this.word = 'Mağazaya ulaşılamadı. Para çekilmedi.'; again(); if (this.word) setTimeout(() => { if (this.word) { this.word = ''; again(); } }, 4200); return r === 'done'; }
 }
