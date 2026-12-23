@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .5, 'tea_table': .6, 'carpet_rail': 1.05, 'terrace_8': .94, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.1, 'lamp_string': 1.5, 'hanging_lamps': 1.3, 'donkey': .55}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'hanging_lamps': 1.0, 'donkey': .5}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
@@ -171,7 +171,10 @@ def slim(d, m, keep, sc):
     S.dec |= kd == 3
     if S.floor is not None: lim = S.floor(d); low = np.full(nc, 9.0); np.minimum.at(low, c, lim); E = np.minimum(E, low)
     L = np.clip(np.searchsorted(STEPS, E, 'right') - 1, 0, len(STEPS) - 1); u, inv = np.unique(d.w, return_inverse=True); W = inv.reshape(-1, 3); rep = np.zeros(len(u), np.int64); rep[W.reshape(-1)] = d.tri.reshape(-1); lv = L[c]; use = [k for k in range(len(STEPS)) if (lv == k).any()]
-    r = simplify(d.V[rep], [(W[lv == k], STEPS[k], S.lock) for k in use]); T = np.concatenate(r); err = np.concatenate([np.full(len(x), STEPS[k]) for x, k in zip(r, use)]); pc = np.full(len(u), -1); pc[W.reshape(-1)] = np.repeat(c, 3); ct = pc[T[:, 0]]
+    # (the models of a set lie hundreds of metres apart: the simplifier counts with short numbers, so each one is brought back to the middle and done by itself, else those far out stay heavy)
+    part = d.part if len(nm) > 1 else np.zeros(len(d.tri), int); V0 = d.V[rep].copy()
+    if getattr(d, 'off', None) is not None: V0[W.reshape(-1)] -= np.repeat(np.asarray(d.off, float), 3, 0)
+    jobs = [(p, k) for p in np.unique(part) for k in use if ((lv == k) & (part == p)).any()]; r = simplify(V0, [(W[(lv == k) & (part == p)], STEPS[k], S.lock) for p, k in jobs]); use = [k for _, k in jobs]; T = np.concatenate(r); err = np.concatenate([np.full(len(x), STEPS[k]) for x, k in zip(r, use)]); pc = np.full(len(u), -1); pc[W.reshape(-1)] = np.repeat(c, 3); ct = pc[T[:, 0]]
     V = d.V[rep]; a, b, g = (V[T[:, k]] for k in range(3)); fn = np.cross(b - a, g - a); A = np.linalg.norm(fn, axis=1); ok = A > 1e-9; T, err, ct, A = T[ok], err[ok], ct[ok], A[ok] / 2; fn = fn[ok] / (2 * A[:, None])
     src, _ = look_up(m, comp, sc, V[T].mean(1), fn, ct, 1.6 * err + .006); lost = np.nonzero(src < 0)[0]
     if len(lost): src[lost] = nearest(m, comp, V[T[lost]].mean(1), ct[lost])[0]
@@ -182,7 +185,7 @@ def slim(d, m, keep, sc):
         T = np.concatenate([T, n + np.arange(len(t) * 3).reshape(-1, 3)]); A = np.concatenate([A, A[t]]); fn = np.concatenate([fn, -fn[t]]); err = np.concatenate([err, err[t]]); src = np.concatenate([src, j]); ct = np.concatenate([ct, B]); print(f'  {m.name}: {len(t)} triangles are second sides', flush=True)
     k = ~covered(d.V[T], fn, A, ct); T, err, ct, A, fn, src = T[k], err[k], ct[k], A[k], fn[k], src[k]; print(f'  {m.name}: {int((~k).sum())} triangles lay inside of others', flush=True)
     d.tri = T; d.area = A; d.fn = fn; [setattr(d, k, getattr(m, k)[src]) for k in ('poly', 'mat', 'rnd', 'smooth', 'uv')]; [setattr(d, k, getattr(m, k)[src]) for k in ('part', 'off') if getattr(m, k, None) is not None]; d.weld(); d.piece = ct; d.err = err; d.src = src
-    print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{STEPS[k] * 1000:.0f} mm {int((lv == k).sum())}→{len(x)}' for x, k in zip(r, use)) + ')', flush=True); return src
+    print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{STEPS[k] * 1000:.0f} mm {int((lv == k).sum())}→{sum(len(x) for x, q in zip(r, use) if q == k)}' for k in sorted(set(use))) + ')', flush=True); return src
 
 
 def in_front(m):
