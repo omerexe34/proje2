@@ -118,9 +118,9 @@ def puff(p, V_, T, A, depth=.013, baffle=.078):
 
 def jersey(hz, k, a='#1f7f8a', b='#f2ede0', c_='#e0562f', text='07', end=.20):
     """Cycling jersey: bold bands of our own team."""
-    A, Bb, Cc = lin(a), lin(b), lin(c_); T_ = text_art(text, '#ffffff')
+    A, Bb, Cc = lin(a), lin(b), lin(c_); T_ = text_art(text, '#ffffff') if text else None
     def f(Q, X, N):
-        q = Cut(Q, hz, k); d = q.z - .55 * np.abs(q.y); c = np.tile(A, (q.n, 1)); body = q.on < .5; c = np.where((body & (d < .115))[:, None], lin('#17313d'), c); c = np.where((body & (d > .115) & (d < .150))[:, None], Bb, c); c = np.where((body & (d > .150) & (d < .172))[:, None], Cc, c); sl = q.sl & (q.s / k > end - .055); c = np.where(sl[:, None], Bb, c); c = np.where((q.sl & (q.s / k > end - .030))[:, None], Cc, c); c = art_on(q, c, T_, 0, .335, .235, .088, q.front); c = L(c, lin('#15181a'), line(q.y, 0, .0032) * q.front * (q.z > .39)); return finish(q, c, 0, .62, .06)
+        q = Cut(Q, hz, k); d = q.z - .55 * np.abs(q.y); c = np.tile(A, (q.n, 1)); body = q.on < .5; c = np.where((body & (d < .115))[:, None], lin('#17313d'), c); c = np.where((body & (d > .115) & (d < .150))[:, None], Bb, c); c = np.where((body & (d > .150) & (d < .172))[:, None], Cc, c); sl = q.sl & (q.s / k > end - .055); c = np.where(sl[:, None], Bb, c); c = np.where((q.sl & (q.s / k > end - .030))[:, None], Cc, c); c = c if T_ is None else art_on(q, c, T_, 0, .335, .235, .088, q.front); c = L(c, lin('#15181a'), line(q.y, 0, .0032) * q.front * (q.z > .39)); return finish(q, c, 0, .62, .06)
     return f
 
 

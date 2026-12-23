@@ -215,7 +215,7 @@ export class BikeRig {
       let q = s; if (q >= L) q -= L; if (q < base) { g = 0; base = 0; } while (g < last && q > base + c.len[g]) base += c.len[g++];
       const e = g >> 1, t = q - base; let px, py;
       if (g & 1) { const v = t / c.len[g]; px = c.px[e] + (c.qx[e] - c.px[e]) * v; py = c.py[e] + (c.qy[e] - c.py[e]) * v; } else { const a = c.a0[e] - (c.s[e] * t) / c.r[e]; px = c.x[e] + c.r[e] * Math.cos(a); py = c.y[e] + c.r[e] * Math.sin(a); }
-      if (i) { const o = (i - 1) * 16, dx = px - X, dy = py - Y, d = 1 / Math.hypot(dx, dy); m[o] = dx * d; m[o + 1] = dy * d; m[o + 4] = -dy * d; m[o + 5] = dx * d; m[o + 10] = i & 1 ? 1 : zs; m[o + 12] = X; m[o + 13] = Y; m[o + 14] = C.z; }
+      if (i) { const o = (i - 1) * 16, dx = px - X, dy = py - Y, d = 1 / Math.sqrt(dx * dx + dy * dy); m[o] = dx * d; m[o + 1] = dy * d; m[o + 4] = -dy * d; m[o + 5] = dx * d; m[o + 10] = i & 1 ? 1 : zs; m[o + 12] = X; m[o + 13] = Y; m[o + 14] = C.z; }
       X = px; Y = py;
     }
     M.needsUpdate = true;
@@ -244,9 +244,9 @@ export class BikeRig {
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1), u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t, E = 3 * u * u, F = 6 * u * t, I = 3 * t * t;
         const px = A * a.x + B * b.x + C * c.x + D * d.x, py = A * a.y + B * b.y + C * c.y + D * d.y, pz = A * a.z + B * b.z + C * c.z + D * d.z;
-        let tx = E * (b.x - a.x) + F * (c.x - b.x) + I * (d.x - c.x), ty = E * (b.y - a.y) + F * (c.y - b.y) + I * (d.y - c.y), tz = E * (b.z - a.z) + F * (c.z - b.z) + I * (d.z - c.z), l = 1 / (Math.hypot(tx, ty, tz) || 1); tx *= l; ty *= l; tz *= l;
+        let tx = E * (b.x - a.x) + F * (c.x - b.x) + I * (d.x - c.x), ty = E * (b.y - a.y) + F * (c.y - b.y) + I * (d.y - c.y), tz = E * (b.z - a.z) + F * (c.z - b.z) + I * (d.z - c.z), l = 1 / (Math.sqrt(tx * tx + ty * ty + tz * tz) || 1); tx *= l; ty *= l; tz *= l;
         if (!i && Math.abs(tz) > 0.9) { nx = 0; ny = 1; nz = 0; }
-        l = nx * tx + ny * ty + nz * tz; nx -= l * tx; ny -= l * ty; nz -= l * tz; l = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= l; ny *= l; nz *= l; const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
+        l = nx * tx + ny * ty + nz * tz; nx -= l * tx; ny -= l * ty; nz -= l * tz; l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); nx *= l; ny *= l; nz *= l; const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
         for (let j = 0; j < k; j++, o += 3) { const e = this.ring[j], qx = e[0] * nx + e[1] * bx, qy = e[0] * ny + e[1] * by, qz = e[0] * nz + e[1] * bz; N[o] = qx; N[o + 1] = qy; N[o + 2] = qz; P[o] = px + h.r * qx; P[o + 1] = py + h.r * qy; P[o + 2] = pz + h.r * qz; }
       }
     }

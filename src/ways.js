@@ -5,9 +5,10 @@ import { MODES, modeById, makeMode } from './game/modes.js';
 import { levelById, mapOf } from './game/levels/index.js';
 import { RIDERS } from './game/garage.js';
 import { Goals } from './game/goals.js';
+import { dots } from './core/math.js';
 
 const WILD = new Set(['uludag', 'kapadokya', 'karadeniz']), PAY = { last: 25, chase: 22, free: 60 };      // metres that bring one gear on top of those picked up
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), said = {}, STOP = { brake: true };
+const num = dots, said = {}, STOP = { brake: true };
 const AWAY = 40, KEYS = ['left', 'right', 'up', 'brake', 'action', 'bar', 'whip', 'spin', 'super', 'nohand', 'table', 'flipb', 'flipf'];
 const WIN = [40, 70, 120];                                          // gears for the first victory over each rival; later ones bring a fifth
 export class Ways {

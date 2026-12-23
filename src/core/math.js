@@ -10,6 +10,8 @@ export const smooth01 = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 // Frame-rate independent exponential approach: covers `1 - e^-rate·dt` of the distance.
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 export const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
+// Whole numbers as they are written in Turkish: 12.345. (Not with toLocaleString: its first use loads the browser's tables of numbers, 15 ms on a fast computer and several pictures on a phone)
+export const dots = (n) => { const s = String(Math.abs(Math.round(n))); let o = ''; for (let i = 0; i < s.length; i++) o += (i && (s.length - i) % 3 === 0 ? '.' : '') + s[i]; return n <= -0.5 ? '-' + o : o; };
 export const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 
 // Deterministic random numbers (mulberry32) with a few conveniences.

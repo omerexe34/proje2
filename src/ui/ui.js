@@ -7,10 +7,10 @@ import { goalsBadge, goalsPay, goalsScreen, goalsWon, taskAims } from './goals.j
 import { WayHud, wayBest, wayList, wayPause, wayPick, wayResults } from './ways.js';
 import { platform } from '../core/platform.js';
 import { LIVES, NEED } from '../game/tour.js';
-import { clamp } from '../core/math.js';
+import { clamp, dots } from '../core/math.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => Math.round(n).toLocaleString('tr-TR'), dec = (n) => n.toFixed(1).replace('.', ',');
+const num = dots, dec = (n) => n.toFixed(1).replace('.', ',');
 export const clockText = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${dec(s)}`; };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
