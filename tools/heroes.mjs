@@ -14,7 +14,7 @@ const KIT = {
   deniz: { helmet: ['pist', 'kutup'], goggles: null, jersey: ['a', 'gece'], pants: ['a', 'kor'], gloves: ['a', 'kutup'], shoes: ['a', 'gece'], knee: ['hafif', 'gece'], chest: null, elbow: null },
 };
 const HERO = {
-  balat: { x: 430, yaw: 155, trick: 'whip' }, mardin: { x: 260, yaw: 240, trick: 'nohand', hold: 30, rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'super', hold: 36, rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'flipb', hold: 26, rider: 'baran', bike: 'c' },
+  balat: { x: 430, yaw: 150, trick: 'super', hold: 34 }, mardin: { x: 260, yaw: 240, trick: 'nohand', hold: 30, rider: 'defne', bike: 't' }, fener: { x: 149, yaw: 330, trick: 'super', hold: 36, rider: 'defne', bike: 'c' }, liman: { x: 430, yaw: 205, trick: 'flipb', hold: 26, rider: 'baran', bike: 'c' },
   uludag: { x: 330, yaw: 205, trick: 'table', hold: 30, rider: 'deniz', bike: 'dh' }, midyat: { x: 283, yaw: 155, trick: 'super', hold: 34, rider: 'baran' }, galata: { x: 520, yaw: 155, trick: 'flipb+nohand', hold: 30, bike: 't' }, tersane: { x: 455, yaw: 155, trick: 'whip', bike: 'dh' },
   sarialan: { x: 438, yaw: 205, trick: 'whip', rider: 'deniz', bike: 'c' }, karakoy: { x: 669, yaw: 155, trick: 'spin', hold: 20, rider: 'defne' },
 };
