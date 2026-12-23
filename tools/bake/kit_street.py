@@ -7,6 +7,7 @@ Finished sets are kept in a cache folder (--cache, default: <temp>/kit_street), 
 import argparse, os, pickle, sys, tempfile, time, traceback
 import numpy as np
 import kit_street_autos as A
+import kit_street_event as E
 import kit_street_green as G
 import kit_street_more as X
 import kit_street_parts as P
@@ -23,24 +24,24 @@ PROPS = {'car_saloon': A.saloon, 'car_taxi': A.taxi, 'car_city': A.citycar, 'van
          'chestnut_cart': T.chestnut_cart, 'flower_stand': T.flower_stand, 'crate_orange': T.crate_orange, 'crate_tomato': T.crate_tomato, 'crate_lemon': T.crate_lemon, 'veg_stack': T.veg_stack, 'book_boxes': T.book_boxes, 'sign_direction': T.sign_direction, 'sign_stop': T.sign_stop, 'street_plate': T.street_plate, 'notice_board': T.notice_board,
          'container': T.container, 'trash_bags': T.trash_bags, 'letter_box': T.letter_box, 'hydrant': T.hydrant, 'cat_house': T.cat_house, 'cobbler_box': T.cobbler_box, 'broom_bucket': T.broom_bucket, 'gas_bottles': T.gas_bottles, 'ladder': T.ladder, 'parasol': T.parasol,
          'bicycle_city': T.bicycle_city, 'bicycle_old': T.bicycle_old, 'hand_cart': T.hand_cart, 'laundry_6': T.laundry_6, 'laundry_9': T.laundry_9, 'bunting_race': T.bunting_race, 'garland_flags': T.garland_flags, 'cables_street': T.cables_street, **R.PROPS, **X.PROPS, **W.PROPS}
+PROPS.update(E.PROPS)          # race things of the second generation
 EYES = np.array([(-14.0, -7.0, 4.0)], np.float32)                                # reflections as the upright view sees them: from behind the rider
 HALF = dict(van_delivery=0.5, minibus=0.5, tram_old=0.45, refuse_lorry=0.85)    # half the width of the flat strip on a rounded roof
-GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'wisteria_wall': G.wisteria_wall, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive, 'planter_cypress': G.planter_cypress}
+GREEN = {'tree_plane': G.tree_plane, 'tree_fig': G.tree_fig, 'planter_geranium': G.planter_geranium, 'planter_lavender': G.planter_lavender, 'planter_olive': G.planter_olive}
 
 # set: (width, height of the picture, models). Order = order of baking: what the trails need comes first.
 SETS = {
-    'kickers': (1024, 2048, ['kicker_wood_s', 'kicker_wood_m', 'kicker_wood_l', 'landing_wood']),
+    'kickers': (2048, 1536, ['kicker_wood_s', 'kicker_wood_m', 'kicker_wood_l']),
     'garage': (1024, 1536, ['garage_roof']),
     'gates': (2048, 1536, ['finish_arch', 'checkpoint_gate', 'start_gate']),        # their lettering passes close to the lens: most of the picture is for the banners (dens)
-    'hut': (1024, 1536, ['start_hut']),
-    'race': (1024, 1536, ['crowd_barrier', 'crowd_barrier_b', 'board_left', 'board_right', 'board_jump', 'board_steep', 'gate_pole_red', 'gate_pole_blue', 'hay_bale', 'hay_stack', 'tyre_wall', 'crash_mat', 'scaffold_tower']),
+    'race': (1536, 1024, ['crowd_barrier', 'crowd_barrier_b', 'board_jump', 'gate_pole_red', 'tyre_wall', 'crash_mat']),
+    'straw': (1024, 512, ['hay_bale', 'hay_stack']),          # with cut-out wisps
     'lights': (1024, 1024, ['lamp_double', 'lamp_wall', 'lamp_modern', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'street_plate', 'letter_box', 'hydrant']),
     'plants': (1024, 2048, list(GREEN)),
     'market': (1024, 1536, ['simit_cart', 'chestnut_cart', 'flower_stand', 'crate_orange', 'crate_tomato', 'crate_lemon', 'veg_stack', 'book_boxes', 'hand_cart']),
     'corner': (1024, 1536, ['sign_direction', 'sign_stop', 'notice_board', 'container', 'trash_bags', 'cat_house', 'cobbler_box', 'broom_bucket', 'gas_bottles', 'ladder', 'parasol']),
     'cycles': (1024, 1024, ['bicycle_city', 'bicycle_old', 'scooter', 'moped_crate']),
     'cross': (1024, 1536, ['bunting_cross', 'garland_cross', 'laundry_cross', 'bulbs_cross']),
-    'hang': (1024, 1024, ['laundry_6', 'laundry_9', 'bunting_race', 'garland_flags', 'cables_street']),
     'cars': (1024, 1536, ['car_saloon', 'car_taxi']),
     'vans': (1024, 1536, ['van_delivery', 'car_city']),
     'trucks': (1024, 1536, ['pickup_loaded', 'refuse_lorry']),
@@ -49,8 +50,12 @@ SETS = {
     'walls': (1024, 1280, ['side_wall_9', 'side_wall_6']),
 }
 # what a look does not need: names of sets or models
-SKIP = {'mardin': ('tram', 'letter_box', 'hydrant'), 'liman': ('tram', 'chestnut_cart', 'book_boxes', 'tree_fig', 'wisteria_wall'), 'istanbul': ('refuse_lorry',),
-        'uludag': ('garage', 'market', 'tram', 'minibus', 'cars', 'vans', 'hang', 'cycles', 'refuse_lorry', 'laundry_cross', 'tree_fig', 'wisteria_wall', 'planter_olive', 'planter_lavender', 'cafe_set', 'stools_tavla', 'letter_box', 'cobbler_box', 'cat_house', 'parasol', 'street_plate')}
+SIZE = {('uludag', 'kickers'): (1024, 1536), ('uludag', 'race'): (1024, 1024), ('uludag', 'straw'): (512, 512)}          # fewer models of a set: a smaller picture
+LESS = {'balat': ('gate_pole_red', 'crash_mat'), 'mardin': ('crash_mat', 'garage'), 'istanbul': ('gate_pole_red', 'crash_mat', 'garage'), 'liman': ('kickers', 'garage', 'gate_pole_red', 'board_jump'), 'uludag': ('kicker_wood_s', 'kicker_wood_l', 'gate_pole_red', 'crash_mat', 'board_jump', 'hay_stack', 'tyre_wall')}
+SKIP = {'mardin': ('tram', 'letter_box', 'hydrant', 'tree_plane', 'planter_lavender'), 'liman': ('tram', 'chestnut_cart', 'book_boxes', 'plants', 'cross'), 'istanbul': ('refuse_lorry', 'planter_geranium', 'planter_lavender', 'planter_olive', 'bunting_cross'),
+        'uludag': ('garage', 'market', 'tram', 'minibus', 'cars', 'vans', 'cycles', 'refuse_lorry', 'laundry_cross', 'bunting_cross', 'bulbs_cross', 'tree_plane', 'tree_fig', 'planter_olive', 'planter_lavender', 'cafe_set', 'stools_tavla', 'letter_box', 'cobbler_box', 'cat_house', 'parasol', 'street_plate')}
+
+for _k, _v in LESS.items(): SKIP[_k] = (*SKIP.get(_k, ()), *_v)
 
 
 def ground(look, wall):
@@ -62,7 +67,7 @@ def ground(look, wall):
 
 
 def bake_set(key, look, scale=1.0, sun=9, sky=18):
-    w, h, names = SETS[key]; w, h = int(w * scale), int(h * scale); names = [n for n in names if n not in SKIP.get(look.name, ())]
+    w, h, names = SETS[key]; w, h = SIZE.get((look.name, key), (w, h)); w, h = int(w * scale), int(h * scale); names = [n for n in names if n not in SKIP.get(look.name, ())]
     if key == 'plants':
         bs = [GREEN[n]() for n in names]; gr, wl = [], []
         for i, b in enumerate(bs):
@@ -71,7 +76,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
         return G.bake_green(bs, look, w, h, G.GROUPS, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
-    if key in ('race', 'gates'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
+    if key in ('race', 'gates', 'kickers', 'straw'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
@@ -98,6 +103,7 @@ def main():
     for m in done: m.name in HALF and m.extras.update(half=HALF[m.name])
     if done: out = q.out or os.path.join(ROOT, 'assets', 'models', f'kit_street_{q.look}.glb'); save_kit(out + '.tmp', done); os.replace(out + '.tmp', out)
     if q.sheet:
+        import kit_views; [kit_views.views([m for m in done if m.atlas == 'street_' + k], os.path.join(q.sheet, f'{q.look}_{k}.jpg'), E.CAMS) for k in SETS if k in ('kickers', 'gates', 'race', 'straw', 'plants', 'market', 'cross') and any(m.atlas == 'street_' + k for m in done)]; done = [m for m in done if m.atlas[7:] in ('garage',)]
         from bake import show
         for m in done:
             if m.atlas[7:] not in ('kickers', 'garage', 'gates', 'hut', 'race', 'cross', 'hang') and m.name != 'lamp_modern': continue
