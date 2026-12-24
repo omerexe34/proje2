@@ -484,6 +484,56 @@ def hedge(b, x0, x1, y, z, h, m, look, size=1.36, low=.25):
     return done
 
 
+# ---------------------------------------------------------------------------------------------------- cut flowers of the flower seller
+def _cut(s, x, y, R, kind, a, b, w, r):
+    """One blossom, seen from above and a little from the front."""
+    g = r.uniform(0, 360)
+
+    def ring(m, q, L, br, sq, sh='petal', a=a, b=b):
+        for k in range(m): u = g + 360 * k / m + r.normal(0, 60 / m); v = math.radians(u); s.leaf(x + q * R * math.sin(v), y + q * R * math.cos(v), u, L * R * r.uniform(.92, 1.08), sh, a, b, w * br, sq, .2, 0., vein=0)
+    if kind == 'rose': [ring(*q) for q in ((6, .32, .72, .60, 1.7), (5, .22, .62, .80, 1.7), (4, .12, .48, 1.0, 1.8), (3, .02, .34, 1.14, 1.9))]; s.dot(x, y, .09 * R, a, a, w * .5)
+    elif kind == 'daisy': ring(14, .16, .86, 1., .62); s.dot(x, y, .30 * R, '#dc9f1a', '#f0bf30', w)
+    elif kind == 'gerbera': ring(17, .18, .84, .80, .62); ring(13, .12, .58, 1.06, .62); s.dot(x, y, .24 * R, '#5a2f1a', '#7a4a22', w); s.dot(x, y, .10 * R, '#d9b45a', '#d9b45a', w)
+    elif kind == 'carn': [ring(*q, 'geranium') for q in ((9, .44, .52, .62, 1.), (8, .30, .48, .82, 1.), (6, .14, .42, 1.0, 1.), (3, .02, .32, 1.12, 1.))]
+    elif kind == 'sun': ring(15, .34, .72, .82, 1.5, 'blade'); ring(13, .34, .60, 1.05, 1.4, 'blade'); s.dot(x, y, .44 * R, '#2f1c10', '#4a2d16', w); [s.dot(x + .36 * R * math.sin(k * .7), y + .36 * R * math.cos(k * .7), .07 * R, '#8a5a20', '#a8742c', w) for k in range(9)]
+    elif kind == 'lilac':
+        for k in range(46): q = r.random(); s.dot(x + r.normal(0, .34 * R) * (1.25 - q), y + R * (2.1 * q - 1.0), .17 * R * (1.2 - .5 * q), a, b, w * r.uniform(.72, 1.18))
+    else:                                                                                  # tulip: a cup of three petals in front of two
+        v = r.normal(0, 9)
+        for o, br, sq in ((-19, .58, 1.), (19, .62, 1.), (-9, .84, 1.05), (10, .92, 1.05), (0, 1.10, .95)): s.leaf(x + .014 * R * o, y - .95 * R, v + o + r.normal(0, 2), 2.0 * R, 'laurel', a, b, w * br, 1.42 * sq, .3, 0., vein=0)
+
+
+def p_bunch(kind, cols, n=10, R=.045, G=('#3a6428', '#7fa445')):
+    """A whole bunch as one looks down on it: leaves around and between the blossoms, the upper ones in front."""
+    def f(seed):
+        s = Spray(.36, .36, 330, seed); r = s.r; y0 = .175
+        for m, q, L, br in ((13, .070, .098, .46), (11, .060, .088, .74), (7, .030, .080, .95)):
+            for k in range(m): u = 360 * (k + r.random() * .6) / m; v = math.radians(u); s.leaf(q * math.sin(v), y0 + q * math.cos(v), u + r.normal(0, 9), L * r.uniform(.85, 1.12), 'blade' if kind == 'tulip' else 'laurel', *G, br, 1.1, vein=.25)
+        for i in range(n - 1, -1, -1):
+            q = .118 * math.sqrt((i + .5) / n); v = i * 2.39996 + seed; x, y = q * math.sin(v), y0 + .006 + q * math.cos(v); a, b = cols[(i + seed) % len(cols)]; _cut(s, x, y, R * r.uniform(.92, 1.10), kind, a, b, r.uniform(.90, 1.06) * (1. + 1.5 * (y - y0)), r)
+        return s.done()
+    return f
+
+
+RED, PINK, WHITE, YELLOW, VIOLET, ORANGE = ('#8f0f18', '#c9222a'), ('#d06a8c', '#efa3b8'), ('#e9e2d2', '#fbf7ee'), ('#d99a14', '#f3c63a'), ('#6b4a9c', '#a07fc6'), ('#cf5a1c', '#ee8a34')
+BUNCH = dict(rose_red=('rose', [RED]), rose_pink=('rose', [PINK, WHITE]), rose_tea=('rose', [('#d8941c', '#f6cd52')]), tulip=('tulip', [RED, YELLOW], 11, .043), tulip_pink=('tulip', [('#b03a72', '#e07aa4'), VIOLET], 11, .043), daisy=('daisy', [WHITE], 11, .042), gerbera=('gerbera', [ORANGE, PINK, YELLOW], 8, .052),
+             carn=('carn', [('#c02a5a', '#e8648a'), WHITE], 10, .045), sun=('sun', [YELLOW], 7, .058), lilac=('lilac', [VIOLET], 9, .052))
+
+
+def bunch_(k, dens=2.2):
+    """dens: how much finer than wood and tin around it the picture is (a blossom is 8 cm wide)"""
+    def f(): m = sprays('kp_b_' + k, p_bunch(*BUNCH[k]), 2, 13, (.36, .36), soft=.38, rough=.6, spec=.12, w=1.25, relief=1.4); m.dens = dens; return m
+    return once('bunch_' + k, f)
+
+
+def bunch(b, x, y, z, k, s=1., look=(0, -.72, .69)):
+    """Cut flowers in a pail whose rim is at z: one large card domed towards the viewer, smaller ones left, right and behind."""
+    look = unit(look); m = bunch_(k); r = b.r; c = np.array((x, y, z + .085 * s)); dark = core(); dark.dens = .5; ball(b, c - (0, 0, .03 * s), np.array((.085, .085, .080)) * s, dark, int(r.integers(999)), 6, 3); sd = unit(np.cross(look, UP)); i = int(r.integers(2))
+    card(b, c + look * .060 * s, UP + sd * r.normal(0, .25), look + r.normal(0, .05, 3), m, s * r.uniform(.94, 1.04), look * .6 + UP * .5, i, dome=.13)
+    for q in (-1, 1): d = unit(sd * q + look * .35 + UP * .12); card(b, c + d * .070 * s - UP * .012, UP + r.normal(0, .2, 3), d, m, .80 * s, d * .7 + UP * .5, 1 - i, dome=.12)
+    d = unit(-look * (1, 1, 0) + UP * .75); card(b, c + d * .055 * s, UP * .4 + r.normal(0, .3, 3), d, m, .82 * s, d * .5 + UP * .6, i)
+
+
 KINDS = dict(geranium=geranium, hydrangea=hydrangea, basil=basil, oleander=oleander, lemon=lemon, olive=olive, bougain=bougain)
 
 
