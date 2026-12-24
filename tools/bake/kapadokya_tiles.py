@@ -227,7 +227,7 @@ def planks(seed=1571):
 
 
 MAKE = {f.__name__: f for f in (trail, trailedge, rockfloor, slab, forestfloor, meadow, earthwall, step, planks)}
-QUALITY = {'trail': 51, 'rockfloor': 50, 'slab': 50, 'trailedge': 43, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
+QUALITY = {'trail': 48, 'rockfloor': 50, 'slab': 50, 'trailedge': 43, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
 SMALL = ('forestfloor', 'meadow', 'step', 'planks')          # beside the lane 1024 pixels are enough
 
 
