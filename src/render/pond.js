@@ -11,9 +11,9 @@ const made = new Map(), once = (name, f) => { if (!made.has(name)) made.set(name
 export const pond = (mud) => once(mud ? 'pondMud' : 'pond', () => {
   const N = 256, d = new Uint8Array(N * N * 4), r = rng(4711), { sin } = Math, k = TAU / N;
   for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
-    const x = i * k, z = j * k, a = sin(5 * x + 3 * z + 1.3 * sin(2 * z)), b = sin(-7 * x + 10 * z + 1.3 * sin(2 * x)), c = sin(20 * x - 7 * z + 2.2 * b), e = sin(9 * x - 28 * z + 2.2 * a);
-    d[o] = sig((0.6 * a - 0.7 * b + c + 0.5 * e) / 2.8); d[o + 1] = sig((0.7 * b + 0.4 * a - e + 0.4 * c) / 2.8);
-    d[o + 2] = byte(mud ? step(-0.4, 0.5, sin(7 * x + 1.5 * sin(5 * z + 1)) * sin(8 * z + 1.6 * sin(4 * x + 2)) + 0.3 * sin(15 * x - 11 * z + 1.3 * sin(13 * z))) : step(-0.25, 0.75, sin(4 * x + 1.4 * sin(6 * z)) * sin(5 * z + 1.6 * sin(3 * x + 2) + 1)));
+    const x = i * k, z = j * k, a = sin(5 * x + 3 * z + 1.3 * sin(2 * z)), b = sin(-7 * x + 10 * z + 1.3 * sin(2 * x)), c = sin(12 * x - 5 * z + 2.2 * b), e = sin(5 * x - 15 * z + 2.2 * a);      // 1.1, 0.5, 0.5 and 0.4 m long: slow and wide, or a pole in the water becomes a crack
+    d[o] = sig((0.9 * a - 0.8 * b + 0.7 * c + 0.4 * e) / 2.8); d[o + 1] = sig((0.8 * b + 0.8 * a - 0.8 * e + 0.4 * c) / 2.8);
+    d[o + 2] = byte(mud ? step(-0.4, 0.5, sin(7 * x + 1.5 * sin(5 * z + 1)) * sin(8 * z + 1.6 * sin(4 * x + 2)) + 0.3 * sin(15 * x - 11 * z + 1.3 * sin(13 * z))) : step(-0.35, 0.80, sin(4 * x + 1.4 * sin(6 * z)) * sin(5 * z + 1.6 * sin(3 * x + 2) + 1) + 0.36 * sin(9 * x - 7 * z + 1.5 * sin(8 * z + 2 * sin(5 * x)))));
     d[o + 3] = r() * 256;
   }
   return picture(d, N, N);
