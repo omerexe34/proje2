@@ -12,7 +12,7 @@ EPS = 2e-3
 
 class Scene:
     """Triangles with one average colour per triangle. cut: optional function (tri, u, v) → bool array, True where a hit is a hole."""
-    emi = None; lights = None; relief = False                                  # optional: light of glowing faces (n, 3), lamps of the model, directional light map
+    emi = None; lights = None; relief = False; sunray = None                   # optional: light of glowing faces (n, 3), lamps of the model, directional light map, own way of the sun's rays (Gaps in level.py)
     def __init__(s, V, tri, alb, soft=None):
         s.T = np.asarray(V, np.float32)[tri]; s.alb = np.asarray(alb, np.float32); s.soft = np.zeros(len(tri), np.float32) if soft is None else np.asarray(soft, np.float32); s.sc = rtcore_scene.EmbreeScene(); s.mesh = TriangleMesh(s.sc, s.T); n = np.cross(s.T[:, 1] - s.T[:, 0], s.T[:, 2] - s.T[:, 0]); s.N = (n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-20)).astype(np.float32); s.any_soft = bool(s.soft.any())
 
@@ -59,7 +59,7 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
     m = len(P); r = np.random.default_rng(seed); o = P + NG * EPS; ns = sc.N; sun = np.zeros(m, np.float32); a, b = r.random(m), r.random(m); T, B = basis(NG); s2 = sizes[:, None]
     for k in range(n_sun):
         u = (k + r.random(m)) / n_sun; v = (b + k * 0.61803399) % 1; ju, jv = ((k * 0.7548777 + a) % 1 - 0.5), ((k * 0.5698403 + b) % 1 - 0.5); d = sun_dirs(look, m, u, v); front = (d * NG).sum(1) > 0
-        if front.any(): f = np.nonzero(front)[0]; sun[f] += sc.shade(o[f] + (T[f] * (ju[f, None] * s2[f]) + B[f] * (jv[f, None] * s2[f])), d[f])
+        if front.any(): f = np.nonzero(front)[0]; sun[f] += (sc.sunray or sc.shade)(o[f] + (T[f] * (ju[f, None] * s2[f]) + B[f] * (jv[f, None] * s2[f])), d[f])
     sun /= max(1, n_sun); G = np.zeros((m, 3, 3), np.float32) if sc.relief else None; L = np.zeros((m, 3), np.float32); ao = np.zeros(m, np.float32); back = np.zeros(m, np.float32); E = look.sun / math.pi; a, b = r.random(m), r.random(m)
     for k in range(n_sky):
         u = (k + a) / n_sky; v = (b + k * 0.61803399) % 1; d = cosine(N, u % 1, v); c = (d * NG).sum(1) <= 0.002

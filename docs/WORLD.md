@@ -21,7 +21,7 @@ Detail: `near` (metres with full models, default 26), `err` (metres of allowed e
 
 `prepare(track)` runs before the street is built, `build(world)` places things: `world.put(name, { x, z, y, dy, rot, slope, tint, order })`, `world.row(x0, x1, { list, tints, z, step })` a closed row of houses, `world.lower(rows, { list })` the quarter below on the right, `world.every(x0, x1, step, name, f)`. On a placed thing `e.plain = true` never uses the full model, `e.low = true` is drawn only for the camera behind the rider.
 
-Extra parts: `src/render/sea.js` (water), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card), `balloons.js` (what hangs in the air and goes along with the rider, a flock that flies up, mist in the hollows, sunbeams).
+Extra parts: `src/render/sea.js` (water; how it works: end of CITY.md), `halos.js` (lamps at night), `hill.js` (hillside, bank, mixed ground), `skyline.js` (far card), `balloons.js` (what hangs in the air and goes along with the rider, a flock that flies up, mist in the hollows, sunbeams).
 
 * `hill()`: `land: (x, z) => height` replaces its own hillside (Karadeniz: valley floor below the bridges), `patch: [[r, g, b dry], [r, g, b lush]]` large patches of colour in a meadow. Low plants and stones lean with the slope by themselves.
 * A biome that strews something new gives it a random generator of its own (`rng(1818)`), otherwise everything after it moves and the baked light no longer fits.
