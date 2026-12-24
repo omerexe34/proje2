@@ -48,11 +48,11 @@ def deck(b, w, k, top, seed, cut=None):
     b.extras = dict(kind='roof', top=[[0.0, 0.0], [float(w), 0.0]], surf='stone', wall=float(w))
 
 
-def mass(x0, x1, y0, y1, z0, z1, seed, d=.085, lobes=.16, batter=.05, time=1.2, spots=(), pad=1.0, r=.4, spare=.6, quiet=.15):
+def mass(x0, x1, y0, y1, z0, z1, seed, d=.085, lobes=.16, batter=.05, time=.7, spots=(), pad=1.0, r=.4, spare=.6, quiet=.15):
     """Land of a body of rock whose level top at z1 reaches from x0, y0 to x1, y1 (below it is wider): rain has cut its sides, the top was levelled by hand. spots: (x, y,
     radius) in front of rooms, where it is smoother; spare: so many metres below the top the rain does less and less, down to the share `quiet`."""
     o = batter * (z1 - z0 + .4) + .8 * lobes + .06; L = Land(x0 - o - pad, x1 + o + pad, y0 - o - pad, y1 + o + pad, d, floor=z0 - .5, seed=seed); L.block(x0 - o, x1 + o, y0 - o, y1 + o, z0 - .4, z1 - z0 + .9, r=r + o, batter=batter, k=.2, lobes=lobes, seed=seed)      # half a metre too high: the skin is cut off at z1
-    return L.weather(P.LOOK.dir, time, fine=.4, benches=.20, mask=lambda x, y, z: (1 - (1 - quiet) * step(z, z1 - spare, z1 - .05)) * (1 - .7 * np.max([np.exp(-((x - a) ** 2 + (y - c) ** 2) / q ** 2) for a, c, q in spots], 0) if spots else 1))
+    return L.weather(P.LOOK.dir, time, fine=.2, benches=.34, edge=.08, mask=lambda x, y, z: (1 - (1 - quiet) * step(z, z1 - spare, z1 - .05)) * (1 - .7 * np.max([np.exp(-((x - a) ** 2 + (y - c) ** 2) / q ** 2) for a, c, q in spots], 0) if spots else 1))
 
 
 class Level(Face):
@@ -74,7 +74,7 @@ def under(z): return z                                                       # h
 
 def tuff_terrace_12(name='tuff_terrace_12'):
     """Breakfast terrace of the cave hotel: arbour with lamps and a low table, cushions along the wall, a small fairy chimney as a room at the back."""
-    b = MBK(name, 501); w = 12.0; L = land_of(w, 111, [(2.35, FRONT, 1.0), (6.6, FRONT, 1.0), (10.4, FRONT, .9), (4.6, FRONT, 1.0), (0, 1.0, 1.3), (0, 3.9, 1.0)]); C_ = Land(7.3, 12.7, 2.0, 7.4, .06, floor=-.5, seed=113); C_.cone(10.0, 4.7, 4.45, 2.15, .34, 113, lobes=.36, curve=1.04, cap=.36).weather(P.LOOK.dir, .8, fine=.35, benches=.12, mask=lambda x, y, z: 1 - .75 * np.exp(-((x - 9.6) ** 2 + (y - 3.2) ** 2) / .8)); k = KK(501, 'pale', '#3b78ab', shut='#3b78ab', lit=.8, land=L); peak = R.tuff('k501peak', 501, crust=.45, land=C_, drip=[(10.0, 4.7, 4.2, .5)]); top = over(flags('kflags12', 3, path=lane), 'kflags12t', lambda q: [(tyres(q, .2, 12.2, .42), '#57483b', .85)]); f = terrace_rock(b, k, L, w, 111, 1250)
+    b = MBK(name, 501); w = 12.0; L = land_of(w, 111, [(2.35, FRONT, 1.0), (6.6, FRONT, 1.0), (10.4, FRONT, .9), (4.6, FRONT, 1.0), (0, 1.0, 1.3), (0, 3.9, 1.0)]); C_ = Land(7.3, 12.7, 2.0, 7.4, .06, floor=-.5, seed=113); C_.cone(10.0, 4.7, 4.45, 2.15, .34, 113, lobes=.36, curve=1.04, cap=.36).weather(P.LOOK.dir, .5, fine=.18, benches=.22, edge=.07, mask=lambda x, y, z: 1 - .75 * np.exp(-((x - 9.6) ** 2 + (y - 3.2) ** 2) / .8)); k = KK(501, 'pale', '#3b78ab', shut='#3b78ab', lit=.8, land=L); peak = R.tuff('k501peak', 501, crust=.45, land=C_, drip=[(10.0, 4.7, 4.2, .5)]); top = over(flags('kflags12', 3, path=lane), 'kflags12t', lambda q: [(tyres(q, .2, 12.2, .42), '#57483b', .85)]); f = terrace_rock(b, k, L, w, 111, 1250)
     for x, z, wd, h, kd in ((2.35, -3.1, .95, 1.55, 'glass'), (6.6, -3.1, .95, 1.55, 'glow'), (10.4, -3.0, .75, 1.15, 'glass')):
         p = f.panel(U_(f, x), wd + 1.0, z - .45, z + h + .55, k.cut, inset=.10, rise=.5)
         with p.at(b): p.holes.append(P.window(b, -wd / 2, z, wd, h, 0, k, kd, shut=k.shut if kd == 'glass' else None, flowers=1 if x < 3 else None))
@@ -134,7 +134,7 @@ def table(b, x, y, k, seed=0):
 
 def tuff_terrace_8(name='tuff_terrace_8'):
     """Small terrace in front of a carved hall: divan with rugs in an arch of the rock, oil jars, a cat in the morning sun."""
-    b = MBK(name, 502); w = 8.0; L = land_of(w, 121, [(4.0, FRONT, 2.6), (0, .9, 1.3), (0, 3.6, 1.1)]); hall = Land(-1.0, 9.2, 2.0, 8.2, .07, floor=-.5, seed=123); hall.block(.35, w - .25, 3.45, 8.0, -.3, 2.3, r=1.2, batter=.10, k=.3, lobes=.20, seed=4).cone(2.5, 5.0, 4.9, 2.4, .13, 5, z0=1.2, lobes=.32, curve=1.05, low=9).cone(5.9, 5.1, 3.9, 2.1, .13, 6, z0=1.2, lobes=.32, curve=1.05, low=9).weather(P.LOOK.dir, .9, fine=.35, benches=.14, mask=lambda x, y, z: 1 - .7 * np.exp(-((x - 4.0) ** 2 + (y - 3.5) ** 2) / 5.0)); k = KK(502, 'honey', '#4d8060', shut='#4d8060', lit=.8, land=L); peak = R.tuff('k502peak', 502, crust=.45, land=hall); top = over(flags('kflags8', 9, .64, path=lane), 'kflags8t', lambda q: [(tyres(q, .2, 8.2, .42), '#57483b', .85)]); f = terrace_rock(b, k, L, w, 121, 1050)
+    b = MBK(name, 502); w = 8.0; L = land_of(w, 121, [(4.0, FRONT, 2.6), (0, .9, 1.3), (0, 3.6, 1.1)]); hall = Land(-1.0, 9.2, 2.0, 8.2, .07, floor=-.5, seed=123); hall.block(.35, w - .25, 3.45, 8.0, -.3, 2.3, r=1.2, batter=.10, k=.3, lobes=.20, seed=4).cone(2.5, 5.0, 4.9, 2.4, .13, 5, z0=1.2, lobes=.32, curve=1.05, low=9).cone(5.9, 5.1, 3.9, 2.1, .13, 6, z0=1.2, lobes=.32, curve=1.05, low=9).weather(P.LOOK.dir, .55, fine=.18, benches=.24, edge=.07, mask=lambda x, y, z: 1 - .7 * np.exp(-((x - 4.0) ** 2 + (y - 3.5) ** 2) / 5.0)); k = KK(502, 'honey', '#4d8060', shut='#4d8060', lit=.8, land=L); peak = R.tuff('k502peak', 502, crust=.45, land=hall); top = over(flags('kflags8', 9, .64, path=lane), 'kflags8t', lambda q: [(tyres(q, .2, 8.2, .42), '#57483b', .85)]); f = terrace_rock(b, k, L, w, 121, 1050)
     p = f.panel(U_(f, 4.0), 5.4, -4.0, -.75, k.cut, inset=.10, rise=.7)
     with p.at(b): p.holes += [P.door(b, -.52, -3.6, 1.04, 2.2, 0, k, lit=.9), P.window(b, -2.0, -3.0, .80, 1.3, 0, k, 'glass', shut=k.shut), P.window(b, 1.25, -3.0, .80, 1.3, 0, k, 'glow')]; P.balcony(b, -1.0, 1.0, -3.62, 0, k, .9, k.shut); MP.hang_rug(b, -.45, .45, -.88, -2.7, k, 2, .85)
     for x, z in ((1.5, -7.0), (5.6, -6.6)):
