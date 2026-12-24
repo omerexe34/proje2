@@ -5,8 +5,9 @@
 // tools/bake/kapadokya_tiles.py; tracks, ruts and layers on the lane: tools/bake/kapadokya_ground.py, painted into the light strip)
 import * as THREE from 'three';
 import { hill } from '../hill.js';
+import { TILE } from '../street.js';
 import { Balloons, Flock, mist, rays } from '../balloons.js';
-import { DEG, smoothstep, noise2, lerp, clamp01, rng } from '../../core/math.js';
+import { DEG, smoothstep, noise2, lerp, clamp, clamp01, rng } from '../../core/math.js';
 
 // open: the right side falls away and shows the valley (0..1); bare: share of bare tuff; rise: slope on the left; wall: rock that stands up behind the first row (m);
 // bank: the lane is cut into the hillside (m); fall: the left side falls away as well (0..1)
@@ -19,13 +20,76 @@ const lanes = (tile) => [{ z0: -4.62, z1: -3.6, tile: 'trailedge' }, { z0: -3.6,
 const front = { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0, z: 2.1, deep: 5 }, rock = { front, wall: 'earthwall', riser: 'earthwall' };
 const SECTION = { ash: { lanes: lanes('trail'), ...rock }, slab: { lanes: lanes('slab'), ...rock }, rock: { lanes: lanes('rockfloor'), ...rock }, cave: { lanes: [{ z0: -4.62, z1: 2.12, tile: 'rockfloor', feet: true }], ...rock }, step: { lanes: [{ z0: -4.62, z1: 2.12, tile: 'step', feet: true }], ...rock, stepTile: 'step' } };
 let cave = [1e9, 1e9], floors = [];                                   // the lane inside the tunnel has no grass at its borders; [x0, x1, kind]: what the lane is made of
-const HOUSES = ['cave_house_a', 'cave_house_b', 'cave_house_c', 'cave_house_d', 'cave_house_e'], CONES = ['cone_a', 'cone_b', 'cone_c'], GROUPS = ['cone_group_a', 'cone_group_b'], WALLS = ['rock_wall_a', 'rock_wall_b'], WARM = ['#ffffff', '#fff3e2', '#ffeedd', '#f7e8dc'], STACK = { cone_a: [3.6, -4.0, -0.2, 7.1, -6.9, -0.8], cone_b: [4.1, -4.0, 0.1, 8.5, -8.8, -0.4], cone_c: [4.8, -4.2, -0.2, 8.6, -7.5, 0.1], cone_small: [1.9, -1.5, 0.4, 3.1, -2.8, -0.1] } /* peak x, z; what stands above the ground: x from, to, z from, to */, ROSE = ['#ffe6da', '#fbdccf', '#ffeadb', '#f6d6c6'], SHADY = '#8f93a8';
+const HOUSES = ['cave_house_a', 'cave_house_b', 'cave_house_c', 'cave_house_d', 'cave_house_e'], CONES = ['cone_a', 'cone_b', 'cone_c'], GROUPS = ['cone_group_a', 'cone_group_b'], WALLS = ['rock_wall_a', 'rock_wall_b'], WARM = ['#ffffff', '#fff3e2', '#ffeedd', '#f7e8dc'], STACK = { cone_a: [3.6, -4.0, -1.1, 7.6, -7.9, -0.4], cone_b: [4.1, -4.0, -1.6, 9.0, -9.7, 0.9], cone_c: [4.8, -4.2, -0.6, 9.7, -8.0, 0.1], cone_small: [1.9, -1.5, 0.7, 3.3, -2.7, -0.2] } /* peak x, z; what stands above the ground: x from, to, z from, to */, ROSE = ['#ffe6da', '#fbdccf', '#ffeadb', '#f6d6c6'], SHADY = '#8f93a8';
 const c3 = (h) => new THREE.Color(h);
+// the steps of the lane without stairs: [x, height of the upper side, drop]
+const steps = (T) => { const L = T.line, o = []; if (L) for (let i = 1; i < L.n; i++) if (!L.step[i] && !L.step[i - 1] && Math.abs(L.x[i + 1] - L.x[i]) < 0.02 && L.y[i] - L.y[i + 1] > 0.05) o.push([L.x[i], L.y[i], L.y[i] - L.y[i + 1]]); return o; };
+// Where one ground follows another nothing runs along a ruler. borders: earth and grass of the outer lanes reach over the middle one, a hand here and an arm there.
+const reach = (x, k, much) => 0.03 + much * clamp01(0.45 + 0.9 * noise2(x / 1.9, k * 7.7, 51) + 0.55 * noise2(x / 0.62, k * 3.1, 52)) ** 1.5;
+function borders(S, ch, su, sv) {
+  for (const g of ch.segs) {
+    if (g.step || g.x1 - g.x0 < 0.05) continue; const sec = S.style.section(g.surf, (g.x0 + g.x1) / 2, g); if (sec !== SECTION.rock && sec !== SECTION.slab && sec !== SECTION.ash) continue;
+    const ash = sec === SECTION.ash, n = Math.max(1, Math.round((g.x1 - g.x0) / (ash ? 1 : 0.66))), p = S._part(ch, 'trailedge', undefined, undefined), t = TILE.trailedge, much = ash ? 0.4 : 0.62, at = (f) => [g.x0 + (g.x1 - g.x0) * f, g.y0 + (g.y1 - g.y0) * f + 0.006, g.s0 + (g.s1 - g.s0) * f];
+    for (const [z, k] of [[-3.6, 1], [1.2, -1]]) for (let i = 0; i < n; i++) {
+      const [xa, ya, sa] = at(i / n), [xb, yb, sb] = at((i + 1) / n), q = (x, y, s, w) => [[x, y, w], [s / t, -w / t], [su(s), sv(w)]], a = z + k * reach(xa, k, much), b = z + k * reach(xb, k, much), V = k > 0 ? [q(xa, ya, sa, a), q(xb, yb, sb, b), q(xb, yb, sb, z), q(xa, ya, sa, z)] : [q(xa, ya, sa, z), q(xb, yb, sb, z), q(xb, yb, sb, b), q(xa, ya, sa, a)];
+      S._quad(p, V.map((v) => v[0]), V.map((v) => v[1]), V.map((v) => v[2]), 1);
+    }
+  }
+}
+// Every step of the lane ends in a worn lip: the last metre of the tread is taken up and laid anew, with hollows where wheels go, a rounded edge that hangs over by a finger here and by half a
+// metre there, bare rock where the earth is gone, stones that sit in it, gravel, and soft shade on the ground below. Same tiles, same light and no draw call more than the ground it belongs to.
+function wear(S, ch, su, sv) {
+  borders(S, ch, su, sv);
+  // the piece before one: g.last does not know the pieces that street.js has cut in two at the end of a chunk; lit: light of a place, at the earliest where this chunk begins
+  const before = (p) => { const i = ch.segs.indexOf(p); return i > 0 ? ch.segs[i - 1] : p.last; }, lit = (s) => su(Math.max(s, ch.k * S.chunk + 0.06));
+  const T = S.world.track, line = (q) => S.style.section(q.surf, (q.x0 + q.x1) / 2, q);
+  const quad = (p, v, uv, us, c, flat = 0) => { const n = p.C.length; p.tints.add('own'); S._quad(p, v, uv, us, flat); for (let i = 0; i < 4; i++) { const f = 255 * clamp01(c[i]); p.C[n + 4 * i] = f; p.C[n + 4 * i + 1] = f * (0.955 + 0.045 * c[i]); p.C[n + 4 * i + 2] = f * (0.90 + 0.10 * c[i]); } };
+  for (const g of ch.segs) {
+    const q = before(g), drop = g.y0 - g.y1; if (!q || g.step || q.step || drop < 0.05 || Math.abs(g.x1 - g.x0) > 0.02 || q.x1 - q.x0 < 0.02) continue; const sec = line(q); if (!sec) continue;
+    const r = rng(Math.round(g.x0 * 61) + 7), X = g.x0, Y = g.y0, za = sec.lanes[0].z0, zb = sec.lanes[sec.lanes.length - 1].z1, low = Math.min(0.12, drop * 0.45), top = Math.min(0.34, drop * 0.55), wall = S._part(ch, sec.wall, false, undefined), wt = TILE[sec.wall] || 2, own = 1 + Math.round(X);
+    // the tread is taken up: its corners go back by `back` metres (not beyond this piece of the strip nor into another ground), the top of the drop goes down
+    let p0 = q; for (let b; p0.x0 > X - 0.95 && ch.segs.includes(p0) && (b = before(p0)) && ch.segs.includes(b) && !b.step && b.x1 - b.x0 > 0.02 && line(b) === sec;) p0 = b; const here = ch.segs.includes(p0), back = Math.min(0.95, X - p0.x0); if (back < 0.3 || Math.abs(q.x1 - X) > 0.01) continue;
+    const at = (x) => { let a = q; while (x < a.x0 - 1e-6 && a !== p0) a = before(a); const f = (x - a.x0) / (a.x1 - a.x0); return [a.y0 + (a.y1 - a.y0) * f, a.s0 + (a.s1 - a.s0) * f]; }, xb = X - back, [yb, sb] = at(xb);
+    for (const p of new Set(sec.lanes.map((l) => S._part(ch, l.tile, l.feet, l.tint)))) { const t = TILE[p.tile] || 2; for (let i = p.P.length / 3 - 1; i >= 0; i--) { const x = p.P[3 * i], z = p.P[3 * i + 2]; if (x <= xb + 1e-4 || x > X + 1e-4 || p.P[3 * i + 1] < Y - 0.02 || Math.abs(z - front.z) < 0.005) continue; p.P[3 * i] = xb; p.P[3 * i + 1] += yb - at(x)[0]; p.T[2 * i] = sb / t; if (here) p.S[2 * i] = su(sb); /* (a tread of the chunk before keeps the light of its own cell) */ if (S.world.wet) { const w = []; S.world.wet.corner(w, xb, z, false); for (let k = 0; k < 4; k++) p.W[4 * i + k] = w[k]; } } }
+    for (let i = wall.P.length / 3 - 1; i >= 0; i--) if (Math.abs(wall.P[3 * i] - X) < 1e-4 && Math.abs(wall.P[3 * i + 1] - Y) < 1e-3) { wall.P[3 * i + 1] -= top; wall.T[2 * i + 1] -= top / wt; }
+    // the edge: plates of uneven width and overhang; how deep it is worn; how much rock lies bare
+    const L = []; for (let z = za, e = 0.12; z < zb;) { const w = 0.24 + 0.95 * r() ** 1.3, turn = (r() - 0.5) * 0.34; let b; do b = 0.03 + (Math.abs(z + w / 2) < 1 ? 0.30 : 0.60) * r() ** 1.15; while (Math.abs(b - e) < 0.09); e = b; L.push([z, b - turn * w / 2], [z + w - 0.03, b + turn * w / 2]); z += w; }
+    const end = (z) => smoothstep(0, 0.4, Math.min(z - za, zb - z)), way = (z) => 0.4 + 0.6 * smoothstep(-3.5, -2.6, z) * (1 - smoothstep(0.7, 1.3, z)), over = (z) => { let i = 1; while (i < L.length - 1 && L[i][0] < z) i++; const a = L[i - 1], b = L[i]; return 0.012 + Math.max(0.01, lerp(a[1], b[1], clamp01((z - a[0]) / (b[0] - a[0]))) + 0.05 * noise2(z / 0.13, own, 53)) * end(z); };
+    const deep = (z) => low * end(z) * way(z) * clamp01(0.42 + 0.95 * noise2(z / 0.75, own, 54) + 0.5 * noise2(z / 0.27, own, 55)), bare = (z) => back * clamp01(0.36 + 0.5 * noise2(z / 0.9, own, 56) + 0.32 * noise2(z / 0.33, own, 57)) * 0.9 + 0.06, edge = (z) => 0.03 + 0.05 * end(z) * Math.min(1, drop / 0.5), face = Math.min(drop * 0.92, 0.42);
+    // (beside the way of the wheels: pieces that have broken out, a metre wide, the edge goes back there and lies deeper)
+    const gone = []; if (drop > 0.4) for (const [a, b] of [[-3.95, -2.75], [-2.6, -1.35], [1.05, 1.75]]) if (r() < 0.8) gone.push([lerp(a, b, r()), 0.32 + 0.30 * r(), 0.5 + 0.5 * r()]); const lost = (z) => gone.reduce((m, [c, w, k]) => Math.max(m, k * (1 - smoothstep(0.45, 1, Math.abs(z - c) / w * (1 + 0.25 * noise2(z / 0.11, own, 58))))), 0);
+    const much = sec === SECTION.ash ? 0.4 : 0.62, wide = sec.lanes.length === 3, zl = (x) => (wide ? -3.6 + reach(X + x, 1, much) : za), zr = (x) => (wide ? 1.2 - reach(X + x, -1, much) : zb), sl = (x) => (x < -0.12 ? at(X + x)[1] : g.s0 - 0.12), S1 = lit(g.s0 + Math.min(0.25, drop * 0.5));
+    const rows = (z) => { const n = lost(z), e = lerp(over(z), -0.12 - 0.42 * back * n, n), d = lerp(deep(z), top * 0.72, n), b = Math.min(back * 0.94, bare(z)), k = Math.min(1, d / 0.13), at_ = (f) => e - (e + back) * f * b / back; return [[-back - 0.02, 0.0015, 1], [at_(1), -0.12 * d, 1 - 0.05 * k], [at_(0.45), -0.45 * d, 1 - 0.14 * k], [at_(0.12), -d * 0.96, 0.98 - 0.26 * k], [e, -d - edge(z) * (1 - 0.5 * n), 0.80 - 0.2 * k]]; };
+    const G = [], cols = (a, b, n, l, w0) => { const f = [0]; for (let i = 1; i < n; i++) f.push((i + (r() - 0.5) * 0.55) / n); f.push(1); G.push({ l, w0, f, a, b }); };
+    if (wide) { cols(() => za, zl, 4, sec.lanes[0], 0); cols(zl, zr, 15, sec.lanes[1], 1); cols(zr, () => zb, 4, sec.lanes[2], 0); } else cols(() => za, () => zb, 20, sec.lanes[0], 1);
+    for (const { l, w0, f, a, b } of G) {
+      const mine = S._part(ch, l.tile, l.feet, l.tint), rock_ = w0 && l.tile === 'trail' ? S._part(ch, 'rockfloor', true, undefined) : mine, t0 = TILE[l.tile], t1 = rock_ === mine ? t0 : TILE.rockfloor;
+      // z of a corner: the border of the lane is a wavy line, so it depends on x
+      const col = f.map((v) => { const z = lerp(a(-0.4), b(-0.4), v); return rows(z).map(([x, y, c], i) => { const zz = lerp(a(Math.min(x, 0)), b(Math.min(x, 0)), v), base = x < 0 ? at(X + Math.max(x, -back))[0] : Y; void i; return [X + x, base + y, zz, sl(Math.max(x, -back)), c, x]; }); });
+      for (let j = 1; j < col.length; j++) { const A = col[j - 1], B = col[j]; for (let i = 1; i < 5; i++) { const p = i > 1 ? rock_ : mine, t = i > 1 ? t1 : t0, V = [B[i - 1], B[i], A[i], A[i - 1]], s = (v, k) => (k === 1 || k === 2 ? (i === 4 ? g.s0 + v[5] + 0.06 : g.s0 + v[5]) : g.s0 + v[5]); quad(p, V.map((v) => [v[0], v[1], v[2]]), V.map((v, k) => [s(v, k) / t, -v[2] / t]), V.map((v) => [lit(v[3]), sv(v[2])]), V.map((v) => v[4]), i < 4 ? 1 : 0); }
+        const [x0, y0, z0] = A[4], [x1, y1, z1] = B[4], low_ = (e, y) => (e > X ? [X + (e - X) * 0.8, Math.min(y - 0.02, Y - face * 0.55)] : [lerp(e, X, 0.5), lerp(y, Y - top, 0.55)]), foot = (e) => (e > X ? Y - face : Y - top + 0.006), w = (x, y, z) => [-z / wt, (y - (x - X)) / wt], ll = (z) => [S1, sv(z)], n0 = [...low_(x0, y0), z0], n1 = [...low_(x1, y1), z1], f0 = [X + 0.004, foot(x0), z0], f1 = [X + 0.004, foot(x1), z1];
+        for (const V of [[n1, n0, A[4], B[4]], [f1, f0, n0, n1]]) quad(wall, V.map((v) => [v[0], v[1], v[2]]), V.map((v) => w(v[0], v[1], v[2])), V.map((v) => ll(v[2])), V[0] === n1 ? [0.55, 0.55, 0.78, 0.78] : [0.5, 0.5, 0.55, 0.55]); }
+    }
+    // stones that sit in the edge: in the way of the wheels as high as the tread was, beside it higher
+    const kind = sec === SECTION.slab ? 'slab' : 'rockfloor', sp = S._part(ch, kind, true, undefined), st = TILE[kind], stone = (x, z, a, b, h, base, sunk, c, sS) => {
+      const o = [], turn = (r() - 0.5) * 0.7, tx = (r() - 0.5) * 0.10, tz = (r() - 0.5) * 0.10, u0 = r() * 3, v0 = r() * 3, sc = 0.8 + 0.5 * r(); for (let i = 0; i < 8; i++) { const w = (i + 0.5 + (r() - 0.5) * 0.45) * Math.PI / 4, cx = Math.sign(Math.cos(w)) * Math.abs(Math.cos(w)) ** 0.6 * a * (0.86 + 0.28 * r()), cz = -Math.sign(Math.sin(w)) * Math.abs(Math.sin(w)) ** 0.6 * b * (0.86 + 0.28 * r()); o.push([cx * Math.cos(turn) - cz * Math.sin(turn), cx * Math.sin(turn) + cz * Math.cos(turn)]); }
+      const top = o.map(([dx, dz]) => [X + x + dx, base + h + dx * tx + dz * tz, z + dz]), bot = o.map(([dx, dz]) => [X + x + dx * 1.13, base - sunk, z + dz * 1.13]), uv = (v) => [(v[0] - X + u0) * sc / st, (-v[2] + v0) * sc / st], us = (v) => [sS, sv(clamp(v[2], za + 0.02, zb - 0.02))];
+      for (const I of [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 7]]) quad(sp, I.map((i) => top[i]), I.map((i) => uv(top[i])), I.map((i) => us(top[i])), I.map((i) => c * (i & 1 ? 1 : 0.95)));
+      for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; quad(sp, [bot[i], bot[j], top[j], top[i]], [[(u0 + i * 0.13) / st, v0 / st], [(u0 + i * 0.13 + 0.13) / st, v0 / st], [(u0 + i * 0.13 + 0.13) / st, (v0 + h + sunk) / st], [(u0 + i * 0.13) / st, (v0 + h + sunk) / st]], [us(bot[i]), us(bot[j]), us(top[j]), us(top[i])], [0.36 * c, 0.36 * c, 0.80 * c, 0.80 * c]); }
+    };
+    const S0 = lit(g.s0 - 0.12), kerb = sec === SECTION.slab; for (let z = za + 0.1 + 0.3 * r(); z < zb - 0.1;) { const ride_ = z > -3.0 && z < 0.95, b = (ride_ ? 0.11 : 0.13) + (kerb ? 0.26 : 0.22) * r() ** 1.4, a = kerb ? 0.13 + 0.05 * r() : b * (0.55 + 0.6 * r()), h = ride_ ? 0.014 * r() : 0.02 + 0.10 * r(); const n = lost(z + b); stone(-0.06 + 0.16 * r() - (ride_ ? 0 : 0.05) - 0.4 * n, z + b, a, b, h, Y - 0.6 * top * n, Math.min(0.2, drop * 0.8), 0.80 + 0.2 * r(), S0); z += 2 * b + (kerb ? 0.02 + 0.5 * r() ** 3 : 0.10 + 0.75 * r() ** 1.5); }
+    // gravel on the tread and at the foot, and the shade there
+    const pebble = (x, z, a, base, s, c) => { const w0 = r() * 6.28, P = [0, 1, 2].map((i) => [X + x + a * Math.cos(w0 + i * 2.1) * (0.7 + 0.6 * r()), z - a * Math.sin(w0 + i * 2.1) * (0.7 + 0.6 * r())]), u = r() * 4, v = r() * 4, top = P.map(([px, pz]) => [X + x + (px - X - x) * 0.6, base + a * 0.75, z + (pz - z) * 0.6]), bot = P.map(([px, pz]) => [px, base - 0.012, pz]), uv = [[u, v], [u + 0.02, v], [u + 0.02, v + 0.02], [u, v + 0.02]], us = [0, 1, 2, 3].map(() => [lit(s), sv(z)]); quad(sp, [top[0], top[1], top[2], top[2]], uv, us, [c, c, c, c]); for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; quad(sp, [bot[i], bot[j], top[j], top[i]], uv, us, [0.45 * c, 0.45 * c, 0.8 * c, 0.8 * c]); } };
+    const after = ch.segs.find((v) => v.x0 > X + 0.03 && v.x1 - v.x0 > 0.1), lowSec = after && !after.step && line(after);
+    for (let i = 0; i < 11; i++) { const z = lerp(za + 0.15, zb - 0.15, r()), ride_ = z > -2.6 && z < 0.9, a = (ride_ ? 0.010 : 0.014) + (ride_ ? 0.014 : 0.034) * r() ** 2, up = i < 6 || !lowSec, x = up ? -0.85 * r() ** 1.4 * back : 0.55 + 1.3 * r(); pebble(x, z, a, up ? at(X + x)[0] - 0.4 * deep(z) * (1 + x / back) : T.street(X + x), up ? sl(x) : g.s1 + x, 0.7 + 0.3 * r()); }
+    if (lowSec && lowSec.lanes.length === 3) { const n = 6, d1 = 0.30 + 0.35 * Math.min(1, drop), d2 = d1 + 0.55 + 0.3 * Math.min(1, drop); for (const l of lowSec.lanes) { const p = S._part(ch, l.tile, l.feet, l.tint), t = TILE[l.tile], m = l.z1 - l.z0 > 2 ? n : 1, pt = (x, z, c) => ({ v: [X + x, T.street(X + x) + 0.005, z], t: [(g.s1 + x) / t, -z / t], u: [lit(g.s1 + Math.max(x, 0.08)), sv(z)], c }); for (let i = 0; i < m; i++) { const z0 = lerp(l.z0, l.z1, i / m), z1 = lerp(l.z0, l.z1, (i + 1) / m), R = [[0.03, 0.55], [d1, 0.74], [d2, 1]]; for (let k = 1; k < 3; k++) { const V = [pt(R[k - 1][0], z1, R[k - 1][1]), pt(R[k][0], z1, R[k][1]), pt(R[k][0], z0, R[k][1]), pt(R[k - 1][0], z0, R[k - 1][1])]; quad(p, V.map((v) => v.v), V.map((v) => v.t), V.map((v) => v.u), V.map((v) => v.c), 1); } } } }
+  }
+}
 
 export default {
   id: 'kapadokya', kind: 'city', look: 'kapadokya', surface: 'dirt', cam: { pitch: 5, up: 1.75, dist: 8.8 }, reach: 150, near: 22, see: 1000, skyArea: [-36, 150, -28, 52, [[60, 0.37], [110, 0.84]], [[-10, 0.16], [20, 0.75]]],
   tiles: ['trail', 'trailedge', 'rockfloor', 'slab', 'forestfloor', 'meadow', 'earthwall', 'step', 'planks'], kits: ['crowd_mardin', 'kapadokya', 'kapadokya_things', 'street_mardin'],
-  street: { section: (surf, x, g) => { if (g.step) return SECTION.step; if (x > cave[0] && x < cave[1]) return SECTION.cave; for (const f of floors) if (x >= f[0] && x < f[1]) return SECTION[f[2]]; return SECTION.ash; } }, pave: { balloon_stage_10: ['planks', 0], tuff_terrace_12: ['slab', 0], tuff_terrace_8: ['slab', 0] },
+  street: { section: (surf, x, g) => { if (g.step) return SECTION.step; if (x > cave[0] && x < cave[1]) return SECTION.cave; for (const f of floors) if (x >= f[0] && x < f[1]) return SECTION[f[2]]; return SECTION.ash; }, wear }, pave: { balloon_stage_10: ['planks', 0], tuff_terrace_12: ['slab', 0], tuff_terrace_8: ['slab', 0] },
   wind: { x: 1, z: 0.3, strength: 0.45 }, grade: { bloom: 0.42 }, weather: { kind: 'motes', count: 300, color: '#ffd9a0', size: 0.022, wind: [0.35, 0.05, 0.1], fall: 0.05, box: [30, 11, 13], opacity: 0.55, turbulence: 0.7 },
   wet: { share: 0.010, damp: 0.06, polish: 0.3, clouds: 0.5, kerb: false, long: 1.3, seed: 5 },          // the last puddles of the night, no more
   dust: { dirt: { puff: [c3('#efd9b8'), c3('#dcb996'), c3('#f6e8d0')], clod: [c3('#d9b994'), c3('#b98d6a'), c3('#eedcc0')] } },
@@ -51,7 +115,7 @@ export default {
     const away = (x, d, o, b) => { const k = smoothstep(1.5, 8, d); return 0.04 + lerp(0.10, 0.20, o) * d + o * (0.0125 * Math.max(0, d - 4) ** 1.78) + k * (0.7 * bumps(x + 90, d) + b * smoothstep(4, 16, d) * 2.6 * (rib(x + 0.3 * d) - 0.5) + smoothstep(12, 45, d) * 3.5 * big(x + 60, d)); };
     const g = hill(w, {
       a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintBank: [1.04, 0.97, 0.89], tintA: '#e0d5b6', tintB: '#fff8f0', rimA: [1, 1, 1], rimB: [1, 1, 1], beyond: 330, part: 30, whole: true,
-      up: (x, d) => { const [, b, s, c, bank, fall] = way(x), k = smoothstep(1, 8, d), up = bank * (0.75 + 0.6 * noise2(x / 6, 1.7, 8)) + 0.12 * smoothstep(0, 0.6, d + 0.25) + s * d * smoothstep(0, 3, d) + c * smoothstep(5.5, 12, d + 1.4 * bumps(x, 9)) * (0.8 + 0.35 * big(x, 5)) + k * (0.8 * bumps(x, d) + smoothstep(10, 40, d) * 5 * big(x, d)); return lerp(up, -away(x + 300, d, 1, b), fall) + cut(x) * 8.5 * smoothstep(4.2, 7.8, d); },          // (the steep part lies behind the first row of rock)
+      up: (x, d) => { const [, b, s, c, bank, fall] = way(x), k = smoothstep(1, 8, d), up = bank * Math.max(0.12, 0.75 + 0.6 * noise2(x / 6, 1.7, 8) + 0.55 * noise2(x / 1.7, 4.1, 9)) + 0.12 * smoothstep(0, 0.6, d + 0.25) + s * d * smoothstep(0, 3, d) + c * smoothstep(5.5, 12, d + 1.4 * bumps(x, 9)) * (0.8 + 0.35 * big(x, 5)) + k * (0.8 * bumps(x, d) + smoothstep(10, 40, d) * 5 * big(x, d)); return lerp(up, -away(x + 300, d, 1, b), fall) + cut(x) * 8.5 * smoothstep(4.2, 7.8, d); },          // (the steep part lies behind the first row of rock)
       down: (x, d) => { const [o, b] = way(x), c = cut(x); return away(x, d, o, b) - (c ? c * notch(x) * (4.6 + 1.4 * bumps(x, 3)) * smoothstep(1.8, 8.5, d) * smoothstep(36, 18, d) : 0); },
       mix: (x, z) => { const [o, b] = way(x), d = z < 0 ? -z - 4.6 : z - 2.1; return clamp01(b * 1.05 * smoothstep(0.5, 3.5, d) + (z > 0 ? 0.45 * o * smoothstep(5, 14, d) : 0) + 0.42 * noise2(x / 10, z / 8, 21) - 0.12); },
     });
@@ -154,7 +218,16 @@ export default {
       for (const [d, k, y, t] of [[24, 1.3, 1.05, 0], [42, 1.1, 1.15, 1], [71.5, 1.35, 1.15, 2], [109, 1.35, 1.5, 3]]) caster('cone_small', xs + d, { foot: 0.5, s: k, sy: y, rot: 30 - 25 * t, tint: WARM[t] });
       caster('cone_b', l8 + 59, { foot: 1.8, s: 1.05, sy: 1.1, rot: 8 }); caster('cone_c', l9 + 26, { foot: 0.9, s: 1.15, sy: 1.35, rot: -12, tint: WARM[2] }); caster('cone_a', l9 + 47, { foot: 0.9, s: 1.15, sy: 1.25, rot: 6 });
       lone('apricot_tree', at('magara', 0.79), 4.7, 1.25); lone('apricot_tree', at('magara', 0.92), 4.9, 1.3); lone('apricot_tree', at('testi', 0.24), 4.7, 1.3); lone('apricot_tree', at('testi', 0.78), 4.9, 1.35); for (let i = 0; i < 3; i++) lone('poplar', at('bag', 0.69) + i * 3.6, 5.2 + 0.6 * q(), 0.85 + 0.15 * q(), POPLAR); }
-    g.shade({ trees: /^(poplar|apricot|wild_pear|pot_tree|eye_tree|cone_)/, plants: /^(grass_dry|thistle|dry_bush|vine_row)/, middle: true });
+    // the edges of the steps: broken plates at both ends, gravel towards the middle, grass that hangs over
+    if (K.has('tuff_rubble')) {
+      const M = K.get('tuff_rubble'); M.until = 60; M.unseen = true;
+      for (const [x, y, drop] of steps(T)) {
+        if (T.objects.some((o) => !o.side && o.solid && o.x < x + 0.4 && o.solid > x + 0.4)) continue; const slope = clamp((y - T.street(x - 1.2)) / 1.2, -0.6, 0.6), a = r(), b = r();
+        w.put('tuff_rubble', { x: x - 0.14, y: y - 0.02, z: 2.42 - 0.25 * a, rot: (a - 0.5) * 0.3, scale: 0.78 + 0.2 * b, slope, order: 1 }); w.put('tuff_rubble', { x: x + 0.02, y: y - 0.02, z: -4.95 + 0.3 * b, rot: Math.PI + (b - 0.5) * 0.3, scale: 0.95 + 0.3 * a, slope: -slope, order: 1 });
+        if (drop > 0.3) for (const [z, n] of [[2.02 + 0.3 * a, 'grass_dry_b'], [-4.5 - 0.3 * b, 'grass_dry_b']]) if (K.has(n)) w.put(n, { x: x - 0.1 - 0.35 * r(), y: y - 0.02, z, rot: 6.28 * r(), scale: 0.62 + 0.3 * r(), order: 4 });
+      }
+    }
+    g.shade({ trees: /^(poplar|apricot|wild_pear|pot_tree|eye_tree|cone_)/, plants: /^(grass_dry|thistle|dry_bush|vine_row|tuff_rubble)/, middle: true });
     for (const [m, l] of w.placer.lists) if (m.h > 0.9) for (const e of l) if (e.z > 3) e.front = true;                      // would stand between the rider and the camera that looks from the side
 
     // inside the rock less light from the sky reaches rider and bike
@@ -179,11 +252,13 @@ export default {
       a('c', l9, 130, 13.4, -6, { rise: 0.14, fire: 1, flash: l9 - 14, ...two }), a('c', l9 - 20, 260, -11.2, 0.2, { rise: 0.02, tint: C2, ...two }), a('d', l9, 380, 9.0, -4.6, { tint: D2, ...two }), a('a', F - 30, 170, -10, 1.8, { rise: 0.04, ...two }),
       // where the ride ends they stand on the field, ready for the next start
       { model: 'balloon_d', x: F + 74, y: w.H(F + 74, 11.5), z: 11.5, rot: 40, rise: 0, fire: 0.8 }, { model: 'balloon_b', x: F + 104, y: w.H(F + 104, -10) + 3, z: -10, rot: 130, tint: B2, fire: 0.8 },
+      // the two that carry the stages: each with its own cloth and a basket, close under it the ribs of the stage (they hang on ropes: no swaying); the second one is smaller, so that they stay apart
+      ...objects('balloon_stage_10').map((o, i) => ({ model: i ? 'balloon_c' : 'balloon_s', x: o.x + 5, y: o.y + 7.46, z: o.z || 0, scale: i ? 0.74 : 0.8, rot: i ? 35 : 0, still: true, from: o.x - 135 })),
       // the great rock with its village: always at the end of the picture, it grows while we come down into the valley; its foot lies in the mist
       { model: 'castle_rock', at: F, d: 330, az: 2.2, el: 2.2, follow: 0.5, still: true, scale: 1.6, haze: 0.12, dim: [0.88, 0.70, 0.62], melt: [-2, 13] },
-      { model: 'ridge_far', x: end - 40, y: w.H(end, 0) - 34, z: -150, still: true, rot: 8, haze: 0.45, tint: [0.84, 0.66, 0.60] }, { model: 'ridge_far', x: end - 120, y: w.H(end, 0) - 44, z: 170, still: true, rot: 170, tint: [0.74, 0.54, 0.51] },
+      { model: 'ridge_far', x: end - 40, y: w.H(end, 0) - 34, z: -150, still: true, rot: 8, haze: 0.14, dim: [0.70, 0.52, 0.50] } /* (as red and as dark as the valley behind it; before, the haze in front of it stood there like a cream cloth) */, { model: 'ridge_far', x: end - 120, y: w.H(end, 0) - 44, z: 170, still: true, rot: 170 },
     ]);
-    const fogs = []; for (const [x, z, k] of [[xb + 60, 26, 0.5], [xm + 60, 34, 0.5], [sun + 60, 22, 0.6], [sun + 110, 46, 0.6], [sun + 90, -30, 0.55], [xs + 50, 30, 0.6], [xs + 70, -32, 0.6], [xt + 40, 40, 0.5], [xv + 60, 44, 0.55], [l8 + 60, 30, 0.6], [l9 + 90, 36, 0.6], [F + 110, 14, 0.6], [F + 150, -46, 0.5], [F + 170, 60, 0.6]]) fogs.push([x, w.H(x, z) + 4, z, 70, 13, k]);
+    const fogs = []; for (const [x, z, k] of [[xb + 60, 26, 0.5], [xm + 60, 34, 0.5], [sun + 60, 22, 0.36], [sun + 110, 46, 0.28], [sun + 90, -30, 0.55], [xs + 50, 30, 0.6], [xs + 70, -32, 0.6], [xt + 40, 40, 0.5], [xv + 60, 44, 0.55], [l8 + 60, 30, 0.6], [l9 + 90, 36, 0.6], [F + 110, 14, 0.6], [F + 150, -46, 0.5], [F + 170, 60, 0.6]]) fogs.push([x, w.H(x, z) + 4, z, 70, 13, k]);
     const foot = fogs.length, castle = this.air.all.find((b) => b.still && b.follow); if (castle) fogs.push([0, 0, 0, 260, 30, 0.75], [0, 0, 0, 170, 20, 0.55]); const M = mist(w, fogs); if (M && castle) { const A = M.geometry.attributes.at; w.addUpdater(() => { A.setXYZ(foot, castle.X - 40, castle.Y - 16, castle.Z - 26); A.setXYZ(foot + 1, castle.X - 52, castle.Y - 13, castle.Z + 44); A.needsUpdate = true; }); }
   },
 };
