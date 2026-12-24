@@ -120,7 +120,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
             for x in m.mats:
                 if x.name in CORDS: x.dens, x.less_along = .16, .12          # (a bow of 8 m would keep a third of the picture empty)
                 x.dens = getattr(x, 'dens', .62 if x.name in ('line_pole', 'line_pole_p', 'pole_slab', 'race_frame', 'steel') else 1.0)
-    if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else 1))
+    if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else E.underfoot(d) if key == 'kickers' else 1))
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
         with KP.no_backs(): return bake_many([KP.closed(m, m.name == 'flower_stand') for m in ms], look, w, h, **kw)
