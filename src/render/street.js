@@ -21,7 +21,17 @@ ${WET_V}
 #ifdef TINTS
   attribute vec3 aTint; varying mediump vec3 vTint;
 #endif
+#ifdef SOIL
+  varying mediump float vFar;
+#endif
 void main() {
+  #ifdef SOIL
+    highp vec3 eye = position - cameraPosition; highp float away = max( length( eye ), 0.01 ), fall = 0.0;
+    #ifdef WET
+      fall = aWet.y;
+    #endif
+    vFar = clamp( ( away - 6.0 ) * 0.14, 0.0, 1.0 ) * clamp( ( 0.46 - abs( eye.y - fall * eye.x ) / ( away * sqrt( 1.0 + fall * fall ) ) ) * 4.5, 0.0, 1.0 );      // (only where it is seen flat: not on the face of a hump)
+  #endif
   #ifdef TINTS
     vTint = aTint;
   #endif
@@ -51,9 +61,17 @@ ${WET_F}
 #else
   #define TINT uTint
 #endif
+#ifdef SOIL
+  varying mediump float vFar;
+#endif
 void main() {
   // - 0.35: as sharp as an exactly averaged picture; the smooth change between the mip levels alone is a little too soft. More would sparkle
-  mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs );
+  #ifdef SOIL
+    // earth seen flat: a pebble lies there like a stroke across the trail, and thousands of them like combed straw. Farther away the picture is drawn out along the way, so that stones and cracks look as round as they do at the front wheel
+    mediump vec4 t = vec4( 0.0 ), s = texture2D( strip, vUs ); if( vFar < 0.99 ) t = texture2D( tile, vUv, - 0.35 ); if( vFar > 0.01 ) t = mix( t, texture2D( tile, vec2( vUv.x * 0.375, vUv.y ), - 0.35 ), min( vFar * 1.02, 1.0 ) );
+  #else
+    mediump vec4 t = texture2D( tile, vUv, - 0.35 ), s = texture2D( strip, vUs );
+  #endif
   #ifdef RIM
     // the hill beside it has its light at corners 0.75 m apart. Towards the border the light of the trail becomes as broad as that: a narrow ray of sun would end there in a straight line
     highp float fine = log2( max( 2048.0 * fwidth( vUs.x ), 2.0 ) );
@@ -72,11 +90,11 @@ void main() {
     mediump vec4 ga = texture2D( ta, vRim.xy * uS.x, - 0.35 ), gb = texture2D( tb, vRim.xy * uS.y, - 0.35 ); mediump float gw = smoothstep( -0.22, 0.22, vRim.z - 0.5 + ( gb.a - ga.a ) * 0.5 );
     ga.rgb *= uRA; gb.rgb *= uRB; ga = mix( ga, gb, gw );
     #ifdef GROW
-      highp float wave = vRim.y * 2.6;      // grass in the lane itself: tufts along the way. The other wave runs the same over the whole width: stripes across the trail
+      mediump float reach = 0.13 * sin( vRim.y * 2.6 + 1.9 * sin( vRim.x * 0.83 ) );      // grass in the lane itself: tufts along the way. The other waves run the same over the whole width: stripes across the trail
     #else
-      highp float wave = vRim.x * 2.1;
+      mediump float reach = 0.10 * sin( vRim.x * 0.61 + vRim.y * 1.7 + 2.3 * sin( vRim.x * 0.27 - vRim.y ) ) + 0.06 * sin( vRim.x * 1.63 - vRim.y * 2.1 );      // tongues of very different length, elsewhere on the left than on the right: one even wave was a comb of dark teeth in the distance
     #endif
-    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + 0.13 * sin( wave + 1.9 * sin( vRim.x * 0.83 ) ) ) );
+    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + reach ) );
   #endif
   mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
@@ -93,7 +111,7 @@ export class Tiles {
   constructor(stage, look, base = 'assets/tiles/', wet = null) { this.stage = stage; this.wet = wet; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
   // tint: one colour, or '*': every point brings its own (aTint); '*#…': the same, but a material apart
   get(name, feet = false, tint = '#ffffff', open = false) {
-    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (tint[0] === '*') { d.TINTS = 1; tint = '#ffffff'; } if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
+    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (tint[0] === '*') { d.TINTS = 1; tint = '#ffffff'; } if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (EARTH.has(name) && q.lod > 0.5) d.SOIL = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
     const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) }, ...wet }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
   }
   texture(name) {
@@ -106,6 +124,8 @@ export class Tiles {
 }
 // Surfaces that only stand upright: no water there
 const DRY = new Set(['stonewall', 'render', 'brick', 'ashlar', 'quay', 'earthwall', 'rockface', 'metal', 'planks']);
+// Earth and gravel: no joints, nothing that has to keep its shape (SOIL in the shader)
+const EARTH = new Set(['trail', 'trailedge', 'rockfloor', 'gravel']);
 // Metres that one picture of a surface covers
 export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, rockfloor: 4, earthwall: 3 };
 

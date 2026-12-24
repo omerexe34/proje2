@@ -285,6 +285,14 @@ def passage(names):
     for n in names: real()[n] = [*real().get(n, []), *L]
 
 
+def closeness(d, near=1.25, far=0.68, rear=0.62, **more):
+    """Where the points of the picture of the gates go: the post beside the riding line passes close by the camera, the other one stands 3 m farther away, and backs are only seen in passing.
+    more: factor for other models of the set. → factor per triangle"""
+    c = d.V[d.tri].mean(1); k = np.ones(len(c)); low = c[:, 2] < 3.25; k[low & (c[:, 1] > 1.6)] = far; k[low & (c[:, 1] < -0.9)] = near; k[d.fn[:, 0] > 0.45] *= rear
+    for i, n in enumerate(d.names): k = np.where(d.part == i, more[n], k) if n in more else k
+    return k
+
+
 def gate(name, seed, col, col2, text, icon, H=3.55, band=0.72):
     """Truss gate: padded posts on ballasted plates, a box truss between them with a stretched tarpaulin, long banners at the posts, pennants on top."""
     b = B(name, seed); wd = Yard(); al = galva('alu', '#b4babd', 0.30); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; web = RED if col == INK else CREAM; lock = camlock(name + '_lock', web); pm = padskin(name + '_pad', col, col2, icon, web=web)

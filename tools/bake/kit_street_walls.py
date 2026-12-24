@@ -7,6 +7,7 @@ with a plank path in the mountains."""
 import math
 import numpy as np
 import kit_balat as KB
+import kit_pots as KP
 import kit_street_parts as P
 import surf as S
 from kit_street_parts import C, Mat, mix, rand, rbox, sat, sc, step, turn
@@ -213,6 +214,29 @@ def sprig(b, x, z, y, g, n=16, s=1.0, flower=None, share=0.0, leaf=None):
     KB.leaves(b, pts, leaf or g.val, .066 * s, down=-.1, spread_=.8, flower=flower, share=share)
 
 
+SEEN = (-.50, -.62, .60)                                                         # where the plants of the wall are looked at from: the rider comes from the left, on the stairs, higher up
+
+
+def ivy(b, x, side=-1, long=2.45, k=1.):
+    """Ivy that has climbed the wall from the street below: bare stems at the foot, clusters like shingles in an uneven outline, a branch along the joint under the cap stones, some of it over the edge onto them,
+    young shoots that hang down again. x: where it goes over the cap; side: to which side the branch runs."""
+    import house_plants as HP
+    r = b.r; y = -.755; bark = KP.bark(); kind = HP.KIND['ivy']; iv, st = KP.leaf('ivy'), KP.leaf('strand'); s = side
+    [b.tube(p, q, bark, 5) for p, q in (([(x - .16 * s, y + .06, -long - .75), (x - .20 * s, y + .055, -long - .15), (x - .07 * s, y + .05, -long + .45), (x - .10 * s, y + .05, -1.2), (x + .02, y + .04, -.5)], [.030, .027, .022, .017, .012]), ([(x - .20 * s, y + .055, -long - .15), (x + .06 * s, y + .055, -long + .30), (x + .16 * s, y + .05, -1.45), (x + .10 * s, y + .045, -.8)], [.018, .016, .013, .009]), ([(x + .06 * s, y + .055, -long + .30), (x + .30 * s, y + .06, -long + .62), (x + .34 * s, y + .06, -long + 1.0)], [.012, .010, .006]))]
+    with KP.sway(b, k=.45):
+        HP.wall(b, [(x - .12 * s, -long + .05, .42), (x - .02 * s, -long + .50, .70), (x - .10 * s, -1.32, .92), (x + .03 * s, -.78, 1.06), (x - .02 * s, -.32, 1.16), (x + .05 * s, .0, .86)], y, .36 * k, kind, 0)
+        HP.wall(b, [(x + .22 * s, -.62, .62), (x + .60 * s, -.40, .74), (x + 1.02 * s, -.27, .56), (x + 1.36 * s, -.23, .34)], y, .27 * k, kind, 0)
+        for i, (u, v, z) in enumerate(((-.24, -.71, .035), (.10, -.66, .050), (.38, -.72, .030), (-.03, -.55, .022))): KP.card(b, (x + u * k, v, z), (r.normal(0, .5), .6, .15), (-.18, -.42 + .1 * (i % 2), .88), iv, .92 * r.uniform(.85, 1.1), (-.2, -.3, .92))
+        for u, z, l, w in ((-.44, -.10, .62, .95), (.40, -.16, .88, 1.05), (.16, -1.02, .74, .9), (-.36, -.95, .66, .9), (.74, -.30, .56, .85), (1.10, -.24, .70, .9), (1.40, -.20, .42, .8)):
+            q = x + u * (s if u > .5 else 1) * k; o = r.normal(0, .035); KP.shoot(b, [(q, y + .02, z + .06), (q + .3 * o, y - .055, z - .02), (q + .7 * o, y - .050, z - l * .5), (q + o, y - .030, z - l)], (-.25, -1, .22), st, w)
+
+
+def cushion(b, x, z, y, s=1., flower=None, n=5):
+    """What lives in a joint: a small cushion of leaves, over it blossoms with five petals."""
+    q = np.array((.165, .075, .115)) * s; c = (x, y - .028 * s, z + .030 * s); KP.bush(b, c, q, KP.leaf('basil'), n, .66 * s, SEEN, dark=KP.core('light'), low=-.6, up=.45, heart=.62)
+    if flower: KP.heads(b, (x, y - .034 * s, z + .040 * s), q * 1.05, KP.leaf(flower), max(3, round(5 * s)), .60 * s, SEEN, stand=1.1, side=1.1)
+
+
 def weeds(b, x0, x1, y, z, g, n, h=.17):
     """Grass in a joint of the riding surface or along its edge."""
     for _ in range(n): x = b.r.uniform(x0, x1); yy = y + b.r.uniform(-.012, .012); q = h * (.45 + .8 * b.r.random()); d, e = b.r.normal(0, .05), b.r.normal(-.02, .05); w = .010 + .006 * b.r.random(); u = np.array([.004, w, 0]); p = np.array([x, yy, z]); b.face((p + u, p - u, p + (d, e, q)), g.grass, ((0, 0), (1, 0), (.5, 1))); o = np.cross(-2 * u, np.array((d, e, q)) - u); o = o / np.linalg.norm(o) * .0015; b.face((p - u - o, p + u - o, p + (d, e, q) - o), g.grass, ((0, 0), (1, 0), (.5, 1)))
@@ -256,13 +280,13 @@ def istanbul(name, L, seed):
     if nine:
         hole = (3.42, 4.32, -1.28, -.62); rubble(b, rows, x0, x1, -.66, m, holes=[hole, (4.90, 5.20, -.80, -.55)], **kw); bricks(b, *hole, -.66, bk)
         caps(b, [0, .98, 1.86, 2.95, 3.80, 4.92, 5.78, 6.92, 7.86, 9.0], cap, two=(3, 6), chips={1: (1,), 5: (0,), 7: (1,)}); cramps(b, (4.92, 7.86), g)
-        ring(b, 2.62, -.50, -.72, g); spout(b, 5.05, -.64, -.66, m, g); shelf(b, 6.35, 7.25, -1.12, -.70, m); KB.creeper(b, [(8.35, .02, .8), (8.30, -.45, 1.0), (8.42, -1.05, .9), (8.28, -1.65, .45)], g, g.ivy, g.ivyb, .30, 46, .12, y=-.74, thick=.09)
-        [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((1.12, -.30, .24), (5.32, -.86, .30), (2.72, -1.45, .27), (4.55, -1.62, .26), (7.62, -2.3, .30))]; sprig(b, 1.88, -.235, -.74, g, 18, 1.0, g.pink, .42); sprig(b, 6.95, -1.05, -.80, g, 16, .9, g.white, .30); sprig(b, 3.28, -.80, -.72, g, 12, .7)
+        ring(b, 2.62, -.50, -.72, g); spout(b, 5.05, -.64, -.66, m, g); shelf(b, 6.35, 7.25, -1.12, -.70, m); ivy(b, 8.30)
+        [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((1.12, -.30, .24), (5.32, -.86, .30), (2.72, -1.45, .27), (4.55, -1.62, .26), (7.62, -2.3, .30))]; cushion(b, 1.88, -.235, -.74, 1.05, 'pink', 6); cushion(b, 6.42, -1.09, -.79, .95, 'white', 6); cushion(b, 3.28, -.80, -.72, .75)
         [weeds(b, x - .015, x + .015, y, -.02, g, n) for x, y, n in ((.98, .64, 9), (1.86, -.66, 5), (3.80, .62, 8), (5.78, -.62, 6), (6.92, .60, 9))]; ties = ((6.80, -2.15),)
     else:
         xa, xb = 2.02, 3.32; rubble(b, rows, x0, x1, -.66, m, holes=[(xa - .16, xb + .16, -1.75, -.62)], **kw); KB.brick_arch(b, xa, xb, -1.18, .34, -.665, bk, .20, 13, .045, .5, jm); A_ = arch_pts(xa, xb, -1.18, .34, 13); b.face([(xa, -.672, -2.6), (xb, -.672, -2.6)] + [(p[0], -.672, p[1]) for p in A_[::-1]], KB.oldbrick('sw_fill', seed=5, lime=.5))
         caps(b, [0, 1.16, 2.02, 3.10, 4.06, 4.96, 6.0], cap, two=(1, 4), chips={2: (0,), 4: (1,)}); cramps(b, (3.10,), g, (.36, -.42))
-        ring(b, 1.62, -.40, -.72, g, .10); KB.creeper(b, [(5.25, .02, .7), (5.30, -.40, .9), (5.18, -.9, .5)], g, g.ivy, g.ivyb, .26, 46, .11, y=-.74, thick=.08); [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((.62, -.60, .25), (3.62, -.95, .30), (4.10, -1.75, .27))]; sprig(b, 2.04, -.235, -.74, g, 18, 1.0, g.white, .40); sprig(b, 3.95, -.30, -.74, g, 14, .85, g.pink, .35)
+        ring(b, 1.62, -.40, -.72, g, .10); ivy(b, 5.24, long=1.85, k=.88); [KB.fern(b, x, -.715, z, None, g.fern, 7, l) for x, z, l in ((.62, -.60, .25), (3.62, -.95, .30), (4.10, -1.75, .27))]; cushion(b, 2.04, -.235, -.74, 1.05, 'white', 6); cushion(b, 3.95, -.30, -.74, .9, 'pink')
         [weeds(b, x - .015, x + .015, y, -.02, g, n) for x, y, n in ((1.16, .62, 9), (2.02, -.66, 5), (4.06, .60, 8), (4.96, -.64, 6))]; ties = ((4.62, -.82),)
     for x, z in ties:
         with b.at(y=-.725): KB.tie(b, x, z, g.iron, .24, 9)
@@ -442,4 +466,5 @@ def weight(d):
     """Room in the picture: most for the riding surface, then the street side below its edge; almost none for what the stairs, the ground and the
     houses hide: the foot, the start and the far side."""
     c = d.V[d.tri].mean(1); n = d.fn; deep = c[:, 2] - lowest(c[:, 0]); big = np.bincount(d.poly, d.area)[d.poly] > 2; w = np.interp(c[:, 2], (-3.5, -1.6, -.3), (.55, .80, 1.0)) * np.interp(deep, (-.9, -.1), (.25, 1.0)); w = np.where(c[:, 2] > -.06, 1.40, w); w = np.where((n[:, 2] > .7) & (c[:, 2] > -.03), 1.6, w)
-    w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .14, w); w = np.where((n[:, 0] < -.8) & (c[:, 0] < .1), np.where(c[:, 2] > -.25, .4, .10), w); w = np.where((n[:, 0] > .8) & (c[:, 0] > 5.8), w * .7, w); return np.where((c[:, 2] < -.10) & big, w * .55, w)
+    w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .14, w); w = np.where((n[:, 0] < -.8) & (c[:, 0] < .1), np.where(c[:, 2] > -.25, .4, .10), w); w = np.where((n[:, 0] > .8) & (c[:, 0] > 5.8), w * .7, w); w = np.where((c[:, 2] < -.10) & big, w * .55, w)
+    return w * np.array([1.9 if hasattr(m, 'cut_') else 1. for m in d.mats])[d.mat]          # (single leaves need a finer picture than stones)
