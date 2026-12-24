@@ -69,6 +69,64 @@ def curve(q, n=60):
     q = np.array(q, float); q = np.vstack([2 * q[0] - q[1], q, 2 * q[-1] - q[-2]]); t = np.linspace(0, len(q) - 3 - 1e-6, n); i = t.astype(int); f = (t - i)[:, None]; a, b, c, d = q[i], q[i + 1], q[i + 2], q[i + 3]; return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
 
 
+def side(back): return -1 if (back - np.pi + np.pi) % TAU - np.pi > 0 else 1                                    # which way round the arm the thumb lies
+
+
+def elbow(p, E, Wr, q, back, m):
+    """Relief of a bent elbow (metres): its point (olecranon) as one soft form, shallow hollows beside it, the two bones at the sides, the edge of the ulna that runs down from the point and is lost in the
+    forearm, and two faint creases over the top of the point, each with its own length, bend and depth. No waves: regular ones look like sand on a beach. → relief, creases 0..1, skin that lies taut on bone 0..1"""
+    te = p.a - E; wrap = lambda x: (x + np.pi) % TAU - np.pi; u = q * wrap(p.ph - np.pi) * p.rm; spot = lambda u0, t0, su, st, e=2.: np.exp(-np.hypot((u - u0) / su, (te - t0) / st) ** e)      # u: metres from the middle of the back, towards the thumb
+    tip = spot(-.002, -.012, .0120, .0165, 2.4); t = np.clip(te / (Wr - E), 0, 1); mid = q * (wrap(back - np.pi) * t - .42 * q * t ** .8) * p.rm; d = u - mid; run = step(-.010, .030, te) * step(.135, .040, te)
+    edge = run * np.exp(-(d / .0085) ** 2); h = .0011 * tip + .00050 * edge - .00024 * run * np.exp(-((d - .0180) / .0110) ** 2) - .00065 * spot(.026, -.008, .0095, .0150) - .00050 * spot(-.025, -.010, .0085, .0140) + .0008 * spot(.056, -.014, .012, .014) + .0010 * spot(-.054, -.018, .011, .013)
+    cr = np.zeros_like(h)
+    for k, w, L in ((1., .0010, [(-.0150, -.0212), (-.0075, -.0246), (.0010, -.0252), (.0085, -.0240), (.0145, -.0203)]), (.6, .0011, [(-.0060, -.0312), (.0010, -.0323), (.0085, -.0316), (.0150, -.0288)])):
+        L = curve(L, 200); f = np.interp(u, L[:, 0], L[:, 1]) + .00015 * m; cr = np.maximum(cr, k * np.exp(-((te - f) / w) ** 2) * step(L[0, 0] - .001, L[0, 0] + .007, u) * step(L[-1, 0] + .001, L[-1, 0] - .006, u) * (.70 + .30 * np.clip(m * 1.4, -1, 1)))
+    return h - .00011 * cr, cr, np.maximum(tip, .6 * edge)
+
+
+def bone(b, X, Ws, E, back):
+    """The same elbow in the net (left arm, our axes): the point stands out and goes along with the forearm as the bone does, so the bent arm has a corner and not the bend of a hose. X, Ws (columns: upper
+    arm, forearm) → both new."""
+    _, a, qu, qw = b.arm.local(X.astype(F32)); te = a - E; r = np.hypot(qu, qw); q = side(back); u = q * ((np.arctan2(qw, qu) - np.pi + np.pi) % TAU - np.pi) * r; C = np.exp(-np.hypot((u + .002) / .0150, (te + .012) / .0190) ** 2.2); run = step(-.012, .012, te) * step(.110, .030, te) * np.exp(-((u + .003) / .010) ** 2)
+    d = .0042 * C + .0012 * run - .0012 * np.exp(-((np.abs(u) - .029) / .010) ** 2 - ((te + .010) / .016) ** 2); A = b.arm; x = np.clip(a / (A.s[1] - A.s[0]), 0, len(A.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; out = unit(X - A.C[i] * (1 - ft) - A.C[i + 1] * ft); k = Ws[:, 1] / Ws.sum(1); on = step(.042, .012, np.abs(u)) * step(-.048, -.010, te); k = k + (1 - k) * on * .85; return X + out * d[:, None], np.column_stack([1 - k, k]) * Ws.sum(1)[:, None]
+
+
+def finer(b, q, E, back, hem, cuff):
+    """The bony elbow in the net of a finished file. Round the point every edge gets a middle point that lies on the curve of the skin; the same number of triangles goes where nobody can look: well inside the
+    sleeve and inside the glove. q: arrays of both arms → new arrays, never more triangles than before."""
+    n = len(q['V']) // 2; T = q['T'][(q['T'] < n).all(1)]; full = len(T); V, N, UV, COL = (q[k][:n] for k in ('V', 'N', 'UV', 'COL')); k_ = q['K'][:n]
+    def way(X): _, a, qu, qw = b.arm.local(X.astype(F32)); r = np.hypot(qu, qw); return a - E, side(back) * ((np.arctan2(qw, qu) - np.pi + np.pi) % TAU - np.pi) * r
+    te, u = way(V); near = np.hypot((u + .002) / .027, (te + .010) / .036) < 1; e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); e = np.unique(e[near[e].all(1)], axis=0); at = {tuple(x): n + i for i, x in enumerate(e.tolist())}; A, B = e.T; m = (V[A] + V[B]) / 2; on = lambda X, P, M: X - ((X - P) * M).sum(1, keepdims=True) * M; mid = lambda x: np.concatenate([x, (x[A] + x[B]) / 2])
+    V, N, UV, COL, k_ = np.vstack([V, m * .25 + .375 * (on(m, V[A], N[A]) + on(m, V[B], N[B]))]), unit(mid(N)), mid(UV), mid(COL), mid(k_); new = []
+    for t in T.tolist():
+        c = [at.get(tuple(sorted((t[i], t[(i + 1) % 3])))) for i in range(3)]; w = sum(x is not None for x in c)
+        if w == 0: new.append(t); continue
+        while (w == 1 and c[0] is None) or (w == 2 and c[2] is not None): t, c = t[1:] + t[:1], c[1:] + c[:1]
+        x, y, z = t; new += [[x, c[0], z], [c[0], y, z]] if w == 1 else [[c[0], y, c[1]], [x, c[0], c[1]], [x, c[1], z]] if w == 2 else [[x, c[0], c[2]], [c[0], y, c[1]], [c[2], c[1], z], [c[0], c[1], c[2]]]
+    T = np.array(new); V0 = V; V, w2 = bone(b, V, np.column_stack([1 - k_, k_]), E, back); k_ = w2[:, 1]; te, u = way(V0); ed = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); ed = np.vstack([ed, ed[:, ::-1]]); mean = lambda x: np.stack([np.bincount(ed[:, 0], x[ed[:, 1], i], len(x)) for i in range(x.shape[1])], 1) / np.maximum(np.bincount(ed[:, 0], minlength=len(x)), 1)[:, None]
+    soft = (.45 * step(1.5, .8, np.hypot((u + .002) / .027, (te + .010) / .036)))[:, None]
+    for _ in range(3): V = V + soft * (mean(V) - V); k_ = (k_[:, None] + soft * (mean(k_[:, None]) - k_[:, None]))[:, 0]; V = V - .8 * soft * (mean(V) - V)          # there and most of the way back: corners go, the form stays
+    cr = lambda X, t: np.cross(X[t[:, 1]] - X[t[:, 0]], X[t[:, 2]] - X[t[:, 0]]); _, one = np.unique(np.round(V0, 5), axis=0, return_inverse=True); one = one.ravel(); vn = lambda X: unit(np.stack([np.bincount(one[T].ravel(), np.repeat(cr(X, T)[:, i], 3), one.max() + 1) for i in range(3)], 1))[one]; f = step(2.6, 1.5, np.hypot((u + .002) / .027, (te + .010) / .036))[:, None]; N = unit(N * (1 - f) + vn(V) * f)
+    for _ in range(3): N = unit(N + .8 * f * (mean(N) - N))                                                        # thin triangles at the edge of the finer part would let the light jump
+    # out of sight: points go into their nearest neighbour, two triangles each
+    cnt = np.bincount(one); star = [set() for _ in V]; [star[x].add(i) for i, t in enumerate(T.tolist()) for x in t]; live = np.ones(len(T), bool); T = T.copy(); he = {}
+    for t in one[T].tolist(): [he.__setitem__(tuple(sorted((t[i], t[(i + 1) % 3]))), he.get(tuple(sorted((t[i], t[(i + 1) % 3]))), 0) + 1) for i in range(3)]
+    rim = {x for x, c in he.items() if c == 1 for x in x}; free = ((te < hem - E - .014) | (te > cuff - E + .009)) & (cnt[one] == 1) & ~np.isin(one, list(rim)); hid = (te < hem - E - .010) | (te > cuff - E + .005); gone = set(); ring = lambda x: {y for i in star[x] for y in T[i].tolist()} - {x}
+    while live.sum() > full:
+        best = None
+        for x in np.nonzero(free)[0].tolist():
+            if x in gone: continue
+            for y in ring(x):
+                if not hid[y] or cnt[one[y]] > 1 or len(ring(x) & ring(y)) != 2: continue
+                d = float(np.linalg.norm(V[x] - V[y])); mv = [i for i in star[x] if y not in T[i]]; t = T[mv]; t1 = np.where(t == x, y, t); a_, b_ = cr(V, t), cr(V, t1)
+                if (best is None or d < best[0]) and ((a_ * b_).sum(1) > .5 * np.linalg.norm(a_, axis=1) * np.linalg.norm(b_, axis=1)).all() and (np.linalg.norm(b_, axis=1) > 1e-7).all(): best = (d, x, y)
+        assert best, 'nothing left to take out of sight'; _, x, y = best; dead = {i for i in star[x] if y in T[i]}
+        for i in dead: live[i] = False; [star[v].discard(i) for v in T[i].tolist()]
+        for i in list(star[x]): T[i] = np.where(T[i] == x, y, T[i]); star[y].add(i)
+        star[x] = set(); gone.add(x)
+    T = T[live]; use = np.unique(T); no = np.full(len(V), -1); no[use] = np.arange(len(use)); T = no[T]; V, N, UV, COL, k_ = V[use], N[use], UV[use], COL[use], k_[use]; n = len(V); M2 = np.array([1, -1, 1]); return dict(V=np.vstack([V, V * M2]), N=np.vstack([N, N * M2]), UV=np.vstack([UV, UV]), COL=np.vstack([COL, COL]), T=np.vstack([T, T[:, ::-1] + n]), K=np.concatenate([k_, k_]))
+
+
 def skin(g, p, E, Wr, back, sleeve, cuff):
     """Colour (sRGB), height (m), roughness of bare skin. E, Wr: way of elbow and wrist; back: angle of the back of the wrist; sleeve, cuff: where cloth and glove begin."""
     r = g.R_; hard = r.name == 'baran'; base = srgb(*TONE.get(r.name, r.skin)); rng = np.random.default_rng(r.seed); a, ph = p.a, p.ph; te = (a - E); wrap = lambda x: (x + np.pi) % TAU - np.pi; pt = np.abs(wrap(ph - np.pi)); tw = np.clip(te / (Wr - E), 0, 1); dors = back * tw + np.pi * (1 - tw) + 0; away = wrap(ph - dors)          # away: angle from the back of the arm (elbow point above, back of the hand below)
@@ -76,12 +134,12 @@ def skin(g, p, E, Wr, back, sleeve, cuff):
     mul(out, [.93, .90, .875]); mul(1 - out, [1.045, 1.055, 1.065])                                                  # sun on the outside, paler inside
     mul(step(sleeve + .030, sleeve - .012, a) * .9, [1.075, 1.11, 1.14])                                              # under the sleeve the sun never comes
     m1, m2, m3 = p.noise(26, 3), p.noise(85, 4), p.noise(320, 5); mul(.5 + .5 * m1, [1.01, .965, .955]); mul(np.clip(m2, 0, 1), [.985, .955, .95]); c *= (1 + .012 * m3)[..., None]
-    eb = np.exp(-(te / .030) ** 2) * step(1.25, .35, pt); mul(eb, [.98, .915, .895])                                    # elbow: redder, a little darker
-    h = np.zeros((p.H, p.W)); u = wrap(ph - np.pi) * p.rm; h += eb * .00042 * np.sin(TAU * (te + .16 * np.abs(u) + .0012 * m2) / .0058) * step(.032, .014, np.abs(te + .006)); h += -.00022 * eb * np.clip(p.noise(300, 8), 0, 1)
-    pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
+    eb = np.exp(-((te + .012) / .034) ** 2) * step(1.25, .20, pt); mul(eb, [.985, .935, .915])                          # elbow: redder, a little darker, paler where the skin lies taut on the bone
+    q = side(back); h, crease, taut = elbow(p, E, Wr, q, back, m2); mul(.7 * taut, [1.035, 1.035, 1.03]); mul(.55 * crease, [.93, .86, .84])
+    pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out + 1.2 * eb); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
     # veins: one on the thumb side up to the crook, one on the back of the forearm, one that joins them; wide, flat ridges with a trace of blue. The lines are sampled ten times finer than a texel is wide: with
     # coarse points the distance to the nearest one goes up and down along the vein and the ridge becomes a string of beads
-    q = -1 if wrap(back - np.pi) > 0 else 1; at = lambda t, o: (float(back * t + np.pi * (1 - t)) + o, E + t * (Wr - E)); V_ = [curve(l, 2400) for l in ([at(1.02, .55 * q), at(.84, .74 * q), at(.66, .70 * q), at(.48, .92 * q), at(.28, 1.25 * q), at(.10, 1.75 * q)], [at(1.02, -.35 * q), at(.86, -.14 * q), at(.70, -.22 * q), at(.55, -.10 * q), at(.38, -.38 * q), at(.22, -.70 * q)], [at(.74, -.20 * q), at(.66, -.02 * q), at(.57, .40 * q), at(.46, .95 * q)])]
+    at = lambda t, o: (float(back * t + np.pi * (1 - t)) + o, E + t * (Wr - E)); V_ = [curve(l, 2400) for l in ([at(1.02, .55 * q), at(.84, .74 * q), at(.66, .70 * q), at(.48, .92 * q), at(.28, 1.25 * q), at(.10, 1.75 * q)], [at(1.02, -.35 * q), at(.86, -.14 * q), at(.70, -.22 * q), at(.55, -.10 * q), at(.38, -.38 * q), at(.22, -.70 * q)], [at(.74, -.20 * q), at(.66, -.02 * q), at(.57, .40 * q), at(.46, .95 * q)])]
     X = np.stack([ph * p.rm, a], 2).reshape(-1, 2); pts, wd = [], []
     for L, w in zip(V_, (1.0, .85, .6)):
         rm = np.interp(L[:, 1], p.a[:, 0], p.rm[:, 0])
@@ -98,8 +156,6 @@ def skin(g, p, E, Wr, back, sleeve, cuff):
     for _ in range(9 if hard else 6):                                                                            # a few moles and freckles
         o, y, s_ = rng.uniform(0, TAU), rng.uniform(p.a0, p.a1), rng.uniform(.0005, .0011); d = np.hypot(wrap(ph - o) * p.rm, a - y); mul(.42 * step(s_ * 1.6, s_ * .5, d), [.66, .52, .45])
     ro = .565 + .035 * np.clip(m2, -1, 1) - .03 * out + .10 * eb + .05 * hr
-    if hard:                                                                                                        # two plain bands, years old: the ink has spread a little and the skin shows through
-        e = (cuff - a) + .0009 * m2; soft = lambda x, y: step(x - .0011, x + .0011, e) * step(y + .0011, y - .0011, e); k = np.maximum(soft(.092, .107), np.maximum(soft(.0820, .0845), soft(.1145, .1170))) * (.56 + .10 * m2 + .04 * m3); ink = srgb(52, 66, 76); c = c * (1 - k[..., None]) + ink * k[..., None] * (1 - .35 * ha)
     return np.clip(c, 0, 1), h, ro
 
 
@@ -126,6 +182,7 @@ def build(g, size=1024):
     fine = g.get('fine_top'); tri = lambda q_: np.concatenate([q_[:, [0, 1, 2]], q_[:, [0, 2, 3]]]); _, rs = radius_map(b, fine['X'], tri(fine['Q']), max(a0 - .03, .02), hem + .02, n=36, dz=.006, far=.12, how=np.minimum); u = a < hem + .045; k = np.where(u, np.minimum(k, np.maximum(rs(ph, np.minimum(a, hem - .007)) - .0060 * step(hem - .008, hem - .034, a) - .0024 + np.maximum(a - hem - .002, 0) * .34, .012) / np.maximum(r_, 1e-6)), k)
     A_ = b.arm; x = np.clip(a / (A_.s[1] - A_.s[0]), 0, len(A_.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; C = A_.C[i] * (1 - ft) + A_.C[i + 1] * ft; X = C + (X - C) * np.clip(k, .3, 1)[:, None]; from rider_a_top import smoother; sm = smoother(Q, len(X)); X = np.where(((a > cuff - .07) | (a < hem + .05))[:, None], sm(X, 3), X)
     keep = ((a[Q] > a0) & (a[Q] < a1)).all(1); Q = Q[keep]; ids, Q = np.unique(Q, return_inverse=True); Q = Q.reshape(-1, 4); X, f, a = X[ids], f[ids], a[ids]; N = quad_normals(X, Q)
+    if name == 'baran': X, w2 = bone(b, X, np.column_stack([1 - f, f]), E, back); f = w2[:, 1]; N = quad_normals(X, Q)
     if cloth: N0 = N; X = X + N * (.0010 * np.sin(a * 175 + 1.1) * np.exp(-((a - E) / .06) ** 2))[:, None]; N = quad_normals(X, Q)
     W0 = np.zeros((len(X), len(BONES))); W0[:, BI['chest']] = 1; W0 = arm_w(X, J, W0, a - .10 * L1, np.ones(len(X))); k0 = W0[:, BI['foreArmL']] / np.maximum(W0[:, BI['foreArmL']] + W0[:, BI['upperArmL']], 1e-6); mix = step(hem - .006, hem + .040, a); kf = k0 * (1 - mix) + f * mix; Ws = np.zeros((len(X), len(BONES))); Ws[:, BI['upperArmL']], Ws[:, BI['foreArmL']] = 1 - kf, kf
     # picture
@@ -133,7 +190,7 @@ def build(g, size=1024):
     # fewer triangles, picture coordinates (an angle may run past the edge: the picture repeats sideways)
     Ts, note = simplify(X, np.column_stack([N * .0035, kf[:, None] * .02]), T, TRI[name], .0035); us = np.unique(Ts); new = np.full(len(X), -1); new[us] = np.arange(len(us)); Ts = new[Ts]; X, N, Ws, a = X[us], N[us], Ws[us], a[us]; _, al, q, w = b.arm.local(X.astype(F32)); U = np.arctan2(w, q) / TAU % 1; Uc = U[Ts]; Uc = Uc - np.round(Uc - Uc[:, :1]); Uc -= np.floor(Uc.mean(1, keepdims=True)); Vc = ((al - a0) / (a1 - a0))[Ts]; from rider_a_bake import split; vi, uv, Ti = split(X, Ts, np.stack([Uc, Vc], 2)); log('arm', note, len(vi), 'points')
     im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); col = (1 - .55 * step(hem + .012, hem - .012, al)) * (1 - .4 * step(cuff - .008, cuff + .004, al)); col = np.column_stack([col] * 3 + [0 * col]); jn, wn = top4(Ws); V, Nn = X[vi], N[vi]; sw = {BI[k + 'L']: BI[k + 'R'] for k in ('upperArm', 'foreArm')}; jr = np.vectorize(lambda x: sw.get(x, x))(jn); n = len(vi)
-    prim = dict(V=np.vstack([V, V * [1, -1, 1]]), N=np.vstack([Nn, Nn * [1, -1, 1]]), T=np.vstack([Ti, Ti[:, ::-1] + n]), UV=np.vstack([uv, uv]), COL=np.vstack([col[vi]] * 2), J=np.vstack([jn[vi], jr[vi]]), W=np.vstack([wn[vi]] * 2), mat='M_Arms'); g.put('part_arms', dict(name='M_Arms', node='Arms', prims=[prim], img=dict(mask=im(c), normal=im(nm), orm=im(np.stack([ao, ro, 0 * ro], 2)).resize((size // 2, size // 2), Image.BOX)), nq=82)); log('arms done', len(prim['T']), 'triangles')
+    prim = dict(V=np.vstack([V, V * [1, -1, 1]]), N=np.vstack([Nn, Nn * [1, -1, 1]]), T=np.vstack([Ti, Ti[:, ::-1] + n]), UV=np.vstack([uv, uv]), COL=np.vstack([col[vi]] * 2), J=np.vstack([jn[vi], jr[vi]]), W=np.vstack([wn[vi]] * 2), mat='M_Arms'); g.put('part_arms', dict(name='M_Arms', node='Arms', extras=dict(elbow=1) if name == 'baran' else None, prims=[prim], img=dict(mask=im(c), normal=im(nm), orm=im(np.stack([ao, ro, 0 * ro], 2)).resize((size // 2, size // 2), Image.BOX)), nq=82)); log('arms done', len(prim['T']), 'triangles')
 
 
 def repaint(g):
@@ -142,7 +199,12 @@ def repaint(g):
     J, _, F, b = g.base(); src = os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb'); f = load(src); q = arrays(f, 'Arms'); r = g.R_; assert r.arms != 'base'; ids = [f.j['nodes'][k]['name'] for k in f.j['skins'][0]['joints']]; left = (q['W'] * np.isin(q['J'], [ids.index(x) for x in ('upperArmL', 'foreArmL')])).sum(1) > .5; T = q['T'][left[q['T']].all(1)]
     _, al, _, _ = b.arm.local(q['V'].astype(F32)); k, a0 = np.polyfit(q['UV'][left, 1], al[left], 1); a1 = a0 + k; off = np.abs(a0 + k * q['UV'][left, 1] - al[left]).max(); L1, L2 = np.linalg.norm(J['foreArmL'] - J['upperArmL']), np.linalg.norm(J['handL'] - J['foreArmL']); E = float((J['upperArmL'] - b.arm.C[0]) @ b.arm.T[0]) + L1; Wr = E + L2; hem, cuff = a0 + .055, a1 - .030; g.log('arms of the file: from', round(a0, 3), 'to', round(a1, 3), 'fit within mm', round(off * 1000, 2), 'elbow', round(E, 3), 'wrist', round(Wr, 3))
     Rh, oh = g.hand_frame(J, F, 'L', b.s * r.hand / 1.04); zb = oh + Rh[:, 2] / np.linalg.norm(Rh[:, 2]) * .02; _, _, q1, w1 = b.arm.local(zb[None].astype(F32)); back = float(np.arctan2(w1, q1)[0]) % TAU; name = next(m for m in f.j['meshes'] if m['name'] == 'Arms'); size = 1024
+    form = None
+    if g.WHO == 'baran' and not name.get('extras', {}).get('elbow'):                                               # the net too, once
+        n = len(q['V']) // 2; assert np.abs(q['V'][n:] - q['V'][:n] * [1, -1, 1]).max() < 1e-6; q['K'] = (q['W'] * np.isin(q['J'], [ids.index('foreArmL'), ids.index('foreArmR')])).sum(1); form = finer(b, q, E, back, hem, cuff); n1 = len(form['V']) // 2; K = form.pop('K'); lead = K >= .5; bone_ = lambda x: np.array([ids.index(x + 'L')] * n1 + [ids.index(x + 'R')] * n1); fo, up = bone_('foreArm'), bone_('upperArm'); two = np.minimum(K, 1 - K) > 1e-5; Z = 0 * K
+        form.update(J=np.column_stack([np.where(lead, fo, up), np.where(two, np.where(lead, up, fo), 0), 0 * fo, 0 * fo]).astype(int), W=np.column_stack([np.where(two, np.maximum(K, 1 - K), 1), np.where(two, np.minimum(K, 1 - K), 0), Z, Z])); g.log('elbow: points', n, '→', n1, 'triangles', len(q['T']), '→', len(form['T'])); q = dict(q, **form); T = q['T'][:len(q['T']) // 2]
     p = Paint(b, q['V'], T, a0, a1, size, size); c, h, ro = skin(g, p, E, Wr, back, hem, cuff); ao = (1 - .50 * step(hem + .030, hem - .004, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); M = f.j['materials'][name['primitives'][0]['material']]
     img = dict(mask=(im(c), dict(quality=88)), normal=(im(p.normal(h)), dict(quality=82)), orm=(im(np.stack([ao, ro, 0 * ro], 2)).resize((size // 2, size // 2), Image.BOX), dict(quality=80)))
     for t, slots in (('mask', [(M['pbrMetallicRoughness'], 'baseColorTexture')]), ('normal', [(M, 'normalTexture')]), ('orm', [(M, 'occlusionTexture'), (M['pbrMetallicRoughness'], 'metallicRoughnessTexture')])): n = f.image(img[t][0], name=M['name'] + '_' + t, **img[t][1]); [o[s].update(index=n) for o, s in slots]
+    if form: from rider_a_glb import exchange; exchange(f, 'Arms', [form], {}); next(m for m in f.j['meshes'] if m['name'] == 'Arms')['extras'] = dict(elbow=1)
     os.makedirs(os.path.dirname(g.OUT), exist_ok=True); g.log(g.OUT, tidy(f).save(g.OUT))
