@@ -125,6 +125,7 @@ case $what in
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   lods) node tools/try/lods.mjs $id "$@" | tee tmp/made/lods.txt;;          # lods liman only=warehouse_b show=4: are the lighter versions for afar still the same thing?
   flaws) node tools/try/flaws.mjs $id "$@";;
+  weights) node tools/try/weights.mjs riders=$id "$@";;             # weights kaan,defne [bikes=dh]: do the shares of the bones make 1 at every point, whatever the rider wears?
   lods|farbox|twins|twice|who|rays|share|backs) node tools/try/$what.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`), then any other job with the new file in place: folks dayi <list> rear balat chase 7/5 medium 2
