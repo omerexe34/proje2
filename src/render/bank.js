@@ -7,7 +7,7 @@
 import { smoothstep, noise2, lerp, clamp, clamp01, rng } from '../core/math.js';
 
 // rows from the edge of the meadow down to under the lane: [share of the width, share of the height from above, turf, light of the sky, how much the row wanders]
-const ROWS = [[0, 0, 1, 1, 0], [0.15, 0.05, 1, 1, 0.25], [0.29, 0.21, 0.70, 0.94, 0.8], [0.39, 0.46, 0.06, 0.70, 1], [0.61, 0.74, 0, 0.84, 1], [0.94, 0.95, 0.06, 0.93, 1], [1.22, 1, 0.50, 0.86, 0.6]], LAST = ROWS.length - 1;
+const ROWS = [[0, 0, 1, 1, 0], [0.15, 0.05, 1, 1, 0.25], [0.29, 0.21, 0.70, 0.94, 0.8], [0.39, 0.46, 0.06, 0.70, 1], [0.61, 0.74, 0.02, 0.84, 1], [0.94, 0.95, 0.44, 0.93, 1], [1.22, 1, 1, 0.90, 0.6]], LAST = ROWS.length - 1;
 const FAR = [0, 2, 4, 6], ALONG = 2.2;          // ALONG: one looks along the bank and sees it shortened: its picture is drawn out by as much, so that stones and cracks look as round as they are
 const EYE = [-0.80, 0.42, 0.55], WIDE = [0.56, 0, 0.83];          // to the camera; across its line of sight
 
@@ -24,7 +24,7 @@ export function bank({ S, top, sun, shade = 0.55 /* a grey street in the shade, 
     const n1 = noise2(x / 2.9, 3.1, seed), n2 = noise2(x / 0.95, 7.7, seed + 1), slip = smoothstep(0.30, 0.85, noise2(x / 5.5, 1.2, seed + 3)), run = 0.12 + (0.40 + 0.07 * n1 + 0.12 * slip) * smoothstep(0, 0.5, g);
     for (let j = 0; j < R; j++) { const [w, d, t, , m] = ROWS[j], q = i * R + j, own = noise2(x / 0.47, j * 1.9, seed + 4);
       Z[q] = zl + run * w + k * m * (0.040 * n2 + 0.030 * own + (j === 5 ? 0.05 * slip + 0.10 * fan : j === LAST ? 0.42 * fan : 0)); Y[q] = j === LAST ? low : yt - g * d - (j && j < LAST ? k * m * 0.025 * own : 0) + (j === 5 ? 0.015 : 0);
-      W[q] = clamp(t + (j === 2 ? 0.34 * n2 + 0.30 * own : j === 3 ? 0.34 * n2 + 0.22 * own - 0.05 : 0), 0, 1); }
+      W[q] = clamp(t + (j === 2 ? 0.34 * n2 + 0.30 * own : j === 3 ? 0.34 * n2 + 0.22 * own - 0.05 : j === 5 ? 0.40 * n2 + 0.30 * own : 0), 0, 1); }      // (its foot runs out into the ground that the border of the lane has there too)
   }
   const at = (i, j) => { const q = clamp(i, 0, n) * R + j; return [x0 + clamp(i, 0, n) * f, Y[q], Z[q]]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const arc = new Float32Array((n + 1) * R), normal = (i, j) => { const v = unit(cross(minus(at(i, Math.max(0, j - 1)), at(i, Math.min(LAST, j + 1))), minus(at(i + 1, j), at(i - 1, j)))); return v[1] < 0 ? [-v[0], -v[1], -v[2]] : v; };
