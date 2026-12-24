@@ -432,7 +432,7 @@ def flyer(n=1400, tilt=17):
     poly([(388, 520), (440, 460), (560, 392), (668, 334), (738, 330), (786, 372), (782, 440), (700, 500), (600, 560), (520, 625), (430, 632), (384, 588)], cream); limb([(470, 470), (560, 560)], 34, red); limb([(508, 446), (595, 534)], 16, red)
     limb([sho, (806, 520), (836, 596)], [98, 72, 50], '#e8622e'); limb([(792, 500), (812, 536)], [80, 72], ink); limb([(812, 574), (858, 600)], [56, 52], ink)
     # full-face helmet: shell, chin bar, goggles, peak
-    limb([(772, 330), (800, 300)], 80, ink); c, r = np.array((836, 246.)), 104; q = np.linspace(0, 2 * math.pi, 40); poly(np.column_stack([c[0] + r * 1.08 * np.cos(q), c[1] + r * np.sin(q)]), gold); poly([(800, 300), (900, 262), (972, 300), (978, 338), (930, 366), (830, 356)], gold); poly([(862, 216), (946, 214), (958, 262), (884, 284), (858, 258)], ink); poly([(872, 226), (936, 224), (944, 254), (886, 270)], '#8fd0d6'); poly([(800, 160), (880, 138), (1016, 150), (1022, 170), (940, 186), (872, 206), (790, 206)], ink); poly([(748, 262), (736, 214), (770, 172), (792, 196), (786, 250)], cream); limb([(908, 306), (948, 310)], 9, ink); limb([(904, 328), (944, 332)], 9, ink)
+    limb([(772, 330), (800, 300)], 80, ink); c, r = np.array((836, 246.)), 104; q = np.linspace(0, 2 * math.pi, 40); poly(np.column_stack([c[0] + r * 1.08 * np.cos(q), c[1] + r * np.sin(q)]), blue); poly([(800, 300), (900, 262), (972, 300), (978, 338), (930, 366), (830, 356)], blue); poly([(862, 216), (946, 214), (958, 262), (884, 284), (858, 258)], ink); poly([(872, 226), (936, 224), (944, 254), (886, 270)], '#8fd0d6'); poly([(800, 160), (880, 138), (1016, 150), (1022, 170), (940, 186), (872, 206), (790, 206)], ink); poly([(748, 262), (736, 214), (770, 172), (792, 196), (786, 250)], cream); limb([(908, 306), (948, 310)], 9, ink); limb([(904, 328), (944, 332)], 9, ink)
     def paint(im, grow, col=None):
         d = ImageDraw.Draw(im)
         for g, w, c, round_ in L:
@@ -543,9 +543,9 @@ def _garage_end(b, L, yf, yr, zb, wall, conc, trim, zi, white, wd):
 
 
 def _chipped(f, wall):
-    """A wall painting that has worn off with the plaster around it: bare places at the corners, fine cracks, the courses of the bricks that show through the thin plaster."""
+    """A wall painting that has worn off with the plaster around it: bare places at the corners, fine cracks, the courses of the bricks that show through the thin plaster. The rider stays whole: somebody looks after him."""
     def g(q):
-        a = f(q); w = wall.f(q); n = 0.6 * q.fbm(4, 6, 0.66, 41) + 0.4 * q.fbm(0.9, 3, 0.6, 42); u = np.minimum(np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 3.2, np.minimum(q.uv[:, 1], 1 - q.uv[:, 1]) * 1.9); k = step(n - 0.10 * step(u, 0.10, 0.0), 0.335, 0.350); st = step(q.fbm((5, 5, 0.35), 4, 0.6, 43), 0.50, 0.80); c = sc(a['c'], (0.90 + 0.16 * q.fbm(1.3, 4, 0.6, 44)) * (1 - 0.16 * st))
+        a = f(q); w = wall.f(q); n = 0.6 * q.fbm(4, 6, 0.66, 41) + 0.4 * q.fbm(0.9, 3, 0.6, 42); u = np.minimum(np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 3.2, np.minimum(q.uv[:, 1], 1 - q.uv[:, 1]) * 1.9); far = np.hypot((q.uv[:, 0] - 0.60) / 0.21, (q.uv[:, 1] - 0.55) / 0.46); k = step(n - 0.10 * step(u, 0.10, 0.0) + 0.16 * step(far, 1.15, 0.80), 0.335, 0.350); st = step(q.fbm((5, 5, 0.35), 4, 0.6, 43), 0.50, 0.80); c = sc(a['c'], (0.90 + 0.16 * q.fbm(1.3, 4, 0.6, 44)) * (1 - 0.16 * st))
         row = np.floor(q.z / 0.078); vz = np.abs(q.z / 0.078 - row - 0.5) * 0.078; vy = np.abs(((q.y + 0.125 * (row % 2)) / 0.25) % 1 - 0.5) * 0.25; j = np.maximum(step(vz, 0.0310, 0.0365), step(vy, 0.1165, 0.1220)) * step(q.fbm(0.8, 3, 0.6, 45), 0.44, 0.58); wob = np.column_stack([q.x, q.y + 0.10 * (q.fbm(3.1, 3, 0.6, 46) - 0.5), q.z + 0.10 * (q.fbm(3.1, 3, 0.6, 47) - 0.5)]).astype(np.float32); e = cells(wob, 0.62, 0.95, 48)[1]; cr = step(e, 0.0052, 0.0022) * step(q.fbm(1.1, 3, 0.6, 49), 0.46, 0.54); rim = step(np.abs(k - 0.5), 0.5, 0.2)
         c = sc(c, (1 - 0.13 * j) * (1 - 0.62 * cr)); c = mix(c, C('#efe6d2'), rim * 0.45); return dict(w, c=mix(w['c'], c, k), h=w['h'] + k * (0.0022 - 0.0016 * j - 0.0022 * cr), paint=w['paint'] * (1 - k) if not np.isscalar(w['paint']) else 0.0)
     return g

@@ -218,17 +218,18 @@ SEEN = (-.50, -.62, .60)                                                        
 
 
 def ivy(b, x, side=-1, long=2.45, k=1.):
-    """Ivy that has climbed the wall from the street below: bare stems at the foot, clusters like shingles in an uneven outline, a branch along the joint under the cap stones, some of it over the edge onto them,
-    young shoots that hang down again. x: where it goes over the cap; side: to which side the branch runs."""
-    import house_plants as HP
-    r = b.r; y = -.755; bark = KP.bark(); kind = HP.KIND['ivy']; iv, st = KP.leaf('ivy'), KP.leaf('strand'); s = side
-    [b.tube(p, q, bark, 5) for p, q in (([(x - .16 * s, y + .06, -long - .75), (x - .20 * s, y + .055, -long - .15), (x - .07 * s, y + .05, -long + .45), (x - .10 * s, y + .05, -1.2), (x + .02, y + .04, -.5)], [.030, .027, .022, .017, .012]), ([(x - .20 * s, y + .055, -long - .15), (x + .06 * s, y + .055, -long + .30), (x + .16 * s, y + .05, -1.45), (x + .10 * s, y + .045, -.8)], [.018, .016, .013, .009]), ([(x + .06 * s, y + .055, -long + .30), (x + .30 * s, y + .06, -long + .62), (x + .34 * s, y + .06, -long + 1.0)], [.012, .010, .006]))]
+    """Ivy that has climbed the wall from the street below: bare stems at the foot, cushions of leaves of uneven size that stand off the stones and turn to the light (that is where the rider comes from: on a card
+    that lies flat on the wall he sees nothing but slivers), a branch along the joint under the cap stones, some of it over the edge onto them, young shoots that hang down again.
+    x: where it goes over the cap; side: to which side the branch runs."""
+    r = b.r; y = -.735; bark = KP.bark(); iv, st, dk = KP.leaf('ivy'), KP.leaf('strand'), KP.core(); s = side; look = (-.80, -.52, .30)
+    [b.tube(p, q, bark, 5) for p, q in (([(x - .16 * s, y - .01, -long - .75), (x - .20 * s, y - .02, -long - .15), (x - .07 * s, y - .02, -long + .45), (x - .10 * s, y - .02, -1.2), (x + .02, y - .02, -.5)], [.030, .027, .022, .017, .012]), ([(x - .20 * s, y - .02, -long - .15), (x + .06 * s, y - .02, -long + .30), (x + .16 * s, y - .02, -1.45), (x + .10 * s, y - .02, -.8)], [.018, .016, .013, .009]), ([(x + .06 * s, y - .02, -long + .30), (x + .30 * s, y - .015, -long + .62), (x + .34 * s, y - .01, -long + 1.0)], [.012, .010, .006]))]
+    f = (long - .55) / 1.9          # (a lower wall: the same plant, drawn together)
     with KP.sway(b, k=.45):
-        HP.wall(b, [(x - .12 * s, -long + .05, .42), (x - .02 * s, -long + .50, .70), (x - .10 * s, -1.32, .92), (x + .03 * s, -.78, 1.06), (x - .02 * s, -.32, 1.16), (x + .05 * s, .0, .86)], y, .36 * k, kind, 0)
-        HP.wall(b, [(x + .22 * s, -.62, .62), (x + .60 * s, -.40, .74), (x + 1.02 * s, -.27, .56), (x + 1.36 * s, -.23, .34)], y, .27 * k, kind, 0)
-        for i, (u, v, z) in enumerate(((-.24, -.71, .035), (.10, -.66, .050), (.38, -.72, .030), (-.03, -.55, .022))): KP.card(b, (x + u * k, v, z), (r.normal(0, .5), .6, .15), (-.18, -.42 + .1 * (i % 2), .88), iv, .92 * r.uniform(.85, 1.1), (-.2, -.3, .92))
-        for u, z, l, w in ((-.44, -.10, .62, .95), (.40, -.16, .88, 1.05), (.16, -1.02, .74, .9), (-.36, -.95, .66, .9), (.74, -.30, .56, .85), (1.10, -.24, .70, .9), (1.40, -.20, .42, .8)):
-            q = x + u * (s if u > .5 else 1) * k; o = r.normal(0, .035); KP.shoot(b, [(q, y + .02, z + .06), (q + .3 * o, y - .055, z - .02), (q + .7 * o, y - .050, z - l * .5), (q + o, y - .030, z - l)], (-.25, -1, .22), st, w)
+        for u, z, qx, qz, n in ((-.16, -1.98, .15, .20, 5), (.12, -1.62, .21, .24, 7), (-.14, -1.30, .24, .25, 7), (.22, -1.04, .25, .22, 7), (-.10, -.78, .30, .25, 9), (.26, -.52, .27, .22, 8), (-.16, -.36, .28, .21, 8), (.66, -.40, .22, .16, 6), (1.02, -.28, .18, .13, 5), (1.32, -.25, .12, .09, 3)):
+            KP.bush(b, (x + u * s * k, y - .015, z * f - .06), np.array((qx, .125, qz)) * k, iv, n, .86 * k, look, up=0., droop=.75, face=.62, low=-.92, sink=.86, roll=.40, dark=dk, heart=.70, back=-.05, seg=(5, 2), rear=0)
+        KP.bush(b, (x + .03 * s, y + .07, -.02), np.array((.34, .17, .115)) * k, iv, 9, .84 * k, (-.72, -.40, .56), up=.05, droop=.30, face=.55, low=-.6, roll=.5, dark=dk, heart=.70, seg=(5, 2), rear=1)
+        for u, z, l, w in ((-.46, -.30, .66, .95), (.46, -.42, .74, 1.0), (.34, -1.12, .60, .85), (-.40, -.92, .62, .9), (.80, -.40, .52, .85), (1.16, -.30, .62, .9), (1.44, -.26, .40, .8)):
+            q = x + u * s * k; o = r.normal(0, .035); KP.shoot(b, [(q, y - .02, z * f + .07), (q + .3 * o, y - .085, z * f - .02), (q + .7 * o, y - .075, z * f - l * .5), (q + o, y - .045, z * f - l)], look, st, w)
 
 
 def cushion(b, x, z, y, s=1., flower=None, n=5):

@@ -336,6 +336,27 @@ def launch():
 
 
 # ==================================================================================================== the crane over the road
+def spreader(b, yc, zs, top, dk, hz):
+    """Lifting frame on the roof of the box (z = zs): two beams that slide in a middle frame, an end beam over each end of the box with a lock house on every corner casting and a guide arm that hangs over the edge, on top the
+    head block with four sheaves and eight ropes up to the trolley (z = top)."""
+    art = Art(2.0, .44, 260); art.rect(0, 0, 2.0, .44, '#e2a317'); [art.poly([(x, 0), (x + .11, 0), (x + .33, .44), (x + .22, .44)], '#1d2023') for x in (-.30, -.08, .14)]; [art.poly([(2.0 - x, 0), (1.89 - x, 0), (1.67 - x, .44), (1.78 - x, .44)], '#1d2023') for x in (-.30, -.08, .14)]; art.rect(.60, .06, 1.40, .38, '#f3efe2', .02); art.text('40 t', 1.0, .225, .27, '#1d2023', 'BarlowCondensed-700')
+    ye = K.paint('gt_sprd', '#e2a317', .22, 91, 0, side='u', age=.35, low=0, grain=.7); fr = K.paint('gt_sprf', '#e2a317', .10, 92, 0, [(art.lin(), 'l', -yc - 1.0, -yc + 1.0, zs + .02, zs + .46)], side='l', age=.10, scr=.2, low=0, wear=.1); lk = K.paint('gt_lock', '#4a5157', .25, 93, 0, side='u', age=.5, low=0); rd = S.flat('gt_lkr', '#e2522a', .5, spec=.6)
+    for t in (-.36, .36): b.box(-2.74, 2.74, yc + t - .13, yc + t + .13, zs + .10, zs + .40, ye, '')
+    b.bevbox(-1.25, 1.25, yc - .62, yc + .62, zs + .05, zs + .54, ye, .03)
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 2.74, s * 3.04)); b.bevbox(x0, x1, yc - .98, yc + .98, zs + .012, zs + .46, fr if s < 0 else ye, .02)
+        for t in (-1, 1):
+            y = yc + t * 1.07; a, c = sorted((s * 2.68, s * 3.06)); b.bevbox(a, c, y - .165, y + .165, zs - .004, zs + .40, lk, .02); b.lathe([(.075, 0), (.075, .10), (0, .10)], rd, 8, s * 2.87, y, zs + .40)      # lock house, its red pin
+            a, c = sorted((s * 3.06, s * 3.10)); b.box(a, c, y - .10, y + .10, zs - .30, zs + .28, ye, ''); xa, xb = s * 3.10, s * 3.20; A = [(xa, y - .10, zs - .30), (xa, y + .10, zs - .30), (xb, y + .10, zs - .46), (xb, y - .10, zs - .46)]; [b.quad(*(q if (s > 0) == u else q[::-1]), ye, .5) for q, u in ((A, True), ([(px - s * .03, py, pz) for px, py, pz in A][::-1], True))]      # guide arm with its lip
+            for d in (-.045, .045): b.tube([(s * 3.105, y + d, zs + .20), (s * 3.125, y + d, zs + .20)], .018, lk, 6, caps=True)
+    b.bevbox(-1.02, 1.02, yc - .52, yc + .52, zs + .54, zs + .92, hz, .03)
+    for x in (-.62, .62):
+        for y in (yc - .34, yc + .34):
+            b.box(x - .10, x + .10, y - .085, y + .085, zs + .90, zs + 1.20, lk, 'u')
+            with b.at(x, y, zs + 1.12, rx=90): b.lathe([(0, -.055), (.29, -.055), (.25, -.02), (.25, .02), (.29, .055), (0, .055)], dk, 12)
+            for e in (-1, 1): b.tube([(x + e * .27, y, zs + 1.12), (x * 1.8 + e * .20, yc + (y - yc) * 1.7, top)], .024, K.M.black, 4)
+
+
 def gantry():
     """Fixed gantry crane across the road: feet on the upper yard (y = 8.9) and, 4.4 m lower, on the right one (y = -4.7); a box hangs above the riders."""
     b = B('gantry', 19); mn = K.paint('gt_main', WHITE, .20, 81, 1.0, side='u', age=.7, low=0, grain=.4, plates=1.9); dk = K.paint('gt_dark', '#3b4247', .7, 82, 0, side='u', age=.8); wh = K.paint('gt_white', '#e6e2d6', .22, 83, 0, side='u', age=.8, low=0, grain=.6); ye = K.M.yellow; gl = K.cabglass(); hz = K.hazard('gt_hz', seed=2, w=.22); con = S.concrete('gt_con', '#a9a498', stain=.9, seed=84); X, yl, yr, zt = 3.5, 8.9, -4.7, 13.6
@@ -344,7 +365,7 @@ def gantry():
             x = sx * X; b.bevbox(x - .75, x + .75, y - .75, y + .75, z0 - 2.0, z0 + .85, con, .06, 'b'); b.box(x - .62, x + .62, y - .62, y + .62, z0 + .85, z0 + .95, dk, 'u'); K.taper(b, (x, y, z0 + .95), (sx * 2.55, y, zt), (.50, .50), (.74, .74), mn, up=(0, 1, 0)); b.box(x - .47, x + .47, y - .47, y + .47, z0 + .95, z0 + 1.75, hz, 'u')
             K.bolts(b, [(x + dx, y - .52, z0 + .95) for dx in (-.42, .42)], K.M.steel, .05, .10, 'z')
         k = lambda z: X - (X - 2.55) * (z - z0 - .95) / (zt - z0 - .95); zm = z0 + (4.6 if z0 == 0 else 7.6); beam(b, (-k(zm), y, zm), (k(zm), y, zm), .42, .55, mn, caps=False); beam(b, (-k(zm) + .1, y, zm + .2), (0, y, zt - .3), .26, .30, mn, caps=False); beam(b, (k(zm) - .1, y, zm + .2), (0, y, zt - .3), .26, .30, mn, caps=False); b.box(-3.3, 3.3, y - .45, y + .45, zt, zt + .9, mn)
-    y0, y1, zg = -6.6, 11.4, zt + .9; art = Art(18.0, 1.5, 90); art.text('DİKKAT  ASILI YÜK', 9.0, .75, 1.02, '#f4efe2', 'BarlowCondensed-800i', spacing=.05); gd = K.paint('gt_gird', WHITE, .16, 85, 1.0, [(art.lin(), 'l', -y1, -y0, zg, zg + 1.5)], side='l', age=.6, low=0, grain=.4, plates=1.5)
+    y0, y1, zg = -6.6, 11.4, zt + .9; art = Art(18.0, 1.5, 90); art.rect(3.1, .17, 14.9, 1.33, '#1d2226', .05); [art.poly([(x + d, .17), (x + d + .42, .17), (x + d + .92, 1.33), (x + d + .5, 1.33)], '#f0b428') for x in (3.2, 13.0) for d in (0, .78)]; art.text('DİKKAT  ASILI YÜK', 9.0, .75, 1.06, '#fbf7ea', 'BarlowCondensed-800i', spacing=.05, max_width=7.6); gd = K.paint('gt_gird', WHITE, .16, 85, 1.0, [(art.lin(), 'l', -y1, -y0, zg, zg + 1.5)], side='l', age=.08, scr=.2, low=0, grain=.4, plates=1.5, wear=.05)      # a painted board of its own: the letters stay readable on a blue, an orange and a yellow crane
     for sx in (-1, 1): b.box(sx * 2.3 - .34, sx * 2.3 + .34, y0, y1, zg, zg + 1.5, gd if sx < 0 else mn, ''); b.box(sx * 2.3 - .09, sx * 2.3 + .09, y0, y1, zg + 1.5, zg + 1.64, K.M.steel, 'u')
     for y in (y0 + .25, y1 - .25): b.box(-1.96, 1.96, y - .25, y + .25, zg + .25, zg + 1.3, mn); b.box(-2.72, 2.72, y - .27 if y < 0 else y + .25, y - .25 if y < 0 else y + .27, zg, zg + 1.5, hz, '')
     with b.at(-2.66, 0, 0, rot=-90): b.box(-y1, -y0, -.75, 0, zg + 1.42, zg + 1.48, dk); K.rail(b, -y1 + .05, -y0 - .05, -.72, zg + 1.48, ye, 1.0, 1.5, r=.030, toe=False, mid=1)
@@ -356,11 +377,10 @@ def gantry():
     for x in (-2.3, 2.3): [b.box(x - .16, x + .16, yc + d - .34, yc + d + .34, zr, zr + .40, dk, 'u') for d in (-1.4, 1.4)]
     hs = K.clad(K.paint('gt_house', '#e6e2d6', .4, 86, 0, side='u', low=0, age=.9, grain=.4), 'gt_house2', .24, .03, 'y'); b.box(-1.9, 1.5, yc - 1.5, yc + 1.3, zr + .62, zr + 2.5, hs, 'u'); b.box(-2.1, 1.7, yc - 1.7, yc + 1.5, zr + 2.5, zr + 2.62, dk); [b.box(-1.93, -1.9, yc + a, yc + a + .8, zr + 1.3, zr + 2.0, dk, 'r') for a in (-1.1, .1)]; b.box(.2, .9, yc - .5, yc + .5, zr + 2.62, zr + 3.1, wh, 'u')
     x0, x1, a0, a1, z0, z1 = -1.5, .9, 4.6, 6.4, zg - 2.55, zg - .15; b.box(x0, x1, a0, a1, z0, z0 + .7, wh, ''); b.box(x0 - .1, x1 + .1, a0 - .1, a1 + .1, z1, z1 + .14, mn); b.quad((x0, a1, z0 + .7), (x0, a0, z0 + .7), (x0, a0, z1), (x0, a1, z1), gl); b.quad((x0, a0, z0 + .7), (x1, a0, z0 + .7), (x1, a0, z1), (x0, a0, z1), gl); [b.box(x0 - .03, x0 + .05, a - .05, a + .05, z0 + .7, z1, mn, 'btu') for a in (a0 + .05, (a0 + a1) / 2, a1 - .05)]; b.box(-.2, .2, a1, a1 + .3, z0 + .4, zg, mn, 'bt')
-    zb = 9.7; L = K.C20; zs = zb + 2.59; b.box(-2.7, 2.7, yc - .42, yc + .42, zs + .30, zs + .62, ye); [b.box(s * 2.95 - .16, s * 2.95 + .16, yc - 1.2, yc + 1.2, zs + .04, zs + .52, ye) for s in (-1, 1)]; b.box(-.9, .9, yc - .7, yc + .7, zs + .62, zs + 1.15, hz)
-    for x in (-.75, .75): [b.tube([(x, yc + d, zs + 1.1), (x * 1.25, yc + d * 1.2, zr + .36)], .030, K.M.black, 4) for d in (-.55, .55)]
-    k = once('gt_box', lambda: K.Box('gtb', L, 87, 'MARTI', 'marti', 'MRTU 552718 4', '22G1', 1, .3, color='#d9662c')); [untinted(m) for m in (k.side, k.door, k.end, k.p, k.roof, k.cast, k.back, k.under)]
-    with b.at(0, yc, zb): K.container(b, k, L)
-    b.quad((-L / 2, yc + 1.2, zb), (L / 2, yc + 1.2, zb), (L / 2, yc - 1.2, zb), (-L / 2, yc - 1.2, zb), dk); [b.box(x - .06, x + .06, yc - 1.16, yc + 1.16, zb - .02, zb + .10, wh, 't') for x in np.arange(-2.7, 2.8, .6)]; [b.box(-L / 2, L / 2, yc + s * 1.16 - .05, yc + s * 1.16 + .05, zb - .04, zb + .10, k.side, 't') for s in (-1, 1)]
+    zb = 9.7; L = K.C20; zs = zb + 2.59; spreader(b, yc, zs, zr + .36, dk, hz)
+    k = once('gt_box', lambda: K.Box('gtb', L, 87, 'MARTI', 'marti', 'MRTU 552718 4', '22G1', 1, .10, color='#d9662c')); [untinted(m) for m in (k.side, k.door, k.end, k.p, k.roof, k.cast, k.back, k.under)]
+    with b.at(0, yc, zb): K.container(b, k, L); b.quad((-L / 2 + .14, K.HW - .11, .012), (-L / 2 + .14, .11 - K.HW, .012), (-L / 2 + .14, .11 - K.HW, .17), (-L / 2 + .14, K.HW - .11, .17), dk, .5)      # (behind the sill one looked through the box)
+    un, cr = K.paint('gt_under', '#3a4145', .16, 94, 0, side='u', age=.5, low=0), K.paint('gt_cross', '#8f8f88', .20, 95, 0, side='u', age=.6, low=0); b.quad((-L / 2, yc + 1.2, zb), (L / 2, yc + 1.2, zb), (L / 2, yc - 1.2, zb), (-L / 2, yc - 1.2, zb), un); [b.box(x - .06, x + .06, yc - 1.16, yc + 1.16, zb - .02, zb + .10, cr, 't') for x in np.arange(-2.7, 2.8, .45)]; [b.box(-L / 2, L / 2, yc + s * 1.16 - .05, yc + s * 1.16 + .05, zb - .04, zb + .10, k.side, 't') for s in (-1, 1)]
     for y in (-3.4, 3.2, 8.0): b.box(-2.75, -2.45, y - .30, y + .30, zg - .34, zg - .04, dk, ''); b.quad((-2.76, y + .24, zg - .32), (-2.76, y - .24, zg - .32), (-2.76, y - .24, zg - .08), (-2.76, y + .24, zg - .08), K.M.lamp)
     b.lathe([(.12, 0), (.12, .22), (0, .27)], S.flat('l_redlamp', '#d8291f', .3, spec=.9, emit=.4), 8, -2.3, y0 + .3, zg + 1.64)
     with K.own(b, 90):                                                        # the feet from the road side of the right row and from behind the left one; right side and back of the cabin
@@ -394,6 +414,11 @@ def also_seen():
     K_.really_seen = seen
 
 
+def gantry_weight(d):
+    """The end of the box with its doors and the lifting frame, which every rider looks at, and the board three times and twice as fine as the legs."""
+    c = d.V[d.tri].mean(1); n = d.fn[:, 0]; w = np.full(len(c), .80); k = (np.abs(c[:, 0]) < 3.25) & (np.abs(c[:, 1] - 1) < 1.35) & (c[:, 2] > 9.3) & (c[:, 2] < 13.4); w[k] = 1.35; w[k & (n < -.5) & (c[:, 0] < -2.6)] = 2.5; w[(n < -.9) & (c[:, 2] > 14.5) & (c[:, 2] < 16.1)] = 1.55; return w
+
+
 def road_cams(): return np.array([(x, y, z) for x in (-60, -36, -20, -10, -4, 0) for y in (-1.6, 1.0, 3.5) for z in (2.6, 4.5, 8.5)], np.float32)
 
 
@@ -406,7 +431,7 @@ def main():
             continue
         t = time.time(); k = 2 if q.draft else 1; rays = dict(n_sun=4 if q.draft else 8, n_sky=8 if q.draft else 24)
         if name == 'far': also_seen(); ms = [g().mesh() for g in FAR]; print('modelled', {m.name: len(m.tri) for m in ms}, flush=True); r = bake_many(ms, look, 2048 // k, 2048 // k, gap=900.0, cams=far_cams(), weight=far_weight, low=1.0, near=2.5, eye=np.array([(-200, -90, 50), (-120, -60, 20)], np.float32), gloss=3, **rays)
-        else: m = gantry().mesh(); print('modelled', len(m.tri), flush=True); r = [bake(m, look, 1536 // k, 1024 // k, cams=road_cams(), rounded=True, low=1.0, eye=np.array([(-24, -2, 3.8), (-14, 0, 3.8)], np.float32), **rays)]
+        else: m = gantry().mesh(); print('modelled', len(m.tri), flush=True); r = [bake(m, look, 1536 // k, 1024 // k, cams=road_cams(), weight=gantry_weight, rounded=True, low=1.0, eye=np.array([(-24, -2, 3.8), (-14, 0, 3.8)], np.float32), **rays)]
         r = K.slim(r); pickle.dump(r, open(f, 'wb'), 4); done += r; print(name, {m.name: len(m.tri) for m in r}, round(time.time() - t), 's', flush=True)
         if q.view:
             os.makedirs(q.view, exist_ok=True); from PIL import Image; Image.fromarray((np.clip(r[0].rgba[..., :3], 0, 1) * 255).astype(np.uint8)).save(os.path.join(q.view, name + '_picture.png'))
