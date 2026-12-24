@@ -319,7 +319,7 @@ export class Kits {
   solid(material) { for (const [k, m] of this.mats) if (m === material) return this.mats.get(k.replace(/p[12]$/, '')) || m; return material; }
   // The loaded files are no longer needed; every picture keeps its own small WebP in case it is wanted in another size
   release() { for (const f of this.files || []) dropGLB(f); this.files = []; }
-  dispose() { this.rtCards?.dispose(); this.rtBoxes?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of [...M.parts, ...M.skin?.filter((q) => q) || [], ...M.skin1 || []]) p.geometry.dispose(); this.models.clear(); this.mats.clear(); }
+  dispose() { this.rtCards?.dispose(); this.rtBoxes?.dispose(); for (const f of this.files || []) dropGLB(f); for (const m of this.mats.values()) { if (m.uniforms.map.value?.isTexture) m.uniforms.map.value.dispose(); m.dispose(); } for (const M of this.models.values()) for (const p of [...M.parts, ...M.skin?.filter((q) => q) || [], ...M.skin1 || [], ...M.mini || [], ...M.boxed || []]) { p.geometry.dispose(); p.material?.dispose?.(); } this.models.clear(); this.mats.clear(); }
 }
 // The shape of a model seen along X (axis 2) or Z (axis 0): around all its points, with at most `max` corners, within the limits
 function outline(M, axis, [x0, x1, y0, y1], max = 7) {

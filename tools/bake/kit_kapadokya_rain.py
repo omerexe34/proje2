@@ -120,9 +120,21 @@ class Land:
     def around(s, a, seed, sd, f, o=2): return fbm(np.column_stack([np.cos(a).ravel() * f + sd * 3.7, np.sin(a).ravel() * f, np.full(a.size, seed * 1.31)]).astype(np.float32), 1, o, .5, seed * 7 + sd).reshape(a.shape) - .5
     def add(s, z, k=.35): s.h = smax(s.h, z, k) if k else np.maximum(s.h, z); return s
 
-    def cone(s, x, y, H, R, neck, seed=0, curve=1.10, sq=(1, 1), rot=0.0, lobes=.30, k=.35, cap=None, z0=0.0, low=2.0):
-        """Cone with the radius R at the height z0 and `neck` at H, hollow flanks (curve > 1), uneven outline (lobes); cap: radius kept dry by a slab of basalt; low: slope below z0."""
-        r, a = s.polar(x, y, sq, rot); w = 1 + 2.0 * lobes * s.around(a, seed, 1, .9) + 1.4 * lobes * s.around(a, seed, 2, 1.9); t = (r - neck) / np.maximum(R * w - neck, .2); z = z0 + (H - z0) * (1 - np.clip(t, 0, 1) ** (1 / curve)); s.add(np.where(t > 1, z0 - (t - 1) * (R - neck) * low, z), k)
+    def cone(s, x, y, H, R, neck, seed=0, curve=1.10, sq=(1, 1), rot=0.0, lobes=.30, k=.35, cap=None, z0=0.0, low=2.0, facet=0.0):
+        """Cone with the radius R at the height z0 and `neck` at H, hollow flanks (curve > 1), uneven outline (lobes); cap: radius kept dry by a slab of basalt; low: slope below z0.
+        facet: 0 round … 1 broken into upright faces along the joints of the rock, every storey of beds with faces of its own."""
+        r, a = s.polar(x, y, sq, rot); w = 1 + 2.0 * lobes * s.around(a, seed, 1, .9) + 1.4 * lobes * s.around(a, seed, 2, 1.9)
+        def form(w): t = (r - neck) / np.maximum(R * w - neck, .2); return t, z0 + (H - z0) * (1 - np.clip(t, 0, 1) ** (1 / curve))
+        t, z = form(w)
+        if facet:
+            q = np.random.default_rng(seed * 7 + 3); at = [z0 - 9]
+            while at[-1] < H: at.append((z0 if len(at) == 1 else at[-1]) + float(q.uniform(1.1, 2.6)))
+            i = np.searchsorted(np.array(at), z + .28 * s.around(a, seed, 5, 2.2), 'right') - 1; f = np.ones_like(w)
+            for j in range(len(at)):
+                m = i == j
+                if m.any(): n = int(q.integers(5, 8)); g = (np.arange(n) + q.uniform(-.28, .28, n)) / n * 2 * np.pi + q.uniform(0, 6); e = q.uniform(.90, 1.10, n); u = np.min([b / np.maximum(np.cos(a[m] - c), .30) for b, c in zip(e, g)], 0); f[m] = u / 1.06
+            t, z = form(w * (1 + facet * (f - 1)))
+        s.add(np.where(t > 1, z0 - (t - 1) * (R - neck) * low, z), k)
         if cap: s.caps.append((x, y, cap))
         return s
 
@@ -159,14 +171,28 @@ class Land:
         from kit_kapadokya_rock import BEDS, bent
         P = np.column_stack([s.px.ravel(), s.py.ravel(), s.h.ravel()]).astype(np.float32); off = bent(P) - P[:, 2]; z = np.linspace(s.floor - 2, float(s.h.max()) + 3, 4000); q = BEDS.ledge(z, soft) - .4; g = np.abs(np.gradient(s.h, s.d)).max(0); k = step(g, .5, 1.3) * np.clip(.25 + 3.2 * fbm(P * (1, 1, .9), .55, 3, .55, s.seed + 71).reshape(s.h.shape) - 1.0, 0, 1.3); s.h = s.h + a * 2 * np.interp(P[:, 2] + off, z, q).reshape(s.h.shape) * k; return s
 
+    def scree(s, top=.62, seed=0, over=.18, n=1.0, free=()):
+        """What has come down lies round the foot: a heap of sand and stones that leans on the rock up to about `top` metres, stones from a hand to half a metre stick out of it. free: (x, y, radius) in
+        front of doors nothing lies."""
+        from scipy.ndimage import distance_transform_edt
+        r = np.random.default_rng(s.seed * 13 + seed + 4); on = s.h > over; out = distance_transform_edt(~on) * s.d; T = top * (1 + 1.5 * s.n(.42, 2, 41 + seed) + .7 * s.n(1.5, 2, 42 + seed)); keep = np.ones(s.h.shape)
+        for x, y, q in free: keep = np.minimum(keep, step(np.hypot(s.px - x, s.py - y), q * .75, q * 1.35))
+        T = T * keep - .24 * (1 - keep); z = T - .60 * np.minimum(out, 1.5) - 1.5 * np.maximum(out - 1.5, 0) + .07 * s.n(2.6, 3, 43 + seed); peb = np.zeros(s.h.shape); h0 = s.h
+        I, J = np.nonzero((z > h0 - .05) & (out < 1.9) & (keep > .5)); m = int(n * len(I) * s.d ** 2 * 5.0)
+        for k in (r.choice(len(I), min(m, len(I)), replace=False) if len(I) else ()):
+            i, j = I[k], J[k]; e = .055 + .30 * r.random() ** 3.2; w = int(np.ceil(e * 1.3 / s.d)) + 1; a, b, c, d = max(0, i - w), min(s.ny, i + w + 1), max(0, j - w), min(s.nx, j + w + 1); X, Y = s.px[a:b, c:d] - s.px[i, j], s.py[a:b, c:d] - s.py[i, j]; t = r.uniform(0, 6.3); u, v = X * np.cos(t) + Y * np.sin(t), (-X * np.sin(t) + Y * np.cos(t)) * r.uniform(1.1, 1.7); g = np.arange(6) * np.pi / 3 + r.uniform(-.35, .35, 6)
+            q = np.max([(u * np.cos(x) + v * np.sin(x)) / (e * f) for x, f in zip(g, r.uniform(.72, 1.05, 6))], 0); lid = (z[i, j] - .25 * e) + e * r.uniform(.75, 1.15) * np.minimum(1.0, (1.12 - q) * 2.6) + (u * r.uniform(-.3, .3) + v * r.uniform(-.3, .3)); hit = (lid > z[a:b, c:d]) & (q < 1.05); z[a:b, c:d] = np.where(hit, lid, z[a:b, c:d]); peb[a:b, c:d] = np.where(hit, .04 + .96 * r.random(), peb[a:b, c:d])
+        s.h = np.maximum(h0, z); s.tal = gaussian_filter(np.clip((z - h0) / .10 + .5, 0, 1), .5); s.peb = np.where(z > h0, peb, 0); return s
+
     def finish(s, sun, form=.10, soft=.05):
         """What the model and its paint need. sun: direction of the light; form: rounding of what becomes triangles (metres)."""
         s.g = gaussian_filter(s.h, .45); s.form = gaussian_filter(s.h, form / s.d); f = np.clip((np.log10(np.maximum(s.A, s.d ** 2)) - np.log10(s.d ** 2) - .6) / 2.6, 0, 1); s.flow = gaussian_filter(f, .6); s.dent = gaussian_filter(s.g, .11 / s.d) - s.g; s.hollow = gaussian_filter(s.g, .45 / s.d) - s.g; s.gx, s.gy = np.gradient(s.g, s.d)[::-1]; s.lit = gaussian_filter(_sun(s.g, s.d, float(sun[0]), float(sun[1]), float(sun[2]), soft, 2.4), .5); s.sky = gaussian_filter(_sky(s.g, s.d, .9), .5); return s
 
     def weather(s, sun, time=1.6, fine=.35, benches=.16, **kw):
-        """Everything in one go: the great channels, twice as many points, the small ones, the beds."""
-        s.rain(time, **kw); s.finer(2); s.rain(fine, 25, .0002, rough=.03, wild=.3, seed=1, guard=kw.get('guard', 3.2), mask=kw.get('mask')); s.benches(benches) if benches else None; return s.finish(sun)
+        """Everything in one go: the great channels, twice as many points, the small ones, the beds (edge: how worn their steps are), the scree at the foot (foot: see scree())."""
+        foot, edge = kw.pop('foot', None), kw.pop('edge', .22); s.rain(time, **kw); s.finer(2); s.rain(fine, 25, .0002, rough=.03, wild=.3, seed=1, guard=kw.get('guard', 3.2), mask=kw.get('mask')); s.benches(benches, edge) if benches else None; s.scree(**foot) if foot else None; return s.finish(sun)
 
+    def pick(s, name, x, y): i, j = np.clip(np.round((np.asarray(y) - s.y0) / s.d).astype(int), 0, s.ny - 1), np.clip(np.round((np.asarray(x) - s.x0) / s.d).astype(int), 0, s.nx - 1); return getattr(s, name)[i, j]
     def at(s, name, x, y):
         """Value of a field ('g' height, 'form' height without the finest relief, 'flow', 'dent' …) at points or at one place."""
         x, y = np.asarray(x, float), np.asarray(y, float); r = map_coordinates(getattr(s, name), [(np.atleast_1d(y) - s.y0) / s.d, (np.atleast_1d(x) - s.x0) / s.d], order=1, mode='nearest'); return r if x.ndim or y.ndim else float(r[0])
