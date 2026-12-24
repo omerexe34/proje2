@@ -460,9 +460,22 @@ async function light(src, [err, fine, chest]) {
     }
     const raw = p.slice(), F = new Uint32Array(X.subarray(0, T.full[1])), mouth = ['shout', 'laugh'].map((n) => g.morphAttributes.position?.[m.morphTargetDictionary?.[n]]).filter(Boolean);
     for (let i = 0; i < k * 3; i++) p[i] += (p[i] - c[i % 3] / sum) * f[i / 3 | 0];          // (the simplifier is shown a larger head and chest: the same error is a smaller one there)
-    await breath(); const [Q] = S.simplifyWithAttributes(F, p, 3, a, w, [0.002, 0.002, 0.002, 0.5, 0.5, ...D.flatMap(() => [1, 1, 1])], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!Q.length) continue;
-    await breath(); const R = mouth.length ? mend(F, Q, raw, a, w, mouth, g.attributes._rough) : Q, I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
+    await breath(); const [skin, hair] = locks(F, raw, a, w, k), [Q] = S.simplifyWithAttributes(skin, p, 3, a, w, [0.002, 0.002, 0.002, 0.5, 0.5, ...D.flatMap(() => [1, 1, 1])], cut, 0, err, ['ErrorAbsolute', 'Permissive']); if (!Q.length) continue;
+    await breath(); let R = mouth.length ? mend(F, Q, raw, a, w, mouth, g.attributes._rough) : Q; if (hair.length) { const q = new Uint32Array(R.length + hair.length); q.set(R); q.set(hair, R.length); R = q; } const I = new X.constructor(X.length + R.length); I.set(X); I.set(R, X.length); g.setIndex(new THREE.BufferAttribute(I, 1)); T.ride = [X.length, R.length];
   }
+}
+// The dog's locks of hair (folk_coat.py: three triangles on five points of their own, all with the normal of the skin they grow on). The simplifier can leave out no piece and
+// would keep every one: the light list has every second lock, as one triangle from its root to its tip. → [the rest, the light locks]
+function locks(F, p, a, w, k) {
+  const up = new Uint32Array(k), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, by = new Map(), far = (i, j) => Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]), skin = [], hair = []; let c = 0; for (let i = 0; i < k; i++) up[i] = i;
+  for (let t = 0; t < F.length; t += 3) for (let q = 1; q < 3; q++) { const i = top(F[t]), j = top(F[t + q]); if (i !== j) up[j] = i; }
+  for (let t = 0; t < F.length; t += 3) { const r = top(F[t]), l = by.get(r); if (l) l.push(t); else by.set(r, [t]); }
+  for (const l of by.values()) {
+    const n = new Map(); if (l.length === 3) for (const t of l) for (let q = 0; q < 3; q++) n.set(F[t + q], (n.get(F[t + q]) || 0) + 1); const all = [...n.keys()], mid = all.find((i) => n.get(i) === 3), ends = all.filter((i) => n.get(i) === 1);
+    if (all.length !== 5 || mid === undefined || ends.length !== 2 || !all.every((i) => [0, 1, 2].every((q) => a[i * w + q] === a[mid * w + q]))) { for (const t of l) skin.push(F[t], F[t + 1], F[t + 2]); continue; }
+    if (c++ % 2) continue; const own = ends.map((e) => { const t = l.find((u) => F[u] === e || F[u + 1] === e || F[u + 2] === e), o = [F[t], F[t + 1], F[t + 2]]; return [o, far(e, o.find((i) => i !== e && i !== mid))]; }), root = own[0][1] < own[1][1] ? 0 : 1; for (const i of own[root][0]) hair.push(i === mid ? ends[1 - root] : i);          // (the root is the short side)
+  }
+  return hair.length ? [new Uint32Array(skin), hair] : [F, hair];
 }
 // A light triangle of the face that lies well at rest can turn its back when the mouth opens, and the dark of the mouth is seen through the
 // cheek: at such places the full triangles of the skin are drawn as well
