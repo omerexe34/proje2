@@ -198,7 +198,7 @@ export class RiderAnimator {
     P.elbowR.set(-0.35, 0.30, 1); P.elbowL.set(-0.35, 0.30, -1);
     const kn = 0.24 + dn * 0.34; P.kneeR.set(1, 0.3, kn); P.kneeL.set(1, 0.3, -kn);
     // in a curve the bike leans more than the body: head level, outer elbow up, inner knee open
-    if (S.lateral) { const l = S.lateral, a = Math.abs(l), r = l > 0; P.hips.z -= 0.16 * l; P.torsoRoll -= 0.35 * l; P.headRoll -= 0.75 * l; P.headYaw -= 0.5 * l; (r ? P.elbowL : P.elbowR).y += a * 0.45; (r ? P.elbowR : P.elbowL).y -= a * 0.35; (r ? P.kneeR : P.kneeL).z += Math.sign(l) * a * 0.7; }
+    if (S.lateral) { const l = S.lateral, a = Math.abs(l), r = l > 0; P.hips.z -= 0.10 * l; P.torsoRoll -= 0.25 * l; P.headRoll -= 0.75 * l; P.headYaw -= 0.5 * l; (r ? P.elbowL : P.elbowR).y += a * 0.45; (r ? P.elbowR : P.elbowL).y -= a * 0.35; (r ? P.kneeR : P.kneeL).z += Math.sign(l) * a * 0.7; }
     P.elbowR.normalize(); P.elbowL.normalize(); P.kneeR.normalize(); P.kneeL.normalize(); this._seat(); if (S.idle) this._idleBase(S.idle); if (S.sad) this._sad(S.sad);
     // ---- the bike under him, then hands and feet on it, then what the trick does with them ---------------------
     if (T) T.bike(B, S, k, S.e, S.u);
@@ -221,7 +221,8 @@ export class RiderAnimator {
     let rx = 0, ry = 0; for (let i = 0; i < 4; i++) { const a = lerp(P.hipPitch, P.chestPitch, BEND[i]), c = Math.cos(a), s = Math.sin(a); rx += b[i * 2] * c + b[i * 2 + 1] * s; ry += b[i * 2 + 1] * c - b[i * 2] * s; }      // from the hip joint to the shoulder joint
     for (let i = 0; i < 2; i++) { const dx = P.hips.x + rx - wx, dy = P.hips.y + ry - wy, d = Math.hypot(dx, dy, wz), n = i && w < 1 ? 0 : w * give(len - d, i ? 0 : 0.05); if (n < 1e-4) break;
       const t = Math.min(0.5, n / Math.max(0.15, (rx * dy - ry * dx) / d)), c = Math.cos(t), s = Math.sin(t), x = rx * c - ry * s; ry = rx * s + ry * c; rx = x; P.hipPitch -= t; P.chestPitch -= t; }
-    const c = Math.cos(view), s = Math.sin(view), e = w * give((HIGH[0] + HIGH[1] * k) * sc - (P.hips.y + ry - G.y) * c - (P.hips.x + rx - G.x) * s, 0.05); P.hips.x += e * s; P.hips.y += e * c;
+    const tip = 0.25 * (Math.sqrt(S.lateral * S.lateral + 0.01) - 0.1);      // (a bike that leans lifts the grip of the outer hand up to his elbow: he stands a little taller in curves)
+    const c = Math.cos(view), s = Math.sin(view), e = w * give((HIGH[0] + HIGH[1] * k) * sc + tip - (P.hips.y + ry - G.y) * c - (P.hips.x + rx - G.x) * s, 0.05); P.hips.x += e * s; P.hips.y += e * c;
   }
 
   // However hard the blow: he lands on the saddle at the lowest, not in it, and behind it the tyre leaves no room at all (half of its way up is kept free, so that a hard landing does not throw him up in one picture)
