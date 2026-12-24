@@ -905,7 +905,7 @@ def p_linkage():
     ax = [thru(cm(-34, -2.2), cm(-8, -1.0))]; yield 'Link', 'PAINT_Frame', cat([*[paint(CHAIN_SKIN(s).pick(~under(CHAIN_SKIN(s))), 0, ax) for s in (1, -1)], solid(g_yoke()[0])])
     yield 'Link', 'Ano', g_link_metal()
     yield 'Rocker', 'PAINT_Frame', cat([paint(f(s), 0, [thru(U2_, E1)]) for f in (ROCKER, LUG) for s in (1, -1)])
-    yield 'Rocker', 'Ano', cat([pair(ring_on(K, .0138, .0232, .0132)), g_eye_caps()])
+    yield 'Rocker', 'Ano', cat([pair(ring_on(K, .0138, .0232, .0112)), g_eye_caps()])
 
 
 def p_shock():
@@ -1018,7 +1018,7 @@ def main():
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}
     for k in sorted(bucket): print('   ', k, bucket[k].tris)
-    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None, marks=lambda n, m, uv: (m == 'PAINT_Frame') & (uv[:, 1] > .2501)); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
+    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None, marks=lambda n, m, uv: (m == 'PAINT_Frame') & (uv[:, 1] > .2501)); FK.slim(os.path.join(B.ROOT, a.out)); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
 
 
 if __name__ == '__main__': main()

@@ -224,17 +224,25 @@ async function press(rig, list, limbs, what, vest, names, go) {
 
 // A long braid lies on the back plate and the neck brace instead of running through them: before every step of the rider's own tail simulation its points
 // are moved out of the gear (profile of the back along the spine, measured in the rest pose, carried by the chest bone)
+const ALONG = [1, 0.35, 0.7], OFF = [0.045, 0.08, 0.2, 0.4], ASIDE = [0.03, 0.07, 0.2, 0.4], BACK = [16, 9, 2, 0];      // how far its points may stand off the back and to the side (m), how fast they come back to it (1/s): the upper part lies, the lower third swings
 function guardTail(rig, list) {
-  if (!rig.tail?.length || !list.length) return null; const STEP = 0.02, back = [], own = rig.updateTail, chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), p = V(), o = V(), root = V(), H = V(), GAP = 0.033;
-  for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); for (const j of [k - 1, k, k + 1]) back[j] = Math.min(back[j] ?? 0, P.getX(i)); } }
-  rig.updateTail = function (dt, wind) {
-    if (this.tailReady) { chest.updateWorldMatrix(true, false); W.multiplyMatrices(chest.matrixWorld, inv); M.copy(W).invert(); root.setFromMatrixPosition(this.tail[0].matrixWorld);
-      for (let k = 0; k < 3; k++) this.tl.forEach((t, i) => { const from = i ? this.tl[i - 1].p : root, L = this.rest[this.tail[i].name].len; if (k) { o.copy(t.p); p.copy(t.p).sub(from).setLength(L).add(from); t.o.add(p).sub(o); t.p.copy(p); }
-        p.copy(t.p).applyMatrix4(M); let x = back[Math.floor(p.y / STEP)] ?? 0; if (i) { H.copy(from).applyMatrix4(M); for (const y of [0.3, 0.65]) x = Math.min(x, back[Math.floor((H.y + (p.y - H.y) * y) / STEP)] ?? 0); }
-        if (x === 0 || Math.abs(p.z) > 0.15 || p.x < x - GAP) return; p.x = x - GAP; t.p.copy(p.applyMatrix4(W)); t.o.applyMatrix4(M).setX(x - GAP).applyMatrix4(W); }); }
-    own.call(this, dt, wind);
+  if (!rig.tail?.length || !list.length) return null; const STEP = 0.01, back = [], chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), M0 = new THREE.Matrix4(), W0 = new THREE.Matrix4(), r = V();
+  for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); back[k] = Math.min(back[k] ?? 0, P.getX(i)); } }
+  for (let k = 1; k < back.length - 1; k++) back[k] ??= Math.min(back[k - 1] ?? 0, back[k + 1] ?? 0);
+  if (!back.length) return null; let lo = 0; while (lo < back.length - 1 && !back[lo]) lo++; const at = (y) => back[Math.max(lo, Math.min(back.length - 1, Math.floor(y / STEP)))], go = V(), o0 = V();
+  // The braid lies on the plate and does not stand off it: every joint half as far from it as the braid is thick, with some air; the middle of a piece may touch, and what is missing there is shared by both of its ends.
+  // Where it lies it rubs: the upper part goes with the back, the lower third swings.  (T: the points of the braid, root: where it leaves the head, k: which round of the step this is, last: the last one)
+  rig.tailGuard = (T, root, k, last, dt) => {
+    if (!k) { M0.copy(M); W0.copy(W); chest.updateWorldMatrix(true, false); W.multiplyMatrices(chest.matrixWorld, inv); M.copy(W).invert(); const a = W.elements, b = W0.elements; if (Math.abs(a[12] - b[12]) + Math.abs(a[13] - b[13]) > 1) { M0.copy(M); W0.copy(W); } } r.copy(root).applyMatrix4(M); for (const t of T) { t.p.applyMatrix4(M); if (!k) t.on = false; }
+    for (let i = 0; i < T.length; i++) { const t = T[i], p = t.p, q = i ? T[i - 1].p : r, j = Math.min(i, 3);
+      if (!k && BACK[j]) { const w = 1 - Math.exp(-BACK[j] * dt); go.set((at(p.y) - 0.019 - p.x) * w, (q.y - 0.95 * t.r.len - p.y) * w, (r.z - p.z) * w); p.add(go); t.o.add(go.applyMatrix4(W).sub(o0.setFromMatrixPosition(W))); }
+      p.x = Math.max(p.x, at(p.y) - OFF[j]); p.z = Math.max(r.z - ASIDE[j], Math.min(r.z + ASIDE[j], p.z)); if (i < 2) p.y = Math.min(p.y, q.y - 0.5 * t.r.len); }
+    for (let i = 0; i < T.length; i++) { const p = T[i].p, u = i > 0, q = u ? T[i - 1].p : r; if (Math.abs(p.z) > 0.15) continue;
+      for (const s of ALONG) { const x = back[Math.floor((q.y + (p.y - q.y) * s) / STEP)]; if (!x) continue; const out = x - (s < 1 ? 0.013 : 0.019) - q.x - (p.x - q.x) * s; if (out >= 0) continue; T[i].on = true;
+        if (s === 1) p.x += out; else if (u) { const w = out / (s * s + (1 - s) * (1 - s)); p.x += w * s; q.x += w * (1 - s); } else p.x += out / Math.max(s, 0.6); } }
+    for (let i = 0; i < T.length; i++) { const t = T[i], h = i < 2 ? 0.3 : 0.08; if (last && t.on) { t.o.applyMatrix4(M0); t.o.x = t.p.x; t.o.y += (t.p.y - t.o.y) * h; t.o.z += (t.p.z - t.o.z) * h; t.o.applyMatrix4(W0); } t.p.applyMatrix4(W); }
   };
-  return () => { delete rig.updateTail; };
+  return () => { rig.tailGuard = null; };
 }
 
 export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck, knee, elbow, pack, colors = {} } = {}, base = 'assets/') {

@@ -29,6 +29,7 @@ function basis(out, dir, pole) {
 }
 
 const CHAIN = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'], SPINE = [0, 0.35, 0.75, 1];
+const AIR = [0.2, 0.3, 0.5, 0.8];                                  // how much of the wind of the ride each piece of a braid takes: close to the back it is calm
 
 export class RiderRig {
   constructor(gltfScene) {
@@ -269,13 +270,15 @@ export class RiderRig {
     const head = this.bones.head; head.updateWorldMatrix(true, false);
     const first = this.tail[0]; first.updateWorldMatrix(true, false);
     const root = _a.setFromMatrixPosition(first.matrixWorld), T = this.tl, h = Math.min(dt, 1 / 30);
+    const was = this._tailAt || (this._tailAt = V()); if (!this.tailReady) was.copy(root); _c.copy(root).sub(was); was.copy(root); const calm = Math.pow(0.93, h * 60), on = dt > 1e-4, go = on && this.tailReady ? Math.min(dt / (this._tailH || dt), 6) : 1; if (on) this._tailH = dt;      // it swings out against the head it hangs on, not against the street; pictures come in uneven steps: its way is measured by the time (it was thrown over the helmet by every short picture after a long one)
     for (let i = 0; i < T.length; i++) {
       const t = T[i]; if (!this.tailReady) { t.p.copy(root).add(_b.set(-0.3, -1, 0).normalize().multiplyScalar(t.r.len * (i + 1))); t.o.copy(t.p); }
-      _b.copy(t.p).sub(t.o).multiplyScalar(0.985); t.o.copy(t.p); t.p.add(_b); t.p.y -= 9.8 * h * h; if (wind) t.p.addScaledVector(wind, h * h);
+      if (!on) { t.p.add(_c); t.o.add(_c); continue; }
+      _b.copy(t.p).sub(t.o).multiplyScalar(go).sub(_c).multiplyScalar(calm).add(_c); t.o.copy(t.p); t.p.add(_b); t.p.y -= 9.8 * h * h; if (wind) t.p.addScaledVector(wind, h * h * AIR[Math.min(i, 3)]);
     }
     this.tailReady = true;
     const hc = _d.setFromMatrixPosition(this.anchor.headCenter ? this.anchor.headCenter.matrixWorld : head.matrixWorld);
-    for (let k = 0; k < 4; k++) for (let i = 0; i < T.length; i++) {
+    for (let k = 0; k < 4; k++) { for (let i = 0; i < T.length; i++) {
       const t = T[i], prev = i ? T[i - 1].p : root;
       if (i) {                                                         // hair does not kink: at most 50° from one piece to the next, the rest of the bend goes on along the braid
         const a = i > 1 ? T[i - 2].p : root, c = t.p, x = prev.x - (a.x + c.x) / 2, y = prev.y - (a.y + c.y) / 2, z = prev.z - (a.z + c.z) / 2, s = Math.sqrt(x * x + y * y + z * z), most = 0.21 * (t.r.len + T[i - 1].r.len);
@@ -284,7 +287,7 @@ export class RiderRig {
       _b.copy(t.p).sub(prev); const d = _b.length() || 1e-6; t.p.copy(prev).addScaledVector(_b, t.r.len / d);
       _e.copy(t.p).sub(hc); if (_e.lengthSq() < 0.0225) t.p.copy(hc).addScaledVector(_e.normalize(), 0.15);
       if (this.floor) t.p.y = Math.max(t.p.y, this.floor(t.p.x, t.p.y) + 0.02);      // in a fall the braid lies on the ground
-    }
+    } this.tailGuard?.(T, root, k, on && k === 3, on ? h : 0); }                       // out of the back plate and the neck brace (bodygear.js)
     // Every piece goes on from the one before it by the shortest way: no twist, a braid that points straight back is not wrung
     head.getWorldQuaternion(_qa); _qb.copy(this.rest.head.q).invert().premultiply(_qa);
     for (let i = 0; i < T.length; i++) {
