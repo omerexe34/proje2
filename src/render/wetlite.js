@@ -81,7 +81,7 @@ ${SKY}
   #ifdef SEE
     const mediump float FILM = 0.015, RELIEF = 1.0; const mediump vec2 SHORE = vec2( 0.45, 1.5 ), SOAK = vec2( 1.3, 0.97 );
   #else
-    const mediump float FILM = 0.04, RELIEF = 1.5; const mediump vec2 SHORE = vec2( 0.05, 0.55 ), SOAK = vec2( 1.06, 0.682 );
+    const mediump float FILM = 0.04, RELIEF = 1.5; const mediump vec2 SHORE = vec2( 0.05, WET > 1 ? 0.95 : 0.55 ), SOAK = vec2( 1.06, 0.682 );
   #endif
 #else
   const mediump float RELIEF = 1.0;
@@ -125,7 +125,12 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     g.a = 0.0;      // no trail of earth is polished: the chip leaves out whatever belongs to that
   #endif
   // relief: joints are dark in the shade, the tops of the stones are not. The water fills the hollows first (uRough: how much of the relief really is one)
-  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = g.r * 6.0 - 3.0 - h * ( uRough * RELIEF );
+  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), level = h;
+  #if WET > 1 && !defined( MUD )
+    // the water follows the stones and not their grain: the same picture once more, blurred to the width of a finger. So every stone is an island with a soft shore, and no flaking paint
+    if( g.r > 0.2 ) { mediump vec4 b = texture2D( tile, vUv, 3.5 ); level = clamp( ( dot( b.rgb, vec3( 0.35, 0.45, 0.20 ) ) * b.a - uRel.x ) * uRel.y * 1.6 + 0.4, - 1.2, 1.2 ); }
+  #endif
+  mediump float deep = g.r * 6.0 - 3.0 - level * ( uRough * RELIEF );
   mediump float dist = vRay.w; highp vec2 p = vP.xz; mediump vec2 n = vec2( 0.0 );      // n: slope of the surface against the street
   #ifdef MUD
     mediump float mud = 0.0, rut = 0.0; mediump vec4 lump = vec4( 0.5 ); deep += 0.80 * h * uRough;
@@ -152,7 +157,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   // wet stone: darker and stronger in colour, darker still below the water
   mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ), ripple = 0.0; mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a - DEEP * pool ) * mix( vec3( 1.0 ), uWetK.yzw, damp + WARM * pool );
   #ifdef MUD
-    { mediump vec3 e = uMudC * ( l / max( tone, 0.08 ) ); w = mix( w, e * ( ( 1.0 + 0.26 * h - 0.30 * rut ) * clamp( 1.0 + 1.5 * dot( n, uGlit.xz ) * ( 0.4 + 0.6 * sun ), 0.72, 1.3 ) ), 0.88 * mud ); w = mix( w, e * MUDPOOL, pool * min( g.g * 4.0, 1.0 ) * ease( ( deep + 0.4 ) * 0.4167 ) ); }
+    { mediump vec3 e = uMudC * ( l / max( tone, 0.08 ) ); w = mix( w, e * ( ( 1.0 + 0.40 * h - 0.30 * rut ) * clamp( 1.0 + 2.2 * dot( n, uGlit.xz ) * ( 0.55 + 0.45 * sun ), 0.60, 1.4 ) ), 0.78 * mud ); w = mix( w, e * MUDPOOL, pool * min( g.g * 4.0, 1.0 ) * ease( ( deep + 0.4 ) * 0.4167 ) ); }
   #endif
   // what is mirrored: clear in the water, dull on damp and on polished stones. Only water and mud need rays of their own
   highp vec3 r = vRay.xyz, v = vec3( 0.0, - 1.0, 0.0 ); mediump vec3 m = vDamp.rgb; mediump float f = vDamp.a, cs = 1.0, az = vSun.x * vSun.x, wide = vSun.y; mediump vec4 wv = vec4( 0.0 );
@@ -219,7 +224,8 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     mediump float dull = 0.32 + 0.25 * h;
   #endif
   #if WET > 1
-    mediump vec4 q = fronts( vP, r, dist, pool, ripple ); mediump float b = pool < 0.5 ? 0.0 : max( q.r, max( q.g, q.b ) ); b *= b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
+    mediump vec4 q = fronts( vP, r + vec3( ( 0.030 * wv.x + 0.022 * wv.z ) * pool, 0.0, 0.0 ), dist, pool, ripple );      // (the waves carry the edges of houses and posts to and fro: a straight one would be a line across the water)
+    mediump float b = pool < 0.5 ? 0.0 : max( q.r, max( q.g, q.b ) ); b *= b; m = q.rgb * ( 1.0 + uLamp * b * b ) + m * ( 1.0 - q.a );
     #ifdef MUD
       m = mix( m, dot( m, vec3( 0.3, 0.5, 0.2 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.75 * mud * ( 1.0 - pool ) );
     #endif
@@ -231,11 +237,13 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #endif
   // (where the water only stands in the joints or in the grain of the concrete, the stones around it hide the sky: without this every shore was a net of white scribbles)
   #ifdef MUD
-    const mediump float open = 1.0;
+    #define MUDGLOSS MUDSHINE * clamp( 1.35 - 1.8 * lump.b, 0.15, 1.0 )
+    const mediump float open = 1.0;      // (mud: the water stands between the lumps, their backs are dull. An even gloss was a sheet of grey plastic)
   #else
+    #define MUDGLOSS MUDSHINE
     mediump float open = mix( dull, 1.0, ease( g.r * 3.6 - 1.25 ) );
   #endif
-  f *= mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), open, pool ); mediump vec3 o = mix( w * w, m * m, f );
+  f *= mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDGLOSS, mud ), open, pool ); mediump vec3 o = mix( w * w, m * m, f );
   // the sun: a dull glare on damp stones, brighter on their edges that face it; on water a soft path of light broken by the waves, and in it a few sparks
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
     mediump float glare = max( 1.0 - 3.9 * az, 0.0 ); glare *= glare; glare *= glare;

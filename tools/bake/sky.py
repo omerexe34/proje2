@@ -114,13 +114,17 @@ def directions(w, h, jx=.5, jy=.5):
 
 # the air of every look. heap: clouds with a shape (see `heaps`); without it a layer of noise clouds: height, thickness, cover, size, density. high: thin high clouds (fire: their own light, colour and strength)
 SKY = {
-    'balat': dict(heap=dict(seed=3, spot=3, n=8., size=(420., 1300.), base=1150., tall=(.55, 1.1), kinds=9), high=.4, seed=3), 'mardin': dict(heap=dict(seed=5, spot=5, n=5., size=(300., 900.), base=1900., tall=(.28, .55), kinds=9, near=8000.), high=.85, seed=5),
+    'balat': dict(heap=dict(seed=3, spot=3, n=8., size=(420., 1300.), base=1150., tall=(.55, 1.1), kinds=9), high=.4, seed=3), 'mardin': dict(heap=dict(seed=7, spot=376, n=5., size=(560., 1700.), base=1350., tall=(.45, .85), kinds=9, near=4600., lit=(170., 52.), k=22.), high=.75, seed=5),
     'liman': dict(heap=dict(seed=7, spot=4, n=9., size=(480., 1500.), base=1050., tall=(.55, 1.05), kinds=9), high=.4, seed=4, cov=.52, h=(1000, 2600), S=6600, k=.032, off=(3000, 9000)), 'uludag': dict(heap=dict(seed=9, spot=7, n=7., size=(380., 1200.), base=1400., tall=(.55, 1.1), kinds=9), high=.6, seed=7),
     'istanbul': dict(heap=dict(seed=11, spot=5, n=5., size=(900., 2600.), base=1500., tall=(.22, .40), kinds=9, near=7000., k=20.), high=.35, seed=5),
 }
 
 
-def air(look): return {**SKY[look.base], **look.d.get('air', {})}
+# (Midyat's own clouds were small and lit from behind: like those of Mardin now, in other places, whatever looks.json says)
+MINE = {'midyat': dict(heap=dict(seed=7, spot=183, n=4., size=(800., 2100.), base=1500., tall=(.36, .70), kinds=9, near=5200., lit=(160., 48.), k=22.))}
+
+
+def air(look, name=''): return {**SKY[look.base], **look.d.get('air', {}), **MINE.get(name, {})}
 
 
 def heaps(c, f, L, rng):
@@ -177,7 +181,7 @@ def main():
 
 
 def main_(name, draft, o):
-    t = time.time(); look = Look(name); d = air(look); k = 4 if draft else 1 if d.get('heap') else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, d, (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
+    t = time.time(); look = Look(name); d = air(look, name); k = 4 if draft else 1 if d.get('heap') else 2; w, h = SIZE[0] // k, SIZE[1] // k; img = paint(look, d, (w, h), steps=40 if draft else 96); print(f'{time.time() - t:.0f} s', flush=True)
     from scipy import ndimage as nd
     s = .8 if k > 1 else .5; img = np.stack([nd.gaussian_filter(img[..., c], s) for c in range(3)], -1); im = Image.fromarray((tone(img, look.exposure) * 255 + .5).astype(np.uint8))
     im = im.resize(SIZE, Image.BICUBIC); p = np.asarray(im, np.float32) / 255
