@@ -280,8 +280,8 @@ export class RiderRig {
     const hc = _d.setFromMatrixPosition(this.anchor.headCenter ? this.anchor.headCenter.matrixWorld : head.matrixWorld);
     for (let k = 0; k < 4; k++) { for (let i = 0; i < T.length; i++) {
       const t = T[i], prev = i ? T[i - 1].p : root;
-      if (i) {                                                         // hair does not kink: at most 50° from one piece to the next, the rest of the bend goes on along the braid
-        const a = i > 1 ? T[i - 2].p : root, c = t.p, x = prev.x - (a.x + c.x) / 2, y = prev.y - (a.y + c.y) / 2, z = prev.z - (a.z + c.z) / 2, s = Math.sqrt(x * x + y * y + z * z), most = 0.21 * (t.r.len + T[i - 1].r.len);
+      if (i) {                                                         // hair does not kink: at most 30° from one piece to the next, the rest of the bend goes on along the braid
+        const a = i > 1 ? T[i - 2].p : root, c = t.p, x = prev.x - (a.x + c.x) / 2, y = prev.y - (a.y + c.y) / 2, z = prev.z - (a.z + c.z) / 2, s = Math.sqrt(x * x + y * y + z * z), most = 0.13 * (t.r.len + T[i - 1].r.len);
         if (s > most) { const e = 0.5 * (s - most) / s; prev.x -= x * e; prev.y -= y * e; prev.z -= z * e; c.x += x * e; c.y += y * e; c.z += z * e; _b.copy(prev).sub(a); prev.copy(a).addScaledVector(_b, T[i - 1].r.len / (_b.length() || 1e-6)); }
       }
       _b.copy(t.p).sub(prev); const d = _b.length() || 1e-6; t.p.copy(prev).addScaledVector(_b, t.r.len / d);

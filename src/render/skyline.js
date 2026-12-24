@@ -61,16 +61,26 @@ export class Layers {
 
 // The middle distance (60 m … 1.5 km): copies of baked models that share one picture, merged into one mesh that stays put. One draw call, real parallax,
 // its own haze (H: most, distance in metres) that meets the haze of the painted sky. mirror: the same things seen in the water at that height, a second call.
-const FAR_VS = `attribute vec3 tint; varying vec2 vUv; varying vec3 vTint; varying vec4 vF; uniform vec2 H; uniform vec3 uFogC, uFogSun, uFogSunC; uniform vec4 uFogQ;
+const FAR_VS = `attribute vec3 tint; varying vec2 vUv;
+  #ifdef MIRROR
+    varying highp vec3 vS;
+  #endif
+  varying vec3 vTint; varying vec4 vF; uniform vec2 H; uniform vec3 uFogC, uFogSun, uFogSunC; uniform vec4 uFogQ;
   void main(){ vec3 p = position; vec3 v = p - cameraPosition; float d = length( v ), f = H.x * ( 1.0 - exp( - d / H.y ) ); vUv = uv; vTint = tint; vF = vec4( mix( uFogC, uFogSunC, pow( max( dot( v / d, uFogSun ), 0.0 ), uFogQ.x ) * uFogQ.y ) * f, f );
   #ifdef MIRROR
-    p.y = 2.0 * MIRROR - p.y; vF.w = MIRROR - p.y;
+    p.y = 2.0 * MIRROR - p.y; vF.w = MIRROR - p.y; vS = p - cameraPosition;
   #endif
   gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`, FAR_FS = `varying vec2 vUv; varying vec3 vTint; varying vec4 vF; uniform sampler2D map; uniform vec3 deep;
+  #ifdef MIRROR
+    varying highp vec3 vS; uniform highp float uTime;
+  #endif
   ${MOOD}
   void main(){ vec4 t = texture2D( map, vUv ); vec3 c = t.rgb * mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 2.0, 0.0, 1.0 ) ); c = mood( c );
   #ifdef MIRROR
-    if( vF.w < 0.0 ) discard; gl_FragColor = vec4( mix( deep, c, 0.55 ), 0.62 * exp( - vF.w / 22.0 ) );
+    if( vF.w < 0.0 ) discard;
+    // the waves tear the image into rows, the more the higher the thing stands above the water (a hull had edges as straight as on a pond in the middle of waves). w: where the look meets the water
+    highp vec2 w = cameraPosition.xz + vS.xz * ( ( MIRROR - cameraPosition.y ) / min( vS.y, - 0.1 ) ); highp float n = 0.5 * sin( w.x * 0.61 + 1.9 * sin( w.y * 0.13 + uTime * 0.4 ) + 0.8 * sin( w.y * 0.37 - uTime * 0.3 ) ) + 0.5 * sin( w.x * 0.27 - 1.7 * sin( w.y * 0.071 - uTime * 0.3 ) );
+    gl_FragColor = vec4( mix( deep, c, 0.55 ), 0.66 * exp( - vF.w / 20.0 ) * mix( 1.0, clamp( 0.40 + 0.9 * n, 0.0, 1.0 ), clamp( vF.w * 0.22, 0.0, 1.0 ) ) );
   #else
     gl_FragColor = vec4( c * ( 1.0 - vF.a ) + vF.rgb, 1.0 );
   #endif

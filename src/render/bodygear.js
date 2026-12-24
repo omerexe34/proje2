@@ -224,7 +224,7 @@ async function press(rig, list, limbs, what, vest, names, go) {
 
 // A long braid lies on the back plate and the neck brace instead of running through them: before every step of the rider's own tail simulation its points
 // are moved out of the gear (profile of the back along the spine, measured in the rest pose, carried by the chest bone)
-const ALONG = [1, 0.35, 0.7], OFF = [0.045, 0.08, 0.2, 0.4], ASIDE = [0.03, 0.07, 0.2, 0.4], BACK = [16, 9, 2, 0];      // how far its points may stand off the back and to the side (m), how fast they come back to it (1/s): the upper part lies, the lower third swings
+const ALONG = [1, 0.35, 0.7], OFF = [0.045, 0.08, 0.2, 0.4], ASIDE = [0.02, 0.05, 0.10, 0.16], BACK = [16, 9, 2, 0];      // how far its points may stand off the back and to the side (m), how fast they come back to it (1/s): the upper part lies, the lower third swings
 function guardTail(rig, list) {
   if (!rig.tail?.length || !list.length) return null; const STEP = 0.01, back = [], chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), M0 = new THREE.Matrix4(), W0 = new THREE.Matrix4(), r = V();
   for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); back[k] = Math.min(back[k] ?? 0, P.getX(i)); } }
