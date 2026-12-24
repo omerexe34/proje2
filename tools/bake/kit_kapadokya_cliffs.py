@@ -29,9 +29,10 @@ def ochre():
     return once('kochre', lambda: Mat('kochre', f, avg='#b0603a', rough=.92, spec=.06))
 
 
-def loft(b, f, u, z, k, cols=5, rows=3, seed=0, pitch=.46, kind=0):
-    """A pigeon house in the cliff: white face with rows of holes, painted signs between them, perches, a rain edge of rock above."""
-    w = cols * pitch + .50; h = rows * .80 + .55; p = f.panel(u, w, z, z + h, lime(seed), side=k.cut, inset=.10, rise=.55 if kind == 1 else 0.0)
+def loft(b, f, u, z, k, cols=5, rows=3, seed=0, pitch=.46, kind=0, turn=0.0):
+    """A pigeon house in the cliff: white face with rows of holes, painted signs between them, perches, a rain edge of rock above. turn < 0: it looks a little towards those who come
+    down the lane, so that they see the holes and not the deep cheek of the niche."""
+    w = cols * pitch + .50; h = rows * .80 + .55; p = f.panel(u, w, z, z + h, lime(seed), side=k.rock, inset=.10, rise=.55 if kind == 1 else 0.0, turn=turn)
     with p.at(b):
         hs = [q for j in range(rows) for q in P.holes(-cols * pitch / 2, cols * pitch / 2, z + .28 + .80 * j, cols, .20, .28, .34)]; P.backs(b, hs, 0, k.dark, .33); p.holes += hs; r = b.r
         for j in range(rows):
@@ -44,15 +45,15 @@ def loft(b, f, u, z, k, cols=5, rows=3, seed=0, pitch=.46, kind=0):
     return p
 
 
-def wall_land(w, D, h, tops, seed, spots=(), feet=(), d=.085, lobes=.22, batter=.07, time=1.4, share=.55, wide=1.35, **kw):
+def wall_land(w, D, h, tops, seed, spots=(), feet=(), d=.085, lobes=.22, batter=.07, time=.75, share=.55, wide=1.35, free=(), **kw):
     """Land of a rock wall that stands free: an upright body h metres high with broad pointed cones on it, tops: (x, y, height, radius, neck, number[, cap]), `wide` times as
     wide as deep, and buttresses at its foot, feet: (x, y, height, radius). The rain cuts flutes into the wall (share: how much of it reaches the wall) and more into the
     cones; spots: (x, y, radius) where rooms are cut and it does less."""
     L = Land(-1.6, w + 1.6, -1.9, D + 1.6, d, seed=seed); L.block(.15, w - .15, .35, D + .8, 0, h, r=1.0, batter=batter, k=.4, lobes=lobes, seed=seed)
-    for q in tops: L.cone(*q[:6], z0=h - .5, lobes=.36, curve=1.06, k=.5, cap=q[6] if len(q) > 6 else None, sq=(wide, 1), low=9.0)
-    for i, q in enumerate(feet): L.cone(*q, .12, seed + 20 + i, lobes=.30, curve=1.1, k=.5)
+    for q in tops: L.cone(*q[:6], z0=h - .5, lobes=.36, curve=1.06, k=.5, cap=q[6] if len(q) > 6 else None, sq=(wide, 1), low=9.0, facet=.9)
+    for i, q in enumerate(feet): L.cone(*q, .12, seed + 20 + i, lobes=.30, curve=1.1, k=.45, facet=.9)
     low = lambda x, y, z: share + (1 - share) * step(z, h - .8, h + .8)
-    return L.weather(P.LOOK.dir, time, mask=lambda x, y, z: low(x, y, z) * (1 - .7 * np.max([np.exp(-((x - a) ** 2 + (y - c) ** 2) / r ** 2) for a, c, r in spots], 0) if spots else 1), benches=.22, fine=.5, **kw)
+    return L.weather(P.LOOK.dir, time, mask=lambda x, y, z: low(x, y, z) * (1 - .7 * np.max([np.exp(-((x - a) ** 2 + (y - c) ** 2) / r ** 2) for a, c, r in spots], 0) if spots else 1), benches=.46, edge=.08, fine=.2, foot=dict(seed=seed, top=.55, free=free), **kw)      # free: (x, y, radius) in front of a door
 
 
 def wall(b, k, L, plan, seed, n, H, level, depth=2.4): return Face(b, k.rock, plan, seed, .44, r=depth, depth=depth, land=L, H=H, level=level, n=n)
@@ -64,13 +65,13 @@ def rubble(b, f, k, seed, X, size=(.14, .32), skip=None):
 
 
 def pigeon_cliff(name='pigeon_cliff'):
-    b = MBK(name, 301); w, D = 14.0, 5.0; L = wall_land(w, D, 7.8, [(2.6, 2.95, 12.0, 2.5, .14, 81), (6.7, 3.0, 14.4, 2.9, .13, 82), (11.2, 2.9, 13.0, 2.7, .14, 83)], 81, [(3.15, .4, 1.4), (6.35, .4, 1.3), (10.4, .4, 1.9)], [(1.1, 1.5, 3.4, 1.4), (4.7, 1.2, 2.4, 1.1), (8.3, 1.3, 3.6, 1.2), (13.0, 1.5, 3.2, 1.4)]); k = KK(301, crust=.42, land=L)
+    b = MBK(name, 301); w, D = 14.0, 5.0; L = wall_land(w, D, 7.8, [(2.6, 2.95, 12.0, 2.5, .14, 81), (6.7, 3.0, 14.4, 2.9, .13, 82), (11.2, 2.9, 13.0, 2.7, .14, 83)], 81, [(3.15, .4, 1.4), (6.35, .4, 1.3), (10.4, .4, 1.9)], [(1.1, 1.5, 3.4, 1.4), (4.7, 1.2, 2.4, 1.1), (8.3, 1.3, 3.6, 1.2), (13.0, 1.5, 3.2, 1.4)], free=[(6.2, -.2, 1.6)]); k = KK(301, crust=.42, land=L)
     f = wall(b, k, L, [(.1, 3.9), (.1, .50), (4.0, .40), (7.4, .55), (10.6, .40), (w - .1, .50), (w - .1, 3.9)], 81, 3300, 14.2, 6.4)
-    loft(b, f, U(f, 3.15), 2.9, k, 4, 3, 1); loft(b, f, U(f, 6.35), 4.2, k, 4, 4, 2, kind=1); loft(b, f, U(f, 10.4), 2.3, k, 6, 3, 3); loft(b, f, U(f, 10.6), 5.7, k, 4, 2, 4); loft(b, f, UL(f, 2.6), 3.2, k, 2, 2, 5, kind=1)
+    loft(b, f, U(f, 3.15), 2.9, k, 4, 3, 1, turn=-24); loft(b, f, U(f, 6.35), 4.2, k, 4, 4, 2, kind=1, turn=-24); loft(b, f, U(f, 10.4), 2.3, k, 6, 3, 3, turn=-20); loft(b, f, U(f, 10.6), 5.7, k, 4, 2, 4, turn=-24); loft(b, f, UL(f, 2.6), 3.2, k, 2, 2, 5, kind=1)
     for x, z, w_, h_, kd in ((4.7, 1.25, .62, .9, 'dark'), (7.9, 2.1, .55, .8, 'dark'), (7.3, 8.9, .5, .7, 'dark')):
-        q = f.panel(U(f, x), w_ + .34, z - .2, z + h_ + .3, k.cut, inset=.05, rise=.4)
+        q = f.panel(U(f, x), w_ + .34, z - .2, z + h_ + .3, k.cut, side=k.rock, inset=.05, rise=.4, turn=-14)
         with q.at(b): q.holes.append(P.window(b, -w_ / 2, z, w_, h_, 0, k, kd))
-    p = f.panel(U(f, 6.2), 1.7, -.8, 2.5, k.cut, inset=.10, rise=.7)
+    p = f.panel(U(f, 6.2), 1.7, -.8, 2.5, k.cut, side=k.rock, inset=.10, rise=.7)
     with p.at(b): p.holes.append(P.door(b, -.43, .12, .86, 1.92, 0, k, m=k.sash))
     f.build(-4, f.H); rubble(b, f, k, 3, (1.2, 2.0, 2.9, 3.9, 5.0, 8.6, 9.3, 11.5, 12.2, 13.1), skip=(6.2, 1.1)); b.extras = dict(kind='large', door=6.2, wall=w); return b
 
@@ -79,17 +80,17 @@ def rock_wall_a(name='rock_wall_a'):
     """Long wall of rock with deep channels, three empty rooms high up."""
     b = MBK(name, 302); w, D = 12.0, 4.6; L = wall_land(w, D, 3.8, [(2.3, 2.75, 7.6, 2.3, .13, 91), (4.9, 2.75, 10.6, 2.7, .14, 92), (9.0, 2.75, 9.4, 2.9, .13, 93)], 91, [(3.3, .4, .9), (8.9, .4, .9)], [(1.3, 1.5, 2.8, 1.4), (5.0, 1.2, 3.2, 1.3), (7.4, 1.4, 2.4, 1.2), (10.9, 1.4, 3.0, 1.4)], share=.8, batter=.11, lobes=.34); k = KK(302, crust=.55, land=L); f = wall(b, k, L, [(.1, 3.6), (.1, .50), (4.0, .35), (7.0, .55), (9.0, .40), (w - .1, .50), (w - .1, 3.6)], 91, 2700, 10.6, 3.2, 2.2)
     for x, z, w_, h_ in ((3.3, 2.6, .75, 1.05), (5.3, 5.6, .5, .7), (9.0, 2.5, .85, 1.3)):
-        q = f.panel(U(f, x), w_ + .4, z - .22, z + h_ + .3, k.cut, inset=.05, rise=.5)
+        q = f.panel(U(f, x), w_ + .4, z - .22, z + h_ + .3, k.cut, side=k.rock, inset=.05, rise=.5, turn=-18)
         with q.at(b): q.holes.append(P.window(b, -w_ / 2, z, w_, h_, 0, k, 'dark', sill=False, ring=x < 4))
     f.build(-4, f.H); rubble(b, f, k, 4, np.linspace(.9, 11.2, 11), (.16, .42)); b.extras = dict(kind='large', wall=w); return b
 
 
 def rock_wall_b(name='rock_wall_b'):
     """Lower wall that falls towards the right, a slab of basalt on its shoulder, a store with a board door."""
-    b = MBK(name, 303); w, D = 12.0, 4.4; L = wall_land(w, D, 2.9, [(3.2, 2.55, 7.2, 2.6, .66, 97, .70), (7.5, 2.6, 7.4, 2.6, .13, 98), (10.4, 2.6, 5.0, 1.8, .12, 99)], 97, [(7.6, .4, 1.4), (3.0, .4, .8)], [(1.2, 1.4, 2.4, 1.3), (5.2, 1.2, 2.6, 1.2), (9.7, 1.2, 2.2, 1.2)], share=.8, batter=.12, lobes=.32); k = KK(303, 'old', '#7b4f30', crust=.40, land=L, drip=[(3.2, 2.55, 7.2, 1.0)]); f = wall(b, k, L, [(.1, 3.5), (.1, .50), (3.6, .40), (7.4, .45), (w - .1, .50), (w - .1, 3.5)], 97, 2500, 7.4, 2.5, 2.1)
-    p = f.panel(U(f, 7.6), 2.3, -.8, 2.5, k.cut, inset=.10, rise=.8)
+    b = MBK(name, 303); w, D = 12.0, 4.4; L = wall_land(w, D, 2.9, [(3.2, 2.55, 7.2, 2.6, .66, 97, .70), (7.5, 2.6, 7.4, 2.6, .13, 98), (10.4, 2.6, 5.0, 1.8, .12, 99)], 97, [(7.6, .4, 1.4), (3.0, .4, .8)], [(1.2, 1.4, 2.4, 1.3), (5.2, 1.2, 2.6, 1.2), (9.7, 1.2, 2.2, 1.2)], share=.8, batter=.12, lobes=.32, free=[(7.4, -.2, 1.7)]); k = KK(303, 'old', '#7b4f30', crust=.40, land=L, drip=[(3.2, 2.55, 7.2, 1.0)]); f = wall(b, k, L, [(.1, 3.5), (.1, .50), (3.6, .40), (7.4, .45), (w - .1, .50), (w - .1, 3.5)], 97, 2500, 7.4, 2.5, 2.1)
+    p = f.panel(U(f, 7.6), 2.3, -.8, 2.5, k.cut, side=k.rock, inset=.10, rise=.8)
     with p.at(b): p.holes += [P.door(b, -.75, .10, .95, 2.0, 0, k), P.window(b, .48, 1.15, .42, .6, 0, k, 'dark')]; MP.jar(b, .62, -.32, 0, k, .7)
-    q = f.panel(U(f, 3.0), 1.2, 2.3, 3.6, k.cut, inset=.05, rise=.5)
+    q = f.panel(U(f, 3.0), 1.2, 2.3, 3.6, k.cut, side=k.rock, inset=.05, rise=.5, turn=-18)
     with q.at(b): q.holes.append(P.window(b, -.32, 2.55, .64, .85, 0, k, 'dark'))
     f.build(-4, f.H); hat(b, 3.2, 2.55, float(L.at('form', 3.2, 2.55)) - .16, 1.40, k.basalt, 25, None, (5, 6), 15); hat(b, 10.2, -.35, .10, .75, k.basalt, 27, None, (12, 8), 60, 'wedge', 110); rubble(b, f, k, 6, np.linspace(.9, 11.2, 11), (.16, .40), (7.6, 1.3)); b.extras = dict(kind='large', wall=w); return b
 

@@ -104,6 +104,8 @@ case $what in
   firsts) node tools/try/firsts.mjs $id "$@";;
   app) (cd mobile && npm ci --no-audit --no-fund > /dev/null && node build.mjs) && node tools/try/app.mjs mobile/www "$id";;         # app balat,liman: the packed app as in the stores, played like on a phone
   monkey) node tools/try/monkey.mjs "$id" "$@";;                      # monkey balat seeds=1,2 steps=160: a random walk through all pages and rides, every step checked
+  leak) node tools/try/leak.mjs "$id" "$@";;                          # leak balat,mardin,uludag rounds=3 [garage=1]: trails in turn, does anything stay behind?
+  retain) NODE_OPTIONS=--max-old-space-size=12000 node tools/try/retain.mjs "$id" "$@";;   # retain balat,fener [garage=1] [classes=City,Hero,Showroom]: who holds on to what is gone
   ends) node tools/try/ends.mjs "$id" shots=tmp/made/ends "$@";;        # ends balat [riders=kaan,baran] [bikes=dh,v,t,c]: how he sits at the start and after the finish, on his own bike, out of the workshop, on a lent one
   hour) node tools/try/hour.mjs tmp/made/hour_$id $id "$@";;           # hour 412x915 [parts=start,ways,tour,test,pages,caught] [notch=59,34]: all screens of the first hour, what is cut off, too small, on top of each other
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
