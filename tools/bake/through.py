@@ -34,19 +34,24 @@ def read(path):
     return out
 
 
+def twins(T):
+    """Which triangles stand there in both directions (the same three corners turned round): they have no back."""
+    c = np.round(T * 1000).astype(np.int64); h = np.sort(c[..., 0] * 73856093 ^ c[..., 1] * 19349663 ^ c[..., 2] * 83492791, 1); _, i, n = np.unique(h, axis=0, return_inverse=True, return_counts=True); i = i.ravel(); f = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); f /= np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-12); q = np.zeros((len(n), 3)); np.add.at(q, i, f); return (n[i] > 1) & (np.linalg.norm(q, axis=1)[i] < n[i] - .5)
+
+
 def holes(parts, eyes, side=112):
     """→ (points of the largest hole, its share, the eye, middle of the hole) of all eyes, and how many eyes see one of more than 12 points."""
     import embreex.mesh_construction as mc, embreex.rtcore_scene as rs
     S = [T for T, cut in parts if not cut]
     if not S: return None
-    T = np.concatenate(S); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); sc = rs.EmbreeScene(); mc.TriangleMesh(sc, T.reshape(-1, 3).astype(np.float32), np.arange(len(T) * 3).reshape(-1, 3)); lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); cor = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); best = None; many = 0; opened = 0.0
+    T = np.concatenate(S); two = twins(T); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); sc = rs.EmbreeScene(); mc.TriangleMesh(sc, T.reshape(-1, 3).astype(np.float32), np.arange(len(T) * 3).reshape(-1, 3)); lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); cor = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); best = None; many = 0; opened = 0.0
     for e in np.asarray(eyes, float):
         if ((e > lo - .05) & (e < hi + .05)).all(): continue                                                                             # (inside its box, e.g. under a gate)
         f = (lo + hi) / 2 - e; f /= np.linalg.norm(f); r = np.cross(f, (0, 0, 1.0)); r = np.array((1.0, 0, 0)) if np.linalg.norm(r) < 1e-6 else r / np.linalg.norm(r); u = np.cross(r, f); q = cor - e; z = q @ f; near = z > 0.2; x, y = (q @ r)[near] / z[near], (q @ u)[near] / z[near]
         if not len(x): continue
         x0, x1, y0, y1 = (max(x.min(), -1.2), min(x.max(), 1.2), max(y.min(), -1.2), min(y.max(), 1.2)) if near.all() else (-1.2, 1.2, -1.2, 1.2)
         if x1 <= x0 or y1 <= y0: continue
-        gx, gy = np.meshgrid(x0 + (np.arange(side) + .5) / side * (x1 - x0), y0 + (np.arange(side) + .5) / side * (y1 - y0)); d = f + gx.reshape(-1, 1) * r + gy.reshape(-1, 1) * u; d /= np.linalg.norm(d, axis=1, keepdims=True); o = np.broadcast_to(e, d.shape).astype(np.float32).copy(); h = sc.run(o, d.astype(np.float32), output=1); t = h['primID']; hit = t >= 0; back = hit & ((fn[np.maximum(t, 0)] * d).sum(1) > 0)
+        gx, gy = np.meshgrid(x0 + (np.arange(side) + .5) / side * (x1 - x0), y0 + (np.arange(side) + .5) / side * (y1 - y0)); d = f + gx.reshape(-1, 1) * r + gy.reshape(-1, 1) * u; d /= np.linalg.norm(d, axis=1, keepdims=True); o = np.broadcast_to(e, d.shape).astype(np.float32).copy(); h = sc.run(o, d.astype(np.float32), output=1); t = h['primID']; hit = t >= 0; back = hit & ~two[np.maximum(t, 0)] & ((fn[np.maximum(t, 0)] * d).sum(1) > 0)
         # the rim of a round thing and thin lines of light at joints are no holes: only what is left when the edge of the spot is taken away
         B = back.reshape(side, side); B = B & np.roll(B, 1, 0) & np.roll(B, -1, 0) & np.roll(B, 1, 1) & np.roll(B, -1, 1); n = int(B.sum()); one = (x1 - x0) * (y1 - y0) / side ** 2 * PX ** 2
         if not n: continue
@@ -54,7 +59,7 @@ def holes(parts, eyes, side=112):
         k = np.nonzero(back)[0]; pos = e + d[k] * h['tfar'][k][:, None]; left = np.full(len(k), 0.10); wide = np.ones(len(k), bool); live = np.arange(len(k))
         for _ in range(6):
             if not len(live): break
-            h2 = sc.run((pos[live] + d[k[live]] * 2e-5).astype(np.float32), d[k[live]].astype(np.float32), output=1); t2, l2 = h2['primID'], h2['tfar'] + 2e-5; near = (t2 >= 0) & (l2 <= left[live]); front = near & ((fn[np.maximum(t2, 0)] * d[k[live]]).sum(1) < 0); wide[live[front]] = False; go = near & ~front; pos[live[go]] += d[k[live[go]]] * l2[go][:, None]; left[live[go]] -= l2[go]; live = live[go]
+            h2 = sc.run((pos[live] + d[k[live]] * 2e-5).astype(np.float32), d[k[live]].astype(np.float32), output=1); t2, l2 = h2['primID'], h2['tfar'] + 2e-5; near = (t2 >= 0) & (l2 <= left[live]); front = near & (two[np.maximum(t2, 0)] | ((fn[np.maximum(t2, 0)] * d[k[live]]).sum(1) < 0)); wide[live[front]] = False; go = near & ~front; pos[live[go]] += d[k[live[go]]] * l2[go][:, None]; left[live[go]] -= l2[go]; live = live[go]
         W = np.zeros(side * side, bool); W[k[wide]] = True; W = W.reshape(side, side); opened = max(opened, float(int((W & np.roll(W, 1, 0) & np.roll(W, -1, 0) & np.roll(W, 1, 1) & np.roll(W, -1, 1)).any()) * W.sum()) * one)
         if best is None or px > best[0]: w = np.nonzero(B.ravel())[0]; best = (float(px), float(back.sum() / hit.sum()), e.round(1).tolist(), (e + d[w] * h['tfar'][w][:, None]).mean(0).round(1).tolist())
     return best and (*best, int(many), opened)

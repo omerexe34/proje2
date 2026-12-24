@@ -33,7 +33,7 @@ def main(name, fast=False, out=None):
             if n not in ('stool', 'glass'): rig.at[n] = rig.at[n] + up
         extras['ground'] = round(float(min(q.V[:, 2].min() for q in parts)), 4)
         if os.environ.get('CLAY'): clay(p, parts, skins, tiles, os.environ['CLAY'])
-        return FA.finish('folk_' + name, parts, skins, tiles, rig, out or os.path.join(OUT, f'folk_{name}.glb'), tris=dict(dayi=8166).get(name, 9900), size=size, limit=dict(teyze=(620000, 690000)).get(name, (1000000, 900000)), extras=extras, say=say, weight=P.detail, calm=name == 'teyze')
+        return FA.finish('folk_' + name, parts, skins, tiles, rig, out or os.path.join(OUT, f'folk_{name}.glb'), tris=dict(dayi=8166).get(name, 9900), size=size, limit=dict(teyze=(606000, 676000)).get(name, (1000000, 900000)), extras=extras, say=say, weight=P.detail, calm=name == 'teyze')
     return FK.finish('folk_' + name, parts, rig, out or os.path.join(OUT, f'folk_{name}.glb'), extras=extras, say=lambda *a: print(*a, flush=True), **opt)
 
 

@@ -13,6 +13,7 @@ import kit_street_race as R
 import kit_street_things as T
 import kit_uludag_rocks as K
 import surf as S
+import bake as BK
 from bake import bake_many, save_kit, show
 from kit_street_parts import C, Mat, beam, canvas, loft, mix, rbox, ring, sc, skin, spline, step, turn, write
 from look import ROOT, Look
@@ -456,6 +457,16 @@ PROPS = dict(barrier=barrier, crates=crates, sofa=sofa, simit_cart=simit_cart, m
 SETS = dict(play_a=(1536, 1536, ['barrier', 'crates', 'sofa', 'simit_cart', 'melon_cart', 'hay', 'rock', 'log', 'sandbags', 'cone', 'stools', 'flag']), play_b=(1024, 768, ['moped', 'moped_fork', 'moped_wheel']), play_c=(512, 256, ['barrel', 'melon']))
 
 
+# triangles of the heaviest things (tools/bake/thin.py takes out what nobody misses): several of them stand on the street at the same time
+AIM = dict(crates=5600, simit_cart=3000, melon_cart=3400, sandbags=3000, hay=1700)
+
+
+def lighter(m):
+    if m.name not in AIM: return m
+    from thin import thin
+    sc = BK.scene_of(m); return thin(m, AIM[m.name], BK.really_seen(m, BK.visibility(m, eyes(), sc), sc, None, 0.0))
+
+
 def eyes(near=(3.0, 8.0), n=14):
     """Seen from everywhere: the rider comes from −x and passes on both sides; in the mirror one sees the far side."""
     return np.array([(d * math.cos(a), d * math.sin(a), z) for d in near for z in (0.7, 2.4, 5.0) for a in np.arange(n) * TAU / n + 0.1], np.float32)
@@ -472,7 +483,7 @@ def ground(look, L=3.0): g = B('gr'); g.quad((-L, -L, -.003), (L, -L, -.003), (L
 def bake_set(key, look, scale=1.0, sun=10, sky=20, only=None):
     w, h, names = SETS[key]; names = [n for n in names if not only or n in only]
     if not names: return []
-    ms = [PROPS[n]().mesh() for n in names]; k = still(look) if key == 'play_c' else look; ex = []
+    ms = [lighter(PROPS[n]().mesh()) for n in names]; k = still(look) if key == 'play_c' else look; ex = []
     if key != 'play_c':
         for i, n in enumerate(names):          # the street below throws light back; parts that hang in the air by themselves have none under them
             if n in ('moped_fork', 'moped_wheel'): continue

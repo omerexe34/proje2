@@ -216,29 +216,40 @@ def tris(X, Q):
     d1 = np.linalg.norm(X[Q[:, 0]] - X[Q[:, 2]], axis=1); d2 = np.linalg.norm(X[Q[:, 1]] - X[Q[:, 3]], axis=1); c = np.where((d1 <= d2)[:, None, None], [[0, 1, 2], [0, 2, 3]], [[0, 1, 3], [1, 2, 3]]); T = np.take_along_axis(Q[:, None, :].repeat(2, 1), c, 2); return T.reshape(-1, 3), np.repeat(np.arange(len(Q)), 2), c.reshape(-1, 3)
 
 
-def bake(g, want=15000, size=None, draft=False):
-    """Stage bake_top. g: the module rider_a."""
-    import rider_a_bake as BK, rider_a_native as NV, rider_a_dress as DR; from rider_a_kit import Ctx; from PIL import Image
-    R_, log = g.R_, g.log; J, E, F, b = g.base(); tr, tp, Wt, Wj = g.get('cut'); D = g.get('top'); o = R_.top; m = tp.m; f = D.f; n = len(m.V); size = size or R_.tex; want = o.get('tris', want); M = fk(J, D.stance); Wf = np.asarray(f.B @ Wj); kind = np.nan_to_num(m.key('kind'))
-    sm = smoother(f.Q, f.n); Xp = sm(D.x, o.get('even', 2)); B0 = border(f.Q); sets = [set(l.tolist()) for l in (tp.hemloop, tp.neckloop, tp.cuffloop, m.mir[tp.cuffloop])]; own = lambda L: next(i for i, s in enumerate(sets) if len(s & set(L[0].tolist())) > 3); roll = o.get('roll')
+def shape(g):
+    """The finished surface of the top: the simulated cloth, its hems, the tail on the trousers, sleeves and folds. Returns it at rest and in the riding pose, the weights and the shade of the folds, all on the fine net."""
+    import rider_a_hips as HP
+    R_, log = g.R_, g.log; J, E, F, b = g.base(); tr, tp, Wt, Wj = g.get('cut'); D = g.get('top'); o = R_.top; m = tp.m; f = D.f; M = fk(J, D.stance); Wf = np.asarray(f.B @ Wj); kind = np.nan_to_num(m.key('kind')); sm = smoother(f.Q, f.n); Xp = sm(D.x, o.get('even', 2)); B0 = border(f.Q); own = owner(tp); roll = o.get('roll')
     for L in B0:
         w = own(L)
         if w == 0: stiff(Xp, f.Q, L, .016, 10)
         elif w > 1:
             stiff(Xp, f.Q, L, (roll or .020) * 1.05, 90 if roll else 40 if o['sleeve'] < .9 else 24)
             if o.get('snug'): snug(Xp, f.Q, L, o['snug'])
-    X = unlbs(Xp, Wf, M)
+    X = unlbs(Xp, Wf, M); shade = np.zeros(f.n)
     log('front laid back by up to mm', round(front_fit(X, f, f.C @ m.V, (f.C @ (kind == 0).astype(float)) > .6, b, R_.name, sm, drop=o.get('drop', 0)), 1)); Xp = lbs(X, Wf, M)
     if o['sleeve'] > .9: log('cuff over the glove, points pushed out', [wrist_cuff(g, X, f, f.C @ m.V, L, M) for L in B0 if own(L) > 1]); Xp = lbs(X, Wf, M)
     if o.get('lay', True):                                                                          # the tail comes to rest on the trousers, folds are modelled where the cut lies too smooth (rider_a_hips)
-        import rider_a_hips as HP
         X, Wf = HP.lay(g, X, Wf, f, tp, D.stance, sm, log=log, **o.get('lie', {})); Xp = lbs(X, Wf, M); [stiff(Xp, f.Q, L, .012, 14) for L in B0 if own(L) == 0]; X = unlbs(Xp, Wf, M)
         if o.get('fit'):
             for r in range(3 if roll else 1):                                                       # the band of a rolled sleeve stays an even ring while it comes in
                 X = HP.sleeves(g, X, Wf, f, tp, D.stance, sm, log=log, **o['fit'])
                 if roll: Xp = lbs(X, Wf, M); [stiff(Xp, f.Q, L, roll * 1.05, 40) for L in B0 if own(L) > 1]; X = unlbs(Xp, Wf, M)
-        if o.get('folds_'): X = HP.folds(X, Wf, f, tp, b, M, sm, R_.seed, log=log, **o['folds_'])
+        if o.get('folds_'): X, v_ = HP.folds(X, Wf, f, tp, b, M, sm, R_.seed, log=log, **o['folds_']); shade = np.maximum(shade, .30 * v_)
+        if o.get('creases'): X, v_ = HP.creases(g, X, Wf, f, tp, M, sm, R_.seed, log=log, **o['creases']); shade = np.maximum(shade, .62 * v_)
         Xp = lbs(X, Wf, M)
+    return X, Xp, Wf, shade
+
+
+def owner(tp):
+    """Which of the four edges a border loop is: 0 hem, 1 neck, 2 and 3 cuffs."""
+    sets = [set(l.tolist()) for l in (tp.hemloop, tp.neckloop, tp.cuffloop, tp.m.mir[tp.cuffloop])]; return lambda L: next(i for i, s in enumerate(sets) if len(s & set(L[0].tolist())) > 3)
+
+
+def bake(g, want=15000, size=None, draft=False):
+    """Stage bake_top. g: the module rider_a."""
+    import rider_a_bake as BK, rider_a_native as NV, rider_a_dress as DR; from rider_a_kit import Ctx; from PIL import Image
+    R_, log = g.R_, g.log; J, E, F, b = g.base(); tr, tp, Wt, Wj = g.get('cut'); D = g.get('top'); o = R_.top; m = tp.m; f = D.f; n = len(m.V); size = size or R_.tex; want = o.get('tris', want); M = fk(J, D.stance); kind = np.nan_to_num(m.key('kind')); sm = smoother(f.Q, f.n); own = owner(tp); roll = o.get('roll'); X, Xp, Wf, shade = shape(g)
     N = quad_normals(X, f.Q)
     # ---- charts: laid out on the smooth cut ----
     seams, js = seam_lines(g, tp); uvq = BK.unwrap(m.V, m.Q, np.array(seams), size, margin=8); log('top unwrapped', len(np.unique(BK.islands(m.Q, uvq))), 'charts'); FQ, uvf, q0 = corner_uv(f, uvq)
@@ -251,16 +262,16 @@ def bake(g, want=15000, size=None, draft=False):
     for v, s_, q, u, r in H: q = np.where(q >= f.n, q - f.n + k, q); Va.append(v); src.append(s_); LQ.append(q); LU.append(u); row.append(r); k += len(v)
     Va, src, row = np.vstack(Va), np.concatenate(src), np.concatenate(row); Qa, Ua = np.vstack([FQ, *LQ]), np.concatenate([uvf, *LU]); Wa = Wf[src]; Vp = lbs(Va, Wa, M); T, qi, ci = tris(Vp, Qa); uvc = Ua[qi[:, None], ci]; Na = unit(quad_normals(Va, Qa)); Np = unit(lbs_dir(Na, Wa, M))
     # ---- thinning ----
-    vi, uv, Ti = BK.split(Va, T, uvc); keyb = [BI[k] for k in ('hips', 'thighL', 'thighR', 'chest', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR')]; A = np.column_stack([Np[vi] * .0045, Wa[vi][:, keyb] * .012, (row[vi] > 0) * .014]); rim = np.zeros(len(Va), bool); [rim.__setitem__(L[0], True) for L in B]; hot = np.where(kind == 3, 1.0, 0); Ts, note = simplify(Vp[vi], A, Ti, want, .006, rim[vi]); log('top slim', len(Ti), '->', note); used = np.unique(Ts); new = np.full(len(vi), -1); new[used] = np.arange(len(used)); Ts = new[Ts]; vi, uv = vi[used], uv[used]; Vs, Ws = Va[vi], Wa[vi]; rs = row[vi]
+    vi, uv, Ti = BK.split(Va, T, uvc); keyb = [BI[k] for k in ('hips', 'thighL', 'thighR', 'chest', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR')]; zb = ((f.C @ m.V)[src, 2] - b.h[2]) / b.s; kb = (f.C @ (kind == 0).astype(float))[src]; see = 1 + (o.get('see', .7) * step(.16, .08, zb) - .30 * step(.18, .24, zb)) * kb + .35 * (1 - kb) * (zb < .50); A = np.column_stack([Np[vi] * (.0045 * see[vi])[:, None], Wa[vi][:, keyb] * .012, (row[vi] > 0) * .014]); rim = np.zeros(len(Va), bool); [rim.__setitem__(L[0], True) for L in B]; hot = np.where(kind == 3, 1.0, 0); Ts, note = simplify(Vp[vi], A, Ti, want, .006, rim[vi]); log('top slim', len(Ti), '->', note); used = np.unique(Ts); new = np.full(len(vi), -1); new[used] = np.arange(len(used)); Ts = new[Ts]; vi, uv = vi[used], uv[used]; Vs, Ws = Va[vi], Wa[vi]; rs = row[vi]
     Nsm = unit(np.vstack([sm(N, 4), Na[f.n:]])); Ns = Nsm[vi]; out = (rs[Ts] == 0).all(1)
     # ---- texels ----
     at = BK.Atlas(size, Vs, Ts[out], Ns, uv[Ts[out]]); log('top atlas', len(at.t), 'texels', round(at.px * 1000, 2), 'mm'); Tq, tqi, tci = tris(m.V, m.Q); idm, bc = NV.raster(uvq[tqi[:, None], tci], size, size); cs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); on = idm >= 0; st_ = np.zeros((size, size, 2)); q_ = np.zeros((size, size), int); q_[on] = tqi[idm[on]]; st_[on] = np.einsum('nk,nkj->nj', bc[on].astype(float), cs[tci[idm[on]]])
     from scipy.ndimage import distance_transform_edt
     ix = distance_transform_edt(~on, return_distances=False, return_indices=True); rr, cc = ix[0][at.row, at.col], ix[1][at.row, at.col]; q = q_[rr, cc]; st = st_[rr, cc]; look = lambda a: f.sample(a, q, st[:, 0], st[:, 1])
-    P0 = look(f.C @ m.V); leg, r, c = g.rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1); ctx = Ctx(b, at, P0, m.part[q].astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); ctx.b_cuff = o['cuff'] * b.s; ctx.jseam = js; ctx.itop = tp.rows[2]; ctx.hemstep = float(np.linalg.norm(m.V[tp.T[1, 0]] - m.V[tp.T[0, 0]]) + np.linalg.norm(m.V[tp.T[1, tp.NH]] - m.V[tp.T[0, tp.NH]])) / 2 / b.s; ctx.N = look(sm(N, 6)); ctx.arcb, ctx.arcf = (look(f.C @ q) for q in arcs(tp)); L, h, rough = g.design_of(o['kind'])(ctx); log('top design')
+    P0 = look(f.C @ m.V); leg, r, c = g.rows(m); ww = np.stack([(1 - st[:, 0]) * (1 - st[:, 1]), st[:, 0] * (1 - st[:, 1]), st[:, 0] * st[:, 1], (1 - st[:, 0]) * st[:, 1]], 1); ctx = Ctx(b, at, P0, m.part[q].astype(str), (ww * r[q]).sum(1), (ww * c[q]).sum(1), R_.name, R_.number); ctx.b_cuff = o['cuff'] * b.s; ctx.jseam = js; ctx.itop = tp.rows[2]; ctx.hemstep = float(np.linalg.norm(m.V[tp.T[1, 0]] - m.V[tp.T[0, 0]]) + np.linalg.norm(m.V[tp.T[1, tp.NH]] - m.V[tp.T[0, tp.NH]])) / 2 / b.s; ctx.N = look(sm(N, 6)); ctx.arcb, ctx.arcf = (look(f.C @ q) for q in arcs(tp)); L, h, rough = g.design_of(o['kind'])(ctx); log('top design'); ar = sewn(tp, P0); h = h - .0011 * np.exp(-(ar / .0026) ** 2) + .0007 * np.exp(-((ar - .0065) / .0034) ** 2)
     nh = BK.unit(look(sm(N, 1))); dn = nh - at.N; tl = np.linalg.norm(dn, axis=1, keepdims=True) + 1e-9; mx = .55; nh = at.bump(BK.unit(at.N + dn * mx * np.tanh(tl / mx) / tl), h)
     # ---- soft occlusion in the riding pose: folds, arms against the trunk, tail against the trousers ----
-    Dp = g.get('trousers'); Wq = Dp.f.B @ Wt; tx = lbs(unlbs(Dp.x, Wq, fk(J, Dp.stance)), Wq, M); tx = tx - quad_normals(tx, Dp.f.Q) * .004; tri = lambda Q: np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); lv = np.zeros((0, 3)) if leaf is None else lbs(leaf['V'], leaf['W'], M); lt = np.zeros((0, 3), int) if leaf is None else leaf['T']; bvh = NV.BVH(np.vstack([Vp, tx, lv]), np.vstack([tri(Qa), tri(Dp.f.Q) + len(Vp), lt + len(Vp) + len(tx)])); ao = bvh.ao(Xp, quad_normals(Xp, f.Q), 40 if not draft else 16, .10, .0012); ao = sm(ao, 10); over = row >= 9; ao2 = np.ones(len(Vp)); ao2[over] = bvh.ao(Vp[over], Np[over], 40, .06, .0010) if over.any() else 1; log('top occlusion', round(float(ao.mean()), 2)); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0011, .62, 1); aot = look(ao) if leaf is None else look(ao) * (1 - .72 * look(leaf['dark'])); few = lambda c: np.round(np.clip(c, 0, 1) * 7) / 7; mc = L.mask() if o['kind'] != 'flannel' else few(L.mask())
+    Dp = g.get('trousers'); Wq = Dp.f.B @ Wt; tx = lbs(unlbs(Dp.x, Wq, fk(J, Dp.stance)), Wq, M); tx = tx - quad_normals(tx, Dp.f.Q) * .004; tri = lambda Q: np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); lv = np.zeros((0, 3)) if leaf is None else lbs(leaf['V'], leaf['W'], M); lt = np.zeros((0, 3), int) if leaf is None else leaf['T']; bvh = NV.BVH(np.vstack([Vp, tx, lv]), np.vstack([tri(Qa), tri(Dp.f.Q) + len(Vp), lt + len(Vp) + len(tx)])); ao = bvh.ao(Xp, quad_normals(Xp, f.Q), 40 if not draft else 16, .10, .0012); ao = sm(ao, 10); over = row >= 9; ao2 = np.ones(len(Vp)); ao2[over] = bvh.ao(Vp[over], Np[over], 40, .06, .0010) if over.any() else 1; log('top occlusion', round(float(ao.mean()), 2)); groove = np.clip(1 + (h - np.maximum(h, 0)) / .0011, .62, 1); aot = (look(ao) if leaf is None else look(ao) * (1 - .72 * look(leaf['dark']))) * (1 - np.clip(look(shade), 0, .7)) * (1 - .40 * np.exp(-(ar / .0038) ** 2)); few = lambda c: np.round(np.clip(c, 0, 1) * 7) / 7; mc = L.mask() if o['kind'] != 'flannel' else few(L.mask())
     if leaf is not None: mc[look(leaf['hide']) > .99] = 0                                          # below the leaves: plain ground, nobody sees it
     mk = at.texture(mc); img = dict(mask=mk, normal=at.normal_texture(nh), orm=at.texture(np.stack([(.30 + .70 * aot) * groove, rough, 0 * aot], 1), size // 2))
     _, bp = DR.stance(R_, J, F, D.stance); loose = np.clip((ev(bp.full, sm(Xp, 4)) - .006) / .022, 0, 1) * .9; cv = np.clip(ao, 0, 1); cv = np.concatenate([cv, np.where(over[f.n:], ao2[f.n:], np.array([0, .95, .85, .55, .40])[np.minimum(row[f.n:], 4)] * cv[src[f.n:]])]); col = np.column_stack([(.50 + .50 * cv ** 1.3) * np.where((row > 0) & (row < 9), np.array([1, 1, .90, .60, .42])[np.minimum(row, 4)], 1)] * 3 + [loose[src]]); Jn, Wn = top4_(Ws)
@@ -281,6 +292,14 @@ def bake(g, want=15000, size=None, draft=False):
 def top4_(W): from rider_a_mesh import top4; return top4(W)
 
 
+def sewn(tp, P):
+    """Distance (metres, no more than 3 cm) from points P of the cut to the seams that set in the two sleeves."""
+    from scipy.spatial import cKDTree
+    m = tp.m; ah = list(tp.armhole); t = np.linspace(0, 1, 12, endpoint=False)[:, None]; L = []
+    for c in (ah, [m.mir[v] for v in ah]): V_ = m.V[c]; L += [a * (1 - t) + b * t for a, b in zip(V_, np.roll(V_, -1, 0))]
+    return np.minimum(cKDTree(np.vstack(L)).query(P, distance_upper_bound=.03)[0], .03)
+
+
 def seam_lines(g, tp):
     """Where the pattern is cut for the picture (the same lines are sewn): sides, shoulders, armholes, the underside of the sleeves, neck."""
     m = tp.m; C = tp.SIDE; i0, i1, tt = tp.rows; T = tp.T; mir = m.mir; S = []; side = [T[i, C] for i in range(0, i0 + 1)]; S += list(zip(side[:-1], side[1:])); sh = [T[i, C] for i in range(i1, tt + 1)]; S += list(zip(sh[:-1], sh[1:])); ah = tp.armhole; S += [(ah[i], ah[(i + 1) % len(ah)]) for i in range(len(ah))]
@@ -298,9 +317,13 @@ def arcs(tp):
 
 
 def lining(g, tp, X, W):
-    """Dark cloth across the inside, from a hand's breadth above the hem up into the pelvis: whoever looks into the jersey from behind (superman, tail in the air) sees cloth and never the street."""
-    p = g.get('part_top'); q = p['prims'][0]; m = tp.m; ring = [v for v in np.array([tp.T[2, j] for j in range(tp.NH + 1)] + [m.mir[tp.T[2, j]] for j in range(tp.NH - 1, 0, -1)])]; J = g.joints(g.R_)[0]; N = quad_normals(p['Va'], m.Q); Y = p['Va'][ring] - N[ring] * .004; w = p['low'][1][ring]; tip = J['hips'] + V(-.01, 0, .035); Y = np.vstack([Y, tip]); wt = np.zeros((1, w.shape[1])); wt[0, BI['hips']] = 1; w = np.vstack([w, wt]); c = len(ring); a = np.arange(c); T = np.stack([a, (a + 1) % c, np.full(c, c)], 1); Nn = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); T = T if Nn[:, 2].mean() < 0 else T[:, ::-1]; Nn = vnormals(Y, T); at = int(np.argmin(np.linalg.norm(q['V'] - Y[0], axis=1))); jn, wn = top4_(w); k = len(Y); b0 = len(q['V']); col = np.tile([.30, .30, .30, 0], (k, 1))
-    q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], Nn]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], np.tile(q['UV'][at], (k, 1))]), COL=np.vstack([q['COL'], col]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn])); g.put('part_top', p)
+    """The inside of the cloth, closed from a hand's breadth above the hem up into the pelvis: whoever looks into the top from behind (superman, tail in the air) sees the same pattern in the shade and never the street."""
+    p = g.get('part_top'); q = p['prims'][0]; m = tp.m; NH = tp.NH; ring = np.array([tp.T[2, j] for j in range(NH + 1)] + [m.mir[tp.T[2, j]] for j in range(NH - 1, 0, -1)]); over = np.array([tp.T[3, j] for j in range(NH + 1)] + [m.mir[tp.T[3, j]] for j in range(NH - 1, 0, -1)]); J = g.joints(g.R_)[0]; N = quad_normals(p['Va'], m.Q); c = len(ring); at = {frozenset(map(int, f_)): k for k, f_ in enumerate(m.Q)}; uq = p['uvq']; Y, w, uv, T, last = [], [], [], [], None; tip = J['hips'] + V(-.01, 0, .035); wt = np.zeros(p['low'][1].shape[1]); wt[BI['hips']] = 1
+    def add(P, W_, u): Y.append(P); w.append(W_); uv.append(u); return len(Y) - 1
+    for i in range(c):
+        k = (i + 1) % c; f_ = at[frozenset(map(int, (ring[i], ring[k], over[i], over[k])))]; u = {int(v_): uq[f_, n_] for n_, v_ in enumerate(m.Q[f_])}; a, b_, a2, b2 = (u[int(v_)] for v_ in (ring[i], ring[k], over[i], over[k])); put = lambda v_, u_: add(p['Va'][v_] - N[v_] * .004, p['low'][1][v_], u_); i0 = last[0] if last is not None and np.abs(last[1] - a).max() < 1e-6 else put(ring[i], a); i1 = put(ring[k], b_); last = (i1, b_); T.append((i0, i1, add(tip, wt, np.clip((a + b_) / 2 + 7 * ((a2 + b2) - (a + b_)) / 2, .002, .998))))          # the picture runs on upwards from the place where the lining is sewn in
+    Y, w, uv, T = np.array(Y), np.array(w), np.array(uv), np.array(T); Nn = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); T = T if Nn[:, 2].mean() < 0 else T[:, ::-1]; Nn = np.tile(unit(np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]).mean(0)), (len(Y), 1)); jn, wn = top4_(w); b0 = len(q['V']); col = np.where((np.arange(len(Y)) == np.r_[T].max(1)[:, None]).any(0)[:, None], [[.30, .30, .30, 0]], [[.46, .46, .46, 0]])
+    q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], Nn]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], uv]), COL=np.vstack([q['COL'], col]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn])); g.put('part_top', p)
 
 
 def sleeve_lining(g, B, own, X, N, W, Q, deep, b):

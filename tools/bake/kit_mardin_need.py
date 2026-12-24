@@ -14,10 +14,12 @@ SIDE = math.cos(math.radians(22.0))                                    # half an
 WIDE = 0.42                                                            # phone held across, menu, slow motion: the same places without that limit count this much
 NEAR, FAR = 2.4, 60.0
 _eyes = None
+EXTRA = {}                                                             # places for models no ride has been measured with yet (kit_mardin_low.py)
 
 
 def eyes_of(name):
     global _eyes
+    if name in EXTRA: return EXTRA[name]
     if _eyes is None: _eyes = json.load(open(os.path.join(ROOT, 'tools', 'bake', 'seen.json')))['models']
     return np.array(_eyes.get(name, []), np.float32).reshape(-1, 3)
 
