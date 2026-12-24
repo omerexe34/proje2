@@ -281,7 +281,10 @@ def place(g, J, empties):
     for p in m['primitives']: [t.pop('NORMAL', None) for n, t in zip(m['extras']['targetNames'], p['targets']) if n[:4] in ('pull', 'lift')]
 
 
-def seat(g, G, J, F, m, over=.0010, deep=.0008, under=.0016):
+LATE = ('deniz',)          # bare skin under a light cuff: the cloth folds only behind the end of the arm (follow). Not Defne: her arm is as dark as the panel of her glove, and the late fold would leave the edge of the white cuff jagged
+
+
+def seat(g, G, J, F, m, over=.0010, deep=.0008, under=.0016, more=.0010):
     """Only the glove moves: where an arm of the file (Arms) comes through the cuff, the cuff lies down on it, `over` metres of cloth above the skin at the edge, `deep` further in (when the wrist bends, glove and arm do not move quite alike). The edge stays a straight ring.
     Returns how far the arm stood out before and after (mm); arms that lie inside leave everything as it is."""
     from rider_a_glb import G as GAME; from scipy.ndimage import gaussian_filter1d, maximum_filter1d; j = g.j; xc = -m['cuff'] * CM; X0 = m['V']['fist'][:, 0]; Y0 = m['V']['fist'][:, 1:]; c0, c1 = Y0[X0 < xc + .006].mean(0), Y0[(X0 > -.018) & (X0 < -.010)].mean(0); NT, NX = 90, 24; xs = np.linspace(xc, xc + .046, NX)
@@ -291,38 +294,62 @@ def seat(g, G, J, F, m, over=.0010, deep=.0008, under=.0016):
     def index(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; t = {5123: '<u2', 5125: '<u4'}[a['componentType']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); return np.frombuffer(bytes(g.bin[o:o + a['count'] * np.dtype(t).itemsize]), t).reshape(-1, 3).astype(int)
     prim = {q['name']: q['primitives'][0] for q in j['meshes']}
     if 'Arms' not in prim and not LOOK[m['name']].get('sleeve'): return None
-    pg, pa = prim['Gloves'], prim.get('Arms', prim['Gloves']); bare = pa is not pg; ig, ia = pg['attributes']['POSITION'], pa['attributes']['POSITION']; W, WN, A = read(ig) @ GAME, read(pg['attributes']['NORMAL']) @ GAME, read(ia) @ GAME; Tg, Ta = index(pg['indices']), index(pa['indices']); uv = np.array([(a / 22, b / 22) for a in range(23) for b in range(23 - a)]); W1 = W.copy(); rep = []
+    pg, pa = prim['Gloves'], prim.get('Arms', prim['Gloves']); bare = pa is not pg; ig, ia = pg['attributes']['POSITION'], pa['attributes']['POSITION']; W, WN, A = read(ig) @ GAME, read(pg['attributes']['NORMAL']) @ GAME, read(ia) @ GAME; Tg, Ta = index(pg['indices']), index(pa['indices']); uv = np.array([(a / 22, b / 22) for a in range(23) for b in range(23 - a)]); W1 = W.copy(); rep, ends = [], []
     def field(T, least=False):                                  # greatest (or smallest) radius for every direction round the wrist and every place along it
         T = T[(T[..., 0].min(1) < xs[-1] + .002) & (T[..., 0].max(1) > xs[0] - .002) & (np.hypot(T[..., 1], T[..., 2]).max(1) < .09)]; P = (T[:, 0][:, None] * (1 - uv.sum(1))[None, :, None] + T[:, 1][:, None] * uv[:, 0][None, :, None] + T[:, 2][:, None] * uv[:, 1][None, :, None]).reshape(-1, 3); d = P[:, 1:] - C(P[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = (r < .06) & (r > .008) & (P[:, 0] > xs[0] - .001) & (P[:, 0] < xs[-1] + .001); t = np.round(np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT).astype(int) % NT; i = np.clip(np.round((P[k, 0] - xs[0]) / (xs[1] - xs[0])).astype(int), 0, NX - 1); M = np.full((NT, NX), 1. if least else -1.); (np.minimum if least else np.maximum).at(M, (t, i), r[k]); return M
     for S in 'RL':
-        R, o = G.hand_frame(J, F, S, 1.); H, Ah = (W - o) @ R, (A - o) @ R; own = (np.abs(H) < .35).all(1); f = own[Tg].all(1); near = (np.abs(Ah) < .30).all(1)[Ta].all(1); cu, ar = field(H[Tg[f]]), field(Ah[Ta[near]])
+        R, o = G.hand_frame(J, F, S, 1.); H, Ah = (W - o) @ R, (A - o) @ R; own = (np.abs(H) < .35).all(1); f = own[Tg].all(1); near = (np.abs(Ah) < .30).all(1)[Ta].all(1); near_ = np.unique(Ta[near]); cu, ar = field(H[Tg[f]]), field(Ah[Ta[near]])
         for i in range(NX):                                     # directions without a sample: from their neighbours
             for M in (cu, ar):
                 ok = M[:, i] > 0
                 if ok.any() and not ok.all(): M[:, i] = np.interp(np.arange(NT), np.r_[np.nonzero(ok)[0] - NT, np.nonzero(ok)[0], np.nonzero(ok)[0] + NT], np.tile(M[ok, i], 3))
-        there = (ar > 0).all(0) & bare; out = np.where(there[None, :], ar - cu, -1.); edge = there & (xs < xc + .020); before = out[:, edge].max() * 1e3 if edge.any() else -1.; sleeve = LOOK[m['name']].get('sleeve') and before < -.5
+        there = (ar > 0).all(0) & bare; end = Ah[near_][:, 0].max() if bare else 0.; late = m['name'] in LATE; dp = (deep + (more if late else 0) * step(end - .011, end - .003, xs))[None, :]; out = np.where(there[None, :], ar - cu, -1.); edge = there & (xs < xc + .020); before = out[:, edge].max() * 1e3 if edge.any() else -1.; sleeve = LOOK[m['name']].get('sleeve') and before < -.5
         if not edge.any() and not sleeve: rep.append((S, round(before, 2), None)); continue
         soft = lambda a: gaussian_filter1d(maximum_filter1d(a, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap'); wide = lambda a: gaussian_filter1d(maximum_filter1d(a, 5, axis=1, mode='nearest'), 1.0, axis=1, mode='nearest'); d = H[:, 1:] - C(H[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = own & (H[:, 0] < xs[-1]) & (r > .008) & (r < .06); e_ = d[k] / r[k][:, None]
         t = (np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT) % NT; x = np.clip((H[k, 0] - xs[0]) / (xs[1] - xs[0]), 0, NX - 1.001); t0, x0 = np.floor(t).astype(int) % NT, np.floor(x).astype(int); ft, fx = t - np.floor(t), x - x0; t1 = (t0 + 1) % NT; H2 = H.copy(); fade = 1 - step(xs[-1] - .010, xs[-1], xs)[None, :]
         if sleeve:                                              # a sleeve lies over it: the cuff keeps `under` metres of air below it
-            js = prim['Jersey']; Jh = (read(js['attributes']['POSITION']) @ GAME - o) @ R; sl = field(Jh[(lambda T: T[(np.abs(Jh) < .30).all(1)[T].all(1)])(index(js['indices']))], True); H2 = H.copy(); most = []
+            js = prim['Jersey']; Jh = (read(js['attributes']['POSITION']) @ GAME - o) @ R; ends.append((S, own, H[:, 0], shares(g, js, Jh, S))); sl = field(Jh[(lambda T: T[(np.abs(Jh) < .30).all(1)[T].all(1)])(index(js['indices']))], True); H2 = H.copy(); most = []
             for _ in range(16):
                 now = field(H2[Tg[f]]); need = np.where((sl < 1) & (now > 0), now - sl + under, -1.); most.append(need.max() - under)
                 if need.max() < 1e-4: break
                 D = -1.25 * gaussian_filter1d(gaussian_filter1d(maximum_filter1d(maximum_filter1d(np.maximum(need, 0), 7, axis=0, mode='wrap'), 3, axis=1, mode='nearest'), 1.5, axis=0, mode='wrap'), .8, axis=1, mode='nearest'); H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]
             W1[own] = (H2 @ R.T + o)[own]; rep.append((S, 'under the sleeve, stood out', round(float(most[0]) * 1e3, 2), round(float(most[-1]) * 1e3, 2))); continue
         oval = lambda a: gaussian_filter1d(maximum_filter1d(a, 11, mode='wrap'), 5.0, mode='wrap'); a_ = ar[:, xs < xc + .005].max(1); rim = gaussian_filter1d(maximum_filter1d(a_, 3, mode='wrap'), 2.2, mode='wrap') + over - gaussian_filter1d(cu[:, xs < xc + .007].max(1), 2., mode='wrap'); D = np.maximum(rim, -.016)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
-        even = lambda a: gaussian_filter1d(gaussian_filter1d(a, 1.5, axis=0, mode='wrap'), 1.0, axis=1, mode='nearest'); D = even(np.maximum(D, np.where(there[None, :], ar + deep - cu, -1.)))     # narrow at the edge, further in never thinner than the arm
+        even = lambda a: gaussian_filter1d(gaussian_filter1d(a, 1.5, axis=0, mode='wrap'), 1.0, axis=1, mode='nearest'); D = even(np.maximum(D, np.where(there[None, :], ar + dp - cu, -1.)))     # narrow at the edge, further in never thinner than the arm
         for _ in range(8):                                      # first the edge as a whole, then whatever still comes through
-            H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]]); need = np.where(there[None, :] & (now > 0), ar + deep - now, -1.)
+            H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]]); need = np.where(there[None, :] & (now > 0), ar + dp - now, -1.)
             if need.max() < 2e-4: break
             D = even(maximum_filter1d(maximum_filter1d(np.maximum(need, 0), 5, axis=0, mode='wrap'), 3, axis=1, mode='nearest'))      # only where it still comes through, softly
-        W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need[:, edge].max() - deep) * 1e3), 2)))
+        if late: ends.append((S, own, H[:, 0], end))
+        W1[own] = (H2 @ R.T + o)[own]; rep.append((S, round(float(before), 2), round(float((need - dp)[:, edge].max() * 1e3), 2)))
     _, same = np.unique(np.round(W * 1e5).astype(np.int64), axis=0, return_inverse=True); same = same.ravel()
     def shade(P): n = np.cross(P[Tg[:, 1]] - P[Tg[:, 0]], P[Tg[:, 2]] - P[Tg[:, 0]]); N = np.zeros((same.max() + 1, 3)); [np.add.at(N, same[Tg[:, i]], n) for i in range(3)]; return nrm(N)[same]
     moved = np.linalg.norm(W1 - W, axis=1) > 1e-6
     if moved.any(): N1 = np.where(moved[:, None], nrm(WN + shade(W1) - shade(W)), WN); write(ig, W1 @ GAME.T); write(pg['attributes']['NORMAL'], N1 @ GAME.T)
+    if ends: follow(g, pg, ends)
     return rep
+
+
+def shares(g, prim, P, S):
+    """How much of the hand bone a cloth takes, by its place along the arm (every 3 mm up to its end)."""
+    j = g.j; q = prim['attributes']; names = [j['nodes'][i].get('name', '') for i in j['skins'][0]['joints']]
+    def table(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); T = np.dtype({5121: 'u1', 5123: '<u2', 5126: '<f4'}[a['componentType']]); return np.ndarray((a['count'], 4), T, bytes(g.bin), o, (v.get('byteStride') or 4 * T.itemsize, T.itemsize)).astype(float) / ({'u1': 255., '<u2': 65535.}.get(T.str.replace('|', ''), 1.) if a.get('normalized') else 1.)
+    s = (table(q['WEIGHTS_0']) * (table(q['JOINTS_0']) == names.index('hand' + S))).sum(1); m = (P[:, 0] > -.10) & (P[:, 0] < .03) & (np.hypot(P[:, 1], P[:, 2]) < .07); end = P[m, 0].max(); at = np.arange(end - .066, end + 1e-6, .003); v = np.array([np.median(s[m][np.abs(P[m, 0] - x) < .0025]) if (np.abs(P[m, 0] - x) < .0025).any() else np.nan for x in at]); ok = ~np.isnan(v); return at[ok], v[ok]
+
+
+def follow(g, pg, ends, on=.0080, slope=160.):
+    """On the bike the wrist is bent by 46 degrees (more in tricks): glove and arm must then go with the same bones where one lies on the other, or the skin looks through the cuff.
+    A bare arm of the file goes with the forearm alone right up to its end, 12 mm before the joint: the cuff does the same until `on` metres behind that end (the length of a triangle) and catches up with the hand after it (`slope` per metre), so the fold of the cloth lies on the joint.
+    Under a sleeve the cuff takes the shares of the sleeve. ends: side, points of that side, their place along the arm, end of the arm or (places, shares) of the sleeve."""
+    j = g.j; names = [j['nodes'][i].get('name', '') for i in j['skins'][0]['joints']]; q = pg['attributes']
+    def table(i):
+        a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); T = np.dtype({5121: 'u1', 5123: '<u2', 5126: '<f4'}[a['componentType']]); return T, np.ndarray((a['count'], 4), T, g.bin, o, (v.get('byteStride') or 4 * T.itemsize, T.itemsize))
+    jn = table(q['JOINTS_0'])[1]; T, we = table(q['WEIGHTS_0']); one = {'u': 256. ** T.itemsize - 1}.get(T.kind, 1.)
+    for S, own, x, end in ends:
+        h, f = names.index('hand' + S), names.index('foreArm' + S); w = we.astype(float) / one; s = (w * (jn == h)).sum(1); only = np.abs((w * ((jn == h) | (jn == f))).sum(1) - 1) < .02
+        if isinstance(end, tuple): b = step(end[0][-1] - .003, end[0][-1] + .004, x); want = np.interp(x, *end) * (1 - b) + s * b
+        else: want = np.minimum(s, np.clip((x - end - on) * slope, 0, 1))
+        k = np.nonzero(own & only & (np.abs(want - s) > 1e-3))[0]; v = np.round(want[k] * one) if one > 1 else want[k].astype(T); jn[k], we[k] = 0, 0; jn[k, 0], jn[k, 1], we[k, 0], we[k, 1] = h, f, v, one - v
 
 
 def cuff_fit(G, J, F, b, k):
