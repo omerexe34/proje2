@@ -62,7 +62,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     if key in ('under', 'juniper'): return G.bake_cards([M[n]() for n in names], look, w, h, U.GROUPS, ground('grass'), sun, sky, wood=.8)
     ms = [M[n]().mesh() for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True)
     if key == 'gates': __import__('kit_street_event').passage(names[:3])
-    kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES, weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat]); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
+    kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES, weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (__import__('kit_street_event').closeness(d, tape_post=1.45, hay_bale=1.35) if key == 'gates' else 1)); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
     if key in ('rocks', 'props', 'kickers', 'gates', 'slab', 'log', 'bridge', 'cable'): cams = np.concatenate([cams, G.allround(box)])
     gr = getattr(sys.modules.get('kit_uludag_wood'), 'GROUND', {}).get(key); return [bake(ms[0], look, w, h, cams=cams, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw)
 

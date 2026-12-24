@@ -30,22 +30,22 @@ tuff      2 -  kapadokya_rock.tuff kapadokya_things_props.tuffstone kapadokya_cl
 brick     2 -  surf.brick balat.oldbrick balat.clay liman.uvbrick surf.rooftiles galata.clay karadeniz_mats.clay karadeniz_mats.tilecap galata.pavers side_roofs.decktiles tileroof.caps tileroof.tiles old_walls.clinker
 brick     0 -  mardin_parts.terracotta kapadokya_things_pots.clay
 wood      2 a  surf.wood karadeniz_mats.planks karadeniz_mats.fret
-wood      2 U  street_parts.timber karadeniz_mats.chest karadeniz_mats.deckwood kapadokya_things_stage.deckwood uludag_wood.hewn kapadokya_things_props.planked uludag_houses.logwall
+wood      2 U  street_parts.timber karadeniz_mats.chest karadeniz_mats.deckwood kapadokya_things_stage.deckwood uludag_wood.hewn kapadokya_things_props.planked uludag_houses.logwall uludag_wood.peeled uludag_wood.logskin
 wood      1 U  liman.ply liman.edgeply kapadokya_things_stage.bentwood play._slats balat._slats karadeniz_green_things.staves
-wood      2 V  karadeniz_mats.hartama uludag_houses.shingle uludag_green.deadwood uludag_wood.peeled kapadokya_things_pots.deadbark uludag_stone.torn
+wood      2 V  karadeniz_mats.hartama uludag_houses.shingle uludag_green.deadwood kapadokya_things_pots.deadbark uludag_stone.torn
 paintwood 2 a  surf.paintwood balat.paint
 paintwood 2 u  balat.siding
 paint     2 -  surf.metal liman.paint liman.roofsheet galata.sheetmetal galata.scales liman.hullpaint play.barrel street_things.castiron side_roofs.seams liman.tread balat_edge.oldpaint
 paint     1 -  liman.casting liman.turbine balat.rollup port.boxes port.clad galata.roller_art street_parts.carpaint
 paint     0 -  surf.flat street_parts.plain street_autos.rimdisc mardin_parts.shiny port.shifted port.untinted
 rust      2 -  karadeniz_mats.tin galata.tinsheet
-rust      1 -  balat.plate tileroof.corrugated old_walls.tin
+rust      1 -  street_event.ballast balat.plate tileroof.corrugated old_walls.tin
 concrete  2 -  surf.concrete street_walls.castin surf.asphalt galata.roofdeck port.ground street_race.felt
 concrete  1 -  balat.tile_floor
-cloth     2 U  street_things.sackcloth karadeniz_mats.jute karadeniz_mats.check street_things.canopy
-cloth     1 U  surf.cloth street_parts.cloth street_parts.kilim karadeniz_houses.kilim kapadokya_things_props.rug kapadokya_things_balloon.nylon kapadokya_things_balloon.nomex kapadokya_things_stage.cloth_lying karadeniz_green_things.weave liman.bagmat street_race.finish_arch street_parts.rush tileroof.sheeting
+cloth     2 U  street_things.sackcloth street_event.sackcloth karadeniz_mats.jute karadeniz_mats.check street_things.canopy
+cloth     1 U  surf.cloth street_event.pennon uludag_wood.rag street_parts.cloth street_parts.kilim karadeniz_houses.kilim kapadokya_things_props.rug kapadokya_things_balloon.nylon kapadokya_things_balloon.nomex kapadokya_things_stage.cloth_lying karadeniz_green_things.weave liman.bagmat street_race.finish_arch street_parts.rush tileroof.sheeting
 bark      2 V  street_green.bark mardin_props.bark uludag_green.bark_fir kapadokya_things_green.wood uludag_stone.bark
-bark      2 U  play.bark_lying
+bark      2 U  play.bark_lying uludag_wood.barkskin
 bark      0 V  street_green.bark_plane
 earth     2 -  kapadokya_rock.soil uludag_rocks.earth street_green.soil uludag_wood.sod uludag_wood.rootearth kapadokya_things_green.earth street_walls.bed
 leaf      2 -  galata.leafmass mardin_parts.leafmass balat.hedge karadeniz_mats.spray street_green.deep uludag_green.deepneedles
@@ -61,7 +61,7 @@ karadeniz_mats.maize karadeniz_mats.chili karadeniz_mats.sash karadeniz_mats.bar
 liman.strand liman.treadrubber liman.cabglass liman.panes liman.netmat liman.fishbox liman.p_traffic balat.heap balat.fur balat.pole balat.house_b mardin_parts.ribbed mardin_parts.mosaic mardin_parts.stacked_wood mardin_props.fur
 mardin_props.far_wall mardin_props.grove play.melonskin play.melonflesh port.windows street_green.twigs street_parts.shine street_parts.rubber street_parts.lens street_parts.headlamp street_parts.lampglass street_parts.wicker
 street_parts.fruit street_parts.crust street_parts.cabin street_race.straw street_race.tyrepaint street_things.corn street_things._bookcloth street_things.enamel street_things.bagskin street_things.cardboard street_things.fur
-street_things.embossed street_things.straw street_things.chain uludag_houses.spring_fountain uludag_rocks.rings balat.Panel.mat galata.Panel.mat galata.sg_firin galata.sg_berber""".split()
+street_things.embossed street_things.straw street_things.chain street_event.camlock uludag_wood.lashing uludag_houses.spring_fountain uludag_rocks.rings balat.Panel.mat galata.Panel.mat galata.sg_firin galata.sg_berber""".split()
 # a maker that is new: by the name of the material
 NAMES = [('none', 0, '-', r'glass|lamp|light|bulb|sign|print|letter|fur|fruit|water|flame|leaf$|flower|fish|bread|face|skin'), ('bark', 2, 'V', r'bark|trunk'), ('leaf', 2, '-', r'ivy|hedge|bush|crown|deep'), ('brick', 2, '-', r'brick|tile|clay|terra|ctop'), ('rust', 1, '-', r'roof'),
          ('wood', 2, 'U', r'wood|plank|timber|board|beam|deck|log'), ('paintwood', 1, 'U', r'door|sash|shutter|trim'), ('cut', 2, '-', r'stone|marble|kerb|ashlar'), ('rubble', 2, '-', r'rock|cliff|rubble'), ('plaster', 2, '-', r'wall|render|plaster'), ('rust', 1, '-', r'rust|tin'), ('paint', 1, '-', r'iron|steel|metal|zinc|pipe|rail'), ('cloth', 1, 'U', r'cloth|canvas|sack|rug')]

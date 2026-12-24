@@ -112,7 +112,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
         for m in ms:
             lighter(m)
             for x in m.mats: x.dens = getattr(x, 'dens', 2.0 if LETTERS.search(x.name) else 1.0)
-    if key in MINE + ('race', 'gates', 'kickers', 'straw'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
+    if key in MINE + ('race', 'gates', 'kickers', 'straw'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else 1))
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
         with KP.no_backs(): return bake_many([KP.closed(m) for m in ms], look, w, h, **kw)

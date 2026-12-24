@@ -435,6 +435,7 @@ def garage_roof(name='garage_roof', seed=109):
     n = 8; X = np.linspace(0, L, n + 1)
     for i in range(n): b.quad((X[i], yf, 0), (X[i + 1], yf, 0), (X[i + 1], 1.45, 0), (X[i], 1.45, 0), roof, 0.5); b.quad((X[i], 1.45, 0), (X[i + 1], 1.45, 0), (X[i + 1], yr, 0), (X[i], yr, 0), roof, 0.5)
     rbox(b, 0.0, L, yf - 0.09, yf + 0.02, -0.17, 0.028, trim, 0.012, 'b'); rbox(b, -0.10, 0.012, yf - 0.09, yr, -0.17, -0.002, trim, 0.012, 'r', 'y'); b.box(0.02, L, yf - 0.03, yr, -0.24, -0.10, conc, 'tb')
+    b.quad((0.06, yr, zb), (L, yr, zb), (L, yf + 0.10, zb), (0.06, yf + 0.10, zb), conc)          # underside: where the street falls away one looks up at it from far below
     # front wall with three openings
     doors = [(0.62, 3.12), (3.62, 6.02), (6.52, 8.92)]; zt = -0.42; x0 = 0.06; b.wall(x0, L, zb, -0.2, yf + 0.10, [(a, c, zb, zt) for a, c in doors], wall, 0.16)
     with b.at(x=x0, y=0, rot=-90): b.wall(-yr, -(yf + 0.10), zb, -0.17, 0, [], wall)
