@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'hanging_lamps': 1.0, 'donkey': .5}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'hanging_lamps': 1.0, 'donkey': .36}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
@@ -164,7 +164,7 @@ def slim(d, m, keep, sc):
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
     kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat]); E = E * kn          # (round things right beside the rider: a net closer to the fine model)
-    E = np.minimum(E, np.maximum(.8 * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
+    E = np.minimum(E, np.maximum((.8 if len(nm) == 1 else .42) * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:
         seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen & (kn == 1), E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
