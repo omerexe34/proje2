@@ -17,7 +17,7 @@ EYE, CELL, HALF = 1700.0, 32.0, 32768.0                                         
 OX, OY = 14000.0, 0.0                                                           # centre of the map
 
 # Fair weather clouds: wide and low with a flat, shaded base, many heads and torn, soft rims (tall and narrow ones with a hard skin looked like piled cubes)
-WIDE = dict(size=(640., 2100.), tall=(.32, .64), lobes=(8, 15), kinds=9, n=5., k=17., fray=1.7, soft=1.8, torn=.17)
+WIDE = dict(size=(620., 1900.), tall=(.34, .72), lobes=(6, 12), kinds=9, n=5., near=5000., k=22., fray=1.25, soft=1.25, torn=.15)
 HEAP = {'uludag': dict(WIDE), 'sarialan': dict(WIDE)}
 
 
