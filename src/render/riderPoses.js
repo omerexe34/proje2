@@ -13,6 +13,7 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => (v < a ? a : v >
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = V(), _w = V(), _foot = V();
 export const IDLE = -0.55;                                    // angle of the cranks while he waits: right pedal in front and up
+const SEAT = -0.095, LEAN = [0.085, 0.09, 0.945, 2.2];      // who waits: hip joint on the saddle (x) · how far he leans the bike to the side of his foot, at most how much more with short legs, the length he may stretch the leg to, and from a gap of how much
 const SIDES = [{ hand: 'handR', foot: 'footR', elbow: 'elbowR', knee: 'kneeR', open: 'openR', sg: 1 }, { hand: 'handL', foot: 'footL', elbow: 'elbowL', knee: 'kneeL', open: 'openL', sg: -1 }];
 
 export function newState() {
@@ -301,10 +302,12 @@ export class RiderAnimator {
   // Standing astride the bike, left foot on the ground, the right one on the raised pedal, ready to push off (menu, start line). The length of the leg sets the height of the
   // hips: tall riders sit a little further back, so that the end of the saddle stays under them, short ones step forward over the frame, and the sole is on the ground for everyone
   _idleBase(w) {
-    // He sits on the saddle of this bike (`sit`, hero.js `measured`), whatever the length of his legs: a longer leg bends a little more, a shorter one stands on the ball of the foot, heel up
-    const { P, S, B, rig } = this, R = rig.rest, far = S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + Math.sqrt((0.975 * rig.dim.leg) ** 2 - 0.016), hy = this.sit || far, tip = this.tip = Math.asin(clamp((hy - far - 0.004) / (0.135 * this.scale), 0, 0.70)), hx = clamp(-0.145 - (hy - 0.53) * 0.54, -0.175, -0.145), br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55);
-    B.crank = lerp(B.crank, B.crank + wrap(IDLE - B.crank), w); B.roll -= 0.085 * w; B.steer -= (0.10 + 0.04 * sw) * w;
-    P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.004 * br, w), -0.055 * w - 0.008 * sw * w);
+    // He sits on the saddle of this bike (`sit`, hero.js `measured`), on its front half, so that its end with rails and clamp can be seen behind him, whatever the length of his legs: a longer leg bends a little more;
+    // a shorter one leans the bike over to its side and stands on the ball of the foot, heel up
+    const { P, S, B, rig } = this, R = rig.rest, hy = this.sit || 0.66, wz = R.thighR.p.z, br = Math.sin(S.time * 1.7), sw = Math.sin(S.time * 0.55), far = (l) => S.ground + R.footR.p.y + R.hips.p.y - R.thighR.p.y + wz * l + Math.sqrt((LEAN[2] * rig.dim.leg) ** 2 - (0.292 - 0.55 * l - wz) ** 2 - 0.003);
+    const l = LEAN[0] + clamp((hy - far(LEAN[0]) - 0.03 * this.scale) * LEAN[3], 0, LEAN[1]), tip = this.tip = Math.asin(clamp((hy - far(l)) / (0.135 * this.scale), 0, 0.60)), hx = SEAT;
+    B.crank = lerp(B.crank, B.crank + wrap(IDLE - B.crank), w); B.roll -= l * w; B.steer -= (0.10 + 0.04 * sw) * w;
+    P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.002 * br, w), -(0.55 * l + 0.008 + 0.006 * sw) * w); P.hipRoll -= l * w;
     P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll -= (0.05 + 0.02 * sw) * w; P.torsoYaw += (0.10 - 0.04 * sw) * w;
     P.headPitch = lerp(P.headPitch, 0.10 + 0.03 * Math.sin(S.time * 0.8), w); P.headYaw += (0.30 - 0.28 * Math.sin(S.time * 0.37)) * w; this.k.pole(P.elbowR, -0.7, -0.1, 0.8, w); this.k.pole(P.elbowL, -0.7, -0.1, -0.8, w);
   }
