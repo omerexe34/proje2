@@ -81,15 +81,19 @@ export class CityWorld {
   // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
   // no back, because the camera never sees it.
   parked(...a) { (this._cars = this._cars || []).push(a); }
-  _park() { for (const n of KERB) { const M = this.kits.get(n); if (!M) continue; M.kerb = true; if (M.far) M.far = M.far.map((p) => ({ geometry: p.geometry, material: this.kits.solid(p.material) })); } for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); if (this.biome.contact) contact(this, [...this._stood || [], ...this.placer.all('roof_kicker').map((e) => ({ e, y: () => e.y }))]); }
+  _park() { for (const n of KERB) { const M = this.kits.get(n); if (!M) continue; M.kerb = true; if (M.far) M.far = M.far.map((p) => ({ geometry: p.geometry, material: this.kits.solid(p.material) })); } for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); const B = this.biome, s = this.sun, dry = !B.rain?.at && !B.rain && s?.y > 0.15; contact(this, B.contact ? [...this._stood || [], ...this.placer.all('roof_kicker').map((e) => ({ e, y: () => e.y }))] : [], this._folk || [], (dry || B.shade) ? [-s.x / s.y, -s.z / s.y] : null, (x) => this.sunAt(x)); }
   // People who watch, from x0 to x1, between whatever stands there already. near: on the right of the trail (they look the other way). thin: gaps in metres
+  // e: somebody or a post on open ground, `dy` above the way: gets a dark spot under the shoes and, where the sun shines, a shadow (contact.js)
+  stand(e, dy = 0) { if (!e) return e; const y = (x, z) => (this.G || this.H).call(this, x, z) + dy; if (this.G && !e.slope) e.y = e.m[7] = y(e.x, e.z); (this._folk = this._folk || []).push({ e, y }); return e; }
+  // Number i of n posts in a row: each has the tape to the next one with it, the last one stands alone (its tape ended in the air)
+  tape(i, n, o) { if (i === n - 1) this.kits.without('tape_post', 'tape_post_z', (x) => x > -1.15); return this.stand(this.put(i === n - 1 ? 'tape_post_z' : 'tape_post', o), o.dy); }
   crowd(x0, x1, { z = -5.42, dy = 0.13, near = false, thin = 0.25 } = {}) { (this._rows = this._rows || []).push([x0, x1, z, dy, near, thin]); }
   _crowdRow(x0, x1, z, dy, near, thin) {
     const s = near ? '_r' : '', list = CROWD.filter((n) => this.kits.has(n + s) && !(near && n.startsWith('banner'))); let k = this._people || 0, x = x0, a = null, full = 0; if (!list.length) return;
     // (where terraces and stalls leave no room for more than half a row, it goes on behind its end for up to six metres)
     const end = () => (full < (x1 - x0) * 0.55 ? x1 + 6 : x1); while (x < end()) {
       let put = 0; for (let t = 0; t < 4 && !put; t++) { const n = list[(k + t) % list.length], m = this.kits.get(n + s), zz = n === 'person_h' && !near ? z + 0.33 : z, q = x + m.w / 2; if (q + m.w / 2 > end() + 0.6 || !this._free(m, q, zz, 0.12, BESIDE)) continue;
-        const out = near ? 0 : Math.max(0, this._into(m, q, zz, dy)); if (out > (n === 'person_h' ? 0.05 : 0.42)) continue; const e = this.put(n + s, { x: q, z: zz + out, dy, order: 1 }); if (near) e.front = true; put = m.w + thin * (0.6 + 0.8 * this._some(k)); k += t + 1; }
+        const out = near ? 0 : Math.max(0, this._into(m, q, zz, dy)); if (out > (n === 'person_h' ? 0.05 : 0.42)) continue; const e = this.put(n + s, { x: q, z: zz + out, dy, order: 1 }); this.stand(e, dy); if (near) e.front = true; put = m.w + thin * (0.6 + 0.8 * this._some(k)); k += t + 1; }
       if (put) a = a ?? x; full += put; x += put || 0.6;
     }
     this._people = k; if (a !== null) (this.spots = this.spots || []).push([a, x]);

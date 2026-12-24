@@ -290,6 +290,11 @@ export class Kits {
     (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) await this.lighten(S, M);
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
+  // The same model once more under the name `to`, without the triangles whose middle (x, y, z in metres) `drop` says yes to
+  without(name, to, drop) {
+    const M = this.models.get(name); if (!M || this.models.has(to)) return M && this.models.get(to); const v = [0, 0, 0], cut = (L) => L && L.map((p) => { const g = p.geometry, a = g.attributes.position, J = g.index.array, I = []; for (let i = 0; i < J.length; i += 3) { v[0] = v[1] = v[2] = 0; for (let k = 0; k < 3; k++) { const q = J[i + k]; v[0] += a.getX(q) / 3; v[1] += a.getY(q) / 3; v[2] += a.getZ(q) / 3; } if (!drop(...v)) I.push(J[i], J[i + 1], J[i + 2]); } const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(I); n.userData = { ...g.userData }; return { ...p, geometry: n }; });
+    const N = { ...M, name: to, parts: cut(M.parts), far: cut(M.far), mini: cut(M.mini), skin: null }; this.models.set(to, N); return N;
+  }
   // The lighter versions of a model. share: how much of the usual error each of them may use (lighter.js): the second one, the third one, the one of roofs still far ahead
   async lighten(S, M, share = LIGHT[`${M.kit}/${M.name}`] || []) {
     await breath(); if (M.kind === 'crowd') return folks(S, M); if (M.kind === 'low') { M.far = M.parts; return; }      // (the lower quarter: light enough as it is, up to 40 m; from there on boxes)
