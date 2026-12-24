@@ -154,7 +154,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       #else
         const mediump float gust = 0.4;
       #endif
-      n += ( wv.xy * 2.5 + wv.zw * 0.8 ) * ( ( 0.0007 + 0.0031 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
+      n += ( wv.xy * 2.5 + wv.zw * 0.8 ) * ( ( 0.0015 + 0.0025 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
       #ifdef RAIN
         if( uRain.x > 0.01 && dist < 22.0 ) { mediump float k = pool * ease( ( 22.0 - dist ) * 0.1 ); mediump vec3 q = k * rings( p, dist * uRain.z / max( - float( v.y ), 0.1 ) ); ripple = q.z; n += q.xy; w *= 1.0 + 2.2 * dot( q.xy, v.xz ); }
       #endif
