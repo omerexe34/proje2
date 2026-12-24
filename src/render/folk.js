@@ -566,7 +566,7 @@ export class Folk {
   _leave(q, h) {
     const M = this.left || (this.left = new WeakMap()), f = q.behind && this.pool[q.from]?.[0]; let w = M.get(q); if (!w) { M.set(q, w = V()); if (f && f.busy && f.mode === 'throw' && f.held >= 0 && q.t < 0.12) w.copy(f.P['slip' + 'LR'[f.held]]).applyMatrix4(f.root.matrixWorld).sub(_a.set(q.x, q.y, q.z)); }
     const k = clamp(q.t / (q.T || 1), 0, 1), r = 1 - S01(0, 0.6, k); _e.copy(w).multiplyScalar(r).setY(w.y * r - (q.behind ? 0.32 * Math.sin(PI * k) : 0));
-    if (h && k >= 1) { const d = q.z - h.z; _e.z += (d < 0 ? -1 : 1) * Math.max(0, 0.9 - Math.abs(d)) * (1 - S01(1.0, 2.6, Math.abs(q.x - h.x))); } return _e;
+    if (h && k >= 1) { const d = q.z - h.z; _e.z += (d < 0 ? -1 : 1) * Math.max(0, 1.08 - Math.abs(d)) * (1 - S01(1.0, 2.8, Math.abs(q.x - h.x))); } return _e;
   }
   // The game lets a hunter run from one moment to the next and moves him sideways at a steady pace; what is shown has a weight: it speeds up, slows down and swings across
   _body(o, q, dt) {

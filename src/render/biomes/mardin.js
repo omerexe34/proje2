@@ -21,13 +21,13 @@ function plants(w) {
   } P.r = own;
 }
 
-// The lower quarter, below the wall of the street: houses made to be looked down on (tools/bake/kit_mardin_low.py) in three rows down to the fields, gardens and trees between them. From 30 m on, and always in the lower
+// The lower quarter, below the wall of the street: houses made to be looked down on (tools/bake/kit_mardin_low.py) in three rows down to the fields, gardens and trees between them. From 42 m on (Midyat 30), and always in the lower
 // two rows, stands a simple twin of each house with real domes; all twins are one call. On the lane at the foot of the wall: trees in troughs, jars, carpets, copper, each with its own place against a house.
 // Numbers of its own: whoever is placed after this gets what he always got
 const LOW = ['low_domes', 'low_terrace', 'low_court', 'low_loft', 'low_harvest'], DOWN = [...LOW.map((n) => n + '_f'), 'low_plain_f', 'low_single_f', 'low_upper_f', 'low_tower_f'];
 function quarter(w, tints) {
-  const T = w.track, K = w.kits, P = w.placer, names = LOW.filter((n) => K.has(n) && K.has(n + '_f')); if (!names.length) return; const own = P.r; let k = 4711 + T.seed * 97; const r = P.r = () => (k = k * 16807 % 2147483647) / 2147483647, pick = (L) => L[Math.floor(r() * L.length)];
-  for (const n of names) { const M = K.get(n); M.far = M.parts; M.mini = null; M.boxed = K.get(n + '_f').parts; M.boxAt = M.boxLow = 30; } for (const n of ['olive_tree', 'pomegranate_tree']) if (K.has(n + '_far')) K.get(n).close = 16; const fall = (x, d = 1.5) => (T.street(x + d) - T.street(x - d)) / (2 * d), jump = (x, a = 7, b = 3) => (T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - a && x < d.x1 + b), trees = ['pomegranate_tree', 'olive_tree'].filter((n) => K.has(n)), far = DOWN.filter((n) => K.has(n)), low = (e) => { if (e) { e.deep = true; e[K.has(e.model.name + '_far') ? 'front' : 'low'] = true; } return e; };
+  const T = w.track, K = w.kits, P = w.placer, names = LOW.filter((n) => K.has(n) && K.has(n + '_f')); if (!names.length) return; const own = P.r, dawn = T.seed === 73 /* Midyat: its street carries more, so the light twins begin earlier */; let k = 4711 + T.seed * 97; const r = P.r = () => (k = k * 16807 % 2147483647) / 2147483647, pick = (L) => L[Math.floor(r() * L.length)];
+  for (const n of names) { const M = K.get(n); M.far = M.parts; M.mini = null; M.boxed = K.get(n + '_f').parts; M.boxAt = M.boxLow = dawn ? 30 : 42; } for (const n of ['olive_tree', 'pomegranate_tree']) if (K.has(n + '_far')) K.get(n).close = 11; const fall = (x, d = 1.5) => (T.street(x + d) - T.street(x - d)) / (2 * d), jump = (x, a = 7, b = 3) => (T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - a && x < d.x1 + b), trees = ['pomegranate_tree', 'olive_tree'].filter((n) => K.has(n)), far = DOWN.filter((n) => K.has(n)), low = (e) => { if (e) { e.deep = true; e[K.has(e.model.name + '_far') ? 'front' : 'low'] = true; } return e; };
   // z: the side to the valley; ground: height of the paving below the street; up: so much higher a house may stand; gaps: share and width
   for (const [z, ground, up, share, a, b, near] of [[13.8, -6, 0.5, 0.26, 3.2, 5.6, true], [27.3, -12.5, 1.5, 0.36, 7.9, 9.4, false], [41, -12.5, 0.9, 0.5, 7.9, 10, false]]) {
     const bag = [], list = near ? names : far; let last = '', x = T.x0 - 14 + r() * 6; while (x < T.finishX + (near ? 95 : 130)) {
