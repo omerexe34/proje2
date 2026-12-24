@@ -55,10 +55,11 @@ function split(g, r, loose) {
     for (let k = 0; k < 3; k++) { mid[t * 3 + k] = (P[a + k] + P[b + k] + P[c + k]) / 3; nor[t * 3 + k] = n[k] / 2; } all += area[t] = Math.hypot(...n) / 2; long[t] = Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(...e.map((v, k) => v - f[k]))); const q = root(at[I[t * 3]]); if (!bodies.has(q)) bodies.set(q, []); bodies.get(q).push(t);
   }
   const far = (t, c) => (mid[t * 3] - c[0]) ** 2 + (mid[t * 3 + 1] - c[1]) ** 2 + (mid[t * 3 + 2] - c[2]) ** 2, spot = (t) => [mid[t * 3], mid[t * 3 + 1], mid[t * 3 + 2]], sum = (L) => L.reduce((a, t) => a + area[t], 0); let groups = [];
-  for (const L of bodies.values()) {
-    const s = sum(L) / all; if (s < 0.3 || L.length < 8) { groups.push(L); continue; }
+  for (let L of bodies.values()) {
+    const s = sum(L) / all; if (loose) { L = L.filter((t) => long[t] < 0.3 || area[t] < 0.012); if (!L.length) continue; }
+    if (s < 0.3 || L.length < 8) { groups.push(L); continue; }
     const m = loose ? 44 : Math.min(14, Math.round(4 + s * 12)), seeds = [spot(L[Math.floor(r() * L.length)])]; while (seeds.length < m) { let best = L[0], d = -1; for (const t of L) { const q = Math.min(...seeds.map((c) => far(t, c))) * r.range(0.6, 1); if (q > d) { d = q; best = t; } } seeds.push(spot(best)); }
-    const cells = seeds.map(() => []); for (const t of L) { if (loose) { if (long[t] > 0.4) continue; tuft[t] = 1; } let k = 0, d = 1e9; seeds.forEach((c, i) => { const q = far(t, c); if (q < d) { d = q; k = i; } }); cells[k].push(t); } groups.push(...cells.filter((l) => l.length));
+    const cells = seeds.map(() => []); for (const t of L) { if (loose) tuft[t] = 1; let k = 0, d = 1e9; seeds.forEach((c, i) => { const q = far(t, c); if (q < d) { d = q; k = i; } }); cells[k].push(t); } groups.push(...cells.filter((l) => l.length));
   }
   const heart = (L) => { const c = [0, 0, 0], s = sum(L) || 1; for (const t of L) for (let k = 0; k < 3; k++) c[k] += mid[t * 3 + k] * area[t] / s; return c; };
   if (groups.length > MOST) { groups.sort((a, b) => sum(b) - sum(a)); const big = groups.slice(0, MOST), C = big.map(heart); for (const L of groups.slice(MOST)) { let k = 0, d = 1e9; C.forEach((c, i) => { const q = far(L[0], c); if (q < d) { d = q; k = i; } }); big[k].push(...L); } groups = big; }

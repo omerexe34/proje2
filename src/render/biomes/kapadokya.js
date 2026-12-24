@@ -46,8 +46,9 @@ export default {
     const lips = (n) => T.features.filter((f) => f.kind && f.lipX > zone(n).x0 && f.lipX < zone(n).x1).map((f) => f.lipX), F = T.finishX;
     for (const k of 'abcd') { const M = K.get('balloon_' + k), f = K.get('balloon_' + k + '_far'); if (M && f) M.far = f.parts; } { const V = K.get('vine_row'), f = K.get('vine_row_far'); if (V && f) { V.far = V.mini = f.parts; V.card = 1.3; } } for (const n of K.like('grass_dry_b', 'thistle')) K.get(n).unseen = true; /* (in the small mirror one kind of grass is enough) */          // simple versions made by hand, before anything is placed
     w.placer.max = 300; const sun = mark('light')?.x ?? 1e9, tun = mark('tunnel');
+    for (const n of K.like('tuff_stones', 'tuff_rubble')) Object.assign(K.get(n), { close: 15, turn: 0.7 });          // (lying about by the dozen: their light version from 15 to 18 m on)
     for (const n of K.like('cave_house', 'cone_house')) K.get(n).peak = true;          // (their pictures for afar: kits.js)
-    K.cards(K.like('poplar', 'apricot', 'wild_pear')); for (const [n, d] of [['grass_dry', 41], ['thistle', 40], ['dry_bush', 80], ['tuff_stones_b', 58], ['basalt_block', 70], ['rope_fence', 90], ['pot_', 60], ['cone_small', 110], ['tuff_stones_a', 95], ['bulbs_cross', 85], ['laundry_cross', 95], ['bunting_cross', 100]]) for (const k of K.like(n)) K.get(k).until = d;      // metres; small things further away are lost in the ground
+    K.cards(K.like('poplar', 'apricot', 'wild_pear')); for (const [n, d] of [['grass_dry', 37], ['thistle', 40], ['dry_bush', 80], ['tuff_stones_b', 34], ['basalt_block', 70], ['rope_fence', 90], ['pot_', 60], ['cone_small', 110], ['tuff_stones_a', 60], ['bulbs_cross', 85], ['laundry_cross', 95], ['bunting_cross', 100]]) for (const k of K.like(n)) K.get(k).until = d;      // metres; small things further away are lost in the ground
     for (const n of K.like('grass_dry_a', 'thistle', 'dry_bush', 'tuff_stones', 'basalt', 'cone_small', 'pot_', 'rope_fence', 'grape_crates', 'pumpkins', 'floor_table', 'carpet_rack', 'big_jars', 'pottery', 'ladder', 'lantern', 'signpost', 'gate_pole', 'bulbs_cross', 'laundry_cross')) K.get(n).unseen = true;          // in the mirror nobody misses the small things
 
     // --- the ground ---
@@ -163,7 +164,7 @@ export default {
       lone('apricot_tree', at('magara', 0.79), 4.7, 1.25); lone('apricot_tree', at('magara', 0.92), 4.9, 1.3); lone('apricot_tree', at('testi', 0.24), 4.7, 1.3); lone('apricot_tree', at('testi', 0.78), 4.9, 1.35); for (let i = 0; i < 3; i++) lone('poplar', at('bag', 0.69) + i * 3.6, 5.2 + 0.6 * q(), 0.85 + 0.15 * q(), POPLAR); }
     // the edges of the steps: broken plates at both ends, gravel towards the middle, grass that hangs over
     if (K.has('tuff_rubble')) {
-      const M = K.get('tuff_rubble'); M.until = 60; M.unseen = true;
+      const M = K.get('tuff_rubble'); M.until = 45; M.unseen = true;
       for (const [x, y, drop] of steps(T)) {
         if (T.objects.some((o) => !o.side && o.solid && o.x < x + 0.4 && o.solid > x + 0.4)) continue; const slope = clamp((y - T.street(x - 1.2)) / 1.2, -0.6, 0.6), a = r(), b = r();
         w.put('tuff_rubble', { x: x - 0.14, y: y - 0.02, z: 2.42 - 0.25 * a, rot: (a - 0.5) * 0.3, scale: 0.78 + 0.2 * b, slope, order: 1 }); w.put('tuff_rubble', { x: x + 0.02, y: y - 0.02, z: -4.95 + 0.3 * b, rot: Math.PI + (b - 0.5) * 0.3, scale: 0.95 + 0.3 * a, slope: -slope, order: 1 });
