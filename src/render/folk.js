@@ -42,13 +42,13 @@ function roll(S, a, b) {
 }
 
 // The socks reach up into the trousers, and a bent knee would push them through the cloth: above the hem they grow thin. Once per file
-function taper(src) {
+function taper(src, hi = 0.93, lo = 0.62) {
   let m = null; src.traverse((o) => { if (o.isSkinnedMesh) m = o; }); const g = m?.geometry; if (!g || g.userData.taper) return; g.userData.taper = true;
   const B = m.skeleton.bones, J = g.attributes.skinIndex, W = g.attributes.skinWeight, P = g.attributes.position, I = g.index.array, n = P.count, up = new Int32Array(n), at = new Map(), low = B.map((b) => /^(shin|foot|toe)/.test(b.name)), root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
   for (let i = 0; i < n; i++) { up[i] = i; if (!low[J.getX(i)]) continue; const k = P.getX(i) + ' ' + P.getY(i) + ' ' + P.getZ(i), o = at.get(k); if (o === undefined) at.set(k, i); else up[i] = root(o); }
   for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2]; if (low[J.getX(a)] && low[J.getX(b)] && low[J.getX(c)]) { up[root(a)] = root(b); up[root(b)] = root(c); } }
   const foot = new Set(); for (let i = 0; i < n; i++) if (B[J.getX(i)].name.startsWith('foot')) foot.add(root(i));
-  for (const s of 'LR') { const b = B.findIndex((o) => o.name === 'shin' + s), a = B.find((o) => o.name === 'foot' + s); if (b < 0 || !a) continue; const M = m.skeleton.boneInverses[b], N = M.clone().invert(), u = a.position.clone(), len = u.length(); u.divideScalar(len); for (let i = 0; i < n; i++) { if (J.getX(i) !== b || W.getX(i) < 0.5 || !foot.has(root(i))) continue; _a.fromBufferAttribute(P, i).applyMatrix4(M); const t = _a.dot(u), k = 1 - 0.72 * S01(0.93, 0.62, t / len); _b.copy(u).multiplyScalar(t); _a.sub(_b).multiplyScalar(k).add(_b).applyMatrix4(N); P.setXYZ(i, _a.x, _a.y, _a.z); } }
+  for (const s of 'LR') { const b = B.findIndex((o) => o.name === 'shin' + s), a = B.find((o) => o.name === 'foot' + s); if (b < 0 || !a) continue; const M = m.skeleton.boneInverses[b], N = M.clone().invert(), u = a.position.clone(), len = u.length(); u.divideScalar(len); for (let i = 0; i < n; i++) { if (J.getX(i) !== b || W.getX(i) < 0.5 || !foot.has(root(i))) continue; _a.fromBufferAttribute(P, i).applyMatrix4(M); const t = _a.dot(u), k = 1 - 0.72 * S01(hi, lo, t / len); _b.copy(u).multiplyScalar(t); _a.sub(_b).multiplyScalar(k).add(_b).applyMatrix4(N); P.setXYZ(i, _a.x, _a.y, _a.z); } }
 }
 
 // ---------------------------------------------------------------------------------------------------- material
@@ -57,7 +57,7 @@ function taper(src) {
 const SKIN = `
   if ( vSk.x > 0.0 ) {
     #if NUM_DIR_LIGHTS > 0
-      float ln = dot( geometryNormal, directLight.direction ); vec3 wr = vSk.x * vec3( 0.46, 0.27, 0.20 );
+      float ln = dot( geometryNormal, directLight.direction ); vec3 wr = vSk.x * vec3( 0.36, 0.27, 0.22 );
       reflectedLight.directDiffuse += ( clamp( ( ln + wr ) / ( 1.0 + wr ), 0.0, 1.0 ) - clamp( ln, 0.0, 1.0 ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
     #endif
   }
@@ -66,7 +66,7 @@ function dress(mesh, u) {
   const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(CAST); mesh.frustumCulled = false; heroShade(mesh, false); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _rough; varying float vRo; varying vec2 vSk; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.06 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x; vSk = _rough.zw;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ] += directionalShadowMatrix[ 0 ] * vec4( shadowWorldNormal * ( 0.008 + 0.022 * _rough.z ), 0.0 ); vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; varying vec2 vSk; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.55;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;') + SKIN).replace('* uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb )', '* uRimP.x * mix( 0.45 * ( 0.04 + 0.96 * diffuseColor.rgb ), 0.25 + 0.75 * diffuseColor.rgb, vSk.x )').replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * vSk.x * vec3( 0.36, 0.16, 0.06 ); float uIn = step( vSk.y, 0.2 ), uCv = dot( mix( totalDiffuse, 1.9 * reflectedLight.indirectDiffuse + 0.15 * totalDiffuse, uIn ), vec3( 0.3, 0.5, 0.2 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ), 0.004 ); outgoingLight = mix( diffuseColor.rgb * uCv * mix( vec3( 0.80, 0.62, 0.50 ), vec3( 0.95, 0.86, 0.76 ), uIn ), outgoingLight, vSk.y );\n#include <opaque_fragment>'); }, 'folk');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; varying vec2 vSk; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.55;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;') + SKIN).replace('* uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb )', '* uRimP.x * mix( 0.45 * ( 0.04 + 0.96 * diffuseColor.rgb ), 0.25 + 0.75 * diffuseColor.rgb, vSk.x )').replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * vSk.x * vec3( 0.25, 0.17, 0.11 ); float uIn = step( vSk.y, 0.2 ), uCv = dot( mix( totalDiffuse, 1.9 * reflectedLight.indirectDiffuse + 0.15 * totalDiffuse, uIn ), vec3( 0.3, 0.5, 0.2 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ), 0.004 ); outgoingLight = mix( diffuseColor.rgb * uCv * mix( vec3( 0.80, 0.62, 0.50 ), vec3( 0.95, 0.86, 0.76 ), uIn ), outgoingLight, vSk.y );\n#include <opaque_fragment>'); }, 'folk');
   // the shadow of the folk lies in the right half of the shadow map: the same light, moved aside
   const d = mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.xyz += uOff * 2.0;'); }, 'folkD');
   return m;
@@ -146,7 +146,7 @@ class Person extends Figure {
     const A = this.at; this.p = new Float32Array(N); this.old = new Float32Array(N); this.mix = 1; this.h0 = A.hips.y; this.ank = A.footL.y; this.limb = {};
     for (const s of 'LR') for (const [a, b, c, m] of [['thigh', 'shin', 'foot', 0], ['upperArm', 'foreArm', 'hand', 1]]) {
       const p0 = A[a + s], p1 = A[b + s], p2 = A[c + s], d = p2.clone().sub(p0).normalize(), k = p1.clone().sub(p0); k.addScaledVector(d, -k.dot(d)).normalize(); const n = k.clone().cross(d).normalize(), u1 = p1.clone().sub(p0), u2 = p2.clone().sub(p1), o = { a: a + s, b: b + s, c: c + s, l1: u1.length(), l2: u2.length() };
-      o.i1 = frame(Q(), u1.normalize(), n).invert(); o.i2 = frame(Q(), u2.normalize(), n).invert(); this.limb[(m ? 'A' : 'F') + s] = o;
+      o.dir = u1.normalize(); o.i1 = frame(Q(), u1, n).invert(); o.i2 = frame(Q(), u2.normalize(), n).invert(); this.limb[(m ? 'A' : 'F') + s] = o;
     }
     const g = this.x.grip; this.grip = {}; for (const s of 'LR') this.grip[s] = [V(...g[s][0]), V(...g[s][2])]; this.gripI = {}; for (const s of 'LR') this.gripI[s] = frame(Q(), this.grip[s][0], this.grip[s][1]).invert();
     this.eyes = { x: 0, y: 0, tx: 0, ty: 0, next: 0, lid: 9, wink: 1 + 2 * Math.random() }; [this.mimic, this.fists] = [['shout', 'laugh', 'frown', 'lift', 'blink'], ['gripL', 'gripR']].map((a) => a.map((n) => this.mesh.morphTargetDictionary?.[n] ?? -1));
@@ -172,9 +172,11 @@ class Person extends Figure {
   run(p, v, ph, k = 1) {
     const per = 1 / this.cadence(v), way = v * per / this.size, duty = clamp(Math.min(0.40 + 0.055 * v, 0.72) * k / Math.max(0.4, way), 0.24, 0.62), reach = duty * way; if (!this.gaitLast) { const back = this.pl[0].fx <= this.pl[1].fx ? 0 : 0.5; ph = this.step = frac(duty * 0.5 + back); } const rest = this.h0 - 0.055 - 0.02 * S01(3, 9, v), fast = S01(2, 8, v), lean = 0.10 + 0.16 * fast, c = Math.cos(TAU * ph), s1 = Math.sin(TAU * ph);
     p.fill(0); this.lying = false; this.gait = 1; const bob = 0.030 + 0.016 * fast; this.set(p, HX, 0.02, rest - bob * Math.cos(2 * TAU * (ph - duty / 2)) + 0.02 * fast, 0.018 * Math.cos(TAU * (ph - duty / 2)) * -1); this.set(p, HP, lean * 0.55, 0.24 * c, 0.075 * Math.cos(TAU * (ph - duty / 2))); this.set(p, SP, lean * 0.75, -0.46 * c, -0.10 * Math.cos(TAU * (ph - duty / 2)));
-    for (const s of [L, R]) { const q = frac(ph + s * 0.5); this._step(p, s, q, duty, reach, fast); const a = Math.cos(TAU * (q - 0.02)), f = 0.5 - 0.5 * a, x = lerp(-0.20, 0.31, f), y = lerp(-0.27, -0.06, f * f) - 0.09 * Math.sin(PI * f), z = lerp(0.20, 0.02, f); this.hand(p, s, x, y, z, 0, lerp(-0.7, -0.45, f), lerp(0.15, -0.9, f), lerp(0.75, 0.55, f), 0.92); }
+    for (const s of [L, R]) { const q = frac(ph + s * 0.5); this._step(p, s, q, duty, reach, fast); const a = Math.cos(TAU * (q - 0.02)), f = 0.5 - 0.5 * a, [x, y, z, px, py, pz] = this.swing(f); this.hand(p, s, x, y, z, 0, px, py, pz, 0.92); }
     this.set(p, HD, 0.02 - 0.04 * Math.cos(2 * TAU * (ph - duty / 2)), -0.05 * c, 0.05 * s1); p[SQ] = 0.016 * Math.cos(2 * TAU * (ph - duty / 2 - 0.25)); p[JAW] = 0.35 + 0.35 * Math.sin(2 * TAU * ph); p[BROW] = 1; p[SH] = p[SH + 1] = 0.02 * Math.cos(2 * TAU * (ph - duty / 2));
   }
+  // An arm on its way from behind (f = 0) to the front (1): the hand from the shoulder, and where the elbow points
+  swing(f) { return [lerp(-0.20, 0.31, f), lerp(-0.27, -0.06, f * f) - 0.09 * Math.sin(PI * f), lerp(0.20, 0.02, f), lerp(-0.7, -0.45, f), lerp(0.15, -0.9, f), lerp(0.75, 0.55, f)]; }
   cadence(v) { return 1.55 + 0.27 * v - 0.004 * v * v; }
   // One foot: heel first, flat, off over the toes; then it swings forwards and comes down as fast as the ground runs backwards
   _step(p, s, q, duty, d, fast) {
@@ -205,6 +207,22 @@ class Person extends Figure {
   facing(o, dt) { if (o.mode === 'ride') return (this.fy = o.yaw || 0); if (o.yaw !== undefined && this.id !== 'hunter') return o.yaw + (this.front || 0); const w = this.way(o), to = o.mode === 'sit' ? (o.z > 0 ? 0.9 : -0.9) : w; return (this.fy = this.seen ? this.veer(this.fy ?? to, to, dt, 7) : to); }
   anchor(o) { this.sx = o.x; this.sy = o.y; this.sz = o.z; this.syaw = o.mode === 'sit' || this.id === 'hunter' ? (o.z > 0 ? 0.9 : -0.9) : (o.yaw || 0) + (this.front || 0); }
 
+  // No arm goes through the clothes of the body. The trunk is a row of ovals from the hips to the shoulders (girth: b its bone, h height above the hips, w half width, x middle and a half depth);
+  // elbow, forearm, wrist and fingers that would lie inside are pushed out of it, softly. out(): the way out for the point X of radius r
+  out(X, r, to) {
+    const R = this.girth, n = R.length - 1; let j = 0, t = 0; to.set(0, 0, 0); for (; j < n; j++) { _s1.copy(R[j + 1].c).sub(R[j].c); t = _s0.copy(X).sub(R[j].c).dot(_s1) / _s1.lengthSq(); if (t < 1 || j === n - 1) break; }
+    const A = R[j], B = R[j + 1], k = (j ? 1 : S01(-0.7, -0.3, t)) * (j < n - 1 ? 1 : S01(1.3, 1, t)); if (k <= 0) return to; const f = clamp(t, 0, 1), q = _r.copy(this.G.hips).slerp(this.G.chest, clamp((lerp(A.h, B.h, f) - R[0].h) / (R[n].h - R[0].h), 0, 1)); _s0.copy(X).sub(_s2.copy(A.c).lerp(B.c, t));
+    _s1.set(1, 0, 0).applyQuaternion(q); _s2.set(0, 0, 1).applyQuaternion(q); const x = _s0.dot(_s1) - lerp(A.x, B.x, f), z = _s0.dot(_s2), e = Math.hypot(x / (lerp(A.a, B.a, f) + r), z / (lerp(A.w, B.w, f) + r)); if (e > 1.12 || e < 0.05) return to;
+    const g = k * ((e < 0.88 ? 1 : 1 + (e - 0.88) ** 2 / 0.48) / e - 1); return to.addScaledVector(_s1, x * g).addScaledVector(_s2, z * g);
+  }
+  aside(A, to, pole, s, p, i) {
+    const P = this.P, w = _t0, e = _t1, x = _t2, g = this.grip['LR'[s]], open = 1 - S01(0.30, 0.72, p[i + 14]), more = (r, k = 1) => { if (this.out(x, r, e).multiplyScalar(k).lengthSq() > w.lengthSq()) w.copy(e); }; for (let n = 0; n < 5; n++) {
+      const a = P[A.a], b = P[A.b], c = P[A.c], h = this.palmOf(_r2, s, p, i, this.G[A.b]); w.set(0, 0, 0); x.copy(c); more(0.045); x.copy(b).lerp(c, 0.55); more(0.056, 1.25); x.copy(g[0]).multiplyScalar(0.075).addScaledVector(g[1], -0.022).applyQuaternion(h).add(c); more(0.052); if (open > 0) { x.copy(g[0]).multiplyScalar(0.155).addScaledVector(g[1], -0.03).applyQuaternion(h).add(c); more(0.030, open); }
+      this.out(b, 0.070, e); if (w.lengthSq() + e.lengthSq() < 3e-6) return; to.add(w).addScaledVector(e, 0.5); pole.copy(b).add(e).addScaledVector(w, 0.5).sub(a); this.reach(A, to, pole); }
+  }
+  // How a hand is turned: like the forearm f, or as palm() wants it
+  palmOf(h, s, p, i, f) { const c = 'LR'[s], k = p[i + 7]; h.copy(f); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); } return h; }
+
   // From the list of numbers to bones
   solve(p, dt, o, world) {
     const { G, P } = this, T = world.track, sc = this.size, yaw = this.yaw = this.facing(o, dt), cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -223,10 +241,13 @@ class Person extends Figure {
     this.face(p, dt);
     if (this.bone.cloth) { const wind = -clamp(v * 0.055, 0, 0.5), f = v > 1 ? Math.sin(this.time * 17) * 0.10 : 0, a = this.spring('cloth', wind + f, -ay * 0.10, 2.2, 0.22, dt), b = this.spring('cloth2', a * 1.25 + f * 1.6, 0, 3.0, 0.2, dt), sw = p[HP + 1] * 0.6; turn(G.cloth, -a * -1, sw, 0); this.place('cloth'); turn(G.cloth2, b, sw * 1.4, 0); this.place('cloth2'); }
     // arms
+    if (this.girth) for (const r of this.girth) r.c.copy(r.o).applyQuaternion(G[r.b]).add(P[r.b]);
     for (let s = 0; s < 2; s++) {
       const c = 'LR'[s], i = HA + s * 16, m = s ? 1 : -1, A = this.limb['A' + c], w = p[i + 3]; const up = clamp(p[i + 1] + 0.1, 0, 0.4) * (1 - w); G['clav' + c].copy(G.chest).multiply(turn(_q, 0, -m * 0.2 * clamp(p[i], -0.3, 0.4) * (1 - w) * -1, -m * (up * 1.1 + p[SH + s] * 4))); this.place('clav' + c); this.place(A.a); G[A.a].copy(G.chest);
-      const to = _c.set(p[i], p[i + 1], p[i + 2]).applyQuaternion(G.chest).add(P[A.a]); to.lerp(_d.set(p[i], p[i + 1], p[i + 2]), w); const pole = _e.set(p[i + 4], p[i + 5], p[i + 6]).applyQuaternion(G.chest); this.hold.copy(to); this.steady(A, this.hold, this.propV.copy(pole), fresh ? 0 : dt); this.reach(A, this.hold, this.propV);
-      const h = G['hand' + c], k = p[i + 7]; h.copy(G[A.b]); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); }
+      const to = _c.set(p[i], p[i + 1], p[i + 2]).applyQuaternion(G.chest).add(P[A.a]); to.lerp(_d.set(p[i], p[i + 1], p[i + 2]), w); const pole = _e.set(p[i + 4], p[i + 5], p[i + 6]).applyQuaternion(G.chest); this.hold.copy(to); this.steady(A, this.hold, this.propV.copy(pole), fresh ? 0 : dt); this.reach(A, this.hold, this.propV); if (this.girth) this.aside(A, this.hold, this.propV, s, p, i);
+      // The shoulder of the shirt: half the swing of the arm at the seam, then the whole; the turn of the arm about itself comes in little by little down to the elbow (all at the shoulder it wrings the cloth)
+      if (G['shol' + c]) { _q.copy(G.chest).invert(); _a.copy(P[A.b]).sub(P[A.a]).normalize().applyQuaternion(_q); _r.setFromUnitVectors(A.dir, _a); G['arm' + c].copy(G.chest).multiply(_r); G['shol' + c].copy(G.chest).slerp(G['arm' + c], 0.5); G['turn' + c].copy(G['arm' + c]).slerp(G[A.a], 0.5); for (const n of ['shol', 'arm', 'turn']) this.place(n + c); }
+      const h = this.palmOf(G['hand' + c], s, p, i, G[A.b]);
       // Fingers: two bones close them half way, then the shape of a real fist takes over
       const F = this.fists[s], fist = F < 0 ? 0 : S01(0.30, 0.72, p[i + 14]), e = 1 - fist; if (F >= 0) this.mesh.morphTargetInfluences[F] = fist;
       const f = p[i + 14], ax = _a.copy(this.grip[c][0]).cross(this.grip[c][1]).normalize().applyQuaternion(h); _q.setFromAxisAngle(ax, -(f * 1.45 - 0.18) * e); G['fin' + c].copy(_q).multiply(h); this.place('fin' + c); _q.setFromAxisAngle(ax, -(f * 2.9 - 0.25) * e); G['tip' + c].copy(_q).multiply(h); this.place('tip' + c); _b.copy(this.grip[c][0]).applyQuaternion(h); _q.setFromAxisAngle(_b, -m * 0.75 * f * e); G['thumb' + c].copy(_q).multiply(h); this.place('thumb' + c);
@@ -267,6 +288,9 @@ const SPINE = [['spine1', 0.34], ['spine2', 0.68], ['chest', 1]], FADE = { start
 
 // ---------------------------------------------------------------------------------------------------- Dayı
 class Dayi extends Person {
+  init() { super.init(); const A = this.at; this.girth = [['hips', -0.05, 0.224, 0.050, 0.216], ['spine1', 0.10, 0.226, 0.083, 0.224], ['spine2', 0.24, 0.214, 0.068, 0.182], ['chest', 0.38, 0.172, 0.042, 0.150]].map(([b, h, w, x, a]) => ({ b, h, w, x, a, c: V(), o: V(A.hips.x - A[b].x, A.hips.y + h - A[b].y, 0) })); }
+  // His elbows go wide: there is a belly between them
+  swing(f) { return [lerp(-0.17, 0.27, f), lerp(-0.23, -0.07, f * f) - 0.07 * Math.sin(PI * f), lerp(0.21, 0.09, f), lerp(-0.7, -0.35, f), lerp(0.10, -0.55, f), 1.0]; }
   // On his stool, a glass of tea in the hand: sips, looks after the people, taps with a foot
   sit(p, t) {
     const T = this.time, b = Math.sin(T * 1.6), c = frac(T / 7.5), sip = hill(0.50, 0.60, 0.70, 0.80, c), look = Math.sin(T * 0.55) * 0.35 + 0.18 * Math.sin(T * 1.3), tap = Math.max(0, Math.sin(T * 7)) * hill(0.02, 0.06, 0.34, 0.40, c);
@@ -283,16 +307,19 @@ class Dayi extends Person {
     p[63] = 0.35 * fly; this.ground[0] = this.ground[1] = air ? 0 : 1; if (an > 0) { this.shake(p, R, t, an); mix7(p, HA, an, 0.05, -0.30, -0.18, 0, -0.6, 0.0, -1); p[HA + 14] = lerp(p[HA + 14], 0.7, an); }
     if (cross) { this.old.set(p); this.go?.fill(0); super.run(p, v, this.step, 0.9); this.shake(p, R, t, 1); p[JAW] = 1; p[BROW] = 1.2; }      // off at once: the knees still take the landing while the legs begin to run
   }
-  // Now and then he holds his cap, now and then a fist goes up while he runs
-  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c), h = hill(0.10, 0.16, 0.27, 0.34, c) * (v > 5 ? 1 : 0); if (h > 0) { mix7(p, HA, h, -0.005, 0.365, 0.070, 0, -0.35, -0.25, -1, 0); { const r = 4 * h * (1 - h); p[HA] += 0.20 * r; p[HA + 2] -= 0.13 * r; }      /* round the shoulder, not through it: otherwise the elbow would flip over */ this.palm(p, L, 0.30, 0.20, -0.85, -0.25, 0.90, 0.35, h); p[HA + 14] = lerp(p[HA + 14], 0.42, h); p[SP + 1] *= 1 - 0.5 * h; p[HD] += 0.08 * h; }                              // one hand on the cap
+  // Now and then the left fist swings above his head, now and then the right one goes up in front of him while he runs
+  run(p, t, v) { super.run(p, v, this.step); const c = frac(t / 4.6), k = hill(0.40, 0.47, 0.68, 0.76, c), h = hill(0.10, 0.16, 0.27, 0.34, c) * (v > 5 ? 1 : 0); if (h > 0) this.wave(p, L, t, h);
     if (k > 0) { this.shake(p, R, t, k); p[SP + 1] *= 1 - 0.4 * k; p[JAW] = lerp(p[JAW], 1, k); } }
-  // Off with the slipper on the run: hop on the left foot, the right heel comes to the hand, swing, throw
+  // The fist high up behind the head, clear of the cap, the wrist straight
+  wave(p, s, t, k) { const w = Math.sin(t * 13), i = HA + s * 16, m = s ? 1 : -1; mix7(p, i, k, -0.04 + 0.07 * w, 0.40 - 0.02 * w, m * 0.20, 0, -0.35, -0.25, m); p[i + 14] = lerp(p[i + 14], 1, k); p[SH + s] = lerp(p[SH + s], 0.05, k); p[SP + 1] *= 1 - 0.5 * k; p[SP + 2] -= m * 0.05 * k; p[JAW] = lerp(p[JAW], 1, 0.6 * k); }
+  // Off with the slipper on the run: hop on the left foot, the right heel comes to the hand, out and up beside the head, throw; the open hand points after it
   throw(p, t, v) {
-    const s = this.held < 0 ? 1 : this.held, o = 1 - s, m = 1; super.run(p, v, this.step); const lift = hill(0.02, 0.18, 0.30, 0.42, t), wind = S01(0.32, 0.50, t), go = S01(0.52, RELEASE + 0.03, t), done = S01(0.72, 0.98, t), i = FT + s * 6;
-    if (lift > 0) this.ground[s] = 0; const hy = this.ank + 0.36; mix7(p, i, lift, -0.24, hy, (s ? 1 : -1) * 0.07, 1.55, 0, 0); p[HP] += 0.16 * lift; p[SP] += 0.10 * lift; p[SP + 1] = lerp(p[SP + 1], 0, Math.max(lift, wind) * (1 - done)); p[SP + 2] += 0.22 * lift * (s ? 1 : -1);
-    const j = HA + 16;
-    if (lift > 0) mix7(p, j, S01(0.02, 0.2, t) * (1 - wind), -0.21, hy + 0.09 + p[HX + 1] - this.h0, 0.13, 1, -0.6, 0.6, 0.7); if (wind > 0 && done < 1) { mix7(p, j, wind * (1 - done), lerp(-0.20, 0.46, go), lerp(0.36, 0.10, go) + 0.20 * Math.sin(PI * go), lerp(0.27, 0.04, go), 0, lerp(-0.2, -0.3, go), lerp(0.5, -0.3, go), 1); p[SP] += (-0.24 * (1 - go) + 0.26 * go) * wind * (1 - done); p[SP + 1] += (-0.55 * (1 - go) + 0.55 * go) * wind * (1 - done); const e = wind * (1 - done); p[HP + 1] *= 1 - 0.6 * e; mix7(p, HA, e, lerp(0.38, -0.02, go), lerp(0.10, -0.25, go), -0.12, 0, -0.3, -0.9, -0.5); p[HA + 14] = lerp(p[HA + 14], 0.2, e); }
-    p[j + 14] = 0.85; p[SH + 1] += 0.03 * wind * (1 - done); p[JAW] = 0.3 + 0.7 * go; p[BROW] = 1.3; this.pick = 0.24;
+    const s = this.held < 0 ? 1 : this.held, o = 1 - s; super.run(p, v, this.step); const lift = hill(0.02, 0.17, 0.22, 0.36, t), wind = S01(0.21, 0.42, t), go = S01(0.50, RELEASE + 0.03, t), done = S01(0.92, 1.10, t), i = FT + s * 6, e = wind * (1 - done), open = S01(RELEASE, RELEASE + 0.07, t) * (1 - done);
+    if (lift > 0) this.ground[s] = 0; const hy = this.ank + 0.36; mix7(p, i, lift, -0.24, hy, (s ? 1 : -1) * 0.17, 1.55, 0, 0); p[HP] += 0.16 * lift; p[SP] += 0.10 * lift; p[SP + 1] = lerp(p[SP + 1], 0, Math.max(lift, wind) * (1 - done)); p[SP + 2] += 0.22 * lift * (s ? 1 : -1);
+    const j = HA + 16, out = Math.sin(PI * wind);
+    if (lift > 0) mix7(p, j, S01(0.02, 0.17, t) * (1 - wind), -0.19, hy + 0.09 + p[HX + 1] - this.h0, 0.29, 1, -0.6, 0.6, 0.9);
+    if (e > 0) { mix7(p, j, e, lerp(-0.10, 0.43, go), lerp(0.36, 0.22, go) + 0.16 * Math.sin(PI * go), lerp(0.24, 0.15, go), 0, lerp(-0.3, -0.3, go), lerp(-0.1, -0.5, go), 1); p[j + 2] += 0.13 * out; p[SP] += (-0.20 * (1 - go) + 0.22 * go) * e; p[SP + 1] += (-0.50 * (1 - go) + 0.42 * go) * e; p[HP + 1] *= 1 - 0.6 * e; mix7(p, HA, e, lerp(0.34, -0.06, go), lerp(0.02, -0.24, go), -0.15, 0, -0.4, -0.7, -0.8); p[HA + 14] = lerp(p[HA + 14], 0.35, e); }
+    p[j + 14] = lerp(0.88, 0.06, open); if (open > 0) this.palm(p, R, 0.96, 0.10, -0.12, 0.05, 0.75, 0.66, open); p[SH + 1] += 0.03 * e; p[JAW] = 0.3 + 0.7 * go; p[BROW] = 1.3; this.pick = 0.19;
   }
   // Catches his foot, sails through the air, lands on his belly, slides, sits up and shakes his fist
   trip(p, t, v) {
@@ -317,11 +344,11 @@ class Dayi extends Person {
     if (c > 0) { p[HP] = -0.04 * c; p[SP] = 0.10 * c + 0.03 * Math.sin(t * 15) * c; p[SP + 1] = 0.14 * c; p[HD] = -0.04; p[BROW] = 1.1 * c; p[JAW] = 0.55 + 0.45 * Math.sin(t * 9); this.shake(p, R, t, c); this.akimbo(p, L, c); }
   }
 
-  akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.13; mix7(p, i, k, 0.06, h, m * 0.246, 1, -0.45, 0.05, m); this.palm(p, s, 0.45, -0.25, -0.75, -0.15, 0.8, 0.6, 0.85 * k); }
+  akimbo(p, s, k) { const i = HA + s * 16, m = s ? 1 : -1, h = this.h0 + 0.11; mix7(p, i, k, -0.02, h, m * 0.262, 1, -0.55, 0.05, m); this.palm(p, s, 0.80, -0.45, -0.30, 0.20, 0.25, 0.95, 0.9 * k); p[i + 14] = lerp(p[i + 14], 0.9, k); }
   // Got him: both hands on the wheel or the jersey, heels in the ground, leaning back
   catch(p, t, v, dt, o) {
     const g = S01(0, 0.16, t), h = S01(0.16, 0.40, t), T = Math.sin(t * 12.5), tug = h * T, pull = 0.035 * h * T + 0.02 * Math.sin(t * 5); this.rest(p, 0.15); p[HX] = 0.10 * g * (1 - h) - 0.10 * h + pull; p[HX + 1] -= 0.05 * g + 0.10 * h; p[HP] = 0.40 * g * (1 - h) - 0.34 * h; p[HP] -= 0.07 * tug; p[SP] = 0.25 * g * (1 - h) + 0.02 * h - 0.10 * tug; p[SP + 1] = 0.16 * h * Math.sin(t * 6.2); p[HX + 1] -= 0.018 * tug; p[HD] = -0.02 - 0.10 * h + 0.10 * tug; p[HD + 1] = -0.2 * h * Math.sin(t * 6.2); const joy = S01(1.1, 1.6, t) * (0.70 + 0.30 * Math.sin(t * 2.1)); p[JAW] = 1 - 0.35 * joy * (0.5 + 0.5 * Math.sin(t * 19)); p[GLAD] = joy; p[BROW] = lerp(1.3, -0.3, joy);      // first he scolds, then he cannot help laughing
-    for (const s of [L, R]) { const m = s ? 1 : -1; this.foot(p, s, lerp(s ? 0.30 : -0.25, s ? 0.36 : 0.22, h) + 0.02 * Math.sin(t * 19 + s * 2), this.ank + 0.02 * h, 0.16, -0.38 * h, 0.16); const i = HA + s * 16; if (o.gx !== undefined) this.hand(p, s, (o.gx - o.x) / this.size, (o.gy - o.y) / this.size, 0.08 + m * (o.gz - o.z) / this.size, 1, -0.4, -1, 0.7, 1); else this.hand(p, s, lerp(0.40, 0.44, g), lerp(0.05, -0.04 - 0.05 * h, g), -0.06, 0, -0.3, -0.9, 0.6, S01(0.05, 0.2, t)); }
+    for (const s of [L, R]) { const m = s ? 1 : -1; this.foot(p, s, lerp(s ? 0.30 : -0.25, s ? 0.36 : 0.22, h) + 0.02 * Math.sin(t * 19 + s * 2), this.ank + 0.02 * h, 0.16, -0.38 * h, 0.16); const i = HA + s * 16; if (o.gx !== undefined) this.hand(p, s, (o.gx - o.x) / this.size, (o.gy - o.y) / this.size, 0.08 + m * (o.gz - o.z) / this.size, 1, -0.3, -0.7, 1.1, 1); else this.hand(p, s, lerp(0.40, 0.44, g), lerp(0.05, -0.04 - 0.05 * h, g), -0.06, 0, -0.3, -0.9, 0.6, S01(0.05, 0.2, t)); }
     this.ground[0] = this.ground[1] = 1;
   }
   idle(p, t) { this.rest(p); this.akimbo(p, L, 1); this.akimbo(p, R, 1); p[HD + 1] = 0.3 * Math.sin(this.time * 0.6); }
@@ -368,7 +395,7 @@ class Teyze extends Person {
 
 // ---------------------------------------------------------------------------------------------------- the dog
 // Pose: middle of the body x y z, pitch yaw roll, bend of the back, turn of the back, head pitch yaw roll, jaw, ears, tail stretched (0 = curled over the back), wag, tongue, then per leg (front L R, back L R) place of the toes x y z, pitch of the foot, of the toes
-const BP = 3, FX = 6, DH = 8, DJ = 11, EA = 12, TU = 13, WG = 14, LG = 16, DN = 36, FOOT = ['FL', 'FR', 'BL', 'BR'];
+const BP = 3, FX = 6, DH = 8, DJ = 11, EA = 12, TU = 13, WG = 14, KN = 15, LG = 16, DN = 36, FOOT = ['FL', 'FR', 'BL', 'BR'];
 class Kopek extends Figure {
   init() {
     const A = this.at; this.p = new Float32Array(DN); this.old = new Float32Array(DN); this.last = null; this.mix = 1; this.step = 0; this.free = { hips: 1 }; this.legs = FOOT.map((f) => {
@@ -388,7 +415,7 @@ class Kopek extends Figure {
     let ph = this.step; const trot = this.trot = v < (this.trot ? 3.7 : 3.0) ? 1 : 0; this.turnTo(trot ? 3 : 4, 0.18); this.gait = trot ? 2 : 1; const per = 1 / this.cadence(v), way = v * per / this.size, duty = clamp(Math.min(0.30 + 0.062 * v, 0.80) / Math.max(0.4, way), 0.20, 0.58), d = duty * way; if (!this.gaitLast) ph = this.step = duty * 0.5; const c = Math.cos(TAU * (ph + 0.04)), n = Math.sin(TAU * ph); p.fill(0); this.lying = 0;
     if (trot) { for (let k = 0; k < 4; k++) this.stride(p, k, frac(ph + (k === 0 || k === 3 ? 0 : 0.5)), duty, d, 0.12); p[1] = -0.03 - 0.014 * Math.cos(2 * TAU * (ph - duty / 2)); p[BP + 2] = 0.02 * n; p[FX + 1] = 0.05 * n; p[DH] = 0.05; p[TU] = 0.1; }
     else {
-      const O = GALLOP; for (let k = 0; k < 4; k++) { const h = k > 1 ? 1.1 : 1; this.stride(p, k, frac(ph - O[k]), duty * h, d * h, k > 1 ? 0.20 : 0.21); } const f = 0.42;
+      const O = GALLOP; for (let k = 0; k < 4; k++) { const h = k > 1 ? 1.1 : 1; this.stride(p, k, frac(ph - O[k]), duty * h, d * h, k > 1 ? 0.13 : 0.19); } const f = 0.42;
       p[1] = 0.006 + 0.030 * Math.cos(2 * TAU * (ph - 0.86)); p[BP] = 0.02 - f * 0.42 * c - 0.05 * Math.cos(TAU * (ph - 0.05)); p[FX] = f * c; p[0] = 0.03 * n; p[BP + 2] = 0.03 * n; p[DH] = 0.10 - 0.10 * Math.cos(TAU * (ph - 0.35)); p[TU] = 0.95 + 0.20 * n; p[EA] = 0.9;
     }
     p[DJ] = 0.75 + 0.15 * n; p[WG] = 0.12 * n; const b = frac(t / 2.3); if (b > 0.80) { const k = hill(0.80, 0.84, 0.86, 0.90, b) + hill(0.90, 0.94, 0.96, 1.0, b); p[DH] -= 0.28 * k; p[DJ] = lerp(0.1, 1.25, k); }           // two barks
@@ -396,8 +423,8 @@ class Kopek extends Figure {
   throw(p, t, v) { this.run(p, t, v); }
   // Lies on the pavement, head up, pants, the tail brushes the ground
   sit(p) {
-    const T = this.time, b = Math.sin(T * 9.5), look = 0.55 * Math.sin(T * 0.6); p.fill(0); this.lying = 1; p[1] = -0.375 + 0.003 * b; p[BP] = -0.06; p[FX] = -0.10; p[DH] = 0.02; p[DH + 1] = look; p[DH + 2] = 0.12 * Math.sin(T * 0.9); p[DJ] = 0.45 + 0.25 * b; p[TU] = 1.15; p[WG] = 0.45 * Math.sin(T * 3.1) * hill(0.1, 0.2, 0.5, 0.6, frac(T / 5));
-    this.leg(p, 0, 0.27, 0, 0.00, -1.15, 1.15); this.leg(p, 1, 0.23, 0, 0.01, -1.15, 1.15); this.leg(p, 2, 0.30, 0, 0.09, -1.15, 1.15); this.leg(p, 3, 0.27, 0, 0.09, -1.15, 1.15); for (let k = 0; k < 4; k++) this.up[k] = 0;
+    const T = this.time, b = Math.sin(T * 9.5), look = 0.55 * Math.sin(T * 0.6); p.fill(0); this.lying = 1; p[1] = -0.372 + 0.003 * b; p[BP] = -0.10; p[FX] = -0.04; p[DH] = 0.02; p[DH + 1] = look; p[DH + 2] = 0.12 * Math.sin(T * 0.9); p[DJ] = 0.45 + 0.25 * b; p[TU] = 1.15; p[WG] = 0.45 * Math.sin(T * 3.1) * hill(0.1, 0.2, 0.5, 0.6, frac(T / 5)); p[KN] = 0.42;
+    this.leg(p, 0, 0.27, 0, 0.00, -1.15, 1.15); this.leg(p, 1, 0.23, 0, 0.01, -1.15, 1.15); this.leg(p, 2, 0.186, 0, 0.060, -1.42, 1.42); this.leg(p, 3, 0.178, 0, 0.055, -1.42, 1.42); for (let k = 0; k < 4; k++) this.up[k] = 0;
   }
   // Up with a hop, front low like an invitation to play, and barks
   start(p, t, v) {
@@ -423,9 +450,9 @@ class Kopek extends Figure {
   }
   // A dog's leg: the knee always points to the front of the hind leg (s = 1), the elbow to the back of the front leg (s = -1), wherever the paw swings. While it swings free in a run (w: 1, a paw
   // that stands or lies stays where it is: 0) it passes well below its joint, and neither knee nor elbow rises out of the body: at the most a little above the joint, seen from the back B. lift: how high the step carries it; it gives up half of that at the most
-  crook(o, to, s, B, w, lift) {
+  crook(o, to, s, B, w, lift, out = 0) {
     const a = this.P[o.a], K = this.P[o.b], L = o.l1 + o.l2, x = (to.x - a.x) / L, low = to.y - 0.5 * Math.max(0, lift); if (w > 0 && Math.abs(x) < 1) { const lo = a.y - 0.55 * L * (1 - x * x) ** 2, over = to.y - lo + 0.03; if (over > 0) to.y = Math.max(low, to.y - w * (over < 0.06 ? over * over / 0.12 : over - 0.03)); }
-    this.pv.set(s * (a.y - to.y), s * (to.x - a.x), 0); this.reach(o, to, this.pv); if (!(w > 0)) return; const up = _s0.set(0, 1, 0).applyQuaternion(B), f = _s1.copy(K).sub(a).divideScalar(o.l1), e = f.dot(up), m = s < 0 ? -0.12 : 0.22, r = 0.30; if (e <= m - r) return;
+    this.pv.set(s * (a.y - to.y), s * (to.x - a.x), 0); if (out) this.pv.normalize().z = out; this.reach(o, to, this.pv); if (!(w > 0)) return; const up = _s0.set(0, 1, 0).applyQuaternion(B), f = _s1.copy(K).sub(a).divideScalar(o.l1), e = f.dot(up), m = s < 0 ? -0.12 : 0.22, r = 0.30; if (e <= m - r) return;
     const q = lerp(e, m - r * Math.exp((m - r - e) / r), w); f.addScaledVector(up, -e); if (f.x * s < 0.05) f.set(s, 0, 0).addScaledVector(up, -s * up.x); f.normalize().multiplyScalar(Math.sqrt(1 - q * q)).addScaledVector(up, q); const k = _s2.copy(a).addScaledVector(f, o.l1); to.sub(k); if (to.lengthSq() < 1e-4) to.copy(up).negate(); to.setLength(o.l2).add(k); if (to.y < low) to.y = low; this.reach(o, to, this.pv.copy(f));
   }
   solve(p, dt, o, world) {
@@ -436,19 +463,19 @@ class Kopek extends Figure {
     const hy = P.head.y, vy = this.hy === undefined || dt <= 0 ? 0 : (hy - this.hy) / dt, ay = dt > 0 ? clamp((vy - (this.vy || 0)) / dt, -60, 60) : 0; if (dt > 0) { this.hy = hy; this.vy = vy; }
     G.jaw.copy(G.head).multiply(turn(_q, 0.30 * (p[DJ] - 0.62), 0, 0)); this.place('jaw'); const wind = clamp((o.v || 0) * 0.045, 0, 0.55), tg = this.spring('tg', wind, ay * 0.05, 3.2, 0.2, dt), shut = clamp(1 - p[DJ] * 3, 0, 1); G.tongue.copy(G.jaw).multiply(turn(_q, -tg * 0.7, 0, 0.1 * p[DH + 2])); this.place('tongue'); G.tongue2.copy(G.tongue).multiply(turn(_q, tg * 1.5, 0, 0)); this.place('tongue2'); this.bone.tongue.scale.setScalar(Math.max(0.05, 1 - shut));
     for (let s = 0; s < 2; s++) { const n = 'ear' + 'LR'[s], a = this.spring(n, p[EA] * 0.55, -ay * 0.45, 3.6, 0.17, dt); G[n].copy(G.head).multiply(turn(_q, -clamp(a, -0.2, 1.2) * 0.75, 0, (s ? -1 : 1) * clamp(a, -0.15, 1.0) * 0.55)); this.place(n); }
-    let par = G.hips; const w = this.spring('wag', p[WG], 0, 3.5, 0.35, dt); for (let i = 0; i < 5; i++) { const n = 'tail' + i, a = this.spring(n, p[TU] * -0.42, -ay * 0.02 * (i + 1), 3.4 - 0.3 * i, 0.25, dt); G[n].copy(par).multiply(turn(_q, a * (i ? 1 : 1.5) * (i > 2 ? 0.6 : 1), w * (i ? 0.35 : 0.8), 0)); this.place(n); par = G[n]; }
+    let par = G.hips; const w = this.spring('wag', p[WG], 0, 3.5, 0.35, dt), go = this.spring('sway', this.gait ? 1 : 0, 0, 2.2, 1, dt), at = TAU * this.step; for (let i = 0; i < 5; i++) { const n = 'tail' + i, a = this.spring(n, p[TU] * -0.42, -ay * 0.02 * (i + 1), 3.4 - 0.3 * i, 0.25, dt), so = 0.9 * i; G[n].copy(par).multiply(turn(_q, a * (i ? 1 : 1.5) * (i > 2 ? 0.6 : 1) + 0.13 * go * Math.sin(at - so), w * (i ? 0.35 : 0.8) + 0.15 * go * Math.sin(at + 1.2 - so), 0)); this.place(n); par = G[n]; }
     for (let k = 0; k < 4; k++) {
-      const L_ = this.legs[k], i = LG + k * 5, K = this.pl[k]; this.place(L_.a); turn(_r2, p[i + 3], 0, 0); const h = this.hold.copy(L_.up).applyQuaternion(_r2); h.x += K.fx; h.y += p[i + 1] + K.up + this.fg[k]; h.z += K.fz; this.crook(L_, h, k < 2 ? -1 : 1, k < 2 ? G.chest : G.hips, this.gait ? this.up[k] : 0, p[i + 1] - L_.rest.y); G[L_.c].copy(_r2); this.place(L_.d); G[L_.d].copy(_r2).multiply(turn(_q, p[i + 4], 0, 0));
+      const L_ = this.legs[k], i = LG + k * 5, K = this.pl[k]; this.place(L_.a); turn(_r2, p[i + 3], 0, 0); const h = this.hold.copy(L_.up).applyQuaternion(_r2); h.x += K.fx; h.y += p[i + 1] + K.up + this.fg[k]; h.z += K.fz; this.crook(L_, h, k < 2 ? -1 : 1, k < 2 ? G.chest : G.hips, this.gait ? this.up[k] : 0, p[i + 1] - L_.rest.y, k > 1 ? (k & 1 ? 1 : -1) * p[KN] : 0); G[L_.c].copy(_r2); this.place(L_.d); G[L_.d].copy(_r2).multiply(turn(_q, p[i + 4], 0, 0));
     }
     for (let s = 0; s < 2; s++) { const a = P[this.legs[s * 2].d], b = P[this.legs[s * 2 + 1].d], x = (a.x + b.x) / 2, g = (this.fg[s * 2] + this.fg[s * 2 + 1]) / 2, hgt = Math.max(0, Math.min(a.y - this.fg[s * 2], b.y - this.fg[s * 2 + 1]) - 0.052) * sc; this.feet[s].set(o.x + x * cy * sc, o.y + g * sc, o.z - x * sy * sc); this.dark[s] = 0.6 / (1 + 10 * hgt); }
     this.root.position.set(o.x, o.y, o.z); this.root.rotation.set(0, yaw, 0); this.write(); this.root.updateMatrixWorld(true); this.focus.set(0.1, 0.5, 0).multiplyScalar(sc).applyAxisAngle(_v.set(0, 1, 0), yaw).add(this.root.position);
   }
 }
-const _r2 = Q(), _s0 = V(), _s1 = V(), _s2 = V(), GALLOP = [0.44, 0.56, 0, 0.10], KIND = { dayi: Dayi, teyze: Teyze, kopek: Kopek };
+const _r2 = Q(), _s0 = V(), _s1 = V(), _s2 = V(), _t0 = V(), _t1 = V(), _t2 = V(), GALLOP = [0.44, 0.56, 0, 0.10], KIND = { dayi: Dayi, teyze: Teyze, kopek: Kopek };
 // The light list of a figure: 4000 to 5000 triangles instead of 20 000, a second index over the same points, so bones, faces and fists fit it as well. The main picture takes it from 8 m on (see
 // _one), the small mirror always. [how far (m) a surface may move, how many times finer the face is, and the chest]: brows, moustache, eyes and mouth are what one knows
 // them by, and where one garment lies close over the other the lower one would come through
-const LIGHT = { dayi: [0.006, 2.7, 2], teyze: [0.0078, 2.7, 1.8], kopek: [0.0055, 2, 1] }, FACE = /^(head|jaw|eye[LR]|brow[LR])$/, CHEST = /^(chest|neck|clav[LR])$/;
+const LIGHT = { dayi: [0.006, 2.7, 2], teyze: [0.0078, 2.7, 1.8], kopek: [0.0055, 2, 1] }, FACE = /^(head|jaw|eye[LR]|brow[LR])$/, CHEST = /^(chest|neck|clav[LR]|shol[LR])$/;
 async function light(src, [err, fine, chest]) {
   const S = await simplifier(), all = []; if (!S) return; S.useExperimentalFeatures = true; src.traverse((o) => { if (o.isSkinnedMesh && o.geometry.userData.lists) all.push(o); });
   for (const m of all) {
@@ -503,7 +530,7 @@ export async function lighter(m, world, err) {
 export class Folk {
   static async create(world, kinds = ['dayi']) {
     const f = new Folk(world), want = Array.isArray(kinds) ? Object.fromEntries(kinds.map((k) => [k, k === 'teyze' ? 2 : 1])) : kinds, S = world.stage?.pics && world.stage, low = (S?.q?.lod ?? 1) <= 0.5, { clone } = await import('three/addons/utils/SkeletonUtils.js');
-    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; await lists(src, { ride: 0, shadow: low ? 0.012 : 0.010, small: low ? 0.03 : 0.05 }); await light(src, LIGHT[k]);
+    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src, ...(k === 'dayi' ? [0.78, 0.50] : [])); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; await lists(src, { ride: 0, shadow: low ? 0.012 : 0.010, small: low ? 0.03 : 0.05 }); await light(src, LIGHT[k]);
       f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); f.pool[k].push(o); f.group.add(o.root); o.root.traverse((m) => { if (m.isMesh) mirrored(m, world); }); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
     if (S) await S.put('hero', [f.group]); if (world.disposed) { f.dispose(); return f; } world.scene.add(f.group); world.folkShadow?.(true); f.hook = world.addUpdater(() => f._light()); return f;
   }
@@ -515,7 +542,7 @@ export class Folk {
     const g = fig.mesh.geometry, b = fig.mesh.skeleton.bones.findIndex((o) => o.name === 'slipR'), J = g.attributes.skinIndex, W = g.attributes.skinWeight, map = new Map(), idx = [], n = g.userData.lists?.full?.[1] ?? g.index.count, I = g.index.array; for (let i = 0; i < n; i += 3) { if (J.getX(I[i]) !== b || J.getX(I[i + 1]) !== b || J.getX(I[i + 2]) !== b) continue; for (let j = 0; j < 3; j++) { const q = I[i + j]; if (!map.has(q)) map.set(q, map.size); idx.push(map.get(q)); } }
     const G = new THREE.BufferGeometry(), m = map.size, P = new Float32Array(m * 3), Nn = new Float32Array(m * 3), T = new Float32Array(m * 2), Ro = new Float32Array(m), M = fig.mesh.skeleton.boneInverses[b], v = V(); for (const [q, i] of map) { v.fromBufferAttribute(g.attributes.position, q).applyMatrix4(M).toArray(P, i * 3); Nn[i * 3] = g.attributes.normal.getX(q); Nn[i * 3 + 1] = g.attributes.normal.getY(q); Nn[i * 3 + 2] = g.attributes.normal.getZ(q); T[i * 2] = g.attributes.uv.getX(q); T[i * 2 + 1] = g.attributes.uv.getY(q); Ro[i] = g.attributes._rough.getX(q); }
     G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); G.setAttribute('uv', new THREE.BufferAttribute(T, 2)); G.setAttribute('_rough', new THREE.BufferAttribute(Ro, 1)); G.setIndex(idx);
-    const o = new THREE.InstancedMesh(G, fig.mesh.material, 8); o.count = 0; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; o.visible = false; o.name = 'Terlik'; this.shots[k] = o; this.group.add(o);
+    const o = new THREE.InstancedMesh(G, fig.mesh.material, 8); o.count = 0; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; o.visible = false; o.name = 'Terlik'; o.userData.size = k === 'dayi' ? fig.size : 1.25; this.shots[k] = o; this.group.add(o);
   }
 
   update(dt, run, camera) {
@@ -524,7 +551,12 @@ export class Folk {
     // of the others the nearest ones; who has a figure keeps it
     if (F) { const cx = camera ? camera.position.x : h?.x ?? 0, near = (q) => q.x > cx - 3 && q.x < cx + 60; for (let r = 0; r < 2; r++) for (const q of F) { if (!near(q)) continue; const L = this.pool[q.kind]; if (!L) continue; let o = null; for (const e of L) if (e.id === q.id) o = e; if (r === 0) { if (o && !o.busy) { o.busy = true; this._one(o, q, dt); A.push(o); } continue; } if (o) continue; for (const e of L) if (!e.busy) { o = e; break; } if (!o) continue; o.id = q.id; o.seen = false; o.mode = null; o.last = null; o.busy = true; this._one(o, q, dt); A.push(o); } }
     for (const k in this.pool) for (const o of this.pool[k]) { if (!o.busy) o.id = null; o.root.visible = o.busy; }
-    const s = run.shots; for (const k in this.shots) { const o = this.shots[k]; let n = 0; if (s) for (const q of s) { if (n >= 8) break; const from = this.shots[q.from] ? q.from : this.shots.dayi ? 'dayi' : 'teyze'; if (from !== k) continue; turn(_q, 0, 0.25 * Math.sin(q.a), PI / 2 * 0.8); _r.setFromAxisAngle(_v.set(0, 0, 1), -q.a); _q.premultiply(_r); _m.compose(_a.set(q.x, q.y, q.z), _q, _b.setScalar(1.25)); o.setMatrixAt(n++, _m); } o.visible = n > 0; if (o.count !== n || n) { o.count = n; o.instanceMatrix.needsUpdate = true; } }
+    const s = run.shots; for (const k in this.shots) { const o = this.shots[k]; let n = 0; if (s) for (const q of s) { if (n >= 8) break; const from = this.shots[q.from] ? q.from : this.shots.dayi ? 'dayi' : 'teyze'; if (from !== k) continue; const w = this._leave(q); turn(_q, 0, 0.25 * Math.sin(q.a), PI / 2 * 0.8); _r.setFromAxisAngle(_v.set(0, 0, 1), -q.a); _q.premultiply(_r); _m.compose(_a.set(q.x + w.x, q.y + w.y, q.z + w.z), _q, _b.setScalar(o.userData.size || 1)); o.setMatrixAt(n++, _m); } o.visible = n > 0; if (o.count !== n || n) { o.count = n; o.instanceMatrix.needsUpdate = true; } }
+  }
+  // The game counts a shot from a place near the thrower; it is drawn from the hand that lets it go and comes onto that way in its first half, in a flat bow. → how far beside its place
+  _leave(q) {
+    const M = this.left || (this.left = new WeakMap()), f = q.behind && this.pool[q.from]?.[0]; let w = M.get(q); if (!w) { M.set(q, w = V()); if (f && f.busy && f.mode === 'throw' && f.held >= 0 && q.t < 0.12) w.copy(f.P['slip' + 'LR'[f.held]]).applyMatrix4(f.root.matrixWorld).sub(_a.set(q.x, q.y, q.z)); }
+    const k = clamp(q.t / (q.T || 1), 0, 1), r = 1 - S01(0, 0.6, k); return _e.copy(w).multiplyScalar(r).setY(w.y * r - (q.behind ? 0.32 * Math.sin(PI * k) : 0));
   }
   // The game lets a hunter run from one moment to the next and moves him sideways at a steady pace; what is shown has a weight: it speeds up, slows down and swings across
   _body(o, q, dt) {

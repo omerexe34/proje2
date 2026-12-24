@@ -5,7 +5,7 @@ the next at the armpit and between the thighs, and a raised arm pulls single thr
 import ctypes, json, os, struct, sys
 import numpy as np
 
-BODY = ('hips', 'belly', 'spine1', 'spine2', 'spine', 'chest', 'clavL', 'clavR'); LIMBS = [(a + s, b + s, c + s) for s in 'LR' for a, b, c in (('upperArm', 'foreArm', ''), ('thigh', 'shin', 'flap'))]
+BODY = ('hips', 'belly', 'spine1', 'spine2', 'spine', 'chest', 'clavL', 'clavR'); LIMBS = [tuple(q + s for q in l) for s in 'LR' for l in (('upperArm', 'foreArm', 'shol', 'arm', 'turn'), ('thigh', 'shin', 'flap'))]
 
 
 def weld(P, tol=2e-4):
@@ -20,6 +20,7 @@ def soften(P, T, W, names, reach=.12, steep=8.0, rounds=70):
     hot = np.zeros(m, bool)
     for l in LIMBS:
         k = [ix[n] for n in l if n in ix]
+        if l[0][:-1] == 'upperArm' and l[2] in ix: continue                                # these shoulders have bones of their own and are painted softly
         if k: a = A[:, k].sum(1); d = np.abs(a[e[:, 0]] - a[e[:, 1]]); h = (d > .12) & (d / np.maximum(L, .006) > steep); hot[e[h].ravel()] = True
     if not hot.any(): return W
     q = coo_matrix((np.r_[L, L], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (m, m)).tocsr(); far = dijkstra(q, indices=np.nonzero(hot)[0], limit=reach, min_only=True); f = np.where(np.isfinite(far), np.clip((reach - far) / (reach * .75), 0, 1), 0); f = f * f * (3 - 2 * f)
