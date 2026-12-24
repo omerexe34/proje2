@@ -127,9 +127,10 @@ def roofmetal(name): return sheetmetal(name, METAL[name], 3, 0.42 if name == 'se
 
 
 def dusk(b):
-    """Every bright zinc of a finished model gives way to the dark one."""
+    """Every bright zinc and lime of a finished model gives way to a dark one."""
     for i, m in enumerate(b.mats):
         if m.name in ('zinc', 'tin2', 'lead'): b.mats[i] = roofmetal(m.name)
+        elif m.name == 'lime': b.mats[i] = TR.lime('lime', '#857a6a')                  # (the pale bed of the ridge tiles was a light blue ribbon under the night sky)
     return b
 
 
@@ -1724,12 +1725,12 @@ def plak_art(w=640, h=410):
     LT.write(im, 'SAZ · PLAK', (492, 266), 74, W, 'BarlowCondensed-800i', stroke=4, stroke_color='#8f2f22', max_width=270); LT.write(im, 'GECE GÜNDÜZ MÜZİK', (492, 326), 34, Y, 'BarlowCondensed-700', max_width=262); return im
 
 
-def left_life(b, k, zs, lamp=5.4, grille=True, deep=KB.DEEP, art=None, gone=None, box=(4.45, 1.12)):
+def left_life(b, k, zs, lamp=5.4, grille=True, deep=KB.DEEP, art=None, gone=None, box=(4.45, 1.12), eaves=0.0):
     """What a left side wall needs so that it never is an empty surface (axes of `left_side`): courses of a stone base, corner stones, bands, a barred window, a lantern, meters with their
-    pipes. gone: places (x, z, half width, half height) where the plaster has come off; box: place of the gas meter."""
+    pipes. gone: places (x, z, half width, half height) where the plaster has come off; box: place of the gas meter; eaves: so far below the top the roof comes down in front of the wall."""
     sd = int(sum(map(ord, b.name))); b.box(0, deep + 0.02, -0.05, 0, KB.BASE, 0.0, k.rust, 'b'); OW.course_stones(b, 0, deep + 0.045, 0.0, 0.84, k.rust, out=0.062, seed=sd); OW.coping(b, 0, deep + 0.055, -0.095, 0, 0.845, k.trim, 0.095, 0.95, seed=sd, skip='bu'); OW.quoins(b, deep, 0.95, zs[-1] - 0.7, k.rust, over=0.045)
     for z in zs[1:-1]: [b.box(a, c, -0.06, 0, z - 0.12, z + 0.05, k.trim, 'b') for a, c in (((0, art[0]), (art[1], deep + 0.05)) if art and art[2] < z < art[3] else ((0, deep + 0.05),))]          # art: (x0, x1, z0, z1) of a mural that no band may cross
-    for z in (zs[-1] - 0.30, zs[-1] - 0.12): b.box(0, deep + 0.05, -0.10 if z < zs[-1] - 0.2 else -0.17, 0, z, z + 0.17, k.trim, 'b')
+    for z, o in ((zs[-1] - eaves - 0.30, 0.10), (zs[-1] - eaves - 0.12, 0.17)): b.box(0, deep + 0.05, -o, 0, z, z + 0.17, k.trim, 'b')
     b.more = [H.sash_window(b, 1.55, 1.52, 0.92, 1.40, 0, k, hood='flat', frame=0.12, grille=True, depth=0.24)] if grille else []; r = np.random.default_rng(sd); q = r.uniform(-1, 1, 6); b.gone = gone if gone is not None else [(3.50 + 0.25 * q[0], 1.82 + 0.12 * q[1], 0.58 + 0.14 * q[2], 0.46 + 0.10 * q[1]), (deep - 1.12 + 0.12 * q[3], 3.15 + 0.25 * q[4], 0.32 + 0.06 * q[3], 0.46 + 0.12 * q[5])]
     if box: x, z = box; OW.gas_box(b, x, z, zs[1] - 0.30, k.white, S.flat('gaspipe', '#c9a13a', 0.5, vary=0.15), k.dark); OW.meter(b, x - 0.55, z + 0.20, k.iron, k.grey, k.dark, up=1.1)
     if lamp: wall_lantern(b, lamp, 2.75, k, power=1.25)
@@ -2070,7 +2071,7 @@ def galata_f():
     for i in (1, 2): z0 = zs[i] + 0.80; hs[i].append(H.sash_window(b, 3.98, z0, 0.66, 1.55, 0, k, frame=0.09, hood='cornice', flowers=True) if i == 1 else KB.closed_shutters(b, 3.98, z0, 0.66, 1.55, 0, k, k.shut))
     for i in (1, 2): b.cornice(0, w, 0, zs[i] - 0.10, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.10, 0.16), (0, 0.20)], T)
     for x in (0.0, w - 0.18): b.box(x, x + 0.18, -0.035, 0, zs[1] + 0.1, z, T, 'btu')
-    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True); ivy_wall(b, [(3.2, 9.7), (3.4, 8.8), (3.0, 7.4), (3.5, 5.0), (3.1, 2.6), (3.4, 0.2)], 0, k, n=30, width=0.95, loose=2); ivy_wall(b, [(6.5, 9.0), (6.6, 6.4), (6.3, 3.8), (6.6, 1.2)], 0, k, n=18, width=0.5, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
+    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True, eaves=0.33); ivy_wall(b, [(3.2, 9.7), (3.4, 8.8), (3.0, 7.4), (3.5, 5.0), (3.1, 2.6), (3.4, 0.2)], 0, k, n=30, width=0.95, loose=2); ivy_wall(b, [(6.5, 9.0), (6.6, 6.4), (6.3, 3.8), (6.6, 1.2)], 0, k, n=18, width=0.5, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
     house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh)
     # gable to the street with a lit attic window, steep tiled roof with deep carved eaves
     rise = 2.35; m = w / 2; b.wall(0, w, z, z + 0.02, 0, [], k.wall, 0.1, T, top=[(0, z + 0.02), (m, z + rise), (w, z + 0.02)]); e = 0.42; hw = 0.42; b.box(m - hw, m + hw, -0.03, 0.0, z + 0.55, z + 1.60, T, 'b'); H.pane(b, m - hw + 0.08, m + hw - 0.08, z + 0.62, z + 1.52, -0.04, k, rows=2, cols=2, rnd=0.31); b.bevbox(m - hw - 0.08, m + hw + 0.08, -0.12, 0, z + 0.47, z + 0.55, T, 0.012, 'b'); s_ = rise / m
@@ -2128,7 +2129,7 @@ def galata_g():
     for i, x in enumerate(X): hs[1].append(french(b, x, z0, 1.18, hh, 0, k, arch=0.0, hood='none', consoles=False, kick=0, sill=True, transom=0.55, frame=0.05))
     for x in [2.35 - 0.24 + 1.55 * i for i in range(4)]: b.box(x - 0.07, x + 0.07, -0.26, 0, zs[1] + 0.35, zs[2] + 0.95 + 0.35 * (1.7 < x < 6.9), T, 'bu')
     for cx in (1.02, w - 1.02):                                                   # a bowl above the canopy, two storeys of curved windows with lit rooms behind bronze bars, rings, a stepped crown
-        P = lambda a, z_, r_: (cx + r_ * math.cos(math.radians(a)), 0.10 + r_ * math.sin(math.radians(a)), z_); turn_ = lambda prof, m_, n_=12: b.lathe(prof, m_, n_, cx, 0.10, 0, 180, 360)
+        P = lambda a, z_, r_: (cx + r_ * math.cos(math.radians(a)), 0.10 + r_ * math.sin(math.radians(a)), z_); turn_ = lambda prof, m_, n_=12 if cx < 4 else 8: b.lathe(prof, m_, n_, cx, 0.10, 0, 180, 360)
         turn_([(0.12, 4.23), (0.46, 4.27), (0.68, 4.40), (0.80, 4.66), (0.80, 5.32)], k.wall); turn_([(0.80, 7.18), (0.80, 7.56)], k.wall); turn_([(0.80, 9.38), (0.80, 10.35)], k.wall)
         [turn_([(0.80, z_), (0.87, z_ + 0.03), (0.87, z_ + 0.11), (0.80, z_ + 0.14)], T) for z_ in (4.72, 5.00, 9.72, 10.10)]; [turn_([(0.76, z_), (0.91, z_ + 0.02), (0.91, z_ + 0.09), (0.76, z_ + 0.13)], T) for z_ in (5.26, 7.50)]; [turn_([(0.74, z_), (0.85, z_), (0.85, z_ + 0.10), (0.80, z_ + 0.13)], T) for z_ in (7.10, 9.32)]
         for s_, (za_, zb_) in enumerate(((5.36, 7.12), (7.60, 9.34))):
@@ -2404,13 +2405,23 @@ def tree_bed(b, k):
     def ring(q):
         a = (np.arctan2(q.y, q.x) / (2 * math.pi) + 0.5) * 11; i = np.floor(a); e = np.minimum(a - i, i + 1 - a) * 0.27; r = rand(i, seed=5); m = q.fbm(9, 4, 0.62, 3); c = sc(P[(r * 4.99).astype(int)], 0.70 + 0.55 * m); c = mix(c, C('#4d5a2c'), step(q.fbm(3.5, 4, 0.6, 4), 0.54, 0.68) * 0.5); j = step(e, 0.016, 0.006); return dict(c=mix(c, C('#2b2620'), j * 0.85), h=m * 0.006 - j * 0.012, paint=0.0, rough=0.9)
     def soil(q):
-        m, g, l = q.fbm(14, 4, 0.65, 6), q.fbm(3.2, 4, 0.6, 7), rand(np.floor(q.x * 24), np.floor(q.y * 24), seed=8); c = sc(np.repeat(C('#4a3828')[None], q.n, 0), 0.6 + 0.8 * m); c = mix(c, C('#55652f'), step(g, 0.50, 0.62) * 0.75); c = mix(c, sc(P[(rand((l * 9973).astype(int), seed=9) * 4.99).astype(int)] * C('#d9a05a') * 1.6, 0.8 + 0.4 * m), (l > 0.86) * 0.8); return dict(c=c, h=m * 0.012, paint=0.0, rough=0.95)
+        m, g = q.fbm(14, 4, 0.65, 6), q.fbm(3.2, 4, 0.6, 7); f1, _, l, _ = cells(q.P, 0.055, 0.95, 8); c = sc(np.repeat(C('#4a3828')[None], q.n, 0), 0.6 + 0.8 * m); c = mix(c, C('#55652f'), step(g, 0.50, 0.62) * 0.75); c = mix(c, sc(P[(l * 37 % 1 * 4.99).astype(int)] * C('#d9a05a') * 1.6, 0.7 + 0.5 * m), step(f1, 0.024, 0.017) * (l > 0.62) * 0.85); return dict(c=c, h=m * 0.012, paint=0.0, rough=0.95)
     b.lathe([(0.56, 0.0), (0.545, 0.17), (0.50, 0.20), (0.43, 0.195), (0.41, 0.10)], S.Mat('bed_rim', ring, avg='#8d8376', rough=0.9, spec=0.2), n); b.lathe([(0.42, 0.115), (0.22, 0.165), (0.0, 0.185)], S.Mat('bed_soil', soil, avg='#4a3a2a', rough=0.95, spec=0.1), n)
     b.tube([(-0.26, -0.24, 0.10), (-0.26, -0.24, 0.62)], 0.014, k.iron, 4); lantern(b, -0.26, -0.24, 0.60, k, 0.72, 3.2)
 
 
+def yard_set(b, k):
+    """Corner of a yard of the lower quarter: a low stone wall with a lantern and pots on it, three worn steps beside it, big jars in front. Seen from the road, from high above."""
+    st = S.stone('yard_stone', 'ashlar', ('#8f8577', '#a0958a', '#7d7468', '#a99e8f'), '#5a544b', 0.40, 0.20, 0.014, 0.6, 0.0, 35, 0.9); cp = S.stone('yard_cap', 'smooth', ('#a2988a', '#b7ac9b'), seed=36, moss=0.45, dirt=0.6)
+    b.box(-1.35, 0.50, 0.06, 0.36, 0, 0.56, st, 'bt')
+    for i in range(4): x = -1.39 + 0.4825 * i; b.bevbox(x + 0.004, x + 0.4785, 0.02, 0.40, 0.56, 0.625 + 0.006 * (i % 2), cp, 0.012, 'b')
+    for i in range(3): b.bevbox(0.52, 1.35, -0.52 + 0.30 * i, 0.40, 0.19 * i, 0.19 * (i + 1), cp, 0.014, 'bu' if i == 2 else 'b')
+    for x, y, z, s_, r_ in ((-1.08, 0.20, 0.62, 0.62, 0.20), (-0.34, 0.21, 0.62, 0.55, 0.17), (-1.02, -0.30, 0.0, 1.05, 0.27), (-0.30, -0.26, 0.0, 0.80, 0.22)): jar(b, x, y, z, k.terra, s_, 1); H.foliage(b, x, y, z + 0.60 * s_, r_, k, 22, int(100 * (x + 2)))
+    b.tube([(0.28, 0.21, 0.62), (0.28, 0.21, 1.02)], 0.016, k.iron, 4); lantern(b, 0.28, 0.21, 1.00, k, 0.85, 3.4)
+
+
 SHARED = {
-    'props_a': ({'roof_kicker': prop('roof_kicker', 316, roof_kicker, kind='ramp', surf='wood', top=[list(p) for p in _KX]), 'plank_bridge': prop('plank_bridge', 317, p_planks, kind='ramp', surf='wood', top=[[-2.3, 0.0], [-1.95, 0.11], [1.95, 0.11], [2.3, 0.0]]), 'lamp_pier': prop('lamp_pier', 319, lamp_pier), 'tree_bed': prop('tree_bed', 320, tree_bed)}, 1024, 2048)}
+    'props_a': ({'roof_kicker': prop('roof_kicker', 316, roof_kicker, kind='ramp', surf='wood', top=[list(p) for p in _KX]), 'plank_bridge': prop('plank_bridge', 317, p_planks, kind='ramp', surf='wood', top=[[-2.3, 0.0], [-1.95, 0.11], [1.95, 0.11], [2.3, 0.0]]), 'lamp_pier': prop('lamp_pier', 319, lamp_pier), 'tree_bed': prop('tree_bed', 320, tree_bed), 'yard_set': prop('yard_set', 322, yard_set)}, 1024, 2048)}
 # Things for roofs that no trail places at present (the roofs bring their own chimneys, tanks and washing lines): baked only when they are asked for by name, and not part of the file
 SPARE = {
     'props_b': ({'stair_house': prop('stair_house', 311, p_stair_house), 'water_tank': prop('water_tank', 312, p_water_tank), 'solar_heater': prop('solar_heater', 313, p_solar), 'skylight': prop('skylight', 314, p_skylight), 'billboard': prop('billboard', 315, p_billboard), 'coolers': prop('coolers', 318, p_coolers)}, 2048, 1024),
