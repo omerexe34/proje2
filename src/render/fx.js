@@ -1,6 +1,6 @@
 // Particles, tyre tracks, pickups and weather.
 import * as THREE from 'three';
-import { U, FOG_V, disp } from './globals.js';
+import { U, FOG_V, TONE, disp } from './globals.js';
 import { SOIL } from './mud.js';
 import { clamp, clamp01, damp, lerp, rng, smoothstep, TAU } from '../core/math.js';
 
@@ -44,18 +44,28 @@ export class Particles {
     this.n = 0; this.p = Array.from({ length: MAX }, () => ({ ...BIT })); this.free = 0; this.left = new Float32Array(MAX); this.top = 0;      // left: how long each one still lives (in a list of plain numbers: most places are empty, and all are looked at in every picture); top: behind the last one
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.aP = A('iP', 4); this.aC = A('iC', 4); this.aS = A('iS', 4);
-    this.u = { map: { value: sheet() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.6, 0.65, 0.7) }, ...U };
+    this.u = { map: { value: sheet() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.6, 0.65, 0.7) }, uRider: { value: new THREE.Vector4(0, 0, 0, 1) }, uRiderK: { value: new THREE.Vector2(0, 0) }, ...U };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false, defines: {},
-      vertexShader: `attribute vec4 iP, iC, iS; varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; varying float vG; uniform vec3 uSun; ${FOG_V}
+      // Water (kinds 12 to 15) stands beside and behind the wheel, never as a veil over rider and bike: whatever is nearer than he is fades out in a wedge that starts where the rear wheel touches the ground and
+      // opens upwards (uRider: that place as the camera sees it, the way from there up to his hips; uRiderK: how far away he is, on / off; vL: across and along that way). It ends softly at the ground
+      // (iS.w: ground below its middle), and its light is worked out for the corners: the darkest and the brightest of the body (vC, vN) and the glints (vFog; a: how muddy)
+      vertexShader: `attribute vec4 iP, iC, iS; varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; varying float vG; uniform vec3 uSun, uSunC, uAmb; uniform vec4 uRider; uniform vec2 uRiderK; ${FOG_V} ${TONE}
         void main(){ vec4 mvPosition = viewMatrix * vec4( iP.xyz, 1.0 ); float c = cos( iS.x ), s = sin( iS.x ); vec2 q = position.xy; vL = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * 2.0; q.x *= iS.y; q = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * iP.w; mvPosition.xy += q;
-          vec2 u = position.xy + 0.5; float k = iS.z; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.25, iS.w ); vC = iC; vC.a *= k > 11.5 ? smoothstep( 1.4, 4.2, - mvPosition.z ) : mix( smoothstep( 2.5, 7.0, - mvPosition.z ), 1.0, iS.w ); gl_Position = projectionMatrix * mvPosition;
-          // a flat picture that stands on the ground would be cut off there in a straight line: for the comparison of depths it stands a little nearer
-          { float zn = mvPosition.z + min( k > 11.5 ? 0.8 : 0.5, - 0.3 * mvPosition.z ); gl_Position.z = ( projectionMatrix[ 2 ].z * zn + projectionMatrix[ 3 ].z ) / - zn * gl_Position.w; }
-          vec3 v = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; vFog = fogOf( v ); vN = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; vG = max( dot( normalize( v ), uSun ), 0.0 ); vG *= vG; if( k < 11.5 ) vC.rgb *= 1.0 + 0.5 * vG * vG * vG; if( vC.a < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
+          vec2 u = position.xy + 0.5; float k = floor( iS.z ), w = ( iS.z - k ) * 2.0; vT = vec3( ( mod( k, 4.0 ) + u.x ) * 0.25, 1.0 - ( floor( k / 4.0 ) + 1.0 - u.y ) * 0.25, w ); vC = iC; vC.a *= k > 11.5 ? smoothstep( 1.4, 4.2, - mvPosition.z ) : mix( smoothstep( 2.5, 7.0, - mvPosition.z ), 1.0, w ); gl_Position = projectionMatrix * mvPosition;
+          // a flat picture of dust that stands on the ground would be cut off there in a straight line: for the comparison of depths it stands a little nearer (lumps only by their own size)
+          { float zn = mvPosition.z + min( k > 11.5 ? 0.03 : k > 7.5 ? iP.w : 0.5, - 0.3 * mvPosition.z ); gl_Position.z = ( projectionMatrix[ 2 ].z * zn + projectionMatrix[ 3 ].z ) / - zn * gl_Position.w; }
+          vec3 v = transpose( mat3( viewMatrix ) ) * mvPosition.xyz; vFog = fogOf( v ); vN = ( viewMatrix * vec4( uSun, 0.0 ) ).xyz; vG = max( dot( normalize( v ), uSun ), 0.0 ); vG *= vG;
+          if( k > 11.5 ) {
+            float o = smoothstep( 0.6, 1.0, w ), f = 1.0 - vFog.a; vec3 b = vC.rgb; vC.rgb = toDisplay( b * ( uAmb * 0.42 + uSunC * 0.05 ) ) * f + vFog.rgb; vN = toDisplay( b * ( uAmb * 1.12 + uSunC * ( 0.21 + 0.1 * o ) ) ) * f + vFog.rgb;
+            vFog = vec4( toDisplay( mix( 0.35 + 0.65 * b, vec3( 0.46, 0.44, 0.42 ), o ) * ( uAmb * 0.8 + uSunC * ( 0.34 + ( 2.6 - 1.8 * o ) * vG ) ) ) * f, o ); vG = ( iS.w + v.y + cameraPosition.y - iP.y ) / ( 0.03 + 0.26 * iP.w );
+            vec2 e = mvPosition.xy / - mvPosition.z - uRider.xy; vL = 9.0 * vec2( dot( e, vec2( uRider.w, - uRider.z ) ), 0.02 + 0.5 * dot( e, uRider.zw ) ); vL.y = mix( -40.0, vL.y, uRiderK.y * smoothstep( 0.60, 0.32, - mvPosition.z - uRiderK.x ) );
+          } else vC.rgb *= 1.0 + 0.5 * vG * vG * vG;
+          if( vC.a < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
       fragmentShader: `varying vec4 vC, vFog; varying vec3 vT, vN; varying vec2 vL; varying float vG; uniform sampler2D map; uniform vec3 uSunC, uAmb;
-        void main(){ vec4 t = texture2D( map, vT.xy ); float a = t.a * vC.a; if( a < 0.004 ) discard; vec3 c = vC.rgb;
-          if( vT.y < 0.25 ){ float o = smoothstep( 0.6, 1.0, vT.z ), g = smoothstep( 0.45 + 0.25 * o, 1.0, t.r ) * ( 1.0 - 0.62 * o ), k = 1.0 - vFog.a; c = toDisplay( c * ( uAmb * ( 0.42 + 0.7 * t.r ) + uSunC * ( 0.05 + ( 0.16 + 0.1 * o ) * t.r ) ) ); vec3 h = toDisplay( mix( 0.35 + 0.65 * vC.rgb, vec3( 0.46, 0.44, 0.42 ), o ) * ( uAmb * 0.8 + uSunC * ( 0.34 + ( 2.6 - 1.8 * o ) * vG ) ) );      // water: the body half clear, the glints on top; against the sun they flash. o: muddy, a dark body with softer lights
-            a = mix( a, sqrt( a ), 0.7 * o ) * vT.z; gl_FragColor = vec4( ( c * k + vFog.rgb ) * a * ( 1.0 - 0.6 * g ) + h * k * g * min( a * 1.5, 1.0 ), a * ( 1.0 - 0.35 * g ) ); return; }
+        void main(){ mediump vec4 t = texture2D( map, vT.xy ); mediump float a = t.a * vC.a;
+          if( vT.y < 0.25 ){ mediump vec2 e = clamp( vec2( abs( vL.x ) - vL.y, vG ), 0.0, 1.0 ); e *= e * ( 3.0 - 2.0 * e ); a *= e.x * e.y; if( a < 0.004 ) discard;      // water: the body half clear, the glints on top; against the sun they flash. o: muddy, a dark body with softer lights
+            mediump float o = vFog.a, g = smoothstep( 0.45 + 0.25 * o, 1.0, t.r ) * ( 1.0 - 0.62 * o ); a = mix( a, sqrt( a ), 0.7 * o ) * vT.z; gl_FragColor = vec4( mix( vC.rgb, vN, t.r ) * a * ( 1.0 - 0.6 * g ) + vFog.rgb * g * min( a * 1.5, 1.0 ), a * ( 1.0 - 0.35 * g ) ); return; }
+          if( a < 0.004 ) discard; vec3 c = vC.rgb;
           if( vT.y < 0.5 ) c *= t.r * 1.25;
           if( vT.z < 0.5 ){ float d = 0.55 + 0.45 * dot( normalize( vec3( vL, 0.8 ) ), vN ); c = toDisplay( c * ( uAmb + uSunC * d * 0.34 ) ); gl_FragColor = vec4( ( c * ( 1.0 - vFog.a ) + vFog.rgb ) * a, a ); }
           else gl_FragColor = vec4( c * a, 0.0 ); }` });
@@ -64,6 +74,11 @@ export class Particles {
       const c = this.u.uAmb.value, hi = Math.max(c.r, c.g, c.b), k = clamp01(((hi - Math.min(c.r, c.g, c.b)) / (hi || 1) - 0.45) * 3), m = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(m * 1.15, m * 0.95, m * 0.8), k); this.blue = k; this.sun = this.u.uSunC.value.clone(); this.lit = 1; }
   }
   add(o) { let i = this.free, t = 0; const T = this.left; while (T[i] > 0 && t++ < 40) i = (i + 1) % MAX; this.free = (i + 1) % MAX; if (i >= this.top) this.top = i + 1; const p = this.p[i]; p.x = o.x; p.y = o.y; p.z = o.z; p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.s0 = o.s0 ?? 0.2; p.s1 = o.s1 ?? p.s0; T[i] = p.max = o.life || 1; p.g = o.g || 0; p.drag = o.drag || 0; p.rot = o.rot ?? R() * TAU; p.vr = o.vr || 0; p.k = o.k || 0; p.a = o.a ?? 1; p.c = o.c || WHITE; p.gl = +o.glow || 0; p.st = o.stretch || 1; p.floor = o.floor; p.align = o.align; p.sh = o.shutter || 0; p.flip = o.flip ? Math.PI : 0; p.fin = o.fin ?? 0.08; return p; }
+  // Where the rider is on the screen, for the water around him: the ground below his rear wheel and the way up to his hips. on: 0 … 1
+  rider(cam, axle, hips, on) {
+    const E = cam.matrixWorld.elements, W = axle.elements, H = hips.elements, q = (W[10] < 0 ? -0.36 : 0.36) / (Math.hypot(W[8], W[9], W[10]) || 1), see = (x, y, z, o) => { x -= E[12]; y -= E[13]; z -= E[14]; o.z = -(x * E[8] + y * E[9] + z * E[10]); const k = 1 / Math.max(0.3, o.z); o.x = (x * E[0] + y * E[1] + z * E[2]) * k; o.y = (x * E[4] + y * E[5] + z * E[6]) * k; return o; };
+    const a = see(W[12], W[13] - W[10] * q, W[14] + W[9] * q, _f), b = see(H[12], H[13], H[14], _f2), x = b.x - a.x, y = b.y - a.y, k = a.z / (Math.hypot(x, y) || 1); this.u.uRider.value.set(a.x, a.y, x * k, y * k); this.u.uRiderK.value.set(a.z, on);
+  }
   // Dust and clods in the shade of a house or a tree get no sun: one value for all, they never fly far from the rider
   update(dt, world, sun = 1, cam = null) {
     const E = cam?.matrixWorld.elements, O = this.cam || (this.cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }); if (E && dt > 0) { const j = (E[12] - O.x) ** 2 + (E[13] - O.y) ** 2 + (E[14] - O.z) ** 2 > 9 ? 0 : 1 / dt; O.vx = (E[12] - O.x) * j; O.vy = (E[13] - O.y) * j; O.vz = (E[14] - O.z) * j; O.x = E[12]; O.y = E[13]; O.z = E[14]; }
@@ -77,7 +92,7 @@ export class Particles {
         if (E) { const x = p.x - O.x, y = p.y - O.y, z = p.z - O.z, u = p.vx - O.vx, v = p.vy - O.vy, w = p.vz - O.vz, D = Math.max(0.5, -(x * E[8] + y * E[9] + z * E[10])), f = -(u * E[8] + v * E[9] + w * E[10]) / D, a = u * E[0] + v * E[1] + w * E[2] - f * (x * E[0] + y * E[1] + z * E[2]), b = u * E[4] + v * E[5] + w * E[6] - f * (x * E[4] + y * E[5] + z * E[6]); S[j] = Math.atan2(b, a); if (p.sh) { const q = Math.min(7, 1 + Math.sqrt(a * a + b * b) * p.sh / P[j + 3]); S[j + 1] = q; C[j + 3] *= 1 / (0.55 + 0.45 * q); } } else S[j] = Math.atan2(p.vy, p.vx);
         if (p.flip) { S[j] += p.flip; S[j + 1] = -S[j + 1]; }              // mirrored: half a turn, and the picture the other way round
       }
-      S[j + 2] = p.k; S[j + 3] = p.gl; n++;
+      S[j + 2] = p.k + p.gl * 0.499; S[j + 3] = p.k > 11 && world?.track ? p.y - world.track.street(p.x) : 9; n++;
     }
     this.geo.instanceCount = n; for (const a of [this.aP, this.aC, this.aS]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = n > 0; } this.mesh.visible = n > 0;
   }
@@ -135,7 +150,7 @@ export class Weather {
   }
   update(dt, cam) { const c = this.u.cen.value, e = cam.matrixWorld.elements; c.copy(cam.position).addScaledVector(_f.set(-e[8], -e[9], -e[10]), 8); if (this.prev && dt > 0) this.u.cv.value.copy(cam.position).sub(this.prev).divideScalar(dt).clampLength(0, 40); this.prev = (this.prev || new THREE.Vector3()).copy(cam.position); }
 }
-const _f = new THREE.Vector3();
+const _f = new THREE.Vector3(), _f2 = new THREE.Vector3();
 
 // Air that rushes past: fine pale threads that stand still in the world and are drawn out by the way of the camera. Only at the edge of the picture, never over the rider or the way ahead, and only when it is fast.
 // One list on the graphics chip that never changes, moved by three numbers
@@ -230,7 +245,7 @@ export class FX {
   }
   // Continuous spray from the wheels
   ride(sim, hero, dt) {
-    const v = sim.speed, back = -Math.cos(sim.angle), sk = sim.skid || 0; this.x = sim.x; this.hero = hero; let water = 0, mud = 0, damp = 0;
+    const v = sim.speed, back = -Math.cos(sim.angle), sk = sim.skid || 0; this.x = sim.x; this.hero = hero; this.free = 1; let water = 0, mud = 0, damp = 0;
     for (let i = 0; i < 2; i++) {
       const w = i ? sim.fw : sim.rw, on = sim.contact[i], surf = SURF[this.world.track.surfaceAt(w.x)].id, L = this.look(sim.surface && on ? sim.surface : surf), f = this.foot, g = this.world.foot(hero.bike, i, f), y = on ? g : f.y, z = f.z, st = this.steps.length > 0 && this.onSteps(f.x), G = this.ground(f.x, z, y, this.g[i]), T = this.tyre[i], way = v * dt;
       if (on) { T.wet = G.water > T.wet ? G.water : T.wet * Math.exp(-way / 5.5); T.mud = G.mud > T.mud ? G.mud : T.mud * Math.exp(-way / 9); } const print = Math.max(T.wet, T.mud) * (1 - G.water);
@@ -239,7 +254,7 @@ export class FX {
       const deep = Math.max(G.water, G.mud) > 0.3; if (deep && !T.in && this.quiet <= 0 && v > 2) { this.quiet = 0.14; this.on?.(G.water > G.mud ? 'puddle' : 'squelch', clamp01(0.14 + v / 26) * (i ? 1 : 0.75)); } T.in = deep;
       if (L.spark && sk > 0.1 && dt > 0) this.sparks(w.x, y + 0.03, z, 2, v); if (L.amount <= 0 || wet > 0.95) continue;
       const rate = Math.min(L.hard ? 25 : 40, ((v > 5 ? (v - 5) * 1.5 : 0) + (L.hard && sim.input.brake ? v * 1.2 : 0) + (st ? v * 1.5 : 0) + sk * 55) * L.amount) * (i ? 0.35 : 1) * (1 - wet); this.acc += rate * dt;
-      while (this.acc > 1) { this.acc -= 1; const c = R.pick(L.puff), q = R(); this.p.add({ x: w.x - 0.18 + R.range(-0.1, 0.1), y: y + 0.06, z: z + R.range(-0.12, 0.12), vx: v * 0.28 * -back * 0.5 + R.range(-0.5, 0.5), vy: R.range(0.3, 1.1) + sk, vz: R.range(-0.5, 0.6), s0: 0.16, s1: R.range(0.7, 1.5) * (L.hard ? 0.62 : 1) * (1 + sk * 0.6), life: R.range(0.5, 1.2) * (L.hard ? 0.8 : 1), a: L.hard ? 0.34 + 0.2 * sk : 0.30 * (0.6 + 0.4 * sk), drag: 2.2, k: R.int(0, 3), c, vr: R.range(-1, 1) }); if (q < (L.clodP ?? 0.42)) this.clod(w.x - 0.25, y + 0.05, z, back * v * R.range(0.05, 0.3) + v * 0.45, R.range(1.2, 3.6) + v * 0.06, L); }
+      while (this.acc > 1) { this.acc -= 1; const c = R.pick(L.puff), q = R(), o = (this.turn = !this.turn) ? 1 : -1; this.p.add({ x: w.x - 0.18 + R.range(-0.1, 0.1), y: y + 0.06, z: z + o * R.range(0.05, 0.17), vx: v * 0.28 * -back * 0.5 + R.range(-0.5, 0.5), vy: R.range(0.3, 1.1) + sk, vz: o * R.range(0.12, 0.7), s0: 0.16, s1: R.range(0.7, 1.5) * (L.hard ? 0.62 : 1) * (1 + sk * 0.6), life: R.range(0.5, 1.2) * (L.hard ? 0.8 : 1), a: L.hard ? 0.34 + 0.2 * sk : 0.30 * (0.6 + 0.4 * sk), drag: 2.2, k: R.int(0, 3), c, vr: R.range(-1, 1) }); if (q < (L.clodP ?? 0.42)) this.clod(w.x - 0.25, y + 0.05, z, back * v * R.range(0.05, 0.3) + v * 0.45, R.range(1.2, 3.6) + v * 0.06, L); }
     }
     hero.soil?.(dt, v, water, mud, damp, this.earth ? 1 : 0.22);
   }
@@ -261,7 +276,7 @@ export class FX {
       for (let n = many(w * (26 + 62 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1, u = R.range(0.35, 1.25); this.sheet(x + R.range(-0.14, 0.14), y0 + 0.05, z + q * 0.10, ux * R.range(0.5, 0.92), uy * 0.6 + R.range(0.7, 1.9) * k, q * 2.7 * u * k, R.range(0.42, 0.85) * (0.55 + 0.6 * s), R.pick(W), 0.78 * (0.4 + 0.6 * w)); }
       for (let n = many(w * (60 + 210 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.drop(x + R.range(-0.12, 0.1), y0, z + q * 0.05, ux * R.range(0.35, 0.95), uy * 0.6 + R.range(0.5, 3.4) * k, q * R.range(0.4, 4.2) * k, R.range(0.012, 0.034), R.pick(B)); }
       for (let n = many(w * (8 + 30 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.flock(x, y0 + 0.04, z + q * 0.1, ux * R.range(0.4, 0.8), uy * 0.6 + R.range(0.9, 2.3) * k, q * R.range(1.2, 3.6) * k, R.range(0.22, 0.46) * (0.6 + 0.5 * s), R.pick(W), 0.8); }
-      for (let n = many(w * (2 + 9 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.haze(x - 0.1, y0 + 0.08, z + q * 0.2, ux * 0.45, R.range(0.3, 0.9), q * R.range(0.6, 1.8) * k, R.range(0.5, 0.95), 0.10); }
+      for (let n = many(w * (1 + 6 * s)); n > 0; n--) { const q = R() < 0.5 ? -1 : 1; this.haze(x - 0.1, y0 + 0.08, z + q * 0.5, ux * 0.45, R.range(0.2, 0.6), q * R.range(1.2, 2.4) * k, R.range(0.4, 0.75), 0.10); }
     }
     if (!i) for (let n = many(w * (24 + 90 * s) + G.damp * (1 - w) * (1 - m) * 46 * s * s); n > 0; n--) { const thin = w < 0.1; this.drop(x - 0.12, y0 + R.range(0, 0.14), z + R.range(-0.035, 0.035), ux * R.range(0.3, 0.75), uy * 0.6 + R.range(0.8, 3.3) * (0.35 + 0.65 * s) * (thin ? 0.6 : 1), R.gauss() * 0.3, R.range(0.008, thin ? 0.015 : 0.028), R.pick(B), thin ? 0.5 : 0.85); }
     if (m > 0.05) {
@@ -284,17 +299,18 @@ export class FX {
     if (this.quiet <= 0) this.on?.(w > m ? 'splash' : 'squelch', clamp01(0.35 + 0.35 * power)); this.quiet = 0.2; this.hero?.splat?.(w, m, power);
   }
   clod(x, y, z, vx, vy, L, s = 1) { this.p.add({ x, y, z: z + R.range(-0.08, 0.08), vx, vy, vz: R.range(-0.9, 1.1), s0: R.range(0.02, 0.055) * s, life: R.range(0.5, 1.1), g: 10, drag: 0.15, k: R.int(8, 11), c: R.pick(L.clod), vr: R.range(-9, 9), floor: true, a: 1, fin: 0.01 }); }
+  // Dust goes off to both sides of the wheel, as from a real tyre, and leaves the bike clear in between.
   // All bursts together share a stock of 20 puffs that fills up again in a second, so a tumbling rider is never lost in his own dust;
   // thin < 1: fewer and clearer puffs, for the dust of a crash
   burst(x, y, z, surf, power, vx = 0, thin = 1) {
     const G = this.ground(x, z, y, this.g[2] || (this.g[2] = { water: 0, mud: 0, damp: 0 })); if (G.water + G.mud > 0.25) { this.splash(x, y, z, power * (0.5 + 0.5 * thin), vx, G); return; } thin *= 1 - clamp01(G.damp * 1.5 - 0.15) * 0.92;
     const L = this.look(surf), h = L.hard ? 1.5 : 1, n = Math.min(Math.round(clamp(power * h, 0.3, 3) * 13 * thin * Math.max(0.3, L.amount)), Math.floor(this.stock)); this.stock -= n; this.x = x; power *= L.hard ? 1.25 : 1;
-    for (let i = 0; i < n; i++) { const a = R.range(0, Math.PI), s = R.range(0.6, 2.4) * power; this.p.add({ x: x + R.range(-0.3, 0.3), y: y + 0.08, z: z + R.range(-0.25, 0.25), vx: Math.cos(a) * s * 1.3 + vx * 0.35, vy: Math.sin(a) * s * (L.hard ? 0.4 : 0.55) + 0.25, vz: R.range(-1, 1) * power * (L.hard ? 1.1 : 0.7), s0: 0.25, s1: R.range(0.9, 1.9) * (0.7 + 0.3 * power) * (L.hard ? 0.7 : 1), life: R.range(0.6, 1.4), a: (L.hard ? 0.46 : 0.42) * (0.4 + 0.6 * thin), drag: 2.6, k: R.int(0, 3), c: R.pick(L.puff), vr: R.range(-1, 1) }); }
+    for (let i = 0; i < n; i++) { const a = R.range(0, Math.PI), s = R.range(0.6, 2.4) * power, q = i % 2 ? 1 : -1; this.p.add({ x: x + R.range(-0.3, 0.3), y: y + 0.08, z: z + q * R.range(0.12, 0.36), vx: Math.cos(a) * s * 1.3 + vx * 0.35, vy: Math.sin(a) * s * (L.hard ? 0.4 : 0.55) + 0.25, vz: q * R.range(0.4, 1.15) * power * (L.hard ? 1.1 : 0.7), s0: 0.25, s1: R.range(0.9, 1.9) * (0.7 + 0.3 * power) * (L.hard ? 0.7 : 1), life: R.range(0.6, 1.4), a: (L.hard ? 0.46 : 0.42) * (0.4 + 0.6 * thin), drag: 2.6, k: R.int(0, 3), c: R.pick(L.puff), vr: R.range(-1, 1) }); }
     for (let i = Math.round(n * 1.3 * Math.min(1, (L.clodP ?? 0.42) * 2.4)); i > 0; i--) this.clod(x + R.range(-0.3, 0.3), y + 0.05, z, vx * 0.35 + R.range(-2.6, 2.6) * power, R.range(1, 4) * power, L, 1.15);
   }
   // The blow of a long flight, on top of the burst of every landing. The puffs keep most of the speed of the bike, or they would be behind the camera before anybody has seen them. power: 0 … 1
   slam(x, y, z, surf, power, vx) {
-    const G = this.ground(x, z, y, this.g[2]), k = 0.7 + 0.5 * power; this.x = x; if (G.water + G.mud > 0.25) { this.splash(x + 0.4, y, z, 0.9 + 0.9 * power, vx * 1.25, G); return; } const L = this.look(surf), pale = this._pale(surf, L), wet = clamp01(G.damp * 1.6 - 0.2), dry = L.hard ? 1 - wet : 1 - 0.65 * wet;
+    const G = this.ground(x, z, y, this.g[2]), k = 0.7 + 0.5 * power; this.x = x; if (G.water + G.mud > 0.25) { this.splash(x + 0.4, y, z, 0.9 + 0.9 * power, vx * 1.25, G); return; } const L = this.look(surf), pale = this._pale(surf, L), wet = clamp01(G.damp * 1.6 - 0.2), dry = L.hard ? Math.max(0, 1 - 1.8 * wet) : 1 - 0.85 * wet;
     // dust (few and large: they cover much of the picture, and phones have to paint every one of them)
     for (let i = Math.round((9 + 11 * power) * dry * (0.5 + 0.5 * Math.min(1, L.amount))); i > 0; i--) { const q = i % 2 ? 1 : -1, o = at(FAN, x + R.range(-0.4, 0.7), y + 0.12, z + q * R.range(0.1, 0.4), vx * R.range(0.72, 1.0), R.range(0.3, 1.2) * k, q * R.range(0.9, 3.6) * k, R.pick(pale), R.range(0.62, 0.85)); o.s0 = 0.3; o.s1 = R.range(0.9, 1.65) * k; o.life = R.range(0.42, 0.85); o.k = R.int(0, 3); o.vr = R.range(-1.6, 1.6); this.p.add(o); }
     // what lay on the ground jumps up to the knees
@@ -302,7 +318,7 @@ export class FX {
     if (wet < 0.1) return; // damp ground: the water that stands between the stones flies out as thin sheets to both sides
     const W = this.water; for (let i = Math.round((9 + 13 * power) * wet * (L.hard ? 1 : 0.4)); i > 0; i--) { const q = i % 2 ? 1 : -1; this.sheet(x + R.range(-0.25, 0.5), y + 0.06, z + q * R.range(0.05, 0.25), vx * R.range(0.72, 0.98), R.range(0.8, 2.3) * k, q * R.range(1.2, 3.9) * k, R.range(0.34, 0.78) * k, R.pick(W), 0.8); }
     for (let i = Math.round((34 + 46 * power) * wet); i > 0; i--) { const q = i % 2 ? 1 : -1; this.drop(x + R.range(-0.3, 0.5), y + 0.06, z + q * R.range(0, 0.2), vx * R.range(0.6, 0.98), R.range(0.9, 4.2) * k, q * R.range(0.5, 4.6) * k, R.range(0.014, 0.042), R.pick(this.beads), 0.95); }
-    for (let i = Math.round((5 + 7 * power) * wet); i > 0; i--) { const q = i % 2 ? 1 : -1; this.flock(x + R.range(-0.2, 0.4), y + 0.1, z + q * 0.14, vx * R.range(0.7, 0.95), R.range(0.8, 2.4) * k, q * R.range(1.0, 3.2) * k, R.range(0.32, 0.62) * k, R.pick(W), 0.85); if (i % 2) this.haze(x + R.range(-0.3, 0.4), y + 0.14, z + q * 0.2, vx * 0.85, R.range(0.3, 0.9), q * R.range(0.8, 2.6), R.range(0.8, 1.4), 0.2); }
+    for (let i = Math.round((5 + 7 * power) * wet); i > 0; i--) { const q = i % 2 ? 1 : -1; this.flock(x + R.range(-0.2, 0.4), y + 0.1, z + q * 0.14, vx * R.range(0.7, 0.95), R.range(0.8, 2.4) * k, q * R.range(1.0, 3.2) * k, R.range(0.32, 0.62) * k, R.pick(W), 0.85); if (i % 2) this.haze(x + R.range(-0.3, 0.4), y + 0.14, z + (i % 4 > 1 ? 0.6 : -0.6), vx * 0.85, R.range(0.3, 0.7), (i % 4 > 1 ? 1 : -1) * R.range(1.4, 2.8), R.range(0.6, 1.1), 0.18); }
   }
   // The dust of a ground with the sun on it, lighter than the ground itself (or nobody would see it). Mixed once for every ground
   _pale(id, L) { const M = this.pales || (this.pales = {}); return M[id] || (M[id] = L.puff.map((c) => new THREE.Color(c.r ?? c[0] ?? 0.6, c.g ?? c[1] ?? 0.6, c.b ?? c[2] ?? 0.6).lerp(PALE, 0.42))); }
@@ -316,7 +332,7 @@ export class FX {
   shower(x, y, z, n, vx, vy) { for (; n > 0; n--) { const o = at(FLAKE, x + R.range(-3.2, 3.4), y + R.range(0.5, 3.0), z + R.range(-2.4, 2.4), vx * R.range(0.86, 1.03), vy + R.range(-1.0, 0.8), R.range(-0.7, 0.7), R.pick(CONF), 1); o.s0 = o.s1 = R.range(0.12, 0.2); o.life = R.range(1.4, 2.4); o.k = 5; o.vr = R.range(-11, 11); this.p.add(o); } }
   confetti(x, y, z, n = 60, dir = 0, vz = 0, big = 1) { for (let i = 0; i < n; i++) { const a = Math.PI / 2 + dir + R.range(-0.5, 0.5), s = R.range(4, 11); this.p.add({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: vz + R.range(-2.5, 2.5), s0: R.range(0.06, 0.11) * big, life: R.range(1.6, 3.2), g: 5.2, drag: 1.4, k: 5, stretch: 0.8, c: R.pick(CONF), vr: R.range(-12, 12), fin: 0.01 }); } }
   bits(x, y, z, color, n = 18, power = 1) { const cs = [].concat(color).map((c) => new THREE.Color(c)); for (let i = 0; i < n; i++) this.p.add({ x: x + R.range(-0.2, 0.2), y: y + R.range(-0.1, 0.4), z: z + R.range(-0.2, 0.2), vx: R.range(-1, 5) * power, vy: R.range(1, 5) * power, vz: R.range(-2.5, 3), s0: R.range(0.05, 0.15), life: R.range(0.8, 1.6), g: 10, k: 4, c: R.pick(cs), vr: R.range(-12, 12), floor: true, fin: 0.01 }); }
-  update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); this.wind.update(dt, cam, this.p.cam, this.fast); }
+  update(dt, cam) { this.quiet -= dt; this.stock = Math.min(20, this.stock + 20 * dt); { const h = this.hero, a = h?.bike?.anchors?.rearAxle, b = h?.rig?.bones.hips; if (a && b) this.p.rider(cam, a.matrixWorld, b.matrixWorld, this.free); this.free = Math.max(0, (this.free || 0) - 4 * dt); } this.p.update(dt, this.world, this.world.sunAt(this.x), cam); for (const w of this.weather) w.update(dt, cam); this.wind.update(dt, cam, this.p.cam, this.fast); }
   reset() { this.p.clear(); this.tr.clear(); this.tf.clear(); for (const t of this.tyre) { t.wet = t.mud = 0; t.in = false; } }
 }
 const SPARK = new THREE.Color(8, 3.6, 1.0), GOLD = new THREE.Color(3.2, 1.7, 0.35), CONF = ['#f0420e', '#ff5a2a', '#f4f4f0', '#f4f4f0', '#3d474d'].map(C);      // confetti in the colours of the race: orange-red, white, asphalt

@@ -76,12 +76,12 @@ class Made:
         on = lambda xy: (lambda q: (q[0], unit(grad3(body, q))[0]))(cast(body, 'side', [xy]))
         if H.SNAP: plug(kit.mi, *on(H.SNAP), segs=14)
         if 'bar' in H.PARTS: ov = many(H.over); f = lambda xy: (lambda q: (q[0], unit(grad3(ov, q))[0]))(cast(ov, 'side', [xy])); knob(kit.mi, *f(H.HINGE), 7.5, 1.8, 20.0, segs=16); latch(kit.mi, *f(H.LATCH))
-        if H.KIND == 2: kit.y_straps((40, 56), (-64, -4), (-2, -60)); kit.retention(y=-40, dial=-70)
+        if H.KIND == 2: kit.y_straps((40, 56), (-64, -4), (-2, -60)); kit.retention(y=-48, dial=-91)
         else: kit.chin_strap([(6, -88, 86), (16, -104, 78), (31, -119, 60), (43, -129, 31), (46, -131.5, 0)], 21, **(dict(ring_at=.42) if H.name in ('yaris', 'karbon', 'retro') else dict(buckle=.45)))
 
     def mats(s):
         from gear_head_glb import Tex
-        q = s.maps; return {'PAINT': dict(name='PAINT_Helmet', map=Tex(q['mask'], name='helmet_mask'), orm=Tex(q['orm'], lossless=False, quality=88, name='helmet_orm'), normal=Tex(q['normal'], lossless=False, quality=90, name='helmet_normal'), rough=1.0, metal=1.0, ao=True)}
+        q = s.maps; qo, qn = s.H.raw.get('QUALITY', (88, 90)); return {'PAINT': dict(name='PAINT_Helmet', map=Tex(q['mask'], name='helmet_mask'), orm=Tex(q['orm'], lossless=False, quality=qo, name='helmet_orm'), normal=Tex(q['normal'], lossless=False, quality=qn, name='helmet_normal'), rough=1.0, metal=1.0, ao=True)}
 
 
 def netting(F, poly, view, depth, st=11.0, shade=.5):
@@ -122,7 +122,7 @@ def near(H):
 def band(H, w=45.0, at=66.0):
     """Elastic band from the outrigger round the shell, lying in its channel: one layer behind, two layers in front of the slider at the arc `at` (mm from the back centre), where the stitched end of the upper layer shows."""
     from gear_head_soft import A_, ROW, SCALE_S
-    F = many(H.smooth); T = H.LINE; yf = lambda a: np.interp(a, T[0] + np.arange(len(T) - 2), T[2:]); top, bot = ROW['R']; m = Mesh(); lip = 0.0 if H.DEEP > 0 else .2
+    F = many(H.wrap); T = H.LINE; yf = lambda a: np.interp(a, T[0] + np.arange(len(T) - 2), T[2:]); top, bot = ROW['R']; m = Mesh(); lip = 0.0 if H.DEEP > 0 else .2
 
     def on(a, v, o):                                           # point of the band: arc, across, height above the shell
         a, v, o = np.broadcast_arrays(np.asarray(a, float), np.asarray(v, float), np.asarray(o, float)); sh = a.shape; a, v, o = a.ravel(), v.ravel(), o.ravel(); t = a / 135.0; D = np.c_[-np.cos(t), 0 * t, np.sin(t)]; O = np.c_[np.full(len(t), -12.0), yf(a) + v, 0 * t]; lo, hi = np.full(len(t), 30.0), np.full(len(t), 260.0)

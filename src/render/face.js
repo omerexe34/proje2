@@ -49,6 +49,7 @@ function hairShade(m) {
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+const CALM = 0.12, GREET = 0.28;      // how far the lids are down when nothing happens (wide open eyes stare); the smile for whoever looks at him in the workshop
 
 export class Face {
   // helmet: wears one; open: ears show; veiled: goggles in front of the eyes
@@ -63,7 +64,7 @@ export class Face {
     for (const n of ['Skin', 'Eyes', 'HairWorn', ...(helmet ? [] : ['HairMass', 'HairFull'])]) { const s = file.scene.getObjectByName(n); if (!s) continue; s.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(this._shape(s, n, helmet, open), this._paint(s.material, n)); m.name = n === 'Skin' ? 'Face' : 'Face' + n; m.userData.own = true; m.bind(skeleton, new THREE.Matrix4()); if (m.geometry.morphAttributes.position) m.morphTargetInfluences = this.moods; m.castShadow = n === 'Skin' || n === 'HairMass'; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (n === 'Eyes' && veiled) this.ball = m; }
   }
   // After heroShade: the cold rim light of the gear would lie like plastic on skin and grey on hair, so here it has a strength of its own
-  soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.10 : 0.30; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
+  soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.03 : 0.17; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
   _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const M = this.moods, u = { get value() { return 0.94 * (1 - Math.min(1, (M[1] + M[2]) * 3.5)); } };
     // Behind closed lips it is dark: teeth, tongue and throat (right half of the picture without its last quarter) shone through as a hair-thin light line
     patch(m, (s) => { s.uniforms.uShut = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShut;').replace('#include <map_fragment>', '#include <map_fragment>\nif ( vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.5 ) diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 1.7 ) ) * 0.74;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uShut * step( 0.5, vMapUv.x ) * ( 1.0 - step( 0.75, vMapUv.x ) * step( 0.5, vMapUv.y ) );\n#include <opaque_fragment>'); }, 'mouth'); } return m; }
@@ -86,7 +87,7 @@ export class Face {
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
   update(dt, turn = 0, strain = 0, joy = 0) {
     const M = this.moods; if (!(dt > 0)) return; this.t -= dt; if (this.t < 0) { this.t = this.blink > 0 ? 0 : 1.6 + 3.6 * Math.random(); this.blink = 0.19; if (Math.random() < 0.12) this.t = 0.32; } this.blink = Math.max(0, this.blink - dt);
-    const b = this.blink / 0.19; M[0] = b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0; M[1] = damp(M[1], joy, 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
+    const b = this.blink / 0.19; M[0] = CALM + (1 - CALM) * (b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0); M[1] = damp(M[1], Math.max(joy, this.see ? GREET : 0), 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
     let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
     this.yaw = damp(this.yaw, yaw, 11, dt); this.pitch = damp(this.pitch, pitch, 11, dt); _q.setFromEuler(_e.set(0, -this.yaw, this.pitch, 'YZX')); _q.premultiply(this.back).multiply(this.home); for (const e of this.eyes) e.quaternion.copy(_q);
   }
