@@ -186,6 +186,8 @@ export class CityWorld {
   // The soil a tree of the lower quarter grows in, with a ring of stones and a lantern (only kits that have one)
   _bed(t) { if (t) this._below('tree_bed', { x: t.x, y: t.y, z: t.z, rot: Math.round(this._some(t.x) * 13) * Math.PI / 7 + 2.6 }); }
   _below(name, o) { const e = this.put(name, { order: 7, ...o }); if (e) e.deep = e.low = e.noshade = true; return e; }
+  // Behind the finish the camera moves out over the right edge of the street and stays there (camera.js): a wall, flower pots or a lamp under its nose would fill the last picture
+  lens(x, w = 0) { const X = this.track.finishX; return x + w > X - 2 && x - w < X + 34; }
   // The edge of the street above the lower quarter: railings, low walls and plants in runs with gaps between them. Own numbers (the light bake counts on the order of r()). Nothing on the way
   // through the air down to a roof, where the street bends or breaks off, or where something else stands; and nothing where somebody chases the rider: there the mirror needs the drawing calls.
   // Two kinds on every 60 m, whole up to 31 m, from there on all together in one call
@@ -193,6 +195,7 @@ export class CityWorld {
     const T = this.track, r = rng(T.seed * 31 + 7), names = list.filter((n) => this.kits.has(n)), roofs = (T.sides || []).filter((d) => d.z0 > 2); let two = names, left = 0, until = -1e9, last = ''; if (!names.length) return; for (const n of names) this.kits.get(n).light = true;
     for (let x = T.x0 + 3; x < T.finishX + 40;) {
       if (left < 1) { x += gap[0] + r() * (gap[1] - gap[0]); left = run[0] + Math.floor(r() * (run[1] - run[0] + 1)); }
+      if (this.lens(x, 2.5)) { x += 1.2; continue; }
       if (x > until) { const k = Math.floor(r() * names.length), q = names.length > 1 ? 1 + Math.floor(r() * (names.length - 1)) : 0; two = [names[k], names[(k + q) % names.length]]; until = x + 60; }
       const n = two.find((q) => q !== last) || two[0], m = this.kits.get(n), w = m.wall, a = T.street(x), s = (T.street(x + w) - a) / w;
       if ([0.25, 0.5, 0.75].some((k) => Math.abs(T.street(x + w * k) - a - s * w * k) > 0.05) || roofs.some((d) => x + w > d.x0 - 15 && x < d.x1 + 8) || hunts.some((h) => x + w > h.x && x < h.x1 + 50) || !this._free(m, x, z, 0.25, (q) => q.kind === 'edge')) { x += 1.2; continue; }

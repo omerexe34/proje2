@@ -4,7 +4,7 @@ const HOUSES = ['house_twin', 'house_stair', 'house_terrace', 'house_iwan', 'sch
 const STONE = ['#ffffff', '#fbe9cc', '#f6dcb8', '#fff4e0', '#f3e2cf'];
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'limeslab', yard: true, tint: '#e9dcc4' };
 const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'limeslab', yard: true, tint: '#e9dcc4' }));   // gardens and courts of the lower quarter, below the wall
-const lanes = (tile, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'limeslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'limekerb', face: { tile: 'limekerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'limekerb' }, ...GROUND];
+const lanes = (tile, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'limeslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'limekerb', face: { tile: 'limekerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet }, { z0: 1.78, z1: 2.1, h0: 0 /* (leans: through a step of 15 mm one saw the gardens below as a bright line) */, h: 0.015, tile: 'limekerb' }, ...GROUND];
 const front = { tile: 'ashlar', edgeTile: 'limekerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SECTION = { stone: { lanes: lanes('limeslab'), front, wall: 'ashlar', riser: 'limekerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'limestep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'ashlar', riser: 'limekerb', stepTile: 'limestep' } };
 // The plants of all pots on houses, terraces, ramps and roofs: x, y, z, size, kind of each (written by tools/bake/kit_mardin_plants.py). Leaves and petals are cut out of a picture: a few models for the whole trail

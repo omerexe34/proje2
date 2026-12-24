@@ -20,7 +20,7 @@ function signs(w, houses) {
 }
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#2c2e40' };
 const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#4b4540' }));   // gardens and courts of the lower quarter, below the wall: worn grey stone, which the evening sky colours by itself
-const lanes = (tile) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'darkslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet: true }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...GROUND];
+const lanes = (tile) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'darkslab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile, feet: true }, { z0: 1.78, z1: 2.1, h0: 0 /* (leans: through a step of 15 mm one saw the gardens below as a bright line) */, h: 0.015, tile: 'kerb' }, ...GROUND];
 const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SEC = { lane: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, step: { lanes: [YARD, { z0: -6.4, z1: 2.1, tile: 'darkstep', feet: true }, ...GROUND], front: { ...front, edge: 0.17, h: 0 }, wall: 'stonewall', riser: 'kerb', stepTile: 'darkstep' } };
 export default {
@@ -50,8 +50,8 @@ export default {
     for (let q = T.x0 + 9; q < T.finishX + 34; q += 4.6 + r() * 4) { if (busy(q) || cars(q, 1)) continue; const list = small.filter((n) => n !== last), n = list[Math.floor(r() * list.length)]; last = n; w.put(n, { x: q, z: -5.4, dy: 0.13 }); }
     w.across(['bulbs_cross', 'garland_cross', 'laundry_cross'], { step: 34, busy });
     // right at the kerb (further in, every third one stood in an awning); the grocer's reaches over the kerb, there the lamp stands beside it
-    const shade = w.placer.all('house_b_night'); w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => { if (on(q, 1)) return null; const e = shade.find((e) => q > e.x0 - 0.2 && q < e.x1 + 0.2), p = e && [e.x0 - 0.35, e.x1 + 0.35].filter((p) => !cars(p, 0.4) && !on(p, 1)).sort((a, b) => Math.abs(a - q) - Math.abs(b - q))[0]; return { z: -4.7, dy: 0.13, dx: p === undefined ? 0 : p - q }; });
-    w.every(T.x0 + 11.5, T.finishX + 40, 26, 'lamp_double', (q) => (on(q, 1) || free.some(([a, b]) => q > a + 5 && q < b - 3) ? null : { z: 2.45, y: w.H(q, 0) + 0.035, order: 1 }));     // on the outer edge of the wall and far apart: never between camera and rider for long
+    const shade = w.placer.all('house_b_night'); w.every(T.x0 + 5, T.finishX + 40, 13, 'lamp_double', (q) => { if (on(q, 1)) return null; const e = shade.find((e) => q > e.x0 - 0.2 && q < e.x1 + 0.2), p = e && [e.x0 - 0.35, e.x1 + 0.35].filter((p) => !cars(p, 0.4) && !on(p, 1)).sort((a, b) => Math.abs(a - q) - Math.abs(b - q))[0]; return { z: q > T.finishX && q < T.finishX + 25 ? -5.25 /* (behind the barriers, not through them) */ : -4.7, dy: 0.13, dx: p === undefined ? 0 : p - q }; });
+    w.every(T.x0 + 11.5, T.finishX + 40, 26, 'lamp_double', (q) => (on(q, 1) || w.lens(q) || free.some(([a, b]) => q > a + 5 && q < b - 3) ? null : { z: 2.45, y: w.H(q, 0) + 0.035, order: 1 }));     // on the outer edge of the wall and far apart: never between camera and rider for long
     for (const e of [...w.placer.all('lamp_double')]) if (e.z === 2.45) w.put('lamp_pier', { x: e.x, y: e.y - 0.035, z: e.z, order: 1 });     // each on a pier of its own that grows out of the wall
     // strings of bulbs along the lane, on arms in the walls (both ends on a house, never in the canopy of the picture house), half way between two lamps
     const wall = (q) => row.some((h) => h.z === -6 && h.model.name !== CINEMA && q > h.x + 0.25 && q < h.x + w.span(h.model.name) - 0.25);

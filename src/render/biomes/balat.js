@@ -8,7 +8,7 @@ const LIME = ['#c6a590', '#b4857b', '#c4ad80', '#93ab9e', '#7e9bab', '#d2c8b2', 
 const LOW = ['low_a', 'low_d', 'low_e', 'low_g'];      // the lower quarter: small houses made to be looked down on (as wide as those of BACK, in the same order: the light on the ground was baked for these places)
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'slab', wall: 'slab', yard: true, tint: '#d8d0c0' };
 const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'slab', wall: 'slab', yard: true, tint: '#d8d0c0' }));   // gardens and courts of the lower quarter, below the wall
-const lanes = (lane, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'slab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile: lane, feet }, { z0: 1.78, z1: 2.1, h: 0.015, tile: 'kerb' }, ...GROUND];
+const lanes = (lane, feet = true) => [YARD, { z0: -6.4, z1: -4.62, h: 0.13, tile: 'slab' }, { z0: -4.62, z1: -4.42, h: 0.13, tile: 'kerb', face: { tile: 'kerb', h: 0.13 } }, { z0: -4.42, z1: 1.78, tile: lane, feet }, { z0: 1.78, z1: 2.1, h0: 0 /* (leans: through a step of 15 mm one saw the gardens below as a bright line) */, h: 0.015, tile: 'kerb' }, ...GROUND];
 const front = { tile: 'stonewall', edgeTile: 'kerb', edge: 0.26, h: 0.015, z: 2.1, deep: 6.5 };
 const SECTION = {
   cobble: { lanes: lanes('cobble'), front, wall: 'stonewall', riser: 'kerb' }, asphalt: { lanes: lanes('asphalt'), front, wall: 'stonewall', riser: 'kerb' },

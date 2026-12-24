@@ -143,7 +143,7 @@ export class Street {
     this.length = s; const long = this.chunk = chunkOf(s);
     // A piece of road that reaches over the end of its chunk is cut there. Uncut, its last metre or two shows one row of light, damp and puddles drawn out, and the next chunk begins with a ruler-straight line across the road.
     // Only where the light was baked for it (light.json: cut; __bake: tools/level.mjs is doing just that), because the strip has no light for the new pieces otherwise
-    if (world.shine?.cut || globalThis.__bake) for (let i = 0; i < segs.length; i++) { const g = segs[i], e = (Math.floor((g.s0 + 1e-6) / long) + 1) * long, f = (e - g.s0) / (g.s1 - g.s0); if (f > 0.98 || g.step || g.x1 - g.x0 < 0.02) continue; const x = g.x0 + (g.x1 - g.x0) * f, y = g.y0 + (g.y1 - g.y0) * f; segs.splice(i + 1, 0, { ...g, x0: x, y0: y, s0: e, last: g }); g.x1 = x; g.y1 = y; g.s1 = e; }
+    if (world.shine?.cut || globalThis.__bake) for (let i = 0; i < segs.length; i++) { const g = segs[i], e = (Math.floor((g.s0 + 1e-6) / long) + 1) * long, f = (e - g.s0) / (g.s1 - g.s0); if (f > 0.98 || g.step || g.x1 - g.x0 < 0.02) continue; const x = g.x0 + (g.x1 - g.x0) * f, y = g.y0 + (g.y1 - g.y0) * f; g.level = true; /* (a rest of a centimetre is not a wall: it stood across the road as a bright line of stone wall) */ segs.splice(i + 1, 0, { ...g, x0: x, y0: y, s0: e, last: g }); g.x1 = x; g.y1 = y; g.s1 = e; }
     for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / long); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
   }
   // Place of a chunk on the light strip
@@ -157,7 +157,7 @@ export class Street {
     const bake = globalThis.__bake, tide = bake ? NaN : this.style.tide;
     const st = this.style, C = this.cell(ch.k), P = PAGE, L = this.chunk, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * L + 0.2) - ch.k * L) / L * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
-      const sec = st.section(g.surf, (g.x0 + g.x1) / 2, g); if (!sec) continue; const { x0, y0, x1, y1, s0, s1 } = g, steep = Math.abs(x1 - x0) < 0.02, up = y1 > y0;
+      const sec = st.section(g.surf, (g.x0 + g.x1) / 2, g); if (!sec) continue; const { x0, y0, x1, y1, s0, s1 } = g, steep = !g.level && Math.abs(x1 - x0) < 0.02, up = y1 > y0;
       const S0 = su(s0), S1 = su(s1), lv = (l, z) => sv(l.yard ? -5.3 : z);                              // open yards have plain daylight (see Tiles.get), the strip only covers the street itself
       for (const l of sec.lanes) {
         const h = l.h || 0, z0 = l.z0, z1 = l.z1, wall = steep ? l.wall /* (its own, where nobody sees it: one call less) */ || (g.step ? sec.riser || l.tile : sec.wall) : l.tile, t = TILE[wall] || 2, p = this._part(ch, wall, !steep && l.feet, l.tint, !!l.yard); let A, B, D, E;
