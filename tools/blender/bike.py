@@ -3209,6 +3209,34 @@ def drop_unseen(out, who):
     log(f'  never seen: {cut} of {len(L)} triangles taken out'); return out
 
 
+def seal(out, gap=1.3e-4):
+    """Corners that lie inside the open edge of a neighbour (cut eyes, their caps, borders between two materials): the wall behind shone through there as a dotted line. The edge gets the same corner."""
+    from scipy.spatial import cKDTree
+    put = 0
+    def rim(g):
+        _, at = np.unique(np.round(g.V / 2e-6).astype(np.int64), axis=0, return_inverse=True); T = at.ravel()[g.F]; E = np.sort(np.stack([T, np.roll(T, -1, 1)], 2), 2).reshape(-1, 2); _, inv, c = np.unique(E, axis=0, return_inverse=True, return_counts=True); i, s = np.argwhere(c[inv.ravel()].reshape(-1, 3) == 1).T; return i, s, g.V[g.F[i, s]], g.V[g.F[i, (s + 1) % 3]]
+    for node in dict.fromkeys(k[0] for k in out):
+        if node in ('Hoses', 'Chain') or node.endswith('Wheel'): continue
+        ks = [k for k in out if k[0] == node and len(out[k].F)]; W = np.concatenate([np.concatenate(rim(out[k])[2:]) for k in ks] + [np.zeros((0, 3))])
+        if not len(W): continue
+        W = W[np.unique(np.round(W / 2e-6).astype(np.int64), axis=0, return_index=True)[1]]; tree = cKDTree(W)
+        for k in ks:
+            for _ in range(8):
+                g = out[k]; i, s, a, b = rim(g); L = np.linalg.norm(b - a, axis=1); hit = {}
+                for q, near in enumerate(tree.query_ball_point((a + b) / 2, L / 2)):
+                    if i[q] in hit or L[q] < 4e-4: continue
+                    p = W[near]; d = (b[q] - a[q]) / L[q]; t = (p - a[q]) @ d; ok = np.flatnonzero((t > 1e-4) & (t < L[q] - 1e-4) & (np.linalg.norm(p - a[q] - t[:, None] * d, axis=1) < gap))
+                    if len(ok): j = ok[np.argmin(np.abs(t[ok] - L[q] / 2))]; hit[i[q]] = (s[q], p[j], t[j] / L[q])
+                if not hit: break
+                f = np.array(list(hit)); s = np.array([h[0] for h in hit.values()]); w = np.array([h[2] for h in hit.values()]); r = np.arange(len(f)); o = np.stack([s, (s + 1) % 3, (s + 2) % 3], 1); put += len(f)
+                def cut(A):
+                    if A is None: return None
+                    A = A[g.F] if A.ndim == 2 else A; c = A[f[:, None], o]; m = c[:, 0] + (c[:, 1] - c[:, 0]) * w[:, None]; B = A.copy(); B[f] = np.stack([c[:, 0], m, c[:, 2]], 1); return np.concatenate([B, np.stack([m, c[:, 1], c[:, 2]], 1)])
+                N = cut(g.N); UV, C = cut(g.UV), cut(g.C); F = g.F.copy(); c = F[f[:, None], o]; m = len(g.V) + r; F[f] = np.stack([c[:, 0], m, c[:, 2]], 1); F = np.concatenate([F, np.stack([m, c[:, 1], c[:, 2]], 1)])
+                out[k] = Geo(np.concatenate([g.V, [h[1] for h in hit.values()]]), F, None if N is None else N / (np.linalg.norm(N, axis=2, keepdims=True) + 1e-12), UV, C)
+    log(f'  {put} corners set into the edges of neighbours'); return out
+
+
 def finish(bucket, who='parts'):
     """Hidden faces per rigid node, then occlusion per group of neighbours. Every step is cached on its own geometry, so a change to one
     part only costs its own groups, and --warm can stop between two steps."""
@@ -3230,7 +3258,7 @@ def finish(bucket, who='parts'):
         if not ks: continue
         for g, a in zip(gs, lay_labels(ks, gs, step('occlusion', (ao_corners, fib_dirs), ks, gs, lambda: [a.astype(np.float32) for a in ao_corners(gs, gs)]))):
             a = np.clip(a.astype(float), 0, 1); a = .27 + .73 * a ** 1.15; C = np.ones((len(g.F), 3, 3)) if g.C is None else g.C[g.F]; g.C = C * a[..., None]
-    return drop_unseen(out, who)
+    return seal(drop_unseen(out, who))
 
 
 def shared_atlas():

@@ -23,8 +23,8 @@ function skinShade(m) {
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Skin`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-    skinK = texture2D( metalnessMap, vMetalnessMapUv ).b;
-    { float bare = mix( 0.12, 1.0, smoothstep( 0.015, 0.20, dot( diffuseColor.rgb, vec3( 0.3333 ) ) ) ); material.specularColor *= bare; material.specularF90 *= bare; }      // painted stubble and beard do not mirror the bright room: that made them pale`); }, 'skin2');
+    skinK = texture2D( metalnessMap, vMetalnessMapUv ).b; float bareK = skinK * skinK;
+    material.specularColor *= 0.01 + 0.99 * bareK; material.specularColorBlended *= 0.01 + 0.99 * bareK; material.specularF90 = 0.01 + 0.32 * bareK;      // painted roots, stubble and beard do not mirror the bright room: that made them grey; and the soft down on skin takes the hard mirror light away that ran along jaw and forehead`); }, 'skin5');
 }
 
 // Hair: strips with a picture of strands. The light runs along the strands (two bands, the second in the colour of the hair), strips have no dark back
@@ -41,15 +41,15 @@ function hairShade(m) {
       float d = dot( geometryNormal, directLight.direction ), w = clamp( ( d + 0.35 ) / 1.35, 0.0, 1.0 ), k = dot( material.diffuseColor, vec3( 1.6 ) ) - 0.12;
       reflectedLight.directDiffuse += directLight.color * w * w * BRDF_Lambert( material.diffuseColor );
       vec3 h = normalize( directLight.direction + geometryViewDir ); float a = dot( normalize( hairT + geometryNormal * ( 0.12 + k ) ), h ), b = dot( normalize( hairT - geometryNormal * ( 0.14 - k ) ), h );
-      reflectedLight.directSpecular += directLight.color * smoothstep( -0.1, 0.5, d ) * ( 0.005 * pow( max( 1.0 - a * a, 0.0 ), 55.0 ) + 0.50 * material.diffuseColor * pow( max( 1.0 - b * b, 0.0 ), 9.0 ) );
+      reflectedLight.directSpecular += directLight.color * smoothstep( -0.1, 0.5, d ) * ( 0.0015 * pow( max( 1.0 - a * a, 0.0 ), 55.0 ) + 0.50 * material.diffuseColor * pow( max( 1.0 - b * b, 0.0 ), 9.0 ) );
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Hair`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-    hairT = normalize( vFlow + vec3( 1e-6 ) ); material.specularColor = vec3( 0.006 ) + 0.45 * diffuseColor.rgb; material.specularF90 = 0.04;      // hair does not mirror the bright room: that made dark hair grey`); }, 'hair5');
+    hairT = normalize( vFlow + vec3( 1e-6 ) ); material.specularColor = material.specularColorBlended = vec3( 0.002 ) + 0.45 * diffuseColor.rgb; material.specularF90 = 0.02;      // hair does not mirror the bright room: that made dark hair grey`); }, 'hair8');
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler();
-const CALM = 0.12, GREET = 0.28;      // how far the lids are down when nothing happens (wide open eyes stare); the smile for whoever looks at him in the workshop
+const CALM = 0.12, GREET = 0.05;      // how far the lids are down when nothing happens (wide open eyes stare; they follow the eyes up and down); how much warmer the face gets for whoever looks at him in the workshop (every rider's own calm mouth is in the file; more than 0.1 parts the lips)
 
 export class Face {
   // helmet: wears one; open: ears show; veiled: goggles in front of the eyes
@@ -60,14 +60,16 @@ export class Face {
       const i = ['eyeL', 'eyeR'].indexOf(n); if (i < 0) { const b = rig.bones[n] ? n : 'head', r = rig.rest[b]; bones.push(rig.bones[b]); inv.push(new THREE.Matrix4().compose(r.p, r.q, one).invert().multiply(at)); continue; }
       const b = new THREE.Bone(); b.name = n; b.position.fromArray(X.eyes[i]).applyMatrix4(at).applyMatrix4(new THREE.Matrix4().copy(head).invert()); rig.bones.head.add(b); this.eyes.push(b); bones.push(b); inv.push(new THREE.Matrix4().multiplyMatrices(head, new THREE.Matrix4().setPosition(b.position)).invert().multiply(at));
     }
+    this.mid = this.eyes.reduce((v, e) => v.addScaledVector(e.position, 1 / this.eyes.length), new THREE.Vector3());      // the middle between the eyes: from there he looks at the lens (from the joint of the head it was 3 degrees too high)
     const skeleton = this.skeleton = new THREE.Skeleton(bones, inv);
     for (const n of ['Skin', 'Eyes', 'HairWorn', ...(helmet ? [] : ['HairMass', 'HairFull'])]) { const s = file.scene.getObjectByName(n); if (!s) continue; s.updateMatrixWorld(true); const m = new THREE.SkinnedMesh(this._shape(s, n, helmet, open), this._paint(s.material, n)); m.name = n === 'Skin' ? 'Face' : 'Face' + n; m.userData.own = true; m.bind(skeleton, new THREE.Matrix4()); if (m.geometry.morphAttributes.position) m.morphTargetInfluences = this.moods; m.castShadow = n === 'Skin' || n === 'HairMass'; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (n === 'Eyes' && veiled) this.ball = m; }
   }
   // After heroShade: the cold rim light of the gear would lie like plastic on skin and grey on hair, so here it has a strength of its own
   soften(m, light) { const hair = m.name !== 'Face' && m.name !== 'FaceEyes', own = { value: light.uRimP.value.clone() }; own.value.x *= hair ? 0.03 : 0.17; own.value.z *= hair ? 0.45 : 0.8; patch(m.material, (s) => { s.uniforms.uRimP = own; }, 'rim'); }
-  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const M = this.moods, u = { get value() { return 0.94 * (1 - Math.min(1, (M[1] + M[2]) * 3.5)); } };
+  _paint(from, n) { const m = from.clone(); m.userData = {}; if (n === 'Skin') { m.vertexColors = true; skinShade(m); } else if (n !== 'Eyes') hairShade(m); else { m.envMapIntensity = 0.9; const M = this.moods, u = { get value() { return 0.94 * (1 - clamp((M[1] + M[2] - 0.12) * 4, 0, 1)); } };
+    // The bright windows of the room do not lie on the eyes like stickers: they are mirrored only as strongly as the picture is light (not in iris, corners and under the lid)
     // Behind closed lips it is dark: teeth, tongue and throat (right half of the picture without its last quarter) shone through as a hair-thin light line
-    patch(m, (s) => { s.uniforms.uShut = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShut;').replace('#include <map_fragment>', '#include <map_fragment>\nif ( vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.5 ) diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 1.7 ) ) * 0.74;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uShut * step( 0.5, vMapUv.x ) * ( 1.0 - step( 0.75, vMapUv.x ) * step( 0.5, vMapUv.y ) );\n#include <opaque_fragment>'); }, 'mouth'); } return m; }
+    patch(m, (s) => { s.uniforms.uShut = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShut;').replace('#include <map_fragment>', '#include <map_fragment>\nif ( vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.5 ) diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 1.7 ) ) * 0.74;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= diffuseColor.r;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uShut * step( 0.5, vMapUv.x ) * ( 1.0 - step( 0.75, vMapUv.x ) * step( 0.5, vMapUv.y ) );\n#include <opaque_fragment>'); }, 'mouth2'); } return m; }
   // The file has small numbers, the game wants metres; under a closed helmet the triangles of ears and scalp stay out and the sides stand in the shade of the shell
   _shape(s, n, helmet, open) {
     const g = new THREE.BufferGeometry(), a = s.geometry.attributes, k = a.position.count, P = new Float32Array(k * 3), N = new Float32Array(k * 3), U = new Float32Array(k * 2), I = new Uint8Array(k * 4), W = new Float32Array(k * 4), D = a._flow && new Int8Array(k * 4), M = s.matrixWorld, size = M.getMaxScaleOnAxis(), C = new Uint8Array(k * 4).fill(255);
@@ -87,8 +89,8 @@ export class Face {
   // turn: into the curve (-1 … 1), strain and joy 0 … 1
   update(dt, turn = 0, strain = 0, joy = 0) {
     const M = this.moods; if (!(dt > 0)) return; this.t -= dt; if (this.t < 0) { this.t = this.blink > 0 ? 0 : 1.6 + 3.6 * Math.random(); this.blink = 0.19; if (Math.random() < 0.12) this.t = 0.32; } this.blink = Math.max(0, this.blink - dt);
-    const b = this.blink / 0.19; M[0] = CALM + (1 - CALM) * (b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0); M[1] = damp(M[1], Math.max(joy, this.see ? GREET : 0), 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
-    let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
+    const b = this.blink / 0.19; const calm = clamp(CALM - 0.7 * this.pitch, 0, 0.35); M[0] = calm + (1 - calm) * (b > 0 ? smooth01(Math.min(1, Math.min(b * 1.7, (1 - b) * 3.2))) : 0); M[1] = damp(M[1], Math.max(joy, this.see ? GREET : 0), 5, dt); M[2] = damp(M[2], strain * (1 - joy), 4, dt);
+    let yaw = turn * 0.30, pitch = 0; if (this.see) { this.head.worldToLocal(_p.copy(this.goal)).sub(this.mid).applyQuaternion(this.home); _p.normalize(); yaw = Math.atan2(_p.z, _p.x); pitch = Math.asin(clamp(_p.y, -1, 1)); if (Math.abs(yaw) > 0.95) { yaw = 0; pitch = 0; } yaw = clamp(yaw, -0.42, 0.42); pitch = clamp(pitch, -0.24, 0.20); }
     this.yaw = damp(this.yaw, yaw, 11, dt); this.pitch = damp(this.pitch, pitch, 11, dt); _q.setFromEuler(_e.set(0, -this.yaw, this.pitch, 'YZX')); _q.premultiply(this.back).multiply(this.home); for (const e of this.eyes) e.quaternion.copy(_q);
   }
   dispose() { for (const e of this.eyes) e.removeFromParent(); this.skeleton.dispose(); }
