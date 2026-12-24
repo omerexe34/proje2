@@ -214,23 +214,41 @@ def vine_green(b, x0, x1, y0, y1, z, seed, trunk):
         for n in (np.array([-0.75, -0.65 + t, 0.12]), np.array([0.65 - t, -0.75, 0.12])): b.card((x, y, h), (0, 0, 1), n, 0.17 * s, 0.27 * s, bu, 'bunch', out=(-0.7, -0.6, 0.35), seg=1, wind=0.16, pic=k, hang=True)
 
 
-def green_of(solid, seed=0):
-    """The second model of a terrace: everything that its builder left to do in solid.green."""
-    b = GB(solid.name + '_green', 90 + seed)
-    for i, (what, *a) in enumerate(solid.green):
-        if what == 'vine': vine_green(b, *a)
-        else: pot_green(b, *a, seed * 100 + i)
+LEAVES = dict(vine_roof=None, flower_red=('geranium', 0, 1), flower_pink=('geranium', 1, 2), flower_coral=('geranium', 2, 3), flower_herb=('basil', 0, 4))      # what the game hangs over the terrace and puts into the pots of houses, terraces, ramps and roofs
+
+
+def leaves(name, terrace):
+    """One of LEAVES as a builder: the plants with a crown of 0.20 m round the origin, the vine in the place of its terrace."""
+    b = GB(name, 90)
+    if name == 'vine_roof': vine_green(b, *terrace().vine)
+    else: pot_green(b, (0, 0, 0), 0.20, *LEAVES[name])
     b.extras = dict(kind='prop'); return b
 
 
-GROUPS = dict(olive=26, nar=24, grape=34, gera=14, herb=9, um_red=6, um_pink=5, um_salmon=4, bunch=8)
+def pot_under(seed):
+    """Pot and floor below a plant: only for its light."""
+    import kit_mardin_parts as KP
+    b = MB('pot_under', seed); s = 0.20 / 0.225; k = K(seed, 'old')
+    with b.at(z=-0.385 * s): clay_pot(b, 0, 0, 0, k, s, 0); b.quad((-1.6, -1.6, 0), (1.6, -1.6, 0), (1.6, 1.6, 0), (-1.6, 1.6, 0), k.trim)
+    return b.mesh()
+
+
+def shade_of(b):
+    """The leaves that will stand on a finished builder, as meshes: they shade it while it is baked."""
+    if not getattr(b, 'green', None) and not getattr(b, 'vine', None): return []
+    g = GB(b.name + '_leaves', 91); [pot_green(g, p, r, kind, color, i) for i, (p, r, kind, color) in enumerate(getattr(b, 'green', None) or ())]
+    if getattr(b, 'vine', None): vine_green(g, *b.vine)
+    return [g.mesh()]
+
+
+GROUPS = dict(olive=26, nar=24, grape=34, gera=16, herb=9, um_red=5, um_pink=5, um_salmon=5, bunch=8)
 DENSE = dict(grape=1.12, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, um_salmon=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
-BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, terrace_8_green=1500, terrace_12_green=900, arch_bridge_10_green=420, stone_ramp_green=520)
+BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, vine_roof=1000, flower_red=90, flower_pink=90, flower_coral=90, flower_herb=80)
 TREES = dict(olive_tree=olive_tree, pomegranate_tree=pomegranate_tree, vine_pergola=vine_pergola)
 
 
-def bake_trees(look, w, h, solids=(), **o):
-    """solids: builders of the terraces (with their list .green): their leaves become models of their own in this set, in the light and shade of the terrace."""
+def bake_trees(look, w, h, terrace, **o):
+    """terrace: builder of the terrace over which the vine hangs."""
     Q.P.Now.look = look; P = [f() for f in TREES.values()]; G = [None] * len(P)
-    for i, s in enumerate(solids): P.append(green_of(s, i)); m = s.mesh(); G.append(Q.K._shift(m, np.array([(len(P) - 1) * 44.0, 0, 0])))
+    for i, n in enumerate(LEAVES): P.append(leaves(n, terrace)); m = terrace().mesh() if n == 'vine_roof' else pot_under(i); G.append(Q.K._shift(m, np.array([(len(P) - 1) * 44.0, 0, 0])))
     return Q.bake_green(P, look, w, h, GROUPS, BUDGET, ground=G, bare=('olive_tree', 'pomegranate_tree'), dense=DENSE, gloss=0, **o)
