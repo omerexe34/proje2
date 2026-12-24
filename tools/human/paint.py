@@ -205,11 +205,11 @@ def brow_roots(n, rng, thick=1., arch=1., length=1., height=0.):
     a = np.interp(t, [0, .10, .26, .5, 1], [76, 60, 34, 14, 0]) - o * np.interp(t, [0, .3, 1], [4, 20, 24]) + rng.normal(0, 7, m); ang = np.radians(a); d = g * np.cos(ang)[:, None] + nn * np.sin(ang)[:, None]; return q, d, t, o
 
 
-def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=None, hair='#2b1d14', brows=True, beard=None, beard_color=None, scalp=0., hair_line=0., temples=None, freckles=0., spots=None, veins=None, wrinkles=1., pores=1., blotch=1., shade=.75, arm_hair=None, moles=2, makeup=0.):
+def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=None, hair='#2b1d14', brows=True, beard=None, beard_color=None, scalp=0., hair_line=0., temples=None, freckles=0., spots=None, veins=None, wrinkles=1., pores=1., blotch=1., shade=.75, arm_hair=None, moles=2, makeup=0., lip_soft=0.):
     """The skin of person h for the UV map of part k: head, face, neck, bust, ears, hand_l, forearm_l, arm_l, leg_l, foot_l. → dict(color, height, rough, mask = {name: picture})
 
     tone      '#rrggbb' or a name of TONES (fair, light, olive, tan, brown, dark)           red    how rosy cheeks, nose, ears, knuckles are (1 = healthy, 1.4 = just rode down a mountain)
-    lips      how much redder and darker than the skin: 1 = natural (women by themselves a little more), 0 = like the skin, 1.6 = lipstick;  lip_color  a colour of your own
+    lips      how much redder and darker than the skin: 1 = natural (women by themselves a little more), 0 = like the skin, 1.6 = lipstick;  lip_color  a colour of your own;  lip_soft 1 = without any border
     hair      colour of brows (and of beard, scalp and arm hair);  beard_color  another one for the beard (grey comes by itself with age)
     brows     True, False or dict(thick=1, height=0, arch=1, density=1, length=1): thick 1 = a man's 8 mm (women .74 by themselves), height mm higher or lower, arch mm the outer third rises above a straight line (0 straight, 1 calm and friendly, 2.4 plucked in a high arch)
     beard     0 = woman or boy, .15 = shaved this morning, .4 = three days, .7 = short beard, 1 = full beard; None = by sex and age. It thins out towards cheek and throat
@@ -231,7 +231,7 @@ def skin(h, k='head', S=2048, tone='olive', seed=0, red=1., lips=1., lip_color=N
     if face:
         ln = lines(P, age, wrinkles, seed); hg += ln * (1 - .7 * w['lips']); deep = np.clip(-ln / .25, 0, 1); R += .13 * deep; M += .17 * deep
         # lips: only a little redder and darker than the skin, with a soft border, own fine folds from the line of the mouth outwards, moist
-        x = P[:, 0]; rm = ring['ring_mouth'] + (fbm(P, .30, 3, seed=seed + 22) - .5) * .9; L = step(8.3, 6.2, rm) * step(3, 6, P[:, 2] - 128); wa = x * 1.0 + (P[:, 1] - 661.5) * x * .020 + (fbm(P, .35, 2, seed=seed + 20) - .5) * 1.6; f = .5 + .5 * np.sin(wa * 2 * np.pi / 1.45); g = .5 + .5 * np.sin(wa * 2 * np.pi / .83 + 1.3); fold = (f ** 2 * .6 + g ** 2 * .4) * (.55 + .9 * fbm(P, .4, 2, seed=seed + 21)); hg += L * (-.075 * fold + .02) * (1 + .5 * old)
+        x = P[:, 0]; rm = ring['ring_mouth'] + (fbm(P, .30, 3, seed=seed + 22) - .5) * .9; L = step(8.3 + .7 * lip_soft, 6.2 - 2.4 * lip_soft, rm) * step(3, 6, P[:, 2] - 128); wa = x * 1.0 + (P[:, 1] - 661.5) * x * .020 + (fbm(P, .35, 2, seed=seed + 20) - .5) * 1.6; f = .5 + .5 * np.sin(wa * 2 * np.pi / 1.45); g = .5 + .5 * np.sin(wa * 2 * np.pi / .83 + 1.3); fold = (f ** 2 * .6 + g ** 2 * .4) * (.55 + .9 * fbm(P, .4, 2, seed=seed + 21)); hg += L * (-.075 * fold + .02) * (1 + .5 * old)
         edge = np.exp(-((rm - 7.6) / .55) ** 2) * (P[:, 2] > 128); gap = step(2.4, .3, ring['ring_mouth']); q = (.66 if man > .5 else .92) * lips; LIP = q * L * (.86 + .20 * w['lip_upper'] + .16 * fold + .35 * big + .25 * step(5.5, 1.5, rm)); R = R * (1 - L * .6); M = M * (1 - L * .7); ro = ro * (1 - L) + L * (.40 + .08 * fold); hg += .04 * edge
         if makeup: R += makeup * .30 * w['cheeks']; LIP = LIP + makeup * .55 * L; M += makeup * .25 * w['lid_up'] * (1 - w['lid_edge'])
         # line of the lashes and the wet edge of the lids
