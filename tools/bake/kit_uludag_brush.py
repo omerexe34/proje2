@@ -94,13 +94,13 @@ def ears(seed, W=.40, H=.72, px=330):
     for i in range(11): t, x, y = foot(r, W, .10); c0, c1 = (rgb(c) for c in GREENS[int(r.integers(5))]); blade2(p, x, y, t * 40 + r.normal(0, 11), H * r.uniform(.36, .66), r.uniform(.0026, .0040), c0, c1, t * 40 + r.normal(0, 16), r.uniform(.66, .95), 70)
     p.lay(.4, .010)
     for i in range(5):
-        t, x, y = foot(r, W, .10); a = np.clip(t * 24 + r.normal(0, 6), -28, 28); L = H * r.uniform(.68, .95); b = r.uniform(.80, 1.06); P = blade2(p, x, y, a, L, .0020, rgb('#7f9a48'), rgb('#b3a76a'), t * 14 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#a8925a', '#967c50', '#a08254')[kind]) * b; n, len_, fat = ((9, .085, .0070), (7, .070, .0105), (8, .080, .0085))[kind]; tip = P[6]; q = lambda f, g: tip - d * len_ * f + u * g
+        t, x, y = foot(r, W, .10); a = np.clip(t * 24 + r.normal(0, 6), -28, 28); L = H * r.uniform(.68, .95); b = r.uniform(.80, 1.06); P = blade2(p, x, y, a, L, .0020, rgb('#7f9a48'), rgb('#b3a76a'), t * 14 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#9c9460', '#8c7a4e', '#94824f')[kind]) * b; n, len_, fat = ((11, .080, .0038), (9, .062, .0054), (10, .072, .0046))[kind]; tip = P[6]; q = lambda f, g: tip - d * len_ * f + u * g
         for sg, k in ((-1, .80), (1, 1.12)):                                     # the spike: a light and a dark side, its rim in teeth
             e = [q(0, 0)]
             for j in range(n): f = (j + .5) / n; w = fat * math.sin(math.pi * min(1, .12 + .92 * f)) ** .7 * r.uniform(.8, 1.15); e += [q(f - .35 / n, sg * w * .62), q(f - .10 / n, sg * w * 1.25)]
             poly(p, [*e, q(1, 0)], hc * k, 205 + 8 * (sg > 0))
-        for j in range(n): f = (j + .5) / n; sg = 1 if j % 2 else -1; p.line(q(f, 0), q(f - .10, sg * fat * .55), .0016, hc * .62, 216)
-        if kind: [p.line(q(.75 + .1 * j, 0), q(.55 + .1 * j, (1 if j % 2 else -1) * fat * 2.1), .0036, hc * r.uniform(.8, 1.05), 210) for j in range(3)]
+        for j in range(n): f = (j + .5) / n; sg = 1 if j % 2 else -1; p.line(q(f, 0), q(f - .10, sg * fat * .55), .0014, hc * .62, 216); p.line(q(f, sg * fat * .7), q(f + .11, sg * fat * 2.3), .0013, hc * .92, 208)      # (bristles)
+        if kind: [p.line(q(.75 + .1 * j, 0), q(.55 + .1 * j, (1 if j % 2 else -1) * fat * 2.1), .0024, hc * r.uniform(.8, 1.05), 210) for j in range(3)]
     p.lay(.3, .008); return p.done(.02, 1.18)
 
 
@@ -164,7 +164,7 @@ def arch(b, p, yaw, L, W, m, group, el, segs, out, wind):
 def fern_patch():
     """Five ferns, each a funnel of arched fronds, some young ones upright in their middle."""
     b = Tree('fern_patch', 81); r = b.r; m = pics('frond', lambda: [G.frond(810 + i) for i in range(5)], soft=.6, rough=.65, spec=.15)
-    for x, y, s_, n in ((0, 0, 1.1, 9), (.62, .28, .92, 7), (-.55, .34, .95, 7), (.25, -.55, .85, 6), (-.48, -.42, .78, 6)):
+    for x, y, s_, n in ((0, 0, 1.1, 10), (.62, .28, .92, 7), (-.55, .34, .95, 7), (.25, -.55, .85, 6), (-.48, -.42, .78, 6)):
         y0 = r.uniform(0, 360)
         for i in range(n): young = i % 4 == 3; L = .95 * s_ * r.uniform(.82, 1.08) * (.80 if young else 1); y_ = y0 + 360 * (i + r.uniform(-.2, .2)) / n; e = r.uniform(70, 80) if young else r.uniform(48, 68); arch(b, (x, y, -.02), y_, L, L * .42, m, 'fern', (e, 44 if young else 14, 4 if young else -30), 3, (math.cos(math.radians(y_)) * .5, math.sin(math.radians(y_)) * .5, 1.), W_(.5))
     b.extras = dict(kind='plant'); return b
@@ -193,14 +193,14 @@ def grass_patch_a(): b = Tree('grass_patch_a', 82); patch(b, 50, .86, .66, .43, 
 
 
 @straight
-def grass_patch_b(): b = Tree('grass_patch_b', 83); patch(b, 31, .54, .54, .32, 4, .50, W_(1.2), .6, rug=ring(3, .34)); b.extras = dict(kind='plant'); return b
+def grass_patch_b(): b = Tree('grass_patch_b', 83); patch(b, 32, .54, .54, .32, 4, .50, W_(1.2), .6, rug=ring(3, .34)); b.extras = dict(kind='plant'); return b
 
 
 def flowers(name):
     """Meadow flowers in their grass (kit_uludag_green.py) on mats of short grass."""
     seed, spec, group = dict(flowers_yellow=(84, ('butter', ('#f2c41c', '#f8d83a'), 13), 'fy'), flowers_white=(85, ('daisy', ('#f6f3ea', '#fffdf6'), 11), 'fw'), flowers_purple=(86, ('bell', ('#8a5fc4', '#a57ad8', '#7448ae'), 9), 'fp'))[name]
 
-    def f(): b = Tree(name, seed); m = Q.twigs(name, [G.tuft(seed * 10 + i, .56, .46, 360, 42, spec, 0, .74) for i in range(4)], soft=.6, rough=.7, spec=.1); G.tufts(b, m, group, 48, .75, .56, .46, W_(.9), .4); carpet(b, ring(4, .50, mid=False), (.70, .92)); b.extras = dict(kind='plant'); return b
+    def f(): b = Tree(name, seed); m = Q.twigs(name, [G.tuft(seed * 10 + i, .56, .46, 360, 42, spec, 0, .74) for i in range(4)], soft=.6, rough=.7, spec=.1); G.tufts(b, m, group, 49, .75, .56, .46, W_(.9), .4); carpet(b, ring(4, .50, mid=False), (.70, .92)); b.extras = dict(kind='plant'); return b
     f.__name__ = name; return straight(f)
 
 
