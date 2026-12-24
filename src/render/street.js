@@ -70,7 +70,13 @@ void main() {
   #ifdef RIM
     // the ground of the hillside (hill.js, the same pictures at the same place) grows into the border: no straight line along the trail
     mediump vec4 ga = texture2D( ta, vRim.xy * uS.x, - 0.35 ), gb = texture2D( tb, vRim.xy * uS.y, - 0.35 ); mediump float gw = smoothstep( -0.22, 0.22, vRim.z - 0.5 + ( gb.a - ga.a ) * 0.5 );
-    ga.rgb *= uRA; gb.rgb *= uRB; ga = mix( ga, gb, gw ); t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + 0.13 * sin( vRim.x * 2.1 + 1.9 * sin( vRim.x * 0.83 ) ) ) );
+    ga.rgb *= uRA; gb.rgb *= uRB; ga = mix( ga, gb, gw );
+    #ifdef GROW
+      highp float wave = vRim.y * 2.6;      // grass in the lane itself: tufts along the way. The other wave runs the same over the whole width: stripes across the trail
+    #else
+      highp float wave = vRim.x * 2.1;
+    #endif
+    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + 0.13 * sin( wave + 1.9 * sin( vRim.x * 0.83 ) ) ) );
   #endif
   mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );

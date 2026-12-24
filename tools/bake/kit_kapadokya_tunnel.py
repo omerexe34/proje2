@@ -42,7 +42,7 @@ def hill():
     """The whole ridge with both mouths, before it is cut in two."""
     L = Land(-2.6, TL + 2.6, -8.4, 11.6, .10, floor=-4.6, seed=52); L.block(-.75, TL + .75, -6.3, 9.4, -4.6, 13.0, r=1.9, batter=.045, k=.5, lobes=.30, seed=3)
     for q in ((3.2, 5.8, 13.2, 3.8, .13, 41, None), (3.2, -2.75, 10.9, 3.2, .72, 42, .80), (10.8, 5.8, 12.0, 3.6, .13, 43, None), (10.8, -2.75, 11.2, 3.3, .13, 44, None)): L.cone(*q[:6], z0=6.6, lobes=.34, curve=1.06, k=.6, low=9, cap=q[6])
-    L.weather(P.LOOK.dir, 1.2, fine=.4, benches=.22, mask=lambda x, y, z: 1 - .72 * np.exp(-((y - YM) / 4.4) ** 4 - np.clip((z - 7.0) / 1.2, 0, 9) ** 2) * (np.minimum(np.abs(x), np.abs(x - TL)) < 3)); q = MBK('hill', 521); k = KK(521, crust=.5, land=L, drip=[(3.2, -2.75, 9.4, 1.0)]); wall, dress = mats()
+    L.weather(P.LOOK.dir, .75, fine=.2, benches=.42, edge=.09, mask=lambda x, y, z: 1 - .72 * np.exp(-((y - YM) / 4.4) ** 4 - np.clip((z - 7.0) / 1.2, 0, 9) ** 2) * (np.minimum(np.abs(x), np.abs(x - TL)) < 3)); q = MBK('hill', 521); k = KK(521, crust=.5, land=L, drip=[(3.2, -2.75, 9.4, 1.0)]); wall, dress = mats()
     f = Face(q, k.rock, [(7, 9.1), (-.05, 9.1), (-.05, -6.0), (TL + .05, -6.0), (TL + .05, 9.1), (7, 9.1)], 53, .52, r=3.25, depth=3.25, land=L, H=12.0, level=6.9, n=1750); near_ = lambda x, y: float(f.u[np.argmin(np.hypot(f.p[:, 0] - x, f.p[:, 1] - y))]); f.care = lambda V: np.interp(V[:, 2], (-4, -1.2, -.3), (.05, .25, 1.2)) * np.maximum(np.interp(V[:, 0], (1.5, 3.5, 11, 13.5), (1.0, .22, .14, .30)), np.interp(V[:, 2], (7.5, 8.5), (0, .75)))
     for x, to in ((0.0, 180), (TL, 0)):
         p = f.panel(near_(x, YM), 2 * A + 2.1, -1.0, ZT + 1.35, dress, side=k.cut, inset=.10, rise=RISE + .9, to=to); p.o = np.array([x + .03 * (x > 0), YM, 0.0])                         # the end reaches a little into the next tunnel: no crack
@@ -51,7 +51,7 @@ def hill():
     for y, z, w, h, kd in ((6.55, 3.1, .74, 1.15, 'glow'), (7.3, 6.2, .50, .70, 'dark'), (-4.0, 4.3, .60, .85, 'dark')):
         p = f.panel(near_(0, y), w + .46, z - .24, z + h + .34, k.cut, inset=.06, rise=w * .6)
         with p.at(q): p.holes.append(P.window(q, -w / 2, z, w, h, 0, k, kd))
-    f.build(-4, f.H); X, Y = np.meshgrid(np.linspace(2.6, TL - 2.6, 36), np.linspace(-3.4, 6.45, 40)); V = np.column_stack([X.ravel(), Y.ravel(), L.at('form', X.ravel(), Y.ravel()) - .03]); i = (np.arange(39)[:, None] * 36 + np.arange(35)).ravel(); T = np.concatenate([np.column_stack([i, i + 1, i + 37]), np.column_stack([i, i + 37, i + 36])]); V, T = fewer(V, T, 300); sid = q._sid(); [q.face(V[t], k.rock, None, .5, False, sid) for t in T]      # the top between the cones
+    f.build(-4, f.H); X, Y = np.meshgrid(np.linspace(.75, TL - .75, 36), np.linspace(-4.85, 7.95, 40)); V = np.column_stack([X.ravel(), Y.ravel(), L.at('form', X.ravel(), Y.ravel()) - np.interp(np.minimum(np.minimum(X, TL - X), np.minimum(Y + 4.1, 7.2 - Y)).ravel(), (-.75, .7, 2.6), (.16, .10, .03))]); i = (np.arange(39)[:, None] * 36 + np.arange(35)).ravel(); T = np.concatenate([np.column_stack([i, i + 1, i + 37]), np.column_stack([i, i + 37, i + 36])]); V, T = fewer(V, T, 340); sid = q._sid(); [q.face(V[t], k.rock, None, .5, False, sid) for t in T]      # the top between the cones
     hat(q, 3.2, -2.75, float(L.at('form', 3.2, -2.75)) - .12, 1.35, k.basalt, 57, None, (5, -5), 40); return q, k
 
 
@@ -228,4 +228,5 @@ def weight(d):
 
 def tunnel_kw(m):
     s = 1 if not m.name.endswith('_r') else -1; other = half('other', -s).mesh(); g = P.ground_plate(-.01, -16, 32, -9, 14, '#bfa183'); c = [(x, y, z) for x in (-34, -18, -9, -4, -1, 2, 5, 8, 11) for y, z in ((-1.2, 1.9), (0, 2.8), (1.4, 3.6))]; c += [(x, y, z) for x in (-6, 0, 5, 10, 16, 20) for y, z in ((-9, 2), (-12, 4.5), (-17, 7))] + [(-12, -5, 3), (-20, -9, 6), (22, -8, 4)] if s > 0 else [(18, 0, 3), (-14, -7, 4), (-6, -8, 5)]
+    c += [(x, y, z) for x in (-70, -52, -38, -28, -20, -13) for y in (-1.5, 1.5) for z in (7, 11, 16, 22)]                                                # from the terrace and the jump before it one looks down on its top
     return dict(extra=(other, g), cams=np.array(c, np.float32), weight=weight, low=.9, relief=True, shine=lambda L0: shine(L0, m, (g,)))
