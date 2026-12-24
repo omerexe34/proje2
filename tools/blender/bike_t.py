@@ -1018,7 +1018,7 @@ def main():
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}
     for k in sorted(bucket): print('   ', k, bucket[k].tris)
-    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None, marks=lambda n, m, uv: (m == 'PAINT_Frame') & (uv[:, 1] > .2501)); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
+    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None, marks=lambda n, m, uv: (m == 'PAINT_Frame') & (uv[:, 1] > .2501)); FK.slim(os.path.join(B.ROOT, a.out)); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
 
 
 if __name__ == '__main__': main()
