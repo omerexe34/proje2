@@ -50,7 +50,7 @@ export class Quick {
   }
   // From here on it is this camera that looks: first the sun for the shadow, then the one of the picture
   _turn(cam) { this.cam = cam; this.pass++; this.prog = this.mat = null; this.tex.fill(null); (this.eye ||= cam.position.clone()).setFromMatrixPosition(cam.matrixWorld); }
-  end() { if (this.mine) this._back(null); this.way = false; }
+  end() { if (this.mine) this._back(null); this.way = false; this.scene = null; }
   fresh() { const r = this.r; this.age++; this.recs.clear(); this.known.clear(); this.pics.clear(); this.placed = true; this.watch.length = 0; this.P = r.properties; this.st = r.state; this.info = r.info; }
   // Three's own way. Whatever it sends to a shader is not known here: that shader gets all its numbers again
   _long(cam, scene, geo, mat, o, group) { if (this.mine) this._back(mat); this.slow(cam, scene, geo, mat, o, group); this.tex.fill(null); const p = this.P.get(mat).currentProgram, R = p && this.recs.get(p); if (R) { R.pass = -1; R.have.fill(0); R.inf = R.kept = null; } }

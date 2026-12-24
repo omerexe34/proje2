@@ -67,7 +67,7 @@ export class Walk {
     this.many = !!roots; now = Q.picture || ++count; const top = roots || [scene]; let ok = false; for (let k = 0; k < 3 && !ok; k++) { this.n = ++count; this.A.length = this.B.length = this.few.length = this.cast.length = 0; this.whole = false; ok = true; for (const o of top) { const T = this._list(o); if (!this._look(T, cam.layers.mask)) { ok = false; tree++; break; } if (!roots) { const O = T.O; for (let i = 0; i < O.length; i++) if (O[i].on === this.n) this.A.push(O[i]); } } }
     Q.begin(cam, scene); try {
       if (ok) { if (roots) this.A.sort(order); if (this.B.length > 1) this.B.sort(back); this.few.push(this.hook); this.scene = scene; this.cam = cam; this.full = roots || keep; this.busy = true; } scene.children = ok ? this.few : roots || keep; scene.matrixWorldAutoUpdate = false; r.render(scene, cam);
-    } finally { scene.children = keep; scene.matrixWorldAutoUpdate = auto; this.busy = false; this.scene = this.cam = this.full = null; now = 0; Q.end(); }
+    } finally { scene.children = keep; scene.matrixWorldAutoUpdate = auto; this.busy = false; this.scene = this.cam = this.full = null; this.A.length = this.B.length = this.few.length = this.cast.length = 0; now = 0; Q.end(); }      // (nothing of a trail is kept until the next one has been loaded and drawn: both would lie in memory at once)
   }
   _paint() { if (!this.busy) return; const { A, B } = this; for (let i = 0; i < A.length; i++) this._item(A[i]); for (let i = 0; i < B.length; i++) this._item(B[i]); }
   _item(e) {
