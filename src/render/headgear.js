@@ -48,6 +48,8 @@ export async function wear(hero, { helmet, goggles, rider, colors = {} } = {}, b
   const holder = new THREE.Group(); holder.name = 'Headgear';
   for (const n of names) holder.add(item(n)); const before = new Set(); holder.traverse((m) => m.isMesh && before.add(m.geometry));
   weld(holder); holder.traverse((m) => { if (m.isMesh && !before.has(m.geometry)) m.userData.own = true; });      // one draw call per material
+  // The lighter version for the ride (lists.js): at the usual 2.5 mm the shell came through the strap (2.2 mm) and lines of the paint slid. The black parts, half of all triangles, have no print and pay for it
+  holder.traverse((m) => { if (m.isMesh) m.geometry.userData.lighter = m.material.name.startsWith('PAINT_') ? { err: 0.48, uv: 0.4 } : m.material.name === 'M_Black' ? { least: 24 } : null; });
   const off = rig.off.headCenter, R = rig.rest; holder.position.copy(off.p); holder.quaternion.copy(R.head.q).invert(); rig.bones[off.bone].add(holder); const all = [holder];
 
   if (head) { const f = hero.face = new Face(head, rig, off, { helmet: !!kit, open: OPEN.includes(helmet), veiled }); for (const m of f.meshes) { rig.root.add(m); heroShade(m, m.name !== 'FaceEyes'); f.soften(m, heroLight); } }

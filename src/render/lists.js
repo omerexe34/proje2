@@ -21,6 +21,8 @@ function pieces(I, p, k) {
 function cuts(p, U, k, C) {
   const slot = (i) => (C && C.itemSize > 3 ? C.getW(i) : 0), L = new Uint8Array(k), seen = new Map(); for (let i = 0; i < k; i++) { const h = Math.round(p[i * 3] * 2e4) * 1e10 + Math.round(p[i * 3 + 1] * 2e4) * 3e5 + Math.round(p[i * 3 + 2] * 2e4), q = seen.get(h); if (q === undefined) seen.set(h, i); else if (Math.abs(U.getX(i) - U.getX(q)) + Math.abs(U.getY(i) - U.getY(q)) > 1e-3 || slot(i) !== slot(q)) L[i] = L[q] = 2; } return L;
 }
+// Pieces of few triangles stay as they are: there is nothing to save, and a badge of 9 mm would be gone
+function whole(I, p, k, least) { const { id } = pieces(I, p, k), n = new Uint32Array(k), L = new Uint8Array(k); for (const i of I) n[id[i]]++; for (const i of I) if (n[id[i]] <= least * 3) L[i] = 1; return L; }
 // The welded bike in portions of whole parts, about 8000 triangles each: one step for all of it would stop a phone for a second
 function portions(I, B, most = 24000) {
   if (!B || I.length <= most) return [I]; const by = new Map(); for (let j = 0; j < I.length; j += 3) { const b = B.getX(I[j]); let l = by.get(b); if (!l) by.set(b, l = []); l.push(I[j], I[j + 1], I[j + 2]); }
@@ -32,8 +34,9 @@ export async function lists(root, { ride = 0.0025, shadow = 0.009, small = 0.05 
     await breath();
     const g = o.geometry; if (g.userData.lists) continue; const X = g.index.array, I = new Uint32Array(X), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, B = o.name.startsWith('weld_') && g.attributes.skinIndex, k = P.count, p = new Float32Array(k * 3), a = new Float32Array(k * 5);
     for (let i = 0; i < k; i++) { const b = B ? B.getX(i) : 0; p[i * 3] = P.getX(i) + (b % 3) * 1.5; p[i * 3 + 1] = P.getY(i) + ((b / 3 | 0) % 3) * 1.5; p[i * 3 + 2] = P.getZ(i) + (b / 9 | 0) * 1.5; a[i * 5] = N.getX(i); a[i * 5 + 1] = N.getY(i); a[i * 5 + 2] = N.getZ(i); if (U) { a[i * 5 + 3] = U.getX(i); a[i * 5 + 4] = U.getY(i); } }      // parts of the bike lie in their own places, close together: the helper counts in 1 / 10,000,000 of the whole size, and over 100 m that is too rough for a tyre
-    const all_ = portions(I, B), L = B && U ? cuts(p, U, k, g.attributes.color) : null, got = [], flags = all_.length > 1 ? ['ErrorAbsolute', 'Permissive', 'Sparse'] : ['ErrorAbsolute', 'Permissive'];
-    for (const J of all_) { await breath(); got.push(S.simplifyWithAttributes(J, p, 3, a, 5, [0.002, 0.002, 0.002, 0.05, 0.05], L, 0, ride, flags)[0]); }
+    const own = g.userData.lighter || {}, uw = own.uv || 0.05, near = ride * (own.err || 1);      // what a model asks for itself (headgear.js): err = share of the usual distance, uv = how firmly the picture keeps its place, least = there is no print on it, so the cuts of its picture need not stay, but pieces of up to so many triangles do (screws, badges)
+    const all_ = portions(I, B), L = own.least ? whole(I, p, k, own.least) : B && U ? cuts(p, U, k, g.attributes.color) : null, got = [], flags = all_.length > 1 ? ['ErrorAbsolute', 'Permissive', 'Sparse'] : ['ErrorAbsolute', 'Permissive'];
+    for (const J of all_) { await breath(); got.push(S.simplifyWithAttributes(J, p, 3, a, 5, [0.002, 0.002, 0.002, uw, uw], L, 0, near, flags)[0]); }
     let R = got[0]; if (got.length > 1) { R = new Uint32Array(got.reduce((n, q) => n + q.length, 0)); let at = 0; for (const q of got) { R.set(q, at); at += q.length; } await breath(); }
     if (g.userData.order) R = g.userData.order(R);      // (the bike: from the rear wheel to the front wheel, bikeOne.js)
     if (R.length > I.length * 0.9) R = I;
