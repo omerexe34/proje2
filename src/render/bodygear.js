@@ -168,7 +168,7 @@ function cutOut(old, id, T) {
 }
 function carried(o, names, id, T, J, W, nv) {
   const bones = o.skeleton.bones.map((b) => b.name), at = names.map((n) => bones.indexOf(n)), nn = names.length, I = new Uint8Array(nv * 4), S = new Uint8Array(nv * 4), w = new Float32Array(bones.length);
-  for (let i = 0; i < nv; i++) { const u = id[i], g = T.by[u]; if (!g) { for (let k = 0; k < 4; k++) { I[i * 4 + k] = J.getComponent(i, k); S[i * 4 + k] = Math.round(W.getComponent(i, k) * 255); } continue; }
+  for (let i = 0; i < nv; i++) { const u = id[i], g = T.by[u]; if (!g) { let left = 255, top = 0; for (let k = 0; k < 4; k++) { const v = Math.round(W.getComponent(i, k) * 255); I[i * 4 + k] = J.getComponent(i, k); S[i * 4 + k] = v; left -= v; if (v > S[i * 4 + top]) top = k; } S[i * 4 + top] += left; continue; }      // (together exactly 1: with 254/255 a point stays 1.2 m behind the rider at 300 m)
     w.fill(0); for (let k = 0; k < 4; k++) w[J.getComponent(i, k)] += W.getComponent(i, k) * (1 - g); const E = T.ends[T.rim[u]], c = T.at[u], a = Math.floor(c) % RING, b = (a + 1) % RING, t = c - Math.floor(c); for (let k = 0; k < nn; k++) if (at[k] >= 0) w[at[k]] += (E.w[a * nn + k] * (1 - t) + E.w[b * nn + k] * t) * g;
     let left = 255, all = 0; const best = []; for (let k = 0; k < 4; k++) { let e = 0; for (let j = 1; j < w.length; j++) if (w[j] > w[e]) e = j; best.push(e, Math.max(0, w[e])); all += Math.max(0, w[e]); w[e] = -1; } for (let k = 3; k >= 0; k--) { const v = k ? Math.round(best[k * 2 + 1] / all * 255) : left; left -= v; I[i * 4 + k] = best[k * 2]; S[i * 4 + k] = v; } }
   return [I, S];
