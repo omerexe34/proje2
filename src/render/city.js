@@ -75,12 +75,33 @@ export class CityWorld {
   // People who watch, from x0 to x1, between whatever stands there already. near: on the right of the trail (they look the other way). thin: gaps in metres
   crowd(x0, x1, { z = -5.42, dy = 0.13, near = false, thin = 0.25 } = {}) { (this._rows = this._rows || []).push([x0, x1, z, dy, near, thin]); }
   _crowdRow(x0, x1, z, dy, near, thin) {
-    const s = near ? '_r' : '', list = CROWD.filter((n) => this.kits.has(n + s) && !(near && n.startsWith('banner'))); let k = this._people || 0, x = x0, a = null; if (!list.length) return;
-    while (x < x1) {
-      let put = 0; for (let t = 0; t < 4 && !put; t++) { const n = list[(k + t) % list.length], m = this.kits.get(n + s), zz = n === 'person_h' && !near ? z + 0.33 : z, q = x + m.w / 2; if (q + m.w / 2 > x1 + 0.6 || !this._free(m, q, zz, 0.12, BESIDE)) continue; const e = this.put(n + s, { x: q, z: zz, dy, order: 1 }); if (near) e.front = true; put = m.w + thin * (0.6 + 0.8 * this._some(k)); k += t + 1; }
-      if (put) a = a ?? x; x += put || 0.6;
+    const s = near ? '_r' : '', list = CROWD.filter((n) => this.kits.has(n + s) && !(near && n.startsWith('banner'))); let k = this._people || 0, x = x0, a = null, full = 0; if (!list.length) return;
+    // (where terraces and stalls leave no room for more than half a row, it goes on behind its end for up to six metres)
+    const end = () => (full < (x1 - x0) * 0.55 ? x1 + 6 : x1); while (x < end()) {
+      let put = 0; for (let t = 0; t < 4 && !put; t++) { const n = list[(k + t) % list.length], m = this.kits.get(n + s), zz = n === 'person_h' && !near ? z + 0.33 : z, q = x + m.w / 2; if (q + m.w / 2 > end() + 0.6 || !this._free(m, q, zz, 0.12, BESIDE)) continue;
+        const out = near ? 0 : Math.max(0, this._into(m, q, zz, dy)); if (out > (n === 'person_h' ? 0.05 : 0.42)) continue; const e = this.put(n + s, { x: q, z: zz + out, dy, order: 1 }); if (near) e.front = true; put = m.w + thin * (0.6 + 0.8 * this._some(k)); k += t + 1; }
+      if (put) a = a ?? x; full += put; x += put || 0.6;
     }
     this._people = k; if (a !== null) (this.spots = this.spots || []).push([a, x]);
+  }
+  // How far a house or wall comes over the backs of people at x (steps, terraces, counters), in metres. A terrace is level and the street falls beside it: below its upper end somebody
+  // stood in the stone up to the neck. They step forward by this much, or stand somewhere else (a card held high does not go through an awning either)
+  _into(m, x, z, dy) {
+    const a = x + m.box.min.x + 0.03, b = x + m.box.max.x - 0.03, back = z + m.box.min.z, tall = m.box.max.y - 0.08; let most = -1;
+    for (const [q, L] of this.placer.lists) if (q.kind === 'house' || q.kind === 'wall') for (const e of L) if (!e.low && !e.rot && e.z < z && e.x1 > a && e.x0 < b) {
+      const R = this._steps(q), o = e.x + q.box.min.x; for (let i = Math.max(0, Math.floor((a - o) * 4)); i <= (b - o) * 4 && i * 52 < R.length; i++) {
+        const X = o + (i + 0.5) / 4, up = this.H(X, z) + dy - e.y - e.slope * (X - e.x) + 3; for (let h = Math.max(0, Math.floor((up + 0.08) * 8)); h < 52 && h / 8 < up + tall; h++) if (e.z + R[i * 52 + h] - back > most) most = e.z + R[i * 52 + h] - back;
+      }
+    }
+    return most;
+  }
+  // … read from the model once: the foremost point for every 25 cm along the front and 12.5 cm of height, from 3 m below its floor to 3.5 m above
+  _steps(M) {
+    if (M.steps) return M.steps; const x0 = M.box.min.x, n = Math.ceil((M.box.max.x - x0) * 4) + 1, R = new Float32Array(n * 52).fill(-1e3);
+    for (const p of M.parts) { const a = p.geometry.attributes.position, I = p.geometry.index; for (let t = 0; t < I.count; t += 3) {
+      let lo = 1e9, hi = -1e9, y0 = 1e9, y1 = -1e9, z = -1e9; for (let k = 0; k < 3; k++) { const v = I.getX(t + k), x = a.getX(v), y = a.getY(v); lo = Math.min(lo, x); hi = Math.max(hi, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z = Math.max(z, a.getZ(v)); }
+      if (z < 0.1 || y1 < -3 || y0 > 3.5) continue; const i1 = Math.min(n - 1, Math.floor((hi - x0) * 4)), h1 = Math.min(51, Math.floor((y1 + 3) * 8)); for (let i = Math.max(0, Math.floor((lo - x0) * 4)); i <= i1; i++) for (let h = Math.max(0, Math.floor((y0 + 3) * 8)); h <= h1; h++) if (z > R[i * 52 + h]) R[i * 52 + h] = z; } }
+    return (M.steps = R);
   }
   _some(k) { const v = Math.sin(k * 12.9898 + this.track.seed) * 43758.5453; return v - Math.floor(v); }
   // Are people standing around x?

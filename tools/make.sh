@@ -61,6 +61,7 @@ case $what in
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   truth) node tools/try/truth.mjs $id "$@";;           # truth fener 60,190,284,454 [n=4] | truth fener 20,700 run=6: does the chip really hold the pictures and numbers the short way believes it holds?
   culprit) node tools/try/culprit.mjs $id "$@";;       # culprit fener 60,190,284,454 0.02,0.60,0.18,0.20 [only=side_wall_9]: which thing draws a wrong colour in this part of the picture, and what changed about it
+  stand) node tools/try/stand.mjs $id;;      # stand balat,mardin: which spectators stand in the stone (steps, terraces, crates)
   ride) node tools/try/ride.mjs $id "$@";;
   rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
   kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed
