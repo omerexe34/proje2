@@ -229,7 +229,7 @@ function guardTail(rig, list) {
   if (!rig.tail?.length || !list.length) return null; const STEP = 0.01, back = [], chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), M0 = new THREE.Matrix4(), W0 = new THREE.Matrix4(), r = V();
   for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); back[k] = Math.min(back[k] ?? 0, P.getX(i)); } }
   for (let k = 1; k < back.length - 1; k++) back[k] ??= Math.min(back[k - 1] ?? 0, back[k + 1] ?? 0);
-  let lo = 0; while (lo < back.length - 1 && !back[lo]) lo++; const at = (y) => back[Math.max(lo, Math.min(back.length - 1, Math.floor(y / STEP)))], go = V(), o0 = V();
+  if (!back.length) return null; let lo = 0; while (lo < back.length - 1 && !back[lo]) lo++; const at = (y) => back[Math.max(lo, Math.min(back.length - 1, Math.floor(y / STEP)))], go = V(), o0 = V();
   // The braid lies on the plate and does not stand off it: every joint half as far from it as the braid is thick, with some air; the middle of a piece may touch, and what is missing there is shared by both of its ends.
   // Where it lies it rubs: the upper part goes with the back, the lower third swings.  (T: the points of the braid, root: where it leaves the head, k: which round of the step this is, last: the last one)
   rig.tailGuard = (T, root, k, last, dt) => {

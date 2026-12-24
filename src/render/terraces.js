@@ -42,7 +42,8 @@ export class Ground {
   }
   // One flat side of a simple body: points in order round it, turned away from the point `from`, lit after its direction
   side(V, from, tint, { edge = true } = {}) {
-    const [a, b, c] = V, u = b.map((q, i) => q - a[i]), w = c.map((q, i) => q - a[i]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); if (n.reduce((m, q, i) => m + q * (a[i] - from[i]), 0) < 0) { V = [...V].reverse(); n = n.map((q) => -q); }
+    const [a, b, c, d] = V, u = (d ? c : b).map((q, i) => q - a[i]), w = (d ? d.map((q, i) => q - b[i]) : c.map((q, i) => q - a[i]));      // (over the diagonals: two corners may lie in one point)
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n); if (l < 1e-6) return; n = n.map((q) => q / l); if (n.reduce((m, q, i) => m + q * (a[i] - from[i]), 0) < 0) { V = [...V].reverse(); n = n.map((q) => -q); }
     const s = this.S.world.sun, k = Math.max(0, n[0] * s.x + n[1] * s.y + n[2] * s.z) / s.y, up = Math.max(0, n[1]), C = this.shade.map((q, i) => Math.min(1, this.dry ? (1 - q) * k + q * (0.76 + 0.24 * up) + 0.05 : 0.62 + 0.38 * up) * tint[i]).map((q) => Math.min(1, q)), t = edge ? this.e : this.t, f = Math.abs(n[1]) > 0.7 ? 1 : Math.abs(n[0]) > Math.abs(n[2]) ? 0 : 2; this._put(edge ? this.k : this.g, V, V.map((q) => (f === 1 ? [q[0] / t, -q[2] / t] : [q[2 - f] / t, q[1] / t])), V.map(() => C));
   }
   // A dark patch: polygon [[x, z, shade 0 … 1 (1: full daylight)], …] seen from above counter-clockwise or not, laid on the ground f, cut where that bends
