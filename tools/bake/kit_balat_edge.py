@@ -7,6 +7,7 @@ import math
 import numpy as np
 import houses as H
 import kit_balat as KB
+import kit_pots as KP
 import surf as S
 import tileroof as TR
 from backs import both
@@ -29,17 +30,7 @@ def oldpaint(name, color, seed):
     return Mat(name, f, avg=A * .8, rough=.5, spec=.5)
 
 
-def cushion(b, pts, k, lf, bk, flower=None, share=.0, n=120, size=.10, seed=0):
-    """Plants that hang over the edge: a row of lumps (x, y, z, rx, ry, rz) with sprays and single leaves around them, thickest on the side of the lane and on top."""
-    r = np.random.default_rng(seed); P = np.array(pts, float); [b.blob(*p[:3], *(p[3:] * .86), bk, seed * 10 + i, .5, 8, 6) for i, p in enumerate(P)]; out = []
-    for i in range(n):
-        c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.35, .35, .45)); d /= np.linalg.norm(d); p = c[:3] + d * c[3:] * r.uniform(.72, .96); m = flower if flower is not None and r.random() < share else lf; a = d * .8 + r.normal(size=3) * .45; a /= np.linalg.norm(a); t = np.cross(a, r.normal(size=3)); t /= np.linalg.norm(t); s = np.cross(a, t); L = size * r.uniform(.8, 1.35); q = [p, p + t * L * .5 + s * L * .42, p + t * L, p + t * L * .5 - s * L * .42]; b.face(q[::-1], m, [(.5, 1), (0, .5), (.5, 0), (1, .5)])
-    for i in range(max(6, n // 6)): c = P[int(r.integers(len(P)))]; d = r.normal(size=3) + np.array((-.4, .4, .5)); d /= np.linalg.norm(d); KB.tuft(b, c[:3] + d * c[3:] * .84, d, size * 1.75 * r.uniform(.8, 1.3), bk)
-
-
-def pot(b, x, y, z, k, *a, **kw):
-    """The pots of the kit look towards -y; here the lane is on the other side."""
-    with b.at(x=x, y=y, z=z, rot=180): KB.pot(b, 0, 0, 0, k, *a, **kw)
+LOOK = (-.55, .62, .50)                                                          # where the plants are seen from: the rider comes from the left, on the lane, the camera above
 
 
 def grass(b, x, y, k_, m, h):
@@ -48,7 +39,7 @@ def grass(b, x, y, k_, m, h):
 
 def posts(b, xs, m, z=.94):
     """Cast iron posts with a ball, let into the kerb with lead."""
-    for x in xs: b.lathe([(.075, 0), (.070, .05), (.045, .08), (.038, .16), (.038, .42), (.050, .45), (.050, .51), (.036, .54), (.034, z - .12), (.048, z - .09), (.048, z - .03), (.030, z), (.046, z + .04), (.044, z + .08), (0, z + .11)], m, 10, x, 0, 0)
+    for x in xs: b.lathe([(.075, 0), (.068, .055), (.040, .085), (.037, .42), (.050, .45), (.050, .51), (.036, .54), (.034, z - .12), (.048, z - .09), (.048, z - .03), (.030, z), (.047, z + .05), (0, z + .11)], m, 10, x, 0, 0)
 
 
 def rails(b, w, m, bend=.0, zs=(.48, .86)):
@@ -62,18 +53,21 @@ def edge_rail():
     for j in range(len(rows) - 1):
         for i in range(n): q = (g(i + 1, j), g(i, j), g(i, j + 1), g(i + 1, j + 1)); uv = [((i + 1) / n, 1 - j / 8), (i / n, 1 - j / 8), (i / n, 1 - (j + 1) / 8), ((i + 1) / n, 1 - (j + 1) / 8)]; [(b.face([tuple(np.add(v, (0, -.004 * z_, .0))) for v in (q[a], q[c], q[d])][::1 if z_ else -1], kl, [uv[a], uv[c], uv[d]][::1 if z_ else -1], .5, smooth=sid + z_)) for z_ in (0, 1) for a, c, d in ((0, 1, 2), (0, 2, 3))]
     [b.face([(x0 + (x1 - x0) * (i + a) / 14, .052, .300 if a < 1.1 else .24) for a in (.1, .9)] + [(x0 + (x1 - x0) * (i + .5) / 14, .055, .235)], k.cream, flip=True) for i in range(14)]          # fringes
-    pot(b, 3.45, -.02, 0, k, s=1.05, flower=0, h=.34); pot(b, 3.02, .0, 0, k, S.flat('edge_tin', '#c9a233', .4, vary=.1), 1.0, 'tin', h=.40); lf, bk = KB.IVY; cushion(b, [(2.32, -.12, .18, .24, .14, .24), (2.62, -.18, .06, .30, .16, .16), (2.36, -.05, .55, .10, .09, .22), (2.34, -.04, .84, .12, .10, .10)], k, lf, bk, n=40, size=.105, seed=5)
+    KP.potted(b, 3.00, -.17, 0, 'oleander', 'bucket:blue', .95, LOOK, n=8); KP.potted(b, 3.56, -.18, 0, 'lemon', 'clay2', .98, LOOK, n=9); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); iv, sh = KP.leaf('ivy'), KP.leaf('strand')
+    KP.bush(b, (2.32, -.05, .42), (.12, .08, .42), iv, 7, .78, LOOK, dark=KP.core(), low=-1, heart=.8); KP.bush(b, (2.58, -.12, .05), (.30, .13, .09), iv, 3, .82, LOOK, dark=KP.core())          # ivy climbs the post and runs along the pipe
+    [KP.shoot(b, p, (-.12, .9, .35), sh, .9) for p in ([(2.24, .02, .86), (2.02, .035, .92), (1.94, .045, .74), (1.95, .045, .50)], [(2.36, .03, .88), (2.62, .035, .91), (2.74, .04, .72), (2.73, .04, .46)])]
     for x in np.arange(.2, 3.9, .3): grass(b, x, .06, 1, lf, .11) if r.random() < .5 else None
     return finish(b, w)
 
 
 def edge_box():
     """Railing with flower boxes that hang on its outer side, and somebody's birdcage hook with a lantern."""
-    w = 4.0; b, k = start('edge_box', 502); m = oldpaint('edge_blue', '#33566b', 5); posts(b, (.30, 2.30), m); rails(b, w, m); wood = S.wood('edge_wood', '#8a6a48', 'u', 0, .7, 4); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); bk = KB.hedge('edge_b', '#46702d', '#86a848', 4, .10); fl = (S.leaf('edge_f1', '#c22f52', '#ef7d92', 5), S.leaf('edge_f2', '#d8572c', '#f3a24f', 6))
+    w = 4.0; b, k = start('edge_box', 502); m = oldpaint('edge_blue', '#33566b', 5); posts(b, (.30, 2.30), m); rails(b, w, m); wood = S.wood('edge_wood', '#8a6a48', 'u', 0, .7, 4); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand')
     for i, (x0, x1) in enumerate(((.62, 1.92), (2.62, 3.72))):
-        b.box(x0, x1, -.27, -.05, .60, .78, wood, ''); [b.tube([(x, .0, .885), (x, -.05, .84), (x, -.05, .60), (x, -.27, .585)], .009, k.iron, 4) for x in (x0 + .15, x1 - .15)]; n = 3; L = x1 - x0
-        cushion(b, [(x0 + L * (j + .5) / n, -.16 + .02 * (j % 2), .86 + .03 * (j % 2), .25, .15, .14) for j in range(n)] + [(x0 + L * (j + .5) / 2, -.29, .66, .22, .10, .17) for j in range(2)], k, lf, bk, fl[i], .48, 62, .098, 11 + i)
-    KB.cat(b, 2.02, -.12, 0, KB.fur('edge_cat', '#d58a45', '#a9602a', bib=.22), 205, 'sit', 1.15); pot(b, 3.90, -.03, 0, k, s=.95, flower=2, h=.30); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
+        b.box(x0, x1, -.27, -.05, .60, .78, wood, ''); [b.tube([(x, .0, .885), (x, -.05, .84), (x, -.05, .60), (x, -.27, .585)], .009, k.iron, 4) for x in (x0 + .15, x1 - .15)]; L = x1 - x0; m = (x0 + x1) / 2; q = np.array((L * .47, .150, .125))
+        KP.bush(b, (m, -.16, .845), q, KP.leaf('geranium'), 11 - i, .96, LOOK, dark=KP.core(), heart=.74); [KP.heads(b, (m, -.15, .885), q * (.98, 1., 1.), KP.leaf(c), 5, 1., LOOK, .10) for c in (('red', 'salmon'), ('pink', 'white'))[i]]
+        [KP.shoot(b, [(x, -.10, .80), (x + .01, -.030, .82), (x + .03, -.022, .64), (x + .02 + .03 * j, -.024, .36 + .05 * j)], (-.12, .9, .3), sh, .86) for j, x in enumerate((x0 + .20, m + .04, x1 - .16)[:3 - i])]          # ivy in front of the box
+    KB.cat(b, 2.02, -.12, 0, KB.fur('edge_cat', '#d58a45', '#a9602a', bib=.22), 205, 'sit', 1.15); KP.potted(b, 3.86, -.17, 0, 'olive', 'tin:green', .84, LOOK, n=8); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
     return finish(b, w)
 
 
@@ -84,16 +78,21 @@ def edge_wall():
     for a, c in zip(xs, xs[1:]):
         dz, t, o = .012 * r.normal(), 1.6 * r.normal(), .012 * r.normal()
         with b.at(x=c, y=o, z=h + dz, ry=t * .5, rx=t, rot=180): b.bevbox(.008, c - a - .008, -y1 - .040, -y0 + .045, -.01, .090, cp, .020, '')
-    lf, bk = S.leaf('edge_l', '#4f7f35', '#93b350', 3), KB.hedge('edge_b', '#46702d', '#86a848', 4, .10); pot(b, .42, -.12, .505, k, s=1.15, flower=0, h=.36); pot(b, .98, -.14, .50, k, S.flat('edge_tin', '#c9a233', .4, vary=.1), 1.05, 'tin', h=.42); pot(b, 2.42, -.13, .50, k, s=.95, flower=1, h=.30); pot(b, 2.02, -.15, .50, k, S.flat('edge_tin2', '#a8443a', .4, vary=.1), .95, 'tin', flower=3, h=.34)
-    cushion(b, [(3.62, -.14, .40, .16, .12, .14), (3.9, -.2, .26, .16, .12, .14), (3.30, -.36, .34, .34, .10, .22), (2.9, -.38, .20, .30, .08, .24)], k, lf, bk, S.leaf('edge_f3', '#d9566f', '#f2a5b0', 8), .20, 40, .10, 21)
+    lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand'); KP.potted(b, .40, -.13, .495, 'geranium', 'clay', 1.08, LOOK, n=8, h=6); KP.potted(b, .93, -.14, .495, 'basil', 'tin:gold', .92, LOOK, size=1.06, n=9); KP.potted(b, 1.98, -.14, .495, 'hydrangea', 'bucket:white', .95, LOOK, n=7, h=5); KP.potted(b, 2.50, -.13, .495, 'geranium', 'clay1', .86, LOOK, col='pink', n=7, h=5)
+    KP.bush(b, (3.74, -.15, .27), (.44, .13, .15), KP.leaf('ivy'), 7, .84, LOOK, dark=KP.core(), heart=.7); KP.heads(b, (3.72, -.13, .32), (.42, .13, .14), KP.leaf('pink'), 5, .72, LOOK)          # ivy and red valerian in the gap
+    [KP.shoot(b, p, (-.12, .9, .3), sh, .9) for p in ([(1.40, -.10, .51), (1.42, .06, .53), (1.44, .098, .42), (1.50, .092, .08)], [(1.58, -.12, .51), (1.60, .05, .53), (1.61, .098, .43), (1.57, .094, .20)], [(3.22, -.10, .51), (3.24, .06, .53), (3.26, .098, .42), (3.20, .094, .14)])]
     [grass(b, x, y1 + .005, 2, lf, .15) for x in (.2, .9, 1.7, 2.3, 3.1, 3.6, 4.0)]; return finish(b, w)
 
 
 def edge_green():
     """Bougainvillea and ivy that come up from the gardens below and pour over the edge around an old pipe rail."""
-    w = 3.6; b, k = start('edge_green', 504); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (.30, 2.9), m); rails(b, w, m); lf, bk = S.leaf('edge_l', '#4f7f35', '#93b350', 3), KB.hedge('edge_b', '#46702d', '#86a848', 4, .10); f = S.leaf('edge_f4', '#a92a78', '#e564ab', 9); fb = KB.hedge('edge_fb', '#5b6f34', '#96a34c', 6, .10, ('#c23a8c', '#dd62a6', '#a42f7a'), .55)
-    cushion(b, [(.55, -.16, .50, .34, .17, .34), (1.05, -.20, .62, .42, .18, .40), (1.6, -.18, .50, .40, .18, .36), (1.2, -.42, .22, .55, .18, .34), (1.95, -.20, .26, .30, .15, .24)], k, lf, fb, f, .62, 96, .115, 31); cushion(b, [(2.45, -.16, .20, .34, .13, .22), (2.95, -.12, .42, .20, .12, .30), (3.25, -.16, .16, .30, .13, .18), (2.92, -.05, .80, .13, .09, .12)], k, KB.IVY[0], KB.IVY[1], n=48, size=.112, seed=33)
-    [b.tube(p, .012, k.bark, 4) for p in ([(1.0, -.2, .9), (.75, -.05, 1.18), (.55, .0, 1.22)], [(1.5, -.2, .8), (1.75, -.1, 1.10), (2.0, -.05, 1.08)])]; cushion(b, [(.58, -.0, 1.20, .15, .10, .09), (1.98, -.05, 1.07, .16, .10, .09)], k, lf, fb, f, .75, 20, .10, 35); return finish(b, w)
+    w = 3.6; b, k = start('edge_green', 504); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (.30, 2.9), m); rails(b, w, m); bo, bl, iv, sh = (KP.leaf(n) for n in ('bougain', 'bougain_leaf', 'ivy', 'strand'))
+    for c, q, n in (((.50, -.13, .56), (.32, .13, .36), 7), ((1.12, -.15, .68), (.40, .15, .40), 11), ((1.74, -.14, .48), (.36, .13, .34), 8)): KP.bush(b, c, q, bo, n, 1.24, LOOK, dark=KP.core(), low=-.6, up=.3, heart=.56)
+    KP.bush(b, (1.10, -.14, .10), (.96, .15, .16), bl, 8, 1.06, LOOK, dark=KP.core(), up=-.2, heart=.66); KP.bush(b, (2.92, -.07, .46), (.13, .09, .44), iv, 7, .86, LOOK, dark=KP.core(), low=-1, heart=.8); KP.bush(b, (2.80, -.13, .12), (.62, .13, .15), iv, 7, .92, LOOK, dark=KP.core(), heart=.8)
+    [KP.shoot(b, p, (-.12, .9, .35), sh, .95) for p in ([(2.86, .02, .88), (2.62, .035, .92), (2.52, .045, .72), (2.53, .045, .46)], [(2.98, .03, .88), (3.22, .035, .91), (3.35, .04, .72), (3.34, .04, .44)])]
+    [b.tube(p, .012, k.bark, 4) for p in ([(1.0, -.2, .9), (.75, -.05, 1.18), (.55, .0, 1.22)], [(1.5, -.2, .8), (1.75, -.1, 1.10), (2.0, -.05, 1.08)])]
+    for x, y, z in ((.56, -.0, 1.18), (.80, -.05, 1.08), (1.98, -.05, 1.05)): KP.card(b, (x, y, z), (-.3, .1, .9), LOOK, bo, .74, (-.2, .3, .9))          # shoots that stand out
+    return finish(b, w)
 
 
 # ==================================================================================================== baking
@@ -103,12 +102,12 @@ def eyes():
 
 
 def weight(d):
-    c = d.V[d.tri].mean(1); n = d.fn; w = np.array([min(1.6, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]; w = np.where(n[:, 1] < -.5, w * .30, w); w = np.where(c[:, 2] < .0, w * .3, w); return np.where(n[:, 0] > .7, w * .5, w)
+    c = d.V[d.tri].mean(1); n = d.fn; w = np.array([min(1.6, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]; w = np.where(n[:, 1] < -.5, w * .30, w); w = np.where(c[:, 2] < .0, w * .3, w); return np.where(n[:, 0] > .35, w * .4, w)          # (what looks to the right is seen in the mirror only)
 
 
 def bake_set(look, draft=False, names=NAMES, size=None):
     from bake import bake_many
-    f = globals(); ms = [f[n]().mesh() for n in names]; print('edges', {m.name: len(m.tri) for m in ms}, flush=True); W, H_ = size or SIZE; k = 2 if draft else 1
-    r = bake_many(ms, look, W // k, H_ // k, n_sun=6 if draft else 14, n_sky=8 if draft else 32, cams=eyes(), eye=np.array([(-8, 2.5, 3.8)], np.float32), weight=weight, low=1.0, min_vis=0.0, rounded=True, rear=True, gloss=4 if draft else 8)
+    KP.light(look); f = globals(); ms = [KP.closed(f[n]().mesh()) for n in names]; print('edges', {m.name: len(m.tri) for m in ms}, flush=True); W, H_ = size or SIZE; k = 2 if draft else 1
+    with KP.no_backs(): r = bake_many(ms, look, W // k, H_ // k, n_sun=6 if draft else 14, n_sky=8 if draft else 32, cams=eyes(), eye=np.array([(-8, 2.5, 3.8)], np.float32), weight=weight, low=.6, min_vis=0.0, rounded=True, rear=True, gloss=4 if draft else 8)
     for m in r: m.atlas = 'edges'
     return r
