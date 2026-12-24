@@ -3,7 +3,7 @@
 // street makes its own; done() at the end. Heights: `f` is a number or a function of x.
 import { U } from './globals.js';
 import { TILE } from './street.js';
-const SCALE = { yard: 16, ...TILE } /* metres in one picture */, at = (f, x) => (typeof f === 'number' ? f : f(x)), mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k], LIFT = 0.014;
+const SCALE = { yard: 16, ...TILE } /* metres in one picture */, at = (f, x) => (typeof f === 'number' ? f : f(x)), mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k], LINE = 0.005 /* painted lines over the lane, and over a patch */, LIFT = 0.009 /* the soft dark foot of things */, CAST = 0.020 /* hard shadows lie above it: where both met at the same height, light and dark flickered */;
 // A polygon [[x, z, shade], …] cut off at the line axis = v; side 1 keeps what is larger
 const cut = (P, axis, v, side) => { const O = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], da = (a[axis] - v) * side, db = (b[axis] - v) * side; if (da >= 0) O.push(a); if (da * db < 0) { const t = da / (da - db); O.push(a.map((q, k) => q + (b[k] - q) * t)); } } return O; };
 export class Ground {
@@ -17,7 +17,7 @@ export class Ground {
   // A sloping lane with painted lines [z0, z1] along it. Dark patches lie on top of the ground and hid them: each patch lays its piece of the line on itself again, in its own shade. The patches follow the very
   // pieces of the lane (knots), or they dip into it where it bends
   lane(x0, x1, z0, z1, f, lines, paint, { step = 2.4, ...o } = {}) {
-    this.floor(x0, x1, z0, z1, f, { step, ...o }); for (const [c, d] of lines) this.floor(x0, x1, c, d, f, { edge: true, step, tint: paint, lift: LIFT / 2 });
+    this.floor(x0, x1, z0, z1, f, { step, ...o }); for (const [c, d] of lines) this.floor(x0, x1, c, d, f, { edge: true, step, tint: paint, lift: LINE });
     const n = Math.max(1, Math.ceil((x1 - x0) / step)); this.road ||= { z0, z1, lines, paint, knots: [] }; for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; this.road.knots.push([x, f(x)]); }
   }
   // Two meshes out of everything, in pieces of four points, ordered along the road: the game draws only the stretch in view (city.js, _yards(): the first point of a piece is its near end, the second its far one)
@@ -58,20 +58,22 @@ export class Ground {
     for (let i = 0; i < n; i++) {
       const Q = n === 1 ? P : cut(cut(P, 0, from(i), 1), 0, from(i + 1), -1); if (Q.length < 3) continue; let y = (x) => at(f, x) + lift; if (own) { const m = (from(i) + from(i + 1)) / 2, k = R.knots.findIndex(([x], j) => x <= m && R.knots[j + 1]?.[0] > m); if (k >= 0) { const [[p, u], [q, v]] = [R.knots[k], R.knots[k + 1]]; y = (x) => u + (v - u) * (x - p) / (q - p) + lift; } }
       this._put(this.g, Q.map(([x, z]) => [x, y(x), z]), Q.map(([x, z]) => [x / t, -z / t]), Q.map((q) => c(q[2])));
-      if (own) for (const [z0, z1] of R.lines) { const L = cut(cut(Q, 1, z0, 1), 1, z1, -1); if (L.length > 2) this._put(this.k, L.map(([x, z]) => [x, y(x) + LIFT / 2, z]), L.map(([x, z]) => [x / this.e, -z / this.e]), L.map((q) => c(q[2]).map((v, i) => v / tint[i] * R.paint[i]))); }
+      if (own) for (const [z0, z1] of R.lines) { const L = cut(cut(Q, 1, z0, 1), 1, z1, -1); if (L.length > 2) this._put(this.k, L.map(([x, z]) => [x, y(x) + LINE, z]), L.map(([x, z]) => [x / this.e, -z / this.e]), L.map((q) => c(q[2]).map((v, i) => v / tint[i] * R.paint[i]))); }
     }
   }
+  // Every shadow a hair higher than the one before: two that overlap never lie in the same plane
+  _lift(from) { this.turn = ((this.turn || 0) + 1) % 6; return from + this.turn * 0.0007; }
   // The dark foot of a box that stands on the ground f: from `k` at its sides to daylight, `w` metres wide; sides: which of them are seen
   foot(x0, x1, z0, z1, f, { w = 0.6, k = -0.2, sides = ['-x', 'z', '-z', 'x'], tint } = {}) {
-    const q = (P) => this.patch(P, f, { tint }), on = (s) => sides.includes(s); if (on('z')) q([[x0, z1, k], [x1, z1, k], [x1, z1 + w, 1], [x0, z1 + w, 1]]); if (on('-z')) q([[x0, z0, k], [x1, z0, k], [x1, z0 - w, 1], [x0, z0 - w, 1]]); if (on('-x')) q([[x0, z0, k], [x0, z1, k], [x0 - w, z1, 1], [x0 - w, z0, 1]]); if (on('x')) q([[x1, z0, k], [x1, z1, k], [x1 + w, z1, 1], [x1 + w, z0, 1]]);
+    const lift = this._lift(LIFT), q = (P) => this.patch(P, f, { tint, lift }), on = (s) => sides.includes(s); if (on('z')) q([[x0, z1, k], [x1, z1, k], [x1, z1 + w, 1], [x0, z1 + w, 1]]); if (on('-z')) q([[x0, z0, k], [x1, z0, k], [x1, z0 - w, 1], [x0, z0 - w, 1]]); if (on('-x')) q([[x0, z0, k], [x0, z1, k], [x0 - w, z1, 1], [x0 - w, z0, 1]]); if (on('x')) q([[x1, z0, k], [x1, z1, k], [x1 + w, z1, 1], [x1 + w, z0, 1]]);
     for (const [x, z, a, b, u, v] of [[x0, z1, -1, 1, '-x', 'z'], [x1, z1, 1, 1, 'x', 'z'], [x0, z0, -1, -1, '-x', '-z'], [x1, z0, 1, -1, 'x', '-z']]) if (on(u) && on(v)) q([[x, z, k], [x + a * w, z, 1], [x + a * w * 0.7, z + b * w * 0.7, 1], [x, z + b * w, 1]]);
   }
   // Round things: a soft dark spot
-  spot(x, z, r, f, { k = -0.35, tint } = {}) { const n = 8, R = [...Array(n)].map((_, i) => [x + r * Math.cos(i * 2 * Math.PI / n), z + r * Math.sin(i * 2 * Math.PI / n), 1]); for (let i = 0; i < n; i++) this.patch([[x, z, k], R[i], R[(i + 1) % n]], f, { tint, step: 9 }); }
+  spot(x, z, r, f, { k = -0.35, tint } = {}) { const n = 8, lift = this._lift(LIFT), R = [...Array(n)].map((_, i) => [x + r * Math.cos(i * 2 * Math.PI / n), z + r * Math.sin(i * 2 * Math.PI / n), 1]); for (let i = 0; i < n; i++) this.patch([[x, z, k], R[i], R[(i + 1) % n]], f, { tint, step: 9, lift }); }
   // The shadow that the sun makes of a box up to the height `top` (number or function of x), on the ground f, only inside x a … b and z c … d
   cast(x0, x1, z0, z1, top, f, { a = -1e9, b = 1e9, c = -1e9, d = 1e9, tint, k = -0.25 } = {}) {
     if (!this.dry) return; const [u, v] = this.dir, H = (x) => { x = Math.min(b, Math.max(a, x)); return Math.max(0, at(top, x) - at(f, x)); }, P = []; if (H((x0 + x1) / 2) < 0.05) return;
     const e = (x, z) => { let h = H(x); h = H(x + u * h); return [x + u * h, z + v * h, 0]; }, X = u < 0 ? x0 : x1, Z = v < 0 ? z0 : z1; P.push([[X, z0, k], [X, z1, k], e(X, z1), e(X, z0)], [[x0, Z, k], [x1, Z, k], e(x1, Z), e(x0, Z)]);
-    for (const q of P) this.patch(cut(cut(cut(cut(q, 0, a, 1), 0, b, -1), 1, c, 1), 1, d, -1), f, { tint });
+    for (const q of P) this.patch(cut(cut(cut(cut(q, 0, a, 1), 0, b, -1), 1, c, 1), 1, d, -1), f, { tint, lift: this._lift(CAST) });
   }
 }
