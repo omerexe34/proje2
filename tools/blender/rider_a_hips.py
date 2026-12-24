@@ -118,15 +118,20 @@ def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, 
     for r in range(2):
         n1 = quad_normals(Y, f.Q); rough = step(.93, .80, (n1 * unit(sm(n1, 60))).sum(1)) * step(.27, .19, z) * body; log('hips: crumpled', int((rough > .5).sum()), 'points'); w = np.clip(sm(most(rough, 6), 40) * 1.8, 0, 1)
         for _ in range(40): Y = Y + (sm(Y, 8) - Y) * w[:, None]
-    if lie is not None: W = settle(Y, W, f, M, [(fk(J, p), w_, o) for p, w_, o in ((RANGE[3], 1.0, 1.6), (RANGE[0], 1.0, .8), (RANGE[1], .7, .7))], px, Wq, Dp.f.Q, a, z, P0[:, 1] / s * np.sign(J['thighL'][1]), step(.080, -.005, z) * body, sm, lie, log)
+    w = sm(step(1.35, 1.80, a) * step(.15, .21, z) * step(.47, .41, z) * body, 20)[:, None]          # chest: many small folds that hung down from the collar looked like soot
+    for _ in range(40): Y = Y + (sm(Y, 8) - Y) * w
+    if lie is not None:
+        c0 = m.V[tp.hemloop]; ah, zh = np.abs(np.arctan2(c0[:, 1], -(c0[:, 0] / s + .012) * s)), (c0[:, 2] - b.h[2]) / s; o = np.argsort(ah); low_ = step(.065, .010, z - np.interp(a, ah[o], np.convolve(np.pad(zh[o], 2, 'edge'), np.ones(5) / 5, 'valid')))
+        W = settle(Y, W, f, M, [(fk(J, p), w_, o) for p, w_, o in ((RANGE[3], 1.0, 1.6), (RANGE[0], 1.0, .8), (RANGE[1], .7, .7))], px, Wq, Dp.f.Q, a, z, P0[:, 1] / s * np.sign(J['thighL'][1]), np.maximum(step(.080, -.005, z), low_) * body, sm, lie, log)
     X = unlbs(Y, W, M); return X, W
 
 
 def settle(Y, W, f, M, Ms, px, Wq, QT, a, z, y0, r, sm, lie, log=print):
     """How much of the tail turns with the thigh and how much with the hips. With the weights of the trousers below it stood up like a cape behind the saddle and hung open like a bell in front as soon as the
-    hips stretched. In the riding pose Y nothing changes; the share is chosen point by point so that the cloth lies `lie` over the trousers when the rider is stretched out as well, and then evened out."""
+    hips stretched. In the riding pose Y nothing changes; the share is chosen point by point so that the cloth lies `lie` over the trousers when the rider is stretched out as well, and then evened out;
+    never more than a third: with more the flanks puffed up as soon as the thighs moved."""
     from rider_a_top import smoother
-    r = sm(r, 20); k = np.where(r > .02)[0]; L = step(-.045, .045, y0); H, Th = np.zeros_like(W), np.zeros_like(W); H[:, BI['hips']] = 1; Th[:, BI['thighL']] = L; Th[:, BI['thighR']] = 1 - L; q = r[:, None]; even = smoother(QT, len(px)); S = np.linspace(0, 1, 11); A = np.linspace(0, np.pi, 15); n_ = np.clip(np.digitize(a[k], A) - 1, 0, 13); g = r[k] ** 2 * step(.05, .0, z[k]); C = 0; how = []
+    r = sm(r, 20); k = np.where(r > .02)[0]; L = step(-.045, .045, y0); H, Th = np.zeros_like(W), np.zeros_like(W); H[:, BI['hips']] = 1; Th[:, BI['thighL']] = L; Th[:, BI['thighR']] = 1 - L; q = r[:, None]; even = smoother(QT, len(px)); S = np.linspace(0, .32, 9); A = np.linspace(0, np.pi, 15); n_ = np.clip(np.digitize(a[k], A) - 1, 0, 13); g = r[k] ** 2 * step(.05, .0, z[k]); C = 0; how = []
     for Mp, much, off in Ms:                        # stretched out behind the saddle, riding, landing: standing off counts `off` times as much as being inside (the trousers make room under the top)
         T = lbs(px, Wq, Mp); NT = unit(even(quad_normals(T, QT), 24)); tree = cKDTree(T)
 

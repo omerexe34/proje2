@@ -70,7 +70,7 @@ def solve(item, slot, quick, riders):
 
 def textures(A, name):
     """Paint mask without loss, normals at full size, occlusion / roughness / steel at half size."""
-    m, n, o = A.maps(); h, w = (x // 2 * 2 for x in o.shape[:2]); o = o[:h, :w].reshape(h // 2, 2, w // 2, 2, 3).mean((1, 3)); return dict(map=TexA(m, name=name + '_mask'), normal=Tex(n, lossless=False, quality=85, name=name + '_normal'), orm=Tex(o, lossless=False, quality=84, name=name + '_orm'))
+    m, n, o = A.maps(); h, w = (x // 2 * 2 for x in o.shape[:2]); o = o[:h, :w].reshape(h // 2, 2, w // 2, 2, 3).mean((1, 3)); return dict(map=TexA(m, name=name + '_mask'), normal=Tex(n, lossless=False, quality=66 if name.startswith('pack') else 85, name=name + '_normal'), orm=Tex(o, lossless=False, quality=74 if name.startswith('pack') else 84, name=name + '_orm'))
 
 
 def save(items, mats, riders, drop=()):

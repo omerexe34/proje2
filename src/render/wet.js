@@ -164,7 +164,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   vec3 n = vec3( - vWet.y, 1.0, 0.0 );
   #ifdef MUD
     // mud: soaked earth, dark and shining. Tyres have left their tracks in it, each with its own way (d: distance from the middle of a track, q: how deep it is here)
-    mediump vec4 lump = texture2D( uLumps, vP.xz * 0.15915494 ); mediump float mud = smoothstep( 0.0, 1.0, ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ), rut = 0.0; deep += 0.80 * h * uRough;      // (stones cut a shore into pieces, earth does not: hardly any of its grain is left here, or the edge of a pool looks torn and dotted)
+    mediump vec4 lump = texture2D( uLumps, vP.xz * 0.15915494 ); mediump float mud = g.g > 0.02 ? smoothstep( 0.0, 1.0, ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ) : 0.0, rut = 0.0; deep += 0.80 * h * uRough;      // (stones cut a shore into pieces, earth does not: hardly any of its grain is left here, or the edge of a pool looks torn and dotted)
     if( mud > 0.01 ) {
       vec4 d = vP.z - vec4( - 2.15, - 1.25, - 0.45, 0.35 ) - vec4( 0.35, 0.28, 0.42, 0.25 ) * sin( p.x * vec4( 0.375, 0.5, 0.25, 0.625 ) + vec4( 0.0, 1.7, 3.1, 4.4 ) ) - 0.07 * sin( p.x * vec4( 1.5, 1.125, 1.875, 1.25 ) + vec4( 2.0, 0.4, 5.0, 1.1 ) );
       vec4 q = exp( - d * d * 500.0 ) * ( 0.6 + 0.4 * sin( p.x * vec4( 0.875, 0.625, 0.75, 1.0 ) + vec4( 1.0, 3.0, 5.0, 0.0 ) ) ), k = sin( p.x * 96.0 + abs( d ) * 80.0 ); rut = min( dot( q, vec4( 1.0 ) ), 1.0 );
@@ -176,8 +176,8 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     const mediump float mud = 0.0;
   #endif
   #ifdef MUD
-    // no line between water and earth: a hand's breadth of film, and the ground gets darker all the way to it
-    mediump float pool = smoothstep( - 0.45, 1.05, deep ), damp = max( smoothstep( - 3.6, - 0.1, deep ), smoothstep( 0.28, 0.76, g.b - h * 0.16 ) ), gloss = max( max( damp, mud ), g.a );
+    // a clear shore with small bays (see wetlite.js), and the ground gets darker all the way to it
+    deep += ( 1.0 - 0.5 * mud ) * ( 5.0 * lump.a - 2.5 ); mediump float brim = 0.40 + 0.15 * mud + 0.02 * dist, pool = smoothstep( - 0.3 * brim, 0.7 * brim, deep ), damp = max( smoothstep( - 3.6, - 0.1, deep ), smoothstep( 0.28, 0.76, g.b - h * 0.16 ) ), gloss = max( max( damp, mud ), g.a );
   #else
     mediump float pool = smoothstep( - SHORE.x, SHORE.y - SHORE.x - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( 0.0, 1.0, 0.35 * deep + SOAK.x * g.r + SOAK.y ), smoothstep( 0.34, 0.68, g.b - h * ( 0.02 + 0.10 * uRough ) ) ), gloss = max( max( damp, mud ), g.a );
   #endif
@@ -208,9 +208,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   n = normalize( n ); float cs = max( - dot( v, n ), 0.02 ), f = 1.0 - cs; f *= f * f * sqrt( f );
   #ifdef MUD
     #ifdef CLEAR
-      f = ( 0.10 + 0.84 * sqrt( f * sqrt( f ) ) ) * mix( 1.0, mix( 0.55, 1.0, smoothstep( 0.1, 2.2, deep ) ), pool );      // after the rain: brown at the bottom, but the sky lies on it
+      f = ( 0.10 + 0.84 * sqrt( f * sqrt( f ) ) ) * mix( 1.0, mix( 0.75, 1.0, smoothstep( 0.1, 2.2, deep ) ), pool );      // after the rain: brown at the bottom, but the sky lies on it
     #else
-      f = ( 0.07 + 0.76 * sqrt( f * sqrt( f ) ) ) * mix( 1.0, mix( 0.55, 1.0, smoothstep( 0.1, 2.2, deep ) ), pool );      // muddy water keeps more of its own brown
+      f = ( 0.07 + 0.76 * sqrt( f * sqrt( f ) ) ) * mix( 1.0, mix( 0.75, 1.0, smoothstep( 0.1, 2.2, deep ) ), pool );      // muddy water keeps more of its own brown
     #endif
   #else
     #ifdef SEE
