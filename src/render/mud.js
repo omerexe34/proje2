@@ -27,8 +27,8 @@ export function splatter(n = N) {
   };
   // Splashes come in flocks: around some places much lands, in between little
   const C = Array.from({ length: 26 }, () => [r() * n, r() * n, k * r.range(18, 60)]), near = () => { if (r() < 0.42) return [r() * n, r() * n]; const c = r.pick(C); return [c[0] + r.gauss() * c[2] + 4 * n, c[1] + r.gauss() * c[2] + 4 * n]; };
-  for (let i = 0; i < 40; i++) blob(...near(), k * (6 + 17 * r() ** 1.9), 0.10 + 0.74 * r(), true);
-  for (let i = 0; i < 170; i++) blob(...near(), k * (2.8 + 5.4 * r() ** 2), 0.05 + 0.86 * r());
+  for (let i = 0; i < 40; i++) blob(...near(), k * (6 + 17 * r() ** 1.9), 0.09 + 0.75 * r() ** 1.3, true);
+  for (let i = 0; i < 170; i++) blob(...near(), k * (2.8 + 5.4 * r() ** 2), 0.05 + 0.86 * r() ** 1.6);      // (the larger soft spots come first)
   for (let i = 0; i < 130; i++) streak(...near(), Math.PI / 2 + r.gauss() * 0.42, k * r.range(5, 15), k * r.range(1.5, 3), 0.06 + 0.86 * r(), 0.6);
   for (let i = 0; i < 560; i++) dot(...near(), k * (1.4 + 1.8 * r() ** 2), 0.04 + 0.92 * r(), 3, 0.4);      // (nothing smaller: on the screen of a phone it would be single hard points)
   // beads of water
@@ -106,7 +106,7 @@ export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
         #ifdef USE_COLOR
           ${typeof own === 'string' ? `if ( ! ( ${own} ) ) ao = vColor.r;` : own ? '' : 'ao = vColor.r;'}
         #endif
-        ${low ? 'const float px = 1.0;' : ''} soilC = smoothstep( st.r - 0.05 - 0.07 * px, st.r + 0.05 + 0.07 * px, am ) * min( 20.0 * am, 1.0 );
+        ${low ? 'const float px = 1.0;' : ''} soilC = clamp( ( am - st.r ) * ( 12.5 - 7.3 * px ) + 0.5, 0.0, 1.0 ) * min( 20.0 * am, 1.0 );
         ${low ? '' : `float wm = uSoil.y * vSoil.w * ( 0.6 + 0.8 * st.a ), soak = clamp( wm * 1.6 - 0.3, 0.0, 1.0 ); soilB = clamp( ( st.b - 1.0 + 0.92 * wm ) * 2.4, 0.0, 1.0 ) * ( 1.0 - soilC );
         float edge = clamp( ( am - st.r ) * 4.2 + 1.0, 0.0, 1.0 ) * ( 1.0 - 0.7 * uSoil.z ), damp = ${cloth ? 'max( soak, ( 0.8 - 0.4 * px ) * edge )' : 'soak'};      // the wet ring around fresh mud
         diffuseColor.rgb *= 1.0 - ${cloth ? '0.46' : '0.12'} * damp; roughnessFactor = mix( roughnessFactor, ${cloth ? '0.62' : 'roughnessFactor * 0.55'}, 0.8 * damp );`}
