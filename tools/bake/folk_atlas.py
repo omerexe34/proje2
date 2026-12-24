@@ -91,7 +91,7 @@ def shade(sc, P, N, row, col, isl, size, reach=.30, n=40):
     from scipy.ndimage import map_coordinates; return np.clip(map_coordinates(b, [row / 2., col / 2.], order=1, mode='nearest'), 0, 1)
 
 
-def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(900000, 900000), extras=None, ao=.85, say=print, weight=None, lo=60):
+def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(900000, 900000), extras=None, ao=.85, say=print, weight=None, lo=60, calm=False):
     t0 = time.time(); tell = lambda *a: say(f'{name}:', *a, f'{time.time() - t0:.0f} s'); solid = []
     for k in skins: q = Part('skin', k.V, k.T, k.V, None, 0, avg=(.45, .30, .22)); solid.append(q)
     cull(parts + solid, near=.10)
@@ -141,8 +141,9 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
         ro[y] = t.rough[r, q] if t.rough is not None else (k.rough[TA[A.t[y]] - TA[OA == len(parts) + i].min()] * A.b[y]).sum(1)
         if t.normal is not None: m = t.normal[r, q]; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); m = m * (1 - t.soft) + A.N[y] * t.soft; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); Nf[y] = np.where(((m * A.N[y]).sum(1) < .2)[:, None], A.N[y], m)
     nn = A.bump(Nf.astype(float), h.astype(float)); a = shade(F.scene, X + gx * 6e-4, Nf, A.row, A.col, A.isl, size); tell('corners'); a = np.clip(1 - ao * dark * (1 - np.clip(a * 1.05, 0, 1)), floor, 1); tint = a[:, None] ** np.where(warm[:, None], np.array([(.60, 1.03, 1.14)]), np.array([(.95, 1.0, 1.03)])); rgb = np.clip(c * tint, .002, .92); srgb = np.where(rgb < .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
-    ims = []
-    for v, s in ((srgb, 0), (A.tangent(nn) * [.5, .5, 0] + [.5, .5, 1.0], 1)):
+    ims = []; tn = A.tangent(nn)
+    if calm: tn = jaw(A, tn, ow == len(parts) + next(i for i, k in enumerate(baked) if k.tile == 'head'), X, np.median(np.concatenate([k.V for k in skins if k.tile in ('teeth', 'mouth', 'tongue')]), 0))
+    for v, s in ((srgb, 0), (tn * [.5, .5, 0] + [.5, .5, 1.0], 1)):
         im = np.zeros((size, size, 3), F32); m = np.zeros((size, size), bool); im[size - 1 - A.row, A.col] = v; m[size - 1 - A.row, A.col] = True
         for q in {k.tile for k in twin}:
             t = tiles[q]
@@ -165,6 +166,12 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
         for q, (dP, dN) in k.morph.items(): mo[q][0][o:o + len(k.V)] = dP; mo[q][1][o:o + len(k.V)] = dN
         o += len(k.V)
     vi, uv, T2 = RB.split(V_, T_, U_); mo = [(q, a[vi], b[vi]) for q, (a, b) in mo.items()]; ex = dict(extras or {}); r = FK.write(out, rig, V_[vi], N_[vi], uv, W[vi], R_[vi], T2, (b1, b2), ex, deep=deep[vi], morphs=mo, soft=np.concatenate(Ss)[vi], open_=np.concatenate(Os)[vi]); tell(f'{len(T2)} triangles, {len(vi)} points, {r // 1024} KB'); return ims
+
+
+def jaw(A, t, on, X, c, s=8.0):
+    """The relief of chin and jaw without its broad waves: in the light of the sky they drew brown spots on a smooth cheek. Pores, lips and wrinkles stay. t: relief per texel, on: the head, c: middle of the mouth."""
+    y, z = X[:, 2] - c[2], np.abs(X[:, 1] - c[1]); st = lambda a, b, x: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1)); k = on & (y > -.10) & (y < .03) & (X[:, 0] > -.02); m = A.image(k.astype(F32)); w = np.where(k, np.maximum(st(-.012, -.022, y), st(.034, .046, z) * st(.022, .004, y)), 0)
+    w = np.minimum(gaussian_filter(A.image(w), 3), m) * .97; low = np.stack([gaussian_filter(A.image(np.where(k, t[:, i], 0)), s) for i in (0, 1)], 2) / (gaussian_filter(m, s)[..., None] + 1e-6); t = t.copy(); t[:, :2] -= (low * w[..., None])[A.row, A.col]; f = w[A.row, A.col] > .01; t[f, 2] = np.sqrt(np.clip(1 - (t[f, :2] ** 2).sum(1), .05, 1)); return t
 
 
 def unroll(V_, T, lab, S, scale, say=print):
