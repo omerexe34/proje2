@@ -48,11 +48,17 @@ def cut():
     put('cut', (tr, tp, Wt, TP.weights(tp)))
 
 
+def W_first(tr):
+    from rider_a_garment import weights_trousers
+    return weights_trousers(tr)
+
+
 def trousers():
     import rider_a_dress as DR
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); Wt = W_first(tr); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
     if not R_.bottom.get('cuff'): log('free hem: sharpest turn before, after (degrees), largest move (mm)', PN.even_hem(D))
-    put('trousers', D)
+    import rider_a_seat as SE
+    Wt = SE.shape(R_, b, J, F, D, W_first(tr), bp, log); put('cut', (tr, tp, Wt, Wj)); put('trousers', D)
 
 
 def top():
@@ -86,7 +92,7 @@ def ring_mean(Q, n):
 def calm_under(D, W, X):
     """Trousers under the top and in the lap: between belly and thighs the simulated cloth lies in hard folds over each other, like crumpled paper. In the riding stance it becomes one soft sheet there."""
     import rider_a_dress as DR
-    J, E, F, b = base(); tp = get('cut')[1]; m = D.m; M = fk(J, D.stance); V0 = D.coarse(X); hs = DR.hem_height(V0, get('part_top')['low'][0][:len(tp.m.V)], tp.hemloop); P = m.V; z = (P[:, 2] - b.h[2]) / b.s; mean = ring_mean(m.Q, len(P)); wt = step(-.030, .004, hs) * step(.17, .11, hs); wl = step(-.030, .015, P[:, 0] / b.s) * step(.10, .04, z) * np.maximum(step(-.250, -.170, z) * step(.17, .13, np.abs(P[:, 1]) / b.s), step(-.130, -.085, z)); x = x0 = lbs(V0, W, M)
+    J, E, F, b = base(); tp = get('cut')[1]; m = D.m; M = fk(J, D.stance); V0 = D.coarse(X); hs = DR.hem_height(V0, get('part_top')['low'][0][:len(tp.m.V)], tp.hemloop); P = m.V; z = (P[:, 2] - b.h[2]) / b.s; mean = ring_mean(m.Q, len(P)); wt = step(-.030, .004, hs) * step(.17, .11, hs); free = 1 - getattr(D, 'seat', 0 * z); wt = wt * free; wl = free * step(-.030, .015, P[:, 0] / b.s) * step(.10, .04, z) * np.maximum(step(-.250, -.170, z) * step(.17, .13, np.abs(P[:, 1]) / b.s), step(-.130, -.085, z)); x = x0 = lbs(V0, W, M)
     for w, n_ in ((wt, 160), (np.maximum(wl, wt), 26)):
         for _ in range(2): w = .5 * w + .5 * mean(w)
         for _ in range(n_): x = x + (mean(x) - x) * (.5 * w)[:, None]
@@ -242,22 +248,22 @@ def bake_trousers(look=None):
         lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q)
         # under the top nobody sees the trousers: there they lie close to its inside in the riding stance and bend like it, so they stay inside in every pose
         from scipy.spatial import cKDTree; from rider_a_top import smoother
-        ft = get('fine_top'); M = fk(J, get('trousers').stance); y = lbs(ft['X'], ft['W'], M); ny = unit(smoother(ft['Q'], len(y))(quad_normals(y, ft['Q']), 24)); x = lbs(X, W, M); hs = DR.hem_height(X, Y[:len(tp.m.V)], tp.hemloop); tree = cKDTree(y); on = np.where(hs > -.012)[0]; need = step(-.010, .014, hs); mean = ring_mean(tr.m.Q, len(X))
+        ft = get('fine_top'); M = fk(J, get('trousers').stance); y = lbs(ft['X'], ft['W'], M); ny = unit(smoother(ft['Q'], len(y))(quad_normals(y, ft['Q']), 24)); x = lbs(X, W, M); hs = DR.hem_height(X, Y[:len(tp.m.V)], tp.hemloop); tree = cKDTree(y); on = np.where(hs > -.012)[0]; need = step(-.010, .014, hs); mean = ring_mean(tr.m.Q, len(X)); deep = .013 * step(.004, .036, hs)[on]          # deeper inside they lie further below the top: a protector or a belt presses the top in there, and the trousers would come through
         for r_ in range(3):                             # where the top stands away from the seat the trousers fill it: stretched out behind the saddle it lies on them and does not gape
             nx = quad_normals(x, tr.m.Q); nx = unit(mean(mean(mean(mean(nx))))); d, i = tree.query(x[on], k=1); o = np.zeros(len(X)); o[on] = np.clip(-np.einsum('nk,nk->n', x[on] - y[i], ny[i]) - .0065, 0, .030) * (d < .05) * step(-.006, .010, hs[on]) * step(.09, .05, hs[on])
             for _ in range(9): o = .5 * o + .5 * mean(o)
             x = x + nx * o[:, None]
         log('trousers under the top: filled by mm', np.round(np.percentile(o[on] * 1000, [50, 90, 100]), 1))
         for r_ in range(4):
-            d, i = tree.query(x[on], k=16); s_ = np.einsum('nkj,nkj->nk', x[on][:, None] - y[i], ny[i]); s_ = np.where(d < d[:, :1] + .012, s_, -1).max(1); n_ = np.zeros((len(X), 3)); n_[on] = unit(ny[i[:, :6]].mean(1)); v = np.zeros(len(X)); v[on] = np.clip(s_ + .0065, 0, .06) * (d[:, 0] < .07) * need[on]; v = np.maximum(v, mean(np.maximum(v, mean(v)))); x -= n_ * v[:, None]
+            d, i = tree.query(x[on], k=16); s_ = np.einsum('nkj,nkj->nk', x[on][:, None] - y[i], ny[i]); s_ = np.where(d < d[:, :1] + .012, s_, -1).max(1); n_ = np.zeros((len(X), 3)); n_[on] = unit(ny[i[:, :6]].mean(1)); v = np.zeros(len(X)); v[on] = np.clip(s_ + .0065 + deep, 0, .06) * (d[:, 0] < .07) * need[on]; v = np.maximum(v, mean(np.maximum(v, mean(v)))); x -= n_ * v[:, None]
             log('trousers under the top: stood out by up to mm', round(float(v.max()) * 1000, 1), 'points', int((v > .001).sum()))
         d, i = tree.query(x, k=8); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = step(-.004, .034, hs)[:, None]; W += q * (np.einsum('nk,nkj->nj', g, ft['W'][i]) - W); W /= W.sum(1, keepdims=True); X[:] = unlbs(x, W, M)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, poses=[*DR.RANGE, *DR.TRICKS], deep=.030, even=True, far=lambda P: (R_.top.get('under', .052) if R_.top.get('race') else .032 if not R_.fat else .058) - (R_.top.get('under', .052) - .018 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, poses=[*DR.RANGE, *DR.TRICKS], deep=.030, even=True, most=.020, far=lambda P: (lambda k, f_: k + (.090 - k) * f_)(R_.top.get('under', .052) if R_.top.get('race') else .032 if not R_.fat else .058, step(-.010, .060, P[:, 0])), log=log)
         P, gone = out; w = step(-.030, -.012, hs)[:, None]; d_ = P - X; mv = ring_mean(tr.m.Q, len(P))          # the pushes of the single poses leave dents like crumpled paper: the way they moved is evened out, then the sheet goes in once more where it stands out in the riding stance
         for _ in range(8): d_ = d_ + (mv(d_) - d_) * w * .7
         x = lbs(X + d_, W, M)
         for r_ in range(3):
-            d, i = tree.query(x[on], k=16); s_ = np.einsum('nkj,nkj->nk', x[on][:, None] - y[i], ny[i]); s_ = np.where(d < d[:, :1] + .012, s_, -1).max(1); n_ = np.zeros((len(X), 3)); n_[on] = unit(ny[i[:, :6]].mean(1)); v = np.zeros(len(X)); v[on] = np.clip(s_ + .0050, 0, .06) * (d[:, 0] < .07) * need[on]; v = np.maximum(v, mv(np.maximum(v, mv(v)))); x = x - n_ * v[:, None]
+            d, i = tree.query(x[on], k=16); s_ = np.einsum('nkj,nkj->nk', x[on][:, None] - y[i], ny[i]); s_ = np.where(d < d[:, :1] + .012, s_, -1).max(1); n_ = np.zeros((len(X), 3)); n_[on] = unit(ny[i[:, :6]].mean(1)); v = np.zeros(len(X)); v[on] = np.clip(s_ + .0050 + deep, 0, .06) * (d[:, 0] < .07) * need[on]; v = np.maximum(v, mv(np.maximum(v, mv(v)))); x = x - n_ * v[:, None]
         log('trousers under the top, last: stood out by up to mm', round(float(v.max()) * 1000, 1)); out = unlbs(x, W, M), gone
         if True:                                        # the cut edge inside the jersey can be seen from behind in a superman: no zigzag, an even line
             P, gone = out; e = np.sort(np.concatenate([tr.m.Q[~gone][:, [i, (i + 1) % 4]] for i in range(4)]), 1); e, c_ = np.unique(e, axis=0, return_counts=True); e = e[(c_ == 1) & (P[e[:, 0], 2] > J['hips'][2] - .30)]; dg = np.bincount(e.ravel(), minlength=len(P))
