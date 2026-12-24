@@ -80,8 +80,11 @@ export const TRICK_POSES = {
   barspin: {
     bike(B, s, k, e, u) { B.bar += throwIt(u); },
     body(P, B, s, k, e, u) {
-      const b = bell(u, 0.32), off = smooth((u - 0.04) / 0.24) * (1 - smooth((u - 0.78) / 0.20)); k.hips(-0.19, 0.70, b); k.pitch(0.54, 0.62, b); P.headPitch = lerp(P.headPitch, 0.46, b); P.torsoYaw += 0.16 * Math.sin(u * Math.PI * 2) * b;
-      for (const L of SIDES) { const sg = L.sg; k.air(L, 0.56 + 0.07 * Math.sin(u * 6.3 + sg), -0.40 + 0.08 * Math.sin(u * Math.PI + sg * 0.6), 0.64 + 0.12 * Math.sin(u * Math.PI), off, 0.3, 0, 0, 0, 0.03); k.pole(P[L.elbow], -0.6, -0.2, sg, off); k.pole(P[L.knee], 1, 0.2, 0.02 * sg, b); }
+      const b = bell(u, 0.32); k.hips(-0.19, 0.70, b); k.pitch(0.54, 0.62, b); P.headPitch = lerp(P.headPitch, 0.46, b); P.torsoYaw += 0.16 * Math.sin(u * Math.PI * 2) * b;
+      // while the bar turns the hands wait half open beside it, further out than the elbows, and these come down to the ribs a moment earlier than the hands leave: with the hands in front of the shoulders the forearms pointed
+      // straight away from the camera and the arms looked cut off at the elbow
+      const off = smooth((u - 0.027) / 0.287) * (1 - smooth((u - 0.742) / 0.233)), down = smooth(u / 0.11) * (1 - smooth((u - 0.533) / 0.20));
+      for (const L of SIDES) { const sg = L.sg; k.air(L, 0.39 + 0.07 * Math.sin(u * 6.3 + sg), -0.47 + 0.08 * Math.sin(u * Math.PI + sg * 0.6), 1.03, off, 0.54, 0.08, -0.32, 0.045, -0.03); P[L.open] = Math.min(P[L.open], 0.7); k.pole(P[L.elbow], -0.39, -1.2, 0.78 * sg, down); k.pole(P[L.knee], 1, 0.2, 0.02 * sg, b); }
     },
   },
   // tailwhip: the frame flies around the head tube while the rider hangs on to the bar
