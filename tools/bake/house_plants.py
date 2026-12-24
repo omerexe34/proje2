@@ -185,7 +185,11 @@ def crown(old):
 def vine_roof(old):
     def f(b, x0, x1, y0, y1, z, k, n=150, hang=11, m=None):
         _gone(b, old, x0, x1, y0, y1, z, k, n, hang, m)
-        with _own(b, (x0, y0, z), 10, 8): KP.arbour(b, x0, x1, y0, y1, z, (-.12, -.55, .80), 3, 6, min(hang, 8))          # seen from the roofs on both sides
+        with _own(b, (x0, y0, z), 10, 8) as r:
+            KP.arbour(b, x0, x1, y0, y1, z, (-.12, -.55, .80), 3, 6, min(hang, 8)); v = KP.leaf('vine'); W, D = x1 - x0, y1 - y0; c = max(3, round(W / .62))          # seen from the roofs on both sides
+            for j in range(3):                                                                                                                                       # and from the street below
+                for i in range(c): KP.card(b, (x0 + W * (i + .5 + .3 * (j % 2) + r.normal(0, .12)) / c, y0 + D * (j + .4 + r.normal(0, .12)) / 3, z + .02 - .06 * r.random()), (*r.normal(0, 1, 2), 0), (-.45 + r.normal(0, .12), -.50 + r.normal(0, .12), -.74), v, 1.40 * r.uniform(.88, 1.1), (-.30, -.45, -.55))
+            for i in range(c + 1): KP.card(b, (x0 + W * (i + .5 * r.random()) / c, y0 - .04, z - .07), (r.normal(0, .5), -.1, -1), (-.35, -.85, -.22), v, .98 * r.uniform(.85, 1.15), (-.25, -.80, .15))
     return f
 
 
