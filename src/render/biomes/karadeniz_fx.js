@@ -280,7 +280,7 @@ void main() {
   float r = dot( vUv, vUv ), e = clamp( 1.0 - r, 0.0, 1.0 ); if( e <= 0.0 ) discard; float n = texture2D( map, vTex ).r * 0.62 + texture2D( map, vTex * 2.3 + 0.31 ).r * 0.38, al = clamp( e * ( 0.35 + e ) * smoothstep( 0.30, 0.78, n + 0.30 * e - 0.05 ) * vK.x, 0.0, 1.0 ); vec3 col = mix( uCol, uFogC, vK.z );
   #ifdef BOW
     // drops throw the sun back at 42 degrees: whoever has the sun behind him sees a rainbow in the spray (uBow: away from the sun, a little higher than it really stands, so that the bow lies at the foot of the fall)
-    float g = dot( normalize( vRay ), uBow ), q = ( g - 0.7431 ) * 27.0; vec3 bow = vec3( q + 0.62, q + 0.02, q - 0.60 ) * vec3( 1.12, 1.16, 1.20 ); bow = max( vec3( 0.0 ), 1.0 - bow * bow ); bow.r += 0.40 * max( 0.0, 1.0 - 9.0 * ( q - 1.05 ) * ( q - 1.05 ) ); float m = smoothstep( 0.0, 0.7, max( bow.r, max( bow.g, bow.b ) ) ) * BOW; col = mix( col, col * 0.50 + bow * vec3( 0.50, 0.44, 0.52 ), 0.72 * m ); al = max( al, 0.55 * m * e * smoothstep( 0.2, 0.7, n + 0.3 * e ) * min( 1.0, 2.2 * vK.x ) );
+    float g = dot( normalize( vRay ), uBow ), q = ( g - 0.7431 ) * 27.0; vec3 bow = vec3( q + 0.62, q + 0.02, q - 0.60 ) * vec3( 1.12, 1.16, 1.20 ); bow = max( vec3( 0.0 ), 1.0 - bow * bow ); bow.r += 0.40 * max( 0.0, 1.0 - 9.0 * ( q - 1.05 ) * ( q - 1.05 ) ); float m = smoothstep( 0.0, 0.7, max( bow.r, max( bow.g, bow.b ) ) ) * BOW; col *= 0.80 + 0.20 * smoothstep( 0.36, 0.70, n ); col = mix( col, col * 0.62 + bow * vec3( 0.38, 0.35, 0.40 ), 0.55 * m ); al = max( al, 0.36 * m * e * smoothstep( 0.2, 0.7, n + 0.3 * e ) * min( 1.0, 2.2 * vK.x ) );
   #endif
   gl_FragColor = vec4( col, al );
 }`;
