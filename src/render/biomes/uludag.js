@@ -16,7 +16,7 @@ export default {
   smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
   build(w) {
     const A = w.biome.alt || {}, PL = A.plan || PLAN, T = w.track, r = () => w.r(), has = (...n) => n.filter((k) => w.kits.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones; w.placer.max = 260;
-    w.kits.cards(w.kits.like('fir_', 'beech', 'snag')); for (const n of w.kits.like('fern', 'grass_patch', 'flowers', 'moss', 'blueberry', 'shrub')) w.kits.get(n).until = /flowers|shrub/.test(n) ? 80 : 58;     // metres; small plants further away are lost in the ground
+    w.kits.cards(w.kits.like('fir_', 'beech', 'snag')); for (const n of w.kits.like('fern', 'grass_patch', 'flowers', 'moss', 'blueberry', 'shrub', 'litter')) w.kits.get(n).until = /flowers|shrub/.test(n) ? 80 : /litter/.test(n) ? 45 : 58;     // metres; small plants further away are lost in the ground
     for (const n of w.kits.like('fern', 'grass_patch')) w.kits.get(n).thin = 0.8;
     for (const n of w.kits.like('flowers', 'moss', 'blueberry', 'shrub')) w.kits.get(n).unseen = true;                     // (nor in the mirror, a picture as wide as two fingers: a call each)
     const plan = (x) => { let a = 0, b = 0, n = 0; for (let q = -12; q <= 12; q += 3) { const X = x + q, z = Z.find((v) => X >= v.x0 && X < v.x1) || (X < Z[0].x0 ? Z[0] : Z[Z.length - 1]), p = PL[z.name] || [0.3, 0.3], k = 13 - Math.abs(q); a += p[0] * k; b += p[1] * k; n += k; } return [a / n, b / n]; }, memo = new Map(), at = (x) => { const k = Math.round(x / 2); let v = memo.get(k); if (!v) memo.set(k, v = plan(k * 2)); return v; };
@@ -67,7 +67,12 @@ export default {
     if (GRASS.length && FLOWERS.length) { const q = rng(2718), any = (a) => a[Math.floor(q() * a.length)]; for (let x = X0; x < T.finishX + 90; x += 1.7) for (const [z0, z1] of [[6.5, 12], [11, 21], [19, 36]]) {
       const X = x + (q() - 0.5) * 1.7, z = lerp(z0, z1, q()), [o, m] = at(X), c = noise2(X / 8, z / 6, 44), k = q(), u = q(), t = q(), h = q(); if (k > Math.max(o, m) * (0.10 + 0.75 * smoothstep(-0.05, 0.4, c)) || !ok(X, z, 0.6)) continue;
       const n = u < 0.04 && w.kits.has('moss_stones') ? 'moss_stones' : c > 0.12 && u < 0.6 ? FLOWERS[Math.floor((noise2(X / 30, z / 30, 45) * 0.5 + 0.5) * FLOWERS.length) % FLOWERS.length] : any(GRASS); w.put(n, { x: X, z, dy: -0.03, rot: t * 6.28, scale: 1 + 0.8 * h, tint: any(/^grass/.test(n) ? A.grass || GREEN : GREEN), order: 4 }); } }
-    g.shade();
+    // Twigs and cones, in autumn fallen leaves, on the shoulders of the trail: single pieces, each with a turn and a size of its own (in the repeating picture of the ground the same branch would come back
+    // every few metres). One kind per trail: one call. Only on earth, with numbers of their own and without a part in the computed light
+    { const q = rng(3307), n = A.litter ? 'litter_leaves' : 'litter_twigs', dx = A.litter ? 1.5 : 2.6; if (w.kits.has(n)) for (let x = X0; x < T.finishX + 90; x += dx) for (const [z0, z1, p] of A.litter ? [[-2.4, -4.2, 0.62], [0.6, 1.9, 0.55], [-2.4, 0.6, 0.2]] : [[-2.7, -4.2, 0.5], [0.8, 1.9, 0.45]]) {
+      const X = x + (q() - 0.5) * dx, z = lerp(z0, z1, q()), [o, m] = at(X), k = q(), t = q(), h = q(), slope = w.H(X + 0.5, z) - w.H(X - 0.5, z); if (k > p * (1 - 0.7 * (z > 0 ? Math.max(o, m) : m)) || !ok(X, z) || Math.abs(slope) > 0.6 || T.surfaceAt(X) > 1 || T.decksAt(X).some((d) => X > d.x0 - 1.2 && X < d.x1 + 1.2)) continue;
+      const e = w.put(n, { x: X, z, dy: 0.012 /* or a twig sinks in where the ground bends */, rot: t * 6.28, scale: 0.7 + 0.55 * h, slope, order: 4 }); if (e) e.low = e.noshade = true; } }
+    g.shade({ plants: /^(fern|grass|flowers|blueberry|shrub|moss|litter)/ });
     for (const [m, L] of w.placer.lists) if (m.h > 0.9) for (const e of L) if (e.z > 3) e.front = true;                      // would stand between the rider and the camera that looks from the side
   },
 };

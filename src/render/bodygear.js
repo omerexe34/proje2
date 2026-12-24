@@ -47,6 +47,20 @@ function metres(g) {
   g.setAttribute('position', new THREE.BufferAttribute(M, 3)); g.boundingBox = g.boundingSphere = null; return g;
 }
 
+// A plate is stiff: its sides stay on the ribs and do not go out with the arm (they stood off like wings and drew the shirt out with them); what belongs to the collar bone too,
+// the straps over the shoulder and the cups on it, keeps following the arm
+function stiff(g, names) {
+  if (g.userData.stiff) return g; g.userData.stiff = true;
+  const J = g.attributes.skinIndex, W = g.attributes.skinWeight, arm = names.map((n) => /^(upperArm|foreArm|elbow)/.test(n)), clav = names.map((n) => n.startsWith('clav'));
+  for (let i = 0; i < W.count; i++) {
+    let a = 0, c = 0, all = 0, top = -1, best = 0, left = 255; for (let k = 0; k < 4; k++) { const j = J.getComponent(i, k), v = W.getComponent(i, k); all += v; if (arm[j]) a += v; else { if (clav[j]) c += v; if (v > best) { best = v; top = k; } } }
+    const keep = Math.min(1, c / (0.19 * all)); if (!a || keep === 1 || top < 0) continue; const grow = (all - a * keep) / (all - a);
+    for (let k = 0; k < 4; k++) if (k !== top) { const v = Math.round(W.getComponent(i, k) / all * (arm[J.getComponent(i, k)] ? keep : grow) * 255); left -= v; W.setComponent(i, k, v / 255); }
+    W.setComponent(i, top, left / 255);
+  }
+  return g;
+}
+
 function join(list, material, skeleton, name) {
   let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), color: new Uint8Array(nv * 4), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4) }, slot = new Uint8Array(nv), I = new Uint16Array(ni); let v = 0, k = 0;
@@ -183,7 +197,7 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   const find = (item) => kit.getObjectByName(`${item}__${rider}`) || kit.getObjectByName(`${item}__kaan`), want = []; if (chest) want.push(['chest_' + chest, -1]); if (neck) want.push([`neck_${neck}${chest ? '_over' : ''}`, 0]); for (const s of ['R', 'L']) { if (knee) want.push([`knee_${knee}_${s}`, 1]); if (elbow) want.push([`elbow_${elbow}_${s}`, 2]); } if (pack) want.push(['pack_' + pack, 3]);
   if (kit && S) await S.put('hero', want.map((w) => find(w[0])));       // the pictures of what is worn, before anything is taken off
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
-  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: metres(m.geometry), slot: Math.max(slot, 0), mat: m.material, vest: slot < 0 }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
+  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: slot < 0 ? stiff(metres(m.geometry), kit.userData.bones) : metres(m.geometry), slot: Math.max(slot, 0), mat: m.material, vest: slot < 0 }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   for (const w of want) take(...w);
   // The clothes are pressed while the old gear is still on, with a moment for the page every now and then (it is the longest calculation of the game: the workshop stood still for it)
   // A piece of work: 24 ms, or as long as the picture between two pieces takes, so that the new guard is never more than about twice as late
