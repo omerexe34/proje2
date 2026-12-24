@@ -18,6 +18,7 @@ from look import Look, ROOT
 DRAFT = '--draft' in sys.argv
 FINE = 1024 if DRAFT else 4096
 RIVER = ('#7f8279', '#6d716a', '#8f9187', '#5d615c', '#9c9b8e', '#777268', '#686d72', '#85806f')                                     # rounded stones of the stream, wet: grey, green, blue
+FIELD = ('#93795c', '#7f6a52', '#a58b6c', '#6b5a48', '#b09a7c', '#877057', '#77644f', '#9a8670')                                     # stones that lie in the soil of the trail: grey-brown (the grey of the stream turned sky-blue on the red earth, like confetti)
 SOIL = '#83583a'                                                                # the red-brown clay of Rize
 
 
@@ -38,13 +39,13 @@ def green(cv, seed, dark='#2c3f16', mid='#5a7a2a', light='#a2b64c'):
     t = .5 + .17 * cv.band(seed, .010) + .14 * grain(cv, seed + 1, .0025, .006) + .16 * cv.band(seed + 2, .10); return ramp(t, [(0, dark), (.5, mid), (1, light)])
 
 
-def earth(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, tone_=SOIL):
+def earth(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, tone_=SOIL, stones=RIVER):
     """Wet mountain soil: smooth where wheels and feet have kneaded it, crumbs and small gravel beside that. → height, colour"""
     g = np.random.default_rng(seed); c, h = src(cv, 'soil', 11); c = tint(c, tone_, .42); a = grain(cv, seed + 1, .003, .010); b = grain(cv, seed + 2, .0020, .0042); soft = 1 - hard; big = cv.band(seed + 4, .55); size = cv.size; W = np.zeros((cv.n, cv.n), np.int32)
     H = (h * soft * F(.0021) + big * F(.007) + cv.band(seed + 5, .10) * F(.0018) * soft + a * F(.00035) * (.3 + .7 * soft) + b * F(.00015) + base).astype(F); c = c * np.exp(a * F(.05) + b * F(.06) + cv.band(seed + 6, .35) * F(.06) - big * F(.05))[..., None]; c = mix(c, tint(c, '#a5744a', .4), smooth(.3, 1.7, big + .4 * cv.band(seed + 7, .06)) * F(.42)); where = sat(loose * soft)
     for n, lo, hi, up in ((200000, .0016, .0034, .5), (42000, .0030, .0075, .5), (4600, .0065, .0160, .55)):                                    # crumbs of soil
         n = many(cv, int(n * max(.05, float(where.mean())) * 1.6)); x, y = points(g, size, n, where, cv); r = lo + (hi - lo) * g.random(n) ** 2; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * (1 - up), r, seed + n, sides=8, steep=1.5, tilt=.8, flat=.62); q = np.concatenate([[1.0], np.exp(g.normal(size=n) * .15 - .03)]).astype(F); c = c * q[T][..., None]
-    pal = np.array([lin(v) for v in RIVER])
+    pal = np.array([lin(v) for v in stones])
     for n, lo, hi, sink in ((15000, .0018, .0044, .62), (4300, .0040, .0110, .60), (760, .0110, .0240, .62)):                                   # gravel, washed clean by the rain
         n = many(cv, int(n * gravel)); x, y = points(g, size, n, np.maximum(.26 * soft + .20, where), cv); r = lo + (hi - lo) * g.random(n) ** 1.8; T = np.zeros_like(W); strew(cv, H, T, x, y, at(cv, H, x, y) - r * sink, r, seed + n + 1, sides=7, steep=1.5, tilt=.6, flat=.8, oval=(.6, 1), rag=.3); on = T > 0; q = np.concatenate([[[1, 1, 1]], pal[g.integers(len(pal), size=n)] * np.exp(g.normal(size=(n, 1)) * .17)]).astype(F); c = np.where(on[..., None], q[T] * np.exp(a * F(.05) + b * F(.06))[..., None], c)
     return H, c
@@ -101,8 +102,8 @@ def trail(seed=1901):
     """The lane: black earth kneaded by the rain, small stones of the stream in it, prints of tyres, a few leaves. Nothing in it is large enough to be known again: the picture comes back every 4 m, and
     the roots and big stones it once had lay under the wheel at the same place again and again."""
     cv = Canvas(FINE, 4.0, seed); T, M = tyres(cv, ((2.15, .035, .3, .032, .9), (1.27, .030, 4.1, .031, .8), (.86, .040, 1.2, .029, .6), (3.62, .035, 3.3, .030, .7), (2.62, .025, .9, .028, .5)), .0075, 131, (-5.5, 1.5)); big = cv.band(21, 1.3); packed = smooth(1.95, .7, lane(cv) + .16 * big); loose = sat(.16 + .72 * (1 - packed) + .40 * smooth(.2, 1.5, cv.band(22, .35) + .5 * cv.band(23, .08))) * (1 - .6 * M); r = np.random.default_rng(71)
-    H, c = earth(cv, 41, loose, sat(M * .9 + .25 * packed), .85, T + cv.band(24, .30) * F(.0050)); hol = smooth(.2, -1.4, cv.band(24, .30) + .35 * big); c = c * (1 - F(.13) * M - F(.17) * hol)[..., None]                   # hollows hold the water: darker
-    H = H - F(.004); H, c = pebbles(cv, H, c, 1500, .008, .020, 45, .30 + .7 * (1 - packed), .50, power=1.6); H, c = pebbles(cv, H, c, 420, .018, .034, 49, .30 + .7 * (1 - packed), .56, power=1.8)
+    H, c = earth(cv, 41, loose, sat(M * .9 + .25 * packed), .42, T + cv.band(24, .30) * F(.0050), stones=FIELD); hol = smooth(.2, -1.4, cv.band(24, .30) + .35 * big); c = c * (1 - F(.13) * M - F(.17) * hol)[..., None]                   # hollows hold the water: darker
+    H = H - F(.004); H, c = pebbles(cv, H, c, 900, .008, .020, 45, .30 + .7 * (1 - packed), .50, FIELD, power=1.6); H, c = pebbles(cv, H, c, 420, .018, .034, 49, .30 + .7 * (1 - packed), .56, FIELD, power=1.8)
     dr = Draw(cv); leaves(cv, dr, 90, 52, (.022, .038), where=.25 + .75 * (1 - packed)); twigs(cv, dr, 26, 53, (.05, .11)); U.needles(cv, dr, many(cv, 700), 51, ('#7d5a30', '#6b4a28', '#9a7a45'), (.014, .030), .0009, where=.25 + .75 * (1 - packed)); H, c = litter(cv, H, c, dr); wetgloss = sat(.15 + .55 * packed + .4 * M).astype(F)
     return Ground(cv, H, c, wetgloss * F(.9), .04)
 
@@ -134,8 +135,8 @@ def herbs(cv, dr, n, seed, where=None, broad=1.0):
 
 def trailedge(seed=1961):
     """Both borders of the lane (see kit_uludag_tiles.trailedge for the place of the seam): wet earth, a ragged step, moss, then lush grass."""
-    cv = Canvas(FINE, 4.0, seed); mid = cv.band(22, .35); w = cv.band(23, .7) * F(.016) + cv.band(24, .16) * F(.018) + cv.band(25, .05) * F(.009); vv = (cv.v - F(.3)) % 1 + F(.3); t = F(.5) + F(2.4) * (np.maximum(F(.612) - vv, vv - F(.968)) + w); g = smooth(.38, .60, t); H, c = earth(cv, 41, sat(.25 + .8 * smooth(.05, .4, t)) * (1 - g), .0, .9); c = mix(c, c * .72, smooth(.12, .46, t) * F(.8)); H = H + mid * F(.003) + smooth(.25, .6, t) * F(.040)
-    H, c = pebbles(cv, H, c, 90, .018, .058, 42, np.exp(-((t - .36) / .12) ** 2), .66, mossy=.55); m = smooth(.38, .52, t + .10 * cv.band(28, .09)) ; H = H + m * F(.012); c = mix(c, green(cv, 81), m); H, c = pebbles(cv, H, c, 26, .03, .085, 43, np.exp(-((t - .52) / .08) ** 2), .60, mossy=.8)
+    cv = Canvas(FINE, 4.0, seed); mid = cv.band(22, .35); w = cv.band(23, .7) * F(.016) + cv.band(24, .16) * F(.018) + cv.band(25, .05) * F(.009); vv = (cv.v - F(.3)) % 1 + F(.3); t = F(.5) + F(2.4) * (np.maximum(F(.612) - vv, vv - F(.968)) + w); g = smooth(.38, .60, t); H, c = earth(cv, 41, sat(.25 + .8 * smooth(.05, .4, t)) * (1 - g), .0, .45, stones=FIELD); c = mix(c, c * .72, smooth(.12, .46, t) * F(.8)); H = H + mid * F(.003) + smooth(.25, .6, t) * F(.040)
+    H, c = pebbles(cv, H, c, 90, .018, .058, 42, np.exp(-((t - .36) / .12) ** 2), .66, FIELD, mossy=.55); m = smooth(.38, .52, t + .10 * cv.band(28, .09)) ; H = H + m * F(.012); c = mix(c, green(cv, 81), m); H, c = pebbles(cv, H, c, 26, .03, .085, 43, np.exp(-((t - .52) / .08) ** 2), .60, FIELD, mossy=.8)
     dr = Draw(cv); leaves(cv, dr, 190, 51, where=(1 - g) * (.3 + .7 * smooth(.05, .35, t))); twigs(cv, dr, 6, 57); H, c = litter(cv, H, c, dr); H, c = litter(cv, H, c, lush(cv, 52, 1.05, smooth(.44, .66, t)), .010); dr = Draw(cv); herbs(cv, dr, 420, 54, smooth(.5, .72, t)); H, c = litter(cv, H, c, dr, .013); c = mix(c, c * np.array([.86, .80, .92], F), smooth(.44, .60, t)); return Ground(cv, H, c, (.35 * (1 - g)).astype(F), .04, thin=smooth(.44, .60, t) * F(.45))
 
 
