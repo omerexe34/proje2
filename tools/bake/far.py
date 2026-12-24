@@ -14,6 +14,7 @@ from noise import cells, fbm, rand, step  # noqa: E402
 from trace import Scene, light  # noqa: E402
 
 import farkit as F  # noqa: E402
+import far_stone as STONES  # noqa: E402
 from farkit import WALL, ROOF, LAND, LEAF, STONE, METAL, FLAT, GLOW, PLAIN, GLASS  # noqa: E402,F401
 ROOFS = ['#b9593a', '#c46a45', '#a84f38', '#bf7a55', '#9c5a46']
 
@@ -156,11 +157,12 @@ def mardin(g):
     land = lambda x, y: np.maximum(hill(x, y), 2 + 7 * fbm(xy(x, y), 1 / 900, 3, seed=4) + 230 * step(np.hypot(x - 9500, y + 500) , 5200, 2600) * fbm(xy(x, y), 1 / 1500, 4, seed=5) ** 2)
     g.land(land, -500, 1100, -1300, 1300, 16, '#a8976a'); g.plain = lambda P: land(P[:, 0], P[:, 1]) < 11
     X = np.concatenate([np.arange(1100, 3000, 60), np.arange(3000, 14000, 300)]); Y = np.arange(-9000, 9001, 300); gx, gy = np.meshgrid(X, Y); Z = land(gx.ravel(), gy.ravel()).reshape(gx.shape); P = np.stack([gx, gy, Z], -1).astype(np.float32); a, b, c, d = P[:-1, :-1], P[:-1, 1:], P[1:, 1:], P[1:, :-1]; g.tri(np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3)]), '#a8976a', LAND)
-    pal = ['#e0c193', '#d8b684', '#e7cda4', '#cfa873', '#dcbd90', '#e9d3ae', '#c99f6c']; town(g, land, (-300, 430, -700, 700), pal, 3, 13, tall=(5, 11), roofs=0., green=.12, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
+    pal = ['#e0c193', '#d8b684', '#e7cda4', '#cfa873', '#dcbd90', '#e9d3ae', '#c99f6c']; STONES.slope(g, land, (-300, 430, -700, 700), pal, 3, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
     r = np.random.default_rng(3); T = np.column_stack([r.uniform(200, 3200, 5200), r.uniform(-2600, 1800, 5200)]); T = T[fbm(T, 1 / 240, 3, seed=9) > .55]; g.trees(np.column_stack([T, land(T[:, 0], T[:, 1])]), r.uniform(2.2, 4.6, len(T)), '#6f7a45', 4)
-    for i, (x, y) in enumerate([(1500, -420), (2300, 380), (2700, -1100), (4200, 200), (3500, 1300)]): q = lambda u, v: np.where(np.hypot(u - x, v - y) < 150, 6., 0.); town(g, lambda u, v: land(u, v) + 0 * u, (x - 150, x + 150, y - 150, y + 150), pal, 20 + i, 19, tall=(4, 7), roofs=.1, green=.45)
+    V = [(1560, -372, 135), (2350, 330, 120), (2850, -1050, 130), (4300, 260, 150), (3600, 1350, 140)]; S = [STONES.village(g, land, x, y, R, 20 + i) for i, (x, y, R) in enumerate(V)]; roads = [STONES.grid(q, x - R * 1.5, x + R * 1.5, y - R * 1.5, y + R * 1.5, 3.) for q, (x, y, R) in zip(S, V)]
+    W = [[(520, 60), (900, -150), (1300, -250), (1470, -340)], [(520, 60), (1050, 120), (1700, 330), (2250, 330)], [(1640, -330), (2050, -60), (2290, 250)], [(1650, -440), (2100, -700), (2720, -1010)], [(2450, 340), (3300, 250), (4180, 250)], [(2430, 400), (2900, 850), (3480, 1300)], [(1100, 700), (1700, 330)], [(900, -150), (1200, -800), (2100, -1500)]]; tracks = [STONES.grid([STONES.line(w, 3.) for w in W], 450, 4400, -1700, 1700, 4.)]
     for x, y, s_ in ((250, 120, .62), (330, -260, .55)): z = float(land(np.array([x]), np.array([y]))[0]); g.lathe(x, y, z, [(3.2 * s_, 0), (3 * s_, 26 * s_), (3.8 * s_, 27 * s_), (3.8 * s_, 29 * s_), (2.3 * s_, 29.4 * s_), (2.2 * s_, 40 * s_), (2.6 * s_, 40.4 * s_), (1.6 * s_, 47 * s_), (0, 50 * s_)], '#dcbf92', STONE, 18, .2)
-    return dict(eye=(0, 0, 196), haze=8200., fields=True)
+    return dict(eye=(0, 0, 196), haze=8200., ground=STONES.fields(V, roads, tracks))
 
 
 def liman(g, yard=False):
@@ -217,11 +219,11 @@ def midyat(g):
     terr = lambda x, y: np.where((x > 420) & (land(x, y) > 14), land(x, y) - ((land(x, y) / 7.) % 1 - .5) * 4.2 * (fbm(xy(x, y), 1 / 260, 2, seed=76) > .47), land(x, y))
     g.land(terr, -500, 3000, -1700, 1700, 15, '#a3946a')
     X = np.concatenate([np.arange(3000, 6000, 150), np.arange(6000, 16000, 350)]); Y = np.arange(-9000, 9001, 300); gx, gy = np.meshgrid(X, Y); Z = land(gx.ravel(), gy.ravel()).reshape(gx.shape); P = np.stack([gx, gy, Z], -1).astype(np.float32); a, b, c, d = P[:-1, :-1], P[:-1, 1:], P[1:, 1:], P[1:, :-1]; g.tri(np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3)]), '#a8976a', LAND)
-    pal = ['#e5cba3', '#dcbf94', '#ead6b4', '#d3b081', '#e0c59c', '#eddcbd', '#cda878']; town(g, land, (-300, 430, -700, 700), pal, 73, 13, tall=(5, 11), roofs=0., green=.14, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
-    town(g, land, (820, 1560, -260, 640), pal, 77, 21, keep=.93, tall=(7, 15), roofs=0., green=.12, where=lambda x, y: np.clip((land(x, y) - 62) / 34, 0, 1), wood=.10); town(g, land, (1240, 1800, -700, -160), pal, 79, 22, keep=.7, tall=(5, 10), roofs=0., green=.3, where=lambda x, y: np.clip((land(x, y) - 58) / 30, 0, 1), wood=.10)
+    pal = ['#e5cba3', '#dcbf94', '#ead6b4', '#d3b081', '#e0c59c', '#eddcbd', '#cda878']; STONES.slope(g, land, (-300, 430, -700, 700), pal, 73, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
+    STONES.hill(g, land, (760, 1900), (-760, 700), 66, 300, pal, 77); up = lambda x, y: float(land(np.array([x]), np.array([y]))[0]); STONES.medrese(g, 1010, 268, up(1010, 268) + 1, -math.pi / 2 + .12); STONES.medrese(g, 1062, 40, up(1062, 40) + 1, -math.pi / 2 - .10, '#e6cfa6', .8)
     r = np.random.default_rng(74); T = np.column_stack([r.uniform(200, 3400, 7600), r.uniform(-2400, 2000, 7600)]); T = T[fbm(T, 1 / 240, 3, seed=78) > .53]; g.trees(np.column_stack([T, land(T[:, 0], T[:, 1])]), r.uniform(2.2, 4.6, len(T)), '#76804c', 14)
     for x, y, s_ in ((1120, 190, 1.25), (1210, 60, .9), (980, 330, .8), (290, -120, .5)): z = float(land(np.array([x]), np.array([y]))[0]); g.lathe(x, y, z, [(3.2 * s_, 0), (3 * s_, 26 * s_), (3.8 * s_, 27 * s_), (3.8 * s_, 29 * s_), (2.3 * s_, 29.4 * s_), (2.2 * s_, 40 * s_), (2.6 * s_, 40.4 * s_), (1.6 * s_, 47 * s_), (0, 50 * s_)], '#dfc598', STONE, 18, .2)
-    return dict(eye=(0, 0, 172), haze=5600., fields=True, mist=(320., 30.), tint=(1.06, 1., .94))
+    return dict(eye=(0, 0, 172), haze=5600., fields=True, mist=(150., 27., '#ead2d0'), tint=(1.06, 1., .94))
 
 
 def tersane(g): return liman(g, True)
@@ -249,6 +251,10 @@ def surface(look, S, P, N, t, bary, cfg={}, px=None):
         z = c[w] * (.87 + .26 * n[w]) * (1 - .14 * step(v, 2.6, .2) * step(fbm(P[w], 1 / 2.3, 2, seed=3), .35, .65))[:, None]; base = z.copy(); fr = frame & ~blank; z[fr] = z[fr] * .35 + .42; g = win & ~shut & ~blank; z[g] = lin('#2b3841') * (.45 + 1.1 * no[g][:, None]); cur = g & (no < .22); z[cur] = z[cur] * .4 + lin('#a9a59b') * .45; s = shut & ~blank; z[s] = z[s] * .5; sill = (fu < wide + .10) & (fv > .82) & (fv < .87) & on_ & ~blank; z[sill] *= .72; mean = np.where(blank[:, None], base, base * .84 + lin('#2b3841') * .13); c[w] = mean * (1 - f) + z * f
         if look.lit:
             warm = np.stack([lin(a) for a in ('#ffab52', '#ffbf72', '#ffd9a0', '#ff9a48', '#cfe2ff')])[np.minimum((no * 977 % 1 * 5.2).astype(int), 4)]; j = win & ~blank & (no < look.lit); amt = (.45 + 1.3 * (no * 331 % 1) ** 2)[:, None] * .80; glow[w] += np.where(j[:, None], warm * amt, 0) * f + np.where(blank, 0, .24 * look.lit * .75)[:, None] * lin('#ffb566') * (1 - f)
+    w = np.nonzero(k == STONES.HOUSE)[0]
+    if len(w): c[w] = STONES.shade(c[w], q[w], R[t[w]], n[w], px[w], P[w])
+    w = np.nonzero(k == STONES.TERRACE)[0]
+    if len(w): c[w] *= .78 + .44 * n[w]
     w = np.nonzero(k == GLOW)[0]; glow[w] = c[w] * 1.6
     w = np.nonzero(k == ROOF)[0]
     if len(w):
@@ -331,7 +337,10 @@ def trace(look, S, sc, o, d, cfg, seed, ns=3, na=7):
     k = np.nonzero(hit)[0]
     if len(k):
         out[k] = solid(k, o[k], d[k], t[k], far[k], seed); f, a = haze(cfg, look, far[k], d[k]); dep[k] = far[k]
-        if 'mist' in cfg: D, H = cfg['mist']; z = o[k, 2] + d[k, 2] * far[k]; e = o[k, 2] - z; e = np.where(np.abs(e) < 1, np.where(e < 0, -1., 1.), e); f = 1 - (1 - f) * np.exp(-(far[k] / D) * (H / e) * (np.exp(-np.maximum(z, 0) / H) - np.exp(-o[k, 2] / H)) * (.45 + 1.1 * fbm(np.column_stack([o[k, :2] + d[k, :2] * far[k][:, None], 0 * z]).astype(np.float32), 1 / 520, 3, seed=9)))[:, None]
+        if 'mist' in cfg:
+            D, H = cfg['mist'][:2]; z = o[k, 2] + d[k, 2] * far[k]; e = o[k, 2] - z; e = np.where(np.abs(e) < 1, np.where(e < 0, -1., 1.), e); m = 1 - np.exp(-(far[k] / D) * (H / e) * (np.exp(-np.maximum(z, 0) / H) - np.exp(-o[k, 2] / H)) * (.45 + 1.1 * fbm(np.column_stack([o[k, :2] + d[k, :2] * far[k][:, None], 0 * z]).astype(np.float32), 1 / 520, 3, seed=9)))[:, None]
+            if len(cfg['mist']) > 2: out[k] = out[k] * (1 - m) + lin(cfg['mist'][2]) * look.power * m
+            else: f = 1 - (1 - f) * (1 - m)
         out[k] = out[k] * (1 - f) + a * f; sky[k] = 0
     k = np.nonzero(wat)[0]
     if len(k): f, a = haze(cfg, look, tw[k], d[k]); out[k] = water(cfg, look, S, sc, o[k], d[k], tw[k], solid, seed) * (1 - f) + a * f; sky[k] = 0; dep[k] = -tw[k]

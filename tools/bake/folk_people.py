@@ -409,11 +409,11 @@ setattr(W, 'shalvar', shalvar)
 TEYZE = dict(build=Build(height=1.55, **{**CA.WOMAN, 'shoulder': .94, 'waist': 1.36, 'chest': 1.20, 'hip': 1.32, 'neck': 1.05, 'limb': 1.16, 'hand': 1.14, 'bust': 1.20}, fat=1.05, stoop=5), short=(.84, -.060),
              face=Face(woman=1, age=.80, brow=1.7, jaw=1.06, skin='#d2997a', hair='#54443a', style='none', hat='scarf', hatc=('#ddd0b6', '#c8344c', '#2f7f86', '#d9822f'), full=1.9, nose=1.28, open=.40, smile=.42, seed=9, size=1.40), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#e4d8c2', '#c9a184'), rib=.0004, toes=1, slipper=('#2a9a94', '#17615f', '#8fd0c4'),
              wear=[dict(kind='trousers', cut=dict(ease=.030, leg=((0, .136), (.5, .144), (1, .136), (1.4, .118), (1.66, .068), (2, .056)), cuff=1.74, waist=.13), col=('shalvar', {}), tris=1500, floor=.38, long=1.12, around=1.05, soft=4e-6, pins='waist cuff=900,.03', dens=.95),
-                   dict(kind='top', cut=dict(ease=.026, hem_=-.10, cuff=.40, sleeve=((0, .080), (1, .070), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .196, .172, .224), (.1, .204, .158, .212), (.3, .180, .134, .180), (.45, .108, .104, .148)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.08, end=.12)), front=.165, tris=260, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
-                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.90, sleeve=((0, .088), (1, .074), (1.6, .064), (1.84, .048), (2, .046)), neck=(.530, .26, .088, .084), body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('cardigan', dict(color='#a03c50', hem=-.170, end=.50, body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)])), post=knit_post, tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
+                   dict(kind='top', cut=dict(ease=.026, hem_=-.10, cuff=.40, sleeve=((0, .080), (1, .070), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .196, .172, .224), (.1, .204, .158, .212), (.3, .180, .134, .180), (.45, .108, .104, .148)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.08, end=.12)), front=.165, tris=330, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
+                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.90, sleeve=((0, .088), (1, .073), (1.6, .062), (1.84, .044), (2, .039)), neck=(.530, .26, .088, .084), body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('cardigan', dict(color='#a03c50', hem=-.170, end=.50, body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)])), post=knit_post, tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
              tris=dict(hat=1750, leg=300, slipper=460),
              human=dict(sex='f', age=66, muscle=.35, weight=.80, height=1.55, look=dict(cheek_volume=.65, head_fat=.62, head_round=.45, head_age=.30, nose_scale_horiz=.28, nose_volume=.30, nose_hump=.10, eye_scale=.60, mouth_scale_horiz=.1, mouth_angles_up=.25, neck_double=.42, eye_bag=.30, mouth_laugh_lines_out=.20), mood={'mouth-corner-puller': .40, 'mouth-compression': .25, 'eye-slit': .10, 'eyebrows-up': .15}), faces=dict(shout={'mouth-elevation': .55, 'mouth-upward-retraction': .60}),          # (a smile would part her lips)
-             soften=.25, skin=dict(tone='#d8a987', hair='#7a6c60', brows=dict(thick=.85, density=1.1), scalp=1., wrinkles=.62, red=1.45, blotch=.25, spots=.05, lips=1.2, seed=6, shade=.10), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.12, arm=1.10, sleeve=.50,
+             soften=.25, skin=dict(tone='#d8a987', hair='#7a6c60', brows=dict(thick=.85, density=1.1), scalp=1., wrinkles=.50, red=1.35, blotch=.25, spots=.05, lips=1.2, seed=6, shade=.10), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.12, arm=1.10, sleeve=.50,
              bind=dict(fingers=[(8, 12, 7), (9, 12, 7), (11, 14, 8), (14, 17, 10)], spread=(-9, -2, 7, 17), thumb=(-12, -6, 4, 1)), skin_tris=dict(head=3700, arm=1750), wrist=.13)
 
 
@@ -422,6 +422,7 @@ class Teyze(Figure3):
     def under(s, name, p):
         """The trousers are drawn 3 cm behind their place as far down as a hand below the hems: no fold of theirs comes through blouse or cardigan, not even with a raised knee."""
         if name == 'trousers': p.near = .05; return .029 * step(s.HEM - .16, s.HEM - .07, (p.Q['P'][:, 2] - s.hz) / s.k)
+        if name == 'top' and s.INNER(): p.near = .14                                  # the front edges of the cardigan swing aside with a raised knee
         return Figure3.under(s, name, p)
     def head(s):
         f, lo, hi, col, q = s.hat(); s.hat_f = f; A, T = mesh(f, V(*lo) + s.a.HJ, V(*hi) + s.a.HJ, .0036); T = T[~f.under(A)[T].all(1)]; i, T = np.unique(T, return_inverse=True); A, T = A[i], T.reshape(-1, 3); Q = q(A); s.add('hat', A, T, Q, col, s.d['tris'].get('hat', 900), dens=s.d.get('hat_dens', 1.25), keep=f.keep(Q)); s.over()
@@ -470,7 +471,7 @@ def lying(part, soft=.013, k=36, crest=.004):
 def yemeni(a, below=None):
     """Printed cotton scarf: close round the head, crossed and knotted under the chin, two ends in front. Behind it falls from the neck over the shoulders and lies as a flat, soft point on
     the garment `below`. A strip of hair shows above the forehead."""
-    dist = a.fine_head()[3]; body = a.fig.J1['head']; kk = 1.205 / a.g; old = lambda P: (np.asarray(P, float) - V(body[0], 0, body[2])) / 1.205; on = lying(below); SL, AP, T0 = .92, -.238, .0085
+    dist = a.fine_head()[3]; body = a.fig.J1['head']; kk = 1.205 / a.g; old = lambda P: (np.asarray(P, float) - V(body[0], 0, body[2])) / 1.205; on = lying(below); SL, AP, T0 = 1.30, -.262, .0085
     def front(o): return np.interp(o[:, 0], [-.12, -.04, .02, .060], [-.40, -.150, -.070, -.030])
     def vee(o): return AP + SL * (np.sqrt(o[:, 1] ** 2 + .022 ** 2) - .022) - .25 * step(.0, .05, o[:, 0])      # two straight sides that meet in a round point
     def over(o): return np.minimum(o[:, 2] - front(o), (o[:, 2] - vee(o)) * .74)
@@ -479,7 +480,7 @@ def yemeni(a, below=None):
     def lay(P, o):
         """The part that lies on the shoulders and the back: a thin cloth with long soft folds from the neck to the point."""
         g = np.full(len(P), .5, float); i = np.nonzero((o[:, 2] < .02) & (over(o) > -.03) & (o[:, 0] < .10))[0]
-        if len(i): h, far = on(np.asarray(P)[i]); u = np.arctan2(o[i, 1], .035 - o[i, 2]); s_ = step(.0, -.06, o[i, 2]); fo = (.0030 * np.cos(u * 11 + .8 * np.sin(o[i, 2] * 30)) + .0016 * np.cos(u * 23 + 2)) * s_ * step(-.002, .030, over(o[i])); g[i] = np.maximum(np.maximum((h - T0) / 1.205 - fo, -(h + .010) / 1.205), (far - .030) / 1.205)
+        if len(i): h, far = on(np.asarray(P)[i]); u = np.arctan2(o[i, 1], .035 - o[i, 2]); s_ = step(.0, -.06, o[i, 2]); fo = (.0030 * np.cos(u * 11 + .8 * np.sin(o[i, 2] * 30)) + .0016 * np.cos(u * 23 + 2)) * s_ * step(-.002, .030, over(o[i])); g[i] = np.maximum(np.maximum((h - T0 * (.5 + .5 * step(.0, .022, over(o[i])))) / 1.205 - fo, -(h + .010) / 1.205), (far - .030) / 1.205)
         return g
     def f(P):
         q = AR(a.local(P)); x, z = q[:, 0], q[:, 2]; y = np.abs(q[:, 1]); az = np.arctan2(q[:, 1], x); sk = dist(P) / a.g; o = AR(old(P)); hull = smin(sk, ellipsoid(q, (.002, 0, .066), (.088, .076, .088)), .030); hull = smin(hull, capsule(q, (.030, 0, -.040), (.052, 0, -.052), .040, .030), .030)

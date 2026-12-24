@@ -73,6 +73,10 @@ def fine_rest(which):
     J = joints(R_)[0]; tr, tp, Wt, Wj = get('cut'); D = get(which); W = Wt if which == 'trousers' else Wj; X = unlbs(D.x, D.f.B @ W, fk(J, D.stance))
     if R_.top.get('race'):                          # race clothes: the simulation gives the fall, the folds are modelled on it (a slim cut has no spare cloth to make its own)
         on = step(0, 1, smooth_f(D.f, (D.f.C @ (np.nan_to_num(D.m.key('kind')) != (1 if which == 'top' else 9)).astype(float)), 6)); E_ = D.f.Q; k = R_.top.get('pleat', 1.0) if which == 'top' else R_.bottom.get('pleat', 1.0); X = X + quad_normals(np.stack([smooth_f(D.f, X[:, a], 14) for a in range(3)], 1), E_) * (on * k * loose_folds(which, D))[:, None]
+    if which == 'trousers':                          # the lap: between belly and thighs the simulated cloth lies in hard folds over each other, like paper; there it runs softly from one thigh to the other
+        P0 = D.f.C @ D.m.V; b = base()[3]; z = (P0[:, 2] - b.h[2]) / b.s; w = smooth_f(D.f, step(-.030, .015, P0[:, 0] / b.s) * step(-.250, -.170, z) * step(.17, .13, np.abs(P0[:, 1]) / b.s) * step(.10, .04, z), 30)[:, None]; M = fk(J, D.stance); Y = lbs(X, D.f.B @ W, M); Y0 = Y
+        for _ in range(26): Y = Y + (np.stack([smooth_f(D.f, Y[:, a], 14) for a in range(3)], 1) - Y) * w
+        log('lap: smoothed by up to mm', round(float(np.linalg.norm(Y - Y0, axis=1).max()) * 1000, 1)); X = unlbs(Y, D.f.B @ W, M)
     if which == 'top' and folding(): on = (D.f.C @ (np.nan_to_num(D.m.key('kind')) == 1).astype(float))[:, None]; Y = np.stack([smooth_f(D.f, X[:, k], 60) for k in range(3)], 1); X = X + (Y - X) * on; X = X + quad_normals(X, D.f.Q) * on * folds(D)[:, None]
     return D, W, X, quad_normals(X, D.f.Q)
 
@@ -222,19 +226,19 @@ def bake_trousers():
     def design(c): c.b_cuff = R_.bottom['cuff'] * c.s; return PN.DESIGN[WHO](c)
     def cover(X, W, b, J):
         lo_ = get('part_top')['low']; Y, WY, QY = lo_; nq = len(tp.m.Q)
-        if R_.name == 'baran':                          # the seat under the tail of the shirt bends like the shirt, so it stays inside in every pose
-            from scipy.spatial import cKDTree
-            nv = len(tp.m.V); d, i = cKDTree(Y[:nv]).query(X, k=4); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = (step(-.128, -.090, X[:, 2] - J['hips'][2]) * step(.05, -.03, X[:, 0]))[:, None]; W += q * (np.einsum('nk,nkj->nj', g, WY[:nv][i]) - W)
-        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, **(dict(poses=[*DR.RANGE, *DR.TRICKS], deep=.030, even=True) if R_.top.get('race') else {}), far=lambda P: (R_.top.get('under', .052) if R_.top.get('race') else .032 if not R_.fat else .058) - (R_.top.get('under', .052) - .018 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
-        if R_.top.get('race'):                          # the cut edge inside the jersey can be seen from behind in a superman: no zigzag, an even line
+        # under the top nobody sees the trousers: there they lie close to its inside in the riding stance and bend like it, so they stay inside in every pose
+        from scipy.spatial import cKDTree; from rider_a_top import smoother
+        ft = get('fine_top'); M = fk(J, get('trousers').stance); y = lbs(ft['X'], ft['W'], M); ny = unit(smoother(ft['Q'], len(y))(quad_normals(y, ft['Q']), 24)); x = lbs(X, W, M); hs = DR.hem_height(X, Y[:len(tp.m.V)], tp.hemloop); tree = cKDTree(y); on = np.where(hs > -.012)[0]; E_ = np.concatenate([tr.m.Q[:, [k, (k + 1) % 4]] for k in range(4)]); dg = np.maximum(np.bincount(E_.ravel(), minlength=len(X)), 1); need = step(-.010, .014, hs); mean = lambda v: (np.bincount(E_[:, 0], v[E_[:, 1]], len(v)) + np.bincount(E_[:, 1], v[E_[:, 0]], len(v))) / dg
+        for r_ in range(4):
+            d, i = tree.query(x[on], k=16); s_ = np.einsum('nkj,nkj->nk', x[on][:, None] - y[i], ny[i]); s_ = np.where(d < d[:, :1] + .012, s_, -1).max(1); n_ = np.zeros((len(X), 3)); n_[on] = unit(ny[i[:, :6]].mean(1)); v = np.zeros(len(X)); v[on] = np.clip(s_ + .0065, 0, .06) * (d[:, 0] < .07) * need[on]; v = np.maximum(v, mean(np.maximum(v, mean(v)))); x -= n_ * v[:, None]
+            log('trousers under the top: stood out by up to mm', round(float(v.max()) * 1000, 1), 'points', int((v > .001).sum()))
+        d, i = tree.query(x, k=8); g = 1 / (d + .004) ** 2; g /= g.sum(1, keepdims=True); q = step(-.004, .034, hs)[:, None]; W += q * (np.einsum('nk,nkj->nj', g, ft['W'][i]) - W); W /= W.sum(1, keepdims=True); X[:] = unlbs(x, W, M)
+        out = DR.tuck(X, W, tr.m.Q, Y[:len(tp.m.V)], QY[:nq], WY[:len(tp.m.V)], J, tp.hemloop, poses=[*DR.RANGE, *DR.TRICKS], deep=.030, even=True, far=lambda P: (R_.top.get('under', .052) if R_.top.get('race') else .032 if not R_.fat else .058) - (R_.top.get('under', .052) - .018 if R_.top.get('race') else .020 if not R_.fat else .012) * step(*((-.020, .045) if R_.pads else (.015, .080)), P[:, 0]), log=log)
+        if True:                                        # the cut edge inside the jersey can be seen from behind in a superman: no zigzag, an even line
             P, gone = out; e = np.sort(np.concatenate([tr.m.Q[~gone][:, [i, (i + 1) % 4]] for i in range(4)]), 1); e, c_ = np.unique(e, axis=0, return_counts=True); e = e[(c_ == 1) & (P[e[:, 0], 2] > J['hips'][2] - .30)]; dg = np.bincount(e.ravel(), minlength=len(P))
             ev = lambda A: np.where((dg > 0)[:, None], .5 * A + .5 * np.stack([np.bincount(e[:, 0], A[e[:, 1], a], len(A)) + np.bincount(e[:, 1], A[e[:, 0], a], len(A)) for a in range(A.shape[1])], 1) / np.maximum(dg, 1)[:, None], A)
             for _ in range(24): P = ev(P); W[:] = ev(W)          # the weights too: otherwise the edge is even at rest and tears into spikes with stretched legs
             out = P, gone
-        if R_.name in ('kaan', 'baran'):                # the front of the waistband follows the hips: with a raised thigh it would stand out over the shirt like a flap
-            i, P, (lo, hi) = BONES.index('hips'), out[0], {'kaan': (-.069, -.019), 'baran': (-.11, -.05)}[R_.name]; q = step(lo, hi, P[:, 2] - J['hips'][2]) * step(-.02, .02, P[:, 0])
-            for t in ('thighR', 'thighL'): k = BONES.index(t); w = W[:, k] * q; W[:, k] -= w; W[:, i] += w
-        if R_.name == 'baran': P = out[0]; z = P[:, 2] - J['hips'][2]; P[:, 0] += .014 * step(-.130, -.096, z) * step(-.016, -.040, z) * step(.125, .055, np.abs(P[:, 1])) * step(-.03, -.10, P[:, 0])          # the seat of the trousers stays under the hem of the shirt when he crouches
         if R_.bottom.get('knee'):                       # guards from the garage sit tight over the knee: no fold may stand out further than this below them
             from rider_a_cast import pad_zone
             P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); log('cloth off the knee, mm', np.round(np.percentile(d[z > 0], [10, 50, 75, 90, 100]) * 1000, 1)); P -= g * (np.maximum(d - R_.bottom['knee'], 0) * step(-.060, .020, z))[:, None]; out = P, gone
