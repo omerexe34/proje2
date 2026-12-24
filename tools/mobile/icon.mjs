@@ -14,7 +14,7 @@ const put = (f, ...a) => { fs.mkdirSync(path.dirname(f), { recursive: true }); i
 fs.mkdirSync(TMP, { recursive: true });
 
 if (!process.argv.includes('--keep') || !fs.existsSync(RIDER)) {
-  execFileSync('node', ['tools/mobile/riderpic.mjs', RIDER, 'yaw=36', 'dist=5.0', 'size=1800', 'kit=jersey:kutup,gloves:kutup'], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync('node', ['tools/mobile/riderpic.mjs', RIDER, 'yaw=36', 'dist=5.0', 'size=1800', 'kit=jersey:kutup,gloves:kutup', 'bike=t'], { cwd: ROOT, stdio: 'inherit' });
 }
 // Nose up as in a jump, cut to the drawn part
 const CUT = path.join(TMP, 'cut.png'); im(RIDER, '-background', 'none', '-rotate', '-14', '-trim', '+repage', CUT);
