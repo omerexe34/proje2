@@ -108,6 +108,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     BK.reflect = M.mirror if key in MINE else _plain
     if key == 'gates': E.passage(names)
+    if key == 'kickers': E.rideover(names)
     if key in MINE:
         for m in ms:
             lighter(m)
@@ -118,7 +119,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else 1))
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
-        with KP.no_backs(): return bake_many([KP.closed(m) for m in ms], look, w, h, **kw)
+        with KP.no_backs(): return bake_many([KP.closed(m, m.name == 'flower_stand') for m in ms], look, w, h, **kw)
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 
