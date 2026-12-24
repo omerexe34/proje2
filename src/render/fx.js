@@ -195,18 +195,20 @@ export function gearGeometry() {
 }
 // Gears to collect: polished gold with a light of its own (looks the same on every map), a glint that runs over it, and a soft glow behind
 const SIZE = new THREE.Vector3(0.6, 0.6, 0.6);
+// One that was missed comes towards the eye and would fill the picture for a moment: from the rider's place on back to the camera it gets smaller and is gone
+const NEAR = 'float near() { return smoothstep( 1.5, 4.2, distance( instanceMatrix[3].xyz, cameraPosition ) ); }';
 export class Pickups {
   constructor(world, track) {
     this.track = track; this.world = world; this.t = 0; this.max = Math.max(1, Math.min(track.gears.length, 60)); const uni = { ...U, uT: { value: 0 } };
-    this.mat = new THREE.ShaderMaterial({ fog: false, toneMapped: false, uniforms: uni, vertexShader: `varying vec3 vN, vP; varying float vK;
-      void main(){ vec4 w = instanceMatrix * vec4( position, 1.0 ); vN = mat3( viewMatrix ) * mat3( instanceMatrix ) * normal; vP = position; vK = instanceMatrix[3].x; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    this.mat = new THREE.ShaderMaterial({ fog: false, toneMapped: false, uniforms: uni, vertexShader: `varying vec3 vN, vP; varying float vK; ${NEAR}
+      void main(){ vec4 w = instanceMatrix * vec4( position * near(), 1.0 ); vN = mat3( viewMatrix ) * mat3( instanceMatrix ) * normal; vP = position; vK = instanceMatrix[3].x; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `varying vec3 vN, vP; varying float vK; uniform float uTime;
       void main(){ vec3 n = normalize( vN ); if( ! gl_FrontFacing ) n = - n; float r = length( vP.xy ), u = n.y * 0.62 + n.x * - 0.30 + 0.22 + vP.y * 1.5 * step( 0.6, n.z ), h = smoothstep( - 0.75, 0.05, u ), s = smoothstep( 0.02, 0.62, u );
         vec3 c = mix( vec3( 0.42, 0.17, 0.02 ), vec3( 0.93, 0.56, 0.06 ), h ); c = mix( c, vec3( 1.0, 0.86, 0.34 ), s ); c = mix( c, vec3( 1.0, 0.98, 0.86 ), smoothstep( 0.70, 0.92, u ) ); c += vec3( 0.30, 0.20, 0.05 ) * pow( 1.0 - abs( n.z ), 3.0 );
         c *= 1.0 - 0.38 * smoothstep( 0.010, 0.003, abs( r - 0.168 ) ) * step( 0.6, n.z ); float g = fract( ( vP.x + vP.y ) * 0.9 - uTime * 0.55 + vK * 0.07 ); c += vec3( 1.0, 0.95, 0.7 ) * 0.55 * smoothstep( 0.07, 0.0, abs( g - 0.5 ) ) * step( 0.6, n.z );
         gl_FragColor = vec4( c, 1.0 ); }` });
     this.mesh = new THREE.InstancedMesh(gearGeometry(), this.mat, this.max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
-    this.halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.72), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: uni, vertexShader: `varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; vec4 v = viewMatrix * vec4( instanceMatrix[3].xyz, 1.0 ); v.xy += position.xy; v.z -= 0.15; gl_Position = projectionMatrix * v; }`, fragmentShader: `varying vec2 vU; void main(){ float r = length( vU ), a = pow( max( 0.0, 1.0 - r ), 2.2 ); gl_FragColor = vec4( vec3( 1.0, 0.72, 0.22 ) * a * 0.42, 1.0 ); }` }), this.max); this.halo.frustumCulled = false; this.halo.renderOrder = 70; this.halo.instanceMatrix = this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.scene.add(this.mesh, this.halo);
+    this.halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.72), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: uni, vertexShader: `varying vec2 vU; ${NEAR} void main(){ vU = uv * 2.0 - 1.0; vec4 v = viewMatrix * vec4( instanceMatrix[3].xyz, 1.0 ); v.xy += position.xy * near(); v.z -= 0.15; gl_Position = projectionMatrix * v; }`, fragmentShader: `varying vec2 vU; void main(){ float r = length( vU ), a = pow( max( 0.0, 1.0 - r ), 2.2 ); gl_FragColor = vec4( vec3( 1.0, 0.72, 0.22 ) * a * 0.42, 1.0 ); }` }), this.max); this.halo.frustumCulled = false; this.halo.renderOrder = 70; this.halo.instanceMatrix = this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.scene.add(this.mesh, this.halo);
   }
   update(dt, taken, camX) {
     this.t += dt; const G = this.track.gears; let k = 0; for (let i = 0; i < G.length && k < this.max; i++) { const g = G[i]; if (g.x < camX - 12 || g.x > camX + 60 || taken.has(g.id)) continue; _mm.makeRotationY((this.face || 0) + 0.55 * Math.sin(this.t * 1.9 + i * 0.55)).scale(SIZE); _mm.setPosition(g.x, g.y + 0.06 * Math.sin(this.t * 2.6 + i * 0.7), g.z || 0); this.mesh.setMatrixAt(k++, _mm); }
