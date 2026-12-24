@@ -10,12 +10,14 @@ All of them stand on z = 0, centre at x = 0. The bike uses y = -0.4 … 0.4; not
 """
 import argparse, math, os, pickle, sys, time
 from contextlib import contextmanager
+from functools import partial
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image, ImageDraw
 from bake import ROOT, Look, bake, bake_many, lin, save_kit, show
 from shape import B, Mesh, arch_pts
 from surf import C, Mat, mix, sample, sat, sc, weather
+from tread import tread_plate
 from noise import cells, fbm, rand, step, courses
 import houses as H, surf as S, lettering as T
 
@@ -516,14 +518,7 @@ def container_open():
 
 
 # ==================================================================================================== steel ramp, tread plate
-def tread(name, color='#70767a', rust=.5, seed=0, tint=0.0, pitch=.062, polish=1.0, w=1.2, line=0.0):
-    """Tread plate: raised lens pattern, polished where the tyres run (around y = line), rusty towards the borders (w = half width)."""
-    base = C(color)
-
-    def f(q):
-        s = seed * 13 + 1; x, y = q.x, q.y; i, j = np.floor(x / pitch), np.floor(y / pitch); fx, fy = (x / pitch - i - .5) * pitch, (y / pitch - j - .5) * pitch; sg = np.where((i + j) % 2 == 0, 1.0, -1.0); a = (fx * sg + fy) * .7071; b_ = (fy - fx * sg) * .7071; lens = step((a / .036) ** 2 + (b_ / .0105) ** 2, 1.0, .35) * (np.abs(q.NG[:, 2]) > .3); fi = q.fbm(60, 2, .5, s); mid = q.fbm(3.3, 4, .6, s + 1); big = q.fbm(.7, 3, .6, s + 2); wn = np.exp(-((y - line) / .5) ** 2) * polish * step(q.fbm((.7, 5, 5), 3, .6, s + 8), .25, .6)
-        c = sc(mix(base * .70, base * 1.08, step(big, .3, .7)), .80 + .40 * mid); c = mix(c, C('#7a5c42') * .9, .34 * step(mid * .5 + big * .5, .46, .66) * (1 - wn)); c = mix(c, C('#a9adb0'), np.clip(lens * (.30 + .55 * wn) + .30 * wn, 0, .8)); h = lens * .0028 + fi * .0002; edge = step(np.abs(y - line), w * .62, w * 1.02); c, h, ru = rusty(q, field(q, s + 3) + q.edge * .06 + .06 * edge + (big - .5) * .18 - .07 * wn - lens * .02 - .042, c, h, rust, fi, .8); ty = tyremarks(q, s); c = sc(c, 1 - .5 * ty); return dict(c=c, h=h, paint=tint * (1 - ru), rough=mix(np.full(q.n, .50, np.float32), .95, np.clip(ru + .5 * (1 - wn), 0, 1)))
-    return Mat(name, f, avg=base * .8, rough=.5, spec=.6)
+tread = partial(tread_plate, decals=decals, prints=tyremarks, rust=RUST)      # tread.py
 
 
 def arc(R, a0, a1, n, x=0.0, z=0.0):
@@ -543,7 +538,7 @@ def container_ramp():
     b = B('container_ramp', 205); pts = arc(4.0, 0, 28, 5); e = pts[-1]; run = (CH - e[1]) / math.tan(math.radians(28)); pts = pts + [(e[0] + run * t, e[1] + (CH - e[1]) * t) for t in (.5, 1)]; Lr = pts[-1][0]; tot = Lr + C20; x0 = -tot / 2; pts = [(x + x0, z) for x, z in pts]; xc = x0 + Lr + C20 / 2; gm = _tag('DİK İNİŞ', 'ramp')
     k = Box('crp', C20, 33, 'LODOS', 'marti', 'MRTİ 296631 8', '22G1', 2, .5, graffiti=[(gm, 'f', -2.1, 2.0, .42, 1.62, 2.0)], org=xc)
     with b.at(x=xc): container(b, k, C20)
-    top = tread('crp_t', seed=5); st = paint('crp_s', '#4f5b63', .9, 34, 0, side='u', age=.7); hz = hazard('crp_h', seed=35); y0, y1 = -1.22, 1.22; xe = pts[-1][0]; plate(b, pts, y0, y1, .012, top, st)
+    top = tread('crp_t', seed=5, rect=(pts[0][0], pts[-1][0], -1.22, 1.22)); st = paint('crp_s', '#4f5b63', .9, 34, 0, side='u', age=.7); hz = hazard('crp_h', seed=35); y0, y1 = -1.22, 1.22; xe = pts[-1][0]; plate(b, pts, y0, y1, .012, top, st)
     zt = lambda x: float(np.interp(x, [q[0] for q in pts], [q[1] for q in pts]))
     for y in (y0, y1 - .06, -.03):                                            # stringers under the plate
         for (xa, za), (xb, zb) in zip(pts, pts[1:]):
@@ -821,7 +816,7 @@ def kicker_wood():
 
 
 def kicker_steel():
-    b = B('kicker_steel', 222); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); st = paint('l_kst', '#c8452e', .8, 44, 0, side='u', age=.7); plate(b, P, y0, y1, .008, over(tread('l_ktr', seed=9, w=1.4), 'l_ktr2', [(chevrons('#f0b83a', 1.8, 3), 't', -.72, 1.05, -.78, 1.02)], seed=62), M.steel, st)
+    b = B('kicker_steel', 222); P = [(x - 1.5, z) for x, z in KICK]; y0, y1 = -1.25, 1.5; zt = lambda x: float(np.interp(x, [p[0] for p in P], [p[1] for p in P])); st = paint('l_kst', '#c8452e', .8, 44, 0, side='u', age=.7); plate(b, P, y0, y1, .008, tread('l_ktr2', seed=9, rect=(P[0][0], P[-1][0], y0, y1), marks=[(chevrons('#f0b83a', 1.8, 3), 't', -.72, 1.05, -.78, 1.02)]), M.steel, st)
     for y in (y0 + .002, .20, y1 - .06): curved_beam(b, P, y, .055, .010, .19, hazard('l_khz', seed=45) if y < -1 else st, st)
     for i in range(3, 13): x, z = P[i]; b.box(x - .02, x + .02, y0 + .06, y1 - .06, z - .07, z - .012, st, 't')
     e = P[-1]; b.tube([(e[0] - .004, y0 - .01, e[1] - .020), (e[0] - .004, y1 + .01, e[1] - .020)], .0195, M.gal, 8, caps=True); legs(b, [-.05, .68, 1.40], [y0 + .09, y1 - .08], lambda x: zt(x) - .17, M.yellow, z1=.15)

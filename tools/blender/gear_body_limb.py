@@ -47,9 +47,17 @@ def joint(cups, span=66.0):
     return make
 
 
+FLAT, SNUG = .72, 3.5                                                           # share of the modelled height that is left above the knitted sleeve; how much tighter both rims are (mm)
+
+
+def snug(ends):
+    """Both ends of the sleeve hug the leg: they are narrower than the rest of it."""
+    a, b = ends; return lambda who, q: -SNUG * np.maximum(sstep(a + 30, a + 6, q[:, 1]), sstep(b - 30, b - 6, q[:, 1]))
+
+
 def pair(name, S, r, weights, **k):
     r.use(.22); r.mesh(edge=None, wall=lambda p: p[0] > E - .5, **k); r.bake(None, name=name); its = {}
-    for d in 'RL': I = Item(None); I.name = f'{name}_{d}'; r.place(I, places=[('leg' + d, TURN, 1, 0, 0, weights(d))]); its[f'{name}_{d}'] = (I, 'Knee')
+    for d in 'RL': I = Item(None); I.name = f'{name}_{d}'; r.place(I, places=[('leg' + d, TURN, 1, 0, 0, weights(d))]); its[f'{name}_{d}'] = (I, 'Knee'); [(setattr(p, 'H', np.where(p.H > 4, 4 + (p.H - 4) * FLAT, p.H)), setattr(p, 'fit', snug(r.ends))) for p in I.parts]
     print('  ', name, r.tris, 'triangles', flush=True); return S, its
 
 

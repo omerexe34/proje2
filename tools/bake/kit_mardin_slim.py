@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'hanging_lamps': 1.0, 'donkey': .36}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'washing_cross': 1.1, 'low_domes': 1.7, 'low_terrace': 1.7, 'low_court': 1.7, 'low_loft': 1.8, 'low_harvest': 1.6, 'hanging_lamps': 1.0, 'donkey': .36}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
@@ -163,7 +163,9 @@ def slim(d, m, keep, sc):
         k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
-    kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat]); E = E * kn          # (round things right beside the rider: a net closer to the fine model)
+    kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat])
+    if len(nm) > 1 and any(x.startswith('low_') for x in nm): k = np.zeros(nc, bool); k[comp] = np.array([x.startswith('low_') for x in nm])[m.part]; kn[k] = np.where(kn[k] < .45, .62, 1.0)          # (the quarter below: nobody comes nearer than six metres)
+    E = E * kn          # (round things right beside the rider: a net closer to the fine model)
     E = np.minimum(E, np.maximum((.8 if len(nm) == 1 else .42) * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:

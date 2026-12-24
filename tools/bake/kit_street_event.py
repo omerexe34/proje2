@@ -156,13 +156,18 @@ def boards(b, line, mat, under, hw=1.2, w=0.142, gap=0.0075, th=0.036):
 def kicker(name, h, angle, seed, label):
     b = B(name, seed); wd = Yard(); line = kick(h, angle); XL = line[-1][0]; hw = 1.2; big = h > 0.9; under = P.timber(name + '_under', '#a07a4e', 0.3, seed + 4); boards(b, line, decking(name + '_deck', line, [XL * k for k in ((0.34, 0.58) if not big else (0.27, 0.46, 0.65))], seed), under); paint = P.timber(name + '_rim', '#b08a5c', 0.3, seed, paint=RED, wear=0.42); cream = P.timber(name + '_cream', '#b08a5c', 0.3, seed + 1, paint=CREAM, wear=0.45); a = math.radians(angle); zc = wd.zinc2; tp = treadplate()
     # chequer plate at the foot, bent down at its front edge; steel angle along the lip
-    b.quad((-0.24, -1.16, 0.004), (0.02, -1.16, 0.004), (0.02, 1.16, 0.004), (-0.24, 1.16, 0.004), tp); b.quad((-0.262, -1.16, -0.012), (-0.24, -1.16, 0.004), (-0.24, 1.16, 0.004), (-0.262, 1.16, -0.012), tp); b.quad((-0.24, -1.16, -0.012), (0.02, -1.16, -0.012), (0.02, -1.16, 0.004), (-0.24, -1.16, 0.004), tp)
+    fp = [(-0.275, -0.012), (-0.24, 0.012), (0.02, 0.013), (0.26, at(line, 0.26) + 0.012), (0.50, at(line, 0.50) + 0.007), (0.503, at(line, 0.503) - 0.006)]          # (what lies less than a centimetre above the street flickers with it: the plate goes on over the first boards)
+    for (xa, za), (xc, zc_) in zip(fp[:-1], fp[1:]): b.quad((xa, -1.25, za), (xc, -1.25, zc_), (xc, 1.25, zc_), (xa, 1.25, za), tp)
+    for sg in (-1, 1): b.face([(x, sg * 1.25, z) for x, z in ([(-0.24, -0.02), (0.50, -0.02)] + fp[1:5][::-1])[::-sg]], tp)
     n_ = np.array([-math.sin(a), 0, math.cos(a)]); t_ = np.array([math.cos(a), 0, math.sin(a)]); e = np.array([XL, 0, h]); b.quad(e + (0, -hw, 0) - n_ * 0.045, e + (0, hw, 0) - n_ * 0.045, e + (0, hw, 0), e + (0, -hw, 0), zc); rbox(b, XL - 0.050, XL - 0.004, -hw + 0.02, hw - 0.02, at(line, XL - 0.03) - 0.155, at(line, XL - 0.03) - 0.050, paint, 0.006, '', 'y'); del t_
     rimboard(b, line, -hw - 0.022, paint, 0.16 if big else 0.14, off=0.004); rimboard(b, line, hw + 0.022, paint, 0.16 if big else 0.14, off=0.004, side=1)
     n = 4 if h < 0.9 else 5 if h < 1.3 else 6; x0 = XL * (0.30 if big else 0.42); xs = [x0 + (XL - 0.07 - x0) * i / (n - 1) for i in range(n)]
     for y, tr in ((-hw + 0.085, True), (0.0, False), (hw - 0.085, True)): truss(b, line, xs, y, wd, wd.frame, 0.075, tr and y < 0, cross=(n - 2,) if y < 0 and not big else ())
     for x in xs[1:]: rbox(b, x - 0.045, x + 0.045, -hw + 0.05, hw - 0.05, at(line, x) - 0.19 - 0.05 * (x == xs[-1]), at(line, x) - 0.055, wd.dark, 0.006, 'fb', 'y')
     beam(b, (XL - 0.03, -hw + 0.12, 0.08), (XL - 0.03, hw - 0.12, at(line, XL) - 0.24), 0.03, 0.09, wd.frame, r=0.004); beam(b, (XL - 0.065, hw - 0.12, 0.08), (XL - 0.065, -hw + 0.12, at(line, XL) - 0.24), 0.03, 0.09, wd.dark, r=0.004)
+    xw = XL - 0.118; zw = at(line, xw) - 0.050; m8 = 9; yb = np.linspace(-hw + 0.045, hw - 0.145, m8 + 1)                                                     # boarded wall between the last posts, seen from behind and through the open side
+    for i in range(m8):
+        x = xw + 0.004 * (i % 2); rn = float(b.r.random()); uv = [(0, 0), (0, yb[i + 1] - yb[i]), (zw, yb[i + 1] - yb[i]), (zw, 0)]; q = [(x, yb[i], -0.02), (x, yb[i + 1], -0.02), (x, yb[i + 1], zw), (x, yb[i], zw)]; b.face(q, cream if i % 2 else paint, uv, rn); b.face([(x_ - 0.018, y_, z_) for x_, y_, z_ in q[::-1]], wd.dark, uv[::-1], rn)
     un = [(XL * 0.16, 0.0), (XL - 0.1, 0.0)] + [(x, max(0.004, at(line, x) - 0.05)) for x in np.linspace(XL - 0.1, XL * 0.16, 10)]; b.face([(x, hw - 0.14, z) for x, z in un], wd.tar); b.face([(x, hw - 0.13, z) for x, z in un[::-1]], wd.dark, un[::-1], 0.5)
     for i in range(14):                                                        # the low wedge is boarded
         xa = XL * 0.13 + i * 0.125
@@ -184,8 +189,8 @@ def kicker(name, h, angle, seed, label):
         for x in xs[1:]:
             with b.at(x=x, y=y, z=at(line, x) - 0.085, rx=k): turn(b, [(0.017, 0), (0.012, 0.007), (0, 0.009)], wd.dull, 6)
     for x, y, r, i in ((xs[-1] - 0.25, -hw - 0.02, 6, 1), (xs[-2] + 0.05, -hw - 0.02, -8, 2)) if big else ((xs[-1] - 0.2, -hw - 0.02, 5, 1),): sack(b, x, y, 0.055, r, wd.sack, 0.95, i)
-    fl = P.cloth(name + '_flag', RED, CREAM, 'plain', soft=0.35); fw = P.cloth(name + '_flagw', CREAM, RED, 'plain', soft=0.35)
-    for y, m in ((hw + 0.075, fl), (-hw - 0.075, fw)): R.pennant(b, XL - 0.10, y, h - 0.55, 1.55, m, wd.dull, wd, 0.56, 0.30); [b.box(XL - 0.122, XL - 0.078, y - 0.024, y + 0.024, h - 0.176 - 0.16 * i, h - 0.160 - 0.16 * i, wd.zinc2) for i in range(2)]
+    fl = pennon(name + '_flag', 0.58, 0.33, RED, 'mountain', CREAM, None, 1.8); fw = pennon(name + '_flagw', 0.58, 0.33, CREAM, 'bike', INK, RED, 1.8)
+    for i_, (y, m) in enumerate(((hw + 0.075, fl), (-hw - 0.075, fw))): flag(b, XL - 0.10, y, h - 0.55, 1.55, m, wd.dull, Flutter(0.58, 0.33, seed + 7 * i_)); [b.box(XL - 0.122, XL - 0.078, y - 0.024, y + 0.024, h - 0.176 - 0.16 * i, h - 0.160 - 0.16 * i, wd.zinc2) for i in range(2)]
     b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
 
 
@@ -285,6 +290,18 @@ def passage(names):
     for n in names: real()[n] = [*real().get(n, []), *L]
 
 
+def rideover(names):
+    """The same for a kicker: the camera flies over it, looks back at it in the mirror and passes beside it."""
+    from bake import real
+    for n in names:
+        XL = {'kicker_wood_s': 4.15, 'kicker_wood_m': 4.74, 'kicker_wood_l': 5.41}[n]; real()[n] = [*real().get(n, []), *[[x, y, z] for x in (-6.0, -4.0, -2.5, -1.0, 0.5, 2.0, 3.5, 5.0, 6.5, 9.0, 13.0) for y in (-1.2, 0.0, 1.2) for z in (2.6, 3.8)], *[[XL + d, y, 1.9] for d in (1.6, 4.0, 8.0) for y in (-1.5, 0.0, 1.5)]]
+
+
+def underfoot(d):
+    """The points of the picture of the kickers belong to the deck one rides on, not to what is below and behind it. -> factor per triangle"""
+    n = d.fn; k = np.ones(len(n)); k[n[:, 2] > 0.75] = 1.2; k[n[:, 2] < -0.3] = 0.35; k[n[:, 0] > 0.6] = 0.55; dark = np.array([x.name in ('deck_gap', 'gar_dark') or 'tar' in x.name or 'dark' in x.name or x.name.endswith('_under') for x in d.mats])[d.mat]; return np.where(dark, np.minimum(k, 0.4), k)
+
+
 def closeness(d, near=1.25, far=0.68, rear=0.62, **more):
     """Where the points of the picture of the gates go: the post beside the riding line passes close by the camera, the other one stands 3 m farther away, and backs are only seen in passing.
     more: factor for other models of the set. → factor per triangle"""
@@ -298,7 +315,7 @@ def gate(name, seed, col, col2, text, icon, H=3.55, band=0.72):
     b = B(name, seed); wd = Yard(); al = galva('alu', '#b4babd', 0.30); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; web = RED if col == INK else CREAM; lock = camlock(name + '_lock', web); pm = padskin(name + '_pad', col, col2, icon, web=web)
     with across(b, 0, c):
         for s in (-1, 1):
-            x = s * half; lattice(b, (x, 0, 1.10), (x, 0, H + band + 0.14), 0.22, al, al, 6, behind=4 if H < 3.6 else 3); rbox(b, x - 0.345, x + 0.345, -0.43, 0.43, 0.0, 0.026, wd.base, 0.007, 'u'); pad(b, x, 0.0, 0.028, 1.16, 0.40, pm, lock)
+            x = s * half; lattice(b, (x, 0, 1.10), (x, 0, H + band + 0.14), 0.22, al, al, 6, behind=4 if H < 3.6 else 3); rbox(b, x - 0.345, x + 0.345, -0.43, 0.43, 0.0, 0.026, wd.base, 0.007); pad(b, x, 0.0, 0.028, 1.16, 0.40, pm, lock)
             for dx, dy, r, i in ((-0.012, -0.325, 3 * s, 21), (0.010, 0.325, -5 * s, 24)): sack(b, x + dx, dy, 0.024, r, wd.sack, 1.0, i + 4 * s, nu=6 if dy < 0 else 5)
             w_, h_ = 0.42, 1.90; bn = canvas(420, 1900, col); d = ImageDraw.Draw(bn); d.polygon([(0, 1900), (0, 1560), (420, 1330), (420, 1900)], fill=col2); d.line([(0, 1545), (420, 1315)], fill=CREAM, width=22); glyph(bn, 'mountain', (90, 110, 330, 350), CREAM); t = canvas(1010, 270); write(t, text, (505, 139), 236, CREAM, 'BarlowCondensed-700i', spacing=6, max_width=980); bn.alpha_composite(t.rotate(90, expand=True), (78, 400)); ho = eyelets(w_, h_, 2, 3); vm = tarpaulin(name + '_post', bn, w_, h_, ho, 0.10, 1.0, 0.25, 2.8)
             f = tarp(b, (x - w_ / 2, -0.165, 1.28), (x + w_ / 2, -0.165, 1.28), (x + w_ / 2, -0.165, 1.28 + h_), (x - w_ / 2, -0.165, 1.28 + h_), vm, 2, 4, 0.012, 0.006, cell=3)
@@ -347,7 +364,7 @@ def finish_arch(name='finish_arch', seed=105):
         fan = P.plain('blower', CREAM, 0.45, 0.4, 0.3, dirt=0.6); dk = P.plain('blowdark', '#1d1e21', 0.6, 0.3); x = -half - 0.15; b.tube([(x + 0.12, -0.33, 0.30), (x + 0.02, -0.48, 0.31), (x - 0.05, -0.66, 0.30)], [0.18, 0.155, 0.135], skinm, 12)
         with b.at(x=x - 0.05, y=-0.82, z=0.30, ry=90): turn(b, [(0.0, -0.13), (0.21, -0.13), (0.245, -0.105), (0.250, -0.08), (0.250, 0.08), (0.245, 0.105), (0.21, 0.13), (0.10, 0.13), (0.09, 0.10, dk), (0, 0.09, dk)], fan, 12); [b.tube([(0.140 + 0.045 * i) * np.array([math.cos(q), math.sin(q), 0]) + (0, 0, 0.134) for q in np.arange(8) * TAU / 8], 0.004, wd.dull, 3, closed=True) for i in range(1)]
         rbox(b, x - 0.26, x + 0.18, -1.00, -0.62, 0.0, 0.055, dk, 0.012, 'u'); b.tube([(x - 0.05, -1.04, 0.50), (x - 0.05, -0.82, 0.60), (x - 0.05, -0.60, 0.50)], 0.013, dk, 6); b.tube(spline([(x - 0.22, -0.9, 0.10), (x - 0.45, -1.02, 0.02), (x - 0.62, -0.75, 0.012), (x - 0.95, -0.82, 0.012)], 2), 0.007, belt, 3)
-    m = R.over(S.asphalt('finline_g', '#77736c', cracks=0.0), 'finline', lambda q: [((q.n > 0) * np.ones(q.n), CREAM, 0.50), ((np.floor(q.x / 0.22 + 50) + np.floor(q.y / 0.22 + 50)) % 2, INK, 0.40)]); b.quad((-0.44, NEAR + 0.55, 0.012), (0.44, NEAR + 0.55, 0.012), (0.44, FAR - 0.45, 0.012), (-0.44, FAR - 0.45, 0.012), m)
+    m = R.over(S.asphalt('finline_g', '#77736c', cracks=0.0), 'finline', lambda q: [((q.n > 0) * np.ones(q.n), CREAM, 0.50), ((np.floor(q.x / 0.22 + 50) + np.floor(q.y / 0.22 + 50)) % 2, INK, 0.40)]); b.quad((-0.44, NEAR + 0.55, 0.022), (0.44, NEAR + 0.55, 0.022), (0.44, FAR - 0.45, 0.022), (-0.44, FAR - 0.45, 0.022), m)          # (at 12 mm it flickered with the street)
     b.extras = dict(kind='gate', posts=[NEAR, FAR], clear=3.95); return b
 
 
@@ -489,7 +506,7 @@ def hay(name='hay_bale', seed=118): b = G.Plant(name, seed); bale(b, 0, 0, 0, 0,
 def hay_stack(name='hay_stack', seed=119):
     b = G.Plant(name, seed); wd = Yard(); m = _straw(); m[0].name = 'straw_stack'; m[0].dens = 1.3; m[2].name = 'straw_wisps_s'; m[2].dens = 1.0
     for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.378, -4), (0.52, 0.04, 0.378, 5), (-0.05, 0.03, 0.756, 14))): bale(b, x, y, z, r, *m, 1.02, 0.50, 0.38, i, 24, False, 1)
-    R.pennant(b, 1.2, 0.05, 0.36, 1.25, P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35), wd.dull, wd); b.extras = dict(kind='prop'); return b
+    flag(b, 1.2, 0.05, 0.36, 1.25, pennon('hay_flag', 0.58, 0.33, RED, 'mountain', CREAM, None, 1.0), wd.dull, Flutter(0.58, 0.33, seed)); b.extras = dict(kind='prop'); return b
 
 
 CAMS = {'kicker_wood_s': [(-52, 20, 0.95), ((-2.2, 0.15, 1.75), (1.6, 0.0, 0.25))], 'kicker_wood_m': [(-52, 20, 0.95), ((-1.6, 0.15, 2.0), (2.2, 0.0, 0.5))], 'kicker_wood_l': [(-52, 20, 0.95), (-14, 8, 0.75), (150, 22, 0.95), ((-1.2, 0.2, 2.3), (2.6, 0.0, 0.7))], 'finish_arch': [(-62, 6, 0.95), ((-3.4, 0.6, 2.4), (0.0, 1.4, 3.6), 60)], 'checkpoint_gate': [(-62, 6, 0.95), ((-3.0, 0.4, 2.8), (0.0, 1.0, 3.5), 55)], 'start_gate': [(-62, 6, 0.95), ((-2.2, -1.0, 1.7), (0.0, -1.9, 1.3), 50)], 'hay_bale': [(-52, 22, 0.95), (-10, 12, 0.6)], 'tyre_wall': [(-52, 24, 0.9), (-10, 14, 0.5)], 'tree_plane': [(-55, 6, 0.95), (130, 10, 0.95), ((-3.0, -2.5, 1.7), (0.0, 0.0, 4.6), 60)], 'tree_fig': [(-55, 14, 0.95), (120, 30, 0.95)], 'planter_geranium': [(-40, 20, 1.0), (-15, 10, 0.55)], 'planter_lavender': [(-40, 22, 1.0), (-15, 10, 0.55)], 'planter_olive': [(-40, 14, 1.0), (140, 24, 0.7)]}          # views of the contact sheet

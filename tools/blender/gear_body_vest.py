@@ -35,9 +35,31 @@ flat = lambda h: (lambda u, v: h + 0 * u)
 YB = lambda pts: (lambda v: np.interp(v, *np.array(sorted(pts), float).T))
 
 
+_ground = {}
+
+
+def ground(r):
+    """How deep (mm) the shirt lies below the shell over the shoulders (angles, heights): the shell runs there in one wide bow from the chest to the back."""
+    if r not in _ground:
+        T = shell('torso', r); tree = rider(r).bvh(['Jersey', 'Body'], lambda W: W.get('head', 0) + sum(W[t] for t in W if t.startswith('tail')) < .5); X, N = T.X, T.Nr; d = np.zeros(X.shape[:2])
+        for j in np.nonzero(T.vs > 395)[0]:
+            for i in range(T.NB): h = tree.ray_cast(Vector(X[i, j] + N[i, j] * 4), Vector(-N[i, j]), 90); d[i, j] = max(h[3] - 4, 0) + 1 if h[0] is not None else 0
+        m = d > 0; m[:, T.vs <= 395] = True; big, bm = np.concatenate([d, d, d]), np.concatenate([m, m, m]); ix = ndi.distance_transform_edt(~bm, return_distances=False, return_indices=True); d = big[tuple(ix)][T.NB:2 * T.NB]
+        _ground[r] = ndi.gaussian_filter(ndi.grey_opening(d, (3, 3), mode='wrap'), [2.0, 1.4], mode=('wrap', 'nearest')) - 1
+    return _ground[r]
+
+
+def lay(side):
+    """The straps lie on the shirt instead of standing over the shoulder like a handle: every rider's own way down from the shell, beginning where the plates end."""
+    def f(r, q):
+        T = shell('torso', r); i, j = T.grid(q, side); d = ndi.map_coordinates(np.pad(ground(r), ((8, 8), (0, 0)), mode='wrap'), [i % T.NB + 8, j], order=1, mode='nearest'); v = np.asarray(q, float)[:, 1]
+        return -np.maximum(d + 1.0, 0) * sstep(432, 470, v) + (LOOSE.get(r, 0) * sstep(330, 400, v) * sstep(480, 440, v) if side == 'front' else 0)
+    return f
+
+
 def finish(I, *halves, **k):
     for s in halves:
-        f = s.side == 'front'; w = armpit if f else None; fit = (lambda r, q: LOOSE.get(r, 0) * sstep(330, 400, q[:, 1]) * sstep(506, 470, q[:, 1])) if f else None; s.lean = True; s.use(); s.mesh(**k)
+        f = s.side == 'front'; w = armpit if f else None; fit = lay(s.side); s.lean = True; s.use(); s.mesh(**k)
         for p in s.bake(I, weights=w): p.fit = fit
         print('  ', s.side, s.tris, 'triangles', len(s.pits), 'openings per half', flush=True)
         if getattr(s, 'buckle', None): c, z = s.buckle; side_release(s.S).put(I, s, lambda x, y: s.strap.at(c + y, x), z, w, fit)

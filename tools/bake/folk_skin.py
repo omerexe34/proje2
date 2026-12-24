@@ -36,7 +36,7 @@ def follow(P, T, W, names, deep):
     foot, skin, scarf = has('footL', 'footR'), has('jaw'), has('cap'); body = W[:, [ix[n] for n in BODY if n in ix] + [ix[n] for l in LIMBS for n in l if n in ix]].sum(1) > .97; cloth = body & ~foot & ~skin & ~scarf; W = W.copy(); st = lambda a, b, x: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1))
     def take(z, top, near, far, k=1.0):
         d, i = cKDTree(P[top]).query(P[z], k=5); g = 1 / (d + 2e-3) ** 2; g /= g.sum(1, keepdims=True); N = np.einsum('nk,nkb->nb', g, W[top][i]); q = (k * st(far, near, d[:, 0]))[:, None]; W[z] = W[z] * (1 - q) + N * q
-    for lo, hi in ((.10, .28), (.28, .5)):                                                 # first the shirt (12 mm deep), then the trousers (24 mm)
+    for lo, hi in ((.10, .28), (.28, .5), (.5, .95)):                                      # first the shirt (12 mm deep), then the trousers (24 mm, the aunt's 50)
         z = np.nonzero(cloth & (deep > .02) & (deep <= hi) & (deep > (0 if lo == .10 else lo)))[0]; top = np.nonzero(cloth & (deep <= .001))[0]
         if len(z) and len(top): take(z, top, .045, .075, st(.0, .6 * hi, deep[z]))
     z = np.nonzero(skin & (W[:, ix['head']] < .35) & (W[:, ix['jaw']] < .01))[0]; top = np.nonzero(cloth)[0]

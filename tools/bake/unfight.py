@@ -1,6 +1,7 @@
 """Doubled faces no longer flicker: where two faces of a finished kit lie in one plane, look the same way and show different pictures (flicker.py), the smaller patch is lifted by a millimetre, so that it always lies on top.
 Only positions change, in place: lists, pictures, sizes and the numbers of all points stay, so skin.bin and trim.bin still fit (simple.bin has to be made again).
-  python tools/bake/unfight.py kit_liman [kit_…] [models=a,b] [min=6: smallest weight, area in cm² × difference] [lift=1.0 mm] [n=60000] [out=folder] [dry=1]"""
+  python tools/bake/unfight.py kit_liman [kit_…] [models=a,b] [min=6: smallest weight, area in cm² × difference] [lift=1.0 mm] [near=0.4 mm] [n=60000] [out=folder] [dry=1]
+near=3 lift=5: also faces up to 3 mm in front of each other (a letter board on its frame), which flicker from 40 m on: the front one is moved until there are 5 mm between them."""
 import io, json, multiprocessing, os, struct, sys, time
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1'); os.environ.setdefault('OMP_NUM_THREADS', '1')          # (one model per core)
 import numpy as np
@@ -55,11 +56,14 @@ class File:
 AX = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)          # corners in the axes of the bakery (z up) @ AX → axes of the file
 
 
+NEAR = .0004
+
+
 def lift(F, name, parts, seen, least, step, n, seed=1):
     """One round: → (weight found, patches lifted)"""
     V, I0, T, U, W, at = [], [], [], [], [], 0
     for k, (M, pa, I, uv, g) in enumerate(parts): r, f = F.raw(pa); P = (r.astype(np.float64) * f) @ M[:3, :3].T + M[:3, 3]; P = np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1); V.append(P); I0.append(I + at); T.append(P[I]); U.append(uv); W.append(np.full(len(I), k)); at += len(P)
-    base = np.cumsum([0] + [len(v) for v in V]); V, I0, T, U, W = (np.concatenate(q) for q in (V, I0, T, U, W)); ok = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2 > 1e-7; I0, T, U, W = I0[ok], T[ok], U[ok], W[ok]; x, w, N, a, b = overlaps(T, .0004, n, seed)
+    base = np.cumsum([0] + [len(v) for v in V]); V, I0, T, U, W = (np.concatenate(q) for q in (V, I0, T, U, W)); ok = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2 > 1e-7; I0, T, U, W = I0[ok], T[ok], U[ok], W[ok]; x, w, N, a, b = overlaps(T, NEAR, n, seed)
     if not len(x): return 0, 0
     E = eyes(seen, name, T); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; v = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a, b = x[v], a[v], b[v]; g = [p[4] for p in parts]; s = np.abs(colour(x, T[a], U[a], g, W[a]) - colour(x, T[b], U[b], g, W[b])).mean(1) * w * 1e4 / 2
     if s.sum() < least: return s.sum(), 0
@@ -76,19 +80,23 @@ def lift(F, name, parts, seen, least, step, n, seed=1):
             for o in L:
                 if o == i: break
                 if N[i] @ N[o] > .9995 and abs(N[o] @ T[i, 0] - d[o]) < .0004 and abs(N[o] @ T[i, 1] - d[o]) < .0004 and abs(N[o] @ T[i, 2] - d[o]) < .0004: up[top(i)] = top(o); break
-    P = np.array([top(i) for i in range(len(T))]); size = np.bincount(P, area, len(T)); pair = {}
-    for i, j, q in zip(P[a], P[b], s):
+    P = np.array([top(i) for i in range(len(T))]); size = np.bincount(P, area, len(T)); pair = {}; front = {}; gap = ((x - T[b, 0]) * N[b]).sum(1)          # (gap: so far lies face a in front of face b)
+    for i, j, q, h in zip(P[a], P[b], s, gap):
+        if i != j and abs(h) >= .0004: k = (j, i) if h > 0 else (i, j); front[k] = [front.get(k, (0, 0))[0] + q, max(front.get(k, (0, 0))[1], step / 1000 - abs(h))]; continue          # (the one behind, the one in front) → weight, way to go
         if i != j: k = (i, j) if (size[i], i) > (size[j], j) else (j, i); pair[k] = pair.get(k, 0) + q          # (big one, small one)
     level = {}
     for (big, small), q in sorted(pair.items(), key=lambda e: -size[e[0][0]]):
         if q >= .5: level[small] = max(level.get(small, 0), min(level.get(big, 0) + 1, 4))
+    far = {p: l * step / 1000 for p, l in level.items()}
+    for (_, p), (q, way) in front.items():
+        if q >= .5 and way > .0002: far[p] = max(far.get(p, 0), way)
     done = 0
-    for p, l in level.items():
+    for p, l in far.items():
         t = np.nonzero(P == p)[0]; n_ = (N[t] * area[t, None]).sum(0); n_ /= np.linalg.norm(n_); pts = np.unique(I0[t])
         for k, (M, pa, *_ ) in enumerate(parts):
             q = pts[(pts >= base[k]) & (pts < base[k + 1])] - base[k]
             if not len(q): continue
-            r, f = F.raw(pa); move = np.linalg.solve(M[:3, :3], (n_[None] @ AX).ravel() * l * step / 1000) / f; c = np.dtype(r.dtype)
+            r, f = F.raw(pa); move = np.linalg.solve(M[:3, :3], (n_[None] @ AX).ravel() * l) / f; c = np.dtype(r.dtype)
             if c.kind != 'f':          # whole steps: at least one along the main axis, never beyond the range of the file
                 m = np.abs(move).argmax(); move = move * max(1, 1 / max(abs(move[m]), 1e-9)); e = np.iinfo(c); r[q] = np.clip(np.round(r[q].astype(np.float64) + move), e.min, e.max).astype(c)
             else: r[q] = (r[q] + move).astype(c)
@@ -106,8 +114,8 @@ def work(m):
 
 
 def main():
-    global JOB
-    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; only = set(filter(None, o.get('models', '').split(',')))
+    global JOB, NEAR
+    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); NEAR = float(o.get('near', .4)) / 1000; names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; only = set(filter(None, o.get('models', '').split(',')))
     for k in names:
         path = os.path.join(ROOT, 'assets/models', k + '.glb'); F = File(path); t0 = time.time(); any_ = 0; M = F.models(); JOB = (F, M, seen, float(o.get('min', 6)), float(o.get('lift', 1.0)), int(o.get('n', 60000)))
         with multiprocessing.get_context('fork').Pool(int(o.get('cores', os.cpu_count()))) as P:
