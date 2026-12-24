@@ -121,7 +121,7 @@ def house_terrace(lit=0.35):
     # summer room
     X3 = 4.9; hs = [twin(b, 5.6, h2 + 0.75, 1.7, 1.55, s2, k, arch_pts, frame='net', fw=0.13, hooded=False)]; zc = crown(b, X3, w, s2, h3 - 0.36, k, None, 0, 0.18); rf3 = KP.roofing('rf23b', 24, 'lime', (X3, w, s2, D), ((5.6, 6.6, 6.0, 7.0, -0.7),), ((7.0, 6.8, 8.7, 6.4, 0.2),)); block(b, X3, w, s2, D, h2, h3, k, hs, roof=rf3); wall_parapet(b, X3, w, s2 + 0.02, zc - 0.01, k, 0.30); KP.rim(b, w, D, h3, k, 'rb', 0.24, x0=X3, y0=s2 + 0.3, seed=24); KP.solar(b, 6.0, 6.9, h3, k, -5, 1.6); KP.aerial(b, 7.7, 7.6, h3, k, 1.9, 60)
     # life on the terraces
-    with b.at(z=h1): pergola(b, 4.95, 8.55, 0.50, 2.25, 2.50, k, 6, 80, 6, (8.42, 0.72))
+    with b.at(z=h1): arbour(b, 4.95, 8.55, 0.50, 2.25, 2.50, k, 6, 80, 6, (8.42, 0.72))
     roof_bed(b, 0.95, 5.6, h1, k, 1, 1.0, 1.9); hang_rug(b, 1.15, 2.05, 0.095, h1 + 0.80, k, 2, 1.15, sway=0.12); hang_rug(b, 3.3, 4.1, 0.095, h1 + 0.80, k, 0, 1.0, sway=0.12); jar(b, 5.3, s1 - 0.40, h1, k, 0.95); clay_pot(b, 7.2, s1 - 0.28, h1, k, 1.0, 1)
     for i, x in enumerate((0.35, 2.75, 4.75, 6.6, 8.2)): tin_pot(b, x, 0.12, h1 + 0.80, k, i + 1, 0.72, (0, 2, 1, 0, 3)[i], n=14)
     tank(b, 2.3, 7.5, h2, k, True); KP.sheets(b, (1.95, 5.3), (4.65, 5.5), h2 + 1.8, k, 2); KP.strings(b, (5.3, 5.05), (8.3, 5.05), h2 + 1.95, k, 'eggplant', 8, 0.8); KP.drying(b, 6.75, 4.05, h2, 1.7, 1.05, 'apricot', k, 5, 6); KP.drying(b, 3.3, 4.15, h2, 1.4, 1.0, 'pepper', k, -7, 7); roof_bed(b, 3.75, 7.2, h2, k, 3, 1.75, 1.25); dish_tv(b, 8.2, 6.4, h3, k, 0.36); cat(b, 6.1, 0.10, zt - 0.02 + 0.80, -100); b.extras = dict(kind='house', door=6.85, floors=3, wall=w); return b
@@ -411,8 +411,21 @@ def dull(b, x, z, w, h, y, k, rise=0.0, d=0.22):
     e = y + 0.22; b.quad((x, e, z), (x + w, e, z), (x + w, e, z + h), (x, e, z + h), k.glass); b.box(x + w / 2 - 0.025, x + w / 2 + 0.025, e - 0.03, e, z, z + h, k.sash, 'btu'); b.box(x - 0.10, x + w + 0.10, y - 0.09, y, z - 0.10, z, k.trim, 'b'); return (x, x + w, z, z + h, rise, arch_pts, 0.22)
 
 
+def arbour(b, x0, x1, y0, y1, z, k, seed=0, n=150, grapes=9, trunk=(0, 0), fine=False):
+    """Vine arbour on a terrace: squared posts with braces, two beams, rafters with cut ends, a trunk that climbs one post, the leafy roof with grapes."""
+    q = 0.045
+    for x in (x0, x1):
+        for y in (y0, y1): b.bevbox(x - q, x + q, y - q, y + q, 0, z - 0.10, k.beam, 0.012, 'btu'); sd = 1 if x == x0 else -1; b.prism([(x + sd * q, z - 0.62), (x + sd * (q + 0.05), z - 0.62), (x + sd * 0.52, z - 0.10), (x + sd * 0.42, z - 0.10)][::sd], y - 0.03, y + 0.03, k.beam)
+    for y in (y0, y1): b.box(x0 - 0.28, x1 + 0.28, y - 0.04, y + 0.04, z - 0.11, z, k.beam)
+    for i in range(6): x = x0 - 0.12 + (x1 - x0 + 0.24) * i / 5; b.box(x - 0.03, x + 0.03, y0 - 0.32, y1 + 0.25, z, z + 0.075, k.beam)
+    X, Y = trunk; r = np.random.default_rng(seed); P = [(X + 0.10 * math.cos(t * 1.9) * (1 - 0.3 * t / 6), Y + 0.09 * math.sin(t * 1.9), z * 1.03 * t / 6) for t in range(7)]; b.tube(P, [0.055, 0.047, 0.044, 0.040, 0.036, 0.030, 0.022], k.pole, 6); b.tube([P[4], (X - 0.5, Y + 0.15, z + 0.10), (X - 1.4, Y + 0.5, z + 0.12)], [0.03, 0.022, 0.012], k.pole, 4)
+    with b.moving(wind=0.2):
+        for i in range(12): t = 0.35 + 0.62 * r.random(); c = np.array([np.interp(t * 6, range(7), [p_[a] for p_ in P]) for a in range(3)]) + r.normal(0, 0.07, 3); KP.leaf_at(b, c, r.normal(0, 0.7, 3) + (0, 0, -0.7), r.normal(0, 0.4, 3) + (-0.6, -0.5, 0.5), 0.15, 0.08, VLEAF[i % 2], KP.PALM)
+    KP.canopy(b, x0 - 0.22, x1 + 0.22, y0 - 0.26, y1 + 0.2, z + 0.07, k, n, seed, 0.17, grapes, fine=fine)
+
+
 def pergola(b, x0, x1, y0, y1, z, k, seed=0, trunk=(0, 0)):
-    """Vine arbour on a terrace: posts on stone feet with braces, two beams, rafters with carved ends that reach out over the bed, laths, an old trunk that climbs one post. Its leaves and grapes are cut-outs in the second model (b.green)."""
+    """Vine arbour on a terrace: posts on stone feet with braces, two beams, rafters with carved ends that reach out over the bed, laths, an old trunk that climbs one post. Its leaves and grapes are cut-outs, the model vine_roof (b.vine)."""
     q = 0.050; r = np.random.default_rng(seed); r2 = lambda s_: float(r.uniform(-s_, s_))
     for x in (x0, x1):
         for y in (y0, y1):
@@ -425,12 +438,12 @@ def pergola(b, x0, x1, y0, y1, z, k, seed=0, trunk=(0, 0)):
     for i in range(6): y = y0 - 0.30 + (y1 - y0 + 0.52) * i / 5; b.box(x0 - 0.36 + r2(0.08), x1 + 0.36 + r2(0.08), y - 0.022, y + 0.022, z + 0.095, z + 0.120, k.pole)
     X, Y = trunk; st = k.pole
     for j, (dx, f, w) in enumerate(((0.0, 0.0, 1.0), (0.05, 2.2, 0.62))): P = [(X + dx + (0.11 - 0.05 * t / 7) * math.cos(t * 1.45 + f), Y + (0.10 - 0.04 * t / 7) * math.sin(t * 1.45 + f), z * 1.05 * t / 7) for t in range(8)]; b.tube(P, [w * v for v in (0.072, 0.058, 0.052, 0.050, 0.046, 0.041, 0.036, 0.030)], st, 7); b.tube([P[6], (X - 0.35 - 0.3 * j, Y + 0.10 + 0.5 * j, z + 0.10), (X - 1.0 - 0.5 * j, Y + 0.35 + 0.9 * j, z + 0.15), (X - 2.0, Y + 0.5 + 1.1 * j, z + 0.14)], [0.034 * w, 0.028 * w, 0.020 * w, 0.010], st, 5)
-    b.green.append(('vine', x0 - 0.36, x1 + 0.36, y0 - 0.40, y1 + 0.28, z + 0.12, seed, trunk))
+    b.vine = (x0 - 0.36, x1 + 0.36, y0 - 0.40, y1 + 0.28, z + 0.12, seed, trunk)
 
 
 def terrace_8(lit=0.4):
     """Roof terrace of 8 m: the bike rides along the front edge; behind the stone parapet the high summer bed, a vine arbour, a small room."""
-    b = MB('terrace_8', 31); b.green = []; k = K(31, 'honey', '#7a4a30', shut='#44809b', lit=lit); w = 8.0; F = FRONT; hs = [dull(b, x, z, 0.95, 1.65, F, k, 0.35) for z in (-3.30, -7.20) for x in (0.85, 3.50, 6.20)]; string(b, 0, w, F, -4.62, k, 'zig', 0.16); string(b, 0, w, F, -8.75, k, None)      # nobody ever looks at the front: riders are above it
+    b = MB('terrace_8', 31); k = K(31, 'honey', '#7a4a30', shut='#44809b', lit=lit); w = 8.0; F = FRONT; hs = [dull(b, x, z, 0.95, 1.65, F, k, 0.35) for z in (-3.30, -7.20) for x in (0.85, 3.50, 6.20)]; string(b, 0, w, F, -4.62, k, 'zig', 0.16); string(b, 0, w, F, -8.75, k, None)      # nobody ever looks at the front: riders are above it
     lh = left_roof(b, 5.2 - F, k, 0); deck(b, w, k, 0, 5.2, -10, hs, lh, 'palm', 0.22); behind(b, 0, w, 0, k, 'star', posts=2.0)
     # summer room with a dome, bed, arbour
     x0 = 4.75; rh = [arched(b, 5.05, 0.95, 0.80, 1.45, 2.7, k, arch_pts, grille=False, open_shut=k.shut), portal(b, 6.45, 0.02, 1.15, 2.35, 2.7, k, arch_pts, dw=0.86, dh=1.80, pat='rope', steps=0, deep=0.22, lamp=False, fw=0.09, fan='rosette')]; zc = crown(b, x0, w, 2.7, 2.72, k, None, 0, 0.18); block(b, x0, w, 2.7, 5.2, 0, 3.05, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); left_windows(b, x0, 5.2, 2.7, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)], k); wall_parapet(b, x0, w, 2.72, zc - 0.01, k, 0.26); dome(b, 6.4, 4.0, 3.05, 1.1, k, 0.85, slices=12)
@@ -443,7 +456,7 @@ def terrace_8(lit=0.4):
 
 def terrace_12(lit=0.4):
     """Roof terrace of 12 m: behind the parapet a gallery with round arches and lit lamps, a domed room, washing in the wind."""
-    b = MB('terrace_12', 32); b.green = []; k = K(32, 'pale', '#2f6d94', shut='#3f86ab', lit=lit); w = 12.0; F = FRONT; hs = []; zf = -4.05
+    b = MB('terrace_12', 32); k = K(32, 'pale', '#2f6d94', shut='#3f86ab', lit=lit); w = 12.0; F = FRONT; hs = []; zf = -4.05
     hs = [dull(b, x, z, 0.95, 1.65, F, k, 0.35) for z in (-3.30, -7.20) for x in (0.95, 3.35, 5.55, 7.75, 10.15)]; string(b, 0, w, F, zf - 0.52, k, 'net', 0.16); string(b, 0, w, F, -8.75, k, None)      # nobody ever looks at the front
     lh = left_roof(b, 5.4 - F, k, 1); deck(b, w, k, 0, 5.4, -10, hs, lh, 'niche', 0.26); behind(b, 0, w, 0, k, 'clover', posts=2.4)
     # behind the parapet: gallery left, domed room right, washing between
@@ -469,7 +482,7 @@ def left_bridge(b, D, k):
 def arch_bridge_10(lit=0.6):
     """Abbara: a house built across the lane. The bike rides over its roof; below, the lane runs through a pointed vault with ribs, a lamp, a door
     and steps at its end. z = 0 is the lane, the riding line lies at 5.4 m."""
-    b = MB('arch_bridge_10', 33); b.green = []; k = K(33, 'honey', '#35759a', shut='#35759a', lit=lit); w, H_ = 10.0, 5.4; F = FRONT; x0, x1 = 3.0, 7.0; dp = 5.1; yb = F + dp; zc, rs = 3.18, 2.32; hs = [(x0, x1, 0.0, zc, rs, pointed_arch, dp)]; p = pointed_arch(x0, x1, zc - rs, rs, nseg(4.0)); b.vouss(p, 0.30, F, 0.04, k.trim, 17, 0.03)
+    b = MB('arch_bridge_10', 33); k = K(33, 'honey', '#35759a', shut='#35759a', lit=lit); w, H_ = 10.0, 5.4; F = FRONT; x0, x1 = 3.0, 7.0; dp = 5.1; yb = F + dp; zc, rs = 3.18, 2.32; hs = [(x0, x1, 0.0, zc, rs, pointed_arch, dp)]; p = pointed_arch(x0, x1, zc - rs, rs, nseg(4.0)); b.vouss(p, 0.30, F, 0.04, k.trim, 17, 0.03)
     for yy in (F + 1.75, F + 3.45):                                            # ribs of the vault on short half pillars
         q = [(x0, 0.0)] + list(p) + [(x1, 0.0)]; b.sweep(q, [(-0.20, 0), (-0.20, 0.30), (0, 0.30)], yy, k.trim, ends=False)
         for a, c in ((x0, x0 + 0.26), (x1 - 0.26, x1)): b.slab(a, c, yy - 0.35, yy + 0.02, zc - rs - 0.12, zc - rs, k.trim, 0.015, '')
@@ -491,7 +504,7 @@ def arch_bridge_10(lit=0.6):
 def stone_ramp():
     """Kicker of stone slabs, 4 m long, 1.4 m high, 2.4 m wide: a piece of an old stair bridge with a riding surface of tooled stone, side stones, a
     step at the entrance and masonry with a small arch below. The riding line follows the surface exactly."""
-    b = MB('stone_ramp', 34); b.green = []; k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; ins = sunny(inlay(0.40)); m = sunny(m); g = k.trim; S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
+    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; ins = sunny(inlay(0.40)); m = sunny(m); g = k.trim; S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
     for i in range(n):
         (a, za), (e, ze) = P[i], P[i + 1]; u, v = S_[i], S_[i + 1]; band = i in (1, n - 1); w_ = y1 - y0 - 2 * c; b.face(((a, y0 + c, za), (e, y0 + c, ze), (e, y1 - c, ze), (a, y1 - c, za)), ins if band else m, ((0, 0), (0, 1), (w_, 1), (w_, 0)) if band else ((u, y0 + c), (v, y0 + c), (v, y1 - c), (u, y1 - c)), 0.0, False, 7)
         r = (i // 2 * 0.37 + 0.11) % 1; ua, ue = (i % 2) * 0.5, (i % 2) * 0.5 + 0.5
@@ -633,9 +646,8 @@ def stair_wall():
 
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
-SIZE = {'stone_ramp': (2048, 896), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'house_tall': (1024, 2048), 'terrace_8': (1024, 1792), 'school': (2048, 1024), 'shops': (2048, 1024), 'terrace_12': (2048, 896), 'arch_bridge_10': (2048, 768)}
-GREENS = ('terrace_8', 'terrace_12', 'arch_bridge_10', 'stone_ramp')              # their plants are second models with cut-out leaves (terrace_8_green …) in the picture of the trees
-SETS = {'garden': ((1024, 1280), {**GR.TREES, **{n + '_green': (lambda n: lambda: GR.green_of(MODELS[n](), GREENS.index(n)))(n) for n in GREENS}}), 'goods': ((1024, 2048), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
+SIZE = {'stone_ramp': (2048, 896), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'house_tall': (1024, 2048), 'terrace_8': (1024, 1792), 'school': (2048, 1024), 'shops': (2048, 1024), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 768)}
+SETS = {'garden': ((1024, 1280), {**GR.TREES, **{n: (lambda n: lambda: GR.leaves(n, MODELS['terrace_8']))(n) for n in GR.LEAVES}}), 'goods': ((1024, 1792), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
         'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
 BUILD = {n: (lambda f: lambda *a, **k: KP.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
@@ -702,10 +714,10 @@ def main():
         if j not in jobs: jobs.append(j)
     for n in jobs if not q.pack else ():
         t = time.time()
-        if n == 'garden': (W, H_), _ = SETS[n]; r = GR.bake_trees(LOOK, W // d, H_ // d, [MODELS[x]() for x in GREENS], **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
+        if n == 'garden': (W, H_), _ = SETS[n]; r = GR.bake_trees(LOOK, W // d, H_ // d, MODELS['terrace_8'], **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
         elif n == 'side_roofs': r = SR.bake_pair('mardin', LOOK, q.draft)
-        elif n in SETS: (W, H_), fs = SETS[n]; switch(n != 'far'); ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight if n != 'far' else None, low=1.0 if n != 'far' else 0.5, **far, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
-        else: W, H_ = SIZE.get(n, (1024, 1024)); switch(True); m = MODELS[n](); ex = [GR.green_of(m, GREENS.index(n)).mesh()] if n in GREENS else []; m = m.mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, extra=ex, **o)]; switch(False); r[0].atlas = 'mardin_' + n
+        elif n in SETS: (W, H_), fs = SETS[n]; switch(n != 'far'); KP.CUT.on = n != 'far'; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight if n != 'far' else None, low=1.0 if n != 'far' else 0.5, **far, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
+        else: W, H_ = SIZE.get(n, (1024, 1024)); switch(True); KP.CUT.on = True; m = MODELS[n](); ex = GR.shade_of(m); m = m.mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, extra=ex, **o)]; switch(False); r[0].atlas = 'mardin_' + n
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r
         if q.cache: save_cache(q.cache, r)
         if q.sheet: [show([m], os.path.join(q.sheet, m.name + '.png'), places=[(0, 0, 0, 0, False, lin(q.tint) ** (1 / 2.2))], bg='#c9d3dc') for m in r]

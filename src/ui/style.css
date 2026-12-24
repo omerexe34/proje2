@@ -85,6 +85,8 @@ kbd { font: 700 0.84em/1 var(--cond); background: #fff; color: var(--ink); borde
 .hud .glass { width: var(--mw); height: var(--mh); visibility: hidden; }
 .wy { width: var(--mw); height: var(--mh); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 9px; } .wy b { font: 700 21px/1 var(--cond); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, 0.8); } .wy:not([hidden]) { animation: fade 0.2s 0.3s both; /* (the glass has to come down first) */ } .wy.hot b { animation: beat 0.3s ease-in-out infinite alternate; }
 .hud .vs { right: var(--padr); top: calc(var(--padt) + 108px); display: flex; align-items: baseline; gap: 6px; white-space: nowrap; font: 700 21px/1 var(--cond); text-shadow: 0 0 2px rgba(16, 20, 23, 0.95), 0 0 7px rgba(16, 20, 23, 0.9); } .hud .vs b { font: italic 800 32px/1 var(--cond); font-variant-numeric: tabular-nums; }
+/* the page of the pause is written over them; points, time and the line of the trail stay */
+[data-scr=pause] .hud :is(.wy, .live, .pts, .vs, .rewind, .aims) { visibility: hidden; }
 
 /* ---- touch buttons ---- */
 .hud.halt .live, .hud.halt .pts, .hud.halt .wy { display: none; }
