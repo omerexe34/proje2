@@ -23,6 +23,6 @@ const garage = () => p.evaluate(async () => { __game.garage(); await wait(() => 
 for (const rider of RIDERS) for (const id of BIKES) {
   const n = `${rider} ${id}`; await open(rider, id); await p.evaluate(() => { __game.play(__game.level === 'low' ? __game.def.id : __game.def.id); }); await race(n + ' his own');
   await garage(); await p.evaluate(async () => { await __game.leaveGarage(true); }); await race(n + ' his own, out of the workshop');
-  const other = BIKES.find((v) => v !== id && v !== 'dh') || 'c'; await p.evaluate(() => { __game.restart?.(); }); await p.evaluate(async () => { await wait(() => __game.state === 'count' || __game.state === 'ride'); await ride(4); __game.pause(); }); await garage(); await take(other); await p.evaluate((o) => { __game.testRide(o); }, other); await race(`${n}, ${other} lent out of a ride`);
+  const other = BIKES.find((v) => v !== id && v !== 'dh') || (id === 'c' ? 'v' : 'c');      // (one he does not own) await p.evaluate(() => { __game.restart?.(); }); await p.evaluate(async () => { await wait(() => __game.state === 'count' || __game.state === 'ride'); await ride(4); __game.pause(); }); await garage(); await take(other); await p.evaluate((o) => { __game.testRide(o); }, other); await race(`${n}, ${other} lent out of a ride`);
 }
 console.log(bad ? `${bad} faults` : 'all right'); await b.close(); process.exit(bad ? 1 : 0);
