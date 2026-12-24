@@ -62,7 +62,7 @@ def _at(G, x, y, z):
 
 
 @nb.njit(parallel=True, cache=True, fastmath=True)
-def _rough(G, T, ox, oy, amp):
+def _rough(G, T, ox, oy, amp, torn=.10):
     """Cell noise pushes the skin out into billows; the base is flat and a little torn."""
     O = np.empty_like(G)
     for i in nb.prange(N[0]):
@@ -72,7 +72,7 @@ def _rough(G, T, ox, oy, amp):
                 # the balls are pushed out of shape first: no cloud shows that it was built from them
                 p = x + .26 * (_tile(T, x * .19 + ox, y * .19 + .3, z * .19 + oy) - .5); q = y + .24 * (_tile(T, x * .19 + .6, y * .19 + oy, z * .19 + ox) - .5); r = z + .18 * (_tile(T, x * .24 + oy, y * .24 + ox, z * .24 + .1) - .5) * max(0., min(1., z * 3.)); d = _at(G, p, q, r)
                 if d < BAND * .99: e = _tile(T, x * .62 + ox, y * .62 + oy, z * .62 + .2); u = _tile(T, x * 1.7 + oy, y * 1.7 + ox, z * 1.7 + .6); v = _tile(T, x * 4.3 + .2, y * 4.3 + ox, z * 4.3 + oy); h = max(0., min(1., z * 2.2 + .35)); d -= amp * h * ((e - .5) * .52 + (u - .5) * .32 + (v - .5) * .16) * 2
-                b = _tile(T, x * .8 + oy, y * .8 + .3, .5) - .5; O[i, j, k] = max(d, (.10 * b - z) * .8)
+                b = _tile(T, x * .8 + oy, y * .8 + .3, .5) - .5; O[i, j, k] = max(d, (torn * b - z) * .8)
     return O
 
 
@@ -125,10 +125,10 @@ def _light(G, s, L, k, w):
                 G[s, i, j, m, 3] = math.exp(-.10 * _through(G, s, x, y, z, 0., 0., -1., k, w))
 
 
-def shapes(T, L, seed, kinds, k=34., w=.03):
+def shapes(T, L, seed, kinds, k=34., w=.03, torn=.10):
     """All shapes of a sky, lit from L: [shape, x, y, z, (distance, towards the sun, sky, ground)]."""
     G = np.zeros((len(kinds), *N, 4), np.float32)
-    for s, (tall, lobes) in enumerate(kinds): r = np.random.default_rng(seed * 101 + s); G[s, ..., 0] = _rough(_field(grow(r, tall, lobes), .035), T, r.random(), r.random(), .110); _light(G, s, np.asarray(L, np.float64), k, w)
+    for s, (tall, lobes) in enumerate(kinds): r = np.random.default_rng(seed * 101 + s); G[s, ..., 0] = _rough(_field(grow(r, tall, lobes), .035), T, r.random(), r.random(), .110, torn); _light(G, s, np.asarray(L, np.float64), k, w)
     return G
 
 
@@ -148,8 +148,8 @@ def place(rng, n, size, base, kinds, near=2600., far=42000., a0=-44., a1=132., g
 
 
 @nb.njit(parallel=True, cache=True, fastmath=True)
-def walk(G, T, I, dirs, L, jit, k):
-    """→ (n, 5) as `march` of sky.py: sun light caught, light from above, light from below, transparency, mean distance."""
+def walk(G, T, I, dirs, L, jit, k, fray=1., soft=1.):
+    """→ (n, 5) as `march` of sky.py: sun light caught, light from above, light from below, transparency, mean distance. fray, soft: how torn and how soft the rims are (1: as before)."""
     n = len(dirs); O = np.zeros((n, 5), np.float32); m = len(I); C = np.empty((m, 4))
     for q in range(m): x, y, z, S = I[q, 0], I[q, 1], I[q, 2] + I[q, 3] * .6, I[q, 3]; r = math.sqrt(x * x + y * y + z * z); C[q, 0], C[q, 1], C[q, 2] = x / r, y / r, z / r; C[q, 3] = math.cos(math.atan2(1.75 * S, r))
     for i in nb.prange(n):
@@ -169,12 +169,12 @@ def walk(G, T, I, dirs, L, jit, k):
             t = t0 + jit[i] * .012; st = .0125
             while t < t1 and A > .01:
                 x, y, z = ox + dx * t, oy + dy * t, oz + dz * t; d = _d(G, s, x, y, z)
-                if d > .062: t += max(st, (d - .046) * .85); continue
-                h = max(0., min(1., z * 1.8)); m_ = .45 + .55 * h; f = _fine(T, s, x, y, z); e = d - f * m_; w = .062 - .040 * h; r = max(0., min(1., -e / w + .25))
+                if d > .062 * fray: t += max(st, (d - .046 * fray) * .85); continue
+                h = max(0., min(1., z * 1.8)); m_ = .45 + .55 * h; f = _fine(T, s, x, y, z) * fray; e = d - f * m_; w = (.062 - .040 * h) * soft; r = max(0., min(1., -e / w + .25))
                 if r > .002:
                     # what the fine billows throw on each other, then the depth of the whole cloud
                     od = 0.
-                    for c in range(2): g = .012 + .020 * c; X, Y, Z = x + L[0] * g, y + L[1] * g, z + L[2] * g; e = _d(G, s, X, Y, Z) - _fine(T, s, X, Y, Z) * m_; od += max(0., min(1., -e / w + .25)) * k * .018
+                    for c in range(2): g = .012 + .020 * c; X, Y, Z = x + L[0] * g, y + L[1] * g, z + L[2] * g; e = _d(G, s, X, Y, Z) - _fine(T, s, X, Y, Z) * fray * m_; od += max(0., min(1., -e / w + .25)) * k * .018
                     g = .044; o0, o1, o2 = _l(G, s, x + L[0] * g, y + L[1] * g, z + L[2] * g); od += o0; _, o1, o2 = _l(G, s, x, y, z); b = 1 - math.exp(-r * k * st); a_ = A * b
                     su += a_ * (p0 * math.exp(-od) + p1 * math.exp(-od * .22) + .24 * math.exp(-od * .05)) * .50; am += a_ * o1; gr += a_ * o2; dist += a_ * t * S; wt += a_; A *= 1 - b
                 t += st

@@ -30,8 +30,8 @@ export default {
     for (const n of w.kits.like('planter_', 'garden_wall', 'laundry_cross', 'garland_cross', 'bulbs_cross', 'bunting_cross', 'edge_', 'hay_', 'board_jump', 'trash_bags', 'broom_bucket')) w.kits.get(n).unseen = true;
     // houses in rows with gaps, where the view opens and side walls show
     while (x < T.finishX + 40) { const n = 22 + r() * 18; w.row(x, x + n, { list: FR, tints: PT }); const gap = r() < 0.62 ? 7 + r() * 6 : 0; if (gap > 4 && !chased(w.rowEnd + gap)) w.fence(w.rowEnd, w.rowEnd + gap, ['garden_wall_a'], { tints: PT }); if (gap > 4) w.put(any('tree_plane', 'tree_fig', 'tree_a', 'cypress'), { x: w.rowEnd + gap / 2, z: -8.2, y: T.street(w.rowEnd + gap / 2) }); x = w.rowEnd + gap; }
-    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) e.plain = e.flat = true;
-    w.closing(x, { list: FR, tints: PT, trees: ['tree_plane', 'tree_fig'], wall: 'stair_wall' });
+    for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: BACK, tints: PT, z: -25, step: -3.6 })) { e.plain = e.flat = true; if (e.x1 > w.groundEnd + 1) e.on = false; }
+    w.closing(x, { list: FR, tints: PT, trees: ['tree_plane', 'tree_fig'], wall: 'stair_wall', across: [['cafe', -6.2, 0.02], ['house_a', 1.95, -5.9], ['house_e', 8.25, -8.6], ['house_g', 15.3, -11.5], ['house_a', 21.1, -14]] });
     // the lower quarter on the right: seen from above, only by the camera behind the rider (z of the fronts, metres below the street)
     w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: false, green: ['tree_fig', 'tree_plane'], list: w.kits.has('low_a') ? LOW : BACK, tints: (w.biome.alt || {}).lime || LIME });
     // race dressing

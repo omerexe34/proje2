@@ -156,7 +156,17 @@ class Limb(Shell):
         T = unit(np.gradient(L, axis=0)); self.t = unit(np.stack([np.interp(vs, f, T[:, k]) for k in range(3)], 1)); m = B - (A + C) / 2; self.f = unit(m - self.t * (self.t @ m)[:, None]); self.s = np.cross(self.t, self.f); self.lat = float(np.sign((self.s @ [0, 0, 1.0]).mean() * (1 if side == 'R' else -1)))
         up_ = {'leg': ('thigh', 'shin', 'foot'), 'arm': ('upperArm', 'foreArm', 'hand')}[kind]; tree = R.bvh(['Pants', 'Body', 'Pads'] if kind == 'leg' else ['Jersey', 'Body', 'Gloves'], lambda W: sum(W[x + side] for x in up_) > (0.5 if kind == 'leg' else 0.30)); O, D = self.rays(); r = cast(tree, O.reshape(-1, 3), D.reshape(-1, 3), 170).reshape(O.shape[:2])
         if kind == 'leg' and 'Pads' in R.parts: c = np.cos(np.arange(self.NB) * 2 * math.pi / self.NB)[:, None]; r = r - 13.0 * sstep(-.1, .7, c) * sstep(-125, -70, vs) * sstep(100, 60, vs)          # her own guards are pressed flat under the new ones
+        if kind == 'leg': r = np.minimum(fill_holes(r), self.lean())
         self.build(r, vs, open_mm, soft_mm)
+
+    BUILD = dict(kaan=1.0, baran=1.09, defne=.95, deniz=.97)
+
+    def lean(self):
+        """A knee guard is strapped to the leg, not to the trousers: radii (mm) of a leg in cloth, in front, at the sides and behind, by height. Wide trousers do not blow the guard up any more (it was
+        as big as the helmet); the game draws the cloth in to both rims (src/render/bodygear.js, tuck)."""
+        v = [-400, -340, -290, -240, -195, -150, -110, -70, -40, -10, 20, 60, 110, 150, 260]; c = np.cos(np.arange(self.NB) * 2 * math.pi / self.NB)[:, None]
+        f, s, b = (np.interp(self.vs, v, x)[None] for x in ([41, 43, 46, 49, 53, 57, 60, 63, 65.5, 67, 67, 67, 69, 72, 80], [37, 39, 42, 47, 52, 54, 55, 54.5, 55, 56, 57, 59, 62, 65, 74], [39, 41, 45, 53, 61, 64, 63, 60, 57, 55, 55, 57.5, 62, 66, 76]))
+        return (s + (f - s) * np.maximum(c, 0) ** 2 + (b - s) * np.maximum(-c, 0) ** 2) * self.BUILD[self.rider]
 
     def rays(self):
         a = np.arange(self.NB) * 2 * math.pi / self.NB; D = np.cos(a)[:, None, None] * self.f[None] + np.sin(a)[:, None, None] * self.s[None]; return np.broadcast_to(self.c[None], D.shape).copy(), D

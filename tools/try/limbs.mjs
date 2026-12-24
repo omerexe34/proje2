@@ -18,7 +18,7 @@ const world = { stage: { pics: true, put: async () => {}, q: { lod: 1 } }, scene
 
 // ---- what holds on when ---------------------------------------------------------------------------------------------------------
 // Limbs that a trick lets go of; everything else has to stay. BACK: seconds after the end of a trick (or of standing about) by which they must be home
-const FREE = { bar: ['handR', 'handL'], whip: ['footR', 'footL'], spin: [], super: ['footR', 'footL', 'handL'], nohand: ['handR', 'handL'], tuck: ['handR', 'handL'], table: [], can: ['footL'] }, BACK = 0.12, LIMBS = ['handR', 'handL', 'footR', 'footL'];
+const FREE = { bar: ['handR', 'handL'], whip: ['footR', 'footL'], spin: [], super: ['footR', 'footL', 'handR', 'handL'], nohand: ['handR', 'handL'], tuck: ['handR', 'handL'], table: [], can: ['footL'] }, BACK = 0.12, LIMBS = ['handR', 'handL', 'footR', 'footL'];
 const JN = ['hips', 'chest', 'head', 'upperArmR', 'foreArmR', 'handR', 'upperArmL', 'foreArmL', 'handL', 'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL'], SAY = { foreArmR: 'elbow R', foreArmL: 'elbow L', upperArmR: 'shoulder R', upperArmL: 'shoulder L', thighR: 'hip R', thighL: 'hip L', shinR: 'knee R', shinL: 'knee L', handR: 'hand R', handL: 'hand L', footR: 'foot R', footL: 'foot L' }, NAMES = [...JN.map((n) => SAY[n] || n), 'helmet', 'front wheel', 'rear wheel', 'bar end R', 'bar end L', 'pedal R', 'pedal L'];
 const LIMIT = (k) => (/in the tyre/.test(k) ? 0.01 : /in the saddle/.test(k) ? 0.02 : /off the/.test(k) ? 0.015 : /^late/.test(k) ? 0.15 : /^jump|^hit/.test(k) ? 0.02 : /ground| in /.test(k) ? 0.03 : 0.05);
 const W = new Map(), at = { who: '', where: '', trick: '', t: 0 };

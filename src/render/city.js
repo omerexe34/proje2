@@ -26,7 +26,7 @@ const HUES = { car_saloon: ['#b5342c', '#7fa3b8', '#e6dcc0', '#5f7f63', '#d9a13c
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
-    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err, coarse: biome.coarse }); this.placer = new Placer(this.scene, stage.q); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
+    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err, coarse: biome.coarse, near: biome.near }); this.placer = new Placer(this.scene, stage.q); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
   }
   // Height of the street at x; in front of it everything drops away
   H(x, z = 0) { const h = this.track.street(x); return z > 2.1 ? h - 9 : h; }
@@ -135,14 +135,17 @@ export class CityWorld {
     } this.rowEnd = x; return out;
   }
   // Rows of houses below the street on the camera's side, facing the valley: roofs and backs. Hidden in the side view, where they would stand in front.
+  // Where the ground ends, some 68 m behind the finish
+  get groundEnd() { const L = this.track.line; return L ? L.x[L.n] : this.track.finishX + 68; }
   lower(rows, { list, tints = [], ground = [], green = [], yard = [] } = {}) {
+    const end = this.groundEnd;      // (nothing stands beyond it: two rows of houses ran on over the water like piers. The numbers are drawn all the same, the light on the ground was baked for these places)
     const T = this.track, names = list.filter((n) => this.kits.has(n)); if (!names.length) return; const below = (e) => { if (e) { e.deep = e.noshade = true; e[this.kits.has(e.model.name + '_far') ? 'front' : 'low'] = true; } };      // (low: from 27 m on a flat picture; a tree with lighter versions of its own stays a tree)
-    rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5, i = 0; const trees = green.filter((n) => this.kits.has(n)); while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const own = m.kind === 'low', /* made for this place: seen from above, unturned, so that the baked sun is right */ e = this.put(n, { x: own ? x : x + wide, y: base + down - (m.ridge ?? m.h) + 1.5 + this.r() * 1.6, z: own ? z - 0.4 : z - (m.d || 9), rot: own ? 0 : Math.PI, tint: tints.length ? tints[Math.floor(this.r() * tints.length)] : null, order: 7 }); if (e) { e.low = true; e.noshade = true; e.flat = own && z > 20; } const gap = this.r() < 0.3 ? 3 + this.r() * 5 : 0.1;
+    rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5, i = 0; const trees = green.filter((n) => this.kits.has(n)); while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const own = m.kind === 'low', /* made for this place: seen from above, unturned, so that the baked sun is right */ h = this.r() * 1.6, tint = tints.length ? tints[Math.floor(this.r() * tints.length)] : null, e = x + wide > end ? null : this.put(n, { x: own ? x : x + wide, y: base + down - (m.ridge ?? m.h) + 1.5 + h, z: own ? z - 0.4 : z - (m.d || 9), rot: own ? 0 : Math.PI, tint, order: 7 }); if (e) { e.low = true; e.noshade = true; e.flat = own && z > 20; } const gap = this.r() < 0.3 ? 3 + this.r() * 5 : 0.1;
       // a tree in each gap: no view through to the end of the ground
-      for (let q = 1, m = trees.length && gap > 1 ? Math.round(gap / 3.4) : 0; q <= m; q++) { const u = x + wide + gap * (q - 0.5) / m, t = this.put(trees[i++ % trees.length], { x: u, y: T.street(u) + ground[k], z: z - 4.5 - (i % 3) * 1.3, scale: 0.8 + (i * 7 % 5) * 0.08, rot: i * 2.4, order: 7 }); below(t); }
+      for (let q = 1, m = trees.length && gap > 1 ? Math.round(gap / 3.4) : 0; q <= m; q++) { const u = x + wide + gap * (q - 0.5) / m, k2 = i++, t = u > end - 3.5 ? null : this.put(trees[k2 % trees.length], { x: u, y: T.street(u) + ground[k], z: z - 4.5 - (i % 3) * 1.3, scale: 0.8 + (i * 7 % 5) * 0.08, rot: i * 2.4, order: 7 }); below(t); }
       x += wide + gap; } });
     // the strip of ground at the foot of the wall: trees and things of the people who live there. Own numbers: the light bake counts on the order of r()
-    const r = rng(T.seed * 17 + 3), L = [green, yard || []].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && (L[1].length || !yard)) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0; if (!tree && !yard) continue; /* only the trees: the edge of the street hides what stands there */ const l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); below(e); }
+    const r = rng(T.seed * 17 + 3), L = [green, yard || []].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && (L[1].length || !yard)) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0; if (!tree && !yard) continue; /* only the trees: the edge of the street hides what stands there */ const l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const at = { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }; if (x < end - 3) below(this.put(n, at)); }
   }
   // The edge of the street above the lower quarter: railings, low walls and plants in runs with gaps between them. Own numbers (the light bake counts on the order of r()). Nothing on the way
   // through the air down to a roof, where the street bends or breaks off, or where something else stands; and nothing where somebody chases the rider: there the mirror needs the drawing calls.
@@ -164,14 +167,16 @@ export class CityWorld {
   }
   // Where the street ends, below the run-out: the race has closed it with barriers and straw, trees and a wall stand behind them, and the houses (list, tints; from x on) go on to the last metre. Seen from far
   // above, the bare end of the road seemed to float over the town. Numbers of its own and no shadows: the light bake counts on the order of r() and knows nothing of these things
-  closing(x, { list, tints, trees, wall, up = 0 }) {
+  // across: [model, left edge (z), metres above the street]: houses that stand across the end, where the lane turns off. Without them the street ends as a bare plate with a cut edge
+  closing(x, { list, tints, trees, wall, up = 0, across = null }) {
     const T = this.track, X = T.finishX, was = this.r, turn = -Math.PI / 2, L = []; this.r = rng(T.seed * 23 + 5);
     // (turned towards the riders who come down: what is left and right of a model lies across the street then)
     const face = (name, dx, z, o = {}) => { const n = [].concat(name).find((k) => this.kits.has(k)), b = n && this.kits.get(n).box; if (b) L.push(this.put(n, { x: X + dx, z: z - (b.min.x + b.max.x) / 2, rot: turn, order: 1, ...o })); };
     L.push(...this.row(x, X + 67, { list, tints }));
     for (let i = 0; i < 3; i++) face(i === 1 ? ['crowd_barrier_b', 'crowd_barrier'] : 'crowd_barrier', 49 + (i % 2) * 0.3, -4.55 + i * 2.6);
-    face('hay_stack', 47.2, -2.7); face('tyre_wall', 47.4, 0.6); face(wall, 66, -1.3, { dy: up });
-    const t = trees.filter((n) => this.kits.has(n)); [[57, -4.9, 0.95], [62, 0.9, 0.9], [64.5, -3.4, 0.8]].forEach(([dx, z, scale], i) => { if (t.length) L.push(this.put(t[i % t.length], { x: X + dx, z, scale, rot: 1.1 + i * 2.3, order: 1 })); });
+    face('hay_stack', 47.2, -2.7); face('tyre_wall', 47.4, 0.6); if (!across) face(wall, 66, -1.3, { dy: up });
+    (across || []).forEach(([n, z, h = 0], i) => { const b = this.kits.get(n)?.box; if (!b) return; face(n, this.groundEnd - X - 0.5, z + (b.max.x - b.min.x) / 2, { y: T.street(X + 60) + h, dy: 0, tint: tints[(i * 3 + 1) % tints.length] }); if (L.at(-1)) L.at(-1).across = true; });
+    const t = trees.filter((n) => this.kits.has(n)); (across ? [[56, -4.9, 0.95], [60, 0.6, 0.85]] : [[57, -4.9, 0.95], [62, 0.9, 0.9], [64.5, -3.4, 0.8]]).forEach(([dx, z, scale], i) => { if (t.length) L.push(this.put(t[i % t.length], { x: X + dx, z, scale, rot: 1.1 + i * 2.3, order: 1 })); });
     for (const e of L) if (e) e.noshade = true; this.r = was;
   }
   // The same small thing every `step` metres. f(x, i) → options or null
