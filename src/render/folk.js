@@ -41,14 +41,15 @@ function roll(S, a, b) {
   for (let i = 2; i < 8; i += 2) { const y = y0 - S[i] * sb + S[i + 1] * cb; if (y < lo) { lo = y; RL.x = S[0] + S[i] - x0 - S[i] * cb - S[i + 1] * sb; } } RL.y = -lo; return RL;
 }
 
-// The socks reach up into the trousers, and a bent knee would push them through the cloth: above the hem they grow thin. Once per file
-function taper(src, from = 0.93, thin = 0.62) {
+// The socks reach up into the trousers, and a bent knee would push them through the cloth: above the hem they grow thin. inner: the foot in the shoe is drawn that much (× 6 cm) further back, so that it never comes through the hollow of the sole. Once per file
+function taper(src, from = 0.93, thin = 0.62, inner = 0) {
   let m = null; src.traverse((o) => { if (o.isSkinnedMesh) m = o; }); const g = m?.geometry; if (!g || g.userData.taper) return; g.userData.taper = true;
   const B = m.skeleton.bones, J = g.attributes.skinIndex, W = g.attributes.skinWeight, P = g.attributes.position, I = g.index.array, n = P.count, up = new Int32Array(n), at = new Map(), low = B.map((b) => /^(shin|foot|toe)/.test(b.name)), root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
   for (let i = 0; i < n; i++) { up[i] = i; if (!low[J.getX(i)]) continue; const k = P.getX(i) + ' ' + P.getY(i) + ' ' + P.getZ(i), o = at.get(k); if (o === undefined) at.set(k, i); else up[i] = root(o); }
   for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2]; if (low[J.getX(a)] && low[J.getX(b)] && low[J.getX(c)]) { up[root(a)] = root(b); up[root(b)] = root(c); } }
   const foot = new Set(); for (let i = 0; i < n; i++) if (B[J.getX(i)].name.startsWith('foot')) foot.add(root(i));
   for (const s of 'LR') { const b = B.findIndex((o) => o.name === 'shin' + s), a = B.find((o) => o.name === 'foot' + s); if (b < 0 || !a) continue; const M = m.skeleton.boneInverses[b], N = M.clone().invert(), u = a.position.clone(), len = u.length(); u.divideScalar(len); for (let i = 0; i < n; i++) { if (J.getX(i) !== b || W.getX(i) < 0.5 || !foot.has(root(i))) continue; _a.fromBufferAttribute(P, i).applyMatrix4(M); const t = _a.dot(u), k = 1 - 0.72 * S01(from, thin, t / len); _b.copy(u).multiplyScalar(t); _a.sub(_b).multiplyScalar(k).add(_b).applyMatrix4(N); P.setXYZ(i, _a.x, _a.y, _a.z); } }
+  const R = g.attributes._rough; if (inner && R) for (let i = 0; i < n; i++) if (/^(foot|toe)/.test(B[J.getX(i)].name) && foot.has(root(i))) R.setY(i, Math.max(R.getY(i), inner));
 }
 
 // ---------------------------------------------------------------------------------------------------- material
@@ -424,7 +425,7 @@ class Kopek extends Figure {
     if (trot) { for (let k = 0; k < 4; k++) this.stride(p, k, frac(ph + (k === 0 || k === 3 ? 0 : 0.5)), duty, d, 0.12); p[1] = -0.03 - 0.014 * Math.cos(2 * TAU * (ph - duty / 2)); p[BP + 2] = 0.02 * n; p[FX + 1] = 0.05 * n; p[DH] = 0.05; p[TU] = 0.1; }
     else {
       const O = GALLOP; for (let k = 0; k < 4; k++) { const h = k > 1 ? 1.1 : 1; this.stride(p, k, frac(ph - O[k]), duty * h, d * h, k > 1 ? 0.13 : 0.19); } const f = 0.42;
-      p[1] = 0.006 + 0.030 * Math.cos(2 * TAU * (ph - 0.86)); p[BP] = 0.02 - f * 0.42 * c - 0.05 * Math.cos(TAU * (ph - 0.05)); p[FX] = f * c; p[0] = 0.03 * n; p[BP + 2] = 0.03 * n; p[DH] = 0.10 - 0.10 * Math.cos(TAU * (ph - 0.35)); p[TU] = 0.95 + 0.20 * n; p[EA] = 0.9;
+      p[1] = 0.006 + 0.030 * Math.cos(2 * TAU * (ph - 0.86)); p[BP] = 0.02 - f * 0.42 * c - 0.05 * Math.cos(TAU * (ph - 0.05)); p[FX] = f * c; p[0] = 0.03 * n; p[BP + 2] = 0.03 * n; p[DH] = 0.10 - 0.10 * Math.cos(TAU * (ph - 0.35)); p[TU] = 0.42 + 0.22 * n; p[EA] = 0.9;
     }
     p[DJ] = 0.75 + 0.15 * n; p[WG] = 0.12 * n; const b = frac(t / 2.3); if (b > 0.80) { const k = hill(0.80, 0.84, 0.86, 0.90, b) + hill(0.90, 0.94, 0.96, 1.0, b); p[DH] -= 0.28 * k; p[DJ] = lerp(0.1, 1.25, k); }           // two barks
   }
@@ -538,7 +539,7 @@ export async function lighter(m, world, err) {
 export class Folk {
   static async create(world, kinds = ['dayi']) {
     const f = new Folk(world), want = Array.isArray(kinds) ? Object.fromEntries(kinds.map((k) => [k, k === 'teyze' ? 2 : 1])) : kinds, S = world.stage?.pics && world.stage, low = (S?.q?.lod ?? 1) <= 0.5, { clone } = await import('three/addons/utils/SkeletonUtils.js');
-    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src, ...({ teyze: [0.74, 0.58], dayi: [0.78, 0.50] }[k] || [])); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; await lists(src, { ride: 0, shadow: low ? 0.012 : k === 'teyze' ? 0.006 : 0.010, small: low ? 0.03 : 0.05 }); await light(src, LIGHT[k]);
+    for (const k in want) try { const g = await loadGLB(`${world.base || 'assets/'}models/${FILE[k]}.glb`, !!S), src = clone(g.scene); taper(src, ...({ teyze: [0.74, 0.58], dayi: [0.78, 0.50, 0.3] }[k] || [])); src.userData = g.scene.children[0]?.userData?.grip || g.scene.children[0]?.userData?.dog ? g.scene.children[0].userData : g.scene.userData; await lists(src, { ride: 0, shadow: low ? 0.012 : k === 'teyze' ? 0.006 : 0.010, small: low ? 0.03 : 0.05 }); await light(src, LIGHT[k]);
       f.pool[k] = []; for (let i = 0; i < want[k]; i++) { const o = new KIND[k](k, { clone: () => clone(src), userData: src.userData }); f.pool[k].push(o); f.group.add(o.root); o.root.traverse((m) => { if (m.isMesh) mirrored(m, world); }); } if (k !== 'kopek') f._shots(f.pool[k][0], k); } catch (e) { delete f.pool[k]; console.warn('folk ' + k + ': ' + e.message); }
     if (S) await S.put('hero', [f.group]); if (world.disposed) { f.dispose(); return f; } world.scene.add(f.group); world.folkShadow?.(true); f.hook = world.addUpdater(() => f._light()); return f;
   }
@@ -559,12 +560,13 @@ export class Folk {
     // of the others the nearest ones; who has a figure keeps it
     if (F) { const cx = camera ? camera.position.x : h?.x ?? 0, near = (q) => q.x > cx - 3 && q.x < cx + 60; for (let r = 0; r < 2; r++) for (const q of F) { if (!near(q)) continue; const L = this.pool[q.kind]; if (!L) continue; let o = null; for (const e of L) if (e.id === q.id) o = e; if (r === 0) { if (o && !o.busy) { o.busy = true; this._one(o, q, dt); A.push(o); } continue; } if (o) continue; for (const e of L) if (!e.busy) { o = e; break; } if (!o) continue; o.id = q.id; o.seen = false; o.mode = null; o.last = null; o.busy = true; this._one(o, q, dt); A.push(o); } }
     for (const k in this.pool) for (const o of this.pool[k]) { if (!o.busy) o.id = null; o.root.visible = o.busy; }
-    const s = run.shots; for (const k in this.shots) { const o = this.shots[k]; let n = 0; if (s) for (const q of s) { if (n >= 8) break; const from = this.shots[q.from] ? q.from : this.shots.dayi ? 'dayi' : 'teyze'; if (from !== k) continue; const w = this._leave(q); turn(_q, 0, 0.25 * Math.sin(q.a), PI / 2 * 0.8); _r.setFromAxisAngle(_v.set(0, 0, 1), -q.a); _q.premultiply(_r); _m.compose(_a.set(q.x + w.x, q.y + w.y, q.z + w.z), _q, _b.setScalar(o.userData.size || 1)); o.setMatrixAt(n++, _m); } o.visible = n > 0; if (o.count !== n || n) { o.count = n; o.instanceMatrix.needsUpdate = true; } }
+    const s = run.shots; for (const k in this.shots) { const o = this.shots[k]; let n = 0; if (s) for (const q of s) { if (n >= 8) break; const from = this.shots[q.from] ? q.from : this.shots.dayi ? 'dayi' : 'teyze'; if (from !== k) continue; const w = this._leave(q, h); turn(_q, 0, 0.25 * Math.sin(q.a), PI / 2 * 0.8); _r.setFromAxisAngle(_v.set(0, 0, 1), -q.a); _q.premultiply(_r); _m.compose(_a.set(q.x + w.x, q.y + w.y, q.z + w.z), _q, _b.setScalar(o.userData.size || 1)); o.setMatrixAt(n++, _m); } o.visible = n > 0; if (o.count !== n || n) { o.count = n; o.instanceMatrix.needsUpdate = true; } }
   }
-  // The game counts a shot from a place near the thrower; it is drawn from the hand that lets it go and comes onto that way in its first half, in a flat bow. → how far beside its place
-  _leave(q) {
+  // The game counts a shot from a place near the thrower; it is drawn from the hand that lets it go and comes onto that way in its first half, in a flat bow; one that has missed or bounced off falls back past the hunter: not through him but beside him. → how far beside its place
+  _leave(q, h) {
     const M = this.left || (this.left = new WeakMap()), f = q.behind && this.pool[q.from]?.[0]; let w = M.get(q); if (!w) { M.set(q, w = V()); if (f && f.busy && f.mode === 'throw' && f.held >= 0 && q.t < 0.12) w.copy(f.P['slip' + 'LR'[f.held]]).applyMatrix4(f.root.matrixWorld).sub(_a.set(q.x, q.y, q.z)); }
-    const k = clamp(q.t / (q.T || 1), 0, 1), r = 1 - S01(0, 0.6, k); return _e.copy(w).multiplyScalar(r).setY(w.y * r - (q.behind ? 0.32 * Math.sin(PI * k) : 0));
+    const k = clamp(q.t / (q.T || 1), 0, 1), r = 1 - S01(0, 0.6, k); _e.copy(w).multiplyScalar(r).setY(w.y * r - (q.behind ? 0.32 * Math.sin(PI * k) : 0));
+    if (h && k >= 1) { const d = q.z - h.z; _e.z += (d < 0 ? -1 : 1) * Math.max(0, 0.9 - Math.abs(d)) * (1 - S01(1.0, 2.6, Math.abs(q.x - h.x))); } return _e;
   }
   // The game lets a hunter run from one moment to the next and moves him sideways at a steady pace; what is shown has a weight: it speeds up, slows down and swings across
   _body(o, q, dt) {
