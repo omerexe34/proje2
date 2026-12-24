@@ -56,15 +56,43 @@ def ground(kind='grass', z=-.02):
     g = B('gr'); g.quad((-9, -9, z), (9, -9, z), (9, 9, z), (-9, 9, z), S.flat('gr_' + kind, '#6f8a42' if kind == 'grass' else '#7a6a48'), .5); return g.mesh()
 
 
+def twins(bs, ms, run):
+    """Bakes models with parts that come back (builder.twin: {face: key}; the same key: the same shape): only the first of each key gets a place in the picture, the others stand there for light and shadow only and get its picture afterwards."""
+    if not any(getattr(b, 'twin', None) for b in bs): return run()
+    first, later = {}, []; po = np.cumsum([0] + [int(m.poly.max()) + 1 for m in ms]); vo = np.cumsum([0] + [len(m.V) for m in ms])
+    for i, b in enumerate(bs):
+        for f, k in sorted(getattr(b, 'twin', {}).items()): later.append((i, f, k)) if k in first else first.__setitem__(k, (i, f))
+    gone = np.array([po[i] + f for i, f, _ in later]); old = K.really_seen
+
+    def seen(m, vis, *a): v = old(m, vis, *a); v[np.isin(m.poly, gone)] = 0; return v
+    K.really_seen = seen
+    try: out = run()
+    finally: K.really_seen = old
+    if len(ms) == 1: raise NotImplementedError('twins in a set with one model')
+    find = {tuple(t): (i, n) for i, d in enumerate(out) for n, t in enumerate(d.tri)}; add = {i: ([], []) for i in range(len(ms))}; lost = 0
+    for i, f, k in later:
+        a, g = first[k]; T0, T1 = ms[a].tri[ms[a].poly == g] + vo[a], ms[i].tri[ms[i].poly == f] + vo[i]
+        for t0, t1 in zip(T0, T1):
+            h = find.get(tuple(t0))
+            if h is None: lost += 1; continue
+            add[i][0].append(t1); add[i][1].append(out[h[0]].at[h[1]])
+    for i, d in enumerate(out):
+        if not add[i][0]: continue
+        k = len(d.tri); d.tri = np.concatenate([d.tri, np.array(add[i][0])]); d.at = np.concatenate([d.at, np.array(add[i][1])]); d.uvt = np.concatenate([d.uvt, d.at[k:] * (d.uvt[0, 0] / d.at[0, 0])])
+        for x in ('uv', 'poly', 'mat', 'rnd', 'smooth', 'area', 'fn', 'w', 'cn', 'part', 'off', 'isl'):
+            if hasattr(d, x): delattr(d, x)
+    print(f'{len(first)} parts baked for {len(first) + len(later)}; {lost} triangles have no picture; ' + ', '.join(f'{d.name} {len(d.tri)}' for d in out), flush=True); return out
+
+
 def bake_set(key, look, scale=1.0, sun=9, sky=18):
     w, h, names, _ = SETS[key]; w, h = int(w * scale), int(h * scale); M = models() if key not in ('firs', 'leaves', 'under', 'juniper') else {**T.TREES, **T.LEAVES, **U.UNDER}
     if key in ('firs', 'leaves'): return G.bake_cards([M[n]() for n in names], look, w, h, {**G.G_TREES, **T.GROUPS}, ground('floor', -.28), sun, sky, wood=.5)
     if key in ('under', 'juniper'): return G.bake_cards([M[n]() for n in names], look, w, h, U.GROUPS, ground('grass'), sun, sky, wood=.8)
-    ms = [M[n]().mesh() for n in names]; print(key, {m.name: len(m.tri) for m in ms}, flush=True)
+    bs = [M[n]() for n in names]; ms = [b.mesh() for b in bs]; print(key, {m.name: len(m.tri) for m in ms}, flush=True)
     if key == 'gates': __import__('kit_street_event').passage(names[:3])
     kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, eye=EYES, weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (__import__('kit_street_event').closeness(d, tape_post=1.45, hay_bale=1.35) if key == 'gates' else 1)); lo, hi = np.min([m.V.min(0) for m in ms], 0), np.max([m.V.max(0) for m in ms], 0); box = object.__new__(K.Mesh); box.V = np.array([lo, hi]); cams = K.eyes(box)
     if key in ('rocks', 'props', 'kickers', 'gates', 'slab', 'log', 'bridge', 'cable'): cams = np.concatenate([cams, G.allround(box)])
-    gr = getattr(sys.modules.get('kit_uludag_wood'), 'GROUND', {}).get(key); return [bake(ms[0], look, w, h, cams=cams, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw)
+    gr = getattr(sys.modules.get('kit_uludag_wood'), 'GROUND', {}).get(key); return twins(bs, ms, lambda: [bake(ms[0], look, w, h, cams=cams, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, cams=cams, **kw))
 
 
 def folder(q): d = os.path.join(q.cache, 'draft' if q.draft else 'full'); os.makedirs(d, exist_ok=True); return d

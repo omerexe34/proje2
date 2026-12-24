@@ -42,6 +42,14 @@ def posts(b, xs, m, z=.94):
     for x in xs: b.lathe([(.075, 0), (.068, .055), (.040, .085), (.037, .42), (.050, .45), (.050, .51), (.036, .54), (.034, z - .12), (.048, z - .09), (.048, z - .03), (.030, z), (.047, z + .05), (0, z + .11)], m, 10, x, 0, 0)
 
 
+EDGE_ = .125                                                                     # so far does the kerb reach behind the rail; what stands farther out needs a stone of its own
+
+
+def ledge(b, x, y, w=.17):
+    """Slab that juts out of the wall under the kerb, for pots on the outer side of the railing."""
+    st = S.stone('edge_ledge', 'smooth', ('#a79c88', '#c2b7a2'), seed=6, dirt=.6); b.box(x - w, x + w, y - .15, -EDGE_ + .02, -.075, 0, st, 'f'); [b.prism([(-EDGE_, -.30), (-EDGE_, -.075), (y - .08, -.075), (y - .02, -.14)], u - .04, u + .04, st, axis='x') for u in ((x - w + .08, x + w - .08) if w > .3 else (x,))]
+
+
 END = .075                                                                       # a piece begins and ends with a post: no pipe ever ends in the air, and where two pieces meet two posts stand side by side
 
 
@@ -56,7 +64,7 @@ def edge_rail():
     for j in range(len(rows) - 1):
         for i in range(n): q = (g(i + 1, j), g(i, j), g(i, j + 1), g(i + 1, j + 1)); uv = [((i + 1) / n, 1 - j / 8), (i / n, 1 - j / 8), (i / n, 1 - (j + 1) / 8), ((i + 1) / n, 1 - (j + 1) / 8)]; [(b.face([tuple(np.add(v, (0, -.004 * z_, .0))) for v in (q[a], q[c], q[d])][::1 if z_ else -1], kl, [uv[a], uv[c], uv[d]][::1 if z_ else -1], .5, smooth=sid + z_)) for z_ in (0, 1) for a, c, d in ((0, 1, 2), (0, 2, 3))]
     [b.face([(x0 + (x1 - x0) * (i + a) / 14, .052, .300 if a < 1.1 else .24) for a in (.1, .9)] + [(x0 + (x1 - x0) * (i + .5) / 14, .055, .235)], k.cream, flip=True) for i in range(14)]          # fringes
-    KP.potted(b, 3.00, -.17, 0, 'oleander', 'bucket:blue', .95, LOOK, n=8); KP.potted(b, 3.56, -.18, 0, 'lemon', 'clay2', .98, LOOK, n=9); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); iv, sh = KP.leaf('ivy'), KP.leaf('strand')
+    ledge(b, 3.28, -.18, .46); KP.potted(b, 3.00, -.17, 0, 'oleander', 'bucket:blue', .95, LOOK, n=8); KP.potted(b, 3.56, -.18, 0, 'lemon', 'clay2', .98, LOOK, n=9); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); iv, sh = KP.leaf('ivy'), KP.leaf('strand')
     KP.bush(b, (2.32, -.05, .42), (.12, .08, .42), iv, 7, .78, LOOK, dark=KP.core(), low=-1, heart=.8); KP.bush(b, (2.58, -.12, .05), (.30, .13, .09), iv, 3, .82, LOOK, dark=KP.core())          # ivy climbs the post and runs along the pipe
     [KP.shoot(b, p, (-.12, .9, .35), sh, .9) for p in ([(2.24, .02, .86), (2.02, .035, .92), (1.94, .045, .74), (1.95, .045, .50)], [(2.36, .03, .88), (2.62, .035, .91), (2.74, .04, .72), (2.73, .04, .46)])]
     for x in np.arange(.2, 3.9, .3): grass(b, x, .06, 1, lf, .11) if r.random() < .5 else None
@@ -70,7 +78,7 @@ def edge_box():
         b.box(x0, x1, -.27, -.05, .60, .78, wood, ''); [b.tube([(x, .0, .885), (x, -.05, .84), (x, -.05, .60), (x, -.27, .585)], .009, k.iron, 4) for x in (x0 + .15, x1 - .15)]; L = x1 - x0; m = (x0 + x1) / 2; q = np.array((L * .47, .150, .125))
         KP.bush(b, (m, -.16, .845), q, KP.leaf('geranium'), 11 - i, .96, LOOK, dark=KP.core(), heart=.74); [KP.heads(b, (m, -.15, .885), q * (.98, 1., 1.), KP.leaf(c), 5, 1., LOOK, .10) for c in (('red', 'salmon'), ('pink', 'white'))[i]]
         [KP.shoot(b, [(x, -.10, .80), (x + .01, -.030, .82), (x + .03, -.022, .64), (x + .02 + .03 * j, -.024, .36 + .05 * j)], (-.12, .9, .3), sh, .86) for j, x in enumerate((x0 + .20, m + .04, x1 - .16)[:3 - i])]          # ivy in front of the box
-    KB.cat(b, 2.02, -.12, 0, KB.fur('edge_cat', '#d58a45', '#a9602a', bib=.22), 205, 'sit', 1.15); KP.potted(b, 3.62, -.30, 0, 'olive', 'tin:green', .84, LOOK, n=8); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
+    KB.cat(b, 1.98, -.005, 0, KB.fur('edge_cat', '#d58a45', '#a9602a'), 180, 'sit', .92, -1); ledge(b, 3.62, -.24); KP.potted(b, 3.62, -.24, 0, 'olive', 'tin:green', .84, LOOK, n=8); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
     return finish(b, w)
 
 
