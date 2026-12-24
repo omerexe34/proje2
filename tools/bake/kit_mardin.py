@@ -122,7 +122,7 @@ def house_terrace(lit=0.35):
     X3 = 4.9; hs = [twin(b, 5.6, h2 + 0.75, 1.7, 1.55, s2, k, arch_pts, frame='net', fw=0.13, hooded=False)]; zc = crown(b, X3, w, s2, h3 - 0.36, k, None, 0, 0.18); rf3 = KP.roofing('rf23b', 24, 'lime', (X3, w, s2, D), ((5.6, 6.6, 6.0, 7.0, -0.7),), ((7.0, 6.8, 8.7, 6.4, 0.2),)); block(b, X3, w, s2, D, h2, h3, k, hs, roof=rf3); wall_parapet(b, X3, w, s2 + 0.02, zc - 0.01, k, 0.30); KP.rim(b, w, D, h3, k, 'rb', 0.24, x0=X3, y0=s2 + 0.3, seed=24); KP.solar(b, 6.0, 6.9, h3, k, -5, 1.6); KP.aerial(b, 7.7, 7.6, h3, k, 1.9, 60)
     # life on the terraces
     with b.at(z=h1): pergola(b, 4.95, 8.55, 0.50, 2.25, 2.50, k, 6, (8.39, 0.38))
-    b.vine = None; b.vine_as = (4.641, -1.272, h1 + 0.27, 0.909)                # its leaves are those of terrace_8, a little smaller: x, y, z, size (VINES in src/render/biomes/mardin.js)
+    b.vine = None; b.vine_as = (4.641, -1.272, h1 + 0.27, 0.909, vine_of(*ARBOUR))                # its leaves are those of terrace_8, a little smaller: x, y, z, size (VINES in src/render/biomes/mardin.js)
     roof_bed(b, 0.95, 5.6, h1, k, 1, 1.0, 1.9); hang_rug(b, 1.15, 2.05, 0.095, h1 + 0.80, k, 2, 1.15, sway=0.12); hang_rug(b, 3.3, 4.1, 0.095, h1 + 0.80, k, 0, 1.0, sway=0.12); jar(b, 5.3, s1 - 0.40, h1, k, 0.95); clay_pot(b, 7.2, s1 - 0.28, h1, k, 1.0, 1)
     for i, x in enumerate((0.35, 2.75, 4.75, 6.6, 8.2)): tin_pot(b, x, 0.12, h1 + 0.80, k, i + 1, 0.72, (0, 2, 1, 0, 3)[i], n=14)
     tank(b, 2.3, 7.5, h2, k, True); KP.sheets(b, (1.95, 5.3), (4.65, 5.5), h2 + 1.8, k, 2); KP.strings(b, (5.3, 5.05), (8.3, 5.05), h2 + 1.95, k, 'eggplant', 8, 0.8); KP.drying(b, 6.75, 4.05, h2, 1.7, 1.05, 'apricot', k, 5, 6); KP.drying(b, 3.3, 4.15, h2, 1.4, 1.0, 'pepper', k, -7, 7); roof_bed(b, 3.75, 7.2, h2, k, 3, 1.75, 1.25); dish_tv(b, 8.2, 6.4, h3, k, 0.36); cat(b, 6.1, 0.10, zt - 0.02 + 0.80, -100); b.extras = dict(kind='house', door=6.85, floors=3, wall=w); return b
@@ -409,6 +409,12 @@ def dull(b, x, z, w, h, y, k, rise=0.0, d=0.22):
     e = y + 0.22; b.quad((x, e, z), (x + w, e, z), (x + w, e, z + h), (x, e, z + h), k.glass); b.box(x + w / 2 - 0.025, x + w / 2 + 0.025, e - 0.03, e, z, z + h, k.sash, 'btu'); b.box(x - 0.10, x + w + 0.10, y - 0.09, y, z - 0.10, z, k.trim, 'b'); return (x, x + w, z, z + h, rise, arch_pts, 0.22)
 
 
+ARBOUR = (0.34, 4.30, 1.95, 4.85, 2.45, 22, (4.12, 1.80))                    # the arbour of terrace_8: x, y, height, seed, foot of the trunk
+
+
+def vine_of(x0, x1, y0, y1, z, seed, trunk): return (x0 - 0.36, x1 + 0.36, y0 - 0.40, y1 + 0.28, z + 0.12, seed, trunk)      # where the leaves of an arbour lie (vine_green)
+
+
 def pergola(b, x0, x1, y0, y1, z, k, seed=0, trunk=(0, 0)):
     """Vine arbour on a terrace: posts on stone feet with braces, two beams, rafters with carved ends that reach out over the bed, laths, an old trunk that climbs one post. Its leaves and grapes are cut-outs, the model vine_roof (b.vine)."""
     q = 0.050; r = np.random.default_rng(seed); r2 = lambda s_: float(r.uniform(-s_, s_))
@@ -423,7 +429,7 @@ def pergola(b, x0, x1, y0, y1, z, k, seed=0, trunk=(0, 0)):
     for i in range(6): y = y0 - 0.30 + (y1 - y0 + 0.52) * i / 5; b.box(x0 - 0.36 + r2(0.08), x1 + 0.36 + r2(0.08), y - 0.022, y + 0.022, z + 0.095, z + 0.120, k.pole)
     X, Y = trunk; st = k.pole
     for j, (dx, f, w) in enumerate(((0.0, 0.0, 1.0), (0.05, 2.2, 0.62))): P = [(X + dx + (0.11 - 0.05 * t / 7) * math.cos(t * 1.45 + f), Y + (0.10 - 0.04 * t / 7) * math.sin(t * 1.45 + f), z * 1.05 * t / 7) for t in range(8)]; b.tube(P, [w * v for v in (0.072, 0.058, 0.052, 0.050, 0.046, 0.041, 0.036, 0.030)], st, 7); b.tube([P[6], (X - 0.35 - 0.3 * j, Y + 0.10 + 0.5 * j, z + 0.10), (X - 1.0 - 0.5 * j, Y + 0.35 + 0.9 * j, z + 0.15), (X - 2.0, Y + 0.5 + 1.1 * j, z + 0.14)], [0.034 * w, 0.028 * w, 0.020 * w, 0.010], st, 5)
-    b.vine = (x0 - 0.36, x1 + 0.36, y0 - 0.40, y1 + 0.28, z + 0.12, seed, trunk)
+    b.vine = vine_of(x0, x1, y0, y1, z, seed, trunk)
 
 
 def terrace_8(lit=0.4):
@@ -433,7 +439,7 @@ def terrace_8(lit=0.4):
     # summer room with a dome, bed, arbour
     x0 = 4.75; rh = [arched(b, 5.05, 0.95, 0.80, 1.45, 2.7, k, arch_pts, grille=False, open_shut=k.shut), portal(b, 6.45, 0.02, 1.15, 2.35, 2.7, k, arch_pts, dw=0.86, dh=1.80, pat='rope', steps=0, deep=0.22, lamp=False, fw=0.09, fan='rosette')]; zc = crown(b, x0, w, 2.7, 2.72, k, None, 0, 0.18); block(b, x0, w, 2.7, 5.2, 0, 3.05, k, rh, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)]); left_windows(b, x0, 5.2, 2.7, [(0.8, 1.4, 1.1, 2.1, 0.3, arch_pts)], k); wall_parapet(b, x0, w, 2.72, zc - 0.01, k, 0.26); dome(b, 6.4, 4.0, 3.05, 1.1, k, 0.85, slices=12)
     roof_bed(b, 1.35, 3.6, 0, k, 1, 1.9, 1.35); hang_rug(b, 1.15, 2.10, 1.185, 0.80, k, 2, 0.70, sway=0.10); hang_rug(b, 5.15, 6.15, 1.185, 0.80, k, 3, 0.72, sway=0.10); jar(b, 5.15, 2.30, 0, k, 0.95, 16); jar(b, 4.62, 2.05, 0, k, 0.62, 14, col='#a8674a'); clay_pot(b, 7.70, 2.30, 0, k, 1.2, 0, 22, True); clay_pot(b, 7.15, 2.05, 0, k, 0.9, None, 22, True)
-    pergola(b, 0.34, 4.30, 1.95, 4.85, 2.45, k, 22, (4.12, 1.80)); hang_lamp(b, 2.4, 3.0, 2.46, k, '#ffb04e', 1.2, 0.35, 2.2, 10)
+    pergola(b, *ARBOUR[:5], k, *ARBOUR[5:]); hang_lamp(b, 2.4, 3.0, 2.46, k, '#ffb04e', 1.2, 0.35, 2.2, 10)
     for i, x in enumerate((0.40, 2.72, 4.55, 7.40)): tin_pot(b, x, 1.185, 0.80, k, i, 0.80, (0, 1, 3, 2)[i], n=15, fine=True)
     for x, a, c, p in ((3.24, 205, 1, 'stand'), (3.60, 20, 0, 'look'), (6.58, 175, 2, 'peck'), (6.92, 28, 3, 'rest')): pigeon(b, x, 1.185, 0.80, a, 1.08, c, True, p)
     return b
