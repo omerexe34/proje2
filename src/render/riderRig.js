@@ -106,7 +106,7 @@ export class RiderRig {
     this.dt = dt; this._torso(p); this._prop(p);
     // Where arms and legs were too short the body has given way (_near). When a hand lets go it does not fall back in one picture: it starts from where it had given way to and swings home
     const G = this.gave, hx = p.hips.x, hy = p.hips.y, hz = p.hips.z; G.multiplyScalar(dt < 0 ? 0 : Math.exp(-13 * dt)); if (G.lengthSq() > 1e-8) { p.hips.add(G); for (const n of CHAIN) this.wp[n].add(G); }
-    this.held = false; for (let i = 0; i < (this.held ? 3 : 6) && this._near(p, !i, i); i++); G.set(p.hips.x - hx, p.hips.y - hy, p.hips.z - hz);
+    this.held = false; for (let i = 0; i < 6 && this._near(p, !i, i); i++); G.set(p.hips.x - hx, p.hips.y - hy, p.hips.z - hz);
     for (const L of SIDES) {
       const H = p[L.hand], F = p[L.foot]; this._shoulder(p, L); if (H.free) this._loose(L.upperArm, L.foreArm, L.hand, H.pos, p[L.elbow], L.sg); else this._arm(p, L);
       this._child('hips', L.thigh); if (F.free) this._loose(L.thigh, L.shin, L.foot, F.pos, p[L.knee], L.sg); else this._leg(p, L);
