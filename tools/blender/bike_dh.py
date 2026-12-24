@@ -351,17 +351,16 @@ def g_idler_guard():
     o = blob([circ2(P, .0292), (cap2(q(.0280, 50), q(.0445, 44), .0080, .0050), .008), (cap2(q(.0280, 116), q(.0445, 124), .0080, .0050), .008)], tol=.0008); return cat([plate(o, [circle(.0246, 22) + P], .0503, .0522, .0005), plate(sector(.0434, .0470, 34, 134, 9), [], .0503, .0652, .0010), plate(sector(.0398, .0470, 40, 128, 8), [], .0646, .0662, .0006)])
 
 
-def sleeve(p, d): return lathe([(.0050, -.0130), (.0050, .0028), (.0043, .0038), (.0026, .0042)], 10, p, d, angle=40)              # rubber sleeve where the brake hose leaves the top of the stay
+def crown(x): return np.array([x, .1496 + (x + .28) * .779, -.0580 + (x + .28) * .19]), np.array([-.6145, .7889, 0])      # middle of the upper edge of the left seat stay, direction out of it
 
 
 def g_swing_lines():
     """Shift cable and rear brake hose where they leave the stays."""
-    M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H; sol = Frame.arm()[2]
-    sh = catm([(-.3585, .0285, .0720), (-.3670, .0260, .0840), (-.3820, .0200, .0932), (-.4150, .0060, .0990), (-.4520, -.0010, .1010), (-.4720, -.0160, .1000), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 2); br = catm([(-.3220, .1045, -.0695), (-.3360, .0995, -.0702), (-.3490, .0968, -.0708), (-.3600, .0973, -.0709), cal(.0365, .0215, -.0078)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
+    sol = Frame.arm()[2]; sh = catm([(-.3585, .0285, .0720), (-.3670, .0260, .0840), (-.3820, .0200, .0932), (-.4120, .0075, .0985), (-.4430, -.0020, .0995), *B.shift_loop()], 2)
     def port(path, k, sd):
         q = path * [1, 1, sd]; d = np.diff(q, axis=0); L = np.linalg.norm(d, axis=1); h, _ = sol[k].ray(q[1:], -d / L[:, None], .03); i = np.flatnonzero(np.linalg.norm(np.nan_to_num(h, nan=9.0) - q[1:], axis=1) <= L + 1e-6); p = h[i[-1]] if len(i) else q[1]; j = i[-1] if len(i) else 0;      # the last piece of the path that comes out of the skin
         n = np.array([0, 0, 1.0]) + .45 * d[j] / L[j]; return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, p * [1, 1, sd], n * [1, 1, sd], angle=40)
-    return cat([sweep(sh, .0024, 6, angle=100), port(sh, 'cs', 1), sweep(br, .0027, 6, caps=False, angle=100), sleeve(br[5], br[5] - br[4]), B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+    return cat([sweep(sh, .0024, 6, angle=100).tint('#18191b'), port(sh, 'cs', 1).tint('#1f2022'), B.rear_line(10, crown, -.2980, -.2800, -.2540)])
 
 
 HOSE = np.array([-.0300, .0665, -.0190]), np.array([(-.0530, .0712, -.0285), (-.0690, .0865, -.0390), (-.0730, .1090, -.0440)])      # port in the milled block, points up to the chain stay
@@ -548,7 +547,7 @@ def main():
     k = ('ForkLower', 'PAINT_Fork')
     if k in bucket: _, M_ = B.fork_paint([bucket[k]]); tex['PAINT_Fork'] = {BC_: B.save_mask(M_, f('PAINT_Fork'))}
     if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = {BC_: B.save_mask(B.rim_mask(), f('PAINT_Rim'))}
-    base, orm, nor, alpha = atlas_images(); tex['Parts'] = tex['Rotor'] = {BC_: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_mask(orm, f('Parts_orm')), 'normalTexture': B.save_mask(nor, f('Parts_normal'))}
+    base, orm, nor, alpha = atlas_images(); tex['Parts'] = tex['Rotor'] = {BC_: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_steps(orm, f('Parts_orm'), 3), 'normalTexture': B.save_steps(nor, f('Parts_normal'), 4, 128)}
     if any(k[1] == 'Plate' for k in bucket):
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC_: f('Plate')}
