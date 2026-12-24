@@ -1,7 +1,7 @@
 """Puts one rider's head into assets/models/face_<rider>.glb: Skin (triangles in the order face and neck, ears, scalp), Eyes (balls, pockets, teeth, inside of the mouth), HairWorn (lashes, beard, what shows under a helmet),
 HairFull (only without a helmet). Axes of the game (x forwards, y up, z to his right), metres, origin = headCenter of the rider. Shares of the bones: _bone, _share with the names in extras.bones; moods as morph targets blink, joy, effort.
 """
-import io, json, os, struct
+import io, json, os, struct, sys
 import numpy as np
 from scipy.spatial import cKDTree
 import human as H, marks as K, rider_hair as R
@@ -42,6 +42,21 @@ def warp(who, X):
 
 def share(X, neck=True):
     B, W = np.zeros((len(X), 4), np.uint8), np.zeros((len(X), 4)); y = X[:, 1]; k = step(-80, -172, y) if neck else np.zeros(len(X)); c = .60 * step(-160, -222, y) if neck else np.zeros(len(X)); B[:, 1] = 1; B[:, 2] = 8; W[:, 0], W[:, 1], W[:, 2] = 1 - k, k - np.minimum(c, k), np.minimum(c, k); return B, W
+
+
+def hold(who, X, B, W):
+    """Where the skin goes into the collar it moves with the collar: the weights of the cloth next to it. (When the head was thrown back in a flip the throat came out through the edge of the collar in a ragged line.)"""
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'blender'))
+    from rider_a_round import File
+    f = File(f'assets/models/rider_{who}.glb'); J = f.j['nodes']; up = {c: i for i, n in enumerate(J) for c in n.get('children', [])}; i = next(k for k, n in enumerate(J) if n.get('name') == 'headCenter'); hc = np.zeros(3); P, S = [], []
+    while i is not None: hc = hc + np.array(J[i].get('translation', (0, 0, 0)), float); i = up.get(i)
+    for n in J:
+        if 'mesh' not in n or n['name'] != 'Body': continue
+        names = [J[k]['name'] for k in f.j['skins'][n['skin']]['joints']]; col = np.array([0 if q == 'head' else 1 if q == 'neck' else 2 for q in names])
+        for p in f.j['meshes'][n['mesh']]['primitives']:
+            a = p['attributes']; x = (f.get(a['POSITION']).astype(float) - hc) * 1000; w = f.get(a['WEIGHTS_0']).astype(float); w = w / np.maximum(w.sum(1, keepdims=True), 1e-9); t = np.zeros((len(x), 3)); j = col[f.get(a['JOINTS_0']).astype(int)]; [np.add.at(t, (np.arange(len(x)), j[:, q]), w[:, q]) for q in range(4)]; P.append(x); S.append(t)
+    P, S = np.concatenate(P), np.concatenate(S); d, i = cKDTree(P).query(X, 5); v = 1 / np.maximum(d, 1.5) ** 2; t = (S[i] * v[..., None]).sum(1) / v.sum(1)[:, None]; edge = np.interp(angle(who, X), np.arange(0, 181, 15), COLLAR[who]); k = (step(edge + 30, edge + 6, X[:, 1]) * step(26, 14, d[:, 0]))[:, None]
+    W = W.copy(); W[:, :3] = W[:, :3] * (1 - k) + t * k; return B, W
 
 
 def normals(X, F):
@@ -115,25 +130,26 @@ def make(who, S=2048, tris=6600):
     for q_ in (.5, 1.):
         y = X[ids, 1] * (1 - q_) + -226 * q_; mm, rr = ring(who, y, ang); P = np.stack([mm + np.cos(ang) * rr, y, np.sin(ang) * rr], 1); now = {i: base + k for i, k in new.items()}; base += len(ids); add.append(P); tr += [(last[b], last[a_], now[a_]) for a_, b in rim] + [(last[b], now[a_], now[b]) for a_, b in rim]; last = now
     X = np.concatenate(add); rn = np.stack([np.cos(ang), np.zeros(len(ids)), np.sin(ang)], 1); n = np.concatenate([n, rn, rn]); uv = np.concatenate([uv, uv[ids], uv[ids]]); morph = {k: np.concatenate([d, np.zeros((2 * len(ids), 3))]) for k, d in morph.items()}; tr = np.array(tr); F = np.concatenate([F[:count[0] // 3], tr, F[count[0] // 3:]]); count[0] += len(tr) * 3
-    s = skin(who, S); r = s['raster']; B, W = share(X); uvd = uv * (1, -1) + (0, 1); T = 1024; small = lambda im: half(im) if S > T else im
-    mask = 1 - np.clip(.0 + step(-2, 8, r.pick(r.image(r.masks()[0]['hair_edge']))) * (1 - r.masks()[0]['ears']), 0, 1); orm = np.stack([np.clip(small(s['occlusion']), 0, 1), small(s['rough']), small(r.image(mask))], 2)
+    s = skin(who, S); r = s['raster']; B, W = hold(who, X, *share(X)); uvd = uv * (1, -1) + (0, 1); T = 1024; small = lambda im: half(im) if S > T else im
+    orm = np.stack([np.clip(small(s['occlusion']), 0, 1), small(s['rough']), small(s['bare'])], 2)
     nm = Q.normal_map('head', small(s['height']) if S > T else s['height'], 1.6, SIZE)
-    g.j['materials'] = [dict(name='M_Face', pbrMetallicRoughness=dict(baseColorTexture=g.tex(s['color'], who + '_skin', 85), metallicRoughnessTexture=g.tex(orm, who + '_orm', 80), metallicFactor=0., roughnessFactor=1.), normalTexture=g.tex(nm, who + '_normal', 84)), None, None]; g.j['materials'][0]['occlusionTexture'] = dict(index=g.j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
+    g.j['materials'] = [dict(name='M_Face', pbrMetallicRoughness=dict(baseColorTexture=g.tex(s['color'], who + '_skin', 81), metallicRoughnessTexture=g.tex(orm, who + '_orm', 80), metallicFactor=0., roughnessFactor=1.), normalTexture=g.tex(nm, who + '_normal', 84)), None, None]; g.j['materials'][0]['occlusionTexture'] = dict(index=g.j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
     g.mesh('Skin', 0, X, n, uvd, F, B, W, morph=morph, groups=count)
     # eyes, mouth
-    ey = eye(who, 512); te = Q.teeth(256)['color'] * .93; fl = {k: Q.flesh(h, k, 256)['color'] for k in ('mouth', 'tongue', 'sockets')}; at = np.zeros((512, 1024, 3), np.float32); at[:, :512] = ey; at[:256, 512:768] = te; at[:256, 768:] = fl['mouth']; at[256:, 512:768] = fl['tongue']; at[256:, 768:] = fl['sockets'] * .8; place = dict(eye_l=(0, 0, .5, 1), eye_r=(0, 0, .5, 1), teeth=(.5, 0, .25, .5), mouth=(.75, 0, .25, .5), tongue=(.5, .5, .25, .5), sockets=(.75, .5, .25, .5)); L = []
+    ey = eye(who, 512); te = Q.teeth(256)['color'] * .93; fl = {k: Q.flesh(h, k, 256)['color'] for k in ('mouth', 'tongue', 'sockets')}; at = np.zeros((512, 1024, 3), np.float32); at[:, :512] = ey; at[:256, 512:768] = te; at[:256, 768:] = fl['mouth']; at[256:, 512:768] = fl['tongue']; at[256:, 768:] = np.array([.46, .34, .32]);      # pockets behind the lids: beside the ball one sees the white run on into the corner, in the shade
+    place = dict(eye_l=(0, 0, .5, 1), eye_r=(0, 0, .5, 1), teeth=(.5, 0, .25, .5), mouth=(.75, 0, .25, .5), tongue=(.5, .5, .25, .5), sockets=(.75, .5, .25, .5)); L = []
     for k, (u0, v0, du, dv) in place.items():
         p = H.part(k, 1 if k.startswith('eye') else 0).shaped(h.points); v, n, uv, f, src = p.split(); X = G(v); d = {q: H.game(p.at(z)[src] - v) * 1000 * SIZE * (0 if k.startswith('eye') else 1) for q, z in shp.items()}; B, W = share(X, False)
         if k.startswith('eye'): B[:, 0] = 2 if k == 'eye_l' else 3
         u = uv * (1, -1) + (0, 1); u = np.clip(u, .004, .996) * (du, dv) + (u0, v0); L.append((X, H.game(n), u, f, B, W, d))
     o = np.cumsum([0] + [len(q[0]) for q in L]); g.j['materials'][1] = dict(name='M_Eye', pbrMetallicRoughness=dict(baseColorTexture=g.tex(at, who + '_eye', 90), metallicFactor=0., roughnessFactor=.16)); g.mesh('Eyes', 1, *(np.concatenate([q[i] for q in L]) for i in (0, 1, 2)), np.concatenate([q[3] + k for q, k in zip(L, o)]), np.concatenate([q[4] for q in L]), np.concatenate([q[5] for q in L]), morph={k: np.concatenate([q[6][k] for q in L]) for k in shp})
     # hair
-    g.j['materials'][2] = dict(name='M_Hair', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(R.picture(who), who + '_hair', 86), metallicFactor=0., roughnessFactor=.55)); K2 = R.locks(who)
+    g.j['materials'][2] = dict(name='M_Hair', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(R.picture(who), who + '_hair', 82), metallicFactor=0., roughnessFactor=.55)); K2 = R.locks(who)
     def stuck(q): st = K.stick(q['foot'] / 1000); p = st.at(h.points); X = G(p); X = warp(who, X) + H.game(q['off']) * SIZE; B, W = share(X); return [X, H.game(q['n']), q['uv'], q['c'], q['F'], B, W, {k: H.game(st.at(z) - p) * 1000 * SIZE for k, z in shp.items()}, H.game(q['t'])]
     parts = [stuck(K2['worn'])] if K2['worn'] else []; la = H.part('lashes', 0)
     for nme, (u0, v0, u1, v1) in (('lash_up_l', R.LASH_UP), ('lash_up_r', R.LASH_UP)):      # (the lower ones are only painted: from a distance single hairs there look like dots)
         p = H.part(nme, 1).shaped(h.points); v, n, uv, f, src = p.split(); X = G(v); B, W = share(X, False); lo, hi = uv.min(0), uv.max(0); u = (uv - lo) / (hi - lo); u = np.stack([u0 + (u1 - u0) * u[:, 0], v1 + (v0 - v1) * u[:, 1]], 1); out = X - G(mk['eye_l' if nme.endswith('_l') else 'eye_r']); parts.append([X, nrm(out), u, np.ones(len(X)), f, B, W, {k: H.game(p.at(z)[src] - v) * 1000 * SIZE for k, z in shp.items()}])
     if who == 'defne': X, N, U, C, f, B, W = braid(rng); parts.append([X, N, U, C, f, B, W, {k: np.zeros_like(X) for k in shp}])
     def put(name, L, move=True, mat=2): o = np.cumsum([0] + [len(q[0]) for q in L]); g.mesh(name, mat, *(np.concatenate([q[i] for q in L]) for i in (0, 1, 2)), np.concatenate([q[4] + k for q, k in zip(L, o)]), np.concatenate([q[5] for q in L]), np.concatenate([q[6] for q in L]), C=np.concatenate([q[3] for q in L]), morph={k: np.concatenate([q[7][k] for q in L]) for k in shp} if move else None, T=np.concatenate([q[8] if len(q) > 8 else along(q[0], q[2], q[4]) for q in L]))
-    ms, im = R.mass(who); g.j['materials'].append(dict(name='M_HairMass', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(im, who + '_mass', 84), metallicFactor=0., roughnessFactor=.6)))
+    ms, im = R.mass(who); g.j['materials'].append(dict(name='M_HairMass', alphaMode='MASK', alphaCutoff=.4, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=g.tex(im, who + '_mass', 78), metallicFactor=0., roughnessFactor=.6)))
     put('HairWorn', parts); put('HairFull', [stuck(K2['full'])], False); put('HairMass', [stuck(ms)], False, 3); g.save(f'assets/models/face_{who}.glb', rider=who, bones=BONES, eyes=[[round(float(x) / 1000, 5) for x in G(mk[k])] for k in ('eye_l', 'eye_r')], tone=w['tone'])

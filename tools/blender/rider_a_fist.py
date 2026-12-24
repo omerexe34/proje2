@@ -22,10 +22,11 @@ LEAN = nrm(V(-.1416, .0723, 1.))                              # the rubber of th
 REST = -12.                                                     # so far do the knuckles point down against the bike when he simply rides (degrees)
 RG = .01585                                                     # the rubber of the grips is 32 mm thick on every bike, whatever the size of the hand
 OUTER = .0432                                                   # the side of the little finger lies here, measured outwards from the middle of the grip (the end ring begins at 4.5 cm)
-BLADE = [(z, q) for z, q in ((-4, ((5.58, -4.09), (5.74, -4.06), (6.0, -3.69), (6.1, -3.53), (6.09, -3.33), (5.76, -3.11), (5.47, -2.92), (5.28, -2.95), (4.97, -3.4), (4.9, -3.5), (4.92, -3.63), (5.34, -3.96))),
-    (-3, ((6.0, -3.45), (5.96, -3.28), (5.43, -2.92), (5.32, -2.87), (5.15, -2.91), (4.91, -3.26), (4.79, -3.54), (5.06, -3.8), (5.45, -4.03), (5.63, -3.99), (5.96, -3.5))),
-    (-2, ((5.81, -3.19), (5.38, -2.91), (5.23, -2.83), (5.09, -2.84), (4.79, -3.19), (4.66, -3.41), (4.69, -3.57), (5.14, -3.88), (5.38, -3.95), (5.51, -3.88), (5.83, -3.4))),
-    (-1, ((4.93, -2.82), (4.67, -3.22), (4.59, -3.35), (4.6, -3.5), (5.05, -3.84), (5.16, -3.89), (5.3, -3.86), (5.58, -3.48), (5.67, -3.34), (5.67, -3.18), (5.27, -2.86), (5.14, -2.79))))]            # the brake blade of the bikes in slices along the bar: forward, up (cm, frame of the grip)
+INNER = dict(defne=.008, deniz=.005)                          # small hands lie this much further inside, so that their index finger reaches the crook of the lever
+SLICE = ((.14, -.49), (.42, -.07), (.50, .08), (.47, .24), (.13, .47), (-.09, .50), (-.21, .39), (-.50, -.06), (-.47, -.23), (-.17, -.44), (-.04, -.52))      # the brake blade cut across (forward, up; cm, frame of the grip), round its middle
+MIDDLE = ((-7, 5.923, -3.700), (-6, 5.802, -3.646), (-5, 5.671, -3.588), (-4.5, 5.635, -3.575), (-4, 5.609, -3.568), (-3.5, 5.608, -3.582), (-3, 5.673, -3.633), (-2.5, 5.832, -3.746), (-2, 6.021, -3.883))      # where that middle lies along the grip (outwards, forward, up): the index finger pulls in the crook before the hooked end
+PIVOT = 11.0                                                    # the lever turns this far inside the middle of the grip (bike.py: LEVER_Z .2050, LEVER_P)
+BLADE = [(float(z), tuple((np.interp(z, *np.array(MIDDLE).T[:2]) + a, np.interp(z, *np.array(MIDDLE).T[[0, 2]]) + b) for a, b in SLICE)) for z in np.arange(-6.5, -2.2, .25)]
 
 
 def turn(P, at, axis, ang):
@@ -158,7 +159,7 @@ class Fist:
             S = s.seg(f)
             def res(a): return np.r_[[(s.low(s.dist(s.one(f, S[i], a, side[f]))) - (RG - press[i])) * 1000 for i in range(3)], (a - prior[f - 1]) * (.03, .02, .03)]
             r = min((LS(res, V(*g), bounds=((0, 0, 0), (95, 108, 70)), diff_step=.01) for g in ((40, 50, 20), (52, 75, 35), (30, 65, 30))), key=lambda r: r.cost); s.ang[f] = r.x; s.log.append((f, r.x.round(1), r.fun[:3].round(2)))
-        s._thumb(); out = s.fuw(s.palm(s.X, s.ang, s.side))[2]; s.out = np.sort(out[s.dig == 4])[-8:].mean(); s.zero = s.bar + s.axis * (s.out - OUTER); return s
+        s._thumb(); out = s.fuw(s.palm(s.X, s.ang, s.side))[2]; s.out = np.sort(out[s.dig == 4])[-8:].mean(); s.zero = s.bar + s.axis * (s.out - OUTER + INNER.get(s.name, 0)); return s
 
     def palm(s, X, ang=None, side=None):
         return s.fingers(X, ang if ang is not None else [(0, 0, 0)] * 4, side if side is not None else (0, 0, 0, 0)) if ang is None or all(a is not None for a in ang) else s.fingers(X, [a if a is not None else (0, 30, 30) for a in ang], side)
@@ -183,7 +184,7 @@ class Fist:
 
     def blade(s, turned=REST, pull=0.):
         """Outline of the brake blade where the index finger crosses it, in the frame of the bar inside the fist (forward, up; metres). turned: how far the knuckles point down against the bike (degrees)."""
-        w = s.zindex / CM; run = V(-.135, .11, 1.); mean = [(z, V(*np.mean(q, 0), z)) for z, q in BLADE]; z, m = min(mean, key=lambda c: abs(c[1] @ LEAN - w)); q = np.array([(a, b, z) for a, b in dict(BLADE)[z]]); q = q + np.outer((w - q @ LEAN) / (run @ LEAN), run); q[:, :2] += np.outer((q[:, 2] + 8.5) * math.sin(pull), V(-.8387, .5446)); B = s.frame(turned); return np.stack([q @ B[0], q @ B[1]], 1) * CM
+        w = s.zindex / CM; run = V(-.07, .03, 1.); mean = [(z, V(*np.mean(q, 0), z)) for z, q in BLADE]; z, m = min(mean, key=lambda c: abs(c[1] @ LEAN - w)); q = np.array([(a, b, z) for a, b in dict(BLADE)[z]]); q = q + np.outer((w - q @ LEAN) / (run @ LEAN), run); q[:, :2] += np.outer((q[:, 2] + PIVOT) * math.sin(pull), V(-.8387, .5446)); B = s.frame(turned); return np.stack([q @ B[0], q @ B[1]], 1) * CM
 
     def lever(s, turned=REST, pull=0., prior=(14, 46, 34), press=.0010, weight=(.035, .03, .035)):
         """Index finger on the blade: it comes over the top, the crease of its last joint (short fingers: the pad) lies on the upper front edge, the tip hangs in front of the blade."""
@@ -191,8 +192,8 @@ class Fist:
         o = np.nonzero((s.dig == 1) & (s.src[:, 1] > .9))[0]; o = o[(s.X[o] - s.P[0][0]) @ s.up[0] < .002]; s.zindex = (s.chain(0, (0, 40, 30), s.side[0])[0][2] - s.zero) @ s.axis; B = s.blade(turned, pull); h = hull(B); mid = (B.max(0) + B.min(0)) / 2; want = math.radians(47 - 28.4 - turned)
         def res(a):
             C, D, U, _ = s.chain(0, a[:3], s.side[0]); f, u, w = s.fuw(s.one(0, o, a[:3], s.side[0])); sd = inside(np.stack([f, u], 1), h); q = np.array(s.fuw(np.array([C[2] + (C[3] - C[2]) * a[3]])))[:2, 0]; v = q - mid; e = (math.atan2(v[1], v[0]) - want + math.pi) % (2 * math.pi) - math.pi; n = V(U[2] @ s.fwd, U[2][2]); free = min(0, s.low(np.hypot(f, u)) - RG)
-            return np.r_[(s.low(sd, 6) + press) * 1000, e * 9, (1 - n @ nrm(v)) * 4, free * 1000, (a[:3] - np.array(prior)) * weight, (a[3] - .12) * 1.5]
-        r = min((LS(res, np.r_[V(*prior) + V(*g), .1], bounds=((-34, 0, 0, -.3), (80, 100, 75, .8)), diff_step=.01) for g in ((0, 0, 0), (-14, 12, 0), (8, -20, -8))), key=lambda r: r.cost); s.log.append(('lever', turned, pull, r.x.round(2), r.fun[:4].round(2), 'z', round(s.zindex * 100, 2))); return r.x[:3]
+            return np.r_[(s.low(sd, 6) + press) * 1000, e * 9, (1 - n @ nrm(v)) * 4, free * 1000, (a[:3] - np.array(prior)) * weight, (a[3] - .12) * 1.5, max(0, a[2] - .7 * a[1] - 12) * .25]      # the end joint never bends on its own
+        r = min((LS(res, np.r_[V(*prior) + V(*g), .1], bounds=((-34, 16, 8, -.3), (80, 100, 75, .8)), diff_step=.01) for g in ((0, 0, 0), (-14, 12, 0), (8, -20, -8), (-16, -22, -6))), key=lambda r: r.cost); s.log.append(('lever', turned, pull, r.x.round(2), r.fun[:4].round(2), 'z', round(s.zindex * 100, 2))); return r.x[:3]
 
     # ---- shapes ----------------------------------------------------------------------------------------------------------------------
     def shape(s, ang, side, g, touch=True, soft=.0004):
