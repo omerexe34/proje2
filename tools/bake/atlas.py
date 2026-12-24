@@ -117,6 +117,8 @@ def unwrap(m, w, h, vis=None, margin=2, low=0.5, weight=None, side=0.62, angle=4
             if best is None or e[0] * e[1] < best[0] - 1e-12: best = (e[0] * e[1], r - r.min(0), e)
         _, r, e = best; e = e.copy()
         if e[1] > e[0]: r = np.stack([r[:, 1], e[0] - r[:, 0]], 1); e = e[::-1].copy()
+        lg = getattr(m.mats[m.mat[ids[0]]], 'less_along', 1.0)
+        if lg != 1.0 and e[0] > 3 * e[1]: r[:, 0] *= lg; e = e * np.array([lg, 1])          # grain of wood, plates of bark: they need fewer points along than across
         if e[0] > 26 * e[1] and e[0] > 1.0: f = max(0.35, 26 * e[1] / e[0]); r[:, 0] *= f; e = e * np.array([f, 1])          # pipes and mouldings may be squeezed lengthwise
         rects.append(e); parts.append((ids, r))
     rects = np.array(rects); lo, hi, good = 0.5, max_density, None
