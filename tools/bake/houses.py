@@ -131,6 +131,10 @@ def gutter(b, x0, x1, y, z, k, down=None, zb=0.0):
 
 
 # ---------------------------------------------------------------------------------------------------- bays and balconies
+BAYTOP = None                  # another roof for bays: f(b, eave, wall, k), both lines from left to right (kit_galata: seamed zinc for the night)
+def _baytop(b, lo, hi, k): b.quad(lo[0], lo[1], hi[1], hi[0], k.zinc)
+
+
 def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hood='cornice', roof=True, arch=0.0, brackets=True, flowers=False, side=True, shut=None):
     """Closed bay window that hangs over the street, the signature of Istanbul's old houses."""
     m = wall or k.wall; f = y - out; H = (z1 - z0) / floors; w = (x1 - x0); ww = min(0.86, (w - 0.35) / wins - 0.22); gap = (w - wins * ww) / (wins + 1); holes = []; sh = []
@@ -149,7 +153,7 @@ def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hoo
     if brackets:
         n = 2 if w < 2.6 else 3
         for i in range(n): bx = x0 + 0.16 + (w - 0.32) * i / (n - 1); bracket(b, bx, y, z0 - 0.06, out * 0.86, k)
-    if roof: b.cornice(x0, x1, f, z1, [(0, 0), (0.06, 0.04), (0.06, 0.08), (0.17, 0.14), (0.19, 0.20), (0.19, 0.24)], k.trim); b.quad((x0 - 0.19, f - 0.19, z1 + 0.24), (x1 + 0.19, f - 0.19, z1 + 0.24), (x1 + 0.10, y, z1 + 0.42), (x0 - 0.10, y, z1 + 0.42), k.zinc)
+    if roof: b.cornice(x0, x1, f, z1, [(0, 0), (0.06, 0.04), (0.06, 0.08), (0.17, 0.14), (0.19, 0.20), (0.19, 0.24)], k.trim); (BAYTOP or _baytop)(b, [(x0 - 0.19, f - 0.19, z1 + 0.24), (x1 + 0.19, f - 0.19, z1 + 0.24)], [(x0 - 0.10, y, z1 + 0.42), (x1 + 0.10, y, z1 + 0.42)], k)
     return z1
 
 
