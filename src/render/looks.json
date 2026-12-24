@@ -44,7 +44,7 @@
     "sky": { "zenith": "#3f72c2", "mid": "#97b3e4", "horizon": "#ffcabb", "power": 0.95, "glow": 0.9, "clouds": 0.3, "cloud": "#f0b4a0" }, "air": { "heap": { "seed": 17, "spot": 4, "n": 3.5, "size": [350, 1000], "base": 1900, "tall": [0.25, 0.45], "kinds": 9, "near": 9000 }, "high": 0.95, "seed": 4 },
     "street": "#a29a94", "opposite": "#99929a", "shade": [0.82, 0.84, 0.92],
     "fog": { "color": "#dccdd8", "sun": "#ffdcc6", "density": 0.0040, "falloff": 0.014, "max": 0.9 },
-    "mood": { "dark": [0.90, 0.98, 1.20], "light": [0.96, 0.95, 1.12], "color": 0.94 }
+    "mood": { "dark": [1.04, 0.98, 0.99], "light": [1.00, 0.955, 1.05], "color": 0.90 }
   },
   "tersane": {
     "of": "liman", "sun": { "az": 142, "el": 48, "color": "#dbe6f2", "power": 1.5, "size": 6.0 }, "set": { "power": 1.3 },

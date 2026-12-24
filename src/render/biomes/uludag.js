@@ -11,7 +11,7 @@ const lanes = [{ z0: -4.62, z1: -3.6, tile: 'trailedge' }, { z0: -3.6, z1: 1.2, 
 const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge: 0.12, h: 0, z: 2.1, deep: 5 }, wall: 'earthwall', riser: 'earthwall' };
 
 export default {
-  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
+  id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', moist: 0.5, tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
   coarse: { tree: 0.18, rock: 0.13 },      // from 20 m on (stones: 30 m) corners may lie so far (m) from where they were: twigs and moss hide it
   street: { section: () => SECTION, wear: earth({ hue: [0.70, 0.78, 0.98], blades: [[0.004, 0.229], [0.645, 0.229], [0.098, 0.072], [0.449, 0.229], [0.059, 0.326], [0.879, 0.17], [0.371, 0.326], [0.582, 0.307]] }) }, wind: { x: 1, z: 0.3, strength: 0.8 }, rain: { at: [[14, 0], [70, 0.3], [150, 0.5], [235, 0.5], [320, 0.3], [400, 0]] }, wet: { share: 0.075, damp: 0.12, mud: 5, kerb: false, long: 1.4, glit: [0, '#ffffff'], seed: 5 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
   smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
