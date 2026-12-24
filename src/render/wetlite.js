@@ -134,7 +134,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   mediump float dist = vRay.w; highp vec2 p = vP.xz; mediump vec2 n = vec2( 0.0 );      // n: slope of the surface against the street
   #ifdef MUD
     mediump float mud = 0.0, rut = 0.0; mediump vec4 lump = vec4( 0.5 ); deep += 0.80 * h * uRough;
-    if( g.g > 0.02 ) { lump = texture2D( uLumps, p * 0.15915494 ); mud = ease( ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ); }      // (the picture of the lumps also says how the edge is frayed: bays and islands, no outline)
+    if( max( g.g, g.r - 0.15 ) > 0.02 ) { lump = texture2D( uLumps, p * 0.15915494 ); mud = g.g > 0.02 ? ease( ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ) : 0.0; }      // (the picture of the lumps also says how the edge is frayed: bays and islands, no outline)
     if( mud > 0.01 ) {
       mediump vec4 k = texture2D( uRuts, vec2( p.x * 0.01989437, ( p.y + 3.0 ) * 0.25 ) ); rut = k.r; mediump float near = 1.0 / ( 1.0 + 0.05 * dist ), mn = mud * near;
       #if WET > 1
@@ -145,7 +145,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       n -= mn * ( 1.0 - 0.6 * rut ) * ( lump.rg * 0.84 - 0.42 );
       deep += mud * ( rut * 1.3 - 1.1 + 0.44 * lump.b - 0.22 + 1.6 * ( lump.a - 0.5 ) );
     }
-    mediump vec3 k3 = ease( vec3( ( deep + 0.45 ) * 0.6667, ( deep + 3.6 ) * 0.2857, ( g.b - 0.16 * h - 0.28 ) * 2.0833 ) );
+    // a puddle ends in a clear line with small bays, two fingers wide: the map alone knows it to the width of two hands only, and every pool looked like a pane of frosted glass
+    deep += ( 1.0 - 0.5 * mud ) * ( 5.0 * lump.a - 2.5 ); mediump float brim = 0.40 + 0.15 * mud + 0.02 * dist;
+    mediump vec3 k3 = ease( vec3( ( deep + 0.3 * brim ) / brim, ( deep + 3.6 ) * 0.2857, ( g.b - 0.16 * h - 0.28 ) * 2.0833 ) );
   #else
     const mediump float mud = 0.0; mediump vec3 k3 = ease( vec3( ( deep + SHORE.x ) / ( SHORE.y - 0.25 * uRough + 0.012 * dist ), 0.35 * deep + SOAK.x * g.r + SOAK.y, ( g.b - ( 0.02 + 0.10 * uRough ) * h - 0.34 ) * 2.9412 ) );      // (on concrete light and dark are stains: they must not tear the edge of the damp places like paper)
   #endif
@@ -189,7 +191,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #endif
     r = v + 2.0 * float( cs ) * nn; r.y = max( r.y, 0.005 ); wide = ease( ( 0.80 - cs ) * 1.818 ); mediump float e = r.y;
     #ifdef MUD
-      f *= 1.0 - 0.45 * pool * clamp( 1.0 - ( deep - 0.3 ) * 0.6, 0.0, 1.0 );      // muddy water keeps more of its own brown
+      f *= 1.0 - 0.25 * pool * clamp( 1.0 - ( deep - 0.3 ) * 0.6, 0.0, 1.0 );      // muddy water keeps more of its own brown
     #endif
     #ifdef CLEAR
       e += 0.06 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
