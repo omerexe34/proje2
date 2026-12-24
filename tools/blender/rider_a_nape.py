@@ -1,5 +1,6 @@
 """Rider generator A, part 28: the nape. The cloth of the back ran up to the neck like a cone and stood over the collar as soon as the rider bent forward: from behind, where the game looks, the collar was there on one
-side only, with a scalloped edge. Here the back comes in flat to the seam of the collar, and the collar stands on that seam as a ring of even height, a little away from the neck (as a real one does with the head up)."""
+side only, with a scalloped edge. Here the back comes in flat to the seam of the collar, and the collar stands on that seam as a ring of even height, a little away from the neck (as a real one does with the head up).
+Not for a shirt with a folded collar: with the head up the neck would come through it."""
 import numpy as np
 from rider_a_sdf import step
 

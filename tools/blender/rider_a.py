@@ -57,13 +57,15 @@ def trousers():
     import rider_a_dress as DR
     J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); Wt = W_first(tr); M, bp = DR.stance(R_, J, F); D = DR.trousers(b, bp, tr, Wt, M, log)
     if not R_.bottom.get('cuff'): log('free hem: sharpest turn before, after (degrees), largest move (mm)', PN.even_hem(D))
-    import rider_a_seat as SE
+    import rider_a_seat as SE; D.x0 = D.x.copy()
     Wt = SE.shape(R_, b, J, F, D, W_first(tr), bp, log); put('cut', (tr, tp, Wt, Wj)); put('trousers', D)
 
 
 def top():
     import rider_a_top as TP
-    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); put('top', TP.drape(R_, b, F, tp, Wj, get('trousers'), Wt, log))
+    J, E, F, b = base(); tr, tp, Wt, Wj = get('cut'); T = get('trousers')
+    if R_.top.get('hold'): T.x, Wt = T.x0, W_first(tr)          # a wide shirt falls over the trousers as they were before their seat was modelled: over the seat its front ran down the chest; the tail is laid on the seat afterwards
+    put('top', TP.drape(R_, b, F, tp, Wj, T, Wt, log))
 
 
 def recut():

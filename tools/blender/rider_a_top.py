@@ -238,7 +238,7 @@ def shape(g):
         if o.get('folds_'): X, v_ = HP.folds(X, Wf, f, tp, b, M, sm, R_.seed, log=log, **o['folds_']); shade = np.maximum(shade, .30 * v_)
         if o.get('creases'): X, v_ = HP.creases(g, X, Wf, f, tp, M, sm, R_.seed, log=log, **o['creases']); shade = np.maximum(shade, .62 * v_)
         import rider_a_nape as NP; X, Wf = NP.front_rows(X, Wf, M, next(L for L in B0 if own(L) == 0), f, tp, b.s, log=log)
-        if o['collar']: X, Wf = NP.nape(X, Wf, f, tp, b.s, next(L for L in B0 if own(L) == 1), quad_normals(X, f.Q), log=log, **o.get('nape', {}))
+        if o['collar'] and not o.get('flap'): X, Wf = NP.nape(X, Wf, f, tp, b.s, next(L for L in B0 if own(L) == 1), quad_normals(X, f.Q), log=log, **o.get('nape', {}))
         if o['sleeve'] < .9 and not roll:
             import rider_a_dress as DR; from rider_a_body import fold; _, bp = DR.stance(R_, J, F, D.stance)
             for L in B0:
