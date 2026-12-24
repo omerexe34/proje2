@@ -103,6 +103,8 @@ const DRY = new Set(['stonewall', 'render', 'brick', 'ashlar', 'quay', 'earthwal
 // Metres that one picture of a surface covers
 export const TILE = { cobble: 3, slab: 3, step: 4, kerb: 4, stonewall: 2, render: 4, asphalt: 4, brick: 2, concrete: 4, quay: 4, ashlar: 3, limeslab: 3, limestep: 4, limekerb: 4, darkslab: 3, darkstep: 4, gravel: 2.5, metal: 1, planks: 2, trail: 4, trailedge: 4, forestfloor: 4, meadow: 4, rockface: 3, rockfloor: 4, earthwall: 3 };
 
+const TAR = '#3b3b3f', WEED = '#4a5a3a';
+
 // style.lanes[surface] = [{ z0, z1, h, tile, face }] from back to front; `face`: tile of the vertical side towards the camera
 export class Street {
   constructor(world, style) {
@@ -129,17 +131,41 @@ export class Street {
         // seen from above, counter-clockwise: front left, front right, back right, back left. The riding lane comes in strips of a metre (weak phones know the water only at the corners)
         const n = !steep && l.feet ? Math.max(1, Math.round((z1 - z0) / 0.9)) : 1, mid = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : a.map((v, i) => v + (b[i] - v) * f)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, za = z0 + (z1 - z0) * a, zb = i === n - 1 ? z1 : z0 + (z1 - z0) * b;
           this._quad(p, [[x0, y0 + h, zb], [x1, y1 + h, zb], [x1, y1 + h, za], [x0, y0 + h, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
+        if (steep && up && st.tide > y0 - 1 && st.tide < y1 && p.tile === 'quay') { const X = x0 - 0.008, m = Math.max(1, Math.round((z1 - z0) / 1.5)); for (let i = 0; i < m; i++) { const za = z0 + (z1 - z0) * i / m, zb = z0 + (z1 - z0) * (i + 1) / m; this._weed(p, st.tide, (z) => [X, z], za, zb, (z, y) => [-z / t, y / t], (z, y) => [su(s0 + Math.min(y, y1) - y0), lv(l, z)], y1); } }
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
       }
       // (where the surface changes, e.g. from cobble to asphalt, a flush row of kerb stones lies across the lane: no road ends in a ruler-straight cut)
-      const j = st.joint; if (j && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
+      const j = st.joint; if (j?.tar && !steep && !g.step && g.last && !g.last.step && g.last.surf !== g.surf && (g.surf === j.tile || g.last.surf === j.tile) && g.last.surf !== 'water' && g.surf !== 'water') this._tar(ch, g, j, su, sv);
+      else if (j && !j.tar && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
         const T = this.world.track, t = TILE[j.tile] || 4, p = this._part(ch, j.tile, false), n = Math.round((j.z1 - j.z0) / 0.9), y = (x) => T.street(x) + 0.006, a = x0 - j.w / 2, b = x0 + j.w / 2, ua = su(s0), ub = su(s0 + j.w / 2);
         for (let i = 0; i < n; i++) { const za = j.z0 + (j.z1 - j.z0) * i / n, zb = j.z0 + (j.z1 - j.z0) * (i + 1) / n; this._quad(p, [[a, y(a), zb], [b, y(b), zb], [b, y(b), za], [a, y(a), za]], [[zb / t, -j.v / t], [zb / t, -(j.v + j.w) / t], [za / t, -(j.v + j.w) / t], [za / t, -j.v / t]], [[ua, sv(zb)], [ub, sv(zb)], [ub, sv(za)], [ua, sv(za)]], 1); }
       }
       const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;
       if (e > 0) this._quad(this._part(ch, F.edgeTile, false), [[x0, y0 + h - e, z], [x1, y1 + h - e, z], [x1, y1 + h, z], [x0, y0 + h, z]], [[s0 / ek, 0.004], [s1 / ek, 0.004], [s1 / ek, 0.004 + e / ek], [s0 / ek, 0.004 + e / ek]], [[S0, fv(e)], [S1, fv(e)], [S1, fv(0)], [S0, fv(0)]]);
       const zz = z - (F.inset ?? 0.05); this._quad(this._part(ch, F.tile, false, F.tint), [[x0, y0 - d, zz], [x1, y1 - d, zz], [x1, y1 + h - e, zz], [x0, y0 + h - e, zz]], [[x0 / wk, (y0 - d) / wk], [x1 / wk, (y1 - d) / wk], [x1 / wk, (y1 + h - e) / wk], [x0 / wk, (y0 + h - e) / wk]], [[S0, fv(d)], [S1, fv(d)], [S1, fv(e)], [S0, fv(e)]]);
+      if (st.tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), st.tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);
     }
+  }
+  // joint: { tar: true, tile: 'asphalt', z0, z1 }: where asphalt meets concrete it lies over the slab with a broken edge, the joint is filled with tar, cracks beside it are sealed with tar and two holes are patched. All of
+  // it belongs to the part of the asphalt itself (darker by the colour of its points), so it costs no draw call
+  _tar(ch, g, { tile, z0, z1 }, su, sv) {
+    const T = this.world.track, t = TILE[tile], p = this._part(ch, tile, true), f = (g.s1 - g.s0) / (g.x1 - g.x0), X = g.x0, to = g.surf === tile ? -1 : 1, first = ch.k * this.chunk; let q = (g.i * 7919 + 13) % 2147483647; const r = () => ((q = q * 48271 % 2147483647) / 2147483647);
+    const at = (x) => g.s0 + (x - X) * f, dye = (c) => { p.tint = c; p.tints.add(c); }, quad = (V, up) => { if ((V[1][0] - V[0][0]) * (V[2][1] - V[0][1]) - (V[1][1] - V[0][1]) * (V[2][0] - V[0][0]) > 0) V = [V[3], V[2], V[1], V[0]]; this._quad(p, V.map(([x, z]) => [x, T.street(x) + up, z]), V.map(([x, z]) => [at(x) / t, -z / t]), V.map(([x, z]) => [su(Math.max(at(x), first)), sv(z)]), 1); };
+    // a line of tar along points [x, z], w wide, thinner and broader as it was poured
+    const line = (P, w, up = 0.010) => { const N = P.map((c, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = w * (0.55 + 0.9 * r()) / 2; return [-(b[1] - a[1]) / l * k, (b[0] - a[0]) / l * k]; }); dye(TAR); for (let i = 0; i + 1 < P.length; i++) quad([[P[i][0] - N[i][0], P[i][1] - N[i][1]], [P[i + 1][0] - N[i + 1][0], P[i + 1][1] - N[i + 1][1]], [P[i + 1][0] + N[i + 1][0], P[i + 1][1] + N[i + 1][1]], [P[i][0] + N[i][0], P[i][1] + N[i][1]]], up); };
+    const n = Math.round((z1 - z0) / 0.14), E = []; let e = 0.18, gone = 0; for (let i = 0; i <= n; i++) { e = Math.min(0.40, Math.max(0.05, e + (r() - 0.5) * 0.13)); gone = gone > 0 ? gone - 1 : r() < 0.07 ? 3 : 0; E.push([X + to * (gone ? e * 0.35 : e), z0 + (z1 - z0) * i / n]); }
+    dye('#ffffff'); for (let i = 0; i < n; i++) quad([[X - to * 0.06, E[i][1]], E[i], E[i + 1], [X - to * 0.06, E[i + 1][1]]], 0.006); line(E, 0.07);
+    for (const [k, len] of [[0.16, 1.7], [0.52, 2.6], [0.83, 1.4]]) { const P = [E[Math.round(k * n)]]; let x = P[0][0], z = P[0][1], a = (r() - 0.5) * 0.9; for (let d = 0; d < len; d += 0.24) { a = a * 0.7 + (r() - 0.5) * 1.3; x -= to * 0.24 * Math.cos(a); z = Math.min(z1 - 0.1, Math.max(z0 + 0.1, z + 0.24 * Math.sin(a))); P.push([x, z]); } line(P, 0.04); }
+    for (const [dx, z, w, d, c] of [[1.5, -3.1, 1.3, 0.95, '#b4b4b6'], [-2.9, 0.25, 1.9, 1.05, '#a2a2a5']]) { const x = X + to * dx, V = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + u * w / 2 + (r() - 0.5) * 0.16, z + v * d / 2 + (r() - 0.5) * 0.14]); dye(c); quad(V, 0.006); line([...V, V[0]], 0.055); }
+    p.tint = '#ffffff';
+  }
+  // Walls that stand in the sea (style.tide: its level): dark and green where the water reaches, fading out above in an uneven line. at(q) → [x, z] for q from `a` (left) to `b` (right); only the colour of the points differs
+  _weed(p, tide, at, a, b, uv, us, top) {
+    const old = p.tint, wave = (q) => 0.62 + 0.20 * Math.sin(q * 2.3 + 1.1) + 0.13 * Math.sin(q * 5.9 + 0.4), H = (q, k) => Math.min(top - 0.12, tide + (k ? wave(q) : 0.30 + 0.05 * Math.sin(q * 4.1))), rows = [[() => tide - 0.35, (q) => H(q, 0), WEED, WEED], [(q) => H(q, 0), (q) => H(q, 1), WEED, '#ffffff']];
+    for (const [lo, hi, c0, c1] of rows) {
+      const V = [[a, lo], [b, lo], [b, hi], [a, hi]].map(([q, f]) => { const [x, z] = at(q); return [q, x, f(q), z]; }), n = p.C.length; this._quad(p, V.map((v) => v.slice(1)), V.map((v) => uv(v[0], v[2])), V.map((v) => us(v[0], v[2])));
+      [c0, c0, c1, c1].forEach((c, i) => [1, 3, 5].forEach((k, j) => { p.C[n + i * 4 + j] = parseInt(c.slice(k, k + 2), 16); })); p.tints.add(c0);
+    } p.tint = old;
   }
   // One mesh per surface for the whole map: a street has few triangles, draw calls are what costs time on a phone
   _meshes() {

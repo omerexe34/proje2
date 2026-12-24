@@ -74,15 +74,18 @@ export class Rear {
     const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', far = d < 11 ? Math.max(dog ? 3.4 : 4.6, d) : 11 + (d - 11) * 0.42, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < (who.mode === 'ride' ? 5.5 : 3) ? 1 : 0, 8, dt);
     // (over a log, a table or a roof: never inside of it)
     const y = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6), T.street((cx + who.x) / 2)) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), up = (dog ? 0.55 : 1.05) - 0.075 * far;      // (he stands a little above the middle: below him lies the label)
-    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); B.set(who.x, was ? lerp(B.y, who.y + up, k) : who.y + up, was ? lerp(B.z, who.z, k) : who.z);
+    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); const top = who.y + up;
+    B.set(who.x, was ? lerp(B.y, top, top > B.y ? 1 - Math.exp(-22 * dt) /* (he leaps: his head stays in the glass) */ : k) : top, was ? lerp(B.z, who.z, k) : who.z);
   }
+  // Gone at once (the pause: its page is written over this place). When the ride goes on it comes down again
+  away() { this.on = this.fresh = false; this.k = 0; }
   // Before the main picture
   look(r, scene, force = false) {
     if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = this.all || dark < 0.98;      // (behind the loading screen everything, even where the ride begins in a tunnel)
      c.position.copy(A); c.lookAt(this.to); c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } const a = first(S, x - (B.rear ||= reach(B)) - B.gmax), b = first(S, x + 2 + R.over); G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); this._least(G); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; this._least(G); p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
-    const own = open ? this.list.slice() : this.live.slice(); if (T) own.push(...T.meshes); if (open) this._rows(x, own); if (open) own.push(...this._hills(x));
+    const own = open ? this.list.slice() : this.live.slice(); if (T && (this.all || dark > 0)) own.push(...T.meshes) /* (what is shown of the tunnel lies ahead of the rider: out in the open it is not in a picture that looks back, 13 000 triangles for nothing) */; if (open) this._rows(x, own); if (open) own.push(...this._hills(x));
     const auto = scene.matrixWorldAutoUpdate, sh = r.shadowMap.autoUpdate, to = r.getRenderTarget(); scene.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
     r.getClearColor(_c); const alpha = r.getClearAlpha(), F = U.uFogC.value; r.setClearColor(_c2.setRGB(F.x * 0.5, F.y * 0.5, F.z * 0.5), 1);
     this._ahead(x + 1.5);
