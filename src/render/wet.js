@@ -167,7 +167,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     // no line between water and earth: a hand's breadth of film, and the ground gets darker all the way to it
     mediump float pool = smoothstep( - 0.45, 1.05, deep ), damp = max( smoothstep( - 3.6, - 0.1, deep ), smoothstep( 0.28, 0.76, g.b - h * 0.16 ) ), gloss = max( max( damp, mud ), g.a );
   #else
-    mediump float pool = smoothstep( - SHORE.x, SHORE.y - SHORE.x - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( 0.0, 1.0, 0.35 * deep + SOAK.x * g.r + SOAK.y ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
+    mediump float pool = smoothstep( - SHORE.x, SHORE.y - SHORE.x - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( 0.0, 1.0, 0.35 * deep + SOAK.x * g.r + SOAK.y ), smoothstep( 0.34, 0.68, g.b - h * ( 0.02 + 0.10 * uRough ) ) ), gloss = max( max( damp, mud ), g.a );
   #endif
   #ifdef CLEAR
     damp *= 1.0 - 0.92 * smoothstep( 0.0, 0.06, t.g - t.r ) * ( 1.0 - pool ); gloss = max( max( damp, mud ), g.a );      // grass and moss do not mirror the sky
@@ -231,7 +231,12 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     // rider and bike, seen from below
     if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, ray, m, f, w );
   #endif
-  mediump vec3 o = mix( w * w, m * m, f * mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), 1.0, pool ) );
+  #ifdef MUD
+    const mediump float open = 1.0;
+  #else
+    mediump float open = mix( dull, 1.0, smoothstep( 0.0, 1.0, g.r * 3.6 - 1.25 ) );      // (water that only stands in the joints: the stones around it hide the sky. See wetlite.js)
+  #endif
+  mediump vec3 o = mix( w * w, m * m, f * mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), open, pool ) );
   // the sun: sparks where small waves throw it back, a path of light around them that never burns out to plain white, a dull glare on damp stones, brighter on their edges that face it
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
     vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs ), spark = 0.0; mediump vec3 s = vec3( 0.0 );

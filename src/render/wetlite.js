@@ -142,7 +142,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     }
     mediump vec3 k3 = ease( vec3( ( deep + 0.45 ) * 0.6667, ( deep + 3.6 ) * 0.2857, ( g.b - 0.16 * h - 0.28 ) * 2.0833 ) );
   #else
-    const mediump float mud = 0.0; mediump vec3 k3 = ease( vec3( ( deep + SHORE.x ) / ( SHORE.y - 0.25 * uRough + 0.012 * dist ), 0.35 * deep + SOAK.x * g.r + SOAK.y, ( g.b - 0.13 * h - 0.34 ) * 2.9412 ) );
+    const mediump float mud = 0.0; mediump vec3 k3 = ease( vec3( ( deep + SHORE.x ) / ( SHORE.y - 0.25 * uRough + 0.012 * dist ), 0.35 * deep + SOAK.x * g.r + SOAK.y, ( g.b - ( 0.02 + 0.10 * uRough ) * h - 0.34 ) * 2.9412 ) );      // (on concrete light and dark are stains: they must not tear the edge of the damp places like paper)
   #endif
   mediump float pool = k3.x, damp = max( k3.y, k3.z );
   #ifdef CLEAR
@@ -229,7 +229,13 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     // rider and bike, seen from below
     if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, r, m, f, w );
   #endif
-  f *= mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), 1.0, pool ); mediump vec3 o = mix( w * w, m * m, f );
+  // (where the water only stands in the joints or in the grain of the concrete, the stones around it hide the sky: without this every shore was a net of white scribbles)
+  #ifdef MUD
+    const mediump float open = 1.0;
+  #else
+    mediump float open = mix( dull, 1.0, ease( g.r * 3.6 - 1.25 ) );
+  #endif
+  f *= mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), open, pool ); mediump vec3 o = mix( w * w, m * m, f );
   // the sun: a dull glare on damp stones, brighter on their edges that face it; on water a soft path of light broken by the waves, and in it a few sparks
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
     mediump float glare = max( 1.0 - 3.9 * az, 0.0 ); glare *= glare; glare *= glare;

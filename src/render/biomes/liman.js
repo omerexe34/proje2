@@ -38,7 +38,7 @@ function terminal(w, water, T) {
 }
 export default {
   id: 'liman', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'liman', surface: 'asphalt', tiles: ['asphalt', 'concrete', 'kerb', 'quay', 'step', 'sea'], kits: ['crowd_liman', 'liman', 'street_liman', 'port'],
-  street: { joint: { tar: true, tile: 'asphalt', z0: -4.42, z1: 1.79 }, section: (surf, x, g) => (surf === 'water' ? null : g.step ? SEC.step : surf === 'concrete' && x > quay ? SEC.concrete : surf === 'concrete' ? { ...SEC.asphalt, lanes: lanes('concrete') } : SEC.asphalt) }, wind: { x: 1, z: 0.4, strength: 1 }, wet: { share: 0.19, damp: 0.60, long: 1.5, oil: 0.4, seed: 3 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
+  street: { joint: { tar: true, tile: 'asphalt', z0: -4.42, z1: 1.79 }, section: (surf, x, g) => (surf === 'water' ? null : g.step ? SEC.step : surf === 'concrete' && x > quay ? SEC.concrete : surf === 'concrete' ? { ...SEC.asphalt, lanes: lanes('concrete') } : SEC.asphalt) }, wind: { x: 1, z: 0.4, strength: 1 }, wet: { share: 0.19, damp: 0.60, long: 1.5, oil: 0.4, dark: [0.68, 0.665, 0.645], seed: 3 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; this.street.tide = m ? m.y : undefined; },
   brine: { glint: new Vector3(0.55, 0.77, 0.30).normalize() },
   dispose(w) { w.distant?.dispose(); w.shore?.dispose(); },
