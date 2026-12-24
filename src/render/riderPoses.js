@@ -308,8 +308,9 @@ export class RiderAnimator {
     const l = LEAN[0] + clamp((hy - far(LEAN[0]) - 0.03 * this.scale) * LEAN[3], 0, LEAN[1]), tip = this.tip = Math.asin(clamp((hy - far(l)) / (0.135 * this.scale), 0, 0.60)), hx = SEAT;
     B.crank = lerp(B.crank, B.crank + wrap(IDLE - B.crank), w); B.roll -= l * w; B.steer -= (0.10 + 0.04 * sw) * w;
     P.hips.set(lerp(P.hips.x, hx, w), lerp(P.hips.y, hy + 0.002 * br, w), -(0.55 * l + 0.008 + 0.006 * sw) * w); P.hipRoll -= l * w;
-    P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.46 + 0.015 * br, w); P.torsoRoll -= (0.05 + 0.02 * sw) * w; P.torsoYaw += (0.10 - 0.04 * sw) * w;
-    P.headPitch = lerp(P.headPitch, 0.10 + 0.03 * Math.sin(S.time * 0.8), w); P.headYaw += (0.30 - 0.28 * Math.sin(S.time * 0.37)) * w; this.k.pole(P.elbowR, -0.7, -0.1, 0.8, w); this.k.pole(P.elbowL, -0.7, -0.1, -0.8, w);
+    // Ready to go: chest a little forward and level above the leaning bike, elbows bent outwards, so that from behind both forearms and gloves are seen beside him and not only two pads
+    P.hipPitch = lerp(P.hipPitch, 0.30, w); P.chestPitch = lerp(P.chestPitch, 0.60 + 0.015 * br, w); P.torsoRoll += (0.06 - 0.02 * sw) * w; P.torsoYaw -= (0.08 + 0.04 * sw) * w;
+    P.headPitch = lerp(P.headPitch, 0.10 + 0.03 * Math.sin(S.time * 0.8), w); P.headYaw += (0.30 - 0.28 * Math.sin(S.time * 0.37)) * w; this.k.pole(P.elbowR, -0.35, 0.30, 0.8, w); this.k.pole(P.elbowL, 0, 0.1, -0.8, w);
   }
   // The bike is gone: shoulders and head fall, then he slowly shakes his head
   _sad(w) {
