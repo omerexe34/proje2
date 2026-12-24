@@ -38,7 +38,7 @@ def cull(parts, near=.052, tuck=.010):
     for real, p, a, b in zip(fine, parts, o[:-1], o[1:]):
         s = see[a:b] > 1; n = N[a:b]; p.seen = p.V[s]; W = np.full(b - a, .5) if p.keep is None else np.broadcast_to(np.asarray(p.keep, float), b - a).copy()
         if not s.any(): p.cv, p.ct, p.ck = p.V[:0], p.T[:0], W[:0]; continue
-        D, _ = cKDTree(p.V[s]).query(p.V, distance_upper_bound=near * 1.5); D = np.minimum(D, near * 1.5); k = (D < near)[p.T].all(1); t = p.T[k]; u, j = np.unique(t, return_inverse=True); cut = np.zeros(b - a, bool); E = np.unique(p.T[~k]); cut[E] = True; p.cv = (p.V - n * (tuck * step01(D, .004, .024))[:, None])[u]; p.ct = j.reshape(-1, 3); W[cut] = .30; p.ck = np.where(D > .004, np.minimum(W, .30), W)[u]
+        D, _ = cKDTree(p.V[s]).query(p.V, distance_upper_bound=near * 1.5); D = np.minimum(D, near * 1.5); k = (D < getattr(real, 'near', near))[p.T].all(1); t = p.T[k]; u, j = np.unique(t, return_inverse=True); cut = np.zeros(b - a, bool); E = np.unique(p.T[~k]); cut[E] = True; p.cv = (p.V - n * (tuck * step01(D, .004, .024))[:, None])[u]; p.ct = j.reshape(-1, 3); W[cut] = .30; p.ck = np.where(D > .004, np.minimum(W, .30), W)[u]
     for real, p in zip(fine, parts): real.seen, real.cv, real.ct, real.ck = p.seen, p.cv, p.ct, p.ck
 
 
