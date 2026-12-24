@@ -29,7 +29,7 @@ export class Stage {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, depth: true, powerPreference: 'high-performance' });
     r.debug.checkShaderErrors = false;      // (see _whole)
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.setClearColor(0x000000, 1); r.setPixelRatio(1);
-    this.pics = new Pictures(r); this.camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000); this.stale = true; addEventListener('resize', () => { this.stale = true; });
+    this.pics = new Pictures(r); this.camera = new THREE.PerspectiveCamera(40, 1, 0.6 /* twice as far away as before: depth is twice as fine everywhere, so that the lettering of a sign does not sink into its board 80 m ahead. Nothing is drawn nearer than that */, 6000); this.stale = true; addEventListener('resize', () => { this.stale = true; });
     if (globalThis.ResizeObserver) { const o = new ResizeObserver((L) => { const e = L[L.length - 1], d = e.devicePixelContentBoxSize?.[0]; this.box = [e.contentRect.width, e.contentRect.height, d?.inlineSize, d?.blockSize]; this.stale = true; }); try { o.observe(canvas, { box: 'device-pixel-content-box' }); } catch { o.observe(canvas); /* Safari does not know that one */ } }
     this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2)));
     this.quad.frustumCulled = false; this.fs = new THREE.Scene(); this.fs.userData.flat = true; this.fs.add(this.quad); this.fc = new THREE.OrthographicCamera();
