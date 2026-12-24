@@ -109,13 +109,14 @@ class Tree(Green):
             s.face(q, m, uv, rn, False, sid)
         s._an = old; s.cards.append(dict(f0=f0, f1=len(s.f), out=out, group=group, keep=1.0, k=k, size=SIZE[group], half=True))
 
-    def bough(s, p, yaw, L, W, m, group, el, segs=2, fold=(16, 34), wind=None, roll=0.0, below=.6, bend=0.0, lift=.62):
-        """Bough from p in the direction yaw: el: its slope at the base, in the middle, at the tip (degrees); fold: how far both halves hang; below: width of the hanging half (0: none); bend: sideways (degrees)."""
+    def bough(s, p, yaw, L, W, m, group, el, segs=2, fold=(16, 34), wind=None, roll=0.0, below=.6, bend=0.0, lift=.62, out=None):
+        """Bough from p in the direction yaw: el: its slope at the base, in the middle, at the tip (degrees); fold: how far both halves hang; below: width of the hanging half (0: none); bend: sideways (degrees); out: direction its light comes from (else: away from the trunk)."""
         p = np.asarray(p, float); c, D = [p], []
         for i in range(segs): t = (i + .5) / segs; e = math.radians(np.interp(t, (0, .5, 1), el)); a = math.radians(yaw + bend * (t - .3)); D.append(np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])); c.append(c[-1] + D[-1] * L / segs)
         up, side = [], []
         for i in range(segs + 1): d = D[min(i, segs - 1)] + D[max(0, i - 1)]; d /= np.linalg.norm(d); x = np.cross(d, (0, 0, 1.)); x = x / max(1e-6, np.linalg.norm(x)); u = np.cross(x, d); a = math.radians(roll); side.append(x * math.cos(a) + u * math.sin(a)); up.append(u * math.cos(a) - x * math.sin(a))
         h = np.array([math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0])
+        if out is not None: h, lift = np.asarray(out, float) * 1.6, .25
         for sg in (-1, 1): s.half(c, up, side, W, m, group, sg, fold, h * .55 + side[0] * sg * .55 + np.array([0, 0, lift]), wind)
         if below: q = s.r.uniform(-18, 18); s.half(c, up, side, W * below, m, 'under' if group == 'big' else group, 1, (90 + q, 90 + q * .5), h * .5 + side[0] * (.5 if q < 0 else -.5) + np.array([0, 0, .12]), wind)
         return c
@@ -191,10 +192,11 @@ def fir_young_b(): return young('fir_young_b', 52, 1.4, .68, .19)
 
 
 TREES = dict(fir_a=fir_a, fir_b=fir_b, fir_c=fir_c, fir_d=fir_d, fir_young_a=fir_young_a, fir_young_b=fir_young_b)
-GROUPS = dict(big=26, under=6, small=20, young=14, inner=5, leaf=15, shade=4)
+GROUPS = dict(big=26, under=6, small=20, young=14, inner=5, leaf=17, low=6, shade=4)
 
 
 # ==================================================================================================== beech and dead trunk
+BEECH_LOW = ('#29501f', '#386229', '#4b7433')                                   # undersides of the clumps
 BEECH = ('#3c6a2a', '#568435', '#769d42', '#97a94c')                             # (the last one hardly turns to gold in autumn: the shader only colours what is clearly green)
 
 
@@ -214,7 +216,7 @@ def half_spray(seed, L=1.6, W=.74, px=250, cols=BEECH, leaf=(.070, .098), gap=.0
     for lay, br in ((0, .46), (1, .78), (2, 1.0)):
         for t, odd in J:
             if lay and odd != lay - 1 or not lay and r.random() < .35: continue
-            ln = (W - .03) * env(t) * r.uniform(.76, 1.04); P = walk(r, (0, t * L), (66 - 28 * t) * r.uniform(.86, 1.12), ln, -r.uniform(6, 26), 6, 2.4); s_ = np.linspace(0, 1, 7); n = max(2, int(ln / .035))
+            ln = (W - .03) * env(t) * r.uniform(.58, 1.06); P = walk(r, (0, t * L), (66 - 28 * t) * r.uniform(.84, 1.14), ln, -r.uniform(6, 26), 6, 2.4); s_ = np.linspace(0, 1, 7); n = max(2, int(ln / .035))
             for i in range(6): p.line(P[i], P[i + 1], .0042 * (1 - i / 8), rgb(wood) * br, 60 + lay * 50)
             for i in range(n + 1):
                 f = min(1., (i + .6) / (n + .4)); q = np.array([np.interp(f, s_, P[:, 0]), np.interp(f, s_, P[:, 1])]); d = P[min(6, int(f * 6) + 1)] - P[min(5, int(f * 6))]; h = math.degrees(math.atan2(*d)); l = r.uniform(*leaf) * (1.05 - .25 * f)
@@ -230,28 +232,32 @@ def half_spray(seed, L=1.6, W=.74, px=250, cols=BEECH, leaf=(.070, .098), gap=.0
     return p.done(.03, 1.1)
 
 
-SIZE.update(leaf=(.70, 1.52), shade=(.34, .74))
+SIZE.update(leaf=(.56, 1.22), low=(.56, 1.22), shade=(.34, .74))
+
+
+CLUMPS = [((.05, .0, 9.25), 1.10), ((-1.00, .50, 8.35), 1.15), ((1.05, -.25, 8.15), 1.20), ((-.30, -1.20, 7.90), 1.20), ((.30, 1.35, 7.75), 1.20), ((-1.90, -.50, 6.80), 1.28), ((1.95, .70, 6.60), 1.30),
+          ((.95, -1.95, 6.30), 1.25), ((-.95, 1.90, 6.40), 1.25), ((-2.30, .75, 5.10), 1.20), ((-1.40, -1.90, 4.95), 1.22), ((2.30, -.80, 4.95), 1.20), ((1.20, 2.05, 4.85), 1.20), ((.10, -.10, 5.80), 1.45)]      # beech: (place, radius); the last one fills the middle
 
 
 def beech():
-    """Beech, 10.5 m: a smooth grey trunk that forks, limbs that rise and then bend outwards, on each of them a storey of flat leaf sprays with air below it."""
-    b = Tree('beech', 61); r = b.r; bk = Q.bark('bark_beech', '#b3ab9c', '#7f776a', 0., spots=.6); bk.dens = 1.5; tw = Q.bark('bark_beech_top', '#a39a8a', '#6f675b', 0., spots=.4); tw.dens = .8; m_ = Q.twigs('spray_beech', [half_spray(610 + i) for i in range(4)], soft=.62, rough=.6, spec=.15); H = 10.5; wind = lambda p: .06 + .22 * max(0., p[2] - 2.5) / 8
+    """Beech, 10.5 m: a smooth grey trunk that forks into three, limbs that rise into a dozen round clumps of leaves."""
+    b = Tree('beech', 61); r = b.r; bk = Q.bark('bark_beech', '#b3ab9c', '#7f776a', 0., spots=.6); bk.dens = 1.5; tw = Q.bark('bark_beech_top', '#a39a8a', '#6f675b', 0., spots=.4); tw.dens = .8; m_ = Q.twigs('spray_beech', [half_spray(610 + i) for i in range(4)], soft=.62, rough=.6, spec=.15); lo = Q.twigs('spray_beech_low', [half_spray(620 + i, cols=BEECH_LOW) for i in range(3)], soft=.62, rough=.6, spec=.12); H = 10.5; wind = lambda p: .06 + .22 * max(0., p[2] - 2.5) / 8
     ph = r.uniform(0, 6.28); n = 10; ax = lambda z: np.array([.10 * math.sin(z * .5 + ph) - .10 * math.sin(ph), .08 * math.sin(z * .42)]); wild = r.uniform(.8, 1.25, n); rows = []
     for z, R, ridge in ((-.40, .42, 1.55), (-.05, .34, 1.42), (.14, .272, 1.22), (.50, .232, 1.08), (1.5, .205, 1.0), (2.9, .19, 1.0), (3.5, .185, 1.05)): o = ax(max(0, z)); rows.append([(o[0] + R * (1 + (ridge - 1) * wild[i] * (i % 2 == 0)) * math.cos(TAU * i / n), o[1] + R * (1 + (ridge - 1) * wild[i] * (i % 2 == 0)) * math.sin(TAU * i / n), z) for i in range(n)])
     skin(b, rows, bk, True); top = np.array([*ax(3.4), 3.4])
     for yaw, e, R in ((25, (.55, .35, 9.3), .13), (150, (-.95, .30, 8.6), .115), (265, (.05, -1.05, 8.2), .10)): e = np.array(e); limb(b, [top - (0, 0, .25), top + (e - top) * (.55, .55, .28), top + (e - top) * (.9, .9, .62), e], R, .028, tw, 5, 2)
-    # the crown: an egg with bulges, filled storey by storey with flat sprays that start inside and droop at their tips; dark ones inside, so no sky shines through the middle
-    w = r.uniform(0, 6.28, 3); env = lambda z, a: (3.25 * math.sin(math.pi * min(1., max(0., (z - 2.35) / 8.5)) ** .80) ** .62) * (1 + .13 * math.sin(3 * a + w[0] + z * .5) + .08 * math.sin(5 * a + w[1] - z * .9)); z = 3.05; yaw = r.uniform(0, 360); k = 0
-    while z < 10.0:
-        R0 = env(z, 0) * .5 + env(z, 2.1) * .25 + env(z, 4.2) * .25; m = max(4, int(round(TAU * R0 / 1.42))); f = (z - 3.05) / 6.95
-        for i in range(m):
-            y = yaw + 360 * (i + r.uniform(-.26, .26)) / m; a = math.radians(y); R = env(z, a) * r.uniform(.86, 1.06); L = r.uniform(1.30, 1.66) * (1 - .22 * f); q = max(.06, R - L * .92); o = np.array([*(ax(min(3.4, z)) + np.array([math.cos(a), math.sin(a)]) * q), z + r.uniform(-.17, .17)]); el = np.interp(f, (0, .45, 1), (-6, 8, 38)) + r.normal(0, 7); b.bough(o, y + r.normal(0, 14), L, L * .46, m_, 'leaf', (el + 12, el - 10, el - 34), 2, (2, 20), wind, r.normal(0, 13), 0, r.normal(0, 22), .85)
-        if R0 > 1.5:
-            for i in range(3 if R0 < 2.5 else 4): y = yaw + 40 + 360 * (i + r.uniform(-.3, .3)) / (3 if R0 < 2.5 else 4); a = math.radians(y); L = 1.42; q = R0 * r.uniform(.10, .30); b.bough((*(ax(3.4) + np.array([math.cos(a), math.sin(a)]) * q), z + .22), y + r.normal(0, 20), L, L * .47, m_, 'shade', (4, -6, -14), 1, (4, 14), wind, r.normal(0, 16), 0, 0, .5)
-        z += .56 * (1 - .20 * f) * r.uniform(.92, 1.08); yaw += 53; k += 1
-    for i in range(5): y = yaw + 72 * i; b.bough((*ax(3.4), 9.72), y, .95, .44, m_, 'leaf', (58, 40, 22), 1, (6, 14), wind, r.normal(0, 10), 0, 0, .9)
-    for y0, z0, R, h in ((205, 2.75, 2.2, 1.0), (332, 3.0, 2.3, 1.1), (88, 3.15, 2.3, 1.2), (20, 3.5, 2.0, 1.6), (150, 3.4, 2.1, 1.6)):      # limbs into the lowest storeys
-        a = math.radians(y0); h_ = np.array([math.cos(a), math.sin(a), 0]); p = np.array([*ax(z0), z0]); e = p + h_ * R + (0, 0, h); limb(b, [p, p + (e - p) * (.42, .42, .62), e], .055, .012, tw, 4, 2)
+    # the crown: round clumps of many sizes with air between them. Each is a dome of sprays that leave its middle in all directions and bend over it like shingles, so it has a lit top, a dark
+    # underside and a broken round outline; what would end inside another clump is left out
+    mid = np.array([.05, 0, 6.3]); flat = np.array([1, 1, .88])
+    for j, (c, R) in enumerate(CLUMPS):
+        c = np.array(c); o = (c - mid) * (1, 1, .8); o = o / max(1.2, np.linalg.norm(o)); n = int(round(20.6 * R ** 1.6)); ph = r.uniform(0, TAU)
+        for i in range(n):
+            t = 1 - (i + .5) / n * 1.64; a = ph + i * 2.39996 + r.normal(0, .14); d = np.array([math.sqrt(1 - t * t) * math.cos(a), math.sqrt(1 - t * t) * math.sin(a), t]); tip = c + d * R * flat
+            if d @ o < -.42 or any(np.linalg.norm((tip - q) / flat) < .74 * Q_ for k, (q, Q_) in enumerate(CLUMPS) if k != j): continue
+            e = math.degrees(math.asin(t)); L = r.uniform(.80, 1.05); g = d * .75 + o * .45; m, group = (lo, 'low') if t + .25 * o[2] < r.uniform(-.22, .10) else (m_, 'leaf'); e2 = e - 15 + r.normal(0, 9); b.bough(c + d * R * r.uniform(.98, 1.12) * flat - np.array([math.cos(a) * math.cos(math.radians(e2)), math.sin(a) * math.cos(math.radians(e2)), math.sin(math.radians(e2))]) * L * .86 + r.normal(0, .07, 3), math.degrees(a) + r.normal(0, 24), L, L * r.uniform(.50, .58), m, group, (e2, e2, e2), 1, (10, 30), wind, r.normal(0, 36), .85 * (i % 2), 0, out=g / np.linalg.norm(g))
+        for i in range(2): a = ph + 2.1 + i * math.pi + r.normal(0, .4); b.bough(c - (math.cos(a) * R * .35, math.sin(a) * R * .35, .12 * R), math.degrees(a), R * .85, R * .46, m_, 'shade', (10, 0, -12), 1, (4, 14), wind, r.normal(0, 30), 0, 0)
+    for k, z0 in ((9, 2.95), (10, 2.75), (11, 3.05), (12, 3.15), (5, 3.4)):      # limbs into the lowest clumps
+        p = np.array([*ax(z0), z0]); e = np.array(CLUMPS[k][0]) - (0, 0, .25); limb(b, [p, p + (e - p) * (.42, .42, .62), e], .06, .014, tw, 4, 2)
     b.extras = dict(kind='tree', trunk=.21); return b
 
 

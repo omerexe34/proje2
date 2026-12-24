@@ -49,6 +49,7 @@ Fener, Midyat, Tersane, Sarıalan and Karaköy use the models and tiles of Balat
 * `src/render/biomes/<id>.js`: `{ ...base, lv, look, wet, grade, alt }`. `lv` = folder in `assets/levels/`; `alt` holds what the base biome builds differently (colours of the houses, order of the fronts, share of beeches, huts, cranes). The base biome reads it as `w.biome.alt` and must look exactly as before without it.
 * Far world: a function of the same name in `tools/bake/far.py` (Sarıalan: `kit_uludag_sky.py sarialan`), then `tools/level.mjs` and `tools/probes.mjs` as for every trail.
 * Light strip and wet map hold 24 pieces of 40 m, measured along the street (steps, 30 m before the start and 68 m after the finish count). Longer trails stretch the pieces by themselves; up to about 930 m of trail (1060 m of street) nothing of it can be seen.
+* Where two of these pieces meet, the road itself is cut too, but only if its light was made with `cut` in light.json (since 24 December). With older light the last metre or two before the border shows one row of light, damp and puddles drawn out, and the next piece begins with a ruler-straight line across the road: `node tools/level.mjs <id>` mends it.
 
 ## Limits
 

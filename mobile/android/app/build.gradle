@@ -46,8 +46,8 @@ android {
             }
         }
     }
-    // Already packed; the game reads them faster when they are stored as they are
-    androidResources { noCompress 'glb', 'webp', 'woff2', 'bin' }
+    // Pictures and fonts are packed already. (Models are not: half of a .glb is geometry, and packed they make the app about 40 MB smaller for a few hundredths of a second while loading)
+    androidResources { noCompress 'webp', 'woff2' }
     buildTypes {
         release {
             if (keyStore) { signingConfig signingConfigs.release }
