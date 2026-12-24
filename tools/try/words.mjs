@@ -18,7 +18,7 @@ await p.evaluate(() => { window.clean = () => { __ui._quiet(); __ui._hush(); __u
 // ---- calls: the trick, below it the name of the jump; the name never breaks, everything stays in the picture ----------------
 const CALLS = [['Barspin', 1, 'Merdiven Uçuşu', 1200], ['360', 1, 'Pazar Duvarı', 5600], ['Superman', 1, 'Balon Atlayışı', 3200], ['Takla + Superman', 2, 'Güvercin Uçuşu', 3200], ['Tailwhip + 360', 2, 'Çatı Transferi', 14170], ['Geri takla + Superman + Tailwhip', 3, 'Çift Teker Köprüsü', 9600], ['No-Hander + İleri takla + 360', 3, 'Yüksek Kaldırım', 14170]];
 for (const size of (process.argv[2] || '360x640,412x915,915x412').split(',')) {
-  const [width, height] = size.split('x').map(Number); await p.setViewportSize({ width, height });
+  const [width, height] = size.split('x').map(Number); await p.setViewportSize({ width, height }); await p.waitForFunction((w) => innerWidth === w, width); await p.waitForTimeout(150);
   for (const [trick, tricks, jump, points] of [...CALLS, ['Geri takla + Superman + Tailwhip', 3, '', 8000]]) {
     const r = await p.evaluate(async ([name, tricks, jump, points]) => {
       clean(); __ui.landed({ scored: { points: 28420, tricks, name }, grade: 'perfect' }); if (jump) __ui.bonus({ name: jump, points }); else { __ui.toast('Köpekten kaçtın!', 'perfect', 1500); __ui.bonus({ name: 'Köpekten kaçtın!', points }); }
@@ -48,7 +48,7 @@ ok('one message at a time, every kind after every other', !both.length, both.joi
 
 // ---- nothing stands on his helmet or trunk (`_hit` in src/ui/ui.js): in the middle while there is room, else beside him, and never back ----
 for (const size of ['360x640', '393x852', '412x915', '820x1180']) {
-  const [width, height] = size.split('x').map(Number); await p.setViewportSize({ width, height });
+  const [width, height] = size.split('x').map(Number); await p.setViewportSize({ width, height }); await p.waitForFunction((w) => innerWidth === w, width); await p.waitForTimeout(150);      // (src/core/screen.js hears of a new size with the event)
   const bad = await p.evaluate(async (CALLS) => {
     const U = __ui, G = U.g, H = innerHeight, W = innerWidth, out = [], hud = document.querySelector('.hud'), he = { left: W / 2 - 0.036 * H, right: W / 2 + 0.036 * H, vy: 0 }, box = (n) => n.getBoundingClientRect(); G.state = 'ride'; G.stage.pace ||= { T: 16 };
     G.track = Object.assign(G.track || {}, { startX: 0, finishX: 93, total: 93, length: 93, x0: 0, marks: [], hints: [], features: [], checkpoints: [], top: (x) => -x * 0.2 }); G.run = { time: 12, metres: 113, crashes: 0, hand: true, free: true, tricks: { score: 0, queue: 0, cur: null, live: '', fits: () => true, left: () => 1 }, sim: { x: 10, y: 5, grounded: false, speed: 9, airTime: 0.8, ch: { vx: 9, vy: 0 }, flip: 0, input: {} } }; G.run.track = G.track;

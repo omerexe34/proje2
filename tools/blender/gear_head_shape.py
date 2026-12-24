@@ -91,13 +91,21 @@ def smooth(x, y, z): return belt(x, y, z, base(x, y, z, CHIN))
 
 
 @jit
+def wrap(x, y, z):
+    """What the goggle strap lies on: it spans the ridges and the step at the back of a half shell."""
+    return smooth(x, y, z) - (RIBH + .4 * SHELF) * step(150, 96, arc(x, z)) if KIND == 2 else smooth(x, y, z)
+
+
+@jit
 def body(x, y, z):
     """Outer surface with all creases and recesses, before openings."""
     O = smooth(x, y, z); a = arc(x, z)
     if KIND == 0 and x < -8: O = rmax(O, .775 * math.hypot(x + 12, z * 1.13) - .63 * y - NAPE - 110 * step(70, 260, a), 1.4)          # bevel towards the neck
-    if KIND == 2: O = O - 2.4 * step(15.5, 12.0, -bottom(x, y, z)); t = y - tab(FOLD, a); O = O - 3.2 * max(0.0, 1 - max(t, 0.0) / 34) ** 2 * step(-1.4, .6, t) * step(300, 200, a)
+    if KIND == 2:                                              # rolled rim; the upper shell laps over the lower one with a step; two ridges on each side that run from the crown down the back (z over the angle m in the middle plane: 0 = straight back, 90 = crown)
+        t = y - tab(FOLD, a); m = math.atan2(y - 10.0, -(x + 12.0)) * 57.2958; O = O - 2.4 * step(16.5, 11.5, -bottom(x, y, z)) - SHELF * max(0.0, 1 - max(t, 0.0) / 40) ** 2 * step(-1.2, .8, t) * step(300, 200, a)
+        O = O - RIBH * crest(z - tab(RIBZ, m), RIBW, 1.2) * step(112, 78, m) * step(-46, -30, m) - RIBH * crest(z - tab(RIB2, m), RIBW, 1.2) * step(148, 112, m) * step(-46, -30, m)
     if KIND == 1: O = O - 2.2 * math.sqrt(max(0.0, 1 - ((y - tab(SPLIT, x)) / 2.7) ** 2)) * (1.0 if port(x, y) > 14 else 0.0)          # beading
-    if RIBH > 0 and y > 50: O = O - RIBH * max(crest(z, 8, 1.0), crest(z - tab(RIBZ, x), 8, 1.0)) * step(56, 84, y) * step(-128, -96, x)
+    if RIBH > 0 and y > 50 and KIND != 2: O = O - RIBH * max(crest(z, 8, 1.0), crest(z - tab(RIBZ, x), 8, 1.0)) * step(56, 84, y) * step(-128, -96, x)
     for i in range(len(PT)):
         q = look(int(PT[i, 2]), x, y, z, a, PP[int(PT[i, 0]):int(PT[i, 1])])
         if q > 25: continue

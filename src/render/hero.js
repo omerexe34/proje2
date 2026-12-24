@@ -155,10 +155,10 @@ export class Hero {
   // Another bike under the same rider, who keeps everything he wears. → a stand-in: this hero, but with the new bike in a group of its own. It can be painted (gear.js, paintBike)
   // and prepared for the graphics chip like a hero; mount() then puts its bike under the rider, drop() throws it away
   async other(bike, assets = 'assets/') {
-    const S = this.world?.stage?.pics && this.world.stage, bk = await Hero.bikeRig(bike, assets, !!S), h = Object.create(this); h.bike = bk; h.bikeHolder = new THREE.Group(); h.bikeHolder.add(bk.root); h.root = new THREE.Group(); h.root.position.copy(this.root.position); h.root.quaternion.copy(this.root.quaternion); h.group = new THREE.Group(); h.group.add(h.root, h.bikeHolder); h._outline();
+    const S = this.world?.stage?.pics && this.world.stage, bk = await Hero.bikeRig(bike, assets, !!S), h = Object.create(this); h.guest = true; h.bike = bk; h.bikeHolder = new THREE.Group(); h.bikeHolder.add(bk.root); h.root = new THREE.Group(); h.root.position.copy(this.root.position); h.root.quaternion.copy(this.root.quaternion); h.group = new THREE.Group(); h.group.add(h.root, h.bikeHolder); h._outline();
     bk.root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); bikeShade(bk.root, { low, light: heroLight }); heroShade(h.group); for (const o of [bk.nodes.Chain, bk.nodes.Hoses]) if (o) o.castShadow = false; if (S) await S.put('hero', [h.group]); return h;
   }
-  mount(h) { const old = this.bike; old.root.removeFromParent(); this.bike = h.bike; this._hull = h._hull; this.bikeHolder.add(h.bike.root); waste(old.root, this.group); old.dispose(); }
+  mount(h) { const old = this.bike; old.root.removeFromParent(); this.bike = h.bike; this._hull = h._hull; this.bikeHolder.add(h.bike.root); waste(old.root, this.group); old.dispose(); this._seatOf = ''; this.measured(); /* (its saddle has another height) */ }
   drop() { waste(this.group, Object.getPrototypeOf(this).group); this.bike.dispose(); }
   setVisible(v) { this.group.visible = v; }
   // Fresh from the wash. always: stays so (menu, garage)
@@ -275,8 +275,9 @@ export class Hero {
     if (first && this._on !== run.track) { const T = this._on = run.track; this._floor = (x, y) => T.topBelow(x, y + 0.4); } this.rig.floor = this._floor; this.rig.updateTail(dt, null); this.rig.floor = null;
   }
   // The seat of the real trousers round the hip joint and the top of this bike's saddle, for the lowest place of the hips (riderPoses.js `_seat`) and for sitting while he waits. Once for every pair of clothes and bike
+  // (not for a stand-in: the rider does not sit under its root, so every test pose was seen as he stood there in the last picture, and after the change he could hang up to the chest in the ground)
   measured() {
-    const A = this.anim, N = this.rig.bones, v = V(), c = V(), m = new THREE.Matrix4(), T = new Float32Array(11).fill(-1), pants = []; this.rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Pants' && o.visible && o.geometry.attributes.skinIndex) pants.push(o); }); if (!pants.length) return;
+    if (this.guest) return; const A = this.anim, N = this.rig.bones, v = V(), c = V(), m = new THREE.Matrix4(), T = new Float32Array(11).fill(-1), pants = []; this.rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Pants' && o.visible && o.geometry.attributes.skinIndex) pants.push(o); }); if (!pants.length) return;
     const key = pants.map((o) => o.geometry.uuid).join() + this.bike.root.uuid; if (this._seatOf === key) return; this._seatOf = key;
     this.bike.root.updateMatrixWorld(true); m.copy(this.bike.root.matrixWorld).invert(); this.bike.root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || /Chain|Hoses/.test(o.name)) return; const P = o.geometry.attributes.position, M = new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld);
       for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); if (Math.abs(v.z) > 0.035 || v.y < 0.47 || v.y > 0.60 || v.x < -0.31 || v.x > 0.005) continue; const k = Math.round((v.x + 0.30) / 0.03); if (v.y > T[k]) T[k] = v.y; } }); const h = []; for (let k = 0; k < 11; k++) if (T[k] > 0) h.push(k); if (h.length < 3) return; const k0 = h[0], k1 = h[h.length - 1]; T.x0 = k0 * 0.03 - 0.30; T.x1 = k1 * 0.03 - 0.30; for (let k = 0; k < 11; k++) if (T[k] < 0) T[k] = T[k < k0 ? k0 : k > k1 ? k1 : k - 1]; A.top = T;

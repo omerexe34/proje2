@@ -102,6 +102,9 @@ case $what in
   stops) node tools/try/stops.mjs $id "$@";;
   first) node tools/try/first.mjs tmp/made/first_$id "$@";;   # first new rides=3 [w=360 h=640 …]: the first rides of a newcomer, every message with its time and picture
   firsts) node tools/try/firsts.mjs $id "$@";;
+  app) (cd mobile && npm ci --no-audit --no-fund > /dev/null && node build.mjs) && node tools/try/app.mjs mobile/www "$id";;         # app balat,liman: the packed app as in the stores, played like on a phone
+  monkey) node tools/try/monkey.mjs "$id" "$@";;                      # monkey balat seeds=1,2 steps=160: a random walk through all pages and rides, every step checked
+  ends) node tools/try/ends.mjs "$id" shots=tmp/made/ends "$@";;        # ends balat [riders=kaan,baran] [bikes=dh,v,t,c]: how he sits at the start and after the finish, on his own bike, out of the workshop, on a lent one
   hour) node tools/try/hour.mjs tmp/made/hour_$id $id "$@";;           # hour 412x915 [parts=start,ways,tour,test,pages,caught] [notch=59,34]: all screens of the first hour, what is cut off, too small, on top of each other
   lost) node tools/try/lost.mjs $id "$@" out=tmp/made;;
   paint) node tools/try/paint.mjs $id "$@";;
@@ -134,7 +137,8 @@ case $what in
   headshot) $BAKE_PY -W ignore tools/human/rider_face.py make $id && $BAKE_PY tools/human/rider_face_body.py && node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # headshot kaan head:-28:4:0.36 bare=1 quality=high: makes the head anew and photographs it in the game
   close) node tools/try/close.mjs tmp/made/close "$id" "$(echo "$1" | tr '_' ' ')" "${@:2}";;      # close kaan,defne head:-30:8:0.5_neck:0:10:0.3 [pose=…]: rider and bike from very near
   # gear helmet_yaris,helmet_pist kaan head:…  [pose=…] [each=…]: bakes these pieces of headgear (tools/blender/gear_head.py), puts them into gear_head.glb and looks at them (rest: like `close`)
-  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; R=; A=(); for a in "$@"; do case $a in ride=*) R=${a#ride=};; *) A+=("$a");; esac; done; [ -z "$A" ] || bash tools/make.sh close "${A[@]}"; [ -z "$R" ] || bash tools/make.sh ride ${R%%:*} ${R#*:} medium 2;;      # … ride=balat:60,150: with pictures of a ride
+  gear) $BAKE_PY -W ignore tools/blender/gear_head.py $(echo "$id" | tr ',' ' '); for n in $(echo "$id" | tr ',' ' '); do cp tmp/gear_head/cache/$n.pkl tmp/made/; case $n in helmet_*) cp tmp/gear_head/cache/strap_${n#helmet_}.pkl tmp/made/;; esac; done; R=; A=(); for a in "$@"; do case $a in ride=*) R="$R ${a#ride=}";; *) A+=("$a");; esac; done; [ -z "$A" ] || bash tools/make.sh close "${A[@]}"; for r in $R; do IFS=: read -r m x w b <<< "$r"; bash tools/make.sh ride $m $x medium 2 hud=0 ${w:+rider=$w} ${b:+bike=$b}; done;;      # … ride=balat:60,150[:deniz:dh]: with pictures of a ride
+  helmets) node tools/try/helmets.mjs $id "$@";;              # helmets balat 60 [goggles=yaris] [helmets=…] [colors=…]: every helmet in every colour of the shop as seen in the ride, on one sheet
   sound) node tools/try/sound.mjs $id "$@";;                 # sound balat [way=chase] [secs=60]: the whole sound of a ride, measured
   pair) node tools/try/pair.mjs $id "$@";;                    # pair mardin 60+110: the same pictures without and with the fine structure close by
   look) node tools/try/look.mjs $id "$@";;                    # pictures from anywhere, see there
