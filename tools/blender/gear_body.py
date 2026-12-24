@@ -50,7 +50,7 @@ def solve(item, slot, quick, riders):
         face = []                                          # does a point belong to a surface that looks away from the body? walls of vents and edges must not push the clothes (bodygear.js, press)
         for p, (P, N) in zip(ps, S['kaan']): f = p.F; _, M = shell(p.sh, 'kaan').at(p.Q, p.H, p.side); fn = unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])); ok = (fn * unit(M[f].sum(1))).sum(1) > .55; v = np.zeros(len(p.Q), bool); v[f[ok]] = True; face.append(v & ~getattr(p, 'soft', np.zeros(len(v), bool)))
         own = {}
-        if slot.startswith('Chest'):                       # straps and panels lie on the shirt: every rider's own cloth weights
+        if slot.startswith(('Chest', 'Pack')):             # straps, belt and panels lie on the shirt: every rider's own cloth weights
             for r in riders: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))
             WEAR[0] = 'kaan'
         out.append(dict(A=np.concatenate(face), own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), B=np.concatenate([np.full(len(p.Q), getattr(p, 'baked', False)) for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in riders}, N={r: np.vstack([x[1] for x in S[r]]) for r in riders}))

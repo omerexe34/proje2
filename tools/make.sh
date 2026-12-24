@@ -30,6 +30,7 @@ case $what in
   trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
+  kits) for k in ${id//,/ }; do bash tools/make.sh kit $k "$@"; done;;      # kits street_balat,street_mardin kickers
   plays) for l in ${id//,/ }; do bash tools/make.sh play $l; done;;      # plays balat,liman
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
     sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,race,straw lights,plants,market,corner,cycles,cross goods,cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
@@ -53,6 +54,7 @@ case $what in
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
+  replate) $BAKE_PY -W ignore tools/bake/replate.py assets/models/kit_$id.glb look=tmp/made "$@";;      # replate liman: the tread plates of the steel ramps (tools/bake/tread.py) painted anew in the finished kit
   unfight) $BAKE_PY -W ignore tools/bake/unfight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # unfight galata [models=a,b]: … and lifts the smaller of two such faces by a millimetre (then simple anew)
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
   menu) node tools/heroes.mjs only=$id "$@";;
@@ -62,6 +64,9 @@ case $what in
   ride) node tools/try/ride.mjs $id "$@";;
   rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
   kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed
+  # wave galata a+b+c [trail 60,200 medium 2 hud=0]: bakes sets of a kit, makes them light, moves doubled faces apart, counts holes → tmp/made/done_<kit>_<a>.glb (graft.py puts it into the kit), then pictures of a ride with them
+  wave) g=assets/models/kit_$id.glb; f=tmp/made/part_${id}_${1%%+*}.glb; bash tools/make.sh kit $id ${1//+/ }; n=$($BAKE_PY tools/bake/graft.py $f names=1); $BAKE_PY tools/bake/graft.py $g $f; $BAKE_PY -W ignore tools/bake/lighter.py $g models=$n; $BAKE_PY -W ignore tools/bake/unfight.py kit_$id models=$n; $BAKE_PY -W ignore tools/bake/unfight.py kit_$id models=$n near=3 lift=5; $BAKE_PY -W ignore tools/bake/through.py kit_$id models=$n min=60 || true
+    $BAKE_PY tools/bake/graft.py $g out=tmp/made/done_${id}_${1%%+*}.glb only=$n > /dev/null; rm -f $f; node tools/kits.mjs; [ -z "$2" ] || bash tools/make.sh rides "${@:2}"; git checkout -q -- $g;;
   plants) s=$1; t=$2; n=${s//+/,}; n=${n//garden_walls/garden_wall_a,stair_wall}; g=assets/models/kit_$id.glb; for m in ${s//+/ }; do c=; [ $m = garden_walls ] && c=59d84c27fbfb956b5886a6d016245d90c9cd996c; [ $id = galata ] && case $m in *_night) ;; galata_d) c=f06ef69cd66e29be4ee3751d19737c0422b1dc39;; *) c=ba3f4120d759633d500f3f05aefe94c50ad0113f;; esac; [ -n "$c" ] && [ ! -d tmp/oldgen/$c ] && { mkdir -p tmp/oldgen/$c; git fetch -q --depth 1 origin $c; git archive $c tools/bake | tar -x -C tmp/oldgen/$c; }; f=tmp/made/plants_$m.glb; $BAKE_PY -W ignore tools/bake/house_plants.py $m kit=$id ${c:+gen=tmp/oldgen/$c/tools/bake} out=$f && $BAKE_PY tools/bake/graft.py $g $f; done; [ $id = balat ] || $BAKE_PY -W ignore tools/bake/lighter.py $g models=$n; $BAKE_PY -W ignore tools/bake/unfight.py kit_$id models=$n; $BAKE_PY -W ignore tools/bake/through.py kit_$id models=$n; cp $g tmp/made/; node tools/kits.mjs; for q in ${t//+/ }; do bash tools/make.sh ride ${q%%:*} ${q#*:} "${@:3}"; done;;      # plants balat house_a+cafe balat:140,150+fener:90 medium 2 hud=0: houses with new plants (tools/bake/house_plants.py), finished and seen in the ride; those of kit_galata out of the generators they were baked from
   feel) node tools/try/feel.mjs tmp/made/feel_${id}_$1 $id "$@";;      # feel balat race t0.5,x404:3:4,land*-0.2:8:4 medium 1 crash=62: how a ride feels, in numbers and series of pictures
   things) node tools/try/things.mjs tmp/made/things_$id $id "$@";;
@@ -116,7 +121,7 @@ case $what in
   loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
-  lods|farbox|twins|twice|who|rays|share) node tools/try/$what.mjs $id "$@";;
+  lods|farbox|twins|twice|who|rays|share|backs) node tools/try/$what.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`), then any other job with the new file in place: folks dayi <list> rear balat chase 7/5 medium 2
     CLAY=tmp/made/clay_$id.png $BAKE_PY -W ignore tools/bake/folk.py $id; [ -z "$1" ] || node tools/try/folk.mjs tmp/made/folk_$id look "$1" quality=high size=560x640; shift || true; [ $# -eq 0 ] || bash tools/make.sh "$@";;
