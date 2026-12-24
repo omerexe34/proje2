@@ -104,11 +104,11 @@ void main() {
   #ifdef PEEK
     // a banner or a washing line between the camera and the rider: a soft window around him, wider the nearer it comes, and right in front of the lens it is gone
     #if PEEK > 1
-      // what hangs over the whole street (gates, arches, washing lines) would still cover the way ahead: once the rider has passed below it, all of it dissolves, before the camera gets there
-      if( smoothstep( 0.0, 2.4, uPeekD + 0.35 - vScr.z ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
+      // what hangs over the whole street (gates, arches, washing lines) would still cover the way ahead: once the rider has passed below it, all of it dissolves, before the camera gets there (within half a metre of way: a longer passage left single dots of it hanging in the bright sky)
+      if( 2.0 * ( uPeekD + 0.08 - vScr.z ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
     #endif
     if( vScr.z < uPeekD ) { highp vec2 q = ( vScr.xy / max( vScr.z, 0.01 ) - uPeek.xy ) * uPeek.zw; highp float k = clamp( ( vScr.z - 0.9 ) / max( uPeekD - 0.9, 0.1 ), 0.0, 1.0 ), e = dot( q, q ) * k * k;
-      if( e < 1.0 && 1.0 - smoothstep( 0.55, 1.0, e ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
+      if( 8.0 * ( 0.90 - e ) > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
   #endif
   mediump float a = 1.0;
   #ifdef SKIN

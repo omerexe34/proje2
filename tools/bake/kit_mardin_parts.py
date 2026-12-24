@@ -155,6 +155,7 @@ def hewn(name, seed=0, age=0.4, pal=PALE, tint=1.0, joints=True, vary=0.22):
     def f(q):
         s = seed * 43 + 11; r = q.rnd; r2 = rand((r * 99991).astype(int), seed=s); n = q.fbm(8, 4, 0.62, s + 1); fine = q.fbm(48, 3, 0.6, s + 2); mid = q.fbm(1.6, 3, 0.6, s + 3); c = sc(P[(r * len(P) * 0.9999).astype(int)], (1 - vary / 2 + vary * r2) * (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); f1, _, r4, _ = cells(q.P, 0.040, 0.95, s + 4); pit = step(f1, 0.012 * r4, 0.005 * r4) * step(mid, 0.52, 0.66); c = sc(c, 1 - 0.40 * pit); h = (n - 0.5) * 0.008 + fine * 0.0014 - pit * 0.006
         if joints: e = np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]); has = np.abs(q.uv[:, 0]) + np.abs(q.uv[:, 1]) > 0; k = np.where(has, step(e, 0.055, 0.015), 0); c = sc(c, 1 - 0.55 * k); h = h - 0.006 * k
+        top = step(q.NG[:, 2], 0.55, 0.85); a, m2 = q.fbm(1.9, 4, 0.6, s + 5), q.fbm(11, 3, 0.6, s + 6); c = c * mix(1.0, C('#a4977f'), top * step(a + 0.4 * (m2 - 0.5), 0.45, 0.72) * (0.35 + 0.6 * age)); f2, _, r5, _ = cells(q.P, 0.060, 0.9, s + 7); c = mix(c, C('#c79a4e') * 0.9, top * step(f2, 0.018 * r5, 0.010 * r5) * step(a, 0.52, 0.64) * 0.55)      # what lies open to the sky: a grey skin and ochre lichen
         c, dd = patina(q, c, age, s); c = mix(c, sat(c, 0.9, 1.25), q.edge * 0.6); return dict(c=c, h=h, paint=tint * (1 - 0.25 * dd), rough=0.9)
     return Mat(name, f, avg=avg * 0.9, rough=0.9, spec=0.22)
 
@@ -629,6 +630,23 @@ def string(b, x0, x1, y, z, k, pat=None, h=0.16, out=0.05, left=True, right=True
     b.cornice(x0, x1, y, z, [(out * 0.5, 0), (out * 1.3, 0.03), (out * 1.6, 0.055), (out * 1.6, 0.09), (0, 0.12)], k.trim, left, right); return z + 0.12
 
 
+def stones(x0, x1, size=0.88, seed=5):
+    """Joints of a course of stones between x0 and x1."""
+    n = max(1, int(round((x1 - x0) / size))); r = np.random.default_rng(seed); return [x0 + (x1 - x0) * (i + (0 if i in (0, n) else r.uniform(-0.15, 0.15))) / n for i in range(n + 1)]
+
+
+def laid(b, x0, x1, y, z, prof, m, left=True, right=True, size=0.88, seed=5):
+    """A cornice like MB.cornice, but laid of single stones that meet without a gap: each has its own tone, the joints are painted. (The light net makes one piece of them again.)"""
+    E = stones(x0, x1, size, seed); r = np.random.default_rng(seed + 1); n = len(E) - 1
+    for i in range(n):
+        g = float(r.random()); a, c = E[i], E[i + 1]; w = c - a
+        for (o0, h0), (o1, h1) in zip(prof[:-1], prof[1:]):
+            a0, a1 = (o0, o1) if left and i == 0 else (0, 0); c0, c1 = (o0, o1) if right and i == n - 1 else (0, 0); P = lambda x, o, h: (x, y - o, z + h); b.face([P(a - a0, o0, h0), P(c + c0, o0, h0), P(c + c1, o1, h1), P(a - a1, o1, h1)], m, ((0, 0.01), (1, 0.01), (1, 1), (0, 1)), (g + 0.13 * h0) % 1)
+    for ok, x, d in ((left, x0, -1), (right, x1, 1)):
+        for (o0, h0), (o1, h1) in zip(prof[:-1], prof[1:]):
+            if ok: q = [(x + d * o0, y + .02, z + h0), (x + d * o0, y - o0, z + h0), (x + d * o1, y - o1, z + h1), (x + d * o1, y + .02, z + h1)]; b.face(q if d < 0 else [q[1], q[0], q[3], q[2]], m)
+
+
 def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=True, right=True):
     """Main cornice: carved frieze, a row of little brackets, a heavy slab. z: lower edge. → upper edge"""
     z = string(b, x0, x1, y, z, k, None, 0, 0.03, left, right) - 0.10
@@ -637,7 +655,7 @@ def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=Tru
         n = max(3, int((x1 - x0) / 0.50))
         for i in range(n + 1): x = x0 + 0.05 + (x1 - x0 - 0.10) * i / n; b.prism([(y + .01, z + 0.17), (y - out * 0.82, z + 0.17), (y - out * 0.82, z + 0.09), (y + 0.01, z - 0.02)], x - 0.065, x + 0.065, k.trim, 'x')
         b.quad((x0, y - .015, z), (x1, y - .015, z), (x1, y - .015, z + 0.17), (x0, y - .015, z + 0.17), k.smooth); z += 0.17
-    b.cornice(x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); BB.returns(b, x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
+    laid(b, x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); BB.returns(b, x0, x1, y, z, [(0, 0), (out * 0.9, 0.0), (out * 0.95, 0.03), (out * 0.95, 0.07), (out * 1.15, 0.11), (out * 1.2, 0.16), (0.05, 0.20)], k.trim, left, right); return z + 0.20
 
 
 def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=False, m=None, finial=True, fine=False):
@@ -651,7 +669,7 @@ def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=Fals
             u0 = a + cw * j; cx = u0 + cw / 2; cz = za + hh / 2; r = min(cw, hh) * 0.43; hole = clover_hole(cx, cz, r) if kind == 'clover' else star_hole(cx, cz, r * 1.12, 4, 0.50, 0.0) if kind == 'star' else star_hole(cx, cz, r, 8, 0.74, math.pi / 8) if kind == 'star8' else cross_hole(cx, cz, r) if kind == 'cross' else arch_hole(cx, za + 0.05, cw * 0.31, hh - 0.11) if kind == 'arch' else [(cx + r * math.cos(s_), cz + r * math.sin(s_)) for s_ in np.arange(12) * math.pi / 6]
             b.pierce(u0, u0 + cw, za, zt, y, hole, t, m, back, k.groove)
     if fine: coping(b, x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k)
-    else: b.slab(x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.025, '')
+    else: E = stones(x0 - 0.02, x1 + 0.02, 0.80, int(x1 * 10) + 3); [b.slab(p, q, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.018, 'l' * (i > 0) + 'r' * (i < len(E) - 2)) for i, (p, q) in enumerate(zip(E[:-1], E[1:]))]
     return z + h
 
 

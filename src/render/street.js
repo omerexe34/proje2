@@ -110,7 +110,11 @@ export class Street {
   constructor(world, style) {
     this.world = world; this.style = style; this.group = new THREE.Group(); this.group.name = 'Street'; this.chunks = []; this.parts = new Map(); const line = world.track.line; if (!line) return; let s = 0, c = null; const segs = [];
     for (let i = 0; i < line.n; i++) { const x0 = line.x[i], y0 = line.y[i], x1 = line.x[i + 1], y1 = line.y[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 1e-5) continue; segs.push({ i, x0, y0, x1, y1, s0: s, s1: s + len, surf: line.surf[i], step: line.step[i], last: segs[segs.length - 1] }); s += len; }
-    this.length = s; const long = this.chunk = chunkOf(s); for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / long); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
+    this.length = s; const long = this.chunk = chunkOf(s);
+    // A piece of road that reaches over the end of its chunk is cut there. Uncut, its last metre or two shows one row of light, damp and puddles drawn out, and the next chunk begins with a ruler-straight line across the road.
+    // Only where the light was baked for it (light.json: cut; __bake: tools/level.mjs is doing just that), because the strip has no light for the new pieces otherwise
+    if (world.shine?.cut || globalThis.__bake) for (let i = 0; i < segs.length; i++) { const g = segs[i], e = (Math.floor((g.s0 + 1e-6) / long) + 1) * long, f = (e - g.s0) / (g.s1 - g.s0); if (f > 0.98 || g.step || g.x1 - g.x0 < 0.02) continue; const x = g.x0 + (g.x1 - g.x0) * f, y = g.y0 + (g.y1 - g.y0) * f; segs.splice(i + 1, 0, { ...g, x0: x, y0: y, s0: e, last: g }); g.x1 = x; g.y1 = y; g.s1 = e; }
+    for (const g of segs) { const k = Math.floor((g.s0 + 1e-6) / long); if (!c || c.k !== k) { c = { k, segs: [], parts: this.parts }; this.chunks.push(c); } c.segs.push(g); } for (const ch of this.chunks) this._build(ch); this._meshes();
   }
   // Place of a chunk on the light strip
   cell(k) { const P = PAGE, col = k % P.cols, row = Math.floor(k / P.cols); return { u: col * P.cw + P.pad, v: row * P.ch + P.pad }; }
@@ -130,7 +134,7 @@ export class Street {
         else { A = [s0 / t, -z0 / t]; B = [s1 / t, -z0 / t]; D = [s1 / t, -z1 / t]; E = [s0 / t, -z1 / t]; }
         // seen from above, counter-clockwise: front left, front right, back right, back left. The riding lane comes in strips of a metre (weak phones know the water only at the corners)
         const n = !steep && l.feet ? Math.max(1, Math.round((z1 - z0) / 0.9)) : 1, mid = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : a.map((v, i) => v + (b[i] - v) * f)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, za = z0 + (z1 - z0) * a, zb = i === n - 1 ? z1 : z0 + (z1 - z0) * b;
-          this._quad(p, [[x0, y0 + h, zb], [x1, y1 + h, zb], [x1, y1 + h, za], [x0, y0 + h, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
+          const ha = l.h0 === undefined ? h : l.h0 + (h - l.h0) * a, hb = l.h0 === undefined ? h : l.h0 + (h - l.h0) * b /* h0: its height at z0, when it leans */; this._quad(p, [[x0, y0 + hb, zb], [x1, y1 + hb, zb], [x1, y1 + ha, za], [x0, y0 + ha, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
         if (steep && up && st.tide > y0 - 1 && st.tide < y1 && p.tile === 'quay') { const X = x0 - 0.008, m = Math.max(1, Math.round((z1 - z0) / 1.5)); for (let i = 0; i < m; i++) { const za = z0 + (z1 - z0) * i / m, zb = z0 + (z1 - z0) * (i + 1) / m; this._weed(p, st.tide, (z) => [X, z], za, zb, (z, y) => [-z / t, y / t], (z, y) => [su(s0 + Math.min(y, y1) - y0), lv(l, z)], y1); } }
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
       }

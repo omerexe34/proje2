@@ -5,7 +5,9 @@ the painted leaves (`outline`); what shows between the leaves is the dark inside
     import kit_pots as KP
     KP.potted(b, x, y, z, 'geranium', 'clay', s=1.0, look=(-.5, .75, .45))          # look: roughly where it is seen from
     python tools/bake/kit_pots.py folder                                            # the painted sprays with their outlines, one sheet
+    python tools/bake/kit_pots.py smaller part_balat_edge_rail.glb 68               # the picture of a newly baked part, before graft.py
 """
+import functools
 import math
 import os
 import sys
@@ -19,6 +21,17 @@ from surf import C, Mat, mix, sc
 
 TAU = 2 * math.pi
 def light(look): P.Now.look, P.Now.lit = look, look.lit          # before baking: the light that wanders through the leaves
+
+
+AIR = [0.]
+
+
+def air(k): AIR[0] = k          # before building: how far leaves sway in the wind (weight, 0 … 1); 0: they stand still and the file needs no column for it
+
+
+def sway(b, z=None, h=1., k=1.):
+    """What is built inside sways, the more the further it is above or below z (h: from there on in full)."""
+    w = AIR[0] * k; return b.moving(wind=0. if not w else w if z is None else lambda p: w * min(1., abs(p[2] - z) / h))
 UP = np.array((0., 0., 1.))
 unit = lambda v: np.asarray(v, float) / (np.linalg.norm(v) + 1e-9)
 
@@ -83,16 +96,16 @@ def p_oleander(a, b):
 
 
 def p_olive(seed):
-    """Narrow grey-green leaves in pairs along thin twigs, silver undersides, a few fruits."""
-    s = Spray(.36, .36, 330, seed); r = s.r; G = ('#4c5f34', '#8f9d6e')
-    for ly, br, m in ((0, .52, 11), (1, .80, 9), (2, 1.05, 7)):
-        for k in range(m):
-            a0 = -165 + 330 * (k + r.random() * .7) / (m - .3); L = r.uniform(.105, .132); t = math.radians(a0); p = np.array((0., .165)) + .008 * r.normal(size=2); pts = [p]; n = 6
-            for i in range(n): t += math.radians(r.normal(0, 5) + 1.2 * np.sign(a0)); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
-            s.twig(pts, .0022, .0010, '#7d7a62')
+    """End of an olive branch: five or six twigs like the fingers of a hand, narrow grey-green leaves in pairs, silver undersides, a few fruits."""
+    s = Spray(.36, .36, 330, seed); r = s.r; G = ('#4c5f34', '#8f9d6e'); K = 5; A = [-106 + 212 * (k + .5) / K + r.normal(0, 5) for k in range(K)]
+    for ly, br, side in ((0, .50, 9), (1, .78, 5), (2, 1.05, 0)):
+        for k, a0 in enumerate(A):
+            a1 = a0 + r.uniform(-side, side); L = r.uniform(.215, .265) * (1 - .46 * abs(a0) / 100) * (.88 if ly == 0 else 1); t = math.radians(a1); p = np.array((.004 * r.normal(), .062)); pts = [p]; n = 9
+            for i in range(n): t += math.radians(r.normal(0, 4) - .5 * np.sign(a0)); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
+            s.twig(pts, .0026, .0010, '#7d7a62')
             for i in range(1, n + 1):
                 d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1]))
-                for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(24, 56), r.uniform(.046, .062), 'olive', *(('#9fa98d', '#bcc5ac') if r.random() < .14 else G), br * r.uniform(.86, 1.14), 1.25, .12, .01, vein=.25)
+                for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(24, 50), r.uniform(.043, .056) * (1.10 - .035 * i), 'olive', *(('#9fa98d', '#bcc5ac') if r.random() < .14 else G), br * r.uniform(.86, 1.14), 1.25, .12, .01, vein=.25)
             if ly == 2 and k % 2: i = int(r.integers(2, 6)); s.dot(pts[i][0] + .010, pts[i][1] - .012, .0100, '#5b6b2a', '#33253a', 1, .8)
     return s.done()
 
@@ -228,7 +241,7 @@ def once(key, f):
 
 
 LEAF = dict(
-    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 13, (.36, .36), gap='#38402c'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
+    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 15, (.36, .36), gap='#38402c'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
     lemon_leaf=lambda: sprays('kp_lemon_leaf', p_lemon(0), 2, 12, (.36, .36), rough=.50, spec=.22, seed=4), oleander=lambda: sprays('kp_oleander', p_oleander('#d8457e', '#f59ab8'), 3, 13, (.36, .40)), oleander_white=lambda: sprays('kp_oleander_w', p_oleander('#ead9d2', '#fffaf2'), 3, 13, (.36, .40), seed=2), ivy=lambda: sprays('kp_ivy', p_ivy, 3, 12, (.34, .34)),
     strand=lambda: sprays('kp_strand', p_strand(), 3, 6, (.17, .56), long=True), bougain=lambda: sprays('kp_bougain', p_bougain(), 4, 12, (.36, .36), soft=.55), bougain_leaf=lambda: sprays('kp_bougain_leaf', p_bougain(share=.30), 2, 12, (.36, .36), seed=3),
     vine=lambda: sprays('kp_vine', p_vine, 3, 12, (.46, .46), soft=.7), vine_strand=lambda: sprays('kp_vine_strand', p_strand('fig', ('#4a6d28', '#a3b850'), .088), 2, 6, (.17, .56), long=True, soft=.6, seed=7), grapes=lambda: sprays('kp_grapes', p_grapes, 2, 8, (.15, .22), gap=None, dark=.4, soft=.2, rough=.4, spec=.3),
@@ -417,19 +430,31 @@ def bougain(b, x, y, t, s, look, n=11):
     q = np.array((.215, .215, .200)) * s; _trunk(b, x, y, t, .20 * s, s, bark()); bush(b, (x, y, t + .230 * s), q, leaf('bougain'), n - 2, .92 * s, look, dark=core('magenta'), low=-.55, up=.35); bush(b, (x, y, t + .10 * s), q * (.95, .95, .5), leaf('bougain_leaf'), 2, .78 * s, look, low=-.4, up=-.4)
 
 
-def trailing(b, x, y, t, s, look, ri, n=5, L=.42, top=4):
+def trailing(b, x, y, t, s, look, ri, tails=5, L=.42, top=4):
     """Ivy: a low tuft in the pot, shoots that hang over its rim on the side one sees."""
     look = unit(look); a0 = math.atan2(look[1], look[0]); r = b.r; bush(b, (x, y, t + .045 * s), np.array((.130, .130, .080)) * s, leaf('ivy'), top, .72 * s, look, dark=core(), seg=(6, 3))
-    for i in range(n):
-        a = a0 + (i - (n - 1) / 2) * 1.9 / max(1, n - 1) + r.normal(0, .08); d = np.array((math.cos(a), math.sin(a), 0)); l = L * s * r.uniform(.72, 1.15); R = ri * 1.28; o = np.array((x, y, t)); shoot(b, [o + d * ri * .3 + UP * .05 * s, o + d * R * .95 + UP * .075 * s, o + d * (R + .035 * s) + UP * .01 * s, o + d * (R + .045 * s) - UP * l * .5, o + d * (R + .02 * s + .02 * r.normal()) - UP * l], d + UP * .25 + look * .3, leaf('strand'), .92 * s)
+    for i in range(tails):
+        a = a0 + (i - (tails - 1) / 2) * 1.9 / max(1, tails - 1) + r.normal(0, .08); d = np.array((math.cos(a), math.sin(a), 0)); l = L * s * r.uniform(.72, 1.15); R = ri * 1.28; o = np.array((x, y, t)); shoot(b, [o + d * ri * .3 + UP * .05 * s, o + d * R * .95 + UP * .075 * s, o + d * (R + .035 * s) + UP * .01 * s, o + d * (R + .045 * s) - UP * l * .5, o + d * (R + .02 * s + .02 * r.normal()) - UP * l], d + UP * .25 + look * .3, leaf('strand'), .92 * s)
 
 
+def swaying(k):
+    """The whole plant sways alike (it is tied to a wall or a lattice)."""
+    def f(g):
+        @functools.wraps(g)
+        def h(b, *a, **q):
+            with sway(b, k=k): return g(b, *a, **q)
+        return h
+    return f
+
+
+@swaying(.4)
 def climber(b, path, y, m, width=.5, size=1.25, step_=.36):
     """Ivy flat on a wall that looks to -y, along the points path (x, z) from the top down."""
     r = b.r; P = np.asarray(path, float); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); n = max(2, round(s[-1] / step_ * 1.7))
     for i in range(n): t = (i + .5) / n; w = width * (.55 + .45 * math.sin(t * 9 + 1)) * (1 - .55 * t); x, z = np.interp(t * s[-1], s, P[:, 0]), np.interp(t * s[-1], s, P[:, 1]); card(b, (x + w * (-.5 if i % 2 else .5) * r.uniform(.5, 1.1), y - .02 - .03 * (i % 3) - .01 * r.random(), z), (r.normal(0, .7), 0, -1), (r.normal(0, .10), -1, r.normal(.06, .08)), m, size * (1.12 - .35 * t) * r.uniform(.88, 1.12), (0, -.85, .45))
 
 
+@swaying(.8)
 def arbour(b, x0, x1, y0, y1, z, look, rows=3, grapes=6, hang=7):
     """Vine on a pergola: large clusters on top, some below it, shoots and grapes along the edges one sees."""
     r = b.r; look = unit(look); m, st, gr = leaf('vine'), leaf('vine_strand'), leaf('grapes'); cx = round((x1 - x0) / .50)
@@ -442,12 +467,14 @@ def arbour(b, x0, x1, y0, y1, z, look, rows=3, grapes=6, hang=7):
     for i in range(grapes): x = x0 + (x1 - x0) * (i + .3 + .4 * r.random()) / grapes; y = y0 + r.uniform(.02, .5); card(b, (x, y, z - .19), UP, (look[0], look[1], .05), gr, 1.15, look)
 
 
+@swaying(.5)
 def boxful(b, x0, x1, y, z, look, cols=('red', 'pink'), size=.86, deep_=.12, side=2):
     """Geraniums in a long box; z: its upper edge."""
     L = x1 - x0; m = (x0 + x1) / 2; q = np.array((L * .47, deep_, .105)); n = max(3, round(L / .19)); bush(b, (m, y, z + .055), q, leaf('geranium'), n, size, look, dark=core(), heart=.74, seg=(6, 3), rear=1); [heads(b, (m, y, z + .09), q, leaf(c), max(2, round(L / .26 / len(cols))), size, look, .0) for c in cols]
     for i in range(side): x = x0 + L * (i + .5 + .25 * b.r.normal()) / side; s = -1 if look[1] < 0 else 1; shoot(b, [(x, y, z + .02), (x + .01, y + s * deep_ * .8, z + .02), (x + .02, y + s * (deep_ * .86 + .01), z - .12), (x + .02, y + s * deep_ * .86, z - .30)], (.05, s, .3), leaf('strand'), .74)
 
 
+@swaying(.6)
 def hedge(b, x0, x1, y, z, h, m, look, size=1.36, low=.25):
     """Climbing flowers on a lattice: dense along its top, long and short tails below."""
     r = b.r; W = x1 - x0; k = max(3, round(W / .33)); done = 0
@@ -463,8 +490,9 @@ KINDS = dict(geranium=geranium, hydrangea=hydrangea, basil=basil, oleander=olean
 def potted(b, x, y, z, plant, kind='clay', s=1., look=(-.5, .75, .45), turn=None, size=1., n=9, **kw):
     """A pot with its plant; size: of the plant against the pot."""
     t, ri = pot(b, x, y, z, kind, s, float(b.r.uniform(-14, 14)) if turn is None else turn, n)
-    if plant == 'ivy': trailing(b, x, y, t, s * size, look, ri, **kw)
-    else: KINDS[plant](b, x, y, t, s * size, np.asarray(look, float), **kw)
+    with sway(b, t, .70 * s * size):
+        if plant == 'ivy': trailing(b, x, y, t, s * size, look, ri, **kw)
+        else: KINDS[plant](b, x, y, t, s * size, np.asarray(look, float), **kw)
 
 
 # ---------------------------------------------------------------------------------------------------- looking at them
@@ -479,7 +507,23 @@ def _row(*L):
     return b
 
 
-if __name__ == '__main__':
+def smaller(path, quality):
+    """Saves the pictures of a part file again with less quality: leaves have five times the edges of a wall and hide what is lost."""
+    import io, json, struct
+    from PIL import Image
+    from graft import read
+    J, D = read(path); P_ = {J['images'][i]['bufferView'] for i in range(len(J['images']))}; out = bytearray(); a = os.path.getsize(path)
+    for i, v in enumerate(J['bufferViews']):
+        o = v.get('byteOffset', 0); d = D[o:o + v['byteLength']]
+        if i in P_: f = io.BytesIO(); Image.open(io.BytesIO(d)).save(f, 'WEBP', quality=quality, method=6); d = min(d, f.getvalue(), key=len)
+        out += b'\0' * (-len(out) % 4); v['byteOffset'], v['byteLength'] = len(out), len(d); out += d
+    out += b'\0' * (-len(out) % 4); J['buffers'][0]['byteLength'] = len(out); js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(out)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
+    print(f'{path}: {a / 1024:.0f} → {os.path.getsize(path) / 1024:.0f} KB')
+
+
+if __name__ == '__main__' and sys.argv[1] == 'smaller': smaller(sys.argv[2], int(sys.argv[3]))
+elif __name__ == '__main__':
     from PIL import Image, ImageDraw
     from look import Look
     light(Look('balat')); tiles = []

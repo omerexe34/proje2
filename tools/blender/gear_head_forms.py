@@ -28,7 +28,7 @@ YARIS = dict(KIND=0, CHIN=1, RX=142.0, RY=127.0, RZ=124.0, SLANT=142.5, NAPE=123
     SLOT=[(112, 34, 4), (121, 49, 4), (165, 44.5, 4), (161, 32, 4)], WIN=[(29, 80, 2.5), (37, 94, 2.5), (74, 94, 2.5), (78, 90, 2.5), (49, 73.5, 3.5)], NICHE=[(8, 74, 3), (21, 98, 3), (83, 98, 3), (87, 91, 3), (44, 67, 3)], PIVOT=(19.5, 65.5),
     FOLD=[(0, 0), (1, 0)], SPLIT=[(0, 0), (1, 0)], CHEEK=NONE, OUT=NONE, BADGE=(-33, 8.5), SNAP=(13, -15), STRAP=(6, 0.0), LINE=[(0, 25), (45, 24.2), (90, 20.4), (140, 13.6), (190, 5.4), (230, .5), (268, -2.5), (296, -1)], WEAVE=False, GLOSS=.24)
 
-YARIS.update(RIBH=0.0, RIBZ=[(-100, 0), (100, 0)])
+YARIS.update(RIBH=0.0, RIBZ=[(-100, 0), (100, 0)], RIB2=[(-100, 0), (100, 0)], RIBW=8.0, SHELF=0.0)
 
 # the expensive one: long tail over a tall exhaust, sunken carbon strip along the crown, twin raked ducts, diffuser of two slats below, three louvres in the cheek
 KARBON = {**YARIS, **dict(RX=143.0, SLANT=142.0, TAIL=9.5, TAILX=113.0, NOTCH=14.0, FIN=4.6, DIP=5.0, BAND=[(-125, 35), (-108, 38), (-60, 46), (0, 50), (40, 50)],
@@ -65,10 +65,14 @@ RETRO = {**YARIS, **dict(KIND=1, DEEP=0.0, TAIL=0.0, PARTS=('shell', 'peak', 'fo
     PLAN=[(-60, 112), (30, 106, 20), (64, 90, 14), (100, 82, 20), (150, 84, 40), (198, 77, 18), (217, 40, 30), (221, 0, 60), (217, -40, 30), (-60, -40)], SIDE=[(42, 170), (34, 114, 8), (36, 86, 10), (52, 74, 11), (70, 80, 11), (88, 99, 14), (150, 101.5, 40), (224, 106), (230, 170)], ROOF=[(30, 131), (70, 122), (110, 117), (220, 121)], MID=[(40, 34), (220, 34)], FLANK=[(0, 300), (1, 300)], SLOPE=[(0, .10), (1, .10)], SINK=0.0, SPAN=219.0, SPINE=0.0, RIB=2.6, SLOT=NONE, WIN=NONE, NICHE=NONE,
     PIVOT=(54, 89), SNAP=None, BADGE=None, LINE=[(0, 13.5), (50, 12), (112, 6), (190, 1), (268, -2.5), (296, -1)], GLOSS=.20)}
 
-# half shell for the park: smooth deep bowl with one crease around it, open ears
-PIST = {**YARIS, **dict(KIND=2, CHIN=0, DEEP=0.0, TAIL=0.0, PARTS=('shell', 'foam', 'trim'), TRIS=dict(shell=5200, peak=0, foam=1200, duct=0, tray=0, trim=480), VANE=None, KEEL=[(0, 0, 0)], BOTTOM=[(0, -72), (60, -70), (102, -58), (143, -30), (180, -10), (216, 0), (252, 18), (299, 37), (351, 45), (424, 47)], FOLD=[(0, 26), (70, 25), (120, 38), (180, 56), (260, 64), (424, 66)],
-    HOLES=[('round', [(13, 66, 5), (88, 85, 5), (114, 79, 4), (62, 52, 6), (13, 48, 5)], 1, 4.0, 2.8, .8), ('round', [(15, -20, 5), (64, -19, 6), (93, -31, 5), (68, -43, 6), (15, -41, 5)], 1, 4.0, 2.8, .8), ('side', [(64, 76, 4), (14, 95, 6), (-2, 82, 5), (48, 66, 4)], 1, 4.0, 2.8, .8), ('top', [(66, 10, 5), (18, 11, 5), (8, 27, 6), (58, 24, 5)], 1, 4.0, 2.6, .8), ('top', [(-6, 11, 5), (-58, 11, 5), (-66, 27, 6), (-16, 28, 6)], 1, 4.0, 2.6, .8)], PANELS=[('rear', [(9000, 9000), (9001, 9000), (9001, 9001)], 1, .5, 1, 1)],
-    PIVOT=None, SNAP=None, BADGE=(-31, 9.0), LINE=[(0, 5), (91, 12), (164, 18), (216, 14), (242, 8), (268, 2), (296, -1)], GLOSS=.30)}
+# half shell for the park: open ears, long lower back. Five slots that fan out over the crown, four ridges between them that run down to the rim, a step where the upper shell laps over the lower one, three outlets below it
+PIST = {**YARIS, **dict(KIND=2, CHIN=0, DEEP=0.0, TAIL=0.0, PARTS=('shell', 'foam', 'trim'), TRIS=dict(shell=5100, peak=0, foam=1000, duct=0, tray=0, trim=460), VANE=None, KEEL=[(16.5, 5.2, 0)], BOTTOM=[(0, -81), (40, -82), (78, -80), (112, -62), (146, -33), (180, -10), (216, 0), (252, 18), (299, 37), (351, 45), (424, 47)], FOLD=[(0, 12), (22, 13), (60, 20), (100, 33), (140, 47), (190, 59), (260, 64), (424, 66)], SHELF=4.4,
+    RIBH=3.8, RIBW=7.0, RIBZ=[(-60, 17.5), (-35, 17), (-14, 16.5), (16, 16.5), (50, 21), (90, 23), (120, 21)], RIB2=[(-60, 48), (-35, 46), (-14, 42), (16, 41), (50, 50), (90, 55), (120, 50), (150, 38)],
+    HOLES=[('rear', [(-8, 38, 3.5), (8, 38, 3.5), (12, 113, 5), (-12, 113, 5)], 1, 3.4, 2.6, .7), ('rear', [(25, 37, 3.5), (33, 39, 4), (41, 107, 5), (30, 111, 5)], 1, 3.4, 2.6, .7), ('rear', [(49.5, 44, 4), (58, 49, 5), (73, 92, 6), (59, 103, 5)], 1, 3.4, 2.6, .7),
+           ('round', [(-11, -18, 3), (11, -18, 3), (11, -45, 4), (-11, -45, 4)], 1, 0, 0, 0), ('round', [(24, -17.5, 3), (36, -17, 3), (39, -43, 4), (24, -45, 4)], 1, 0, 0, 0),
+           ('side', [(64, 76, 4), (14, 95, 6), (-2, 82, 5), (48, 66, 4)], 1, 4.0, 2.8, .8), ('side', [(-16, 98, 5), (-58, 93, 6), (-74, 74, 5), (-30, 80, 5)], 1, 4.0, 2.8, .8), ('top', [(84, 9, 5), (20, 11, 5), (10, 28, 6), (74, 23, 5)], 1, 4.0, 2.6, .8), ('top', [(-6, -10, 5), (-6, 10, 5), (-56, 10.5, 5), (-56, -10.5, 5)], 1, 4.0, 2.6, .8)],
+    PANELS=[('round', [(-30, -11.5), (40.5, -10.5, 4), (44, -48, 6), (-30, -51.5)], 6.0, .4, 1.8, 2.4, 1), ('side', [(-30, 43, 3), (-66, 29, 14), (-108, -4, 10), (-127, -38, 5), (-107, -41, 10), (-74, -8, 20), (-44, 20, 20)], 3.6, .3, 1.6, 3.0)],
+    PIVOT=None, SNAP=None, BADGE=(-2.6, 8.4), LINE=[(0, 5), (91, 12), (164, 18), (216, 14), (242, 8), (268, 2), (296, -1)], GLOSS=.30, QUALITY=(80, 82))}      # many edges in its pictures: packed a little harder, or the file would grow
 
 DESIGN = dict(yaris=YARIS, karbon=KARBON, hafif=HAFIF, enduro=ENDURO, retro=RETRO, pist=PIST)
 
@@ -86,7 +90,7 @@ _loaded = {}
 def load(name):
     if name in _loaded: return _loaded[name]
     D = dict(DESIGN[name]); ns = {k: v for k, v in vars(field).items() if not k.startswith('__')}; ns.update(D)
-    for k in ('BOTTOM', 'BELT', 'OVER', 'LOW', 'BAND', 'MID', 'ROOF', 'FLANK', 'SLOPE', 'TOPJAW', 'FOLD', 'SPLIT', 'LINE', 'RIBZ'): ns[k] = curve(*D[k], soft=4 if k in ('BELT', 'OVER', 'LOW', 'BOTTOM', 'LINE', 'FOLD') else 3)
+    for k in ('BOTTOM', 'BELT', 'OVER', 'LOW', 'BAND', 'MID', 'ROOF', 'FLANK', 'SLOPE', 'TOPJAW', 'FOLD', 'SPLIT', 'LINE', 'RIBZ', 'RIB2'): ns[k] = curve(*D[k], soft=4 if k in ('BELT', 'OVER', 'LOW', 'BOTTOM', 'LINE', 'FOLD') else 3)
     for k in ('PORT', 'PLAN', 'SIDE', 'SLOT', 'WIN', 'NICHE', 'CHEEK', 'OUT', 'PADQ'): ns[k] = outline(D[k])
     ns['HP'], ns['HT'] = table(D['HOLES'], lambda r: (r[2], r[3], r[4], r[5], r[6] if len(r) > 6 else 0)); ns['PP'], ns['PT'] = table(D['PANELS'], lambda r: (r[2], r[3], r[4], r[5], r[6] if len(r) > 6 else 0))
     ns['KEEL'] = np.array(D['KEEL'], float); ns['VANE'] = np.array(D['VANE'] or [(0, 9000, 0, 0, 0, 0)], float); ns['PIV'] = np.zeros(6); f = os.path.join(field.HERE, 'gear_head_shape.py'); code = compile(open(f).read(), f, 'exec'); exec(code, ns)
@@ -176,13 +180,14 @@ def p_retro(C, q, pk):
 
 
 def p_pist(C, q, pk):
-    """Rolled rim in the second colour, a broad blade above the crease on each side, thin line below it."""
-    b = -many(q.H.bottom)(np.stack([q.x, q.y, q.z], 1)); f = q.cv(q.H.FOLD, q.a); C.lay(1, q.c(b - 12.5), .42); C.lay(2, q.c(q.bar(b, 14.4, 16.2)))
-    d = np.maximum(q.y - f - 23 + .10 * np.abs(q.a - 160), f + 2.2 - q.y); C.lay(1, q.c(np.maximum(d, (112 - q.a + 1.1 * (q.y - f)) * .67)) * (q.a < 330)); C.lay(2, q.c(np.maximum(q.bar(q.y - f, -5.4, -3.4), 118 - q.a)) * (q.a < 330)); C.lay(1, q.c(np.maximum(q.bar(q.z, -6, 5.5), 62 - q.y))); C.lay(2, q.c(np.maximum(q.bar(q.z, 7, 8.4), 62 - q.y)))
+    """Main colour with a dark tail piece below the step: it takes in the outlets, widens towards the rim and runs into the rolled rim. (All dark below the step looked like a face with a visor.)"""
+    from gear_head_build import mark
+    f = q.cv(q.H.FOLD, q.a); b = -many(q.H.bottom)(np.stack([q.x, q.y, q.z], 1)); m = np.degrees(np.arctan2(q.y - 10, -(q.x + 12))); side = q.z - q.cv(q.H.RIB2, m) - .42 * np.clip(12 - q.y, 0, 90); low = q.y - f + .8
+    C.lay(1, q.c(np.maximum(low, side * .92)) * (q.x < -20), .42); C.lay(2, q.c(np.maximum(np.abs(side - 2.4) - 1.3, low)) * (q.x < -20)); C.lay(2, q.c(np.maximum(q.bar(q.y - f, -6.0, -3.2), 128 - q.a)) * (q.a < 330)); C.lay(1, q.c(q.bar(q.y - f, -2.5, 1.2)) * (q.a < 300), .5); C.lay(1, q.c(b - 12.5), .42); C.lay(3, q.c(mark(np.stack([q.x, q.y], 1), (-5, 36), 11.5)) * (q.N[:, 2] > .3))
 
 
 PAINTS = dict(yaris=p_yaris, karbon=p_karbon, hafif=p_hafif, enduro=p_enduro, retro=p_retro, pist=p_pist)
-MARKS = dict(yaris=('side', -46, -58, 11.0), enduro=('side', -84, 2, 10.0), retro=('side', -52, 66, 11.0), pist=('side', -62, 12, 12.0), hafif=('side', -50, -58, 10.0), karbon=('side', -48, -60, 10.0))                          # own small mark
+MARKS = dict(yaris=('side', -46, -58, 11.0), enduro=('side', -84, 2, 10.0), retro=('side', -52, 66, 11.0), hafif=('side', -50, -58, 10.0), karbon=('side', -48, -60, 10.0))                          # own small mark
 
 
 def paint(H, X, N, part, k, body):

@@ -24,7 +24,7 @@ export function newState() {
     arms: 0,                             // how far the arms are pressed together beyond what the legs do (metres): the chest goes down to the bar
     trick: null, e: 0, u: 0,             // trick pose id, extension 0..1, progress 0..1 for spinning tricks
     seat: 0,                             // superman: the left hand holds the saddle
-    tuck: 0, tilt: 0,                    // knees to the chest in the middle of a flip; slope of the bike (rad, + = nose up): the body stays more upright than the frame
+    view: 0.30, show: 1, tuck: 0, tilt: 0,                    // knees to the chest in the middle of a flip; slope of the bike (rad, + = nose up): the body stays more upright than the frame
     hold: 0,                             // seconds a held pose is fully out
     flip: 0,                             // -1 front flip … +1 back flip (head leads, body tucks)
     idle: 0, cheer: 0, sad: 0, time: 0,
@@ -119,6 +119,11 @@ export const TRICK_POSES = {
 // Numbers of bike and body that are carried over a change of pose
 const BK = ['bar', 'whip', 'roll', 'yaw', 'pitch', 'dx', 'dy', 'dz', 'crank'], BD = ['hipPitch', 'chestPitch', 'torsoRoll', 'torsoYaw', 'hipRoll', 'hipYaw', 'headPitch', 'headYaw', 'headRoll', 'shoulderReach', 'openR', 'openL'], NB = BK.length, LIMBS = NB + BD.length + 3, NN = LIMBS + 44, HOME = 26;
 
+// What the player must see of the arms (`_open`): shoulders so high above the grips, measured across his line of sight (metres, for a rider of scale 1), and arms at least so long (parts of their length); second number: how much that
+// changes when he looks down steeply, as on a ramp; LEAST: what the skeleton itself still allows when one shoulder is nearer to its grip than the other (curves); WRIST: from the grip to the wrist
+const HIGH = [0.27, 0.035], OPEN = [0.74, -0.05], LEAST = 0.04, WRIST = [-0.07, 0.035], steep = (view) => smooth((view - 0.26) / 0.20);
+const BEND = [0, 0.35, 0.75, 1];      // how the bend of the back is spread over its joints (riderRig.js)
+const give = (x, m) => x <= -m ? 0 : x < m ? (x + m) * (x + m) / (4 * m) : x;      // what is missing up to a limit, softly begun
 const xyz = (v, a, i, back) => { if (back) v.set(a[i], a[i + 1], a[i + 2]); else { a[i] = v.x; a[i + 1] = v.y; a[i + 2] = v.z; } return i + 3; };
 
 export class RiderAnimator {
@@ -128,6 +133,7 @@ export class RiderAnimator {
     this.B = { steer: 0, bar: 0, whip: 0, roll: 0, yaw: 0, pitch: 0, dx: 0, dy: 0, dz: 0, crank: 0, pedalR: 0, pedalL: 0, quat: new THREE.Quaternion(), pivot: V(0.10, 0.45, 0), pos: V() };
     this.limit = () => this._seat(true); this.out = null; this.top = null; this.sit = 0; this.tip = 0; this.free = 1;      // seat of the trousers and top of the saddle (hero.js `measured`): outline round the hip joint, first the middle, then as wide as the saddle; height of the hips when he sits and waits
     this.last = null; this.fresh = true; for (const n of ['now', 'was', 'way', 'far', 'vel']) this[n] = new Float64Array(NN);
+    { const R = rig.rest, A = ['hips', 'spine1', 'spine2', 'chest', 'upperArmR']; this.back = [0, 1, 2, 3].flatMap((i) => [R[A[i + 1]].p.x - R[A[i]].p.x, R[A[i + 1]].p.y - R[A[i]].p.y]); this.wide = Math.abs(R.upperArmR.p.z); }      // from hip joint to shoulder joint, joint by joint (forward, up)
     const P = this.P, self = this;
     this.k = {
       short: Math.max(0, 1.144 - rig.dim.arm - rig.dim.torso),      // by how much arms and back are shorter than those of the tallest rider
@@ -172,10 +178,11 @@ export class RiderAnimator {
     // ---- base stance ------------------------------------------------------------------------------------------
     const c = S.crouch, up = Math.max(0, -c), dn = Math.max(0, c), lb = Math.max(0, -S.lean), lf = Math.max(0, S.lean);
     let hx = -0.205, hy = 0.775, hp = 0.74, cp = 1.02;
-    hx += dn * -0.075 + up * 0.13; hy += dn * -0.122 + up * 0.105; hp += dn * 0.14 - up * 0.20; cp += dn * 0.16 - up * 0.22;
+    // (from the tall stance down into the crouch in 0.1 s: the path is rounded where he stands in the middle, so that the body does not change its way in one picture)
+    const mid = (Math.sqrt(c * c + 0.25) - 0.5) / 2, sink = mid + c / 2, lift = mid - c / 2; hx += 0.02 + sink * 0.03 + lift * 0.11; hy += dn * -0.09 + up * 0.105; hp -= lift * 0.20; cp -= lift * 0.22;
     hx += lb * -0.24 + lf * 0.20; hy += lb * -0.085 + lf * 0.045; hp += lb * 0.10 + lf * 0.02; cp += lb * 0.02 + lf * -0.02;
     // on a steep slope and in the air the bike tips under him: hips over the high end, back not as steep as the frame
-    if (S.tilt) { const d = Math.max(0, -S.tilt), n = Math.max(0, S.tilt); hx += -d * 0.26 + n * 0.12; hy += -d * 0.04; hp -= d * 0.30 - n * 0.18; cp -= d * 0.62 - n * 0.20; }
+    if (S.tilt) { const d = Math.max(0, -S.tilt); hx += -d * 0.26; hy += -d * 0.04; hp -= d * 0.30; cp -= d * 0.62; }
     // in the middle of a flip the knees come up to the chest and the arms pull the bar in
     if (S.tuck) { const t = S.tuck; hx += 0.05 * t; hy -= 0.155 * t; hp += 0.16 * t; cp += 0.20 * t; }
     // on the brakes he sinks back behind the saddle and holds against the bar
@@ -184,11 +191,11 @@ export class RiderAnimator {
     const pd = S.pedal, ph = Math.sin(S.crank), ph2 = Math.sin(S.crank * 2 + 0.6);
     hx += pd * 0.075; hy += pd * (0.055 + 0.018 * ph2); hp -= pd * 0.05; cp += pd * 0.02;
     P.hips.set(hx + S.hipX, hy * (0.55 + 0.45 * sc) + S.hipY, pd * 0.022 * ph);
-    P.hipPitch = hp - S.hipY * 0.75 + S.arms * 0.7; P.chestPitch = cp - S.hipY * 0.9 + S.hipX * 0.3 + S.arms * 2.2;
+    P.hipPitch = hp - S.hipY * 0.75 + S.arms * 0.3; P.chestPitch = cp - S.hipY * 0.9 + S.hipX * 0.3 + S.arms; const open = S.show * (T ? 1 - S.e : 1); if (open > 0) this._open(S.view, open); rig.fold = lerp(0.57, OPEN[0] + OPEN[1] * steep(S.view) - LEAST, clamp(open, 0, 1) * (1 - S.idle));
     P.hipRoll = P.hipYaw = 0; P.torsoRoll = pd * 0.05 * ph; P.torsoYaw = -pd * 0.07 * ph + S.steer * 0.25; B.roll += -pd * 0.075 * ph;
     P.headPitch = 0.20 + S.look + dn * 0.05; P.headYaw = S.steer * 0.35; P.headRoll = 0; P.shoulderReach = 0.25; P.openR = P.openL = 0; P.pullR = P.pullL = S.brake;
     if (S.flip) { const f = S.flip; P.headPitch += -0.55 * Math.abs(f); P.hipPitch += f > 0 ? -0.10 * f : -0.18 * f; P.hips.y -= Math.abs(f) * 0.05; P.hips.x += f * 0.035; }
-    P.elbowR.set(-0.35, 0.30 + dn * 0.06, 1); P.elbowL.set(-0.35, 0.30 + dn * 0.06, -1);
+    P.elbowR.set(-0.35, 0.30, 1); P.elbowL.set(-0.35, 0.30, -1);
     const kn = 0.24 + dn * 0.34; P.kneeR.set(1, 0.3, kn); P.kneeL.set(1, 0.3, -kn);
     // in a curve the bike leans more than the body: head level, outer elbow up, inner knee open
     if (S.lateral) { const l = S.lateral, a = Math.abs(l), r = l > 0; P.hips.z -= 0.16 * l; P.torsoRoll -= 0.35 * l; P.headRoll -= 0.75 * l; P.headYaw -= 0.5 * l; (r ? P.elbowL : P.elbowR).y += a * 0.45; (r ? P.elbowR : P.elbowL).y -= a * 0.35; (r ? P.kneeR : P.kneeL).z += Math.sign(l) * a * 0.7; }
@@ -204,6 +211,17 @@ export class RiderAnimator {
     this._carry(dt, 1); this.free = S.idle ? 0 : dt < 0 ? 1 : Math.min(1, this.free + dt * 2.5); rig.limit = S.idle || !this.out ? null : this.limit;      // (getting up from the saddle the limit comes in slowly)
     rig.apply(P, dt); B.pedalR += P.footR.tip * P.footR.hold; B.pedalL += P.footL.tip * P.footL.hold;
     return B;
+  }
+
+  // The player looks at him from behind and above, view radians steeper than the bike's own line. When the chest goes down to the bar, elbow, sleeve, glove and grip lie behind each other in that line and the arm looks
+  // cut off; and an arm folded that far has no place left for the elbow but at shoulder height or down at the ribs, because the wrist does not bend any further to the side. So in the deepest crouch, too, the arms keep a part
+  // of their length (what is missing the back gives: the chest comes up) and the shoulders a height above the grips (hips and knees give it: up and forward, across the line of sight). w: how much of that counts
+  _open(view, w) {
+    const { P, back: b, S } = this, G = BIKE.grip, sc = this.scale, k = steep(view), wx = G.x + WRIST[0] * sc, wy = G.y + WRIST[1] * sc, wz = G.z - this.wide, len = (OPEN[0] + OPEN[1] * k) * this.rig.dim.arm + 0.10 * Math.abs(S.lateral);
+    let rx = 0, ry = 0; for (let i = 0; i < 4; i++) { const a = lerp(P.hipPitch, P.chestPitch, BEND[i]), c = Math.cos(a), s = Math.sin(a); rx += b[i * 2] * c + b[i * 2 + 1] * s; ry += b[i * 2 + 1] * c - b[i * 2] * s; }      // from the hip joint to the shoulder joint
+    for (let i = 0; i < 2; i++) { const dx = P.hips.x + rx - wx, dy = P.hips.y + ry - wy, d = Math.hypot(dx, dy, wz), n = i && w < 1 ? 0 : w * give(len - d, i ? 0 : 0.05); if (n < 1e-4) break;
+      const t = Math.min(0.5, n / Math.max(0.15, (rx * dy - ry * dx) / d)), c = Math.cos(t), s = Math.sin(t), x = rx * c - ry * s; ry = rx * s + ry * c; rx = x; P.hipPitch -= t; P.chestPitch -= t; }
+    const c = Math.cos(view), s = Math.sin(view), e = w * give((HIGH[0] + HIGH[1] * k) * sc - (P.hips.y + ry - G.y) * c - (P.hips.x + rx - G.x) * s, 0.05); P.hips.x += e * s; P.hips.y += e * c;
   }
 
   // However hard the blow: he lands on the saddle at the lowest, not in it, and behind it the tyre leaves no room at all (half of its way up is kept free, so that a hard landing does not throw him up in one picture)

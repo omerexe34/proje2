@@ -131,7 +131,7 @@ def main():
     # ------------------------------------------------------------------ sun on the rider along the trail
     tops = np.array(d['tops'], np.float32); x = d['x0'] + np.arange(len(tops)) * .25; vis = np.zeros(len(x), np.float32); H2 = (0.5, 0.9, 1.4); sc.sunray = (lambda o, e, f=sc.sunray: f(o, e, True)) if gaps else None
     for hh in H2: q = np.column_stack([x, np.zeros(len(x)), tops + hh]).astype(np.float32); vis += light(sc, look, q, np.tile(look.dir.astype(np.float32), (len(q), 1)), np.tile(look.dir.astype(np.float32), (len(q), 1)), 8, 0, np.full(len(q), .2))[0] / len(H2)
-    vis = nd.gaussian_filter1d(vis, 1.0); json.dump(dict(x0=d['x0'], dx=.25, sun=[round(float(v), 2) for v in vis]), open(os.path.join(od, 'light.json'), 'w'), separators=(',', ':')); print(f'{p}: {os.path.getsize(p) // 1024} KB, shade colour {np.round(uS, 2)}, {time.time() - t0:.0f} s', flush=True)
+    vis = nd.gaussian_filter1d(vis, 1.0); json.dump(dict(x0=d['x0'], dx=.25, cut=1, sun=[round(float(v), 2) for v in vis]), open(os.path.join(od, 'light.json'), 'w'), separators=(',', ':')); print(f'{p}: {os.path.getsize(p) // 1024} KB, shade colour {np.round(uS, 2)}, {time.time() - t0:.0f} s', flush=True)
     if '--out' not in a: from edge import edge; edge(name)                       # light that the hillside takes over from the trail
     if '--show' in a: im.convert('RGB').resize((1024, 2048)).save(a[a.index('--show') + 1])
 

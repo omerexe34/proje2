@@ -197,14 +197,11 @@ def school(lit=0.18):
     # steps along the three middle arches
     n = 4; a, e = X[1] - 0.25, X[3] + aw + 0.25
     r = np.random.default_rng(4)
-    for i in range(n):                                                        # every step of single stones, a hair higher or lower, with worn edges
-        u, v = a - 0.12 * (n - i), e + 0.12 * (n - i); m = 7 + i % 2; E = [u, *[u + (v - u) * (j + r.uniform(-0.13, 0.13)) / m for j in range(1, m)], v]
-        for j in range(m): b.slab(E[j] + (0.003 if j else 0), E[j + 1] - (0.003 if j < m - 1 else 0), -0.32 * (n - i) + r.uniform(0.0, 0.014), 0.03, z0 * (i + 1) / n - 0.20, z0 * (i + 1) / n + r.uniform(-0.006, 0.004), k.step, 0.022)
-    b.box(a - 0.5, e + 0.5, -0.32 * n + 0.02, 0, BASE, 0.0, k.big, 'bt'); zb = -0.02
-    for q in range(3):                                                        # foot of the steps: the street falls away, so its blocks stand free; three courses of big stones with real joints
-        m = 9 - q; h_ = (0.42, 0.50, 0.55)[q]; E = [a - 0.5 + (e - a + 1.0) * (j + (0 if j in (0, m) else r.uniform(-0.16, 0.16))) / m for j in range(m + 1)]
-        for j in range(m): d = r.uniform(0.012, 0.045); b.bevbox(E[j] + 0.006, E[j + 1] - 0.006, -0.32 * n - d, -0.32 * n + 0.03, zb - h_ + 0.006, zb - 0.006, k.trim if (j + q) % 5 else k.smooth, 0.024, 'b')
-        zb -= h_
+    for i in range(n):                                                        # every step of single stones whose worn round nose stands three centimetres before the riser and throws a line of shadow on it
+        u, v = a - 0.12 * (n - i), e + 0.12 * (n - i); m = 7 + i % 2; E = [u, *[u + (v - u) * (j + r.uniform(-0.13, 0.13)) / m for j in range(1, m)], v]; y0, t = -0.32 * (n - i), z0 * (i + 1) / n
+        for j in range(m):
+            q = [c for c, x in (('l', j), ('r', m - 1 - j)) if x]; b.slab(E[j] - (0 if j else 0.03), E[j + 1] + (0 if j < m - 1 else 0.03), y0 - 0.03, y0 + 0.34, t - 0.065, t, k.step if (i + j) % 4 else k.smooth, 0.019, ''.join(['b', *q])); b.box(E[j], E[j + 1], y0, y0 + 0.34, t - z0 / n - 0.005, t - 0.06, k.trim if (i * 3 + j) % 5 else k.step, ''.join(['bt', *q]))
+    b.box(a - 0.5, e + 0.5, -0.32 * n + 0.01, 0, BASE, -0.15, k.big, 'bt'); b.slab(a - 0.56, e + 0.56, -0.32 * n - 0.07, 0, -0.17, 0.0, k.trim, 0.024, 'b')      # foot of the steps: the street falls away, there its wall stands free under a course of its own
     # upper storey
     zz = string(b, 0, w, 0, 5.02, k, 'star', 0.30, 0.07)
     for i, x in enumerate(X): hs.append(twin(b, x - 0.02, zz + 0.62, aw + 0.04, 2.55, 0, k, frame=None, n=2, hooded=True, sillout=0.13, top='rosette', closed=(1,) if i == 3 else False))
