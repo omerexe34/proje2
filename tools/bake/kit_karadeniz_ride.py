@@ -124,7 +124,8 @@ def tin_roof_10():
     pr = [(eb, zc), (1.36, 0), (-1.36, 0), (ea, za)]                                 # barge boards at both ends
     for x, s in ((-.20, -1), (L + .20, 1)): [beam(b, (x, p[0], p[1] - .06), (x, q[0], q[1] - .06), .035, .15, k.old) for p, q in zip(pr[:-1], pr[1:])]
     bd = M.planks('tr_wall', '#6d4f38', .19, 'v', .7, 95, strips=.045, moss=.12); zf = -3.95; gz = -1.05
-    b.quad((0, y0, z0), (L, y0, z0), (L, y0, zf), (0, y0, zf), k.stone); [b.wall(a, e, zf, za + .10, y0, [win(b, k, a + .95, -2.35, .72, .72, y=y0, rows=2, trim='wood')], bd, .10) for a, e in ((0, L / 2), (L / 2, L))]; b.quad((L, y1, z0), (0, y1, z0), (0, y1, zc + .1), (L, y1, zc + .1), k.boards); b.quad((L, y0, z0), (L, y1, z0), (L, y1, -.1), (L, y0, -.1), k.boards)
+    b.quad((0, y0, z0), (L, y0, z0), (L, y0, zf), (0, y0, zf), k.stone); [b.wall(a, e, zf, za + .10, y0, [win(b, k, a + .95, -2.35, .72, .72, y=y0, rows=2, trim='wood')], bd, .10) for a, e in ((0, L / 2), (L / 2, L))]; b.quad((L, y1, z0), (0, y1, z0), (0, y1, zc + .1), (L, y1, zc + .1), k.boards); b.face(((L, y0, z0), (L, y1, z0), (L, y1, zc * (y1 - 1.36) / (eb - 1.36) - .05), (L, 1.34, -.05), (L, -1.34, -.05), (L, y0, za * (y0 + 1.36) / (ea + 1.36) - .05)), k.boards)      # the far end follows the roof from below: as a plain rectangle its two corners stood through the sheets
+
     rbox(b, -.06, L, y0 - .07, y0 + .02, zf - .02, zf + .14, k.wood, .012, 'b'); [rbox(b, x - .075, x + .075, y0 - .06, y0 + .02, zf, za, k.wood, .010, 'btu', 'z') for x in (.05, 3.3, 6.7, L - .05)]; firewood(b, k, 3.6, 6.4, z0, -3.35, y=y0, seed=41); corn(b, k, 7.3, y0 - .22, za - .16, .75, seed=3); corn(b, k, 7.65, y0 - .22, za - .16, .6, seed=4)
     D = y1 - y0
     with side(b, y1):                                                             # left end: gate, hay loft, things on the wall
