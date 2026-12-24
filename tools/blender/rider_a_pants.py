@@ -113,16 +113,14 @@ def back_waist(C, col=1):
     c = C.c; yk = c.z - np.interp(np.abs(c.y), [0, .05, .16], [-.020, -.010, .012]); C.L.put(col, C.bk * 1.0); C.sew(np.where(C.bk, yk, 9), c.y * C.s, 2, 3, on=C.bk); m = C.bk * step(0, .003, yk); C.h += m * ribs(c.z * C.s, .0072, .0009); C.rib = np.maximum(C.rib, m)
 
 
-def dots(C, d, pitch=.0085, r=.0019, col=2):
-    """Raised grip print inside an outline; towards its edge the dots get smaller."""
-    ph = pitch * .866; k = np.round(C.t / ph); o = pitch / 2 * (k % 2); i = np.round((C.x - o) / pitch); q = np.hypot(C.x - o - i * pitch, C.t - k * ph); rr = r * np.clip(-d / (pitch * 4), .35, 1); a = np.clip((rr - q) / (C.aa * .6) + .5, 0, 1) * (d < -r) * C.leg; C.L.put(col, a * .9); C.h += .00055 * a * np.sqrt(np.clip(1 - (q / rr) ** 2, 0, 1)); C.rough -= .18 * a
+def below(C, off=0.0):
+    """Signed distance (negative = below) to the seam that closes the hip: under the seat and round the outside of the thigh, a hand below the fold of the hip. Above it the cloth is plain and of one tone: stripes, pockets and rows of thread were smeared by the folds of the bent hip."""
+    return np.interp(C.x, [-.34, -.12, -.06, -.01, .04, .10, .15, .34], [-.222, -.226, -.240, -.268, -.300, -.322, -.328, -.328]) + off - C.kn
 
 
-def seat(C, p, patch=0, thread=3, grip=2):
-    """Where he meets the saddle: a patch of tougher cloth from the yoke over the seat to the inside of the thigh, bounded outside by the seam p that is there already; double seams, raised grip print, one seam down the middle."""
-    c = C.c; yk = c.z - np.interp(np.abs(c.y), [0, .05, .16], [-.020, -.010, .012]); C.fill(yk, patch, 0, .78, on=C.bk); C.sew(np.where(C.bk & (yk < 0), c.y, 9), c.z * C.s, 2, thread, on=C.bk)
-    d = np.maximum(C.shape([(-.34, -.62), (.30, -.62), (.30, -.372), (.100, -.352), (.040, -.318), (-.010, -.272), (-.060, -.232), (-.120, -.214), (-.34, -.208)], 4), p); low = np.where(p < -.006, d, 9.); C.fill(d, patch, .0006, .78); C.sew(np.where(low < 9, low + .0022, 9), C.x * C.s, 2, thread)
-    dots(C, np.maximum(np.maximum(d + .010, p + .016), -.395 - C.kn), col=grip)
+def seat(C, patch=0, thread=3):
+    """Where he meets the saddle: plain tough cloth from the yoke to the seam below the seat, one seam down the middle. (A grip print of white dots was stretched by the round of the seat: tiny at the sides, fat in the middle.)"""
+    c = C.c; yk = c.z - np.interp(np.abs(c.y), [0, .05, .16], [-.020, -.010, .012]); C.fill(yk, patch, 0, .80, on=C.bk); C.sew(np.where(C.bk & (yk < 0), c.y, 9), c.z * C.s, 2, thread, on=C.bk)
 
 
 def leg_seams(C, col=None):
@@ -142,23 +140,23 @@ def finish(C, base=.82):
 
 def kaan(c):
     """Race cut: a dark stretch panel sweeps from the seat to the inside of the knee and down the calf, a long pointed blade on the calf, another one down the thigh that runs out in dots."""
-    C = Chart(c); p = C.shape([(-.32, -.62), (.150, -.62), (.120, -.42), (.075, -.285), (.022, -.170), (-.024, -.085), (-.040, 0), (-.032, .085), (-.020, .180), (-.026, .300), (-.032, .52), (-.32, .52)]); p = np.maximum(p, (-2.45 - C.a) * C.R); C.fill(p, 1); back_waist(C); C.fill(np.abs(p - .0040) - .0014, 2, .0004, .6, on=C.leg & (C.a > -1.9)); C.sew(p + .0022, C.sl, 2, 3); seat(C, p, 0, 3, 3); stretch(C, p, step(-.105, -.085, C.kn) * step(.085, .065, C.kn))
+    C = Chart(c); p = C.shape([(-.32, -.62), (.150, -.62), (.120, -.42), (.075, -.285), (.022, -.170), (-.024, -.085), (-.040, 0), (-.032, .085), (-.020, .180), (-.026, .300), (-.032, .52), (-.32, .52)]); e = np.maximum(p, (-2.45 - C.a) * C.R); p = np.maximum(e, below(C)); C.fill(p, 1); back_waist(C); C.fill(np.abs(e - .0040) - .0014, 2, .0004, .6, on=C.leg & (C.a > -1.9) & (below(C) < -.0035)); C.sew(p + .0022, C.sl, 2, 3); seat(C, 0, 3); stretch(C, p, step(-.105, -.085, C.kn) * step(.085, .065, C.kn))
     b1 = C.shape([(.066, .060), (.076, .120), (.066, .200), (.040, .285), (.018, .340), (.010, .352), (.012, .330), (.028, .260), (.042, .180), (.052, .110), (.060, .070)], 3); C.fill(b1, 2, .0006, .58); b2 = C.shape([(.040, .105), (.044, .130), (.028, .215), (.006, .295), (.001, .300), (.003, .285), (.018, .215), (.032, .140), (.036, .115)], 3); C.fill(b2, 3, .0005, .58)
-    d1 = C.shape([(.120, -.60), (.092, -.60), (.080, -.36), (.066, -.24), (.057, -.165), (.053, -.128), (.0515, -.120), (.0525, -.130), (.066, -.150), (.084, -.24), (.104, -.36)], 3); C.fill(d1, 2, .0006, .58)
+    d1 = C.shape([(.0885, -.306), (.0870, -.306), (.0760, -.266), (.0650, -.222), (.057, -.165), (.053, -.128), (.0515, -.120), (.0525, -.130), (.066, -.150), (.0825, -.216), (.0915, -.266)], 3); C.fill(d1, 2, .0006, .58)
     for i in range(5): C.fill(np.hypot(C.x - (.0505 - .0016 * i), C.kn + .104 - .0105 * i) - (.0032 - .00042 * i), 2, .0004, .58)
-    C.holes(C.shape([(-.018, .130), (.020, .140), (.012, .230), (-.010, .290), (-.018, .220)], 3), .0092, .0021, 1); C.holes(C.shape([(.090, -.330), (.034, -.150), (.012, -.120), (.030, -.200), (.066, -.300)], 3), .0092, .0021, 1); leg_seams(C); knee(C); pocket(C, .108, -.265); cuff(C, .036); mark_at(C, .070, .036, .0105); return finish(C)
+    C.holes(C.shape([(-.018, .130), (.020, .140), (.012, .230), (-.010, .290), (-.018, .220)], 3), .0092, .0021, 1); C.holes(C.shape([(.078, -.300), (.034, -.150), (.012, -.120), (.030, -.200), (.062, -.285)], 3), .0092, .0021, 1); leg_seams(C); knee(C); pocket(C, .110, -.240); cuff(C, .036); mark_at(C, .070, .036, .0105); return finish(C)
 
 
 def defne(c):
     """Slim cut: one long S from the outer hip across the back of the thigh to the inside of the knee and out again over the calf, a fine line follows it."""
-    C = Chart(c); p = C.shape([(-.32, -.62), (.115, -.62), (.090, -.40), (.052, -.27), (.006, -.170), (-.034, -.085), (-.044, 0), (-.030, .075), (.002, .150), (.024, .215), (.028, .280), (.022, .52), (-.32, .52)], 4); p = np.maximum(p, (-2.45 - C.a) * C.R); C.fill(p, 1); back_waist(C); C.fill(np.abs(p - .0068) - .0017, 2, .0004, .58, on=C.leg & (C.a > -1.9)); C.fill(np.abs(p - .0128) - .0007, 3, .0003, .58, on=C.leg & (C.a > -1.9) & (C.kn > .06)); C.sew(p + .0022, C.sl, 2, None); seat(C, p, 1, 3, 2); stretch(C, p, step(-.105, -.085, C.kn) * step(.075, .055, C.kn))
-    for i in range(3): x = .094 - .013 * i - (C.kn + .30) * .10; C.fill(np.maximum(np.abs(C.x - x) - (.0026 - .0005 * i), np.abs(C.kn + .36 + .022 * i) - .215 + .0 * i), 2 if i == 0 else 1, .0004, .58)
+    C = Chart(c); p = C.shape([(-.32, -.62), (.115, -.62), (.090, -.40), (.052, -.27), (.006, -.170), (-.034, -.085), (-.044, 0), (-.030, .075), (.002, .150), (.024, .215), (.028, .280), (.022, .52), (-.32, .52)], 4); e = np.maximum(p, (-2.45 - C.a) * C.R); p = np.maximum(e, below(C)); C.fill(p, 1); back_waist(C); C.fill(np.abs(e - .0068) - .0017, 2, .0004, .58, on=C.leg & (C.a > -1.9) & (below(C) < -.0035)); C.fill(np.abs(e - .0128) - .0007, 3, .0003, .58, on=C.leg & (C.a > -1.9) & (C.kn > .06)); C.sew(p + .0022, C.sl, 2, None); seat(C, 0, 3); stretch(C, p, step(-.105, -.085, C.kn) * step(.075, .055, C.kn))
+    for i in range(3): x = .094 - .013 * i - (C.kn + .30) * .10; C.fill(np.hypot(C.x - x, np.maximum(np.abs(C.kn + .222 + .012 * i) - .070, 0)) - (.0026 - .0005 * i), 2 if i == 0 else 1, .0004, .58)
     C.holes(C.shape([(.064, .085), (.080, .110), (.074, .200), (.052, .285), (.044, .200), (.034, .150)], 3), .0088, .0020, 1); leg_seams(C); knee(C); pocket(C, .112, -.245, .100); cuff(C, .036); mark_at(C, .066, .040, .0095); return finish(C)
 
 
 def deniz(c):
     """Park trousers: dark yoke with a point under the seat, calves in the second colour behind two slanted stripes, cargo pocket."""
-    C = Chart(c); p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.40), (.130, -.375), (.050, -.305), (.004, -.262), (-.040, -.285), (-.40, -.33)], 3); C.fill(p, 1); back_waist(C); C.sew(np.where(C.bk, C.c.y, 9), C.c.z * C.s, 2, 2, on=C.bk); dots(C, np.maximum(p + .012, -.395 - C.kn), col=2); C.sew(p + .0022, C.x * C.s, 2, 2); q = C.kn - .148 + .42 * C.x; q = np.where(np.abs(C.a) < 2.3, q, .148 * 0 + C.kn - .148 + .42 * 2.3 * C.R * np.sign(C.a)); C.fill(-q * .92, 1); C.sew(-q * .92 + .0022, C.x * C.s, 2, 2)
+    C = Chart(c); p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.330), (.130, -.322), (.050, -.290), (.004, -.258), (-.040, -.272), (-.40, -.290)], 3); C.fill(p, 1); back_waist(C); C.sew(np.where(C.bk, C.c.y, 9), C.c.z * C.s, 2, 2, on=C.bk); C.sew(p + .0022, C.x * C.s, 2, 2); q = C.kn - .148 + .42 * C.x; q = np.where(np.abs(C.a) < 2.3, q, .148 * 0 + C.kn - .148 + .42 * 2.3 * C.R * np.sign(C.a)); C.fill(-q * .92, 1); C.sew(-q * .92 + .0022, C.x * C.s, 2, 2)
     for lo, hi, col in ((.0130, .0300, 2), (.0375, .0440, 3)):      # below the seam: above it the folds of the knee hollow broke them into a zebra pattern
         C.fill(np.maximum(np.maximum(q - hi, lo - q) * .92, np.maximum(C.a - 2.2, -.62 - C.a) * C.R), col, .0006, .58)
     i = C.shape([(-.30, -.20), (-.090, -.20), (-.062, -.10), (-.056, 0), (-.060, .10), (-.30, .10)], 3); i = np.maximum(i, (-2.4 - C.a) * C.R); C.fill(i, 1); C.sew(i + .0022, C.sl, 1, None); stretch(C, i, step(-.10, -.08, C.kn) * step(.08, .06, C.kn))
@@ -167,13 +165,13 @@ def deniz(c):
     C.holes(C.shape([(-.022, .226), (.040, .200), (.050, .252), (.030, .312), (-.018, .312)], 3), .0092, .0021, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
 
 
-SEAT = .20          # share of the dark partner colour in the double seat: seen from behind a strong contrast looked like a stain
+SEAT = 0          # share of the dark partner colour in the double seat: its edge stood like a stain on the bent hip; the double cloth shows by its height and its seams
 
 
 def baran(c):
     """Work trousers of heavy canvas: one double seat, sewn on with two straight rows, a little darker than the cloth; double knees, triple stitched seams, hammer loop, wide turned hem."""
     C = Chart(c); s = C.s; hem = .030; wear = .5 + .5 * noise2(c.u, c.v, .055); e = C.e / s; C.L.put(1, C.bk * 0.0)
-    p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.42), (.112, -.40), (.104, -.268), (.092, -.252), (-.40, -.252)], 1); p = np.maximum(p, (-2.5 - C.a) * C.R); a_ = cov(p, C.aa) * C.leg; C.L.put(1, SEAT * a_); C.h += .0011 * step(.0006, -.0006, p) * C.leg; C.L.put(1, SEAT * C.bk); C.sew(p + .0030, C.x * s + C.sl, 2, 2)          # colour and height of the panel on both legs alike, its lower edge level
+    p = np.maximum(np.maximum(C.kn + .256, (C.a - np.pi / 2) * C.R + .004), (-2.5 - C.a) * C.R); a_ = cov(p, C.aa) * C.leg; C.L.put(1, SEAT * a_); C.h += .0011 * step(.0006, -.0006, p) * C.leg; C.L.put(1, SEAT * C.bk); C.sew(p + .0030, C.x * s + C.sl, 2, 2)          # colour and height of the panel on both legs alike, its lower edge level
     k = C.shape([(-.066, -.170), (.066, -.170), (.078, -.120), (.070, .150), (-.070, .150), (-.078, -.120)], 2, True); C.fill(k, 1, .0011); C.sew(k + .0024, C.x * s + C.sl, 2, 2)
     o = wrap(C.a - np.pi / 2) * C.R; [C.sew(np.where(np.abs(o) < .02, o - z, 9), C.sl, 1, 2, both=False) for z in (.0, .0065)]; C.h += C.leg * .0010 * step(-.0012, .0002, o) * step(.0135, .0120, o); C.sew(wrap(C.a + np.pi / 2) * C.R, C.sl, 1, None)
     l = np.maximum(np.abs(C.x - .148 - .4 * (C.kn + .2)) - .0095, np.abs(C.kn + .205) - .055); C.fill(l, 0, .0024); C.sew(l + .0024, C.sl, 1, 2); 
