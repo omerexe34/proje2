@@ -29,6 +29,13 @@ def four(W):
     J = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, J, 1); w /= w.sum(1, keepdims=True); w8 = np.round(w * 255).astype(int); w8[:, 0] += 255 - w8.sum(1); return np.where(w8 > 0, J, 0), w8
 
 
+def still(W):
+    """A plate is stiff: its sides stay on the ribs and do not go out with the arm (they stood off like wings and drew the shirt out with them); what belongs to the collar bone too, the straps over the
+    shoulder and the cups on it, keeps following the arm."""
+    arm, clav = (np.array([n.startswith(k) for n in BONES]) for k in (('upperArm', 'foreArm', 'elbow'), 'clav')); W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); a = W[:, arm].sum(1); k = np.minimum(1, W[:, clav].sum(1) / .19); k = np.where(a > .999, 1, k)
+    return np.where(arm[None], W * k[:, None], W * ((1 - a * k) / np.maximum(1 - a, 1e-9))[:, None])
+
+
 def solve(item, slot, quick, riders):
     """Item -> groups per material with positions for all riders, skin weights and baked occlusion."""
     out = []
@@ -37,7 +44,7 @@ def solve(item, slot, quick, riders):
         if not ps: continue
         o, F = 0, []
         for p in ps: F.append(p.F + o); o += len(p.Q)
-        J, w8 = four(np.vstack([p.skin() for p in ps])); S = {r: [p.solve(r) for p in ps] for r in riders}
+        calm = still if slot.startswith('Chest') else (lambda W: W); J, w8 = four(calm(np.vstack([p.skin() for p in ps]))); S = {r: [p.solve(r) for p in ps] for r in riders}
         for r in riders:                                   # sleeves are closed behind: same normals on both sides of the seam
             for p, (P, N) in zip(ps, S[r]):
                 if getattr(p, 'wrap', False) or p.side == 'ang': i, j = np.where(p.Q[:, 0] < -179.9)[0], np.where(p.Q[:, 0] > 179.9)[0]; (N.__setitem__(i, unit(N[i] + N[j])), N.__setitem__(j, N[i])) if len(i) == len(j) and len(i) else None
@@ -50,8 +57,8 @@ def solve(item, slot, quick, riders):
         face = []                                          # does a point belong to a surface that looks away from the body? walls of vents and edges must not push the clothes (bodygear.js, press)
         for p, (P, N) in zip(ps, S['kaan']): f = p.F; _, M = shell(p.sh, 'kaan').at(p.Q, p.H, p.side); fn = unit(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])); ok = (fn * unit(M[f].sum(1))).sum(1) > .55; v = np.zeros(len(p.Q), bool); v[f[ok]] = True; face.append(v & ~getattr(p, 'soft', np.zeros(len(v), bool)))
         own = {}
-        if slot.startswith('Chest'):                       # straps and panels lie on the shirt: every rider's own cloth weights
-            for r in riders: WEAR[0] = r; own[r] = four(np.vstack([p.skin() for p in ps]))
+        if slot.startswith(('Chest', 'Pack')):             # straps, belt and panels lie on the shirt: every rider's own cloth weights
+            for r in riders: WEAR[0] = r; own[r] = four(calm(np.vstack([p.skin() for p in ps])))
             WEAR[0] = 'kaan'
         out.append(dict(A=np.concatenate(face), own=own, mat=mat if mat == 'BLACK' else slot, F=np.vstack(F), U=np.vstack([p.U for p in ps]), K=np.concatenate([p.K for p in ps]), B=np.concatenate([np.full(len(p.Q), getattr(p, 'baked', False)) for p in ps]), J=J, W=w8, P={r: np.vstack([x[0] for x in S[r]]) / 1000 for r in riders}, N={r: np.vstack([x[1] for x in S[r]]) for r in riders}))
     ms = []

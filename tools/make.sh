@@ -30,6 +30,7 @@ case $what in
   trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
+  each) for j in ${id//+/ }; do bash tools/make.sh ${j//:/ }; done;;      # each flaws:galata:at=356+twins:balat: several jobs one after the other on one machine
   kits) for k in ${id//,/ }; do bash tools/make.sh kit $k "$@"; done;;      # kits street_balat,street_mardin kickers
   plays) for l in ${id//,/ }; do bash tools/make.sh play $l; done;;      # plays balat,liman
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
@@ -122,7 +123,7 @@ case $what in
   loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
   flaws) node tools/try/flaws.mjs $id "$@";;
-  lods|farbox|twins|twice|who|rays|share) node tools/try/$what.mjs $id "$@";;
+  lods|farbox|twins|twice|who|rays|share|backs) node tools/try/$what.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`), then any other job with the new file in place: folks dayi <list> rear balat chase 7/5 medium 2
     CLAY=tmp/made/clay_$id.png $BAKE_PY -W ignore tools/bake/folk.py $id; [ -z "$1" ] || node tools/try/folk.mjs tmp/made/folk_$id look "$1" quality=high size=560x640; shift || true; [ $# -eq 0 ] || bash tools/make.sh "$@";;
