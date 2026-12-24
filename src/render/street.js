@@ -123,6 +123,8 @@ export class Street {
   // flat: 1 open ground, where water may stand (render/wet.js), 2 the tread of a step
   _quad(p, v, uv, us, flat = 0) { const n = p.P.length / 3, w = flat && !p.open ? this.world.wet : null, c = parseInt(p.tint.slice(1), 16); for (let i = 0; i < 4; i++) { p.C.push(c >> 16, c >> 8 & 255, c & 255, 255); p.P.push(...v[i]); p.T.push(...uv[i]); p.S.push(...us[i]); if (w) w.corner(p.W, v[i][0], v[i][2], flat > 1); else p.W.push(0, 0, 0, 0); } p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   _build(ch) {
+    // What lies on the road or on a wall (row of kerb stones, tar, weed) has the light of the place under it. It must not be there while the light is baked, or it shades just that place and comes out black
+    const bake = globalThis.__bake, tide = bake ? NaN : this.style.tide;
     const st = this.style, C = this.cell(ch.k), P = PAGE, L = this.chunk, su = (s) => (C.u + (Math.min(s, (ch.k + 1) * L + 0.2) - ch.k * L) / L * (P.cw - 2 * P.pad)) / P.w, sv = (z) => 1 - (C.v + (z - P.back) * P.zPx) / P.h, fv = (d) => 1 - (C.v + (P.front - P.back) * P.zPx + P.pad * 2 + Math.min(d, P.deep) * P.yPx) / P.h;
     for (const g of ch.segs) {
       const sec = st.section(g.surf, (g.x0 + g.x1) / 2, g); if (!sec) continue; const { x0, y0, x1, y1, s0, s1 } = g, steep = Math.abs(x1 - x0) < 0.02, up = y1 > y0;
@@ -135,20 +137,21 @@ export class Street {
         // seen from above, counter-clockwise: front left, front right, back right, back left. The riding lane comes in strips of a metre (weak phones know the water only at the corners)
         const n = !steep && l.feet ? Math.max(1, Math.round((z1 - z0) / 0.9)) : 1, mid = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : a.map((v, i) => v + (b[i] - v) * f)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, za = z0 + (z1 - z0) * a, zb = i === n - 1 ? z1 : z0 + (z1 - z0) * b;
           const ha = l.h0 === undefined ? h : l.h0 + (h - l.h0) * a, hb = l.h0 === undefined ? h : l.h0 + (h - l.h0) * b /* h0: its height at z0, when it leans */; this._quad(p, [[x0, y0 + hb, zb], [x1, y1 + hb, zb], [x1, y1 + ha, za], [x0, y0 + ha, za]], [mid(A, E, b), mid(B, D, b), mid(B, D, a), mid(A, E, a)], [[S0, lv(l, zb)], [S1, lv(l, zb)], [S1, lv(l, za)], [S0, lv(l, za)]], steep ? 0 : g.step ? 2 : 1); } void up;
-        if (steep && up && st.tide > y0 - 1 && st.tide < y1 && p.tile === 'quay') { const X = x0 - 0.008, m = Math.max(1, Math.round((z1 - z0) / 1.5)); for (let i = 0; i < m; i++) { const za = z0 + (z1 - z0) * i / m, zb = z0 + (z1 - z0) * (i + 1) / m; this._weed(p, st.tide, (z) => [X, z], za, zb, (z, y) => [-z / t, y / t], (z, y) => [su(s0 + Math.min(y, y1) - y0), lv(l, z)], y1); } }
+        if (steep && up && tide > y0 - 1 && tide < y1 && p.tile === 'quay') { const X = x0 - 0.008, m = Math.max(1, Math.round((z1 - z0) / 1.5)); for (let i = 0; i < m; i++) { const za = z0 + (z1 - z0) * i / m, zb = z0 + (z1 - z0) * (i + 1) / m; this._weed(p, tide, (z) => [X, z], za, zb, (z, y) => [-z / t, y / t], (z, y) => [su(s0 + Math.min(y, y1) - y0), lv(l, z)], y1); } }
         if (l.face && !steep) { const ft = l.face.tile, k = TILE[ft] || 2, fh = l.face.h, q = this._part(ch, ft, false, l.face.tint); this._quad(q, [[x0, y0 + h - fh, z1], [x1, y1 + h - fh, z1], [x1, y1 + h, z1], [x0, y0 + h, z1]], [[s0 / k, 0], [s1 / k, 0], [s1 / k, fh / k], [s0 / k, fh / k]], [[S0, sv(z1)], [S1, sv(z1)], [S1, sv(z1)], [S0, sv(z1)]]); }
       }
       // (where the surface changes, e.g. from cobble to asphalt, a flush row of kerb stones lies across the lane: no road ends in a ruler-straight cut)
-      const j = st.joint; if (j?.tar && !steep && !g.step && g.last && !g.last.step && g.last.surf !== g.surf && (g.surf === j.tile || g.last.surf === j.tile) && g.last.surf !== 'water' && g.surf !== 'water') this._tar(ch, g, j, su, sv);
-      else if (j && !j.tar && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
+      const j = bake ? null : st.joint; if (j?.tar && !steep && !g.step && g.last && !g.last.step && g.last.surf !== g.surf && (g.surf === j.tile || g.last.surf === j.tile) && g.last.surf !== 'water' && g.surf !== 'water') this._tar(ch, g, j, su, sv);
+      else if (j && !j.tar && (!j.only || j.only === g.surf) /* only: the one surface that begins with such a row */ && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
         const T = this.world.track, t = TILE[j.tile] || 4, p = this._part(ch, j.tile, false), n = Math.round((j.z1 - j.z0) / 0.9), y = (x) => T.street(x) + 0.006, a = x0 - j.w / 2, b = x0 + j.w / 2, ua = su(s0), ub = su(s0 + j.w / 2);
         for (let i = 0; i < n; i++) { const za = j.z0 + (j.z1 - j.z0) * i / n, zb = j.z0 + (j.z1 - j.z0) * (i + 1) / n; this._quad(p, [[a, y(a), zb], [b, y(b), zb], [b, y(b), za], [a, y(a), za]], [[zb / t, -j.v / t], [zb / t, -(j.v + j.w) / t], [za / t, -(j.v + j.w) / t], [za / t, -j.v / t]], [[ua, sv(zb)], [ub, sv(zb)], [ub, sv(za)], [ua, sv(za)]], 1); }
       }
       const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;
       if (e > 0) this._quad(this._part(ch, F.edgeTile, false), [[x0, y0 + h - e, z], [x1, y1 + h - e, z], [x1, y1 + h, z], [x0, y0 + h, z]], [[s0 / ek, 0.004], [s1 / ek, 0.004], [s1 / ek, 0.004 + e / ek], [s0 / ek, 0.004 + e / ek]], [[S0, fv(e)], [S1, fv(e)], [S1, fv(0)], [S0, fv(0)]]);
       const zz = z - (F.inset ?? 0.05); this._quad(this._part(ch, F.tile, false, F.tint), [[x0, y0 - d, zz], [x1, y1 - d, zz], [x1, y1 + h - e, zz], [x0, y0 + h - e, zz]], [[x0 / wk, (y0 - d) / wk], [x1 / wk, (y1 - d) / wk], [x1 / wk, (y1 + h - e) / wk], [x0 / wk, (y0 + h - e) / wk]], [[S0, fv(d)], [S1, fv(d)], [S1, fv(e)], [S0, fv(e)]]);
-      if (st.tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), st.tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);
+      if (tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);
     }
+    if (!bake) st.wear?.(this, ch, su, sv);      // (a map may add worn edges of its own: biomes/kapadokya.js; as above not while the light is made)
   }
   // joint: { tar: true, tile: 'asphalt', z0, z1 }: where asphalt meets concrete it lies over the slab with a broken edge, the joint is filled with tar, cracks beside it are sealed with tar and two holes are patched. All of
   // it belongs to the part of the asphalt itself (darker by the colour of its points), so it costs no draw call

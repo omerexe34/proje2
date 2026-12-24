@@ -179,7 +179,7 @@ export class RiderAnimator {
     const c = S.crouch, up = Math.max(0, -c), dn = Math.max(0, c), lb = Math.max(0, -S.lean), lf = Math.max(0, S.lean);
     let hx = -0.205, hy = 0.775, hp = 0.74, cp = 1.02;
     // (from the tall stance down into the crouch in 0.1 s: the path is rounded where he stands in the middle, so that the body does not change its way in one picture)
-    const mid = (Math.sqrt(c * c + 0.25) - 0.5) / 2, sink = mid + c / 2, lift = mid - c / 2; hx += 0.02 + sink * 0.03 + lift * 0.11; hy += dn * -0.09 + up * 0.105; hp -= lift * 0.20; cp -= lift * 0.22;
+    const mid = (Math.sqrt(c * c + 0.49) - 0.7) / 2, sink = mid + c / 2, lift = mid - c / 2; hx += 0.02 + lift * 0.10; hy += dn * -0.09 + up * 0.105; hp += sink * 0.05 - lift * 0.20; cp += sink * 0.06 - lift * 0.22;
     hx += lb * -0.24 + lf * 0.20; hy += lb * -0.085 + lf * 0.045; hp += lb * 0.10 + lf * 0.02; cp += lb * 0.02 + lf * -0.02;
     // on a steep slope and in the air the bike tips under him: hips over the high end, back not as steep as the frame
     if (S.tilt) { const d = Math.max(0, -S.tilt); hx += -d * 0.26; hy += -d * 0.04; hp -= d * 0.30; cp -= d * 0.62; }

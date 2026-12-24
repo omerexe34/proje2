@@ -157,10 +157,12 @@ export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16,
   }, pos(len / 2)[0], lv); return heap;
 }
 
-// A shape for the distance without the smallest pieces of a model (glasses and saucers on a table): what is less than `min` metres long, wide and high
-export function bare(g, min) {
+// A shape for the distance without the smallest pieces of a model (glasses and saucers on a table): what is less than `min` metres long, wide and high.
+// wide: how many metres the whole model is long in x (its points may be kept in other units)
+export function bare(g, min, wide) {
   const X = g.attributes.position.array, I = g.index.array, same = new Map(), up = new Uint32Array(X.length / 3), f = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; }, box = new Map(); for (let i = 0; i < up.length; i++) { const k = `${Math.round(X[i * 3] * 1e4)},${Math.round(X[i * 3 + 1] * 1e4)},${Math.round(X[i * 3 + 2] * 1e4)}`, v = same.get(k); up[i] = v ?? i; if (v === undefined) same.set(k, i); }
   for (let i = 0; i < I.length; i += 3) { const a = f(I[i]); up[f(I[i + 1])] = a; up[f(I[i + 2])] = a; } for (const v of I) { const k = f(v); let b = box.get(k); if (!b) box.set(k, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let q = 0; q < 3; q++) { b[q] = Math.min(b[q], X[v * 3 + q]); b[q + 3] = Math.max(b[q + 3], X[v * 3 + q]); } }
+  let lo = 1e9, hi = -1e9; for (const b of box.values()) { lo = Math.min(lo, b[0]); hi = Math.max(hi, b[3]); } min *= (hi - lo) / wide;
   const J = []; for (let i = 0; i < I.length; i += 3) { const b = box.get(f(I[i])); if (Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= min) J.push(I[i], I[i + 1], I[i + 2]); } const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(new THREE.BufferAttribute(I.constructor.from(J), 1)); return o;
 }
 

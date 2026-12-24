@@ -9,7 +9,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates, median_filter
 from scipy.spatial import Delaunay
 from surf import C, Mat, mix, sc
-from noise import cells, fbm, step
+from noise import cells, fbm, rand, step
 from kit_kapadokya_less import fewer, weld
 from kit_uludag_rocks import chunk, rockform
 from shape import B, arch_pts
@@ -47,43 +47,63 @@ def bent(P, amp=.34, seed=3):
 
 
 # ---------------------------------------------------------------------------------------------------- materials
+def _beds(zz, t, seed):
+    """Thin beds of about t metres with sharp borders → random number of the bed, height within it (metres), its number."""
+    k = zz / t + 2.4 * fbm(np.column_stack([zz * .31 / t, np.full(len(zz), seed * .37), np.zeros(len(zz))]).astype(np.float32), 1, 2, .5, seed); i = np.floor(k); return rand(i, seed=seed), (k - i) * t, i
+
+
 def tuff(name='tuff', seed=0, beds=None, crust=.5, cut=0.0, rills=1.0, lichen=.4, tint=1.0, dust=.8, soot=(), drip=(), warm=0.0, worn=None, pitch=.040, fine=1.0, contrast=1.0, avg=None, land=None):
-    """crust: share of the grey-brown weathered skin; cut: 1 = fresh face with the strokes of the pick, 0 = weathered; rills: channels of the rain;
-    soot: (x, y, z, radius) smoke above openings and chimneys; drip: (x, y, z, width) dark run-off below a hat; worn: f(q) → 0..1 polished by tyres."""
+    """Ash in thin sharp beds, full of small stones, with holes the weather has eaten out, cracks along the joints and shadows under every bed that stands out.
+    crust: share of the grey-brown weathered skin; cut: 1 = fresh face with the strokes of the pick, 0 = weathered; rills: channels of the rain;
+    soot: (x, y, z, radius) smoke above openings and chimneys; drip: (x, y, z, width) shadow and dark run-off below a hat; worn: f(q) → 0..1 polished by tyres."""
     beds = beds or BEDS; s = seed * 19 + 11
 
     def f(q):
-        P = q.P; zz = bent(P); big = q.fbm(.42, 4, .58, s); mid = q.fbm(2.1, 5, .60, s + 1); fn = q.fbm(13, 4, .62, s + 2); gr = q.fbm(60, 2, .6, s + 3); up = np.clip(q.N[:, 2], -1, 1); side = np.clip(1 - np.abs(up) * 1.25, 0, 1)
-        lam = fbm(np.column_stack([P[:, 0] * .10, P[:, 1] * .10, zz * 5.2]).astype(np.float32), 1, 4, .66, s + 4); thin = fbm(np.column_stack([P[:, 0] * .35, P[:, 1] * .35, zz * 19]).astype(np.float32), 1, 3, .62, s + 5)
-        c = beds.color(zz + (mid - .5) * .10) ; c = sc(c, (.84 + .32 * lam * contrast + .16 * (1 - contrast)) * (.90 + .20 * thin)); seam = step(np.abs(lam - .5), .016, .004) * step(big, .40, .60); c = sc(c, 1 - .30 * seam)
-        # stones and holes in the ash
-        f1, _, r1, _ = cells(P + (fn[:, None] - .5) * .05, .17, .95, s + 6); beds_ = step(fbm(np.column_stack([P[:, 0] * .5, P[:, 1] * .5, zz * 1.7]).astype(np.float32), 1, 3, .6, s + 20), .50, .66); flat_ = 1 - .85 * cut * step(np.abs(q.NG[:, 2]), .50, .80); beds_ = beds_ * flat_; z1 = .018 + .042 * np.abs(r1 * 7.3 % 1) ** 2; cl = step(f1, z1, z1 * .7) * (r1 > .97 - .27 * beds_); pit = step(f1, .046, .026) * (r1 < .15) * flat_; f2, _, r2, _ = cells(P + 7, .060, .95, s + 7); pit2 = step(f2, .017, .008) * (r2 < .30) * flat_; cl2 = step(f2, .015, .009) * (r2 > .90 - .22 * beds_)
-        c = mix(c, mix(C('#f3ece0'), C('#8f7565'), (r1 * 13.7 % 1 > .62) * 1.), cl * .52); c = mix(c, mix(C('#e6d8c4'), C('#80695b'), step(r2, .86, .90)), cl2 * .5); c = sc(c, (.80 + .26 * fn) * (.90 + .20 * gr) * (.90 + .20 * mid)); h = .010 * fn + .0022 * gr + .008 * cl + .003 * cl2 - .022 * pit - .006 * pit2 + .010 * lam; c = sc(c, 1 - .34 * pit - .20 * pit2)
-        # rain: channels that run down, darker inside, pale on the ribs between; those of the land and still finer ones
-        ri = q.fbm((3.1, 3.1, .16), 3, .55, s + 8, ridged=True); r3 = q.fbm((9.5, 9.5, .34), 3, .58, s + 9, ridged=True); wet = side * (1 - cut) * rills; c3 = step(r3, .56, .88)
-        if land is None: ch = step(ri, .56, .86); h = h - wet * (.085 * ch + .026 * c3); c = sc(c, 1 - wet * (.34 * ch + .17 * c3)); c = mix(c, c * 1.12 + .012, wet * step(ri, .50, .34) * .8)
+        P = q.P; mid = q.fbm(2.1, 5, .60, s + 1); fn = q.fbm(13, 4, .62, s + 2); gr = q.fbm(60, 2, .6, s + 3); big = q.fbm(.42, 4, .58, s); zz = bent(P) + (mid - .5) * .07 + (fn - .5) * .022; up = np.clip(q.N[:, 2], -1, 1); side = np.clip(1 - np.abs(up) * 1.25, 0, 1); wall_ = step(np.abs(up), .97, .80); raw = 1 - cut; flat_ = 1 - .85 * cut * step(np.abs(q.NG[:, 2]), .50, .80)
+        # beds: the great ones, plates of a hand or two, leaves of a few fingers; every one with its own tone and a sharp border
+        i = beds.at(zz); nx = np.append(beds.z[1:], beds.z[-1] + 1); lo, hi = zz - beds.z[i], nx[i] - zz; own = beds.hard[i]; over = beds.hard[np.minimum(i + 1, len(nx) - 1)]; split = step(rand(i, seed=s + 30), .22, .42) * wall_; r1, a1, _ = _beds(zz, .21, s + 31); r2, a2, n2 = _beds(zz, .062, s + 32)
+        c = beds.color(zz, .010); c = sc(c, 1 + contrast * ((r1 - .5) * .17 + (r2 - .5) * (.12 + .20 * split))); c = mix(c, c * C('#e8b490') * 1.10, contrast * step(r2, .90, .92) * split * .60); c = mix(c, C('#f6efe2'), contrast * step(r2, .13, .11) * split * .40); c = sc(c, (.90 + .20 * big) * (.90 + .20 * mid))
+        # stones in the ash: pale pumice, dark splinters, pepper of a few millimetres
+        X = P + (fn[:, None] - .5) * .045; f1, _, q1, _ = cells(X, .16, .95, s + 6); rich = step(rand(i, seed=s + 33), .45, .62); z1 = .016 + .040 * np.abs(q1 * 7.3 % 1) ** 2.2; cl = step(f1, z1 + .004, z1 - .004) * (q1 > .96 - .34 * rich); f2, _, q2, _ = cells(X + 7, .062, .95, s + 7); cl2 = step(f2, .017, .011) * (q2 > .86 - .30 * rich); f3, _, q3, _ = cells(P + 3, .027, .95, s + 8); pep = step(f3, .0105, .0055)
+        c = mix(c, mix(C('#f7f0e4'), C('#7d665a'), ((q1 * 13.7 % 1) > .55) * 1.), cl * .66 * flat_); c = mix(c, mix(C('#efe3d0'), C('#75604f'), ((q2 * 17.3 % 1) > .50) * 1.), cl2 * .58 * flat_); c = mix(c, c * .58, pep * (q3 > .76) * .85); c = mix(c, c * 1.16 + .03, pep * (q3 < .22) * .85); c = sc(c, (.83 + .34 * fn) * (.86 + .28 * gr)); h = .010 * fn + .003 * gr + .009 * cl * flat_ + .004 * cl2 * flat_ + raw * wall_ * (.022 * (r1 - .5) + .014 * split * (r2 - .5)) - .002 * pep * (q3 > .76)
+        # beds that stand out: a shadow under each, a bright worn edge on top; here and there broken away
+        part = step(q.fbm(1.25, 4, .6, s + 34), .36, .50); jump = np.clip((over - own) * 2.0, -1, 1) * raw * wall_ * part; sh = np.clip(jump, 0, 1) * step(hi, .15, .0) ** 1.3; lip = np.clip(-jump, 0, 1) * step(hi, .040, .012); c = sc(c, 1 - .56 * sh); c = mix(c, c * 1.22 + .035, lip * .85); h = h - .030 * sh + .008 * lip
+        nk = step(a2, .010, .003) * step(rand(n2, seed=s + 35), .74, .78) * step(q.fbm(1.7, 3, .6, s + 36), .50, .56) * wall_ * raw; c = sc(c, 1 - .60 * nk); h = h - .010 * nk
+        # holes: wider than high, dark under their upper edge, a pale lip below
+        W = (P + (fn[:, None] - .5) * .07) * (1, 1, 1.45); where = step(q.fbm(.80, 3, .6, s + 37) + .10 * (.5 - own), .50, .60) * flat_ * wall_ * (1 - .8 * cut); pit = np.zeros(q.n, np.float32); edge_ = pit.copy()
+        for size, r0, r_, share, sd in ((.42, .050, .085, .50, 40), (.19, .026, .034, .50, 41), (.085, .012, .012, .42, 42)):
+            d, _, a, ctr = cells(W, size, .8, s + sd); rr = r0 + r_ * (a * 9.7 % 1) ** 2; on = (a < share) * where; low_ = np.clip((ctr[:, 2] - W[:, 2]) / rr, -1, 1); k = step(d, rr * 1.03, rr * .80) * on; pit = np.maximum(pit, k * (.80 - .34 * step(low_, .0, .9))); edge_ = np.maximum(edge_, on * step(np.abs(d / rr - 1.14), .17, .05) * step(low_, .35, .75))
+        c = sc(c, 1 - .92 * pit); c = mix(c, c * 1.20 + .04, edge_ * .8); h = h - .050 * pit + .006 * edge_
+        # cracks along the joints, a finger wide
+        J = P + np.column_stack([(mid - .5) * .34 + (fn - .5) * .05, (big - .5) * .5 + (fn - .5) * .05, (mid - .5) * .2]).astype(np.float32); _, e1, _, _ = cells(J * (1, 1, .30), 1.15, .95, s + 43); _, e2, _, _ = cells(J * (1, 1, .62) + 9, .46, .95, s + 44); on1, on2 = step(q.fbm(.75, 3, .6, s + 45), .43, .49), step(q.fbm(1.3, 3, .6, s + 46), .56, .61); cr = np.maximum(step(e1, .0125, .0045) * on1, .7 * step(e2, .008, .003) * on2) * (1 - .7 * cut) * wall_; c = sc(c, 1 - .68 * cr); lit = np.maximum(step(np.abs(e1 - .028), .012, .004) * on1, 0) * raw * wall_; c = mix(c, c * 1.12 + .015, lit * .7); h = h - .030 * cr
+        # rain: only the channels that are really there, and thin runs below edges
+        wet = side * raw * rills
+        if land is None: ri = q.fbm((3.1, 3.1, .22), 3, .55, s + 8, ridged=True); ch = step(ri, .62, .84); h = h - wet * .060 * ch; c = sc(c, 1 - wet * .26 * ch)
         else:
-            x, y, _, _ = land.pull(P); fl, dn, hl, op = (land.at(n, x, y) for n in ('flow', 'dent', 'hollow', 'sky')); ch = step(fl + (fn - .5) * .10, .30, .62) * step(up, .80, .55); rib = step(-dn / land.d, .10, .75); low_ = step(dn / land.d, .10, .80)
-            c = sc(c, 1 - rills * (.30 * ch + .13 * c3 * side)); c = mix(c, c * C('#f3e3d6') * .96, ch * .5); c = mix(c, c * 1.16 + .016, rib * .75 * (1 - .5 * step(up, .75, .95))); c = mix(c, sc(np.broadcast_to(C('#cdae8e'), (q.n, 3)), .74 + .5 * fn), low_ * .28); c = sc(c, .42 + .58 * op); h = h - wet * .014 * c3 * (1 - .6 * ch)
-        st = step(q.fbm((2.2, 2.2, .13), 4, .6, s + 10), .54, .74) * side * (1 - .6 * cut); c = mix(c, c * C('#c7b3a6'), st * .50)
-        # crust: grey-brown skin where the weather has worked longest, broken off in places so that the pale rock shows
-        sk = step(q.fbm(.75, 6, .62, s + 11) + .10 * np.clip(up, 0, 1) + .05 * (.5 - ri), .56 - .16 * crust, .66 - .16 * crust) * (1 - cut) * (crust > 0); cc = sc(mix(C('#b39c88'), C('#8e7a6c'), step(mid, .35, .7)), .78 + .42 * fn); c = mix(c, mix(c, cc, .5), sk * (.55 + .45 * crust)); h = h + .012 * sk
+            x, y, _, _ = land.pull(P); fl, dn, hl, op = (land.at(n, x, y) for n in ('flow', 'dent', 'hollow', 'sky')); ch = step(fl + (fn - .5) * .10, .36, .62) * step(up, .80, .55); rib = step(-dn / land.d, .10, .75); low_ = step(dn / land.d, .10, .80)
+            c = sc(c, 1 - rills * .20 * ch); c = mix(c, c * C('#f0dccc') * .96, ch * .4); c = mix(c, c * 1.17 + .018, rib * .50 * (1 - .5 * step(up, .75, .95))); c = sc(c, .36 + .64 * op)
+        st = step(q.fbm((4.6, 4.6, .42), 3, .6, s + 10), .62, .70) * step(q.fbm(.9, 3, .6, s + 47), .52, .62) * side * raw; c = mix(c, c * C('#b7a090'), st * .34)
+        # crust: grey-brown skin where the weather has worked longest, with a broken edge along beds and cracks
+        v = q.fbm(.85, 6, .64, s + 11) + .085 * (r1 - .5) + .10 * np.clip(up, 0, 1); t = .60 - .16 * crust; sk = step(v, t - .010, t + .010) * raw * (crust > 0); cc = sc(mix(C('#ab927d'), C('#86725f'), step(mid, .35, .7)), .74 + .50 * fn); c = mix(c, mix(c * .86, cc, .42), sk * (.40 + .50 * crust)); ed = step(np.abs(v - t + .012), .012, .003) * raw * (crust > 0); c = sc(c, 1 - .26 * ed); h = h + .014 * sk
         if lichen > 0:
-            g = step(q.fbm(6.5, 6, .68, s + 12) + .07 * big + .05 * up, .69, .75) * (1 - .8 * cut); c = mix(c, C('#8d8a70'), g * lichen * .75); o = step(q.fbm(8.5, 6, .66, s + 13), .73, .78) * (1 - cut); c = mix(c, C('#c08a3e'), o * lichen * .7); g2 = step(q.fbm(11, 5, .66, s + 14), .70, .76) * (1 - cut); c = mix(c, C('#5f564c'), g2 * lichen * .6)
+            g = step(q.fbm(6.5, 6, .68, s + 12) + .07 * big + .05 * up, .69, .73) * (1 - .8 * cut); c = mix(c, C('#8d8a70'), g * lichen * .75); o = step(q.fbm(8.5, 6, .66, s + 13), .73, .77) * raw; c = mix(c, C('#c08a3e'), o * lichen * .7); g2 = step(q.fbm(11, 5, .66, s + 14), .70, .75) * raw; c = mix(c, C('#5f564c'), g2 * lichen * .6)
         if cut > 0:
             _, e, ci, _ = cells(np.column_stack([q.u, q.v, np.zeros(q.n)]).astype(np.float32) + (mid[:, None] - .5) * .5, .85, .9, s + 15); a = np.radians(np.array([62., 48., 118., 70., 132., 55.])[np.clip(ci * 6, 0, 5).astype(int)]); w = (q.u * np.cos(a) + q.v * np.sin(a)) + (mid - .5) * .10 + (fn - .5) * .010; k = w / pitch; fr = k - np.floor(k); line = np.floor(k).astype(np.int64); rr = (np.sin(line * 12.9898 + ci * 311.1) * 43758.5453) % 1; stroke = np.where(fr < .72, fr / .72, (1 - fr) / .28); gap = step(q.fbm((8, 8, 8), 3, .6, s + 16), .30, .42)
             c = mix(c, c * 1.10 + .02, cut * .7); c = sc(c, 1 + cut * gap * ((stroke - .55) * .20 + (rr - .5) * .10)); h = h + cut * gap * (.0085 * stroke + .004 * rr) + cut * .006 * step(e, 0, .06)
-        # dirt: water below edges, dust and earth near the ground, smoke
-        lo = step(q.z + (mid - .5) * .9, .95, -.05) * dust * (.35 + .65 * side); c = mix(c, sc(np.broadcast_to(C('#c2a182'), (q.n, 3)), .72 + .5 * fn), lo * .62); un = step(q.up, .45, .02) * side; c = sc(c, 1 - .16 * un * mid * 2)
-        for x, y, z, r in soot: d = np.sqrt((q.x - x) ** 2 + (q.y - y) ** 2 * .5 + np.where(q.z > z, (q.z - z) * .45, (q.z - z) * 1.6) ** 2) / r + (mid - .5) * .7; k_ = step(d, 1.0, .15); c = mix(c, C('#3d342d'), k_ * .72)
-        for x, y, z, w in drip: d = np.sqrt((q.x - x) ** 2 + (q.y - y) ** 2); k_ = step(z - q.z + (q.fbm((4.5, 4.5, .1), 3, .6, s + 17) - .5) * 5.0, w * 3.2, .0) * (q.z < z + .3) * (d < w * 3); c = mix(c, c * C('#8d7c70'), k_ * .75)
+        # dirt: earth near the ground, smoke, the shadow of the hat
+        lo_ = step(q.z + (mid - .5) * .9, .80, -.05) * dust * (.35 + .65 * side); c = mix(c, sc(np.broadcast_to(C('#c2a182'), (q.n, 3)), .72 + .5 * fn), lo_ * .48); un = step(q.up, .45, .02) * side; c = sc(c, 1 - .16 * un * mid * 2)
+        for x_, y_, z_, r in soot: d = np.sqrt((q.x - x_) ** 2 + (q.y - y_) ** 2 * .5 + np.where(q.z > z_, (q.z - z_) * .45, (q.z - z_) * 1.6) ** 2) / r + (mid - .5) * .7; k_ = step(d, 1.0, .15); c = mix(c, C('#3d342d'), k_ * .72)
+        for x_, y_, z_, w in drip: d = np.sqrt((q.x - x_) ** 2 + (q.y - y_) ** 2); k_ = step(z_ - q.z + (q.fbm((6.0, 6.0, .3), 3, .6, s + 17) - .5) * 3.0, w * 1.7, .0) * (q.z < z_ + .3) * (d < w * 3); c = mix(c, c * C('#8d7c70'), k_ * .70); c = sc(c, 1 - .60 * step(z_ - q.z + (fn - .5) * .2, w * 1.05, .10) * (d < w * 3) * (q.z < z_ + .3))
+        if land is not None and hasattr(land, 'tal'):                            # what lies at the foot: sand, gravel, broken pieces, each with its own colour
+            tal = land.at('tal', x, y); peb = land.pick('peb', x, y); g1, _, k1, _ = cells(X + 5, .075, .95, s + 50); gv = step(g1, .030, .022) * (k1 > .42); sand = sc(mix(C('#c9a985'), C('#ab8a69'), step(mid, .40, .62)), (.66 + .60 * fn) * (.86 + .28 * gr)); sand = mix(sand, sc(mix(C('#ecdcc2'), C('#7a6657'), (k1 * 9.1 % 1)), .80 + .40 * fn), gv * .85); own_ = sc(mix(mix(C('#eadabf'), C('#c79f7d'), step(peb, .30, .36)), C('#7c6a5c'), step(peb, .78, .82)), (.70 + .50 * fn) * (.86 + .28 * gr)); own_ = mix(own_, own_ * 1.18 + .02, step(up, .55, .85)); ston = step(peb, .02, .03)
+            c = mix(c, sc(mix(sand, own_, ston), .40 + .60 * op), tal); h = h * (1 - tal) + tal * (.012 * fn + .012 * gv * (1 - ston))
         c = mix(c, c * 1.28 + .016, q.edge * .55); c = sc(c, 1 - .36 * step(q.ao, .12, .95)); pt = np.zeros(q.n, np.float32) if worn is None else np.asarray(worn(q), np.float32); c = mix(c, sc(np.broadcast_to(C('#d9c4a8'), (q.n, 3)), .80 + .30 * fn), pt * .55); h = h * (1 - .7 * pt)
         if warm: c = c * mix(np.ones(3, np.float32), np.array((1.06, .98, .90), np.float32), np.full(q.n, warm, np.float32))
         return dict(c=np.clip(c, 0, .92), h=h * fine, paint=tint, rough=.93)
     m = Mat(name, f, avg=C('#d9c2a6') * .92 if avg is None else avg, rough=.93, spec=.12); m.land = land; return m
 
 
-def basalt(name='basalt', seed=0, c=('#4b443f', '#615850', '#726a60'), lichen=.6, tint=0.0):
+def basalt(name='basalt', seed=0, c=('#3d3733', '#514943', '#675f56'), lichen=.6, tint=0.0):
     """Dark ignimbrite and basalt of the hats: cracked slabs with ochre and pale lichen, dust of the pale rock in the joints."""
     A, B2, D = (C(x) for x in c); s = seed * 23 + 5
 

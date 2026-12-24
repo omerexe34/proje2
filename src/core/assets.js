@@ -31,7 +31,7 @@ export async function unpack(root) {
 }
 // packed: the pictures come later, by way of render/pictures.js
 export function loadGLB(url, packed = false) {
-  const read = () => bytes(url).then((b) => loader.parseAsync(b, url.slice(0, url.lastIndexOf('/') + 1)));
+  const read = () => bytes(url).then((b) => loader.parseAsync(b, url.slice(0, url.lastIndexOf('/') + 1))).then((g) => { g.parser = null; return g; });      // (the parser holds the whole file, and every picture of it once more)
   if (!cache.has(url)) cache.set(url, read().catch(() => new Promise((r) => setTimeout(r, 700)).then(read)).catch((e) => { cache.delete(url); throw e; }));   // one more try, and a failure is never remembered
   return packed ? cache.get(url) : cache.get(url).then(async (g) => { await unpack(g.scene); return g; });
 }
