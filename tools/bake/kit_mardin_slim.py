@@ -163,7 +163,9 @@ def slim(d, m, keep, sc):
         k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
     o = np.lexsort((e, c)); cs = np.cumsum(d.area[o]); tot = np.bincount(c, d.area, nc); start = np.concatenate([[0], np.cumsum(tot)])[c[o]]; hit = (cs - start) >= 0.10 * tot[c[o]]; E = np.full(nc, STEPS[0]); idx = np.nonzero(hit)[0]; first = np.unique(c[o][idx], return_index=True); E[first[0]] = e[o][idx][first[1]]
-    kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat]); E = E * kn          # (round things right beside the rider: a net closer to the fine model)
+    kn = np.ones(nc); np.minimum.at(kn, comp, np.array([getattr(x, 'keen', 1.0) for x in m.mats])[m.mat])
+    if len(nm) > 1 and any(x.startswith('low_') for x in nm): k = np.zeros(nc, bool); k[comp] = np.array([x.startswith('low_') for x in nm])[m.part]; kn[k] = np.where(kn[k] < .45, .62, 1.0)          # (the quarter below: nobody comes nearer than six metres)
+    E = E * kn          # (round things right beside the rider: a net closer to the fine model)
     E = np.minimum(E, np.maximum((.8 if len(nm) == 1 else .42) * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:

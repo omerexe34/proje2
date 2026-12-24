@@ -87,30 +87,31 @@ class Leafy(Green):
         return Green.card(s, *a, **k)
 
 
-def tree(name, seed, H, kind, trunks, lobes, count, size, bark_, dk):
+def tree(name, seed, H, kind, trunks, lobes, count, size, bark_, dk, bare=False, inner=.66):
     b = Leafy(name, seed); r = b.r; bk = Q.bark(*bark_); tw = Q.twigs('twig_' + kind, [twig_tree(seed * 10 + i, kind) for i in range(5)], soft=.55, rough=.6, spec=.15); deep = Q.deep(kind + '_deep', *dk, .20)
-    for (x, y, r0, h, lean) in trunks:
+    for w_, (x, y, r0, h, lean) in enumerate(trunks):
         n = 9; rows = []; ph = r.uniform(0, 6)
         for z, k in ((-.5, 1.9), (-.05, 1.45), (.25, 1.14), (.9, 1.0), (h * .5, .84), (h * .8, .66), (h, .45)): u = max(0, z) / h; ax = (x + lean[0] * u ** 1.3 + .05 * math.sin(z * 1.1 + ph), y + lean[1] * u ** 1.3 + .05 * math.cos(z * .9 + ph)); R = r0 * k; rows.append([(ax[0] + (R + .10 * r0 * max(0, k - 1) * 2 * math.cos(4 * TAU * i / n)) * math.cos(TAU * i / n), ax[1] + (R + .10 * r0 * max(0, k - 1) * 2 * math.cos(4 * TAU * i / n)) * math.sin(TAU * i / n), z) for i in range(n)])
         skin(b, rows, bk, True)
-        for (c, q) in lobes:
-            if c[2] < h * 1.5 and r.random() < .62 / len(trunks) + .25: z0 = h * r.uniform(.45, .95); p = np.array([x + lean[0] * (z0 / h) ** 1.3, y + lean[1] * (z0 / h) ** 1.3, z0]); e = np.array(c, float) * (.9, .9, 1); limb(b, [p, p + (e - p) * .45 + (0, 0, -.10), e], .36 * r0, .02, bk, 4, 2)
-    for i, (c, q) in enumerate(lobes): b.blob(*c, q[0] * .66, q[1] * .66, q[2] * .62, deep, i + 3, .28, 6, 3) if i < len(lobes) - 2 else None
+        for i, (c, q) in enumerate(lobes):
+            if (i % len(trunks) == w_) if bare else c[2] < h * 1.5 and r.random() < .62 / len(trunks) + .25: z0 = h * r.uniform(.45, .95); z0 = max(1.5, min(z0, c[2] - .55 * math.hypot(c[0] - x, c[1] - y))) if bare else z0; p = np.array([x + lean[0] * (z0 / h) ** 1.3, y + lean[1] * (z0 / h) ** 1.3, z0]); e = np.array(c, float) * (.9, .9, 1); limb(b, [p, p + (e - p) * .45 + (0, 0, -.10), e], .36 * r0, .02, bk, 4, 2)
+    for i, (c, q) in enumerate(lobes): b.blob(*c, q[0] * inner, q[1] * inner, q[2] * inner * .94, deep, i + 3, .28, 6, 3) if i < len(lobes) - 2 else None
     top = max(c[2] + q[2] for c, q in lobes); wind = lambda p: .06 + .22 * max(0., p[2] - 2.2) / top; crown(b, lobes, count, tw, kind, size, size, (0, 0, top * .52), wind, flat=.62, low=-.78, bend=.25); b.extras = dict(kind='tree', trunk=round(trunks[0][2], 2)); return b
 
 
 def alder():
     """Black alder by the stream: three grey stems out of one root, tall narrow crown, dark round leaves."""
-    lobes = [((-.9, -.2, 3.6), (1.15, 1.1, .95)), ((1.0, .1, 3.9), (1.15, 1.1, 1.0)), ((0, -.9, 4.4), (1.2, 1.0, 1.05)), ((.1, .95, 4.7), (1.2, 1.05, 1.05)), ((-.75, .1, 5.7), (1.2, 1.15, 1.05)), ((.8, -.1, 6.2), (1.15, 1.1, 1.05)), ((0, .1, 7.5), (1.15, 1.1, 1.05)), ((-1.5, .4, 2.7), (.75, .75, .5)), ((1.6, -.4, 2.9), (.75, .75, .5)), ((.1, 0, 8.7), (.75, .75, .85))]
-    return tree('alder', 41, 9.5, 'alder', [(0, 0, .17, 6.6, (.1, .1)), (-.24, .12, .12, 5.2, (-.75, .15)), (.22, -.10, .11, 5.0, (.8, -.2))], lobes, 330, 1.12, ('bark_alder', '#8f897c', '#565046', .008, .05, .4), ('#1c3f1a', '#47702c'))
+    lobes = [((-1.0, -.35, 3.5), (.98, .95, .66)), ((1.1, .2, 4.0), (.98, .95, .70)), ((-.1, -1.25, 4.75), (1.0, .88, .70)), ((.1, 1.30, 5.0), (1.0, .92, .72)), ((-.95, .1, 6.0), (1.0, .96, .72)), ((.95, -.25, 6.7), (.96, .94, .72)), ((-.1, .55, 7.75), (.96, .92, .74)), ((-1.75, .5, 2.55), (.68, .68, .40)), ((1.8, -.55, 2.85), (.68, .68, .40)), ((.15, -.1, 8.95), (.72, .72, .80))]
+    return tree('alder', 41, 9.5, 'alder', [(0, 0, .17, 6.6, (.1, .1)), (-.24, .12, .12, 5.2, (-.75, .15)), (.22, -.10, .11, 5.0, (.8, -.2))], lobes, 310, 1.0, ('bark_alder', '#8f897c', '#565046', .008, .05, .4), ('#183616', '#3c6026'), bare=True, inner=.60)
 
 
 def chestnut():
-    """Sweet chestnut: thick furrowed trunk, broad round crown, long toothed leaves, cream catkins."""
+    """Sweet chestnut: thick furrowed trunk, long toothed leaves, cream catkins. The leaves hang in single masses, each at the end of its own branch: between them one sees the trunk and the sky."""
     r = np.random.default_rng(12); lobes = []
-    for n, R, z, q in ((6, 2.75, 4.7, (1.60, 1.50, 1.15)), (5, 2.05, 6.7, (1.70, 1.60, 1.30)), (3, .95, 8.4, (1.60, 1.50, 1.20)), (1, .1, 9.5, (1.25, 1.15, .85))):
-        for i in range(n): t = TAU * i / n + z; k = r.uniform(.88, 1.12); lobes.append(((R * k * math.cos(t), R * k * math.sin(t) * .92, z + r.uniform(-.35, .35)), tuple(v * r.uniform(.90, 1.10) for v in q)))
-    return tree('chestnut', 43, 10.6, 'kestane', [(0, 0, .36, 5.2, (.15, -.1))], lobes, 430, 1.30, ('bark_kestane', '#8c7a66', '#4c4036', .022, .045), ('#234a1c', '#5c8a34'))
+    for n, R, z, q, a in ((5, 2.45, 4.25, (1.22, 1.15, .78), .35), (4, 2.10, 6.35, (1.24, 1.16, .84), 1.1), (3, 1.35, 8.45, (1.18, 1.10, .82), .2), (1, .15, 10.15, (1.10, 1.02, .80), 0)):
+        for i in range(n): t = TAU * i / n + a; k = r.uniform(.86, 1.12); lobes.append(((R * k * math.cos(t), R * k * math.sin(t), z + r.uniform(-.42, .42)), tuple(v * r.uniform(.86, 1.10) for v in q)))
+    lobes += [((.9, -2.9, 5.35), (.62, .60, .40)), ((-.7, 2.7, 7.55), (.60, .62, .42))]
+    return tree('chestnut', 43, 10.9, 'kestane', [(0, 0, .35, 8.6, (.25, -.15))], lobes, 400, 1.14, ('bark_kestane', '#8c7a66', '#4c4036', .022, .045), ('#1d3f18', '#4b742c'), bare=True, inner=.60)
 
 
 # ==================================================================================================== hazel, ferns, butterbur
