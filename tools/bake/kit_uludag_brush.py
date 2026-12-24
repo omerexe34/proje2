@@ -33,34 +33,74 @@ def grassblade(p, x, ang, L, w, c0, c1, bend, br, z, y=0.):
 GREENS = [('#56812f', '#a2c257'), ('#648f36', '#b4cb62'), ('#4c7830', '#90b24d'), ('#849a45', '#cccb7a'), ('#66913f', '#c0d26c')]
 
 
+def rooted(r, n): t = (np.arange(n) + .3) / n; return .46 + .54 * np.clip(t / r.uniform(.24, .72), 0, 1) ** .8      # how light a blade is on its way up: dark between the roots, some of them higher than others
+
+
+def blade2(p, x, y, ang, L, w, c0, c1, bend, br, z, dark=1.0):
+    """Blade like grassblade(), which grows darker towards its root (the light does not get there: a tussock without a dark foot looks like cut from paper)."""
+    P = np.array(walk(p.r, (x, y), ang, L, bend, 6, 1.4)); lo, hi, top = p.W * .012, p.W * .988, p.H - .006
+    for _ in range(14):
+        if P[:, 0].min() >= lo and P[:, 0].max() <= hi and P[:, 1].max() <= top and P[:, 1].min() >= 0: break
+        L *= .93; bend *= .85; P = np.array(walk(p.r, (x, y), ang, L, bend, 6, 1.4))
+    P[:, 0] = np.clip(P[:, 0], lo, hi); P[:, 1] = np.clip(P[:, 1], 0, top); f = rooted(p.r, 6)
+    for i in range(6):
+        d = P[i + 1] - P[i]; d = d / (np.linalg.norm(d) + 1e-9); u = np.array([d[1], -d[0]]); a, b = w * (1 - (i / 6) ** 1.7), w * (1 - ((i + 1) / 6) ** 1.7) + .0003; c = (c0 + (c1 - c0) * ((i + .5) / 6)) * (1 - dark * (1 - f[i])); poly(p, [P[i] - u * a, P[i], P[i + 1], P[i + 1] - u * b], c * br * 1.10, z); poly(p, [P[i], P[i] + u * a, P[i + 1] + u * b, P[i + 1]], c * br * .84, z)
+    return P
+
+
+STRAW = [('#6f5c38', '#a8935c'), ('#7d6a40', '#bca76a'), ('#5f5234', '#8f7e4e')]
+
+
+def foot(r, W, half=.115):
+    """Where a blade stands: (side −1 … 1, x, y). All of them come out of one tuft of roots, a hand wide and rounded below: a row of roots along the lower edge of the picture was a cut made with a ruler."""
+    t = float(np.clip(r.normal(0, .46), -1, 1)); return t, W / 2 + t * W * half, .030 * abs(t) ** 1.6 + r.uniform(0, .016)
+
+
 def turf(seed, W=.62, H=.42, px=330, herbs=False):
-    """Dense turf: short blades below, longer ones above them; herbs: leaves of plantain and clover in between."""
+    """A tussock: blades fan out from one foot, the outer ones hang over; last year's straw and shade between the roots, short blades below, longer ones above. herbs: a few leaves of plantain and clover in between."""
     p = Half(W, H, px, seed); r = p.r
-    for lay, (n, br, lo, hi) in enumerate(((34, .64, .38, .66), (30, .84, .46, .84), (22, 1.04, .54, .97))):
-        for i in range(n): x = np.clip(W / 2 + r.normal(0, W * .185), .03, W - .03); a = np.clip((x - W / 2) / W * 95 + r.normal(0, 14), -60, 60); c0, c1 = (rgb(c) for c in GREENS[r.choice(5, p=(.30, .28, .24, .06, .12))]); grassblade(p, x, a, H * r.uniform(lo, hi) * (1 - .30 * abs(x - W / 2) / W * 2), r.uniform(.0036, .0064), c0, c1, a * r.uniform(.2, .9) + r.normal(0, 14), br * r.uniform(.84, 1.14), 50 + 60 * lay)
+    for i in range(16): t, x, y = foot(r, W, .15); c0, c1 = (rgb(c) for c in STRAW[int(r.integers(3))]); blade2(p, x, y, t * 78 + r.normal(0, 16), H * r.uniform(.22, .44), r.uniform(.0022, .0036), c0, c1, t * 44 + r.normal(0, 16), r.uniform(.42, .66), 40)
+    p.lay(.4, .010)
+    for lay, (n, br, lo, hi) in enumerate(((40, .60, .34, .62), (36, .84, .46, .84), (26, 1.06, .56, .98))):
+        for i in range(n): t, x, y = foot(r, W); a = np.clip(t * 60 + r.normal(0, 11), -76, 76); c0, c1 = (rgb(c) for c in GREENS[r.choice(5, p=(.30, .28, .24, .06, .12))]); blade2(p, x, y, a, H * r.uniform(lo, hi) * (1 - .16 * abs(t)), r.uniform(.0028, .0050), c0, c1, t * r.uniform(12, 58) + r.normal(0, 13), br * r.uniform(.84, 1.14), 50 + 60 * lay)
         if herbs and lay:
-            for i in range(5):                                                   # plantain
-                x = W / 2 + r.normal(0, W * .16); leafy(p, np.array([x, r.uniform(.0, .03)]), np.clip((x - W / 2) / W * 150 + r.normal(0, 16), -70, 70), H * r.uniform(.34, .52), br * r.uniform(.85, 1.05), 90 + 60 * lay, ('#4a7a30', '#5f8f38', '#78a344'), .17)
-            for i in range(7 if lay == 2 else 5):                                # clover
-                x, y = W / 2 + r.normal(0, W * .20), H * r.uniform(.14, .40); x = np.clip(x, .04, W - .04); p.line((W / 2 + (x - W / 2) * .7, 0), (x, y), .0014, rgb('#7a9a50') * br * .8, 70 + 60 * lay); s = r.uniform(.019, .026); o = r.uniform(0, 360)
+            for i in range(3): t, x, y = foot(r, W); leafy(p, np.array([x, y + .004]), t * 74 + r.normal(0, 14), H * r.uniform(.28, .42), br * r.uniform(.78, .98), 90 + 60 * lay, ('#4a7a30', '#5f8f38', '#78a344'), .125)      # plantain
+            for i in range(3):                                                   # clover
+                x, y = W / 2 + r.normal(0, W * .20), H * r.uniform(.14, .36); x = np.clip(x, .04, W - .04); p.line((W / 2 + (x - W / 2) * .35, .012), (x, y), .0016, rgb('#7a9a50') * br * .8, 70 + 60 * lay); s = r.uniform(.016, .022); o = r.uniform(0, 360)
                 for k in range(3): a = math.radians(o + 120 * k); d = np.array([math.sin(a), math.cos(a) * .72]); u = np.array([-d[1], d[0]]); q = np.array([x, y]); c = rgb(('#4f8234', '#659a3c')[int(r.integers(2))]) * br * r.uniform(.9, 1.12); poly(p, [q, q + d * s * .55 + u * s * .46, q + d * s * .98 + u * s * .30, q + d * s * .90, q + d * s * .98 - u * s * .30, q + d * s * .55 - u * s * .46], c, 110 + 60 * lay); poly(p, [q + d * s * .34 + u * s * .26, q + d * s * .62, q + d * s * .34 - u * s * .26, q + d * s * .50], c * 1.28, 112 + 60 * lay)
-        p.lay(.50, .010)
+        p.lay(.56, .010)
     return p.done(.02, 1.12)
 
 
+def mat(seed, W=.80, px=300):
+    """Short grass around a tussock, seen from above: it creeps out over the bare earth on every side, dark in the middle. Lies on the ground, so that a tuft does not stand there like a figure of cardboard."""
+    p = Half(W, W, px, seed); r = p.r; m = W / 2; lobes = [(r.uniform(0, TAU), r.uniform(.10, .24)) for _ in range(6)]; wide = lambda a: .74 + sum(k * max(0., math.cos(a - o)) ** 3 for o, k in lobes) * .62; e = [(m + r.uniform(.20, .27) * W * wide(a) * .62 * math.cos(a), m + r.uniform(.20, .27) * W * wide(a) * .62 * math.sin(a)) for a in np.arange(26) * TAU / 26]; poly(p, e, rgb('#3a3d1d') * .62, 20); p.lay(.2, .012)
+
+    def one(rad, L, w, cols, br, z, spread):
+        a = r.uniform(0, TAU); k = wide(a); q = np.array([m + rad * k * math.cos(a), m + rad * k * math.sin(a)]); g = 90 - math.degrees(a) + r.normal(0, spread); P = np.array(walk(r, q, g, L * k, r.normal(0, 34), 5, 3.0))
+        if P.min() < .008 or P.max() > W - .008: return
+        c0, c1 = (rgb(c) for c in cols)
+        for i in range(5):
+            d = P[i + 1] - P[i]; d = d / (np.linalg.norm(d) + 1e-9); u = np.array([d[1], -d[0]]); a_, b_ = w * (1 - (i / 5) ** 1.8), w * (1 - ((i + 1) / 5) ** 1.8) + .0003; c = (c0 + (c1 - c0) * ((i + .5) / 5)) * br * (.62 + .38 * min(1, (i + 1) / 3)); poly(p, [P[i] - u * a_, P[i], P[i + 1], P[i + 1] - u * b_], c * 1.1, z); poly(p, [P[i], P[i] + u * a_, P[i + 1] + u * b_, P[i + 1]], c * .82, z)
+    for lay, (n, br, r0, r1, L0, L1) in enumerate(((130, .46, .0, .20, .09, .17), (150, .66, .02, .22, .09, .17), (110, .84, .06, .24, .08, .15))):
+        for i in range(n): one(W * r.uniform(r0, r1) ** .9, r.uniform(L0, L1), r.uniform(.0026, .0044), STRAW[int(r.integers(3))] if r.random() < .16 else GREENS[r.choice(5, p=(.32, .28, .28, .04, .08))], br * r.uniform(.82, 1.14), 40 + 50 * lay, 34)
+        p.lay(.5, .010)
+    return p.done(.015, 1.12)
+
+
 def ears(seed, W=.40, H=.72, px=330):
-    """Tall, airy stalks with ears: brome, cock's-foot, quaking grass."""
+    """Tall, airy stalks with ears: brome, cock's-foot, quaking grass. Each ear is one closed spike with a ragged rim: made of single grains it fell apart into a handful of bright specks beside the lens."""
     p = Half(W, H, px, seed); r = p.r; kind = seed % 3
-    for i in range(9): x = W / 2 + r.normal(0, W * .10); a = (x - W / 2) / W * 70 + r.normal(0, 13); c0, c1 = (rgb(c) for c in GREENS[int(r.integers(5))]); grassblade(p, x, a, H * r.uniform(.36, .66), r.uniform(.0026, .0040), c0, c1, a * .8 + r.normal(0, 16), r.uniform(.66, .95), 70)
+    for i in range(11): t, x, y = foot(r, W, .10); c0, c1 = (rgb(c) for c in GREENS[int(r.integers(5))]); blade2(p, x, y, t * 40 + r.normal(0, 11), H * r.uniform(.36, .66), r.uniform(.0026, .0040), c0, c1, t * 40 + r.normal(0, 16), r.uniform(.66, .95), 70)
     p.lay(.4, .010)
-    for i in range(6):
-        x = W / 2 + r.normal(0, W * .11); a = np.clip((x - W / 2) / W * 60 + r.normal(0, 8), -26, 26); L = H * r.uniform(.70, .95); b = r.uniform(.86, 1.12); P = grassblade(p, x, a, L, .0014, rgb('#7f9a48'), rgb('#c2b678'), a * .5 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#c2ab62', '#ab8f5c', '#b99560')[kind]) * b
-        if kind == 0:
-            for j in range(12): q = P[6] - d * j * .0090; sg = 1 if j % 2 else -1; p.line(q, q + u * sg * (.007 + .0011 * j) + d * .011 - (0, .0004 * j), .0046, hc * r.uniform(.85, 1.12), 210)
-        elif kind == 1:
-            for j in range(7): q = P[6] - d * j * .0125; sg = 1 if j % 2 else -1; e = q + u * sg * (.004 + .0020 * j) + d * .005; [p.line(e + r.normal(0, .0035, 2), e + r.normal(0, .0035, 2) + d * .009, .0040, hc * r.uniform(.8, 1.15), 215) for _ in range(5)]
-        else:
-            for j in range(8): q = P[6] - d * j * .0125; sg = 1 if j % 2 else -1; e = q + u * sg * (.010 + .0028 * j) + (0, .004); p.line(q, e, .0009, hc * .8, 200); poly(p, [e + (0, .005), e + (.0042, 0), e - (0, .007), e - (.0042, 0)], hc * r.uniform(.85, 1.1), 215)
+    for i in range(5):
+        t, x, y = foot(r, W, .10); a = np.clip(t * 24 + r.normal(0, 6), -28, 28); L = H * r.uniform(.68, .95); b = r.uniform(.80, 1.06); P = blade2(p, x, y, a, L, .0020, rgb('#7f9a48'), rgb('#b3a76a'), t * 14 + r.normal(0, 8), b, 160); d = P[6] - P[4]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); hc = rgb(('#a8925a', '#967c50', '#a08254')[kind]) * b; n, len_, fat = ((9, .085, .0070), (7, .070, .0105), (8, .080, .0085))[kind]; tip = P[6]; q = lambda f, g: tip - d * len_ * f + u * g
+        for sg, k in ((-1, .80), (1, 1.12)):                                     # the spike: a light and a dark side, its rim in teeth
+            e = [q(0, 0)]
+            for j in range(n): f = (j + .5) / n; w = fat * math.sin(math.pi * min(1, .12 + .92 * f)) ** .7 * r.uniform(.8, 1.15); e += [q(f - .35 / n, sg * w * .62), q(f - .10 / n, sg * w * 1.25)]
+            poly(p, [*e, q(1, 0)], hc * k, 205 + 8 * (sg > 0))
+        for j in range(n): f = (j + .5) / n; sg = 1 if j % 2 else -1; p.line(q(f, 0), q(f - .10, sg * fat * .55), .0016, hc * .62, 216)
+        if kind: [p.line(q(.75 + .1 * j, 0), q(.55 + .1 * j, (1 if j % 2 else -1) * fat * 2.1), .0036, hc * r.uniform(.8, 1.05), 210) for j in range(3)]
     p.lay(.3, .008); return p.done(.02, 1.18)
 
 
@@ -98,7 +138,8 @@ def pics(k, f, **kw):
     return _p[k]
 
 
-turfs = lambda: pics('turf', lambda: [turf(820), turf(821, herbs=True), turf(822), turf(823, herbs=True), turf(824)], soft=.65, rough=.7, spec=.1)
+turfs = lambda: pics('turf', lambda: [turf(820), turf(821), turf(822), turf(823, herbs=True), turf(824)], soft=.65, rough=.7, spec=.1)
+mats = lambda: pics('mat', lambda: [mat(840 + i) for i in range(3)], soft=.35, rough=.8, spec=.05)
 stalks = lambda: pics('ears', lambda: [ears(830 + i) for i in range(3)], soft=.7, rough=.75, spec=.08)
 
 
@@ -129,20 +170,38 @@ def fern_patch():
     b.extras = dict(kind='plant'); return b
 
 
-def patch(b, n, R, w, h, tall, th, wind, lean=.5):
-    """Turf: upright tufts, between them others that lie almost flat and close the ground when one looks down on it; above it single tall stalks."""
+def carpet(b, places, sizes=(.62, .84), z=.085):
+    """Mats of short grass under a patch of plants, lying on the ground, each tilted a little another way."""
+    r = b.r; m = mats()
+    for x, y in places: a = r.uniform(0, TAU); s = r.uniform(*sizes); d = np.array([math.cos(a), math.sin(a), r.uniform(-.05, .05)]); b.card((x - d[0] * s / 2, y - d[1] * s / 2, z * r.uniform(.8, 1.15) - d[2] * s / 2), d, (r.uniform(-.05, .05), r.uniform(-.05, .05), 1.), s, s, m, 'mat', out=(0, 0, 1.), bend=0, wind=None)
+
+
+ring = lambda n, R, a0=.4, mid=True: ([(0., 0.)] if mid else []) + [(R * math.cos(a0 + TAU * i / n), R * math.sin(a0 + TAU * i / n)) for i in range(n)]
+
+
+def patch(b, n, R, w, h, tall, th, wind, lean=.5, rug=()):
+    """Turf: upright tussocks, between them others that lean far out and close the ground when one looks down on it; above it single tall stalks, below it mats of short grass."""
     r = b.r; m, e = turfs(), stalks()
     for i in range(n):
-        x, y = spot(r, R); q = math.hypot(x, y) / R; a = r.uniform(0, TAU); flat = i % 3 == 0; k = r.uniform(.78, 1.16) * (1 - .22 * q); l = r.uniform(1.0, 1.7) if flat else lean * r.uniform(.3, 1.1); d = np.array([x / R * .5 + math.cos(a) * l, y / R * .5 + math.sin(a) * l, 1.0]); f = np.array([math.cos(a + 1.57) * .3 - math.cos(a), math.sin(a + 1.57) * .3 - math.sin(a), 1.2]) if flat else np.array([math.cos(a + 1.57), math.sin(a + 1.57), .35]); b.card((x - d[0] * .05, y - d[1] * .05, -.03), d, f, w * k, h * k, m, 'grass', out=(d[0] * .4, d[1] * .4, 1.0), bend=.14, wind=wind)
-    for i in range(tall): x, y = spot(r, R * .82); a = r.uniform(0, TAU); d = np.array([x / R * .30 + r.normal(0, .12), y / R * .30 + r.normal(0, .12), 1.0]); k = r.uniform(.72, 1.12); b.card((x, y, -.03), d, (math.cos(a), math.sin(a), .1), .40 * k, th * k, e, 'tall', out=(d[0] * .4, d[1] * .4, 1.0), bend=.10, wind=wind)
+        x, y = spot(r, R); q = math.hypot(x, y) / R; a = r.uniform(0, TAU); flat = i % 4 == 0; k = r.uniform(.78, 1.16) * (1 - .22 * q); l = r.uniform(.8, 1.3) if flat else lean * r.uniform(.3, 1.1); d = np.array([x / R * .5 + math.cos(a) * l, y / R * .5 + math.sin(a) * l, 1.0]); f = np.array([math.cos(a + 1.57) * .3 - math.cos(a), math.sin(a + 1.57) * .3 - math.sin(a), 1.2]) if flat else np.array([math.cos(a + 1.57), math.sin(a + 1.57), .35]); b.card((x - d[0] * .05, y - d[1] * .05, -.012), d, f, w * k, h * k, m, 'grass', out=(d[0] * .4, d[1] * .4, 1.0), bend=.14, wind=wind)
+    for i in range(tall): x, y = spot(r, R * .82); a = r.uniform(0, TAU); d = np.array([x / R * .30 + r.normal(0, .12), y / R * .30 + r.normal(0, .12), 1.0]); k = r.uniform(.72, 1.12); b.card((x, y, -.012), d, (math.cos(a), math.sin(a), .1), .40 * k, th * k, e, 'tall', out=(d[0] * .4, d[1] * .4, 1.0), bend=.10, wind=wind)
+    carpet(b, rug)
 
 
 @straight
-def grass_patch_a(): b = Tree('grass_patch_a', 82); patch(b, 54, .86, .64, .43, 16, .68, W_(.9)); b.extras = dict(kind='plant'); return b
+def grass_patch_a(): b = Tree('grass_patch_a', 82); patch(b, 50, .86, .66, .43, 12, .68, W_(.9), rug=ring(6, .62)); b.extras = dict(kind='plant'); return b
 
 
 @straight
-def grass_patch_b(): b = Tree('grass_patch_b', 83); patch(b, 34, .56, .52, .32, 5, .50, W_(1.2), .6); b.extras = dict(kind='plant'); return b
+def grass_patch_b(): b = Tree('grass_patch_b', 83); patch(b, 31, .54, .54, .32, 4, .50, W_(1.2), .6, rug=ring(3, .34)); b.extras = dict(kind='plant'); return b
+
+
+def flowers(name):
+    """Meadow flowers in their grass (kit_uludag_green.py) on mats of short grass."""
+    seed, spec, group = dict(flowers_yellow=(84, ('butter', ('#f2c41c', '#f8d83a'), 13), 'fy'), flowers_white=(85, ('daisy', ('#f6f3ea', '#fffdf6'), 11), 'fw'), flowers_purple=(86, ('bell', ('#8a5fc4', '#a57ad8', '#7448ae'), 9), 'fp'))[name]
+
+    def f(): b = Tree(name, seed); m = Q.twigs(name, [G.tuft(seed * 10 + i, .56, .46, 360, 42, spec, 0, .74) for i in range(4)], soft=.6, rough=.7, spec=.1); G.tufts(b, m, group, 48, .75, .56, .46, W_(.9), .4); carpet(b, ring(4, .50, mid=False), (.70, .92)); b.extras = dict(kind='plant'); return b
+    f.__name__ = name; return straight(f)
 
 
 def shrub_a():
@@ -185,5 +244,5 @@ def moss_stones():
     b.extras = dict(kind='rock'); return b
 
 
-UNDER = dict({k: straight(f) for k, f in G.UNDER.items()}, fern_patch=fern_patch, grass_patch_a=grass_patch_a, grass_patch_b=grass_patch_b, shrub_a=shrub_a, shrub_b=shrub_b, blueberry=blueberry, moss_stones=moss_stones)
-GROUPS = dict(G.G_UNDER, grass=14, tall=6, hz=14, jun=16, bil=10)
+UNDER = dict({k: straight(f) for k, f in G.UNDER.items()}, **{n: flowers(n) for n in ('flowers_yellow', 'flowers_white', 'flowers_purple')}, fern_patch=fern_patch, grass_patch_a=grass_patch_a, grass_patch_b=grass_patch_b, shrub_a=shrub_a, shrub_b=shrub_b, blueberry=blueberry, moss_stones=moss_stones)
+GROUPS = dict(G.G_UNDER, grass=14, tall=6, hz=14, jun=16, bil=10, mat=4)
