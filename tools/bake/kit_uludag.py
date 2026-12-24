@@ -42,7 +42,7 @@ SETS = {
     'barn': (1536, 1536, ['barn_roof'], 74),
     'bridge': (1024, 1024, ['bridge_log'], 74),
     'kickers': (1024, 2048, ['kicker_log_m', 'kicker_log_l'], 74),
-    'gates': (2048, 1536, ['start_gate', 'checkpoint_gate', 'finish_arch', 'tape_post', 'hay_bale'], 76),
+    'gates': (2048, 1536, ['start_gate', 'checkpoint_gate', 'finish_arch', 'tape_post', 'hay_bale'], 66),
     'hut_a': (1536, 1536, ['hut_a'], 74),
     'hut_b': (1024, 1024, ['hut_b'], 74),
     'hut_c': (2048, 2048, ['hut_c'], 74),

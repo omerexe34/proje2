@@ -98,7 +98,7 @@ class H:
         if not s.far: LF.drying(s.b, x, y, z, w, d, kind, s.k, rot, seed); return
         with s.b.at(x=x, y=y, z=z, rot=rot): w, d = w * .84, d * .82; s.b.quad((-w / 2, -d / 2, .03), (w / 2, -d / 2, .03), (w / 2, d / 2, .03), (-w / 2, d / 2, .03), LF.heap(kind))
 
-    def done(s, w, h): b = s.b; b.extras = dict(kind='prop' if s.far else 'low', wall=w, ridge=round(h, 2)); b.anim = [(0., 0., 0.)] * len(b.anim) if hasattr(b, 'anim') else None; return b
+    def done(s, w, h): b = s.b; b.extras = dict(kind='prop' if s.far else 'quarter', wall=w, ridge=round(h, 2)); b.anim = [(0., 0., 0.)] * len(b.anim) if hasattr(b, 'anim') else None; return b
 
 
 # ==================================================================================================== the five houses
