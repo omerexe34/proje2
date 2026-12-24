@@ -290,4 +290,43 @@ def snag():
     b.extras = dict(kind='tree', trunk=.23); return b
 
 
-LEAVES = dict(beech=beech, snag=snag)
+def floor_pic(seed, twigs, cones, leaves, W=.64, H=.46, px=330):
+    """The ground of the forest from above: forked dry twigs, cones, leaves of last year (tan and ochre: no tint of the trail touches them)."""
+    p = Half(W, H, px, seed); r = p.r; wood, tan = rgb('#94806a'), ('#8f6534', '#b07f38', '#c8963f', '#d3a552'); lim = np.array([W - .014, H - .014])
+    def twig(a, ang, L, w, d):
+        P = walk(r, a, ang, L, r.uniform(-32, 32), 7, 5); n = next((i for i, q in enumerate(P) if not (np.all(q > .014) and np.all(q < lim))), 8) - 1      # (a twig ends before the border of the picture)
+        for i in range(n): p.line(P[i], P[i + 1], w * (1 - .70 * i / 7), wood * r.uniform(.66, 1.06), 130 + 25 * d)
+        if d < 2:
+            for k in range(3 if d == 0 else 2):
+                if 2 + k * (2 if d == 0 else 1) < n: twig(P[2 + k * (2 if d == 0 else 1)], ang + (1 if (k + d) % 2 else -1) * r.uniform(28, 55), L * r.uniform(.34, .56), w * .62, d + 1)
+    def cone(q, ang):
+        a = math.radians(ang); v = np.array([math.sin(a), math.cos(a)]); u = np.array([v[1], -v[0]]); L = r.uniform(.080, .105); f = r.uniform(.85, 1.12)
+        for i in range(12):
+            t = i / 11; w = .0165 * math.sin(math.pi * (.22 + .70 * t)) ** .8; c = q + v * L * t; p.line(c - u * w, c + u * w, L / 11 * 1.6, rgb('#6e4a2c') * f * (.62 + .20 * (i % 2)), 190)
+            for k in (-.80, -.27, .27, .80) if i % 2 else (-.52, 0, .52): e = c + u * w * k; p.line(e - v * .003, e + v * .004, .0060, rgb('#9c774c') * f * r.uniform(.82, 1.12) * (1.1 - .35 * abs(k)), 225)
+    spot_ = lambda m: np.array([r.uniform(m, W - m), r.uniform(m, H - m)])
+    for br in (.62, 1.0):
+        for _ in range(leaves if br == 1.0 else leaves // 2): q, a = spot_(.075), r.uniform(0, 360); d = np.array([math.sin(math.radians(a)), math.cos(math.radians(a))]); leafy(p, q - d * .035, a, r.uniform(.060, .088), br, 110, tan, .30)
+        p.lay(.55, .010)
+    for i in range(twigs): twig((r.uniform(.02, .06), H * r.uniform(.30, .70)), r.uniform(76, 104), W * r.uniform(.74, .88), .0125, 0); p.lay(.5, .008)
+    for i in range(cones): cone(spot_(.09), r.uniform(0, 360)); p.lay(.6, .010)
+    for _ in range(leaves // 3): q = spot_(.07); leafy(p, q, r.uniform(0, 360), r.uniform(.055, .078), 1.08, 170, tan, .30)
+    return p.done()
+
+
+def _litter(name, seed, cards, branch):
+    """What lies at the edge of the trail, flat on the ground: single pieces, each with a turn and size of its own (in the repeating picture of the ground the same branch came back every few metres)."""
+    b = Tree(name, seed); r = b.r; m = deadwood(); m_ = Q.twigs('forest_floor', [floor_pic(640, 1, 1, 3), floor_pic(641, 2, 2, 2), floor_pic(642, 1, 0, 11), floor_pic(643, 0, 1, 15)], soft=.25, rough=.85, spec=.06)
+    if branch:
+        k = branch; q = limb(b, [(-.62 * k, -.16 * k, .018), (-.10 * k, .03 * k, .050), (.30 * k, -.02 * k, .046), (.74 * k, .13 * k, .016)], .026, .007, m, 4, 2)
+        for f, s_, L in ((.36, 1, .46 * k), (.64, -1, .36 * k)): o = q[int(f * (len(q) - 1))]; limb(b, [o, o + (.55 * L, s_ * .46 * L, .018), o + (1.05 * L, s_ * L, -.026)], .013, .004, m, 3, 1)
+    for i, (x, y, a, pic) in enumerate(cards): a = math.radians(a + r.normal(0, 10)); d = np.array([math.cos(a), math.sin(a), 0.]); b.card(np.array([x, y, .010 + .004 * (i % 4)]) - d * .23, d, (0, 0, 1), .64, .46, m_, f'floor{pic}', out=(0, 0, 1), seg=1, pic=pic)
+    b.extras = dict(kind='plant'); return b
+
+
+def litter_twigs(): return _litter('litter_twigs', 73, ((-.30, .36, 20, 0), (.34, .44, 205, 1), (.12, -.40, 100, 1), (-.62, -.42, 310, 0), (.78, -.28, 60, 2)), 1.0)
+def litter_leaves(): return _litter('litter_leaves', 74, ((0, 0, 15, 3), (.55, .20, 130, 2), (-.50, .28, 250, 3), (.12, .56, 80, 2), (-.18, -.50, 340, 3), (.52, -.40, 200, 2), (-.78, -.22, 60, 0), (.98, -.06, 300, 3), (-.42, .74, 170, 2)), 0)
+
+
+LEAVES = dict(beech=beech, snag=snag, litter_twigs=litter_twigs, litter_leaves=litter_leaves)
+GROUPS.update(floor0=1, floor1=1, floor2=1, floor3=1)

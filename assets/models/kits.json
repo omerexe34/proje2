@@ -400,8 +400,8 @@
 "stone_fountain":{"w":2.48,"h":3.74,"d":1.35,"x0":-1.24,"kind":"fountain","light":true},
 "hill_town_far":{"w":42.98,"h":28.45,"d":34.13,"x0":-1.2,"kind":"far","wall":40},
 "madrasa_far":{"w":34.34,"h":15.1,"d":11.72,"x0":-1.65,"kind":"far","wall":30},
-"side_roof_12":{"w":12.76,"h":1.15,"d":4.46,"x0":-0.42,"kind":"roof","top":[[0,0],[12,0]],"surf":"cobble","half":1.3,"body":7,"bars":244},
-"side_roof_9":{"w":9.57,"h":0.95,"d":4.06,"x0":-0.23,"kind":"roof","top":[[0,0],[9,0]],"surf":"dirt","half":1.3,"body":7,"bars":132},
+"side_roof_12":{"w":12.76,"h":1.15,"d":4.46,"x0":-0.42,"kind":"roof","top":[[0,0],[12,0]],"surf":"cobble","half":1.3,"body":7},
+"side_roof_9":{"w":9.57,"h":0.95,"d":4.06,"x0":-0.23,"kind":"roof","top":[[0,0],[9,0]],"surf":"dirt","half":1.3,"body":7},
 "vine_roof":{"w":5.39,"h":3.29,"d":4.37,"x0":-0.39,"kind":"prop"},
 "flower_red":{"w":0.65,"h":0.22,"d":0.7,"x0":-0.31,"kind":"prop"},
 "flower_pink":{"w":0.71,"h":0.22,"d":0.72,"x0":-0.36,"kind":"prop"},
@@ -763,4 +763,6 @@
 "picnic_table":{"w":1.9,"h":1.09,"d":1.73,"x0":-0.95,"kind":"prop"},
 "tent_a":{"w":4.61,"h":1.52,"d":3.21,"x0":-2.31,"kind":"prop"},
 "campfire":{"w":2.68,"h":1.33,"d":2.52,"x0":-1.31,"kind":"prop"},
-"spring_fountain":{"w":3.41,"h":2.34,"d":1.78,"x0":-1.71,"kind":"prop"}}}
+"spring_fountain":{"w":3.41,"h":2.34,"d":1.78,"x0":-1.71,"kind":"prop"},
+"litter_twigs":{"w":2.17,"h":0.08,"d":1.64,"x0":-1.01,"kind":"plant"},
+"litter_leaves":{"w":2.52,"h":0.02,"d":1.92,"x0":-1.15,"kind":"plant"}}}

@@ -96,17 +96,17 @@ def p_oleander(a, b):
 
 
 def p_olive(seed):
-    """End of an olive branch: five or six twigs like the fingers of a hand, narrow grey-green leaves in pairs, silver undersides, a few fruits."""
-    s = Spray(.36, .36, 330, seed); r = s.r; G = ('#4c5f34', '#8f9d6e'); K = 5; A = [-106 + 212 * (k + .5) / K + r.normal(0, 5) for k in range(K)]
-    for ly, br, side in ((0, .50, 9), (1, .78, 5), (2, 1.05, 0)):
+    """End of an olive branch: nine twigs, long and short ones by turns, narrow grey-green leaves in pairs, silver undersides, a few fruits."""
+    s = Spray(.36, .36, 330, seed); r = s.r; G = ('#4c5f34', '#8f9d6e'); K = 9; A = [-128 + 256 * (k + .5) / K + r.normal(0, 6) for k in range(K)]; Q = [(1.06 if k % 2 == seed % 2 else .66) * r.uniform(.86, 1.10) for k in range(K)]
+    for ly, br, side in ((0, .50, 11), (1, .78, 6), (2, 1.05, 0)):
         for k, a0 in enumerate(A):
-            a1 = a0 + r.uniform(-side, side); L = r.uniform(.215, .265) * (1 - .46 * abs(a0) / 100) * (.88 if ly == 0 else 1); t = math.radians(a1); p = np.array((.004 * r.normal(), .062)); pts = [p]; n = 9
+            a1 = a0 + r.uniform(-side, side); L = .235 * Q[k] * (1 - .30 * abs(a0) / 100) * (.90 if ly == 0 else 1); t = math.radians(a1); p = np.array((.004 * r.normal(), .100)); pts = [p]; n = 9 if Q[k] > .8 else 6
             for i in range(n): t += math.radians(r.normal(0, 4) - .5 * np.sign(a0)); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
             s.twig(pts, .0026, .0010, '#7d7a62')
             for i in range(1, n + 1):
                 d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1]))
                 for sg in ((-1, 1) if i < n else (0,)): s.leaf(*pts[i], g + sg * r.uniform(24, 50), r.uniform(.043, .056) * (1.10 - .035 * i), 'olive', *(('#9fa98d', '#bcc5ac') if r.random() < .14 else G), br * r.uniform(.86, 1.14), 1.25, .12, .01, vein=.25)
-            if ly == 2 and k % 2: i = int(r.integers(2, 6)); s.dot(pts[i][0] + .010, pts[i][1] - .012, .0100, '#5b6b2a', '#33253a', 1, .8)
+            if ly == 2 and k % 2: i = int(r.integers(2, 5)); s.dot(pts[i][0] + .010, pts[i][1] - .012, .0100, '#5b6b2a', '#33253a', 1, .8)
     return s.done()
 
 
@@ -241,7 +241,7 @@ def once(key, f):
 
 
 LEAF = dict(
-    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 15, (.36, .36), gap='#38402c'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
+    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 20, (.36, .36), soft=.20, gap='#2b3220'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
     lemon_leaf=lambda: sprays('kp_lemon_leaf', p_lemon(0), 2, 12, (.36, .36), rough=.50, spec=.22, seed=4), oleander=lambda: sprays('kp_oleander', p_oleander('#d8457e', '#f59ab8'), 3, 13, (.36, .40)), oleander_white=lambda: sprays('kp_oleander_w', p_oleander('#ead9d2', '#fffaf2'), 3, 13, (.36, .40), seed=2), ivy=lambda: sprays('kp_ivy', p_ivy, 3, 12, (.34, .34)),
     strand=lambda: sprays('kp_strand', p_strand(), 3, 6, (.17, .56), long=True), bougain=lambda: sprays('kp_bougain', p_bougain(), 4, 12, (.36, .36), soft=.55), bougain_leaf=lambda: sprays('kp_bougain_leaf', p_bougain(share=.30), 2, 12, (.36, .36), seed=3),
     vine=lambda: sprays('kp_vine', p_vine, 3, 12, (.46, .46), soft=.7), vine_strand=lambda: sprays('kp_vine_strand', p_strand('fig', ('#4a6d28', '#a3b850'), .088), 2, 6, (.17, .56), long=True, soft=.6, seed=7), grapes=lambda: sprays('kp_grapes', p_grapes, 2, 8, (.15, .22), gap=None, dark=.4, soft=.2, rough=.4, spec=.3),
