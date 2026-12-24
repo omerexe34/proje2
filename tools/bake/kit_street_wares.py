@@ -379,8 +379,17 @@ def _board(b, x0, x1, y0, y1, z0, z1, mat, r=.004, skip='', along='x', rnd=None,
 T_bloom = T.bloom
 
 
+BUNCHES = dict(tulip_red='tulip', daisy='daisy', rose_pink='rose_pink', gerbera='gerbera', rose_red='rose_red', corn='sun', carn='carn', lilac='lilac', tulip_yellow='rose_tea', rose_white='tulip_pink')
+
+
+def _bunch(b, x, y, z, R, h, kinds, n, r, lf):
+    import kit_pots as KP; k = 'gerbera' if kinds == ['tulip_red'] else BUNCHES[kinds[0]]; KP.bunch(b, x, y, z + .05, k, float(b.r.uniform(.94, 1.06)), (-.34, -.68, .65))
+def _pail(b, x, y, z, r, h, m, n=9): T.turn_at(b, x, y, z, [(r * .74, 0), (r * 1.0, h * .94), (r * 1.07, h), (r * .90, h * .93)], m, n)
+
+
 def flower_stand(name='flower_stand', seed=46):
-    keep = T.bouquet, T.bucket, T.rbox; T.bouquet, T.bucket, T.rbox = _bouquet, _bucket, _board
+    """Buckets full of cut flowers; every bunch is four cards cut along painted blossoms (kit_pots.bunch) instead of single petals."""
+    keep = T.bouquet, T.bucket, T.rbox; T.bouquet, T.bucket, T.rbox = _bunch, _pail, _board
     try: return T.flower_stand(name, seed)
     finally: T.bouquet, T.bucket, T.rbox = keep
 

@@ -17,6 +17,7 @@ import kit_street_plants as Z
 import kit_street_race as R
 import kit_street_things as T
 import kit_street_walls as W
+import kit_pots as KP
 import kit_street_wares as V
 import surf as S
 import bake as BK
@@ -71,7 +72,7 @@ GONE = ('lamp_wall', 'lamp_modern', 'street_plate', 'sign_direction', 'sign_stop
 LETTERS = re.compile('kestane|simit|taze|kitap|poster|board|plate|sign|price|catsign|banner')      # printed things get twice the picture
 # triangles close by (tools/bake/thin.py takes out what nobody misses); a thing at the kerb may have 3000, a vehicle 6000, a roof one rides on a little more
 AIM = dict(lamp_double=1600, bench_iron=1200, bench_blue=1000, cafe_set=1450, stools_tavla=1450, letter_box=800, hydrant=1400, crate_orange=2100, crate_tomato=2200, crate_lemon=2200, veg_stack=2300, trash_bags=1800, cat_house=1900, gas_bottles=1700, cobbler_box=1450,
-           broom_bucket=650, simit_cart=2900, chestnut_cart=1900, flower_stand=2450, book_boxes=1900, hand_cart=1900, notice_board=900, container=1500, bicycle_city=1500, bicycle_old=1450, scooter=1900, moped_crate=1900, car_saloon=5270, car_taxi=4950, car_city=4950,
+           broom_bucket=650, simit_cart=2900, chestnut_cart=1900, book_boxes=1900, hand_cart=1900, notice_board=900, container=1500, bicycle_city=1500, bicycle_old=1450, scooter=1900, moped_crate=1900, car_saloon=5270, car_taxi=4950, car_city=4950,
            van_delivery=4700, pickup_loaded=5300, refuse_lorry=5300, minibus=5480, tram_old=6780)
 
 
@@ -112,6 +113,8 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
             for x in m.mats: x.dens = getattr(x, 'dens', 2.0 if LETTERS.search(x.name) else 1.0)
     if key in MINE + ('race', 'gates', 'kickers', 'straw'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
+    if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
+        with KP.no_backs(): return bake_many([KP.closed(m) for m in ms], look, w, h, **kw)
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 

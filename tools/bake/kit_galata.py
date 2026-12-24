@@ -382,7 +382,7 @@ LOOK = (-.62, -.60, .50)                                                        
 
 def tree_pot(b, x, y, z, k, s=1.0, kind='olive', pot=None):
     """Small tree in a big clay pot: olive (grey, loose), lemon (dark, with fruits), cypress (slim cone), bougainvillea (all but the cypress: leaf clusters of kit_pots)."""
-    if kind != 'cypress': return KP.potted(b, x, y, z, {'boug': 'bougain'}.get(kind, kind), 'clay2', 1.62 * s, LOOK, **(dict(n=14) if kind == 'boug' else dict(n=15, fine=.76)))
+    if kind != 'cypress': return KP.potted(b, x, y, z, {'boug': 'bougain'}.get(kind, kind), 'clay2', 1.62 * s, LOOK, **(dict(n=14) if kind == 'boug' else dict(n=13, fine=.80) if kind == 'olive' else dict(n=15, fine=.76)))
     jar(b, x, y, z, pot or k.terra, s * 0.95, 0); t = z + 0.38 * s; r = b.r
     if kind == 'cypress':
         for i in range(5): q = i / 4; crown(b, x, y, t + (0.22 + 0.34 * i) * s, (0.24 - 0.17 * q) * s, (0.24 - 0.17 * q) * s, 0.26 * s, k.ivy, int(26 - 12 * q), 0.085 * s)
