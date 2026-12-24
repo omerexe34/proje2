@@ -49,7 +49,7 @@ export class Playset {
   // Nothing of the map stands inside the tunnel or in its front
   _hide() {
     const L = this.L, T = this.w.track, inside = (e, a, b) => { const m = e.model.box, y = e.y - T.street(clamp(e.x, T.x0, L.end)); return e.x1 > a && e.x0 < b && e.zc + e.zr > Z0 - 0.3 && e.zc - e.zr < Z1 + 0.3 && y + m.min.y * e.scale < HIGH + 0.8 && y + m.max.y * e.scale > 0.02; };
-    for (const [m, list] of this.w.placer.lists) if (m.kind !== 'house') for (const e of list) if (inside(e, L.in - 0.6, L.end + 30) || inside(e, -L.tube - 30, 0.4)) this.hid.push(e);
+    for (const [m, list] of this.w.placer.lists) for (const e of list) if ((m.kind !== 'house' || e.across) && (inside(e, L.in - 0.6, L.end + 30) || inside(e, -L.tube - 30, 0.4))) this.hid.push(e);      // (across: the houses that close the street behind the finish)
   }
 
   // ---- things in the way ---------------------------------------------------------------------------------------------------
