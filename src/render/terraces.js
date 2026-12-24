@@ -14,6 +14,12 @@ export class Ground {
     this.face = dry ? { z: wall(s.z / s.y, 0.72), '-z': wall(0, 0.80), x: wall(s.x / s.y, 0.72), '-x': wall(0, 0.80) } : { z: [0.66, 0.66, 0.67], '-z': [0.60, 0.60, 0.62], x: [0.62, 0.62, 0.63], '-x': [0.62, 0.62, 0.63] };
   }
   _put(p, V, uv, C) { p.list.push([V, uv, C]); }
+  // A sloping lane with painted lines [z0, z1] along it. Dark patches lie on top of the ground and hid them: each patch lays its piece of the line on itself again, in its own shade. The patches follow the very
+  // pieces of the lane (knots), or they dip into it where it bends
+  lane(x0, x1, z0, z1, f, lines, paint, { step = 2.4, ...o } = {}) {
+    this.floor(x0, x1, z0, z1, f, { step, ...o }); for (const [c, d] of lines) this.floor(x0, x1, c, d, f, { edge: true, step, tint: paint, lift: LIFT / 2 });
+    const n = Math.max(1, Math.ceil((x1 - x0) / step)); this.road ||= { z0, z1, lines, paint, knots: [] }; for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; this.road.knots.push([x, f(x)]); }
+  }
   // Two meshes out of everything, in pieces of four points, ordered along the road: the game draws only the stretch in view (city.js, _yards(): the first point of a piece is its near end, the second its far one)
   done() {
     for (const p of [this.g, this.k]) {
@@ -48,8 +54,12 @@ export class Ground {
   }
   // A dark patch: polygon [[x, z, shade 0 … 1 (1: full daylight)], …] seen from above counter-clockwise or not, laid on the ground f, cut where that bends
   patch(P, f, { tint = this.tint, step = 2.4, lift = LIFT } = {}) {
-    if (P.length < 3) return; let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } if (s > 0) P = [...P].reverse(); const X = P.map((q) => q[0]), a = Math.min(...X), b = Math.max(...X), n = typeof f === 'number' ? 1 : Math.max(1, Math.ceil((b - a) / step)), t = this.t, c = (k) => this.shade.map((q, i) => (q + (1 - q) * Math.max(0, k)) * tint[i] * (k < 0 ? 1 + k : 1));
-    for (let i = 0; i < n; i++) { const Q = n === 1 ? P : cut(cut(P, 0, a + (b - a) * i / n, 1), 0, a + (b - a) * (i + 1) / n, -1); if (Q.length > 2) this._put(this.g, Q.map(([x, z]) => [x, at(f, x) + lift, z]), Q.map(([x, z]) => [x / t, -z / t]), Q.map((q) => c(q[2]))); }
+    if (P.length < 3) return; let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } if (s > 0) P = [...P].reverse(); const X = P.map((q) => q[0]), a = Math.min(...X), b = Math.max(...X), R = this.road, own = R && typeof f !== 'number' && P.every((q) => q[1] > R.z0 - 0.01 && q[1] < R.z1 + 0.01), cuts = [a]; if (own) for (const [x] of R.knots) if (x > cuts[cuts.length - 1] + 0.02 && x < b - 0.02) cuts.push(x); if (own) cuts.push(b); const n = own ? cuts.length - 1 : typeof f === 'number' ? 1 : Math.max(1, Math.ceil((b - a) / step)), from = (i) => (own ? cuts[i] : a + (b - a) * i / n), t = this.t, c = (k) => this.shade.map((q, i) => (q + (1 - q) * Math.max(0, k)) * tint[i] * (k < 0 ? 1 + k : 1));
+    for (let i = 0; i < n; i++) {
+      const Q = n === 1 ? P : cut(cut(P, 0, from(i), 1), 0, from(i + 1), -1); if (Q.length < 3) continue; let y = (x) => at(f, x) + lift; if (own) { const m = (from(i) + from(i + 1)) / 2, k = R.knots.findIndex(([x], j) => x <= m && R.knots[j + 1]?.[0] > m); if (k >= 0) { const [[p, u], [q, v]] = [R.knots[k], R.knots[k + 1]]; y = (x) => u + (v - u) * (x - p) / (q - p) + lift; } }
+      this._put(this.g, Q.map(([x, z]) => [x, y(x), z]), Q.map(([x, z]) => [x / t, -z / t]), Q.map((q) => c(q[2])));
+      if (own) for (const [z0, z1] of R.lines) { const L = cut(cut(Q, 1, z0, 1), 1, z1, -1); if (L.length > 2) this._put(this.k, L.map(([x, z]) => [x, y(x) + LIFT / 2, z]), L.map(([x, z]) => [x / this.e, -z / this.e]), L.map((q) => c(q[2]).map((v, i) => v / tint[i] * R.paint[i]))); }
+    }
   }
   // The dark foot of a box that stands on the ground f: from `k` at its sides to daylight, `w` metres wide; sides: which of them are seen
   foot(x0, x1, z0, z1, f, { w = 0.6, k = -0.2, sides = ['-x', 'z', '-z', 'x'], tint } = {}) {
