@@ -2,6 +2,7 @@
 // right the slope falls towards the plain. The zones of the level decide where the forest closes and where the view opens.
 // (Drawing: city.js; ground beside the trail: hill.js; light: looks.json)
 import { hill } from '../hill.js';
+import { earth } from '../lips.js';
 import { smoothstep, noise2, lerp, clamp01, rng } from '../../core/math.js';
 
 // open: 1 = the slope falls away on the right and shows the valley; glade: 1 = meadow with the forest standing back
@@ -12,7 +13,7 @@ const SECTION = { lanes, front: { tile: 'earthwall', edgeTile: 'trailedge', edge
 export default {
   id: 'uludag', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'uludag', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'earthwall'], kits: ['crowd_uludag', 'uludag', 'street_uludag'], reach: 150, near: 20,
   coarse: { tree: 0.18, rock: 0.13 },      // from 20 m on (stones: 30 m) corners may lie so far (m) from where they were: twigs and moss hide it
-  street: { section: () => SECTION }, wind: { x: 1, z: 0.3, strength: 0.8 }, rain: { at: [[14, 0], [70, 0.3], [150, 0.5], [235, 0.5], [320, 0.3], [400, 0]] }, wet: { share: 0.075, damp: 0.12, mud: 5, kerb: false, long: 1.4, glit: [0, '#ffffff'], seed: 5 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
+  street: { section: () => SECTION, wear: earth({ hue: [0.70, 0.78, 0.98], blades: [[0.004, 0.229], [0.645, 0.229], [0.098, 0.072], [0.449, 0.229], [0.059, 0.326], [0.879, 0.17], [0.371, 0.326], [0.582, 0.307]] }) }, wind: { x: 1, z: 0.3, strength: 0.8 }, rain: { at: [[14, 0], [70, 0.3], [150, 0.5], [235, 0.5], [320, 0.3], [400, 0]] }, wet: { share: 0.075, damp: 0.12, mud: 5, kerb: false, long: 1.4, glit: [0, '#ffffff'], seed: 5 }, grade: { bloom: 0.35 }, skyArea: [-36, 124, -28, 52],
   smash: { hay: { props: ['hay_bale'], name: 'Saman', colors: ['#d9b45a', '#c39a3f', '#ecd08a'], sound: 'crate' }, crate: { props: ['stump'], name: 'Kütük', colors: ['#8a6238', '#b98a55', '#5d4327'], sound: 'crate' } },
   build(w) {
     const A = w.biome.alt || {}, PL = A.plan || PLAN, T = w.track, r = () => w.r(), has = (...n) => n.filter((k) => w.kits.has(k)), pick = (l) => l[Math.floor(r() * l.length)], Z = T.zones; w.placer.max = 260;

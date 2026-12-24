@@ -3,6 +3,7 @@
 // (Drawing: city.js; ground beside the trail: hill.js; water, mist, tea, rock and ropes: karadeniz_fx.js; light: looks.json)
 import * as THREE from 'three';
 import { hill } from '../hill.js';
+import { earth } from '../lips.js';
 import { Heap, Movers, Puffs, Shafts, Water, bare, cliff, flock, hedge, ropes, sight, solid, strips, wall } from './karadeniz_fx.js';
 import { clamp, clamp01, lerp, noise2, rng, smoothstep } from '../../core/math.js';
 
@@ -35,7 +36,8 @@ const brink = (surf, x, g) => (surf === 'rock' || surf === 'stone') && Math.abs(
 export default {
   id: 'karadeniz', kind: 'city', cam: { pitch: 5, up: 1.75, dist: 8.8 }, look: 'karadeniz', surface: 'dirt', tiles: ['trail', 'trailedge', 'forestfloor', 'meadow', 'rockface', 'earthwall', 'stonewall', 'step', 'cobble', 'tea', 'bed'],
   kits: ['karadeniz', 'karadeniz_green', 'crowd_uludag', 'uludag', 'street_uludag'], reach: 190, near: 20, skyArea: [40, 140, -15, 35],
-  street: { joint: { tile: 'step', z0: -4.62, z1: 2.12, w: 0.46, v: 1.02, only: 'cobble' } /* the square begins with a row of long stones */, section: (surf, x, g) => (g.step ? STEPS : surf === 'rock' && g.y1 - g.y0 > 5 ? null /* the far bank of a gorge is a wall of rock (cliff): an even, unlit face stood before its hollows */ : brink(surf, x, g) ? (grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL) : surf === 'rock' || surf === 'water' ? BED : surf === 'stone' ? HEAD /* both ends of the stone bridge: between its walls */ : surf === 'cobble' ? PAVED : grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL) },
+  street: { joint: { tile: 'step', z0: -4.62, z1: 2.12, w: 0.46, v: 1.02, only: 'cobble' } /* the square begins with a row of long stones */, section: (surf, x, g) => (g.step ? STEPS : surf === 'rock' && g.y1 - g.y0 > 5 ? null /* the far bank of a gorge is a wall of rock (cliff): an even, unlit face stood before its hollows */ : brink(surf, x, g) ? (grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL) : surf === 'rock' || surf === 'water' ? BED : surf === 'stone' ? HEAD /* both ends of the stone bridge: between its walls */ : surf === 'cobble' ? PAVED : grown.some(([a, b]) => x > a && x < b) ? GREEN : TRAIL),
+    wear: earth({ stone: () => 'step', feet: true, rows: 8, blades: [[0.801, 0.287], [0.168, 0.404], [0.957, 0.463], [0.168, 0.307], [0.137, 0.072], [0.41, 0.326], [0.293, 0.072], [0.332, 0.443]], grass: (x, z) => (grown.some(([a, b]) => x > a && x < b) ? clamp01(0.30 + 0.5 * noise2(z / 0.7, x, 71)) : 0) }) },
   wind: { x: 1, z: 0.3, strength: 0.7 }, wet: { share: 0.062, damp: 0.24, mud: 2.2, clear: true, kerb: false, long: 1.5, glit: [0.35, '#fff4dc'], sky: ['#93aba0', '#e8f0f2', '#a6cfea'], clouds: 0.6, vivid: 1.3, mudColor: '#553b29', seed: 11 }, grade: { bloom: 0.38 },
   // the last drops of the shower are still falling in the wood (metres along the trail → how much; `prepare` sets them from the zones)
   rain: { at: [[212, 0], [245, 0.45], [300, 0.5], [326, 0]], drip: 0.5 },

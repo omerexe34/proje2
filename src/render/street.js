@@ -91,9 +91,9 @@ void main() {
 
 export class Tiles {
   constructor(stage, look, base = 'assets/tiles/', wet = null) { this.stage = stage; this.wet = wet; this.base = `${base}${look}/`; this.mats = new Map(); this.jobs = []; this.strip = { value: NEUTRAL }; }
-  // tint: one colour, or '*': every point brings its own (aTint)
+  // tint: one colour, or '*': every point brings its own (aTint); '*#…': the same, but a material apart
   get(name, feet = false, tint = '#ffffff', open = false) {
-    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (tint === '*') { d.TINTS = 1; tint = '#ffffff'; } if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
+    const k = `${name}|${feet ? 1 : 0}|${tint}|${open ? 1 : 0}`; if (this.mats.has(k)) return this.mats.get(k); const q = this.stage.q, d = {}; if (tint[0] === '*') { d.TINTS = 1; tint = '#ffffff'; } if (moody.on) d.MOOD = 1; if (moody.turf && name === 'trailedge') d.TURF = 1; if (feet) d.FEET = 1; if (q.soft) d.SOFT = 1; const wet = !open && this.wet && !DRY.has(name) ? this.wet.uniforms(name) : null; if (wet) Object.assign(d, this.wet.defines(q)); const c = new THREE.Color().setHex(parseInt(tint.slice(1), 16), THREE.LinearSRGBColorSpace);
     const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: d, uniforms: { ...U, tile: { value: this.texture(name) }, strip: open ? { value: NEUTRAL } : this.strip, uTint: { value: new THREE.Vector3(c.r, c.g, c.b) }, ...wet }, fog: false, toneMapped: false }); m.name = 'street_' + name; m.open = open; this.mats.set(k, m); return m;
   }
   texture(name) {
@@ -157,7 +157,7 @@ export class Street {
       const zz = z - (F.inset ?? 0.05); this._quad(this._part(ch, F.tile, false, F.tint), [[x0, y0 - d, zz], [x1, y1 - d, zz], [x1, y1 + h - e, zz], [x0, y0 + h - e, zz]], [[x0 / wk, (y0 - d) / wk], [x1 / wk, (y1 - d) / wk], [x1 / wk, (y1 + h - e) / wk], [x0 / wk, (y0 + h - e) / wk]], [[S0, fv(d)], [S1, fv(d)], [S1, fv(e)], [S0, fv(e)]]);
       if (tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);
     }
-    if (!bake) st.wear?.(this, ch, su, sv);      // (a map may add worn edges of its own: biomes/kapadokya.js; as above not while the light is made)
+    if (!bake) st.wear?.(this, ch, su, sv);      // (worn edges: lips.js; as above not while the light is made)
   }
   // joint: { tar: true, tile: 'asphalt', z0, z1 }: where asphalt meets concrete it lies over the slab with a broken edge, the joint is filled with tar, cracks beside it are sealed with tar and two holes are patched. All of
   // it belongs to the part of the asphalt itself (darker by the colour of its points), so it costs no draw call
@@ -182,7 +182,7 @@ export class Street {
   }
   // One mesh per surface for the whole map: a street has few triangles, draw calls are what costs time on a phone
   _meshes() {
-    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); const many = p.tints.size > 1; if (many) g.setAttribute('aTint', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(Uint8Array.from(p.C), 4), 3, 0, true)); p.C = null; g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, many ? '*' : p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
+    for (const p of this.parts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.T, 2)); const u = new Uint16Array(p.S.length); for (let i = 0; i < u.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, p.S[i])) * 65535); g.setAttribute('uv2', new THREE.BufferAttribute(u, 2, true)); if (this.world.wet) g.setAttribute('aWet', new THREE.BufferAttribute(Int16Array.from(p.W, (v) => Math.round(Math.min(1, Math.max(-1, v)) * 32767)), 4, true)); const many = p.tints.size > 1; if (many) g.setAttribute('aTint', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(Uint8Array.from(p.C), 4), 3, 0, true)); p.C = null; g.setIndex(p.I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.world.tiles.get(p.tile, p.feet, many ? (p.open || p.tint === '#ffffff' ? '*' : '*' + p.tint) /* (Karadeniz: grass grows into one of its two trails) */ : p.tint, p.open)); m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); p.mesh = m; }
   }
   // The ground of the hillside grows into the outer lanes `tile`. side(x, z) → [weight of its second picture, share of the hillside], 0..1; u: uniforms ta, tb, uS, uRA, uRB
   rim(tile, side, u) {
