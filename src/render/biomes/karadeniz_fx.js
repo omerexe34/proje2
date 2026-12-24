@@ -62,18 +62,22 @@ export function sight(world, name, material, order, L, { reach = 200, back = 6, 
 // Further on rows are left out where the ground between them is as good as straight; the choice holds for a whole row, so that no crack opens between two strips
 export function strips(m) {
   const n = 14, A = m.geometry.attributes, P = A.position.array, N = (P.length / 3 - 28) / 34, at = Object.fromEntries(Object.entries(A).map(([k, v]) => [k, [v.array, v.itemSize]])), out = [];
+  // a face that is steep along the trail has corners of its own: on them the picture of the ground climbs as well (it was drawn out to stripes metres long)
+  const more = [], own = new Map(), twin = (q, s) => { if (!s) return q; const k = 2 * q + (s > 0 ? 1 : 0); let r = own.get(k); if (r === undefined) { own.set(k, r = P.length / 3 + more.length); more.push([q, s]); } return r; };
   for (const right of [0, 1]) {
     const base = right * (17 * N + 14), mid = base + (N + 1) * n, D = []; for (let j = 0; j < n; j++) D.push(Math.abs(P[(base + j) * 3 + 2] - P[base * 3 + 2]));
     const rows = (i, e, most, tol, R) => { let bad = e - i > most; for (let q = i + 1; q < e && !bad; q++) for (let j = 0; j < n; j++) { const y = (r) => P[(base + r * n + j) * 3 + 1]; if (Math.abs(lerp(y(i), y(e), (q - i) / (e - i)) - y(q)) > tol * (1 + D[j] / 40)) { bad = true; break; } } if (!bad || e - i < 2) R.push([i, e]); else { const h = (i + e) >> 1; rows(i, h, most, tol, R); rows(h, e, most, tol, R); } return R; };
     for (let i0 = 0; i0 < N; i0 += 8) {
       const i1 = Math.min(N, i0 + 8), half = rows(i0, i1, 2, 0.06, []), few = rows(i0, i1, 4, 0.14, []);
       for (const [j0, j1] of right ? [[0, 6], [6, 8], [8, 10], [10, 13]] : [[0, 6], [6, 9], [9, 11], [11, 13]]) {
-        const I = [], tri = (I, a, b, c) => (right ? I.push(a, c, b) : I.push(a, b, c)), quads = (I, i, e, a) => { for (let j = a; j < j1; j++) { const q = base + i * n + j, r = base + e * n + j; tri(I, q, r, q + 1); tri(I, r, r + 1, q + 1); } }, thin = (R) => { const I = []; for (const [i, e] of R) quads(I, i, e, j0); return I; };
-        for (let i = i0; i < i1; i++) { if (!j0) { for (const [a, b] of [[base + i * n, mid + i * 3], [mid + i * 3, base + (i + 1) * n]]) for (let j = 0; j < 2; j++) { tri(I, a + j, b + j, a + j + 1); tri(I, b + j, b + j + 1, a + j + 1); } const q = base + i * n + 2, r = q + n, h = mid + i * 3 + 2; tri(I, q, h, q + 1); tri(I, h, r + 1, q + 1); tri(I, h, r, r + 1); } quads(I, i, i + 1, j0 || 3); }
+        const I = [], tri = (I, a, b, c, s = 0) => { a = twin(a, s); b = twin(b, s); c = twin(c, s); right ? I.push(a, c, b) : I.push(a, b, c); }, lean = (i, j) => { const d = (j) => P[(base + (i + 1) * n + j) * 3 + 1] - P[(base + i * n + j) * 3 + 1], a = d(j), b = d(j + 1), s = Math.abs(a) > Math.abs(b) ? a : b; return Math.abs(s) > 1.8 ? s : 0; }, quads = (I, i, e, a) => { for (let j = a; j < j1; j++) { const q = base + i * n + j, r = base + e * n + j, s = e - i > 1 ? 0 : lean(i, j); tri(I, q, r, q + 1, s); tri(I, r, r + 1, q + 1, s); } }, thin = (R) => { const I = []; for (const [i, e] of R) quads(I, i, e, j0); return I; };
+        for (let i = i0; i < i1; i++) { if (!j0) { for (const [a, b] of [[base + i * n, mid + i * 3], [mid + i * 3, base + (i + 1) * n]]) for (let j = 0; j < 2; j++) { const s = lean(i, j); tri(I, a + j, b + j, a + j + 1, s); tri(I, b + j, b + j + 1, a + j + 1, s); } const q = base + i * n + 2, r = q + n, h = mid + i * 3 + 2, s = lean(i, 2); tri(I, q, h, q + 1, s); tri(I, h, r + 1, q + 1, s); tri(I, h, r, r + 1, s); } quads(I, i, i + 1, j0 || 3); }
         const x = (i) => P[(base + i * n) * 3], z = (j) => P[(base + j) * 3 + 2]; out.push({ a: x(i0), b: x(i1), c: Math.min(z(j0), z(j1)), d: Math.max(z(j0), z(j1)), by: x(i0), lv: 0, I, less: [[50, thin(half)], [100, thin(few)]], at });
       }
     }
-  } return out;
+  }
+  if (more.length) for (const k in at) { const [V, c] = at[k], L = new V.constructor(V.length + more.length * c); L.set(V); more.forEach(([q, s], i) => { for (let e = 0; e < c; e++) L[V.length + i * c + e] = V[q * c + e]; if (k === 'uv') L[V.length + i * c] += Math.sign(s) * 0.9 * P[q * 3 + 1]; }); at[k][0] = L; }
+  return out;
 }
 
 // ---- solid things of our own: rock and tea --------------------------------------------------------------------------------------
@@ -113,10 +117,12 @@ export class Heap {
   // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners. half: from HALF metres on only every second row of corners is used
   grid(ni, nj, at, x = null, lv = 0, half = false) {
     const G = []; let xm = 0, zm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); zm += p[2] / (ni * nj); } const b = this.bin(x ?? xm, lv, zm), n = b.P.length / 3;
-    for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); b.za = Math.min(b.za, p[2]); b.zb = Math.max(b.zb, p[2]); }
+    for (const p of G) { if (p.length > 8) (this.ask ||= []).push([b.C, b.C.length, p[8], p[9], p[10]]); b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); b.za = Math.min(b.za, p[2]); b.zb = Math.max(b.zb, p[2]); }
     const none = (k) => this.fade && G[k][6] > 0.985; for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k; if (none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); }
     for (let i = 0; i < ni - 1;) { const e = half ? Math.min(ni - 1, i + (ni - 1 - i === 3 ? 1 : 2)) : i + 1; for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k, r = n + e * nj + j; if (!half && none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.J.push(q, r, q + 1, r, r + 1, q + 1); } i = e; } return this;
   }
+  // the turf on a rock has the light of the ground it grows from. lit(x, z) → [share of sun, light]
+  light(lit) { for (const [C, k, x, z, t] of this.ask || []) { const [a, l] = lit(x, z); C[k] = lerp(C[k], a, t); C[k + 2] = lerp(C[k + 2], l, t); } this.ask = null; return this; }
   build() {
     const L = [...this.L.values()].filter((b) => b.I.length).map((b) => ({ a: b.xa, b: b.xb, c: b.za, d: b.zb, by: b.at, lv: b.lv, I: b.I, less: b.J.length < b.I.length ? [[HALF, b.J]] : null, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })); for (const p of L) this.tris += p.I.length / 3;
     if (L.length) sight(this.world, this.name, this.material, this.order, L, { reach: this.reach, fine: this.fine, mirror: this.mirror }); this.L.clear(); return this;
@@ -132,20 +138,22 @@ export const crag = (u, v, seed = 1) => { const f = (k, s, t, o) => { const [p, 
 
 // A wall of rock along a path [[x, z] …] on the ground; what is seen lies on its right hand when walking along it. y0, y1: (x, z, s) → foot and top.
 // back: how far the top leans back for every metre of height, cap: metres of moss and grass that lie on the top behind the edge, sill(x, z): the height where they end (the ground there)
-export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0, cap = 1.4, sill = null, lift = null, lv = 0 } = {}) {
+export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0, cap = 1.4, sill = null, lift = null, lv = 0, lip = 0.3 /* metres by which the upper edge is rounded and grass hangs over it (not where `lift` is 0) */ } = {}) {
   const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], ni = Math.max(2, Math.round(len / du) + 1), sun = heap.world.sun;
   const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])), a = path[k - 1], b = path[k]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; }, dir = (s) => { const a = pos(Math.max(0, s - 1.6)), b = pos(Math.min(len, s + 1.6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
   const col = []; let hmax = 0; for (let i = 0; i < ni; i++) { const s = len * i / (ni - 1), [x, z] = pos(s), [nx, nz] = dir(s), a = y0(x, z, s), b = Math.max(a + 0.4, y1(x, z, s)); hmax = Math.max(hmax, b - a); col.push([s, x, z, nx, nz, a, b]); }
   const nf = Math.max(3, Math.round(hmax / dv) + 1), nj = nf + 3, P = [], D = [], R = []; for (const [s, x, z, nx, nz, a, b] of col) {
-    let way = a, last = null; for (let j = 0; j < nj; j++) {
-      const f = Math.min(1, j / (nf - 1)), c = j < nf ? 0 : [0.22, 0.6, 1][j - nf] * cap, y = lerp(a, b, f), k = rough * crag(s, y, seed) * smoothstep(0, 0.10, f + 0.02) * (soft ? smoothstep(1, 1 - soft, f) : 1), o = k * (c ? 1 - c / cap : 1) - back * (y - a) - c, X = x + nx * o, Z = z + nz * o;
-      const q = [X, c ? (j === nj - 1 ? (sill ? sill(X, Z) : b + 0.05) : lerp(b, sill ? sill(x + nx * (-back * (b - a) - cap), z + nz * (-back * (b - a) - cap)) : b, c / cap) + (0.10 + 0.13 * noise2(s / 1.3, c * 2, seed + 4)) * (lift ? lift(x, z) : 1)) : y, Z]; if (c) way += Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]); else way = y + 0.25 * k; last = q; P.push(q); D.push(k); R.push(way);
+    const L = lift ? lift(x, z) : 1, e = L * lip * (1 + 0.8 * noise2(s / 0.9, seed, 6)); let way = a, last = null; for (let j = 0; j < nj; j++) {
+      const f = Math.min(1, j / (nf - 1)), c = j < nf ? 0 : [0.22, 0.6, 1][j - nf] * cap, y = lerp(a, b, f), k = rough * crag(s, y, seed) * smoothstep(0, 0.10, f + 0.02) * (soft ? smoothstep(1, 1 - soft, f) : 1), o = k * (c ? 1 - c / cap : 1) - back * (y - a) - c - e * (c ? 1 - c / cap : smoothstep(1.5, 0, b - y) ** 2), X = x + nx * o, Z = z + nz * o;
+      const q = [X, c ? (j === nj - 1 ? (sill ? sill(X, Z) : b + 0.05) : lerp(b, sill ? sill(x + nx * (-back * (b - a) - cap), z + nz * (-back * (b - a) - cap)) : b, c / cap) + (0.10 + 0.13 * noise2(s / 1.3, c * 2, seed + 4)) * (lift ? lift(X, Z) : 1)) : y, Z]; if (c) way += Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]); else way = y + 0.25 * k; last = q; P.push(q); D.push(k); R.push(way);
     } }
+  // the picture runs along the rock as it is, not along its path: where a corner opens like a fan the columns stand further apart (there it was drawn out to streaks). The coarser form keeps the places of the finer one
+  const W = [[0, 0]]; for (let i = 1; i < ni; i++) { let d = 0; for (let j = 0; j < nf; j++) { const a = P[i * nj + j], b = P[i * nj - nj + j]; d += Math.hypot(a[0] - b[0], a[2] - b[2]) / nf; } W.push([col[i][0], W[i - 1][1] + d]); } if (lv !== 2 || !heap.arc) heap.arc = W; const arc = (s) => { const Q = heap.arc; let k = 1; while (k < Q.length - 1 && Q[k][0] < s) k++; return lerp(Q[k - 1][1], Q[k][1], clamp01((s - Q[k - 1][0]) / (Q[k][0] - Q[k - 1][0]))); };
   const at = (i, j) => P[clamp(i, 0, ni - 1) * nj + clamp(j, 0, nj - 1)], A = V3(), B = V3(), N = V3();
   heap.grid(ni, nj, (i, j) => {
     const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), [s, , , nx, nz, y0_] = col[i]; A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(d[0] - c[0], d[1] - c[1], d[2] - c[2]); N.crossVectors(B, A).normalize(); if (N.x * nx + N.z * nz < 0 && Math.abs(N.y) < 0.95) N.negate(); if (N.y < 0 && j >= nf - 1) N.negate();
-    const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, top = j >= nf, ao = top ? 1 : clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = top ? 1 : smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h) * 0.9 + 0.05, wet = dark ? dark(p[0], p[1], p[2], s) : 0;
-    return [p[0], p[1], p[2], s + 0.3 * Math.min(p[1], col[i][6]), R[i * nj + j], smoothstep(-0.10, 0.45, l), g, (0.62 + 0.62 * clamp01(l)) * ao * lerp(bright, 0.92, smoothstep(0.35, 0.75, g)) * (1 - 0.45 * wet)];
+    const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, top = j >= nf, ao = top ? 1 : clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = top ? 1 : smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h) * 0.9 + 0.05, wet = dark ? dark(p[0], p[1], p[2], s) : 0, L = lift ? lift(col[i][1], col[i][2]) : 1, turf = top ? 1 : Math.max(g, lip * 3 * L * smoothstep(0.95, 0.05, col[i][6] - p[1] + 0.5 * noise2(s / 0.7, 2.2, seed + 6))), q = P[i * nj + nj - 1];
+    const v = [p[0], p[1], p[2], arc(s) + 0.3 * Math.min(p[1], col[i][6]), R[i * nj + j], smoothstep(-0.10, 0.45, l), clamp01(turf), (0.62 + 0.62 * clamp01(l)) * ao * lerp(bright, 0.92, smoothstep(0.35, 0.75, turf)) * (1 - 0.45 * wet)]; if (top || (L && j === nf - 1)) v.push(q[0] - 0.5 * nx, q[2] - 0.5 * nz, top ? 0.9 : 0.6); return v;
   }, pos(len / 2)[0], lv); return heap;
 }
 
