@@ -100,7 +100,8 @@ export const TRICK_POSES = {
   tabletop: {
     bike(B, s, k, e) { B.roll -= 1.049 * e; B.yaw += 0.407 * e; B.pitch += 0.068 * e; B.bar += 0.283 * e; B.dx -= 0.003 * e; B.dy += 0.139 * e; B.dz += 0.038 * e; B.crank -= 0.449 * e; },
     body(P, B, s, k, e) {
-      k.hips(-0.317, 0.692, e); P.hips.z = lerp(P.hips.z, 0.003, e); k.pitch(0.564, 0.84, e); P.torsoRoll -= 0.443 * e; P.torsoYaw -= 0.093 * e; P.hipRoll -= 0.558 * e; P.hipYaw += 0.03 * e; P.headPitch = lerp(P.headPitch, 0.214, e); P.headYaw -= 0.199 * e; P.headRoll -= 0.34 * e; /* (the head makes room for the upper arm) */
+      const q = Math.sin(e * Math.PI);      // on the way the bar wanders to the left and its right end comes up to the shoulder: he stands up, turns and leans with it, so that both hands stay in sight
+      k.hips(-0.317, 0.692, e); P.hips.y += (0.12 - 0.25 * k.short) * q; P.hips.z = lerp(P.hips.z, 0.003, e) - 0.06 * q; k.pitch(0.564, 0.84, e); P.torsoYaw += 0.35 * q; P.torsoRoll -= 0.30 * e + 0.30 * q; P.torsoYaw -= 0.093 * e; P.hipRoll -= 0.558 * e; P.hipYaw += 0.03 * e; P.headPitch = lerp(P.headPitch, 0.214, e); P.headYaw -= 0.199 * e; P.headRoll -= 0.34 * e; /* (the head makes room for the upper arm) */
       k.pole(P.kneeR, 1, 0.519, 0.576, e); k.pole(P.kneeL, 1, -0.127, -0.639, e); k.pole(P.elbowR, -0.4, 0.502, 0.879, e); k.pole(P.elbowL, -0.4, 0.225, -1.119, e);
     },
   },
