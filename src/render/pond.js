@@ -26,15 +26,20 @@ export const drops = () => once('drops', () => {
   return picture(d, N, N);
 });
 
-// Mud. lumps: 2 pi metres, red, green: slope along and across (x 0.42), blue: how the water has eaten into the edge. ruts: the tracks of the tyres, 50.265 m along and from RUTS.z0 to z0 + RUTS.w across,
+// Mud. lumps: 2 pi metres, red, green: slope along and across (x 0.42), blue: hollows in which water stands, alpha: how the edge of the mud is frayed. ruts: the tracks of the tyres, 50.265 m along and from RUTS.z0 to z0 + RUTS.w across,
 // red: how deep, green: slope across (d q 15, x 0.55), blue: distance from the middle of the nearest track (x 5 / m)
 export const RUTS = { z0: -3, w: 4 };
+// (a height field like kneaded earth: clods of many sizes, a little longer along the trail than across, and between them hollows where the water has laid the mud smooth. A few regular waves looked like fish scales)
+// Noise without a grid: random numbers, blurred three times with a window of 2 a + 1 by 2 b + 1 points that goes on at the other side; mean 0, spread 1
+const cloud = (N, a, b, r) => {
+  let A = Float32Array.from({ length: N * N }, () => r() - 0.5), B = new Float32Array(N * N);
+  for (let k = 0; k < 6; k++) { const w = k & 1 ? b : a, p = k & 1 ? N : 1, q = k & 1 ? 1 : N; for (let l = 0; l < N; l++) { let t = 0; const o = l * q; for (let i = -w; i <= w; i++) t += A[o + ((i + N) % N) * p]; for (let i = 0; i < N; i++) { B[o + i * p] = t; t += A[o + ((i + w + 1) % N) * p] - A[o + ((i - w + N) % N) * p]; } } [A, B] = [B, A]; }
+  let m = 0, v = 0; for (const x of A) m += x; m /= A.length; for (const x of A) v += (x - m) ** 2; v = 1 / Math.sqrt(v / A.length); for (let i = 0; i < A.length; i++) A[i] = (A[i] - m) * v; return A;
+};
 export const lumps = () => once('lumps', () => {
-  const N = 256, d = new Uint8Array(N * N * 4), { sin, cos } = Math, k = TAU / N, ax = [11, -6, 17, 3], az = [4, 13, -8, 20], bx = [27, -22, 39, -9], bz = [13, 29, -17, 47], ka = [0.0088, 0.0070, 0.0053, 0.0050], kb = [0.0033, 0.0027, 0.0023, 0.0021], wa = [2, 2, 3, 2];
-  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
-    const x = i * k, z = j * k, a = ax.map((q, n) => cos(q * x + az[n] * z + 1.8 * sin((n & 1 ? x : z) * wa[n]))); let u = 0, v = 0; for (let n = 0; n < 4; n++) { const e = cos(bx[n] * x + bz[n] * z + 1.7 * a[(n + 3) & 3]); u += a[n] * ax[n] * ka[n] + e * bx[n] * kb[n]; v += a[n] * az[n] * ka[n] + e * bz[n] * kb[n]; }
-    d[o] = sig(u / 0.42); d[o + 1] = sig(v / 0.42); d[o + 2] = sig(sin(6 * x + 2 * sin(5 * z)) * sin(8 * z + 1.75 * sin(5 * x))); d[o + 3] = 255;
-  }
+  const N = 256, n = N * N, d = new Uint8Array(n * 4), r = rng(2207), H = new Float32Array(n), A = cloud(N, 13, 8, r), B = cloud(N, 5, 4, r), C = cloud(N, 2, 2, r), D = cloud(N, 1, 1, r), E = cloud(N, 9, 7, r), m = (2 * TAU) / N, low = (o) => step(0.35, -1.0, A[o] + 0.35 * B[o]);
+  for (let o = 0; o < n; o++) H[o] = (0.0170 * A[o] + 0.0105 * B[o] + (0.0052 * C[o] + 0.0022 * D[o]) * (0.5 + 0.5 * step(-1, 1, E[o]))) * (1 - 0.85 * low(o));
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) { const l = j * N, u = (H[l + ((i + 1) % N)] - H[l + ((i + N - 1) % N)]) / m, v = (H[((j + 1) % N) * N + i] - H[((j + N - 1) % N) * N + i]) / m; d[o * 4] = sig(u / 0.42); d[o * 4 + 1] = sig(v / 0.42); d[o * 4 + 2] = byte(0.5 - 0.22 * (A[o] + 0.35 * B[o])); d[o * 4 + 3] = byte(0.5 + 0.13 * E[o] + 0.075 * B[(o + n / 2) % n] + 0.055 * C[(o + n / 3 | 0) % n]); }
   return picture(d, N, N);
 });
 export const ruts = () => once('ruts', () => {
