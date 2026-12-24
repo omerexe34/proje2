@@ -4,14 +4,14 @@
 // chest: hafif yaris zirh retro; neck: karbon; knee: hafif sert uzun; elbow: hafif sert; pack: kucuk; nothing = taken off. colors.Knee / colors.Elbow may
 // replace Pads for one of the two. The kit holds every item once per rider, fitted to that rider's clothes. One draw call for the chest protector's
 // paint, one for each texture of the small items (every vertex knows its slot) and one for the black trim, if any.
-// While gear is worn the clothes are pressed flat below it, a braid (rig.tail) stays on top of it and a rider's own knee pads turn into a dark sleeve; all of
-// this is undone when the gear comes off. Call it after the PAINT_ materials of the rider have been painted. A newer call overtakes one that is still loading.
+// While gear is worn the clothes are pressed flat below plates and end inside the rims of knee and elbow guards, a braid (rig.tail) stays on top of it and a rider's own knee pads are taken off; all
+// of this is undone when the gear comes off. Call it after the PAINT_ materials of the rider have been painted. A newer call overtakes one that is still loading.
 import * as THREE from 'three';
 import { loadGLB } from '../core/assets.js';
 import { applyPaint } from './paint.js';
 import { heroShade } from './hero.js';
 
-const DARK = ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'], IVORY = '#ece9df', SLEEVE = ['#1d2024', '#1d2024', '#2a2e33', '#2a2e33'], SLOTS = ['Neck', 'Knee', 'Elbow', 'Pack'];
+const DARK = ['#23272c', '#3a4148', '#8b949c', '#f4f4f0'], IVORY = '#ece9df', SLOTS = ['Neck', 'Knee', 'Elbow', 'Pack'];
 const V = () => new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
 
 // A joint half way between the two bones of a bent limb: it turns half as far as the lower bone, so cups stay on the kneecap and do not shrink
@@ -47,20 +47,6 @@ function metres(g) {
   g.setAttribute('position', new THREE.BufferAttribute(M, 3)); g.boundingBox = g.boundingSphere = null; return g;
 }
 
-// A plate is stiff: its sides stay on the ribs and do not go out with the arm (they stood off like wings and drew the shirt out with them); what belongs to the collar bone too,
-// the straps over the shoulder and the cups on it, keeps following the arm
-function stiff(g, names) {
-  if (g.userData.stiff) return g; g.userData.stiff = true;
-  const J = g.attributes.skinIndex, W = g.attributes.skinWeight, arm = names.map((n) => /^(upperArm|foreArm|elbow)/.test(n)), clav = names.map((n) => n.startsWith('clav'));
-  for (let i = 0; i < W.count; i++) {
-    let a = 0, c = 0, all = 0, top = -1, best = 0, left = 255; for (let k = 0; k < 4; k++) { const j = J.getComponent(i, k), v = W.getComponent(i, k); all += v; if (arm[j]) a += v; else { if (clav[j]) c += v; if (v > best) { best = v; top = k; } } }
-    const keep = Math.min(1, c / (0.19 * all)); if (!a || keep === 1 || top < 0) continue; const grow = (all - a * keep) / (all - a);
-    for (let k = 0; k < 4; k++) if (k !== top) { const v = Math.round(W.getComponent(i, k) / all * (arm[J.getComponent(i, k)] ? keep : grow) * 255); left -= v; W.setComponent(i, k, v / 255); }
-    W.setComponent(i, top, left / 255);
-  }
-  return g;
-}
-
 function join(list, material, skeleton, name) {
   let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), color: new Uint8Array(nv * 4), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4) }, slot = new Uint8Array(nv), I = new Uint16Array(ni); let v = 0, k = 0;
@@ -76,7 +62,7 @@ const wall = (C, X, i) => C?.itemSize === 4 && Math.min(C.getW(X[i]), C.getW(X[i
 // edge), so no fold can come through the plates in any pose
 async function follow(o, vest, names, fixed, go) {
   const A = raw(o).attributes, P = A.position, N = A.normal, J = A.skinIndex, W = A.skinWeight, nb = o.skeleton.bones.length, nn = names.length, neck = o.skeleton.bones.findIndex((b) => b.name === 'neck'), at = names.map((n) => o.skeleton.bones.findIndex((b) => b.name === n)), I = new Uint8Array(P.count * 4), S = new Uint8Array(P.count * 4);
-  const C = 0.075, NEAR = 0.065, FAR = 0.058, grid = new Map(), seen = new Set(), T = [], M = [], a = V(), b = V(), c = V(), n = V(), p = V(), key = (x, y, z, s) => (Math.floor(x / s) + 512) * 1048576 + (Math.floor(y / s) + 512) * 1024 + Math.floor(z / s) + 512;
+  const C = 0.08, NEAR = 0.065, FAR = 0.066, grid = new Map(), seen = new Set(), T = [], M = [], a = V(), b = V(), c = V(), n = V(), p = V(), key = (x, y, z, s) => (Math.floor(x / s) + 512) * 1048576 + (Math.floor(y / s) + 512) * 1024 + Math.floor(z / s) + 512;
   for (const { g } of vest) { const Q = g.attributes, X = g.index.array, si = Q.skinIndex, sw = Q.skinWeight;                  // samples of the plates, at most one per 13 mm and direction
     for (let i = 0; i < X.length; i += 3) { if (wall(Q.color, X, i)) continue; a.fromBufferAttribute(Q.position, X[i]); b.fromBufferAttribute(Q.position, X[i + 1]); c.fromBufferAttribute(Q.position, X[i + 2]); n.fromBufferAttribute(Q.normal, X[i]).add(p.fromBufferAttribute(Q.normal, X[i + 1])).add(p.fromBufferAttribute(Q.normal, X[i + 2])).normalize(); const k = Math.min(6, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.014))), dir = Math.round(n.x) * 9 + Math.round(n.y) * 3 + Math.round(n.z) + 13;
       for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); const once = key(p.x, p.y, p.z, 0.013) * 32 + dir; if (seen.has(once)) continue; seen.add(once); const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z, C), m = M.length; (grid.get(h) || grid.set(h, []).get(h)).push(j); for (let q = 0; q < nn; q++) M.push(0);
@@ -84,19 +70,19 @@ async function follow(o, vest, names, fixed, go) {
   const near0 = [], cells = new Set();                                     // the collar stays where it is, and the shirt beside it goes over softly from the one to the other: else it bunches up below the collar
   for (let i = 0; i < P.count; i++) if (fixed(i)) { const h = key(P.getX(i), P.getY(i), P.getZ(i), 0.014); if (!cells.has(h)) { cells.add(h); near0.push(P.getX(i), P.getY(i), P.getZ(i)); } }
   const beside = (x, y, z) => { let d = 1; for (let k = 0; k < near0.length; k += 3) d = Math.min(d, (x - near0[k]) ** 2 + (y - near0[k + 1]) ** 2 + (z - near0[k + 2]) ** 2); return Math.min(1, Math.max(0, (Math.sqrt(d) - 0.012) / 0.040)); };
-  const w = new Float32Array(nb), m = new Float32Array(nn), twin = new Map();
+  const w = new Float32Array(nb), m = new Float32Array(nn), twin = new Map(), limb = o.skeleton.bones.map((b) => /^(upperArm|foreArm|hand)/.test(b.name));
   for (let i = 0; i < P.count; i++) { if (!(i & 255) && !(await go())) return null; const place = Math.round(P.getX(i) * 5e3) * 1e9 + Math.round(P.getY(i) * 5e3) * 4e4 + Math.round(P.getZ(i) * 5e3), t = twin.get(place); if (t !== undefined) { I.copyWithin(i * 4, t * 4, t * 4 + 4); S.copyWithin(i * 4, t * 4, t * 4 + 4); continue; } twin.set(place, i);       // the two sides of a seam stay together
-    let sum = 0, near = NEAR * NEAR; w.fill(0); m.fill(0); for (let k = 0; k < 4; k++) w[J.getComponent(i, k)] += W.getComponent(i, k); const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
-    if (!fixed(i)) for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(x0 + q * C, y0 + r * C, z0 + s * C, C)); if (L) for (const j of L) { const x = x0 - T[j], y = y0 - T[j + 1], z = z0 - T[j + 2], d = x * T[j + 3] + y * T[j + 4] + z * T[j + 5]; if (d > FAR || d < -0.1) continue; const l = x * x + y * y + z * z - d * d; if (l > NEAR * NEAR || T[j + 3] * nx + T[j + 4] * ny + T[j + 5] * nz < (d < -0.012 ? -0.3 : 0.35)) continue;
-      const g = 1 / (l + 2e-5) ** 2; near = Math.min(near, l); sum += g; for (let k = 0, e = j / 6 * nn; k < nn; k++) m[k] += g * M[e + k]; } }
-    if (sum > 0) { const f = Math.min(1, (NEAR - Math.sqrt(Math.max(near, 0))) / 0.047), e = beside(x0, y0, z0), g = f * f * (3 - 2 * f) * e * e * (3 - 2 * e) * Math.max(0, 1 - 3 * (w[neck] || 0)); let all = 0; for (let k = 0; k < nn; k++) if (at[k] >= 0) all += m[k]; if (all > 0) { for (let k = 0; k < nb; k++) w[k] *= 1 - g; for (let k = 0; k < nn; k++) if (at[k] >= 0) w[at[k]] += m[k] / all * g; } }
+    let sum = 0, near = NEAR * NEAR; w.fill(0); m.fill(0); for (let k = 0; k < 4; k++) w[J.getComponent(i, k)] += W.getComponent(i, k); const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); let arm = 0, low = 9; for (let k = 0; k < nb; k++) if (limb[k]) arm += w[k]; const far = FAR - 0.038 * arm;      // a sleeve that hangs beside the plate goes with the arm: single points of its hem that followed the plate stood out as black spikes
+    if (!fixed(i)) for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(x0 + q * C, y0 + r * C, z0 + s * C, C)); if (L) for (const j of L) { const x = x0 - T[j], y = y0 - T[j + 1], z = z0 - T[j + 2], d = x * T[j + 3] + y * T[j + 4] + z * T[j + 5]; if (d > far || d < -0.1) continue; const l = x * x + y * y + z * z - d * d; if (l > NEAR * NEAR || T[j + 3] * nx + T[j + 4] * ny + T[j + 5] * nz < (d < -0.012 ? -0.3 : 0.35)) continue;
+      const g = 1 / (l + 2e-5) ** 2; near = Math.min(near, l); low = Math.min(low, d); sum += g; for (let k = 0, e = j / 6 * nn; k < nn; k++) m[k] += g * M[e + k]; } }
+    if (sum > 0) { const f = Math.min(1, (NEAR - Math.sqrt(Math.max(near, 0))) / 0.047), e = beside(x0, y0, z0), g = f * f * (3 - 2 * f) * e * e * (3 - 2 * e) * Math.max(0, 1 - 3 * (w[neck] || 0)) * (1 - arm * (1 - Math.min(1, (far - low) / 0.014))); let all = 0; for (let k = 0; k < nn; k++) if (at[k] >= 0) all += m[k]; if (all > 0) { for (let k = 0; k < nb; k++) w[k] *= 1 - g; for (let k = 0; k < nn; k++) if (at[k] >= 0) w[at[k]] += m[k] / all * g; } }
     let left = 255, all = 0; const best = []; for (let k = 0; k < 4; k++) { let e = 0; for (let j = 1; j < nb; j++) if (w[j] > w[e]) e = j; best.push(e, Math.max(0, w[e])); all += Math.max(0, w[e]); w[e] = -1; }
     for (let k = 3; k >= 0; k--) { const v = k ? Math.round(best[k * 2 + 1] / all * 255) : left; left -= v; I[i * 4 + k] = best[k * 2]; S[i * 4 + k] = v; } }
   return [I, S];
 }
 
 // Loose clothes are pressed flat under the gear: every garment vertex above or just below a piece of gear moves beneath it (rest pose; the garment gets
-// its own copy of the positions, the undo functions are returned). When the leg bends, the trousers fold behind the knee and swell in front of it, so they go deeper there
+// its own copy of the positions, the undo functions are returned)
 const CELL = 0.03, ROOM = { Jersey: 0.006, Pads: 0.006, Pants: 0.006, Body: 0.011, Arms: 0.011 }, LAYERS = Object.keys(ROOM);
 // An arm has long triangles: where its sleeve was pressed flat (short sleeves below a shoulder cup and its strap) the skin would come through beside the pressed place. There the arm gets
 // thinner than the lowest cloth around it, seen from the bone
@@ -117,13 +103,13 @@ function broad(N, I, id, m) {
 }
 // The dent of a strap runs out softly into the shirt: no point stands higher above its neighbour than cloth can bend (slope), else single triangles stand upright beside the strap and
 // catch the light like crumpled paper. What a point needs to stay under the gear it keeps. Only shoulders and sleeves: below `low` the shirt hangs free and would be drawn up over the edge of the plates
-async function ease(D, I, id, A, m, low, go, slope = 0.36) {
+async function ease(D, I, id, A, m, low, go, M, slope = 0.36) {
   const X = new Float32Array(m * 3), E = [], Q = D.slice(), up = (y) => { const t = Math.min(1, Math.max(0, (y - low) / 0.06)); return t * t * (3 - 2 * t); }; for (let i = 0; i < A.count; i++) { const u = id[i] * 3; X[u] = A.getX(i); X[u + 1] = A.getY(i); X[u + 2] = A.getZ(i); }
   for (let i = 0; i < I.length; i += 3) { if (!(i % 1536) && !(await go())) return false; for (let c = 0; c < 3; c++) { const u = id[I[i + c]] * 3, w = id[I[i + (c + 1) % 3]] * 3; if (u >= w || Math.max(X[u + 1], X[w + 1]) <= low) continue;       // every edge inside the net comes once in each direction
     E.push(u, w, slope / Math.max(0.1, up(Math.min(X[u + 1], X[w + 1]))) * Math.hypot(X[u] - X[w], X[u + 1] - X[w + 1], X[u + 2] - X[w + 2])); } }
-  const len = (u) => Math.hypot(D[u], D[u + 1], D[u + 2]), keep = (u) => { const q = Math.hypot(Q[u], Q[u + 1], Q[u + 2]); if (q < 1e-5) return; const f = q - (D[u] * Q[u] + D[u + 1] * Q[u + 1] + D[u + 2] * Q[u + 2]) / q; if (f > 0) for (let k = 0; k < 3; k++) D[u + k] += Q[u + k] / q * f; };
-  for (let r = 0; r < 14; r++) { if (!(await go())) return false; let any = false; for (let j = 0; j < E.length; j += 3) { let u = E[j], w = E[j + 1], a = len(u), b = len(w); if (a > b) { [u, w] = [w, u]; [a, b] = [b, a]; } const t = b - E[j + 2]; if (t <= a + 2e-4) continue; any = true; for (let k = 0; k < 3; k++) D[u + k] = D[w + k] * t / b; keep(u); } if (!any) break; }
-  const S = new Float32Array(m * 3), W = new Uint16Array(m); for (let r = 0; r < 5; r++) { if (!(await go())) return false; S.set(D); W.fill(1); for (let j = 0; j < E.length; j += 3) { const u = E[j], w = E[j + 1]; for (let k = 0; k < 3; k++) { S[u + k] += D[w + k]; S[w + k] += D[u + k]; } W[u / 3]++; W[w / 3]++; } for (let u = 0; u < m; u++) { const f = up(X[u * 3 + 1]); if (f <= 0 || W[u] < 2) continue; for (let k = 0; k < 3; k++) D[u * 3 + k] += (S[u * 3 + k] / W[u] - D[u * 3 + k]) * f; keep(u * 3); } }
+  const len = (u) => Math.hypot(D[u], D[u + 1], D[u + 2]), keep = (u) => { const q = Math.hypot(Q[u], Q[u + 1], Q[u + 2]); if (q < 1e-5) return; const f = q - (D[u] * Q[u] + D[u + 1] * Q[u + 1] + D[u + 2] * Q[u + 2]) / q; if (f > 0) for (let k = 0; k < 3; k++) D[u + k] += Q[u + k] / q * f; }, roof = (u) => { const t = M[u / 3], l = len(u); if (t >= 0 && l > t) { const f = Math.max(t, Math.min(l, Math.hypot(Q[u], Q[u + 1], Q[u + 2]))) / l; for (let k = 0; k < 3; k++) D[u + k] *= f; } };
+  for (let r = 0; r < 14; r++) { if (!(await go())) return false; let any = false; for (let j = 0; j < E.length; j += 3) { let u = E[j], w = E[j + 1], a = len(u), b = len(w); if (a > b) { [u, w] = [w, u]; [a, b] = [b, a]; } const t = b - E[j + 2]; if (t <= a + 2e-4) continue; any = true; if (M[u / 3] >= 0 && t > M[u / 3] && a >= M[u / 3] - 1e-4) continue; for (let k = 0; k < 3; k++) D[u + k] = D[w + k] * t / b; keep(u); roof(u); } if (!any) break; }
+  const S = new Float32Array(m * 3), W = new Uint16Array(m); for (let r = 0; r < 5; r++) { if (!(await go())) return false; S.set(D); W.fill(1); for (let j = 0; j < E.length; j += 3) { const u = E[j], w = E[j + 1]; for (let k = 0; k < 3; k++) { S[u + k] += D[w + k]; S[w + k] += D[u + k]; } W[u / 3]++; W[w / 3]++; } for (let u = 0; u < m; u++) { const f = up(X[u * 3 + 1]); if (f <= 0 || W[u] < 2) continue; for (let k = 0; k < 3; k++) D[u * 3 + k] += (S[u * 3 + k] / W[u] - D[u * 3 + k]) * f; keep(u * 3); roof(u * 3); } }
   return true;
 }
 // The light follows the dent: every normal turns as far as the cloth around its point has turned
@@ -134,12 +120,65 @@ async function turn(N, I, id, A, D, m, go) {
   for (let i = 0; i < N.count; i++) { const u = id[i] * 3; if (!hot[id[i]]) { out[i * 3] = N.getX(i); out[i * 3 + 1] = N.getY(i); out[i * 3 + 2] = N.getZ(i); continue; } a.fromArray(G[0], u).normalize(); b.fromArray(G[1], u).normalize(); c.fromBufferAttribute(N, i); const d = a.dot(b); if (d < 0.99999 && d > -0.2) { const e = (c.x * (a.x + b.x) + c.y * (a.y + b.y) + c.z * (a.z + b.z)) / (1 + d), f = 2 * c.dot(a); c.set(c.x - (a.x + b.x) * e + b.x * f, c.y - (a.y + b.y) * e + b.y * f, c.z - (a.z + b.z) * e + b.z * f).normalize(); } c.toArray(out, i * 3); }
   return out;
 }
+// Knee and elbow guards are sleeves pulled over the limb: what lies between their two rims nobody sees. So cloth and skin are not pressed flat below them (the dent ran on beyond the rims, the guard
+// stood open like a bucket and the arm above it shrank to a stick) but end inside them: every point in there goes to the nearer rim, 3 mm into it and just below its edge, and takes over the bones of
+// the rim, so that both move as one in every pose; triangles that lie wholly inside are left out. Outside, wide cloth comes down to the rim in a soft bulge and skin is squeezed a little.
+const RING = 48, LIMB = { 1: ['thigh', 'shin', 'foot'], 2: ['upperArm', 'foreArm', 'hand'] };
+// The two ends of a guard: the bone they sit on (u) and all round it how far from the joint they are (v), how wide (r) and which bones carry them (w)
+function rims(rig, { g, slot, side }, names) {
+  const [far, mid, end] = LIMB[slot].map((n) => rig.rest[n + side].p), P = g.attributes.position, C = g.attributes.color, J = g.attributes.skinIndex, W = g.attributes.skinWeight, q = V(), nb = names.length, turn = Math.PI * 2;
+  const ends = [far, end].map((p) => {
+    const u = V().copy(p).sub(mid).normalize(), e = V().set(1, 0, 0), f = V(); e.addScaledVector(u, -e.dot(u)).normalize(); f.crossVectors(u, e); const all = []; let top = -9;
+    for (let i = 0; i < P.count; i++) { if (C && C.getW(i) < 0.5) continue; q.fromBufferAttribute(P, i).sub(mid); const v = q.dot(u); if (v < 0) continue; top = Math.max(top, v); q.addScaledVector(u, -v); all.push([(Math.atan2(q.dot(f), q.dot(e)) + turn) % turn, v, q.length(), i]); }
+    const best = []; for (const a of all) if (a[1] > top - 0.008) { const k = Math.floor(a[0] / turn * RING) % RING, b = best[k]; if (!b || a[1] > b[1] + 0.004 || (a[1] > b[1] - 0.004 && a[2] > b[2])) best[k] = a; }
+    const L = best.filter(Boolean), v = new Float32Array(RING), r = new Float32Array(RING), w = new Float32Array(RING * nb); if (L.length < 6) return null;
+    for (let k = 0; k < RING; k++) {
+      const a = k / RING * turn; let j = L.findIndex((x) => x[0] > a); const n = L.length, y = L[j < 0 ? 0 : j], x = L[j < 0 ? n - 1 : (j + n - 1) % n], gap = (y[0] - x[0] + turn) % turn || turn, t = ((a - x[0] + turn) % turn) / gap; v[k] = x[1] + (y[1] - x[1]) * t; r[k] = x[2] + (y[2] - x[2]) * t;
+      for (const [z, s] of [[x, 1 - t], [y, t]]) for (let c = 0; c < 4; c++) { const b = names[J.getComponent(z[3], c)], h = W.getComponent(z[3], c) * s, m = /^(knee|elbow)/.test(b) ? [LIMB[slot][0] + side, LIMB[slot][1] + side] : [b]; for (const o of m) { const i = names.indexOf(o); if (i >= 0) w[k * nb + i] += h / m.length; } }
+    }
+    for (let k = 0; k < RING; k++) { let all = 0; for (let i = 0; i < nb; i++) all += w[k * nb + i]; for (let i = 0; i < nb; i++) w[k * nb + i] /= all || 1; }
+    return { u, e, f, v, r, w };
+  });
+  return ends[0] && ends[1] ? { slot, side, at: mid, ends, bones: LIMB[slot].map((n) => n + side) } : null;
+}
+// Lays one garment into the guards: changes D (what is taken away from the places A), gives back which points are inside and which rim they go along with
+function tuck(o, guards, A, id, m, D, J, W) {
+  const bones = o.skeleton.bones.map((b) => b.name), cloth = o.name === 'Pants' || o.name === 'Jersey', T = { inside: new Uint8Array(m), rim: new Uint8Array(m), at: new Float32Array(m), by: new Float32Array(m), ends: [null], any: false }, q = V(), n = V(), done = new Uint8Array(m), near = [];
+  for (const G of guards) { const own = bones.map((b) => G.bones.includes(b)); done.fill(0);
+    for (let i = 0; i < A.count; i++) {
+      const u = id[i]; if (done[u]) continue; done[u] = 1; q.set(A.getX(i) - D[u * 3], A.getY(i) - D[u * 3 + 1], A.getZ(i) - D[u * 3 + 2]).sub(G.at); if (q.lengthSq() > 0.25) continue; let s = 0; for (let k = 0; k < 4; k++) if (own[J.getComponent(i, k)]) s += W.getComponent(i, k); if (s < 0.4) continue;
+      const a = q.dot(G.ends[0].u), b = q.dot(G.ends[1].u), E = G.ends[a > b ? 0 : 1], v = Math.max(a, b); n.copy(q).addScaledVector(E.u, -v); const r = n.length(); if (r > 0.2 || r < 1e-4) continue; const c = (Math.atan2(n.dot(E.f), n.dot(E.e)) / (Math.PI * 2) + 1) % 1 * RING, k = Math.floor(c) % RING, l = (k + 1) % RING, t = c - Math.floor(c), end = E.v[k] + (E.v[l] - E.v[k]) * t, x = v - end;
+      if (x < 0.13) near.push([u, E, c, r, x, E.r[k] + (E.r[l] - E.r[k]) * t, v, n.x / r, n.y / r, n.z / r]); } }
+  // a short sleeve that ends above the guard stays as it hangs; one that reaches into it is cloth like any other, and the skin lies deeper there
+  if (o.name === 'Jersey') for (const G of guards) for (const E of G.ends) { const hit = new Set(); for (const p of near) if (p[1] === E && p[4] < -0.008) hit.add(Math.floor(p[2] / 4)); E.sleeve = hit.size > 7; }
+  for (const [u, E, c, r, x, R, v, nx, ny, nz] of near) {
+    if (o.name === 'Jersey' && !E.sleeve) { const d = r - (R - 0.0012); if (x < 0.003 && d > 0) { D[u * 3] += nx * d; D[u * 3 + 1] += ny * d; D[u * 3 + 2] += nz * d; T.any = true; } continue; }
+    const deep = cloth ? 0.002 : o.name === 'Shoes' ? 0.006 : E.sleeve ? 0.006 : 0.0026, to = R - deep; if (o.name === 'Shoes' && x > 0) continue; let go = 0, up = 0;
+    if (x < 0.002) { T.inside[u] = 1; go = r - to; up = -0.003 - x; T.by[u] = 1; }
+    else { const wide = Math.abs(r - to), X = cloth ? Math.min(0.1, 0.034 + 1.25 * wide) : 0.024; if (x < X) go = (r - to) * (1 - x / X) ** (cloth ? 2.1 : 1.8); const t = Math.min(1, x / (cloth ? 0.075 : 0.04)); T.by[u] = Math.max(T.by[u], 1 - t * t * (3 - 2 * t)); }
+    if (!T.by[u] && !go) continue; T.any = true; let e = T.ends.indexOf(E); if (e < 0) e = T.ends.push(E) - 1; T.rim[u] = e; T.at[u] = c; D[u * 3] += nx * go - E.u.x * up; D[u * 3 + 1] += ny * go - E.u.y * up; D[u * 3 + 2] += nz * go - E.u.z * up;
+  }
+  return T.any ? T : null;
+}
+// The index without what is hidden inside the guards, for every list of the garment (lists.js), and the bones of the points at the rims
+function cutOut(old, id, T) {
+  const X = old.index.array, L = old.userData.lists, part = L ? Object.entries(L) : [['full', [0, X.length]]], out = new X.constructor(part.reduce((n, p) => n + p[1][1], 0)), to = {}; let n = 0;
+  for (const [name, [s, c]] of part) { const from = n; for (let i = s; i < s + c; i += 3) { if (T.inside[id[X[i]]] && T.inside[id[X[i + 1]]] && T.inside[id[X[i + 2]]]) continue; out[n++] = X[i]; out[n++] = X[i + 1]; out[n++] = X[i + 2]; } to[name] = [from, n - from]; }
+  return { index: out.slice(0, n), lists: L ? to : null, full: to.full };
+}
+function carried(o, names, id, T, J, W, nv) {
+  const bones = o.skeleton.bones.map((b) => b.name), at = names.map((n) => bones.indexOf(n)), nn = names.length, I = new Uint8Array(nv * 4), S = new Uint8Array(nv * 4), w = new Float32Array(bones.length);
+  for (let i = 0; i < nv; i++) { const u = id[i], g = T.by[u]; if (!g) { let left = 255, top = 0; for (let k = 0; k < 4; k++) { const v = Math.round(W.getComponent(i, k) * 255); I[i * 4 + k] = J.getComponent(i, k); S[i * 4 + k] = v; left -= v; if (v > S[i * 4 + top]) top = k; } S[i * 4 + top] += left; continue; }      // (together exactly 1: with 254/255 a point stays 1.2 m behind the rider at 300 m)
+    w.fill(0); for (let k = 0; k < 4; k++) w[J.getComponent(i, k)] += W.getComponent(i, k) * (1 - g); const E = T.ends[T.rim[u]], c = T.at[u], a = Math.floor(c) % RING, b = (a + 1) % RING, t = c - Math.floor(c); for (let k = 0; k < nn; k++) if (at[k] >= 0) w[at[k]] += (E.w[a * nn + k] * (1 - t) + E.w[b * nn + k] * t) * g;
+    let left = 255, all = 0; const best = []; for (let k = 0; k < 4; k++) { let e = 0; for (let j = 1; j < w.length; j++) if (w[j] > w[e]) e = j; best.push(e, Math.max(0, w[e])); all += Math.max(0, w[e]); w[e] = -1; } for (let k = 3; k >= 0; k--) { const v = k ? Math.round(best[k * 2 + 1] / all * 255) : left; left -= v; I[i * 4 + k] = best[k * 2]; S[i * 4 + k] = v; } }
+  return [I, S];
+}
 const PRESSED = new Map(), RAW = new WeakMap(), raw = (o) => RAW.get(o.geometry) || o.geometry;                      // the clothes as they were sewn, also while they are pressed
 // Gives back a function that puts the pressed clothes on (and gives back the undo functions), or null when go() says that nobody wants them any more
-async function press(rig, list, what, vest, names, go) {
+async function press(rig, list, limbs, what, vest, names, go) {
   // Worn before: the clothes are laid out as last time, without calculating (another colour, trying things on and off)
-  const cloth = []; rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) cloth.push(o); }); const mark = `${what}|${cloth.map((o) => raw(o).uuid).join()}`, known = PRESSED.get(mark), memo = new Map(), lay = (M) => () => cloth.filter((o) => M.has(o.name)).map((o) => put(o, M.get(o.name)));
-  const put = (o, B) => { const old = o.geometry, G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.userData = old.userData; G.setDrawRange(old.drawRange.start, old.drawRange.count); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; G.setAttribute('position', new THREE.BufferAttribute(B, 3)); if (B.normal) G.setAttribute('normal', new THREE.BufferAttribute(B.normal, 3)); if (B.skin) { G.setAttribute('skinIndex', new THREE.BufferAttribute(B.skin[0], 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(B.skin[1], 4, true)); } RAW.set(G, old); o.geometry = G; return () => { if (o.geometry === G) o.geometry = old; G.dispose(); }; };
+  const cloth = []; rig.root.traverse((o) => { if (o.isSkinnedMesh && (o.name in ROOM || o.name === 'Shoes') && o.visible) cloth.push(o); }); const guards = limbs.map((e) => rims(rig, e, names)).filter(Boolean), knees = guards.some((G) => G.slot === 1); const mark = `${what}|${cloth.map((o) => raw(o).uuid).join()}`, known = PRESSED.get(mark), memo = new Map(), lay = (M) => () => cloth.filter((o) => M.has(o.name)).map((o) => put(o, M.get(o.name)));
+  const put = (o, B) => { const old = o.geometry, G = new THREE.BufferGeometry(); for (const k in old.attributes) G.setAttribute(k, old.attributes[k]); G.setIndex(old.index); G.userData = old.userData; G.setDrawRange(old.drawRange.start, old.drawRange.count); G.morphAttributes = old.morphAttributes; G.morphTargetsRelative = old.morphTargetsRelative; G.setAttribute('position', new THREE.BufferAttribute(B, 3)); if (B.normal) G.setAttribute('normal', new THREE.BufferAttribute(B.normal, 3)); if (B.skin) { G.setAttribute('skinIndex', new THREE.BufferAttribute(B.skin[0], 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(B.skin[1], 4, true)); } if (B.cut) { G.setIndex(new THREE.BufferAttribute(B.cut.index, 1)); if (B.cut.lists) G.userData = { ...old.userData, lists: B.cut.lists }; G.setDrawRange(...(B.cut.lists?.[o.userData.list || 'full'] || B.cut.full)); } RAW.set(G, old); o.geometry = G; return () => { if (o.geometry === G) o.geometry = old; G.dispose(); }; };
   if (known) { PRESSED.delete(mark); PRESSED.set(mark, known); return lay(known); }
   const seenAt = new Set(), grid = new Map(), T = [], key = (x, y, z) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, a = V(), b = V(), c = V(), n = V(), p = V();
   // At most one sample per 5 mm and direction, however fine the triangles of the gear are
@@ -147,49 +186,63 @@ async function press(rig, list, what, vest, names, go) {
   for (const { g } of list) { if (!(await go())) return null; const P = g.attributes.position, N = g.attributes.normal, I = g.index.array;                // samples: corners and centres of the outward faces
     for (let i = 0; i < I.length; i += 3) { if (i % 1536 === 1533 && !(await go())) return null; if (wall(g.attributes.color, I, i)) continue; a.fromBufferAttribute(P, I[i]); b.fromBufferAttribute(P, I[i + 1]); c.fromBufferAttribute(P, I[i + 2]); n.fromBufferAttribute(N, I[i]).add(p.fromBufferAttribute(N, I[i + 1])).add(p.fromBufferAttribute(N, I[i + 2])).normalize(); const L = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), k = Math.min(12, Math.ceil(L / 0.012));
       for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { p.copy(a).multiplyScalar(1 - (u + v) / k).addScaledVector(b, u / k).addScaledVector(c, v / k); if (fine(p, n)) continue; const j = T.push(p.x, p.y, p.z, n.x, n.y, n.z) - 6, h = key(p.x, p.y, p.z); (grid.get(h) || grid.set(h, []).get(h)).push(j); } } }
-  const knee = rig.rest?.shinR?.p, moved = new Map(), garments = [], key3 = (x, y, z) => Math.round(x * 5e3) * 1e9 + Math.round(y * 5e3) * 4e4 + Math.round(z * 5e3);
-  rig.root.traverse((o) => { if (o.isSkinnedMesh && o.name in ROOM && o.visible) garments.push(o); });
-  for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { const base = ROOM[o.name], high = { Jersey: 0.036, Pads: 0.032 }[o.name] || 0.022, loose = o.name === 'Jersey' && vest.length ? (rig.rest?.neck?.p.y ?? 0) - 0.16 : -9, reach = { Jersey: 0.026, Pants: 0.02 }[o.name] || 0.013, old = raw(o), A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(), J = old.attributes.skinIndex, fixed = (i) => /^(tail|head)/.test(o.skeleton.bones[J.getX(i)].name), skin = o.name === 'Body' || o.name === 'Arms', wide = skin ? 2 : 1; let hit = false;
+  const moved = new Map(), garments = [], key3 = (x, y, z) => Math.round(x * 5e3) * 1e9 + Math.round(y * 5e3) * 4e4 + Math.round(z * 5e3);
+  garments.push(...cloth.filter((o) => !(knees && o.name === 'Pads')));
+  for (const o of garments.sort((x, y) => LAYERS.indexOf(x.name) - LAYERS.indexOf(y.name))) { if (o.name === 'Shoes' && !knees) continue; const base = ROOM[o.name] ?? 0.006, high = { Jersey: 0.036, Pads: 0.032 }[o.name] || 0.022, loose = o.name === 'Jersey' && vest.length ? (rig.rest?.neck?.p.y ?? 0) - 0.16 : -9, reach = { Jersey: 0.026, Pants: 0.02 }[o.name] || 0.013, old = raw(o), A = old.attributes.position, N = old.attributes.normal, id = new Int32Array(A.count), seen = new Map(), J = old.attributes.skinIndex, fixed = (i) => /^(tail|head)/.test(o.skeleton.bones[J.getX(i)].name), skin = o.name === 'Body' || o.name === 'Arms', wide = skin ? 2 : 1, roof = o.name === 'Jersey' && vest.length; let hit = false;
     for (let i = 0; i < A.count; i++) { const k = key3(A.getX(i), A.getY(i), A.getZ(i)); let j = seen.get(k); if (j === undefined) seen.set(k, j = seen.size); id[i] = j; }        // vertices that share a place move together
-    const m = seen.size, D = new Float32Array(m * 3), done = new Uint8Array(m), wideN = loose > -9 ? broad(N, old.index.array.subarray(0, old.userData.lists?.full[1]), id, m) : null;
-    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); if (wideN && p.y < loose) n.fromArray(wideN, u * 3); const room = base + (knee && o.name !== 'Jersey' ? 0.024 * Math.max(0, 1 - Math.max(0, Math.abs(p.y - knee.y) - 0.035) / 0.055) : 0); const over = p.y < loose ? 0.058 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
+    const m = seen.size, D = new Float32Array(m * 3), M = new Float32Array(m).fill(roof ? -1 : 9) /* the shirt right below a strap or a plate stays there: at most so deep (-1 = nothing above it) */, done = new Uint8Array(m), wideN = loose > -9 ? broad(N, old.index.array.subarray(0, old.userData.lists?.full[1]), id, m) : null;
+    for (let i = 0; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (done[u]) continue; done[u] = 1; if (fixed(i)) continue; p.fromBufferAttribute(A, i); n.fromBufferAttribute(N, i); if (wideN && p.y < loose) n.fromArray(wideN, u * 3); if (!T.length) continue; const room = base, over = p.y < loose ? 0.066 : high, agree = p.y < loose ? 0.3 : 0.5; let need = 0, dx = 0, dy = 0, dz = 0;      // a wide shirt below the collar bones is pressed in from further out
 
       for (let q = -1; q < 2; q++) for (let r = -1; r < 2; r++) for (let s = -1; s < 2; s++) { const L = grid.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)); if (L) for (const j of L) {
-        const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < agree) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (l > reach || d > over * (1 - l / reach) + 0.003 || d + room <= 0) continue;
+        const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < agree) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz, l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)); if (roof && l < 0.009 && d > -0.03) M[u] = Math.max(M[u], d + room + 0.002, 0); if (l > reach || d > over * (1 - l / reach) + 0.003 || d + room <= 0) continue;
         const w = 1 - l / reach, e = (d + room) * Math.min(1, w * 2.2); if (e > need) need = e; dx += nx * w; dy += ny * w; dz += nz * w; } }
       const f = need / (Math.hypot(dx, dy, dz) || 1); if (need > 0) { hit = true; D[u * 3] = dx * f; D[u * 3 + 1] = dy * f; D[u * 3 + 2] = dz * f; } }
-    if (!hit && !moved.size) continue; const I = old.index.array.subarray(0, old.userData.lists?.full[1]);
-    for (let r = 0; r < 3; r++) { const S = new Float32Array(m * 3), W = new Uint16Array(m); for (let i = 0; i < I.length; i += 3) for (let c = 0; c < 3; c++) { const u = id[I[i + c]], w = id[I[i + (c + 1) % 3]]; for (let q = 0; q < 3; q++) { S[u * 3 + q] += D[w * 3 + q]; S[w * 3 + q] += D[u * 3 + q]; } W[u]++; W[w]++; }
-      for (let u = 0; u < m; u++) { const k = 1 / (W[u] || 1), x = S[u * 3] * k, y = S[u * 3 + 1] * k, z = S[u * 3 + 2] * k; if (x * x + y * y + z * z > D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2) { D[u * 3] = x; D[u * 3 + 1] = y; D[u * 3 + 2] = z; } } }      // soft transition around the gear
-    // A long triangle of the shirt lies across a narrow strap although its corners are beside it: the middle of each triangle and of its long edges is pressed in as well
-    if (hit && o.name === 'Jersey') { const spot = (v, o) => { const u = id[v] * 3; o.set(A.getX(v) - D[u], A.getY(v) - D[u + 1], A.getZ(v) - D[u + 2]); }, h = CELL / 2, tri = [a, b, c];
-      for (let r = 0; r < 2; r++) for (let i = 0; i < I.length; i += 3) { if (i % 384 === 0 && !(await go())) return null; const ia = id[I[i]] * 3, ib = id[I[i + 1]] * 3, ic = id[I[i + 2]] * 3; if (!(D[ia] || D[ia + 1] || D[ia + 2] || D[ib] || D[ib + 1] || D[ib + 2] || D[ic] || D[ic + 1] || D[ic + 2])) continue; spot(I[i], a); spot(I[i + 1], b); spot(I[i + 2], c); n.copy(b).sub(a).cross(p.copy(c).sub(a)).normalize(); p.fromBufferAttribute(N, I[i]); if (n.dot(p) < 0.35) n.copy(p);        // a triangle that folded over would be pressed outwards
-        for (let e = 0; e < 4; e++) { if (e < 3) { const v = tri[e], w = tri[(e + 1) % 3]; if (v.distanceToSquared(w) < 2e-4) continue; p.copy(v).add(w).multiplyScalar(0.5); } else p.copy(a).add(b).add(c).multiplyScalar(1 / 3); let need = 0, dx = 0, dy = 0, dz = 0;
-          for (let q = 0; q < 8; q++) { const L = grid.get(key(p.x + (q & 1 ? h : -h), p.y + (q & 2 ? h : -h), p.z + (q & 4 ? h : -h))); if (L) for (const j of L) { const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < 0.5) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz; if (d > high || d + base * 0.5 <= 0) continue; const l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)) / 0.014; if (l > 1) continue; const w = 1 - l, m = (d + base * 0.5) * Math.min(1, w * 2.2); if (m > need) need = m; dx += nx * w; dy += ny * w; dz += nz * w; } }
-          if (need > 0) { const f = need / (Math.hypot(dx, dy, dz) || 1); for (let k = 0; k < 3; k++) if (e === 3 || k === e || k === (e + 1) % 3) { const u = k ? k === 1 ? ib : ic : ia, x = D[u] + dx * f, y = D[u + 1] + dy * f, z = D[u + 2] + dz * f; if (x * x + y * y + z * z > 0.0025) continue; D[u] = x; D[u + 1] = y; D[u + 2] = z; } spot(I[i], a); spot(I[i + 1], b); spot(I[i + 2], c); } } } }
-    if (hit && o.name === 'Jersey' && !(await ease(D, I, id, A, m, loose, go))) return null;
+    if (!hit && !moved.size && !guards.length) continue; const I = old.index.array.subarray(0, old.userData.lists?.full[1]);
+    for (let r = 0; r < (hit ? 3 : 0); r++) { const S = new Float32Array(m * 3), W = new Uint16Array(m); for (let i = 0; i < I.length; i += 3) for (let c = 0; c < 3; c++) { const u = id[I[i + c]], w = id[I[i + (c + 1) % 3]]; for (let q = 0; q < 3; q++) { S[u * 3 + q] += D[w * 3 + q]; S[w * 3 + q] += D[u * 3 + q]; } W[u]++; W[w]++; }
+      for (let u = 0; u < m; u++) { const k = 1 / (W[u] || 1), x = S[u * 3] * k, y = S[u * 3 + 1] * k, z = S[u * 3 + 2] * k; if ((M[u] < 0 || x * x + y * y + z * z < M[u] ** 2) && x * x + y * y + z * z > D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2) { D[u * 3] = x; D[u * 3 + 1] = y; D[u * 3 + 2] = z; } } }      // soft transition around the gear
+    // Between two plates the first push goes half way only (every plate draws in its own direction): each point is looked at again where it lies now. And a long triangle of the shirt lies across a narrow strap
+    // although its corners are beside it: the middle of each triangle and of its long edges is pressed in as well
+    if (hit && o.name === 'Jersey') { const spot = (v, o) => { const u = id[v] * 3; o.set(A.getX(v) - D[u], A.getY(v) - D[u + 1], A.getZ(v) - D[u + 2]); }, h = CELL / 2, tri = [a, b, c], one = new Int32Array(m); let need = 0, dx = 0, dy = 0, dz = 0, lim = high; for (let i = A.count - 1; i >= 0; i--) one[id[i]] = i;
+      const dig = () => { need = dx = dy = dz = 0; for (let q = 0; q < 8; q++) { const L = grid.get(key(p.x + (q & 1 ? h : -h), p.y + (q & 2 ? h : -h), p.z + (q & 4 ? h : -h))); if (L) for (const j of L) { const nx = T[j + 3], ny = T[j + 4], nz = T[j + 5]; if (nx * n.x + ny * n.y + nz * n.z < 0.5) continue; const x = p.x - T[j], y = p.y - T[j + 1], z = p.z - T[j + 2], d = x * nx + y * ny + z * nz; if (d > lim || d + base <= 0) continue; const l = Math.sqrt(Math.max(0, x * x + y * y + z * z - d * d)) / 0.014; if (l > 1) continue; const w = 1 - l, e = (d + base) * Math.min(1, w * 2.2); if (e > need) need = e; dx += nx * w; dy += ny * w; dz += nz * w; } } return need > 0 ? need / (Math.hypot(dx, dy, dz) || 1) : 0; };
+      for (let r = 0; r < 5; r++) { lim = r < 2 ? high : 0.012;
+        if (r === 2 && !(await ease(D, I, id, A, m, vest.length ? (rig.rest?.spine1?.p.y ?? 0) - 0.02 : loose, go, M))) return null;       // the soft slope around every dent draws the cloth along with it, sometimes out from under a plate: therefore more looks after it, for small ways only
+        for (let u = 0; u < m; u++) { if (!(u & 255) && !(await go())) return null; if (!(D[u * 3] || D[u * 3 + 1] || D[u * 3 + 2]) || fixed(one[u])) continue; spot(one[u], p); if (wideN && p.y < loose) n.fromArray(wideN, u * 3); else n.fromBufferAttribute(N, one[u]); const f = dig(); if (f) { D[u * 3] += dx * f; D[u * 3 + 1] += dy * f; D[u * 3 + 2] += dz * f; } }
+        for (let i = 0; i < I.length; i += 3) { if (i % 384 === 0 && !(await go())) return null; const ia = id[I[i]] * 3, ib = id[I[i + 1]] * 3, ic = id[I[i + 2]] * 3; if (!(D[ia] || D[ia + 1] || D[ia + 2] || D[ib] || D[ib + 1] || D[ib + 2] || D[ic] || D[ic + 1] || D[ic + 2])) continue; spot(I[i], a); spot(I[i + 1], b); spot(I[i + 2], c); n.copy(b).sub(a).cross(p.copy(c).sub(a)).normalize(); p.fromBufferAttribute(N, I[i]); if (n.dot(p) < 0.35) n.copy(p);        // a triangle that folded over would be pressed outwards
+        for (let e = 0; e < 4; e++) { if (e < 3) { const v = tri[e], w = tri[(e + 1) % 3]; if (v.distanceToSquared(w) < 2e-4) continue; p.copy(v).add(w).multiplyScalar(0.5); } else p.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+          const f = dig(); if (f) { for (let k = 0; k < 3; k++) if (e === 3 || k === e || k === (e + 1) % 3) { const u = k ? k === 1 ? ib : ic : ia, x = D[u] + dx * f, y = D[u + 1] + dy * f, z = D[u + 2] + dz * f; if (x * x + y * y + z * z > 0.0049) continue; D[u] = x; D[u + 1] = y; D[u + 2] = z; } spot(I[i], a); spot(I[i + 1], b); spot(I[i + 2], c); } } } } }
     for (let i = 0, last = -1; i < A.count; i++) { if (!(i & 255) && !(await go())) return null; const u = id[i]; if (u <= last || !moved.size) continue; last = u; if (fixed(i)) continue; p.fromBufferAttribute(A, i); let best = D[u * 3] ** 2 + D[u * 3 + 1] ** 2 + D[u * 3 + 2] ** 2, at = null, by = 0;      // what lies under a pressed layer goes down with it
       for (let q = -wide; q <= wide; q++) for (let r = -wide; r <= wide; r++) for (let s = -wide; s <= wide; s++) for (const e of moved.get(key(p.x + q * CELL, p.y + r * CELL, p.z + s * CELL)) || []) { const f = Math.min(1, 1.6 - Math.hypot(p.x - e[0], p.y - e[1], p.z - e[2]) / 0.028 / wide) * (wide > 1 ? 1.4 : 1); if (f <= 0) continue; const l = f * f * (e[3] ** 2 + e[4] ** 2 + e[5] ** 2); if (l > best) { best = l; at = e; by = f; } }
       if (at) { if (wide > 1) by = Math.max(by, Math.min(by, 1) * 0.026 / Math.hypot(at[3], at[4], at[5])); D[u * 3] = at[3] * by; D[u * 3 + 1] = at[4] * by; D[u * 3 + 2] = at[5] * by; } }
     if (skin && memo.has('Jersey')) sleeves(rig, A, D, id, memo.get('Jersey'), fixed);
     for (let i = 0, last = -1; i < A.count; i++) { const u = id[i]; if (u <= last) continue; last = u; const x = D[u * 3], y = D[u * 3 + 1], z = D[u * 3 + 2]; if (x * x + y * y + z * z < 1e-7) continue; p.fromBufferAttribute(A, i); const h = key(p.x, p.y, p.z); (moved.get(h) || moved.set(h, []).get(h)).push([p.x, p.y, p.z, x, y, z]); }
-    const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } if (o.name === 'Jersey') { B.normal = await turn(N, I, id, A, D, m, go); if (!B.normal) return null; } if (o.name === 'Jersey' && vest.length) if (!(B.skin = await follow(o, vest, names, fixed, go))) return null; memo.set(o.name, B); }
+    const G = guards.length ? tuck(o, guards, A, id, m, D, J, old.attributes.skinWeight) : null, cut = G && cutOut(old, id, G); if (!G && !hit && !moved.size) continue; if (!(await go())) return null;
+    const B = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { const u = id[i]; B[i * 3] = A.getX(i) - D[u * 3]; B[i * 3 + 1] = A.getY(i) - D[u * 3 + 1]; B[i * 3 + 2] = A.getZ(i) - D[u * 3 + 2]; } if (o.name === 'Jersey' || G) { B.normal = await turn(N, cut ? cut.index.subarray(cut.full[0], cut.full[0] + cut.full[1]) : I, id, A, D, m, go); if (!B.normal) return null; } if (o.name === 'Jersey' && vest.length) if (!(B.skin = await follow(o, vest, names, fixed, go))) return null;
+    if (G) { B.cut = cut; const S = B.skin && [new THREE.BufferAttribute(B.skin[0], 4), new THREE.BufferAttribute(B.skin[1], 4, true)]; B.skin = carried(o, names, id, G, S ? S[0] : J, S ? S[1] : old.attributes.skinWeight, A.count); }
+    memo.set(o.name, B); }
   PRESSED.set(mark, memo); if (PRESSED.size > 10) PRESSED.delete(PRESSED.keys().next().value); return lay(memo);
 }
 
 // A long braid lies on the back plate and the neck brace instead of running through them: before every step of the rider's own tail simulation its points
 // are moved out of the gear (profile of the back along the spine, measured in the rest pose, carried by the chest bone)
+const ALONG = [1, 0.35, 0.7], OFF = [0.045, 0.08, 0.2, 0.4], ASIDE = [0.03, 0.07, 0.2, 0.4], BACK = [16, 9, 2, 0];      // how far its points may stand off the back and to the side (m), how fast they come back to it (1/s): the upper part lies, the lower third swings
 function guardTail(rig, list) {
-  if (!rig.tail?.length || !list.length) return null; const STEP = 0.02, back = [], own = rig.updateTail, chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), p = V(), o = V(), root = V(), H = V(), GAP = 0.033;
-  for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); for (const j of [k - 1, k, k + 1]) back[j] = Math.min(back[j] ?? 0, P.getX(i)); } }
-  rig.updateTail = function (dt, wind) {
-    if (this.tailReady) { chest.updateWorldMatrix(true, false); W.multiplyMatrices(chest.matrixWorld, inv); M.copy(W).invert(); root.setFromMatrixPosition(this.tail[0].matrixWorld);
-      for (let k = 0; k < 3; k++) this.tl.forEach((t, i) => { const from = i ? this.tl[i - 1].p : root, L = this.rest[this.tail[i].name].len; if (k) { o.copy(t.p); p.copy(t.p).sub(from).setLength(L).add(from); t.o.add(p).sub(o); t.p.copy(p); }
-        p.copy(t.p).applyMatrix4(M); let x = back[Math.floor(p.y / STEP)] ?? 0; if (i) { H.copy(from).applyMatrix4(M); for (const y of [0.3, 0.65]) x = Math.min(x, back[Math.floor((H.y + (p.y - H.y) * y) / STEP)] ?? 0); }
-        if (x === 0 || Math.abs(p.z) > 0.15 || p.x < x - GAP) return; p.x = x - GAP; t.p.copy(p.applyMatrix4(W)); t.o.applyMatrix4(M).setX(x - GAP).applyMatrix4(W); }); }
-    own.call(this, dt, wind);
+  if (!rig.tail?.length || !list.length) return null; const STEP = 0.01, back = [], chest = rig.bones.chest, rest = rig.rest.chest, inv = new THREE.Matrix4().compose(rest.p, rest.q, ONE).invert(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), M0 = new THREE.Matrix4(), W0 = new THREE.Matrix4(), r = V();
+  for (const { g } of list) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getZ(i)) > 0.07 || P.getX(i) > rest.p.x) continue; const k = Math.floor(P.getY(i) / STEP); back[k] = Math.min(back[k] ?? 0, P.getX(i)); } }
+  for (let k = 1; k < back.length - 1; k++) back[k] ??= Math.min(back[k - 1] ?? 0, back[k + 1] ?? 0);
+  let lo = 0; while (lo < back.length - 1 && !back[lo]) lo++; const at = (y) => back[Math.max(lo, Math.min(back.length - 1, Math.floor(y / STEP)))], go = V(), o0 = V();
+  // The braid lies on the plate and does not stand off it: every joint half as far from it as the braid is thick, with some air; the middle of a piece may touch, and what is missing there is shared by both of its ends.
+  // Where it lies it rubs: the upper part goes with the back, the lower third swings.  (T: the points of the braid, root: where it leaves the head, k: which round of the step this is, last: the last one)
+  rig.tailGuard = (T, root, k, last, dt) => {
+    if (!k) { M0.copy(M); W0.copy(W); chest.updateWorldMatrix(true, false); W.multiplyMatrices(chest.matrixWorld, inv); M.copy(W).invert(); const a = W.elements, b = W0.elements; if (Math.abs(a[12] - b[12]) + Math.abs(a[13] - b[13]) > 1) { M0.copy(M); W0.copy(W); } } r.copy(root).applyMatrix4(M); for (const t of T) { t.p.applyMatrix4(M); if (!k) t.on = false; }
+    for (let i = 0; i < T.length; i++) { const t = T[i], p = t.p, q = i ? T[i - 1].p : r, j = Math.min(i, 3);
+      if (!k && BACK[j]) { const w = 1 - Math.exp(-BACK[j] * dt); go.set((at(p.y) - 0.019 - p.x) * w, (q.y - 0.95 * t.r.len - p.y) * w, (r.z - p.z) * w); p.add(go); t.o.add(go.applyMatrix4(W).sub(o0.setFromMatrixPosition(W))); }
+      p.x = Math.max(p.x, at(p.y) - OFF[j]); p.z = Math.max(r.z - ASIDE[j], Math.min(r.z + ASIDE[j], p.z)); if (i < 2) p.y = Math.min(p.y, q.y - 0.5 * t.r.len); }
+    for (let i = 0; i < T.length; i++) { const p = T[i].p, u = i > 0, q = u ? T[i - 1].p : r; if (Math.abs(p.z) > 0.15) continue;
+      for (const s of ALONG) { const x = back[Math.floor((q.y + (p.y - q.y) * s) / STEP)]; if (!x) continue; const out = x - (s < 1 ? 0.013 : 0.019) - q.x - (p.x - q.x) * s; if (out >= 0) continue; T[i].on = true;
+        if (s === 1) p.x += out; else if (u) { const w = out / (s * s + (1 - s) * (1 - s)); p.x += w * s; q.x += w * (1 - s); } else p.x += out / Math.max(s, 0.6); } }
+    for (let i = 0; i < T.length; i++) { const t = T[i], h = i < 2 ? 0.3 : 0.08; if (last && t.on) { t.o.applyMatrix4(M0); t.o.x = t.p.x; t.o.y += (t.p.y - t.o.y) * h; t.o.z += (t.p.z - t.o.z) * h; t.o.applyMatrix4(W0); } t.p.applyMatrix4(W); }
   };
-  return () => { delete rig.updateTail; };
+  return () => { rig.tailGuard = null; };
 }
 
 export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck, knee, elbow, pack, colors = {} } = {}, base = 'assets/') {
@@ -197,19 +250,18 @@ export async function wearBody(hero, { rider = hero.rider || 'kaan', chest, neck
   const find = (item) => kit.getObjectByName(`${item}__${rider}`) || kit.getObjectByName(`${item}__kaan`), want = []; if (chest) want.push(['chest_' + chest, -1]); if (neck) want.push([`neck_${neck}${chest ? '_over' : ''}`, 0]); for (const s of ['R', 'L']) { if (knee) want.push([`knee_${knee}_${s}`, 1]); if (elbow) want.push([`elbow_${elbow}_${s}`, 2]); } if (pack) want.push(['pack_' + pack, 3]);
   if (kit && S) await S.put('hero', want.map((w) => find(w[0])));       // the pictures of what is worn, before anything is taken off
   if (hero._bodyTurn !== turn) return null;                            // another call came in while the file was loading
-  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: slot < 0 ? stiff(metres(m.geometry), kit.userData.bones) : metres(m.geometry), slot: Math.max(slot, 0), mat: m.material, vest: slot < 0 }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
+  const big = [], small = [], black = [], src = {}, take = (item, slot) => { const o = find(item); if (!o) { console.warn('bodygear: no ' + item); return; } o.traverse((m) => { if (!m.isMesh) return; const b = m.material.name === 'M_Black', L = b ? black : slot < 0 ? big : small; L.push({ g: metres(m.geometry), slot: Math.max(slot, 0), mat: m.material, vest: slot < 0, side: /_([RL])$/.exec(item)?.[1] }); src[b ? 'black' : slot < 0 ? 'big' : 'small'] = m.material; }); };
   for (const w of want) take(...w);
   // The clothes are pressed while the old gear is still on, with a moment for the page every now and then (it is the longest calculation of the game: the workshop stood still for it)
   // A piece of work: 24 ms, or as long as the picture between two pieces takes, so that the new guard is never more than about twice as late
   let at = performance.now(), piece = 24; const go = async () => { const t = performance.now(); if (t - at > piece) { await new Promise((ok) => setTimeout(ok)); at = performance.now(); piece = Math.min(100, Math.max(24, at - t)); } return hero._bodyTurn === turn; };
-  const lay = kit && (await press(rig, [...big, ...small, ...black], want.map((w) => w[0]).join(), [...big, ...black.filter((e) => e.vest)], kit.userData.bones, go)); if (kit && !lay) return null;
+  const lay = kit && (await press(rig, [...big, ...small, ...black].filter((e) => !LIMB[e.slot]), small.filter((e) => LIMB[e.slot]), want.map((w) => w[0]).join(), [...big, ...black.filter((e) => e.vest)], kit.userData.bones, go)); if (kit && !lay) return null;
   hero._bodyGear?.(); hero._bodyGear = null;
   const shirt = []; rig.root.traverse((o) => { if (o.name === 'Jersey') shirt.push({ g: o.geometry }); });       // measured before the clothes are pressed flat
   if (!kit) { hero._bodyGear = guardTail(rig, shirt); return null; }
-  // a rider whose own knee guards are part of the leg keeps them as a dark sleeve, pressed flat under the new ones
+  // a rider's own knee guards make room for the new ones, which take hold of the trousers
   const back = [];
-  if (knee) rig.root.traverse((o) => { if (!o.isMesh || o.name !== 'Pads' || o.material.name !== 'PAINT_Pads') return; const u = applyPaint(o.material).userData.paint, was = SLEEVE.map((_, i) => u['c' + i].value.clone()), dark = new THREE.Color(SLEEVE[0]);
-    applyPaint(o.material, SLEEVE); back.push(() => { if (u.c0.value.equals(dark)) applyPaint(o.material, was); }); });
+  if (knee) rig.root.traverse((o) => { if (o.isMesh && o.name === 'Pads' && o.visible) { o.visible = false; back.push(() => { o.visible = true; }); } });
 
   // Shells and straps show their inside where they stand off the leg (seen from behind one looks into the top of a guard on a bent knee); their shadow stays the same
   const J = skeletonOf(rig), skeleton = J.get(kit.userData.bones), out = [], own = (m, name) => { const c = m.clone(); c.name = name; c.userData = {}; c.side = THREE.DoubleSide; c.shadowSide = THREE.BackSide; return c; }, col = (n) => colors[n] || (n === 'Knee' || n === 'Elbow' ? colors.Pads : null) || DARK;

@@ -305,10 +305,7 @@ def g_rocker():
     a, b = U1, U2_; X = lambda *p: [(b[0] + x, y) for x, y in p]; w = .0152      # x from the lower bolt; w: front edge
     bar = np.array([(a[0] + .0070, a[1] + .0134), *X((.0136, .3022), (w, .2955), (w, b[1] - .0030), (.0070, b[1] - .0128), (-.0128, b[1] - .0050), (-.0134, .2290), (-.0122, .2390), (-.0122, .2885), (-.0170, .2960)), (a[0] - .0060, a[1] - .0132)]); o = blob([(poly2(bar)), (circ2(a, .0152), .006), (circ2(b, .0150), .006)], tol=.0006)
     h = round_poly(np.array(X((-.0086, .2395), (.0072, .2450), (.0072, .2955), (-.0086, .2915))), .0034, 2); g = pair(milled(o, *UK_Z, .0013, holes=[h], cut=(TI, EDGE)))
-    rail = np.array([(a[0] + .0098, a[1] + .0092), *X((.0126, .3004), (w - .0015, .2949), (w - .0015, .2368), (.0081, .2342), (.0081, .2938), (.0070, .2966)), (a[0] + .0086, a[1] + .0022)]); r = milled(rail, UK_Z[1] - .0002, UK_Z[1] + .0006, .0004, back=False).tint(EDGE); return cat([g, pair(r), boxed((b[0] + .0090, b[0] + w - .0006), (.2680, .2960), .0285).tint(EDGE)])
-
-
-def boxed(x, y, z): return boxg((x[1] - x[0], y[1] - y[0], 2 * z), ((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, 0), None, .0008)
+    rail = np.array([(a[0] + .0098, a[1] + .0092), *X((.0126, .3004), (w - .0015, .2949), (w - .0015, .2368), (.0081, .2342), (.0081, .2938), (.0070, .2966)), (a[0] + .0086, a[1] + .0022)]); r = milled(rail, UK_Z[1] - .0002, UK_Z[1] + .0006, .0004, back=False).tint(EDGE); return cat([g, pair(r), boxg((w - .0084, .0240, .0570), (b[0] + (.0082 + w - .0004) / 2, .2830, 0), None, .0022).tint(TI)])
 
 
 def g_link_metal(): return pair(cat([bearing(L1, LK_Z[1], .0142), bearing(K, LK_Z[1], .0100)]))
@@ -372,17 +369,17 @@ def g_cover():
 def on_arm(p, side=1): return np.array([*p, side * float(Arm.get()[0].z([p])[0])])
 
 
-def sleeve(p, d): return lathe([(.0050, -.0130), (.0050, .0028), (.0043, .0038), (.0026, .0042)], 10, p, d, angle=40)              # rubber sleeve where the brake hose leaves the top of the stay
+def crown(x):
+    """Middle of the upper edge of the left seat stay at x, and the direction out of it."""
+    s = (U2_[0] - x) / -SSD[0]; p = SS(s, .0171); return np.array([*p, -float(Arm.get()[0].z([SS(s, 0.0)])[0]) + .0110]), np.array([*SSN, 0]) * (1 if SSN[1] > 0 else -1)
 
 
 def g_swing_lines():
     """Shift cable and rear brake hose where they leave the swingarm."""
-    M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H
-    sh = catm([(-.3585, .0040, .0740), (-.3680, .0040, .0860), (-.3840, .0025, .0945), (-.4150, -.0040, .0960), (-.4520, -.0060, .0990), (-.4720, -.0180, .0990), (-.4700, -.0380, .0960), (H[0] - .0060, H[1] - .0140, .0930)], 2)
-    tp = lambda x, d: (x, float(SS((U2_[0] - x) / -SSD[0], .0150)[1]) + d); br = catm([(*tp(-.3060, -.0040), -.0700), (*tp(-.3200, .0030), -.0712), (*tp(-.3340, .0100), -.0716), (-.3500, .0905, -.0712), cal(.0365, .0215, -.0078)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2])
+    sh = catm([(-.3585, .0040, .0740), (-.3680, .0040, .0860), (-.3840, .0025, .0945), (-.4150, -.0012, .0972), (-.4440, -.0040, .0988), *B.shift_loop()], 2)
     def port(path, sd):
         z = np.array([sd * float(Arm.get()[0].z([q[:2]])[0]) for q in path]); d = (path[:, 2] - z) * sd; i = int(np.argmax((d[:-1] < .0008) & (d[1:] >= .0008))); k = np.clip((.0008 - d[i]) / (d[i + 1] - d[i]), 0, 1); t = path[i + 1] - path[i]; n = np.array([0, 0, float(sd)]); return lathe([(.0064, -.0040), (.0064, .0008), (.0053, .0024), (.0026, .0030)], 12, path[i] + t * k, n + .45 * t / np.linalg.norm(t), angle=40)
-    return cat([sweep(sh, .0024, 6, angle=100), port(sh, 1), sweep(br, .0027, 6, caps=False, angle=100), sleeve(br[2], br[3] - br[2]), B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+    return cat([sweep(sh, .0024, 6, angle=100).tint('#18191b'), port(sh, 1).tint('#1f2022'), B.rear_line(-14, crown, -.2720, -.2540, -.2280)])
 
 
 def g_guide(): return skid(keep=circ2(L2, .0194))
@@ -392,11 +389,19 @@ def g_chain_guides(): return slider(chain_circles(B.CAGE_DA))
 
 
 # ---- rubber
-def rim_guard(c, s0, table, th=1.0):
-    """Moulded guard on an edge of the frame, from s0 along the chain c. table: (distance from s0, thickness) rows; the edge's own samples come on top. It ends in a short bevel all around, a little under the skin."""
+def art_dtg():
+    """The guards of this bike are plain: smooth satin rubber with one fine groove along the rim."""
+    p = B.Art('dtg', '#1c1d1f', .60); y = np.abs(p.Y - p.H / 2); return p.ink(np.clip(.5 - (np.abs(y - GROOVE) - .0005) / .0008, 0, 1), '#121315', .75, z=-.0007)
+
+
+GROOVE = .0225                                       # how far from the middle of the underside it lies
+
+
+def rim_guard(c, s0, table, th=1.0, side=.92):
+    """Moulded guard on an edge of the frame, from s0 along the chain c. table: (distance from s0, thickness) rows; the edge's own samples come on top. side: how much of the thickness is left where it ends on the side of the tube. It ends in a short bevel all around, a little under the skin."""
     P, T = Front.get().rows[id(c)]; t = np.array(table, float); L = t[-1, 0]; own = c.s[(c.s > s0 + t[1, 0] + .004) & (c.s < s0 + t[-2, 0] - .004)] - s0; sp = np.unique(np.r_[t[:, 0], own[np.abs(own[:, None] - t[:, 0]).min(1) > .004] if len(own) else []]); h = np.interp(sp, t[:, 0], t[:, 1]) * th
     at_ = lambda A: np.stack([np.interp(sp + s0, c.s, A[:, k]) for k in range(A.shape[1])], 1); n_ = unit(at_(c.N)); row = lambda A, j: at_(A[:, j]); X = []; W = []
-    for j, f, w in ((0, 0, 1), (2, 0, 1), (4, 0, .92), (4, .30, 0)): p = row(P, j) * (1 - f) + row(P, 6) * f; q = unit(row(T, j)); X.append(np.c_[at_(c.P) + n_ * p[:, :1], p[:, 1]]); W.append((np.c_[-n_ * q[:, 1:], q[:, :1]], w))
+    for j, f, w in ((0, 0, 1), (2, 0, 1), (4, 0, side), (4, .30, 0)): p = row(P, j) * (1 - f) + row(P, 6) * f; q = unit(row(T, j)); X.append(np.c_[at_(c.P) + n_ * p[:, :1], p[:, 1]]); W.append((np.c_[-n_ * q[:, 1:], q[:, :1]], w))
     Y = []
     for x, (m, w) in zip(X, W): m = m * np.where((m[:, :2] * n_).sum(1, keepdims=True) > 0, -1, 1); d = np.where((sp < 1e-9) | (sp > L - 1e-9) | (w == 0), -.0009, h * w); Y.append(x + m * d[:, None])
     Y = np.stack(Y, 1); Y[:, 0, 2] = 0; return guard_mesh(Y, sp)
@@ -410,7 +415,7 @@ def g_dt_guard():
 
 def g_shuttle():
     """Pad on the down tube below the name, where the bike hangs over a tailgate and the fork could knock; it grows towards the top."""
-    c = (Front.get(), Front.back)[1]; d = (c.P - DP(0, 0)) @ DD; e = (c.P - DP(0, 0)) @ DN; k = np.flatnonzero((d > .2) & (d < .6) & (np.abs(e) < .003)); s0 = np.interp(.402, d[k], c.s[k]); return rim_guard(c, s0, [(0, 0), (.010, .0040), (.040, .0070), (.128, .0088), (.152, .0088), (.164, .0044), (.169, 0)])
+    c = (Front.get(), Front.back)[1]; d = (c.P - DP(0, 0)) @ DD; e = (c.P - DP(0, 0)) @ DN; k = np.flatnonzero((d > .2) & (d < .6) & (np.abs(e) < .003)); s0 = np.interp(.402, d[k], c.s[k]); return rim_guard(c, s0, [(0, 0), (.010, .0036), (.040, .0060), (.128, .0074), (.150, .0074), (.163, .0038), (.169, 0)], side=.52)
 
 
 def guard_mesh(Y, s_):
@@ -440,7 +445,7 @@ def g_stay_guard():
 # ======================================================================================================================
 # Livery
 # ======================================================================================================================
-NAME = logo('YAMAN', h=.0305, sx=1.46, slant=.30, gap=.16); NAME_S, NAME_E = .4930, .0034      # the name on the down tube: middle along it, foot above its lower edge
+NAME = logo('YAMAN', h=.0205, sx=1.86, slant=.30, gap=.17); NAME_S, NAME_E = .4900, .0106      # the name on the down tube: middle along it, foot above its lower edge; it stays on the flat of the side, clear of the guard and of the rounded edges
 MARK, MARK_S, MARK_H = 'DH 200', .1120, .0072         # small mark on the seat stay: its middle, height of the letters
 
 
@@ -476,7 +481,7 @@ def painted():
     c = Canvas(1024, run=16.0); m = lambda g: (g, g.mirror_z()); o = DP(0, 0); w = NAME[2] / 2 + .006; cut_ = NAME_S - NAME[2] * .10
     for g, tag in Front.get().pieces():
         g = lean(g, tag, (Front.nose, Front.top, Front.back, Front.hole, Front.slot), Front.get().rows)
-        k = reach(g, o, DD, DN, NAME_S - w, NAME_S + w, NAME_E - .001, NAME_E + .0315) if len(g.F) else np.zeros(0, bool); k &= (g.V[g.F][..., :2].mean(1) - o) @ DN < WH
+        k = reach(g, o, DD, DN, NAME_S - w, NAME_S + w, NAME_E - .001, NAME_E + .0215) if len(g.F) else np.zeros(0, bool); k &= (g.V[g.F][..., :2].mean(1) - o) @ DN < WH
         for q in m(g):
             if (~k).any(): c.solid('Frame', pick(q, ~k))
             half = (q.V[q.F][..., :2].mean(1) - o) @ DD < cut_
@@ -571,7 +576,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--parts', default=','.join(PARTS)); ap.add_argument('--out', default='assets/models/bike_v.glb'); ap.add_argument('--warm', type=float, default=0); ap.add_argument('--fast', action='store_true'); ap.add_argument('--kin', action='store_true'); ap.add_argument('--check', action='store_true'); ap.add_argument('--whole', action='store_true'); a = ap.parse_args()
     bkit.reset()
     if a.kin: return kin_table()
-    own_atlas(); adopt()
+    own_atlas(dtg=((.362, .104, 2200), art_dtg)); adopt()
     if a.warm: B.DEADLINE[0] = a.warm
     try:
         bucket = assemble(a.parts.split(',')); bucket = bucket if a.whole or a.check else B.split(bucket, False)
@@ -584,7 +589,7 @@ def main():
     k = ('ForkLower', 'PAINT_Fork')
     if k in bucket: _, M_ = B.fork_paint([bucket[k]]); tex['PAINT_Fork'] = {BC_: B.save_mask(M_, f('PAINT_Fork'))}
     if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = {BC_: B.save_mask(B.rim_mask(), f('PAINT_Rim'))}
-    base, orm, nor, alpha = atlas_images(); tex['Parts'] = tex['Rotor'] = {BC_: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_mask(orm, f('Parts_orm')), 'normalTexture': B.save_mask(nor, f('Parts_normal'))}
+    base, orm, nor, alpha = atlas_images(); tex['Parts'] = tex['Rotor'] = {BC_: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_steps(orm, f('Parts_orm'), 3), 'normalTexture': B.save_steps(nor, f('Parts_normal'), 4, 128)}
     if any(k[1] == 'Plate' for k in bucket):
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC_: f('Plate')}

@@ -12,7 +12,7 @@ void main() {
   highp vec3 e = vP - cameraPosition; highp float d = length( e ); highp vec2 p = vP.xz; vec3 v = e / d;
   vec3 a = texture2D( map, vec2( p.x * 0.112 + uTime * 0.034, p.y * 0.112 + uTime * 0.013 ) ).rgb, b = texture2D( map, vec2( dot( p, vec2( 0.236, -0.191 ) ) - uTime * 0.061, dot( p, vec2( 0.191, 0.236 ) ) + uTime * 0.043 ) ).rgb, l = texture2D( map, vec2( dot( p, vec2( 0.0232, 0.0131 ) ) + uTime * 0.0071, dot( p, vec2( -0.0131, 0.0232 ) ) - uTime * 0.0046 ) ).rgb;
   vec2 sa = a.xy - 0.5, sb = b.xy - 0.5, sl = l.xy - 0.5; sb = vec2( dot( sb, vec2( 0.777, 0.629 ) ), dot( sb, vec2( -0.629, 0.777 ) ) ); sl = vec2( dot( sl, vec2( 0.871, -0.492 ) ), dot( sl, vec2( 0.492, 0.871 ) ) );
-  float wind = 1.0 + 0.45 * vG; vec2 s = ( sa * 1.20 + sb * 0.55 + sl * 0.90 ) * wind, o = ( sa + sb * 0.10 + sl * 1.50 ) * wind;      // s: what the light is thrown back by; o: the colour of the water itself only follows the larger waves (with the ripples in it the sea looked like rock)
+  float wind = 1.0 + 0.45 * vG; vec2 s = ( sa * 1.20 + sb * 0.45 + sl * 0.75 ) * wind, o = ( sa * 1.70 + sb * 0.26 + sl * 0.50 ) * wind;      // s: what the light is thrown back by; o: the colour of the water itself only follows the larger waves (with the ripples in it the sea looked like rock)
   #ifdef RAIN
     vec3 r = texture2D( map, p * 0.71 + fract( floor( uTime * 11.0 ) * vec2( 0.377, 0.619 ) ) ).rgb; s += ( r.xy - 0.5 ) * 0.55;
   #endif
@@ -20,8 +20,8 @@ void main() {
   float lit = dot( o, vec2( 0.62, 0.78 ) ); vec3 c = mix( deep, body, clamp( 0.48 - 2.2 * lit + 0.10 * vG, 0.0, 1.0 ) ); c = mix( c, mix( sky, high, smoothstep( 0.02, 0.80, up ) ), clamp( g, 0.0, 0.9 ) );
   // the foot of the quay, boats: w.rgb = what is mirrored there, w.a = 1 at the hull … 0.5 end of the foam … 0 end of the reflection
   vec4 w = texture2D( shore, ( p - place.xy ) * place.zw + s * 0.010 ); c = mix( c, w.rgb * ( 1.0 - 1.4 * lit ), 0.60 * smoothstep( 0.03, 0.50, w.a ) );
-  float k = max( dot( v + 2.0 * n * N, dir ), 0.0 ); k *= k; k *= k; k *= k; c += sun * ( ( 0.05 * k + 1.25 * smoothstep( 0.90, 1.0, k ) ) * ( 1.0 - 0.9 * min( w.a, 0.5 ) ) );
-  float t = 0.70 * b.b + 0.45 * a.b, q = 0.85 - 0.55 * smoothstep( 0.55, 1.0, w.a ); c = mix( c, foam, 0.90 * smoothstep( 0.47, 0.80, w.a ) * smoothstep( q, q + 0.45, t ) );
+  float k = max( dot( v + 2.0 * n * N, dir ), 0.0 ); k *= k; k *= k; k *= k; float j = k * k; j *= j; j *= j; c += sun * ( ( 0.06 * k + 0.55 * j ) * ( 1.0 - 0.9 * min( w.a, 0.5 ) ) );
+  float t = 0.55 * b.b + 0.45 * a.b, q = 1.02 - 0.60 * smoothstep( 0.55, 1.0, w.a ); c = mix( c, foam, 0.78 * smoothstep( 0.66, 1.0, w.a ) * smoothstep( q, q + 0.40, t ) );
   float h = length( e.xz ); c = mix( c, far, smoothstep( reach * 0.25, reach, h ) ); gl_FragColor = vec4( mood( c ) * ( 1.0 - vF.a ) + vF.rgb, 1.0 - smoothstep( reach * 0.35, reach, h ) );
 }`;
 const col = (h) => { const n = parseInt(h.slice(1), 16); return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };

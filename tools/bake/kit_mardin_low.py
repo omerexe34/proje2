@@ -52,7 +52,9 @@ class H:
     def dome(s, x, y, z, r, drum=.30, slices=0, windows=0, h=None):
         b, k = s.b, s.k; h = h or r * .96
         if not s.far: LF.dome(b, x, y, z, r, k, h, 18, drum=drum, slices=slices, lights_=windows); return
-        m = LF.dome_stone(k, x, y, z + drum + .02, r, h, k.seed); n = 9 if r > 1 else 7; b.lathe([(r * 1.08, 0), (r * 1.08, drum)], k.trim, n, x, y, z); b.lathe([(r * 1.08, drum)] + [(r * math.cos(t), drum + .02 + h * math.sin(t)) for t in ((.45, 1.0) if r > 1 else (.7,))] + [(0, drum + h + .02)], m, n, x, y, z)
+        m = LF.dome_stone(k, x, y, z + drum + .02, r, h, k.seed); n = 14 if r > 1 else 9; b.lathe([(r * 1.08, 0), (r * 1.08, drum)], k.trim, n, x, y, z); b.lathe([(r * 1.08, drum)] + [(r * math.cos(t), drum + .02 + h * math.sin(t)) for t in ((.33, .68, 1.06) if r > 1 else (.48, .98))] + [(0, drum + h + .02)], m, n, x, y, z)
+
+    def tub(s, x, y, z, m): s.cube(x - .34, x + .34, y - .28, y + .28, z, z + .54, s.k.beam); s.b.lathe([(0, .5), (.47, .52), (.47, 1.24), (.2, 1.42), (0, 1.43)], m, 7, x, y, z)          # water tank on its stand
 
     def cube(s, x0, x1, y0, y1, z0, z1, m, top=None): b = s.b; b.box(x0, x1, y0, y1, z0, z1, m, 'bu' if top else 'b'); top and b.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), top)
 
@@ -125,7 +127,7 @@ def terrace(far=False):
         b.lathe([(.10, 0), (.05, .05), (.05, .24), (.10, .28)], k.brass, 8, 3.1, 5.9, h0); KP.tray(b, 3.1, 5.9, h0 + .29, .36, k, k.brass, tilt=0); KP.ewer(b, 3.15, 5.95, h0 + .31, k, .7, rot=150)
         with b.at(x=0, y=D, rot=-90): hang_rug(b, 4.7, 5.6, .10, h0 + .64, k, 4, .9)
     o.pots(((.55, 7.8, h0, 1.25, 1), (1.05, 7.95, h0, 1.0, 0), (4.75, 7.9, h0, 1.2, 0), (4.8, .5, h0, 1.1, 2), (4.85, 1.0, h0, .95, 1))); o.jars(((.6, .6, h0, 1.0, '#b97a52'), (m + .6, 7.6, h1, .8, '#a2603f')))
-    if far: o.cube(m + 2.9, m + 3.7, 5.3, 6.0, h1 + .5, h1 + 1.35, k.white)
+    if far: o.tub(m + 3.3, 5.7, h1, k.white)
     else: tank(b, m + 3.3, 5.7, h1, k); LF.aerial(b, m + 3.9, .7, h1, k, 1.9, 15)
     o.doves(((5.0, 8.26, h0 + .63, 170, True), (3.3, 8.26, h0 + .63, 30, False), (m + .11, 4.0, h1 + .35, 90, True))); return o.done(w, h1 - .4)
 
@@ -153,7 +155,7 @@ def loft(far=False):
     """Tall house of a dove breeder: the loft on the roof, doves everywhere, washing, a dish."""
     o = H('low_loft', 604, 'honey', far, door='#5f93a0', shut='#5f93a0', age=.75); w, h = 7.0, 4.4; b, k = o.b, o.k
     o.block(0, w, 0, D, h, st=(('win', .75, 1.35, .8, 1.5, 's'), ('door', 2.8, -.45, 1.4, 2.5, '#4d7d74'), ('win', 5.45, 1.6, .8, 1.5, 's')), le=(('win', 1.4, 1.7, .8, 1.5, 's'), ('win', 4.3, 1.7, .8, 1.5, 's')), va=o.far and (('win', 1.2, 1.7, .8, 1.5), ('win', 4.8, 1.7, .8, 1.5)) or (), roof='earth', path=((1.2, 7.4, 5.0, 3.0, .5),), wet=((.6, 1.0, 6.4, .6, .25),), patches=((4.2, 6.0, 5.8, 7.4, .8),))
-    if far: o.cube(4.7, 5.85, 1.5, 3.4, h + .30, h + 1.58, KP.paint('#5f93a0', None, .6), k.zinc)
+    if far: o.cube(4.7, 5.85, 1.5, 3.4, h, h + 1.58, KP.paint('#5f93a0', None, .6), k.zinc)
     else: LF.loft(b, 5.25, 2.45, h, k, -90, 1.9, 1.1, 1.55, '#5f93a0', 3); LF.straw(b, 4.1, 2.4, h, .55, .42, .05, 3, 24); LF.crate(b, 5.6, 4.2, h, k, rot=15, fill=LF.heap('bulgur'))
     o.wash((2.3, 1.1), (2.2, 6.2), h + 1.85, 0); o.head(4.75, 6.6, 5.7, 7.9, h, 1.95, 'l', False, '#3f86a5'); o.rug(1.15, 7.0, h, 1.0, 1.5, 6, 10); o.pots(((.55, 7.9, h, 1.2, 0), (6.4, 5.2, h, 1.1, 1))); o.jars(((.6, .65, h, .9, '#a2603f'),))
     if far: o.cube(3.0, 3.5, 7.3, 7.8, h, h + .45, BL.setdefault('chairblue', S.flat('chairblue', '#3f7fa6', .6)))
@@ -202,7 +204,7 @@ def single(far=True):
     """Only for afar: one great dome over a square house, a low wing with a flat roof."""
     o = H('low_single', 608, 'honey', True, age=.7); w, h = 8.2, 3.9
     o.block(0, 5.9, 0, D, h, st=(('win', 1.0, 1.2, .85, 1.5), ('win', 3.7, 1.2, .85, 1.5)), le=(('win', 1.7, 1.2, .85, 1.5), ('win', 5.2, 1.2, .85, 1.5)), va=(('win', 1.3, 1.2, .85, 1.5), ('win', 3.6, 1.2, .85, 1.5)), roof='lime'); o.dome(2.95, 3.9, h, 2.35, .7)
-    o.block(5.9, w, .8, D, h - 1.0, st=(('door', .6, -.3, 1.2, 2.3, '#3f7f9c'),), va=(('win', .7, 1.0, .85, 1.4),), roof='slabs', rim='rbf'); o.cube(6.6, 7.4, 1.6, 2.4, h - .5, h + .35, o.k.white); return o.done(w, h + 1.6)
+    o.block(5.9, w, .8, D, h - 1.0, st=(('door', .6, -.3, 1.2, 2.3, '#3f7f9c'),), va=(('win', .7, 1.0, .85, 1.4),), roof='slabs', rim='rbf'); o.tub(7.0, 2.0, h - 1.0, o.k.white); return o.done(w, h + 1.6)
 
 
 def upper(far=True):

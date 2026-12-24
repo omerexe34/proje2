@@ -30,7 +30,7 @@ if (!off(O.garage)) {
     await wear(bk);
     for (const t of O.garage.split(',')) {
       const [view, angle, zoom] = t.split('@');
-      await p.evaluate(async ({ view, angle, zoom }) => { const g = __game, q = g.room; document.querySelector('[data-a="tab:bike"]')?.click(); document.querySelector(`[data-a="view:${view}"]`)?.click(); await new Promise((r) => setTimeout(r, 40)); g.calm(2); const put = () => { if (!angle) return; g.ga.turn = null; g.ga.a = +angle; g.ga.spin = 0; g.ga.v = 0; }; put(); if (zoom) g.ga.zoom = +zoom; g.calm(150); put(); g.calm(1); g.uiRoot.style.visibility = 'hidden'; if (q) { q.fresh(); for (const o of q.parts) o.visible = false; for (let i = 0; i < 9; i++) q._under(g.stage.renderer); for (const o of q.parts) o.visible = true; } g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, { view, angle, zoom });
+      await p.evaluate(async ({ view, angle, zoom }) => { const g = __game, q = g.room; document.querySelector('[data-a="main:bike"]')?.click(); /* as a player gets there: only so does the rider step aside (Game._bare) */ document.querySelector('[data-a="tab:bike"]')?.click(); document.querySelector(`[data-a="view:${view}"]`)?.click(); await new Promise((r) => setTimeout(r, 40)); g.calm(2); const put = () => { if (!angle) return; g.ga.turn = null; g.ga.a = +angle; g.ga.spin = 0; g.ga.v = 0; }; put(); if (zoom) g.ga.zoom = +zoom; g.calm(150); put(); g.calm(1); g.uiRoot.style.visibility = 'hidden'; if (q) { q.fresh(); for (const o of q.parts) o.visible = false; for (let i = 0; i < 9; i++) q._under(g.stage.renderer); for (const o of q.parts) o.visible = true; } g.tick(1e-4, 1e-4); g.tick(1e-4, 1e-4); }, { view, angle, zoom });
       await shot({ path: `${out}_${bk.replace(':', '-')}_${t.replaceAll('@', '-')}.png` });
     }
     console.log(bk, at());
@@ -44,7 +44,7 @@ if (!off(O.ride)) {
   let first = true;
   for (const bk of bikes) {
     if (first) await p.evaluate((n) => { const g = __game, S = g.stage; S.render = () => {}; for (let i = 0; i < n; i++) g.tick(1 / 60, 1 / 60); S.render = R0; }, Math.round((+O.sec + 2.4) * 60));
-    else await p.evaluate(async (bk) => { const g = __game, [id, paint] = bk.split(':'), L = g.save.d.look; L.bike = { ...L.bike, model: id, ...(paint ? { paint } : {}) }; const { Hero } = await import('./src/render/hero.js'), { dress } = await import('./src/render/gear.js'), h = await Hero.create(g.world, { bike: id, rider: L.rider }); await dress(h, g.save); const o = g.hero; g.hero = h; o.group.removeFromParent(); h.setVisible(true); }, bk);
+    else await p.evaluate(async (bk) => { const g = __game, [id, paint] = bk.split(':'), L = g.save.d.look; L.bike = { ...L.bike, model: id, ...(paint ? { paint } : {}) }; const { Hero } = await import('./src/render/hero.js'), { dress } = await import('./src/render/gear.js'), { show } = await import('./src/render/lists.js'), h = await Hero.create(g.world, { bike: id, rider: L.rider }); await dress(h, g.save); if (g.run.state !== 'ready') h.look.idle = 0; /* (a new rider stands astride and waits: in the middle of a ride that was a picture nobody ever sees, foot in the road and saddle in his trousers) */ const o = g.hero; g.hero = h; h.detail = o.detail; show(h.group, h.detail || 'ride'); /* the lighter model of a ride, as the first one has it */ o.group.removeFromParent(); h.setVisible(true); }, bk);
     first = false;
     for (const when of (O.when || '-').split(',')) {
       if (when !== '-') console.log(bk, when, await p.evaluate(until, when));
