@@ -3,7 +3,7 @@
 //   street: { …, wear: (S, ch, su, sv) => { borders(S, ch, su, sv, o); crests(S, ch, su, sv, o); lips(S, ch, su, sv, o); brinks(S, ch, su, sv, o); } }
 //   o: much(section) → how far (m) the borders of the lane wander, 0: not at all · border(section) → is its border worn · bare: surface that comes out under a worn trail, null: the earth itself, darker ·
 //      stone(section) → surface of the stones that sit in the edge · earth: the edge of a forest trail (see `earth` at the end) · hue: colour of its stones · grass(x, z) → 0..1, grass in the lane itself ·
-//      hard(section) → is its middle lane rock or stone (its borders lie under dust and gravel)
+//      hard(section) → is its middle lane rock or stone (its borders lie under dust and gravel) · own(x) → the far side of the gap that ends at x has a bank of its own (rock): no brink of earth is set before it
 import { TILE } from './street.js';
 import { lerp, clamp, clamp01, smoothstep, noise2, rng } from '../core/math.js';
 
@@ -56,7 +56,7 @@ const boulder = (p, x, y, z, a, b, h, sunk, turn, c, us, uv, t, r) => {
 export function brinks(S, ch, su, sv, o) {
   const sun = S.world.sun, lit = sun ? clamp01(-sun.x / Math.max(0.14, sun.y)) : 0, dim = lerp(0.60, 0.92, lit);
   for (const [i, n] of ch.segs.entries()) {                             // (built with the piece one lands on: its chunk has the light)
-    const g = i ? ch.segs[i - 1] : n.last; if (!g || g.step || n.step || g.y1 - g.y0 < 0.3 || Math.abs(g.x1 - g.x0) > 0.02 || n.x1 - n.x0 < 0.02) continue; const rise = g.y1 - g.y0; let e = i; while (e + 1 < ch.segs.length && ch.segs[e].x1 - ch.segs[e].x0 < 0.3) e++; const sec = S.style.section(ch.segs[e].surf, (ch.segs[e].x0 + ch.segs[e].x1) / 2, ch.segs[e]); if (!sec || sec.lanes.some((l) => l.yard)) continue;
+    const g = i ? ch.segs[i - 1] : n.last; if (!g || g.step || n.step || g.y1 - g.y0 < 0.3 || Math.abs(g.x1 - g.x0) > 0.02 || n.x1 - n.x0 < 0.02 || o.own?.(n.x0)) continue; const rise = g.y1 - g.y0; let e = i; while (e + 1 < ch.segs.length && ch.segs[e].x1 - ch.segs[e].x0 < 0.3) e++; const sec = S.style.section(ch.segs[e].surf, (ch.segs[e].x0 + ch.segs[e].x1) / 2, ch.segs[e]); if (!sec || sec.lanes.some((l) => l.yard)) continue;
     const X = n.x0, Y = g.y1, own = 3 + Math.round(X), za = sec.lanes[0].z0, zb = sec.lanes[sec.lanes.length - 1].z1, r = rng(own * 7 + 1), end = (z) => smoothstep(0, 0.5, Math.min(z - za, zb - z)), much = o.much(sec), wide = sec.lanes.length === 3, last = Math.min(0.75, ch.segs[ch.segs.length - 1].x1 - X - 0.02); if (last < 0.3) continue;
     const over = (z) => 0.05 + end(z) * (0.50 * clamp01(0.38 + 0.85 * noise2(z / 0.95, own, 71) + 0.50 * noise2(z / 0.34, own, 72)) + 0.05 * noise2(z / 0.13, own, 73)), w = (z, q) => noise2(z / 0.55, own + q, 74), deep = (z) => Math.min(rise - 0.02, 1.25 + 1.2 * clamp01(0.5 + 0.9 * noise2(z / 1.2, own, 75)));
     const rows = (z) => { const e = over(z), d = deep(z); return [[last, 0.002, 1], [0.22 + 0.08 * w(z, 1), 0.012, 0.98], [0, 0.016, 0.96], [-0.60 * e, -0.020 - 0.03 * w(z, 2), 0.90], [-e, -0.13 - 0.05 * w(z, 3), 0.80 * dim], [-0.66 * e - 0.02, -0.34 - 0.08 * w(z, 4), 0.70 * dim], [-0.09 - 0.20 * clamp01(0.5 + w(z, 5)), -0.38 * d - 0.18, 0.82 * dim], [-0.06 - 0.24 * clamp01(0.4 + w(z, 6)), -0.74 * d - 0.05, 0.76 * dim], [-0.012, -d, 0.60 * dim]].map(([x, y, c]) => [x, y, c * (1 + 0.07 * noise2(z / 0.21, own + 9 * x, 76))]); };
