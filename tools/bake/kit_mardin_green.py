@@ -174,17 +174,16 @@ def mats_():
 
 def pot_green(b, c, r, kind, color, seed):
     """Crown of a pot plant of radius r round c: overlapping sprays of real leaves that hang over the rim; on a geranium round heads on stalks above them."""
-    M = mats_(); q = np.random.default_rng(seed + 71); c = np.array(c, float); wd = 0.10; ger = kind == 'geranium'; g = 'gera' if ger else 'herb'; b.blob(c[0], c[1], c[2] - 0.16 * r, 0.66 * r, 0.66 * r, 0.52 * r, M['dk'], seed % 97, 0.25, 6, 3); s0 = np.clip(1.30 * r, 0.17, 0.32); a0 = q.uniform(0, 6.28)
+    M = mats_(); q = np.random.default_rng(seed + 71); c = np.array(c, float); wd = 0.10; ger = kind == 'geranium'; g = 'gera' if ger else 'herb'; b.blob(c[0], c[1], c[2] - 0.34 * r, 0.60 * r, 0.60 * r, 0.40 * r, M['dk'], seed % 97, 0.25, 6, 3); s0 = np.clip(1.30 * r, 0.17, 0.32); a0 = q.uniform(0, 6.28)
     for i in range(12):
         el = math.radians((74, 58, 62)[i] if i < 3 else (12, 30, 20)[i % 3] + q.uniform(-5, 6)); az = a0 + i * GOLD + q.normal(0, 0.12); h = np.array([math.cos(az), math.sin(az), 0]); d = h * math.cos(el) + np.array([0, 0, math.sin(el)]); n = -h * math.sin(el) + np.array([0, 0, math.cos(el)]) + CAMS * 0.30 + q.normal(0, 0.12, 3); s = s0 * q.uniform(0.88, 1.14) * (0.92 if i < 3 else 1.0)
         b.card(c + h * 0.16 * r - np.array([0, 0, 0.30 * r]), d, n, s, s, M[g], g, out=d * 0.6 + np.array([0, 0, 0.7]), bend=0.30, seg=2 if i > 2 else 1, wind=wd)
-    if not ger:
-        for i in range(3): az = a0 + 0.6 + i * 2.1; h = np.array([math.cos(az), math.sin(az), 0]); s = s0 * q.uniform(0.80, 0.95); b.card(c - h * 0.42 * s + np.array([0, 0, 0.20 * r]), h * 0.90 + np.array([0, 0, 0.42]), np.array([0, 0, 1.0]) - h * 0.42 + CAMS * 0.25, s, s, M[g], g, out=np.array([0, 0, 1.0]), bend=0.25, seg=1, wind=wd)
+    for i in range(3): az = a0 + 0.6 + i * 2.1; h = np.array([math.cos(az), math.sin(az), 0]); s = s0 * q.uniform(0.80, 0.95); b.card(c - h * 0.42 * s + np.array([0, 0, (0.06 if ger else 0.20) * r]), h * 0.90 + np.array([0, 0, 0.30 if ger else 0.42]), np.array([0, 0, 1.0]) - h * 0.42 + CAMS * 0.25, s, s, M[g], g, out=np.array([0, 0, 1.0]), bend=0.25, seg=1, wind=wd)
     if ger:
         f = 'um_' + FLOWERS[color % 4][0]
-        for i in range(6 if r > 0.2 else 5):
-            az = a0 + 1.0 + i * GOLD; e = (0.18 + 0.50 * ((i * 0.618) % 1)) * r; p = c + np.array([math.cos(az) * e, math.sin(az) * e, 0.10 * r]); u = np.array([math.cos(az) * 0.45, math.sin(az) * 0.45, 1.0]) + CAMS * 0.12 + q.normal(0, 0.10, 3); s = float(np.clip(0.80 * r, 0.125, 0.18)) * q.uniform(0.9, 1.12); n = np.array([CAMS[0], CAMS[1], 0.35]) + q.normal(0, 0.15, 3)
-            b.card(p, u, n, s, s * 1.21, M[f], f, out=CAMS + np.array([0, 0, 0.6]), seg=1, wind=wd * 1.5); b.card(p, u, np.cross(u, n), s, s * 1.21, M[f], f, out=CAMS + np.array([0, 0, 0.6]), seg=1, wind=wd * 1.5)
+        for i in range(6 if r > 0.2 else 5):                                   # each head on two cards through its middle: one lies back so that it shows its face to the rider above, one stands along his view
+            az = a0 + 1.0 + i * GOLD; e = (0.20 + 0.55 * ((i * 0.618) % 1)) * r; lean = np.array([math.cos(az), math.sin(az), 0]); s = float(np.clip(0.80 * r, 0.125, 0.18)) * q.uniform(0.9, 1.12); H = c + lean * e * 1.35 + np.array([0, 0, 0.10 * r + 0.92 * s - 0.35 * e]); back = np.array([-CAMS[0], -CAMS[1], 0]) / math.hypot(CAMS[0], CAMS[1])
+            for d, n in ((back * 0.66 + np.array([0, 0, 0.75]) + lean * 0.12, -back * 0.75 + np.array([0, 0, 0.66]) + q.normal(0, 0.10, 3)), (lean * 0.45 + np.array([0, 0, 1.0]), np.cross(back, (0, 0, 1.0)) + q.normal(0, 0.15, 3))): d = d / np.linalg.norm(d); b.card(H - d * 0.90 * s, d, n, s, s * 1.21, M[f], f, out=CAMS + np.array([0, 0, 0.6]), seg=1, wind=wd * 1.5)
 
 
 def vine_green(b, x0, x1, y0, y1, z, seed, trunk):

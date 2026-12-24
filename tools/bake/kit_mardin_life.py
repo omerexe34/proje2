@@ -102,16 +102,21 @@ class CUT:
     on = True
 
 
+def thrown_away(b, f):
+    """Models f() and takes it away again: the numbers that were drawn for it are used up, so the rest of a house stays what it was."""
+    v, n, m = len(b.v), len(b.f), len(b.mats); f(); del b.v[v:], b.anim[v:]
+    for l in (b.f, b.mi, b.uv, b.rn, b.sm): del l[n:]
+    for q in b.mats[m:]: del b.idx[q.name]
+    del b.mats[m:]
+
+
 def plant(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
     """The plant of a pot, see CUT. What used to be modelled here is modelled and thrown away again: so the numbers drawn afterwards, and with them the rest of a house, stay what they were."""
     if not CUT.on: return modelled(b, x, y, z, r, k, n, kind, color, size, squash, fine)
     M = b.M; p = M[:3, :3] @ (x, y, z) + M[:3, 3]; r_ = r * float(np.linalg.norm(M[:3, 0]))
     if hasattr(b, 'card'): import kit_mardin_green as GR; return GR.pot_green(b, p, r_, kind, color, 5)
     if getattr(b, 'green', None) is None: b.green = []
-    b.green.append((tuple(p), r_, kind, color)); v, f, m = len(b.v), len(b.f), len(b.mats); modelled(b, x, y, z, r, k, n, kind, color, size, squash, fine); del b.v[v:], b.anim[v:]
-    for l in (b.f, b.mi, b.uv, b.rn, b.sm): del l[f:]
-    for q in b.mats[m:]: del b.idx[q.name]
-    del b.mats[m:]
+    b.green.append((tuple(p), r_, kind, color)); thrown_away(b, lambda: modelled(b, x, y, z, r, k, n, kind, color, size, squash, fine))
 
 
 def modelled(b, x, y, z, r, k, n=22, kind='geranium', color=0, size=1.0, squash=0.85, fine=False):
@@ -241,15 +246,19 @@ def straw(b, x, y, z=0.0, rx=0.25, ry=0.20, h=0.06, seed=0, n=26, ring=0.0):
 
 
 def jar(b, x, y, z, k, h=1.0, n=None, handles=True, col='#b97a52', rx=0, rot=0, fine=False, kind='kup', chips=None, seed=None, wood=None):
-    """Jars from the wheel. kup: big storage jar with a scratched wave between two ridges, thick lip and two ears; testi: water jug with a narrow neck and one handle; genis: low and wide. fine: right beside the rider (round, handles as bands, chipped lip)."""
+    """Jars from the wheel. kup: big storage jar with a scratched wave between two ridges, thick lip and two ears; testi: water jug with a narrow neck and one handle; genis: low and wide. fine: right beside the rider (its net stays
+    closer to the round shape); the others stand at the houses."""
     m = KP.clay(col); seed = int(abs(x * 13 + y * 7 + h * 31) * 10) if seed is None else seed
     if not fine:
-        r = h * 0.33; n = n or 11
-        with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
-            b.lathe([(0, 0), (r * 0.44, 0), (r * 0.64, h * 0.13), (r * 0.95, h * 0.37), (r * 1.0, h * 0.53), (r * 0.985, h * 0.585)], m, n); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], KP.clay(col, True), n); b.lathe([(r * 0.935, h * 0.68), (r * 0.64, h * 0.83), (r * 0.455, h * 0.895), (r * 0.57, h * 0.97), (r * 0.50, h), (r * 0.37, h * 0.94), (0, h * 0.88)], m, n)
-            for sd in (-1, 1) if handles else (): b.tube([(sd * r * 0.90, 0, h * 0.665), (sd * r * 1.13, 0, h * 0.74), (sd * r * 1.02, 0, h * 0.86), (sd * r * 0.50, 0, h * 0.905)], h * 0.029, m, 4)
-        return
-    m = keen(m, 0.55); wv = keen(KP.clay(col, True), 0.55); dark = keen(KP.BL.setdefault('jarin', S.flat('jarin', '#4a2c1c', 0.95, dirt=0)), 0.9); raw = keen(KP.BL.setdefault('jarraw', S.flat('jarraw', '#dba27c', 0.95, 0.35, dirt=0)), 0.55); r_ = np.random.default_rng(seed); chips = [(float(r_.uniform(150, 290)), float(r_.uniform(9, 17)), h * float(r_.uniform(0.022, 0.038)))] if chips is None else chips; N = 26
+        def plain():
+            r = h * 0.33; N = n or 11
+            with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
+                b.lathe([(0, 0), (r * 0.44, 0), (r * 0.64, h * 0.13), (r * 0.95, h * 0.37), (r * 1.0, h * 0.53), (r * 0.985, h * 0.585)], m, N); b.lathe([(r * 0.985, h * 0.585), (r * 0.935, h * 0.68)], KP.clay(col, True), N); b.lathe([(r * 0.935, h * 0.68), (r * 0.64, h * 0.83), (r * 0.455, h * 0.895), (r * 0.57, h * 0.97), (r * 0.50, h), (r * 0.37, h * 0.94), (0, h * 0.88)], m, N)
+                for sd in (-1, 1) if handles else (): b.tube([(sd * r * 0.90, 0, h * 0.665), (sd * r * 1.13, 0, h * 0.74), (sd * r * 1.02, 0, h * 0.86), (sd * r * 0.50, 0, h * 0.905)], h * 0.029, m, 4)
+        if not HULL.on: return plain()                                       # (sets without a light net of their own)
+        thrown_away(b, plain); kind = 'testi' if h < 0.52 and seed % 2 else 'genis' if h < 0.62 and seed % 3 == 0 else kind
+    own, b.r = b.r, np.random.default_rng(seed); ke = keen if fine else lambda q, f: q
+    m = ke(m, 0.55); wv = ke(KP.clay(col, True), 0.55); dark = ke(KP.BL.setdefault('jarin', S.flat('jarin', '#4a2c1c', 0.95, dirt=0)), 0.9); raw = ke(KP.BL.setdefault('jarraw', S.flat('jarraw', '#dba27c', 0.95, 0.35, dirt=0)), 0.55); r_ = np.random.default_rng(seed); chips = [(float(r_.uniform(150, 290)), float(r_.uniform(9, 17)), h * float(r_.uniform(0.022, 0.038)))] if chips is None else chips; N = 26
     with b.at(x=x, y=y, z=z, rx=rx, rot=rot):
         W = lambda pr, mt, ch=(): wheel(b, pr, mt, N, seed, 0.009, ch, raw)
         if kind == 'kup':
@@ -264,6 +273,7 @@ def jar(b, x, y, z, k, h=1.0, n=None, handles=True, col='#b97a52', rx=0, rot=0, 
             r = h * 0.47; W([(0, 0), (r * .52, 0), (r * .55, h * .03), (r * .74, h * .14), (r * .90, h * .28), (r * .985, h * .42), (r, h * .54)], m); W([(r, h * .54), (r * .955, h * .67)], wv); W([(r * .955, h * .67), (r * .86, h * .775), (r * .735, h * .85), (r * .715, h * .885), (r * .78, h * .915), (r * .83, h * .945), (r * .82, h * .980), (r * .76, h), (r * .70, h * .985), (r * .665, h * .93)], m, chips); W([(r * .665, h * .93), (r * .655, h * .87), (r * .78, h * .76), (0, h * .62)], dark)
             for sd in (-1, 1) if handles else (): strap(b, [(sd * r * .97, 0, h * .60), (sd * r * 1.17, 0, h * .66), (sd * r * 1.19, 0, h * .76), (sd * r * .84, 0, h * .815)], h * .055, h * .022, m, (0, sd, 0))
         if wood is not None: rr = r * (0.66 if kind == 'kup' else 0.88); b.lathe([(0, h + 0.001), (rr, h + 0.001), (rr * 1.02, h + 0.012), (rr * 1.01, h + 0.036), (0, h + 0.037)], keen(wood, 0.4), 20); b.bevbox(-0.032, 0.032, -rr * 0.62, rr * 0.62, h + 0.036, h + 0.072, wood, 0.010)
+    b.r = own
 
 
 # ==================================================================================================== doves
