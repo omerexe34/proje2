@@ -349,7 +349,7 @@ class Box:
         k.under = clad(paint(n + 'u', '#6a5647', 1.5, seed + 6, 0, side='u', age=.9, low=0), n + 'u2', .30, .08, 'x')
 
 
-def door_leaf(b, x0, x1, k, hinge, z0=.17, z1=2.42, gear=True, inside=False):
+def door_leaf(b, x0, x1, k, hinge, z0=.10, z1=2.47, gear=True, inside=False):
     """One door leaf seen from outside (plane y = 0, street side out). hinge: 0 left, 1 right."""
     p = k.door; f = .075; b.box(x0, x0 + f, 0, .05, z0, z1, p, 'b'); b.box(x1 - f, x1, 0, .05, z0, z1, p, 'b'); b.box(x0 + f, x1 - f, 0, .05, z1 - .09, z1, p, 'blr'); b.box(x0 + f, x1 - f, 0, .05, z0, z0 + .12, p, 'blr'); a, c = x0 + f, x1 - f; w = c - a; q = [(a, .016), (a + .06, .016), (a + .10, .044), (a + w * .40, .044), (a + w * .40 + .04, .016), (c - w * .40 - .04, .016), (c - w * .40, .044), (c - .10, .044), (c - .06, .016), (c, .016)]
     for (xa, ya), (xb, yb) in zip(q, q[1:]): b.quad((xa, ya, z0 + .12), (xb, yb, z0 + .12), (xb, yb, z1 - .09), (xa, ya, z1 - .09), p, .5)
@@ -368,7 +368,7 @@ def door_end(b, k, leaves=True):
     p = k.door; W = 2 * HW; b.bevbox(.004, .112, .004, .20, .118, CH - .118, p, .012, 'b'); b.bevbox(W - .112, W - .004, .004, .20, .118, CH - .118, p, .012, 'b'); b.box(.162, W - .162, .004, .16, .01, .155, p, 'b'); b.box(.162, W - .162, .004, .30, CH - .150, CH - .0, p, 'bt')
     if leaves:
         b.quad((.112, .135, .155), (W - .112, .135, .155), (W - .112, .135, CH - .15), (.112, .135, CH - .15), M.black)
-        with b.at(y=.062): door_leaf(b, .124, W / 2 - .006, k, 0); door_leaf(b, W / 2 + .006, W - .124, k, 1)
+        with b.at(y=.062): door_leaf(b, .124, W / 2, k, 0); door_leaf(b, W / 2, W - .124, k, 1)
 
 
 def container(b, k, L, pockets=True, front=True, left='doors'):
