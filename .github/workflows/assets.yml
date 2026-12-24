@@ -50,7 +50,7 @@ jobs:
         if: ${{ !cancelled() }}
         env: { GH_TOKEN: '${{ github.token }}', N: '${{ inputs.tag }}-${{ strategy.job-index }}', I: '${{ strategy.job-index }}' }
         run: |
-          mkdir -p tmp/made; echo "$JOB" > job.txt; cp "$RUNNER_TEMP/log.txt" tmp/made/log.txt || true; (git ls-files -m -o --exclude-standard; find tmp/made -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
+          mkdir -p tmp/made; echo "$JOB" > job.txt; cp "$RUNNER_TEMP/log.txt" tmp/made/log.txt || true; (git ls-files -m -o --exclude-standard; find tmp/made store/raw/0* -type f 2>/dev/null) | sort -u > "$RUNNER_TEMP/list"; cat "$RUNNER_TEMP/list"
           zip -q "$RUNNER_TEMP/$N.zip" -@ < "$RUNNER_TEMP/list"
           # a release takes 1000 files at most: when one is full the next one is used (the first two are). Only the first piece of a run makes one that is missing
           for R in deneme3 deneme4 deneme5 deneme6 deneme7; do
