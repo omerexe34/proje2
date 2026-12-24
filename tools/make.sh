@@ -55,6 +55,7 @@ case $what in
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
+  mend) bash tools/bake/mend_$id.sh 2>&1 | tee tmp/made/mend_$id.txt; [ -z "$1" ] || { node tools/kits.mjs > /dev/null; for t in ${1//,/ }; do bash tools/make.sh ride $t "${@:2}"; done; bash tools/make.sh lods $1 show=12; };;      # mend liman [liman,tersane 217,454 medium 2]: repairs of the finished kit without a new bake, then rides with it
   replate) $BAKE_PY -W ignore tools/bake/replate.py assets/models/kit_$id.glb look=tmp/made "$@";;      # replate liman: the tread plates of the steel ramps (tools/bake/tread.py) painted anew in the finished kit
   unfight) $BAKE_PY -W ignore tools/bake/unfight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # unfight galata [models=a,b]: … and lifts the smaller of two such faces by a millimetre (then simple anew)
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
@@ -121,6 +122,7 @@ case $what in
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
   loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
+  lods) node tools/try/lods.mjs $id "$@" | tee tmp/made/lods.txt;;          # lods liman only=warehouse_b show=4: are the lighter versions for afar still the same thing?
   flaws) node tools/try/flaws.mjs $id "$@";;
   lods|farbox|twins|twice|who|rays|share|backs) node tools/try/$what.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level

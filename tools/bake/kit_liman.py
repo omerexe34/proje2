@@ -1518,7 +1518,7 @@ def warehouse_b():
     # small door, meter box, conduit, bumpers, clutter
     xa, xb = 5.72, 6.52
     b.box(17.0, 17.6, -.22, 0, 1.3, 2.2, M.grey, 'b'); b.tube([(17.3, -.10, 2.2), (17.3, -.10, 4.7)], .022, M.gal, 5); b.box(17.08, 17.52, -.226, -.22, 1.9, 2.05, hz, 'b')
-    for x in (.35, 11.35): drum(b, x, -.52, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41) if x < 1 else drum_mat('l_drum_r', '#b9402f', .7, 42))
+    for x in (.35, 11.72): drum(b, x, -.52, 0, drum_mat('l_drum_b', '#2f68a8', .7, 41) if x < 1 else drum_mat('l_drum_r', '#b9402f', .7, 42))
     pallet(b, 6.25, -.75, 0, rot=4); pallet(b, 6.25, -.75, .144, rot=2); pallet(b, 6.22, -.77, .288, rot=6); cone(b, 11.85, -1.1, 0)
     for x, sd in ((.9, 2), (17.6, 3), (6.9, 5)): weeds(b, x, -.10, 0, 10, .30, sd)
     # ladder on the left side wall
