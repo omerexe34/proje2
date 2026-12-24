@@ -40,34 +40,61 @@ export class Smash {
 
 // ---- a thing that breaks flies in its own pieces: the boards of the crate, every single orange, shards of the pot, slabs of the bale ------------------------------------------------------
 const MOST = 56, STEP = 16;      // pieces of one thing (two vec4 each for the shader); numbers for each piece: place 0, speed 3, turn 6 (quaternion), spin 10, pressed flat 13, lies 14
-const PLACE = `vec4 pA = uPc[ int( aI ) * 2 ], pB = uPc[ int( aI ) * 2 + 1 ]; vec3 w = position; w += 2.0 * cross( pB.xyz, cross( pB.xyz, w ) + pB.w * w ); w.y *= pA.w; w += pA.xyz;`;
+const PLACE = `vec4 pA = uPc[ int( aI ) * 2 ], pB = uPc[ int( aI ) * 2 + 1 ]; vec3 w = position; w += 2.0 * cross( pB.xyz, cross( pB.xyz, w ) + pB.w * w ); w.y *= pA.w; w *= clamp( ( distance( pA.xyz, cameraPosition ) - 1.0 ) * 0.4, 0.0, 1.0 ); w += pA.xyz;`;      // (a piece that flies past the eye must not fill the picture)
 
 // Which triangles belong together: everything that hangs together by its corners is one piece. One that makes up most of the thing (a pot, a bale) is broken into shards, and the smallest ones (leaves,
 // straws) go with their neighbour. → { geometry, list: [{ c: middle, n: the axis that stands upright when it lies flat, h: half its thickness, r: half its length, ball }] }
 // loose: straw. No slabs of it but many crumpled tufts (without the big flat faces below); the twine round it stays as it is
-function split(g, r, loose) {
-  const P = g.attributes.position.array, I = g.index.array, T = I.length / 3, seen = new Map(), at = new Int32Array(P.length / 3), up = []; const root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+// clay: how many shards and how thick
+const CLAY = [/pot|jug|jar|vase|urn|kup|testi/, 42, 0.017], ELSE = [/./, 16, 0.03];
+// One wall into shards with straight broken edges: every triangle is cut by the planes half way between the middles (seeds) of two shards. Each shard gets the thickness of the wall: an inside and broken edges.
+// tri(k, corners, outer): one triangle of shard k, a corner = [x, y, z, u, v]
+function crack(L, seeds, thick, at, tri) {
+  for (const t of L) {
+    const C = at(t), m = [0, 1, 2].map((k) => (C[0][k] + C[1][k] + C[2][k]) / 3), reach = Math.max(...C.map((c) => Math.hypot(c[0] - m[0], c[1] - m[1], c[2] - m[2]))), D = seeds.map((s) => Math.hypot(s[0] - m[0], s[1] - m[1], s[2] - m[2])), near = Math.min(...D) + 2 * reach, W = []; D.forEach((d, i) => { if (d <= near) W.push(i); });
+    for (const k of W) {
+      let F = C.map((c) => ({ c, cut: false })); const s = seeds[k];
+      for (const j of W) {
+        if (j === k || F.length < 3) continue; const q = seeds[j], n = [q[0] - s[0], q[1] - s[1], q[2] - s[2]], o = (n[0] * (q[0] + s[0]) + n[1] * (q[1] + s[1]) + n[2] * (q[2] + s[2])) / 2, H = F.map(({ c }) => c[0] * n[0] + c[1] * n[1] + c[2] * n[2] - o), G = [];
+        for (let i = 0; i < F.length; i++) { const e = (i + 1) % F.length, a = H[i], b = H[e]; if (a <= 0) G.push(F[i]); if ((a <= 0) !== (b <= 0)) { const w = a / (a - b), c = F[i].c.map((v, h) => v + (F[e].c[h] - v) * w); G.push({ c, cut: a <= 0 ? true : F[i].cut }); } } F = G;
+      }
+      if (F.length < 3) continue; const inn = F.map(({ c }) => { const l = Math.hypot(c[5], c[6], c[7]) || 1; return [c[0] - c[5] / l * thick, c[1] - c[6] / l * thick, c[2] - c[7] / l * thick, c[3], c[4]]; });
+      for (let i = 1; i < F.length - 1; i++) { tri(k, [F[0].c, F[i].c, F[i + 1].c], true); tri(k, [inn[0], inn[i + 1], inn[i]], false); }
+      F.forEach((f, i) => { if (!f.cut) return; const e = (i + 1) % F.length; tri(k, [f.c, inn[i], inn[e]], false); tri(k, [f.c, inn[e], F[e].c], false); });
+    }
+  }
+}
+function split(g, r, loose, name = '') {
+  let P = g.attributes.position.array, I = g.index.array, UV = g.attributes.uv.array; const T = I.length / 3, seen = new Map(), at = new Int32Array(P.length / 3), up = []; const root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
   for (let i = 0; i < at.length; i++) { const k = `${Math.round(P[i * 3] * 2000)},${Math.round(P[i * 3 + 1] * 2000)},${Math.round(P[i * 3 + 2] * 2000)}`; let v = seen.get(k); if (v === undefined) { seen.set(k, v = up.length); up.push(v); } at[i] = v; }
   for (let t = 0; t < T; t++) { const a = root(at[I[t * 3]]); up[root(at[I[t * 3 + 1]])] = a; up[root(at[I[t * 3 + 2]])] = a; }
-  const mid = new Float32Array(T * 3), nor = new Float32Array(T * 3), area = new Float32Array(T), long = new Float32Array(T), bodies = new Map(), tuft = new Uint8Array(T); let all = 0;
+  let mid = new Float32Array(T * 3), nor = new Float32Array(T * 3), area = new Float32Array(T); const skin = new Set() /* the insides and broken edges of shards */, long = new Float32Array(T), bodies = new Map(), tuft = new Uint8Array(T); let all = 0;
   for (let t = 0; t < T; t++) {
     const [a, b, c] = [0, 1, 2].map((k) => I[t * 3 + k] * 3), e = [0, 1, 2].map((k) => P[b + k] - P[a + k]), f = [0, 1, 2].map((k) => P[c + k] - P[a + k]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
     for (let k = 0; k < 3; k++) { mid[t * 3 + k] = (P[a + k] + P[b + k] + P[c + k]) / 3; nor[t * 3 + k] = n[k] / 2; } all += area[t] = Math.hypot(...n) / 2; long[t] = Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(...e.map((v, k) => v - f[k]))); const q = root(at[I[t * 3]]); if (!bodies.has(q)) bodies.set(q, []); bodies.get(q).push(t);
   }
-  const far = (t, c) => (mid[t * 3] - c[0]) ** 2 + (mid[t * 3 + 1] - c[1]) ** 2 + (mid[t * 3 + 2] - c[2]) ** 2, spot = (t) => [mid[t * 3], mid[t * 3 + 1], mid[t * 3 + 2]], sum = (L) => L.reduce((a, t) => a + area[t], 0); let groups = [];
+  const far = (t, c) => (mid[t * 3] - c[0]) ** 2 + (mid[t * 3 + 1] - c[1]) ** 2 + (mid[t * 3 + 2] - c[2]) ** 2, spot = (t) => [mid[t * 3], mid[t * 3 + 1], mid[t * 3 + 2]], sum = (L) => L.reduce((a, t) => a + (skin.has(t) ? 0 : area[t]), 0), [, many, thick] = CLAY[0].test(name) ? CLAY : ELSE; let groups = [], VN = null;
   for (let L of bodies.values()) {
     const s = sum(L) / all; if (loose) { L = L.filter((t) => long[t] < 0.3 || area[t] < 0.012); if (!L.length) continue; }
     if (s < 0.3 || L.length < 8) { groups.push(L); continue; }
-    const m = loose ? 44 : Math.min(14, Math.round(4 + s * 12)), seeds = [spot(L[Math.floor(r() * L.length)])]; while (seeds.length < m) { let best = L[0], d = -1; for (const t of L) { const q = Math.min(...seeds.map((c) => far(t, c))) * r.range(0.6, 1); if (q > d) { d = q; best = t; } } seeds.push(spot(best)); }
-    const cells = seeds.map(() => []); for (const t of L) { if (loose) tuft[t] = 1; let k = 0, d = 1e9; seeds.forEach((c, i) => { const q = far(t, c); if (q < d) { d = q; k = i; } }); cells[k].push(t); } groups.push(...cells.filter((l) => l.length));
+    const m = loose ? 44 : Math.round(many * Math.min(1, 0.3 + s * 0.8)), seeds = [spot(L[Math.floor(r() * L.length)])]; while (seeds.length < m) { let best = L[0], d = -1; for (const t of L) { const q = Math.min(...seeds.map((c) => far(t, c))) * r.range(loose ? 0.6 : 0.3, 1); if (q > d) { d = q; best = t; } } seeds.push(spot(best)); }
+    const cells = seeds.map(() => []);
+    if (!loose) {
+      if (!VN) { VN = new Float32Array(up.length * 3); for (let t = 0; t < T; t++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) VN[at[I[t * 3 + j]] * 3 + k] += nor[t * 3 + k]; P = Array.from(P); I = Array.from(I); UV = Array.from(UV); mid = Array.from(mid); nor = Array.from(nor); area = Array.from(area); }
+      crack(L, seeds, thick, (t) => [0, 1, 2].map((j) => { const i = I[t * 3 + j], w = at[i] * 3, l = Math.hypot(VN[w], VN[w + 1], VN[w + 2]) || 1; return [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], UV[i * 2], UV[i * 2 + 1], VN[w] / l, VN[w + 1] / l, VN[w + 2] / l]; }), (k, C, outer) => {
+        const t = area.length, v = P.length / 3, [a, b, c] = C, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], A = Math.hypot(...n) / 2; if (A < 1e-8) return;
+        for (const q of C) { P.push(q[0], q[1], q[2]); UV.push(q[3], q[4]); } I.push(v, v + 1, v + 2); for (let q = 0; q < 3; q++) { mid.push((a[q] + b[q] + c[q]) / 3); nor.push(n[q] / 2); } area.push(A); if (!outer) skin.add(t); cells[k].push(t);
+      }); groups.push(...cells.filter((l) => l.some((t) => !skin.has(t)))); continue;
+    }
+    for (const t of L) { tuft[t] = 1; let k = 0, d = 1e9; seeds.forEach((c, i) => { const q = far(t, c); if (q < d) { d = q; k = i; } }); cells[k].push(t); } groups.push(...cells.filter((l) => l.length));
   }
-  const heart = (L) => { const c = [0, 0, 0], s = sum(L) || 1; for (const t of L) for (let k = 0; k < 3; k++) c[k] += mid[t * 3 + k] * area[t] / s; return c; };
+  const heart = (L) => { const c = [0, 0, 0], s = sum(L) || 1; for (const t of L) if (!skin.has(t)) for (let k = 0; k < 3; k++) c[k] += mid[t * 3 + k] * area[t] / s; return c; };
   if (groups.length > MOST) { groups.sort((a, b) => sum(b) - sum(a)); const big = groups.slice(0, MOST), C = big.map(heart); for (const L of groups.slice(MOST)) { let k = 0, d = 1e9; C.forEach((c, i) => { const q = far(L[0], c); if (q < d) { d = q; k = i; } }); big[k].push(...L); } groups = big; }
   const bend = loose ? up.map(() => [r.range(-0.07, 0.07), r.range(-0.07, 0.07), r.range(-0.07, 0.07)]) : null;
   const pos = [], uv = [], own = [], ix = [], U2 = g.attributes.uv, list = groups.map((L, k) => {
     const c = heart(L), to = new Map(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], N = [0, 0, 0]; let r2 = 0;
-    for (const t of L) for (let j = 0; j < 3; j++) { N[j] += nor[t * 3 + j]; const i = I[t * 3 + j]; let v = to.get(i); if (v === undefined) { to.set(i, v = own.length); own.push(k); let q = 0; for (let a = 0; a < 3; a++) { const x = tuft[t] ? c[a] + (P[i * 3 + a] - c[a]) * 0.72 + bend[at[i]][a] : P[i * 3 + a]; lo[a] = Math.min(lo[a], x); hi[a] = Math.max(hi[a], x); pos.push(x - c[a]); q += (x - c[a]) ** 2; } r2 = Math.max(r2, q); uv.push(U2.array[i * 2], U2.array[i * 2 + 1]); } ix.push(v); }
-    const e = [0, 1, 2].map((a) => hi[a] - lo[a]), s = Math.hypot(...N), open = s > 0.45 * sum(L), a = e.indexOf(Math.min(...e)); return { c, n: open ? N.map((v) => v / s) : [0, 1, 2].map((i) => +(i === a)), h: open ? 0.012 : e[a] / 2, r: Math.sqrt(r2), ball: !open && e[a] > 0.7 * Math.max(...e) && L.length > 20 };
+    let wall = false; for (const t of L) for (let j = 0; j < 3; j++) { if (skin.has(t)) wall = true; else N[j] += nor[t * 3 + j]; const i = I[t * 3 + j]; let v = to.get(i); if (v === undefined) { to.set(i, v = own.length); own.push(k); let q = 0; for (let a = 0; a < 3; a++) { const x = tuft[t] ? c[a] + (P[i * 3 + a] - c[a]) * 0.72 + bend[at[i]][a] : P[i * 3 + a]; lo[a] = Math.min(lo[a], x); hi[a] = Math.max(hi[a], x); pos.push(x - c[a]); q += (x - c[a]) ** 2; } r2 = Math.max(r2, q); uv.push(UV[i * 2], UV[i * 2 + 1]); } ix.push(v); }
+    const e = [0, 1, 2].map((a) => hi[a] - lo[a]), s = Math.hypot(...N), open = s > 0.45 * sum(L), a = e.indexOf(Math.min(...e)); return { c, n: open ? N.map((v) => v / s) : [0, 1, 2].map((i) => +(i === a)), h: open ? (wall ? 0.004 + thick / 2 : 0.012) : e[a] / 2, wall, r: Math.sqrt(r2), ball: !open && e[a] > 0.7 * Math.max(...e) && L.length > 20 };
   });
   const G = new THREE.InstancedBufferGeometry(); G.instanceCount = 1; G.setIndex(ix); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.BufferAttribute(new U2.array.constructor(uv), 2, U2.normalized)); G.setAttribute('aI', new THREE.Float32BufferAttribute(own, 1)); G.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); return { geometry: G, list };
 }
@@ -84,12 +111,12 @@ class Wrecks {
   constructor(world, models) {
     this.w = world; this.all = []; const r = rng(world.track.seed * 13 + 5); this.r = r; const quat = [0, 0, 0, 1]; this.q = quat;
     for (const M of models) {
-      const one = WHOLE.find(([n]) => n.test(M.name)), parts = M.parts.filter((p) => p.geometry.index && p.geometry.attributes.uv).map((p) => ({ ...(one ? solid(p.geometry, M.box, one[1]) : split(p.geometry, r, /hay|straw/.test(M.name))), from: p.material })); if (!parts.length) continue;
+      const one = WHOLE.find(([n]) => n.test(M.name)), parts = M.parts.filter((p) => p.geometry.index && p.geometry.attributes.uv).map((p) => ({ ...(one ? solid(p.geometry, M.box, one[1]) : split(p.geometry, r, /hay|straw/.test(M.name), M.name)), from: p.material })); if (!parts.length) continue;
       for (let i = 0; i < (one ? 4 : 2); i++) {      // (so many of the same kind may be in the air at a time)
         const W = { M, on: false, one: !!one, parts: parts.map(({ geometry, list, from }, k) => {
           const D = from.defines, m = bakedMaterial(from.uniforms.map.value, { cut: !!D.CUT, shadow: !!D.SHADOW, soft: !!D.SOFT, a2c: !!D.A2C }), pc = new Float32Array(MOST * 8); if (D.DIM) m.defines.DIM = D.DIM; m.uniforms.uMix = from.uniforms.uMix; m.side = THREE.DoubleSide; m.uniforms.uPc = { value: pc };
           m.vertexShader = m.vertexShader.replace('void main() {', `attribute float aI; uniform vec4 uPc[ ${MOST * 2} ];\nvoid main() {`).replace(/vec4 p = vec4\( position, 1\.0 \); vec3 w = vec3\([^;]*;/, PLACE); world.kits.mats.set(`wreck ${M.name} ${k} ${i}`, m);      // (so it follows the quality level like the others)
-          if (!one) m.fragmentShader = m.fragmentShader.replace('mediump vec4 t = texture2D( map, vUv );', `mediump vec4 t = texture2D( map, vUv ); { float v = max( t.r, max( t.g, t.b ) ), k = clamp( ( ${world.look.night ? '0.10 + 0.70' : '0.32 + 0.42'} * v ) / max( v, 0.02 ), 1.0, 4.0 ); t.rgb *= k * mix( vec3( 1.0 ), vec3( ${world.look.night ? '1.0, 1.0, 1.0' : '1.16, 1.0, 0.74'} ), min( k - 1.0, 1.0 ) ); }`);      // (what lay in the dark inside the thing, lit by the blue sky alone, comes into the sun)
+          if (!one) m.fragmentShader = m.fragmentShader.replace('mediump vec4 t = texture2D( map, vUv );', `mediump vec4 t = texture2D( map, vUv ); { float v = max( t.r, max( t.g, t.b ) ), k = clamp( ( ${world.look.night ? '0.10 + 0.70' : '0.32 + 0.42'} * v ) / max( v, 0.02 ), 1.0, 4.0 ); t.rgb = mix( t.rgb, texture2D( map, vUv, 4.0 ).rgb, clamp( k * 1.5 - 1.6, 0.0, 1.0 ) ); /* (the darkest texels carry nothing but the noise of the packed picture) */ t.rgb *= k * mix( vec3( 1.0 ), vec3( ${world.look.night ? '1.0, 1.0, 1.0' : '1.16, 1.0, 0.74'} ), min( k - 1.0, 1.0 ) ); }`);      // (what lay in the dark inside the thing, lit by the blue sky alone, comes into the sun)
           const o = new THREE.Mesh(geometry, m); o.name = 'Wreck'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; world.scene.add(o); return { o, pc, list, S: new Float32Array(list.length * STEP) };
         }) }; this.all.push(W);
       }
@@ -107,7 +134,7 @@ class Wrecks {
       S[3] = fast * r.range(1.02, 1.24); S[4] = r.range(1.5, 2.4) + fast * 0.07; S[5] = go * (Math.abs(z0) > 0.35 ? r.range(1.2, 2.2) : r.range(2, 3.1)); S[6] = sa * co; S[7] = ca * so; S[8] = -sa * so; S[9] = ca * co; S[10] = go * r.range(0.5, 2); S[11] = r.range(-1, 1); S[12] = -r.range(2, 5); S[13] = 1; S[14] = 0; S[15] = 1; W.parts.forEach((p, i) => { if (i) p.S.set(S); p.o.visible = true; });
     } else for (const { list, S, o: mesh } of W.parts) { list.forEach((q, i) => {
       const b = i * STEP, [x, y, z] = q.c; for (let a = 0; a < 3; a++) S[b + a] = m[a * 4] * x + m[a * 4 + 1] * y + m[a * 4 + 2] * z + m[a * 4 + 3];
-      const out = S[b + 2] - e.z, wild = q.ball ? 5 : 11; S[b + 3] = v * r.range(0.32, q.ball ? 1.12 : 0.95); S[b + 4] = r.range(0.6, 3.4) + v * 0.12 + y * 1.5; S[b + 5] = out * 7 + (Math.abs(out) < 0.05 ? side : Math.sign(out)) * r.range(0.1, 2.1) + r.range(-0.5, 0.5);
+      const out = S[b + 2] - e.z, wild = q.ball ? 5 : 11; const f = q.wall ? 0.62 : 1; S[b + 3] = v * r.range(0.32, q.ball ? 1.12 : 0.95) * f; S[b + 4] = (r.range(0.6, 3.4) + v * 0.12 + y * 1.5) * f; S[b + 5] = out * 7 + (Math.abs(out) < 0.05 ? side : Math.sign(out)) * r.range(q.wall ? 0.7 : 0.1, 2.1) + r.range(-0.5, 0.5);
       S[b + 6] = 0; S[b + 7] = sy; S[b + 8] = 0; S[b + 9] = cy; for (let a = 10; a < 13; a++) S[b + a] = r.range(-wild, wild); S[b + 13] = 1; S[b + 14] = 0; S[b + 15] = q.ball && r() < 0.3 ? 0.42 : 1;
     }); mesh.visible = true; }
     this._fly(W, 0, this.w.cam);

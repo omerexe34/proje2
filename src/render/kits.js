@@ -20,7 +20,7 @@ varying vec2 vUv; varying vec4 vFog; varying vec3 vTint;
   varying vec3 vLeaf;
 #endif
 #ifdef GRAIN
-  varying highp vec4 vGrain;
+  varying highp vec4 vGrain; varying mediump float vDap; uniform highp sampler2D uLine; uniform highp vec4 uLineAt;
 #endif
 #ifdef CARD
   varying highp vec3 vAt;
@@ -49,6 +49,7 @@ void main() {
   vUv = uv; vTint = iT.rgb;
   #ifdef GRAIN
     vGrain = vec4( w, position.y );
+    { float on = smoothstep( -4.4, -3.7, w.z ) * smoothstep( 2.2, 1.4, w.z ) * uLineAt.w; vDap = on * ( 1.0 - texture2D( uLine, vec2( ( w.x + w.z * uLineAt.z - uLineAt.x ) * uLineAt.y, 0.5 ) ).r ); }      // the shade of the trees runs on over a ramp (Kits.dapple)
   #endif
   #ifdef CARD
     vAt = w - cameraPosition;
@@ -82,7 +83,7 @@ ${MOOD}
   uniform mediump vec3 uDry; varying mediump vec3 vLeaf;
 #endif
 #ifdef GRAIN
-  uniform sampler2D uGrain; varying highp vec4 vGrain;
+  uniform sampler2D uGrain; varying highp vec4 vGrain; varying mediump float vDap;
   #ifdef PAVE
     uniform sampler2D uPave;
   #endif
@@ -149,6 +150,9 @@ void main() {
     #endif
   #else
     t.rgb *= mix( vec3( 1.0 ), vTint, clamp( ( 1.0 - t.a ) * 2.0, 0.0, 1.0 ) );
+    #ifdef GRAIN
+      t.rgb *= mix( vec3( 1.0 ), vec3( 0.42, 0.45, 0.50 ), vDap );
+    #endif
     #ifdef LEAF
       t.rgb *= mix( vec3( 1.0 ), uDry, leaf );
     #endif
@@ -183,6 +187,8 @@ void main() {
 }`;
 export const cheer = { value: 0.25 };
 // A small repeating picture of stone and wood grain: only differences from the mean, so it disappears by itself in the distance
+// The share of sunlight along the trail (light.json: at the height of the rider, so on top of the ramps). What one rides on was baked in the open: in the forest it shone in the middle of the shade
+const LINE = { tex: { value: WHITE }, at: { value: new THREE.Vector4(0, 1, 0, 0) } };
 let GRAIN = null; function grainOf() {
   if (GRAIN) return GRAIN; const n = 256, r = rng(991), H = new Float32Array(n * n), D = new Uint8Array(n * n * 2);
   for (const [c, k] of [[16, 0.5], [32, 0.7], [64, 0.8], [128, 0.8], [256, 0.7]]) { const v = Float32Array.from({ length: c * c }, () => r() - 0.5), q = c / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x * q, Y = y * q, i = Math.floor(X), j = Math.floor(Y), f = X - i, g = Y - j, a = v[j * c + i], b = v[j * c + (i + 1) % c], d = v[(j + 1) % c * c + i], e = v[(j + 1) % c * c + (i + 1) % c]; H[y * n + x] += k * ((a + (b - a) * f) * (1 - g) + (d + (e - d) * f) * g); } }
@@ -193,7 +199,7 @@ let GRAIN = null; function grainOf() {
 
 export function bakedMaterial(map, { cut = false, move = false, shadow = true, soft = true, a2c = true, glow = 1, dim = null, box = false, shot = false, grain = false, pave = null, card = false, peek = false, skin = false } = {}) {
   const defines = {}; if (skin) defines.SKIN = 1; if (peek) defines.PEEK = +peek; if (card) defines.CARD = 1; if (moody.on) defines.MOOD = 1; if (moody.leaf && !box) defines.LEAF = 1; if (grain) defines.GRAIN = 1; if (pave) defines.PAVE = pave.y.toFixed(2); if (box) { defines.BOX = 1; if (a2c) defines.A2C = 1; } if (shot) defines.SHOT = 1; if (dim) defines.DIM = `vec3( ${dim.map((q) => q.toFixed(3)).join(', ')} )`; if (cut) { defines.CUT = 1; if (a2c) defines.A2C = 1; } if (move) defines.MOVE = 1; if (shadow) defines.SHADOW = 1; if (soft) defines.SOFT = 1;
-  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() } } : null), ...(pave ? { uPave: { value: pave.tile } } : null), ...(skin ? SKIN : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines, uniforms: { ...U, map: { value: map || WHITE }, uMix: { value: new THREE.Vector4(1, glow, 0, 0) }, uCheer: cheer, ...(grain ? { uGrain: { value: grainOf() }, uLine: LINE.tex, uLineAt: LINE.at } : null), ...(pave ? { uPave: { value: pave.tile } } : null), ...(skin ? SKIN : null) }, fog: false, toneMapped: false, side: cut ? THREE.DoubleSide : THREE.FrontSide }); m.alphaToCoverage = (cut || box) && a2c; return m;
 }
 
 // Simpler versions for the distance: same points and pictures, fewer triangles. Without the helper (very old browsers) everything stays as it is.
@@ -206,7 +212,7 @@ function simpler(S, g, err, uvw, keep, joins, bars = 0) {
   const A = g.userData.animals, U = g.attributes.uv; if (!A || !U || !err) return plainer(S, g, err, uvw, keep, joins, bars); const I = g.index.array, P = g.attributes.position.array, m = I.length - bars * 3, own = [], rest = [];
   const at = (i) => A.some((b) => Math.abs(P[i * 3] - b[0]) < b[3] && Math.abs(P[i * 3 + 1] - b[1]) < b[4] && Math.abs(P[i * 3 + 2] - b[2]) < b[5]); for (let t = 0; t < I.length; t += 3) (t < m && at(I[t]) && at(I[t + 1]) && at(I[t + 2]) ? own : rest).push(I[t], I[t + 1], I[t + 2]);
   if (!own.length) return plainer(S, g, err, uvw, keep, joins, bars); const r = plainer(S, indexed(g, rest), err, uvw, keep, joins, bars), K = r ? r.index.array : rest, e = K.length - bars * 3, uv = new Float32Array(U.array.length); for (let i = 0; i < uv.length; i++) uv[i] = U.array[i] / 65535;
-  const [J] = S.simplifyWithAttributes(Uint32Array.from(own), P, 3, uv, 2, [0.5, 0.5], null, 0, Math.min(0.03, 0.01 + 0.018 * Math.max(A[0][3], A[0][4], A[0][5])) * (err > 0.1 ? 2.2 : 1), ['ErrorAbsolute', 'Permissive']); if (J.length + K.length > I.length * 0.9) return null;
+  const [J] = S.simplifyWithAttributes(Uint32Array.from(own), P, 3, uv, 2, [0.5, 0.5], null, 0, Math.min(0.03, 0.01 + 0.018 * Math.max(A[0][3], A[0][4], A[0][5])) * (err > 0.1 ? 1.25 : 1) /* (the mirror shows this version from three metres away) */, ['ErrorAbsolute', 'Permissive']); if (J.length + K.length > I.length * 0.9) return null;
   const o = indexed(g, [...K.slice(0, e), ...J, ...K.slice(e)]); o.userData.animals = A; return o;
 }
 function plainer(S, g, err, uvw = 1.5, keep = 0, joins = false, bars = 0) {
@@ -379,6 +385,11 @@ export class Kits {
   // All names that start with one of the given beginnings
   like(...p) { return [...this.models.keys()].filter((k) => p.some((q) => k.startsWith(q))); }
   // The material of the same picture that does not dissolve before the rider: enough for whatever is further off, and shared with the other things of that picture
+  // S: light.json, sun: towards the sun. Shadows lie along its direction: a point beside the middle of the trail has the light of a place farther up or down
+  dapple(S, sun) {
+    if (LINE.tex.value !== WHITE) LINE.tex.value.dispose(); LINE.tex.value = WHITE; LINE.at.value.w = 0; if (!S) return; const k = Math.ceil(S.sun.length / 4096), n = Math.ceil(S.sun.length / k), D = new Uint8Array(n); for (let i = 0; i < n; i++) D[i] = Math.round(255 * S.sun[i * k]);
+    const t = LINE.tex.value = new THREE.DataTexture(D, n, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; LINE.at.value.set(S.x0 - S.dx * k / 2, 1 / (n * k * S.dx), Math.max(-1.5, Math.min(1.5, -sun.x / (sun.z || 1e-3))), 1);
+  }
   solid(material) { for (const [k, m] of this.mats) if (m === material) return this.mats.get(k.replace(/p[12]$/, '')) || m; return material; }
   // The loaded files are no longer needed; every picture keeps its own small WebP in case it is wanted in another size
   release() { for (const f of this.files || []) dropGLB(f); this.files = []; }
@@ -484,7 +495,7 @@ export class Placer {
   _turn() { const to = this.turn.pop(); this.turn.pop().material = to; }
   build() {
     // solid things that are no houses (people, benches, barriers …): from some way off they are drawn together with the others that use the same picture
-    const pools = new Map(), beside = new Map(), pool = (model, far, L) => { const p = (far === 3 ? model.boxed : far === 2 ? model.mini : far === 5 ? model.parts : model.far || model.parts)[0], to = far === 5 ? beside : pools; let q = to.get(p.material); if (!q) to.set(p.material, q = { far, L: [] }); for (let e of L) { if (far === 5) e = Object.create(e); /* (the same copy lies in the list for afar as well) */ e.shape = p.geometry; e.lod = far; q.L.push(e); } }, share = new Map(), solid = (m) => m.parts.length === 1 && !m.card && !m.boxed && m.kind !== 'house' && !['CUT', 'GRAIN'].some((k) => m.parts[0].material.defines[k]), look = (m) => (m.kerb && m.far || m.parts)[0].material, many = (m) => solid(m) && (share.get(look(m)) > (m.kerb ? 1 : 2) || heavy(m)) /* (things at the kerb: from two of a picture on, heavy ones always: each had two or three calls of its own) */, heavy = (m) => m.kerb && m.parts.reduce((n, p) => n + p.geometry.index.count, 0) > 4500;
+    const pools = new Map(), beside = new Map(), pool = (model, far, L) => { const p = (far === 3 ? model.boxed : far === 2 ? model.mini : far === 5 ? model.parts : model.far || model.parts)[0], to = far === 5 ? beside : pools, put = (key, side) => { let q = to.get(key); if (!q) to.set(key, q = { far, L: [], material: p.material, side }); return q; }, card = (far === 2 || far === 3) && model.kind === 'tree' && this.yards; for (let e of L) { const q = card && e.z > 2.4 ? put(p.material.userData.below || (p.material.userData.below = {}), true) /* trees of the street below: they end where its ground ends */ : put(p.material); if (far === 5) e = Object.create(e); /* (the same copy lies in the list for afar as well) */ e.shape = p.geometry; e.lod = far; q.L.push(e); } }, share = new Map(), solid = (m) => m.parts.length === 1 && !m.card && !m.boxed && m.kind !== 'house' && !['CUT', 'GRAIN'].some((k) => m.parts[0].material.defines[k]), look = (m) => (m.kerb && m.far || m.parts)[0].material, many = (m) => solid(m) && (share.get(look(m)) > (m.kerb ? 1 : 2) || heavy(m)) /* (things at the kerb: from two of a picture on, heavy ones always: each had two or three calls of its own) */, heavy = (m) => m.kerb && m.parts.reduce((n, p) => n + p.geometry.index.count, 0) > 4500;
     for (const [m, L] of this.lists) if (L.length && solid(m)) share.set(look(m), (share.get(look(m)) || 0) + 1);
     // … and close by as well, in their full shape: a crate, a bench, a hydrant and a flower box beside the way were four calls, now they are one. As many kinds as fit into 60 000 points for each picture,
     // those with the fewest first. (Not where fine structure is laid over them, see skin())
@@ -493,7 +504,7 @@ export class Placer {
       for (const far of big ? (model.boxed ? (model.mini ? [0, 1, 2, 3] : [0, 1, 3]) : model.mini ? [0, 1, 2] : [0, 1]) : model.small ? [fits.has(model) ? 5 : 0, 4] : [null]) { L.sort((a, b) => a.x0 - b.x0); if (far === 5) { const l = open(L); if (l.length) pool(model, far, l); continue; } if ((far > 2 && !(far === 3 && model.single)) || (far === 2 && (model.card || many(model)))) { pool(model, far, L); continue; } const max = Math.min(L.length, this.max || 40), order = L[0].order;
       const at = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 16), 16).setUsage(THREE.DynamicDrawUsage), row = ['iA', 'iB', 'iC', 'iT'].map((k, i) => [k, new THREE.InterleavedBufferAttribute(at, 4, i * 4)]), meshes = (far === 3 ? model.boxed : far === 2 ? model.mini || model.far : far ? skinned(model, true) : skinned(model)).map((p, i) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(p.geometry.index); for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); for (const [k, a] of row) g.setAttribute(k, a); g.instanceCount = 0; const m = new THREE.Mesh(g, this.plain ? (far > 1 ? p : (far ? model.far : model.parts)[i]).material : p.material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrixWorld = still; m.renderOrder = order; m.visible = false; m.name = model.name; this.scene.add(m); return m; });
       this.batches.push({ model, far, L, at, meshes, max, wide: Math.max(...L.map((e) => e.x1 - e.x0)), key: -1, n: 0 }); } }
-    this._sign(); for (const [material, { far, L }] of [...beside, ...pools]) { const B = this._pool(material, far, L); B.deep = L.every((e) => e.lod === 3 || (e.lod === 2 && e.model.card)); this._runs(B); this.batches.push(B); } return this;
+    this._sign(); for (const { material, far, L, side } of [...beside.values(), ...pools.values()]) { const B = this._pool(material, far, L); B.deep = !side && L.every((e) => e.lod === 3 || (e.lod === 2 && e.model.card)); this._runs(B); this.batches.push(B); } return this;
   }
   // Their points lie ready in one list, where they stand, and so do their triangles, in the order in which the camera passes them or comes so close that the full model takes over. What is
   // in view is one piece of that list: only its ends move along while riding, and nothing has to be sent to the graphics chip (half a megabyte again and again makes phones stop for a moment)
