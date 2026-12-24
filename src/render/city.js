@@ -26,7 +26,7 @@ const HUES = { car_saloon: ['#b5342c', '#7fa3b8', '#e6dcc0', '#5f7f63', '#d9a13c
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
-    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err, coarse: biome.coarse }); this.placer = new Placer(this.scene, stage.q); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
+    this.kits = new Kits(stage, { base: biome.kitBase || assets + 'models/', dim: biome.dim, err: biome.err, coarse: biome.coarse, near: biome.near }); this.placer = new Placer(this.scene, stage.q); this._near(); this.r = rng(track.seed * 31 + 5); this.updaters = []; this.statics = []; this.missing = this.kits.missing; this.glow = [];
   }
   // Height of the street at x; in front of it everything drops away
   H(x, z = 0) { const h = this.track.street(x); return z > 2.1 ? h - 9 : h; }

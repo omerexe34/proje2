@@ -157,8 +157,8 @@ def kicker(name, h, angle, seed, label):
     b = B(name, seed); wd = Yard(); line = kick(h, angle); XL = line[-1][0]; hw = 1.2; big = h > 0.9; under = P.timber(name + '_under', '#a07a4e', 0.3, seed + 4); boards(b, line, decking(name + '_deck', line, [XL * k for k in ((0.34, 0.58) if not big else (0.27, 0.46, 0.65))], seed), under); paint = P.timber(name + '_rim', '#b08a5c', 0.3, seed, paint=RED, wear=0.42); cream = P.timber(name + '_cream', '#b08a5c', 0.3, seed + 1, paint=CREAM, wear=0.45); a = math.radians(angle); zc = wd.zinc2; tp = treadplate()
     # chequer plate at the foot, bent down at its front edge; steel angle along the lip
     fp = [(-0.275, -0.012), (-0.24, 0.012), (0.02, 0.013), (0.26, at(line, 0.26) + 0.012), (0.50, at(line, 0.50) + 0.007), (0.503, at(line, 0.503) - 0.006)]          # (what lies less than a centimetre above the street flickers with it: the plate goes on over the first boards)
-    for (xa, za), (xc, zc_) in zip(fp[:-1], fp[1:]): b.quad((xa, -1.16, za), (xc, -1.16, zc_), (xc, 1.16, zc_), (xa, 1.16, za), tp)
-    for sg in (-1, 1): b.face([(x, sg * 1.16, z) for x, z in ([(-0.24, -0.02), (0.50, -0.02)] + fp[1:5][::-1])[::-sg]], tp)
+    for (xa, za), (xc, zc_) in zip(fp[:-1], fp[1:]): b.quad((xa, -1.25, za), (xc, -1.25, zc_), (xc, 1.25, zc_), (xa, 1.25, za), tp)
+    for sg in (-1, 1): b.face([(x, sg * 1.25, z) for x, z in ([(-0.24, -0.02), (0.50, -0.02)] + fp[1:5][::-1])[::-sg]], tp)
     n_ = np.array([-math.sin(a), 0, math.cos(a)]); t_ = np.array([math.cos(a), 0, math.sin(a)]); e = np.array([XL, 0, h]); b.quad(e + (0, -hw, 0) - n_ * 0.045, e + (0, hw, 0) - n_ * 0.045, e + (0, hw, 0), e + (0, -hw, 0), zc); rbox(b, XL - 0.050, XL - 0.004, -hw + 0.02, hw - 0.02, at(line, XL - 0.03) - 0.155, at(line, XL - 0.03) - 0.050, paint, 0.006, '', 'y'); del t_
     rimboard(b, line, -hw - 0.022, paint, 0.16 if big else 0.14, off=0.004); rimboard(b, line, hw + 0.022, paint, 0.16 if big else 0.14, off=0.004, side=1)
     n = 4 if h < 0.9 else 5 if h < 1.3 else 6; x0 = XL * (0.30 if big else 0.42); xs = [x0 + (XL - 0.07 - x0) * i / (n - 1) for i in range(n)]
@@ -294,7 +294,12 @@ def rideover(names):
     """The same for a kicker: the camera flies over it, looks back at it in the mirror and passes beside it."""
     from bake import real
     for n in names:
-        XL = {'kicker_wood_s': 4.15, 'kicker_wood_m': 4.74, 'kicker_wood_l': 5.41}[n]; real()[n] = [*real().get(n, []), *[[x, y, z] for x in (-6.0, -4.0, -2.5, -1.0, 0.5, 2.0, 3.5, 5.0, 6.5, 9.0, 13.0) for y in (-1.2, 0.0, 1.2) for z in (2.6, 3.8)], *[[x, y, 1.3] for x in (-3.0, -1.0, 1.0, 3.0, 5.0, 7.0) for y in (-2.9, 2.9)], *[[XL + d, y, 1.3] for d in (1.6, 3.5, 7.0) for y in (-1.5, 0.0, 1.5)]]
+        XL = {'kicker_wood_s': 4.15, 'kicker_wood_m': 4.74, 'kicker_wood_l': 5.41}[n]; real()[n] = [*real().get(n, []), *[[x, y, z] for x in (-6.0, -4.0, -2.5, -1.0, 0.5, 2.0, 3.5, 5.0, 6.5, 9.0, 13.0) for y in (-1.2, 0.0, 1.2) for z in (2.6, 3.8)], *[[XL + d, y, 1.9] for d in (1.6, 4.0, 8.0) for y in (-1.5, 0.0, 1.5)]]
+
+
+def underfoot(d):
+    """The points of the picture of the kickers belong to the deck one rides on, not to what is below and behind it. -> factor per triangle"""
+    n = d.fn; k = np.ones(len(n)); k[n[:, 2] > 0.75] = 1.2; k[n[:, 2] < -0.3] = 0.35; k[n[:, 0] > 0.6] = 0.55; dark = np.array([x.name in ('deck_gap', 'gar_dark') or 'tar' in x.name or 'dark' in x.name or x.name.endswith('_under') for x in d.mats])[d.mat]; return np.where(dark, np.minimum(k, 0.4), k)
 
 
 def closeness(d, near=1.25, far=0.68, rear=0.62, **more):
