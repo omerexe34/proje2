@@ -55,6 +55,7 @@ case $what in
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
+  mend) bash tools/bake/mend_$id.sh 2>&1 | tee tmp/made/mend_$id.txt; [ -z "$1" ] || { node tools/kits.mjs > /dev/null; for t in ${1//,/ }; do bash tools/make.sh ride $t "${@:2}"; done; bash tools/make.sh lods $1 show=12; };;      # mend liman [liman,tersane 217,454 medium 2]: repairs of the finished kit without a new bake, then rides with it
   replate) $BAKE_PY -W ignore tools/bake/replate.py assets/models/kit_$id.glb look=tmp/made "$@";;      # replate liman: the tread plates of the steel ramps (tools/bake/tread.py) painted anew in the finished kit
   unfight) $BAKE_PY -W ignore tools/bake/unfight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # unfight galata [models=a,b]: … and lifts the smaller of two such faces by a millimetre (then simple anew)
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
@@ -62,6 +63,7 @@ case $what in
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;
   truth) node tools/try/truth.mjs $id "$@";;           # truth fener 60,190,284,454 [n=4] | truth fener 20,700 run=6: does the chip really hold the pictures and numbers the short way believes it holds?
   culprit) node tools/try/culprit.mjs $id "$@";;       # culprit fener 60,190,284,454 0.02,0.60,0.18,0.20 [only=side_wall_9]: which thing draws a wrong colour in this part of the picture, and what changed about it
+  stand) node tools/try/stand.mjs $id;;      # stand balat,mardin: which spectators stand in the stone (steps, terraces, crates)
   ride) node tools/try/ride.mjs $id "$@";;
   rides) for t in ${id//,/ }; do node tools/try/ride.mjs $t "$@"; done;;      # rides balat,fener 60,200,end+1 medium 1.6: the same places of several trails
   kitride) s=$1; t=$2; bash tools/make.sh kit $id ${s//+/ }; $BAKE_PY tools/bake/graft.py assets/models/kit_$id.glb tmp/made/part_${id}_${s%%+*}.glb; node tools/kits.mjs; bash tools/make.sh rides $t "${@:3}";;      # kitride street_balat plants+cross balat,fener 60,200 medium 1.6: how newly baked sets look in the ride, before anything is pushed
@@ -122,7 +124,9 @@ case $what in
   trash) node tools/try/trash.mjs $id "$@";;                 # trash balat chase: who leaves garbage behind while riding, by function
   loading) node tools/try/loading.mjs $id "$@";;             # loading balat medium 4: where the page stands still while it loads, on a phone 4 times slower
   limits) node tools/try/limits.mjs $id "$@";;               # limits balat medium chase: do all shaders fit on the smallest chip of OpenGL ES 3.0
+  lods) node tools/try/lods.mjs $id "$@" | tee tmp/made/lods.txt;;          # lods liman only=warehouse_b show=4: are the lighter versions for afar still the same thing?
   flaws) node tools/try/flaws.mjs $id "$@";;
+  weights) node tools/try/weights.mjs riders=$id "$@";;             # weights kaan,defne [bikes=dh]: do the shares of the bones make 1 at every point, whatever the rider wears?
   lods|farbox|twins|twice|who|rays|share|backs) node tools/try/$what.mjs $id "$@";;
   foe) node tools/try/foe.mjs $id "$@";;                      # foe balat [medium] [2]: the rival right before the lens, in the line of sight, level
   folks) $BAKE_PY -c 'import bpy' 2> /dev/null || { $BAKE_PY -m pip install -q bpy==5.3.1 && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null 2>&1; }      # folks dayi [look], folks teyze [look]: bakes assets/models/folk_<who>.glb, then pictures of it in the game (list as for `folk a look`), then any other job with the new file in place: folks dayi <list> rear balat chase 7/5 medium 2

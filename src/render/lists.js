@@ -23,12 +23,12 @@ function pieces(I, p, k, at = same(p, k)) {
 function cuts(at, U, k, C, B) {
   const slot = (i) => (C && C.itemSize > 3 ? C.getW(i) : 0), L = new Uint8Array(k); for (let i = 0; i < k; i++) { const q = at[i]; if (q !== i && (Math.abs(U.getX(i) - U.getX(q)) + Math.abs(U.getY(i) - U.getY(q)) > 1e-3 || slot(i) !== slot(q))) L[i] = L[q] = 2; } for (let i = 0; i < k; i++) if (B.getY(i)) L[i] = 1; return L;
 }
-// How finely each part of the bike is kept (share of the usual distance), for every point. An even 2.5 mm made a wheel of 60 cm a figure with 24 corners. So rim and tyre carry marks (skinIndex.y, bike.py: ring_marks): 48 even corners stay, everything between them goes; that costs less. Letters that are cut into a frame (bike_t.py) stay by such marks, too. Coils, jockeys, pedals and bolts are kept finer, or they become splinters
+// How finely each part of the bike is kept (share of the usual distance), for every point. An even 2.5 mm made a wheel of 60 cm a figure with 24 corners. So rim and tyre carry marks (skinIndex.y, bike.py: ring_marks): 48 even corners stay, everything between them goes; that costs less. Letters that are cut into a frame (bike_t.py) stay by such marks, too. Coils, jockeys, pedals, bolts and clamps are kept finer, or they become splinters
 const FINE = [[/Spring|^Jockey|^DerCage|^Pedal/, 0.8], [/^Crank|^Cassette/, 1.3]], RING = 2.5, BOLT = 0.7;
 function fineness(I, p, k, B, bones, at) {
   const w = bones.map((b) => (FINE.find(([r]) => r.test(b.name)) || [0, 1])[1]), wheel = bones.map((b) => /Wheel_/.test(b.name)), bolts = bones.map((b) => /^(Frame|Rocker|Link|Shock|Swingarm)/.test(b.name)), F = new Float32Array(k).fill(1), ring = new Uint8Array(k), box = new Float32Array(k * 6).fill(-9e9);
   for (let j = 0; j < I.length; j += 3) tie(at, I, j); for (const i of I) { const r = top(at, i) * 6; if (B.getY(i) && wheel[B.getX(i)]) ring[r / 6] = 1; for (let c = 0; c < 3; c++) { const v = p[i * 3 + c]; if (v > box[r + c]) box[r + c] = v; if (-v > box[r + c + 3]) box[r + c + 3] = -v; } }
-  for (const i of I) { const r = top(at, i), b = B.getX(i), o = r * 6; F[i] = ring[r] ? RING : bolts[b] && Math.hypot(box[o] + box[o + 3], box[o + 1] + box[o + 4], box[o + 2] + box[o + 5]) < 0.032 ? BOLT : w[b]; } return F;
+  for (const i of I) { const r = top(at, i), b = B.getX(i), o = r * 6; F[i] = ring[r] ? RING : bolts[b] && Math.hypot(box[o] + box[o + 3], box[o + 1] + box[o + 4], box[o + 2] + box[o + 5]) < 0.068 ? BOLT : w[b]; } return F;
 }
 // Pieces of few triangles stay as they are: there is nothing to save, and a badge of 9 mm would be gone
 function whole(I, p, k, least) { const { id } = pieces(I, p, k), n = new Uint32Array(k), L = new Uint8Array(k); for (const i of I) n[id[i]]++; for (const i of I) if (n[id[i]] <= least * 3) L[i] = 1; return L; }

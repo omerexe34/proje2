@@ -109,7 +109,7 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
     for i, p in enumerate(parts):                                                    # pieces of a garment are laid out like its cutting pattern: panels
         if getattr(p, 'panel', None) is not None: m = own == i; group[m] = p.panel(cn[m]) + 10 * i
         else: group[own == i] = 10 * i
-    lab, S = FK.charts(Vl, Tl, own, limit=74.0, group=group); u, lab = unroll(Vl, Tl, lab, S, d, say=tell)
+    lab, S = FK.charts(Vl, Tl, own, limit=74.0, group=group); u, lab = unroll(Vl, Tl, lab, S, d, say=tell, own=own)
     # ---- the skin: which points of the tiles are used
     first = {}; [first.setdefault(k.tile, k) for k in skins]; covers = {}
     for n, k in first.items():
@@ -174,11 +174,18 @@ def jaw(A, t, on, X, c, s=8.0):
     w = np.minimum(gaussian_filter(A.image(w), 3), m) * .97; low = np.stack([gaussian_filter(A.image(np.where(k, t[:, i], 0)), s) for i in (0, 1)], 2) / (gaussian_filter(m, s)[..., None] + 1e-6); t = t.copy(); t[:, :2] -= (low * w[..., None])[A.row, A.col]; f = w[A.row, A.col] > .01; t[f, 2] = np.sqrt(np.clip(1 - (t[f, :2] ** 2).sum(1), .05, 1)); return t
 
 
-def unroll(V_, T, lab, S, scale, say=print):
+def by_part(V_, T, S, own):
+    """Every part is laid flat by itself: a piece that cannot be solved spoils the sizes of its own part only (all of them were cut into small bits before)."""
+    u = np.zeros((len(T), 3, 2)); s = np.sort(np.asarray(S), 1); s = s[:, 0] * len(V_) + s[:, 1]
+    for g in np.unique(own): m = np.nonzero(own == g)[0]; w, j = np.unique(T[m], return_inverse=True); j = j.reshape(-1, 3); e = np.unique(np.sort(np.concatenate([j[:, [0, 1]], j[:, [1, 2]], j[:, [2, 0]]]), 1), axis=0); e = e[np.isin(w[e[:, 0]] * len(V_) + w[e[:, 1]], s)]; u[m] = RB.unwrap(V_[w], j, e, 2048, pack=False)
+    return u
+
+
+def unroll(V_, T, lab, S, scale, say=print, own=None):
     """Lays the charts flat at their true size (metres x scale); those that could not be solved (rings, tubes) are cut again by the way their triangles look."""
     P = V_[T]; c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(c, axis=1) + 1e-14
     for _ in range(4):
-        u = RB.unwrap(V_, T, S, 2048, pack=False); a = (u[:, 1, 0] - u[:, 0, 0]) * (u[:, 2, 1] - u[:, 0, 1]) - (u[:, 2, 0] - u[:, 0, 0]) * (u[:, 1, 1] - u[:, 0, 1]); n = lab.max() + 1; q = np.bincount(lab, np.abs(a), n) / np.maximum(np.bincount(lab, A, n), 1e-14); f = np.bincount(lab, np.maximum(-a, 0), n) / (np.bincount(lab, np.abs(a), n) + 1e-20); m = np.median(q[q > 0]); bad = (np.bincount(lab, minlength=n) > 1) & (~np.isfinite(q) | (q < .2 * m) | (q > 5 * m) | (np.minimum(f, 1 - f) > .04))
+        own = np.zeros(len(T), int) if own is None else own; u = by_part(V_, T, S, own); a = (u[:, 1, 0] - u[:, 0, 0]) * (u[:, 2, 1] - u[:, 0, 1]) - (u[:, 2, 0] - u[:, 0, 0]) * (u[:, 1, 1] - u[:, 0, 1]); n = lab.max() + 1; q = np.bincount(lab, np.abs(a), n) / np.maximum(np.bincount(lab, A, n), 1e-14); f = np.bincount(lab, np.maximum(-a, 0), n) / (np.bincount(lab, np.abs(a), n) + 1e-20); of = np.zeros(n, int); of[lab] = own; ok = np.isfinite(q) & (q > 0); m = np.array([np.median(q[ok & (of == g)]) if (ok & (of == g)).any() else 1. for g in range(of.max() + 1)])[of]; bad = (np.bincount(lab, minlength=n) > 1) & (~np.isfinite(q) | (q < .2 * m) | (q > 5 * m) | (np.minimum(f, 1 - f) > .04))
         if not bad.any(): break
         k = np.abs(c / A[:, None]).argmax(1); k = k * 2 + (np.take_along_axis(c, k[:, None], 1)[:, 0] > 0); _, lab = np.unique(np.where(bad[lab], lab * 6 + k, lab * 6), return_inverse=True); E = {}; say(int(bad.sum()), 'charts cut again')
         for t, g in enumerate(T.tolist()):
