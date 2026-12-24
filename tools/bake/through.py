@@ -1,6 +1,6 @@
 """Can one look through a model? The game draws no back sides: where a face is missing, one sees through the model into the air. For every model of the finished kits rays go out from all places
 the game's camera really sees it from (seen.json, made by tools/seen.mjs): which of them meet the back of a face first?
-  python tools/bake/through.py [kit_liman kit_balat …] [models=a,b] [min=30] [out=tmp/made/through.json]
+  python tools/bake/through.py [kit_liman kit_balat …] [models=a,b] [min=30] [near=1: also what stands in the lane, from close by and all round] [out=tmp/made/through.json]
 Prints for every model with holes: the largest hole of all views in points of the phone's screen (412 points wide, as the player sees it), its share of the model's picture, and from where.
 open: how much of it (in the worst view for this) one really sees through. Where a front face follows within 10 cm behind the back (the cloth of an awning whose underside pokes 2 cm above it, the two
 skins of a dish) the player sees that face, for the game does not draw the back."""
@@ -60,19 +60,29 @@ def holes(parts, eyes, side=112):
     return best and (*best, int(many), opened)
 
 
+# What stands in the lane or is knocked over: the camera comes from behind, looks down on it from close by and sees it once more in the mirror; it can be turned any way (seen.json knows only the fixed things of a trail)
+LANE = set('crate_orange crate_tomato crate_lemon hay_bale planter_geranium planter_lavender pot_a pot_b pot_c pot_d tea_sack tea_basket barrel jar_tall jar_jug jar_wide jar_lying jar_pair'.split())
+
+
+def ring(parts):
+    P = np.concatenate([T for T, _ in parts]).reshape(-1, 3); c = (P.min(0) + P.max(0)) / 2
+    return [[c[0] + d * np.cos(a), c[1] + d * np.sin(a), z] for a in np.arange(0, 6.28, np.pi / 8) for d, z in ((.9, 2.6), (1.8, 2.7), (3.2, 2.9), (6, 3.1), (12, 3.6))]
+
+
 def main():
-    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; least = float(o.get('min', 30)); only = set(filter(None, o.get('models', '').split(','))); out = {}
+    o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); names = [a for a in sys.argv[1:] if '=' not in a]; seen = json.load(open(os.path.join(ROOT, 'tools/bake/seen.json')))['models']; least = float(o.get('min', 30)); near = o.get('near'); views = {}; only = set(filter(None, o.get('models', '').split(','))); out = {}
     for p in sorted(glob.glob(os.path.join(ROOT, 'assets/models/kit_*.glb'))):
         k = os.path.basename(p)[:-4]
         if names and k not in names: continue
         t = time.time(); L = []; M = read(p); n = 0
         for m, parts in M.items():
             if only and m not in only: continue
-            if m not in seen: continue
-            n += 1; r = holes(parts, seen[m])
+            E = list(seen.get(m, [])) + (ring(parts) if near and (m in LANE or m not in seen) else [])
+            if not E: continue
+            n += 1; r = holes(parts, E); views[m] = len(E)
             if r and r[0] >= least: L.append((r[0], m, r))
         L.sort(reverse=True); out[k] = {m: r for _, m, r in L}; print(f'{k}: {len(L)} of {n} models with holes ({len(M)} in the file), {time.time() - t:.0f} s', flush=True)
-        for px, m, (_, share, eye, at, many, wide) in L: print(f'   {m}: {px:.0f} points, {share * 100:.0f} % of its picture, from {eye}, hole at {at}, in {many} of {len(seen[m])} views, open {wide:.0f}', flush=True)
+        for px, m, (_, share, eye, at, many, wide) in L: print(f'   {m}: {px:.0f} points, {share * 100:.0f} % of its picture, from {eye}, hole at {at}, in {many} of {views[m]} views, open {wide:.0f}', flush=True)
     f = o.get('out')
     if f: os.makedirs(os.path.dirname(f) or '.', exist_ok=True); json.dump(out, open(f, 'w'))
 
