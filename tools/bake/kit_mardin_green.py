@@ -62,13 +62,13 @@ def twig_grape(seed):
     """Vine shoot with broad lobed leaves on stalks and a tendril; some leaves turn gold in autumn. Card 0.50 x 0.50 m."""
     s = Spray(0.50, 0.50, 400, seed); r = s.r; A = ('#5a8a2e', '#b2d25c'); Y = ('#cdb04a', '#e6cf68'); q = s.twig([(0, 0), (r.uniform(-.03, .03), 0.16), (r.uniform(-.08, .08), 0.34)], 0.0045, 0.0016, '#8a6b42'); n = 0
     for i in range(300):
-        x, y = r.uniform(-.20, .20), r.uniform(0.0, 0.42); n += s.leaf(x * 0.8, y, math.degrees(math.atan2(x, y - 0.12)) + r.normal(0, 34), r.uniform(0.11, 0.145), 'grape', *A, 0.48, r.uniform(0.7, 1.0))
-        if n > 11: break
+        x, y = r.uniform(-.20, .20), r.uniform(0.0, 0.42); n += s.leaf(x * 0.8, y, math.degrees(math.atan2(x, y - 0.12)) + r.normal(0, 34), r.uniform(0.075, 0.10), 'grape', *A, 0.48, r.uniform(0.7, 1.0))
+        if n > 24: break
     n = 0
     for i in range(400):
-        t = r.uniform(0.05, 1); p = q[int(t * (len(q) - 1))]; a = r.uniform(-125, 125) * (1.1 - 0.35 * t); l = r.uniform(0.03, 0.12); e = p + l * np.array([math.sin(math.radians(a)), math.cos(math.radians(a)) - 0.12]); ok = s.leaf(e[0], e[1], a + r.normal(0, 24), r.uniform(0.105, 0.145), 'grape', *(Y if r.random() < 0.10 else A), r.uniform(0.86, 1.12), r.uniform(0.75, 1.0), dead=0.02); n += ok
+        t = r.uniform(0.05, 1); p = q[int(t * (len(q) - 1))]; a = r.uniform(-125, 125) * (1.1 - 0.35 * t); l = r.uniform(0.03, 0.12); e = p + l * np.array([math.sin(math.radians(a)), math.cos(math.radians(a)) - 0.12]); ok = s.leaf(e[0], e[1], a + r.normal(0, 24), r.uniform(0.072, 0.098), 'grape', *(Y if r.random() < 0.10 else A), r.uniform(0.86, 1.12), r.uniform(0.75, 1.0), dead=0.02); n += ok
         if ok and l > 0.05: s.twig([p, (p + e) / 2 + (0, 0.006), e], 0.0017, 0.0012, '#a86a4a')
-        if n > 13: break
+        if n > 27: break
     return s.done()
 
 
@@ -213,7 +213,7 @@ def vine_green(b, x0, x1, y0, y1, z, seed, trunk):
         for n in (np.array([-0.75, -0.65 + t, 0.12]), np.array([0.65 - t, -0.75, 0.12])): b.card((x, y, h), (0, 0, 1), n, 0.17 * s, 0.27 * s, bu, 'bunch', out=(-0.7, -0.6, 0.35), seg=1, wind=0.16, pic=k, hang=True)
 
 
-LEAVES = dict(vine_roof=None, flower_red=('geranium', 0, 1), flower_pink=('geranium', 1, 2), flower_coral=('geranium', 2, 3), flower_herb=('basil', 0, 4))      # what the game hangs over the terrace and puts into the pots of houses, terraces, ramps and roofs
+LEAVES = dict(vine_roof=None, flower_red=('geranium', 0, 1), flower_pink=('geranium', 1, 2), flower_herb=('basil', 0, 4))      # what the game hangs over the terrace and puts into the pots of houses, terraces, ramps and roofs
 
 
 def leaves(name, terrace):
@@ -241,9 +241,9 @@ def shade_of(b):
     x, y, z, s, vine = b.vine_as; v = GB(b.name + '_vine', 92); vine_green(v, *vine); v = v.mesh(); v.V = v.V * s + np.array([x, y, z]); return [g.mesh(), v] if getattr(b, 'green', None) else [v]
 
 
-GROUPS = dict(olive=26, nar=24, grape=34, gera=16, herb=9, um_red=5, um_pink=5, um_salmon=5, bunch=8)
-DENSE = dict(grape=1.12, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, um_salmon=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
-BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, vine_roof=1000, flower_red=90, flower_pink=90, flower_coral=90, flower_herb=80)
+GROUPS = dict(olive=26, nar=24, grape=28, gera=16, herb=9, um_red=5, um_pink=5, bunch=8)
+DENSE = dict(grape=1.70, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
+BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, vine_roof=1150, flower_red=90, flower_pink=90, flower_herb=80)
 TREES = dict(olive_tree=olive_tree, pomegranate_tree=pomegranate_tree, vine_pergola=vine_pergola)
 
 

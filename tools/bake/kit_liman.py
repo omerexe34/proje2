@@ -72,11 +72,11 @@ def rusty(q, t, c, h, rust, fi, halo=.7):
 def field(q, s, k=1.0): return .50 * q.fbm(6 * k, 6, .66, s) + .28 * q.fbm(3.3 * k, 4, .6, s + 1) + .22 * q.fbm(22 * k ** .5, 4, .62, s + 5)
 
 
-def paint(name, color=WHITE, rust=.4, seed=0, tint=1.0, marks=(), dents=(), drops=(), side='f', gloss=.48, age=.5, scr=.5, patch=(), plates=0.0, low=0.5, stain='#8a5a36', dirt='#6b5f50', groove=None, org=0.0, grain=1.0):
+def paint(name, color=WHITE, rust=.4, seed=0, tint=1.0, marks=(), dents=(), drops=(), side='f', gloss=.48, age=.5, scr=.5, patch=(), plates=0.0, low=0.5, stain='#8a5a36', dirt='#6b5f50', groove=None, org=0.0, grain=1.0, wear=1.0):
     """Painted steel that has worked for years: chalky paint, chips and rust on edges, streaks below `drops`, scratches along the wall, dents.
     patch: [(a0, a1, z0, z1, colour or None)] repainted areas · plates: size of welded plates (seams) · low: dirt near the ground ·
     groove: (y of the outer flats, depth) of a corrugated wall, for the grime in the inner flats · org: x of the model part that a = 0 means ·
-    grain: below 1 for large objects (bigger rust patches)."""
+    grain: below 1 for large objects (bigger rust patches) · wear: 0 keeps the marks whole (a board that has to be read)."""
     base = C(color)
 
     def f(q):
@@ -86,7 +86,7 @@ def paint(name, color=WHITE, rust=.4, seed=0, tint=1.0, marks=(), dents=(), drop
             k = step(np.minimum(np.minimum(a - a0, a1 - a), np.minimum(q.z - z0, z1 - q.z)) + (q.fbm(9, 2, .5, s + 12) - .5) * .02, -.003, .006)
             if col is None: c = mix(c, c * .86, k)
             else: c = mix(c, sc(C(col), .8 + .4 * mid), k); pnt = pnt * (1 - k)
-        if marks: mc, ma = decals(q, marks, org); fade = ma * (1 - .75 * step(.6 * t + .4 * mid, .54, .60)); c = mix(c, sc(mc, .88 + .16 * big), fade); pnt = pnt * (1 - fade)
+        if marks: mc, ma = decals(q, marks, org); fade = ma * (1 - .75 * wear * step(.6 * t + .4 * mid, .54, .60)); t = t - .12 * (1 - wear) * ma; c = mix(c, sc(mc, .88 + .16 * big), fade); pnt = pnt * (1 - fade)
         if plates:
             e, r, _, _ = courses(a, q.z, plates * 2.6, plates, .004, .25, None, s); w = step(np.abs(e + .001), .012, .002); c = sc(c, (.94 + .12 * r) * (1 - .16 * w)); h = h + w * .003
         dn = np.zeros(q.n, np.float32)

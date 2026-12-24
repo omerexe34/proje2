@@ -139,14 +139,17 @@ def _rafters(b, x0, x1, y0, y1, z, m, step=.55, w=.075, h=.10):
     for i in range(n): x = x0 + (x1 - x0) * (i + .5) / n; b.box(x - w / 2, x + w / 2, y0, y1, z - h, z, m, 'tb')
 
 
+ROUND = False                  # True: real rows of tiles on the right as well (houses that are also seen from there: kit_galata.night_houses)
+
+
 def roof_x(b, x0, x1, y0, y1, z, k, t, slope_=20, over=.38, side=.18, soffit=True, chimney_=None, stack='pots', wall=None):
     """Ridge along the street: rows of tiles in front, a flat back, tiles along the verges, boards and rafters under the overhang. → height of the ridge"""
-    T = math.tan(math.radians(slope_)); ym = (y0 + y1) / 2; a, c = y0 - over, y1 + over; h = (ym - a) * T; xa, xb = x0 - side, x1 + side; zr = z + h; slope(b, (xa, a, z), (xb, a, z), (xb, ym, zr), (xa, ym, zr), t, seed=t.seed); plain(b, (xb, c, z), (xa, c, z), (xa, ym, zr), (xb, ym, zr), t)
+    T = math.tan(math.radians(slope_)); ym = (y0 + y1) / 2; a, c = y0 - over, y1 + over; h = (ym - a) * T; xa, xb = x0 - side, x1 + side; zr = z + h; slope(b, (xa, a, z), (xb, a, z), (xb, ym, zr), (xa, ym, zr), t, seed=t.seed, fine=ROUND); plain(b, (xb, c, z), (xa, c, z), (xa, ym, zr), (xb, ym, zr), t)
     b.quad((xa, a, z - .12), (xb, a, z - .12), (xb, a, z - .004), (xa, a, z - .004), k.trim)
     if soffit: b.quad((xa, y0 + .05, z - .12), (xb, y0 + .05, z - .12), (xb, a, z - .12), (xa, a, z - .12), k.soffit); _rafters(b, xa, xb, a + .03, y0, z - .12, k.soffit)
     for x, w, f in ((xb, x1, False), (xa, x0, True)):
         for (ya, za), (yb, zb) in (((a, z), (ym, zr)), ((ym, zr), (c, z))): b.face([(x, ya, za - .17), (x, yb, zb - .17), (x, yb, zb + .03), (x, ya, za + .03)], k.trim, flip=f); b.face([(w, ya, za - .17), (w, yb, zb - .17), (x, yb, zb - .17), (x, ya, za - .17)], k.soffit, flip=f)
-        s = -.075 if f else .075; ridge(b, (x - s, a - .03, z), (x - s, ym, zr), t, .080, .42 if f else .84, .4, 0, t.seed + 3, up=.045); ridge(b, (x - s, c + .03, z), (x - s, ym, zr), t, .080, .84, .4, 0, t.seed + 4, up=.045)
+        s = -.075 if f else .075; ridge(b, (x - s, a - .03, z), (x - s, ym, zr), t, .080, .42 if f or ROUND else .84, .4, 0, t.seed + 3, up=.045); ridge(b, (x - s, c + .03, z), (x - s, ym, zr), t, .080, .84, .4, 0, t.seed + 4, up=.045)
     for x, f in ((x1, False), (x0, True)): b.face([(x, y0, z - .3), (x, y1, z - .3), (x, y1, z), (x, ym, zr - .06), (x, y0, z)], wall or k.plain, flip=f)
     ridge(b, (xa - .02, ym, zr), (xb + .02, ym, zr), t, fall=T, seed=t.seed)
     if chimney_: x, dy = chimney_; y = ym + dy; zf = zr - abs(dy) * T; chimney(b, x, y, zf - .35, zr + .72, k.plain if stack != 'brick' else k.brick2, t, .56, .46, 2, 'pots' if stack == 'brick' else stack, name=f'st{t.seed}')
@@ -158,7 +161,7 @@ def roof_hip(b, x0, x1, y0, y1, z, k, t, slope_=19, over=.42, chimney_=None, sta
     T = math.tan(math.radians(slope_)); xa, xb, a, c = x0 - over, x1 + over, y0 - over, y1 + over; r = min(xb - xa, c - a) / 2; h = r * T; ym = (a + c) / 2; m0, m1 = xa + r, xb - r; ya, yb = a + r, c - r; zr = z + h
     if xb - xa >= c - a: P, Q = (m0, ym, zr), (m1, ym, zr); F = (P, Q, Q, P); left_, right_, back_ = (P, P), (Q, Q), (P, Q)
     else: xm = (xa + xb) / 2; P, Q = (xm, ya, zr), (xm, yb, zr); F = (P, P); left_, right_, back_ = (P, Q), (Q, P), (Q, Q)
-    f0, f1 = (P, Q) if xb - xa >= c - a else (P, P); slope(b, (xa, a, z), (xb, a, z), f1, f0, t, seed=t.seed); slope(b, (xa, c, z), (xa, a, z), left_[0], left_[1], t, seed=t.seed + 1); plain(b, (xb, a, z), (xb, c, z), right_[0], right_[1], t); plain(b, (xb, c, z), (xa, c, z), back_[0], back_[1], t)
+    f0, f1 = (P, Q) if xb - xa >= c - a else (P, P); slope(b, (xa, a, z), (xb, a, z), f1, f0, t, seed=t.seed, fine=ROUND); slope(b, (xa, c, z), (xa, a, z), left_[0], left_[1], t, seed=t.seed + 1); slope(b, (xb, a, z), (xb, c, z), right_[0], right_[1], t, seed=t.seed + 2) if ROUND else plain(b, (xb, a, z), (xb, c, z), right_[0], right_[1], t); plain(b, (xb, c, z), (xa, c, z), back_[0], back_[1], t)
     b.quad((xa, a, z - .12), (xb, a, z - .12), (xb, a, z - .004), (xa, a, z - .004), k.trim); b.quad((xb, a, z - .12), (xb, c, z - .12), (xb, c, z - .004), (xb, a, z - .004), k.trim); b.quad((xa, c, z - .12), (xb, c, z - .12), (xb, a, z - .12), (xa, a, z - .12), k.soffit); b.quad((xa, c, z - .12), (xa, a, z - .12), (xa, a, z - .004), (xa, c, z - .004), k.trim); b.quad((xb, c, z - .12), (xa, c, z - .12), (xa, c, z - .004), (xb, c, z - .004), k.trim); _rafters(b, xa + .1, xb - .1, a + .03, y0, z - .12, k.soffit)
     with b.at(x=x0, y=c, rot=-90): _rafters(b, .1, c - a - .1, -over + .03, 0, z - .12, k.soffit)
     e = [((xa, a, z), f0), ((xb, a, z), f1), ((xa, c, z), P if xb - xa >= c - a else Q), ((xb, c, z), Q)]; [ridge(b, p, q, t, .092, .31, .22, seed=t.seed + i, cap=(True, False)) for i, (p, q) in enumerate(e[:3])]; ridge(b, P, Q, t, fall=T, seed=t.seed)

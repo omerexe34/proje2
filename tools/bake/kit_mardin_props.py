@@ -265,11 +265,39 @@ def hanging_lamps():
 
 
 def lamp_string():
-    """Seven lanterns on a rope over the lane, 6 m wide; hooks at z = 0 (hang it between two walls)."""
-    b = MB('lamp_string', 71); k = K(71); L = 6.0; pt = lambda t: (-L / 2 + L * t, 0.0, -0.42 * 4 * t * (1 - t)); b.tube([pt(i / 18) for i in range(19)], 0.010, k.rope, 4); [b.lathe([(0, -0.02), (0.05, -0.02), (0.05, 0.02), (0, 0.03)], k.iron, 6, s * L / 2) for s in (-1, 1)]
-    with b.moving(wind=lambda p: 0.10 * np.clip(-(p[2] + 0.45) / 0.5, 0, 1)):
-        for i in range(7): x, y, z = pt((i + 0.5) / 7); hang_lamp(b, x, y, z, k, mosaic(LAMPS[(i * 3) % 7]), 1.15 + 0.25 * (i % 2), 0.10 + 0.12 * (i % 3), 0.9, 9, (k.copper, k.brass)[i % 2])
-    b.extras = dict(kind='hanging', wall=L, light=True); return b
+    """Seven lanterns on a rope between two poles of its own, 6 m apart, with feet of stone: the lamp seller shows them along the pavement. z = 0: the paving."""
+    b = MB('lamp_string', 71); k = K(71); L = 6.0; zt = 3.02; pt = lambda t: (-L / 2 + L * t, 0.0, zt - 0.44 * 4 * t * (1 - t)); pm = S.wood('ls_pole', '#8a6743', 'v', 0, 0.55, 4); b.tube([pt(i / 18) for i in range(19)], 0.011, k.rope, 4)
+    for s in (-1, 1):
+        x = s * L / 2; b.slab(x - 0.20, x + 0.20, -0.20, 0.20, -0.30, 0.17, k.trim, 0.03, ''); b.slab(x - 0.13, x + 0.13, -0.13, 0.13, 0.17, 0.30, k.smooth, 0.025, ''); b.tube([(x, 0, 0.28), (x + 0.02 * s, 0, 1.6), (x + 0.05 * s, 0, zt + 0.10)], [0.052, 0.046, 0.038], pm, 8, True)
+        b.lathe([(0.050, 0), (0.062, 0.02), (0.062, 0.06), (0.030, 0.10), (0, 0.13)], k.brass, 8, x + 0.05 * s, 0, zt + 0.08); [b.lathe([(0.058, 0), (0.058, 0.05)], k.iron, 8, x, 0, q) for q in (0.34, 1.05)]; b.tube([(x + 0.04 * s, 0, zt - 0.02), (x - 0.10 * s, 0, zt + 0.03), pt(0 if s < 0 else 1)], 0.012, k.iron, 5)
+        for q in (0, 1, 2): b.lathe([(0.047, 0), (0.054, 0.010), (0.047, 0.020)], k.rope, 8, x + 0.04 * s, 0, zt - 0.13 + q * 0.02)
+    with b.moving(wind=lambda p: 0.10 * np.clip((zt - 0.45 - p[2]) / 0.5, 0, 1)):
+        for i in range(7): x, y, z = pt((i + 0.5) / 7); hang_lamp(b, x, y, z, k, mosaic(LAMPS[(i * 3) % 7]), 1.15 + 0.25 * (i % 2), 0.08 + 0.10 * (i % 3), 0.9, 9, (k.copper, k.brass)[i % 2])
+    b.extras = dict(kind='prop', wall=L, light=True); return b
+
+
+def _hung(b, line, s, w, h, m, seed, deep=0.06, wind=0.5, waves=2.2, nv=6, hem=None):
+    """A cloth on a washing line: pegged at its upper corners and in the middle, between the pegs it sinks, folds run down from them and open towards the hem. Both sides; a sewn hem below. line(t): the rope at t metres."""
+    r = np.random.default_rng(seed + 300); ph, q = r.uniform(0, 6), r.uniform(0.85, 1.15); pegs = max(2, int(round(w / 0.55)) + 1); nu = max(6, int(w / 0.115))
+    def f(u, v):
+        d = 1 - v; p = line(s + w * u); sink = 0.030 * abs(math.sin(math.pi * u * (pegs - 1))) * (1 - 0.6 * d); o = deep * (0.25 + 0.95 * d) * (math.sin(u * w * 6.28 * waves * q + ph) + 0.45 * math.sin(u * w * 6.28 * waves * 1.9 + ph * 1.7 + 1.5 * d)) + 0.16 * d * d
+        return (p[0] + o, p[1] + 0.02 * math.sin(ph + 5 * u) * d, p[2] - sink - h * d + 0.025 * math.sin(u * 6 + ph) * d)
+    lo = 0.045 / h
+    with b.moving(wind=lambda p: wind * float(np.clip((line(s)[2] - p[2]) / 1.2, 0, 1))):
+        with BB.both(b, 0.005): b.sheet(lambda u, v: f(u, lo + (1 - lo) * v), nu, nv, m); hem and b.sheet(lambda u, v: f(u, lo * v), nu, 1, hem)
+    for i in range(pegs):
+        p = line(s + 0.03 + (w - 0.06) * i / (pegs - 1)); b.box(p[0] - 0.016, p[0] + 0.016, p[1] - 0.011, p[1] + 0.011, p[2] - 0.055, p[2] + 0.030, BL.setdefault('peg', S.wood('peg', '#c79f63', 'v', 0, 0.4, 3)), 'b')
+
+
+def washing_cross():
+    """The washing of the quarter, from a wall to a pole at the edge of the street: striped sheets, pillow cases, towels, a woven cloth, all in folds. Origin: riding line, paving."""
+    b = MB('washing_cross', 74); k = K(74); ya, yb, z1, z0 = 5.95, -1.95, 5.95, 5.35; L = ya - yb; line = lambda t: np.array([0.0, ya - t, z1 + (z0 - z1) * t / L - 0.34 * 4 * (t / L) * (1 - t / L)]); pm = S.wood('ls_pole', '#8a6743', 'v', 0, 0.55, 4)
+    b.tube([line(L * i / 16) for i in range(17)], 0.008, k.rope, 4); b.tube([(0, yb, 0.25), (0, yb, 2.8), (0, yb - 0.02, z0 + 0.12)], [0.058, 0.050, 0.042], pm, 8, True); b.slab(-0.21, 0.21, yb - 0.21, yb + 0.21, -0.30, 0.16, k.trim, 0.03, ''); b.slab(-0.14, 0.14, yb - 0.14, yb + 0.14, 0.16, 0.30, k.smooth, 0.025, '')
+    b.lathe([(0.052, 0), (0.064, 0.02), (0.064, 0.05), (0, 0.09)], k.iron, 8, 0, yb - 0.02, z0 + 0.10); b.box(-0.05, 0.05, ya - 0.05, ya + 0.05, z1 - 0.07, z1 + 0.07, k.iron, 'b'); hem = lambda c: BL.setdefault('hem' + c, S.flat('hem' + c, c, 0.9, dirt=0))
+    C_ = [S.cloth('wa_blue', '#eee9dd', '#7f9fbd', 'stripe', 7, soft=0.35), S.cloth('wa_white', '#f3efe6', '#ddd6c6', 'stripe', 30, soft=0.35), S.cloth('wa_rust', '#c9603f', '#f0dcb8', 'stripe', 6, soft=0.3), S.cloth('wa_check', '#f1eadb', '#b9554a', 'check', 7, soft=0.35), S.cloth('wa_sand', '#e8d6b4', '#a8793f', 'stripe', 9, soft=0.3)]
+    s = 0.55
+    for i, (w, h, m, c) in enumerate(((1.45, 1.22, C_[0], '#e4ddcd'), (0.55, 0.72, C_[1], '#ddd5c4'), (0.62, 1.02, C_[2], '#a94c30'), (1.30, 1.15, C_[1], '#ddd5c4'), (0.52, 0.70, C_[3], '#e4dac6'), (0.60, 0.98, C_[4], '#c9a870'))): _hung(b, line, s, w, h, m, i, 0.052, 0.5, 2.0 if w > 1 else 2.6, 6, hem(c)); s += w + (0.10, 0.07, 0.13)[i % 3]
+    b.extras = dict(kind='cross', ends=[yb, ya], clear=3.9); return b
 
 
 # ==================================================================================================== far scenery
@@ -356,4 +384,4 @@ def madrasa_far():
     b.extras = dict(kind='far', wall=30.0); return b
 
 
-PROPS = dict(donkey=donkey, stone_fountain=stone_fountain, clay_jars=clay_jars, jar_tall=jar_tall, jar_jug=jar_jug, jar_wide=jar_wide, jar_lying=jar_lying, jar_pair=jar_pair, carpet_rail=carpet_rail, copper_stand=copper_stand, tea_table=tea_table, hanging_lamps=hanging_lamps, lamp_string=lamp_string)
+PROPS = dict(donkey=donkey, stone_fountain=stone_fountain, clay_jars=clay_jars, jar_tall=jar_tall, jar_jug=jar_jug, jar_wide=jar_wide, jar_lying=jar_lying, jar_pair=jar_pair, carpet_rail=carpet_rail, copper_stand=copper_stand, tea_table=tea_table, hanging_lamps=hanging_lamps, lamp_string=lamp_string, washing_cross=washing_cross)
