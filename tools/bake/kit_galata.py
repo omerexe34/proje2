@@ -2634,7 +2634,7 @@ def rider_eyes(m):
 
 
 def bake_roof(name, look=None, draft=False):
-    f, W, HH = ROOFS[name]; look = look or RoofLook(); KP.light(look); m = BB.leafy(f()).mesh(); m.extras['free'] = lane(m); own = KP.leafy(m); m = KP.closed(m) if own else m; cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
+    f, W, HH = ROOFS[name]; look = look or RoofLook(); KP.light(look); KP.air(0.25); m = BB.leafy(f()).mesh(); m.extras['free'] = lane(m); own = KP.leafy(m); m = KP.closed(m) if own else m; cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
     with KP.no_backs() if own else contextlib.nullcontext(): return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=np.concatenate([eyes(m, low=-1.5, high=12), rider_eyes(m)]), eye=np.array([(cx - 4, -13.5, 3), (cx + 2, -13.5, 3)]), weight=roof_weight, low=1.0, relief=True, gloss=4 if draft else 10)
 
 
@@ -2644,7 +2644,7 @@ def house_weight(d):
 
 
 def bake_house(name, look=None, draft=False):
-    f, W, HH = HOUSES[name]; look = look or Look('istanbul'); KP.light(look); m = BB.leafy(f()).mesh(); m.extras['hooks'] = HOOKS.get(name, []); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
+    f, W, HH = HOUSES[name]; look = look or Look('istanbul'); KP.light(look); KP.air(0.25); m = BB.leafy(f()).mesh(); m.extras['hooks'] = HOOKS.get(name, []); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
     return bake(m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=eyes(m, low=1.2, high=20), eye=np.array([(cx - 4, -15, 6), (cx + 2, -15, 9)]), weight=house_weight, low=1.0, relief=True, gloss=4 if draft else 10)
 
 
