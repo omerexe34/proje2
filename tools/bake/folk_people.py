@@ -144,9 +144,24 @@ def vest_post(p, V_, T, A):
     A['round'] = np.abs(u); return sides(p, V_, T, k, 1.)          # (without a sign: the rows are the same on both sides, and nothing jumps at the middle of the back)
 
 
+def straight_sleeve(p, V_, A):
+    """The sleeves sit round the arms and their ends in the turned bands: what hung below the lifted arm in the drape is shared out round it (at a bent elbow it stood off like a hood, with bare skin between it and the band)."""
+    X = V_.copy(); J0, J1, k, ua = p.fig.J0, p.fig.J1, p.fig.s, p.fig.l['ua']; s_ = np.asarray(A['s'], float); e = s_[A['on'] > .5].max(); end = (e - ua) + .012 * k; b = np.arange(0, e + .02, .012)
+    for S, m in (('L', 1), ('R', -1)):
+        i = np.nonzero((A['P'][:, 1] * m > 0) & (A['on'] > .5))[0]; s = s_[i]; a = [np.asarray(J1[n + S], float) for n in ('upperArm', 'foreArm', 'hand')]; g = np.r_[0, np.cumsum([np.linalg.norm(a[1] - a[0]), np.linalg.norm(a[2] - a[1])])]; at = np.linspace(0, g[-1], 200); C_ = np.stack([np.interp(at, g, [q[c] for q in a]) for c in range(3)], 1)
+        for _ in range(60): C_[1:-1] = (C_[:-2] + 2 * C_[1:-1] + C_[2:]) / 4
+        unit = lambda q: q / (np.linalg.norm(q, axis=1, keepdims=True) + 1e-12); t_ = unit(np.gradient(C_, axis=0)); L = np.interp(b, [0, ua, e], [0, ua, ua + end]); C, t = [np.stack([np.interp(L, at, q[:, c]) for c in range(3)], 1) for q in (C_, t_)]          # the arm's line and its direction at every ring of the sleeve
+        el, u0 = np.asarray(J0['foreArm' + S], float), nrm(np.asarray(J0['hand' + S]) - J0['upperArm' + S]); e1 = nrm(np.cross(u0, [0, 0, 1.])); w = A['P'][i] - el; th = np.arctan2(w @ np.cross(u0, e1), w @ e1); q = ((th + math.pi) / (2 * math.pi) * 16).astype(int) % 16; hat = np.clip(1 - np.abs(s[:, None] - b) / .024, 0, 1); M = np.zeros((len(b), 3)); n = np.zeros(len(b))
+        for h in range(16): f = hat * (q == h)[:, None]; o = f.sum(0); M += np.where(o > 0, 1, 0)[:, None] * (f.T @ X[i]) / np.maximum(o, 1e-9)[:, None]; n += o > 0
+        ok = n > 13; M[ok] /= n[ok][:, None]; at_ = lambda Z: np.stack([np.interp(s, b[ok], Z[ok][:, c]) for c in range(Z.shape[1])], 1)
+        r = X[i] - at_(M); T_ = unit(at_(t)); al = (r * T_).sum(1); r = r - al[:, None] * T_; d = np.linalg.norm(r, axis=1) + 1e-9; mid = lambda z: np.interp(s, b[ok], ((hat.T @ z) / (hat.sum(0) + 1e-9))[ok]); R = mid(d); f = step(ua - .10, e - .035, s); w1 = step(.07, .19, s); R = R * (1 - f) + np.minimum(R, .056 * k) * f; Y = at_(C) + T_ * (al * (1 - .5 * w1 - .5 * f))[:, None] + r * (1 + (.55 * w1 + .35 * f) * (R / d - 1))[:, None]
+        X[i] += (Y - X[i]) * w1[:, None]
+    return X
+
+
 def shirt_post(p, V_, T, A):
     """For his shirt: the middle of the arm, its front and upper side (the check runs along it), and the distance from the edge of the vest's armhole."""
-    knit_post(p, V_, T, A); A['hole'] = armhole(p.fig, A['P']); return sides(p, V_, T, p.fig.s, step(.055, .005, A['hole']), .006)
+    knit_post(p, V_, T, A); A['hole'] = armhole(p.fig, A['P']); return straight_sleeve(p, sides(p, V_, T, p.fig.s, step(.055, .005, A['hole']), .006), A)
 
 
 def edge_post(p, V_, T, A):
