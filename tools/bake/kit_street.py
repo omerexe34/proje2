@@ -107,6 +107,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
         return G.bake_green(bs, look, w, h, {**G.GROUPS, **Z.GROUPS}, Z.BUDGET, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0, bare=tuple(Z.PLANTS), dense=Z.DENSE)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     BK.reflect = M.mirror if key in MINE else _plain
+    if key == 'gates': E.passage(names)
     if key in MINE:
         for m in ms:
             lighter(m)

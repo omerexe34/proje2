@@ -127,7 +127,7 @@ const PAINT = (low, uv) => /* glsl */`{ vec3 cn = normal; float open = 1.0, dirt
     open = vColor.r;
   #endif
   #ifdef SOIL
-    dirt = soilC; cn = normalize( mix( nonPerturbedNormal, normal, max( step( 0.02, soilB ), soilC ) ) );
+    dirt = soilC; cn = normalize( mix( nonPerturbedNormal, normal, max( min( 4.0 * soilB, 1.0 ), soilC ) ) );
   #endif
   vec3 v = geometryViewDir, wn = inverseTransformDirection( cn, viewMatrix ), wr = mirrored( reflect( - v, cn ) ), h = normalize( sunD + v ), dn = fwidth( cn ), col = diffuseColor.rgb;
   float nv = clamp( dot( cn, v ), 0.0, 1.0 ), nh = clamp( dot( cn, h ), 0.0, 1.0 ), nl = clamp( dot( cn, sunD ), 0.0, 1.0 ), e = 1.0 - nv, e5 = e * e * e * e * e, tight = dot( dn, dn ), clean = 1.0 - dirt;

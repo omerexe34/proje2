@@ -19,7 +19,7 @@ unit = lambda v: np.asarray(v, float) / (np.linalg.norm(v) + 1e-12)
 
 
 # ---------------------------------------------------------------------------------------------------- materials
-def dens(m, k): m.dens = k; return m                                            # more pixels per metre for what passes close to the camera
+def dens(m, k, along=1.0): m.dens = k; m.less_along = along; return m           # more pixels per metre for what passes close to the camera; along: share of them along a long piece (grain)
 
 
 def decking(name, line, arrows=(), seed=1, lip=0.52, age=0.42):
@@ -87,32 +87,45 @@ def ties(b, holes, w, h, f, tube, m, r=0.0030):
         del s, a; b.tube([p, q + d * min(0.012, 0.3 * L)], r, m, 3)
 
 
-def sackcloth(name='sacking', color='#b3a588'):
-    """Woven sack of a building site: ribbon weave, dirty at the bottom, sand dust in the folds."""
+def sackcloth(name='sacking', color='#b9ab8c', k=2.4):
+    """Filled sack of coarse cloth: tight creases that run out of the sewn ends, wide dents where the sand has settled, two thin coloured threads woven in along it, hems with a stitch, dirt below.
+    uv as sack() gives it: −1 … 1 from hem to hem (beyond: the hem itself), metres around from the edge on the ground."""
     A = C(color)
 
     def f(q):
-        k = 0.0062; a, b_ = q.u / k, q.v / k; o = (np.floor(a) + np.floor(b_)) % 2; w = np.where(o > 0, np.abs((a % 1) - 0.5), np.abs((b_ % 1) - 0.5)); n = q.fbm(9, 4, 0.6, 1); big = q.fbm(2.5, 3, 0.6, 2); c = sc(np.broadcast_to(A, (q.n, 3)), (0.86 + 0.16 * o) * (1.04 - 0.5 * w) * (0.74 + 0.46 * big)); c = mix(c, C('#8d7a5e'), np.clip(step(q.ao, 0.10, 0.75) * 0.75 + step(n, 0.55, 0.75) * 0.35, 0, 0.85)); return dict(c=c, h=0.0012 * (0.5 - w) + 0.006 * n, paint=0.0, rough=0.88)
-    return Mat(name, f, avg=A * 0.75, rough=0.88, spec=0.12)
+        u, w = q.uv[:, 0], q.uv[:, 1]; a = np.abs(u); d = (1 - a) * 0.285; s = q.rnd * 37 + 5 * (u > 0); L = lambda su, sw, j, oc=3, **kw: fbm(np.column_stack([u * su, w * sw, s]).astype(np.float32), 1, oc, 0.6, 40 + j, **kw); big = q.fbm(2.5, 3, 0.6, 2); n = q.fbm(9, 4, 0.6, 1); fi = q.fbm(70, 2, 0.5, 3); tight = np.exp(-np.clip(d, 0, None) / 0.060) * (a < 1.01)
+        cr = L(0.9, 21, 1, 2, ridged=True); fold = step(cr, 0.46, 0.92) * tight; dent = L(2.2, 5.0, 2, 2); soft = step(L(2.6, 9, 3, 2, ridged=True), 0.66, 0.97) * (1 - tight); c = sc(np.broadcast_to(A, (q.n, 3)), (0.80 + 0.36 * big) * (0.88 + 0.24 * fi) * (0.90 + 0.20 * n))
+        for w0, col in ((0.225, '#b4502c'), (0.243, '#5d6a63')): c = mix(c, C(col), step(np.abs(w - w0 - 0.004 * (n - 0.5)), 0.0044, 0.0026) * (0.45 + 0.35 * n))
+        hem = step(a, 0.985, 1.0); st = step(np.abs(d + 0.013), 0.0030, 0.0014) * (np.abs(((w / 0.013) % 1) - 0.5) < 0.33); c = sc(c, (1 - 0.36 * fold) * (1 - 0.10 * soft) * (1 - 0.10 * hem) * (1 - 0.60 * st)); low = step(w, 0.075, 0.0) + step(w, 0.435, 0.51); dirt = np.clip(step(q.ao, 0.10, 0.80) * 0.62 + low * 0.35 + step(n, 0.56, 0.76) * 0.30, 0, 0.85); c = mix(c, sc(np.broadcast_to(C('#7d6a50'), (q.n, 3)), 0.8 + 0.4 * fi), dirt); return dict(c=c, h=0.011 * dent - 0.0070 * fold - 0.0022 * soft + 0.0025 * hem + 0.0007 * fi, paint=0.0, rough=0.9)
+    return dens(Mat(name, f, avg=A * 0.75, rough=0.9, spec=0.10), k)
 
 
-def sack(b, x, y, z, rot, m, s=1.0, seed=0, over=0.0):
-    """Filled sand sack: a heavy pillow with sagging sides and sewn ends. over: it hangs over something by that height in the middle."""
-    r = np.random.default_rng(seed + 11); ph = r.uniform(0, TAU, 6); L, W_, H = 0.29 * s, 0.175 * s, 0.135 * s; nu, nv = 5, 6; sid = b._sid()
+def sack(b, x, y, z, rot, m, s=1.0, seed=0, over=0.0, nu=6):
+    """Filled sand sack as it lies: flat below, plump above, both ends drawn together in a sewn hem whose corners stand out. over: it hangs over something by that height in the middle."""
+    r = np.random.default_rng(seed + 11); ph = r.uniform(0, TAU, 6); L, W_, H = 0.285 * s, 0.142 * s, 0.158 * s; sid = b._sid(); U = [-1.0, -0.89, *np.linspace(-0.60, 0.60, nu - 3), 0.89, 1.0]; X = [(-0.70, 0.0), (-1.0, 0.30), (-0.89, 0.72), (-0.44, 0.97), (0.44, 0.97), (0.89, 0.72), (1.0, 0.30), (0.70, 0.0)][::-1]          # half a round of the sack, seen along it
 
-    def pt(i, j):
-        u = -1 + 2 * i / nu; a = TAU * j / nv; e = (1 - abs(u) ** 3.2) ** 0.55 if abs(u) < 1 else 0.0; w = W_ * (0.42 + 0.58 * e) * (1 + 0.05 * math.sin(3 * u + ph[0])); ca, sa = math.cos(a), math.sin(a); y_ = w * math.copysign(abs(ca) ** 0.75, ca); hh = H * (0.16 + 0.84 * e) * (1 + 0.09 * math.sin(5 * u + ph[1] + 2 * ca)); z_ = hh * 0.5 + hh * 0.5 * math.copysign(abs(sa) ** 0.65, sa); return (u * L, y_, max(0.0, z_) + over * (1 - u * u) * 0.8)
+    def pt(u, j):
+        e = max(0.0, 1 - abs(u) ** 2.2) ** 0.62; w = W_ * (0.80 + 0.20 * e + 0.10 * max(0, abs(u) - 0.89) / 0.11) * (1 + 0.05 * math.sin(3.1 * u + ph[0])); h = max(0.012 * s, H * e * (1 + 0.08 * math.sin(4.2 * u + ph[1]) + 0.06 * math.sin(9 * u + ph[2]))); y_, z_ = X[j]; side = 1 + (0.30 * (1 - e) if z_ in (0.0,) else 0); lean = 0.10 * W_ * math.sin(2.2 * u + ph[3]) * z_
+        return (u * L, w * min(1.0, abs(y_) * side) * math.copysign(1, y_) + lean, h * z_ + over * (1 - u * u) * 0.8 + 0.034 * s * (1 - e) ** 2 * (0.65 + 0.35 * math.sin(ph[4] + (u > 0) * 2)))
+    G = [[np.array(pt(u, j)) for j in range(8)] for u in U]; mid = G[len(U) // 2]; ar = np.concatenate([[0], np.cumsum([np.linalg.norm(mid[j + 1] - mid[j]) for j in range(7)])]) / s
     with b.at(x=x, y=y, z=z, rot=rot):
-        for i in range(nu):
-            for j in range(nv):
-                k = (j + 1) % nv
-                if j != 4 or over: b.quad(pt(i, j), pt(i, k), pt(i + 1, k), pt(i + 1, j), m, smooth=sid)          # (j = 4 lies on the ground)
-        for sg, i in ((-1, 0), (1, nu)): q = [np.array(pt(i, j)) for j in range(nv)]; c = np.mean(q, 0); lo, hi = np.array([c[0], -W_ * 0.44, c[2]]), np.array([c[0], W_ * 0.44, c[2]]); e = np.array([sg * 0.035 * s, 0, 0.010 * s]); a_ = (lo, hi, hi + e, lo + e); b.quad(*(a_ if sg > 0 else a_[::-1]), m); b.quad(*((lo - (0, 0, .004), lo + e - (0, 0, .004), hi + e - (0, 0, .004), hi - (0, 0, .004)) if sg > 0 else (hi - (0, 0, .004), hi + e - (0, 0, .004), lo + e - (0, 0, .004), lo - (0, 0, .004))), m)
+        for i in range(len(U) - 1):
+            for j in range(7): b.face((G[i][j], G[i][j + 1], G[i + 1][j + 1], G[i + 1][j]), m, ((U[i], ar[j]), (U[i], ar[j + 1]), (U[i + 1], ar[j + 1]), (U[i + 1], ar[j])), 0.5, False, sid)
+            if over: b.face((G[i][7], G[i][0], G[i + 1][0], G[i + 1][7]), m, ((U[i], 0.6), (U[i], 0.8), (U[i + 1], 0.8), (U[i + 1], 0.6)), 0.5)
+        for sg, g in ((-1, G[0]), (1, G[-1])):                                  # the hem: two layers of cloth sewn flat on each other
+            ya, yb = g[1][1], g[6][1]; z0 = float(np.mean([p[2] for p in g])); y0, y1 = min(ya, yb), max(ya, yb); X0 = sg * L; X1 = sg * (L + 0.030 * s); P = ((X0, y0, z0), (X0, y1, z0), (X1, y1 + 0.004, z0 + 0.010 * s), (X1, y0 - 0.004, z0 + 0.006 * s)); uv = ((sg, 0.12), (sg, 0.38), (sg * 1.105, 0.38), (sg * 1.105, 0.12)); b.face(P if sg < 0 else P[::-1], m, uv if sg < 0 else uv[::-1], 0.5); Q = [(p[0], p[1], p[2] - 0.005) for p in P]; b.face(Q[::-1] if sg < 0 else Q, m, uv[::-1] if sg < 0 else uv, 0.5)
+
+
+def ballast(name='ballast'):
+    """Plate of hot rolled steel under a gate: dark, scratched, bright along its worn edges, rust that creeps in from the border, sand that has run out of the sacks."""
+    def f(q):
+        n = q.fbm(6, 4, 0.62, 3); fi = q.fbm(60, 3, 0.55, 4); big = q.fbm(1.8, 3, 0.6, 5); c = sc(mix(C('#3f4346'), C('#5b6064'), step(big, 0.3, 0.7)), (0.78 + 0.36 * n) * (0.92 + 0.16 * fi)); ru = step(q.fbm(14, 5, 0.64, 6) + 0.10 * q.edge, 0.60, 0.74); c = mix(c, sc(np.broadcast_to(C('#6b4027'), (q.n, 3)), 0.7 + 0.6 * fi), ru * 0.62); sr = step(fbm(np.column_stack([q.x * 3 + q.y * 9, q.y * 120 - q.x * 40, q.z * 0]).astype(np.float32), 1, 3, 0.6, 8, ridged=True), 0.86, 0.96); c = mix(c, C('#8d9396'), sr * 0.35 * (1 - ru)); c = mix(c, C('#a4a9ac'), step(q.edge, 0.35, 0.95) * 0.55); sand = step(q.fbm(11, 4, 0.6, 9) + 0.42 * step(q.ao, 0.05, 0.75), 0.62, 0.86) * (q.NG[:, 2] > 0.6); c = mix(c, sc(np.broadcast_to(C('#9c8a68'), (q.n, 3)), 0.7 + 0.5 * fi), sand * 0.75); c = sc(c, 1 - 0.55 * step(q.ao, 0.15, 0.95)); return dict(c=c, h=0.0012 * n + 0.001 * sand - 0.0006 * sr, paint=0.0, rough=np.clip(0.62 + 0.2 * np.maximum(ru, sand), 0, 1).astype(np.float32))
+    return dens(Mat(name, f, avg='#4a4e50', rough=0.68, spec=0.28), 1.9)
 
 
 class Yard(R.W):
     """Timbers, metals and sacks that the new pieces share."""
-    def __init__(s, seed=0): super().__init__(seed); s.sack = sackcloth(); s.tie = P.plain('cabletie', '#17181a', 0.5, 0.4); s.zinc2 = galva()
+    def __init__(s, seed=0): super().__init__(seed); s.sack = sackcloth(); s.base = ballast(); s.tie = P.plain('cabletie', '#17181a', 0.5, 0.4); s.zinc2 = galva()
 
 
 def galva(name='galva', color='#a3a8ab', rough=0.38):
@@ -182,58 +195,113 @@ def kicker_l(name='kicker_wood_l', seed=103): return kicker(name, 1.50, 31, seed
 
 
 # ---------------------------------------------------------------------------------------------------- gates
-def lattice(b, p, q, s, m, thin, n, r=0.024, ends=True, sides=(0, 1, 2, 3)):
-    """Aluminium truss as stages are built from: four tubes, a zigzag on every side that meets them at welded nodes, plates at the ends."""
+def lattice(b, p, q, s, m, thin, n, r=0.024, ends=True, sides=(0, 1, 2, 3), behind=0):
+    """Aluminium truss as stages are built from: four tubes, a zigzag on every side that meets them at welded nodes, plates at the ends. behind: so many bars of the front stay away, a banner hangs before them."""
     M4, L = P.frame(p, q, (0, 0, 1) if abs(np.subtract(q, p)[2]) < 0.5 * np.linalg.norm(np.subtract(q, p)) else (1, 0, 0)); h = s / 2; C4 = ((-h, -h), (-h, h), (h, h), (h, -h))
     with b.at(m=M4):
         for y, z in C4: b.tube([(0, y, z), (L, y, z)], r, m, 5)
         for k in sides:
             (y0, z0), (y1, z1) = C4[k], C4[(k + 1) % 4]; o = 0.03; Q = [((o + (L - 2 * o) * i / n), *((y0, z0) if (i + k) % 2 else (y1, z1))) for i in range(n + 1)]
-            for i in range(n): b.tube([Q[i], Q[i + 1]], r * 0.52, thin, 3)
+            for i in range(behind if k == 2 else 0, n): b.tube([Q[i], Q[i + 1]], r * 0.52, thin, 3)
         for e in (L,) if ends else ():
             b.box(e - 0.008, e + 0.008, -h - r, h + r, -h - r, h + r, m)
 
 
-def pad(b, x, y, z0, z1, w, m, strap, n=16):
-    """Foam pad with a tarpaulin skin around a post: soft square with round corners, pinched where three straps hold it; uv 0..1 around and up."""
-    r = w * 0.30; ring_ = P.rrect(-w / 2, w / 2, -w / 2, w / 2, r, 2); c = np.array(ring_); k = len(c); zs = [(0.0, 0.97), (0.155, 0.95), (0.32, 1.01), (0.505, 0.95), (0.68, 1.01), (0.845, 0.95), (1.0, 0.95)]; rows = [[(x + p[0] * s, y + p[1] * s, z0 + (z1 - z0) * t) for p in c] for t, s in zs]; sid = b._sid(); ln = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(c, -1, 0) - c, axis=1))]); ln /= ln[-1]
+STRAPS = (0.155, 0.505, 0.845)                                                  # heights of the three straps of a pad, of its height
+
+
+def pad(b, x, y, z0, z1, w, m, lock):
+    """Foam pad with a tarpaulin skin around a post: soft square with round corners, drawn in where three straps hold it, a buckle on each; uv 0..1 around and up."""
+    r = w * 0.30; ring_ = P.rrect(-w / 2, w / 2, -w / 2, w / 2, r, 2); c = np.array(ring_); k = len(c); zs = [(0.0, 0.965), (0.155, 0.925), (0.33, 1.02), (0.505, 0.925), (0.68, 1.02), (0.845, 0.925), (0.96, 0.985), (1.0, 0.83)]; rows = [[(x + p[0] * s, y + p[1] * s, z0 + (z1 - z0) * t) for p in c] for t, s in zs]; sid = b._sid(); ln = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(c, -1, 0) - c, axis=1))]); ln /= ln[-1]
     for j in range(len(rows) - 1):
         for i in range(k): e = (i + 1) % k; b.face((rows[j][i], rows[j][e], rows[j + 1][e], rows[j + 1][i]), m, ((ln[i], zs[j][0]), (ln[i + 1], zs[j][0]), (ln[i + 1], zs[j + 1][0]), (ln[i], zs[j + 1][0])), 0.5, False, sid)
     b.face(rows[-1], m, [(0.5, 0.99)] * k, 0.5)
-    for t in (0.155, 0.505, 0.845): z = z0 + (z1 - z0) * t; b.box(x - 0.030, x + 0.030, y - w * 0.484 - 0.012, y - w * 0.484 + 0.004, z - 0.026, z + 0.026, strap, 'b')
+    for t in STRAPS:                                                            # cam buckle: a flat steel housing with slanted sides
+        z = z0 + (z1 - z0) * t; Y = y - w * 0.925 / 2; o = [(x + i * 0.041, Y + 0.002, z + j * 0.032) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; f = [(x + i * 0.034, Y - 0.017, z + j * 0.025) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; U = [(0.09, 0.11), (0.91, 0.11), (0.91, 0.89), (0.09, 0.89)]; O = [(0, 0), (1, 0), (1, 1), (0, 1)]; b.face(f, lock, U, 0.5)
+        for i in range(4): j = (i + 1) % 4; b.face((o[i], o[j], f[j], f[i]), lock, (O[i], O[j], U[j], U[i]), 0.5)
 
 
-def padskin(name, col, col2, icon='mountain', size=(1.25, 1.12)):
-    """Print of a pad: two colours with a slanted border, the mark on the side that the rider sees. uv: u around (0 = lower left corner of the front), v up."""
-    w, h = 1400, 1250; im = canvas(w, h, col); d = ImageDraw.Draw(im); d.polygon([(0, h), (0, h * 0.70), (w * 0.27, h * 0.56), (w * 0.54, h * 0.70), (w * 0.80, h * 0.56), (w, h * 0.70), (w, h)], fill=col2); d.line([(0, h * 0.70), (w * 0.27, h * 0.56), (w * 0.54, h * 0.70), (w * 0.80, h * 0.56), (w, h * 0.70)], fill=CREAM, width=20)
-    glyph(im, icon, (25, 225, 265, 465), CREAM, 14)
-    for t in (0.155, 0.505, 0.845): y = h * (1 - t); d.rectangle((0, y - 27, w, y + 29), fill=tuple(int(k * 0.55) for k in ImageColor.getrgb(col2 if t < 0.5 else col))); d.rectangle((0, y - 20, w, y + 20), fill='#17181a'); d.line([(0, y - 14), (w, y - 14)], fill='#2e3034', width=4); d.line([(0, y + 14), (w, y + 14)], fill='#0d0e0f', width=4)
-    return tarpaulin(name, im, *size, [(9, 9)], 0.25, 1.4, 0.3, 2.0)
+def camlock(name='camlock', web='#c23a16'):
+    """Buckle of a lashing strap, seen from the front (uv 0..1): housing of bright zinc, the strap going in left and right, the ribbed cam in the middle with the shadow below it."""
+    W_ = C(web)
+
+    def f(q):
+        u, v = q.uv[:, 0] - 0.5, q.uv[:, 1] - 0.5; au, av = np.abs(u), np.abs(v); n = q.fbm(30, 3, 0.6, 5); c = sc(np.broadcast_to(C('#9ba0a3'), (q.n, 3)), 0.80 + 0.40 * n); slot = step(np.abs(au - 0.325), 0.085, 0.060) * step(av, 0.33, 0.29); c = mix(c, sc(np.broadcast_to(W_, (q.n, 3)), 0.42 + 0.35 * step(np.abs(au - 0.325), 0.05, 0.0)), slot); cam = step(au, 0.215, 0.195) * step(av, 0.41, 0.385); rib = 0.5 + 0.5 * np.cos((v + 0.1) * TAU * 5.5); c = mix(c, sc(np.broadcast_to(C('#c6cacc'), (q.n, 3)), 0.66 + 0.34 * rib * step(v, 0.30, 0.12) + 0.34 * step(v, 0.12, 0.30)), cam); shade = step(np.abs(u), 0.235, 0.205) * step(np.abs(v + 0.435), 0.050, 0.020); c = mix(c, C('#17181a'), shade * 0.85); c = mix(c, c * 1.25 + 0.02, step(np.maximum(au, av), 0.40, 0.47) * 0.6)
+        return dict(c=sc(c, 1 - 0.35 * step(q.ao, 0.2, 0.95)), h=0.0020 * cam - 0.0025 * slot + 0.0006 * rib * cam, paint=0.0, rough=np.where(slot > 0.5, 0.9, 0.42).astype(np.float32))
+    return dens(Mat(name, f, avg='#8d9295', rough=0.45, spec=0.9), 4.6)
 
 
-def flag(b, x, y, z, h, col, m, L=0.54, H=0.28):
-    """Pennant on a thin pole, as light as it can be."""
-    b.tube([(x, y, z), (x, y, z + h)], [0.015, 0.011], m, 4); Z = z + h
-    with b.moving(wind=lambda p: min(1.0, 0.7 * abs(p[0] - x) / L + 0.02)): P.cloth2(b, lambda u, v: (x + u * L, y + 0.05 * math.sin(u * 5.0 + 0.4) * u, Z - 0.03 - H / 2 + (v - 0.5) * H * (1 - 0.55 * u) - 0.05 * u * u), 4, 1, col, None, 0.005)
+def padskin(name, col, col2, icon='mountain', size=(1.25, 1.12), web='#c23a16'):
+    """Print of a pad: two colours with a slanted border, the mark on the side that the rider sees, the three straps with their stitches and loose ends. The skin is drawn in under the straps:
+    small folds run out of them, the foam bulges between them. uv: u around (0 = lower left corner of the front), v up."""
+    w, h = 1400, 1250; im = canvas(w, h, col); d = ImageDraw.Draw(im); d.polygon([(0, h), (0, h * 0.70), (w * 0.27, h * 0.56), (w * 0.54, h * 0.70), (w * 0.80, h * 0.56), (w, h * 0.70), (w, h)], fill=col2); d.line([(0, h * 0.70), (w * 0.27, h * 0.56), (w * 0.54, h * 0.70), (w * 0.80, h * 0.56), (w, h * 0.70)], fill=CREAM, width=20); mid = int(w * 0.193)
+    glyph(im, icon, (mid - 128, 312, mid + 128, 568), CREAM, 15); dark = lambda c, k: tuple(int(v * k) for v in ImageColor.getrgb(c))
+    for j, t in enumerate(STRAPS):
+        y = h * (1 - t); d.rectangle((0, y - 29, w, y + 29), fill=web); d.line([(0, y - 27), (w, y - 27)], fill=dark(web, 0.62), width=5); d.line([(0, y + 27), (w, y + 27)], fill=dark(web, 0.62), width=5)
+        for s in (-14, 14): [d.line([(q, y + s), (q + 13, y + s)], fill=dark(web, 0.50) if web != CREAM else '#9a9484', width=4) for q in range(0, w, 24)]
+        if j: q = mid + 10; n = (0, 125, 64)[j]; d.polygon([(q - 10, y + 30), (q + 46, y + 30), (q + 34, y + 38 + n), (q - 22, y + 38 + n)], fill=dark(col2 if t < 0.4 else col, 0.45)); d.polygon([(q, y + 28), (q + 54, y + 28), (q + 44, y + 28 + n), (q - 8, y + 28 + n)], fill=web); d.line([(q - 6, y + 18 + n), (q + 42, y + 18 + n)], fill=dark(web, 0.5), width=5)          # the loose end of the strap hangs out of the buckle
+    m = tarpaulin(name, im, *size, [(9, 9)], 0.25, 1.2, 0.3, 2.3); skin_ = m.f; sd = sum(map(ord, name)) % 71
+
+    def f(q):
+        r = skin_(q); x, v = q.uv[:, 0] * size[0], q.uv[:, 1]; D = np.min([np.abs(v - t) for t in STRAPS], 0) * size[1]; out = np.clip(D - 0.026, 0, None); on = step(D, 0.028, 0.024); cr = np.exp(-out / 0.045) * (1 - on) * fbm(np.column_stack([x * 13, v * 1.6, x * 0 + sd]).astype(np.float32), 1, 2, 0.5, sd, ridged=True); r['h'] = r['h'] * (1 - on) + 0.020 * (1 - np.exp(-out / 0.040)) - 0.0050 * step(cr, 0.35, 0.95) * (1 - on) + on * (0.0045 + 0.0008 * np.sin(q.uv[:, 0] * w * 0.5)); r['c'] = sc(r['c'], (1 - 0.42 * np.exp(-out / 0.010) * (1 - on)) * (1 - 0.20 * step(cr, 0.4, 0.95))); return r
+    m.f = f; return m
+
+
+class Flutter:
+    """One moment of a flag in the wind: it hangs on its pole at x = 0 and flies along x. Waves run through it and grow towards the free end, the upper and the lower edge are not in step. Every
+    seed is another moment: other waves, other direction, more or less wind."""
+    def __init__(s, L, H, seed, taper=0.14):
+        r = np.random.default_rng(seed * 101 + 7); s.L, s.H, s.taper = L, H, taper; s.n = r.uniform(1.45, 2.15); s.ph = r.uniform(0, TAU); s.tw = r.uniform(0.45, 1.05) * (1 if r.random() < 0.55 else -1); s.big = math.radians(r.uniform(46, 64)); s.yaw = math.radians(r.uniform(-17, 17)); s.droop = r.uniform(0.05, 0.17) * L; s.lift = r.uniform(0.006, 0.018); s.p2 = r.uniform(0, TAU)
+
+    def course(s, u, v): return s.big * (0.35 + 0.65 * min(1.0, u / 0.45)) * math.sin(TAU * s.n * u + s.ph + s.tw * (v - 0.5))
+
+    def at(s, u, v):
+        k = max(1, int(round(u * 48))); a = [s.yaw + s.course(u * (i + 0.5) / k, v) for i in range(k)] if u > 0 else []; x = sum(map(math.cos, a)) * s.L * u / k; y = sum(map(math.sin, a)) * s.L * u / k
+        return np.array([x, y, (v - 0.5) * s.H * (1 - s.taper * u) - s.droop * u ** 1.7 + s.lift * math.sin(TAU * s.n * u + s.p2 + 1.6 * v) * u])
+
+
+def pennon(name, w, H, col, mark='mountain', fg=CREAM, stripe=None, k=3.0):
+    """Cloth of a flag, w × H metres (uv 0..1): sleeve for the pole, a small print, a stripe along the lower edge, hem with a double stitch, creases that run out of the upper corner, bleached and a little frayed at the free end."""
+    px = 820; W_, H_ = int(w * px), int(H * px); im = canvas(W_, H_, col); d = ImageDraw.Draw(im); dark = tuple(int(v * 0.72) for v in ImageColor.getrgb(col))
+    if stripe: d.rectangle((0, H_ * 0.80, W_, H_ * 0.90), fill=stripe)
+    s = H_ * 0.56; glyph(im, mark, (int(W_ * 0.17), int(H_ * (0.12 if stripe else 0.20)), int(W_ * 0.17 + s * 1.12), int(H_ * (0.12 if stripe else 0.20) + s)), fg, int(H_ * 0.045)); d.rectangle((0, 0, 0.034 * px, H_), fill=dark); pic = P.art(im); sd = sum(map(ord, name)) % 83
+
+    def f(q):
+        u, v = np.clip(q.uv[:, 0], 0, 1), np.clip(q.uv[:, 1], 0, 1); x, y = u * w, v * H; c = S.sample(pic, u, v, False, 3.0)[:, :3]; n = q.fbm(6, 4, 0.6, sd); e = np.minimum(np.minimum(y, H - y), w - x); hem = step(e, 0.022, 0.019); st = step(np.abs(e - 0.017), 0.0026, 0.0012) + step(np.abs(x - 0.036), 0.0026, 0.0012); a = np.arctan2(H * 1.02 - y, x + 0.02); far = np.hypot(x, H - y); cr = fbm(np.column_stack([a * 5.5, far * 2.2, x * 0 + sd]).astype(np.float32), 1, 3, 0.55, sd, ridged=True); fold = step(cr, 0.55, 0.95) * step(far, 0.42, 0.05)
+        c = sc(c, (0.90 + 0.18 * n) * (1 - 0.13 * hem) * (1 - 0.30 * np.clip(st, 0, 1)) * (1 - 0.16 * fold)); c = mix(c, c * 0.82 + 0.10, step(u, 0.75, 1.0) * 0.30 * step(n, 0.35, 0.65)); c = mix(c, c * C('#a39683'), step(q.ao, 0.3, 0.9) * 0.30); return dict(c=c, h=0.0040 * fbm(np.column_stack([x * 13, y * 6, x * 0 + sd]).astype(np.float32), 1, 3, 0.55, sd + 1) - 0.0035 * fold + 0.0012 * hem, paint=0.0, rough=0.92)
+    return dens(Mat(name, f, avg=pic[..., :3].reshape(-1, 3).mean(0), rough=0.92, spec=0.08, soft=0.32), k)
+
+
+def flag(b, x, y, z, h, cloth, m, F, nu=9):
+    """Waving flag on a thin pole. F: its Flutter."""
+    b.tube([(x, y, z), (x, y, z + h)], [0.015, 0.012], m, 4); Z = z + h - 0.02 - F.H / 2
+    with b.moving(wind=lambda p: min(1.0, 0.7 * math.hypot(p[0] - x, p[1] - y) / F.L + 0.02)): P.cloth2(b, lambda u, v: F.at(u, v) + (x + 0.004, y, Z), nu, 1, cloth, None, 0.005)
+
+
+def passage(names):
+    """The rider passes right under a gate: more places of the camera than seen.json holds (72 for every model), so that no face is missing between two of them."""
+    from bake import real
+    L = [[x, y, z] for x in (-7.0, -5.0, -3.6, -2.6, -1.8, -1.1, -0.5, 0.1, 0.8, 1.8, 3.2, 6.0) for y in (-1.1, 0.2, 1.5, 2.8, 4.1) for z in (1.7, 2.7)]
+    for n in names: real()[n] = [*real().get(n, []), *L]
 
 
 def gate(name, seed, col, col2, text, icon, H=3.55, band=0.72):
     """Truss gate: padded posts on ballasted plates, a box truss between them with a stretched tarpaulin, long banners at the posts, pennants on top."""
-    b = B(name, seed); wd = Yard(); al = galva('alu', '#b4babd', 0.30); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; belt = P.plain('gate_belt', '#17181a', 0.75, 0.2, dirt=0.5); pm = padskin(name + '_pad', col, col2, icon)
+    b = B(name, seed); wd = Yard(); al = galva('alu', '#b4babd', 0.30); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; web = RED if col == INK else CREAM; lock = camlock(name + '_lock', web); pm = padskin(name + '_pad', col, col2, icon, web=web)
     with across(b, 0, c):
         for s in (-1, 1):
-            x = s * half; lattice(b, (x, 0, 1.10), (x, 0, H + band + 0.14), 0.22, al, al, 6); rbox(b, x - 0.34, x + 0.34, -0.36, 0.36, 0.0, 0.040, wd.dull, 0.010, 'u'); pad(b, x, 0.0, 0.045, 1.16, 0.40, pm, belt)
-            for dx, dy, r in ((-0.02, -0.30, 4), (0.02, 0.30, -6)): sack(b, x + dx, dy, 0.040, r, wd.sack, 0.95, int(20 + 7 * dx + 3 * dy) + s)
+            x = s * half; lattice(b, (x, 0, 1.10), (x, 0, H + band + 0.14), 0.22, al, al, 6, behind=4 if H < 3.6 else 3); rbox(b, x - 0.345, x + 0.345, -0.43, 0.43, 0.0, 0.026, wd.base, 0.007, 'u'); pad(b, x, 0.0, 0.028, 1.16, 0.40, pm, lock)
+            for dx, dy, r, i in ((-0.012, -0.325, 3 * s, 21), (0.010, 0.325, -5 * s, 24)): sack(b, x + dx, dy, 0.024, r, wd.sack, 1.0, i + 4 * s, nu=6 if dy < 0 else 5)
             w_, h_ = 0.42, 1.90; bn = canvas(420, 1900, col); d = ImageDraw.Draw(bn); d.polygon([(0, 1900), (0, 1560), (420, 1330), (420, 1900)], fill=col2); d.line([(0, 1545), (420, 1315)], fill=CREAM, width=22); glyph(bn, 'mountain', (90, 110, 330, 350), CREAM); t = canvas(1010, 270); write(t, text, (505, 139), 236, CREAM, 'BarlowCondensed-700i', spacing=6, max_width=980); bn.alpha_composite(t.rotate(90, expand=True), (78, 400)); ho = eyelets(w_, h_, 2, 3); vm = tarpaulin(name + '_post', bn, w_, h_, ho, 0.10, 1.0, 0.25, 2.8)
             f = tarp(b, (x - w_ / 2, -0.165, 1.28), (x + w_ / 2, -0.165, 1.28), (x + w_ / 2, -0.165, 1.28 + h_), (x - w_ / 2, -0.165, 1.28 + h_), vm, 2, 4, 0.012, 0.006, cell=3)
             for z in (1.255, 1.28 + h_ + 0.025): b.tube([(x - 0.25, -0.160, z), (x + 0.25, -0.160, z)], 0.013, al, 5, caps=True); [b.tube([(x + k * 0.11, -0.160, z), (x + k * 0.11, -0.105, z)], 0.009, al, 3) for k in (-1, 1)]
             ties(b, ho[:4], w_, h_, f, lambda u, v, x=x: (x + (u - 0.5) * 0.44, -0.150, 1.258 if v < 0.5 else 1.28 + h_ + 0.022), wd.tie)
-        z0, z1 = H - 0.005, H + band + 0.035; lattice(b, (-half + 0.13, 0.0, H + 0.36), (half - 0.13, 0.0, H + 0.36), 0.20, al, al, 14, 0.020, False, (2, 3))
+        z0, z1 = H - 0.005, H + band + 0.035; lattice(b, (-half + 0.13, 0.0, H + 0.36), (half - 0.13, 0.0, H + 0.36), 0.20, al, al, 9, 0.020, False, (2, 3))
         for z in (z0, z1): b.tube([(-half + 0.11, -0.115, z), (half - 0.11, -0.115, z)], 0.021, al, 6); [b.tube([(x, -0.115, z), (x, -0.10, H + 0.36 + (0.1 if z > H + 0.3 else -0.1))], 0.012, al, 3) for x in np.linspace(-half + 0.4, half - 0.4, 4)]          # two rails in front of the truss: the tarpaulin is laced between them
         w_, h_ = 2 * half - 0.36, band - 0.035; nx = 11; ho = eyelets(w_, h_, nx, 1); hm = tarpaulin(name + '_head', title(3072, int(3072 * h_ / w_), col, text, col2, icon=icon), w_, h_, ho, 0.08, 1.0, 0.30, 3.6); y = -0.150; f = tarp(b, (-w_ / 2, y, H + 0.032), (w_ / 2, y, H + 0.032), (w_ / 2, y, H + 0.032 + h_), (-w_ / 2, y, H + 0.032 + h_), hm, nx, 2, 0.014, 0.013)
         ties(b, [o for i, o in enumerate(ho[:2 * nx]) if i % nx % 2 == 0], w_, h_, f, lambda u, v: ((u - 0.5) * w_, -0.128, z0 - 0.004 if v < 0.5 else z1 + 0.004), wd.tie)
-        zt = H + band + 0.15; cols = [RED, CREAM, INK, CREAM, RED]
-        for i in range(5): x = -half + 2 * half * i / 4; flag(b, x, 0.0, zt - 0.02 if i in (0, 4) else H + 0.46, 0.78 if i in (0, 4) else 1.02, P.cloth(f'{name}_f{i % 4}', cols[i], CREAM, 'plain', soft=0.35), al)
+        zt = H + band + 0.15; L, Hf = 0.60, 0.34; cl = [pennon(f'{name}_f{i}', L, Hf, *q) for i, q in enumerate(((RED, 'mountain', CREAM), (CREAM, 'bike', INK, RED), (INK, icon, CREAM, RED), (CREAM, 'mountain', RED, INK)))]
+        for i in range(5): x = -half + 2 * half * i / 4; flag(b, x, 0.0, zt - 0.02 if i in (0, 4) else H + 0.46, 0.78 if i in (0, 4) else 1.02, cl[i % 4], al, Flutter(L, Hf, seed + 13 * i))
     b.extras = dict(kind='gate', posts=[NEAR, FAR], clear=round(H, 2)); return b
 
 
@@ -266,7 +334,7 @@ def finish_arch(name='finish_arch', seed=105):
         skin(b, rows, skinm, True)
         for s in (-1, 1):
             x = s * half; b.box(x - 0.46, x + 0.46, -0.46, 0.46, -0.02, 0.018, wd.tar, 'u')
-            for t in (-1, 1): b.tube([(x + s * 0.02, t * 0.395, 2.88), (x, t * 1.18, 0.10)], 0.0080, belt, 3); b.box(x + s * 0.02 - 0.03, x + s * 0.02 + 0.03, t * 0.395 - 0.012, t * 0.395 + 0.012, 2.80, 2.94, belt); sack(b, x - s * 0.02, t * 1.20, 0.0, 80 + 9 * t, wd.sack, 1.15, 3 + t + s)
+            for t in (-1, 1): b.tube([(x + s * 0.02, t * 0.395, 2.88), (x, t * 1.18, 0.10)], 0.0080, belt, 3); b.box(x + s * 0.02 - 0.03, x + s * 0.02 + 0.03, t * 0.395 - 0.012, t * 0.395 + 0.012, 2.80, 2.94, belt); sack(b, x - s * 0.02, t * 1.20, 0.0, 80 + 9 * t, wd.sack, 1.12, 3 + t + s, nu=6 if t < 0 else 5)
             for t in (-0.30, 0.30): b.tube([(x - 0.40, t, 0.02), (x - 0.40, t, 0.13)], 0.010, wd.dull, 4)
         fan = P.plain('blower', CREAM, 0.45, 0.4, 0.3, dirt=0.6); dk = P.plain('blowdark', '#1d1e21', 0.6, 0.3); x = -half - 0.15; b.tube([(x + 0.12, -0.33, 0.30), (x + 0.02, -0.48, 0.31), (x - 0.05, -0.66, 0.30)], [0.18, 0.155, 0.135], skinm, 12)
         with b.at(x=x - 0.05, y=-0.82, z=0.30, ry=90): turn(b, [(0.0, -0.13), (0.21, -0.13), (0.245, -0.105), (0.250, -0.08), (0.250, 0.08), (0.245, 0.105), (0.21, 0.13), (0.10, 0.13), (0.09, 0.10, dk), (0, 0.09, dk)], fan, 12); [b.tube([(0.140 + 0.045 * i) * np.array([math.cos(q), math.sin(q), 0]) + (0, 0, 0.134) for q in np.arange(8) * TAU / 8], 0.004, wd.dull, 3, closed=True) for i in range(1)]
