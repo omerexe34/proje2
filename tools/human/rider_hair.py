@@ -46,11 +46,17 @@ def cut(who, P):
     return P[:, 1] - np.interp(P[:, 2], *CUT[who]) if who in CUT else np.full(len(P), 99.)
 
 
+FADE = dict(kaan=(3., -48.), baran=(3., -41.))      # millimetres above the cut line where the fade begins and where it ends
+
+
 def fade(who, P):
     """How much hair there is on the skin: 1 = full, running out to shaved skin over three centimetres below the long hair."""
     if who not in CUT: return np.ones(len(P))
     from paint import fbm
-    c = cut(who, P); Q = np.stack([np.arctan2(P[:, 0], 20 - P[:, 2]) * 62, P[:, 1] * .15, P[:, 1] * 0], 1); t = np.clip((-9 - c) / dict(kaan=39., baran=35.)[who], 0, 1); t = np.clip(t + (t * (1 - t) * 4) * (.12 * (fbm(Q, .09, 2, seed=71) - .5) + .26 * (fbm(Q, .34, 2, seed=72) - .5)), 0, 1); return (1 - t ** 1.15) * (1 - .55 * step(.0, .5, t)) + .55 * step(.0, .5, t) * (1 - t) ** 1.25      # even for the eye, not for the numbers: dark paint looks full long before it is
+    c = cut(who, P); Q = np.stack([np.arctan2(P[:, 0], 20 - P[:, 2]) * 62, P[:, 1] * .15, P[:, 1] * 0], 1); t = np.clip((-9 - c) / dict(kaan=39., baran=35.)[who], 0, 1); t = np.clip(t + (t * (1 - t) * 4) * (.12 * (fbm(Q, .09, 2, seed=71) - .5) + .26 * (fbm(Q, .34, 2, seed=72) - .5)), 0, 1); front = (1 - t ** 1.15) * (1 - .55 * step(.0, .5, t)) + .55 * step(.0, .5, t) * (1 - t) ** 1.25
+    top, low = FADE[who]; Q = np.stack([np.arctan2(P[:, 0], 20 - P[:, 2]) * 62, P[:, 1] * .15, P[:, 1] * 0], 1); c = cut(who, P) + 5 * (fbm(Q, .035, 2, seed=73) - .5)
+    t = np.clip((top - c) / (top - low), 0, 1); t = np.clip(t + t * (1 - t) * 4 * (.08 * (fbm(Q, .09, 2, seed=71) - .5) + .18 * (fbm(Q, .34, 2, seed=72) - .5)), 0, 1); t = .5 * t + .5 * t * t * (3 - 2 * t)
+    k = step(52, 36, P[:, 2]); return front * (1 - k) + k * np.clip((1.02 * (1 - (.244 + .756 * t) ** 2.2) - .04) / .95, 0, 1)      # even steps for the eye (measured in the game's picture), beginning under the ends of the locks: a stretch of full paint below them reads as a band
 
 
 def _ear(r, m):
@@ -65,7 +71,7 @@ def paint(Q, who, r, c, hg, ro, m, rng):
     if who == 'baran': top = step(722, 733, P[:, 1]) * step(34, 46, P[:, 2]) * step(78, 68, P[:, 2]); e = np.where(top > 0, np.maximum(e, np.minimum(near * 1.5 + 1, 46 * top - 40)), e); f = np.maximum(f, .92 * top * step(0, 3, near)).astype(F32)      # full down to the root of the ear, no pale ring between the side hair and the ear
     men = who in CUT; back = step(40, 30, P[:, 2]) if men else 0; B = ((step(-8, 3, e) * (1 - back) + step(-3, 9, e) * (.35 + .65 * step(0, 18, e)) * back) * (1 - step(.45, .8, m['ears'])) * step(596, 612, P[:, 1])).astype(F32); low = 0 if men else step(690, 668, P[:, 1]) * step(30, 0, P[:, 2]); B = B * (1 - low * (1 - step(-2, 26, e)) * .8)
     long_ = np.linalg.norm(r.du, axis=1) / np.maximum(np.linalg.norm(r.dv, axis=1), 1e-9); even = step(4., 2.4, np.maximum(long_, 1 / np.maximum(long_, 1e-9)))[r.t].astype(F32)      # at the pole of the picture single hairs would be drawn as long scratches
-    s = B * (np.clip(.04 + .95 * f, 0, .985) if men else np.clip(.96 + .10 * (1 - even), 0, .96)); sh = (np.ones(len(P)) if men else .58 + .42 * step(5, 16, near)).astype(F32); c = c * (1 - s[:, None]) + (c * .03 + hc * .82) * (s * sh)[:, None]; ro = ro * (1 - .7 * B) + .56 * .7 * B
+    s = B * (np.clip(.04 + .95 * f, 0, .985) + .010 * step(.93, 1, f) if men else np.clip(.96 + .10 * (1 - even), 0, .96)); sh = (np.ones(len(P)) if men else .58 + .42 * step(5, 16, near)).astype(F32); c = c * (1 - s[:, None]) + (c * (.014 if men else .03) + hc * .82) * (s * sh)[:, None]; matt = np.where(P[:, 2] < 40, .84, .56) if men else .56; ro = ro * (1 - .7 * B) + matt * .7 * B
     p, i = Q.scatter(r, even * (B * (.97 + .55 * step(12, 2, np.minimum(e, near))) + .03 * step(-9, -2, e) * free * step(700, 740, P[:, 1])) * (.25 + .75 * f if men else 1), 125, rng); n = len(p); long = {'kaan': 4., 'baran': 8., 'defne': 11., 'deniz': 8.}[who]; j = np.stack([Q.fbm(p, .09, 2, seed=w['seed'] + 96 + k) - .5 for k in range(3)], 1) * (.35 if who == 'defne' else .8); tone = rng.uniform(.55, 1.55, n) * (.75 + .5 * Q.fbm(p, .12, 2, seed=w['seed'] + 99)) * sh[i]
     a, v, hh = Q.strokes(r, p, lambda x, N: nrm(flow(who, x, N) + j), rng.uniform(.6, 1.2, n) * (1. + long * (step(.72, 1, f[i]) if men else f[i])), rng.uniform(.14, .25, n), rng.uniform(.55, .9, n) * (.45 + .55 * f[i]), tone, 5); c = Q._over(c, a, np.clip(hc * v[:, None], 0, .8)); hg = hg + hh * .55
     if who == 'defne':                                                                      # short new hair along forehead, temples and nape: fine curved hairs in front of the line, so that it has no edge
