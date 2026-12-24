@@ -412,6 +412,39 @@ def felt(name, xs):
     return Mat(name, f, avg='#7c807d', rough=0.88, spec=0.25)
 
 
+def flyer(n=1400, tilt=17):
+    """Rider and downhill bike in the air, painted flat in five colours with a dark contour, as sprayers do it → picture n x n"""
+    k = 2; S_ = n * k; f = S_ / 1400; ink, cream, red, blue, gold = '#1b2230', '#f6e7c3', '#d8462c', '#2f8f96', '#f2b33d'; L = []
+    def limb(p, w, c): L.append((np.asarray(p, float), np.broadcast_to(np.asarray(w, float), len(p)), c, False))
+    def poly(p, c): L.append((np.asarray(p, float), None, c, False))
+    def ring_(x, y, r, w, c): L.append(((x, y, r), w, c, True))
+    RW, FW, BB, HT, HB = (330, 1010), (1010, 1010), (610, 1020), (842, 640), (868, 735); hip, sho = np.array((455, 545.)), np.array((728, 392.))
+    # far side: arm and leg
+    limb([sho + (26, 14), (880, 470), (862, 610)], [84, 62, 46], '#c9b88f'); limb([hip + (30, 20), (560, 800), (505, 985)], [130, 92, 58], '#16405a'); limb([(468, 1010), (575, 1002)], 40, ink)
+    # wheels
+    for x, y in (RW, FW): ring_(x, y, 190, 46, ink); ring_(x, y, 146, 9, cream); [limb([(x + 20 * math.cos(q), y + 20 * math.sin(q)), (x + 142 * math.cos(q), y + 142 * math.sin(q))], 5, cream) for q in np.arange(0, 6.28, math.pi / 8)]; ring_(x, y, 30, 30, ink); ring_(x, y, 84, 9, ink)
+    # frame: swing arm, shock, main triangle; fork with two crowns
+    limb([RW, (470, 895), (585, 860)], [26, 30, 34], cream); limb([RW, BB], [26, 34], cream); limb([(560, 850), (660, 790)], 30, red); limb([BB, (560, 850), (532, 735)], [54, 44, 34], blue); limb([(545, 775), HT], [34, 42], blue); limb([BB, (740, 860), HB], [60, 58, 54], blue); limb([HT, HB], 58, blue); limb([(470, 722), (520, 706), (598, 716)], [18, 30, 16], ink)
+    limb([(848, 600), (900, 740)], 40, gold); limb([(895, 725), FW], [46, 40], cream); limb([(822, 612), (890, 596)], 26, ink); limb([(872, 700), (916, 690)], 26, ink); limb([(790, 566), (880, 588)], [26, 22], ink)
+    ring_(*BB, 62, 14, ink); limb([BB, (700, 1075)], 26, ink)
+    # near side: leg, shoe, body, arm
+    limb([hip + (6, 16), (742, 760), (722, 1010)], [150, 108, 64], '#1c4f63'); limb([(706, 800), (762, 770)], [74, 84], ink); limb([(655, 1052), (715, 1040), (800, 1066)], [44, 50, 34], ink)
+    poly([(388, 520), (440, 460), (560, 392), (668, 334), (738, 330), (786, 372), (782, 440), (700, 500), (600, 560), (520, 625), (430, 632), (384, 588)], cream); limb([(470, 470), (560, 560)], 34, red); limb([(508, 446), (595, 534)], 16, red)
+    limb([sho, (806, 520), (836, 596)], [98, 72, 50], '#e8622e'); limb([(792, 500), (812, 536)], [80, 72], ink); limb([(812, 574), (858, 600)], [56, 52], ink)
+    # full-face helmet: shell, chin bar, goggles, peak
+    limb([(772, 330), (800, 300)], 80, ink); c, r = np.array((836, 246.)), 104; q = np.linspace(0, 2 * math.pi, 40); poly(np.column_stack([c[0] + r * 1.08 * np.cos(q), c[1] + r * np.sin(q)]), gold); poly([(800, 300), (900, 262), (972, 300), (978, 338), (930, 366), (830, 356)], gold); poly([(862, 216), (946, 214), (958, 262), (884, 284), (858, 258)], ink); poly([(872, 226), (936, 224), (944, 254), (886, 270)], '#8fd0d6'); poly([(800, 160), (880, 138), (1016, 150), (1022, 170), (940, 186), (872, 206), (790, 206)], ink); poly([(748, 262), (736, 214), (770, 172), (792, 196), (786, 250)], cream); limb([(908, 306), (948, 310)], 9, ink); limb([(904, 328), (944, 332)], 9, ink)
+    def paint(im, grow, col=None):
+        d = ImageDraw.Draw(im)
+        for g, w, c, round_ in L:
+            c = col or c
+            if round_: x, y, r_ = (v * f for v in g); d.ellipse((x - r_ - grow, y - r_ - grow, x + r_ + grow, y + r_ + grow), outline=c, width=int(w * f + 2 * grow)); continue
+            g = g * f
+            if w is None: d.polygon([tuple(p) for p in g], fill=c); grow and d.line([tuple(p) for p in (*g, g[0], g[1])], fill=c, width=int(2 * grow), joint='curve'); continue
+            for a_, b_, wa, wb in zip(g, g[1:], w, w[1:]):
+                e = b_ - a_; e = np.array((-e[1], e[0])) / max(1e-6, np.hypot(*e)); ra, rb = wa * f / 2 + grow, wb * f / 2 + grow; d.polygon([tuple(a_ + e * ra), tuple(b_ + e * rb), tuple(b_ - e * rb), tuple(a_ - e * ra)], fill=c); [d.ellipse((*(p - q_), *(p + q_)), fill=c) for p, q_ in ((a_, ra), (b_, rb))]
+    im = canvas(S_, S_); paint(im, 15 * f, ink); paint(im, 0); return im.rotate(tilt, resample=Image.BICUBIC, center=(S_ * .48, S_ * .55)).resize((n, n), Image.LANCZOS)
+
+
 def mural(w=1600, h=880):
     """Wall painting of the left end: sun, hills of roofs, a flying bike."""
     im = canvas(w * 2, h * 2, '#f2b33d'); d = ImageDraw.Draw(im); W2, H2 = w * 2, h * 2; cx, cy = W2 * 0.60, H2 * 0.52
@@ -421,7 +454,7 @@ def mural(w=1600, h=880):
         r = np.random.default_rng(seed); x = -50
         while x < W2: ww = int(r.integers(int(150 * s), int(280 * s))); hh = int(r.integers(int(60 * s), int(260 * s))); d.rectangle((x, y - hh, x + ww, H2), fill=col); d.polygon([(x - 14, y - hh), (x + ww / 2, y - hh - 80 * s), (x + ww + 14, y - hh)], fill=k); [d.rectangle((x + ww * u, y - hh + 40 * s, x + ww * u + 34 * s, y - hh + 100 * s), fill=win) for u in (0.18, 0.58)]; x += ww + int(r.integers(0, 14))
     roofs(H2 * 0.86, '#8c3a2a', '#2f7f86', '#f4d58a', 3, 1.25); roofs(H2 * 1.03, '#5a241c', '#1c4f63', '#f6e7c3', 5, 1.45)
-    t = canvas(1300, 1300); glyph(t, 'bike', (150, 330, 1150, 1330), '#1b2230', 58); e = ImageDraw.Draw(t); L = lambda p, ww: e.line(p, fill='#1b2230', width=ww, joint='curve'); L([(620, 960), (760, 800), (600, 690)], 88); L([(600, 700), (820, 440)], 130); L([(815, 450), (900, 600), (840, 640)], 66); e.ellipse((795, 250, 985, 440), fill='#1b2230'); e.polygon([(960, 300), (1060, 330), (965, 365)], fill='#1b2230'); L([(560, 710), (640, 640)], 120); t = t.rotate(16, resample=Image.BICUBIC); im.alpha_composite(t, (int(cx - 700), int(cy - 860)))
+    t = flyer(1400); im.alpha_composite(t, (int(cx - 740), int(cy - 880)))
     write(im, 'UÇ!', (W2 * 0.175, H2 * 0.36), 760, '#f6e7c3', 'BarlowCondensed-700i', max_width=860, stroke=26, stroke_color='#1b2230'); return im.resize((w, h), Image.LANCZOS)
 
 
@@ -475,7 +508,7 @@ def garage_roof(name='garage_roof', seed=109):
         turn_at(b, x, yf - 0.16, -0.62, [(0.15, 0.0), (0.05, 0.09), (0.03, 0.13), (0, 0.13)], P.plain('gshade', '#3e6b45', 0.4, 0.5, 0.5), 14); P.spheroid(b, x, yf - 0.16, -0.62, 0.045, bulb, 8, 4, top=False); b.tube([(x, yf + 0.1, -0.60), (x, yf + 0.02, -0.42), (x, yf - 0.14, -0.40), (x, yf - 0.16, -0.50)], 0.012, wd.dull, 6)
         if P.night(): b.light(x, yf - 0.16, -0.68, '#ffcf94', 6.0, 0.05)
     # left end wall: painting, gutter pipe, gas meter, tyres that protect the wall
-    mu = P.printed('gar_mural', mural(), 0.42, 0.85); mu.f = _chipped(mu.f, wall)
+    mu = P.printed('gar_mural', mural(), 0.42, 0.85); mu.f = _chipped(mu.f, wall); mu.dens = 4.4
     with b.at(x=x0 - 0.004, y=0, rot=-90): u0, u1 = -yr + 0.38, -(yf + 0.10) - 0.10; b.quad((u0, 0, -2.16), (u1, 0, -2.16), (u1, 0, -0.27), (u0, 0, -0.27), mu)
     zi = S.metal('gar_pipe', '#8f9a9c', 0.25, 9, gloss=0.4, bare=True); b.tube([(x0 - 0.06, 2.58, -0.10), (x0 - 0.06, 2.58, zb + 1)], 0.045, zi, 9); [b.box(x0 - 0.115, x0 + 0.01, 2.52, 2.64, z, z + 0.025, zi, 'r') for z in (-0.7, -1.7)]; rbox(b, x0 - 0.02, x0 + 0.02, yf + 0.075, yf + 0.16, -2.6, -0.2, conc, 0.01, '', 'z') if False else None
     st = P.rubber('gstack', '#2a2b2e', 24, 0.6); cols = (None, CREAM, None)
@@ -509,9 +542,11 @@ def _garage_end(b, L, yf, yr, zb, wall, conc, trim, zi, white, wd):
 
 
 def _chipped(f, wall):
-    """A wall painting that has worn off with the plaster around it."""
+    """A wall painting that has worn off with the plaster around it: bare places at the corners, fine cracks, the courses of the bricks that show through the thin plaster."""
     def g(q):
-        a = f(q); w = wall.f(q); n = 0.6 * q.fbm(4, 6, 0.66, 41) + 0.4 * q.fbm(0.9, 3, 0.6, 42); u = np.minimum(np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 3.2, np.minimum(q.uv[:, 1], 1 - q.uv[:, 1]) * 1.9); k = step(n - 0.10 * step(u, 0.10, 0.0), 0.335, 0.365); st = step(q.fbm((5, 5, 0.35), 4, 0.6, 43), 0.50, 0.80); c = sc(a['c'], (0.86 + 0.22 * q.fbm(1.3, 4, 0.6, 44)) * (1 - 0.22 * st)); return dict(w, c=mix(w['c'], c, k), h=w['h'], paint=w['paint'] * (1 - k) if not np.isscalar(w['paint']) else 0.0)
+        a = f(q); w = wall.f(q); n = 0.6 * q.fbm(4, 6, 0.66, 41) + 0.4 * q.fbm(0.9, 3, 0.6, 42); u = np.minimum(np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 3.2, np.minimum(q.uv[:, 1], 1 - q.uv[:, 1]) * 1.9); k = step(n - 0.10 * step(u, 0.10, 0.0), 0.335, 0.350); st = step(q.fbm((5, 5, 0.35), 4, 0.6, 43), 0.50, 0.80); c = sc(a['c'], (0.90 + 0.16 * q.fbm(1.3, 4, 0.6, 44)) * (1 - 0.16 * st))
+        row = np.floor(q.z / 0.078); vz = np.abs(q.z / 0.078 - row - 0.5) * 0.078; vy = np.abs(((q.y + 0.125 * (row % 2)) / 0.25) % 1 - 0.5) * 0.25; j = np.maximum(step(vz, 0.0310, 0.0365), step(vy, 0.1165, 0.1220)) * step(q.fbm(0.8, 3, 0.6, 45), 0.44, 0.58); wob = np.column_stack([q.x, q.y + 0.10 * (q.fbm(3.1, 3, 0.6, 46) - 0.5), q.z + 0.10 * (q.fbm(3.1, 3, 0.6, 47) - 0.5)]).astype(np.float32); e = cells(wob, 0.62, 0.95, 48)[1]; cr = step(e, 0.0052, 0.0022) * step(q.fbm(1.1, 3, 0.6, 49), 0.46, 0.54); rim = step(np.abs(k - 0.5), 0.5, 0.2)
+        c = sc(c, (1 - 0.13 * j) * (1 - 0.62 * cr)); c = mix(c, C('#efe6d2'), rim * 0.45); return dict(w, c=mix(w['c'], c, k), h=w['h'] + k * (0.0022 - 0.0016 * j - 0.0022 * cr), paint=w['paint'] * (1 - k) if not np.isscalar(w['paint']) else 0.0)
     return g
 
 
@@ -652,13 +687,19 @@ PROPS = {'kicker_wood_s': kicker_s, 'kicker_wood_m': kicker_m, 'kicker_wood_l': 
 
 
 # ---------------------------------------------------------------------------------------------------- lines across the street (upright view: the camera looks along it)
+def pole_foot(b, x, y, z, wd):
+    """Round foot of a pole that stands by itself: a cast socket with a bead and four bolts on a round slab. The slab reaches 30 cm down, so that it stands in the ground on a steep street too."""
+    st = S.concrete('pole_slab', '#9c968a', 0.0, 0.0, 0.7, 8); turn_at(b, x, y, z, [(0.215, -0.30), (0.215, 0.050), (0.200, 0.066), (0.118, 0.070)], st, 16); turn_at(b, x, y, z, [(0.128, 0.066), (0.128, 0.086), (0.118, 0.094), (0.078, 0.104), (0.068, 0.125), (0.066, 0.250), (0.078, 0.258), (0.078, 0.286), (0.066, 0.296), (0.050, 0.298)], wd.frame, 14)
+    for i in range(4): a = math.pi / 4 + i * math.pi / 2; turn_at(b, x + 0.162 * math.cos(a), y + 0.162 * math.sin(a), z, [(0.019, 0.064), (0.019, 0.082), (0.010, 0.086), (0.010, 0.098), (0, 0.100)], wd.dull, 6)
+
+
 def _cross(name, make, L, z0=4.75, z1=5.45, pole=True):
     """A line that hangs along x (make() → B, L metres long, fixed at z = 0) turned across the street: from a slim pole at the street edge
     (y = -1.95) to a house front at y = 5.95. Origin: riding line, street level."""
     b = make(); ya, yb = 5.95, -1.95; k = (ya - yb) / L; V = np.array(b.v, float); u = V[:, 0] / L + 0.5; W3 = np.column_stack([V[:, 1], ya + (yb - ya) * u, V[:, 2] + z1 + (z0 - z1) * u]); b.v = [tuple(p) for p in W3]; b.name = name; wd = W()
     if getattr(b, 'lights', None): f = lambda p: (p[1], ya + (yb - ya) * (p[0] / L + 0.5), p[2] + z1 + (z0 - z1) * (p[0] / L + 0.5)); b.lights = [(f(l[0]), f(l[1]), *l[2:]) for l in b.lights]
     if pole:
-        pm = P.timber('line_pole', '#8f7252', 0.6, 31); pr = P.timber('line_pole_p', '#8f7252', 0.4, 32, paint=RED, wear=0.5); b.tube([(0, yb, 0.0), (0, yb, 1.1)], 0.052, pr, 8); b.tube([(0, yb, 1.1), (0.0, yb, z0 + 0.12)], [0.050, 0.040], pm, 8, caps=True); turn_at(b, 0, yb, 0, [(0.20, 0), (0.20, 0.03), (0.07, 0.07), (0.058, 0.16), (0.052, 0.16)], wd.dull, 12); turn_at(b, 0, yb, z0 + 0.12, [(0.055, 0), (0.055, 0.02), (0, 0.05)], wd.dull, 8); b.tube([(0, yb, z0 - 0.1), (1.15, yb + 0.02, 0.05)], 0.006, wd.rope, 4); sandbag(b, 1.15, yb + 0.02, 0, 10, wd.sack, 0.9, 5)
+        pm = P.timber('line_pole', '#8f7252', 0.6, 31); pr = P.timber('line_pole_p', '#8f7252', 0.4, 32, paint=RED, wear=0.5); b.tube([(0, yb, 0.0), (0, yb, 1.1)], 0.052, pr, 8); b.tube([(0, yb, 1.1), (0.0, yb, z0 + 0.12)], [0.050, 0.040], pm, 8, caps=True); pole_foot(b, 0, yb, 0, wd); turn_at(b, 0, yb, z0 + 0.12, [(0.055, 0), (0.055, 0.02), (0, 0.05)], wd.dull, 8);
     rbox(b, -0.05, 0.05, ya - 0.02, ya + 0.05, z1 - 0.07, z1 + 0.07, wd.dull, 0.008); b.extras = dict(kind='cross', ends=[yb, ya], clear=3.9); del k; return b
 
 
@@ -670,7 +711,7 @@ def bulbs(L=8.0, n=15, sag=0.42):
 
 def bunting_cross(name='bunting_cross'): from kit_street_things import bunting_race; return _cross(name, bunting_race, 6.0)
 def garland_cross(name='garland_cross'): from kit_street_things import garland_flags; return _cross(name, garland_flags, 6.0, 4.6, 5.3)
-def laundry_cross(name='laundry_cross'): from kit_street_things import laundry_9; return _cross(name, laundry_9, 9.0, 5.2, 5.9)
+def laundry_cross(name='laundry_cross'): from kit_street_cloth import laundry; return _cross(name, laundry, 9.0, 5.2, 5.9)
 def bulbs_cross(name='bulbs_cross'): return _cross(name, bulbs, 8.0, 4.7, 5.2)
 
 

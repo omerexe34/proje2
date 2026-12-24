@@ -16,7 +16,7 @@ export const chunkOf = (street) => Math.max(CHUNK, street / (PAGE.cols * Math.fl
 const CLEAR = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 // The rider for the mirror in the water: joint, joint, radius (m), how far the limb goes on past its joints (in radii). In fours, by their colour: arms (and with them chest and belly: jersey), hips and legs
 // (trousers), helmet; shoes and rear wheel (dark; the wheel's lower and its upper half: how long, how far from the axle). MW, MH: points of his picture, MX, MY: how many metres it is wide and high
-const MW = 40, MH = 48, MX = 1.5, MY = 1.7, HUE = [0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 1, 1, 3, 3, 3, 3];
+const MW = 80, MH = 96, MX = 1.5, MY = 1.7, HUE = [0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 1, 1, 3, 3, 3, 3];
 const PARTS = [['upperArmL', 'foreArmL', 0.060, 0.5], ['upperArmR', 'foreArmR', 0.060, 0.5], ['foreArmL', 'handL', 0.047, 0.9], ['foreArmR', 'handR', 0.047, 0.9], ['chest', 'neck', 0.175, 0.5], ['hips', 'chest', 0.150, 0.5], ['thighL', 'thighR', 0.120, 0.7], ['neck', 'head', 0.140, 0],
   ['thighL', 'shinL', 0.086, 0.5], ['thighR', 'shinR', 0.086, 0.5], ['shinL', 'footL', 0.055, 0.9], ['shinR', 'footR', 0.055, 0.9], ['footL', 'toeL', 0.050, 0], ['footR', 'toeR', 0.050, 0], ['', '', 0.20, -0.17], ['', '', 0.24, 0.10]];
 const TONES = { jersey: [0.75, 0.16, 0.10], gloves: [0.12, 0.13, 0.15], helmet: [0.8, 0.8, 0.8], pants: [0.16, 0.18, 0.22] };
@@ -68,10 +68,18 @@ ${RINGS}
   // Rider and bike as the water sees them: one small soft picture (uManT; body() below draws it) on an upright plane that looks at the camera. uManP: the way to the camera (x, z), where the plane stands, how
   // much of him is seen (0: the puddle is too small for him); uManQ: lower left corner of the picture, one over its size
   uniform highp vec4 uManP, uManQ; uniform mediump sampler2D uManT;
-  mediump vec3 rider( highp vec3 p, highp vec3 r, mediump vec3 m, inout mediump float f, inout mediump vec3 w ) {
-    highp float t = ( uManP.z - dot( p.xz, uManP.xy ) ) / min( dot( r.xz, uManP.xy ), - 0.01 ); highp vec3 h = p + r * t; mediump vec4 c = textureLod( uManT, ( vec2( h.z * uManP.x - h.x * uManP.y, h.y ) - uManQ.xy ) * uManQ.zw, 0.0 ) * step( 0.0, t );
-    #ifndef MUD
-      f += 0.10 * c.a; w *= 1.0 - 0.28 * c.a;      // (close to the wheel clear water mirrors little, but he has to be seen in it, his dark legs and the bike as well as the jersey)
+  mediump vec3 rider( highp vec3 p, highp vec3 r, mediump vec3 m, inout mediump float f, inout mediump vec3 w, mediump vec4 wv ) {
+    highp float t = ( uManP.z - dot( p.xz, uManP.xy ) ) / min( dot( r.xz, uManP.xy ), - 0.01 ); highp vec3 h = p + r * t; highp vec2 u = ( vec2( h.z * uManP.x - h.x * uManP.y, h.y ) - uManQ.xy ) * uManQ.zw;
+    if( t < 0.0 || abs( u.x - 0.5 ) > 0.5 || abs( u.y - 0.5 ) > 0.5 ) return m;
+    // his wheels have stirred the water: the higher up, the further the waves carry the picture to and fro
+    u += vec2( wv.x + 0.7 * wv.z, 0.4 * wv.y ) * ( 0.006 + 0.035 * u.y );
+    // four soft looks (a cubic spline): the picture is small, simple looks would show its points as stairs
+    highp vec2 q = u * vec2( ${MW}.0, ${MH}.0 ) - 0.5, i = floor( q ); mediump vec2 a = q - i, b = 1.0 - a, w1 = 4.0 - 3.0 * a * a * ( 2.0 - a ), w3 = a * a * a, g0 = b * b * b + w1, g1 = 6.0 - g0; highp vec2 u0 = ( i - 0.5 + w1 / g0 ) / vec2( ${MW}.0, ${MH}.0 ), u1 = ( i + 1.5 + w3 / g1 ) / vec2( ${MW}.0, ${MH}.0 );
+    mediump vec4 c = ( g0.y * ( g0.x * textureLod( uManT, u0, 0.0 ) + g1.x * textureLod( uManT, vec2( u1.x, u0.y ), 0.0 ) ) + g1.y * ( g0.x * textureLod( uManT, vec2( u0.x, u1.y ), 0.0 ) + g1.x * textureLod( uManT, u1, 0.0 ) ) ) / 36.0;
+    #ifdef MUD
+      f += 0.16 * c.a; w *= 1.0 - 0.12 * c.a;
+    #else
+      f += 0.14 * c.a; w *= 1.0 - 0.28 * c.a;      // (close to the wheel clear water mirrors little, but he has to be seen in it, his dark legs and the bike as well as the jersey)
     #endif
     return m * ( 1.0 - c.a ) + c.rgb;
   }
@@ -229,7 +237,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       if( g.g * pool > 0.02 ) { float o = 1.3 * g.g + 0.30 * sin( p.x * 0.875 + 1.6 * sin( p.y * 1.125 + uTime * 0.06 ) ) + 0.16 * sin( p.y * 3.5 - 1.3 * sin( p.x * 1.625 + uTime * 0.09 ) ); m *= 1.0 + 0.26 * smoothstep( 0.05, 0.40, g.g ) * pool * smoothstep( 34.0, 10.0, dist ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
     // rider and bike, seen from below
-    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, ray, m, f, w );
+    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, ray, m, f, w, wv );
   #endif
   #ifdef MUD
     const mediump float open = 1.0;
