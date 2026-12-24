@@ -60,6 +60,7 @@ def brows(Q, r, c, hg, ro, w, rng):
     return c, hg, ro
 
 
+LOCKS = .3
 NAPE = dict(kaan=([-45, -8, 8, 18, 26, 31, 34], [684, 685, 689, 698, 709, 721, 738]), baran=([-45, -8, 8, 18, 26, 31, 34], [671, 672, 676, 687, 703, 719, 738]))      # clean line at the nape and up behind the ear: mm back, mm up
 
 
@@ -156,6 +157,7 @@ def skin(who, S=2048):
     c, ro = depth(r, m, c, ro); c, hg, dark = neck(who, r, h, c, hg, s['occlusion'], m); c, hg, ro = brows(Q, r, c, hg, ro, w, rng); c, hg, ro = R.paint(Q, who, r, c, hg, ro, m, rng)
     from scipy.ndimage import gaussian_filter1d
     long_ = (np.linalg.norm(r.du, axis=1) / np.maximum(np.linalg.norm(r.dv, axis=1), 1e-9))[r.t]; k = step(3.2, 6.5, long_); fine = lambda v, s: v * (1 - k.reshape((-1,) + (1,) * (v.ndim - 1))) + r.pick(gaussian_filter1d(r.image(v), s * S / 2048, axis=0)) * k.reshape((-1,) + (1,) * (v.ndim - 1)); c, hg = fine(c, 6), fine(hg, 6)      # at the back of the head a picture point is ten times wider than high: fine detail there would come out of the compression as streaks
+    if who in NAPE: dark = dark * (1 - LOCKS * r.image((step(-7, 9, R.cut(who, r.P)) * step(44, 34, r.P[:, 2]) * step(690, 700, r.P[:, 1])).astype(np.float32)))      # the ends of the locks shade the scalp between them: no light flecks
     return dict(color=Q.srgb(r.image(np.clip(c, 0, 1))), height=r.image(hg), rough=np.clip(r.image(ro), .2, .95), occlusion=dark, raster=r)
 
 
