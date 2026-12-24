@@ -64,8 +64,8 @@ def lighter(V, uv, I, pic, goal, grow, err, thin, few=False):
         while rim.get(L[-1], i0) != i0 and len(L) < 40: L.append(rim[L[-1]])
         if len(L) < 3: continue
         while len(L) > 4:          # the corner that takes away least goes first
-            z = uv[L]; f = [abs(np.cross(z[j] - z[j - 1], z[(j + 1) % len(L)] - z[j])) for j in range(len(L))]; j = int(np.argmin(f))
-            if f[j] > .30 * abs(sum(np.cross(z[m - 1], z[m]) for m in range(len(L)))) / 2: break
+            z = uv[L]; f = [abs((z[j] - z[j - 1])[0] * (z[(j + 1) % len(L)] - z[j])[1] - (z[j] - z[j - 1])[1] * (z[(j + 1) % len(L)] - z[j])[0]) for j in range(len(L))]; j = int(np.argmin(f))
+            if f[j] > .30 * abs(sum((z[m - 1][0] * z[m][1] - z[m - 1][1] * z[m][0]) for m in range(len(L)))) / 2: break
             L.pop(j)
         P = V[L]; m = P.mean(0); OV.append(m + (P - m) * grow); OS.append(np.array(L)); OI.append(np.array([(at, at + j, at + j + 1) for j in range(1, len(L) - 1)])); OW.append(k); at += len(L)
     if not few:

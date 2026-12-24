@@ -58,11 +58,12 @@ def ash(cv, seed, loose, hard=0.0, gravel=1.0, base=0.0, bare=None, tone_='#d5b8
     return H.astype(F), c.astype(F)
 
 
-def tracks(cv, seed, depth=.0062):
-    """Tyre tracks along u, more and longer ones than in wet soil, blurred by the wind → (how hard pressed 0..1, height)."""
+def tracks(cv, seed, depth=.0062, free=1.0):
+    """Tyre tracks along u, more and longer ones than in wet soil, blurred by the wind → (how hard pressed 0..1, height). free: how much is seen of those that run outside the two ruts: thin and dark they
+    came back every four metres and made dotted lines as far as one could see."""
     r = np.random.default_rng(seed); y, u = cv.y, cv.u; wear = smooth(-1.7, .9, cv.band(seed + 5, .6, ax=3.0) + .25 * cv.band(seed + 6, .06)); M = np.zeros_like(u); H = np.zeros_like(u); rag = cv.band(seed + 7, .009) * F(.10) + cv.band(seed + 8, .030) * F(.15); crisp = sat(.45 + .5 * cv.band(seed + 9, .07))
     for i, y0 in enumerate((.02, .10, .52, .95, 1.44, 1.57, 1.96, 2.42, 3.02, 3.62)):
-        yc = y0 + r.uniform(.02, .06) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)) + r.uniform(.0, .018) * np.sin(4 * np.pi * u + r.uniform(0, 6.28)); w = r.uniform(.022, .031); d = ((y - yc + 2) % 4 - 2) / F(w) + rag; k = (r.uniform(.45, 1.) if i % 3 != 1 else r.uniform(.15, .4)) * wear; m = smooth(1.42, .72, np.abs(d)) * k; rim = np.exp(-((np.abs(d) - 1.45) / .30) ** 2) * k; row = np.floor(d * 2.2 + 8); knob = smooth(.16, .30, np.abs(((u * 100 + row * .5) % 1) - .5)) * smooth(.10, .22, np.abs(((d * 2.2) % 1) - .5) * -1 + .5)
+        yc = y0 + r.uniform(.02, .06) * np.sin(2 * np.pi * u + r.uniform(0, 6.28)) + r.uniform(.0, .018) * np.sin(4 * np.pi * u + r.uniform(0, 6.28)); w = r.uniform(.022, .031); d = ((y - yc + 2) % 4 - 2) / F(w) + rag; k = (r.uniform(.45, 1.) if i % 3 != 1 else r.uniform(.15, .4)) * wear * F(1 if y0 in (.02, .10, 1.44, 1.57) else free); m = smooth(1.42, .72, np.abs(d)) * k; rim = np.exp(-((np.abs(d) - 1.45) / .30) ** 2) * k; row = np.floor(d * 2.2 + 8); knob = smooth(.16, .30, np.abs(((u * 100 + row * .5) % 1) - .5)) * smooth(.10, .22, np.abs(((d * 2.2) % 1) - .5) * -1 + .5)
         M = np.maximum(M, m); H = H - m * F(depth) * (F(.62) + F(.38) * (knob * crisp + (1 - crisp) * F(.7))) + rim * F(depth * .40)
     return M.astype(F), H.astype(F)
 
@@ -117,7 +118,7 @@ def cracks(cv, H, c, n, L, w, seed, deep=.006, tone_=.55, mask=1.0, fork=.25):
 def trail(seed=1901):
     """The lane: two ruts that wheels have pressed into the ash, each of them one long, uneven hollow a little darker than what lies beside it, gravel between and beside them, stones that nobody has
     cleared away. The rock looks out only beside the ruts: in them its patches came back every four metres and made two dashed lines as far as one could see."""
-    cv = Canvas(FINE, 4.0, seed); M, tr = tracks(cv, 31, .0088); R = ruts(cv, 71); big = cv.band(21, 1.2); near = lambda y0, w: np.exp(-((np.abs((cv.y - F(y0) + 2) % 4 - 2)) / F(w)) ** 2); drift = smooth(.1, 1.5, cv.band(22, .55, ax=1.6) + .4 * cv.band(23, .12)); mid = near(.78, .30); side = np.maximum(near(2.25, .42), near(3.35, .42))          # where the wheels do not roll
+    cv = Canvas(FINE, 4.0, seed); M, tr = tracks(cv, 31, .0060, .14); R = ruts(cv, 71); big = cv.band(21, 1.2); near = lambda y0, w: np.exp(-((np.abs((cv.y - F(y0) + 2) % 4 - 2)) / F(w)) ** 2); drift = smooth(.1, 1.5, cv.band(22, .55, ax=1.6) + .4 * cv.band(23, .12)); mid = near(.78, .30); side = np.maximum(near(2.25, .42), near(3.35, .42))          # where the wheels do not roll
     loose = sat(.30 + .50 * mid + .36 * side + .34 * drift) * (1 - F(.90) * R); bare = sat(.24 * cv.band(24, .75, ax=1.7) + .10 * cv.band(25, .15) - .24 * drift - .20 * mid) * (1 - smooth(.0, .22, R)); drag = cv.spectral(28, 1.4, 6, 260, ax=26) * R          # streaks that dragged gravel leaves in the ruts
     H, c = ash(cv, 41, loose, np.maximum(M * F(.9), R * F(.70)), 1.35, tr - R * F(.0210) + smooth(.02, .4, R) * smooth(.75, .4, R) * F(.0060) + cv.band(26, .20) * F(.0030) * (1 - R), bare); H = (H + drag * F(.0009)).astype(F); c = cracks(cv, H, c, 11, (.20, .70), (.0014, .0034), 81, .0050, .4, 1 - F(.6) * mid)
     c = stubs(cv, H, c, 1500, .006, .017, 61, sat(.10 + .9 * loose), .42); c = stubs(cv, H, c, 210, .014, .040, 62, sat(.03 + .7 * mid + .9 * side + .25 * drift) * (1 - F(.93) * R), .55, .12, 2.6); c = c * (1 - F(.060) * M - F(.075) * R * (1 - F(.5) * M) - F(.050) * mid - F(.035) * side + drag * F(.022))[..., None]

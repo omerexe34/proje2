@@ -99,7 +99,11 @@ void main() {
   mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
   #ifdef WET
-    c = wetGround( c, t, vUs, s.a, lit );
+    #ifdef RIM
+      mediump float own = 1.0 - smoothstep( 0.25, 0.9, vRim.w + 1.6 * reach ); if( own > 0.01 ) c = mix( c, wetGround( c, t, vUs, s.a, lit ), own );      // the hillside has no wet look: the trail lets go of its own before the border, or damp ground would end there in a line drawn with a ruler
+    #else
+      c = wetGround( c, t, vUs, s.a, lit );
+    #endif
   #endif
   #ifdef FEET
     c *= contact();
