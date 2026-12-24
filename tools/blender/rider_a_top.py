@@ -237,6 +237,11 @@ def shape(g):
                 if roll: Xp = lbs(X, Wf, M); [stiff(Xp, f.Q, L, roll * 1.05, 40) for L in B0 if own(L) > 1]; X = unlbs(Xp, Wf, M)
         if o.get('folds_'): X, v_ = HP.folds(X, Wf, f, tp, b, M, sm, R_.seed, log=log, **o['folds_']); shade = np.maximum(shade, .30 * v_)
         if o.get('creases'): X, v_ = HP.creases(g, X, Wf, f, tp, M, sm, R_.seed, log=log, **o['creases']); shade = np.maximum(shade, .62 * v_)
+        if o['collar']: import rider_a_nape as NP; X, Wf = NP.nape(X, Wf, f, tp, b.s, next(L for L in B0 if own(L) == 1), quad_normals(X, f.Q), log=log, **o.get('nape', {}))
+        if o['sleeve'] < .9 and not roll:
+            import rider_a_nape as NP, rider_a_dress as DR; from rider_a_body import fold; _, bp = DR.stance(R_, J, F, D.stance)
+            for L in B0:
+                if own(L) > 1: X, Wf = NP.sleeve_end(X, Wf, M, L, f.Q, lambda P: bp.arms(fold(P.astype(F32))), log=log)
         Xp = lbs(X, Wf, M)
     return X, Xp, Wf, shade
 
@@ -327,12 +332,18 @@ def lining(g, tp, X, W):
     q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], Nn]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], uv]), COL=np.vstack([q['COL'], col]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn])); g.put('part_top', p)
 
 
+def plain(img, uv, r=9):
+    """The place in the picture round which colour and surface are most even (for a lining that shows neither pattern nor seam). A single point for a whole surface gave it no direction there: every pixel took another light."""
+    from scipy.ndimage import uniform_filter
+    a = [np.asarray(img[k], float)[::-1] for k in ('mask', 'normal')]; a = np.concatenate([q.reshape(len(q), len(q), -1) for q in a if len(q) == len(a[0])], 2) / 255; n = len(a); s = 2 * r + 1; m = [uniform_filter(a[..., i], s, mode='nearest') for i in range(a.shape[2])]; v = sum(uniform_filter(a[..., i] ** 2, s, mode='nearest') - m[i] ** 2 for i in range(a.shape[2])); x, y = np.clip((uv * n).astype(int), r + 1, n - r - 2).T; return uv[int(np.argmin(v[y, x]))]
+
+
 def sleeve_lining(g, B, own, X, N, W, Q, deep, b):
     """The same for wide short sleeves: a dark funnel from the inside of the sleeve to the arm, so that nobody looks past the arm through the sleeve."""
     p = g.get('part_top'); q = p['prims'][0]
     for L in B:
         w = own(L)
         if w < 2: continue
-        C, _ = columns(Q, L[1], L[2], 60); d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[C], axis=0), axis=2).mean(1))]); r = int(np.searchsorted(d, deep * .9)); ring = C[r][::4]; far = C[min(int(np.searchsorted(d, deep + .030)), len(C) - 1)]; Y = np.vstack([X[ring] - N[ring] * .0025, X[far].mean(0)]); Wt = np.vstack([W[ring], W[far].mean(0)]); c = len(ring); a = np.arange(c); T = np.stack([a, (a + 1) % c, np.full(c, c)], 1); out = X[L[0]].mean(0) - X[far].mean(0); nn = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); T = T if (nn @ out).mean() > 0 else T[:, ::-1]; jn, wn = top4_(Wt); b0 = len(q['V']); at = int(np.argmin(np.linalg.norm(q['V'] - X[C[1]][0], axis=1)))
-        q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], vnormals(Y, T)]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], np.tile(q['UV'][at], (c + 1, 1))]), COL=np.vstack([q['COL'], np.tile([.28, .28, .28, 0], (c + 1, 1))]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn]))
+        C, _ = columns(Q, L[1], L[2], 60); d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[C], axis=0), axis=2).mean(1))]); r = int(np.searchsorted(d, deep * .9)); ring = C[r][::4]; far = C[min(int(np.searchsorted(d, deep + .030)), len(C) - 1)]; Y = np.vstack([X[ring] - N[ring] * .0025, X[far].mean(0)]); Wt = np.vstack([W[ring], W[far].mean(0)]); c = len(ring); a = np.arange(c); T = np.stack([a, (a + 1) % c, np.full(c, c)], 1); out = X[L[0]].mean(0) - X[far].mean(0); nn = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); T = T if (nn @ out).mean() > 0 else T[:, ::-1]; jn, wn = top4_(Wt); b0 = len(q['V']); at = plain(p['img'], q['UV'][np.argsort(np.linalg.norm(q['V'] - X[ring].mean(0), axis=1))[:900]]); uv = np.vstack([at + 7 / np.asarray(p['img']['mask']).shape[0] * np.stack([np.cos(2 * np.pi * a / c), np.sin(2 * np.pi * a / c)], 1), at])
+        q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], vnormals(Y, T)]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], uv]), COL=np.vstack([q['COL'], np.tile([.28, .28, .28, 0], (c + 1, 1))]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn]))
     g.put('part_top', p)
