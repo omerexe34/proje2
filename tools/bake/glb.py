@@ -6,9 +6,9 @@ import io, json, struct
 import numpy as np
 
 
-def webp(rgba, quality=88, lossless=False):
+def webp(rgba, quality=88, lossless=False, alpha=80):
     from PIL import Image
-    a = np.clip(np.asarray(rgba) * 255 + 0.5, 0, 255).astype(np.uint8); a = a[..., :3] if a.shape[-1] == 4 and (a[..., 3] == 255).all() else a; f = io.BytesIO(); Image.fromarray(a).save(f, 'WEBP', quality=quality, method=5, lossless=lossless, alpha_quality=80, exact=True); return f.getvalue()
+    a = np.clip(np.asarray(rgba) * 255 + 0.5, 0, 255).astype(np.uint8); a = a[..., :3] if a.shape[-1] == 4 and (a[..., 3] == 255).all() else a; f = io.BytesIO(); Image.fromarray(a).save(f, 'WEBP', quality=quality, method=5, lossless=lossless, alpha_quality=alpha, exact=True); return f.getvalue()
 
 
 def to_game(V): return np.stack([V[..., 0], V[..., 2], -V[..., 1]], -1)
@@ -31,8 +31,8 @@ class Glb:
         if mm: b = a[:, :3]; q['min'] = [int(x) for x in b.min(0)]; q['max'] = [int(x) for x in b.max(0)]
         s.j['accessors'].append(q); return len(s.j['accessors']) - 1
 
-    def picture(s, key, rgba, quality=88):
-        if key not in s.tex: s.j['images'].append(dict(bufferView=s._view(webp(rgba, quality)), mimeType='image/webp', name=key)); i = len(s.j['images']) - 1; s.j['textures'].append(dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=i)))); s.tex[key] = len(s.j['textures']) - 1
+    def picture(s, key, rgba, quality=88, alpha=80):
+        if key not in s.tex: s.j['images'].append(dict(bufferView=s._view(webp(rgba, quality, alpha=alpha)), mimeType='image/webp', name=key)); i = len(s.j['images']) - 1; s.j['textures'].append(dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=i)))); s.tex[key] = len(s.j['textures']) - 1
         return s.tex[key]
 
     def material(s, name, tex=None, cut=False, double=False):
