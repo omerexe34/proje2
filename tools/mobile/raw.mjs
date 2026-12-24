@@ -11,7 +11,7 @@ const SHOTS = [
   { n: '03', level: 'mardin', way: 'chase', from: 236, high: 1.2, air: 8, trick: 'whip', gap: 5, when: 'R.tricks.cur === "whip" && R.tricks.u > 0.34 && R.tricks.u < 0.62', rider: 'kaan', bike: 'dh' },
   { n: '04', garage: true, level: 'balat', rider: 'kaan', bike: 'c' },
   { n: '05', level: 'karadeniz', from: 150, high: 1.6, trick: 'nohand', rider: 'deniz', bike: 'v' },
-  { n: '06', level: 'karakoy', way: 'duel', foe: 0, tries: [[3, 99], [1, 99], [2, 99]], late: 0.2, side: 1.1, from: 45, high: 1.6, air: 8, trick: 'whip', when: 'S.x > 60 && R.tricks.cur === "whip" && R.tricks.u > 0.3 && R.tricks.u < 0.66 && M.rival.sim.x - S.x > 3 && M.rival.sim.x - S.x < 10 && M.rival.z - (R.z || 0) < -0.6', rider: 'baran', bike: 'dh' },
+  { n: '06', level: 'karakoy', way: 'duel', foe: 0, tries: [[3, 99], [1, 99], [2, 99]], late: 0.2, side: 1.1, from: 45, high: 1.6, air: 8, trick: 'nohand', when: 'S.x > 60 && R.tricks.cur === "nohand" && R.tricks.e > 0.8 && M.rival.sim.x - S.x > 3 && M.rival.sim.x - S.x < 10 && M.rival.z - (R.z || 0) < -0.6', rider: 'baran', bike: 'dh' },
   { n: '07', level: 'uludag', way: 'last', from: 180, high: 1.4, trick: 'table', rider: 'deniz', bike: 'dh' },
   { n: '08', level: 'fener', menu: true, rider: 'defne', bike: 'c' },
 ];
@@ -24,7 +24,7 @@ for (const s of SHOTS) { if (a.only && !a.only.split(',').includes(s.n)) continu
     await p.addInitScript((v) => localStorage.setItem('dik-inis-v1', JSON.stringify(v)), { gears: 1840, level: s.level, best: BEST, look: { rider: s.rider, riders: KIT, bike: { model: s.bike } }, bikes: { own: ['dh', 'v', 't', 'c'], up: { [s.bike]: [3, 2, 3, 1] }, paid: [], tried: { day: '', ids: [] } }, modes: { pick: s.way || 'race', foe: s.foe || 0 }, goals: { on: [], old: [], maps: [], done: 11, xp: 3900 }, day: { got: new Date().toLocaleDateString('sv'), n: 3 }, set: { quality: 'high' }, taught: TAUGHT });
     let info = ''; for (const [seed, vmax] of s.tries || [[s.seed || 1, 99]]) {
     await p.goto(`http://127.0.0.1:${port}/index.html?level=${s.level}`); await p.waitForFunction('window.__game && (__game.state==="menu" || __game.failed)');
-    if (s.garage) { await p.evaluate(() => __game.garage()); await p.waitForFunction('__game.state === "garage"'); await p.waitForTimeout(6000); }
+    if (s.garage) { await p.evaluate(() => __game.garage()); await p.waitForFunction('__game.state === "garage" && !/hazırlanıyor/.test(document.getElementById("ui").innerText)', null, { timeout: 300000 }); await p.waitForTimeout(6000); }
     else if (s.menu) await p.waitForTimeout(2500);
     else {
       await p.evaluate((id) => { const g = window.__game; g.unlocked = () => true; g.stage.auto = false; g.frame = () => {}; g.play(id); }, s.level); await p.waitForFunction('__game.state==="count"');
@@ -35,7 +35,8 @@ for (const s of SHOTS) { if (a.only && !a.only.split(',').includes(s.n)) continu
         const born = new Map(), look = () => { for (const q of document.getAnimations()) if (!born.has(q) && q.effect?.target?.closest?.('#ui')) born.set(q, n); }, long = (q) => q.effect.getComputedTiming().endTime, clean = () => [...born].every(([q, t]) => { const e = long(q), k = (n - t) / 60 * 1000 / e; return !isFinite(e) || e < 700 || k > 1 || (k > 0.16 && k < 0.7); });
         for (let i = 0; i < 90; i++) g.tick(1 / 30, 1 / 30);
         while (n++ < 12000 && g.state !== 'results') { const M = g.ways.mode; if (s.gap && M?.gap !== undefined) { M.gap = s.gap; M.near = 0; } g.tick(1 / 60, 1 / 60); look(); air = m.grounded ? 0 : air + 1; const h = up(); if (s.list && !m.grounded && h > 1.4 && M?.rival && M.rival.sim.x - m.x > 0.5 && M.rival.sim.x - m.x < 14 && !(n % 6)) list.push([Math.round(m.x), +h.toFixed(1), +(M.rival.sim.x - m.x).toFixed(1), +(M.rival.z - (g.run.z || 0)).toFixed(1), g.run.tricks.cur || '-', +(g.run.tricks.u || 0).toFixed(1), clean() ? 1 : 0].join(' ')); if (m.x > s.from && air > (s.air || 24) && h > s.high && (s.air || h < last) && clean() && when(M, m, g.run)) break; last = h; }
-        g.stage.render = r; g.tick(0.001, 0.001); g.tick(0.001, 0.001); for (const [q, t] of born) { const k = (n - t) / 60 * 1000; if (k >= long(q)) q.finish(); else { q.pause(); q.currentTime = k; } } return `x=${m.x.toFixed(0)} ${up().toFixed(1)} m high, ${g.run.tricks.cur || '-'}, ${list.join(' | ')} ${g.state}`;
+        g.stage.render = r; g._see(); g.tick(0.001, 0.001); g.tick(0.001, 0.001);          // (_see: the canvas is hidden behind the menu, and the loop that brings it back stands still here)
+        for (const [q, t] of born) { const k = (n - t) / 60 * 1000; if (k >= long(q)) q.finish(); else { q.pause(); q.currentTime = k; } } return `x=${m.x.toFixed(0)} ${up().toFixed(1)} m high, ${g.run.tricks.cur || '-'}, ${list.join(' | ')} ${g.state}`;
       }, { ...s, seed, vmax, list: !!a.list });
     }
     if (!info.endsWith('results')) break; console.log(s.n + S.tag, 'not with luck', seed, 'and speed', vmax, a.list ? info : ''); }
