@@ -217,9 +217,9 @@ def steel(name, c, seed=0, wear=.12): return P.shine(name, c, .45, seed, .35, ru
 
 def cable_pylon():
     """Lattice pylon, 14 m; two cables run along x at y = ±1.7, z = 14.05."""
-    b = B('cable_pylon', 211); t = T(); g = steel('py_steel', '#8f9a9c', 3, .3); y_ = steel('py_yellow', '#e2b22c', 4, .2); H_ = 13.4; hw = lambda z: 1.02 - .66 * min(1, z / H_); con = S.concrete('pycon', '#b0aca2', seed=5); rbox(b, -1.35, 1.35, -1.35, 1.35, -1.2, .22, con, .05); zs = [0.2, 2.0, 3.7, 5.3, 6.8, 8.2, 9.5, 10.7, 11.8, 12.7, H_]
+    b = B('cable_pylon', 211); t = T(); g = steel('py_steel', '#8f9a9c', 3, .3); y_ = steel('py_yellow', '#e2b22c', 4, .2); H_ = 13.4; hw = lambda z: 1.02 - .66 * min(1, z / H_); con = S.concrete('pycon', '#b0aca2', seed=5); rbox(b, -1.62, 1.62, -1.62, 1.62, -2.6, .62, con, .06); zs = [0.6, 2.0, 3.7, 5.3, 6.8, 8.2, 9.5, 10.7, 11.8, 12.7, H_]
     for sx in (-1, 1):
-        for sy in (-1, 1): b.tube([(sx * hw(z), sy * hw(z), z) for z in (0.2, H_)], .065, g, 6); b.box(sx * 1.0 - .17, sx * 1.0 + .17, sy * 1.0 - .17, sy * 1.0 + .17, .22, .28, t.iron)
+        for sy in (-1, 1): b.tube([(sx * hw(z), sy * hw(z), z) for z in (0.6, H_)], .065, g, 6); b.box(sx * .98 - .19, sx * .98 + .19, sy * .98 - .19, sy * .98 + .19, .62, .69, t.iron)
     for i, (a, e) in enumerate(zip(zs[:-1], zs[1:])):
         p, q = hw(a), hw(e); m = y_ if i in (0,) else g
         for (x0, y0, x1, y1) in ((-1, -1, 1, -1), (1, 1, -1, 1), (-1, 1, -1, -1), (1, -1, 1, 1)): b.tube([(x0 * q, y0 * q, e), (x1 * q, y1 * q, e)], .030, g, 4); s = 1 if i % 2 else -1; b.tube([(x0 * p, y0 * p, a), (x1 * q, y1 * q, e)] if s > 0 else [(x1 * p, y1 * p, a), (x0 * q, y0 * q, e)], .034, m, 4)
@@ -234,7 +234,7 @@ def cable_pylon():
     for s in (-1, 1): b.tube([(-hw(.3) - .04, s * .20, .3), (-hw(H_) - .04, s * .20, H_)], .018, y_, 4)
     im = canvas(300, 300, '#f0e9d6'); d = P.ImageDraw.Draw(im) if hasattr(P, 'ImageDraw') else None; write(im, '7', (150, 150), 260, '#22303a', 'BarlowCondensed-700'); m = P.printed('py_no', im, .3, .5, .2) if True else d
     with b.at(x=-1.02 + .10, y=.36, z=0, rot=-90): b.quad((0, -.08, 2.55), (.72, -.08, 2.55), (.72, -.08, 3.27), (0, -.08, 3.27), m); b.box(-.02, .74, -.078, -.04, 2.53, 3.29, t.iron)
-    blades(b, t.grass, [(-1.4, -1.42, 0), (1.4, -1.42, 0)], 30, .3, 5); blades(b, t.grass, [(-1.42, -1.4, 0), (-1.42, 1.4, 0)], 30, .3, 6, (-.5, 0, 0)); b.extras = dict(kind='prop', cable=[[-1.7, 14.02], [1.7, 14.02]]); return b
+    blades(b, t.grass, [(-1.7, -1.70, 0), (1.7, -1.70, 0)], 34, .4, 5); blades(b, t.grass, [(-1.70, -1.7, 0), (-1.70, 1.7, 0)], 34, .4, 6, (-.5, 0, 0)); b.extras = dict(kind='prop', cable=[[-1.7, 14.02], [1.7, 14.02]]); return b
 
 
 def cable_cabin():
