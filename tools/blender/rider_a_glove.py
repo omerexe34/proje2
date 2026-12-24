@@ -12,10 +12,11 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 import rider_a_bake as BK
 import rider_a_art as ART
-from rider_a_fist import Fist, V, nrm, step, turn, near, CM, RG
+from rider_a_fist import Fist, V, nrm, step, turn, near, CM, RG, REST
 from rider_a_native import BVH
 
 LOOK = dict(kaan=dict(cuff=5.4, tris=5400), defne=dict(cuff=4.5, tris=5200), baran=dict(cuff=6.2, tris=5600), deniz=dict(cuff=4.3, tris=5200))
+SKEW = dict(kaan=17., defne=15., baran=18., deniz=15.)                       # the bar runs through the palm at a slant (degrees): as far as the forearm of each rider comes in from outside
 tri = lambda F: np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
 
 
@@ -23,12 +24,12 @@ def normals(X, F): n = np.cross(X[F[:, 2]] - X[F[:, 0]], X[F[:, 3 % F.shape[1]]]
 
 
 # ---- the hand in its shapes ---------------------------------------------------------------------------------------------------------
-OPEN = dict(ang=((6, 13, 8), (9, 16, 10), (11, 18, 12), (13, 18, 12)), side=(3., 0., -2., -7.), g=(.05, .10, .10, .12, .18))
+OPEN = dict(ang=((-6, 7, 5), (2, 13, 8), (9, 19, 12), (5, 14, 9)), side=(-7., -1., 5., 13.), g=(-.10, -.30, -.25, .08, .12))      # thrown open: fingers spread, each with a bend of its own, the thumb away from the palm
 
 
 def hand(name):
     """Fist object with .shapes: name → points (hand space)."""
-    f = Fist(name); f.dress(); f.close(); rest = f.lever(); f.ang[0] = rest; pull = f.lever(-28.4, .24, prior=(8, 58, 38)); lift = f.lever(-53.4, prior=(-14, 40, 34)); f.shapes = dict(flat=f.X)
+    f = Fist(name); f.dress(); f.close(skew=SKEW[name]); rest = f.lever(); f.ang[0] = rest; pull = f.lever(REST, .24, prior=(18, 60, 38)); lift = f.lever(REST - 25, prior=(-4, 42, 34)); f.shapes = dict(flat=f.X)
     for n, a in (('fist', rest), ('pull', pull), ('lift', lift)): f.shapes[n] = f.shape([a] + f.ang[1:], f.side, f.g)
     keep = f.cup; f.cup = tuple(.4 * c for c in keep); f.shapes['open'] = f.shape(OPEN['ang'], OPEN['side'], OPEN['g'], touch=False); f.cup = keep; return f
 
@@ -70,7 +71,7 @@ class Shell:
         while nx[r[-1]] != r[0]: r.append(nx[r[-1]])
         r = np.array(r); s.rim = r; m = len(r); T = .0017; prof = ((-.0006, -.0002), (-.0009, -.0008), (-.0006, -T), (.0010, -T - .0002), (.0095, -T - .0006), (.026, -T - .0022)); n0 = len(s.S['flat']); new = []
         for a in s.S:
-            Y = s.S[a]; N = normals(Y, F); C = Y[r].mean(0); ax = V(1, 0, 0); rad = N[r] - np.outer(N[r] @ ax, ax); rad = nrm(rad); s.S[a] = np.vstack([Y] + [Y[r] + ax * p + rad * q for p, q in prof])
+            Y = s.S[a]; N = normals(Y, F); C = Y[r].mean(0); ax = V(1, 0, 0); rad = N[r] - np.outer(N[r] @ ax, ax); rad = nrm(rad); s.S[a] = np.vstack([Y] + [Y[r] + ax * p + rad * q + (C - Y[r]) * V(0, 1, 1) * t for (p, q), t in zip(prof, (0, 0, 0, 0, .05, .20))])
         R = [r] + [n0 + i * m + np.arange(m) for i in range(len(prof))]; Q = []
         for a, b in zip(R[:-1], R[1:]): j = np.roll(np.arange(m), -1); Q.append(np.stack([a[j], a, b, b[j]], 1))
         c = len(s.S['flat']); last = R[-1]; assert m % 2 == 0; j = np.arange(0, m, 2); cap = np.stack([np.full(len(j), c), last[(j + 2) % m], last[j + 1], last[j]], 1)
@@ -153,20 +154,26 @@ def patterns(s):
     """What all four pairs share: palm of thin punched leather, gussets, seams along the sides, folds, prints on the tips."""
     k = s.k; back = s.side; f = s.fin; far = s.far; fing = s.on * step(-.10, .25, far); s.gus = fing * 3.1 * (1 - step(2.55, 2.95, far)); d1 = back - s.gus + .0; d2 = -back - s.gus; s.d1, s.d2 = d1, d2; palm = d1 < 0; s.palm = palm; cuffx = s.x < -.55; way = np.where(s.on > 0, far * 24 * k, s.mm(s.x)); s.way = way
     gus = (np.abs(back) < s.gus); hp = s.holes(); lea = palm & ~gus & ~cuffx; bk = ~palm & ~cuffx
-    s.h += np.where(lea, s.hide(), 0) + np.where(gus, s.knit(.8, .7), 0); s.put(4, (palm & ~cuffx) * 1.); s.rough = np.where(lea, .66, s.rough)
+    s.h += np.where(lea, s.hide(), 0) + np.where(gus, s.knit(.8, .7), 0); end = np.where(f == 0, 2.42, 2.34) - .020 * (s.la / (4 * k)) ** 2; tipd = (far - end) * 24 * k; s.put(1, (palm & ~cuffx & (s.on > 0)) * 1.); s.put(4, (palm & ~cuffx) * np.where(s.on > 0, s.soft(tipd), 1.)); lea &= (s.on < 1) | (tipd < 0); s.rough = np.where(lea, .66, s.rough); s.h += np.where(palm & ~gus & (s.on > 0) & (tipd > 0), s.knit(.8, .7), 0); s.h -= .22 * g_(tipd, .35) * (palm & (s.on > 0))
     pin = lea * step(3.0, 4.6, -back) * (1 - step(1.7, 2.2, far) * s.on); s.h -= .30 * hp * pin; s.pin = hp * pin
     # folds: on the inside of every joint, a few very flat ones on its back
     for j, wd in ((1, 1.), (2, .8)): u = (far - j) * 24 * k; s.h -= s.on * step(-1, -6, back) * wd * (.30 * g_(u, .8) + .16 * g_(u - 2.6, .7) + .16 * g_(u + 2.6, .7))
     s.h -= (~cuffx) * step(-2, -7, back) * (1 - s.on) * (.22 * g_(s.mm(s.x - 9.3 - .10 * s.y), 1.2) + .20 * g_(s.mm(s.x - 7.9 + .16 * s.y), 1.3))
     s.h += .05 * np.sin(s.mm(s.x) * .95 + 1.2 * np.sin(s.y * 2.1)) * step(-1.2, .3, s.x) * step(2.6, .9, s.x)
-    # prints of silicone on the tips: small chevrons, and a field in the palm where the grip lies
-    tip = palm * s.on * step(2.18, 2.24, far) * step(2.86, 2.80, far) * (np.abs(s.la) < 4.6 * k); u = far * 24 * k; chev = np.abs(fr((u - .55 * np.abs(s.la)) / 2.3) - .5) * 2.3; pr = tip * np.clip((.62 - chev) / .2, 0, 1); s.prints = pr
+    s.prints = np.zeros(s.n, np.float32); s.heel_ = palm & ~cuffx & ((s.on < 1) | (f == 0))
     return bk, lea, gus, cuffx
+
+
+def heel(s, edge=1.3, quilt=None, pads=1.0, front=0., line=2, c=0, round_=0.):
+    """The heel of the hand as the riding camera sees it above the grip: two pads in a colour of the cloth, not in black, with a coloured edge towards the rubber; between them the palm folds."""
+    d, w = s.curve([(4.4, -8.6), (5.5, -7.2), (6.5, -6.0), (6.9, -4.7), (6.4, -3.2), (5.6, -1.9), (5.0, -.7), (4.8, .4), (5.0, 2.0), (4.8, 3.6), (4.2, 5.8)]); d = d + front; g, q = s.curve([(6.6, -1.0), (5.0, -.25), (3.4, .35), (1.6, .6), (-1., .65)]); on = s.heel_; r = np.maximum(-d, 1.7 - 3.0 * step(2.6, .4, s.x) - np.abs(g)); r = np.where(on, r, 9.); s.pad = np.clip(.5 - r, 0, 1); s.put(c, s.soft(r)); s.h = np.where(r < 0, s.h * .3, s.h) + pads * np.clip(.5 - (r + .9) / 2.6, 0, 1); s.rough = np.where(r < 0, .60, s.rough)
+    if quilt is not None: s.h -= .34 * quilt(d, w, g, q) * (r < -1.6)
+    e = np.where(on, np.abs(d) - edge, 9.); e = np.minimum(e, np.where(on & (s.x > -.4), np.abs(r + round_) - round_, 9.)) if round_ else e; s.put(line, s.soft(e)); s.h += .30 * np.clip(.5 - e / .6, 0, 1); s.seam(d + edge + 1.2, w, on * (np.abs(g) > 2.6), double=False, welt=.05, gap=0.); return d, w, g, q
 
 
 def sew(s, bk, thread=None, single=False):
     on = np.where(s.x > -.6, 1., 0.) * (~s.hem)
-    st = s.seam(s.d1, s.way, on, double=False, thread=thread, gap=1.3); s.seam(s.d2, s.way, on * (s.gus > 1.2), double=False, gap=1.3); return st
+    st = s.seam(s.d1, s.way, on, double=False, thread=thread, gap=1.3); s.seam(s.d2, s.way, on * (s.gus > 1.2) * (1 - s.pad), double=False, gap=1.3); return st
 
 
 def cuff(s, c, at_, end, low=.0):
@@ -174,7 +181,7 @@ def cuff(s, c, at_, end, low=.0):
     on = s.x < at_; s.h = np.where(on, s.rib(), s.h); s.w[on] = 0; s.w[on, c] = 1; s.rough = np.where(on, .88, s.rough); s.seam(s.mm(s.x - at_), s.mm(s.y * 1.0), double=False, gap=-1.4); e = s.mm(s.x + end); s.h += .25 * np.clip((6.2 - e) / .7, 0, 1); s.h += -.14 * g_(e - 6.6, .4); return e
 
 
-def knuckles(s, bk, ribs=4, long=(-6., 9.), high=.62, c=4, w=1.45, pitch=2.9, fingers=(0, 1, 2, 3)):
+def knuckles(s, bk, ribs=3, long=(-6., 9.), high=.55, c=4, w=2.0, pitch=3.7, fingers=(0, 1, 2, 3)):
     """Low rubber ribs, moulded on to the cloth over the knuckles."""
     out = np.zeros(s.n, np.float32)
     for a in fingers:
@@ -190,16 +197,16 @@ k_ = lambda s: s.k
 def kaan(s, bk):
     """Race: slip-on, thin mesh, outer half in the second colour, a slanting band, ribs of rubber on the knuckles."""
     s.h += np.where(bk, s.mesh(), 0); d, w = s.line((12.2, -5.2), (1.4, 3.6)); s.put(1, bk * s.soft(d + 0)); s.put(2, bk * s.soft(np.abs(d - 3.1) - 2.3)); s.put(3, bk * s.soft(np.abs(d - 7.4) - .55)); s.seam(d, w, bk, thread=None); s.h = np.where(bk & (np.abs(d - 3.1) < 2.3), s.knit() + .16, s.h)
-    s.put(4, bk * (s.fin == 0) * s.on * step(1.55, 1.6, s.far)); knuckles(s, bk)
+    knuckles(s, bk); heel(s, 1.5, lambda d, w, g, q: g_(np.abs(fr((d + .55 * w) / 5.) - .5) * 5., .5)); d, w = s.curve([(1.0, 6.0), (1.6, 3.6), (2.3, 1.8), (2.7, -.2), (2.9, -2.4), (2.6, -4.4), (1.6, -6.4)]); o = s.heel_ * step(-.5, -.3, s.x); s.put(2, o * s.soft(np.abs(d) - 2.5)); s.put(3, o * s.soft(np.abs(d + 4.3) - .6)); s.h = np.where((o > .5) & (np.abs(d) < 2.5), s.knit() + .9, s.h)
     for a in (1, 2): e = np.where(s.fin == a, s.far, 9); s.put(2, bk * s.on * np.clip((1.2 - np.abs(np.abs(fr((e - .52) / .22) - .5) * 5.2 * s.k)) / .3, 0, 1) * (np.abs(e - .63) < .11) * (np.abs(s.la) < 4.2 * s.k) * 0)
-    e = cuff(s, 4, -.55, 5.4); s.put(2, s.soft(np.abs(e - 9.2) - 1.0) * (s.x < -.6)); s.bolt(-2.45, 0., 15, 3)
+    e = cuff(s, 0, -.55, 5.4); c_ = s.x < -.6; s.put(4, s.soft(e - 5.4) * c_); s.put(2, s.soft(np.abs(e - 11.5) - 3.2) * c_); s.put(3, s.soft(np.abs(e - 16.6) - .8) * c_); s.bolt(3.5, -1.5, 15, 3)
 
 
 def defne(s, bk):
     """Ultra light: two tones that meet in a wave, punched rows, a fine piping."""
     P = [(12.6, -1.9), (10.4, -2.1), (8.2, -1.6), (6.2, -.5), (4.4, 1.0), (2.6, 2.1), (.4, 2.6), (-1, 2.7)]; d, w = s.curve(P); s.h += np.where(bk, s.knit(), 0); two = bk & (d > 0); s.put(1, bk * s.soft(-d)); s.put(2, bk * s.soft(np.abs(d) - .85)); s.h = np.where(bk & (np.abs(d) < 1.0), .28 * np.sqrt(np.clip(1 - (d / 1.0) ** 2, 0, 1)), s.h)
     for i, o in enumerate((3.6, 6.4, 9.2)): s.put(1, bk * s.soft(np.abs(d + o) - (.62 - .14 * i)) * step(118 * s.k, 60 * s.k, w))
-    hp = s.holes(3.0, .50); f_ = bk * (d > 3) * (1 - s.on) * step(0, 25, w); s.h -= .30 * hp * f_; s.put(4, hp * f_ * .8); s.put(2, bk * s.on * (s.fin == 1) * step(2.02, 2.06, s.far) * 1.); cuff(s, 1, -.55, 4.5); s.bolt(-2.2, 0., 13, 2)
+    hp = s.holes(3.0, .50); f_ = bk * (d > 3) * (1 - s.on) * step(0, 25, w); s.h -= .30 * hp * f_; s.put(4, hp * f_ * .8); s.put(2, bk * s.on * (s.fin == 1) * s.soft(np.abs((s.far - 1.62) * 24 * s.k) - 1.1)); s.put(2, s.on * (s.fin == 0) * s.soft(np.abs((s.far - 1.50) * 24 * s.k) - 1.1)); heel(s, 1.0, lambda d, w, g, q: s.holes(4.2, .6), .8); e = cuff(s, 0, -.55, 4.5); c_ = s.x < -.6; s.put(1, s.soft(e - 5.6) * c_); s.put(2, s.soft(np.abs(e - 6.6) - .9) * c_); s.bolt(3.2, -1.3, 14, 2)
 
 
 def baran(s, bk):
@@ -209,20 +216,21 @@ def baran(s, bk):
     for a in range(1, 5):
         q = np.where((s.fin == a) & (s.on > 0), s.far, 9)
         for j in range(3): r = np.hypot((q - .42 - .115 * j) * 24 * s.k, np.maximum(np.abs(s.la) - (3.3 - .5 * j) * s.k, 0)) - .85; r = np.where(bk, r, 9.); s.put(4, s.soft(r)); s.h += .55 * np.clip(.5 - r / .8, 0, 1); s.rough = np.where(r < 0, .46, s.rough)
-    cuff(s, 4, -.35, 6.2); st = s.mm(s.x + 2.85); r = np.abs(st) - 11.5 * s.k; r = np.where(s.side > -3, r, 9); s.put(1, s.soft(r)); s.h = np.where(r < 0, s.knit(.7, .6) + 1.0, s.h); s.h += -.2 * g_(r + 1.6, .35) * (r < 0); s.put(2, s.soft(np.maximum(r, -s.mm(s.y) - 9)) * s.soft(-(-s.mm(s.y) - 13)) * 0); s.bolt(-2.85, -.2, 15, 3, .3)
+    heel(s, 1.5, lambda d, w, g, q: g_(np.abs(fr(d / 9. - .1) - .5) * 9., 1.1), 1.4, round_=.8)
+    e = cuff(s, 4, -.35, 6.2); st = s.mm(s.x + 3.60); r = np.abs(st) - 11.5 * s.k; s.put(1, s.soft(r)); s.h = np.where(r < 0, s.knit(.7, .6) + .9, s.h); s.h += -.2 * g_(r + 1.6, .35) * (r < 0); s.put(3, s.soft(np.abs(r + .7) - .6)); t = np.maximum(r + 1.8, np.abs(s.mm(s.y) + 1.) - 13 * s.k); t = np.where(s.side < 0, t, 9.); s.put(2, s.soft(t)); s.h += .7 * np.clip(.5 - t / .9, 0, 1) - .2 * g_(t + 1.7, .3); s.bolt(-3.60, -.2, 15, 3, .3)
 
 
 def deniz(s, bk):
     """Park: squares that break up towards the thumb, fingers in turn in two colours, elastic band."""
     s.h += np.where(bk, s.knit(1.05, .85), 0); u, v = (s.x - 1.2) * .94 + s.y * .34, -(s.x - 1.2) * .34 + s.y * .94; p = 1.35; i, j = np.floor(u / p), np.floor(v / p); on = (i + j) % 2 == 0; c = np.maximum(np.abs(fr(u / p) - .5), np.abs(fr(v / p) - .5)) * p; grow = np.clip((v + 3.6) / 4.6, .0, 1); r = s.mm(c - p / 2 * grow); hand_ = bk & (s.on < 1) & (s.x < 9.2)
-    s.put(1, hand_ * on * s.soft(r)); d, w = s.curve([(9.2, -6), (9.2, 6)]); s.put(1, bk * (s.on > 0) * ((s.fin == 2) | (s.fin == 4))); s.put(2, bk * (s.on > 0) * (s.fin == 0) * step(1.02, 1.05, s.far)); s.seam(s.mm(s.x - 9.2 + .02 * s.y ** 2 + .0 * s.y), s.mm(s.y), bk * (s.on < 1)); e = cuff(s, 1, -.5, 4.3); s.put(2, s.soft(np.abs(e - 11.) - 4.2) * (s.x < -.6)); s.put(3, s.soft(np.abs(e - 11.) - .8) * (s.x < -.6)); s.bolt(4.6, -1.7, 15, 2)
+    s.put(1, hand_ * on * s.soft(r)); d, w = s.curve([(9.2, -6), (9.2, 6)]); s.put(1, bk * (s.on > 0) * ((s.fin == 2) | (s.fin == 4))); s.put(2, bk * (s.on > 0) * (s.fin == 0) * step(1.02, 1.05, s.far)); s.seam(s.mm(s.x - 9.2 + .02 * s.y ** 2 + .0 * s.y), s.mm(s.y), bk * (s.on < 1)); heel(s, 1.2, lambda d, w, g, q: g_(np.minimum(np.abs(fr(d / 7.) - .5), np.abs(fr(w / 7.) - .5)) * 7., .5), .9); e = cuff(s, 0, -.5, 4.3); c_ = s.x < -.6; s.put(1, s.soft(e - 4.8) * c_); s.put(2, s.soft(np.abs(e - 10.) - 3.8) * c_); s.put(3, s.soft(np.abs(e - 10.) - .8) * c_); s.bolt(4.6, -1.7, 15, 2)
 
 
 DESIGN = dict(kaan=kaan, defne=defne, baran=baran, deniz=deniz)
 
 
 def paint(s, name):
-    bk, lea, gus, cuffx = patterns(s); s.bk = bk; DESIGN[name](s, bk); sew(s, bk); s.put(2, s.prints * .95); s.h += .16 * s.prints; s.rough = np.where(s.prints > .5, .42, s.rough)
+    bk, lea, gus, cuffx = patterns(s); s.bk = bk; DESIGN[name](s, bk); sew(s, bk)
     s.w[s.hem] = 0; s.w[s.hem, 4] = 1; s.h = np.where(s.hem, .4 * s.knit(), s.h); w = s.w; d = np.clip(w[:, 4], 0, 1); L = ART.Layers(s.n); L.w = w[:, :4]; L.w = np.where((d > .97)[:, None], 0, L.w / np.maximum(1 - d, .03)[:, None]); m = L.mask(); m[d > .97] = np.nan; return m, d
 
 
@@ -238,14 +246,14 @@ def make(name, size=2048, log=print, draft=False):
     L = LOOK[name]; sh = Shell(name); [log('  ', *q) for q in sh.f.log]; S, F = sh.S, sh.F; log(name, 'shell', len(F), 'quads', 'bar at', (sh.f.zero * 100).round(2)); k = sh.f.k
     sm = sh.seams(); m = len(sh.rim); r0 = np.r_[sh.rim[:1], sh.n0 + np.arange((len(S['flat']) - 1 - sh.n0) // m) * m]; sm = np.vstack([sm, np.stack([r0[:-1], r0[1:]], 1)]); X = S['flat']; dens = np.where(sh.lab, 1., .80); dens = np.where(sh.hemq, .42, dens); dens = np.where(sh.capq, .12, dens); uvq = BK.unwrap(X, F, sm, size, margin=6, scale=dens)
     Th = tri(F); uvc = np.concatenate([uvq[:, [0, 1, 2]], uvq[:, [0, 2, 3]]]); key = np.column_stack([Th.reshape(-1), np.round(uvc.reshape(-1, 2) * 2 ** 22).astype(np.int64)]); _, fi, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); Ti = inv.reshape(-1, 3); pv = Th.reshape(-1)[fi]; puv = uvc.reshape(-1, 2)[fi]
-    N = {a: normals(Y, F) for a, Y in S.items()}; q = sh.facts(); keep = np.full(len(X), .50); keep = np.where(q['src'].max(1) > .5, .56, keep); keep = np.where(q['x'] < -.5, .42, keep); keep = np.where(q['hem'] > 0, .30, keep); keep = np.where((q['side'] < -6) & (q['src'].max(1) < .5), .34, keep)
+    N = {a: normals(Y, F) for a, Y in S.items()}; q = sh.facts(); keep = np.full(len(X), .50); keep = np.where(q['src'].max(1) > .5, .56, keep); keep = np.where(q['x'] < -.5, .60, keep); keep = np.where(q['hem'] > 0, .30, keep); keep = np.where((q['side'] < -6) & (q['src'].max(1) < .5), .34, keep)
     F2, T2 = fewer([S[a] for a in ('fist', 'open', 'lift', 'flat')], Th, Ti, puv, L['tris'], keep); vt, T3 = np.unique(T2, return_inverse=True); T3 = T3.reshape(-1, 3); vi, uv = pv[vt], puv[vt]; log('low', len(T3), 'triangles', len(vi), 'points')
     at = BK.Atlas(size, S['flat'], Th, N['flat'], uvc); s = Cloth(sh, at, pv); log('texel', round(at.px * 1000, 3), 'mm,', round(len(at.t) / size ** 2 * 100), '% used'); mask, dark = paint(s, name)
     pos = lambda a: (at.corner(S[a][Th]), (lambda n: n / np.linalg.norm(n, axis=1, keepdims=True))(at.corner(N[a][Th]))); ao = {}
     for a, w in (('fist', .040), ('open', .040)): P, Nn = pos(a); ao[a] = BK.low_ao(at, BVH(S[a], Th), 512 if size > 1024 else 256, 24 if draft else 48, w, .0010, P, Nn); del P, Nn
     A = .72 * ao['fist'] + .28 * ao['open']; A = .30 + .70 * A; A *= 1 - .32 * np.clip(-s.h / .3, 0, 1); A = np.where(s.hem, A * .6, A); n = at.bump(at.N, s.h * 1e-3 * 1.0); nim = at.fill(at.image(n)); log('painted')
     lo = BK.Atlas(size, S['flat'][vi], T3, N['flat'][vi], uv[T3]); nn = nim[lo.row, lo.col].astype(float); nn /= np.linalg.norm(nn, axis=1, keepdims=True); img = dict(mask=calm(at, at.texture(mask), (0, 0, 0)), normal=calm(lo, lo.normal_texture(nn), (128, 128, 255)), orm=at.texture(np.column_stack([A, s.rough, dark]), 1024 if size > 1024 else size))
-    fa = step(.8 * k * CM, -3.0 * k * CM, S['flat'][vi, 0]); col = np.where(sh.ring[vi] <= -14, .22, np.where(sh.ring[vi] <= -12, .6, 1.)); return dict(name=name, V={a: Y[vi] for a, Y in S.items()}, N={a: Y[vi] for a, Y in N.items()}, T=T3, uv=uv, img=img, fa=fa, col=col, zero=sh.f.zero, fwd=sh.f.fwd, axis=sh.f.axis, cuff=L['cuff'] * k)
+    fa = step(1.0 * k * CM, -2.6 * k * CM, S['flat'][vi, 0]); col = np.where(sh.ring[vi] <= -14, .22, np.where(sh.ring[vi] <= -12, .6, 1.)); return dict(name=name, V={a: Y[vi] for a, Y in S.items()}, N={a: Y[vi] for a, Y in N.items()}, T=T3, uv=uv, img=img, fa=fa, col=col, zero=sh.f.zero, fwd=sh.f.fwd, axis=sh.f.axis, cuff=L['cuff'] * k)
 
 
 ORDER = ('open', 'pull', 'lift')
@@ -271,7 +279,7 @@ def place(g, J, empties):
     for p in m['primitives']: [t.pop('NORMAL', None) for n, t in zip(m['extras']['targetNames'], p['targets']) if n[:4] in ('pull', 'lift')]
 
 
-def seat(g, G, J, F, m, over=.0026, deep=.0026):
+def seat(g, G, J, F, m, over=.0012, deep=.0012):
     """Only the glove moves: where an arm of the file (Arms) comes through the cuff, the cuff lies down on it, `over` metres of cloth above the skin at the edge, `deep` further in (when the wrist bends, glove and arm do not move quite alike). The edge stays a straight ring.
     Returns how far the arm stood out before and after (mm); arms that lie inside leave everything as it is."""
     from rider_a_glb import G as GAME; from scipy.ndimage import gaussian_filter1d, maximum_filter1d; j = g.j; xc = -m['cuff'] * CM; X0 = m['V']['fist'][:, 0]; Y0 = m['V']['fist'][:, 1:]; c0, c1 = Y0[X0 < xc + .006].mean(0), Y0[(X0 > -.018) & (X0 < -.010)].mean(0); NT, NX = 90, 24; xs = np.linspace(xc, xc + .046, NX)
@@ -294,7 +302,7 @@ def seat(g, G, J, F, m, over=.0026, deep=.0026):
         if before < -.5: rep.append((S, round(before, 2), None)); continue
         soft = lambda a: gaussian_filter1d(maximum_filter1d(a, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap'); wide = lambda a: gaussian_filter1d(maximum_filter1d(a, 5, axis=1, mode='nearest'), 1.0, axis=1, mode='nearest'); d = H[:, 1:] - C(H[:, 0]); r = np.hypot(d[:, 0], d[:, 1]); k = own & (H[:, 0] < xs[-1]) & (r > .008) & (r < .06); e_ = d[k] / r[k][:, None]
         t = (np.arctan2(d[k, 1], d[k, 0]) / (2 * np.pi) * NT) % NT; x = np.clip((H[k, 0] - xs[0]) / (xs[1] - xs[0]), 0, NX - 1.001); t0, x0 = np.floor(t).astype(int) % NT, np.floor(x).astype(int); ft, fx = t - np.floor(t), x - x0; t1 = (t0 + 1) % NT; H2 = H.copy(); fade = 1 - step(xs[-1] - .010, xs[-1], xs)[None, :]
-        oval = lambda a: gaussian_filter1d(maximum_filter1d(a, 11, mode='wrap'), 5.0, mode='wrap'); rim = oval((ar + over - cu)[:, xs < xc + .007].max(1)); D = np.maximum(rim, -.006)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
+        oval = lambda a: gaussian_filter1d(maximum_filter1d(a, 11, mode='wrap'), 5.0, mode='wrap'); a_ = ar[:, xs < xc + .007].max(1); u_ = np.arange(NT) / NT * 2 * np.pi; B_ = np.stack([u_ * 0 + 1, np.cos(u_), np.sin(u_), np.cos(2 * u_), np.sin(2 * u_)], 1); f_ = B_ @ np.linalg.lstsq(B_, a_, rcond=None)[0]; rim = f_ + (a_ - f_).max() + over - gaussian_filter1d(cu[:, xs < xc + .007].max(1), 2., mode='wrap'); D = np.maximum(rim, -.016)[:, None] * (1 - step(xc + .008, xc + .036, xs))[None, :]
         for _ in range(8):                                      # first the edge as a whole, then whatever still comes through
             H2[k, 1:] += e_ * ((D[t0, x0] * (1 - ft) + D[t1, x0] * ft) * (1 - fx) + (D[t0, x0 + 1] * (1 - ft) + D[t1, x0 + 1] * ft) * fx)[:, None]; now = field(H2[Tg[f]], max); need = np.where(there[None, :] & (now > 0), ar + deep - now, -1.)
             if need.max() < 2e-4: break
