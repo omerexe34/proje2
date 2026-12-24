@@ -1549,7 +1549,7 @@ def roof_tin_6():
     with BB.own(b, 28): [b.quad(Q_(u, REAR, 0.20), Q_(v, REAR, 0.20), Q_(v, F + 0.1, 0.20), Q_(u, F + 0.1, 0.20), k.soffit) for u, v in ((-0.12, 0.10), (w - 0.10, w + 0.12))]
     # timber front: a two-storey bay on struts, sash windows, stone base
     zs = (-0.86, -3.70, -6.55, -9.35, DOWN); hs = [[], [], [], []]; x0, x1 = 0.10, w - 0.10; b.face([(x0, F, -0.86), (x1, F, -0.86), Q_(x1, F, 0.18), Q_(x0, F, 0.18)], k.wall, rnd=0.5)
-    BB.cumba(b, 1.55, 4.45, zs[2] - 0.05, -0.74, k, 0.72, 2, 3, y=F, hood='flat', roof=False, flowers=True); b.quad((1.55, F, -0.74), (4.45, F, -0.74), Q_(4.45, F, 0.18), Q_(1.55, F, 0.18), k.wall)
+    BB.cumba(b, 1.55, 4.45, zs[2] - 0.05, -0.74, k, 0.72, 2, 3, y=F, hood='flat', roof=False, flowers=True)
     b.box(1.45, 4.55, F - 0.82, F, -0.80, -0.70, k.trim, 'b'); b.quad((1.42, F - 0.86, -0.705), (4.58, F - 0.86, -0.705), (4.58, F, -0.60), (1.42, F, -0.60), k.zinc)
     for i in range(3):
         for x in (0.42, 4.93): hs[i].append(H.sash_window(b, x, zs[i + 1] + 0.80, 0.68, 1.55, F, k, hood='flat', shutters=k.door if i != 1 else None, open_=0.4 if x > 2 and i == 0 else 0))
@@ -2107,7 +2107,7 @@ def galata_g():
     """Picture house of the 1930s: rounded towers, tall lit windows, a canopy with running bulbs, posters, and the name in open neon letters."""
     b = B('galata_g', 207); b.lean = lambda z: z > 5.2 or z < 0; k = GK(207, '#ece2cd', '#f0e7d6', '#5a2222'); k.wall = S.plaster('g207_wall', '#f0e8da', 0.35, 'brick', 207, tint=True, peel=0.25); k.plain = S.plaster('g207_side', '#e6dccb', 0.60, 'brick', 208, tint=True); k.sash = S.metal('g207_sash', '#8a6a34', 0.1, 6, bare=True, gloss=0.35); ti = tiled('g207_tile', '#5a1a22', '#7a2a30', '#2a1a18', (0.20, 0.20), 7); T = k.trim; w = 9.0; zs = (0, 4.55, 9.60, 11.60); hs = [[], [], []]; red = S.metal('g207_red', '#7a241c', 0.2, 106, gloss=0.45); br = k.sash; k.inner = S.paintwood('g207_in', '#8a3a2c', 'v', 0.12, 0.1, 5, tint=0.0)
     # foyer: open niche with three double doors, ticket window, posters on both sides
-    x0, x1, zt = 2.05, 6.95, 3.35; hs[0].append((x0, x1, 0.10, zt, 0)); gl = night_glass('g207_foyer', 1.0, 9, GK.eye, w=1.5, h=2.6, sill=0.0, shop=True, power=1.9); D = 1.15; b.quad((x0, 0, 0.10), (x1, 0, 0.10), (x1, D, 0.10), (x0, D, 0.10), pavers('g207_floor', 0.40, ('#d8ccb2', '#3a2c2c', '#cfc2a6', '#463434'), '#8d8474', 7, 'square', 0.0, 1.0, 0.1, 0.25)); b.quad((x0, D, zt), (x1, D, zt), (x1, 0, zt), (x0, 0, zt), T)
+    x0, x1, zt = 2.05, 6.95, 3.35; hs[0].append((x0, x1, 0.10, zt, 0)); gl = night_glass('g207_foyer', 1.0, 9, GK.eye, w=1.5, h=2.6, sill=0.0, shop=True, power=1.9); D = 1.15; b.quad((x0, 0, 0.106), (x1, 0, 0.106), (x1, D, 0.106), (x0, D, 0.106), pavers('g207_floor', 0.40, ('#d8ccb2', '#3a2c2c', '#cfc2a6', '#463434'), '#8d8474', 7, 'square', 0.0, 1.0, 0.1, 0.25)); b.quad((x0, D, zt), (x1, D, zt), (x1, 0, zt), (x0, 0, zt), T)
     for x, f_ in ((x0, True), (x1, False)): b.face([(x, D, 0.1), (x, 0, 0.1), (x, 0, zt), (x, D, zt)], ti, flip=f_)
     for i in range(3):
         a = x0 + 0.06 + i * 1.62; c = a + 1.54; b.quad((a, D, 0.10), (c, D, 0.10), (c, D, 2.75), (a, D, 2.75), gl, 0.18 + 0.29 * i); [b.box(q - 0.04, q + 0.04, D - 0.07, D, 0.10, 2.75, br, 'btu') for q in (a, (a + c) / 2, c)]; [b.box(a, c, D - 0.06, D, zz, zz + r_, br, 'blr') for zz, r_ in ((0.10, 0.22), (2.20, 0.06), (2.69, 0.08))]; [b.tube([(q, D - 0.13, 0.85), (q, D - 0.13, 1.55)], 0.022, k.brass, 5) for q in ((a + c) / 2 - 0.12, (a + c) / 2 + 0.12)]
@@ -2396,6 +2396,7 @@ def lamp_pier(b, k):
     b.bevbox(-0.38, 0.38, -0.36, 0.37, -0.09, 0.035, cp, 0.016, 'ub'); b.box(-0.38, 0.38, -0.36, 0.37, -0.09, -0.085, cp, 'tbflr'); b.box(-0.325, 0.325, -0.305, 0.37, -0.17, -0.09, cp, 'tb'); b.box(-0.27, 0.27, -0.25, 0.37, -2.45, -0.17, st, 'tbu')
     b.quad((-0.27, 0.37, -2.95), (0.27, 0.37, -2.95), (0.27, -0.25, -2.45), (-0.27, -0.25, -2.45), st); [b.face([(x, -0.25, -2.45), (x, 0.37, -2.95), (x, 0.37, -2.45)], st, flip=x < 0) for x in (-0.27, 0.27)]
     for s_ in (-1, 1): b.light(0.0, 0.42 * s_, 3.35, WARM, 5.0, 0.10)
+    coarse(b, 0.7)
 
 
 def tree_bed(b, k):
@@ -2407,17 +2408,22 @@ def tree_bed(b, k):
     def soil(q):
         m, g = q.fbm(14, 4, 0.65, 6), q.fbm(3.2, 4, 0.6, 7); f1, _, l, _ = cells(q.P, 0.055, 0.95, 8); c = sc(np.repeat(C('#4a3828')[None], q.n, 0), 0.6 + 0.8 * m); c = mix(c, C('#55652f'), step(g, 0.50, 0.62) * 0.75); c = mix(c, sc(P[(l * 37 % 1 * 4.99).astype(int)] * C('#d9a05a') * 1.6, 0.7 + 0.5 * m), step(f1, 0.024, 0.017) * (l > 0.62) * 0.85); return dict(c=c, h=m * 0.012, paint=0.0, rough=0.95)
     b.lathe([(0.56, 0.0), (0.545, 0.17), (0.50, 0.20), (0.43, 0.195), (0.41, 0.10)], S.Mat('bed_rim', ring, avg='#8d8376', rough=0.9, spec=0.2), n); b.lathe([(0.42, 0.115), (0.22, 0.165), (0.0, 0.185)], S.Mat('bed_soil', soil, avg='#4a3a2a', rough=0.95, spec=0.1), n)
-    b.tube([(-0.26, -0.24, 0.10), (-0.26, -0.24, 0.62)], 0.014, k.iron, 4); lantern(b, -0.26, -0.24, 0.60, k, 0.72, 3.2)
+    b.tube([(-0.26, -0.24, 0.10), (-0.26, -0.24, 0.62)], 0.014, k.iron, 4); lantern(b, -0.26, -0.24, 0.60, k, 0.72, 3.2); coarse(b)
 
 
 def yard_set(b, k):
     """Corner of a yard of the lower quarter: a low stone wall with a lantern and pots on it, three worn steps beside it, big jars in front. Seen from the road, from high above."""
-    st = S.stone('yard_stone', 'ashlar', ('#8f8577', '#a0958a', '#7d7468', '#a99e8f'), '#5a544b', 0.40, 0.20, 0.014, 0.6, 0.0, 35, 0.9); cp = S.stone('yard_cap', 'smooth', ('#a2988a', '#b7ac9b'), seed=36, moss=0.45, dirt=0.6)
+    b.r = np.random.default_rng(322); st = S.stone('yard_stone', 'ashlar', ('#8f8577', '#a0958a', '#7d7468', '#a99e8f'), '#5a544b', 0.40, 0.20, 0.014, 0.6, 0.0, 35, 0.9); cp = S.stone('yard_cap', 'smooth', ('#a2988a', '#b7ac9b'), seed=36, moss=0.45, dirt=0.6)
     b.box(-1.35, 0.50, 0.06, 0.36, 0, 0.56, st, 'bt')
     for i in range(4): x = -1.39 + 0.4825 * i; b.bevbox(x + 0.004, x + 0.4785, 0.02, 0.40, 0.56, 0.625 + 0.006 * (i % 2), cp, 0.012, 'b')
     for i in range(3): b.bevbox(0.52, 1.35, -0.52 + 0.30 * i, 0.40, 0.19 * i, 0.19 * (i + 1), cp, 0.014, 'bu' if i == 2 else 'b')
-    for i, (x, y, z, s_, r_) in enumerate(((-1.08, 0.20, 0.62, 0.62, 0.20), (-0.34, 0.21, 0.62, 0.55, 0.17), (-1.02, -0.30, 0.0, 1.05, 0.27), (-0.30, -0.26, 0.0, 0.80, 0.22))): jar(b, x, y, z, k.terra, s_, 1, 7); H.foliage(b, x, y, z + 0.60 * s_, r_, k, 15, i % len(k.flowers) if i != 2 else None, size=1.25)
-    b.tube([(0.28, 0.21, 0.62), (0.28, 0.21, 1.02)], 0.016, k.iron, 4); lantern(b, 0.28, 0.21, 1.00, k, 0.85, 3.4)
+    for i, (x, y, z, s_, r_) in enumerate(((-1.08, 0.20, 0.62, 0.62, 0.20), (-0.34, 0.21, 0.62, 0.55, 0.17), (-1.02, -0.30, 0.0, 1.05, 0.27), (-0.30, -0.26, 0.0, 0.80, 0.22))): jar(b, x, y, z, k.terra, s_, 1, 7); H.foliage(b, x, y, z + 0.60 * s_, r_, k, 18, size=1.25)
+    b.tube([(0.28, 0.21, 0.62), (0.28, 0.21, 1.02)], 0.016, k.iron, 4); lantern(b, 0.28, 0.21, 1.00, k, 0.85, 1.9); coarse(b)
+
+
+def coarse(b, d=0.5):
+    """Fewer points of the common picture for what is never seen from nearer than eight metres: the kicker beside it takes them."""
+    for m in b.mats: m.detail = d * getattr(m, 'detail', 1.0)
 
 
 SHARED = {

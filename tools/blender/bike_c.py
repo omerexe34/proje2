@@ -77,6 +77,7 @@ SS_ROWS = [(-.1260, .2766, .0434, .0122, .0062, .0024), (-.1800, .2342, .0452, .
 ARM_Z = (.0345, .0472)                                # arms of the chain stay at the main pivot, from / to
 RK_Z = (.0240, .0345)                                 # rocker plates
 SE_Z = (.0352, .0496)                                 # upper eye of the seat stay
+CK_Z = (.0504, .0554)                                 # the outer cheek of the rocker beside that eye
 HL_Z = (.0735, .0885)                                 # tongue of the dropout in the fork of the chain stay
 PORTS = {'hose0': (.4470, .5060), 'hose1': (.4380, .4930)}              # x, y of the cable ports on the right side of the head tube
 
@@ -424,12 +425,20 @@ def painted():
     with np.load(path) as z: return {n: Geo(*(z[f'{n}_{k}'] for k in ('V', 'F', 'N', 'UV'))) for n in dict.fromkeys(k.split('_')[0] for k in z.files if '_' in k)}, z['m'].astype(np.float32) / 255
 
 
+LEAN = math.tan(math.radians(5.2))
+
+
+def lean(g):
+    """The varnish of the flat sides mirrors the floor and not the windows of a room: their shading normals look down a little, so the colour stays deep and only the edges draw a line of light."""
+    n = g.N.copy(); n[..., 1] -= LEAN * np.abs(n[..., 2]); return Geo(g.V, g.F, unit(n), g.UV)
+
+
 def painted_(size=2048):
     f = Front.get(); c = FK.Canvas(size); lines = {n: (f.t[n].c(f.t[n].L), f.t[n].c(0)) for n in ('dt', 'tt', 'st')}
     for g, uv, k in f.mesh():
         for s in (1, -1):
             q = g if s > 0 else g.mirror_z(); w = uv if s > 0 else uv[:, ::-1]
-            if k == 'side': c.side('Frame', q, lines, 'side'); continue
+            if k == 'side': c.side('Frame', lean(q), lines, 'side'); continue
             m = np.floor(w[..., 0].min(1) / .46).astype(int)
             for i in np.unique(m): j = m == i; c.add('Frame', Geo(q.V, q.F[j], q.N[j]), w[j], 'rim', .9)
     return c.finish(design)
@@ -565,8 +574,9 @@ def g_brake_mount():
 
 @cached
 def g_seat_eye():
-    """Upper end of the seat stay: a milled eye beside the rocker."""
-    p, z = P_AT(SS_ROWS, 0); e = unit(p - U2_); f = also(U2(circ2(U2_, .0156), (cap2(U2_ + e * .006, p + e * .01, .0132, .0134), .010)), half(p + e * .0010, e)); return cat([part(f, SE_Z[0] + .0014, SE_Z[1], .0012, e), boss(U2_, .0136, SE_Z[0], SE_Z[0] + .0024)])
+    """Upper end of the seat stay: a forged eye as round as a barrel, the tube narrows into it."""
+    p, z = P_AT(SS_ROWS, 0); e = unit(p - U2_); a, b = SE_Z; h, w, r = SS_ROWS[0][3:]; neck = Loft([(*(p + e * .0010), z, h, w, r), (*(U2_ + e * .0190), z - .0004, h - .0008, w + .0002, r + .0014), (*(U2_ + e * .0060), z - .0010, h - .0030, w - .0002, r + .0020)], 2, m=3)
+    return cat([neck.geo(), brush(lathe([(.0112, a + .0004), (.0132, a), (.0152, a + .0012), (.0164, a + .0036), (.0167, a + .0060), (.0167, b - .0060), (.0164, b - .0036), (.0152, b - .0012), (.0132, b), (.0112, b - .0004)], 26, (*U2_, 0), angle=50), art='blast')])
 
 
 def g_seat_stays(): r = cat([SS.geo(), g_drop(), g_seat_eye(), seam(SS, .0030), seam(SS, SS.L - .0030, -1)]); return cat([r, r.mirror_z(), g_brake_mount()])
@@ -577,13 +587,14 @@ def g_seat_stays(): r = cat([SS.geo(), g_drop(), g_seat_eye(), seam(SS, .0030), 
 # ======================================================================================================================
 @cached
 def g_rocker():
-    """Machined rocker, one plate on either side: pockets with a window in their floor, a rib towards the middle, raised seats for the bearings."""
-    o = U2(poly2([U1, U2_, K]), (circ2(U1, .0168), .014), (circ2(U2_, .0156), .014), (circ2(K, .0152), .014)); m = (U2_ + K) / 2; e = lambda x, y, d: np.minimum.reduce([circ2(U1, .0178 + d)(x, y), circ2(U2_, .0166 + d)(x, y), circ2(K, .0162 + d)(x, y)])
+    """Machined rocker, one plate on either side: pockets with a window in their floor, a rib towards the middle, raised seats for the bearings. At the seat stay it is a fork: a second cheek on the outside, tied to the plate in front of the eye, holds the eye between them."""
+    o = U2(poly2([U1, U2_, K]), (circ2(U1, .0168), .014), (circ2(U2_, .0156), .014), (circ2(K, .0152), .014)); m = (U2_ + K) / 2; e = lambda x, y, d: np.minimum.reduce([circ2(U1, .0178 + d)(x, y), circ2(U2_, .0372 + d)(x, y), circ2(K, .0162 + d)(x, y)])
     w = lambda s, d: (lambda x, y: smax3(smax3(smax3(o(x, y) + .0062 + d, .0040 + d - np.abs((x - U1[0]) * (m - U1)[1] - (y - U1[1]) * (m - U1)[0]) / np.linalg.norm(m - U1), .008), -e(x, y, d), .008), s * ((x - U1[0]) * (m - U1)[1] - (y - U1[1]) * (m - U1)[0]), .0005))
     z0, z1 = RK_Z; zi, zo, c = z0 + .0010, z1 - .0010, .0013; zm = zo - .0040; bl = lambda f: FK.ccw(FK.blob([f], tol=.00062)); out = FK.ccw(FK.blob([o], tol=.00052)); I = FK.inset(out, c); P_, W = [bl(w(k, 0)) for k in (1, -1)], [bl(w(k, .0040)) for k in (1, -1)]; H = [FK.inset(p, -.0007) for p in P_]
     g = [FK.wall(out, zi, out, zo - c), FK.wall(out, zo - c, I, zo), FK.flat([I, *H], zo, 1), FK.flat([out, *W], zi, -1)]
     for p, h, q in zip(P_, H, W): g += [FK.wall(p, zm, p, zo - .0007, inward=True), FK.wall(p, zo - .0007, h, zo, inward=True), FK.flat([p, q], zm, 1), FK.wall(q, zi, q, zm, inward=True)]
-    return pair(cat(g + [lathe(([(r * .80, z0)] if p is U2_ else []) + [(r, z0), (r, z1 - .0007), (r - .0007, z1), (r * .84, z1)], 18, (*p, 0), angle=30) for p, r in ((U1, .0148), (U2_, .0136), (K, .0132))]))
+    d = unit((U1 + K) / 2 - U2_); arm = U2(circ2(U2_, .0140), (cap2(U2_, U2_ + d * .0265, .0136, .0094), .004)); fork = [FK.milled(FK.blob([arm], tol=.00042), *CK_Z, .0013), FK.milled(FK.blob([less(U2(circ2(U2_, .0136), (cap2(U2_, U2_ + d * .0265, .0132, .0090), .004)), circ2(U2_, .0189))], tol=.00042), z1 - .0024, CK_Z[0] + .0012, .0006)]
+    return pair(cat(g + fork + [lathe(([(r * .80, z0)] if p is U2_ else []) + [(r, z0), (r, z1 - .0007), (r - .0007, z1), (r * .84, z1)], 18, (*p, 0), angle=30) for p, r in ((U1, .0148), (U2_, .0136), (K, .0132))]))
 
 
 def bearing(p, r, z):
@@ -597,8 +608,13 @@ def pivot(p, z, r, tint='#c9ccd1', capt=None):
 
 
 def g_link_metal(): return pair(cat([pivot(L1, ARM_Z[1] - .0004, .0126), pivot(L2, HL_Z[1] + .0060, .0104)]))
-def g_rocker_metal(): return pair(cat([pivot(U1, RK_Z[1] - .0002, .0124), pivot(K, RK_Z[1] - .0002, .0108), bearing(U2_, .0136, RK_Z[0]), lathe([(.0092, .0116), (.0106, .0242)], 14, (*K, 0), angle=30).tint('#3a3c41')]))
-def g_arm_metal(): return pair(pivot(U2_, SE_Z[1] - .0004, .0114))
+def cap(p, z, r):
+    """Cap of a bearing, seen from the right: it stands 3 mm proud, with a dished face and a bright bolt."""
+    return cat([lathe([(r, z - .0004), (r, z + .0018), (r - .0012, z + .0032), (r * .74, z + .0032), (r * .68, z + .0016)], 18, (*p, 0), angle=30).tint('#26272a'), bolt((*p, z + .0014), (0, 0, 1), r * .66, .0026, segs=12, tint='#d3d6da')])
+
+
+def g_rocker_metal(): return pair(cat([cap(U2_, CK_Z[1], .0116), pivot(U1, RK_Z[1] - .0002, .0124), pivot(K, RK_Z[1] - .0002, .0108), bearing(U2_, .0136, RK_Z[0]), lathe([(.0092, .0116), (.0106, .0242)], 14, (*K, 0), angle=30).tint('#3a3c41')]))
+def g_arm_metal(): return pair(cat([lathe([(.0112, z0 - .0002), (.0126, z0), (.0126, z1), (.0112, z1 + .0002)], 20, (*U2_, 0), angle=30).tint('#d3d6da') for z0, z1 in ((RK_Z[1] - .0004, SE_Z[0] + .0006), (SE_Z[1] - .0006, CK_Z[0] + .0004))]))      # the bright races between eye and rocker
 
 
 @cached
@@ -670,13 +686,14 @@ def g_ports():
     return cat(out)
 
 
+def crown(x): X, _, U_, _ = (q[0] for q in SS.frame(np.interp(-x, -SS.c(SS.u)[:, 0], SS.u))); return (X + U_ * float(SS.v(np.interp(-x, -SS.c(SS.u)[:, 0], SS.u))[0])) * [1, 1, -1], U_ * [1, 1, -1]      # middle of the upper edge of the left seat stay, direction out of it
+
+
 def g_swing_lines():
-    """Rear brake hose and shift cable: they run inside the stays and come out through grommets close to where they end."""
-    M3, o = B.CAL_R; cal = lambda x, y, z: M3 @ np.array([x, y, z]) + o; H = B.DER_H; out = []; u = np.interp(.2950, -SS.c(SS.u)[:, 0], SS.u); X, T, U_, b = (q[0] for q in SS.frame(u)); h, w, _ = SS.v(u); p = (X + U_ * (h + .0004)) * [1, 1, -1]; t = T * [1, 1, -1]; n = U_ * [1, 1, -1]
-    br = catm([p - n * .004, p + n * .0050 + t * .008, p + n * .0090 + t * .022, cal(.0590, .0225, -.0080), cal(.0480, .0220, -.0079), cal(.0365, .0215, -.0078)], 2); out += [sweep(br, .0027, 6, angle=100), B.fitting(tuple(cal(*B.CAL_IN)), M3 @ np.array([1.0, 0, 0])), lathe([(.0058, -.001), (.0058, .0012), (.0044, .0026), (.0030, .0030)], 14, p, unit(n + t * .8), angle=40)]
-    q = np.array([-.4045, .0400, .0868]); s0 = SS.c(SS.L - .030); a = np.array([s0[0], s0[1], 0]) + [0, 0, s0[2] + float(SS.v(SS.L - .030)[1])]
-    sh = catm([a - [0, 0, .003], a + [-.006, -.004, .0045], a + [-.024, -.010, .0080], (-.4300, .0560, .1010), (-.4660, .0350, .1030), (-.4790, .0000, .1010), (-.4740, -.0300, .0975), (H[0] - .0060, H[1] - .0140, .0930)], 2); out += [sweep(sh, .0024, 6, angle=100), lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 10, sh[-1], sh[-1] - sh[-2]), lathe([(.0056, -.001), (.0056, .0010), (.0042, .0024), (.0028, .0028)], 14, a, unit(np.array([-.8, -.5, 1.0])), angle=40)]
-    return cat(out)
+    """Rear brake hose and shift cable: they run inside the stays and come out through grommets."""
+    s0 = SS.c(SS.L - .030); a = np.array([s0[0], s0[1], 0]) + [0, 0, s0[2] + float(SS.v(SS.L - .030)[1])]
+    sh = catm([a - [0, 0, .003], a + [-.006, -.004, .0045], a + [-.024, -.010, .0080], (-.4300, .0560, .1010), (-.4640, .0370, .1022), (-.4828, .0090, .1008), *B.shift_loop(a0=163, n=5)], 2)
+    return cat([sweep(sh, .0024, 6, angle=100).tint('#18191b'), lathe([(.0056, -.001), (.0056, .0010), (.0042, .0024), (.0028, .0028)], 14, a, unit(np.array([-.8, -.5, 1.0])), angle=40).tint('#1f2022'), B.rear_line(20, crown, -.3140, -.2960, -.2680)])
 
 
 HOSE = np.array([-.0298, .0220, -.0180]), np.array([(-.0510, .0262, -.0250), (-.0705, .0350, -.0360), (-.0840, .0500, -.0420)])      # brake hose: port behind the bottom bracket, points up to the chain stay
@@ -798,7 +815,7 @@ def main():
     k = ('ForkLower', 'PAINT_Fork')
     if k in bucket: _, M_ = B.fork_paint([bucket[k]]); tex['PAINT_Fork'] = {BC: B.save_mask(M_, f('PAINT_Fork'))}
     if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = {BC: B.save_mask(B.rim_mask(), f('PAINT_Rim'))}
-    base, orm, nor, alpha = B.parts_images(); tex['Parts'] = tex['Rotor'] = {BC: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_mask(orm, f('Parts_orm')), 'normalTexture': B.save_mask(nor, f('Parts_normal'))}
+    base, orm, nor, alpha = B.parts_images(); tex['Parts'] = tex['Rotor'] = {BC: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_steps(orm, f('Parts_orm'), 3), 'normalTexture': B.save_steps(nor, f('Parts_normal'), 4, 128)}
     if any(k[1] == 'Plate' for k in bucket):
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}

@@ -16,9 +16,10 @@ import backs as BB  # noqa: E402
 from bake import ROOT, bake, bake_many, save_kit, show  # noqa: E402
 import kit_mardin_left as W  # noqa: E402
 import kit_mardin_green as GR  # noqa: E402
+import kit_mardin_low as LOW  # noqa: E402
 from kit_mardin_parts import *  # noqa: E402,F401,F403
 import kit_mardin_parts as KP  # noqa: E402
-from kit_mardin_need import need  # noqa: E402
+from kit_mardin_need import EXTRA, eyes_of, need  # noqa: E402
 import kit_mardin_slim as SL  # noqa: E402
 from kit_mardin_parts import BASE, BL, BOUG, BMASS, C, H, K, LOOK, MB, OLD, S, arch_pts, lin, nseg, pointed_arch, rand  # noqa: E402
 
@@ -150,10 +151,10 @@ def house_iwan(lit=0.3):
             with b.at(x=a + sd * 0.12, y=y, z=z0 + 0.50, ry=sd * 72): cushion(b, 0, 0, -0.03, 0.40, 0.52, 0.13, (blu, yel, blu)[i], n=3)
     b.quad((xc - 0.62, 0.25, z0 + 0.012), (xc + 0.62, 0.25, z0 + 0.012), (xc + 0.62, 2.35, z0 + 0.012), (xc - 0.62, 2.35, z0 + 0.012), kilim(3)); b.lathe([(0.10, 0), (0.05, 0.05), (0.05, 0.26), (0.10, 0.31)], k.brass, 8, xc, 1.15, z0); tray(b, xc, 1.15, z0 + 0.31, 0.36, k, k.brass, tilt=0); ewer(b, xc + 0.05, 1.2, z0 + 0.33, k, 0.75, rot=200)
     for x, y, dr, c in ((xc, 1.0, 1.55, '#ffb347'), (xc - 0.95, 1.5, 1.35, '#ff8f4a'), (xc + 0.95, 1.5, 1.45, '#ffc062')): hang_lamp(b, x, y, zt - 0.25 - abs(x - xc) * 1.25, k, c, 1.25, dr - abs(x - xc) * 0.75, 2.6)
-    # stairs and low balustrades in front
-    n = 6
-    for i in range(n): b.slab(xc - 1.15, xc + 1.15, -0.30 * (n - i), 0.02, z0 * (i + 1) / n - 0.19, z0 * (i + 1) / n, k.step, 0.018)
-    b.box(xc - 1.15, xc + 1.15, -0.30 * n, 0, BASE, 0.0, k.big, 'bt')
+    # stairs and low balustrades in front: they end 0.1 m before the kerb, which lies 1.38 m before the wall
+    n = 6; TREAD = 0.21
+    for i in range(n): b.slab(xc - 1.15, xc + 1.15, -TREAD * (n - i), 0.02, z0 * (i + 1) / n - 0.19, z0 * (i + 1) / n, k.step, 0.018)
+    b.box(xc - 1.15, xc + 1.15, -TREAD * n, 0, BASE, 0.0, k.big, 'bt')
     for a, e in ((x0 + 0.02, xc - 1.18), (xc + 1.18, x1 - 0.02)): lace(b, a, e, 0.04, z0, k, 'arch', 0.72, 0.11, posts=9, finial=False)
     for sd in (-1, 1): b.slab(xc + sd * 1.32 - 0.17, xc + sd * 1.32 + 0.17, -0.55, 0.02, BASE, 0.75, k.trim, 0.02); clay_pot(b, xc + sd * 1.32, -0.30, 0.75, k, 1.1, 0 if sd < 0 else 1)
     # piers left and right, upper windows, roof
@@ -336,7 +337,7 @@ def house_round(lit=0.35):
     # roof: stair house with a dome, washing line; street: bench, pots
     KP.stairhead(b, 4.35, 6.55, 3.55, 5.95, h, 2.0, k, 'f', True, '#7a9a72'); clay_pot(b, 4.45, 3.15, h, k, 1.1, 0); tin_pot(b, 6.35, 3.20, h, k, 1, 1.0, 1); KP.strings(b, (0.75, 5.7), (3.75, 5.9), h + 1.95, k, 'pepper', 8, 0.8); KP.sheets(b, (0.8, 2.35), (4.0, 2.75), h + 1.85, k, 1); KP.crate(b, 3.55, 5.0, h, k, rot=25, fill=KP.heap('apricot')); KP.roller(b, 1.5, 1.2, h, k, 100)
     with b.at(x=w, y=0, rot=90): KP.quilt(b, 1.35, 2.75, 0.12, h - 0.55, h + 0.34, k, 0)
-    b.slab(3.55, 6.70, -0.50, 0, 0, 0.44, k.step, 0.03, 'b'); clay_pot(b, 3.80, -0.25, 0.44, k, 1.05, 0); tin_pot(b, 6.40, -0.25, 0.44, k, 1, 0.95, 1); tin_pot(b, 6.08, -0.27, 0.44, k, 3, 0.8, 0); cushion(b, 5.0, -0.26, 0.44, 0.9, 0.40, 0.09, fabric(0), n=3); vine(b, [(0.42, -0.12, 0), (0.40, -0.10, 1.8), (0.55, -0.12, 3.3), (1.6, -0.14, 3.75), (3.0, -0.14, 3.7)], k, 140, 0.22, 0.13, 5, 0.045, 12, start=0.18, rib=0.25); lantern(b, 3.42, 0, 2.55, k)
+    b.slab(3.55, 6.70, -0.50, 0, -0.06, 0.44, k.step, 0.03, 'b'); b.box(3.58, 6.67, -0.47, 0, BASE, 0.0, k.big, 'bt'); clay_pot(b, 3.80, -0.25, 0.44, k, 1.05, 0); tin_pot(b, 6.40, -0.25, 0.44, k, 1, 0.95, 1); tin_pot(b, 6.08, -0.27, 0.44, k, 3, 0.8, 0); cushion(b, 5.0, -0.26, 0.44, 0.9, 0.40, 0.09, fabric(0), n=3); vine(b, [(0.42, -0.12, 0), (0.40, -0.10, 1.8), (0.55, -0.12, 3.3), (1.6, -0.14, 3.75), (3.0, -0.14, 3.7)], k, 140, 0.22, 0.13, 5, 0.045, 12, start=0.18, rib=0.25); lantern(b, 3.42, 0, 2.55, k)
     b.extras = dict(kind='house', door=2.0, floors=2, wall=w); return b
 
 
@@ -638,14 +639,13 @@ def stair_wall():
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
 SIZE = {'stone_ramp': (2048, 896), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'house_tall': (1024, 2048), 'terrace_8': (1024, 1792), 'school': (2048, 1024), 'shops': (2048, 1024), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 768)}
-SETS = {'garden': ((1024, 1280), {**GR.TREES, **{n: (lambda n: lambda: GR.leaves(n, MODELS['terrace_8']))(n) for n in GR.LEAVES}}), 'goods': ((1024, 1792), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string')}),
-        'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'far': ((2048, 1024), {'hill_town_far': G.hill_town_far, 'madrasa_far': G.madrasa_far}), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
+SETS = {'garden': ((1024, 1280), {**GR.TREES, **{n: (lambda n: lambda: GR.leaves(n, MODELS['terrace_8']))(n) for n in GR.LEAVES}}), 'goods': ((1024, 1792), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string', 'washing_cross')}),
+        'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'low': ((2048, 1024), LOW.MODELS), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
 BUILD = {n: (lambda f: lambda *a, **k: KP.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
 MODELS = {**BUILD, **{n: f for _, q in SETS.values() for n, f in q.items()}}
 
 
-FAR_CAMS = np.array([(x, y, z) for x in (-90, -45, 0, 20, 45, 90) for y in (-45, -90, -160) for z in (-25, 0, 18, 40)], np.float32)      # far scenery is seen from far away
 
 
 # ==================================================================================================== command line
@@ -695,7 +695,7 @@ def load_cache(folder, names=None):
 
 
 # Width, height, depth and left end that the rows of houses along the street go by: as they were when the trails were laid out, whatever small thing sticks out further today
-SPAN = {'house_twin': (7.57, 10.3, 7.21, -0.68), 'house_stair': (8.74, 10.25, 8.09, -0.68), 'copper_stand': (2.85, 1.98, 1.1, -1.42), 'tea_table': (2.09, 0.64, 1.81, -1.05), 'donkey': (1.83, 1.75, 0.63, -1.05), 'hanging_lamps': (2.33, 2.5, 0.69, -1.17), 'lamp_string': (6.1, 0.03, 0.32, -3.05), 'house_terrace': (10.09, 11.51, 8.86, -0.68), 'house_iwan': (10.06, 10.85, 9.09, -0.77), 'school': (15.62, 11.82, 9.59, -0.71), 'shops': (12.9, 6.85, 7.99, -0.66), 'house_blue': (7.23, 12.7, 8.17, -0.94), 'pigeon_house': (6.54, 10.31, 7.01, -0.5), 'house_round': (8.17, 11.95, 7.61, -0.68), 'house_tall': (8.71, 14.13, 8.7, -0.77), 'terrace_8': (8.94, 4.5, 7.68, -0.68), 'terrace_12': (12.94, 4.45, 7.45, -0.68), 'arch_bridge_10': (10.9, 6.48, 6.14, -0.64), 'stone_ramp': (4.14, 1.51, 3.17, -2.12), 'clay_jars': (3, 1.25, 1.18, -1.73), 'carpet_rail': (4.58, 1.5, 0.67, -2.48), 'garden_wall': (6, 3.67, 1.06, 0), 'stair_wall': (6.05, 1.58, 0.69, 0), 'stone_fountain': (2.48, 3.74, 1.35, -1.24)}
+SPAN = {'house_twin': (7.57, 10.3, 7.21, -0.68), 'house_stair': (8.74, 10.25, 8.09, -0.68), 'copper_stand': (2.85, 1.98, 1.1, -1.42), 'tea_table': (2.09, 0.64, 1.81, -1.05), 'donkey': (1.83, 1.75, 0.63, -1.05), 'hanging_lamps': (2.33, 2.5, 0.69, -1.17), 'lamp_string': (6.5, 3.2, 0.5, -3.25), 'house_terrace': (10.09, 11.51, 8.86, -0.68), 'house_iwan': (10.06, 10.85, 9.09, -0.77), 'school': (15.62, 11.82, 9.59, -0.71), 'shops': (12.9, 6.85, 7.99, -0.66), 'house_blue': (7.23, 12.7, 8.17, -0.94), 'pigeon_house': (6.54, 10.31, 7.01, -0.5), 'house_round': (8.17, 11.95, 7.61, -0.68), 'house_tall': (8.71, 14.13, 8.7, -0.77), 'terrace_8': (8.94, 4.5, 7.68, -0.68), 'terrace_12': (12.94, 4.45, 7.45, -0.68), 'arch_bridge_10': (10.9, 6.48, 6.14, -0.64), 'stone_ramp': (4.14, 1.51, 3.17, -2.12), 'clay_jars': (3, 1.25, 1.18, -1.73), 'carpet_rail': (4.58, 1.5, 0.67, -2.48), 'garden_wall': (6, 3.67, 1.06, 0), 'stair_wall': (6.05, 1.58, 0.69, 0), 'stone_fountain': (2.48, 3.74, 1.35, -1.24)}
 
 
 def main():
@@ -707,7 +707,7 @@ def main():
         t = time.time()
         if n == 'garden': (W, H_), _ = SETS[n]; r = GR.bake_trees(LOOK, W // d, H_ // d, MODELS['terrace_8'], **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
         elif n == 'side_roofs': r = SR.bake_pair('mardin', LOOK, q.draft)
-        elif n in SETS: (W, H_), fs = SETS[n]; switch(n != 'far'); KP.CUT.on = n != 'far'; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); far = dict(gap=140.0, cams=FAR_CAMS) if n == 'far' else {}; r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight if n != 'far' else None, low=1.0 if n != 'far' else 0.5, **far, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
+        elif n in SETS: (W, H_), fs = SETS[n]; switch(True); KP.CUT.on = True; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); low = dict(cams=np.concatenate([LOW.eyes(), LOW.eyes(True)])) if n == 'low' else {}; EXTRA.update({m.name: LOW.eyes(m.name.endswith('_f')) for m in ms if not len(eyes_of(m.name))} if n == 'low' else {}); r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight, low=1.0, **low, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
         else: W, H_ = SIZE.get(n, (1024, 1024)); switch(True); KP.CUT.on = True; m = MODELS[n](); ex = GR.shade_of(m); m = m.mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, extra=ex, **o)]; switch(False); r[0].atlas = 'mardin_' + n
         print(n, round(time.time() - t), 's', {m.name: len(m.tri) for m in r}, flush=True); done += r
         if q.cache: save_cache(q.cache, r)
