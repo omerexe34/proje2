@@ -81,6 +81,10 @@ def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.060, pull=.018, cov
     if tuck and tuck < .04:
         Y = lbs(X, W, M); w = sm(step(1.55, 2.05, a) * step(.34, .24, z) * step(-.17, -.11, z) * body, 40)
         for _ in range(90): Y = Y + (sm(Y, 8) - Y) * (w * .9)[:, None]
+        # its hem lies on the lap and goes along with the thighs, in the middle with both at once: stretched out (superman) it stood open like a bell
+        i = cKDTree(T).query(Y, k=8)[1]; q = sm(step(.06, -.08, z) * step(1.65, 2.2, a) * body, 80)[:, None] * .62; Wn = sm(Wq[i].mean(1), 120); both = [[BI['thighL'], BI['thighR']], [BI['shinL'], BI['shinR']]]; k = step(.17, .06, np.abs(Y[:, 1]) / s)[:, None]
+        for c in both: Wn[:, c] = Wn[:, c] * (1 - k) + Wn[:, c].mean(1, keepdims=True) * k
+        q = q * (1 - .45 * k); W = W * (1 - q) + Wn * q; W = sm(W, 20); W /= W.sum(1, keepdims=True)
         X = unlbs(Y, W, M)
     # ---- belt: the waist of the trousers stays under the front of the shirt (standing in the workshop it looked out between the buttons) ----
     belly = sm(step(1.35, 1.95, a) * step(.32, .25, z) * body, 60); kb = belly > .004; ZT = np.r_[px[:, 2], pv[:, 2]][TT].min(1)
