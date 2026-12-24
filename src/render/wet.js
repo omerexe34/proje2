@@ -387,5 +387,5 @@ export class Wet {
     const u = (k % PAGE.cols) * CW + (PAGE.pad + (s / this.chunk - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
     return lerp(lerp(D[o], D[o + 4], p), lerp(D[o - W * 4], D[o - W * 4 + 4], p), q) / 255;
   }
-  dispose() { this.map.dispose(); this.mirror?.dispose(); }
+  dispose() { this.map.dispose(); this.mirror?.dispose(); this.U?.uManT.value.dispose(); }
 }
