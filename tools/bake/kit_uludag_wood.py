@@ -9,7 +9,7 @@ import surf as S
 from kit_street_parts import C, Mat, beam, canvas, glyph, mix, rbox, sc, spline, step, write
 from kit_street_race import CREAM, FAR, INK, NEAR, RED, across, at, bale, deckmat, down, kick, over, pennant, title, top, tyres
 from kit_uludag_rocks import TAU, bark_mat, blades, earth, granite, rings, rockform, trunk_x
-from kit_street_event import Flutter, dens, pennon
+from kit_street_event import Flutter, dens, flag, pennon
 from noise import cells, fbm, rand
 from shape import B
 
@@ -101,7 +101,7 @@ def kicker(name, h, angle, col, seed):
     for s in (-1, 1): tubes(b, (XL * .62, s * 1.30, -.2), (XL * .62, s * 1.30, at(line, XL * .62) + .02), .065, .06, t.pole, t.end, 7); tubes(b, (XL - .16, s * 1.31, -.2), (XL - .16, s * 1.31, h + .10), .072, .065, t.pole, t.end, 7)
     if big: beam(b, (XL * .60, -1.31, .10), (XL - .18, -1.31, h - .22), .05, .07, t.dark)
     feet(b, t, ((XL * .30, -1.30, .20), (XL * .52, -1.42, .14), (XL - .26, -1.50, .22), (XL * .80, -1.45, .17), (XL * .4, 1.36, .22), (XL - .24, 1.48, .2)), seed); blades(b, t.grass, [(XL * .12, -1.24, 0), (XL * .95, -1.42, 0)], 46, .26, seed); blades(b, t.grass, [(XL * .12, 1.24, 0), (XL * .95, 1.42, 0)], 40, .26, seed + 1, (0, .5, 0))
-    fl = P.cloth(name + '_flag', col, CREAM, 'plain', soft=.35); pennant(b, XL - .16, 1.31, h, 1.05, fl, t.pole, t); del a; b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
+    flag(b, XL - .16, 1.31, h, 1.05, pennon(name + '_flag', .58, .33, col, 'mountain', CREAM, None, 1.6), t.pole, Flutter(.58, .33, seed + 2)); del a; b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
 
 
 def kicker_log_s(): return kicker('kicker_log_s', .62, 17, RED, 131)
@@ -145,12 +145,20 @@ def sawn(name='sawn', L=12.0, hw=.6):
         kn = step(kr, 1.0, .82); c = mix(c, sc(np.broadcast_to(C('#6b4427'), (q.n, 3)), .72 + .5 * np.abs(np.sin(kr * 11))), kn * .9); c = mix(c, C('#3c2616'), step(np.abs(kr - 1.02), .12, .02) * .75); crk = np.zeros(q.n, np.float32)
         for y0, sl, x0, x1, wd in ((-.31, .012, .5, 3.6, .0070), (.16, -.010, 2.1, 5.3, .0080), (-.07, .008, 6.6, 10.2, .0070), (.33, .006, 8.1, 11.7, .0065), (-.42, -.006, 5.6, 8.2, .0060), (.44, -.008, .9, 3.2, .0060)): u = np.clip((x - x0) / (x1 - x0), 0, 1); tp = np.sqrt(np.maximum(4 * u * (1 - u), 0)) * wd * (.5 + 1.0 * q.fbm((3.3, 1, 1), 2, .5, 41)); crk = np.maximum(crk, step(np.abs(y - y0 - sl * (x - x0) - .034 * (q.fbm((2.2, .1, .1), 4, .6, 42) - .5)), tp, tp * .3) * (tp > .0012))
         # the cuts of the saw: each with a slant, a length and a depth of its own
-        g = .125; k = np.floor((x + .10 * y) / g); cut = np.zeros(q.n, np.float32); lip = np.zeros(q.n, np.float32)
-        for o in (-1, 0, 1): i = k + o; r1, r2, r3, r4 = (rand(i, 0 * i, seed=z) for z in (21, 22, 23, 24)); xc = (i + .5 + (r1 - .5) * .42) * g + (y - .05) * (r2 - .5) * .30 - .10 * y + .004 * np.sin(y * 21 + i); lo, hi = -.50 + .20 * r3, .50 - .20 * r4; inn = step(y, lo, lo + .05) * step(y, hi, hi - .05); e = np.abs(x - xc); cut = np.maximum(cut, step(e, .0058, .0026) * inn * (.55 + .45 * r1)); lip = np.maximum(lip, step(e, .015, .006) * inn)
-        c = sc(c, 1 + .16 * lip * (1 - cut)); c = mix(c, C('#4a3524'), np.clip(np.maximum(cut * .86, crk * .9), 0, 1)); worn = step(np.abs(y - .03 * np.sin(x)), .34, .08); c = mix(c, C('#cdb189') * .86, worn * .26 * (1 - cut)); c = mix(c, C('#5a4532'), step(q.fbm(6.5, 5, .62, 14) + .16 * worn, .60, .78) * .42)                        # earth from the tyres
+        g = .23; k = np.floor((x + .10 * y) / g); cut = np.zeros(q.n, np.float32); lip = np.zeros(q.n, np.float32)
+        for o in (-1, 0, 1): i = k + o; r1, r2, r3, r4 = (rand(i, 0 * i, seed=z) for z in (21, 22, 23, 24)); xc = (i + .5 + (r1 - .5) * .42) * g + (y - .05) * (r2 - .5) * .30 - .10 * y + .004 * np.sin(y * 21 + i); lo, hi = -.50 + .42 * r3, .50 - .42 * r4; inn = step(y, lo, lo + .05) * step(y, hi, hi - .05); e = np.abs(x - xc); cut = np.maximum(cut, step(e, .0050, .0014) * inn * (.40 + .60 * r1)); lip = np.maximum(lip, step(e, .015, .006) * inn)
+        c = sc(c, 1 + .16 * lip * (1 - cut)); c = mix(c, C('#6b4e34'), np.clip(np.maximum(cut * .62, crk * .70), 0, 1)); worn = step(np.abs(y - .03 * np.sin(x)), .34, .08); c = mix(c, C('#cdb189') * .86, worn * .26 * (1 - cut)); c = mix(c, C('#5a4532'), step(q.fbm(6.5, 5, .62, 14) + .16 * worn, .60, .78) * .42)                        # earth from the tyres
         ty = tyres(q, 0, L); c = mix(c, C('#4b3a2a'), ty * .50); n = q.fbm(24, 4, .62, 9); e = step(np.abs(y) + (q.fbm(3.2, 5, .64, 8) - .5) * .62, hw - .10, hw + .03); c = mix(c, sc(np.broadcast_to(C('#696b34'), (q.n, 3)), .45 + 1.05 * n), e * .85)
-        return dict(c=c, h=.0018 * (1 - late) + .0008 * fi - .010 * np.clip(crk, 0, 1) - .009 * cut + .010 * e * n + .004 * (big - .5), paint=0., rough=.85)
+        return dict(c=c, h=.0018 * (1 - late) + .0008 * fi - .010 * np.clip(crk, 0, 1) - .005 * cut + .010 * e * n + .004 * (big - .5), paint=0., rough=.85)
     m = Mat(name, f, avg=A * .75, rough=.85, spec=.12); m.dens = 2.0; return m
+
+
+def rootskin(name='rootskin'):
+    """Skin of roots that were in the ground until yesterday: brown, fine folds, dark earth in them, a scraped pale place here and there."""
+    A, D = C('#8a6a4b'), C('#4d3827')
+
+    def f(q): n = q.fbm(17, 4, .62, 1); g = q.fbm(46, 3, .6, 2, ridged=True); e = q.fbm(5.5, 5, .62, 3); c = mix(D, A, np.clip(n * 1.5 - .3, 0, 1)); c = sc(c, 1 - .38 * step(g, .45, .75)); c = mix(c, C('#5b4531'), step(e, .50, .68) * .8); c = mix(c, C('#a98a63'), step(e, .27, .18) * .6); return dict(c=sc(c, .55 + .45 * step(q.ao, .1, .8)), h=.004 * n - .004 * g, paint=0., rough=.95)
+    return Mat(name, f, avg=(A + D) / 2, rough=.95, spec=.08)
 
 
 def shelf_fungus():
@@ -203,27 +211,29 @@ def log_ride():
             b.face((p0[0], p1[0], p1[n], p0[n]), hz, None, .5, False, sd2)
     e = [(L, p[1], p[2]) for p in rows[m]]; b.face(e[::-1], t.end, [(p[1], p[2] + .6) for p in e][::-1], .5, True)
     # the clod: a thick plate of earth as it comes out of the ground with a flat root, torn and lumpy, trodden down where the wheels go over it
-    root = bark_fir('rootbark', '#7d6248', '#3f2f26', .10, .55); root.dens = .95; plate = rootearth(); cz = -.68; lim = lambda y, z: min(z, -.075 + .55 * float(step(np.float64(abs(y)), .88, 1.35))); nu, nv = 9, 24; sid = b._sid(); G = []
+    root = rootskin(); root.dens = .95; plate = rootearth(); cz = -.68; lim = lambda y, z: min(z, -.075 + .55 * float(step(np.float64(abs(y)), .88, 1.35))); nu, nv = 9, 24; sid = b._sid(); G = []
     for i in range(nu + 1):
         th = math.radians(8 + 122 * (i / nu) ** .86); ring = []
         for j in range(nv): ph = TAU * j / nv; d = np.array([-math.cos(th) * .44, math.sin(th) * math.cos(ph) * 1.12, math.sin(th) * math.sin(ph) * 1.08]); k = 1 + .46 * (float(fbm(np.array([d * 1.5 + 3.1], np.float32), 1, 4, .6, 17)[0]) - .5) + .16 * (float(fbm(np.array([d * 4.2 + 1.7], np.float32), 1, 2, .6, 18)[0]) - .5); q = np.array([.12, 0, cz]) + d * k; q[2] = lim(q[1], q[2]); ring.append(q)
         G.append(ring)
     tip = sum(G[0]) / nv - np.array([.03, 0, 0])
     for j in range(nv):
-        j1 = (j + 1) % nv; b.face((tip, G[0][j1], G[0][j]), plate, None, .5, True, sid)
-        for i in range(nu): b.face((G[i][j], G[i][j1], G[i + 1][j1], G[i + 1][j]), plate, None, .5, True, sid)
+        j1 = (j + 1) % nv; b.face((tip, G[0][j], G[0][j1]), plate, None, .5, True, sid)
+        for i in range(nu): b.face((G[i][j], G[i + 1][j], G[i + 1][j1], G[i][j1]), plate, None, .5, True, sid)
 
     def grow(p, d, l, r0, sag, turn, k=4, sides=5):                              # a root: it wanders, sinks under its own weight and gets thin
         p = np.array(p, float); d = np.array(d, float); d /= np.linalg.norm(d); P_ = [p.copy()]; w = np.cross(d, (1., .2, .1)); w /= np.linalg.norm(w)
         for i in range(k): d = d + w * turn * (i + 1) / k * (.55 + .45 * math.sin(i * 2.3 + p[1] * 7)) + np.array([.10 * r.normal(), .12 * r.normal(), -sag * (i + 1) / k]); d /= np.linalg.norm(d); p = p + d * l / k; p[2] = lim(p[1], p[2]); P_.append(p.copy())
         q = spline(P_, 2); q[:, 2] = [lim(v[1], v[2]) for v in q]; b.tube(q, r0 * (1 - .86 * np.linspace(0, 1, len(q)) ** .8), root, sides); return q
-    for i, ph in enumerate(np.radians([14, 48, 88, 128, 168, 204, 240, 276, 318])):                               # 0: right, 90: up, 180: left. Thick where the trunk ends, over the face of the plate, beyond its rim, then down
-        up = math.sin(ph) > .5; far = r.uniform(1.30, 1.75) * (.80 if up else 1.); R0 = r.uniform(.125, .185); turn = r.choice([-1, 1]) * r.uniform(.10, .34); P_ = []
-        for x, f, w in ((-.46, .10, 0.), (-.56, .30, .2), (-.50, .55, .1), (-.34, .74, .5), (-.12, .90, .7), (.04 + r.uniform(-.2, .15), 1., 1.)): q = ph + turn * w + .05 * r.normal(); z = cz + math.sin(q) * far * f - (.16 * f ** 3 if not up else .02); y = math.cos(q) * far * f; P_.append((x, y, lim(y, z)))
-        q = spline(P_, 2); u = np.linspace(0, 1, len(q)); b.tube(q, R0 * (1 - .84 * u ** .75), root, 6)
-        for f, w in ((.52, 1), (.74, -1)) if i % 3 else ((.62, 1),):
+    for i, ph in enumerate(np.radians([4, 34, 68, 108, 146, 178, 206, 236, 266, 298, 334])):          # 0: right, 90: up, 180: left. Out of the trunk, half buried in the face of the plate, then free beyond its rim, bent and pulled down by their own weight
+        up = math.sin(ph) > .4; far = r.uniform(1.18, 1.72) * (.70 if up else 1.); R0 = r.uniform(.060, .108) * (.8 if up else 1.); turn = r.choice([-1, 1]) * r.uniform(.15, .55); P_ = []
+        for x, f, w in ((-.40, .16, 0.), (-.47, .36, .1), (-.41, .56, .4), (-.27, .74, .3), (-.10, .88, .8), (r.uniform(-.25, .20), 1., 1.)): q = ph + turn * w + .075 * r.normal(); z = cz + math.sin(q) * far * f - (.30 * f ** 3 if not up else .30 * f ** 2); y = math.cos(q) * far * f * (1.12 if up else 1.); P_.append((x + .035 * r.normal(), y, lim(y, z) - (.06 if up else 0.)))
+        q = spline(P_, 2); u = np.linspace(0, 1, len(q)); b.tube(q, R0 * (1 - .84 * u ** .85) * (1 + .16 * np.sin(u * 17 + i)), root, 5)
+        for f, w in ((.60, 1 if i % 2 else -1),):
             j = int(f * (len(q) - 1)); v = q[j + 1] - q[j - 1]; v /= np.linalg.norm(v) + 1e-6; sdw = np.cross(v, (1., 0, 0)); sdw /= np.linalg.norm(sdw) + 1e-6; q2 = grow(q[j], v + sdw * w * r.uniform(.6, 1.1) + np.array([r.uniform(-.3, .1), 0, 0]), far * r.uniform(.26, .42), R0 * .40, .35, w * .5, 3, 4)
             v2 = q2[-1] - q2[-2]; grow(q2[len(q2) // 2], v2 - sdw * w * .02, far * .16, R0 * .16, .5, -w * .6, 2, 3)
+    for i in range(12):                                                                                         # thin ones that hang from the rim
+        ph = math.radians(r.uniform(182, 358)); y, z = math.cos(ph) * r.uniform(.8, 1.1), cz + math.sin(ph) * r.uniform(.75, 1.02); l = r.uniform(.25, .65); x = r.uniform(-.30, .10); b.tube([(x, y, z), (x + r.uniform(-.1, .1), y + r.uniform(-.12, .12), z - l * .55), (x + r.uniform(-.16, .16), y + r.uniform(-.2, .2), z - l)], [.016, .011, .004], root, 3)
     for i, (y, z, q) in enumerate(((-.98, -.50, .13), (.86, -.95, .15), (-.35, -1.35, .17), (.45, -.42, .10), (1.12, -.35, .11))): pebble(b, -.36 + .30 * abs(y), y, z, q, q * .85, q * .8, rk, 1500 + i)      # stones it brought up
     xs = np.linspace(-.6, L + .7, 15); sid = b._sid(); prof = [(-2.35, -4.6), (-1.75, -3.0), (-1.25, -1.95), (-.72, -1.30), (0, -1.15), (.72, -1.30), (1.25, -1.9), (1.75, -3.0), (2.3, -4.6)]; G = [[(x + .12 * math.sin(j * 3 + i), y * (1 + .10 * math.sin(i * 1.9 + j)), z - .12 - .20 * math.sin(i * 1.3 + j * .8) * (z > -4) - (.5 if i in (0, 14) and z > -4 else 0)) for j, (y, z) in enumerate(prof)] for i, x in enumerate(xs)]
     for i in range(14):

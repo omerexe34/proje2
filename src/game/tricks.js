@@ -6,7 +6,7 @@ export const TRICKS = {
   bar:    { kind: 'spin', pose: 'barspin',  time: 0.46, pts: 250, name: 'Barspin' },
   whip:   { kind: 'spin', pose: 'tailwhip', time: 0.64, pts: 400, name: 'Tailwhip' },
   spin:   { kind: 'spin', pose: 'spin',     time: 0.84, pts: 450, name: '360' },
-  super:  { kind: 'hold', pose: 'superman', in: 0.32, out: 0.24, name: 'Superman', stages: [[0.35, 'No-Footer', 150], [0.92, 'Superman', 450], [1.5, 'Superman Seat Grab', 750]], rate: 420 },
+  super:  { kind: 'hold', pose: 'superman', in: 0.32, out: 0.24, name: 'Superman', stages: [[0.35, 'No-Footer', 150], [0.92, 'Superman', 450], [1.5, 'Rock Solid', 750]], rate: 420 },
   nohand: { kind: 'hold', pose: 'nohander', in: 0.20, out: 0.17, name: 'No-Hander', stages: [[0.5, 'No-Hander', 300]], rate: 380 },
   tuck:   { kind: 'hold', pose: 'tuck',     in: 0.20, out: 0.17, name: 'Tuck No-Hander', stages: [[0.5, 'Tuck No-Hander', 350]], rate: 400 },
   table:  { kind: 'hold', pose: 'tabletop', in: 0.28, out: 0.24, name: 'Tabletop', stages: [[0.35, 'Tabletop', 120], [0.9, 'Tabletop', 300]], rate: 340 },

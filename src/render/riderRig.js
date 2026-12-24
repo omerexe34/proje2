@@ -14,8 +14,9 @@ const soft = (x, lo, hi, m) => (x > hi - m ? hi - m * Math.exp((hi - m - x) / m)
 // The names of both sides, put together once and not in every picture
 const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open', 'pull', 'lift'].map((n) => [n, n + s])]));
 // What a body can do (radians, parts of the length of the limb): arms and legs that hold on never lock out and never fold up completely
-const ARM = [0.33, 0.972, 0.57], LEG = [0.42, 0.985], WRIST = [-0.30, 0.90], SIDEWAYS = [-0.74, 0.24], ANKLE = [-0.70, 0.47];
+const ARM = [0.33, 0.972, 0.57], LEG = [0.42, 0.970], WRIST = [-0.30, 0.90], SIDEWAYS = [-0.74, 0.24], ANKLE = [-0.70, 0.47];
 const GIVE = 0.022, STAY = 0.10, QUICK = 150;              // … · seconds for which the other side has to be the better one before an elbow goes there · how fast it can start to swing (rad/s²)
+const FORE = 0.83, SINK = 0.40, CLEAR = 0.55;             // for the player's eye: the most of the forearm that may point away from him (its length across his line of sight never gets below 0.56 of the whole by itself) · how far the elbow should be below the shoulder in the picture, as a part of the upper arm · how far the wrist stays away from the upper arm there, in the same measure
 const UPWARDS = 0.30, OVER = 0.20, ROUND = 20, COS = Array.from({ length: ROUND }, (_, i) => Math.cos(i / ROUND * 2 * Math.PI)), SIN = Array.from({ length: ROUND }, (_, i) => Math.sin(i / ROUND * 2 * Math.PI)), HU = [0.115, -0.085, 0.055, 0.035, -0.115, 0.075], BAR = [0.528, 0.728, 0.022, 0.470, 0.690, 0.050];   // helmet (chin bar, jaw: forward, up, radius) and what is in front of it (upper edge of the number plate, stem: x, y, radius)
 
 // Orthonormal basis with X = dir and Y as close as possible to `pole`.
@@ -28,6 +29,7 @@ function basis(out, dir, pole) {
 }
 
 const CHAIN = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head'], SPINE = [0, 0.35, 0.75, 1];
+const AIR = [0.2, 0.3, 0.5, 0.8];                                  // how much of the wind of the ride each piece of a braid takes: close to the back it is calm
 
 export class RiderRig {
   constructor(gltfScene) {
@@ -76,7 +78,8 @@ export class RiderRig {
     for (const n of Object.keys(this.bones)) { this.wq[n] = R[n].q.clone(); this.wp[n] = R[n].p.clone(); }
     this.neutral = {}; for (const L of SIDES) this.neutral[L.hand] = R[L.foreArm].q.clone().invert().multiply(R[L.hand].q).multiply(this.off[L.grip].q);     // the fist as it hangs from the forearm by itself
     this.pose = newPose(); this.dt = -1; for (const n of ['elbowR', 'elbowL', 'kneeR', 'kneeL']) (this.bend = this.bend || {})[n] = V();      // where elbows and knees pointed in the last picture
-    this.fold = ARM[2]; this.J = new Float64Array(14); this.S = new Float64Array(ROUND); this.up = 0; this.gave = V();
+    this.eye = V().set(1, 0, 0); this.top = V().set(0, 1, 0); this.see = this.low = 0;      // the player's line of sight, what is up in his picture, how much that counts for the arms (riderPoses.js)
+    this.fold = ARM[2]; this.J = new Float64Array(27); this.S = new Float64Array(ROUND); this.up = 0; this.gave = V();
     this.turn = [0, 1].map(() => ({ v: 0, w: 0, v1: 0, w1: 0 })); this.most = new Float64Array(4);      // elbows: speed of the swing and how long the other side has been the better one, before and after this picture
     this.order = Object.keys(this.bones).filter((n) => !n.startsWith('tail')).map((n) => { const b = this.bones[n], up = b.parent.isBone ? b.parent.name : null; return { b, q: this.wq[n], p: this.wp[n], up: up && this.wq[up] }; });
     this._tailInit();
@@ -128,6 +131,8 @@ export class RiderRig {
   }
 
   // The collar bone follows the hand a little: shoulders shrug and reach
+  // where the shoulders come to be in pose p (wp.upperArmR, wp.upperArmL), before arms and legs are put on
+  shoulders(p) { this._torso(p); for (const L of SIDES) this._shoulder(p, L); }
   _shoulder(p, L) {
     const { rest: R, wq, wp } = this; this._child('chest', L.clav); _q.copy(wq.chest).multiply(_q2.copy(R.chest.q).invert());
     _d.copy(R[L.clav].dir).applyQuaternion(_q); _e.copy(p[L.hand].pos).sub(wp[L.clav]).normalize(); if (p[L.hand].free) { _e.copy(p[L.hand].at).sub(wp[L.clav]).normalize(); _d.addScaledVector(_e, 1.5).normalize(); } else _d.addScaledVector(_e, p.shoulderReach).normalize(); _f.set(0, 1, 0).applyQuaternion(_q);
@@ -155,7 +160,7 @@ export class RiderRig {
     for (const L of SIDES) {
       const H = p[L.hand], F = p[L.foot];
       if (H.hold > 0.01 && !H.free) { this._shoulder(p, L); _g.copy(H.pos).sub(wp[L.upperArm]).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a); moved = this._pull(p, wp[L.upperArm], _a, D.arm * ARM[0], this._most(L.sg > 0 ? 0 : 1, wp[L.upperArm], _a, D.arm * ARM[1], first), H.hold ** 3) || moved; }
-      if (F.hold > 0.01 && !F.free) { this._child('hips', L.thigh); this._end(L.sole, F.pos, F.rot, _a).add(_c.set(0, F.up, 0).applyQuaternion(F.rot)); moved = this._pull(p, wp[L.thigh], _a, D.leg * LEG[0], this._most(L.sg > 0 ? 2 : 3, wp[L.thigh], _a, D.leg * LEG[1], first), F.hold) || moved; }
+      if (F.hold > 0.01 && !F.free) { this._child('hips', L.thigh); this._end(L.sole, F.pos, F.rot, _a).add(_c.set(0, F.up, 0).applyQuaternion(F.rot)); moved = this._pull(p, wp[L.thigh], _a, D.leg * LEG[0], Math.max(turn > 2 ? D.leg * 0.985 : 0, this._most(L.sg > 0 ? 2 : 3, wp[L.thigh], _a, D.leg * LEG[1], first)), F.hold) || moved; }      // (when saddle, arms and pedals pull in different directions the leg gets nearly straight before the foot has to leave the pedal)
     }
     // the seat above saddle and rear tyre (riderPoses.js `_seat`): the body goes up as a whole
     if (this.limit) { const h = p.hips; _c.copy(h); this.limit(); _c.subVectors(h, _c); if (_c.lengthSq() > 1e-7) { this.held = true; for (const n of CHAIN) wp[n].add(_c); if (turn < 1 && _c.lengthSq() > 1e-5) moved = true; } }
@@ -197,6 +202,9 @@ export class RiderRig {
       // The elbow can go round on a circle about the line shoulder – wrist. It goes as near to where the pose wants it as the body allows: the hand on the bar bends only so far to
       // the side, the upper arm neither goes behind the back nor through the ribs
       _w.crossVectors(dir, _u); const J = this.J, r = h / LA; J[0] = (d - x) / LB * dir.dot(a) * sg; J[1] = -h / LB * _u.dot(a) * sg; J[2] = -h / LB * _w.dot(a) * sg; J[3] = x / LA * dir.dot(bk); J[4] = r * _u.dot(bk); J[5] = r * _w.dot(bk); J[6] = x / LA * dir.dot(rt); J[7] = r * _u.dot(rt); J[8] = r * _w.dot(rt); J[9] = w; J[10] = _u.y; J[11] = _w.y;
+      if (this.see > 0) {      // … and what the player sees of it: how much of the forearm points away from him; where elbow and wrist are in his picture, up and to the outside
+        const e = this.eye, t = this.top, s = _c.crossVectors(e, t).multiplyScalar(sg); J[14] = this.see * (0.35 + 0.65 * w); J[15] = (d - x) / LB * dir.dot(e); J[16] = -h / LB * _u.dot(e); J[17] = -h / LB * _w.dot(e); J[18] = x / LA * dir.dot(t); J[19] = r * _u.dot(t); J[20] = r * _w.dot(t); J[21] = x / LA * dir.dot(s); J[22] = r * _u.dot(s); J[23] = r * _w.dot(s); J[24] = this.low * w; J[25] = d / LA * dir.dot(t); J[26] = d / LA * dir.dot(s);
+      } else J[14] = J[24] = 0;
       if (k < 0) way = Math.atan2(last.dot(_w), last.dot(_u)); else if (k < 2) way = this._round(J, last.dot(_u), last.dot(_w), T); _u.multiplyScalar(Math.cos(way)).addScaledVector(_w, Math.sin(way));
       M.copy(A).addScaledVector(dir, x).addScaledVector(_u, h); f.copy(E).sub(M).normalize();
     }
@@ -262,13 +270,15 @@ export class RiderRig {
     const head = this.bones.head; head.updateWorldMatrix(true, false);
     const first = this.tail[0]; first.updateWorldMatrix(true, false);
     const root = _a.setFromMatrixPosition(first.matrixWorld), T = this.tl, h = Math.min(dt, 1 / 30);
+    const was = this._tailAt || (this._tailAt = V()); if (!this.tailReady) was.copy(root); _c.copy(root).sub(was); was.copy(root); const calm = Math.pow(0.93, h * 60), on = dt > 1e-4, go = on && this.tailReady ? Math.min(dt / (this._tailH || dt), 6) : 1; if (on) this._tailH = dt;      // it swings out against the head it hangs on, not against the street; pictures come in uneven steps: its way is measured by the time (it was thrown over the helmet by every short picture after a long one)
     for (let i = 0; i < T.length; i++) {
       const t = T[i]; if (!this.tailReady) { t.p.copy(root).add(_b.set(-0.3, -1, 0).normalize().multiplyScalar(t.r.len * (i + 1))); t.o.copy(t.p); }
-      _b.copy(t.p).sub(t.o).multiplyScalar(0.985); t.o.copy(t.p); t.p.add(_b); t.p.y -= 9.8 * h * h; if (wind) t.p.addScaledVector(wind, h * h);
+      if (!on) { t.p.add(_c); t.o.add(_c); continue; }
+      _b.copy(t.p).sub(t.o).multiplyScalar(go).sub(_c).multiplyScalar(calm).add(_c); t.o.copy(t.p); t.p.add(_b); t.p.y -= 9.8 * h * h; if (wind) t.p.addScaledVector(wind, h * h * AIR[Math.min(i, 3)]);
     }
     this.tailReady = true;
     const hc = _d.setFromMatrixPosition(this.anchor.headCenter ? this.anchor.headCenter.matrixWorld : head.matrixWorld);
-    for (let k = 0; k < 4; k++) for (let i = 0; i < T.length; i++) {
+    for (let k = 0; k < 4; k++) { for (let i = 0; i < T.length; i++) {
       const t = T[i], prev = i ? T[i - 1].p : root;
       if (i) {                                                         // hair does not kink: at most 50° from one piece to the next, the rest of the bend goes on along the braid
         const a = i > 1 ? T[i - 2].p : root, c = t.p, x = prev.x - (a.x + c.x) / 2, y = prev.y - (a.y + c.y) / 2, z = prev.z - (a.z + c.z) / 2, s = Math.sqrt(x * x + y * y + z * z), most = 0.21 * (t.r.len + T[i - 1].r.len);
@@ -277,7 +287,7 @@ export class RiderRig {
       _b.copy(t.p).sub(prev); const d = _b.length() || 1e-6; t.p.copy(prev).addScaledVector(_b, t.r.len / d);
       _e.copy(t.p).sub(hc); if (_e.lengthSq() < 0.0225) t.p.copy(hc).addScaledVector(_e.normalize(), 0.15);
       if (this.floor) t.p.y = Math.max(t.p.y, this.floor(t.p.x, t.p.y) + 0.02);      // in a fall the braid lies on the ground
-    }
+    } this.tailGuard?.(T, root, k, on && k === 3, on ? h : 0); }                       // out of the back plate and the neck brace (bodygear.js)
     // Every piece goes on from the one before it by the shortest way: no twist, a braid that points straight back is not wrung
     head.getWorldQuaternion(_qa); _qb.copy(this.rest.head.q).invert().premultiply(_qa);
     for (let i = 0; i < T.length; i++) {
@@ -298,7 +308,11 @@ function armatureInverse(arm, root) {
 const _c2 = new Float64Array(2), _s2 = new Float64Array(2), _o2 = new Float64Array(2);
 function strain(J, n, C, S, out) { const lu = J[12], lw = J[13]; for (let i = 0; i < n; i++) { const c = C[i], s = S[i];
   const g = J[0] + J[1] * c + J[2] * s, b = J[3] + J[4] * c + J[5] * s - 0.12, r = 0.12 - J[6] - J[7] * c - J[8] * s, o = g < SIDEWAYS[0] + 0.1 ? SIDEWAYS[0] + 0.1 - g : g > SIDEWAYS[1] - 0.1 ? g - SIDEWAYS[1] + 0.1 : 0;
-  out[i] = 1 - c + J[9] * 70 * o * o + (b > 0 ? 9 * b * b : 0) + (r > 0 ? 14 * r * r : 0) + 0.12 * (1 - c * lu - s * lw) - UPWARDS * J[9] * (J[10] * c + J[11] * s); }
+  out[i] = 1 - c + J[9] * 70 * o * o + (b > 0 ? 9 * b * b : 0) + (r > 0 ? 14 * r * r : 0) + 0.12 * (1 - c * lu - s * lw) - UPWARDS * (J[9] - J[24]) * (J[10] * c + J[11] * s);
+  if (J[14] > 0) {      // a forearm that points away from the player is a stump on his screen, a fist right behind the elbow is no hand, and with the elbow at the height of the shoulder he looks like a scarecrow
+    const q = Math.abs(J[15] + J[16] * c + J[17] * s) - FORE, h = J[18] + J[19] * c + J[20] * s, z = J[21] + J[22] * c + J[23] * s, k = clamp((h * J[25] + z * J[26]) / (h * h + z * z + 1e-6), 0, 1), v = CLEAR - Math.hypot(J[25] - k * h, J[26] - k * z), y = h + SINK;
+    out[i] += J[14] * ((q > 0 ? 300 * q * q : 0) + (v > 0 ? 30 * v * v : 0)) + (y > 0 ? J[24] * 20 * y * y : 0);
+  } }
 }
 const lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const _e1 = new THREE.Euler();

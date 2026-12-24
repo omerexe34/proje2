@@ -2,6 +2,7 @@
 
     PY=<python with numpy, scipy, PIL, numba>
     $PY tools/blender/gear_elbow.py rider kaan      # (each rider once, needs the caches of rider_a.py) the pads on this rider's arm → cache part_elbow
+    $PY tools/blender/gear_elbow.py hug [in.glb] [out.glb]   # after `join`, and whenever arms or sleeves of a rider have changed: both ends of every pad close round the arm
     $PY tools/blender/gear_elbow.py join [out.glb]  # puts the 16 nodes elbow_<kind>_<R|L>__<rider> and their picture into the kit; everything else in the file stays as it is
 
 Drawn in the coordinates of the arm: u = millimetres round it (0 = the point of the elbow, seen from behind), v = millimetres along it (0 = elbow, towards the hand positive). One height map for shape, relief and shade, so
@@ -179,7 +180,49 @@ def join(path):
     print(path, len(b) // 1024, '->', (28 + len(js) + len(blob)) // 1024, 'KB', {k: len(v) // 1024 for k, v in img.items()}, 'triangles', {k: len(part[k]['T']) for k in KINDS})
 
 
+# ------------------------------------------------------------------------------------------------------------------- hug
+SKIN, SLEEVE, NARROW = 0.8, dict(baran=4.5), dict(kaan=1.2)                     # mm between arm and outer edge of a rim; a loose sleeve below the upper rim needs more; Kaan's sleeve is drawn in by the game
+
+
+LONGER = dict(defne=93.0)          # mm from the elbow to the lower rim: just past the wide orange band of her under-sleeve (64 to 91), before the thin ring (96)
+
+
+def hug(inp, out):
+    """Both ends of every pad lie close round the arm (they stood off like the rim of a bucket). Places and normals are changed in the file itself, everything else stays as it is."""
+    from gear_body_base import rider, unit
+    b = bytearray(open(inp, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(bytes(b[20:20 + n])); o0 = 28 + n
+    def arr(i, c): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; t, m = {5126: ('<f4', 4), 5121: ('u1', 1), 5123: ('<u2', 2), 5125: ('<u4', 4)}[a['componentType']]; return np.ndarray((a['count'], c), t, b, o0 + v.get('byteOffset', 0) + a.get('byteOffset', 0), (v.get('byteStride') or m * c, m))
+    A = np.arange(0, 360, 5.0)
+    for m in j['meshes']:
+        if not m['name'].startswith('elbow_'): continue
+        item, who = m['name'].split('__'); sd = item[-1]; R = rider(who); J = {k: v / 1000 for k, v in R.J.items()}; p = m['primitives'][0]; at = p['attributes']; P, N = arr(at['POSITION'], 3), arr(at['NORMAL'], 3); top = arr(at['COLOR_0'], 4)[:, 3] > 127; F = arr(p['indices'], 1).reshape(-1, 3).astype(int); X = P.astype(float).copy(); note = []
+        for end, bone in (('top', 'upperArm'), ('low', 'hand')):
+            B = J['foreArm' + sd]; u = unit(J[bone + sd] - B); e = np.array([1.0, 0, 0]); e = unit(e - u * (e @ u)); w = np.cross(u, e)
+            def cyl(Q): q = Q - B; v = q @ u; d = q - v[:, None] * u; r = np.linalg.norm(d, axis=1); return v, np.degrees(np.arctan2(d @ w, d @ e)) % 360, r, d / np.maximum(r, 1e-9)[:, None]
+            near = lambda a, x, half: np.abs((a - x + 180) % 360 - 180) < half; ring = lambda f, half: np.array([f(x, half) for x in A])
+            def full(y): k = np.isfinite(y); return np.interp(A, np.r_[A[k] - 360, A[k], A[k] + 360], np.r_[y[k], y[k], y[k]])
+            v, a, r, d = cyl(X); vm = v[top].max(); k = top & (v > vm - .008); now = full(ring(lambda x, h: r[k & near(a, x, h)].max() if (k & near(a, x, h)).any() else np.nan, 8.0)); want = np.full(len(A), np.nan)
+            for part, add in (('Arms', SKIN), ('Jersey', 1.0)):
+                if part not in R.parts: continue
+                g = R.parts[part]; W = sum(g['W'].get(x + sd, np.zeros(len(g['P']))) for x in ('upperArm', 'foreArm', 'hand')); T = (g['P'] / 1000)[g['F'][(W > .4)[g['F']].all(1)]]; Q = np.vstack([(T[:, 0] * i + T[:, 1] * l + T[:, 2] * (4 - i - l)) / 4 for i in range(5) for l in range(5 - i)]); sv, sa, sr, _ = cyl(Q); q = (sv > vm - .008) & (sv < vm + .004)
+                got = ring(lambda x, h: np.percentile(sr[q & near(sa, x, h)], 70) if (q & near(sa, x, h)).sum() > 2 else np.nan, 7.0) + add / 1000
+                if part == 'Arms': want = got + (SLEEVE.get(who, 0) / 1000 if end == 'top' else 0)
+                elif who in ('defne', 'deniz'): want = np.fmax(want, np.where(got < want + .006, got, np.nan))          # a short sleeve that reaches the rim lies below it
+            want = now - NARROW.get(who, 0) / 1000 if not np.isfinite(want).any() else np.minimum(now, full(want)); c = np.exp(-.5 * (np.arange(-6, 7) * 5 / 11.0) ** 2); want = np.convolve(np.r_[want[-6:], want, want[:6]], c / c.sum(), 'valid')
+            less = np.interp(a, np.r_[A, 360], np.r_[now - want, (now - want)[0]]); rim = np.interp(a, np.r_[A, 360], np.r_[now, now[0]]); f = step(vm - .044, vm - .007, v); deep = np.where(~top & (r < rim - .0022), .0035, 0) * step(vm - .016, vm - .006, v); X -= d * np.maximum(less * f + deep, 0)[:, None] * (v > 0)[:, None]; note.append(f'{end} {now.mean() * 1000:.1f} -> {want.mean() * 1000:.1f}')
+            if end == 'low' and who in LONGER:                                      # the rim lies on a coloured band of the sleeve and left a frayed remainder of it to be seen
+                edge = full(ring(lambda x, h: v[top & near(a, x, h)].max(), 12.0)); more = np.interp(a, np.r_[A, 360], np.r_[LONGER[who] / 1000 - edge, LONGER[who] / 1000 - edge[0]]); X += u * (np.maximum(more, 0) * step(vm - .055, vm - .020, v) * (v > 0))[:, None]; note.append(f'longer {np.maximum(LONGER[who] - edge * 1000, 0).mean():.1f}')
+        key = np.unique(np.round(np.c_[P * 2e4, N * 40]).astype(np.int64), axis=0, return_inverse=True)[1].ravel(); G = []
+        for Q in (P.astype(float), X):                                          # the light follows: every normal turns as far as the surface round its point has turned
+            fn = np.cross(Q[F[:, 1]] - Q[F[:, 0]], Q[F[:, 2]] - Q[F[:, 0]]); g = np.zeros((key.max() + 1, 3)); [np.add.at(g, key[F[:, i]], fn) for i in range(3)]; G.append(unit(g)[key])
+        x, y = G; c = np.sum(x * y, 1, keepdims=True); h = np.cross(x, y); n1 = N + np.cross(h, N) + np.cross(h, np.cross(h, N)) / np.maximum(1 + c, .2); N[:] = np.where(c > .2, unit(n1), N); P[:] = X; q = j['accessors'][at['POSITION']]; q['min'], q['max'] = [float(x) for x in P.min(0)], [float(x) for x in P.max(0)]; print(m['name'], '  '.join(note), flush=True)
+    js = json.dumps(j, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); body = bytes(b[o0:])
+    with open(out + '.part', 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(body)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(body), b'BIN\0') + body)
+    os.replace(out + '.part', out); print(out, os.path.getsize(out))
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'rider': on_rider(sys.argv[2])
+    elif sys.argv[1] == 'hug': K_ = os.path.join(ROOT, 'assets', 'models', 'gear_body.glb'); hug(sys.argv[2] if len(sys.argv) > 2 else K_, sys.argv[3] if len(sys.argv) > 3 else K_)
     elif sys.argv[1] == 'join': join(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'assets', 'models', 'gear_body.glb'))
     else: p = picture(); Image.fromarray(np.vstack([np.hstack([(p[k][1] * 255).astype(np.uint8), (np.dstack([p[k][2][..., 0]] * 3) * 255).astype(np.uint8)]) for k in KINDS])).save(sys.argv[2])

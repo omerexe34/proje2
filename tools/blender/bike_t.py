@@ -452,7 +452,7 @@ R_U2, R_J, GAP = .0205, .0261, .0016                 # half height of the bar at
 FULL_S = smooth_line([(.06, 1.75), (-.02, 1.75), (-.255, 1.60), (-.330, 1.0), (-.50, 1.0)], .03)        # the outer faces are fuller than the inner ones, which have to leave room for tyre and chain
 FULL_C = smooth_line([(.03, 1.0), (-.080, 1.0), (-.125, 1.65), (-.300, 1.60), (-.350, 1.15), (-.42, 1.15)], .04)
 R_L1, R_L2 = .0175, .0170                            # eyes of the chain stay
-E1 = cm(15.35, 13.95)                                 # middle of the front end of the rocker (its bolt U1 sits beside it, out of sight)
+E1 = U1.copy()                                        # middle of the front end of the rocker: a round eye about its bolt
 
 
 def bar_shape():
@@ -604,6 +604,16 @@ def high(s, p):
     a, b, c = (s.X[:, k] for k in range(3)); v0, v1, v2 = b[:, :2] - a[:, :2], c[:, :2] - a[:, :2], np.asarray(p)[:2] - a[:, :2]; d = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; d = np.where(np.abs(d) < 1e-14, 1e-14, d); u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / d; w = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / d; k = (u > -1e-6) & (w > -1e-6) & (u + w < 1 + 1e-6); return float((a[k, 2] + (b[k, 2] - a[k, 2]) * u[k] + (c[k, 2] - a[k, 2]) * w[k]).max())
 
 
+def lug_front():
+    """In the colour of the frame: the seat of the rocker on the down tube, a cone that ends just below the eye."""
+    z = on_skin(*U1)[0][2]; return pair(lathe([(.0216, z - .0070), (.0186, max(z + .0008, .0236)), (.0170, .0268), (.0160, .0275), (.0104, .0276)], 26, (*U1, 0), angle=40))
+
+
+def g_eye_caps():
+    """The front eye of the rocker from outside: race of the bearing, its cap, and the head of the bolt."""
+    h = high(ROCKER(1), (*U1, .0128)); return pair(cat([ring_on(U1, h - .0030, h + .0020, .0152, 24, col='#8f9298', hole=.74), fin(lathe([(.0118, h - .0010), (.0118, h + .0026), (.0106, h + .0038), (.0070, h + .0038), (.0066, h + .0026)], 20, (*U1, 0), angle=30), 'Ano', '#1c1d20'), fin(bolt((*U1, h + .0024), (0, 0, 1), .0064, .0026, segs=12, tint='#c9ccd1'), 'Metal')]))
+
+
 def g_link_metal(): return pair(cap_on(L1, high(CHAINSTAY(1), (*L1, .0112)), .0118))
 def g_arm_metal(): return pair(cat([cap_on(L2, high(SEATSTAY(1), (*L2, .0095)), .0100), fin(lathe([(.0166, .0880), (.0166, .0904), (.0158, .0912), (.0120, .0912)], 20, (*A, 0), angle=30), 'Ano', '#26282c')]))
 
@@ -649,11 +659,11 @@ def top_of(shape, x):
 
 
 def g_swing_lines():
-    """Rear brake hose from the caliper into the seat stay; shift cable from the dropout to the derailleur."""
-    M3, o = B.CAL_R; cal = lambda x, y, z: tuple(M3 @ np.array([x, y, z]) + o); H = B.DER_H; sh_ = bar_shape(); up = lambda x, h: (x, top_of(sh_, x) + h, -float(ZS(x)))
-    br = catm([up(-.2360, -.0050), up(-.2450, .0008), up(-.2620, .0060), up(-.2900, .0120), up(-.3150, .0180), cal(.0560, .0225, -.0080), cal(.0365, .0216, -.0078)], 3); g2 = lathe([(0, -.0040), (.0050, -.0040), (.0056, .0010), (.0047, .0026), (.0027, .0032)], 10, br[2], br[4] - br[1], angle=40)
-    sh = catm([(-.3985, -.0060, .0846), (-.4035, -.0170, .0868), (-.4150, -.0290, .0905), (-.4330, -.0345, .0935), (-.4500, -.0330, .0945), (H[0] - .0140, H[1] - .0110, .0945)], 3); fer = lathe([(.0033, 0), (.0033, .010), (.0024, .0115)], 8, sh[-1], sh[-1] - sh[-2]); g1 = lathe([(0, -.0040), (.0050, -.0040), (.0056, .0014), (.0046, .0028), (.0026, .0034)], 10, sh[1], sh[2] - sh[0], angle=40)
-    return cat([sweep(sh, .0024, 6, angle=100), sweep(br, .0027, 6, caps=False, angle=100), g1, g2, B.fitting(cal(*B.CAL_IN), M3 @ np.array([1.0, 0, 0])), fer])
+    """Rear brake hose from the caliper along the seat stay into it; shift cable from the dropout to the derailleur."""
+    sh_ = bar_shape(); top = lambda x: np.array([x, top_of(sh_, x), -float(ZS(x))])
+    def crown(x): a, b = top(x - .006), top(x + .006); d = b - a; n = np.array([-d[1], d[0], 0]); return top(x), n / np.linalg.norm(n)
+    sh = catm([(-.3985, -.0060, .0846), (-.4035, -.0095, .0872), (-.4130, -.0118, .0925), (-.4270, -.0095, .0968), (-.4470, -.0055, .0988), *B.shift_loop()], 3); g1 = lathe([(0, -.0040), (.0050, -.0040), (.0056, .0014), (.0046, .0028), (.0026, .0034)], 10, sh[1], sh[2] - sh[0], angle=40)
+    return cat([sweep(sh, .0024, 6, angle=100).tint('#18191b'), g1.tint('#1f2022'), B.rear_line(-14, crown, -.2640, -.2460, -.2200)])
 
 
 # ---- chain guide: one arm up to a small slider, a skid plate below the ring
@@ -771,13 +781,16 @@ def adopt(whole=False):
 WEAVE = .0104; TILE = 72 * WEAVE
 
 
+LEAN = math.tan(math.radians(5.0))                       # as on the other varnished frames: the shading normals of the sides look down a little, so that they mirror the floor and not the windows of a room, and the colour stays deep
+
+
 def paint(s, colour=0, axes=()):
     """Soup -> Geo with uvs that run along the nearest of the axes. colour: 0..3 or one number per triangle."""
     X = s.X.copy(); c = np.broadcast_to(np.asarray(colour, int), (len(X),)); q = X[..., 6:8]; axes = axes or [Ln(V2(0, 0), V2(1, 0))]; m = q.mean(1); near = lambda l, s_, t_: np.hypot(t_, s_ - np.clip(s_, 0, l.len)) if hasattr(l, 'len') else np.abs(t_); w = np.argmin([near(l, *l.of(m)) for l in axes], 0)
     uv = np.stack([np.stack(l.of(q.reshape(-1, 2)), 1).reshape(-1, 3, 2) for l in axes])[w, np.arange(len(X))]; u, v = uv[..., 0] / TILE, uv[..., 1] / TILE + (c[:, None] + .5) / 4; q = WEAVE / TILE; e = .006; u -= np.floor(u.min(1))[:, None]; u -= (np.ceil(np.maximum(u.max(1) - 1, 0) / q - 1e-6) * q)[:, None]                      # neighbours keep the same uvs, so they share their corners
     v += (np.ceil(np.maximum(c / 4 + e - v.min(1), 0) / q) * q)[:, None]; v -= (np.ceil(np.maximum(v.max(1) - (c + 1) / 4 + e, 0) / q) * q)[:, None]
     if (v.min(1) < c / 4).any() or u.min() < -1e-9: raise SystemExit('paint: a triangle is larger than its band')
-    u = np.clip(u, 0, 1); return Geo(X[..., :3].reshape(-1, 3).copy(), np.arange(len(X) * 3).reshape(-1, 3), X[..., 3:6].copy(), np.stack([u, v], -1))
+    u = np.clip(u, 0, 1); N = X[..., 3:6].copy(); N[..., 1] -= LEAN * np.abs(N[..., 2]); N /= np.linalg.norm(N, axis=-1, keepdims=True); return Geo(X[..., :3].reshape(-1, 3).copy(), np.arange(len(X) * 3).reshape(-1, 3), N, np.stack([u, v], -1))
 
 
 def solid(g, c=0):
@@ -875,7 +888,7 @@ def d_post():
 # Assembly
 # ======================================================================================================================
 def p_frame():
-    yield 'Frame', 'PAINT_Frame', cat([front_paint(), *[paint(TAB(s)) for s in (1, -1)]])
+    yield 'Frame', 'PAINT_Frame', cat([front_paint(), solid(lug_front()), *[paint(TAB(s)) for s in (1, -1)]])
     yield 'Frame', 'Ano', g_frame_metal()
     yield 'Frame', 'PAINT_Accent', g_frame_accent()
     yield 'Frame', 'Black', g_frame_black().tint(B.BLK)
@@ -892,7 +905,7 @@ def p_linkage():
     ax = [thru(cm(-34, -2.2), cm(-8, -1.0))]; yield 'Link', 'PAINT_Frame', cat([*[paint(CHAIN_SKIN(s).pick(~under(CHAIN_SKIN(s))), 0, ax) for s in (1, -1)], solid(g_yoke()[0])])
     yield 'Link', 'Ano', g_link_metal()
     yield 'Rocker', 'PAINT_Frame', cat([paint(f(s), 0, [thru(U2_, E1)]) for f in (ROCKER, LUG) for s in (1, -1)])
-    yield 'Rocker', 'Ano', pair(ring_on(K, .0138, .0232, .0132)).tint('#17181a')
+    yield 'Rocker', 'Ano', cat([pair(ring_on(K, .0138, .0232, .0112)), g_eye_caps()])
 
 
 def p_shock():
@@ -1000,12 +1013,12 @@ def main():
     tmp = os.path.join(B.CACHE, 'tex_t'); os.makedirs(tmp, exist_ok=True); tex = {}; f = lambda n: os.path.join(tmp, n + '.webp'); BC = 'baseColorTexture'; tex['PAINT_Frame'] = {BC: B.save_mask(bands(), f('PAINT_Frame'))}; k = ('ForkLower', 'PAINT_Fork')
     if k in bucket: _, M_ = B.fork_paint([bucket[k]]); tex['PAINT_Fork'] = {BC: B.save_mask(M_, f('PAINT_Fork'))}
     if any(k[1] == 'PAINT_Rim' for k in bucket): tex['PAINT_Rim'] = {BC: B.save_mask(B.rim_mask(), f('PAINT_Rim'))}
-    base, orm, nor, alpha = B.parts_images(); tex['Parts'] = tex['Rotor'] = {BC: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_mask(orm, f('Parts_orm')), 'normalTexture': B.save_mask(nor, f('Parts_normal'))}
+    base, orm, nor, alpha = B.parts_images(); tex['Parts'] = tex['Rotor'] = {BC: B.save_color(base, f('Parts'), 92, alpha), 'metallicRoughnessTexture': B.save_steps(orm, f('Parts_orm'), 3), 'normalTexture': B.save_steps(nor, f('Parts_normal'), 4, 128)}
     if any(k[1] == 'Plate' for k in bucket):
         from PIL import Image
         Image.fromarray(np.round(B.plate_image() * 255).astype(np.uint8), 'RGBA').save(f('Plate'), lossless=True, quality=100, method=6, exact=True); tex['Plate'] = {BC: f('Plate')}
     for k in sorted(bucket): print('   ', k, bucket[k].tris)
-    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
+    B.write_glb(a.out, bucket, tex, B.chain_instances() if 'drivetrain' in a.parts else None, marks=lambda n, m, uv: (m == 'PAINT_Frame') & (uv[:, 1] > .2501)); print('    textures KB:', {os.path.basename(v)[:-5]: os.path.getsize(v) // 1024 for t in tex.values() for v in t.values()})
 
 
 if __name__ == '__main__': main()

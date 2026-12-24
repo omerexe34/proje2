@@ -7,6 +7,7 @@ import { bytes } from '../core/bytes.js';
 import { rng, lerp, clamp01 } from '../core/math.js';
 import { Skins, SKIN, SKIN_VD, SKIN_V, SKIN_FD, SKIN_F } from './skin.js';
 import { remember } from './simple.js';
+import LIGHT from './lighter.js';
 
 const VS = /* glsl */`
 #ifdef MOVE
@@ -199,7 +200,7 @@ let simp = null; export const simplifier = () => simp || (simp = import('three/a
 // err: how far (m) a wall may move, keep: share of the triangles that stay in any case (thin things like a lamp post would be gone otherwise), bars: so many at the end of the list are bars of a
 // railing or a window and stay as they are (tools/bake/lighter.py puts them there): they have no thickness to give away, every railing was gone from 14 m on
 function simpler(S, g, err, uvw = 1.5, keep = 0, joins = false, bars = 0) {
-  const I = g.index.array, P = g.attributes.position.array, U = g.attributes.uv; if (!U || I.length < 900) return null; const n = P.length / 3, uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = U.array[i] / 65535;
+  const I = g.index.array, P = g.attributes.position.array, U = g.attributes.uv; if (!U || !err || I.length < 900) return null; const n = P.length / 3, uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = U.array[i] / 65535;
   const m = I.length - bars * 3; let [J] = S.simplifyWithAttributes(new Uint32Array(m < I.length ? I.subarray(0, m) : I), P, 3, uv, 2, [uvw, uvw], null, Math.round(I.length * keep / 3) * 3, err, joins ? ['ErrorAbsolute', 'LockBorder'] : ['ErrorAbsolute', 'Prune']); if (!J.length || J.length + bars * 3 > I.length * 0.8) return null; if (bars) { const K = new Uint32Array(J.length + bars * 3); K.set(J); K.set(I.subarray(m), J.length); J = K; } const r = new THREE.BufferGeometry(); for (const k in g.attributes) r.setAttribute(k, g.attributes[k]); r.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(J) : J, 1)); return r;
 }
 
@@ -232,7 +233,12 @@ const heavy = (M) => fine(M) && !!M.far && M.parts.reduce((n, p) => n + p.geomet
 const BOX = /^container_\d/;
 
 // Lines with lamps, flags or washing: at 7 … 12 cm the lamps were gone and the cable was a broad black ribbon between the few points that were left
-const wire = (M) => /^(cross|hang)$/.test(M.kind);
+const wire = (M) => /^(cross|hang|hanging)$/.test(M.kind);
+// How far (m) a corner may lie from where it was: about two points of a phone's screen at the place where the lighter version takes over (1 mm for each metre there). At 7 to 12 cm for everything the fruit was
+// gone from the crates, the simits from the cart, cars had holes for lamps and the cloth of a barrier showed its back through its front. Whole houses, trees and hills may lose more: nothing on them is that small
+const BIG = /^(house|large|low|shops|far|tree|plant|hedge|tunnel|gate|quay)$/;
+
+const some = (base, work) => { const r = base.map((p) => work(p)); return r.some((g) => g) ? r.map((g, i) => (g ? { geometry: g, material: base[i].material } : base[i])) : null; };
 
 // After 10 ms of work the page gets a moment: the loading bar moves and touches are answered
 let busy = 0; export const breath = async () => { if (performance.now() - busy < 10) return; await new Promise((r) => setTimeout(r)); busy = performance.now(); };
@@ -240,7 +246,7 @@ let busy = 0; export const breath = async () => { if (performance.now() - busy <
 const OVER = /^(checkpoint_gate|start_gate|finish_arch|lamp_|bulbs_|gantry)|_cross$/, WHOLE = /^(checkpoint_gate|start_gate|finish_arch)|_cross$/;      // (WHOLE: these dissolve as a whole)
 // One model of a kit: { name, parts: [{ geometry, material }], w, h, d, x0, … extras }
 export class Kits {
-  constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07, coarse = null /* { kind: err } */ } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.coarse = coarse; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; this.sun = new THREE.Vector3(0.5, 0.7, 0.5); this.skins = Skins.load(stage.q).then((s) => { if (s) stage.renderer.initTexture(SKIN.uSkin.value); return (this.skins2 = s); }); }
+  constructor(stage, { base = 'assets/models/', dim = {}, err = 0.07, coarse = null /* { kind: err } */, near = 26 } = {}) { this.stage = stage; this.dim = dim; this.err = err; this.coarse = coarse; this.thin = near * 0.001; this.base = base; this.models = new Map(); this.mats = new Map(); this.missing = new Set(); this.late = []; this.sun = new THREE.Vector3(0.5, 0.7, 0.5); this.skins = Skins.load(stage.q).then((s) => { if (s) stage.renderer.initTexture(SKIN.uSkin.value); return (this.skins2 = s); }); }
   async load(name) {
     let g; try { g = await loadGLB(name.includes('/') ? name : `${this.base}kit_${name}.glb`, true); } catch (e) { console.warn(`kit ${name}: ${e.message}`); (this.failed = this.failed || []).push(name); return false; } const q = this.stage.q, trim = await trims(), skins = await this.skins, kit = 'kit_' + name.replace(/^.*\/|\.glb$/g, ''); g.scene.updateMatrixWorld(true);
     for (const { o, key: at } of partsOf(g.scene)) {
@@ -254,12 +260,28 @@ export class Kits {
       if (near) { const k = key + 's'; if (!this.mats.has(k)) this.mats.set(k, bakedMaterial(src.map, { ...as, skin: true })); (M.skin = M.skin || [])[M.parts.length] = { geometry: near, material: this.mats.get(k) }; if (both) this.mats.get(k).side = THREE.DoubleSide; }
       M.parts.push({ geometry: geo, material: this.mats.get(key) });
     }
-    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) { await breath(); if (M.kind === 'crowd') { folks(S, M); continue; } if (M.kind === 'low') { M.far = M.parts; continue; } /* the lower quarter: light enough as it is, up to 40 m; from there on boxes */ const far = M.parts.map((p) => ({ geometry: simpler(S, p.geometry, wire(M) ? 0.006 : fine(M) ? Math.min(this.err, 0.035) : this.coarse?.[M.kind] || this.err, 1.5, 0, M.kind === 'gate' /* the rings of a tunnel stand edge to edge */, M.bars), material: p.material })); if (far.some((p) => p.geometry)) M.far = far.map((p, i) => (p.geometry ? p : M.parts[i])); if (M.kind === 'tunnel') M.far = M.parts; /* its pieces stand end to end around the rider: a simplified one opens cracks at the joints */ if (BOX.test(M.name)) M.allround = true; if (M.top || M.surf || M.lip) { if (heavy(M)) { await breath(); const m = M.far.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, 0.07, 1.5, 0, false, p.geometry.index.count > M.bars * 6 ? M.bars : 0), material: p.material })); M.close = true; M.step = 1.3; if (m.some((p) => p.geometry)) M.mini = m.map((p, i) => (p.geometry ? p : M.far[i])); }
-      // roofs still far ahead, one behind the other above the town, were a sixth of all triangles for a few points each: from ROOF metres on much simpler ones, only the railings stay as they are
-      if (M.kind === 'roof' && M.far) { await breath(); const l = M.mini || M.far, m = l.map((p) => ({ geometry: p.material.defines.CUT ? null : simpler(S, p.geometry, 0.2, 0.3, 0, false, p.geometry.index.count > M.bars * 6 ? M.bars : 0), material: p.material })); if (m.some((p) => p.geometry)) { M.boxed = m.map((p, i) => (p.geometry ? p : l[i])); M.boxAt = M.boxLow = ROOF; M.single = true; } }
-      continue; } /* what is ridden on must not lose its boards */ if (M.kind === 'low') continue; /* the lower quarter: one light version, then boxes */ await breath(); const base = M.far || M.parts, mini = base.map((p) => ({ geometry: p.material.defines.CUT ? null : M.kind === 'house' || M.kind === 'large' ? simpler(S, p.geometry, 0.28, 0.3) /* a coarser one tears walls and drops window panes; from further on they are boxes */ : simpler(S, p.geometry, wire(M) ? 0.02 : q.lod <= 0.5 ? 0.4 : q.post ? 0.12 : 0.15, 0.22, q.lod <= 0.5 ? 0.1 : q.post ? 0.3 : 0.2), material: p.material })); if (mini.some((p) => p.geometry)) M.mini = mini.map((p, i) => (p.geometry ? p : base[i])); }
+    (this.files = this.files || []).push(name.includes('/') ? name : `${this.base}kit_${name}.glb`); const t0 = performance.now(), S = await simplifier(); if (S) for (const M of this.models.values()) if (M.src === g.scene) await this.lighten(S, M);
     Kits.ms = (Kits.ms || 0) + performance.now() - t0; return true;
   }
+  // The lighter versions of a model. share: how much of the usual error each of them may use (lighter.js): the second one, the third one, the one of roofs still far ahead
+  async lighten(S, M, share = LIGHT[`${M.kit}/${M.name}`] || []) {
+    await breath(); if (M.kind === 'crowd') return folks(S, M); if (M.kind === 'low') { M.far = M.parts; return; }      // (the lower quarter: light enough as it is, up to 40 m; from there on boxes)
+    M.far = this.second(S, M, share[0]); if (M.kind === 'tunnel') M.far = M.parts;      // its pieces stand end to end around the rider: a simplified one opens cracks at the joints
+    if (BOX.test(M.name)) M.allround = true; await breath();
+    if (M.top || M.surf || M.lip) {      // what is ridden on must not lose its boards
+      if (heavy(M)) { M.close = true; M.step = 1.3; M.mini = this.third(S, M, M.far, share[1]); await breath(); }
+      if (M.kind === 'roof' && M.far && (M.boxed = this.roof(S, M, M.mini || M.far, share[2]))) { M.boxAt = M.boxLow = ROOF; M.single = true; }
+    } else M.mini = this.third(S, M, M.far || M.parts, share[1]);
+  }
+  // → the parts of a version, or nothing if there is none that is lighter
+  second(S, M, f = 1) { return some(M.parts, (p) => simpler(S, p.geometry, f * (wire(M) ? 0.006 : fine(M) ? Math.min(this.err, 0.035) : this.coarse?.[M.kind] || (BIG.test(M.kind) ? this.err : this.thin)), 1.5, 0, M.kind === 'gate' /* the rings of a tunnel stand edge to edge */, M.bars)); }
+  third(S, M, base, f = 1) {
+    if (M.top || M.surf || M.lip) return some(base, (p) => (p.material.defines.CUT ? null : simpler(S, p.geometry, f * 0.07, 1.5, 0, false, p.geometry.index.count > M.bars * 6 ? M.bars : 0)));
+    const q = this.stage.q, house = M.kind === 'house' || M.kind === 'large', big = BIG.test(M.kind), e = house ? 0.28 : wire(M) ? 0.02 : big ? (q.lod <= 0.5 ? 0.4 : q.post ? 0.12 : 0.15) : this.thin * 3;      // (a coarser one tears the walls of a house and drops its window panes; from further on houses are boxes)
+    return some(base, (p) => (p.material.defines.CUT ? null : simpler(S, p.geometry, f * e, house ? 0.3 : big ? 0.22 : 0.6, house ? 0 : q.lod <= 0.5 ? 0.1 : q.post ? 0.3 : 0.2)));
+  }
+  // Roofs still far ahead, one behind the other above the town, were a sixth of all triangles for a few points each: from ROOF metres on much simpler ones, only the railings stay as they are
+  roof(S, M, base, f = 1) { return some(base, (p) => (p.material.defines.CUT ? null : simpler(S, p.geometry, f * 0.2, 0.3, 0, false, p.geometry.index.count > M.bars * 6 ? M.bars : 0))); }
   // Far trees as two crossed pictures of themselves, taken once while loading (by paint(), when the pictures of the trees are there): a dozen triangles instead of 2000. `at`: from how far on (× near)
   cards(names, at = 1.5) {
     const L = names.map((n) => this.models.get(n)).filter(Boolean), R = this.stage.renderer; if (!L.length) return; const cw = this.stage.q.tex > 600 ? 256 : 128, ch = cw * 2, cols = 8, rows = Math.ceil(L.length * 2 / cols), W = cols * cw, H = rows * ch, big = Math.max(...L.map((M) => M.h));

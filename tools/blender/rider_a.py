@@ -263,7 +263,13 @@ def bake_trousers(look=None):
             P, gone = out; e = np.sort(np.concatenate([tr.m.Q[~gone][:, [i, (i + 1) % 4]] for i in range(4)]), 1); e, c_ = np.unique(e, axis=0, return_counts=True); e = e[(c_ == 1) & (P[e[:, 0], 2] > J['hips'][2] - .30)]; dg = np.bincount(e.ravel(), minlength=len(P))
             ev = lambda A: np.where((dg > 0)[:, None], .5 * A + .5 * np.stack([np.bincount(e[:, 0], A[e[:, 1], a], len(A)) + np.bincount(e[:, 1], A[e[:, 0], a], len(A)) for a in range(A.shape[1])], 1) / np.maximum(dg, 1)[:, None], A)
             for _ in range(24): P = ev(P); W[:] = ev(W)          # the weights too: otherwise the edge is even at rest and tears into spikes with stretched legs
-            out = P, gone
+            x = lbs(P, W, M); e = np.sort(np.concatenate([tr.m.Q[:, [i, (i + 1) % 4]] for i in range(4)]), 1); l0 = np.linalg.norm(tr.m.V[e[:, 0]] - tr.m.V[e[:, 1]], axis=1)
+            for r_ in range(60):                       # no thorn: a point that was pushed far away from its neighbours comes back to them
+                far_ = np.linalg.norm(x[e[:, 0]] - x[e[:, 1]], axis=1) > np.maximum(2.2 * l0, .024); bad = np.zeros(len(x)); bad[e[far_ & (hs[e].min(1) > -.03)].ravel()] = 1
+                if r_ == 0: log('trousers: thorns', int(bad.sum()))
+                if not bad.any(): break
+                x = x + (mv(x) - x) * bad[:, None]
+            out = unlbs(x, W, M), gone
         if R_.bottom.get('knee'):                       # guards from the garage sit tight over the knee: no fold may stand out further than this below them
             from rider_a_cast import pad_zone
             P, gone = out; z = pad_zone(b, J, P); L_ = P * [1, 0, 1] + np.abs(P) * [0, 1, 0]; d = b.leg(L_.astype(F32)); g = grad(b.leg, L_.astype(F32), 8e-4); g = unit(g) * np.where(P[:, 1:2] < 0, [[1, -1, 1]], [[1, 1, 1]]); log('cloth off the knee, mm', np.round(np.percentile(d[z > 0], [10, 50, 75, 90, 100]) * 1000, 1)); P -= g * (np.maximum(d - R_.bottom['knee'], 0) * step(-.060, .020, z))[:, None]; out = P, gone
