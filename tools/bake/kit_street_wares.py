@@ -322,7 +322,8 @@ def bag(b, x, y, z, r, h, m, seed, tie, lean=(0, 0), n=30, k=20):
     a = np.arange(n) * TAU / n; rows = []; hs = np.linspace(0, 1, k + 1); g = np.random.default_rng(seed); ph = g.uniform(0, 6, 4)
     for t in hs:
         zt = h * t; body = math.sin(min(1.0, (t / .80) * .5 + .30) * math.pi) ** .72 if t < .80 else 0; neck = .13; rr = max(neck, body) if t < .80 else neck; rr = rr if t < .72 else (rr * (1 - S.step(np.array([t], np.float32), .70, .82)[0]) + neck * S.step(np.array([t], np.float32), .70, .82)[0] if t < .84 else neck + (t - .84) * 2.3); g_ = S.step(np.array([t], np.float32), .42, .82)[0]; c = np.column_stack([np.cos(a), np.sin(a), np.full(n, t * 1.6)]); f = fbm((c * 1.1 + seed).astype(np.float32), 1.5, 3, .55, 5) - .5; pl = np.abs(np.sin(a * 6.5 + ph[0] + 1.2 * np.sin(a * 2 + ph[1]))) - .5; q = r * rr * (1 + .50 * f * (1 - g_) + .22 * f * g_ + (.05 + .36 * g_) * pl * (.35 + .65 * g_)); rows.append(np.column_stack([x + np.cos(a) * q + lean[0] * t * t, y + np.sin(a) * q + lean[1] * t * t, z + zt + (0 if t < .84 else .022 * np.sin(a * 5 + ph[2])) - (.0 if t else 0) + r * .10 * f * (t > .15) * (t < .8)]))
-    P.skin(b, rows, m, True, rnd=float(g.random())); i = int(np.argmin(np.abs(hs - .84))); c = rows[i].mean(0); _tube(b, [c + np.array([math.cos(t) * r * .15, math.sin(t) * r * .15, 0]) for t in np.arange(12) * TAU / 12], .0055, tie, 6, closed=True); top = rows[-1].mean(0) - (0, 0, .05); [b.face((rows[-1][(j + 1) % n], rows[-1][j], top), m, ((0, 1), (.1, 1), (.05, .9)), .5, False, 0) for j in range(n)]
+    P.skin(b, rows, m, True, rnd=float(g.random())); low = rows[0][::3]; c = low.mean(0); [b.face((low[(j + 1) % len(low)], low[j], c), m, ((0, 0), (.1, 0), (.05, .05)), .5, False, 0) for j in range(len(low))]          # its underside: on steep streets one looks up at it
+    i = int(np.argmin(np.abs(hs - .84))); c = rows[i].mean(0); _tube(b, [c + np.array([math.cos(t) * r * .15, math.sin(t) * r * .15, 0]) for t in np.arange(12) * TAU / 12], .0055, tie, 6, closed=True); top = rows[-1].mean(0) - (0, 0, .05); [b.face((rows[-1][(j + 1) % n], rows[-1][j], top), m, ((0, 1), (.1, 1), (.05, .9)), .5, False, 0) for j in range(n)]
 
 
 def trash_bags(name='trash_bags', seed=53):
@@ -331,7 +332,7 @@ def trash_bags(name='trash_bags', seed=53):
     with b.at(x=.56, y=-.10, rot=-14):
         w, d, h, t = .185, .145, .27, .004
         for x0, x1, y0, y1 in ((-w, w, -d, -d + t), (-w, w, d - t, d), (-w, -w + t, -d, d), (w - t, w, -d, d)): rbox(b, x0, x1, y0, y1, 0, h, cb, .0012)
-        b.quad((-w, -d, .01), (w, -d, .01), (w, d, .01), (-w, d, .01), cb)
+        b.quad((-w, -d, .01), (w, -d, .01), (w, d, .01), (-w, d, .01), cb); b.quad((-w, d, .002), (w, d, .002), (w, -d, .002), (-w, -d, .002), cb)
         for (px, py), (ex, ey), a in (((-w, -d), (w, -d), 38), ((w, d), (-w, d), 20), ((w, -d), (w, d), 62), ((-w, d), (-w, -d), 48)):
             p, e = np.array((px, py, h)), np.array((ex, ey, h)); L = np.linalg.norm(e - p); o = np.cross((e - p) / L, (0, 0, 1.0)); q = o * math.sin(math.radians(a)) + np.array((0, 0, math.cos(math.radians(a)))); q = q * .125; g = np.cross((e - p) / L, q / .125) * t; b.face((p, e, e + q, p + q), cb, ((0, 0), (L, 0), (L, .12), (0, .12)), .4); b.face((e + g * -1, p - g, p + q - g, e + q - g), cb, ((0, 0), (L, 0), (L, .12), (0, .12)), .6); b.face((p + q, e + q, e + q - g, p + q - g), cb, None, .5)
     with b.at(x=.62, y=-.32, z=.006, rot=24, rx=2): rbox(b, -.21, .21, -.13, .13, 0, .012, cb, .003)

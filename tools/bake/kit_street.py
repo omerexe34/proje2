@@ -115,7 +115,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     if key == 'cross':                                                          # a cord or a pole of 8 m is one long bow in the picture and has one colour: hardly any picture for it, all the more for cloth and flags
         for m in ms:
             for x in m.mats: x.dens = getattr(x, 'dens', .16 if x.name in ('cord', 'buntstring', 'washline', 'cables', 'rope') else .62 if x.name in ('line_pole', 'line_pole_p', 'pole_slab', 'race_frame', 'steel') else 1.0)
-    if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat])
+    if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else 1))
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
         with KP.no_backs(): return bake_many([KP.closed(m) for m in ms], look, w, h, **kw)
