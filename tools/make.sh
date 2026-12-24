@@ -30,6 +30,7 @@ case $what in
   trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
+  each) for j in ${id//+/ }; do bash tools/make.sh ${j//:/ }; done;;      # each flaws:galata:at=356+twins:balat: several jobs one after the other on one machine
   kits) for k in ${id//,/ }; do bash tools/make.sh kit $k "$@"; done;;      # kits street_balat,street_mardin kickers
   plays) for l in ${id//,/ }; do bash tools/make.sh play $l; done;;      # plays balat,liman
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time

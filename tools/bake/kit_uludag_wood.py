@@ -9,7 +9,7 @@ import surf as S
 from kit_street_parts import C, Mat, beam, canvas, glyph, mix, rbox, sc, spline, step, write
 from kit_street_race import CREAM, FAR, INK, NEAR, RED, across, at, bale, deckmat, down, kick, over, pennant, title, top, tyres
 from kit_uludag_rocks import TAU, bark_mat, blades, earth, granite, rings, rockform, trunk_x
-from kit_street_event import Flutter, dens, pennon
+from kit_street_event import Flutter, dens, flag, pennon
 from noise import cells, fbm, rand
 from shape import B
 
@@ -101,7 +101,7 @@ def kicker(name, h, angle, col, seed):
     for s in (-1, 1): tubes(b, (XL * .62, s * 1.30, -.2), (XL * .62, s * 1.30, at(line, XL * .62) + .02), .065, .06, t.pole, t.end, 7); tubes(b, (XL - .16, s * 1.31, -.2), (XL - .16, s * 1.31, h + .10), .072, .065, t.pole, t.end, 7)
     if big: beam(b, (XL * .60, -1.31, .10), (XL - .18, -1.31, h - .22), .05, .07, t.dark)
     feet(b, t, ((XL * .30, -1.30, .20), (XL * .52, -1.42, .14), (XL - .26, -1.50, .22), (XL * .80, -1.45, .17), (XL * .4, 1.36, .22), (XL - .24, 1.48, .2)), seed); blades(b, t.grass, [(XL * .12, -1.24, 0), (XL * .95, -1.42, 0)], 46, .26, seed); blades(b, t.grass, [(XL * .12, 1.24, 0), (XL * .95, 1.42, 0)], 40, .26, seed + 1, (0, .5, 0))
-    fl = P.cloth(name + '_flag', col, CREAM, 'plain', soft=.35); pennant(b, XL - .16, 1.31, h, 1.05, fl, t.pole, t); del a; b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
+    flag(b, XL - .16, 1.31, h, 1.05, pennon(name + '_flag', .58, .33, col, 'mountain', CREAM, None, 1.6), t.pole, Flutter(.58, .33, seed + 2)); del a; b.extras = dict(kind='ramp', top=top(line), surf='wood', lip=round(h, 3), angle=angle, half=1.2); return b
 
 
 def kicker_log_s(): return kicker('kicker_log_s', .62, 17, RED, 131)
