@@ -18,8 +18,31 @@ export function borders(S, ch, su, sv, o) {
     }
   }
 }
+// Where the way tips over, the ground behind it is seen against a line as straight as a ruler. Places of all such brows of a trail (x, how sharply it bends there), for the lane here and for the meadow beside it
+const BROWS = new WeakMap();
+export function brows(T) {
+  let L = BROWS.get(T); if (L) return L; BROWS.set(T, L = []); const S = (x) => T.street(x), bend = (x) => (S(x - 0.7) + S(x + 0.7) - 2 * S(x)) / 0.7;
+  for (let x = T.x0 + 2, last = -9; x < T.finishX + 20; x += 0.1) { if (x - last < 2.2 || bend(x) > -0.13 || Math.abs(S(x + 0.06) - S(x - 0.06)) > 0.2) continue; let best = x, k = 0; for (let y = x; y < x + 1.8; y += 0.05) { const b = bend(y); if (b < k) { k = b; best = y; } } if (k > -1.3) L.push([best, -k]); last = best; x = Math.max(x, best); } return L;
+}
+// Grass that stands on such an edge where grass grows, stones and crumbs that lie on it: the line is broken all along. high(x, z): height of the ground x metres behind X (or before it)
+function fringe(S, ch, sec, o, X, high, s0, su, sv) {
+  const r = rng(Math.round(X * 37) + 11), wide = sec.lanes.length === 3, za = sec.lanes[0].z0, zb = sec.lanes[sec.lanes.length - 1].z1, soil = sec.lanes[wide ? 1 : 0], gp = S._part(ch, 'trailedge', undefined, undefined), so = S._part(ch, soil.tile, soil.feet, soil.tint), green = (z) => { const d = wide ? Math.max(-3.6 - z, z - 1.2) : -1; return d > 0 ? 0.92 : Math.max(0.6 * smoothstep(-0.5, 0, d), o.grass?.(X, z) || 0); };
+  const quad = (p, v, uv, u, c, k = null) => { const n = p.C.length; p.tints.add('own'); S._quad(p, v, uv, u, 0); for (let i = 0; i < 4; i++) { const f = 255 * clamp01(c[i]); p.C[n + 4 * i] = f * (k ? k[0] : 1); p.C[n + 4 * i + 1] = f * (k ? k[1] : 0.955 + 0.045 * c[i]); p.C[n + 4 * i + 2] = f * (k ? k[2] : 0.90 + 0.10 * c[i]); } };
+  if (o.blades) for (let z = za + 0.03; z < zb - 0.02; z += 0.030 + 0.055 * r()) {
+    if (r() > green(z)) continue; const x = -0.34 + 0.46 * r(), y = high(x, z) - 0.012, s = [su(s0 + x), sv(z)], n = 4 + Math.floor(4 * r()), tall = 0.11 + 0.17 * r() ** 1.3;
+    for (let i = 0; i < n; i++) {
+      const w = (r() - 0.5) * 6.28, l = tall * (0.6 + 0.6 * r()), dx = Math.cos(w), dz = Math.sin(w), h = 0.005 + 0.005 * r(), x0 = X + x + (r() - 0.5) * 0.10, z0 = z + (r() - 0.5) * 0.10, up = 0.62 + 0.34 * r(), [u, v] = o.blades[Math.floor(o.blades.length * r())], c = 0.80 + 0.20 * r(), m0 = 0.55 * l, out = 1.15 - up, mx = x0 + m0 * dx * out * 0.7, my = y + m0 * up, mz = z0 + m0 * dz * out * 0.7, ex = x0 + l * dx * out * 1.5, ey = y + l * up * 0.94, ez = z0 + l * dz * out * 1.5;
+      quad(gp, [[x0, y, z0], [mx, my, mz + h], [ex, ey, ez], [mx, my, mz - h]], [[u, v - 0.002], [u + 0.0008, v], [u, v + 0.002], [u - 0.0008, v]], [s, s, s, s], [0.62 * c, c, c, c]);      // (its broad side to the rider: one sees it from behind only)
+    }
+  }
+  // stones that sit in it, larger ones beside the way, and crumbs of the soil
+  const sit = (x, z, a, h, c, k) => { const n = 7, w0 = r() * 6.28, y = high(x, z), P = [], Q = []; for (let i = 0; i < n; i++) { const w = w0 + i / n * 6.283, m = 0.78 + 0.4 * r(), px = x + a * Math.cos(w) * m * 0.85, pz = z + a * Math.sin(w) * m; P.push([X + px, high(px, pz) - 0.02, pz]); Q.push([X + x + (px - x) * 0.66, y + h * (0.86 + 0.24 * r()), z + (pz - z) * 0.66]); } const u = r() * 3, v = r() * 3, s = [su(s0 + x), sv(z)], uv = (p) => [u + (p[2] - z) * 0.55, v + (p[1] - y) * 0.55 + (p[0] - X - x) * 0.4], S4 = [s, s, s, s];
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, V = [P[i], Q[i], Q[j], P[j]]; quad(so, V, V.map(uv), S4, [0.42 * c, 0.86 * c, 0.86 * c, 0.42 * c], k); } for (const I of [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 6]]) { const V = I.map((i) => Q[i]).reverse(); quad(so, V, V.map(uv), S4, [c, c, c, c], k); } };
+  for (let z = za + 0.1 + 0.4 * r(); z < zb - 0.08; z += 0.16 + 0.62 * r()) { const way = z > -3.0 && z < 0.95, a = (way ? 0.022 : 0.045) + (way ? 0.030 : 0.075) * r() ** 1.8; sit(-0.24 + 0.34 * r(), z, a, a * (way ? 0.45 : 0.75), 0.80 + 0.35 * r(), r() < 0.7 ? [0.96, 1.0, 1.02] : [0.98, 0.95, 0.90]); }
+}
 // The two humps on the way are seen from below against the bright ground behind them: their crest is trodden earth, a finger high where the wheels go and a hand high beside it, not a ruler
 export function crests(S, ch, su, sv, o) {
+  const done = [];
   for (let i = 1; i < ch.segs.length; i++) {
     const q = ch.segs[i - 1], g = ch.segs[i]; if (g.step || q.step || g.x1 - g.x0 < 0.05 || q.x1 - q.x0 < 0.05) continue; const k0 = (q.y1 - q.y0) / (q.x1 - q.x0), k1 = (g.y1 - g.y0) / (g.x1 - g.x0); const T = S.world.track, round = o.earth && k0 >= 0 && k1 < 0 && k0 - k1 < 1.2 && T.street(g.x0 - 0.5) - T.street(g.x0 - 0.7) > 0.09 && T.street(g.x0 + 0.5) < g.y0 - 0.1; if (!round && (k0 - k1 < 0.5 || (o.earth && k0 < 0.15))) continue;      // (round: a hump of earth has no corner, its crown is as straight)
     const sec = S.style.section(q.surf, q.x1 - 0.1, q), X = g.x0;
@@ -31,6 +54,15 @@ export function crests(S, ch, su, sv, o) {
       const at = (r, f) => { let x = X + XX[r], z = lerp(from(x), to(x), f); if (r && r < R && XX[r]) x += (o.earth ? 0.06 : 0.11) * noise2(z / 0.45, own + r, 63);      /* (a row on the crest itself: without it the old corner looks through) */ const d = x - X, y = round || (o.earth && d >= 0) ? T.street(x) : g.y0 + d * (d < 0 ? k0 : k1), w = g.s0 + d * Math.hypot(1, d < 0 ? k0 : k1); return [[x, y + 0.007 + HH[r] * high(z), z], [w / t, -z / t], [su(r === 2 ? g.s0 + 0.10 + 0.16 * noise2(z / 0.35, own, 64) : w), sv(z)]]; };
       for (let j = 0; j < n; j++) for (let r = 1; r <= R; r++) { const V = [at(r - 1, (j + 1) / n), at(r, (j + 1) / n), at(r, j / n), at(r - 1, j / n)]; S._quad(p, V.map((v) => v[0]), V.map((v) => v[1]), V.map((v) => v[2]), 1); }
     }
+    if (o.earth) { done.push(X); fringe(S, ch, sec, o, X, (x, z) => { let i = 1; while (i < R && x > XX[i]) i++; return T.street(X + x) + 0.007 + high(z) * lerp(HH[i - 1], HH[i], clamp01((x - XX[i - 1]) / (XX[i] - XX[i - 1]))); }, g.s0, su, sv); }
+  }
+  // the gentler brows: ground that lies uneven, two fingers where wheels go and a hand beside them, with what grows and lies there. also(): further places where only that is wanted
+  if (o.earth) for (const [X, bent] of [...brows(S.world.track), ...(o.also?.() || []).map((x) => [x, 0])]) { const g = ch.segs.find((q) => !q.step && X >= q.x0 && X < q.x1); if (!g || done.some((x) => Math.abs(x - X) < 1.2) || ch.segs.some((q) => q.x1 - q.x0 < 0.05 && Math.abs(q.x0 - X) < 1.1)) continue; const sec = S.style.section(g.surf, X, g); if (!sec?.lanes || sec.stepTile || !/^trail/.test(sec.lanes[sec.lanes.length === 3 ? 1 : 0].tile)) continue; 
+    const T = S.world.track, za = sec.lanes[0].z0, zb = sec.lanes[sec.lanes.length - 1].z1, own = 5 + Math.round(X), s0 = g.s0 + (X - g.x0) * Math.hypot(1, (g.y1 - g.y0) / (g.x1 - g.x0)), XX = [-1.3, -0.72, -0.30, 0.05, 0.42, 0.95], HH = bent ? [0, 0.42, 0.90, 1, 0.55, 0] : [0, 0, 0, 0, 0, 0];
+    const high = (z) => lerp(0.055, 0.16, Math.max(1 - smoothstep(-3.9, -3.0, z), smoothstep(0.6, 1.5, z))) * clamp01(0.40 + 1.5 * noise2(z / 0.8, own, 61) + 0.6 * noise2(z / 0.27, own, 62)) * smoothstep(0, 0.35, Math.min(z - za, zb - z)), rise = (x, z) => { if (x <= XX[0] || x >= XX[5]) return 0; let i = 1; while (i < 5 && x > XX[i]) i++; return high(z) * lerp(HH[i - 1], HH[i], (x - XX[i - 1]) / (XX[i] - XX[i - 1])); };
+    if (bent) for (const l of sec.lanes) { const p = S._part(ch, l.tile, l.feet, l.tint), t = TILE[l.tile] || 2, n = Math.max(3, Math.round((l.z1 - l.z0) / 0.28)), at = (r, f) => { const z = lerp(l.z0, l.z1, f), d = XX[r] + (r && r < 5 ? 0.10 * noise2(z / 0.5, own + r, 63) : 0), w = s0 + d * Math.hypot(1, (T.street(X + d) - T.street(X)) / (d || 1)); return [[X + d, T.street(X + d) + 0.006 + HH[r] * high(z), z], [w / t, -z / t], [su(w), sv(z)]]; };
+      for (let j = 0; j < n; j++) for (let r = 1; r < 6; r++) { const V = [at(r - 1, (j + 1) / n), at(r, (j + 1) / n), at(r, j / n), at(r - 1, j / n)]; S._quad(p, V.map((v) => v[0]), V.map((v) => v[1]), V.map((v) => v[2]), 1); } }
+    fringe(S, ch, sec, o, X, (x, z) => T.street(X + x) + 0.005 + rise(x, z), s0, su, sv);
   }
 }
 const LIGHT = new WeakMap(), DECK = { log_ride: [-0.7, 1.25], bridge_log: [-1.5, 1.5], rock_slab: [-1.7, 1.75] };      // (DECK: z of what a rider meets there)
