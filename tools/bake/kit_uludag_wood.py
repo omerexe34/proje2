@@ -9,7 +9,8 @@ import surf as S
 from kit_street_parts import C, Mat, beam, canvas, glyph, mix, rbox, sc, spline, step, write
 from kit_street_race import CREAM, FAR, INK, NEAR, RED, across, at, bale, deckmat, down, kick, over, pennant, title, top, tyres
 from kit_uludag_rocks import TAU, bark_mat, blades, earth, granite, rings, rockform, trunk_x
-from noise import fbm
+from kit_street_event import Flutter, dens, pennon
+from noise import cells, fbm
 from shape import B
 
 
@@ -28,12 +29,13 @@ def peeled(name='mt_pole', c='#b08a60', d='#7d5b3c'):
     return Mat(name, f, avg=A * .75, rough=.8, spec=.15)
 
 
-def tubes(b, p, q, r0, r1, m, en=None, n=8, k=1, bend=0.0, caps=(True, True)):
-    """Round timber from p to q with sawn ends; the grain runs along it (uv: u along, v around)."""
+def tubes(b, p, q, r0, r1, m, en=None, n=8, k=1, bend=0.0, caps=(True, True), cut=None):
+    """Round timber from p to q with sawn ends; the grain runs along it (uv: u along, v around). cut: from this ring on another piece of the picture begins (long logs leave room unused there)."""
     p, q = np.asarray(p, float), np.asarray(q, float); t = q - p; L = np.linalg.norm(t); t = t / L; s = np.cross(t, (0, 0, 1.)) if abs(t[2]) < .9 else np.cross(t, (0, 1., 0)); s /= np.linalg.norm(s); u = np.cross(s, t); sid = b._sid(); rn = float(b.r.random()); ph = b.r.uniform(0, 6.28); rows = []; sd = b.r.uniform(-1, 1)
     for i in range(k + 1): f = i / k; c = p + t * L * f + (u * .3 + s * sd) * bend * math.sin(math.pi * f); rr = r0 + (r1 - r0) * f; rows.append([c + rr * (1 + .05 * math.sin(3 * TAU * j / n + ph)) * (s * math.cos(TAU * j / n) + u * math.sin(TAU * j / n)) for j in range(n)])
     for i in range(k):
-        for j in range(n): c = (j + 1) % n; b.face((rows[i][j], rows[i][c], rows[i + 1][c], rows[i + 1][j]), m, ((L * i / k, j / n), (L * i / k, (j + 1) / n), (L * (i + 1) / k, (j + 1) / n), (L * (i + 1) / k, j / n)), rn, True, sid)
+        at_ = rows[i] if i != cut else [x - t * 5e-4 for x in rows[i]]
+        for j in range(n): c = (j + 1) % n; b.face((at_[j], at_[c], rows[i + 1][c], rows[i + 1][j]), m, ((L * i / k, j / n), (L * i / k, (j + 1) / n), (L * (i + 1) / k, (j + 1) / n), (L * (i + 1) / k, j / n)), rn, True, sid)
     if en:
         for i, on in ((0, caps[0]), (k, caps[1])):
             if on: c = np.mean(rows[i], 0); Q = rows[i] if i == 0 else rows[i][::-1]; b.face(Q, en, [((x - c) @ s, (x - c) @ u) for x in Q], rn, False)
@@ -322,36 +324,97 @@ def shingles(b, x0, x1, z, m, d=.34, rise=.20, t=.028, n=None):
     for s in (-1, 1): q = [(x0 + .01, s * d * 1.02, z - .026), (x1 - .01, s * d * 1.02, z - .026), (x1 - .01, 0, z + rise - .02), (x0 + .01, 0, z + rise - .02)]; b.face(q[::-1] if s < 0 else q, m, ((0, 0), (0, .3), (.3, .3), (.3, 0)), .3)      # its underside
 
 
-def roofed(b, x0, x1, z, name, seed, d=.36, rise=.20):
+def roofed(b, x0, x1, z, name, seed, d=.36, rise=.20, k=1.):
     """Shingled roof over a gate: two slopes with thickness."""
     from kit_uludag_houses import shingle
-    m = shingle(name + '_roof', '#8f7454', seed, .15, .20, .35); w = P.timber(name + '_eave', '#6f4f33', .4, seed)
+    m = dens(shingle(name + '_roof', '#8f7454', seed, .15, .20, .35), k); w = dens(P.timber(name + '_eave', '#6f4f33', .4, seed), k)
     for s in (-1, 1): q = [(x0, s * d, z), (x1, s * d, z), (x1, 0, z + rise), (x0, 0, z + rise)]; uv = [(0, 0), (x1 - x0, 0), (x1 - x0, .42), (0, .42)]; b.face(q if s < 0 else q[::-1], m, uv if s < 0 else uv[::-1], .5); e = [(x0, s * d, z - .045), (x1, s * d, z - .045), (x1, s * d, z), (x0, s * d, z)]; b.face(e if s < 0 else e[::-1], w, None, .5); u = [(p[0], p[1], p[2] - .045) for p in q]; b.face(u[::-1] if s < 0 else u, w, None, .5); g = [(x0, s * d, z - .045), (x0, s * d, z), (x0, 0, z + rise), (x0, 0, z + rise - .045)]; b.face(g[::-1] if s > 0 else g, w, None, .5); g = [(x1, *p[1:]) for p in g]; b.face(g if s > 0 else g[::-1], w, None, .5)
     tubes(b, (x0 - .03, 0, z + rise + .01), (x1 + .03, 0, z + rise + .01), .045, .045, w, None, 6); [b.face([(x, .045 * math.cos(TAU * i / 12), z + rise + .01 + .045 * math.sin(TAU * i / 12)) for i in range(12)][::sg], w, None, .5) for x, sg in ((x0 - .03, -1), (x1 + .03, 1))]
 
 
+# ---------------------------------------------------------------------------------------------------- what passes close to the lens: beam, bark, lashings, stones of the gates
+def logskin(name='mt_log', girth=.80, seed=0, c='#b98f5c', d='#6f4a2b', k=2.6, age=.45):
+    """Peeled log: long fibres that bend around the knots, drying cracks along it, brown strips of bast that the drawknife left, grey where the weather gets at it. uv as tubes() gives it: metres along, 0..1 around (girth: metres around)."""
+    A, D = C(c), C(d)
+
+    def f(q):
+        u, v, o = q.uv[:, 0], q.uv[:, 1] * girth, q.rnd * 53 + seed; f1, _, kr, _ = cells(np.column_stack([u + o * 3.7, v * 1.5]).astype(np.float32), .62, .9, seed + 5); has = kr > .42; near = step(f1, .17, .0) * has; w = v + .034 * near; L = lambda su, sv, j, oc=4, **kw: fbm(np.column_stack([u * su, w * sv, o]).astype(np.float32), 1, oc, .6, seed + j, **kw)
+        g = L(.8, 38, 1); fi = L(3.0, 170, 2, 3); big = q.fbm(1.7, 4, .6, 7); c_ = mix(D, A, step(.62 * g + .38 * fi, .26, .66)); c_ = sc(c_, (.82 + .36 * fi) * (.90 + .20 * big)); bast = step(L(.55, 9, 6), .60, .66) * step(fi, .30, .55); c_ = mix(c_, sc(np.broadcast_to(C('#7a4526'), (q.n, 3)), .7 + .5 * g), bast * .72); c_ = mix(c_, sc(np.broadcast_to(C('#a59c8e'), (q.n, 3)), .62 + .55 * fi), step(big, .44, .74) * age * (1 - .6 * bast))
+        crack = step(L(.42, 14, 3, 3, ridged=True), .82, .93); fine = step(L(1.5, 52, 4, 3, ridged=True), .84, .95) * .55; cr = np.maximum(crack, fine) * (1 - .8 * near); rim = step(np.abs(f1 - .030), .010, .003) * has; core = step(f1, .031, .024) * has; c_ = mix(c_, C('#4a2c17'), core * (.62 + .3 * np.sin(f1 * 900))); c_ = mix(c_, C('#2a190e'), np.maximum(cr * .85, rim * .7)); foot = step(q.z, .30, 0.) * step(g, .35, .7) * (q.z > -.4); c_ = mix(c_, c_ * C('#8d9a5a') * 1.3, foot * .5)
+        return dict(c=sc(c_, 1 - .5 * step(q.ao, .1, .9)), h=.0030 * g + .0012 * fi - .0075 * crack - .0025 * fine + .004 * core - .003 * rim, paint=0., rough=.8)
+    return dens(Mat(name, f, avg=A * .75, rough=.8, spec=.14), k, .5)
+
+
+def barkskin(name='gate_bark', k=1.75):
+    """Bark of a gate post: plates with deep dark cracks, their edges flake off, lichen, moss only low down."""
+    from kit_uludag_green import bark_fir
+    m = bark_fir(name, '#8d7c67', '#4d3f33', .55, .66); base = m.f
+
+    def f(q):
+        r = base(q); X = np.column_stack([q.P[:, 0], q.P[:, 1], q.P[:, 2] * .30]).astype(np.float32); s = fbm(X, 34, 3, .6, 31, ridged=True); n = q.fbm(75, 2, .5, 32); k_ = step(s, .74, .92); r['c'] = sc(r['c'], (1 - .55 * k_) * (.84 + .32 * n)); r['c'] = mix(r['c'], C('#9a6a48'), step(q.fbm(12, 4, .6, 33), .60, .70) * .35 * (1 - k_)); r['h'] = r['h'] - .005 * k_ + .001 * n; return r
+    m.f = f; return dens(m, k, .7)
+
+
+def lashing(name='mt_lashing', turns=3, pitch=.052, c='#cbb685', k=3.):
+    """Hemp rope wound around a post, turn beside turn: every rope is twisted of three strands, dark gaps between them, fluff. uv: metres around, 0..1 across all turns."""
+    A = C(c)
+
+    def f(q):
+        u, v = q.uv[:, 0], q.uv[:, 1] * turns; j = np.clip(np.floor(v), 0, turns - 1); x = (v - j - .5) * 2; body = np.sqrt(np.clip(1 - x * x, 0, 1)); s = np.abs(np.sin(math.pi * (u / pitch + .42 * x + j * .37))) ** .6; fi = q.fbm(120, 2, .5, 3); n = q.fbm(7, 3, .6, 4); c_ = sc(np.broadcast_to(A, (q.n, 3)), (.34 + .66 * step(body, .12, .75)) * (.52 + .48 * s) * (.80 + .40 * fi) * (.84 + .30 * n)); c_ = mix(c_, c_ * C('#8a7352') * 1.1, step(n, .5, .75) * .5); return dict(c=sc(c_, 1 - .5 * step(q.ao, .2, .95)), h=.014 * body + .006 * s * body, paint=0., rough=.95)
+    return dens(Mat(name, f, avg=A * .7, rough=.95, spec=.05), k)
+
+
+def lash(b, rows, z, m, h=.135, out=.030, tail=None):
+    """Lashing around a post at the height z. rows: the rings of the post that tubes() gave back; tail: material of the loose end."""
+    i = max(k for k in range(len(rows) - 1) if rows[k][0][2] <= z); t = (z - rows[i][0][2]) / (rows[i + 1][0][2] - rows[i][0][2]); Q = [np.asarray(p) * (1 - t) + np.asarray(q) * t for p, q in zip(rows[i], rows[i + 1])]; c = np.mean(Q, 0); n = len(Q); D = [(p - c) / np.linalg.norm(p - c) for p in Q]; sid = b._sid(); per = np.concatenate([[0], np.cumsum([np.linalg.norm(Q[(j + 1) % n] - Q[j]) for j in range(n)])]); prof = ((-.006, -.5, .0), (out, -.36, .10), (out, .36, .90), (-.006, .5, 1.))
+    for (o0, z0, v0), (o1, z1, v1) in zip(prof[:-1], prof[1:]):
+        for j in range(n): k = (j + 1) % n; b.face((Q[j] + D[j] * o0 + (0, 0, z0 * h), Q[k] + D[k] * o0 + (0, 0, z0 * h), Q[k] + D[k] * o1 + (0, 0, z1 * h), Q[j] + D[j] * o1 + (0, 0, z1 * h)), m, ((per[j], v0), (per[j + 1], v0), (per[j + 1], v1), (per[j], v1)), .5, True, sid)
+    if tail: j = int(np.argmin([d[1] for d in D])); p = Q[j] + D[j] * (out + .008); b.tube([p, p + (.030, -.012, -.10), p + (.022, -.004, -.25)], [.015, .013, .011], tail, 4, caps=False)
+
+
+def fieldstone(b, x, y, rx, ry, h, m, seed, n=7):
+    """Stone from the field, worn round, half sunk into the ground."""
+    r = np.random.default_rng(seed); ph = r.uniform(0, TAU, 3); rot = r.uniform(0, TAU); tilt = r.uniform(-.22, .22, 2); sid = b._sid(); rn = float(r.random()); R = lambda a, k: 1 + .13 * math.sin(2 * a + ph[0]) + .08 * math.sin(3 * a + ph[1] + k) + .05 * math.sin(5 * a + ph[2] + 2 * k)
+    def ring(s, z, k): return [np.array((x + (rx * s * R(a, k) * math.cos(a)) * math.cos(rot) - (ry * s * R(a, k) * math.sin(a)) * math.sin(rot), y + (rx * s * R(a, k) * math.cos(a)) * math.sin(rot) + (ry * s * R(a, k) * math.sin(a)) * math.cos(rot), z * h * (1 + tilt[0] * math.cos(a) + tilt[1] * math.sin(a)))) for a in np.arange(n) * TAU / n + k * .22]
+    G = [ring(.96, -.45, 0), ring(1.05, .22, .5), ring(.78, .78, 1)]; top_ = np.mean(G[2], 0) + (0, 0, .24 * h)
+    for a, c in zip(G[:-1], G[1:]): [b.face((a[i], a[(i + 1) % n], c[(i + 1) % n], c[i]), m, None, rn, False, sid) for i in range(n)]
+    [b.face((G[2][i], G[2][(i + 1) % n], top_), m, None, rn, False, sid) for i in range(n)]
+
+
+def rag(name, col, k=2.):
+    """Small three-cornered flag on a rope (uv: 0..1 along its upper edge, v = 0 at the tip): hem with a stitch, creases, bleached."""
+    A = C(col); sd = sum(map(ord, name)) % 61
+
+    def f(q): u, v = q.uv[:, 0], q.uv[:, 1]; e = np.minimum((v * .5 - np.abs(u - .5)) * .25, (1 - v) * .30); n = q.fbm(8, 4, .6, sd); hem = step(e, .017, .014); st = step(np.abs(e - .0125), .0024, .001); c = sc(np.broadcast_to(A, (q.n, 3)), (.84 + .30 * n) * (1 - .12 * hem) * (1 - .34 * st)); return dict(c=mix(c, c * .8 + .12, step(v, .35, 0.) * .35), h=.004 * n + .001 * hem, paint=0., rough=.92)
+    return dens(Mat(name, f, avg=A * .8, rough=.92, spec=.08, soft=.34), k)
+
+
 def loggate(name, seed, im_text, col, H=3.75, band=.78, icon='mountain', checker=False, twin=False, bg=None, sub=None):
-    b = B(name, seed); t = T(); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; r = b.r; sh = P.timber(name + '_shingle', '#8f7454', .6, seed)
+    """Gate of whole trunks: posts with their bark, lashed with hemp rope, field stones around their feet, a peeled log as beam, painted board, shingle roof, flags."""
+    b = B(name, seed); t = T(); c = (NEAR + FAR) / 2; half = (FAR - NEAR) / 2; near = logskin(seed=seed % 7, k=3.2); post = barkskin(k=2.1) if not twin else logskin('mt_logpost', .94, 3, k=1.7); band_ = lashing(k=2.6); stone = dens(granite('gate_stone', moss=.40, seed=12, soil=.35, detail=.75, soft=.025, crack=.5), 2.); t.beam = dens(P.timber('mt_brace', '#9a744c', .35, 21), 1.7); dens(t.pole, .8); end = P.plain('mt_ropeend', '#a58c5a', .9, .1, grain=.6)
     with across(b, 0, c):
         for s in (-1, 1):
             x = s * half
-            for y in ((-.0,) if not twin else (-.42, .42)): tubes(b, (x, y, -1.2), (x, y * .8, H + band + .10), .165, .135, t.bark if not twin else t.pole, t.end, 11, 3, .02)
+            for y in ((-.0,) if not twin else (-.42, .42)):
+                rows = tubes(b, (x, y, -1.2), (x, y * .8, H + band + .10), .165, .135, post, t.end, 11, 3, .02)
+                if y <= 0: [lash(b, rows, z, band_, tail=end if z < 1.5 else None) for z in (.97, 2.22)]
             if twin:
                 for z0, z1 in ((.5, 1.6), (1.6, 2.7), (2.7, 3.7)): beam(b, (x, -.40, z0), (x, .40, z1), .06, .09, t.dark, up=(1, 0, 0)); beam(b, (x, .40, z0), (x, -.40, z1), .06, .09, t.dark, up=(1, 0, 0))
                 [tubes(b, (x, -.62, z), (x, .62, z), .07, .065, t.pole, t.end, 7) for z in (.45, H - .15)]
-            y = -.0 if not twin else 0.; beam(b, (x - s * .08, y, H - .78), (x - s * .95, y, H + .02), .10, .12, t.beam); 
-            for i in range(9): a = i * TAU / 9 + s; q = .13 + .07 * r.random(); rockform(b, x + .42 * math.cos(a), (.42 if not twin else .72) * math.sin(a), q * .35, q, q * .9, q * .8, t.rock, seed * 10 + i + 20 * (s > 0), 1, 8, .13, low=-.3)
-            for z in (.95, 2.2): [b.tube([(x + .17 * math.cos(a), (-.42 if twin else 0) + .17 * math.sin(a), z + dz) for a in np.linspace(0, TAU, 9)[:-1]], .034, t.rope, 4, closed=True) for dz in (.02,)]
-            pf = P.cloth(f'{name}_p{s}', RED, CREAM, 'plain', soft=.35); pennant(b, x, -.0, H + band + .05, .95, pf, t.pole, t, .62, .32, 0., 1)
-        tubes(b, (-half - .42, -.02, H - .02), (half + .42, -.02, H - .02), .13, .12, t.pole, t.end, 10, 4, .02); tubes(b, (-half - .30, 0, H + band + .04), (half + .30, 0, H + band + .04), .11, .10, t.pole, t.end, 9, 3, .015)
-        w = 2 * half - .62; im = signboard(name, im_text, w, band - .20, CREAM, bg, icon, sub, checker); m = painted(name + '_sign', im, '#8a6240' if bg is None else '#9a7450', .19, .28, seed); m.dens = 4.; x0, x1, z0, z1 = -w / 2, w / 2, H + .13, H + band - .07; y = -.19; b.quad((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1), m); b.box(x0, x1, y + 1e-3, y + .05, z0, z1, t.dark, 'f')
-        for i in range(5): x = x0 + .12 + (w - .24) * i / 4; [b.lathe([(.016, 0), (.016, .008), (0, .012)], t.iron, 6, x, 0, 0)] if False else b.box(x - .016, x + .016, y - .010, y, z1 - .07, z1 - .04, t.iron, 'b')
-        roofed(b, -half - .34, half + .34, H + band + .13, name, seed)
-        for i in range(8):                                                       # little flags on a rope under the beam
-            x = -half + .9 + i * (2 * half - 1.8) / 7; z = H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6)); ma = P.cloth(f'{name}_b{i % 3}', (RED, CREAM, INK)[i % 3], CREAM, 'plain', soft=.35, hem=False)
-            with b.moving(wind=lambda p, z=z: max(0., (z - p[2]) * 1.4)): b.face(((x + .13, -.024, z), (x - .13, -.024, z), (x, -.034, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5); b.face(((x - .13, -.02, z), (x + .13, -.02, z), (x, -.03, z - .30)), ma, ((0, 1), (1, 1), (.5, 0)), .5)
-        b.tube([(x, -.022, H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6))) for x in np.linspace(-half + .3, half - .3, 12)], .008, t.rope, 4)
-        for s in (-1, 1): blades(b, t.grass, [(s * half - .45, -.35, 0), (s * half + .45, -.35, 0)], 16, .28, seed + s); blades(b, t.grass, [(s * half - .45, .35, 0), (s * half + .45, .35, 0)], 12, .28, seed + s + 3)
+            beam(b, (x - s * .08, 0., H - .78), (x - s * .95, 0., H + .02), .10, .12, t.beam); r = np.random.default_rng(seed * 3 + s)
+            for i in range(6): a = -math.pi / 2 + (i - 2.5) * TAU / 6 + r.uniform(-.16, .16); q = (.235, .15, .20, .17, .225, .14)[(i + (s > 0)) % 6] * r.uniform(.92, 1.08); d = .10 + q * .80; fieldstone(b, x + (.10 + d) * math.cos(a), (.10 + d) * math.sin(a) * (1 if not twin else 1) + (0 if not twin else math.copysign(.40, math.sin(a))), q, q * r.uniform(.68, .86), q * r.uniform(.74, .98), stone, seed * 10 + i + 20 * (s > 0))
+            F_ = Flutter(.62, .36, seed + 5 * s + 9); m = pennon(f'{name}_p{s}', .62, .36, RED if s < 0 else CREAM, 'mountain' if s < 0 else 'bike', CREAM if s < 0 else INK, None if s < 0 else RED, 2.3); z = H + band + .05; b.tube([(x, 0, z), (x, 0, z + .95)], [.015, .011], t.pole, 4)
+            with b.moving(wind=lambda p, x=x: min(1., .7 * math.hypot(p[0] - x, p[1]) / .62 + .02)): P.cloth2(b, lambda u, v, x=x: F_.at(u, v) + (x + .004, 0, z + .93 - .18), 9, 1, m, None, .005)
+        tubes(b, (-half - .42, -.02, H - .02), (half + .42, -.02, H - .02), .13, .12, near, t.end, 10, 4, .02, cut=2); tubes(b, (-half - .30, 0, H + band + .04), (half + .30, 0, H + band + .04), .11, .10, t.pole, t.end, 9, 3, .015)
+        w = 2 * half - .62; im = signboard(name, im_text, w, band - .20, CREAM, bg, icon, sub, checker); m = dens(painted(name + '_sign', im, '#8a6240' if bg is None else '#9a7450', .19, .28, seed), 4.); x0, x1, z0, z1 = -w / 2, w / 2, H + .13, H + band - .07; y = -.19; xm = x0 + (x1 - x0) * .5; b.face(((x0, y, z0), (xm, y, z0), (xm, y, z1), (x0, y, z1)), m, ((0, 0), (.5, 0), (.5, 1), (0, 1)), .5); b.face(((xm - 5e-4, y, z0), (x1, y, z0), (x1, y, z1), (xm - 5e-4, y, z1)), m, ((.5, 0), (1, 0), (1, 1), (.5, 1)), .5); b.box(x0, x1, y + 1e-3, y + .05, z0, z1, t.dark, 'f')
+        for i in range(5): x = x0 + .12 + (w - .24) * i / 4; b.box(x - .016, x + .016, y - .010, y, z1 - .07, z1 - .04, t.iron, 'b')
+        roofed(b, -half - .34, half + .34, H + band + .13, name, seed, k=.6); r = np.random.default_rng(seed + 77); sag = lambda x: H - .20 - .20 * math.sin(math.pi * (x + half - .3) / (2 * half - .6))
+        for i in range(8):                                                       # little flags on a rope under the beam, each folded and blown its own way
+            x = -half + .9 + i * (2 * half - 1.8) / 7; z = sag(x); ma = rag(f'{name}_b{i % 3}', (RED, CREAM, INK)[i % 3]); fo = r.choice((-1, 1)) * r.uniform(.020, .042); tx, ty = r.uniform(-.055, .055), r.uniform(-.05, .05); P4 = [np.array(p) for p in ((x - .125, -.022, sag(x - .125)), (x + tx * .2, -.022 + fo * .3, z), (x + .125, -.022, sag(x + .125)), (x + tx, -.022 + fo + ty, z - .30))]; uv = ((0, 1), (.5, 1), (1, 1), (.5, 0))
+            with b.moving(wind=lambda p, z=z: max(0., (z - p[2]) * 1.4)):
+                for tri in ((0, 3, 1), (1, 3, 2)): b.face([P4[k] + (0, -.002, 0) for k in tri], ma, [uv[k] for k in tri], .5); b.face([P4[k] + (0, .002, 0) for k in tri[::-1]], ma, [uv[k] for k in tri[::-1]], .5)
+        b.tube([(x, -.022, sag(x)) for x in np.linspace(-half + .3, half - .3, 12)], .008, t.rope, 3)
+        for s in (-1, 1): blades(b, t.grass, [(s * half - .46, -.42, 0), (s * half - .15, -.52, 0), (s * half + .15, -.52, 0), (s * half + .46, -.42, 0)], 17, .24, seed + s); blades(b, t.grass, [(s * half - .45, .35, 0), (s * half + .45, .35, 0)], 11, .26, seed + s + 3)
     b.extras = dict(kind='gate', posts=[NEAR, FAR], clear=round(H - .2, 2)); return b
 
 
