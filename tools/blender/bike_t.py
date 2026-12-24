@@ -905,7 +905,7 @@ def p_linkage():
     ax = [thru(cm(-34, -2.2), cm(-8, -1.0))]; yield 'Link', 'PAINT_Frame', cat([*[paint(CHAIN_SKIN(s).pick(~under(CHAIN_SKIN(s))), 0, ax) for s in (1, -1)], solid(g_yoke()[0])])
     yield 'Link', 'Ano', g_link_metal()
     yield 'Rocker', 'PAINT_Frame', cat([paint(f(s), 0, [thru(U2_, E1)]) for f in (ROCKER, LUG) for s in (1, -1)])
-    yield 'Rocker', 'Ano', cat([pair(ring_on(K, .0138, .0232, .0132)), g_eye_caps()])
+    yield 'Rocker', 'Ano', cat([pair(ring_on(K, .0138, .0232, .0112)), g_eye_caps()])
 
 
 def p_shock():
