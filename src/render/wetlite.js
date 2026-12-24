@@ -117,16 +117,17 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = g.r * 6.0 - 3.0 - h * uRough;
   mediump float dist = vRay.w; highp vec2 p = vP.xz; mediump vec2 n = vec2( 0.0 );      // n: slope of the surface against the street
   #ifdef MUD
-    mediump float mud = ease( ( g.g - 0.13 * h - 0.14 ) * 1.7241 ), rut = 0.0; deep += 0.80 * h * uRough;
+    mediump float mud = 0.0, rut = 0.0; mediump vec4 lump = vec4( 0.5 ); deep += 0.80 * h * uRough;
+    if( g.g > 0.02 ) { lump = texture2D( uLumps, p * 0.15915494 ); mud = ease( ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ); }      // (the picture of the lumps also says how the edge is frayed: bays and islands, no outline)
     if( mud > 0.01 ) {
-      mediump vec4 k = texture2D( uRuts, vec2( p.x * 0.01989437, ( p.y + 3.0 ) * 0.25 ) ), l = texture2D( uLumps, p * 0.15915494 ); rut = k.r; mediump float near = 1.0 / ( 1.0 + 0.05 * dist ), mn = mud * near;
+      mediump vec4 k = texture2D( uRuts, vec2( p.x * 0.01989437, ( p.y + 3.0 ) * 0.25 ) ); rut = k.r; mediump float near = 1.0 / ( 1.0 + 0.05 * dist ), mn = mud * near;
       #if WET > 1
         mediump float knob = sin( p.x * 96.0 + 16.0 * k.b ); n -= mn * vec2( 0.20 * knob * rut * near, 1.1 * k.g - 0.55 );
       #else
         n.y -= mn * ( 1.1 * k.g - 0.55 );
       #endif
-      n -= mn * ( 1.0 - 0.6 * rut ) * ( l.rg * 0.84 - 0.42 );
-      deep += mud * ( rut * 1.3 - 1.1 + 0.44 * l.b - 0.22 );
+      n -= mn * ( 1.0 - 0.6 * rut ) * ( lump.rg * 0.84 - 0.42 );
+      deep += mud * ( rut * 1.3 - 1.1 + 0.44 * lump.b - 0.22 + 1.6 * ( lump.a - 0.5 ) );
     }
     mediump vec3 k3 = ease( vec3( ( deep + 0.45 ) * 0.6667, ( deep + 3.6 ) * 0.2857, ( g.b - 0.16 * h - 0.28 ) * 2.0833 ) );
   #else
@@ -153,7 +154,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       #else
         const mediump float gust = 0.4;
       #endif
-      n += ( wv.xy * 2.5 + wv.zw * 0.8 ) * ( ( 0.0007 + 0.0031 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
+      n += ( wv.xy * 2.5 + wv.zw * 0.8 ) * ( ( 0.0015 + 0.0025 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
       #ifdef RAIN
         if( uRain.x > 0.01 && dist < 22.0 ) { mediump float k = pool * ease( ( 22.0 - dist ) * 0.1 ); mediump vec3 q = k * rings( p, dist * uRain.z / max( - float( v.y ), 0.1 ) ); ripple = q.z; n += q.xy; w *= 1.0 + 2.2 * dot( q.xy, v.xz ); }
       #endif
@@ -183,7 +184,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #if WET > 1
       m *= 1.0 + pool * ( 0.32 * cl - 0.14 + 0.07 * wv.x + 0.05 * wv.w );      // never one flat sheet: the clouds are lighter, and every slow wave shows
     #elif defined( MUD )
-      m *= 1.0 + 0.12 * pool * wv.x;
+      m *= 1.0 + pool * ( 0.06 * wv.x - 0.16 );
     #else
       m *= 1.0 + 0.32 * cl - 0.14 * pool;
     #endif

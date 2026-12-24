@@ -10,6 +10,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rider_a_glb import bare, load, tidy
 
 
+def once(g):
+    """One picture that serves two purposes (shade and roughness) stays one picture: loaded once, kept once."""
+    j = g.j; first = {}; data = lambda t: (lambda v: bytes(g.bin[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]))(j['bufferViews'][j['images'][j['textures'][t]['extensions']['EXT_texture_webp']['source']]['bufferView']])
+    for m in j['materials']:
+        for o in (m, m['pbrMetallicRoughness']):
+            for v in o.values():
+                if isinstance(v, dict) and 'index' in v: v['index'] = first.setdefault(data(v['index']), v['index'])
+    return g
+
+
 def graft(a, g, names):
     j, k = a.j, g.j; seen = {}
     def view(i):
@@ -35,7 +45,7 @@ def graft(a, g, names):
     used = sorted({p['material'] for m in k['meshes'] for p in m['primitives']}); k['materials'] = [k['materials'][i] for i in used]
     for m in k['meshes']:
         for p in m['primitives']: p['material'] = used.index(p['material'])
-    return tidy(g)
+    return tidy(once(g))
 
 
 if __name__ == '__main__': src, dst, names = sys.argv[1:4]; out = sys.argv[4] if len(sys.argv) > 4 else dst; print(out, graft(load(src), load(dst), names.split(',')).save(out))

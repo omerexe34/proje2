@@ -60,6 +60,9 @@ ${RINGS}
   #define ROUGH mix( 0.08, CALM, pool )
   #define MUDSHINE 0.80
 #endif
+#if WET > 2 && defined( MUD )
+  uniform mediump sampler2D uLumps;
+#endif
 #if WET > 1
   uniform mediump sampler2D uMir; uniform highp vec4 uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
   // Rider and bike as the water sees them: one small soft picture (uManT; body() below draws it) on an upright plane that looks at the camera. uManP: the way to the camera (x, z), where the plane stands, how
@@ -138,13 +141,13 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   vec3 n = vec3( - vWet.y, 1.0, 0.0 );
   #ifdef MUD
     // mud: soaked earth, dark and shining. Tyres have left their tracks in it, each with its own way (d: distance from the middle of a track, q: how deep it is here)
-    mediump float mud = smoothstep( 0.14, 0.72, g.g - h * 0.13 ), rut = 0.0; deep += 0.80 * h * uRough;      // (stones cut a shore into pieces, earth does not: hardly any of its grain is left here, or the edge of a pool looks torn and dotted)
+    mediump vec4 lump = texture2D( uLumps, vP.xz * 0.15915494 ); mediump float mud = smoothstep( 0.0, 1.0, ( g.g + 1.05 * lump.a - 0.17 * h - 0.80 ) * 1.6 ), rut = 0.0; deep += 0.80 * h * uRough;      // (stones cut a shore into pieces, earth does not: hardly any of its grain is left here, or the edge of a pool looks torn and dotted)
     if( mud > 0.01 ) {
       vec4 d = vP.z - vec4( - 2.15, - 1.25, - 0.45, 0.35 ) - vec4( 0.35, 0.28, 0.42, 0.25 ) * sin( p.x * vec4( 0.375, 0.5, 0.25, 0.625 ) + vec4( 0.0, 1.7, 3.1, 4.4 ) ) - 0.07 * sin( p.x * vec4( 1.5, 1.125, 1.875, 1.25 ) + vec4( 2.0, 0.4, 5.0, 1.1 ) );
       vec4 q = exp( - d * d * 500.0 ) * ( 0.6 + 0.4 * sin( p.x * vec4( 0.875, 0.625, 0.75, 1.0 ) + vec4( 1.0, 3.0, 5.0, 0.0 ) ) ), k = sin( p.x * 96.0 + abs( d ) * 80.0 ); rut = min( dot( q, vec4( 1.0 ) ), 1.0 );
       n.xz -= mud * vec2( dot( k * q, vec4( 0.20 ) ) / ( 1.0 + dist * dist * 0.02 ), dot( d * q, vec4( 15.0 ) ) / ( 1.0 + dist * 0.05 ) );
       // the water has washed the grain of the dry earth away: its edge runs smoothly here
-      deep += mud * ( rut * 1.3 - 1.1 + 0.22 * sin( p.x * 6.5 + 2.0 * sin( p.y * 5.25 ) ) * sin( p.y * 8.5 + 1.75 * sin( p.x * 4.75 ) ) );
+      deep += mud * ( rut * 1.3 - 1.1 + 0.44 * lump.b - 0.22 + 1.6 * ( lump.a - 0.5 ) );
     }
   #else
     const mediump float mud = 0.0;
@@ -167,18 +170,13 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #endif
   mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - DEEP * pool ); highp vec4 wv = vec4( 0.0 );
   #ifdef MUD
-    if( mud > 0.01 && pool < 0.99 ) {
-      // lumps of many sizes: their slopes, not their heights. The smaller ones are pushed about by the larger ones
-      const vec4 ax = vec4( 10.5, - 6.375, 17.0, 3.125 ), az = vec4( 4.25, 12.75, - 8.5, 19.875 ), bx = vec4( 27.125, - 21.75, 39.5, - 9.375 ), bz = vec4( 13.5, 29.25, - 17.25, 47.0 );
-      vec4 a = cos( ax * p.x + az * p.y + 1.8 * sin( p.yxyx * vec4( 1.875, 2.25, 3.125, 2.5 ) ) ), e = cos( bx * p.x + bz * p.y + 1.7 * a.wxyz ); float fine = 1.0 / ( 1.0 + dist * 0.10 );
-      n.xz -= mud * ( 1.0 - 0.6 * rut ) * fine * vec2( dot( a, ax * vec4( 0.0088, 0.0070, 0.0053, 0.0050 ) ) + dot( e, bx * vec4( 0.0033, 0.0027, 0.0023, 0.0021 ) ) * fine, dot( a, az * vec4( 0.0088, 0.0070, 0.0053, 0.0050 ) ) + dot( e, bz * vec4( 0.0033, 0.0027, 0.0023, 0.0021 ) ) * fine );
-    }
+    n.xz -= mud * ( 1.0 - 0.6 * rut ) * ( lump.rg * 0.84 - 0.42 ) / ( 1.0 + dist * 0.05 );      // lumps of many sizes (pond.js)
     // light of the place without the earth: what is left when the picture is divided out
     { mediump vec3 e = uMudC * ( l / max( tone, 0.08 ) ); w = mix( w, e * ( 1.0 + 0.26 * h - 0.30 * rut ) * clamp( 1.0 + 1.5 * dot( n.xz, uGlit.xz ) * ( 0.4 + 0.6 * sun ), 0.72, 1.3 ), 0.88 * mud ); w = mix( w, e * MUDPOOL, pool * smoothstep( 0.02, 0.25, g.g ) * smoothstep( - 0.4, 2.0, deep ) ); }
   #endif
   if( pool > 0.01 ) {
     n = mix( n, vec3( - vWet.y, 1.0, 0.0 ), pool ); wv.xy = sin( vec2( dot( p, vec2( 5.25, 3.125 ) ), dot( p, vec2( - 6.75, 9.875 ) ) ) + uTime * vec2( 1.3, - 1.9 ) + 1.3 * sin( p.yx * vec2( 2.375, 1.625 ) + uTime * 0.5 ) ); wv.zw = sin( vec2( dot( p, vec2( 12.0, - 5.0 ) ), dot( p, vec2( 5.0, - 15.0 ) ) ) + uTime * vec2( 2.1, - 2.4 ) + 2.2 * wv.yx );
-    float gust = sin( p.x * 0.375 + p.y * 0.25 - uTime * 0.7 ) * sin( p.x * 0.625 - p.y * 1.5 + uTime * 0.4 ) * 0.5 + 0.5; n.xz += vec2( wv.x * 0.9 - wv.y * 0.8 + wv.z * 0.7 + wv.w * 0.4, wv.y * 0.8 + wv.x * 0.8 - wv.w * 0.8 + wv.z * 0.4 ) * mix( 0.0007, 0.0038, gust * gust ) * pool / ( 1.0 + dist * 0.03 );
+    float gust = sin( p.x * 0.375 + p.y * 0.25 - uTime * 0.7 ) * sin( p.x * 0.625 - p.y * 1.5 + uTime * 0.4 ) * 0.5 + 0.5; n.xz += vec2( wv.x * 0.9 - wv.y * 0.8 + wv.z * 0.7 + wv.w * 0.4, wv.y * 0.8 + wv.x * 0.8 - wv.w * 0.8 + wv.z * 0.4 ) * mix( 0.0014, 0.0038, gust * gust ) * pool / ( 1.0 + dist * 0.03 );
     #ifdef RAIN
       if( uRain.x > 0.01 && dist < 22.0 ) { float k = pool * smoothstep( 22.0, 12.0, dist ); vec2 q = k * rings( vP.xz, dist * uRain.z / max( - v.y, 0.1 ) ); ripple *= k; n.xz += q; w *= 1.0 + 2.2 * dot( q, v.xz ); }      // they also bend the light on the ground below
     #endif
@@ -260,7 +258,7 @@ export class Wet {
   // see: clear water on pale stone, the number says how much darker the stone below it is (0 … 0.45); dark: colour of wet stone; rough: how much the stains of a smooth stone fray the edge of the water (1),
   // polish: how much a dry stone shines in the middle of the lane, oil: how much oil floats on some puddles, lamps: how much brighter than white the lights of the night are, clouds: how cloudy the mirrored sky is, vivid: how much stronger its colours are than in the picture of the sky, long: stretches the puddles along the street, seed
   constructor(world, cfg = {}) {
-    const t0 = performance.now(), T = world.track; this.world = world; this.cfg = cfg; this.data = new Uint8Array(W * H * 4); this.x0 = T.x0; if (T.line) { this._lengths(T); this._ground(T); this._field(T); }
+    const t0 = performance.now(), T = world.track; this.world = world; this.cfg = cfg; this.data = new Uint8Array(W * H * 4); this.x0 = T.x0; if (T.line) { this._lengths(T); this._ground(T); }
     const t = this.map = new THREE.DataTexture(this.data, W, H, THREE.RGBAFormat); t.name = 'wet'; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(4, world.q?.aniso || 4); t.needsUpdate = true; this.ms = performance.now() - t0;
   }
   // Measured numbers and the picture of the surroundings (tools/probes.mjs)
@@ -268,7 +266,9 @@ export class Wet {
   // How much of it a quality level shows (define WET, see above), and what else the shader has to know
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
   // Another quality level (also right after loading): weak phones read the map of the water, but neither read nor keep the pictures
-  level(q, mats) { const u = this.U, low = this.mode(q) < 2, lite = this.mode(q) < 3, mud = !!this.cfg.mud; u.uPond.value = lite ? pond(mud) : PLAIN; u.uDrops.value = lite && this.world.rain ? drops() : PLAIN; u.uLumps.value = lite && mud ? lumps() : PLAIN; u.uRuts.value = lite && mud ? ruts() : PLAIN; u.uWet.value = this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
+  level(q, mats) {
+    if (!this.ends && this.world.track.line) { const t0 = performance.now(); this._ends(this.world.track); this._field(this.world.track); this.map.needsUpdate = true; this.ms += performance.now() - t0; }      // (not before: how the street is cut is known when light.json is here)
+    const u = this.U, low = this.mode(q) < 2, lite = this.mode(q) < 3, mud = !!this.cfg.mud; u.uPond.value = lite ? pond(mud) : PLAIN; u.uDrops.value = lite && this.world.rain ? drops() : PLAIN; u.uLumps.value = mud ? lumps() : PLAIN; u.uRuts.value = lite && mud ? ruts() : PLAIN; u.uWet.value = this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
   defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.90' : '1.12', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.cfg.see ? { SEE: this.cfg.see.toFixed(2) } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
@@ -324,9 +324,17 @@ export class Wet {
   _lengths(T) {
     const L = T.line, n = Math.ceil((L.x[L.n] - T.x0) / DX) + 2, S = this.S = new Float32Array(n); let s = 0, k = 0;
     for (let i = 0; i < L.n; i++) { const x0 = L.x[i], x1 = L.x[i + 1], len = Math.hypot(x1 - x0, L.y[i + 1] - L.y[i]); if (len < 1e-5) continue; for (let x; k < n && (x = T.x0 + k * DX) < x1; k++) S[k] = s + (x1 - x0 > 1e-6 ? clamp01((x - x0) / (x1 - x0)) : 0) * len; s += len; } while (k < n) S[k++] = s; this.length = s;
-    // The street comes in pieces of up to two metres, and each is drawn from the page in which it begins, squeezed into what is left of that page (su in street.js). The map is laid out in the same way, or the
-    // water would jump by as much wherever a page ends: a line straight across the street. ends[page]: where its last piece begins and ends, and the end of the page
-    const C = this.chunk = chunkOf(s), E = this.ends = []; s = 0; for (let i = 0; i < L.n; i++) { const len = Math.hypot(L.x[i + 1] - L.x[i], L.y[i + 1] - L.y[i]); if (len < 1e-5) continue; const p = Math.floor((s + 1e-6) / C), e = (p + 1) * C; if (s + len > e + 0.02) E[p] = [s, s + len, Math.min(s + len, e + 0.2)]; s += len; }
+    this.chunk = chunkOf(s);
+  }
+  // The street comes in pieces of up to two metres, and each is drawn from the page in which it begins, squeezed into what is left of that page (su in street.js). The map is laid out in the same way, or the
+  // water would jump by as much wherever a page ends: a line straight across the street. ends[page]: where its last piece begins and ends, and the end of the page.
+  // Where the light was baked for it, street.js cuts such a piece at the end of the page (the same condition as there: steps, walls and what hangs over by a hair stay whole), and nothing is squeezed
+  _ends(T) {
+    const L = T.line, C = this.chunk, E = this.ends = [], cut = this.world.shine?.cut || globalThis.__bake; let s = 0;
+    for (let i = 0; i < L.n; i++) {
+      const w = L.x[i + 1] - L.x[i], len = Math.hypot(w, L.y[i + 1] - L.y[i]); if (len < 1e-5) continue; const p = Math.floor((s + 1e-6) / C), e = (p + 1) * C;
+      if (s + len > e + 0.02 && !(cut && (e - s) / len <= 0.98 && !L.step[i] && w >= 0.02)) E[p] = [s, s + len, Math.min(s + len, e + 0.2)]; s += len;
+    }
   }
   // What the street does at every tenth of a metre: does water stay there, is the place free of ramps, is it a step
   _ground(T) {
@@ -355,7 +363,7 @@ export class Wet {
         const a = A.at(j), b = B.at(j); let v = 0.52 * a + 0.34 * b + 0.17 * C.at(j) - 1.6 * ramp[j] * this.stop[clamp(q + Math.round(9 * a + 17 * b), 0, S.length - 1)];
         v += this.stay[clamp(q + Math.round(mud ? 14 * a + 11 * b : 13 * a + 22 * b), 0, S.length - 1)] - this.stay[q] - 0.6 * this.rim[clamp(q + Math.round(7 * a + 12 * b), 0, S.length - 1)];      // (where the slope changes, or a ramp begins, water does not end in a straight line across the trail)
         for (const w of near) v -= 0.8 * Math.exp(-2 * ((x - w.x) ** 2 + (Z[j] - w.z) ** 2));
-        if (mud) { let k = 0; for (const w of here) { const f = (Z[j] - w.c) / w.b; k = Math.max(k, smoothstep(1.12, 0.80, Math.sqrt(w.e + f * f) - 0.46 * b - 0.30 * a)); } mud[o] = k; v += 1.2 * k - 0.45; }
+        if (mud) { let k = 0; for (const w of here) { const f = (Z[j] - w.c) / w.b; k = Math.max(k, smoothstep(1.50, 0.50, Math.sqrt(w.e + f * f) - 0.34 * b - 0.26 * a) /* it runs out over a metre, the picture of the lumps frays it there */); } mud[o] = k; v += 1.2 * k - 0.45; }
         raw[o] = v += base + kerb[j] * run + path[j]; dry[o] = v = 0.6 * E.at(j) + 0.4 * F.at(j) + (path[j] < 0 ? -0.1 : 0); if (free && path[j] === 0) { hw.add(raw[o]); hd.add(v); }
       }
     }
@@ -387,5 +395,5 @@ export class Wet {
     const u = (k % PAGE.cols) * CW + (PAGE.pad + (s / this.chunk - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
     return lerp(lerp(D[o], D[o + 4], p), lerp(D[o - W * 4], D[o - W * 4 + 4], p), q) / 255;
   }
-  dispose() { this.map.dispose(); this.mirror?.dispose(); }
+  dispose() { this.map.dispose(); this.mirror?.dispose(); this.U?.uManT.value.dispose(); }
 }

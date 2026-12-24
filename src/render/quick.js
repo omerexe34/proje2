@@ -32,6 +32,7 @@ function read(v, c) {
 export class Quick {
   constructor(r) {
     Object.assign(this, { r, g: r.getContext(), P: r.properties, st: r.state, info: r.info, on: true, way: false, T: null, main: null, cam: null, eye: null, pass: 0, age: 0, mine: false, vao: null, bound: null, prog: null, mat: null, haze: 0, air: [], recs: new Map(), n: 0, seen: new WeakSet(), known: new Map(), watch: [], stamp: 0, asked: -1, picture: 0, tex: new Array(16).fill(null), ver: new Array(16).fill(-1), pics: new Map(), placed: true });
+    this.gone = (e) => { this.age++; this.seen.delete(e.target); };      // (one function for all, made here: made at the place where it is hung on, it would hold the thing that was just drawn, and with it a whole old trail)
     this.slow = r.renderBufferDirect; const me = this;
     r.renderBufferDirect = function (cam, scene, geo, mat, o, group) {
       if (o.isHook === true) return;      // (walk.js has drawn everything already)
@@ -70,7 +71,7 @@ export class Quick {
         mo: MORPH.map((k) => m[k]) }; R.have = new Float64Array(R.U.length); R.ok = R.S.every((u) => !u.seq && u.cache && (u.type === T2 || u.type === SHADE || u.type === CUBE)); this.recs.set(p, R);
     }
     if (!R.ok || !L_(R.U, U) || !L_(R.S, U)) return no();
-    const I = geo.index, g = this.g, V = R.U.map((u) => U[u.id]), W = R.S.map((u) => U[u.id]); for (const x of [geo, mat]) if (!this.seen.has(x)) { this.seen.add(x); x.addEventListener('dispose', () => { this.age++; this.seen.delete(x); }); }
+    const I = geo.index, g = this.g, V = R.U.map((u) => U[u.id]), W = R.S.map((u) => U[u.id]); for (const x of [geo, mat]) if (!this.seen.has(x)) { this.seen.add(x); x.addEventListener('dispose', this.gone); }
     const k = { mat, geo, R, age: this.age, ver: mat.version, sm: mat.isShaderMaterial === true, inst: o.isInstancedMesh === true, rows: geo.isInstancedBufferGeometry === true, V, H: V.map((v) => this._share(v, mat)), W, I, iv: I ? I.version : 0, type: I ? (I.array.BYTES_PER_ELEMENT === 4 ? g.UNSIGNED_INT : I.array.BYTES_PER_ELEMENT === 2 ? g.UNSIGNED_SHORT : g.UNSIGNED_BYTE) : 0, size: I ? I.array.BYTES_PER_ELEMENT : 0, set: geo._set, im: o.instanceMatrix, ic: o.instanceColor, look: own ? looks(mat) : null, clear: own || deep ? U.opacity || null : null, fog: mat.fog && this.scene.fog ? this.haze : -1, bones: !!(o.isSkinnedMesh && R.cam[11]), env: own && mat.envMap === null && this.scene.environment ? U.envMapIntensity : null, vao: g.getParameter(g.VERTEX_ARRAY_BINDING), deep, mo: mo ? { tex: R.mo[0].now, size: R.mo[1]?.now, rel: geo.morphTargetsRelative } : null };
     if (main) { o._q = k; if (o._page !== undefined) o._page.k = k; } else o._qs = k; if (!R.mats.has(mat)) { R.mats.set(mat, [V, W]); if (R.at === null || !R.com.every((i) => R.v[i] === V[i])) this.placed = false; } for (const v of W) { let s = this.pics.get(v); if (!s) this.pics.set(v, (s = new Set())); if (!s.has(R)) { s.add(R); if (s.size > 1) this.placed = false; } }
   }
