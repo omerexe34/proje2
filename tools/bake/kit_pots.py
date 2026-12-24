@@ -324,12 +324,12 @@ class no_backs:
 leafy = lambda m: any(hasattr(x, 'cut_') for x in m.mats)
 
 
-def closed(m):
-    """Backs for the solid parts that a real camera sees from behind (shut.py), none for the leaf cards: a bush has leaves of its own on that side."""
+def closed(m, cards=False):
+    """Backs for the solid parts that a real camera sees from behind (shut.py), none for the leaf cards: a bush has leaves of its own on that side. cards: for them as well (bunches in pails that stand free)."""
     import shut as SH
     from bake import real
     from shape import Mesh
-    k, _ = SH.behind(m, real()); k &= ~np.array([hasattr(x, 'cut_') or x.name.startswith('kp_in') for x in m.mats])[m.mat]
+    k, _ = SH.behind(m, real()); k &= ~np.array([hasattr(x, 'cut_') and not cards or x.name.startswith('kp_in') for x in m.mats])[m.mat]
     if not k.any(): return m
     o = Mesh.join([m, SH.twins(m, k)], m.name); o.extras, o.lights = m.extras, m.lights; print(f'  {m.name}: {int(k.sum())} backs', flush=True); return o
 
