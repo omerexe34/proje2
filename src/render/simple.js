@@ -28,6 +28,16 @@ async function read() {
   const B = await bytes(FILE), H = new Uint32Array(B, 0, 2), n = H[1]; if (H[0] !== 0x314d4953 || B.byteLength < 8 + n * 24) return null;
   const T = new Uint32Array(B, 8, n * 6), at = new Map(), body = 8 + n * 24; for (let i = 0; i < n; i++) at.set(line(T[i * 6], T[i * 6 + 1]), i); await MeshoptDecoder.ready; told.file = n; return { T, at, B, body };
 }
+// A wall that has a back with the same corners (tools/bake/close.py) is a closed body without any thickness for the simplifier: nothing holds its corners along the wall, half of the wall and the whole roof
+// of a house were gone. So front and back are worked on one after the other, each of them an open sheet whose border counts
+function sheets(I, P, n, count, work) {
+  const at = new Map(), id = new Uint32Array(P.length / n), seen = new Map(), A = [], B = []; for (let i = 0; i < id.length; i++) { const k = `${P[i * n]},${P[i * n + 1]},${P[i * n + 2]}`; let v = at.get(k); if (v === undefined) at.set(k, v = at.size); id[i] = v; }
+  for (let t = 0; t < I.length; t += 3) {
+    let a = id[I[t]], b = id[I[t + 1]], c = id[I[t + 2]]; if (b < a && b < c) [a, b, c] = [b, c, a]; else if (c < a && c < b) [a, b, c] = [c, a, b];
+    const other = `${a},${c},${b}`, q = seen.get(other) || 0; if (q) { seen.set(other, q - 1); B.push(I[t], I[t + 1], I[t + 2]); continue; } const k = `${a},${b},${c}`; seen.set(k, (seen.get(k) || 0) + 1); A.push(I[t], I[t + 1], I[t + 2]);
+  }
+  if (!B.length) return work(I, count); const part = (L) => work(Uint32Array.from(L), Math.round(count * L.length / I.length / 3) * 3)[0], a = part(A), b = part(B), J = new Uint32Array(a.length + b.length); J.set(a); J.set(b, a.length); return [J];
+}
 export async function remember(S) {
   if (!S) return S; const note = globalThis.__simple, K = note ? null : await read().catch(() => null);
   const recall = (arrays, numbers, work) => {
@@ -37,7 +47,7 @@ export async function remember(S) {
   }, code = (F) => (F || []).reduce((s, f) => s | 1 << FLAGS.indexOf(f), 0);
   return {
     supported: true, set useExperimentalFeatures(v) { S.useExperimentalFeatures = v; },
-    simplify: (I, P, n, count, err, F) => recall([I, P], [1, n, count, err, code(F)], () => S.simplify(I, P, n, count, err, F)),
-    simplifyWithAttributes: (I, P, n, A, m, w, lock, count, err, F) => recall([I, P, A, lock], [2, n, m, count, err, code(F), ...w], () => S.simplifyWithAttributes(I, P, n, A, m, w, lock, count, err, F)),
+    simplify: (I, P, n, count, err, F) => recall([I, P], [3, n, count, err, code(F)], () => sheets(I, P, n, count, (J, c) => S.simplify(J, P, n, c, err, F))),
+    simplifyWithAttributes: (I, P, n, A, m, w, lock, count, err, F) => recall([I, P, A, lock], [4, n, m, count, err, code(F), ...w], () => sheets(I, P, n, count, (J, c) => S.simplifyWithAttributes(J, P, n, A, m, w, lock, c, err, F))),
   };
 }
