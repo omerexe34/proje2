@@ -7,6 +7,7 @@ import { StreetMirror } from './shine.js';
 import { Kits, Placer, breath, cheer } from './kits.js';
 import { CAST } from './caster.js';
 import { Street, Tiles } from './street.js';
+import { contact, soles } from './contact.js';
 import { Wet } from './wet.js';
 import { Rain } from './rain.js';
 import { SkyDome, Layers, loadPicture } from './skyline.js';
@@ -63,7 +64,7 @@ export class CityWorld {
   // Cars parked half on the pavement, placed when everything else stands. busy(x): keep that place free. They always face the same way: the models have
   // no back, because the camera never sees it.
   parked(...a) { (this._cars = this._cars || []).push(a); }
-  _park() { for (const n of KERB) { const M = this.kits.get(n); if (!M) continue; M.kerb = true; if (M.far) M.far = M.far.map((p) => ({ geometry: p.geometry, material: this.kits.solid(p.material) })); } for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); }
+  _park() { for (const n of KERB) { const M = this.kits.get(n); if (!M) continue; M.kerb = true; if (M.far) M.far = M.far.map((p) => ({ geometry: p.geometry, material: this.kits.solid(p.material) })); } for (const a of this._rows || []) this._crowdRow(...a); for (const a of this._cars || []) this._parkRow(...a); if (this.biome.contact) contact(this, [...this._stood || [], ...this.placer.all('roof_kicker').map((e) => ({ e, y: () => e.y }))]); }
   // People who watch, from x0 to x1, between whatever stands there already. near: on the right of the trail (they look the other way). thin: gaps in metres
   crowd(x0, x1, { z = -5.42, dy = 0.13, near = false, thin = 0.25 } = {}) { (this._rows = this._rows || []).push([x0, x1, z, dy, near, thin]); }
   _crowdRow(x0, x1, z, dy, near, thin) {
@@ -83,7 +84,11 @@ export class CityWorld {
   }
   _parkRow(list, { step = 24, busy = () => false, z = -5.0 } = {}) {
     const T = this.track, r = () => this.r(), names = list.filter((n) => this.kits.has(n)); let last = ''; if (!names.length) return;
-    for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); const n = l[Math.floor(r() * l.length)] || names[0], q = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6].map((d) => x + d).find((q) => ![-3, 0, 3].some((d) => busy(q + d)) && this._free(this.kits.get(n), q, z)); if (q === undefined) continue; last = n; this.put(n, { x: q, z, dy: 0.1, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 }); }
+    for (let x = T.x0 + 22; x < T.finishX - 6; x += step * (1 + r())) { if ([-5, -2.5, 0, 2.5, 5].some((d) => busy(x + d))) continue; const l = names.filter((n) => n !== last); const n = l[Math.floor(r() * l.length)] || names[0], q = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6].map((d) => x + d).find((q) => ![-3, 0, 3].some((d) => busy(q + d)) && this._free(this.kits.get(n), q, z)); if (q === undefined) continue; last = n; this._kerbed(this.put(n, { x: q, z, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 })); }
+  }
+  // A parked car: its wheels at the houses stand on the pavement (0.13 m up), the others on the road beside the kerb, so it leans a little towards the street
+  _kerbed(e) {
+    if (!e) return; const m = e.m, t = soles(e.model).z, a = Math.asin(0.065 / t), z = Math.max(e.z, -4.24 - t); e.zc += z - e.z; e.z = m[11] = z; e.y = m[7] += 0.065; m[5] = m[10] = Math.cos(a); m[6] = -(m[9] = Math.sin(a)); (this._stood = this._stood || []).push({ e, y: (x) => this.H(x, -5), wheels: true });
   }
   // How far a house or garden wall reaches out over the pavement (steps, shelves, tables, awnings), for every quarter of a metre along its front and of its height up to 3.5 m
   _reach(M) {
@@ -108,7 +113,7 @@ export class CityWorld {
     for (let x = T.x0 + first; names.length && x < T.finishX - 4; x += step * (0.75 + 0.5 * this._some(k)), k += 2) {
       // the first metre from here on where one of the next three kinds fits
       let n, m, h, q; for (let t = 0; t < 3 && q === undefined; t++) { n = names[(taken.length + t) % names.length]; m = this.kits.get(n); h = m.w / 2 + 0.4; for (let p = x; p < x + step * 0.75 && p < T.finishX - 4; p++) if (![-1, -0.5, 0, 0.5, 1].some((d) => full(p + d * h)) && this._free(m, p, z, 0.35) && this._front(m, p, z)) { q = p; break; } } if (q === undefined) continue;
-      taken.push([q - h, q + h]); this.put(n, { x: q, z, dy: 0.1, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 });
+      taken.push([q - h, q + h]); this._kerbed(this.put(n, { x: q, z, slope: (this.H(q + 1.6, z) - this.H(q - 1.6, z)) / 3.2 }));
     }
     return (x, m = 0) => taken.some(([a, b]) => x > a - m && x < b + m);
   }
@@ -131,11 +136,15 @@ export class CityWorld {
     const T = this.track, names = list.filter((n) => this.kits.has(n)); if (!names.length) return;
     rows.forEach(([z, down], k) => { let x = T.x0 - 6 + k * 5, i = 0; const trees = green.filter((n) => this.kits.has(n)); while (x < T.finishX + 110) { const n = names[Math.floor(this.r() * names.length)], m = this.kits.get(n), wide = this.span(n), base = Math.min(T.street(x), T.street(x + wide)); const own = m.kind === 'low', /* made for this place: seen from above, unturned, so that the baked sun is right */ e = this.put(n, { x: own ? x : x + wide, y: base + down - (m.ridge ?? m.h) + 1.5 + this.r() * 1.6, z: own ? z - 0.4 : z - (m.d || 9), rot: own ? 0 : Math.PI, tint: tints.length ? tints[Math.floor(this.r() * tints.length)] : null, order: 7 }); if (e) { e.low = true; e.noshade = true; e.flat = own && z > 20; } const gap = this.r() < 0.3 ? 3 + this.r() * 5 : 0.1;
       // a tree in each gap: no view through to the end of the ground
-      for (let q = 1, m = trees.length && gap > 1 ? Math.round(gap / 3.4) : 0; q <= m; q++) { const u = x + wide + gap * (q - 0.5) / m, t = this.put(trees[i++ % trees.length], { x: u, y: T.street(u) + ground[k], z: z - 4.5 - (i % 3) * 1.3, scale: 0.8 + (i * 7 % 5) * 0.08, rot: i * 2.4, order: 7 }); if (t) t.low = t.noshade = true; }
+      for (let q = 1, m = trees.length && gap > 1 ? Math.round(gap / 3.4) : 0; q <= m; q++) { const u = x + wide + gap * (q - 0.5) / m, t = this.put(trees[i++ % trees.length], { x: u, y: T.street(u) + ground[k], z: z - 4.5 - (i % 3) * 1.3, scale: 0.8 + (i * 7 % 5) * 0.08, rot: i * 2.4, order: 7 }); if (t) t.low = t.noshade = true; if (!k) this._bed(t); }
+      if (!k && gap > 2.8) { const u = x + wide + gap / 2; this._below('yard_set', { x: u, y: T.street(u) + ground[0], z: z - 8.3, rot: Math.PI }); }      // the corner of the yard that one sees from above
       x += wide + gap; } });
     // the strip of ground at the foot of the wall: trees and things of the people who live there. Own numbers: the light bake counts on the order of r()
-    const r = rng(T.seed * 17 + 3), L = [green, yard || []].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && (L[1].length || !yard)) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0; if (!tree && !yard) continue; /* only the trees: the edge of the street hides what stands there */ const l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 4.2 + r() * 0.4 : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); if (e) e.low = e.noshade = true; }
+    const r = rng(T.seed * 17 + 3), L = [green, yard || []].map((l) => l.filter((n) => this.kits.has(n))); let last = ''; if (L[0].length && (L[1].length || !yard)) for (let x = T.x0 + 2, i = 0; x < T.finishX + 100; x += 2.8 + r() * 2.2, i++) { const tree = i % 3 === 0; if (!tree && !yard) continue; /* only the trees: the edge of the street hides what stands there */ const l = L[tree ? 0 : 1].filter((n) => n !== last), n = l[Math.floor(r() * l.length)] || L[1][0], m = this.kits.get(n), y = Math.min(T.street(x - m.w / 2), T.street(x + m.w / 2)); if ((T.sides || []).some((d) => d.z0 > 2 && x > d.x0 - 7 && x < d.x1 + 3)) continue; /* a roof to jump onto stands there */ if (Math.abs(T.street(x + 2) - T.street(x - 2)) > 1.4 && !tree) continue; last = n; const e = this.put(n, { x, y: y + ground[0], z: tree ? 2.9 + r() * 0.3 /* free of the eaves and bays, which begin at 3.7 */ : 4.0 + r() * 0.6, scale: tree ? 0.66 + r() * 0.16 : 1, rot: tree ? r() * 6 : Math.PI * (r() < 0.5 ? 0 : 1), order: 7 }); if (e) e.low = e.noshade = true; if (tree) this._bed(e); }
   }
+  // The soil a tree of the lower quarter grows in, with a ring of stones and a lantern (only kits that have one)
+  _bed(t) { if (t) this._below('tree_bed', { x: t.x, y: t.y, z: t.z, rot: Math.round(this._some(t.x) * 13) * Math.PI / 7 + 2.6 }); }
+  _below(name, o) { const e = this.put(name, { order: 7, ...o }); if (e) e.low = e.noshade = true; return e; }
   // The edge of the street above the lower quarter: railings, low walls and plants in runs with gaps between them. Own numbers (the light bake counts on the order of r()). Nothing on the way
   // through the air down to a roof, where the street bends or breaks off, or where something else stands; and nothing where somebody chases the rider: there the mirror needs the drawing calls.
   // Two kinds on every 60 m, whole up to 31 m, from there on all together in one call
