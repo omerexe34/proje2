@@ -227,7 +227,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       if( g.g * pool > 0.02 ) { mediump vec4 a = texture2D( uPond, p * 0.0663 + uTime * vec2( 0.004, - 0.003 ) ); mediump float o = 1.3 * g.g + 0.55 * a.b + 0.2 * a.r; m *= 1.0 + 0.26 * ease( ( g.g - 0.05 ) * 2.857 ) * pool * ease( ( 34.0 - dist ) * 0.04167 ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
     // rider and bike, seen from below
-    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, r, m, f, w );
+    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, r, m, f, w, wv );
   #endif
   // (where the water only stands in the joints or in the grain of the concrete, the stones around it hide the sky: without this every shore was a net of white scribbles)
   #ifdef MUD

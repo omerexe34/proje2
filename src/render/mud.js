@@ -100,7 +100,7 @@ export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
   return patch(m, (s) => {
     Object.assign(s.uniforms, SOIL); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 soil; varying vec4 vSoil;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvSoil = vec4( soil.xy * ${f1(FAR / SIZE)}, soil.z * 1.25, soil.w );`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define SOIL\nuniform sampler2D uSoilT; uniform vec4 uSoil; uniform vec3 uMudW, uMudD; varying vec4 vSoil;' + (low ? SPECK : '')).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      float soilC = 0.0, soilB = 0.0;                                      // covered with mud, under a bead of water
+      float soilC = 0.0, soilB = 0.0;                                      // covered with mud, under running water
       if ( uSoil.x + uSoil.y + uSoil.w > 0.0 ) {
         ${low ? 'vec4 st = vec4( min( min( speck( vSoil.xy * 21.0 ), speck( vSoil.yx * 32.0 + 3.7 ) ), 0.86 + 0.2 * sin( vSoil.x * 31.0 + 2.0 * sin( vSoil.y * 23.0 ) ) ), 0.45, 0.0, 0.5 );' : 'vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ); float px = min( dot( sx, sx ) * 1.1e5, 1.0 ); vec4 st = texture2D( uSoilT, vSoil.xy, 0.8 * px );      // px: how large a point of the screen is on the cloth (3 mm: 1)'}
         float am = ( uSoil.x * vSoil.z + uSoil.w * 2.0 * max( vSoil.z - 0.75, 0.0 ) ) * ( 0.72 + 0.56 * st.a ), dry = clamp( uSoil.z * 1.6 - 0.6 * st.g, 0.0, 1.0 ), ao = ${own ? '0.85' : '1.0'};
@@ -108,12 +108,12 @@ export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
           ${typeof own === 'string' ? `if ( ! ( ${own} ) ) ao = vColor.r;` : own ? '' : 'ao = vColor.r;'}
         #endif
         ${low ? 'const float px = 1.0;' : ''} soilC = clamp( ( am - st.r ) * ( 12.5 - 7.3 * px ) + 0.5, 0.0, 1.0 ) * min( 20.0 * am, 1.0 ) * min( 0.64 + 1.1 * st.g, 1.0 );      // thin mud lets the cloth through
-        ${low ? '' : `float wm = uSoil.y * vSoil.w * ( 0.6 + 0.8 * st.a ), soak = clamp( wm * 1.6 - 0.3, 0.0, 1.0 ); soilB = clamp( ( st.b - 1.0 + 0.92 * wm ) * 2.4, 0.0, 1.0 ) * ( 1.0 - soilC );
+        ${low ? '' : `float wm = uSoil.y * vSoil.w * ( 0.6 + 0.8 * st.a ), soak = clamp( wm * 1.6 - 0.3, 0.0, 1.0 ); ${cloth ? '' : 'soilB = clamp( ( st.b - 1.0 + 0.92 * wm ) * 2.0, 0.0, 1.0 ) * ( 1.0 - soilC ) * ( 1.0 - 0.6 * px );'}
         float edge = clamp( ( am - st.r ) * 4.2 + 1.0, 0.0, 1.0 ) * ( 1.0 - 0.7 * uSoil.z ), damp = ${cloth ? 'max( soak, ( 0.8 - 0.4 * px ) * edge )' : 'soak'};      // the wet ring around fresh mud
         diffuseColor.rgb *= 1.0 - ${cloth ? '0.46' : '0.12'} * damp; roughnessFactor = mix( roughnessFactor, ${cloth ? '0.62' : 'roughnessFactor * 0.55'}, 0.8 * damp );`}
         diffuseColor.rgb = mix( diffuseColor.rgb, mix( uMudW, uMudD, dry ) * ( 0.72 + 0.56 * st.g ) * ao, soilC ); metalnessFactor *= 1.0 - soilC; roughnessFactor = mix( roughnessFactor, mix( 0.34, 0.96, dry ), soilC );
-        ${low ? '' : `roughnessFactor = mix( roughnessFactor, 0.06, step( 0.02, soilB ) );
-        float hi = ( clamp( ( am - st.r ) * 4.2, 0.0, 1.0 ) * ( 0.0007 + 0.0013 * st.g ) + 0.0011 * sqrt( soilB ) ) * ( 1.0 - 0.8 * px ); vec3 sn = normalize( mix( normal, nonPerturbedNormal, 0.75 * soilC ) ), r1 = cross( sy, sn ), r2 = cross( sn, sx ); float det = dot( sx, r1 );
+        ${low ? '' : `${cloth ? '' : 'diffuseColor.rgb *= 1.0 - 0.16 * soilB; roughnessFactor = mix( roughnessFactor, 0.10, soilB );      // water runs down smooth paint in thin glossy trails (as raised beads they had stairs for edges, and looked like chipped paint)'}
+        float hi = clamp( ( am - st.r ) * 4.2, 0.0, 1.0 ) * ( 0.0007 + 0.0013 * st.g ) * ( 1.0 - 0.8 * px ); vec3 sn = normalize( mix( normal, nonPerturbedNormal, 0.75 * soilC ) ), r1 = cross( sy, sn ), r2 = cross( sn, sx ); float det = dot( sx, r1 );
         vec3 sg = ( dFdx( hi ) * r1 + dFdy( hi ) * r2 ) / ( abs( det ) + 1e-12 ); sg *= inversesqrt( 1.0 + 1.6 * dot( sg, sg ) ); normal = normalize( sn - sign( det ) * sg );      // steep edges are held back, far away they would only sparkle`}
       }`);
   }, 'soil' + (cloth ? 'c' : '') + (own ? 'o' : '') + (low ? 'l' : ''));
