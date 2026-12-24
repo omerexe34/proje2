@@ -48,20 +48,20 @@ export const WET_F = /* glsl */`
     #define CLOUDS 0.33
   #endif
 #endif
-uniform highp float uTime; uniform LITE vec4 uRel, uWetK, uGlitC; uniform LITE vec3 uSkyC[ 3 ], uGlit, uMudC; uniform LITE float uRough, uLamp, uPolish; varying highp vec4 vWet;
+uniform highp float uTime; uniform mediump sampler2D uWet; uniform highp vec4 uMirX; uniform LITE vec4 uRel, uWetK, uGlitC; uniform LITE vec3 uSkyC[ 3 ], uGlit, uMudC; uniform LITE float uRough, uLamp, uPolish; varying highp vec4 vWet;
 #if defined( RAIN ) && WET > 2
 ${RINGS}
 #endif
 // how blurred the water mirrors what stands beside the trail: never sharp on earth, posts and beams would be hard stripes. How much of the sky wet mud throws back
 #ifdef MUD
   #define ROUGH mix( 0.10, 0.024, pool )
-  #define MUDSHINE 0.42
+  #define MUDSHINE ( WET > 1 ? 0.42 : 0.28 )
 #else
   #define ROUGH mix( 0.08, CALM, pool )
   #define MUDSHINE 0.80
 #endif
 #if WET > 1
-  uniform mediump sampler2D uWet, uMir; uniform highp vec4 uMirX, uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
+  uniform mediump sampler2D uMir; uniform highp vec4 uMirL, uMirR, uMirV, uMirG, uHero; uniform vec4 uFogP; uniform vec3 uFogC;
   // Rider and bike as the water sees them: one small soft picture (uManT; body() below draws it) on an upright plane that looks at the camera. uManP: the way to the camera (x, z), where the plane stands, how
   // much of him is seen (0: the puddle is too small for him); uManQ: lower left corner of the picture, one over its size
   uniform highp vec4 uManP, uManQ; uniform mediump sampler2D uManT;
@@ -267,8 +267,8 @@ export class Wet {
   async load(base) { const [d, t] = await Promise.all([fetch(base + 'wet.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), loadPicture(base + 'mirror.webp', { aniso: 1 })]); this.d = d || {}; this.mirror = d?.mirror ? t : null; for (const [n, u] of this.uni || []) { u.uRel.value.set(...this._relief(n)); u.uRough.value = this._rough(n); } this._shared(); }
   // How much of it a quality level shows (define WET, see above), and what else the shader has to know
   mode(q) { return q.lod <= 0.5 ? 1 : q.post ? 3 : 2; }
-  // Another quality level (also right after loading): weak phones neither read nor keep the pictures
-  level(q, mats) { const u = this.U, low = this.mode(q) < 2, lite = this.mode(q) < 3, mud = !!this.cfg.mud; u.uPond.value = lite ? pond(mud) : PLAIN; u.uDrops.value = lite && this.world.rain ? drops() : PLAIN; u.uLumps.value = lite && mud ? lumps() : PLAIN; u.uRuts.value = lite && mud ? ruts() : PLAIN; u.uWet.value = low ? CLEAR : this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
+  // Another quality level (also right after loading): weak phones read the map of the water, but neither read nor keep the pictures
+  level(q, mats) { const u = this.U, low = this.mode(q) < 2, lite = this.mode(q) < 3, mud = !!this.cfg.mud; u.uPond.value = lite ? pond(mud) : PLAIN; u.uDrops.value = lite && this.world.rain ? drops() : PLAIN; u.uLumps.value = lite && mud ? lumps() : PLAIN; u.uRuts.value = lite && mud ? ruts() : PLAIN; u.uWet.value = this.map; u.uMir.value = low || !this.mirror ? CLEAR : this.mirror; for (const m of mats) if (m.defines.WET && m.defines.WET !== this.mode(q)) { Object.assign(m.defines, this.defines(q)); m.needsUpdate = true; } }
   defines(q) { return { WET: this.mode(q), ...(this.cfg.mud ? { MUD: 1, MUDPOOL: this.cfg.clear ? '0.90' : '1.12', ...(this.cfg.clear ? { CLEAR: 1 } : {}) } : {}), ...(this.cfg.oil ? { OIL: 1 } : {}), ...(this.cfg.see ? { SEE: this.cfg.see.toFixed(2) } : {}), ...(this.world.rain ? { RAIN: this.mode(q) > 1 ? 2 : 1 } : {}) }; }
   // Relief in the picture of a surface: mean and gain of light and dark, share of the shade (alpha) on edges that face the sun, and where that ends
   _relief(name) { const r = this.d?.relief?.[name] || [0.32, 12]; return [r[0], r[1], r[2] ?? 0.42, r[3] ?? 0.48]; }
@@ -324,6 +324,9 @@ export class Wet {
   _lengths(T) {
     const L = T.line, n = Math.ceil((L.x[L.n] - T.x0) / DX) + 2, S = this.S = new Float32Array(n); let s = 0, k = 0;
     for (let i = 0; i < L.n; i++) { const x0 = L.x[i], x1 = L.x[i + 1], len = Math.hypot(x1 - x0, L.y[i + 1] - L.y[i]); if (len < 1e-5) continue; for (let x; k < n && (x = T.x0 + k * DX) < x1; k++) S[k] = s + (x1 - x0 > 1e-6 ? clamp01((x - x0) / (x1 - x0)) : 0) * len; s += len; } while (k < n) S[k++] = s; this.length = s;
+    // The street comes in pieces of up to two metres, and each is drawn from the page in which it begins, squeezed into what is left of that page (su in street.js). The map is laid out in the same way, or the
+    // water would jump by as much wherever a page ends: a line straight across the street. ends[page]: where its last piece begins and ends, and the end of the page
+    const C = this.chunk = chunkOf(s), E = this.ends = []; s = 0; for (let i = 0; i < L.n; i++) { const len = Math.hypot(L.x[i + 1] - L.x[i], L.y[i + 1] - L.y[i]); if (len < 1e-5) continue; const p = Math.floor((s + 1e-6) / C), e = (p + 1) * C; if (s + len > e + 0.02) E[p] = [s, s + len, Math.min(s + len, e + 0.2)]; s += len; }
   }
   // What the street does at every tenth of a metre: does water stay there, is the place free of ramps, is it a step
   _ground(T) {
@@ -344,7 +347,8 @@ export class Wet {
     const A = new Lumps(seed, 3.6 * long, 1.35 * (0.7 + 0.3 * long), Z), B = new Lumps(seed + 1, 1.45, 0.62, Z), C = new Lumps(seed + 2, 0.55, 0.30, Z), E = new Lumps(seed + 3, 6.5, 2.6, Z), F = new Lumps(seed + 4, 1.9, 0.95, Z), R = new Lumps(seed + 5, 7, 40, Z);
     const raw = new Float32Array(n * J), dry = new Float32Array(n * J), mud = c.mud ? new Float32Array(n * J) : null, hw = new Share(), hd = new Share(), idx = new Int32Array(n), blocks = (T.objects || []).filter((o) => o.solid && !o.side), patches = this.patches = c.mud ? this._patches(T, c.mud, seed) : [], near = [], here = [];
     for (let col = 0, q = 0; col < n; col++) {
-      const m = col % CW, s = ((col / CW) | 0) * CH_M + ((m + 0.5) * Q - P.pad) / (P.cw - 2 * P.pad) * CH_M; while (q < S.length - 1 && S[q + 1] <= s) q++; while (q > 0 && S[q] > s) q--; idx[col] = q; if (m & 1 && m < CW - 1) continue;      // every second column, the others lie in between
+      const m = col % CW, page = (col / CW) | 0, last = this.ends[page], t = (page + ((m + 0.5) * Q - P.pad) / (P.cw - 2 * P.pad)) * CH_M;
+      const s = m === 0 && this.ends[page - 1] ? this.ends[page - 1][1] /* (the last pixels of the page before lie half in this column) */ : m === CW - 1 && last ? last[1] : last && t > last[0] ? last[0] + (t - last[0]) * (last[1] - last[0]) / (last[2] - last[0]) : t; while (q < S.length - 1 && S[q + 1] <= s) q++; while (q > 0 && S[q] > s) q--; idx[col] = q; if (m & 1 && m < CW - 1) continue;      // every second column, the others lie in between
       A.set(s); B.set(s); C.set(s); E.set(s); F.set(s); R.set(s); near.length = here.length = 0; const x = T.x0 + q * DX, base = this.stay[q], run = 0.5 + 0.6 * R.at(0), free = x > T.startX - 6 && x < T.finishX + 20 && !this.step[q];
       for (const b of blocks) if (Math.abs(b.x - x) < 1.8) near.push(b); for (const w of patches) if (Math.abs(s - w.s) < w.a * 1.7) { w.e = ((s - w.s) / w.a) ** 2; w.c = w.z + 0.45 * Math.sin(s * 0.45 + w.k); here.push(w); }
       for (let j = 0, o = col * J; j < J; j++, o++) {
@@ -379,7 +383,8 @@ export class Wet {
   _covered(T, x) { if (T.height(x) > T.street(x) + 0.12) return true; const L = T.decksAt(x); for (let i = 0; i < L.length; i++) if (!L[i].side && x >= L[i].x0 && x <= L[i].x1) return true; return false; }
   // One channel of the map at a place, between the pixels, 0..1
   _read(x, z, n) {
-    const S = this.S, f = clamp((x - this.x0) / DX, 0, S.length - 1.001), i = f | 0, s = lerp(S[i], S[i + 1], f - i), k = Math.floor(s / this.chunk), u = (k % PAGE.cols) * CW + (PAGE.pad + (s / this.chunk - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
+    const S = this.S, E = this.ends, f = clamp((x - this.x0) / DX, 0, S.length - 1.001), i = f | 0; let s = lerp(S[i], S[i + 1], f - i), k = Math.floor(s / this.chunk); if (k > 0 && E[k - 1] && s < E[k - 1][1]) k--; if (E[k] && s > E[k][0]) s = E[k][0] + (s - E[k][0]) * (E[k][2] - E[k][0]) / (E[k][1] - E[k][0]);
+    const u = (k % PAGE.cols) * CW + (PAGE.pad + (s / this.chunk - k) * (PAGE.cw - 2 * PAGE.pad)) / Q - 0.5, v = Math.floor(k / PAGE.cols) * CH + (PAGE.pad + (z - PAGE.back) * PAGE.zPx) / Q - 0.5, a = clamp(Math.floor(u), 0, W - 2), b = clamp(Math.floor(v), 0, H - 2), p = clamp01(u - a), q = clamp01(v - b), D = this.data, o = ((H - 1 - b) * W + a) * 4 + n;
     return lerp(lerp(D[o], D[o + 4], p), lerp(D[o - W * 4], D[o - W * 4 + 4], p), q) / 255;
   }
   dispose() { this.map.dispose(); this.mirror?.dispose(); }

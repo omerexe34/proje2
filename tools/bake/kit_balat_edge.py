@@ -78,9 +78,9 @@ def edge_wall():
     for a, c in zip(xs, xs[1:]):
         dz, t, o = .012 * r.normal(), 1.6 * r.normal(), .012 * r.normal()
         with b.at(x=c, y=o, z=h + dz, ry=t * .5, rx=t, rot=180): b.bevbox(.008, c - a - .008, -y1 - .040, -y0 + .045, -.01, .090, cp, .020, '')
-    lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand'); KP.potted(b, .40, -.13, .495, 'geranium', 'clay', 1.08, LOOK, n=8, h=6); KP.potted(b, .93, -.14, .495, 'basil', 'tin:gold', .92, LOOK, size=1.06, n=9); KP.potted(b, 1.98, -.14, .495, 'hydrangea', 'bucket:white', .95, LOOK, n=7, h=5); KP.potted(b, 2.50, -.13, .495, 'geranium', 'clay1', .86, LOOK, col='pink', n=7, h=5)
+    lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand'); KP.potted(b, .40, -.13, .495, 'geranium', 'clay', 1.08, LOOK, n=8, h=6); KP.potted(b, .93, -.14, .495, 'basil', 'tin:gold', .92, LOOK, size=1.06, n=9); KP.potted(b, 1.47, -.02, .495, 'ivy', 'clay2', .84, LOOK, n=8, tails=3, L=.60, top=5); KP.potted(b, 1.98, -.14, .495, 'hydrangea', 'bucket:white', .95, LOOK, n=7, h=5); KP.potted(b, 2.50, -.13, .495, 'geranium', 'clay1', .86, LOOK, col='pink', n=7, h=5)
     KP.bush(b, (3.74, -.15, .27), (.44, .13, .15), KP.leaf('ivy'), 7, .84, LOOK, dark=KP.core(), heart=.7); KP.heads(b, (3.72, -.13, .32), (.42, .13, .14), KP.leaf('pink'), 5, .72, LOOK)          # ivy and red valerian in the gap
-    [KP.shoot(b, p, (-.12, .9, .3), sh, .9) for p in ([(1.40, -.10, .51), (1.42, .06, .53), (1.44, .098, .42), (1.50, .092, .08)], [(1.58, -.12, .51), (1.60, .05, .53), (1.61, .098, .43), (1.57, .094, .20)], [(3.22, -.10, .51), (3.24, .06, .53), (3.26, .098, .42), (3.20, .094, .14)])]
+    KP.shoot(b, [(3.52, -.04, .40), (3.40, .085, .42), (3.37, .100, .30), (3.42, .096, .06)], (-.12, .9, .3), sh, .9)
     [grass(b, x, y1 + .005, 2, lf, .15) for x in (.2, .9, 1.7, 2.3, 3.1, 3.6, 4.0)]; return finish(b, w)
 
 
