@@ -84,7 +84,9 @@ def checked(hz, k, a='#dfe3df', b='#5b84a8', c_='#27405e', hem=-.05, size=.060):
     def f(Q, X, N):
         q = W.Cut(Q, hz, k); u, v = q.u / k / size, q.v / k / size
         if 'C' in Q: d = q.P - Q['C']; t = np.cross(Q['E1'], Q['E2']) * np.where(q.P[:, 1:2] > 0, -1, 1); sl = Q['hole'] > 0; u = np.where(sl, np.arctan2((d * Q['E1']).sum(1), (d * Q['E2']).sum(1)) / (2 * math.pi) * 7, q.y / size + .25); v = np.where(sl, (Q['s'] + (d * t).sum(1)) / k / size, q.z / size)      # seven checks round the sleeve, straight along it
-        hu, hv = ((u % 1) < .5) * 1., ((v % 1) < .5) * 1.; c = np.tile(A, (q.n, 1)); c = mixc(c, B, .55 * hu); c = mixc(c, B, .55 * hv); c = mixc(c, Cc, .55 * np.maximum(W.line(u % 1, .75, .035), W.line(v % 1, .75, .035))); return W.finish(q, c, 0, .84, .14)
+        hu, hv = ((u % 1) < .5) * 1., ((v % 1) < .5) * 1.; c = np.tile(A, (q.n, 1)); c = mixc(c, B, .55 * hu); c = mixc(c, B, .55 * hv); c = mixc(c, Cc, .55 * np.maximum(W.line(u % 1, .75, .035), W.line(v % 1, .75, .035)))
+        if 'C' in Q: c = mixc(c, A + (B - A) * .48, .85 * step(-.05, -.45, N[:, 2]) * step(.12, .05, np.abs(Q['hole']) / k))      # calm where a raised arm draws the cloth long: below the armhole
+        return W.finish(q, c, 0, .84, .14)
     return f
 
 
@@ -236,12 +238,12 @@ class Figure3(Person):
     def world(s, P): return np.asarray(P, float)
     def move(s, V_, arm=None): return None
     HEAD = Head
-    def garment(s, kind, cut, col, floor=.16, front=0, **k):
+    def garment(s, kind, cut, col, floor=.16, front=0, low=None, **k):
         n = len(s.parts); s._cut = dict(cut, no_sleeves=True) if kind == 'vest' else cut; Person.garment(s, kind, cut, col, **k)
         for p in s.parts[n:]:
             p.floor = floor; p.panel = s.panels(p) if p.name in ('trousers', 'top', 'vest') else None
-            if front:                                                                      # under an open cardigan only the strip that shows: the rest cannot come through
-                m = (p.V[:, 0] > .015) & (np.abs(p.V[:, 1]) < front * s.k * (1 + .5 * step(s.hz + .33 * s.k, s.hz + .42 * s.k, p.V[:, 2]))); T = p.T[m[p.T].all(1)]; u, j = np.unique(T, return_inverse=True); c = lambda a: np.asarray(a)[u] if a is not None and np.ndim(a) and len(a) == len(m) else a; p.V, p.T, p.W, p.keep, p.deep = c(p.V), j.reshape(-1, 3), c(p.W), c(p.keep), c(p.deep); p.Q = {q: c(a) for q, a in p.Q.items()} if isinstance(p.Q, dict) else c(p.Q)
+            if front or low is not None and p.name == 'top':                              # under an open cardigan only the strip that shows, under a vest nothing below `low` (its hem looked out at the sides): the rest cannot come through
+                m = (p.Q['on'] > .5) | (p.Q['P'][:, 2] > s.hz + low * s.k) if not front else (p.V[:, 0] > .015) & (np.abs(p.V[:, 1]) < front * s.k * (1 + .5 * step(s.hz + .33 * s.k, s.hz + .42 * s.k, p.V[:, 2]))); T = p.T[m[p.T].all(1)]; u, j = np.unique(T, return_inverse=True); c = lambda a: np.asarray(a)[u] if a is not None and np.ndim(a) and len(a) == len(m) else a; p.V, p.T, p.W, p.keep, p.deep = c(p.V), j.reshape(-1, 3), c(p.W), c(p.keep), c(p.deep); p.Q = {q: c(a) for q, a in p.Q.items()} if isinstance(p.Q, dict) else c(p.Q)
 
     def panels(s, p):
         """The pieces a tailor would cut: legs and body front and back, each sleeve in two halves. → function(points) → number"""
@@ -383,9 +385,9 @@ STANCE = dict(hips=(0, 0, .045, 0, 3, 0), spine=(4, 0, 0), head=(-2, 0, 0), rest
 def easy(m=1): return dict(to=(.17, .20, -.385), pole=(-1, .55, -.1), x=(.42, -.12, -.9), z=(.35, 1, .25), rest=46)
 BIG = ((-.2, .205, .158, .186), (0, .238, .158, .194), (.1, .256, .148, .204), (.2, .236, .138, .203), (.3, .182, .132, .192), (.45, .122, .115, .165))
 DAYI = dict(build=Build(height=1.66, shoulder=1.08, hip=1.10, chest=1.14, waist=1.26, muscle=.95, fat=1.20, neck=1.10, limb=1.12, hand=1.16, stoop=5), face=Face(age=.85, skin='#c98f68', hair='#b9b4aa', style='bald', hat='flatcap', moust=1, nose=1.42, jaw=1.12, full=1.5, open=.55, smile=.35, brow=0, seed=71, size=1.34), short=(.86, -.050),
-            pose=dict(STANCE, armL=wide(), armR=wide()), fingers=dict(L='relax', R='relax'), bare=.235, socks=('#8c8577', '#5a4a3f'), slipper=('#b45a1e', '#38200f', '#d99a58'),
+            pose=dict(STANCE, armL=wide(), armR=wide()), fingers=dict(L='relax', R='relax'), bare=.235, socks=('#ddd3bd', '#a8483a'), slipper=('#b45a1e', '#38200f', '#d99a58'),
             wear=[dict(kind='trousers', cut=dict(ease=.022, leg=((0, .126), (.5, .112), (1, .087), (1.5, .072), (2, .062)), cuff=1.76, waist=.13), col=('wool', {}), tris=1450, long=1.02, around=1.04, soft=6e-6, pins='waist', dens=.95),
-                  dict(kind='top', cut=dict(ease=.016, hem_=.01, cuff=1.34, sleeve=((0, .088), (.5, .076), (1, .068), (1.35, .056), (2, .05)), neck=(.522, .27, .080, .076), body=BIG), col=('checked', {}), tris=1250, floor=.55, long=1.03, around=1.0, bend=3e-6, soft=6e-6, pins='neck cuff', post=shirt_post, extra=[('collar', '#c3cdd2', 170, .040, .052, .34, .078, ('checked', {}), .512, .040), ('roll',)]),
+                  dict(kind='top', low=.11, cut=dict(ease=.016, hem_=.01, cuff=1.34, sleeve=((0, .088), (.5, .076), (1, .068), (1.35, .056), (2, .05)), neck=(.522, .27, .080, .076), body=BIG), col=('checked', {}), tris=1250, floor=.55, long=1.03, around=1.0, bend=3e-6, soft=6e-6, pins='neck cuff', post=shirt_post, extra=[('collar', '#c3cdd2', 170, .040, .052, .34, .078, ('checked', {}), .512, .040), ('roll',)]),
                   dict(kind='vest', cut=dict(ease=.026, hem_=-.030, neck=(.52, .28, .090, .086), body=[(z, f + .012, b + .012, w + .010) for z, f, b, w in BIG], open_=lambda z: -.006 + .40 * (z - .31).clip(0)), col=('pullunder', dict(hem=-.030)), tris=1150, long=.985, around=1.0, bend=6e-6, soft=8e-6, pins='neck=900,.13,.42 all=420 hem=700,.02', post=vest_post, dens=1.15)],
             tris=dict(hat=1650, leg=210, slipper=350), things=[('cloth',), ('stool',), ('glass',), ('watch',)],
             # who he is under his cap (tools/human): strong nose with a hump, heavy brows, bags and laughing lines, three days without a shave
@@ -439,7 +441,7 @@ class Dayi(Figure3):
 
     def under(s, name, p):
         if name == 'top': h = armhole(s.fig, p.Q['P']); return .0165 * step(.012, -.010, h) * step(s.hz + .57 * s.k, s.hz + .53 * s.k, p.Q['P'][:, 2])
-        if name == 'leg': return .060 * step(.150, .175, p.Q[:, 2])
+        if name == 'leg': return np.maximum(.060 * step(.150, .175, p.Q[:, 2]), .018 * step(.09, .06, p.Q[:, 2]))      # in the trousers, and in the shoe (the hollow of its sole is thin)
         if name == 'collar': q = p.Q['P']; return .014 * step(.045, .010, q[:, 0] / s.k) * step(s.hz + .545 * s.k, s.hz + .525 * s.k, q[:, 2])      # its back lies in the vest
         return Figure3.under(s, name, p)
 
