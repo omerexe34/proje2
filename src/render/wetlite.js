@@ -72,7 +72,7 @@ ${SKY}
     bool left = r.z < 0.0, stone = pool < 0.5; highp vec4 S = left ? uMirL : uMirR; highp float dz = max( abs( S.x - p.z ), 0.4 ), t = min( dz / max( abs( r.z ), stone ? 0.025 : ROUGH ), 140.0 ), q = t / dz, y = ( r.y - vWet.z * r.x ) * t;
     highp float u = clamp( ( p.x + r.x * t - uMirX.x ) * uMirX.y, 0.0, uMirX.z - 0.0001 ), row = floor( u ), k; highp vec2 at = vec2( uMirV.x + ( u - row ) * uMirV.y, 0.0 );
     if( stone ) { at.y = uMirG.x - ( left ? row : row + uMirX.z ) * uMirG.y; k = min( uMirG.w * t * q, 15.0 ); }
-    else { at.y = 1.0 - S.y - row * S.z - S.w * ( 1.0 - clamp( ( y - uMirV.z ) * uMirV.w, 0.0, 1.0 ) ); k = ( dist + t ) * max( S.w * 0.030, 0.0025 * q ) + ROUGH * 100.0 + ripple * min( uMirG.w * t * q, 9.0 ); }
+    else { at.y = 1.0 - S.y - row * S.z - S.w * ( 1.0 - clamp( ( y - uMirV.z ) * uMirV.w, 0.0, 1.0 ) ); k = ( dist + t ) * max( S.w * 0.030, 0.0025 * q ) + ROUGH * 100.0 + clamp( y, 0.0, 9.0 ) + ripple * min( uMirG.w * t * q, 9.0 ); }      // (y: what stands high above its foot is a soft shade in the water)
     mediump vec4 m = textureLod( uMir, at, stone ? sqrt( k ) : log2( 1.0 + k ) ); mediump float far = t * 0.01; if( stone ) { m *= clamp( 1.36 - 0.0909 * float( y ), 0.0, 1.0 ); m.rgb *= uMirG.z; }
     mediump float h = far * uFogP.x * 140.0; h = h * ( 1.0 + 0.5 * h ); m.rgb = mix( m.rgb, uFogC * m.a, h / ( 1.0 + h ) ); return m * clamp( 2.17 - 1.67 * far, 0.0, 1.0 );
   }
@@ -135,7 +135,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     v = vP - cameraPosition; v *= inversesqrt( dot( v, v ) ); mediump float cl = CLOUDS, rim = 0.0;
     if( pool > 0.01 ) {
       n *= 1.0 - pool; wv = vec4( texture2D( uPond, p * 0.15915494 + uTime * vec2( 0.031, - 0.047 ) ).rg, texture2D( uPond, p.yx * vec2( 0.31830989, - 0.31830989 ) + uTime * vec2( - 0.083, 0.061 ) ).rg ) * 2.0 - 1.0; mediump float gust = texture2D( uPond, p * 0.03978874 - uTime * vec2( 0.021, 0.013 ) ).b;
-      n += ( wv.xy * 2.2 + wv.zw * 1.75 ) * ( ( 0.0007 + 0.0031 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
+      n += ( wv.xy * 2.5 + wv.zw * 0.8 ) * ( ( 0.0007 + 0.0031 * gust ) * pool / ( 1.0 + 0.03 * dist ) );
       #ifdef RAIN
         if( uRain.x > 0.01 && dist < 22.0 ) { mediump float k = pool * ease( ( 22.0 - dist ) * 0.1 ); mediump vec3 q = k * rings( p, dist * uRain.z / max( - float( v.y ), 0.1 ) ); ripple = q.z; n += q.xy; w *= 1.0 + 2.2 * dot( q.xy, v.xz ); }
       #endif
@@ -161,7 +161,11 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #else
       cl = 0.5 * pool;
     #endif
-    m = skyLite( e, r.z, cl, rim ); mediump vec2 a = r.xz; a.y += ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022; az = a.x * uGlit.z - a.y * uGlit.x; az *= az / dot( a, a );
+    m = skyLite( e, r.z, cl, rim ); mediump vec2 a = r.xz;
+    #if WET > 1
+      m *= 1.0 + pool * ( 0.32 * cl - 0.14 + 0.07 * wv.x + 0.05 * wv.w );      // never one flat sheet: the clouds are lighter, and every slow wave shows
+    #endif
+     a.y += ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022; az = a.x * uGlit.z - a.y * uGlit.x; az *= az / dot( a, a );
   }
   mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
   #ifdef SEE
@@ -176,7 +180,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       if( g.g * pool > 0.02 ) { mediump vec4 a = texture2D( uPond, p * 0.0663 + uTime * vec2( 0.004, - 0.003 ) ); mediump float o = 1.3 * g.g + 0.55 * a.b + 0.2 * a.r; m *= 1.0 + 0.26 * ease( ( g.g - 0.05 ) * 2.857 ) * pool * ease( ( 34.0 - dist ) * 0.04167 ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
     // rider and bike, seen from below
-    if( pool > 0.01 ) { highp vec3 a = vP - uBodyB[ 5 ].xyz; highp float k = dot( a, r ); if( k < 0.0 && dot( a, a ) - k * k < 2.4 ) m = rider( vP, r, m ); }
+    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, r, m );
   #endif
   f *= mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), MUDSHINE, mud ), 1.0, pool ); mediump vec3 o = mix( w * w, m * m, f );
   // the sun: a dull glare on damp stones, brighter on their edges that face it; on water a soft path of light broken by the waves, and in it a few sparks
