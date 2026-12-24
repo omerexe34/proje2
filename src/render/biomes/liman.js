@@ -126,7 +126,7 @@ export default {
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; this.street.tide = m ? m.y : undefined; },
   brine: { glint: new Vector3(0.55, 0.77, 0.30).normalize() },
   dispose(w) { w.distant?.dispose(); w.shore?.dispose(); },
-  smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#2f6f9e', '#b5452f', '#d9a53a'], sound: 'crate' } },
+  smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#d8d5cc', '#8a4a2c', '#b9b4a8'], bits: 9, sound: 'crate' } },
   build(w) {
     w.yards = yards(w, w.street);
     const T = w.track, GANTRY = T.gantry || CRANES, r = () => w.r(), pick = (a) => a[Math.floor(r() * a.length)], any = (...n) => n.filter((k) => w.kits.has(k)), roofs = (T.objects || []).filter((o) => o.solid || o.model === 'container_ramp'), on = (q) => roofs.some((o) => q > o.x - 9 && q < (o.solid || o.x + 6) + 6), basin = (T.marks.find((q) => q.type === 'sea') || { x: 1e9 }).x, wet = (q) => w.yards.water.some(([a, b]) => q > a - 3 && q < b + 2.5);

@@ -72,16 +72,24 @@ function split(g, r, loose) {
   const G = new THREE.InstancedBufferGeometry(); G.instanceCount = 1; G.setIndex(ix); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.BufferAttribute(new U2.array.constructor(uv), 2, U2.normalized)); G.setAttribute('aI', new THREE.Float32BufferAttribute(own, 1)); G.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); return { geometry: G, list };
 }
 
+// What does not break: a steel drum, a full sack, a basket. It is knocked over in one piece and rolls on (roll: how willingly; a sack only slides). → like split(), with one piece
+const WHOLE = [[/barrel|drum/, 1], [/basket/, 0.7], [/sack/, 0]];
+function solid(g, box, roll) {
+  const P = g.attributes.position.array, U2 = g.attributes.uv, c = ['x', 'y', 'z'].map((a) => (box.min[a] + box.max[a]) / 2), pos = new Float32Array(P.length); for (let i = 0; i < P.length; i++) pos[i] = P[i] - c[i % 3];
+  const G = new THREE.InstancedBufferGeometry(); G.instanceCount = 1; G.setIndex(g.index); G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('uv', U2); G.setAttribute('aI', new THREE.BufferAttribute(new Uint8Array(P.length / 3), 1)); G.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4));
+  const R = (box.max.x - box.min.x + box.max.z - box.min.z) / 4; return { geometry: G, list: [{ c, n: [0, 1, 0], h: (box.max.y - box.min.y) / 2, r: R / 0.8, R, roll, whole: true }] };      // (h along its axis, R across it: so _step holds it on the street at every angle)
+}
+
 class Wrecks {
   constructor(world, models) {
     this.w = world; this.all = []; const r = rng(world.track.seed * 13 + 5); this.r = r; const quat = [0, 0, 0, 1]; this.q = quat;
     for (const M of models) {
-      const parts = M.parts.filter((p) => p.geometry.index && p.geometry.attributes.uv).map((p) => ({ ...split(p.geometry, r, /hay|straw/.test(M.name)), from: p.material })); if (!parts.length) continue;
-      for (let i = 0; i < 2; i++) {      // (two of the same kind may be in the air at a time)
-        const W = { M, on: false, parts: parts.map(({ geometry, list, from }, k) => {
+      const one = WHOLE.find(([n]) => n.test(M.name)), parts = M.parts.filter((p) => p.geometry.index && p.geometry.attributes.uv).map((p) => ({ ...(one ? solid(p.geometry, M.box, one[1]) : split(p.geometry, r, /hay|straw/.test(M.name))), from: p.material })); if (!parts.length) continue;
+      for (let i = 0; i < (one ? 4 : 2); i++) {      // (so many of the same kind may be in the air at a time)
+        const W = { M, on: false, one: !!one, parts: parts.map(({ geometry, list, from }, k) => {
           const D = from.defines, m = bakedMaterial(from.uniforms.map.value, { cut: !!D.CUT, shadow: !!D.SHADOW, soft: !!D.SOFT, a2c: !!D.A2C }), pc = new Float32Array(MOST * 8); if (D.DIM) m.defines.DIM = D.DIM; m.uniforms.uMix = from.uniforms.uMix; m.side = THREE.DoubleSide; m.uniforms.uPc = { value: pc };
           m.vertexShader = m.vertexShader.replace('void main() {', `attribute float aI; uniform vec4 uPc[ ${MOST * 2} ];\nvoid main() {`).replace(/vec4 p = vec4\( position, 1\.0 \); vec3 w = vec3\([^;]*;/, PLACE); world.kits.mats.set(`wreck ${M.name} ${k} ${i}`, m);      // (so it follows the quality level like the others)
-          m.fragmentShader = m.fragmentShader.replace('mediump vec4 t = texture2D( map, vUv );', `mediump vec4 t = texture2D( map, vUv ); { float v = max( t.r, max( t.g, t.b ) ), k = clamp( ( ${world.look.night ? '0.10 + 0.70' : '0.32 + 0.42'} * v ) / max( v, 0.02 ), 1.0, 4.0 ); t.rgb *= k * mix( vec3( 1.0 ), vec3( ${world.look.night ? '1.0, 1.0, 1.0' : '1.16, 1.0, 0.74'} ), min( k - 1.0, 1.0 ) ); }`);      // (what lay in the dark inside the thing, lit by the blue sky alone, comes into the sun)
+          if (!one) m.fragmentShader = m.fragmentShader.replace('mediump vec4 t = texture2D( map, vUv );', `mediump vec4 t = texture2D( map, vUv ); { float v = max( t.r, max( t.g, t.b ) ), k = clamp( ( ${world.look.night ? '0.10 + 0.70' : '0.32 + 0.42'} * v ) / max( v, 0.02 ), 1.0, 4.0 ); t.rgb *= k * mix( vec3( 1.0 ), vec3( ${world.look.night ? '1.0, 1.0, 1.0' : '1.16, 1.0, 0.74'} ), min( k - 1.0, 1.0 ) ); }`);      // (what lay in the dark inside the thing, lit by the blue sky alone, comes into the sun)
           const o = new THREE.Mesh(geometry, m); o.name = 'Wreck'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; world.scene.add(o); return { o, pc, list, S: new Float32Array(list.length * STEP) };
         }) }; this.all.push(W);
       }
@@ -92,9 +100,12 @@ class Wrecks {
   _off(W) { W.on = false; for (const p of W.parts) p.o.visible = false; }
   // o: the thing, e: the blow (place and speed of the rider)
   burst(o, e) {
-    const M = o.e.model, r = this.r, L = this.all.filter((W) => W.M === M); if (!L.length) return; const W = L.find((q) => !q.on) || (L[0].t > L[1].t ? L[0] : L[1]), m = o.e.m, k = o.e.scale, v = Math.min(14, Math.max(3, e.speed || 6)), side = r() < 0.5 ? -1 : 1; W.on = true; W.of = o; W.t = 0; W.k = k;
+    const M = o.e.model, r = this.r, L = this.all.filter((W) => W.M === M); if (!L.length) return; const W = L.find((q) => !q.on) || L.reduce((a, q) => (q.t > a.t ? q : a)), m = o.e.m, k = o.e.scale, v = Math.min(14, Math.max(3, e.speed || 6)), side = r() < 0.5 ? -1 : 1; W.on = true; W.of = o; W.t = 0; W.k = k;
     const h = o.e.rot / 2, sy = Math.sin(h), cy = Math.cos(h);
-    for (const { list, S, o: mesh } of W.parts) { list.forEach((q, i) => {
+    if (W.one) {      // tipped over at once (the wheel hides that moment) and struck away from the rider: ahead of him down the street and to the side he does not ride on, so it never comes between him and the eye
+      const { list: [q], S } = W.parts[0], z0 = m[11] - e.z, go = Math.abs(z0) > 0.1 ? Math.sign(z0) : m[11] < -0.4 ? -1 : 1, fast = Math.min(19, Math.max(3, e.speed || 6)), a = go * r.range(0.95, 1.3) / 2, off = r.range(-0.16, 0.16), sa = Math.sin(a), ca = Math.cos(a), so = Math.sin(off), co = Math.cos(off), [x, y, z] = q.c; for (let j = 0; j < 3; j++) S[j] = m[j * 4] * x + m[j * 4 + 1] * y + m[j * 4 + 2] * z + m[j * 4 + 3];
+      S[3] = fast * r.range(1.02, 1.24); S[4] = r.range(1.5, 2.4) + fast * 0.07; S[5] = go * (Math.abs(z0) > 0.35 ? r.range(1.2, 2.2) : r.range(2, 3.1)); S[6] = sa * co; S[7] = ca * so; S[8] = -sa * so; S[9] = ca * co; S[10] = go * r.range(0.5, 2); S[11] = r.range(-1, 1); S[12] = -r.range(2, 5); S[13] = 1; S[14] = 0; S[15] = 1; W.parts.forEach((p, i) => { if (i) p.S.set(S); p.o.visible = true; });
+    } else for (const { list, S, o: mesh } of W.parts) { list.forEach((q, i) => {
       const b = i * STEP, [x, y, z] = q.c; for (let a = 0; a < 3; a++) S[b + a] = m[a * 4] * x + m[a * 4 + 1] * y + m[a * 4 + 2] * z + m[a * 4 + 3];
       const out = S[b + 2] - e.z, wild = q.ball ? 5 : 11; S[b + 3] = v * r.range(0.32, q.ball ? 1.12 : 0.95); S[b + 4] = r.range(0.6, 3.4) + v * 0.12 + y * 1.5; S[b + 5] = out * 7 + (Math.abs(out) < 0.05 ? side : Math.sign(out)) * r.range(0.1, 2.1) + r.range(-0.5, 0.5);
       S[b + 6] = 0; S[b + 7] = sy; S[b + 8] = 0; S[b + 9] = cy; for (let a = 10; a < 13; a++) S[b + a] = r.range(-wild, wild); S[b + 13] = 1; S[b + 14] = 0; S[b + 15] = q.ball && r() < 0.3 ? 0.42 : 1;
@@ -112,19 +123,22 @@ class Wrecks {
   }
   // One piece, one moment: it flies, strikes the street, jumps less every time; boards and shards come to lie flat, fruit rolls on down the street and some of it bursts
   _step(S, b, p, k, h, t) {
-    if (!(h > 0)) return; S[b + 4] -= 11 * h; let x = S[b] + S[b + 3] * h, y = S[b + 1] + S[b + 4] * h, z = S[b + 2] + S[b + 5] * h; if (z < -2.7 && S[b + 5] < 0) { z = -2.7; S[b + 5] *= -0.35; }
+    if (!(h > 0)) return; S[b + 4] -= 11 * h; let x = S[b] + S[b + 3] * h, y = S[b + 1] + S[b + 4] * h, z = S[b + 2] + S[b + 5] * h; const wall = p.whole ? -2.4 : -2.7; if (z < wall && S[b + 5] < 0) { z = wall; S[b + 5] *= -0.35; }
     const qx = S[b + 6], qy = S[b + 7], qz = S[b + 8], qw = S[b + 9], [nx, ny, nz] = p.n, cx = qy * nz - qz * ny + qw * nx, cy = qz * nx - qx * nz + qw * ny, cz = qx * ny - qy * nx + qw * nz; let ux = nx + 2 * (qy * cz - qz * cy), uy = ny + 2 * (qz * cx - qx * cz), uz = nz + 2 * (qx * cy - qy * cx);      // its flat side, in the world
     const g = this._ground(x, z), lean = Math.sqrt(Math.max(0, 1 - uy * uy)), sup = (p.ball ? p.h * S[b + 13] : p.h * Math.abs(uy) + p.r * 0.8 * lean) * k; let wx = S[b + 10], wy = S[b + 11], wz = S[b + 12];
     if (y < g + sup && y > g - 1.2) {
       const sl = Math.max(-0.9, Math.min(0.9, (this._ground(x + 0.18, z) - this._ground(x - 0.18, z)) / 0.36)), into = S[b + 4] - sl * S[b + 3]; y = g + sup;
       if (into < 0) {
-        const hard = into < -1.1; if (p.ball && hard && S[b + 15] < 1 && S[b + 13] === 1) { S[b + 13] = S[b + 15]; S[b + 3] *= 0.3; S[b + 5] *= 0.3; } const soft = p.ball && S[b + 13] === 1, f = soft ? (hard ? 0.86 : 1 - 0.5 * h) : hard ? 0.62 : Math.exp(-7 * h);
+        const hard = into < -1.1; if (p.whole) {      // comes to lie, turns across the street and rolls down it, slower and slower
+          const f = hard ? 0.8 : Math.exp(-(p.roll ? 0.55 / p.roll : 5) * h); S[b + 3] = S[b + 3] * f - sl * 5 * p.roll * h; S[b + 5] *= hard ? 0.7 : Math.exp(-2.5 * h); S[b + 4] = sl * S[b + 3] - (hard ? into * 0.3 : 0); if (hard) { wx *= 0.5; wy *= 0.5; }
+          const l = Math.hypot(ux, uz), tx = p.roll || l < 0.05 ? 0 : ux / l, tz = p.roll || l < 0.05 ? Math.sign(uz) || 1 : uz / l, turn = hard ? 0 : 7; if (turn) { wx = uy * tz * turn; wy = (uz * tx - ux * tz) * turn; } wz = -uy * tx * turn - (p.roll ? S[b + 3] / (p.R * k) : 0); if (!hard && Math.abs(S[b + 3]) + Math.abs(S[b + 5]) < 0.1 && lean > 0.97) S[b + 14] = 1;
+        } else { if (p.ball && hard && S[b + 15] < 1 && S[b + 13] === 1) { S[b + 13] = S[b + 15]; S[b + 3] *= 0.3; S[b + 5] *= 0.3; } const soft = p.ball && S[b + 13] === 1, f = soft ? (hard ? 0.86 : 1 - 0.5 * h) : hard ? 0.62 : Math.exp(-7 * h);
         S[b + 3] *= f; S[b + 5] *= f; if (soft) S[b + 3] -= sl * 6 * h; S[b + 4] = sl * S[b + 3] - (hard ? into * (p.ball ? 0.36 : 0.26) : 0);
         if (soft) { const R = Math.max(0.02, p.h * k); wx = S[b + 5] / R; wy = 0; wz = -S[b + 3] / R; } else if (hard) { wx *= 0.55; wy *= 0.55; wz *= 0.55; }
         else if (!p.ball) {      // … and turns onto its flat side, along the slope
           const s = Math.sign(uy) || 1, L = 1 / Math.hypot(1, sl), ax = -sl * L * s, ay = L * s; wx = (uy * 0 - uz * ay) * 13; wy = (uz * ax - ux * 0) * 13; wz = (ux * ay - uy * ax) * 13;
         } else { wx = wy = wz = 0; }
-        if (!soft && !hard && Math.abs(S[b + 3]) + Math.abs(S[b + 5]) < 0.12 && lean < 0.5) S[b + 14] = 1;
+        if (!soft && !hard && Math.abs(S[b + 3]) + Math.abs(S[b + 5]) < 0.12 && lean < 0.5) S[b + 14] = 1; }
       }
     }
     S[b] = x; S[b + 1] = y; S[b + 2] = z; S[b + 10] = wx; S[b + 11] = wy; S[b + 12] = wz; const a = h / 2, dx = qx + a * (wx * qw + wy * qz - wz * qy), dy = qy + a * (wy * qw + wz * qx - wx * qz), dz = qz + a * (wz * qw + wx * qy - wy * qx), dw = qw - a * (wx * qx + wy * qy + wz * qz), l = 1 / Math.hypot(dx, dy, dz, dw); S[b + 6] = dx * l; S[b + 7] = dy * l; S[b + 8] = dz * l; S[b + 9] = dw * l;
