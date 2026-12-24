@@ -30,6 +30,8 @@ case $what in
   trail) bash tools/make.sh sky $id; bash tools/make.sh light $id; bash tools/make.sh mirror $id; bash tools/make.sh menu $id; bash tools/make.sh ride $id "$@";;
   gate) $BAKE_PY -W ignore tools/bake/kit_gate.py --look $id --sheet tmp/made;;
   play) $BAKE_PY -W ignore tools/bake/kit_play.py --look $id --sheet tmp/made;;
+  kits) for k in ${id//,/ }; do bash tools/make.sh kit $k "$@"; done;;      # kits street_balat,street_mardin kickers
+  plays) for l in ${id//,/ }; do bash tools/make.sh play $l; done;;      # plays balat,liman
   street) sets() { local p=() g; for g in "${@:2}"; do $BAKE_PY -W ignore $1 --cache tmp/kit --sets $g & p+=($!); done; for g in "${p[@]}"; do wait $g; done; }          # three sets at the same time
     sets "tools/bake/kit_street.py --look $id --bake" kickers,garage,gates,race,straw lights,plants,market,corner,cycles,cross goods,cars,vans,trucks,minibus,tram,walls; $BAKE_PY -W ignore tools/bake/kit_street.py --look $id --cache tmp/kit --export --sheet tmp/made
     if [ $id = uludag ]; then sets tools/bake/kit_uludag.py firs,slab,kickers,hut_b leaves,rocks,log,bridge,gates,hut_a under,cliff,barn,hut_c,cable,props; $BAKE_PY -W ignore tools/bake/kit_uludag.py --cache tmp/kit --export; fi;;
@@ -52,6 +54,7 @@ case $what in
   probe) k=$id; BAKE_SEEN=probe bash tools/make.sh kit $k "$@"; rm -rf tmp/kit/$k tmp/made/part_${k}_*.glb;;
   through) $BAKE_PY -W ignore tools/bake/through.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;
   fight) $BAKE_PY -W ignore tools/bake/fight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # fight galata balat min=60: faces in one plane, which flicker
+  replate) $BAKE_PY -W ignore tools/bake/replate.py assets/models/kit_$id.glb look=tmp/made "$@";;      # replate liman: the tread plates of the steel ramps (tools/bake/tread.py) painted anew in the finished kit
   unfight) $BAKE_PY -W ignore tools/bake/unfight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # unfight galata [models=a,b]: … and lifts the smaller of two such faces by a millimetre (then simple anew)
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
   menu) node tools/heroes.mjs only=$id "$@";;

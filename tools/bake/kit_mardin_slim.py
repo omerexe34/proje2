@@ -13,7 +13,7 @@ import numpy as np
 import atlas as AT, bake as BK
 from kit_mardin_need import F, eyes_of, need, points
 
-HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'hanging_lamps': 1.0, 'donkey': .36}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
+HERE = os.path.dirname(os.path.abspath(__file__)); PX = 8.0; CLOSE = 575.0; MORE = {'copper_stand': .65, 'tea_table': .5, 'carpet_rail': .8, 'terrace_8': 1.05, 'terrace_12': 1.05, 'arch_bridge_10': 1.12, 'stone_ramp': 1.12, 'garden_wall': .7, 'stair_wall': .6, 'stone_fountain': .6, 'clay_jars': 1.35, 'jar_tall': 1.3, 'jar_jug': 1.2, 'jar_wide': 1.2, 'jar_lying': 1.3, 'jar_pair': 1.2, 'lamp_string': 1.1, 'washing_cross': 1.1, 'low_domes': 1.7, 'low_terrace': 1.7, 'low_court': 1.7, 'low_loft': 1.8, 'low_harvest': 1.6, 'hanging_lamps': 1.0, 'donkey': .36}; STEPS = np.array([.003, .0045, .0065, .009, .013, .018, .025, .035, .05])
 
 
 class S: on = False; m = None; keep = None; sc = None; comp = None; px = PX; lock = 0; part = .13; flat = True; dec = None; kd = None; floor = None      # what the running bake has given so far
