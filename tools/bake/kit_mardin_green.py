@@ -234,10 +234,11 @@ def pot_under(seed):
 
 def shade_of(b):
     """The leaves that will stand on a finished builder, as meshes: they shade it while it is baked."""
-    if not getattr(b, 'green', None) and not getattr(b, 'vine', None): return []
+    if not any(getattr(b, n, None) for n in ('green', 'vine', 'vine_as')): return []
     g = GB(b.name + '_leaves', 91); [pot_green(g, p, r, kind, color, i) for i, (p, r, kind, color) in enumerate(getattr(b, 'green', None) or ())]
     if getattr(b, 'vine', None): vine_green(g, *b.vine)
-    return [g.mesh()]
+    if not getattr(b, 'vine_as', None): return [g.mesh()]
+    x, y, z, s, vine = b.vine_as; v = GB(b.name + '_vine', 92); vine_green(v, *vine); v = v.mesh(); v.V = v.V * s + np.array([x, y, z]); return [g.mesh(), v] if getattr(b, 'green', None) else [v]
 
 
 GROUPS = dict(olive=26, nar=24, grape=34, gera=16, herb=9, um_red=5, um_pink=5, um_salmon=5, bunch=8)
