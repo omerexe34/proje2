@@ -143,28 +143,40 @@ function rims(rig, { g, slot, side }, names) {
 }
 // Lays one garment into the guards: changes D (what is taken away from the places A), gives back which points are inside and which rim they go along with
 function tuck(o, guards, A, id, m, D, J, W) {
-  const bones = o.skeleton.bones.map((b) => b.name), cloth = o.name === 'Pants' || o.name === 'Jersey', T = { inside: new Uint8Array(m), rim: new Uint8Array(m), at: new Float32Array(m), by: new Float32Array(m), ends: [null], any: false }, q = V(), n = V(), done = new Uint8Array(m), near = [];
-  for (const G of guards) { const own = bones.map((b) => G.bones.includes(b)); done.fill(0);
+  const bones = o.skeleton.bones.map((b) => b.name), cloth = o.name === 'Pants' || o.name === 'Jersey', T = { inside: new Uint8Array(m), rim: new Uint8Array(m), at: new Float32Array(m), by: new Float32Array(m), end: new Uint8Array(m), over: new Float32Array(m), deep: new Float32Array(m), ends: [null, ...guards.flatMap((G) => G.ends)], any: false }, q = V(), n = V(), done = new Uint8Array(m), near = [];
+  for (const G of guards) { const own = bones.map((b) => G.bones.includes(b)), first = 1 + 2 * guards.indexOf(G); done.fill(0);
     for (let i = 0; i < A.count; i++) {
       const u = id[i]; if (done[u]) continue; done[u] = 1; q.set(A.getX(i) - D[u * 3], A.getY(i) - D[u * 3 + 1], A.getZ(i) - D[u * 3 + 2]).sub(G.at); if (q.lengthSq() > 0.25) continue; let s = 0; for (let k = 0; k < 4; k++) if (own[J.getComponent(i, k)]) s += W.getComponent(i, k); if (s < 0.4) continue;
-      const a = q.dot(G.ends[0].u), b = q.dot(G.ends[1].u), E = G.ends[a > b ? 0 : 1], v = Math.max(a, b); n.copy(q).addScaledVector(E.u, -v); const r = n.length(); if (r > 0.2 || r < 1e-4) continue; const c = (Math.atan2(n.dot(E.f), n.dot(E.e)) / (Math.PI * 2) + 1) % 1 * RING, k = Math.floor(c) % RING, l = (k + 1) % RING, t = c - Math.floor(c), end = E.v[k] + (E.v[l] - E.v[k]) * t, x = v - end;
+      const a = q.dot(G.ends[0].u), b = q.dot(G.ends[1].u), E = G.ends[a > b ? 0 : 1], O = G.ends[a > b ? 1 : 0], v = Math.max(a, b); T.end[u] = first + (a > b ? 0 : 1); T.over[u] = (Math.atan2(q.dot(O.f), q.dot(O.e)) / (Math.PI * 2) + 1) % 1 * RING; n.copy(q).addScaledVector(E.u, -v); const r = n.length(); if (r > 0.2 || r < 1e-4) continue; const c = (Math.atan2(n.dot(E.f), n.dot(E.e)) / (Math.PI * 2) + 1) % 1 * RING, k = Math.floor(c) % RING, l = (k + 1) % RING, t = c - Math.floor(c), end = E.v[k] + (E.v[l] - E.v[k]) * t, x = v - end;
       if (x < 0.13) near.push([u, E, c, r, x, E.r[k] + (E.r[l] - E.r[k]) * t, v, n.x / r, n.y / r, n.z / r]); } }
   // a short sleeve that ends above the guard stays as it hangs; one that reaches into it is cloth like any other, and the skin lies deeper there
   if (o.name === 'Jersey') for (const G of guards) for (const E of G.ends) { const hit = new Set(); for (const p of near) if (p[1] === E && p[4] < -0.008) hit.add(Math.floor(p[2] / 4)); E.sleeve = hit.size > 7; }
   for (const [u, E, c, r, x, R, v, nx, ny, nz] of near) {
     if (o.name === 'Jersey' && !E.sleeve) { const d = r - (R - 0.0012); if (x < 0.003 && d > 0) { D[u * 3] += nx * d; D[u * 3 + 1] += ny * d; D[u * 3 + 2] += nz * d; T.any = true; } continue; }
     const deep = cloth ? 0.002 : o.name === 'Shoes' ? 0.006 : E.sleeve ? 0.006 : 0.0026, to = R - deep; if (o.name === 'Shoes' && x > 0) continue; let go = 0, up = 0;
-    if (x < 0.002) { T.inside[u] = 1; go = r - to; up = -0.003 - x; T.by[u] = 1; }
+    if (x < 0.002) { T.inside[u] = 1; T.deep[u] = -x; go = r - to; up = -0.003 - x; T.by[u] = 1; }
     else { const wide = Math.abs(r - to), X = cloth ? Math.min(0.1, 0.034 + 1.25 * wide) : 0.024; if (x < X) go = (r - to) * (1 - x / X) ** (cloth ? 2.1 : 1.8); const t = Math.min(1, x / (cloth ? 0.075 : 0.04)); T.by[u] = Math.max(T.by[u], 1 - t * t * (3 - 2 * t)); }
-    if (!T.by[u] && !go) continue; T.any = true; let e = T.ends.indexOf(E); if (e < 0) e = T.ends.push(E) - 1; T.rim[u] = e; T.at[u] = c; D[u * 3] += nx * go - E.u.x * up; D[u * 3 + 1] += ny * go - E.u.y * up; D[u * 3 + 2] += nz * go - E.u.z * up;
+    if (!T.by[u] && !go) continue; T.any = true; T.rim[u] = T.end[u]; T.at[u] = c; D[u * 3] += nx * go - E.u.x * up; D[u * 3 + 1] += ny * go - E.u.y * up; D[u * 3 + 2] += nz * go - E.u.z * up;
   }
   return T.any ? T : null;
 }
-// The index without what is hidden inside the guards, for every list of the garment (lists.js), and the bones of the points at the rims
+// The index without what is hidden inside the guards, for every list of the garment (lists.js), and the bones of the points at the rims. The long triangles of the light lists reach over half a guard:
+// a corner outside the upper rim, the others gathered at the lower one. Drawn like that they cut straight through the crook of a bent arm (Deniz: a strip of skin on the pad, a splinter beside it), so
+// such a triangle ends at the rim on its own side: its other corners become points that were gathered there, at the same place of the ring; one with corners outside both rims ends at each of them.
 function cutOut(old, id, T) {
-  const X = old.index.array, L = old.userData.lists, part = L ? Object.entries(L) : [['full', [0, X.length]]], out = new X.constructor(part.reduce((n, p) => n + p[1][1], 0)), to = {}; let n = 0;
-  for (const [name, [s, c]] of part) { const from = n; for (let i = s; i < s + c; i += 3) { if (T.inside[id[X[i]]] && T.inside[id[X[i + 1]]] && T.inside[id[X[i + 2]]]) continue; out[n++] = X[i]; out[n++] = X[i + 1]; out[n++] = X[i + 2]; } to[name] = [from, n - from]; }
-  return { index: out.slice(0, n), lists: L ? to : null, full: to.full };
+  const X = old.index.array, U = old.attributes.uv, L = old.userData.lists, part = L ? Object.entries(L) : [['full', [0, X.length]]], out = [], to = {}, rings = [], known = new Map();
+  const side = (u, w) => T.end[u] || 1 + 2 * ((T.end[w] - 1) >> 1);                                       // a point whose bones belong to the trunk lies beyond the end next to the trunk
+  const gathered = (i, e) => {                                                                             // the point at the rim e that takes the place of the corner i
+    const u = id[i]; if (T.inside[u] && T.rim[u] === e) return i; const key = i * 16 + e; if (known.has(key)) return known.get(key);
+    if (!rings[e]) { rings[e] = []; for (let k = 0; k < id.length; k++) if (T.inside[id[k]] && T.rim[id[k]] === e) rings[e].push(k); }
+    let best = -1, low = 1e9; for (const k of rings[e]) { const v = id[k], a = Math.abs(T.at[v] - T.over[u]), c = Math.min(a, RING - a) + T.deep[v] * 40 + (U && Math.hypot(U.getX(k) - U.getX(i), U.getY(k) - U.getY(i)) > 0.2 ? 6 : 0); if (c < low) { low = c; best = k; } }
+    known.set(key, best); return best; };
+  for (const [name, [s, c]] of part) { const from = out.length;
+    for (let i = s; i < s + c; i += 3) { const p = [X[i], X[i + 1], X[i + 2]], u = p.map((k) => id[k]), free = u.filter((k) => !T.inside[k]); if (!free.length) continue; const some = u.find((k) => T.end[k]); if (some === undefined) { out.push(...p); continue; }
+      const ends = new Set(free.map((k) => side(k, some))); if (free.length === 3 && (ends.size < 2 || !free.every((k) => T.end[k]) || new Set(free.map((k) => (T.end[k] - 1) >> 1)).size > 1)) { out.push(...p); continue; }
+      for (const e of ends) { const t = p.map((k, j) => (!T.inside[u[j]] && side(u[j], some) === e ? k : gathered(k, e))); if (!t.includes(-1) && t[0] !== t[1] && t[1] !== t[2] && t[2] !== t[0]) out.push(...t); } }
+    to[name] = [from, out.length - from]; }
+  return { index: X.constructor.from(out), lists: L ? to : null, full: to.full };
 }
 function carried(o, names, id, T, J, W, nv) {
   const bones = o.skeleton.bones.map((b) => b.name), at = names.map((n) => bones.indexOf(n)), nn = names.length, I = new Uint8Array(nv * 4), S = new Uint8Array(nv * 4), w = new Float32Array(bones.length);
