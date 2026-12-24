@@ -12,15 +12,15 @@ void main() {
   highp vec3 e = vP - cameraPosition; highp float d = length( e ); highp vec2 p = vP.xz; vec3 v = e / d;
   vec3 a = texture2D( map, vec2( p.x * 0.112 + uTime * 0.034, p.y * 0.112 + uTime * 0.013 ) ).rgb, b = texture2D( map, vec2( dot( p, vec2( 0.236, -0.191 ) ) - uTime * 0.061, dot( p, vec2( 0.191, 0.236 ) ) + uTime * 0.043 ) ).rgb, l = texture2D( map, vec2( dot( p, vec2( 0.0232, 0.0131 ) ) + uTime * 0.0071, dot( p, vec2( -0.0131, 0.0232 ) ) - uTime * 0.0046 ) ).rgb;
   vec2 sa = a.xy - 0.5, sb = b.xy - 0.5, sl = l.xy - 0.5; sb = vec2( dot( sb, vec2( 0.777, 0.629 ) ), dot( sb, vec2( -0.629, 0.777 ) ) ); sl = vec2( dot( sl, vec2( 0.871, -0.492 ) ), dot( sl, vec2( 0.492, 0.871 ) ) );
-  float wind = 1.0 + 0.45 * vG; vec2 s = ( sa * 1.20 + sb * 0.70 + sl * 0.60 ) * wind;
+  float wind = 1.0 + 0.45 * vG; vec2 s = ( sa * 1.20 + sb * 0.55 + sl * 0.90 ) * wind, o = ( sa + sb * 0.10 + sl * 1.50 ) * wind;      // s: what the light is thrown back by; o: the colour of the water itself only follows the larger waves (with the ripples in it the sea looked like rock)
   #ifdef RAIN
     vec3 r = texture2D( map, p * 0.71 + fract( floor( uTime * 11.0 ) * vec2( 0.377, 0.619 ) ) ).rgb; s += ( r.xy - 0.5 ) * 0.55;
   #endif
   vec3 N = vec3( - s.x, 1.0, - s.y ) * inversesqrt( 1.0 + dot( s, s ) ); float n = max( - dot( v, N ), 0.0 ), g = 1.0 - n, up = v.y + 2.0 * n * N.y; g = 0.02 + 0.98 * g * g * g * ( 0.4 + 0.6 * g );
-  float lit = dot( s, vec2( 0.62, 0.78 ) ); vec3 c = mix( deep, body, clamp( 0.44 - 2.0 * lit + 0.10 * vG, 0.0, 1.0 ) ); c = mix( c, mix( sky, high, smoothstep( 0.02, 0.80, up ) ), clamp( g, 0.0, 0.9 ) );
+  float lit = dot( o, vec2( 0.62, 0.78 ) ); vec3 c = mix( deep, body, clamp( 0.48 - 2.2 * lit + 0.10 * vG, 0.0, 1.0 ) ); c = mix( c, mix( sky, high, smoothstep( 0.02, 0.80, up ) ), clamp( g, 0.0, 0.9 ) );
   // the foot of the quay, boats: w.rgb = what is mirrored there, w.a = 1 at the hull … 0.5 end of the foam … 0 end of the reflection
   vec4 w = texture2D( shore, ( p - place.xy ) * place.zw + s * 0.010 ); c = mix( c, w.rgb * ( 1.0 - 1.4 * lit ), 0.60 * smoothstep( 0.03, 0.50, w.a ) );
-  float k = max( dot( v + 2.0 * n * N, dir ), 0.0 ); k *= k; k *= k; k *= k; c += sun * ( ( 0.05 * k + 0.80 * smoothstep( 0.86, 0.975, k ) ) * ( 1.0 - 1.5 * min( w.a, 0.5 ) ) );
+  float k = max( dot( v + 2.0 * n * N, dir ), 0.0 ); k *= k; k *= k; k *= k; c += sun * ( ( 0.05 * k + 1.25 * smoothstep( 0.90, 1.0, k ) ) * ( 1.0 - 0.9 * min( w.a, 0.5 ) ) );
   float t = 0.70 * b.b + 0.45 * a.b, q = 0.85 - 0.55 * smoothstep( 0.55, 1.0, w.a ); c = mix( c, foam, 0.90 * smoothstep( 0.47, 0.80, w.a ) * smoothstep( q, q + 0.45, t ) );
   float h = length( e.xz ); c = mix( c, far, smoothstep( reach * 0.25, reach, h ) ); gl_FragColor = vec4( mood( c ) * ( 1.0 - vF.a ) + vF.rgb, 1.0 - smoothstep( reach * 0.35, reach, h ) );
 }`;
@@ -46,7 +46,7 @@ const NOTHING = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1
 // The lines of the net: close together (12 m) between a and b, 40 m apart elsewhere
 const lines = (x0, x1, a, b) => { const L = [], go = (p, q, s) => { const n = Math.max(1, Math.round((q - p) / s)); for (let i = 0; i < n; i++) L.push(p + (q - p) * i / n); }; a = Math.max(x0, Math.min(x1, a)); b = Math.max(a, Math.min(x1, b)); if (a > x0) go(x0, a, 40); if (b > a) go(a, b, 12); if (x1 > b) go(b, x1, 40); L.push(x1); return L; };
 // box: { x0, x1, z0, z1, y } in metres; near: the part that is looked at from close by; colours as they appear on the screen; shore: see shoreMap; glint: where the sun seems to stand for the sparkle on the water
-export function sea(world, { x0, x1, z0, z1, y, near = {}, map, shore = null, rain = false, deep = '#114653', body = '#318596', sky = '#d3e6ec', high = '#6ea9cb', far = '#5aa3b8', sun = '#fff2d8', foam = '#eef6f5', glint = null, reach = 210 }) {
+export function sea(world, { x0, x1, z0, z1, y, near = {}, map, shore = null, rain = false, deep = '#0f4a60', body = '#338fa9', sky = '#d3e6ec', high = '#6ea9cb', far = '#5aa3b8', sun = '#fff2d8', foam = '#eef6f5', glint = null, reach = 210 }) {
   const c = (h) => ({ value: col(h) }), g = new THREE.BufferGeometry(), P = [], G = [], I = [], X = lines(x0, x1, near.x0 ?? x0, near.x1 ?? x0), Z = lines(z0, z1, near.z0 ?? z0, near.z1 ?? z0), nx = X.length;
   for (const z of Z) for (const x of X) { P.push(x, y, z); G.push((noise(x / 31 + 7, z / 23 + 3) + 0.5 * noise(x / 13, z / 11 + 9)) * 1.35 - 1); } for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i, b = a + nx; I.push(a, b, a + 1, a + 1, b, b + 1); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('gust', new THREE.Float32BufferAttribute(G, 1)); g.setIndex(I); g.computeBoundingSphere(); const s = shore || NOTHING;
