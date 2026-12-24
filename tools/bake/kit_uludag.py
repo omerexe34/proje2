@@ -82,7 +82,7 @@ def load(q, sets=None):
 
 
 def export(q):
-    done = load(q); import glb; old = glb.Glb.picture; ql = {m.atlas: m.q for m in done}; glb.Glb.picture = lambda s, k, a, quality=88: old(s, k, a, min(quality, ql.get(k, quality)))
+    done = load(q); import glb; old = glb.Glb.picture; ql = {m.atlas: m.q for m in done}; glb.Glb.picture = lambda s, k, a, quality=88: old(s, k, a, min(quality, ql.get(k, quality)), 60 if k in ('uludag_firs', 'uludag_leaves', 'uludag_under') else 80)      # (the cut-out of the plants is two thirds of their bytes, and the game only asks it "more than half?")
     out = q.out or os.path.join(ROOT, 'assets', 'models', 'kit_uludag.glb'); tmp = os.path.join(folder(q), 'kit.glb')
     try: save_kit(tmp, done, q.quality)
     finally: glb.Glb.picture = old

@@ -149,9 +149,9 @@ def stump():
     ms = gneiss('stumpstone', 9, 1.2, beds=.2, lichen=.4); [layered(b, x, y, -.08, q, q * .8, q * 1.05, ms, 921 + i, 1, 50 * i, .1, .9, 6, .02) for i, (x, y, q) in enumerate(((.60, -.40, .15), (-.30, .60, .17)))]; b.extras = dict(kind='prop'); return b
 
 
-def torn(name='torn_fir'):
+def torn(name='torn_fir', lying=False):
     A, D = C('#dcb67c'), C('#a8743f')
-    def f(q): g = q.fbm((90, 90, 4), 3, .6, 1); n = q.fbm(12, 3, .6, 2); return dict(c=sc(mix(D, A, np.clip(g * 1.4 - .2, 0, 1)), (.72 + .5 * n) * (.82 + .3 * q.rnd)), h=.003 * g, paint=0., rough=.85)
+    def f(q): g = q.fbm((4, 90, 90) if lying else (90, 90, 4), 3, .6, 1); n = q.fbm(12, 3, .6, 2); return dict(c=sc(mix(D, A, np.clip(g * 1.4 - .2, 0, 1)), (.72 + .5 * n) * (.82 + .3 * q.rnd) * (.45 + .55 * step(q.ao, .1, .8))), h=.003 * g, paint=0., rough=.85)
     return Mat(name, f, avg=(A + D) / 2, rough=.85, spec=.1)
 
 
@@ -164,15 +164,23 @@ def honey():
 def log_a():
     """Old fallen fir beside the trail, 3.4 m: broken off at one end, sawn at the other, bark that comes off, a sagging moss blanket, stubs, shelves of fungus, a stone it lies on."""
     from kit_uludag_rocks import rings
-    b = B('log_a', 91); r = np.random.default_rng(4); bk = bark('bark_log', True, .72); bk.dens = 1.2; en = rings('endgrain', '#b3946c', '#77573a'); wo = torn('torn_old'); n, m = 14, 7; ph = r.uniform(0, 6.28, 4); rows = []
+    b = B('log_a', 91); r = np.random.default_rng(4); bk = bark('bark_log', True, .72); bk.dens = 1.2; en = rings('endgrain', '#b3946c', '#77573a'); wo = torn('torn_old', True); wo.dens = 1.5; n, m = 14, 7; ph = r.uniform(0, 6.28, 4); rows = []
     for i in range(m + 1):
         t = i / m; x = -1.62 + 3.20 * t; R = .325 - .070 * t; cy, cz = .035 * math.sin(3 * t + ph[0]), .27 + .025 * math.sin(4 * t + ph[2]) - .02 * t; rows.append([np.array([x + (.05 * math.sin(k * 2.1) if 0 < i < m else 0), cy + R * (1 + .05 * math.sin(3 * TAU * k / n + ph[1] + t * 2) + .02 * math.sin(k * 5.3 + i * 3)) * math.sin(TAU * k / n), cz + R * (1 + .04 * math.sin(2 * TAU * k / n + ph[3]) + .02 * math.sin(k * 4.1 + i * 2)) * math.cos(TAU * k / n)]) for k in range(n)])
     sid = b._sid()
     for i in range(m):
         for k in range(n): c = (k + 1) % n; b.face((rows[i][k], rows[i][c], rows[i + 1][c], rows[i + 1][k]), bk, None, .4, True, sid)
-    P = rows[0]; c0 = np.mean(P, 0); b.face(P, en, [(p[1] - c0[1], p[2] - c0[2]) for p in P], .5); P = rows[m]; c = np.mean(P, 0)      # sawn end, broken end with splinters around a rotten hollow
-    for k in range(n): q = P[(k + 1) % n]; L = r.uniform(.04, .30) * (1.2 if k % 3 else .5); t = (P[k] + q) / 2 + (L, 0, 0); i_ = (P[k] + q) / 2 * .45 + c * .55 - (.05, 0, 0); g = (P[k] + q + t + i_) / 4; [b.face(f if np.cross(f[1] - f[0], f[2] - f[0]) @ (f[0] - g) > 0 else f[::-1], w) for f, w in (((P[k], q, t), bk), ((q, i_, t), wo), ((t, i_, P[k]), wo))]; b.face((q * .45 + c * .55 - (.05, 0, 0), P[k] * .45 + c * .55 - (.05, 0, 0), c - (.22, 0, 0)), wo); b.face((P[k], P[k] * .45 + c * .55 - (.05, 0, 0), i_), wo); b.face((q, i_, q * .45 + c * .55 - (.05, 0, 0)), wo)
-    b.tube([(.42, -.05, .44), (.54, -.10, .70), (.50, -.13, .93)], [.055, .040, .022], bk, 6, True); b.tube([(-.72, .1, .45), (-.86, .28, .64)], [.045, .030], bk, 6, True); b.tube([(1.0, -.20, .30), (1.10, -.40, .26), (1.32, -.55, .13)], [.036, .026, .012], bk, 5, True)
+    P = rows[0]; c0 = np.mean(P, 0); b.face(P, en, [(p[1] - c0[1], p[2] - c0[2]) for p in P], .5); P = rows[m]; c = np.mean(P, 0)      # sawn end; broken end: the wood tore along its fibres, long tongues above, short below, thin splinters between them, all of it one rough surface under the ragged edge of the bark
+    cen = lambda k_, f: c + (P[k_ % n] - c) * f; long = lambda k_, f: .16 + .13 * math.cos(TAU * k_ / n - .5) * f + (.10 if (k_ * 5 + int(f * 10)) % 3 == 0 else -.05 if k_ % 2 else .02) + r.uniform(-.035, .045); F_ = (1.0, .74, .46, .20); T_ = [[cen(k, f) + (0 if j == 0 else long(k, f), 0, 0) for k in range(n)] for j, f in enumerate(F_)]; sid2 = b._sid()
+    lip = [P[k] + (r.uniform(.02, .13) if k % 3 else r.uniform(.12, .24), 0, 0) + (P[k] - c) * .02 for k in range(n)]
+    for k in range(n):
+        k1 = (k + 1) % n; b.face((P[k], P[k1], lip[k1], lip[k]), bk, None, .4, True, sid); b.face((lip[k1], P[k1] * .9 + c * .1, P[k] * .9 + c * .1, lip[k]), wo, None, .3, False, sid2)
+        for j in range(len(F_) - 1): u0, u1, v1, v0 = (T_[j][k] if j else P[k] * .9 + c * .1), (T_[j][k1] if j else P[k1] * .9 + c * .1), T_[j + 1][k1], T_[j + 1][k]; b.face((u0, u1, v1), wo, None, .5, False, sid2); b.face((u0, v1, v0), wo, None, .5, False, sid2)
+        b.face((T_[-1][k], T_[-1][k1], c + (.10, 0, 0)), wo, None, .5, False, sid2)
+    for i in range(15):                                                                                                                     # splinters: long needles with three sides, a little bent
+        a_, f = r.uniform(0, TAU), r.uniform(.25, .90); o = c + np.array([.03, 0, 0]) + ((P[int(a_ / TAU * n) % n] - c) * f); L, w = r.uniform(.12, .34) * (1.1 if math.cos(a_ - .5) > 0 else .65), r.uniform(.010, .020); d = np.array([1., r.uniform(-.10, .10), r.uniform(-.06, .12)]); B_ = [o + np.array([0, math.cos(q) * w * 1.5, math.sin(q) * w * .8]) for q in (a_, a_ + 2.1, a_ + 4.2)]; M_ = [o + d * L * .6 + (p - o) * .62 for p in B_]; t = o + d * L + (0, r.uniform(-.02, .02), .02)
+        for q in range(3): q1 = (q + 1) % 3; b.face((B_[q], B_[q1], M_[q1], M_[q]), wo, None, float(r.random())); b.face((M_[q], M_[q1], t), wo, None, float(r.random()))
+    b.tube([(.42, -.05, .44), (.54, -.10, .70), (.50, -.13, .93)], [.055, .040, .022], bk, 6, True); b.tube([(-.72, .1, .45), (-.86, .28, .64)], [.045, .030], bk, 6, True)
     from kit_uludag_trees import fungus
     fm = fungus()
     for x, a, w in ((-1.20, .35, .085), (-1.06, .62, .070), (-1.26, .80, .055), (-.10, .30, .075), (.04, .55, .060), (.92, .45, .065)):
