@@ -45,10 +45,10 @@ export default {
     // the cable car crosses the slope and then follows the trail
     const masts = [], under = (x, z) => masts.length > 1 && z > 10 && z < 20 && x > masts[0][0] - 5 && x < masts[masts.length - 1][0] + 5 /* no tree reaches into the ropes */, c0 = zone('teleferik'); if (c0 && w.kits.has('cable_pylon')) { const zc = 15; for (let x = c0.x0 - 60; x < T.finishX + 90; x += 58) { const e = w.put('cable_pylon', { x, z: zc, order: 5 }); keep(x - 4, x + 4, zc - 4, zc + 4); if (e) masts.push([x, e.y + 14.02]); } this.lift(w, masts, zc); }
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); w.crowd(c.x + 0.8, c.x + 6.5, { z: -5.7, dy: 0 }); }
-    for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') for (let i = 0; i < 3; i++) for (const z of [-4.75, 2.25]) w.put('tape_post', { x: f.lipX - 7.4 + i * 2.6, z, slope: 0 });
+    for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') for (let i = 0; i < 3; i++) for (const z of [-4.75, 2.25]) w.tape(i, 3, { x: f.lipX - 7.4 + i * 2.6, z, slope: 0 });
     for (const f of T.features) if (f.kind === 'gap' || f.kind === 'table') { w.crowd(f.lipX - 8, f.lipX - 0.4, { z: -5.7, dy: 0 }); w.crowd(f.lipX - 8, f.lipX - 1, { z: 3.3, dy: 0, near: true, thin: 1.6 }); }
     w.crowd(T.finishX + 0.3, T.finishX + 23.6, { z: -5.7, dy: 0 });
-    for (let i = 0; i < 9; i++) w.put('tape_post', { x: T.finishX + 1.5 + i * 2.6, z: -4.75 }); for (const [n, f] of [['yayla', 0.12], ['dere', 0.05], ['vadi', 0.1]]) near(n, f, { model: 'signpost_trail', z: -5.4 });
+    for (let i = 0; i < 9; i++) w.tape(i, 9, { x: T.finishX + 1.5 + i * 2.6, z: -4.75 }); for (const [n, f] of [['yayla', 0.12], ['dere', 0.05], ['vadi', 0.1]]) near(n, f, { model: 'signpost_trail', z: -5.4 });
     for (const n of A.fence || ['yayla', 'kovan', 'kulube']) { const q = zone(n); if (q) for (let x = q.x0 + 3; x < q.x1 - 3; x += 2.62) if (ok(x, -9.9, 1)) { const e = w.put('fence_wood', { x, z: -9.9 }); if (e) e.plain = false; } }
 
     // --- plants. A loose grid with jitter: no two trees inside each other, the row along the trail always there in the forest ---
