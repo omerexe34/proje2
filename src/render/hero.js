@@ -49,7 +49,7 @@ function seat(o) {
 // surroundings, and the colour of the coating moves with the angle. Picture: red = coating, green = print, blue = bright edge. uLensP: mirror and see-through straight on
 const GLASS = /* glsl */`{ vec3 v = geometryViewDir, cn = nonPerturbedNormal, up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; float t = ( vMapUv.y - uLens.x ) * uLens.y, clean = 1.0;
         #ifdef SOIL
-          cn = normalize( mix( cn, normal, step( 0.02, soilB ) ) ); clean = 1.0 - soilC;
+          cn = normalize( mix( cn, normal, min( 4.0 * soilB, 1.0 ) ) ); clean = 1.0 - soilC;
         #endif
         float e = 1.0 - clamp( dot( cn, v ), 0.0, 1.0 ), e3 = e * e * e, R = uLensP.x * ( 0.35 + 0.65 * glass.r ); vec3 tint = mix( mix( uLensA, uLensB, smoothstep( 0.0, 0.42, e + 0.30 * ( t - 0.35 ) ) ), uLensC, smoothstep( 0.35, 0.80, e ) ), lit = tint * 0.02;
         #ifdef USE_ENVMAP
@@ -72,7 +72,7 @@ export function heroShade(root, dirty = true) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec4 uRimP; uniform vec2 uFold;' + (lens ? '\nuniform vec2 uLens, uLensP; uniform vec3 uLensA, uLensB, uLensC;' : '') + (disc ? '\nvarying vec4 vDisc;' : '') + (thread ? '\nvec2 threadHash( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }' : '')).replace('#include <roughnessmap_fragment>', (thread ? weave(thread) : lens ? 'vec3 glass = diffuseColor.rgb; diffuseColor.rgb = vec3( 0.02 );' : '') + '\n#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', `
       ${lens ? GLASS : coat ? `{ vec3 cn = nonPerturbedNormal;
         #ifdef SOIL
-          cn = normalize( mix( cn, normal, step( 0.02, soilB ) ) );
+          cn = normalize( mix( cn, normal, min( 4.0 * soilB, 1.0 ) ) );
         #endif
         float cv = clamp( dot( cn, geometryViewDir ), 0.0, 1.0 ), kk = ${coat.toFixed(2)} * ( 1.0 - smoothstep( 0.55, 0.85, roughnessFactor ) ), k;${soft1 ? ' vec3 cd = fwidth( cn ); float fine = min( 0.6, 1.6 * length( cd ) ); kk *= 1.0 - 0.8 * fine; cv = max( cv, 0.6 * min( 1.0, length( cd ) ) ); /* an edge that is only a pixel wide mirrors a soft picture, and never as strongly as a flat face seen from the side, otherwise it sparkles */' : ''}
         #ifdef SOIL

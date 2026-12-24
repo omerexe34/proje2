@@ -278,10 +278,10 @@ class Figure3(Person):
 
     def feet(s):
         d = s.d; t = d.get('tris', {}); so, sk = lin(d['socks'][0]), lin(d['socks'][1]); up = LIFT if d.get('slippers', True) else 0
-        def sock(Q, X, N): P = AR(Q); g = fbm(P, 90, 2, .5, 3); rib = .5 + .5 * np.sin(np.arctan2(P[:, 1], P[:, 0] + .012) * 26); z = P[:, 2]; c = np.tile(so, (len(P), 1)); c = mixc(c, sk, 1.0 * ((P[:, 0] > .150) | ((P[:, 0] < -.030) & (z < .075)))); c = mixc(c, sk, 1.0 * (np.abs(z - .205) < .009)); hh = np.where(z > .10, rib, .5 + .5 * np.sin((P[:, 0] + z) * 900)); return np.clip(c * (.72 + .36 * hh)[:, None] * (.85 + .3 * g)[:, None], .004, .8), .0014 * hh, np.full(len(P), .92, F32)
+        def sock(Q, X, N): P = AR(Q); g = fbm(P, 90, 2, .5, 3); rib = .5 + .5 * np.sin(np.arctan2(P[:, 1], P[:, 0] + .012) * 26); z = P[:, 2]; c = np.tile(so, (len(P), 1)); c = mixc(c, sk, 1.0 * ((P[:, 0] > .150) | ((P[:, 0] < -.030) & (z < .075)))); c = mixc(c, sk, 1.0 * (np.abs(z - .205) < .009)); hh = np.where(z > .10, rib, .5 + .5 * np.sin((P[:, 0] + z) * 900)); hh = hh if d.get('rib') is None else .45 + .45 * hh; return np.clip(c * (.72 + .36 * hh)[:, None] * (.85 + .3 * g)[:, None], .004, .8), d.get('rib', .0014) * hh, np.full(len(P), .92, F32)
         for S, m in (('L', 1), ('R', -1)):
             R = s.fig.G['foot' + S]; k = s.k; o = s.J['foot' + S] - R @ V(0, 0, s.fig.ank); loc = lambda P: AR(((P - o) @ R) / k * [1, m, 1]); M = lambda A: (A * [k, m * k, k]) @ R.T + o; an, kn = s.J['foot' + S], s.J['shin' + S]; low = -up
-            def leg(P): X = M(P); d_ = foot_shape(P, low); l = s.fl.leg(X, S) / k + .004; return smin(np.where(P[:, 2] < .05, 1, l), d_, .03)
+            def leg(P): X = M(P); d_ = foot_shape(P, low) if not d.get('toes') else smin(foot_shape(P, low), ellipsoid(AR(P - [0, 0, low]), (.152, .002, .023), (.050, .045, .023)), .012); l = s.fl.leg(X, S) / k + .004; return smin(np.where(P[:, 2] < .05, 1, l), d_, .03)
             A, T = mesh(leg, V(-.13, -.10, low - .01), V(.24, .10, .34), .0046); u = nrm(kn - an); A, T = C.clip(A, T, lambda P: plane(P, AR(loc((an + u * .155 * k)[None]))[0], AR(((u @ R) * [1, m, 1]).astype(F32)))); A, T = K.components(A, T); B = M(A); W_ = s.rig.zero(len(B)); i = s.rig.ix; f = step(.150, .070, A[:, 2] - low + .10 * np.minimum(A[:, 0], 0)); toe = step(.085, .135, A[:, 0]) * f * .9; W_[:, i['foot' + S]] = f - toe; W_[:, i['toe' + S]] = toe; W_[:, i['shin' + S]] = 1 - f
             s.add('leg', B, T if m > 0 else T[:, ::-1], A - [0, 0, low], sock, t.get('leg', 210), dens=.8, W=W_).whole = True; f2 = lambda P: slipper_solid(P)[0]
             if up: A, T = mesh(f2, V(-.10, -.07, -.012), V(.24, .07, .10), .0036); B = M(A - [0, 0, up]); s.add('slipper', B, T if m > 0 else T[:, ::-1], A, slipper_colour(*d.get('slipper', ())), t.get('slipper', 250), dens=.9, W=s.rig.one(len(B), 'slip' + S))
@@ -407,18 +407,24 @@ def shalvar(hz, k, color='#27365f', petals='#e58aa0', heart='#f3d27a', leaf='#6f
     return f
 setattr(W, 'shalvar', shalvar)
 TEYZE = dict(build=Build(height=1.55, **{**CA.WOMAN, 'shoulder': .94, 'waist': 1.36, 'chest': 1.20, 'hip': 1.32, 'neck': 1.05, 'limb': 1.16, 'hand': 1.14, 'bust': 1.20}, fat=1.05, stoop=5), short=(.84, -.060),
-             face=Face(woman=1, age=.80, brow=1.7, jaw=1.06, skin='#d2997a', hair='#54443a', style='none', hat='scarf', hatc=('#ddd0b6', '#c8344c', '#2f7f86', '#d9822f'), full=1.9, nose=1.28, open=.40, smile=.42, seed=9, size=1.40), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#d8cdb8', '#c98a8a'), slipper=('#2a9a94', '#17615f', '#8fd0c4'),
-             wear=[dict(kind='trousers', cut=dict(ease=.040, leg=((0, .172), (.5, .182), (1, .172), (1.5, .154), (1.88, .080), (2, .070)), cuff=1.90, waist=.13), col=('shalvar', {}), tris=1500, floor=.38, long=1.08, around=1.06, soft=4e-6, pins='waist', dens=.95),
+             face=Face(woman=1, age=.80, brow=1.7, jaw=1.06, skin='#d2997a', hair='#54443a', style='none', hat='scarf', hatc=('#ddd0b6', '#c8344c', '#2f7f86', '#d9822f'), full=1.9, nose=1.28, open=.40, smile=.42, seed=9, size=1.40), pose=dict(STANCE, armL=easy(), armR=easy()), fingers=dict(L='relax', R='relax'), bare=.16, socks=('#e4d8c2', '#c9a184'), rib=.0004, toes=1, slipper=('#2a9a94', '#17615f', '#8fd0c4'),
+             wear=[dict(kind='trousers', cut=dict(ease=.030, leg=((0, .136), (.5, .144), (1, .136), (1.4, .118), (1.66, .068), (2, .056)), cuff=1.74, waist=.13), col=('shalvar', {}), tris=1500, floor=.38, long=1.12, around=1.05, soft=4e-6, pins='waist cuff=900,.03', dens=.95),
                    dict(kind='top', cut=dict(ease=.026, hem_=-.10, cuff=.40, sleeve=((0, .080), (1, .070), (2, .05)), neck=(.512, .28, .080, .076), body=[(-.2, .196, .172, .224), (.1, .204, .158, .212), (.3, .180, .134, .180), (.45, .108, .104, .148)]), col=('shirt', dict(a='#efe4cd', b='#efe4cd', kind='plain', hem=-.08, end=.12)), front=.165, tris=260, long=1.02, around=1.0, bend=3e-6, soft=6e-6, pins='neck', dens=.8, floor=.4),
-                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.80, sleeve=((0, .092), (1, .080), (1.6, .072), (2, .055)), neck=(.530, .26, .088, .084), body=[(-.2, .222, .200, .258), (0, .236, .188, .248), (.1, .238, .176, .240), (.3, .208, .152, .212), (.45, .130, .124, .172)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('cardigan', dict(color='#a03c50', hem=-.170, end=.50, body=[(-.2, .222, .200, .258), (0, .236, .188, .248), (.1, .238, .176, .240), (.3, .208, .152, .212), (.45, .130, .124, .172)])), post=knit_post, tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
-             tris=dict(hat=1750, leg=210, slipper=380),
-             human=dict(sex='f', age=58, muscle=.35, weight=.80, height=1.55, look=dict(cheek_volume=.85, head_fat=.75, head_round=.65, nose_scale_horiz=.25, nose_volume=.25, eye_scale=.45, mouth_scale_horiz=.1, mouth_angles_up=.2, neck_double=.35, eye_bag=.15), mood={'mouth-corner-puller': .40, 'mouth-compression': .25, 'eye-slit': .10, 'eyebrows-up': .15}), faces=dict(shout={'mouth-elevation': .55, 'mouth-upward-retraction': .60}),          # (a smile would part her lips)
-             soften=.55, skin=dict(tone='#dcae8c', hair='#6b5546', brows=dict(thick=.85, density=1.2), scalp=1., wrinkles=.38, red=2.0, blotch=.25, spots=0., lips=1.15, seed=6, shade=.05), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.08, arm=1.10, sleeve=.50,
-             skin_tris=dict(head=3700, arm=1750), wrist=.13)
+                   dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.90, sleeve=((0, .088), (1, .074), (1.6, .064), (1.84, .048), (2, .046)), neck=(.530, .26, .088, .084), body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('cardigan', dict(color='#a03c50', hem=-.170, end=.50, body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)])), post=knit_post, tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff all=36', dens=1.1)],
+             tris=dict(hat=1750, leg=300, slipper=460),
+             human=dict(sex='f', age=66, muscle=.35, weight=.80, height=1.55, look=dict(cheek_volume=.65, head_fat=.62, head_round=.45, head_age=.30, nose_scale_horiz=.28, nose_volume=.30, nose_hump=.10, eye_scale=.60, mouth_scale_horiz=.1, mouth_angles_up=.25, neck_double=.42, eye_bag=.30, mouth_laugh_lines_out=.20), mood={'mouth-corner-puller': .40, 'mouth-compression': .25, 'eye-slit': .10, 'eyebrows-up': .15}), faces=dict(shout={'mouth-elevation': .55, 'mouth-upward-retraction': .60}),          # (a smile would part her lips)
+             soften=.25, skin=dict(tone='#d8a987', hair='#7a6c60', brows=dict(thick=.85, density=1.1), scalp=1., wrinkles=.62, red=1.45, blotch=.25, spots=.05, lips=1.2, seed=6, shade=.10), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.12, arm=1.10, sleeve=.50,
+             bind=dict(fingers=[(8, 12, 7), (9, 12, 7), (11, 14, 8), (14, 17, 10)], spread=(-9, -2, 7, 17), thumb=(-12, -6, 4, 1)), skin_tris=dict(head=3700, arm=1750), wrist=.13)
 
 
 class Teyze(Figure3):
     HEAD = Aunt; HEM = -.170; INNER = lambda s: s._cut.get('cuff') == .40
+    def under(s, name, p):
+        """The trousers are drawn 3 cm behind their place as far down as a hand below the hems: no fold of theirs comes through blouse or cardigan, not even with a raised knee."""
+        if name == 'trousers': p.near = .05; return .029 * step(s.HEM - .16, s.HEM - .07, (p.Q['P'][:, 2] - s.hz) / s.k)
+        return Figure3.under(s, name, p)
+    def head(s):
+        f, lo, hi, col, q = s.hat(); s.hat_f = f; A, T = mesh(f, V(*lo) + s.a.HJ, V(*hi) + s.a.HJ, .0036); T = T[~f.under(A)[T].all(1)]; i, T = np.unique(T, return_inverse=True); A, T = A[i], T.reshape(-1, 3); Q = q(A); s.add('hat', A, T, Q, col, s.d['tris'].get('hat', 900), dens=s.d.get('hat_dens', 1.25), keep=f.keep(Q)); s.over()
     def head_w(s, name, part):
         if name != 'hat': return Figure3.head_w(s, name, part)
         o = s.fig.J1['head']; q = (part.V - V(o[0], 0, o[2])) / 1.205; z, x = q[:, 2], q[:, 0]; i = s.rig.ix; W_ = s.rig.zero(len(z)); c = step(-.02, -.14, z) * np.where(x > .06, .45, 1.0); W_[:, i['cap']] = 1 - c; W_[:, i['neck']] = c * .35; W_[:, i['chest']] = c * .65; k = step(-.065, -.125, z) * step(.04, .0, x); p = [p for p in s.parts if p.name == 'top'][-1]; return W_ * (1 - k)[:, None] + near_w(cKDTree(p.V), p.W, part.V) * k[:, None]                # the point behind lies on the back
@@ -451,27 +457,46 @@ def tweed(a='#6f6456', b='#3b3631', c_='#a08c66', d_='#7d3f2c'):
     return f
 
 
-def yemeni(a):
-    """Printed cotton scarf: close round the head, crossed and knotted under the chin, two ends in front, the point on the back. A strip of hair shows above the forehead."""
-    dist = a.fine_head()[3]; body = a.fig.J1['head']; kk = 1.205 / a.g; old = lambda P: (np.asarray(P, float) - V(body[0], 0, body[2])) / 1.205
-    def low(o): return np.interp(o[:, 0], [-.13, -.04, .02, .060], [-.225, -.150, -.070, -.030]) + .55 * np.abs(o[:, 1]) * step(.0, -.05, o[:, 0])
-    def edge(q): o = old(a.out(q)); return (o[:, 2] - low(o)) * kk, o[:, 1]                                   # height over the lower edge, place along it
+def lying(part, soft=.013, k=36, crest=.004):
+    """Height of points over the outer side of a garment, its small folds bridged: what a second cloth lies on. → function(points)"""
+    V_, T = np.asarray(part.V, float), part.T; N = vnormals(V_, T); m = np.ones(len(V_), bool)
+    if isinstance(part.Q, dict): m = (np.asarray(part.Q['rim']) < .01) & (np.asarray(part.Q['on']) < .75)
+    X, N = V_[m], N[m]; tr = cKDTree(X)
+    def f(P):
+        P = np.asarray(P, float); d, i = tr.query(P, k=k); w = np.exp(-(d ** 2 - d[:, :1] ** 2) / (2 * soft ** 2)); n = nrm((w[..., None] * N[i]).sum(1) / w.sum(1, keepdims=True)); h = ((P[:, None] - X[i]) * n[:, None]).sum(2); c = w * np.exp(np.clip(-(h - h.min(1, keepdims=True)) / crest, -30, 0)); return (c * h).sum(1) / c.sum(1), d[:, 0]
+    return f
+
+
+def yemeni(a, below=None):
+    """Printed cotton scarf: close round the head, crossed and knotted under the chin, two ends in front. Behind it falls from the neck over the shoulders and lies as a flat, soft point on
+    the garment `below`. A strip of hair shows above the forehead."""
+    dist = a.fine_head()[3]; body = a.fig.J1['head']; kk = 1.205 / a.g; old = lambda P: (np.asarray(P, float) - V(body[0], 0, body[2])) / 1.205; on = lying(below); SL, AP, T0 = .92, -.238, .0085
+    def front(o): return np.interp(o[:, 0], [-.12, -.04, .02, .060], [-.40, -.150, -.070, -.030])
+    def vee(o): return AP + SL * (np.sqrt(o[:, 1] ** 2 + .022 ** 2) - .022) - .25 * step(.0, .05, o[:, 0])      # two straight sides that meet in a round point
+    def over(o): return np.minimum(o[:, 2] - front(o), (o[:, 2] - vee(o)) * .74)
+    def edge(q): o = old(a.out(q)); return over(o) * kk, o[:, 1] * (1 + .36 * step(.02, -.04, o[:, 0]))       # distance from the lower edge, place along it
     def rim(q): return (np.abs(q[:, 1] / .0665) ** 2.4 + np.abs((q[:, 2] - .0185) / .0945) ** 2.4) ** (1 / 2.4) * .064 - .064
+    def lay(P, o):
+        """The part that lies on the shoulders and the back: a thin cloth with long soft folds from the neck to the point."""
+        g = np.full(len(P), .5, float); i = np.nonzero((o[:, 2] < .02) & (over(o) > -.03) & (o[:, 0] < .10))[0]
+        if len(i): h, far = on(np.asarray(P)[i]); u = np.arctan2(o[i, 1], .035 - o[i, 2]); s_ = step(.0, -.06, o[i, 2]); fo = (.0030 * np.cos(u * 11 + .8 * np.sin(o[i, 2] * 30)) + .0016 * np.cos(u * 23 + 2)) * s_ * step(-.002, .030, over(o[i])); g[i] = np.maximum(np.maximum((h - T0) / 1.205 - fo, -(h + .010) / 1.205), (far - .030) / 1.205)
+        return g
     def f(P):
         q = AR(a.local(P)); x, z = q[:, 0], q[:, 2]; y = np.abs(q[:, 1]); az = np.arctan2(q[:, 1], x); sk = dist(P) / a.g; o = AR(old(P)); hull = smin(sk, ellipsoid(q, (.002, 0, .066), (.088, .076, .088)), .030); hull = smin(hull, capsule(q, (.030, 0, -.040), (.052, 0, -.052), .040, .030), .030)
-        neck = Sweep([(.000, 0, .06), (-.010, 0, .00), (-.022, 0, -.055), (-.036, 0, -.105), (-.052, 0, -.190)], V(1, 0, 0), [(.058, .070, .066, .066, 2.1), (.066, .078, .080, .080, 2.1), (.078, .102, .120, .120, 2.2), (.080, .136, .154, .154, 2.2), (.070, .146, .128, .128, 2.0)], 30)(o) * kk
-        fold = np.sin(np.arctan2(z + .06, q[:, 1] + .02) * 15) * step(.05, -.05, z) * .0020 + np.sin(az * 7 + 1.2 * np.sin(z * 26 + 1)) * .0038 * step(-.03, -.12, z) + (fbm(q, 24, 3, .55, 7) - .5) * .0050; d = smin(hull - .0065 - .004 * step(.09, .15, z) * step(.06, -.04, x), neck, .026) + fold
-        d = smax(d, (low(o) - o[:, 2]) * kk, .004); d = smax(d, -np.maximum(rim(q), .018 - .036 * step(.050, .040, y) * step(.034, .018, z) * step(-.070, -.060, z) - x), .004)      # the wall behind the face; behind the mouth it stands further back, or it is seen between the teeth
+        neck = Sweep([(.000, 0, .06), (-.010, 0, .00), (-.020, 0, -.050), (-.026, 0, -.080), (-.030, 0, -.110)], V(1, 0, 0), [(.058, .070, .066, .066, 2.1), (.066, .076, .078, .078, 2.1), (.076, .082, .100, .100, 2.2), (.076, .080, .108, .108, 2.2), (.066, .060, .096, .096, 2.0)], 30)(o) * kk
+        fold = np.sin(np.arctan2(z + .06, q[:, 1] + .02) * 15) * step(.05, -.05, z) * .0020 + np.sin(az * 7 + 1.2 * np.sin(z * 26 + 1)) * .0034 * step(-.03, -.10, z) + (fbm(q, 24, 3, .55, 7) - .5) * .0050; d = smin(hull - .0065 - .004 * step(.09, .15, z) * step(.06, -.04, x), neck, .026) + fold; d = smin(d, AR(lay(P, o) * kk), .030)
+        d = smax(d, AR(-over(o) * kk), .003); d = smax(d, -np.maximum(rim(q), .018 - .036 * step(.050, .040, y) * step(.034, .018, z) * step(-.070, -.060, z) - x), .004)      # the wall behind the face; behind the mouth it stands further back, or it is seen between the teeth
         g = np.sin(q[:, 1] * 280 + z * 40) * .0018; kn = ellipsoid(q, (.074, .001, -.094), (.018, .021, .016)) + g; e1 = Sweep([(.076, .006, -.096), (.090, .024, -.122), (.093, .040, -.160), (.088, .050, -.198)], V(1, 0, 0), [(.010, .008, .012, .012, 2), (.006, .006, .024, .024, 2), (.005, .005, .030, .030, 2), (.002, .002, .005, .005, 2)], 20)(q) - g; e2 = Sweep([(.076, -.004, -.096), (.090, -.020, -.118), (.092, -.034, -.150), (.087, -.046, -.178)], V(1, 0, 0), [(.010, .008, .012, .012, 2), (.006, .006, .022, .022, 2), (.005, .005, .027, .027, 2), (.002, .002, .005, .005, 2)], 20)(q) + g; return np.minimum(d, smin(kn, np.minimum(e1, e2), .006))
     f.keep = lambda q: .30 + .70 * np.maximum(np.exp(-(edge(q)[0] / .006) ** 2), np.exp(-(rim(q) / .005) ** 2) * (q[:, 0] > .01))
-    return f, V(-.24, -.21, -.36) * a.g, V(.16, .21, .19) * a.g, printed(rim, edge), a.local
+    f.under = lambda P: (old(P)[:, 2] < -.02) & (old(P)[:, 0] < .03) & (on(P)[0] < -.0015)                    # what lies in the garment below nobody sees
+    return f, V(-.27, -.21, -.36) * a.g, V(.16, .21, .19) * a.g, printed(rim, edge), a.local
 
 
 def printed(rim, edge, ground='#e6dcc6', pal=('#c8344c', '#2f7f86', '#d9822f'), leaf='#4f7f4c', thread='#2f8f8a'):
     """Muslin with roses and small blossoms; the edge is crocheted: little arches with a bead in every second one."""
     G0, L_, T_ = lin(ground), lin(leaf), lin(thread); pal = np.array([lin(p) for p in pal])
     def f(Q, X, N):
-        P = AR(Q); az = np.arctan2(P[:, 1], P[:, 0]); n = fbm(P, 46, 3, .6, 2); fine = fbm(P, 210, 2, .5, 9); w = P + (.006 * (fbm(P, 60, 2, .5, 8) - .5))[:, None]; u = np.stack([az * .082, w[:, 2] + .5], 1).astype(F32); f1, _, r, c1 = cells(u, .050, .62, 11); f2, _, r2, c2 = cells(u + .011, .0215, .8, 12); c = np.tile(G0, (len(P), 1)) * (.90 + .20 * n)[:, None]; q = pal[(r * len(pal) * .999).astype(int)]; an = np.arctan2(u[:, 1] - c1[:, 1], u[:, 0] - c1[:, 0])
+        P = AR(Q); az = np.arctan2(P[:, 1], -P[:, 0]); n = fbm(P, 46, 3, .6, 2); fine = fbm(P, 210, 2, .5, 9); w = P + (.006 * (fbm(P, 60, 2, .5, 8) - .5))[:, None]; u = np.stack([az * (.082 + .080 * step(-.05, -.17, P[:, 2]) * (P[:, 0] < .02)), w[:, 2] + .5], 1).astype(F32); f1, _, r, c1 = cells(u, .050, .62, 11); f2, _, r2, c2 = cells(u + .011, .0215, .8, 12); c = np.tile(G0, (len(P), 1)) * (.90 + .20 * n)[:, None]; q = pal[(r * len(pal) * .999).astype(int)]; an = np.arctan2(u[:, 1] - c1[:, 1], u[:, 0] - c1[:, 0])
         leaf_ = (f1 < .0195) & (np.cos(3 * an + r * 6) > .72 + .25 * np.abs((f1 - .0145) / .005) ** 2) & (f1 > .009); c = mixc(c, L_ * (.75 + .5 * fine)[:, None], 1. * leaf_); pet = .0112 + .0022 * np.abs(np.cos(2.5 * an + r * 9)); on = step(pet + .0004, pet - .0004, f1); c = mixc(c, q * (.80 + .45 * step(.0, .011, f1))[:, None], on); ring = np.exp(-((f1 - .0066 - .0008 * np.cos(5 * an + 2)) / .0007) ** 2); c = mixc(c, q * .42, .8 * ring * on); c = mixc(c, lin('#e7c14c'), step(.0036, .0028, f1)); q2 = pal[(r2 * len(pal) * .999).astype(int)]; a2 = np.arctan2(u[:, 1] + .011 - c2[:, 1], u[:, 0] + .011 - c2[:, 0]); s2 = (f2 < .0030 + .0010 * np.cos(5 * a2)) & (f1 > .0205); c = mixc(c, q2, 1. * s2)
         o = rim(P); ra = np.stack([.35 + 0 * P[:, 0], P[:, 1] / .0665, (P[:, 2] - .0185) / .0945], 1); fr = (P[:, 0] > .010) & ((AR(N) * nrm(ra)).sum(1) > -.35); c = c * np.where((P[:, 0] > .010) & ~fr & (o < .012), .72, 1.)[:, None]; t = np.arctan2(P[:, 2] - .0185, P[:, 1]) * .078; k = (t / .0088) % 1 - .5; arch = np.exp(-((np.hypot(k * .0088, (o - .0015) * .9) - .0034) / .0009) ** 2) * (o < .0062); bead = (np.hypot(k * .0088, o - .0062) < .0019) & (np.floor(t / .0088) % 2 < 1); e = fr & (o < .0085); c = mixc(c, T_, e * np.clip(arch + .85 * (np.abs(o - .0074) < .0008), 0, 1)); c = mixc(c, lin('#e2a83a'), 1. * (bead & fr)); lo, al = edge(P); lo = lo + .0005; k = (al / .0105) % 1 - .5; ar2 = np.exp(-((np.hypot(k * .0105, (lo - .0010) * .9) - .0040) / .0011) ** 2) * (lo < .0074) * (P[:, 0] < .03); c = mixc(c, T_, np.clip(ar2 + .85 * (np.abs(lo - .0088) < .0010) * (P[:, 0] < .03), 0, 1)); weave = .5 + .25 * np.sin(u[:, 0] * 2 * math.pi / .0016) + .25 * np.sin(u[:, 1] * 2 * math.pi / .0016); return np.clip(c * (.92 + .12 * weave)[:, None], .003, .85), n * .0007 + e * arch * .0009 + .0012 * (bead & fr), np.full(len(P), .80, F32)
     return f
@@ -525,10 +550,10 @@ def under(r, n):
 
 
 def dayi_hat(s): return kasket(s.a)
-def teyze_hat(s): return yemeni(s.a)
+def teyze_hat(s): return yemeni(s.a, [p for p in s.parts if p.name == 'top'][-1])
 def dayi_locks(s):
     r, a = s.rig, s.a; side = lambda p, n, g: V(-.55, 0, -.95) + g.normal(0, .12, 3); two = lambda p, q, n: np.concatenate([np.linspace(p, q, n), -np.linspace(p, q, n)]); return a.moustache(r) + a.brows(r, 60, 11.0, 1.9, thick=1.25) + sum([a.rim(r, two(p, q, m), y, L, w, sd, way=wy, rise=(0, .5, .9, .7), jit=4.0, pick=(3, 8), n=4) for p, q, m, y, L, w, sd, wy in ((56, 84, 16, 756, 17, 3.4, 21, side), (58, 80, 15, 744, 14, 2.8, 24, side), (106, 178, 32, 740, 25, 3.7, 22, None), (110, 178, 32, 722, 23, 3.4, 25, None), (114, 178, 32, 704, 18, 2.8, 26, None))], [])
 def teyze_locks(s):
-    r, a = s.rig, s.a; way = lambda p, n, g: V(-.25, np.sign(p[0]) * 1.0, .10 - .012 * abs(p[0])) + g.normal(0, .05, 3); x = np.concatenate([np.linspace(.6, 42, 32), -np.linspace(.6, 42, 32)]); return a.rim(r, np.degrees(np.arctan2(x, 95)), 808 - .012 * np.abs(x) ** 1.8, 34, 3.6, 23, rise=(1.0, 3.0, 3.6, 3.4, 2.5), way=way, jit=1.5)
+    r, a = s.rig, s.a; way = lambda p, n, g: V(-.25, np.sign(p[0]) * 1.0, .10 - .012 * abs(p[0])) + g.normal(0, .05, 3); x = np.concatenate([np.linspace(.6, 33, 27), -np.linspace(.6, 33, 27)]); return a.rim(r, np.degrees(np.arctan2(x, 95)), 808 - .012 * np.abs(x) ** 1.8, 34, 3.6, 23, rise=(1.0, 3.0, 3.6, 3.4, 2.5), way=way, jit=1.5)
 Dayi.hat, Teyze.hat, Dayi.locks, Teyze.locks = dayi_hat, teyze_hat, dayi_locks, teyze_locks
 DAYI['under'] = True
