@@ -24,7 +24,7 @@ export function newState() {
     arms: 0,                             // how far the arms are pressed together beyond what the legs do (metres): the chest goes down to the bar
     trick: null, e: 0, u: 0,             // trick pose id, extension 0..1, progress 0..1 for spinning tricks
     seat: 0,                             // superman: the left hand holds the saddle
-    view: 0.30, show: 1, tuck: 0, tilt: 0,                    // knees to the chest in the middle of a flip; slope of the bike (rad, + = nose up): the body stays more upright than the frame
+    view: 0.30, show: 1, over: 0, tuck: 0, tilt: 0,                    // knees to the chest in the middle of a flip; slope of the bike (rad, + = nose up): the body stays more upright than the frame
     hold: 0,                             // seconds a held pose is fully out
     flip: 0,                             // -1 front flip … +1 back flip (head leads, body tucks)
     idle: 0, cheer: 0, sad: 0, time: 0,
@@ -199,6 +199,7 @@ export class RiderAnimator {
     P.hipRoll = P.hipYaw = 0; P.torsoRoll = pd * 0.05 * ph; P.torsoYaw = -pd * 0.07 * ph + S.steer * 0.25; B.roll += -pd * 0.075 * ph;
     P.headPitch = 0.20 + S.look + dn * 0.05; P.headYaw = S.steer * 0.35; P.headRoll = 0; P.shoulderReach = 0.25; P.openR = P.openL = 0; P.pullR = P.pullL = S.brake;
     if (S.flip) { const f = S.flip; P.headPitch += -0.55 * Math.abs(f); P.hipPitch += f > 0 ? -0.10 * f : -0.18 * f; P.hips.y -= Math.abs(f) * 0.05; P.hips.x += f * 0.035; }
+    if (S.over) { const w = S.over; P.hips.x += 0.057 * w; P.hips.y += 0.102 * w; P.hipPitch += 0.30 * w; P.chestPitch += 0.04 * w; }      // coming round from a front flip he rises over the bar (hero.js)
     P.elbowR.set(-0.35, 0.30, 1); P.elbowL.set(-0.35, 0.30, -1);
     const kn = 0.24 + dn * 0.34; P.kneeR.set(1, 0.3, kn); P.kneeL.set(1, 0.3, -kn);
     // in a curve the bike leans more than the body: head level, outer elbow up, inner knee open
