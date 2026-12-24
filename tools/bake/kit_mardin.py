@@ -223,6 +223,16 @@ def left_shops(b, D, h, k):
     return W.turn(L, D)
 
 
+def folded_doors(b, x, sd, z0, z1, k):
+    """The wooden shutters of a shop, folded together against the pier at x (sd: 1 the opening lies to the right): three leaves of boards one behind the other like the bellows of an accordion, with cross pieces, iron straps, a ring."""
+    m = BL.setdefault('shopleaf', S.wood('shopleaf', '#96683f', 'v', 0.085, 0.45, 26, gap=0.007, vary=0.34)); m.dens = 1.7; c = BL.setdefault('shopbar', S.wood('shopbar', '#7a5030', 'u', 0, 0.45, 27)); h = z1 - z0; w = 0.30
+    for i in range(3):
+        with b.at(x=x + sd * (0.03 + 0.052 * i), y=0.10 + 0.05 * (i % 2), rot=(90 if sd > 0 else 90) + sd * (-10 if i % 2 else 10)):          # (x of the leaf runs into the shop)
+            b.box(0, w, -0.017, 0.017, z0, z1, m, 'u'); s = -1 if sd > 0 else 1
+            for t in (0.10, 0.50, 0.86): b.box(0.015, w - 0.015, min(s * 0.017, s * 0.034), max(s * 0.017, s * 0.034), z0 + h * t, z0 + h * t + 0.085, c)
+            if i == 2: [b.box(0.0, w * 0.8, min(s * 0.034, s * 0.040), max(s * 0.034, s * 0.040), z0 + h * t + 0.022, z0 + h * t + 0.062, k.iron) for t in (0.10, 0.86)]
+
+
 def shops(lit=0.5):
     """Three shops of the old bazaar under round arches: coppersmith, soap maker, cloth merchant. Awnings, goods in front, low domes on the roof."""
     b = MB('shops', 26); k = K(26, 'old', '#6b4a30', lit=lit); w, h, D = 12.0, 5.3, 6.5; hs = []; pier = 0.66; aw = (w - 4 * pier) / 3; zs, zt = 2.05, 3.32; dp = 0.45; yb = 3.0; X = [pier + i * (aw + pier) for i in range(3)]
@@ -231,7 +241,7 @@ def shops(lit=0.5):
     room(b, 0.30, w - 0.30, dp, yb, 0.12, 3.6, k, wall=k.side); b.quad((0, 0, 0.12), (w, 0, 0.12), (w, dp, 0.12), (0, dp, 0.12), k.flag); b.slab(-0.03, w + 0.03, -0.55, 0.0, -0.30, 0.12, k.step, 0.03); b.box(-0.03, w + 0.03, -0.52, 0, BASE, -0.30, k.big, 'bt')
     for x in (X[1] - pier / 2, X[2] - pier / 2): b.box(x - 0.12, x + 0.12, dp, yb, 0.12, 3.6, k.side, 'btu')         # walls between the shops
     for x in X:                                                                # folded shutter doors, shelves, a lamp
-        for a in (x + 0.02, x + aw - 0.28): b.box(a, a + 0.26, 0.16, 0.42, 0.14, zs, k.door, 'bu'); H.panel(b, a + 0.03, a + 0.23, 0.3, 1.0, 0.16, k.door, 0.03, 0.01); H.panel(b, a + 0.03, a + 0.23, 1.1, 1.9, 0.16, k.door, 0.03, 0.01)
+        folded_doors(b, x + 0.03, 1, 0.14, zs - 0.04, k); folded_doors(b, x + aw - 0.03, -1, 0.14, zs - 0.04, k)
         for z in (0.95, 1.45, 1.95, 2.45): b.box(x + 0.12, x + aw - 0.12, yb - 0.36, yb, z, z + 0.035, k.beam, 'bu')
         hang_lamp(b, x + aw / 2, 1.5, 3.6, k, '#ffbe6e', 1.2, 0.75, 4.0, 6)
     r = np.random.default_rng(4)
@@ -251,7 +261,7 @@ def shops(lit=0.5):
     b.slab(X[2] + 0.35, X[2] + 2.35, -0.38, 0.20, 0.52, 0.58, k.beam, 0.01, 'b'); [b.box(X[2] + q - 0.03, X[2] + q + 0.03, -0.34, 0.16, 0.12, 0.52, k.beam, 'tb') for q in (0.42, 2.28)]; bolts(b, X[2] + 0.42, X[2] + 2.28, -0.34, 0.58, k, 3, 0.085, 3, 0.50)
     # signs, awnings
     aws = (S.cloth('aw_r', '#9c4a3a', '#e6d8ba', 'stripe', 8), S.cloth('aw_g', '#5f7f5c', '#e6d8ba', 'stripe', 8), S.cloth('aw_b', '#466f8c', '#e6d8ba', 'stripe', 8))
-    for i, (x, t, c) in enumerate(zip(X, ('BAKIRCI', 'SABUNCU', 'KUMAŞÇI'), ('#7c3020', '#2f5a41', '#234a69'))): BB.awn(b, x - 0.12, x + aw + 0.12, 0.0, 3.30 + 0.02 * i, aws[i], k, 1.25, 0.52, 0.22, 8); b.slab(x + 0.25, x + aw - 0.25, -0.07, 0.01, 3.76, 4.24, k.beam, 0.012); letters(b, x + 0.29, x + aw - 0.29, 3.80, 4.20, -0.074, t, k, 0.80, '#f3e3bd', c, frame=False)
+    for i, (x, t, c) in enumerate(zip(X, ('BAKIRCI', 'SABUNCU', 'KUMAŞÇI'), ('#7c3020', '#2f5a41', '#234a69'))): KP.shop_awning(b, x - 0.12, x + aw + 0.12, 0.0, 3.30 + 0.02 * i, aws[i], k, 1.25, 0.52, 0.24, 8); b.slab(x + 0.25, x + aw - 0.25, -0.07, 0.01, 3.76, 4.24, k.beam, 0.012); letters(b, x + 0.29, x + aw - 0.29, 3.80, 4.20, -0.074, t, k, 0.80, '#f3e3bd', c, frame=False)
     for x, t, c in zip(X, ('BAKIR', 'SABUN', 'KUMAŞ'), ('#7c3020', '#2f5a41', '#234a69')): W.arm_sign(b, x - 0.30, 0, 4.42, 0.95, 0.40, t, k, c)
     zc = crown(b, 0, w, 0, h - 0.62, k, 'braid', 0.20, 0.20); wall_parapet(b, 0, w, 0.02, zc - 0.01, k, 0.34); b.quad((0, 0, h), (w, 0, h), (w, D, h), (0, D, h), k.roof)
     for x in X: dome(b, x + aw / 2, 3.2, h, 1.45, k, 0.95)
@@ -392,13 +402,13 @@ def left_roof(b, D, k, kind):
 
 def deck(b, w, k, z=0.0, back=5.2, down=-10.0, holes=(), left_holes=(), pat='palm', ph=0.22, split=1.05):
     """Body of a rideable roof whose surface lies at z: paving, low kerb (6 cm) in front, cornice, front wall and side walls down to `down`."""
-    m = BL.setdefault(k.flag.name + '_floor', KP.screed(k.flag.name + '_floor', k.seed, '#d0bf9e', 0.45)); m.floor = True; n = max(3, int(round(w / 1.05)))      # plain, few pixels: PAVE brings the joints
+    m = BL.setdefault(k.flag.name + '_floor', KP.screed(k.flag.name + '_floor', k.seed, '#d0bf9e', 0.45)); m.floor = True      # plain, few pixels: PAVE brings the joints
     b.quad((0, -1.30, z), (w, -1.30, z), (w, split, z), (0, split, z), m); b.quad((0, split, z), (w, split, z), (w, back, z), (0, back, z), m)      # no patterned band here: the game shows the crisp stones of the street in the light of this picture (kits.js, PAVE), a pattern would only be a blurred stripe
-    for i in range(n): a = w * i / n; b.slab(a + (0.004 if i else -0.0), a + w / n - 0.004 * (i < n - 1), FRONT - 0.27, -1.30, z - 0.10, z + 0.06, k.trim, 0.022, '')
+    KP.laid_slab(b, 0, w, [(FRONT, z - 0.10), (FRONT - 0.27, z - 0.10), (FRONT - 0.27, z + 0.040), (FRONT - 0.25, z + 0.06), (-1.316, z + 0.06), (-1.296, z + 0.040), (-1.296, z - 0.03)], k.trim, 1.05, k.seed)      # one smooth edge: single stones became steps and gaps in the net
     ht = 0.095 + (ph if pat else 0) + 0.17 + 0.20; crown(b, 0, w, FRONT, z - 0.10 - ht, k, pat, ph, 0.22, left=True, right=True); b.awall(0, w, down, z - 0.10, FRONT, list(holes), k.wall, 0.35, k.smooth); block_sides(b, 0, w, FRONT, back, down, z, k, left_holes)
     with W.side(b, 0, back):                                                  # the end where the rider lands: a rounded nose of long slabs, a moulding below
-        D = back - FRONT; m2 = max(3, int(round(D / 0.95))); b.cornice(0, D, 0, z - 0.32, [(0, 0), (0.04, 0.02), (0.06, 0.08), (0.12, 0.13), (0.12, 0.19)], k.trim, True, False)
-        for i in range(m2): a = D * i / m2; b.slab(a + 0.004, a + D / m2 - 0.004, -0.17, 0.0, z - 0.13, z, k.trim, 0.025, 'b')
+        D = back - FRONT; b.cornice(0, D, 0, z - 0.32, [(0, 0), (0.04, 0.02), (0.06, 0.08), (0.12, 0.13), (0.12, 0.19)], k.trim, True, False)
+        KP.laid_slab(b, 0, D, [(0.0, z - 0.13), (-0.17, z - 0.13), (-0.17, z - 0.026), (-0.144, z - 0.001), (-0.004, z - 0.001), (0.07, z - 0.004)], k.trim, 0.95, k.seed + 3)      # (reaches a hand under the floor: no black line between the two)
     b.extras = dict(kind='roof', top=[[0.0, z], [float(w), z]], surf='concrete', wall=float(w))
 
 
@@ -496,7 +506,7 @@ def arch_bridge_10(lit=0.6):
 def stone_ramp():
     """Kicker of stone slabs, 4 m long, 1.4 m high, 2.4 m wide: a piece of an old stair bridge with a riding surface of tooled stone, side stones, a
     step at the entrance and masonry with a small arch below. The riding line follows the surface exactly."""
-    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; ins = sunny(inlay(0.40)); m = sunny(m); g = k.trim; S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
+    b = MB('stone_ramp', 34); k = K(34, 'old', age=0.6, size=0.44, course=0.235); L, h, n = 4.0, 1.4, 10; R = (L * L + h * h) / 2 / h; t = math.asin(L / R); P = [(round(-L / 2 + R * math.sin(t * i / n), 4), round(R - R * math.cos(t * i / n), 4)) for i in range(n + 1)]; P[-1] = (L / 2, h); y0, y1 = -1.20, 1.20; T = 0.14; c = 0.025; k.rock = hewn('m34_rock', 35, 0.7, BLOCK, joints=False); m = W.tooled('ramp_top', 34); m.dens = 2.6; ins = sunny(inlay(0.40)); m = sunny(m); g = hewn('m34_edge', 34, 0.40, OLD, vary=0.10, worn=0.12); S_ = np.concatenate([[0], np.cumsum([math.dist(P[i], P[i + 1]) for i in range(n)])]); zb = lambda z: max(z - T, -0.9); nl = 3
     for i in range(n):
         (a, za), (e, ze) = P[i], P[i + 1]; u, v = S_[i], S_[i + 1]; band = i in (1, n - 1); w_ = y1 - y0 - 2 * c; b.face(((a, y0 + c, za), (e, y0 + c, ze), (e, y1 - c, ze), (a, y1 - c, za)), ins if band else m, ((0, 0), (0, 1), (w_, 1), (w_, 0)) if band else ((u, y0 + c), (v, y0 + c), (v, y1 - c), (u, y1 - c)), 0.0, False, 7)
         r = (i // 2 * 0.37 + 0.11) % 1; ua, ue = (i % 2) * 0.5, (i % 2) * 0.5 + 0.5
@@ -513,9 +523,9 @@ def stone_ramp():
     # side stones: they stand 7 cm above the slabs, outside the 2.4 m that are ridden
     for ya, yb in ((y0 - 0.15, y0 + 0.004), (y1 - 0.004, y1 + 0.15)):
         for i in range(n):
-            (a, za), (e, ze) = P[i], P[i + 1]; r = (i // 2 * 0.41 + 0.23) % 1; h_ = 0.07; q = 0.022; ta = h_ if i else 0.0; te = h_; sd = 60 if ya < 0 else 61
-            b.face(((a, ya, zb(za)), (e, ya, zb(ze)), (e, ya, ze + te - q), (a, ya, za + ta - q)), g, None, r); b.face(((a, ya, za + ta - q), (e, ya, ze + te - q), (e, ya + q, ze + te), (a, ya + q, za + ta)), g, None, r); b.face(((a, ya + q, za + ta), (e, ya + q, ze + te), (e, yb, ze + te), (a, yb, za + ta)), g, None, r); b.face(((e, yb, ze - 0.02), (a, yb, za - 0.02), (a, yb, za + ta), (e, yb, ze + te)), g, None, r)
-        b.quad((L / 2, ya, h - T), (L / 2, yb, h - T), (L / 2, yb, h + 0.07), (L / 2, ya, h + 0.07), g, 0.4); b.slab(-L / 2 - 0.12, -L / 2 + 0.22, ya - 0.03, yb + 0.03 * (ya > 0), -0.9, 0.30, g, 0.03, 'u'); KP.knob(b, -L / 2 + 0.05, (ya + yb) / 2, 0.30, k.smooth, 1.08, 11)
+            (a, za), (e, ze) = P[i], P[i + 1]; r = (i // 2 * 0.41 + 0.23) % 1; h_ = 0.07; q = 0.022; ta = h_ if i else 0.0; te = h_; ua, ue = (i % 2) * 0.5 + 0.004, (i % 2) * 0.5 + 0.496; U, Ur = ((ua, 0), (ue, 0), (ue, 1), (ua, 1)), ((ue, 0), (ua, 0), (ua, 1), (ue, 1))
+            b.face(((a, ya, zb(za)), (e, ya, zb(ze)), (e, ya, ze + te - q), (a, ya, za + ta - q)), g, U, r); b.face(((a, ya, za + ta - q), (e, ya, ze + te - q), (e, ya + q, ze + te), (a, ya + q, za + ta)), g, U, r); b.face(((a, ya + q, za + ta), (e, ya + q, ze + te), (e, yb, ze + te), (a, yb, za + ta)), g, U, r); b.face(((e, yb, ze - 0.02), (a, yb, za - 0.02), (a, yb, za + ta), (e, yb, ze + te)), g, Ur, r)
+        b.quad((L / 2, ya, h - T), (L / 2, yb, h - T), (L / 2, yb, h + 0.07), (L / 2, ya, h + 0.07), g, 0.4); KP.post8(b, -L / 2 + 0.02, (ya + yb) / 2 + (-0.05 if ya < 0 else 0.05), [(0.150, -0.9), (0.150, 0.215), (0.172, 0.235), (0.172, 0.275), (0.135, 0.312)], KP.keen(g, 0.4)); KP.knob(b, -L / 2 + 0.02, (ya + yb) / 2 + (-0.05 if ya < 0 else 0.05), 0.300, k.smooth, 1.05, 11)
     for q, z in ((-0.30, 0.0), (0.45, 0.0)): b.blob(q, yw - 0.12, 0.03, 0.17, 0.14, 0.10, k.rock, int(q * 10) + 9, 0.32, 8, 5); H.foliage(b, q + 0.24, yw - 0.08, 0.07, 0.15, k, 14, None)
     for x, y, s_, f in ((-1.75, 1.42, 0.9, 0), (0.35, 1.45, 1.15, 1), (1.65, 1.48, 1.3, 0)):
         clay_pot(b, x, y, 0, k, s_, f, 20, True)
@@ -525,7 +535,9 @@ def stone_ramp():
         for i in range(n):
             (a, za), (e, ze) = P[i], P[i + 1]; b.face(((a, y1 + 0.15, za - 0.02), (e, y1 + 0.15, ze - 0.02), (e, yb, ze - 0.02), (a, yb, za - 0.02)), g, None, 0.4); b.face(((a, y0, zb(za)), (e, y0, zb(ze)), (e, y0 - 0.15, zb(ze)), (a, y0 - 0.15, zb(za))), g, None, 0.4)
     for x in (-1.0, 1.0): b.lathe([(0.10, -0.9), (0.10, 0.28), (0.092, 0.31), (0.075, 0.34), (0.075, zf(x) + T + 0.53), (0.095, zf(x) + T + 0.55)], KP.keen(k.trim, 0.5), 16, x, 1.36, 0); KP.knob(b, x, 1.36, zf(x) + T + 0.55, k.smooth, 0.92, 11)      # guard stones behind the riding line
-    b.tube([(-1.0, 1.36, zf(-1.0) + T + 0.42), (0.0, 1.36, zf(0.0) + T + 0.30), (1.0, 1.36, zf(1.0) + T + 0.42)], 0.018, k.iron, 5); b.extras = dict(kind='ramp', top=[list(q) for q in P], surf='cobble', width=2.4); return b
+    ir = KP.keen(k.iron, 0.3); R0, R1 = (-1.0, 1.36, zf(-1.0) + T + 0.40), (1.0, 1.36, zf(1.0) + T + 0.40); s_ = (R1[2] - R0[2]) / 2.0          # hand rail: a round bar from post to post, each end held by a ring and a bracket
+    for x, _, z in (R0, R1): b.lathe([(0.072, z - 0.045), (0.094, z - 0.040), (0.094, z + 0.040), (0.072, z + 0.045)], ir, 12, x, 1.36, 0); sd = 1 if x < 0 else -1; b.tube([(x + sd * 0.070, 1.36, z + sd * s_ * 0.07), (x + sd * 0.150, 1.36, z + sd * s_ * 0.15)], 0.031, ir, 8, True)
+    b.tube([(-0.90, 1.36, R0[2] + 0.10 * s_), (0.90, 1.36, R1[2] - 0.10 * s_)], 0.020, ir, 6); b.extras = dict(kind='ramp', top=[list(q) for q in P], surf='cobble', width=2.4); return b
 
 
 # ==================================================================================================== walls
@@ -639,7 +651,7 @@ def stair_wall():
 
 BUILD = {'house_twin': house_twin, 'house_stair': house_stair, 'house_terrace': house_terrace, 'house_iwan': house_iwan, 'school': school, 'shops': shops, 'house_blue': house_blue, 'pigeon_house': pigeon_house, 'house_round': house_round, 'house_tall': house_tall, 'terrace_8': terrace_8, 'terrace_12': terrace_12, 'arch_bridge_10': arch_bridge_10, 'stone_ramp': stone_ramp}
 SIZE = {'stone_ramp': (2048, 896), 'house_terrace': (1024, 2048), 'house_iwan': (1024, 2048), 'house_tall': (1024, 2048), 'terrace_8': (1024, 1792), 'school': (2048, 1024), 'shops': (2048, 1024), 'terrace_12': (2048, 1024), 'arch_bridge_10': (2048, 768)}
-SETS = {'garden': ((1024, 1280), {**GR.TREES, **{n: (lambda n: lambda: GR.leaves(n, MODELS['terrace_8']))(n) for n in GR.LEAVES}}), 'goods': ((1024, 1792), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string', 'washing_cross')}),
+SETS = {'garden': ((1024, 1408), {**GR.TREES, **{n: (lambda n: lambda: GR.leaves(n, MODELS['terrace_8']))(n) for n in GR.LEAVES}, **{n + '_leaf': (lambda n: lambda: GR.climber(n, MODELS[n]))(n) for n in KP.CLIMBERS}}), 'goods': ((1024, 1792), {n: G.PROPS[n] for n in ('clay_jars', 'jar_tall', 'jar_jug', 'jar_wide', 'jar_lying', 'jar_pair', 'carpet_rail', 'copper_stand', 'tea_table', 'donkey', 'hanging_lamps', 'lamp_string', 'washing_cross')}),
         'yard': ((1024, 1024), {'garden_wall': garden_wall, 'stair_wall': stair_wall, 'stone_fountain': G.PROPS['stone_fountain']}), 'low': ((2048, 1024), LOW.MODELS), 'side_roofs': (SR.SIZE, SR.make('mardin'))}
 BUILD = {n: BB.standing(f, BASE if n not in ('terrace_8', 'terrace_12') else -10.0, FRONT if n.startswith(('terrace', 'arch')) else 0.0) if n != 'stone_ramp' else f for n, f in BUILD.items()}
 BUILD = {n: (lambda f: lambda *a, **k: KP.leafy(f(*a, **k)))(f) for n, f in BUILD.items()}      # vines, capers and flower pots are seen from both ends of the street
@@ -705,7 +717,7 @@ def main():
         if j not in jobs: jobs.append(j)
     for n in jobs if not q.pack else ():
         t = time.time()
-        if n == 'garden': (W, H_), _ = SETS[n]; r = GR.bake_trees(LOOK, W // d, H_ // d, MODELS['terrace_8'], **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
+        if n == 'garden': (W, H_), _ = SETS[n]; r = GR.bake_trees(LOOK, W // d, H_ // d, MODELS['terrace_8'], {n: MODELS[n] for n in KP.CLIMBERS}, **o); [setattr(m, 'atlas', 'mardin_garden') for m in r]
         elif n == 'side_roofs': r = SR.bake_pair('mardin', LOOK, q.draft)
         elif n in SETS: (W, H_), fs = SETS[n]; switch(True); KP.CUT.on = True; ms = [f().mesh() for f in fs.values()]; print(n, 'modelled', {m.name: len(m.tri) for m in ms}, flush=True); low = dict(cams=np.concatenate([LOW.eyes(), LOW.eyes(True)])) if n == 'low' else {}; EXTRA.update({m.name: LOW.eyes(m.name.endswith('_f')) for m in ms if not len(eyes_of(m.name))} if n == 'low' else {}); r = bake_many(ms, LOOK, W // d, H_ // d, weight=weight, low=1.0, **low, **o); switch(False); [setattr(m, 'atlas', 'mardin_' + n) for m in r]
         else: W, H_ = SIZE.get(n, (1024, 1024)); switch(True); KP.CUT.on = True; m = MODELS[n](); ex = GR.shade_of(m); m = m.mesh(); print(n, 'modelled', len(m.tri), 'tris', flush=True); r = [bake(m, LOOK, W // d, H_ // d, weight=weight, low=1.0, extra=ex, **o)]; switch(False); r[0].atlas = 'mardin_' + n

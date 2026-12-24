@@ -276,15 +276,25 @@ def lamp_string():
     b.extras = dict(kind='prop', wall=L, light=True); return b
 
 
-def _hung(b, line, s, w, h, m, seed, deep=0.06, wind=0.5, waves=2.2, nv=6, hem=None):
-    """A cloth on a washing line: pegged at its upper corners and in the middle, between the pegs it sinks, folds run down from them and open towards the hem. Both sides; a sewn hem below. line(t): the rope at t metres."""
-    r = np.random.default_rng(seed + 300); ph, q = r.uniform(0, 6), r.uniform(0.85, 1.15); pegs = max(2, int(round(w / 0.55)) + 1); nu = max(6, int(w / 0.115))
+def linen(name, a, b, w, h, pattern='stripe', n=6, edge=None, soft=0.35):
+    """Washed cloth of w x h metres: its pattern runs over the whole piece, all round a sewn hem with its seam, below two woven lines (edge)."""
+    m = S.cloth(name, a, b, pattern, n, soft=soft); g = m.f; A, E = S.C(a), S.C(edge or b)
+
+    def f(q):
+        o = dict(g(q)); u, v = q.uv[:, 0] * w, q.uv[:, 1] * h; side = np.minimum(u, w - u); c = o['c']
+        if edge:
+            for lo, hi in ((0.115, 0.150), (0.170, 0.182)): c = S.mix(c, E, S.step(np.abs(v - (lo + hi) / 2), (hi - lo) / 2 + 0.003, (hi - lo) / 2 - 0.003) * 0.9)
+        hem = np.maximum(S.step(v, 0.048, 0.044), S.step(side, 0.020, 0.017)); c = S.mix(c, S.mix(c, A, 0.35) * 0.93, hem); seam = np.maximum(S.step(np.abs(v - 0.048), 0.006, 0.002), S.step(np.abs(side - 0.020), 0.005, 0.002) * 0.7); o['c'] = S.sc(c, 1 - 0.30 * seam); o['h'] = o['h'] + 0.0012 * hem; return o
+    m.f = f; return m
+
+
+def _hung(b, line, s, w, h, m, seed, deep=0.055, wind=0.5, waves=2.0, nv=3):
+    """A cloth on a washing line: pegged at its upper corners and in the middle, between the pegs it sinks, soft folds run down from them and open towards the hem (KP.drape). line(t): the rope at t metres."""
+    r = np.random.default_rng(seed + 300); ph, q = r.uniform(0, 6), r.uniform(0.9, 1.1); pegs = max(2, int(round(w / 0.55)) + 1); nu = max(5, int(round(w * 8)))
     def f(u, v):
-        d = 1 - v; p = line(s + w * u); sink = 0.030 * abs(math.sin(math.pi * u * (pegs - 1))) * (1 - 0.6 * d); o = deep * (0.25 + 0.95 * d) * (math.sin(u * w * 6.28 * waves * q + ph) + 0.45 * math.sin(u * w * 6.28 * waves * 1.9 + ph * 1.7 + 1.5 * d)) + 0.16 * d * d
+        d = 1 - v; p = line(s + w * u); sink = 0.030 * abs(math.sin(math.pi * u * (pegs - 1))) * (1 - 0.6 * d); o = deep * (0.18 + 0.95 * d ** 0.8) * (math.sin(u * w * 6.28 * waves * q + ph + 0.5 * d) + 0.22 * math.sin(u * w * 6.28 * waves * 1.7 + ph * 1.7 + 1.5 * d)) + 0.16 * d * d
         return (p[0] + o, p[1] + 0.02 * math.sin(ph + 5 * u) * d, p[2] - sink - h * d + 0.025 * math.sin(u * 6 + ph) * d)
-    lo = 0.045 / h
-    with b.moving(wind=lambda p: wind * float(np.clip((line(s)[2] - p[2]) / 1.2, 0, 1))):
-        with BB.both(b, 0.005): b.sheet(lambda u, v: f(u, lo + (1 - lo) * v), nu, nv, m); hem and b.sheet(lambda u, v: f(u, lo * v), nu, 1, hem)
+    with b.moving(wind=lambda p: wind * float(np.clip((line(s)[2] - p[2]) / 1.2, 0, 1))): KP.drape(b, f, nu, nv, m)
     for i in range(pegs):
         p = line(s + 0.03 + (w - 0.06) * i / (pegs - 1)); b.box(p[0] - 0.016, p[0] + 0.016, p[1] - 0.011, p[1] + 0.011, p[2] - 0.055, p[2] + 0.030, BL.setdefault('peg', S.wood('peg', '#c79f63', 'v', 0, 0.4, 3)), 'b')
 
@@ -293,10 +303,9 @@ def washing_cross():
     """The washing of the quarter, from a wall to a pole at the edge of the street: striped sheets, pillow cases, towels, a woven cloth, all in folds. Origin: riding line, paving."""
     b = MB('washing_cross', 74); k = K(74); ya, yb, z1, z0 = 5.95, -1.95, 5.95, 5.35; L = ya - yb; line = lambda t: np.array([0.0, ya - t, z1 + (z0 - z1) * t / L - 0.34 * 4 * (t / L) * (1 - t / L)]); pm = S.wood('ls_pole', '#8a6743', 'v', 0, 0.55, 4)
     b.tube([line(L * i / 16) for i in range(17)], 0.008, k.rope, 4); b.tube([(0, yb, 0.25), (0, yb, 2.8), (0, yb - 0.02, z0 + 0.12)], [0.058, 0.050, 0.042], pm, 8, True); b.slab(-0.21, 0.21, yb - 0.21, yb + 0.21, -0.30, 0.16, k.trim, 0.03, ''); b.slab(-0.14, 0.14, yb - 0.14, yb + 0.14, 0.16, 0.30, k.smooth, 0.025, '')
-    b.lathe([(0.052, 0), (0.064, 0.02), (0.064, 0.05), (0, 0.09)], k.iron, 8, 0, yb - 0.02, z0 + 0.10); b.box(-0.05, 0.05, ya - 0.05, ya + 0.05, z1 - 0.07, z1 + 0.07, k.iron, 'b'); hem = lambda c: BL.setdefault('hem' + c, S.flat('hem' + c, c, 0.9, dirt=0))
-    C_ = [S.cloth('wa_blue', '#eee9dd', '#7f9fbd', 'stripe', 7, soft=0.35), S.cloth('wa_white', '#f3efe6', '#ddd6c6', 'stripe', 30, soft=0.35), S.cloth('wa_rust', '#c9603f', '#f0dcb8', 'stripe', 6, soft=0.3), S.cloth('wa_check', '#f1eadb', '#b9554a', 'check', 7, soft=0.35), S.cloth('wa_sand', '#e8d6b4', '#a8793f', 'stripe', 9, soft=0.3)]
+    b.lathe([(0.052, 0), (0.064, 0.02), (0.064, 0.05), (0, 0.09)], k.iron, 8, 0, yb - 0.02, z0 + 0.10); b.box(-0.05, 0.05, ya - 0.05, ya + 0.05, z1 - 0.07, z1 + 0.07, k.iron, 'b')
     s = 0.55
-    for i, (w, h, m, c) in enumerate(((1.45, 1.22, C_[0], '#e4ddcd'), (0.55, 0.72, C_[1], '#ddd5c4'), (0.62, 1.02, C_[2], '#a94c30'), (1.30, 1.15, C_[1], '#ddd5c4'), (0.52, 0.70, C_[3], '#e4dac6'), (0.60, 0.98, C_[4], '#c9a870'))): _hung(b, line, s, w, h, m, i, 0.052, 0.5, 2.0 if w > 1 else 2.6, 6, hem(c)); s += w + (0.10, 0.07, 0.13)[i % 3]
+    for i, (w, h, q) in enumerate(((1.45, 1.22, ('#eee9dd', '#6f94b8', 'stripe', 7)), (0.55, 0.72, ('#f3efe6', '#e4dece', 'stripe', 14, '#5d83a8')), (0.62, 1.02, ('#c9603f', '#f0dcb8', 'stripe', 6)), (1.30, 1.15, ('#f3efe6', '#e2dbcb', 'stripe', 13, '#b9554a')), (0.52, 0.70, ('#f1eadb', '#b9554a', 'check', 7)), (0.60, 0.98, ('#e8d6b4', '#a8793f', 'stripe', 9)))): _hung(b, line, s, w, h, linen(f'wa_{i}', q[0], q[1], w, h, *q[2:]), i, 0.052, 0.5, 2.0 if w > 1 else 2.3); s += w + (0.10, 0.07, 0.13)[i % 3]
     b.extras = dict(kind='cross', ends=[yb, ya], clear=3.9); return b
 
 
