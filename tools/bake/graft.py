@@ -1,5 +1,6 @@
-"""Puts newly baked models into a kit: graft.py assets/models/kit_liman.glb part.glb [part2.glb …] [out=other.glb] [drop=a,b,c]
-Models with the same name are replaced (with their picture), new ones are added at the end, everything else stays byte for byte as it is. drop: models that no trail uses any more are taken out (with their picture, when nobody else needs it). Says how triangles and sharpness changed."""
+"""Puts newly baked models into a kit: graft.py assets/models/kit_liman.glb part.glb [part2.glb …] [out=other.glb] [drop=a,b,c] [only=a,b,c] [names=1]
+Models with the same name are replaced (with their picture), new ones are added at the end, everything else stays byte for byte as it is. drop: models that no trail uses any more are taken out (with their picture, when nobody else needs it). Says how triangles and sharpness changed.
+only: nothing but these models stay (to hand on what one machine has finished). names: only prints the names of the models in the first file."""
 import json, os, struct, sys
 
 
@@ -56,4 +57,10 @@ def graft(old, parts, out, drop=()):
     a = os.path.getsize(old); os.replace(out + '.tmp', out); print(f'{out}: {len(order)} models, {len(R["images"])} pictures, {a / 1e6:.2f} → {os.path.getsize(out) / 1e6:.2f} MB')
 
 
-if __name__ == '__main__': o = [a[4:] for a in sys.argv[1:] if a.startswith('out=')]; f = [a for a in sys.argv[1:] if '=' not in a]; graft(f[0], f[1:], o[0] if o else f[0], {n for a in sys.argv[1:] if a.startswith('drop=') for n in a[5:].split(',')})
+def names(p): J = read(p)[0]; return [J['nodes'][i]['name'] for i in J['scenes'][0]['nodes']]
+
+
+if __name__ == '__main__':
+    o = [a[4:] for a in sys.argv[1:] if a.startswith('out=')]; f = [a for a in sys.argv[1:] if '=' not in a]; drop = {n for a in sys.argv[1:] if a.startswith('drop=') for n in a[5:].split(',')}; only = {n for a in sys.argv[1:] if a.startswith('only=') for n in a[5:].split(',')}
+    if 'names=1' in sys.argv: print(','.join(names(f[0])))
+    else: graft(f[0], f[1:], o[0] if o else f[0], drop | ({n for p in f for n in names(p)} - only if only else set()))

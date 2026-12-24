@@ -113,7 +113,12 @@ def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, 
         n = unit(sm(quad_normals(Y, f.Q), 30)); o = np.clip(((Y - sm(Y, 24)) * n).sum(1) - .0026, 0, .03) * on
         if r == 0: log('hips: tips, mm', np.round(np.percentile(o[on > .5] * 1000, [90, 99, 100]), 1))
         Y = Y - n * sm(o, 4)[:, None]
-    log('hips: tips now, mm', np.round(np.percentile(o[on > .5] * 1000, [90, 99, 100]), 1)); X = unlbs(Y, W, M); return X, W
+    log('hips: tips now, mm', np.round(np.percentile(o[on > .5] * 1000, [90, 99, 100]), 1))
+    # ---- iron: what all the pushing left crumpled goes flat; the folds are modelled afterwards ----
+    for r in range(2):
+        n1 = quad_normals(Y, f.Q); rough = step(.93, .80, (n1 * unit(sm(n1, 60))).sum(1)) * step(.27, .19, z) * body; log('hips: crumpled', int((rough > .5).sum()), 'points'); w = np.clip(sm(most(rough, 6), 40) * 1.8, 0, 1)
+        for _ in range(40): Y = Y + (sm(Y, 8) - Y) * w[:, None]
+    X = unlbs(Y, W, M); return X, W
 
 
 # ---- modelled folds: where a race cut lies too smooth on a bent back ---------------------------------------------------------------
