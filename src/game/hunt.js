@@ -13,7 +13,7 @@ const WAYS = { dayi: { lead: 3.8, most: 4.4, push: 0.10, roll: 0.105, brake: 0.2
 const REACH = 1.8, HOLD = 1.45, GRAB = 1.35, FIGHT = 0.5, SWERVE = 1.2, TUG = 0.95;      // metres from which his hand gets there; how far behind he runs then; seconds until it closes; seconds of pushing that shake it off (a nudge of the thumb is not enough); metres to the side that do; seconds he hangs on to the bike
 export class Hunt {
   constructor(run) { this.run = run; this.reset(); }
-  reset() { const T = this.run.track; this.h = null; this.next = 0; this.shots = []; this.id = 0; this.folk = (T.people || []).map((p, i) => ({ ...p, id: i, y: T.street(p.x) + p.dy, mode: 'idle', t: 0, done: false })); this.lost = 0; }
+  reset() { const T = this.run.track; this.things = (T.smash || []).filter((o) => o.h < 0.5).map((o) => ({ x0: o.x - 0.45, x1: o.x + 0.45, z0: (o.z || 0) - 0.45, z1: (o.z || 0) + 0.45 })); this.h = null; this.next = 0; this.shots = []; this.id = 0; this.folk = (T.people || []).map((p, i) => ({ ...p, id: i, y: T.street(p.x) + p.dy, mode: 'idle', t: 0, done: false })); this.lost = 0; }
   say(what, o) { this.run.events.push({ type: 'folk', what, ...o }); }
   // off: nobody is annoyed today (Serbest Sürüş)
   update(dt) {
@@ -46,9 +46,9 @@ export class Hunt {
       if (R.free && h.t < TUG && !down && d < 3) { S._scale(1 - 0.72 * dt); want = vr + (d - 1.2) * 6; h.gx = S.rw.x - 0.12; h.gy = S.rw.y + 0.42; h.gz = R.z; h.z += clamp(R.z + (h.right ? 0.72 : -0.72) - h.z, -4 * dt, 4 * dt); } else h.gx = undefined; if (h.t > 1.2) this._go(h, 'stop'); }
     if (h.mode === 'trip') want = Math.max(0, h.v - 9 * dt); h.v += clamp(want - h.v, -(h.mode === 'run' ? 14 : 20) * dt, 16 * dt); h.x += h.v * dt; if ((h.mode === 'run' || h.mode === 'throw') && h.x > x - 0.9) { h.x = Math.max(x - 0.9, h.x - 6 * dt); h.v = Math.min(h.v, vr); }              // never past the back wheel
     const g = T.street(h.x), lift = Math.max(0, g - h.y); h.y = lift > 0 ? h.y + lift * Math.min(1, dt * 16) : Math.max(g, h.y - (3 + (h.y - g) * 7) * dt);
-    // sideways: beside the rider, but round what stands in the street (he does not ride over ramps); also while he runs out
+    // sideways: beside the rider, but round what stands in the street (he does not ride over ramps and does not run through a stump or a crate); also while he runs out
     const goes = h.mode === 'run' || h.mode === 'throw' || (h.mode === 'start' && h.t > 0.2); if (goes || ((h.mode === 'stop' || h.mode === 'trip') && h.v > 1)) {
-      let side = h.z; if (goes) { const by = h.reach ? 0.9 : 1.3; side = R.z > (h.right ? -2.0 : -2.7) ? R.z - by : R.z + by; h.right = side > R.z; side = clamp(side, -4, 1.4); } h.z += clamp(T.round(h.x, side, h.z, h.v, SELF[h.kind] || 0.4) - h.z, -2.4 * dt, 2.4 * dt);
+      let side = h.z; if (goes) { const by = h.reach ? 0.9 : 1.3; side = R.z > (h.right ? -2.0 : -2.7) ? R.z - by : R.z + by; h.right = side > R.z; side = clamp(side, -4, 1.4); } h.z += clamp(T.round(h.x, side, h.z, h.v, SELF[h.kind] || 0.4, this.things) - h.z, -2.4 * dt, 2.4 * dt);
     }
     if (d > 30 && h.mode !== 'sit') { this.h = null; this.next++; }
   }

@@ -57,7 +57,8 @@ export default {
     const wall = (q) => row.some((h) => h.z === -6 && h.model.name !== CINEMA && q > h.x + 0.25 && q < h.x + w.span(h.model.name) - 0.25);
     for (let q = T.x0 + 22; q < T.finishX; q += 30 + r() * 18) { const u = [0, 13, -13].map((d) => T.x0 + 11.5 + Math.round((q - T.x0 - 11.5) / 13) * 13 + d).find((v) => !on(v, 9) && wall(v - 3) && wall(v + 3) && !w.placer.all('bulbs_wall').some((e) => Math.abs(e.x - v) < 14)); if (u !== undefined) w.put('bulbs_wall', { x: u, z: -6, dy: 4.35, slope: (w.H(u + 3, -6) - w.H(u - 3, -6)) / 6 }); }
     // small things are left out where they would be less than about eleven points high (metres from the camera), and all of them are drawn together (light)
-    for (const [n, d] of [['hydrant', 50], ['cat_house', 55], ['trash_bags', 55], ['bench_iron', 62], ['book_boxes', 65], ['cafe_set', 70], ['bicycle_', 70], ['letter_box', 75], ['scooter', 75], ['moped_crate', 80], ['flower_stand', 90], ['notice_board', 95], ['chestnut_cart', 105], ['simit_cart', 105], ['crate_', 60], ['bulbs_wall', 105], ['lamp_pier', 95], ['tree_bed', 45], ['yard_set', 55]]) for (const k of w.kits.like(n)) Object.assign(w.kits.get(k), { until: d, light: true });
+    for (const [n, d] of [['hydrant', 50], ['cat_house', 55], ['trash_bags', 55], ['bench_iron', 62], ['book_boxes', 65], ['cafe_set', 70], ['bicycle_', 70], ['letter_box', 75], ['scooter', 75], ['moped_crate', 80], ['flower_stand', 90], ['notice_board', 95], ['chestnut_cart', 105], ['simit_cart', 105], ['crate_', 60], ['bulbs_wall', 105], ['lamp_pier', 95], ['tree_bed', 30], ['yard_set', 46]]) for (const k of w.kits.like(n)) Object.assign(w.kits.get(k), { until: d, light: true, unseen: true });      // (unseen: not in the mirror, a picture as wide as two fingers, up to 20 000 triangles)
+    for (const n of w.kits.like('laundry_cross', 'garland_cross', 'bulbs_cross', 'board_jump', 'hay_')) w.kits.get(n).unseen = true;
     halos(w);
   },
 };
