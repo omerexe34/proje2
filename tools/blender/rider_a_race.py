@@ -61,27 +61,29 @@ def finish_top(c, L, h, slv):
 
 
 def factory(c):
-    """Kaan: one large field over back, chest and upper arms; a dark yoke that comes down to a point between the shoulder blades with one line along it, dark flanks that end above the hem, dark forearms cut off at a slant below the elbow."""
+    """Kaan: one large field over back, chest and upper arms; a dark yoke that comes down to a point between the shoulder blades with one line along it, dark flanks that narrow to a stripe and run out over the front of the hip (from behind the hips stay bright), dark forearms that begin at a slant above the elbow, a red stripe down each and a light ring before the cuff."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    yk = soft(t, zz, [(-.30, .160), (.0, .268), (.110, .352), (.175, .420), (.300, .432), (.385, .385), (.470, .318), (.60, .220), (.60, .80), (-.30, .80)], 1); fl = soft(t, zz, [(.232, .330), (.214, .200), (.203, .080), (.210, .020), (.234, -.034), (.258, -.056), (.282, -.034), (.300, .020), (.290, .080), (.272, .200), (.262, .330), (.247, .372)])
+    yk = soft(t, zz, [(-.30, .160), (.0, .268), (.110, .352), (.175, .420), (.300, .432), (.385, .385), (.470, .318), (.60, .220), (.60, .80), (-.30, .80)], 1); fl = soft(t, zz, [(.232, .330), (.220, .240), (.227, .172), (.250, .114), (.277, .062), (.294, .004), (.303, -.060), (.308, -.200), (.350, -.200), (.344, -.050), (.334, .010), (.318, .074), (.300, .132), (.286, .190), (.275, .255), (.262, .330), (.247, .372)])
     L.put(1, body * cov(np.minimum(yk, fl), au)); L.put(2, body * band(yk, .0100, .0190, au) * cov(-(fl - .012), au)); figure(c, L, back, y, z)
-    cut = sa / s - (.372 - .042 * np.sin(an - .4)); L.put(1, slv * cov(-cut, au)); L.put(2, slv * band(-cut, .0095, .0180, au)); L.put(1, slv * cov(sa / s - (.050 + .022 * np.sin(an)), au)); h, e = sew(c, np.zeros(c.n), cuff=c.b_cuff); L.put(1, slv * cov(e - c.b_cuff, aa)); L.put(1, col * 1.0)
+    el = float((c.b.J['upperArmL'] - c.b.arm.C[0]) @ c.b.arm.T[0]) + L1; cut = sa / s - (el / s - .062 + .010 * np.cos(an));          # the dark forearm begins above the elbow: from behind the bent arm must not end in a bright round cap
+    L.put(1, slv * cov(-cut, au)); L.put(2, slv * band(-cut, .0095, .0180, au)); L.put(1, slv * cov(sa / s - (.050 + .022 * np.sin(an)), au)); h, e = sew(c, np.zeros(c.n), cuff=c.b_cuff); L.put(0, slv * cov(np.maximum(np.abs(av) - .0065 * s, np.maximum(.040 * s - cut * s, c.b_cuff + .030 * s - e)), aa)); L.put(1, slv * cov(e - c.b_cuff, aa)); L.put(2, slv * band(e, c.b_cuff + .003, c.b_cuff + .012, aa)); L.put(1, col * 1.0)
     mark(c, L, back, -y, z - .440 * s, .0125 * s); mark(c, L, front, y - .070 * s, z - .300 * s, .0140 * s); return finish_top(c, L, h, slv)
 
 
 def wind_jersey(c):
-    """Defne: one bright field that narrows at the waist; dark flanks sweep from the armpits round to the back and end above the hem, each with one line along it; dark collar yoke and cuffs."""
+    """Defne: one bright field that falls straight from the shoulders to the hem, seen from behind as wide as the protector above it; dark panels grow out of the flanks and cover the hips down to the hem, each with one line
+    along it; dark collar yoke and cuffs."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    fl = np.minimum(soft(t, zz, [(.250, .400), (.196, .290), (.158, .190), (.142, .110), (.150, .050), (.176, .000), (.214, -.036), (.260, -.058), (.280, .000)]), soft(t, zz, [(.250, .400), (.280, .000), (.260, -.058), (.302, -.034), (.324, .020), (.324, .070), (.312, .170), (.290, .300)])); L.put(1, body * cov(fl, au)); L.put(2, back * band(fl, .0090, .0090 + .0095 * step(-.10, .06, zz) * step(.33, .22, zz), au) * (t < .235) * (zz < .33) * (zz > -.10))
+    fl = soft(t, zz, [(.258, .300), (.226, .246), (.205, .196), (.191, .150), (.176, .112), (.159, .082), (.144, .054), (.130, .026), (.122, -.006), (.117, -.046), (.114, -.110), (.112, -.200), (.350, -.200), (.340, -.040), (.327, .030), (.313, .110), (.292, .205)]); L.put(1, body * cov(fl, au)); L.put(2, back * band(fl, .0085, .0085 + .0090 * step(.250, .150, zz), au) * (t < .250) * (zz < .250))
     yk = np.interp(t, [0, .10, .22, .36, .50], [.418, .428, .452, .428, .400]) - zz; L.put(1, body * cov(yk, au)); figure(c, L, back, y, z, H=.128, wide=1.06)
     h, e = sew(c, np.zeros(c.n)); L.put(1, slv * cov(e / s - .030, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .456 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .350 * s, .0135 * s); return finish_top(c, L, h, slv)
 
 
 def park(c):
-    """Deniz: dark raglan shoulders and sleeves, one broad band round the ribs with a narrow dark one below it."""
+    """Deniz: raglan shoulders and sleeves of mesh with a bright piping, two lines that echo it over the shoulder blades, an airy panel down the spine, one broad band round the ribs with a narrow one below it."""
     s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 1.6; au = aa / s; t, zz = around(c), c.z
-    rg = np.interp(t, [0, .06, .115, .19, .30, .385, .43, .50], [.520, .470, .400, .300, .300, .390, .450, .500]) - zz; L.put(1, body * cov(rg * .72, au)); L.put(1, slv * 1.0); L.put(2, body * band(zz, .200, .246, au)); L.put(1, body * band(zz, .174, .188, au)); figure(c, L, back, y, z, foot=-.018, H=.136)
-    h, e = sew(c, np.zeros(c.n)); L.put(2, slv * band(e / s, .030, .046, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .452 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .280 * s, .0135 * s); return finish_top(c, L, h, slv)
+    rg = np.interp(t, [0, .06, .115, .19, .30, .385, .43, .50], [.520, .470, .400, .300, .300, .390, .450, .500]) - zz; q = rg * .72; sp = np.abs(y) / s - np.interp(zz, [.24, .34, .46], [.022, .030, .046]); L.put(1, back * (.85 * band(q, .0170, .0265, au) + .60 * band(q, .0350, .0400, au)) * cov(-(sp - .010), au)); L.put(1, .80 * back * cov(sp, au) * step(.246, .256, zz)); L.put(1, body * cov(q, au)); L.put(3, back * band(q, .0005, .0052, au)); L.put(1, slv * 1.0); L.put(2, body * band(zz, .200, .246, au)); L.put(1, body * band(zz, .174, .188, au)); figure(c, L, back, y, z, foot=-.018, H=.136)
+    h, e = sew(c, np.zeros(c.n)); h += back * (seam(sp * s, z, w=.0011, depth=.0005, off=.0030, row=2) * (np.abs(sp) < .012) * (zz > .250) * (q > 0) + seam(q * s, z + x, w=.0011, depth=.0006, off=.0030, row=2) * (np.abs(q) < .012)); L.put(2, slv * band(e / s, .030, .046, au)); L.put(1, col * 1.0); mark(c, L, back, -y, z - .452 * s, .0115 * s); mark(c, L, front, y - .066 * s, z - .280 * s, .0135 * s); return finish_top(c, L, h, slv)
 
 
 # ---- trousers -----------------------------------------------------------------------------------------------------------------------
