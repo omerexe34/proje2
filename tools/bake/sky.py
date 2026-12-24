@@ -132,7 +132,7 @@ def heaps(c, f, L, rng):
     import cumulus as C
     if 'lit' in c: a, e = np.radians(c['lit']); L = np.array((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)), np.float32)
     n = 128; T = _worley(n, 8, c['seed'] + 40) * .56 + _worley(n, 16, c['seed'] + 41) * .28 + _worley(n, 32, c['seed'] + 42) * .16; r = np.random.default_rng(c['seed']); kinds = [(c['tall'][0] + (c['tall'][1] - c['tall'][0]) * r.random(), int(r.integers(*c.get('lobes', (4, 10))))) for _ in range(c.get('kinds', 10))]
-    G = C.shapes(T, L, c['seed'], kinds); r = np.random.default_rng(c.get('spot', c['seed'])); I = C.place(r, c['n'], c['size'], c['base'], kinds, near=c.get('near', 2600.), far=c.get('far', 42000.), **(dict(a0=-130., a1=230.) if A1 - A0 > 359 else {})); return C.walk(G, T, I, f, L.astype(np.float64), rng.random(len(f)).astype(np.float64), c.get('k', 34.))
+    G = C.shapes(T, L, c['seed'], kinds, torn=c.get('torn', .10)); r = np.random.default_rng(c.get('spot', c['seed'])); I = C.place(r, c['n'], c['size'], c['base'], kinds, near=c.get('near', 2600.), far=c.get('far', 42000.), **(dict(a0=-130., a1=230.) if A1 - A0 > 359 else {})); return C.walk(G, T, I, f, L.astype(np.float64), rng.random(len(f)).astype(np.float64), c.get('k', 34.), c.get('fray', 1.), c.get('soft', 1.))
 
 
 def paint(look, d, size, seed=1, steps=56):

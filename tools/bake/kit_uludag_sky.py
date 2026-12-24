@@ -16,6 +16,10 @@ from noise import fbm
 EYE, CELL, HALF = 1700.0, 32.0, 32768.0                                         # height of the eye; heightmap: 2048 cells of 32 m
 OX, OY = 14000.0, 0.0                                                           # centre of the map
 
+# Fair weather clouds: wide and low with a flat, shaded base, many heads and torn, soft rims (tall and narrow ones with a hard skin looked like piled cubes)
+WIDE = dict(size=(640., 2100.), tall=(.32, .64), lobes=(8, 15), kinds=9, n=5., k=17., fray=1.7, soft=1.8, torn=.17)
+HEAP = {'uludag': dict(WIDE), 'sarialan': dict(WIDE)}
+
 
 def _seg(X, Y, pts):
     """Mountain chain through pts (x, y, height, half width) → height above the plain."""
@@ -130,7 +134,7 @@ def _fields(x, y):
 
 
 def main():
-    a = sys.argv[1:]; dr = '--draft' in a; name = a[0] if a and a[0][0] != '-' else 'uludag'; out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp'); t = time.time(); look = Look(name); W, H = K.SIZE; k = 4 if dr else 1; w, h = W // k, H // k; img = K.paint(look, K.air(look), (w, h), steps=40 if dr else 96); print(f'sky {time.time() - t:.0f} s', flush=True); img = np.stack([nd.gaussian_filter(img[..., c], .8 if dr else .5) for c in range(3)], -1); q = 2 if dr else 1; w2, h2 = W // q, H // q; img = nd.zoom(img, (h2 / h, w2 / w, 1), order=1, mode='nearest', grid_mode=True).astype(np.float32); y0 = int((K.E1 - 17.) / (K.E1 - K.E0) * h2); on, c, T = landscape(look, w2, h2, y0); f = img[y0:].reshape(-1, 3).copy(); f[on] = c; f = f.reshape(-1, w2, 3); m = np.zeros(f.shape[:2], bool); m.reshape(-1)[on] = True; ff = np.stack([nd.gaussian_filter(f[..., i], .55) for i in range(3)], -1); img[y0:] = ff; p = tone(img, look.exposure)
+    a = sys.argv[1:]; dr = '--draft' in a; name = a[0] if a and a[0][0] != '-' else 'uludag'; out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp'); t = time.time(); look = Look(name); W, H = K.SIZE; k = 4 if dr else 1; w, h = W // k, H // k; air = K.air(look); air = {**air, 'heap': {**air['heap'], **HEAP.get(name, {})}}; img = K.paint(look, air, (w, h), steps=40 if dr else 96); print(f'sky {time.time() - t:.0f} s', flush=True); img = np.stack([nd.gaussian_filter(img[..., c], .8 if dr else .5) for c in range(3)], -1); q = 2 if dr else 1; w2, h2 = W // q, H // q; img = nd.zoom(img, (h2 / h, w2 / w, 1), order=1, mode='nearest', grid_mode=True).astype(np.float32); y0 = int((K.E1 - 17.) / (K.E1 - K.E0) * h2); on, c, T = landscape(look, w2, h2, y0); f = img[y0:].reshape(-1, 3).copy(); f[on] = c; f = f.reshape(-1, w2, 3); m = np.zeros(f.shape[:2], bool); m.reshape(-1)[on] = True; ff = np.stack([nd.gaussian_filter(f[..., i], .55) for i in range(3)], -1); img[y0:] = ff; p = tone(img, look.exposure)
     if q > 1: p = np.asarray(Image.fromarray((p * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
     p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); im.save(out, 'WEBP', quality=86, method=5) if out.endswith('.webp') else im.save(out); print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t:.0f} s', flush=True)
 
