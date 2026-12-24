@@ -1,10 +1,11 @@
 """Trees for the middle distance. From some 27 m on a tree was a flat picture of itself on two crossed boards; the rider looks down on the lower quarter, sees such boards from above, and the leaves are drawn out
-into brush strokes inside a hard outline. This makes two lighter versions out of the FINISHED tree and puts them into the kit: <name>_far (about 500 triangles, up to 75 m) and <name>_mini (about 170, from there
+into brush strokes inside a hard outline. This makes two lighter versions out of the FINISHED tree and puts them into the kit: <name>_far (about 500 triangles, up to 55 m) and <name>_mini (about 150, from there
 on). Same twigs, same picture: fewer cards, each that much larger, chosen one after the other so that the crown stays covered from all sides and from above; the wood is simplified. Nothing is baked, every
 other model stays byte for byte as it is.
-  python tools/bake/fartree.py kit_street_balat tree_plane tree_fig [far=520 grow=1.42] [mini=170 more=2.05] [out=file.glb]
+  python tools/bake/fartree.py kit_street_balat tree_plane tree_fig [far=520 grow=1.42] [mini=150 more=2.15] [things=lamp_double:400,trash_bags:480] [out=file.glb]
+things: small things that stand by the dozen along a street and were still a third to a half of their triangles from 27 m on: <name>_far with that many (tools/bake/fewer.mjs).
 The game takes them up by name (src/render/city.js, trees()). Run it again after every new bake of the plants; what is there under these names is replaced."""
-import io, os, subprocess, sys, tempfile
+import io, json, os, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 from graft import graft
@@ -63,8 +64,8 @@ def lighter(V, uv, I, pic, goal, grow, err, thin, few=False):
         while rim.get(L[-1], i0) != i0 and len(L) < 40: L.append(rim[L[-1]])
         if len(L) < 3: continue
         while len(L) > 4:          # the corner that takes away least goes first
-            z = uv[L]; f = [abs(np.cross(z[j] - z[j - 1], z[(j + 1) % len(L)] - z[j])) for j in range(len(L))]; j = int(np.argmin(f))
-            if f[j] > .30 * abs(sum(np.cross(z[m - 1], z[m]) for m in range(len(L)))) / 2: break
+            z = uv[L]; f = [abs((z[j] - z[j - 1])[0] * (z[(j + 1) % len(L)] - z[j])[1] - (z[j] - z[j - 1])[1] * (z[(j + 1) % len(L)] - z[j])[0]) for j in range(len(L))]; j = int(np.argmin(f))
+            if f[j] > .30 * abs(sum((z[m - 1][0] * z[m][1] - z[m - 1][1] * z[m][0]) for m in range(len(L)))) / 2: break
             L.pop(j)
         P = V[L]; m = P.mean(0); OV.append(m + (P - m) * grow); OS.append(np.array(L)); OI.append(np.array([(at, at + j, at + j + 1) for j in range(1, len(L) - 1)])); OW.append(k); at += len(L)
     if not few:
@@ -77,14 +78,18 @@ def lighter(V, uv, I, pic, goal, grow, err, thin, few=False):
 
 def main():
     o = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a); kit, *names = [a for a in sys.argv[1:] if '=' not in a]; path = kit if kit.endswith('.glb') else os.path.join(ROOT, 'assets/models', kit + '.glb'); F = File(path); N = F.J['nodes']; top = F.J['scenes'][0]['nodes']
+    def put_in(p, i, as_, P, S, J, X, k):
+        W = P @ BAKERY; c, z = (W.min(0) + W.max(0)) / 2, float((W.max(0) - W.min(0)).max()) / 2; pos, node = (W.astype(X.dtype), {}) if X.dtype.kind == 'f' else (np.round((W - c) / z / k).astype(X.dtype), dict(translation=c.tolist(), scale=[z] * 3))
+        A = {a: put(F, pos if a == 'POSITION' else F.raw(j)[0][S], F.J['accessors'][j]) for a, j in p['attributes'].items()}
+        F.J['meshes'].append(dict(name=as_, primitives=[dict(attributes=A, indices=put(F, J.ravel().astype('<u2'), F.J['accessors'][p['indices']], index=True), material=p['material'])])); mesh = len(F.J['meshes']) - 1
+        old = [j for j in top if N[j]['name'] == as_]; top[:] = [j for j in top if j not in old] + [len(N)]; N.append(dict(name=as_, mesh=mesh, **node, extras={**N[i].get('extras', {}), 'kind': 'far'}))
+    for w in filter(None, o.get('things', '').split(',')):          # lamps, bags: <name>_far from the points of the full thing
+        n, goal = w.split(':'); i = next(i for i in top if N[i]['name'] == n); L = parts(F, i); assert len(L) == 1, 'one picture only'; p, M = L[0]; X, k = F.raw(p['attributes']['POSITION']); V = ((X.astype(float) * k) @ M[:3, :3].T + M[:3, 3]) @ BAKERY.T
+        J = np.array(json.loads(subprocess.run(['node', os.path.join(ROOT, 'tools/bake/fewer.mjs'), path, n, goal, '.055', '8'], stdout=subprocess.PIPE, check=True).stdout), np.int64); u, q = np.unique(J, return_inverse=True); put_in(p, i, n + '_far', V[u], u, q.reshape(-1, 3), X, k)
     for n in names:
         i = next(i for i in top if N[i]['name'] == n); L = parts(F, i); assert len(L) == 1, 'one picture only'; p, M = L[0]; pic = picture(F, F.J['materials'][p['material']]); X, k = F.raw(p['attributes']['POSITION']); V = ((X.astype(float) * k) @ M[:3, :3].T + M[:3, 3]) @ BAKERY.T; R, one = F.raw(p['attributes']['TEXCOORD_0']); uv = R.astype(float) * one * pic[2] + pic[1]; I = F.raw(p['indices'])[0].ravel().reshape(-1, 3).astype(np.int64); print(f'  {n}: {len(I)} triangles', flush=True)
-        for as_, goal, grow, err, thin, few in ((n + '_far', int(o.get('far', 520)), float(o.get('grow', 1.42)), .05, .05, False), (n + '_mini', int(o.get('mini', 170)), float(o.get('more', 2.05)), .09, .05, True)):
-            P, S, J = lighter(V, uv, I, pic, goal, grow, err, thin, few); W = P @ BAKERY
-            c, z = (W.min(0) + W.max(0)) / 2, float((W.max(0) - W.min(0)).max()) / 2; pos, node = (W.astype(X.dtype), {}) if X.dtype.kind == 'f' else (np.round((W - c) / z / k).astype(X.dtype), dict(translation=c.tolist(), scale=[z] * 3))
-            A = {a: put(F, pos if a == 'POSITION' else F.raw(j)[0][S], F.J['accessors'][j]) for a, j in p['attributes'].items()}
-            F.J['meshes'].append(dict(name=as_, primitives=[dict(attributes=A, indices=put(F, J.ravel().astype('<u2'), F.J['accessors'][p['indices']], index=True), material=p['material'])])); mesh = len(F.J['meshes']) - 1
-            old = [j for j in top if N[j]['name'] == as_]; top[:] = [j for j in top if j not in old] + [len(N)]; N.append(dict(name=as_, mesh=mesh, **node, extras={**N[i].get('extras', {}), 'kind': 'far'}))
+        for as_, goal, grow, err, thin, few in ((n + '_far', int(o.get('far', 520)), float(o.get('grow', 1.42)), .05, .05, False), (n + '_mini', int(o.get('mini', 150)), float(o.get('more', 2.15)), .09, .05, True)):
+            P, S, J = lighter(V, uv, I, pic, goal, grow, err, thin, few); put_in(p, i, as_, P, S, J, X, k)
     t = path + '.tree'; F.save(t); graft(t, [], o.get('out', path)); os.remove(t); print(o.get('out', path), os.path.getsize(o.get('out', path)), 'bytes')
 
 

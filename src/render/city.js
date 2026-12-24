@@ -47,10 +47,10 @@ export class CityWorld {
     if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); this._spare(); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Trees that have lighter versions of their own (<name>_far, <name>_mini: tools/bake/fartree.py) never become flat pictures: the rider looks down on the lower quarter, and there two crossed boards were brush
-  // strokes in a hard outline. Up to 75 m the first, from there on the second. Gives back the names of the others
+  // strokes in a hard outline. Up to 55 m the first, from there on the second. Gives back the names of the others
   _trees() {
     const K = this.kits.models, own = (M) => K.has(M.name + '_far') && K.has(M.name + '_mini'), T = [...this.placer.lists.keys()].filter((M) => M.kind === 'tree');
-    for (const M of T) if (own(M)) { M.far = M.skin1 = K.get(M.name + '_far').parts; M.mini = K.get(M.name + '_mini').parts; M.card = 75 / this.placer.near; }
+    for (const M of T) if (own(M)) { M.far = M.skin1 = K.get(M.name + '_far').parts; M.mini = K.get(M.name + '_mini').parts; M.card = 55 / this.placer.near; }
     return T.filter((M) => !own(M)).map((M) => M.name);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)

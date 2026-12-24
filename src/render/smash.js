@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../core/math.js';
 import { U, FOG_V } from './globals.js';
+import { bakedMaterial } from './kits.js';
 
 const KINDS = {
   pot: { kit: 'trail', props: ['pot_a', 'pot_b'], name: 'Testi', colors: ['#b5653a', '#d88a5a', '#8f4a28'], sound: 'pot' }, crate: { kit: 'trail', props: ['crate_a', 'crate_b'], name: 'Kasa', colors: ['#b98a55', '#8a6238', '#d9b27c'], sound: 'crate' },
@@ -21,7 +22,8 @@ export class Smash {
   // City maps: the things are ordinary placed copies that are switched off when they break
   _city() {
     const w = this.w, r = rng(w.track.seed * 7 + 3); let n = 0; for (const o of w.track.smash || []) { const d = this.look(o.kind), e = w.put(d.props[o.id % d.props.length], { x: o.x, y: o.y, z: (o.z || 0) + r.range(-0.12, 0.12), rot: r.range(-0.5, 0.5), scale: d.scale || 1, order: 1 }); if (e) { e.noshade = true; this.at.set(o.id, { e, i: n++ }); } }
-    if (n) this._blobs(n); w.placer.build(); w.on('smash', (e) => this.set(e.id, false)); w.on('restart', () => { for (const id of this.at.keys()) this.set(id, true); });
+    if (n) this._blobs(n); w.placer.build(); this.wrecks = new Wrecks(w, new Set([...this.at.values()].map((o) => o.e.model)));
+    w.on('smash', (e) => { this.set(e.id, false); const o = this.at.get(e.id); if (o) this.wrecks.burst(o, e); }); w.on('restart', () => { for (const id of this.at.keys()) this.set(id, true); });
   }
   // A soft shadow under every whole thing, which goes away with it (baked shadows would stay behind)
   _blobs(n) {
@@ -31,6 +33,100 @@ export class Smash {
   _blob({ e, i }, on) {
     if (!this.blob) return; const b = e.model.box, k = e.scale, a = on ? Math.atan2(this.w.H(e.x + 0.4, e.z) - this.w.H(e.x - 0.4, e.z), 0.8) : 0; _q.setFromAxisAngle(_v.set(0, 0, 1), a); _p.set(e.x + 0.06, e.y + 0.012, e.z - 0.05); _s.set((b.max.x - b.min.x) * k * 1.5, 1, (b.max.z - b.min.z) * k * 1.5).multiplyScalar(on ? 1 : 0); this.blob.setMatrixAt(i, _m.compose(_p, _q, _s)); this.blob.instanceMatrix.addUpdateRange(i * 16, 16); this.blob.instanceMatrix.needsUpdate = true;
   }
-  look(kind) { return { ...(KINDS[kind] || KINDS.crate), ...(this.w.biome.smash?.[kind] || {}) }; }
-  set(id, on) { const o = this.at.get(id); if (!o) return; if (o.e) { o.e.on = on; this._blob(o, on); return; } if (on) _m.copy(o.m); else _m.makeScale(0, 0, 0); for (const m of o.ms) { m.setMatrixAt(o.i, _m); m.instanceMatrix.needsUpdate = true; } }
+  // (bits: single-coloured chips. In the cities the thing itself flies in pieces, one chip more is enough)
+  look(kind) { return { ...(this.wrecks ? { bits: 1 } : null), ...(KINDS[kind] || KINDS.crate), ...(this.w.biome.smash?.[kind] || {}) }; }
+  set(id, on) { const o = this.at.get(id); if (!o) return; if (o.e) { o.e.on = on; this._blob(o, on); if (on) this.wrecks.end(o); return; } if (on) _m.copy(o.m); else _m.makeScale(0, 0, 0); for (const m of o.ms) { m.setMatrixAt(o.i, _m); m.instanceMatrix.needsUpdate = true; } }
+}
+
+// ---- a thing that breaks flies in its own pieces: the boards of the crate, every single orange, shards of the pot, slabs of the bale ------------------------------------------------------
+const MOST = 56, STEP = 16;      // pieces of one thing (two vec4 each for the shader); numbers for each piece: place 0, speed 3, turn 6 (quaternion), spin 10, pressed flat 13, lies 14
+const PLACE = `vec4 pA = uPc[ int( aI ) * 2 ], pB = uPc[ int( aI ) * 2 + 1 ]; vec3 w = position; w += 2.0 * cross( pB.xyz, cross( pB.xyz, w ) + pB.w * w ); w.y *= pA.w; w += pA.xyz;`;
+
+// Which triangles belong together: everything that hangs together by its corners is one piece. One that makes up most of the thing (a pot, a bale) is broken into shards, and the smallest ones (leaves,
+// straws) go with their neighbour. → { geometry, list: [{ c: middle, n: the axis that stands upright when it lies flat, h: half its thickness, r: half its length, ball }] }
+// loose: straw. No slabs of it but many crumpled tufts (without the big flat faces below); the twine round it stays as it is
+function split(g, r, loose) {
+  const P = g.attributes.position.array, I = g.index.array, T = I.length / 3, seen = new Map(), at = new Int32Array(P.length / 3), up = []; const root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+  for (let i = 0; i < at.length; i++) { const k = `${Math.round(P[i * 3] * 2000)},${Math.round(P[i * 3 + 1] * 2000)},${Math.round(P[i * 3 + 2] * 2000)}`; let v = seen.get(k); if (v === undefined) { seen.set(k, v = up.length); up.push(v); } at[i] = v; }
+  for (let t = 0; t < T; t++) { const a = root(at[I[t * 3]]); up[root(at[I[t * 3 + 1]])] = a; up[root(at[I[t * 3 + 2]])] = a; }
+  const mid = new Float32Array(T * 3), nor = new Float32Array(T * 3), area = new Float32Array(T), long = new Float32Array(T), bodies = new Map(), tuft = new Uint8Array(T); let all = 0;
+  for (let t = 0; t < T; t++) {
+    const [a, b, c] = [0, 1, 2].map((k) => I[t * 3 + k] * 3), e = [0, 1, 2].map((k) => P[b + k] - P[a + k]), f = [0, 1, 2].map((k) => P[c + k] - P[a + k]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    for (let k = 0; k < 3; k++) { mid[t * 3 + k] = (P[a + k] + P[b + k] + P[c + k]) / 3; nor[t * 3 + k] = n[k] / 2; } all += area[t] = Math.hypot(...n) / 2; long[t] = Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(...e.map((v, k) => v - f[k]))); const q = root(at[I[t * 3]]); if (!bodies.has(q)) bodies.set(q, []); bodies.get(q).push(t);
+  }
+  const far = (t, c) => (mid[t * 3] - c[0]) ** 2 + (mid[t * 3 + 1] - c[1]) ** 2 + (mid[t * 3 + 2] - c[2]) ** 2, spot = (t) => [mid[t * 3], mid[t * 3 + 1], mid[t * 3 + 2]], sum = (L) => L.reduce((a, t) => a + area[t], 0); let groups = [];
+  for (let L of bodies.values()) {
+    const s = sum(L) / all; if (loose) { L = L.filter((t) => long[t] < 0.3 || area[t] < 0.012); if (!L.length) continue; }
+    if (s < 0.3 || L.length < 8) { groups.push(L); continue; }
+    const m = loose ? 44 : Math.min(14, Math.round(4 + s * 12)), seeds = [spot(L[Math.floor(r() * L.length)])]; while (seeds.length < m) { let best = L[0], d = -1; for (const t of L) { const q = Math.min(...seeds.map((c) => far(t, c))) * r.range(0.6, 1); if (q > d) { d = q; best = t; } } seeds.push(spot(best)); }
+    const cells = seeds.map(() => []); for (const t of L) { if (loose) tuft[t] = 1; let k = 0, d = 1e9; seeds.forEach((c, i) => { const q = far(t, c); if (q < d) { d = q; k = i; } }); cells[k].push(t); } groups.push(...cells.filter((l) => l.length));
+  }
+  const heart = (L) => { const c = [0, 0, 0], s = sum(L) || 1; for (const t of L) for (let k = 0; k < 3; k++) c[k] += mid[t * 3 + k] * area[t] / s; return c; };
+  if (groups.length > MOST) { groups.sort((a, b) => sum(b) - sum(a)); const big = groups.slice(0, MOST), C = big.map(heart); for (const L of groups.slice(MOST)) { let k = 0, d = 1e9; C.forEach((c, i) => { const q = far(L[0], c); if (q < d) { d = q; k = i; } }); big[k].push(...L); } groups = big; }
+  const bend = loose ? up.map(() => [r.range(-0.07, 0.07), r.range(-0.07, 0.07), r.range(-0.07, 0.07)]) : null;
+  const pos = [], uv = [], own = [], ix = [], U2 = g.attributes.uv, list = groups.map((L, k) => {
+    const c = heart(L), to = new Map(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], N = [0, 0, 0]; let r2 = 0;
+    for (const t of L) for (let j = 0; j < 3; j++) { N[j] += nor[t * 3 + j]; const i = I[t * 3 + j]; let v = to.get(i); if (v === undefined) { to.set(i, v = own.length); own.push(k); let q = 0; for (let a = 0; a < 3; a++) { const x = tuft[t] ? c[a] + (P[i * 3 + a] - c[a]) * 0.72 + bend[at[i]][a] : P[i * 3 + a]; lo[a] = Math.min(lo[a], x); hi[a] = Math.max(hi[a], x); pos.push(x - c[a]); q += (x - c[a]) ** 2; } r2 = Math.max(r2, q); uv.push(U2.array[i * 2], U2.array[i * 2 + 1]); } ix.push(v); }
+    const e = [0, 1, 2].map((a) => hi[a] - lo[a]), s = Math.hypot(...N), open = s > 0.45 * sum(L), a = e.indexOf(Math.min(...e)); return { c, n: open ? N.map((v) => v / s) : [0, 1, 2].map((i) => +(i === a)), h: open ? 0.012 : e[a] / 2, r: Math.sqrt(r2), ball: !open && e[a] > 0.7 * Math.max(...e) && L.length > 20 };
+  });
+  const G = new THREE.InstancedBufferGeometry(); G.instanceCount = 1; G.setIndex(ix); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.BufferAttribute(new U2.array.constructor(uv), 2, U2.normalized)); G.setAttribute('aI', new THREE.Float32BufferAttribute(own, 1)); G.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); return { geometry: G, list };
+}
+
+class Wrecks {
+  constructor(world, models) {
+    this.w = world; this.all = []; const r = rng(world.track.seed * 13 + 5); this.r = r; const quat = [0, 0, 0, 1]; this.q = quat;
+    for (const M of models) {
+      const parts = M.parts.filter((p) => p.geometry.index && p.geometry.attributes.uv).map((p) => ({ ...split(p.geometry, r, /hay|straw/.test(M.name)), from: p.material })); if (!parts.length) continue;
+      for (let i = 0; i < 2; i++) {      // (two of the same kind may be in the air at a time)
+        const W = { M, on: false, parts: parts.map(({ geometry, list, from }, k) => {
+          const D = from.defines, m = bakedMaterial(from.uniforms.map.value, { cut: !!D.CUT, shadow: !!D.SHADOW, soft: !!D.SOFT, a2c: !!D.A2C }), pc = new Float32Array(MOST * 8); if (D.DIM) m.defines.DIM = D.DIM; m.uniforms.uMix = from.uniforms.uMix; m.side = THREE.DoubleSide; m.uniforms.uPc = { value: pc };
+          m.vertexShader = m.vertexShader.replace('void main() {', `attribute float aI; uniform vec4 uPc[ ${MOST * 2} ];\nvoid main() {`).replace(/vec4 p = vec4\( position, 1\.0 \); vec3 w = vec3\([^;]*;/, PLACE); world.kits.mats.set(`wreck ${M.name} ${k} ${i}`, m);      // (so it follows the quality level like the others)
+          m.fragmentShader = m.fragmentShader.replace('mediump vec4 t = texture2D( map, vUv );', `mediump vec4 t = texture2D( map, vUv ); { float v = max( t.r, max( t.g, t.b ) ), k = clamp( ( ${world.look.night ? '0.10 + 0.70' : '0.32 + 0.42'} * v ) / max( v, 0.02 ), 1.0, 4.0 ); t.rgb *= k * mix( vec3( 1.0 ), vec3( ${world.look.night ? '1.0, 1.0, 1.0' : '1.16, 1.0, 0.74'} ), min( k - 1.0, 1.0 ) ); }`);      // (what lay in the dark inside the thing, lit by the blue sky alone, comes into the sun)
+          const o = new THREE.Mesh(geometry, m); o.name = 'Wreck'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.visible = false; world.scene.add(o); return { o, pc, list, S: new Float32Array(list.length * STEP) };
+        }) }; this.all.push(W);
+      }
+    }
+    world.addUpdater((dt, w) => { for (const W of this.all) if (W.on) this._fly(W, Math.min(dt, 0.05), w.cam); });
+  }
+  end(o) { for (const W of this.all) if (W.on && (!o || W.of === o)) this._off(W); }
+  _off(W) { W.on = false; for (const p of W.parts) p.o.visible = false; }
+  // o: the thing, e: the blow (place and speed of the rider)
+  burst(o, e) {
+    const M = o.e.model, r = this.r, L = this.all.filter((W) => W.M === M); if (!L.length) return; const W = L.find((q) => !q.on) || (L[0].t > L[1].t ? L[0] : L[1]), m = o.e.m, k = o.e.scale, v = Math.min(14, Math.max(3, e.speed || 6)), side = r() < 0.5 ? -1 : 1; W.on = true; W.of = o; W.t = 0; W.k = k;
+    const h = o.e.rot / 2, sy = Math.sin(h), cy = Math.cos(h);
+    for (const { list, S, o: mesh } of W.parts) { list.forEach((q, i) => {
+      const b = i * STEP, [x, y, z] = q.c; for (let a = 0; a < 3; a++) S[b + a] = m[a * 4] * x + m[a * 4 + 1] * y + m[a * 4 + 2] * z + m[a * 4 + 3];
+      const out = S[b + 2] - e.z, wild = q.ball ? 5 : 11; S[b + 3] = v * r.range(0.32, q.ball ? 1.12 : 0.95); S[b + 4] = r.range(0.6, 3.4) + v * 0.12 + y * 1.5; S[b + 5] = out * 7 + (Math.abs(out) < 0.05 ? side : Math.sign(out)) * r.range(0.1, 2.1) + r.range(-0.5, 0.5);
+      S[b + 6] = 0; S[b + 7] = sy; S[b + 8] = 0; S[b + 9] = cy; for (let a = 10; a < 13; a++) S[b + a] = r.range(-wild, wild); S[b + 13] = 1; S[b + 14] = 0; S[b + 15] = q.ball && r() < 0.3 ? 0.42 : 1;
+    }); mesh.visible = true; }
+    this._fly(W, 0, this.w.cam);
+  }
+  _ground(x, z) { return this.w.H(x, z); }
+  _fly(W, dt, cam) {
+    W.t += dt; const n = Math.max(1, Math.ceil(dt / 0.018)), h = dt / n, k = W.k; let front = -1e9;
+    for (const { list, S, pc } of W.parts) for (let i = 0; i < list.length; i++) {
+      const p = list[i], b = i * STEP; for (let j = 0; j < n && !S[b + 14]; j++) this._step(S, b, p, k, h, W.t); if (S[b] > front) front = S[b];
+      const c = i * 8; pc[c] = S[b]; pc[c + 1] = S[b + 1]; pc[c + 2] = S[b + 2]; pc[c + 3] = S[b + 13]; pc[c + 4] = S[b + 6]; pc[c + 5] = S[b + 7]; pc[c + 6] = S[b + 8]; pc[c + 7] = S[b + 9];
+    }
+    if (W.t > 9 || (cam && cam.position.x > front + 2.5)) this._off(W);
+  }
+  // One piece, one moment: it flies, strikes the street, jumps less every time; boards and shards come to lie flat, fruit rolls on down the street and some of it bursts
+  _step(S, b, p, k, h, t) {
+    if (!(h > 0)) return; S[b + 4] -= 11 * h; let x = S[b] + S[b + 3] * h, y = S[b + 1] + S[b + 4] * h, z = S[b + 2] + S[b + 5] * h; if (z < -2.7 && S[b + 5] < 0) { z = -2.7; S[b + 5] *= -0.35; }
+    const qx = S[b + 6], qy = S[b + 7], qz = S[b + 8], qw = S[b + 9], [nx, ny, nz] = p.n, cx = qy * nz - qz * ny + qw * nx, cy = qz * nx - qx * nz + qw * ny, cz = qx * ny - qy * nx + qw * nz; let ux = nx + 2 * (qy * cz - qz * cy), uy = ny + 2 * (qz * cx - qx * cz), uz = nz + 2 * (qx * cy - qy * cx);      // its flat side, in the world
+    const g = this._ground(x, z), lean = Math.sqrt(Math.max(0, 1 - uy * uy)), sup = (p.ball ? p.h * S[b + 13] : p.h * Math.abs(uy) + p.r * 0.8 * lean) * k; let wx = S[b + 10], wy = S[b + 11], wz = S[b + 12];
+    if (y < g + sup && y > g - 1.2) {
+      const sl = Math.max(-0.9, Math.min(0.9, (this._ground(x + 0.18, z) - this._ground(x - 0.18, z)) / 0.36)), into = S[b + 4] - sl * S[b + 3]; y = g + sup;
+      if (into < 0) {
+        const hard = into < -1.1; if (p.ball && hard && S[b + 15] < 1 && S[b + 13] === 1) { S[b + 13] = S[b + 15]; S[b + 3] *= 0.3; S[b + 5] *= 0.3; } const soft = p.ball && S[b + 13] === 1, f = soft ? (hard ? 0.86 : 1 - 0.5 * h) : hard ? 0.62 : Math.exp(-7 * h);
+        S[b + 3] *= f; S[b + 5] *= f; if (soft) S[b + 3] -= sl * 6 * h; S[b + 4] = sl * S[b + 3] - (hard ? into * (p.ball ? 0.36 : 0.26) : 0);
+        if (soft) { const R = Math.max(0.02, p.h * k); wx = S[b + 5] / R; wy = 0; wz = -S[b + 3] / R; } else if (hard) { wx *= 0.55; wy *= 0.55; wz *= 0.55; }
+        else if (!p.ball) {      // … and turns onto its flat side, along the slope
+          const s = Math.sign(uy) || 1, L = 1 / Math.hypot(1, sl), ax = -sl * L * s, ay = L * s; wx = (uy * 0 - uz * ay) * 13; wy = (uz * ax - ux * 0) * 13; wz = (ux * ay - uy * ax) * 13;
+        } else { wx = wy = wz = 0; }
+        if (!soft && !hard && Math.abs(S[b + 3]) + Math.abs(S[b + 5]) < 0.12 && lean < 0.5) S[b + 14] = 1;
+      }
+    }
+    S[b] = x; S[b + 1] = y; S[b + 2] = z; S[b + 10] = wx; S[b + 11] = wy; S[b + 12] = wz; const a = h / 2, dx = qx + a * (wx * qw + wy * qz - wz * qy), dy = qy + a * (wy * qw + wz * qx - wx * qz), dz = qz + a * (wz * qw + wx * qy - wy * qx), dw = qw - a * (wx * qx + wy * qy + wz * qz), l = 1 / Math.hypot(dx, dy, dz, dw); S[b + 6] = dx * l; S[b + 7] = dy * l; S[b + 8] = dz * l; S[b + 9] = dw * l;
+  }
 }
