@@ -166,8 +166,8 @@ export class RiderAnimator {
   // Grip and pedal of one side, wherever the bike is just now
   _grip(L) {
     const B = this.B, H = this.P[L.hand], a = B.steer + B.bar, sg = L.sg; H.pos.copy(BIKE.grip); H.pos.z *= sg; H.pos.sub(BIKE.headTop).applyAxisAngle(BIKE.axis, a).add(BIKE.headTop); this.k.bikePoint(H.pos, B);
-    // along the bar with back- and up-sweep, always to the rider's right; the knuckles point forward and a little down
-    H.axis.set(-0.139 * sg, 0.087 * sg, 0.986).applyAxisAngle(BIKE.axis, a).applyQuaternion(B.quat).normalize(); H.fwd.set(0.88, -0.475, 0).applyAxisAngle(BIKE.axis, a).applyQuaternion(B.quat); H.hold = 1; H.ext = H.dev = H.twist = 0;
+    // along the bar with back- and up-sweep, always to the rider's right; the knuckles point forward and hardly down, so that the heel of the hand lies on the grip from behind
+    H.axis.set(-0.1398 * sg, 0.0714 * sg, 0.9876).applyAxisAngle(BIKE.axis, a).applyQuaternion(B.quat).normalize(); H.fwd.set(0.9945, -0.1045, 0).applyAxisAngle(BIKE.axis, a).applyQuaternion(B.quat); H.hold = 1; H.ext = H.dev = H.twist = 0;
   }
   _pedal(L, pitch) {
     const B = this.B, F = this.P[L.foot], sg = L.sg, a = B.crank; F.pos.set(BIKE.crank * Math.cos(a) * sg, -BIKE.crank * Math.sin(a) * sg, BIKE.pedalZ * sg); if (B.whip) F.pos.sub(BIKE.headTop).applyAxisAngle(BIKE.axis, B.whip).add(BIKE.headTop); this.k.bikePoint(F.pos, B);

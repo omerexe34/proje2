@@ -18,6 +18,8 @@ V = lambda *a: np.array(a, float)
 nrm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-20)
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 CM = .01
+LEAN = nrm(V(-.1416, .0723, 1.))                              # the rubber of the grips in the frame of their anchor (forward, up, outwards): it leans 8.0 degrees back and 4.1 up to its outer end, on every bike, and that is how the rig lays the fist on it
+REST = -12.                                                     # so far do the knuckles point down against the bike when he simply rides (degrees)
 RG = .01585                                                     # the rubber of the grips is 32 mm thick on every bike, whatever the size of the hand
 OUTER = .0432                                                   # the side of the little finger lies here, measured outwards from the middle of the grip (the end ring begins at 4.5 cm)
 BLADE = [(z, q) for z, q in ((-4, ((5.58, -4.09), (5.74, -4.06), (6.0, -3.69), (6.1, -3.53), (6.09, -3.33), (5.76, -3.11), (5.47, -2.92), (5.28, -2.95), (4.97, -3.4), (4.9, -3.5), (4.92, -3.63), (5.34, -3.96))),
@@ -174,11 +176,16 @@ class Fist:
             if best is None or r.cost < best.cost: best = r
         s.g = best.x; C, nail = s.thumb_chain(s.g); s.log.append(('thumb', best.x.round(2), best.fun[:2].round(2)))
 
-    def blade(s, turned=-28.4, pull=0.):
-        """Outline of the brake blade where the index finger crosses it, in the frame of the bar inside the fist (forward, up). turned: how far the knuckles point down against the bike (degrees)."""
-        z = s.zindex / CM; i = min(range(len(BLADE)), key=lambda i: abs(BLADE[i][0] - z)); q = V(*BLADE[i][1]) + V(-.135, .11) * (z - BLADE[i][0]) * V(1, 1); q = q + V(-.8387, .5446) * (z + 8.5) * math.sin(pull) + 0 * q; a = math.radians(turned); return np.stack([q[:, 0] * math.cos(a) + q[:, 1] * math.sin(a), -q[:, 0] * math.sin(a) + q[:, 1] * math.cos(a)], 1) * CM
+    @staticmethod
+    def frame(turned):
+        """Rows forward, up, outwards of a fist whose knuckles point `turned` degrees against the bike, seen from the anchor of the grip."""
+        t = math.radians(turned); f = V(math.cos(t), math.sin(t), 0); f = nrm(f - LEAN * (f @ LEAN)); return np.stack([f, np.cross(LEAN, f), LEAN])
 
-    def lever(s, turned=-28.4, pull=0., prior=(4, 44, 34), press=.0010, weight=(.035, .03, .035)):
+    def blade(s, turned=REST, pull=0.):
+        """Outline of the brake blade where the index finger crosses it, in the frame of the bar inside the fist (forward, up; metres). turned: how far the knuckles point down against the bike (degrees)."""
+        w = s.zindex / CM; run = V(-.135, .11, 1.); mean = [(z, V(*np.mean(q, 0), z)) for z, q in BLADE]; z, m = min(mean, key=lambda c: abs(c[1] @ LEAN - w)); q = np.array([(a, b, z) for a, b in dict(BLADE)[z]]); q = q + np.outer((w - q @ LEAN) / (run @ LEAN), run); q[:, :2] += np.outer((q[:, 2] + 8.5) * math.sin(pull), V(-.8387, .5446)); B = s.frame(turned); return np.stack([q @ B[0], q @ B[1]], 1) * CM
+
+    def lever(s, turned=REST, pull=0., prior=(14, 46, 34), press=.0010, weight=(.035, .03, .035)):
         """Index finger on the blade: it comes over the top, the crease of its last joint (short fingers: the pad) lies on the upper front edge, the tip hangs in front of the blade."""
         from scipy.optimize import least_squares as LS
         o = np.nonzero((s.dig == 1) & (s.src[:, 1] > .9))[0]; o = o[(s.X[o] - s.P[0][0]) @ s.up[0] < .002]; s.zindex = (s.chain(0, (0, 40, 30), s.side[0])[0][2] - s.zero) @ s.axis; B = s.blade(turned, pull); h = hull(B); mid = (B.max(0) + B.min(0)) / 2; want = math.radians(47 - 28.4 - turned)
@@ -191,8 +198,14 @@ class Fist:
     def shape(s, ang, side, g, touch=True, soft=.0004):
         Y = s.fingers(s.X, ang, side); tw = s.tw[0][:, None]; Y = Y + tw * (s.thumb(s.X, g) - s.X)
         if touch:
-            C = [s.thumb_chain(g)[0]] + [s.chain(f, ang[f], side[f])[0] for f in range(4)]; Y = s.press(Y); Y = s.apart(Y, C); Y = s.press(Y)
+            Y = s.heel(Y); C = [s.thumb_chain(g)[0]] + [s.chain(f, ang[f], side[f])[0] for f in range(4)]; Y = s.press(Y); Y = s.apart(Y, C); Y = s.press(Y)
         return Y
+
+    def heel(s, Y, high=.0065):
+        """Weight on the hands: the two pads of the heel swell out behind the bar and come down to its middle."""
+        k = s.k * CM; f, u, w = s.fuw(Y); m = step(-.5, -2.2, f / k) * step(-8.6, -5.2, f / k) * step(.25, -.55, s.N[:, 2]) * (1 - np.clip(s.src[:, 1:].sum(1) * 1.3, 0, 1)) * (1 - step(.25, .8, s.tw[1])) * step(.9 * k, 2.4 * k, s.X[:, 0]); d = (m * high * s.k)[:, None] * (V(0, 0, -1) + .30 * s.fwd)
+        for _ in range(5): d = .5 * d + .5 * (s.A @ d)
+        return Y + d
 
     def press(s, Y, soft=.0005):
         """Flat where it lies on the rubber."""
