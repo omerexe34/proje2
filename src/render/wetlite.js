@@ -184,7 +184,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #if WET > 1
       m *= 1.0 + pool * ( 0.32 * cl - 0.14 + 0.07 * wv.x + 0.05 * wv.w );      // never one flat sheet: the clouds are lighter, and every slow wave shows
     #elif defined( MUD )
-      m *= 1.0 + 0.12 * pool * wv.x;
+      m *= 1.0 + pool * ( 0.06 * wv.x - 0.16 );
     #else
       m *= 1.0 + 0.32 * cl - 0.14 * pool;
     #endif

@@ -17,7 +17,7 @@ def crag(x0, x1, y0, y1, z0, wall, peaks, seed, time=1.3, d=.07, calm=.12, lobes
     much of the rain the walls get, where rooms are cut."""
     L = Land(x0 - 1.3, x1 + 1.3, y0 - 1.3, y1 + 1.3, d, floor=z0 - .7, seed=seed); L.block(x0, x1, y0, y1, z0, wall, r=.7, batter=batter, lobes=lobes, seed=seed); z = z0 + wall
     for q in peaks: L.cone(*q[:6], z0=min(z - .5, q[2] - 3), lobes=.34, curve=1.05, k=.45, cap=q[4] * 1.02 if len(q) > 6 and q[6] else None)
-    return L.weather(P.LOOK.dir, time, benches=.10, mask=lambda x, y, h: calm + (1 - calm) * step(h, z - .5, z + .8))
+    return L.weather(P.LOOK.dir, time * .6, fine=.18, benches=.24, edge=.08, mask=lambda x, y, h: calm + (1 - calm) * step(h, z - .5, z + .8))
 
 
 def rock(b, k, L, peaks, x0, y0, z0, n=2000, beside=(), x1=None, y1=None, low=.6, **kw):

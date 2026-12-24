@@ -151,6 +151,7 @@ export class Street {
       const zz = z - (F.inset ?? 0.05); this._quad(this._part(ch, F.tile, false, F.tint), [[x0, y0 - d, zz], [x1, y1 - d, zz], [x1, y1 + h - e, zz], [x0, y0 + h - e, zz]], [[x0 / wk, (y0 - d) / wk], [x1 / wk, (y1 - d) / wk], [x1 / wk, (y1 + h - e) / wk], [x0 / wk, (y0 + h - e) / wk]], [[S0, fv(d)], [S1, fv(d)], [S1, fv(e)], [S0, fv(e)]]);
       if (tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);
     }
+    if (!bake) st.wear?.(this, ch, su, sv);      // (a map may add worn edges of its own: biomes/kapadokya.js; as above not while the light is made)
   }
   // joint: { tar: true, tile: 'asphalt', z0, z1 }: where asphalt meets concrete it lies over the slab with a broken edge, the joint is filled with tar, cracks beside it are sealed with tar and two holes are patched. All of
   // it belongs to the part of the asphalt itself (darker by the colour of its points), so it costs no draw call
