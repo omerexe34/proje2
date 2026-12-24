@@ -71,7 +71,7 @@ export default {
     // every few metres). One kind per trail: one call. Only on earth, with numbers of their own and without a part in the computed light
     { const q = rng(3307), n = A.litter ? 'litter_leaves' : 'litter_twigs', dx = A.litter ? 1.5 : 2.6; if (w.kits.has(n)) for (let x = X0; x < T.finishX + 90; x += dx) for (const [z0, z1, p] of A.litter ? [[-2.4, -4.2, 0.62], [0.6, 1.9, 0.55], [-2.4, 0.6, 0.2]] : [[-2.7, -4.2, 0.5], [0.8, 1.9, 0.45]]) {
       const X = x + (q() - 0.5) * dx, z = lerp(z0, z1, q()), [o, m] = at(X), k = q(), t = q(), h = q(), slope = w.H(X + 0.5, z) - w.H(X - 0.5, z); if (k > p * (1 - 0.7 * (z > 0 ? Math.max(o, m) : m)) || !ok(X, z) || Math.abs(slope) > 0.6 || T.surfaceAt(X) > 1 || T.decksAt(X).some((d) => X > d.x0 - 1.2 && X < d.x1 + 1.2)) continue;
-      const e = w.put(n, { x: X, z, rot: t * 6.28, scale: 0.7 + 0.55 * h, slope, order: 4 }); if (e) e.low = e.noshade = true; } }
+      const e = w.put(n, { x: X, z, dy: 0.012 /* or a twig sinks in where the ground bends */, rot: t * 6.28, scale: 0.7 + 0.55 * h, slope, order: 4 }); if (e) e.low = e.noshade = true; } }
     g.shade({ plants: /^(fern|grass|flowers|blueberry|shrub|moss|litter)/ });
     for (const [m, L] of w.placer.lists) if (m.h > 0.9) for (const e of L) if (e.z > 3) e.front = true;                      // would stand between the rider and the camera that looks from the side
   },
