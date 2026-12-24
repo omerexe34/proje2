@@ -58,17 +58,19 @@ SETS = {
 MINE = ('lights', 'goods', 'market', 'corner', 'cycles', 'cars', 'vans', 'trucks', 'minibus', 'tram')      # sets that mirror a street (kit_street_gloss) and whose materials say how much picture they want (dens)
 # what a look does not need: names of sets or models
 # what a look does not stand anywhere (first the race things and plants, then the things of the street)
-LESS = {'balat': ('gate_pole_red', 'crash_mat'), 'mardin': ('crash_mat', 'garage'), 'istanbul': ('gate_pole_red', 'crash_mat', 'garage'), 'liman': ('kickers', 'garage', 'gate_pole_red', 'board_jump'), 'uludag': ('kicker_wood_s', 'kicker_wood_l', 'gate_pole_red', 'crash_mat', 'board_jump', 'hay_stack', 'tyre_wall')}
+LESS = {'balat': ('gate_pole_red', 'crash_mat', 'side_wall_6'), 'mardin': ('crash_mat', 'garage'), 'istanbul': ('gate_pole_red', 'crash_mat', 'garage', 'side_wall_6'), 'liman': ('kickers', 'garage', 'gate_pole_red', 'board_jump'), 'uludag': ('kicker_wood_s', 'kicker_wood_l', 'gate_pole_red', 'crash_mat', 'board_jump', 'hay_stack', 'tyre_wall')}
 SKIP = {'balat': ('trucks', 'corner', 'hand_cart', 'container'), 'istanbul': ('planter_geranium', 'planter_lavender', 'planter_olive', 'bunting_cross', 'vans', 'trucks', 'corner', 'bench_blue', 'stools_tavla', 'veg_stack', 'gas_bottles', 'cobbler_box', 'broom_bucket', 'hand_cart', 'container'),
         'mardin': ('tree_plane', 'planter_lavender', 'tram', 'trucks', 'corner', 'lamp_double', 'bench_iron', 'bench_blue', 'stools_tavla', 'letter_box', 'hydrant', 'crate_orange', 'crate_tomato', 'crate_lemon', 'trash_bags', 'gas_bottles', 'cobbler_box', 'broom_bucket', 'chestnut_cart', 'bicycle_city', 'moped_crate', 'car_taxi', 'car_city'),
         'liman': ('plants', 'cross', 'lamp_double', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tavla', 'letter_box', 'hydrant', 'cars', 'minibus', 'tram', 'crate_orange', 'crate_tomato', 'crate_lemon', 'veg_stack', 'trash_bags', 'cat_house', 'cobbler_box', 'broom_bucket', 'chestnut_cart', 'flower_stand', 'book_boxes', 'hand_cart', 'bicycle_old', 'scooter', 'moped_crate'),
         'uludag': ('garage', 'lights', 'goods', 'market', 'corner', 'cycles', 'cars', 'vans', 'trucks', 'minibus', 'tram', 'laundry_cross', 'bunting_cross', 'bulbs_cross', 'tree_plane', 'tree_fig', 'planter_olive', 'planter_lavender')}
 for _k, _v in LESS.items(): SKIP[_k] = (*SKIP.get(_k, ()), *_v)
-SIZE = {('uludag', 'kickers'): (1024, 1536), ('uludag', 'race'): (1024, 1024), ('uludag', 'straw'): (512, 512), ('uludag', 'plants'): (512, 512), ('mardin', 'plants'): (1024, 1536), ('istanbul', 'plants'): (1024, 1536),          # fewer models of a set: a smaller picture
+SIZE = {('balat', 'walls'): (1024, 1024), ('istanbul', 'walls'): (1024, 1024), ('balat', 'cross'): (1024, 1152), ('istanbul', 'cross'): (1024, 1024),          # (no trail uses the short wall)
+        ('uludag', 'kickers'): (1024, 1536), ('uludag', 'race'): (1024, 1024), ('uludag', 'straw'): (512, 512), ('uludag', 'plants'): (512, 512), ('mardin', 'plants'): (1024, 1536), ('istanbul', 'plants'): (1024, 1536),          # fewer models of a set: a smaller picture
         ('istanbul', 'lights'): (1024, 1024), ('istanbul', 'goods'): (1024, 1024), ('mardin', 'lights'): (512, 1024), ('mardin', 'goods'): (1024, 1024), ('mardin', 'cycles'): (1024, 1024), ('mardin', 'cars'): (1024, 1024),
         ('liman', 'lights'): (512, 512), ('liman', 'goods'): (512, 512), ('liman', 'market'): (1024, 1024), ('liman', 'cycles'): (512, 1024)}
 # made once, stood on no trail: they left the kits (tools/bake/graft.py … drop=…)
 GONE = ('lamp_wall', 'lamp_modern', 'street_plate', 'sign_direction', 'sign_stop', 'ladder', 'parasol', 'laundry_6', 'laundry_9', 'bunting_race', 'garland_flags', 'cables_street')
+CORDS = ('cord', 'buntstring', 'washline', 'cables', 'rope', 'race_dark')          # what is strung across a street
 LETTERS = re.compile('kestane|simit|taze|kitap|poster|board|plate|sign|price|catsign|banner')      # printed things get twice the picture
 # triangles close by (tools/bake/thin.py takes out what nobody misses); a thing at the kerb may have 3000, a vehicle 6000, a roof one rides on a little more
 AIM = dict(lamp_double=1600, bench_iron=1200, bench_blue=1000, cafe_set=1450, stools_tavla=1450, letter_box=800, hydrant=1400, crate_orange=2100, crate_tomato=2200, crate_lemon=2200, veg_stack=2300, trash_bags=1800, cat_house=1900, gas_bottles=1700, cobbler_box=1450,
@@ -108,17 +110,20 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     BK.reflect = M.mirror if key in MINE else _plain
     if key == 'gates': E.passage(names)
+    if key == 'kickers': E.rideover(names)
     if key in MINE:
         for m in ms:
             lighter(m)
             for x in m.mats: x.dens = getattr(x, 'dens', 2.0 if LETTERS.search(x.name) else 1.0)
     if key == 'cross':                                                          # a cord or a pole of 8 m is one long bow in the picture and has one colour: hardly any picture for it, all the more for cloth and flags
         for m in ms:
-            for x in m.mats: x.dens = getattr(x, 'dens', .16 if x.name in ('cord', 'buntstring', 'washline', 'cables', 'rope') else .62 if x.name in ('line_pole', 'line_pole_p', 'pole_slab', 'race_frame', 'steel') else 1.0)
+            for x in m.mats:
+                if x.name in CORDS: x.dens, x.less_along = .16, .12          # (a bow of 8 m would keep a third of the picture empty)
+                x.dens = getattr(x, 'dens', .62 if x.name in ('line_pole', 'line_pole_p', 'pole_slab', 'race_frame', 'steel') else 1.0)
     if key in MINE + ('race', 'gates', 'kickers', 'straw', 'cross', 'garage'): kw.update(weight=lambda d: np.array([getattr(x, 'dens', 1.0) for x in d.mats])[d.mat] * (E.closeness(d) if key == 'gates' else 1))
     if key == 'walls': kw.update(cams=W.eyes(), weight=W.weight, low=1.0, min_vis=0.0)      # they lie below the riding line and are seen from the right and from behind
     if any(KP.leafy(m) for m in ms):                                             # leaf cards: backs only for what is solid
-        with KP.no_backs(): return bake_many([KP.closed(m) for m in ms], look, w, h, **kw)
+        with KP.no_backs(): return bake_many([KP.closed(m, m.name == 'flower_stand') for m in ms], look, w, h, **kw)
     return [bake(ms[0], look, w, h, **kw)] if len(ms) == 1 else bake_many(ms, look, w, h, **kw)
 
 

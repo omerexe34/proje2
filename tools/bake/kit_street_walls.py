@@ -466,8 +466,8 @@ def eyes(L=9.0):
 
 
 def weight(d):
-    """Room in the picture: most for the riding surface, then the street side below its edge; almost none for what the stairs, the ground and the
+    """Room in the picture: most for the riding surface, then the street side below its edge; almost none for the bed under the slabs and for what the stairs, the ground and the
     houses hide: the foot, the start and the far side."""
     c = d.V[d.tri].mean(1); n = d.fn; deep = c[:, 2] - lowest(c[:, 0]); big = np.bincount(d.poly, d.area)[d.poly] > 2; w = np.interp(c[:, 2], (-3.5, -1.6, -.3), (.55, .80, 1.0)) * np.interp(deep, (-.9, -.1), (.25, 1.0)); w = np.where(c[:, 2] > -.06, 1.40, w); w = np.where((n[:, 2] > .7) & (c[:, 2] > -.03), 1.6, w)
-    w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .14, w); w = np.where((n[:, 0] < -.8) & (c[:, 0] < .1), np.where(c[:, 2] > -.25, .4, .10), w); w = np.where((n[:, 0] > .8) & (c[:, 0] > 5.8), w * .7, w); w = np.where((c[:, 2] < -.10) & big, w * .55, w)
-    return w * np.array([1.9 if hasattr(m, 'cut_') else 1. for m in d.mats])[d.mat]          # (single leaves need a finer picture than stones)
+    w = np.where((c[:, 1] > .5) & (n[:, 1] > .5), .14, w); w = np.where((n[:, 1] > .5) & big, np.minimum(w, .10), w); w = np.where((n[:, 2] > .7) & big & (c[:, 2] < -.012), .12, w); w = np.where((n[:, 0] < -.8) & (c[:, 0] < .1), np.where(c[:, 2] > -.25, .4, .10), w); w = np.where((n[:, 0] > .8) & (c[:, 0] > 5.8), w * .7, w); w = np.where((c[:, 2] < -.10) & big, w * .55, w)
+    return w * np.array([1.5 if hasattr(m, 'cut_') else 1. for m in d.mats])[d.mat]          # (single leaves need a finer picture than stones)
