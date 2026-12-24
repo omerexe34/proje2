@@ -42,7 +42,7 @@ def main():
             at = np.cumsum([0] + [len(M[name][k][0]) for k in solid]); add = 0
             for q, k in enumerate(solid):
                 p = P[k]; ia = A[p['indices']]; I = np.frombuffer(raw(ia['bufferView']), {5123: '<u2', 5125: '<u4', 5121: 'u1'}[ia['componentType']])[:ia['count']].reshape(-1, 3); s = back[(back >= at[q]) & (back < at[q + 1])] - at[q]; I2 = np.concatenate([I, I[s][:, ::-1]]); add += len(s)
-                if len(P) == 1: nd.setdefault('extras', {})['bars'] = nd.get('extras', {}).get('bars', 0) + len(s)      # the page leaves the last `bars` of the list as they are when it makes the simpler shapes for afar (kits.js), so the body before them stays the same list and simple.bin still fits. The coarse version of kinds house and large is made of everything, though: there backs tear roofs and walls (check with the job lods)
+                if len(P) == 1: nd.setdefault('extras', {})['bars'] = nd.get('extras', {}).get('bars', 0) + len(s)      # the page leaves the last `bars` of the list as they are when it makes the simpler shapes for afar (kits.js), so the body before them stays the same list and simple.bin still fits. Front and back are simplified one after the other (simple.js); look at the result with the job lods
                 assert sum(q_.get('bufferView') == ia['bufferView'] for q_ in A) == 1
                 new[ia['bufferView']] = I2.astype({5123: '<u2', 5125: '<u4', 5121: 'u1'}[ia['componentType']]).tobytes(); ia['count'] = I2.size
             print(f'   {name}: open {was:.0f} → {seen_backs(np.concatenate([T, T[back][:, ::-1]]), seen[name])[1]:.0f} points, {add} backs, {len(T)} triangles before', flush=True)
