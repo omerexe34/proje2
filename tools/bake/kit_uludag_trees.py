@@ -255,7 +255,7 @@ def beech():
             t = 1 - (i + .5) / n * 1.64; a = ph + i * 2.39996 + r.normal(0, .14); d = np.array([math.sqrt(1 - t * t) * math.cos(a), math.sqrt(1 - t * t) * math.sin(a), t]); tip = c + d * R * flat
             if d @ o < -.42 or any(np.linalg.norm((tip - q) / flat) < .74 * Q_ for k, (q, Q_) in enumerate(CLUMPS) if k != j): continue
             e = math.degrees(math.asin(t)); L = r.uniform(.80, 1.05); g = d * .75 + o * .45; m, group = (lo, 'low') if t + .25 * o[2] < r.uniform(-.22, .10) else (m_, 'leaf'); e2 = e - 15 + r.normal(0, 9); b.bough(c + d * R * r.uniform(.98, 1.12) * flat - np.array([math.cos(a) * math.cos(math.radians(e2)), math.sin(a) * math.cos(math.radians(e2)), math.sin(math.radians(e2))]) * L * .86 + r.normal(0, .07, 3), math.degrees(a) + r.normal(0, 24), L, L * r.uniform(.50, .58), m, group, (e2, e2, e2), 1, (10, 30), wind, r.normal(0, 36), .85 * (i % 2), 0, out=g / np.linalg.norm(g))
-        for i in range(2): a = ph + 2.1 + i * math.pi + r.normal(0, .4); b.bough(c - (math.cos(a) * R * .35, math.sin(a) * R * .35, .12 * R), math.degrees(a), R * .85, R * .46, m_, 'shade', (10, 0, -12), 1, (4, 14), wind, r.normal(0, 30), 0, 0)
+        for i in range(2 if j < len(CLUMPS) - 2 else 1): a = ph + 2.1 + i * math.pi + r.normal(0, .4); b.bough(c - (math.cos(a) * R * .35, math.sin(a) * R * .35, .12 * R), math.degrees(a), R * .85, R * .46, m_, 'shade', (10, 0, -12), 1, (4, 14), wind, r.normal(0, 30), 0, 0)
     for k, z0 in ((9, 2.95), (10, 2.75), (11, 3.05), (12, 3.15), (5, 3.4)):      # limbs into the lowest clumps
         p = np.array([*ax(z0), z0]); e = np.array(CLUMPS[k][0]) - (0, 0, .25); limb(b, [p, p + (e - p) * (.42, .42, .62), e], .06, .014, tw, 4, 2)
     b.extras = dict(kind='tree', trunk=.21); return b

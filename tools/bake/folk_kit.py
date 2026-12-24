@@ -97,8 +97,8 @@ def quality(im, limit, lo=40, hi=92, **k):
     return best or (lo, b.getvalue())
 
 
-def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0):
-    """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture."""
+def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0, cards=None):
+    """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture. cards: locks of hair (folk_coat.locks): each shows the piece of the picture it grows on."""
     t0 = time.time(); L = light(parts, tris); Vl, Tl, own, o = [], [], [], 0
     for v, t, i in L: Vl.append(v); Tl.append(t + o); own.append(np.full(len(t), i)); o += len(v)
     Vl, Tl, own = np.concatenate(Vl), np.concatenate(Tl), np.concatenate(own); e = Vl[Tl]; ok = np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1) > 1e-9; Tl, own = Tl[ok], own[ok]; Nl = vnormals(Vl, Tl); q_ = ~(np.linalg.norm(np.nan_to_num(Nl), axis=1) > .5); Nl[q_] = (0, 0, 1); say(f'{name}: {len(Tl)} triangles, {time.time() - t0:.0f} s')
@@ -125,7 +125,24 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
     o = 0
     for v, t, i in L: p = parts[i]; K_ = cKDTree(p.V); W[o:o + len(v)] = near_w(K_, p.W, v); deep[o:o + len(v)] = 0 if getattr(p, 'deep', None) is None else p.deep[K_.query(v)[1]]; o += len(v)
     import folk_skin as SK; W = SK.follow(Vl, Tl, SK.soften(Vl, Tl, W, rig.names), rig.names, np.clip(deep / .06, 0, 1))      # armpits, crotch, cloth under cloth
-    r = write(out, rig, Vl[vi], Nl[vi], uv, W[vi], rough[vi], T2, (b1, b2), extras or {}, deep=deep[vi]); say(f'{name}: {len(vi)} points, {r // 1024} KB, {time.time() - t0:.0f} s'); return base, nor
+    P_, N_, W_, R_, D_ = Vl[vi], Nl[vi], W[vi], rough[vi], deep[vi]
+    if cards is not None: a_, n_, u_, t_, w_ = stick(cards, Vl, Tl, uvc, lab, own, at, size); T2 = np.concatenate([T2, t_ + len(P_)]); P_, N_, uv, W_, R_, D_ = np.concatenate([P_, a_]), np.concatenate([N_, n_]), np.concatenate([uv, u_]), np.concatenate([W_, w_]), np.r_[R_, np.full(len(a_), .86)], np.r_[D_, np.zeros(len(a_))]; say(f'{name}: {len(t_)} triangles of hair, {len(T2)} together')
+    r = write(out, rig, P_, N_, uv, W_, R_, T2, (b1, b2), extras or {}, deep=D_); say(f'{name}: {len(vi)} points, {r // 1024} KB, {time.time() - t0:.0f} s'); return base, nor
+
+
+
+def stick(cards, Vl, Tl, uvc, lab, own, at, size):
+    """Where the locks lie in the picture: on the piece of skin below them, all five points on the same piece (a lock that reaches over a cut is drawn smaller in the picture, or left out)."""
+    from scipy.spatial import cKDTree; fl, air, n, f, tri, w = cards; b = np.nonzero(own == 0)[0]; A = Vl[Tl[b]]; fn = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]); a2 = np.linalg.norm(fn, axis=1); fn = fn / (a2[:, None] + 1e-20); _, near = cKDTree(A.mean(1)).query(fl, k=14)
+    def bary(p, t): q = A[t]; m = fn[t]; k = a2[t] + 1e-20; f_ = lambda i, j: np.einsum('...i,...i', np.cross(q[..., j, :] - q[..., i, :], p - q[..., i, :]), m) / k; return np.stack([f_(1, 2), f_(2, 0), f_(0, 1)], -1)
+    B = bary(fl[:, None], near); c = np.clip(B, 0, None); c /= c.sum(-1, keepdims=True); d = np.linalg.norm(np.einsum('pki,pkij->pkj', c, A[near]) - fl[:, None], axis=-1) + .05 * ((fn[near] * n[:, None]).sum(-1) < .3); j = d.argmin(1); r = np.arange(len(fl)); t = near[r, j]; U = uvc[b]; uv = np.einsum('pi,pij->pj', c[r, j], U[t]); L = lab[b][t].reshape(-1, 5); one = (L == L[:, :1]).all(1)
+    img = np.full((size, size), -1); img[at.row, at.col] = lab[at.t]; row = lambda u: (np.clip(((1 - u[..., 1]) * size).astype(int), 0, size - 1), np.clip((u[..., 0] * size).astype(int), 0, size - 1)); flip = (img[row(uv[::5])] == L[:, 0]).mean() < .5; look = lambda u: img[row(np.stack([u[..., 0], 1 - u[..., 1]], -1) if flip else u)]
+    q = uv.reshape(-1, 5, 2).copy(); P5 = fl.reshape(-1, 5, 3); mid = P5.mean(1); ok = one.copy()
+    for k in (.7, .45, .25):                                                          # over a cut: continue the piece of the root instead, smaller
+        z = np.nonzero(~ok)[0]
+        if not len(z): break
+        p = P5[z, :1] * .5 + P5[z, 1:2] * .5; g = np.einsum('pqi,pij->pqj', bary(p + (P5[z] - p) * k, np.repeat(t.reshape(-1, 5)[z, :1], 5, 1)), U[t.reshape(-1, 5)[z, 0]]); good = (look(g) == L[z, :1]).all(1); q[z[good]] = g[good]; ok[z[good]] = True
+    keep = np.repeat(ok, 5); new = np.cumsum(keep) - 1; T = tri[keep[tri].all(1)]; return air[keep], n[keep], q.reshape(-1, 2)[keep], new[T], w[keep]
 
 
 def light(parts, tris):
