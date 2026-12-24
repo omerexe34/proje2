@@ -30,6 +30,52 @@ export function along(world, name, material, order, L, { back = 6, behind = 6, r
   m.userData.reach = (a, b) => { let i = 0, j = R.length; while (i < j && R[i][1] < a) i++; while (j > i && R[j - 1][0] > b) j--; return j > i ? [R[i][2], R[j - 1][2] + R[j - 1][3] - R[i][2]] : [0, 0]; }; return m;
 }
 
+// ---- what the riding camera sees --------------------------------------------------------------------------------------------------------
+// Its picture is upright and narrow: of the ground 40 m beside the trail nothing is in it until it lies 70 m ahead, and yet all of it was drawn. So there is a list of triangles for every stretch
+// of STEP metres in which the camera can stand, worked out while loading: only the pieces that can be in the picture from there, those further on with fewer triangles. All lists lie one behind
+// the other in the chip, riding only moves the place where it begins to read (the same idea as in hill.js, with the sides cut off as well). For a camera that looks elsewhere (start, finish,
+// falls, the free look around) there is the long list of along(), over the whole width. Both use the same points.
+const STEP = 20, SIDE = 2.4, NEAR = 12, LANE = [-4.6, 2.6];
+// Does the camera look along the trail? Measured on whole rides: to the side its picture reaches 0.33 m for each metre ahead at half its height and 0.54 m in the lower corners, which show nothing but the
+// ground close by. SIDE and NEAR hold as long as it stays below 0.40 and 0.60
+const along1 = (c) => { const e = c.matrixWorld.elements, v = Math.tan(c.fov * Math.PI / 360), h = v * c.aspect; for (let i = 0; i < 4; i++) { const a = i & 1 ? h : -h, b = i & 2 ? 0 : -v, x = a * e[0] + b * e[4] - e[8], z = Math.abs(a * e[2] + b * e[6] - e[10]); if (!(z < x * (i & 2 ? 0.40 : 0.60))) return false; } return true; };
+// L: { a, b (from where to where along the trail), c, d (and across), by (where its stretch begins), lv (1: only nearer than `fine`, 2: only from there on, 0: always), I, less: [[metres, I] …] (from so far on with
+// these triangles instead), at: { name: [numbers, how many each] } }. mirror: the simplest shapes of what lies behind the camera are kept ready for the mirror (rear.js). Pieces may share their points: then `at` is the same object
+export function sight(world, name, material, order, L, { reach = 200, back = 6, behind = 70, fine = 0, group = null, mirror = false } = {}) {
+  L.sort((p, q) => p.by - q.by || p.c - q.c || p.lv - q.lv); const names = Object.keys(L[0].at), A = {}; let n = 0; const V = new Map(); for (const p of L) { if (!V.has(p.at)) { V.set(p.at, n); n += p.at.position[0].length / 3; } p.v = V.get(p.at); }
+  for (const k of names) { const s = L[0].at[k][1], D = new Float32Array(n * s); for (const [at, v] of V) D.set(at[k][0], v * s); A[k] = new THREE.BufferAttribute(D, s); } const Int = n < 65536 ? Uint16Array : Uint32Array;
+  const mesh = (I) => { const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, A[k]); g.setIndex(new THREE.BufferAttribute(I, 1)); g.setDrawRange(0, 3); const m = new THREE.Mesh(g, material); m.name = name; m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.renderOrder = order; (group || world.scene).add(m); return m; };
+  const fill = (jobs) => { let t = 0; for (const J of jobs) for (const [, I] of J) t += I.length; const D = new Int(t), at = []; let o = 0; for (const J of jobs) { const o0 = o; for (const [p, I] of J) for (let i = 0; i < I.length; i++) D[o++] = I[i] + p.v; at.push(o0, o - o0); } return [D, at]; };
+  const T = world.track, x0 = T.x0 - 30, n1 = Math.ceil((T.finishX + 70 - x0) / STEP), jobs = [], off = (p) => Math.max(0, p.c - LANE[1], LANE[0] - p.d), less = (p, m) => { let I = p.I; for (const [d, J] of p.less || []) if (m > d) I = J; return I; };
+  for (let k = 0; k < n1; k++) { const x = x0 + k * STEP, J = []; for (const p of L) { const m = p.by - x - STEP / 2; if (p.b < x - back || p.b < x + SIDE * off(p) - NEAR || p.a > x + STEP + reach || (p.lv === 1 && m >= fine) || (p.lv === 2 && m < fine)) continue; J.push([p, less(p, m)]); } jobs.push(J); }
+  // the mirror looks back, 85 m far and a little to the side, where the one who comes from behind runs
+  if (mirror) for (let k = 0; k < n1; k++) { const x = x0 + k * STEP, J = []; for (const p of L) if (p.lv !== 1 && p.b > x - 85 && p.a < x + STEP + 2 && x + STEP - p.a > off(p) * 1.4 - 8) J.push([p, less(p, 60)]); jobs.push(J); }
+  const [D, at] = fill(jobs), m = mesh(D), far = []; for (const lv of [0, 1, 2]) { const R = L.filter((p) => p.lv === lv); if (R.length) { const [I, o] = fill(R.map((p) => [[p, p.I]])); far.push({ m: mesh(I), R, o, from: lv === 2 ? fine : -1e9, to: lv === 1 ? fine : 1e9 }); } }
+  world.addUpdater((dt, w) => {
+    const c = w.cam, x = c.position.x, k = Math.floor((x - x0) / STEP), z = c.position.z, G = m.geometry.drawRange, ok = k >= 0 && k < n1 && z > LANE[0] - 1 && z < LANE[1] + 1 && along1(c); m.visible = false; if (ok) { G.start = at[k * 2]; G.count = at[k * 2 + 1]; m.visible = G.count > 0; }
+    for (const q of far) { const { R, o } = q, V = q.m.geometry.drawRange, b = w._back ? behind : back; q.m.visible = false; if (ok) continue; let i = 0, j = R.length; while (i < j && (R[i].b < x - b || R[i].by < x + q.from)) i++; while (j > i && (R[j - 1].a > x + reach || R[j - 1].by >= x + q.to)) j--; if (j > i) { V.start = o[i * 2]; V.count = o[j * 2 - 2] + o[j * 2 - 1] - V.start; q.m.visible = true; } }
+  });
+  if (mirror) { const out = [0, 0]; m.userData.span = (a, b) => { const k = n1 + clamp(Math.floor((b - 2 - x0) / STEP), 0, n1 - 1); out[0] = at[k * 2]; out[1] = at[k * 2 + 1]; return out; }; } return m;
+}
+
+// A stretch of the hillside (hill.js: rows of 14 corners on each side of the trail, in the first three columns a corner at every half step as well) in strips of 12 m, four of them across.
+// Further on rows are left out where the ground between them is as good as straight; the choice holds for a whole row, so that no crack opens between two strips
+export function strips(m) {
+  const n = 14, A = m.geometry.attributes, P = A.position.array, N = (P.length / 3 - 28) / 34, at = Object.fromEntries(Object.entries(A).map(([k, v]) => [k, [v.array, v.itemSize]])), out = [];
+  for (const right of [0, 1]) {
+    const base = right * (17 * N + 14), mid = base + (N + 1) * n, D = []; for (let j = 0; j < n; j++) D.push(Math.abs(P[(base + j) * 3 + 2] - P[base * 3 + 2]));
+    const rows = (i, e, most, tol, R) => { let bad = e - i > most; for (let q = i + 1; q < e && !bad; q++) for (let j = 0; j < n; j++) { const y = (r) => P[(base + r * n + j) * 3 + 1]; if (Math.abs(lerp(y(i), y(e), (q - i) / (e - i)) - y(q)) > tol * (1 + D[j] / 40)) { bad = true; break; } } if (!bad || e - i < 2) R.push([i, e]); else { const h = (i + e) >> 1; rows(i, h, most, tol, R); rows(h, e, most, tol, R); } return R; };
+    for (let i0 = 0; i0 < N; i0 += 8) {
+      const i1 = Math.min(N, i0 + 8), half = rows(i0, i1, 2, 0.06, []), few = rows(i0, i1, 4, 0.14, []);
+      for (const [j0, j1] of right ? [[0, 6], [6, 8], [8, 10], [10, 13]] : [[0, 6], [6, 9], [9, 11], [11, 13]]) {
+        const I = [], tri = (I, a, b, c) => (right ? I.push(a, c, b) : I.push(a, b, c)), quads = (I, i, e, a) => { for (let j = a; j < j1; j++) { const q = base + i * n + j, r = base + e * n + j; tri(I, q, r, q + 1); tri(I, r, r + 1, q + 1); } }, thin = (R) => { const I = []; for (const [i, e] of R) quads(I, i, e, j0); return I; };
+        for (let i = i0; i < i1; i++) { if (!j0) { for (const [a, b] of [[base + i * n, mid + i * 3], [mid + i * 3, base + (i + 1) * n]]) for (let j = 0; j < 2; j++) { tri(I, a + j, b + j, a + j + 1); tri(I, b + j, b + j + 1, a + j + 1); } const q = base + i * n + 2, r = q + n, h = mid + i * 3 + 2; tri(I, q, h, q + 1); tri(I, h, r + 1, q + 1); tri(I, h, r, r + 1); } quads(I, i, i + 1, j0 || 3); }
+        const x = (i) => P[(base + i * n) * 3], z = (j) => P[(base + j) * 3 + 2]; out.push({ a: x(i0), b: x(i1), c: Math.min(z(j0), z(j1)), d: Math.max(z(j0), z(j1)), by: x(i0), lv: 0, I, less: [[50, thin(half)], [100, thin(few)]], at });
+      }
+    }
+  } return out;
+}
+
 // ---- solid things of our own: rock and tea --------------------------------------------------------------------------------------
 // lt: share of the sun, weight of the second picture (tea: age of the leaves), brightness, not used
 const SOLID_V = /* glsl */`
@@ -60,17 +106,20 @@ void main() {
 }`;
 
 // Collects triangles in stretches along the trail: one mesh per stretch, drawn only while it is near. fine: up to this many metres the finer of two forms is shown (lv 1: finer, 2: coarser, 0: one form for both)
+const HALF = 100;
 export class Heap {
-  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240, fine = 0, fade = false } = {}) { Object.assign(this, { world, material, order, part, name, reach, fine, fade }); this.L = new Map(); this.tris = 0; }
-  bin(x, lv = 0) { const k = Math.floor(x / this.part), key = k * 4 + lv; let b = this.L.get(key); if (!b) this.L.set(key, b = { lv, at: k * this.part, P: [], T: [], C: [], I: [], xa: 1e9, xb: -1e9 }); return b; }
-  // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners
-  grid(ni, nj, at, x = null, lv = 0) {
-    const G = []; let xm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); } const b = this.bin(x ?? xm, lv), n = b.P.length / 3;
-    for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); }
-    const none = (k) => this.fade && G[k][6] > 0.985; for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k; if (none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); } return this;
+  constructor(world, material, { order = 3, part = 60, name = 'heap', reach = 240, fine = 0, fade = false, mirror = false } = {}) { Object.assign(this, { world, material, order, part, name, reach, fine, fade, mirror }); this.L = new Map(); this.tris = 0; }
+  bin(x, lv = 0, z = 0) { const k = Math.floor(x / this.part), key = (k * 64 + Math.round(z / 12) + 32) * 4 + lv; let b = this.L.get(key); if (!b) this.L.set(key, b = { lv, at: k * this.part, P: [], T: [], C: [], I: [], J: [], xa: 1e9, xb: -1e9, za: 1e9, zb: -1e9 }); return b; }
+  // P(i, j) → [x, y, z, u, v, sun, weight, light] for a grid of ni × nj corners. half: from HALF metres on only every second row of corners is used
+  grid(ni, nj, at, x = null, lv = 0, half = false) {
+    const G = []; let xm = 0, zm = 0; for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const p = at(i, j); G.push(p); xm += p[0] / (ni * nj); zm += p[2] / (ni * nj); } const b = this.bin(x ?? xm, lv, zm), n = b.P.length / 3;
+    for (const p of G) { b.P.push(p[0], p[1], p[2]); b.T.push(p[3], p[4]); b.C.push(p[5], p[6], p[7], 0); b.xa = Math.min(b.xa, p[0]); b.xb = Math.max(b.xb, p[0]); b.za = Math.min(b.za, p[2]); b.zb = Math.max(b.zb, p[2]); }
+    const none = (k) => this.fade && G[k][6] > 0.985; for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k; if (none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.I.push(q, q + nj, q + 1, q + nj, q + nj + 1, q + 1); }
+    for (let i = 0; i < ni - 1;) { const e = half ? Math.min(ni - 1, i + (ni - 1 - i === 3 ? 1 : 2)) : i + 1; for (let j = 0; j < nj - 1; j++) { const k = i * nj + j, q = n + k, r = n + e * nj + j; if (!half && none(k) && none(k + 1) && none(k + nj) && none(k + nj + 1)) continue; b.J.push(q, r, q + 1, r, r + 1, q + 1); } i = e; } return this;
   }
   build() {
-    for (const lv of [0, 1, 2]) { const L = [...this.L.values()].filter((b) => b.lv === lv && b.I.length).sort((p, q) => p.at - q.at); if (!L.length) continue; for (const b of L) this.tris += b.I.length / 3; const near = lv === 1, far = lv === 2, m = along(this.world, this.name, this.material, this.order, L.map((b) => ({ a: b.xa, b: b.xb, I: b.I, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })), { back: 6, behind: 70, reach: this.reach, ...(near && { reach: this.fine, by: L.map((b) => b.at) }), ...(far && { from: this.fine, by: L.map((b) => b.at) }) }); if (far) m.userData.span = m.userData.reach; /* what the mirror shows */ } this.L.clear(); return this;
+    const L = [...this.L.values()].filter((b) => b.I.length).map((b) => ({ a: b.xa, b: b.xb, c: b.za, d: b.zb, by: b.at, lv: b.lv, I: b.I, less: b.J.length < b.I.length ? [[HALF, b.J]] : null, at: { position: [b.P, 3], uv: [b.T, 2], lt: [b.C, 4] } })); for (const p of L) this.tris += p.I.length / 3;
+    if (L.length) sight(this.world, this.name, this.material, this.order, L, { reach: this.reach, fine: this.fine, mirror: this.mirror }); this.L.clear(); return this;
   }
 }
 export function solid(world, a, b, sa, sb, { fade = false } = {}) {
@@ -83,7 +132,7 @@ export const crag = (u, v, seed = 1) => { const f = (k, s, t, o) => { const [p, 
 
 // A wall of rock along a path [[x, z] …] on the ground; what is seen lies on its right hand when walking along it. y0, y1: (x, z, s) → foot and top.
 // back: how far the top leans back for every metre of height, cap: metres of moss and grass that lie on the top behind the edge, sill(x, z): the height where they end (the ground there)
-export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0, cap = 1.4, sill = null, lift = null } = {}) {
+export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16, du = 0.85, dv = 0.8, moss = 0.42, dark = null, bright = 1, soft = 0, cap = 1.4, sill = null, lift = null, lv = 0 } = {}) {
   const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], ni = Math.max(2, Math.round(len / du) + 1), sun = heap.world.sun;
   const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])), a = path[k - 1], b = path[k]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; }, dir = (s) => { const a = pos(Math.max(0, s - 1.6)), b = pos(Math.min(len, s + 1.6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
   const col = []; let hmax = 0; for (let i = 0; i < ni; i++) { const s = len * i / (ni - 1), [x, z] = pos(s), [nx, nz] = dir(s), a = y0(x, z, s), b = Math.max(a + 0.4, y1(x, z, s)); hmax = Math.max(hmax, b - a); col.push([s, x, z, nx, nz, a, b]); }
@@ -97,24 +146,27 @@ export function cliff(heap, path, { y0, y1, seed = 1, rough = 0.62, back = 0.16,
     const p = at(i, j), a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), [s, , , nx, nz, y0_] = col[i]; A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(d[0] - c[0], d[1] - c[1], d[2] - c[2]); N.crossVectors(B, A).normalize(); if (N.x * nx + N.z * nz < 0 && Math.abs(N.y) < 0.95) N.negate(); if (N.y < 0 && j >= nf - 1) N.negate();
     const l = N.dot(sun), o = D[i * nj + j], m = (D[Math.max(0, i - 1) * nj + j] + D[Math.min(ni - 1, i + 1) * nj + j] + D[i * nj + Math.max(0, j - 1)] + D[i * nj + Math.min(nj - 1, j + 1)]) / 4, h = p[1] - y0_, top = j >= nf, ao = top ? 1 : clamp(0.92 + 0.8 * (o - m), 0.45, 1.25) * lerp(0.55, 1, smoothstep(0, 2.6, h)), g = top ? 1 : smoothstep(0.30, 0.72, N.y + moss - 0.35 + 0.30 * noise2(s / 1.9, p[1] / 1.5, seed + 9)) * smoothstep(0, 1.5, h) * 0.9 + 0.05, wet = dark ? dark(p[0], p[1], p[2], s) : 0;
     return [p[0], p[1], p[2], s + 0.3 * Math.min(p[1], col[i][6]), R[i * nj + j], smoothstep(-0.10, 0.45, l), g, (0.62 + 0.62 * clamp01(l)) * ao * lerp(bright, 0.92, smoothstep(0.35, 0.75, g)) * (1 - 0.45 * wet)];
-  }); return heap;
+  }, pos(len / 2)[0], lv); return heap;
 }
 
-// A wall of dry stones along points [[x, z] …], its foot in the ground. h: how high above the ground (or level(x, z): the height of its top), w: how thick, moss: how much grows on its top
+// A wall of dry stones along points [[x, z] …], its foot in the ground. h: how high above the ground (or level(x, z): the height of its top), w: how thick, moss: how much grows on its top.
+// At both ends it goes down to the ground within a metre, stone by stone, as a wall does where nobody has put the fallen ones back
 export function wall(heap, path, { ground, h = 0.7, level = null, w = 0.44, seed = 1, moss = 0.6, step = 0.7 } = {}) {
-  const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], n = Math.max(3, Math.round(len / step) + 1), sun = heap.world.sun; if (len < 0.8) return;
+  const S = [0]; for (let i = 1; i < path.length; i++) S.push(S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])); const len = S[S.length - 1], sun = heap.world.sun; if (len < 0.8) return;
+  const m = Math.min(1.15, len * 0.4), END = [0, 0.16, 0.48, 1].map((q) => q * m), k = Math.max(1, Math.round((len - 2 * m) / step)), at = [...END, ...Array.from({ length: k - 1 }, (_, i) => m + (len - 2 * m) * (i + 1) / k), ...END.map((q) => len - q).reverse()], n = at.length;
   const pos = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const f = clamp01((s - S[k - 1]) / (S[k] - S[k - 1])); return [lerp(path[k - 1][0], path[k][0], f), lerp(path[k - 1][1], path[k][1], f)]; };
   // side (-1 … 1 across the wall), share of the height, normal: across, up
   const RING = [[-1.10, 0, -1, 0.05], [-1, 0.45, -1, 0.08], [-0.94, 0.94, -0.8, 0.5], [-0.42, 1.04, -0.15, 1], [0.42, 1.04, 0.15, 1], [0.94, 0.94, 0.8, 0.5], [1, 0.45, 1, 0.08], [1.10, 0, 1, 0.05]], N = V3();
   heap.grid(n, RING.length, (i, j) => {
-    const s = len * i / (n - 1), [x, z] = pos(s), a = pos(Math.max(0, s - 0.5)), b = pos(Math.min(len, s + 0.5)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, end = i === 0 || i === n - 1 ? 0.25 : 1, [sd, up, na, nu] = RING[j], jag = noise2(s / 0.55 + seed * 9, j * 0.7, 31), o = sd * w / 2 * end * (1 + 0.10 * jag), X = x + nx * o, Z = z + nz * o, g = ground(X, Z), top = level ? level(x, z) : ground(x, z) + h, y = up ? lerp(g, top + 0.05 * jag + 0.05 * noise2(s / 2.1, seed, 33), up) : Math.min(g, top - 0.1) - 0.25;
-    N.set(nx * na, nu, nz * na).normalize(); const d = N.dot(sun), across = [0, 0.4, 0.85, 1.05, 1.4, 1.6, 2.05, 2.45][j] * Math.max(0.6, h);
-    return [X, y, Z, s + 0.37 * seed, across, smoothstep(-0.05, 0.5, d), clamp01((up > 0.9 ? 0.10 + moss * 0.34 : 0.02 + 0.16 * moss * up) + 0.50 * noise2(s / 1.9, seed * 2.1, 35)), (0.92 + 0.46 * clamp01(d)) * (up < 0.1 ? 0.5 : 1) * (0.96 + 0.10 * jag)];
+    const s = at[i], e = Math.min(s, len - s), out = i === 0 ? -1 : i === n - 1 ? 1 : i === 1 ? -0.8 : i === n - 2 ? 0.8 : 0, [x, z] = pos(s), a = pos(Math.max(0, s - 0.5)), b = pos(Math.min(len, s + 0.5)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, [sd, up, na, nu] = RING[j], jag = noise2(s / 0.55 + seed * 9, j * 0.7, 31);
+    const low = i === 0 || i === n - 1 ? 0 : clamp01(lerp(0.40, 1.02, e / m) + 0.09 * noise2(s * 3.1, seed * 1.3, 37)), wide = i === 0 || i === n - 1 ? 0.62 : 1, o = sd * w / 2 * wide * (1 + 0.10 * jag), X = x + nx * o, Z = z + nz * o, g = ground(X, Z), full = level ? level(x, z) : ground(x, z) + h, top = lerp(Math.min(g, full) - 0.04, full, low), y = up ? lerp(g, top + (0.05 * jag + 0.05 * noise2(s / 2.1, seed, 33)) * low, up) : Math.min(g, top - 0.1) - 0.25;
+    N.set(nx * na, nu, nz * na); if (out) N.addScaledVector(V3(nz * out, 0, -nx * out), 1.1); N.normalize(); const d = N.dot(sun), H = Math.max(0.6, h), across = (j < 3 ? [0, 0.4, 0.85][j] * low : j < 5 ? 0.85 * low + [0.2, 0.55][j - 3] : 0.85 * low + 0.75 + [0, 0.45, 0.85][j - 5] * low) * H;
+    return [X, y, Z, s + 0.37 * seed, across, smoothstep(-0.05, 0.5, d), clamp01((up > 0.9 ? 0.10 + moss * 0.34 : 0.02 + 0.16 * moss * up) + 0.50 * noise2(s / 1.9, seed * 2.1, 35) + (e < m * 0.6 ? 0.12 : 0)), (0.92 + 0.46 * clamp01(d)) * (up < 0.1 ? 0.5 : 1) * (0.96 + 0.10 * jag)];
   }); return heap;
 }
 
 // A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion with a flat, bumpy top, trimmed at the sides. ground(x, z) for the feet
-export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0 } = {}) {
+export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0, x: where = null /* its place along the trail: the same for the finer and the coarser form */ } = {}) {
   const n = pts.length; if (n < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[n - 1];
   heap.grid(n, k, (i, j) => {
     const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, s = S[i], f = j / (k - 1) * 2 - 1, end = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / 1.1)) ** 2)), X = p[0] + 31 * seed;
@@ -122,7 +174,7 @@ export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = 
     const foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.62 * (0.94 + 0.06 * R), x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.5 ? ground(x, z) : p[1], y = foot ? Math.min(g, p[1]) - 0.15 : lerp(p[1], g, 0.55) + h * Math.max(0.05, c) ** 0.48 * R;
     const N = V3(nx * sn, Math.max(0.05, c) * 1.25, nz * sn).normalize(), q = N.dot(sun), crown = smoothstep(0.10, 0.80, c);
     return [x, y, z, s, f * 0.95, smoothstep(-0.05, 0.45, q) * smoothstep(-0.05, 0.45, c), clamp01(age + 0.35 * big + 0.22 * lump + 0.30 * (crown - 0.6)), foot ? 0.16 : (0.36 + 0.72 * crown) * (0.96 + 0.09 * lump - 0.18 * gap)];
-  }, null, lv);
+  }, where, lv, lv !== 1);
 }
 
 // ---- water -------------------------------------------------------------------------------------------------------------------------
@@ -166,11 +218,17 @@ export class Water {
     this.stream = new THREE.ShaderMaterial({ ...o, name: 'stream', fragmentShader: STREAM_F, uniforms: { ...U, map, bed: { value: world.tiles.texture('bed') }, uDeep: c(deep), uSkyLow: c(low), uSkyHigh: c(high) } }); this.fall = new THREE.ShaderMaterial({ ...o, name: 'fall', fragmentShader: FALL_F, uniforms: { ...U, map } }); this.items = [];
   }
   _add(R, material, order) { const p = ribbon(R); this.items.push([material, order, p]); this.tris += p.I.length / 3; }
-  build() { const M = new Map(); for (const [m, o, p] of this.items) { const k = m.name + o; if (!M.has(k)) M.set(k, [m, o, []]); M.get(k)[2].push(p); } for (const [m, o, L] of M.values()) along(this.world, m.name, m, o, L.sort((p, q) => p.a - q.a), { back: 4, behind: 60, reach: 210 }); this.items = []; return this; }
+  // (streams in one mesh and falls in one. Where two veils hang one before the other, that with the higher order comes later in the common list)
+  build() {
+    for (const m of [this.stream, this.fall]) {
+      const I = this.items.filter((q) => q[0] === m); if (!I.length) continue; const L = []; for (const [, o, p] of I.sort((p, q) => p[2].a - q[2].a)) { const l = L[L.length - 1]; if (m === this.fall && l && p.a < l.b) { l.b = Math.max(l.b, p.b); l.P.push([o, p]); } else L.push({ a: p.a, b: p.b, P: [[o, p]] }); }
+      along(this.world, m.name, m, m === this.fall ? 62 : 60, L.map(({ a, b, P }) => { const at = {}, J = []; let v = 0; P.sort((p, q) => p[0] - q[0]); for (const k in P[0][1].at) at[k] = [P.flatMap(([, p]) => Array.from(p.at[k][0])), P[0][1].at[k][1]]; for (const [, p] of P) { for (const i of p.I) J.push(i + v); v += p.at[Object.keys(p.at)[0]][0].length / p.at[Object.keys(p.at)[0]][1]; } return { a, b, I: J, at }; }), { back: 4, behind: 60, reach: 210 });
+    } this.items = []; return this;
+  }
   // A stream along points { x, y, z, w (width), v (metres per second), foam, light }. level: 0 = all corners across as high as the middle
-  run(pts, { nj = 5, edge = 1, order = 61, u0 = 0, over = null } = {}) {
+  run(pts, { nj = 5, edge = 1, order = 61, u0 = 0, over = null, look = null /* (x, z, place across) → what is added to foam and to shallowness, factor for the light */ } = {}) {
     let t = 0; const n = pts.length, L = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; if (i) t += Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) / (0.5 * (p.v + a.v)); return { ...p, t, nx: -dz / l, nz: dx / l }; });
-    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2, X = p.x + p.nx * o, Z = p.z + p.nz * o, y = p.y - 0.05 * f * f; return [X, over ? Math.max(y, over(X, Z)) : y, Z, u0 + o, p.t, f, p.foam ?? 0.3, p.light ?? 1, edge + (p.flat ?? 0)]; } }], this.stream, order);
+    return this._add([{ ni: n, nj, at: (i, j) => { const p = L[i], f = j / (nj - 1) * 2 - 1, o = f * p.w / 2, X = p.x + p.nx * o, Z = p.z + p.nz * o, y = p.y - 0.05 * f * f; const q = look ? look(X, Z, f) : [0, 1, 0]; return [X, over ? Math.max(y, over(X, Z)) : y, Z, u0 + o, p.t, f, (p.foam ?? 0.3) + q[0], (p.light ?? 1) * q[1], edge + Math.max(0, (p.flat ?? 0) + q[2])]; } }], this.stream, order);
   }
   // A sheet that falls from the line a → b ([x, y, z] of its ends) for h metres, thrown forward by `out` along the direction n = [x, z]
   drop(a, b, h, { n = [-1, 0], out = 1.6, v0 = 2.0, g = 9.8, close = 0.8, light = 1, wide = 1.12, ni = 14, nj = 9, order = 63, steps = null } = {}) {
