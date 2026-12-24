@@ -11,29 +11,37 @@ import { smoothstep, noise2, lerp, clamp, clamp01 } from '../core/math.js';
 const VS = /* glsl */`
 attribute vec4 vl; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 #ifdef PATCH
-  attribute float vp; varying mediump float vPa;
+  attribute float vp; varying mediump vec2 vPa;      // where it is dry or lush; how much the larger picture shows: from afar the blades melt into one colour, and what is left of a meadow are its tussocks
 #endif
 ${FOG_V}
 ${SHADOW_V}
 void main() {
   #ifdef PATCH
-    vPa = vp;
+    vPa = vec2( vp, ( 1.0 - vl.w ) * mix( 0.44, 4.4, vl.y * smoothstep( 12.0, 42.0, distance( position, cameraPosition ) ) ) );
   #endif
   vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
 uniform mediump sampler2D ta, tb; uniform mediump float uEarth; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
 #ifdef PATCH
-  uniform mediump vec3 uPA, uPB; varying mediump float vPa;
+  uniform mediump vec3 uPA, uPB; varying mediump vec2 vPa;
 #endif
 ${SHADOW_F}
 ${MOOD}
 void main() {
   mediump vec4 a = texture2D( ta, vUv * uS.x, - 0.35 ), b = texture2D( tb, vUv * uS.y, - 0.35 ); mediump float w = smoothstep( -0.22, 0.22, vLt.y - 0.5 + ( b.a - a.a ) * 0.5 ); a.rgb *= mix( uTA, uRA, vLt.w ); b.rgb *= mix( uTB, uRB, vLt.w );
   // the same picture once more, much larger and turned, breaks up the repetition
-  mediump float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; mediump vec4 t = mix( a, b, w ); t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
   #ifdef PATCH
+    #define BIG 0.078
+  #else
+    #define BIG 0.137
+  #endif
+  mediump float big = texture2D( ta, vUv.yx * uS.x * BIG ).a; mediump vec4 t = mix( a, b, w );
+  #ifndef PATCH
+    t.rgb *= mix( 0.78 + 0.44 * big, 1.0, vLt.w );
+  #else
+    big = ( big - 0.5 ) * vPa.y; t.rgb *= 1.0 + big;
     // a real meadow has many colours: dry islands and lush hollows, with an edge as ragged as the grass
-    t.rgb *= mix( mix( uPA, uPB, smoothstep( 0.1, 0.9, vPa + ( t.a - 0.5 ) * 3.0 ) ), vec3( 1.0 ), vLt.w );
+    t.rgb *= mix( mix( uPA, uPB, smoothstep( 0.1, 0.9, vPa.x + ( t.a - 0.5 ) * 3.0 + 2.4 * big ) ), vec3( 1.0 ), vLt.w );
   #endif
   // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)
   mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 * ( 1.0 - uEarth ) );
