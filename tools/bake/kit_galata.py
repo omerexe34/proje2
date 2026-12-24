@@ -2162,7 +2162,7 @@ def cinema_art(w=360, h=520):
 
 
 ROOFS = {'roof_terrace_7': (roof_terrace_7, 1024, 2048), 'roof_terrace_11': (roof_terrace_11, 1024, 2048), 'roof_gable_8': (roof_gable_8, 1024, 2048), 'roof_step_9': (roof_step_9, 1024, 2048), 'roof_dome_bath': (roof_dome_bath, 1024, 2048), 'roof_neon_10': (roof_neon_10, 1024, 2048), 'roof_tin_6': (roof_tin_6, 1024, 2048)}
-HOUSES = {'house_a_night': (house_a_night, 1024, 2048), 'house_b_night': (house_b_night, 1024, 2048), 'galata_a': (galata_a, 1024, 2048), 'galata_b': (galata_b, 1024, 2048), 'galata_c': (galata_c, 1024, 2048), 'galata_d': (galata_d, 1024, 2048), 'galata_e': (galata_e, 1024, 2048), 'galata_f': (galata_f, 1024, 2048), 'galata_g': (galata_g, 1024, 2048)}
+HOUSES = {'house_a_night': (house_a_night, 1024, 2048), 'house_b_night': (house_b_night, 1024, 2048), 'galata_a': (galata_a, 1024, 2048), 'galata_b': (galata_b, 1024, 2048), 'galata_c': (galata_c, 1024, 2048), 'galata_d': (galata_d, 1024, 2048), 'galata_e': (galata_e, 1024, 1536), 'galata_f': (galata_f, 1024, 1536), 'galata_g': (galata_g, 1024, 1536)}
 # where a sign may hang on a house: along the front, height of its lower edge, room above that
 HOOKS = {'galata_a': [[0.22, 8.55, 2.8]], 'galata_b': [[9.26, 8.65, 3.6], [9.26, 5.1, 3.1]], 'galata_c': [[6.55, 8.3, 3.1]], 'galata_d': [[2.70, 7.75, 3.6]], 'galata_e': [[6.70, 5.35, 2.0]], 'galata_f': [[4.78, 5.9, 3.55]], 'house_a_night': [[5.42, 5.3, 3.55]], 'house_b_night': [[4.52, 6.2, 3.6]]}
 

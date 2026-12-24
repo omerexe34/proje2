@@ -1,7 +1,8 @@
 """Doubled faces no longer flicker: where two faces of a finished kit lie in one plane, look the same way and show different pictures (flicker.py), the smaller patch is lifted by a millimetre, so that it always lies on top.
 Only positions change, in place: lists, pictures, sizes and the numbers of all points stay, so skin.bin and trim.bin still fit (simple.bin has to be made again).
   python tools/bake/unfight.py kit_liman [kit_…] [models=a,b] [min=6: smallest weight, area in cm² × difference] [lift=1.0 mm] [near=0.4 mm] [n=60000] [out=folder] [dry=1]
-near=3 lift=5: also faces up to 3 mm in front of each other (a letter board on its frame), which flicker from 40 m on: the front one is moved until there are 5 mm between them."""
+near=3 lift=5: also faces up to 3 mm in front of each other (a letter board on its frame), which flicker from 40 m on: the front one is moved until there are 5 mm between them.
+What lies in one plane with something at least three times as bright and is nearly black itself was covered while the light was computed (the lap of a tin sheet): it goes behind instead."""
 import io, json, multiprocessing, os, struct, sys, time
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1'); os.environ.setdefault('OMP_NUM_THREADS', '1')          # (one model per core)
 import numpy as np
@@ -65,7 +66,7 @@ def lift(F, name, parts, seen, least, step, n, seed=1):
     for k, (M, pa, I, uv, g) in enumerate(parts): r, f = F.raw(pa); P = (r.astype(np.float64) * f) @ M[:3, :3].T + M[:3, 3]; P = np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1); V.append(P); I0.append(I + at); T.append(P[I]); U.append(uv); W.append(np.full(len(I), k)); at += len(P)
     base = np.cumsum([0] + [len(v) for v in V]); V, I0, T, U, W = (np.concatenate(q) for q in (V, I0, T, U, W)); ok = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2 > 1e-7; I0, T, U, W = I0[ok], T[ok], U[ok], W[ok]; x, w, N, a, b = overlaps(T, NEAR, n, seed)
     if not len(x): return 0, 0
-    E = eyes(seen, name, T); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; v = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a, b = x[v], a[v], b[v]; g = [p[4] for p in parts]; s = np.abs(colour(x, T[a], U[a], g, W[a]) - colour(x, T[b], U[b], g, W[b])).mean(1) * w * 1e4 / 2
+    E = eyes(seen, name, T); eye = E[np.linalg.norm(E - x.mean(0), axis=1).argsort()[:24]]; v = ((eye[:, None] - x[None]) * N[a][None]).sum(2).max(0) > .05; x, a, b = x[v], a[v], b[v]; g = [p[4] for p in parts]; ca, cb = colour(x, T[a], U[a], g, W[a]), colour(x, T[b], U[b], g, W[b]); s = np.abs(ca - cb).mean(1) * w * 1e4 / 2; lum = {}          # (lum: how bright both are where they touch, and how many places)
     if s.sum() < least: return s.sum(), 0
     # patches: faces in one plane that hang together
     area = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2; d = (N * T[:, 0]).sum(1); up = np.arange(len(T)); at_ = {}
@@ -81,12 +82,16 @@ def lift(F, name, parts, seen, least, step, n, seed=1):
                 if o == i: break
                 if N[i] @ N[o] > .9995 and abs(N[o] @ T[i, 0] - d[o]) < .0004 and abs(N[o] @ T[i, 1] - d[o]) < .0004 and abs(N[o] @ T[i, 2] - d[o]) < .0004: up[top(i)] = top(o); break
     P = np.array([top(i) for i in range(len(T))]); size = np.bincount(P, area, len(T)); pair = {}; front = {}; gap = ((x - T[b, 0]) * N[b]).sum(1)          # (gap: so far lies face a in front of face b)
-    for i, j, q, h in zip(P[a], P[b], s, gap):
+    for i, j, q, h, p, r in zip(P[a], P[b], s, gap, ca.mean(1), cb.mean(1)):
+        L = lum.setdefault((min(i, j), max(i, j)), [0., 0., 0]); L[int(i > j)] += p; L[int(i < j)] += r; L[2] += 1
         if i != j and abs(h) >= .0004: k = (j, i) if h > 0 else (i, j); front[k] = [front.get(k, (0, 0))[0] + q, max(front.get(k, (0, 0))[1], step / 1000 - abs(h))]; continue          # (the one behind, the one in front) → weight, way to go
         if i != j: k = (i, j) if (size[i], i) > (size[j], j) else (j, i); pair[k] = pair.get(k, 0) + q          # (big one, small one)
     level = {}
     for (big, small), q in sorted(pair.items(), key=lambda e: -size[e[0][0]]):
-        if q >= .5: level[small] = max(level.get(small, 0), min(level.get(big, 0) + 1, 4))
+        if q < .5: continue
+        L = lum[min(big, small), max(big, small)]; m, o = L[int(small > big)] / L[2], L[int(small < big)] / L[2]
+        if m < .10 and m < .33 * o: level[small] = -1; continue          # (covered while baking: behind)
+        level[small] = max(level.get(small, 0), min(max(level.get(big, 0), 0) + 1, 4))
     far = {p: l * step / 1000 for p, l in level.items()}
     for (_, p), (q, way) in front.items():
         if q >= .5 and way > .0002: far[p] = max(far.get(p, 0), way)

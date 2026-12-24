@@ -5,7 +5,7 @@
 // tools/bake/kapadokya_tiles.py; tracks, ruts and layers on the lane: tools/bake/kapadokya_ground.py, painted into the light strip)
 import * as THREE from 'three';
 import { hill } from '../hill.js';
-import { borders, crests, lips } from '../lips.js';
+import { borders, crests, lips, brinks } from '../lips.js';
 import { Balloons, Flock, mist, rays } from '../balloons.js';
 import { DEG, smoothstep, noise2, lerp, clamp, clamp01, rng } from '../../core/math.js';
 
@@ -25,8 +25,8 @@ const c3 = (h) => new THREE.Color(h);
 // the steps of the lane without stairs: [x, height of the upper side, drop]
 const steps = (T) => { const L = T.line, o = []; if (L) for (let i = 1; i < L.n; i++) if (!L.step[i] && !L.step[i - 1] && Math.abs(L.x[i + 1] - L.x[i]) < 0.02 && L.y[i] - L.y[i + 1] > 0.05) o.push([L.x[i], L.y[i], L.y[i] - L.y[i + 1]]); return o; };
 // Worn edges (lips.js): slabs and living rock wander further into the grass than ash does; under the ash the rock comes out
-const EDGE = { much: (sec) => (sec === SECTION.ash ? 0.4 : 0.62), border: (sec) => sec === SECTION.rock || sec === SECTION.slab || sec === SECTION.ash, bare: 'rockfloor', stone: (sec) => (sec === SECTION.slab ? 'slab' : 'rockfloor') };
-const wear = (...a) => { borders(...a, EDGE); crests(...a, EDGE); lips(...a, EDGE); };
+const EDGE = { much: (sec) => (sec === SECTION.ash ? 0.4 : 0.62), border: (sec) => sec === SECTION.rock || sec === SECTION.slab || sec === SECTION.ash, bare: 'rockfloor', hard: (sec) => sec === SECTION.rock || sec === SECTION.slab || sec === SECTION.cave, stone: (sec) => (sec === SECTION.slab ? 'slab' : 'rockfloor') };
+const wear = (...a) => { borders(...a, EDGE); crests(...a, EDGE); lips(...a, EDGE); brinks(...a, EDGE); };
 
 export default {
   id: 'kapadokya', kind: 'city', look: 'kapadokya', surface: 'dirt', cam: { pitch: 5, up: 1.75, dist: 8.8 }, reach: 150, near: 22, see: 1000, skyArea: [-36, 150, -28, 52, [[60, 0.37], [110, 0.84]], [[-10, 0.16], [20, 0.75]]],
@@ -46,6 +46,7 @@ export default {
     const lips = (n) => T.features.filter((f) => f.kind && f.lipX > zone(n).x0 && f.lipX < zone(n).x1).map((f) => f.lipX), F = T.finishX;
     for (const k of 'abcd') { const M = K.get('balloon_' + k), f = K.get('balloon_' + k + '_far'); if (M && f) M.far = f.parts; } { const V = K.get('vine_row'), f = K.get('vine_row_far'); if (V && f) { V.far = V.mini = f.parts; V.card = 1.3; } } for (const n of K.like('grass_dry_b', 'thistle')) K.get(n).unseen = true; /* (in the small mirror one kind of grass is enough) */          // simple versions made by hand, before anything is placed
     w.placer.max = 300; const sun = mark('light')?.x ?? 1e9, tun = mark('tunnel');
+    for (const n of K.like('cave_house', 'cone_house')) K.get(n).peak = true;          // (their pictures for afar: kits.js)
     K.cards(K.like('poplar', 'apricot', 'wild_pear')); for (const [n, d] of [['grass_dry', 41], ['thistle', 40], ['dry_bush', 80], ['tuff_stones_b', 58], ['basalt_block', 70], ['rope_fence', 90], ['pot_', 60], ['cone_small', 110], ['tuff_stones_a', 95], ['bulbs_cross', 85], ['laundry_cross', 95], ['bunting_cross', 100]]) for (const k of K.like(n)) K.get(k).until = d;      // metres; small things further away are lost in the ground
     for (const n of K.like('grass_dry_a', 'thistle', 'dry_bush', 'tuff_stones', 'basalt', 'cone_small', 'pot_', 'rope_fence', 'grape_crates', 'pumpkins', 'floor_table', 'carpet_rack', 'big_jars', 'pottery', 'ladder', 'lantern', 'signpost', 'gate_pole', 'bulbs_cross', 'laundry_cross')) K.get(n).unseen = true;          // in the mirror nobody misses the small things
 
@@ -56,7 +57,7 @@ export default {
     const cut = (x) => smoothstep(cg0 - 1, cg0 + 5, x) * smoothstep(cg1 + 2, cg1 - 4, x), notch = (x) => { let k = 1; for (const [g, l] of gaps) k = Math.min(k, smoothstep(l / 2 - 0.4, l / 2 + 2, Math.abs(x - g - l / 2))); return k; };
     const away = (x, d, o, b) => { const k = smoothstep(1.5, 8, d); return 0.04 + lerp(0.10, 0.20, o) * d + o * (0.0125 * Math.max(0, d - 4) ** 1.78) + k * (0.7 * bumps(x + 90, d) + b * smoothstep(4, 16, d) * 2.6 * (rib(x + 0.3 * d) - 0.5) + smoothstep(12, 45, d) * 3.5 * big(x + 60, d)); };
     const g = hill(w, {
-      a: 'forestfloor', b: 'meadow', bank: 'earthwall', tintBank: [1.04, 0.97, 0.89], tintA: '#e0d5b6', tintB: '#fff8f0', rimA: [1, 1, 1], rimB: [1, 1, 1], beyond: 330, part: 30, whole: true,
+      a: 'forestfloor', b: 'meadow', bank: 'earthwall', turf: 'forestfloor', tintBank: [1.04, 0.97, 0.89], tintA: '#e0d5b6', tintB: '#fff8f0', rimA: [1, 1, 1], rimB: [1, 1, 1], beyond: 330, part: 30, whole: true,
       up: (x, d) => { const [, b, s, c, bank, fall] = way(x), k = smoothstep(1, 8, d), up = bank * Math.max(0.12, 0.75 + 0.6 * noise2(x / 6, 1.7, 8) + 0.55 * noise2(x / 1.7, 4.1, 9)) + 0.12 * smoothstep(0, 0.6, d + 0.25) + s * d * smoothstep(0, 3, d) + c * smoothstep(5.5, 12, d + 1.4 * bumps(x, 9)) * (0.8 + 0.35 * big(x, 5)) + k * (0.8 * bumps(x, d) + smoothstep(10, 40, d) * 5 * big(x, d)); return lerp(up, -away(x + 300, d, 1, b), fall) + cut(x) * 8.5 * smoothstep(4.2, 7.8, d); },          // (the steep part lies behind the first row of rock)
       down: (x, d) => { const [o, b] = way(x), c = cut(x); return away(x, d, o, b) - (c ? c * notch(x) * (4.6 + 1.4 * bumps(x, 3)) * smoothstep(1.8, 8.5, d) * smoothstep(36, 18, d) : 0); },
       mix: (x, z) => { const [o, b] = way(x), d = z < 0 ? -z - 4.6 : z - 2.1; return clamp01(b * 1.05 * smoothstep(0.5, 3.5, d) + (z > 0 ? 0.45 * o * smoothstep(5, 14, d) : 0) + 0.42 * noise2(x / 10, z / 8, 21) - 0.12); },
