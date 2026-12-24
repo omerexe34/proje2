@@ -43,7 +43,7 @@ def finished(g, name):
     q = arrays(load(os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb')), name); v = q['V'].astype(float); w = np.zeros((len(v), len(BONES))); np.add.at(w, (np.arange(len(v))[:, None], q['J'].astype(int)), q['W'].astype(float)); return v, w / w.sum(1, keepdims=True), q['T'].astype(int)
 
 
-def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, .050), (3, 90, .030), (2, 40, .018)), cover=.020, hold=(.085, -.020), fall=.004, tuck=.050, waist=(.90, .70), pit=(.60, .48, .95), low=True, ribs=(.29, .45), twin=True, log=print):
+def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, .050), (3, 90, .030), (2, 40, .018)), cover=.020, hold=(.085, -.020), fall=.004, tuck=.050, waist=(.90, .70), pit=(.60, .48, .95), low=True, ribs=(.29, .45), twin=True, lie=.007, log=print):
     """X, W: cloth at rest and its weights (fine net). Returns both anew."""
     import rider_a_native as NV
     J, E, F, b = g.base(); s = b.s; m = tp.m; M = fk(J, stance); P0 = f.C @ m.V; body = (f.C @ (np.nan_to_num(m.key('kind')) == 0).astype(float)) > .6; a = np.abs(np.arctan2(P0[:, 1], -(P0[:, 0] / s + .012) * s)); z = (P0[:, 2] - b.h[2]) / s; most = neighbours(f.Q, f.n)
@@ -118,7 +118,26 @@ def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, 
     for r in range(2):
         n1 = quad_normals(Y, f.Q); rough = step(.93, .80, (n1 * unit(sm(n1, 60))).sum(1)) * step(.27, .19, z) * body; log('hips: crumpled', int((rough > .5).sum()), 'points'); w = np.clip(sm(most(rough, 6), 40) * 1.8, 0, 1)
         for _ in range(40): Y = Y + (sm(Y, 8) - Y) * w[:, None]
+    if lie is not None: W = settle(Y, W, f, M, [(fk(J, p), w_, o) for p, w_, o in ((RANGE[3], 1.0, 1.6), (RANGE[0], 1.0, .8), (RANGE[1], .7, .7))], px, Wq, Dp.f.Q, a, z, P0[:, 1] / s * np.sign(J['thighL'][1]), step(.080, -.005, z) * body, sm, lie, log)
     X = unlbs(Y, W, M); return X, W
+
+
+def settle(Y, W, f, M, Ms, px, Wq, QT, a, z, y0, r, sm, lie, log=print):
+    """How much of the tail turns with the thigh and how much with the hips. With the weights of the trousers below it stood up like a cape behind the saddle and hung open like a bell in front as soon as the
+    hips stretched. In the riding pose Y nothing changes; the share is chosen point by point so that the cloth lies `lie` over the trousers when the rider is stretched out as well, and then evened out."""
+    from rider_a_top import smoother
+    r = sm(r, 20); k = np.where(r > .02)[0]; L = step(-.045, .045, y0); H, Th = np.zeros_like(W), np.zeros_like(W); H[:, BI['hips']] = 1; Th[:, BI['thighL']] = L; Th[:, BI['thighR']] = 1 - L; q = r[:, None]; even = smoother(QT, len(px)); S = np.linspace(0, 1, 11); A = np.linspace(0, np.pi, 15); n_ = np.clip(np.digitize(a[k], A) - 1, 0, 13); g = r[k] ** 2 * step(.05, .0, z[k]); C = 0; how = []
+    for Mp, much, off in Ms:                        # stretched out behind the saddle, riding, landing: standing off counts `off` times as much as being inside (the trousers make room under the top)
+        T = lbs(px, Wq, Mp); NT = unit(even(quad_normals(T, QT), 24)); tree = cKDTree(T)
+
+        def over(w, i, T=T, NT=NT, tree=tree, Mp=Mp): y = lbs(unlbs(Y[i], w, M), w, Mp); j = tree.query(y)[1]; return ((y - T[j]) * NT[j]).sum(1)
+        how.append(over); d = np.stack([over(W[k] * (1 - q[k]) + (H[k] * (1 - s_) + Th[k] * s_) * q[k], k) for s_ in S]) - lie; c_ = np.where(d > 0, off * d, -d).clip(0, .06); C = C + much * np.stack([np.bincount(n_, g * c, 14) / np.maximum(np.bincount(n_, g, 14), 1e-9) for c in c_])
+    for _ in range(2): C = .25 * np.pad(C, ((0, 0), (1, 1)), 'edge')[:, :-2] + .5 * C + .25 * np.pad(C, ((0, 0), (1, 1)), 'edge')[:, 2:]          # one share for every direction round the hips, neighbours alike
+    sb = S[C.argmin(0)]
+    for _ in range(3): sb = np.convolve(np.pad(sb, 1, 'edge'), [.25, .5, .25], 'valid')
+    s_ = sm(np.interp(a, (A[1:] + A[:-1]) / 2, sb), 60)[:, None]; pc = lambda d_: np.round(np.percentile(d_ * 1000, [5, 25, 50, 75, 95])).astype(int); h = k[z[k] < 0]; W1 = W * (1 - q) + (H * (1 - s_) + Th * s_) * q; W1 /= W1.sum(1, keepdims=True)
+    for n, o in zip(('stretched out', 'riding', 'landing'), how): log('hips:', n, 'end of the tail above the trousers, mm', pc(o(W[h], h)), '→', pc(o(W1[h], h)))
+    log('hips: share of the thigh from the spine to the front', np.round(sb[::2], 2)); return W1
 
 
 # ---- modelled folds: where a race cut lies too smooth on a bent back ---------------------------------------------------------------
