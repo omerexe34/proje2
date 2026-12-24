@@ -34,7 +34,7 @@ export class Walk {
   }
   // What is known about a thing that is drawn: it keeps its page when the list is made anew
   _page(o, g) {
-    const e = o._page || (o._page = { o, go: 0, ro: 0, mat: null, p: 0, m: 0, tr: false, id: o.id, z: 0, on: 0, geo: null, set: 0, ver: 0, age: -1, wet: true, odd: false, kids: false, k: undefined }); e.go = g; e.ro = o.renderOrder; e.kids = false; this._stuff(e, o.material); return e;
+    const e = o._page || (o._page = { o, go: 0, ro: 0, mat: null, p: 0, m: 0, tr: false, id: o.id, z: 0, on: 0, geo: null, set: 0, ver: 0, age: -1, mark: { wet: true }, odd: false, kids: false, k: undefined }); e.go = g; e.ro = o.renderOrder; e.kids = false; this._stuff(e, o.material); return e;
   }
   _stuff(e, m) { const one = Array.isArray(m) ? null : m, o = e.o; e.mat = m; e.p = one?._p || 0; e.m = one?.id ?? 0; e.tr = one ? one.transparent === true : false; e.odd = !one || !!o.isSprite || o.onAfterRender !== AFTER || one.onBeforeRender !== PLAIN; }
   // The branch below o as a list: only what is drawn or shines, and what stands above it. N: things, E: where the next branch begins, G: the page of each thing that is drawn, O: those that are not see-through in the order of drawing
@@ -47,17 +47,18 @@ export class Walk {
   }
   // Does three.js have to look at the points of a thing? (new ones, other ones, changed ones, or everything is asked again.) From then on they tell when they change
   _new(e, o) {
-    const g = o.geometry, age = this.q.age; e.wet = false; if (e.age === age && e.geo === g && e.set === (g._set || 0)) return; e.age = age; e.geo = g; e.set = g._set || 0;
-    for (const k in g.attributes) { const a = g.attributes[k]; this._tell(a.isInterleavedBufferAttribute ? a.data : a, e, age); } if (o.instanceMatrix) this._tell(o.instanceMatrix, e, age); if (o.instanceColor) this._tell(o.instanceColor, e, age);
+    const g = o.geometry, age = this.q.age, t = e.mark; t.wet = false; if (e.age === age && e.geo === g && e.set === (g._set || 0)) return; e.age = age; e.geo = g; e.set = g._set || 0;
+    for (const k in g.attributes) { const a = g.attributes[k]; this._tell(a.isInterleavedBufferAttribute ? a.data : a, t, age); } if (o.instanceMatrix) this._tell(o.instanceMatrix, t, age); if (o.instanceColor) this._tell(o.instanceColor, t, age);
   }
-  _tell(b, e, age) { if (b._whoAt !== age) { b._whoAt = age; b._who = []; } if (!b._who.includes(e)) b._who.push(e); }
+  // (t is only the mark of a thing, not the thing: points from a file that stays in memory would hold everybody who ever drew them, and with them their whole trail)
+  _tell(b, t, age) { if (b._whoAt !== age) { b._whoAt = age; b._who = []; } if (!b._who.includes(t)) b._who.push(t); }
   // What is in view in this branch. → false: something is not as it was written down
   _look(T, mask) {
     const { N, E, G, R } = T, n = N.length, { few, cast, F } = this, age = this.q.age; for (let i = 0; i < n;) {
       const o = N[i], e = G[i]; if (o.visible === false) { i = E[i]; continue; } if (e === null) { if (o.renderOrder !== R[i]) return false; i++; if (o.isLight && (o.layers.mask & mask) !== 0) few.push(o); continue; } i++;
       if (e.kids && o.renderOrder !== R[i - 1]) return false; if (o.renderOrder !== e.ro) { e.ro = o.renderOrder; T.mixed = true; } if (o.castShadow) { cast.push(o); if (e.kids) this.whole = true; } if ((o.layers.mask & mask) === 0) continue;
       const m = o.material; if (m !== e.mat || (m.transparent === true) !== e.tr) { const was = e.tr; this._stuff(e, m); if (was !== e.tr) T.O = T.all.filter((q) => !q.tr).sort(order); T.mixed = true; } if (m.visible === false || (o.frustumCulled && !o.intersectsFrustum(F))) continue;
-      e.on = this.n; const g = o.geometry; if (e.wet || e.age !== age || e.geo !== g || e.set !== (g._set || 0)) { this._new(e, o); few.push(o); } if (o.isSkinnedMesh) bones(o.skeleton);
+      e.on = this.n; const g = o.geometry; if (e.mark.wet || e.age !== age || e.geo !== g || e.set !== (g._set || 0)) { this._new(e, o); few.push(o); } if (o.isSkinnedMesh) bones(o.skeleton);
       if (e.tr) { const s = o.boundingSphere !== undefined ? o.boundingSphere || (o.computeBoundingSphere(), o.boundingSphere) : g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere); e.z = _v.set(s.center.x, s.center.y, s.center.z, 1).applyMatrix4(o.matrixWorld).applyMatrix4(_m).z; this.B.push(e); } else if (this.many) this.A.push(e);
     } if (T.mixed) { T.mixed = false; settle(T.O); } return true;
   }

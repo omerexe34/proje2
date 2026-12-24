@@ -43,7 +43,7 @@ def tartan(L, m, u, v, aa, P=.104, tw=.0034):
 
 def flannel(c):
     """Baran: brushed tartan shirt with a yoke, box pleat, button placket and chest pockets."""
-    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); w_ = (c.j - 15) * .0158 * s * np.where(c.P[:, 1] >= 0, 1, -1); lat = np.where(np.abs(c.j - 15) > 6, y + np.sign(y) * .004, w_ + np.sign(y) * .15 * s); zz = z + .012 * s * (np.abs(y) / s / .15) ** 2
+    s, x, y, z, body, front, back, col, slv, sa, an, ra, av, L1 = frame(c); L = Layers(c.n); aa = c.px * 2; h = np.zeros(c.n); lat = np.where(back, c.arcb, c.arcf); zz = z + .012 * s * (np.abs(y) / s / .15) ** 2
     yk = z / s - (.392 - .10 * np.abs(y) / s); yoke = back & (yk > 0); tartan(L, body & ~yoke, lat + .018, zz + .008, aa); tartan(L, yoke, (lat + zz) * .7071, (lat - zz) * .7071, aa); tartan(L, slv, av + .02, sa, aa); tartan(L, col, c.j * .0085 * s, c.i * .0075 * s, aa)
     h, e = sew_top(c, h, hem=.012, sleeve_end=False); h = h * ~col; h += back * seam(yk * s, y, row=2) * (np.abs(yk) < .02) + .0009 * yoke; pl = np.abs(y) - .016 * s; h += back * ~yoke * .0011 * step(.0010, -.0010, pl) * step(-.02, .02, z / s) - back * ~yoke * .0010 * np.exp(-(pl / .0014) ** 2)
     pk = np.abs(y) - .0145; h += front * (.0010 * step(.0008, -.0008, pk) + seam(pk + .0035, z, row=1, both=False) * (np.abs(pk) < .008)); bz = (z / .082) % 1 - .5; bt = np.hypot(y, bz * .082) - .0052; L.put(2, front * cov(bt, aa)); h += front * .0013 * step(.0006, -.0006, bt)
