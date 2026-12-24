@@ -200,13 +200,13 @@ def log_ride():
         for i in range(h_ * half, half + h_ * (m - half)):
             o = np.array((-6e-4 if h_ and i == half else 0., 0, 0)); p0, p1 = [np.array(p) + o for p in rows[i]], [np.array(p) for p in rows[i + 1]]
             for k in range(n): b.face((p0[k], p1[k], p1[k + 1], p0[k + 1]), bk, None, .4, True, sid)
-            b.face((p0[0], p1[0], p1[n], p0[n])[::-1], hz, None, .5, False, sd2)
-    e = [(L, p[1], p[2]) for p in rows[m]]; b.face([(p[0], p[1], p[2]) for p in e][::-1], t.end, [(p[1], p[2] + .6) for p in e][::-1], .5, True)
-    # the clod: half a ball of earth, torn and lumpy, trodden down where the wheels go over it
+            b.face((p0[0], p1[0], p1[n], p0[n]), hz, None, .5, False, sd2)
+    e = [(L, p[1], p[2]) for p in rows[m]]; b.face(e[::-1], t.end, [(p[1], p[2] + .6) for p in e][::-1], .5, True)
+    # the clod: a thick plate of earth as it comes out of the ground with a flat root, torn and lumpy, trodden down where the wheels go over it
     root = bark_fir('rootbark', '#7d6248', '#3f2f26', .10, .55); root.dens = .95; plate = rootearth(); cz = -.68; lim = lambda y, z: min(z, -.075 + .55 * float(step(np.float64(abs(y)), .88, 1.35))); nu, nv = 9, 24; sid = b._sid(); G = []
     for i in range(nu + 1):
         th = math.radians(8 + 122 * (i / nu) ** .86); ring = []
-        for j in range(nv): ph = TAU * j / nv; d = np.array([-math.cos(th) * .62, math.sin(th) * math.cos(ph) * 1.30, math.sin(th) * math.sin(ph) * 1.24]); k = 1 + .34 * (float(fbm(np.array([d * 1.5 + 3.1], np.float32), 1, 4, .6, 17)[0]) - .5) + .16 * (float(fbm(np.array([d * 4.2 + 1.7], np.float32), 1, 2, .6, 18)[0]) - .5); q = np.array([.12, 0, cz]) + d * k; q[2] = lim(q[1], q[2]); ring.append(q)
+        for j in range(nv): ph = TAU * j / nv; d = np.array([-math.cos(th) * .44, math.sin(th) * math.cos(ph) * 1.12, math.sin(th) * math.sin(ph) * 1.08]); k = 1 + .46 * (float(fbm(np.array([d * 1.5 + 3.1], np.float32), 1, 4, .6, 17)[0]) - .5) + .16 * (float(fbm(np.array([d * 4.2 + 1.7], np.float32), 1, 2, .6, 18)[0]) - .5); q = np.array([.12, 0, cz]) + d * k; q[2] = lim(q[1], q[2]); ring.append(q)
         G.append(ring)
     tip = sum(G[0]) / nv - np.array([.03, 0, 0])
     for j in range(nv):
@@ -217,11 +217,13 @@ def log_ride():
         p = np.array(p, float); d = np.array(d, float); d /= np.linalg.norm(d); P_ = [p.copy()]; w = np.cross(d, (1., .2, .1)); w /= np.linalg.norm(w)
         for i in range(k): d = d + w * turn * (i + 1) / k * (.55 + .45 * math.sin(i * 2.3 + p[1] * 7)) + np.array([.10 * r.normal(), .12 * r.normal(), -sag * (i + 1) / k]); d /= np.linalg.norm(d); p = p + d * l / k; p[2] = lim(p[1], p[2]); P_.append(p.copy())
         q = spline(P_, 2); q[:, 2] = [lim(v[1], v[2]) for v in q]; b.tube(q, r0 * (1 - .86 * np.linspace(0, 1, len(q)) ** .8), root, sides); return q
-    for i, ph in enumerate(np.radians([20, 50, 82, 112, 146, 176, 212, 246, 286, 326])):                       # 0: right, 90: up, 180: left
-        d = np.array([-.18 + .10 * math.sin(i * 2.1), math.cos(ph), math.sin(ph) * .96]); s0 = np.array([.05, 0, cz]) + d * (.86, .92, .90) * (1.0, 1.0, 1.0); s0[2] = lim(s0[1], s0[2]) - .03; up = math.sin(ph) > .55; l = r.uniform(.75, 1.15) * (.62 if up else 1); R0 = r.uniform(.075, .125); q = grow(s0, d + np.array([r.uniform(-.25, .20), 0, 0]), l, R0, .30, r.choice([-1, 1]) * r.uniform(.25, .65))
-        for f, w in ((.42, 1), (.66, -1)) if i % 4 else ((.5, 1),):
-            j = int(f * (len(q) - 1)); v = q[min(len(q) - 1, j + 1)] - q[max(0, j - 1)]; v /= np.linalg.norm(v) + 1e-6; sdw = np.cross(v, (1., 0, 0)); sdw /= np.linalg.norm(sdw) + 1e-6; q2 = grow(q[j], v + sdw * w * r.uniform(.7, 1.2) + np.array([r.uniform(-.4, .2), 0, 0]), l * r.uniform(.34, .56), R0 * .46, .35, w * .5, 3, 3)
-            if i % 2: v2 = q2[-1] - q2[-2]; grow(q2[len(q2) // 2], v2 - sdw * w * .02, l * .22, R0 * .2, .5, -w * .6, 2, 3)
+    for i, ph in enumerate(np.radians([14, 48, 88, 128, 168, 204, 240, 276, 318])):                               # 0: right, 90: up, 180: left. Thick where the trunk ends, over the face of the plate, beyond its rim, then down
+        up = math.sin(ph) > .5; far = r.uniform(1.30, 1.75) * (.80 if up else 1.); R0 = r.uniform(.125, .185); turn = r.choice([-1, 1]) * r.uniform(.10, .34); P_ = []
+        for x, f, w in ((-.46, .10, 0.), (-.56, .30, .2), (-.50, .55, .1), (-.34, .74, .5), (-.12, .90, .7), (.04 + r.uniform(-.2, .15), 1., 1.)): q = ph + turn * w + .05 * r.normal(); z = cz + math.sin(q) * far * f - (.16 * f ** 3 if not up else .02); y = math.cos(q) * far * f; P_.append((x, y, lim(y, z)))
+        q = spline(P_, 2); u = np.linspace(0, 1, len(q)); b.tube(q, R0 * (1 - .84 * u ** .75), root, 6)
+        for f, w in ((.52, 1), (.74, -1)) if i % 3 else ((.62, 1),):
+            j = int(f * (len(q) - 1)); v = q[j + 1] - q[j - 1]; v /= np.linalg.norm(v) + 1e-6; sdw = np.cross(v, (1., 0, 0)); sdw /= np.linalg.norm(sdw) + 1e-6; q2 = grow(q[j], v + sdw * w * r.uniform(.6, 1.1) + np.array([r.uniform(-.3, .1), 0, 0]), far * r.uniform(.26, .42), R0 * .40, .35, w * .5, 3, 4)
+            v2 = q2[-1] - q2[-2]; grow(q2[len(q2) // 2], v2 - sdw * w * .02, far * .16, R0 * .16, .5, -w * .6, 2, 3)
     for i, (y, z, q) in enumerate(((-.98, -.50, .13), (.86, -.95, .15), (-.35, -1.35, .17), (.45, -.42, .10), (1.12, -.35, .11))): pebble(b, -.36 + .30 * abs(y), y, z, q, q * .85, q * .8, rk, 1500 + i)      # stones it brought up
     xs = np.linspace(-.6, L + .7, 15); sid = b._sid(); prof = [(-2.35, -4.6), (-1.75, -3.0), (-1.25, -1.95), (-.72, -1.30), (0, -1.15), (.72, -1.30), (1.25, -1.9), (1.75, -3.0), (2.3, -4.6)]; G = [[(x + .12 * math.sin(j * 3 + i), y * (1 + .10 * math.sin(i * 1.9 + j)), z - .12 - .20 * math.sin(i * 1.3 + j * .8) * (z > -4) - (.5 if i in (0, 14) and z > -4 else 0)) for j, (y, z) in enumerate(prof)] for i, x in enumerate(xs)]
     for i in range(14):
