@@ -506,7 +506,7 @@ def hay(name='hay_bale', seed=118): b = G.Plant(name, seed); bale(b, 0, 0, 0, 0,
 def hay_stack(name='hay_stack', seed=119):
     b = G.Plant(name, seed); wd = Yard(); m = _straw(); m[0].name = 'straw_stack'; m[0].dens = 1.3; m[2].name = 'straw_wisps_s'; m[2].dens = 1.0
     for i, (x, y, z, r) in enumerate(((-1.06, 0.02, 0, 3), (0.0, 0, 0, -2), (1.07, 0.03, 0, 4), (-0.55, 0.02, 0.378, -4), (0.52, 0.04, 0.378, 5), (-0.05, 0.03, 0.756, 14))): bale(b, x, y, z, r, *m, 1.02, 0.50, 0.38, i, 24, False, 1)
-    R.pennant(b, 1.2, 0.05, 0.36, 1.25, P.cloth('hay_flag', RED, CREAM, 'plain', soft=0.35), wd.dull, wd); b.extras = dict(kind='prop'); return b
+    flag(b, 1.2, 0.05, 0.36, 1.25, pennon('hay_flag', 0.58, 0.33, RED, 'mountain', CREAM, None, 1.0), wd.dull, Flutter(0.58, 0.33, seed)); b.extras = dict(kind='prop'); return b
 
 
 CAMS = {'kicker_wood_s': [(-52, 20, 0.95), ((-2.2, 0.15, 1.75), (1.6, 0.0, 0.25))], 'kicker_wood_m': [(-52, 20, 0.95), ((-1.6, 0.15, 2.0), (2.2, 0.0, 0.5))], 'kicker_wood_l': [(-52, 20, 0.95), (-14, 8, 0.75), (150, 22, 0.95), ((-1.2, 0.2, 2.3), (2.6, 0.0, 0.7))], 'finish_arch': [(-62, 6, 0.95), ((-3.4, 0.6, 2.4), (0.0, 1.4, 3.6), 60)], 'checkpoint_gate': [(-62, 6, 0.95), ((-3.0, 0.4, 2.8), (0.0, 1.0, 3.5), 55)], 'start_gate': [(-62, 6, 0.95), ((-2.2, -1.0, 1.7), (0.0, -1.9, 1.3), 50)], 'hay_bale': [(-52, 22, 0.95), (-10, 12, 0.6)], 'tyre_wall': [(-52, 24, 0.9), (-10, 14, 0.5)], 'tree_plane': [(-55, 6, 0.95), (130, 10, 0.95), ((-3.0, -2.5, 1.7), (0.0, 0.0, 4.6), 60)], 'tree_fig': [(-55, 14, 0.95), (120, 30, 0.95)], 'planter_geranium': [(-40, 20, 1.0), (-15, 10, 0.55)], 'planter_lavender': [(-40, 22, 1.0), (-15, 10, 0.55)], 'planter_olive': [(-40, 14, 1.0), (140, 24, 0.7)]}          # views of the contact sheet
