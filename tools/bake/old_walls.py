@@ -5,7 +5,7 @@ import math
 import numpy as np
 import surf as S
 from surf import C, mix, sat, sc, step
-from noise import rand
+from noise import cells, rand
 
 
 def toward(b, pts, m, p, uv=None, rnd=None, smooth=0):
@@ -34,7 +34,7 @@ def clinker(name, pal=('#a55c43', '#944c38', '#b56f52', '#864533', '#bd8060', '#
     return S.Mat(name, f, avg=P.mean(0) * 0.9, rough=0.9, spec=0.2)
 
 
-def tin(name, seed=0, pitch=0.18, detail=1.0):
+def tin(name, seed=0, pitch=0.18, detail=1.0):          # (crisp: seen from three metres and more under the wheels)
     """Galvanised sheet after thirty winters. uv: metres from the upper end; metres across + 4 * (length in units of 5 cm). rnd: the sheet (its kind, its age). Zinc flowers, white bloom, dirt in the
     valleys, rust where water stands: at the laps, along the lower end, around the screws and from there down with the slope (along x)."""
     pal = np.array([C(x) for x in ('#a3a9aa', '#979d9f', '#aeb2b0', '#8c9294', '#a19d94', '#9ba19c', '#b4b6b1', '#7f8f8c', '#8f8a82')]); teal, red = C('#5f8a84'), C('#8b4a3c')
@@ -45,8 +45,8 @@ def tin(name, seed=0, pitch=0.18, detail=1.0):
         pt = r2 > 0.86; paint = np.where((r3 > 0.45)[:, None], teal, red); hold = step(0.55 * n + 0.45 * run, 0.66, 0.56); c = np.where(pt[:, None], mix(c, sc(paint, 0.82 + 0.34 * n), hold * 0.92), c)
         va = 0.5 - 0.5 * np.cos(2 * math.pi * q.y / pitch); c = sc(c, 1 - va * (0.20 + 0.22 * step(run, 0.40, 0.70))); c = mix(c, C('#6d6354'), va * step(run, 0.52, 0.80) * 0.45); c = mix(c, c * 1.18, step(va, 0.12, 0.0) * (1 - pt * 0.4) * 0.8)                      # dirt in the valleys, crests rubbed bright
         end = np.exp(-np.maximum(ln - L, 0) / 0.10) + 0.8 * np.exp(-np.maximum(L, 0) / 0.05) + 0.45 * np.exp(-np.minimum(A, 1.0 - A).clip(0) / 0.035); sx = (L - 0.06) % 0.95; ny = (q.y / (2 * pitch) + 0.5) % 1 - 0.5; ny = ny * 2 * pitch; scr = np.exp(-(np.hypot(sx - np.where(sx > 0.5, 0.95, 0), ny) / 0.030) ** 2); tail = np.exp(-(ny / 0.016) ** 2) * step(sx, 0.0, 0.02) * step(sx, 0.55 * r2 + 0.12, 0.02) * step(n, 0.30, 0.55)
-        age = 0.06 + 0.12 * r3 + 0.10 * (r1 > 0.86); t = 0.50 * n + 0.42 * run + 0.20 * end + 0.16 * scr + age - 0.05 * pt; k = step(t, 0.72, 0.84); halo = step(t, 0.62, 0.74); rc = mix(C('#4b2a1c'), C('#8d5133'), step(0.5 * fi + 0.5 * n, 0.32, 0.68)); rc = mix(rc, C('#a9704a'), step(fi, 0.62, 0.80) * 0.35)
-        c = mix(c, c * C('#c79a72'), halo * 0.62); c = mix(c, c * C('#a06a45'), tail * 0.60); c = mix(c, rc, k * 0.90); c = sc(c, 1 - 0.45 * step(q.ao, 0.25, 0.95)); return dict(c=c, h=fi * 0.0003 + k * n * 0.0010, paint=0.0, rough=mix(np.full(q.n, 0.42, np.float32), 0.92, np.maximum(k, halo * 0.5)))
+        age = 0.06 + 0.12 * r3 + 0.10 * (r1 > 0.86); t = 0.50 * n + 0.42 * run + 0.20 * end + 0.16 * scr + age - 0.05 * pt; ed = q.fbm(26, 3, 0.62, s + 9, P=p) - 0.5; k = step(t + ed * 0.10, 0.760, 0.795); halo = step(t + ed * 0.05, 0.64, 0.75); f1, _, r4, _ = cells(p, 0.021, 0.95, s + 8); k = np.maximum(k, step(f1, 0.0085 * r4, 0.0045 * r4) * (r4 > 0.40) * step(t, 0.55, 0.70) * 0.9); rc = mix(C('#4b2a1c'), C('#8d5133'), step(0.5 * fi + 0.5 * n, 0.32, 0.68)); rc = mix(rc, C('#a9704a'), step(fi, 0.62, 0.80) * 0.35)
+        c = mix(c, c * C('#c79a72'), halo * 0.62); c = mix(c, c * C('#a06a45'), tail * 0.60); c = mix(c, rc, k * 0.90); c = mix(c, c * 1.45, step(ln - L, 0.012, 0.004) * (1 - k) * 0.7); c = sc(c, 1 - 0.45 * step(A, 0.014, 0.004)); c = sc(c, 1 - 0.45 * step(q.ao, 0.25, 0.95)); return dict(c=c, h=fi * 0.0003 + k * n * 0.0010, paint=0.0, rough=mix(np.full(q.n, 0.42, np.float32), 0.92, np.maximum(k, halo * 0.5)))
     m = S.Mat(name, f, avg=pal.mean(0) * 0.85, rough=0.5, spec=0.55); m.detail = detail; return m
 
 
@@ -124,14 +124,14 @@ def balusters(b, x0, x1, y0, y1, z, m, h=0.80, gap=0.205):
 
 
 # ---------------------------------------------------------------------------------------------------- roof of corrugated sheets
-def sheets(b, x0, x1, zl, y0, y1, near, far, pitch=0.18, depth=0.045, wide=5, seed=1, split=2.2, seg=4):
+def sheets(b, x0, x1, zl, y0, y1, near, far, pitch=0.18, depth=0.045, wide=5, seed=1, split=2.2, seg=4, round_=0):
     """Corrugated sheets with waves along x, laid one by one from the right to the left like tiles: each covers the start of the next lower one, half a wave over its neighbour. A crest runs exactly along
     y = 0 at the height zl(x). near, far: materials before and behind y = split. Returns nothing; screws come with screws()."""
-    r = np.random.default_rng(seed * 13 + 1); w0, w1 = math.floor(y0 / pitch), math.ceil(y1 / pitch); j = 0
+    r = np.random.default_rng(seed * 13 + 1); w0, w1 = math.floor(y0 / pitch), math.ceil(y1 / pitch); j = 0; coarse = seg             # round_: so many faces to a wave on the sheets before `split`
     for a in range(w0, w1, wide):
         c = min(a + wide, w1); cuts = [x0]; first = r.uniform(1.0, 2.1)
         while x1 - cuts[-1] > 2.7: cuts.append(cuts[-1] + (first if len(cuts) == 1 else r.uniform(1.95, 2.3)))
-        cuts.append(x1); m = near if (a + wide / 2) * pitch < split else far
+        cuts.append(x1); m = near if (a + wide / 2) * pitch < split else far; seg = round_ if round_ and m is near else coarse
         for i, (xa, xb) in enumerate(zip(cuts, cuts[1:])):
             last = i == len(cuts) - 2; e = xb + (0.0 if last else 0.13); xs = [xa, e]; rn = float(r.random()); dz = [0.0035 * (j % 2), 0.0035 * (j % 2) + (0.0 if last else 0.0055)]; ln = 4 * round((e - xa) / 0.05); sid = b._sid(); W = [q / seg for q in range(a * seg, c * seg + (seg // 2 if c < w1 else 0) + 1)]; f = lambda q: -depth * (0.5 - 0.5 * math.cos(2 * math.pi * q)); on = lambda q: 0.0 if abs(q) < 0.6 else 1.0          # (the crest under the wheels keeps its height)
             for p, q in zip(W, W[1:]):

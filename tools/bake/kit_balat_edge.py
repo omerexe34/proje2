@@ -42,13 +42,16 @@ def posts(b, xs, m, z=.94):
     for x in xs: b.lathe([(.075, 0), (.068, .055), (.040, .085), (.037, .42), (.050, .45), (.050, .51), (.036, .54), (.034, z - .12), (.048, z - .09), (.048, z - .03), (.030, z), (.047, z + .05), (0, z + .11)], m, 10, x, 0, 0)
 
 
+END = .075                                                                       # a piece begins and ends with a post: no pipe ever ends in the air, and where two pieces meet two posts stand side by side
+
+
 def rails(b, w, m, bend=.0, zs=(.48, .86)):
-    for i, z in enumerate(zs): b.tube([(-.02, 0, z), (w * .30, 0, z - bend * .2), (w * .52, -bend * (1 - .5 * i), z - bend * .55), (w * .74, 0, z - bend * .2), (w + .02, 0, z)] if bend else [(-.02, 0, z), (w + .02, 0, z)], .024, m, 7, caps=True)
+    for i, z in enumerate(zs): b.tube([(END, 0, z), (w * .28, 0, z - bend * .2), (w * .41, -bend * (1 - .5 * i), z - bend * .55), (w * .52, 0, z - bend * .2), (w * .58, 0, z), (w - END, 0, z)] if bend else [(END, 0, z), (w - END, 0, z)], .024, m, 7, caps=False)
 
 
 def edge_rail():
     """Railing of two pipes, one of them bent by a car long ago; a rug is hung out to air on it."""
-    w = 4.0; b, k = start('edge_rail', 501); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (.35, 2.3), m); rails(b, w, m, .10); r = b.r
+    w = 4.0; b, k = start('edge_rail', 501); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (END, 2.3, w - END), m); rails(b, w, m, .10); r = b.r
     kl = S.printed('edge_kilim', art(KB.kilim(7)), .22, .9); x0, x1 = 1.02, 1.86; n = 5; rows = [(-.10, .22), (-.075, .50), (-.045, .80), (-.022, .888), (.0, .902), (.026, .888), (.044, .72), (.055, .50), (.050, .30)]; g = lambda i, j: (x0 + (x1 - x0) * i / n, rows[j][0] + .010 * math.sin(i * 2.1 + j * .6), rows[j][1] + .012 * math.sin(i * 1.7)); sid = b._sid()
     for j in range(len(rows) - 1):
         for i in range(n): q = (g(i + 1, j), g(i, j), g(i, j + 1), g(i + 1, j + 1)); uv = [((i + 1) / n, 1 - j / 8), (i / n, 1 - j / 8), (i / n, 1 - (j + 1) / 8), ((i + 1) / n, 1 - (j + 1) / 8)]; [(b.face([tuple(np.add(v, (0, -.004 * z_, .0))) for v in (q[a], q[c], q[d])][::1 if z_ else -1], kl, [uv[a], uv[c], uv[d]][::1 if z_ else -1], .5, smooth=sid + z_)) for z_ in (0, 1) for a, c, d in ((0, 1, 2), (0, 2, 3))]
@@ -62,12 +65,12 @@ def edge_rail():
 
 def edge_box():
     """Railing with flower boxes that hang on its outer side, and somebody's birdcage hook with a lantern."""
-    w = 4.0; b, k = start('edge_box', 502); m = oldpaint('edge_blue', '#33566b', 5); posts(b, (.30, 2.30), m); rails(b, w, m); wood = S.wood('edge_wood', '#8a6a48', 'u', 0, .7, 4); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand')
+    w = 4.0; b, k = start('edge_box', 502); m = oldpaint('edge_blue', '#33566b', 5); posts(b, (END, 2.27, w - END), m); rails(b, w, m); wood = S.wood('edge_wood', '#8a6a48', 'u', 0, .7, 4); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); sh = KP.leaf('strand')
     for i, (x0, x1) in enumerate(((.62, 1.92), (2.62, 3.72))):
         b.box(x0, x1, -.27, -.05, .60, .78, wood, ''); [b.tube([(x, .0, .885), (x, -.05, .84), (x, -.05, .60), (x, -.27, .585)], .009, k.iron, 4) for x in (x0 + .15, x1 - .15)]; L = x1 - x0; m = (x0 + x1) / 2; q = np.array((L * .47, .150, .125))
         KP.bush(b, (m, -.16, .845), q, KP.leaf('geranium'), 11 - i, .96, LOOK, dark=KP.core(), heart=.74); [KP.heads(b, (m, -.15, .885), q * (.98, 1., 1.), KP.leaf(c), 5, 1., LOOK, .10) for c in (('red', 'salmon'), ('pink', 'white'))[i]]
         [KP.shoot(b, [(x, -.10, .80), (x + .01, -.030, .82), (x + .03, -.022, .64), (x + .02 + .03 * j, -.024, .36 + .05 * j)], (-.12, .9, .3), sh, .86) for j, x in enumerate((x0 + .20, m + .04, x1 - .16)[:3 - i])]          # ivy in front of the box
-    KB.cat(b, 2.02, -.12, 0, KB.fur('edge_cat', '#d58a45', '#a9602a', bib=.22), 205, 'sit', 1.15); KP.potted(b, 3.86, -.17, 0, 'olive', 'tin:green', .84, LOOK, n=8); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
+    KB.cat(b, 2.02, -.12, 0, KB.fur('edge_cat', '#d58a45', '#a9602a', bib=.22), 205, 'sit', 1.15); KP.potted(b, 3.62, -.30, 0, 'olive', 'tin:green', .84, LOOK, n=8); [grass(b, x, .06, 1, lf, .12) for x in (.5, 1.2, 2.7, 3.3)]
     return finish(b, w)
 
 
@@ -86,7 +89,7 @@ def edge_wall():
 
 def edge_green():
     """Bougainvillea and ivy that come up from the gardens below and pour over the edge around an old pipe rail."""
-    w = 3.6; b, k = start('edge_green', 504); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (.30, 2.9), m); rails(b, w, m); bo, bl, iv, sh = (KP.leaf(n) for n in ('bougain', 'bougain_leaf', 'ivy', 'strand'))
+    w = 3.6; b, k = start('edge_green', 504); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (END, 1.5, 2.9, w - END), m); rails(b, w, m); bo, bl, iv, sh = (KP.leaf(n) for n in ('bougain', 'bougain_leaf', 'ivy', 'strand'))
     for c, q, n in (((.50, -.13, .56), (.32, .13, .36), 7), ((1.12, -.15, .68), (.40, .15, .40), 11), ((1.74, -.14, .48), (.36, .13, .34), 8)): KP.bush(b, c, q, bo, n, 1.24, LOOK, dark=KP.core(), low=-.6, up=.3, heart=.56)
     KP.bush(b, (1.10, -.14, .10), (.96, .15, .16), bl, 8, 1.06, LOOK, dark=KP.core(), up=-.2, heart=.66); KP.bush(b, (2.92, -.07, .46), (.13, .09, .44), iv, 7, .86, LOOK, dark=KP.core(), low=-1, heart=.8); KP.bush(b, (2.80, -.13, .12), (.62, .13, .15), iv, 7, .92, LOOK, dark=KP.core(), heart=.8)
     [KP.shoot(b, p, (-.12, .9, .35), sh, .95) for p in ([(2.86, .02, .88), (2.62, .035, .92), (2.52, .045, .72), (2.53, .045, .46)], [(2.98, .03, .88), (3.22, .035, .91), (3.35, .04, .72), (3.34, .04, .44)])]
