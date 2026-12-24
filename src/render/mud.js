@@ -27,14 +27,15 @@ export function splatter(n = N) {
   };
   // Splashes come in flocks: around some places much lands, in between little
   const C = Array.from({ length: 26 }, () => [r() * n, r() * n, k * r.range(18, 60)]), near = () => { if (r() < 0.42) return [r() * n, r() * n]; const c = r.pick(C); return [c[0] + r.gauss() * c[2] + 4 * n, c[1] + r.gauss() * c[2] + 4 * n]; };
-  for (let i = 0; i < 40; i++) blob(...near(), k * (6 + 17 * r() ** 1.9), 0.09 + 0.75 * r() ** 1.3, true);
-  for (let i = 0; i < 170; i++) blob(...near(), k * (2.8 + 5.4 * r() ** 2), 0.05 + 0.86 * r() ** 1.6);      // (the larger soft spots come first)
-  for (let i = 0; i < 130; i++) streak(...near(), Math.PI / 2 + r.gauss() * 0.42, k * r.range(5, 15), k * r.range(1.5, 3), 0.06 + 0.86 * r(), 0.6);
-  for (let i = 0; i < 560; i++) dot(...near(), k * (1.4 + 1.8 * r() ** 2), 0.04 + 0.92 * r(), 3, 0.4);      // (nothing smaller: on the screen of a phone it would be single hard points)
+  // (what a tyre throws up is a spray: thousands of small drops, short streaks, few clods. Many large blobs made a white helmet look like a dalmatian)
+  for (let i = 0; i < 22; i++) blob(...near(), k * (4 + 7.5 * r() ** 2.2), 0.24 + 0.62 * r() ** 1.2, true);
+  for (let i = 0; i < 150; i++) blob(...near(), k * (2.0 + 3.4 * r() ** 2), 0.08 + 0.84 * r() ** 1.4);
+  for (let i = 0; i < 280; i++) streak(...near(), Math.PI / 2 + r.gauss() * 0.42, k * r.range(4, 13), k * r.range(1.1, 2.3), 0.06 + 0.86 * r(), 0.55);
+  for (let i = 0; i < 2600; i++) dot(...near(), k * (0.9 + 1.5 * r() ** 2.4), 0.03 + 0.92 * r(), 2.5, 0.4);      // (in the ride, where a point of the screen is 3 mm wide, they run together to a soft veil)
   // beads of water
   for (let i = 0; i < 1500; i++) { const R = k * (1.1 + 3.4 * r() ** 3), x = r() * n, y = r() * n, b = r(), q = Math.ceil(R); for (let j = -q; j <= q; j++) for (let l = -q; l <= q; l++) { const u = l + Math.round(x) - x, v = (j + Math.round(y) - y) * 0.86, d = Math.sqrt(u * u + v * v) / R; if (d < 1) { const o = ((Math.round(y) + j) & m) * n + ((Math.round(x) + l) & m); D[o] = Math.max(D[o], 0.55 * (1 - b) + 0.45 * Math.sqrt(1 - d * d)); } } }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const o = y * n + x, t = x * n + y, s = 0.5 * a5[o] + 0.3 * a11[o] + 0.2 * a29[o], c = 0.62 + 0.55 * (0.4 * a11[t] + 0.35 * a29[o] + 0.25 * a80[o]);            // where so much has arrived that one splash lies on the other
+    const o = y * n + x, t = x * n + y, s = 0.5 * a5[o] + 0.3 * a11[o] + 0.2 * a29[o], c = 0.62 + 0.55 * (0.2 * a11[t] + 0.38 * a29[o] + 0.42 * a80[o]);            // where so much has arrived that one splash lies on the other
     if (c < T[o]) { T[o] = c; G[o] = 0.35 + 0.5 * a80[o] * a29[t]; }
     out[o * 4] = 255 * clamp01(T[o]); out[o * 4 + 1] = 255 * clamp01(G[o] * (0.86 + 0.28 * a80[o])); out[o * 4 + 2] = 255 * clamp01(D[o]); out[o * 4 + 3] = 255 * clamp01((s - 0.2) * 1.67);
   }
@@ -106,13 +107,13 @@ export function soilShade(m, { cloth = false, own = false, low = false } = {}) {
         #ifdef USE_COLOR
           ${typeof own === 'string' ? `if ( ! ( ${own} ) ) ao = vColor.r;` : own ? '' : 'ao = vColor.r;'}
         #endif
-        ${low ? 'const float px = 1.0;' : ''} soilC = clamp( ( am - st.r ) * ( 12.5 - 7.3 * px ) + 0.5, 0.0, 1.0 ) * min( 20.0 * am, 1.0 );
+        ${low ? 'const float px = 1.0;' : ''} soilC = clamp( ( am - st.r ) * ( 12.5 - 7.3 * px ) + 0.5, 0.0, 1.0 ) * min( 20.0 * am, 1.0 ) * min( 0.64 + 1.1 * st.g, 1.0 );      // thin mud lets the cloth through
         ${low ? '' : `float wm = uSoil.y * vSoil.w * ( 0.6 + 0.8 * st.a ), soak = clamp( wm * 1.6 - 0.3, 0.0, 1.0 ); soilB = clamp( ( st.b - 1.0 + 0.92 * wm ) * 2.4, 0.0, 1.0 ) * ( 1.0 - soilC );
         float edge = clamp( ( am - st.r ) * 4.2 + 1.0, 0.0, 1.0 ) * ( 1.0 - 0.7 * uSoil.z ), damp = ${cloth ? 'max( soak, ( 0.8 - 0.4 * px ) * edge )' : 'soak'};      // the wet ring around fresh mud
         diffuseColor.rgb *= 1.0 - ${cloth ? '0.46' : '0.12'} * damp; roughnessFactor = mix( roughnessFactor, ${cloth ? '0.62' : 'roughnessFactor * 0.55'}, 0.8 * damp );`}
         diffuseColor.rgb = mix( diffuseColor.rgb, mix( uMudW, uMudD, dry ) * ( 0.72 + 0.56 * st.g ) * ao, soilC ); metalnessFactor *= 1.0 - soilC; roughnessFactor = mix( roughnessFactor, mix( 0.34, 0.96, dry ), soilC );
         ${low ? '' : `roughnessFactor = mix( roughnessFactor, 0.06, step( 0.02, soilB ) );
-        float hi = ( soilC * ( 0.0005 + 0.0024 * st.g ) + 0.0011 * sqrt( soilB ) ) * ( 1.0 - 0.8 * px ); vec3 sn = normalize( mix( normal, nonPerturbedNormal, 0.75 * soilC ) ), r1 = cross( sy, sn ), r2 = cross( sn, sx ); float det = dot( sx, r1 );
+        float hi = ( clamp( ( am - st.r ) * 4.2, 0.0, 1.0 ) * ( 0.0007 + 0.0013 * st.g ) + 0.0011 * sqrt( soilB ) ) * ( 1.0 - 0.8 * px ); vec3 sn = normalize( mix( normal, nonPerturbedNormal, 0.75 * soilC ) ), r1 = cross( sy, sn ), r2 = cross( sn, sx ); float det = dot( sx, r1 );
         vec3 sg = ( dFdx( hi ) * r1 + dFdy( hi ) * r2 ) / ( abs( det ) + 1e-12 ); sg *= inversesqrt( 1.0 + 1.6 * dot( sg, sg ) ); normal = normalize( sn - sign( det ) * sg );      // steep edges are held back, far away they would only sparkle`}
       }`);
   }, 'soil' + (cloth ? 'c' : '') + (own ? 'o' : '') + (low ? 'l' : ''));

@@ -1,0 +1,17 @@
+// Which models stand behind a point of a riding picture (as made by ride.mjs), from near to far.
+//   node tools/try/who.mjs <trail> <x> 720,1110[_640,300 …] [rider=kaan] [bike=]        points in pixels of the 824 wide picture
+import { createRequire } from 'node:module'; import { startServer } from '../serve.mjs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
+const named = (k, d) => process.argv.find((v) => v.startsWith(k + '='))?.slice(k.length + 1) ?? d, [map, X, pts] = process.argv.slice(2), who = named('rider', 'kaan'), bike = named('bike', ''); setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 500000);
+const { port } = await startServer(0), b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 0.25, hasTouch: true, isMobile: true })).newPage(); p.setDefaultTimeout(400000); p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.addInitScript(([who, bike]) => localStorage.setItem('dik-inis-v1', JSON.stringify({ look: { ...(bike ? { bike: { model: bike } } : {}), rider: who, riders: { [who]: {} } }, set: { quality: 'medium' }, taught: Object.fromEntries(['steer', 'jump', 'flipB', 'flipF', 'trick', 'crazy', 'fast', 'brake', 'transfer', 'manual', 'dayi'].map((k) => [k, 9])) })), [who, bike]);
+await p.goto(`http://127.0.0.1:${port}/index.html?level=${map}`); await p.waitForFunction('window.__game?.state==="menu"'); await p.evaluate((m) => { const g = __game; g.stage.auto = false; g.frame = () => {}; g.play(m); }, map); await p.waitForFunction('__game.state==="count"');
+const R = await p.evaluate(async ([X, pts]) => {
+  const g = __game, S = g.stage, { Autopilot } = await import('./src/game/autopilot.js'), bot = new Autopilot(g.run, { skill: 1, seed: 3 }), R0 = S.render; g.input.poll = () => bot.think(); S.render = () => {}; let n = 0; while (g.run.sim.x < X && n++ < 9000) g.tick(1 / 60, 1 / 60); S.render = R0; g.tick(1e-3, 1e-3); g.tick(1e-3, 1e-3);
+  const C = S.camera, V = C.position.clone().constructor, out = []; C.updateMatrixWorld();
+  for (const [u, v] of pts) { const a = new V(u / 824 * 2 - 1, 1 - v / 1830 * 2, 0.5).unproject(C), o = C.position, d = a.sub(o).normalize(), H = [];
+    for (const [m, L] of g.world.placer.lists) for (const e of L) { const c = Math.cos(e.rot), s = Math.sin(e.rot), k = e.scale, x = o.x - e.x, z = o.z - e.z, O = [(c * x - s * z) / k, (o.y - e.y) / k, (s * x + c * z) / k], D = [(c * d.x - s * d.z) / k, d.y / k, (s * d.x + c * d.z) / k], B = m.box, lo = [B.min.x, B.min.y, B.min.z], hi = [B.max.x, B.max.y, B.max.z]; let t0 = 0, t1 = 1e9; for (let i = 0; i < 3; i++) { if (Math.abs(D[i]) < 1e-9) { if (O[i] < lo[i] || O[i] > hi[i]) t0 = 1e9; continue; } const p = (lo[i] - O[i]) / D[i], q = (hi[i] - O[i]) / D[i]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+      if (t0 < t1 && t0 < 400) H.push([t0, `${t0.toFixed(1)} m ${m.name || '?'} (${e.x.toFixed(1)}, ${e.y.toFixed(1)}, ${e.z.toFixed(1)}, ${(e.rot * 57.3).toFixed(0)}°) lod ${e.lod ?? '-'} box x ${(e.x0).toFixed(1)}…${(e.x1).toFixed(1)}`]); }
+    H.sort((a, b) => a[0] - b[0]); out.push(`(${u},${v}) camera ${o.x.toFixed(1)}, ${o.y.toFixed(1)}, ${o.z.toFixed(1)}\n    ` + H.slice(0, 14).map((h) => h[1]).join('\n    ')); }
+  return out;
+}, [+X, pts.split('_').map((q) => q.split(',').map(Number))]);
+for (const r of R) console.log(r); process.exit(0);
