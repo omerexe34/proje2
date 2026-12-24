@@ -64,7 +64,7 @@ uniform highp sampler2DShadow uShadowT; uniform vec4 uShadowC, uShade, uHeroC, u
 float shadeOf( highp vec3 p, float half2 ) {
   if( p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0 ) return 1.0; highp vec3 q = vec3( p.x * uFolkK.x + half2, p.yz );
   #ifdef SOFT
-    float s = 0.0, o = 0.0036, k = o * uFolkK.x; s += texture( uShadowT, q + vec3( - k, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( 0.4 * k, - o, 0.0 ) ); s += texture( uShadowT, q + vec3( k, 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( - 0.4 * k, o, 0.0 ) ); s *= 0.25;
+    float s = 0.0, o = 0.0019 /* not two points of the map: further apart the four looks lie beside each other as four shadows, and a low sun draws them out to long scratches */, k = o * uFolkK.x; s += texture( uShadowT, q + vec3( - k, - 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( 0.4 * k, - o, 0.0 ) ); s += texture( uShadowT, q + vec3( k, 0.4 * o, 0.0 ) ); s += texture( uShadowT, q + vec3( - 0.4 * k, o, 0.0 ) ); s *= 0.25;
   #else
     float s = texture( uShadowT, q );
   #endif
