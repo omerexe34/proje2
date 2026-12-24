@@ -153,10 +153,11 @@ void main() {
   #endif
   #ifdef GRAIN
     // the grain of the material
-    vec3 n = abs( cross( dFdx( vGrain.xyz ), dFdy( vGrain.xyz ) ) ); vec2 at = n.y > max( n.x, n.z ) ? vGrain.xz : n.z > n.x ? vGrain.xy : vGrain.zy;
+    vec3 n = abs( cross( dFdx( vGrain.xyz ), dFdy( vGrain.xyz ) ) ); vec2 at = n.y > 0.8 * max( n.x, n.z ) ? vGrain.xz : n.z > 0.8 * n.x ? vGrain.xy : vGrain.zy;      // (0.8: a bevel of 45 degrees must not waver between two sides)
     #ifdef PAVE
       // the walked surface: the same crisp stones as in the street, in the light of the baked picture
-      if( abs( vGrain.w - ( PAVE ) ) < 0.08 && n.y > n.x + n.z ) { vec3 m = texture2D( uPave, at / 3.0, 12.0 ).rgb; t.rgb = texture2D( uPave, at / 3.0 ).rgb * texture2D( map, vUv, 4.0 ).rgb / max( m, vec3( 0.05 ) ); }
+      float flat_ = smoothstep( 1.1, 1.5, n.y / ( n.x + n.z + 1e-9 ) );          // (its bevelled edge keeps the baked picture)
+      if( abs( vGrain.w - ( PAVE ) ) < 0.08 && flat_ > 0.0 ) { vec3 m = texture2D( uPave, at / 3.0, 12.0 ).rgb; t.rgb = mix( t.rgb, texture2D( uPave, at / 3.0 ).rgb * texture2D( map, vUv, 4.0 ).rgb / max( m, vec3( 0.05 ) ), flat_ ); }
     #endif
     #ifdef SKIN
       if( fine < 1.0 ) t.rgb *= 1.0 + ( 0.36 * texture2D( uGrain, at * 0.8 ).r - 0.18 ) * ( 1.0 - fine ) * min( vSkinK.x * 6.0, 1.0 );          // (further off, where the fine structure is not there yet; nothing on glass)

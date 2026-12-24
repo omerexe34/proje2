@@ -13,14 +13,13 @@ F = 2300.0                                                             # pixels 
 SIDE = math.cos(math.radians(22.0))                                    # half angle of the picture to the side, with the swing of the camera in curves
 WIDE = 0.42                                                            # phone held across, menu, slow motion: the same places without that limit count this much
 NEAR, FAR = 2.4, 60.0
-SAME = {'jar_tall': 'clay_jars', 'jar_jug': 'clay_jars', 'jar_wide': 'clay_jars', 'jar_lying': 'clay_jars', 'jar_pair': 'clay_jars'}      # newer than seen.json: they stand where those stand (on the road as well)
 _eyes = None
 
 
 def eyes_of(name):
     global _eyes
     if _eyes is None: _eyes = json.load(open(os.path.join(ROOT, 'tools', 'bake', 'seen.json')))['models']
-    return np.array(_eyes.get(SAME.get(name, name), []), np.float32).reshape(-1, 3)
+    return np.array(_eyes.get(name, []), np.float32).reshape(-1, 3)
 
 
 def points(T, area, step=0.35, most=7):
