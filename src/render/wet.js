@@ -68,8 +68,12 @@ ${RINGS}
   // Rider and bike as the water sees them: one small soft picture (uManT; body() below draws it) on an upright plane that looks at the camera. uManP: the way to the camera (x, z), where the plane stands, how
   // much of him is seen (0: the puddle is too small for him); uManQ: lower left corner of the picture, one over its size
   uniform highp vec4 uManP, uManQ; uniform mediump sampler2D uManT;
-  mediump vec3 rider( highp vec3 p, highp vec3 r, mediump vec3 m ) {
-    highp float t = ( uManP.z - dot( p.xz, uManP.xy ) ) / min( dot( r.xz, uManP.xy ), - 0.01 ); highp vec3 h = p + r * t; mediump vec4 c = textureLod( uManT, ( vec2( h.z * uManP.x - h.x * uManP.y, h.y ) - uManQ.xy ) * uManQ.zw, 0.0 ) * step( 0.0, t ); return m * ( 1.0 - c.a ) + c.rgb;
+  mediump vec3 rider( highp vec3 p, highp vec3 r, mediump vec3 m, inout mediump float f, inout mediump vec3 w ) {
+    highp float t = ( uManP.z - dot( p.xz, uManP.xy ) ) / min( dot( r.xz, uManP.xy ), - 0.01 ); highp vec3 h = p + r * t; mediump vec4 c = textureLod( uManT, ( vec2( h.z * uManP.x - h.x * uManP.y, h.y ) - uManQ.xy ) * uManQ.zw, 0.0 ) * step( 0.0, t );
+    #ifndef MUD
+      f += 0.10 * c.a; w *= 1.0 - 0.28 * c.a;      // (close to the wheel clear water mirrors little, but he has to be seen in it, his dark legs and the bike as well as the jersey)
+    #endif
+    return m * ( 1.0 - c.a ) + c.rgb;
   }
   #if WET > 2
   // What stands beside the street, mirrored: the ray r (unit length) from p meets the plane of the house fronts; there the unrolled picture is read (tools/probes.mjs),
@@ -136,7 +140,14 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     mediump vec4 g = vec4( vWet.w, vWet.x * 2.0 - 1.0, uWetK.x, uPolish * exp( - 0.35 * ( vP.z + 0.9 ) * ( vP.z + 0.9 ) ) );
   #endif
   // relief: joints are dark in the shade, the tops of the stones are not. The water fills the hollows first (uRough: how much of the relief really is one)
-  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = ( g.r - 0.5 ) * 6.0 - h * uRough;
+  #ifdef MUD
+    const mediump float RELIEF = 1.0;
+  #elif defined( SEE )
+    const mediump float FILM = 0.015, RELIEF = 1.0; const mediump vec2 SHORE = vec2( 0.45, 1.5 ), SOAK = vec2( 1.3, 0.97 );      // (see wetlite.js)
+  #else
+    const mediump float FILM = 0.04, RELIEF = 1.5; const mediump vec2 SHORE = vec2( 0.05, 0.55 ), SOAK = vec2( 1.06, 0.682 );
+  #endif
+  mediump float tone = dot( t.rgb, vec3( 0.35, 0.45, 0.20 ) ), h = clamp( ( tone * t.a - uRel.x ) * uRel.y, - 1.2, 1.2 ), deep = ( g.r - 0.5 ) * 6.0 - h * ( uRough * RELIEF );
   highp vec3 v = vP - cameraPosition; float dist = length( v ); v /= dist; highp vec2 p = mod( vP.xz, 50.265482 );      // the numbers in the sines are eighths, so every pattern goes on where p starts again
   vec3 n = vec3( - vWet.y, 1.0, 0.0 );
   #ifdef MUD
@@ -156,7 +167,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     // no line between water and earth: a hand's breadth of film, and the ground gets darker all the way to it
     mediump float pool = smoothstep( - 0.45, 1.05, deep ), damp = max( smoothstep( - 3.6, - 0.1, deep ), smoothstep( 0.28, 0.76, g.b - h * 0.16 ) ), gloss = max( max( damp, mud ), g.a );
   #else
-    mediump float pool = smoothstep( - 0.05, 0.50 - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( - 2.3, - 0.4, deep ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
+    mediump float pool = smoothstep( - SHORE.x, SHORE.y - SHORE.x - 0.25 * uRough + dist * 0.012, deep ), damp = max( smoothstep( 0.0, 1.0, 0.35 * deep + SOAK.x * g.r + SOAK.y ), smoothstep( 0.34, 0.68, g.b - h * 0.13 ) ), gloss = max( max( damp, mud ), g.a );
   #endif
   #ifdef CLEAR
     damp *= 1.0 - 0.92 * smoothstep( 0.0, 0.06, t.g - t.r ) * ( 1.0 - pool ); gloss = max( max( damp, mud ), g.a );      // grass and moss do not mirror the sky
@@ -164,11 +175,11 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   if( gloss < 0.01 ) return c;
   // wet stone: darker and stronger in colour, darker still below the water
   #ifdef SEE
-    const mediump float DEEP = SEE, CALM = 0.014, MANY = 0.55;      // pale stone: shallow, clear water through which one sees it. As dark as on cobbles it would look like poured cement
+    const mediump float DEEP = 0.0, WARM = 2.3 * SEE, CALM = 0.014, MANY = 0.55;      // pale stone: shallow, clear water through which one sees it. As dark as on cobbles it would look like poured cement
   #else
-    const mediump float DEEP = 0.45, CALM = 0.004, MANY = 1.0;
+    const mediump float DEEP = 0.28, WARM = 0.0, CALM = 0.004, MANY = 1.0;
   #endif
-  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp ) * ( 1.0 - DEEP * pool ); highp vec4 wv = vec4( 0.0 );
+  mediump float l = dot( c, vec3( 0.3, 0.55, 0.15 ) ); mediump vec3 w = mix( vec3( l ), c, 1.0 + 0.3 * damp + 0.25 * g.a ) * ( 1.0 - 0.16 * g.a ) * mix( vec3( 1.0 ), uWetK.yzw, damp + WARM * pool ) * ( 1.0 - DEEP * pool ); highp vec4 wv = vec4( 0.0 );
   #ifdef MUD
     n.xz -= mud * ( 1.0 - 0.6 * rut ) * ( lump.rg * 0.84 - 0.42 ) / ( 1.0 + dist * 0.05 );      // lumps of many sizes (pond.js)
     // light of the place without the earth: what is left when the picture is divided out
@@ -191,9 +202,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #endif
   #else
     #ifdef SEE
-      f = 0.32 + 0.68 * f;
+      { mediump float k = 1.0 - cs, q = k * k; f = mix( 0.32 + 0.68 * f, FILM + ( 1.0 - FILM ) * q * q * q, pool ); }
     #else
-      f = 0.10 + 0.90 * f;
+      { mediump float k = 1.0 - cs; k *= k; f = mix( 0.10 + 0.90 * f, FILM + ( 1.0 - FILM ) * k * k, pool ); }
     #endif
   #endif
   vec3 r = v + 2.0 * cs * n; r.y = max( r.y, 0.005 );
@@ -206,7 +217,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #ifdef SEE
     r.y += ( WET > 1 ? 0.34 : 0.12 ) * pool;      // standing water is level, however steep the street is: it shows the blue high above, not the haze
   #endif
-  mediump vec3 m = skyOf( r, pool ) * ( 1.0 + pool * ( 0.07 * wv.x + 0.05 * wv.w ) ); mediump float dull = clamp( 0.30 + 0.35 * h, 0.04, 0.7 );
+  mediump vec3 m = skyOf( r, pool ) * ( 1.0 + pool * ( 0.07 * wv.x + 0.05 * wv.w ) ); mediump float dull = 0.32 + 0.25 * h;
   #ifdef SEE
     dull *= 0.45;      // otherwise the sheen makes up for the darker stone, and nobody sees that it is wet
   #endif
@@ -218,9 +229,9 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
       if( g.g * pool > 0.02 ) { float o = 1.3 * g.g + 0.30 * sin( p.x * 0.875 + 1.6 * sin( p.y * 1.125 + uTime * 0.06 ) ) + 0.16 * sin( p.y * 3.5 - 1.3 * sin( p.x * 1.625 + uTime * 0.09 ) ); m *= 1.0 + 0.26 * smoothstep( 0.05, 0.40, g.g ) * pool * smoothstep( 34.0, 10.0, dist ) * cos( 6.2832 * ( o * vec3( 1.0, 1.14, 1.30 ) + vec3( 0.0, 0.30, 0.62 ) ) ); }
     #endif
     // rider and bike, seen from below
-    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, ray, m );
+    if( pool > 0.01 && uManP.w > 0.0 ) m = rider( vP, ray, m, f, w );
   #endif
-  mediump vec3 o = mix( w * w, m * m, f * mix( mix( max( damp * dull, g.a * clamp( 0.75 + 0.4 * h, 0.05, 0.9 ) ), MUDSHINE, mud ), 1.0, pool ) );
+  mediump vec3 o = mix( w * w, m * m, f * mix( mix( mix( g.a * ( 0.66 + 0.33 * h ), dull, damp ), MUDSHINE, mud ), 1.0, pool ) );
   // the sun: sparks where small waves throw it back, a path of light around them that never burns out to plain white, a dull glare on damp stones, brighter on their edges that face it
   mediump float on = sun * lit * uGlit.y; if( on > 0.01 ) {
     vec2 e = normalize( r.xz + vec2( 0.0, ( wv.y * 0.7 + wv.x * 0.6 - wv.w + wv.z * 0.8 ) * 0.022 / ( 1.0 + dist * dist * 0.003 ) ) ); float az = e.x * uGlit.z - e.y * uGlit.x; az *= - 0.5 * az; mediump float path = exp2( az * 150.0 ), low = smoothstep( 0.60, 0.34, cs ), spark = 0.0; mediump vec3 s = vec3( 0.0 );
