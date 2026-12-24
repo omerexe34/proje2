@@ -24,6 +24,15 @@ const KERB = ['lamp_double', 'bench_iron', 'bench_blue', 'cafe_set', 'stools_tav
 // Paint of things that no map gives a colour: every car, scooter, bench has its own (chosen by its place, so it never changes)
 const HUES = { car_saloon: ['#b5342c', '#7fa3b8', '#e6dcc0', '#5f7f63', '#d9a13c', '#f2efe6', '#39506b', '#8a9a9c'], car_city: ['#7fb7b4', '#e9dfc4', '#c4483a', '#9db879', '#f0ede4', '#e0b04a'], van_delivery: ['#f2efe6', '#a9c4bd', '#e6d3a2'], pickup_loaded: ['#7d9cad', '#c9b68c', '#b5483a', '#7f957a'], minibus: ['#f0ece0', '#a7c0cc', '#e3c27a'], scooter: ['#a8cfc8', '#e9dfc4', '#c23b30', '#f0ede4', '#8fa9bd'], bench_blue: ['#4f8fa8', '#6a9a78', '#d8c79c'] };
 
+// A tree with only every n-th of its twigs (loose cards of one or two triangles), `grow` times as large; the wood stays
+function thin(g, n, grow) {
+  const I = g.index.array, P = g.attributes.position, up = new Int32Array(P.count).map((_, i) => i), root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; }, parts = new Map(), ix = [], to = new Float32Array(P.count * 3); let k = 0;
+  for (let i = 0; i < I.length; i += 3) { const a = root(I[i]); up[root(I[i + 1])] = a; up[root(I[i + 2])] = a; } for (let i = 0; i < I.length; i += 3) { const a = root(I[i]); if (!parts.has(a)) parts.set(a, []); parts.get(a).push(I[i], I[i + 1], I[i + 2]); }
+  for (let i = 0; i < P.count; i++) for (let a = 0; a < 3; a++) to[i * 3 + a] = P.getComponent(i, a);
+  for (const L of parts.values()) { if (L.length > 6) { ix.push(...L); continue; } if (k++ % n) continue; ix.push(...L); const C = [...new Set(L)]; for (let a = 0; a < 3; a++) { const m = C.reduce((q, i) => q + to[i * 3 + a], 0) / C.length; for (const i of C) to[i * 3 + a] = m + (to[i * 3 + a] - m) * grow; } }
+  const q = new THREE.BufferGeometry(); for (const a in g.attributes) q.setAttribute(a, a === 'position' ? new THREE.BufferAttribute(to, 3) : g.attributes[a]); q.setIndex(ix); return q;
+}
+
 export class CityWorld {
   constructor(stage, track, biome, { assets = 'assets/' } = {}) {
     Object.assign(this, { stage, track, biome, base: assets, q: stage.q, time: 0 }); this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 1, 1e5); this.scene.matrixWorldAutoUpdate = true;
@@ -47,10 +56,10 @@ export class CityWorld {
     if (!(await go())) return; this._park(); this.rain?.build(); const { Smash } = await import('./smash.js'); if (!(await go())) return; this.smash = new Smash(this); this._spare(); await this.tiles.ready(); this.atmosphere(); await this.pictures((k) => onProgress(0.9 + 0.1 * k)); this.kits.paint(); this.ready = true; onProgress(1);
   }
   // Trees that have lighter versions of their own (<name>_far, <name>_mini: tools/bake/fartree.py) never become flat pictures: the rider looks down on the lower quarter, and there two crossed boards were brush
-  // strokes in a hard outline. Up to 55 m the first, from there on the second. Gives back the names of the others
+  // strokes in a hard outline. Up to 55 m the first, then the second, from 95 m on the second with every third twig only, that much larger. Gives back the names of the others
   _trees() {
     const K = this.kits.models, own = (M) => K.has(M.name + '_far') && K.has(M.name + '_mini'), T = [...this.placer.lists.keys()].filter((M) => M.kind === 'tree');
-    for (const M of T) if (own(M)) { M.far = M.skin1 = K.get(M.name + '_far').parts; M.mini = K.get(M.name + '_mini').parts; M.card = 55 / this.placer.near; }
+    for (const M of T) if (own(M)) { M.far = M.skin1 = K.get(M.name + '_far').parts; M.mini = K.get(M.name + '_mini').parts; M.step = 55 / this.placer.near; /* (step, not card: only one of the two may lie in a pool with others, kits.js) */ M.boxed = M.mini.map((p) => ({ geometry: thin(p.geometry, 3, 1.6), material: p.material })); M.boxAt = M.boxLow = 95; }
     return T.filter((M) => !own(M)).map((M) => M.name);
   }
   // Brings the pictures of the map to the graphics chip, in the size that fits the quality level (also when the level has changed)
