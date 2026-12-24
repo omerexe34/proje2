@@ -76,7 +76,7 @@ export class RiderRig {
     for (const n of Object.keys(this.bones)) { this.wq[n] = R[n].q.clone(); this.wp[n] = R[n].p.clone(); }
     this.neutral = {}; for (const L of SIDES) this.neutral[L.hand] = R[L.foreArm].q.clone().invert().multiply(R[L.hand].q).multiply(this.off[L.grip].q);     // the fist as it hangs from the forearm by itself
     this.pose = newPose(); this.dt = -1; for (const n of ['elbowR', 'elbowL', 'kneeR', 'kneeL']) (this.bend = this.bend || {})[n] = V();      // where elbows and knees pointed in the last picture
-    this.J = new Float64Array(14); this.S = new Float64Array(ROUND); this.up = 0; this.gave = V();
+    this.fold = ARM[2]; this.J = new Float64Array(14); this.S = new Float64Array(ROUND); this.up = 0; this.gave = V();
     this.turn = [0, 1].map(() => ({ v: 0, w: 0, v1: 0, w1: 0 })); this.most = new Float64Array(4);      // elbows: speed of the swing and how long the other side has been the better one, before and after this picture
     this.order = Object.keys(this.bones).filter((n) => !n.startsWith('tail')).map((n) => { const b = this.bones[n], up = b.parent.isBone ? b.parent.name : null; return { b, q: this.wq[n], p: this.wp[n], up: up && this.wq[up] }; });
     this._tailInit();
@@ -141,7 +141,7 @@ export class RiderRig {
       let turn = 0;
       for (const L of SIDES) {
         const H = p[L.hand], A = wp[L.upperArm]; if (H.hold < 0.01 || H.free) continue; this._shoulder(p, L); _g.copy(H.pos).sub(A).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a);
-        const d = _b.copy(A).sub(_a).length(), x = D.arm * ARM[2] + 0.025 - d, s = x <= 0 ? 0 : x < 0.05 ? x * x / 0.1 : x - 0.025; if (!i) this.J[L.sg > 0 ? 0 : 1] = d + s * H.hold ** 3; const need = this.J[L.sg > 0 ? 0 : 1] - d; if (need < 1e-4) continue;
+        const d = _b.copy(A).sub(_a).length(), x = D.arm * this.fold + 0.025 - d, s = x <= 0 ? 0 : x < 0.05 ? x * x / 0.1 : x - 0.025; if (!i) this.J[L.sg > 0 ? 0 : 1] = d + s * H.hold ** 3; const need = this.J[L.sg > 0 ? 0 : 1] - d; if (need < 1e-4) continue;
         const rx = A.x - wp.hips.x, ry = A.y - wp.hips.y, r = Math.hypot(rx, ry); turn = Math.max(turn, need / (r * Math.max(0.35, (rx * _b.y - ry * _b.x) / (r * d))));
       }
       turn = Math.min(turn, 0.7 - to); if (turn < 1e-4) break; to += turn; p.hipPitch -= turn; p.chestPitch -= turn; this._torso(p);
