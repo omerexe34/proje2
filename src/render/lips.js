@@ -1,20 +1,24 @@
 // The ends of the ground. A drop in the lane ended in a line cut with a ruler, and where one ground followed another the pictures met along it: here every such edge is worn, as weather and wheels
 // wear it. Drawn with the surfaces, the light and the draw calls of the ground it belongs to (street.js: style.wear), nothing of it counts for the wheels. Not there while the light is baked.
-//   street: { …, wear: (S, ch, su, sv) => { borders(S, ch, su, sv, o); crests(S, ch, su, sv, o); lips(S, ch, su, sv, o); } }
+//   street: { …, wear: (S, ch, su, sv) => { borders(S, ch, su, sv, o); crests(S, ch, su, sv, o); lips(S, ch, su, sv, o); brinks(S, ch, su, sv, o); } }
 //   o: much(section) → how far (m) the borders of the lane wander, 0: not at all · border(section) → is its border worn · bare: surface that comes out under a worn trail, null: the earth itself, darker ·
-//      stone(section) → surface of the stones that sit in the edge · earth: the edge of a forest trail (see `earth` at the end) · hue: colour of its stones · grass(x, z) → 0..1, grass in the lane itself
+//      stone(section) → surface of the stones that sit in the edge · earth: the edge of a forest trail (see `earth` at the end) · hue: colour of its stones · grass(x, z) → 0..1, grass in the lane itself ·
+//      hard(section) → is its middle lane rock or stone (its borders lie under dust and gravel)
 import { TILE } from './street.js';
 import { lerp, clamp, clamp01, smoothstep, noise2, rng } from '../core/math.js';
 
 // Where one ground follows another nothing runs along a ruler. borders: earth and grass of the outer lanes reach over the middle one, a hand here and an arm there.
-const reach = (x, k, much) => 0.03 + much * clamp01(0.45 + 0.9 * noise2(x / 1.9, k * 7.7, 51) + 0.55 * noise2(x / 0.62, k * 3.1, 52)) ** 1.5;
+const DUST = [0.92, 0.86, 0.74];      // (rock under a film of the soil beside it: as yellow as `trailedge` is against `rockfloor`, not quite as dark)
+const reach = (x, k, much) => 0.03 + much * clamp01(0.45 + 0.9 * noise2(x / 1.9, k * 7.7, 51) + 0.55 * noise2(x / 0.62, k * 3.1, 52)) ** 1.5 + (much > 0.5 ? 0.20 * clamp01(0.5 + 1.1 * noise2(x / 0.85, k * 5.3, 54)) + 0.09 * clamp01(0.5 + 1.2 * noise2(x / 0.30, k * 4.1, 56)) : 0);
 export function borders(S, ch, su, sv, o) {
   for (const g of ch.segs) {
     if (g.step || g.x1 - g.x0 < 0.05) continue; const sec = S.style.section(g.surf, (g.x0 + g.x1) / 2, g); if (!o.border(sec)) continue;
-    const much = o.much(sec), n = Math.max(1, Math.round((g.x1 - g.x0) / (much < 0.5 ? 1 : 0.66))), p = S._part(ch, 'trailedge', undefined, undefined), t = TILE.trailedge, at = (f) => [g.x0 + (g.x1 - g.x0) * f, g.y0 + (g.y1 - g.y0) * f + 0.006, g.s0 + (g.s1 - g.s0) * f];
+    const much = o.much(sec), rough = o.hard?.(sec), n = Math.max(1, Math.round((g.x1 - g.x0) / (rough ? 0.36 : much < 0.5 ? 1 : 0.66))), p = S._part(ch, 'trailedge', undefined, undefined), t = TILE.trailedge, at = (f) => [g.x0 + (g.x1 - g.x0) * f, g.y0 + (g.y1 - g.y0) * f + 0.006, g.s0 + (g.s1 - g.s0) * f];
     for (const [z, k] of [[-3.6, 1], [1.2, -1]]) for (let i = 0; i < n; i++) {
       const [xa, ya, sa] = at(i / n), [xb, yb, sb] = at((i + 1) / n), q = (x, y, s, w) => [[x, y, w], [s / t, -w / t], [su(s), sv(w)]], a = z + k * reach(xa, k, much), b = z + k * reach(xb, k, much), V = k > 0 ? [q(xa, ya, sa, a), q(xb, yb, sb, b), q(xb, yb, sb, z), q(xa, ya, sa, z)] : [q(xa, ya, sa, z), q(xb, yb, sb, z), q(xb, yb, sb, b), q(xa, ya, sa, a)];
       S._quad(p, V.map((v) => v[0]), V.map((v) => v[1]), V.map((v) => v[2]), 1);
+      if (!rough) continue; const l = sec.lanes[1], h = S._part(ch, l.tile, l.feet, l.tint), th = TILE[l.tile] || 2, soft = (x, w) => w + k * (0.35 + 0.45 * clamp01(0.5 + noise2(x / 1.1, k * 2.3, 55))), E = [[xa, ya, sa, a, 0], [xb, yb, sb, b, 0], [xb, yb, sb, soft(xb, b), 1], [xa, ya, sa, soft(xa, a), 1]], m = h.C.length; if (k < 0) E.reverse(); h.tints.add('own');
+      S._quad(h, E.map(([x, y, , w]) => [x, y - 0.003, w]), E.map(([, , s, w]) => [s / th, -w / th]), E.map(([, , s, w]) => [su(s), sv(w)]), 1); E.forEach(([, , , , far], j) => { if (!far) for (const [c, d] of DUST.entries()) h.C[m + 4 * j + c] *= d; });
     }
   }
 }
@@ -39,6 +43,33 @@ function fringe(S, ch, sec, o, X, high, s0, su, sv) {
   const sit = (x, z, a, h, c, k) => { const n = 7, w0 = r() * 6.28, y = high(x, z), P = [], Q = []; for (let i = 0; i < n; i++) { const w = w0 + i / n * 6.283, m = 0.78 + 0.4 * r(), px = x + a * Math.cos(w) * m * 0.85, pz = z + a * Math.sin(w) * m; P.push([X + px, high(px, pz) - 0.02, pz]); Q.push([X + x + (px - x) * 0.66, y + h * (0.86 + 0.24 * r()), z + (pz - z) * 0.66]); } const u = r() * 3, v = r() * 3, s = [su(s0 + x), sv(z)], uv = (p) => [u + (p[2] - z) * 0.55, v + (p[1] - y) * 0.55 + (p[0] - X - x) * 0.4], S4 = [s, s, s, s];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, V = [P[i], Q[i], Q[j], P[j]]; quad(so, V, V.map(uv), S4, [0.42 * c, 0.86 * c, 0.86 * c, 0.42 * c], k); } for (const I of [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 6]]) { const V = I.map((i) => Q[i]).reverse(); quad(so, V, V.map(uv), S4, [c, c, c, c], k); } };
   for (let z = za + 0.1 + 0.4 * r(); z < zb - 0.08; z += 0.16 + 0.62 * r()) { const way = z > -3.0 && z < 0.95, a = (way ? 0.022 : 0.045) + (way ? 0.030 : 0.075) * r() ** 1.8; sit(-0.24 + 0.34 * r(), z, a, a * (way ? 0.45 : 0.75), 0.80 + 0.35 * r(), r() < 0.7 ? [0.96, 1.0, 1.02] : [0.98, 0.95, 0.90]); }
+}
+// Everything here is made of quads, four corners each and none shared: city.js counts in quads which stretch of the ground is to be drawn. c: how bright each corner is
+const face = (p, V, uv, us, c) => { p.tints.add('own'); for (let i = 0; i < 4; i++) { const k = clamp01(c[i]), w = p.W.length; p.P.push(...V[i]); p.T.push(...uv[i]); p.S.push(...us[i]); p.C.push(255 * k, 255 * k * (0.955 + 0.045 * k), 255 * k * (0.90 + 0.10 * k), 255); p.W[w] = p.W[w + 1] = p.W[w + 2] = p.W[w + 3] = 0; } const n = p.P.length / 3 - 4; p.I.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+// A stone: a foot, an edge above it and a crown
+const boulder = (p, x, y, z, a, b, h, sunk, turn, c, us, uv, t, r) => {
+  const k = [0, 1, 2, 3, 4, 5].map(() => 0.82 + 0.36 * r()), at = (i, f, up) => { const w = -turn - i * 1.0472; return [x + a * f * k[i] * Math.cos(w), y + up, z + b * f * k[i] * Math.sin(w)]; }, T = (v) => [uv[0] + (v[0] - x) / t, uv[1] - (v[2] - z) / t + 0.7 * (v[1] - y) / t], F = [0, 1, 2, 3, 4, 5].map((i) => at(i, 1.08, -sunk)), E = [0, 1, 2, 3, 4, 5].map((i) => at(i, 0.84, h * (0.62 + 0.3 * r()))), e = E.map(() => c * (0.70 + 0.14 * r())), m = [x, y + h, z], U = [us, us, us, us];
+  for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, V = [F[i], F[j], E[j], E[i]]; face(p, V, V.map(T), U, [0.40 * c, 0.40 * c, e[j], e[i]]); } for (let i = 0; i < 6; i += 2) { const j = i + 1, l = (i + 2) % 6, V = [m, E[i], E[j], E[l]]; face(p, V, V.map(T), U, [c, e[i], e[j], e[l]]); }
+};
+// brinks: the far side of a gap, which a rider sees from the air, was a board with a ruler-straight edge. Here the ground one lands on breaks off in an uneven brow, a hand here and half a metre there, rounded
+// by the rain, with stones in it; below it the wall draws back and lies in its own shade, and the soil runs out over the rock.
+export function brinks(S, ch, su, sv, o) {
+  const sun = S.world.sun, lit = sun ? clamp01(-sun.x / Math.max(0.14, sun.y)) : 0, dim = lerp(0.60, 0.92, lit);
+  for (const [i, n] of ch.segs.entries()) {                             // (built with the piece one lands on: its chunk has the light)
+    const g = i ? ch.segs[i - 1] : n.last; if (!g || g.step || n.step || g.y1 - g.y0 < 0.3 || Math.abs(g.x1 - g.x0) > 0.02 || n.x1 - n.x0 < 0.02) continue; const rise = g.y1 - g.y0; let e = i; while (e + 1 < ch.segs.length && ch.segs[e].x1 - ch.segs[e].x0 < 0.3) e++; const sec = S.style.section(ch.segs[e].surf, (ch.segs[e].x0 + ch.segs[e].x1) / 2, ch.segs[e]); if (!sec || sec.lanes.some((l) => l.yard)) continue;
+    const X = n.x0, Y = g.y1, own = 3 + Math.round(X), za = sec.lanes[0].z0, zb = sec.lanes[sec.lanes.length - 1].z1, r = rng(own * 7 + 1), end = (z) => smoothstep(0, 0.5, Math.min(z - za, zb - z)), much = o.much(sec), wide = sec.lanes.length === 3, last = Math.min(0.75, ch.segs[ch.segs.length - 1].x1 - X - 0.02); if (last < 0.3) continue;
+    const over = (z) => 0.05 + end(z) * (0.50 * clamp01(0.38 + 0.85 * noise2(z / 0.95, own, 71) + 0.50 * noise2(z / 0.34, own, 72)) + 0.05 * noise2(z / 0.13, own, 73)), w = (z, q) => noise2(z / 0.55, own + q, 74), deep = (z) => Math.min(rise - 0.02, 1.25 + 1.2 * clamp01(0.5 + 0.9 * noise2(z / 1.2, own, 75)));
+    const rows = (z) => { const e = over(z), d = deep(z); return [[last, 0.002, 1], [0.22 + 0.08 * w(z, 1), 0.012, 0.98], [0, 0.016, 0.96], [-0.60 * e, -0.020 - 0.03 * w(z, 2), 0.90], [-e, -0.13 - 0.05 * w(z, 3), 0.80 * dim], [-0.66 * e - 0.02, -0.34 - 0.08 * w(z, 4), 0.70 * dim], [-0.09 - 0.20 * clamp01(0.5 + w(z, 5)), -0.38 * d - 0.18, 0.82 * dim], [-0.06 - 0.24 * clamp01(0.4 + w(z, 6)), -0.74 * d - 0.05, 0.76 * dim], [-0.012, -d, 0.60 * dim]].map(([x, y, c]) => [x, y, c * (1 + 0.07 * noise2(z / 0.21, own + 9 * x, 76))]); };
+    const zl = (x) => (wide && much ? -3.6 + reach(X + x, 1, much) : sec.lanes[0].z1), zr = (x) => (wide && much ? 1.2 - reach(X + x, -1, much) : wide ? 1.2 : zb), y0 = (x) => { if (x <= 0) return Y; const h = ch.segs.find((v, k) => k >= i && X + x <= v.x1) || ch.segs[ch.segs.length - 1]; return h.y0 + (h.y1 - h.y0) * clamp01((X + x - h.x0) / Math.max(1e-6, h.x1 - h.x0)); };
+    for (const [q, l] of sec.lanes.entries()) {
+      const p = S._part(ch, l.tile, l.feet, l.tint), t = TILE[l.tile] || 2, from = (x) => (wide && q === 1 ? zl(x) : wide && q === 2 ? zr(x) : l.z0), to = (x) => (wide && q === 0 ? zl(x) : wide && q === 1 ? zr(x) : l.z1), m = Math.max(4, Math.round((l.z1 - l.z0) / 0.19)); p.tints.add('own');
+      const col = []; for (let j = 0; j <= m; j++) { const f = (j + (j && j < m ? (r() - 0.5) * 0.5 : 0)) / m, R = rows(lerp(from(0), to(0), f)); let arc = 0, u = null; col.push(R.map(([x, y, c]) => { const zz = lerp(from(Math.max(0, x)), to(Math.max(0, x)), f), v = [X + x, y0(x) + y, zz]; if (u) arc += Math.hypot(v[0] - u[0], v[1] - u[1]); u = v; const s = n.s0 + last - arc; return [v, [s / t, -zz / t], [su(n.s0 + Math.max(0.10, x)), sv(zz)], c]; })); }
+      for (let j = 0; j < m; j++) for (let k = 1; k < 9; k++) { const Q = [col[j][k - 1], col[j][k], col[j + 1][k], col[j + 1][k - 1]]; face(p, Q.map((q_) => q_[0]), Q.map((q_) => q_[1]), Q.map((q_) => q_[2]), Q.map((q_) => q_[3])); }
+    }
+    const soil = sec.lanes[wide ? 1 : 0], so = S._part(ch, soil.tile, soil.feet, soil.tint), kind = o.stone(sec), sp = S._part(ch, kind, kind === soil.tile ? soil.feet : true, undefined), light = (x, z) => [su(n.s0 + Math.max(0.10, x)), sv(z)];
+    for (let z = za + 0.2 + 0.3 * r(); z < zb - 0.2;) { const ride = z > -2.6 && z < 0.9, a = 0.05 + (ride ? 0.05 : 0.12) * r() ** 1.6, x = -over(z) * (0.35 + 0.45 * r()); boulder(sp, X + x, Y - 0.035, z, a * (0.8 + 0.5 * r()), a, ride ? 0.045 : 0.05 + 0.6 * a, 0.10, r() * 6.28, 0.80 + 0.2 * r(), light(0.1, z), [r() * 3, r() * 3], TILE[kind] || 2, r); z += 2 * a + 0.18 + 0.85 * r() ** 1.4; }
+    for (let q = 0; q < 12; q++) { const z = lerp(za + 0.2, zb - 0.2, r()), x = -0.5 * over(z) + 0.9 * r() ** 1.6, a = 0.014 + 0.022 * r() ** 2; boulder(q % 3 ? so : sp, X + x, y0(x) + (x > 0 ? 0.004 : -0.02), z, a * (0.8 + 0.5 * r()), a, 0.8 * a, 0.02, r() * 6.28, 0.85 + 0.15 * r(), light(x, z), [r() * 3, r() * 3], q % 3 ? TILE[soil.tile] : TILE[kind] || 2, r); }
+  }
 }
 // The two humps on the way are seen from below against the bright ground behind them: their crest is trodden earth, a finger high where the wheels go and a hand high beside it, not a ruler
 export function crests(S, ch, su, sv, o) {
@@ -153,4 +184,4 @@ export function lips(S, ch, su, sv, o) {
 
 // The edges of a forest trail, for style.wear: broken earth that hangs over a little, darker where it lies bare, with stones, roots and the grass that grows there. Its own ground gives all of it.
 // stone, feet, rows, hue: the picture of the stones, whether wheels mark it, how many rows of blocks it shows, a colour over it, tone: how bright; blades: bright spots of green in 'trailedge'; grass(x, z): how much of it grows on the lane
-export const earth = (o = {}) => { const E = { earth: true, much: () => 0, border: () => false, bare: null, stone: () => 'trail', ...o }; return (...a) => { crests(...a, E); lips(...a, E); }; };
+export const earth = (o = {}) => { const E = { earth: true, much: () => 0, border: () => false, bare: null, stone: () => 'trail', ...o }; return (...a) => { crests(...a, E); lips(...a, E); brinks(...a, E); }; };
