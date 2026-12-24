@@ -434,7 +434,7 @@ def tape_post():
     blades(b, t.grass, [(x - .15, 0, 0), (x + .15, 0, 0)], 10, .24, 3); blades(b, t.grass, [(x - .15, 0, 0), (x + .15, 0, 0)], 8, .22, 4, (0, .5, 0)); b.extras = dict(kind='fence', span=2.6); return b
 
 
-def hay_bale(): b = B('hay_bale', 182); bale(b, 0, 0, 0, 0, _wd(), 1.05, .5, .42, 5, 70); b.extras = dict(kind='prop'); return b
+def hay_bale(): b = B('hay_bale', 182); wd = _wd(); bale(b, 0, 0, 0, 0, wd, 1.05, .5, .42, 5, 70); b.quad((-.51, .22, .004), (.51, .22, .004), (.51, -.22, .004), (-.51, -.22, .004), wd.straw); b.extras = dict(kind='prop'); return b
 
 
 PROPS = dict(kicker_log_s=kicker_log_s, kicker_log_m=kicker_log_m, kicker_log_l=kicker_log_l, landing_log=landing_log, log_ride=log_ride, barn_roof=barn_roof, bridge_log=bridge_log, start_gate=start_gate, checkpoint_gate=checkpoint_gate, finish_arch=finish_arch, tape_post=tape_post, hay_bale=hay_bale)
