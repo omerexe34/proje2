@@ -140,7 +140,7 @@ export class Street {
       }
       // (where the surface changes, e.g. from cobble to asphalt, a flush row of kerb stones lies across the lane: no road ends in a ruler-straight cut)
       const j = st.joint; if (j?.tar && !steep && !g.step && g.last && !g.last.step && g.last.surf !== g.surf && (g.surf === j.tile || g.last.surf === j.tile) && g.last.surf !== 'water' && g.surf !== 'water') this._tar(ch, g, j, su, sv);
-      else if (j && !j.tar && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
+      else if (j && !j.tar && (!j.only || j.only === g.surf) /* only: the one surface that begins with such a row */ && !steep && !g.step && g.last && g.last.surf !== g.surf && !g.last.step) {
         const T = this.world.track, t = TILE[j.tile] || 4, p = this._part(ch, j.tile, false), n = Math.round((j.z1 - j.z0) / 0.9), y = (x) => T.street(x) + 0.006, a = x0 - j.w / 2, b = x0 + j.w / 2, ua = su(s0), ub = su(s0 + j.w / 2);
         for (let i = 0; i < n; i++) { const za = j.z0 + (j.z1 - j.z0) * i / n, zb = j.z0 + (j.z1 - j.z0) * (i + 1) / n; this._quad(p, [[a, y(a), zb], [b, y(b), zb], [b, y(b), za], [a, y(a), za]], [[zb / t, -j.v / t], [zb / t, -(j.v + j.w) / t], [za / t, -(j.v + j.w) / t], [za / t, -j.v / t]], [[ua, sv(zb)], [ub, sv(zb)], [ub, sv(za)], [ua, sv(za)]], 1); }
       }
