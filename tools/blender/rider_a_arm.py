@@ -17,7 +17,7 @@ from rider_a_garment import arm_s
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.environ.get('HUMAN_DIR', os.path.join(HERE, '..', 'human')))
 WHO = dict(kaan=dict(sex='m', age=24, muscle=.70, weight=.50, height=1.80), baran=dict(sex='m', age=33, muscle=.86, weight=.66, height=1.90), deniz=dict(sex='m', age=19, muscle=.56, weight=.36, height=1.70), defne=dict(sex='f', age=24, muscle=.62, weight=.42, height=1.70))
-TONE = dict(kaan=(211, 166, 133), defne=(224, 176, 151), baran=(194, 142, 105), deniz=(185, 140, 102))          # the skin of the new faces at the neck (tools/human)
+TONE = dict(kaan=(204, 161, 134), defne=(220, 174, 153), baran=(174, 133, 106), deniz=(170, 132, 106))          # the skin of the faces (tools/human): shades go to red, never to yellow
 TRI = dict(baran=1500, deniz=2000, defne=2000); TAU = 2 * np.pi
 unit = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-20)
 srgb = lambda *c: np.array(c, float) / 255
@@ -42,6 +42,14 @@ def glove(g):
     """The left glove of the finished file (rest pose, our axes)."""
     from rider_a_glb import load, arrays
     q = arrays(load(os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb')), 'Gloves'); return q['V'], q['T']
+
+
+def guard(g, b):
+    """Way along the arm covered by the elbow guards of the finished file, None without."""
+    from rider_a_glb import load, arrays
+    f = load(os.path.join(g.ROOT, 'assets', 'models', f'rider_{g.WHO}.glb'))
+    if not any(m['name'] == 'Pads' for m in f.j['meshes']): return None
+    V = arrays(f, 'Pads')['V']; V = V[(V[:, 1] > .10) & (V[:, 2] > g.base()[0]['hips'][2] + .10)]; a = b.arm.local(V.astype(F32))[1]; return (round(float(np.percentile(a, 1)), 3), round(float(np.percentile(a, 99)), 3)) if len(V) > 50 else None
 
 
 class Paint:
@@ -87,8 +95,37 @@ def elbow(p, E, Wr, q, back, m):
 def bone(b, X, Ws, E, back):
     """The same elbow in the net (left arm, our axes): the point stands out and goes along with the forearm as the bone does, so the bent arm has a corner and not the bend of a hose. X, Ws (columns: upper
     arm, forearm) → both new."""
-    _, a, qu, qw = b.arm.local(X.astype(F32)); te = a - E; r = np.hypot(qu, qw); q = side(back); u = q * ((np.arctan2(qw, qu) - np.pi + np.pi) % TAU - np.pi) * r; C = np.exp(-np.hypot((u + .002) / .0150, (te + .012) / .0190) ** 2.2); run = step(-.012, .012, te) * step(.110, .030, te) * np.exp(-((u + .003) / .010) ** 2)
-    d = .0042 * C + .0012 * run - .0012 * np.exp(-((np.abs(u) - .029) / .010) ** 2 - ((te + .010) / .016) ** 2); A = b.arm; x = np.clip(a / (A.s[1] - A.s[0]), 0, len(A.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; out = unit(X - A.C[i] * (1 - ft) - A.C[i + 1] * ft); k = Ws[:, 1] / Ws.sum(1); on = step(.042, .012, np.abs(u)) * step(-.048, -.010, te); k = k + (1 - k) * on * .85; return X + out * d[:, None], np.column_stack([1 - k, k]) * Ws.sum(1)[:, None]
+    _, a, qu, qw = b.arm.local(X.astype(F32)); te = a - E; r = np.hypot(qu, qw); q = side(back); u = q * ((np.arctan2(qw, qu) - np.pi + np.pi) % TAU - np.pi) * r; C = np.exp(-np.hypot((u + .002) / .0140, (te + .012) / .0180) ** 2.4); run = step(-.012, .012, te) * step(.110, .030, te) * np.exp(-((u + .003) / .010) ** 2)
+    d = .0062 * C + .0016 * run - .0022 * np.exp(-((np.abs(u) - .029) / .010) ** 2 - ((te + .010) / .018) ** 2); A = b.arm; x = np.clip(a / (A.s[1] - A.s[0]), 0, len(A.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; out = unit(X - A.C[i] * (1 - ft) - A.C[i + 1] * ft); k = Ws[:, 1] / Ws.sum(1); on = step(.042, .012, np.abs(u)) * step(-.048, -.010, te); k = k + (1 - k) * on * .85; return X + out * d[:, None], np.column_stack([1 - k, k]) * Ws.sum(1)[:, None]
+
+
+def way(q, away):
+    """Angle from the back of the forearm (elbow point above, back of the hand below), positive towards the thumb."""
+    return q * ((away + np.pi) % TAU - np.pi)
+
+
+def muscles(te, L, u, k=1.):
+    """What makes a forearm of a tube. te: way from the elbow, L: length of the forearm, u: angle from its back towards the thumb. → d: metres outwards for the net (the long muscle from the outer side of the
+    elbow to the thumb, the stretchers of the fingers on the back, the benders on the inside, all full below the elbow and lean from the middle on), cut: 0..1 the furrows between them, cord: 0..1 the tendons
+    that stand out above the wrist."""
+    t = te / L; w = lambda x: (x + np.pi) % TAU - np.pi; path = lambda *q: np.interp(t, [x for x, _ in q], [y for _, y in q]); bell = lambda up, top, end: step(up, top, t) * step(end, top + .10 * (end - top), t); hump = lambda c, s: np.exp(-(np.abs(w(u - c)) / s) ** 2.2)
+    d = .0062 * bell(-.16, .13, .56) * hump(path((0, 1.45), (.3, 1.20), (.6, 1.0)), .50) + .0036 * bell(.00, .24, .66) * hump(path((0, .45), (.3, .28), (.7, .12)), .40) + .0040 * bell(.02, .26, .70) * hump(path((0, -1.25), (.3, -1.15), (.7, -.95)), .55) + .0034 * bell(-.04, .24, .64) * hump(np.pi, .80)
+    lean = step(.50, .80, t) * step(1.06, .93, t); d = k * d - lean * (.0016 + .0026 * np.abs(np.cos(u)) ** 1.5)          # above the wrist the arm is flat: wide from thumb to little finger, thin from back to palm
+    line = lambda c, s, a, b_: np.exp(-(w(u - c) / s) ** 2) * step(a, a + .10, t) * step(b_, b_ - .22, t)
+    cut = np.maximum.reduce([line(path((0, 1.02), (.2, .80), (.45, .66), (.75, .74)), .155, .02, .80), .60 * line(path((0, .02), (.3, -.10), (.8, -.14)), .13, .10, .72), .95 * line(path((0, -.40), (.12, -.52), (.5, -.62), (.95, -.52)), .15, .05, .98), .45 * line(path((0, -1.9), (.4, -1.75), (.8, -1.5)), .17, .10, .75)])
+    cord = np.maximum.reduce([line(.10, .10, .60, 1.25), .8 * line(-.22, .09, .64, 1.25), .8 * line(.44, .10, .62, 1.25), .9 * line(np.pi - .12, .11, .52, 1.25), .8 * line(np.pi + .28, .10, .56, 1.25)]); return d, cut, cord
+
+
+def radial(b, X):
+    """Way along the arm, angle round it, direction away from its middle."""
+    _, a, qu, qw = b.arm.local(X.astype(F32)); A = b.arm; x = np.clip(a / (A.s[1] - A.s[0]), 0, len(A.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; return a, np.arctan2(qw, qu), unit(X - A.C[i] * (1 - ft) - A.C[i + 1] * ft)
+
+
+def flesh(b, X, Q, E, Wr, back, hem, cuff, pad=None):
+    """The muscles in the net (left arm). Under the sleeve, in the glove and under a guard nothing moves."""
+    a, ph, out = radial(b, X); te = a - E; tw = np.clip(te / (Wr - E), 0, 1); d, _, _ = muscles(te, Wr - E, way(side(back), ph - (back * tw + np.pi * (1 - tw)))); d = d * step(hem + .004, hem + .040, a) * step(cuff - .004, cuff - .030, a)
+    if pad is not None: d = d * np.maximum(step(pad[0] + .004, pad[0] - .022, a), step(pad[1] - .004, pad[1] + .022, a))
+    from rider_a_top import smoother; return X + out * smoother(Q, len(X))(d, 6)[:, None]
 
 
 def finer(b, q, E, back, hem, cuff):
@@ -131,12 +168,12 @@ def skin(g, p, E, Wr, back, sleeve, cuff):
     """Colour (sRGB), height (m), roughness of bare skin. E, Wr: way of elbow and wrist; back: angle of the back of the wrist; sleeve, cuff: where cloth and glove begin."""
     r = g.R_; hard = r.name == 'baran'; base = srgb(*TONE.get(r.name, r.skin)); rng = np.random.default_rng(r.seed); a, ph = p.a, p.ph; te = (a - E); wrap = lambda x: (x + np.pi) % TAU - np.pi; pt = np.abs(wrap(ph - np.pi)); tw = np.clip(te / (Wr - E), 0, 1); dors = back * tw + np.pi * (1 - tw) + 0; away = wrap(ph - dors)          # away: angle from the back of the arm (elbow point above, back of the hand below)
     out = .5 + .5 * np.cos(away); c = np.ones((p.H, p.W, 3)) * base; mul = lambda k, v: c.__imul__(1 + (np.asarray(v) - 1) * np.asarray(k)[..., None])
-    mul(out, [.93, .90, .875]); mul(1 - out, [1.045, 1.055, 1.065])                                                  # sun on the outside, paler inside
-    mul(step(sleeve + .030, sleeve - .012, a) * .9, [1.075, 1.11, 1.14])                                              # under the sleeve the sun never comes
-    m1, m2, m3 = p.noise(26, 3), p.noise(85, 4), p.noise(320, 5); mul(.5 + .5 * m1, [1.01, .965, .955]); mul(np.clip(m2, 0, 1), [.985, .955, .95]); c *= (1 + .012 * m3)[..., None]
-    eb = np.exp(-((te + .012) / .034) ** 2) * step(1.25, .20, pt); mul(eb, [.985, .935, .915])                          # elbow: redder, a little darker, paler where the skin lies taut on the bone
+    mul(out, [.925, .895, .885]); mul(1 - out, [1.035, 1.05, 1.055])                                                  # sun on the outside, paler inside
+    mul(step(sleeve + .030, sleeve - .012, a) * .9, [1.04, 1.06, 1.07])                                              # under the sleeve the sun never comes
+    m1, m2, m3 = p.noise(26, 3), p.noise(85, 4), p.noise(320, 5); m0 = p.noise(48, 8); mul(np.clip(.5 + .7 * m1, 0, 1), [.995, .940, .935]); mul(np.clip(m0, 0, 1), [.965, .945, .945]); mul(np.clip(-m0, 0, 1), [1.02, 1.03, 1.03]); mul(np.clip(m2, 0, 1), [.985, .955, .95]); c *= (1 + .012 * m3)[..., None]
+    eb = np.exp(-((te + .012) / .034) ** 2) * step(1.25, .20, pt); mul(eb, [.955, .865, .855])                          # elbow: redder, a little darker, paler where the skin lies taut on the bone
     q = side(back); h, crease, taut = elbow(p, E, Wr, q, back, m2); mul(.7 * taut, [1.035, 1.035, 1.03]); mul(.55 * crease, [.93, .86, .84])
-    pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out + 1.2 * eb); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
+    _, cut, cord = muscles(te, Wr - E, way(q, away)); vis = step(sleeve - .01, sleeve + .03, a) * step(cuff + .004, cuff - .016, a); cut, cord = cut * vis * (1 if hard else .75), cord * vis; h += -.00125 * cut + .00075 * cord; mul(.9 * cut, [.86, .80, .79]); mul(.6 * cord, [1.03, 1.035, 1.035]); pores = p.noise(2300, 6) * .5 + p.noise(3900, 7) * .5; h += .0000105 * pores * (1 + .5 * out + 1.2 * eb); lines = np.sin(TAU * (a + .25 * ph * p.rm) / .00125 + 2 * m2) * np.sin(TAU * (a - .25 * ph * p.rm) / .0014 + 2 * m1); h += .0000075 * lines; c *= (1 - .010 * np.clip(pores, 0, 1))[..., None]
     # veins: one on the thumb side up to the crook, one on the back of the forearm, one that joins them; wide, flat ridges with a trace of blue. The lines are sampled ten times finer than a texel is wide: with
     # coarse points the distance to the nearest one goes up and down along the vein and the ridge becomes a string of beads
     at = lambda t, o: (float(back * t + np.pi * (1 - t)) + o, E + t * (Wr - E)); V_ = [curve(l, 2400) for l in ([at(1.02, .55 * q), at(.84, .74 * q), at(.66, .70 * q), at(.48, .92 * q), at(.28, 1.25 * q), at(.10, 1.75 * q)], [at(1.02, -.35 * q), at(.86, -.14 * q), at(.70, -.22 * q), at(.55, -.10 * q), at(.38, -.38 * q), at(.22, -.70 * q)], [at(.74, -.20 * q), at(.66, -.02 * q), at(.57, .40 * q), at(.46, .95 * q)])]
@@ -156,7 +193,7 @@ def skin(g, p, E, Wr, back, sleeve, cuff):
     for _ in range(9 if hard else 6):                                                                            # a few moles and freckles
         o, y, s_ = rng.uniform(0, TAU), rng.uniform(p.a0, p.a1), rng.uniform(.0005, .0011); d = np.hypot(wrap(ph - o) * p.rm, a - y); mul(.42 * step(s_ * 1.6, s_ * .5, d), [.66, .52, .45])
     ro = .565 + .035 * np.clip(m2, -1, 1) - .03 * out + .10 * eb + .05 * hr
-    return np.clip(c, 0, 1), h, ro
+    return np.clip(c, 0, 1), h, ro, .34 * cut + .10 * eb * (1 - taut)
 
 
 def layer(g, p, E, Wr, back, sleeve, cuff):
@@ -166,7 +203,7 @@ def layer(g, p, E, Wr, back, sleeve, cuff):
     sm = ((ph - back - 1.9 + np.pi) % TAU - np.pi) * p.rm; h += -.00030 * np.exp(-(sm / .0007) ** 2) + .00026 * np.exp(-((np.abs(sm) - .0024) / .0009) ** 2) * (.55 + .45 * np.sign(np.sin(a * TAU / .0026)))
     crook = step(1.9, .5, np.abs((ph + np.pi) % TAU - np.pi))
     for y, w, o in ((-.030, .0052, .5), (-.016, .0045, -.4), (-.003, .0042, .2), (.011, .0044, -.3), (.027, .0052, .5), (.043, .006, -.5)): d = te - y - .010 * o * np.sin(ph) - .012 * np.sign(y + .003) * (1 - crook) ** 2; h += .00115 * crook * (np.exp(-(d / w) ** 2) - .5 * np.exp(-((np.abs(d) - 1.7 * w) / w) ** 2))
-    return np.clip(c, 0, 1), h, np.full((p.H, p.W), .86) - .05 * k
+    return np.clip(c, 0, 1), h, np.full((p.H, p.W), .86) - .05 * k, 0 * h
 
 
 def build(g, size=1024):
@@ -182,11 +219,12 @@ def build(g, size=1024):
     fine = g.get('fine_top'); tri = lambda q_: np.concatenate([q_[:, [0, 1, 2]], q_[:, [0, 2, 3]]]); _, rs = radius_map(b, fine['X'], tri(fine['Q']), max(a0 - .03, .02), hem + .02, n=36, dz=.006, far=.12, how=np.minimum); u = a < hem + .045; k = np.where(u, np.minimum(k, np.maximum(rs(ph, np.minimum(a, hem - .007)) - .0060 * step(hem - .008, hem - .034, a) - .0024 + np.maximum(a - hem - .002, 0) * .34, .012) / np.maximum(r_, 1e-6)), k)
     A_ = b.arm; x = np.clip(a / (A_.s[1] - A_.s[0]), 0, len(A_.C) - 1.001); i = x.astype(int); ft = (x - i)[:, None]; C = A_.C[i] * (1 - ft) + A_.C[i + 1] * ft; X = C + (X - C) * np.clip(k, .3, 1)[:, None]; from rider_a_top import smoother; sm = smoother(Q, len(X)); X = np.where(((a > cuff - .07) | (a < hem + .05))[:, None], sm(X, 3), X)
     keep = ((a[Q] > a0) & (a[Q] < a1)).all(1); Q = Q[keep]; ids, Q = np.unique(Q, return_inverse=True); Q = Q.reshape(-1, 4); X, f, a = X[ids], f[ids], a[ids]; N = quad_normals(X, Q)
+    if not cloth: pad = guard(g, b); log('arm: guard from, to', pad); X = flesh(b, X, Q, E, Wr, back, hem, cuff, pad); N = quad_normals(X, Q)
     if name == 'baran': X, w2 = bone(b, X, np.column_stack([1 - f, f]), E, back); f = w2[:, 1]; N = quad_normals(X, Q)
     if cloth: N0 = N; X = X + N * (.0010 * np.sin(a * 175 + 1.1) * np.exp(-((a - E) / .06) ** 2))[:, None]; N = quad_normals(X, Q)
     W0 = np.zeros((len(X), len(BONES))); W0[:, BI['chest']] = 1; W0 = arm_w(X, J, W0, a - .10 * L1, np.ones(len(X))); k0 = W0[:, BI['foreArmL']] / np.maximum(W0[:, BI['foreArmL']] + W0[:, BI['upperArmL']], 1e-6); mix = step(hem - .006, hem + .040, a); kf = k0 * (1 - mix) + f * mix; Ws = np.zeros((len(X), len(BONES))); Ws[:, BI['upperArmL']], Ws[:, BI['foreArmL']] = 1 - kf, kf
     # picture
-    T = tri(Q); p = Paint(b, X, T, a0, a1, size, size); c, h, ro = (layer if cloth else skin)(g, p, E, Wr, back, hem, cuff); ao = (1 - .50 * step(hem + .030, hem - .004, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); nm = p.normal(h); log('arm painted', round((a1 - a0) / size * 1000, 2), 'x', round(float(p.rm.mean()) * TAU / size * 1000, 2), 'mm per texel')
+    T = tri(Q); p = Paint(b, X, T, a0, a1, size, size); c, h, ro, deep = (layer if cloth else skin)(g, p, E, Wr, back, hem, cuff); ao = (1 - deep) * (1 - .50 * step(hem + .022, hem - .002, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); nm = p.normal(h); log('arm painted', round((a1 - a0) / size * 1000, 2), 'x', round(float(p.rm.mean()) * TAU / size * 1000, 2), 'mm per texel')
     # fewer triangles, picture coordinates (an angle may run past the edge: the picture repeats sideways)
     Ts, note = simplify(X, np.column_stack([N * .0035, kf[:, None] * .02]), T, TRI[name], .0035); us = np.unique(Ts); new = np.full(len(X), -1); new[us] = np.arange(len(us)); Ts = new[Ts]; X, N, Ws, a = X[us], N[us], Ws[us], a[us]; _, al, q, w = b.arm.local(X.astype(F32)); U = np.arctan2(w, q) / TAU % 1; Uc = U[Ts]; Uc = Uc - np.round(Uc - Uc[:, :1]); Uc -= np.floor(Uc.mean(1, keepdims=True)); Vc = ((al - a0) / (a1 - a0))[Ts]; from rider_a_bake import split; vi, uv, Ti = split(X, Ts, np.stack([Uc, Vc], 2)); log('arm', note, len(vi), 'points')
     im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); col = (1 - .55 * step(hem + .012, hem - .012, al)) * (1 - .4 * step(cuff - .008, cuff + .004, al)); col = np.column_stack([col] * 3 + [0 * col]); jn, wn = top4(Ws); V, Nn = X[vi], N[vi]; sw = {BI[k + 'L']: BI[k + 'R'] for k in ('upperArm', 'foreArm')}; jr = np.vectorize(lambda x: sw.get(x, x))(jn); n = len(vi)
@@ -203,7 +241,7 @@ def repaint(g):
     if g.WHO == 'baran' and not name.get('extras', {}).get('elbow'):                                               # the net too, once
         n = len(q['V']) // 2; assert np.abs(q['V'][n:] - q['V'][:n] * [1, -1, 1]).max() < 1e-6; q['K'] = (q['W'] * np.isin(q['J'], [ids.index('foreArmL'), ids.index('foreArmR')])).sum(1); form = finer(b, q, E, back, hem, cuff); n1 = len(form['V']) // 2; K = form.pop('K'); lead = K >= .5; bone_ = lambda x: np.array([ids.index(x + 'L')] * n1 + [ids.index(x + 'R')] * n1); fo, up = bone_('foreArm'), bone_('upperArm'); two = np.minimum(K, 1 - K) > 1e-5; Z = 0 * K
         form.update(J=np.column_stack([np.where(lead, fo, up), np.where(two, np.where(lead, up, fo), 0), 0 * fo, 0 * fo]).astype(int), W=np.column_stack([np.where(two, np.maximum(K, 1 - K), 1), np.where(two, np.minimum(K, 1 - K), 0), Z, Z])); g.log('elbow: points', n, '→', n1, 'triangles', len(q['T']), '→', len(form['T'])); q = dict(q, **form); T = q['T'][:len(q['T']) // 2]
-    p = Paint(b, q['V'], T, a0, a1, size, size); c, h, ro = skin(g, p, E, Wr, back, hem, cuff); ao = (1 - .50 * step(hem + .030, hem - .004, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); M = f.j['materials'][name['primitives'][0]['material']]
+    p = Paint(b, q['V'], T, a0, a1, size, size); c, h, ro, deep = skin(g, p, E, Wr, back, hem, cuff); ao = (1 - deep) * (1 - .50 * step(hem + .022, hem - .002, p.a)) * (1 - .34 * step(cuff - .014, cuff + .002, p.a)); im = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); M = f.j['materials'][name['primitives'][0]['material']]
     img = dict(mask=(im(c), dict(quality=88)), normal=(im(p.normal(h)), dict(quality=82)), orm=(im(np.stack([ao, ro, 0 * ro], 2)).resize((size // 2, size // 2), Image.BOX), dict(quality=80)))
     for t, slots in (('mask', [(M['pbrMetallicRoughness'], 'baseColorTexture')]), ('normal', [(M, 'normalTexture')]), ('orm', [(M, 'occlusionTexture'), (M['pbrMetallicRoughness'], 'metallicRoughnessTexture')])): n = f.image(img[t][0], name=M['name'] + '_' + t, **img[t][1]); [o[s].update(index=n) for o, s in slots]
     if form: from rider_a_glb import exchange; exchange(f, 'Arms', [form], {}); next(m for m in f.j['meshes'] if m['name'] == 'Arms')['extras'] = dict(elbow=1)

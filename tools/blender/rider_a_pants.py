@@ -162,15 +162,18 @@ def deniz(c):
     for lo, hi, col in ((.0130, .0300, 2), (.0375, .0440, 3)):      # below the seam: above it the folds of the knee hollow broke them into a zebra pattern
         C.fill(np.maximum(np.maximum(q - hi, lo - q) * .92, np.maximum(C.a - 2.2, -.62 - C.a) * C.R), col, .0006, .58)
     i = C.shape([(-.30, -.20), (-.090, -.20), (-.062, -.10), (-.056, 0), (-.060, .10), (-.30, .10)], 3); i = np.maximum(i, (-2.4 - C.a) * C.R); C.fill(i, 1); C.sew(i + .0022, C.sl, 1, None); stretch(C, i, step(-.10, -.08, C.kn) * step(.08, .06, C.kn))
-    d = np.maximum(np.abs(C.x - .112) - .046, np.abs(C.kn + .215) - .066); d = np.where(d > -.012, C.shape([(.066, -.281), (.158, -.281), (.158, -.149), (.066, -.149)], 2), d); C.h += C.leg * .0016 * step(.0008, -.0008, d); C.sew(d + .0022, C.x + C.sl, 2, 2); fl = np.maximum(np.abs(C.x - .112) - .0475, np.abs(C.kn + .262) - .021); C.h += C.leg * .0010 * step(.0008, -.0008, fl); C.sew(fl + .0022, C.x + C.sl, 1, 2); C.fill(np.maximum(np.abs(C.x - .112) - .0055, np.abs(C.kn + .241) - .009), 2, .0008, .6)
+    box = lambda x0, k0, w, h_, r: (lambda q, v: np.hypot(np.maximum(q, 0), np.maximum(v, 0)) + np.minimum(np.maximum(q, v), 0) - r)(np.abs(C.x - x0) - w + r, np.abs(C.kn - k0) - h_ + r)          # one cargo pocket: bag and flap with round corners, two rows of thread in the shade of the cloth, nothing crosses
+    d, fl = box(.112, -.215, .046, .066, .012), box(.112, -.262, .049, .023, .007); C.h += C.leg * (.0018 * step(.0010, -.0010, d) + .0014 * step(.0008, -.0008, fl)); C.rough -= .04 * C.leg * step(.0006, -.0006, np.abs(fl) - .0012); C.sew(np.where(fl > .0010, d + .0022, 9), C.x + C.sl, 1, 1, both=False); C.sew(np.where(C.kn > -.262, fl + .0020, 9), C.x + C.sl, 2, 1, both=False); C.fill(box(.112, -.246, .0052, .0085, .002), 2, .0008, .6)
     C.holes(C.shape([(-.022, .226), (.040, .200), (.050, .252), (.030, .312), (-.018, .312)], 3), .0092, .0021, 0); leg_seams(C); knee(C); cuff(C, .036); mark_at(C, .040, .115 - .42 * .040 - .075, .0110); return finish(C)
 
 
+SEAT = .20          # share of the dark partner colour in the double seat: seen from behind a strong contrast looked like a stain
+
+
 def baran(c):
-    """Work trousers of heavy canvas: double seat and knees, a patch over the heel, triple stitched seams, hammer loop, wide turned hem."""
+    """Work trousers of heavy canvas: one double seat, sewn on with two straight rows, a little darker than the cloth; double knees, triple stitched seams, hammer loop, wide turned hem."""
     C = Chart(c); s = C.s; hem = .030; wear = .5 + .5 * noise2(c.u, c.v, .055); e = C.e / s; C.L.put(1, C.bk * 0.0)
-    p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.42), (.108, -.40), (.086, -.285), (.056, -.245), (-.050, -.235), (-.40, -.25)], 2); p = np.maximum(p, (-2.5 - C.a) * C.R); C.fill(p, 1, .0011); C.L.put(1, C.bk * 1.0); C.sew(p + .0024, C.x * s + C.sl, 2, 2)
-    q = C.shape([(-.052, .262), (.052, .262), (.066, .300), (.066, .60), (-.066, .60), (-.066, .300)], 2); C.fill(q, 1, .0011, on=C.leg & (e > hem)); C.sew(q + .0024, C.x * s + C.sl, 2, 2, on=C.leg & (e > hem))
+    p = C.shape([(-.40, -.62), (.40, -.62), (.40, -.42), (.112, -.40), (.104, -.268), (.092, -.252), (-.40, -.252)], 1); p = np.maximum(p, (-2.5 - C.a) * C.R); a_ = cov(p, C.aa) * C.leg; C.L.put(1, SEAT * a_); C.h += .0011 * step(.0006, -.0006, p) * C.leg; C.L.put(1, SEAT * C.bk); C.sew(p + .0030, C.x * s + C.sl, 2, 2)          # colour and height of the panel on both legs alike, its lower edge level
     k = C.shape([(-.066, -.170), (.066, -.170), (.078, -.120), (.070, .150), (-.070, .150), (-.078, -.120)], 2, True); C.fill(k, 1, .0011); C.sew(k + .0024, C.x * s + C.sl, 2, 2)
     o = wrap(C.a - np.pi / 2) * C.R; [C.sew(np.where(np.abs(o) < .02, o - z, 9), C.sl, 1, 2, both=False) for z in (.0, .0065)]; C.h += C.leg * .0010 * step(-.0012, .0002, o) * step(.0135, .0120, o); C.sew(wrap(C.a + np.pi / 2) * C.R, C.sl, 1, None)
     l = np.maximum(np.abs(C.x - .148 - .4 * (C.kn + .2)) - .0095, np.abs(C.kn + .205) - .055); C.fill(l, 0, .0024); C.sew(l + .0024, C.sl, 1, 2); 
