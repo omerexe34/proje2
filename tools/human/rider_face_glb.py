@@ -5,13 +5,18 @@ import io, json, os, struct
 import numpy as np
 from scipy.spatial import cKDTree
 import human as H, marks as K, rider_hair as R
-from rider_face import WHO, person, skin, eye
+from rider_face import relief, WHO, person, skin, eye
 nrm, step = K.nrm, K.step
 SIZE, EYES = .935, np.array([64., 4., 0.])                     # size against life (the helmets are made for it) and place of the middle between the eyes, mm from headCenter
 BONES = ['head', 'neck', 'eyeL', 'eyeR', 'tail1', 'tail2', 'tail3', 'tail4', 'chest']
 NY = [-222, -200, -180, -160, -140, -120, -100, -80]            # neck of the bodies (tools/blender/rider_a_body.py): front, back, half width at these heights
 NECK = dict(kaan=([1, 5, 12, 19, 26, 32, 37, 39], [-129, -119, -112, -104, -96, -88, -80, -73], [74, 63, 60, 59, 58, 58, 57, 57]), defne=([2, 1, 6, 13, 21, 27, 32, 36], [-126, -116, -107, -100, -92, -84, -76, -69], [84, 63, 56, 55, 54, 53, 53, 52]),
             baran=([8, 13, 21, 28, 35, 40, 44, 47], [-137, -127, -121, -113, -104, -96, -88, -82], [75, 69, 67, 66, 65, 65, 64, 64]), deniz=([4, -1, 3, 10, 17, 24, 30, 33], [-120, -112, -103, -96, -88, -80, -72, -65], [85, 62, 53, 51, 50, 50, 49, 49]))
+# Lowest skin of the source and edge of the collar (rider_<name>.glb) every 15 degrees from the throat to the nape
+RIM = dict(kaan=[-184, -181, -176, -171, -164, -154, -142, -134, -134, -138, -143, -144, -145], defne=[-158, -157, -156, -154, -148, -141, -134, -130, -128, -130, -135, -136, -137],
+           baran=[-191, -188, -184, -178, -170, -160, -146, -135, -133, -138, -144, -146, -147], deniz=[-170, -167, -163, -158, -152, -143, -132, -126, -125, -129, -133, -135, -136])
+COLLAR = dict(kaan=[-214, -207, -201, -193, -178, -154, -139, -128, -121, -117, -116, -117, -120], defne=[-204, -197, -191, -184, -171, -152, -137, -127, -119, -115, -114, -116, -118],
+              baran=[-219, -210, -206, -196, -175, -154, -138, -126, -119, -112, -111, -113, -116], deniz=[-201, -194, -189, -183, -172, -153, -139, -129, -123, -120, -119, -121, -123])
 TAIL = [(-120.5, -100.9), (-145.6, -201.7), (-192.4, -289.9), (-196.9, -378.6)]                 # joints of Defne's braid
 
 
@@ -24,8 +29,13 @@ def ring(who, y, a):
     f, b, s = (np.interp(y, NY, q) for q in NECK[who]); m = (f + b) / 2; return m, 1 / np.sqrt((np.cos(a) / ((f - b) / 2)) ** 2 + (np.sin(a) / s) ** 2)
 
 
+def angle(who, X): m, _ = ring(who, X[:, 1], 0); return np.degrees(np.abs(np.arctan2(X[:, 2], X[:, 0] - m)))
+def axes(h): k = h.marks(); mid = (k['eye_l'] + k['eye_r']) / 2; return lambda v: H.game(np.asarray(v) - mid) * 1000 * SIZE + EYES
+
+
 def warp(who, X):
-    """The neck of the source → the neck of this body."""
+    """The neck of the source → the neck of this body. In front the source ends up to 46 mm above the collar: there the throat is drawn down into it, so that all skin one sees has a picture of its own."""
+    a = angle(who, X); rim, to = (np.interp(a, np.arange(0, 181, 15), q) for q in (RIM[who], COLLAR[who])); t = np.clip((rim + 58 - X[:, 1]) / 58, 0, 1.1); X = X.copy(); X[:, 1] -= np.maximum(rim - to + 8, 0) * t * t * (1.5 - .5 * t)
     y = X[:, 1]; k = step(-112, -152, y + .22 * np.clip(-X[:, 0], -40, 60)); m, _ = ring(who, y, 0); a = np.arctan2(X[:, 2], X[:, 0] - m); r = np.hypot(X[:, 2], X[:, 0] - m); _, q = ring(who, y, a); k = np.maximum(k, step(-70, -106, y) * step(.95, 1.45, np.abs(a)) * step(-6, 2, r - q)); r2 = r * (1 - k) + q * k;      # beside and behind the throat the source runs out to the shoulders earlier: that would come through the collar
     Y = X.copy(); Y[:, 0] = m + np.cos(a) * r2; Y[:, 2] = np.sin(a) * r2; return Y
 
@@ -46,8 +56,8 @@ def along(X, uv, F):
 def braid(rng):
     """Defne's braid: three strands round a line from the nape over the joints of the tail, tied at the end. → X mm, normals, uv, brightness, triangles, shares"""
     from scipy.interpolate import CubicSpline
-    P = np.array([(-58, -66), (-84, -76), (-108, -98), (-128, -136)] + TAIL[1:] + [(-199, -430)], float); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; f = CubicSpline(s, P); end = s[-1]; joints = np.array([np.hypot(*(np.array(TAIL[0]) - P[2])) * 0 + s[2] + 12, s[4], s[5], s[6]]); n, sides = 74, 7; t = np.linspace(0, 1, n); L = t * (end - 26); c = f(L); g = f(L, 1); g /= np.linalg.norm(g, axis=1, keepdims=True); c3 = np.stack([c[:, 0], c[:, 1], np.zeros(n)], 1); T = np.stack([g[:, 0], g[:, 1], np.zeros(n)], 1); Z = np.tile([0, 0, 1.], (n, 1)); U = np.cross(Z, T)
-    fat = np.interp(t, [0, .06, .30, .8, 1], [.70, .95, 1.0, .72, .50]); V, N, UV, C, F, o = [], [], [], [], [], 0; turns = 5.6
+    P = np.array([(-57, -51), (-82, -69), (-107, -96), (-128, -136)] + TAIL[1:] + [(-199, -430)], float); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; f = CubicSpline(s, P); end = s[-1]; joints = np.array([np.hypot(*(np.array(TAIL[0]) - P[2])) * 0 + s[2] + 12, s[4], s[5], s[6]]); n, sides = 74, 7; t = np.linspace(0, 1, n); L = t * (end - 26); c = f(L); g = f(L, 1); g /= np.linalg.norm(g, axis=1, keepdims=True); c3 = np.stack([c[:, 0], c[:, 1], np.zeros(n)], 1); T = np.stack([g[:, 0], g[:, 1], np.zeros(n)], 1); Z = np.tile([0, 0, 1.], (n, 1)); U = np.cross(Z, T)
+    fat = np.interp(t, [0, .03, .08, .30, .8, 1], [.62, .84, 1.0, 1.0, .72, .50]); V, N, UV, C, F, o = [], [], [], [], [], 0; turns = 5.6
     for q in range(3):
         a = 2 * np.pi * (turns * t + q / 3); mid = c3 + Z * (np.sin(a) * 9.2 * fat)[:, None] + U * (np.sin(2 * a) * 5.0 * fat)[:, None]; d = nrm(np.gradient(mid, axis=0)); x = nrm(np.cross(d, U)); y = np.cross(x, d); w = np.linspace(0, 2 * np.pi, sides + 1); rx, ry = 8.8 * fat, 6.6 * fat
         dirn = x[:, None] * np.cos(w)[None, :, None] + y[:, None] * np.sin(w)[None, :, None]; V.append((mid[:, None] + x[:, None] * (np.cos(w)[None] * rx[:, None])[:, :, None] + y[:, None] * (np.sin(w)[None] * ry[:, None])[:, :, None]).reshape(-1, 3)); N.append(dirn.reshape(-1, 3)); k = np.abs((turns * t * 1.4 + q * .31) % 1 * 2 - 1); u0, v0, u1, v1 = R.CELL[0]; uv = np.stack(np.broadcast_arrays(u0 + (u1 - u0) * (.12 + .76 * (np.abs(w / np.pi - 1)))[None], (v0 + (v1 - v0) * (.08 + .40 * k))[:, None]), 2); UV.append(uv.reshape(-1, 2))
@@ -94,10 +104,11 @@ def half(im): return (im[::2, ::2] + im[1::2, ::2] + im[::2, 1::2] + im[1::2, 1:
 
 def make(who, S=2048, tris=6600):
     import paint as Q
-    print(who, flush=True); w = WHO[who]; h = person(who); mk = h.marks(); mid = (mk['eye_l'] + mk['eye_r']) / 2; G = lambda v: H.game(np.asarray(v) - mid) * 1000 * SIZE + EYES; shp = {k: h.shapes(**m) for k, m in moods(w).items()}; shp['blink'] = shp['blink'] + h.points - h.shapes(**w['mood']); g = Glb(); rng = np.random.default_rng(w['seed'] + 60)
+    print(who, flush=True); w = WHO[who]; h = person(who); mk = h.marks(); G = axes(h); shp = {k: h.shapes(**m) for k, m in moods(w).items()}; shp['blink'] = shp['blink'] + h.points - h.shapes(**w['mood']); g = Glb(); rng = np.random.default_rng(w['seed'] + 60)
     # skin
     fine = H.part('head', 1).shaped(h.points); m = fine.reduce(tris, K.keep(fine) + .15 * K.masks(fine)['ears'], also=[shp['blink'], shp['joy']]); v, n, uv, F, src = m.split(); c = m.canon[src] * 1000; mw = K.masks(m); e = mw['hair_edge'][src]; ear = mw['ears'][src]; nn = fine.normals(); _, j = cKDTree(fine.v).query(v); n = H.game(nn[j]); X0 = G(v); X = warp(who, X0); morph = {k: (H.game(m.at(p)[src] - v) * 1000 * SIZE) for k, p in shp.items()}
     k = step(-100, -125, X[:, 1])[:, None]; _, a, inv = np.unique(np.round(X * 20).astype(int), axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); n = nrm(n * (1 - k) + normals(X[a], inv[F])[inv] * k)
+    X = X + n * (1, .3, 1) * relief(who, X, lambda k: G(mk[k]))[1][:, None]                       # muscles and larynx also change the outline; their light comes from the normal picture alone (n stays that of the smooth neck)
     kind = np.where(ear[F].max(1) > .5, 1, np.where((e[F].min(1) > 5) & (c[F][:, :, 1].min(1) > 738), 2, 0)); q = np.argsort(kind, kind='stable'); F = F[q]; count = [int((kind == i).sum()) * 3 for i in range(3)]
     E = np.sort(np.concatenate([inv[F][:, [0, 1]], inv[F][:, [1, 2]], inv[F][:, [2, 0]]]), 1); D = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); _, i0, cnt = np.unique(E, axis=0, return_index=True, return_counts=True); rim = D[i0[cnt == 1]]; rim = rim[(X[rim][:, :, 1] < -95).all(1)]                          # open lower edge → down into the collar
     ids = np.unique(rim); new = {i: k for k, i in enumerate(ids)}; add, tr, base = [X], [], len(X); last = {i: i for i in ids}; ang = np.arctan2(X[ids, 2], X[ids, 0] - ring(who, X[ids, 1], 0)[0])
@@ -107,7 +118,7 @@ def make(who, S=2048, tris=6600):
     s = skin(who, S); r = s['raster']; B, W = share(X); uvd = uv * (1, -1) + (0, 1); T = 1024; small = lambda im: half(im) if S > T else im
     mask = 1 - np.clip(.0 + step(-2, 8, r.pick(r.image(r.masks()[0]['hair_edge']))) * (1 - r.masks()[0]['ears']), 0, 1); orm = np.stack([np.clip(small(s['occlusion']), 0, 1), small(s['rough']), small(r.image(mask))], 2)
     nm = Q.normal_map('head', small(s['height']) if S > T else s['height'], 1.6, SIZE)
-    g.j['materials'] = [dict(name='M_Face', pbrMetallicRoughness=dict(baseColorTexture=g.tex(s['color'], who + '_skin', 86), metallicRoughnessTexture=g.tex(orm, who + '_orm', 84), metallicFactor=0., roughnessFactor=1.), normalTexture=g.tex(nm, who + '_normal', 86)), None, None]; g.j['materials'][0]['occlusionTexture'] = dict(index=g.j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
+    g.j['materials'] = [dict(name='M_Face', pbrMetallicRoughness=dict(baseColorTexture=g.tex(s['color'], who + '_skin', 85), metallicRoughnessTexture=g.tex(orm, who + '_orm', 80), metallicFactor=0., roughnessFactor=1.), normalTexture=g.tex(nm, who + '_normal', 84)), None, None]; g.j['materials'][0]['occlusionTexture'] = dict(index=g.j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index'])
     g.mesh('Skin', 0, X, n, uvd, F, B, W, morph=morph, groups=count)
     # eyes, mouth
     ey = eye(who, 512); te = Q.teeth(256)['color'] * .93; fl = {k: Q.flesh(h, k, 256)['color'] for k in ('mouth', 'tongue', 'sockets')}; at = np.zeros((512, 1024, 3), np.float32); at[:, :512] = ey; at[:256, 512:768] = te; at[:256, 768:] = fl['mouth']; at[256:, 512:768] = fl['tongue']; at[256:, 768:] = fl['sockets'] * .8; place = dict(eye_l=(0, 0, .5, 1), eye_r=(0, 0, .5, 1), teeth=(.5, 0, .25, .5), mouth=(.75, 0, .25, .5), tongue=(.5, .5, .25, .5), sockets=(.75, .5, .25, .5)); L = []
