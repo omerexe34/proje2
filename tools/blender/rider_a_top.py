@@ -114,7 +114,7 @@ def hem_strip(X, N, Q, uv, loops, t, depth):
     """Folded edges: the cloth turns in over its own thickness t and runs `depth` up inside. Its picture is that of the outside, mirrored at the edge. Returns vertices, the vertex each comes from, quads, UVs per corner, row."""
     V, src, F, U, row = [], [], [], [], []; k0 = len(X)
     for (L, q, c), dp in loops:
-        n = len(L); a, b = Q[q, (c + 3) % 4], Q[q, (c + 2) % 4]; up = unit(X[a] - X[L]); up = unit(up + np.roll(up, 1, 0) + np.roll(up, -1, 0)); i = np.arange(n); j = (i + 1) % n; le = np.linalg.norm(X[a] - X[L], axis=1); le2 = np.linalg.norm(X[b] - X[L[j]], axis=1); e0, e1, u0, u1 = uv[q, c], uv[q, (c + 1) % 4], uv[q, (c + 3) % 4], uv[q, (c + 2) % 4]; rows = [(.55 * t, .0005), (t, -.0002), (t + .0010, -.30 * dp), (t + .0026, -dp)]; C, _ = columns(Q, q, c, 60); way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[C], axis=0), axis=2).mean(1))])
+        n = len(L); a, b = Q[q, (c + 3) % 4], Q[q, (c + 2) % 4]; up = unit(X[a] - X[L]); up = unit(up + np.roll(up, 1, 0) + np.roll(up, -1, 0)); i = np.arange(n); j = (i + 1) % n; le = np.linalg.norm(X[a] - X[L], axis=1); le2 = np.linalg.norm(X[b] - X[L[j]], axis=1); e0, e1, u0, u1 = uv[q, c], uv[q, (c + 1) % 4], uv[q, (c + 3) % 4], uv[q, (c + 2) % 4]; rows = [(.55 * t, .0005), (t, -.0002), (t + .0030, -.30 * dp), (t + .0065, -dp)]; C, _ = columns(Q, q, c, 60); way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X[C], axis=0), axis=2).mean(1))])
         for r, (inw, down) in enumerate(rows): s_ = L if r < 2 else C[min(int(np.searchsorted(way, -down)), len(C) - 1)]; V.append(X[s_] - N[s_] * inw - up * (down if r < 2 else 0)); src.append(s_); row.append(np.full(n, r + 1))          # the inside follows the cloth row by row; drawn straight on from the edge it came through wherever the cloth bends
         ring = lambda r: L if r == 0 else k0 + (r - 1) * n + i
         at = lambda d, e, u, l: e + (u - e) * (d / np.maximum(l, 1e-6))[:, None]
@@ -237,9 +237,10 @@ def shape(g):
                 if roll: Xp = lbs(X, Wf, M); [stiff(Xp, f.Q, L, roll * 1.05, 40) for L in B0 if own(L) > 1]; X = unlbs(Xp, Wf, M)
         if o.get('folds_'): X, v_ = HP.folds(X, Wf, f, tp, b, M, sm, R_.seed, log=log, **o['folds_']); shade = np.maximum(shade, .30 * v_)
         if o.get('creases'): X, v_ = HP.creases(g, X, Wf, f, tp, M, sm, R_.seed, log=log, **o['creases']); shade = np.maximum(shade, .62 * v_)
-        if o['collar']: import rider_a_nape as NP; X, Wf = NP.nape(X, Wf, f, tp, b.s, next(L for L in B0 if own(L) == 1), quad_normals(X, f.Q), log=log, **o.get('nape', {}))
+        import rider_a_nape as NP; X, Wf = NP.front_rows(X, Wf, M, next(L for L in B0 if own(L) == 0), f, tp, b.s, log=log)
+        if o['collar']: X, Wf = NP.nape(X, Wf, f, tp, b.s, next(L for L in B0 if own(L) == 1), quad_normals(X, f.Q), log=log, **o.get('nape', {}))
         if o['sleeve'] < .9 and not roll:
-            import rider_a_nape as NP, rider_a_dress as DR; from rider_a_body import fold; _, bp = DR.stance(R_, J, F, D.stance)
+            import rider_a_dress as DR; from rider_a_body import fold; _, bp = DR.stance(R_, J, F, D.stance)
             for L in B0:
                 if own(L) > 1: X, Wf = NP.sleeve_end(X, Wf, M, L, f.Q, lambda P: bp.arms(fold(P.astype(F32))), log=log)
         Xp = lbs(X, Wf, M)
@@ -327,7 +328,7 @@ def lining(g, tp, X, W):
     at = {frozenset(map(int, f_)): k for k, f_ in enumerate(m.Q)}; uq = p['uvq']; Y, w, uv, T, last = [], [], [], [], None; tip = J['hips'] + V(-.01, 0, .035); wt = np.zeros(p['low'][1].shape[1]); wt[BI['hips']] = 1
     def add(P, W_, u): Y.append(P); w.append(W_); uv.append(u); return len(Y) - 1
     for i in range(c):
-        k = (i + 1) % c; f_ = at[frozenset(map(int, (ring[i], ring[k], over[i], over[k])))]; u = {int(v_): uq[f_, n_] for n_, v_ in enumerate(m.Q[f_])}; a, b_, a2, b2 = (u[int(v_)] for v_ in (ring[i], ring[k], over[i], over[k])); put = lambda v_, u_: add(X[v_] - N[v_] * .006, W[v_], u_); i0 = last[0] if last is not None and np.abs(last[1] - a).max() < 1e-6 else put(ring[i], a); i1 = put(ring[k], b_); last = (i1, b_); T.append((i0, i1, add(tip, wt, np.clip((a + b_) / 2 + 7 * ((a2 + b2) - (a + b_)) / 2, .002, .998))))          # the picture runs on upwards from the place where the lining is sewn in
+        k = (i + 1) % c; f_ = at[frozenset(map(int, (ring[i], ring[k], over[i], over[k])))]; u = {int(v_): uq[f_, n_] for n_, v_ in enumerate(m.Q[f_])}; a, b_, a2, b2 = (u[int(v_)] for v_ in (ring[i], ring[k], over[i], over[k])); put = lambda v_, u_: add(X[v_] - N[v_] * g.R_.top.get('lining', .008), W[v_], u_); i0 = last[0] if last is not None and np.abs(last[1] - a).max() < 1e-6 else put(ring[i], a); i1 = put(ring[k], b_); last = (i1, b_); T.append((i0, i1, add(tip, wt, np.clip((a + b_) / 2 + 7 * ((a2 + b2) - (a + b_)) / 2, .002, .998))))          # the picture runs on upwards from the place where the lining is sewn in
     Y, w, uv, T = np.array(Y), np.array(w), np.array(uv), np.array(T); Nn = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); T = T if Nn[:, 2].mean() < 0 else T[:, ::-1]; Nn = np.tile(unit(np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]).mean(0)), (len(Y), 1)); jn, wn = top4_(w); b0 = len(q['V']); col = np.where((np.arange(len(Y)) == np.r_[T].max(1)[:, None]).any(0)[:, None], [[.30, .30, .30, 0]], [[.46, .46, .46, 0]])
     q.update(V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], Nn]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], uv]), COL=np.vstack([q['COL'], col]), J=np.vstack([q['J'], jn]), W=np.vstack([q['W'], wn])); g.put('part_top', p)
 

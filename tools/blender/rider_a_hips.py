@@ -122,7 +122,8 @@ def lay(g, X, W, f, tp, stance, sm, near=.0060, up=.055, dn=.095, hug=((5, 300, 
     for _ in range(40): Y = Y + (sm(Y, 8) - Y) * w
     if lie is not None:
         c0 = m.V[tp.hemloop]; ah, zh = np.abs(np.arctan2(c0[:, 1], -(c0[:, 0] / s + .012) * s)), (c0[:, 2] - b.h[2]) / s; o = np.argsort(ah); low_ = step(.065, .010, z - np.interp(a, ah[o], np.convolve(np.pad(zh[o], 2, 'edge'), np.ones(5) / 5, 'valid')))
-        W = settle(Y, W, f, M, [(fk(J, p), w_, o) for p, w_, o in ((RANGE[3], 1.0, 1.6), (RANGE[0], 1.0, .8), (RANGE[1], .7, .7))], px, Wq, Dp.f.Q, a, z, P0[:, 1] / s * np.sign(J['thighL'][1]), np.maximum(step(.080, -.005, z), low_) * body, sm, lie, log)
+        r = np.maximum(step(.080, -.005, z), low_) * body; Ms = [(fk(J, p), w_, o) for p, w_, o in ((RANGE[3], 1.0, 1.6), (RANGE[0], 1.0, .8), (RANGE[1], .7, .7))]; W0 = W; W = settle(Y, W, f, M, Ms, px, Wq, Dp.f.Q, a, z, P0[:, 1] / s * np.sign(J['thighL'][1]), r, sm, lie, log)
+        if getattr(Dp, 'seat', None) is not None: k = sm(step(1.95, 1.30, a), 40)[:, None]; W = W * (1 - k) + follow(Y, W0, M, Ms, px, Wq, Dp.f.Q, z, r, sm, log) * k          # behind and at the flanks like the trousers; in front the hem hangs from the belly
     X = unlbs(Y, W, M); return X, W
 
 
@@ -150,6 +151,16 @@ def settle(Y, W, f, M, Ms, px, Wq, QT, a, z, y0, r, sm, lie, log=print):
 BACK = [([(1.42, .352), (1.00, .326), (.55, .292), (.18, .250)], 6.0, 18), ([(1.50, .318), (1.12, .276), (.74, .226), (.42, .182)], 6.4, 21), ([(1.62, .276), (1.34, .222), (1.02, .160), (.80, .112)], 5.4, 22), ([(.24, .438), (.46, .402), (.86, .386), (1.20, .384)], 3.2, 17)]
 SMALL = [([(1.58, .176), (1.20, .140), (.86, .122), (.52, .126)], 3.8, 19), ([(1.52, .098), (1.18, .070), (.88, .060), (.60, .070)], 3.4, 18)]
 TAIL = [([(1.36, .160), (1.12, .096), (.92, .030), (.84, -.040)], 4.0, 20), ([(1.62, .060), (1.42, .010), (1.30, -.040), (1.24, -.080)], 3.4, 18)]
+
+
+def follow(Y, W, M, Ms, px, Wq, QT, z, r, sm, log=print):
+    """The tail turns exactly like the trousers it lies on. That is right since their seat is a round one with weights of its own (rider_a_seat): it keeps its place on them in every pose, nothing comes through
+    and nothing gapes, and a raised thigh takes the hem in front along. (With a share of a third at most the thigh came through the hem at rest, and a patch of the seat through the tail.)"""
+    from rider_a_top import smoother
+    d, i = cKDTree(lbs(px, Wq, M)).query(Y, k=12); g = 1 / (d + .008) ** 2; g /= g.sum(1, keepdims=True); Wn = sm(np.einsum('nk,nkj->nj', g, Wq[i]), 60); q = sm(r, 24)[:, None]; W1 = W * (1 - q) + Wn * q; W1 /= W1.sum(1, keepdims=True); even = smoother(QT, len(px)); h = np.where((r > .5) & (z < .02))[0]; pc = lambda d_: np.round(np.percentile(d_ * 1000, [5, 25, 50, 75, 95])).astype(int)
+    for n, (Mp, _, _) in zip(('stretched out', 'riding', 'landing'), Ms):
+        T = lbs(px, Wq, Mp); NT = unit(even(quad_normals(T, QT), 24)); tree = cKDTree(T); over = lambda w: (lambda y: (lambda j: ((y - T[j]) * NT[j]).sum(1))(tree.query(y)[1]))(lbs(unlbs(Y[h], w[h], M), w[h], Mp)); log('hips:', n, 'end of the tail above the trousers, mm', pc(over(W)), '→', pc(over(W1)))
+    return W1
 
 
 def beside(u, C):
