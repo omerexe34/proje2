@@ -125,7 +125,7 @@ def balusters(b, x0, x1, y0, y1, z, m, h=0.80, gap=0.205):
 
 # ---------------------------------------------------------------------------------------------------- roof of corrugated sheets
 def sheets(b, x0, x1, zl, y0, y1, near, far, pitch=0.18, depth=0.045, wide=5, seed=1, split=2.2, seg=4, round_=0):
-    """Corrugated sheets with waves along x, laid one by one from the right to the left like tiles: each covers the start of the next lower one, half a wave over its neighbour. A crest runs exactly along
+    """Corrugated sheets with waves along x, laid one by one from the right to the left like tiles: each covers the start of the next lower one, half a wave over or under its neighbour (12 mm apart: with 3 mm the covered end, dark as it is, lay in one plane with the sheet on top and came through as a black strip). A crest runs exactly along
     y = 0 at the height zl(x). near, far: materials before and behind y = split. Returns nothing; screws come with screws()."""
     r = np.random.default_rng(seed * 13 + 1); w0, w1 = math.floor(y0 / pitch), math.ceil(y1 / pitch); j = 0; coarse = seg             # round_: so many faces to a wave on the sheets before `split`
     for a in range(w0, w1, wide):
@@ -133,7 +133,7 @@ def sheets(b, x0, x1, zl, y0, y1, near, far, pitch=0.18, depth=0.045, wide=5, se
         while x1 - cuts[-1] > 2.7: cuts.append(cuts[-1] + (first if len(cuts) == 1 else r.uniform(1.95, 2.3)))
         cuts.append(x1); m = near if (a + wide / 2) * pitch < split else far; seg = round_ if round_ and m is near else coarse
         for i, (xa, xb) in enumerate(zip(cuts, cuts[1:])):
-            last = i == len(cuts) - 2; e = xb + (0.0 if last else 0.13); xs = [xa, e]; rn = float(r.random()); dz = [0.0035 * (j % 2), 0.0035 * (j % 2) + (0.0 if last else 0.0055)]; ln = 4 * round((e - xa) / 0.05); sid = b._sid(); W = [q / seg for q in range(a * seg, c * seg + (seg // 2 if c < w1 else 0) + 1)]; f = lambda q: -depth * (0.5 - 0.5 * math.cos(2 * math.pi * q)); on = lambda q: 0.0 if abs(q) < 0.6 else 1.0          # (the crest under the wheels keeps its height)
+            last = i == len(cuts) - 2; e = xb + (0.0 if last else 0.13); xs = [xa, e]; rn = float(r.random()); up = 0.012 * (j % 2); dz = [up, up + (0.0 if last else 0.0055)]; ln = 4 * round((e - xa) / 0.05); sid = b._sid(); W = [q / seg for q in range(a * seg, c * seg + (seg // 2 if c < w1 else 0) + 1)]; f = lambda q: -depth * (0.5 - 0.5 * math.cos(2 * math.pi * q)); on = lambda q: 0.0 if abs(q) < 0.6 else 1.0          # (the crest under the wheels keeps its height)
             for p, q in zip(W, W[1:]):
                 P = lambda x, g, d: (x, g * pitch, zl(x) + f(g) + d * on(g)); v0, v1 = (p - a) * pitch, (q - a) * pitch; b.face([P(xs[0], p, dz[0]), P(xs[1], p, dz[1]), P(xs[1], q, dz[1]), P(xs[0], q, dz[0])], m, [(0, v0 + ln), (e - xa, v0 + ln), (e - xa, v1 + ln), (0, v1 + ln)], rn, smooth=sid)
                 if i == 0: T = (0, 0, -0.005); b.face([tuple(np.add(P(xa, q, 0), T)), tuple(np.add(P(xa, p, 0), T)), P(xa, p, dz[0]), P(xa, q, dz[0])], m, [(0.0, v1 + ln), (0.0, v0 + ln), (0.0, v0 + ln), (0.0, v1 + ln)], rn)          # the cut edge towards the rider who arrives
