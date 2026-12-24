@@ -60,6 +60,7 @@ def brows(Q, r, c, hg, ro, w, rng):
     return c, hg, ro
 
 
+LOCKS = .3
 NAPE = dict(kaan=([-45, -8, 8, 18, 26, 31, 34], [684, 685, 689, 698, 709, 721, 738]), baran=([-45, -8, 8, 18, 26, 31, 34], [671, 672, 676, 687, 703, 719, 738]))      # clean line at the nape and up behind the ear: mm back, mm up
 
 
@@ -108,7 +109,7 @@ def relief(who, X, at):
     top, low = np.array([lobe[0] - 10, lobe[1] - 4, abs(lobe[2]) - 7]), np.array([0, edge + 4, 6.5]); t = np.linspace(-.05, 1.15, 90)[:, None]; L = top + (low - top) * t; way = B.angle(who, L); o = np.argsort(L[:, 1]); d = np.radians(a - np.interp(y, L[o, 1], way[o])) * 50; u = np.interp(y, L[o, 1], t[o, 0]); w = np.interp(u, [0, .35, .75, 1], [8.5, 10, 7.5, 4.6]); on = np.interp(u, [-.02, .14, .42, .85, 1.1], [0, .55, 1.25, 1.9, 1.7]) * mus * step(150, 118, a)
     m = on * E(d, w); f1, f2 = on * E(d + 1.75 * w, w), on * E(d - 2.0 * w, 1.15 * w); mm = m - .50 * f1 - .38 * f2; geo = .9 * m - .25 * f1; tone = .105 * f1 * (.45 + .55 * step(.2, .6, u)) + .075 * f2 - .022 * m
     n = E(z, 8.5) * E(y - edge - 9, 10); mm = mm - 2.1 * n; geo = geo - .8 * n; tone = tone + .19 * n
-    yl = thr[1] - 14; rise = step(yl + 13, yl + 1, y) * step(yl - 25, yl - 1, y); b = E(z, 7.8) * rise * step(90, 60, a); mm = mm + lar * (.72 * b - .22 * E(z, 3) * E(y - yl - 7, 4)); geo = geo + lar * 1.15 * b; tone = tone + .040 * lar * (E(z - 15, 5.5) * rise + .8 * E(z, 9) * E(y - yl + 22, 6)) - .015 * lar * b
+    yl = thr[1] - 14; rise = step(yl + 13, yl + 1, y) * step(yl - 25, yl - 1, y); b = E(z, 7.8) * rise * step(90, 60, a); mm = mm + lar * (.72 * b - .22 * E(z, 3) * E(y - yl - 7, 4)); geo = geo + lar * 1.7 * b; tone = tone + .040 * lar * (E(z - 15, 5.5) * rise + .8 * E(z, 9) * E(y - yl + 22, 6)) - .015 * lar * b
     P = np.stack([X[:, 2], y * .25, X[:, 0]], 1); q = (.35 + .65 * fbm(P, .035, 2, seed=5 + len(who))) * front
     for h, k in ((thr[1] - 3, 1.), (thr[1] - 34, .8)): g = E(y - h - .16 * z - 2.5 * (fbm(P, .03, 2, seed=8) - .5), 1.7) * q * k; mm = mm - .20 * g; tone = tone + .045 * g
     back = step(118, 146, a) * step(-22, -40, y); c = np.interp(y, [-120, -45], [18.5, 13.5]); m = E(z - c, 8.5) * cord; g = E(z, 6.0) * cord; h = E(y + 60, 11) * E(z, 17); mm = mm + back * (1.25 * m - .9 * g - 1.1 * h); geo = geo + back * (1.1 * m - .5 * g - .6 * h); tone = tone + back * (.055 * g + .020 * h - .020 * m + .075 * E(z - c - 17, 9))
@@ -137,13 +138,13 @@ def neck(who, r, h, c, hg, occlusion, m):
     import paint as Q, rider_face_glb as B
     from scipy.ndimage import gaussian_filter
     k = h.marks(); G = B.axes(h); low = Q.raster('head', 384); f = low.m.shaped(h.points); X = B.warp(who, G(f.v)); far = Q.grow(around(who, low, f, X), r.S); p = r.at(X); mm, _, tone = relief(who, p, lambda q: G(k[q])); Z, Y = r.P[:, 2], r.P[:, 1]
-    w = step(7, -12, Y - np.interp(Z, [-10, 12, 30, 45, 60, 80, 100, 125], [800, 700, 676, 657, 643, 630, 620, 612])) * (1 - m['ears']); s = np.clip(1 - r.pick(far), 0, 1) * w; a = B.angle(who, p); y0 = G(k['chin_low'])[1]; u = np.interp(a, [0, 40, 75, 105, 130], [y0, y0 + 7, y0 + 30, y0 + 58, y0 + 66]) - p[:, 1]; jaw = np.exp(-(np.clip(u, 0, None) / 36) ** 1.35) * step(-9, 5, u) * step(138, 100, a) * w      # darkest right under the jaw, gone two or three fingers lower
+    w = step(7, -12, Y - np.interp(Z, [-10, 12, 30, 45, 60, 80, 100, 125], [800, 700, 676, 657, 643, 630, 620, 612])) * (1 - m['ears']); s = np.clip(1 - r.pick(far), 0, 1) * w; a = B.angle(who, p); y0 = G(k['chin_low'])[1]; u = np.interp(a, [0, 40, 75, 105, 130], [y0, y0 + 7, y0 + 30, y0 + 58, y0 + 66]) - p[:, 1]; jaw = np.exp(-(np.clip(u, 0, None) / 36) ** 1.35) * step(-15, 9, u) * step(138, 96, a) * (1 - .30 * step(40, 80, a)) * w      # darkest right under the jaw, gone two or three fingers lower
     d = np.clip(SHADE[who][0] * s + SHADE[who][1] * jaw + tone * w, -.05, .68)[:, None] * np.array([.88, 1.02, .98], np.float32); spot = Q.fbm(p, .07, 3, seed=len(who)) - .5
     q = (w * step(88, 62, a) * step(-112, -138, p[:, 1]))[:, None]; c = c * (1 - .75 * q) + .75 * q * r.pick(gaussian_filter(r.image(c), (r.S / 340, r.S / 340, 0))); hg = hg * (1 - .7 * q[:, 0])      # where the throat was drawn down, spots and pores would become streaks
     c = c * (1 - d) * (1 + (.10 * spot * w)[:, None] * np.array([.6, 1, 1.2], np.float32)); l = (c @ np.array([.3, .59, .11], np.float32))[:, None]; c = np.clip(l + (c - l) * (1 + .10 * s)[:, None], 0, 1); return c.astype(np.float32), hg + mm * w, np.clip(occlusion * np.maximum(1 - 1.15 * r.image(s) - .35 * r.image(jaw), .15), 0, 1)
 
 
-SHADE = dict(kaan=(.80, .32), defne=(.66, .28), baran=(.74, .24), deniz=(.48, .28))           # how much of the missing light is painted, and the shade right under the jaw
+SHADE = dict(kaan=(.80, .32), defne=(.64, .24), baran=(.74, .24), deniz=(.48, .28))           # how much of the missing light is painted, and the shade right under the jaw
 
 
 def skin(who, S=2048):
@@ -154,6 +155,9 @@ def skin(who, S=2048):
     q = m['lid_edge'] * .55; pale = Q.lin(w['tone']) * np.array([.80, .62, .56], np.float32); c = c * (1 - q[:, None]) + pale * q[:, None]                       # the edge of the lids: a little darker and warmer than the skin, not red
     if w.get('lashline'): q = w['lashline'] * m['lash_line'] * m['lid_up']; c = c * (1 - q[:, None] * np.array([.75, .80, .82], np.float32))
     c, ro = depth(r, m, c, ro); c, hg, dark = neck(who, r, h, c, hg, s['occlusion'], m); c, hg, ro = brows(Q, r, c, hg, ro, w, rng); c, hg, ro = R.paint(Q, who, r, c, hg, ro, m, rng)
+    from scipy.ndimage import gaussian_filter1d
+    long_ = (np.linalg.norm(r.du, axis=1) / np.maximum(np.linalg.norm(r.dv, axis=1), 1e-9))[r.t]; k = step(3.2, 6.5, long_); fine = lambda v, s: v * (1 - k.reshape((-1,) + (1,) * (v.ndim - 1))) + r.pick(gaussian_filter1d(r.image(v), s * S / 2048, axis=0)) * k.reshape((-1,) + (1,) * (v.ndim - 1)); c, hg = fine(c, 6), fine(hg, 6)      # at the back of the head a picture point is ten times wider than high: fine detail there would come out of the compression as streaks
+    if who in NAPE: dark = dark * (1 - LOCKS * r.image((step(-7, 9, R.cut(who, r.P)) * step(44, 34, r.P[:, 2]) * step(690, 700, r.P[:, 1])).astype(np.float32)))      # the ends of the locks shade the scalp between them: no light flecks
     return dict(color=Q.srgb(r.image(np.clip(c, 0, 1))), height=r.image(hg), rough=np.clip(r.image(ro), .2, .95), occlusion=dark, raster=r)
 
 

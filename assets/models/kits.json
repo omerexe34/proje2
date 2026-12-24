@@ -207,8 +207,8 @@
 "tuff_terrace_12":{"w":13.05,"h":4.94,"d":9.16,"x0":-0.53,"kind":"roof","top":[[0,0],[12,0]],"surf":"stone","wall":12},
 "tuff_terrace_8":{"w":9.02,"h":4.46,"d":8.14,"x0":-0.54,"kind":"roof","top":[[0,0],[8,0]],"surf":"stone","wall":8},
 "side_rock_9":{"w":10.3,"h":0.16,"d":2.96,"x0":-0.63,"kind":"wall","top":[[0,0],[9,0]],"surf":"stone","half":0.75,"body":5},
-"tuff_tunnel_14":{"w":17.01,"h":12.37,"d":10.44,"x0":-1.88,"kind":"tunnel","wall":14,"clear":[-2.2,4.6,5.8]},
-"tuff_tunnel_14_r":{"w":17.22,"h":11.94,"d":8.65,"x0":-1.6,"kind":"tunnel","wall":14,"clear":[-2.2,4.6,5.8]},
+"tuff_tunnel_14":{"w":17.07,"h":12.64,"d":10.53,"x0":-1.84,"kind":"tunnel","wall":14,"clear":[-2.2,4.6,5.8]},
+"tuff_tunnel_14_r":{"w":17.25,"h":11.94,"d":8.91,"x0":-1.61,"kind":"tunnel","wall":14,"clear":[-2.2,4.6,5.8]},
 "tuff_rubble":{"w":1.23,"h":0.26,"d":2.78,"x0":-0.86,"kind":"prop"}},
 "kapadokya_things":{
 "balloon_a":{"w":17.49,"h":21.52,"d":17.49,"x0":-8.75,"kind":"far"},
