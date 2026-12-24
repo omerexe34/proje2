@@ -99,7 +99,7 @@ def ruts(cv, seed):
     """Two shallow ruts that carts and tyres have polished into the lane: on the riding line (z 0) and 1.5 m left of it → 0..1. y = -z (mod 4 m)."""
     r = np.random.default_rng(seed); m = 0
     for y0, w in ((.03, .155), (1.53, .150)):
-        yc = y0 + .035 * np.sin(2 * np.pi * cv.u + r.uniform(0, 6)) + .014 * np.sin(6 * np.pi * cv.u + r.uniform(0, 6)); d = np.abs((cv.y - yc + 2) % 4 - 2) + cv.band(seed + 1, .16) * F(.012) + cv.band(seed + 2, .045) * F(.006); m = np.maximum(m, smooth(1.75, .55, d / F(w)) * (F(.75) + F(.25) * smooth(-1.4, .6, cv.band(seed + 3, .8, ax=2))))
+        yc = y0 + .022 * np.sin(2 * np.pi * cv.u + r.uniform(0, 6)) + .012 * np.sin(6 * np.pi * cv.u + r.uniform(0, 6)); d = np.abs((cv.y - yc + 2) % 4 - 2) + cv.band(seed + 1, .16) * F(.012) + cv.band(seed + 2, .045) * F(.006); m = np.maximum(m, smooth(1.75, .55, d / F(w)) * (F(.86) + F(.14) * smooth(-1.4, .6, cv.band(seed + 3, .8, ax=2))))
     return m
 
 
@@ -115,11 +115,12 @@ def cracks(cv, H, c, n, L, w, seed, deep=.006, tone_=.55, mask=1.0, fork=.25):
 
 
 def trail(seed=1901):
-    """The lane: two ruts that wheels have pressed into the ash until the rock shines through, gravel between and beside them, stones that nobody has cleared away."""
+    """The lane: two ruts that wheels have pressed into the ash, each of them one long, uneven hollow a little darker than what lies beside it, gravel between and beside them, stones that nobody has
+    cleared away. The rock looks out only beside the ruts: in them its patches came back every four metres and made two dashed lines as far as one could see."""
     cv = Canvas(FINE, 4.0, seed); M, tr = tracks(cv, 31, .0088); R = ruts(cv, 71); big = cv.band(21, 1.2); near = lambda y0, w: np.exp(-((np.abs((cv.y - F(y0) + 2) % 4 - 2)) / F(w)) ** 2); drift = smooth(.1, 1.5, cv.band(22, .55, ax=1.6) + .4 * cv.band(23, .12)); mid = near(.78, .30); side = np.maximum(near(2.25, .42), near(3.35, .42))          # where the wheels do not roll
-    loose = sat(.30 + .50 * mid + .36 * side + .34 * drift) * (1 - F(.90) * R); bare = sat(.56 * R + .30 * cv.band(24, .75, ax=1.7) + .10 * cv.band(25, .15) - .24 * drift - .20 * mid); drag = cv.spectral(28, 1.4, 6, 260, ax=26) * R          # streaks that dragged gravel leaves in the ruts
+    loose = sat(.30 + .50 * mid + .36 * side + .34 * drift) * (1 - F(.90) * R); bare = sat(.24 * cv.band(24, .75, ax=1.7) + .10 * cv.band(25, .15) - .24 * drift - .20 * mid) * (1 - smooth(.0, .22, R)); drag = cv.spectral(28, 1.4, 6, 260, ax=26) * R          # streaks that dragged gravel leaves in the ruts
     H, c = ash(cv, 41, loose, np.maximum(M * F(.9), R * F(.70)), 1.35, tr - R * F(.0210) + smooth(.02, .4, R) * smooth(.75, .4, R) * F(.0060) + cv.band(26, .20) * F(.0030) * (1 - R), bare); H = (H + drag * F(.0009)).astype(F); c = cracks(cv, H, c, 11, (.20, .70), (.0014, .0034), 81, .0050, .4, 1 - F(.6) * mid)
-    c = stubs(cv, H, c, 1500, .006, .017, 61, sat(.10 + .9 * loose), .42); c = stubs(cv, H, c, 210, .014, .040, 62, sat(.03 + .7 * mid + .9 * side + .25 * drift) * (1 - F(.93) * R), .55, .12, 2.6); c = c * (1 - F(.075) * M + F(.085) * R * (1 - M) - F(.060) * mid - F(.045) * side + drag * F(.030))[..., None]
+    c = stubs(cv, H, c, 1500, .006, .017, 61, sat(.10 + .9 * loose), .42); c = stubs(cv, H, c, 210, .014, .040, 62, sat(.03 + .7 * mid + .9 * side + .25 * drift) * (1 - F(.93) * R), .55, .12, 2.6); c = c * (1 - F(.060) * M - F(.075) * R * (1 - F(.5) * M) - F(.050) * mid - F(.035) * side + drag * F(.022))[..., None]
     dr = Draw(cv); straws(cv, dr, 1500, 51, sat(.10 + .9 * mid + .5 * side)); H, c = litter(cv, H, c, dr, .003); return Ground(cv, H, c, reach=.05)
 
 
@@ -141,6 +142,16 @@ def slab(seed=1991):
     from floors import paving
     t = paving(seed, 3.0, (.44, .36, .50, .40, .34, .52, .44), .42, .92, ('#e4d1b0', '#dcc7a2', '#e9dabd', '#dcc0a0', '#d6bd94', '#e2cbaa', '#cbb9a0', '#dfc3a6', '#e6d5b6'), .020, .013, 0.0, '#c9a77c', 'lime', .10, .0085, 16, 7); cv, H, c = t.cv, t.H, t.c; dust = smooth(.35, 1.5, cv.band(81, .75) + F(.5) * cv.band(82, .16) + F(.2) * cv.band(83, .04)); h, q = ash(cv, 84, sat(.3 + .5 * dust), 0.0, .7, 0.0, None, '#d6ba90')
     H = np.where(dust > 0, H * (1 - dust * F(.9)) + (h * F(.6) - F(.0015)) * dust * F(.9), H).astype(F); c = mix(c, q, dust * F(.88)); c = stubs(cv, H, c, 420, .004, .013, 85, sat(.08 + dust), .45); dr = Draw(cv); straws(cv, dr, 420, 86, sat(.1 + dust)); H, c = litter(cv, H, c, dr, .003); return Ground(cv, H, c, 0.0, .04)
+
+
+def calm(im, size, keep=.62, across=.48, lo=.04, hi=.26, stone=2.4):
+    """The low sun draws every bump between 4 and 25 cm as a bright and a dark stroke; seen flat along the trail that is more than the soil itself. Here this relief keeps `keep` of its contrast, what
+    lies across the trail `across` of it. Grain, single stones (`stone`: so many times higher than the rest) and patches of more than half a metre stay as they are. im: display colours and shade, periodic."""
+    n = im.shape[0]; fy, fx = np.fft.fftfreq(n, size / n)[:, None], np.fft.rfftfreq(n, size / n)[None]; r = np.hypot(fx, fy) + 1e-9; L = -np.log(r); st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - np.log(a)) / (np.log(b) - np.log(a)), 0, 1))
+    band = st(lo * .62, lo * 1.25, L) * (1 - st(hi * .9, hi * 2.0, L)); lies = band * (fx / r) ** 2; out = im.copy()
+    for k in range(im.shape[2]):
+        g = np.log(np.maximum(im[..., k], .02)); G = np.fft.rfft2(g); B, A = np.fft.irfft2(G * band, g.shape), np.fft.irfft2(G * lies, g.shape); big = smooth(stone * .7, stone * 1.6, np.abs(B) / B.std()); q = np.exp(g - (1 - big) * ((1 - keep) * B + (keep - across) * A)); out[..., k] = q * (im[..., k].mean() / q.mean())
+    return np.clip(out, 0, 1).astype(F)
 
 
 def trailedge(seed=1961):
@@ -216,7 +227,7 @@ def planks(seed=1571):
 
 
 MAKE = {f.__name__: f for f in (trail, trailedge, rockfloor, slab, forestfloor, meadow, earthwall, step, planks)}
-QUALITY = {'trail': 52, 'rockfloor': 50, 'slab': 50, 'trailedge': 44, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
+QUALITY = {'trail': 51, 'rockfloor': 50, 'slab': 50, 'trailedge': 43, 'forestfloor': 58, 'meadow': 60, 'step': 62, 'earthwall': 60, 'planks': 58}
 SMALL = ('forestfloor', 'meadow', 'step', 'planks')          # beside the lane 1024 pixels are enough
 
 
@@ -227,7 +238,7 @@ def main():
         T.OUT = 1024 if DRAFT or n in SMALL else 2048; t = MAKE[n](); p = os.path.join(out, n + '.webp')
         if n == 'earthwall': sun, shade = T.light(t, look); r = shade.mean(-1) / np.maximum(sun.mean(-1), .02); im = np.dstack([sun, np.clip(.5 * r / r.mean(), .12, 1)]); g = 1; Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(p, 'WEBP', quality=QUALITY[n], method=5, alpha_quality=40)
         else:
-            im, g = T.expose(t, look, MEAN.get(n, MEAN['trail']), last[1] if n == 'trailedge' else None, 1.1); im = seam(last[0], im) if n == 'trailedge' else im; T.save(im, p, QUALITY[n])
+            im, g = T.expose(t, look, MEAN.get(n, MEAN['trail']), last[1] if n == 'trailedge' else None, 1.1); im = calm(im, t.size) if n in ('trail', 'trailedge') else im; im = seam(last[0], im) if n == 'trailedge' else im; T.save(im, p, QUALITY[n])
             if n == 'trail': last = im, g
         if '--keep' in sys.argv: Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(os.path.join(out, n + '.png'), compress_level=1)          # to try other qualities without painting again
         print(f'{n}: {t.size} m, {im.shape[0]} px, mean {np.round(im[..., :3].mean((0, 1), dtype=float), 3)}, gain {np.round(g, 2)}, {os.path.getsize(p) // 1024} KB', flush=True)
