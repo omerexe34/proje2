@@ -181,6 +181,14 @@ SIZE = dict(big=(.72, 2.0), under=(.40, 1.12), small=(.40, 1.0), young=(.225, .6
 
 
 class Tree(Green):
+    def tent(s, p, d, n, w, h, m, group, out, fold, wind):
+        """A tuft of leaves that arches like a small umbrella: four triangles around a raised middle. Whatever side it is seen from, one of them faces the eye. (A flat card seen from its edge showed nothing but a bundle of straw.)
+        p: middle of its lower edge, d: along the twig, n: outwards, fold: how steeply its sides fall away, in degrees."""
+        r = s.r; p, d, n = (np.asarray(a, float) for a in (p, d, n)); d = d / np.linalg.norm(d); sd = np.cross(d, n); sd /= np.linalg.norm(sd); n = np.cross(sd, d); f = math.radians(fold); c = math.cos(f); k = int(r.integers(m.n)); f0 = len(s.f); u, v = .5 + r.uniform(-.07, .07), .5 + r.uniform(-.07, .07); at = lambda x, y, z: p + sd * w * c * (x - .5) + d * h * c * y + n * z
+        q = [at(x, y, -h * r.uniform(-.05, .05)) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]; top = at(u, v, math.sin(f) * (w + h) / 4); sid = s._sid(); old = s._an; s._an = (wind, 0, 0); uv = ((2 * k, 0), (2 * k + 1, 0), (2 * k + 1, 1), (2 * k, 1))
+        for i in range(4): j = (i + 1) % 4; s.face((q[i], q[j], top), m, (uv[i], uv[j], (2 * k + .5, .5)), float(r.random()) if i == 0 else s.rn[-1], False, sid)
+        s._an = old; o = np.asarray(out, float); s.cards.append(dict(f0=f0, f1=len(s.f), out=o / np.linalg.norm(o), group=group, keep=1.0, k=k, size=SIZE[group]))
+
     def axis(s, p, yaw, L, el, segs, bend=0.0):
         p = np.asarray(p, float); c, D = [p], []
         for i in range(segs): t = (i + .5) / segs; e = math.radians(np.interp(t, (0, .5, 1), el)); a = math.radians(yaw + bend * (t - .3)); D.append(np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])); c.append(c[-1] + D[-1] * L / segs)
@@ -389,12 +397,12 @@ def beech():
         for f, s_ in (((.62, 1 if k % 2 else -1),) if z0 < 5 else ()): o = q[1] + (q[2] - q[1]) * f; v = q[3] - q[2]; sd = np.cross(v, (0, 0, 1.)); sd /= np.linalg.norm(sd) + 1e-6; b.tube([o, o + v * .45 + sd * s_ * .34 + (0, 0, .34), o + v * .75 + sd * s_ * .75 + (0, 0, .62)], [r0 * .42, r0 * .28, .008], tw, 3)
     mid = np.array([.05, 0, 6.5]); flat = np.array([1, 1, .90]); unit = lambda: (lambda v: v / np.linalg.norm(v))(r.normal(0, 1, 3))
     for j, (c, R) in enumerate(CLUMPS):
-        c = np.array(c); o = (c - mid) * (1, 1, .8); o = o / max(1.2, np.linalg.norm(o)); n = int(round(30 * R ** 2)); a0 = r.uniform(0, TAU)
+        c = np.array(c); o = (c - mid) * (1, 1, .8); o = o / max(1.2, np.linalg.norm(o)); n = int(round(24.5 * R ** 2)); a0 = r.uniform(0, TAU)
         for i in range(n):
             t = 1 - (i + .5) / n * 1.72; a = a0 + i * 2.39996 + r.normal(0, .16); d = np.array([math.sqrt(1 - t * t) * math.cos(a), math.sqrt(1 - t * t) * math.sin(a), t]); q = c + d * R * flat * r.uniform(.62, .98)
             if d @ o < -.45 or any(np.linalg.norm((q - e) / flat) < .66 * Q_ for k, (e, Q_) in enumerate(CLUMPS) if k != j): continue
-            u = unit(); g = d * .62 + (u - d * (u @ d)) * .85 + np.array([0, 0, -.10]); g /= np.linalg.norm(g); nn = d + unit() * .62; bend = r.uniform(.06, .26) if r.random() < .72 else 0; h = r.uniform(.78, 1.12); w = h * r.uniform(.84, 1.08); m, group = (lo, 'low') if t + .25 * o[2] < r.uniform(-.30, .02) else (m_, 'leaf'); out = d * .75 + o * .45 + np.array([0, 0, .15]); b.card(q - g * h * .52, g, nn, w, h, m, group, out / np.linalg.norm(out), bend, 2 if bend else 1, wind); b.cards[-1]['size'] = SIZE[group]
-        for i in range(2): u = unit(); g = u * (1, 1, .5); b.card(c - g * .4 + unit() * R * .25, g, unit(), .92, .92, m_, 'shade', o + np.array([0, 0, .3]), 0, 1, wind); b.cards[-1]['size'] = SIZE['shade']
+            u = unit(); g = d * .62 + (u - d * (u @ d)) * .85 + np.array([0, 0, -.10]); g /= np.linalg.norm(g); nn = d + unit() * .62; h = r.uniform(.84, 1.18); w = h * r.uniform(.88, 1.10); m, group = (lo, 'low') if t + .25 * o[2] < r.uniform(-.30, .02) else (m_, 'leaf'); out = d * .75 + o * .45 + np.array([0, 0, .15]); fold = r.uniform(30, 47); b.tent(q - g * h * .45 - d * h * .16, g, nn, w, h, m, group, out, fold, wind)
+        for i in range(2): u = unit(); g = u * (1, 1, .5); b.tent(c - g * .4 + unit() * R * .25, g, unit(), 1.0, 1.0, m_, 'shade', o + np.array([0, 0, .3]), 40, wind)
     b.extras = dict(kind='tree', trunk=.25); return b
 
 

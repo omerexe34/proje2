@@ -22,7 +22,7 @@ def few(n, k, low=False):
     """The same clusters cut out with k corners only: 8 for what grows on walls and in windows, metres above the rider; 9 for the pots at the door, which get more room in the picture instead; low: the foot of a climber, too."""
     def f():
         m = copy.copy(FINE(n)); m.cut_ = [KP.strip(p, max(3, k // 2)) if n.endswith('strand') else KP.outline(p, k - 2 if n in HEADS else k) for p in m.pics]
-        m.w = m.detail = .72
+        m.w = m.detail = 1.6 if n == 'ivy_fine' else .72
         if k == 9: m.name += '_n'; m.w = m.detail = 1.7
         if low: m.name += '_l'; m.w = m.detail = 1.4
         return m
@@ -73,6 +73,9 @@ def flower_box(old):
 
 # ---------------------------------------------------------------------------------------------------- on the wall
 KIND = dict(ivy=('ivy', None, 'green', 1.65), wis=('lemon_leaf', None, 'light', 1.45), bouga=('bougain', 'bougain_leaf', 'magenta', 1.50), bou=('bougain', 'bougain_leaf', 'magenta', 1.35), gb=('lemon_leaf', None, 'green', 1.35), pom=('lemon_leaf', None, 'green', 1.45))
+
+
+SMALL = ('ivy_fine', None, 'green', 1.55)                                        # ivy of small leaves (kit_galata.py sets it: there the walls are seen up close)
 
 
 def _kind(*mats):
