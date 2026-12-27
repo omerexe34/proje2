@@ -79,12 +79,21 @@ def _rubble(q, size=0.30, joint=0.022, palette=('#a99c86', '#8f8471', '#bfb199',
     p = np.column_stack([q.u / flat, q.v]).astype(np.float32); wob = np.column_stack([q.fbm(3.1, 3, 0.6, seed + 1) - 0.5, q.fbm(3.1, 3, 0.6, seed + 2) - 0.5]) * 0.10; f, e, r, _ = cells(p + wob.astype(np.float32), size, 0.72, seed); n = q.fbm(7, 4, 0.62, seed + 5); pal = np.array([lin(x) for x in palette]); c = pal[(r * len(pal) * 0.999).astype(int)]; c = sc(c, 0.72 + 0.56 * n); m = step(e, joint * 0.35, joint); c = mix(sc(C(mortar), 0.65 + 0.5 * n), c, m); round_ = np.sqrt(np.clip(e / (size * 0.5), 0, 1)); return c, (0.030 * round_ + 0.008 * n) * (0.3 + 0.7 * m), m
 
 
-def plaster(name, color='#efeae0', age=0.45, under='brick', seed=0, ground=1.1, tint=True, relief=1.0, peel=1.0):
+CALM = False          # night kits: see plaster
+
+
+def plaster(name, color='#efeae0', age=0.45, under='brick', seed=0, ground=1.1, tint=True, relief=1.0, peel=1.0, foot=None):
     """Painted render: soft stains, rain streaks, dirt in corners and near the street, hairline cracks, fallen patches."""
-    base = C(color)
+    base = C(color); calm = CALM
 
     def f(q):
-        s = seed * 13; big = q.fbm(0.45, 4, 0.6, s); mid = q.fbm(2.3, 4, 0.6, s + 1); fine = q.fbm(24, 3, 0.6, s + 2); c = mix(sat(base, 0.92, 0.90), sat(base, 1.04, 1.03), step(big, 0.3, 0.7)); c = sc(c, 0.90 + 0.20 * mid); c, dirt = weather(q, c, age, ground, s)
+        s = seed * 13
+        if calm:          # One coat of paint. Under lamps the small holes with bricks behind read as splashes of blood, and dirt without the colour of the house as grey and violet smears: here every stain,
+            # streak and dark corner is a deeper, greyer tone of the wall itself. (Plaster that has come off in a clear patch with whole bricks in it is a part of its own: old_walls.py.)
+            big = q.fbm(0.45, 4, 0.6, s); mid = q.fbm(2.3, 4, 0.6, s + 1); fine = q.fbm(24, 3, 0.6, s + 2); c = sc(mix(sat(base, 0.90, 0.90), sat(base, 1.04, 1.03), step(big, 0.25, 0.75)), 0.92 + 0.16 * mid)
+            c, dirt = weather(q, c, age * 0.85, ground, s, '#a39a8e', '#aba294', '#958c80'); stain = step(q.fbm(0.62, 4, 0.55, s + 7) + q.ao * 0.05, 0.56, 0.74); c = mix(c, sat(c, 0.62, 0.80), stain * (0.30 + 0.5 * age))
+            w = np.stack([q.fbm(1.7, 4, 0.6, s + k) for k in (3, 4, 5)], 1) - 0.5; _, ed, _, _ = cells(q.P + w * 0.9, 1.15, 0.9, s + 6); c = sc(c, 1 - step(ed, 0.007, 0.0015) * step(big, 0.50, 0.60) * 0.45 * age); c = sc(c, 1 - 0.24 * step(q.z + big, foot[1] + 0.5, foot[0] + 0.5)) if foot else c; return dict(c=c, h=(fine * 0.0010 + mid * 0.006) * relief, paint=(1 - 0.12 * dirt) if tint else 0.0, rough=0.86)
+        big = q.fbm(0.45, 4, 0.6, s); mid = q.fbm(2.3, 4, 0.6, s + 1); fine = q.fbm(24, 3, 0.6, s + 2); c = mix(sat(base, 0.92, 0.90), sat(base, 1.04, 1.03), step(big, 0.3, 0.7)); c = sc(c, 0.90 + 0.20 * mid); c, dirt = weather(q, c, age, ground, s)
         w = np.stack([q.fbm(1.7, 4, 0.6, s + k) for k in (3, 4, 5)], 1) - 0.5; _, ed, _, _ = cells(q.P + w * 0.9, 1.15, 0.9, s + 6); crack = step(ed, 0.007, 0.0015) * step(big, 0.50, 0.60); c = mix(c, C('#4a4038'), crack * (0.7 * age + 0.1))
         pn = q.fbm(0.62, 7, 0.62, s + 7) + step(q.z, 2.4, 0.0) * 0.08 + q.ao * 0.07 + q.edge * 0.05; t0 = 0.84 - 0.20 * age * peel; hole = step(pn, t0, t0 + 0.010); rim = step(pn, t0 - 0.035, t0)
         c = mix(c, sat(base, 0.5, 0.86), rim * 0.5); h = fine * 0.0010 + mid * 0.006
@@ -148,7 +157,7 @@ def wood(name, color='#9a7450', along='u', board=0.0, age=0.4, seed=0, gap=0.006
 
 def paintwood(name, color='#f1ede4', along='u', board=0.0, age=0.35, seed=0, bare='#8d6f50', tint=1.0, gloss=0.55, lap=False):
     """Painted timber: brush marks, chipped edges with bare wood below, faded top. lap: overlapping weather boards."""
-    base = C(color); under = C(bare)
+    base = C(color); under = C(bare); calm = CALM and tint > 0 and board > 0          # walls of boards at night: worn places in the tone of the wall (see plaster), not dark violet smears
 
     def f(q):
         s = seed * 19 + 2; g, fi = _grain(q, along, s); big = q.fbm(0.8, 3, 0.6, s + 5); n = 0.55 * q.fbm(21, 4, 0.62, s + 6) + 0.45 * q.fbm(4.5, 3, 0.6, s + 7); c = sc(base, (0.90 + 0.14 * big + 0.08 * (fi - 0.5)) * (0.95 + 0.10 * q.rnd)); h = fi * 0.0005 + g * 0.0006
@@ -157,7 +166,7 @@ def paintwood(name, color='#f1ede4', along='u', board=0.0, age=0.35, seed=0, bar
             if lap: h = h + (1 - fr) * 0.014; c = sc(c, 0.62 + 0.38 * step(fr, 1.0, 0.86)); chip_ = step(fr, 0.10, 0.0) * 0.12
             else: e = step(np.minimum(fr, 1 - fr) * board, 0.001, 0.006); h = h + e * 0.005; c = sc(c, 0.55 + 0.45 * e); chip_ = (1 - e) * 0.05
         else: chip_ = 0.0
-        t = n + q.edge * (0.10 + 0.24 * age) + chip_ + q.ao * 0.03 + (g - 0.5) * 0.18; t0 = 0.83 - 0.20 * age; chip = step(t, t0, t0 + 0.02); w = sc(mix(under * 0.7, under * 1.25, g), 0.8 + 0.4 * fi); c, dd = weather(q, c, age * 0.8, 0.5, s); c = mix(c, w, chip); h = h - chip * 0.0015; return dict(c=c, h=h, paint=tint * (1 - chip) * (1 - 0.5 * dd), rough=mix(np.full(q.n, gloss, np.float32), 0.85, chip))
+        t = n + q.edge * (0.10 + 0.24 * age) + chip_ + q.ao * 0.03 + (g - 0.5) * 0.18; t0 = 0.83 - 0.20 * age; chip = step(t, t0, t0 + 0.02); w = sc(mix(under * 0.7, under * 1.25, g), 0.8 + 0.4 * fi); c, dd = weather(q, c, age * 0.8, 0.5, s, *(('#a39a8e', '#aba294', '#958c80') if calm else ())); w = mix(w, sat(c, 0.6, 0.70), 0.8) if calm else w; c = mix(c, w, chip); h = h - chip * 0.0015; return dict(c=c, h=h, paint=tint * (1 - chip * (0.2 if calm else 1)) * (1 - (0.12 if calm else 0.5) * dd), rough=mix(np.full(q.n, gloss, np.float32), 0.85, chip))
     return Mat(name, f, avg=base * 0.9, rough=gloss, spec=0.4)
 
 

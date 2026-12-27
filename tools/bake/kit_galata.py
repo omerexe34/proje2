@@ -2145,7 +2145,7 @@ def poster_art(i, w=150, h=220):
 
 def galata_g():
     """Picture house of the 1930s: rounded towers, tall lit windows, a canopy with running bulbs, posters, and the name in open neon letters."""
-    b = B('galata_g', 207); b.lean = lambda z: z > 5.2 or z < 0; k = GK(207, '#ece2cd', '#f0e7d6', '#5a2222'); k.wall = S.plaster('g207_wall', '#f0e8da', 0.35, 'brick', 207, tint=True, peel=0.25); k.plain = S.plaster('g207_side', '#e6dccb', 0.60, 'brick', 208, tint=True); k.sash = S.metal('g207_sash', '#8a6a34', 0.1, 6, bare=True, gloss=0.35); ti = tiled('g207_tile', '#5a1a22', '#7a2a30', '#2a1a18', (0.20, 0.20), 7); T = k.trim; w = 9.0; zs = (0, 4.55, 9.60, 11.60); hs = [[], [], []]; red = S.metal('g207_red', '#7a241c', 0.2, 106, gloss=0.45); br = k.sash; k.inner = S.paintwood('g207_in', '#8a3a2c', 'v', 0.12, 0.1, 5, tint=0.0)
+    b = B('galata_g', 207); b.lean = lambda z: z > 5.2 or z < 0; k = GK(207, '#ece2cd', '#f0e7d6', '#5a2222'); k.wall = S.plaster('g207_wall', '#f0e8da', 0.35, 'brick', 207, tint=True, peel=0.25, foot=(4.7, 8.6)); k.plain = S.plaster('g207_side', '#e6dccb', 0.60, 'brick', 208, tint=True); k.sash = S.metal('g207_sash', '#8a6a34', 0.1, 6, bare=True, gloss=0.35); ti = tiled('g207_tile', '#5a1a22', '#7a2a30', '#2a1a18', (0.20, 0.20), 7); T = k.trim; w = 9.0; zs = (0, 4.55, 9.60, 11.60); hs = [[], [], []]; red = S.metal('g207_red', '#7a241c', 0.2, 106, gloss=0.45); br = k.sash; k.inner = S.paintwood('g207_in', '#8a3a2c', 'v', 0.12, 0.1, 5, tint=0.0)
     # foyer: open niche with three double doors, ticket window, posters on both sides
     x0, x1, zt = 2.05, 6.95, 3.35; hs[0].append((x0, x1, 0.10, zt, 0)); gl = night_glass('g207_foyer', 1.0, 9, GK.eye, w=1.5, h=2.6, sill=0.0, shop=True, power=1.9); D = 1.15; b.quad((x0, 0, 0.106), (x1, 0, 0.106), (x1, D, 0.106), (x0, D, 0.106), pavers('g207_floor', 0.40, ('#d8ccb2', '#3a2c2c', '#cfc2a6', '#463434'), '#8d8474', 7, 'square', 0.0, 1.0, 0.1, 0.25)); b.quad((x0, D, zt), (x1, D, zt), (x1, 0, zt), (x0, 0, zt), T)
     for x, f_ in ((x0, True), (x1, False)): b.face([(x, D, 0.1), (x, 0, 0.1), (x, 0, zt), (x, D, zt)], ti, flip=f_)
@@ -2179,7 +2179,7 @@ def galata_g():
                 with b.at(x=cx + 0.79 * math.cos(math.radians(a_)), y=0.10 + 0.79 * math.sin(math.radians(a_)), rot=a_ + 90): b.box(-hw, hw, -0.035 - 0.03 * (j == 3), 0.04, za_ - 0.02, zb_ + 0.02, T if j == 3 else k.sash, 'btu')
             [turn_([(0.76, z_), (0.80, z_), (0.80, z_ + 0.045), (0.76, z_ + 0.045)], k.sash, 6) for z_ in (za_ + 0.52, zb_ - 0.44)]
         b.lathe([(0.80, 10.35), (0.92, 10.42), (0.92, 10.54), (0.66, 10.58), (0.66, 10.95), (0.74, 11.0), (0.74, 11.08), (0.40, 11.35), (0.10, 11.55), (0.05, 12.4), (0, 12.45)], T, 14, cx, 0.10, 0)
-    [letters(b, t, x, 4.98, 0.92, -0.42, k, red, '#ff3a24', '#ffd6c2', '#a01c12', fit=f_, name='g207_neon' + t[:1], halo=0.28, off=0.045, depth=0.12) for t, x, f_ in (('AY', 2.14, 1.22), ('IŞIĞI', 3.98, 2.76))]; b.light(2.5, -0.75, 5.4, '#ff4a30', 3.4, 0.2, to=(6.6, -0.75, 5.4)); [b.box(2.2, 6.8, -0.30, -0.26, z_, z_ + 0.05, k.iron, 'b') for z_ in (5.12, 5.62)]
+    [letters(b, t, x, 4.98, 0.92, -0.42, k, red, '#ff3a24', '#ffd6c2', '#a01c12', fit=f_, name='g207_neon' + t[:1], halo=0.28, off=0.045, depth=0.12) for t, x, f_ in (('AY', 2.14, 1.22), ('IŞIĞI', 3.98, 2.76))]; b.light(2.5, -0.75, 5.4, '#ff4a30', 4.6, 0.2, to=(6.6, -0.75, 5.4)); [b.box(2.2, 6.8, -0.30, -0.26, z_, z_ + 0.05, k.iron, 'b') for z_ in (5.12, 5.62)]
     # crescent moon in blue neon over the middle
     zm = zs[2] + 1.35; R_ = 0.92; cs = [np.array([(R_ * math.cos(a), R_ * math.sin(a)) for a in np.radians(np.linspace(48, 312, 22))] + [(0.34 + 0.72 * math.cos(a), 0.72 * math.sin(a)) for a in np.radians(np.linspace(298, 62, 18))]) + np.array([1.0, 1.0])]; pic = neon_picture(cs, 2.0, 2.0, '#38b6ff', '#e2f6ff', '#1c4a6a', off=0.07, sig=0.016, gain=0.85); mm = shine('g207_moon', '#38b6ff', 1.0, 0.4); mm.f = lambda q: dict(c=(t := S.sample(pic, q.uv[:, 0], q.uv[:, 1], False, 1.0)[:, :3]) * 0.1, h=np.zeros(q.n, np.float32), paint=0.0, rough=0.35, emit=t); mm.detail = 1.4; q3 = np.column_stack([cs[0][:, 0], np.zeros(len(cs[0])), cs[0][:, 1]]); xm = 4.5 - 1.0
     for t in ears(q3): b.face([(xm + q3[i][0], -0.34, zm - 1.0 + q3[i][2]) for i in t], mm, [(q3[i][0] / 2, q3[i][2] / 2) for i in t], 0.5)
@@ -2831,6 +2831,8 @@ def rider_eyes(m):
     x1 = float(m.V[:, 0].max()); return np.array([(x, y, z) for x in (-14, -8, -3.5, 1.0, x1 * 0.55) for y in (-0.8, 2.2) for z in (2.2, 3.8, 6.0)], np.float32)
 
 
+BK.GHOST['galata_g'] = lambda c: (c[:, 0] > 2.05) & (c[:, 0] < 6.95) & (c[:, 1] < -0.24) & (c[:, 1] > -0.60) & (c[:, 2] > 4.86) & (c[:, 2] < 6.30)          # the neon name of the cinema and its two rails
+WIDE = (0.55, 12)                                                           # street lamps for houses: a metre wide, twelve rays (soft edges beside bays and quoins)
 HP.KIND['ivy'] = HP.SMALL                                                   # ivy with small leaves: the rider passes these walls at arm's length
 H.BAYTOP = lambda b, lo, hi, k: seamed(b, lo, hi)                              # bays under the night sky: dark seamed zinc
 
@@ -2846,7 +2848,8 @@ def house_weight(d):
 
 
 def bake_house(name, look=None, draft=False):
-    f, W, HH = HOUSES[name]; look = look or Look('istanbul'); KP.light(look); KP.air(0.25); m = BB.leafy((HP.planted(f, sys.modules[__name__], KB, H) if name in HP.NEW else f)()).mesh(); m.extras['hooks'] = HOOKS.get(name, []); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
+    # CALM: plaster under lamps, with stains in the tone of the wall and no small holes with red bricks (set here and not above: day kits import this file)
+    f, W, HH = HOUSES[name]; look = look or Look('istanbul'); look.wide = (WIDE[0], 4) if draft else WIDE; S.CALM = True; KP.light(look); KP.air(0.25); m = BB.leafy((HP.planted(f, sys.modules[__name__], KB, H) if name in HP.NEW else f)()).mesh(); m.extras['hooks'] = HOOKS.get(name, []); cx = float(m.V[:, 0].max()) / 2; k = 2 if draft else 1
     return HP.baked(bake, m, look, W // k, HH // k, n_sun=6 if draft else 12, n_sky=8 if draft else 24, cams=eyes(m, low=1.2, high=20), eye=np.array([(cx - 4, -15, 6), (cx + 2, -15, 9)]), weight=house_weight, low=1.0, relief=True, gloss=4 if draft else 10)
 
 

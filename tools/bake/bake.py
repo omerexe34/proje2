@@ -128,6 +128,7 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
         if shutters is not None and parts is not None: parts = m.off
     t = [time.time()]; W, H = size, height or size; sc = scene_of(m, extra); sc.relief = bool(relief); vis = really_seen(m, visibility(m, eyes(m) if cams is None else cams, sc, parts=parts, indoor=indoor), sc, parts, min_vis); d = object.__new__(Mesh); d.__dict__.update({k: v for k, v in m.__dict__.items()})
     if cull: d.keep(vis > min_vis); vis = vis[vis > min_vis]
+    if m.name in GHOST: k = np.zeros(len(sc.T), bool); k[:len(m.tri)] = GHOST[m.name](m.V[m.tri].mean(1)); _airy(sc, None, None, k)          # (only now: what one sees of the wall, and so the layout of the picture, stays)
     wt = weight(d) if weight else None
     if shutters is not None: k = d.poly >= shutters; wt = np.ones(len(d.tri)) if wt is None else np.array(wt, float); wt[k] *= fine[d.poly[k] - shutters]
     unwrap(d, W, H, vis, weight=wt, low=low); q = Texels(d); t.append(time.time())
@@ -162,6 +163,9 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     a = np.where(cut, s['a'], 1 - 0.5 * np.clip(s['paint'], 0, 1)); pic = q.image(np.column_stack([tone(rgb, look.exposure), a])); d.rgba = spread(pic, q.image(np.ones(len(q.P))) > 0); d.cut = bool(cut.any()); d.uvt = d.at / np.array([W, H]); d.name = m.name
     if verbose: print(f'baked {m.name}: {len(m.tri)} → {len(d.tri)} tris, {d.dens:.0f} px/m; layout {t[1] - t[0]:.0f} s, light {t[2] - t[1]:.0f} s, surface {ts - t[2]:.0f} s, gloss {t[3] - ts:.0f} s', flush=True)
     return d
+
+
+GHOST = {}          # name of a model → which of its triangles (by their middle) take light but keep none away: letters of neon in front of a wall lay on it as violet shadows
 
 
 def _airy(sc, V, T, k):
