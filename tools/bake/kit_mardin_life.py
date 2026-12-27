@@ -86,6 +86,17 @@ def body(out, deep, dens=1.3):
 life_body = body
 
 
+def drape(b, f, nu, nv, m, fine=4, t=.0035, out=.040, dens=1.6):
+    """Cloth f(u, v): modelled finely, in one layer, for its picture and its light; in the net of the game two plain layers of nu x nv faces that show exactly this cloth and are never made any coarser."""
+    if not HULL.on:
+        with BB.both(b, t): b.sheet(f, nu, nv, m)
+        return
+    n = f'cloth{out * 1000:.0f}_{dens}'
+    if n not in KP.BL: q = KP.BL[n] = S.flat(n, '#c8b8a0', 0.9, 0.1, dirt=0); q.only = 'net'; q.out = q.deep = out; q.dens = dens; q.exact = True
+    b.sheet(f, nu * fine, nv * fine, lush(m))
+    with BB.both(b, t): b.sheet(f, nu, nv, KP.BL[n])
+
+
 def umbel(b, c, d, R, m, n=11, corners=5):
     """Round head of small blossoms (geranium) that looks towards d."""
     if HULL.on: b.lathe([(0, -0.45 * R), (0.80 * R, -0.12 * R), (1.02 * R, 0.30 * R), (0.70 * R, 0.80 * R), (0, 1.02 * R)], keen(body(round(0.4 * R, 3), round(1.6 * R, 3), 2.2), 0.6), 7 if corners > 4 else 6, *c); m = lush(m); n = n + 8; corners = 5
