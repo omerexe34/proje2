@@ -40,6 +40,13 @@ def finer(sec, k=4):
     Q = np.array(sec, float); t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q[:, :3], axis=0), axis=1) + 1e-4)]); T = np.concatenate([np.linspace(a, c, k, endpoint=False) for a, c in zip(t[:-1], t[1:])] + [t[-1:]]); return [tuple(r) for r in PchipInterpolator(t, Q)(T)]
 
 
+def skin(b, sec, mat, n, v0, v1, k=4, net=12, nk=1, cap0=True, cap1=True, up=(0, 0, 1)):
+    """Part of an animal: modelled finely for its picture; the net of the game takes the same round form with fewer corners, whole, so that no crease or splinter comes into it."""
+    if not KP.HULL.on: return loft(b, finer(sec, k), mat, n, v0, v1, cap0, cap1, up)
+    if 'hide' not in KP.BL: q = KP.BL['hide'] = S.flat('hide', '#95877a', 0.9, 0.1, dirt=0); q.only = 'net'; q.out = q.deep = 0.03; q.dens = 1.25; q.exact = True
+    loft(b, finer(sec, k), KP.lush(mat), n, v0, v1, cap0, cap1, up); loft(b, finer(sec, nk) if nk > 1 else sec, KP.BL['hide'], net, 0, 1, cap0, cap1, up)
+
+
 def gnarled(b, path, rad, mat, n=11, nv=9, lobes=0.20, twist=1.6, seed=0):
     """Old stem: its outline has a few strands that wind around the axis."""
     r = np.random.default_rng(seed); ph = r.uniform(0, 6.28, 3); P = np.array(path, float); T = np.linspace(0, 1, len(P)); at = lambda t: np.array([np.interp(t, T, P[:, i]) for i in range(3)])
@@ -196,16 +203,18 @@ def fur(name, eyes=(), a='#95877a', dark='#4a3d35', pale='#dccfbd'):
 
 def donkey():
     """Friendly grey donkey with woven saddle bags, blue beads on the halter; it looks at whoever comes down the street."""
-    b = MB('donkey', 72); k = K(72); at = lambda S0, x: [float(np.interp(-x, [-s[0] for s in S0], [s[i] for s in S0])) for i in range(5)]
+    b = MB('donkey', 72); k = K(72)
+    for i in (0, 1): kilim(i).dens = 1.7
+    at = lambda S0, x: [float(np.interp(-x, [-s[0] for s in S0], [s[i] for s in S0])) for i in range(5)]
     body = [(0.680, 0, 0.99, 0.035, 0.050), (0.655, 0, 0.965, 0.105, 0.125), (0.585, 0, 0.925, 0.175, 0.205), (0.44, 0, 0.895, 0.215, 0.245), (0.22, 0, 0.855, 0.232, 0.262), (-0.02, 0, 0.840, 0.240, 0.275), (-0.24, 0, 0.865, 0.225, 0.268), (-0.42, 0, 0.895, 0.185, 0.235), (-0.53, 0, 0.925, 0.130, 0.170), (-0.59, 0, 0.945, 0.060, 0.085)]
     A, B_ = np.array([-0.790, -0.055, 1.445]), np.array([-1.005, -0.335, 1.085]); d = _unit(B_ - A); e1 = _unit(np.cross(d, (0, 0, 1))); upv = np.cross(e1, d); hs = [(0.0, 0.048, 0.055), (0.09, 0.082, 0.096), (0.26, 0.094, 0.128), (0.46, 0.079, 0.108), (0.66, 0.061, 0.080), (0.82, 0.062, 0.071), (0.93, 0.060, 0.064), (1.0, 0.040, 0.042)]; H_ = [(*(A + (B_ - A) * t - upv * (h - 0.06) * 0.62), w, h) for t, w, h in hs]
     def hp(t, u, g=1.0): T_ = [s[0] for s in hs]; c = [np.interp(t, T_, [s[i] for s in H_]) for i in range(5)]; a = 2 * math.pi * u; return np.array(c[:3]) + e1 * c[3] * g * math.cos(a) - upv * c[4] * g * math.sin(a)      # point on the head: t along it, u round it (0.25 underside, 0.5 street side, 0.75 forehead)
     ey = [hp(0.30, u, 1.0) for u in (0.585, 0.915)]; coat = fur('donkeyfur', ey); dk = S.flat('donkeydark', '#3a2f29', 0.9, 0.15, dirt=0); horn = S.flat('hoof', '#4a4038', 0.6, 0.25); inn = S.flat('earin', '#d8bfa8', 0.9, 0.12, dirt=0)
     with b.at(rot=0):
-        loft(b, finer(body), coat, 32, 0.0, 0.999); loft(b, finer([(-0.24, 0, 0.925, 0.150, 0.225), (-0.32, 0, 0.985, 0.132, 0.212), (-0.44, -0.005, 1.085, 0.108, 0.180), (-0.58, -0.020, 1.215, 0.090, 0.150), (-0.70, -0.038, 1.330, 0.080, 0.122), (-0.79, -0.050, 1.415, 0.070, 0.098)]), coat, 28, 1.0, 1.999, False, True); loft(b, finer(H_), coat, 30, 2.0, 2.999)
+        skin(b, body, coat, 32, 0.0, 0.999, net=14); skin(b, ([(-0.24, 0, 0.925, 0.150, 0.225), (-0.32, 0, 0.985, 0.132, 0.212), (-0.44, -0.005, 1.085, 0.108, 0.180), (-0.58, -0.020, 1.215, 0.090, 0.150), (-0.70, -0.038, 1.330, 0.080, 0.122), (-0.79, -0.050, 1.415, 0.070, 0.098)]), coat, 28, 1.0, 1.999, net=12, cap0=False); skin(b, H_, coat, 30, 2.0, 2.999, net=12)
         for x, y, P in ((-0.40, -0.115, [(-0.38, 0.93, 0.085, 0.170), (-0.395, 0.74, 0.074, 0.110), (-0.41, 0.58, 0.054, 0.066), (-0.405, 0.42, 0.041, 0.047), (-0.41, 0.36, 0.036, 0.041), (-0.41, 0.24, 0.029, 0.033), (-0.41, 0.13, 0.034, 0.039), (-0.43, 0.065, 0.034, 0.038)]), (-0.40, 0.115, [(-0.38, 0.93, 0.085, 0.170), (-0.435, 0.68, 0.066, 0.092), (-0.48, 0.43, 0.041, 0.047), (-0.485, 0.36, 0.036, 0.041), (-0.485, 0.22, 0.029, 0.033), (-0.485, 0.13, 0.034, 0.039), (-0.505, 0.065, 0.034, 0.038)]),
                         (0.48, -0.115, [(0.42, 0.92, 0.085, 0.180), (0.45, 0.74, 0.080, 0.140), (0.475, 0.60, 0.058, 0.090), (0.525, 0.48, 0.042, 0.058), (0.545, 0.41, 0.037, 0.048), (0.525, 0.28, 0.030, 0.035), (0.505, 0.14, 0.035, 0.040), (0.480, 0.065, 0.034, 0.039)]), (0.48, 0.115, [(0.42, 0.92, 0.085, 0.180), (0.40, 0.74, 0.080, 0.140), (0.41, 0.60, 0.058, 0.090), (0.455, 0.48, 0.042, 0.058), (0.470, 0.41, 0.037, 0.048), (0.440, 0.28, 0.030, 0.035), (0.415, 0.14, 0.035, 0.040), (0.390, 0.065, 0.034, 0.039)])):
-            loft(b, finer([(X, y, z, w, h) for X, z, w, h in P], 3), coat, 20, 3.0, 3.999, False, False, up=(1, 0, 0)); X = P[-1][0]; loft(b, [(X, y, 0.070, 0.038, 0.043), (X - 0.012, y, 0.035, 0.045, 0.052), (X - 0.022, y, 0.0, 0.050, 0.060)], horn, 16, up=(1, 0, 0), cap1=False)
+            skin(b, [(X, y, z, w, h) for X, z, w, h in P], coat, 20, 3.0, 3.999, 3, 8, 1, False, False, (1, 0, 0)); X = P[-1][0]; loft(b, [(X, y, 0.070, 0.038, 0.043), (X - 0.012, y, 0.035, 0.045, 0.052), (X - 0.022, y, 0.0, 0.050, 0.060)], horn, 16, up=(1, 0, 0), cap1=False)
         # ears, mane, tail
         for sg, lean, tip in ((-1, 0.42, 0.05), (1, 0.30, -0.02)):             # e1 points away from the street
             o = A + e1 * 0.052 * sg + upv * 0.035 - d * 0.01; ax = _unit(np.array([0, 0, 1.0]) + e1 * sg * lean - d * (0.18 + tip)); fw = _unit(d * (1, 1, 0) + e1 * sg * 0.25); sd = _unit(np.cross(fw, ax)); fw = np.cross(ax, sd); L = 0.285
@@ -214,7 +223,11 @@ def donkey():
             for q in (-1, 1): E_ = [np.array(ear(0.5 + 0.5 * q, t)) + fw * 0.006 for t in np.linspace(0.0, 1, 7)]; b.tube(E_[:5], [0.010, 0.011, 0.011, 0.010, 0.010], BL['earfur'], 5); b.tube(E_[4:], [0.010, 0.010, 0.006], dk, 5)
         mn = [(-0.20, 0, 1.140), (-0.32, 0, 1.195), (-0.46, -0.008, 1.285), (-0.58, -0.022, 1.380), (-0.70, -0.040, 1.470), (-0.775, -0.050, 1.520)]; r = np.random.default_rng(3); T_ = np.linspace(0, 1, len(mn)); mp = lambda t: np.array([np.interp(t, T_, [m[i] for m in mn]) for i in range(3)])
         with b.moving(wind=0.05):
-            for i in range(17): t = i / 17; p, q = mp(t), mp(t + 1.6 / 17); hh = 0.030 + 0.050 * math.sin(math.pi * min(1, t * 1.15 + 0.08)) + 0.012 * r.random(); n_ = _unit(np.cross(q - p, (0, -1, 0))); n_ = n_ if n_[2] > 0 else -n_; m_ = (p + q) / 2 + n_ * hh + np.array([0.012, 0, 0]); [b.face((p + (0, s * 0.020, -0.03), q + (0, s * 0.020, -0.03), m_), dk, flip=s < 0) for s in (-1, 1)]
+            N = 22; hh = [(0.034 + 0.046 * math.sin(math.pi * min(1, i / N * 1.12 + 0.10)) + 0.013 * r.random()) * min(1, 0.25 + 4 * i / N) for i in range(N + 1)]; pt = [mp(i / N) for i in range(N + 1)]; nn = [_unit(np.cross(mp(min(1, i / N + 0.08)) - mp(max(0, i / N - 0.08)), (0, -1, 0))) for i in range(N + 1)]; nn = [q if q[2] > 0 else -q for q in nn]; mane = KP.keen(S.flat('mane', '#40342c', 0.9, 0.35, dirt=0), 0.12)      # a brush of short upright hair
+            for i in range(N):
+                p, q = pt[i], pt[i + 1]; a, c = p + nn[i] * hh[i], q + nn[i + 1] * hh[i + 1]
+                for s in (-1, 1): b.face((p + (0, s * 0.022, -0.03), q + (0, s * 0.022, -0.03), c + (0, s * 0.006, 0), a + (0, s * 0.006, 0)), mane, None, 0.5, flip=s < 0)
+                b.face((a + (0, -0.006, 0), c + (0, -0.006, 0), c + (0, 0.006, 0), a + (0, 0.006, 0)), mane)
             for i in range(5): p = A + upv * 0.10 + e1 * 0.018 * (i - 2); w = e1 * 0.013; tp = p + d * (0.09 + 0.03 * r.random()) + upv * 0.012 - np.array([0, 0, 0.02]); b.face((p + w, p - w, tp), dk, flip=np.cross(-2 * w, tp - p) @ (-d + np.array([0, -1, 0])) < 0)
         with b.moving(wind=lambda p: 0.25 * np.clip((1.0 - p[2]) / 0.5, 0, 1)): b.tube([(0.66, 0, 1.03), (0.725, -0.01, 0.97), (0.745, -0.02, 0.82), (0.740, -0.035, 0.66)], [0.026, 0.022, 0.016, 0.014], coat if False else BL['earfur'], 6); b.blob(0.738, -0.040, 0.565, 0.034, 0.034, 0.115, dk, 4, 0.35, 7, 5)
         # face
