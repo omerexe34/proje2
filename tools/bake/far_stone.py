@@ -138,6 +138,71 @@ def fields(places, roads, tracks):
     return ground
 
 
+# ---------------------------------------------------------------------------------------------------- the valley of Midyat
+LEVEL = 5.2          # height of one terrace on the slopes
+
+
+def plots(P):
+    """Small fields of the valley: distance to the border (m), a random number per field, direction and phase of its rows (m across them)."""
+    an = .35; P = np.asarray(P, np.float32); w = 26 * np.column_stack([fbm(P[:, :2], 1 / 170, 2, seed=81), fbm(P[:, :2], 1 / 170, 2, seed=82)]) - 13; x, y = P[:, 0] + w[:, 0], P[:, 1] + w[:, 1]; X, Y = x * math.cos(an) - y * math.sin(an), x * math.sin(an) + y * math.cos(an); _, e, i, _ = cells(np.column_stack([X / 1.45, Y]).astype(np.float32), 58, .62, 83); t = i * 37 % 1 * .5 + (i * 71 % 1 > .5) * 1.57; return e, i, X * np.cos(t) + Y * np.sin(t), Y * np.cos(t) - X * np.sin(t)
+
+
+def kind_of(i): return np.searchsorted((.30, .52, .74), i * 53 % 1)          # 0 olives, 1 vines, 2 ploughed or stubble, 3 green or fallow
+
+
+def grove(g, land, P, size, col, seed=1, lobes=3):
+    """Trees that are near enough to show it: a trunk, and on it a crown of a few round lobes with light and shade between; the ground below stays free."""
+    if not len(P): return
+    r = np.random.default_rng(seed); s = np.asarray(size, float); n = len(s); P = np.column_stack([P[:, 0], P[:, 1], land(P[:, 0], P[:, 1])]); tone = lin(col)[None] * r.uniform(.72, 1.25, (n, 1))
+    for k in range(lobes):
+        a = r.uniform(0, 6.3, n) + k * 2.1; d = s * r.uniform(.30, .48, n) * (k > 0 or lobes < 2); q = s * r.uniform(.56, .72, n) * (1.08 if k == 0 else 1.); g.trees(P + np.column_stack([np.cos(a) * d, np.sin(a) * d, s * (.52 + .26 * (k == 0) + .12 * r.random(n))]), q, col, seed + k, .88)
+    b = .085 * s + .05; h = s * .95; a = np.arange(4) * math.pi / 2; C = np.stack([np.column_stack([P[:, 0] + b * math.cos(t), P[:, 1] + b * math.sin(t), P[:, 2] - .4]) for t in a], 1); D = C + np.stack([h * 0, h * 0, h], 1)[:, None]
+    for i in range(4): j = (i + 1) % 4; g.tri(np.concatenate([np.stack([C[:, i], C[:, j], D[:, j]], 1), np.stack([C[:, i], D[:, j], D[:, i]], 1)]), '#6a5846', 8)
+    del tone
+
+
+def orchards(g, land, X, Y, seed, free=None):
+    """Olives in rows on the fields of that kind, single trees and bushes along the walls."""
+    r = np.random.default_rng(seed); s = 8.2; gx, gy = np.meshgrid(np.arange(*X, s * .5), np.arange(*Y, s * .5)); Q = np.column_stack([gx.ravel(), gy.ravel()]).astype(np.float32); z = land(Q[:, 0], Q[:, 1]); e, i, u, v = plots(Q); ok = (kind_of(i) == 0) & (e > 4.2) & (z < 62)
+    # the point of the row lattice next to each sample, once
+    ku, kv = np.round(u / s), np.round(v / s); near = np.hypot(u - ku * s, v - kv * s); key = np.column_stack([np.round(i * 1e4), ku, kv]).astype(np.int64)[ok]; o = np.argsort(near[ok]); _, first = np.unique(key[o], axis=0, return_index=True); T = Q[ok][o][first]; T = T[r.random(len(T)) < .93]; W = Q[(e < 1.6) & (z < 70)]; W = W[(r.random(len(W)) < .055) & (fbm(W, 1 / 60, 2, seed=84) > .44)]
+    if free: T, W = T[free(T)], W[free(W)]
+    grove(g, land, T + r.normal(0, .35, T.shape), r.uniform(2.3, 3.1, len(T)), '#7f8a5c', seed); grove(g, land, W, r.uniform(1.7, 3.6, len(W)), '#66753f', seed + 5, 2); print(len(T), 'olive trees,', len(W), 'along the walls', flush=True)
+
+
+def vale(land, roads):
+    """The ground there: small fields between dry stone walls, some with vines in rows, some ploughed; higher up terraces, each held by a wall that follows the slope as one clean line; a white road."""
+    import far
+    pal = [lin(q) for q in ('#b89a68', '#a98a5a', '#d2b67a', '#8f9c54', '#a8a765', '#c4a56c', '#96a05a', '#d8c084')]
+
+    def ground(P, c, N, px):
+        e, i, u, v = plots(P); z = land(P[:, 0], P[:, 1]); up = step(z, 15, 21) * (1 - step(z, 118, 140)) * step(fbm(P[:, :2], 1 / 210, 2, seed=76), .36, .44); fine = lambda m: np.clip(1.7 - px / m, 0, 1); k = kind_of(i); n1, n2 = fbm(P[:, :2], 1 / 11, 3, seed=6), fbm(P[:, :2], 1 / 2.4, 3, seed=12); b = (i * 997 % 1 * 1.99).astype(int); C = np.stack(pal)[np.array([[0, 5], [1, 0], [2, 7], [3, 6]])[k, b]]
+        row = np.cos(u * 2 * math.pi / 2.7); vine = np.clip((row - .05) * 2.6, 0, 1) * (.72 + .5 * n2) * fine(1.1); vine = np.where(k == 1, np.where(px > 1.8, .42, vine), 0)[:, None]; plough = np.where(k == 2, .10 * np.cos(u * 2 * math.pi / 3.6) * fine(1.5), 0); f = C * (.80 + .26 * n1 + .16 * n2)[:, None] * (1 + plough)[:, None]; f = f * (1 - vine) + lin('#66803a') * (.8 + .5 * n2)[:, None] * vine
+        # a dry wall round every field: its sunny crown, the shadow at its foot
+        w = np.maximum(.75, px * .62); f = f * (1 - .42 * np.clip(1 - np.abs(e - 2.0 * w) / (1.3 * w), 0, 1) * np.clip(1.6 / w, .3, 1))[:, None]; m = (np.clip((w - e) / (.5 * w), 0, 1) * np.clip(1.5 / w, .35, 1))[:, None]; f = f * (1 - m) + lin('#ddcba4') * (.74 + .5 * n2)[:, None] * m
+        # terraces: the wall takes the last part of each step
+        t = (z / LEVEL) % 1; g_ = np.maximum(np.sqrt(np.maximum(1 - N[:, 2] ** 2, 1e-4)) / np.maximum(N[:, 2], .2), .05) * px * 1.6 / LEVEL; a = np.clip(.17, g_ * .8, .5); wall = np.clip((t - (1 - a)) / np.maximum(g_ * .5, .02), 0, 1) * np.clip(.34 / np.maximum(g_, .02), 0, 1); foot = np.clip(1 - t / np.maximum(.16, g_ * .6), 0, 1) * np.clip(.4 / np.maximum(g_, .02), 0, 1); q = np.cos(z * 2 * math.pi / 2.1) * fine(1.0) * .10; s = np.where((i * 53 % 1 < .62)[:, None], lin('#8f9a56') * .55 + lin('#b39a66') * .45, lin('#c2a872')) * (.78 + .3 * n1 + .2 * n2 + q)[:, None]; s = s * (1 - .45 * foot)[:, None]; s = s * (1 - wall[:, None]) + lin('#e0cda6') * (.70 + .55 * n2)[:, None] * wall[:, None]
+        wild = c * (.92 + .2 * n1)[:, None]; wild = wild * (1 - .5 * step(n2, .56, .70))[:, None] + lin('#d6c7a4') * .5 * step(n2, .56, .70)[:, None]; low = (1 - step(z, 13, 19))[:, None]; h = up[:, None]; out = f * low + (s * h + wild * (1 - h)) * (1 - low)
+        d = far.lanes_at(dict(roads=roads), P); rw = np.maximum(px * .55, 2.3); edge = np.clip(1 - np.abs(d - rw * 1.5) / (rw * .6), 0, 1)[:, None] * .22; out = out * (1 - edge); r = np.clip((rw - d) / np.maximum(px * .5, .6), 0, 1)[:, None] * .9; return out * (1 - r) + lin('#eadcbc') * (.86 + .25 * n2)[:, None] * r
+    return ground
+
+
+def valley(g, land):
+    """What stands in it: olive groves, trees along walls, farms, a road from the lower town over the plain up to the other town. → the look of the ground"""
+    r = np.random.default_rng(85); W = [[(330, -30), (400, -40), (470, -10), (540, -45), (610, -30), (690, 20), (760, 10), (830, 60), (900, 50)], [(540, -45), (560, -150), (620, -260), (700, -330), (800, -470), (930, -620), (1100, -760)], [(470, -10), (520, 90), (600, 190), (640, 330), (720, 470)], [(620, -260), (520, -400), (500, -560), (560, -760)]]; S = [line(w, 3.) for w in W]; roads = [grid(S, 300, 1200, -900, 600, 3.)]
+    pal = ['#efe0c2', '#e6cfa4', '#ead9b8']; F = [(588, -262, 2.2, 1), (650, -302, 2.4, 3), (505, -70, 2.9, 1), (668, -12, 3.0, 2), (566, 168, 3.4, 1), (540, -418, 1.2, 3), (770, -455, 2.2, 1), (480, -585, 1.6, 1), (735, 38, 2.8, 3), (640, 250, 3.3, 0)]
+    for k, (x, y, a, kind) in enumerate(F):
+        a = -math.pi / 2 + (a - 2.4) * .5; house(g, r, x, y, float(land(np.array([x]), np.array([y]))[0]), a, pal[k % 3], 1., kind); block(g, x + 14 * math.cos(a), y + 14 * math.sin(a), float(land(np.array([x]), np.array([y]))[0]), a, -3.5, 3.5, 1, 6, 3., lin(pal[k % 3]) * .9, 1, 0, 3, '#cdb992', float(r.random())); q = r.uniform(-1, 1, (7, 2)) * (17, 17) + (x, y); q = q[np.hypot(q[:, 0] - x, q[:, 1] - y) > 11]; grove(g, land, q, r.uniform(2.6, 4.2, len(q)), '#5f7a3c', 90 + k)
+    A = np.array([f[:2] for f in F]); free = lambda Q: (lanes(roads, Q) > 4.5) & (((Q[:, None] - A[None]) ** 2).sum(2).min(1) > 15 ** 2); orchards(g, land, (380, 1120), (-1000, 620), 86, free)
+    B = line([(452, 420), (470, 250), (440, 120), (452, 0), (440, -140), (468, -300), (445, -470), (470, -700)], 7.); B = B + r.normal(0, 1.8, B.shape); B = B[r.random(len(B)) < .72]; B = B[free(B)]; grove(g, land, B, r.uniform(2.2, 4.4, len(B)), '#6d8a45', 120, 2)      # (willows and poplars along the dry brook)
+    return vale(land, roads)
+
+
+def lanes(roads, Q):
+    import far
+    return far.lanes_at(dict(roads=roads), np.asarray(Q, np.float32))
+
+
 # ---------------------------------------------------------------------------------------------------- how the stone looks
 def shade(c, q, r, n, px, P):
     """Facades. c: colour of the stone, q: (bays from the left edge, height above the foot, height of the wall), r: style × 1000 + width of a bay × 20 + a random number.
