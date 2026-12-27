@@ -94,7 +94,7 @@ void main() {
   vec4 t = texture2D( ta, vUv * uS.x, - 0.35 );
   #ifdef TEA
     // seen from further away the leaves melt into one: large light and dark spots keep the rows alive
-    float big = texture2D( ta, vUv.yx * uS.x * 0.137 ).a; t.rgb *= ( 0.80 + 0.40 * big ) * mix( vec3( 0.86, 0.94, 0.92 ), vec3( 1.20, 1.08, 0.86 ), vLt.y );
+    float big = texture2D( ta, vUv.yx * uS.x * 0.11 ).a; t.rgb *= ( 3.5 * big - 0.75 ) * mix( vec3( 0.86, 0.94, 0.92 ), vec3( 1.20, 1.08, 0.86 ), vLt.y );
   #elif defined( FADE )
     // paved ground: where the weight grows the stones sink one by one into the grass below
     float al = smoothstep( - 0.16, 0.16, 0.5 - vLt.y + ( t.a - 0.5 ) * 0.7 );
@@ -213,16 +213,22 @@ export function wall(heap, path, { ground, h = 0.7, level = null, w = 0.44, seed
   return heap;
 }
 
-// A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion with a flat, bumpy top, trimmed at the sides. ground(x, z) for the feet
-export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0, x: where = null /* its place along the trail: the same for the finer and the coarser form */ } = {}) {
-  const n = pts.length; if (n < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[n - 1];
-  heap.grid(n, k, (i, j) => {
-    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, s = S[i], f = j / (k - 1) * 2 - 1, end = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / 1.1)) ** 2)), X = p[0] + 31 * seed;
-    const lump = noise2(X / 1.15, f * 1.2 + seed * 3.1, 5), big = noise2(X / 4.6, seed * 1.7, 6), gap = smoothstep(0.52, 0.80, noise2(X / 0.95, seed * 2.3, 9)), R = (0.93 + 0.10 * lump + 0.09 * big - 0.16 * gap) * (0.30 + 0.70 * end), th = f * 1.62, c = Math.cos(th), sn = Math.sin(th);
-    const foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.62 * (0.94 + 0.06 * R), x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.5 ? ground(x, z) : p[1], y = foot ? Math.min(g, p[1]) - 0.15 : lerp(p[1], g, 0.55) + h * Math.max(0.05, c) ** 0.48 * R;
-    const N = V3(nx * sn, Math.max(0.05, c) * 1.25, nz * sn).normalize(), q = N.dot(sun), crown = smoothstep(0.10, 0.80, c);
-    return [x, y, z, s, f * 0.95, smoothstep(-0.05, 0.45, q) * smoothstep(-0.05, 0.45, c), clamp01(age + 0.35 * big + 0.22 * lump + 0.30 * (crown - 0.6)), foot ? 0.16 : (0.36 + 0.72 * crown) * (0.96 + 0.09 * lump - 0.18 * gap)];
-  }, where, lv, lv !== 1);
+// A hedge of tea along points [[x, y, z] …] (its middle, on the ground): bushes grown into one long cushion, uneven on top, trimmed at the sides, round at both ends. ground(x, z) for the feet.
+// The picture lies on it by the length of its surface: measured across from above it was drawn out like combed hair on every side that goes down a slope
+export function hedge(heap, pts, { w = 1.3, h = 0.72, seed = 1, k = 7, ground = null, age = 0.5, lv = 0, x: where = null /* its place along the trail: the same for the finer and the coarser form */, cap = 2 /* rows of corners that round an end */ } = {}) {
+  const m = pts.length; if (m < 2) return; const sun = heap.world.sun, S = [0]; for (let i = 1; i < m; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])); const L = S[m - 1], e = Math.min(0.85 * w, 0.4 * L), ends = cap > 1 ? [0, 0.14, 0.55] : [0, 0.35];
+  const on = (s) => { let i = 1; while (i < m - 1 && S[i] < s) i++; const t = clamp01((s - S[i - 1]) / (S[i] - S[i - 1] || 1)); return [0, 1, 2].map((c) => lerp(pts[i - 1][c], pts[i][c], t)); }, Q = [...ends.map((q) => q * e), ...S.filter((s) => s > 1.3 * e && s < L - 1.3 * e), ...ends.map((q) => L - q * e).reverse()], G = []; let u = 2.4 * ((seed * 0.618) % 1), up = 0;
+  for (const [i, s] of Q.entries()) {
+    const p = on(s), a = on(s - 0.9), b = on(s + 0.9), dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, E = Math.sqrt(clamp01(1 - (1 - clamp01(Math.min(s, L - s) / e)) ** 2)), out = (1 - E) * (s < L / 2 ? -1 : 1), X = p[0] + 0.83 * p[2] + 31 * seed, high = E ** 0.8, C = [];
+    if (i) u += Math.hypot(s - Q[i - 1], h * (high - up)); up = high; const big = noise2(X / 4.6, seed * 1.7, 6), gap = smoothstep(0.50, 0.80, noise2(X / 0.95, seed * 2.3, 9));
+    for (let j = 0; j < k; j++) {
+      const f = j / (k - 1) * 2 - 1, th = f * 1.62, c = Math.max(0.05, Math.cos(th)), sn = Math.sin(th), lump = noise2(X / 1.15, f * 1.2 + seed * 3.1, 5), foot = Math.abs(f) > 0.99, off = w * 0.5 * Math.sign(sn) * Math.abs(sn) ** 0.80 * (0.97 + 0.10 * big + 0.08 * lump - 0.08 * gap) * E, x = p[0] + nx * off, z = p[2] + nz * off, g = ground && Math.abs(f) > 0.3 ? ground(x, z) : p[1];
+      const y = foot ? Math.min(g, p[1]) - 0.15 : lerp(p[1], g, 0.55) + h * c ** 0.60 * (0.93 + 0.15 * lump + 0.11 * big - 0.17 * gap) * high, N = V3(nx * sn * E + dx / l * out, c * 1.25, nz * sn * E + dz / l * out).normalize(), q = N.dot(sun), crown = smoothstep(0.10, 0.80, c), open = clamp01(E * 1.5);
+      C.push([x, y, z, u, 0, smoothstep(-0.05, 0.45, q) * smoothstep(-0.05, 0.45, c) * open, clamp01(age + 0.35 * big + 0.22 * lump + 0.30 * (crown - 0.6)), foot ? 0.16 : lerp(0.20, (0.36 + 0.72 * crown) * (0.97 + 0.12 * lump - 0.24 * gap), open)]);
+    }
+    const V = [0]; for (let j = 1; j < k; j++) V.push(V[j - 1] + Math.hypot(C[j][0] - C[j - 1][0], C[j][1] - C[j - 1][1], C[j][2] - C[j - 1][2])); const mid = (V[(k - 1) >> 1] + V[k >> 1]) / 2 - 2.4 * ((seed * 0.377) % 1); for (let j = 0; j < k; j++) C[j][4] = V[j] - mid; G.push(C);
+  }
+  heap.grid(G.length, k, (i, j) => G[i][j], where, lv, lv !== 1);
 }
 
 // ---- water -------------------------------------------------------------------------------------------------------------------------
