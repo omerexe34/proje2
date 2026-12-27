@@ -10,7 +10,7 @@ import { smoothstep, noise2, lerp, clamp, clamp01 } from '../core/math.js';
 import { bank as slope } from './bank.js';
 
 const VS = /* glsl */`
-attribute vec4 vl; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
+attribute vec4 vl; attribute vec2 vh; varying mediump vec4 vLt; varying mediump vec3 vLc; varying vec2 vUv; varying mediump vec4 vFog;
 #ifdef PATCH
   attribute float vp; varying mediump vec2 vPa;      // where it is dry or lush; how much the larger picture shows: from afar the blades melt into one colour, and what is left of a meadow are its tussocks
 #endif
@@ -20,9 +20,10 @@ void main() {
   #ifdef PATCH
     vPa = vec2( vp, ( 1.0 - vl.w ) * mix( 0.44, 4.4, vl.y * smoothstep( 12.0, 42.0, distance( position, cameraPosition ) ) ) );
   #endif
+  vLc = vl.z * vec3( vh.x, ( 1.0 - 0.30 * vh.x - 0.15 * vh.y ) / 0.55, vh.y );      // the light with its colour: red and blue as compared with grey
   vUv = uv; vLt = vl; vFog = fogOf( position - cameraPosition ); vSh = shadowCoord( position ); gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }`;
 const FS = /* glsl */`
-uniform mediump sampler2D ta, tb; uniform mediump float uEarth; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying vec2 vUv; varying mediump vec4 vFog;
+uniform mediump sampler2D ta, tb; uniform vec2 uS; uniform mediump vec3 uTA, uTB, uRA, uRB; varying mediump vec4 vLt; varying mediump vec3 vLc; varying vec2 vUv; varying mediump vec4 vFog;
 #ifdef PATCH
   uniform mediump vec3 uPA, uPB; varying mediump vec2 vPa;
 #endif
@@ -44,16 +45,14 @@ void main() {
     // a real meadow has many colours: dry islands and lush hollows, with an edge as ragged as the grass
     t.rgb *= mix( mix( uPA, uPB, smoothstep( 0.1, 0.9, vPa.x + ( t.a - 0.5 ) * 3.0 + 2.4 * big ) ), vec3( 1.0 ), vLt.w );
   #endif
-  // traced light is warm in half shade and blue in deep shade: the same on the first two metres beside the trail (vLt.w)
-  mediump float q = 1.0 - vLt.x, q4 = q * q * q * q; t.rgb *= 1.0 + vLt.w * ( vec3( 0.12, 0.0, - 0.11 ) * min( 1.0, 4.5 * vLt.x * q ) + vec3( - 0.12, - 0.03, 0.17 ) * q4 * q4 * ( 1.0 - uEarth ) );
   mediump float lit = heroLit(), sun = vLt.x * max( lit, uShade.w );
-  mediump vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLt.z * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
+  mediump vec3 c = t.rgb * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * vLc * mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( vLt.x, uShade.w ) ) * contact();
   gl_FragColor = vec4( mood( c ) * ( 1.0 - vFog.a ) + vFog.rgb, 1.0 );
 }`;
 const UP = [0, 0.45, 1.1, 2.1, 3.5, 5.4, 7.8, 11, 15, 20, 27, 36, 48, 64], DOWN = [0, 0.5, 1.3, 2.6, 4.6, 7.5, 11.5, 17, 24, 33, 45, 60, 80, 110];
 
 // rimA, rimB: factors that bring both pictures to the colour the trail has at its border (default: tintA, tintB)
-export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', turf = b /* what hangs over the brow of the bank: a or b */, beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */, land = null /* (x, z) → height, instead of up and down */, flat = 60 /* metres after the finish on which the hill keeps to the level of the trail */, tail = null, relief = 0 /* how strongly small rises and hollows of the hillside show in its light (0: not at all) */, whole = false /* the ground is one object that knows its triangles between two places, instead of one every `part` metres */ } = {}) {
+export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -4.6, zr = 2.1, step = 1.5, part = 60, tintA = '#ffffff', tintB = '#ffffff', rimA = null, rimB = null, sizeA = 4, sizeB = 4, sizeBank = 3, tintBank = '#ffffff', turf = b /* what hangs over the brow of the bank: a or b */, beyond = 170, rim: outer = 'trailedge', rimWide = 0.9, patch = null /* colours of dry and of lush grass */, land = null /* (x, z) → height, instead of up and down */, flat = 60 /* metres after the finish on which the hill keeps to the level of the trail */, tail = null, relief = 0 /* how strongly small rises and hollows of the hillside show in its light (0: not at all) */, whole = false /* the ground is one object that knows its triangles between two places, instead of one every `part` metres */, deep = [-0.12, -0.03, 0.17] /* what deep shade beside the trail does to the colour, where light.json does not know it (`edge` without colours) */ } = {}) {
   const T = world.track, x0 = T.x0 - 40, nx = Math.ceil((T.finishX + beyond - x0) / step), hi = new Float32Array(nx + 1), lo = new Float32Array(nx + 1), mid = new Float32Array(nx + 1), S = (x) => T.street(Math.min(Math.max(x, T.x0), T.finishX + flat)) - 0.13 * Math.max(0, x - T.finishX - flat);
   const raw = new Float32Array(nx + 1); for (let i = 0; i <= nx; i++) { const x = x0 + i * step; raw[i] = S(x); let h = -1e9, l = 1e9; for (let q = -step; q <= step + 0.01; q += step / 5) { const y = S(x + q); h = Math.max(h, y); l = Math.min(l, y); } hi[i] = h; lo[i] = l; }
   // on the valley side the grass meets the trail at its own height (lower it would hide its roots behind the edge of the trail). Only where the trail drops between two corners
@@ -123,24 +122,33 @@ export function hill(world, { a, b, bank = null, up, down, mix = () => 0, zl = -
     const h = step / 2, edge = new Float32Array(2 * nx + 1).map((_, i) => H(x0 + i * h, zl - 1e-4) - (tail ? 0.3 * smoothstep(tail.from + 2, tail.from + 8, x0 + i * h) : 0)), C = U.uShadowC.value, B = slope({ S, zl, x0, x1: x0 + nx * step, step, sun: world.sun, shade: clamp(0.3 * C.x + 0.55 * C.y + 0.15 * C.z, 0.2, 0.95), reach: (world.biome.reach || 130) + 104, top: (x) => { const q = clamp((x - x0) / h, 0, 2 * nx - 0.001), i = q | 0; return lerp(edge[i], edge[i + 1], q - i); } });
     add(B.P, B.V, B.L, B.I, wall, -1e9, 1e9); meshes[meshes.length - 1].userData.span = B.span;
   }
+  for (const m of meshes) m.geometry.setAttribute('vh', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 2).fill(1), 2));      // (the colour of the light: shade() sets it)
   { const G = ground.uniforms; world.street?.rim(outer, (x, z) => [clamp01(mix(x, z < 0 ? zl : zr)), clamp01(1 - (z < 0 ? z - zl : zr - z) / rimWide)], { ta: G.ta, tb: G.tb, uS: G.uS, uRA: G.uRA, uRB: G.uRB }); }
   world.scene.add(group); world.addUpdater((dt, w) => { const x = w.cam.position.x, far = x + (w.biome.reach || 130) + 90; for (const m of meshes) { const u = m.userData; if (u.span) { const r = u.span(x - 14, far); m.visible = r[1] > 0; m.geometry.setDrawRange(r[0], r[1]); } else { m.visible = u.xb > x - 14 && u.xa < far && !(u.tail && w.under); if (m.visible && u.tail) m.geometry.setDrawRange(0, u.tail(far)); } } });
 
   // Shade: every corner looks towards the sun; trees are cones, everything else that is high enough is a box. At the border it takes over the
   // finished light of the trail (light.json `edge`, tools/bake/edge.py) and lets go of it within two metres; small plants get the light of their place.
-  // middle: the shadow starts at the middle of the model, not at its origin (houses and rocks have it in a corner)
-  const shade = ({ trees = /^(fir|beech|snag)/, plants = /^(fern|grass|flowers|blueberry|shrub|moss)/, soft = 0.35, floor = 0.0, middle = false } = {}) => {
+  // middle: the shadow starts at the middle of the model, not at its origin (houses and rocks have it in a corner). dark: less light than this the border does not hand on: right under a rock or in the corner
+  // of a wall the strip is nearly black, and the ground a hand further on would be as black as that
+  const shade = ({ trees = /^(fir|beech|snag)/, plants = /^(fern|grass|flowers|blueberry|shrub|moss)/, soft = 0.35, floor = 0.0, middle = false, dark = 0 } = {}) => {
     const s = world.sun, sx = s.x / s.y, sz = s.z / s.y, bins = new Map(); for (const [M, L] of world.placer.lists) { if (M.h < 1.6) continue; const tree = trees.test(M.name); for (const e of L) { const h = M.h * e.scale, o = { x: middle ? (e.x0 + e.x1) / 2 : e.x, z: middle ? e.zc : e.z, y: e.y, h, r: (tree ? Math.max(M.w, M.d) * 0.5 : Math.max(M.w, M.d) * 0.45) * e.scale, tree }; const lo2 = Math.min(o.x, o.x - sx * h) - o.r, hi2 = Math.max(o.x, o.x - sx * h) + o.r; for (let k = Math.floor(lo2 / 8); k <= Math.floor(hi2 / 8); k++) { let l = bins.get(k); if (!l) bins.set(k, l = []); l.push(o); } } }
     const lit = (x, y, z) => { let v = 1, ao = 1; for (const o of bins.get(Math.floor(x / 8)) || []) { const dx = o.x - x, dz = o.z - z, t = (dx * sx + dz * sz) / (sx * sx + sz * sz), q = Math.hypot(dx, dz); if (q < o.r * 1.5) ao = Math.min(ao, 0.62 + 0.38 * q / (o.r * 1.5)); if (t < 0) continue; const hy = y + t - o.y; if (hy < 0 || hy > o.h) continue; const w = Math.hypot(dx - t * sx, dz - t * sz), r = o.tree ? o.r * (1.05 - hy / o.h) : o.r; v *= 1 - smoothstep(r + soft, r - soft, w) * (o.tree ? 0.92 : 1); } return [Math.max(floor, v), ao]; };
     const mean = (x, y, z) => { let v = 0, a = 0; for (let i = -2; i <= 2; i++) for (const k of [-0.6, 0.6]) { const q = lit(x + i * 0.9, y, z + k); v += q[0]; a += q[1]; } return [v / 10, a / 10]; };      // (where many young trees stand close together: single corners in the shade look like the teeth of a comb)
     // what grows or lies on the ground leans with it: on a slope its lower side would hang in the air and show its underside
     for (const [M, L] of world.placer.lists) if (/^(fern|grass|flowers|blueberry|shrub|moss|rock_[abc]|boulder|stump|log_[ab]$)/.test(M.name)) for (const e of L) if (!e.slope) { const q = 0.6, m = e.m, X = clamp((H(e.x + q, e.z) - H(e.x - q, e.z)) / (2 * q), -0.6, 0.6), Z = clamp((H(e.x, e.z + q) - H(e.x, e.z - q)) / (2 * q), -0.6, 0.6); m[4] = X * m[0] + Z * m[8]; m[6] = X * m[2] + Z * m[10]; }
-    const E = world.shine?.edge, rim = (x, z, m = 1) => {                // [share of the border light, sun, light], the mean over 2m + 1 places of 0.25 m
-      const d = z < 0 ? zl - z : z - zr, k = E && d < 1.9 ? (1 - smoothstep(0, 1.9, Math.max(0, d))) * (tail ? 1 - smoothstep(tail.from, tail.from + 12, x) : 1) : 0; if (!k) return [0, 1, 1]; const A = z < 0 ? E.l : E.r, f = Math.round((x - E.x0) / E.dx), n = A.length / 2 - 1; let s = 0, l = 0; for (let i = -m; i <= m; i++) { const q = 2 * Math.min(n, Math.max(0, f + i)); s += A[q]; l += A[q + 1]; } return f < 0 || f > n ? [0, 1, 1] : [k, s / (200 * m + 100), l / (200 * m + 100)];
+    // The finished light of the trail at its border has a colour (light.json `edge`: for every place sun, red, green, blue of the strip as bytes): the ground beside it goes on in the same one, or the border is a line drawn
+    // with a ruler. Files from before know sun and brightness only: there half shade is warm and deep shade blue (`deep`). With U.uEarth deep shade is brown, as on the trail (street.js)
+    const E = world.shine?.edge, coded = typeof E?.l === 'string', own = (A) => (coded ? Uint8Array.from(atob(A), (c) => c.charCodeAt(0)) : A), left = E && own(E.l), right = E && own(E.r), w = coded ? 4 : 2, earth = U.uEarth.value, grey = (c) => 0.30 * c[0] + 0.55 * c[1] + 0.15 * c[2], none = [0, 1, 1, 1, 1];
+    const rim = (x, z, m = 1) => {                // [share of the border light, sun, light, its red and its blue as compared with grey], the mean over 2m + 1 places of 0.25 m
+      const d = z < 0 ? zl - z : z - zr, k = E && d < 1.9 ? (1 - smoothstep(0, 1.9, Math.max(0, d))) * (tail ? 1 - smoothstep(tail.from, tail.from + 12, x) : 1) : 0; if (!k) return none; const A = z < 0 ? left : right, f = Math.round((x - E.x0) / E.dx), n = A.length / w - 1; if (f < 0 || f > n) return none;
+      const q = [0, 0, 0, 0]; for (let i = -m; i <= m; i++) { const o = w * Math.min(n, Math.max(0, f + i)); for (let c = 0; c < w; c++) q[c] += A[o + c] / (2 * m + 1); } let s, c;
+      if (coded) { s = q[0] / 255; c = [q[1] / 127.5, q[2] / 127.5, q[3] / 127.5]; const g = grey(c), e = earth * (1 - s); c = [lerp(c[0], g * 1.12, e), lerp(c[1], g * 1.02, e), lerp(c[2], g * 0.90, e)]; }
+      else { s = q[0] / 100; const h = Math.min(1, 4.5 * s * (1 - s)), t = (1 - s) ** 8 * (1 - earth); c = [1 + 0.12 * h + deep[0] * t, 1 + deep[1] * t, 1 - 0.11 * h + deep[2] * t].map((v) => v * q[1] / 100); }
+      const g = Math.max(1e-3, grey(c)); return [k, s, Math.max(dark, g), c[0] / g, c[2] / g];
     };
     if (plants) for (const [M, L] of world.placer.lists) if (M.h < 1.6 && plants.test(M.name)) for (const e of L) { const [k, s] = rim(e.x, e.z, 3), v = lit(e.x, e.y + 0.2, e.z); e.sun = smoothstep(0.05, 0.55, lerp(v[0], s, k)); }
-    for (const m of meshes) { const p = m.geometry.attributes.position, c = m.geometry.attributes.vl; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (m.material === wall) { const [k, s, l] = rim(x, zl), [v, ao] = k ? [s, l] : lit(x, y + 0.1, zl); c.setX(i, c.getX(i) * v); c.setZ(i, c.getZ(i) * ao); continue; }      // (the light of the lane's border, and in it its own shape)
-      const [v, ao] = (tail && x > tail.from ? mean : lit)(x, y + 0.1, z), n = noise2(x / 1.7, z / 1.7, 71), [k, s, l] = rim(x, z); c.setX(i, lerp(clamp01(v < 0.98 ? v + 0.35 * Math.max(0, n) : v), s, k)); c.setZ(i, lerp(c.getZ(i) * ao * (1 + 0.08 * noise2(x / 9, z / 9, 72)), l, k)); c.setW(i, k); } c.needsUpdate = true; }
+    for (const m of meshes) { const p = m.geometry.attributes.position, c = m.geometry.attributes.vl, h = m.geometry.attributes.vh; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (m.material === wall) { const [k, s, l, r, b] = rim(x, zl), [v, ao] = k ? [s, l] : lit(x, y + 0.1, zl); c.setX(i, c.getX(i) * v); c.setZ(i, c.getZ(i) * ao); h.setXY(i, r, b); continue; }      // (the light of the lane's border, and in it its own shape)
+      const [v, ao] = (tail && x > tail.from ? mean : lit)(x, y + 0.1, z), n = noise2(x / 1.7, z / 1.7, 71), [k, s, l, r, b] = rim(x, z), g = lerp(c.getZ(i) * ao * (1 + 0.08 * noise2(x / 9, z / 9, 72)), l, k), q = k * l / g; c.setX(i, lerp(clamp01(v < 0.98 ? v + 0.35 * Math.max(0, n) : v), s, k)); c.setZ(i, g); h.setXY(i, lerp(1, r, q), lerp(1, b, q)); c.setW(i, k); } c.needsUpdate = h.needsUpdate = true; }
   };
   return { group, H, shade };
 }
