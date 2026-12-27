@@ -243,18 +243,18 @@ uniform sampler2D map, bed; uniform float uTime; uniform vec3 uDeep, uSkyLow, uS
 void main() {
   highp float t = vUv.y - uTime; float n = texture2D( map, vUv.xy * vec2( 0.11, 0.05 ) ).r - 0.5; vec4 a = texture2D( map, vec2( vUv.x * 0.10 + n * 0.10, t * 0.125 ) ), b = texture2D( map, vec2( vUv.x * 0.24 - n * 0.16 + 0.37, t * 0.25 ) );
   float rip = a.r * 0.55 + b.r * 0.45 - 0.5, s = a.g * 0.55 + b.g * 0.45, side = abs( vSt.x ), flat_ = clamp( vSt.w - 1.0, 0.0, 1.0 ), deep = ( 1.0 - smoothstep( 0.25, 0.95, side + rip * 0.4 ) ) * ( 1.0 - 0.92 * flat_ );
-  vec4 q = texture2D( bed, vP.xz * 0.38 + vec2( rip, - rip ) * 0.05 * ( 1.0 - smoothstep( 1.80, 1.98, vSt.w ) ) ); float h = ( q.a - 0.5 ) * 4.0, lev = vSt.w + 0.42 * h * smoothstep( 1.35, 1.85, vSt.w ), dry = smoothstep( 1.97, 2.05, lev );
-  vec3 c = q.rgb * mix( mix( vec3( 0.80, 0.84, 0.74 ), vec3( 1.16, 1.02, 0.76 ), flat_ ), uDeep * 1.9, deep * 0.9 );
+  vec4 q = texture2D( bed, vP.xz * 0.38 + vec2( rip, - rip ) * 0.05 * ( 1.0 - smoothstep( 1.80, 1.98, vSt.w ) ) ); float h = ( q.a - 0.5 ) * 4.0, lev = vSt.w + 0.42 * h * smoothstep( 1.35, 1.85, vSt.w ), dry = smoothstep( 1.91, 2.08, lev );
+  vec3 c = q.rgb * mix( mix( vec3( 0.80, 0.84, 0.74 ), vec3( 1.12, 1.01, 0.79 ) * ( 1.0 - 0.26 * smoothstep( 1.55, 2.0, vSt.w ) ), flat_ ), uDeep * 1.9, deep * 0.9 );
   // light that the ripples gather on the bottom: a bright, moving net
   c *= 1.0 + flat_ * 0.20 * smoothstep( 0.35, 0.95, texture2D( map, vP.xz * vec2( 0.13, 0.17 ) + vec2( rip, a.a - 0.5 ) * 0.16 + vec2( - uTime * 0.021, uTime * 0.034 ) ).b );
   highp vec3 v = normalize( vP - cameraPosition ); float up = clamp( - v.y + ( s - 0.5 ) * ( 0.30 + 0.35 * flat_ ) + rip * ( 0.25 + 0.55 * flat_ ), 0.0, 1.0 ), f = 1.0 - up, ff = f * f; f = mix( 0.05 + 0.80 * ff * f, 0.03 + 0.90 * ff * ff * f, flat_ );      // (clear, shallow water mirrors only what it really mirrors: one looks to the ground)
  
   c = mix( c, mix( uSkyLow, uSkyHigh, clamp( up * 1.6, 0.0, 1.0 ) ), clamp( f, 0.0, 0.74 ) );
   // white where it breaks: long threads along the current, closed only where it falls
-  float foam = vSt.y * ( 1.0 - 0.40 * flat_ ) + 0.10 * smoothstep( 0.6, 1.0, side ), w = smoothstep( 0.92 - 0.66 * foam, 1.22 - 0.60 * foam, s * 0.80 + 0.26 * b.a + 0.30 * rip ); w = max( w, 0.62 * smoothstep( 0.075, 0.02, abs( lev - 1.90 ) ) * smoothstep( 0.42, 0.62, s + 0.5 * rip ) ); c = mix( c, vec3( 0.93, 0.96, 0.955 ) * ( 0.82 + 0.20 * b.a ), w * 0.95 );
+  float foam = vSt.y * ( 1.0 - 0.40 * flat_ ) + 0.10 * smoothstep( 0.6, 1.0, side ), w = smoothstep( 0.92 - 0.66 * foam, 1.22 - 0.60 * foam, s * 0.80 + 0.26 * b.a + 0.30 * rip ); w = max( w, 0.40 * smoothstep( 0.10, 0.02, abs( mix( vSt.w, lev, 0.3 ) - 1.88 ) ) * smoothstep( 0.42, 0.62, s + 0.5 * rip ) ); c = mix( c, vec3( 0.93, 0.96, 0.955 ) * ( 0.82 + 0.20 * b.a ), w * 0.95 );
   float g = smoothstep( 0.60, 0.95, s + rip ) * ( 1.0 - w ); c += g * 0.16 * f;
-  // the bank: pebbles, dark where the water has just been, and earth between them
-  vec3 bank = mix( vec3( 0.235, 0.175, 0.120 ), q.rgb * vec3( 1.02, 0.93, 0.80 ), smoothstep( -0.42, 0.02, h ) ) * mix( 0.50, 0.94, smoothstep( 1.95, 2.55, vSt.w + 0.3 * n ) ); c = mix( c, bank, dry ) * vSt.z;
+  // the bank: pebbles and earth between them, dark where the water has just been. (The backs of the stones that stand out of it are lit, the film between them is not: the other way round it was a yellow sponge with black holes)
+  vec3 bank = mix( vec3( 0.235, 0.175, 0.120 ), q.rgb * vec3( 1.03, 0.96, 0.85 ), smoothstep( -0.42, 0.02, h ) ) * mix( 0.56 + 0.38 * smoothstep( -0.20, 0.22, h ), 0.96, smoothstep( 1.95, 2.55, vSt.w + 0.3 * n ) ); c = mix( c, bank, dry ) * vSt.z;
   float e = mix( 1.0, smoothstep( 1.0, 0.80, side + ( b.r - 0.5 ) * 0.34 ), min( vSt.w, 1.0 ) ) * ( 1.0 - smoothstep( 2.42, 2.66, vSt.w - 0.55 * h + 0.9 * n ) );
   gl_FragColor = vec4( c * ( 1.0 - vFog.a ) + vFog.rgb, e );
 }`;
