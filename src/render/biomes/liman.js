@@ -52,10 +52,10 @@ function offing(w, e) {
     const g = new InstancedBufferGeometry(); g.setIndex(G.index); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, new InstancedBufferAttribute(new Float32Array(rows[i]), 4))); g.instanceCount = 1; g.boundingSphere = ball;
     const o = new Mesh(g, own(material)); o.name = 'offing'; o.renderOrder = 11; o.visible = false; return w.addStatic(o);
   });
-  const mine = L.map((o) => o.material); let pier = [...w.street.parts].filter(([k]) => k.startsWith('pier')).map(([, p]) => p.mesh);      // (its materials are only finished when the first picture is made)
+  const mine = L.map((o) => o.material); const dock = [...w.street.parts].filter(([k]) => k.startsWith('pier')).map(([, p]) => p); let pier = dock.map((p) => p.mesh);      // (its materials are only finished when the first picture is made)
   w.addUpdater(() => {
     for (const o of pier) mine.push(o.material = own(o.material)); pier = [];
-    const c = w.cam.position, F = U.uFogP.value, on = c.x + D - 5 < e.x0; if (on !== L[0].visible) for (const o of L) o.visible = on; if (!on) { haze.value.copy(F); return; }
+    const c = w.cam.position, F = U.uFogP.value, on = c.x + D - 5 < e.x0 && dock.every((p) => p.end >= p.P.length / 12) /* not before the whole pier is drawn (city.js, _yards()): else the ship hung over the water */; if (on !== L[0].visible) for (const o of L) o.visible = on; if (!on) { haze.value.copy(F); return; }
     const k = Math.exp(-F.y * (c.y - F.z)), f = F.w * (1 - Math.exp(-F.x * k * D)), most = Math.min(F.w, f * 1.02 + 0.002); haze.value.set(f < 1e-4 ? 0 : -Math.log(1 - f / most) / (k * D), F.y, F.z, most);
   });
   return { dispose() { for (const o of L) o.geometry.dispose(); for (const m of mine) m.dispose(); } };
