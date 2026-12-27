@@ -18,6 +18,14 @@ SHAPES.setdefault('kestane', (_blade(.30, .02, .8, 13), [(0, .95), (24, .55), (4
 SHAPES.setdefault('hazelleaf', (_blade(.80, -.15, 1.1, 11), [(0, .93), (34, .72), (58, .50)], .06))
 
 
+class Leafy(Green):
+    """Most leaf cards of a tree or a bush are flat (two triangles), some are bent."""
+    flatshare = .62
+    def card(s, *a, **k):
+        if 'seg' not in k and len(a) < 11 and s.r.random() < s.flatshare: k['seg'] = 1
+        return Green.card(s, *a, **k)
+
+
 # ==================================================================================================== rhododendron
 def floret(s, x, y, R, a, b, br, tilt=0.0):
     """One open bell: five wavy petals, pale throat, dark dots on the upper petal, long stamens."""
@@ -46,15 +54,77 @@ def twig_rhodo(seed, bloom=1.0, W=.62):
     return s.done()
 
 
-def rhodo(name, seed, lobes, count, w, stems):
-    b = Green(name, seed); r = b.r; m = Q.twigs('twig_rhodo', [twig_rhodo(300 + i, (1., .85, .7, .9, .35)[i]) for i in range(5)], soft=.30, rough=.5, spec=.3); dk = Q.deep('rhodo_deep', '#183419', '#3a6030', .15); bk = Q.bark('rhodo_bark', '#8a7460', '#584838', .006)
-    for e in stems: e = np.array(e, float); limb(b, [(e[0] * .15, e[1] * .15, -.12), (e[0] * .4, e[1] * .5, e[2] * .5), e], .035, .012, bk, 4, 2)
-    for i, (c, q) in enumerate(lobes): b.blob(*c, q[0] * .66, q[1] * .66, q[2] * .62, dk, i + seed, .28, 7, 4)
-    top = max(c[2] + q[2] for c, q in lobes); crown(b, lobes, count, m, 'rhodo', w, w, (0, 0, top * .35), lambda p: .02 + .10 * max(0., p[2]) / top, flat=.80, low=-.55, bend=.20, hang=.05, spread=.8); b.extras = dict(kind='plant'); return b
+def truss(seed, W=.27):
+    """A round head of some thirty open bells, seen from outside: lit in the middle, darker where it turns away."""
+    s = Spray(W, W, 300, seed); r = s.r; pal = ('#8f52b4', '#cf9ae0') if seed % 3 else ('#a968c4', '#e4c0ee')
+    for n, e, q, br in ((14, .090, .033, .60), (10, .064, .035, .82), (6, .036, .036, 1.02), (2, .010, .036, 1.16)):
+        g = r.uniform(0, TAU)
+        for k in range(n): t = g + TAU * (k + r.uniform(-.25, .25)) / n; d = e * r.uniform(.88, 1.10); floret(s, d * math.sin(t), W / 2 + d * math.cos(t), q * r.uniform(.88, 1.08), *pal, br * (1 + .12 * math.cos(t)))
+    return s.done()
 
 
-def rhododendron_a(): return rhodo('rhododendron_a', 31, [((0, 0, 1.35), (.95, .90, .78)), ((-.72, -.10, .92), (.72, .74, .66)), ((.74, .12, .98), (.74, .72, .68)), ((.05, -.62, .80), (.74, .60, .62)), ((-.05, .62, .86), (.76, .60, .62))], 150, .62, [(-.7, -.1, .9), (.7, .1, .9), (0, -.5, .8), (0, 0, 1.2)])
-def rhododendron_b(): return rhodo('rhododendron_b', 33, [((0, 0, .72), (.66, .62, .52)), ((-.45, .12, .50), (.48, .48, .42)), ((.44, -.12, .46), (.48, .46, .40))], 84, .56, [(-.3, .1, .5), (.3, -.1, .5)])
+def whorl(seed, W=.60):
+    """The end of a twig from above: long leathery leaves around a bud."""
+    s = Spray(W, W, 420, seed); r = s.r; L_ = ('#234d29', '#5f8f48'); c = W / 2
+    for i in range(26): t = r.uniform(0, TAU); d = r.uniform(.02, .16); s.leaf(d * math.sin(t), c + d * math.cos(t), math.degrees(t) + r.normal(0, 38), r.uniform(.11, .16), 'rhodo', *L_, r.uniform(.40, .58), r.uniform(.7, 1.), .16, .01, vein=.4)
+    for n, br, l in ((11, .76, .245), (9, .98, .215), (6, 1.14, .135)):
+        g = r.uniform(0, 360)
+        for k in range(n): a = g + 360 * (k + r.uniform(-.24, .24)) / n; t = math.radians(a); s.leaf(.014 * math.sin(t), c + .014 * math.cos(t), a, l * r.uniform(.80, 1.08), 'rhodo', *L_, br * (1 + .12 * math.cos(t)) * r.uniform(.84, 1.14), r.uniform(.78, 1.10), .30, .012, vein=.45)
+    for k in range(5): t = r.uniform(0, TAU); s.leaf(0, c, math.degrees(t), .036, 'rhodo', '#8db255', '#b9d070', 1.05, .8, .2, 0)
+    return s.done()
+
+
+def dome(b, p, up, R, m, group, net, wind=0., pic=None):
+    """A picture laid over a small dome. net 1: four triangles (leaves that droop around the end of a twig), 2: ten (a head of flowers: round from every side). R: half its width."""
+    p, up = np.asarray(p, float), np.asarray(up, float); up = up / np.linalg.norm(up); g = b.r.normal(0, 1, 3); g -= up * (g @ up); g /= np.linalg.norm(g); s_ = np.cross(g, up); k = int(b.r.integers(m.n)) if pic is None else pic; f0 = len(b.f); sid = b._sid(); rn = float(b.r.random()); old = b._an; b._an = (wind, 0, 0)
+    at = lambda u, v, z: p + (s_ * u + g * v) * R + up * R * z
+    if net == 1:
+        Q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; C_ = at(0, 0, .16); X = [at(u, v, -.30 + b.r.uniform(-.10, .10)) for u, v in Q]
+        for i in range(4): j = (i + 1) % 4; b.face((X[i], X[j], C_), m, ((2 * k + (Q[i][0] + 1) / 2, (Q[i][1] + 1) / 2), (2 * k + (Q[j][0] + 1) / 2, (Q[j][1] + 1) / 2), (2 * k + .5, .5)), rn, False, sid)
+    else:
+        # a flat crown, then steep sides that end in the four corners of the picture (beyond its round edge): from the side a head, no pointed hat
+        T_ = [at(.50 * x, .50 * y, .68) for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1))]; Tu = [(2 * k + .5 + .21 * x, .5 + .21 * y) for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1))]; B_ = [at(1.06 * x, 1.06 * y, -.50) for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; Bu = [(2 * k + .5 + .5 * x, .5 + .5 * y) for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+        for a, u in (((T_[0], T_[1], T_[2]), (Tu[0], Tu[1], Tu[2])), ((T_[0], T_[2], T_[3]), (Tu[0], Tu[2], Tu[3])), *[((T_[i], B_[i], T_[(i + 1) % 4]), (Tu[i], Bu[i], Tu[(i + 1) % 4])) for i in range(4)], *[((T_[i], B_[i - 1], B_[i]), (Tu[i], Bu[i - 1], Bu[i])) for i in range(4)]): b.face(a, m, u, rn, False, sid)
+    b._an = old; b.cards.append(dict(f0=f0, f1=len(b.f), out=up, group=group, keep=1., k=k, size=(2 * R, 2 * R)))
+
+
+def core(b, c, q, m, group, k=.80, n=4):
+    """The inside of a mass of leaves: cards that cross each other, dark and with a ragged edge. A closed body showed its flat faces and straight edges wherever one looked in from near."""
+    c, q = np.asarray(c, float), np.asarray(q, float); a = b.r.uniform(0, math.pi)
+    for i in range(n):
+        if i == 2: nrm = np.array([.30 * math.cos(a), .30 * math.sin(a), 1.]); d = np.array([math.cos(a + 1.2), math.sin(a + 1.2), 0.]); w = h = 2 * k * (q[0] + q[1]) / 2; at = c + (0, 0, .12 * q[2])
+        else: t = a + (0, 1.57, 0, .78)[i]; nrm = np.array([math.cos(t), math.sin(t), .12]); d = np.array([.10 * math.cos(t + 1.57), .10 * math.sin(t + 1.57), 1.]); w = 2 * k * (q[0] + q[1]) / 2; h = 2 * k * q[2] * 1.15; at = c + b.r.normal(0, .05, 3)
+        d = d - nrm * (d @ nrm) / (nrm @ nrm); d /= np.linalg.norm(d); b.card(at - d * h / 2, d, nrm, w, h, m, group, out=nrm * .3 + np.array([0, 0, 1.]), seg=1, wind=.05)
+
+
+def inside(seed, kind, W=1.5):
+    """Leaves in the shade, closed in the middle and ragged at the edge."""
+    s = Spray(W, W, 460, seed); r = s.r; shape, l0, l1, L_, n = dict(alder=('round', .085, .125, ('#27521f', '#5c8a36'), 760), kestane=('kestane', .17, .245, ('#2c5a22', '#66903a'), 560), rhodo=('rhodo', .12, .20, ('#1c4022', '#477038'), 620))[kind]; i = tries = 0
+    while i < n and tries < 9 * n:
+        tries += 1; f = i / n; t = r.uniform(0, TAU); d = W * .47 * math.sqrt(r.random()); i += bool(s.leaf(d * math.sin(t), W / 2 + d * math.cos(t), math.degrees(t) + r.normal(0, 70), r.uniform(l0, l1), shape, *L_, (.58 + .44 * f) * r.uniform(.82, 1.18), r.uniform(.72, 1.05), .18, .01, vein=.35))
+    return s.done()
+
+
+def rhodo(name, seed, lobes, ends, cards, stems, skirt):
+    """A sprawling bush: several stems, each with its own mass of leaves, the lowest lie on the ground; at the end of a twig a whorl of leaves, on most of them a round head of flowers."""
+    b = Leafy(name, seed); r = b.r; tw = Q.twigs('twig_rhodo', [twig_rhodo(300 + i, 0.) for i in range(4)], soft=.30, rough=.5, spec=.3); wh = Q.twigs('whorl_rhodo', [whorl(320 + i) for i in range(4)], soft=.30, rough=.5, spec=.3); tr = Q.twigs('truss_rhodo', [truss(340 + i) for i in range(5)], soft=.45, rough=.6, spec=.15); ins = Q.twigs('inside_rhodo', [inside(360 + i, 'rhodo') for i in range(2)], soft=.30, rough=.6, spec=.1); bk = Q.bark('rhodo_bark', '#8a7460', '#584838', .006)
+    for e in stems: e = np.array(e, float); limb(b, [(e[0] * .12, e[1] * .12, -.15), (e[0] * .45, e[1] * .5, e[2] * .42), e], .036, .012, bk, 4, 2)
+    L = [(np.array(c, float), np.array(q, float)) for c, q in lobes]; top = max(c[2] + q[2] for c, q in L); wind = lambda p: .02 + .10 * max(0., p[2]) / top; up = np.array([0, 0, 1.])
+    for i, (c, q) in enumerate(L): core(b, c, q, ins, 'rhodo_in', .74 if i < 3 else .60, 3 if i < 3 else 2)
+    crown(b, lobes, cards, tw, 'rhodo', .56, .56, (0, 0, top * .3), wind, flat=.45, low=-.80, bend=.24, hang=.35, spread=.8)
+    for i in range(skirt):                                                      # the lowest twigs reach the ground: no bush stands on air
+        a = TAU * (i + r.uniform(-.3, .3)) / skirt; d = np.array([math.cos(a), math.sin(a), 0.]); R = max(c @ d + q[0] * math.sqrt(max(0., 1 - (np.linalg.norm(c - d * (c @ d) - up * c[2]) / q[0]) ** 2)) for c, q in L if c[2] - q[2] < .35); b.card(d * (R - .30) + up * r.uniform(.30, .40), d * .80 - up * .56, d * .45 + up * .9, .60, .56, tw, 'rhodo', out=d * .4 + up, bend=.16, seg=1, wind=.01)
+    P_ = []; tries = 0
+    while len(P_) < ends and tries < 6000:
+        tries += 1; j = int(r.integers(len(L))); c, q = L[j]; d = r.normal(0, 1, 3); d /= np.linalg.norm(d); p = c + d * q * r.uniform(.94, 1.06)
+        if d[2] < -.15 or p[2] < .22 or any(i != j and (((p - c2) / q2) ** 2).sum() < .86 for i, (c2, q2) in enumerate(L)) or any(np.linalg.norm(p - x) < .29 - tries * .00002 for x, _ in P_): continue
+        n = d / q; n /= np.linalg.norm(n); n = n * .8 + up * .45 + r.normal(0, .16, 3); n /= np.linalg.norm(n); P_.append((p, n)); dome(b, p, n, r.uniform(.25, .32), wh, 'whorl', 1, wind(p))
+        if r.random() < .88: R = r.uniform(.105, .140); dome(b, p + n * (R * .36 + .025), n + r.normal(0, .12, 3), R, tr, 'truss', 2, wind(p))
+    b.extras = dict(kind='plant'); return b
+
+
+def rhododendron_a(): return rhodo('rhododendron_a', 31, [((-.10, .05, 1.22), (.80, .74, .72)), ((-.88, -.22, .74), (.66, .62, .60)), ((.78, .30, .92), (.60, .60, .60)), ((.22, -.72, .52), (.66, .54, .48)), ((-.35, .74, .58), (.64, .54, .52)), ((-1.32, .30, .34), (.46, .44, .36)), ((1.20, -.28, .40), (.50, .46, .40)), ((.38, .02, 1.76), (.40, .36, .36))], 34, 48, [(-.85, -.2, .8), (.75, .28, .95), (.2, -.65, .55), (-.1, .05, 1.35), (.38, .0, 1.7)], 14)
+def rhododendron_b(): return rhodo('rhododendron_b', 33, [((-.08, .04, .66), (.58, .54, .50)), ((-.62, .16, .36), (.46, .42, .38)), ((.52, -.20, .42), (.48, .46, .42)), ((.16, .02, 1.02), (.30, .28, .28))], 17, 28, [(-.5, .14, .4), (.42, -.14, .5), (.12, .02, .95)], 10)
 
 
 # ==================================================================================================== trees
@@ -79,30 +149,23 @@ def twig_tree(seed, kind):
     return s.done()
 
 
-class Leafy(Green):
-    """Most leaf cards of a tree are flat (two triangles), some are bent."""
-    flatshare = .62
-    def card(s, *a, **k):
-        if 'seg' not in k and len(a) < 11 and s.r.random() < s.flatshare: k['seg'] = 1
-        return Green.card(s, *a, **k)
-
-
-def tree(name, seed, H, kind, trunks, lobes, count, size, bark_, dk, bare=False, inner=.66):
-    b = Leafy(name, seed); r = b.r; bk = Q.bark(*bark_); tw = Q.twigs('twig_' + kind, [twig_tree(seed * 10 + i, kind) for i in range(5)], soft=.55, rough=.6, spec=.15); deep = Q.deep(kind + '_deep', *dk, .20)
+def tree(name, seed, H, kind, trunks, lobes, count, size, bark_, bare=False, inner=.80):
+    b = Leafy(name, seed); r = b.r; bk = Q.bark(*bark_); tw = Q.twigs('twig_' + kind, [twig_tree(seed * 10 + i, kind) for i in range(5)], soft=.55, rough=.6, spec=.15);
     for w_, (x, y, r0, h, lean) in enumerate(trunks):
         n = 9; rows = []; ph = r.uniform(0, 6)
         for z, k in ((-.5, 1.9), (-.05, 1.45), (.25, 1.14), (.9, 1.0), (h * .5, .84), (h * .8, .66), (h, .45)): u = max(0, z) / h; ax = (x + lean[0] * u ** 1.3 + .05 * math.sin(z * 1.1 + ph), y + lean[1] * u ** 1.3 + .05 * math.cos(z * .9 + ph)); R = r0 * k; rows.append([(ax[0] + (R + .10 * r0 * max(0, k - 1) * 2 * math.cos(4 * TAU * i / n)) * math.cos(TAU * i / n), ax[1] + (R + .10 * r0 * max(0, k - 1) * 2 * math.cos(4 * TAU * i / n)) * math.sin(TAU * i / n), z) for i in range(n)])
         skin(b, rows, bk, True)
         for i, (c, q) in enumerate(lobes):
             if (i % len(trunks) == w_) if bare else c[2] < h * 1.5 and r.random() < .62 / len(trunks) + .25: z0 = h * r.uniform(.45, .95); z0 = max(1.5, min(z0, c[2] - .55 * math.hypot(c[0] - x, c[1] - y))) if bare else z0; p = np.array([x + lean[0] * (z0 / h) ** 1.3, y + lean[1] * (z0 / h) ** 1.3, z0]); e = np.array(c, float) * (.9, .9, 1); limb(b, [p, p + (e - p) * .45 + (0, 0, -.10), e], .36 * r0, .02, bk, 4, 2)
-    for i, (c, q) in enumerate(lobes): b.blob(*c, q[0] * inner, q[1] * inner, q[2] * inner * .94, deep, i + 3, .28, 6, 3) if i < len(lobes) - 2 else None
+    ins = Q.twigs('inside_' + kind, [inside(seed * 10 + 7 + i, kind) for i in range(2)], soft=.55, rough=.6, spec=.1)
+    for i, (c, q) in enumerate(lobes): core(b, c, q, ins, kind + '_in', inner, 4) if i < len(lobes) - 2 else None
     top = max(c[2] + q[2] for c, q in lobes); wind = lambda p: .06 + .22 * max(0., p[2] - 2.2) / top; crown(b, lobes, count, tw, kind, size, size, (0, 0, top * .52), wind, flat=.62, low=-.78, bend=.25); b.extras = dict(kind='tree', trunk=round(trunks[0][2], 2)); return b
 
 
 def alder():
     """Black alder by the stream: three grey stems out of one root, tall narrow crown, dark round leaves."""
     lobes = [((-1.0, -.35, 3.5), (.98, .95, .66)), ((1.1, .2, 4.0), (.98, .95, .70)), ((-.1, -1.25, 4.75), (1.0, .88, .70)), ((.1, 1.30, 5.0), (1.0, .92, .72)), ((-.95, .1, 6.0), (1.0, .96, .72)), ((.95, -.25, 6.7), (.96, .94, .72)), ((-.1, .55, 7.75), (.96, .92, .74)), ((-1.75, .5, 2.55), (.68, .68, .40)), ((1.8, -.55, 2.85), (.68, .68, .40)), ((.15, -.1, 8.95), (.72, .72, .80))]
-    return tree('alder', 41, 9.5, 'alder', [(0, 0, .17, 6.6, (.1, .1)), (-.24, .12, .12, 5.2, (-.75, .15)), (.22, -.10, .11, 5.0, (.8, -.2))], lobes, 310, 1.0, ('bark_alder', '#8f897c', '#565046', .008, .05, .4), ('#183616', '#3c6026'), bare=True, inner=.60)
+    return tree('alder', 41, 9.5, 'alder', [(0, 0, .17, 6.6, (.1, .1)), (-.24, .12, .12, 5.2, (-.75, .15)), (.22, -.10, .11, 5.0, (.8, -.2))], lobes, 335, 1.0, ('bark_alder', '#8f897c', '#565046', .008, .05, .4), bare=True, inner=.82)
 
 
 def chestnut():
@@ -111,7 +174,7 @@ def chestnut():
     for n, R, z, q, a in ((5, 2.45, 4.25, (1.22, 1.15, .78), .35), (4, 2.10, 6.35, (1.24, 1.16, .84), 1.1), (3, 1.35, 8.45, (1.18, 1.10, .82), .2), (1, .15, 10.15, (1.10, 1.02, .80), 0)):
         for i in range(n): t = TAU * i / n + a; k = r.uniform(.86, 1.12); lobes.append(((R * k * math.cos(t), R * k * math.sin(t), z + r.uniform(-.42, .42)), tuple(v * r.uniform(.86, 1.10) for v in q)))
     lobes += [((.9, -2.9, 5.35), (.62, .60, .40)), ((-.7, 2.7, 7.55), (.60, .62, .42))]
-    return tree('chestnut', 43, 10.9, 'kestane', [(0, 0, .35, 8.6, (.25, -.15))], lobes, 400, 1.14, ('bark_kestane', '#8c7a66', '#4c4036', .022, .045), ('#1d3f18', '#4b742c'), bare=True, inner=.60)
+    return tree('chestnut', 43, 10.9, 'kestane', [(0, 0, .35, 8.6, (.25, -.15))], lobes, 435, 1.14, ('bark_kestane', '#8c7a66', '#4c4036', .022, .045), bare=True, inner=.80)
 
 
 # ==================================================================================================== hazel, ferns, butterbur
@@ -389,4 +452,4 @@ def wetstone():
 PLANTS = dict(rhododendron_a=rhododendron_a, rhododendron_b=rhododendron_b, hazel_bush=hazel_bush, fern_big=fern_big, butterbur=butterbur, corn_patch=corn_patch, kale_bed=kale_bed)
 TREES = dict(alder=alder, chestnut=chestnut)
 STONES = dict(tea_wall=tea_wall, moss_boulder_a=moss_boulder_a, moss_boulder_b=moss_boulder_b, ivy_rocks=ivy_rocks)
-GROUPS = dict(rhodo=22, alder=18, kestane=18, hazel=18, fern=16, leaf=12, corn=14, tassel=3, kale=10, ivy=14, grass=6)
+GROUPS = dict(rhodo=12, whorl=14, truss=12, rhodo_in=4, alder=18, kestane=18, alder_in=5, kestane_in=5, hazel=18, fern=16, leaf=12, corn=14, tassel=3, kale=10, ivy=14, grass=6)

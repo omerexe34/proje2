@@ -28,7 +28,7 @@ def part(n):
 # set: (width, height of the picture, models, WebP quality)
 SETS = {
     'tea': (2048, 1024, ['tea_row_a', 'tea_row_b', 'tea_row_curve'], 80),
-    'bushes': (1536, 1024, ['rhododendron_a', 'rhododendron_b', 'hazel_bush'], 76),
+    'bushes': (1024, 1024, ['rhododendron_a', 'rhododendron_b'], 78),
     'trees': (1024, 1024, ['alder', 'chestnut'], 74),
     'herbs': (1536, 1024, ['fern_big', 'butterbur', 'corn_patch', 'kale_bed'], 76),
     'stones': (1536, 1024, ['tea_wall', 'moss_boulder_a', 'moss_boulder_b', 'ivy_rocks'], 75),

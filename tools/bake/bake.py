@@ -28,6 +28,7 @@ def scene_of(m, extra=()):
     for q in ms: V.append(q.V); T.append(q.tri + o); o += len(q.V); A.append(np.array([x.avg for x in q.mats], np.float32)[q.mat]); S.append(np.array([x.soft for x in q.mats], np.float32)[q.mat])
     sc = Scene(np.concatenate(V), np.concatenate(T), np.concatenate(A), np.concatenate(S)); lamps = [l for q in ms for l in getattr(q, 'lights', ())]
     if lamps: sc.lights = lamp_arrays(lamps)
+    if any(getattr(x, 'airy', False) for q in ms for x in q.mats): _airy(sc, V, T, np.concatenate([np.array([getattr(x, 'airy', False) for x in q.mats])[q.mat] for q in ms]))
     if any(getattr(x, 'glow', None) is not None for q in ms for x in q.mats): sc.emi = np.concatenate([_glow(q) for q in ms])
     return sc
 
@@ -161,6 +162,14 @@ def bake(m, look, size=1024, height=None, extra=(), n_sun=10, n_sky=20, cams=Non
     a = np.where(cut, s['a'], 1 - 0.5 * np.clip(s['paint'], 0, 1)); pic = q.image(np.column_stack([tone(rgb, look.exposure), a])); d.rgba = spread(pic, q.image(np.ones(len(q.P))) > 0); d.cut = bool(cut.any()); d.uvt = d.at / np.array([W, H]); d.name = m.name
     if verbose: print(f'baked {m.name}: {len(m.tri)} → {len(d.tri)} tris, {d.dens:.0f} px/m; layout {t[1] - t[0]:.0f} s, light {t[2] - t[1]:.0f} s, surface {ts - t[2]:.0f} s, gloss {t[3] - ts:.0f} s', flush=True)
     return d
+
+
+def _airy(sc, V, T, k):
+    """Cards of loose stalks (materials with `airy`) take light but keep none away: as whole cards they lay like boards on the bale of straw and left hard black wedges on it. In the scene they shrink to
+    points far below, so that every other triangle keeps its number."""
+    from embreex import rtcore_scene
+    from embreex.mesh_construction import TriangleMesh
+    sc.T = sc.T.copy(); sc.T[k] = np.array((0, 0, -900.), np.float32); sc.sc = rtcore_scene.EmbreeScene(); sc.mesh = TriangleMesh(sc.sc, sc.T)
 
 
 def bake_many(ms, look, size=1024, height=None, gap=40.0, **kw):
