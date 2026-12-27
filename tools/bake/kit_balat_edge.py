@@ -53,6 +53,9 @@ def ledge(b, x, y, w=.17):
 END = .075                                                                       # a piece begins and ends with a post: no pipe ever ends in the air, and where two pieces meet two posts stand side by side
 
 
+RUG = [(-.10, .22), (-.068, .447), (-.054, .697), (-.022, .888), (.0, .902), (.026, .888), (.044, .72), (.055, .50), (.050, .30)]          # (y, z) of its rows: hem over the valley … top … hem towards the lane; the two halves are divided alike, see rug()
+
+
 def rails(b, w, m, bend=.0, zs=(.48, .86)):
     for i, z in enumerate(zs): b.tube([(END, 0, z), (w * .28, 0, z - bend * .2), (w * .41, -bend * (1 - .5 * i), z - bend * .55), (w * .52, 0, z - bend * .2), (w * .58, 0, z), (w - END, 0, z)] if bend else [(END, 0, z), (w - END, 0, z)], .024, m, 7, caps=False)
 
@@ -60,9 +63,12 @@ def rails(b, w, m, bend=.0, zs=(.48, .86)):
 def edge_rail():
     """Railing of two pipes, one of them bent by a car long ago; a rug is hung out to air on it."""
     w = 4.0; b, k = start('edge_rail', 501); m = oldpaint('edge_green', '#2f5a4c', 3); posts(b, (END, 2.3, w - END), m); rails(b, w, m, .10); r = b.r
-    kl = S.printed('edge_kilim', art(KB.kilim(7)), .22, .9); x0, x1 = 1.02, 1.86; n = 5; rows = [(-.10, .22), (-.075, .50), (-.045, .80), (-.022, .888), (.0, .902), (.026, .888), (.044, .72), (.055, .50), (.050, .30)]; g = lambda i, j: (x0 + (x1 - x0) * i / n, rows[j][0] + .010 * math.sin(i * 2.1 + j * .6), rows[j][1] + .012 * math.sin(i * 1.7)); sid = b._sid()
+    kl = S.printed('edge_kilim', art(KB.kilim(7)), .22, .9); x0, x1 = 1.02, 1.86; n = 5; rows = RUG; sid = b._sid()
+    # it lies over the bent pipes: `give` = how far each row is pushed towards the street where the bend is deepest, and how far it sinks there; the lining lies inside, 4 mm away, on both halves (under the top on the pipe)
+    dent = lambda x: min(max((x - w * .28) / (w * .13), 0.), max(1 - (x - w * .41) / (w * .11), 0.), 1.); give = [(.050, 0.), (.072, 0.), (.060, .02), (.050, .040), (.050, .040), (.050, .040), (.030, .02), (.0, 0.), (.0, 0.)]; lining = lambda j: (0, .004 if j < 3 else -.004 if j > 5 else 0, -.004 if 3 <= j <= 5 else 0)
+    g = lambda i, j: (x0 + (x1 - x0) * i / n, rows[j][0] + .010 * math.sin(i * 2.1 + j * .6) - give[j][0] * dent(x0 + (x1 - x0) * i / n), rows[j][1] + .012 * math.sin(i * 1.7) - give[j][1] * dent(x0 + (x1 - x0) * i / n))
     for j in range(len(rows) - 1):
-        for i in range(n): q = (g(i + 1, j), g(i, j), g(i, j + 1), g(i + 1, j + 1)); uv = [((i + 1) / n, 1 - j / 8), (i / n, 1 - j / 8), (i / n, 1 - (j + 1) / 8), ((i + 1) / n, 1 - (j + 1) / 8)]; [(b.face([tuple(np.add(v, (0, -.004 * z_, .0))) for v in (q[a], q[c], q[d])][::1 if z_ else -1], kl, [uv[a], uv[c], uv[d]][::1 if z_ else -1], .5, smooth=sid + z_)) for z_ in (0, 1) for a, c, d in ((0, 1, 2), (0, 2, 3))]
+        for i in range(n): q = (g(i + 1, j), g(i, j), g(i, j + 1), g(i + 1, j + 1)); uv = [((i + 1) / n, 1 - j / 8), (i / n, 1 - j / 8), (i / n, 1 - (j + 1) / 8), ((i + 1) / n, 1 - (j + 1) / 8)]; at = (j, j, j + 1, j + 1); [(b.face([tuple(np.add(q[e], lining(at[e]) if z_ else (0, 0, 0))) for e in (a, c, d)][::1 if z_ else -1], kl, [uv[a], uv[c], uv[d]][::1 if z_ else -1], .5, smooth=sid + z_)) for z_ in (0, 1) for a, c, d in ((0, 1, 2), (0, 2, 3))]
     [b.face([(x0 + (x1 - x0) * (i + a) / 14, .052, .300 if a < 1.1 else .24) for a in (.1, .9)] + [(x0 + (x1 - x0) * (i + .5) / 14, .055, .235)], k.cream, flip=True) for i in range(14)]          # fringes
     ledge(b, 3.28, -.18, .46); KP.potted(b, 3.00, -.17, 0, 'oleander', 'bucket:blue', .95, LOOK, n=8); KP.potted(b, 3.56, -.18, 0, 'lemon', 'clay2', .98, LOOK, n=9); lf = S.leaf('edge_l', '#4f7f35', '#93b350', 3); iv, sh = KP.leaf('ivy'), KP.leaf('strand')
     KP.bush(b, (2.32, -.05, .42), (.12, .08, .42), iv, 7, .78, LOOK, dark=KP.core(), low=-1, heart=.8); KP.bush(b, (2.58, -.12, .05), (.30, .13, .09), iv, 3, .82, LOOK, dark=KP.core())          # ivy climbs the post and runs along the pipe
@@ -116,9 +122,22 @@ def weight(d):
     c = d.V[d.tri].mean(1); n = d.fn; w = np.array([min(1.6, getattr(m, 'w', 1.0)) for m in d.mats])[d.mat]; w = np.where(n[:, 1] < -.5, w * .30, w); w = np.where(c[:, 2] < .0, w * .3, w); return np.where(n[:, 0] > .35, w * .4, w)          # (what looks to the right is seen in the mirror only)
 
 
+def rug(m):
+    """The half of the rug that hangs over the valley is hardly ever seen (the camera that turns round the rider), so the bakery gives it a few points of the picture, and it was a field of coloured blocks.
+    It is woven, both halves show the same: every triangle gets the picture of its counterpart towards the lane (left and right change places, so that the diagonals of the two grids fall together)."""
+    T = m.V[m.tri]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]; name = np.array([x.name for x in m.mats])[m.mat]; k = np.array(['kilim' in q for q in name]); c = T.mean(1); done = 0
+    col = np.round((T[..., 0] - 1.02) / .84 * 5).astype(int); near = np.nonzero(k & (n[:, 1] > .6) & (c[:, 1] > -.03))[0]; level = lambda t, z: np.abs(t[..., None] - np.array(z)).argmin(-1); hem = level(T[..., 2], [z for _, z in RUG[:4]]), level(T[..., 2], [z for _, z in RUG[:4:-1]])
+    there = {frozenset(zip(col[t], hem[1][t])): t for t in near}
+    for t in np.nonzero(k & (n[:, 1] < -.6) & (c[:, 1] < -.03))[0]:
+        at = [(5 - i, j) for i, j in zip(col[t], hem[0][t])]; o = there.get(frozenset(at))
+        if o is not None: q = list(zip(col[o], hem[1][o])); f = [q.index(e) for e in at]; m.at[t] = m.at[o][f]; m.uvt[t] = m.uvt[o][f]; done += 1
+    assert done == 30, done
+
+
 def bake_set(look, draft=False, names=NAMES, size=None):
     from bake import bake_many
     KP.light(look); f = globals(); ms = [KP.closed(f[n]().mesh()) for n in names]; print('edges', {m.name: len(m.tri) for m in ms}, flush=True); W, H_ = size or SIZE; k = 2 if draft else 1
     with KP.no_backs(): r = bake_many(ms, look, W // k, H_ // k, n_sun=6 if draft else 14, n_sky=8 if draft else 32, cams=eyes(), eye=np.array([(-8, 2.5, 3.8)], np.float32), weight=weight, low=.6, min_vis=0.0, rounded=True, rear=True, gloss=4 if draft else 8)
     for m in r: m.atlas = 'edges'
+    [rug(m) for m in r if m.name == 'edge_rail' and not draft]
     return r
