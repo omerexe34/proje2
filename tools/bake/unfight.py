@@ -54,7 +54,7 @@ class File:
         j = json.dumps(s.J, separators=(',', ':'), ensure_ascii=False).encode(); j += b' ' * (-len(j) % 4); d = bytes(s.D); b = struct.pack('<I', len(j)) + b'JSON' + j + struct.pack('<I', len(d)) + b'BIN\0' + d; open(path, 'wb').write(s.head[:8] + struct.pack('<I', 12 + len(b)) + b)
 
 
-AX = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)          # corners in the axes of the bakery (z up) @ AX → axes of the file
+AX = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)          # a direction in the axes of the bakery (z up) @ AX → axes of the file: (x, z, -y)
 
 
 NEAR = .0004

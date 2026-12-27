@@ -150,7 +150,7 @@ def boards(b, line, mat, under, hw=1.2, w=0.142, gap=0.0075, th=0.036):
                 a, e = L * i / n, L * (i + 1) / n; g = gap * (0.7 + 0.6 * r.random()) / 2; ya, yc = -hw - 0.022 + 0.016 * r.random() ** 2, hw + 0.022 - 0.016 * r.random() ** 2; rn = float(r.random()); o = (rn * 7919) % 40; k = 0.0065; P5 = [(a + g, -0.012), (a + g + k, 0.0), (e - g - k, 0.0), (e - g, -0.012)]; us = [0.0, 0.012, L / n - 0.012, L / n]; sid = b._sid()
                 for (x0_, z0_), (x1_, z1_), u0, u1 in zip(P5[:-1], P5[1:], us[:-1], us[1:]): b.face([(x0_, ya, z0_), (x1_, ya, z1_), (x1_, yc, z1_), (x0_, yc, z0_)], mat, [(o, u0 + o * .37 + 1.0), (o, u1 + o * .37 + 1.0), (o + yc - ya, u1 + o * .37 + 1.0), (o + yc - ya, u0 + o * .37 + 1.0)], rn, False, 0)
                 del sid
-            b.face([(0, hw + 0.01, -th), (L, hw + 0.01, -th), (L, -hw - 0.01, -th), (0, -hw - 0.01, -th)], under, [(2 * hw, 0), (2 * hw, L), (0, L), (0, 0)]); b.face([(0, -hw - 0.01, -0.016), (L, -hw - 0.01, -0.016), (L, hw + 0.01, -0.016), (0, hw + 0.01, -0.016)], GAP)
+            b.face([(0, hw + 0.01, -th), (L, hw + 0.01, -th), (L, -hw - 0.01, -th), (0, -hw - 0.01, -th)], under, [(2 * hw, 0), (2 * hw, L), (0, L), (0, 0)]); b.face([(0, -hw - 0.01, -0.028), (L, -hw - 0.01, -0.028), (L, hw + 0.01, -0.028), (0, hw + 0.01, -0.028)], GAP)          # (deep enough that no lighter shape of the boards ever dips into it)
 
 
 def kicker(name, h, angle, seed, label):
@@ -159,7 +159,7 @@ def kicker(name, h, angle, seed, label):
     fp = [(-0.275, -0.012), (-0.24, 0.012), (0.02, 0.013), (0.26, at(line, 0.26) + 0.012), (0.50, at(line, 0.50) + 0.007), (0.503, at(line, 0.503) - 0.006)]          # (what lies less than a centimetre above the street flickers with it: the plate goes on over the first boards)
     for (xa, za), (xc, zc_) in zip(fp[:-1], fp[1:]): b.quad((xa, -1.25, za), (xc, -1.25, zc_), (xc, 1.25, zc_), (xa, 1.25, za), tp)
     for sg in (-1, 1): b.face([(x, sg * 1.25, z) for x, z in ([(-0.24, -0.02), (0.50, -0.02)] + fp[1:5][::-1])[::-sg]], tp)
-    n_ = np.array([-math.sin(a), 0, math.cos(a)]); t_ = np.array([math.cos(a), 0, math.sin(a)]); e = np.array([XL, 0, h]); b.quad(e + (0, -hw, 0) - n_ * 0.045, e + (0, hw, 0) - n_ * 0.045, e + (0, hw, 0), e + (0, -hw, 0), zc); rbox(b, XL - 0.050, XL - 0.004, -hw + 0.02, hw - 0.02, at(line, XL - 0.03) - 0.155, at(line, XL - 0.03) - 0.050, paint, 0.006, '', 'y'); del t_
+    n_ = np.array([-math.sin(a), 0, math.cos(a)]); t_ = np.array([math.cos(a), 0, math.sin(a)]); e = np.array([XL, 0, h]); b.quad(e + (0, -hw, 0) - n_ * 0.045, e + (0, hw, 0) - n_ * 0.045, e + (0, hw, 0), e + (0, -hw, 0), zc); b.quad(e + (0, hw, 0) - n_ * 0.045 - t_ * 0.002, e + (0, -hw, 0) - n_ * 0.045 - t_ * 0.002, e + (0, -hw, 0) - t_ * 0.002, e + (0, hw, 0) - t_ * 0.002, zc); rbox(b, XL - 0.050, XL - 0.004, -hw + 0.02, hw - 0.02, at(line, XL - 0.03) - 0.155, at(line, XL - 0.03) - 0.050, paint, 0.006, '', 'y'); del t_
     rimboard(b, line, -hw - 0.022, paint, 0.16 if big else 0.14, off=0.004); rimboard(b, line, hw + 0.022, paint, 0.16 if big else 0.14, off=0.004, side=1)
     n = 4 if h < 0.9 else 5 if h < 1.3 else 6; x0 = XL * (0.30 if big else 0.42); xs = [x0 + (XL - 0.07 - x0) * i / (n - 1) for i in range(n)]
     for y, tr in ((-hw + 0.085, True), (0.0, False), (hw - 0.085, True)): truss(b, line, xs, y, wd, wd.frame, 0.075, tr and y < 0, cross=(n - 2,) if y < 0 and not big else ())
