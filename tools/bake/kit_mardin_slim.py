@@ -6,6 +6,7 @@ Three marks a material can carry (mat.only):
     fine    only in the fine model: the many leaves of a plant. In the net a simple body stands for them,
     net     that body: each of its points shows what one meets on the way into the plant (mat.out metres above the body, mat.deep below it),
     decal   lies flat on something else (engraved lines): painted on what is below. Flat parts that stand out less than the camera can tell become decals by themselves (flat()).
+mat.exact: the net of this piece stays as it was built (cloth: a coarser net would cut through its folds and show the other side of them).
 hook(weight) puts all this into bake.bake(); it works only while S.on.
 """
 import os, subprocess, tempfile
@@ -158,7 +159,8 @@ def refill(d, m, keep):
 def slim(d, m, keep, sc):
     """Changes the mesh d (the seen part of m: its triangles keep) into its light net."""
     comp = S.comp = pieces(m); kd = S.kd = kinds(m); n0 = len(d.tri); k = kd[keep] % 2 == 0; keep = keep[k]; d.keep(k); c = comp[keep]; N = np.clip(need(d) * 100, 1.0, CLOSE); e = (S.px if m.extras.get('kind') in ('roof', 'bridge', 'ramp') else S.px * 1.3) / N; nc = int(comp.max()) + 1; nm = getattr(d, 'names', None) or [m.name]; e = e * np.array([MORE.get(x, 1.0) for x in nm])[d.part if len(nm) > 1 else np.zeros(len(d.tri), int)]
-    mate, lead = mates(m, comp, kd); seen0 = np.zeros(len(m.tri), bool); seen0[keep] = True; has = np.zeros(nc, bool); has[c] = True; lead[(lead >= 0) & ~has[np.maximum(lead, 0)] & ~has] = -1; fo = lead >= 0; j = np.nonzero(seen0 & fo[comp])[0]; j = j[mate[j] >= 0]; more = np.setdiff1d(mate[j], keep)          # the second sides wait
+    ex = np.zeros(nc, bool); ex[comp[np.array([getattr(x, 'exact', False) for x in m.mats])[m.mat]]] = True
+    mate, lead = mates(m, comp, kd); lead[ex] = -1; lead[(lead >= 0) & ex[np.maximum(lead, 0)]] = -1; seen0 = np.zeros(len(m.tri), bool); seen0[keep] = True; has = np.zeros(nc, bool); has[c] = True; lead[(lead >= 0) & ~has[np.maximum(lead, 0)] & ~has] = -1; fo = lead >= 0; j = np.nonzero(seen0 & fo[comp])[0]; j = j[mate[j] >= 0]; more = np.setdiff1d(mate[j], keep)          # the second sides wait
     if fo.any():
         k = ~fo[c]; keep = np.concatenate([keep[k], more]); e = np.concatenate([e[k], np.full(len(more), .05)]); refill(d, m, keep); c = comp[keep]
     # one distance for each connected piece: what its nearest tenth allows
@@ -169,14 +171,14 @@ def slim(d, m, keep, sc):
     E = np.minimum(E, np.maximum((.8 if len(nm) == 1 else .42) * thin(m, sc, comp, keep), .003)); E = np.minimum(E, S.part * np.sqrt(np.maximum(np.bincount(comp, m.area, nc), 1e-9)))          # small things keep their shape
     S.dec = np.zeros(len(m.tri), bool)
     if S.flat:
-        seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen & (kn == 1), E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
+        seen = np.zeros(nc, bool); seen[c] = True; f = flat(m, sc, comp, np.where(seen & (kn == 1) & ~ex, E, 0.0), kd); vis = np.zeros(len(m.tri), bool); vis[keep] = True; back = uncover(m, vis, sc, comp, kd, f); S.dec = f[comp]; n1 = int(S.dec[keep].sum()); keep = np.concatenate([keep[~S.dec[keep]], back]); refill(d, m, keep); c = comp[keep]; print(f'  {m.name}: {int(f.sum())} flat pieces ({n1} triangles) are only painted, {len(back)} triangles behind them come back', flush=True)
     S.dec |= kd == 3
     if S.floor is not None: lim = S.floor(d); low = np.full(nc, 9.0); np.minimum.at(low, c, lim); E = np.minimum(E, low)
-    L = np.clip(np.searchsorted(STEPS, E, 'right') - 1, 0, len(STEPS) - 1); u, inv = np.unique(d.w, return_inverse=True); W = inv.reshape(-1, 3); rep = np.zeros(len(u), np.int64); rep[W.reshape(-1)] = d.tri.reshape(-1); lv = L[c]; use = [k for k in range(len(STEPS)) if (lv == k).any()]
+    L = np.clip(np.searchsorted(STEPS, E, 'right') - 1, 0, len(STEPS) - 1); u, inv = np.unique(d.w, return_inverse=True); W = inv.reshape(-1, 3); rep = np.zeros(len(u), np.int64); rep[W.reshape(-1)] = d.tri.reshape(-1); L[ex] = -1; lv = L[c]; use = [k for k in range(-1, len(STEPS)) if (lv == k).any()]; ERR = [*STEPS, .004]          # (-1: exact)
     # (the models of a set lie hundreds of metres apart: the simplifier counts with short numbers, so each one is brought back to the middle and done by itself, else those far out stay heavy)
     part = d.part if len(nm) > 1 else np.zeros(len(d.tri), int); V0 = d.V[rep].copy()
     if getattr(d, 'off', None) is not None: V0[W.reshape(-1)] -= np.repeat(np.asarray(d.off, float), 3, 0)
-    jobs = [(p, k) for p in np.unique(part) for k in use if ((lv == k) & (part == p)).any()]; r = simplify(V0, [(W[(lv == k) & (part == p)], STEPS[k], S.lock) for p, k in jobs]); use = [k for _, k in jobs]; T = np.concatenate(r); err = np.concatenate([np.full(len(x), STEPS[k]) for x, k in zip(r, use)]); pc = np.full(len(u), -1); pc[W.reshape(-1)] = np.repeat(c, 3); ct = pc[T[:, 0]]
+    jobs = [(p, k) for p in np.unique(part) for k in use if ((lv == k) & (part == p)).any()]; todo = [q for q in jobs if q[1] >= 0]; r = simplify(V0, [(W[(lv == k) & (part == p)], STEPS[k], S.lock) for p, k in todo]) if todo else []; r += [W[(lv == k) & (part == p)] for p, k in jobs if k < 0]; use = [k for _, k in todo] + [-1] * (len(jobs) - len(todo)); T = np.concatenate(r); err = np.concatenate([np.full(len(x), ERR[k]) for x, k in zip(r, use)]); pc = np.full(len(u), -1); pc[W.reshape(-1)] = np.repeat(c, 3); ct = pc[T[:, 0]]
     V = d.V[rep]; a, b, g = (V[T[:, k]] for k in range(3)); fn = np.cross(b - a, g - a); A = np.linalg.norm(fn, axis=1); ok = A > 1e-9; T, err, ct, A = T[ok], err[ok], ct[ok], A[ok] / 2; fn = fn[ok] / (2 * A[:, None])
     src, _ = look_up(m, comp, sc, V[T].mean(1), fn, ct, 1.6 * err + .006); lost = np.nonzero(src < 0)[0]
     if len(lost): src[lost] = nearest(m, comp, V[T[lost]].mean(1), ct[lost])[0]
@@ -187,7 +189,7 @@ def slim(d, m, keep, sc):
         T = np.concatenate([T, n + np.arange(len(t) * 3).reshape(-1, 3)]); A = np.concatenate([A, A[t]]); fn = np.concatenate([fn, -fn[t]]); err = np.concatenate([err, err[t]]); src = np.concatenate([src, j]); ct = np.concatenate([ct, B]); print(f'  {m.name}: {len(t)} triangles are second sides', flush=True)
     k = ~covered(d.V[T], fn, A, ct); T, err, ct, A, fn, src = T[k], err[k], ct[k], A[k], fn[k], src[k]; print(f'  {m.name}: {int((~k).sum())} triangles lay inside of others', flush=True)
     d.tri = T; d.area = A; d.fn = fn; [setattr(d, k, getattr(m, k)[src]) for k in ('poly', 'mat', 'rnd', 'smooth', 'uv')]; [setattr(d, k, getattr(m, k)[src]) for k in ('part', 'off') if getattr(m, k, None) is not None]; d.weld(); d.piece = ct; d.err = err; d.src = src
-    print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{STEPS[k] * 1000:.0f} mm {int((lv == k).sum())}→{sum(len(x) for x, q in zip(r, use) if q == k)}' for k in sorted(set(use))) + ')', flush=True); return src
+    print(f'  {m.name}: net {n0} → {len(T)} triangles (' + ', '.join(f'{ERR[k] * 1000 if k >= 0 else 0:.0f} mm {int((lv == k).sum())}→{sum(len(x) for x, q in zip(r, use) if q == k)}' for k in sorted(set(use))) + ')', flush=True); return src
 
 
 def in_front(m):

@@ -118,6 +118,36 @@ def bush(old):
     return f
 
 
+# ---------------------------------------------------------------------------------------------------- the pomegranate behind the garden wall
+def p_pom(seed):
+    """End of a pomegranate branch: short twigs all round, small narrow shining leaves in pairs along them, some of the youngest still reddish."""
+    s = KP.Spray(.44, .44, 330, seed); r = s.r; G = ('#2f5c22', '#80a842'); K = 13; n = 6
+    for ly, br, l in ((0, .46, 1.04), (1, .76, .94), (2, 1.06, .78)):
+        for k in range(K):
+            t = math.radians(360 * (k + .5 * (ly % 2)) / K + r.normal(0, 7)); L = (.198 if (k + ly) % 2 else .150) * r.uniform(.86, 1.06) * l; pts = [np.array((0., .218)) + .012 * r.normal(size=2)]
+            for i in range(n): t += math.radians(r.normal(0, 5)); pts.append(pts[-1] + L / n * np.array([math.sin(t), math.cos(t)]))
+            s.twig(pts, .0024, .0010, '#8a6f52')
+            for i in range(1, n + 1):
+                d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1])); young = i == n and r.random() < .13
+                for sg in ((-1, 1) if i < n else (-.5, 0, .5)): s.leaf(*pts[i], g + sg * r.uniform(30, 58), r.uniform(.046, .060), 'laurel', *(('#a4683a', '#cf9c5a') if young else G), br * r.uniform(.86, 1.14), .92, .16, .01, vein=.35)
+    return s.done()
+
+
+KP.LEAF['pom'] = lambda: KP.sprays('kp_pom', p_pom, 3, 16, (.44, .44), rough=.50, spec=.20)
+LOBES = (((-.42, 0, -.02), (.92, .70, .58)), ((.62, .05, .10), (.72, .62, .52)), ((.02, -.02, .56), (.70, .56, .42)))
+
+
+def pomegranate(b, x, y, z, k):
+    """A pomegranate of three round boughs with its middle at (x, y, z); all fruits hang between the leaves of the side one sees."""
+    with _own(b, (x, y, z), 13) as r:
+        f = (x + .35, y - .02, z - 1.45); b.tube([(x + .50, y, 0), (x + .56, y, z - 2.3), f], [.090, .072, .060], k.bark, 7); L = KP.leaf('pom'); cw = L.size[0] * 1.15; look = rider(b, (x, y, z)); hide = KP.S.flat('pom_skin', '#bf3a30', .38, vary=.35)
+        for i, (o, q) in enumerate(LOBES):
+            c = np.array((x, y, z)) + o; m = (np.asarray(f) + c) / 2 + (r.normal(0, .05), 0, .06); b.tube([f, tuple(m), tuple(c + (0, 0, .1))], [.046, .034, .018], k.bark, 6); n = round(2.7 * (q[0] * q[1] + q[0] * q[2] + q[1] * q[2]) / (cw * cw * .62))
+            with KP.sway(b, k=1.2): KP.bush(b, c, q, L, n, 1.15, look, dark=KP.core('green'), heart=.70, low=-.90, up=.25, rear=2, seg=(8, 4))
+            for j in range((3, 2, 2)[i]):                                       # (a little inside the leaves: none floats beside the crown)
+                d = unit(look * .75 + np.array((((j + .5) / (3, 2, 2)[i] - .5) * 1.5, 0, (-.42, .22, -.10)[(i + j) % 3])) + r.normal(0, .08, 3)); p = c + d * np.asarray(q) * .93; s = r.uniform(.052, .062); b.blob(*p, s, s, s * .94, hide, int(r.integers(99)), .05, 8, 6); b.tube([tuple(p - (0, 0, s * .80)), tuple(p - (0, 0, s * 1.42))], [s * .26, s * .46], hide, 5)
+
+
 # ---------------------------------------------------------------------------------------------------- the same for kit_galata.py and houses.py
 def foliage(old):
     """A ball of leaves over a jar, a crate or a rail."""
