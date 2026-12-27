@@ -153,7 +153,7 @@ def cliff_a():
     b.extras = dict(kind='wall', wall=8.0); return b
 
 
-def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .30) * step(q.fbm((1.6, 5, 5), 4, .6, 77), .30, .55) * (q.NG[:, 2] > .8)
+def slab_path(q): return step(np.abs(q.y - .15 - .12 * np.sin(q.x * .8)), .62, .30) * step(q.fbm((1.6, 5, 5), 4, .6, 77), .30, .55) * np.maximum(q.NG[:, 2] > .8, step(q.z, -.30, -.02))          # (it fades out down the worn edge: cut off at the rim, the moss began there as with a ruler)
 
 
 def slabrock(name='slabrock', **k):
