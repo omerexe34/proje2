@@ -216,14 +216,13 @@ def midyat(g):
     bump = lambda x, y, u, v, h, w, l: h * np.exp(-((x - u) / w) ** 2 - ((y - v) / l) ** 2)
     ridge = lambda x, y: bump(x, y, 1150, 210, 176, 330, 420) + bump(x, y, 1500, -420, 118, 420, 380) + bump(x, y, 2300, 900, 210, 700, 800) + bump(x, y, 2700, -1300, 190, 800, 700) + (fbm(xy(x, y), 1 / 240, 4, seed=73) - .5) * 58 * np.clip(bump(x, y, 1300, 0, 1, 900, 1400), 0, 1)
     land = lambda x, y: np.maximum(np.maximum(own(x, y), ridge(x, y)), 2 + 8 * fbm(xy(x, y), 1 / 800, 3, seed=74) + 320 * step(np.hypot(x - 11000, y - 900), 6600, 2200) * fbm(xy(x, y), 1 / 1700, 4, seed=75) ** 2)
-    terr = lambda x, y: np.where((x > 420) & (land(x, y) > 14), land(x, y) - ((land(x, y) / 7.) % 1 - .5) * 4.2 * (fbm(xy(x, y), 1 / 260, 2, seed=76) > .47), land(x, y))
-    g.land(terr, -500, 3000, -1700, 1700, 15, '#a3946a')
+    g.land(land, -500, 3000, -1700, 1700, 12, '#a3946a')
     X = np.concatenate([np.arange(3000, 6000, 150), np.arange(6000, 16000, 350)]); Y = np.arange(-9000, 9001, 300); gx, gy = np.meshgrid(X, Y); Z = land(gx.ravel(), gy.ravel()).reshape(gx.shape); P = np.stack([gx, gy, Z], -1).astype(np.float32); a, b, c, d = P[:-1, :-1], P[:-1, 1:], P[1:, 1:], P[1:, :-1]; g.tri(np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3)]), '#a8976a', LAND)
     pal = ['#e5cba3', '#dcbf94', '#ead6b4', '#d3b081', '#e0c59c', '#eddcbd', '#cda878']; STONES.slope(g, land, (-300, 430, -700, 700), pal, 73, where=lambda x, y: ((np.hypot(x, y) > 150) & (land(x, y) > 16)) * 1.)
     STONES.hill(g, land, (760, 1900), (-760, 700), 66, 300, pal, 77); up = lambda x, y: float(land(np.array([x]), np.array([y]))[0]); STONES.medrese(g, 1010, 268, up(1010, 268) + 1, -math.pi / 2 + .12); STONES.medrese(g, 1062, 40, up(1062, 40) + 1, -math.pi / 2 - .10, '#e6cfa6', .8)
-    r = np.random.default_rng(74); T = np.column_stack([r.uniform(200, 3400, 7600), r.uniform(-2400, 2000, 7600)]); T = T[fbm(T, 1 / 240, 3, seed=78) > .53]; g.trees(np.column_stack([T, land(T[:, 0], T[:, 1])]), r.uniform(2.2, 4.6, len(T)), '#76804c', 14)
+    r = np.random.default_rng(74); T = np.column_stack([r.uniform(200, 3400, 7600), r.uniform(-2400, 2000, 7600)]); T = T[(fbm(T, 1 / 240, 3, seed=78) > .53) & ((np.hypot(T[:, 0], T[:, 1]) > 1100) | (land(T[:, 0], T[:, 1]) > 66))]; STONES.grove(g, land, T, r.uniform(2.2, 4.6, len(T)), '#76804c', 14, 2); ground = STONES.valley(g, land)
     for x, y, s_ in ((1120, 190, 1.25), (1210, 60, .9), (980, 330, .8), (290, -120, .5)): z = float(land(np.array([x]), np.array([y]))[0]); g.lathe(x, y, z, [(3.2 * s_, 0), (3 * s_, 26 * s_), (3.8 * s_, 27 * s_), (3.8 * s_, 29 * s_), (2.3 * s_, 29.4 * s_), (2.2 * s_, 40 * s_), (2.6 * s_, 40.4 * s_), (1.6 * s_, 47 * s_), (0, 50 * s_)], '#dfc598', STONE, 18, .2)
-    return dict(eye=(0, 0, 172), haze=5600., fields=True, mist=(150., 27., '#ead2d0'), tint=(1.06, 1., .94))
+    return dict(eye=(0, 0, 172), haze=5600., ground=ground, mist=(330., 27., '#ead2d0'), tint=(1.06, 1., .94))
 
 
 def tersane(g): return liman(g, True)

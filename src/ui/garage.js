@@ -19,11 +19,13 @@ export function garageScreen(ui) {
   const g = ui.g, save = g.save, d = save.d, T = tabs(g.bodyKit), slots = T.filter((t) => !['rider', 'bike', 'hub'].includes(t.id));
   const MAIN = [{ id: 'rider', name: 'Sürücü', subs: [] }, { id: 'bike', name: 'Bisiklet', subs: [{ id: 'bike', name: 'Modeller' }, { id: 'tune', name: 'Geliştir' }, { id: 'paint', name: 'Boya' }, ...T.filter((t) => t.id === 'hub').map((t) => ({ id: 'hub', name: t.name }))] }, { id: 'wear', name: 'Kıyafet', subs: slots }];
   const groupOf = (id) => MAIN.find((m) => m.id === id || m.subs.some((s) => s.id === id)) || MAIN[0]; let tab = ui.gtab && T.concat(MAIN[1].subs).some((t) => t.id === ui.gtab) ? ui.gtab : 'rider';
-  const n = el(`<div class="scr garage"><div class="gtop"><button data-a="back">${lineIcon('left')}Garaj</button><div class="purse"><span>${icon('gear')}<b></b></span></div></div><div class="gdown"><div class="gview" hidden>${g.garageView ? VIEWS.map(([id, name]) => `<button data-a="view:${id}">${name}</button>`).join('') : ''}</div><div class="gbox"><div class="gmain">${MAIN.map((m) => `<button data-a="main:${m.id}">${m.name}</button>`).join('')}</div><div class="gtabs"></div><div class="gbody"></div><div class="acts"></div></div></div></div>`);
-  const q = (s) => n.querySelector(s), shop = new Shop(g), swap = () => g.changeRider(), body = q('.gbody'), look = () => lookOf(save), mine = () => (d.look.riders[d.look.rider] ||= {}), isBike = () => groupOf(tab).id === 'bike';
+  const n = el(`<div class="scr garage"><div class="gtop"><button data-a="back">${lineIcon('left')}Garaj</button><div class="purse"><span>${icon('gear')}<b></b></span></div></div><div class="gdown"><div class="gview" hidden>${g.garageView ? VIEWS.map(([id, name]) => `<button data-a="view:${id}">${name}</button>`).join('') : ''}</div><div class="gbox"><i class="gwait"><b></b></i><div class="gmain">${MAIN.map((m) => `<button data-a="main:${m.id}">${m.name}</button>`).join('')}</div><div class="gtabs"></div><div class="gbody"></div><div class="acts"></div></div></div></div>`);
+  const q = (s) => n.querySelector(s), shop = new Shop(g), body = q('.gbody'), look = () => lookOf(save), mine = () => (d.look.riders[d.look.rider] ||= {}), isBike = () => groupOf(tab).id === 'bike';
+  // What takes longer than a moment (another rider or bike on a slow phone) shows a running line on the edge of the sheet: the name is already the new one while the old rider still stands there
+  let open = 0; const wait = (p) => { open++; const t = setTimeout(() => n.classList.add('wait'), 250), end = () => { clearTimeout(t); if (!--open) n.classList.remove('wait'); }; Promise.resolve(p).then(end, end); return p; }, swap = () => wait(g.changeRider()), dress = () => wait(g.dress());
   const has = (slot, it) => save.owns(slot, it.id, it.price) || isFree(d.look.rider, slot, it.id);
   // A tap on something not bought yet only puts it on; the button below buys it. Leaving the tab, the rider or the garage takes it off again.
-  const drop = () => { if (shop.leave()) swap(); if (!save.tryOn) return false; save.tryOn = null; g.dress(); return true; }, trying = () => save.tryOn?.[tab], item = (id) => T.find((t) => t.id === tab)?.items?.find((i) => i.id === id);
+  const drop = () => { if (shop.leave()) swap(); if (!save.tryOn) return false; save.tryOn = null; dress(); return true; }, trying = () => save.tryOn?.[tab], item = (id) => T.find((t) => t.id === tab)?.items?.find((i) => i.id === id);
   const foot = () => {
     const own = isBike() && tab !== 'hub' && shop.foot(); if (own) { q('.acts').innerHTML = own; return; } const t = trying(), it = t && item(t[0]);
     q('.acts').innerHTML = it ? `<button data-a="off">Vazgeç</button>${buyFor(it.price, d.gears, 'buy', 'Satın al ')}` : '<button class="go" data-a="play">Sür</button>';
@@ -51,14 +53,14 @@ export function garageScreen(ui) {
     back: () => g.leaveGarage(), play: () => g.leaveGarage(true), main: (id) => { const m = MAIN.find((s) => s.id === id); if (m !== groupOf(tab)) go(m.id === 'wear' ? ui.gslot || slots[0].id : m.id); }, tab: go, off: () => { drop(); draw(); }, view: (id) => { g.garageView(id); see(id); },
     test: () => { if (!g.testRide(shop.seen)) g.sfx('uiDeny'); }, tune: (id) => { shop.arm = shop.arm === id ? '' : id; draw(); const v = shop.arm ? PART[id] : 'bike'; if (g.garageView && g.ga?.view !== v) { g.garageView(v); see(v); } }, up: () => { if (!shop.tune()) { g.sfx('uiDeny'); return; } g.sfx('medal'); draw(); }, pay: async () => { if (await shop.pay(draw)) won(); },
     buy: () => { if (isBike()) { if (!shop.buy()) { g.sfx('uiDeny'); return; } g.sfx('cheer', { gain: 0.6 }); won(); return; } const t = trying(), it = t && item(t[0]); if (!it || !save.pay(it.price)) { g.sfx('uiDeny'); return; } save.own(tab, it.id); mine()[tab] = t; save.tryOn = null; save.write(); won(); },
-    rider: async (id) => { if (id === d.look.rider) return; save.tryOn = save.tryBike = null; d.look.rider = id; save.write(); draw(); await g.changeRider(); },
+    rider: async (id) => { if (id === d.look.rider) return; save.tryOn = save.tryBike = null; d.look.rider = id; save.write(); draw(); await swap(); },
     item: async (id) => {
       if (tab === 'hub') { d.look.bike.hub = id; save.write(); draw(); g.spinHub?.(); return; } if (tab === 'bike') { const other = shop.look(id); draw(); if (other) await swap(); return; }
-      if (!id) { save.tryOn = null; mine()[tab] = null; save.write(); draw(); g.dress(); return; }
-      const c = look()[tab]?.[1] || (tab === 'helmet' ? 'fabrika' : look().jersey?.[1] || 'gece'); if (has(tab, item(id))) { save.tryOn = null; mine()[tab] = [id, c]; save.write(); } else save.tryOn = { [tab]: [id, c] }; draw(); g.dress();
+      if (!id) { save.tryOn = null; mine()[tab] = null; save.write(); draw(); dress(); return; }
+      const c = look()[tab]?.[1] || (tab === 'helmet' ? 'fabrika' : look().jersey?.[1] || 'gece'); if (has(tab, item(id))) { save.tryOn = null; mine()[tab] = [id, c]; save.write(); } else save.tryOn = { [tab]: [id, c] }; draw(); dress();
     },
     color: (id) => {
-      if (trying()) { trying()[1] = id; draw(); g.dress(); return; } if (tab === 'paint') { (d.look.bike.paints ||= {})[G.bikeOf(save)] = id; const S = g.run.sim; for (const b of [S.ch, S.rd]) b.vy -= 0.9; /* the new bike bounces once */ } else mine()[tab] = [look()[tab][0], id]; save.write(); draw(); g.dress();
+      if (trying()) { trying()[1] = id; draw(); dress(); return; } if (tab === 'paint') { (d.look.bike.paints ||= {})[G.bikeOf(save)] = id; const S = g.run.sim; for (const b of [S.ch, S.rd]) b.vy -= 0.9; /* the new bike bounces once */ } else mine()[tab] = [look()[tab][0], id]; save.write(); draw(); dress();
     },
   }); draw(); return n;
 }
