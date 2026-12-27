@@ -163,10 +163,10 @@ def slabrock(name='slabrock', **k):
     g = granite(name, seed=8, soil=.0, c=('#6b675e', '#837e72', '#9c9484'), crack=.0, lichen=.7, detail=.55, net=0., **k); f0 = g.f
 
     def f(q):
-        o = f0(q); c, h = o['c'], o['h']; n1 = q.fbm(1.1, 4, .55, 811) - .5; n2 = q.fbm(6.5, 3, .6, 812) - .5; n3 = q.fbm(24, 3, .62, 814) - .5; fi = q.fbm(60, 2, .6, 815); top = step(q.NG[:, 2], .5, .8)
+        o = f0(q); c, h = o['c'], o['h']; n1 = q.fbm(1.1, 4, .55, 811) - .5; n2 = q.fbm(6.5, 3, .6, 812) - .5; n3 = q.fbm(24, 3, .62, 814) - .5; fi = q.fbm(60, 2, .6, 815); top = step(q.NG[:, 2], .5, .8); run = np.maximum(top, step(q.z, -1.30, -.42))      # (run: joints go over the broken edge and down the faces below it)
         along = [np.abs(q.y - y0 - s * q.x - .30 * n1 - .07 * n2 - .022 * n3) + 9 * ((q.x < a) | (q.x > e)) for y0, s, a, e in ((-.70, .035, 2.35, 9.5), (.86, -.05, -.5, 5.2))]
         across = [np.abs(q.x - x0 - s * q.y - .38 * n1 - .09 * n2 - .022 * n3) + 9 * ((q.y < a) | (q.y > e)) for x0, s, a, e in ((2.35, .25, -1.9, .70), (5.15, -.18, -.45, 1.9), (7.40, .12, -1.9, 1.9))]
-        j = np.minimum.reduce(along + across); op = step(q.fbm(1.5, 3, .6, 816), .46, .72); wd = .0025 + .024 * op; jo = step(j, wd + .004, wd - .001) * top; chip = step(j - .055 * step(q.fbm(9, 3, .6, 817), .50, .70), wd + .010, wd - .002) * top * (1 - jo); rim = step(j, .11, .02) * top * (1 - jo)
+        j = np.minimum.reduce(along + across); op = step(q.fbm(1.5, 3, .6, 816), .46, .72); wd = .0025 + .024 * op; jo = step(j, wd + .004, wd - .001) * run; chip = step(j - .055 * step(q.fbm(9, 3, .6, 817), .50, .70), wd + .010, wd - .002) * run * (1 - jo); rim = step(j, .11, .02) * top * (1 - jo)
         F = q.fbm(.55, 3, .5, 813) * 5 + .22 * n2; lay = np.floor(F); e = F - lay; tone = .5 + .5 * np.sin(lay * 12.9898); tone = tone + (.5 + .5 * np.sin((lay + 1) * 12.9898) - tone) * step(e, .90, 1.0); fresh = step(e, .22, .0) * step(e, .0, .05) * top; soft = lay + step(e, .0, .45)      # (the shells fall off gently: a sharp step would draw a dark line around each of them)
         c = sc(c, (.90 + .20 * tone) * (.90 + .20 * q.fbm((.7, 42, 42), 3, .6, 818))); c = mix(c, c * 1.20, fresh * .4)
         v = np.minimum(np.abs(q.y + .25 - .42 * (q.x - 3.4) - .5 * n1 - .10 * n2) + 9 * ((q.x < 1.4) | (q.x > 6.1)), np.abs(q.y - .30 + .30 * (q.x - 7.6) - .5 * n1 - .10 * n2) + 9 * (q.x < 5.4)); ve = step(v, .034 * (.35 + .9 * q.fbm(1.9, 3, .6, 819)), .004) * top; c = mix(c, sc(np.broadcast_to(C('#c9c2b0'), (q.n, 3)), .66 + .5 * fi), ve * .34)
@@ -176,27 +176,51 @@ def slabrock(name='slabrock', **k):
     m = Mat(name, f, avg=(C('#6b675e') + C('#837e72')) * .45, rough=.9, spec=.2); return m
 
 
+def shady(m, k=(.52, .13, -.30)):
+    """What turns away from the sun gets light from the sunny ground beside it, not only from the blue sky: warmer there (without it the shaded side of the stone looked like blue foil)."""
+    import kit_street_parts as P
+    f0 = m.f; L = np.asarray(P.Now.look.dir, np.float32) if getattr(P.Now, 'look', None) is not None else np.array([-.4, .5, .75], np.float32)
+
+    def f(q): o = f0(q); w = step(-(q.NG @ L), -.12, .22) * (1 - np.clip(q.NG[:, 2], 0, 1)); o['c'] = o['c'] * (1 + w[:, None] * np.asarray(k, np.float32)); return o
+    m.f = f; return m
+
+
+SLAB_L, SLAB_W = 9.0, 1.5
+
+
+def slab_edge(x):
+    """Half the width of the slab. The same on both sides and from both ends: the game may lay the picture of the top on it the other way round, so that slabs in a row are not all alike (src/render/biomes/uludag.js)."""
+    u = abs(x - SLAB_L / 2); return SLAB_W + .075 * math.sin(2.1 * u + .6) + .060 * math.sin(4.7 * u + 1.3) + .035 * math.sin(9.3 * u + .4)
+
+
+def slab_chip(x): u = abs(x - SLAB_L / 2); return max(0., math.sin(3.3 * u + 1.1) * math.sin(1.37 * u + .5) - .22) / .78      # 0 … 1: where a piece of the edge has broken off
+
+
 def rock_slab():
-    """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5.
-    Its left end is a broken wall of rock that the rider sees first."""
-    b = B('rock_slab', 81); L, hw = 9.0, 1.5; olive = ('#39452a', '#66703f'); kw = dict(moss=.30, path=lambda q: .6 * slab_path(q), soft=.10, mossy=olive, where=lambda q: -.30 + .46 * step(np.abs(q.P[:, 1]) + .5 * (q.fbm(1.6, 4, .6, 77) - .5), 1.0, 1.62)); m = slabrock(**kw); mt = slabrock('slabtop', **kw); mt.dens = 1.5; r = np.random.default_rng(81); mo = granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive, c=('#66645d', '#7d7a70', '#958e80'), crack=.35, detail=.5)
-    # top: a flat field with an uneven outline
-    n = 26; xs = np.linspace(0, L, n + 1); edge = lambda x, s: hw + .10 * math.sin(x * 1.9 + s) + .07 * math.sin(x * 4.3 + 2 * s) + .04 * math.sin(x * 9 + s); f = [(x, -edge(x, 1), 0.) for x in xs]; k = [(x, edge(x, 4), 0.) for x in xs]
-    for i in range(n): b.quad(f[i], f[i + 1], k[i + 1], k[i], mt, .4)
-    b.face([f[-1], *[(max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.) for y in (-.7, 0, .7)], k[-1]], mt, None, .4); b.face([k[0], *[(min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.) for y in (.9, .3, -.3, -.9)], f[0]], mt, None, .4)
-    # rounded rim, then the broken sides in steps
-    ring = [np.array(p) for p in f] + [np.array((max(L + .002, L + .02 + .05 * math.sin(3 * y)), y, 0.)) for y in (-.7, 0, .7)] + [np.array(p) for p in k[::-1]] + [np.array((min(-.002, -.02 - .05 * math.sin(3 * y + 1)), y, 0.)) for y in (.9, .3, -.3, -.9)]; R = np.array(ring); cx = np.clip(R[:, 0], 1.5, L - 1.5); D = np.column_stack([R[:, 0] - cx, R[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); M = len(R); rows = [R]
-    Z = [(-.05, .06), (-.16, .10), (-.55, .13), (-1.0, .02), (-1.12, .24), (-1.7, .30), (-2.05, .22), (-2.2, .50), (-3.0, .62), (-4.0, .8), (-5.0, .95)]
-    s = np.cumsum(np.concatenate([[0], np.linalg.norm(np.diff(R[:, :2], axis=0), axis=1)])); q1 = [round(v / 1.15) for v in s]; cr = np.random.default_rng(5)
-    off = {(j, c): cr.uniform(-.16, .16) for j in range(len(Z)) for c in range(60)}
-    for j, (z, o) in enumerate(Z): d = np.array([o + (off[(j // 3, q1[i] + 7 * (j // 3))] if j > 1 else 0) + (.05 * math.sin(i * 2.3 + j * 1.9) if j > 0 else .012 * math.sin(i * 2.7)) for i in range(M)]); rows.append(np.column_stack([R[:, 0] + D[:, 0] * d, R[:, 1] + D[:, 1] * d, np.full(M, z) + (0 if j < 1 else .05 * np.sin(np.arange(M) * 1.3 + j))]))
-    sid = b._sid()
+    """Rideable block of granite, 9 m long and 3 m wide: riding surface exactly z = 0 from x = 0 to 9 (y -1.5 … 1.5), rock and earth down to -5. The same stone on top, over the worn and broken edge and down the sides;
+    its left end is a broken wall of rock that the rider sees first and the camera from close up."""
+    b = B('rock_slab', 81); L, hw = SLAB_L, SLAB_W; olive = ('#39452a', '#66703f')
+
+    def where(q):                                                                  # moss sits along the edge all round and hangs over it, a hand to a foot deep
+        x, y = q.P[:, 0], np.abs(q.P[:, 1]); d = np.minimum(np.minimum(hw - y, x), L - x); lip = step(q.z, -.05 - .30 * q.fbm(2.4, 3, .6, 79), -.015); return -.30 + .46 * step(-d + .5 * (q.fbm(1.6, 4, .6, 77) - .5), -.50, .12) + .44 * (1 - np.clip(q.N[:, 2], 0, 1)) * lip
+    kw = dict(moss=.30, path=lambda q: .6 * slab_path(q), soft=.10, mossy=olive, where=where); mt, mf, m = (shady(slabrock(n, **kw)) for n in ('slabtop', 'slabfront', 'slabrock')); mt.dens, mf.dens, m.dens = 1.40, 2.45, .80; mo = shady(granite('slabfoot', moss=.42, seed=9, soil=.0, soft=.07, mossy=olive, c=('#66645d', '#7d7a70', '#958e80'), crack=.35, detail=.5)); mo.dens = .55
+    n = 24; xs = np.linspace(0, L, n + 1); end = (-1.05, -.55, -.05, .45, .95); R = [(x, -slab_edge(x), slab_chip(x)) for x in xs] + [(L + .03 + .05 * math.sin(3 * y + 1), y, .24 + .24 * math.sin(5 * y)) for y in end] + [(x, slab_edge(x), slab_chip(x)) for x in xs[::-1]] + [(-.03 - .05 * math.sin(3 * y + 1), y, .24 + .24 * math.sin(5 * y)) for y in end[::-1]]
+    P2, ch = np.array([q[:2] for q in R]), np.array([q[2] for q in R]); M = len(P2); cx = np.clip(P2[:, 0], 1.2, L - 1.2); D = np.column_stack([P2[:, 0] - cx, P2[:, 1]]); D /= np.linalg.norm(D, axis=1, keepdims=True); D = (D + np.roll(D, 1, 0) + np.roll(D, -1, 0)); D /= np.linalg.norm(D, axis=1, keepdims=True); row = lambda o, z: np.column_stack([P2 + D * np.broadcast_to(np.asarray(o, float), (M,))[:, None], np.broadcast_to(np.asarray(z, float), (M,))])
+    # worn edge: from the flat top over four rings into the wall, where a piece is missing it begins further in and falls off faster (the same left and right: slab_edge)
+    rows = [row(-.10 - .17 * ch, 0.), row(-.035 - .10 * ch, -.012 - .022 * ch), row(.010 - .045 * ch, -.050 - .055 * ch), row(.040 - .01 * ch, -.13 - .05 * ch)]; cr = np.random.default_rng(5); s_ = np.cumsum(np.concatenate([[0], np.linalg.norm(np.diff(P2, axis=0), axis=1)])); q1 = [int(round(v / 1.05)) for v in s_]; off = {}
+    for j, (z, o) in enumerate(((-.27, .055), (-.60, .10), (-.98, .02), (-1.10, .20), (-1.66, .27), (-2.05, .20), (-2.2, .46), (-3.0, .60), (-4.0, .8), (-5.0, .95))):      # broken in blocks and ledges
+        k = np.array([off.setdefault((j // 2, q1[i] + 5 * (j // 2)), cr.uniform(-.13, .13)) for i in range(M)]) * (0 if j < 1 else 1); i_ = np.arange(M); rows.append(row(o + k + (.035 * np.sin(i_ * 2.3 + j * 1.9) + .02 * np.sin(i_ * 5.1 + j) if j else .012 * np.sin(i_ * 2.7)), z + (.055 * np.sin(i_ * 1.3 + j) + .03 * np.sin(i_ * 3.7 + 2 * j) if j else 0)))
+    sid = b._sid(); T0 = rows[0]
+    R_ = lambda i: M - len(end) - 1 - i; at = lambda *k: [T0[q % M] for q in k]; e0, e1 = (T0[1] + T0[R_(1)]) / 2, (T0[n - 1] + T0[R_(n - 1)]) / 2      # the flat top: slices from side to side, a fan at either end (its outline runs in and out, one fan for all of it lay over the broken edge in places)
+    for i in range(1, n - 1): b.face([*at(i), *at(i + 1), *([e1] if i == n - 2 else []), *at(R_(i + 1)), *at(R_(i)), *([e0] if i == 1 else [])][(1 if i == 1 else 0):] + (at(1) if i == 1 else []), mt, None, .4, False, sid)
+    for c_, ring in ((e1, range(n - 1, R_(n - 1) + 1)), (e0, range(R_(1), M + 2))):
+        for k in ring[:-1]: b.face([c_, *at(k), *at(k + 1)], mt, None, .4, False, sid)
     for j in range(len(rows) - 1):
         for i in range(M):
-            c = (i + 1) % M; a, e, g, h = rows[j + 1][i], rows[j + 1][c], rows[j][c], rows[j][i]
-            for t in (((a, e, h), (e, g, h)) if (i + j) % 2 else ((a, e, g), (a, g, h))): b.face(t, m if rows[j][i][2] > -2.1 else mo, None, .4, False, sid if j < 2 else sid + 1)
+            c = (i + 1) % M; a, e, g, h = rows[j + 1][i], rows[j + 1][c], rows[j][c], rows[j][i]; front = i >= 2 * n + len(end) or i == M - 1; mat = mt if j < 3 else (mf if front else m) if j < 7 else mo
+            for t in (((a, e, h), (e, g, h)) if (i + j) % 2 else ((a, e, g), (a, g, h))): b.face(t, mat, None, .4, False, sid if j < 4 else sid + 1)
     b._n += 2
-    for i, (x, y, z, q) in enumerate(((-.5, -1.4, -2.5, .75), (-.7, .4, -2.6, .85), (1.4, -1.95, -2.6, .7), (2.6, -1.9, -2.75, .5), (4.4, -2.0, -2.8, .95), (7.0, -1.95, -2.8, .7), (9.2, -.6, -3.0, .8), (-.45, 1.6, -2.5, .7), (-.35, -.5, -1.35, .42), (3.2, -1.72, -1.3, .40), (6.2, -1.72, -1.4, .5))): rockform(b, x, y, z, q, q * .85, q * .8, mo, 830 + i, 1, 10, .12, low=-9)
+    for i, (x, y, z, q) in enumerate(((-.5, -1.4, -2.5, .75), (-.7, .4, -2.6, .85), (1.4, -1.95, -2.6, .7), (2.6, -1.9, -2.75, .5), (4.4, -2.0, -2.8, .95), (7.0, -1.95, -2.8, .7), (9.2, -.6, -3.0, .8), (-.45, 1.6, -2.5, .7), (3.2, -1.72, -1.5, .36), (6.2, -1.72, -1.6, .42))): rockform(b, x, y, z, q, q * .85, q * .8, mo, 830 + i, 1, 10, .12, low=-9)
     b.extras = dict(kind='roof', top=[[0., 0.], [L, 0.]], surf='rock', half=1.5, body=2.2); return b
 
 

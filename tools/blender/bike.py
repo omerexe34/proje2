@@ -1137,16 +1137,23 @@ RIM_W = RIM[3][0], RIM[1][0]                          # the wall, from / to
 
 
 def ring_marks(P, m):
-    """Which points of rim and tyre (P: from the axle) stay in the lighter model of a ride (lists.js): the rows that make the outline, at 48 even corners, under the knobs at 32. The cuts of their pictures lie on such corners. The file says so with an opacity of 254 / 255."""
-    r, z = np.hypot(P[:, 0], P[:, 1]), np.abs(P[:, 2]); s = np.mod(np.round(np.arctan2(P[:, 1], P[:, 0]) / (2 * math.pi) * SEG).astype(int), 16); on = np.zeros(len(P), bool)
-    for prof, rows, at_ in ((RIM, (1, 3, 4), (0, 2, 5, 8, 11, 14)),) if m == 'PAINT_Rim' else ((CASING, (0, 2, 4), (0, 3, 6, 8, 10, 13)), (CASING, (5, 6), (0, 4, 8, 12))):
-        for i in rows: on |= (np.abs(r - prof[i][0]) < 3e-5) & (np.abs(z - prof[i][1]) < 3e-5) & np.isin(s, at_)
+    """Which points of rim, tyre and brake disc (P: from the axle) stay in the lighter model of a ride (lists.js): the rows that draw a line all the way round, everything between them goes. What one sees as a line in another colour (both edges of the
+    rim wall, the end of a coloured side wall) keeps all 128 corners, both edges of the spoke bed 64, the hidden rows 64 or 32, all of them at the same angles and at the cuts of the pictures (48 uneven ones drew kinked polygons). Disc: 48 corners
+    outside, inside every second one and the noses at the rivets. The file says so with an opacity of 254 / 255."""
+    r, z = np.hypot(P[:, 0], P[:, 1]), np.abs(P[:, 2]); a = np.arctan2(P[:, 1], P[:, 0]) / (2 * math.pi); at_ = lambda n, step=1: np.round(a * n).astype(int) % step == 0
+    if m == 'Rotor': R_ = r.max(); return np.where(r > R_ - .0004, at_(96, 2), at_(56, 2) | (r < R_ - .0204))
+    on = np.zeros(len(P), bool)
+    for prof, i, step in ((RIM, 1, 1), (RIM, 3, 1), (RIM, 4, 2), (RIM, 5, 2)) if m == 'PAINT_Rim' else ((CASING, 0, 2), (CASING, 2, 1), (CASING, 4, 2), (CASING, 5, 4), (CASING, 6, 4)):
+        on |= (np.abs(r - prof[i][0]) < 3e-5) & (np.abs(z - prof[i][1]) < 3e-5) & at_(SEG, step)
     return on
 
 
 def g_rim():
-    """Rim. Its walls carry the picture PAINT_Rim (rim_mask): u is the place in a quarter of a turn, readable from either side, v the row of the picture and the height in the wall; the rest of the rim has the plain colour."""
-    pr = np.array([(r, -z) for r, z in RIM] + [(r, z) for r, z in RIM[::-1]]); g = outward(grid(turned(pr), closed_v=True, angle=30), .291); V = g.V[g.F]; r = np.hypot(V[..., 0], V[..., 1]); wall = r.min(1, keepdims=True) > .2860
+    """Rim. Its walls carry the picture PAINT_Rim (rim_mask): u is the place in a quarter of a turn, readable from either side, v the row of the picture and the height in the wall; the rest of the rim has the plain colour.
+    The row in the middle of the wall only bends the light: its corners move to the lower edge, and the wall is one strip from edge to edge. With it the lighter model of a ride hung triangles on either edge alone, and the ring next to the tyre ran along their chords."""
+    pr = np.array([(r, -z) for r, z in RIM] + [(r, z) for r, z in RIM[::-1]]); g = outward(grid(turned(pr), closed_v=True, angle=30), .291); V, N = g.V[g.F], g.N.reshape(-1, 3, 3).copy(); r = np.hypot(V[..., 0], V[..., 1])
+    mid, low = (np.abs(r - RIM[i][0]) < 1e-6 for i in (2, 3)); go = mid.any(1) & low.any(1); a = V[..., :2] / r[..., None]; s = np.sign(V[..., 2]); q = low & go[:, None]; n = float((N[q][:, :2] * a[q]).sum(1).mean()), float(np.abs(N[q][:, 2]).mean())
+    V[mid] = np.c_[a[mid] * RIM[3][0], s[mid] * RIM[3][1]]; N[mid] = np.c_[a[mid] * n[0], s[mid] * n[1]]; V, N = V[~go], N[~go]; g = Geo(V.reshape(-1, 3), np.arange(len(V) * 3).reshape(-1, 3), N); r = np.hypot(V[..., 0], V[..., 1]); wall = r.min(1, keepdims=True) > .2860
     t, left_ = turn_of(V); th = (np.where(left_, 1 - t, t) + VALVE / (2 * math.pi)) * 4 + .5; q = np.floor(th.mean(1, keepdims=True) + 1e-9); u = np.clip(th - q, 0, 1); u = np.where(left_, 1 - u, u)
     v = RIM_V[0] + (RIM_V[1] - RIM_V[0]) * np.clip((r - RIM_W[0]) / (RIM_W[1] - RIM_W[0]), 0, 1); g.UV = np.stack([u, ((np.mod(q, 4) != 0) + np.where(wall, v, .04)) / 2], -1); return g
 
@@ -3308,7 +3315,7 @@ def write_glb(path, bucket, tex, chain, shared=False, marks=None):
         if m == 'Rotor': d.update(alphaMode='MASK', alphaCutoff=.5)
         mid[m] = len(mats); mats.append(d)
     def prim(g, m, o, R3, n=''):
-        P_ = ((g.V[g.F] - o) @ R3).reshape(-1, 3).astype(np.float32); N = (g.N @ R3).reshape(-1, 3); N = np.round(N, 3).astype(np.float32); C = np.ones((len(g.F), 3, 3)) if g.C is None else (g.C[g.F] if g.C.ndim == 2 else g.C); dark = m == 'Parts'
+        P_ = ((g.V[g.F] - o) @ R3).reshape(-1, 3).astype(np.float32); N = (g.N @ R3).reshape(-1, 3); none = np.linalg.norm(N, axis=1) < .5; N[none] = np.repeat(face_normals(g.V, g.F)[0] @ R3, 3, 0)[none]; N = np.round(N, 3).astype(np.float32); C = np.ones((len(g.F), 3, 3)) if g.C is None else (g.C[g.F] if g.C.ndim == 2 else g.C); dark = m == 'Parts'
         q = 65535 if dark else 255; C = np.round(np.clip(C.reshape(-1, 3), 0, 1) * q).astype(np.uint16 if dark else np.uint8); C = np.c_[C, np.full(len(C), q, C.dtype)]; on = ring_marks(P_, m) if n.endswith('Wheel') else marks(n, m, g.UV.reshape(-1, 2)) if marks and g.UV is not None else None; C[:, 3] -= 0 if on is None else (on * (q // 255)).astype(C.dtype)
         cols = [np.round(P_ / 1e-6).astype(np.int64), np.round(N * 1000).astype(np.int64), C.astype(np.int64)]; UV = None
         if m in tex:
