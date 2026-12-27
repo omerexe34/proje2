@@ -84,6 +84,13 @@ def lay(uvc, isl, tiles, covers, size, cell=4, say=print):
     out[..., 1] = 1 - out[..., 1]; say(f'atlas: {len(charts)} charts, {turn + 1} tries, {O.mean() * 100:.0f} % of the cells taken'); return out, at
 
 
+def open_(F, names):
+    """The scene for the corner darkening without some parts: both arms share one picture, and the watch of the left one would darken the right wrist as well."""
+    w = [j for j, q in enumerate(F.parts) if q[2].name in names]
+    if not w: return F.scene
+    from trace import Scene; Q = F.scene.T[np.r_[~np.isin(F.own, w), np.ones(len(F.scene.T) - len(F.T), bool)]]; return Scene(Q.reshape(-1, 3), np.arange(3 * len(Q)).reshape(-1, 3), np.zeros((len(Q), 3)))
+
+
 def shade(sc, P, N, row, col, isl, size, reach=.30, n=40):
     """Soft corner darkening, looked up for every fourth texel and brought back smoothly."""
     k = np.nonzero((row % 2 == 0) & (col % 2 == 0))[0]; a = FK.corner(sc, P[k], N[k], reach, n); h = size // 2; im, w = np.zeros((h, h), F32), np.zeros((h, h), F32); im[row[k] // 2, col[k] // 2] = a; w[row[k] // 2, col[k] // 2] = 1; im, w = gaussian_filter(im, 1.1), gaussian_filter(w, 1.1); b = im / np.maximum(w, 1e-3)
@@ -131,7 +138,9 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
     for j, (_, i, p, b0) in enumerate(F.parts):
         w = np.nonzero(po == j)[0]
         if not len(w) or i >= len(parts): continue
-        tt = F.T[tri[w]] - b0; f = (lambda a: np.einsum('ij,ij...->i...', b[w], np.asarray(a)[tt])); Q = f(p.Q) if not isinstance(p.Q, dict) else {q: f(a) for q, a in p.Q.items()}; y = z[w]; R_ = []; N_ = Nf[y]; T_ = np.cross(N_, (.3, .5, .81)); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
+        tt = F.T[tri[w]] - b0; f = (lambda a: np.einsum('ij,ij...->i...', b[w], np.asarray(a)[tt])); Q = f(p.Q) if not isinstance(p.Q, dict) else {q: f(a) for q, a in p.Q.items()}; y = z[w]; R_ = []
+        if getattr(p, 'calm', None): k_ = np.asarray(p.calm(Q), F32)[:, None]; e = Nf[y] * (1 - k_) + A.N[y] * k_; Nf[y] = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)          # a band that is to lie flat: the rolls of the fine cloth are not drawn on it, only its ribs
+        N_ = Nf[y]; T_ = np.cross(N_, (.3, .5, .81)); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
         for e in ((-.25, -.25), (.25, -.25), (-.25, .25), (.25, .25)): J = (T_ * e[0] + np.cross(N_, T_) * e[1]) * px; q_ = dict(Q, P=Q['P'] + J) if isinstance(Q, dict) else Q + J if Q.shape[1] == 3 else Q; R_.append(p.colour(q_, X[y], N_))
         c[y], h[y], ro[y] = (sum(np.asarray(r[k], F32) for r in R_) / 4 for k in range(3)); floor[y] = getattr(p, 'floor', .16)
     tell('clothes painted')
@@ -140,7 +149,7 @@ def finish(name, parts, skins, tiles, rig, out, tris=11000, size=2048, limit=(90
         if t.height is not None: h[y] = t.height[r, q]
         ro[y] = t.rough[r, q] if t.rough is not None else (k.rough[TA[A.t[y]] - TA[OA == len(parts) + i].min()] * A.b[y]).sum(1)
         if t.normal is not None: m = t.normal[r, q]; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); m = m * (1 - t.soft) + A.N[y] * t.soft; m = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-9); Nf[y] = np.where(((m * A.N[y]).sum(1) < .2)[:, None], A.N[y], m)
-    nn = A.bump(Nf.astype(float), h.astype(float)); a = shade(F.scene, X + gx * 6e-4, Nf, A.row, A.col, A.isl, size); tell('corners'); a = np.clip(1 - ao * dark * (1 - np.clip(a * 1.05, 0, 1)), floor, 1); tint = a[:, None] ** np.where(warm[:, None], np.array([(.60, 1.03, 1.14)]), np.array([(.95, 1.0, 1.03)])); rgb = np.clip(c * tint, .002, .92); srgb = np.where(rgb < .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
+    nn = A.bump(Nf.astype(float), h.astype(float)); a = shade(open_(F, ('watch',)), X + gx * 6e-4, Nf, A.row, A.col, A.isl, size); tell('corners'); a = np.clip(1 - ao * dark * (1 - np.clip(a * 1.05, 0, 1)), floor, 1); tint = a[:, None] ** np.where(warm[:, None], np.array([(.60, 1.03, 1.14)]), np.array([(.95, 1.0, 1.03)])); rgb = np.clip(c * tint, .002, .92); srgb = np.where(rgb < .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
     ims = []; tn = A.tangent(nn)
     if calm: tn = jaw(A, tn, ow == len(parts) + next(i for i, k in enumerate(baked) if k.tile == 'head'), X, np.median(np.concatenate([k.V for k in skins if k.tile in ('teeth', 'mouth', 'tongue')]), 0))
     for v, s in ((srgb, 0), (tn * [.5, .5, 0] + [.5, .5, 1.0], 1)):

@@ -141,12 +141,10 @@ def band(H, w=45.0, at=66.0):
         return g, P, N, uv
     pe, _ = on(np.array([270.0]), 0.0, lip); px, pz = pe[0, 0], pe[0, 2]; z = lambda x, zz, nx, nz: (np.array([x, yf(296), zz]), unit(np.array([nx, 0, nz]))); end = [z(px + 7.5, pz - 1.6, .30, .95), z(px + 13, pz - 6.5, .66, .75), z(61.0, 102.4, .62, .78), z(63.2, 98.6, 1.0, .1), z(58.6, 92.8, .62, -.78)]          # over the edge of the eye opening and round the bar of the outrigger
     a0 = np.r_[np.linspace(0, at - 8, 8), at - 2.5, at, at + 2.5, at + 8]; a1 = np.r_[at - 26, at - 17, at - 8, at - 2.5, at, at + 2.5, at + 8, np.linspace(at + 20, 270, 14)]; g, *_ = cloth(a0, lip); m.merge(g.orient())
-    g, P, N, uv = cloth(a1, lip + 2.1, end, 3); m.merge(g.orient())
+    g, P, N, uv = cloth(a1, lip + 2.1, end, 3); g.P[:nv] -= N[0] * 1.95; m.merge(g.orient())          # the sewn end of the upper layer runs out on the lower one: a cut face there hung in the air wherever the strap is seen without a helmet (cards of the shop)
     # the lower layer in front of the slider shows only its two edges
     for s0, i0, i1 in ((-1, 0, 1), (1, -1, -2)):
         p0, n0 = on(a1[2:], np.full(len(a1) - 2, v[i0]), lip); p1, _ = on(a1[2:], np.full(len(a1) - 2, v[i1]), lip + 1.9); e = np.broadcast_to([0, float(s0), 0], p0.shape); g = Mesh(); u = np.stack([8 + a1[2:] * SCALE_S, np.full(len(a1) - 2, (top + bot) / 2 - v[i1] * SCALE_S)], 1) / A_; strips(g, [(p0, e, u, u[0]), (p1, e, u, u[0])], 'GOG', False, 'st'); m.merge(g.orient())
-    # cut end of the upper layer
-    q = P[0]; b = q - N[0] * (h + .1)[:, None]; g = Mesh(); e = np.broadcast_to(unit(P[0, 4] - P[1, 4]), q.shape); strips(g, [(b, e, uv[0], uv[0][0]), (q, e, uv[0], uv[0][0])], 'GOG', False, 'st'); m.merge(g.orient())
     # slider: frame with round edges, bent like the shell
     r = lambda hu, hv, c: round_poly([(-hu, -hv, c), (hu, -hv, c), (hu, hv, c), (-hu, hv, c)], c, step=.8); sample = lambda q, n=44: (lambda Q, L: np.stack([np.interp(np.linspace(0, L[-1], n + 1)[:-1], L, Q[:, i]) for i in (0, 1)], 1))(np.vstack([q, q[:1]]), np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1))])
     hv = w / 2; rows = []; ring_ = lambda hu, hv_, c, o, tl: rows.append((sample(r(hu, hv_, c)), o, tl)); ring_(10.5, hv + 3.6, 3.6, .3, 1.5); ring_(10.5, hv + 3.6, 3.6, 5.2, 1.2); ring_(9.6, hv + 2.7, 2.9, 6.1, .35); ring_(7.0, hv + 1.6, 1.2, 6.1, -.35); ring_(6.1, hv + .7, .7, 5.2, -1.2); ring_(6.1, hv + .7, .7, 2.4, -1.4); loops = []

@@ -94,7 +94,7 @@ void main() {
     #else
       mediump float reach = 0.10 * sin( vRim.x * 0.61 + vRim.y * 1.7 + 2.3 * sin( vRim.x * 0.27 - vRim.y ) ) + 0.06 * sin( vRim.x * 1.63 - vRim.y * 2.1 );      // tongues of very different length, elsewhere on the left than on the right: one even wave was a comb of dark teeth in the distance
     #endif
-    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + reach ) );
+    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * min( 0.7, 2.3 - 2.3 * vRim.w ) + reach ) );      // at the border itself nothing but the hillside: pale dust of the trail stood there against its dry grass, in a line drawn with a ruler
   #endif
   mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );
@@ -176,7 +176,7 @@ export class Street {
         const T = this.world.track, t = TILE[j.tile] || 4, p = this._part(ch, j.tile, false), n = Math.round((j.z1 - j.z0) / 0.9), y = (x) => T.street(x) + 0.006, a = x0 - j.w / 2, b = x0 + j.w / 2, ua = su(s0), ub = su(s0 + j.w / 2);
         for (let i = 0; i < n; i++) { const za = j.z0 + (j.z1 - j.z0) * i / n, zb = j.z0 + (j.z1 - j.z0) * (i + 1) / n; this._quad(p, [[a, y(a), zb], [b, y(b), zb], [b, y(b), za], [a, y(a), za]], [[zb / t, -j.v / t], [zb / t, -(j.v + j.w) / t], [za / t, -(j.v + j.w) / t], [za / t, -j.v / t]], [[ua, sv(zb)], [ub, sv(zb)], [ub, sv(za)], [ua, sv(za)]], 1); }
       }
-      const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = TILE[F.tile] || 2, h = F.h || 0;
+      const F = sec.front; if (!F || steep) continue; const z = F.z ?? P.front, e = F.edge || 0.24, d = F.deep ?? P.deep, ek = TILE[F.edgeTile] || 4, wk = F.size /* metres of one picture, when it is to be larger here */ || TILE[F.tile] || 2, h = F.h || 0;
       if (e > 0) this._quad(this._part(ch, F.edgeTile, false), [[x0, y0 + h - e, z], [x1, y1 + h - e, z], [x1, y1 + h, z], [x0, y0 + h, z]], [[s0 / ek, 0.004], [s1 / ek, 0.004], [s1 / ek, 0.004 + e / ek], [s0 / ek, 0.004 + e / ek]], [[S0, fv(e)], [S1, fv(e)], [S1, fv(0)], [S0, fv(0)]]);
       const zz = z - (F.inset ?? 0.05); this._quad(this._part(ch, F.tile, false, F.tint), [[x0, y0 - d, zz], [x1, y1 - d, zz], [x1, y1 + h - e, zz], [x0, y0 + h - e, zz]], [[x0 / wk, (y0 - d) / wk], [x1 / wk, (y1 - d) / wk], [x1 / wk, (y1 + h - e) / wk], [x0 / wk, (y0 + h - e) / wk]], [[S0, fv(d)], [S1, fv(d)], [S1, fv(e)], [S0, fv(e)]]);
       if (tide < y0 - 0.4 && d > 10 && F.tile === 'quay') this._weed(this._part(ch, F.tile, false, F.tint), tide, (x) => [x, zz + 0.008], x0, x1, (x, y) => [x / wk, y / wk], (x, y) => [su(s0 + (x - x0) * (s1 - s0) / (x1 - x0)), fv(Math.min(y0, y1) - y)], y0);

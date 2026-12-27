@@ -96,7 +96,7 @@ def write_glb(path, items, mats, scale=0.001, extra=None):
         for i in order_idx:
             F = me.F[M == i]; used, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 3)
             P, N, U, C, F = dedupe(me.P[used] * scale, me.N[used], me.UV[used], me.C[used], F)
-            N = N / np.linalg.norm(N, axis=1, keepdims=True)
+            l = np.linalg.norm(N, axis=1, keepdims=True); N = np.where(np.abs(l - 1) < 1e-6, N, N / l)          # what comes from a finished file stays bit for bit: its lighter version in simple.bin is found by that
             col = np.c_[np.clip(C * 255 + 0.5, 0, 255), np.full(len(C), 255)].astype(np.uint8)
             at = dict(POSITION=accessor(P.astype('<f4'), 5126, 'VEC3', 34962, minmax=True), NORMAL=accessor(N.astype('<f4'), 5126, 'VEC3', 34962),
                       TEXCOORD_0=accessor(U.astype('<f4'), 5126, 'VEC2', 34962), COLOR_0=accessor(col, 5121, 'VEC4', 34962, norm=True))

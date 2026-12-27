@@ -90,11 +90,13 @@ def _light(sc, look, P, N, NG, n_sun, n_sky, seed, sizes, near):
         pos, col = look.lamps; cols = getattr(look, 'cols', None)              # cols: a colour for each lamp
         for j_, q in enumerate(pos):
             if cols is not None: col = cols[j_]
-            v = q - o + r.normal(0, 0.05, (m, 3)).astype(np.float32); D = np.linalg.norm(v, axis=1); v /= D[:, None]; c = np.clip((v * N).sum(1), 0, 1) * ((v * NG).sum(1) > 0) / (math.pi * (D * D + 0.4)); f = np.nonzero(c > 1e-4)[0]
-            hit = sc.sc.run((o[f]).astype(np.float32), v[f].astype(np.float32), output=1) if len(f) else None
-            if hit is None: continue
-            free = (hit['primID'] < 0) | (hit['tfar'] > D[f] - 0.25); L[f] += col * (c[f] * free)[:, None]
-            if G is not None: _toward(G, f, col * (c[f] * free)[:, None], v[f], N[f])
+            size, rays = getattr(look, 'wide', None) or (0.05, 1)               # wide: how large the lamps are, and how many rays go to each. With one ray to a point the edge of a shadow comes out torn like paper
+            for _ in range(rays):
+                v = q - o + r.normal(0, size, (m, 3)).astype(np.float32); D = np.linalg.norm(v, axis=1); v /= D[:, None]; c = np.clip((v * N).sum(1), 0, 1) * ((v * NG).sum(1) > 0) / (math.pi * (D * D + 0.4)); f = np.nonzero(c > 1e-4)[0]
+                hit = sc.sc.run((o[f]).astype(np.float32), v[f].astype(np.float32), output=1) if len(f) else None
+                if hit is None: continue
+                free = (hit['primID'] < 0) | (hit['tfar'] > D[f] - 0.25); add = col * (c[f] * free / rays)[:, None]; L[f] += add
+                if G is not None: _toward(G, f, add, v[f], N[f])
     if sc.lights is not None: L += _own_lamps(sc, o, N, NG, r, G=G)
     return (sun, L, ao / k, back / k) if G is None else (sun, L, ao / k, back / k, G.reshape(m, 9))
 
