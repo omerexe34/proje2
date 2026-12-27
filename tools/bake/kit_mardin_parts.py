@@ -148,12 +148,12 @@ def ashlar(name, seed=0, size=0.52, course=0.29, age=0.5, pal=HONEY, joint=0.014
     return Mat(name, f, avg=avg * 0.92, rough=0.92, spec=0.2)
 
 
-def hewn(name, seed=0, age=0.4, pal=PALE, tint=1.0, joints=True, vary=0.22, worn=1.0):
-    """Single dressed pieces: arch stones, sills, posts, steps. One tone per face (rnd); joints: a fine dark line where uv leaves 0..1. worn: share of the pits and of the lichen."""
+def hewn(name, seed=0, age=0.4, pal=PALE, tint=1.0, joints=True, vary=0.22, worn=1.0, rough=1.0):
+    """Single dressed pieces: arch stones, sills, posts, steps. One tone per face (rnd); joints: a fine dark line where uv leaves 0..1. worn: share of the pits and of the lichen; rough: of the uneven skin (low sun along it drew speckles)."""
     P = np.array([lin(x) for x in pal]); avg = P.mean(0)
 
     def f(q):
-        s = seed * 43 + 11; r = q.rnd; r2 = rand((r * 99991).astype(int), seed=s); n = q.fbm(8, 4, 0.62, s + 1); fine = q.fbm(48, 3, 0.6, s + 2); mid = q.fbm(1.6, 3, 0.6, s + 3); c = sc(P[(r * len(P) * 0.9999).astype(int)], (1 - vary / 2 + vary * r2) * (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); f1, _, r4, _ = cells(q.P, 0.040, 0.95, s + 4); pit = step(f1, 0.012 * r4, 0.005 * r4) * step(mid, 0.52, 0.66) * worn; c = sc(c, 1 - 0.40 * pit); h = (n - 0.5) * 0.008 + fine * 0.0014 - pit * 0.006
+        s = seed * 43 + 11; r = q.rnd; r2 = rand((r * 99991).astype(int), seed=s); n = q.fbm(8, 4, 0.62, s + 1); fine = q.fbm(48, 3, 0.6, s + 2); mid = q.fbm(1.6, 3, 0.6, s + 3); c = sc(P[(r * len(P) * 0.9999).astype(int)], (1 - vary / 2 + vary * r2) * (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); f1, _, r4, _ = cells(q.P, 0.040, 0.95, s + 4); pit = step(f1, 0.012 * r4, 0.005 * r4) * step(mid, 0.52, 0.66) * worn; c = sc(c, 1 - 0.40 * pit); h = ((n - 0.5) * 0.008 + fine * 0.0014 - pit * 0.006) * rough
         if joints: e = np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]); has = np.abs(q.uv[:, 0]) + np.abs(q.uv[:, 1]) > 0; k = np.where(has, step(e, 0.055, 0.015), 0); c = sc(c, 1 - 0.55 * k); h = h - 0.006 * k
         top = step(q.NG[:, 2], 0.55, 0.85); a, m2 = q.fbm(1.9, 4, 0.6, s + 5), q.fbm(11, 3, 0.6, s + 6); c = c * mix(1.0, C('#a4977f'), top * step(a + 0.4 * (m2 - 0.5), 0.45, 0.72) * (0.35 + 0.6 * age)); f2, _, r5, _ = cells(q.P, 0.060, 0.9, s + 7); c = mix(c, C('#c79a4e') * 0.9, top * step(f2, 0.018 * r5, 0.010 * r5) * step(a, 0.52, 0.64) * 0.55 * worn)      # what lies open to the sky: a grey skin and ochre lichen
         c, dd = patina(q, c, age, s); c = mix(c, sat(c, 0.9, 1.25), q.edge * 0.6); return dict(c=c, h=h, paint=tint * (1 - 0.25 * dd), rough=0.9)
