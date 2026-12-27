@@ -420,6 +420,7 @@ def swap(names=os.environ.get('PARTS', 'gloves').split(','), path=OUT):
         if k == 'arms': log('taken out of Body:', bare(g), 'triangles'); p.get('extras') and next(m for m in g.j['meshes'] if m['name'] == 'Arms').update(extras=p['extras'])      # says that the bony elbow is in the net already (skin_again)
     if 'gloves' in names: import rider_a_glove as GL; GL.place(g, J, get('part_gloves')['empties'])      # the middle of the grip belongs to the shape of the fist
     if 'gloves' in names: log('arm outside the cuff before and after, mm', GL.seat(g, sys.modules[__name__], J, F, get('part_gloves')['left']))      # moves only the glove
+    if 'trousers' in names: import rider_a_hem as HM; log('leg openings closed with', HM.close(g), 'triangles')
     if 'shoes' in names: import rider_a_sneaker as SN; SN.clean(g)
     if {'shoes', 'trousers'} & set(names) and any(m['name'] == 'Shoes' for m in g.j['meshes']): import rider_a_sneaker as SN; log('socks were outside the trousers by mm', SN.tuck(g)); SN.pack(g)
     os.makedirs(os.path.dirname(path), exist_ok=True); log(path, tidy(g).save(path))
