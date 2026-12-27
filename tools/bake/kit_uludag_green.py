@@ -109,7 +109,7 @@ def bough(seed, L=2.2, W=1.5, px=520, pal=FIR, step_=0.095, sub=True, fresh=0.10
 
 def frond(seed, L=0.95, W=0.40, px=420):
     """Fern leaf: pairs of feathers, each with small lobes."""
-    p = Paint(W, L, px, seed); r = p.r; A, B2, Y = rgb('#35642a'), rgb('#6f983e'), rgb('#94b050'); stem = path(r, 0, 0, r.normal(0, 3), L * .97, r.normal(0, 8), 8, 1.0); S_ = np.array(stem); n = 21; tone = r.uniform(.15, .75)
+    p = Paint(W, L, px, seed); r = p.r; A, B2, Y = rgb('#35642a'), rgb('#6f983e'), rgb('#94b050'); stem = path(r, 0, 0, r.normal(0, 3), L * .97, r.normal(0, 8), 8, 1.0); S_ = np.array(stem); n = 21; tone = r.uniform(.15, .75); hand = 1 if seed % 2 else -1      # (hand: which half lies in the light; that and the dark root are still to be seen when the leaflets are smaller than a pixel)
     for i in range(8): p.line(stem[i], stem[i + 1], .009 * (1 - i / 10), col(rgb('#8a9a50')), 200)
     for i in range(n):
         t = .14 + .85 * i / (n - 1); q = np.array([np.interp(t * 8, np.arange(9), S_[:, 0]), np.interp(t * 8, np.arange(9), S_[:, 1])]); l = (W / 2 - .02) * min(1, (t - .06) / .22) ** .6 * (1 - t) ** .62 * 1.28 + .008
@@ -117,16 +117,16 @@ def frond(seed, L=0.95, W=0.40, px=420):
             a = math.radians(sg * (72 - 26 * t) + r.normal(0, 3)); d = np.array([math.sin(a), math.cos(a)]); u = np.array([d[1], -d[0]]); m = max(3, int(l / .0125)); c0 = blend(blend(A, B2, tone + r.uniform(-.2, .2)), Y, max(0, t - .75) * 2); w = .017 * (.6 + .4 * (1 - t))
             for j in range(m):
                 f = (j + .5) / m; e = q + d * l * f; ww = w * (1.15 - f) + .003
-                for s2 in (-1, 1): b = r.uniform(.86, 1.12) * (1.06 if s2 * sg < 0 else .88); tip = e + u * s2 * ww + d * ww * .75; p.poly([e - d * l / m * .55, e - d * l / m * .35 + u * s2 * ww * .8, tip, e + d * l / m * .55], col(c0, b), 120 + 60 * (s2 * sg < 0))
-            p.line(q, q + d * l, .0022, col(blend(c0, Y, .4), 1.05), 220)
+                for s2 in (-1, 1): b = r.uniform(.86, 1.12) * (1.06 if s2 * sg < 0 else .88) * (1.12 if sg == hand else .74) * (.68 + .44 * t); tip = e + u * s2 * ww + d * ww * .75; p.poly([e - d * l / m * .55, e - d * l / m * .35 + u * s2 * ww * .8, tip, e + d * l / m * .55], col(c0, b), 120 + 60 * (s2 * sg < 0))
+            p.line(q, q + d * l, .0022, col(blend(c0, Y, .4), 1.05 if sg == hand else .74), 220)
     return p.done(.02, 1.1)
 
 
-def blade(p, x, y, ang, L, w, c0, c1, bend, br=1.0, z=128):
-    """Grass blade: tapered, bent, brighter towards the tip."""
-    P = path(p.r, x, y, ang, L, bend, 5, 1.5)
+def blade(p, x, y, ang, L, w, c0, c1, bend, br=1.0, z=128, dark=0.0):
+    """Grass blade: tapered, bent, brighter towards the tip. dark: how much light is missing between the roots."""
+    P = path(p.r, x, y, ang, L, bend, 5, 1.5); fade = p.r.uniform(1.4, 3.4) if dark else 1
     for i in range(5):
-        d = P[i + 1] - P[i]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); a, b = w * (1 - (i / 5) ** 1.6), w * (1 - ((i + 1) / 5) ** 1.6) + .0004; c = blend(c0, c1, (i + .5) / 5); p.poly([P[i] - u * a, P[i], P[i + 1], P[i + 1] - u * b], col(c, br * 1.07), z); p.poly([P[i], P[i] + u * a, P[i + 1] + u * b, P[i + 1]], col(c, br * .90), z)
+        d = P[i + 1] - P[i]; d = d / np.linalg.norm(d); u = np.array([d[1], -d[0]]); a, b = w * (1 - (i / 5) ** 1.6), w * (1 - ((i + 1) / 5) ** 1.6) + .0004; c = blend(c0, c1, (i + .5) / 5) * (1 - dark * max(0., 1 - i / fade)); p.poly([P[i] - u * a, P[i], P[i + 1], P[i + 1] - u * b], col(c, br * 1.07), z); p.poly([P[i], P[i] + u * a, P[i + 1] + u * b, P[i + 1]], col(c, br * .88), z)
     return P
 
 
@@ -138,7 +138,7 @@ def tuft(seed, W=0.62, H=0.46, px=360, n=70, flowers=None, ears=3, tall=1.0):
     p = Paint(W, H, px, seed); r = p.r
     for ly, br in ((0, .52), (1, .78), (2, 1.0)):
         for i in range(n // 3 + 4 * (ly == 0)):
-            x = r.normal(0, W * .13); a = x / W * 95 + r.normal(0, 13); l = H * r.uniform(.45, .88) * tall * (1 - .25 * abs(x) / W * 2); c0, c1 = (rgb(q) for q in GRASS[r.choice(4, p=(.36, .3, .26, .08))]); a = np.clip(a, -52, 52); l = min(l, (W / 2 - .02 - abs(x)) / max(.12, abs(math.sin(math.radians(a * 1.35))))); blade(p, x, 0, a, l, r.uniform(.0030, .0052), c0, c1, a * r.uniform(.3, .9), br * r.uniform(.88, 1.12), 60 + 60 * ly)
+            t = float(np.clip(r.normal(0, .46), -1, 1)); x = t * W * .115; y = .030 * abs(t) ** 1.6 + r.uniform(0, .016); a = t * 56 + r.normal(0, 12); l = H * r.uniform(.45, .88) * tall * (1 - .16 * abs(t)); c0, c1 = (rgb(q) for q in GRASS[r.choice(4, p=(.36, .3, .26, .08))]); a = np.clip(a, -52, 52); l = min(l, (W / 2 - .02 - abs(x)) / max(.12, abs(math.sin(math.radians(a * 1.35))))); blade(p, x, y, a, l, r.uniform(.0028, .0048), c0, c1, a * r.uniform(.2, .7), br * r.uniform(.88, 1.12), 60 + 60 * ly, .56)
     for i in range(ears):
         x = r.normal(0, W * .08); P = blade(p, x, 0, x / W * 60 + r.normal(0, 7), H * r.uniform(.82, .95), .0014, rgb('#8fa04e'), rgb('#cdbb7c'), r.normal(0, 12), 1.0, 200)
         for j in range(9): q = P[5] + (P[4] - P[5]) * j / 9 * .8; s2 = 1 if j % 2 else -1; p.line(q, q + np.array([s2 * .006, .010]), .0035, col(rgb('#d8c88c'), r.uniform(.85, 1.1)), 210)
@@ -150,7 +150,7 @@ def bloom(p, kind, cols, n):
     """Flowers above the grass: 'butter' (yellow cups), 'daisy', 'bell' (hanging bells), 'thistle'."""
     r = p.r; W, H = p.W, p.H
     for i in range(n):
-        x = r.normal(0, W * .15); a = np.clip(x / W * 70 + r.normal(0, 9), -34, 34); L = H * r.uniform(.55, .90); P = blade(p, x * .5, 0, a, L, .0016, rgb('#6d9440'), rgb('#8fb258'), r.normal(0, 12), 1.0, 210); e = P[5]; e = np.clip(e, (-W / 2 + .035, 0), (W / 2 - .035, H - .035)); b = r.uniform(.88, 1.1); c = rgb(cols[r.integers(len(cols))])
+        x = r.normal(0, W * .15); a = np.clip(x / W * 70 + r.normal(0, 9), -34, 34); L = H * r.uniform(.55, .90); P = blade(p, x * .5, r.uniform(0, .012), a, L, .0021, rgb('#6d9440'), rgb('#8fb258'), r.normal(0, 12), 1.0, 210, .5); e = P[5]; e = np.clip(e, (-W / 2 + .035, 0), (W / 2 - .035, H - .035)); b = r.uniform(.88, 1.1); c = rgb(cols[r.integers(len(cols))])
         if kind == 'butter':
             R = r.uniform(.013, .019)
             for k in range(6): t = k * TAU / 6 + r.random(); d = np.array([math.cos(t), math.sin(t) * .72]); u = np.array([-d[1], d[0]]); p.poly([e, e + d * R * .75 + u * R * .55, e + d * R * 1.2, e + d * R * .75 - u * R * .55], col(c, b * r.uniform(.88, 1.08)), 235)
@@ -246,7 +246,7 @@ def bake_cards(plants, look, w, h, groups, ground=None, n_sun=9, n_sky=18, wood=
     for q in ((.62, .19, .19), (.19, .62, .19), (.19, .19, .62)): q = np.array(q); P_.append(np.einsum('ijk,j->ik', allm.V[allm.tri[tr]], q)); a = np.einsum('ijk,j->ik', allm.cn[tr], q); N_.append(a / np.linalg.norm(a, axis=1, keepdims=True)); G_.append(allm.fn[tr]); own.append(gid[tr]); W_.append(np.einsum('ijk,j->ik', allm.uv[tr], q))
     P_, N_, G_, own, W_ = (np.concatenate(a) for a in (P_, N_, G_, own, W_)); G_ = np.where(((G_ * N_).sum(1) < 0)[:, None], -G_, G_); sun, amb, *_ = light(sc_, look, P_, N_, G_, 8, 20, np.full(len(P_), .08), .45, 3); L = look.dir; e = look.sun.mean() / math.pi * np.clip(N_ @ L, 0, 1) * sun; I = np.sqrt((e + amb.mean(1)) * look.exposure); cnt = np.bincount(own, minlength=N).clip(1); av = lambda x: np.bincount(own, x, N) / cnt; mean = av(I); warm = av(e / (e + amb.mean(1) + 1e-3)); d = I - mean[own]; gv = av(d * (W_[:, 1] - .5)); gu = av(d * (W_[:, 0] % 2 - .5)); z = np.array([full[p].V[:, 2].max() for p in range(n)]); sd = mean.std() + 1e-3; F = np.column_stack([mean / sd, warm * 1.5, gv / (gv.std() + 1e-4) * .5, np.abs(gu) / (gu.std() + 1e-4) * .5]); canon = gu < 0; dim = np.zeros(N); hf = np.array([bool(c.get('half')) for c in cards]); canon[hf] = True; F[hf, 3] = gu[hf] / (gu[hf].std() + 1e-4) * .5 if hf.any() else 0      # (halves of boughs have their stem on the left edge: never mirrored)
     for g in np.unique(cg):                                                    # hardly lit strips take the picture of a somewhat brighter one: no black holes between the leaves
-        q = cg == g; lo_ = np.median(mean[q]) * (.45 if g in ('big', 'small', 'young', 'under', 'top', 'side', 'twigs', 'hang', 'spire', 'fresh', 'fhang', 'fspire') else .30 if g in ('inner', 'shade', 'core') else .50 if g in ('leaf', 'low') else .68); dim[q] = np.maximum(0, lo_ - mean[q]); F[q, 0] = np.maximum(mean[q], lo_) / sd
+        q = cg == g; lo_ = np.median(mean[q]) * (.45 if g in ('big', 'small', 'young', 'under', 'top', 'side', 'twigs', 'hang', 'spire', 'fresh', 'fhang', 'fspire') else .30 if g in ('inner', 'shade', 'core') else .50 if g in ('leaf', 'low', 'fern', 'mat') else .68); dim[q] = np.maximum(0, lo_ - mean[q]); F[q, 0] = np.maximum(mean[q], lo_) / sd
     F = np.column_stack([F, np.zeros(N)]); r = np.random.default_rng(5); rep = np.full(N, -1); del z
     for g in np.unique(cg):                                                    # sort the strips of each group by light
         ids = np.nonzero(cg == g)[0]; k = max(1, min(len(ids), int(groups.get(g, 16)))); X = F[ids]; c = X[r.choice(len(ids), k, False)]

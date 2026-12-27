@@ -72,6 +72,26 @@ def twig_grape(seed):
     return s.done()
 
 
+def twig_boug(seed):
+    """Bougainvillea: arching shoots full of papery bracts, always three round a tiny cream flower, small green leaves between and behind them. Card 0.46 x 0.46 m."""
+    s = Spray(0.46, 0.46, 420, seed); r = s.r; G = ('#47702c', '#93b352'); B_ = (('#b01f68', '#e2559c'), ('#c92f7e', '#ee86b8'), ('#9a1a5a', '#cf3f88')); n = 0
+    for i in range(260):
+        x, y = r.uniform(-.19, .19), r.uniform(0.0, 0.38); n += s.leaf(x, y, math.degrees(math.atan2(x, y - 0.10)) + r.normal(0, 38), r.uniform(0.045, 0.065), 'laurel', *G, 0.50, r.uniform(0.7, 1.0), vein=0.25)
+        if n > 34: break
+    for ly, br, m in ((0, 0.58, 8), (1, 1.0, 9)):
+        for k in range(m):
+            a0 = -74 + 148 * (k + r.uniform(0.2, 0.8)) / m; L = r.uniform(0.24, 0.40); t = math.radians(a0); pts = [np.array([r.uniform(-.05, .05), r.uniform(0.0, 0.10)])]; N = 9
+            for i in range(N): t += math.radians(r.normal(0, 6) + 3.0 * np.sign(a0)); pts.append(pts[-1] + L / N * np.array([math.sin(t), math.cos(t)]))
+            s.twig(pts, 0.0026, 0.0012, '#7a5a40')
+            for i in range(1, N + 1):
+                d = pts[i] - pts[i - 1]; g = math.degrees(math.atan2(d[0], d[1])); full = r.random() < 0.40 + 0.55 * i / N
+                if not full or r.random() < 0.22: s.leaf(*pts[i], g + r.choice([-1, 1]) * r.uniform(30, 70), r.uniform(0.042, 0.060), 'laurel', *G, br * r.uniform(0.85, 1.15), r.uniform(0.7, 1.0), vein=0.3)
+                if full:
+                    c = pts[i] + r.normal(0, 0.010, 2); q = r.uniform(0, 120); z = r.uniform(0.027, 0.036); w = br * r.uniform(0.82, 1.16); col = B_[int(r.choice(3, p=(0.5, 0.3, 0.2)))]
+                    if abs(c[0]) < 0.192 and 0.036 < c[1] < 0.42: [s.leaf(c[0], c[1], q + 120 * j, z, 'petal', *col, w * r.uniform(0.9, 1.1), r.uniform(0.75, 1.0), 0.20, 0.0, vein=0) for j in range(3)]; s.dot(c[0], c[1], 0.0036, '#f6ecc8', '#e2b9a0', w)
+    return s.done()
+
+
 def olive_tree():
     """Old olive tree with a twisted double trunk in a ring of stone; silver-green crown in several clouds with sky between them."""
     b = GB('olive_tree', 61); k = K(61, 'old', age=0.6); bk = bark('bark_olive', seed=1); r = b.r; stone_ring(b, 0.74, 1.04, 0.46, 11, k.trim, k.smooth, 3)
@@ -166,9 +186,50 @@ FLOWERS = (('red', '#b81c18', '#f0432e'), ('pink', '#d8407c', '#f8a4c0'), ('salm
 _mt = {}
 
 
+def climbing(b, pts, kind, wide, start, seed, grapes, **_):
+    """Leaves of a plant that climbs along the way pts on a wall (its street side is -y): a dark layer close to the wall, sprays above it that overlap downwards like tiles, sides that end in single shoots of different length, tendrils
+    that hang from every level stretch; now and then a gap in which one sees the wall and the stems. Vine with bunches of grapes, or bougainvillea."""
+    M = mats_(); g = 'grape' if kind == 'grape' else 'boug'; tw = M[g]; r = np.random.default_rng(seed * 7 + 11); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t, L, P[:, i]) for i in range(3)]); T0, T1 = start * L[-1], L[-1]; o = np.array([0, -1.0, 0]); wob = r.uniform(0, 6.28, 4)
+    side = lambda t: _un(np.cross(_un(at(min(T1, t + 0.10)) - at(max(0, t - 0.10))), o)); half = lambda t, sg: wide * (0.62 + 0.42 * math.sin(2.3 * t + wob[0] + sg) + 0.26 * math.sin(5.1 * t + wob[1] + 2 * sg)) * min(1.0, 0.35 + (t - T0) / 0.6, 0.35 + (T1 - t) / 0.5); size = lambda z: (0.40 if g == 'boug' else 0.44) * (1 + 0.10 * min(4.0, max(0.0, z - 1.5))); wd = 0.10 if g == 'boug' else 0.14; t = T0
+    while t < T1:                                                              # close to the wall
+        c = at(t); s = size(c[2]) * r.uniform(0.9, 1.1); e = side(t)
+        for sg in (-1, 1): h = half(t, sg); d = e * sg * 0.75 + np.array([0, 0, r.uniform(-0.9, 0.3)]); b.card(c + e * sg * 0.10 * wide + o * 0.05 - _un(d) * 0.06, d, o + r.normal(0, 0.16, 3), s, max(0.24, min(s, h + 0.18)), tw, g, out=o + (0, 0, 0.5), bend=0.05, seg=1, wind=wd * 0.4)
+        t += s * 0.62
+    t = T0 + 0.05
+    while t < T1:                                                              # sprays that stand out from it
+        c = at(t); s = size(c[2]); e = side(t)
+        for x in (r.uniform(-0.95, -0.35), r.uniform(-0.35, 0.35), r.uniform(0.35, 0.95)):
+            h = half(t, 1 if x > 0 else -1); q = s * r.uniform(0.78, 1.12); d = np.array([0, 0, -1.0]) * r.uniform(0.5, 1.0) + e * (0.95 * x + r.normal(0, 0.25)) + o * r.uniform(0.10, 0.50); up = np.array([0, 0, 0.55]); b.card(c + e * x * h + o * (0.07 + 0.10 * (1 - x * x)) + np.array([0, 0, 0.42 * q]) + r.normal(0, 0.03, 3), d, o + up + np.array([-0.45, 0, 0]) + r.normal(0, 0.22, 3), q, q, tw, g, out=o + up + np.array([-0.3, 0, 0]), bend=-0.14, seg=2, wind=wd)
+        t += s * 0.46
+    t = T0 + 0.15
+    while t < T1:                                                              # single shoots over the edge
+        c = at(t); e = side(t); sg = 1 if r.random() < 0.5 else -1; h = half(t, sg); q = size(c[2]) * r.uniform(0.55, 0.85); d = e * sg + np.array([0, 0, r.uniform(-0.5, 0.75)]) + o * r.uniform(0.0, 0.5); b.card(c + e * sg * h * 0.80 + o * r.uniform(0.04, 0.14), d, o + np.array([-0.4, 0, 0.3]) + r.normal(0, 0.2, 3), q * 0.8, q, tw, g, out=o + (0, 0, 0.6), bend=r.uniform(-0.1, 0.25), seg=1, wind=wd * 1.3); t += r.uniform(0.22, 0.60)
+    t = T0 + 0.2
+    while t < T1:                                                              # hanging tendrils where the plant runs level
+        c = at(t); e = side(t)
+        if abs(e[2]) > 0.75:
+            n = int(r.integers(2, 5)) if g == 'grape' else int(r.integers(1, 3)); w = r.uniform(0, 6.28)
+            for j in range(n): q = size(2.0) * (0.80 - 0.13 * j); b.card(c + np.array([0.05 * math.sin(1.9 * j + w), 0, -0.10 - 0.20 * j]) + o * (0.12 + 0.03 * math.cos(1.7 * j + w)), (r.normal(0, 0.25), -0.05, -1), o + np.array([-0.55, 0, 0.3]), q * 0.8, q, tw, g, out=o + np.array([-0.4, 0, 0.5]), bend=-0.10, seg=1, wind=wd * 1.6)
+        t += r.uniform(0.35, 0.80)
+    for i in range(grapes):                                                    # ripe bunches that hang free in front of the leaves
+        t = T0 + (T1 - T0) * (0.30 + 0.68 * (i + 0.5 * r.random()) / grapes); c = at(t) + side(t) * r.uniform(-0.4, 0.4) * wide + o * (0.24 + 0.05 * r.random()) + np.array([0, 0, -0.06 - 0.10 * r.random()]); s = r.uniform(1.15, 1.45); k = int(r.integers(6))
+        for n in (np.array([-0.55, -0.85, 0.12]), np.array([0.85, -0.55, 0.12])): b.card(c, (0, 0, 1), n, 0.17 * s, 0.27 * s, M['bunch'], 'bunch', out=(-0.5, -0.8, 0.35), seg=1, wind=0.14, pic=k, hang=True)
+
+
+def _un(v): v = np.asarray(v, float); return v / (np.linalg.norm(v) + 1e-9)
+
+
+def climber(house, build):
+    """The model <house>_leaf: all climbing plants of a house, in the place of the house."""
+    b = GB(house + '_leaf', 93)
+    for c in build().climb:
+        with b.at(m=c['M']): climbing(b, **{k: v for k, v in c.items() if k != 'M'})
+    b.extras = dict(kind='prop'); return b
+
+
 def mats_():
     """The materials of all pots and arbours: made once, so that every model of the set uses the same pictures."""
-    if not _mt: _mt.update(gera=twigs('m_gera', [Q.twig_geranium(700 + i) for i in range(7)], soft=0.45, rough=0.50, spec=0.28), herb=twigs('m_herb', [twig_herb(660 + i) for i in range(6)], soft=0.45, rough=0.42, spec=0.35), bunch=twigs('m_bunch', [grape_bunch(680 + i) for i in range(6)], soft=0.30, rough=0.35, spec=0.45), grape=twigs('m_grape', [twig_grape(640 + i) for i in range(7)], soft=0.55, rough=0.5, spec=0.25), dk=deep('m_pot_deep', '#33561f', '#5f8a34', 0.035), **{'um_' + n: twigs('m_um_' + n, [Q.umbel(20 + 7 * j + len(n), a, c) for j in range(3)], soft=0.42, rough=0.55, spec=0.20) for n, a, c in FLOWERS[:3]})
+    if not _mt: _mt.update(gera=twigs('m_gera', [Q.twig_geranium(700 + i) for i in range(7)], soft=0.45, rough=0.50, spec=0.28), herb=twigs('m_herb', [twig_herb(660 + i) for i in range(6)], soft=0.45, rough=0.42, spec=0.35), bunch=twigs('m_bunch', [grape_bunch(680 + i) for i in range(6)], soft=0.30, rough=0.35, spec=0.45), grape=twigs('m_grape', [twig_grape(640 + i) for i in range(7)], soft=0.55, rough=0.5, spec=0.25), boug=twigs('m_boug', [twig_boug(720 + i) for i in range(6)], soft=0.50, rough=0.55, spec=0.18), dk=deep('m_pot_deep', '#33561f', '#5f8a34', 0.035), **{'um_' + n: twigs('m_um_' + n, [Q.umbel(20 + 7 * j + len(n), a, c) for j in range(3)], soft=0.42, rough=0.55, spec=0.20) for n, a, c in FLOWERS[:3]})
     return _mt
 
 
@@ -234,21 +295,24 @@ def pot_under(seed):
 
 def shade_of(b):
     """The leaves that will stand on a finished builder, as meshes: they shade it while it is baked."""
-    if not any(getattr(b, n, None) for n in ('green', 'vine', 'vine_as')): return []
+    if not any(getattr(b, n, None) for n in ('green', 'vine', 'vine_as', 'climb')): return []
     g = GB(b.name + '_leaves', 91); [pot_green(g, p, r, kind, color, i) for i, (p, r, kind, color) in enumerate(getattr(b, 'green', None) or ())]
     if getattr(b, 'vine', None): vine_green(g, *b.vine)
+    for c in getattr(b, 'climb', None) or ():
+        with g.at(m=c['M']): climbing(g, **{k: v for k, v in c.items() if k != 'M'})
     if not getattr(b, 'vine_as', None): return [g.mesh()]
     x, y, z, s, vine = b.vine_as; v = GB(b.name + '_vine', 92); vine_green(v, *vine); v = v.mesh(); v.V = v.V * s + np.array([x, y, z]); return [g.mesh(), v] if getattr(b, 'green', None) else [v]
 
 
-GROUPS = dict(olive=26, nar=24, grape=28, gera=16, herb=9, um_red=5, um_pink=5, bunch=8)
-DENSE = dict(grape=1.70, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
-BUDGET = dict(olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, vine_roof=1150, flower_red=90, flower_pink=90, flower_herb=80)
+GROUPS = dict(olive=26, nar=24, boug=14, grape=30, gera=16, herb=9, um_red=5, um_pink=5, bunch=8)
+DENSE = dict(grape=1.70, boug=1.55, gera=1.75, herb=1.6, um_red=2.1, um_pink=2.1, bunch=1.8)          # what hangs beside the rider's head is sharper than the crown of a tree
+BUDGET = dict(house_round_leaf=400, house_stair_leaf=760, house_iwan_leaf=300, house_blue_leaf=780, garden_wall_leaf=260, olive_tree=3300, pomegranate_tree=2640, vine_pergola=3000, vine_roof=1150, flower_red=90, flower_pink=90, flower_herb=80)
 TREES = dict(olive_tree=olive_tree, pomegranate_tree=pomegranate_tree, vine_pergola=vine_pergola)
 
 
-def bake_trees(look, w, h, terrace, **o):
-    """terrace: builder of the terrace over which the vine hangs."""
+def bake_trees(look, w, h, terrace, houses=None, **o):
+    """terrace: builder of the terrace over which the vine hangs; houses: name -> builder of the houses with climbing plants."""
     Q.P.Now.look = look; P = [f() for f in TREES.values()]; G = [None] * len(P)
     for i, n in enumerate(LEAVES): P.append(leaves(n, terrace)); m = terrace().mesh() if n == 'vine_roof' else pot_under(i); G.append(Q.K._shift(m, np.array([(len(P) - 1) * 44.0, 0, 0])))
+    for n, f in (houses or {}).items(): P.append(climber(n, f)); G.append(Q.K._shift(f().mesh(), np.array([(len(P) - 1) * 44.0, 0, 0])))
     return Q.bake_green(P, look, w, h, GROUPS, BUDGET, ground=G, bare=('olive_tree', 'pomegranate_tree'), dense=DENSE, gloss=0, **o)
