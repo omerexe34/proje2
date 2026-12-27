@@ -60,6 +60,7 @@ case $what in
   mend) bash tools/bake/mend_$id.sh 2>&1 | tee tmp/made/mend_$id.txt; [ -z "$1" ] || { node tools/kits.mjs > /dev/null; for t in ${1//,/ }; do bash tools/make.sh ride $t "${@:2}"; done; bash tools/make.sh lods $1 show=12; };;      # mend liman [liman,tersane 217,454 medium 2]: repairs of the finished kit without a new bake, then rides with it
   replate) $BAKE_PY -W ignore tools/bake/replate.py assets/models/kit_$id.glb look=tmp/made "$@";;      # replate liman: the tread plates of the steel ramps (tools/bake/tread.py) painted anew in the finished kit
   unfight) $BAKE_PY -W ignore tools/bake/unfight.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # unfight galata [models=a,b]: … and lifts the smaller of two such faces by a millimetre (then simple anew)
+  blackover) $BAKE_PY -W ignore tools/bake/blackover.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # blackover balat galata: dark faces lying above lit ones (black patches on a roof)
   flicker) $BAKE_PY -W ignore tools/bake/flicker.py $(for k in $id "$@"; do case $k in *=*) echo $k;; *) echo kit_$k;; esac; done);;      # flicker balat galata min=100: which of them show two different pictures there
   menu) node tools/heroes.mjs only=$id "$@";;
   spots) node tools/heroes.mjs try=$id "$@"; cp tmp/hero/* tmp/made/;;

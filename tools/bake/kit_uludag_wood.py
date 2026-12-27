@@ -397,7 +397,7 @@ def shake(name='mt_shake', k=3.2):
 
 def roofed(b, x0, x1, z, name, seed, d=.36, rise=.20, rows=3, per=24):
     """Roof of split shingles over a gate: three courses on each side, every shingle a wedge with its own width, thickness and length, dark gaps between them, the lower edge uneven. The pattern comes back after `per` shingles; those that come back
-    use the picture of the first one (b.twin: {face: (key, number of the face)}, kit_uludag.py), so that the picture has room for sharp wood."""
+    use the picture of the first one (b.twin: {face: (key, number of the face)}, kit_uludag.py), so that the picture has room for sharp wood. After the bake: tools/bake/shingles.py, else the roof is black from afar."""
     w = dens(P.timber('gate_eave', '#6f4f33', .4, 172), .6); m = shake(); dk = P.plain('gate_under', '#2b2018', .95, .1); r = np.random.default_rng(1720); S_ = math.hypot(d, rise); period = (x1 - x0) / 2; b.twin = getattr(b, 'twin', {})
     for s in (-1, 1):
         q = [(x0, s * d, z), (x1, s * d, z), (x1, 0, z + rise), (x0, 0, z + rise)]; b.face(q if s < 0 else q[::-1], dk, None, .5); e = [(x0, s * d, z - .045), (x1, s * d, z - .045), (x1, s * d, z), (x0, s * d, z)]; b.face(e if s < 0 else e[::-1], w, None, .5); u = [(p[0], p[1], p[2] - .045) for p in q]; b.face(u[::-1] if s < 0 else u, w, None, .5); g = [(x0, s * d, z - .045), (x0, s * d, z), (x0, 0, z + rise), (x0, 0, z + rise - .045)]; b.face(g[::-1] if s > 0 else g, w, None, .5); g = [(x1, *p[1:]) for p in g]; b.face(g if s > 0 else g[::-1], w, None, .5)

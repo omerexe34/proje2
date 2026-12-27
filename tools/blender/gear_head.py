@@ -67,11 +67,15 @@ def build(name, quick):
     t = time.time()
     if name in shells.ALL and name[7:] in forms.DESIGN:            # new forms (gear_head_forms.py); the others still come from gear_head_shells.py
         from gear_head_make import Made, band, shade
-        h = Made(name[7:], quick); s = band(h.H); s.C = s.C * (.3 + .7 * shade(s, (h.mesh,)))[:, None]
+        h = Made(name[7:], quick); s = band(h.H)
+        if h.H.KIND == 2: import gear_head_fit as fit; fit.helmet(h.H, h.mesh); fit.strap(h.H, s)
+        s.C = s.C * (.3 + .7 * shade(s, (h.mesh,)))[:, None]
         r = [(name, h.mesh, h.mats()), (STRAP(name), s, {})]
     elif name.startswith('strap_') and name[6:] in forms.DESIGN:   # the strap alone, in the shade of the helmet that is there already
         from gear_head_make import band, shade
-        h = 'helmet_' + name[6:]; me = load([h])[0][h]; s = band(forms.load(name[6:])); s.C = s.C * (.3 + .7 * shade(s, (me,)))[:, None]; r = [(name, s, {})]
+        h = 'helmet_' + name[6:]; me = load([h])[0][h]; H = forms.load(name[6:]); s = band(H)
+        if H.KIND == 2: import gear_head_fit as fit; fit.strap(H, s)
+        s.C = s.C * (.3 + .7 * shade(s, (me,)))[:, None]; r = [(name, s, {})]
     elif name in shells.ALL:
         from gear_head_build import Helmet
         h = Helmet(shells.ALL[name](), quick); s = soft.strap(h, name, soft.STRAP_W.get(name, 45.0))

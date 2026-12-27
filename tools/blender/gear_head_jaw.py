@@ -1,8 +1,8 @@
-"""The chin strap of the open helmet on the head of each rider, as if pulled tight: writes the table JAW into src/render/headgear.js, whose snug() bends the strap when the helmet is put on.
+"""The chin strap of the open helmet on the head of each rider, as if pulled tight: writes the table JAW into src/render/headgear.js, whose fitted() bends the strap when the helmet is put on.
     $BAKE_PY tools/blender/gear_head_jaw.py        (from the folder of the game; again when the jaw, the ears or the beard of a head (face_<rider>.glb) or the strap of `pist` changes)
 Nine cuts of the strap run from the divider below the ear to the middle under the chin. Each head pulls a string from the divider to the middle tight; it is held off by the skin and by a beard, and the band with its real
-width is then lifted until it lies free of the skin. Millimetres, right half, axes of the helmet."""
-import json, math, os, struct, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+width is then lifted until it lies free of the skin. Millimetres, right half, axes of the helmet. NAPE: how far the adjusting wheel stands back, so that it lies on the nape of each head and does not sink into it."""
+import json, math, os, re, struct, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -49,6 +49,22 @@ def push(s, X, hair):
     return X
 
 
+def nape(who):
+    """The wheel at the back with its plate and its band, in the length of each rider (SIZE in headgear.js): moved back until wheel and plate are free of the skin."""
+    P, F = prims('assets/models/gear_head.glb', 'helmet_pist')['M_Black'][:2]; c = parts(P, F); own, big = np.zeros(len(P), bool), np.zeros(len(P), bool); size = {k: float(v) for k, v in re.findall(r'(\w+): ([\d.]+)', re.search(r'const SIZE = \{(.*?)\}', open(JS).read())[1])}
+    for i in np.unique(c):
+        j = c == i; lo, hi = P[j].min(0), P[j].max(0)
+        if hi[1] < 12 and lo[1] < -54 and hi[0] < -55 and hi[2] < 66 and hi[0] - lo[0] < 40: own |= j; big |= j & (hi[2] < 30)
+    assert len(np.unique(c[own])) == 3, 'wheel, plate and band expected'; t = F[big[F[:, 0]]]; R = {}
+    for w in who:
+        s = Skin(w); X = P.copy(); b = X[:, 0] < -12; X[b, 0] = -12 + (X[b, 0] + 12) * size[w]
+        for dx in np.arange(-3, 25, .5):
+            Y = X - np.outer(dx * np.clip(-P[:, 1] / 50, 0, 1), [1, 0, 0]); d = s.d(np.concatenate([Y[t].mean(1), Y[big]])).min()
+            if d >= .4: break
+        R[w] = round(float(dx), 1); print('%-6s wheel back by %.1f, %.1f from the skin' % (w, dx, d))
+    return R
+
+
 def main():
     C0, N0 = old_line(); OUT = {}
     F0 = frames(C0, N0); L0 = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C0, axis=0), axis=1))]; L0 /= L0[-1]
@@ -68,7 +84,8 @@ def main():
             C[-1, 2] = 0
         C = C + Fr[:, :, 2] * np.array([0, .6, 1, 1, 1, 1, 1, 1, 1])[:, None]; C[-1, 2] = 0; C[0, 2] += DIVIDER[w][1]
         q = C[:, None] + Fr[:, :, 1][:, None] * np.linspace(-7.5, 7.5, 7)[None, :, None] - Fr[:, :, 2][:, None] * .7; d = s.d(q.reshape(-1, 3)).reshape(9, 7); R = Ro.from_matrix(np.einsum('nij,nkj->nik', Fr, F0)).as_rotvec(degrees=True); OUT[w] = np.c_[C, R].round(1).tolist(); print('%-6s nearest %s farthest %s' % (w, d.min(1).round(1).tolist(), d.max(1).round(1).tolist()))
-    r10 = lambda v: int(round(v * 10)); t = open(JS).read(); i, j = t.index('const LOOP = '), t.index('};\nfunction snug'); T = {w: [[r10(v) for v in r[:3]] + [int(round(v)) for v in r[3:]] for r in R] for w, R in OUT.items()}
+    r10 = lambda v: int(round(v * 10)); t = open(JS).read(); i, j = t.index('const LOOP = '), t.index('};\nfunction fitted'); T = {w: [[r10(v) for v in r[:3]] + [int(round(v)) for v in r[3:]] for r in R] for w, R in OUT.items()}
+    t = re.sub(r'const NAPE = \{.*?\}', 'const NAPE = { ' + ', '.join('%s: %g' % q for q in nape(RIDERS).items()) + ' }', t); i, j = t.index('const LOOP = '), t.index('};\nfunction fitted')
     open(JS, 'w').write(t[:i] + 'const LOOP = ' + json.dumps([[r10(v) for v in c] for c in C0]) + ', JAW = {\n' + ''.join('  %s: %s,\n' % (w, json.dumps(R)) for w, R in T.items()) + t[j:]); print('written into', JS)
 
 
