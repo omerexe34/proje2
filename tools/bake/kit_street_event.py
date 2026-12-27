@@ -499,7 +499,7 @@ def bale(b, x, y, z, rot, m, tw, wi, L=1.0, W_=0.48, H=0.38, seed=0, loose=30, f
         for p, d, nn in E: s = r.uniform(0.75, 1.15); d = unit(d); b.card(np.array(p) - d * 0.018 * (p[2] > 0.01), d, nn, 0.40 * s, 0.165 * s, wi, 'wisp', out=unit(nn), bend=r.uniform(-0.10, 0.16), seg=1)
 
 
-def _straw(k=2.0): return straw(k=k), P.plain('twine', '#d8622a', 0.8, 0.2), dens(G.twigs('straw_wisps', [wisps(40 + i) for i in range(6)], soft=0.82, rough=0.9, spec=0.1), 1.6)          # (soft: thin stalks hardly shade the bale)
+def _straw(k=2.0): m = straw(k=k), P.plain('twine', '#d8622a', 0.8, 0.2), dens(G.twigs('straw_wisps', [wisps(40 + i) for i in range(6)], soft=0.82, rough=0.9, spec=0.1), 1.6); m[2].airy = True; return m          # (airy: loose stalks do not shade the bale, bake.py)
 def hay(name='hay_bale', seed=118): b = G.Plant(name, seed); bale(b, 0, 0, 0, 0, *_straw(), 1.04, 0.50, 0.40, 3, 40, False); b.extras = dict(kind='prop'); return b
 
 
