@@ -94,7 +94,7 @@ void main() {
     #else
       mediump float reach = 0.10 * sin( vRim.x * 0.61 + vRim.y * 1.7 + 2.3 * sin( vRim.x * 0.27 - vRim.y ) ) + 0.06 * sin( vRim.x * 1.63 - vRim.y * 2.1 );      // tongues of very different length, elsewhere on the left than on the right: one even wave was a comb of dark teeth in the distance
     #endif
-    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * 0.7 + reach ) );
+    t = mix( t, ga, smoothstep( -0.14, 0.14, vRim.w - 0.58 + ( ga.a - t.a ) * min( 0.7, 2.3 - 2.3 * vRim.w ) + reach ) );      // at the border itself nothing but the hillside: pale dust of the trail stood there against its dry grass, in a line drawn with a ruler
   #endif
   mediump vec3 c = t.rgb * TINT * mix( uShadowC.rgb * t.a * 2.0, vec3( 1.0 ), sun ) * s.rgb * 2.0;
   c *= mix( vec3( 1.0 ), uShade.rgb, ( 1.0 - lit ) * max( s.a, uShade.w ) ); c = mood( c );

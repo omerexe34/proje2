@@ -79,17 +79,37 @@ export class Balloons {
   }
 }
 
-// Pigeons that burst out of their niches when the rider comes, wheel once over the valley and are gone. One draw call of four triangles per bird
+// Pigeons that burst out of their niches when the rider comes, wheel once over the valley and are gone. One draw call of 77 triangles per bird
+// One pigeon: x to the right, y up, z ahead, metres. kind 0: body, 1: wing (it bends in the shoulder and in the wrist), 2: tail
+const pigeon = () => {
+  const P = [], N = [], C = [], I = [], add = (p, n, c) => { P.push(...p); const l = Math.hypot(...n) || 1; N.push(...n.map((v) => v / l)); C.push(...c); return P.length / 3 - 1; };
+  // body: rings of five corners from the beak to the root of the tail; [z, y, half width, half height, brightness, how white the belly is]
+  const R = [[0.158, 0.019, 0.020, 0.021, 0.62], [0.122, 0.020, 0.028, 0.029, 0.52], [0.082, 0.006, 0.036, 0.036, 0.50], [0.018, -0.006, 0.053, 0.050, 0.82], [-0.060, 0.000, 0.046, 0.040, 0.90], [-0.122, 0.010, 0.021, 0.014, 0.78]], tip = add([0, 0.012, 0.188], [0, 0, 1], [0.34, 0]);
+  const at = R.map(([z, y, w, h, c]) => [0, 1, 2, 3, 4].map((i) => { const a = (0.25 + i / 5) * Math.PI * 2, X = Math.cos(a), Y = Math.sin(a); return add([X * w, y + Y * h, z], [X, Y, z > 0.1 ? 0.5 : z < -0.05 ? -0.3 : 0], [c * (Y < -0.3 ? 1.08 : 1), 0]); }));
+  for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; I.push(tip, at[0][i], at[0][j]); for (let r = 0; r + 1 < R.length; r++) I.push(at[r][i], at[r + 1][i], at[r + 1][j], at[r][i], at[r + 1][j], at[r][j]); }
+  // tail: a fan with a dark band at its end
+  { const q = (x, z, c) => add([x, 0.012, z], [0, 1, 0], [c, 2]), a = q(-0.018, -0.105, 0.80), b = q(0.018, -0.105, 0.80), c = q(-0.040, -0.186, 0.74), d = q(0.040, -0.186, 0.74), e = q(-0.052, -0.222, 0.30), f = q(0.052, -0.222, 0.30); I.push(a, c, d, a, d, b, c, e, f, c, f, d); }
+  // wings: shoulder, middle of the arm, wrist, hand, tip; light arm with dark bars behind, dark hand
+  for (const k of [1, -1]) { const S = [[0.028, 0.068, 0.004, -0.070, 0.84, 0.90, 0.62], [0.110, 0.086, 0.008, -0.066, 0.88, 0.94, 0.40], [0.176, 0.096, 0.012, -0.060, 0.84, 0.86, 0.36], [0.262, 0.052, -0.008, -0.064, 0.56, 0.60, 0.34]].map(([x, a, b, c, u, v, w]) => [[a, u], [b, v], [c, w]].map(([z, l]) => add([k * x, 0.012, z], [0, 1, 0], [l, 1]))), t = add([k * 0.352, 0.012, -0.052], [0, 1, 0], [0.28, 1]);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) I.push(S[i][j], S[i][j + 1], S[i + 1][j + 1], S[i][j], S[i + 1][j + 1], S[i + 1][j]); I.push(S[3][0], S[3][1], t, S[3][1], S[3][2], t); }
+  return { P, N, C, I };
+};
 export class Flock {
   constructor(w, { x, y, z, at, n = 44, seed = 3, turn = 1 }) {
-    const r = rng(seed), g = new THREE.InstancedBufferGeometry(), A = []; for (let i = 0; i < n; i++) A.push((r() - 0.5) * 9, (r() - 0.5) * 5, (r() - 0.5) * 2, r());
-    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.17, 0, 0, -0.10, 0.37, 0, -0.03, -0.37, 0, -0.03, 0.045, 0.01, 0, -0.045, 0.01, 0, 0, 0, -0.25], 3)); g.setIndex([0, 2, 1, 0, 1, 3, 0, 4, 6, 0, 6, 5]); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.instanceCount = n;
+    const r = rng(seed), g = new THREE.InstancedBufferGeometry(), A = [], B = pigeon(); for (let i = 0; i < n; i++) A.push((r() - 0.5) * 9, (r() - 0.5) * 5, (r() - 0.5) * 2, r());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.N, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(B.C, 2)); g.setIndex(B.I); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.instanceCount = n;
     const u = this.u = { ...U, T: { value: -1 }, P: { value: new THREE.Vector3(x, y, z) }, S: { value: turn } }, m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false, uniforms: u,
-      vertexShader: `${FOG_V} attribute vec4 who; uniform float T, S; uniform vec3 P; varying vec3 vC; varying vec4 vF;
+      vertexShader: `${FOG_V} attribute vec4 who; attribute vec2 kind; uniform float T, S; uniform vec3 P; varying vec3 vC; varying vec4 vF;
         vec3 way( float t ) { float a = t * 0.62, R = 15.0 + 7.0 * who.w; return vec3( R * sin( a ) + 5.0 * t, 1.6 * t + 5.0 * ( 1.0 - exp( - t * 1.3 ) ) + sin( t * 1.1 + who.w * 6.0 ), S * R * ( 1.0 - cos( a ) ) ); }
-        void main() { float t = max( 0.0, T - who.w * 0.9 ), k = 1.0 - exp( - t * 0.8 ); vec3 c = P + way( t ) + who.xyz * ( 0.45 + 1.1 * k ), f = normalize( way( t + 0.05 ) - way( t ) + vec3( 1e-3, 0.0, 0.0 ) ), s = normalize( vec3( f.z, 0.0, - f.x ) ), up = cross( f, s );
-          float beat = sin( T * ( 24.0 + 7.0 * who.w ) + who.w * 40.0 ), glide = smoothstep( 0.35, 0.8, sin( T * 0.9 + who.w * 9.0 ) ) * k; vec3 q = position; q.y += abs( q.x ) * mix( beat * 0.95, 0.22, glide ); q *= 1.25;
-          vec3 w = c + s * q.x + up * q.y * sign( up.y + 1e-3 ) + f * q.z; vF = fogOf( w - cameraPosition ); float l = 0.62 + 0.30 * beat * sign( q.x ) * 0.5 + 0.2 * step( 0.3, abs( position.x ) ); vC = mix( vec3( 0.42, 0.42, 0.50 ), vec3( 0.93, 0.88, 0.84 ), step( 0.62, who.w ) ) * l * vec3( 1.15, 1.0, 0.92 );
+        void main() { float t = max( 0.0, T - who.w * 0.9 ), k = 1.0 - exp( - t * 0.8 ); vec3 c = P + way( t ) + who.xyz * ( 0.45 + 1.1 * k ), f = normalize( way( t + 0.05 ) - way( t ) + vec3( 1e-3, 0.0, 0.0 ) ), s = normalize( vec3( f.z, 0.0, - f.x ) ), up = cross( f, s ); up *= sign( up.y + 1e-3 );
+          float lean = 0.42 * S * k; s = s * cos( lean ) + up * sin( lean ); up = cross( f, s ); up *= sign( up.y + 1e-3 );      // it leans into the turn
+          // the wing beats in the shoulder, the hand follows a little later and bends the other way; now and then the bird glides with its wings held up
+          float b = T * ( 24.0 + 7.0 * who.w ) + who.w * 40.0, glide = smoothstep( 0.35, 0.8, sin( T * 0.9 + who.w * 9.0 ) ) * k, wing = step( 0.5, kind.y ) * step( kind.y, 1.5 ), x = abs( position.x ), arm = min( x, 0.176 ), a1 = mix( 0.16 + 0.92 * sin( b ), 0.30, glide ), a2 = mix( 0.05 + 1.15 * sin( b - 1.0 ), 0.12, glide );
+          vec3 q = position, n = normal; if( wing > 0.5 ) { q = vec3( sign( position.x ) * ( cos( a1 ) * arm + cos( a2 ) * ( x - arm ) ), position.y + sin( a1 ) * arm + sin( a2 ) * ( x - arm ), position.z - 0.10 * ( x - arm ) * ( 1.0 - glide ) ); float e = x > 0.177 ? a2 : a1; n = vec3( - sign( position.x ) * sin( e ), cos( e ), 0.0 ); }
+          q *= 1.18; vec3 w = c + s * q.x + up * q.y + f * q.z, o = s * n.x + up * n.y + f * n.z, v = normalize( cameraPosition - w ); float flat_ = step( 0.5, kind.y ), under = flat_ * step( dot( o, v ), 0.0 ); o *= 1.0 - 2.0 * under;
+          // light: sky from above, the warm ground from below, the sun; through the feathers of a wing it shines a little
+          float d = dot( o, uFogSun ); vec3 l = mix( vec3( 0.60, 0.52, 0.47 ), vec3( 0.66, 0.68, 0.76 ), 0.5 + 0.5 * o.y ) * 0.86 + vec3( 0.62, 0.52, 0.40 ) * ( max( d, 0.0 ) + flat_ * 0.45 * max( - d, 0.0 ) );
+          vec3 white = vec3( 0.95, 0.92, 0.88 ), grey = vec3( 0.80, 0.82, 0.91 ); float pale = step( 0.68, who.w ); vC = mix( grey * mix( kind.x, 0.5 + 0.62 * kind.x, under ), white * mix( 1.0, kind.x, 0.22 ), pale ) * l; vF = fogOf( w - cameraPosition );
           gl_Position = t > 0.0 ? projectionMatrix * viewMatrix * vec4( w, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
       fragmentShader: 'varying vec3 vC; varying vec4 vF; void main() { gl_FragColor = vec4( vC * ( 1.0 - vF.a ) + vF.rgb, 1.0 ); }' });
     const o = this.mesh = new THREE.Mesh(g, m); o.name = 'Flock'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 28; o.visible = false; w.scene.add(o); let last = -1e9;

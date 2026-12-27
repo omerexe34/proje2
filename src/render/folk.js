@@ -21,8 +21,8 @@ const back = (a, b, x, o = 1.9) => { const t = clamp((x - a) / (b - a), 0, 1) - 
 const _v = V(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _q = Q(), _r = Q(), _m = new THREE.Matrix4();
 export const RELEASE = 0.62;                                                      // seconds after the start of 'throw' at which the slipper leaves the hand
 // The dayı's moped (tools/bake/kit_play.py: moped, moped_fork, moped_wheel), metres from the point on the street between its wheels: where he sits, holds on and puts his feet
-// Fist of the dayı on the right grip of his moped: the tube sweeps back and out, the wrist lies behind and above it (measured from the head tube), a: where the fingers point, b: the back of the hand
-const FIST = (() => { const d = V(-0.722, -0.069, 0.688).normalize(), h = V(0.690, 0, 0.724), u = h.clone().cross(d).negate().normalize(), n = 0.36, a = h.clone().multiplyScalar(Math.cos(n)).addScaledVector(u, -Math.sin(n)).normalize(), b = h.clone().multiplyScalar(Math.sin(n)).addScaledVector(u, Math.cos(n)).normalize(); return { a, b, w: V(0.287 - 0.40, 1.030 - 0.86, 0.273).addScaledVector(a, -0.052).addScaledVector(b, 0.042) }; })(), AXLE = V(-Math.sin(0.36), Math.cos(0.36), 0);
+// Fist of the dayı on the right grip of his moped: the tube sweeps back and out, the wrist lies behind and above it (measured from the head tube), a: where the fingers point (the grip lies a little askew in the fist, or the wrist would be broken outwards), b: the back of the hand
+const FIST = (() => { const d = V(-0.722, -0.069, 0.688).normalize(), h = V(0.690, 0, 0.724), u = h.clone().cross(d).negate().normalize(), n = 0.36, a = h.clone().multiplyScalar(Math.cos(n)).addScaledVector(u, -Math.sin(n)).normalize().multiplyScalar(Math.cos(0.32)).addScaledVector(d, -Math.sin(0.32)), b = h.clone().multiplyScalar(Math.sin(n)).addScaledVector(u, Math.cos(n)).normalize(); return { a, b, w: V(0.287 - 0.40, 1.030 - 0.86, 0.273).addScaledVector(a, -0.052).addScaledVector(b, 0.042) }; })(), AXLE = V(-Math.sin(0.36), Math.cos(0.36), 0);
 export const MOPED = { r: 0.28, rear: -0.50, front: 0.64, seat: [-0.20, 0.76], grip: [0.30, 1.03, 0.29], peg: [0.17, 0.29, 0.19], head: [0.40, 0.86], rake: 0.36 };
 const FILE = { dayi: 'folk_dayi', teyze: 'folk_teyze', kopek: 'folk_kopek' }, FAR = V(9, 9, 9);
 
@@ -53,12 +53,13 @@ function taper(src, from = 0.93, thin = 0.62, inner = 0) {
 }
 
 // ---------------------------------------------------------------------------------------------------- material
-// Skin (third number of _rough): light creeps round the edge of the lit side, red the furthest, and the shaded side stays warm; the inside of the mouth (fourth number
+// Skin (third number of _rough): light creeps round the edge of the lit side, red the furthest, and the shaded side stays warm; cloth in the shade takes less of the blue of the sky (the calf of a running
+// man looked like a blue piece of its own below his grey thigh); the inside of the mouth (fourth number
 // below 1) gets neither sky nor gleam
 const SKIN = `
   if ( vSk.x > 0.0 ) {
     #if NUM_DIR_LIGHTS > 0
-      float ln = dot( geometryNormal, directLight.direction ); vec3 wr = vSk.x * vec3( 0.36, 0.27, 0.22 );
+      float ln = dot( geometryNormal, directLight.direction ); vec3 wr = vSk.x * vec3( 0.31, 0.27, 0.24 );
       reflectedLight.directDiffuse += ( clamp( ( ln + wr ) / ( 1.0 + wr ), 0.0, 1.0 ) - clamp( ln, 0.0, 1.0 ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
     #endif
   }
@@ -67,7 +68,7 @@ function dress(mesh, u) {
   const m = mesh.material = mesh.material.clone(); m.name = 'M_Body'; m.normalScale?.set(1.15, 1.15); m.side = m.shadowSide = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(CAST); mesh.frustumCulled = false; heroShade(mesh, false); m.name = 'M_Folk';
   patch(m, (s) => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _rough; varying float vRo; varying vec2 vSk; uniform vec3 uOff;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat deep = 0.06 * _rough.y; gl_Position.z = ( projectionMatrix[ 2 ][ 2 ] * ( mvPosition.z - deep ) + projectionMatrix[ 3 ][ 2 ] ) / ( deep - mvPosition.z ) * gl_Position.w;').replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\nvRo = _rough.x; vSk = _rough.zw;\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ] += directionalShadowMatrix[ 0 ] * vec4( shadowWorldNormal * ( 0.016 + 0.014 * _rough.z ), 0.0 ); vDirectionalShadowCoord[ 0 ].xyz += uOff;\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; varying vec2 vSk; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; float uFace = dot( vNormal, vViewPosition ) > - 0.16 * vViewPosition.z ? 1.0 : - 1.0; if ( uFace < 0.0 ) diffuseColor.rgb *= 0.55;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'uFace')).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;') + SKIN).replace('* uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb )', '* uRimP.x * mix( 0.45 * ( 0.04 + 0.96 * diffuseColor.rgb ), 0.25 + 0.75 * diffuseColor.rgb, vSk.x )').replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * vSk.x * vec3( 0.25, 0.17, 0.11 ); float uIn = step( vSk.y, 0.2 ), uCv = dot( mix( totalDiffuse, 1.9 * reflectedLight.indirectDiffuse + 0.15 * totalDiffuse, uIn ), vec3( 0.3, 0.5, 0.2 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ), 0.004 ); outgoingLight = mix( diffuseColor.rgb * uCv * mix( vec3( 0.80, 0.62, 0.50 ), vec3( 0.95, 0.86, 0.76 ), uIn ), outgoingLight, vSk.y );\n#include <opaque_fragment>'); }, 'folk');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRo; varying vec2 vSk; uniform float uSunK;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRo; float uFace = dot( vNormal, vViewPosition ) > - 0.16 * vViewPosition.z ? 1.0 : - 1.0; if ( uFace < 0.0 ) diffuseColor.rgb *= 0.55;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'uFace')).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/g, '$& directLight.color *= uSunK;') + SKIN).replace('* uRimP.x * ( 0.25 + 0.75 * diffuseColor.rgb )', '* uRimP.x * mix( 0.45 * ( 0.04 + 0.96 * diffuseColor.rgb ), 0.25 + 0.75 * diffuseColor.rgb, vSk.x )').replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * mix( vec3( 0.30, 0.05, - 0.50 ) * ( 1.0 - diffuseColor.b ), vec3( 0.25, 0.17, 0.11 ), vSk.x ); float uIn = step( vSk.y, 0.2 ), uCv = dot( mix( totalDiffuse, 1.9 * reflectedLight.indirectDiffuse + 0.15 * totalDiffuse, uIn ), vec3( 0.3, 0.5, 0.2 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ), 0.004 ); outgoingLight = mix( diffuseColor.rgb * uCv * mix( vec3( 0.80, 0.62, 0.50 ), vec3( 0.95, 0.86, 0.76 ), uIn ), outgoingLight, vSk.y );\n#include <opaque_fragment>'); }, 'folk');
   // uFace: which side of the cloth one sees is told by its normal and not by the turn of the triangle: along every outline there are slivers that turn over in the grid of the picture, dark dots at nose, mouth and scarf
   // the shadow of the folk lies in the right half of the shadow map: the same light, moved aside; what lies under other cloth stands behind it for the sun as well
   const d = mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uOff; attribute vec4 _rough;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.xyz += uOff * 2.0; gl_Position.z -= projectionMatrix[ 2 ][ 2 ] * 0.06 * _rough.y;'); }, 'folkD');
@@ -151,6 +152,7 @@ class Person extends Figure {
       o.dir = u1.normalize(); o.i1 = frame(Q(), u1, n).invert(); o.i2 = frame(Q(), u2.normalize(), n).invert(); this.limb[(m ? 'A' : 'F') + s] = o;
     }
     const g = this.x.grip; this.grip = {}; for (const s of 'LR') this.grip[s] = [V(...g[s][0]), V(...g[s][2])]; this.gripI = {}; for (const s of 'LR') this.gripI[s] = frame(Q(), this.grip[s][0], this.grip[s][1]).invert();
+    this.line = {}; for (const s of 'LR') this.line[s] = Q().slerp(Q().setFromUnitVectors(this.grip[s][0], A['hand' + s].clone().sub(A['foreArm' + s]).normalize()), 0.8);      // the figures are made with hanging hands: this turn brings a hand into line with its forearm
     this.eyes = { x: 0, y: 0, tx: 0, ty: 0, next: 0, lid: 9, wink: 1 + 2 * Math.random() }; [this.mimic, this.fists] = [['shout', 'laugh', 'frown', 'lift', 'blink'], ['gripL', 'gripR']].map((a) => a.map((n) => this.mesh.morphTargetDictionary?.[n] ?? -1));
     this.sole = this._sole(); this.step = 0; this.sp = 0; this.lift(2); this.free = {}; for (const n of ['hips', 'slipL', 'slipR', 'stool', 'glass', 'belly', 'chest', 'clavL', 'clavR']) if (this.bone[n]) this.free[n] = 1;
     this.has = [1, 1]; this.held = -1; this.root.scale.setScalar(this.size = 1.06); this.ground = [0, 0]; this.min = [0, 0]; this.wrist = [Q(), Q()]; this.hold = V(); this.stoolAt = new THREE.Matrix4(); this.prop = V(); this.propV = V();
@@ -222,8 +224,8 @@ class Person extends Figure {
       const a = P[A.a], b = P[A.b], c = P[A.c], h = this.palmOf(_r2, s, p, i, this.G[A.b]); w.set(0, 0, 0); x.copy(c); more(0.045); x.copy(b).lerp(c, 0.55); more(0.056, 1.25); x.copy(g[0]).multiplyScalar(0.075).addScaledVector(g[1], -0.022).applyQuaternion(h).add(c); more(0.052); if (open > 0) { x.copy(g[0]).multiplyScalar(0.155).addScaledVector(g[1], -0.03).applyQuaternion(h).add(c); more(0.030, open); }
       this.out(b, 0.070, e); if (w.lengthSq() + e.lengthSq() < 3e-6) return; to.add(w).addScaledVector(e, 0.5); pole.copy(b).add(e).addScaledVector(w, 0.5).sub(a); this.reach(A, to, pole); }
   }
-  // How a hand is turned: like the forearm f, or as palm() wants it
-  palmOf(h, s, p, i, f) { const c = 'LR'[s], k = p[i + 7]; h.copy(f); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); } return h; }
+  // How a hand is turned: in line with the forearm f, or as palm() wants it
+  palmOf(h, s, p, i, f) { const c = 'LR'[s], k = p[i + 7]; h.copy(f).multiply(this.line[c]); if (k > 0.01) { _a.set(p[i + 8], p[i + 9], p[i + 10]).normalize(); _b.set(p[i + 11], p[i + 12], p[i + 13]); _b.addScaledVector(_a, -_a.dot(_b)).normalize(); frame(this.wrist[s], _a, _b).multiply(this.gripI[c]); h.slerp(this.wrist[s], k); } return h; }
 
   // From the list of numbers to bones
   solve(p, dt, o, world) {
@@ -360,7 +362,7 @@ class Dayi extends Person {
     const M = MOPED, k = 1 / this.size, vy = this.oy === undefined || dt <= 0 ? 0 : clamp((o.y - this.oy) / dt, -9, 9), ay = this.oy === undefined || dt <= 0 ? 0 : clamp((vy - (this.ov || 0)) / dt, -90, 90); this.oy = o.y; this.ov = vy; const seat = clamp(this.spring('seat', 0, -ay * 0.26, 2.6, 0.36, dt), -0.045, 0.065), T = this.time, near = clamp(1 - ((o.gap ?? 20) - 2) / 9, 0, 1), tip = this.tip = this.tip === undefined || dt <= 0 ? clamp(o.pitch || 0, -0.6, 0.4) : damp(this.tip, clamp(o.pitch || 0, -0.6, 0.4), 7, dt), st = clamp((o.steer || 0) * 0.16, -0.35, 0.35), hum = 0.0025 * Math.sin(T * 61);
     p.fill(0); this.lying = false; this.flat = true; this.stool = 0; this.gone = 1; this.held = -1; this.has[0] = this.has[1] = 1; this.ground[0] = this.ground[1] = 1;
     this.set(p, HX, M.seat[0] * k, (M.seat[1] + 0.085) * k + seat + hum, 0); this.set(p, HP, -0.02, 0, 0); this.set(p, SP, 0.40 + 0.16 * near + seat * 1.4 + 0.55 * tip, -st * 0.5, 0.10 * st); this.set(p, HD, -0.02 + 0.08 * near + 0.03 * Math.sin(T * 2.3) + 0.75 * tip, 0.10 * Math.sin(T * 0.9) * (1 - near), -0.25 * st); p[SQ] = seat * 0.25; p[JAW] = 0.35 * near + (0.3 + 0.35 * near) * Math.max(0, Math.sin(T * 8.5)); p[GLAD] = 0.55 * (1 - near); p[BROW] = 1.0 + 0.3 * near; p[SH] = p[SH + 1] = 0.012 + seat * 0.2; p[BELLY] = 0.10;
-    _q.setFromAxisAngle(AXLE, -st); for (const s of [L, R]) { const m = s ? 1 : -1, w = _a.copy(FIST.w), a = _b.copy(FIST.a), b = _c.copy(FIST.b); w.z *= m; a.z *= m; b.z *= m; w.applyQuaternion(_q); a.applyQuaternion(_q); b.applyQuaternion(_q); this.foot(p, s, (M.peg[0] - 0.05) * k, M.peg[1] * k + this.ank, M.peg[2] * k, 0.02, 0.14); this.hand(p, s, (M.head[0] + w.x) * k, (M.head[1] + w.y) * k, m * w.z * k, 1, -0.60, -0.75, 0.30, 0.76); this.palm(p, s, a.x, a.y, m * a.z, b.x, b.y, m * b.z, 1); } p[63] = 0.42;
+    _q.setFromAxisAngle(AXLE, -st); for (const s of [L, R]) { const m = s ? 1 : -1, w = _a.copy(FIST.w), a = _b.copy(FIST.a), b = _c.copy(FIST.b); w.z *= m; a.z *= m; b.z *= m; w.applyQuaternion(_q); a.applyQuaternion(_q); b.applyQuaternion(_q); this.foot(p, s, (M.peg[0] - 0.05) * k, M.peg[1] * k + this.ank, M.peg[2] * k, 0.02, 0.14); this.hand(p, s, (M.head[0] + w.x) * k, (M.head[1] + w.y) * k, m * w.z * k, 1, -0.60, -0.80, 0.22, 0.76); this.palm(p, s, a.x, a.y, m * a.z, b.x, b.y, m * b.z, 1); } p[63] = 0.42;
     const c = frac(t / 3.6), up = near * hill(0.42, 0.50, 0.80, 0.90, c); if (up > 0) { const i = HA + 16; this.shake(p, R, t, up, 1.05, 0.30); p[i + 7] = lerp(p[i + 7], 0, up); p[SP + 1] += 0.16 * up; p[JAW] = lerp(p[JAW], 1, up); }
     if (o.halt > 0) this.scold(p, o.halt, o);
   }
@@ -388,7 +390,7 @@ class Teyze extends Person {
   // Her head follows the rider
   look(o) { const H = U.uHero.value, dx = H.x - o.x, dz = H.z - o.z; let a = Math.atan2(-dz, dx) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); return clamp(a, -1.1, 1.1) * clamp(2.2 - Math.abs(a) * 0.5, 0, 1); }
   // One hand on the hip, in the other the slipper, held up beside her head and shaken: come here if you dare
-  idle(p, t, v, dt, o) { const T = this.time, sw = Math.sin(T * 1.1), tap = Math.max(0, Math.sin(T * 5.2)); this.stand(p); p[HX + 2] = 0.022 * sw; p[HP + 2] = 0.04 * sw; p[SP + 2] = -0.05 * sw; const l = this.yaw === undefined ? 0 : this.look(o); p[SP + 1] = l * 0.25; p[HD + 1] = l * 0.8; p[HD] = 0.03; p[HD + 2] = 0.05 * Math.sin(T * 0.8); this.hipHand(p, L, 1); this.hand(p, R, 0.17 + 0.05 * tap, this.h0 + 0.45 + 0.02 * tap, 0.33, 1, -0.3, -1, 0.7, 0.9); this.palm(p, R, 0.25, 0.10, -1, -1, 0.10 + 0.55 * tap, -0.2, 0.9); p[BROW] = 0.6; p[JAW] = 0; this.ground[0] = this.ground[1] = 1; }
+  idle(p, t, v, dt, o) { const T = this.time, sw = Math.sin(T * 1.1), tap = Math.max(0, Math.sin(T * 5.2)); this.stand(p); p[HX + 2] = 0.022 * sw; p[HP + 2] = 0.04 * sw; p[SP + 2] = -0.05 * sw; const l = this.yaw === undefined ? 0 : this.look(o); p[SP + 1] = l * 0.25; p[HD + 1] = l * 0.8; p[HD] = 0.03; p[HD + 2] = 0.05 * Math.sin(T * 0.8); this.hipHand(p, L, 1); this.hand(p, R, 0.19 + 0.05 * tap, this.h0 + 0.44 + 0.02 * tap, 0.29, 1, -0.3, -0.7, 1.2, 0.9); this.palm(p, R, 0.18, 0.62, -0.78, -1, 0.10 + 0.55 * tap, -0.2, 0.9); p[BROW] = 0.6; p[JAW] = 0; this.ground[0] = this.ground[1] = 1; }
   // Swings back on the hind foot, throws with her whole weight and stands on one leg for a moment
   throw(p, t, v, dt, o) {
     const w = S01(0, 0.34, t), go = S01(0.44, RELEASE + 0.04, t), end = S01(0.80, 1.10, t), b = w * (1 - go), fo = go * (1 - end), l = this.look(o); this.stand(p, 0.155);
@@ -415,17 +417,17 @@ class Kopek extends Figure {
   stand(p) { const b = Math.sin(this.time * 9.5); p.fill(0); p[1] = -0.012 + 0.002 * b; for (let k = 0; k < 4; k++) { this.leg(p, k, 0, 0, 0); this.up[k] = 0; } p[DH] = 0.05; p[DJ] = 0.5 + 0.22 * b; p[TU] = 0.2; p[WG] = 0.35 * Math.sin(this.time * 9); this.lying = 0; }
   // One leg: carries, pushes off, folds, reaches forwards
   stride(p, k, q, duty, d, lift) {
-    let x, y, a, toe; const front = k < 2; if (q < duty) { const u = q / duty; x = d * (0.5 - u); y = 0; a = -0.10 * (1 - S01(0, 0.25, u)) + 0.62 * S01(0.5, 1, u); toe = -0.45 * S01(0.55, 1, u); this.up[k] = 0; }
-    else { const u = (q - duty) / (1 - duty), m = d * (1 - duty) / duty * 0.5, u2 = u * u, u3 = u2 * u; x = -d / 2 * (2 * u3 - 3 * u2 + 1) + d / 2 * (3 * u2 - 2 * u3) - m * (0.7 * (u3 - 2 * u2 + u) + 1.3 * (u3 - u2)); y = lift * Math.sin(PI * Math.pow(u, 0.8)); a = lerp(0.62, -0.10, S01(0.5, 1, u)) + (front ? 1.25 : 0.55) * hill(0, 0.35, 0.40, 0.85, u); toe = lerp(-0.45, 0.35, S01(0, 0.35, u)) * (1 - S01(0.7, 1, u)); this.up[k] = 1; }
-    this.leg(p, k, x + (front ? 0.02 : 0.03), y + (a > 0 ? 0.03 * Math.sin(Math.min(a, 1.5)) : 0), front ? -0.02 : -0.01, a, toe);
+    let x, y, a, toe; const front = k < 2, end = front ? 0.62 : 0.88; if (q < duty) { const u = q / duty; x = d * (0.5 - u); y = 0; a = -0.10 * (1 - S01(0, 0.25, u)) + end * S01(front ? 0.5 : 0.3, 1, u); toe = -0.45 * S01(0.55, 1, u); this.up[k] = 0; }
+    else { const u = (q - duty) / (1 - duty), m = d * (1 - duty) / duty * 0.5, u2 = u * u, u3 = u2 * u; x = -d / 2 * (2 * u3 - 3 * u2 + 1) + d / 2 * (3 * u2 - 2 * u3) - m * (0.7 * (u3 - 2 * u2 + u) + (front || this.trot ? 1.3 : 0.5) * (u3 - u2)); y = lift * Math.sin(PI * Math.pow(u, 0.8)); a = lerp(end, -0.10, S01(0.5, 1, u)) + (front ? 1.25 : 0.55) * hill(0, 0.35, 0.40, 0.85, u); toe = lerp(-0.45, 0.35, S01(0, 0.35, u)) * (1 - S01(0.7, 1, u)); this.up[k] = 1; }
+    this.leg(p, k, x + (front ? 0.02 : this.trot ? 0.05 : 0.11), y + (a > 0 ? 0.03 * Math.sin(Math.min(a, 1.5)) : 0), front ? -0.02 : -0.03, a, toe);
   }
   cadence(v) { return v < 3.4 ? 1.5 + 0.32 * v : 1.75 + 0.135 * v; }
   run(p, t, v) {
     let ph = this.step; const trot = this.trot = v < (this.trot ? 3.7 : 3.0) ? 1 : 0; this.turnTo(trot ? 3 : 4, 0.18); this.gait = trot ? 2 : 1; const per = 1 / this.cadence(v), way = v * per / this.size, duty = clamp(Math.min(0.30 + 0.062 * v, 0.80) / Math.max(0.4, way), 0.20, 0.58), d = duty * way; if (!this.gaitLast) ph = this.step = duty * 0.5; const c = Math.cos(TAU * (ph + 0.04)), n = Math.sin(TAU * ph); p.fill(0); this.lying = 0;
     if (trot) { for (let k = 0; k < 4; k++) this.stride(p, k, frac(ph + (k === 0 || k === 3 ? 0 : 0.5)), duty, d, 0.12); p[1] = -0.03 - 0.014 * Math.cos(2 * TAU * (ph - duty / 2)); p[BP + 2] = 0.02 * n; p[FX + 1] = 0.05 * n; p[DH] = 0.05; p[TU] = 0.1; }
     else {
-      const O = GALLOP; for (let k = 0; k < 4; k++) { const h = k > 1 ? 1.1 : 1; this.stride(p, k, frac(ph - O[k]), duty * h, d * h, k > 1 ? 0.13 : 0.19); } const f = 0.42;
-      p[1] = 0.006 + 0.030 * Math.cos(2 * TAU * (ph - 0.86)); p[BP] = 0.02 - f * 0.42 * c - 0.05 * Math.cos(TAU * (ph - 0.05)); p[FX] = f * c; p[0] = 0.03 * n; p[BP + 2] = 0.03 * n; p[DH] = 0.10 - 0.10 * Math.cos(TAU * (ph - 0.35)); p[TU] = 0.42 + 0.22 * n; p[EA] = 0.9;
+      const O = GALLOP; for (let k = 0; k < 4; k++) { const h = k > 1 ? 0.60 : 1; this.stride(p, k, frac(ph - O[k]), duty * h, d * h, k > 1 ? 0.13 : 0.19); } const f = 0.28;
+      p[1] = -0.014 + 0.020 * Math.cos(2 * TAU * (ph - 0.88)) + 0.045 * c - 0.030 * Math.cos(TAU * (ph - 0.36)); p[BP] = 0.01 - f * 0.30 * c - 0.03 * Math.cos(TAU * (ph - 0.05)); p[FX] = f * c; p[0] = 0.03 * n; p[BP + 2] = 0.03 * n; p[DH] = 0.10 - 0.10 * Math.cos(TAU * (ph - 0.35)); p[TU] = 0.42 + 0.22 * n; p[EA] = 0.9;
     }
     p[DJ] = 0.75 + 0.15 * n; p[WG] = 0.12 * n; const b = frac(t / 2.3); if (b > 0.80) { const k = hill(0.80, 0.84, 0.86, 0.90, b) + hill(0.90, 0.94, 0.96, 1.0, b); p[DH] -= 0.28 * k; p[DJ] = lerp(0.1, 1.25, k); }           // two barks
   }
@@ -461,7 +463,7 @@ class Kopek extends Figure {
   // that stands or lies stays where it is: 0) it passes well below its joint, and neither knee nor elbow rises out of the body: at the most a little above the joint, seen from the back B. lift: how high the step carries it; it gives up half of that at the most
   crook(o, to, s, B, w, lift, out = 0) {
     const a = this.P[o.a], K = this.P[o.b], L = o.l1 + o.l2, x = (to.x - a.x) / L, low = to.y - 0.5 * Math.max(0, lift); if (w > 0 && Math.abs(x) < 1) { const lo = a.y - 0.55 * L * (1 - x * x) ** 2, over = to.y - lo + 0.03; if (over > 0) to.y = Math.max(low, to.y - w * (over < 0.06 ? over * over / 0.12 : over - 0.03)); }
-    this.pv.set(s * (a.y - to.y), s * (to.x - a.x), 0); if (out) this.pv.normalize().z = out; this.reach(o, to, this.pv); if (!(w > 0)) return; const up = _s0.set(0, 1, 0).applyQuaternion(B), f = _s1.copy(K).sub(a).divideScalar(o.l1), e = f.dot(up), m = s < 0 ? -0.12 : 0.22, r = 0.30; if (e <= m - r) return;
+    this.pv.set(s * (a.y - to.y), s * (to.x - a.x), 0); if (out) this.pv.normalize().z = out; this.reach(o, to, this.pv); if (!(w > 0)) return; const up = _s0.set(0, 1, 0).applyQuaternion(B), f = _s1.copy(K).sub(a).divideScalar(o.l1), e = f.dot(up), m = s < 0 ? -0.12 : -0.22, r = 0.30; if (e <= m - r) return;
     const q = lerp(e, m - r * Math.exp((m - r - e) / r), w); f.addScaledVector(up, -e); if (f.x * s < 0.05) f.set(s, 0, 0).addScaledVector(up, -s * up.x); f.normalize().multiplyScalar(Math.sqrt(1 - q * q)).addScaledVector(up, q); const k = _s2.copy(a).addScaledVector(f, o.l1); to.sub(k); if (to.lengthSq() < 1e-4) to.copy(up).negate(); to.setLength(o.l2).add(k); if (to.y < low) to.y = low; this.reach(o, to, this.pv.copy(f));
   }
   solve(p, dt, o, world) {
@@ -480,7 +482,7 @@ class Kopek extends Figure {
     this.root.position.set(o.x, o.y, o.z); this.root.rotation.set(0, yaw, 0); this.write(); this.root.updateMatrixWorld(true); this.focus.set(0.1, 0.5, 0).multiplyScalar(sc).applyAxisAngle(_v.set(0, 1, 0), yaw).add(this.root.position);
   }
 }
-const _r2 = Q(), _s0 = V(), _s1 = V(), _s2 = V(), _t0 = V(), _t1 = V(), _t2 = V(), GALLOP = [0.44, 0.56, 0, 0.10], KIND = { dayi: Dayi, teyze: Teyze, kopek: Kopek };
+const _r2 = Q(), _s0 = V(), _s1 = V(), _s2 = V(), _t0 = V(), _t1 = V(), _t2 = V(), GALLOP = [0.46, 0.58, 0, 0.17], KIND = { dayi: Dayi, teyze: Teyze, kopek: Kopek };
 // The light list of a figure: 4000 to 5000 triangles instead of 20 000, a second index over the same points, so bones, faces and fists fit it as well. The main picture takes it from 8 m on (see
 // _one), the small mirror always. [how far (m) a surface may move, how many times finer the face is, and the chest]: brows, moustache, eyes and mouth are what one knows
 // them by, and where one garment lies close over the other the lower one would come through
