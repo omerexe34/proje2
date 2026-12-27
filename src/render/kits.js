@@ -227,7 +227,7 @@ function plainer(S, g, err, uvw = 1.5, keep = 0, joins = false, bars = 0) {
 const folks = (S, M) => {
   const n = M.people || 1, cloth = (g, I, on) => { const C = g.attributes.color, r = []; for (let t = 0; t < I.length; t += 3) if ((M.text && [0, 1, 2].every((k) => Math.abs(C.getZ(I[t + k]) - 0.35) < 0.003)) === on) r.push(I[t], I[t + 1], I[t + 2]); return r; };
   M.far = M.parts.map((p) => ({ geometry: indexed(p.geometry, fewer(S, p.geometry, p.geometry.index.array, 3750 * n, 0.03, 4, [])), material: p.material }));
-  M.mini = M.parts.map((p, i) => { const g = p.geometry, C = !!M.text, I = g.index.array, L = C ? cloth(g, I, false) : I, few = n < 4 && I.length < 5400 * n; return { geometry: indexed(g, [...whole(g, L, fewer(S, g, L, few ? 2100 * n : 1050 * n + 270, few ? 0.05 : 0.07, 6, ['Permissive'])), ...(C ? cloth(g, M.far[i].geometry.index.array, true) : [])]), material: p.material }; });
+  M.mini = M.parts.map((p, i) => { const g = p.geometry, C = !!M.text, I = g.index.array, L = C ? cloth(g, I, false) : I, few = n < 4 && I.length < (n > 1 ? 4500 : 5400) * n; return { geometry: indexed(g, [...whole(g, L, fewer(S, g, L, few ? 2100 * n : (C ? 990 : 1050) * n + 270, few ? 0.05 : 0.07, 6, ['Permissive'])), ...(C ? cloth(g, M.far[i].geometry.index.array, true) : [])]), material: p.material }; });
   M.close = 12; M.step = 1.3;
 };
 // Beyond 25 m a triangle could have its corners in two pieces of the picture (Permissive goes across their borders): 3 to 8 % of every person were stripes of all colours, at the cuffs, chins and shoes.
