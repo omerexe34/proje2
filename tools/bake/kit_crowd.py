@@ -77,6 +77,7 @@ def save(path, ms, turned, pic, share, quality, fill=False):
                 if L: g.j['nodes'].append(dict(copy.deepcopy(L[k % len(L)]), name=q + e)); g.j['scenes'][0]['nodes'].append(len(g.j['nodes']) - 1)
             k += 1
     b = g.save(path); print(f'{os.path.relpath(path, ROOT)}: {len(ms)} models{" twice" if turned else ""}, {n} tris, {b / 1024:.0f} KB', flush=True)
+    import subprocess; subprocess.run(['node', os.path.join(ROOT, 'tools', 'bake', 'layers.mjs'), path], check=True)          # what nobody sees of the layers of the clothes goes away (it stuck out of the lighter versions as black and white shreds)
 
 
 def bake(name, ms, size=2048, quality=80, out=None, fast=False, fill=False):
