@@ -21,6 +21,9 @@ WIDE = dict(size=(620., 1900.), tall=(.34, .72), lobes=(6, 12), kinds=9, n=5., n
 HEAP = {'uludag': dict(WIDE), 'sarialan': dict(WIDE)}
 
 
+QUALITY = 84      # of the picture file: the many single trees must not make it larger than it was
+
+
 def _seg(X, Y, pts):
     """Mountain chain through pts (x, y, height, half width) → height above the plain."""
     H = np.zeros_like(X)
@@ -110,7 +113,7 @@ def under_trees(H, Fo, P, L, on):
             x, y = P[k, 0] + L[0] * s, P[k, 1] + L[1] * s; F = _bil(Fo, x, y)
             if F >= .02:
                 tr, q = _tree(x, y, F)
-                if P[k, 2] + L[2] * s - _bil(H, x, y) < tr: o[k] = .12; break
+                if P[k, 2] + L[2] * s - _bil(H, x, y) < tr: o[k] = .12 if s > 2. else .7; break      # (.7: a ray that slipped between the tops on a crest: not a black pond)
             s += 1.4
     return o
 
@@ -169,7 +172,7 @@ def _fields(x, y):
 def main():
     a = sys.argv[1:]; dr = '--draft' in a; name = a[0] if a and a[0][0] != '-' else 'uludag'; out = a[a.index('--out') + 1] if '--out' in a else os.path.join(ROOT, 'assets', 'sky', name + '.webp'); t = time.time(); look = Look(name); W, H = K.SIZE; k = 4 if dr else 1; w, h = W // k, H // k; air = K.air(look); air = {**air, 'heap': {**air['heap'], **HEAP.get(name, {})}}; img = K.paint(look, air, (w, h), steps=40 if dr else 96); print(f'sky {time.time() - t:.0f} s', flush=True); img = np.stack([nd.gaussian_filter(img[..., c], .8 if dr else .5) for c in range(3)], -1); q = 2 if dr else 1; w2, h2 = W // q, H // q; img = nd.zoom(img, (h2 / h, w2 / w, 1), order=1, mode='nearest', grid_mode=True).astype(np.float32); y0 = int((K.E1 - 17.) / (K.E1 - K.E0) * h2); on, c, T = landscape(look, w2, h2, y0); f = img[y0:].reshape(-1, 3).copy(); f[on] = c; f = f.reshape(-1, w2, 3); m = np.zeros(f.shape[:2], bool); m.reshape(-1)[on] = True; ff = np.stack([nd.gaussian_filter(f[..., i], .55) for i in range(3)], -1); img[y0:] = ff; p = tone(img, look.exposure)
     if q > 1: p = np.asarray(Image.fromarray((p * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
-    p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); im.save(out, 'WEBP', quality=86, method=5) if out.endswith('.webp') else im.save(out); print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t:.0f} s', flush=True)
+    p = p + (np.random.default_rng(2).random((*p.shape[:2], 1)) - .5) / 255; os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); im = Image.fromarray((np.clip(p, 0, 1) * 255 + .5).astype(np.uint8)); im.save(out, 'WEBP', quality=QUALITY, method=6) if out.endswith('.webp') else im.save(out); print(f'{out}: {os.path.getsize(out) // 1024} KB, {time.time() - t:.0f} s', flush=True)
 
 
 if __name__ == '__main__': main()
