@@ -1797,7 +1797,7 @@ def heaped(crate, b, x, y, z, k, m, w=0.52, d=0.36, h=0.20, tilt=0.0, rot=0, dom
         with b.at(rx=tilt):
             for j in range(rows):
                 for i in range(n - j % 2):
-                    u, v = (i + 0.5 + 0.5 * (j % 2) + r.uniform(-0.12, 0.12)) / n * 0.90 + 0.05, 0.13 + 0.26 * j + r.uniform(-0.03, 0.03); s = q * r.uniform(0.92, 1.08); zz = h * 0.82 + dome * (math.sin(math.pi * u) ** 0.6) * (math.sin(math.pi * v) ** 0.6); b.blob(w * u, d * v, zz + s * 0.45, s, s, s * (0.90 if m.name != 'f_le' else 0.80), sk, int(r.integers(99)), 0, 6, 4)
+                    u, v = (i + 0.5 + 0.5 * (j % 2) + r.uniform(-0.12, 0.12)) / n * 0.90 + 0.05, 0.13 + 0.26 * j + r.uniform(-0.03, 0.03); s = q * r.uniform(0.92, 1.08); zz = h * 0.82 + dome * (math.sin(math.pi * u) ** 0.6) * (math.sin(math.pi * v) ** 0.6); e = s * (0.94 if m.name != 'f_le' else 0.80); b.lathe([(s * 0.96, -e * 0.25), (s * 0.94, e * 0.34), (s * 0.60, e * 0.80), (0, e)], sk, 7, w * u, d * v, zz + s * 0.40)          # (the upper half: nobody sees the other one)
 
 
 def house_b_night():
@@ -2098,7 +2098,7 @@ def galata_f():
     for i in (1, 2): z0 = zs[i] + 0.80; hs[i].append(H.sash_window(b, 3.98, z0, 0.66, 1.55, 0, k, frame=0.09, hood='cornice', flowers=True) if i == 1 else KB.closed_shutters(b, 3.98, z0, 0.66, 1.55, 0, k, k.shut))
     for i in (1, 2): b.cornice(0, w, 0, zs[i] - 0.10, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.10, 0.16), (0, 0.20)], T)
     for x in (0.0, w - 0.18): b.box(x, x + 0.18, -0.035, 0, zs[1] + 0.1, z, T, 'btu')
-    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True, eaves=0.33); ivy_wall(b, [(3.0, 8.9), (3.4, 7.7), (3.0, 6.3), (3.5, 4.4), (3.1, 2.5), (3.4, 0.2)], 0, k, n=30, width=0.78, loose=2); ivy_wall(b, [(6.5, 6.2), (6.6, 4.6), (6.3, 2.9), (6.6, 1.2)], 0, k, n=18, width=0.42, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
+    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True, eaves=0.33); ivy_wall(b, [(3.0, 8.9), (3.4, 7.7), (3.0, 6.3), (3.5, 4.4), (3.1, 2.5), (3.4, 0.2)], 0, k, n=30, width=0.78, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
     house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh)
     # gable to the street with a lit attic window, steep tiled roof with deep carved eaves
     rise = 2.35; m = w / 2; b.wall(0, w, z, z + 0.02, 0, [], k.wall, 0.1, T, top=[(0, z + 0.02), (m, z + rise), (w, z + 0.02)]); e = 0.42; hw = 0.42; b.box(m - hw, m + hw, -0.03, 0.0, z + 0.55, z + 1.60, T, 'b'); H.pane(b, m - hw + 0.08, m + hw - 0.08, z + 0.62, z + 1.52, -0.04, k, rows=2, cols=2, rnd=0.31); b.bevbox(m - hw - 0.08, m + hw + 0.08, -0.12, 0, z + 0.47, z + 0.55, T, 0.012, 'b'); s_ = rise / m
@@ -2818,6 +2818,7 @@ def rider_eyes(m):
     x1 = float(m.V[:, 0].max()); return np.array([(x, y, z) for x in (-14, -8, -3.5, 1.0, x1 * 0.55) for y in (-0.8, 2.2) for z in (2.2, 3.8, 6.0)], np.float32)
 
 
+HP.KIND['ivy'] = HP.SMALL                                                   # ivy with small leaves: the rider passes these walls at arm's length
 H.BAYTOP = lambda b, lo, hi, k: seamed(b, lo, hi)                              # bays under the night sky: dark seamed zinc
 
 
