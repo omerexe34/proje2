@@ -97,7 +97,7 @@ def quality(im, limit, lo=40, hi=92, **k):
     return best or (lo, b.getvalue())
 
 
-def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0, cards=None):
+def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), extras=None, ao=.85, say=print, weight=None, normal_size=None, group=None, flat=66.0, cards=None, calm=None):
     """parts: Parts with .W (weights of the fine points). weight: function (part, P, N) → detail of the picture. cards: locks of hair (folk_coat.locks): each shows the piece of the picture it grows on."""
     t0 = time.time(); L = light(parts, tris); Vl, Tl, own, o = [], [], [], 0
     for v, t, i in L: Vl.append(v); Tl.append(t + o); own.append(np.full(len(t), i)); o += len(v)
@@ -107,6 +107,7 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
     uvc, lab = layout(Vl, Tl, lab, S, size, d, say); say(f'{name}: {lab.max() + 1} charts, {time.time() - t0:.0f} s')
     at = RB.Atlas(size, Vl, Tl, Nl, uvc); bad = ~np.isfinite(at.N).all(1); at.N[bad] = fn[at.t][bad]; at.U, at.W = np.nan_to_num(at.U), np.nan_to_num(at.W); look = Look('balat'); look.lamps = None; m = type('M', (), dict(parts=parts))(); s_ = 6.0; ground = np.array([(-s_, -s_, -9), (s_, -s_, -9), (s_, s_, -9.0)]), np.array([(0, 1, 2)]); F = Fine([m], np.zeros((1, 3)), ground, look); fl = fn[at.t]
     say(f'{name}: layout done, {time.time() - t0:.0f} s'); tri, b = F.find(at.P.astype(F32), at.N.astype(F32), fl.astype(F32), own[at.t], reach=.03); X = np.einsum('ij,ijk->ik', b, F.V[F.T[tri]]).astype(F32); Nf = np.einsum('ij,ijk->ik', b, F.N[F.T[tri]]); Nf /= np.linalg.norm(Nf, axis=1, keepdims=True) + 1e-12; Nf = np.where(((Nf * at.N).sum(1) < .1)[:, None], at.N, Nf).astype(F32)
+    if calm: Nf = gentle(at, Nf, calm, [i for i, p in enumerate(parts) if p.name in ('body', 'head')], own)
     c, h, ro = np.zeros((len(X), 3), F32), np.zeros(len(X), F32), np.full(len(X), .8, F32); po = F.own[tri]; px = np.full(len(X), at.px, F32)
     for n, (k, i, p, b0) in enumerate(F.parts):
         z = np.nonzero(po == n)[0]
@@ -129,6 +130,13 @@ def finish(name, parts, rig, out, tris=8000, size=1024, limit=(190000, 170000), 
     if cards is not None: a_, n_, u_, t_, w_ = stick(cards, Vl, Tl, uvc, lab, own, at, size); T2 = np.concatenate([T2, t_ + len(P_)]); P_, N_, uv, W_, R_, D_ = np.concatenate([P_, a_]), np.concatenate([N_, n_]), np.concatenate([uv, u_]), np.concatenate([W_, w_]), np.r_[R_, np.full(len(a_), .86)], np.r_[D_, np.zeros(len(a_))]; say(f'{name}: {len(t_)} triangles of hair, {len(T2)} together')
     r = write(out, rig, P_, N_, uv, W_, R_, T2, (b1, b2), extras or {}, deep=D_); say(f'{name}: {len(vi)} points, {r // 1024} KB, {time.time() - t0:.0f} s'); return base, nor
 
+
+
+def gentle(at, Nf, most, which, own, blur=5.0):
+    """In folds the look-up jumps from one wall to the other between two triangles, and the light draws the edge of that triangle: a torn flap above the eye, a cut at the root of the tail.
+    What the fine surface adds to the light one is therefore smoothed over a finger's breadth and kept below `most` (the hair itself comes from the relief and stays sharp)."""
+    from scipy.ndimage import gaussian_filter as gf; z = np.isin(own[at.t], which); D = np.where(z[:, None], Nf - at.N, 0); w = np.maximum(gf(np.asarray(at.image(z.astype(float)), float), blur), 1e-3); D = np.stack([(gf(np.asarray(at.image(D[:, k]), float), blur) / w)[at.row, at.col] for k in range(3)], 1); D -= (D * at.N).sum(1, keepdims=True) * at.N; r = np.linalg.norm(D, axis=1, keepdims=True); D *= most * np.tanh(r / most) / np.maximum(r, 1e-6)
+    Q = at.N + D; Q /= np.linalg.norm(Q, axis=1, keepdims=True); return np.where(z[:, None], Q, Nf).astype(F32)
 
 
 def stick(cards, Vl, Tl, uvc, lab, own, at, size):
