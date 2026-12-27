@@ -4,7 +4,7 @@ lace, stairs, and everything people put there (jars, rugs, vines, lamps, doves �
 Stone is drawn by three materials: ashlar() (cut blocks in courses), hewn() (single carved pieces, one block per face) and carved()
 (bands and panels with a relief picture that brings its own raking shadows).
 """
-import math, os, sys
+import copy, math, os, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -148,14 +148,14 @@ def ashlar(name, seed=0, size=0.52, course=0.29, age=0.5, pal=HONEY, joint=0.014
     return Mat(name, f, avg=avg * 0.92, rough=0.92, spec=0.2)
 
 
-def hewn(name, seed=0, age=0.4, pal=PALE, tint=1.0, joints=True, vary=0.22):
-    """Single dressed pieces: arch stones, sills, posts, steps. One tone per face (rnd); joints: a fine dark line where uv leaves 0..1."""
+def hewn(name, seed=0, age=0.4, pal=PALE, tint=1.0, joints=True, vary=0.22, worn=1.0):
+    """Single dressed pieces: arch stones, sills, posts, steps. One tone per face (rnd); joints: a fine dark line where uv leaves 0..1. worn: share of the pits and of the lichen."""
     P = np.array([lin(x) for x in pal]); avg = P.mean(0)
 
     def f(q):
-        s = seed * 43 + 11; r = q.rnd; r2 = rand((r * 99991).astype(int), seed=s); n = q.fbm(8, 4, 0.62, s + 1); fine = q.fbm(48, 3, 0.6, s + 2); mid = q.fbm(1.6, 3, 0.6, s + 3); c = sc(P[(r * len(P) * 0.9999).astype(int)], (1 - vary / 2 + vary * r2) * (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); f1, _, r4, _ = cells(q.P, 0.040, 0.95, s + 4); pit = step(f1, 0.012 * r4, 0.005 * r4) * step(mid, 0.52, 0.66); c = sc(c, 1 - 0.40 * pit); h = (n - 0.5) * 0.008 + fine * 0.0014 - pit * 0.006
+        s = seed * 43 + 11; r = q.rnd; r2 = rand((r * 99991).astype(int), seed=s); n = q.fbm(8, 4, 0.62, s + 1); fine = q.fbm(48, 3, 0.6, s + 2); mid = q.fbm(1.6, 3, 0.6, s + 3); c = sc(P[(r * len(P) * 0.9999).astype(int)], (1 - vary / 2 + vary * r2) * (0.82 + 0.34 * n) * (0.94 + 0.12 * fine)); f1, _, r4, _ = cells(q.P, 0.040, 0.95, s + 4); pit = step(f1, 0.012 * r4, 0.005 * r4) * step(mid, 0.52, 0.66) * worn; c = sc(c, 1 - 0.40 * pit); h = (n - 0.5) * 0.008 + fine * 0.0014 - pit * 0.006
         if joints: e = np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]); has = np.abs(q.uv[:, 0]) + np.abs(q.uv[:, 1]) > 0; k = np.where(has, step(e, 0.055, 0.015), 0); c = sc(c, 1 - 0.55 * k); h = h - 0.006 * k
-        top = step(q.NG[:, 2], 0.55, 0.85); a, m2 = q.fbm(1.9, 4, 0.6, s + 5), q.fbm(11, 3, 0.6, s + 6); c = c * mix(1.0, C('#a4977f'), top * step(a + 0.4 * (m2 - 0.5), 0.45, 0.72) * (0.35 + 0.6 * age)); f2, _, r5, _ = cells(q.P, 0.060, 0.9, s + 7); c = mix(c, C('#c79a4e') * 0.9, top * step(f2, 0.018 * r5, 0.010 * r5) * step(a, 0.52, 0.64) * 0.55)      # what lies open to the sky: a grey skin and ochre lichen
+        top = step(q.NG[:, 2], 0.55, 0.85); a, m2 = q.fbm(1.9, 4, 0.6, s + 5), q.fbm(11, 3, 0.6, s + 6); c = c * mix(1.0, C('#a4977f'), top * step(a + 0.4 * (m2 - 0.5), 0.45, 0.72) * (0.35 + 0.6 * age)); f2, _, r5, _ = cells(q.P, 0.060, 0.9, s + 7); c = mix(c, C('#c79a4e') * 0.9, top * step(f2, 0.018 * r5, 0.010 * r5) * step(a, 0.52, 0.64) * 0.55 * worn)      # what lies open to the sky: a grey skin and ochre lichen
         c, dd = patina(q, c, age, s); c = mix(c, sat(c, 0.9, 1.25), q.edge * 0.6); return dict(c=c, h=h, paint=tint * (1 - 0.25 * dd), rough=0.9)
     return Mat(name, f, avg=avg * 0.9, rough=0.9, spec=0.22)
 
@@ -468,9 +468,11 @@ def frame_rect(b, x0, x1, z0, z1, y, k, pat='braid', w=0.22, out=0.05, lip=0.045
     path = [(x0, z0), (x0, z1), (x1, z1), (x1, z0)]; b.sweep(path, [(0, -0.02), (0, out * 0.8), (0.035, out * 0.8), (0.035, out * 0.45), (0.035 + w, out * 0.45), (0.035 + w, out + lip * 0.5), (0.055 + w, out + lip), (0.085 + w, out + lip), (0.115 + w, out * 0.5), (0.115 + w, 0)], y, k.trim, mats=[None, None, None, k.carve(pat, w), None, None, None, None, None]); return 0.115 + w
 
 
-def frame_arch(b, p, zs0, y, k, pat='rope', w=0.12, out=0.04, foot=True, **kw):
-    """Carved moulding around an arched opening: up the left jamb, over the arch, down the right one."""
-    q = [(p[0][0], zs0)] + list(p) + [(p[-1][0], zs0)] if foot else list(p); mt = k.carve(pat, w) if pat else None; b.sweep(q, [(0, -0.02), (0, out), (0.03, out * 0.5), (0.03 + w, out * 0.5), (0.03 + w, out + 0.02), (0.10 + w, 0)], y, k.trim, mats=[None, None, mt, None, None]); return 0.10 + w
+def frame_arch(b, p, zs0, y, k, pat='rope', w=0.12, out=0.04, foot=True, lining=0.0, **kw):
+    """Carved moulding around an arched opening: up the left jamb, over the arch, down the right one. lining: so deep it goes on into the opening, as one round piece."""
+    q = [(p[0][0], zs0)] + list(p) + [(p[-1][0], zs0)] if foot else list(p); mt = k.carve(pat, w, dens=2.6 if lining else 1.7) if pat else None; tr = k.trim
+    if lining: mt = mt and keen(mt, 0.2); tr = keen(tr, 0.2)
+    b.sweep(q, [(0, -lining or -0.02), (0, out), (0.03, out * 0.5), (0.03 + w, out * 0.5), (0.03 + w, out + 0.02), (0.10 + w, 0)], y, tr, mats=[None, None, mt, None, None]); return 0.10 + w
 
 
 def twin(b, x, z, w, h, y, k, fn=pointed_arch, frame='braid', top='star', fw=0.20, grille=False, sillout=0.16, hooded=True, closed=False, n=2, deep=0.17, m=None):
@@ -527,7 +529,7 @@ def board_shutter(b, w, z0, z1, m, inward):
 
 def round_win(b, x, z, r, y, k, pat='rosette'):
     """Small round carved panel with a moulded ring."""
-    n = 14; b.disc(x, z, r, y, k.carve(pat, r * 2, 0.03, 2.2), n, 0.012); b.sweep([(x + r * math.cos(t), z + r * math.sin(t)) for t in -np.arange(n) * 2 * math.pi / n], [(0, 0.012), (0.012, 0.05), (0.045, 0.055), (0.07, 0)], y, k.trim, closed=True)
+    n = 24; b.disc(x, z, r, y, keen(k.carve(pat, r * 2, 0.03, 2.6), 0.2), n, 0.012); b.sweep([(x + r * math.cos(t), z + r * math.sin(t)) for t in -np.arange(n) * 2 * math.pi / n], [(0, 0.012), (0.012, 0.05), (0.045, 0.055), (0.07, 0)], y, keen(k.trim, 0.2), closed=True)
 
 
 # ==================================================================================================== doors and portals
@@ -554,24 +556,24 @@ def leaves(b, x0, x1, z0, z1, y, k, m=None, studs=True):
         knocker(b, (a + e) / 2 + (0.12 if a == x0 else -0.12), y - 0.004, z0 + h * 0.60, k)
 
 
-def portal(b, x, z, w, h, y, k, fn=pointed_arch, rise=None, dw=1.15, dh=2.05, pat='vine', steps=2, ring=True, deep=0.45, m=None, lamp=True, fan='star', fw=0.17):
+def portal(b, x, z, w, h, y, k, fn=pointed_arch, rise=None, dw=1.15, dh=2.05, pat='vine', steps=2, ring=True, deep=0.24, m=None, lamp=True, fan='star', fw=0.17):
     """House entrance: deep arched niche with a carved band around it, inside a door under a flat arch of wedge stones and a carved panel in
     the head. (x, z) lower left corner of the niche. → hole"""
-    rise = rise if rise is not None else (w / 2 if fn is arch_pts else w * 0.60); zs = z + h - rise; p = fn(x, x + w, zs, rise, nseg(w)); yi = y + deep; c = x + w / 2; d0, d1 = c - dw / 2, c + dw / 2; zl = z + dh
-    b.face([(x, yi, z), (d0, yi, z), (d0, yi, zl), (d1, yi, zl), (d1, yi, z), (x + w, yi, z)] + [(q[0], yi, q[1]) for q in p[::-1]], k.wall)
+    rise = rise if rise is not None else (w / 2 if fn is arch_pts else w * 0.60); zs = z + h - rise; o = 0.07 if ring else 0.0; p = fn(x, x + w, zs, rise, 18 if ring else nseg(w)); P = fn(x - o, x + w + o, zs, rise + o, nseg(w)); yi = y + deep; c = x + w / 2; d0, d1 = c - dw / 2, c + dw / 2; zl = z + dh          # (the hole in the wall is a hand wider than the arch: its few corners lie hidden behind the round moulding)
+    b.face([(x - o, yi, z), (d0, yi, z), (d0, yi, zl), (d1, yi, zl), (d1, yi, z), (x + w + o, yi, z)] + [(q[0], yi, q[1]) for q in P[::-1]], k.wall)
     leaves(b, d0, d1, z, zl, yi + 0.14, k, m)
     for a, e in ((d0, 1), (d1, -1)): b.quad(*(((a, yi, z), (a, yi + 0.14, z), (a, yi + 0.14, zl), (a, yi, zl)) if e > 0 else ((a, yi + 0.14, z), (a, yi, z), (a, yi, zl), (a, yi + 0.14, zl))), k.smooth)
     n = 7; W = dw + 0.44; X0 = c - W / 2                                       # flat arch of wedge stones
     for i in range(n): a0, a1 = X0 + W * i / n, X0 + W * (i + 1) / n; t0, t1 = (a0 - c) * 0.22, (a1 - c) * 0.22; b.face(((max(a0, d0 - 0.22), yi - 0.02, zl), (min(a1, d1 + 0.22), yi - 0.02, zl), (a1 + t1, yi - 0.02, zl + 0.30), (a0 + t0, yi - 0.02, zl + 0.30)), k.trim, ((0, 0), (1, 0), (1, 1), (0, 1)))
     b.quad((X0, yi, zl), (X0 + W, yi, zl), (X0 + W, yi - 0.02, zl), (X0, yi - 0.02, zl), k.trim)
-    r = min(0.34, (z + h - zl - 0.42) * 0.42)
-    if r > 0.12: zc = zl + 0.36 + r * 1.02; round_win(b, c, zc, r, yi, k, fan)
+    r = min(0.27, (z + h - zl - 0.36) * 0.36)
+    if r > 0.12: round_win(b, c, zl + 0.37 + r, r, yi, k, fan)
     b.sweep([(d0, z), (d0, zl)], [(0, 0), (0, 0.03), (0.10, 0.03), (0.13, 0)], yi, k.trim); b.sweep([(d1, zl), (d1, z)], [(0, 0), (0, 0.03), (0.10, 0.03), (0.13, 0)], yi, k.trim)
-    if ring: frame_arch(b, p, z, y, k, pat, fw, 0.05)
+    if ring: frame_arch(b, p, z, y, k, pat, fw, 0.05, lining=deep + 0.004)
     b.slab(x - 0.10, x + w + 0.10, y - 0.10, yi + 0.16, z - 0.16, z, k.step, 0.02)
     for i in range(1, steps): b.slab(x - 0.18, x + w + 0.18, y - 0.10 - 0.32 * i, y - 0.05, z - 0.17 * (i + 1), z - 0.17 * i, k.step, 0.02)
     if lamp: lantern(b, x + w + 0.42, y, z + 2.35, k)
-    return (x, x + w, z, z + h, rise, fn, deep)
+    return (x - o, x + w + o, z, z + h + o, rise + o, fn, deep)
 
 
 def ribbed(name, color, emit=1.1, rib='#7a4526', w=0.07):
@@ -647,6 +649,23 @@ def laid(b, x0, x1, y, z, prof, m, left=True, right=True, size=0.88, seed=5):
             if ok: q = [(x + d * o0, y + .02, z + h0), (x + d * o0, y - o0, z + h0), (x + d * o1, y - o1, z + h1), (x + d * o1, y + .02, z + h1)]; b.face(q if d < 0 else [q[1], q[0], q[3], q[2]], m)
 
 
+def laid_slab(b, x0, x1, prof, m, size=1.05, seed=5):
+    """A course of stones with the cross-section prof [(y, z), …] (from below in front over the top to the back), laid like laid(): each its own tone, the joints painted, for the light net one straight edge without steps and gaps."""
+    E = stones(x0, x1, size, seed); r = np.random.default_rng(seed + 1)
+    for a, c in zip(E[:-1], E[1:]):
+        g = float(r.random())
+        for (y0, z0), (y1, z1) in zip(prof[:-1], prof[1:]): b.face(((a, y0, z0), (c, y0, z0), (c, y1, z1), (a, y1, z1)), m, ((0, 0.01), (1, 0.01), (1, 1), (0, 1)), g)
+    b.face([(x0, y, z) for y, z in prof], m, None, float(r.random())); b.face([(x1, y, z) for y, z in prof[::-1]], m, None, float(r.random()))
+
+
+def post8(b, x, y, prof, m, ch=0.16):
+    """Square post with broken corners, closed on all sides and on top: prof [(half width, height), …] from the foot to the top."""
+    ring = lambda w, z: [(x + w * u, y + w * v, z) for u, v in ((-1 + ch, -1), (1 - ch, -1), (1, -1 + ch), (1, 1 - ch), (1 - ch, 1), (-1 + ch, 1), (-1, 1 - ch), (-1, -1 + ch))]; R = [ring(*p) for p in prof]; g = float(b.r.random())
+    for A, C_ in zip(R[:-1], R[1:]):
+        for i in range(8): j = (i + 1) % 8; b.quad(A[i], A[j], C_[j], C_[i], m, g)
+    b.face(R[-1], m, None, g)
+
+
 def crown(b, x0, x1, y, z, k, pat='palm', h=0.24, out=0.24, teeth=True, left=True, right=True):
     """Main cornice: carved frieze, a row of little brackets, a heavy slab. z: lower edge. → upper edge"""
     z = string(b, x0, x1, y, z, k, None, 0, 0.03, left, right) - 0.10
@@ -666,8 +685,8 @@ def lace(b, x0, x1, y, z, k, kind='clover', h=0.86, t=0.13, posts=2.6, back=Fals
         if i == n: break
         a, c = x + pw, x0 + (L - pw) * (i + 1) / n; q = {'clover': 0.92, 'star': 0.86, 'star8': 1.0, 'cross': 0.92, 'arch': 0.52, 'round': 0.92}[kind] * hh; cn = max(1, int(round((c - a) / q))); cw = (c - a) / cn
         for j in range(cn):
-            u0 = a + cw * j; cx = u0 + cw / 2; cz = za + hh / 2; r = min(cw, hh) * 0.43; hole = clover_hole(cx, cz, r) if kind == 'clover' else star_hole(cx, cz, r * 1.12, 4, 0.50, 0.0) if kind == 'star' else star_hole(cx, cz, r, 8, 0.74, math.pi / 8) if kind == 'star8' else cross_hole(cx, cz, r) if kind == 'cross' else arch_hole(cx, za + 0.05, cw * 0.31, hh - 0.11) if kind == 'arch' else [(cx + r * math.cos(s_), cz + r * math.sin(s_)) for s_ in np.arange(12) * math.pi / 6]
-            b.pierce(u0, u0 + cw, za, zt, y, hole, t, m, back, k.groove)
+            u0 = a + cw * j; cx = u0 + cw / 2; cz = za + hh / 2; r = min(cw, hh) * 0.43; hole = clover_hole(cx, cz, r) if kind == 'clover' else star_hole(cx, cz, r * 1.12, 4, 0.50, 0.0) if kind == 'star' else star_hole(cx, cz, r, 8, 0.74, math.pi / 8) if kind == 'star8' else cross_hole(cx, cz, r) if kind == 'cross' else arch_hole(cx, za + 0.05, cw * 0.31, hh - 0.11) if kind == 'arch' else [(cx + r * math.cos(s_), cz + r * math.sin(s_)) for s_ in np.arange(16) * math.pi / 8]
+            b.pierce(u0, u0 + cw, za, zt, y, hole, t, keen(m, 0.16) if kind == 'round' else m, back, keen(k.groove, 0.16) if kind == 'round' else k.groove)
     if fine: coping(b, x0 - 0.02, x1 + 0.02, y - 0.05, y + t + 0.05, zt, z + h, k)
     else: E = stones(x0 - 0.02, x1 + 0.02, 0.80, int(x1 * 10) + 3); [b.slab(p, q, y - 0.05, y + t + 0.05, zt, z + h, k.trim, 0.018, 'l' * (i > 0) + 'r' * (i < len(E) - 2)) for i, (p, q) in enumerate(zip(E[:-1], E[1:]))]
     return z + h
@@ -720,7 +739,19 @@ def _wave(x, scale, r):
     k = r.random(int(np.max(x) / scale) + 4); t = np.asarray(x) / scale; i = np.floor(t).astype(int); f = t - i; f = f * f * (3 - 2 * f); return k[i] * (1 - f) + k[i + 1] * f
 
 
-def vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35), mass=0, mr=(0.24, 0.11, 0.17), mm=None, rib=0.0, out=(0, -1, 0)):
+CLIMBERS = ('house_round', 'house_stair', 'house_iwan', 'house_blue', 'garden_wall')          # their climbing plants are models of their own, <house>_leaf (kit_mardin_green.climbing), which the game puts in front of them
+
+
+def vine(b, pts, k, n=40, *a, **kw):
+    """Climbing plant. Dense ones (rib) on the houses of CLIMBERS: here grow only the stems, b.climb notes the way they take; all others are modelled leaf by leaf (_vine)."""
+    if not (kw.get('rib') and CUT.on and b.name in CLIMBERS): return _vine(b, pts, k, n, *a, **kw)
+    thrown_away(b, lambda: _vine(b, pts, k, n, *a, **kw)); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t, L, P[:, i]) for i in range(3)]); sd = kw.get('seed', a[4] if len(a) > 4 else 0); r0 = kw.get('r0', a[3] if len(a) > 3 else 0.04); m = max(5, int(L[-1] / 0.45))
+    with BB.own(b, 60 + sd):
+        for j, (f, w) in enumerate(((0.0, 1.0), (2.6, 0.62))): b.tube([at(L[-1] * i / m) + np.array([0.045 * math.sin(2.1 * i + f), -0.012 - 0.02 * math.cos(1.7 * i + f), 0.0]) for i in range(m + 1)], [r0 * w * (1 - 0.65 * i / m) for i in range(m + 1)], k.pole, 5)
+    b.climb = [*(getattr(b, 'climb', None) or ()), dict(M=b.M.copy(), pts=[tuple(map(float, p)) for p in pts], kind='boug' if kw.get('mats') is BOUG else 'grape', wide=float(kw['rib']), start=float(kw.get('start', 0.0)), seed=int(sd), grapes=int(kw.get('grapes', a[2] if len(a) > 2 else 0)))]
+
+
+def _vine(b, pts, k, n=40, spread_=0.25, size=0.15, grapes=0, r0=0.03, seed=0, wind=0.25, hang=0.5, stem=True, start=0.0, mats=None, share=(0.65, 0.35), mass=0, mr=(0.24, 0.11, 0.17), mm=None, rib=0.0, out=(0, -1, 0)):
     """Climbing plant along a line: twisted stem, leaves around it (from the share `start` of its length on), hanging bunches.
     rib: half width of a dense body of leaves that lies on the wall (out = direction away from the wall); mass, mr: lumps instead (pergolas)."""
     r = np.random.default_rng(seed); P = np.array(pts, float); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t * L[-1], L, P[:, i]) for i in range(3)]); T = np.linspace(0, 1, max(4, len(pts) * 2)); mats = mats or VLEAF
@@ -930,10 +961,42 @@ def folded(b, x0, x1, y, z, k, h=0.34, d=0.30, seed=0):
         while zz < top: t = 0.045 + 0.05 * q.random(); a = 0.02 * q.random(); b.box(x0 + w * i + 0.02 + a, x0 + w * (i + 1) - 0.02 - 0.02 * q.random(), y + 0.03 * q.random(), y + d, zz, zz + t, fabric(int(q.integers(8))), 'bu'); zz += t + 0.004
 
 
+def shawl(name, w, h, cols, kind=0):
+    """Woven shawl of w x h metres: broad bands across it with rows of diamonds, zigzags or steps between thin lines, borders along its sides, a fringe below."""
+    C_ = [C(c) for c in cols]; A = C_[0]
+
+    def f(q):
+        u, v = q.uv[:, 0] * w, q.uv[:, 1] * h; n = q.n; c = np.broadcast_to(A, (n, 3)).copy(); per = (0.30, 0.24, 0.36)[kind % 3]; t = (v - 0.10) % per; put = lambda c, col, on: mix(c, col, np.clip(on, 0, 1)); line = lambda a, d: step(np.abs(t - a), d + 0.003, d - 0.002); x = (u / 0.06) % 1 - 0.5
+        c = put(c, C_[1], line(per * 0.5, 0.052)); c = put(c, C_[2], line(per * 0.5 - 0.066, 0.007) + line(per * 0.5 + 0.066, 0.007)); d = np.abs(t - per * 0.5)
+        if kind % 3 == 0: c = put(c, C_[3], step(np.abs(x) * 0.06 + d * 0.72, 0.030, 0.026)); c = put(c, A, step(np.abs(x) * 0.06 + d * 0.72, 0.013, 0.009))
+        elif kind % 3 == 1: c = put(c, C_[3], step(np.abs(t - per * 0.5 - (np.abs(x) - 0.25) * 0.11), 0.014, 0.009))
+        else: c = put(c, C_[3], (np.floor((u + np.floor(t / 0.021) * 0.021) / 0.042) % 2 == 0) * line(per * 0.5, 0.042))
+        c = put(c, C_[2], line(0.018, 0.006)); side = np.minimum(u, w - u); c = put(c, C_[1], step(side, 0.026, 0.022)); c = put(c, C_[2], step(np.abs(side - 0.032), 0.006, 0.003)); fr = step(v, 0.066, 0.062); c = put(c, sc(np.broadcast_to(C_[2], (n, 3)), 0.55 + 0.65 * ((u / 0.018) % 1 < 0.62)), fr)
+        weave = 0.95 + 0.07 * np.sin(u * 2 * math.pi / 0.011) * np.sin(v * 2 * math.pi / 0.011); c = sc(c, weave * (0.92 + 0.14 * q.fbm(4, 3, 0.6, 7))); return dict(c=c, h=np.zeros(n, np.float32), rough=0.85)
+    m = Mat(name, f, avg=A * 0.7 + C_[1] * 0.3, rough=0.85, spec=0.12, soft=0.22); return m
+
+
+SHAWLS = (('#1f5f8b', '#efe3c6', '#d9a441', '#b3322e'), ('#efe4cb', '#2f7f6a', '#b3422f', '#1f4f6b'), ('#c8542c', '#5a1f38', '#efc76a', '#f3e4c4'), ('#6a2c70', '#e6b04a', '#efe2c4', '#2f6f7f'), ('#b3262e', '#f0dfb8', '#1f4a66', '#d99a35'), ('#e3b548', '#8f2f3a', '#f6ecd2', '#2c6a7a'), ('#2f6b4c', '#efe0bb', '#c9622f', '#8a2338'), ('#f1e6d0', '#b3423a', '#335f86', '#d8a23f'))
+
+
 def scarf(b, x, y, z, w, h, m, seed=0, wind=0.5):
-    """Cloth hanging from a rod in soft folds."""
-    ph = seed * 1.7
-    with b.moving(wind=lambda p: wind * np.clip((z - p[2]) / h, 0, 1)), BB.both(b, 0.004): b.sheet(lambda u, v: (x + w * (u - 0.5) * (1 - 0.12 * (1 - v)), y + 0.017 * math.sin(u * 13 + ph) * (0.4 + 0.6 * (1 - v)), z - h * (1 - v) - 0.012 * math.sin(u * 9 + ph) * (1 - v)), 10, 4, m)
+    """Shawl hanging from a rod in soft folds, laid over it at the top."""
+    ph = seed * 1.7; m = BL.setdefault(f'shawl{seed}', shawl(f'shawl{seed}', w, h, SHAWLS[seed % len(SHAWLS)], seed)); q = 0.05 / h
+    def f(u, v): t = np.clip((1 - v - q) / (1 - q), 0, 1); return (x + w * (u - 0.5) * (1 - 0.16 * t + 0.06 * math.sin(3 * t + ph)), y - 0.024 + 0.022 * math.sin(u * 14 + ph) * (0.25 + 0.75 * t) - (0.0 if v < 1 else -0.03), z + 0.022 - h * (1 - v) - 0.014 * math.sin(u * 9 + ph) * t)
+    with b.moving(wind=lambda p: wind * float(np.clip((z - p[2]) / h, 0, 1))): drape(b, f, 6, 3, m, 4, 0.004, 0.030, 2.4)
+
+
+def shop_awning(b, x0, x1, y, z, m, k, out=1.15, drop=0.5, valance=0.2, stripes=8):
+    """Canvas awning of a shop on a light iron frame: it sinks a little between wall and front bar; each stripe of the valance ends in its own round tongue. Upper and lower side; nothing of it is made coarser in the net of the game."""
+    w = x1 - x0; f = y - out; n = stripes * 2; fall = lambda t: drop * t + 0.055 * math.sin(math.pi * t); zz = z - fall(1); X = [x0 + w * i / n for i in range(n + 1)]; q = m.__dict__.get('_exact')
+    if q is None: q = copy.copy(m); q.name = m.name + '='; q.exact = True; q.dens = 1.5; m._exact = q
+    with BB.both(b, 0.004):
+        b.sheet(lambda u, v: (x0 + w * u, y - out * (1 - v), z - fall(1 - v)), 1, 5, q)
+        for i in range(n):
+            a, c = X[i], X[i + 1]; r = c - a; P = [(a, zz - valance * 0.70), (a + r * 0.14, zz - valance * 0.90), (a + r * 0.5, zz - valance), (c - r * 0.14, zz - valance * 0.90), (c, zz - valance * 0.70), (c, zz), (a, zz)]; b.face([(p, f - 0.006, h) for p, h in P], q, [((p - x0) / w, 0.05 + 0.9 * (h - zz + valance) / valance) for p, h in P], 0.5)
+        for x, fl in ((x0, True), (x1, False)): b.face([(x, f, zz), (x, f, zz - valance * 0.66), (x, y, z - 0.30), (x, y, z)], q, [(0.02, 0.5)] * 4, 0.5, flip=not fl)
+    for x in (x0 + 0.08, x1 - 0.08): b.tube([(x, y, z - 0.55), (x, f + 0.05, zz - 0.02)], 0.014, k.iron, 5)
+    b.tube([(x0 + 0.01, f + 0.012, zz - 0.012), (x1 - 0.01, f + 0.012, zz - 0.012)], 0.014, k.iron, 5)
 
 
 def basket(b, x, y, z, r, h, k, fill=None):
