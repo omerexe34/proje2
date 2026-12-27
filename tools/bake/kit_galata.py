@@ -702,10 +702,10 @@ def iron_rail(b, p, q, z, k, h=0.95, step_=0.14, rich=True, r=0.0095):
             for (c0, s0), (c1, s1) in zip(sid, sid[1:]): b.quad(P(s_ + c * c0 * 0.76, z + h - 0.092 + c * s0 * 0.76), P(s_ + c * c0, z + h - 0.092 + c * s0), P(s_ + c * c1, z + h - 0.092 + c * s1), P(s_ + c * c1 * 0.76, z + h - 0.092 + c * s1 * 0.76), k.iron)
 
 
-def balcony(b, x0, x1, z, y, k, out=0.62, rail='iron', brackets=2, h=0.92, rich=True):
-    """Stone slab with a moulded edge on brackets. rail: 'iron' or 'stone' (balusters)."""
+def balcony(b, x0, x1, z, y, k, out=0.62, rail='iron', brackets=2, h=0.92, rich=True, bh=0.46):
+    """Stone slab with a moulded edge on brackets (bh: how high these are). rail: 'iron' or 'stone' (balusters)."""
     f = y - out; T = k.trim; b.bevbox(x0, x1, f, y, z - 0.13, z, T, 0.02, 'b'); b.box(x0 + 0.05, x1 - 0.05, f + 0.05, y, z - 0.21, z - 0.13, T, 'bt')
-    for i in range(brackets): console(b, x0 + 0.22 + (x1 - x0 - 0.44) * i / max(1, brackets - 1), y, z - 0.20, T, 0.17, 0.46, out * 0.80)
+    for i in range(brackets): console(b, x0 + 0.22 + (x1 - x0 - 0.44) * i / max(1, brackets - 1), y, z - 0.20, T, 0.17, bh, out * 0.80)
     if rail == 'iron':
         iron_rail(b, (x0 + 0.04, f + 0.04), (x1 - 0.04, f + 0.04), z, k, h, 0.145, rich); [iron_rail(b, p, q, z, k, h, 0.17, False) for p, q in (((x0 + 0.04, y), (x0 + 0.04, f + 0.04)), ((x1 - 0.04, f + 0.04), (x1 - 0.04, y)))]
     else:
@@ -1309,9 +1309,7 @@ def roof_dome_bath():
         for (y, off) in ((1.75, 0), (2.35, 1)):
             b.tube([(P1[0] + (P2[0] - P1[0]) * t / 8, y, 2.0 - 0.05 * 4 * (t / 8) * (1 - t / 8)) for t in range(9)], 0.006, k.white, 3)
             for i in range(3 if off == 0 else 2): x = P1[0] + 0.12 + 0.40 * off + i * 0.78; h = 0.92 + 0.10 * ((i * 5 + off) % 3); _cloth2(b, lambda u, v: (x + 0.66 * u, y + 0.045 * math.sin(u * 7 + i * 2) * (1 - v) + 0.02 * math.sin(v * 6), 1.965 - h * (1 - v)), 6, 5, pes[(i + 2 * off) % 4]); b.box(x, x + 0.66, y - 0.012, y + 0.012, 1.955, 1.975, pes[(i + 2 * off) % 4], 'bu')
-    cu = S.metal('copper', '#b06a3c', 0.05, 3, gloss=0.35, bare=True)
-    for x, y, q in ((6.92, 1.42, 1.0), (7.22, 1.30, 0.8)): b.lathe([(0, 0), (0.13 * q, 0), (0.17 * q, 0.10 * q), (0.15 * q, 0.22 * q), (0.17 * q, 0.25 * q), (0.14 * q, 0.24 * q), (0, 0.10 * q)], cu, 10, x, y, 0)
-    H.foliage(b, 0.45, 1.42, 0.56, 0.24, k, 26, 1); jar(b, 0.45, 1.42, 0, k.terra, 0.85, 0); cat(b, 3.05, 1.55, 0, S.flat('cat_white', '#cfc8bc', 0.9, vary=0.25, dirt=0.1), 190, 1.1, 'lie'); lantern(b, 9.55, 1.72, 1.52, k, 1.1, 1.2, 0.10); kerb_lights(b, np.arange(0.6, w, 2.2), k, y=-1.24 - SHIFT, power=0.38); return done(b, [[0, 0], [w, 0]], 'concrete')
+    KP.potted(b, 6.86, 1.46, 0, 'geranium', 'clay1', 1.25, LOOK, n=12); KP.potted(b, 7.24, 1.32, 0, 'basil', 'clay2', 0.95, LOOK, n=12); KP.potted(b, 0.47, 1.44, 0, 'oleander', 'clay2', 1.35, LOOK, n=12); cat(b, 3.05, 1.55, 0, S.flat('cat_white', '#cfc8bc', 0.9, vary=0.25, dirt=0.1), 190, 1.1, 'lie'); lantern(b, 9.55, 1.72, 1.52, k, 1.1, 1.2, 0.10); kerb_lights(b, np.arange(0.6, w, 2.2), k, y=-1.24 - SHIFT, power=0.38); return done(b, [[0, 0], [w, 0]], 'concrete')
 
 
 _ttf = {}
@@ -1660,7 +1658,13 @@ def saz_picture(w=300, h=170, seed=2):
             else: q = s * 0.56; y0 = y1 - q; d.rectangle((cx - k * 1.4, y0, cx + k * 1.4, y1 - q * 0.5), fill='#2c1c12'); d.ellipse((cx - q * .15, y1 - q * .60, cx + q * .15, y1 - q * .28), fill=body); d.ellipse((cx - q * .19, y1 - q * .36, cx + q * .19, y1), fill=body); d.rectangle((cx - q * .11, y1 - q * .42, cx + q * .11, y1 - q * .24), fill=body); d.line((cx, y1 - q * .52, cx, y1 - q * .1), fill='#2c1c12', width=k)
             for o in (-1, 0, 1): d.line((cx + o * k * 0.6, y0 + s * 0.05, cx + o * k * 0.6, y1 - bh * 0.15), fill='#e9ddc0', width=max(1, k // 3))
             x += bw * 2.5 / W + 0.012
-        else: q = s * 0.13; y = HH * r.uniform(0.22, 0.75); d.ellipse((cx - q, y - q, cx + q, y + q), fill='#7d3b20'); d.ellipse((cx - q * .86, y - q * .86, cx + q * .86, y + q * .86), fill='#efe3c8'); x += q * 2.4 / W + 0.012
+        else:                                                                    # frame drum: dark hoop with brass bells, a skin that is darker towards its rim, a painted rosette, the cord it hangs on
+            q = s * 0.15; y = HH * r.uniform(0.26, 0.72); o = lambda f, c, ox=0.0, oy=0.0: d.ellipse((cx + ox - q * f, y + oy - q * f, cx + ox + q * f, y + oy + q * f), fill=c); d.line((cx, y - q * 1.5, cx, y - q), fill='#d9c8a0', width=k); o(1.0, '#4f2413'); o(0.94, '#8a4526')
+            for i in range(7): o(0.80 - 0.09 * i, tuple(int(a + (c - a) * i / 6) for a, c in zip((146, 104, 62), (214, 180, 128))), -q * 0.02 * i, -q * 0.03 * i)
+            for i in range(8): a = i * math.pi / 4; d.ellipse((cx + q * .30 * math.cos(a) - q * .11, y + q * .30 * math.sin(a) - q * .11, cx + q * .30 * math.cos(a) + q * .11, y + q * .30 * math.sin(a) + q * .11), fill='#8f2f22')
+            o(0.16, '#2f5a55')
+            for i in range(6): a = (i + 0.35) * math.pi / 3; o(0.12, '#e8c46a', q * .90 * math.cos(a), q * .90 * math.sin(a)); o(0.05, '#6a4a1c', q * .90 * math.cos(a), q * .90 * math.sin(a))
+            x += q * 2.4 / W + 0.012
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(k * 0.4)).resize((w, h), Image.LANCZOS), np.float32) / 255; a = np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4); return np.dstack([a, np.ones((h, w))]).astype(np.float32)
 
 
@@ -1774,20 +1778,43 @@ def house_a_night():
     b.name = 'house_a_night'; b.light(5.36, -0.46, 2.35, '#ffc68a', 1.2, 0.08); glows(b, 5.36, -0.36, 2.3, 0.2); return house_end(b, 4.5, 3, (0.72, 0.7))
 
 
+FRUIT = dict(f_or=('#ee8f24', '#d96a12', 0.043), f_le=('#f2d545', '#dcae26', 0.036), f_ap=('#cc3329', '#8f1c1c', 0.041), f_gr=('#a9c74c', '#7ea036', 0.041), f_to=('#dd4128', '#b82a1a', 0.038), f_on=('#d09455', '#a4622f', 0.037), f_po=('#c9a870', '#a5834c', 0.040), f_pm=('#bd2c3c', '#d86a4a', 0.046), f_fi=('#5f3d62', '#3f2744', 0.034))
+
+
+def fruitskin(name, a, c):
+    """Smooth skin of a single fruit: every one in a shade of its own, darker below, a spot of bloom where the stalk was."""
+    A, C2 = C(a), C(c)
+    def f(q): t = np.clip(q.rnd * 0.8 + 0.2 * q.fbm(22, 2, 0.5, 3), 0, 1); up = np.clip(q.N[:, 2], -1, 1); return dict(c=sc(mix(A, C2, t), (0.72 + 0.34 * step(up, -0.4, 0.7)) * (1 - 0.35 * step(up, 0.975, 0.995))), h=np.zeros(q.n, np.float32), paint=0.0, rough=0.36)
+    return S.Mat(name, f, avg=(A + C2) * 0.45, rough=0.36, spec=0.55)
+
+
+def heaped(crate, b, x, y, z, k, m, w=0.52, d=0.36, h=0.20, tilt=0.0, rot=0, dome=0.09, balls=2, size=0.045, wood=None):
+    """A crate of kit_balat.py with real fruit on top of the painted heap: rows of balls that lie in the gaps of the row before, most in front, where the rider looks into the crate."""
+    crate(b, x, y, z, k, m, w, d, h, tilt, rot, dome, 0, size, wood)
+    if m.name not in FRUIT or not (y < -0.2 and b.M[0, 0] > 0.9): return
+    a, c, q = FRUIT[m.name]; sk = fruitskin(m.name + '_ball', a, c); r = b.r; rows = 2 if y < -0.5 else 1; n = 5 if q > 0.036 else 6
+    with b.at(x=x, y=y, z=z, rot=rot):
+        with b.at(rx=tilt):
+            for j in range(rows):
+                for i in range(n - j % 2):
+                    u, v = (i + 0.5 + 0.5 * (j % 2) + r.uniform(-0.12, 0.12)) / n * 0.90 + 0.05, 0.13 + 0.26 * j + r.uniform(-0.03, 0.03); s = q * r.uniform(0.92, 1.08); zz = h * 0.82 + dome * (math.sin(math.pi * u) ** 0.6) * (math.sin(math.pi * v) ** 0.6); e = s * (0.94 if m.name != 'f_le' else 0.80); b.lathe([(s * 0.96, -e * 0.25), (s * 0.94, e * 0.34), (s * 0.60, e * 0.80), (0, e)], sk, 7, w * u, d * v, zz + s * 0.40)          # (the upper half: nobody sees the other one)
+
+
 def house_b_night():
     NightKit.eye = GK.eye
-    old = KB.hanging; KB.hanging = lambda *a, **q: None                        # the board MANAV would hang in the street 14 times: signs are models of their own
+    old = KB.hanging, KB.crate; KB.hanging = lambda *a, **q: None                  # the board MANAV would hang in the street 14 times: signs are models of their own
+    KB.crate = lambda b, x, y, z, k, m, *a: heaped(old[1], b, x, y, z, k, m, *a)
     try:
         with night_houses(), real_stones(): b = KB.house_b(lit=0.5)
-    finally: KB.hanging = old
-    for m in b.mats: m.detail = 1.7 if m.name.endswith('m_side') else getattr(m, 'detail', 1.0)
+    finally: KB.hanging, KB.crate = old
+    for m in b.mats: m.detail = 1.7 if m.name.endswith('m_side') else 2.3 if m.name.startswith('f_') or m.name in ('melon', 'crate') else 1.8 if m.name.startswith('price') else getattr(m, 'detail', 1.0)          # (an orange was four points wide)
     k = KB.Kit(12, '#f0ece2', '#f8f2e6', 0.50, '#2f5d50', boards=0.17, lit=0.5); tins = [S.flat('m1', '#c8a02e', 0.35, spec=0.6), S.flat('m2', '#b8402f', 0.4), S.flat('m3', '#e6dfd0', 0.4), S.flat('m4', '#5f8a4c', 0.4), S.flat('m6', '#d98a35', 0.4)]; F = KB.fruit()
     with b.at(x=3.49, y=2.45, rot=-90):                                          # the right wall of the shop: shelves with jars and loaves, a slate with the prices, a string of garlic
         for z in (1.18, 1.62, 2.06): KB.shelf(b, 0.10, 1.55, 0, z, 0.26, k.wood); KB.bottles(b, 0.14, 1.50, -0.16, z, tins, (0.16, 0.32), 0.15)
         b.box(0.10, 1.55, -0.40, 0, 0.13, 0.80, k.wood, 'bu'); [KB.crate(b, 0.12 + 0.48 * i, -0.40, 0.80, k, F[n], 0.45, 0.37, 0.15, 10, 0, 0.10, 0, 0.042) for i, n in enumerate(('onion', 'pom', 'lemon'))]
         im = LT.canvas(220, 300, '#2b3431'); [LT.write(im, t, (110, 34 + 46 * i), 34, '#efe9d8' if i else '#f0c65a', 'BarlowCondensed-600', max_width=196) for i, t in enumerate(('BUGÜN', 'ELMA  25', 'NAR  40', 'İNCİR  60', 'LİMON  30', 'DOMATES  20'))]; b.box(1.64, 2.14, -0.035, 0, 1.30, 2.00, k.wood, 'b'); ornament(b, 1.67, 2.11, 1.33, 1.97, -0.037, S.printed('m_slate', LT.art(im), 0.35, 0.9))
         [b.blob(1.60 + 0.03 * (-1) ** j, -0.07, 2.72 - 0.10 * j, 0.055, 0.050, 0.055, F['onion'] if j % 2 else k.white, j, 0.4, 5, 3) for j in range(6)]
-    b.name = 'house_b_night'; [b.light(x, -0.55, 2.55, '#ffc68a', 1.1, 0.10) for x in (1.3, 3.3)]; return house_end(b, 3.8, 4, (0.74, 1.0), split=3.2)
+    b.name = 'house_b_night'; [b.light(x, -0.55, 2.55, '#ffc68a', 1.1, 0.10) for x in (1.3, 3.3)]; return house_end(b, 0.4, 4, (0.74, 1.0), split=3.2)
 
 
 def galata_a():
@@ -1979,23 +2006,36 @@ def tile_band(name, seed=1):
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(k * 0.4)).resize((640, 88), Image.LANCZOS), np.float32) / 255; a = np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4); m = S.printed(name, np.dstack([a, np.ones(a.shape[:2])]).astype(np.float32), 0.3, 0.2); m.coat = 0.6; m.detail = 1.3; return m
 
 
+def terrace_d(b, w, z, k, br):
+    """The roof of the workshop house as one sees it from the lane, 10 to 60 m away and from above: two laid tables, a bench with kilims, a rug, pots, a lit skylight between low walls.
+    Nothing but the chimney is higher than the parapet: from 26 m on the house is a box with five pictures (kits.js boxes), and what stands up there on the cards of the walls (vine, bulbs, washing) was a torn cut-out."""
+    t = z + 0.02; y1 = KB.DEEP
+    for x0, x1 in ((0.0, 0.22), (w - 0.22, w)): b.box(x0, x1, 0.24, y1, t, z + 0.46, br, 'bu'); slabs_y(b, x0 - 0.02, x1 + 0.02, 0.29, y1, z + 0.46, z + 0.53, k.cope, 1.3)
+    b.box(0.22, w - 0.22, y1 - 0.22, y1, t, z + 0.46, br, 'bulr'); slabs(b, 0.22, w - 0.22, y1 - 0.24, y1 + 0.02, z + 0.46, z + 0.53, k.cope, 1.3)
+    rug = S.printed('p_rug', kilim(3, 160, 96), 0.3, 0.95); b.face([(1.0, 1.75, t + 0.008), (4.5, 1.75, t + 0.008), (4.5, 3.95, t + 0.008), (1.0, 3.95, t + 0.008)], rug, [(0, 0), (1, 0), (1, 1), (0, 1)])
+    red, blue = S.cloth('r204_red', '#b8402e', '#f1e6d0', 'check', 12), S.cloth('r204_blue', '#2f6f8c', '#f1e6d0', 'check', 12)
+    with b.at(z=t): table_set(b, 1.72, 2.55, k, red, (20, 200)); table_set(b, 3.78, 3.10, k, blue, (-15, 160))
+    bench(b, 2.15, w - 0.26, y1 - 0.26, t, k)
+    with b.at(x=3.75, y=5.15, z=t, scale=0.56): p_skylight(b, k)
+    for x, y, p, q, s in ((0.55, 1.25, 'geranium', 'tin:red', 1.05), (0.52, 1.80, 'hydrangea', 'bucket:white', 1.05), (0.55, 3.75, 'basil', 'tin:gold', 1.0), (4.86, 1.55, 'geranium', 'clay', 1.0), (4.88, 2.15, 'basil', 'glazed:turquoise', 0.95), (0.60, 4.55, 'geranium', 'tin:green', 1.0)): KP.potted(b, x, y, t, p, q, s, LOOK, **(dict(col='pink') if q == 'tin:green' else {}))
+    lantern(b, 1.2, 5.02, z + 1.30, k, 1.0, 0.9)
+
+
 def galata_d():
     """Narrow brick workshop house: wide lit studio windows under flat arches, instrument maker below, a small roof garden."""
     b = B('galata_d', 204); b.lean = lambda z: z > 4.7 or z < 0; k = GK(204, '#ded3bf', '#e4d9c4', '#28434a'); br = S.brick('g204_brick', '#b56a52', '#97523e', '#c6b8a2', seed=204, dirt=0.55, tint=0.7); w = 5.4; zs = (0, 4.15, 7.45, 10.65, 13.75); hs = [[] for _ in range(4)]; T = k.trim; k.inner = S.paintwood('g204_in', '#a06a3a', 'v', 0.12, 0.2, 5, tint=0.0); k.plain = S.plaster('g204_side', '#a9b9c4', 0.70, 'brick', 9, tint=True)
-    sz = S.printed('g204_saz', saz_picture(), 0.0, 0.5, emit=0.34); sz.glow = lin('#ffcf8a') * 0.10; hs[0].append(shop_niche(b, 0.45, 3.65, 0.16, 2.95, 0, k, sz, sign('g204_sign', 'NEFES MÜZİK', 620, 88, '#23383d', '#f0d59a', 'Barlow-600', spacing=10, border='#a9854a', emit=0.12), 0.0, 1.0, 0.45, 1, 1.25, goods=drum_goods)); hs[0].append(H.door(b, 4.12, 0.30, 0.94, 2.70, 0, k, arch=0.0, lamp=True)); b.light(5.30, -0.42, 2.45, '#ffc68a', 1.2, 0.08)
+    sz = S.printed('g204_saz', saz_picture(), 0.0, 0.5, emit=0.34); sz.glow = lin('#ffcf8a') * 0.10; hs[0].append(shop_niche(b, 0.45, 3.65, 0.16, 2.80, 0, k, sz, sign('g204_sign', 'NEFES MÜZİK', 620, 88, '#23383d', '#f0d59a', 'Barlow-600', spacing=10, border='#a9854a', emit=0.12), 0.0, 1.0, 0.45, 1, 1.25, goods=drum_goods)); hs[0].append(H.door(b, 4.12, 0.30, 0.94, 2.70, 0, k, arch=0.0, lamp=True)); b.light(5.30, -0.42, 2.45, '#ffc68a', 1.2, 0.08)
     for i in range(1, 4):
         z = zs[i] + (0.12 if i == 1 else 0.72); h = 2.45 if i == 1 else 1.80; X = ((0.50, 1.95), (2.95, 1.95)) if i != 1 else ((0.50, 1.95), (2.95, 1.95))
         for x, ww in X: hs[i].append(studio_window(b, x, z, ww, h, 0, k, 0.22))
-    balcony(b, 0.28, 5.12, zs[1] + 0.12, 0, k, 0.60, 'iron', 4)
+    balcony(b, 0.28, 5.12, zs[1] + 0.12, 0, k, 0.60, 'iron', 4, bh=0.33)          # (its consoles end above the board: 0.46 high they stood in it as four bright blocks)
     for i in (1, 2, 3): b.cornice(0, w, 0, zs[i] - 0.14, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.06, 0.18), (0.10, 0.20), (0.10, 0.25), (0, 0.28)], T)
     with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 2.2, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[3] + 0.7, 0.85, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 4.9, zs[2] + 0.8, 0.85, 1.6, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.3, zs[1] + 0.9, 0.80, 1.4, 0, k, hood='cornice', frame=0.10)]; chimney_breast(b, 3.35, 4.25, zs[1] + 1.35, zs[4] + 2.1, k, br); ivy_wall(b, [(0.7, zs[4] - 0.5), (0.9, 10.5), (0.6, 7.6), (0.9, 4.6)], 0, k, n=15, width=0.6, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.5, k, 3, 10); OW.downpipe(b, 6.6, zs[4] - 0.2 - 0.45, k.zinc, k.iron); left_life(b, k, zs, lamp=None, grille=False, box=None, gone=[(6.02, 3.25, 0.30, 0.46), (6.10, 1.62, 0.24, 0.30)]); H.ac_unit(b, 2.25, 0, zs[3] + 0.5, k); painted_wall(b, 0.6, 5.6, 0.95, 4.15, 'g204_mural', plak_art(), k, 3, power=2.2, age=0.35)
     house_body(b, w, zs, k, hs, (k.rust, br), sh=sh); z = zs[4]
     for x in (0.0, 2.55, w - 0.30): b.box(x, x + 0.30, -0.06, 0, zs[1] + 0.14, z - 0.10, br, 'btu')
     for i in range(int(w / 0.30)): x = 0.03 + i * 0.30; b.box(x, x + 0.17, -0.10, 0, z - 0.34, z - 0.10, br, 'btu')
     b.cornice(0, w, 0, z - 0.10, [(0.0, 0), (0.12, 0.02), (0.14, 0.10), (0.24, 0.16), (0.26, 0.24), (0, 0.27)], T); b.box(0, w, 0, 0.24, z + 0.1, z + 0.72, br, 'bu'); slabs(b, -0.05, w + 0.05, -0.05, 0.29, z + 0.72, z + 0.80, k.cope); b.quad((0, 0.24, z + 0.02), (w, 0.24, z + 0.02), (w, KB.DEEP, z + 0.02), (0, KB.DEEP, z + 0.02), k.pave)
-    pergola(b, 0.5, 3.2, 1.0, 3.2, z, k, 2.45, 2, 5); bulbs(b, (0.45, 0.92, z + 2.5), (3.25, 0.92, z + 2.5), 8, k, 0.18, 0.5); tree_pot(b, 4.0, 0.75, z, k, 1.25, 'olive'); tree_pot(b, 4.85, 0.85, z, k, 1.1, 'cypress')
-    with b.moving(wind=lambda p: 0.8 * min(1.0, max(0.0, (z + 1.9 - p[2]) / 0.9))): washing(b, (3.3, 1.9, z + 1.95), (5.2, 2.1, z + 1.98), k, ('sheet', 'shirt', 'towel'), 21, 0.06)
-    pole(b, 5.2, 2.1, z, 2.1, k); big_chimney(b, 1.2, 5.6, z, 1.1, 0.7, 2.5, k, 3, br); antenna(b, 3.7, 4.6, z, k, 3.0, 6, 0.5, 25); return house_end(b, 4.6, 4)
+    terrace_d(b, w, z, k, br); big_chimney(b, 1.2, 5.6, z, 1.1, 0.7, 2.1, k, 3, br); return house_end(b, 4.6, 4)
 
 
 def studio_window(b, x, z, w, h, y, k, arch=0.22):
@@ -2067,11 +2107,11 @@ def galata_f():
     b.quad((0.42, 0.16, 0.10), (2.92, 0.16, 0.10), (2.92, 0.16, 2.62), (0.42, 0.16, 2.62), roller_art('g206_roll')); hs[0].append((0.42, 2.92, 0.10, 2.62, 0)); b.box(0.36, 2.98, -0.10, 0.10, 2.62, 2.86, k.shut, 'b'); hs[0].append(H.door(b, 3.62, 0.30, 0.92, 2.55, 0, k, arch=0.30, lamp=False)); wall_lantern(b, 3.28, 2.55, k, power=2.4)
     for i, x in enumerate((0.55, 1.05, 2.70)): jar(b, x, -0.30, 0, k.terra, 0.9 + 0.15 * (i % 2), 1); H.foliage(b, x, -0.30, 0.58, 0.24, k, 24, i)
     # the bay
-    BB.cumba(b, 0.62, 3.55, zs[1] + 0.25, zs[3] - 0.10, k, 0.78, 2, 3, 0.0, k.wall, 'cornice', True, 0.0, True, True, True, k.shut)
+    BB.cumba(b, 0.62, 3.55, zs[1] + 0.25, zs[3] - 0.10, k, 0.78, 2, 3, 0.0, k.wall, 'cornice', True, 0.0, True, True, True, k.shut, left=True)
     for i in (1, 2): z0 = zs[i] + 0.80; hs[i].append(H.sash_window(b, 3.98, z0, 0.66, 1.55, 0, k, frame=0.09, hood='cornice', flowers=True) if i == 1 else KB.closed_shutters(b, 3.98, z0, 0.66, 1.55, 0, k, k.shut))
     for i in (1, 2): b.cornice(0, w, 0, zs[i] - 0.10, [(0, 0), (0.05, 0.03), (0.06, 0.12), (0.10, 0.16), (0, 0.20)], T)
     for x in (0.0, w - 0.18): b.box(x, x + 0.18, -0.035, 0, zs[1] + 0.1, z, T, 'btu')
-    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True, eaves=0.33); ivy_wall(b, [(3.2, 9.7), (3.4, 8.8), (3.0, 7.4), (3.5, 5.0), (3.1, 2.6), (3.4, 0.2)], 0, k, n=30, width=0.95, loose=2); ivy_wall(b, [(6.5, 9.0), (6.6, 6.4), (6.3, 3.8), (6.6, 1.2)], 0, k, n=18, width=0.5, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
+    with left_side(b): sh = [H.sash_window(b, 4.9, zs[1] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut), H.sash_window(b, 4.9, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10), H.sash_window(b, 1.6, zs[2] + 0.8, 0.80, 1.5, 0, k, hood='cornice', frame=0.10, shutters=k.shut)]; left_life(b, k, zs, lamp=5.4, grille=True, eaves=0.33); ivy_wall(b, [(3.0, 8.9), (3.4, 7.7), (3.0, 6.3), (3.5, 4.4), (3.1, 2.5), (3.4, 0.2)], 0, k, n=30, width=0.78, loose=2); H.cables(b, 0, 6.8, 0, zs[2] - 0.35, k, 2, 8)
     house_body(b, w, zs, k, hs, (k.rust, k.wall), sh=sh)
     # gable to the street with a lit attic window, steep tiled roof with deep carved eaves
     rise = 2.35; m = w / 2; b.wall(0, w, z, z + 0.02, 0, [], k.wall, 0.1, T, top=[(0, z + 0.02), (m, z + rise), (w, z + 0.02)]); e = 0.42; hw = 0.42; b.box(m - hw, m + hw, -0.03, 0.0, z + 0.55, z + 1.60, T, 'b'); H.pane(b, m - hw + 0.08, m + hw - 0.08, z + 0.62, z + 1.52, -0.04, k, rows=2, cols=2, rnd=0.31); b.bevbox(m - hw - 0.08, m + hw + 0.08, -0.12, 0, z + 0.47, z + 0.55, T, 0.012, 'b'); s_ = rise / m
@@ -2080,7 +2120,7 @@ def galata_f():
     with BB.own(b, 31):
         for sg, xi in ((-1, 0), (1, w)): xe = m + sg * (m + 0.30); ze = z + rise - s_ * (m + 0.30); b.face([(xe, 0, ze - 0.08), (xi, 0, ze + s_ * 0.30 - 0.08), (xi, KB.DEEP, ze + s_ * 0.30 - 0.08), (xe, KB.DEEP, ze - 0.08)], k.shut, flip=sg < 0); b.face([(xe, -e, ze - 0.14), (xe, KB.DEEP, ze - 0.14), (xe, KB.DEEP, ze + 0.01), (xe, -e, ze + 0.01)], T, flip=sg < 0)
     TR.ridge(b, (m, -e - 0.03, z + rise + 0.08), (m, KB.DEEP, z + rise + 0.08), tr, fall=0.8, seed=6)
-    ivy_wall(b, [(0.45, z + 0.4), (0.35, 8.2), (0.30, 5.6), (0.45, 3.0), (0.25, 0.4)], -0.02, k, n=20, width=0.42, loose=3)
+    ivy_wall(b, [(0.30, 6.9), (0.26, 5.4), (0.24, 3.6), (0.30, 2.0), (0.22, 0.4)], -0.02, k, n=20, width=0.36, loose=3)
     big_chimney(b, 1.15, 4.6, z + 0.9, 0.9, 0.66, 2.2, k, 2, k.plain); antenna(b, 3.7, 4.2, z + 1.0, k, 2.4, 5, 0.46, 20); BB.dish(b, 4.45, 1.0, z + 0.55, k, 0.36, -20)
     return house_end(b, 4.1, 3, (0.42, 0.5), split=3.4)
 
@@ -2791,6 +2831,7 @@ def rider_eyes(m):
     x1 = float(m.V[:, 0].max()); return np.array([(x, y, z) for x in (-14, -8, -3.5, 1.0, x1 * 0.55) for y in (-0.8, 2.2) for z in (2.2, 3.8, 6.0)], np.float32)
 
 
+HP.KIND['ivy'] = HP.SMALL                                                   # ivy with small leaves: the rider passes these walls at arm's length
 H.BAYTOP = lambda b, lo, hi, k: seamed(b, lo, hi)                              # bays under the night sky: dark seamed zinc
 
 

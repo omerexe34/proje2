@@ -9,5 +9,6 @@ $P/unfight.py kit_liman models=warehouse_a                                      
 for c in container_20 container_20b container_open; do $P/nudge.py kit_liman $c "x=-2.99:-2.90 y=-.01:.01 z=.1:2.5 > y=0" "x=-2.99:-2.90 z=.16:.18 > z=.10" "x=-2.99:-2.90 z=2.41:2.43 > z=2.47"; done      # no slit between, under and over the doors: daylight came through
 $P/nudge.py kit_liman container_40 "x=-6.05:-5.95 y=-.01:.01 z=.1:2.5 > y=0" "x=-6.05:-5.95 z=.16:.18 > z=.10" "x=-6.05:-5.95 z=2.41:2.43 > z=2.47"
 $P/close.py kit_liman models=flatbed_truck,flatbed_low,warehouse_b,pallet_stack,crane_portal,forklift,container_ramp,sign_ramp min=60 each=6      # backs where one looked through (through.py); look at the lighter versions afterwards (job lods)
+$P/shift_roof.py kit_liman container_20 container_20b container_40 container_ramp container_open        # the rust of the roofs had a mirror twin across the middle line
 $P/through.py kit_liman min=60 | tail -8; $P/flicker.py kit_liman models=warehouse_a,warehouse_b,flatbed_truck,container_ramp,kicker_steel min=20 | tail -8
 echo "kit_liman.glb: $O → $(stat -c %s assets/models/kit_liman.glb) bytes"

@@ -107,6 +107,7 @@ def bake_set(key, look, scale=1.0, sun=9, sky=18):
                 if kind and b.extras.get('kind') != 'wall': continue
                 m = ground(look, kind); m.V = m.V + np.array([44.0 * i, 0, 0]); l.append(m)
         return G.bake_green(bs, look, w, h, {**G.GROUPS, **Z.GROUPS}, Z.BUDGET, ground=gr, wall=wl, n_sun=sun, n_sky=sky, gloss=0, bare=tuple(Z.PLANTS), dense=Z.DENSE)
+    if key == 'straw' and look.lamps: import copy; look = copy.copy(look); p, c = look.lamps; look.lamps = np.concatenate([p, p * np.array((1, -1, 1), np.float32)]), c * 0.72          # (bales lie in the lane turned any way: light from both sides)
     ms = [PROPS[n]().mesh() for n in names]; kw = dict(n_sun=sun, n_sky=sky, gloss=6, rounded=True, relief=P.night(), eye=EYES, rear=True)
     BK.reflect = M.mirror if key in MINE else _plain
     if key == 'gates': E.passage(names)
