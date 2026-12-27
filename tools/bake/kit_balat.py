@@ -2087,7 +2087,7 @@ def edge(name): return lambda lit=0.0: getattr(__import__('kit_balat_edge'), nam
 
 PROPS = {f.__name__: footed(f) for f in (house_a, house_b, house_c, house_d, house_e, house_f, house_g, cafe, antiques, barber, corner, garage, house_ruin, garden_wall_a, garden_wall_b, stair_wall, retaining_a, retaining_b, retaining_c)} | {n: side_roof(n) for n in ('side_roof_12', 'side_roof_9')} | {n: low(n) for n in LOW} | {n: edge(n) for n in EDGE}
 SIZES = {'house_f': (1024, 1536), 'garage': (1024, 1536), 'house_ruin': (1024, 1536), **{n: (1024, 2048) for n in ('house_a', 'house_b', 'house_c', 'house_d', 'house_e', 'house_g', 'antiques', 'barber')}, 'cafe': (1024, 2048), 'corner': (2048, 2048), 'retaining_walls': (1024, 2048)}                                    # all others: 1024 x 1024
-SETS = {'garden_walls': ('garden_wall_a', 'garden_wall_b', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c'), 'side_roofs': ('side_roof_12', 'side_roof_9'), 'low_houses': LOW, 'edges': EDGE}     # models that share one picture
+SETS = {'garden_walls': ('garden_wall_a', 'stair_wall'), 'retaining_walls': ('retaining_a', 'retaining_b', 'retaining_c'), 'side_roofs': ('side_roof_12', 'side_roof_9'), 'low_houses': LOW, 'edges': EDGE}     # models that share one picture
 
 
 def main(props, look, out):
