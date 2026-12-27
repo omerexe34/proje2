@@ -168,7 +168,11 @@ def shirt_post(p, V_, T, A):
 
 def aunt_post(p, V_, T, A):
     """For her cardigan: the sleeves lie round the arms and their ribbed ends close round the wrists (they hung below a raised arm like a bucket)."""
-    knit_post(p, V_, T, A); return straight_sleeve(p, V_, A, .0355, .062)
+    knit_post(p, V_, T, A); X = straight_sleeve(p, V_, A, .0355, .062); s_ = np.asarray(A['s'], float); e = s_[A['on'] > .5].max()
+    for S, m in (('L', 1), ('R', -1)):                                                                       # a wrist is no round tube: the band keeps five millimetres from the skin all round
+        M_, P, _, t = p.fig.a.arm(S, 1); N = M_.normals(P); a, b = (np.asarray(p.fig.J1[n + S], float) for n in ('foreArm', 'hand')); u = nrm(b - a); r = (P - a) - ((P - a) @ u)[:, None] * u; N = N * np.sign((N * r).sum(1).mean()); on = t > .45; i = np.nonzero((A['P'][:, 1] * m > 0) & (A['on'] > .5) & (s_ > e - .13))[0]; j = cKDTree(P[on]).query(X[i])[1]
+        X[i] += N[on][j] * np.clip(.005 - ((X[i] - P[on][j]) * N[on][j]).sum(1), 0, .016)[:, None]
+    return X
 
 
 def edge_post(p, V_, T, A):
@@ -290,7 +294,7 @@ class Figure3(Person):
         o, R = s.fig.head_frame(); g = s.k * s.d['face'].size; s.hp = lambda p: o + R @ (np.asarray(p, float) * g); r.bone('jaw', 'head', s.hp((.004, 0, .066))); r.bone('cap', 'head', s.hp((-.02, 0, .165))); r.bone('belly', 'spine1', V(J['spine1'][0] * .6 + .03, 0, J['spine1'][2] + .015))
         for S, m in (('L', 1), ('R', -1)): r.bone('brow' + S, 'head', s.hp((.070, .030 * m, .140))); r.bone('flap' + S, 'shin' + S, J['shin' + S] * .45 + J['foot' + S] * .55)
         s.more_bones(r)
-        import folk_anatomy as FA; s.a = FA.Anatomy(s.d, s.fig, s.k); s.a.bones(r); return r
+        import folk_anatomy as FA; s.a = s.fig.a = FA.Anatomy(s.d, s.fig, s.k); s.a.bones(r); return r
     def more_bones(s, r): pass
 
     def add(s, name, V_, T, Q, col, tris, keep=None, arm=None, dens=1.0, soft=0.0, move=None, W=None):
@@ -569,7 +573,7 @@ TEYZE = dict(build=Build(height=1.55, **{**CA.WOMAN, 'shoulder': .94, 'waist': 1
                    dict(kind='top', cut=dict(ease=.040, hem_=-.170, cuff=1.90, sleeve=((0, .088), (1, .073), (1.6, .061), (1.84, .041), (2, .034)), neck=(.530, .26, .088, .084), body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)], open_=lambda z: .009 + .42 * step(.26, .52, z) * (z - .26).clip(0)), col=('cardigan', dict(color='#a03c50', hem=-.170, end=.50, body=[(-.2, .206, .186, .238), (0, .222, .178, .230), (.1, .226, .166, .220), (.3, .200, .146, .198), (.45, .130, .122, .166)])), post=aunt_post, tris=1900, long=1.06, around=1.0, bend=8e-6, soft=1.6e-5, pins='neck=1500,.17 cuff=1300,.06 all=36', dens=1.1)],
              tris=dict(hat=1750, leg=300, slipper=460),
              human=dict(sex='f', age=66, muscle=.35, weight=.80, height=1.55, look=dict(cheek_volume=.65, head_fat=.62, head_round=.45, head_age=.30, nose_scale_horiz=.28, nose_volume=.30, nose_hump=.10, eye_scale=.60, mouth_scale_horiz=.1, mouth_angles_up=.25, neck_double=.42, eye_bag=.30, mouth_laugh_lines_out=.20), mood={'mouth-corner-puller': .40, 'mouth-compression': .25, 'eye-slit': .10, 'eyebrows-up': .15}), faces=dict(shout={'mouth-elevation': .55, 'mouth-upward-retraction': .60}),          # (a smile would part her lips)
-             soften=.25, skin=dict(tone='#d8a987', hair='#7a6c60', brows=dict(thick=.85, density=1.1), scalp=1., wrinkles=.50, red=1.35, blotch=.25, spots=.05, lips=1.2, seed=6, shade=.10), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.12, arm=1.16, sleeve=.50,
+             soften=.25, skin=dict(tone='#d8a987', hair='#7a6c60', brows=dict(thick=.85, density=1.1), scalp=1., wrinkles=.50, red=1.35, blotch=.25, spots=.05, lips=1.2, seed=6, shade=.10), iris='#5a3a22', locks='#7a6a5c', head=1.12, hand=1.12, arm=1.16, sleeve=.85,
              bind=dict(fingers=[(8, 12, 7), (9, 12, 7), (11, 14, 8), (14, 17, 10)], spread=(-9, -2, 7, 17), thumb=(-12, -6, 4, 1)), skin_tris=dict(head=3700, arm=1750), wrist=.05)
 
 
