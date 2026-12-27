@@ -357,6 +357,18 @@ def spreader(b, yc, zs, top, dk, hz):
             for e in (-1, 1): b.tube([(x + e * .27, y, zs + 1.12), (x * 1.8 + e * .20, yc + (y - yc) * 1.7, top)], .024, K.M.black, 4)
 
 
+def skyglass(name):
+    """Pane seen from below: the room behind is dark, in the upper part lies the sky with the soft edge of a cloud, a slanted streak across."""
+    def f(q): u, v = q.uv[:, 0], q.uv[:, 1]; t = step(v + .10 * np.sin(u * 4.1 + q.rnd * 6), .38, .86); c = mix(np.repeat(C('#0e1418')[None], q.n, 0), C('#9fbccb'), .10 + .62 * t); w = np.abs((u * .7 + v * .5 + q.rnd * .6) % 1 - .5); return dict(c=mix(c, C('#c9dae2'), .26 * step(w, .13, .10) * (.3 + .7 * t)), h=np.zeros(q.n, np.float32), paint=0.0, rough=.06)
+    return Mat(name, f, avg='#3d4d57', rough=.06, spec=.5, coat=1.0)
+
+
+def pane(b, x, y0, y1, z0, z1, fr, gl, t=.065):
+    """Window in a wall that looks to -x: frame, hood against the rain and a middle bar stand out of the wall, the glass (dark inside, sky above) lies between them."""
+    ym = (y0 + y1) / 2; [b.box(x - .055, x, a, c, z0 - t, z1 + t, fr, 'r') for a, c in ((y0 - t, y0), (y1, y1 + t))]; [b.box(x - .055, x, y0, y1, a, c, fr, 'rb') for a, c in ((z0 - t, z0), (z1, z1 + t))]; b.box(x - .045, x, ym - .022, ym + .022, z0, z1, fr, 'rtu'); b.box(x - .15, x, y0 - t - .04, y1 + t + .04, z1 + t, z1 + t + .03, fr, 'r')
+    for a, c in ((y0, ym - .022), (ym + .022, y1)): b.quad((x - .012, c, z0), (x - .012, a, z0), (x - .012, a, z1), (x - .012, c, z1), gl)
+
+
 def gantry():
     """Fixed gantry crane across the road: feet on the upper yard (y = 8.9) and, 4.4 m lower, on the right one (y = -4.7); a box hangs above the riders."""
     b = B('gantry', 19); mn = K.paint('gt_main', WHITE, .20, 81, 1.0, side='u', age=.7, low=0, grain=.4, plates=1.9); dk = K.paint('gt_dark', '#3b4247', .7, 82, 0, side='u', age=.8); wh = K.paint('gt_white', '#e6e2d6', .22, 83, 0, side='u', age=.8, low=0, grain=.6); ye = K.M.yellow; gl = K.cabglass(); hz = K.hazard('gt_hz', seed=2, w=.22); con = S.concrete('gt_con', '#a9a498', stain=.9, seed=84); X, yl, yr, zt = 3.5, 8.9, -4.7, 13.6
@@ -373,14 +385,16 @@ def gantry():
     la, lb = np.array((-X - .02, yl - .72, 1.2)), np.array((-2.7, yl - .72, zg + 1.6)); s_ = np.array((.24, 0, 0)); [b.tube([la + s_ * g, lb + s_ * g], .030, ye, 4) for g in (-1, 1)]; [b.tube([la + (lb - la) * (i + .5) / 26 - s_, la + (lb - la) * (i + .5) / 26 + s_], .018, ye, 3) for i in range(26)]
     for i in range(3, 12): c = la + (lb - la) * i / 11.6; b.tube([c + s_ * 1.2, c + (.34, -.42, 0), c + (0, -.70, 0), c + (-.34, -.42, 0), c - s_ * 1.2], .018, ye, 3)
     # trolley, driver's cabin, ropes, spreader and the box
-    yc, zr = 1.0, zg + 1.64; b.box(-2.7, 2.7, yc - 1.9, yc + 1.9, zr + .34, zr + .62, mn); [b.lathe([(.0, 0), (.30, 0), (.30, .14), (0, .14)], dk, 10) for _ in ()]
+    yc, zr = 1.0, zg + 1.64; fr, wg = S.flat('gt_frame', '#a9b0b0', .5, dirt=.35), skyglass('gt_pane'); b.box(-2.7, 2.7, yc - 1.9, yc + 1.9, zr + .34, zr + .62, mn); [b.lathe([(.0, 0), (.30, 0), (.30, .14), (0, .14)], dk, 10) for _ in ()]
     for x in (-2.3, 2.3): [b.box(x - .16, x + .16, yc + d - .34, yc + d + .34, zr, zr + .40, dk, 'u') for d in (-1.4, 1.4)]
-    hs = K.clad(K.paint('gt_house', '#e6e2d6', .4, 86, 0, side='u', low=0, age=.9, grain=.4), 'gt_house2', .24, .03, 'y'); b.box(-1.9, 1.5, yc - 1.5, yc + 1.3, zr + .62, zr + 2.5, hs, 'u'); b.box(-2.1, 1.7, yc - 1.7, yc + 1.5, zr + 2.5, zr + 2.62, dk); [b.box(-1.93, -1.9, yc + a, yc + a + .8, zr + 1.3, zr + 2.0, dk, 'r') for a in (-1.1, .1)]; b.box(.2, .9, yc - .5, yc + .5, zr + 2.62, zr + 3.1, wh, 'u')
+    hs = K.clad(K.paint('gt_house', '#e6e2d6', .4, 86, 0, side='u', low=0, age=.9, grain=.4), 'gt_house2', .24, .03, 'y'); b.box(-1.9, 1.5, yc - 1.5, yc + 1.3, zr + .62, zr + 2.5, hs, 'u'); b.box(-2.1, 1.7, yc - 1.7, yc + 1.5, zr + 2.5, zr + 2.62, dk); [pane(b, -1.9, yc + a, yc + a + .92, zr + 1.24, zr + 2.04, fr, wg) for a in (-1.16, .04)]; b.box(.2, .9, yc - .5, yc + .5, zr + 2.62, zr + 3.1, wh, 'u')
     x0, x1, a0, a1, z0, z1 = -1.5, .9, 4.6, 6.4, zg - 2.55, zg - .15; b.box(x0, x1, a0, a1, z0, z0 + .7, wh, ''); b.box(x0 - .1, x1 + .1, a0 - .1, a1 + .1, z1, z1 + .14, mn); b.quad((x0, a1, z0 + .7), (x0, a0, z0 + .7), (x0, a0, z1), (x0, a1, z1), gl); b.quad((x0, a0, z0 + .7), (x1, a0, z0 + .7), (x1, a0, z1), (x0, a0, z1), gl); [b.box(x0 - .03, x0 + .05, a - .05, a + .05, z0 + .7, z1, mn, 'btu') for a in (a0 + .05, (a0 + a1) / 2, a1 - .05)]; b.box(-.2, .2, a1, a1 + .3, z0 + .4, zg, mn, 'bt')
     zb = 9.7; L = K.C20; zs = zb + 2.59; spreader(b, yc, zs, zr + .36, dk, hz)
     k = once('gt_box', lambda: K.Box('gtb', L, 87, 'MARTI', 'marti', 'MRTU 552718 4', '22G1', 1, .10, color='#d9662c')); [untinted(m) for m in (k.side, k.door, k.end, k.p, k.roof, k.cast, k.back, k.under)]
     with b.at(0, yc, zb): K.container(b, k, L); b.quad((-L / 2 + .14, K.HW - .11, .012), (-L / 2 + .14, .11 - K.HW, .012), (-L / 2 + .14, .11 - K.HW, .17), (-L / 2 + .14, K.HW - .11, .17), dk, .5)      # (behind the sill one looked through the box)
-    un, cr = K.paint('gt_under', '#3a4145', .16, 94, 0, side='u', age=.5, low=0), K.paint('gt_cross', '#8f8f88', .20, 95, 0, side='u', age=.6, low=0); b.quad((-L / 2, yc + 1.2, zb), (L / 2, yc + 1.2, zb), (L / 2, yc - 1.2, zb), (-L / 2, yc - 1.2, zb), un); [b.box(x - .06, x + .06, yc - 1.16, yc + 1.16, zb - .02, zb + .10, cr, 't') for x in np.arange(-2.7, 2.8, .45)]; [b.box(-L / 2, L / 2, yc + s * 1.16 - .05, yc + s * 1.16 + .05, zb - .04, zb + .10, k.side, 't') for s in (-1, 1)]
+    un, cr = K.paint('gt_under', '#3a4145', .16, 94, 0, side='u', age=.5, low=0), K.paint('gt_cross', '#8f8f88', .20, 95, 0, side='u', age=.6, low=0); e = L / 2 - .178; b.quad((-e, yc + 1.2, zb + .002), (e, yc + 1.2, zb + .002), (e, yc - 1.2, zb + .002), (-e, yc - 1.2, zb + .002), un)
+    for a, c, za, zc in ((.004 - L / 2, -e, .010, .002), (e, L / 2 - .004, .002, .012)): b.quad((a, yc + 1.058, zb + za), (c, yc + 1.058, zb + zc), (c, yc - 1.058, zb + zc), (a, yc - 1.058, zb + za), un)      # (up to the very edge of the sills: through the slit there one saw the sea)
+    [b.box(x - .06, x + .06, yc - 1.11, yc + 1.11, zb - .02, zb + .10, cr, 't') for x in np.arange(-2.7, 2.8, .45)]; [b.box(-e, e, yc + s * 1.16 - .05, yc + s * 1.16 + .05, zb - .04, zb + .10, k.side, 't') for s in (-1, 1)]      # (between the corner blocks: their ends lay in the same plane)
     for y in (-3.4, 3.2, 8.0): b.box(-2.75, -2.45, y - .30, y + .30, zg - .34, zg - .04, dk, ''); b.quad((-2.76, y + .24, zg - .32), (-2.76, y - .24, zg - .32), (-2.76, y - .24, zg - .08), (-2.76, y + .24, zg - .08), K.M.lamp)
     b.lathe([(.12, 0), (.12, .22), (0, .27)], S.flat('l_redlamp', '#d8291f', .3, spec=.9, emit=.4), 8, -2.3, y0 + .3, zg + 1.64)
     with K.own(b, 90):                                                        # the feet from the road side of the right row and from behind the left one; right side and back of the cabin
@@ -416,7 +430,7 @@ def also_seen():
 
 def gantry_weight(d):
     """The end of the box with its doors and the lifting frame, which every rider looks at, and the board three times and twice as fine as the legs."""
-    c = d.V[d.tri].mean(1); n = d.fn[:, 0]; w = np.full(len(c), .80); k = (np.abs(c[:, 0]) < 3.25) & (np.abs(c[:, 1] - 1) < 1.35) & (c[:, 2] > 9.3) & (c[:, 2] < 13.4); w[k] = 1.35; w[k & (n < -.5) & (c[:, 0] < -2.6)] = 2.5; w[(n < -.9) & (c[:, 2] > 14.5) & (c[:, 2] < 16.1)] = 1.55; return w
+    c = d.V[d.tri].mean(1); n = d.fn[:, 0]; w = np.full(len(c), .80); k = (np.abs(c[:, 0]) < 3.25) & (np.abs(c[:, 1] - 1) < 1.35) & (c[:, 2] > 9.3) & (c[:, 2] < 13.4); w[k] = 1.35; w[k & (n < -.5) & (c[:, 0] < -2.6)] = 2.5; w[(n < -.9) & (c[:, 2] > 14.5) & (c[:, 2] < 16.1)] = 1.55; w[(n < -.5) & (np.abs(c[:, 1] - 1) < 1.6) & (c[:, 0] < -1.8) & (c[:, 0] > -2.2) & (c[:, 2] > 17.2) & (c[:, 2] < 18.5)] = 1.7; return w
 
 
 def road_cams(): return np.array([(x, y, z) for x in (-60, -36, -20, -10, -4, 0) for y in (-1.6, 1.0, 3.5) for z in (2.6, 4.5, 8.5)], np.float32)

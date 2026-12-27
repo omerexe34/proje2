@@ -11,7 +11,7 @@ from kit_street_race import CREAM, INK, over, tyres
 from kit_uludag_houses import beam, rbox
 from kit_uludag_rocks import TAU, rockform
 from kit_uludag_wood import painted, tubes
-from noise import cells
+from noise import cells, fbm
 from shape import B
 
 ROPE = [[0, 0], [2, -.28], [4, -.5], [6, -.66], [8, -.72], [10, -.66], [12, -.5], [14, -.28], [16, 0]]
@@ -54,7 +54,8 @@ def rope_bridge_16():
             b.tube([(x0, s * 1.47, .90), (x0 + sx * 1.75, s * 1.80, .02)], .017, st, 4); tubes(b, (x0 + sx * 1.70, s * 1.80, -.3), (x0 + sx * 1.86, s * 1.83, .30), .085, .070, po, k.t.end, 7)
         rbox(b, *sorted((x0 + sx * .17, x0 - sx * .19)), -1.40, 1.40, -.30, -.008, M.chest('rb_sill', '#48382b', .55, 66, moss=.55), .02, '', 'y', end=k.t.end); tubes(b, (x0 + sx * .40, -1.74, -.175), (x0 + sx * .40, 1.74, -.175), .165, .150, M.chest('rb_log', '#4e3b2c', .6, 67, moss=.75, run=1.), k.t.end, 9, 3, .02)
         st_ = k.stone; xa, xb = sorted((x0 - sx * .34, x0 + sx * 1.1)); b.quad((xa, -1.80, -6), (xb, -1.80, -6), (xb, -1.80, -.30), (xa, -1.80, -.30), st_); b.quad((xb, 1.80, -6), (xa, 1.80, -6), (xa, 1.80, -.30), (xb, 1.80, -.30), st_); xq = xb if sx < 0 else xa; q = [(xq, -1.80, -6), (xq, 1.80, -6), (xq, 1.80, -.30), (xq, -1.80, -.30)]; b.face(q if sx < 0 else q[::-1], st_, None); b.face(((xa, -1.80, -.30), (xb, -1.80, -.30), (xb, 1.80, -.30), (xa, 1.80, -.30)), st_)
-        for j in range(5): y = -1.5 + j * .74; rockform(b, x0 + sx * (.80 + .2 * (j % 2)), y, -.16, .28 + .07 * (j % 3), .33, .17, k.t.rock, 900 + j + (sx > 0) * 9, 1, 6, .1, low=-9)
+        if sx > 0:                                                                 # (a landing of the same planks where the wheels come down: the top of the pier lies much deeper)
+            for i in range(4): xi = x0 + .505 + i * .158; b.quad((xi, -1.30, -.118 - .0095 * i), (xi + .150, -1.30, -.127 - .0095 * i), (xi + .150, 1.30, -.127 - .0095 * i), (xi, 1.30, -.118 - .0095 * i), pl[i % len(pl)], .2 + .2 * i)
         for y in (-1.72, 1.72): blades(b, k.t.grass, [(x0 + sx * .4, y - .1, -.10), (x0 + sx * .9, y + .1, -.10)], 16, .34, int(4 + y))
         ferns(b, k, [(x0 + sx * .75, 1.70, -.1), (x0 + sx * .62, -1.74, -.12)] + ([(xq - .02, 1.1, -1.2), (xq - .02, -.6, -2.3), (xq - .02, .4, -3.6)] if sx > 0 else []), 9 + sx, .52, 7, 4)
     im = canvas(420, 280, None); write(im, 'EN ÇOK', (210, 72), 92, CREAM, 'BarlowCondensed-700', max_width=370); write(im, '4 KİŞİ', (210, 186), 132, CREAM, 'BarlowCondensed-700', max_width=370); m = M.wet(painted('kd_rbsign', im, '#6b2d20', .2, .30, 3), .7, .5)
@@ -80,11 +81,31 @@ def block(b, w, d0, d1, h0, h1, mat, r, dome=.022, rim=.045):
     b.face(I, mat, None, rn, False, 0)
 
 
+def frayed(b, paving, mat, X, Y, z, seed, reach=1.05, size=.34):
+    """Where an old paving ends: the stones on its last line are whole, behind them come single ones of the same pattern, fewer and fewer, sunk into the earth. (Cut off with a ruler it looked like a carpet.)
+    paving: number of the pattern (flags), z(x): height of the ground there"""
+    from scipy.spatial import ConvexHull
+    g = .008; gx, gy = np.meshgrid(np.arange(X - .45, X + reach + .4, g), np.arange(-Y + g / 2, Y, g), indexing='ij'); x, y = gx.ravel(), gy.ravel(); P3 = np.column_stack([x, y, [z(v) for v in x]]).astype(np.float32); s = paving * 41 + 3
+    p = (np.column_stack([x, y * 1.25]) + np.column_stack([fbm(P3, 3.2, 3, .6, s) - .5, fbm(P3, 3.2, 3, .6, s + 1) - .5]) * .14).astype(np.float32); _, e1, r1, c1 = cells(p, size, .74, s + 2); _, e2, _, c2 = cells(p + 3.3, size * .5, .8, s + 3); small = r1 > .72; e = np.where(small, np.minimum(e1, e2), e1)
+    ids = np.unique(np.round(np.column_stack([c1[:, :2], c2[:, :2] * small[:, None]]), 3), axis=0, return_inverse=True)[1].ravel(); r = np.random.default_rng(seed); n = 0
+    for i in range(ids.max() + 1):
+        m = (ids == i) & (e > .004)
+        if m.sum() < 90 or x[m].max() < X + .01: continue
+        d = x[m].mean() - X; far = max(0., d - .06) / reach
+        if x[m].min() > X and r.random() > max(0., 1 - far) ** 1.25: continue
+        q = np.column_stack([x[m], y[m]]); q = q[ConvexHull(q).vertices]
+        while len(q) > 7: a, c = np.roll(q, 1, 0), np.roll(q, -1, 0); q = np.delete(q, np.abs((q[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (q[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])).argmin(), 0)
+        o = q.mean(0); k = r.normal(0, .010, 2) * (d > .1); b.face([(float(u), float(v), z(float(u)) + .013 - .004 * far + float((u - o[0]) * k[0] + (v - o[1]) * k[1])) for u, v in q], mat, None, float(r.random()), False, 0); n += 1
+    return n
+
+
 def arch_bridge_12():
     """Old hump-backed bridge of one high stone arch, as they stand over the streams of these valleys: slender crown, ring of long thin stones, moss and ferns out of every joint, only a low kerb."""
     b = B('arch_bridge_12', 962); k = K(962); st = M.rubble('ab_stone', .33, ('#5d605b', '#74746b', '#8a8473', '#4f5350', '#979080', '#67645a'), moss=.62, seed=3, flat=1.75); rg = M.dressed('ab_ring', 3., 3., ('#7d7a6e', '#8f8979', '#6d6b62', '#9a937f'), joint=.004, moss=.30, seed=5); kb = M.rock('ab_kerb', .60, 9, ('#5c5e58', '#74736a', '#8b8472'), 1.6, .12, .5); L = 12.0; Y = 1.50; YI = 1.30; z = lambda x: on(ARCH, x); r = b.r; x0, x1, zb = -.9, L + .9, -7.0; zz = lambda x: z(min(max(x, 0), L))
-    cx, a_, zs, rise = 6.0, 4.62, -5.35, 4.95; n = 26; A = [(cx - a_ * math.cos(t), zs + rise * math.sin(t) ** .94) for t in np.linspace(0, math.pi, n + 1)]; pv = over(flags('ab_top', 7), 'ab_deck', lambda q: [(tyres(q, -.5, L) * (q.NG[:, 2] > .6), '#2a261f', .22)]); X = [x0, *np.linspace(0, L, 13), x1]
-    for xa, xb in zip(X[:-1], X[1:]): b.quad((xa, -Y, zz(xa)), (xb, -Y, zz(xb)), (xb, Y, zz(xb)), (xa, Y, zz(xa)), pv, .5)
+    cx, a_, zs, rise = 6.0, 4.62, -5.35, 4.95; n = 26; A = [(cx - a_ * math.cos(t), zs + rise * math.sin(t) ** .94) for t in np.linspace(0, math.pi, n + 1)]; pv = over(flags('ab_top', 7), 'ab_deck', lambda q: [(tyres(q, -.5, L) * (q.NG[:, 2] > .6), '#2a261f', .22)]); X = [x0, *np.linspace(0, L, 13), x1]; ground = lambda x: float(np.interp(x, (L, L + .26, L + .56, L + .86, L + 1.26, L + 1.56, L + 1.96, L + 2.36), (0, -.005, -.012, -.023, -.045, -.068, -.108, -.145)))      # (the trail behind it falls a little)
+    zd = lambda x: ground(x) + .010 if x > L else zz(x)
+    for xa, xb in zip(X[:-1], X[1:]): b.quad((xa, -Y, zd(xa)), (xb, -Y, zd(xb)), (xb, Y, zd(xb)), (xa, Y, zd(xa)), pv, .5)
+    frayed(b, 7, pv, x1, 1.40, ground, 5)
     for s in (-1, 1):                                                            # spandrels
         y = s * Y; F = lambda pts: b.face(pts if s < 0 else pts[::-1], st)
         for (p, q), (p2, q2) in zip(A[:-1], A[1:]): F(((p, y, q), (p2, y, q2), (p2, y, zz(p2)), (p, y, zz(p))))
@@ -100,7 +121,7 @@ def arch_bridge_12():
             with b.at(x=xc, y=s * 1.45, z=zc, ry=-math.degrees(math.atan(sl)) + float(r.uniform(-1.6, 1.6)), rot=(0 if s < 0 else 180) + float(r.uniform(-2.5, 2.5)), rx=float(r.uniform(-3, 3))): block(b, w, -.14 - .03 * r.random(), .13 + .03 * r.random(), -.16, h, kb, r)
         for i, (x, q) in enumerate(((-.5, .8), (.6, .9), (1.9, .65), (10.2, .7), (11.4, .9), (12.5, .8))): rockform(b, x, s * (Y + .35), zb + .35, q, q * .8, q * .75, k.t.rock, 962 + i + (s > 0) * 7, 1, 9, .12, low=-9)
     for (p, q), (p2, q2) in zip(A[:-1], A[1:]): b.quad((p, -Y, q), (p, Y, q), (p2, Y, q2), (p2, -Y, q2), st)
-    b.quad((A[0][0], -Y, zb), (A[0][0], Y, zb), (A[0][0], Y, zs), (A[0][0], -Y, zs), st); b.quad((A[-1][0], Y, zb), (A[-1][0], -Y, zb), (A[-1][0], -Y, zs), (A[-1][0], Y, zs), st); b.quad((x0, Y, zb), (x0, -Y, zb), (x0, -Y, 0), (x0, Y, 0), st); b.quad((x1, -Y, zb), (x1, Y, zb), (x1, Y, 0), (x1, -Y, 0), st)
+    b.quad((A[0][0], -Y, zb), (A[0][0], Y, zb), (A[0][0], Y, zs), (A[0][0], -Y, zs), st); b.quad((A[-1][0], Y, zb), (A[-1][0], -Y, zb), (A[-1][0], -Y, zs), (A[-1][0], Y, zs), st); b.quad((x0, Y, zb), (x0, -Y, zb), (x0, -Y, 0), (x0, Y, 0), st); b.quad((x1, -Y, zb), (x1, Y, zb), (x1, Y, -.08), (x1, -Y, -.08), st)
     q = np.random.default_rng(12)                                                # what grows on it: along the kerbs, out of the walls, hanging over the ring
     for s in (-1, 1):
         for i in range(12): x = L * (i + q.uniform(.1, .9)) / 12; blades(b, k.t.grass, [(x - .18, s * 1.29, zz(x) + .02), (x + .18, s * 1.31, zz(x) + .02)], 5, .19, 20 + i, (0, -s * .1, 0))
