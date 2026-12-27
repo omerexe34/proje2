@@ -135,7 +135,7 @@ BAYTOP = None                  # another roof for bays: f(b, eave, wall, k), bot
 def _baytop(b, lo, hi, k): b.quad(lo[0], lo[1], hi[1], hi[0], k.zinc)
 
 
-def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hood='cornice', roof=True, arch=0.0, brackets=True, flowers=False, side=True, shut=None):
+def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hood='cornice', roof=True, arch=0.0, brackets=True, flowers=False, side=True, shut=None, left=False):
     """Closed bay window that hangs over the street, the signature of Istanbul's old houses."""
     m = wall or k.wall; f = y - out; H = (z1 - z0) / floors; w = (x1 - x0); ww = min(0.86, (w - 0.35) / wins - 0.22); gap = (w - wins * ww) / (wins + 1); holes = []; sh = []
     for i in range(floors):
@@ -147,7 +147,9 @@ def cumba(b, x0, x1, z0, z1, k, out=0.7, floors=1, wins=3, y=0.0, wall=None, hoo
     with b.at(x=x1, y=f, rot=90):
         for h in sh: sash_window(b, h[0], h[2], h[1] - h[0], h[3] - h[2], 0, k, 0.10, 0, 0.05, 'none', cols=1)
         b.wall(0, out + 0.02, z0, z1, 0, sh, m, 0.10, k.trim)
-    with b.at(x=x0, y=y, rot=-90): b.wall(-0.02, out, z0, z1, 0, [], m)
+    with b.at(x=x0, y=y, rot=-90):                                              # left: the side the rider comes towards gets narrow windows, too, a moulding between the storeys and a post at its corner
+        hl = [sash_window(b, 0.15, h[2], out - 0.33, h[3] - h[2], 0, k, 0.10, 0, 0.055, 'cornice', cols=1) for h in sh] if left else []; b.wall(-0.02, out, z0, z1, 0, hl, m, 0.10, k.trim)
+        if left: b.box(out - 0.11, out, -0.022, 0, z0 + 0.12, z1, k.trim, 'btu'); [b.cornice(0, out, 0, z0 + i * H, [(0.0, 0), (0.05, 0.03), (0.06, 0.09), (0, 0.13)], k.trim) for i in range(1, floors)]; b.cornice(0, out, 0, z0 - 0.02, [(0.0, -0.10), (0.05, -0.06), (0.05, 0.02), (0.0, 0.10)], k.trim)
     b.cornice(x0, x1, f, z0 - 0.02, [(0.0, -0.10), (0.05, -0.06), (0.05, 0.02), (0.0, 0.10)], k.trim); b.quad((x0, y, z0 - 0.02), (x1, y, z0 - 0.02), (x1, f, z0 - 0.02), (x0, f, z0 - 0.02), k.soffit)
     for x, d in ((x0, 1), (x1, -1)): b.box(min(x, x + d * 0.13), max(x, x + d * 0.13), f - 0.025, f + 0.01, z0 + 0.12, z1, k.trim, 'btu')
     if brackets:

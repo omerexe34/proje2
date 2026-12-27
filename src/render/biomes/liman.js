@@ -2,7 +2,8 @@
 import { sea, shoreMap } from '../sea.js';
 import { Distant } from '../skyline.js';
 import { Ground } from '../terraces.js';
-import { Vector3 } from 'three';
+import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Sphere, Vector3, Vector4 } from 'three';
+import { U } from '../globals.js';
 const FRONT = -6.4, BACK = -34, SIDE = 7.6, FAR = 46;      // z: where the upper yard begins behind the pavement and ends, and the lower one on the right
 const BOX = ['#2f6f9e', '#b5452f', '#e6e1d2', '#4c7d5a', '#d9a53a', '#7a8791', '#c9643a', '#28506e'], SHED = ['#e3ded0', '#9fb9c4', '#d8b48a', '#b9c9b2', '#cf9a86'];
 // The street itself. Both yards beside it: yards(), below
@@ -39,9 +40,26 @@ function terminal(w, water, T) {
       own.set(e.name + '#' + k, { parts: [{ geometry: { attributes: { position: { array: p }, uv: { array: u } }, index: { array: I } }, material: K.get(e.name).parts[0].material }] }); e.name += '#' + k;
     });
   }
-  const D = new Distant({ get: (k) => own.get(k) || K.get(k) }, L, { mirror: water, fill, ground: 'apron', ...(w.biome.rain && { haze: [0.74, 330] }) /* in the rain what lies far behind is paler than what stands nearer */ }); w.scene.add(D.group); w.distant = D;
+  const D = new Distant({ get: (k) => own.get(k) || K.get(k) }, L, { mirror: water, fill, ground: 'apron', ...(w.biome.rain && { haze: [0.76, 270] }) /* in the rain what lies far behind is paler than what stands nearer */ }); w.scene.add(D.group); w.distant = D;
 }
-const HULL_Y = [1.4, 5.6, 11.2, 14.9], HULL_ = [[1.7, 3, 5, 9, 14, 18.2], [0, 0, 0.69, 2.55, 4.7, 6.1], [0, 0.1, 2.04, 5.6, 9.4, 11.6], [0.3, 2.53, 5.27, 9.49, 12.4, 13], [3.5, 6.1, 9.0, 12.3, 13, 13]];      // its hull: heights above the pier; metres behind the stem, then half the width at each height
+// The ship on the pier is looked at from the top of the hill on, but what was placed in the city is only drawn up to `reach` metres ahead. Until then a copy of the very same model (the version for the distance, the same
+// picture and shader) stands in its place: the plain hull that stood there before looked like a tub of bricks and turned into the ship on the way. Haze: where the two change over that of the street, farther off it stays as
+// it is there, for the ship and its pier, so that both are clearer than the freighter that lies behind them (in the rain they were a blank shape before it)
+function offing(w, e) {
+  const M = e.model, D = (w.biome.reach || 130) + 4, haze = { value: new Vector4() }, rows = [e.m.slice(0, 4), e.m.slice(4, 8), e.m.slice(8, 12), [...(e.tint || [1, 1, 1]), e.k]], b = M.box, ball = new Sphere(new Vector3(e.x, e.y + (b.min.y + b.max.y) / 2, e.zc), Math.hypot(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / 2);
+  const own = (m) => { const u = m.uniforms; m.uniforms = {}; const q = m.clone(); m.uniforms = u; q.uniforms = { ...u, uFogP: haze }; return q; };      // (the same program, the same pictures, only another haze)
+  const L = (M.mini || M.far || M.parts).map(({ geometry: G, material }) => {
+    const g = new InstancedBufferGeometry(); g.setIndex(G.index); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); ['iA', 'iB', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, new InstancedBufferAttribute(new Float32Array(rows[i]), 4))); g.instanceCount = 1; g.boundingSphere = ball;
+    const o = new Mesh(g, own(material)); o.name = 'offing'; o.renderOrder = 11; o.visible = false; return w.addStatic(o);
+  });
+  const mine = L.map((o) => o.material); const dock = [...w.street.parts].filter(([k]) => k.startsWith('pier')).map(([, p]) => p); let pier = dock.map((p) => p.mesh);      // (its materials are only finished when the first picture is made)
+  w.addUpdater(() => {
+    for (const o of pier) mine.push(o.material = own(o.material)); pier = [];
+    const c = w.cam.position, F = U.uFogP.value, on = c.x + D - 5 < e.x0 && dock.every((p) => p.end >= p.P.length / 12) /* not before the whole pier is drawn (city.js, _yards()): else the ship hung over the water */; if (on !== L[0].visible) for (const o of L) o.visible = on; if (!on) { haze.value.copy(F); return; }
+    const k = Math.exp(-F.y * (c.y - F.z)), f = F.w * (1 - Math.exp(-F.x * k * D)), most = Math.min(F.w, f * 1.02 + 0.002); haze.value.set(f < 1e-4 ? 0 : -Math.log(1 - f / most) / (k * D), F.y, F.z, most);
+  });
+  return { dispose() { for (const o of L) o.geometry.dispose(); for (const m of mine) m.dispose(); } };
+}
 const PIER = [50.5, 89.5, 16.8, 39.5], PIER_UP = 1.55;      // the ship's berth: x from the edge of the basin, z; metres above the water
 // Both yards beside the road. Nothing can stand straight on a slope (stacks sank into it at one end and hung in the air at the other), so the ground is cut into terraces: behind the pavement one for every building or group of
 // stacks, with a wall and an edge of stone towards the road (what the picture of a warehouse has standing before its doors then stands on a loading platform); on the right, beside the sloping lane, one for every row of
@@ -103,20 +121,13 @@ function yards(w, street) {
   }
   // feet of the cranes over the road
   for (const g of GANTRY) for (const e of [-3.5, 3.5]) { const y = H(g); for (const [z, f, top, c, d, t] of [[-8.9, H, y, BACK, FRONT, undefined], [4.7, lane, y - 4.4, 2.12, SIDE, DARK]]) { G.foot(g + e - 0.75, g + e + 0.75, z - 0.75, z + 0.75, f, { w: 0.5, k: G.dry ? 0.1 : -0.2, sides: G.dry ? ['z', 'x'] : undefined, tint: t }); G.cast(g + e - 0.75, g + e + 0.75, z - 0.75, z + 0.75, top + 0.85, f, { a: g - 5.3, b: g + 5.3, c, d, tint: t }); G.cast(g + e - 0.3, g + e + 0.3, z - 0.25, z + 0.25, top + 13, f, { a: g - 5.3, b: g + 5.3, c, d, k: 0, tint: t }); } }
-  // ---- the berth under the ship: a pier of concrete in the basin; blocks, props and scaffold stand on it
+  // ---- the berth under the ship: a pier of concrete in the basin; blocks, props and scaffold stand on it. In lists of its own, because from afar it has the haze of the ship (offing())
   if (basin < 1e9) {
-    const [a, b, c, d] = PIER.map((q, i) => (i < 2 ? basin + q : q)), y = w.biome.water + PIER_UP, wet = w.biome.water - 1.2; G.floor(a, b, c, d, y); G.along(a, b, c, wet, y, '-z', { step: 13, foot: 1.6 }); G.across(a, c, d, wet, y); for (const [p, q, u, v] of [[a, b, c - 0.03, c + 0.4], [a - 0.03, a + 0.4, c + 0.4, d]]) G.floor(p, q, u, v, y + 0.12, { edge: true, tint: [0.88, 0.65, 0.13] }); G.along(a - 0.03, b, c - 0.03, y - 0.2, y + 0.12, '-z', { edge: true, foot: 0, step: 99, tint: [0.88, 0.65, 0.13] });
-    const X = basin + 70; G.patch([[X - 13.6, 18, -0.2], [X + 13.6, 18, -0.2], [X + 7, 36.4, -0.45], [X - 7, 36.4, -0.45]], y, { lift: 0.02 }); G.cast(X - 13, X + 13, 18.2, 34, y + 16, y, { a: a + 0.42, b, c: c + 0.42, d, k: 0 }); for (const e of [-15.3, -13.15, 13.15, 15.3]) for (const z of [18.6, 20.5, 22.4]) G.spot(X + e, z, 0.55, y, { k: G.dry ? -0.3 : -0.2 });
-    if (!G.dry) { G.foot(X - 13.6, X + 13.6, 18, 36.4, y, { w: 1.1, k: -0.2, sides: ['-z', '-x'] }); }
-    // a plain body in the hull of the ship, which itself is drawn from 130 m on: from the top of the hill one saw an empty pier
-    const row = HULL_[0].map((v, i) => [v, ...HULL_.slice(1).map((q) => q[i])]), IN = 0.7 /* so far inside the real one, whose sides are hollow */, stem = HULL_.slice(1).map((h) => { const i = h.findIndex((q) => q > IN); return i ? HULL_[0][i - 1] + (IN - h[i - 1]) / (h[i] - h[i - 1]) * (HULL_[0][i] - HULL_[0][i - 1]) : HULL_[0][0]; }), at = (e, [v, ...h], j) => [X + e * Math.max(0, h[j] - IN), y + HULL_Y[j], 38 - Math.max(v, stem[j])], mid = [X, y + 8, 27], RED = G.dry ? [0.62, 0.25, 0.21] : [0.46, 0.15, 0.13], SIDES = G.dry ? [1.35, 1.35, 1.30] : [0.56, 0.61, 0.66];      // (in the rain a white one faded into a ghost before the ship behind it)
-     for (const e of [-1, 1]) for (let i = 1; i < row.length; i++) for (let j = 1; j < HULL_Y.length; j++) G.side([at(e, row[i - 1], j - 1), at(e, row[i], j - 1), at(e, row[i], j), at(e, row[i - 1], j)], mid, j === 1 ? RED : SIDES);
-    G.side([at(-1, row[0], 2), at(1, row[0], 2), at(1, row[0], 3), at(-1, row[0], 3)], mid, SIDES); const l = row[row.length - 1]; for (let j = 1; j < HULL_Y.length; j++) G.side([at(-1, l, j - 1), at(1, l, j - 1), at(1, l, j), at(-1, l, j)], mid, [0.52, 0.33, 0.27]); for (let i = 1; i < row.length; i++) G.side([at(-1, row[i - 1], 3), at(1, row[i - 1], 3), at(1, row[i], 3), at(-1, row[i], 3)], mid, [0.36, 0.44, 0.41]);
-    // what one knows it by from afar: the green nets on the scaffold, the bulb in front of the stem, the mast (each just inside the real one)
-    for (const e of [-1, 1]) for (const [u, v, h0, h1] of [[18.6, 20.5, 6.2, 10.5], [18.6, 20.5, 10.5, 16.95], [20.5, 22.4, 1.9, 4.05]]) { const x = X + e * 15.28; for (const from of [X, X + e * 60]) G.side([[x, y + h0, u], [x, y + h0, v], [x, y + h1, v], [x, y + h1, u]], [from, y + 8, 21], from === X ? [0.24, 0.62, 0.53] : [0.17, 0.44, 0.38]); }
-    { const ring = (q, k) => Array.from({ length: 6 }, (_, i) => [X + 0.88 * k * Math.cos(i * Math.PI / 3), y + 3.35 + 1.1 * k * Math.sin(i * Math.PI / 3), 38 - q]), R = [ring(-0.98, 0.2), ring(-0.1, 1.3), ring(1.9, 1.55), ring(5, 1.25), ring(9, 0.1)]; for (let j = 1; j < 5; j++) for (let i = 0; i < 6; i++) G.side([R[j - 1][i], R[j - 1][(i + 1) % 6], R[j][(i + 1) % 6], R[j][i]], [X, y + 3.35, 37], RED); }
-    for (const e of [-1, 1]) { const u = X + e * 12.4, v = X + e * 15.26; for (let k = 0; k < 8; k++) G.side([[u, y + 1.87 + k * 2.15, 18.62], [v, y + 1.87 + k * 2.15, 18.62], [v, y + 1.87 + k * 2.15, 22.38], [u, y + 1.87 + k * 2.15, 22.38]], [X, y - 9, 20], [0.66, 0.55, 0.40]); for (const z of [18.6, 20.5, 22.4]) G.side([[v, y, z - 0.05], [v, y, z + 0.05], [v, y + 18, z + 0.05], [v, y + 18, z - 0.05]], [X, y, 20], [0.9, 0.92, 0.95]); }
-    for (const [u, v, h0, h1] of [[X - 0.2, 32, 14.9, 21]]) G.side([[u, y + h0, v - 0.2], [u, y + h0, v + 0.2], [u, y + h1, v + 0.12], [u, y + h1, v - 0.12]], [X + 1, y + 18, v], [1, 1, 0.97]);
+    const B = new Ground(street, { ...w.biome.yard, dry: G.dry }), P = street.parts;
+    const [a, b, c, d] = PIER.map((q, i) => (i < 2 ? basin + q : q)), y = w.biome.water + PIER_UP, wet = w.biome.water - 1.2; B.floor(a, b, c, d, y); B.along(a, b, c, wet, y, '-z', { step: 13, foot: 1.6 }); B.across(a, c, d, wet, y); for (const [p, q, u, v] of [[a, b, c - 0.03, c + 0.4], [a - 0.03, a + 0.4, c + 0.4, d]]) B.floor(p, q, u, v, y + 0.12, { edge: true, tint: [0.88, 0.65, 0.13] }); B.along(a - 0.03, b, c - 0.03, y - 0.2, y + 0.12, '-z', { edge: true, foot: 0, step: 99, tint: [0.88, 0.65, 0.13] });
+    const X = basin + 70; B.patch([[X - 13.6, 18, -0.2], [X + 13.6, 18, -0.2], [X + 7, 36.4, -0.45], [X - 7, 36.4, -0.45]], y, { lift: 0.02 }); B.cast(X - 13, X + 13, 18.2, 34, y + 16, y, { a: a + 0.42, b, c: c + 0.42, d, k: 0 }); for (const e of [-15.3, -13.15, 13.15, 15.3]) for (const z of [18.6, 20.5, 22.4]) B.spot(X + e, z, 0.55, y, { k: G.dry ? -0.3 : -0.2 });
+    if (!G.dry) { B.foot(X - 13.6, X + 13.6, 18, 36.4, y, { w: 1.1, k: -0.2, sides: ['-z', '-x'] }); }
+    B.done(); for (const k of [...P.keys()]) if (k.startsWith('yard ')) { P.set('pier' + k.slice(4), P.get(k)); P.delete(k); }
   }
   G.done(); return { things, water };
 }
@@ -125,7 +136,7 @@ export default {
   street: { joint: { tar: true, tile: 'asphalt', z0: -4.42, z1: 1.79 }, section: harbour() }, yard: { tile: 'concrete', low: [0.79, 0.785, 0.76] }, wind: { x: 1, z: 0.4, strength: 1 }, wet: { share: 0.19, damp: 0.60, long: 1.5, oil: 0.4, dark: [0.68, 0.665, 0.645], seed: 3 }, grade: { bloom: 0.3 }, skyArea: [-36, 124, -28, 52],
   prepare(track) { const m = track.marks.find((q) => q.type === 'sea'); quay = m ? m.x - 12 : 1e9; this.water = m ? m.y : -90; this.street.tide = m ? m.y : undefined; },
   brine: { glint: new Vector3(0.55, 0.77, 0.30).normalize() },
-  dispose(w) { w.distant?.dispose(); w.shore?.dispose(); },
+  dispose(w) { w.distant?.dispose(); w.shore?.dispose(); w.offing?.dispose(); },
   smash: { barrel: { props: ['barrel'], name: 'Varil', colors: ['#d8d5cc', '#8a4a2c', '#b9b4a8'], bits: 9, sound: 'crate' } },
   build(w) {
     w.yards = yards(w, w.street);
@@ -142,7 +153,7 @@ export default {
     // what stands in both yards (worked out with their ground: yards())
     w.placer.max = Math.max(w.placer.max || 40, 200); for (const [n, { low, ...o }] of w.yards.things) { const e = w.put(n, o); if (e && low) e.low = e.noshade = true; /* only seen from behind */ }
     GANTRY.forEach((q, i) => w.put('gantry', { x: q, y: T.street(q), tint: STEEL[i % 3], order: 7 }));
-    for (const [n, dx, z] of fleet) { const e = w.put(n, { x: basin + dx, y: this.water + (n === 'ship_bow' ? PIER_UP : 0), z, order: 7 }); if (e) { e.low = true; e.noshade = true; } }
+    for (const [n, dx, z] of fleet) { const e = w.put(n, { x: basin + dx, y: this.water + (n === 'ship_bow' ? PIER_UP : 0), z, order: 7 }); if (e) { e.low = true; e.noshade = true; if (n === 'ship_bow') w.offing = offing(w, e); } }
     // race dressing
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x) && !wet(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('sign_ramp', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }

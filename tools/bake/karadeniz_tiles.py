@@ -185,11 +185,25 @@ def step(seed=1941):
     cv = t.cv; tt = (cv.v * 8) % 1; rag = .45 * cv.band(92, .07) + .30 * cv.band(94, .022); m = smooth(.62, .92, cv.band(91, .6) * .55 + rag + 1.25 * np.exp(-tt / .10) + .35 * smooth(.90, .99, tt) - .12); a = grain(cv, 97, .003, .010); t.c = (t.c * np.exp(a * F(.05) + cv.band(96, .12) * F(.08))[..., None]).astype(F); H, c = U.moss(cv, t.H, t.c, m, 61, .008); c = mix(c, green(cv, 93, '#26380f', '#587a28', '#a2b852'), m * F(.55)); lic = smooth(1.5, 1.7, cv.band(98, .05) + .5 * cv.band(99, .4)) * (1 - m); c = mix(c, lin('#a5a88e'), lic * F(.55)); dr = Draw(cv); leaves(cv, dr, 110, 95, (.030, .058), where=.25 + .75 * np.exp(-tt / .3)); H, c = litter(cv, H, c, dr); t.H, t.c = H.astype(F), c.astype(F); t.gloss = (F(.8) * (1 - m)).astype(F); return t
 
 
+def rolled(cv, H, c, n, r0, r1, seed, pal, sink=.42, flat=.62, power=1.8, mossy=0.0, oval=(.62, .96)):
+    """Stones that the water has rolled round: low domes with a smooth outline and light backs, each a little sunk into the sand → height, colour, where they are"""
+    g = np.random.default_rng(seed); x, y = g.random(n) * cv.size, g.random(n) * cv.size; q = np.sort(r0 + (r1 - r0) * g.random(n) ** power); W = np.zeros((cv.n, cv.n), np.int32); R = np.zeros((cv.n, cv.n), F); z0 = at(cv, H, x, y)
+    for i in range(n):
+        ix, X, Y = cv.stamp(x[i], y[i], q[i] * 1.12); t = g.uniform(0, math.pi); u, v = (X * math.cos(t) + Y * math.sin(t)) / q[i], (Y * math.cos(t) - X * math.sin(t)) / (q[i] * g.uniform(*oval)); w = np.arctan2(v, u); d = np.hypot(u, v) / (1 + g.uniform(.02, .09) * np.cos(2 * w + g.uniform(0, 6.3)) + g.uniform(.02, .07) * np.cos(3 * w + g.uniform(0, 6.3)))
+        h = q[i] * flat * (np.sqrt(np.clip(1 - d ** 2.4, 0, 1)) - sink * .5 + (u * g.normal(0, .10) + v * g.normal(0, .10))) + z0[i]; o = (d < 1) & (h > H[ix]); H[ix] = np.where(o, h, H[ix]); W[ix] = np.where(o, i + 1, W[ix]); R[ix] = np.where(o, d, R[ix])
+    on = W > 0; k = np.concatenate([[[1, 1, 1]], np.array([lin(v) for v in pal])[g.integers(len(pal), size=n)] * np.exp(g.normal(size=(n, 1)) * .13)]).astype(F); a = grain(cv, seed + 2, .003, .010); b = grain(cv, seed + 3, .0020, .0042); vein = np.exp(-(cv.band(seed + 6, .05) / .10) ** 2) * smooth(.4, 1.4, cv.band(seed + 7, .3))
+    cs = k[W] * (np.exp(a * F(.05) + b * F(.06) + cv.band(seed + 5, .02) * F(.05)) * (1.10 - F(.26) * smooth(.45, 1.0, R)))[..., None]; cs = mix(cs, cs * 1.3, vein * F(.5)); H = H + on * (a * F(.00015) + b * F(.00006))      # (fine sand has settled round the foot of every stone: darker there, light on its back)
+    if mossy: m = smooth(1.15 - mossy, 1.75 - mossy, cv.band(seed + 4, .035) + .9 * cv.band(seed + 8, .35)) * on; cs = mix(cs, green(cv, seed + 9, '#3a4524', '#5c6a3a', '#7f8a55'), m * F(.55)); H = H + m * F(.0008)
+    return H, np.where(on[..., None], cs, c)
+
+
 def bed(seed=1937, size=2.0):
-    """The bed of the stream: stones of every size, rolled round by the water, sand and fine gravel between them, algae on the big ones."""
-    cv = Canvas(FINE, size, seed); one = np.ones((cv.n, cv.n), F); a = grain(cv, 1, .003, .010); b = grain(cv, 2, .0020, .0042); big = cv.band(3, .5); H = (big * F(.010) + cv.band(4, .14) * F(.004) + a * F(.0006) + b * F(.0003)).astype(F); c = mix(lin('#6d6450'), lin('#8b8168'), smooth(-1, 1, big + .5 * cv.band(5, .05))) * np.exp(a * F(.12) + b * F(.13))[..., None]
-    for i, (n, r0, r1, sink, moss) in enumerate(((9000, .004, .011, .40, 0), (3400, .009, .022, .42, 0), (1000, .020, .042, .45, 0), (230, .040, .080, .50, .25), (34, .080, .135, .55, .45))): H, c = pebbles(cv, H, c, many(cv, n) if n > 2000 else n, r0, r1, 41 + i, one, sink, ('#8d9088', '#74787a', '#a3a294', '#5f6564', '#b0a78f', '#87796a', '#6b7a78', '#98907e', '#c0bba8'), mossy=moss, power=1.3)
-    dr = Draw(cv); leaves(cv, dr, 34, 55, (.030, .055)); H, c = litter(cv, H, c, dr); return Ground(cv, H, c, F(.7), .05)
+    """The bed of the stream: stones of every size, rolled round by the water, wet sand and fine gravel between them, algae on the big ones. The stones are lighter than the sand: broken ones with
+    faces of their own were one black hole beside the other in the sun, and the sand between them a yellow sponge."""
+    cv = Canvas(FINE, size, seed); a = grain(cv, 1, .003, .010); b = grain(cv, 2, .0020, .0042); big = cv.band(3, .5); H = (big * F(.008) + cv.band(4, .14) * F(.003) + a * F(.0004) + b * F(.0002)).astype(F); c = mix(lin('#696150'), lin('#857b66'), smooth(-1, 1, big + .5 * cv.band(5, .05))) * np.exp(a * F(.09) + b * F(.10))[..., None]
+    pal = ('#8f9086', '#7f827a', '#9e9c8e', '#747872', '#a69f8c', '#8b8274', '#7b8480', '#969080', '#b0ac9d')
+    for i, (n, r0, r1, sink, moss, flat) in enumerate(((9000, .004, .010, .5, 0, .70), (3600, .009, .021, .5, 0, .62), (1000, .020, .042, .55, 0, .52), (170, .042, .072, .62, .10, .44), (16, .076, .110, .72, .22, .38))): H, c = rolled(cv, H, c, many(cv, n) if n > 2000 else n, r0, r1, 41 + i, pal, sink, flat, 1.5, moss)
+    dr = Draw(cv); leaves(cv, dr, 26, 55, (.030, .055)); H, c = litter(cv, H, c, dr); return Ground(cv, H, c, F(.5), .05)
 
 
 def boards(seed=1951, size=4.0, wide=.20):

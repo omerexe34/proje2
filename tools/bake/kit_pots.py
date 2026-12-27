@@ -135,6 +135,14 @@ def p_ivy(seed):
     return s.done()
 
 
+def p_ivy_fine(seed):
+    """The same for walls that are seen up close: many small leaves in four layers, from the dark inside to single light ones, tips downwards and outwards. (As large as leaves of the pots they were a few flat dark plates.)"""
+    s = Spray(.34, .34, 420, seed); r = s.r; G = ('#24502a', '#86ad50')
+    for m, q0, br in ((24, .138, .42), (22, .126, .66), (17, .100, .94), (9, .070, 1.20)):
+        for i in range(m): t = i * 2.39996 + seed * 1.7 + m; q = q0 * math.sqrt((i + .5) / m); x, y = q * math.sin(t), .17 + q * math.cos(t); s.leaf(x, y, math.degrees(math.atan2(x, y - .13)) * .8 + r.normal(0, 24), r.uniform(.040, .054), 'ivy', *G, br * r.uniform(.80, 1.20), r.uniform(.9, 1.05), .22, .02, vein=.55)
+    return s.done()
+
+
 def p_vine(seed):
     """Vine leaves with five lobes, lit through."""
     s = Spray(.46, .46, 330, seed); r = s.r; G = ('#4a6d28', '#a3b850')
@@ -241,14 +249,14 @@ def once(key, f):
 
 
 LEAF = dict(
-    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 20, (.36, .36), soft=.20, gap='#2b3220'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
-    lemon_leaf=lambda: sprays('kp_lemon_leaf', p_lemon(0), 2, 12, (.36, .36), rough=.50, spec=.22, seed=4), oleander=lambda: sprays('kp_oleander', p_oleander('#d8457e', '#f59ab8'), 3, 13, (.36, .40)), oleander_white=lambda: sprays('kp_oleander_w', p_oleander('#ead9d2', '#fffaf2'), 3, 13, (.36, .40), seed=2), ivy=lambda: sprays('kp_ivy', p_ivy, 3, 12, (.34, .34)),
+    geranium=lambda: sprays('kp_geranium', p_geranium, 3, 11, (.28, .28)), hydrangea=lambda: sprays('kp_hydrangea', p_hydrangea, 3, 12, (.32, .32)), basil=lambda: sprays('kp_basil', p_basil, 3, 11, (.24, .24)), olive=lambda: sprays('kp_olive', p_olive, 3, 16, (.36, .36), soft=.45, gap='#46523a'), lemon=lambda: sprays('kp_lemon', p_lemon(3), 3, 13, (.36, .36), rough=.50, spec=.22),
+    lemon_leaf=lambda: sprays('kp_lemon_leaf', p_lemon(0), 2, 12, (.36, .36), rough=.50, spec=.22, seed=4), oleander=lambda: sprays('kp_oleander', p_oleander('#d8457e', '#f59ab8'), 3, 13, (.36, .40)), oleander_white=lambda: sprays('kp_oleander_w', p_oleander('#ead9d2', '#fffaf2'), 3, 13, (.36, .40), seed=2), ivy=lambda: sprays('kp_ivy', p_ivy, 3, 12, (.34, .34)), ivy_fine=lambda: sprays('kp_ivy_fine', p_ivy_fine, 3, 12, (.34, .34), gap='#1f3318'),
     strand=lambda: sprays('kp_strand', p_strand(), 3, 6, (.17, .56), long=True), bougain=lambda: sprays('kp_bougain', p_bougain(), 4, 12, (.36, .36), soft=.55), bougain_leaf=lambda: sprays('kp_bougain_leaf', p_bougain(share=.30), 2, 12, (.36, .36), seed=3),
     vine=lambda: sprays('kp_vine', p_vine, 3, 12, (.46, .46), soft=.7), vine_strand=lambda: sprays('kp_vine_strand', p_strand('fig', ('#4a6d28', '#a3b850'), .088), 2, 6, (.17, .56), long=True, soft=.6, seed=7), grapes=lambda: sprays('kp_grapes', p_grapes, 2, 8, (.15, .22), gap=None, dark=.4, soft=.2, rough=.4, spec=.3),
     red=lambda: sprays('kp_red', p_head('#b8152c', '#ee3f4a'), 2, 9, (.15, .15), gap=None, dark=.5, soft=.5), pink=lambda: sprays('kp_pink', p_head('#cf3f78', '#f593b8'), 2, 9, (.15, .15), gap=None, dark=.5, soft=.5, seed=2), salmon=lambda: sprays('kp_salmon', p_head('#d8502c', '#f79a66'), 2, 9, (.15, .15), gap=None, dark=.5, soft=.5, seed=3), white=lambda: sprays('kp_white', p_head('#dcd6c6', '#fffdf6', '#c9d29a'), 2, 9, (.15, .15), gap=None, dark=.5, soft=.5, seed=4),
     hyd_blue=lambda: sprays('kp_hyd_blue', p_head('#5a6fc8', '#a9b8f0', '#e8ecff', .060, (15, 20), .0165, 4), 2, 10, (.15, .15), gap=None, dark=.5, soft=.45, seed=5), hyd_pink=lambda: sprays('kp_hyd_pink', p_head('#b95fb4', '#eda6d6', '#fdeaf6', .060, (15, 20), .0165, 4), 2, 10, (.15, .15), gap=None, dark=.5, soft=.45, seed=6))
 leaf = lambda n: once(n, LEAF[n])
-CORE = dict(green=('#31501f', '#5d8436'), grey=('#3b4630', '#6d7a58'), magenta=('#4a1c3a', '#7c2c60'), light=('#3f6420', '#739a3c'))
+CORE = dict(green=('#31501f', '#5d8436'), grey=('#3b4630', '#6d7a58'), silver=('#4c5a3a', '#7d8a62'), magenta=('#4a1c3a', '#7c2c60'), light=('#3f6420', '#739a3c'))
 core = lambda n='green': once('core_' + n, lambda: inside('kp_in_' + n, *CORE[n]))
 
 
@@ -288,7 +296,7 @@ def shoot(b, pts, n, m, size=1., pic=None):
 def ball(b, c, q, m, seed=0, n=6, k=4): b.blob(*c, *q, m, seed, .30, n, k)
 
 
-def bush(b, c, q, m, n, size, look, up=.55, face=.55, low=-.35, sink=.80, roll=.55, dark=None, heart=.64, back=-.25, seg=(6, 3), droop=0., rear=None):
+def bush(b, c, q, m, n, size, look, up=.55, face=.55, low=-.35, sink=.80, roll=.55, dark=None, heart=.64, back=-.25, seg=(6, 3), droop=0., rear=None, even=0.):
     """n clusters like shingles around the ellipsoid (c, q) on the side one sees; a small dark core closes the view through. rear: so many large ones for the mirror, which sees the bush
     from the other end of the street (a back for every card would cost five times as much)."""
     r = b.r; c, q, look = np.asarray(c, float), np.asarray(q, float), unit(look); N = max(n * 6, 60); i = np.arange(N) + .5; z = 1 - 2 * i / N; a = i * 2.39996 + r.uniform(0, TAU); D = np.column_stack([np.sqrt(1 - z * z) * np.cos(a), np.sqrt(1 - z * z) * np.sin(a), z]); D = D[(D @ look > back) & (D[:, 2] > low)]
@@ -296,7 +304,7 @@ def bush(b, c, q, m, n, size, look, up=.55, face=.55, low=-.35, sink=.80, roll=.
     pick = [int(np.argmax(D @ look))]; E = D * q / q.max()                     # as far from each other as possible
     while len(pick) < min(n, len(D)): d = np.min(np.linalg.norm(E[:, None] - E[pick][None], axis=2), axis=1) * r.uniform(.85, 1.15, len(D)); pick.append(int(np.argmax(d)))
     for d in D[pick]:
-        nn = unit(unit(d / q) * (1 - face) + look * face + r.normal(0, .16, 3)); g = d * .9 + UP * (up - droop) + r.normal(0, roll, 3) * .6; k = size * r.uniform(.86, 1.14); card(b, c + d * q * sink * r.uniform(.92, 1.08), g, nn, m, k, d * .85 + UP * .30 + look * .10)
+        nn = unit(unit(d / q) * (1 - face) + look * face + r.normal(0, .16, 3)); g = d * .9 + UP * (up - droop) + r.normal(0, roll, 3) * .6; k = size * r.uniform(.86, 1.14); card(b, c + d * q * sink * r.uniform(.92, 1.08), g, nn, m, k, d * .85 * (1 - even) + UP * (.30 + .40 * even) + look * (.10 + .50 * even))          # (even: under a lamp one half of a loose crown was blue-black and the other pale)
 
 
     for i in range(max(1, round(n / 5)) if rear is None else rear):
@@ -418,7 +426,9 @@ def oleander(b, x, y, t, s, look, n=9, col='oleander'):
 
 def tree(b, x, y, t, s, look, kind='olive', n=10, h=.46, fine=1.):
     """Small standard tree: thin trunk, loose crown of two lumps. fine: size of the clusters (a larger tree has more leaves, not larger ones)."""
-    dk = core('grey' if kind == 'olive' else 'green'); m = leaf(kind); _trunk(b, x, y, t, h * s, s, bark()); q = np.array((.195, .195, .180)) * s; r = b.r; bush(b, (x, y, t + (h + .10) * s), q, m, n - n // 4 - 1, .90 * s * fine, look, dark=dk, low=-.7, up=.45, heart=.60); a = r.uniform(-.5, .5); bush(b, (x + .07 * s * math.cos(a), y + .05 * s, t + (h + .27) * s), q * .70, m if kind != 'lemon' else leaf('lemon_leaf'), n // 4 + 1, .78 * s * fine, look, dark=dk, up=.9, heart=.55, seg=(5, 3))
+    dk = core('grey' if kind == 'olive' else 'green'); m = leaf(kind); ev = 0.
+    if kind == 'olive': n, fine, ev, dk = round(n * 1.75), fine * .74, .72, core('silver')          # (more and smaller sprays, all in the same light: a few large ones were hard-edged boards)
+    _trunk(b, x, y, t, h * s, s, bark()); q = np.array((.195, .195, .180)) * s; r = b.r; bush(b, (x, y, t + (h + .10) * s), q, m, n - n // 4 - 1, .90 * s * fine, look, dark=dk, low=-.7, up=.45, heart=.60, even=ev); a = r.uniform(-.5, .5); bush(b, (x + .07 * s * math.cos(a), y + .05 * s, t + (h + .27) * s), q * .70, m if kind != 'lemon' else leaf('lemon_leaf'), n // 4 + 1, .78 * s * fine, look, dark=dk, up=.9, heart=.55, seg=(5, 3), even=ev)
 
 
 def lemon(b, x, y, t, s, look, n=10, **kw): tree(b, x, y, t, s, look, 'lemon', n, **kw)
