@@ -1,7 +1,7 @@
 // Galata at night: dark cobbles, warm windows, lamps, neon and the roofs above the lanes. (Drawing: city.js; light: looks.json)
 import * as THREE from 'three';
 import { halos } from '../halos.js';
-const HOUSES = ['galata_a', 'galata_b', 'galata_c', 'galata_d', 'galata_e', 'galata_f', 'house_a_night', 'house_b_night'], LOW = ['house_a_night', 'house_b_night', 'galata_d'], CINEMA = 'galata_g';
+const HOUSES = ['galata_a', 'galata_b', 'galata_c', 'galata_d', 'galata_e', 'galata_f', 'house_a_night', 'house_b_night'], LOW = ['house_a_night', 'house_b_night', 'galata_d_low'], CINEMA = 'galata_g';
 const WALL = ['#fff3dc', '#f2c98f', '#b4cfd2', '#e3a58c', '#c3d3a8', '#cfbfe4', '#f0b8b4', '#f7ead2'];
 const NEON = ['neon_otel', 'neon_kahve', 'neon_dans', 'neon_cicek', 'neon_muzik', 'neon_lokum', 'neon_saat', 'neon_tiyatro', 'neon_plak'], BOARDS = ['sign_firin', 'sign_terzi', 'sign_berber', 'sign_kitap'];
 // Signs over the street: on about every second house (`hooks` of the model: [along the front, up, room above]), two of glass tubes to one painted board,
@@ -17,6 +17,13 @@ function signs(w, houses) {
   if (!mat) return; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(U), 2, true)); g.setIndex(I); g.instanceCount = 1; g.setAttribute('iA', A([1, 0, 0, 0])); g.setAttribute('iB', A([0, 1, 0, 0])); g.setAttribute('iC', A([0, 0, 1, 0])); g.setAttribute('iT', A([1, 1, 1, 0]));
   const o = new THREE.Mesh(g, mat); o.name = 'Signs'; o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 6; w.addStatic(o); const X = L.map((e) => e.x);      // only those between the camera and the haze
   w.addUpdater(() => { const x = w.cam.position.x; let a = 0, b = X.length; while (a < b && X[a] < x - 30) a++; while (b > a && X[b - 1] > x + 130) b--; const i = a ? ends[a - 1] : 0; g.setDrawRange(i, (b ? ends[b - 1] : 0) - i); o.visible = b > a; });
+}
+// The house with the roof garden as it stands in the lower quarter: whatever rises above the parapet is pressed flat. From 26 m on a house is a box with pictures of itself (kits.js boxes),
+// and the chimneys, painted on its left and right wall too, stood up there as orange boards.
+function garden(kits) {
+  if (kits.has('galata_d_low')) return; const M = kits.without('galata_d', 'galata_d_low', () => false), TOP = 14.6, low = (y) => (y > TOP ? TOP + (y - TOP) * 0.06 : y), done = new Map(); if (!M) return;
+  for (const p of [M.parts, M.far, M.mini].flatMap((l) => l || [])) { const a = p.geometry.attributes.position; if (!done.has(a)) { const b = a.clone(); for (let i = 0; i < b.count; i++) b.setY(i, low(b.getY(i))); done.set(a, b); } p.geometry.setAttribute('position', done.get(a)); }
+  M.box = M.box.clone(); M.box.max.y = low(M.box.max.y); if (M.glow) M.glow = M.glow.map(([x, d, u, ...rest]) => [x, d, low(u), ...rest]);
 }
 const YARD = { z0: -25, z1: -6.4, h: 0.13, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#2c2e40' };
 const GROUND = [[2, 14.5, -6], [14.5, 46, -12.5]].map(([z0, z1, h]) => ({ z0, z1, h, tile: 'darkslab', wall: 'darkslab', yard: true, tint: '#4b4540' }));   // gardens and courts of the lower quarter, below the wall: worn grey stone, which the evening sky colours by itself
@@ -40,7 +47,7 @@ export default {
     signs(w, row); w.closing(x, { list: HS, tints: WL, trees: ['tree_plane', 'tree_fig'], wall: 'side_wall_9', up: 1.1 });
     for (const e of w.row(T.x0 - 20, T.finishX + 90, { list: HS, tints: WL, z: -27, step: 2 })) e.plain = e.flat = true;
     if (far) w.put('tower_galata', { x: T.startX + 74, z: -34, dy: -2, order: 7 }); w.put('mosque_far', { x: T.finishX + 120, z: -96, dy: -16, order: 8 });
-    w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: false, green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
+    garden(w.kits); w.lower([[13.6, -4.4], [27, -10]], { ground: [-6, -12.5], yard: false, green: ['tree_fig', 'tree_plane'], list: LOW, tints: WL });
     w.put('start_gate', { x: T.startX + 1.2, order: 2 }); w.put('finish_arch', { x: T.finishX, order: 2 }); for (const c of T.checkpoints) { w.put('checkpoint_gate', { x: c.x, order: 2 }); if (!on(c.x)) w.crowd(c.x + 0.8, c.x + 6.5); }
     for (const f of T.features) { if (f.kind !== 'gap' || on(f.lipX)) continue; const u = f.lipX - 6.5; w.put('board_jump', { x: u - 2, z: -4.7, dy: 0.13 }); for (let i = 0; i < 3; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: u + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(u - 1.2, u + 6.4); }
     for (let i = 0; i < 9; i++) w.put(any('crowd_barrier', 'crowd_barrier_b'), { x: T.finishX + 1.5 + i * 2.6, z: -4.62, dy: 0.13 }); w.crowd(T.finishX + 0.3, T.finishX + 23.6);
