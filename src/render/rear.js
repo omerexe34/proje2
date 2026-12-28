@@ -70,24 +70,29 @@ export class Rear {
   prime(on) { this.all = !!on; if (on && this.list) { this.was = [this.on, this.k, this.box]; this.on = true; this.k = 1; this.fresh = false; this.box ||= [10, 10, 160, 90]; const w = this.w, x = w.cam?.position.x ?? 0, y = w.track.street(x); this.at.set(x, y + 2, 0); this.to.set(x - 8, y + 1, 0); } else if (this.was) { [this.on, this.k, this.box] = this.was; this.was = null; this.fresh = false; } }
   // Every picture. who: { x, y, z } or null; x, z: the rider
   aim(dt, who, x, z) {
-    this.k = damp(this.k, who && this.box ? 1 : 0, who ? 9 : 6, dt); const was = this.on; this.on = this.k > 0.01 && !!this.list; if (!who || !this.on) { if (!this.on) this.fresh = false; return; } if (!was) this.fresh = false;
+    this.k = damp(this.k, who && this.box ? 1 : 0, who ? 9 : 6, dt); const was = this.on; this.on = this.k > 0.01 && !!this.list; this.gone = !who; if (!who || !this.on) { if (!this.on) this.fresh = false; return; } if (!was) this.fresh = false;
     const T = this.w.track, d = Math.max(0.5, x - who.x), dog = who.kind === 'kopek', turn = dog ? 4.4 : 6, far = d < turn ? Math.max(dog ? 3.4 : 4.6, d) : turn + (d - turn) * (dog ? 0.2 : 0.3), tall = dog ? 1.45 + 0.022 * d : 2.65 + 0.078 * d, cx = who.x + far, A = this.at, B = this.to, k = was ? 1 - Math.exp(-9 * dt) : 1; this.hot = damp(this.hot, d < (who.mode === 'ride' ? 5.5 : 3) ? 1 : 0, 8, dt);
     // tall: so many metres fit into the height of the glass where he is. Whoever chases fills at least a third of it, 30 m behind as well: one has to see at a glance who comes (he was 12 points high on
     // grey paving, and the mirror seemed empty). For that the camera goes nearer to him and draws the picture closer; how far off he is stands below
     this.tall = was ? lerp(this.tall, tall, k) : tall; this.far = was ? lerp(this.far, far, k) : far;
     // (over a log, a table or a roof: never inside of it)
     // (and when he runs along below it: beside it, over the way he is on. Seen from the top there was nothing in the glass but planks)
-    const over = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6)), way = T.street((cx + who.x) / 2), rise = (q) => T.top(q) - T.street(q), deep = Math.min(rise(cx), rise(cx - 2.5)) > (dog ? 1.0 : 1.5) && who.y - T.street(who.x) < 0.6; this.low = damp(was ? this.low || 0 : 0, deep ? 1 : 0, 7, dt);
-    // (on a roof that ends behind him: from there and not from the street below)
-    const y = Math.max(Math.max(lerp(over, Math.max(T.street(cx), way) + 0.5, this.low), way) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), who.y - T.street(who.x) > 1 ? who.y + (dog ? 0.7 : 1.1) : -1e9), up = 0.2 * tall, side = lerp(lerp(who.z, z, 0.45), who.z + (who.z < z ? -0.35 : 0.35), this.low);      // (he stands a little above the middle: below him lies the label)
-    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, side, k) : side); const top = who.y + up;
+    // (a roof or a bridge that he takes from above as well is no deck he runs below: `T.drive`. It begins to climb before the next wall comes)
+    let over = -1e9; for (let q = -1.2; q < 3.7; q += 0.8) over = Math.max(over, T.top(cx + q)); const way = T.drive((cx + who.x) / 2), rise = (q) => T.top(q) - T.drive(q), deep = Math.min(rise(cx), rise(cx - 2.5)) > (dog ? 1.0 : 1.5) && who.y - T.drive(who.x) < 0.6; this.low = damp(was ? this.low || 0 : 0, deep ? 1 : 0, 7, dt);
+    const base = Math.max(lerp(over, Math.max(T.drive(cx), way) + 0.5, this.low), way) + lerp(1.25, 2.0, clamp01((far - 4) / 9));
+    // (over every crest and edge between the two one sees his chest: from behind a roof there was nothing in the glass but its wall)
+    const eye = who.y + (dog ? 0.4 : 1); let y = base; for (let q = 1.6; q < far; q += 0.6) y = Math.max(y, eye + (T.drive(who.x + q) + 0.15 - eye) * far / q); y = Math.min(y, base + 4);
+    // (below the beam of a gate, which hangs 4.2 m above its foot: at that height it filled the glass)
+    for (const e of this.gates ||= ['start_gate', 'checkpoint_gate', 'finish_arch'].flatMap((n) => this.w.placer.all(n))) if (e.x > cx - 5 && e.x < cx + 5) y = Math.min(y, Math.max(e.y + 3.1, over + 1));
+    const up = 0.2 * tall, side = lerp(lerp(who.z, z, 0.45), who.z + (who.z < z ? -0.35 : 0.35), this.low);      // (he stands a little above the middle: below him lies the label)
+    A.set(cx, was ? lerp(A.y, y, y > A.y ? 1 - Math.exp(-14 * dt) : k) : y, was ? lerp(A.z, side, k) : side); const top = who.y + up;
     B.set(who.x, was ? lerp(B.y, top, top > B.y ? 1 - Math.exp(-22 * dt) /* (he leaps: his head stays in the glass) */ : k) : top, was ? lerp(B.z, who.z, k) : who.z);
   }
   // Gone at once (the pause: its page is written over this place). When the ride goes on it comes down again
   away() { this.on = this.fresh = false; this.k = 0; }
   // Before the main picture
   look(r, scene, force = false) {
-    if (!this.on && !force) return; if (!force && this.fresh && (this.odd ^= 1)) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = this.all || dark < 0.98;      // (behind the loading screen everything, even where the ride begins in a tunnel)
+    if (!this.on && !force) return; if (!force && this.fresh && (this.gone /* it goes away with its last picture */ || (this.odd ^= 1))) return; this.fresh = true; const c = this.cam, A = this.at, W = this.w, x = A.x, P = this.pools, Q = this.parts, O = this.old, T = this.tunnel, dark = T ? T.k(x - 6) : 0, open = this.all || dark < 0.98;      // (behind the loading screen everything, even where the ride begins in a tunnel)
     c.position.copy(A); c.lookAt(this.to); { const f = this.tall ? 2 * Math.atan(this.tall / 2 / this.far) * 180 / Math.PI : 34; if (Math.abs(f - c.fov) > 0.02) { c.fov = f; c.updateProjectionMatrix(); } } c.updateMatrixWorld(); let o = 0;
     for (let i = 0; i < P.length; i++) { const B = P[i], G = B.meshes[0].geometry.drawRange, R = B.runs[0], S = R.S; O[o++] = G.start; O[o++] = G.count; this.seen[i] = B.meshes[0].visible ? 1 : 0; if (B.gmax === undefined || B.gsig !== B.sig) { B.gsig = B.sig; let g = 0; for (let j = 0; j < R.L.length; j++) g = Math.max(g, R.L[j].x0 - S[j]); B.gmax = g; } let a = first(S, x - (B.rear ||= reach(B)) - B.gmax), b = first(S, x + 2 + R.over); while (a < b && idle(R.L[a], x - B.rear, x + 2)) a++; while (b > a && idle(R.L[b - 1], x - B.rear, x + 2)) b--; G.start = R.at[a]; G.count = Math.max(0, R.at[b] - R.at[a]); this._least(G); B.meshes[0].visible = open && G.count > 0; }
     for (const p of Q) { const G = p.mesh.geometry.drawRange, V = p.P, n = V.length / 12; O[o++] = G.start; O[o++] = G.count; const a = quad(V, n, x - FAR), b = quad(V, n, x + 2); G.start = a * 6; G.count = (b - a) * 6; this._least(G); p.shown = p.mesh.visible; if (!G.count) p.mesh.visible = false; }
