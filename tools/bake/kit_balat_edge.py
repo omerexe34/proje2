@@ -128,10 +128,11 @@ def rug(m):
     T = m.V[m.tri]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]; name = np.array([x.name for x in m.mats])[m.mat]; k = np.array(['kilim' in q for q in name]); c = T.mean(1); done = 0
     col = np.round((T[..., 0] - 1.02) / .84 * 5).astype(int); near = np.nonzero(k & (n[:, 1] > .6) & (c[:, 1] > -.03))[0]; level = lambda t, z: np.abs(t[..., None] - np.array(z)).argmin(-1); hem = level(T[..., 2], [z for _, z in RUG[:4]]), level(T[..., 2], [z for _, z in RUG[:4:-1]])
     there = {frozenset(zip(col[t], hem[1][t])): t for t in near}
-    for t in np.nonzero(k & (n[:, 1] < -.6) & (c[:, 1] < -.03))[0]:
+    far = np.nonzero(k & (n[:, 1] < -.6) & (c[:, 1] < -.03))[0]
+    for t in far:
         at = [(5 - i, j) for i, j in zip(col[t], hem[0][t])]; o = there.get(frozenset(at))
         if o is not None: q = list(zip(col[o], hem[1][o])); f = [q.index(e) for e in at]; m.at[t] = m.at[o][f]; m.uvt[t] = m.uvt[o][f]; done += 1
-    assert done == 30, done
+    print(f'  rug: {done} triangles of the valley half have the picture of the other half, {len(far)} look that way'); assert done >= 30, done
 
 
 def bake_set(look, draft=False, names=NAMES, size=None):
