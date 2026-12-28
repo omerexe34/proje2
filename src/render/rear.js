@@ -86,7 +86,7 @@ export class Rear {
     for (const e of this.gates ||= ['start_gate', 'checkpoint_gate', 'finish_arch'].flatMap((n) => this.w.placer.all(n))) if (e.x > cx - 5 && e.x < cx + 5) y = Math.min(y, Math.max(e.y + 3.1, over + 1));
     const up = 0.2 * tall, side = lerp(lerp(who.z, z, 0.45), who.z + (who.z < z ? -0.35 : 0.35), this.low);      // (he stands a little above the middle: below him lies the label)
     A.set(cx, was ? lerp(A.y, y, y > A.y ? 1 - Math.exp(-14 * dt) : k) : y, was ? lerp(A.z, side, k) : side); const top = who.y + up;
-    B.set(who.x, was ? lerp(B.y, top, top > B.y ? 1 - Math.exp(-22 * dt) /* (he leaps: his head stays in the glass) */ : k) : top, was ? lerp(B.z, who.z, k) : who.z);
+    B.set(who.x, was ? lerp(B.y, top, 1 - Math.exp(-dt * (top > B.y ? 22 : Math.min(22, 9 + 150 * Math.max(0, (B.y - top) / tall - 0.05))))) /* (he leaps, or runs down a flight of stairs: he stays in the glass from head to foot) */ : top, was ? lerp(B.z, who.z, k) : who.z);
   }
   // Gone at once (the pause: its page is written over this place). When the ride goes on it comes down again
   away() { this.on = this.fresh = false; this.k = 0; }
