@@ -177,7 +177,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     if( pool > 0.01 ) {
       n *= 1.0 - pool; mediump vec4 slow = texture2D( uPond, p * 0.15915494 + uTime * vec2( 0.031, - 0.047 ) ); wv = vec4( slow.rg, texture2D( uPond, p.yx * vec2( 0.31830989, - 0.31830989 ) + uTime * vec2( - 0.083, 0.061 ) ).rg ) * 2.0 - 1.0;
       #ifdef MUD
-        w *= 1.0 + pool * ( 0.46 * slow.b - 0.20 );      // earth floats in it, lighter and darker in slow swirls
+        w *= 1.0 + pool * ( 0.13 * slow.b - 0.03 );      // earth floats in it, a little lighter and darker in slow swirls (more of it was the cloth of a soldier: their edges are sharp)
       #endif
       #if WET > 1 && !defined( MUD )
         mediump float gust = texture2D( uPond, p * 0.03978874 - uTime * vec2( 0.021, 0.013 ) ).b;
@@ -203,7 +203,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #endif
     r = v + 2.0 * float( cs ) * nn; r.y = max( r.y, 0.005 ); wide = ease( ( 0.80 - cs ) * 1.818 ); mediump float e = r.y;
     #ifdef MUD
-      f *= 1.0 - 0.25 * pool * clamp( 1.0 - ( deep - 0.3 ) * 0.6, 0.0, 1.0 ); f += 0.05 * pool;      // muddy water keeps more of its own brown (but right below the camera it is no dull veil either)
+      f *= 1.0 - 0.25 * pool * clamp( 1.0 - ( deep - 0.3 ) * 0.6, 0.0, 1.0 ); f += 0.13 * pool;      // muddy water keeps more of its own brown (but right below the camera it is no dull veil either)
     #endif
     #ifdef CLEAR
       e += 0.06 * pool;      // clear puddles show the clouds, not the dark slopes just above the horizon
@@ -226,8 +226,8 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
     #if WET > 1
       m *= 1.0 + pool * ( 0.32 * cl - 0.14 + 0.085 * wv.x );      // never one flat sheet: the clouds are lighter, and every slow wave shows
       #ifdef MUD
-        // looking down into a puddle in the wood one sees the crowns above it, dark, with sky between them: a sheet of leaves 8 m above the ground, at the place the ray meets it (it moves past as real ones do)
-        if( pool > 0.01 ) m = mix( m * vec3( 0.93, 1.02, 0.94 ), uSkyC[ 0 ] * 0.40, pool * CROWNS * ease( ( texture2D( uLumps, ( p + r.xz * ( 8.0 / ( e + 0.15 ) ) + 0.12 * wv.xy ) * 0.021 ).a - 0.36 ) * 3.6 ) );
+        // looking down into a puddle in the wood one sees the crowns above it, dark, with sky between them: a sheet of leaves 8 m above the ground, at the place the ray meets it (it moves past as real ones do). Where one looks down on the water only their mean shade is left
+        if( pool > 0.01 ) { mediump vec2 k = ( p + r.xz * ( 8.0 / ( e + 0.15 ) ) + 0.12 * wv.xy ) * 0.021; mediump float leaf = ease( ( texture2D( uLumps, k ).a - 0.36 ) * 3.6 ); m = mix( m * vec3( 0.93, 1.02, 0.94 ), uSkyC[ 0 ] * vec3( 0.37, 0.41, 0.36 ), pool * CROWNS * mix( leaf, 0.42, 0.72 * ease( ( cs - 0.16 ) * 4.0 ) ) ); }
       #endif
     #elif defined( MUD )
       m *= 1.0 + pool * ( 0.06 * wv.x - 0.16 );

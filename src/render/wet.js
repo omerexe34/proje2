@@ -236,7 +236,7 @@ mediump vec3 wetGround( mediump vec3 c, mediump vec4 t, highp vec2 us, mediump f
   #endif
   mediump vec3 m = skyOf( r, pool ) * ( 1.0 + pool * ( 0.07 * wv.x + 0.05 * wv.w ) ); mediump float dull = 0.32 + 0.25 * h;
   #ifdef MUD
-    if( pool > 0.01 ) m = mix( m * vec3( 0.93, 1.02, 0.94 ), uSkyC[ 0 ] * 0.40, pool * CROWNS * smoothstep( 0.36, 0.64, texture2D( uLumps, ( vP.xz + r.xz * ( 8.0 / ( r.y + 0.15 ) ) + 0.12 * wv.xy ) * 0.021 ).a ) );      // the crowns above the trail (see wetlite.js)
+    if( pool > 0.01 ) { vec2 k = ( vP.xz + r.xz * ( 8.0 / ( r.y + 0.15 ) ) + 0.12 * wv.xy ) * 0.021; float leaf = smoothstep( 0.36, 0.64, texture2D( uLumps, k ).a ); m = mix( m * vec3( 0.93, 1.02, 0.94 ), uSkyC[ 0 ] * vec3( 0.37, 0.41, 0.36 ), pool * CROWNS * mix( leaf, 0.42, 0.72 * smoothstep( 0.16, 0.41, cs ) ) ); }      // the crowns above the trail (see wetlite.js)
   #endif
   #ifdef SEE
     dull *= 0.45;      // otherwise the sheen makes up for the darker stone, and nobody sees that it is wet
