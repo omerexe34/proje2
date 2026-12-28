@@ -20,7 +20,7 @@
 "low_e":{"w":7.61,"h":7.45,"d":9.61,"x0":-0.63,"kind":"low","wall":6.4,"ridge":6.13},
 "low_g":{"w":5.63,"h":7.88,"d":9.05,"x0":-0.55,"kind":"low","wall":4.6,"ridge":5.99},
 "edge_rail":{"w":4,"h":1.1,"d":0.62,"x0":0,"kind":"edge","wall":4},
-"edge_box":{"w":4,"h":1.06,"d":0.68,"x0":0,"kind":"edge","wall":4},
+"edge_box":{"w":4,"h":1.06,"d":0.57,"x0":0,"kind":"edge","wall":4},
 "edge_wall":{"w":4.35,"h":1.08,"d":0.56,"x0":0,"kind":"edge","wall":4.4},
 "edge_green":{"w":3.6,"h":1.26,"d":0.53,"x0":0,"kind":"edge","wall":3.6}},
 "crowd_balat":{

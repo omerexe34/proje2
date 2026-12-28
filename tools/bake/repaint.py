@@ -42,7 +42,7 @@ import importlib
 import bake as BK, surf as S, glb
 from look import Look
 from scipy.spatial import cKDTree
-kit = A.get('kit', 'galata'); K = importlib.import_module('kit_' + kit); import kit_galata as NIGHT; S.CALM = True; out = A.get('out', 'tmp/made/paint'); os.makedirs(out, exist_ok=True); j, B = load(os.path.join(HERE, '..', '..', 'assets', 'models', f'kit_{kit}.glb')); share = float(A.get('rays', 1)); real = BK.bake
+kit = A.get('kit', 'galata'); K = importlib.import_module('kit_' + kit); import kit_galata as NIGHT; S.CALM = True; K.KB.render, K.KB.siding = S.night_walls(K.KB); out = A.get('out', 'tmp/made/paint'); os.makedirs(out, exist_ok=True); j, B = load(os.path.join(HERE, '..', '..', 'assets', 'models', f'kit_{kit}.glb')); share = float(A.get('rays', 1)); real = BK.bake
 BK.GHOST.setdefault('galata_g', lambda c: (c[:, 0] > 2.05) & (c[:, 0] < 6.95) & (c[:, 1] < -0.24) & (c[:, 1] > -0.60) & (c[:, 2] > 4.86) & (c[:, 2] < 6.30))
 
 
