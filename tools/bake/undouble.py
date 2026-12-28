@@ -1,8 +1,9 @@
 """Faces that lie in each other: shut.py and leafbacks.py give backs to what a camera sees from behind, and a finished kit that went through both has the back of a back in the very place of the front. Two
 pictures in one place flicker, and where a coarse one (a back of ten points of the picture) lies a few millimetres in front of a fine one, the rider sees blocks of colour: the rug on the railing of Balat.
-Of all faces with the same corners that look the same way this keeps the one with the finest picture and takes the others out of the lists. Everything else stays byte for byte as it is.
+Of all faces with the same corners that look the same way this keeps one and takes the others out of the lists. Everything else stays byte for byte as it is.
   python tools/bake/undouble.py kit_balat [kit_…] [models=a,b] [gap=8: mm that a coarse picture may lie in front of a fine one] [fine=8: how many times finer that one has to be] [show=6] [out=folder] [dry=1]
-In one place (up to half a millimetre): the finest wins, always. Further apart: only what is `fine` times coarser and lies in front goes, and only if the finer one is not much darker (covered by it while baking).
+In one place (up to half a millimetre): the first in the list stays, the bakery's own; a later one only if its picture is finer AND about as bright (the inside of a wall is dark: laid over the light outside of it, it was a
+black wall below the pots of Balat). Further apart: only what is `fine` times coarser and lies in front goes, and only if the finer one is not much darker (covered by it while baking).
 Call it after leafbacks.py: that gives a card its back as a whole, also where the bakery had already given one.
 trim.bin, skin.bin and simple.bin have to be made anew for these models."""
 import json, os, sys, time
@@ -47,7 +48,9 @@ def work(F, name, L, gap, fine):
     for one in np.argsort(np.abs(away)):
         x, y, h = i[one], j[one], away[one]
         if gone[x] or gone[y]: continue
-        if abs(h) <= .0005: lose = y if (fineness[x] * 1.5 >= fineness[y] if x < y else fineness[x] > fineness[y] * 1.5) else x; win = x + y - lose
+        if abs(h) <= .0005:          # the first in the list is the bakery's own face, the later one was put there as the back of something; if that one is finer and about as bright, it may stay
+            win, lose = (x, y) if (W[x], K[x]) < (W[y], K[y]) else (y, x)
+            if fineness[lose] > 1.5 * fineness[win] and .6 < lum[lose] / max(lum[win], 1e-6) < 1 / .6: win, lose = lose, win
         else:
             win, lose = (x, y) if h > 0 else (y, x)          # (the front one goes, if the one behind is much finer)
             if fineness[win] < fine * fineness[lose] or lum[win] < .6 * lum[lose]: continue
