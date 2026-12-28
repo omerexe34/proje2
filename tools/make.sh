@@ -83,6 +83,7 @@ case $what in
   way) node tools/try/way.mjs tmp/made/way_${id}_$1 $id "$@";;
   one) node tools/try/one.mjs $id out=tmp/made/one "$@";;      # one v,t,dh,c [quality=low] [ride=balat] [garage=bike@-60]: is the bike in one piece (src/render/bikeOne.js) the same as its parts drawn one by one
   rear) node tools/try/mirror.mjs tmp/made/rear_${id}_$1 $id "$@";;
+  rears) node tools/try/rears.mjs tmp/made/rears_$id.png $id "$@";;      # rears balat [way=chase] [every=0.35] [log=1]: everything the mirror shows in one ride, on one sheet
   clicks) node tools/try/clicks.mjs tmp/made/clicks_$id ${id%x*} ${id#*x} "$@";;
   calls) node tools/try/calls.mjs $id "$@";;
   joined) $BAKE_PY tools/bake/one_picture.py assets/models/kit_$id.glb; node tools/kits.mjs; bash tools/make.sh "$@";;      # joined street_balat peaks balat medium race: a kit with its pictures put together (tools/bake/one_picture.py) in any other job, before anything is pushed

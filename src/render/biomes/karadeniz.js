@@ -68,8 +68,8 @@ export default {
     for (const n of K.like('person_')) if (n.endsWith('_r')) K.get(n).close = 15;
     // a tree has one shape up to where its picture takes over: one call instead of two
     for (const n of K.like('fir_', 'alder', 'chestnut')) { const M = K.get(n); if (M.mini) { M.far = M.parts; M.close = -20; } }
-    // in the mirror nobody misses the small plants
-    for (const n of K.like('fern', 'grass_patch', 'flowers', 'moss_boulder', 'wet_rocks', 'butterbur', 'rhododendron', 'kale', 'corn_patch', 'tea_sacks', 'tea_basket', 'lantern_wood', 'tape_post', 'stool_table_tea', 'fence_split', 'milk_churns', 'fish_crates', 'crowd_', 'person_', 'horon_row', 'kemence', 'garland', 'umbrella', 'corn_rack', 'woodpile', 'beehive', 'cow', 'sheep', 'signpost', 'kicker', 'tea_picker', 'tin_roof', 'pickup_tea', 'planter_geranium', 'spring_fountain', 'side_wall_9')) K.get(n).unseen = true;
+    // in the mirror nobody misses the small plants (but the ramps, roofs and walls the rider has just come over: without them there was only their shadow, a black square on the paving)
+    for (const n of K.like('fern', 'grass_patch', 'flowers', 'moss_boulder', 'wet_rocks', 'butterbur', 'rhododendron', 'kale', 'corn_patch', 'tea_sacks', 'tea_basket', 'lantern_wood', 'tape_post', 'stool_table_tea', 'fence_split', 'milk_churns', 'fish_crates', 'crowd_', 'person_', 'horon_row', 'kemence', 'garland', 'umbrella', 'corn_rack', 'woodpile', 'beehive', 'cow', 'sheep', 'signpost', 'tea_picker', 'planter_geranium', 'spring_fountain')) K.get(n).unseen = true;
     const X0 = T.x0 - 40, X1 = T.finishX + 240, streams = T.marks.filter((m) => m.type === 'stream'), mark = (n) => streams.find((m) => m.name === n), G1 = mark('selale'), G1b = mark('selale2') || G1, G2 = mark('kemer'), FORDS = streams.filter((m) => m.top === undefined), W = (x) => 0.6 * Math.sin(x * 0.0997 + 1.1) + 0.4 * Math.sin(x * 0.1653 + 2.6);
 
     // ---- the shape of the land, in heights of the world -------------------------------------------------------------------------------

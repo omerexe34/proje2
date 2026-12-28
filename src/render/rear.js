@@ -76,8 +76,11 @@ export class Rear {
     // grey paving, and the mirror seemed empty). For that the camera goes nearer to him and draws the picture closer; how far off he is stands below
     this.tall = was ? lerp(this.tall, tall, k) : tall; this.far = was ? lerp(this.far, far, k) : far;
     // (over a log, a table or a roof: never inside of it)
-    const y = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6), T.street((cx + who.x) / 2)) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), up = 0.2 * tall;      // (he stands a little above the middle: below him lies the label)
-    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, lerp(who.z, z, 0.45), k) : lerp(who.z, z, 0.45)); const top = who.y + up;
+    // (and when he runs along below it: beside it, over the way he is on. Seen from the top there was nothing in the glass but planks)
+    const over = Math.max(T.top(cx), T.top(cx - 1.2), T.top(cx + 0.6)), way = T.street((cx + who.x) / 2), rise = (q) => T.top(q) - T.street(q), deep = Math.min(rise(cx), rise(cx - 2.5)) > (dog ? 1.0 : 1.5) && who.y - T.street(who.x) < 0.6; this.low = damp(was ? this.low || 0 : 0, deep ? 1 : 0, 7, dt);
+    // (on a roof that ends behind him: from there and not from the street below)
+    const y = Math.max(Math.max(lerp(over, Math.max(T.street(cx), way) + 0.5, this.low), way) + lerp(1.25, 2.0, clamp01((far - 4) / 9)), who.y - T.street(who.x) > 1 ? who.y + (dog ? 0.7 : 1.1) : -1e9), up = 0.2 * tall, side = lerp(lerp(who.z, z, 0.45), who.z + (who.z < z ? -0.35 : 0.35), this.low);      // (he stands a little above the middle: below him lies the label)
+    A.set(cx, was ? lerp(A.y, y, k) : y, was ? lerp(A.z, side, k) : side); const top = who.y + up;
     B.set(who.x, was ? lerp(B.y, top, top > B.y ? 1 - Math.exp(-22 * dt) /* (he leaps: his head stays in the glass) */ : k) : top, was ? lerp(B.z, who.z, k) : who.z);
   }
   // Gone at once (the pause: its page is written over this place). When the ride goes on it comes down again

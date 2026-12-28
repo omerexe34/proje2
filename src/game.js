@@ -133,7 +133,9 @@ export class Game {
   _rear() { const w = this.world, S = this.stage, P = this.folk?.pool; S.rear?.dispose(); S.rear = w && P && (P.dayi || P.kopek) ? new Rear(S, w).bring(this.folk, this.ways.set?.moving, this.ways.set?.tunnel) : null; }
   _look(dt, run) {
     const R = this.stage.rear, U = this.ui; if (!R) { this.hud.who = ''; return; } const h = run.hunter, on = h && !run.halt && !this.demo && RIDING.has(this.state) && (h.mode === 'run' || h.mode === 'throw' || h.mode === 'ride'); if (R.css !== this.stage.css && RIDING.has(this.state)) { const b = U.way.place(); if (b) { R.css = this.stage.css; R.place(b); } }
-    R.aim(dt, on ? h : null, this.hero.pos.x, this.hero.pos.z); this.hud.who = on ? h.kind : ''; this.hud.whoGap = on ? Math.max(0, Math.min(run.sim.x, run.sim.rw.x) - h.x - 1.1) : 0;
+    // (it looks at the figure as it is drawn: in a leap down a wall that is up to a metre above the place where the game counts it, and a dog's head was cut off)
+    let q = null; if (on) { const o = this.folk?.pool[h.kind]?.[0], P = o?.id === 'hunter' && o.seen && Math.abs(o.root.position.x - h.x) < 1.5 ? o.root.position : h; q = this._who || (this._who = {}); q.kind = h.kind; q.mode = h.mode; q.x = P.x; q.y = P.y; q.z = P.z; }
+    R.aim(dt, q, this.hero.pos.x, this.hero.pos.z); this.hud.who = on ? h.kind : ''; this.hud.whoGap = on ? Math.max(0, Math.min(run.sim.x, run.sim.rw.x) - h.x - 1.1) : 0;
   }
   _drop(stay) { this.stage.rear?.dispose(); this.stage.rear = null; this.ways?.drop(); this.folk?.dispose(); this.folk = null; const { world: w, hero: h, fx } = this; w?.dispose(); this.world = this.hero = this.fx = this.pick = null; this.stage.renderer.renderLists.dispose(); if (h) h.group.removeFromParent(); return () => { if (!stay) h?.dispose(this.hero); fx?.p.u.map.value.dispose(); w?.scene.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }; }
   dress() { return (this._putting = this._dress()); }

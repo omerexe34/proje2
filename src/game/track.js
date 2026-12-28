@@ -42,6 +42,11 @@ export class Track {
   height(x) { const f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(this.hs[i], this.hs[i + 1], f - i); }
   // The street itself, without things that stand on it
   street(x) { const g = this.gs || this.hs, f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(g[i], g[i + 1], f - i); }
+  // The way of somebody who drives or runs behind the rider (hunt.js, modes.js): the street, but where a roof, a bridge or a rock fills all of it along the top, and from roof to roof and across the water in a flat leap (`_drive` below)
+  drive(x) { const g = this.ds || this.gs || this.hs, f = clamp((x - this.x0) / DX, 0, this.n - 1.001), i = f | 0; return lerp(g[i], g[i + 1], f - i); }
+  // Up there he keeps to the middle, where the rider goes: at the sides are parapets, pots and slopes. z: where he would like to be, v: his speed (in time before it begins)
+  mid(x, z, v) { for (const q of [0.6, v * 0.25, v * 0.5]) if (this.drive(x + q) - this.street(x + q) > 0.8) return clamp(z, -0.5, 0.5); return z; }
+  leaps(x) { for (const h of this.holes || EMPTY) if (h.leap && x > h.x0 && x < h.x1) return true; return false; }
   deckHeight(d, x) { const f = (x - d.x0) / DX; if (f < 0 || f > d.ys.length - 1) return -Infinity; const i = Math.min(f | 0, d.ys.length - 2); return lerp(d.ys[i], d.ys[i + 1], f - i); }
   // Decks have a width: a ramp can be passed, a wall or a roof beside the street is only met by who is there. Beyond the edge of the street there is no ground
   _in(d) { const z = this.rz; return z === null || (d.side && this.plain) ? !d.side : z >= (d.zl ?? d.z0) && z <= d.z1; }
@@ -251,6 +256,23 @@ export class TrackBuilder {
   zone(name, len) { this.zones.push({ name, x0: this.x, x1: this.x + len }); return this; }
   finish(runout = 60) { this.finishX = this.x; this.mark('finish'); this.go(12, Math.min(-1, this.a)); this.turn(0, 10); this.go(runout, 0); return this; }
 
+  // t.holes: where he leaps, and the edges behind which it goes down for good (leap: false)
+  _drive(t) {
+    const n = t.n, D = new Float32Array(n), at = (x) => clamp(Math.round((x - t.x0) / DX), 0, n - 1), E = Math.round(0.4 / DX), FAR = Math.round(11 / DX); t.holes = []; for (let i = 0; i < n; i++) D[i] = t.street(t.x0 + i * DX);
+    for (const o of this.objects) { const f = o.side ? null : this.kit(o.model); if (!f || f.d < 4) continue; for (let i = at(o.x + f.x0), e = at(o.x + f.x0 + f.w); i <= e; i++) D[i] = Math.max(D[i], t.top(t.x0 + i * DX)); }
+    for (let i = 0; i + E < n; i++) {
+      if (D[i] - D[i + E] < 1.3) continue; while (D[i] - D[i + 1] < 0.12) i++; const a = i; let b = 0; for (let j = i + 1; j < Math.min(n - E, i + FAR) && !b; j++) if (D[j + E] - D[j] > 0.85) { b = j + E; while (D[b + 1] - D[b] > 0.12) b++; }
+      if (b) for (let k = a + 1; k < b; k++) { const q = (k - a) / (b - a); D[k] = lerp(D[a], D[b], q) + 0.24 * (b - a) * DX * q * (1 - q); } else while (D[i] - D[i + 1] > 0.12) i++;
+      t.holes.push({ x0: t.x0 + a * DX, x1: t.x0 + (b || i) * DX, leap: !!b }); if (b) i = b - 1;
+    }
+    // (up a wall, where the rider comes from a ramp: he leaps as well)
+    for (let i = 0; i + E < n; i++) {
+      if (D[i + E] - D[i] < 1.3) continue; let b = i + E; while (D[b + 1] - D[b] > 0.12) b++; const a = Math.max(0, b - Math.round(3.8 / DX)), y = D[a], h = D[b] - y; for (let k = a + 1; k < b; k++) { const q = (k - a) / (b - a); D[k] = Math.max(D[k], y + h * q * (1.75 - 0.75 * q)); }
+      t.holes.push({ x0: t.x0 + a * DX, x1: t.x0 + b * DX, leap: true }); i = b;
+    }
+    t.holes.sort((a, b) => a.x0 - b.x0); return D;
+  }
+
   build(meta = {}) {
     const P = this.P, x0 = P[0][0], n = Math.floor((P[P.length - 1][0] - x0) / DX), hs = new Float32Array(n + 1), sf = new Uint8Array(n + 1); let k = 0;
     for (let i = 0; i <= n; i++) { const x = x0 + i * DX; while (k < P.length - 2 && P[k + 1][0] < x) k++; const [ax, ay] = P[k], [bx, by] = P[k + 1], t = clamp((x - ax) / (bx - ax || 1), 0, 1); hs[i] = lerp(ay, by, t) + (this.F[k] || 0) * this.rough * (0.7 * noise1(x / 0.55, this.seed) + 0.6 * noise1(x / 1.7, this.seed + 4)); sf[i] = SURF_ID[this.S[k] || this.surf]; }
@@ -259,6 +281,7 @@ export class TrackBuilder {
     t.smash = t.smash.map((o, id) => ({ ...o, id, y: t.top(o.x) + o.h }));
     // What stands in the middle of the street and leaves room beside it: ramps, trucks, containers with the width they are drawn with. A roof or a bridge reaches over the whole street
     t.bars = this.objects.flatMap((o) => { const f = o.side ? null : this.kit(o.model); if (!f || !(f.d < 4)) return []; const x0 = o.x + f.x0, x1 = x0 + f.w; let up = -9; for (let x = x0; x <= x1; x += 0.5) up = Math.max(up, o.y + (o.slope || 0) * (x - o.x) + f.h - t.street(x)); return up > 0.25 ? [{ x0, x1, z0: (o.z || 0) - f.d / 2, z1: (o.z || 0) + f.d / 2 }] : []; }).sort((a, b) => a.x0 - b.x0);
+    t.ds = this._drive(t);
     const g = [...this.gears]; (this._gq || []).forEach((q, j) => { const z = q.z ?? SIDES[j % SIDES.length]; for (let i = 0; i < q.n; i++) { const x = q.x + i * q.step, l = t.lane(x); g.push({ x, y: t.top(x) + q.h, z: clamp(z, l[0], l[1]) }); } });
     for (const q of this._ga || []) { const a = q.angle * DEG, vx = q.v * Math.cos(a), vy = q.v * Math.sin(a), T = airtime(t, q.l, vx, vy); for (let i = 0; i < q.n; i++) { const s = T * lerp(q.t0, q.t1, q.n > 1 ? i / (q.n - 1) : 0.5), x = q.l.x + vx * s; g.push({ x, y: q.l.y + q.up + vy * s - 5.2 * s * s }); } }
     t.gears = g.filter((o) => o.x < t.finishX).sort((a, b) => a.x - b.x).map((o, id) => ({ ...o, id })); return t;

@@ -85,9 +85,9 @@ class Figure {
   }
   // Its own range over the shared points: two of a kind may wear different lists, and the shadow takes the lightest one
   lists() { const m = this.mesh, a = m.geometry, g = m.geometry = new THREE.BufferGeometry(); for (const n in a.attributes) g.setAttribute(n, a.attributes[n]); g.setIndex(a.index); g.morphAttributes = a.morphAttributes; g.morphTargetsRelative = a.morphTargetsRelative; g.userData = a.userData; g.boundingSphere = a.boundingSphere; const to = (n) => { const r = g.userData.lists?.[n]; if (r) g.setDrawRange(r[0], r[1]); }; to(m.userData.list = 'full'); m.onBeforeShadow = () => to('shadow'); m.onAfterShadow = () => to(m.userData.list); }
-  // Height of the ground at x: the street and its stairs, never the walls the rider may be on; standing people keep their pavement or door step
+  // Height of the ground at x: the street and its stairs, never the walls the rider may be on (the hunter: roofs and bridges that leave no other way, track.js `drive`); standing people keep their pavement or door step
   floor(T, x, o) {
-    if (this.id !== 'hunter') return T.street(x) + o.y - T.street(o.x); const g = T.street(x), d = o.y - g, m = lerp(0.45, 0.10, o.up || 0); if (d <= m) return g;
+    if (this.id !== 'hunter') return T.street(x) + o.y - T.street(o.x); const g = T.drive(x), d = o.y - g, m = lerp(0.45, 0.10, o.up || 0); if (d <= m) return g;
     return o.y - lerp(m, Math.min(m, 0.06), S01(m, m + 0.5, d));                    // no foot reaches down over the edge of a wall: it goes out level and the hips with it, and in a leap the legs stay below the body
   }
   // Damped spring: follows `to`, is pushed by `push`
@@ -577,11 +577,11 @@ export class Folk {
     if (o.id !== 'hunter' || !o.seen || q.mode === 'sit' || Math.abs(q.x - S.x) > 3.5) { if (o.seen && Math.abs(q.x - S.x) > 3.5) { o.seen = false; o.last = null; } S.x = q.x; S.y = q.y; S.z = q.z; S.v = q.v || 0; S.vz = 0; S.air = false; S.up = S.dip = S.dv = 0; o.qz = q.z; return S; }
     if (dt > 0) { const vz = (q.z - o.qz) / dt, w = 9, n = dt > 0.02 ? Math.ceil(dt / 0.017) : 1, h = dt / n; o.qz = q.z; let x = S.x - q.x + (q.v || 0) * dt, z = S.z - q.z + vz * dt; for (let i = 0; i < n; i++) { S.v += clamp(-x * w * w + ((q.v || 0) - S.v) * 2 * w, -45, 28) * h; S.vz += clamp(-z * w * w + (vz - S.vz) * 2 * w, -16, 16) * h; x += (S.v - (q.v || 0)) * h; z += (S.vz - vz) * h; } S.x = q.x + Math.min(x, 0.2); S.z = q.z + z; if (S.v < 0) S.v = 0; if (!q.v && S.v < 0.05) S.v = 0; if (Math.abs(S.vz) < 0.02) S.vz = 0; }
     // Down a wall he leaps: up a little, an arc, and the knees take the landing
-    const T = this.world.track, g = T ? T.street(S.x) : q.y; if (T && dt > 0) {
-      const down = (at) => S.v * (T.street(S.x + at) - T.street(S.x + at + 2)) / 2;      // how fast the street falls away under him
-      if (!S.air && S.y - g > 0.1 && T.street(S.x - 0.4) - T.street(S.x + 0.35) > 0.8) { S.air = true; S.vy = 0.9 - 0.75 * Math.max(0, down(0.4)); }
+    const T = this.world.track, g = T ? T.drive(S.x) : q.y; if (T && dt > 0) {
+      const down = (at) => S.v * (T.drive(S.x + at) - T.drive(S.x + at + 2)) / 2;      // how fast the street falls away under him
+      if (!S.air && S.y - g > 0.1 && T.drive(S.x - 0.4) - T.drive(S.x + 0.35) > 0.8) { S.air = true; S.vy = 0.9 - 0.75 * Math.max(0, down(0.4)); }
       if (S.air) { S.y += S.vy * dt; S.vy -= 20 * dt; if (S.y <= g) { S.air = false; S.dv = Math.min(0, S.vy + Math.max(0, down(-1))) * 0.45; S.dip = 0; } }
-      S.up = damp(S.up || 0, S.air && S.y - g > 0.25 ? 1 : 0, 16, dt); if (S.dv || S.dip) { let n = Math.ceil(dt * 240); const h = Math.min(dt, 0.05) / n; while (n-- > 0) { S.dv += (-S.dip * 196 - S.dv * 21) * h; S.dip += S.dv * h; } if (Math.abs(S.dip) < 1e-3 && Math.abs(S.dv) < 1e-2) S.dip = S.dv = 0; }
+      S.up = damp(S.up || 0, (S.air && S.y - g > 0.25) || T.leaps(S.x) ? 1 : 0, 16, dt); if (S.dv || S.dip) { let n = Math.ceil(dt * 240); const h = Math.min(dt, 0.05) / n; while (n-- > 0) { S.dv += (-S.dip * 196 - S.dv * 21) * h; S.dip += S.dv * h; } if (Math.abs(S.dip) < 1e-3 && Math.abs(S.dv) < 1e-2) S.dip = S.dv = 0; }
     } if (!S.air) S.y = g + (S.dip || 0); return S;
   }
   // Who is further away than 8 m (and everybody at low quality) wears the lighter list
