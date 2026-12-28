@@ -112,13 +112,13 @@ def shutterpaint(name, color, seed=0):
 @contextmanager
 def night_houses():
     """Inside this block the houses of kit_balat are built with rooms behind their windows and with paint that has not come off in flakes everywhere."""
-    old = KB.Kit, KB.cap, H.gutter, TR.ROUND
+    old = KB.Kit, KB.cap, H.gutter, TR.ROUND, KB.render, KB.siding
     class Night(old[0]):
         def __init__(k, seed, *a, **q):
             super().__init__(seed, *a, **q); n = f'n{seed}_'; k.glass = KB.wide(night_glass(n + 'glass', q.get('lit', 0.0), seed, NightKit.eye), 1.5); wd = a[3] if len(a) > 3 else q.get('wood', '#7a4a30'); k.door = shutterpaint(n + 'door', wd, seed + 1); k.zinc, k.lead = roofmetal('zinc'), roofmetal('lead')
-    KB.Kit, KB.cap, H.gutter, TR.ROUND = Night, zinc_cap, trough, True
+    KB.Kit, KB.cap, H.gutter, TR.ROUND = Night, zinc_cap, trough, True; KB.render, KB.siding = S.night_walls(KB)
     try: yield
-    finally: KB.Kit, KB.cap, H.gutter, TR.ROUND = old
+    finally: KB.Kit, KB.cap, H.gutter, TR.ROUND, KB.render, KB.siding = old
 
 
 # Zinc and lead under a night sky: the pale metal of the day kits took its blue and stood there as bright cards
@@ -1773,7 +1773,7 @@ def real_stones():
 def house_a_night():
     NightKit.eye = GK.eye
     with night_houses(), real_stones(): b = KB.house_a(lit=0.5)
-    right_wall(b, 'a_side', KB.render('n11_right', '#efe8dc', 0.62, 21, 1.0, 'brick'))
+    right_wall(b, 'a_side', S.plaster('n11_right', '#efe8dc', 0.62, 'brick', 21))
     for m in b.mats: m.detail = 1.7 if m.name.endswith('a_side') else getattr(m, 'detail', 1.0)
     b.name = 'house_a_night'; b.light(5.36, -0.46, 2.35, '#ffc68a', 1.2, 0.08); glows(b, 5.36, -0.36, 2.3, 0.2); return house_end(b, 4.5, 3, (0.72, 0.7))
 

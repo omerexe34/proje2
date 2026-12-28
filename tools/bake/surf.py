@@ -92,7 +92,7 @@ def plaster(name, color='#efeae0', age=0.45, under='brick', seed=0, ground=1.1, 
             # streak and dark corner is a deeper, greyer tone of the wall itself. (Plaster that has come off in a clear patch with whole bricks in it is a part of its own: old_walls.py.)
             big = q.fbm(0.45, 4, 0.6, s); mid = q.fbm(2.3, 4, 0.6, s + 1); fine = q.fbm(24, 3, 0.6, s + 2); c = sc(mix(sat(base, 0.90, 0.90), sat(base, 1.04, 1.03), step(big, 0.25, 0.75)), 0.92 + 0.16 * mid)
             c, dirt = weather(q, c, age * 0.85, ground, s, '#a39a8e', '#aba294', '#958c80'); stain = step(q.fbm(0.62, 4, 0.55, s + 7) + q.ao * 0.05, 0.56, 0.74); c = mix(c, sat(c, 0.62, 0.80), stain * (0.30 + 0.5 * age))
-            w = np.stack([q.fbm(1.7, 4, 0.6, s + k) for k in (3, 4, 5)], 1) - 0.5; _, ed, _, _ = cells(q.P + w * 0.9, 1.15, 0.9, s + 6); c = sc(c, 1 - step(ed, 0.007, 0.0015) * step(big, 0.50, 0.60) * 0.45 * age); c = sc(c, 1 - 0.24 * step(q.z + big, foot[1] + 0.5, foot[0] + 0.5)) if foot else c; return dict(c=c, h=(fine * 0.0010 + mid * 0.006) * relief, paint=(1 - 0.12 * dirt) if tint else 0.0, rough=0.86)
+            w = np.stack([q.fbm(1.7, 4, 0.6, s + k) for k in (3, 4, 5)], 1) - 0.5; _, ed, _, _ = cells(q.P + w * 0.9, 1.15, 0.9, s + 6); c = sc(c, 1 - step(ed, 0.007, 0.0015) * step(big, 0.50, 0.60) * 0.45 * age); c = sc(c, 1 - 0.40 * step(q.z + big, foot[1] + 0.5, foot[0] + 0.5)) if foot else c; return dict(c=c, h=(fine * 0.0010 + mid * 0.006) * relief, paint=(1 - 0.12 * dirt) if tint else 0.0, rough=0.86)
         big = q.fbm(0.45, 4, 0.6, s); mid = q.fbm(2.3, 4, 0.6, s + 1); fine = q.fbm(24, 3, 0.6, s + 2); c = mix(sat(base, 0.92, 0.90), sat(base, 1.04, 1.03), step(big, 0.3, 0.7)); c = sc(c, 0.90 + 0.20 * mid); c, dirt = weather(q, c, age, ground, s)
         w = np.stack([q.fbm(1.7, 4, 0.6, s + k) for k in (3, 4, 5)], 1) - 0.5; _, ed, _, _ = cells(q.P + w * 0.9, 1.15, 0.9, s + 6); crack = step(ed, 0.007, 0.0015) * step(big, 0.50, 0.60); c = mix(c, C('#4a4038'), crack * (0.7 * age + 0.1))
         pn = q.fbm(0.62, 7, 0.62, s + 7) + step(q.z, 2.4, 0.0) * 0.08 + q.ao * 0.07 + q.edge * 0.05; t0 = 0.84 - 0.20 * age * peel; hole = step(pn, t0, t0 + 0.010); rim = step(pn, t0 - 0.035, t0)
@@ -155,9 +155,22 @@ def wood(name, color='#9a7450', along='u', board=0.0, age=0.4, seed=0, gap=0.006
     return Mat(name, f, avg=base * 0.85, rough=0.75)
 
 
+def night_walls(KB):
+    """→ (render, siding): the walls of the houses of kit_balat for a street under lamps. Render is the calm plaster above; painted boards have few worn places, in a deeper tone of the wall."""
+    if getattr(KB.siding, 'night', False): return KB.render, KB.siding
+    side = KB.siding
+
+    def render(name, color='#efeae0', age=0.45, seed=0, tint=1.0, under='brick', ground=1.0, peel=1.0, coat=None, z0=0.0): return plaster(name, color, age, under, seed, ground, tint=tint > 0)
+
+    def siding(name, color='#efeae0', board=0.17, age=0.45, seed=0, tint=1.0, natural=False, bare=None, light='#a08d78'):
+        if natural: return side(name, color, board, age, seed, tint, True, bare or '#8b7a68', light)
+        h = color.lstrip('#'); worn = '#' + ''.join('%02x' % round(int(h[i:i + 2], 16) * k) for i, k in ((0, 0.72), (2, 0.70), (4, 0.68))); return side(name, color, board, age * 0.30, seed, tint, False, worn, light)
+    siding.night = True; return render, siding
+
+
 def paintwood(name, color='#f1ede4', along='u', board=0.0, age=0.35, seed=0, bare='#8d6f50', tint=1.0, gloss=0.55, lap=False):
     """Painted timber: brush marks, chipped edges with bare wood below, faded top. lap: overlapping weather boards."""
-    base = C(color); under = C(bare); calm = CALM and tint > 0 and board > 0          # walls of boards at night: worn places in the tone of the wall (see plaster), not dark violet smears
+    base = C(color); under = C(bare); calm = CALM and board > 0          # boards and louvres at night: worn places in the tone of the paint (see plaster); bare wood under lamps looked like dark violet smears on walls and like rust on green shutters
 
     def f(q):
         s = seed * 19 + 2; g, fi = _grain(q, along, s); big = q.fbm(0.8, 3, 0.6, s + 5); n = 0.55 * q.fbm(21, 4, 0.62, s + 6) + 0.45 * q.fbm(4.5, 3, 0.6, s + 7); c = sc(base, (0.90 + 0.14 * big + 0.08 * (fi - 0.5)) * (0.95 + 0.10 * q.rnd)); h = fi * 0.0005 + g * 0.0006
