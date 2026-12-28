@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Rider generator A, part 29: the open end of a trouser leg. The cloth is drawn from outside only; of its inside there was just the turned hem, 12 mm deep. Seen from behind and below (Superman, Tailwhip, Tuck)
-the front of the leg was not there, and the hem hung beside the shoe like a torn strap with the ground behind it. Here the turned hem goes on as a dark funnel up the leg and is closed above the sock.
-It hangs on the bones of the cloth beside it, so it can not come away from the leg; from outside nobody sees it (its back is turned there). Works on finished files too, a second time it finds nothing to do:
+the front of the leg was not there, and the hem hung beside the shoe like a torn strap with the ground behind it. Here the opening gets a dark floor, one finger's breadth inside the hem; the sock goes through it.
+It hangs on the bones of the hem, so it can not come away from the leg; from above and outside nobody sees it (its back is turned there). Works on finished files too, a second time it finds nothing to do:
 
     python tools/blender/rider_a_hem.py assets/models/rider_baran.glb …
 """
@@ -22,37 +22,31 @@ def ends(q):
     low = q['V'][:, 2].min() + .05; return [L for s in (1, -1) for L in out if len(L) > 8 and q['V'][L, 1].mean() * s > .02 and q['V'][L, 2].mean() < low]
 
 
-def funnel(q, knees, up=.085, n=12, gap=.004):
-    """q: the trousers as `rider_a_glb.arrays` gives them; knees: their place on the left and on the right. → q with the two funnels"""
+def floor(q, down=.004, out=.0008, up=.010):
+    """q: the trousers as `rider_a_glb.arrays` gives them. → q with a dark floor in both openings: a fan from its middle to a ring that sits in the turned hem, a little below its edge and a little inside its cloth.
+    It has points of its own (the lighter version of the hem stays what it was) and no walls: a tube up the leg stood out of the folds above the hem, and its sides, seen edge-on close behind the cloth, showed through as a dotted line."""
     from rider_a_mesh import top4
-    nb = int(q['J'].max()) + 1
-    for L, K in zip(ends(q), knees):
-        P = q['V'][L]; C = P.mean(0); u = unit(K - C); a = unit(np.cross(u, [0, 1., 0])); b = np.cross(u, a); polar = lambda X: (np.arctan2((X - C) @ b, (X - C) @ a), np.linalg.norm((X - C) - ((X - C) @ u)[:, None] * u, axis=1), (X - C) @ u)
-        t, r, h = polar(P); turn = np.sign(np.sum(np.angle(np.exp(1j * (np.roll(t, -1) - t))))); far, rv, hv = polar(q['V']); mine = np.flatnonzero((np.abs(hv - up) < .022) & (rv < .16) & (q['V'][:, 1] * C[1] > 0)); k = np.linspace(0, 2 * np.pi, n, endpoint=False) * turn + t[0]
-        # how far the ring may stand out: nowhere between the edge and the ring does a fold of the cloth reach through the funnel
-        way = np.flatnonzero((hv > .010) & (hv < up + .012) & (rv < .16) & (q['V'][:, 1] * C[1] > 0)); away = lambda x: np.abs(np.angle(np.exp(1j * (x[None] - k[:, None])))); r0 = np.array([np.interp(0, *(lambda d, i: (d[i], r[i]))(np.angle(np.exp(1j * (t - x))), np.argsort(np.angle(np.exp(1j * (t - x)))))) for x in k]); s = hv[way] / up; most = r0[:, None] + (rv[way][None] - r0[:, None]) / s[None] - gap; rad = np.where(away(far[way]) < .42, most, np.inf).min(1); rad = np.clip(rad, .45 * r0, 1.2 * r0); ring = C + u * up + rad[:, None] * (np.cos(k)[:, None] * a + np.sin(k)[:, None] * b); top = ring.mean(0)
-        full = np.zeros((len(mine), nb)); np.add.at(full, (np.arange(len(mine))[:, None], q['J'][mine]), q['W'][mine]); g = 1 / (((ring[:, None] - q['V'][mine][None]) ** 2).sum(2) + 1e-5); g /= g.sum(1, keepdims=True); Wr = g @ full; Cr = g @ q['COL'][mine]
-        # triangles: the edge, the ring, the lid
-        m = len(L); at = np.argmin(np.abs(np.angle(np.exp(1j * (t[:, None] - k[None])))), 1); T = []
-        for i in range(m):
-            j = (i + 1) % m; x, y = int(at[i]), int(at[j]); T.append((i, j, m + x))
-            while x != y: z = (x + 1) % n; T.append((j, m + z, m + x)); x = z
-        T += [(m + i, m + (i + 1) % n, m + n) for i in range(n)]; T = np.array(T); Y = np.vstack([P, ring, top]); f = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); mid = Y[T].mean(1); c = C + u * up * .4; T = T if (f * unit(c - mid)).sum() > 0 else T[:, ::-1]          # it looks into the leg and out of its end
-        f = np.cross(Y[T[:, 1]] - Y[T[:, 0]], Y[T[:, 2]] - Y[T[:, 0]]); N = np.zeros_like(Y); [np.add.at(N, T[:, i], f) for i in range(3)]
-        # its picture: a small round spot of the turned hem (the main colour in shade, without a seam); every ring a circle in it, so that the light on it has a direction
-        S = np.flatnonzero(np.isin(q['T'], L).any(1)); uv = q['UV'][q['T'][S]]; mid = uv.mean(1); d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; area = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]); s0 = int(np.argmax(area)); o = mid[s0]; e = np.sqrt(area[s0]) * .22; ang = np.concatenate([t, k, [0]]); rr = np.concatenate([np.full(m, 1.), np.full(n, .55), [0]]) * e; UV = o + rr[:, None] * np.stack([np.cos(ang), np.sin(ang)], 1)
-        dim = np.vstack([q['COL'][L], np.column_stack([np.full((n, 3), .36), Cr[:, 3]]), [[.26, .26, .26, Cr[:, 3].mean()]]]); jn, wn = top4(np.vstack([Wr, Wr.mean(0)])); b0 = len(q['V'])
-        q = dict(q, V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], unit(N)]), T=np.vstack([q['T'], T + b0]), UV=np.vstack([q['UV'], UV]), COL=np.vstack([q['COL'], dim]), J=np.vstack([q['J'], q['J'][L], jn]), W=np.vstack([q['W'], q['W'][L], wn]))
+    _, w = np.unique(np.round(q['V'], 5), axis=0, return_inverse=True); w = w.ravel(); T0 = q['T']; T = w[T0]; nb = int(q['J'].max()) + 1
+    for L in ends(q):
+        m = len(L); edge = set(w[L].tolist()); to = []
+        for i in L: near = np.array([j for j in T0[(T == w[i]).any(1)].ravel() if w[j] not in edge]); D = q['V'][near] - q['V'][i]; to.append(unit(D[np.argmin((D ** 2).sum(1))]))          # down the turned hem
+        O = q['V'][L] + down * np.array(to) - out * q['N'][L]; u = unit(np.mean(to, 0)); a = unit(np.cross(u, [0, 1., 0])); b = np.cross(u, a); nx = np.roll(O, -1, 0); turn = np.sign((np.cross(O - O.mean(0), nx - O.mean(0)) @ u).sum())
+        # the middle: where every side of the ring is seen from inside, however the hem is folded
+        g = np.linspace(-.02, .02, 21); C = O.mean(0) + (g[:, None, None] * a + g[None, :, None] * b).reshape(-1, 3); c = C[np.argmax([(turn * (np.cross(O - x, nx - x) @ u)).min() for x in C])] - u * up
+        F = np.array([(i, (i + 1) % m, m) if turn > 0 else ((i + 1) % m, i, m) for i in range(m)]); Y = np.vstack([O, c]); f = np.cross(Y[F[:, 1]] - Y[F[:, 0]], Y[F[:, 2]] - Y[F[:, 0]]); N = np.zeros_like(Y); [np.add.at(N, F[:, i], f) for i in range(3)]
+        # its picture: a small round spot of the turned hem (the main colour in shade, without a seam), so that the light on it has a direction
+        S = np.flatnonzero(np.isin(q['T'], L).any(1)); uv = q['UV'][q['T'][S]]; d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; area = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]); s0 = int(np.argmax(area)); r = np.sqrt(area[s0]) * .22; t = np.arctan2((O - c) @ b, (O - c) @ a); UV = uv[s0].mean(0) + r * np.vstack([np.stack([np.cos(t), np.sin(t)], 1), [0, 0]])
+        full = np.zeros((m, nb)); np.add.at(full, (np.arange(m)[:, None], q['J'][L]), q['W'][L]); jn, wn = top4(full.mean(0)[None]); wear = q['COL'][L][:, 3]; dim = np.vstack([np.column_stack([np.full((m, 3), .42), wear]), [.22, .22, .22, wear.mean()]]); n0 = len(q['V'])
+        q = dict(q, V=np.vstack([q['V'], Y]), N=np.vstack([q['N'], unit(N)]), T=np.vstack([q['T'], F + n0]), UV=np.vstack([q['UV'], UV]), COL=np.vstack([q['COL'], dim]), J=np.vstack([q['J'], q['J'][L], jn]), W=np.vstack([q['W'], q['W'][L], wn]))
     return q
 
 
 def close(g):
     """On a loaded file. → triangles added"""
-    from rider_a_glb import arrays, exchange, G
-    j = g.j; q = arrays(g, 'Pants'); n = len(q['T'])
-    if len(ends(q)) != 2: return 0
-    s = j['skins'][0]; names = [j['nodes'][i]['name'] for i in s['joints']]; a = j['accessors'][s['inverseBindMatrices']]; v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); M = np.frombuffer(bytes(g.bin[o:o + a['count'] * 64]), '<f4').reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); place = lambda n: np.linalg.inv(M[names.index(n)])[:3, 3] @ G
-    q = funnel(q, [place('shinL'), place('shinR')]); exchange(g, 'Pants', [q], {}); return len(q['T']) - n
+    from rider_a_glb import arrays, exchange
+    q = arrays(g, 'Pants'); n = len(q['T'])
+    if len(ends(q)) != 2: return 0          # (closed ones have the edges of the two floors besides)
+    q = floor(q); exchange(g, 'Pants', [q], {}); return len(q['T']) - n
 
 
 if __name__ == '__main__':
