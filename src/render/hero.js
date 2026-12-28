@@ -130,7 +130,7 @@ function share(root) {
 const buzz = (p) => 0.62 * Math.sin(p) + 0.38 * Math.sin(p * 1.63 + 1.1) * Math.sin(p * 0.21);
 
 // What he wants and what the springs do to him, together: never lower than the saddle allows, never longer than his legs
-function soften(want, legs) { const c = want - legs / 0.12; return c > 1 ? 1 + 0.6 * (1 - Math.exp((1 - c) / 0.6)) : c < -0.7 ? -0.7 - 0.35 * (1 - Math.exp((c + 0.7) / 0.35)) : c; }
+function soften(want, legs) { const c = want - legs / 0.12; return c > 0.5 ? 0.5 + 1.25 * (1 - Math.exp((0.5 - c) / 1.25)) : c < -0.7 ? -0.7 - 0.35 * (1 - Math.exp((c + 0.7) / 0.35)) : c; }
 
 // The part of a turn that is left over: −½ … ½ of it
 const part = (a) => a - TAU * Math.round(a / TAU);
@@ -197,7 +197,7 @@ export class Hero {
     if (!fell) { let left = 0; if (air) { const q = Math.abs(s.spinAir), e = (((s.landPred ? s.landPred.angle : 0) - s.ch.a) * Math.sign(s.spinAir) % TAU + TAU) % TAU; left = s.flip ? s.flip.left : q < 3.6 ? 9 : e > TAU - 1.7 ? 0 : e; } this._home = damp(this._home || 0, 1 - smooth01((left - 0.5) / 1.5), 14, dt); }
     S.lean = L.lean; S.pedal = L.pedal; S.brake = L.brake; S.steer = L.steer; S.idle = smooth01(L.idle); S.sad = smooth01(L.sad); S.cheer = smooth01(L.cheer); if (!fell) { const q = this._turned = air ? Math.abs(s.spinAir) : this._turned || 0, r = q % TAU, w = Math.abs(L.flip); S.tuck = w * 0.5 * (1 - Math.cos(r)) * (1 - this._home); S.flip = L.flip * (1 - 0.8 * this._home); S.tilt = ease2(L, 'tilt', 'tiltV', clamp(level, -0.75, 0.6) * (1 - w) * (cur0 ? 0.5 : 1), 18, dt); } S.speed = v; S.crank = this._crank(s, go, dt); S.air = L.air;
     // in a flip the bike lies a little across under him and all of it a little across the way, or the wheels line up into one black bar in front of body and face; straight again before the landing
-    if (!fell) { const r = (this._turned || 0) % TAU; S.back = Math.max(0, L.flip) * smooth01(((this._turned || 0) - 0.10) / 0.50) * (1 - smooth01(((this._turned || 0) - 1.7) / 0.9)); S.style = L.flip * (this._turned > TAU ? 1 : smooth01((r - 0.25) / 1.3)) * (1 - this._home); }
+    if (!fell) { const r = (this._turned || 0) % TAU; S.back = Math.max(0, L.flip) * smooth01(((this._turned || 0) - 0.10) / 0.50) * (1 - smooth01(((this._turned || 0) - 1.6) / 1.6)); S.style = L.flip * (this._turned > TAU ? 1 : smooth01((r - 0.25) / 1.3)) * (1 - this._home); }
     // the body lags behind hard accelerations of the bike, the head stays level
     const sa = Math.sin(s.angle), ca = Math.cos(s.angle), ax = clamp(s.accX * ca + s.accY * sa, -25, 25); S.hipX = damp(S.hipX, clamp(-ax * 0.0022, -0.05, 0.05), 10, dt); S.look = damp(S.look, clamp(level * 0.55, -0.42, 0.42) * (1 - Math.abs(L.flip)), 10, dt); S.roll = 0;
     // tricks
@@ -220,7 +220,7 @@ export class Hero {
     const down = run.time < 1.1 && !run.crashes ? 0.68 * (1 - run.time / 1.1) : 0, above = 0.26 * down * down * (3 - 2 * down) * (1 - S.idle);      // (right after the start the camera still comes down from above: `intro` of the camera)
     { const w = clamp(s.ch.vy / Math.max(4, s.ch.vx), -0.9, 0.5); this._sl = this._sl === undefined ? w : damp(this._sl, w, 2.2, dt); const to = level + tilt + 0.28 - 0.35 * this._sl + clamp(s.ch.w, -4, 4) * 0.055 + above; if (L.view === undefined) { L.view = to; L.viewV = 0; } S.view = clamp(ease2(L, 'view', 'viewV', to, 30, dt), 0, 0.90); S.show = 1 - Math.abs(L.flip) * (1 - this._home);
       // the last part of a front flip is seen from above, and there the hands pass behind the elbows on their way down the picture: he rises over the bar in time, so that they come out below them sooner
-      if (!fell) { const q = this._turned || 0, r = q % TAU; S.over = L.flip < 0 ? -L.flip * smooth01((S.view - 0.153) / 0.116) * Math.max(smooth01((r - 3.67) / 0.78), q > TAU ? 1 - smooth01(r / 1.2) : 0) : 0; } }
+      if (!fell) { const q = this._turned || 0, r = q % TAU; S.over = L.flip < 0 ? -L.flip * smooth01(Math.min((S.view - 0.153) / 0.78, Math.max((r - 3.67) / 0.78, q > TAU ? 1 - r / 1.2 : 0))) : 0; } }
     // the line in which the player looks at him and what is up in the picture, both in the space of the bike: the elbows are placed so that he sees the forearms (riderRig.js `strain`)
     { const p = 0.42 - 0.35 * this._sl + above, q = _q2.copy(_q).invert(); S.eye.set(Math.cos(p), -Math.sin(p), 0).applyQuaternion(q); S.top.set(Math.sin(p), Math.cos(p), 0).applyQuaternion(q); S.see = 1; }
     const B = this.anim.solve(dt), O = this._out; O.rear = sp.rear; O.front = sp.front; O.brake = L.brake; O.rearSpin = -s.rw.a; O.frontSpin = -s.fw.a; applyBike(this.bike, B, O);

@@ -15,7 +15,7 @@ const soft = (x, lo, hi, m) => (x > hi - m ? hi - m * Math.exp((hi - m - x) / m)
 const SIDES = ['R', 'L'].map((s) => Object.fromEntries([['s', s], ['sg', s === 'R' ? 1 : -1], ...['clav', 'upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toe', 'grip', 'sole', 'elbow', 'knee', 'open', 'pull', 'lift'].map((n) => [n, n + s])]));
 // What a body can do (radians, parts of the length of the limb): arms and legs that hold on never lock out and never fold up completely
 const ARM = [0.33, 0.972, 0.57], LEG = [0.42, 0.970], WRIST = [-0.30, 0.90], SIDEWAYS = [-0.74, 0.24], ANKLE = [-0.70, 0.47];
-const GIVE = 0.022, STAY = 0.10, QUICK = 150;              // … · seconds for which the other side has to be the better one before an elbow goes there · how fast it can start to swing (rad/s²)
+const GIVE = 0.022, STAY = 0.10, QUICK = 150, KNEE = 34;              // … · seconds for which the other side has to be the better one before an elbow goes there · how fast it can start to swing (rad/s²)
 const FORE = 0.83, SINK = 0.40, CLEAR = 0.55;             // for the player's eye: the most of the forearm that may point away from him (its length across his line of sight never gets below 0.56 of the whole by itself) · how far the elbow should be below the shoulder in the picture, as a part of the upper arm · how far the wrist stays away from the upper arm there, in the same measure
 const UPWARDS = 0.30, OVER = 0.20, ROUND = 20, COS = Array.from({ length: ROUND }, (_, i) => Math.cos(i / ROUND * 2 * Math.PI)), SIN = Array.from({ length: ROUND }, (_, i) => Math.sin(i / ROUND * 2 * Math.PI)), HU = [0.115, -0.085, 0.055, 0.035, -0.115, 0.075], BAR = [0.528, 0.728, 0.022, 0.470, 0.690, 0.050];   // helmet (chin bar, jaw: forward, up, radius) and what is in front of it (upper edge of the number plate, stem: x, y, radius)
 
@@ -78,9 +78,9 @@ export class RiderRig {
     for (const n of Object.keys(this.bones)) { this.wq[n] = R[n].q.clone(); this.wp[n] = R[n].p.clone(); }
     this.neutral = {}; for (const L of SIDES) this.neutral[L.hand] = R[L.foreArm].q.clone().invert().multiply(R[L.hand].q).multiply(this.off[L.grip].q);     // the fist as it hangs from the forearm by itself
     this.pose = newPose(); this.dt = -1; for (const n of ['elbowR', 'elbowL', 'kneeR', 'kneeL']) (this.bend = this.bend || {})[n] = V();      // where elbows and knees pointed in the last picture
-    this.eye = V().set(1, 0, 0); this.top = V().set(0, 1, 0); this.see = this.low = 0;      // the player's line of sight, what is up in his picture, how much that counts for the arms (riderPoses.js)
+    this.eye = V().set(1, 0, 0); this.top = V().set(0, 1, 0); this.see = this.low = this.over = 0;      // the player's line of sight, what is up in his picture, how much that counts for the arms, how much he turns over just now (riderPoses.js)
     this.fold = ARM[2]; this.J = new Float64Array(27); this.S = new Float64Array(ROUND); this.up = 0; this.gave = V();
-    this.turn = [0, 1].map(() => ({ v: 0, w: 0, v1: 0, w1: 0 })); this.most = new Float64Array(4);      // elbows: speed of the swing and how long the other side has been the better one, before and after this picture
+    this.turn = [0, 1].map(() => ({ v: 0, w: 0, v1: 0, w1: 0, on: 1 })); this.most = new Float64Array(4); this.knee = [{ v: 0 }, { v: 0 }];      // elbows: speed of the swing and how long the other side has been the better one, before and after this picture
     this.order = Object.keys(this.bones).filter((n) => !n.startsWith('tail')).map((n) => { const b = this.bones[n], up = b.parent.isBone ? b.parent.name : null; return { b, q: this.wq[n], p: this.wp[n], up: up && this.wq[up] }; });
     this._tailInit();
   }
@@ -146,7 +146,7 @@ export class RiderRig {
       let turn = 0;
       for (const L of SIDES) {
         const H = p[L.hand], A = wp[L.upperArm]; if (H.hold < 0.01 || H.free) continue; this._shoulder(p, L); _g.copy(H.pos).sub(A).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a);
-        const d = _b.copy(A).sub(_a).length(), x = D.arm * this.fold + 0.025 - d, s = x <= 0 ? 0 : x < 0.05 ? x * x / 0.1 : x - 0.025; if (!i) this.J[L.sg > 0 ? 0 : 1] = d + s * H.hold ** 3; const need = this.J[L.sg > 0 ? 0 : 1] - d; if (need < 1e-4) continue;
+        const d = _b.copy(A).sub(_a).length(), x = D.arm * this.fold + 0.025 - d, s = x <= 0 ? 0 : x < 0.05 ? x * x / 0.1 : x - 0.025; if (!i) this.J[L.sg > 0 ? 0 : 1] = d + s * H.hold ** 5; const need = this.J[L.sg > 0 ? 0 : 1] - d; if (need < 1e-4) continue;
         const rx = A.x - wp.hips.x, ry = A.y - wp.hips.y, r = Math.hypot(rx, ry); turn = Math.max(turn, need / (r * Math.max(0.35, (rx * _b.y - ry * _b.x) / (r * d))));
       }
       turn = Math.min(turn, 0.7 - to); if (turn < 1e-4) break; to += turn; p.hipPitch -= turn; p.chestPitch -= turn; this._torso(p);
@@ -154,12 +154,16 @@ export class RiderRig {
     // muscles take a moment: the chest is pushed up and comes down again, it does not jump
     const h = this.dt, up = this.up = h < 0 ? to : this.up + (to - this.up) * (1 - Math.exp(-15 * h)), d = to - up; if (Math.abs(d) > 1e-4) { p.hipPitch += d; p.chestPitch += d; this._torso(p); }
   }
+  // How high the legs let him stand on the pedals. A trick that takes the feet off starts from there and comes home to there: otherwise he rises as soon as they are in the air and is pulled down in one picture when they are back
+  stand(p) {
+    for (let i = 0; i < 2; i++) { this._torso(p); for (const L of SIDES) { const F = p[L.foot]; this._child('hips', L.thigh); this._end(L.sole, F.pos, F.rot, _a).add(_c.set(0, F.up, 0).applyQuaternion(F.rot)); const m = this.dim.leg * LEG[1], d = _b.copy(_a).sub(this.wp[L.thigh]).length(), x = d - Math.min(m, soft(d, 0, m, GIVE * m)); if (x > 1e-4) { p.hips.addScaledVector(_b, x / d); for (const n of CHAIN) this.wp[n].addScaledVector(_b, x / d); } } }
+  }
   // Hands that hold the bar and feet that stand on the pedals stay where they are: where arms or legs are too short (or folded too far) the body gives way
   _near(p, first, turn) {
     const { wp, wq, dim: D } = this; let moved = false;
     for (const L of SIDES) {
       const H = p[L.hand], F = p[L.foot];
-      if (H.hold > 0.01 && !H.free) { this._shoulder(p, L); _g.copy(H.pos).sub(wp[L.upperArm]).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a); moved = this._pull(p, wp[L.upperArm], _a, D.arm * ARM[0], this._most(L.sg > 0 ? 0 : 1, wp[L.upperArm], _a, D.arm * ARM[1], first), H.hold ** 3) || moved; }
+      if (H.hold > 0.01 && !H.free) { this._shoulder(p, L); _g.copy(H.pos).sub(wp[L.upperArm]).normalize(); this._fist(H, _g, _qa); this._end(L.grip, H.pos, _qa, _a); moved = this._pull(p, wp[L.upperArm], _a, D.arm * ARM[0], this._most(L.sg > 0 ? 0 : 1, wp[L.upperArm], _a, D.arm * ARM[1], first), H.hold ** 5) || moved; }
       if (F.hold > 0.01 && !F.free) { this._child('hips', L.thigh); this._end(L.sole, F.pos, F.rot, _a).add(_c.set(0, F.up, 0).applyQuaternion(F.rot)); moved = this._pull(p, wp[L.thigh], _a, D.leg * LEG[0], Math.max(turn > 2 ? D.leg * 0.985 : 0, this._most(L.sg > 0 ? 2 : 3, wp[L.thigh], _a, D.leg * LEG[1], first)), F.hold) || moved; }      // (when saddle, arms and pedals pull in different directions the leg gets nearly straight before the foot has to leave the pedal)
     }
     // the seat above saddle and rear tyre (riderPoses.js `_seat`): the body goes up as a whole
@@ -193,7 +197,7 @@ export class RiderRig {
   // Arm: the fist sits on the bar or hangs free from the forearm (hold 1 … 0); the elbow goes where the pose wants it, as far as the wrist allows
   _arm(p, L) {
     const { rest: R, wq, wp } = this, H = p[L.hand], off = this.off[L.grip], LA = R[L.upperArm].len, LB = R[L.foreArm].len, A = wp[L.upperArm], M = wp[L.foreArm], E = wp[L.hand], w = H.hold, a = H.axis, sg = L.sg;
-    const f = _g.copy(H.pos).sub(A).normalize(), last = this.bend[L.elbow], bk = _d.set(-1, 0, 0).applyQuaternion(_q.copy(wq.chest).multiply(_q2.copy(R.chest.q).invert())), rt = _e.set(0, 0, sg).applyQuaternion(_q); let way = 0; _qb.copy(this.neutral[L.hand]); const T = this.turn[sg > 0 ? 0 : 1]; T.v = T.v1; T.w = T.w1; T.v1 = T.w1 = 0;
+    const f = _g.copy(H.pos).sub(A).normalize(), last = this.bend[L.elbow], bk = _d.set(-1, 0, 0).applyQuaternion(_q.copy(wq.chest).multiply(_q2.copy(R.chest.q).invert())), rt = _e.set(0, 0, sg).applyQuaternion(_q); let way = 0; _qb.copy(this.neutral[L.hand]); const T = this.turn[sg > 0 ? 0 : 1]; T.v = T.v1; T.w = T.w1; T.v1 = T.w1 = 0; T.on = this.dt < 0 ? 1 : w > 0.98 ? Math.min(1, T.on + this.dt * 4) : 0;
     for (let k = this.dt >= 0 && last.lengthSq() > 0.5 ? -1 : 0; k < 3; k++) {      // (first with the elbow where it was: the forearm says how the fist lies on the bar, and that how far the wrist is bent)
       if (w < 1) { _u.copy(p[L.elbow]); this._aim(L.foreArm, f, _u, wq[L.foreArm]); _qb.copy(wq[L.foreArm]).multiply(this.neutral[L.hand]).multiply(rot(H.ext, H.dev * sg, H.twist * sg, _q)); }
       if (w > 0) { this._fist(H, f, _qa); if (w < 1) _qa.slerp(_qb, 1 - w); } else _qa.copy(_qb);
@@ -203,7 +207,7 @@ export class RiderRig {
       // the side, the upper arm neither goes behind the back nor through the ribs
       _w.crossVectors(dir, _u); const J = this.J, r = h / LA; J[0] = (d - x) / LB * dir.dot(a) * sg; J[1] = -h / LB * _u.dot(a) * sg; J[2] = -h / LB * _w.dot(a) * sg; J[3] = x / LA * dir.dot(bk); J[4] = r * _u.dot(bk); J[5] = r * _w.dot(bk); J[6] = x / LA * dir.dot(rt); J[7] = r * _u.dot(rt); J[8] = r * _w.dot(rt); J[9] = w; J[10] = _u.y; J[11] = _w.y;
       if (this.see > 0) {      // … and what the player sees of it: how much of the forearm points away from him; where elbow and wrist are in his picture, up and to the outside
-        const e = this.eye, t = this.top, s = _c.crossVectors(e, t).multiplyScalar(sg); J[14] = this.see * (0.35 + 0.65 * w); J[15] = (d - x) / LB * dir.dot(e); J[16] = -h / LB * _u.dot(e); J[17] = -h / LB * _w.dot(e); J[18] = x / LA * dir.dot(t); J[19] = r * _u.dot(t); J[20] = r * _w.dot(t); J[21] = x / LA * dir.dot(s); J[22] = r * _u.dot(s); J[23] = r * _w.dot(s); J[24] = this.low * w; J[25] = d / LA * dir.dot(t); J[26] = d / LA * dir.dot(s);
+        const e = this.eye, t = this.top, s = _c.crossVectors(e, t).multiplyScalar(sg); J[14] = this.see * (0.35 + 0.65 * w) * T.on; J[15] = (d - x) / LB * dir.dot(e); J[16] = -h / LB * _u.dot(e); J[17] = -h / LB * _w.dot(e); J[18] = x / LA * dir.dot(t); J[19] = r * _u.dot(t); J[20] = r * _w.dot(t); J[21] = x / LA * dir.dot(s); J[22] = r * _u.dot(s); J[23] = r * _w.dot(s); J[24] = this.low * w; J[25] = d / LA * dir.dot(t); J[26] = d / LA * dir.dot(s);
       } else J[14] = J[24] = 0;
       if (k < 0) way = Math.atan2(last.dot(_w), last.dot(_u)); else if (k < 2) way = this._round(J, last.dot(_u), last.dot(_w), T); _u.multiplyScalar(Math.cos(way)).addScaledVector(_w, Math.sin(way));
       M.copy(A).addScaledVector(dir, x).addScaledVector(_u, h); f.copy(E).sub(M).normalize();
@@ -219,9 +223,9 @@ export class RiderRig {
   _round(J, lu, lw, T) {
     const live = this.dt >= 0 && lu * lu + lw * lw > 1e-4, l = live ? 1 / Math.hypot(lu, lw) : 0; let best = 1e9, at = 0; lu *= l; lw *= l;
     J[12] = lu; J[13] = lw; strain(J, ROUND, COS, SIN, this.S); for (let i = 0; i < ROUND; i++) { const v = this.S[i]; if (v < best) { best = v; at = i; } }
-    if (live) { const S = this.S, now = (Math.round(Math.atan2(lw, lu) / (2 * Math.PI) * ROUND) + ROUND) % ROUND; let i = now; for (;;) { const a = (i + 1) % ROUND, b = (i + ROUND - 1) % ROUND, n = S[a] < S[b] ? a : b; if (S[n] >= S[i]) break; i = n; } let d = (at - now + ROUND) % ROUND, go = 1, top = S[now]; if (d > ROUND / 2) { d = ROUND - d; go = ROUND - 1; } for (let k = 1, j = now; k < d; k++) { j = (j + go) % ROUND; top = Math.max(top, S[j]); } if (top > S[now] + OVER && S[i] < best + 0.8) { at = i; best = S[i]; }
+    if (live) { const S = this.S, now = (Math.round(Math.atan2(lw, lu) / (2 * Math.PI) * ROUND) + ROUND) % ROUND; let i = now; for (;;) { const a = (i + 1) % ROUND, b = (i + ROUND - 1) % ROUND, n = S[a] < S[b] ? a : b; if (S[n] >= S[i]) break; i = n; } let d = (at - now + ROUND) % ROUND, go = 1, top = S[now]; if (d > ROUND / 2) { d = ROUND - d; go = ROUND - 1; } for (let k = 1, j = now; k < d; k++) { j = (j + go) % ROUND; top = Math.max(top, S[j]); } if (top > S[now] + OVER && S[i] < best + 0.8 - 0.4 * this.over) { at = i; best = S[i]; }
       // when both are nearly as good the better one changes from picture to picture: he only goes over when it has been the other one for a while
-      const far = Math.abs(at - i); if (Math.min(far, ROUND - far) > 2 && (T.w1 = T.w + this.dt) < STAY) { at = i; best = S[i]; } }
+      const far = Math.abs(at - i); if (Math.min(far, ROUND - far) > 2 && (T.w1 = T.w + this.dt) < STAY * (1 - 0.5 * this.over)) { at = i; best = S[i]; } }
     let y = at / ROUND * 2 * Math.PI; for (let s = Math.PI / ROUND; s > 0.004; s *= 0.4) { _c2[0] = Math.cos(y - s); _s2[0] = Math.sin(y - s); _c2[1] = Math.cos(y + s); _s2[1] = Math.sin(y + s); strain(J, 2, _c2, _s2, _o2); const m = _o2[0], n = _o2[1], q = m + n - 2 * best; y += q > 1e-12 ? clamp(0.5 * s * (m - n) / q, -s, s) : 0; _c2[0] = Math.cos(y); _s2[0] = Math.sin(y); strain(J, 1, _c2, _s2, _o2); best = _o2[0]; }
     if (!live) return wrap(y); const a = Math.atan2(lw, lu), h = Math.min(this.dt, 0.05), d = wrap(y - a), v = clamp(d * 20, -11, 11), up = QUICK * (v * T.v >= 0 && Math.abs(v) > Math.abs(T.v) ? 1 : 2) * h, k = T.v1 = T.v + clamp(v - T.v, -up, up);
     return a + (k * d > 0 && Math.abs(k * h) > Math.abs(d) ? d : k * h);
@@ -230,13 +234,17 @@ export class RiderRig {
   // Leg: the sole stands on the pedal (or is in the air); when the ankle cannot bend any further the heel comes up and the pedal turns with the foot (tip)
   _leg(p, L) {
     const { rest: R, wq, wp } = this, F = p[L.foot], off = this.off[L.sole], LA = R[L.thigh].len, LB = R[L.shin].len, A = wp[L.thigh], M = wp[L.shin], E = wp[L.foot]; let tip = 0;
+    // the knee goes round to where the pose wants it like something that has weight: when a leg folds or stretches quickly it does not turn from one picture to the next
+    const last = this.bend[L.knee], T = this.knee[L.sg > 0 ? 0 : 1], live = this.dt >= 0 && last.lengthSq() > 0.5; if (!live) T.v = 0;
     for (let k = 0; k < 4; k++) {
       _qa.copy(F.rot); if (tip) _qa.multiply(_q.setFromAxisAngle(_z.set(0, 0, 1), tip));
-      this._end(L.sole, F.pos, _qa, E).add(_c.set(0, F.up, 0).applyQuaternion(_qa)); const dir = _b.copy(E).sub(A), d0 = dir.length(), d = clamp(d0, Math.abs(LA - LB) + 0.12, (LA + LB) * 0.9985); dir.divideScalar(d0); if (d !== d0) E.copy(A).addScaledVector(dir, d);
-      const x = (LA * LA - LB * LB + d * d) / (2 * d), h = Math.sqrt(Math.max(0, LA * LA - x * x)); _u.copy(p[L.knee]).addScaledVector(dir, -p[L.knee].dot(dir)); if (_u.lengthSq() < 1e-8) _u.set(0, 0, L.sg); _u.normalize(); M.copy(A).addScaledVector(dir, x).addScaledVector(_u, h);
+      this._end(L.sole, F.pos, _qa, E).add(_c.set(0, F.up, 0).applyQuaternion(_qa)); const dir = _b.copy(E).sub(A), d0 = dir.length(), d = soft(soft(d0, Math.abs(LA - LB) + 0.12, 9, 0.003 + 0.07 * (1 - F.hold)), -9, (LA + LB) * (0.985 + 0.0135 * F.hold), 0.003 + 0.022 * (1 - F.hold)); dir.divideScalar(d0); if (d !== d0) E.copy(A).addScaledVector(dir, d);      // (a foot in the air never pulls its leg quite straight: there the knee would fly ten times as far as the foot)
+      const x = (LA * LA - LB * LB + d * d) / (2 * d), h = Math.sqrt(Math.max(0, LA * LA - x * x)); _u.copy(p[L.knee]).addScaledVector(dir, -p[L.knee].dot(dir)); if (_u.lengthSq() < 1e-8) _u.set(0, 0, L.sg); _u.normalize();
+      if (live) { _w.crossVectors(dir, _u); const t = Math.min(this.dt, 0.05), a = Math.atan2(last.dot(_w), last.dot(_u)), j = (T.v + a * KNEE) * t, e = Math.exp(-KNEE * t), way = (a + j) * e; if (k === 3) T.v = (T.v - j * KNEE) * e; _u.multiplyScalar(Math.cos(way)).addScaledVector(_w, Math.sin(way)); }
+      M.copy(A).addScaledVector(dir, x).addScaledVector(_u, h);
       if (k < 3) { _c.copy(M).sub(E); const raw = Math.atan2(_c.dot(_x.set(1, 0, 0).applyQuaternion(_qa)), _c.dot(_y.set(0, 1, 0).applyQuaternion(_qa))) - tip; tip = soft(raw, ANKLE[0], ANKLE[1], 0.22) - raw; }
     }
-    this._aim(L.thigh, _c.copy(M).sub(A), _u, wq[L.thigh]); this._aim(L.shin, _c.copy(E).sub(M), _u, wq[L.shin]); wq[L.foot].copy(_qa).multiply(_q2.copy(off.q).invert()); F.tip = tip;
+    last.copy(_u); this._aim(L.thigh, _c.copy(M).sub(A), _u, wq[L.thigh]); this._aim(L.shin, _c.copy(E).sub(M), _u, wq[L.shin]); wq[L.foot].copy(_qa).multiply(_q2.copy(off.q).invert()); F.tip = tip;
   }
 
   // A limb without anything to hold on to: wrist or ankle at pos, hand and foot simply go on in its direction (crash)
